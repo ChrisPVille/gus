@@ -1,0 +1,829 @@
+/* txop.c -- operations on rich text: building, checking, completing,
+ * applying, inverting and mapping. The encoding is described in gustext.h,
+ * the two-step way of applying in tx_int.h. */
+#include "tx_int.h"
+#include "guscore.h"
+#include <string.h>
+
+#define FULL_BIT 0x10
+#define ATTR_LIMIT 0xFFFFUL
+
+/* ================= reading components ================= */
+
+int tx_scan_num(TxScan *s, u32 *v, u32 max)
+{
+    const u8 *p = s->p;
+    int n;
+
+    if (p < s->end && *p < 0x80) {
+        *v = *p;
+        s->p = p + 1;
+        return *v <= max;
+    }
+    n = gus_vget(p, s->end, v);
+    s->p = p + n;
+    return n > 0 && *v <= max;
+}
+
+static int scan16(TxScan *s, u16 *v)
+{
+    u32 x;
+
+    if (!tx_scan_num(s, &x, ATTR_LIMIT))
+        return 0;
+    *v = (u16)x;
+    return 1;
+}
+
+/* A length followed by that many bytes. */
+static int scan_bytes(TxScan *s, const u8 **p, u16 *n)
+{
+    if (!scan16(s, n) || *n > (u16)(s->end - s->p))
+        return 0;
+    *p = s->p;
+    s->p += *n;
+    return 1;
+}
+
+/* One recorded run of a deletion. */
+static int scan_run(TxScan *s, u16 *attr, const u8 **p, u16 *n)
+{
+    return scan16(s, attr) && scan_bytes(s, p, n);
+}
+
+/* A run is free of paragraph marks or is exactly one. */
+static int run_ok(const u8 *p, u16 n)
+{
+    return n <= 1 || memchr(p, '\n', n) == NULL;
+}
+
+/* Steps over the runs recorded by a full component and checks them; they
+ * must cover exactly c->n characters. */
+static int skip_record(TxScan *s, TxComp *c)
+{
+    const u8 *p;
+    u32 left = c->n, count = 0, k;
+    u16 attr, n;
+
+    if (c->kind != TXO_DELETE && !tx_scan_num(s, &count, ATTR_LIMIT))
+        return 0;
+    c->data = s->p;
+    if (c->kind == TXO_DELETE) {
+        while (left > 0) {
+            if (!scan_run(s, &attr, &p, &n) || n == 0 || n > left ||
+                !run_ok(p, n))
+                return 0;
+            left -= n;
+        }
+    } else {
+        for (; count > 0; count--) {
+            if (!tx_scan_num(s, &k, left) || k == 0 || !scan16(s, &attr) ||
+                (attr & ~c->mask) != 0)
+                return 0;
+            left -= k;
+        }
+    }
+    c->size = (u16)(s->p - c->data);
+    return left == 0;
+}
+
+int tx_comp_next(TxScan *s, TxComp *c)
+{
+    const u8 *p;
+    int ok;
+
+    if (s->p >= s->end)
+        return 0;
+    p = s->p;
+    s->p++;
+    c->tag = *p;
+    if (c->tag == TXO_RETAIN) {
+        c->kind = TXO_RETAIN;
+        return tx_scan_num(s, &c->n, TX_MAX_LEN) ? 1 : GE_FORMAT;
+    }
+    /* A few characters typed: the common case, read in one go. */
+    if (c->tag == TXO_INSERT && s->end - p > 3 && p[1] < 0x80 &&
+        p[2] < 0x80 && p[2] <= s->end - p - 3) {
+        c->kind = TXO_INSERT;
+        c->attr = p[1];
+        c->n = c->size = p[2];
+        c->data = p + 3;
+        s->p = c->data + c->size;
+        return 1;
+    }
+    c->kind = (u8)(c->tag & ~FULL_BIT);
+    c->n = 0;
+    switch (c->tag) {
+    case TXO_DELETE:
+    case TXO_DELETE_F:
+        ok = tx_scan_num(s, &c->n, TX_MAX_LEN);
+        break;
+    case TXO_INSERT:
+        ok = scan_run(s, &c->attr, &c->data, &c->size);
+        c->n = c->size;
+        break;
+    case TXO_ATTR:
+    case TXO_PATTR:
+    case TXO_ATTR_F:
+    case TXO_PATTR_F:
+        ok = tx_scan_num(s, &c->n, TX_MAX_LEN) && scan16(s, &c->mask) &&
+             scan16(s, &c->value);
+        break;
+    case TXO_PROP:
+    case TXO_PROP_F:
+        ok = scan_bytes(s, &c->key, &c->klen) &&
+             scan_bytes(s, &c->data, &c->size);
+        c->old = NULL;
+        c->olen = 0;
+        if (ok && c->tag == TXO_PROP_F)
+            ok = scan_bytes(s, &c->old, &c->olen);
+        break;
+    default:
+        ok = 0;
+    }
+    if (ok && (c->tag == TXO_DELETE_F || c->tag == TXO_ATTR_F ||
+               c->tag == TXO_PATTR_F))
+        ok = skip_record(s, c);
+    return ok ? 1 : GE_FORMAT;
+}
+
+static void scan_begin(TxScan *s, const u8 *op, u16 n)
+{
+    s->p = op;
+    s->end = op + n;
+}
+
+/* ================= writing components ================= */
+
+/* Output buffer; once something did not fit, bad stays set. */
+typedef struct Out {
+    u8 *buf;
+    u16 len, cap;
+    int bad;
+} Out;
+
+static void out_begin(Out *o, u8 *buf, u16 len, u16 cap)
+{
+    o->buf = buf;
+    o->len = len;
+    o->cap = cap;
+    o->bad = len > cap;
+}
+
+static void out_bytes(Out *o, const u8 *p, u16 n)
+{
+    if (o->bad || n > (u16)(o->cap - o->len)) {
+        o->bad = 1;
+        return;
+    }
+    if (n > 0)
+        memcpy(o->buf + o->len, p, n);
+    o->len = (u16)(o->len + n);
+}
+
+static void out_num(Out *o, u32 v)
+{
+    if (o->bad || (u16)(o->cap - o->len) < 5) {
+        if (o->bad || gus_vlen(v) > (int)(o->cap - o->len)) {
+            o->bad = 1;
+            return;
+        }
+    }
+    if (v < 0x80)
+        o->buf[o->len++] = (u8)v;
+    else
+        o->len = (u16)(o->len + gus_vput(o->buf + o->len, v));
+}
+
+/* A tag and a number. */
+static void out_head(Out *o, u8 tag, u32 n)
+{
+    out_num(o, tag);            /* tags are less than 128 */
+    out_num(o, n);
+}
+
+static void out_run(Out *o, u16 attr, const u8 *p, u16 n)
+{
+    out_num(o, attr);
+    out_num(o, n);
+    out_bytes(o, p, n);
+}
+
+static void out_insert(Out *o, u16 attr, const u8 *p, u16 n)
+{
+    out_head(o, TXO_INSERT, attr);
+    out_num(o, n);
+    out_bytes(o, p, n);
+}
+
+static void out_attr(Out *o, u8 tag, u32 n, u16 mask, u16 value)
+{
+    out_head(o, tag, n);
+    out_num(o, mask);
+    out_num(o, value);
+}
+
+static void out_text(Out *o, const u8 *p, u16 n)
+{
+    out_num(o, n);
+    out_bytes(o, p, n);
+}
+
+/* ---- builders ---- */
+
+static u16 out_end(const Out *o)
+{
+    return (u16)(o->bad ? 0 : o->len);
+}
+
+/* Starts a one-site operation at pos. */
+static void site_begin(Out *o, u8 *buf, u16 cap, u32 pos)
+{
+    out_begin(o, buf, 0, cap);
+    if (pos > 0)
+        out_head(o, TXO_RETAIN, pos);
+}
+
+u16 tx_op_insert(u8 *buf, u16 cap, u32 pos, const u8 *text, u16 n, u16 attr)
+{
+    Out o;
+
+    site_begin(&o, buf, cap, pos);
+    out_insert(&o, attr, text, n);
+    return out_end(&o);
+}
+
+u16 tx_op_delete(u8 *buf, u16 cap, u32 pos, u32 n)
+{
+    Out o;
+
+    site_begin(&o, buf, cap, pos);
+    out_head(&o, TXO_DELETE, n);
+    return out_end(&o);
+}
+
+u16 tx_op_attr(u8 *buf, u16 cap, u32 pos, u32 n, u16 mask, u16 value)
+{
+    Out o;
+
+    site_begin(&o, buf, cap, pos);
+    out_attr(&o, TXO_ATTR, n, mask, value);
+    return out_end(&o);
+}
+
+u16 tx_op_pattr(u8 *buf, u16 cap, u32 pos, u32 n, u16 mask, u16 value)
+{
+    Out o;
+
+    site_begin(&o, buf, cap, pos);
+    out_attr(&o, TXO_PATTR, n, mask, value);
+    return out_end(&o);
+}
+
+u16 tx_op_prop(u8 *buf, u16 cap, const char *key, const char *value)
+{
+    Out o;
+
+    out_begin(&o, buf, 0, cap);
+    out_head(&o, TXO_PROP, (u32)strlen(key));
+    out_bytes(&o, (const u8 *)key, (u16)strlen(key));
+    out_text(&o, (const u8 *)value, (u16)strlen(value));
+    return out_end(&o);
+}
+
+u16 tx_op_add_retain(u8 *buf, u16 len, u16 cap, u32 n)
+{
+    Out o;
+
+    out_begin(&o, buf, len, cap);
+    out_head(&o, TXO_RETAIN, n);
+    return out_end(&o);
+}
+
+u16 tx_op_add_insert(u8 *buf, u16 len, u16 cap, const u8 *text, u16 n,
+                     u16 attr)
+{
+    Out o;
+
+    out_begin(&o, buf, len, cap);
+    out_insert(&o, attr, text, n);
+    return out_end(&o);
+}
+
+u16 tx_op_add_delete(u8 *buf, u16 len, u16 cap, u32 n)
+{
+    Out o;
+
+    out_begin(&o, buf, len, cap);
+    out_head(&o, TXO_DELETE, n);
+    return out_end(&o);
+}
+
+/* ================= checking ================= */
+
+/* Property values are one line of text. */
+static int value_ok(const u8 *p, u16 n)
+{
+    if (n > TX_VALUE_MAX)
+        return 0;
+    for (; n > 0; n--, p++)
+        if (*p == 0 || *p == '\n' || *p == '\r')
+            return 0;
+    return 1;
+}
+
+static int comp_ok(const TxComp *c)
+{
+    if (c->kind == TXO_INSERT)
+        return run_ok(c->data, c->size);
+    if (c->kind == TXO_PROP)
+        return tx_name_ok(c->key, c->klen) && value_ok(c->data, c->size) &&
+               value_ok(c->old, c->olen);
+    return 1;                   /* recorded runs were checked in reading */
+}
+
+/* What one pass over an operation finds out about it. */
+typedef struct Info {
+    u8 bare;                /* there are components to complete */
+    u8 props;               /* there are property changes */
+    u16 changes;            /* number of components that change something */
+    TxComp c;               /* the last of them that changes text */
+    u32 pos;                /* and its position */
+} Info;
+
+/* tx_op_validate, which also fills in *info. */
+static int examine(const u8 *op, u16 n, u32 len, Info *info)
+{
+    TxScan s;
+    TxComp c;
+    u32 pos = 0, added = 0, limit, room;
+    int rc;
+
+    info->bare = info->props = 0;
+    info->changes = 0;
+    if (n > TX_OP_MAX)
+        return GE_FORMAT;
+    limit = len != 0 ? len : TX_MAX_LEN;
+    room = TX_MAX_LEN - (len != 0 ? GUS_MIN(len, TX_MAX_LEN) : 0);
+    scan_begin(&s, op, n);
+    while ((rc = tx_comp_next(&s, &c)) > 0) {
+        if (c.tag == TXO_RETAIN) {
+            if (c.n > limit - pos)
+                return GE_RANGE;
+            pos += c.n;
+            continue;
+        }
+        if (!comp_ok(&c))
+            return GE_FORMAT;
+        info->changes++;
+        if (c.kind == TXO_PROP) {
+            info->props = 1;
+        } else {
+            info->pos = pos;
+            info->c = c;
+        }
+        if (c.kind == TXO_INSERT) {
+            added += c.n;
+            if (pos >= limit || added > room)
+                return GE_RANGE;
+            continue;
+        }
+        if (c.tag == c.kind)
+            info->bare = 1;
+        if (c.n > 0) {
+            if (c.n > limit - pos)
+                return GE_RANGE;
+            pos += c.n;
+            if (c.kind == TXO_DELETE && pos == limit)
+                return GE_RANGE;
+        }
+    }
+    return rc;
+}
+
+int tx_op_validate(const u8 *op, u16 n, u32 len)
+{
+    Info info;
+
+    return examine(op, n, len, &info);
+}
+
+/* ================= completing ================= */
+
+/* Writes the characters of a deletion with their attributes. */
+static void record_delete(Out *o, const TxStore *t, u32 pos, u32 n)
+{
+    u8 tmp[32];
+    u16 k, attr, room;
+
+    while (n > 0 && !o->bad) {
+        if (n <= sizeof tmp) {              /* the usual few characters */
+            k = tx_run(t, pos, tmp, (u16)n, &attr);
+            out_run(o, attr, tmp, k);
+            pos += k;
+            n -= k;
+            continue;
+        }
+        room = (u16)GUS_MIN(n, TX_OP_MAX);
+        k = tx_run(t, pos, NULL, room, &attr);
+        out_num(o, attr);
+        out_num(o, k);
+        if (o->bad || k > (u16)(o->cap - o->len)) {
+            o->bad = 1;
+            return;
+        }
+        (void)tx_run(t, pos, o->buf + o->len, k, &attr);
+        o->len = (u16)(o->len + k);
+        pos += k;
+        n -= k;
+    }
+}
+
+/* Writes the count and runs of the attributes a change overwrites.
+ * Characters the change does not concern join the run before them. */
+static void record_attr(Out *o, const TxStore *t, u32 pos, const TxComp *c)
+{
+    u8 tmp[5];
+    u32 left = c->n, len = 0;
+    u16 start = o->len, count = 0, k, attr, old = 0;
+    int known = 0, digits;
+
+    while (left > 0 && !o->bad) {
+        k = tx_run(t, pos, NULL, (u16)GUS_MIN(left, 0x7FFF), &attr);
+        if ((tx_char(t, pos) == '\n') == (c->kind == TXO_PATTR)) {
+            attr &= c->mask;
+            if (known && attr != old) {
+                out_num(o, len);
+                out_num(o, old);
+                count++;
+                len = 0;
+            }
+            old = attr;
+            known = 1;
+        }
+        len += k;
+        pos += k;
+        left -= k;
+    }
+    if (len > 0) {
+        out_num(o, len);
+        out_num(o, old);
+        count++;
+    }
+    /* The count goes in front of the runs. */
+    digits = gus_vput(tmp, count);
+    k = (u16)(o->len - start);
+    out_bytes(o, tmp, (u16)digits);
+    if (!o->bad) {
+        memmove(o->buf + start + digits, o->buf + start, k);
+        memcpy(o->buf + start, tmp, (u16)digits);
+    }
+}
+
+/* Writes the value a property has before component c of the operation op:
+ * the one an earlier component gives it, or the document's. */
+static void record_prop(Out *o, const TxDoc *d, const u8 *op, const TxComp *c)
+{
+    char key[TX_KEY_MAX + 1];
+    const char *value;
+    const u8 *old = NULL;
+    TxScan s;
+    TxComp e;
+    u16 n = 0;
+
+    /* Up to this component: its cut-off head ends the scan. */
+    scan_begin(&s, op, (u16)(c->key - op));
+    while (tx_comp_next(&s, &e) > 0) {
+        if (e.kind == TXO_PROP && e.klen == c->klen &&
+            memcmp(e.key, c->key, e.klen) == 0) {
+            old = e.data;
+            n = e.size;
+        }
+    }
+    if (old == NULL) {
+        memcpy(key, c->key, c->klen);
+        key[c->klen] = '\0';
+        value = tx_prop_get(d, key);
+        if (value != NULL) {
+            old = (const u8 *)value;
+            n = (u16)strlen(value);
+        }
+    }
+    out_text(o, old, n);
+}
+
+int tx_op_complete(const TxDoc *doc, const u8 *op, u16 n, u8 *out, u16 cap,
+                   u16 *outlen)
+{
+    TxScan s;
+    TxComp c;
+    Out o;
+    Info info;
+    const u8 *from;
+    u32 pos = 0;
+    int rc;
+
+    rc = examine(op, n, tx_len(doc->text), &info);
+    if (rc != GE_OK)
+        return rc;
+    out_begin(&o, out, 0, cap);
+    if (!info.bare) {
+        out_bytes(&o, op, n);
+        n = 0;                              /* nothing left to do */
+    }
+    scan_begin(&s, op, n);
+    from = op;
+    while (tx_comp_next(&s, &c) > 0) {
+        if (c.tag != c.kind || c.tag < TXO_DELETE) {
+            out_bytes(&o, from, (u16)(s.p - from));
+        } else {
+            c.tag |= FULL_BIT;
+            out_bytes(&o, &c.tag, 1);
+            out_bytes(&o, from + 1, (u16)(s.p - from - 1));
+            if (c.kind == TXO_DELETE)
+                record_delete(&o, doc->text, pos, c.n);
+            else if (c.kind == TXO_PROP)
+                record_prop(&o, doc, op, &c);
+            else
+                record_attr(&o, doc->text, pos, &c);
+        }
+        if (c.kind != TXO_INSERT)
+            pos += c.n;
+        from = s.p;
+    }
+    if (o.bad)
+        return GE_TOOBIG;
+    *outlen = o.len;
+    return GE_OK;
+}
+
+/* ================= applying ================= */
+
+/* Reserves what the text changes need. */
+static int reserve(TxStore *t, const u8 *op, u16 n)
+{
+    TxScan s;
+    TxComp c;
+    TxRes r;
+    u32 pos = 0;
+
+    tx_res_begin(&r);
+    scan_begin(&s, op, n);
+    while (tx_comp_next(&s, &c) > 0) {
+        if (c.kind == TXO_INSERT) {
+            if (c.n > 0)
+                tx_res_insert(t, &r, pos, c.size);
+            continue;
+        }
+        if (c.kind == TXO_ATTR || c.kind == TXO_PATTR)
+            tx_res_attr(t, &r, pos, c.n, c.mask, (u16)(c.value & c.mask),
+                        c.kind == TXO_PATTR);
+        pos += c.n;
+    }
+    return tx_res_end(t, &r);
+}
+
+/* Makes the text changes. */
+static int change(TxStore *t, const u8 *op, u16 n)
+{
+    TxScan s;
+    TxComp c;
+    u32 pos = 0;
+    int rc = GE_OK;
+
+    scan_begin(&s, op, n);
+    while (rc == GE_OK && tx_comp_next(&s, &c) > 0) {
+        if (c.kind == TXO_DELETE) {
+            tx_raw_delete(t, pos, c.n);
+            continue;
+        }
+        if (c.kind == TXO_INSERT)
+            rc = tx_raw_insert(t, pos, c.data, c.size, c.attr);
+        else if (c.kind == TXO_ATTR || c.kind == TXO_PATTR)
+            rc = tx_raw_attr(t, pos, c.n, c.mask, (u16)(c.value & c.mask),
+                             c.kind == TXO_PATTR);
+        pos += c.n;
+    }
+    return rc;
+}
+
+/* Tidies the store around every change of an applied operation. */
+static void tidy_sites(TxStore *t, const u8 *op, u16 n)
+{
+    TxScan s;
+    TxComp c;
+    u32 pos = 0;
+
+    tx_settle(t);
+    scan_begin(&s, op, n);
+    while (tx_comp_next(&s, &c) > 0) {
+        if (c.kind == TXO_DELETE)
+            c.n = 0;
+        if (c.kind != TXO_RETAIN && c.kind != TXO_PROP)
+            tx_tidy(t, pos, c.n);
+        pos += c.n;
+    }
+}
+
+/* Applies the only change of an operation, on text. The functions of the
+ * store are all-or-nothing by themselves. */
+static int apply_one(TxStore *t, u32 pos, const TxComp *c)
+{
+    switch (c->kind) {
+    case TXO_INSERT:
+        return tx_insert(t, pos, c->data, c->size, c->attr);
+    case TXO_DELETE:
+        return tx_delete(t, pos, c->n);
+    case TXO_ATTR:
+        return tx_set_attr(t, pos, c->n, c->mask, c->value);
+    default:
+        return tx_set_pattr(t, pos, c->n, c->mask, c->value);
+    }
+}
+
+int tx_op_apply(TxDoc *doc, const u8 *op, u16 n)
+{
+    TxStore *t = doc->text;
+    TxProp *list = NULL;
+    Info info;
+    int rc;
+
+    rc = examine(op, n, t->len, &info);
+    if (rc != GE_OK || info.changes == 0)
+        return rc;
+    if (info.changes == 1 && !info.props &&
+        (info.c.kind != TXO_INSERT || info.c.size <= TX_CHUNK))
+        return apply_one(t, info.pos, &info.c);
+
+    rc = reserve(t, op, n);
+    if (rc == GE_OK && info.props)
+        rc = tx_props_prepare(doc, op, n, &list);
+    if (rc != GE_OK) {
+        tx_settle(t);
+        return rc;
+    }
+    if (info.props)
+        tx_props_commit(doc, list);
+    rc = change(t, op, n);
+    if (t->untidy)
+        tidy_sites(t, op, n);
+    return rc;
+}
+
+/* ================= inverting ================= */
+
+/* The inverse of an attribute change: each stretch gets its old bits back.
+ * Stretches that had the new value already are left alone, which keeps the
+ * inverse of a mixed selection small. */
+static void invert_attr(Out *o, const TxComp *c)
+{
+    TxScan s;
+    u32 len;
+    u16 old, value = (u16)(c->value & c->mask);
+
+    scan_begin(&s, c->data, c->size);
+    while (s.p < s.end && tx_scan_num(&s, &len, TX_MAX_LEN) &&
+           scan16(&s, &old)) {
+        if (old == value) {
+            out_head(o, TXO_RETAIN, len);
+            continue;
+        }
+        out_attr(o, c->tag, len, c->mask, old);
+        out_num(o, 1);
+        out_num(o, len);
+        out_num(o, value);
+    }
+}
+
+/* The inverse of a property change, put in front of what is there: several
+ * changes of one property must be taken back in reverse order. */
+static void invert_prop(Out *o, const TxComp *c)
+{
+    static u8 tmp[2 * TX_VALUE_MAX + TX_KEY_MAX + 8];
+    Out p;
+
+    out_begin(&p, tmp, 0, sizeof tmp);
+    out_head(&p, TXO_PROP_F, c->klen);
+    out_bytes(&p, c->key, c->klen);
+    out_text(&p, c->old, c->olen);
+    out_text(&p, c->data, c->size);
+    if (o->bad || p.bad || p.len > (u16)(o->cap - o->len)) {
+        o->bad = 1;
+        return;
+    }
+    memmove(o->buf + p.len, o->buf, o->len);
+    memcpy(o->buf, tmp, p.len);
+    o->len = (u16)(o->len + p.len);
+}
+
+int tx_op_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen)
+{
+    TxScan s, runs;
+    TxComp c;
+    Out o;
+    const u8 *p;
+    u16 attr, k;
+    int rc = tx_op_validate(op, n, 0);
+
+    if (rc != GE_OK)
+        return rc;
+    scan_begin(&s, op, n);
+    out_begin(&o, out, 0, cap);
+    while (tx_comp_next(&s, &c) > 0) {
+        switch (c.tag) {
+        case TXO_RETAIN:
+            out_head(&o, TXO_RETAIN, c.n);
+            break;
+        case TXO_INSERT:
+            out_head(&o, TXO_DELETE_F, c.n);
+            if (c.n > 0)
+                out_run(&o, c.attr, c.data, c.size);
+            break;
+        case TXO_DELETE_F:
+            scan_begin(&runs, c.data, c.size);
+            while (runs.p < runs.end && scan_run(&runs, &attr, &p, &k))
+                out_insert(&o, attr, p, k);
+            break;
+        case TXO_ATTR_F:
+        case TXO_PATTR_F:
+            invert_attr(&o, &c);
+            break;
+        case TXO_PROP_F:
+            invert_prop(&o, &c);
+            break;
+        default:
+            return GE_FORMAT;       /* a bare component */
+        }
+    }
+    if (o.bad)
+        return GE_TOOBIG;
+    *outlen = o.len;
+    return GE_OK;
+}
+
+/* ================= positions ================= */
+
+u32 tx_op_map(const u8 *op, u16 n, u32 pos, int after)
+{
+    TxScan s;
+    TxComp c;
+    u32 left = pos, to = 0;     /* still to walk; position after op */
+
+    scan_begin(&s, op, n);
+    while (tx_comp_next(&s, &c) > 0) {
+        if (c.kind == TXO_PROP)
+            continue;
+        if (c.kind == TXO_INSERT) {
+            if (left == 0 && !after)
+                break;
+            to += c.n;
+            continue;
+        }
+        if (left < c.n)
+            return c.kind == TXO_DELETE ? to : to + left;
+        left -= c.n;
+        if (c.kind != TXO_DELETE)
+            to += c.n;
+    }
+    return to + left;
+}
+
+int tx_op_extent(const u8 *op, u16 n, u32 *from, u32 *to)
+{
+    TxScan s;
+    TxComp c;
+    u32 pos = 0;
+    int any = 0;
+
+    *from = *to = 0;
+    scan_begin(&s, op, n);
+    while (tx_comp_next(&s, &c) > 0) {
+        if (c.kind == TXO_PROP || c.n == 0)
+            continue;
+        if (c.kind != TXO_RETAIN && !any) {
+            any = 1;
+            *from = pos;
+        }
+        if (c.kind != TXO_DELETE)
+            pos += c.n;
+        if (c.kind != TXO_RETAIN)
+            *to = pos;
+    }
+    return any;
+}
+
+i32 tx_op_delta(const u8 *op, u16 n)
+{
+    TxScan s;
+    TxComp c;
+    i32 d = 0;
+
+    scan_begin(&s, op, n);
+    while (tx_comp_next(&s, &c) > 0) {
+        if (c.kind == TXO_INSERT)
+            d += (i32)c.n;
+        else if (c.kind == TXO_DELETE)
+            d -= (i32)c.n;
+    }
+    return d;
+}

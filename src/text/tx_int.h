@@ -1,0 +1,161 @@
+/* tx_int.h -- shared inside gustext: the text store's directory, the parser
+ * and writer of operation components, and small helpers for the file formats.
+ *
+ * STORE LAYOUT
+ * The text is cut into chunks of 1 or more characters, each in one handle
+ * block of at most TX_CHUNK bytes (see txstore.c). The directory has two
+ * levels: `top`, one block of TxPage records, and one block of TxEnt records
+ * per page. Both levels carry character and mark counts, so a position or a
+ * paragraph is found by adding up a few dozen numbers. The cursor `c`
+ * remembers the chunk used last; it is always valid.
+ *
+ * MEMORY
+ * Changes happen in two steps. Reserving (tx_res_*) may fail but leaves the
+ * content alone: it enlarges blocks and puts spare ones into the pools. The
+ * change itself (tx_raw_*) then takes memory only from there and does not
+ * fail. That is how every operation is all-or-nothing without an undo.
+ */
+#ifndef TX_INT_H
+#define TX_INT_H
+
+#include "gustext.h"
+#include "gusmem.h"
+
+/* ---- directory (txdir.c) ---- */
+#define TX_PAGE_ENTS 64     /* chunks per directory page */
+
+typedef struct TxEnt {      /* one chunk */
+    MemH h;
+    u16 chars;
+    u16 marks;              /* paragraph marks among them */
+} TxEnt;
+
+typedef struct TxPage {     /* one directory page and its totals */
+    u32 chars;
+    u32 marks;
+    MemH h;
+    u16 n;                  /* entries in use */
+} TxPage;
+
+typedef struct TxCur {
+    u16 pg, ix;             /* page number, entry in it */
+    MemH ph;                /* block and entry count of the page */
+    u16 pn;
+    u32 pstart, ppara;      /* characters and marks before the page */
+    u32 start, para;        /* characters and marks before the chunk */
+    MemH h;                 /* the chunk's entry */
+    u16 chars, marks;       /* may be newer than the directory, */
+    u8 dirty;               /* which is then brought up to date later */
+    u16 size;               /* bytes of the block, 0 = not looked up yet */
+    u16 moff, mcnt;         /* mcnt marks lie before offset moff */
+} TxCur;
+
+struct TxStore {
+    struct TxStore *self;   /* reading moves the cursor of a const text */
+    u32 len;
+    u32 marks;
+    MemH top;
+    u16 npages, cap;        /* pages in use, records top has room for */
+    MemH pool, pgpool;      /* reserved blocks, linked by their first word */
+    u8 untidy;              /* blocks may be too small or too large */
+    TxCur c;
+};
+
+int tx_dir_new(TxStore *t, MemH first);     /* first: chunk of one mark */
+void tx_dir_free(TxStore *t);
+/* Puts the cursor on the chunk holding position pos (< len). */
+void tx_seek(TxStore *t, u32 pos);
+/* Puts the cursor on the chunk holding mark number k (< marks). */
+void tx_seek_mark(TxStore *t, u32 k);
+/* Changes the counts of the cursor's chunk and of the text. The directory
+ * follows when the cursor moves, or at tx_cur_flush. */
+void tx_cur_set(TxStore *t, u16 chars, u16 marks);
+void tx_cur_flush(TxStore *t);
+/* Makes sure tx_dir_add can add one entry next to the cursor. */
+int tx_dir_room(TxStore *t);
+/* Adds a chunk before or after the cursor and moves the cursor to it. */
+void tx_dir_add(TxStore *t, int after, MemH h, u16 chars, u16 marks);
+/* Takes the cursor's chunk out and returns its block. */
+MemH tx_dir_remove(TxStore *t);
+/* Adds a block to a pool; takes one (or a fresh one if the pool is empty,
+ * 0 if there is no memory); frees a pool. */
+int tx_pool_fill(MemH *pool, u16 size);
+MemH tx_pool_take(MemH *pool, u16 size);
+void tx_pool_free(MemH *pool);
+/* Gives top room for `more` further pages. */
+int tx_top_room(TxStore *t, u16 more);
+
+/* ---- two-step changes (txstore.c) ---- */
+typedef struct TxRes {
+    MemH h;                 /* chunk being added up, 0 = none */
+    u16 chars;
+    u32 need;               /* bytes it must take in */
+    u16 small, big;         /* blocks its small and big changes may cost */
+    u16 dsmall;             /* bytes of its small changes */
+    u16 pg, pn, pgnew;      /* its page, entries there, entries to come */
+    u16 blocks, pages;      /* totals to put into the pools */
+    int rc;
+} TxRes;
+
+/* Announce the changes in ascending order of position, as positions of the
+ * text before any of them; then tx_res_end allocates. When it fails nothing
+ * is held and the text is as before. */
+void tx_res_begin(TxRes *r);
+void tx_res_insert(TxStore *t, TxRes *r, u32 pos, u16 n);
+void tx_res_attr(TxStore *t, TxRes *r, u32 pos, u32 n, u16 mask, u16 value,
+                 int on_marks);
+int tx_res_end(TxStore *t, TxRes *r);
+/* The changes. Arguments must be valid. An error means a wrong reservation. */
+int tx_raw_insert(TxStore *t, u32 pos, const u8 *text, u16 n, u16 attr);
+void tx_raw_delete(TxStore *t, u32 pos, u32 n);     /* may set untidy */
+int tx_raw_attr(TxStore *t, u32 pos, u32 n, u16 mask, u16 value,
+                int on_marks);
+/* Joins small chunks and trims blocks in the range; frees the pools. */
+void tx_tidy(TxStore *t, u32 pos, u32 n);
+void tx_settle(TxStore *t);
+
+/* ---- operation components (txop.c) ---- */
+typedef struct TxScan {
+    const u8 *p, *end;
+} TxScan;
+
+typedef struct TxComp {
+    u8 tag;                 /* as encoded, TXO_* */
+    u8 kind;                /* the same without the full-form bit */
+    u32 n;                  /* characters inserted or walked over */
+    u16 attr;               /* insert */
+    u16 mask, value;        /* attr, pattr */
+    const u8 *data;         /* inserted text, recorded runs, property value */
+    u16 size;               /* bytes at data */
+    const u8 *key, *old;    /* prop */
+    u16 klen, olen;
+} TxComp;
+
+/* Reads the next component: 1, 0 at the end, or a GE_* code. */
+int tx_comp_next(TxScan *s, TxComp *c);
+/* Reads one varint of at most `max`: 1 or 0. */
+int tx_scan_num(TxScan *s, u32 *v, u32 max);
+
+/* ---- names and properties (txdoc.c) ---- */
+#define TX_KEY_MAX 15       /* characters of a property key or style name */
+#define TX_VALUE_MAX 255
+#define TX_PROPS_MAX 64
+
+/* Nonzero if the n bytes at s are a style name or property key:
+ * [a-z0-9_-]{1,15}. */
+int tx_name_ok(const u8 *s, u16 n);
+
+typedef struct TxProp {
+    struct TxProp *next;    /* while prepared, not yet in the document */
+    u8 gone;                /* removed; keeps its place for an undo */
+    char key[TX_KEY_MAX + 1];
+    char value[1];          /* as long as needed */
+} TxProp;
+
+/* Builds the property changes of a valid operation, changing nothing; then
+ * either puts them into the document or drops them. */
+int tx_props_prepare(const TxDoc *d, const u8 *op, u16 n, TxProp **list);
+void tx_props_commit(TxDoc *d, TxProp *list);
+void tx_props_drop(TxProp *list);
+
+#endif
