@@ -6,6 +6,9 @@ B=$(cd "$1" && pwd); shift
 HERE=$(cd "$(dirname "$0")" && pwd)
 S="$B/stage"; rm -rf "$S"; mkdir -p "$S/bin" "$S/run" "$S/lib"
 [ -f "$B/../gen/gus.hlp" ] && cp "$B/../gen/gus.hlp" "$S/lib/gus.hlp"
+for f in english.gsd spelltst.gsd spelltst.txt; do
+	[ -f "$B/../gen/$f" ] && cp "$B/../gen/$f" "$S/lib/$f"
+done
 {
 	echo 'GUSLIB=/mnt/lib; export GUSLIB'
 	echo 'cd /mnt/run; fail=0'

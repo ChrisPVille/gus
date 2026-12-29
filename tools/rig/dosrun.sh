@@ -11,6 +11,11 @@ for t in "$@"; do
 	cp "$B/tests/$t.exe" "$d/T$n.EXE"
 	# On DOS shared files lie in the program's directory.
 	[ -f "$B/../gen/gus.hlp" ] && cp "$B/../gen/gus.hlp" "$d/GUS.HLP"
+	case $t in t_spell*)
+		cp "$B/../gen/english.gsd" "$d/ENGLISH.GSD"
+		cp "$B/../gen/spelltst.gsd" "$d/SPELLTST.GSD"
+		cp "$B/../gen/spelltst.txt" "$d/SPELLTST.TXT" ;;
+	esac
 	if (cd "$d" && EMU2_DRIVE_C="$d" EMU2_DEFAULT_DRIVE=C EMU2_CWD='C:\' \
 	    timeout ${DOS_TIMEOUT:-300} "$EMU2" "T$n.EXE" < /dev/null > out.txt 2> err.txt) &&
 	    tail -n 1 "$d/out.txt" | grep -q '^PASS'; then

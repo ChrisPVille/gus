@@ -55,3 +55,7 @@ Tracked here until they are fixed or become a risk-register entry.
   page faults of program text and data (0.4 s when warm): 12 ms a fault in
   the kernel. mem_init: fill the handle free list lazily.
 - NetBSD libc memset on the 68010: about 7 cycles a byte.
+- Spelling: a 20 ms slice checks 4-5 new words (31-35 K cycles a word in
+  running text): check the clock after each word. Suggestions take
+  1.4-1.9 s: show a busy mark. US spelling only. smoke.py does not stage
+  english.gsd. res/dict/COPYRIGHT must ship with english.gsd.

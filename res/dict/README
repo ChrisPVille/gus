@@ -1,0 +1,25 @@
+Word lists for the spelling dictionaries (format: docs/formats/gsd.md)
+
+en_US-large.dic, en_US-large.aff
+    US English Hunspell dictionary made from SCOWL (size 70), version
+    2026.02.25, https://wordlist.aspell.net. Unmodified copies of the files
+    in the Arch Linux package hunspell-en_us 2026.02.25-1.
+    Licence: COPYRIGHT, which is the file that came with them. The word list
+    is under the SCOWL notice (use, copy, modify, distribute and sell without
+    fee, keeping the notice); the affix file is under a BSD licence. Both
+    notices must go with any distribution of english.gsd, so COPYRIGHT has to
+    be installed or printed with it.
+    tools/mkdict.py applies the affix rules and leaves out possessives,
+    single letters and words with characters other than ASCII letters and
+    apostrophes. The result is english.gsd.
+
+common.txt
+    Words of the list above that occur in at least three of about 4,700
+    texts of the NetBSD source tree (manual pages, papers, README files and
+    the fortune files). Only the words were taken, no text. It is
+    used to choose the words of a short dictionary, for a DOS floppy:
+        tools/mkdict.py -o english.gsd --max-words 40000 \
+            --common res/dict/common.txt res/dict/en_US-large.dic
+
+test.txt
+    About 3,400 words from the list above for the unit tests.

@@ -34,6 +34,7 @@ INCS := -Isrc/include $(addprefix -I,$(LIBDIRS)) -Itests/unit -I$(B)/gen
 ALLSRC := $(wildcard $(addsuffix /*.c,$(LIBDIRS)))
 GENSRC :=
 -include mk/gen.mk
+-include mk/dict.mk
 SRC_COMMON := $(filter-out %_unix.c %_dos.c,$(ALLSRC))
 SRC_UNIX := $(SRC_COMMON) $(filter %_unix.c,$(ALLSRC))
 SRC_DOS := $(SRC_COMMON) $(filter %_dos.c,$(ALLSRC))
