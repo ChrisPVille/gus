@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 12 3
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+---------------------------------- mill.gw -----------------------------------+|
+||                            THE MILL AT ALDERMOOR                             ^|
+||ITS HISTORY                                                                   :|
+||The mill was built in 1742 by the river, and it has been in use ever since.   #|
+||Its wheel turns slowly, as the miller likes it, and the flour is sold in the  :|
+||villages around.                                                              :|
+||* Wheat from the farms                                                        :|
+||  - mostly in autumn                                                          :|
+||* Barley                                                                      :|
+|| 1. Clean the grain                                                           :|
+|| 2. Grind it                                                                  :|
+||    A mill needs water, and patience.                                         :|
+||run --fast                                                                    :|
+||Today                                                                         :|
+||It can be visited on Sundays.                                                 :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                      Pg  1 Par   2 Ln 1 Col 12 h1      INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccaaaaaaaaacccccccccccccccccccccccccccccccccccc|
+|c............................ddddddddddddddddddddd..............................|
+|cddddddddddd...................................................................c|
+|c......................dddd...............................eeeeee................|
+|c................eeeeee........................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|cddddd.........................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=02 color=07

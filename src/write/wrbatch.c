@@ -1,0 +1,310 @@
+/* wrbatch.c -- Write on the command line (design rule 12, FF-7): converts,
+ * exports and prints without a screen.
+ *
+ * Exit status 0, or 1 after a line on standard error. */
+#include "wr_int.h"
+#include "gusres.h"
+#include <string.h>
+
+#define BUF 4096U
+#define STEP_LINES 1000U
+
+typedef struct Args {
+    const char *in;             /* NULL or "-": standard input */
+    const char *out;            /* NULL or "-": standard output */
+    const char *style, *date, *printer;
+    int from, to;               /* WF_* */
+    int width;
+    u8 reflow, print, help;
+} Args;
+
+/* ================= messages ================= */
+
+/* One line on standard error; returns the exit status. */
+static int complain(u16 fmt, const char *what, int status)
+{
+    static char buf[GUS_PATH_MAX + 100];
+
+    gus_fmt(buf, sizeof buf, tui_str(fmt), what, wr_reason(status));
+    gus_strlcat(buf, os_names_83() ? "\r\n" : "\n", sizeof buf);
+    (void)os_write(OS_STDERR, buf, (u16)strlen(buf));
+    return 1;
+}
+
+static int show_help(void)
+{
+    const char *s = tui_str(STR_WR_USAGE);
+    u8 buf[128];
+    IoWr w;
+
+    io_wr_file(&w, OS_STDOUT, buf, sizeof buf);
+    for (; *s; s++) {
+        if (*s == '\n' && os_names_83())
+            io_putc(&w, '\r');
+        io_putc(&w, (u8)*s);
+    }
+    return io_flush(&w) == GE_OK ? 0 : 1;
+}
+
+static int is_std(const char *path)
+{
+    return path == NULL || strcmp(path, "-") == 0;
+}
+
+/* ================= the command line ================= */
+
+/* Stores the value of an option. Returns 0 if it makes no sense. */
+static int set_option(Args *a, const char *opt, const char *v)
+{
+    i32 n;
+
+    if (strcmp(opt, "--import") == 0) {
+        a->from = wr_format(v);
+        return a->from != WF_NONE && a->from <= WF_MD;
+    }
+    if (strcmp(opt, "--export") == 0) {
+        a->to = wr_format(v);
+        return a->to != WF_NONE;
+    }
+    if (strcmp(opt, "--width") == 0) {
+        if (gus_atoi(v, &n) != (int)strlen(v) || n < 0 || n > 250)
+            return 0;
+        a->width = (int)n;
+    } else if (strcmp(opt, "--style") == 0) {
+        a->style = v;
+    } else if (strcmp(opt, "--date") == 0) {
+        a->date = v;
+    } else if (strcmp(opt, "--printer") == 0) {
+        a->printer = v;
+    } else {
+        a->out = v;             /* -o */
+    }
+    return 1;
+}
+
+static const char *const valued[] = {
+    "--import", "--export", "--width", "--style", "--date", "--printer", "-o"
+};
+
+/* Returns 0, or 1 after a message. */
+static int parse(Args *a, int argc, char **argv)
+{
+    int i;
+    u16 k;
+
+    memset(a, 0, sizeof *a);
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--help") == 0) {
+            a->help = 1;
+            return 0;
+        }
+        if (strcmp(argv[i], "--reflow") == 0) {
+            a->reflow = 1;
+            continue;
+        }
+        if (strcmp(argv[i], "--print") == 0) {
+            a->print = 1;
+            continue;
+        }
+        if (argv[i][0] != '-' || argv[i][1] == 0) {
+            if (a->in != NULL)
+                return complain(STR_WR_B_FILES, argv[i], 0);
+            a->in = argv[i];
+            continue;
+        }
+        for (k = 0; k < GUS_COUNT(valued); k++)
+            if (strcmp(argv[i], valued[k]) == 0)
+                break;
+        if (k == GUS_COUNT(valued))
+            return complain(STR_WR_B_OPTION, argv[i], 0);
+        if (i + 1 >= argc)
+            return complain(STR_WR_B_NOVALUE, argv[i], 0);
+        if (!set_option(a, valued[k], argv[i + 1]))
+            return complain(STR_WR_B_VALUE, argv[i + 1], 0);
+        i++;
+    }
+    return 0;
+}
+
+/* Fills in what was not said. */
+static int complete(Args *a)
+{
+    if (a->from == WF_NONE)
+        a->from = is_std(a->in) ? WF_GW : wr_format_of(a->in);
+    if (a->from > WF_MD)
+        return complain(STR_WR_B_VALUE, a->in, 0);
+    if (a->print) {
+        if (a->to == WF_NONE)
+            a->to = gus_stricmp(app_setting("print.driver", "ps"), "text")
+                    == 0 ? WF_TEXT : WF_PS;
+        if (a->to < WF_PS || a->out != NULL)
+            return complain(STR_WR_B_PRINT, "", 0);
+    } else if (a->to == WF_NONE) {
+        if (is_std(a->out))
+            return complain(STR_WR_B_NOFORMAT, "", 0);
+        a->to = wr_format_of(a->out);
+    }
+    return 0;
+}
+
+/* ================= output ================= */
+
+/* Lays out and writes all pages. */
+static int write_pages(const Args *a, const TxDoc *tx, const GssSheet *sheet,
+                       IoWr *w)
+{
+    WrLayout l;
+    int rc = wr_layout_begin(&l, tx, sheet, a->date);
+
+    if (rc == GE_OK)
+        rc = pr_job_begin(&l.job, &l.src, &l.page, wr_driver(a->to), w, NULL,
+                          wr_layout_flags(&l, tx, NULL));
+    if (rc == GE_OK)
+        do
+            rc = pr_job_step(l.job, STEP_LINES);
+        while (rc == GE_BUSY);
+    wr_layout_end(&l);
+    return rc != GE_OK ? rc : io_flush(w);
+}
+
+/* The sheet: a file named with --style, or the one a document of that name
+ * would have. */
+static int load_sheet(const Args *a, TxDoc *tx, GssSheet *sheet)
+{
+    static u8 buf[512];
+    const char *path = is_std(a->in) ? "" : a->in;
+    OsFile f = a->style != NULL ? os_open(a->style, OS_RD) : -1;
+    IoRd r;
+    int rc;
+
+    if (f >= 0) {
+        io_rd_file(&r, f, buf, sizeof buf);
+        rc = gss_load(sheet, &r, NULL);
+        os_close(f);
+        return rc;
+    }
+    if (a->style != NULL) {
+        rc = tx_prop_set(tx, "style", a->style);
+        return rc != GE_OK ? rc : gss_load_for(sheet, tx, path);
+    }
+    rc = gss_load_for(sheet, tx, path);
+    return rc == GE_NOMEM ? rc : GE_OK;
+}
+
+/* .gw files are written by the document service, which never leaves half a
+ * file. */
+static int save_gw(TxDoc *tx, const char *path)
+{
+    static char abs[GUS_PATH_MAX];
+    WrDoc *d;
+    int rc = os_path_abs(abs, sizeof abs, path);
+
+    if (rc != GE_OK) {
+        tx_doc_free(tx);
+        return rc;
+    }
+    rc = wr_doc_adopt(&d, tx, "", DOC_NOJOURNAL);
+    if (rc != GE_OK)
+        return rc;
+    rc = doc_save_as(d->doc, abs);
+    wr_doc_release(d);
+    return rc;
+}
+
+/* Writes the document to where it should go. */
+static int put_out(const Args *a, const TxDoc *tx, const GssSheet *sheet)
+{
+    const int file = !a->print && !is_std(a->out);
+    OsFile f = OS_STDOUT;
+    IoWr w;
+    u8 *buf = (u8 *)mem_palloc(BUF);
+    int rc, rc2 = GE_OK;
+
+    if (buf == NULL)
+        return GE_NOMEM;
+    if (a->print)
+        f = os_spool_open(a->printer != NULL ? a->printer
+                          : *app_setting("printer", "") ?
+                            app_setting("printer", "") : NULL);
+    else if (file)
+        f = os_open(a->out, OS_WR | OS_CREATE | OS_TRUNC);
+    if (f < 0) {
+        mem_pfree(buf);
+        return f;
+    }
+    io_wr_file(&w, f, buf, BUF);
+    rc = a->to >= WF_PS ? write_pages(a, tx, sheet, &w)
+                        : wr_write(tx, &w, a->to, a->width);
+    if (a->print)
+        rc2 = os_spool_close(f);
+    else if (file)
+        rc2 = os_close(f);
+    mem_pfree(buf);
+    if (rc == GE_OK)
+        rc = rc2;
+    if (rc != GE_OK && file)
+        os_remove(a->out);
+    return rc;
+}
+
+static int read_in(const Args *a, TxDoc **tx)
+{
+    u8 *buf;
+    IoRd r;
+    int rc;
+
+    if (!is_std(a->in))
+        return wr_read_file(tx, a->in, a->from, a->reflow);
+    buf = (u8 *)mem_palloc(BUF);
+    if (buf == NULL)
+        return GE_NOMEM;
+    io_rd_file(&r, OS_STDIN, buf, BUF);
+    rc = wr_read(tx, &r, a->from, a->reflow);
+    mem_pfree(buf);
+    return rc;
+}
+
+int wr_batch(int argc, char **argv)
+{
+    static Args a;
+    TxDoc *tx;
+    GssSheet *sheet = NULL;
+    const char *name;
+    int rc;
+
+    if (parse(&a, argc, argv))
+        return 1;
+    if (a.help)
+        return show_help();
+    if (complete(&a))
+        return 1;
+    rc = read_in(&a, &tx);
+    if (rc != GE_OK)
+        return complain(STR_WR_B_READ, is_std(a.in) ? "-" : a.in, rc);
+    if (a.to >= WF_PS) {
+        rc = gss_new(&sheet);
+        if (rc == GE_OK)
+            rc = load_sheet(&a, tx, sheet);
+        if (rc != GE_OK) {
+            gss_free(sheet);
+            tx_doc_free(tx);
+            return complain(STR_WR_B_READ, a.style != NULL ? a.style : "-",
+                            rc);
+        }
+    } else if (a.style != NULL) {
+        rc = tx_prop_set(tx, "style", a.style);
+    }
+    if (rc == GE_OK && a.to == WF_GW && !is_std(a.out)) {
+        rc = save_gw(tx, a.out);        /* takes the document over */
+    } else {
+        if (rc == GE_OK)
+            rc = put_out(&a, tx, sheet);
+        tx_doc_free(tx);
+    }
+    gss_free(sheet);
+    if (rc == GE_OK)
+        return 0;
+    name = a.print ? (a.printer != NULL ? a.printer : "printer")
+                   : is_std(a.out) ? "-" : a.out;
+    return complain(STR_WR_B_WRITE, name, rc);
+}

@@ -1,0 +1,371 @@
+/* b_write.c -- cost of Write on the CMMC-68 (8 cycles per microsecond): the
+ * whole program below the terminal line, whose bytes are thrown away.
+ *
+ *     make build/cmmc/bench/b_write, then run it with tools/rig/simrun.py in
+ *     a directory that can be written, with GUSLIB and a HOME of its own.
+ */
+#include "gus.h"
+#include "guscore.h"
+#include "gusmem.h"
+#include "gusos.h"
+#include "gusscr.h"
+#include "scr_int.h"
+#include "app_int.h"
+#include "wr_int.h"
+#include "gusres.h"
+#include <stdio.h>
+#include <string.h>
+
+static const GusModule last_module = {
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+const GusModule *const gus_modules[] = { &write_module, &last_module };
+
+static void sink(const u8 *bytes, u16 n)
+{
+    (void)bytes;
+    (void)n;
+}
+
+/* ---- the serial driver with keys that arrive without system calls ---- */
+
+static ScrDriver drv;
+static u16 next_key;
+
+static int read_key(ScrEvent *ev, u16 timeout_ms)
+{
+    (void)timeout_ms;
+    if (next_key == 0)
+        return 0;
+    memset(ev, 0, sizeof *ev);
+    ev->type = SCR_EV_KEY;
+    ev->key = next_key;
+    next_key = 0;
+    return 1;
+}
+
+/* ---- measuring ---- */
+
+static u32 since, bytes;
+
+static void start(void)
+{
+    bytes = scr_bytes_out();
+    since = os_ticks();
+}
+
+static void stop(const char *what, int times)
+{
+    u32 t = os_ticks() - since;
+
+    printf("  %-42s %9lu cycles %5lu bytes\n", what,
+           (unsigned long)(t * 8000UL / (u32)times),
+           (unsigned long)((scr_bytes_out() - bytes) / (u32)times));
+    fflush(stdout);
+}
+
+static WrWin *win;
+
+static int cmd(u16 c, const char *arg)
+{
+    TuiArg a;
+    int rc;
+
+    memset(&a, 0, sizeof a);
+    a.str = arg;
+    rc = tui_cmd(c, &a);
+    tui_update();
+    return rc;
+}
+
+static void press(u16 key)
+{
+    next_key = key;
+    tui_step(0);
+}
+
+/* Longest and mean slice of some work, and its total. */
+static void slices(const char *what, int (*fn)(void))
+{
+    u32 t, t0, most = 0, all = 0, n = 0, over = 0;
+    int more;
+
+    do {
+        t0 = os_ticks();
+        more = fn();
+        t = os_ticks() - t0;
+        most = GUS_MAX(most, t);
+        over += t > 20;
+        all += t;
+        n++;
+    } while (more);
+    printf("  %-24s %5lu slices, mean %7lu, longest %7lu, %lu over 20 ms, "
+           "all %10lu cycles\n", what, (unsigned long)n,
+           (unsigned long)(all * 8000UL / n), (unsigned long)(most * 8000UL),
+           (unsigned long)over, (unsigned long)(all * 8000UL));
+    fflush(stdout);
+}
+
+static int map_slice(void)
+{
+    return wr_pages_slice(win->d);
+}
+
+static int spell_slice(void)
+{
+    win->typed = win->pause = 0;
+    return wr_spell_slice(win);
+}
+
+/* A document with paragraphs of about 240 characters and some headings. */
+static int make(const char *path, u32 size)
+{
+    static const char words[] =
+        "The office suite keeps its documents in plain text files that any "
+        "editor can read and that survive the program which wrote them. ";
+    TxDoc *tx;
+    u32 pos = 0;
+    int rc = tx_doc_new(&tx), i;
+
+    for (i = 1; rc == GE_OK && pos < size; i++) {
+        rc = tx_insert(tx->text, pos, (const u8 *)words, sizeof words - 1,
+                       (u16)(i % 7 == 0 ? TXA_ITALIC : 0));
+        pos += sizeof words - 1;
+        if (rc == GE_OK && i % 2 == 0)
+            rc = tx_insert(tx->text, pos++, (const u8 *)"\n", 1,
+                           (u16)(i % 40 == 0 ? TXS_H1 : TXS_P));
+    }
+    if (rc == GE_OK)
+        rc = tx_insert(tx->text, pos, (const u8 *)"The needle.", 11, 0);
+    if (rc == GE_OK)
+        rc = wr_write_file(tx, path, WF_GW, 0);
+    tx_doc_free(tx);
+    return rc;
+}
+
+/* ---- what is measured ---- */
+
+static void open_doc(const char *path)
+{
+    Doc *d;
+    int rc;
+
+    start();
+    rc = doc_open(&d, &ed_doctype_write, path, 0, NULL);
+    stop("doc_open alone", 1);
+    if (rc != GE_OK) {
+        printf("  %d\n", rc);
+        return;
+    }
+    start();
+    doc_close(d);
+    stop("doc_close", 1);
+    start();
+    rc = app_open(path);
+    tui_update();
+    stop("open in Write, on the screen", 1);
+    if (rc != GE_OK)
+        printf("  %d\n", rc);
+    win = wr_wins;
+}
+
+static void type_at(const char *what, u32 pos, int times)
+{
+    u32 t0, idle = 0;
+    int i;
+
+    ed_goto(win->v, pos);
+    tui_update();
+    press('x');
+    start();
+    for (i = 0; i < times; i++) {
+        press((u16)(i % 6 == 5 ? ' ' : 'a' + i % 26));
+        /* The idle calls that follow a key are counted apart. */
+        t0 = os_ticks();
+        (void)tui_win_class(win->win)->idle(win->win);
+        (void)wr_idle(NULL);
+        t0 = os_ticks() - t0;
+        idle += t0;
+        since += t0;
+    }
+    stop(what, times);
+    printf("  %-42s %9lu cycles\n", "    idle calls after it",
+           (unsigned long)(idle * 8000UL / (u32)times));
+}
+
+/* The places of b_edit.c, so that the numbers can be compared. */
+static void keys(const char *title)
+{
+    const TxStore *t = win->d->tx->text;
+    u32 mid = tx_para_start(t, tx_len(t) / 2), end;
+
+    printf(" %s\n", title);
+    type_at("type at the end of a line", tx_para_end(t, mid), 30);
+    type_at("the same, wrapping", tx_para_end(t, mid), 200);
+    mid = tx_para_end(t, mid) + 1;
+    end = tx_para_end(t, mid);
+    type_at("type within the last line", end - 15, 20);
+    type_at("type within the first of 4 lines", mid + 20, 10);
+    type_at("the same, wrapping", mid + 40, 100);
+}
+
+static void status(void)
+{
+    EdInfo in;
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        win->typed = win->pause = 0;
+        win->due = 1;
+        start();
+        (void)tui_win_class(win->win)->idle(win->win);
+        tui_update();
+        stop("the status line", 1);
+        start();
+        ed_info(win->v, &in);
+        stop("    ed_info in it", 1);
+        press(SK_LEFT);
+    }
+}
+
+static int menu_shown;
+
+/* Runs as idle work inside the menu. */
+static int in_menu(void *ctx)
+{
+    (void)ctx;
+    if (menu_shown == 1) {
+        menu_shown = 2;
+        tui_update();
+        stop("open the File menu", 1);
+        next_key = SK_ESC;
+        return 1;
+    }
+    if (menu_shown == 2) {
+        menu_shown = 0;
+        next_key = SK_ESC;
+        return 1;
+    }
+    return 0;
+}
+
+static void menu(void)
+{
+    menu_shown = 1;
+    start();
+    tui_menu_bar('f');
+}
+
+static void pages(void)
+{
+    int fmt;
+    WrOutput o;
+    TxDoc *copy;
+
+    slices("background page breaks", map_slice);
+    start();
+    if (wr_copy(&copy, win->d->tx, NULL) == GE_OK)
+        tx_doc_free(copy);
+    stop("copy the document", 1);
+    printf("  %u pages\n", (unsigned)win->d->npages);
+    for (fmt = WF_PS; fmt <= WF_PDF; fmt++) {
+        memset(&o, 0, sizeof o);
+        o.fmt = fmt;
+        o.path = "out.prn";
+        o.from = o.to = 2;
+        start();
+        if (wr_print_start(win->d, &o) != GE_OK)
+            return;
+        stop(fmt == WF_PS ? "start PostScript" : "start PDF", 1);
+        slices(fmt == WF_PS ? "all pages, one written"
+                            : "the same as PDF", wr_print_slice);
+    }
+}
+
+/* A document of one page through the whole of Write, first to last. */
+static void one_page(void)
+{
+    static const char *const out[] = { "one.ps", "one.pdf" };
+    WrDoc *d;
+    WrOutput o;
+    int i;
+
+    if (make("one.gw", 2600) != GE_OK || app_open("one.gw") != GE_OK)
+        return;
+    d = wr_docs;
+    for (i = 0; i < 2; i++) {
+        memset(&o, 0, sizeof o);
+        o.fmt = WF_PS + i;
+        o.path = out[i];
+        start();
+        if (wr_print_start(d, &o) != GE_OK)
+            return;
+        while (wr_print_slice())
+            ;
+        stop(i ? "export one page as PDF" : "export one page as PostScript",
+             1);
+    }
+    cmd(CMD_WINDOW_CLOSE, NULL);
+}
+
+static TxFind prog;
+
+static void find(void)
+{
+    if (make("big.gw", 250000UL) != GE_OK || app_open("big.gw") != GE_OK)
+        return;
+    win = wr_wins;
+    start();
+    (void)cmd(CMD_EDIT_FIND, "needle");
+    stop("find at the end of 250 KB", 1);
+    start();
+    if (tx_find_init(&prog, "needle", TXF_NOCASE) == GE_OK) {
+        tx_find_start(&prog, 0);
+        while (tx_find_next(&prog, win->d->tx->text, 8192) == GE_BUSY)
+            ;
+    }
+    stop("    tx_find_next alone", 1);
+    printf("  found at %lu of %lu\n", (unsigned long)ed_pos(win->v),
+           (unsigned long)tx_len(win->d->tx->text));
+}
+
+int main(int argc, char **argv)
+{
+    ScrCaps caps;
+
+    os_init(argc, argv);
+    if (mem_init(2500000UL, 1000000UL, 0) != GE_OK)
+        return 1;
+    while (mem_warm())
+        ;
+    scr_tty_caps("vt100", &caps);
+    caps.baud = 19200;
+    scr_tty_redirect(sink, NULL, &caps);
+    drv = scr_drv_tty;
+    drv.read = read_key;
+    if (tui_init(&drv) != GE_OK)
+        return 1;
+    app_apply_look();
+    if (app_module_use(&write_module) != GE_OK)
+        return 1;
+    tui_idle_add(in_menu, NULL);
+    printf("Write, a document of 100 KB:\n");
+    if (make("doc.gw", 100000UL) != GE_OK)
+        return 1;
+    open_doc("doc.gw");
+    if (win == NULL)
+        return 1;
+    slices("spelling of the screen", spell_slice);
+    keys("with spelling marks");
+    cmd(CMD_VIEW_SPELLING, NULL);
+    keys("without");
+    status();
+    menu();
+    menu();
+    pages();
+    one_page();
+    find();
+    tui_shutdown();
+    mem_shutdown();
+    return 0;
+}

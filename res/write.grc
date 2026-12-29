@@ -1,0 +1,488 @@
+# write.grc -- Write, the word processor: commands, keys, strings, menus and
+# dialogs. The commands of the text itself are in edit.grc and core.grc.
+#
+# KEYS. Function keys are those of Word 5.5 where it has them; Esc and a key
+# does the same on a VT100.
+#
+#   what                        PC                    VT100
+#   find                        Ctrl+F                Ctrl+F
+#   find next, previous         F3, Shift+F3          Esc +, Esc ?
+#   replace                     Alt+/                 Esc /
+#   go to                       F5, Alt+:             Esc :
+#   spelling                    F7, Alt+7             Esc 7
+#   preview                     Ctrl+F9, Alt+9        Esc 9
+#   list and heading level      Shift+Alt+arrows      Esc ;  Esc '
+#   styles                      Alt+8                 Esc 8
+
+# ---- commands ----
+command file.import "Import..." "Make a new document from plain text or Markdown" arg
+command file.export "Export..." "Write a PDF, PostScript, text or Markdown file" arg
+command file.pagesetup "Page Setup..." "Paper, margins, header and footer"
+command file.preview "Print Preview" "Show the pages as they will be printed"
+command file.cancelprint "Cancel Printing" "Stop the printing or export that is running"
+command edit.find "Find..." "Look for text or for its format" arg
+command edit.findnext "Find Next" "Look for the same again"
+command edit.findprev "Find Previous" "Look for the same again, towards the beginning"
+command edit.replace "Replace..." "Put other text in place of what is found"
+command edit.goto "Go To..." "Move to a page or a paragraph" arg
+command para.pick "Style..." "Choose the paragraph style from a list"
+command para.promote "Raise Level" "Make headings and list items one level higher"
+command para.demote "Lower Level" "Make headings and list items one level lower"
+command view.newwindow "New Window" "Show the document in one more window"
+command view.spelling "Spelling Marks" "Mark words that are not in the dictionary, or no longer"
+command spell.check "Spelling..." "Go through the words that are not in the dictionary"
+command preview.next "Next Page" "Show the next page"
+command preview.prev "Previous Page" "Show the page before"
+command preview.first "First Page" "Show the first page"
+command preview.last "Last Page" "Show the last page"
+command preview.goto "Go to Page..." "Show the page with this number" arg
+command preview.wide "Full Width" "Show each letter, or fit the page into the window"
+
+# ---- keys ----
+context KC_PREVIEW
+
+keymap cua
+  KC_EDIT Ctrl+F          edit.find
+  KC_EDIT F3              edit.findnext
+  KC_EDIT Alt++           edit.findnext
+  KC_EDIT Shift+F3        edit.findprev
+  KC_EDIT Alt+?           edit.findprev
+  KC_EDIT Alt+/           edit.replace
+  KC_EDIT F5              edit.goto
+  KC_EDIT Alt+:           edit.goto
+  KC_EDIT F7              spell.check
+  KC_EDIT Alt+7           spell.check
+  KC_EDIT Ctrl+F9         file.preview
+  KC_EDIT Alt+9           file.preview
+  KC_EDIT Alt+8           para.pick
+  KC_EDIT Shift+Alt+Left  para.promote
+  KC_EDIT Alt+;           para.promote
+  KC_EDIT Shift+Alt+Right para.demote
+  KC_EDIT Alt+'           para.demote
+  KC_PREVIEW PgDn         edit.pagedown
+  KC_PREVIEW Space        edit.pagedown
+  KC_PREVIEW PgUp         edit.pageup
+  KC_PREVIEW -            edit.pageup
+  KC_PREVIEW Up           edit.up
+  KC_PREVIEW Down         edit.down
+  KC_PREVIEW Left         edit.left
+  KC_PREVIEW Right        edit.right
+  KC_PREVIEW n            preview.next
+  KC_PREVIEW Ctrl+PgDn    preview.next
+  KC_PREVIEW p            preview.prev
+  KC_PREVIEW Ctrl+PgUp    preview.prev
+  KC_PREVIEW Home         preview.first
+  KC_PREVIEW <            preview.first
+  KC_PREVIEW End          preview.last
+  KC_PREVIEW >            preview.last
+  KC_PREVIEW g            preview.goto
+  KC_PREVIEW F5           preview.goto
+  KC_PREVIEW w            preview.wide
+  KC_PREVIEW q            window.close
+end
+
+# The first key of a command is the one menus show: here those a VT100 has.
+keymap vt100
+  KC_EDIT Esc +           edit.findnext
+  KC_EDIT Esc ?           edit.findprev
+  KC_EDIT Esc :           edit.goto
+  KC_EDIT Esc 7           spell.check
+  KC_EDIT Esc 9           file.preview
+  KC_EDIT Esc ;           para.promote
+  KC_EDIT Esc '           para.demote
+end
+
+# ---- strings: documents ----
+string STR_WR_UNTITLED "Untitled %u"
+string STR_WR_READONLY " (read only)"
+string STR_WR_INFO "Pg%3s Par%4lu Ln%2u Col%3u %-7s %s%c"
+string STR_WR_INS "INS"
+string STR_WR_OVR "OVR"
+string STR_WR_RO "RO "
+string STR_WR_OPEN "Open"
+string STR_WR_NEW "a new document"
+string STR_WR_CREATE "There is no file %s.\nCreate it?"
+string STR_WR_CANNOT_FIT "open %s"
+string STR_WR_SAVEAS "Save As"
+string STR_WR_SAVING "Saving %s ..."
+string STR_WR_SAVED "Saved %s"
+string STR_WR_CANNOT_SAVE "save %s"
+string STR_WR_USE_EXPORT "Documents are saved as .gw files.\nTo write %s use Export in the File menu."
+string STR_WR_CLOSE "Close"
+string STR_WR_ASK_SAVE "Save the changes to %s?"
+string STR_WR_LOCK_TITLE "In Use"
+string STR_WR_LOCKED "%s is being changed by\n%s on %s, since %s %s.\n\nYou can read it, or save it under another name."
+string STR_WR_RECOVER_TITLE "Recovery"
+string STR_WR_RECOVERED "GUS ended without saving %s.\n%lu changes were restored. They are not saved in the file yet."
+string STR_WR_DROPPED "Changes to %s that were not saved could not be restored:\nthe file has been changed since."
+string STR_WR_IMPORT "Import"
+string STR_WR_IMPORTED "Made a new document from %s"
+string STR_WR_REFLOW "Join lines into paragraphs?\n\nYes: an empty line ends a paragraph.\nNo: every line becomes a paragraph."
+string STR_WR_CANNOT_WINDOW "open another window"
+string STR_WR_KIND_GW "Write document"
+string STR_WR_KIND_MD "Markdown text"
+string STR_WR_KIND_TXT "Plain text"
+string STR_WR_DESCRIBE "%s, %lu %s"
+string STR_WR_DESCRIBE_T "%s, %lu %s, \"%s\""
+string STR_WR_BYTES "bytes"
+string STR_WR_KB "KB"
+
+# ---- strings: styles ----
+string STR_WR_CANNOT_STYLE "change the style"
+string STR_WR_NO_LEVEL "Only headings and list items have levels"
+
+# ---- strings: find and go to ----
+string STR_WR_FIND "Find"
+string STR_WR_REPLACE "Replace"
+string STR_WR_ANY "(any)"
+string STR_WR_ATTRS "(any)\nBold\nItalic\nUnderline\nTypewriter\nSuperscript\nSubscript\nStrike through"
+string STR_WR_REGEX_BAD "The regular expression is not correct."
+string STR_WR_REGEX_BIG "The text to look for is too long or too complicated."
+string STR_WR_SEARCHING "Searching ..."
+string STR_WR_REPLACING "Replacing ..."
+string STR_WR_NOT_FOUND "\"%s\" was not found."
+string STR_WR_NO_FORMAT "No text with this format was found."
+string STR_WR_WRAP "The end of the document is reached.\nGo on from the beginning?"
+string STR_WR_WRAP_BACK "The beginning of the document is reached.\nGo on from the end?"
+string STR_WR_CANCELLED "Cancelled"
+string STR_WR_REPLACE_THIS "Replace it here?\n\n%s"
+string STR_WR_REPLACED "%lu replaced."
+string STR_WR_CANNOT_REPLACE "replace \"%s\""
+string STR_WR_CANNOT_ASK "show the dialog"
+string STR_WR_GOTO "Go To"
+string STR_WR_GOTO_PAGE "&Page:"
+string STR_WR_NO_PAGE "There is no such page"
+string STR_WR_NO_PARA "There is no such paragraph"
+string STR_WR_PAGES_TITLE "Pages"
+string STR_WR_PAGES "Finding the page breaks ..."
+
+# ---- strings: page setup ----
+string STR_WR_SETUP "Page Setup"
+string STR_WR_CUSTOM "(as it is)"
+string STR_WR_CANNOT_SETUP "change the page setup"
+string STR_WR_BAD_MARGIN "Enter a length such as 25mm, 1in or 72pt."
+string STR_WR_BAD_FIRST "The number of the first page can be 0 to 9999."
+string STR_WR_NO_ROOM "The margins leave no room for text."
+string STR_WR_BAR "Only the part at the right can contain a bar (|)."
+
+# ---- strings: preview ----
+string STR_WR_PREV "Preview %s: page %u"
+string STR_WR_PREV_OF "Preview %s: page %u of %u"
+string STR_WR_PREV_WAIT "Laying out the page ..."
+string STR_WR_PREV_FAILED "There is not enough memory to show the page."
+string STR_WR_CANNOT_PREVIEW "show the preview"
+string STR_WR_LAST_PAGE "This is the last page"
+
+# ---- strings: printing and export ----
+string STR_WR_PRINT_TITLE "Print"
+string STR_WR_EXPORT "Export"
+string STR_WR_COPYING "Preparing the pages ..."
+string STR_WR_PRINTING "Writing the pages ..."
+string STR_WR_PR_BUSY "Another document is being printed or exported.\nWait until it is finished, or use Cancel Printing in the Tools menu."
+string STR_WR_PR_BEGUN "Printing ..."
+string STR_WR_PR_PAGE "Printing page %u   ~%s~ cancels"
+string STR_WR_PR_DONE "Printed %s (pages: %u)"
+string STR_WR_PR_EXPORTED "Exported %s (pages: %u)"
+string STR_WR_PR_STOPPED "Printing of %s was cancelled"
+string STR_WR_PR_FAILED "Printing of %s failed: %s"
+string STR_WR_PR_QUIT "Printing is not finished.\nFinish it before leaving?"
+string STR_WR_CANNOT_PRINT "print %s"
+string STR_WR_CANNOT_EXPORT "export %s"
+string STR_WR_BAD_RANGE "Enter the first and the last page to print."
+string STR_WR_BAD_WIDTH "Lines can have 20 to 250 characters; 0 keeps each paragraph on one line."
+
+# ---- strings: spelling ----
+string STR_WR_SPELL "Spelling"
+string STR_WR_NO_DICT "The dictionary is not installed, so spelling cannot be checked."
+string STR_WR_NO_SUGGEST "(no suggestions)"
+string STR_WR_SUGGESTING "Looking for similar words ..."
+string STR_WR_CHECKING "Checking ..."
+string STR_WR_LIST_FULL "The list of words for this session is full"
+string STR_WR_CANNOT_ADD "add the word to your dictionary"
+string STR_WR_SPELL_WRAP "The end of the document is reached.\nGo on from the beginning?"
+string STR_WR_SPELL_DONE "The spelling check is complete."
+
+# ---- strings: command line ----
+string STR_WR_USAGE "Usage: gus write [FILE]...\n       gus write [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus write --print FILE [--printer NAME]\n\nConverts FILE, or standard input, without a screen.\n\n  --import FORMAT   gw, txt or md (default: by the name of FILE, else gw)\n  --export FORMAT   gw, txt, md, ps, pdf or text (for a line printer)\n  -o FILE           write to FILE, not to standard output\n  --style SHEET     use this style sheet: a file or an installed name\n  --reflow          txt: an empty line ends a paragraph, not every line\n  --width N         txt: wrap lines at N characters (default 0: do not)\n  --date TEXT       print this as the date, not today's\n  --print           print FILE\n  --printer NAME    on this printer, not that of the settings\n"
+string STR_WR_B_OPTION "gus write: unknown option %s (try gus write --help)"
+string STR_WR_B_NOVALUE "gus write: %s needs a value (try gus write --help)"
+string STR_WR_B_VALUE "gus write: %s is not possible here (try gus write --help)"
+string STR_WR_B_FILES "gus write: one file at a time, not also %s"
+string STR_WR_B_NOFORMAT "gus write: say which format to write: --export FORMAT"
+string STR_WR_B_PRINT "gus write: --print goes with --export ps, pdf or text, and without -o"
+string STR_WR_B_READ "gus write: cannot read %s: %s"
+string STR_WR_B_WRITE "gus write: cannot write %s: %s"
+
+# ---- menus ----
+menu MENU_WRITE
+  popup "&File"
+    item "&New" file.new
+    item "&Open..." file.open
+    item "&Close" file.close
+    item "&Save" file.save
+    item "Save &As..." file.saveas
+    item "&Import..." file.import
+    item "&Export..." file.export
+    separator
+    item "Page Set&up..." file.pagesetup
+    item "Print Pre&view" file.preview
+    item "&Print..." file.print
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "Cu&t" edit.cut
+    item "&Copy" edit.copy
+    item "&Paste" edit.paste
+    item "Select &All" edit.selectall
+    separator
+    item "&Find..." edit.find
+    item "Find &Next" edit.findnext
+    item "Find Pre&vious" edit.findprev
+    item "R&eplace..." edit.replace
+    item "&Go To..." edit.goto
+  end
+  popup "&View"
+    item "&Marks" view.marks
+    item "&Spelling Marks" view.spelling
+    separator
+    item "&Preview" file.preview
+    item "&Home" desk.home
+    item "&File Manager" desk.files
+  end
+  popup "Forma&t"
+    popup "&Character"
+      item "&Bold" text.bold
+      item "&Italic" text.italic
+      item "&Underline" text.under
+      item "&Typewriter" text.mono
+      item "Su&perscript" text.super
+      item "Subs&cript" text.sub
+      item "Stri&ke Through" text.strike
+      separator
+      item "P&lain" text.plain
+    end
+    popup "&Paragraph"
+      item "&Body Text" para.style "p"
+      item "Heading &1" para.style "h1"
+      item "Heading &2" para.style "h2"
+      item "Heading &3" para.style "h3"
+      item "Heading &4" para.style "h4"
+      item "&Title" para.style "title"
+      item "B&ullets" para.style "li"
+      item "&Numbers" para.style "ol"
+      item "&Quotation" para.style "quote"
+      item "&Code" para.style "code"
+      item "C&aption" para.style "caption"
+    end
+    item "&Style..." para.pick
+    separator
+    item "R&aise Level" para.promote
+    item "L&ower Level" para.demote
+    separator
+    item "Align &Left" para.left
+    item "C&entre" para.center
+    item "Align &Right" para.right
+    separator
+    item "Page &Break Before" para.break
+    item "&Keep with Next" para.keep
+  end
+  popup "Too&ls"
+    item "&Spelling..." spell.check
+    item "Cancel Printin&g" file.cancelprint
+    separator
+    item "&Run Command..." desk.run
+    item "&My Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "Re&cord Macro..." macro.record
+    item "S&top Recording" macro.stop
+    item "P&lay Macro..." macro.play
+    separator
+    item "S&ettings..." desk.settings
+  end
+  popup "&Window"
+    item "N&ew Window" view.newwindow
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "write.keys"
+  end
+end
+
+menu MENU_PREVIEW
+  popup "&File"
+    item "&Print..." file.print
+    item "&Close" window.close
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&View"
+    item "&Next Page" preview.next
+    item "&Previous Page" preview.prev
+    item "&First Page" preview.first
+    item "&Last Page" preview.last
+    item "&Go to Page..." preview.goto
+    separator
+    item "Full &Width" preview.wide
+  end
+  popup "&Window"
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "write.keys"
+  end
+end
+
+# ---- dialogs ----
+dialog DLG_WR_FIND "Find" 60 13
+  label  -              2  1 11 "Fi&nd what:"
+  edit   ID_WR_FIND    14  1 42 max=80
+  check  ID_WR_CASE     2  3 24 "Match &case"
+  check  ID_WR_WORD     2  4 24 "&Whole words only"
+  check  ID_WR_REGEX    2  5 24 "Regular e&xpression"
+  group  -             30  3 26 4 "Direction"
+  radio  ID_WR_DOWN    32  4 20 "&Down"
+  radio  ID_WR_UP      32  5 20 "&Up"
+  label  -              2  7 11 "&Style:"
+  combo  ID_WR_STYLE   14  7 18
+  label  -             34  7  7 "&Format:"
+  combo  ID_WR_ATTR    42  7 14
+  button IDOK          17  9 10 "OK" default
+  button IDCANCEL      31  9 10 "Cancel"
+end
+
+dialog DLG_WR_REPLACE "Replace" 60 14
+  label  -              2  1 11 "Fi&nd what:"
+  edit   ID_WR_FIND    14  1 42 max=80
+  label  -              2  2 11 "&Put there:"
+  edit   ID_WR_WITH    14  2 42 max=80
+  check  ID_WR_CASE     2  4 24 "Match &case"
+  check  ID_WR_WORD     2  5 24 "&Whole words only"
+  check  ID_WR_REGEX    2  6 24 "Regular e&xpression"
+  label  -              2  8 11 "&Style:"
+  combo  ID_WR_STYLE   14  8 18
+  label  -             34  8  7 "&Format:"
+  combo  ID_WR_ATTR    42  8 14
+  button IDOK           6 10 14 "Ask &Each" default
+  button ID_WR_ALLNOW  22 10 15 "Replace &All"
+  button IDCANCEL      39 10 12 "Cancel"
+end
+
+dialog DLG_WR_GOTO "Go To" 40 11
+  radio  ID_WR_TO_PAGE   2 1 30 "&Page"
+  radio  ID_WR_TO_PARA   2 2 30 "Pa&ragraph"
+  radio  ID_WR_TO_START  2 3 30 "&Start of the document"
+  radio  ID_WR_TO_END    2 4 30 "&End of the document"
+  label  -               2 6  8 "&Number:"
+  edit   ID_WR_NUMBER   11 6 10 max=9 num
+  button IDOK            7 8 10 "OK" default
+  button IDCANCEL       21 8 10 "Cancel"
+end
+
+dialog DLG_WR_STYLE "Paragraph Style" 34 18
+  list   ID_WR_STYLES  2  1 28 12
+  button IDOK          4 14 10 "OK" default
+  button IDCANCEL     18 14 10 "Cancel"
+end
+
+dialog DLG_WR_SETUP "Page Setup" 66 20
+  label  -               2  1 10 "Pa&per:"
+  combo  ID_WR_PAPER    13  1 14
+  radio  ID_WR_PORTRAIT  31 1 14 "P&ortrait"
+  radio  ID_WR_LANDSCAPE 46 1 14 "&Landscape"
+  group  -               1  3 62 4 "Margins (mm, in or pt)"
+  label  -               3  4  8 "&Top:"
+  edit   ID_WR_M_TOP    12  4 12 max=12
+  label  -              32  4  8 "&Bottom:"
+  edit   ID_WR_M_BOTTOM 41  4 12 max=12
+  label  -               3  5  8 "L&eft:"
+  edit   ID_WR_M_LEFT   12  5 12 max=12
+  label  -              32  5  8 "&Right:"
+  edit   ID_WR_M_RIGHT  41  5 12 max=12
+  label  -              14  7 10 "Left"
+  label  -              31  7 10 "Centre"
+  label  -              48  7 10 "Right"
+  label  -               2  8 10 "&Header:"
+  edit   ID_WR_H_LEFT   13  8 15 max=47
+  edit   ID_WR_H_MID    30  8 15 max=47
+  edit   ID_WR_H_RIGHT  47  8 15 max=47
+  label  -               2  9 10 "&Footer:"
+  edit   ID_WR_F_LEFT   13  9 15 max=47
+  edit   ID_WR_F_MID    30  9 15 max=47
+  edit   ID_WR_F_RIGHT  47  9 15 max=47
+  text   -              13 10 50 1 "&p page  &P pages  &d date  &t title  && for &"
+  label  -               2 12 10 "T&itle:"
+  edit   ID_WR_TITLE    13 12 49 max=63
+  label  -               2 14 24 "&Number of the first page:"
+  edit   ID_WR_FIRST    28 14  7 max=5 num
+  button IDOK           20 16 10 "OK" default
+  button IDCANCEL       34 16 10 "Cancel"
+end
+
+dialog DLG_WR_PRINT "Print" 52 14
+  label  -               2  1 10 "Pr&inter:"
+  edit   ID_WR_PRINTER  13  1 34 max=60
+  text   -              13  2 34 1 "(empty: the usual one)"
+  group  -               1  3 23 4 "Pages"
+  radio  ID_WR_ALL       3  4 10 "&All"
+  radio  ID_WR_SOME      3  5 10 "&Some:"
+  group  -              25  3 23 4 "Print as"
+  radio  ID_WR_AS_PS    27  4 18 "&PostScript"
+  radio  ID_WR_AS_TEXT  27  5 18 "Plain te&xt"
+  label  -               2  8 10 "&From page:"
+  edit   ID_WR_PAGE_FROM 13 8 7 max=5 num
+  label  -              23  8  8 "&to page:"
+  edit   ID_WR_PAGE_TO  32  8  7 max=5 num
+  button IDOK           13 10 10 "Print" default
+  button IDCANCEL       27 10 10 "Cancel"
+end
+
+dialog DLG_WR_EXPORT "Export" 48 13
+  radio  ID_WR_X_PDF     2  1 40 "&PDF"
+  radio  ID_WR_X_PS      2  2 40 "Post&Script"
+  radio  ID_WR_X_TEXT    2  3 40 "Pages for a &line printer"
+  radio  ID_WR_X_MD      2  4 40 "&Markdown"
+  radio  ID_WR_X_TXT     2  5 40 "Plain &text"
+  label  -               2  7 27 "&Characters in a text line:"
+  edit   ID_WR_WIDTH    30  7  6 max=3 num
+  button IDOK           11  9 10 "OK" default
+  button IDCANCEL       25  9 10 "Cancel"
+end
+
+dialog DLG_WR_SPELL "Spelling" 62 17
+  text   ID_WR_SP_TEXT   2  1 56 2 ""
+  label  -               2  4 14 "Not known:"
+  text   ID_WR_SP_WORD  17  4 24 1 ""
+  label  -               2  5 14 "Change &to:"
+  edit   ID_WR_SP_TO    17  5 24 max=40
+  label  -               2  7 14 "&Suggestions:"
+  list   ID_WR_SP_LIST  17  7 24 6
+  button IDOK           43  4 16 "&Change" default
+  button ID_WR_SP_ALL   43  6 16 "Change A&ll"
+  button ID_WR_SP_IGNORE 43 8 16 "&Ignore"
+  button ID_WR_SP_IGNALL 43 10 16 "I&gnore All"
+  button ID_WR_SP_ADD   43 12 16 "&Add"
+  button IDCANCEL       17 13 12 "Close"
+end

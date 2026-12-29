@@ -1,0 +1,241 @@
+/* wr_int.h -- private to Write and its tests.
+ *
+ *   wrmain.c   the module: starting, opening, idle work, leaving
+ *   wrdoc.c    open documents: files, titles, closing
+ *   wrwin.c    the document window: commands, styles, status line
+ *   wrfind.c   find, replace, go to
+ *   wrsetup.c  the page setup dialog
+ *   wrpage.c   page breaks: laying out in the background, the page table
+ *   wrprev.c   the preview window
+ *   wrprint.c  printing and export as background work, their dialogs
+ *   wrconv.c   formats: import, export, copying a document
+ *   wrspell.c  spelling marks and the correction dialog
+ *   wrbatch.c  use from the command line
+ */
+#ifndef WR_INT_H
+#define WR_INT_H
+
+#include "gus.h"
+#include "guscore.h"
+#include "gusmem.h"
+#include "gusio.h"
+#include "gusos.h"
+#include "gusdoc.h"
+#include "gustext.h"
+#include "gusprint.h"
+#include "gusstyle.h"
+#include "gusedit.h"
+#include "gustui.h"
+#include "gusapp.h"
+#include "guswrite.h"
+
+/* ================= documents ================= */
+
+/* A document being laid out: what a print job needs. */
+typedef struct WrLayout {
+    PrSource src;
+    PrPage page;
+    GssSource *g;
+    PrJob *job;             /* NULL: none */
+} WrLayout;
+
+typedef struct WrPage {     /* where a page starts */
+    u32 para, off;
+} WrPage;
+
+typedef struct WrDoc {
+    struct WrDoc *next;
+    Doc *doc;
+    TxDoc *tx;
+    GssSheet *sheet;
+    u8 views;               /* editor windows */
+    u8 number;              /* of an untitled document, else 0 */
+    u8 edited;              /* changed since edit_at was set */
+    u8 asked;               /* the user was asked at revision asked_rev ... */
+    u8 drop;                /* ... and does not want the changes */
+    u32 asked_rev;
+    u32 edit_at;            /* os_ticks() of the last change, about */
+    u32 tick_at;
+    u32 changes;            /* operations so far, for what is derived */
+    /* the page table (wrpage.c) */
+    MemH pages;             /* WrPage[], 0 = there is none */
+    u16 npages;
+    i16 first_page;         /* number of the first one */
+    u32 pages_of;           /* `changes` it was made at */
+    struct WrMap *map;      /* being made */
+    u8 map_failed;          /* not to be tried until the next change */
+    u8 count_field;         /* the text shows the number of pages */
+    char source[GUS_PATH_MAX];  /* the file it was imported from, or "" */
+} WrDoc;
+
+extern WrDoc *wr_docs;
+
+/* Formats (wrconv.c). */
+#define WF_NONE 0
+#define WF_GW 1
+#define WF_TXT 2
+#define WF_MD 3
+#define WF_PS 4
+#define WF_PDF 5
+#define WF_TEXT 6           /* for a line printer */
+
+/* ---- wrdoc.c ---- */
+/* Opens a .gw file (path) or an empty document (NULL). */
+int wr_doc_open(WrDoc **out, const char *path, int flags, DocOpenInfo *info);
+/* Makes a text an untitled document; tx is taken over or freed. flags: 0 or
+ * DOC_NOJOURNAL. */
+int wr_doc_adopt(WrDoc **out, TxDoc *tx, const char *source, int flags);
+/* Closes it if no window shows it any more. */
+void wr_doc_release(WrDoc *d);
+/* The open document with this path, or NULL. */
+WrDoc *wr_doc_find(const char *path);
+/* "REPORT.GW" or "Untitled 1". */
+void wr_doc_name(const WrDoc *d, char *buf, u16 size);
+int wr_doc_save(WrDoc *d);
+int wr_doc_save_as(WrDoc *d, const char *path);     /* NULL: asks */
+/* Asks about unsaved changes. 0: the user wants to stay. */
+int wr_doc_ask(WrDoc *d);
+/* A path for a file made from the document: its own or its source's with
+ * another extension. */
+void wr_doc_path_for(const WrDoc *d, char *buf, u16 size, const char *ext);
+/* "Cannot <verb> <name>: why". verb is a STR_* with %s. */
+void wr_error(u16 verb, const char *name, int status);
+const char *wr_reason(int status);
+
+/* ================= windows ================= */
+
+#define SP_LINE_MARKS 6
+typedef struct WrLine {     /* what is known about the spelling of a line */
+    u32 from;
+    u8 len;                 /* 0: the entry is free */
+    u8 next;                /* checked up to here */
+    u8 n;                   /* misspelled words: */
+    u8 held;                /* the word at the cursor was let pass */
+    u8 at[SP_LINE_MARKS], wlen[SP_LINE_MARKS];
+} WrLine;
+
+typedef struct WrWin {
+    struct WrWin *next;
+    TuiWin *win;
+    WrDoc *d;
+    EdView *v;
+    u8 no;                  /* number among the document's windows */
+    u8 typed;               /* the text changed since type_at was set */
+    u8 pause;               /* wait for a pause in the typing */
+    u8 due;                 /* the status line is out of date */
+    u32 type_at;
+    /* spelling */
+    WrLine *line;
+    u8 lines, hint;
+    u8 unchecked;           /* some line may need checking */
+    u8 held;                /* so may the word where the cursor was: */
+    u32 held_pos;
+} WrWin;
+
+extern WrWin *wr_wins;
+
+/* ---- wrwin.c ---- */
+int wr_win_open(WrDoc *d, WrWin **out);
+/* Any window of the document, NULL if there is none. */
+WrWin *wr_win_of(const WrDoc *d);
+void wr_titles(const WrDoc *d);
+void wr_status_due(const WrDoc *d);     /* its windows' status lines */
+/* Applies an operation; *join is 0 for the first one of an undo step and
+ * set to 1. */
+int wr_apply(WrDoc *d, const u8 *op, u16 n, int *join);
+/* 0, with a message, if the document cannot be changed. */
+int wr_can_edit(WrWin *w);
+/* Names of styles, for lists: the document's, then others of the sheet.
+ * NULL past the end. */
+const char *wr_style_name(const WrDoc *d, int i);
+
+/* ---- wrfind.c ---- */
+void wr_find_reset(void);           /* a new session */
+void wr_find_dialog(WrWin *w);
+void wr_replace_dialog(WrWin *w);
+int wr_find_text(WrWin *w, const char *text);
+int wr_find_again(WrWin *w, int back);
+int wr_goto(WrWin *w, const TuiArg *arg);
+
+/* ---- wrsetup.c ---- */
+void wr_page_setup(WrWin *w);
+
+/* ---- wrpage.c ---- */
+int wr_layout_begin(WrLayout *l, const TxDoc *tx, const GssSheet *sheet,
+                    const char *date);
+void wr_layout_end(WrLayout *l);    /* the job too */
+/* How a job must run so that page counts come out right: 0 or
+ * PR_JOB_TWO_PASS. known (may be NULL) is the document tx is, or is a copy
+ * of: if its page table is valid, &P is replaced by the number. */
+int wr_layout_flags(WrLayout *l, const TxDoc *tx, const WrDoc *known);
+void wr_today(char *buf);           /* 11 bytes */
+/* 1 if the page table is that of the text as it is. */
+int wr_pages_valid(const WrDoc *d);
+/* One slice of work at the page table: 1 while there is more. */
+int wr_pages_slice(WrDoc *d);
+/* Makes the page table now, showing progress. */
+int wr_pages_wait(WrDoc *d);
+/* Number of the page of a place as the table has it, 0 if unknown. */
+u16 wr_page_at(const WrDoc *d, u32 para, u32 off);
+/* First character of page no; GE_RANGE. */
+int wr_page_start(const WrDoc *d, u16 no, u32 *pos);
+void wr_pages_free(WrDoc *d);
+
+/* ---- wrprev.c ---- */
+int wr_preview(WrDoc *d);
+/* Closes the preview of a document that goes. */
+void wr_preview_close(const WrDoc *d);
+
+/* ---- wrprint.c ---- */
+typedef struct WrOutput {
+    int fmt;                /* WF_PS, WF_PDF, WF_TEXT */
+    const char *path;       /* file, or NULL for the printer: */
+    const char *printer;    /* NULL: the default one */
+    u16 from, to;           /* pages; to = 0: all */
+} WrOutput;
+const PrDriver *wr_driver(int fmt);
+void wr_print_dialog(WrWin *w);
+int wr_export(WrWin *w, const char *path);  /* NULL: asks */
+int wr_print_start(WrDoc *d, const WrOutput *o);
+int wr_printing(void);
+int wr_print_slice(void);           /* 1 while there is more to do */
+void wr_print_cancel(void);
+/* Finishes the job now, showing progress. */
+int wr_print_wait(void);
+
+/* ---- wrconv.c ---- */
+int wr_format(const char *name);            /* WF_*, WF_NONE if unknown */
+const char *wr_format_ext(int fmt);
+/* Format of a file by its extension: WF_GW if it has another one. */
+int wr_format_of(const char *path);
+int wr_read(TxDoc **out, IoRd *r, int fmt, int reflow);
+int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow);
+/* WF_GW, WF_TXT (wrapped at width, 0 = not), WF_MD. */
+int wr_write(const TxDoc *tx, IoWr *w, int fmt, int width);
+int wr_write_file(const TxDoc *tx, const char *path, int fmt, int width);
+/* A copy to print from. fn as for tui_progress_update, may be NULL. */
+int wr_copy(TxDoc **out, const TxDoc *tx, int (*fn)(u16 permille));
+
+/* ---- wrspell.c ---- */
+void wr_spell_reset(void);          /* a new session */
+void wr_spell_end(void);            /* the last window closed */
+int wr_spell_marks_on(void);
+void wr_spell_toggle(void);
+int wr_spell_place(WrWin *w);       /* the window has another size */
+void wr_spell_free(WrWin *w);
+/* Follows an operation, before the views do. */
+void wr_spell_op(WrWin *w, const u8 *op, u16 n);
+int wr_spell_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
+                   int max);
+int wr_spell_slice(WrWin *w);       /* 1 while there is more to do */
+void wr_spell_dialog(WrWin *w);
+
+/* ---- wrmain.c ---- */
+int wr_open(const char *path);
+int wr_import(const char *path, int reflow);
+int wr_idle(void *ctx);
+
+/* ---- wrbatch.c ---- */
+int wr_batch(int argc, char **argv);
+
+#endif

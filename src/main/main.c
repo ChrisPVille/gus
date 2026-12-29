@@ -3,6 +3,7 @@
 #include "gusos.h"
 #include "gusapp.h"
 #include "gusdesk.h"
+#include "guswrite.h"
 
 static const GusModule last_module = {
     NULL, NULL, NULL, NULL, NULL, NULL, NULL
@@ -12,6 +13,7 @@ static const GusModule last_module = {
  * takes every file no other one wants. */
 const GusModule *const gus_modules[] = {
     &desk_module,
+    &write_module,
     &view_module,
     &last_module
 };

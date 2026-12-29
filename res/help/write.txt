@@ -1,0 +1,170 @@
+@topic write Write
+Write is the word processor. Type, and press Enter only at the end of a paragraph: lines are broken for you. Menus, keys and the command palette all lead to the same commands; the menus show their keys.
+
+  [[write.keys|Keys]]
+  [[write.styles|Styles and characters]]
+  [[write.find|Find and replace]]
+  [[write.goto|Go to a page or paragraph]]
+  [[write.spelling|Spelling]]
+  [[write.page|Page setup]]
+  [[write.preview|Preview]]
+  [[write.print|Printing]]
+  [[write.export|Export]]
+  [[write.files|Files, import, safety]]
+  [[write.batch|Use without a screen]]
+
+THE STATUS LINE
+
+At the right it shows page, paragraph, line within the paragraph, column and style, then INS or OVR (typing inserts or overtypes) or RO (the document can only be read). A star means that there are changes you have not saved. The page is known some seconds after you stop typing.
+
+SEVERAL WINDOWS
+
+New Window in the Window menu shows the same document once more, for instance to see its beginning while you write its end. Changes appear in both.
+
+@topic write.keys Keys of Write
+  PC                  VT100
+  Ctrl+W              Ctrl+W        save
+  Ctrl+O, Ctrl+N      the same      open, new
+  Ctrl+Z, Ctrl+Y      the same      undo, redo
+  Ctrl+X, C, V        the same      cut, copy, paste
+  Shift+arrows        PF3, move     select
+  Ctrl+F              Ctrl+F        [[write.find|find]]
+  F3                  Esc +         find next
+  Shift+F3            Esc ?         find previous
+  Alt+/               Esc /         replace
+  F5                  Esc :         [[write.goto|go to]]
+  F7                  Esc 7         [[write.spelling|spelling]]
+  Ctrl+F9             Esc 9         [[write.preview|preview]]
+  Ctrl+P              Ctrl+P        [[write.print|print]]
+  Ctrl+B, T, U, K     the same      bold, italic, underline, typewriter
+  Alt+1 to Alt+4      Esc 1 to 4    headings
+  Alt+P               Esc P         body text
+  Alt+L, Alt+N        Esc L, Esc N  bullets, numbers
+  Shift+Alt+Right     Esc '         one level lower
+  Shift+Alt+Left      Esc ;         one level higher
+  Alt+8               Esc 8         choose a [[write.styles|style]]
+  Ctrl+E, Ctrl+R      the same      centre, align right
+  Alt+Enter           Esc Enter     start a page here
+  Home, End           Esc ( )       ends of the line
+  PgUp, PgDn          Esc Up, Down  one screen
+  Ctrl+Home, End      Esc < >       ends of the document
+  Ins                 Esc Y         insert or overtype
+
+Esc and a key works on a PC too.
+
+@topic write.styles Styles and Characters
+Every paragraph has a style: body text, a heading, a list item, a quotation. The style says how it looks on paper, so a document is the same throughout, and the same text can be printed in another way with another style sheet.
+
+Choose a style from the Format menu, with its key, or with Style (Alt+8, Esc 8 on a VT100), which lists all styles of the document and of its style sheet. It is given to the paragraph with the cursor, or to all paragraphs selected.
+
+LEVELS
+
+Raise Level and Lower Level change headings and list items: a bullet becomes a bullet of the second level, and so on.
+
+CHARACTERS
+
+Bold, italic and the like change the characters selected. With nothing selected they are for what you type next. The menu shows a mark at those the cursor stands in. Plain takes all of them away.
+
+@topic write.find Find and Replace
+Find looks from the cursor on, downwards or upwards. What is found is selected. Find Next and Find Previous look for the same again. At the end of the document you are asked whether to go on from the other end.
+
+  Match case            capitals and small letters differ
+  Whole words only      "bridge" does not find "bridges"
+  Regular expression    . any character, * + ? repeat, [a-z] one of
+                        these, ^ $ ends of a paragraph, ( | ) either
+  Style                 only in paragraphs of this style
+  Format                only in text that is bold, italic, ...
+
+With nothing to find but a style or a format, all text that has it is found.
+
+REPLACE
+
+Ask Each stops at every place from the cursor on. Replace All changes the whole document at once; one Undo takes all of it back. The new text gets the format of the old one. Esc stops a long search; what is replaced so far stays.
+
+@topic write.goto Go To
+Moves the cursor to the beginning of a page, to a paragraph by its number, or to an end of the document. For a page, Write may first have to find the page breaks.
+
+@topic write.spelling Spelling
+Words that are not in the dictionary are marked shortly after you typed them. Spelling Marks in the View menu switches this off and on.
+
+Spelling (F7, Esc 7 on a VT100) goes through these words from the cursor on:
+
+  Change        puts the word in the field in its place
+  Change All    does so at once wherever it occurs
+  Ignore        goes on to the next one
+  Ignore All    accepts the word until you leave GUS
+  Add           puts the word into your own dictionary
+
+Your dictionary is the file personal.dic in your settings directory, one word on each line. Code, fields, and words with digits are not checked.
+
+@topic write.page Page Setup
+Sets the paper and its direction and the margins. A length is a number with mm, in or pt; without one it is in millimetres.
+
+Header and footer have three parts, at the left, in the centre and at the right. In them
+
+  &p   is the number of the page
+  &P   the number of pages
+  &d   the date
+  &t   the title
+  &&   the character &
+
+The settings belong to the document and are saved with it. Undo takes them back. The paper of new documents is one of the [[settings|settings]].
+
+@topic write.preview Preview
+Shows page by page how the document will be printed: which lines are on which page, with margins, header and footer. Letters are drawn close to their place; the spacing on paper is finer. Where a line does not fit, its end is cut off; W then shows all of it.
+
+  PgDn, Space    further down, then the next page
+  PgUp, -        further up, then the page before
+  N, P           next and previous page
+  Home, End      first and last page
+  G              go to a page by its number
+  W              full width: every letter has its place; arrows scroll
+  Q              close the preview
+
+@topic write.print Printing
+Printer is the name of a print queue, or on DOS of a device such as LPT1. If it is empty the usual printer is used. Choose the default in the [[settings|settings]].
+
+PostScript is for laser printers and sets the text in its real fonts. Plain text is for line printers and works with every printer.
+
+Printing goes on in the background while you write; it prints the document as it was when you started. The status line shows the page. Cancel Printing in the Tools menu stops it.
+
+@topic write.export Export
+Writes the document to a file for others; your document stays as it is.
+
+  PDF                 for reading and printing anywhere
+  PostScript          for printers
+  Line printer        pages of plain characters
+  Markdown            text with simple marks
+  Plain text          only the text; lines are broken at the width
+                      you give, or not at all with 0
+
+@topic write.files Files of Write
+Documents are saved as .gw files, which are readable text. New documents get a name when you save them first.
+
+IMPORT
+
+Import makes a new document from plain text or Markdown; opening such a file does the same. The file itself is not changed: Save asks for the name of a .gw file. To write Markdown again use [[write.export|Export]].
+
+SAFETY
+
+Everything you do is noted in a journal beside the file within seconds. If the machine fails, open the document again: your changes are restored, and the star in the status line shows that they are not saved in the file yet.
+
+ONE WRITER AT A TIME
+
+While somebody else has a document open you can read it but not change it. GUS tells you who it is. Save As gives you a copy of your own.
+
+@topic write.batch Write without a Screen
+The command gus write converts and prints documents from the command line or a script:
+
+  gus write --export pdf -o report.pdf report.gw
+  gus write --import md --export ps < notes.md > notes.ps
+  gus write --print report.gw --printer office
+
+Formats to read are gw, txt and md; to write also ps, pdf and text, pages for a line printer. Without a file name it reads standard input, and without -o it writes to standard output. These options change the result:
+
+  --style SHEET    another style sheet
+  --reflow         txt: an empty line ends a paragraph, not every line
+  --width N        txt: break lines at N characters
+  --date TEXT      print this as the date, not today's
+
+gus write --help lists all of them. The exit status is 0, or 1 after a message.

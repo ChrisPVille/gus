@@ -1,0 +1,378 @@
+/* t_wr.c -- Write: documents, windows, styles, menus, the status line. */
+#include "gus.h"
+#include "gtest.h"
+#include "t_wr.h"
+
+static const Step esc[] = { { SK_ESC, 0, 0 } };
+static const Step enter[] = { { SK_ENTER, 0, 0 } };
+static const Step yes[] = { { 'y', 0, 0 } };
+static const Step no[] = { { 'n', 0, 0 } };
+
+static void new_doc(const char *text)
+{
+    CHECK_EQ(app_new("write"), GE_OK);
+    wt_drain();
+    wt_type(text);
+}
+
+/* ---- files ---- */
+
+static void test_save(void)
+{
+    static const Step name[] = {
+        { SK_HOME, 0, 0 }, { SK_SHIFT | SK_END, 0, 0 }, { 'a', 0, 0 },
+        { '.', 0, 0 }, { 'g', 0, 0 }, { 'w', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    static char was[600];
+
+    wt_open_mem();
+    new_doc("Hello world\nSecond");
+    CHECK_STR(tui_win_title(tui_win_active()), "Untitled 1");
+    CHECK_STR(wt_text(), "Hello world/Second");
+    CHECK_EQ(wt_cmd(CMD_PARA_STYLE, "h2"), GE_OK);
+    CHECK(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED);
+    ASKING(name, tui_cmd(CMD_FILE_SAVE, NULL));
+    CHECK(gus_stricmp(tui_win_title(tui_win_active()), "a.gw") == 0);
+    CHECK(!doc_modified(wt_win()->d->doc));
+    CHECK(!(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED));
+    CHECK(gus_strstr(wt_read("a.gw"), "@h2 Second\n", 0) != NULL);
+    wt_type("!");
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    gus_strlcpy(was, wt_text(), sizeof was);
+    CHECK_EQ(wt_cmd(CMD_FILE_CLOSE, NULL), GE_OK);
+    CHECK(wr_docs == NULL);
+
+    CHECK_EQ(app_open("a.gw"), GE_OK);
+    CHECK_STR(wt_text(), was);
+    CHECK_STR(wt_text(), "Hello world/Second!");
+    /* The same file again is the same window. */
+    CHECK_EQ(app_open("a.gw"), GE_OK);
+    CHECK_EQ(tui_win_count(), 1);
+
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVEAS, "b.gw"), GE_OK);
+    CHECK(wt_exists("b.gw"));
+    CHECK(gus_stricmp(tui_win_title(tui_win_active()), "b.gw") == 0);
+    CHECK(app_recent_count() >= 2);
+    /* Not under a name of another format. */
+    ASKING(enter, CHECK(wt_cmd(CMD_FILE_SAVEAS, "b.md") != GE_OK));
+    CHECK(!wt_exists("b.md"));
+    wt_close();
+}
+
+static void test_missing(void)
+{
+    wt_open_mem();
+    ASKING(no, CHECK_EQ(app_open("none.gw"), GE_CANCEL));
+    CHECK(wr_docs == NULL);
+    ASKING(yes, CHECK_EQ(app_open("fresh.gw"), GE_OK));
+    CHECK(gus_stricmp(tui_win_title(tui_win_active()), "fresh.gw") == 0);
+    wt_type("x");
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    CHECK(wt_exists("fresh.gw"));
+    wt_write("bad.gw", "%gus write 99\n@p x\n");
+    ASKING(enter, CHECK_EQ(app_open("bad.gw"), GE_VERSION));
+    wt_close();
+}
+
+/* Save, Don't save and Cancel. */
+static void test_close(void)
+{
+    WrDoc *d;
+
+    wt_open_mem();
+    wt_write("c.gw", "%gus write 1\n@p one\n");
+    CHECK_EQ(app_open("c.gw"), GE_OK);
+    wt_type("A");
+    d = wt_win()->d;
+    ASKING(esc, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    CHECK(wr_docs == d);
+    ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    CHECK(wr_docs == NULL);
+    CHECK(gus_strstr(wt_read("c.gw"), "@p one\n", 0) != NULL);
+    /* Nothing is left to be restored. */
+    CHECK_EQ(app_open("c.gw"), GE_OK);
+    CHECK_STR(wt_text(), "one");
+    CHECK(!doc_modified(wt_win()->d->doc));
+    wt_type("A");
+    ASKING(yes, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    CHECK(wr_docs == NULL);
+    CHECK(gus_strstr(wt_read("c.gw"), "@p Aone\n", 0) != NULL);
+
+    /* An answer is forgotten when the user goes on. */
+    new_doc("x");
+    new_doc("y");
+    {
+        static const Step stay[] = { { 'n', 0, 0 }, { SK_ESC, 0, 0 } };
+
+        ASKING(stay, tui_cmd(CMD_APP_QUIT, NULL));
+    }
+    CHECK(!tui_quitting());
+    CHECK(wr_docs != NULL && wr_docs->next != NULL);
+    {
+        static const Step leave[] = { { 'n', 0, 0 }, { 'n', 0, 0 } };
+
+        ASKING(leave, tui_cmd(CMD_APP_QUIT, NULL));
+    }
+    CHECK(tui_quitting());
+    wt_close();
+}
+
+static void test_locked(void)
+{
+    char lock[GUS_PATH_MAX];
+
+    wt_open_mem();
+    wt_write("l.gw", "%gus write 1\n@p text\n");
+    CHECK_EQ(os_path_sidecar(lock, sizeof lock, "l.gw", 'l'), GE_OK);
+    wt_write(lock, "gus-lock 1 someone elsewhere 77 1000\n");
+    SCRIPT(enter);
+    CHECK_EQ(app_open("l.gw"), GE_OK);
+    CHECK_EQ(tk_left, 0);
+    wt_drain();
+    CHECK(gus_strstr(tui_win_title(tui_win_active()), "(read only)", 0)
+          != NULL);
+    wt_type("no");
+    CHECK_STR(wt_text(), "text");
+    wt_pause();
+    CHECK(tk_shows(24, "RO"));
+    CHECK(!(tui_cmd_state(CMD_EDIT_REPLACE) & TUI_CS_ENABLED));
+    CHECK(!(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED));
+    CHECK(wt_exists(lock));
+    /* A copy of one's own can be changed. */
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVEAS, "mine.gw"), GE_OK);
+    wt_type("ok");
+    CHECK_STR(wt_text(), "oktext");
+    wt_close();
+    CHECK(wt_exists(lock));
+}
+
+static void test_recovered(void)
+{
+    u8 op[40];
+    Doc *doc;
+
+    wt_open_mem();
+    wt_write("r.gw", "%gus write 1\n@p text\n");
+    CHECK_EQ(doc_open(&doc, &ed_doctype_write, "r.gw", 0, NULL), GE_OK);
+    CHECK_EQ(doc_apply(doc, op, tx_op_insert(op, sizeof op, 0,
+                       (const u8 *)"lost ", 5, 0), 0), GE_OK);
+    doc_tick(doc, os_ticks() + 100000UL);
+    doc_tick(doc, os_ticks() + 200000UL);
+    doc_abandon(doc);
+    ASKING(enter, CHECK_EQ(app_open("r.gw"), GE_OK));
+    CHECK_STR(wt_text(), "lost text");
+    CHECK(doc_modified(wt_win()->d->doc));
+    wt_close();
+}
+
+static void test_import(void)
+{
+    wt_open_mem();
+    wt_write("n.md", "# Title\n\nSome *slanted* text\nhere\n\n- one\n");
+    CHECK_EQ(app_open("n.md"), GE_OK);
+    CHECK_STR(wt_text(), "Title/Some slanted text here/one");
+    CHECK(gus_strstr(tui_win_title(tui_win_active()), "Untitled", 0)
+          != NULL);
+    CHECK(gus_stricmp(os_path_base(wt_win()->d->source), "n.md") == 0);
+    /* Save offers a .gw file and leaves the source alone. */
+    ASKING(enter, tui_cmd(CMD_FILE_SAVE, NULL));
+    CHECK(wt_exists("n.gw"));
+    CHECK(gus_strstr(wt_read("n.md"), "# Title", 0) != NULL);
+    CHECK_EQ(wt_cmd(CMD_FILE_EXPORT, "out.md"), GE_OK);
+    CHECK(gus_strstr(wt_read("out.md"), "# Title", 0) != NULL);
+    CHECK_EQ(wt_cmd(CMD_FILE_EXPORT, "out.txt"), GE_OK);
+    CHECK(gus_strstr(wt_read("out.txt"), "Some slanted text here", 0)
+          != NULL);
+
+    wt_write("n.txt", "one\ntwo\n\nthree\n");
+    CHECK_EQ(app_open("n.txt"), GE_OK);
+    CHECK_STR(wt_text(), "one two/three");
+    ASKING(enter, CHECK_EQ(wr_import("gone.txt", 1), GE_NOTFOUND));
+    wt_close();
+}
+
+/* A document that does not fit is refused with a message. */
+static void test_nomem(void)
+{
+    static const char line[] =
+        "@p A paragraph with some text in it, to fill the memory.\n";
+    MemH h[200];
+    int n = 0, i;
+    OsFile f;
+
+    f = os_open("big.gw", OS_WR | OS_CREATE | OS_TRUNC);
+    os_write(f, "%gus write 1\n", 13);
+    for (i = 0; i < 700; i++)
+        os_write(f, line, sizeof line - 1);
+    os_close(f);
+    wt_open_mem();
+    while (n < 200 && mem_avail() > 45000UL &&
+           (h[n] = mem_alloc(4000)) != 0)
+        n++;
+    ASKING(enter, CHECK_EQ(app_open("big.gw"), GE_NOMEM));
+    CHECK(wr_docs == NULL);
+    while (n > 0)
+        mem_free(h[--n]);
+    CHECK_EQ(app_open("big.gw"), GE_OK);
+    wt_close();
+}
+
+/* ---- windows ---- */
+
+static void test_windows(void)
+{
+    WrWin *a, *b;
+
+    wt_open_mem();
+    new_doc("shared");
+    a = wt_win();
+    CHECK_EQ(wt_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
+    b = wt_win();
+    CHECK(a != b && a->d == b->d);
+    CHECK_STR(tui_win_title(a->win), "Untitled 1:1");
+    CHECK_STR(tui_win_title(b->win), "Untitled 1:2");
+    CHECK_EQ(ed_pos(b->v), 6);
+    wt_type("!");
+    CHECK_EQ(ed_pos(a->v), 6);
+    new_doc("other");
+    CHECK_STR(tui_win_title(tui_win_active()), "Untitled 2");
+    tui_win_activate(b->win);
+    /* Only the last window asks. */
+    CHECK_EQ(wt_cmd(CMD_WINDOW_CLOSE, NULL), GE_OK);
+    CHECK_EQ(a->d->views, 1);
+    CHECK_STR(tui_win_title(a->win), "Untitled 1");
+    tui_win_activate(a->win);
+    CHECK_STR(wt_text(), "shared!");
+    /* One more than a document can have. */
+    while (a->d->views < 7)
+        CHECK_EQ(wt_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
+    ASKING(enter, CHECK(wt_cmd(CMD_VIEW_NEWWINDOW, NULL) != GE_OK));
+    CHECK_EQ(a->d->views, 7);
+    CHECK(tk_consistent());
+    wt_close();
+}
+
+/* ---- styles, menus, the status line ---- */
+
+static u16 style_at_cursor(void)
+{
+    EdInfo in;
+
+    ed_info(wt_win()->v, &in);
+    return (u16)(in.pattr & TXP_STYLE);
+}
+
+static void test_styles(void)
+{
+    static const Step pick[] = {
+        { SK_HOME, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+
+    wt_open_mem();
+    new_doc("one\ntwo\nthree");
+    CHECK_EQ(wt_cmd(CMD_PARA_STYLE, "li"), GE_OK);
+    CHECK_EQ(style_at_cursor(), TXS_LI);
+    tk_type(SK_ALT | '\'');
+    CHECK_EQ(style_at_cursor(), TXS_LI2);
+    wt_cmd(CMD_PARA_DEMOTE, NULL);
+    wt_cmd(CMD_PARA_DEMOTE, NULL);
+    CHECK_EQ(style_at_cursor(), TXS_LI3);
+    tk_type(SK_ALT | ';');
+    CHECK_EQ(style_at_cursor(), TXS_LI2);
+    /* All paragraphs selected, one undo step; others are left alone. */
+    wt_cmd(CMD_EDIT_TOP, NULL);
+    wt_cmd(CMD_PARA_STYLE, "h1");
+    wt_cmd(CMD_EDIT_SELECTALL, NULL);
+    wt_cmd(CMD_PARA_DEMOTE, NULL);
+    CHECK_EQ(tx_para_attr(wt_win()->d->tx->text, 0) & TXP_STYLE, TXS_H2);
+    CHECK_EQ(tx_para_attr(wt_win()->d->tx->text, 4) & TXP_STYLE, TXS_P);
+    CHECK_EQ(tx_para_attr(wt_win()->d->tx->text, 9) & TXP_STYLE, TXS_LI3);
+    wt_cmd(CMD_EDIT_UNDO, NULL);
+    CHECK_EQ(tx_para_attr(wt_win()->d->tx->text, 0) & TXP_STYLE, TXS_H1);
+    CHECK_EQ(tx_para_attr(wt_win()->d->tx->text, 9) & TXP_STYLE, TXS_LI2);
+
+    wt_cmd(CMD_EDIT_BOTTOM, NULL);
+    ASKING(pick, tui_cmd(CMD_PARA_PICK, NULL));
+    CHECK_EQ(style_at_cursor(), TXS_H1);
+    CHECK_EQ(wt_cmd(CMD_PARA_CENTER, NULL), GE_OK);
+    CHECK(tui_cmd_state(CMD_PARA_CENTER) & TUI_CS_CHECKED);
+    CHECK(!(tui_cmd_state(CMD_TEXT_BOLD) & TUI_CS_CHECKED));
+    wt_cmd(CMD_TEXT_BOLD, NULL);
+    CHECK(tui_cmd_state(CMD_TEXT_BOLD) & TUI_CS_CHECKED);
+    wt_close();
+}
+
+/* Styles that only the sheet knows are offered too. */
+static void test_sheet_styles(void)
+{
+    int i, found = 0;
+    const char *s;
+
+    wt_write("s.gss", "%gus style 1\n@byline font=times size=11\n");
+    wt_write("s.gw", "%gus write 1\n%style s.gss\n@p text\n");
+    wt_open_mem();
+    CHECK_EQ(app_open("s.gw"), GE_OK);
+    for (i = 0; (s = wr_style_name(wt_win()->d, i)) != NULL; i++)
+        found |= strcmp(s, "byline") == 0;
+    CHECK(found);
+    wt_close();
+}
+
+static void test_status(void)
+{
+    wt_open_mem();
+    new_doc("Hello");
+    wt_pause();
+    CHECK(tk_shows(24, "Pg  1 Par   1 Ln 1 Col  6 p       INS*"));
+    /* Typing leaves it alone until there is a pause. */
+    wt_type("!");
+    CHECK(tk_shows(24, "Col  6"));
+    wt_pause();
+    CHECK(tk_shows(24, "Col  7"));
+    /* A movement shows at once. */
+    tk_type(SK_LEFT);
+    wt_drain();
+    CHECK(tk_shows(24, "Col  6"));
+    tk_type(SK_INS);
+    wt_drain();
+    CHECK(tk_shows(24, "OVR"));
+    /* No idle work is left. */
+    wt_pause();
+    CHECK_EQ(wr_idle(NULL), 0);
+    CHECK_EQ(tui_win_class(wt_win()->win)->idle(wt_win()->win), 0);
+    /* It goes with the window. */
+    ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    CHECK(!tk_shows(24, "OVR"));
+    wt_close();
+}
+
+static void test_describe(void)
+{
+    char buf[80];
+
+    wt_write("d.gw", "%gus write 1\n%title Bridges\n@p text\n");
+    CHECK_EQ(write_module.describe("d.gw", buf, sizeof buf), GE_OK);
+    CHECK_STR(buf, "Write document, 36 bytes, \"Bridges\"");
+    wt_write("d.txt", "text");
+    CHECK_EQ(write_module.describe("d.txt", buf, sizeof buf), GE_OK);
+    CHECK_STR(buf, "Plain text, 4 bytes");
+}
+
+int main(int argc, char **argv)
+{
+    wt_main(argc, argv);
+    GT_RUN(test_save);
+    GT_RUN(test_missing);
+    GT_RUN(test_close);
+    GT_RUN(test_locked);
+    GT_RUN(test_recovered);
+    GT_RUN(test_import);
+    GT_RUN(test_nomem);
+    GT_RUN(test_windows);
+    GT_RUN(test_styles);
+    GT_RUN(test_sheet_styles);
+    GT_RUN(test_status);
+    GT_RUN(test_describe);
+    tk_end();
+    return GT_END();
+}

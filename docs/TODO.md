@@ -59,3 +59,14 @@ Tracked here until they are fixed or become a risk-register entry.
   running text): check the clock after each word. Suggestions take
   1.4-1.9 s: show a busy mark. US spelling only. smoke.py does not stage
   english.gsd. res/dict/COPYRIGHT must ship with english.gsd.
+- G1 passed functionally (make gate-g1). Budgets still missed on the
+  CMMC-68: open 100 KB 32.6 M cycles (8 M; doc_open 27 M), File menu
+  2.0-2.9 M (1.2 M), typing in the first of 4 full lines 232 K (200 K).
+- GUS.EXE with Write: 422 KB, needs 416 KB to load (budget 220 KB
+  resident + 64 KB overlays): overlays needed.
+- Print copies the document first (4 s per 100 KB): block-level clone in
+  the text core. app_recent_add costs 4.6 M cycles of every open: to idle.
+- wrwin.c includes gss_int.h: add a style enumeration to gusstyle.h.
+- Unverified: a style name first used since the last save may not be
+  journaled (crash recovery could lose it). Write a test.
+- About 7% of page-break slices exceed 20 ms (worst 2.2 M cycles).

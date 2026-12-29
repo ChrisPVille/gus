@@ -9,6 +9,7 @@
 #   make check       all of the above
 #   make smoke       runs the real program on a terminal and uses it; also
 #                    smoke-cmmc and smoke-dos
+#   make gate-g1     the checks of gate G1 on all targets
 #   make sizes       text/data sizes per library for cmmc and dos
 #
 # Sources: every src/<dir>/*.c belongs to the library, except src/main (the
@@ -155,6 +156,12 @@ smoke-cmmc: $(B)/cmmc/gus
 	@python3 tools/rig/smoke.py cmmc $(B)/cmmc
 smoke-dos: $(B)/dos/gus.exe
 	@EMU2=$(EMU2) python3 tools/rig/smoke.py dos $(B)/dos
+
+# ------------------------------------------------------------------ gate
+# Gate G1: Write from the editor to paper on all targets (tests/gate/g1.py).
+.PHONY: gate-g1
+gate-g1: $(B)/host/gus $(B)/cmmc/gus $(B)/cmmc/bench/b_write $(B)/dos/gus.exe $(DICTS)
+	@EMU2=$(EMU2) tests/gate/g1.sh $(B)
 
 # ----------------------------------------------------------------- print
 # Checks PostScript and PDF output with gs, qpdf and poppler (host only).
