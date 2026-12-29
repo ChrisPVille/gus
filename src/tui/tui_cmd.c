@@ -64,8 +64,10 @@ static void quit(void)
     tui_quit(0);
 }
 
-static int builtin(u16 cmd)
+static int builtin(u16 cmd, const TuiArg *arg)
 {
+    int r;
+
     switch (cmd) {
     case CMD_APP_MENU:
         tui_menu_bar(0);
@@ -77,29 +79,40 @@ static int builtin(u16 cmd)
         scr_invalidate();
         tui_damage_all();
         return GE_OK;
+    case CMD_APP_PALETTE:
+        tui_palette();
+        return GE_OK;
+    case CMD_APP_HELP:
+        if (arg->str != NULL)
+            tui_help(arg->str);
+        else
+            tui_help_here(NULL);
+        return GE_OK;
     }
-    return tui_win_command(cmd);
+    r = tui_macro_command(cmd, arg);
+    return r != GE_UNSUPPORTED ? r : tui_win_command(cmd);
 }
 
 static u8 builtin_state(u16 cmd)
 {
-    if (cmd == CMD_APP_MENU || cmd == CMD_APP_QUIT || cmd == CMD_APP_REDRAW)
+    u8 s;
+
+    if (cmd == CMD_APP_MENU || cmd == CMD_APP_QUIT ||
+        cmd == CMD_APP_REDRAW || cmd == CMD_APP_PALETTE ||
+        cmd == CMD_APP_HELP)
         return TUI_CS_ENABLED;
-    return tui_win_cmd_state(cmd);
+    s = tui_macro_cmd_state(cmd);
+    return s ? s : tui_win_cmd_state(cmd);
 }
 
 /* ---- dispatch ---- */
 
-int tui_cmd(u16 cmd, const TuiArg *arg)
+/* Offers a command to all who may know it. */
+static int dispatch(u16 cmd, const TuiArg *arg)
 {
-    static const TuiArg none = { NULL, 0, 0 };
     TuiWin *w = tui_win_active();
     int i, r;
 
-    if (cmd < 1 || cmd > GR_NCMD)
-        return GE_NOTFOUND;
-    if (arg == NULL)
-        arg = &none;
     if (w != NULL && w->cls->command != NULL) {
         r = w->cls->command(w, cmd, arg);
         if (r != GE_UNSUPPORTED)
@@ -110,7 +123,22 @@ int tui_cmd(u16 cmd, const TuiArg *arg)
         if (r != GE_UNSUPPORTED)
             return r;
     }
-    return builtin(cmd);
+    return builtin(cmd, arg);
+}
+
+int tui_cmd(u16 cmd, const TuiArg *arg)
+{
+    static const TuiArg none = { NULL, 0, 0 };
+    int r, token;
+
+    if (cmd < 1 || cmd > GR_NCMD)
+        return GE_NOTFOUND;
+    if (arg == NULL)
+        arg = &none;
+    token = tui_macro_enter(cmd, arg);
+    r = dispatch(cmd, arg);
+    tui_macro_leave(token, cmd, arg, r);
+    return r;
 }
 
 u8 tui_cmd_state(u16 cmd)

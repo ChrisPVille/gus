@@ -89,7 +89,7 @@ static int tk_idle(void *ctx)
 
     (void)ctx;
     if (tk_wait) {                  /* for a lone Esc to be told apart */
-        if (os_ticks() - tk_wait_from < SCR_ESC_MS + 50)
+        if (os_ticks() - tk_wait_from < SCR_ESC_MS + 110)     /* ticks of DOS: 55 ms */
             return 1;
         tk_wait = 0;
     }

@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 30 5
+text
+|  File  Edit  Window                                                            |
+|+--------------------------------- LETTER.GW ----------------------------------+|
+||It is a truth universally acknowledged, that a single man in possession of a g^|
+|| truth un+--------------------- Every control ----------------------+ good for:|
+||universal|                                                          |::tune, m:|
+||ally ackn|  Find what:  whale                   + Direction -----+  |::ust be :|
+||knowledge|  Page:       42                      | ( ) Up         |  |::in want:|
+||ged, that|  Password:   ******                  | (*) Down       |  |:: of a w:|
+|| is a tru|                                      | ( ) Everywhere |  |::f a goo:|
+||ruth univ|  [ ] Match case                      +----------------+  |::d fortu:|
+||iversally|  [X] Whole words                                         |::ne, mus:|
+||ly acknow|                                                          |::t be in:|
+||owledged,|   Apple                 ^  Style:  Banana           v    |:: want o:|
+||d, that a|   Banana                #  Font:   Courier          v    |::f a wif:|
+||s a truth|   Blackberry            :                                |::a good :|
+||th univer|   Cherry                :  A note that is too long for   |::fortune:|
+||ersally a|   Damson                v  one line.                     |::, must :|
+|| acknowle|                            #########::::::::::::::  42%  |::be in w:|
+||ledged, t|      <   OK   >  < Cancel >    Apply     <  Help  >      |::ant of :|
+|| that a s|                                                          |::a wife.:|
+||a truth u+----------------------------------------------------------+::good fo:|
+|| universall::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::rtune, v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccc...........ccccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|c.........cccccccccccccccccccccc.ddddddddddddddccccccccccccccccccccccc.........c|
+|c.........c..........................................................ccc.......c|
+|c.........c....d.........aaaaaeeeeeeeeeeeeeee....c...........cccccc..ccc.......c|
+|c.........c..d...........ffffff..................c.....d..........c..ccc.......c|
+|c.........c......d.......ffffffffff..............c......d.........c..ccc.......c|
+|c.........c......................................c.....d..........c..ccc.......c|
+|c.........c......................................cccccccccccccccccc..ccc.......c|
+|c.........c...............d..........................................ccc.......c|
+|c.........c..........................................................ccc.......c|
+|c.........c............................d.......ffffffffffffffffff....ccc.......c|
+|c.........c............................d.......ffffffffffffffffff....ccc.......c|
+|c.........c.........................c................................ccc.......c|
+|c.........c...ddddddddddddddddddddddc................................ccc.......c|
+|c.........c..........................................................ccc.......c|
+|c.........c.....................................cccccccccccccc.......ccc.......c|
+|c.........c......dddddddddddd...........................d............ccc.......c|
+|c.........c..........................................................ccc.......c|
+|c.........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.......c|
+|c...........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc........|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

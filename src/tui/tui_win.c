@@ -188,7 +188,7 @@ void tui_win_activate(TuiWin *w)
 
 /* ---- placement ---- */
 
-static i16 thumb(u32 pos, u32 max, int len)
+i16 tui_bar_thumb(u32 pos, u32 max, int len)
 {
     len -= 2;                   /* the arrows */
     if (max == 0 || len < 1)
@@ -204,8 +204,8 @@ static i16 thumb(u32 pos, u32 max, int len)
 
 static void set_thumbs(TuiWin *w)
 {
-    w->vthumb = thumb(w->vpos, w->vmax, w->client.y1 - w->client.y0);
-    w->hthumb = thumb(w->hpos, w->hmax, w->client.x1 - w->client.x0);
+    w->vthumb = tui_bar_thumb(w->vpos, w->vmax, w->client.y1 - w->client.y0);
+    w->hthumb = tui_bar_thumb(w->hpos, w->hmax, w->client.x1 - w->client.x0);
 }
 
 /* Gives w a rectangle, without repainting or telling it. */
@@ -496,7 +496,7 @@ void tui_win_vscroll(TuiWin *w, u32 pos, u32 max)
         return;
     w->vpos = pos;
     w->vmax = max;
-    w->vthumb = thumb(pos, max, tui_win_height(w));
+    w->vthumb = tui_bar_thumb(pos, max, tui_win_height(w));
     if (w->vthumb != old && (w->flags & TW_VSCROLL)) {
         damage_thumb(w, w->x + w->w - 1, w->client.y0 + 1 + old);
         damage_thumb(w, w->x + w->w - 1, w->client.y0 + 1 + w->vthumb);
@@ -511,7 +511,7 @@ void tui_win_hscroll(TuiWin *w, u32 pos, u32 max)
         return;
     w->hpos = pos;
     w->hmax = max;
-    w->hthumb = thumb(pos, max, tui_win_width(w));
+    w->hthumb = tui_bar_thumb(pos, max, tui_win_width(w));
     if (w->hthumb != old && (w->flags & TW_HSCROLL)) {
         damage_thumb(w, w->client.x0 + 1 + old, w->y + w->h - 1);
         damage_thumb(w, w->client.x0 + 1 + w->hthumb, w->y + w->h - 1);

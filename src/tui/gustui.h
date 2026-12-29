@@ -339,6 +339,10 @@ void tui_progress_end(void);
 /* Opens the help viewer at a topic of <lib>/gus.hlp ("write.find"), or at
  * the contents for NULL. Topics are plain text with [[topic|links]]. */
 void tui_help(const char *topic);
+/* Sets the topic that app.help opens until it is changed, NULL = the topic
+ * named like the active window's class (in a dialog: "dialogs"). The string
+ * is not copied. Returns the topic set before, to be put back. */
+const char *tui_help_context(const char *topic);
 
 /* ================= macros (TK-13) ================= */
 /* Recording stores every command executed (and typed characters as

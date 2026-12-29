@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 21 4
+text
+|  File  Edit  Window                                                            |
+|+----------------------------------- PANE0 ------------------------------------+|
+||+--------------------------------- Commands ---------------------------------+^|
+|||                                                                            |:|
+|||  Command:  window.                                                         |:|
+|||                                                                            |:|
+|||   Cascade Windows                 window.cascade                           |:|
+|||   Close Window                    window.close           Esc -             |:|
+|||   Window List...                  window.list            Esc 0             |:|
+|||   Move Window                     window.move                              |:|
+|||   Next Window                     window.next            Esc Tab           |:|
+|||   Previous Window                 window.prev                              |:|
+|||   Size Window                     window.size                              |:|
+|||   Tile Windows                    window.tile                              |:|
+|||   Zoom                            window.zoom            Esc =             |:|
+|||                                                                            |:|
+|||                                                                            |:|
+|||                                                                            |:|
+|||                          <  Run   >    < Cancel >                          |:|
+|||                                                                            |:|
+||+----------------------------------------------------------------------------+:|
+||9a:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
+|ccccccccccccccccccccccccccccccccccc.dddddddddcccccccccccccccccccccccccccccccccc.|
+|cc............................................................................cc|
+|cc..d.........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..cc|
+|cc............................................................................cc|
+|cc..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc............................................................................cc|
+|cc..........................dddddddddddddd....................................cc|
+|cc............................................................................cc|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|c..ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07

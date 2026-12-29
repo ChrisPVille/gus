@@ -244,9 +244,8 @@ void tui_win_borders(const TuiWin *w, int *l, int *t, int *r, int *b)
     *b = edge || (w->flags & TW_HSCROLL);
 }
 
-/* Cell i of a scroll bar n cells long. */
-static void bar_cell(int x, int y, int i, int n, int thumb, int vertical,
-                     ScrAttr a)
+void tui_bar_cell(int x, int y, int i, int n, int thumb, int vertical,
+                  ScrAttr a)
 {
     u8 ch = SG_SHADE;
 
@@ -318,7 +317,7 @@ static void paint_frame(TuiWin *w, const ScrRect *r)
         for (i = GUS_MAX(r->y0, w->client.y0);
              i < GUS_MIN(r->y1, w->client.y1); i++)
             if (w->flags & TW_VSCROLL)
-                bar_cell(right, i, i - w->client.y0, n, w->vthumb, 1, s);
+                tui_bar_cell(right, i, i - w->client.y0, n, w->vthumb, 1, s);
             else
                 scr_put(right, i, vl, a);
     }
@@ -330,7 +329,7 @@ static void paint_frame(TuiWin *w, const ScrRect *r)
         if (w->flags & TW_HSCROLL)
             for (i = GUS_MAX(r->x0, w->client.x0);
                  i < GUS_MIN(r->x1, w->client.x1); i++)
-                bar_cell(i, bottom, i - w->client.x0, n, w->hthumb, 0, s);
+                tui_bar_cell(i, bottom, i - w->client.x0, n, w->hthumb, 0, s);
         else
             scr_hline(w->client.x0, bottom, n,
                       (u8)(dbl ? SG_DHLINE : SG_HLINE), a);

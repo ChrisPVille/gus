@@ -48,6 +48,14 @@ prefixes `Shift+ Ctrl+ Alt+` in that order; `Esc x` is accepted as another
 spelling of `Alt+x`. `Ctrl+S` and `Ctrl+Q` are rejected by the compiler
 (rule 10). The compiled map is sorted for binary search.
 
+A second `keymap NAME` block for a map that is already defined, in the same
+or a later file, adds its bindings to that map; it cannot have an `inherits`
+clause. Binding a context and key twice in one map is an error, whichever
+blocks the two are in. Inheritance is resolved when all files are read: what
+`res/edit.grc` adds to `cua` also reaches `vt100`, unless a block of `vt100`
+itself binds that context and key. In menus the key bound first is shown, so
+bindings added later come after those of the first block.
+
 The same binding lines, without the block, form a user's `keys.gk` file,
 which is parsed at start-up and laid over the built-in map; a binding to
 the command `none` removes a key.
@@ -88,19 +96,20 @@ when `tui_cmd_state` lacks `TUI_CS_ENABLED`, and shows a check mark with
 ## Dialogs
 
 ```
-dialog DLG_FIND "Find" 52 9
-  label  -          2 1 12 "Fi&nd what:"
-  edit   ID_FIND_TEXT 14 1 34 max=80
-  check  ID_FIND_CASE 2 3 20 "Match &case"
-  radio  ID_FIND_DOWN 26 3 10 "&Down"
-  radio  ID_FIND_UP   26 4 10 "&Up"
-  list   ID_FIND_LIST 2 5 30 3
-  combo  ID_FIND_STYLE 14 2 20
-  group  -          24 2 16 4 "Direction"
-  text   ID_FIND_NOTE 2 7 48 1 ""
-  progress ID_FIND_BAR 2 8 48
-  button IDOK      40 1 10 "OK" default
-  button IDCANCEL  40 3 10 "Cancel"
+dialog DLG_FIND "Find" 54 14
+  label  -             2 1 11 "Fi&nd what:"
+  edit   ID_FIND_TEXT 14 1 24 max=80
+  label  -             2 2 11 "&Style:"
+  combo  ID_FIND_STYLE 14 2 24
+  check  ID_FIND_CASE  2 4 20 "Match &case"
+  group  -            24 3 14 4 "Direction"
+  radio  ID_FIND_DOWN 26 4 10 "&Down"
+  radio  ID_FIND_UP   26 5 10 "&Up"
+  list   ID_FIND_LIST  2 7 48 3
+  text   ID_FIND_NOTE  2 10 48 1 ""
+  progress ID_FIND_BAR 2 11 48
+  button IDOK         40 1 10 "OK" default
+  button IDCANCEL     40 3 10 "Cancel"
 end
 ```
 
@@ -125,11 +134,17 @@ the predefined `IDOK 1 IDCANCEL 2 IDYES 3 IDNO 4 IDHELP 5`.
 | `button` | 1 | `< Label >`; option `default` (Enter presses it) |
 
 Tab order is file order. Controls with a hot letter are reached with
-Alt+letter (Esc, letter on a VT100).
+Alt+letter, or with the letter alone unless the focus is on a control that
+takes letters itself (edit, list, combo): from those the user of a VT100 tabs
+out first. Esc cancels a dialog; it stands for Alt only where the letter
+follows within 60 ms, as when a terminal program sends Alt+letter that way.
+A hot letter presses a button, switches a check box, selects a radio button,
+and for a label or group moves to the next control that takes the focus.
 
 ## Help topics
 
 Help text lives in `res/help/*.txt`, compiled by `grc.py` into one
 `gus.hlp` data file installed in the library directory: `@topic name
 Title` starts a topic; text follows as paragraphs; `[[name|shown text]]`
-is a link. The same sources produce the printed manual.
+is a link. The compiler adds a topic `index` with links to all others,
+sorted by title. The same sources produce the printed manual.

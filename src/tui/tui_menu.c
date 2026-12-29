@@ -464,10 +464,29 @@ static void sideways(int d)
         go_title(mn.title + d, mn.depth > 0);
 }
 
+/* Help over the menu: on the highlighted command, or on menus. */
+static void menu_help(void)
+{
+    Level *lv = cur();
+    ResItem it;
+
+    it.cmd = 0;
+    if (lv != NULL && lv->sel >= 0)
+        get_item(lv, lv->sel, &it);
+    tui_win_cursor_from(NULL);
+    tui_help(it.cmd && tui_help_has(tui_cmd_name(it.cmd)) ?
+             tui_cmd_name(it.cmd) : "menus");
+    tui_win_cursor_from(lv != NULL ? lv->win : NULL);
+}
+
 static void menu_key(u16 key)
 {
     Level *lv = cur();
 
+    if (tui_key_cmd(KC_MENU, key) == CMD_APP_HELP) {
+        menu_help();
+        return;
+    }
     if (tui_key_cmd(KC_MENU, key) == CMD_APP_MENU) {
         mn.m.done = 1;
         return;

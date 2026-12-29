@@ -22,10 +22,10 @@ static void test_route(void)
     tk_type(SK_F1 + 1);                     /* bound to nothing */
     tk_type(SK_TAB);
     CHECK_EQ(p->chars, 2);
-    tk_type(SK_F1);                         /* nobody does app.help yet */
-    CHECK(tk_shows(24, "Help is not available here"));
+    tk_type(SK_CTRL | 'P');                 /* nobody does file.print */
+    CHECK(tk_shows(24, "Print... is not available here"));
     tk_type('b');                           /* a key removes the message */
-    CHECK(!tk_shows(24, "Help is"));
+    CHECK(!tk_shows(24, "Print... is"));
     p->eat = TUI_EV_KEY;
     p->cmd = 0;
     tk_type(SK_CTRL | 'X');

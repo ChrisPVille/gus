@@ -280,13 +280,19 @@ class Compiler:
         self.count(t, 2, 4, "keymap NAME [inherits NAME]")
         if len(t) == 3 or (len(t) == 4 and t[2] != "inherits"):
             raise Error("expected: keymap NAME [inherits NAME]")
-        again = any(m["name"] == t[1] for m in self.maps)
-        self.maps.append({"name": str(t[1]), "binds": [],
-                          "parent": str(t[3]) if len(t) == 4 else None,
-                          "where": self.where})
         self.block = self.in_keymap
-        if again:
-            raise Error("key map %s is already defined" % t[1])
+        for self.map in self.maps:
+            if self.map["name"] == t[1]:
+                # A later block adds to the map.
+                if len(t) == 4:
+                    raise Error("key map %s is already defined (%s:%d); a "
+                                "block that adds to it cannot say 'inherits'"
+                                % ((t[1],) + self.map["where"]))
+                return
+        self.map = {"name": str(t[1]), "binds": [],
+                    "parent": str(t[3]) if len(t) == 4 else None,
+                    "where": self.where}
+        self.maps.append(self.map)
 
     def in_keymap(self, t):
         if t == ["end"]:
@@ -298,17 +304,18 @@ class Compiler:
         self.count(t, 3, 4, "CONTEXT KEY COMMAND [ARGUMENT]")
         key = parse_key(t[1])
         ctx = "KC_GLOBAL" if t[0] == "*" else str(t[0])
-        binds = self.maps[-1]["binds"]
+        binds = self.map["binds"]
         for b in binds:
             if b[0] == ctx and b[1] == key:
-                raise Error("%s is already bound in this map (line %d)"
-                            % (t[1], b[4][1]))
+                raise Error("%s is already bound in key map %s (%s:%d)"
+                            % ((t[1], self.map["name"]) + b[4]))
         cmd = None if t[2] == "none" else self.command(t[2])
         binds.append((ctx, key, cmd, str(t[3]) if len(t) == 4 else "",
                       self.where))
 
     def finish_map(self, m):
-        """Table rows (context, key, command value, argument) of a map in
+        """Called when all files are read, so that a map inherits what later
+        blocks add to its parent. Table rows (context, key, command value, argument) of a map in
         order of preference for labels: its own, then the inherited ones."""
         rows, seen, chain = [], set(), []
         while m:
@@ -523,7 +530,22 @@ class Compiler:
             out.pop()
         return "".join(p + "\n" for p in out)
 
+    def add_index(self):
+        """The topic "index": links to all others, sorted by title."""
+        if not self.topics:
+            return
+        for t in self.topics:
+            if t["name"] == "index":
+                self.error("topic index is made by the compiler", t["where"])
+                return
+        self.topics.append({
+            "name": "index", "title": "Index", "where": self.where,
+            "lines": [("  [[%s|%s]]" % (t["name"], t["title"]), self.where)
+                      for t in sorted(self.topics,
+                                      key=lambda t: t["title"].lower())]})
+
     def help_file(self):
+        self.add_index()
         topics = sorted(self.topics, key=lambda t: t["name"])
         first = 0
         if self.topics:

@@ -239,6 +239,12 @@ void tui_damage_scroll(TuiWin *w, const ScrRect *band, int n);
 void tui_damage_frame(TuiWin *w, int part);
 /* Area of a popup's shadow: strip 0 on the right, 1 below. */
 int tui_shadow_rect(const TuiWin *w, int strip, ScrRect *r);
+/* Scroll bars, also those of list controls: offset of the thumb in a bar of
+ * len cells (-1 = none), and drawing cell i of a bar of n cells on the
+ * screen. */
+i16 tui_bar_thumb(u32 pos, u32 max, int len);
+void tui_bar_cell(int x, int y, int i, int n, int thumb, int vertical,
+                  ScrAttr a);
 /* Client and frame sizes: borders at left, top, right, bottom. */
 void tui_win_borders(const TuiWin *w, int *l, int *t, int *r, int *b);
 
@@ -260,6 +266,22 @@ TuiModal *tui_modal(void);
 int tui_quitting(void);
 /* Sends a key to the active window as if typed. */
 void tui_key(u16 key);
+
+/* ================= help and macros ================= */
+
+/* Handles app.help: the topic set by tui_help_context, or dflt, or with
+ * dflt NULL the one of the active window. */
+void tui_help_here(const char *dflt);
+/* 1 if there is help on this topic. */
+int tui_help_has(const char *topic);
+/* The built-in commands macro.*, type and key. */
+int tui_macro_command(u16 cmd, const TuiArg *arg);
+u8 tui_macro_cmd_state(u16 cmd);
+/* While recording: around running a command (enter returns what leave
+ * needs), and for a key the active window took as input. */
+int tui_macro_enter(u16 cmd, const TuiArg *arg);
+void tui_macro_leave(int token, u16 cmd, const TuiArg *arg, int status);
+void tui_macro_key(u16 key);
 
 /* ================= status line and menu bar ================= */
 

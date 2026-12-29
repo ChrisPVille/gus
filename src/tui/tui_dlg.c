@@ -1,0 +1,911 @@
+/* tui_dlg.c -- dialogs: creation, access to the controls, the modal loop
+ * with focus, keys and mouse.
+ *
+ * Keys in a dialog. Tab and Shift+Tab move the focus, and so do the arrow
+ * keys where the control has no use for them. Radio buttons are one stop;
+ * arrows choose among them. A hot letter works with Alt, and alone too
+ * unless the control with the focus takes letters itself (field, list,
+ * combo). Esc cancels at once: it cannot wait for a letter as it does in a
+ * document window, so on a VT100 the user leaves a field with Tab and then
+ * types the letter. All other keys end here; no global command runs while a
+ * dialog is open, except help and redraw.
+ *
+ * TUI_DM_CHANGE is sent for what the user does, not for the tui_dlg_set_*
+ * calls. If the proc returns 0 for TUI_DM_ACTIVATE the default button is
+ * pressed. If it returns 0 for IDHELP, help is opened.
+ */
+#include "gus.h"
+#include "guscore.h"
+#include "gusmem.h"
+#include "gusos.h"
+#include "tui_dlg.h"
+#include "gusres.h"
+#include <string.h>
+
+#define DOUBLE_MS 500           /* between the clicks of a double click */
+
+/* ================= creation ================= */
+
+/* Bytes a control needs for text that can change. */
+static u16 text_bytes(const ResCtl *r)
+{
+    switch (r->kind) {
+    case RC_EDIT:
+        return (u16)(r->max + 1);
+    case RC_COMBO:
+        return (u16)(r->flags & RCF_EDIT ? r->max + 1 : 0);
+    case RC_TEXT:
+        return (u16)((u16)r->w * r->h + 1);
+    case RC_LIST:
+    case RC_PROGRESS:
+        return 0;
+    }
+    return (u16)(r->w + 3);     /* a label with '&' */
+}
+
+static void init_ctl(Ctl *c, const ResCtl *r, char *buf)
+{
+    c->kind = r->kind;
+    c->flags = r->flags;
+    c->id = r->id;
+    c->x = r->x;
+    c->y = r->y;
+    c->w = c->lv.w = r->w;
+    c->h = c->lv.h = r->h;
+    c->max = r->max;
+    c->text = r->label;
+    c->cap = text_bytes(r);
+    if (c->cap) {
+        c->buf = buf;           /* zeroed */
+        if (tui_ctl_is_field(c))
+            c->text = buf;
+    }
+    if (r->kind != RC_TEXT)
+        c->hot = (u8)tui_label_hot(r->label);
+}
+
+TuiDlg *tui_dlg_create(u16 res, TuiDlgProc proc, void *ctx)
+{
+    ResDlg rd;
+    ResCtl rc;
+    TuiDlg *d;
+    char *buf;
+    u32 size;
+    u16 i, head;
+
+    if (!tui_res_dlg(res, &rd))
+        return NULL;
+    head = (u16)(sizeof *d + rd.count * sizeof(Ctl));
+    size = head;
+    for (i = 0; i < rd.count; i++) {
+        tui_res_ctl(&rd, i, &rc);
+        size += text_bytes(&rc);
+    }
+    if (size > MEM_BLOCK_MAX)
+        return NULL;
+    d = (TuiDlg *)mem_pcalloc((u16)size);
+    if (d == NULL)
+        return NULL;
+    d->proc = proc;
+    d->ctx = ctx;
+    d->title = rd.title;
+    d->w = rd.w;
+    d->h = rd.h;
+    d->n = (i16)rd.count;
+    d->focus = d->armed = d->link = -1;
+    buf = (char *)d + head;
+    for (i = 0; i < rd.count; i++) {
+        tui_res_ctl(&rd, i, &rc);
+        init_ctl(&d->ctl[i], &rc, buf);
+        buf += d->ctl[i].cap;
+    }
+    return d;
+}
+
+void tui_dlg_free(TuiDlg *d)
+{
+    if (d == NULL)
+        return;
+    tui_dlg_hide(d);
+    mem_pfree(d);
+}
+
+/* ================= the controls ================= */
+
+int tui_dlg_index(const TuiDlg *d, int id)
+{
+    int i;
+
+    for (i = 0; i < d->n; i++)
+        if (id != 0 && d->ctl[i].id == (u16)id)
+            return i;
+    return -1;
+}
+
+static Ctl *ctl_of(TuiDlg *d, int id, int *i)
+{
+    *i = tui_dlg_index(d, id);
+    return *i >= 0 ? &d->ctl[*i] : NULL;
+}
+
+void tui_dlg_notify(TuiDlg *d, int msg, int i)
+{
+    if (d->proc != NULL)
+        d->proc(d, msg, d->ctl[i].id, d->ctx);
+}
+
+void tui_dlg_set_text(TuiDlg *d, int id, const char *s)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+
+    if (c == NULL || c->buf == NULL)
+        return;
+    if (s != c->buf)
+        gus_strlcpy(c->buf, s, c->cap);
+    if (tui_ctl_is_field(c)) {
+        tui_ctl_field_reset(d, i);
+        return;
+    }
+    c->text = c->buf;
+    if (c->kind != RC_TEXT)
+        c->hot = (u8)tui_label_hot(c->text);
+    tui_ctl_damage(d, i);
+}
+
+void tui_dlg_text_ref(TuiDlg *d, int id, const char *s)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+
+    if (c != NULL && !tui_ctl_is_field(c)) {
+        c->text = s;
+        tui_ctl_damage(d, i);
+    }
+}
+
+void tui_dlg_get_text(TuiDlg *d, int id, char *buf, u16 size)
+{
+    int i;
+    const Ctl *c = ctl_of(d, id, &i);
+
+    if (size == 0)
+        return;
+    buf[0] = 0;
+    if (c == NULL)
+        return;
+    if (c->kind == RC_LIST || (c->kind == RC_COMBO && !tui_ctl_is_field(c)))
+        gus_strlcpy(buf, tui_ctl_row(c, c->lv.sel), size);
+    else
+        gus_strlcpy(buf, c->text, size);
+}
+
+void tui_dlg_set_num(TuiDlg *d, int id, i32 v)
+{
+    char buf[12];
+
+    gus_itoa(v, buf);
+    tui_dlg_set_text(d, id, buf);
+}
+
+int tui_dlg_get_num(TuiDlg *d, int id, i32 *v)
+{
+    char buf[16];
+    int n;
+
+    tui_dlg_get_text(d, id, buf, sizeof buf);
+    n = gus_atoi(buf, v);
+    return n > 0 && buf[n] == 0;
+}
+
+/* Sets or clears the mark of a check box or radio button. */
+static void set_on(TuiDlg *d, int i, int on)
+{
+    Ctl *c = &d->ctl[i];
+    u8 st = (u8)(on ? c->st | CS_ON : c->st & ~CS_ON);
+
+    if (st == c->st)
+        return;
+    c->st = st;
+    if (d->win != NULL)
+        tui_win_invalidate(d->win, c->x, c->y, 3, 1);
+}
+
+void tui_dlg_set_check(TuiDlg *d, int id, int on)
+{
+    int i = tui_dlg_index(d, id);
+
+    if (i >= 0 && d->ctl[i].kind == RC_CHECK)
+        set_on(d, i, on);
+}
+
+int tui_dlg_get_check(TuiDlg *d, int id)
+{
+    int i = tui_dlg_index(d, id);
+
+    return i >= 0 && (d->ctl[i].st & CS_ON) != 0;
+}
+
+/* The radio group with control i: first and last. */
+static void group_of(const TuiDlg *d, int i, int *a, int *b)
+{
+    *a = *b = i;
+    while (*a > 0 && d->ctl[*a - 1].kind == RC_RADIO)
+        --*a;
+    while (*b < d->n - 1 && d->ctl[*b + 1].kind == RC_RADIO)
+        ++*b;
+}
+
+void tui_dlg_set_radio(TuiDlg *d, int id)
+{
+    int i = tui_dlg_index(d, id), a, b, k;
+
+    if (i < 0 || d->ctl[i].kind != RC_RADIO)
+        return;
+    group_of(d, i, &a, &b);
+    for (k = a; k <= b; k++)
+        set_on(d, k, k == i);
+}
+
+int tui_dlg_get_radio(TuiDlg *d, int id)
+{
+    int i = tui_dlg_index(d, id), a, b;
+
+    if (i < 0 || d->ctl[i].kind != RC_RADIO)
+        return 0;
+    for (group_of(d, i, &a, &b); a <= b; a++)
+        if (d->ctl[a].st & CS_ON)
+            return d->ctl[a].id;
+    return 0;
+}
+
+void tui_dlg_list(TuiDlg *d, int id, u16 count, TuiListFn fn, void *ctx)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+
+    if (c == NULL || (c->kind != RC_LIST && c->kind != RC_COMBO))
+        return;
+    if (i == d->focus)
+        tui_ctl_drop_close(d, 0);
+    c->fn = fn;
+    c->ctx = ctx;
+    c->lv.count = count;
+    if (c->lv.sel >= count)
+        c->lv.sel = (u16)(count ? count - 1 : 0);
+    tui_ctl_list_fit(&c->lv);
+    tui_ctl_damage(d, i);
+    tui_ctl_cursor(d);
+}
+
+void tui_dlg_list_from(TuiDlg *d, int id, u16 count, u16 from)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+    int bar;
+
+    if (c == NULL)
+        return;
+    bar = c->lv.count > c->lv.h;
+    if (d->win == NULL || c->lv.top != 0 || c->lv.sel != 0 ||
+        bar != (count > c->lv.h)) {
+        from = 0;
+    } else if (bar) {
+        tui_win_invalidate(d->win, c->x + c->w - 1, c->y, 1, c->h);
+    }
+    c->lv.sel = c->lv.top = 0;
+    c->lv.count = count;
+    if (d->win != NULL && from < c->h)
+        tui_win_invalidate(d->win, c->x, c->y + from, c->w, c->h - from);
+    tui_ctl_cursor(d);
+}
+
+void tui_dlg_set_sel(TuiDlg *d, int id, u16 row)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+    TuiDlgProc proc = d->proc;
+
+    if (c == NULL || (c->kind != RC_LIST && c->kind != RC_COMBO))
+        return;
+    d->proc = NULL;             /* only the user's changes are reported */
+    tui_ctl_list_go(d, i, row);
+    d->proc = proc;
+}
+
+u16 tui_dlg_get_sel(TuiDlg *d, int id)
+{
+    int i = tui_dlg_index(d, id);
+
+    return (u16)(i >= 0 ? d->ctl[i].lv.sel : 0);
+}
+
+void tui_dlg_set_progress(TuiDlg *d, int id, u16 permille)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+
+    if (c == NULL)
+        return;
+    permille = (u16)GUS_MIN(permille, 1000);
+    /* A bar is at most 80 cells: steps below 1 % do not show. */
+    if (permille / 10 != c->permille / 10)
+        tui_ctl_damage(d, i);
+    c->permille = permille;
+}
+
+void tui_dlg_refresh(TuiDlg *d, int id)
+{
+    tui_ctl_damage(d, tui_dlg_index(d, id));
+}
+
+void tui_dlg_size(TuiDlg *d, int w, int h)
+{
+    d->w = (u8)w;
+    d->h = (u8)h;
+}
+
+void tui_dlg_place(TuiDlg *d, int id, int x, int y, int w, int h)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+
+    if (c == NULL)
+        return;
+    c->st = (u8)(w ? c->st & ~CS_HIDDEN : c->st | CS_HIDDEN);
+    c->x = (u8)x;
+    c->y = (u8)y;
+    c->w = c->lv.w = (u8)w;
+    c->h = c->lv.h = (u8)h;
+    tui_ctl_list_fit(&c->lv);
+}
+
+void tui_dlg_limit(TuiDlg *d, int id, u16 n)
+{
+    int i = tui_dlg_index(d, id);
+
+    if (i >= 0)
+        d->ctl[i].max = (u16)GUS_MIN(n, d->ctl[i].max);
+}
+
+void tui_dlg_link(TuiDlg *d, int list_id)
+{
+    d->link = (i16)tui_dlg_index(d, list_id);
+}
+
+/* ================= the focus ================= */
+
+/* 1 if the control can have the focus. */
+static int can_focus(const Ctl *c)
+{
+    return !(c->st & (CS_OFF | CS_HIDDEN)) &&
+        (c->kind == RC_EDIT || c->kind == RC_CHECK || c->kind == RC_RADIO ||
+         c->kind == RC_LIST || c->kind == RC_COMBO || c->kind == RC_BUTTON);
+}
+
+/* 1 if Tab stops here: of radio buttons only at the one that is set, or
+ * the first if none is. */
+static int tab_stop(const TuiDlg *d, int i)
+{
+    int a, b, k;
+
+    if (!can_focus(&d->ctl[i]))
+        return 0;
+    if (d->ctl[i].kind != RC_RADIO || (d->ctl[i].st & CS_ON))
+        return 1;
+    group_of(d, i, &a, &b);
+    for (k = a; k <= b; k++)
+        if (can_focus(&d->ctl[k]) && (k < i || (d->ctl[k].st & CS_ON)))
+            return 0;
+    return 1;
+}
+
+/* Next stop after control i in steps of dir, i itself if there is no
+ * other, -1 if there is none at all. */
+static int next_stop(const TuiDlg *d, int i, int dir)
+{
+    int n;
+
+    for (n = 0; n < d->n; n++) {
+        i += dir;
+        if (i < 0)
+            i = d->n - 1;
+        else if (i >= d->n)
+            i = 0;
+        if (tab_stop(d, i))
+            return i;
+    }
+    return -1;
+}
+
+/* Gives the focus to control i; a field's text becomes selected. */
+static void set_focus(TuiDlg *d, int i)
+{
+    int old = d->focus;
+
+    if (i == old)
+        return;
+    tui_ctl_drop_close(d, 0);
+    d->focus = (i16)i;
+    if (old >= 0 && d->ctl[old].kind != RC_CHECK &&
+        d->ctl[old].kind != RC_RADIO)
+        tui_ctl_damage(d, old);
+    if (i >= 0 && d->ctl[i].kind != RC_CHECK && d->ctl[i].kind != RC_RADIO)
+        tui_ctl_damage(d, i);
+    if (i >= 0 && tui_ctl_is_field(&d->ctl[i]))
+        tui_ctl_field_reset(d, i);
+    else
+        tui_ctl_cursor(d);
+}
+
+void tui_dlg_focus(TuiDlg *d, int id)
+{
+    int i = tui_dlg_index(d, id);
+
+    if (i >= 0 && can_focus(&d->ctl[i]))
+        set_focus(d, i);
+}
+
+void tui_dlg_enable(TuiDlg *d, int id, int on)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+    u8 st;
+
+    if (c == NULL)
+        return;
+    st = (u8)(on ? c->st & ~CS_OFF : c->st | CS_OFF);
+    if (st == c->st)
+        return;
+    c->st = st;
+    tui_ctl_damage(d, i);
+    if (d->win != NULL && (d->focus < 0 || (!on && i == d->focus)))
+        set_focus(d, next_stop(d, i, 1));
+}
+
+/* ================= actions ================= */
+
+void tui_dlg_end(TuiDlg *d, int id)
+{
+    d->result = id;
+    d->ended = 1;
+    d->m.done = 1;
+}
+
+static void press(TuiDlg *d, int i)
+{
+    int id = d->ctl[i].id;
+
+    if (!can_focus(&d->ctl[i])) {
+        scr_bell();
+        return;
+    }
+    if (d->proc != NULL && d->proc(d, TUI_DM_BUTTON, id, d->ctx))
+        return;
+    if (id >= IDOK && id <= IDNO)
+        tui_dlg_end(d, id);
+    else if (id == IDHELP)
+        tui_help_here("dialogs");
+}
+
+static void press_default(TuiDlg *d)
+{
+    int i;
+
+    for (i = 0; i < d->n; i++)
+        if (d->ctl[i].kind == RC_BUTTON && (d->ctl[i].flags & RCF_DEFAULT)) {
+            press(d, i);
+            return;
+        }
+}
+
+static void cancel(TuiDlg *d)
+{
+    int i = tui_dlg_index(d, IDCANCEL);
+
+    if (i >= 0 && can_focus(&d->ctl[i]))
+        press(d, i);
+    else
+        tui_dlg_end(d, IDCANCEL);
+}
+
+static void toggle(TuiDlg *d, int i)
+{
+    set_on(d, i, !(d->ctl[i].st & CS_ON));
+    tui_dlg_notify(d, TUI_DM_CHANGE, i);
+}
+
+/* Selects radio button i, which gets the focus. */
+static void choose_radio(TuiDlg *d, int i)
+{
+    int a, b, k;
+
+    set_focus(d, i);
+    if (d->ctl[i].st & CS_ON)
+        return;
+    group_of(d, i, &a, &b);
+    for (k = a; k <= b; k++)
+        set_on(d, k, k == i);
+    tui_dlg_notify(d, TUI_DM_CHANGE, i);
+}
+
+/* Enter or a double click on a list. */
+static void activate(TuiDlg *d, int i)
+{
+    if (d->proc == NULL || d->ctl[i].lv.count == 0 ||
+        !d->proc(d, TUI_DM_ACTIVATE, d->ctl[i].id, d->ctx))
+        press_default(d);
+}
+
+/* Does what the hot letter of a control asks for. Returns 0 if no control
+ * has it. */
+static int hot_key(TuiDlg *d, int letter)
+{
+    int i, n;
+
+    letter = gus_tolower(letter);
+    /* Starts after the focus, so that a letter used twice reaches both. */
+    for (n = 0, i = GUS_MAX(d->focus, 0) + 1; n < d->n; n++, i++) {
+        if (i >= d->n)
+            i = 0;
+        if (d->ctl[i].hot != letter || (d->ctl[i].st & (CS_OFF | CS_HIDDEN)))
+            continue;
+        switch (d->ctl[i].kind) {
+        case RC_BUTTON:
+            press(d, i);
+            break;
+        case RC_CHECK:
+            set_focus(d, i);
+            toggle(d, i);
+            break;
+        case RC_RADIO:
+            choose_radio(d, i);
+            break;
+        default:
+            set_focus(d, next_stop(d, i, 1));
+            break;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* ================= keys ================= */
+
+/* Key for moving that a key stands for in the active key map, or the key
+ * itself. */
+static u16 translate(u16 key)
+{
+    static const struct {
+        u16 cmd, key;
+    } moves[] = {
+        { CMD_EDIT_LEFT, SK_LEFT }, { CMD_EDIT_RIGHT, SK_RIGHT },
+        { CMD_EDIT_UP, SK_UP }, { CMD_EDIT_DOWN, SK_DOWN },
+        { CMD_EDIT_WORDLEFT, SK_CTRL | SK_LEFT },
+        { CMD_EDIT_WORDRIGHT, SK_CTRL | SK_RIGHT },
+        { CMD_EDIT_HOME, SK_HOME }, { CMD_EDIT_END, SK_END },
+        { CMD_EDIT_PAGEUP, SK_PGUP }, { CMD_EDIT_PAGEDOWN, SK_PGDN },
+        { CMD_EDIT_TOP, SK_HOME }, { CMD_EDIT_BOTTOM, SK_END }
+    };
+    u16 cmd, i;
+
+    if (key == SK_KP_ENTER)
+        return SK_ENTER;
+    if (!(key & ~SK_BASE))
+        return key;
+    cmd = tui_key_cmd(KC_EDIT, key);
+    for (i = 0; cmd && i < GUS_COUNT(moves); i++)
+        if (moves[i].cmd == cmd)
+            return moves[i].key;
+    return key;
+}
+
+/* Keys particular to the control with the focus. Returns 1 if used. */
+static int ctl_key(TuiDlg *d, int i, u16 key)
+{
+    const Ctl *c = &d->ctl[i];
+    int a, b, k, dir;
+
+    if (tui_ctl_is_field(c) && tui_ctl_field_key(d, i, key))
+        return 1;
+    switch (c->kind) {
+    case RC_EDIT:
+        if (d->link >= 0 && (key == SK_UP || key == SK_DOWN ||
+                             key == SK_PGUP || key == SK_PGDN))
+            return tui_ctl_list_key(d, d->link, key);
+        return 0;
+    case RC_LIST:
+        if (key == SK_ENTER) {
+            activate(d, i);
+            return 1;
+        }
+        return tui_ctl_list_key(d, i, key);
+    case RC_COMBO:
+        if (key == SK_DOWN || key == SK_UP || key == ' ') {
+            tui_ctl_drop_open(d, i);
+            return 1;
+        }
+        return key != SK_ENTER && key != SK_LEFT && key != SK_RIGHT &&
+            tui_ctl_list_key(d, i, key);
+    case RC_CHECK:
+        if (key == ' ')
+            toggle(d, i);
+        return key == ' ';
+    case RC_BUTTON:
+        if (key != ' ' && key != SK_ENTER)
+            return 0;
+        press(d, i);
+        return 1;
+    case RC_RADIO:
+        if (key == ' ') {
+            choose_radio(d, i);
+            return 1;
+        }
+        if (key < SK_UP || key > SK_RIGHT)
+            return 0;
+        dir = key == SK_DOWN || key == SK_RIGHT ? 1 : -1;
+        group_of(d, i, &a, &b);
+        for (k = i + dir; k != i; k += dir) {
+            if (k < a)
+                k = b;
+            else if (k > b)
+                k = a;
+            if (k == i)
+                break;
+            if (can_focus(&d->ctl[k])) {
+                choose_radio(d, k);
+                break;
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static void dlg_key(TuiDlg *d, u16 key)
+{
+    /* Characters are typed: no need to look them up in the key maps. */
+    if ((key < ' ' || key > 0xFF) &&
+        tui_key_cmd(KC_GLOBAL, key) == CMD_APP_HELP) {
+        tui_help_here("dialogs");
+        return;
+    }
+    if ((key & SK_ALT) && (key & SK_BASE) < 0x100 &&
+        hot_key(d, key & SK_BASE))
+        return;
+    key = translate(key);
+    if (d->drop != NULL) {
+        tui_ctl_drop_key(d, (u16)(key == SK_TAB ? SK_ENTER : key));
+        if (key != SK_TAB)
+            return;
+    }
+    if (key == SK_ESC) {
+        cancel(d);
+        return;
+    }
+    if (d->focus >= 0 && ctl_key(d, d->focus, key))
+        return;
+    switch (key) {
+    case SK_ENTER:
+        press_default(d);
+        break;
+    case SK_TAB:
+    case SK_DOWN:
+    case SK_RIGHT:
+        set_focus(d, next_stop(d, d->focus, 1));
+        break;
+    case SK_SHIFT | SK_TAB:
+    case SK_UP:
+    case SK_LEFT:
+        set_focus(d, next_stop(d, GUS_MAX(d->focus, 0), -1));
+        break;
+    default:
+        if (key > ' ' && key < 0x100 &&
+            (d->focus < 0 || !tui_ctl_takes_letters(&d->ctl[d->focus])))
+            hot_key(d, key);
+        break;
+    }
+}
+
+/* ================= the mouse ================= */
+
+/* Control at a place in the client area, -1 if none. A group or text is
+ * only found where nothing else is. */
+static int ctl_at(const TuiDlg *d, int x, int y)
+{
+    const Ctl *c;
+    int i;
+
+    for (i = 0, c = d->ctl; i < d->n; i++, c++)
+        if (can_focus(c) && x >= c->x && x < c->x + c->w && y >= c->y &&
+            y < c->y + c->h)
+            return i;
+    return -1;
+}
+
+/* The left button went down on control i. */
+static void click(TuiDlg *d, int i, int x, int y)
+{
+    const Ctl *c = &d->ctl[i];
+    u32 now;
+    u16 row = c->lv.sel;
+
+    set_focus(d, i);
+    x -= c->x;
+    y -= c->y;
+    switch (c->kind) {
+    case RC_BUTTON:
+        d->armed = (i16)i;      /* pressed when the button is released */
+        break;
+    case RC_CHECK:
+        toggle(d, i);
+        break;
+    case RC_RADIO:
+        choose_radio(d, i);
+        break;
+    case RC_EDIT:
+        tui_ctl_field_click(d, i, x);
+        break;
+    case RC_COMBO:
+        if (tui_ctl_is_field(c) && x < c->w - 1)
+            tui_ctl_field_click(d, i, x);
+        else
+            tui_ctl_drop_open(d, i);
+        break;
+    case RC_LIST:
+        if (!tui_ctl_list_click(d, i, x, y)) {
+            d->click_at = 0;
+            break;
+        }
+        d->armed = (i16)i;
+        now = os_ticks();
+        if (d->click_at && row == c->lv.sel &&
+            now + 1 - d->click_at <= DOUBLE_MS) {   /* + 1: see below */
+            d->click_at = 0;
+            d->armed = -1;
+            activate(d, i);
+        } else {
+            d->click_at = now | 1;      /* 0 is none; may be 1 ms ahead */
+        }
+        break;
+    }
+}
+
+/* Returns 0 for a press on the frame, with which the kit moves windows. */
+static int dlg_mouse(TuiDlg *d, const ScrEvent *ev)
+{
+    int x = ev->x - d->win->client.x0, y = ev->y - d->win->client.y0;
+    int inside = tui_win_at(ev->x, ev->y) == d->win;
+    int i = inside ? ctl_at(d, x, y) : -1, armed = d->armed;
+    ScrRect at, in;
+
+    if (d->drop != NULL) {
+        tui_ctl_drop_mouse(d, ev);
+        return 1;
+    }
+    switch (ev->mouse) {
+    case SM_PRESS:
+        at.x0 = ev->x;
+        at.y0 = ev->y;
+        at.x1 = (i16)(at.x0 + 1);
+        at.y1 = (i16)(at.y0 + 1);
+        if (inside && !tui_rect_cut(&in, &at, &d->win->client))
+            return 0;
+        if (i >= 0 && ev->button == 1)
+            click(d, i, x, y);
+        break;
+    case SM_MOVE:
+        if (armed >= 0 && armed == i && d->ctl[i].kind == RC_LIST &&
+            x < d->ctl[i].x + d->ctl[i].w - 1)
+            tui_ctl_list_click(d, i, x - d->ctl[i].x, y - d->ctl[i].y);
+        break;
+    case SM_RELEASE:
+        d->armed = -1;
+        if (armed >= 0 && armed == i && d->ctl[i].kind == RC_BUTTON)
+            press(d, i);
+        break;
+    case SM_WHEEL_UP:
+    case SM_WHEEL_DOWN:
+        if (i >= 0 && d->ctl[i].kind == RC_LIST)
+            tui_ctl_list_key(d, i, (u16)(ev->mouse == SM_WHEEL_UP ? SK_UP :
+                                         SK_DOWN));
+        break;
+    }
+    return 1;
+}
+
+/* ================= running ================= */
+
+static void dlg_paint(TuiWin *w)
+{
+    tui_ctl_paint((TuiDlg *)tui_win_data(w));
+}
+
+static int dlg_event(TuiWin *w, const TuiEvent *ev)
+{
+    TuiDlg *d = (TuiDlg *)tui_win_data(w);
+
+    if (ev->type == TUI_EV_TICK && d->proc != NULL)
+        d->proc(d, TUI_DM_TICK, 0, d->ctx);
+    return 0;
+}
+
+static int dlg_idle(TuiWin *w)
+{
+    TuiDlg *d = (TuiDlg *)tui_win_data(w);
+
+    return d->idle != NULL ? d->idle(d->ctx) : 0;
+}
+
+static const TuiWinClass dlg_class = {
+    "dialogs", KC_DIALOG, 0, dlg_paint, dlg_event, NULL, NULL, NULL, NULL,
+    dlg_idle
+};
+
+static int dlg_modal(TuiModal *m, const ScrEvent *ev)
+{
+    TuiDlg *d = (TuiDlg *)m;
+
+    if (ev->type == SCR_EV_KEY)
+        dlg_key(d, ev->key);
+    else if (ev->type == SCR_EV_MOUSE)
+        return dlg_mouse(d, ev);
+    else
+        tui_ctl_drop_close(d, 0);       /* the screen was resized */
+    return 1;
+}
+
+int tui_dlg_show(TuiDlg *d, int passive)
+{
+    u16 flags = TW_POPUP | TW_FRAME | TW_MOVABLE | TW_NOCLOSE;
+    ScrRect a;
+    int x, y;
+
+    tui_work_area(&a);
+    x = GUS_MAX((a.x1 - d->w) / 2, 0);
+    y = GUS_MAX(a.y0 + (a.y1 - a.y0 - d->h) / 2, 0);
+    if (passive)
+        d->win = tui_win_create(&dlg_class, d->title, x, y, d->w, d->h,
+                                (u16)(flags | TWI_PASSIVE), d);
+    else
+        d->win = tui_win_open(&dlg_class, d->title, x, y, d->w, d->h, flags,
+                              d);
+    if (d->win == NULL) {
+        scr_bell();
+        return 0;
+    }
+    tui_ctl_cursor(d);
+    return 1;
+}
+
+void tui_dlg_hide(TuiDlg *d)
+{
+    tui_ctl_drop_close(d, 0);
+    if (d->win != NULL)
+        tui_win_destroy(d->win);
+    d->win = NULL;
+}
+
+/* d may be NULL, as when tui_dlg_create had no memory. */
+int tui_dlg_run(TuiDlg *d)
+{
+    if (d == NULL)
+        return IDCANCEL;
+    d->result = IDCANCEL;
+    d->ended = 0;
+    d->armed = -1;
+    d->m.event = dlg_modal;
+    if (!d->inited) {
+        d->inited = 1;
+        if (d->proc != NULL)
+            d->proc(d, TUI_DM_INIT, 0, d->ctx);
+    }
+    if (d->focus < 0 || !can_focus(&d->ctl[d->focus]))
+        set_focus(d, next_stop(d, -1, 1));
+    if (d->focus >= 0 && tui_ctl_is_field(&d->ctl[d->focus]))
+        tui_ctl_field_reset(d, d->focus);
+    if (!d->ended && tui_dlg_show(d, 0))
+        tui_modal_run(&d->m);
+    tui_dlg_hide(d);
+    return d->result;
+}

@@ -1,0 +1,38 @@
+# test.grc -- dialogs of the kit's own tests.
+
+dialog DLG_TEST_ALL "Every control" 60 18
+  label  -              2 1 11 "Fi&nd what:"
+  edit   ID_TEST_TEXT  14 1 20 max=40
+  label  -              2 2 11 "&Page:"
+  edit   ID_TEST_NUM   14 2 6 max=5 num
+  label  -              2 3 11 "Pass&word:"
+  edit   ID_TEST_PASS  14 3 10 max=12 password
+  check  ID_TEST_CASE   2 5 20 "Match &case"
+  check  ID_TEST_WHOLE  2 6 20 "Whole wor&ds"
+  group  -             38 1 18 5 "Direction"
+  radio  ID_TEST_UP    40 2 14 "&Up"
+  radio  ID_TEST_DOWN  40 3 14 "D&own"
+  radio  ID_TEST_ALL   40 4 14 "&Everywhere"
+  list   ID_TEST_LIST   2 8 24 5
+  label  -             28 8 7 "&Style:"
+  combo  ID_TEST_STYLE 36 8 18
+  label  -             28 9 7 "&Font:"
+  combo  ID_TEST_FONT  36 9 18 edit max=20
+  text   ID_TEST_NOTE  28 11 28 2 ""
+  progress ID_TEST_BAR 28 13 28
+  button IDOK           6 14 10 "OK" default
+  button IDCANCEL      18 14 10 "Cancel"
+  button ID_TEST_APPLY 30 14 10 "&Apply"
+  button IDHELP        42 14 10 "&Help"
+end
+
+dialog DLG_TEST_EIGHT "Eight controls" 50 12
+  label  -             2 1 11 "Fi&nd what:"
+  edit   ID_EIGHT_TEXT 14 1 32 max=80
+  check  ID_EIGHT_CASE 2 3 20 "Match &case"
+  check  ID_EIGHT_WORD 2 4 20 "Whole &words"
+  radio  ID_EIGHT_DOWN 28 3 10 "&Down"
+  radio  ID_EIGHT_UP   28 4 10 "&Up"
+  button IDOK          12 8 10 "OK" default
+  button IDCANCEL      26 8 10 "Cancel"
+end

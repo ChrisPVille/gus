@@ -1,0 +1,73 @@
+gus-screen 1
+size 80 25
+cursor off
+text
+|  File  Edit  Window                                                            |
+|+--------------------------------- LETTER.GW --------------------------------^-+|
+||It is a truth universally acknowledged, that a single man in possession of a g^|
+|| truth un+--------------------- Every control ----------------------+ good for:|
+||universal|                                                          |ortune, m:|
+||ally ackn|  Find what:  whale                   + Direction -----+  | must be :|
+||knowledge|  Page:       42                      | ( ) Up         |  |e in want:|
+||ged, that|  Password:   ******                  | (*) Down       |  |nt of a w:|
+|| is a tru|                                      | ( ) Everywhere |  | of a goo:|
+||ruth univ|  [ ] Match case                      +----------------+  |ood fortu:|
+||iversally|  [X] Whole words                                         |tune, mus:|
+||ly acknow|                                                          |ust be in:|
+||owledged,|   Apple                 ^  Style:  Banana           v    |in want o:|
+||d, that a|   Banana                #  Font:   +----------------+    | of a wif:|
+||s a truth|   Blackberry            :          | Apple          |    |f a good :|
+||th univer|   Cherry                :  A note t| Banana         |r   |d fortune:|
+||ersally a|   Damson                v  one line| Blackberry     |    |ne, must :|
+|| acknowle|                            ########| Cherry         |2%  |t be in w:|
+||ledged, t|      <   OK   >  < Cancel >    Appl+----------------+    | want of :|
+|| that a s|                                                          |f a wife.:|
+||a truth u+----------------------------------------------------------+a good fo:|
+|| universally acknowledged, that a single man in possession of a good fortune, :|
+||sally acknowledged, that a single man in possession of a good fortune, must bev|
+|+------------------------------------------------------------------------------+|
+| F10 Menu  F1 Help                                                              |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccdddddddddddccccccccccccccccccccccccccccccccccc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cdddddddddeeeeeeeeeeeeeeeeeeeeeefffffffffffffffeeeeeeeeeeeeeeeeeeeeeeedddddddddc|
+|cdddddddddeggggggggggggggggggggggggggggggggggggggggggggggggggggggggggehhdddddddc|
+|cdddddddddeggggigggggggggjjjjjjjjjjjjjjjjjjjjggggegggggggggggeeeeeeggehhdddddddc|
+|cdddddddddeggigggggggggggjjjjjjggggggggggggggggggegggggiggggggggggeggehhdddddddc|
+|cdddddddddeggggggigggggggjjjjjjjjjjggggggggggggggeggggggigggggggggeggehhdddddddc|
+|cdddddddddeggggggggggggggggggggggggggggggggggggggegggggiggggggggggeggehhdddddddc|
+|cdddddddddeggkkkgkkkkkkkkkkggggggggggggggggggggggeeeeeeeeeeeeeeeeeeggehhdddddddc|
+|cdddddddddegggggggggggggggiggggggggggggggggggggggggggggggggggggggggggehhdddddddc|
+|cdddddddddeggggggggggggggggggggggggggggggggggggggggggggggggggggggggggehhdddddddc|
+|cdddddddddegggggggggggggggggggggggggcggigggggggllllllmmmmmmmmmmmnggggehhdddddddc|
+|cdddddddddegggggggggggggggggggggggggoggigggggggeeeeeeeeeeeeeeeeeeggggehhdddddddc|
+|cdddddddddegggggggggggggggggggggggggcggggggggggeggggggggggggggggehhggehhdddddddc|
+|cdddddddddeggpppppppppppppppppppppppcggggggggggeqqqqqqqqqqqqqqqgehhggehhdddddddc|
+|cdddddddddegggggggggggggggggggggggggcggggggggggeggggggggggggggggehhggehhdddddddc|
+|cdddddddddeggggggggggggggggggggggggggggeeeeeeeeeggggggggggggggggehhggehhdddddddc|
+|cdddddddddeggggggppppppppppggggggggggggggkkkkkkeeeeeeeeeeeeeeeeeehhggehhdddddddc|
+|cdddddddddegggggggggggggggggggggggggggggggggggggghhhhhhhhhhhhhhhhhhggehhdddddddc|
+|cdddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeehhdddddddc|
+|cdddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhdddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=17 sg
+d mono=00 color=17
+e mono=00 color=70 sg
+f mono=01 color=70
+g mono=00 color=70
+h mono=00 color=08
+i mono=01 color=74
+j mono=02 color=1f
+k mono=00 color=78
+l mono=04 color=71
+m mono=03 color=1f
+n mono=03 color=1f sg
+o mono=00 color=1f sg
+p mono=01 color=7f
+q mono=04 color=0f

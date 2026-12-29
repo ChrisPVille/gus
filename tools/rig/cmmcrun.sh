@@ -4,8 +4,10 @@
 # mounts read-write at /mnt; each runs in its own directory there.
 B=$(cd "$1" && pwd); shift
 HERE=$(cd "$(dirname "$0")" && pwd)
-S="$B/stage"; rm -rf "$S"; mkdir -p "$S/bin" "$S/run"
+S="$B/stage"; rm -rf "$S"; mkdir -p "$S/bin" "$S/run" "$S/lib"
+[ -f "$B/../gen/gus.hlp" ] && cp "$B/../gen/gus.hlp" "$S/lib/gus.hlp"
 {
+	echo 'GUSLIB=/mnt/lib; export GUSLIB'
 	echo 'cd /mnt/run; fail=0'
 	for t in "$@"; do
 		cp "$B/tests/$t" "$S/bin/$t"

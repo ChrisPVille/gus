@@ -222,21 +222,21 @@ static void test_user_map(void)
     int i;
 
     write_keys("# mine\n"
-               "* Ctrl+B file.save\n"
+               "* Ctrl+G file.save\n"
                "KC_EDIT  Esc y  file.open \"MY \\\"FILE\\\"\"  # why not\n"
                "\n"
                "* F10 none\n"
-               "* Ctrl+B file.print\n"
+               "* Ctrl+G file.print\n"
                "KC_EDIT Ctrl+C edit.cut\n");
     CHECK(tk_open_mem(80, 25));
-    CHECK_EQ(tui_key_cmd(KC_LIST, SK_CTRL | 'B'), CMD_FILE_PRINT);
+    CHECK_EQ(tui_key_cmd(KC_LIST, SK_CTRL | 'G'), CMD_FILE_PRINT);
     CHECK_EQ(tui_key_lookup(KC_EDIT, SK_ALT | 'y', &arg), CMD_FILE_OPEN);
     CHECK_STR(arg, "MY \"FILE\"");
     CHECK_EQ(tui_key_cmd(KC_GLOBAL, SK_ALT | 'y'), 0);
     CHECK_EQ(tui_key_cmd(KC_EDIT, SK_F10), 0);
     CHECK_EQ(tui_key_cmd(KC_EDIT, SK_F1), CMD_APP_HELP);
     CHECK_STR(label(CMD_APP_MENU, KC_EDIT), "");
-    CHECK_STR(label(CMD_FILE_PRINT, KC_EDIT), "Ctrl+B");
+    CHECK_STR(label(CMD_FILE_PRINT, KC_EDIT), "Ctrl+G");
     CHECK_STR(label(CMD_EDIT_CUT, KC_EDIT), "Ctrl+C");
     CHECK_STR(label(CMD_EDIT_COPY, KC_EDIT), "Ctrl+Ins");
     CHECK_STR(label(CMD_FILE_OPEN, KC_EDIT), "Ctrl+O");
@@ -244,7 +244,7 @@ static void test_user_map(void)
     CHECK_STR(buf, "Alt+Y");
     tk_close();
 
-    write_keys("* Ctrl+B file.save\n* Ctrl+S file.save\n"
+    write_keys("* Ctrl+G file.save\n* Ctrl+S file.save\n"
                "* Ctrl+E file.close\n");
     CHECK(tk_open_mem(80, 25));
     tui_update();

@@ -2,7 +2,7 @@
 """grc_test.py DIR -- checks tools/grc.py: error messages with file and line,
 the help file format, and that unchanged outputs are left alone. Run by
 "make test"; DIR is a scratch directory."""
-import os, subprocess, sys
+import os, re, subprocess, sys
 
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GRC = os.path.join(TOP, "tools", "grc.py")
@@ -30,7 +30,9 @@ ERRORS = [
     ("keymap k\n * F2 a.b\n * F2 a.b\nend", 7, "already bound"),
     ("keymap k inherits z\nend", 5, "unknown key map z"),
     ("keymap k inherits k\nend", 5, "inherits itself"),
-    ("keymap m\nend", 5, "already defined"),
+    ("keymap m inherits m\nend", 5, "already defined (e.grc:2)"),
+    ("keymap m\n * F1 a.b\nend", 6, "already bound in key map m (e.grc:3)"),
+    ("keymap m\n * F1 none\nend", 6, "already bound"),
     ("menu MENU_A\n item \"X\" a.b\nend", 6, "inside a popup"),
     ('menu MENU_A\n popup "X"\n  item "Y" a.c\n end\nend', 7,
      "unknown command a.c"),
@@ -50,6 +52,7 @@ HELP_ERRORS = [
     ("@topic a", 1, "expected: @topic"),
     ("@topic a T\n\nsee [[b|x]]", 3, "unknown topic 'b'"),
     ("@topic a T\n@topic a U", 2, "already defined"),
+    ("@topic a T\n@topic index U", 2, "made by the compiler"),
 ]
 fails = 0
 
@@ -101,20 +104,43 @@ def main():
     check(rc == 0 and err == "", "valid files: " + err)
     with open("out/gus.hlp", "rb") as f:
         h = f.read()
-    check(h[:12] == b"GUSHLP1\n\0\2\0\1", "help header %r" % h[:12])
+    check(h[:12] == b"GUSHLP1\n\0\3\0\2", "help header %r" % h[:12])
     topics = {}
-    for i in range(2):
+    for i in range(3):
         e = h[12 + 38 * i:50 + 38 * i]
         at, n = int.from_bytes(e[32:36], "big"), int.from_bytes(e[36:], "big")
         topics[e[:32].rstrip(b"\0")] = h[at:at + n]
     check(topics == {b"b": b"First\nto \1z.last\2the end\3\n",
+                     b"index": b"Index\n  \1b\2First\3\n"
+                               b"  \1z.last\2Last\3\n",
                      b"z.last": b"Last\none two\n\n  as is\n"},
           "help topics %r" % topics)
+
+    # A later file adds to a map: its heirs get that too, unless one of
+    # their own blocks, wherever it is, says otherwise.
+    write("k1.grc", 'command c.d "U"\ncontext KC_E\n'
+          "keymap n inherits m\n  * F2 c.d\nend\n")
+    write("k2.grc", "keymap m\n  * F2 a.b\n  * F3 a.b\n  KC_E F4 a.b\n"
+          "  * F5 a.b\nend\nkeymap n\n  * F5 c.d\nend\n")
+    os.replace("ok.grc", "k0.grc")
+    rc, err = grc("-o", "maps", "k0.grc", "k1.grc", "k2.grc")
+    check(rc == 0, "adding to key maps: " + err)
+    F1 = 0x111
+    want = [[F1, 1, F1 + 1, 1, F1 + 2, 1, F1 + 4, 1, F1 + 3, 1],
+            [F1, 1, F1 + 1, 2, F1 + 2, 1, F1 + 4, 2, F1 + 3, 1]]
+    if rc == 0:
+        with open("maps/gusres.c") as f:
+            src = f.read()
+        got = [[int(v) for v in re.findall(r"(\d+)U", m)] for m in
+               re.findall(r"gr_map\d_ents\[\d+\] = \{(.*?)\}", src, re.S)]
+        check(got == want, "bindings %r" % got)
+    os.replace("k0.grc", "ok.grc")
+
     os.utime("out/gusres.h", (1, 1))
     grc("-o", "out", *files)
     check(os.stat("out/gusres.h").st_mtime == 1, "unchanged file rewritten")
     print("%s grc_test.py (%d cases)" % ("FAIL" if fails else "PASS",
-                                         len(ERRORS) + len(HELP_ERRORS) + 4))
+                                         len(ERRORS) + len(HELP_ERRORS) + 6))
     return 1 if fails else 0
 
 

@@ -1,0 +1,67 @@
+gus-screen 1
+size 80 24
+cursor 50 3
+text
+|  File  Edit  Window                                                            |
+||                              THE ANNUAL REPORT                               ^|
+||RESULTS                                                                       :|
+||Plain text with bold, italic and underlined wordsa note that goes on over the :|
+||edge of the window, page page.                                                :|
+||* a bullet                                                                    :|
+||  - one below it                                                              #|
+|| 1. first                                                                     :|
+||   a. detail                                                                  :|
+|| 2. second, and this one is so long that it needs another line to show all of :|
+||    it                                                                        :|
+||Name   |Quantity       |Price                                                 :|
+||Bolts  |12     |3.50                                                          :|
+||    Somebody said this.                                                       :|
+||code()                                                                        :|
+||                                                                 at the right :|
+||--------------------------------- page break ---------------------------------:|
+||a new page                                                                    :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              v|
+|+==============================================================================+|
+| F10 Menu  F1 Help                                                              |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeedddddddddddddddddddddddddddddddf|
+|ceeeeeeedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddeeeeddggggggdddddhiiiiiiiiijjjjjjhhhhhhdddddddddddddddddddddddf|
+|cdddddddddddddddddddddddddkkkkdddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|ceeeeeeeleeeeeeeeeeeeeeeleeeeedddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cdddddddldddddddlddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cmmmmmmddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|clllllllllllllllllllllllllllllllllmmmmmmmmmmmmlllllllllllllllllllllllllllllllllf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=1f sg
+d mono=00 color=17
+e mono=01 color=1f
+f mono=00 color=17 sg
+g mono=02 color=1b
+h mono=02 color=1e
+i mono=06 color=71
+j mono=04 color=71
+k mono=03 color=4f
+l mono=00 color=13 sg
+m mono=00 color=13

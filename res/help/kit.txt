@@ -1,0 +1,104 @@
+@topic help Using Help
+Text shown like [[help|this]] leads to another page.
+
+  Tab, Right        choose the next link
+  Shift+Tab, Left   choose the previous link
+  Enter             go to the page of the link
+  Bksp or B         go back, up to 16 pages
+  Up, Down          next link, or scroll the text
+  PgDn or Space     a page down
+  PgUp or -         a page up
+  C                 [[contents|the contents]]
+  I                 [[index|all pages in alphabetical order]]
+  L                 close the help window
+
+Help is a window like any other: move to your work with Next Window and come back later. Opened from a dialog or a menu it stays in front until you close it with Esc or L.
+
+@topic menus Menus
+F10 (PF1 on a VT100) opens the menu bar. Alt and the marked letter of a title opens that menu at once; where there is no Alt key, press Esc and then the letter.
+
+  Left, Right       the next menu
+  Up, Down          choose a line
+  Enter             run the command, or open a menu inside the menu
+  a letter          run the line with this marked letter
+  Esc               close the menu
+
+A line drawn dim cannot be used at the moment. A mark in front of a line says that it is switched on. The key at the right runs the command without the menu.
+
+The last line of the screen explains the highlighted command. All commands, also those in no menu, are in the [[palette|command palette]].
+
+@topic dialogs Dialogs
+A dialog asks for what a command needs to know.
+
+  Tab               go to the next field
+  Shift+Tab         go to the previous field
+  Enter             press the button drawn bold, usually OK, or the button you are on
+  Space             press a button, switch a check box
+  Esc               leave without doing anything
+
+MARKED LETTERS
+
+Alt and a marked letter goes straight to a field or presses a button. Outside of fields you type into and of lists, the letter alone is enough: Y answers Yes.
+
+A VT100 has no Alt key, and here Esc does not stand in for it: Esc cancels the dialog. To use a marked letter while in a text field or list, leave it with Tab first, then press the letter.
+
+FIELDS
+
+A field you enter with Tab is selected: typing replaces its text, an arrow key keeps it. Home and End go to its ends. Longer text scrolls inside the field.
+
+LISTS
+
+  Up, Down          choose a line
+  Left, Right       a page up or down, like PgUp and PgDn
+  Home, End         the first and the last line
+  a letter          the next line starting with it
+
+A field with an arrow at its end opens a list with Down. Enter takes the highlighted line, Esc leaves the field as it was.
+
+See also [[files|choosing files]].
+
+@topic files Choosing Files
+The list shows directories first, with a / after the name, and then the files of the kinds the command can use. Enter on a directory opens it; the line .. leads to the directory above.
+
+You can type into File name as well:
+
+  a name            a file in the directory shown
+  a path            such as letters/smith.gw or ../notes.txt
+  a full path       starting with / (or a drive, such as C:/, on DOS)
+  a directory       to look into it
+
+When saving, a name without an extension gets the usual one, and GUS asks before it replaces a file. When choosing a directory, OK with an empty name takes the directory shown.
+
+Names starting with a dot are not listed, but can be typed. A very large directory is shown in part.
+
+@topic palette The Command Palette
+Alt+F10 (PF4 on a VT100) lists every command of GUS. Type a part of its title or name, in small or capital letters, and the list shrinks to those that contain it. Up and Down choose, Enter runs the command.
+
+The list shows the title, the name used in [[macros]] and key maps, and the key, so this is also the way to find out about keys.
+
+Some commands ask for an argument, such as a file name. You can type the full name with the argument instead:
+
+  type "Dear Sir"
+  macro.play letter
+
+@topic macros Macros
+A macro is a list of commands that GUS can repeat.
+
+Run Record Macro from the [[palette|command palette]], give it a name and work as usual. Run Stop Recording at the end, and Play Macro whenever you need it.
+
+WHAT IS RECORDED
+
+Every command, whether from a menu, a key or the palette, and the text you type. Not recorded are the mouse and what you do inside a dialog: when the macro plays, the dialog opens and waits for you. Commands that take an argument do not need the dialog, so run these from the palette with the argument, for example
+
+  file.open letters/smith.gw
+
+EDITING A MACRO
+
+Macros are text files, NAME.gm in the directory macros of your settings, with one command on each line. A line starting with # is a comment.
+
+  # a greeting
+  edit.top
+  type "Dear Sir,\n"
+  key Bksp
+
+Text stands in quotes; \n is the Enter key, and a quote or backslash inside has a backslash before it. A macro may play others, up to four deep. If a line cannot be carried out, the macro stops and names the line.

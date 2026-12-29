@@ -1,0 +1,95 @@
+# dialogs.grc -- the standard dialogs, help, macros and their strings.
+
+# ---- commands ----
+command type "Type Text" "Type characters into the active window" arg
+command key "Press Key" "Give the active window a key by its name" arg
+command macro.record "Record Macro..." "Keep the commands that follow as a macro" arg
+command macro.stop "Stop Recording" "End the macro being recorded"
+command macro.play "Play Macro..." "Repeat the commands of a macro" arg
+
+# ---- buttons and titles ----
+string STR_ERROR_TITLE "Error"
+string STR_ARGUMENT "&Argument:"
+string STR_MACRO_NAME "&Name of the macro:"
+string STR_MACRO_REC "Recording a macro: run Stop Recording at its end"
+string STR_MACRO_DONE "The macro is recorded"
+string STR_MACRO_BAD "%s, line %d: %s\n\n%s"
+string STR_CANNOT_RECORD "record the macro"
+string STR_CANNOT_PLAY "play the macro"
+string STR_CANNOT_HELP "show help"
+string STR_CANNOT_DIR "read the directory"
+string STR_CANNOT_OPEN "open %s"
+string STR_HELP_TITLE "Help: %s"
+string STR_HELP_BAR "&Contents   &Index   &Back   C&lose"
+
+# ---- file dialog ----
+string STR_REPLACE "%s exists already.\nReplace it?"
+string STR_FD_MANY "There are more: type the name"
+string STR_FD_DIR "In %s"
+
+# ---- reasons for tui_error, in the order of the GE_* codes ----
+string STR_CANNOT "Cannot %s: %s."
+string STR_GE_NOMEM "there is not enough memory"
+string STR_GE_IO "reading or writing failed"
+string STR_GE_NOTFOUND "it was not found"
+string STR_GE_EXISTS "it exists already"
+string STR_GE_LOCKED "another user is working on it"
+string STR_GE_FORMAT "the file is damaged or of another kind"
+string STR_GE_VERSION "it was made by a newer version of GUS"
+string STR_GE_RANGE "a value is out of range"
+string STR_GE_TOOBIG "it is too large"
+string STR_GE_PERM "you do not have permission"
+string STR_GE_UNSUPPORTED "that is not possible here"
+string STR_GE_CANCEL "it was cancelled"
+string STR_GE_INTERNAL "of an error in the program"
+string STR_GE_EOF "the file ends too early"
+string STR_GE_BUSY "it is in use"
+string STR_GE_OTHER "of an unknown error"
+
+# ---- dialogs ----
+# Sized by the code to fit their contents.
+dialog DLG_MSGBOX "" 64 20
+  text   ID_MSG_TEXT  2  1 58 14
+  button IDOK         2 16 10 "OK"
+  button IDYES       14 16 10 "&Yes"
+  button IDNO        26 16 10 "&No"
+  button IDCANCEL    38 16 10 "Cancel"
+end
+
+dialog DLG_PROMPT "" 56 8
+  label  ID_PROMPT_LABEL 2 1 50 ""
+  edit   ID_PROMPT_TEXT  2 2 50 max=255
+  button IDOK           17 4 10 "OK" default
+  button IDCANCEL       29 4 10 "Cancel"
+end
+
+dialog DLG_PICK "" 70 20
+  list   ID_PICK_LIST  2  1 64 14
+  button IDOK          2 16 10 "OK" default
+  button IDCANCEL     14 16 10 "Cancel"
+end
+
+dialog DLG_FILE "" 64 20
+  label  -             2  1 11 "File &name:"
+  edit   ID_FILE_NAME 14  1 46 max=199
+  text   ID_FILE_DIR   2  3 58 1 ""
+  group  -             1  4 60 11 "Fi&les"
+  list   ID_FILE_LIST  2  5 58 9
+  text   ID_FILE_NOTE  2 15 58 1 ""
+  button IDOK         19 16 10 "OK" default
+  button IDCANCEL     33 16 10 "Cancel"
+end
+
+dialog DLG_PALETTE "Commands" 78 19
+  label  -             2  1 9 "&Command:"
+  edit   ID_PAL_TEXT  12  1 62 max=120
+  list   ID_PAL_LIST   2  3 72 11
+  button IDOK         26 15 10 "&Run" default
+  button IDCANCEL     40 15 10 "Cancel"
+end
+
+dialog DLG_PROGRESS "" 50 7
+  text     ID_PROG_TEXT 2 1 44 1 ""
+  progress ID_PROG_BAR  2 2 44
+  label    -           18 4 12 "Esc cancels"
+end

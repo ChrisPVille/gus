@@ -1,0 +1,433 @@
+/* t_tui_help.c -- the help viewer; recording and playing macros. */
+#include "gus.h"
+#include "gtest.h"
+#include "tui_dt.h"
+
+/* ================= help ================= */
+
+static int help_open(void)
+{
+    TuiWin *w = tui_win_active();
+
+    return w != NULL && strcmp(w->cls->name, "help") == 0;
+}
+
+static int titled(const char *title)
+{
+    int same = help_open() && strcmp(tui_win_title(tui_win_active()),
+                                     title) == 0;
+
+    if (!same)
+        printf("title: %s\n", tui_win_active() == NULL ? "-" :
+               tui_win_title(tui_win_active()));
+    return same;
+}
+
+/* 1 if a word is drawn as the chosen link. */
+static int chosen(const char *word)
+{
+    int y = 3, x;                       /* below the bar */
+    ScrAttr a = tui_attr(TR_HELP_LINK_SEL);
+
+    while (y < scr_rows() && !tk_shows(y, word))
+        y++;
+    if (y == scr_rows())
+        return 0;
+    x = (int)(gus_strstr(tk_row(y), word, 0) - tk_row(y));
+    return scr_cell(x, y)->color == SCR_ATTR_COLOR(a) &&
+        scr_cell(x, y)->mono == SCR_ATTR_MONO(a);
+}
+
+static void test_links(void)
+{
+    TuiWin *w;
+    int i;
+
+    CHECK(tk_open_mem(80, 25));
+    tui_help(NULL);
+    tui_update();
+    CHECK(titled("Help: Contents"));
+    CHECK(dt_sees("GUS is an office suite"));
+    CHECK(dt_sees("Contents   Index   Back   Close"));
+    CHECK(!chosen("Menus"));
+    tk_type(SK_TAB);
+    CHECK(chosen("Keys"));
+    tk_type(SK_DOWN);
+    CHECK(chosen("Menus") && !chosen("Keys"));
+    tk_type(SK_UP);
+    tk_type(SK_LEFT);
+    CHECK(chosen("Index"));                 /* round the end: the last */
+    tk_type(SK_SHIFT | SK_TAB);
+    CHECK(chosen("Using help"));
+    tk_type(SK_ENTER);
+    CHECK(titled("Help: Using Help"));
+    w = tui_win_active();
+    tk_type(SK_BKSP);
+    CHECK(titled("Help: Contents"));
+    CHECK(chosen("Using help"));            /* as it was left */
+    tk_type(SK_BKSP);                       /* nothing before that */
+    CHECK(titled("Help: Contents"));
+    /* The same window is used again. */
+    tui_help("windows");
+    CHECK(titled("Help: Windows"));
+    CHECK(tui_win_active() == w);
+    CHECK_EQ(tui_win_count(), 1);
+    tk_type('b');
+    CHECK(titled("Help: Contents"));
+    tui_help("no.such.topic");
+    CHECK(titled("Help: Contents"));
+    tk_type('i');
+    CHECK(titled("Help: Index"));
+    CHECK(dt_find("  Choosing Files") < dt_find("  Contents"));
+    CHECK(dt_find("Macros") < dt_find("Menus"));
+    /* The history keeps the last 16 pages. */
+    for (i = 0; i < 20; i++)
+        tk_type(i & 1 ? 'i' : 'c');
+    for (i = 0; i < 25; i++)
+        tk_type(SK_BKSP);
+    CHECK(titled("Help: Index"));
+    CHECK(tk_consistent());
+    tk_type('l');
+    CHECK(!help_open() && tui_win_count() == 0);
+    tk_close();
+}
+
+static void test_scroll(void)
+{
+    TuiWin *w;
+    int x;
+
+    CHECK(tk_open_mem(80, 25));
+    tui_help("macros");
+    w = tui_win_active();
+    tui_win_place(w, 0, 1, 40, 10);
+    tui_update();
+    CHECK(dt_sees("A macro is a list of commands"));
+    tk_type(' ');
+    CHECK(!dt_sees("A macro is a list"));
+    tk_type(SK_PGUP);
+    CHECK(dt_sees("A macro is a list"));
+    tk_type(SK_CTRL | SK_END);              /* by its command */
+    CHECK(w->vmax > 10 && w->vpos == w->vmax);
+    tk_type(SK_DOWN);
+    CHECK_EQ(w->vpos, w->vmax);
+    tk_type(SK_HOME);
+    CHECK(tk_consistent());
+    /* A narrow window: the link goes over two lines. */
+    for (x = 40; x > 12; x -= 3) {
+        tui_win_place(w, 0, 1, x, 20);
+        tk_type(SK_TAB);
+        tk_type(SK_END);
+        tk_type(SK_UP);
+        CHECK(tk_consistent());
+    }
+    tui_win_place(w, 0, 1, 80, 22);
+    tk_type(SK_HOME);
+    tui_help("contents");
+    tk_drain();
+    x = dt_find("  Dialogs");
+    tk_mouse(SM_PRESS, 1, 5, x);
+    tk_drain();
+    CHECK(titled("Help: Dialogs"));
+    tk_mouse(SM_PRESS, 1, 5, 2);            /* the bar: Contents */
+    tk_drain();
+    CHECK(titled("Help: Contents"));
+    tk_mouse(SM_PRESS, 1, 24, 2);
+    tk_drain();
+    CHECK(titled("Help: Dialogs"));         /* Back */
+    CHECK(tk_consistent());
+    tk_close();
+}
+
+/* ---- where help is called from ---- */
+
+static void see_pop_dialogs(void)
+{
+    CHECK(tui_modal() != NULL && titled("Help: Dialogs"));
+}
+
+static void see_pop_menus(void)
+{
+    CHECK(tui_modal() != NULL && titled("Help: Menus"));
+}
+
+static void see_pop_palette(void)
+{
+    CHECK(titled("Help: The Command Palette"));
+}
+
+static void see_msg(void)
+{
+    CHECK(tui_modal() != NULL && dt_sees("Still here?"));
+    CHECK(!help_open());
+}
+
+static void see_menu(void)
+{
+    CHECK(tui_modal() != NULL && dt_sees("Redraw Screen"));
+    CHECK(!help_open());
+}
+
+static void test_context(void)
+{
+    static const Step dlg[] = {
+        { SK_F1, 0, 0 }, { 0, 0, see_pop_dialogs }, { SK_PGDN, 0, 0 },
+        { SK_F1, 0, 0 }, { SK_ESC, 0, 0 }, { 0, 0, see_msg },
+        { SK_ENTER, 0, 0 }
+    };
+    static const Step menu[] = {
+        { SK_ALT | 'f', 0, 0 }, { SK_F1, 0, 0 }, { 0, 0, see_pop_menus },
+        { 'l', 0, 0 }, { 0, 0, see_menu }, { SK_F10, 0, 0 }
+    };
+    static const Step pal[] = {
+        { SK_ALT | SK_F10, 0, 0 }, { SK_F1, 0, 0 },
+        { 0, 0, see_pop_palette }, { SK_ESC, 0, 0 }, { SK_ESC, 0, 0 }
+    };
+
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 60, 15, TW_DOC);
+    tk_type(SK_F1);                         /* no topic "pane" */
+    CHECK(titled("Help: Contents"));
+    tk_type(SK_F1);                         /* help on help */
+    CHECK(titled("Help: Using Help"));
+    tk_type('l');
+    CHECK(tui_help_context("windows") == NULL);
+    tk_type(SK_F1);
+    CHECK(titled("Help: Windows"));
+    tk_type('l');
+    CHECK_STR(tui_help_context(NULL), "windows");
+    CHECK_EQ(tui_cmd_line("app.help keys"), GE_OK);
+    CHECK(titled("Help: Keys"));
+    tk_type('l');
+    SCRIPT(dlg);
+    CHECK_EQ(tui_msgbox("Ask", "Still here?", TUI_MB_OK), IDOK);
+    RUN(menu);
+    RUN(pal);
+    CHECK(!help_open());
+    CHECK(tk_consistent());
+    tk_close();
+}
+
+static void test_help_gold(void)
+{
+    static const Step s[] = { { 0, "\t\t\t", 0 } };
+
+    CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
+    tui_help(NULL);
+    RUN(s);
+    dt_gold("tuihelp_vt100");
+    dt_start();
+    tui_help("dialogs");
+    tui_update();
+    dt_bytes("go to another help page", 2500);
+    tk_close();
+}
+
+/* ================= macros ================= */
+
+static char text[1200];
+
+static const char *slurp(const char *path)
+{
+    OsFile f = os_open(path, OS_RD);
+    i16 n = 0;
+
+    if (f >= 0) {
+        n = os_read(f, text, sizeof text - 1);
+        os_close(f);
+    }
+    text[n > 0 ? n : 0] = 0;
+    return text;
+}
+
+static void spit(const char *path, const char *s)
+{
+    OsFile f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
+
+    CHECK(f >= 0 && os_write(f, s, (u16)strlen(s)) == (i16)strlen(s));
+    if (f >= 0)
+        os_close(f);
+}
+
+static u16 opens;
+
+static int file_cmd(void *ctx, u16 cmd, const TuiArg *arg)
+{
+    (void)ctx;
+    if (cmd == CMD_FILE_SAVE) {             /* runs another command */
+        tui_cmd(CMD_FILE_OPEN, NULL);
+        return GE_OK;
+    }
+    if (cmd != CMD_FILE_OPEN)
+        return GE_UNSUPPORTED;
+    opens++;
+    CHECK(arg->str == NULL || strcmp(arg->str, "REPORT.GW") == 0);
+    return GE_OK;
+}
+
+static u8 file_state(void *ctx, u16 cmd)
+{
+    (void)ctx;
+    return (u8)(cmd == CMD_FILE_OPEN ? TUI_CS_ENABLED : TUI_CS_UNKNOWN);
+}
+
+static void test_record(void)
+{
+    static const Step s[] = {
+        { 'H', 0, 0 }, { 'i', 0, 0 }, { '"', 0, 0 }, { '\\', 0, 0 },
+        { SK_CTRL | 'C', 0, 0 },                /* a key */
+        { SK_ALT | 'e', 0, 0 }, { SK_DOWN, 0, 0 }, { SK_UP, 0, 0 },
+        { 'p', 0, 0 },                          /* a menu */
+        { SK_ALT | SK_F10, 0, 0 }, { 'z', 0, 0 }, { 'o', 0, 0 },
+        { 'o', 0, 0 }, { SK_ENTER, 0, 0 },      /* the palette */
+        { 'x', 0, 0 }, { SK_ALT | 'e', 0, 0 }, { 's', 0, 0 },
+        { 'r', 0, 0 },                          /* one with an argument */
+        { SK_CTRL | 'W', 0, 0 }, { SK_F1 + 1, 0, 0 }, { 'y', 0, 0 }
+    };
+    TuiWin *w;
+
+    CHECK(tk_open_mem(80, 25));
+    tui_cmd_handler(file_cmd, file_state, NULL);
+    w = tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    CHECK_EQ(tui_macro_recording(), 0);
+    CHECK(!(tui_cmd_state(CMD_MACRO_STOP) & TUI_CS_ENABLED));
+    CHECK_EQ(tui_macro_record("m.gm"), GE_OK);
+    CHECK_EQ(tui_macro_record("n.gm"), GE_BUSY);
+    CHECK_EQ(tui_macro_recording(), 1);
+    CHECK(!(tui_cmd_state(CMD_MACRO_RECORD) & TUI_CS_ENABLED));
+    opens = 0;
+    RUN(s);
+    CHECK_EQ(opens, 2);
+    tui_cmd_post(CMD_EDIT_UNDO, 7);
+    tk_drain();
+    tui_cmd(CMD_FILE_PRINT, NULL);              /* nobody does that */
+    tui_macro_stop();
+    CHECK_EQ(tui_macro_recording(), 0);
+    CHECK_STR(slurp("m.gm"),
+              "type \"Hi\\\"\\\\\"\n"
+              "edit.copy\nedit.paste\nwindow.zoom\n"
+              "type \"x\"\nfile.open \"REPORT.GW\"\nfile.save\n"
+              "type \"y\"\nedit.undo 7\n");
+    CHECK_STR(panes[0].line, "Hi\"\\xy");
+    CHECK(w->flags & TW_ZOOMED);
+    tui_win_close(w);
+
+    /* The same effect on another window. */
+    w = tk_pane(1, 0, 1, 40, 10, TW_DOC);
+    opens = 0;
+    CHECK_EQ(tui_macro_play("m.gm"), GE_OK);
+    CHECK_STR(panes[1].line, panes[0].line);
+    CHECK_EQ(panes[1].cmd, CMD_EDIT_UNDO);
+    CHECK_EQ(panes[1].arg.num, 7);
+    CHECK(w->flags & TW_ZOOMED);
+    CHECK_EQ(opens, 2);
+
+    /* Keys the window takes for itself; more than one line of text. */
+    CHECK_EQ(tui_macro_record("k.gm"), GE_OK);
+    panes[1].eat = TUI_EV_KEY;
+    tk_type(SK_BKSP);
+    tk_type(SK_ENTER);
+    tk_type('a');
+    panes[1].eat = 0;
+    for (opens = 0; opens < 65; opens++)
+        tk_type('b');
+    tui_macro_stop();
+    CHECK(strncmp(slurp("k.gm"), "key \"Bksp\"\ntype \"\\nab", 20) == 0);
+    CHECK(strstr(text, "b\"\ntype \"b") != NULL);
+    panes[1].len = 0;
+    panes[1].eat = TUI_EV_KEY;
+    CHECK_EQ(tui_macro_play("k.gm"), GE_OK);
+    CHECK_EQ(panes[1].last, 'b');
+    CHECK(panes[1].len == 0);                   /* all taken as keys */
+    tk_close();
+}
+
+static void see_bad(void)
+{
+    CHECK(dt_sees("bad.gm, line 4: it was not found"));
+    CHECK(dt_sees("no.such command"));
+}
+
+static u16 boxes;
+
+static void see_deep(void)
+{
+    boxes++;
+    CHECK(dt_sees("self.gm, line 2: it is too large"));
+}
+
+static void see_name(void)
+{
+    CHECK(dt_sees("Name of the macro:"));
+}
+
+static void test_play(void)
+{
+    static const Step bad[] = { { 0, 0, see_bad }, { SK_ENTER, 0, 0 } };
+    static const Step deep[] = { { 0, 0, see_deep }, { SK_ENTER, 0, 0 } };
+    static const Step record[] = {
+        { 0, 0, see_name }, { 'h', 0, 0 }, { 'e', 0, 0 }, { 'y', 0, 0 },
+        { SK_ENTER, 0, 0 }
+    };
+    static const Step cancel[] = { { 0, 0, see_name }, { SK_ESC, 0, 0 } };
+    static const Step ok[] = { { SK_ENTER, 0, 0 } };
+    char dir[GUS_PATH_MAX], path[GUS_PATH_MAX];
+
+    CHECK(tk_open_mem(80, 25));
+    CHECK_EQ(tui_cmd_line("type \"nobody\""), GE_UNSUPPORTED);
+    tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    CHECK_EQ(tui_macro_play("missing.gm"), GE_NOTFOUND);
+    spit("bad.gm", "# a comment\n\n  type 42\nno.such command\nedit.cut\n");
+    SCRIPT(bad);
+    CHECK_EQ(tui_macro_play("bad.gm"), GE_NOTFOUND);
+    CHECK_STR(panes[0].line, "42");
+    CHECK_EQ(panes[0].cmd, 0);                  /* it stopped there */
+
+    /* Through the commands: files in the settings directory. */
+    SCRIPT(record);
+    CHECK_EQ(tui_cmd(CMD_MACRO_RECORD, NULL), GE_OK);
+    CHECK(tui_macro_recording());
+    tk_type('!');
+    CHECK_EQ(tui_cmd(CMD_MACRO_STOP, NULL), GE_OK);
+    CHECK_EQ(os_dir_config(dir, sizeof dir), GE_OK);
+    CHECK_EQ(os_path_join(path, sizeof path, dir, "macros/hey.gm"), GE_OK);
+    CHECK_STR(slurp(path), "type \"!\"\n");
+    SCRIPT(record);
+    CHECK_EQ(tui_cmd(CMD_MACRO_PLAY, NULL), GE_OK);
+    CHECK_STR(panes[0].line, "42!!");
+    /* Recorded as one command, with the name the user gave. */
+    CHECK_EQ(tui_macro_record("p.gm"), GE_OK);
+    SCRIPT(record);
+    CHECK_EQ(tui_cmd(CMD_MACRO_PLAY, NULL), GE_OK);
+    tui_macro_stop();
+    CHECK_STR(slurp("p.gm"), "macro.play \"hey\"\n");
+    SCRIPT(cancel);
+    CHECK_EQ(tui_cmd(CMD_MACRO_PLAY, NULL), GE_CANCEL);
+    SCRIPT(ok);
+    CHECK_EQ(tui_cmd_line("macro.play nothere"), GE_NOTFOUND);
+    SCRIPT(ok);
+    CHECK_EQ(tui_cmd_line("macro.play \"../x\""), GE_RANGE);
+
+    /* A macro that plays itself is stopped, with one message. */
+    CHECK_EQ(os_path_join(path, sizeof path, dir, "macros/self.gm"), GE_OK);
+    spit(path, "type s\nmacro.play self\n");
+    SCRIPT(deep);
+    CHECK_EQ(tui_cmd_line("macro.play self"), GE_TOOBIG);
+    CHECK_EQ(boxes, 1);
+    CHECK_STR(panes[0].line, "42!!!ssss");
+    CHECK(tk_consistent());
+    tk_close();
+}
+
+int main(int argc, char **argv)
+{
+    dt_main(argc, argv);
+    GT_RUN(test_links);
+    GT_RUN(test_scroll);
+    GT_RUN(test_context);
+    GT_RUN(test_help_gold);
+    GT_RUN(test_record);
+    GT_RUN(test_play);
+    tk_end();
+    return GT_END();
+}

@@ -1,15 +1,50 @@
 @topic contents Contents
-GUS is an office suite for the terminal. Choose a topic:
+GUS is an office suite for the terminal. Choose a page:
 
   [[keys|Keys]]
+  [[menus|Menus]]
+  [[palette|The command palette]]
+  [[dialogs|Dialogs]]
+  [[files|Choosing files]]
   [[windows|Windows]]
+  [[macros|Macros]]
+  [[help|Using help]]
+  [[index|Index]]
 
 @topic keys Keys
-F10 (PF1 on a VT100) opens the menu bar and F1 (PF2) shows this help.
-Where a terminal has no Alt key, press Esc and then the letter.
+GUS works on a PC keyboard and on a VT100 with its few keys. Menus always show the keys of your terminal.
 
-Every key shown in a menu works without opening the menu.
+  PC            VT100
+  F10           PF1           open the menu bar
+  F1            PF2           help
+  F8            PF3           select with the arrow keys
+  Alt+F10       PF4           [[palette|command palette]]
+  Alt+letter    Esc, letter   menus and commands
+  Ctrl+F6       Esc, Tab      next window
+  Ctrl+F4       Esc, -        close the window
+  Ctrl+F10      Esc, =        zoom the window
+  PgUp, PgDn    Esc, arrow    a screen up or down
+  Ctrl+Home     Esc, <        to the beginning
+  Ctrl+End      Esc, >        to the end
+
+Where a terminal has no Alt key, press Esc and then the other key. There is no hurry: the last line of the screen reminds you, and a second Esc takes it back. Only in [[dialogs]] does Esc alone mean Cancel.
+
+Ctrl+S and Ctrl+Q belong to the terminal line and are never used. Ctrl+L repaints a screen that was garbled.
+
+Your own keys go into the file keys.gk in your settings directory. Each line names a context (* for everywhere), a key and a command:
+
+  * F5 window.zoom
+  * F9 macro.play letter
 
 @topic windows Windows
-Windows overlap. The Window commands move, size, zoom and arrange them;
-see also [[keys]].
+Each document has a window. Windows may overlap; the active one shows its title highlighted and gets the keys.
+
+  Next Window, Previous Window    go round the windows
+  Window List                     choose one by its number
+  Zoom                            fill the screen, or go back
+  Move Window, Size Window        use the arrow keys, then Enter
+  Tile Windows                    show all without overlap
+  Cascade Windows                 stack them with their titles showing
+  Close Window                    ask about unsaved work and close
+
+They are in the Window menu and in the [[palette|command palette]]. With a mouse, drag the title to move a window and the lower right corner to size it. The keys are listed under [[keys]].

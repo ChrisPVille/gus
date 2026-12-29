@@ -68,6 +68,7 @@ void tui_shutdown(void)
 {
     if (!running)
         return;
+    tui_macro_stop();
     tui_win_close_all();
     tui_keys_free();
     scr_shutdown();
@@ -152,8 +153,10 @@ static void route_key(u16 key)
             return;
         key |= SK_ALT;
     }
-    if (w != NULL && tui_win_send(w, TUI_EV_KEY, key))
+    if (w != NULL && tui_win_send(w, TUI_EV_KEY, key)) {
+        tui_macro_key(key);
         return;
+    }
     w = tui_win_active();
     cmd = tui_key_lookup(w != NULL ? w->cls->key_context : KC_GLOBAL, key,
                          &arg);
@@ -163,8 +166,10 @@ static void route_key(u16 key)
         meta = 1;
         tui_status_over(tui_str(STR_META));
     } else if (key >= ' ' && key < 0x100 && key != 127) {
-        if (w != NULL)
+        if (w != NULL) {
             tui_win_send(w, TUI_EV_CHAR, key);
+            tui_macro_key(key);
+        }
     } else if ((key & ~SK_BASE) == SK_ALT && (key & SK_BASE) < 0x100 &&
                tui_menu_has_hot(key & SK_BASE)) {
         tui_menu_bar(key & SK_BASE);

@@ -9,6 +9,8 @@ for t in "$@"; do
 	n=$((n + 1))
 	d="$B/run/$t"; rm -rf "$d"; mkdir -p "$d"
 	cp "$B/tests/$t.exe" "$d/T$n.EXE"
+	# On DOS shared files lie in the program's directory.
+	[ -f "$B/../gen/gus.hlp" ] && cp "$B/../gen/gus.hlp" "$d/GUS.HLP"
 	if (cd "$d" && EMU2_DRIVE_C="$d" EMU2_DEFAULT_DRIVE=C EMU2_CWD='C:\' \
 	    timeout ${DOS_TIMEOUT:-300} "$EMU2" "T$n.EXE" < /dev/null > out.txt 2> err.txt) &&
 	    tail -n 1 "$d/out.txt" | grep -q '^PASS'; then

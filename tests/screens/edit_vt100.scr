@@ -1,0 +1,64 @@
+gus-screen 1
+size 80 24
+cursor 50 3
+text
+|  File  Edit  Window                                                            |
+||                              THE ANNUAL REPORT                               ^|
+||RESULTS                                                                       :|
+||Plain text with bold, italic and underlined wordsa note that goes on over the :|
+||edge of the window, page page.                                                :|
+||* a bullet                                                                    :|
+||  - one below it                                                              #|
+|| 1. first                                                                     :|
+||   a. detail                                                                  :|
+|| 2. second, and this one is so long that it needs another line to show all of :|
+||    it                                                                        :|
+||Name   |Quantity       |Price                                                 :|
+||Bolts  |12     |3.50                                                          :|
+||    Somebody said this.                                                       :|
+||code()                                                                        :|
+||                                                                 at the right :|
+||--------------------------------- page break ---------------------------------:|
+||a new page                                                                    :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|c..............................ddddddddddddddddd...............................e|
+|cddddddd.......................................................................e|
+|c................dddd..ffffff.....fgggggggggaaaaaaffffff.......................e|
+|c.........................hhhh.................................................e|
+|c..............................................................................e|
+|c..............................................................................c|
+|c..............................................................................e|
+|c..............................................................................e|
+|c..............................................................................e|
+|c..............................................................................e|
+|cdddddddidddddddddddddddiddddd.................................................e|
+|c.......i.......i..............................................................e|
+|c..............................................................................e|
+|cjjjjjj........................................................................e|
+|c..............................................................................e|
+|ciiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijjjjjjjjjjjjiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiie|
+|c..............................................................................e|
+|c..............................................................................e|
+|c..............................................................................e|
+|c..............................................................................e|
+|c..............................................................................e|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=70
+c mono=00 color=0f sg
+d mono=01 color=0f
+e mono=00 color=07 sg
+f mono=02 color=0f
+g mono=06 color=70
+h mono=03 color=0f
+i mono=00 color=08 sg
+j mono=00 color=08
