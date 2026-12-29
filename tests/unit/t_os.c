@@ -419,6 +419,9 @@ static void test_run(void)
     CHECK_EQ(os_run("tr a-z A-Z", "in.txt", "out.txt"), 0);
     CHECK_STR(get_file("out.txt"), "HELLO\n");
     CHECK_EQ(os_run("exit 7", NULL, NULL), 7);
+    /* An interrupt meant for the command leaves us alive. */
+    CHECK_EQ(os_run("kill -INT $PPID; kill -QUIT $PPID; exit 3", NULL, NULL),
+             3);
     CHECK_EQ(os_run("cat", "none.txt", "out.txt"), GE_NOTFOUND);
 
     putenv(lpr);

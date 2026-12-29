@@ -55,5 +55,3 @@ Tracked here until they are fixed or become a risk-register entry.
   page faults of program text and data (0.4 s when warm): 12 ms a fault in
   the kernel. mem_init: fill the handle free list lazily.
 - NetBSD libc memset on the 68010: about 7 cycles a byte.
-- os_run does not ignore SIGINT/SIGQUIT in the parent: Ctrl+C in a child
-  run from Desk would end gus.

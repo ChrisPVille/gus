@@ -502,12 +502,20 @@ int os_pid_alive(u32 pid)
  * standard input and output; mute sends standard error to out as well.
  * vfork, because copying the page tables of a 3 MB session is slow on a
  * 68010; the child only makes system calls before exec. arg is $1. */
+/* Set while os_run() starts its command: what the two signals were. */
+static struct sigaction run_int, run_quit;
+static int run_child_signals;
+
 static pid_t start_shell(const char *cmd, const char *arg, int in, int out,
                          int mute)
 {
     pid_t pid = vfork();
 
     if (pid == 0) {
+        if (run_child_signals) {
+            sigaction(SIGINT, &run_int, NULL);
+            sigaction(SIGQUIT, &run_quit, NULL);
+        }
         signal(SIGPIPE, SIG_DFL);
         signal(SIGHUP, SIG_DFL);
         if (in >= 0)
@@ -536,6 +544,7 @@ int os_run(const char *cmdline, const char *in_path, const char *out_path)
 {
     int in = -1, out = -1, rc;
     pid_t pid;
+    struct sigaction ign;
 
     if (in_path != NULL) {
         in = os_open(in_path, OS_RD);
@@ -550,8 +559,20 @@ int os_run(const char *cmdline, const char *in_path, const char *out_path)
             return out;
         }
     }
+    /* As system() does: an interrupt typed at the terminal is for the
+     * command, not for us. The shell makes them the default again for what
+     * it runs, having been told so by run_child_signals. */
+    memset(&ign, 0, sizeof ign);
+    ign.sa_handler = SIG_IGN;
+    sigemptyset(&ign.sa_mask);
+    sigaction(SIGINT, &ign, &run_int);
+    sigaction(SIGQUIT, &ign, &run_quit);
+    run_child_signals = 1;
     pid = start_shell(cmdline, NULL, in, out, 0);
+    run_child_signals = 0;
     rc = pid < 0 ? map_errno(errno) : wait_status(pid);
+    sigaction(SIGINT, &run_int, NULL);
+    sigaction(SIGQUIT, &run_quit, NULL);
     if (in >= 0)
         os_close(in);
     if (out >= 0)
