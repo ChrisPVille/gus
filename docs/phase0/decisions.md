@@ -85,3 +85,8 @@ What is given up: until warming has finished, an allocation may wait
 would fail then and not at start. Alternatives: a smaller default heap
 (`GUSMEM=256` starts in 1.4 s the old way), or a cheaper page fault in the
 NetBSD port.
+
+Confirmed by the NetBSD port's own measurement: 73,700 CPU cycles for a
+zero-fill fault (95,000 in wall time with the clock interrupt), of which
+39% is zeroing the page and the rest kernel software, not the MMU. The
+warm-in-idle scheme stays whatever the port gains.
