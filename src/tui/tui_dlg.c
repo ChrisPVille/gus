@@ -73,6 +73,11 @@ static void get_ctl(const ResDlg *rd, const ResCtl *ctl, u16 i, ResCtl *rc)
         tui_res_ctl(rd, i, rc);
 }
 
+void tui_dlg_title(TuiDlg *d, const char *title)
+{
+    gus_strlcpy(d->title, title, sizeof d->title);
+}
+
 TuiDlg *tui_dlg_build(const ResDlg *rd, const ResCtl *ctl, TuiDlgProc proc,
                       void *ctx)
 {
@@ -95,7 +100,7 @@ TuiDlg *tui_dlg_build(const ResDlg *rd, const ResCtl *ctl, TuiDlgProc proc,
         return NULL;
     d->proc = proc;
     d->ctx = ctx;
-    d->title = rd->title;
+    tui_dlg_title(d, rd->title);
     d->w = rd->w;
     d->h = rd->h;
     d->n = (i16)rd->count;
@@ -104,6 +109,10 @@ TuiDlg *tui_dlg_build(const ResDlg *rd, const ResCtl *ctl, TuiDlgProc proc,
     for (i = 0; i < rd->count; i++) {
         get_ctl(rd, ctl, i, &rc);
         init_ctl(&d->ctl[i], &rc, buf);
+        if (ctl != NULL && d->ctl[i].cap && !tui_ctl_is_field(&d->ctl[i])) {
+            gus_strlcpy(buf, rc.label, d->ctl[i].cap);
+            d->ctl[i].text = buf;
+        }
         buf += d->ctl[i].cap;
     }
     return d;
@@ -112,8 +121,16 @@ TuiDlg *tui_dlg_build(const ResDlg *rd, const ResCtl *ctl, TuiDlgProc proc,
 TuiDlg *tui_dlg_create(u16 res, TuiDlgProc proc, void *ctx)
 {
     ResDlg rd;
+    TuiDlg *d;
 
-    return tui_res_dlg(res, &rd) ? tui_dlg_build(&rd, NULL, proc, ctx) : NULL;
+    if (!tui_res_dlg(res, &rd))
+        return NULL;
+    d = tui_dlg_build(&rd, NULL, proc, ctx);
+    if (d != NULL)
+        d->res = rd.mem;
+    else
+        mem_pfree(rd.mem);
+    return d;
 }
 
 void tui_dlg_free(TuiDlg *d)
@@ -121,6 +138,7 @@ void tui_dlg_free(TuiDlg *d)
     if (d == NULL)
         return;
     tui_dlg_hide(d);
+    mem_pfree(d->res);
     mem_pfree(d);
 }
 
@@ -312,6 +330,25 @@ void tui_dlg_list_from(TuiDlg *d, int id, u16 count, u16 from)
     if (d->win != NULL && from < c->h)
         tui_win_invalidate(d->win, c->x, c->y + from, c->w, c->h - from);
     tui_ctl_cursor(d);
+}
+
+void tui_dlg_list_more(TuiDlg *d, int id, u16 count)
+{
+    int i, from;
+    Ctl *c = ctl_of(d, id, &i);
+
+    if (c == NULL || count <= c->lv.count)
+        return;
+    from = c->lv.count > c->lv.h ? c->h : (int)c->lv.count;
+    if (from < (int)c->h && count > c->lv.h)
+        from = 0;               /* a scroll bar appears */
+    c->lv.count = count;
+    if (d->win == NULL)
+        return;
+    if (from < (int)c->h)
+        tui_win_invalidate(d->win, c->x, c->y + from, c->w, c->h - from);
+    else
+        tui_win_invalidate(d->win, c->x + c->w - 1, c->y, 1, c->h);
 }
 
 void tui_dlg_set_sel(TuiDlg *d, int id, u16 row)
@@ -871,7 +908,7 @@ static int dlg_modal(TuiModal *m, const ScrEvent *ev)
 
 int tui_dlg_show(TuiDlg *d, int passive)
 {
-    u16 flags = TW_POPUP | TW_FRAME | TW_MOVABLE | TW_NOCLOSE;
+    u16 flags = TW_POPUP | TW_FRAME | TW_MOVABLE | TW_NOCLOSE | TW_TICK;
     ScrRect a;
     int x, y;
 

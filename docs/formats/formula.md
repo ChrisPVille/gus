@@ -136,9 +136,10 @@ negative zero: too large a result is `#NUM!`, too small a one is 0. Whole
 numbers of 32 bits are kept as integers inside, which nobody can see.
 
 `+ - * /` and square roots are rounded correctly (to nearest, ties to even) and give the
-same bits on all machines, with and without an FPU card. So do all the
-functions: they are integer code, too, and leave the card alone unless the
-setting `fpu.functions` says otherwise (below). Errors in units in the last place, against 113-bit
+same bits on all machines, with and without an FPU card. The functions are
+integer code, too, and give the same bits wherever that code runs; but where
+an FPU card is fitted the card does them, unless the setting
+`fpu.functions=off` says otherwise (below). Errors in units in the last place, against 113-bit
 references (300,000 points for each range):
 
 | | largest error |
@@ -205,10 +206,10 @@ Settings, in `gus.ini`:
 |---|---|
 | `fpu=auto` | use the card if it is there (default) |
 | `fpu=off` | never look for it |
-| `fpu.functions=off` | functions are integer code (default) |
-| `fpu.functions=on` | SIN, COS, TAN, ATAN, EXP, LN, LOG10, and powers that are not whole numbers up to 256, are done on the card |
+| `fpu.functions=on` | SIN, COS, TAN, ATAN, EXP, LN, LOG10, and powers that are not whole numbers up to 256, are done on the card (default) |
+| `fpu.functions=off` | functions are integer code |
 
-**With `fpu.functions=on` the last digits of a sheet depend on the machine.** The
+**With the card doing the functions the last digits of a sheet depend on the machine.** The
 same file can show other values on a PC, on a CMMC-68 without the card, and
 for a user with the other setting, and comparisons of calculated values can
 turn out differently. Other functions (money, ASIN, ACOS, ATAN2, LOG with a

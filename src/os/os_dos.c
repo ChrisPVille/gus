@@ -512,7 +512,7 @@ int os_readdir(OsDir *d, OsDirEnt *e)
     e->is_dir = (ft->attrib & _A_SUBDIR) != 0;
     e->size = e->is_dir ? 0 : ft->size;
     e->mtime = dos_time(ft->wr_date, ft->wr_time);
-    e->partial = 0;
+    e->partial = e->is_link = 0;
     return GE_OK;
 }
 

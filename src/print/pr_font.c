@@ -15,7 +15,7 @@ u16 pr_char_width(int font, u8 ch)
 {
     u8 i = (u8)(ch - 32);
 
-    return pr_fonts[check_font(font)].w[i < PR_NWIDTHS ? i : 0];
+    return pr_widths(check_font(font))[i < PR_NWIDTHS ? i : 0];
 }
 
 PrLen pr_scale(u32 w, PrLen size)
@@ -31,7 +31,7 @@ PrLen pr_scale(u32 w, PrLen size)
 
 PrLen pr_text_width(int font, PrLen size, const u8 *s, u16 n)
 {
-    const u16 *w = pr_fonts[check_font(font)].w;
+    const u16 *w = pr_widths(check_font(font));
     u32 sum = 0;
     u8 i;
 

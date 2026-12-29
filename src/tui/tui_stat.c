@@ -11,7 +11,8 @@ static char hint[100];
 static char info[50];
 static char msg[100];
 static u8 msg_left;             /* ticks until msg goes, 0 = none */
-static const char *over;
+static char over[100];
+static u8 is_over;
 
 /* Marks columns x0 .. x1-1 for painting. */
 static void damage_cols(int x0, int x1)
@@ -81,9 +82,10 @@ void tui_status_msgf(const char *fmt, ...)
 
 void tui_status_over(const char *text)
 {
-    if (over == text)
+    if (text == NULL ? !is_over : is_over && strcmp(over, text) == 0)
         return;
-    over = text;
+    is_over = text != NULL;
+    gus_strlcpy(over, is_over ? text : "", sizeof over);
     damage(0);
 }
 
@@ -104,8 +106,7 @@ void tui_status_tick(void)
 void tui_status_reset(void)
 {
     hint[0] = info[0] = 0;
-    msg_left = 0;
-    over = NULL;
+    msg_left = is_over = 0;
 }
 
 /* The hint shown when the application has set none. */
@@ -136,7 +137,7 @@ void tui_status_paint(void)
     scr_get_clip(&clip);
     if (clip.x0 >= end)
         return;                 /* only the right part changed */
-    if (over != NULL) {
+    if (is_over) {
         s = over;
     } else if (msg_left) {
         s = msg;

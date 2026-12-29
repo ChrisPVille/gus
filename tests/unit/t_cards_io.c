@@ -34,7 +34,7 @@ static Doc *book(const char *path)
 {
     Doc *d = NULL;
 
-    CHECK_EQ(rec_open(&d, &cd_type, path, DOC_CREATE, NULL), GE_OK);
+    CHECK_EQ(doc_open(&d, &cd_type, path, DOC_CREATE, NULL), GE_OK);
     return d;
 }
 

@@ -11,6 +11,7 @@
 #include <string.h>
 
 #define KEY_MAX 20
+#define MENU_ARG 40             /* argument of an item */
 #define KEYS 20                 /* items of a popup whose keys are kept */
 
 /* An open popup. */
@@ -35,6 +36,7 @@ static struct {
     u8 bar;                     /* belongs to the menu bar */
     u8 list;                    /* shows the windows */
     u8 armed;                   /* the mouse button chooses when released */
+    u16 menu;                   /* its resource, unless list */
     i8 title;                   /* highlighted in the bar, -1 = none */
     i8 depth;                   /* open levels */
     Level lv[2];
@@ -160,13 +162,14 @@ static TuiWin *get_item(const Level *lv, int i, ResItem *it)
     TuiWin *w;
 
     if (!mn.list) {
-        tui_res_popup_item(lv->popup, i, it);
+        tui_res_popup_item(mn.menu, lv->popup, i, it);
         return NULL;
     }
     memset(it, 0, sizeof *it);
     for (w = tui_win_first(); w != NULL && i > 0; i--)
         w = tui_win_next(w);
     it->label = w != NULL ? w->title : "";
+    it->arg = "";
     return w;
 }
 
@@ -188,7 +191,7 @@ static void item_key(const ResItem *it, char *buf)
 {
     buf[0] = 0;
     if (it->cmd)
-        tui_key_label_arg(it->cmd, tui_res_text(it->arg), key_context(),
+        tui_key_label_arg(it->cmd, it->arg, key_context(),
                           buf, KEY_MAX);
 }
 
@@ -343,7 +346,7 @@ static void open_level(u16 popup, int x, int y)
 
     lv->popup = popup;
     lv->count = (i16)(mn.list ? tui_win_count() :
-                      tui_res_popup_count(popup));
+                      tui_res_popup_count(mn.menu, popup));
     for (i = 0; i < lv->count; i++) {
         get_item(lv, i, &it);
         if (mn.list) {
@@ -601,8 +604,8 @@ static int menu_event(TuiModal *m, const ScrEvent *ev)
 
 /* ---- running a menu ---- */
 
-/* Prepares a menu; the caller opens the first level and calls finish(). */
-static int begin(int bar, int list)
+/* Prepares a menu, 0 for the list of windows; the caller opens the first level and calls finish(). */
+static int begin(int bar, u16 menu)
 {
     if (mn.open)
         return 0;
@@ -610,7 +613,8 @@ static int begin(int bar, int list)
     mn.m.event = menu_event;
     mn.open = 1;
     mn.bar = (u8)bar;
-    mn.list = (u8)list;
+    mn.menu = menu;
+    mn.list = (u8)(menu == 0);
     mn.title = -1;
     return 1;
 }
@@ -618,7 +622,8 @@ static int begin(int bar, int list)
 /* Runs the menu, removes it and carries out the choice. */
 static u16 finish(void)
 {
-    ResItem it;
+    u16 cmd = 0;
+    char arg[MENU_ARG];
     TuiWin *w;
 
     if (mn.bar || mn.depth > 0)
@@ -630,7 +635,6 @@ static u16 finish(void)
     if (mn.bar)
         damage_bar();
     tui_update();
-    it = mn.chosen;
     if (mn.list) {
         /* The window may have closed while the menu was open. */
         for (w = tui_win_first(); w != NULL; w = tui_win_next(w))
@@ -638,16 +642,18 @@ static u16 finish(void)
                 tui_win_activate(w);
                 break;
             }
-    } else if (it.cmd) {
-        tui_cmd_user(it.cmd, tui_res_text(it.arg));
+    } else if ((cmd = mn.chosen.cmd) != 0) {
+        /* The command may put another menu in the place of this one. */
+        gus_strlcpy(arg, mn.chosen.arg, sizeof arg);
+        tui_cmd_user(cmd, arg);
     }
-    return it.cmd;
+    return cmd;
 }
 
 /* Opens the bar with a title highlighted, and its popup if asked. */
 static void run_bar(int title, int open)
 {
-    if (!begin(1, 0))
+    if (!begin(1, bar_menu))
         return;
     go_title(title, open);
     finish();
@@ -679,7 +685,7 @@ u16 tui_menu_popup(u16 menu, int x, int y)
 {
     const char *s;
 
-    if (tui_res_menu_count(menu) == 0 || !begin(0, 0))
+    if (tui_res_menu_count(menu) == 0 || !begin(0, menu))
         return 0;
     open_level(tui_res_menu_popup(menu, 0, &s), x, y);
     return finish();
@@ -689,7 +695,7 @@ void tui_menu_windows(void)
 {
     ScrRect a;
 
-    if (tui_win_count() == 0 || !begin(0, 1))
+    if (tui_win_count() == 0 || !begin(0, 0))
         return;
     tui_work_area(&a);
     open_level(0, a.x1 / 4, a.y0 + 2);

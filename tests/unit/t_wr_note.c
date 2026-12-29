@@ -204,7 +204,7 @@ static void test_screens(void)
     wt_close();
 }
 
-/* Marks that touch become one. */
+/* Comments that touch become one mark. */
 static void test_marks(void)
 {
     EdMark m[4];
@@ -218,7 +218,7 @@ static void test_marks(void)
     put_note(4, 0, 15, 21, "A", "c");
     put_note(5, 0, 30, 35, "A", "d");
     CHECK_EQ(wr_marks(w, w->v, 9, 60, m, 4), 2);
-    CHECK(m[0].from == 13 && m[0].to == 25);
+    CHECK(m[0].from == 13 && m[0].to == 25 && m[0].note);
     CHECK(m[1].from == 30 && m[1].to == 35);
     CHECK_EQ(wr_marks(w, w->v, 16, 32, m, 1), 1);
     CHECK_EQ(wr_marks(w, w->v, 14, 16, m, 4), 1);

@@ -131,7 +131,7 @@ int tui_cmd(u16 cmd, const TuiArg *arg)
     static const TuiArg none = { NULL, 0, 0 };
     int r, token;
 
-    if (cmd < 1 || cmd > GR_NCMD)
+    if (cmd < 1 || cmd > tui_cmd_count())
         return GE_NOTFOUND;
     if (arg == NULL)
         arg = &none;

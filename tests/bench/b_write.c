@@ -266,44 +266,70 @@ static void close_unchanged(const char *path)
     stop("close it unchanged", 1);
 }
 
-static void type_at(const char *what, u32 pos, int times)
+/* Where paragraph n begins, or that of the next one that is no heading. */
+static u32 body(u32 *n)
 {
-    u32 t0, idle = 0;
+    const TxStore *t = win->d->tx->text;
+    u32 pos;
+
+    for (;; ++*n) {
+        pos = tx_para_pos(t, *n);
+        if ((tx_attr(t, tx_para_end(t, pos)) & TXP_STYLE) == TXS_P)
+            return pos;
+    }
+}
+
+/* Types `times` characters into each of `places` paragraphs from n on: `at`
+ * characters behind its beginning or, if below 0, before its end + 1. A
+ * journal write and the housekeeping of NetBSD, each 100-200 K cycles once a
+ * second, count as they come: with 10 keys the mean is off by up to 20 K, so
+ * a row needs 100 or more. */
+static void type_in(const char *what, u32 n, int at, int times, int places)
+{
+    const TxStore *t = win->d->tx->text;
+    u32 t0, pos, idle = 0, all = 0, sent = 0;
+    const u32 keys = (u32)times * (u32)places;
     int i;
 
-    ed_goto(win->v, pos);
-    tui_update();
-    press('x');
-    start();
-    for (i = 0; i < times; i++) {
-        press((u16)(i % 6 == 5 ? ' ' : 'a' + i % 26));
-        /* The idle calls that follow a key are counted apart. */
-        t0 = os_ticks();
-        (void)tui_win_class(win->win)->idle(win->win);
-        (void)wr_idle(NULL);
-        t0 = os_ticks() - t0;
-        idle += t0;
-        since += t0;
+    for (; places > 0; places--, n++) {
+        pos = body(&n);
+        ed_goto(win->v, at >= 0 ? pos + (u32)at
+                                : tx_para_end(t, pos) + 1 - (u32)-at);
+        tui_update();
+        press('x');
+        start();
+        for (i = 0; i < times; i++) {
+            press((u16)(i % 6 == 5 ? ' ' : 'a' + i % 26));
+            /* The idle calls that follow a key are counted apart. */
+            t0 = os_ticks();
+            (void)tui_win_class(win->win)->idle(win->win);
+            (void)wr_idle(NULL);
+            t0 = os_ticks() - t0;
+            idle += t0;
+            since += t0;
+        }
+        all += os_ticks() - since;
+        sent += scr_bytes_out() - bytes;
     }
-    stop(what, times);
+    printf("  %-42s %9lu cycles %5lu bytes\n", what,
+           (unsigned long)(all * 8000UL / keys), (unsigned long)(sent / keys));
     printf("  %-42s %9lu cycles\n", "    idle calls after it",
-           (unsigned long)(idle * 8000UL / (u32)times));
+           (unsigned long)(idle * 8000UL / keys));
+    fflush(stdout);
 }
 
 /* The places of b_edit.c, so that the numbers can be compared. */
 static void keys(const char *title)
 {
     const TxStore *t = win->d->tx->text;
-    u32 mid = tx_para_start(t, tx_len(t) / 2), end;
+    u32 mid = tx_para_index(t, tx_len(t) / 2);
 
     printf(" %s\n", title);
-    type_at("type at the end of a line", tx_para_end(t, mid), 30);
-    type_at("the same, wrapping", tx_para_end(t, mid), 200);
-    mid = tx_para_end(t, mid) + 1;
-    end = tx_para_end(t, mid);
-    type_at("type within the last line", end - 15, 20);
-    type_at("type within the first of 4 lines", mid + 20, 10);
-    type_at("the same, wrapping", mid + 40, 100);
+    type_in("type at the end of a line", mid, -1, 30, 5);
+    type_in("the same, wrapping", mid, -1, 200, 1);
+    type_in("type within the last line", mid + 10, -16, 20, 10);
+    type_in("type within the first of 4 lines", mid + 10, 20, 10, 10);
+    type_in("the same, wrapping", mid + 10, 40, 100, 1);
 }
 
 static void status(void)

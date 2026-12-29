@@ -441,7 +441,7 @@ static int go_back(Doc *v, const Journal *j, u32 from, u32 to)
             b->ring = (u32 *)mem_palloc((u16)(b->cap * 4));
     b->cap = (u16)(b->cap * 2);
     b->want = 0xFFFFFFFFUL;
-    b->join = doc_join_of(v->type);
+    b->join = v->type->join;
     b->held = (u8 *)mem_palloc(DOC_OP_MAX);
     b->spare = (u8 *)mem_palloc(DOC_OP_MAX);
     if (b->spare == NULL)
@@ -534,7 +534,7 @@ void doc_history_limit(Doc *d, u32 bytes)
  * operations that go together, which saves nine tenths of typed text. */
 static int squeeze(Doc *d, u32 off, Journal *out)
 {
-    DocJoin join = doc_join_of(d->type);
+    DocJoin join = d->type->join;
     u8 *held = join != NULL ? (u8 *)mem_palloc(DOC_OP_MAX) : NULL;
     u16 n = 0;              /* bytes of the operation in held */
     JrEntry e, h;

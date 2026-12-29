@@ -222,7 +222,7 @@ static int by_name(const void *a, const void *b)
 
 static int pick_book(Notes *n)
 {
-    char root[GUS_PATH_MAX], name[16];
+    char root[GUS_PATH_MAX], name[16], other[40];
     char (*books)[OS_NAME_MAX];
     const char *item[BOOKS + 1];
     OsDir d;
@@ -246,7 +246,8 @@ static int pick_book(Notes *n)
         if (strcmp(books[i], os_path_base(n->book.dir)) == 0)
             sel = i;
     }
-    item[count] = tui_str(STR_NT_NEW_BOOK);
+    gus_strlcpy(other, tui_str(STR_NT_NEW_BOOK), sizeof other);
+    item[count] = other;
     i = tui_pick(tui_str(STR_NT_BOOKS), item, count + 1, sel);
     if (i == count) {
         name[0] = 0;

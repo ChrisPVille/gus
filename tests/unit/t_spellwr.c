@@ -194,6 +194,38 @@ static void test_reopen(void)
     wt_close();
 }
 
+/* Within a comment a misspelt word keeps its mark, which looks different. */
+static void test_comment(void)
+{
+    static u8 op[80];
+    static const u32 want[5][3] = {
+        { 0, 2, 1 }, { 2, 6, 0 }, { 6, 11, 1 }, { 11, 17, 0 }, { 18, 22, 0 }
+    };
+    TxComment c;
+    EdMark m[8];
+    WrWin *w;
+    int i;
+
+    open_text("A wrod and anothr wrod here.");
+    w = wt_win();
+    memset(&c, 0, sizeof c);
+    c.id = 1;
+    c.to = 14;
+    c.author = "A";
+    c.text = "a";
+    CHECK_EQ(doc_apply(w->d->doc, op, tx_op_cmt(op, sizeof op, &c), 0),
+             GE_OK);
+    ed_marks_changed(w->v, 0, 14);
+    wt_pause();
+    CHECK_EQ(wr_marks(w, w->v, 0, tx_len(w->d->tx->text), m, 8), 5);
+    for (i = 0; i < 5; i++)
+        CHECK(m[i].from == want[i][0] && m[i].to == want[i][1] &&
+              m[i].note == want[i][2]);
+    CHECK(scr_cell(1, 2)->mono != scr_cell(3, 2)->mono);
+    CHECK(scr_cell(1, 2)->mono != scr_cell(25, 2)->mono);
+    wt_close();
+}
+
 int main(int argc, char **argv)
 {
     wt_main(argc, argv);
@@ -203,6 +235,7 @@ int main(int argc, char **argv)
     } else {
         sp_close();
         GT_RUN(test_marks);
+        GT_RUN(test_comment);
         GT_RUN(test_random);
         GT_RUN(test_dialog);
         GT_RUN(test_reopen);

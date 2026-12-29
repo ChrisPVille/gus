@@ -5,6 +5,7 @@
 #include "gusmem.h"
 #include "gusos.h"
 #include "tui_int.h"
+#include "tui_grc.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -196,6 +197,12 @@ static char *next_word(char **line)
     return start;
 }
 
+/* Key contexts, KC_GLOBAL included. */
+static u16 contexts(void)
+{
+    return gr_files[gr_nfile].first[GR_CONTEXT];
+}
+
 /* One line of a key map: CONTEXT KEY COMMAND [ARGUMENT]. */
 static int user_line(char *line)
 {
@@ -218,12 +225,11 @@ static int user_line(char *line)
     }
     if (n < 3 || n > 4 || tui_key_parse(w[1], &key) != GE_OK)
         return GE_FORMAT;
-    for (context = 0; context < GR_NCONTEXT; context++)
-        if (strcmp(w[0], context ? tui_res_text(gr_contexts[context])
-                                 : "*") == 0)
+    for (context = 0; context < contexts(); context++)
+        if (strcmp(w[0], context ? tui_res_context(context) : "*") == 0)
             break;
     cmd = tui_cmd_find(w[2]);
-    if (context == GR_NCONTEXT || (cmd == 0 && strcmp(w[2], "none") != 0))
+    if (context == contexts() || (cmd == 0 && strcmp(w[2], "none") != 0))
         return GE_FORMAT;
     return user_add(context, key, cmd, n == 4 ? w[3] : "");
 }
@@ -265,6 +271,50 @@ int tui_keys_load(void)
     return bad;
 }
 
+/* ---- look-up ---- */
+
+/* The map in use, as gr_map() tells it. */
+static struct {
+    const u16 *ctx;             /* NULL: not loaded yet */
+    const u16 *ents, *pref;
+    u16 *mem;
+    u16 no, n;                  /* its number, its bindings */
+} map;
+
+static int map_load(u16 no)
+{
+    const u16 n = gr_maps[no].n, head = (u16)(contexts() + 1);
+    u16 *to = NULL;
+
+#ifdef GUS_DOS
+    to = (u16 *)mem_palloc((u16)((head + 3 * n) * sizeof(u16)));
+    if (to == NULL)
+        return GE_NOMEM;
+#endif
+    mem_pfree(map.mem);
+    map.mem = to;
+    map.ctx = gr_map(no, to);
+    map.ents = map.ctx + head;
+    map.pref = map.ents + 2 * n;
+    map.no = no;
+    map.n = n;
+    return GE_OK;
+}
+
+int tui_keymap_set(const char *name)
+{
+    u16 i;
+    int rc;
+
+    for (i = 0; i < gr_nmap; i++)
+        if (gus_stricmp(name, gr_maps[i].name) == 0) {
+            rc = map_load(i);
+            tui_damage_all();   /* the hint names keys */
+            return rc;
+        }
+    return GE_NOTFOUND;
+}
+
 void tui_keys_free(void)
 {
     mem_pfree(user);
@@ -272,33 +322,23 @@ void tui_keys_free(void)
     nuser = 0;
 }
 
-/* ---- look-up ---- */
-
-static const GrMap *map = gr_maps;
-
-int tui_keymap_set(const char *name)
+void tui_keymap_free(void)
 {
-    int i;
-
-    for (i = 0; i < GR_NMAP; i++)
-        if (gus_stricmp(name, tui_res_text(gr_maps[i].name)) == 0) {
-            map = &gr_maps[i];
-            tui_damage_all();   /* the hint names keys */
-            return GE_OK;
-        }
-    return GE_NOTFOUND;
+    mem_pfree(map.mem);
+    map.mem = NULL;
+    map.ctx = NULL;
 }
 
 /* Command and argument of a compiled binding's value. */
 static u16 binding(u16 value, const char **arg)
 {
-    const u16 *a;
+    const u16 GR_FAR *a;
 
     *arg = "";
     if (!(value & 0x8000))
         return value;
     a = gr_key_args + 2 * (value & 0x7FFF);
-    *arg = tui_res_text(a[1]);
+    *arg = (const char *)gr_key_text + a[1];
     return a[0];
 }
 
@@ -323,16 +363,18 @@ static int find(u16 context, u16 key, u16 *cmd, const char **arg)
             return 1;
         }
     }
-    lo = map->ctx[context];
-    hi = map->ctx[context + 1];
+    if (map.ctx == NULL && map_load(map.no) != GE_OK)
+        return 0;
+    lo = map.ctx[context];
+    hi = map.ctx[context + 1];
     /* Typing should be fast, and characters come first in the table. */
-    if (lo == hi || key < map->ents[2 * lo])
+    if (lo == hi || key < map.ents[2 * lo])
         return 0;
     while (lo < hi) {
         mid = (u16)((lo + hi) >> 1);
-        i = map->ents[2 * mid];
+        i = map.ents[2 * mid];
         if (i == key) {
-            *cmd = binding(map->ents[2 * mid + 1], arg);
+            *cmd = binding(map.ents[2 * mid + 1], arg);
             return 1;
         }
         if (i > key)
@@ -349,7 +391,7 @@ u16 tui_key_lookup(int context, u16 key, const char **arg)
 
     *arg = "";
     key = tui_key_norm(key);
-    if (context > KC_GLOBAL && context < GR_NCONTEXT &&
+    if (context > KC_GLOBAL && context < contexts() &&
         find((u16)context, key, &cmd, arg))
         return cmd;
     find(KC_GLOBAL, key, &cmd, arg);
@@ -398,26 +440,27 @@ static int try_label(u16 key, u16 cmd, const char *arg, int context,
 void tui_key_label_arg(u16 cmd, const char *arg, int context, char *buf,
                        u16 size)
 {
-    u16 lo = 0, hi = map->n, mid, i;
+    u16 lo = 0, hi, mid, i;
 
     buf[0] = 0;
-    if (cmd == 0)
+    if (cmd == 0 || (map.ctx == NULL && map_load(map.no) != GE_OK))
         return;
+    hi = map.n;
     for (i = 0; i < nuser; i++)
         if (user[i].cmd == cmd &&
             try_label(user[i].key, cmd, arg, context, buf, size))
             return;
     while (lo < hi) {           /* the first binding of the command */
         mid = (u16)((lo + hi) >> 1);
-        if (command_of(map->ents[2 * map->pref[mid] + 1]) < cmd)
+        if (command_of(map.ents[2 * map.pref[mid] + 1]) < cmd)
             lo = (u16)(mid + 1);
         else
             hi = mid;
     }
-    for (; lo < map->n; lo++) {
-        i = map->pref[lo];
-        if (command_of(map->ents[2 * i + 1]) != cmd ||
-            try_label(map->ents[2 * i], cmd, arg, context, buf, size))
+    for (; lo < map.n; lo++) {
+        i = map.pref[lo];
+        if (command_of(map.ents[2 * i + 1]) != cmd ||
+            try_label(map.ents[2 * i], cmd, arg, context, buf, size))
             return;
     }
 }

@@ -5,9 +5,30 @@
 
 /* ---- resources ---- */
 
+/* A text stays while about 1,000 more characters are asked for, also if it
+ * was among the oldest before. */
+static void test_text_life(void)
+{
+    const char *s, *t;
+    u16 i, k, n;
+
+    for (k = 1; k <= tui_cmd_count(); k++) {
+        s = tui_cmd_help(k);
+        for (i = 1, n = 0; n < 900; i++) {
+            t = tui_str(i);
+            if (*t == 0)
+                i = 0;
+            else
+                n = (u16)(n + strlen(t) + 1);
+        }
+        CHECK(strchr(s, '#') == NULL);
+        CHECK_STR(s, tui_cmd_help(k));
+    }
+}
+
 static void test_res(void)
 {
-    ResDlg d;
+    ResDlg d, none;
     ResCtl c;
     ResItem it;
     const char *s;
@@ -29,19 +50,18 @@ static void test_res(void)
     CHECK_EQ(tui_res_menu_count(0), 0);
     pop = tui_res_menu_popup(MENU_DEMO, 1, &s);
     CHECK_STR(s, "&Edit");
-    CHECK_EQ(tui_res_popup_count(pop), 6);
-    tui_res_popup_item(pop, 1, &it);
+    CHECK_EQ(tui_res_popup_count(MENU_DEMO, pop), 6);
+    tui_res_popup_item(MENU_DEMO, pop, 1, &it);
     CHECK(it.label[0] == 0 && it.cmd == 0 && !it.is_sub);
-    tui_res_popup_item(pop, 5, &it);
+    tui_res_popup_item(MENU_DEMO, pop, 5, &it);
     CHECK_STR(it.label, "&Select");
     CHECK(it.is_sub && it.cmd == 0);
-    tui_res_popup_item(it.sub, 1, &it);
+    tui_res_popup_item(MENU_DEMO, it.sub, 1, &it);
     CHECK_EQ(it.cmd, CMD_FILE_OPEN);
-    CHECK_STR(tui_res_text(it.arg), "REPORT.GW");
+    CHECK_STR(it.arg, "REPORT.GW");
 
     CHECK(tui_res_dlg(DLG_DEMO, &d));
-    CHECK(!tui_res_dlg(0, &d) && !tui_res_dlg(GR_NDLG + 1, &d));
-    CHECK(tui_res_dlg(DLG_DEMO, &d));
+    CHECK(!tui_res_dlg(0, &none) && !tui_res_dlg(999, &none));
     CHECK_STR(d.title, "Demo && test");
     CHECK(d.w == 52 && d.h == 11 && d.count == 6);
     tui_res_ctl(&d, 1, &c);
@@ -54,6 +74,7 @@ static void test_res(void)
     CHECK_STR(c.label, "OK");
     tui_res_ctl(&d, 0, &c);
     CHECK_EQ(c.id, 0);
+    mem_pfree(d.mem);
 
     CHECK_EQ(tui_label_len("Fi&nd && x"), 8);
     CHECK_EQ(tui_label_hot("Fi&Nd && x"), 'n');
@@ -401,6 +422,7 @@ int main(int argc, char **argv)
 {
     tk_main(argc, argv);
     GT_RUN(test_res);
+    GT_RUN(test_text_life);
     GT_RUN(test_help);
     GT_RUN(test_names);
     GT_RUN(test_maps);

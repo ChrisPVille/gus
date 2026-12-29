@@ -1,9 +1,9 @@
 /* tui_pal.c -- the command palette (TK-7).
  *
  * The commands found are kept as a list of numbers. While the user adds
- * letters only that list is searched again; otherwise all commands are. A
- * slice is done at once and the rest, if there are very many commands, as
- * idle work.
+ * letters only that list is searched again; otherwise all commands are. The
+ * first slice is done at once and shown; the rest follows as idle work, and
+ * the list grows at its end. A choice waits for all of it.
  */
 #include "gus.h"
 #include "guscore.h"
@@ -13,9 +13,10 @@
 #include <string.h>
 
 #define PAL_TEXT 121            /* with the NUL: max= in the resource */
-#define SLICE 100               /* commands: about 20 ms at 8 MHz */
 #define COL_NAME 32             /* where the name starts in a row */
 #define COL_KEY 55              /* where the key starts in a row */
+
+u16 tui_pal_slice = 60;         /* commands: about 20 ms at 8 MHz */
 
 typedef struct Pal {
     TuiDlg *d;
@@ -25,6 +26,7 @@ typedef struct Pal {
     u16 count;                  /* to look at */
     u16 next;                   /* first one not looked at */
     u16 same;                   /* rows from the top that stay as shown */
+    u8 fresh;                   /* nothing of this search is shown yet */
     u8 again;                   /* searching list[], not all */
     u8 as_line;                 /* the text is a command line */
     u16 list[1];
@@ -44,15 +46,17 @@ static int contains(const char *s, const char *t)
     return 0;
 }
 
-/* Looks at up to a slice of commands. Returns 1 if there are more. */
+/* Looks at up to a slice of commands and shows what it found. Returns 1 if
+ * there are more. */
 static int search(Pal *p)
 {
-    u16 end = (u16)GUS_MIN(p->count, p->next + SLICE), cmd;
+    const u16 end = (u16)GUS_MIN(p->count, p->next + tui_pal_slice);
+    u16 cmd;
 
     if (p->next == p->count)
         return 0;
     for (; p->next < end; p->next++) {
-        cmd = p->again ? p->list[p->next] : gr_cmd_sorted[p->next];
+        cmd = p->again ? p->list[p->next] : tui_cmd_by_name(p->next);
         if (contains(tui_cmd_title(cmd), p->text) ||
             contains(tui_cmd_name(cmd), p->text)) {
             if (p->found == p->next && p->again)
@@ -60,10 +64,12 @@ static int search(Pal *p)
             p->list[p->found++] = cmd;
         }
     }
-    if (p->next < p->count)
-        return 1;
-    tui_dlg_list_from(p->d, ID_PAL_LIST, p->found, p->same);
-    return 0;
+    if (p->fresh)
+        tui_dlg_list_from(p->d, ID_PAL_LIST, p->found, p->same);
+    else
+        tui_dlg_list_more(p->d, ID_PAL_LIST, p->found);
+    p->fresh = 0;
+    return p->next < p->count;
 }
 
 static int pal_idle(void *ctx)
@@ -84,6 +90,7 @@ static void filter(Pal *p)
                     strncmp(old, p->text, n) == 0);
     p->count = p->again ? p->found : tui_cmd_count();
     p->next = p->found = p->same = 0;
+    p->fresh = 1;
     if (p->count == 0)
         return;
     search(p);
@@ -153,7 +160,7 @@ static void run(u16 cmd)
     char arg[GUS_PATH_MAX];
 
     arg[0] = 0;
-    if (gr_cmd_arg[cmd - 1] &&
+    if (tui_cmd_takes_arg(cmd) &&
         tui_prompt(tui_cmd_title(cmd), tui_str(STR_ARGUMENT), arg,
                    sizeof arg) != IDOK)
         return;
@@ -163,7 +170,7 @@ static void run(u16 cmd)
 void tui_palette(void)
 {
     static u8 open;             /* idle work or a macro may ask for it */
-    u16 n = tui_cmd_count(), cmd = 0;
+    u16 n = tui_cmd_count(), cmd = 0, i;
     TuiWin *w = tui_win_active();
     const char *topic;
     Pal *p;
@@ -181,7 +188,8 @@ void tui_palette(void)
     open = 1;
     p->context = (u16)(w != NULL ? w->cls->key_context : KC_GLOBAL);
     p->count = p->next = p->found = n;
-    memcpy(p->list, gr_cmd_sorted, n * sizeof(u16));
+    for (i = 0; i < n; i++)
+        p->list[i] = tui_cmd_by_name(i);
     tui_dlg_list(p->d, ID_PAL_LIST, n, pal_row, p);
     tui_dlg_link(p->d, ID_PAL_LIST);
     p->d->idle = pal_idle;

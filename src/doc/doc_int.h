@@ -162,7 +162,6 @@ struct Doc {
     u8 lock_new;            /* DOS: the lock file was not forced to disk */
     FileId file;
     u32 hist_max;           /* bytes a journal may have when it is closed */
-    const DocNames *names;  /* NULL: the type has none */
     int names_done;         /* so many are in the journal after the last
                              * SNAPSHOT or RECOVER */
     u32 snap_end;           /* offset after the SNAPSHOT of the file on disk */
@@ -184,15 +183,27 @@ struct Doc {
 };
 
 extern Doc *doc_list;
-/* Scratch for one file transfer at a time. At an even address: copying to an
- * odd one takes the 68010 several times as long. */
-extern union DocIo {
-    u32 align;
-    u8 b[8192];             /* the disk takes 1 KB pieces twice as long */
-} doc_io;
-#define doc_iobuf doc_io.b
-extern u8 doc_opbuf[JR_BODY_MAX];   /* scratch entry body */
-extern u8 doc_opfull[DOC_OP_MAX];   /* scratch operation */
+#define JR_WINDOW 512
+/* Scratch for one operation or file transfer at a time: there while a Doc is,
+ * so that no save fails for want of it. */
+typedef struct DocBufs {
+    u32 win_off;            /* the part of a journal read last for undo */
+    OsFile win_f;           /* -1: none */
+    u16 win_len;
+    /* All at even addresses: copying to an odd one takes the 68010 several
+     * times as long. */
+    u8 win[JR_WINDOW];
+    u8 io[8192];            /* the disk takes 1 KB pieces twice as long */
+    u8 op[JR_BODY_MAX];     /* an entry read back, or an inverse */
+    u8 full[DOC_OP_MAX];    /* the full operation being applied */
+} DocBufs;
+extern DocBufs *doc_bufs;
+#define doc_iobuf doc_bufs->io
+#define doc_opbuf doc_bufs->op
+#define doc_opfull doc_bufs->full
+/* For what works on a journal without a Doc. */
+int doc_bufs_get(void);     /* GE_OK or GE_NOMEM */
+void doc_bufs_put(void);
 
 /* A Doc without a model, a file or a journal. */
 Doc *doc_alloc(const DocType *type);
@@ -202,7 +213,6 @@ int doc_same_file(const FileId *x, const FileId *y);
 void doc_get_id(const JrEntry *e, FileId *id);
 /* Gives a name the number it had when the operations were made. */
 int doc_set_word(Doc *d, const JrEntry *e);
-DocJoin doc_join_of(const DocType *type);
 
 /* ---- history (dochist.c) ---- */
 #define HIST_MAX 65536UL

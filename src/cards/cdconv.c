@@ -291,7 +291,7 @@ int cd_batch(int argc, char **argv)
     flags = a.in != NULL || a.book == NULL ? DOC_CREATE : 0;
     if (a.in == NULL)
         flags |= DOC_READONLY;
-    rc = rec_open(&d, &cd_type, path, flags, &info);
+    rc = doc_open(&d, &cd_type, path, flags, &info);
     if (rc == GE_OK && a.in != NULL && info.read_only) {
         doc_close(d);
         rc = GE_LOCKED;

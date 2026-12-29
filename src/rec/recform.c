@@ -415,7 +415,7 @@ static int run_memo(const char *title, Doc *d, const GssSheet *sheet)
     h = GUS_MIN(a.y1 - a.y0 - 2, 16);
     e.win = tui_win_open(&memo_class, title, a.x0 + (a.x1 - a.x0 - w) / 2,
                          a.y0 + (a.y1 - a.y0 - h) / 2, w, h,
-                         TW_POPUP | TW_DOC, &e);
+                         TW_POPUP | TW_DOC | TW_TICK, &e);
     if (e.win == NULL) {
         ed_free(e.v);
         return -1;

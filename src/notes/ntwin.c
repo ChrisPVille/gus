@@ -559,7 +559,7 @@ static int open_window(void)
     if (rc == GE_OK) {
         class_context(NT_LIST);
         n->win = tui_win_open(&notes_class, tui_str(STR_NT_TITLE), 0, 0, 0, 0,
-                              TW_DOC | TW_ZOOMED, n);
+                              TW_DOC | TW_TICK | TW_ZOOMED, n);
         if (n->win == NULL)
             rc = GE_NOMEM;
     }

@@ -20,10 +20,46 @@
 typedef struct PrFont {
     const char *name;
     u16 ascent, descent;
-    const u16 *w;
 } PrFont;
 
 extern const PrFont pr_fonts[PR_NFONTS];
+
+/* Widths of the characters from 32 on. Good until two other fonts have been
+ * asked for: on DOS the tables are in the code segment of their overlay and
+ * are copied. The build host does the same, for its tests. */
+const u16 *pr_widths(int font);
+#ifdef GUS_DOS
+#define PR_CODE __based(__segname("_CODE"))
+#else
+#define PR_CODE
+#endif
+#if defined GUS_DOS || defined GUS_HOST
+#define PR_WIDTHS_FN(table) \
+    const u16 *pr_widths(int font) \
+    { \
+        static u16 held[3][PR_NWIDTHS]; \
+        static u8 no[3];        /* font + 1 */ \
+        static u8 last; \
+        u16 i; \
+        for (i = 0; i < 3 && no[i] != font + 1; i++) \
+            ; \
+        if (i < 3) { \
+            last = (u8)i; \
+            return held[i]; \
+        } \
+        last = (u8)((last + 1) % 3); \
+        no[last] = (u8)(font + 1); \
+        for (i = 0; i < PR_NWIDTHS; i++) \
+            held[last][i] = table[font][i]; \
+        return held[last]; \
+    }
+#else
+#define PR_WIDTHS_FN(table) \
+    const u16 *pr_widths(int font) \
+    { \
+        return table[font]; \
+    }
+#endif
 
 /* w * size / 1000 without overflow, for w up to 4,000,000. */
 PrLen pr_scale(u32 w, PrLen size);

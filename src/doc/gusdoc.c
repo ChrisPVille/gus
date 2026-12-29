@@ -16,14 +16,11 @@
 #define PAUSE_MS 500        /* without a new entry: the user paused */
 #define SYNC_MS 5000        /* age of the oldest entry not on disk */
 #define UNDO_SPARE 32       /* room doc_tick keeps free in the undo index */
-#define NAME_TYPES 4        /* document types with names */
 #define BIG_IO 24576U       /* a multiple of the disk's blocks of 8 KB */
 #define RING 64             /* operations of a step collected without a block */
 
 Doc *doc_list;
-union DocIo doc_io;
-u8 doc_opbuf[JR_BODY_MAX];          /* an entry read back, or an inverse */
-u8 doc_opfull[DOC_OP_MAX];          /* the full operation being applied */
+DocBufs *doc_bufs;
 #define opfull doc_opfull
 static u8 busy;
 
@@ -499,11 +496,11 @@ int doc_set_word(Doc *d, const JrEntry *e)
     if (k == 0 || (k = gus_vget(p, end, &len)) == 0 ||
         len != (u32)(end - p - k) || len >= sizeof name || i > 0x7FFF)
         return GE_FORMAT;
-    if (d->names == NULL)
+    if (d->type->names == NULL)
         return GE_OK;
     memcpy(name, p + k, (u16)len);
     name[len] = '\0';
-    return d->names->set(d->model, (int)i, name);
+    return d->type->names->set(d->model, (int)i, name);
 }
 
 /* Applies the OP entries of [off, end). On an entry the model refuses,
@@ -767,47 +764,27 @@ static void finish_journal(Doc *d, int drop)
 
 /* ---- opening and closing ---- */
 
-static struct TypeMore {
-    const char *type;
-    const DocNames *fns;
-    DocJoin join;
-} type_more[NAME_TYPES + 1];    /* the last one: nothing, for other types */
+/* The buffers go with the last document. */
+static u16 buf_users;
 
-/* What is known about the document type beyond DocType. */
-static struct TypeMore *more_of(const char *type, int add)
+int doc_bufs_get(void)
 {
-    int i;
-
-    for (i = 0; i < NAME_TYPES; i++) {
-        if (type_more[i].type == NULL && add)
-            type_more[i].type = type;
-        if (type_more[i].type == NULL)
-            break;
-        if (strcmp(type_more[i].type, type) == 0)
-            return &type_more[i];
+    if (buf_users == 0) {
+        doc_bufs = (DocBufs *)mem_palloc(sizeof *doc_bufs);
+        if (doc_bufs == NULL)
+            return GE_NOMEM;
+        doc_bufs->win_f = -1;
     }
-    return add ? NULL : &type_more[NAME_TYPES];
+    buf_users++;
+    return GE_OK;
 }
 
-void doc_type_names(const char *type, const DocNames *fns)
+void doc_bufs_put(void)
 {
-    struct TypeMore *t = more_of(type, 1);
-
-    if (t != NULL)
-        t->fns = fns;
-}
-
-void doc_type_join(const char *type, DocJoin join)
-{
-    struct TypeMore *t = more_of(type, 1);
-
-    if (t != NULL)
-        t->join = join;
-}
-
-DocJoin doc_join_of(const DocType *type)
-{
-    return more_of(type->name, 0)->join;
+    if (--buf_users == 0) {
+        mem_pfree(doc_bufs);
+        doc_bufs = NULL;
+    }
 }
 
 Doc *doc_alloc(const DocType *type)
@@ -816,8 +793,11 @@ Doc *doc_alloc(const DocType *type)
 
     if (d == NULL)
         return NULL;
+    if (doc_bufs_get() != GE_OK) {
+        mem_pfree(d);
+        return NULL;
+    }
     d->type = type;
-    d->names = more_of(type->name, 0)->fns;
     d->j.f = -1;
     d->brk = 1;
     d->hist_max = HIST_MAX;
@@ -837,6 +817,7 @@ static void doc_free(Doc *d)
     }
     jr_close(&d->j);
     drop_model(d);
+    doc_bufs_put();
     mem_free(d->undo);
     mem_pfree(d);
 }
@@ -1101,8 +1082,8 @@ static int put_names(Doc *d)
     u16 n, len;
     int rc = GE_OK;
 
-    while (d->names != NULL && rc == GE_OK &&
-           (s = d->names->get(d->model, d->names_done)) != NULL) {
+    while (d->type->names != NULL && rc == GE_OK &&
+           (s = d->type->names->get(d->model, d->names_done)) != NULL) {
         len = (u16)GUS_MIN(strlen(s), 31);
         n = (u16)gus_vput(b, (u32)d->names_done);
         n = (u16)(n + gus_vput(b + n, len));

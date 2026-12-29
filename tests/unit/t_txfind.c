@@ -476,6 +476,45 @@ static void test_bounded(void)
     tx_free(t);
 }
 
+/* ---- a regular expression on bytes in memory ---- */
+
+static const char *in_bytes(const char *pattern, u16 flags, const char *s)
+{
+    static char buf[80], out[20];
+    TxRegex re;
+    const u8 *hit;
+    u16 len = 0, n = (u16)strlen(s);
+    int rc = tx_regex_init(&re, pattern, flags);
+
+    if (rc != GE_OK) {
+        gus_fmt(out, sizeof out, "error %d", rc);
+        return out;
+    }
+    gus_strlcpy(buf + 1, s, sizeof buf - 1);
+    buf[0] = 'x';
+    hit = tx_regex_find(&re, (u8 *)buf + 1, n, &len);
+    CHECK_STR(buf + 1, s);              /* as it was */
+    if (hit == NULL)
+        return "none";
+    gus_fmt(out, sizeof out, "%u+%u",
+            (unsigned)(hit - ((u8 *)buf + 1)), (unsigned)len);
+    return out;
+}
+
+static void test_bytes(void)
+{
+    CHECK_STR(in_bytes("b+", 0, "aabbb"), "2+3");
+    CHECK_STR(in_bytes("B+", 0, "aabbb"), "none");
+    CHECK_STR(in_bytes("B+", TXF_NOCASE, "aabbb"), "2+3");
+    CHECK_STR(in_bytes("^a", 0, "abca"), "0+1");
+    CHECK_STR(in_bytes("a$", 0, "abca"), "3+1");
+    CHECK_STR(in_bytes("cat", TXF_WORD, "concat cat"), "7+3");
+    CHECK_STR(in_bytes(".*", 0, "ab"), "0+2");
+    CHECK_STR(in_bytes("z*", 0, "ab"), "none");     /* only empty ones */
+    CHECK_STR(in_bytes("a", 0, ""), "none");
+    CHECK_STR(in_bytes("(", 0, "a"), "error -6");
+}
+
 int main(int argc, char **argv)
 {
     u32 used;
@@ -496,6 +535,7 @@ int main(int argc, char **argv)
     GT_RUN(test_brute);
     GT_RUN(test_slices);
     GT_RUN(test_bounded);
+    GT_RUN(test_bytes);
     CHECK_EQ(mem_used(), used);
     mem_shutdown();
     return GT_END();

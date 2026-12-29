@@ -25,14 +25,3 @@ dialog DLG_TEST_ALL "Every control" 60 18
   button ID_TEST_APPLY 30 14 10 "&Apply"
   button IDHELP        42 14 10 "&Help"
 end
-
-dialog DLG_TEST_EIGHT "Eight controls" 50 12
-  label  -             2 1 11 "Fi&nd what:"
-  edit   ID_EIGHT_TEXT 14 1 32 max=80
-  check  ID_EIGHT_CASE 2 3 20 "Match &case"
-  check  ID_EIGHT_WORD 2 4 20 "Whole &words"
-  radio  ID_EIGHT_DOWN 28 3 10 "&Down"
-  radio  ID_EIGHT_UP   28 4 10 "&Up"
-  button IDOK          12 8 10 "OK" default
-  button IDCANCEL      26 8 10 "Cancel"
-end

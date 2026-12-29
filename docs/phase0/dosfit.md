@@ -20,6 +20,62 @@ emu2 has nearly nothing below the program: DOS and its drivers take 2 KB. On
 a PC where they take the 70 KB of the specification's budget, about 260 KB
 are left for documents and heap; the budget asks for 218 KB.
 
+## Second pass: Calc, Cards, Notes and search
+
+The table above and the sections "Where the bytes were" to "Loads" are the
+first pass, with Write and Desk. With Calc, Cards, Notes, history, comments and the resources of
+all of them the program had grown to 296,530 bytes. The aim is 190 KB
+(194,560), so that the modules to come have room.
+
+| Step | Resident |
+|---|---:|
+| Before | 296,530 |
+| Resources in overlays, with a small copy in memory (`docs/formats/grc.md`) | 252,354 |
+| Buffers of gusdoc from gusmem while a document is open | 227,186 |
+| Hot functions of Calc and Cards in sections of their own | 185,922 |
+| Widths of the printer fonts in their section, three fonts copied | 183,986 |
+| Resources split into texts and menus | 184,306 |
+| Command functions of the windows resident | 185,170 |
+| Hot sections regrouped after traces of Enter and of switching | 187,170 |
+| Definitions in both halves of a module removed | 183,394 |
+| All else in this pass | 183,442 |
+
+The stack, not included, went from 16,384 to 10,240 bytes. The most a session of
+all modules used is 2,596 bytes. All unit tests pass on DOS with 6 KB of stack and
+stack checks. Recursion: the expression matcher and the formula evaluator have stacks of
+their own; only the pattern compiler, the commands of a dialog and nested macros
+(at most `DEPTH_MAX`) call themselves.
+
+### Halves
+
+`mk/ovl.hot` can name the functions of a module twice. Those after `caop:`
+are resident. Those after `caop_h:` go into a second object, `caop_h.obj`,
+which `mk/ovl.mk` treats as a module of its own. `mk/ovl.py` makes both from
+the one source: static functions and data that both need get global names,
+and the link fails if both define the same thing.
+
+So all that a key, an Enter or a repaint needs of Calc lies in four sections
+of 57,888 bytes, and that of Cards in one of 9,376. They stay in the area
+while the user works in the module. Resident, they would take 67 KB.
+
+### Loads
+
+`make smoke-dos` opens every module, then goes round Write, Calc and Cards
+three times and works in each. It fails when a step loads more than given
+here:
+
+| Step | Before this pass | Now | Limit |
+|---|---:|---:|---:|
+| Session in Write: type, find, print, file manager, leave | 87 | 97 | 100 |
+| Going to Write again | 26-28 | 2 | 20 |
+| Going to Calc again, two entries | 18-23 | 6 | 20 |
+| Going to Cards again | 22-24 | 13-16 | 20 |
+| More typing in Write, entries in Calc, cursor in Cards | not measured | 0 | 0 |
+
+Up to 8 of the loads on the way to Cards are Write's, which counts its pages
+in idle time after the edit. The session in Write loads more often than before because
+resources are overlays now; most of these sections are small.
+
 ## Where the bytes were
 
 The flat program, bytes of code and of far data (DGROUP not included):
@@ -145,7 +201,7 @@ is the slowest step.
    section moves. This departs from DR-13; unit tests still use `-zc`.
 4. Declare an extern constant in a header that its own file includes, so that
    all files agree on where it lies. The check reports a file that does not.
-5. A function that runs for a key, in an idle slice of normal typing or on the
+5. (Calc and Cards: `MODULE_h` in `mk/ovl.hot`, see Halves.) A function that runs for a key, in an idle slice of normal typing or on the
    tick belongs in a resident module or in `mk/ovl.hot`, with the functions it
    calls. Its file keeps its name in `mk/ovl.mk`.
 6. What an interrupt or DOS calls (`crit_error`) must be resident.
@@ -170,16 +226,14 @@ is the slowest step.
 
 ## If the budget breaks
 
-27 KB of resident space are free. In this order:
+41 KB of the budget and 11 KB of the aim are free. In this order:
 
-| Measure | Saves |
+| Measure | Saves (estimates) |
 |---|---:|
-| Static buffers of gusdoc from gusmem, for open documents only | up to 24.9 KB |
-| Resources read from a file, strings and menus cached | up to 25.6 KB, less the cache |
-| Stack of 8 KB, after more measurements | 8 KB |
-| Overlay area of 48 KB, at the price of more loads | 16 KB |
-| Tables of pr_metrics, txregex, txfind and wrsetup from gusmem | up to 8 KB |
+| Halves for the editor (edrows, edtext, edpaint: 25 KB of code), if Notes and Write can share the section | up to 15 KB |
+| Tables of txregex and txfind from gusmem; the search on the CMMC-68 gets slower | 4 KB |
+| Overlay area of 48 KB: Calc's four sections no longer fit | 16 KB, not advised |
+| Large static buffers of the kit and the text core (6 and 9 KB) | up to 8 KB |
 
-A separate GUSPRINT.EXE would save little: the print code is overlaid, and
-pr_metrics and pr_ps hold 3.4 KB of resident data. Dropping PDF (LT-15) saves
+A separate GUSPRINT.EXE would save little: the print code is overlaid. Dropping PDF (LT-15) saves
 2.6 KB on disk and nothing resident.

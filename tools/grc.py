@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """grc.py -- compiles the TUI resources (docs/formats/grc.md).
 
-    grc.py -o DIR FILE...       writes DIR/gusres.h, gusres.c and gus.hlp
+    grc.py -o DIR FILE...       writes DIR/gusres.h, gusres.c, gus.hlp and
+                                gr_NAME.c and gr_NAME_m.c for each NAME.grc
     grc.py --check FILE...      only reports errors
 
-FILE is a .grc resource file or a .txt help source. Files are compiled in
-alphabetical order. Output files are touched only when their contents
-change. The layout of the tables is documented in src/tui/tui_int.h.
+FILE is a .grc resource file or a .txt help source. The files of the kit are
+compiled first (KIT), then the others in alphabetical order, so that the kit's
+constants are the same whatever else there is. Output files are touched only
+when their contents change. The layout of the tables is documented in
+src/tui/tui_grc.h.
 """
 import argparse, os, re, sys
 
-POOL_BYTES = 32000          # per string pool, below the 32 KB object limit
-POOL_MAX = 4
+DATA_MAX = 32000            # bytes of a file, below the 32 KB object limit
+TEXT_MAX = 1000             # of a string: see RING in src/tui/tui_res.c
+KIT = ("core.grc", "dialogs.grc", "test.grc")
 HELP_TOPIC_MAX = 32000
 HELP_NAME_MAX = 31
 
@@ -119,29 +123,27 @@ def parse_key(name):
     return key | mods
 
 
-class Pools:
-    """Strings, each stored once, at even offsets. A reference is
-    pool << 14 | offset / 2; 0 is the empty string."""
+class Blob:
+    """A menu or dialog: big-endian words, then its texts. A text is given by
+    its place in the blob; 0 is the empty string."""
 
     def __init__(self):
-        self.pools = [bytearray(b"\0\0")]
-        self.refs = {"": 0}
+        self.words, self.texts = [], {}
 
-    def ref(self, s):
-        if s in self.refs:
-            return self.refs[s]
-        data = s.encode("ascii") + b"\0"
-        data += b"\0" * (len(data) & 1)
-        if len(self.pools[-1]) + len(data) > POOL_BYTES:
-            if len(self.pools) == POOL_MAX:
-                raise Error("more than %d KB of text"
-                            % (POOL_MAX * POOL_BYTES // 1000))
-            self.pools.append(bytearray())
-        pool = self.pools[-1]
-        r = (len(self.pools) - 1) << 14 | len(pool) >> 1
-        pool.extend(data)
-        self.refs[s] = r
-        return r
+    def ref(self, text):
+        """Stands for the text in words until the blob is complete."""
+        if text == "":
+            return 0
+        self.texts.setdefault(text, None)
+        return ("text", text)
+
+    def data(self):
+        body, at = b"", 2 * len(self.words)
+        for t in self.texts:
+            self.texts[t] = at + len(body)
+            body += t.encode("ascii") + b"\0"
+        return b"".join((self.texts[w[1]] if isinstance(w, tuple) else w)
+                        .to_bytes(2, "big") for w in self.words) + body
 
 
 class Compiler:
@@ -149,7 +151,7 @@ class Compiler:
         self.errors = []
         self.names = {"KC_GLOBAL": "predefined"}    # constant -> where
         self.names.update((n, "predefined") for n in PREDEFINED_IDS)
-        self.pools = Pools()
+        self.files = []         # (name, numbers of the first items) of .grc files
         self.commands = []      # (name, title, help, arg)
         self.cmd_no = {}
         self.contexts = ["KC_GLOBAL"]
@@ -214,9 +216,20 @@ class Compiler:
         return self.cmd_no[name]
 
     # ---- .grc files ----
+    def firsts(self):
+        """Numbers of the next string, command, menu, dialog and context."""
+        return [len(self.strings) + 1, len(self.commands) + 1, len(self.menus) + 1,
+                len(self.dialogs) + 1, len(self.contexts)]
+
     def read_grc(self, path):
         with open(path, "rb") as f:
             lines = f.read().split(b"\n")
+        name = os.path.splitext(os.path.basename(path))[0]
+        self.where = (path, 1)
+        if not re.match(r"[a-z][a-z0-9_]*$", name) or \
+                any(name == f[0] for f in self.files):
+            self.error("the name of the file is not one for C, or there are two")
+        self.files.append((name, self.firsts()))
         self.block = None
         opened = None
         for n, raw in enumerate(lines, 1):
@@ -273,7 +286,10 @@ class Compiler:
     def top_string(self, t):
         self.count(t, 3, 3, 'string STR_NAME "text"')
         self.define(self.want_name(t[1], "STR_"))
-        self.strings.append((t[1], self.want_str(t[2], "the text")))
+        text = self.want_str(t[2], "the text")
+        if len(text) > TEXT_MAX:
+            raise Error("the text is longer than %d characters" % TEXT_MAX)
+        self.strings.append((t[1], text))
 
     # ---- key maps ----
     def top_keymap(self, t):
@@ -387,21 +403,27 @@ class Compiler:
         else:
             raise Error("unknown menu line '%s'" % t[0])
 
-    def menu_words(self, out, popup):
-        """Appends a popup to out and returns its offset."""
+    def popup_words(self, blob, popup):
+        """Appends a popup to the blob and returns its place."""
         rows = []
         for it in popup:
             if it[0] == "separator":
                 rows += [0, 0, 0]
             elif it[0] == "item":
-                rows += [self.pools.ref(it[1]), self.resolve(it[2]),
-                         self.pools.ref(it[3])]
+                rows += [blob.ref(it[1]), self.resolve(it[2]), blob.ref(it[3])]
             else:
-                rows += [self.pools.ref(it[1]), 0,
-                         self.menu_words(out, it[2])]
-        at = len(out)
-        out += [len(popup)] + rows
+                rows += [blob.ref(it[1]), 0, self.popup_words(blob, it[2])]
+        at = 2 * len(blob.words)
+        blob.words += [len(popup)] + rows
         return at
+
+    def menu_blob(self, popups):
+        blob = Blob()
+        blob.words = [len(popups)] + 2 * len(popups) * [0]
+        for i, p in enumerate(popups):
+            blob.words[1 + 2 * i] = blob.ref(p[1])
+            blob.words[2 + 2 * i] = self.popup_words(blob, p[2])
+        return blob.data()
 
     # ---- dialogs ----
     def top_dialog(self, t):
@@ -568,73 +590,64 @@ class Compiler:
         return head + index + body
 
     # ---- output ----
-    def tables(self):
-        """All tables: a list of (C type, name, values), and the maps."""
-        ref = self.pools.ref
+    @staticmethod
+    def dialog_blob(dlg):
+        _, title, w, h, controls = dlg
+        blob = Blob()
+        blob.words += [blob.ref(title), w << 8 | h, len(controls)]
+        for kind, no, x, y, cw, ch, flags, limit, label in controls:
+            blob.words += [kind << 8 | flags, no, x << 8 | y, cw << 8 | ch,
+                           limit, blob.ref(label)]
+        return blob.data()
+
+    def items(self, lo, hi):
+        """The data of the items numbered lo[kind] .. hi[kind] - 1: those of
+        gr_NAME.c and those of gr_NAME_m.c."""
+        def z(text):
+            return text.encode("ascii") + b"\0"
+
+        texts = [z(t) for _, t in self.strings[lo[0] - 1:hi[0] - 1]]
+        texts += [z(c) for c in self.contexts[lo[4]:hi[4]]]
         out = []
-        cmds = []
-        for name, title, help_line, _ in self.commands:
-            cmds += [ref(name), ref(title), ref(help_line)]
-        byname = sorted(range(len(self.commands)),
-                        key=lambda i: self.commands[i][0])
-        out.append(("u16", "gr_cmds", cmds))
-        out.append(("u16", "gr_cmd_sorted", [i + 1 for i in byname]))
-        out.append(("u8", "gr_cmd_arg", [c[3] for c in self.commands]))
-        out.append(("u16", "gr_contexts", [ref(c) for c in self.contexts]))
-        out.append(("u16", "gr_strings", [ref(s) for _, s in self.strings]))
+        for name, title, help_line, arg in self.commands[lo[1] - 1:hi[1] - 1]:
+            out += [z(name), z(title), z(help_line), b"1\0" if arg else b"\0"]
+        out += [self.menu_blob(m[1]) for m in self.menus[lo[2] - 1:hi[2] - 1]]
+        out += [self.dialog_blob(d) for d in self.dialogs[lo[3] - 1:hi[3] - 1]]
+        return texts, out
 
-        words, starts = [], []
-        for _, popups in self.menus:
-            tops = []
-            for p in popups:
-                tops += [ref(p[1]), self.menu_words(words, p[2])]
-            starts.append(len(words))
-            words += [len(popups)] + tops
-        out.append(("u16", "gr_menus", starts))
-        out.append(("u16", "gr_menu_data", words))
-
-        words, starts = [], []
-        for _, title, w, h, controls in self.dialogs:
-            starts.append(len(words))
-            words += [ref(title), w << 8 | h, len(controls)]
-            for kind, no, x, y, cw, ch, flags, limit, label in controls:
-                words += [kind << 8 | flags, no, x << 8 | y, cw << 8 | ch,
-                          limit, ref(label)]
-        out.append(("u16", "gr_dlgs", starts))
-        out.append(("u16", "gr_dlg_data", words))
-
-        maps, args = [], []
-        for i, m in enumerate(self.maps):
+    def tables(self):
+        """All of the output that needs checking."""
+        self.last = self.firsts()
+        ends = [f[1] for f in self.files[1:]] + [self.last]
+        self.data = []          # (file name, items)
+        for (name, lo), hi in zip(self.files, ends):
+            for end, its in zip(("", "_m"), self.items(lo, hi)):
+                if sum(len(d) + (len(d) & 1) for d in its) > DATA_MAX:
+                    self.error("more than %d bytes of resources" % DATA_MAX,
+                               (name + ".grc", 1))
+                self.data.append((name + end, its))
+        self.key_maps, self.key_args = [], []
+        for m in self.maps:
             rows = self.finish_map(m)
             order = sorted(range(len(rows)), key=lambda r: rows[r][:2])
-            ents, ctx = [], []
-            for c in range(len(self.contexts) + 1):
-                ctx.append(sum(1 for r in rows if r[0] < c))
+            ents = []
+            ctx = [sum(1 for r in rows if r[0] < c)
+                   for c in range(len(self.contexts) + 1)]
             for r in order:
                 _, key, cmd, arg = rows[r]
                 if arg:
-                    if [cmd, ref(arg)] not in args:
-                        args.append([cmd, ref(arg)])
-                    cmd = 0x8000 | args.index([cmd, ref(arg)])
+                    if (cmd, arg) not in self.key_args:
+                        self.key_args.append((cmd, arg))
+                    cmd = 0x8000 | self.key_args.index((cmd, arg))
                 ents += [key, cmd]
             pos = dict((r, k) for k, r in enumerate(order))
             pref = [pos[r] for r in
                     sorted(range(len(rows)), key=lambda r: (rows[r][2], r))]
-            out.append(("u16", "gr_map%d_ctx" % i, ctx))
-            out.append(("u16", "gr_map%d_ents" % i, ents))
-            out.append(("u16", "gr_map%d_pref" % i, pref))
-            maps.append((m["name"], ref(m["name"]), len(rows)))
-        out.append(("u16", "gr_key_args", [v for a in args or [[0, 0]]
-                                            for v in a]))
-        for i in range(POOL_MAX):
-            pool = self.pools.pools[i] if i < len(self.pools.pools) else b""
-            out.append(("u8", "gr_text%d" % i, list(pool)))
-        for _, name, values in out:
-            if len(values) * 2 > 32000 and not name.startswith("gr_text"):
-                self.error("table %s is too large" % name)
-        return out, maps
+            if len(m["name"]) > 7:
+                self.error("the name of a key map has more than 7 letters", m["where"])
+            self.key_maps.append((m["name"], len(rows), ctx + ents + pref))
 
-    def header(self, tables, maps):
+    def header(self):
         out = ["/* gusres.h -- generated by tools/grc.py from res/. */",
                "#ifndef GUSRES_H", "#define GUSRES_H", "",
                '#include "gus.h"', ""]
@@ -651,44 +664,74 @@ class Compiler:
         group("menus", [(m[0], i) for i, m in enumerate(self.menus, 1)])
         group("dialogs", [(d[0], i) for i, d in enumerate(self.dialogs, 1)])
         group("control ids", list(self.ids.items()))
-        group("table sizes, for src/tui/tui_res.c and tui_keys.c",
-              [("GR_NCMD", len(self.commands)),
-               ("GR_NCONTEXT", len(self.contexts)),
-               ("GR_NSTRING", len(self.strings)),
-               ("GR_NMENU", len(self.menus)), ("GR_NDLG", len(self.dialogs)),
-               ("GR_NMAP", len(maps))])
-        out += ["/* A key map: see tui_int.h. */", "typedef struct GrMap {",
-                "    u16 name;", "    u16 n;", "    const u16 *ctx;",
-                "    const u16 *ents;", "    const u16 *pref;", "} GrMap;",
-                "", "extern const GrMap gr_maps[GR_NMAP];"]
-        for ctype, name, values in tables:
-            if not name.startswith("gr_map"):
-                out.append("extern const %s %s[%d];"
-                           % (ctype, name, max(1, len(values))))
-        out += ["", "#endif", ""]
-        return "\n".join(out)
+        return "\n".join(out + ["#endif", ""])
 
-    def source(self, tables, maps):
+    @staticmethod
+    def array(kind, name, values):
+        out = ["", "%s %s[%d] = {" % (kind, name, len(values))]
+        u = "U" if "u16" in kind else ""
+        for i in range(0, len(values), 12):
+            out.append("    " + ", ".join("%d%s" % (v, u) for v in values[i:i + 12]) +
+                       ("," if i + 12 < len(values) else ""))
+        return out + ["};"]
+
+    def source(self):
+        """gusres.c: what stays in memory, and the key maps."""
         out = ["/* gusres.c -- generated by tools/grc.py from res/. */",
-               '#include "gus.h"', '#include "gusres.h"']
-        for ctype, name, values in tables:
-            static = "static " if name.startswith("gr_map") else ""
-            out += ["", "%sconst %s %s[%d] = {"
-                    % (static, ctype, name, max(1, len(values)))]
-            values = values or [0]
-            for i in range(0, len(values), 12):
-                out.append("    " + ", ".join(
-                    "%dU" % v if ctype == "u16" else "%d" % v
-                    for v in values[i:i + 12]) +
-                    ("," if i + 12 < len(values) else ""))
-            out.append("};")
-        out += ["", "const GrMap gr_maps[GR_NMAP] = {"]
-        for i, (_, ref, n) in enumerate(maps):
-            out.append("    { %dU, %d, gr_map%d_ctx, gr_map%d_ents, "
-                       "gr_map%d_pref }%s"
-                       % (ref, n, i, i, i, "," if i + 1 < len(maps) else ""))
-        out += ["};", ""]
-        return "\n".join(out)
+               '#include "gus.h"', '#include "tui_grc.h"', ""]
+        for name, _ in self.data:
+            out.append("extern const u8 *gr_%s(u16 item, u8 *to, u16 *len);" % name)
+        out += ["", "const GrFile GR_FAR gr_files[] = {"]
+        for name, first in self.files:
+            out.append("    { { gr_%s, gr_%s_m }, { %s } }," % (
+                name, name, ", ".join(map(str, first))))
+        out += ["    { { 0, 0 }, { %s } }" % ", ".join(map(str, self.last)), "};",
+                "const u16 gr_nfile = %d;" % len(self.files)]
+        byname = sorted(range(len(self.commands)), key=lambda i: self.commands[i][0])
+        out += self.array("const u16 GR_FAR", "gr_cmd_sorted", [i + 1 for i in byname] or [0])
+        out += ["", "const GrMap GR_FAR gr_maps[] = {"]
+        out += ['    { "%s", %d }%s' % (name, n, "," if i + 1 < len(self.key_maps) else "")
+                for i, (name, n, _) in enumerate(self.key_maps)]
+        out += ["};", "const u16 gr_nmap = %d;" % len(self.key_maps)]
+        args, text = [], b"\0"
+        for cmd, arg in self.key_args or [(0, "")]:
+            args += [cmd, len(text)]
+            text += arg.encode("ascii") + b"\0"
+        out += self.array("const u16 GR_FAR", "gr_key_args", args)
+        out += self.array("const u8 GR_FAR", "gr_key_text", list(text))
+        return "\n".join(out + [""])
+
+    def maps_source(self):
+        """gr_maps.c: the key maps, one after the other."""
+        words, at = [], []
+        for _, _, w in self.key_maps:
+            at.append(len(words))
+            words += w
+        at.append(len(words))
+        return "\n".join(
+            ["/* gr_maps.c -- generated by tools/grc.py from res/. */",
+             '#include "gus.h"', '#include "tui_grc.h"'] +
+            self.array("static const u16 GR_CODE", "start", at) +
+            self.array("static const u16 GR_CODE", "data", words) +
+            ["", "const u16 *gr_map(u16 map, u16 *to)", "{",
+             "    GR_WORDS(to, data, start[map], start[map + 1]);", "}", ""])
+
+    def file_source(self, name, items):
+        """gr_NAME.c or gr_NAME_m.c: items of a file."""
+        start, data = [], b""
+        for d in items:
+            start.append(len(data))
+            data += d + b"\0" * (len(d) & 1)
+        start.append(len(data))
+        return "\n".join(
+            ["/* gr_%s.c -- generated by tools/grc.py from res/%s.grc. */" % (
+                name, name[:-2] if name.endswith("_m") else name),
+             '#include "gus.h"', '#include "tui_grc.h"', "",
+             "const u8 *gr_%s(u16 item, u8 *to, u16 *len);" % name] +
+            self.array("static const u16 GR_CODE", "start", start) +
+            self.array("static const u8 GR_CODE", "data", list(data) or [0]) +
+            ["", "const u8 *gr_%s(u16 item, u8 *to, u16 *len)" % name, "{",
+             "    GR_BYTES(to, len, data, start[item], start[item + 1]);", "}", ""])
 
 
 def write_changed(path, data):
@@ -713,9 +756,9 @@ def main():
         ap.error("-o DIR or --check is needed")
 
     c = Compiler()
-    # core.grc has the key maps the others add to.
-    for path in sorted(a.files, key=lambda p: (os.path.basename(p) != "core.grc",
-                                               os.path.basename(p), p)):
+    for path in sorted(a.files, key=lambda p: (
+            KIT.index(os.path.basename(p)) if os.path.basename(p) in KIT else len(KIT),
+            os.path.basename(p), p)):
         try:
             if path.endswith(".grc"):
                 c.read_grc(path)
@@ -728,7 +771,7 @@ def main():
     if not c.maps and not c.errors:
         c.error("no key map is defined", (a.files[0], 0))
     try:
-        tables, maps = c.tables()
+        c.tables()
         hlp = c.help_file()
     except Error as e:
         c.error(str(e))
@@ -738,10 +781,12 @@ def main():
         return 1
     if not a.check:
         os.makedirs(a.out, exist_ok=True)
-        for name, data in (("gusres.h", c.header(tables, maps).encode()),
-                           ("gusres.c", c.source(tables, maps).encode()),
-                           ("gus.hlp", hlp)):
-            write_changed(os.path.join(a.out, name), data)
+        out = [("gusres.h", c.header()), ("gusres.c", c.source()),
+               ("gr_maps.c", c.maps_source())]
+        out += [("gr_%s.c" % n, c.file_source(n, d)) for n, d in c.data]
+        for name, text in out:
+            write_changed(os.path.join(a.out, name), text.encode())
+        write_changed(os.path.join(a.out, "gus.hlp"), hlp)
     return 0
 
 

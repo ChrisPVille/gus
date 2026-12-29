@@ -367,6 +367,19 @@ void tx_find_start(TxFind *f, u32 from);
  * (call again to continue). */
 int tx_find_next(TxFind *f, const TxStore *t, u32 budget);
 
+/* A regular expression for any bytes in memory, not only a TxStore. flags:
+ * TXF_NOCASE and TXF_WORD. The result is that of tx_find_init. */
+typedef struct TxRegex {
+    u8 code[250];
+    u8 any;                 /* a match can start with any byte */
+    u8 flags;
+    u8 first[256];          /* else: 1 for those it can start with */
+} TxRegex;
+int tx_regex_init(TxRegex *r, const char *pattern, u16 flags);
+/* The first match of at least one byte in p[0..n), or NULL. p[n] must be
+ * writable: a paragraph mark stands there meanwhile. */
+const u8 *tx_regex_find(const TxRegex *r, u8 *p, u16 n, u16 *len);
+
 /* ================= comparing (SY-6) =================
  * A difference: the characters [a, a + an) of one text stand where the other
  * has [b, b + bn). What lies between two differences is the same in both,

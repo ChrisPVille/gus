@@ -62,7 +62,21 @@ static u32 type_get_rev(void *model)
     return rev;
 }
 
+/* The styles of a document that are not built in. */
+static const char *style_get(void *model, int i)
+{
+    return tx_style_name((const TxDoc *)model, TXS_USER + i);
+}
+
+static int style_set(void *model, int i, const char *name)
+{
+    return tx_style_renumber((TxDoc *)model, TXS_USER + i, name);
+}
+
+static const DocNames style_names = { style_get, style_set };
+
 const DocType ed_doctype_write = {
     "write", "gw", type_create, type_load, type_save, type_destroy,
-    type_complete, type_apply, tx_op_invert, type_set_rev, type_get_rev
+    type_complete, type_apply, tx_op_invert, type_set_rev, type_get_rev,
+    &style_names, tx_op_join
 };

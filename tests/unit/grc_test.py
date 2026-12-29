@@ -129,18 +129,33 @@ def main():
     want = [[F1, 1, F1 + 1, 1, F1 + 2, 1, F1 + 4, 1, F1 + 3, 1],
             [F1, 1, F1 + 1, 2, F1 + 2, 1, F1 + 4, 2, F1 + 3, 1]]
     if rc == 0:
-        with open("maps/gusres.c") as f:
-            src = f.read()
-        got = [[int(v) for v in re.findall(r"(\d+)U", m)] for m in
-               re.findall(r"gr_map\d_ents\[\d+\] = \{(.*?)\}", src, re.S)]
+        with open("maps/gr_maps.c") as f:
+            start, data = [[int(v) for v in re.findall(r"(\d+)U", m)] for m in
+                           re.findall(r"\[\d+\] = \{(.*?)\}", f.read(), re.S)]
+        # Behind the ranges of two contexts, before the order of the commands.
+        got = [data[at + 3:at + 3 + 10] for at in start[:-1]]
         check(got == want, "bindings %r" % got)
     os.replace("k0.grc", "ok.grc")
+
+    # The constants of the kit do not depend on what the modules define: its
+    # tests are linked with other resources than the library was compiled for.
+    res = [os.path.join(TOP, "res", f) for f in os.listdir(os.path.join(TOP, "res"))
+           if f.endswith(".grc") and f != "test.grc"]
+    kit = [os.path.join(TOP, "res", f) for f in ("core.grc", "dialogs.grc")]
+    const = []
+    for name, some in (("kit", kit), ("all", res)):
+        rc, err = grc("-o", name, *some)
+        check(rc == 0, "compiling res/: " + err)
+        with open(name + "/gusres.h") as f:
+            const.append(dict(re.findall(r"^#define (\w+) (\d+)$", f.read(), re.M)))
+    check(len(const[0]) > 100 and const[0].items() <= const[1].items(),
+          "constants of the kit change with other files")
 
     os.utime("out/gusres.h", (1, 1))
     grc("-o", "out", *files)
     check(os.stat("out/gusres.h").st_mtime == 1, "unchanged file rewritten")
     print("%s grc_test.py (%d cases)" % ("FAIL" if fails else "PASS",
-                                         len(ERRORS) + len(HELP_ERRORS) + 6))
+                                         len(ERRORS) + len(HELP_ERRORS) + 9))
     return 1 if fails else 0
 
 

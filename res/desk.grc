@@ -139,6 +139,10 @@ string STR_HOME_MAIL "Mail"
 string STR_HOME_NONE "(none)"
 string STR_HOME_FILES "Files"
 string STR_HOME_SETTINGS "Settings"
+string STR_FPU_ALL "FPU card: found, also\ndoes SIN, LN, powers"
+string STR_FPU_BASIC "FPU card: found, not\nfor SIN, LN, powers"
+string STR_FPU_NONE "FPU card: none"
+string STR_FPU_OFF "FPU card: turned off"
 string STR_HOME_HINT "~%s~ Menu  ~%s~ Help  ~Arrows~ choose  ~Enter~ opens"
 
 # ---- strings: launcher ----
@@ -366,6 +370,7 @@ dialog DLG_SETTINGS "Settings" 62 18
   combo  ID_SET_THEME  20  2 14
   label  -              3  3 16 "&Key map:"
   combo  ID_SET_KEYS   20  3 14
+  text   ID_SET_FPU    36  2 21 2 "                                           "
   group  -              1  5 58 5 "Printing"
   label  -              3  6 16 "&Printer:"
   edit   ID_SET_QUEUE  20  6 36 max=60

@@ -43,7 +43,8 @@ struct TuiDlg {
     TuiDlgProc proc;
     void *ctx;
     TuiWin *win;            /* NULL while not shown */
-    const char *title;
+    char title[TW_TITLE_MAX];
+    void *res;              /* the resource it was made from, or NULL */
     int (*idle)(void *ctx); /* background work, like a window's */
     int result;
     u8 w, h;                /* outer size */
@@ -61,12 +62,12 @@ struct TuiDlg {
 
 /* ---- tui_dlg.c ---- */
 /* tui_dlg_create() for a dialog made at run time: rd has the title, the outer
- * size and the count, ctl the controls. The title and the labels must stay
- * while the dialog does. */
+ * size and the count, ctl the controls. All is copied. */
 TuiDlg *tui_dlg_build(const ResDlg *rd, const ResCtl *ctl, TuiDlgProc proc,
                       void *ctx);
 int tui_dlg_index(const TuiDlg *d, int id);     /* -1 if unknown */
-/* Before showing: outer size; place of a control, w = 0 hides it. */
+/* Before showing: title (copied); outer size; place of a control, w = 0 hides it. */
+void tui_dlg_title(TuiDlg *d, const char *title);
 void tui_dlg_size(TuiDlg *d, int w, int h);
 void tui_dlg_place(TuiDlg *d, int id, int x, int y, int w, int h);
 /* Shows a text without copying it. */
@@ -78,6 +79,8 @@ void tui_dlg_link(TuiDlg *d, int list_id);
 /* tui_dlg_list for rows that differ only from `from` on; selects the
  * first. */
 void tui_dlg_list_from(TuiDlg *d, int id, u16 count, u16 from);
+/* The list has more rows behind those it had; the selection stays. */
+void tui_dlg_list_more(TuiDlg *d, int id, u16 count);
 /* Opens the window; a passive one never gets the focus. 0 = no memory. */
 int tui_dlg_show(TuiDlg *d, int passive);
 void tui_dlg_hide(TuiDlg *d);
@@ -114,6 +117,10 @@ void tui_ctl_drop_open(TuiDlg *d, int i);
 void tui_ctl_drop_close(TuiDlg *d, int accept);
 void tui_ctl_drop_key(TuiDlg *d, u16 key);
 void tui_ctl_drop_mouse(TuiDlg *d, const ScrEvent *ev);
+
+/* ---- tui_pal.c ---- */
+/* Commands looked at in one slice; the tests take fewer. */
+extern u16 tui_pal_slice;
 
 /* ---- tui_std.c ---- */
 /* Length of the first line of s when wrapped to width cells; *next is where

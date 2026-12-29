@@ -17,7 +17,7 @@
  *     static const DocType type = { "cards", "grf", create, load,
  *                                   REC_TYPE_REST };
  *
- * and opens files with rec_open(). Windows show a RecView of the set. Views
+ * and opens files with doc_open(). Windows show a RecView of the set. Views
  * follow every change by themselves, whoever makes it (a window, undo, a
  * remote author), and tell their window through one callback; no DocListener
  * is needed for them.
@@ -180,13 +180,11 @@ int rec_type_apply(void *model, const u8 *op, u16 n);
 int rec_type_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
 void rec_type_set_rev(void *model, u32 rev);
 u32 rec_type_get_rev(void *model);
+extern const DocNames rec_type_names;
 #define REC_TYPE_REST rec_type_save, rec_type_destroy, rec_type_complete, \
-    rec_type_apply, rec_type_invert, rec_type_set_rev, rec_type_get_rev
+    rec_type_apply, rec_type_invert, rec_type_set_rev, rec_type_get_rev, \
+    &rec_type_names, NULL
 
-/* doc_open() for a type made as above: use it instead, recovery needs what it
- * registers. type must stay. */
-int rec_open(Doc **out, const DocType *type, const char *path, int flags,
-             DocOpenInfo *info);
 RecSet *rec_of(Doc *d);
 /* The name after %schema in a file, to find the module for it. */
 int rec_file_schema(const char *path, char *buf, u16 size);

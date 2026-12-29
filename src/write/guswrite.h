@@ -7,4 +7,9 @@
 /* For the module table in src/main/main.c. */
 extern const GusModule write_module;
 
+/* Asks how to print the .gw file at path, as Write's Print command does, and
+ * prints it in the background. GE_OK too when the user does not want to; an
+ * error, which the user has not seen, if the file cannot be opened. */
+int wr_print_file(const char *path);
+
 #endif

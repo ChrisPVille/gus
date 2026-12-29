@@ -100,7 +100,7 @@ static void make(const char *path)
     IoWr w;
     OsFile f;
 
-    must(rec_open(&d, &cd_type, path, DOC_CREATE, NULL), "create");
+    must(doc_open(&d, &cd_type, path, DOC_CREATE, NULL), "create");
     must(doc_save(d), "save the empty book");
     doc_close(d);
     f = os_open(path, OS_WR | OS_CREATE | OS_APPEND);
@@ -120,7 +120,7 @@ static void make(const char *path)
     must(io_flush(&w), "write");
     os_close(f);
     /* Saved once by Cards, it is in order. */
-    must(rec_open(&d, &cd_type, path, 0, NULL), "open");
+    must(doc_open(&d, &cd_type, path, 0, NULL), "open");
     cd_map(&m, rec_of(d));
     must(rec_draft_new(&r, rec_of(d), rec_find(rec_of(d), 1)), "draft");
     must(rec_draft_set(r, m.f[CF_TITLE], "Boss"), "set");
@@ -214,7 +214,7 @@ static void stages(void)
     }
     os_close(f);
     t0 = os_ticks();
-    must(rec_open(&d, &cd_type, "bench.grf", 0, &info), "open");
+    must(doc_open(&d, &cd_type, "bench.grf", 0, &info), "open");
     say("  rec_open", os_ticks() - t0, 1, 0);
     t0 = os_ticks();
     must(rec_view_new(&v, rec_of(d), NULL), "view");

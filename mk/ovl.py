@@ -14,6 +14,9 @@ build    Compiles SOURCE. If mk/ovl.hot names functions of it, the compiler
          two functions of a file are passed together, and the other function
          then gets a wild address. Such a file is compiled again, with a
          table of those functions: a pointer in data always makes a vector.
+         Functions that mk/ovl.hot lists for MODULE_h are compiled into an
+         object of their own, OBJ with _h, which is another module for the
+         sections of mk/ovl.mk.
 link     Prints the wlink directives of the sections.
 check    Looks for pointers that go past the vectors, and for near references
          to data that is not in DGROUP: files that do not agree on where an
@@ -135,11 +138,11 @@ def hot_list(module):
             return set(names.replace("\\", " ").split())
     return set()
 
-def split(source, module, hot):
+def split(text, source, module, hot):
     """The source with its hot functions in a segment of the class HOTCODE,
     which the link leaves out of the overlays (mk/dos.lnk). Static ones
     become public under a name of their own, because link() must name them."""
-    lines, i, left = open(source).read().split("\n"), 0, set(hot)
+    lines, i, left = text.split("\n"), 0, set(hot)
     out = []
     for h in sorted(hot):
         for k, s in enumerate(lines):
@@ -166,21 +169,99 @@ def split(source, module, hot):
         sys.exit("ovl: mk/ovl.hot: %s has no function %s" % (source, ", ".join(sorted(left))))
     return "\n".join(out)
 
-def build(obj, source, copy, cc):
-    module = os.path.splitext(os.path.basename(source))[0]
-    hot = hot_list(module)
-    text = split(source, module, hot) if hot else '#include "%s"\n' % os.path.abspath(source)
+def bare(s):
+    """A declaration with blanks for all in brackets, comments,
+    literals and initializers: same length, so that places in it are those in s."""
+    s = re.sub(r"/\*.*?\*/|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'",
+               lambda m: " " * len(m.group(0)), s, flags=re.S)
+    out, depth, init = "", 0, False
+    for c in s:
+        depth -= c in ")}]"
+        if depth == 0 and c in ",;":
+            init = False
+        out += c if depth == 0 and not init else " "
+        init = init or depth == 0 and c == "="
+        depth += c in "({["
+    return out
 
-    def run(path):
-        return subprocess.call(cc + ["-fo=" + obj, path])
+def halves(source, module, part):
+    """Two sources from one, for a module with functions in two sections: the
+    first has all but the functions in `part`, the second these. Statics get
+    public names; the variables are defined in the first."""
+    lines = open(source).read().split("\n")
+    first, second, names, left = [], [], [], set(part)
+    i, comment = 0, False
+    while i < len(lines):
+        n = 1
+        if comment or not re.match(r"[A-Za-z_]", lines[i]) or \
+           re.match(r"(typedef|extern|enum|struct \w+ \{|union \w+ \{)", lines[i]):
+            if not comment and re.match(r"(typedef|enum|struct|union)\b.*\{[^}]*$", lines[i]):
+                while not lines[i + n - 1].startswith("}"):
+                    n += 1
+            text = lines[i:i + n]
+            for s in text:
+                k = s.rfind("/*")
+                comment = k > s.rfind("*/") if k >= 0 or "*/" in s else comment
+            first += text
+            second += text
+            i += n
+            continue
+        # A function, or a declaration to its semicolon.
+        while True:
+            text = "\n".join(lines[i:i + n])
+            flat = bare(text)
+            if ";" in flat and flat.rstrip().endswith(";"):
+                body = None
+                break
+            if lines[i + n - 1] == "}":
+                body = text
+                break
+            n += 1
+        if text.startswith("static "):
+            own, text, flat = True, text[7:], flat[7:]
+        else:
+            own = False
+        gap = "\n" * (n - 1)
+        if body is not None:
+            head = text[:text.index("\n{")]
+            name = re.search(r"(\w+)\s*\(", head).group(1)
+            proto = head + ";" + "\n" * (text.count("\n") - head.count("\n"))
+            first.append(proto if name in part else text)
+            second.append(text if name in part else proto)
+            left.discard(name)
+            found = [name]
+        elif re.search(r"\w\s*\(", text[:len(flat.split("=")[0])]) and "(*" not in text:
+            first.append(text)
+            second.append(text)
+            found = [re.search(r"(\w+)\s*\(", text).group(1)]
+        else:
+            first.append(text)
+            keep, at, flat = "", 0, flat
+            # Without the initializers.
+            for m in re.finditer(r"[^,;]*[,;]", flat):
+                piece = text[m.start():m.end()]
+                eq = flat.find("=", m.start(), m.end())
+                keep += piece if eq < 0 else text[m.start():eq].rstrip() + piece[-1]
+            second.append("extern " + keep + "\n" * (text.count("\n") - keep.count("\n")))
+            found = [re.findall(r"\w+", d)[-1] for d in re.split("[,;]", flat.rstrip()[:-1])]
+        if own:
+            names += found
+        i += n
+    if left:
+        sys.exit("ovl: mk/ovl.hot: %s has no function %s" % (source, ", ".join(sorted(left))))
+    head = "".join("#define %s own_%s_%s\n" % (s, module, s) for s in sorted(set(names)))
+    line = '#line 1 "%s"\n' % source
+    return head + line + "\n".join(first), head + line + "\n".join(second)
 
-    def run_copy():
+def compile(obj, copy, text, module, cc):
+    """Compiles a changed source, twice if functions need a table."""
+    def run():
         os.makedirs(os.path.dirname(copy), exist_ok=True)
         with open(copy, "w") as f:
             f.write(text)
-        return run(copy)
+        return subprocess.call(cc + ["-fo=" + obj, copy])
 
-    rc = run_copy() if hot else run(source)
+    rc = run()
     if rc:
         return rc
     fix = fixups(obj)
@@ -191,10 +272,33 @@ def build(obj, source, copy, cc):
         return 0
     text += ("\ntypedef void (*OvlFn)(void);\nextern const OvlFn %s_vectors[];\n"
              "const OvlFn %s_vectors[] = {\n    %s\n};\n" % (
-                 module, module, ",\n    ".join("(OvlFn)" + s[:-1] for s in sorted(lone))))
-    return run_copy()
+                 module, module, ",\n    ".join("(OvlFn)" + re.sub("^(own|hot)_%s_" % module, "", s[:-1])
+                                               for s in sorted(lone))))
+    return run()
+
+def build(obj, source, copy, cc):
+    module = os.path.splitext(os.path.basename(source))[0]
+    hot, part = hot_list(module), hot_list(module + "_h")
+    if not part:
+        text = split(open(source).read(), source, module, hot) if hot else \
+            '#include "%s"\n' % os.path.abspath(source)
+        return compile(obj, copy, text, module, cc)
+    first, second = halves(source, module, part)
+    if hot:
+        first = split(first, source, module, hot)
+    return compile(obj, copy, first, module, cc) or \
+        compile(half_of(obj), copy[:-2] + "_h.c", second, module + "_h", cc)
+
+def half_of(obj):
+    return obj[:-4] + "_h.obj"
+
+def with_halves(objs):
+    """All objects made of these sources."""
+    return [o for obj in objs for o in (obj, half_of(obj))
+            if o == obj or hot_list(os.path.basename(obj)[:-4] + "_h")]
 
 def link(sections, objs):
+    objs = with_halves(objs)
     where = {os.path.splitext(os.path.basename(o))[0]: o for o in objs}
     # The linker counts resident code of an overlaid file as a section of its
     # own, and a vector to it would load that again, over the live data.
@@ -289,13 +393,23 @@ class Image:
 
     def loads(self, log):
         """The names of the sections loaded, in order."""
+        return self.loads_in(open(log, errors="replace").read())
+
+    def loads_in(self, text):
         at = {s[6]: n for s, n in zip(self.sections, self.names) if not s[0] & DATA}
-        seeks = re.findall(r"lseek-00 pos = (\d+)", open(log, errors="replace").read())
+        seeks = re.findall(r"lseek-00 pos = (\d+)", text)
         return [at[int(p)] for p in seeks if int(p) in at]
+
+def twice(objs):
+    """Symbols that both halves of a module define."""
+    for o in objs:
+        if len(with_halves([o])) > 1:
+            for s in sorted({s for s, _ in publics(o)} & {s for s, _ in publics(half_of(o))}):
+                yield "%s and its half both define %s" % (os.path.basename(o), s)
 
 def check(exe, mapfile, objs):
     i = Image(exe, mapfile)
-    bad = list(i.stray()) + list(i.wrong_near(objs))
+    bad = list(i.stray()) + list(i.wrong_near(with_halves(objs))) + list(twice(objs))
     for b in bad:
         print("ovl: " + b)
     i.sizes()

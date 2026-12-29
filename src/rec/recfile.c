@@ -523,14 +523,7 @@ static int set_name(void *model, int i, const char *name)
     return rc == GE_OK ? rec_head_parse(s) : rc;
 }
 
-int rec_open(Doc **out, const DocType *type, const char *path, int flags,
-             DocOpenInfo *info)
-{
-    static const DocNames names = { get_name, set_name };
-
-    doc_type_names(type->name, &names);
-    return doc_open(out, type, path, flags, info);
-}
+const DocNames rec_type_names = { get_name, set_name };
 
 int rec_file_schema(const char *path, char *buf, u16 size)
 {

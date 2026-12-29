@@ -227,7 +227,7 @@ void app_find_fpu(void)
     if (card == NULL)
         return;
     unit = *card;
-    if (gus_stricmp(app_setting("fpu.functions", "off"), "on") != 0) {
+    if (gus_stricmp(app_setting("fpu.functions", "on"), "off") == 0) {
         unit.func = NULL;
         unit.power = NULL;
     }

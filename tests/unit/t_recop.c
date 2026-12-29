@@ -13,7 +13,7 @@ static Doc *open_doc(const char *path, DocOpenInfo *info)
 {
     Doc *d = NULL;
 
-    CHECK_EQ(rec_open(&d, &tr_type, path, DOC_CREATE, info), GE_OK);
+    CHECK_EQ(doc_open(&d, &tr_type, path, DOC_CREATE, info), GE_OK);
     return d;
 }
 
@@ -127,7 +127,7 @@ static void test_other_fields(void)
     Doc *d;
 
     tr_write("o.grf", "%gus rec 1\n%schema toy\n@1\n");
-    CHECK_EQ(rec_open(&d, &old, "o.grf", 0, NULL), GE_OK);
+    CHECK_EQ(doc_open(&d, &old, "o.grf", 0, NULL), GE_OK);
     CHECK_EQ(rec_set(d, 1, 0, "5", 0), GE_OK);
     CHECK_EQ(rec_set(d, 1, 1, "red", 0), GE_OK);
     CHECK_EQ(rec_set(d, 1, 2, "Ann", 0), GE_OK);

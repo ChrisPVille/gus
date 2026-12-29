@@ -418,7 +418,7 @@ int tui_file_dialog(const char *title, char *path, u16 size,
     if (f == NULL || f->d == NULL) {
         tui_error(tui_str(STR_CANNOT_DIR), GE_NOMEM);
     } else {
-        f->d->title = title;
+        tui_dlg_title(f->d, title);
         start(f, path);
         topic = tui_help_context("files");
         for (;;) {

@@ -63,6 +63,7 @@ typedef struct EdView EdView;
 
 typedef struct EdMark {         /* characters from .. to-1 */
     u32 from, to;
+    u8 note;                    /* 1: shown with TUI_TA_NOTE, a comment */
 } EdMark;
 
 /* All may be NULL. */
@@ -72,8 +73,9 @@ typedef struct EdHooks {
      * doc_apply(): only take notes here and work in idle(). */
     void (*changed)(void *ctx, EdView *v, int what);
     /* Asked while a line is painted: ranges to show with TUI_TA_MARK
-     * (spelling, search hits) that touch from .. to-1. Puts at most max into
-     * out, ascending and not overlapping, and returns their number. Must be
+     * (spelling, search hits) or TUI_TA_NOTE that touch from .. to-1. Puts at
+     * most max into out with all members set, ascending and not overlapping,
+     * and returns their number. Must be
      * quick (look up what idle work has found) and must not change the
      * document. After the answer changed call ed_marks_changed(). */
     int (*marks)(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,

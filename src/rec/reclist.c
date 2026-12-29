@@ -428,7 +428,13 @@ int rec_list_event(RecList *l, const TuiEvent *ev)
 
 int rec_list_idle(RecList *l)
 {
-    int more = rec_view_busy(l->view) && rec_view_slice(l->view, SLICE_MS);
+    int more;
+
+    if (!l->stale && !rec_view_busy(l->view)) {
+        l->held = 0;
+        return 0;               /* on DOS without loading anything */
+    }
+    more = rec_view_busy(l->view) && rec_view_slice(l->view, SLICE_MS);
 
     /* A filter finds rows a few at a time: a page of them is painted once,
      * unless they are slow to come. */

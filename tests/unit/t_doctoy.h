@@ -153,7 +153,7 @@ static u32 toy_get_rev(void *model)
 
 static const DocType toy_type = {
     "toy", "ty", toy_create, toy_load, toy_save, toy_destroy, toy_complete,
-    toy_apply, toy_invert, toy_set_rev, toy_get_rev
+    toy_apply, toy_invert, toy_set_rev, toy_get_rev, NULL, NULL
 };
 
 /* ---- helpers ---- */

@@ -239,27 +239,35 @@ int wr_spell_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
 {
     WrWin *w = (WrWin *)ctx;
     WrLine *e = NULL;
-    u16 i, n;
+    const u16 lines = w->lines;
+    const u8 len = (u8)(to - from);
+    u16 i, n, at = w->hint;
     int k;
 
     (void)v;
-    if (!marks_on || dict == D_MISSING || w->lines == 0 ||
+    if (!marks_on || dict == D_MISSING || lines == 0 ||
         to - from > CHECK_MAX || to <= from)
         return 0;
     /* Lines are mostly painted in order. */
-    n = from >= w->beyond ? 0 : w->lines;
-    for (i = 0; i < n; i++) {
-        e = &w->line[w->hint];
-        if (e->from == from && e->len == (u8)(to - from))
+    n = from >= w->beyond ? 0 : lines;
+    e = &w->line[at];
+    for (i = 0; i < n; i++, e++) {
+        if (at == lines) {
+            at = 0;
+            e = w->line;
+        }
+        if (e->from == from && e->len == len)
             break;
-        if (++w->hint == w->lines)
-            w->hint = 0;
+        at++;
     }
     if (i == n)
-        e = new_line(w, from, (u8)(to - from));
+        e = new_line(w, from, len);
+    else
+        w->hint = (u8)at;
     for (k = 0; k < (int)e->n && k < max; k++) {
         out[k].from = from + e->at[k];
         out[k].to = out[k].from + e->wlen[k];
+        out[k].note = 0;
     }
     return k;
 }

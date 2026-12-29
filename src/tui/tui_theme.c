@@ -55,7 +55,8 @@ static const u8 roles[TR_COUNT][4] = {
     /* HELP_LINK_SEL */ { R, P(15, 1), P(0, 3), P(0, 7) },
     /* HEADING */ { B, P(14, 1), P(14, 0), P(15, 0) },
     /* ERROR */ { R | B, P(15, 4), P(15, 4), P(15, 0) },
-    /* PRESENCE */ { U, P(10, 1), P(10, 0), P(15, 0) }
+    /* PRESENCE */ { U, P(10, 1), P(10, 0), P(15, 0) },
+    /* TEXT_NOTE */ { U, P(0, 3), P(0, 3), P(8, 7) }
 };
 
 /* Foreground colours of italic, underlined and typewriter text. */
@@ -105,8 +106,8 @@ ScrAttr tui_text_attr(int flags)
         mono |= SCR_BOLD;
         color |= 8;
     }
-    if (flags & TUI_TA_MARK) {
-        a = tui_attr(TR_TEXT_MARK);
+    if (flags & (TUI_TA_MARK | TUI_TA_NOTE)) {
+        a = tui_attr(flags & TUI_TA_MARK ? TR_TEXT_MARK : TR_TEXT_NOTE);
         color = SCR_ATTR_COLOR(a);
         mono |= SCR_ATTR_MONO(a);
     }

@@ -161,7 +161,7 @@ is initialised the first time it is used in a session, never at start.
 
 A session is one thread. Everything that happens is one of four things
 delivered by `tui_step()`: an input event, a posted command, a tick, or an
-idle slice. Windows never call each other; they are called by the loop
+idle slice. Only windows opened with `TW_TICK` get ticks. Windows never call each other; they are called by the loop
 through their `TuiWinClass`.
 
 ```mermaid

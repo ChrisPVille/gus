@@ -428,8 +428,12 @@ static void test_many(void)
 
 /* ---- the palette ---- */
 
+/* Rows of the list when the search is done. */
 static u16 row_cmds(void)
 {
+    while (top()->idle(top()->ctx))
+        ;
+    tui_update();
     return top()->ctl[tui_dlg_index(top(), ID_PAL_LIST)].lv.count;
 }
 
@@ -464,9 +468,29 @@ static void see_ask(void)
     CHECK(dt_sees("Argument:"));
 }
 
+/* The first slice is shown at once, the rest as idle work finds it; what is
+ * chosen meanwhile stays chosen. */
+static void see_grow(void)
+{
+    Ctl *c = &top()->ctl[tui_dlg_index(top(), ID_PAL_LIST)];
+    u16 was;
+    int more;
+
+    CHECK(c->lv.count > 1 && c->lv.count < tui_cmd_count() / 2);
+    CHECK_EQ(c->lv.sel, 1);
+    do {
+        was = c->lv.count;
+        more = top()->idle(top()->ctx);
+        CHECK(c->lv.count >= was && c->lv.count <= was + tui_pal_slice);
+        tui_update();
+        CHECK(tk_consistent());
+    } while (more);
+    CHECK(c->lv.count > c->lv.h);       /* the scroll bar came */
+    CHECK_EQ(c->lv.sel, 1);
+}
+
 static void gold_pal(void)
 {
-    /* The commands of the kit only: others will come. */
     CHECK(row_cmds() >= 2);
     CHECK(tk_consistent());
     dt_gold("tuipal_vt100");
@@ -514,6 +538,10 @@ static void test_palette(void)
         { 0, "\033OS", 0 }, { 0, "window.", 0 }, { 0, 0, gold_pal },
         { 0, "\033", 0 }
     };
+    static const Step slow[] = {
+        { SK_ALT | SK_F10, 0, 0 }, { 'e', 0, 0 }, { SK_DOWN, 0, 0 },
+        { 0, 0, see_grow }, { SK_ESC, 0, 0 }
+    };
     TuiWin *w;
 
     CHECK(tk_open_mem(80, 25));
@@ -536,6 +564,15 @@ static void test_palette(void)
     CHECK_STR(seen_arg, "My File");
     type_in("nonsense\n\033");
     tui_palette();
+    /* Many more commands than are looked at at once: with Enter before the
+     * search is done, and with idle time. */
+    tui_pal_slice = 3;
+    RUN(down);
+    CHECK_EQ(seen_cmd, CMD_FILE_SAVE);
+    RUN(zoom);
+    RUN(back);
+    RUN(slow);
+    tui_pal_slice = 60;
     CHECK(tk_consistent());
     tk_close();
 

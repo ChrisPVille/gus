@@ -11,6 +11,7 @@
 #include "gusscr.h"
 #include "scr_int.h"
 #include "tui_int.h"
+#include "tui_dlg.h"
 #include "gusres.h"
 #include <stdio.h>
 #include <string.h>
@@ -194,6 +195,14 @@ int main(int argc, char **argv)
     show("by the third", 3, 5);
     show("by the fourth", 4, 5);
     show("take one away", 5, 5);
+    /* The rest of the list follows in idle slices, so the laps above end
+     * when the first rows are shown. Here they end when all is found. */
+    tui_pal_slice = 0xFFFF;
+    run(tui_palette, filter, 6, 5);
+    show("open the palette, whole list", 0, 5);
+    show("filter by the first character, whole", 1, 5);
+    show("by the second, whole", 2, 5);
+    show("take one away, whole", 5, 5);
     tui_shutdown();
     mem_shutdown();
     os_shutdown();

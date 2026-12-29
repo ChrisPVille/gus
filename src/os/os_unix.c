@@ -506,6 +506,7 @@ static int next_entry(OsDir *d, OsDirEnt *e, int quick)
             continue;
         e->size = e->mtime = 0;
         e->is_dir = de->d_type == DT_DIR;
+        e->is_link = de->d_type == DT_LNK;
         e->partial = 1;
         if (quick && (de->d_type == DT_DIR || de->d_type == DT_REG))
             return GE_OK;

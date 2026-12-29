@@ -46,7 +46,10 @@ SRC_DOS := $(SRC_COMMON) $(filter %_dos.c,$(ALLSRC))
 MAINSRC := $(wildcard src/main/*.c)
 TESTSRC := $(wildcard tests/unit/t_*.c)
 TESTS := $(patsubst tests/unit/%.c,%,$(TESTSRC))
-HDRS := $(wildcard src/*/*.h) $(wildcard tests/unit/*.h) $(GENHDR)
+# The tests of the kit have resources of their own (mk/gen.mk): their objects
+# come before the library.
+KITTESTS := $(filter t_tui_%,$(TESTS))
+HDRS := $(wildcard src/*/*.h) $(wildcard tests/unit/*.h) $(GENHDR) $(B)/kit/gusres.h
 
 .PHONY: all host test cmmc test-cmmc test-cmmc-nofpu dos test-dos check sizes clean
 all: host
@@ -71,6 +74,10 @@ $(B)/host/obj/%.o: %.c $(HDRS)
 $(B)/host/libgus.a: $(HOBJ)
 	@mkdir -p $(dir $@); rm -f $@
 	ar rcs $@ $(HOBJ)
+KITH := $(patsubst %.c,$(B)/host/obj/%.o,$(KITSRC))
+$(KITTESTS:%=$(B)/host/tests/%): $(B)/host/tests/%: tests/unit/%.c $(KITH) $(B)/host/libgus.a
+	@mkdir -p $(dir $@)
+	$(HCC) $(HSTD) -I$(B)/kit $(HCFLAGS) -Wno-missing-prototypes -o $@ $< $(KITH) $(B)/host/libgus.a
 $(B)/host/tests/%: tests/unit/%.c $(B)/host/libgus.a
 	@mkdir -p $(dir $@)
 	$(HCC) $(HSTD) $(HCFLAGS) -Wno-missing-prototypes -o $@ $< $(B)/host/libgus.a
@@ -122,6 +129,10 @@ $(B)/cmmc/obj/%.o: %.c $(HDRS) $(MHOT)
 $(B)/cmmc/libgus.a: $(MOBJ)
 	@mkdir -p $(dir $@); rm -f $@
 	$(MAR) rcs $@ $(MOBJ)
+KITM := $(patsubst %.c,$(B)/cmmc/obj/%.o,$(KITSRC))
+$(KITTESTS:%=$(B)/cmmc/tests/%): $(B)/cmmc/tests/%: tests/unit/%.c $(KITM) $(B)/cmmc/libgus.a
+	@mkdir -p $(dir $@)
+	$(MCC) -std=c89 -I$(B)/kit $(MCFLAGS) $(MLDFLAGS) -o $@ $< $(KITM) $(B)/cmmc/libgus.a
 $(B)/cmmc/tests/%: tests/unit/%.c $(B)/cmmc/libgus.a
 	@mkdir -p $(dir $@)
 	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $< $(B)/cmmc/libgus.a
@@ -159,6 +170,14 @@ $(B)/dos/gus.lib: $(DOBJ)
 	@mkdir -p $(dir $@); rm -f $@ $(B)/dos/gus.lbc
 	@for o in $(DOBJ); do echo "+$$o"; done > $(B)/dos/gus.lbc
 	@$(WENV) wlib -q -n -b $@ @$(B)/dos/gus.lbc
+KITD := $(patsubst %.c,$(B)/dos/obj/%.obj,$(KITSRC))
+$(KITTESTS:%=$(B)/dos/tests/%.exe): $(B)/dos/tests/%.exe: tests/unit/%.c $(KITD) $(B)/dos/gus.lib
+	@mkdir -p $(dir $@) $(B)/dos/obj/tests
+	@$(WENV) $(WCC) -i=$(B)/kit $(filter-out -we,$(WCFLAGS)) -wcd=201 \
+		-fo=$(B)/dos/obj/tests/$*.obj $<
+	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) \
+		option map=$(B)/dos/tests/$*.map name $@ \
+		file $(B)/dos/obj/tests/$*.obj $(addprefix file ,$(KITD)) library $(B)/dos/gus.lib
 $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.lib
 	@mkdir -p $(dir $@) $(B)/dos/obj/tests
 	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 -fo=$(B)/dos/obj/tests/$*.obj $<

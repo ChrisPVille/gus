@@ -2,47 +2,9 @@
  * resource access, window internals, modal loops, label drawing.
  *
  * ================= compiled resources =================
- * tools/grc.py writes gusres.c, tables of native u16 values, and gusres.h
- * with their constants. Numbers of commands, strings, menus and dialogs
- * start at 1; 0 means none.
- *
- * TEXT is kept once in up to four pools gr_text0..3 of NUL-terminated
- * strings at even offsets. A text reference is pool << 14 | offset / 2;
- * 0 is the empty string.
- *
- *   gr_cmds[3 * (cmd - 1)]     name, title, help line (references)
- *   gr_cmd_sorted[]            command numbers in the order of their names
- *   gr_cmd_arg[cmd - 1]        1 if the palette should ask for an argument
- *   gr_contexts[kc]            name of a key context
- *   gr_strings[str - 1]        text
- *
- * KEY MAPS, gr_maps[]: bindings with inheritance resolved, sorted by
- * context and key.
- *   ctx[kc] .. ctx[kc + 1]     range of bindings of a context
- *   ents[2 * i]                key code (SK_*)
- *   ents[2 * i + 1]            command; or 0x8000 | j for a command with an
- *                              argument: gr_key_args[2 * j] is the command,
- *                              gr_key_args[2 * j + 1] the argument's text
- *   pref[]                     the bindings sorted by command, those to be
- *                              shown in menus first
- *
- * MENUS, gr_menu_data[] (u16): a menu starts at gr_menus[menu - 1]:
- *   count, then for each popup: label, offset of the popup
- * and a popup is
- *   count, then for each line three values:
- *     label, command, argument text (0 = none)
- *     label, 0, offset of the nested popup
- *     0, 0, 0                  separator
- *
- * DIALOGS, gr_dlg_data[] (u16): a dialog starts at gr_dlgs[dlg - 1]:
- *   title, width << 8 | height (outer size), number of controls,
- *   then for each control six values:
- *     kind << 8 | flags        RC_*, RCF_*
- *     id                       0 for "-"
- *     x << 8 | y               in the client area
- *     width << 8 | height
- *     max                      of edit and combo, else 0
- *     label
+ * tools/grc.py compiles res/ into tables (tui_grc.h) and gusres.h with their
+ * constants. Numbers of commands, strings, menus and dialogs start at 1; 0
+ * means none.
  *
  * HELP, the file gus.hlp in the library directory. Numbers are big-endian.
  *   0   8 bytes  "GUSHLP1\n"
@@ -65,14 +27,24 @@
 
 /* ================= resources (tui_res.c) ================= */
 
-const char *tui_res_text(u16 ref);
+/* A text is valid as said at tui_str() in gustui.h; what a ResItem points to
+ * until two other menus have been asked for. */
+
 /* Help line of a command, "" if it has none. */
 const char *tui_cmd_help(u16 cmd);
+/* 1 if the palette should ask for an argument. */
+int tui_cmd_takes_arg(u16 cmd);
+/* The i-th command, from 0, in the order of their names. */
+u16 tui_cmd_by_name(u16 i);
+/* Name of a key context but KC_GLOBAL, "" for one that is unknown. */
+const char *tui_res_context(u16 kc);
+/* Frees what is kept in memory; it is loaded again when needed. */
+void tui_res_free(void);
 
 typedef struct ResItem {
     const char *label;      /* with '&'; "" for a separator */
     u16 cmd;                /* 0 for a separator or nested popup */
-    u16 arg;                /* argument text reference, 0 = none */
+    const char *arg;        /* argument, "" = none */
     u16 sub;                /* popup number of a nested popup */
     u8 is_sub;
 } ResItem;
@@ -81,8 +53,8 @@ typedef struct ResItem {
 int tui_res_menu_count(u16 menu);
 /* Popup i of the bar: returns its popup number and sets *label. */
 u16 tui_res_menu_popup(u16 menu, int i, const char **label);
-int tui_res_popup_count(u16 popup);
-void tui_res_popup_item(u16 popup, int i, ResItem *it);
+int tui_res_popup_count(u16 menu, u16 popup);
+void tui_res_popup_item(u16 menu, u16 popup, int i, ResItem *it);
 
 /* Control kinds. */
 #define RC_LABEL 1
@@ -105,7 +77,8 @@ typedef struct ResDlg {
     const char *title;
     u8 w, h;                /* outer size */
     u16 count;              /* controls */
-    const u16 *ctl;         /* for tui_res_ctl */
+    const u8 *blob;         /* for tui_res_ctl */
+    void *mem;              /* mem_pfree() it when the texts are done with */
 } ResDlg;
 
 typedef struct ResCtl {
@@ -116,7 +89,7 @@ typedef struct ResCtl {
     const char *label;      /* with '&' */
 } ResCtl;
 
-/* Returns 0 for an unknown dialog. */
+/* Returns 0 for an unknown dialog, or without memory. */
 int tui_res_dlg(u16 dlg, ResDlg *d);
 void tui_res_ctl(const ResDlg *d, u16 i, ResCtl *c);
 
@@ -166,6 +139,8 @@ u16 tui_key_norm(u16 key);
  * line that is wrong, 0 if all are right. */
 int tui_keys_load(void);
 void tui_keys_free(void);
+/* Frees the compiled map in memory. */
+void tui_keymap_free(void);
 
 /* ================= windows ================= */
 

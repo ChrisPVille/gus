@@ -64,6 +64,10 @@ int gss_load_for(GssSheet *s, const TxDoc *doc, const char *doc_path);
 const GssScreen *gss_screen(const GssSheet *s, const char *style);
 const GssPrint *gss_print(const GssSheet *s, const char *style);
 
+/* The names of the styles that the sheet defines besides the built-in ones:
+ * number i, from 0, or NULL after the last. */
+const char *gss_style_name(const GssSheet *s, u16 i);
+
 /* ---- printing a text document ---- */
 /* A PrSource over a document and a sheet: paragraphs with resolved
  * settings, list numbering (ol styles count up while the run of list

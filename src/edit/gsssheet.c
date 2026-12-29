@@ -157,6 +157,16 @@ void gss_free(GssSheet *s)
     mem_pfree(s);
 }
 
+const char *gss_style_name(const GssSheet *s, u16 i)
+{
+    u16 k;
+
+    for (k = 0; k < s->nuser; k++)
+        if (s->user[k]->defined && i-- == 0)
+            return s->user[k]->name;
+    return NULL;
+}
+
 GssStyle *gss_find(const GssSheet *s, const char *name)
 {
     int id = gss_builtin(name);

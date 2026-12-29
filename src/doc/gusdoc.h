@@ -27,6 +27,25 @@
 
 #define DOC_OP_MAX 8192     /* longest operation, as TX_OP_MAX */
 
+/* Models that have numbered names, as a text has styles: operations carry
+ * the numbers, and a file may give the names others when it is read again.
+ * With these functions the journal records the names, so that recovery finds
+ * the right ones. Numbers start at 0 and go up without gaps; names have at
+ * most 31 characters. */
+typedef struct DocNames {
+    /* Name number i, NULL if there are no more. */
+    const char *(*get)(void *model, int i);
+    /* Makes `name` number i (at most the number of names), giving the name
+     * that has the number another one, and changes the content to match. */
+    int (*set)(void *model, int i, const char *name);
+} DocNames;
+
+/* Appends the full operation op2, which followed op1, to op1 (*n bytes, room
+ * for cap): one operation with the effect of both, whose inverse undoes both.
+ * 0, and op1 as it was, if they do not go together. History is kept in
+ * less space, and longer, for types that have this. */
+typedef int (*DocJoin)(u8 *op1, u16 *n, u16 cap, const u8 *op2, u16 n2);
+
 /* ---- document types ---- */
 typedef struct DocType {
     const char *name;       /* "write", "calc", ...: recorded in journals */
@@ -50,30 +69,10 @@ typedef struct DocType {
      * the file are used. */
     void (*set_rev)(void *model, u32 rev);
     u32 (*get_rev)(void *model);
+    /* The two above; NULL: the type has nothing like that. */
+    const DocNames *names;
+    DocJoin join;
 } DocType;
-
-/* Models that have numbered names, as a text has styles: operations carry
- * the numbers, and a file may give the names others when it is read again.
- * With these functions the journal records the names, so that recovery finds
- * the right ones. Numbers start at 0 and go up without gaps; names have at
- * most 31 characters. */
-typedef struct DocNames {
-    /* Name number i, NULL if there are no more. */
-    const char *(*get)(void *model, int i);
-    /* Makes `name` number i (at most the number of names), giving the name
-     * that has the number another one, and changes the content to match. */
-    int (*set)(void *model, int i, const char *name);
-} DocNames;
-/* Sets the functions for the document type of this name, before documents of
- * the type are opened. *fns must stay. */
-void doc_type_names(const char *type, const DocNames *fns);
-
-/* Appends the full operation op2, which followed op1, to op1 (*n bytes, room
- * for cap): one operation with the effect of both, whose inverse undoes both.
- * 0, and op1 as it was, if they do not go together. History is kept in
- * less space, and longer, for types that have this. */
-typedef int (*DocJoin)(u8 *op1, u16 *n, u16 cap, const u8 *op2, u16 n2);
-void doc_type_join(const char *type, DocJoin join);
 
 /* ---- locks ---- */
 typedef struct DocLockInfo {

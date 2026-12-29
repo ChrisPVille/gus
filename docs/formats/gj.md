@@ -218,7 +218,7 @@ the limit (64 KB, or what `doc_history_limit` says), it is
 written anew as `.gjt`, forced to disk and renamed over the old one:
 
 1. Operations that follow each other and were made by one author are joined
-   where the document type can do that (`doc_type_join`): text typed or deleted
+   where the document type can do that (`DocType.join`): text typed or deleted
    character by character, and characters typed and deleted again. RECOVER
    entries are left out, and all before a damaged place.
 2. If it still has more than three quarters of the limit, the oldest versions

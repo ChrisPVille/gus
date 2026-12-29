@@ -712,5 +712,6 @@ static u32 op_get_rev(void *model)
 
 const DocType ca_doctype = {
     "calc", "gc", op_create, ca_gc_load, ca_gc_save, op_destroy,
-    op_complete, op_apply, op_invert, op_set_rev, op_get_rev
+    op_complete, op_apply, op_invert, op_set_rev, op_get_rev,
+    NULL, NULL
 };

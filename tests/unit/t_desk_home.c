@@ -170,6 +170,7 @@ static void see_settings(void)
         dt_gold("desk_set_vt100");
     CHECK(dt_sees("Theme:"));
     CHECK(dt_sees("Print queue") || dt_sees("Printer:"));
+    CHECK(dt_sees("FPU card: turned off"));
 }
 
 static void test_settings(void)
@@ -192,6 +193,7 @@ static void test_settings(void)
     ScrAttr was;
 
     app_setting_set("print.driver", "own");     /* a value of the user's */
+    app_setting_set("fpu", "off");      /* the same on every machine */
     td_mem();
     was = tui_attr(TR_TEXT);
     ASKING(theme, td_cmd(CMD_DESK_SETTINGS, NULL));
@@ -206,6 +208,31 @@ static void test_settings(void)
     CHECK_STR(app_setting("theme", ""), "dark");
     app_setting_set("theme", "auto");
     app_setting_set("keymap", "auto");
+    app_setting_set("fpu", "auto");
+    td_end();
+}
+
+static const char *fpu_text;
+
+static void see_fpu(void)
+{
+    CHECK(dt_sees(fpu_text));
+}
+
+/* The dialog says what the card is used for. */
+static void test_fpu(void)
+{
+    static const Step look[] = { { 0, 0, see_fpu }, { SK_ESC, 0, 0 } };
+    const int card = os_fpu_probe();
+
+    td_mem();
+    app_setting_set("fpu", "auto");
+    fpu_text = card ? "does SIN, LN, powers" : "FPU card: none";
+    ASKING(look, td_cmd(CMD_DESK_SETTINGS, NULL));
+    app_setting_set("fpu.functions", "off");
+    fpu_text = card ? "for SIN, LN, powers" : "FPU card: none";
+    ASKING(look, td_cmd(CMD_DESK_SETTINGS, NULL));
+    app_setting_set("fpu.functions", NULL);
     td_end();
 }
 
@@ -245,6 +272,7 @@ static void test_golden(void)
 
     app_setting_set("user.name", "Ann Example");
     app_setting_set("printer", "");
+    app_setting_set("fpu", "off");
     CHECK_EQ(app_config_path(path, sizeof path, "recent"), GE_OK);
     os_remove(path);
     app_recent_free();
@@ -271,6 +299,7 @@ int main(int argc, char **argv)
     GT_RUN(test_run);
     GT_RUN(test_open_new);
     GT_RUN(test_settings);
+    GT_RUN(test_fpu);
     GT_RUN(test_help);
     GT_RUN(test_golden);
     tk_end();

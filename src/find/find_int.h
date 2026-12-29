@@ -8,6 +8,7 @@
 #define FIND_INT_H
 
 #include "gusfind.h"
+#include "gustext.h"
 #include "guscore.h"
 #include "gusmem.h"
 
@@ -27,13 +28,11 @@ typedef struct FnText {
     u8 nterm;                   /* 0: there is no text */
     FnTerm term[FN_TERMS];      /* the longest first */
     u8 str[FIND_TEXT];          /* lower case unless FQ_CASE */
-    u8 step[256];               /* plain: how far to go on from a byte at the
-                                 * last place of term 0, 0: it may be here.
-                                 * Regular expression: 1 if a match can start
-                                 * with the byte */
-    u8 again;                   /* the same after a look in vain */
-    u8 any;                     /* a match may start with any byte */
-    u8 code[250];               /* of the regular expression */
+    u8 again;                   /* how far after a look in vain */
+    TxRegex re;                 /* the regular expression. Plain text: only
+                                 * first[] is used, how far to go on from a
+                                 * byte at the last place of term 0, 0: it
+                                 * may be here */
 } FnText;
 
 int fn_text_init(FnText *t, const FindQuery *q);

@@ -138,10 +138,13 @@ class Screen:
 
 class Smoke:
     """Sends the keys of a step when its text is on the screen. A step is
-    (text, keys); text may be a tuple of texts that must all be there."""
+    (text, keys); text may be a tuple of texts that must all be there. A
+    string between the steps names the part of the session that begins:
+    parts gets it with what tell() returns then."""
 
-    def __init__(self, screen, steps, write, show):
+    def __init__(self, screen, steps, write, show, tell=lambda: 0):
         self.screen, self.steps, self.write = screen, list(steps), write
+        self.tell, self.parts = tell, []
         self.show, self.raw, self.quiet = show, b"", 0
 
     def output(self, data):
@@ -154,6 +157,8 @@ class Smoke:
         self.quiet += 1
         if not self.steps or self.quiet < 2:
             return
+        if isinstance(self.steps[0], str):
+            self.parts.append((self.steps.pop(0), self.tell()))
         want, keys = self.steps[0]
         if all(self.screen.shows(t) for t in ((want,) if isinstance(want, str) else want)):
             if self.show:
@@ -202,8 +207,74 @@ RUN = [
     (("smoke-42", "Press any key"), b" "),
 ]
 
-VT = {"files": b"\033a", "view": b"\0333", "menu": b"\033OP", "down": b"\033[B"}
-PC = {"files": b"\033a", "view": b"\033OR", "menu": b"\033[21~", "down": b"\033[B"}
+VT = {"files": b"\033a", "view": b"\0333", "menu": b"\033OP", "down": b"\033[B", "add": b"\0337",
+      "palette": b"\033OS", "list": b"\0330"}
+PC = {"files": b"\033a", "view": b"\033OR", "menu": b"\033[21~", "down": b"\033[B",
+      "add": b"\033[18~", "palette": b"\033[21;3~",
+      "list": b"\033[21~wl"}
+
+# Every module is opened and used a little, on all targets.
+def modules(k):
+    return [
+        "Write",
+        (("GUS Desk", "Recent documents"), b"\x0e"),
+        (("New Document", "Write"), b"\r"),
+        ("INS", b"Some words."),
+        "Calc",
+        ("Some words.", b"\033g"),
+        ("Recent documents", b"\x0e"),
+        (("New Document", "Calc"), b"\033[B\r"),
+        ("READY", b"12\r"),
+        ("A2", b"30\r"),
+        ("A3", b"=A1+A2\r"),
+        "Cards",
+        (("A4", "42"), b"\033g"),
+        ("Recent documents", b"\x0e"),
+        (("New Document", "Cards"), b"\033[B\033[B\r"),
+        ("0 of 0", k["add"]),
+        ("New Contact", b"Smith\r"),
+        "Notes",
+        ("1 of 1", k["palette"]),
+        ("Command Palette", b"notes.open\r"),
+        ("No notes yet", b"\x0e"),
+        ("Title:", b"Idea\r"),
+        ("IDEA", b"Buy a stamp."),
+        "search and viewer",
+        ("a stamp.", b"\033\\"),
+        ("Find in Files", b"second line\r"),
+        ("notes.txt", k["view"]),
+    ]
+# From window to window: the list numbers them, the one used last first.
+def switching(k):
+    steps, seen = [], ("second line of the notes", "bytes")
+    a = 5                       # the row of the next number in Calc is a - 1
+    for n, (write, calc, cards) in enumerate((("7", "7", "6"), ("3", "3", "3"), ("3", "3", "3"))):
+        words = "Round %d." % (n + 1)
+        steps += ["to Write, %d" % (n + 1),
+                  (seen, k["list"]), ("Untitled 1", write.encode()),
+                  ("INS", words.encode()),
+                  "more in Write", (words, b"More%d words." % n),
+                  "to Calc, %d" % (n + 1),
+                  ("More%d words." % n, k["list"]), ("Workbook 1", calc.encode()),
+                  ("READY", b"7%d\r" % n), (("A%d" % a, "7%d" % n), b"=A3+%d\r" % n),
+                  "more in Calc",
+                  (("A%d" % (a + 1), "%d" % (42 + n)), b"9%d\r" % n),
+                  (("A%d" % (a + 2), "9%d" % n), b"=A2*2+A3+%d\r" % n),
+                  "to Cards, %d" % (n + 1),
+                  (("A%d" % (a + 3), "%d" % (102 + n)), k["list"]), ("cards.grf", cards.encode()),
+                  ("1 of 1", b"\033[B"),
+                  "more in Cards", ("1 of 1", b"\033[A")]
+        a += 4
+        seen = "1 of 1"
+    return steps
+
+LEAVE = [
+    "leaving",
+    ("1 of 1", b"\033x"),
+    (("Save the changes", "cards.grf"), b"n"),
+    (("Save the changes", "Workbook"), b"n"),
+    (("Save the changes", "Untitled"), b"n"),
+]
 
 # Only on DOS: a session that needs most overlays of GUS.EXE in turn.
 OVERLAYS = [
@@ -219,12 +290,35 @@ OVERLAYS = [
     (("File Manager", "OUT.PS"), b"\033x"),
     ("Save the changes", b"n"),
 ]
-MOST_LOADS = 100                # it took 62: more means that they thrash
+# Loads of overlays: more mean that they thrash.
+MOST_LOADS = 100                # OVERLAYS
+# Going to a module that is in use: up to 8 for the old and the new module, and
+# as many again when Write counts its pages in the idle time after an edit.
+# Working on in the module must load nothing.
+MOST_AGAIN = 20
 
 def overlays(build, d, argv, env, show):
-    """Runs OVERLAYS, looks at what it printed and counts the loads."""
+    """Runs OVERLAYS and modules(), looks at what the first printed and counts
+    the loads."""
     log = os.path.join(d, "log")
     env = dict(env, EMU2_DEBUG="dos", EMU2_DEBUG_NAME=log)
+    log += "-dos.0.log"
+
+    def size():
+        return os.path.getsize(log) if os.path.exists(log) else 0
+
+    def count(parts):
+        """The names of the sections loaded in each part."""
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "mk"))
+        import ovl
+        image = ovl.Image(os.path.join(d, argv[1]), os.path.join(build, "gus.map"))
+        with open(log, "rb") as f:
+            data = f.read()
+        ends = [at for _, at in parts[1:]] + [len(data)]
+        return [(name, image.loads_in(data[at:end].decode("latin-1")))
+                for (name, at), end in zip(parts, ends)]
+
+    parts = [("all", 0)]
     if on_pty(argv, d, env, 25, OVERLAYS, show, 60):
         return 1
     with open(os.path.join(d, "out.ps"), "rb") as f:
@@ -232,15 +326,22 @@ def overlays(build, d, argv, env, show):
     if not out.startswith(b"%!PS") or b"%%EOF" not in out[-16:]:
         print("smoke: OUT.PS is not a complete PostScript file")
         return 1
-    ovl = os.path.join(HERE, "..", "..", "mk", "ovl.py")
-    r = subprocess.run([sys.executable, ovl, "loads", argv[1], os.path.join(build, "gus.map"),
-                        log + "-dos.0.log"], cwd=d, stdout=subprocess.PIPE, text=True)
-    m = re.match(r"(\d+) loads of \d+ sections", r.stdout)
-    print("overlays: " + (m.group(0) if m else "not counted"))
-    if not m or not 0 < int(m.group(1)) <= MOST_LOADS:
-        print("smoke: 1 to %d loads expected: %s" % (MOST_LOADS, r.stdout))
+    n = len(count(parts)[0][1])
+    print("overlays: %d loads to write, find, print and leave%s" % (
+        n, ": " + " ".join(count(parts)[0][1]) if show else ""))
+    bad = not 0 < n <= MOST_LOADS
+    os.remove(log)
+    parts = [("start", 0)]
+    if on_pty(argv, d, env, 25, modules(PC) + switching(PC) + LEAVE, show, 90, size, parts):
         return 1
-    return 0
+    for name, loads in count(parts):
+        print("overlays: %3d loads, %s%s" % (len(loads), name,
+              ": " + " ".join(loads) if show else ""))
+        bad |= name[:3] == "to " and name[-1] != "1" and len(loads) > MOST_AGAIN
+        bad |= name[:5] == "more " and len(loads) > 0
+    if bad:
+        print("smoke: too many loads of overlays")
+    return bad
 
 def make_files(d):
     shutil.rmtree(d, ignore_errors=True)
@@ -248,8 +349,9 @@ def make_files(d):
     with open(os.path.join(d, "notes.txt"), "w") as f:
         f.write(NOTES)
 
-def on_pty(argv, cwd, env, rows, steps, show, timeout):
-    """Runs a program on a pty of its own. Returns 1 if the test failed."""
+def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=None):
+    """Runs a program on a pty of its own. Returns 1 if the test failed. For
+    tell and parts see Smoke."""
     # The slave stays open here, so that its modes can be read in the end.
     fd, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 80, 0, 0))
@@ -257,7 +359,9 @@ def on_pty(argv, cwd, env, rows, steps, show, timeout):
     p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave,
                          start_new_session=True,
                          preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
-    t = Smoke(Screen(80, rows), steps, lambda b: os.write(fd, b), show)
+    t = Smoke(Screen(80, rows), steps, lambda b: os.write(fd, b), show, tell)
+    if parts is not None:
+        t.parts = parts
     t0, status = time.time(), None
     while status is None and time.time() - t0 < timeout:
         ready = select.select([fd], [], [], 0.1)[0]
@@ -281,7 +385,8 @@ def host(build, show):
     make_files(d)
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
            "GUSLIB": os.path.join(build, "..", "gen")}
-    return on_pty([os.path.join(build, "gus")], d, env, 24, RUN + scenario(VT), show, 30)
+    return on_pty([os.path.join(build, "gus")], d, env, 24, RUN + scenario(VT), show, 30) or \
+        on_pty([os.path.join(build, "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60)
 
 def dos(build, show):
     d = os.path.join(build, "smoke")
@@ -307,13 +412,20 @@ def cmmc(build, show):
     make_files(os.path.join(stage, "home"))
     shutil.copy(os.path.join(build, "gus"), os.path.join(stage, "bin"))
     shutil.copy(os.path.join(build, "..", "gen", "gus.hlp"), os.path.join(stage, "lib"))
+    for steps in RUN + scenario(VT), modules(VT) + switching(VT) + LEAVE:
+        if cmmc_session(stage, steps, show):
+            return 1
+    return 0
+
+def cmmc_session(stage, steps, show):
+    """One session on a machine of its own."""
     if not simrun.pack(stage, stage + ".fs"):
         return 1
     guest = simrun.start(stage + ".fs")
     if guest is None:
         return 1
     try:
-        t = Smoke(Screen(80, 24), RUN + scenario(VT), lambda b: os.write(guest[1], b), show)
+        t = Smoke(Screen(80, 24), steps, lambda b: os.write(guest[1], b), show)
         status = simrun.run(guest, "cd /mnt/home; a=`stty -g`; "
                             "TERM=vt100 GUSLIB=/mnt/lib HOME=/mnt/home /mnt/bin/gus; rc=$?; "
                             "[ \"$a\" = \"`stty -g`\" ] || exit 9; exit $rc",

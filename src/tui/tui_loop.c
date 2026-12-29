@@ -76,6 +76,8 @@ void tui_shutdown(void)
     tui_macro_stop();
     tui_win_close_all();
     tui_keys_free();
+    tui_keymap_free();
+    tui_res_free();
     scr_shutdown();
     running = 0;
 }
@@ -208,7 +210,7 @@ void tui_key(u16 key)
 
 /* ---- events ---- */
 
-/* About once a second: tells every window. */
+/* About once a second: tells the windows that want it. */
 static void tick(void)
 {
     TuiWin *w;
@@ -216,7 +218,8 @@ static void tick(void)
 
     tui_status_tick();
     for (w = tui_wins; w != NULL; w = w->next) {
-        tui_win_send(w, TUI_EV_TICK, 0);
+        if (w->flags & TW_TICK)
+            tui_win_send(w, TUI_EV_TICK, 0);
         if (gen != tui_win_gen)
             break;              /* w may be gone */
     }

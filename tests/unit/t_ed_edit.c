@@ -661,6 +661,7 @@ static int two_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
         return 0;
     out[0].from = 4;
     out[0].to = 8;
+    out[0].note = 0;
     return 1;
 }
 

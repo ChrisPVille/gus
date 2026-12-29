@@ -620,7 +620,7 @@ static int start(const FindQuery *q)
         f = (Found *)mem_pcalloc(sizeof *f);
         if (f != NULL)
             f->win = tui_win_open(&found_class, tui_str(STR_FI_TITLE), 0, 0,
-                                  0, 0, TW_DOC | TW_ZOOMED, f);
+                                  0, 0, TW_DOC | TW_TICK | TW_ZOOMED, f);
         if (f == NULL || f->win == NULL) {
             mem_pfree(f);
             find_end(find);

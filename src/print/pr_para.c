@@ -79,7 +79,7 @@ static void make_style(const PrJob *j, PrStyle *s, u16 flags, int font,
     s->size = GUS_MAX(size, 100L);
     s->pt = (u16)(s->size / 1000);
     s->frac = (u16)(s->size % 1000);
-    s->space = width_of(s, pr_fonts[s->font].w[0]);
+    s->space = width_of(s, pr_widths(s->font)[0]);
 }
 
 /* Style of a run of the paragraph, or of its footnotes. The last few are
@@ -202,7 +202,7 @@ static u16 scan_word(const u16 *w, const u8 *s, u16 max, u16 *len)
 static u16 fit_chars(const PrStyle *st, const u8 *s, u16 n, PrLen room,
                      PrLen *width)
 {
-    const u16 *w = pr_fonts[st->font].w;
+    const u16 *w = pr_widths(st->font);
     u16 sum = 0, next, k;
     u8 i;
     PrLen v;
@@ -315,7 +315,7 @@ static int break_line(PrJob *j, PrCur *c, u16 end, PrLen origin, PrLen avail,
             off = skip_blanks(j, st, text, off, rend, origin, p, &x);
             if (off >= rend)
                 continue;
-            p->w = width_of(st, scan_word(pr_fonts[st->font].w, text + off,
+            p->w = width_of(st, scan_word(pr_widths(st->font), text + off,
                                           (u16)(rend - off), &p->len));
         } else {
             p->run = ri;

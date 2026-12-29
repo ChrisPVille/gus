@@ -32,7 +32,7 @@ enum {
     TR_STATUS, TR_STATUS_KEY, TR_STATUS_MSG,
     TR_SCROLL, TR_SCROLL_THUMB, TR_SHADOW,
     TR_HELP, TR_HELP_LINK, TR_HELP_LINK_SEL, TR_HEADING,
-    TR_ERROR, TR_PRESENCE,
+    TR_ERROR, TR_PRESENCE, TR_TEXT_NOTE,
     TR_COUNT
 };
 
@@ -47,6 +47,7 @@ ScrAttr tui_attr(int role);
 #define TUI_TA_DIM 0x10
 #define TUI_TA_SEL 0x20         /* inside the selection */
 #define TUI_TA_MARK 0x40        /* spelling or search mark */
+#define TUI_TA_NOTE 0x80        /* text with a comment; a mark goes before */
 ScrAttr tui_text_attr(int flags);
 /* Built-in themes: "mono" (default on tier 0), "blue" (default with
  * colour), "dark", "plain" (no shadows, for 19,200 baud). */
@@ -85,6 +86,7 @@ int tui_cmd(u16 cmd, const TuiArg *arg);
 void tui_cmd_post(u16 cmd, i32 num);
 u8 tui_cmd_state(u16 cmd);
 u16 tui_cmd_find(const char *name);         /* 0 if unknown */
+/* "" if unknown. Valid as said at tui_str(). */
 const char *tui_cmd_name(u16 cmd);
 const char *tui_cmd_title(u16 cmd);
 u16 tui_cmd_count(void);
@@ -115,7 +117,9 @@ void tui_key_name(u16 key, char *buf, u16 size);
 #define TUI_EV_FOCUS 3          /* the window became the active one */
 #define TUI_EV_BLUR 4
 #define TUI_EV_RESIZE 5         /* the window's size changed */
-#define TUI_EV_TICK 6           /* about once a second, to every window */
+#define TUI_EV_TICK 6           /* about once a second, to every window that
+                                 * was opened with TW_TICK; on DOS it may have
+                                 * to be loaded for it */
 #define TUI_EV_CHAR 7           /* a key that maps to no command and is a
                                  * printable character: key holds it */
 
@@ -159,6 +163,7 @@ typedef struct TuiWinClass {
 #define TW_DOC (TW_FRAME | TW_MOVABLE | TW_SIZABLE | TW_VSCROLL)
 #define TW_POPUP 0x0040         /* shadow, stays on top, not in window list */
 #define TW_NOCLOSE 0x0080
+#define TW_TICK 0x0100          /* gets TUI_EV_TICK */
 
 /* Opens a window (x, y, w, h are the outer rectangle; w = 0 means "place
  * and size it for me"). The window becomes active. NULL when out of
@@ -243,7 +248,10 @@ void tui_status_msg(const char *text);
 void tui_status_msgf(const char *fmt, ...);
 
 /* ================= resources (TK-11) ================= */
-/* Text of a STR_* resource. */
+/* Text of a STR_* resource, "" for one that is unknown. Pass it on or copy it
+ * at once: it goes when about 1,000 more characters of resource texts have been
+ * asked for, by whomever (on DOS they are not all in memory). The calls of this
+ * header copy the texts they get if they need them for longer. */
 const char *tui_str(u16 id);
 
 /* ================= menus ================= */
@@ -330,7 +338,8 @@ int tui_prompt(const char *title, const char *label, char *buf, u16 size);
 #define TUI_FD_DIR 2            /* choose a directory */
 int tui_file_dialog(const char *title, char *path, u16 size,
                     const char *exts, int mode);
-/* Picks one of n strings; returns the index or -1. */
+/* Picks one of n strings, which must stay (tui_str() does not); returns the
+ * index or -1. */
 int tui_pick(const char *title, const char *const *items, int n, int sel);
 /* The command palette (TK-7): type part of a command's name or title,
  * choose, run. */

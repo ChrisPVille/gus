@@ -437,8 +437,15 @@ static int examine(const u8 *op, u16 n, u32 len, Info *info)
             if (c.tag == TXO_ANCHOR_F)
                 info->anchors = 1;
         } else {
+            /* Not all of the struct: this runs twice for a key. */
             info->pos = pos;
-            info->c = c;
+            info->c.kind = c.kind;
+            info->c.n = c.n;
+            info->c.attr = c.attr;
+            info->c.mask = c.mask;
+            info->c.value = c.value;
+            info->c.data = c.data;
+            info->c.size = c.size;
         }
         if (c.kind == TXO_INSERT) {
             added += c.n;

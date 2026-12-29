@@ -9,15 +9,15 @@
 #define BODY_MIN 5          /* kind, flags and three one-byte varints */
 #define HEAD_MAX 19         /* length, kind, flags and three varints */
 
-/* The part of a journal read last for undo. What a journal holds below its
- * size never changes while it is open. */
-#define WINDOW 512
-static u8 win[WINDOW];
-static OsFile win_f = -1;
-static u32 win_off;
-static u16 win_len;
-
 u32 jr_syncs;
+
+/* The window may hold what is gone now, or belong to a handle whose number
+ * will be used again. */
+static void forget_window(void)
+{
+    if (doc_bufs != NULL)
+        doc_bufs->win_f = -1;
+}
 
 static const u8 magic[4] = { 'G', 'U', 'S', 'J' };
 
@@ -61,7 +61,7 @@ void jr_close(Journal *j)
 {
     if (j->f >= 0)
         os_close(j->f);
-    win_f = -1;             /* the handle's number will be used again */
+    forget_window();
     j->f = -1;
     j->size = 0;
     j->len = 0;
@@ -196,7 +196,7 @@ int jr_restart(Journal *j, const char *type, const DocLockInfo *holder)
 {
     int rc;
 
-    win_f = -1;
+    doc_bufs->win_f = -1;
     j->size = 0;
     j->len = jr_head_put(j->buf, type, holder);
     rc = jr_write(j);
@@ -226,28 +226,31 @@ void jr_rd_mem(JrReader *jr, const u8 *p, u16 n, u32 off)
 
 int jr_rd_near(JrReader *jr, const Journal *j, u32 off, u32 limit)
 {
-    if (limit > j->size || limit - off > WINDOW)
+    DocBufs *b = doc_bufs;
+
+    if (limit > j->size || limit - off > JR_WINDOW)
         return jr_rd_open(jr, j->f, off, GUS_MIN(limit, j->size));
-    if (win_f != j->f || off < win_off || limit > win_off + win_len) {
+    if (b->win_f != j->f || off < b->win_off ||
+        limit > b->win_off + b->win_len) {
         /* Going forward (redo) the window starts here, else it ends here. */
-        u32 from = win_f == j->f && off >= win_off ? off
-                   : limit > WINDOW ? limit - WINDOW : 0;
+        u32 from = b->win_f == j->f && off >= b->win_off ? off
+                   : limit > JR_WINDOW ? limit - JR_WINDOW : 0;
         i32 at = os_seek(j->f, (i32)from, OS_SEEK_SET);
         i16 n;
 
-        win_f = -1;
+        b->win_f = -1;
         if (at < 0)
             return (int)at;
-        n = os_read(j->f, win, (u16)GUS_MIN(j->size - from, WINDOW));
+        n = os_read(j->f, b->win, (u16)GUS_MIN(j->size - from, JR_WINDOW));
         if (n < 0)
             return n;
         if (from + (u32)n < limit)
             return GE_IO;
-        win_f = j->f;
-        win_off = from;
-        win_len = (u16)n;
+        b->win_f = j->f;
+        b->win_off = from;
+        b->win_len = (u16)n;
     }
-    jr_rd_mem(jr, win + (u16)(off - win_off), (u16)(limit - off), off);
+    jr_rd_mem(jr, b->win + (u16)(off - b->win_off), (u16)(limit - off), off);
     return GE_OK;
 }
 
@@ -402,7 +405,7 @@ int jr_cut(Journal *j, u32 len)
 {
     int rc = os_truncate(j->f, len);
 
-    win_f = -1;             /* the window may hold what is gone now */
+    forget_window();
     if (rc != GE_OK)
         return rc;
     j->size = len;
@@ -413,6 +416,12 @@ int jr_cut(Journal *j, u32 len)
 
 /* ---- tools ---- */
 
+static void tool_close(OsFile f)
+{
+    os_close(f);
+    doc_bufs_put();
+}
+
 /* Opens a journal file and reads its header. */
 static int tool_open(const char *path, OsFile *f, u32 *size, JrReader *jr)
 {
@@ -420,16 +429,21 @@ static int tool_open(const char *path, OsFile *f, u32 *size, JrReader *jr)
     i32 end;
     int rc;
 
+    rc = doc_bufs_get();
+    if (rc != GE_OK)
+        return rc;
     *f = os_open(path, OS_RD);
-    if (*f < 0)
+    if (*f < 0) {
+        doc_bufs_put();
         return *f;
+    }
     end = os_seek(*f, 0, OS_SEEK_END);
     *size = end < 0 ? 0 : (u32)end;
     rc = end < 0 ? (int)end : jr_rd_open(jr, *f, 0, *size);
     if (rc == GE_OK)
         rc = jr_rd_header(jr, &head);
     if (rc != GE_OK)
-        os_close(*f);
+        tool_close(*f);
     return rc;
 }
 
@@ -510,7 +524,7 @@ int doc_journal_dump(const char *journal_path, IoWr *w)
     while ((rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK &&
            io_wr_err(w) == GE_OK)
         dump_entry(w, &e);
-    os_close(f);
+    tool_close(f);
     if (io_wr_err(w) != GE_OK)
         return io_wr_err(w);
     return rc == GE_EOF ? GE_OK : rc;
@@ -533,7 +547,7 @@ int doc_journal_check(const char *journal_path, int repair, u32 *entries)
         return rc;
     while ((rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK)
         count++;
-    os_close(f);
+    tool_close(f);
     if (entries != NULL)
         *entries = count;
     if (rc == GE_EOF)

@@ -59,8 +59,8 @@ int app_main(int argc, char **argv);
  * (ps, pcl, text), paper, user.name, user.initials, autosave (seconds),
  * marks (show paragraph marks), home.dir (start directory of file
  * dialogs), fpu (auto, off: whether formulas use the FPU card),
- * fpu.functions (off, on: also for SIN, LN, ^ ..., whose last digits then
- * depend on the machine; see formula.md). Loaded at start; saved when changed. */
+ * fpu.functions (on, off: the card also does SIN, LN, ^ ..., whose last
+ * digits then depend on the machine; see formula.md). Loaded at start; saved when changed. */
 const char *app_setting(const char *key, const char *fallback);
 i32 app_setting_num(const char *key, i32 fallback);
 int app_setting_set(const char *key, const char *value);    /* and saves */

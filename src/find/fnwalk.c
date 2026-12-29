@@ -131,9 +131,7 @@ static void see_dir(Walk *w, const OsDirEnt *e, FindStats *st)
 {
     if (!w->first && !w->dirs)
         return;
-    /* On Unix an entry that had to be examined is a link. CONTRACT NOTE:
-     * gusos.h does not say so; a flag is_link would be better. */
-    if (!e->partial && !os_names_83()) {
+    if (e->is_link) {
         if (w->first)
             st->skipped++;
         return;

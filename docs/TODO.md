@@ -57,8 +57,6 @@ Tracked here until they are fixed or become a risk-register entry.
 - `rename` over a 100 KB file costs 3.4 M cycles in NetBSD (freeing the
   blocks of the old file: ffs_indirtrunc 0.9 M, the disk the rest) and an 8 KB `write`
   to a new file 0.6 M (0.45 M to an existing one): work for the port.
-- gusdoc: `doc_type_names` would better be two more members of DocType, once
-  src/edit/eddoc.c can be changed with it. Only Write calls it.
 - Regex search of 250 KB takes 25-47 M cycles: always run it in slices with
   progress.
 - t_tui_loop (test_meta) is flaky on DOS under host load (Esc timeout
@@ -75,13 +73,11 @@ Tracked here until they are fixed or become a risk-register entry.
   1.4-1.9 s: show a busy mark. US spelling only. smoke.py does not stage
   english.gsd. res/dict/COPYRIGHT must ship with english.gsd.
 - G1 passed functionally (make gate-g1). Budget still missed on the CMMC-68:
-  open 100 KB (above). Typing in the first of 4 full lines is at the budget
-  of 200 K.
-- GUS.EXE with Write: 422 KB, needs 416 KB to load (budget 220 KB
-  resident + 64 KB overlays): overlays needed.
+  open 100 KB (above). Typing in the first of 4 full lines takes
+  157-167 K of 200 K, averaged over 100 keys; single keys that meet NetBSD's
+  housekeeping take more.
 - Print copies the document first (4 s per 100 KB): block-level clone in
   the text core.
-- wrwin.c includes gss_int.h: add a style enumeration to gusstyle.h.
 - About 7% of page-break slices exceed 20 ms (worst 2.2 M cycles).
 - Formula core: 80 KB of code; when Calc links it into GUS.EXE only
   fmeval, fmnum, fmcalc (17 KB) and small hot parts may be resident: add
@@ -103,6 +99,21 @@ Tracked here until they are fixed or become a risk-register entry.
   shown (0.8 M; the key itself 0.17 M), scroll a row 0.48 M (0.2 M), a page
   5.0 M (2.4 M), sort 500 rows of 6 cells 71 M (40 M). Painting costs about
   40 K cycles a cell; idle slices take up to 0.6 M.
-- GUS.EXE needs the measures of dosfit.md now: static buffers of gusdoc
-  (25 KB) and resources from a file (gusres is 49 KB, 10 KB of it Calc's).
 - Calc has no charts (CA-13), and names stand for ranges only.
+- gusdoc: pruning the history when a document is closed takes 51 M cycles
+  (6.4 s) for a document of 100 KB, once in a while: when the journal has
+  passed the size that the property `history` allows, and then it shrinks to three quarters. Plan: write the smaller journal
+  in idle slices after a save, copy what was appended meanwhile, and rename
+  it over the old one only when all of it is on the disk; until then the old
+  one stays valid. Closing then only gives the new file up. This needs its
+  own tests with power loss at each step.
+- NetBSD stalls for 1.4-3.1 M cycles inside a key now and then, when the
+  kernel reseeds its entropy pool, and for 0.14-0.18 M once a second for its
+  housekeeping: work for the port. Measure typing over 100 keys or more.
+- When memory is full a message box cannot open and counts as Cancel, so the
+  user learns nothing. Keep a small reserve for message boxes.
+- GUS.EXE: a dialog opened over a document (find, print) still costs 5-10
+  loads of overlays; see dosfit.md.
+- The File menu takes about 12% more on the CMMC-68 since resources can be
+  overlays (0.92-1.09 M cycles against 0.83-1.00 M, budget 1.2 M). Not
+  profiled yet; the menu and its argument are now copied, which only DOS needs.

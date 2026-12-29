@@ -140,18 +140,19 @@ static void test_settings(void)
     CHECK(fm_unit == NULL);
     e = fm_eval_new(&t_host);
     CHECK_EQ(fm_unit != NULL, os_fpu_probe());
-    if (fm_unit)
-        CHECK(fm_unit->func == NULL && fm_unit->power == NULL);
+    if (fm_unit)                        /* functions too, unless told not to */
+        CHECK(fm_unit->func != NULL && fm_unit->power != NULL);
     fm_eval_free(e);
     fm_arith_set(NULL);
     e = fm_eval_new(&t_host);           /* only once */
     CHECK(fm_unit == NULL);
     fm_eval_free(e);
-    CHECK_EQ(app_setting_set("fpu.functions", "on"), GE_OK);
+    CHECK_EQ(app_setting_set("fpu.functions", "off"), GE_OK);
     app_find_fpu();
     CHECK_EQ(fm_unit != NULL, os_fpu_probe());
     if (fm_unit)
-        CHECK(fm_unit->func != NULL && fm_unit->power != NULL);
+        CHECK(fm_unit->func == NULL && fm_unit->power == NULL);
+    CHECK_EQ(app_setting_set("fpu.functions", NULL), GE_OK);
     fm_arith_set(NULL);
     app_reset();
 }

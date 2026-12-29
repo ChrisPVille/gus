@@ -9,27 +9,39 @@
 
 /* ================= marks ================= */
 
-/* Adds a range to n marks, which stay ascending and apart. */
+/* Marks a range as commented where none of the n marks is: these stay
+ * ascending and apart. Returns their new number. */
 static int add_mark(EdMark *m, int n, int max, u32 from, u32 to)
 {
-    int at = 0, k;
+    int i = 0;
+    u32 stop;
 
-    while (at < n && m[at].to < from)
-        at++;
-    /* It takes in all it touches: at .. k-1. */
-    for (k = at; k < n && m[k].from <= to; k++) {
-        from = GUS_MIN(from, m[k].from);
-        to = GUS_MAX(to, m[k].to);
+    for (; from < to; from = m[i].to) {
+        while (i < n && m[i].to <= from)
+            i++;
+        stop = i < n ? GUS_MIN(to, m[i].from) : to;
+        if (stop <= from)
+            continue;
+        if (i > 0 && m[i - 1].note && m[i - 1].to == from) {
+            m[--i].to = stop;
+        } else if (n == max) {
+            return n;
+        } else {
+            memmove(m + i + 1, m + i, (u16)((n++ - i) * sizeof *m));
+            m[i].from = from;
+            m[i].to = stop;
+            m[i].note = 1;
+        }
+        if (i + 1 < n && m[i + 1].note && m[i + 1].from == stop) {
+            m[i].to = m[i + 1].to;
+            memmove(m + i + 1, m + i + 2, (u16)((--n - i - 1) * sizeof *m));
+        }
     }
-    if (k == at && n == max)
-        return n;
-    memmove(m + at + 1, m + k, (u16)((n - k) * sizeof *m));
-    m[at].from = from;
-    m[at].to = to;
-    return n - (k - at) + 1;
+    return n;
 }
 
-int wr_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out, int max)
+static int with_notes(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
+                      int max)
 {
     const TxDoc *tx = ((WrWin *)ctx)->d->tx;
     int n = wr_spell_marks(ctx, v, from, to, out, max), i = 0;
@@ -38,6 +50,14 @@ int wr_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out, int max)
     while (tx_cmt_near(tx, from, to, &i, &a, &b) >= 0)
         n = add_mark(out, n, max, GUS_MAX(a, from), GUS_MIN(b, to));
     return n;
+}
+
+/* On the keystroke path of every document: most have no comments. */
+int wr_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out, int max)
+{
+    if (tx_cmt_count(((WrWin *)ctx)->d->tx) == 0)
+        return wr_spell_marks(ctx, v, from, to, out, max);
+    return with_notes(ctx, v, from, to, out, max);
 }
 
 /* ================= the comment at the cursor ================= */

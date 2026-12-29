@@ -156,7 +156,9 @@ static void tk_main(int argc, char **argv)
     putenv(env);
 #endif
     os_init(argc, argv);
-    CHECK_EQ(mem_init(120000UL, 60000UL, 0), GE_OK);
+    /* 25 KB of it are the buffers of gusdoc while a document is open, 12 KB
+     * the dictionary, if there is one. */
+    CHECK_EQ(mem_init(170000UL, 60000UL, 0), GE_OK);
     /* Not every test uses all of this file. */
     (void)tt_open;
     (void)tt_close;
@@ -406,7 +408,8 @@ static TuiWin *tk_pane(int i, int x, int y, int w, int h, u16 flags)
     panes[i].fill = (char)('a' + i);
     panes[i].state = TUI_CS_ENABLED;
     gus_fmt(title, sizeof title, "PANE%d", i);
-    return tui_win_open(&pane_class, title, x, y, w, h, flags, &panes[i]);
+    return tui_win_open(&pane_class, title, x, y, w, h,
+                        (u16)(flags | TW_TICK), &panes[i]);
 }
 
 #endif

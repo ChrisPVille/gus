@@ -59,19 +59,6 @@ static u8 free_number(void)
     return no;
 }
 
-/* The styles of a document that are not built in, for its journal. */
-static const char *style_get(void *model, int i)
-{
-    return tx_style_name((const TxDoc *)model, TXS_USER + i);
-}
-
-static int style_set(void *model, int i, const char *name)
-{
-    return tx_style_renumber((TxDoc *)model, TXS_USER + i, name);
-}
-
-static const DocNames style_names = { style_get, style_set };
-
 /* Makes a WrDoc for an open document, which is closed on an error. path is
  * where its style sheet is looked for. */
 static int make(WrDoc **out, Doc *doc, const char *path)
@@ -117,8 +104,6 @@ static int doc_new(WrDoc **out, const DocType *type, const char *path,
     *out = NULL;
     if (path == NULL)
         flags |= DOC_CREATE;
-    doc_type_names(type->name, &style_names);
-    doc_type_join(type->name, tx_op_join);
     rc = doc_open(&doc, type, path, flags, info);
     if (rc != GE_OK)
         return rc;

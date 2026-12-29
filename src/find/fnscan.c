@@ -6,9 +6,6 @@
  * in it is copied, without its marks, and searched there. A line that is
  * longer than FN_CARRY is taken in pieces that overlap. */
 #include "find_int.h"
-#include "tx_re.h"              /* CONTRACT NOTE: gustext.h searches only a
-                                 * TxStore; the expression matcher works on
-                                 * any bytes through tx_win */
 #include "tx_fmt.h"             /* tx_scan_byte */
 #include <string.h>
 
@@ -64,21 +61,15 @@ static void make_steps(FnText *t)
     const u8 n = t->term[0].len;
     u8 i;
 
-    memset(t->step, n, sizeof t->step);
+    memset(t->re.first, n, sizeof t->re.first);
     t->again = n;
     for (i = 0; i < n; i++) {
         if (i + 1 < n && s[i] == s[n - 1])
             t->again = (u8)(n - 1 - i);
-        t->step[s[i]] = (u8)(n - 1 - i);
+        t->re.first[s[i]] = (u8)(n - 1 - i);
         if (!(t->flags & FQ_CASE))
-            t->step[gus_toupper(s[i])] = (u8)(n - 1 - i);
+            t->re.first[gus_toupper(s[i])] = (u8)(n - 1 - i);
     }
-}
-
-static u16 re_flags(const FnText *t)
-{
-    return (u16)(TXF_REGEX | (t->flags & FQ_CASE ? 0 : TXF_NOCASE) |
-                 (t->flags & FQ_WORD ? TXF_WORD : 0));
 }
 
 int fn_text_init(FnText *t, const FindQuery *q)
@@ -86,7 +77,6 @@ int fn_text_init(FnText *t, const FindQuery *q)
     FnTerm first;
     u16 used = 0;
     u8 i, best = 0;
-    int rc;
 
     memset(t, 0, sizeof *t);
     t->flags = (u8)q->flags;
@@ -94,11 +84,9 @@ int fn_text_init(FnText *t, const FindQuery *q)
         return GE_OK;
     if (q->flags & FQ_REGEX) {
         t->nterm = 1;
-        rc = tx_re_compile(t->code, sizeof t->code, q->text,
-                           !(q->flags & FQ_CASE));
-        if (rc == GE_OK)
-            t->any = (u8)!tx_re_first(t->code, re_flags(t), t->step);
-        return rc;
+        return tx_regex_init(&t->re, q->text,
+                             (u16)((q->flags & FQ_CASE ? 0 : TXF_NOCASE) |
+                                   (q->flags & FQ_WORD ? TXF_WORD : 0)));
     }
     if (q->flags & FQ_PHRASE)
         add_term(t, q->text, (u16)strlen(q->text), &used);
@@ -143,7 +131,7 @@ static int term_at(const FnText *t, u8 k, const u8 *p)
 /* First term 0 in [p, end), or NULL. (Horspool's algorithm.) */
 static const u8 *hunt(const FnText *t, const u8 *p, const u8 *end)
 {
-    const u8 *const step = t->step;
+    const u8 *const step = t->re.first;
     const u16 last = (u16)(t->term[0].len - 1);
     u16 k;
 
@@ -195,47 +183,12 @@ static int others(const FnText *t, const u8 *p, const u8 *end)
     return 1;
 }
 
-static const u8 *find_regex(const FnText *t, u8 *p, u16 n, u16 *len)
-{
-    const u16 flags = re_flags(t);
-    const u8 *hit = NULL, *q = p;
-    u8 *const end = p + n;
-    const u8 kept = *end;
-    u16 steps;
-    u32 got;
-
-    *end = '\n';
-    tx_win.t = NULL;
-    tx_win.base = 0;
-    tx_win.p = p;
-    tx_win.n = (u16)(n + 1);
-    for (; q < end; q++) {
-        if (!t->any) {
-            while (q < end && t->step[*q] == 0)
-                q++;
-            if (q == end)
-                break;
-        }
-        if ((flags & TXF_WORD) && q > p && is_word(q[-1]))
-            continue;
-        if (tx_re_match(t->code, flags, (u32)(q - p), n, &got, &steps) &&
-            got > 0) {
-            *len = (u16)got;
-            hit = q;
-            break;
-        }
-    }
-    tx_win.n = 0;               /* the buffer is not the window's */
-    *end = kept;
-    return hit;
-}
-
 const u8 *fn_text_find(const FnText *t, u8 *p, u16 n, u16 *len)
 {
     const u8 *q;
 
     if (t->flags & FQ_REGEX)
-        return find_regex(t, p, n, len);
+        return tx_regex_find(&t->re, p, n, len);
     q = hunt(t, p, p + n);
     if (q == NULL || !others(t, p, p + n))
         return NULL;

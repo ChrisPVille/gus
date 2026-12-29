@@ -93,22 +93,8 @@ int nt_free_name(char *path, u16 size, const char *dir, const char *title)
 
 /* ================= changing a note ================= */
 
-/* The styles that are not built in, as in Write. */
-static const char *style_get(void *model, int i)
-{
-    return tx_style_name((const TxDoc *)model, TXS_USER + i);
-}
-
-static int style_set(void *model, int i, const char *name)
-{
-    return tx_style_renumber((TxDoc *)model, TXS_USER + i, name);
-}
-
 int nt_doc_open(Doc **out, const char *path, int flags, DocOpenInfo *info)
 {
-    static const DocNames names = { style_get, style_set };
-
-    doc_type_names(ed_doctype_write.name, &names);
     return doc_open(out, &ed_doctype_write, path, flags, info);
 }
 

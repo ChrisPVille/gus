@@ -70,7 +70,8 @@ static EdView *eh_view(int i, int x, int y, int w, int h, u16 flags)
     memset(p, 0, sizeof *p);
     if (ed_new(&p->v, eh_doc, eh_sheet) != GE_OK)
         return NULL;
-    p->w = tui_win_open(&eh_class, "EDIT", x, y, w, h, flags, p);
+    p->w = tui_win_open(&eh_class, "EDIT", x, y, w, h,
+                        (u16)(flags | TW_TICK), p);
     CHECK(p->w != NULL);
     CHECK_EQ(ed_place(p->v, p->w, 0, 0, tui_win_width(p->w),
                       tui_win_height(p->w)), GE_OK);

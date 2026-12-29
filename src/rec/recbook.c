@@ -85,7 +85,7 @@ int rec_book_open(RecBook **out, const DocType *type, const char *path,
     if (b == NULL)
         rc = GE_NOMEM;
     if (rc == GE_OK)
-        rc = rec_open(&b->doc, type, abs, create ? DOC_CREATE : 0, &info);
+        rc = doc_open(&b->doc, type, abs, create ? DOC_CREATE : 0, &info);
     if (rc != GE_OK) {
         mem_pfree(b);
         return fail(STR_REC_CANNOT_OPEN, path, rc);

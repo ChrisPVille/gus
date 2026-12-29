@@ -86,6 +86,7 @@ typedef struct OsDirEnt {
     u32 mtime;
     u8 is_dir;
     u8 partial;             /* see os_readdir_quick */
+    u8 is_link;             /* a symbolic link; the rest is about its target */
 } OsDirEnt;
 
 typedef struct OsDir {

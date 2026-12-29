@@ -2,9 +2,27 @@
 
 Menus, dialogs, strings, commands, key maps and key contexts are defined in
 text files under `res/` and compiled on the build host by `tools/grc.py`
-into `build/gen/gusres.h` (constants) and `build/gen/gusres.c` (compact
-tables as `static const` byte arrays, read through `src/tui/tui_res.c`).
+into compact tables of bytes and words, read through `src/tui/tui_res.c`:
+
+| File in `build/gen` | Contents |
+|---|---|
+| `gusres.h` | the constants |
+| `gusres.c` | what finds a string, command, menu or dialog: resident |
+| `gr_maps.c` | the key maps |
+| `gr_NAME.c` | strings and contexts of `NAME.grc` |
+| `gr_NAME_m.c` | commands, menus and dialogs of `NAME.grc` |
+
+In GUS.EXE each `gr_` file is an overlay (`mk/ovl.mk`), and `tui_res.c` copies
+out of it: text into a ring of 2 KB, the open menus and the key map into
+gusmem. So the pointer that `tui_str` returns is good only until about 1,000
+more characters of text were fetched: use it at once or copy it. The build
+host does the same and overwrites old text with `#`, so that the tests find
+pointers that are kept too long. The CMMC-68 reads the tables in place.
 Nothing is parsed at run time except a user's own key map.
+
+`res/test.grc` is not part of GUS. The tests of the kit (`t_tui_*`) are linked
+with `core.grc` and it alone, in `build/kit`: they do not depend on what the
+modules define.
 
 All `res/*.grc` files are compiled together, `core.grc` first and the others
 in alphabetical order; a name may be defined once. Lines are ASCII; `#` starts a comment; blank lines

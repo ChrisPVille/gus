@@ -1,7 +1,6 @@
 /* ntexp.c -- export of a note or a notebook (NT-10), printing through
  * Write. */
 #include "nt_int.h"
-#include "app_int.h"            /* app_module_use */
 #include "wr_int.h"             /* formats and printing are Write's */
 #include "gusres.h"
 #include <string.h>
@@ -161,33 +160,17 @@ int nt_export(Notes *n, const char *path, int all)
     return rc;
 }
 
-/* CONTRACT NOTE: Write has no call to print a file; its dialog wants a
- * window, but uses only the document in it. */
 int nt_print(Notes *n)
 {
     char path[GUS_PATH_MAX];
-    WrWin *stub;
-    WrDoc *d;
     int rc = nt_path(&n->book, n->sel, path, sizeof path);
 
     if (rc != GE_OK)
         return rc;
     if (nt_save(n) != GE_OK)
         return GE_IO;
-    if (rc == GE_OK && app_module("write") != NULL)
-        rc = app_module_use(app_module("write"));
-    if (rc == GE_OK)
-        rc = wr_doc_open(&d, path, DOC_READONLY, NULL);
-    if (rc != GE_OK) {
+    rc = wr_print_file(path);
+    if (rc != GE_OK)
         nt_error(STR_WR_CANNOT_PRINT, os_path_base(path), rc);
-        return rc;
-    }
-    stub = (WrWin *)mem_pcalloc(sizeof *stub);
-    if (stub != NULL) {
-        stub->d = d;
-        wr_print_dialog(stub);  /* the job works on a copy */
-        mem_pfree(stub);
-    }
-    wr_doc_release(d);
-    return stub != NULL ? GE_OK : GE_NOMEM;
+    return rc;
 }

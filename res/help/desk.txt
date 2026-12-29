@@ -67,10 +67,10 @@ The settings are kept in the file gus.ini in your settings directory: .gus in yo
 
 Theme and key map change at once, the terminal type at the next start.
 
-Two lines have no place in the dialog. They matter on a CMMC-68 with an FPU card, which formulas use by themselves:
+Two lines have no place in the dialog. They matter on a CMMC-68 with an FPU card, which formulas use by themselves. The dialog shows whether the card was found and what it does:
 
   fpu=off            calculates without the card
-  fpu.functions=on   also takes SIN, LN, powers and the like from the card: much faster, but the last digits may differ from other machines
+  fpu.functions=off  keeps SIN, LN, powers and the like off the card: much slower, but the last digits are the same on every machine
 
 You can edit the file with any editor. Lines that GUS does not know are kept. It may also hold your own [[run|commands]].
 

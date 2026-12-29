@@ -86,7 +86,7 @@ static void layout_msg(TuiDlg *d, const char *text, int set)
 
 /* The first button has the focus. Esc is Cancel, or No in a box that only
  * has Yes and No; a box with OK alone always returns IDOK. */
-int tui_msgbox(const char *title, const char *text, int flags)
+static int msgbox(const char *title, const char *text, int flags)
 {
     TuiDlg *d = tui_dlg_create(DLG_MSGBOX, NULL, NULL);
     int set = flags & 3, id;
@@ -96,7 +96,7 @@ int tui_msgbox(const char *title, const char *text, int flags)
     if (d == NULL) {
         tui_status_msg(text);
     } else {
-        d->title = title != NULL ? title : "";
+        tui_dlg_title(d, title != NULL ? title : "");
         d->error = (flags & TUI_MB_ERROR) != 0;
         tui_dlg_text_ref(d, ID_MSG_TEXT, text);
         layout_msg(d, text, set);
@@ -110,6 +110,19 @@ int tui_msgbox(const char *title, const char *text, int flags)
     return id == IDCANCEL && set == TUI_MB_YESNO ? IDNO : id;
 }
 
+int tui_msgbox(const char *title, const char *text, int flags)
+{
+    const u16 n = (u16)(strlen(text) + 1);
+    char *copy = (char *)mem_palloc(n);
+    int id;
+
+    if (copy != NULL)
+        text = (const char *)memcpy(copy, text, n);
+    id = msgbox(title, text, flags);
+    mem_pfree(copy);
+    return id;
+}
+
 int tui_msgboxf(const char *title, int flags, const char *fmt, ...)
 {
     char *buf = (char *)mem_palloc(MSG_BYTES);
@@ -121,7 +134,7 @@ int tui_msgboxf(const char *title, int flags, const char *fmt, ...)
     va_start(ap, fmt);
     gus_vfmt(buf, MSG_BYTES, fmt, ap);
     va_end(ap);
-    id = tui_msgbox(title, buf, flags);
+    id = msgbox(title, buf, flags);
     mem_pfree(buf);
     return id;
 }
@@ -151,7 +164,7 @@ int tui_prompt(const char *title, const char *label, char *buf, u16 size)
         return IDCANCEL;
     d = tui_dlg_create(DLG_PROMPT, NULL, NULL);
     if (d != NULL) {
-        d->title = title;
+        tui_dlg_title(d, title);
         tui_dlg_set_text(d, ID_PROMPT_LABEL, label);
         tui_dlg_limit(d, ID_PROMPT_TEXT, (u16)(size - 1));
         tui_dlg_set_text(d, ID_PROMPT_TEXT, buf);
@@ -182,7 +195,7 @@ int tui_pick(const char *title, const char *const *items, int n, int sel)
             w = GUS_MAX(w, (int)strlen(items[i]) + 3);
         w = GUS_MIN(w, scr_cols() - 8);
         h = GUS_MIN(n, scr_rows() - 9);
-        d->title = title;
+        tui_dlg_title(d, title);
         tui_dlg_size(d, w + 6, h + 5);
         tui_dlg_place(d, ID_PICK_LIST, 2, 1, w, h);
         tui_dlg_place(d, IDOK, 2 + (w - 22) / 2, h + 2, 10, 1);
@@ -200,22 +213,22 @@ int tui_pick(const char *title, const char *const *items, int n, int sel)
 
 static struct {
     TuiDlg *d;                  /* NULL until the box is shown */
-    const char *title, *text;
+    char title[TW_TITLE_MAX], text[60];
     u32 start;
     u8 depth;                   /* begins without end */
     u8 failed;                  /* no memory for the box */
     u8 cancelled;
 } prog;
 
-/* The strings must stay valid until tui_progress_end. A task within a task
+/* A task within a task
  * does not get a box of its own. */
 void tui_progress_begin(const char *title, const char *text)
 {
     if (prog.depth++ > 0)
         return;
     prog.d = NULL;
-    prog.title = title;
-    prog.text = text;
+    gus_strlcpy(prog.title, title, sizeof prog.title);
+    gus_strlcpy(prog.text, text, sizeof prog.text);
     prog.start = os_ticks();
     prog.failed = prog.cancelled = 0;
 }
@@ -225,7 +238,7 @@ static void show_progress(void)
     TuiDlg *d = tui_dlg_create(DLG_PROGRESS, NULL, NULL);
 
     if (d != NULL) {
-        d->title = prog.title;
+        tui_dlg_title(d, prog.title);
         tui_dlg_text_ref(d, ID_PROG_TEXT, prog.text);
         /* Passive: the user's window stays the active one. */
         if (!tui_dlg_show(d, 1)) {

@@ -196,6 +196,11 @@ static void test_keys(void)
               "Times-Roman 10500/12750 after=6000 justify");
     CHECK_STR(show_print("h1"), "Helvetica-Bold 18000/22000 before=18125 "
               "after=9000 keep");
+    /* A style that was only asked for is not one of the sheet's. */
+    gss_screen(sheet, "stranger");
+    CHECK_STR(gss_style_name(sheet, 0), "mine");
+    CHECK_STR(gss_style_name(sheet, 1), "last");
+    CHECK(gss_style_name(sheet, 2) == NULL);
     CHECK_STR(show_print("li"), "Times-Roman 11000/13000 after=2000 "
               "left=18000 first=-12500 bullet");
     CHECK_STR(show_print("code"), "Courier 9000/11000 left=18000 nowidow");

@@ -202,7 +202,7 @@ static void test_crash(void)
     CHECK(tk_open_mem(80, 25));
     app_apply_look();
     CHECK_EQ(app_module_use(&cards_module), GE_OK);
-    CHECK_EQ(rec_open(&d, &cd_type, "g.grf", 0, &info), GE_OK);
+    CHECK_EQ(doc_open(&d, &cd_type, "g.grf", 0, &info), GE_OK);
     CHECK_EQ(rec_delete(d, 1, 0), GE_OK);
     CHECK_EQ(doc_flush(d), GE_OK);
     doc_abandon(d);

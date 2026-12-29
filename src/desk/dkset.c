@@ -70,6 +70,17 @@ static void store(const char *key, const char *value, int *status)
     }
 }
 
+/* The string that says what the FPU card does; as app_find_fpu() decides. */
+static u16 fpu_state(void)
+{
+    if (gus_stricmp(app_setting("fpu", "auto"), "off") == 0)
+        return STR_FPU_OFF;
+    if (os_fpu_arith() == NULL)
+        return STR_FPU_NONE;
+    return gus_stricmp(app_setting("fpu.functions", "on"), "off") == 0
+           ? STR_FPU_BASIC : STR_FPU_ALL;
+}
+
 void dk_settings(void)
 {
     TuiDlg *d = tui_dlg_create(DLG_SETTINGS, NULL, NULL);
@@ -86,6 +97,7 @@ void dk_settings(void)
         was[i] = fill_choice(d, &choices[i]);
     for (i = 0; i < GUS_COUNT(fields); i++)
         tui_dlg_set_text(d, fields[i].id, app_setting(fields[i].key, ""));
+    tui_dlg_set_text(d, ID_SET_FPU, tui_str(fpu_state()));
     topic = tui_help_context("settings");
     id = tui_dlg_run(d);
     tui_help_context(topic);

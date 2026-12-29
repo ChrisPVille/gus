@@ -135,7 +135,8 @@ static const FmFuncDef builtin[] = {
     { "YEAR", 1, 1, 0, D_YEAR, ff_date }
 };
 
-#define BUILTINS ((int)GUS_COUNT(builtin))
+/* A variable: mk/ovl.py compiles part of this file without the table. */
+static const int builtins = (int)GUS_COUNT(builtin);
 #define ADDED 160               /* numbers of added functions start here */
 #define TABLES 8
 
@@ -157,7 +158,7 @@ const FmFuncDef *fm_func_def(u8 id)
 {
     u8 i;
 
-    if (id < BUILTINS)
+    if (id < builtins)
         return &builtin[id];
     id = (u8)(id - ADDED);
     for (i = 0; i + 1 < tables && id >= added[i].n; i++)
@@ -167,7 +168,7 @@ const FmFuncDef *fm_func_def(u8 id)
 
 int fm_func_find(const char *name, u16 len)
 {
-    int lo = 0, hi = BUILTINS - 1, mid, c;
+    int lo = 0, hi = builtins - 1, mid, c;
 
     while (lo <= hi) {
         mid = (lo + hi) / 2;
@@ -215,9 +216,9 @@ const FmFuncDef *fm_func_at(u16 i)
         return &fm_if_def;
     if (i > (u16)if_place)
         i--;
-    if (i < BUILTINS)
+    if (i < builtins)
         return &builtin[i];
-    i = (u16)(i - BUILTINS);
+    i = (u16)(i - builtins);
     return i < total ? fm_func_def((u8)(ADDED + i)) : NULL;
 }
 

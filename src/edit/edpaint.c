@@ -24,7 +24,7 @@ typedef struct Line {
     u8 upper, table;
     u32 s0, s1;                 /* selection */
     EdMark mark[MARKS];
-    int nmark, imark;
+    const EdMark *next, *last;  /* marks not passed yet */
 } Line;
 
 /* TUI_TA_* flags for character attributes. Superscript, subscript and
@@ -140,7 +140,7 @@ static void put_text(Line *l, u8 *buf, int n, int flags)
  * state; *flags gets it. */
 static u32 same_state(Line *l, u32 pos, u32 to, int *flags)
 {
-    const EdMark *m;
+    const EdMark *m = l->next;
 
     if (pos < l->s0) {
         to = GUS_MIN(to, l->s0);
@@ -148,13 +148,16 @@ static u32 same_state(Line *l, u32 pos, u32 to, int *flags)
         to = GUS_MIN(to, l->s1);
         *flags |= TUI_TA_SEL;
     }
-    while (l->imark < l->nmark && l->mark[l->imark].to <= pos)
-        l->imark++;
-    if (l->imark < l->nmark) {
-        m = &l->mark[l->imark];
+    if (m < l->last) {
+        while (m->to <= pos)
+            if (++m == l->last)
+                break;
+        l->next = m;
+    }
+    if (m < l->last) {
         if (pos >= m->from) {
             to = GUS_MIN(to, m->to);
-            *flags |= TUI_TA_MARK;
+            *flags |= m->note ? TUI_TA_NOTE : TUI_TA_MARK;
         } else {
             to = GUS_MIN(to, m->from);
         }
@@ -276,9 +279,9 @@ static void paint_row(Line *l, EdRow *r)
                    (s->flags & GSS_S_DIM ? TUI_TA_DIM : 0);
         l->upper = (u8)(s->flags & GSS_S_UPPER);
         l->table = (u8)(s->flags & GSS_S_ROW);
-        l->nmark = l->imark = 0;
+        l->next = l->last = l->mark;
         if (v->hooks.marks != NULL)
-            l->nmark = v->hooks.marks(v->hooks.ctx, v, r->pos, r[1].pos,
+            l->last += v->hooks.marks(v->hooks.ctx, v, r->pos, r[1].pos,
                                       l->mark, MARKS);
         paint_left(l, r, s);
         paint_text(l, r);

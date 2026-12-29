@@ -27,18 +27,6 @@ static u16 rnd(u16 n)
     return (u16)((u16)(seed >> 16 & 0x7FFF) % n);
 }
 
-static const char *style_get(void *model, int i)
-{
-    return tx_style_name((const TxDoc *)model, TXS_USER + i);
-}
-
-static int style_set(void *model, int i, const char *name)
-{
-    return tx_style_renumber((TxDoc *)model, TXS_USER + i, name);
-}
-
-static const DocNames names = { style_get, style_set };
-
 /* The document as a file, from the first paragraph on: properties may
  * change their order, and every file has its own revision. */
 static const char *content(Doc *d)
@@ -604,8 +592,6 @@ int main(int argc, char **argv)
 {
     os_init(argc, argv);
     CHECK_EQ(mem_init(300000UL, 100000UL, 0), GE_OK);
-    doc_type_names("write", &names);
-    doc_type_join("write", tx_op_join);
     GT_RUN(test_list);
     GT_RUN(test_save_version_as);
     GT_RUN(test_round_trip);

@@ -20,7 +20,7 @@ static const char *got(int f)
 
 static void begin(const char *text)
 {
-    CHECK_EQ(rec_open(&doc, &tr_type, NULL, DOC_CREATE, NULL), GE_OK);
+    CHECK_EQ(doc_open(&doc, &tr_type, NULL, DOC_CREATE, NULL), GE_OK);
     CHECK_EQ(rec_draft_new(&draft, rec_of(doc), REC_NONE), GE_OK);
     if (text != NULL)
         CHECK_EQ(rec_draft_set(draft, F_NAME, text), GE_OK);

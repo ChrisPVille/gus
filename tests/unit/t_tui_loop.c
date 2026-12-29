@@ -182,12 +182,12 @@ static void test_fleeting(void)
 
     CHECK(tk_open_mem(80, 25));
     tk_pane(0, 0, 1, 40, 10, TW_DOC);
-    tui_win_open(&fleeting, "Gone", 0, 0, 0, 0, TW_DOC, NULL);
+    tui_win_open(&fleeting, "Gone", 0, 0, 0, 0, TW_DOC | TW_TICK, NULL);
     t = os_ticks();
     while (os_ticks() - t < 1200)
         tui_step(100);
     CHECK_EQ(tui_win_count(), 1);
-    tui_win_open(&fleeting, "Gone", 0, 0, 0, 0, TW_DOC, NULL);
+    tui_win_open(&fleeting, "Gone", 0, 0, 0, 0, TW_DOC | TW_TICK, NULL);
     tk_resize(60, 20);
     tk_drain();
     CHECK_EQ(tui_win_count(), 1);

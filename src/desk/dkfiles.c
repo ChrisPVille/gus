@@ -828,7 +828,7 @@ int dk_files_open(const char *dir)
         r = fill_panes(f, dir);
     if (r == GE_OK) {
         f->win = tui_win_open(&files_class, tui_str(STR_FILES_TITLE), 0, 0,
-                              0, 0, TW_FRAME | TW_MOVABLE | TW_SIZABLE, f);
+                              0, 0, TW_FRAME | TW_MOVABLE | TW_SIZABLE | TW_TICK, f);
         if (f->win == NULL)
             r = GE_NOMEM;
         else

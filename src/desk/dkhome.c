@@ -486,7 +486,7 @@ int dk_home_open(void)
     h->day = today();
     h->win = tui_win_open(&home_class, tui_str(STR_HOME_TITLE), 0, 0, 0, 0,
                           TW_FRAME | TW_MOVABLE | TW_SIZABLE | TW_ZOOMED |
-                          TW_NOCLOSE, h);
+                          TW_NOCLOSE | TW_TICK, h);
     if (h->win == NULL) {
         mem_pfree(h);
         return GE_NOMEM;

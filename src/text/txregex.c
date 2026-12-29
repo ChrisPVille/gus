@@ -567,3 +567,50 @@ int tx_re_first(const u8 *code, u16 flags, u8 *set)
     }
     return 1;
 }
+
+/* ================= bytes in memory ================= */
+
+int tx_regex_init(TxRegex *r, const char *pattern, u16 flags)
+{
+    int rc = tx_re_compile(r->code, sizeof r->code, pattern,
+                           (flags & TXF_NOCASE) != 0);
+
+    r->flags = (u8)(flags | TXF_REGEX);
+    if (rc == GE_OK)
+        r->any = (u8)!tx_re_first(r->code, r->flags, r->first);
+    return rc;
+}
+
+const u8 *tx_regex_find(const TxRegex *r, u8 *p, u16 n, u16 *len)
+{
+    const u8 *hit = NULL, *q = p;
+    u8 *const end = p + n;
+    const u8 kept = *end;
+    u16 steps;
+    u32 got;
+
+    *end = '\n';
+    tx_win.t = NULL;
+    tx_win.base = 0;
+    tx_win.p = p;
+    tx_win.n = (u16)(n + 1);
+    for (; q < end; q++) {
+        if (!r->any) {
+            while (q < end && r->first[*q] == 0)
+                q++;
+            if (q == end)
+                break;
+        }
+        if ((r->flags & TXF_WORD) && q > p && tx_win_word((u32)(q - p) - 1))
+            continue;
+        if (tx_re_match(r->code, r->flags, (u32)(q - p), n, &got, &steps) &&
+            got > 0) {
+            *len = (u16)got;
+            hit = q;
+            break;
+        }
+    }
+    tx_win.n = 0;               /* the buffer is not the window's */
+    *end = kept;
+    return hit;
+}

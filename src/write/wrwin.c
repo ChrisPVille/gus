@@ -1,8 +1,6 @@
 /* wrwin.c -- the document window: an editor view, the commands of Write, the
  * status line (WR-1 to WR-3). */
 #include "wr_int.h"
-#include "gss_int.h"            /* CONTRACT NOTE: gusstyle.h has no way to
-                                 * list the styles a sheet defines */
 #include "gusres.h"
 #include <string.h>
 
@@ -182,16 +180,14 @@ static int change_level(WrWin *w, int in)
 const char *wr_style_name(const WrDoc *d, int i)
 {
     int n = tx_style_count(d->tx);
-    const GssStyle *s;
+    const char *s;
     u16 k;
 
     if (i < n)
         return tx_style_name(d->tx, i);
-    for (i -= n, k = 0; k < d->sheet->nuser; k++) {
-        s = d->sheet->user[k];
-        if (s->defined && tx_style_id(d->tx, s->name, 0) < 0 && i-- == 0)
-            return s->name;
-    }
+    for (i -= n, k = 0; (s = gss_style_name(d->sheet, k)) != NULL; k++)
+        if (tx_style_id(d->tx, s, 0) < 0 && i-- == 0)
+            return s;
     return NULL;
 }
 
@@ -531,7 +527,7 @@ int wr_win_open(WrDoc *d, WrWin **out)
     hooks.changed = changed;
     hooks.marks = wr_marks;
     ed_set_hooks(w->v, &hooks);
-    w->win = tui_win_open(&write_class, "", 0, 0, 0, 0, TW_DOC, w);
+    w->win = tui_win_open(&write_class, "", 0, 0, 0, 0, TW_DOC | TW_TICK, w);
     if (w->win == NULL) {
         d->views--;
         ed_free(w->v);

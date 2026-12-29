@@ -211,7 +211,7 @@ static void test_random(void)
     u16 i;
     int w;
 
-    CHECK_EQ(rec_open(&doc, &tr_type, NULL, DOC_CREATE, NULL), GE_OK);
+    CHECK_EQ(doc_open(&doc, &tr_type, NULL, DOC_CREATE, NULL), GE_OK);
     set = rec_of(doc);
     for (w = 0; w < 2; w++) {
         CHECK_EQ(rec_view_new(&v[w], set, NULL), GE_OK);
@@ -252,7 +252,7 @@ static RecView *few(void)
     RecView *v;
     u16 i;
 
-    CHECK_EQ(rec_open(&doc, &tr_type, NULL, DOC_CREATE, NULL), GE_OK);
+    CHECK_EQ(doc_open(&doc, &tr_type, NULL, DOC_CREATE, NULL), GE_OK);
     set = rec_of(doc);
     for (i = 0; i < GUS_COUNT(name); i++)
         tr_add(doc, name[i], "x", (i32)i, 0);

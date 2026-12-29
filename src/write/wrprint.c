@@ -2,6 +2,7 @@
  * slices on a copy of the document, so that the user can go on writing. If
  * there is no memory for a copy it runs at once, with a progress box. */
 #include "wr_int.h"
+#include "app_int.h"            /* app_module_use */
 #include "gusres.h"
 #include <string.h>
 
@@ -363,7 +364,8 @@ static int print_proc(TuiDlg *d, int msg, int id, void *ctx)
     return 0;
 }
 
-void wr_print_dialog(WrWin *w)
+/* Asks how to print a document, and prints it. */
+static void print_doc(WrDoc *doc)
 {
     static char printer[61];
     WrOutput o;
@@ -393,7 +395,26 @@ void wr_print_dialog(WrWin *w)
             : o.fmt == ID_WR_AS_PCL ? WF_PCL : WF_PS;
     tui_dlg_free(d);
     if (id == IDOK)
-        (void)wr_print_start(w->d, &o);
+        (void)wr_print_start(doc, &o);
+}
+
+void wr_print_dialog(WrWin *w)
+{
+    print_doc(w->d);
+}
+
+int wr_print_file(const char *path)
+{
+    WrDoc *d;
+    int rc = app_module_use(&write_module);
+
+    if (rc == GE_OK)
+        rc = wr_doc_open(&d, path, DOC_READONLY, NULL);
+    if (rc != GE_OK)
+        return rc;
+    print_doc(d);               /* the job works on a copy */
+    wr_doc_release(d);
+    return GE_OK;
 }
 
 /* ================= export ================= */

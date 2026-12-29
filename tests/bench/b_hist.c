@@ -28,18 +28,6 @@ static void stop(const char *what)
     fflush(stdout);
 }
 
-static const char *style_get(void *model, int i)
-{
-    return tx_style_name((const TxDoc *)model, TXS_USER + i);
-}
-
-static int style_set(void *model, int i, const char *name)
-{
-    return tx_style_renumber((TxDoc *)model, TXS_USER + i, name);
-}
-
-static const DocNames names = { style_get, style_set };
-
 static TxDoc *tx(Doc *d)
 {
     return (TxDoc *)doc_model(d);
@@ -167,8 +155,6 @@ int main(int argc, char **argv)
         return 1;
     while (mem_warm())
         ;
-    doc_type_names("write", &names);
-    doc_type_join("write", tx_op_join);
     (void)os_path_sidecar(side, sizeof side, "h.gw", 'j');
     os_remove("h.gw");
     os_remove(side);

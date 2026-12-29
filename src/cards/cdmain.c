@@ -199,6 +199,7 @@ static void show_all(CdWin *w)
 static void choose_tag(CdWin *w)
 {
     const char *item[TAGS_MAX + 1];
+    char all[40];
     char *buf = (char *)mem_palloc(1000), *p;
     int n = 1, i;
 
@@ -207,7 +208,8 @@ static void choose_tag(CdWin *w)
         return;
     }
     rec_tags(w->book->set, w->map.f[CF_CAT], buf, 1000);
-    item[0] = tui_str(STR_CD_ALL_TAGS);
+    gus_strlcpy(all, tui_str(STR_CD_ALL_TAGS), sizeof all);
+    item[0] = all;
     for (p = buf; *p && n <= TAGS_MAX; n++) {
         item[n] = p;
         while (*p && *p != '\n')
