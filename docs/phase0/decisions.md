@@ -63,7 +63,7 @@ the build host. It enforces "no 286 instructions" (LT-1) by construction and
 from the reference profile, and a run on a cycle-exact emulator or real
 hardware remains a G1 gate item.
 
-### DR-15: working memory is reserved at start and made resident in idle time (open: needs the owner's confirmation)
+### DR-15: working memory is reserved at start and made resident in idle time (accepted for now by the owner, 2026-12-29)
 
 Design rule 5 asks a session to reserve and touch its working memory before
 the first prompt. Measured in the CMMC-68 emulator, the first touch of a
