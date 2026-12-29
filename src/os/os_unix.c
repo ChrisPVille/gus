@@ -204,6 +204,16 @@ int os_sync(OsFile f)
     return fsync(f) == 0 || errno == EINVAL ? GE_OK : map_errno(errno);
 }
 
+int os_truncate(OsFile f, u32 size)
+{
+    int rc;
+
+    do
+        rc = ftruncate(f, (off_t)size);
+    while (rc != 0 && errno == EINTR);
+    return rc == 0 ? GE_OK : map_errno(errno);
+}
+
 int os_close(OsFile f)
 {
     if (f >= 0 && f < MAX_FDS)
@@ -234,6 +244,15 @@ int os_remove(const char *path)
 int os_rename(const char *from, const char *to)
 {
     return rename(from, to) == 0 ? GE_OK : map_errno(errno);
+}
+
+int os_copy_mode(const char *from, const char *to)
+{
+    struct stat sb;
+
+    if (stat(from, &sb) != 0 || chmod(to, sb.st_mode & 0777) != 0)
+        return map_errno(errno);
+    return GE_OK;
 }
 
 int os_mkdir(const char *path)

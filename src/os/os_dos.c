@@ -269,6 +269,16 @@ i32 os_seek(OsFile f, i32 off, int whence)
     return pos < 0 ? GE_RANGE : pos;
 }
 
+int os_truncate(OsFile f, u32 size)
+{
+    unsigned put;
+    i32 at = os_seek(f, (i32)size, OS_SEEK_SET);
+
+    if (at < 0)
+        return (int)at;
+    return map_dos(_dos_write(f, &put, 0, &put));   /* 0 bytes: cut here */
+}
+
 int os_sync(OsFile f)
 {
     union REGS r;
@@ -298,7 +308,9 @@ int os_close(OsFile f)
 int os_stat(const char *path, OsStat *st)
 {
     char abs[GUS_PATH_MAX];
-    struct find_t ft;
+    /* Always at the same address: emu2 has a table of search areas by their
+     * address, which searches at every stack depth would fill. */
+    static struct find_t ft;
     struct _diskfree_t df;
     unsigned e;
     int rc;
@@ -366,6 +378,17 @@ int os_rename(const char *from, const char *to)
     sr.es = FP_SEG(b);
     intdosx(&r, &r, &sr);
     return r.w.cflag ? map_dos(r.w.ax) : GE_OK;
+}
+
+int os_copy_mode(const char *from, const char *to)
+{
+    unsigned attr;
+    unsigned e = _dos_getfileattr(from, &attr);
+
+    if (e == 0)
+        e = _dos_setfileattr(to, attr & (_A_RDONLY | _A_HIDDEN | _A_SYSTEM |
+                                         _A_ARCH));
+    return map_dos(e);
 }
 
 int os_mkdir(const char *path)
@@ -742,7 +765,9 @@ int os_user_name(char *buf, u16 size)
 
 int os_host_name(char *buf, u16 size)
 {
-    return copy_out(buf, size, "dos");
+    const char *s = getenv("GUSHOST");
+
+    return copy_out(buf, size, s != NULL && *s ? s : "dos");
 }
 
 u32 os_pid(void)

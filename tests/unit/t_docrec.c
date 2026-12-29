@@ -2,6 +2,8 @@
  * tools. A crash is doc_abandon(): memory goes, files stay. */
 #include "t_doctoy.h"
 
+#define PAUSE 500
+
 static u8 filebuf[4096];
 
 /* Reads a whole small file into filebuf. */
@@ -503,6 +505,219 @@ static void test_authors(void)
     check_clean("w.ty");
 }
 
+/* ---- recovery snapshots ---- */
+
+static u32 now = 1000;
+
+static void pause_ticks(Doc *d)
+{
+    doc_tick(d, now += 1000);
+    doc_tick(d, now += PAUSE);
+}
+
+/* A document "saved" with n unsaved insertions, all in the journal. */
+static Doc *long_session(const char *path, int n)
+{
+    Doc *d;
+    int i;
+
+    make_doc(path, "saved");
+    d = open_ok(path, 0, NULL);
+    for (i = 0; i < n; i++)
+        ins(d, 0, i % 2 ? "b" : "a", 0);
+    return d;
+}
+
+static void damage(const char *path)
+{
+    u16 n = get_file(path);
+
+    CHECK(n > 100);
+    filebuf[n / 2] ^= 1;
+    put_file(path, filebuf, n);
+}
+
+static void test_snapshot(void)
+{
+    char gs[GUS_PATH_MAX];
+    DocOpenInfo info;
+    Doc *d;
+    Toy *t;
+
+    d = long_session("v.ty", SIDE_OPS);
+    gus_strlcpy(gs, side("v.ty", 's'), sizeof gs);
+    CHECK_STR(gs, os_names_83() ? "v.tyS" : ".v.ty.gs");
+    pause_ticks(d);
+    CHECK_EQ(fsize(gs), -1);                    /* not worth it yet */
+    ins(d, 0, "c", 0);
+    doc_tick(d, now += 1000);
+    CHECK_EQ(fsize(gs), -1);                    /* the user is typing */
+    doc_tick(d, now += PAUSE);
+    CHECK(fsize(gs) > SIDE_OPS);
+    CHECK_EQ(fsize("v.ty"), os_names_83() ? 12 : 11);      /* as saved */
+    CHECK(doc_modified(d));
+    CHECK_EQ(fsize(side("v.ty", 't')), -1);
+    ins(d, 0, "d", 0);
+    ins(d, 0, "e", 0);
+    CHECK_EQ(doc_undo(d), GE_OK);               /* across the RECOVER entry: */
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK_EQ(doc_redo(d), GE_OK);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    doc_abandon(d);
+
+    d = open_ok("v.ty", 0, &info);
+    CHECK(info.recovered && !info.journal_dropped);
+    CHECK_EQ(info.recovered_ops, 6);            /* the tail only */
+    t = (Toy *)doc_model(d);
+    CHECK_EQ(t->len, SIDE_OPS + 1 + 5);
+    CHECK_MEM(t->data, "cbaba", 5);
+    CHECK_MEM(t->data + SIDE_OPS + 1, "saved", 5);
+    CHECK_EQ(doc_revision(d), 1 + SIDE_OPS + 1 + 6);
+    CHECK(doc_modified(d));
+    /* Closed without saving: it all stays for the next time. */
+    doc_close(d);
+    CHECK(fsize(gs) > 0);
+
+    /* A damaged snapshot: everything is replayed. */
+    damage(gs);
+    d = open_ok("v.ty", 0, &info);
+    CHECK(info.recovered && !info.journal_dropped);
+    CHECK_EQ(info.recovered_ops, SIDE_OPS + 1 + 6);
+    t = (Toy *)doc_model(d);
+    CHECK_EQ(t->len, SIDE_OPS + 1 + 5);
+    CHECK_MEM(t->data, "cbaba", 5);
+    CHECK_EQ(doc_revision(d), 1 + SIDE_OPS + 1 + 6);
+    /* The next pause writes a good one; nothing came after it. */
+    pause_ticks(d);
+    doc_abandon(d);
+    d = open_ok("v.ty", 0, &info);
+    CHECK(info.recovered);
+    CHECK_EQ(info.recovered_ops, 0);
+    CHECK_EQ(doc_revision(d), 1 + SIDE_OPS + 1 + 6);
+    CHECK(doc_modified(d));
+    CHECK_EQ(((Toy *)doc_model(d))->len, SIDE_OPS + 1 + 5);
+    /* Saving makes it superfluous. */
+    CHECK_EQ(doc_save(d), GE_OK);
+    CHECK_EQ(fsize(gs), -1);
+    doc_close(d);
+    d = open_ok("v.ty", 0, &info);
+    CHECK(!info.recovered);
+    CHECK_EQ(((Toy *)doc_model(d))->len, SIDE_OPS + 1 + 5);
+    doc_close(d);
+    check_clean("v.ty");
+}
+
+/* A document whose journal holds a hand-made RECOVER entry, after two of
+ * three operations: quicker than a thousand operations. */
+static void snapped_doc(const char *path)
+{
+    static const char body[] = "toy 3\nSNAP12";
+    u8 b[8];
+    Doc *d;
+
+    make_doc(path, "saved");
+    d = open_ok(path, 0, NULL);
+    ins(d, 5, "1", 0);
+    ins(d, 6, "2", 0);
+    put_file(side(path, 's'), body, sizeof body - 1);
+    gus_put32(b, sizeof body - 1);
+    gus_put32(b + 4, gus_crc32(0, (const u8 *)body, sizeof body - 1));
+    CHECK_EQ(jr_append(&d->j, JR_RECOVER, 0, 3, 0, 1, b, 8), GE_OK);
+    ins(d, 0, "3", 0);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    doc_abandon(d);
+}
+
+static void test_snapshot_ends(void)
+{
+    DocOpenInfo info;
+    Doc *d;
+
+    snapped_doc("x.ty");
+    CHECK_EQ(dump_lines(side("x.ty", 'j'), GE_OK), 8);
+    CHECK(strstr((char *)dump, " RECOVER ---- rev=3 ") != NULL);
+    CHECK(strstr((char *)dump, " size=12 crc=") != NULL);
+    d = open_ok("x.ty", 0, &info);
+    CHECK_STR(text(d), "3SNAP12");              /* it was used */
+    CHECK_EQ(info.recovered_ops, 1);
+    CHECK_EQ(doc_revision(d), 4);
+    doc_discard(d);
+    CHECK_EQ(fsize(side("x.ty", 's')), -1);
+    d = open_ok("x.ty", 0, &info);
+    CHECK(!info.recovered);
+    CHECK_STR(text(d), "saved");
+    doc_close(d);
+
+    snapped_doc("x.ty");                        /* gone */
+    CHECK_EQ(os_remove(side("x.ty", 's')), GE_OK);
+    d = open_ok("x.ty", 0, &info);
+    CHECK_STR(text(d), "3saved12");
+    CHECK_EQ(info.recovered_ops, 3);
+    doc_discard(d);
+
+    snapped_doc("x.ty");                        /* no longer a document */
+    put_file(side("x.ty", 's'), "rubbish", 7);
+    d = open_ok("x.ty", 0, &info);
+    CHECK_STR(text(d), "3saved12");
+    doc_discard(d);
+
+    snapped_doc("x.ty");
+    d = open_ok("x.ty", DOC_NORECOVER, &info);
+    CHECK(!info.recovered);
+    CHECK_STR(text(d), "saved");
+    CHECK_EQ(fsize(side("x.ty", 's')), -1);
+    doc_close(d);
+
+    snapped_doc("x.ty");                        /* the file was changed */
+    put_file("x.ty", "toy 9\nother", 11);
+    d = open_ok("x.ty", 0, &info);
+    CHECK(info.journal_dropped && !info.recovered);
+    CHECK_STR(text(d), "other");
+    CHECK_EQ(fsize(side("x.ty", 's')), -1);
+    doc_close(d);
+
+    snapped_doc("x.ty");                        /* saved under a new name */
+    wipe("y.ty");
+    d = open_ok("x.ty", 0, NULL);
+    CHECK_EQ(doc_save_as(d, "y.ty"), GE_OK);
+    CHECK_EQ(fsize(side("x.ty", 's')), -1);
+    CHECK_EQ(fsize(side("y.ty", 's')), -1);
+    doc_close(d);
+    d = open_ok("y.ty", 0, &info);
+    CHECK(!info.recovered && !info.journal_dropped);
+    CHECK_STR(text(d), "3SNAP12");
+    doc_close(d);
+    wipe("y.ty");
+    check_clean("x.ty");
+}
+
+/* On DOS the name may be taken: the document itself, or another file. */
+static void test_snapshot_name_taken(void)
+{
+    Doc *d;
+
+    if (!os_names_83())
+        return;
+    d = long_session("a.tys", 3);
+    d->ops_since += SIDE_OPS;                   /* as if there were more */
+    pause_ticks(d);
+    CHECK(d->side_ops > 0 && !d->side);
+    CHECK_EQ(fsize("a.tys"), 12);
+    doc_discard(d);
+    CHECK_EQ(fsize("a.tys"), 12);
+    check_clean("a.tys");
+    d = long_session("a.tyx", 3);
+    put_file("a.tys", "mine", 4);
+    d->ops_since += SIDE_OPS;
+    pause_ticks(d);
+    CHECK(d->side_ops > 0 && !d->side);
+    doc_discard(d);
+    CHECK_EQ(fsize("a.tys"), 4);
+    os_remove("a.tys");
+    check_clean("a.tyx");
+}
+
 /* The model without rev functions. */
 static void test_no_rev(void)
 {
@@ -545,6 +760,9 @@ int main(int argc, char **argv)
     GT_RUN(test_read_only_dir);
     GT_RUN(test_tools);
     GT_RUN(test_authors);
+    GT_RUN(test_snapshot);
+    GT_RUN(test_snapshot_ends);
+    GT_RUN(test_snapshot_name_taken);
     GT_RUN(test_no_rev);
     mem_shutdown();
     os_shutdown();

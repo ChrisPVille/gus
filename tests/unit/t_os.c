@@ -9,6 +9,10 @@
 #ifdef GUS_UNIX
 extern int putenv(char *);          /* not declared in strict C89 mode */
 #endif
+#ifdef GUS_HOST
+#include <sys/stat.h>
+extern int chmod(const char *, unsigned);
+#endif
 
 static int put_file(const char *path, const char *text)
 {
@@ -114,6 +118,50 @@ static void test_files(void)
     CHECK_EQ(os_remove("b.txt"), GE_OK);
     CHECK_EQ(os_remove("x.txt"), GE_OK);
     CHECK_EQ(os_remove("b.txt"), GE_NOTFOUND);
+}
+
+static void test_truncate(void)
+{
+    OsFile f;
+    OsStat st;
+
+    f = os_open("cut.txt", OS_RDWR | OS_CREATE | OS_TRUNC);
+    CHECK_EQ(os_write(f, "0123456789", 10), 10);
+    CHECK_EQ(os_truncate(f, 4), GE_OK);
+    CHECK_EQ(os_seek(f, 0, OS_SEEK_END), 4);
+    CHECK_EQ(os_write(f, "ab", 2), 2);
+    CHECK_EQ(os_truncate(f, 6), GE_OK);         /* its size: no change */
+    CHECK_EQ(os_close(f), GE_OK);
+    CHECK_STR(get_file("cut.txt"), "0123ab");
+    f = os_open("cut.txt", OS_RDWR);
+    CHECK_EQ(os_truncate(f, 0), GE_OK);
+    CHECK_EQ(os_close(f), GE_OK);
+    CHECK_EQ(os_stat("cut.txt", &st), GE_OK);
+    CHECK_EQ(st.size, 0);
+    CHECK_EQ(os_remove("cut.txt"), GE_OK);
+    CHECK(os_truncate(55, 0) < 0);
+}
+
+static void test_copy_mode(void)
+{
+    CHECK_EQ(put_file("from.txt", "x"), GE_OK);
+    CHECK_EQ(put_file("to.txt", "y"), GE_OK);
+    CHECK_EQ(os_copy_mode("from.txt", "to.txt"), GE_OK);
+    CHECK_EQ(os_copy_mode("none.txt", "to.txt"), GE_NOTFOUND);
+    CHECK_EQ(os_copy_mode("from.txt", "none.txt"), GE_NOTFOUND);
+    CHECK_STR(get_file("to.txt"), "y");
+#ifdef GUS_HOST
+    {
+        struct stat sb;
+
+        CHECK_EQ(chmod("from.txt", 0640), 0);
+        CHECK_EQ(os_copy_mode("from.txt", "to.txt"), GE_OK);
+        CHECK_EQ(stat("to.txt", &sb), 0);
+        CHECK_EQ(sb.st_mode & 07777, 0640);
+    }
+#endif
+    CHECK_EQ(os_remove("from.txt"), GE_OK);
+    CHECK_EQ(os_remove("to.txt"), GE_OK);
 }
 
 static void test_big_file(void)
@@ -347,6 +395,8 @@ static void test_identity(void)
     CHECK_EQ(os_user_name(b, sizeof b), GE_OK);
     CHECK(b[0] != '\0');
     CHECK_EQ(os_host_name(b, sizeof b), GE_OK);
+    if (os_names_83())
+        CHECK_STR(b, os_getenv("GUSHOST") ? os_getenv("GUSHOST") : "dos");
     CHECK(os_pid() > 0);
     CHECK(os_getenv("GUS_NO_SUCH_VARIABLE") == NULL);
 #ifdef GUS_UNIX
@@ -445,6 +495,8 @@ int main(int argc, char **argv)
 #endif
     CHECK_EQ(os_init(argc, argv), GE_OK);
     GT_RUN(test_files);
+    GT_RUN(test_truncate);
+    GT_RUN(test_copy_mode);
     GT_RUN(test_big_file);
     GT_RUN(test_dirs);
     GT_RUN(test_paths);

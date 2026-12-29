@@ -54,6 +54,9 @@ i16 os_write(OsFile f, const void *buf, u16 n);
 i32 os_seek(OsFile f, i32 off, int whence);
 /* Forces written data to the disk (fsync; DOS: commit/dup-close). */
 int os_sync(OsFile f);
+/* Cuts an open file to this size. The file position afterwards is
+ * unspecified. */
+int os_truncate(OsFile f, u32 size);
 int os_close(OsFile f);
 
 typedef struct OsStat {
@@ -138,6 +141,8 @@ void os_sleep(u16 ms);
 /* ---- identity and processes ---- */
 /* Login name (DOS: %GUSUSER% or "user"). */
 int os_user_name(char *buf, u16 size);
+/* Name of this machine (DOS: %GUSHOST% or "dos"; PCs that share a drive need
+ * different names, or each takes the others' locks for stale ones). */
 int os_host_name(char *buf, u16 size);
 /* Process id (DOS: 1). */
 u32 os_pid(void);
@@ -210,5 +215,10 @@ u16 os_kbd_read(u16 timeout_ms);
 u8 os_kbd_shift(void);
 /* Mouse state in cells; buttons bit 0 left, 1 right. Returns 0 if no mouse. */
 int os_mouse_get(int *x, int *y, int *buttons);
+
+/* ---- added: for the document service only ---- */
+/* Gives file `to` the permission bits of file `from` (DOS: the read-only,
+ * hidden, system and archive attributes). */
+int os_copy_mode(const char *from, const char *to);
 
 #endif

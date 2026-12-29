@@ -578,38 +578,148 @@ static u32 journal_bytes(const Doc *d)
     return d->j.size + d->j.len;
 }
 
-/* What one inserted character costs in the journal, and that it causes no
- * write before the tick. */
+/* What one inserted character costs in the journal, and when the entries are
+ * written and forced to disk. The clock is ours. */
 static void test_tick(void)
 {
     Doc *d;
-    u32 now = os_ticks(), before;
+    u32 t = 100000UL, before, syncs;
     long size;
+    int i;
 
     make_doc("k.ty", "");
     d = open_ok("k.ty", 0, NULL);
     CHECK_EQ(doc_flush(d), GE_OK);
+    doc_tick(d, t);
     size = fsize(side("k.ty", 'j'));
     before = journal_bytes(d);
+    syncs = jr_syncs;
+    doc_tick(d, t += 10000);                    /* nothing to do */
+    CHECK_EQ(jr_syncs, syncs);
     ins(d, 0, "x", 0);
     printf("one character: %lu bytes of journal\n",
            (unsigned long)(journal_bytes(d) - before));
     CHECK_EQ(journal_bytes(d) - before, 19);
     CHECK_EQ(d->j.size, size);
-    doc_tick(d, now + 5000);
+    /* A pause: 500 ms after the tick that found the entry. */
+    doc_tick(d, t += 1000);
+    doc_tick(d, t + 499);
+    CHECK_EQ(d->j.size, size);
+    CHECK_EQ(jr_syncs, syncs);
+    doc_tick(d, t += 500);
     CHECK_EQ(d->j.size, size + 19);
     CHECK(!d->j.unsynced);
+    CHECK_EQ(jr_syncs, ++syncs);
     /* emu2 shows the size of a file being written one write late. */
     if (!os_names_83())
         CHECK_EQ(fsize(side("k.ty", 'j')), size + 19);
-    ins(d, 0, "y", 0);
-    doc_tick(d, now + 5100);                    /* too soon */
-    CHECK_EQ(d->j.size, size + 19);
-    doc_tick(d, now + 6000);
-    CHECK_EQ(d->j.size, size + 38);
+    doc_tick(d, t += 5000);
+    CHECK_EQ(jr_syncs, syncs);
+    /* Typing without a pause, a key and a tick every 250 ms: written after a
+     * second, forced after five, and again five seconds later. */
+    for (i = 0; i <= 41; i++) {
+        ins(d, 0, "y", 0);
+        doc_tick(d, t + (u32)i * 250);
+        if (i == 3)
+            CHECK_EQ(d->j.size, size + 19);
+        if (i == 4)
+            CHECK_EQ(d->j.size, size + 19 + 5 * 19);
+        if (i == 19)
+            CHECK_EQ(jr_syncs, syncs);
+        if (i == 20 || i == 40)
+            CHECK_EQ(jr_syncs, syncs + 1);
+    }
+    CHECK_EQ(jr_syncs, syncs + 2);
+    syncs = jr_syncs;
+    /* doc_flush waits for nothing. */
+    ins(d, 0, "z", 0);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    CHECK(d->j.len == 0 && !d->j.unsynced);
+    CHECK_EQ(jr_syncs, syncs + 1);
+    /* A clock that wraps. */
+    ins(d, 0, "w", 0);
+    doc_tick(d, 0xFFFFFF00UL);
+    CHECK_EQ(jr_syncs, syncs + 1);
+    doc_tick(d, 0x100UL);
+    CHECK_EQ(jr_syncs, syncs + 2);
     doc_discard(d);
     CHECK_EQ(fsize(side("k.ty", 'j')), size);
     check_clean("k.ty");
+}
+
+static int no_save(void *model, IoWr *w, int crlf)
+{
+    (void)model;
+    (void)crlf;
+    io_puts(w, "half a file");
+    return GE_IO;
+}
+
+/* A save that fails leaves the old file, also where the temporary name would
+ * be the file's own (NOTES.TXT on DOS). */
+static void test_save_failure(void)
+{
+    static DocType broken;
+    Doc *d;
+
+    broken = toy_type;
+    broken.save = no_save;
+    make_doc("s.txt", "text");
+    CHECK_EQ(doc_open(&d, &broken, "s.txt", 0, NULL), GE_OK);
+    ins(d, 0, "more ", 0);
+    CHECK_EQ(doc_save(d), GE_IO);
+    CHECK(doc_modified(d));
+    doc_discard(d);
+    d = open_ok("s.txt", 0, NULL);
+    CHECK_STR(text(d), "text");
+    doc_close(d);
+    CHECK_EQ(fsize(side("s.txt", '$')), -1);
+    check_clean("s.txt");
+}
+
+/* The type reads less than the file has: the journal still matches. */
+static int short_load(void **model, IoRd *r)
+{
+    char line[32];
+
+    io_get_line(r, line, sizeof line, NULL);
+    return toy_create(model);
+}
+
+static void test_partial_load(void)
+{
+    static DocType lazy;
+    DocOpenInfo info;
+    Doc *d;
+
+    lazy = toy_type;
+    lazy.load = short_load;
+    make_doc("q.ty", "");
+    d = open_ok("q.ty", 0, NULL);
+    big_insert(d, 3000, 'q');
+    CHECK_EQ(doc_save(d), GE_OK);
+    doc_close(d);
+    CHECK_EQ(doc_open(&d, &lazy, "q.ty", 0, &info), GE_OK);
+    CHECK(!info.journal_dropped && !info.recovered);
+    doc_close(d);
+    check_clean("q.ty");
+}
+
+/* Saving keeps the permissions of the file. */
+static void test_mode(void)
+{
+#ifdef GUS_HOST
+    Doc *d;
+
+    make_doc("p.ty", "text");
+    CHECK_EQ(os_run("chmod 640 p.ty", NULL, NULL), 0);
+    d = open_ok("p.ty", 0, NULL);
+    ins(d, 0, "x", 0);
+    CHECK_EQ(doc_save(d), GE_OK);
+    CHECK_EQ(os_run("test $(stat -c %a p.ty) = 640", NULL, NULL), 0);
+    doc_close(d);
+    check_clean("p.ty");
+#endif
 }
 
 int main(int argc, char **argv)
@@ -633,6 +743,9 @@ int main(int argc, char **argv)
     GT_RUN(test_untitled);
     GT_RUN(test_batch);
     GT_RUN(test_tick);
+    GT_RUN(test_save_failure);
+    GT_RUN(test_partial_load);
+    GT_RUN(test_mode);
     mem_shutdown();
     os_shutdown();
     return GT_END();

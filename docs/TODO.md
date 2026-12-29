@@ -2,17 +2,41 @@
 
 Tracked here until they are fixed or become a risk-register entry.
 
-- gusio: optional running CRC-32 in `IoWr`/`IoRd` so `doc_save` and
-  `doc_open` need not re-read the file (doc agent report).
-- gusdoc: `doc_tick` write + fsync measured at ~110 ms on the emulated
-  68010, once a second while typing: over the L1 budget for that keystroke.
-  Options: fsync only after 500 ms without input, or at most every 5 s.
-- gusos: no truncate call; journal cuts copy and rename. Add `os_truncate`.
-- gusos (DOS): `os_host_name` is always "dos": two PCs on a shared drive
-  would treat each other's locks as stale. Needs a setting (`GUSHOST`).
-- gusdoc: saving replaces the file: permissions and symlinks are lost on
-  Unix. Preserve mode; write through symlinks.
-- gusdoc: crash recovery of 3,200 operations takes 8.3 s (L3 limit 5 s):
-  show progress; snapshot every 1,000 batches as the spec says.
+- gusmem: a lock/unlock pair costs about 290 cycles on the 68010, of which
+  about 170 are the two calls. The 150-cycle target needs macros in gusmem.h
+  (for builds without GUS_HOST) that read the slot table directly.
+- guscore: `gus_crc32` takes 134 cycles a byte on the 68010 (1.8 s for
+  100 KB), more than half of the time of a save and of an open. Unroll it or
+  write it in assembler for the 68010.
+- gusdoc: a recovery snapshot blocks as long as a save: about 3.5 s for
+  100 KB, not the "well under a second" that was planned, and a key pressed
+  meanwhile waits. Options: a faster CRC, writing in slices (needs a DocType
+  that can save in parts), or a longer pause for big documents.
+- gusdoc: `doc_tick` should be called about four times a second: ages count
+  in ticks, and a tick with nothing to do costs 0.1 ms. The comments in
+  gusdoc.h ("forced to disk every second", "about once a second") and the
+  sentence in spec.md about power loss predate the flush policy in gj.md.
+- gusdoc: saving over a symbolic link replaces the link. Write through it.
+- gusdoc: the journal and the lock are created with default permissions,
+  also beside a private document (the saved file and the recovery snapshot
+  do get the document's).
+- gusdoc: a journal of up to 1,000 operations, or one whose recovery snapshot
+  is missing, is still replayed without showing progress (3,200 operations:
+  8.3 s; L3 limit 5 s).
+- gusdoc (DOS): companion names keep two letters of the extension, so those
+  of `A.XLW` can be files of the user (`A.XLT`, `A.XLO`, ...). Only the
+  recovery snapshot checks for that.
+- gusos (DOS): PCs that share a drive need different `GUSHOST` settings, or
+  each treats the others' locks as stale. Say so in the manual; the default
+  is "dos" everywhere.
+- Buffers for `os_read`, `os_write` and big `memcpy` calls should start at an
+  even address: a static `u8` array may not, which made reading 100 KB
+  0.7 s slower. gusdoc's is aligned now; check the others.
 - os_dos.c: CGA snow path, mouse, MDA detection, critical-error handler
   are untested by automation.
+- Performance pass on open/save once the `.gw` loader exists: CRC-32 costs
+  134 cycles/byte on the 68010 (100 KB: 1.7 s). Replace the file checksum
+  in the journal (SNAPSHOT, RECOVER) and gusio's running check with a
+  Fletcher-style sum (~20 cycles/byte), and make `mem_lock`/`mem_unlock`
+  macros in release builds (two empty calls cost ~175 cycles). Targets:
+  open 100 KB in 1 s, recovery snapshot well under 1 s.

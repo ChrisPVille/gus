@@ -13,6 +13,9 @@ void io_rd_file(IoRd *r, OsFile f, u8 *buf, u16 cap)
     r->offset = 0;
     r->err = GE_OK;
     r->eof = 0;
+    r->crc_on = 0;
+    r->crc = 0;
+    r->crc_from = 0;
 }
 
 void io_rd_mem(IoRd *r, const u8 *data, u16 n)
@@ -26,6 +29,30 @@ void io_rd_mem(IoRd *r, const u8 *data, u16 n)
     r->offset = 0;
     r->err = GE_OK;
     r->eof = 0;
+    r->crc_on = 0;
+    r->crc = 0;
+    r->crc_from = 0;
+}
+
+/* Adds the delivered bytes that are still in the buffer to the CRC. */
+static void rd_sum(IoRd *r)
+{
+    if (r->crc_on && r->pos > r->crc_from) {
+        r->crc = gus_crc32(r->crc, r->data + r->crc_from,
+                           (u16)(r->pos - r->crc_from));
+        r->crc_from = r->pos;
+    }
+}
+
+void io_rd_crc(IoRd *r, int on)
+{
+    if (on) {
+        r->crc = 0;
+        r->crc_from = r->pos;
+    } else {
+        rd_sum(r);
+    }
+    r->crc_on = on != 0;
 }
 
 /* Refills an empty buffer. Returns 1 if bytes are available. */
@@ -35,12 +62,13 @@ static int rd_fill(IoRd *r)
 
     if (r->pos < r->len)
         return 1;
+    rd_sum(r);
     if (r->eof || r->err != GE_OK || r->f < 0) {
         r->eof = 1;
         return 0;
     }
     r->offset += r->len;
-    r->pos = r->len = 0;
+    r->pos = r->len = r->crc_from = 0;
     n = os_read(r->f, r->buf, r->cap);
     if (n < 0) {
         r->err = n;
@@ -171,6 +199,9 @@ void io_wr_file(IoWr *w, OsFile f, u8 *buf, u16 cap)
     w->len = 0;
     w->total = 0;
     w->err = GE_OK;
+    w->crc_on = 0;
+    w->crc = 0;
+    w->crc_from = 0;
 }
 
 void io_wr_mem(IoWr *w, u8 *buf, u16 cap)
@@ -178,14 +209,36 @@ void io_wr_mem(IoWr *w, u8 *buf, u16 cap)
     io_wr_file(w, -1, buf, cap);
 }
 
+/* Adds the accepted bytes that are still in the buffer to the CRC. */
+static void wr_sum(IoWr *w)
+{
+    if (w->crc_on && w->len > w->crc_from) {
+        w->crc = gus_crc32(w->crc, w->buf + w->crc_from,
+                           (u16)(w->len - w->crc_from));
+        w->crc_from = w->len;
+    }
+}
+
+void io_wr_crc(IoWr *w, int on)
+{
+    if (on) {
+        w->crc = 0;
+        w->crc_from = w->len;
+    } else {
+        wr_sum(w);
+    }
+    w->crc_on = on != 0;
+}
+
 int io_flush(IoWr *w)
 {
+    wr_sum(w);
     if (w->err == GE_OK && w->f >= 0 && w->len > 0) {
         i16 n = os_write(w->f, w->buf, w->len);
 
         if (n < 0)
             w->err = n;
-        w->len = 0;
+        w->len = w->crc_from = 0;
     }
     return w->err;
 }

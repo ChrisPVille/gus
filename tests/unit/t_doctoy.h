@@ -246,7 +246,9 @@ static void wipe(const char *path)
     os_remove(side(path, 'l'));
     os_remove(side(path, 'o'));
     os_remove(side(path, 'n'));
-    os_remove(side(path, 't'));
+    if (gus_stricmp(side(path, 't'), path) != 0)
+        os_remove(side(path, 't'));
+    os_remove(side(path, 's'));
 }
 
 /* A new saved document with this text, closed. */

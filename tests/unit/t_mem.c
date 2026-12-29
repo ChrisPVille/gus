@@ -67,7 +67,11 @@ static void test_init(void)
     CHECK_EQ(mem_init(100, 100, 256), GE_NOMEM);    /* no room for tables */
     CHECK_EQ(mem_total(), 0);
     CHECK_EQ(mem_init(8192, 8192, 100), GE_OK);     /* one small segment */
-    CHECK(mem_avail() > 6000);
+    CHECK(mem_avail() > 5000);             /* less the tables */
+    OK();
+    mem_shutdown();
+    CHECK_EQ(mem_init(POOL, POOL, 0xFFFF), GE_OK);  /* as many as there are */
+    CHECK(mem_alloc(1) != 0);
     OK();
     mem_shutdown();
     CHECK_EQ(mem_init(POOL, POOL, 0), GE_OK);

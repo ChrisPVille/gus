@@ -9,13 +9,18 @@
 #include "guscore.h"
 #include <string.h>
 
-#define TICK_MS 900         /* a little under the callers' second, so that a
-                             * tick arriving early does not wait for the next */
+#define TICK_MS 900         /* between looks at the wall clock */
+/* When doc_tick writes the journal. Forcing it to disk takes about 100 ms on
+ * the 68010, so it waits for a pause in the typing, within reason. */
+#define WRITE_MS 1000       /* age of the oldest entry in the buffer */
+#define PAUSE_MS 500        /* without a new entry: the user paused */
+#define SYNC_MS 5000        /* age of the oldest entry not on disk */
 #define UNDO_SPARE 32       /* room doc_tick keeps free in the undo index */
+#define SAVE_BUF 8192U      /* the disk takes 1 KB pieces three times slower */
 #define RING 64             /* operations of a step collected without a block */
 
 Doc *doc_list;
-u8 doc_iobuf[1024];
+union DocIo doc_io;
 u8 doc_opbuf[JR_BODY_MAX];          /* an entry read back, or an inverse */
 static u8 opfull[DOC_OP_MAX];       /* the full operation being applied */
 static u8 busy;
@@ -96,60 +101,47 @@ static int undo_init(Doc *d)
 
 /* ---- document file ---- */
 
-/* Size and CRC-32 of an open file; leaves the position at its start. */
-static int file_sum(OsFile f, u32 *size, u32 *crc)
-{
-    i32 at = os_seek(f, 0, OS_SEEK_SET);
-    i16 n;
-
-    *size = *crc = 0;
-    if (at < 0)
-        return (int)at;
-    while ((n = os_read(f, doc_iobuf, sizeof doc_iobuf)) > 0) {
-        *crc = gus_crc32(*crc, doc_iobuf, (u16)n);
-        *size += (u32)n;
-    }
-    if (n < 0)
-        return n;
-    at = os_seek(f, 0, OS_SEEK_SET);
-    return at < 0 ? (int)at : GE_OK;
-}
-
-/* Writes the model to an open file and forces it to disk. */
+/* Writes the model to an open file and forces it to disk; gives the size and
+ * the CRC-32 of what was written. */
 static int write_model(Doc *d, OsFile f, u32 *size, u32 *crc)
 {
     IoWr w;
+    u8 *big = (u8 *)mem_palloc(SAVE_BUF);
     int rc, rc2;
 
-    io_wr_file(&w, f, doc_iobuf, sizeof doc_iobuf);
+    if (big != NULL)
+        io_wr_file(&w, f, big, SAVE_BUF);
+    else
+        io_wr_file(&w, f, doc_iobuf, sizeof doc_iobuf);
+    io_wr_crc(&w, 1);
     rc = d->type->save(d->model, &w, os_names_83());
     rc2 = io_flush(&w);
+    mem_pfree(big);
     if (rc == GE_OK)
         rc = rc2;
     if (rc == GE_OK)
         rc = os_sync(f);
-    /* CONTRACT NOTE: the CRC was to be computed while writing, but an IoWr
-     * passes its buffer straight to os_write and offers no hook, so the
-     * file is read back once (from the system's cache). */
-    if (rc == GE_OK)
-        rc = file_sum(f, size, crc);
-    if (rc == GE_OK && *size != io_wr_tell(&w))
-        rc = GE_IO;
+    *size = io_wr_tell(&w);
+    *crc = w.crc;
     return rc;
 }
 
-/* Replaces the file at path by the model, through a temporary file in the
- * same directory. */
-static int write_file(Doc *d, const char *path, u32 *size, u32 *crc)
+/* Replaces the file at path by the model, through a temporary file beside
+ * the journal jpath. The new file gets the permissions of the file `like`,
+ * if there is one. */
+static int write_file(Doc *d, const char *path, const char *jpath,
+                      const char *like, u32 *size, u32 *crc)
 {
-    char jpath[GUS_PATH_MAX], tmp[GUS_PATH_MAX];
+    char tmp[GUS_PATH_MAX];
     OsStat st;
     OsFile f;
     int rc, rc2;
 
-    rc = os_path_sidecar(jpath, sizeof jpath, path, 'j');
-    if (rc == GE_OK)
-        rc = jr_alt_path(tmp, sizeof tmp, jpath, 't');
+    rc = jr_alt_path(tmp, sizeof tmp, jpath, 't');
+    /* On DOS the temporary file of NOTES.TXT would be NOTES.TXT. */
+    if (rc == GE_OK && os_names_83() &&
+        (gus_stricmp(tmp, path) == 0 || gus_stricmp(tmp, like) == 0))
+        rc = jr_alt_path(tmp, sizeof tmp, jpath, '$');
     if (rc != GE_OK)
         return rc;
     if (d->type->set_rev != NULL)
@@ -157,6 +149,9 @@ static int write_file(Doc *d, const char *path, u32 *size, u32 *crc)
     f = os_open(tmp, OS_RDWR | OS_CREATE | OS_TRUNC);
     if (f < 0)
         return f;
+    /* Before the first byte is in it: the document may be private. A file
+     * system without permissions is no reason not to save. */
+    (void)os_copy_mode(like, tmp);
     rc = write_model(d, f, size, crc);
     rc2 = os_close(f);
     if (rc == GE_OK)
@@ -211,9 +206,59 @@ static int put_snapshot(Doc *d, u32 size, u32 crc)
     rc = jr_append(&d->j, JR_SNAPSHOT, 0, d->rev, d->clock, d->author, b, 8);
     if (rc == GE_OK) {
         d->snap_end = journal_end(d);
-        d->ops_since = 0;
+        d->ops_since = d->side_ops = 0;
     }
     return rc;
+}
+
+/* ---- recovery snapshots ----
+ * After many unsaved operations the whole model goes to a file beside the
+ * journal, so that recovery replays only what came later. The user's file is
+ * not touched: saving is his decision. */
+
+/* Path of the recovery snapshot. On DOS the name may belong to a file of the
+ * user, even to the document itself: GE_EXISTS, and there is none. */
+static int side_path(const Doc *d, char *buf, u16 size)
+{
+    OsStat st;
+    int rc = jr_alt_path(buf, size, d->jpath, 's');
+
+    if (rc == GE_OK && os_names_83() &&
+        (gus_stricmp(buf, d->path) == 0 ||
+         (!d->side && os_stat(buf, &st) != GE_NOTFOUND)))
+        rc = GE_EXISTS;
+    return rc;
+}
+
+static void drop_side(Doc *d)
+{
+    char path[GUS_PATH_MAX];
+
+    if (d->side && side_path(d, path, sizeof path) == GE_OK)
+        os_remove(path);
+    d->side = 0;
+}
+
+/* Writes a recovery snapshot and its journal entry. This blocks for as long
+ * as a save, 3 s for 100 KB on the 68010 (half of it is the CRC), which is
+ * why it waits for a pause. If it fails, or if a crash comes between the two
+ * steps, the operations are all in the journal still. */
+static void write_side(Doc *d)
+{
+    char path[GUS_PATH_MAX];
+    u32 size, crc;
+    u8 b[8];
+
+    d->side_ops = d->ops_since;         /* on an error: not at every tick */
+    if (side_path(d, path, sizeof path) != GE_OK ||
+        write_file(d, path, d->jpath, d->path, &size, &crc) != GE_OK)
+        return;
+    d->side = 1;
+    gus_put32(b, size);
+    gus_put32(b + 4, crc);
+    if (jr_append(&d->j, JR_RECOVER, 0, d->rev, d->clock, d->author, b, 8) ==
+        GE_OK)
+        (void)jr_sync(&d->j);
 }
 
 static int start_journal(Doc *d, int mode, u32 size, u32 crc)
@@ -234,6 +279,11 @@ typedef struct Scan {
     u32 match;          /* end of the last SNAPSHOT of our file, 0: none */
     u32 match_rev;
     u32 ops;            /* OP entries after it */
+    u32 side;           /* end of the last RECOVER entry after the last
+                         * SNAPSHOT of any file, 0: none */
+    u32 side_ops;       /* `ops` there */
+    u32 side_rev;
+    u32 side_size, side_crc;    /* and the file it describes */
     u32 author;         /* index of the current user, 0: none */
     u32 author_end;
     u32 next_author;
@@ -327,12 +377,19 @@ static int scan_journal(OsFile f, u32 end, const char *type, u32 size,
             s->ops++;
         } else if (e.kind == JR_AUTHOR) {
             scan_author(s, &e, user);
-        } else if (e.kind == JR_SNAPSHOT && e.n == 8 &&
-                   gus_get32(e.data) == size &&
-                   gus_get32(e.data + 4) == crc) {
-            s->match = e.end;
-            s->match_rev = e.rev;
-            s->ops = 0;
+        } else if (e.kind == JR_SNAPSHOT && e.n == 8) {
+            s->side = 0;
+            if (gus_get32(e.data) == size && gus_get32(e.data + 4) == crc) {
+                s->match = e.end;
+                s->match_rev = e.rev;
+                s->ops = 0;
+            }
+        } else if (e.kind == JR_RECOVER && e.n == 8) {
+            s->side = e.end;
+            s->side_ops = s->ops;
+            s->side_rev = e.rev;
+            s->side_size = gus_get32(e.data);
+            s->side_crc = gus_get32(e.data + 4);
         }
     }
     return rc == GE_EOF || rc == GE_FORMAT ? GE_OK : rc;
@@ -363,17 +420,63 @@ static int replay(Doc *d, u32 off, u32 end, DocOpenInfo *info, u32 *stop)
     return rc == GE_EOF ? GE_OK : rc;
 }
 
-/* Cuts the open journal to len bytes and opens it again. */
-static int cut_journal(Doc *d, u32 len, int aside)
+/* Reads the model from a file; with sum != 0 also computes the file's size
+ * and CRC-32. */
+static int load_model(Doc *d, const char *path, int sum, u32 *size, u32 *crc)
 {
+    OsFile f = os_open(path, OS_RD);
+    IoRd r;
     int rc;
 
-    jr_close(&d->j);
-    rc = jr_truncate(d->jpath, len, aside);
+    if (f < 0)
+        return f;
+    io_rd_file(&r, f, doc_iobuf, sizeof doc_iobuf);
+    io_rd_crc(&r, sum);
+    rc = d->type->load(&d->model, &r);
     if (rc != GE_OK)
-        return rc;
-    d->j.f = os_open(d->jpath, OS_RDWR);
-    return d->j.f < 0 ? d->j.f : GE_OK;
+        d->model = NULL;
+    /* The sum is over the whole file, however far the type has read. */
+    while (rc == GE_OK && sum && io_peek(&r) >= 0)
+        if (io_read(&r, doc_opbuf, sizeof doc_opbuf) == GE_IO)
+            break;
+    if (rc == GE_OK)
+        rc = io_rd_err(&r);
+    if (sum) {
+        *size = io_rd_tell(&r);
+        *crc = r.crc;
+    }
+    os_close(f);
+    return rc;
+}
+
+static void drop_model(Doc *d)
+{
+    if (d->model != NULL)
+        d->type->destroy(d->model);
+    d->model = NULL;
+}
+
+/* Replaces the model, which is the document's file, by the recovery snapshot
+ * of the scan. There may not be memory for both. If the snapshot is not what
+ * the journal says, the file is read again and *used is 0. */
+static int load_side(Doc *d, const Scan *s, int *used)
+{
+    char path[GUS_PATH_MAX];
+    u32 size, crc;
+
+    *used = 0;
+    if (side_path(d, path, sizeof path) != GE_OK)
+        return GE_OK;
+    drop_model(d);
+    if (load_model(d, path, 1, &size, &crc) == GE_OK &&
+        size == s->side_size && crc == s->side_crc) {
+        *used = 1;
+        lose_saved_state(d);
+        return GE_OK;
+    }
+    drop_model(d);
+    return d->nofile ? d->type->create(&d->model)
+                     : load_model(d, d->path, 0, &size, &crc);
 }
 
 /* The journal does not belong to the file: keeps it under another name. */
@@ -391,17 +494,31 @@ static int set_aside(Doc *d)
 static int resume_journal(Doc *d, const Scan *s, u32 filesize, int norecover,
                           DocOpenInfo *info)
 {
-    u32 cut = s->good, stop;
-    int rc = GE_OK;
+    u32 cut = s->good, from = s->match, skipped = 0, stop;
+    int rc = GE_OK, used = 0;
 
     d->snap_end = s->match;
     d->rev = s->rev;
+    /* On Unix nobody else uses the name; a crash can have left the file
+     * without its entry. */
+    d->side = s->side != 0 || (s->ops > 0 && !os_names_83());
     if (s->ops > 0) {
         d->rev = s->match_rev;
         if (norecover) {
             cut = s->match;
+            drop_side(d);
         } else {
-            rc = replay(d, s->match, cut, info, &stop);
+            if (s->side != 0)
+                rc = load_side(d, s, &used);
+            if (rc != GE_OK)
+                return rc;
+            if (used) {
+                info->recovered = 1;
+                from = s->side;
+                skipped = s->side_ops;
+                d->rev = s->side_rev;
+            }
+            rc = replay(d, from, cut, info, &stop);
             if (rc != GE_OK && (rc == GE_NOMEM || stop == cut))
                 return rc;
             if (rc != GE_OK) {
@@ -414,12 +531,16 @@ static int resume_journal(Doc *d, const Scan *s, u32 filesize, int norecover,
         }
     }
     if (cut < filesize) {
-        rc = cut_journal(d, cut, info->journal_dropped);
+        if (info->journal_dropped)
+            rc = jr_keep_aside(&d->j, filesize, d->jpath);
+        if (rc == GE_OK)
+            rc = jr_cut(&d->j, cut);
         if (rc != GE_OK)
             return rc;
     }
     d->j.size = cut;
-    d->ops_since = info->recovered_ops;
+    d->ops_since = skipped + info->recovered_ops;
+    d->side_ops = skipped;
     if (s->author != 0 && s->author_end <= cut)
         d->author = s->author;
     else
@@ -454,6 +575,8 @@ static int attach_journal(Doc *d, int flags, u32 size, u32 crc,
         return rc;
     if (s.match != 0)
         return resume_journal(d, &s, (u32)end, flags & DOC_NORECOVER, info);
+    d->side = s.side != 0;
+    drop_side(d);
     rc = set_aside(d);
     if (rc != GE_OK)
         return rc;
@@ -469,16 +592,21 @@ static void finish_journal(Doc *d, int drop)
         return;
     if (d->path[0] == '\0' || (d->nofile && drop)) {
         /* There is no document file this could be the history of. */
+        drop_side(d);
         jr_close(&d->j);
         os_remove(d->jpath);
         return;
     }
+    if (drop)
+        drop_side(d);
     if (drop && d->ops_since > 0) {
         if (d->j.size > d->snap_end) {
+            /* If it cannot be cut the history goes too: dropped work must
+             * not come back at the next opening. */
+            int rc = jr_cut(&d->j, d->snap_end);
+
             jr_close(&d->j);
-            /* Without room for the copy the history goes too: dropped work
-             * must not come back at the next opening. */
-            if (jr_truncate(d->jpath, d->snap_end, 0) != GE_OK)
+            if (rc != GE_OK)
                 os_remove(d->jpath);
             return;
         }
@@ -502,8 +630,7 @@ static void doc_free(Doc *d)
         }
     }
     jr_close(&d->j);
-    if (d->model != NULL)
-        d->type->destroy(d->model);
+    drop_model(d);
     mem_free(d->undo);
     mem_pfree(d);
 }
@@ -518,30 +645,6 @@ static void unlock(Doc *d)
     if (d->locked)
         lk_release(d->path, d->lock_time);
     d->locked = 0;
-}
-
-/* Reads the model from the document's file; with sum != 0 also computes the
- * file's size and CRC. */
-static int load_model(Doc *d, int sum, u32 *size, u32 *crc)
-{
-    OsFile f = os_open(d->path, OS_RD);
-    IoRd r;
-    int rc = GE_OK;
-
-    if (f < 0)
-        return f;
-    if (sum)
-        rc = file_sum(f, size, crc);
-    if (rc == GE_OK) {
-        io_rd_file(&r, f, doc_iobuf, sizeof doc_iobuf);
-        rc = d->type->load(&d->model, &r);
-        if (rc != GE_OK)
-            d->model = NULL;
-        else
-            rc = io_rd_err(&r);
-    }
-    os_close(f);
-    return rc;
 }
 
 /* Takes the lock for opening; not getting it makes the document read-only. */
@@ -590,7 +693,7 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
             return rc;
     }
     rc = d->nofile ? d->type->create(&d->model)
-                   : load_model(d, d->locked, &size, &crc);
+                   : load_model(d, d->path, d->locked, &size, &crc);
     if (rc != GE_OK)
         return rc;
     if (d->type->get_rev != NULL)
@@ -660,6 +763,7 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
         return rc;
     }
     d->sess_start = journal_end(d);
+    d->j.fresh = 1;             /* the first tick sets the times */
     info->read_only = d->read_only;
     d->next = doc_list;
     doc_list = d;
@@ -1076,10 +1180,11 @@ int doc_save(Doc *d)
     if (d->locked)
         rc = check_lock(d);
     if (rc == GE_OK)
-        rc = write_file(d, d->path, &size, &crc);
+        rc = write_file(d, d->path, d->jpath, d->path, &size, &crc);
     if (rc != GE_OK)
         return rc;
     mark_saved(d);
+    drop_side(d);
     if (d->j.f >= 0) {
         /* An error here means the file is saved but its history is not. */
         rc = put_snapshot(d, size, crc);
@@ -1127,7 +1232,8 @@ static void undo_shift(Doc *d, u32 from, u32 to)
 static int move_journal(Doc *d, const char *jpath, u32 size, u32 crc)
 {
     OsFile old, fresh;
-    u32 old_size, moved, old_snap = d->snap_end, old_ops = d->ops_since;
+    u32 old_size, moved, old_snap = d->snap_end, old_ops = d->ops_since,
+        old_side = d->side_ops;
     int rc = undo_init(d);
 
     if (rc == GE_OK)
@@ -1148,6 +1254,7 @@ static int move_journal(Doc *d, const char *jpath, u32 size, u32 crc)
         d->j.size = old_size;
         d->snap_end = old_snap;
         d->ops_since = old_ops;
+        d->side_ops = old_side;
         return rc;
     }
     if (old >= 0) {
@@ -1164,7 +1271,7 @@ static int move_journal(Doc *d, const char *jpath, u32 size, u32 crc)
         d->j.f = fresh;
         d->j.size = new_size;
         d->snap_end = new_snap;
-        d->ops_since = 0;
+        d->ops_since = d->side_ops = 0;
     }
     d->sess_start = moved;
     return GE_OK;
@@ -1195,7 +1302,7 @@ int doc_save_as(Doc *d, const char *path)
         rc = lk_take(path, &lock);
     if (rc != GE_OK)
         return rc;
-    rc = write_file(d, path, &size, &crc);
+    rc = write_file(d, path, jpath, path, &size, &crc);
     if (rc == GE_OK && !d->batch)
         rc = move_journal(d, jpath, size, crc);
     if (rc != GE_OK) {
@@ -1224,20 +1331,55 @@ int doc_write(Doc *d, IoWr *w, int crlf)
 
 /* ---- time ---- */
 
+/* Writes the journal and forces it to disk as the policy above says. Returns
+ * nonzero while the user pauses. */
+static int tick_journal(Journal *j, u32 now)
+{
+    int paused, rc = GE_OK;
+
+    if (j->fresh)
+        j->last = now;
+    j->fresh = 0;
+    paused = now - j->last >= PAUSE_MS;
+    if (j->len == 0 && !j->unsynced)
+        return paused;
+    if (j->len > 0 && !j->wr_timed) {
+        j->wr_since = now;
+        j->wr_timed = 1;
+    }
+    if (!j->sy_timed) {
+        j->sy_since = now;
+        j->sy_timed = 1;
+    }
+    if (paused || now - j->sy_since >= SYNC_MS)
+        rc = jr_sync(j);
+    else if (j->len > 0 && now - j->wr_since >= WRITE_MS)
+        rc = jr_write(j);
+    if (rc != GE_OK) {
+        /* The entries stay buffered for another try, but not at once; when
+         * the buffer is full doc_apply reports it. */
+        j->last = j->wr_since = j->sy_since = now;
+        return 0;
+    }
+    return paused;
+}
+
 void doc_tick(Doc *d, u32 now)
 {
-    if (now - d->tick < TICK_MS)
+    int paused;
+
+    if (now - d->tick >= TICK_MS) {
+        d->tick = now;
+        d->clock = os_time();
+        /* Growing the index here keeps the copying off the keystroke path. */
+        if (d->j.f >= 0)
+            undo_reserve(d, UNDO_SPARE);
+    }
+    if (busy || d->j.f < 0 || d->path[0] == '\0')
         return;
-    d->tick = now;
-    d->clock = os_time();
-    if (d->j.f < 0)
-        return;
-    /* After an error the entries stay buffered for the next tick; when the
-     * buffer is full doc_apply reports it. */
-    if (d->path[0] != '\0')
-        (void)jr_sync(&d->j);
-    /* Growing the index here keeps the copying off the keystroke path. */
-    undo_reserve(d, UNDO_SPARE);
+    paused = tick_journal(&d->j, now);
+    if (paused && d->ops_since - d->side_ops > SIDE_OPS && doc_modified(d))
+        write_side(d);
 }
 
 int doc_flush(Doc *d)

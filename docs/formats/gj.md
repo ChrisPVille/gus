@@ -1,4 +1,4 @@
-# Journal (`.gj`) and lock files (version 1)
+# Journal (`.gj`), recovery snapshot (`.gs`) and lock files (version 1)
 
 ## Where they are
 
@@ -6,6 +6,19 @@ For a document `dir/name.ext` the OS layer gives the companion paths
 (`os_path_sidecar`): on Unix `dir/.name.ext.gj` and `dir/.name.ext.lk`; on
 DOS the extension's first two characters plus `J` or `L` (`REPORT.GW` ->
 `REPORT.GWJ`, `REPORT.GWL`).
+
+Helper files are named after the journal:
+
+| File | Unix | DOS |
+|---|---|---|
+| journal | `.name.ext.gj` | `REPORT.GWJ` |
+| recovery snapshot | `.name.ext.gs` | `REPORT.GWS` |
+| journal set aside | `.name.ext.gjo` | `REPORT.GWO` |
+| file being written | `.name.ext.gjt` | `REPORT.GWT` (`REPORT.GW$` if that is the document's own name) |
+
+On DOS another file of the user can have the snapshot's name, even the
+document itself (`X.GWS`): then no recovery snapshot is written, and the file
+is left alone.
 
 ## Lock file
 
@@ -45,6 +58,7 @@ before it is good (a torn last write is normal after a power loss).
 | 2 | SNAPSHOT | file size (4 bytes), file CRC-32 (4 bytes): the document file as saved now represents `rev` |
 | 3 | OP | one full operation of the document type |
 | 4 | NAME | label length, label: names the current revision (history, Phase 2) |
+| 5 | RECOVER | file size (4 bytes), file CRC-32 (4 bytes): the recovery snapshot holds `rev` |
 
 Entry flags: bit 0 JOIN (same undo step as the previous OP), bit 1 UNDO
 (the OP is the inverse of an earlier one, applied by undo), bit 2 REDO,
@@ -54,14 +68,30 @@ bit 3 NOUNDO.
 
 - `doc_open` on a file with no journal creates one and writes AUTHOR and a
   SNAPSHOT for the file as found (rev 0, or the file's `rev` property).
-- Every applied operation is appended as an OP entry: buffered in memory,
-  written within a second (`doc_tick`) and then forced to disk.
+- Every applied operation is appended as an OP entry, buffered in memory.
+  `doc_tick` writes the buffer to the file when its oldest entry is 1 s old,
+  and forces the file to disk at the first pause (500 ms without a new
+  entry) or when the oldest entry not yet on disk is 5 s old. Forcing takes
+  about 100 ms on the 68010, too long for a keystroke. So a power loss costs
+  at most the work since the last pause, or 5 s; a crash of the program
+  alone about 1 s. Ages count from the first `doc_tick` that finds the
+  entry: all these times grow by up to one tick interval. `doc_flush` writes
+  and forces at once. (The specification says "forced to disk every second";
+  this is a deliberate deviation.)
+- When more than 1,000 operations are unsaved, `doc_tick` writes a recovery
+  snapshot at the next pause, and again after every further 1,000: the model
+  as the document type saves it, in the `.gs` file, never in the user's file.
+  A RECOVER entry follows once the snapshot is on disk. Saving, discarding
+  and closing an unmodified document remove the file.
 - `doc_save` writes the document file (temporary file, sync, rename) and
   appends a SNAPSHOT entry.
 - `doc_open` on a file that has a journal finds the LAST SNAPSHOT entry
   whose size and CRC match the file. OP entries after it are the unsaved
   work of a session that did not end cleanly: they are replayed
-  (`recovered`). If no SNAPSHOT matches, the file was changed by another
+  (`recovered`). If there is a RECOVER entry among them and the snapshot
+  has the size and CRC of the last one, the model is loaded from there and
+  only the entries after it are replayed; `recovered_ops` counts only those.
+  A missing or damaged snapshot means a full replay. If no SNAPSHOT matches, the file was changed by another
   program: the journal is renamed aside (`.gj` -> a `.gjo` sidecar,
   replacing an older one) and a new one is started (`journal_dropped`).
 - A clean `doc_close` of an unmodified document leaves the journal in

@@ -12,6 +12,7 @@
 #define JR_SNAPSHOT 2
 #define JR_OP 3
 #define JR_NAME 4
+#define JR_RECOVER 5
 
 #define JRF_JOIN 0x01
 #define JRF_UNDO 0x02
@@ -28,6 +29,14 @@ typedef struct Journal {
     u32 size;               /* good bytes in the file */
     u16 len;                /* bytes in buf that follow them */
     u8 unsynced;            /* written since the last os_sync */
+    /* For the flush policy of doc_tick. Reading the clock costs a system
+     * call, 1 ms on the 68010: entries take the time of the first tick that
+     * finds them. */
+    u8 fresh;               /* entries were appended since the last tick */
+    u8 wr_timed, sy_timed;  /* the two times below are valid */
+    u32 last;               /* when a tick last found new entries */
+    u32 wr_since;           /* when it found the first one still in buf */
+    u32 sy_since;           /* and the first one not forced to disk */
     u8 buf[JR_BUF];
 } Journal;
 
@@ -44,6 +53,8 @@ typedef struct JrReader {
     u32 base;               /* file offset where r started */
     u32 limit;              /* file offset to stop at */
 } JrReader;
+
+extern u32 jr_syncs;        /* calls of os_sync for journals, for tests */
 
 /* Creates (or empties) a journal file and buffers its header. mode: extra
  * os_open flags. */
@@ -73,11 +84,14 @@ int jr_next(JrReader *jr, u8 *body, JrEntry *e);
 
 /* Copies bytes [off, end) of file src to the current position of dst. */
 int jr_copy(OsFile src, u32 off, u32 end, OsFile dst);
-/* Cuts a (closed) journal to its first len bytes; with aside != 0 the whole
- * old file is kept under the aside name. */
-int jr_truncate(const char *path, u32 len, int aside);
-/* Name of a helper file beside a journal: 'o' the journal set aside, 'n' a
- * new journal being written, 't' the document file being written. */
+/* Cuts an open journal to its first len bytes, on disk too; the buffer is
+ * dropped. */
+int jr_cut(Journal *j, u32 len);
+/* Copies the first size bytes of an open journal to the aside file. */
+int jr_keep_aside(const Journal *j, u32 size, const char *jpath);
+/* Name of a helper file beside a journal: 'o' the journal set aside, 's' the
+ * recovery snapshot, 't' the document file being written. On DOS such a name
+ * can be that of another file of the user. */
 int jr_alt_path(char *buf, u16 size, const char *jpath, char which);
 
 /* ---- documents ---- */
@@ -85,6 +99,8 @@ int jr_alt_path(char *buf, u16 size, const char *jpath, char which);
 #define UNDO_MIN 256        /* steps the index has room for at first */
 #define UNDO_MAX 8000       /* and at most */
 #define POS_NONE 0xFFFFU
+#define SIDE_OPS 1000       /* unsaved operations a recovery has to replay
+                             * before a recovery snapshot is worth writing */
 
 struct Doc {
     Doc *next;              /* list of open documents */
@@ -106,6 +122,9 @@ struct Doc {
     Journal j;
     u32 snap_end;           /* offset after the SNAPSHOT of the file on disk */
     u32 ops_since;          /* OP entries after it */
+    u32 side_ops;           /* ops_since at the last recovery snapshot, or at
+                             * the last attempt to write one */
+    u8 side;                /* there is a recovery snapshot, and it is ours */
     u32 sess_start;         /* offset where this session's entries start */
     /* undo index: offsets of the first OP of each step */
     MemH undo;
@@ -120,7 +139,13 @@ struct Doc {
 };
 
 extern Doc *doc_list;
-extern u8 doc_iobuf[1024];  /* scratch for one file transfer at a time */
+/* Scratch for one file transfer at a time. At an even address: copying to an
+ * odd one takes the 68010 several times as long. */
+extern union DocIo {
+    u32 align;
+    u8 b[1024];
+} doc_io;
+#define doc_iobuf doc_io.b
 extern u8 doc_opbuf[JR_BODY_MAX];   /* scratch entry body */
 
 /* Forgets a document as a crash would: memory and handles are released, the
