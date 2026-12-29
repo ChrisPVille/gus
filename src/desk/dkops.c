@@ -118,12 +118,14 @@ static void move_journal(const char *from, const char *to)
         os_remove(a);
 }
 
-/* 1 if a session has this document open for writing. */
+static DocLockInfo holder;      /* whom in_use() found */
+
+/* GE_LOCKED if a session has this document open for writing: then failed()
+ * says which. */
 static int in_use(const char *path)
 {
-    static DocLockInfo info;
-
-    return doc_lock_query(path, &info) == GE_OK && !info.stale;
+    return doc_lock_query(path, &holder) == GE_OK && !holder.stale
+        ? GE_LOCKED : GE_OK;
 }
 
 /* ================= what to work on ================= */
@@ -148,10 +150,19 @@ static int next_target(const DkPane *p, u16 i, u16 ntag, DkEnt *e)
 /* "Cannot <copy NAME>: <why>." */
 static void failed(u16 what, const char *name, int status)
 {
-    char buf[100];
+    char buf[100], day[11], hm[6];
+    GusDate t;
 
     gus_fmt(buf, sizeof buf, tui_str(what), name);
-    tui_error(buf, status);
+    if (status != GE_LOCKED) {
+        tui_error(buf, status);
+        return;
+    }
+    gus_date_from_time(holder.time + (u32)os_tz_offset(holder.time), &t);
+    gus_fmt_date(day, &t);
+    gus_fmt_hm(hm, &t);
+    tui_msgboxf(tui_str(STR_ERROR_TITLE), TUI_MB_ERROR, tui_str(STR_IN_USE),
+                buf, holder.user, holder.host, day, hm);
 }
 
 /* Question or prompt text for one file or several. */
@@ -264,9 +275,10 @@ static int copy_one(Copy *c, const DkEnt *e)
                     e->name);
         return 1;
     }
-    if (r == GE_OK && !is_dir && (in_use(c->to) ||
-                                  (c->move && in_use(c->from))))
-        r = GE_BUSY;
+    if (r == GE_OK && !is_dir)
+        r = in_use(c->to);
+    if (r == GE_OK && !is_dir && c->move)
+        r = in_use(c->from);
     if (r == GE_OK) {
         r = may_replace(c, e);
         if (r != IDYES)
@@ -345,8 +357,8 @@ static int delete_one(const char *path, int is_dir, int erase)
 
     if (erase)
         return is_dir ? os_rmdir(path) : os_remove(path);
-    if (!is_dir && in_use(path))
-        return GE_BUSY;
+    if (!is_dir && in_use(path) != GE_OK)
+        return GE_LOCKED;
     with = !is_dir && has_journal(path, journal, sizeof journal);
     r = app_trash(path);
     if (r == GE_OK && with)
@@ -417,8 +429,8 @@ int dk_op_rename(DkPane *p, char *name, u16 size)
     gus_strlcpy(to, from, sizeof to);
     dk_cut_last(to);
     r = is_name(name) ? os_path_join(to, sizeof to, to, name) : GE_RANGE;
-    if (r == GE_OK && !(e.flags & DKF_DIR) && in_use(from))
-        r = GE_BUSY;
+    if (r == GE_OK && !(e.flags & DKF_DIR))
+        r = in_use(from);
     if (r == GE_OK && !same_path(from, to) && os_stat(to, &st) == GE_OK)
         r = GE_EXISTS;
     if (r == GE_OK)

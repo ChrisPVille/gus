@@ -1,5 +1,5 @@
 /* doc_int.h -- private to gusdoc (and its tests): the Doc structure, the
- * journal file layer and the lock file layer. Formats: docs/formats/gj.md. */
+ * journal file layer and the locks. Formats: docs/formats/gj.md. */
 #ifndef DOC_INT_H
 #define DOC_INT_H
 
@@ -22,6 +22,8 @@
 
 #define JR_BUF 1024         /* write buffer of one journal */
 #define JR_NAME_MAX 32      /* type name in the header, with NUL */
+#define JR_HOLDER 104       /* bytes for the line that names the holder */
+#define JR_HEAD_MAX (6 + JR_NAME_MAX + 2 + JR_HOLDER)
 /* Largest entry body (kind .. payload) and its CRC. */
 #define JR_BODY_MAX (DOC_OP_MAX + 32)
 
@@ -40,6 +42,13 @@ typedef struct Journal {
     u32 sy_since;           /* and the first one not forced to disk */
     u8 buf[JR_BUF];
 } Journal;
+
+typedef struct JrHead {
+    char type[JR_NAME_MAX];
+    u16 holder;             /* offset of the holder line; 0: a journal of
+                             * version 1 or 2, which has none */
+    u16 len;                /* of the whole header */
+} JrHead;
 
 typedef struct JrEntry {
     u8 kind, flags;
@@ -65,6 +74,14 @@ typedef struct FileId {
 
 extern u32 jr_syncs;        /* calls of os_sync for journals, for tests */
 
+/* Composes a header in b[JR_HEAD_MAX] and returns its length. holder NULL:
+ * nobody. */
+u16 jr_head_put(u8 *b, const char *type, const DocLockInfo *holder);
+/* Reads the header at the start of the n bytes at b, which are the first
+ * JR_HEAD_MAX of the file or all there are. GE_FORMAT or GE_VERSION if it is
+ * not a journal. */
+int jr_head_get(const u8 *b, u16 n, JrHead *h);
+
 /* Creates (or empties) a journal file and buffers its header. mode: extra
  * os_open flags. */
 int jr_create(Journal *j, const char *path, const char *type, int mode);
@@ -75,6 +92,11 @@ int jr_append(Journal *j, int kind, int flags, u32 rev, u32 time, u32 author,
 int jr_write(Journal *j);   /* buffer -> file */
 int jr_sync(Journal *j);    /* buffer -> file -> disk, if anything is pending */
 void jr_close(Journal *j);  /* does not write the buffer */
+/* The same, and removes the file if path still names it. */
+void jr_drop(Journal *j, const char *path);
+/* Makes the open file an empty journal, without a moment in which it has no
+ * header, let alone does not exist: its lock goes on. */
+int jr_restart(Journal *j, const char *type, const DocLockInfo *holder);
 
 /* Starts reading entries at offset off, through doc_iobuf. */
 int jr_rd_open(JrReader *jr, OsFile f, u32 off, u32 limit);
@@ -84,9 +106,9 @@ void jr_rd_mem(JrReader *jr, const u8 *p, u16 n, u32 off);
  * asks for short neighbouring ranges: they come from a window kept in
  * memory, mostly without a system call. */
 int jr_rd_near(JrReader *jr, const Journal *j, u32 off, u32 limit);
-/* Reads the header (a reader opened at offset 0): the type name goes to
- * type[JR_NAME_MAX]. GE_FORMAT or GE_VERSION if it is not a journal. */
-int jr_rd_header(JrReader *jr, char *type);
+/* Reads the header (a reader opened at offset 0). GE_FORMAT or GE_VERSION if
+ * it is not a journal. */
+int jr_rd_header(JrReader *jr, JrHead *h);
 /* Next entry; body holds JR_BODY_MAX bytes. GE_EOF at the limit, GE_FORMAT
  * at a damaged or cut-off entry. */
 int jr_next(JrReader *jr, u8 *body, JrEntry *e);
@@ -122,17 +144,19 @@ struct Doc {
     u8 nofile;              /* the document's file does not exist yet */
     u8 locked;              /* we hold the lock of path */
     u8 brk;                 /* the next operation starts an undo step */
-    u32 lock_time;          /* time field of our lock file */
+    u32 lock_time;          /* when we took the lock */
     u32 rev;
     u32 author;             /* our index in the journal, 0: none yet */
     u32 clock;              /* os_time at the last tick */
     u32 tick;               /* os_ticks at the last tick */
     /* journal */
     Journal j;
-    u8 later;               /* it is still to be created, for the file `file`:
-                             * 1 at the first pause or operation, 2 only then,
-                             * as creating it has failed */
-    u8 lock_new;            /* the lock was not forced to disk yet */
+    u8 later;               /* it has no entries yet; the first operation
+                             * writes those that every journal begins with,
+                             * for the file `file`. On DOS the journal does
+                             * not even exist (j.f < 0): 1 = create it at the
+                             * first pause, 2 = that has failed */
+    u8 lock_new;            /* DOS: the lock file was not forced to disk */
     FileId file;
     const DocNames *names;  /* NULL: the type has none */
     int names_done;         /* so many are in the journal after the last
@@ -169,16 +193,42 @@ extern u8 doc_opbuf[JR_BODY_MAX];   /* scratch entry body */
  * journal buffer is lost, no file is touched. For tests. */
 void doc_abandon(Doc *d);
 
-/* ---- locks ---- */
-/* As doc_lock_query; *owner gets the open document of this process that
- * holds the lock, or NULL. */
-int lk_query(const char *path, DocLockInfo *info, Doc **owner);
-/* Takes the lock of path, replacing a stale one. GE_LOCKED if it is held;
- * *info describes the holder (us, on success). */
-int lk_take(const char *path, DocLockInfo *info);
-/* Forces the lock file to disk. */
-void lk_sync(const char *path);
-/* Removes the lock file if it is still the one we wrote at that time. */
+/* ---- locks ----
+ * doclock.c has what both systems share. On Unix (doclock_unix.c) the lock is
+ * that of the system on the open journal; on DOS (doclock_dos.c) it is a file
+ * of its own. */
+
+/* Who we are, now. */
+void lk_identity(DocLockInfo *me);
+/* The holder line, with its line feed; returns the length. */
+u16 lk_line(char *buf, u16 size, const DocLockInfo *info);
+/* Reads such a line. If it is none *info says "?" and the result is 0. */
+int lk_parse(const char *line, DocLockInfo *info);
+/* Whether info describes this machine. */
+int lk_same_host(const DocLockInfo *info);
+
+typedef struct LkGot {
+    OsFile f;               /* the journal, open and locked; DOS: -1 */
+    u32 size;               /* its size */
+    u8 empty;               /* it has no entries; DOS: 0 */
+    DocLockInfo info;       /* the holder: we, or who is in the way */
+} LkGot;
+
+/* Takes the lock of the document at path, whose journal is jpath, and leaves
+ * our name in it. like describes the document's file (NULL: there is none);
+ * a new journal is as private. GE_LOCKED: someone else, or another Doc of
+ * this process, holds it. GE_PERM, GE_UNSUPPORTED: there can be no journal
+ * here that is ours to write. Nothing is left behind on an error. */
+int lk_take(const char *path, const char *jpath, const char *type,
+            const OsStat *like, LkGot *got);
+/* Gives back what lk_take got, if it was not used. */
+void lk_undo(const char *path, const char *jpath, LkGot *got);
+/* Whether d holds the lock of the document at path (journal jpath). */
+int lk_held(const Doc *d, const char *path, const char *jpath);
+/* DOS: removes the lock file if it is still the one we wrote at that time.
+ * Unix: nothing, closing the journal has done it. */
 void lk_release(const char *path, u32 time);
+/* DOS: forces the lock file to disk. */
+void lk_sync(const char *path);
 
 #endif

@@ -19,6 +19,9 @@ typedef struct IoRd {
     u32 offset;         /* stream offset of buf[0] */
     int err;            /* GE_OK, or the first error */
     u8 eof;
+    u8 whole;           /* set it after io_rd_file for a file on a disk: then
+                         * the end is where a read comes up short, and does
+                         * not take another one to find */
     u8 sum_on;
     GusSum sum;         /* see io_rd_sum */
     u16 sum_from;       /* first byte in the buffer that sum lacks */

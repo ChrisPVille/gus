@@ -154,22 +154,32 @@ static int make(const char *path, u32 size)
 
 /* ---- what is measured ---- */
 
-/* Whether the lock file beside path says who holds it, read as another
- * session would read it. */
+/* Whether another session that wants to write the document at path is refused
+ * now, and can read who has it: this process. As any program would find out,
+ * without the document service. */
 static int lock_written(const char *path)
 {
-    char name[GUS_PATH_MAX], line[128];
+    static char b[256];
+    char name[GUS_PATH_MAX], want[24];
     OsFile f;
     i16 n;
+    int rc, at;
 
-    if (os_path_sidecar(name, sizeof name, path, 'l') != GE_OK)
+    if (os_path_sidecar(name, sizeof name, path, 'j') != GE_OK)
         return 0;
     f = os_open(name, OS_RD);
     if (f < 0)
         return 0;
-    n = os_read(f, line, sizeof line - 1);
+    rc = os_lock_try(f, 1);
+    n = os_read(f, b, sizeof b - 1);
     os_close(f);
-    return n > 12 && memcmp(line, "gus-lock 1 ", 11) == 0;
+    if (rc != GE_LOCKED || n < 8 || memcmp(b, "GUSJ", 4) != 0)
+        return 0;
+    b[n] = '\0';
+    at = 6 + b[5] + 2;                  /* behind the type and the CRC */
+    gus_fmt(want, sizeof want, " %lu ", (unsigned long)os_pid());
+    return at < n && strncmp(b + at, "gus-lock 1 ", 11) == 0 &&
+           strstr(b + at, want) != NULL;
 }
 
 /* The event loop with no key waiting, for ms: what a key pressed in that
@@ -204,9 +214,9 @@ static void idle_for(const char *what, u32 ms)
  * and with warm != 0 the working memory is resident, as it is when a session
  * has been idle for 8 s (DR-15); without, the session has just started.
  *
- * What opening leaves for later is measured next: the first key (it makes the
- * journal, DR-16) and the idle work of the first second (status line,
- * spelling, the list of recent documents, the lock forced to disk). */
+ * What opening leaves for later is measured next: the first key, the idle work
+ * of the first second (status line, spelling, the list of recent documents,
+ * the journal forced to disk) and, apart, closing an unchanged document. */
 static void open_doc(const char *path, int warm)
 {
     static char abs[GUS_PATH_MAX];
@@ -240,6 +250,20 @@ static void open_doc(const char *path, int warm)
     press('y');
     stop("the second", 1);
     idle_for("longest wait in the second after it", 1000);
+}
+
+/* Closing a document that was opened and not changed. */
+static void close_unchanged(const char *path)
+{
+    static char abs[GUS_PATH_MAX];
+
+    if (os_path_abs(abs, sizeof abs, path) != GE_OK || app_open(abs) != GE_OK)
+        return;
+    tui_update();
+    os_sleep(1000);
+    start();
+    cmd(CMD_WINDOW_CLOSE, NULL);
+    stop("close it unchanged", 1);
 }
 
 static void type_at(const char *what, u32 pos, int times)
@@ -391,12 +415,14 @@ static int recent_idle(void *ctx)
     return 0;
 }
 
-/* b_write: everything. b_write start: only opening the document in a session
- * that has just started, whose memory is not resident yet. */
+/* b_write: everything. b_write start: only opening the document, in a session
+ * that has just started, whose memory is not resident yet, and closing one.
+ * b_write quick: the same with resident memory. */
 int main(int argc, char **argv)
 {
     ScrCaps caps;
     int warm = argc < 2 || strcmp(argv[1], "start") != 0;
+    int only = argc > 1;
 
     os_init(argc, argv);
     if (mem_init(2500000UL, 1000000UL, 0) != GE_OK)
@@ -420,7 +446,11 @@ int main(int argc, char **argv)
     open_doc("doc.gw", warm);
     if (win == NULL)
         return 1;
-    if (!warm) {
+    if (only) {
+        if (warm)
+            (void)doc_save(win->d->doc);
+        cmd(CMD_WINDOW_CLOSE, NULL);
+        close_unchanged("doc.gw");
         tui_shutdown();
         mem_shutdown();
         return 0;

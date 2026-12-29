@@ -6,21 +6,27 @@ Tracked here until they are fixed or become a risk-register entry.
   of formatting, 7-8 M of writing in NetBSD), and a key pressed meanwhile
   waits. Writing it in slices needs a DocType that can save in parts, and
   even then one `write` of 8 KB takes about 125 ms.
-- gusdoc: taking the lock costs 0.94 M cycles at opening (create 0.77 M, of
-  which 0.5 M is waiting for two synchronous writes of the file system; the
-  line 0.17 M), forcing it to disk 0.64 M at the first pause, removing it
-  0.75 M at closing. A symbolic link whose target is the line costs 0.74 M,
-  is whole or absent, needs no sync and 0.41 M to remove. A lock held with
-  flock on the journal, which stays beside the document anyway, costs 0.13 M
-  and cannot go stale. Both change gj.md: to be decided.
+- gusdoc (Unix): opening a document that has no journal yet costs 0.75 M cycles
+  for creating it (of which 0.5 M is waiting for two synchronous writes of
+  the file system), and closing it unchanged about as much for removing it:
+  work for the port. With a journal there opening 100 KB takes 0.5 M less.
+- gusdoc (Unix): the lock is `flock`. Over NFS it needs a server with lockd;
+  without one documents open read-only. Untested. Two users share a
+  document only if both may write to its directory and have its group.
+- gusdoc (DOS): machines share files only through a network redirector. There
+  the lock would best be a sharing mode (SHARE: open the journal with
+  deny-write and keep it open), which ends with its holder as on Unix. Until
+  then DOS has lock files, which can go stale.
+- Desk looks whether a document is in use and then moves it: a session that
+  opens it in between finds its journal gone and takes a new one at the
+  next save.
 - gusdoc: `doc_tick` should be called about four times a second: ages count
   in ticks, and a tick with nothing to do costs 0.1 ms. The comments in
   gusdoc.h ("forced to disk every second", "about once a second") and the
   sentence in spec.md about power loss predate the flush policy in gj.md.
 - gusdoc: saving over a symbolic link replaces the link. Write through it.
-- gusdoc: the journal and the lock are created with default permissions,
-  also beside a private document (the saved file and the recovery snapshot
-  do get the document's).
+- gusdoc: the temporary journal of an untitled document is created with
+  default permissions (the companion files of a named one get the document's).
 - gusdoc: a journal of up to 1,000 operations, or one whose recovery snapshot
   is missing, is still replayed without showing progress (3,200 operations:
   8.3 s; L3 limit 5 s).
@@ -35,19 +41,19 @@ Tracked here until they are fixed or become a risk-register entry.
   0.7 s slower. gusdoc's is aligned now; check the others.
 - os_dos.c: CGA snow path, mouse, MDA detection, critical-error handler
   are untested by automation.
-- Opening 100 KB in Write takes 8.6-8.9 M cycles (goal 8 M), measured once,
-  without practice, the lock written, memory resident, file in the cache
-  (make gate-g1): reading 0.9 M, the lock 0.94 M, other system calls 0.3 M,
-  the system's own clock and housekeeping 0.5 M, parsing and building 3.9 M
-  (scan and checksum 1.46 M, copy 1.2 M: half of it byte by byte because
-  source and chunk differ in parity), first layout 0.45 M, painting 1.4 M.
-  With the file not in the cache 12.4 M; in a session that has just started
-  10.5-13.6 M (55 page faults). Then the first key takes 0.9-1.3 M (journal,
-  DR-16), and for 2 s idle slices of 50-250 ms follow (dictionary from the
-  disk, list of recent documents 1.2 M, lock sync, journal).
-  Measured ways left: static data made resident by mem_warm (3 faults,
-  0.18 M); one stat where three are made, no fstat after open, no read past
-  the known size (0.1 M); the lock as above.
+- Opening 100 KB in Write takes 8.3-8.4 M cycles (goal 8 M), measured once,
+  without practice, the lock written, memory resident, file in the cache, no
+  journal yet (make gate-g1); 7.9 M if the document has a journal. In a
+  session that has just started 8.6 M. Reading 0.9 M, creating the journal
+  0.75 M, parsing and building 3.9 M (scan and checksum 1.46 M, copy 1.2 M:
+  half of it byte by byte because source and chunk differ in parity), first
+  layout 0.45 M, painting 1.4 M. For 2 s after it idle slices of 50-290 ms
+  follow (dictionary from the disk, list of recent documents 1.2 M).
+  Tried and dropped, as they gain next to nothing: fast paths for rows that
+  are all new in the screen engine and the terminal driver (0.03 M), cheaper
+  entries in the chunk directory (0.006 M). The loader's chunks have their
+  final size already; all its bookkeeping together is about 0.3 M, evenly
+  spread.
 - `rename` over a 100 KB file costs 3.4 M cycles in NetBSD (freeing the
   blocks of the old file: ffs_indirtrunc 0.9 M, the disk the rest) and an 8 KB `write`
   to a new file 0.6 M (0.45 M to an existing one): work for the port.

@@ -1,11 +1,11 @@
-# Journal (`.gj`), recovery snapshot (`.gs`) and lock files (version 2)
+# Journal (`.gj`), recovery snapshot (`.gs`) and locks (version 3)
 
 ## Where they are
 
-For a document `dir/name.ext` the OS layer gives the companion paths
-(`os_path_sidecar`): on Unix `dir/.name.ext.gj` and `dir/.name.ext.lk`; on
-DOS the extension's first two characters plus `J` or `L` (`REPORT.GW` ->
-`REPORT.GWJ`, `REPORT.GWL`).
+For a document `dir/name.ext` the OS layer gives the companion path of the
+journal (`os_path_sidecar`): on Unix `dir/.name.ext.gj`; on DOS the
+extension's first two characters plus `J` (`REPORT.GW` -> `REPORT.GWJ`). DOS
+also has a lock file, with `L` (`REPORT.GWL`).
 
 Helper files are named after the journal:
 
@@ -14,31 +14,78 @@ Helper files are named after the journal:
 | journal | `.name.ext.gj` | `REPORT.GWJ` |
 | recovery snapshot | `.name.ext.gs` | `REPORT.GWS` |
 | journal set aside | `.name.ext.gjo` | `REPORT.GWO` |
-| file being written | `.name.ext.gjt` | `REPORT.GWT` (`REPORT.GW$` if that is the document's own name) |
+| lock file | none | `REPORT.GWL` |
+| file being written, journal being upgraded | `.name.ext.gjt` | `REPORT.GWT` (`REPORT.GW$` if that is the document's own name) |
 
 On DOS another file of the user can have the snapshot's name, even the
 document itself (`X.GWS`): then no recovery snapshot is written, and the file
 is left alone.
 
-## Lock file
+## Locks
 
-One line of ASCII, written with exclusive create:
+Whoever has a document open for changing holds its lock; every other opening,
+by another process or a second one in the same process, is read-only
+(`locked_by_other`, with the holder in `lock`; `lock.mine` says that it is this
+process). The holder is described by one line of ASCII:
 
 ```
 gus-lock 1 <user> <host> <pid> <time>\n
 ```
 
-`time` is seconds since 1970. A lock is stale when `host` is this machine
-and no process `pid` exists; `doc_open` then replaces it. Any other lock
-makes later openers read-only; Desk shows holder and age and can break it
-(DK-12).
+`time` is seconds since 1970. A read-only opening, because it was asked for,
+because the file is not writable or because the lock is taken, takes no lock
+and creates no file.
 
-`doc_open` creates the file and writes the line before it reads the document:
-whoever meets the lock can see whose it is from the first moment. That costs
-0.24 M cycles of an opening on the 68010. The file is forced to disk at the
-first pause after that (DR-16). A power failure before then, or a crash
-between creating and writing, can leave a lock without contents, which counts
-as held by someone unknown until the user breaks it.
+### Unix
+
+The lock is an exclusive `flock` on the open journal. `doc_open` opens the
+journal, creating it if there is none, locks it without waiting, writes the
+line into its header, and only then reads the document. The file stays open,
+and locked, until the document is closed.
+
+- The system drops the lock when the process ends, however it ends. So there
+  are no stale locks, nothing to take over and nothing to break: a journal
+  that is not locked is free, whatever name it holds, and
+  `doc_lock_break` refuses (`GE_LOCKED`) while there is a holder.
+- The line can be read without the lock. It counts only while the file is
+  locked. If it names a process of this machine that no longer exists, the
+  new holder has not written his yet: he is shown as unknown.
+- `doc_lock_query` tries a shared lock and gives it back at once. An opening
+  that meets it, or a document just being closed, tries again: 6 times in
+  0.1 s.
+- The name can go while someone waits for the lock (the holder closed the
+  document and removed the journal). So whoever got the lock checks that the
+  file still has a name, else he starts again; the journal is only ever
+  removed by its holder, while he holds the lock. A journal in use is never
+  replaced by another file: starting anew means a new header in the same file
+  and cutting off the rest.
+- `doc_save` checks that the journal at the path is still the one it holds.
+  If someone removed or moved it, it takes the lock again and copies the
+  session's entries to the new journal; if someone else has the lock by now,
+  it fails with `GE_LOCKED`.
+- A new journal gets the permission bits (without execute) and the group of
+  the document, never more than those. If the group cannot be given, the
+  group gets only what others have. An existing journal is adapted when it is
+  locked, if the user owns it. The other files made here follow the same rule.
+- If the journal cannot be created or opened for writing (the directory or
+  the journal belongs to someone else), or the file system has no locks, the
+  document opens read-only with `no_journal` set: changes could not be kept,
+  nor others kept out. Two users who are to take turns need a group that may
+  write to the document and the directory.
+- The lock is only as good as the file system's: on a network one it must
+  reach the server.
+- Lock files (`.name.ext.lk`) that earlier versions left are ignored and can
+  be deleted.
+
+### DOS
+
+The line is the contents of the lock file, written with exclusive create
+before the document is read. A lock is stale when `host` is this machine and
+no process `pid` exists; `doc_open` then replaces it. Any other lock makes
+later openers read-only; Desk shows holder and age and can break it (DK-12).
+The file is forced to disk at the first pause (DR-16). A power failure before
+then, or a crash between creating and writing, can leave a lock without
+contents, which counts as held by someone unknown until the user breaks it.
 
 ## Journal
 
@@ -47,8 +94,9 @@ values are big-endian.
 
 ```
 file   := header entry*
-header := "GUSJ" version(1 byte = 2) type-name-length(1 byte) type-name
+header := "GUSJ" version(1 byte = 3) type-name-length(1 byte) type-name
           crc16(2 bytes, over all header bytes before it)
+          holder(104 bytes)
 entry  := length(2 bytes: bytes that follow, kind through payload)
           kind(1 byte) flags(1 byte) rev time author payload
           crc16(2 bytes, over kind .. payload)
@@ -58,6 +106,12 @@ entry  := length(2 bytes: bytes that follow, kind through payload)
 `author` an index into the author table. A reader stops at the first entry
 whose length runs past the end of the file or whose CRC fails: everything
 before it is good (a torn last write is normal after a power loss).
+
+`holder` is the line described above, filled up with zeros: on Unix the
+session that has the journal open or had it last, on DOS the one that created
+it. It is rewritten in place at each opening, so no checksum covers it, and
+nothing but the text shown to other users depends on it. The entries start
+at a fixed offset behind it.
 
 | Kind | Name | Payload |
 |---|---|---|
@@ -81,11 +135,15 @@ WORD entries for all such names (number 0 is the first that is not built in),
 and an OP that may use a new name by one for that name. Recovery gives the
 names in the model these numbers before it applies the operations.
 
-**Version 1** had a CRC-32 (4 bytes) as the checksum of SNAPSHOT and RECOVER,
-and no WORD. Such journals are still read and continued; the header keeps its
-version, and new entries have the new form, so the length of the payload (8 or
-12) tells them apart. A RECOVER entry with a CRC-32 is ignored: everything is
-replayed.
+**Version 2** had no holder in its header; everything else is the same.
+On Unix `doc_open` gives such a journal, and one of version 1, a header of
+version 3: it copies the entries to a new file (`.gjt`), locks it, forces it to
+disk and renames it over the old one. On DOS they are continued as they are.
+
+**Version 1** also had a CRC-32 (4 bytes) as the checksum of SNAPSHOT and
+RECOVER, and no WORD. New entries in such a journal have the new form, so the
+length of the payload (8 or 12) tells them apart. A RECOVER entry with a
+CRC-32 is ignored: everything is replayed.
 
 Entry flags: bit 0 JOIN (same undo step as the previous OP), bit 1 UNDO
 (the OP is the inverse of an earlier one, applied by undo), bit 2 REDO,
@@ -93,10 +151,15 @@ bit 3 NOUNDO.
 
 ### Life cycle
 
-- `doc_open` on a file with no journal remembers its size and checksum. The
-  journal is created at the first pause, or before the first operation if that
-  comes sooner, with AUTHOR and a SNAPSHOT for the file as found (rev 0, or
-  the file's `rev` property).
+- `doc_open` on a file with no journal remembers its size and checksum. On
+  Unix the journal exists from then on, for the lock, but has only its header.
+  At the first operation AUTHOR and a SNAPSHOT for the file as found (rev 0,
+  or the file's `rev` property) are put before it, in memory like any entry.
+  On DOS the file is created at the first pause, or before the first
+  operation if that comes sooner.
+- A journal without entries is not a history: it is not forced to disk, and
+  closing the document removes it. One that a crash left (only a header, or
+  empty) is used as if it were new.
 - Every applied operation is appended as an OP entry, buffered in memory.
   `doc_tick` writes the buffer to the file when its oldest entry is 1 s old,
   and forces the file to disk at the first pause (500 ms without a new
@@ -116,17 +179,17 @@ bit 3 NOUNDO.
   and closing an unmodified document remove the file.
 - `doc_save` writes the document file (temporary file, sync, rename) and
   appends a SNAPSHOT entry.
-- `doc_open` on a file that has a journal finds the LAST SNAPSHOT entry
-  whose size and checksum match the file. OP entries after it are the unsaved
-  work of a session that did not end cleanly: they are replayed
-  (`recovered`). If there is a RECOVER entry among them and the snapshot
-  has the size and checksum of the last one, the model is loaded from there and
-  only the entries after it are replayed; `recovered_ops` counts only those.
-  A missing or damaged snapshot means a full replay. If no SNAPSHOT matches, the file was changed by another
-  program: the journal is renamed aside (`.gj` -> a `.gjo` sidecar,
-  replacing an older one) and a new one is started (`journal_dropped`).
-- A clean `doc_close` of an unmodified document leaves the journal in
-  place: it is the document's history. `doc_discard` appends nothing and
+- `doc_open` on a file that has a journal finds the LAST SNAPSHOT entry whose
+  size and checksum match the file. OP entries after it are the unsaved work
+  of a session that did not end cleanly: they are replayed (`recovered`). If
+  there is a RECOVER entry among them and the snapshot has the size and
+  checksum of the last one, the model is loaded from there and only the
+  entries after it are replayed; `recovered_ops` counts only those. A missing
+  or damaged snapshot means a full replay. If no SNAPSHOT matches, the file
+  was changed by another program: the journal is copied to the `.gjo` file,
+  replacing an older one, and started anew (`journal_dropped`).
+- A clean `doc_close` of an unmodified document leaves a journal with entries
+  in place: it is the document's history. `doc_discard` appends nothing and
   truncates the journal back to the last SNAPSHOT.
 
 ### Undo

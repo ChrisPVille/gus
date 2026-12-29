@@ -286,42 +286,44 @@ static void write_side(Doc *d)
         (void)jr_write(&d->j);
 }
 
-static int start_journal(Doc *d, int mode, const FileId *id)
+/* The entries every journal begins with: who, and which file. */
+static int begin_journal(Doc *d)
 {
-    int rc = jr_create(&d->j, d->jpath, d->type->name, mode);
+    int rc = put_author(d, 1);
 
     if (rc == GE_OK)
-        rc = put_author(d, 1);
-    if (rc == GE_OK)
-        rc = put_snapshot(d, id);
+        rc = put_snapshot(d, &d->file);
+    if (rc == GE_OK) {
+        d->later = 0;
+        d->sess_start = journal_end(d);
+    }
     return rc;
 }
 
-/* Creates the journal of a document that has none yet. Opening leaves this
- * for the first pause, or the first operation if that comes sooner: creating
- * a file takes 90 ms on the 68010. */
+/* Before the first operation: the first entries of a journal that has none.
+ * On DOS the journal itself is made here, or at the first pause if that comes
+ * sooner. */
 static int need_journal(Doc *d)
 {
-    int rc;
+    int rc = GE_OK, made = d->j.f < 0;
 
     if (!d->later)
         return GE_OK;
     /* We have the lock, so nobody else can have made one. */
-    rc = start_journal(d, OS_EXCL, &d->file);
-    if (rc != GE_OK) {
-        if (d->j.f >= 0) {
-            jr_close(&d->j);
-            os_remove(d->jpath);
-        }
-        return rc;
-    }
-    d->later = 0;
-    d->sess_start = journal_end(d);
-    return GE_OK;
+    if (made)
+        rc = jr_create(&d->j, d->jpath, d->type->name, OS_EXCL);
+    if (rc == GE_OK)
+        rc = begin_journal(d);
+    if (rc != GE_OK && made)
+        jr_drop(&d->j, d->jpath);
+    else if (rc != GE_OK)
+        d->j.len = 0;
+    return rc;
 }
 
 /* What reading a whole journal found. */
 typedef struct Scan {
+    u32 head;           /* length of the header, 0: it is no journal */
     u32 good;           /* end of the last good entry */
     u32 rev;            /* revision there */
     u32 match;          /* end of the last SNAPSHOT of our file, 0: none */
@@ -427,7 +429,8 @@ static int is_ours(const Doc *d, const JrEntry *e, const FileId *id,
  * this type, is s->match == 0; the status is for read errors only. */
 static int scan_journal(const Doc *d, u32 end, const FileId *id, Scan *s)
 {
-    char name[JR_NAME_MAX], user[32];
+    char user[32];
+    JrHead head;
     OsFile f = d->j.f;
     u32 crc = 0;
     int have = 0;
@@ -442,16 +445,17 @@ static int scan_journal(const Doc *d, u32 end, const FileId *id, Scan *s)
         user[sizeof user - 1] = '\0';
     rc = jr_rd_open(&jr, f, 0, end);
     if (rc == GE_OK)
-        rc = jr_rd_header(&jr, name);
+        rc = jr_rd_header(&jr, &head);
     if (rc == GE_FORMAT || rc == GE_VERSION)
         return GE_OK;
     if (rc != GE_OK)
         return rc;
-    if (strncmp(name, d->type->name, JR_NAME_MAX - 1) != 0)
+    s->head = head.len;
+    if (strncmp(head.type, d->type->name, JR_NAME_MAX - 1) != 0)
         return GE_OK;
     /* The usual case, a clean end and the user who started the journal,
      * must not cost a walk through years of history. */
-    start = io_rd_tell(&jr.r);
+    start = head.len;
     if (jr_next(&jr, doc_opbuf, &e) == GE_OK && e.kind == JR_AUTHOR)
         scan_author(s, &e, user);
     if (s->author != 0 && tail_matches(f, end, id, s))
@@ -545,7 +549,7 @@ static u8 *big_buffer(void)
 /* Reads the model from a file; describes the file unless id is NULL. */
 static int load_model(Doc *d, const char *path, FileId *id)
 {
-    OsFile f = os_open(path, OS_RD);
+    OsFile f = os_open(path, OS_RD | OS_PLAIN);
     IoRd r;
     u8 *big;
     int rc;
@@ -557,6 +561,7 @@ static int load_model(Doc *d, const char *path, FileId *id)
         io_rd_file(&r, f, big, BIG_IO);
     else
         io_rd_file(&r, f, doc_iobuf, sizeof doc_iobuf);
+    r.whole = 1;
     io_rd_sum(&r, id != NULL);
     rc = d->type->load(&d->model, &r);
     if (rc != GE_OK)
@@ -607,14 +612,17 @@ static int load_side(Doc *d, const Scan *s, int *used)
                      : load_model(d, d->path, NULL);
 }
 
-/* The journal does not belong to the file: keeps it under another name. */
-static int set_aside(Doc *d)
+/* The journal does not belong to the file: keeps a copy under another name
+ * and starts again in the same file, whose lock is that of the document. */
+static int set_aside(Doc *d, u32 size, const DocLockInfo *me)
 {
-    char old[GUS_PATH_MAX];
-    int rc = jr_alt_path(old, sizeof old, d->jpath, 'o');
+    int rc = jr_keep_aside(&d->j, size, d->jpath);
 
-    jr_close(&d->j);
-    return rc == GE_OK ? os_rename(d->jpath, old) : rc;
+    if (rc == GE_OK)
+        rc = jr_restart(&d->j, d->type->name, me);
+    if (rc == GE_OK)
+        d->later = 1;
+    return rc;
 }
 
 /* Continues the journal that is open in d->j.f, whose scan matched the
@@ -676,42 +684,53 @@ static int resume_journal(Doc *d, const Scan *s, u32 filesize, int norecover,
     return rc;
 }
 
-/* Opens or starts the journal of a locked document whose file has this size
- * and checksum. */
+/* Reads the journal of a locked document whose file is `file`. */
 static int attach_journal(Doc *d, int flags, DocOpenInfo *info)
 {
     Scan s;
     i32 end;
     int rc;
 
-    d->j.f = os_open(d->jpath, OS_RDWR);
-    if (d->j.f == GE_NOTFOUND) {
-        d->j.f = -1;
+    if (d->later)
+        return GE_OK;
+    if (d->j.f < 0) {
+        /* DOS: the lock did not open it. */
+        d->j.f = os_open(d->jpath, OS_RDWR);
+        if (d->j.f == GE_NOTFOUND) {
+            d->j.f = -1;
+            d->later = 1;
+            return GE_OK;
+        }
+        if (d->j.f < 0)
+            return d->j.f;
+        end = os_seek(d->j.f, 0, OS_SEEK_END);
+        if (end < 0)
+            return (int)end;
+        d->j.size = (u32)end;
+    }
+    end = (i32)d->j.size;
+    if (end == 0) {
+        /* DOS: nothing was written before a crash. */
+        jr_drop(&d->j, d->jpath);
         d->later = 1;
         return GE_OK;
-    }
-    if (d->j.f < 0)
-        return d->j.f;
-    end = os_seek(d->j.f, 0, OS_SEEK_END);
-    if (end < 0)
-        return (int)end;
-    if (end == 0) {
-        /* Nothing was written before a crash. */
-        jr_close(&d->j);
-        return start_journal(d, OS_TRUNC, &d->file);
     }
     rc = scan_journal(d, (u32)end, &d->file, &s);
     if (rc != GE_OK)
         return rc;
+    if (s.head == (u32)end) {
+        /* DOS: only a header, perhaps of another type. */
+        d->later = 1;
+        return jr_restart(&d->j, d->type->name, &info->lock);
+    }
     if (s.match != 0)
         return resume_journal(d, &s, (u32)end, flags & DOC_NORECOVER, info);
     d->side = s.side != 0;
     drop_side(d);
-    rc = set_aside(d);
-    if (rc != GE_OK)
-        return rc;
-    info->journal_dropped = 1;
-    return start_journal(d, 0, &d->file);
+    rc = set_aside(d, (u32)end, &info->lock);
+    if (rc == GE_OK)
+        info->journal_dropped = 1;
+    return rc;
 }
 
 /* Closes a journal. With drop != 0 the entries after the last SNAPSHOT go;
@@ -720,11 +739,11 @@ static void finish_journal(Doc *d, int drop)
 {
     if (d->j.f < 0)
         return;
-    if (d->path[0] == '\0' || (d->nofile && drop)) {
-        /* There is no document file this could be the history of. */
+    if (d->later || d->path[0] == '\0' || (d->nofile && drop)) {
+        /* It has no entries, or there is no document file this could be the
+         * history of. */
         drop_side(d);
-        jr_close(&d->j);
-        os_remove(d->jpath);
+        jr_drop(&d->j, d->jpath);
         return;
     }
     if (drop)
@@ -735,9 +754,9 @@ static void finish_journal(Doc *d, int drop)
              * not come back at the next opening. */
             int rc = jr_cut(&d->j, d->snap_end);
 
-            jr_close(&d->j);
             if (rc != GE_OK)
-                os_remove(d->jpath);
+                jr_drop(&d->j, d->jpath);
+            jr_close(&d->j);
             return;
         }
         d->j.len = (u16)(d->snap_end - d->j.size);
@@ -806,21 +825,39 @@ static void unlock(Doc *d)
     d->locked = 0;
 }
 
-/* Takes the lock for opening; not getting it makes the document read-only. */
-static int lock_for_open(Doc *d, DocOpenInfo *info)
+/* Notes that d has the lock it got. */
+static void set_locked(Doc *d, const LkGot *got)
 {
-    int rc = lk_take(d->path, &info->lock);
+    d->locked = 1;
+    d->lock_new = got->f < 0;
+    d->lock_time = got->info.time;
+}
+
+/* Takes the lock for opening; not getting it makes the document read-only.
+ * st describes the file, if there is one. */
+static int lock_for_open(Doc *d, const OsStat *st, DocOpenInfo *info)
+{
+    static LkGot got;
+    int rc = lk_take(d->path, d->jpath, d->type->name, d->nofile ? NULL : st,
+                     &got);
 
     if (rc == GE_OK) {
-        d->locked = 1;
-        d->lock_new = 1;
-        d->lock_time = info->lock.time;
+        set_locked(d, &got);
+        info->lock = got.info;
+        d->j.f = got.f;
+        d->j.size = got.size;
+        d->later = got.empty;
         return GE_OK;
     }
-    if (rc != GE_LOCKED && rc != GE_PERM)
-        return rc;
-    info->locked_by_other = rc == GE_LOCKED;
     d->read_only = 1;
+    if (rc == GE_LOCKED) {
+        info->lock = got.info;
+        info->locked_by_other = 1;
+    } else if (rc == GE_PERM || rc == GE_UNSUPPORTED) {
+        info->no_journal = 1;
+    } else {
+        return rc;
+    }
     return GE_OK;
 }
 
@@ -847,9 +884,12 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
         return GE_PERM;
     d->read_only = (flags & DOC_READONLY) || (!d->nofile && st.read_only);
     if (!d->read_only && !d->batch) {
-        rc = lock_for_open(d, info);
+        rc = lock_for_open(d, &st, info);
         if (rc != GE_OK)
             return rc;
+        /* Someone may have saved it before we had the lock. */
+        if (d->nofile && os_stat(path, &st) == GE_OK)
+            d->nofile = 0;
     }
     rc = d->nofile ? d->type->create(&d->model)
                    : load_model(d, d->path, d->locked ? &d->file : NULL);
@@ -860,10 +900,14 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
     if (!d->locked)
         return GE_OK;
     rc = attach_journal(d, flags, info);
-    if (rc == GE_PERM && d->j.f < 0 && !info->recovered) {
-        /* The journal belongs to someone else: edits could not be kept. */
+    if (rc == GE_PERM && !info->recovered) {
+        /* The journal, or the directory, is someone else's: changes could
+         * not be kept. */
+        jr_close(&d->j);
+        d->later = 0;
         unlock(d);
         d->read_only = 1;
+        info->no_journal = 1;
         return GE_OK;
     }
     return rc;
@@ -883,7 +927,9 @@ static int open_untitled(Doc *d)
      * system without a usable temporary directory only loses undo. */
     if (os_tmp_name(d->jpath, sizeof d->jpath) != GE_OK)
         return GE_OK;
-    rc = start_journal(d, OS_EXCL, &d->file);
+    d->later = 1;
+    rc = need_journal(d);
+    d->later = 0;
     return d->j.f < 0 ? GE_OK : rc;
 }
 
@@ -918,6 +964,8 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     if (rc == GE_OK && (d->j.f >= 0 || d->later))
         rc = undo_init(d);
     if (rc != GE_OK) {
+        if (d->later)
+            jr_drop(&d->j, d->jpath);
         unlock(d);
         doc_free(d);
         return rc;
@@ -1334,57 +1382,19 @@ static void mark_saved(Doc *d)
     d->brk = 1;
 }
 
-/* Someone may have broken our lock. If the document is free, takes it
- * again; if it has a new owner, his work must not be overwritten. */
-static int check_lock(Doc *d)
+/* Takes the lock of path, where the document is to be written. */
+static int lock_for_save(Doc *d, const char *path, const char *jpath,
+                         LkGot *got)
 {
-    DocLockInfo info;
-    Doc *owner;
-    int rc = lk_query(d->path, &info, &owner);
+    OsStat st;
+    int rc = os_stat(path, &st);
 
-    if (rc == GE_NOTFOUND) {
-        rc = lk_take(d->path, &info);
-        if (rc == GE_OK) {
-            d->lock_time = info.time;
-            d->lock_new = 1;
-        }
-        return rc;
-    }
-    if (rc == GE_OK && owner != d)
-        return GE_LOCKED;
-    return rc;
-}
-
-int doc_save(Doc *d)
-{
-    FileId id;
-    int rc = GE_OK;
-
-    if (busy)
-        return GE_BUSY;
-    if (d->read_only)
+    if (rc == GE_OK && (st.is_dir || st.read_only))
         return GE_PERM;
-    if (d->path[0] == '\0')
-        return GE_NOTFOUND;         /* untitled: doc_save_as */
-    if (d->locked)
-        rc = check_lock(d);
-    if (rc == GE_OK)
-        rc = write_file(d, d->path, d->jpath, d->path, &id);
-    if (rc != GE_OK)
-        return rc;
-    d->file = id;
-    mark_saved(d);
-    drop_side(d);
-    if (d->j.f >= 0) {
-        /* An error here means the file is saved but its history is not. */
-        rc = put_snapshot(d, &id);
-        if (rc == GE_OK)
-            rc = jr_sync(&d->j);
-    }
-    return rc;
+    return lk_take(path, jpath, d->type->name, rc == GE_OK ? &st : NULL, got);
 }
 
-/* Fills the journal just created in d->j: author, this session's entries
+/* Fills the empty journal d->j: author, this session's entries
  * from the old journal (so that undo goes on working) and a SNAPSHOT.
  * *moved is the new offset of the first copied entry. */
 static int fill_new_journal(Doc *d, OsFile old, u32 old_size,
@@ -1417,9 +1427,11 @@ static void undo_shift(Doc *d, u32 from, u32 to)
     mem_unlock(d->undo);
 }
 
-/* Starts the journal jpath for a document just written to its new path, and
- * finishes the old one. On an error the old one stays in use. */
-static int move_journal(Doc *d, const char *jpath, const FileId *id)
+/* Starts the journal jpath, which came with the lock got, for a document just
+ * written to its new path, and finishes the old one. On an error the old one
+ * stays in use; got is still to be undone. */
+static int move_journal(Doc *d, const char *jpath, LkGot *got,
+                        const FileId *id)
 {
     OsFile old, fresh;
     u32 old_size, moved, old_snap = d->snap_end, old_ops = d->ops_since,
@@ -1432,14 +1444,19 @@ static int move_journal(Doc *d, const char *jpath, const FileId *id)
         return rc;
     old = d->j.f;
     old_size = d->j.size;
-    rc = jr_create(&d->j, jpath, d->type->name, OS_TRUNC);
-    if (rc != GE_OK)
-        return rc;
-    rc = fill_new_journal(d, old, old_size, id, &moved);
+    if (got->f < 0) {
+        rc = jr_create(&d->j, jpath, d->type->name, OS_TRUNC);
+    } else {
+        d->j.f = got->f;
+        got->f = -1;
+        rc = jr_restart(&d->j, d->type->name, &got->info);
+    }
+    if (rc == GE_OK)
+        rc = fill_new_journal(d, old, old_size, id, &moved);
     fresh = d->j.f;
     if (rc != GE_OK) {
-        jr_close(&d->j);
-        os_remove(jpath);
+        if (fresh != old)
+            jr_drop(&d->j, jpath);
         d->j.f = old;
         d->j.size = old_size;
         d->snap_end = old_snap;
@@ -1468,12 +1485,54 @@ static int move_journal(Doc *d, const char *jpath, const FileId *id)
     return GE_OK;
 }
 
+int doc_save(Doc *d)
+{
+    static LkGot got;
+    FileId id;
+    int rc, again;
+
+    if (busy)
+        return GE_BUSY;
+    if (d->read_only)
+        return GE_PERM;
+    if (d->path[0] == '\0')
+        return GE_NOTFOUND;         /* untitled: doc_save_as */
+    /* Someone may have removed our lock (on Unix: the journal). If the
+     * document is free, take it again; if it has a new owner, his work must
+     * not be overwritten. */
+    again = d->locked && !lk_held(d, d->path, d->jpath);
+    if (again) {
+        rc = lock_for_save(d, d->path, d->jpath, &got);
+        if (rc != GE_OK)
+            return rc;
+    }
+    rc = write_file(d, d->path, d->jpath, d->path, &id);
+    if (rc != GE_OK) {
+        if (again)
+            lk_undo(d->path, d->jpath, &got);
+        return rc;
+    }
+    d->file = id;
+    mark_saved(d);
+    drop_side(d);
+    /* An error from here on means the file is saved but its history is not. */
+    if (again && got.f >= 0) {
+        rc = move_journal(d, d->jpath, &got, &id);
+        if (rc != GE_OK)
+            lk_undo(d->path, d->jpath, &got);
+    } else if (d->j.f >= 0 && !d->later) {
+        rc = put_snapshot(d, &id);
+    }
+    if (again && rc == GE_OK)
+        set_locked(d, &got);
+    return rc == GE_OK && d->j.f >= 0 ? jr_sync(&d->j) : rc;
+}
+
 int doc_save_as(Doc *d, const char *path)
 {
+    static LkGot got;
     char jpath[GUS_PATH_MAX];
-    DocLockInfo lock;
     OsStat st;
-    Doc *owner;
     FileId id;
     int rc;
 
@@ -1483,30 +1542,30 @@ int doc_save_as(Doc *d, const char *path)
         return GE_RANGE;
     if (strlen(path) >= sizeof d->path)
         return GE_TOOBIG;
-    if (d->locked && lk_query(path, &lock, &owner) == GE_OK && owner == d)
-        return doc_save(d);
-    rc = os_stat(path, &st);
-    if (rc == GE_OK && (st.is_dir || st.read_only))
-        return GE_PERM;
     rc = os_path_sidecar(jpath, sizeof jpath, path, 'j');
-    if (rc == GE_OK && !d->batch)
-        rc = lk_take(path, &lock);
+    if (rc != GE_OK)
+        return rc;
+    if (d->locked && lk_held(d, path, jpath))
+        return doc_save(d);
+    if (!d->batch)
+        rc = lock_for_save(d, path, jpath, &got);
+    else if (os_stat(path, &st) == GE_OK && (st.is_dir || st.read_only))
+        rc = GE_PERM;
     if (rc != GE_OK)
         return rc;
     rc = write_file(d, path, jpath, path, &id);
     if (rc == GE_OK && !d->batch)
-        rc = move_journal(d, jpath, &id);
+        rc = move_journal(d, jpath, &got, &id);
     if (rc != GE_OK) {
         if (!d->batch)
-            lk_release(path, lock.time);
+            lk_undo(path, jpath, &got);
         return rc;
     }
     unlock(d);
     gus_strlcpy(d->path, path, sizeof d->path);
     gus_strlcpy(d->jpath, jpath, sizeof d->jpath);
     if (!d->batch) {
-        d->locked = d->lock_new = 1;
-        d->lock_time = lock.time;
+        set_locked(d, &got);
         d->file = id;
     }
     d->read_only = 0;
@@ -1572,13 +1631,13 @@ void doc_tick(Doc *d, u32 now)
     paused = tick_journal(&d->j, now);
     if (!paused)
         return;
-    /* One thing at a time; the last two are what opening left to do. */
+    /* One thing at a time; the last two are what opening leaves on DOS. */
     if (d->ops_since - d->side_ops > SIDE_OPS && doc_modified(d)) {
         write_side(d);
     } else if (d->lock_new) {
         d->lock_new = 0;
         lk_sync(d->path);
-    } else if (d->later == 1) {
+    } else if (d->later == 1 && d->j.f < 0) {
         if (need_journal(d) != GE_OK)
             d->later = 2;       /* the first operation will report it */
     }

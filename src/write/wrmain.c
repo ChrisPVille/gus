@@ -26,6 +26,9 @@ static void tell(const WrDoc *d, const DocOpenInfo *info)
                     tui_str(STR_WR_LOCKED), name, info->lock.user,
                     info->lock.host, day, hm);
     }
+    if (info->no_journal)
+        tui_msgboxf(tui_str(STR_WR_OPEN), TUI_MB_OK,
+                    tui_str(STR_WR_NO_JOURNAL), name);
     if (info->recovered)
         tui_msgboxf(tui_str(STR_WR_RECOVER_TITLE), TUI_MB_OK,
                     tui_str(STR_WR_RECOVERED), name,
@@ -87,7 +90,7 @@ int wr_open(const char *path)
     const char *name;
     OsStat st;
     WrDoc *d = NULL;
-    int rc, flags = 0;
+    int rc;
 
     if (path == NULL)
         return open_new();
@@ -97,15 +100,16 @@ int wr_open(const char *path)
         tui_win_activate(wr_win_of(d)->win);
         return GE_OK;
     }
-    if (os_stat(path, &st) == GE_NOTFOUND) {
+    if (wr_format_of(path) != WF_MD && wr_format_of(path) != WF_TXT)
+        rc = wr_doc_open(&d, path, 0, &info);
+    else if ((rc = os_stat(path, &st)) != GE_NOTFOUND)
+        return wr_import(path, 1);
+    if (rc == GE_NOTFOUND) {
         if (tui_msgboxf(tui_str(STR_WR_OPEN), TUI_MB_YESNO,
                         tui_str(STR_WR_CREATE), name) != IDYES)
             return GE_CANCEL;
-        flags = DOC_CREATE;
-    } else if (wr_format_of(path) == WF_MD || wr_format_of(path) == WF_TXT) {
-        return wr_import(path, 1);
+        rc = wr_doc_open(&d, path, DOC_CREATE, &info);
     }
-    rc = wr_doc_open(&d, path, flags, &info);
     rc = show(d, rc, name);
     if (rc == GE_OK)
         tell(d, &info);

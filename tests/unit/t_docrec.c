@@ -1,6 +1,7 @@
 /* t_docrec.c -- gusdoc: crash recovery, damaged journals, locks, journal
  * tools. A crash is doc_abandon(): memory goes, files stay. */
 #include "t_doctoy.h"
+#include "t_child.h"
 
 #define PAUSE 500
 
@@ -40,8 +41,8 @@ static void test_recovery(void)
     Doc *d;
 
     crash_doc("a.ty");
-    CHECK(fsize(side("a.ty", 'l')) > 0);
-    d = open_ok("a.ty", 0, &info);          /* takes the stale lock over */
+    CHECK(os_names_83() ? held("a.ty") : !held("a.ty"));
+    d = open_ok("a.ty", 0, &info);          /* DOS: takes over the lock */
     CHECK(info.recovered && !info.read_only && !info.journal_dropped);
     CHECK(!info.locked_by_other);
     CHECK_EQ(info.recovered_ops, 3);
@@ -63,7 +64,7 @@ static void test_recovery(void)
     CHECK_EQ(doc_revision(d), 7);
     /* Closing without saving keeps the work for next time. */
     doc_close(d);
-    CHECK_EQ(fsize(side("a.ty", 'l')), -1);
+    CHECK(!held("a.ty"));
     d = open_ok("a.ty", 0, &info);
     CHECK(info.recovered);
     CHECK_STR(text(d), "saved1234");
@@ -183,6 +184,33 @@ static void test_damage(void)
     d = open_ok("g.ty", 0, &info);
     CHECK(!info.journal_dropped);
     doc_close(d);
+    CHECK_EQ(fsize(side("g.ty", 'j')), -1);
+    /* So is one with a header only, whoever began it, or with zeros where
+     * the header should be. */
+    for (n = 0; n < 3; n++) {
+        static Journal j;
+
+        if (n == 2 && os_names_83())
+            break;
+        put_file(side("g.ty", 'j'), filebuf, 0);
+        CHECK_EQ(jr_create(&j, side("g.ty", 'j'), n ? "longername" : "toy",
+                           OS_TRUNC), GE_OK);
+        if (n == 2)
+            memset(j.buf, 0, j.len);
+        CHECK_EQ(jr_sync(&j), GE_OK);
+        jr_close(&j);
+        d = open_ok("g.ty", 0, &info);
+        CHECK(!info.journal_dropped && !info.recovered && !info.read_only);
+        CHECK(d->later);
+        ins(d, 0, "x", 0);
+        CHECK_EQ(doc_flush(d), GE_OK);
+        doc_abandon(d);
+        d = open_ok("g.ty", 0, &info);
+        CHECK_EQ(info.recovered_ops, 1);
+        CHECK_STR(text(d), "xsaved");
+        doc_discard(d);
+        os_remove(side("g.ty", 'j'));
+    }
     check_clean("g.ty");
 }
 
@@ -249,7 +277,7 @@ static void test_replay_failure(void)
     crash_doc("r.ty");
     toy_fail = 2;
     CHECK_EQ(doc_open(&d, &toy_type, "r.ty", 0, &info), GE_NOMEM);
-    CHECK_EQ(fsize(side("r.ty", 'l')), -1);
+    CHECK(!held("r.ty"));
     d = open_ok("r.ty", 0, &info);
     CHECK_EQ(info.recovered_ops, 3);
     doc_discard(d);
@@ -267,12 +295,13 @@ static void put_lock(const char *path, const char *host, u32 pid)
     put_file(side(path, 'l'), line, n);
 }
 
-/* Whether the lock file of path, read as any other program reads it, names
- * this process. */
+/* Whether the document at path names this process as its holder, read as any
+ * other program reads it. */
 static int holder_is_me(const char *path)
 {
-    char line[128], want[24];
-    OsFile f = os_open(side(path, 'l'), OS_RD);
+    char line[JR_HEAD_MAX + 1], want[24];
+    OsFile f = os_open(side(path, os_names_83() ? 'l' : 'j'), OS_RD);
+    char *p = line;
     i16 n;
 
     if (f < 0)
@@ -282,14 +311,16 @@ static int holder_is_me(const char *path)
     if (n <= 0)
         return 0;
     line[n] = '\0';
+    if (!os_names_83())
+        p += 6 + line[5] + 2;               /* behind the type and the CRC */
     gus_fmt(want, sizeof want, " %lu ", (unsigned long)os_pid());
-    return strncmp(line, "gus-lock 1 ", 11) == 0 &&
-           strstr(line, want) != NULL && line[n - 1] == '\n';
+    return strncmp(p, "gus-lock 1 ", 11) == 0 && strstr(p, want) != NULL &&
+           p[strlen(p) - 1] == '\n';
 }
 
+/* What does not depend on how the system locks. */
 static void test_locks(void)
 {
-    char host[32];
     DocLockInfo lock;
     DocOpenInfo info;
     Doc *d, *e;
@@ -298,7 +329,11 @@ static void test_locks(void)
     make_doc("l.ty", "text");
     CHECK_EQ(doc_lock_query("l.ty", &lock), GE_NOTFOUND);
     CHECK_EQ(doc_lock_break("l.ty"), GE_NOTFOUND);
-    d = open_ok("l.ty", 0, NULL);
+    d = open_ok("l.ty", 0, &info);
+    CHECK(!info.read_only && info.lock.mine);
+    /* It names its holder from the moment the document is open: no tick,
+     * operation or query of ours has to come first. */
+    CHECK(holder_is_me("l.ty"));
     CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
     CHECK(lock.mine && !lock.stale);
     CHECK_EQ(lock.pid, os_pid());
@@ -306,20 +341,101 @@ static void test_locks(void)
     /* The same document a second time, even within one process. */
     e = open_ok("l.ty", 0, &info);
     CHECK(info.locked_by_other && info.read_only && info.lock.mine);
+    CHECK_EQ(info.lock.pid, os_pid());
     CHECK(doc_read_only(e));
     CHECK_EQ(ins(e, 0, "x", 0), GE_PERM);
     CHECK_EQ(doc_save(e), GE_PERM);
     CHECK_EQ(doc_undo(e), GE_NOTFOUND);
+    CHECK_EQ(doc_save_as(e, "l.ty"), GE_LOCKED);
     doc_close(e);
     CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);     /* still ours */
+    /* The lock outlasts a save and what follows it. */
+    ins(d, 0, "a", 0);
+    CHECK_EQ(doc_save(d), GE_OK);
+    CHECK(holder_is_me("l.ty"));
+    ins(d, 0, "b", 0);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK(holder_is_me("l.ty"));
     doc_close(d);
     CHECK_EQ(doc_lock_query("l.ty", &lock), GE_NOTFOUND);
+    CHECK_EQ(fsize(side("l.ty", 'l')), -1);
 
-    /* A process that is gone. */
+    /* Another machine: nothing can be known. */
+    size = fsize(side("l.ty", 'j'));
+    other_lock("l.ty");
+    d = open_ok("l.ty", 0, &info);
+    CHECK(info.read_only && info.locked_by_other && !info.no_journal);
+    CHECK_STR(text(d), "atext");
+    CHECK_STR(info.lock.user, "someone");
+    CHECK_STR(info.lock.host, "elsewhere");
+    CHECK_EQ(info.lock.pid, 77);
+    CHECK_EQ(info.lock.time, 1000);
+    CHECK(!info.lock.stale && !info.lock.mine);
+    doc_close(d);
+    CHECK(held("l.ty"));                        /* not ours to remove */
+    CHECK_EQ(fsize(side("l.ty", 'j')), size);
+    other_unlock("l.ty");
+
+    /* Someone takes our lock away, and then the document. */
+    d = open_ok("l.ty", 0, &info);
+    CHECK(!info.read_only);
+    ins(d, 0, "x", 0);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    CHECK_EQ(os_names_83() ? doc_lock_break("l.ty")
+                           : os_remove(side("l.ty", 'j')), GE_OK);
+    other_lock("l.ty");
+    CHECK_EQ(doc_save(d), GE_LOCKED);
+    CHECK(doc_modified(d));
+    other_unlock("l.ty");
+    CHECK_EQ(doc_save(d), GE_OK);               /* free again: retaken */
+    CHECK(!doc_modified(d));
+    CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
+    CHECK(lock.mine);
+    CHECK_EQ(doc_undo(d), GE_OK);               /* with its history */
+    CHECK_STR(text(d), "atext");
+    CHECK_EQ(doc_redo(d), GE_OK);
+    ins(d, 0, "y", 0);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    doc_abandon(d);
+    d = open_ok("l.ty", 0, &info);
+    CHECK(info.recovered && !info.journal_dropped);
+    CHECK_STR(text(d), "yxatext");
+    /* Closing leaves the lock of a new owner alone. */
+    CHECK_EQ(os_names_83() ? doc_lock_break("l.ty")
+                           : os_remove(side("l.ty", 'j')), GE_OK);
+    other_lock("l.ty");
+    doc_discard(d);
+    CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
+    CHECK_STR(lock.host, "elsewhere");
+    other_unlock("l.ty");
+    check_clean("l.ty");
+}
+
+/* Lock files can outlive their holder. */
+static void test_lock_files(void)
+{
+    char host[32];
+    DocLockInfo lock;
+    DocOpenInfo info;
+    Doc *d;
+
+    make_doc("l.ty", "text");
     os_host_name(host, sizeof host);
     host[sizeof host - 1] = '\0';
     if (host[0] == '\0')
         gus_strlcpy(host, "-", sizeof host);    /* as the lock writes it */
+    if (!os_names_83()) {
+        /* One that an earlier version of GUS left means nothing. */
+        put_lock("l.ty", host, 1);
+        CHECK(!held("l.ty"));
+        d = open_ok("l.ty", 0, &info);
+        CHECK(!info.read_only);
+        doc_close(d);
+        check_clean("l.ty");
+        return;
+    }
+    /* A process that is gone. */
     put_lock("l.ty", host, 0x7FFFFFF0UL);
     CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
     CHECK(lock.stale && !lock.mine);
@@ -327,61 +443,16 @@ static void test_locks(void)
     d = open_ok("l.ty", 0, &info);
     CHECK(!info.read_only && !info.locked_by_other && info.lock.mine);
     doc_close(d);
-
-    /* A living process of this machine; DOS has only one process. */
+    /* The number of ours: DOS has only one process. */
     put_lock("l.ty", host, 1);
     d = open_ok("l.ty", 0, &info);
-    if (os_pid_alive(1) != 0)
-        CHECK(info.read_only && info.locked_by_other);
-    else
-        CHECK(!info.read_only);
+    CHECK(!info.read_only);
     doc_close(d);
-
     /* Nobody in particular: the program ended right after opening. */
     put_file(side("l.ty", 'l'), "", 0);
     d = open_ok("l.ty", 0, &info);
     CHECK(info.read_only && info.locked_by_other && !info.lock.stale);
     doc_close(d);
-    CHECK_EQ(doc_lock_break("l.ty"), GE_OK);
-    /* The lock names its holder from the moment the document is open: no
-     * tick, operation or query of ours has to come first. */
-    d = open_ok("l.ty", 0, &info);
-    CHECK(!info.read_only);
-    CHECK(holder_is_me("l.ty"));
-    CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
-    CHECK(lock.mine && lock.pid == os_pid());
-    doc_close(d);
-    CHECK_EQ(fsize(side("l.ty", 'l')), -1);
-
-    /* Another machine: nothing can be known. */
-    size = fsize(side("l.ty", 'j'));
-    put_lock("l.ty", "elsewhere", 77);
-    d = open_ok("l.ty", 0, &info);
-    CHECK(info.read_only && info.locked_by_other);
-    CHECK_STR(info.lock.host, "elsewhere");
-    CHECK_EQ(info.lock.pid, 77);
-    CHECK_EQ(info.lock.time, 1000);
-    CHECK(!info.lock.stale && !info.lock.mine);
-    doc_close(d);
-    CHECK(fsize(side("l.ty", 'l')) > 0);        /* not ours to remove */
-    CHECK_EQ(fsize(side("l.ty", 'j')), size);
-    CHECK_EQ(doc_lock_break("l.ty"), GE_OK);
-    d = open_ok("l.ty", 0, &info);
-    CHECK(!info.read_only);
-
-    /* Someone breaks our lock and takes the document. */
-    ins(d, 0, "x", 0);
-    put_lock("l.ty", "elsewhere", 77);
-    CHECK_EQ(doc_save(d), GE_LOCKED);
-    CHECK_EQ(doc_lock_break("l.ty"), GE_OK);
-    CHECK_EQ(doc_save(d), GE_OK);               /* free again: retaken */
-    CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
-    CHECK(lock.mine);
-    put_lock("l.ty", "elsewhere", 77);
-    doc_close(d);
-    CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
-    CHECK_STR(lock.host, "elsewhere");
-
     /* A damaged lock is somebody's. */
     put_file(side("l.ty", 'l'), "gus-l", 5);
     CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
@@ -389,6 +460,118 @@ static void test_locks(void)
     CHECK_STR(lock.user, "?");
     CHECK_EQ(doc_lock_break("l.ty"), GE_OK);
     check_clean("l.ty");
+}
+
+/* A session in another process holds the document, and then is killed: the
+ * document is free at once, and its work is recovered. */
+static const char *program;
+
+static void child(void)
+{
+    Doc *d = open_ok("c.ty", 0, NULL);
+
+    ins(d, 5, "!", 0);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    child_ready();
+}
+
+static void test_killed_holder(void)
+{
+    DocOpenInfo info;
+    DocLockInfo lock;
+    Doc *d;
+
+    if (os_names_83())
+        return;
+    make_doc("c.ty", "saved");
+    child_start(program);
+    d = open_ok("c.ty", 0, &info);
+    CHECK(info.read_only && info.locked_by_other);
+    CHECK(!info.lock.mine && !info.recovered);
+    CHECK(info.lock.pid != 0 && info.lock.pid != os_pid());
+    CHECK(info.lock.time != 0);
+    CHECK_STR(text(d), "saved");
+    CHECK_EQ(doc_lock_break("c.ty"), GE_LOCKED);
+    CHECK_EQ(doc_save_as(d, "c.ty"), GE_LOCKED);
+    doc_close(d);
+    CHECK_EQ(doc_lock_query("c.ty", &lock), GE_OK);
+    CHECK_EQ(lock.pid, info.lock.pid);
+    child_kill();
+    CHECK(!held("c.ty"));
+    d = open_ok("c.ty", 0, &info);
+    CHECK(!info.read_only && !info.locked_by_other && info.recovered);
+    CHECK_STR(text(d), "saved!");
+    CHECK(holder_is_me("c.ty"));
+    doc_discard(d);
+    check_clean("c.ty");
+}
+
+static u32 perm_of(const char *path)
+{
+    OsStat st;
+
+    return os_stat(path, &st) == GE_OK ? st.perm : 0;
+}
+
+/* In a directory that several people share the journal can be used by all who
+ * can use the document, and by nobody else. */
+static void test_shared(void)
+{
+    static const char *const mode[] = { "664", "660", "600", "640", "644" };
+    static const u32 perm[] = { 0664, 0660, 0600, 0640, 0644 };
+    char cmd[40];
+    DocOpenInfo info;
+    OsFile f;
+    Doc *d;
+    int i;
+
+    if (os_names_83())
+        return;
+    for (i = 0; i < (int)GUS_COUNT(mode); i++) {
+        make_doc("s.ty", "text");
+        gus_fmt(cmd, sizeof cmd, "chmod %s s.ty", mode[i]);
+        CHECK_EQ(os_run(cmd, NULL, NULL), 0);
+        d = open_ok("s.ty", 0, NULL);
+        CHECK_EQ(perm_of(side("s.ty", 'j')), perm[i]);
+        ins(d, 0, "a", 0);
+        CHECK_EQ(doc_save(d), GE_OK);
+        CHECK_EQ(perm_of("s.ty"), perm[i]);
+        CHECK_EQ(perm_of(side("s.ty", 'j')), perm[i]);
+        doc_close(d);
+        /* The copy of a journal that does not fit is as private. */
+        put_file("s.ty", "toy 9\nother", 11);
+        d = open_ok("s.ty", 0, &info);
+        CHECK(info.journal_dropped);
+        CHECK_EQ(perm_of(side("s.ty", 'o')), perm[i]);
+        doc_close(d);
+    }
+    /* A journal of somebody who does not let us write it. The superuser is
+     * not stopped by that. */
+    make_doc("s.ty", "text");
+    d = open_ok("s.ty", 0, NULL);
+    ins(d, 0, "a", 0);
+    CHECK_EQ(doc_save(d), GE_OK);
+    CHECK_EQ(os_run("chmod 444 .s.ty.gj", NULL, NULL), 0);
+    f = os_open(side("s.ty", 'j'), OS_RDWR);
+    if (f >= 0) {
+        os_close(f);
+        doc_close(d);
+    } else {
+        Doc *e = open_ok("s.ty", 0, &info);
+
+        /* Who has the document is known all the same. */
+        CHECK(info.read_only && info.locked_by_other && info.lock.mine);
+        CHECK(!info.no_journal);
+        doc_close(e);
+        doc_close(d);
+        d = open_ok("s.ty", 0, &info);
+        CHECK(info.read_only && !info.locked_by_other && info.no_journal);
+        CHECK_STR(text(d), "atext");
+        CHECK_EQ(ins(d, 0, "x", 0), GE_PERM);
+        doc_close(d);
+        CHECK(fsize(side("s.ty", 'j')) > 0);
+    }
+    check_clean("s.ty");
 }
 
 static void test_read_only(void)
@@ -399,7 +582,7 @@ static void test_read_only(void)
     static u8 was[600];
 
     crash_doc("o.ty");
-    CHECK_EQ(doc_lock_break("o.ty"), GE_OK);
+    CHECK_EQ(doc_lock_break("o.ty"), os_names_83() ? GE_OK : GE_NOTFOUND);
     n = get_file(side("o.ty", 'j'));
     CHECK(n > 0 && n <= sizeof was);
     memcpy(was, filebuf, n);
@@ -442,7 +625,7 @@ static void test_read_only_dir(void)
         os_close(f);
     } else {
         d = open_ok("ro/a.ty", 0, &info);
-        CHECK(info.read_only && !info.locked_by_other);
+        CHECK(info.read_only && !info.locked_by_other && info.no_journal);
         CHECK_STR(text(d), "text");
         CHECK_EQ(ins(d, 0, "x", 0), GE_PERM);
         doc_close(d);
@@ -541,8 +724,8 @@ static void test_authors(void)
     check_clean("w.ty");
 }
 
-/* A journal of version 1 for the file w.ty: a CRC-32 in its SNAPSHOT and one
- * unsaved operation. */
+/* A journal of version 1 for the file w.ty: a CRC-32 in its SNAPSHOT, no
+ * holder and one unsaved operation. */
 static void old_journal(u32 crc)
 {
     static Journal j;
@@ -554,6 +737,7 @@ static void old_journal(u32 crc)
     wipe("w.ty");
     put_file("w.ty", "toy 5\nabc", 9);
     CHECK_EQ(jr_create(&j, side("w.ty", 'j'), "toy", OS_TRUNC), GE_OK);
+    j.len = (u16)(j.len - JR_HOLDER);
     n = (u16)(j.len - 2);
     j.buf[4] = 1;
     gus_put16(j.buf + n, gus_crc16(0xFFFF, j.buf, n));
@@ -579,6 +763,11 @@ static void test_old_version(void)
     CHECK(info.recovered && !info.journal_dropped);
     CHECK_EQ(info.recovered_ops, 1);
     CHECK_STR(text(d), "abcd");
+    if (!os_names_83()) {
+        /* It got room for the holder. */
+        CHECK(holder_is_me("w.ty"));
+        CHECK_EQ(fsize(side("w.ty", 't')), -1);
+    }
     CHECK_EQ(doc_save(d), GE_OK);               /* a new entry in it */
     ins(d, 0, "x", 0);
     CHECK_EQ(doc_flush(d), GE_OK);
@@ -620,8 +809,8 @@ static void test_changed_file(void)
     check_clean("e.ty");
 }
 
-/* Opening alone writes no journal, and the first operation starts it, with
- * nothing lost if the machine stops right after. */
+/* Opening alone writes no entries, and on DOS no journal; the first operation
+ * does, with nothing lost if the machine stops right after. */
 static void test_journal_later(void)
 {
     DocOpenInfo info;
@@ -632,7 +821,8 @@ static void test_journal_later(void)
     d = open_ok("q.ty", 0, NULL);
     CHECK_EQ(doc_flush(d), GE_OK);
     CHECK_EQ(doc_save(d), GE_OK);               /* which changes the file */
-    CHECK_EQ(fsize(side("q.ty", 'j')), -1);
+    CHECK(d->later);
+    CHECK_EQ(fsize(side("q.ty", 'j')), os_names_83() ? -1L : (long)d->j.size);
     ins(d, 3, "d", 0);
     CHECK_EQ(doc_undo(d), GE_OK);
     CHECK(!doc_modified(d));
@@ -920,6 +1110,11 @@ int main(int argc, char **argv)
     os_init(argc, argv);
     if (mem_init(100000UL, 60000UL, 0) != GE_OK)
         return 1;
+    if (argc > 1) {                 /* see test_killed_holder */
+        child();
+        return GT_END();
+    }
+    program = argv[0];
     GT_RUN(test_recovery);
     GT_RUN(test_recover_new_file);
     GT_RUN(test_discard);
@@ -928,6 +1123,9 @@ int main(int argc, char **argv)
     GT_RUN(test_mismatch);
     GT_RUN(test_replay_failure);
     GT_RUN(test_locks);
+    GT_RUN(test_lock_files);
+    GT_RUN(test_killed_holder);
+    GT_RUN(test_shared);
     GT_RUN(test_read_only);
     GT_RUN(test_read_only_dir);
     GT_RUN(test_tools);

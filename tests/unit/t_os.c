@@ -4,6 +4,7 @@
 #include "guscore.h"
 #include "gusos.h"
 #include "gtest.h"
+#include "t_child.h"
 #include <stdlib.h>
 
 #ifdef GUS_UNIX
@@ -492,6 +493,158 @@ static void test_wrong_console(void)
     CHECK(os_tty_type() != NULL);
 }
 
+/* ---- locks ---- */
+
+static const char *program;
+
+/* The other process of test_lock_child(): holds the lock until it dies. */
+static void child(void)
+{
+    OsFile f = os_open("lock.txt", OS_RDWR);
+
+    CHECK_EQ(os_lock_try(f, 1), GE_OK);
+    child_ready();
+}
+
+static void test_lock(void)
+{
+    OsFile f, g, h;
+    OsStat st;
+
+    CHECK_EQ(put_file("lock.txt", "text"), GE_OK);
+    f = os_open("lock.txt", OS_RDWR);
+    if (os_names_83()) {
+        CHECK_EQ(os_lock_try(f, 1), GE_UNSUPPORTED);
+        CHECK(os_is_file(f, "lock.txt"));
+        CHECK_EQ(os_close_remove(f, "lock.txt"), GE_OK);
+        CHECK_EQ(os_stat("lock.txt", &st), GE_NOTFOUND);
+        f = os_create_like("lock.txt", NULL);
+        CHECK(f >= 0);
+        os_close(f);
+        CHECK_EQ(os_create_like("lock.txt", NULL), GE_EXISTS);
+        os_remove("lock.txt");
+        return;
+    }
+    /* Each opening of the file counts, also within one process. */
+    g = os_open("lock.txt", OS_RD);
+    h = os_open("lock.txt", OS_RD);
+    CHECK_EQ(os_lock_try(f, 1), GE_OK);
+    CHECK_EQ(os_lock_try(f, 1), GE_OK);
+    CHECK_EQ(os_lock_try(g, 1), GE_LOCKED);
+    CHECK_EQ(os_lock_try(g, 0), GE_LOCKED);
+    os_close(h);                        /* does not free the lock of f */
+    CHECK_EQ(os_lock_try(g, 0), GE_LOCKED);
+    CHECK_EQ(os_unlock(f), GE_OK);
+    CHECK_EQ(os_lock_try(g, 0), GE_OK);
+    h = os_open("lock.txt", OS_RD);
+    CHECK_EQ(os_lock_try(h, 0), GE_OK);
+    CHECK_EQ(os_lock_try(f, 1), GE_LOCKED);
+    os_close(g);
+    os_close(h);
+    CHECK_EQ(os_lock_try(f, 1), GE_OK);
+    /* A program we start does not inherit it. */
+    g = os_open("lock.txt", OS_RD);
+    CHECK_EQ(os_run("sleep 5 > /dev/null 2>&1 &", NULL, NULL), 0);
+    os_close(f);
+    CHECK_EQ(os_lock_try(g, 1), GE_OK);
+    /* A name that is lost, or that another file has. */
+    CHECK(os_is_file(g, "lock.txt"));
+    CHECK_EQ(os_rename("lock.txt", "moved.txt"), GE_OK);
+    CHECK(!os_is_file(g, "lock.txt"));
+    CHECK(os_is_file(g, "moved.txt"));
+    CHECK_EQ(put_file("lock.txt", "text"), GE_OK);
+    CHECK(!os_is_file(g, "lock.txt"));
+    CHECK_EQ(os_close_remove(g, "lock.txt"), GE_NOTFOUND);
+    CHECK_STR(get_file("lock.txt"), "text");
+    f = os_open("lock.txt", OS_RD);
+    CHECK_EQ(os_close_remove(f, "lock.txt"), GE_OK);
+    CHECK_EQ(os_stat("lock.txt", &st), GE_NOTFOUND);
+    os_remove("moved.txt");
+}
+
+/* The lock of another process, and its end. */
+static void test_lock_child(void)
+{
+    OsFile f;
+
+    if (os_names_83())
+        return;
+    CHECK_EQ(put_file("lock.txt", "text"), GE_OK);
+    f = os_open("lock.txt", OS_RDWR);
+    child_start(program);
+    CHECK_EQ(os_lock_try(f, 1), GE_LOCKED);
+    CHECK_EQ(os_lock_try(f, 0), GE_LOCKED);
+    child_kill();
+    CHECK_EQ(os_lock_try(f, 1), GE_OK);
+    CHECK_EQ(os_close_remove(f, "lock.txt"), GE_OK);
+}
+
+static void test_open_locked(void)
+{
+    OsStat like, st;
+    OsFile f, g;
+    u32 size = 99;
+
+    if (os_names_83()) {
+        CHECK_EQ(os_open_locked("ol.txt", NULL, &size), GE_UNSUPPORTED);
+        return;
+    }
+    f = os_open_locked("ol.txt", NULL, &size);
+    CHECK(f >= 0);
+    CHECK_EQ(size, 0);
+    CHECK_EQ(os_write(f, "text", 4), 4);
+    CHECK_EQ(os_open_locked("ol.txt", NULL, &size), GE_LOCKED);
+    os_close(f);
+    CHECK_EQ(os_stat("ol.txt", &like), GE_OK);
+    like.perm = 0600;
+    f = os_open_locked("ol.txt", &like, &size);
+    CHECK(f >= 0);
+    CHECK_EQ(size, 4);
+    CHECK_EQ(os_stat("ol.txt", &st), GE_OK);
+    CHECK_EQ(st.perm, 0600);
+    /* Whoever opened it before it was removed has a lock on nothing: a new
+     * file is what counts. */
+    CHECK_EQ(os_close_remove(f, "ol.txt"), GE_OK);
+    g = os_open_locked("ol.txt", NULL, &size);
+    CHECK(g >= 0);
+    CHECK_EQ(size, 0);
+    CHECK_EQ(os_close_remove(g, "ol.txt"), GE_OK);
+    CHECK_EQ(os_open_locked("no/ol.txt", NULL, &size), GE_NOTFOUND);
+}
+
+/* A file beside another one is as private, whatever the umask says. */
+static void test_create_like(void)
+{
+    OsStat like, st;
+    OsFile f;
+
+    if (os_names_83())
+        return;
+    CHECK_EQ(put_file("like.txt", ""), GE_OK);
+    CHECK_EQ(os_run("chmod 660 like.txt", NULL, NULL), 0);
+    CHECK_EQ(os_stat("like.txt", &like), GE_OK);
+    CHECK_EQ(like.perm, 0660);
+    f = os_create_like("new.txt", &like);
+    CHECK(f >= 0);
+    CHECK_EQ(os_write(f, "x", 1), 1);
+    os_close(f);
+    CHECK_EQ(os_stat("new.txt", &st), GE_OK);
+    CHECK_EQ(st.perm, 0660);
+    CHECK_EQ(st.group, like.group);
+    CHECK_EQ(os_create_like("new.txt", &like), GE_EXISTS);
+    os_remove("new.txt");
+    /* A group we are not in: our own group must not gain by it. */
+    like.group = 54321UL;
+    like.perm = 0664;
+    f = os_create_like("new.txt", &like);
+    CHECK(f >= 0);
+    os_close(f);
+    CHECK_EQ(os_stat("new.txt", &st), GE_OK);
+    CHECK(st.group == like.group ? st.perm == 0664 : st.perm == 0644);
+    os_remove("new.txt");
+    os_remove("like.txt");
+}
+
 int main(int argc, char **argv)
 {
 #ifdef GUS_UNIX
@@ -502,6 +655,11 @@ int main(int argc, char **argv)
     putenv(env);
 #endif
     CHECK_EQ(os_init(argc, argv), GE_OK);
+    if (argc > 1) {                     /* see test_lock_child */
+        child();
+        return GT_END();
+    }
+    program = argv[0];
     GT_RUN(test_files);
     GT_RUN(test_truncate);
     GT_RUN(test_copy_mode);
@@ -512,6 +670,10 @@ int main(int argc, char **argv)
     GT_RUN(test_time);
     GT_RUN(test_identity);
     GT_RUN(test_run);
+    GT_RUN(test_lock);
+    GT_RUN(test_lock_child);
+    GT_RUN(test_open_locked);
+    GT_RUN(test_create_like);
     GT_RUN(test_memory);
     GT_RUN(test_wrong_console);
     os_shutdown();

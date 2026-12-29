@@ -399,6 +399,46 @@ int os_copy_mode(const char *from, const char *to)
     return map_dos(e);
 }
 
+OsFile os_create_like(const char *path, const OsStat *like)
+{
+    (void)like;
+    return os_open(path, OS_RDWR | OS_CREATE | OS_EXCL);
+}
+
+int os_lock_try(OsFile f, int exclusive)
+{
+    (void)f;
+    (void)exclusive;
+    return GE_UNSUPPORTED;
+}
+
+OsFile os_open_locked(const char *path, const OsStat *like, u32 *size)
+{
+    (void)path;
+    (void)like;
+    (void)size;
+    return GE_UNSUPPORTED;
+}
+
+int os_unlock(OsFile f)
+{
+    (void)f;
+    return GE_UNSUPPORTED;
+}
+
+int os_is_file(OsFile f, const char *path)
+{
+    (void)f;
+    (void)path;
+    return 1;
+}
+
+int os_close_remove(OsFile f, const char *path)
+{
+    os_close(f);
+    return os_remove(path);
+}
+
 int os_mkdir(const char *path)
 {
     OsStat st;

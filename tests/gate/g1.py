@@ -6,8 +6,8 @@ host  the 20-page report tests/data/print/report.gw as PostScript and PDF by
 cmmc  the same in NetBSD on the CMMC-68 emulator, timed with the guest's
       clock (it has no `time`); the files must be those of the host, byte for byte. Then the
       benchmark tests/bench/b_write.c for the table of budgets. Opening is measured
-      as b_write.c says there: once, without practice, and the lock must name its
-      holder when the document is on the screen. Rows without a budget show what
+      as b_write.c says there: once, without practice, and the lock (on
+      the journal) must be held and name its holder when the document is on the screen. Rows without a budget show what
       opening leaves for later, and what it costs before the memory is resident.
 dos   the same with GUS.EXE under the DOS emulator, and plain printer text
 use   a user at a VT100: new document, typing, a heading, saving, export by
@@ -189,18 +189,19 @@ class Gate:
         need(m, "b_write does not say: background page breaks")
         self.row("a slice of page breaks, mean", int(m.group(1)), 160e3)
         need(out.count("the lock names its holder then: yes") == 2,
-             "a document was on the screen before its lock said who holds it")
+             "a document was on the screen before its journal was locked and said who holds it")
         for line, what in (
-                ("the first key after opening", "  then the first key (DR-16)"),
+                ("the first key after opening", "  then the first key"),
                 ("longest wait in the second after it", "  then the longest idle slice"),
-                ("open in Write, at the start of a session", "open 100 KB, memory not resident")):
+                ("open in Write, at the start of a session", "open 100 KB, memory not resident"),
+                ("close it unchanged", "close it unchanged")):
             m = re.search(re.escape(line) + r" +(\d+) cycles", out)
             need(m, "b_write does not say: " + line)
             self.row(what, int(m.group(1)), None)
         # They belong below the row of opening.
         at = next(i for i, r in enumerate(self.table) if r[0] == "open 100 KB") + 1
-        self.table[at:at] = self.table[-3:]
-        del self.table[-3:]
+        self.table[at:at] = self.table[-4:]
+        del self.table[-4:]
 
     # ---- (c) ----
     def leg_dos(self):

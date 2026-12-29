@@ -6,6 +6,7 @@
 #include "gusos.h"
 #include "guscore.h"
 
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -158,7 +159,7 @@ OsFile os_open(const char *path, int mode)
     if (fd < 0)
         return map_errno(errno);
     /* The system refuses only to write to a directory. */
-    if (flags == O_RDONLY && fstat(fd, &sb) == 0 && S_ISDIR(sb.st_mode)) {
+    if (flags == O_RDONLY && !(mode & OS_PLAIN) && fstat(fd, &sb) == 0 && S_ISDIR(sb.st_mode)) {
         close(fd);
         return GE_PERM;
     }
@@ -269,6 +270,8 @@ static int fill_stat(const struct stat *b, OsStat *st)
     st->mtime = (u32)b->st_mtime;
     st->is_dir = S_ISDIR(b->st_mode) != 0;
     st->read_only = !may_write(b);
+    st->perm = (u32)b->st_mode & 0777;
+    st->group = (u32)b->st_gid;
     return GE_OK;
 }
 
@@ -296,6 +299,123 @@ int os_copy_mode(const char *from, const char *to)
     if (stat(from, &sb) != 0 || chmod(to, sb.st_mode & 0777) != 0)
         return map_errno(errno);
     return GE_OK;
+}
+
+/* The permissions of a file like that until its group is known to be the
+ * same: the group gets what everybody gets. */
+static mode_t safe_mode(const OsStat *like)
+{
+    mode_t m = (mode_t)(like->perm & 0666);
+
+    return (m & ~(mode_t)070) | (m & (m << 3) & 070);
+}
+
+/* Gives a file whose state is sb the permissions and the group of like, as far
+ * as the user may. */
+static void set_like(int fd, const struct stat *sb, const OsStat *like)
+{
+    mode_t want = (mode_t)(like->perm & 0666);
+
+    if (sb->st_gid != (gid_t)like->group &&
+        fchown(fd, (uid_t)-1, (gid_t)like->group) != 0)
+        want = safe_mode(like);
+    /* The umask may have taken away what the other file has. A file system
+     * without permissions refuses, which does no harm. */
+    if ((sb->st_mode & 0777) != want)
+        (void)fchmod(fd, want);
+}
+
+/* open() for reading and writing, creating the file as private as like. */
+static int open_like(const char *path, int flags, const OsStat *like)
+{
+    int fd;
+
+    do
+        fd = open(path, O_RDWR | O_CLOEXEC | O_NOCTTY | flags,
+                  like != NULL ? safe_mode(like) : 0664);
+    while (fd < 0 && errno == EINTR);
+    if (fd >= 0 && fd < MAX_FDS)
+        fd_use[fd] = FD_FILE;
+    return fd >= 0 ? fd : map_errno(errno);
+}
+
+OsFile os_create_like(const char *path, const OsStat *like)
+{
+    struct stat sb;
+    int fd = open_like(path, O_CREAT | O_EXCL, like);
+
+    if (fd >= 0 && like != NULL && fstat(fd, &sb) == 0)
+        set_like(fd, &sb, like);
+    return fd;
+}
+
+int os_lock_try(OsFile f, int exclusive)
+{
+    int rc;
+
+    do
+        rc = flock(f, (exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB);
+    while (rc != 0 && errno == EINTR);
+    if (rc == 0)
+        return GE_OK;
+    if (errno == EWOULDBLOCK)
+        return GE_LOCKED;
+    return errno == EBADF ? GE_IO : GE_UNSUPPORTED;
+}
+
+OsFile os_open_locked(const char *path, const OsStat *like, u32 *size)
+{
+    struct stat sb;
+    int rc, fd, tries = 10;
+
+    do {
+        fd = open_like(path, O_CREAT, like);
+        if (fd == GE_PERM) {
+            /* Linux can refuse O_CREAT for the existing file of someone
+             * else. */
+            fd = open_like(path, 0, like);
+            if (fd == GE_NOTFOUND)
+                return GE_PERM;
+        }
+        if (fd < 0)
+            return fd;
+        rc = os_lock_try(fd, 1);
+        if (rc != GE_LOCKED && fstat(fd, &sb) != 0)
+            rc = GE_IO;
+        if (rc == GE_OK && sb.st_nlink > 0) {
+            if (like != NULL)
+                set_like(fd, &sb, like);
+            *size = (u32)sb.st_size;
+            return fd;
+        }
+        /* No locks here: an empty file is most likely ours, and no loss. */
+        if (rc == GE_UNSUPPORTED && sb.st_size == 0)
+            os_remove(path);
+        os_close(fd);
+        /* Its last holder removed it since we opened it: again. */
+    } while (rc == GE_OK && --tries > 0);
+    return rc == GE_OK ? GE_LOCKED : rc;
+}
+
+int os_unlock(OsFile f)
+{
+    return flock(f, LOCK_UN) == 0 ? GE_OK : map_errno(errno);
+}
+
+int os_is_file(OsFile f, const char *path)
+{
+    struct stat a, b;
+
+    return fstat(f, &a) == 0 && stat(path, &b) == 0 && a.st_ino == b.st_ino &&
+           a.st_dev == b.st_dev;
+}
+
+int os_close_remove(OsFile f, const char *path)
+{
+    int rc = os_is_file(f, path) ? os_remove(path) : GE_NOTFOUND;
+
+    os_close(f);
+    return rc;
 }
 
 int os_mkdir(const char *path)
@@ -828,8 +948,9 @@ void os_seg_touch(void *p, u16 n)
     q[n - 1] = q[n - 1];
 }
 
-/* The program's code and constants are the executable segment of its file,
- * whose headers lie in memory with it. */
+/* The program's code and constants are the executable segment of its file, and
+ * its variables the writable one. The headers of the file lie in memory with
+ * them. */
 #if ULONG_MAX > 0xFFFFFFFFUL
 typedef Elf64_Ehdr ElfHead;
 typedef Elf64_Phdr ElfSeg;
@@ -838,27 +959,60 @@ typedef Elf32_Ehdr ElfHead;
 typedef Elf32_Phdr ElfSeg;
 #endif
 
-int os_prog_touch(void)
+/* The addresses of the first segment of this type with these flags. Returns 0
+ * if there is none. */
+static int find_seg(unsigned type, unsigned flags, volatile char **from,
+                    volatile char **end)
 {
-    static const volatile char *at, *end;
-    const char *base = __ehdr_start;
+    char *base = (char *)(size_t)__ehdr_start;
     const ElfHead *head = (const ElfHead *)(const void *)base;
     const ElfSeg *seg = (const ElfSeg *)(const void *)(base + head->e_phoff);
     int i;
 
-    if (at == NULL) {
-        for (i = 0; i < head->e_phnum &&
-             (seg[i].p_type != PT_LOAD || !(seg[i].p_flags & PF_X)); i++)
-            ;
-        if (i == head->e_phnum)
-            return 0;
-        at = base + (seg[i].p_vaddr & ~(size_t)4095);
-        if (head->e_type != ET_DYN)
-            at -= (size_t)base;         /* the addresses are absolute */
-        end = at + (seg[i].p_vaddr & 4095) + seg[i].p_filesz;
+    for (i = 0; i < head->e_phnum; i++) {
+        if (seg[i].p_type == type && (seg[i].p_flags & flags) == flags) {
+            *from = base + seg[i].p_vaddr;
+            if (head->e_type != ET_DYN)
+                *from -= (size_t)base;  /* the addresses are absolute */
+            *end = *from + seg[i].p_memsz;
+            return 1;
+        }
     }
-    for (i = 0; i < 4 && at < end; i++, at += 4096)
-        (void)*at;
+    return 0;
+}
+
+/* Variables that are not in use yet are no more an error here than memory
+ * between them. */
+__attribute__((no_sanitize_address)) int os_prog_touch(void)
+{
+    static volatile char *at, *end;
+    static int part;            /* 0: not begun, 1: code, 2: variables */
+    volatile char *from, *to;
+    int i;
+
+    if (part == 0) {
+        part = 1;
+        if (find_seg(PT_LOAD, PF_X, &at, &end))
+            at -= (size_t)at & 4095;
+    }
+    if (part == 1) {
+        for (i = 0; i < 4 && at < end; i++, at += 4096)
+            (void)*at;
+        if (at < end)
+            return 1;
+        part = 2;
+        if (!find_seg(PT_LOAD, PF_W, &at, &end))
+            at = end;
+        /* What was variable only while the program was loaded. */
+        if (find_seg(PT_GNU_RELRO, 0, &from, &to) && to > at && to <= end)
+            at = to + (4096 - ((size_t)to & 4095)) % 4096;
+        return at < end;
+    }
+    /* A page that was never written to is made by writing. */
+    if (at < end) {
+        *at = *at;
+        at += 4096 - ((size_t)at & 4095);
+    }
     return at < end;
 }
 

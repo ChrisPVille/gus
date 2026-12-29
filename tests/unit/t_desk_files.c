@@ -2,6 +2,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_desk.h"
+#include "t_lockhelp.h"
 
 /* Opens the file manager on work/, with other/ on the right. */
 static void begin(void)
@@ -147,6 +148,43 @@ static void test_journal(void)
     td_end();
 }
 
+static void see_holder(void)
+{
+    CHECK(sees("Cannot"));
+    CHECK(sees("someone on elsewhere has it open"));
+    CHECK(sees("since 1970-01-01"));
+}
+
+/* A document that a session has open stays where it is. */
+static void test_in_use(void)
+{
+    static const Step moved[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_holder }, { SK_ENTER, 0, 0 }
+    };
+    static const Step renamed[] = {
+        { 'n', 0, 0 }, { SK_ENTER, 0, 0 }, { 0, 0, see_holder },
+        { SK_ENTER, 0, 0 }
+    };
+    static const Step deleted[] = {
+        { 'y', 0, 0 }, { 0, 0, see_holder }, { SK_ENTER, 0, 0 }
+    };
+
+    begin();
+    other_lock("work/beta.toy");
+    pick(4);
+    ASKING(moved, td_cmd(CMD_FILES_MOVE, NULL));
+    ASKING(renamed, td_cmd(CMD_FILES_RENAME, NULL));
+    ASKING(deleted, td_cmd(CMD_FILES_DELETE, NULL));
+    CHECK(td_has("work/beta.toy", "beta"));
+    CHECK(!td_exists("other/beta.toy"));
+    CHECK(held("work/beta.toy"));
+    other_unlock("work/beta.toy");
+    ASKING(enter, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK(td_has("other/beta.toy", "beta"));
+    os_rename("other/beta.toy", "work/beta.toy");
+    td_end();
+}
+
 static void see_info(void)
 {
     CHECK(sees("Toy document beta.toy"));
@@ -263,6 +301,7 @@ int main(int argc, char **argv)
     GT_RUN(test_navigate);
     GT_RUN(test_copy_move);
     GT_RUN(test_journal);
+    GT_RUN(test_in_use);
     GT_RUN(test_change);
     GT_RUN(test_tree);
     GT_RUN(test_shape);

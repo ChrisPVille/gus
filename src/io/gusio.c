@@ -11,7 +11,7 @@ void io_rd_file(IoRd *r, OsFile f, u8 *buf, u16 cap)
     r->pos = r->len = 0;
     r->offset = 0;
     r->err = GE_OK;
-    r->eof = 0;
+    r->eof = r->whole = 0;
     r->sum_on = 0;
     r->sum_from = 0;
 }
@@ -26,7 +26,7 @@ void io_rd_mem(IoRd *r, const u8 *data, u16 n)
     r->len = n;
     r->offset = 0;
     r->err = GE_OK;
-    r->eof = 0;
+    r->eof = r->whole = 0;
     r->sum_on = 0;
     r->sum_from = 0;
 }
@@ -61,7 +61,8 @@ static int rd_fill(IoRd *r)
     if (r->pos < r->len)
         return 1;
     rd_sum(r);
-    if (r->eof || r->err != GE_OK || r->f < 0) {
+    if (r->eof || r->err != GE_OK || r->f < 0 ||
+        (r->whole && r->len > 0 && r->len < r->cap)) {
         r->eof = 1;
         return 0;
     }

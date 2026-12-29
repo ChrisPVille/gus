@@ -4,18 +4,20 @@
  * document here, reads the model the service holds, and changes it only by
  * applying operations. The service keeps, beside every document file:
  *
- *   - a LOCK file naming the user who has it open for writing (SY-3);
  *   - a JOURNAL of the operations applied since the file was written, each
  *     with revision, author and time, appended at once and forced to disk
- *     every second (SY-2). The journal gives crash recovery (WR-10), undo
- *     and redo (SY-4) and, later, history.
+ *     when the user pauses, after 5 s at the latest (SY-2). The journal gives
+ *     crash recovery (WR-10), undo and redo (SY-4) and, later, history;
+ *   - a LOCK naming the user who has it open for writing (SY-3). On Unix it
+ *     is the system's lock on the open journal and ends with the process; on
+ *     DOS it is a file.
  *
  * The service is generic: a DocType supplies the model (text, grid, record
  * set) and its operation functions. The same engine is linked into the
  * workgroup server in Phase 3, and a remote back end will sit behind the
  * same calls.
  *
- * Journal format: docs/formats/gj.md. Lock file format: docs/formats/lock.md.
+ * Journal and lock formats: docs/formats/gj.md.
  */
 #ifndef GUSDOC_H
 #define GUSDOC_H
@@ -72,14 +74,15 @@ typedef struct DocLockInfo {
     char host[32];
     u32 pid;
     u32 time;               /* when the lock was taken (os_time) */
-    u8 stale;               /* same host and the process is gone */
+    u8 stale;               /* same host and the process is gone (DOS) */
     u8 mine;                /* held by this process */
 } DocLockInfo;
 
 /* Who holds the lock of a document: GE_OK and *info, or GE_NOTFOUND when
  * it is not locked. */
 int doc_lock_query(const char *path, DocLockInfo *info);
-/* Removes a lock whoever holds it (the user chose to take over, DK-12). */
+/* Removes a lock whoever holds it (the user chose to take over, DK-12). On
+ * Unix a lock always has a living holder: GE_LOCKED if there is one. */
 int doc_lock_break(const char *path);
 
 /* ---- opening ---- */
@@ -92,6 +95,9 @@ typedef struct DocOpenInfo {
     u8 read_only;           /* opened read-only: asked for, the file is not
                              * writable, or someone else holds the lock */
     u8 locked_by_other;     /* lock holds the reason; holder in `lock` */
+    u8 no_journal;          /* read-only because the journal beside it can not
+                             * be made or written: changes could not be kept,
+                             * nor others be kept out */
     u8 recovered;           /* a journal was replayed (crash recovery) */
     u8 journal_dropped;     /* a journal did not match the file and was
                              * set aside */
@@ -105,8 +111,11 @@ typedef struct Doc Doc;
  * memory) a document. path NULL with DOC_CREATE gives an untitled document
  * that has no lock and no journal until doc_save_as(). info may be NULL.
  * Errors: GE_NOTFOUND, GE_FORMAT, GE_VERSION, GE_NOMEM (does not fit: the
- * document is refused), GE_IO, GE_PERM. A stale lock (same host, process
- * gone) is taken over silently; a live or foreign lock opens read-only. */
+ * document is refused), GE_IO, GE_PERM. A document that is locked, by
+ * another session or by another Doc of this process, opens read-only
+ * (locked_by_other, then lock.mine tells them apart). A read-only document
+ * takes no lock and creates no file. A stale lock file (DOS) is taken over
+ * silently. */
 int doc_open(Doc **out, const DocType *type, const char *path, int flags,
              DocOpenInfo *info);
 /* Closes without saving: removes the lock; removes the journal's pending

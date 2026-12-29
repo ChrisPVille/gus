@@ -31,6 +31,8 @@ typedef int OsFile;         /* >= 0 when open */
 #define OS_TRUNC 0x08
 #define OS_APPEND 0x10      /* every write goes to the end */
 #define OS_EXCL 0x20        /* with OS_CREATE: fail with GE_EXISTS if present */
+#define OS_PLAIN 0x40       /* known not to be a directory (os_stat said so):
+                             * spares a system call on Unix */
 
 #define OS_SEEK_SET 0
 #define OS_SEEK_CUR 1
@@ -65,6 +67,7 @@ typedef struct OsStat {
     u8 is_dir;
     u8 read_only;   /* the permissions do not let the calling user write it;
                      * a disk that is read-only as a whole does not show */
+    u32 perm, group;    /* for os_create_like (DOS: 0) */
 } OsStat;
 
 int os_stat(const char *path, OsStat *st);
@@ -180,8 +183,8 @@ void os_seg_free(void *seg);
  * hold. Does nothing on DOS. */
 void os_seg_touch(void *p, u16 n);
 /* Makes the next 16 KB of the program itself resident (idle work: from the
- * disk they take 50 ms on the CMMC-68). Returns nonzero while there is more;
- * always 0 on DOS. */
+ * disk they take 50 ms on the CMMC-68) or, after those, the next 4 KB of its
+ * variables. Returns nonzero while there is more; always 0 on DOS. */
 int os_prog_touch(void);
 /* Bytes of working memory the suite may take on this machine: on Unix the
  * session heap budget (2.5 MB by default, $GUSMEM in KB overrides); on DOS
@@ -236,5 +239,30 @@ int os_mouse_get(int *x, int *y, int *buttons);
 /* Gives file `to` the permission bits of file `from` (DOS: the read-only,
  * hidden, system and archive attributes). */
 int os_copy_mode(const char *from, const char *to);
+/* Creates a file that must not exist (GE_EXISTS) for reading and writing,
+ * with the permissions and the group of the file described by like (NULL: as
+ * os_open does). If it cannot have that group, the group gets no more rights
+ * than everybody has: nobody can read it who cannot read the other file. */
+OsFile os_create_like(const char *path, const OsStat *like);
+/* Takes the lock of an open file, without waiting: exclusive, or shared with
+ * others who want it shared. GE_LOCKED if that conflicts with another
+ * opening of the file, in this process or any other. The system drops the
+ * lock when the handle is closed or the process ends, however it ends. Only
+ * programs that ask for the lock heed it. GE_UNSUPPORTED on DOS and on file
+ * systems without locks. */
+int os_lock_try(OsFile f, int exclusive);
+int os_unlock(OsFile f);
+/* Opens a file for reading and writing and takes its exclusive lock, without
+ * waiting; creates it, as os_create_like does, if it does not exist. An
+ * existing file gets the permissions of like too, if the user may give them.
+ * *size is its size: 0 for one just created. Errors as os_open and
+ * os_lock_try; then no file is left that was not there before. */
+OsFile os_open_locked(const char *path, const OsStat *like, u32 *size);
+/* Nonzero if path (still) names the open file f. DOS: always, as an open file
+ * can be neither removed nor renamed there. */
+int os_is_file(OsFile f, const char *path);
+/* Closes f and removes path if it names that file. A lock on f is held until
+ * the file is gone (DOS has to close it first). */
+int os_close_remove(OsFile f, const char *path);
 
 #endif

@@ -2,6 +2,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_wr.h"
+#include "t_lockhelp.h"
 
 static const Step esc[] = { { SK_ESC, 0, 0 } };
 static const Step enter[] = { { SK_ENTER, 0, 0 } };
@@ -119,12 +120,9 @@ static void test_close(void)
 
 static void test_locked(void)
 {
-    char lock[GUS_PATH_MAX];
-
     wt_open_mem();
     wt_write("l.gw", "%gus write 1\n@p text\n");
-    CHECK_EQ(os_path_sidecar(lock, sizeof lock, "l.gw", 'l'), GE_OK);
-    wt_write(lock, "gus-lock 1 someone elsewhere 77 1000\n");
+    other_lock("l.gw");
     SCRIPT(enter);
     CHECK_EQ(app_open("l.gw"), GE_OK);
     CHECK_EQ(tk_left, 0);
@@ -137,13 +135,14 @@ static void test_locked(void)
     CHECK(tk_shows(24, "RO"));
     CHECK(!(tui_cmd_state(CMD_EDIT_REPLACE) & TUI_CS_ENABLED));
     CHECK(!(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED));
-    CHECK(wt_exists(lock));
+    CHECK(held("l.gw"));
     /* A copy of one's own can be changed. */
     CHECK_EQ(wt_cmd(CMD_FILE_SAVEAS, "mine.gw"), GE_OK);
     wt_type("ok");
     CHECK_STR(wt_text(), "oktext");
     wt_close();
-    CHECK(wt_exists(lock));
+    CHECK(held("l.gw"));
+    other_unlock("l.gw");
 }
 
 static void test_recovered(void)

@@ -204,7 +204,7 @@ static void small_stages(void)
 {
     static Journal j;
     char jpath[GUS_PATH_MAX];
-    DocLockInfo info;
+    LkGot got;
     OsStat st;
     OsFile f;
     MemH h;
@@ -214,11 +214,13 @@ static void small_stages(void)
     must(os_stat(DOC, &st), "stat");
     stop("stat of the document", 1);
     start();
-    must(lk_take(DOC, &info), "lock");
-    stop("take the lock", 1);
+    must(os_path_sidecar(jpath, sizeof jpath, DOC, 'j'), "sidecar");
     start();
-    lk_release(DOC, info.time);
-    stop("release the lock", 1);
+    must(lk_take(DOC, jpath, "write", &st, &got), "lock");
+    stop("take the lock: create a journal", 1);
+    start();
+    lk_undo(DOC, jpath, &got);
+    stop("release the lock and remove it", 1);
     f = os_open("plain", OS_WR | OS_CREATE | OS_EXCL);
     (void)os_write(f, line, 60);
     start();

@@ -14,6 +14,7 @@
 #include "gusos.h"
 #include "doc_int.h"
 #include "gtest.h"
+#include "t_lockhelp.h"
 
 #define TOY_MAX 6000
 

@@ -9,7 +9,7 @@ OVL := \
 	appmain+appset+appfile+apprec+appmod \
 	tui_win+tui_keys tui_menu tui_macro \
 	tui_dlg+tui_ctl+tui_std tui_file tui_help+tui_hlp tui_pal \
-	gusdoc+docjrnl+doclock+gusio txdoc+txdir \
+	gusdoc+docjrnl+doclock+doclock_dos+gusio txdoc+txdir \
 	gssload+gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
 	gusspell+spdict+splist spsugg \
 	wrwin+wrmain+wrdoc wrspell wrpage wrfind+edclip wrconv+wrbatch \

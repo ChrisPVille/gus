@@ -22,7 +22,7 @@ Contents: [system context](#1-system-context) ·
 ## 1. System context
 
 What runs, and what it talks to. There is no daemon: sessions of different
-users meet only in the file system, through lock files beside shared
+users meet only in the file system, through locks on the journals of shared
 documents.
 
 ```mermaid
@@ -37,7 +37,7 @@ flowchart LR
         B[gus batch run<br/>gus write --export pdf]
         subgraph fs[File system]
             D[(documents<br/>report.gw)]
-            J[(journal and lock<br/>beside each document)]
+            J[(journal beside each document,<br/>locked while it is open)]
             C[(settings, recent list,<br/>personal dictionary, trash)]
             L[(library files<br/>gus.hlp, english.gsd, style sheets)]
         end
@@ -296,13 +296,13 @@ flowchart TB
         JB[journal buffer]
         TK[doc_tick, called a few times a second:<br/>write buffer, sync at a pause,<br/>recovery snapshot after many ops]
         SV[doc_save: write temp file,<br/>rename, start new journal]
-        LK[lock: take, refresh, detect stale]
+        LK[lock: flock on the journal on Unix,<br/>a lock file on DOS]
     end
 
     subgraph disk[Beside the document]
         F[(report.gw)]
         JF[(journal: header + operations,<br/>each with its inverse and a checksum)]
-        LF[(lock: who, where, when)]
+        LF[(holder line in the journal header:<br/>who, where, when)]
     end
 
     REMOTE[remote back end<br/>operations from gusd]:::planned
@@ -334,18 +334,18 @@ and crash recovery never have to consult an older state of the document.
 stateDiagram-v2
     [*] --> Opening: doc_open
     Opening --> ReadOnly: lock held by someone else,<br/>or file not writable
-    Opening --> Recovering: a journal with operations<br/>after the last save exists
-    Opening --> Clean: no journal, lock taken
+    Opening --> Recovering: an unlocked journal with operations<br/>after the last save exists
+    Opening --> Clean: journal created and locked
     Recovering --> Modified: operations replayed,<br/>user told how many
-    Clean --> Modified: first doc_apply<br/>(journal begins)
+    Clean --> Modified: first doc_apply
     Modified --> Modified: doc_apply, undo, redo<br/>(journal grows; snapshot<br/>after many operations)
     Modified --> Clean: doc_save<br/>(temp + rename, journal restarted)
     Modified --> Clean: doc_discard
-    Clean --> [*]: doc_close<br/>(lock and journal removed)
+    Clean --> [*]: doc_close<br/>(empty journal removed)
     Modified --> Left: doc_close without saving<br/>(journal kept)
     Left --> Opening: next doc_open
     Modified --> Crashed: power or process lost
-    Crashed --> Opening: next doc_open<br/>(stale lock taken over)
+    Crashed --> Opening: next doc_open<br/>(the system dropped the lock)
     ReadOnly --> [*]: doc_close
 ```
 

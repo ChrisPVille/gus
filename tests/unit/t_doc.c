@@ -23,7 +23,8 @@ static void test_basic(void)
     CHECK_STR(doc_path(d), "a.ty");
     CHECK(doc_type(d) == &toy_type);
     CHECK(!doc_modified(d) && !doc_read_only(d));
-    CHECK(fsize(side("a.ty", 'l')) > 0);        /* and says whose it is */
+    CHECK(held("a.ty"));
+    CHECK_EQ(fsize(side("a.ty", 'l')) > 0, os_names_83());
     CHECK_EQ(ins(d, 0, "hello world", 0), GE_OK);
     CHECK_EQ(del(d, 0, 6, 0), GE_OK);
     CHECK_STR(text(d), "world");
@@ -35,6 +36,7 @@ static void test_basic(void)
     CHECK(!doc_modified(d));
     CHECK_EQ(fsize(side("a.ty", 't')), -1);
     doc_close(d);
+    CHECK(!held("a.ty"));
     CHECK_EQ(fsize(side("a.ty", 'l')), -1);
     CHECK(fsize(side("a.ty", 'j')) > 0);        /* the history stays */
 
@@ -470,8 +472,7 @@ static void test_save_as(void)
     CHECK_EQ(doc_save_as(d, "n.ty"), GE_OK);
     CHECK_STR(doc_path(d), "n.ty");
     CHECK(!doc_modified(d));
-    CHECK_EQ(fsize(side("o.ty", 'l')), -1);
-    CHECK(fsize(side("n.ty", 'l')) > 0);
+    CHECK(!held("o.ty") && held("n.ty"));
     /* Undo goes on working in the new journal. */
     ins(d, 0, "*", 0);
     CHECK_EQ(doc_undo(d), GE_OK);
@@ -588,17 +589,39 @@ static void test_tick(void)
     int i;
 
     make_doc("k.ty", "");
+    syncs = jr_syncs;
     d = open_ok("k.ty", 0, NULL);
-    /* Opening leaves two things for the first pauses; the lock is not one
-     * of them. */
-    CHECK_EQ(fsize(side("k.ty", 'j')), -1);
-    CHECK(fsize(side("k.ty", 'l')) > 0);
-    doc_tick(d, t);
-    CHECK(d->lock_new && d->later);
-    doc_tick(d, t += 500);
-    CHECK(!d->lock_new && d->later);
-    doc_tick(d, t += 250);
-    CHECK(!d->later);
+    CHECK(held("k.ty") && d->later);
+    if (os_names_83()) {
+        /* Opening leaves two things for the first pauses; the lock is not
+         * one of them. */
+        CHECK_EQ(fsize(side("k.ty", 'j')), -1);
+        doc_tick(d, t);
+        CHECK(d->lock_new);
+        doc_tick(d, t += 500);
+        CHECK(!d->lock_new && d->j.f < 0);
+        doc_tick(d, t += 250);
+        CHECK(!d->later);
+    } else {
+        /* The journal is there, and as long as nothing is changed there is
+         * nothing to write or to force to disk. */
+        size = fsize(side("k.ty", 'j'));
+        CHECK(size > 0 && size == (long)d->j.size);
+        doc_tick(d, t);
+        doc_tick(d, t += 500);
+        doc_tick(d, t += 5000);
+        CHECK(d->later && d->j.len == 0);
+        /* Nor does the first change wait for the disk. */
+        ins(d, 0, "a", 0);
+        CHECK(!d->later && d->j.len > 0);
+        CHECK_EQ(d->j.size, size);
+        CHECK_EQ(jr_syncs, syncs);
+        doc_tick(d, t);
+        doc_tick(d, t += 500);
+        CHECK(d->j.len == 0 && (long)d->j.size > size);
+        CHECK_EQ(jr_syncs, syncs + 1);
+    }
+    CHECK_EQ(doc_save(d), GE_OK);
     doc_tick(d, t += 250);
     doc_tick(d, t += 500);
     size = (long)d->j.size;
@@ -735,6 +758,8 @@ static void test_mode(void)
 
 int main(int argc, char **argv)
 {
+    (void)other_lock;
+    (void)other_unlock;
     os_init(argc, argv);
     if (mem_init(120000UL, 60000UL, 0) != GE_OK)
         return 1;
