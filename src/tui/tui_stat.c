@@ -1,0 +1,147 @@
+/* tui_stat.c -- the status line. */
+#include "gus.h"
+#include "guscore.h"
+#include "tui_int.h"
+#include "gusres.h"
+#include <string.h>
+
+#define MSG_TICKS 5             /* seconds a message stays */
+
+static char hint[100];
+static char info[50];
+static char msg[100];
+static u8 msg_left;             /* ticks until msg goes, 0 = none */
+static const char *over;
+
+/* Marks columns x to the right end for painting. */
+static void damage(int x)
+{
+    ScrRect r;
+
+    r.x0 = (i16)GUS_MAX(x, 0);
+    r.x1 = (i16)scr_cols();
+    r.y1 = (i16)scr_rows();
+    r.y0 = (i16)(r.y1 - 1);
+    tui_damage_win(NULL, &r);
+}
+
+void tui_status_hint(const char *text)
+{
+    if (strncmp(hint, text, sizeof hint - 1) == 0)
+        return;
+    gus_strlcpy(hint, text, sizeof hint);
+    damage(0);
+}
+
+void tui_status_info(const char *text)
+{
+    int old = (int)strlen(info), len;
+
+    if (strncmp(info, text, sizeof info - 1) == 0)
+        return;
+    gus_strlcpy(info, text, sizeof info);
+    len = (int)strlen(info);
+    /* One column of space on either side; more if the hint reappears. */
+    damage(scr_cols() - 2 - (len < old ? scr_cols() : len));
+}
+
+void tui_status_msg(const char *text)
+{
+    gus_strlcpy(msg, text, sizeof msg);
+    msg_left = MSG_TICKS;
+    damage(0);
+}
+
+void tui_status_msgf(const char *fmt, ...)
+{
+    char buf[sizeof msg];
+    va_list ap;
+
+    va_start(ap, fmt);
+    gus_vfmt(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    tui_status_msg(buf);
+}
+
+void tui_status_over(const char *text)
+{
+    if (over == text)
+        return;
+    over = text;
+    damage(0);
+}
+
+void tui_status_key(void)
+{
+    if (msg_left) {
+        msg_left = 0;
+        damage(0);
+    }
+}
+
+void tui_status_tick(void)
+{
+    if (msg_left && --msg_left == 0)
+        damage(0);
+}
+
+void tui_status_reset(void)
+{
+    hint[0] = info[0] = 0;
+    msg_left = 0;
+    over = NULL;
+}
+
+/* The hint shown when the application has set none. */
+static void default_hint(char *buf, u16 size)
+{
+    char menu[16], help[16];
+
+    tui_key_label(CMD_APP_MENU, KC_GLOBAL, menu, sizeof menu);
+    tui_key_label(CMD_APP_HELP, KC_GLOBAL, help, sizeof help);
+    gus_fmt(buf, size, tui_str(STR_HINT), menu, help);
+}
+
+void tui_status_paint(void)
+{
+    ScrAttr a = tui_attr(TR_STATUS), key = tui_attr(TR_STATUS_KEY);
+    char buf[60];
+    ScrRect clip;
+    const char *s = hint;
+    int y = scr_rows() - 1, end = scr_cols(), len = (int)strlen(info);
+    int x = 1, n, on = 0, plain = 0;
+
+    if (len > 0) {
+        end = GUS_MAX(end - 2 - len, 0);
+        scr_put(end, y, ' ', a);
+        scr_puts(end + 1, y, info, a);
+        scr_put(end + 1 + len, y, ' ', a);
+    }
+    scr_get_clip(&clip);
+    if (clip.x0 >= end)
+        return;                 /* only the right part changed */
+    if (over != NULL) {
+        s = over;
+    } else if (msg_left) {
+        s = msg;
+        a = tui_attr(TR_STATUS_MSG);
+        plain = 1;
+    } else if (*s == 0) {
+        default_hint(buf, sizeof buf);
+        s = buf;
+    }
+    scr_put(0, y, ' ', a);
+    while (*s && x < end) {
+        for (n = 0; s[n] && (plain || s[n] != '~'); n++)
+            ;
+        scr_putn(x, y, (const u8 *)s, GUS_MIN(n, end - x), on ? key : a);
+        x += n;
+        s += n;
+        if (*s == '~') {
+            on = !on;
+            s++;
+        }
+    }
+    if (x < end)
+        scr_fill(x, y, end - x, 1, ' ', a);
+}

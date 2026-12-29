@@ -1,0 +1,71 @@
+gus-screen 1
+size 80 25
+cursor off
+text
+|  File  Edit  Window                                                            |
+|+------+---------------+-- PANE0 ------------------------^-+                    |
+||0aaaaa| Undo   Ctrl+Z |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^                    |
+||1aaaaa+---------------+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||2aaaaa| Cut    Ctrl+X |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||3aaaaa| Copy   Ctrl+C |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||4aaaaa| Paste  Ctrl+V |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||5aaaaa| Select       >+-------------+==== PANE1 ========================^=+    |
+||6aaaaa+---------------| All  Ctrl+A |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^    |
+||7aaaaaaaaaaaaaa|1bbbbb| Report      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||8aaaaaaaaaaaaaa|2bbbbb+-------------+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||9aaaaaaaaaaaaaa|3bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||0aaaaaaaaaaaaaa|4bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#    |
+||1aaaaaaaaaaaaaa|5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||2aaaaaaaaaaaaaa|6bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|+---------------|7bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |8bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |9bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbv    |
+|                +==========================================================+    |
+|                                                                                |
+|                                                                                |
+| Arrows or letter choose  Enter opens  Esc leaves                    Ln 1 Col 1 |
+attr
+|aabaaaaccccccabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|dddddddeeeeeeeeeeeeeeeeeddfffffffdddddddddddddddddddddddddddgggggggggggggggggggg|
+|dffffffehihhhhhhhhhhhhhejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dffffffeeeeeeeeeeeeeeeeejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dffffffehhhihhhhhhhhhhhejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dffffffehihhhhhhhhhhhhhejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dffffffehihhhhhhhhhhhhhejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dffffffekkkkkkkkkkkkkkleeeeeeeeeeeeeeemmmmaaaaaaammmmmmmmmmmmmmmmmmmmmmmmmmmgggg|
+|dffffffeeeeeeeeeeeeeeeeennnnnnnnnnnnnejjfffffffffffffffffffffffffffffffffffdgggg|
+|dffffffffjjjjjjjojjjjjjennnnnnnnnnnnnejjfffffffffffffffffffffffffffffffffffdgggg|
+|dfffffffffffffffmffffffeeeeeeeeeeeeeeejjfffffffffffffffffffffffffffffffffffdgggg|
+|dfffffffffffffffmffffffffjjjjjjjjjjjjjjjfffffffffffffffffffffffffffffffffffdgggg|
+|dfffffffffffffffmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffmgggg|
+|dfffffffffffffffmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
+|dfffffffffffffffmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
+|ddddddddddddddddmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
+|ggggggggggggggggmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
+|ggggggggggggggggmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
+|ggggggggggggggggmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
+|ggggggggggggggggmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
+|ggggggggggggggggmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
+|ggggggggggggggggmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmgggg|
+|gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg|
+|gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg|
+|abbbbbbaaaaaaaaaaaaaaaaaaabbbbbaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=0f
+d mono=00 color=17 sg
+e mono=00 color=70 sg
+f mono=00 color=17
+g mono=00 color=37
+h mono=00 color=70
+i mono=01 color=74
+j mono=00 color=08
+k mono=04 color=0f
+l mono=04 color=0f sg
+m mono=00 color=1f sg
+n mono=00 color=78
+o mono=00 color=08 sg

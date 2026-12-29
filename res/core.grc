@@ -1,0 +1,198 @@
+# core.grc -- the TUI kit's own commands, key maps, strings and test menu.
+
+# ---- application ----
+command app.menu "Menu Bar" "Open the menu bar"
+command app.quit "Exit" "Leave GUS"
+command app.palette "Command Palette..." "Find a command by part of its name"
+command app.help "Help" "Explain the current window or command"
+command app.redraw "Redraw Screen" "Repaint the whole screen"
+
+# ---- windows ----
+command window.next "Next Window" "Switch to the next window"
+command window.prev "Previous Window" "Switch to the previous window"
+command window.close "Close Window" "Close the active window"
+command window.zoom "Zoom" "Fill the screen with the window, or restore it"
+command window.move "Move Window" "Move the window with the arrow keys"
+command window.size "Size Window" "Size the window with the arrow keys"
+command window.tile "Tile Windows" "Show all windows side by side"
+command window.cascade "Cascade Windows" "Stack the windows with their titles showing"
+command window.list "Window List..." "Choose a window from a list"
+
+# ---- implemented by the views ----
+command edit.undo "Undo" "Take back the last change"
+command edit.redo "Redo" "Make the change taken back again"
+command edit.cut "Cut" "Move the selection to the clipboard"
+command edit.copy "Copy" "Copy the selection to the clipboard"
+command edit.paste "Paste" "Insert the clipboard"
+command edit.selectall "Select All" "Select everything"
+command edit.extend "Extend Selection" "Select with the arrow keys from here on"
+
+command edit.left "Left" "Move one character left"
+command edit.right "Right" "Move one character right"
+command edit.up "Up" "Move one line up"
+command edit.down "Down" "Move one line down"
+command edit.wordleft "Word Left" "Move one word left"
+command edit.wordright "Word Right" "Move one word right"
+command edit.home "Start of Line" "Move to the start of the line"
+command edit.end "End of Line" "Move to the end of the line"
+command edit.pageup "Page Up" "Move one screen up"
+command edit.pagedown "Page Down" "Move one screen down"
+command edit.top "Top" "Move to the beginning"
+command edit.bottom "Bottom" "Move to the end"
+command edit.select.left "Select Left" "Extend the selection one character left"
+command edit.select.right "Select Right" "Extend the selection one character right"
+command edit.select.up "Select Up" "Extend the selection one line up"
+command edit.select.down "Select Down" "Extend the selection one line down"
+command edit.select.wordleft "Select Word Left" "Extend the selection one word left"
+command edit.select.wordright "Select Word Right" "Extend the selection one word right"
+command edit.select.home "Select to Start of Line" "Extend the selection to the start of the line"
+command edit.select.end "Select to End of Line" "Extend the selection to the end of the line"
+command edit.select.pageup "Select Page Up" "Extend the selection one screen up"
+command edit.select.pagedown "Select Page Down" "Extend the selection one screen down"
+command edit.select.top "Select to Top" "Extend the selection to the beginning"
+command edit.select.bottom "Select to Bottom" "Extend the selection to the end"
+
+command file.new "New" "Create a new document"
+command file.open "Open..." "Open a document" arg
+command file.save "Save" "Save the document to its file"
+command file.saveas "Save As..." "Save the document under another name" arg
+command file.close "Close" "Close the document"
+command file.print "Print..." "Print the document"
+
+# ---- key maps ----
+context KC_EDIT
+context KC_LIST
+context KC_GRID
+context KC_DIALOG
+context KC_MENU
+
+# The keys of a PC (TK-5). Of several keys for a command the first is the one
+# shown in menus. F11 and F12 are missing on the oldest keyboards and only
+# ever repeat another key.
+keymap cua
+  *       F10             app.menu
+  *       F1              app.help
+  *       Alt+X           app.quit
+  *       Alt+F10         app.palette
+  *       Ctrl+L          app.redraw
+  *       Ctrl+F6         window.next
+  *       Shift+Ctrl+F6   window.prev
+  *       Ctrl+F4         window.close
+  *       Ctrl+F10        window.zoom
+  *       Ctrl+F7         window.move
+  *       Ctrl+F8         window.size
+  *       Alt+0           window.list
+  *       Ctrl+N          file.new
+  *       Ctrl+O          file.open
+  *       Ctrl+F12        file.open
+  *       Ctrl+W          file.save
+  *       Shift+F12       file.save
+  *       F12             file.saveas
+  *       Ctrl+P          file.print
+  KC_EDIT Ctrl+Z          edit.undo
+  KC_EDIT Alt+Bksp        edit.undo
+  KC_EDIT Ctrl+Y          edit.redo
+  KC_EDIT Ctrl+X          edit.cut
+  KC_EDIT Shift+Del       edit.cut
+  KC_EDIT Ctrl+C          edit.copy
+  KC_EDIT Ctrl+Ins        edit.copy
+  KC_EDIT Ctrl+V          edit.paste
+  KC_EDIT Shift+Ins       edit.paste
+  KC_EDIT Ctrl+A          edit.selectall
+  KC_EDIT F8              edit.extend
+  KC_EDIT Left            edit.left
+  KC_EDIT Right           edit.right
+  KC_EDIT Up              edit.up
+  KC_EDIT Down            edit.down
+  KC_EDIT Ctrl+Left       edit.wordleft
+  KC_EDIT Ctrl+Right      edit.wordright
+  KC_EDIT Home            edit.home
+  KC_EDIT End             edit.end
+  KC_EDIT PgUp            edit.pageup
+  KC_EDIT PgDn            edit.pagedown
+  KC_EDIT Ctrl+Home       edit.top
+  KC_EDIT Ctrl+End        edit.bottom
+  KC_EDIT Shift+Left      edit.select.left
+  KC_EDIT Shift+Right     edit.select.right
+  KC_EDIT Shift+Up        edit.select.up
+  KC_EDIT Shift+Down      edit.select.down
+  KC_EDIT Shift+Ctrl+Left  edit.select.wordleft
+  KC_EDIT Shift+Ctrl+Right edit.select.wordright
+  KC_EDIT Shift+Home      edit.select.home
+  KC_EDIT Shift+End       edit.select.end
+  KC_EDIT Shift+PgUp      edit.select.pageup
+  KC_EDIT Shift+PgDn      edit.select.pagedown
+  KC_EDIT Shift+Ctrl+Home edit.select.top
+  KC_EDIT Shift+Ctrl+End  edit.select.bottom
+end
+
+# A VT100 has four PF keys, arrows, Ctrl+letter and Esc for Alt (TK-4). What
+# it cannot send is inherited all the same for the terminals that can.
+keymap vt100 inherits cua
+  *       PF1             app.menu
+  *       PF2             app.help
+  *       PF3             edit.extend
+  *       PF4             app.palette
+  *       Alt+Tab         window.next
+  *       Esc -           window.close
+  *       Esc =           window.zoom
+  KC_EDIT Esc <           edit.top
+  KC_EDIT Esc >           edit.bottom
+  KC_EDIT Alt+Left        edit.wordleft
+  KC_EDIT Alt+Right       edit.wordright
+  KC_EDIT Alt+Up          edit.pageup
+  KC_EDIT Alt+Down        edit.pagedown
+end
+
+# ---- strings of the kit ----
+string STR_HINT "~%s~ Menu  ~%s~ Help"
+string STR_META "~Esc~ - press a letter for ~Alt~+letter, ~Esc~ to cancel"
+string STR_MENU_HINT "~Arrows~ or letter choose  ~Enter~ opens  ~Esc~ leaves"
+string STR_MOVE_HINT "~Arrows~ move the window  ~Enter~ accepts  ~Esc~ restores"
+string STR_SIZE_HINT "~Arrows~ size the window  ~Enter~ accepts  ~Esc~ restores"
+string STR_UNAVAILABLE "%s is not available here"
+string STR_KEYS_ERROR "keys.gk: error in line %d"
+
+# ---- for the kit's tests ----
+menu MENU_DEMO
+  popup "&File"
+    item "&New" file.new
+    item "&Open..." file.open
+    item "&Close" file.close
+    separator
+    item "&Save" file.save
+    item "Save &As..." file.saveas
+    item "&Print..." file.print
+    separator
+    item "&Redraw Screen" app.redraw
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    separator
+    item "Cu&t" edit.cut
+    item "&Copy" edit.copy
+    item "&Paste" edit.paste
+    popup "&Select"
+      item "&All" edit.selectall
+      item "&Report" file.open "REPORT.GW"
+    end
+  end
+  popup "&Window"
+    item "&Next" window.next
+    item "&Zoom" window.zoom
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    separator
+    item "&List..." window.list
+  end
+end
+
+dialog DLG_DEMO "Demo && test" 52 11
+  label  -             2 1 12 "Fi&nd what:"
+  edit   ID_DEMO_TEXT 14 1 20 max=200 num
+  check  ID_DEMO_CASE  2 3 20 "Match &case"
+  list   ID_DEMO_LIST  2 5 30 3
+  button IDOK         38 1 10 "OK" default
+  button IDCANCEL     38 3 10 "Cancel"
+end

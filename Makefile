@@ -38,7 +38,7 @@ SRC_DOS := $(SRC_COMMON) $(filter %_dos.c,$(ALLSRC))
 MAINSRC := $(wildcard src/main/*.c)
 TESTSRC := $(wildcard tests/unit/t_*.c)
 TESTS := $(patsubst tests/unit/%.c,%,$(TESTSRC))
-HDRS := $(wildcard src/*/*.h) tests/unit/gtest.h
+HDRS := $(wildcard src/*/*.h) tests/unit/gtest.h $(GENHDR)
 
 .PHONY: all host test cmmc test-cmmc dos test-dos check sizes clean
 all: host

@@ -1,0 +1,62 @@
+gus-screen 1
+size 80 25
+cursor off
+text
+|  File  Edit  Window                                                            |
+|+------------------------- PANE0 ------------------------^-+                    |
+||0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^                    |
+||1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||5aaaaaaaaaaaaaa+========================= PANE1 ========================^=+    |
+||6aaaaaaaaaaaaaa|0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^    |
+||7aaaaaaaaaaaaaa|1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||8aaaaaaaaaaaaaa|2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||9aaaaaaaaaaaaaa|3bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||0aaaaaaaaaaaaaa|4bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#    |
+||1aaaaaaaaaaaaaa|5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||2aaaaaaaaaaaaaa|6bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|+---------------|7bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |8bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |9bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbv    |
+|                +==========================================================+    |
+|                                                                                |
+|                                                                                |
+| F10 Menu  F1 Help                                                   Ln 1 Col 1 |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccdddddddccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeee|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeeeeeeeeeeeeeeeeeee|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeeeeeeeeeeeeeeeeeee|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeeeeeeeeeeeeeeeeeee|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeeeeeeeeeeeeeeeeeee|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeeeeeeeeeeeeeeeeeee|
+|cdddddddddddddddffffffffffffffffffffffffffaaaaaaafffffffffffffffffffffffffffeeee|
+|cdddddddddddddddfddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|cdddddddddddddddfddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|cdddddddddddddddfddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|cdddddddddddddddfddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|cdddddddddddddddfddddddddddddddddddddddddddddddddddddddddddddddddddddddddddfeeee|
+|cdddddddddddddddfddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|cdddddddddddddddfddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|ccccccccccccccccfddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|eeeeeeeeeeeeeeeefddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|eeeeeeeeeeeeeeeefddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|eeeeeeeeeeeeeeeefddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|eeeeeeeeeeeeeeeefddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|eeeeeeeeeeeeeeeefddddddddddddddddddddddddddddddddddddddddddddddddddddddddddceeee|
+|eeeeeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeee|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=17 sg
+d mono=00 color=17
+e mono=00 color=37
+f mono=00 color=1f sg

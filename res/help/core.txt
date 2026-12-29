@@ -1,0 +1,15 @@
+@topic contents Contents
+GUS is an office suite for the terminal. Choose a topic:
+
+  [[keys|Keys]]
+  [[windows|Windows]]
+
+@topic keys Keys
+F10 (PF1 on a VT100) opens the menu bar and F1 (PF2) shows this help.
+Where a terminal has no Alt key, press Esc and then the letter.
+
+Every key shown in a menu works without opening the menu.
+
+@topic windows Windows
+Windows overlap. The Window commands move, size, zoom and arrange them;
+see also [[keys]].
