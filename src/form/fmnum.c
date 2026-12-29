@@ -10,6 +10,14 @@
  * is 0). Rounding is to nearest, ties to even. */
 #include "form_int.h"
 
+/* A recalculation spends its time in this file and a few others, which are
+ * compiled for speed. The options left out use more registers than there
+ * are. */
+#if defined(__GNUC__) && defined(__m68k__)
+#pragma GCC optimize ("O2", "no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
+                      "no-tree-reassoc")
+#endif
+
 #define TOP 0x00100000UL            /* the hidden bit, in the high word */
 #define SIGN 0x80000000UL
 #define EXPO(hi) ((i16)((u16)((hi) >> 16) >> 4 & 0x7FF))
@@ -221,6 +229,41 @@ int fm_sub(FmNum *r, const FmNum *a, const FmNum *b)
 /* Takes 16 bits out of the column and goes on to the next one. */
 #define SHIFT() (lo = (lo >> 16) + hi, hi = 0)
 
+/* The hidden bit and the 15 below it, if a number has no more: whole numbers
+ * up to 65,535 and their products with powers of two. */
+#define IS_SHORT(a) ((a)->lo == 0 && ((u16)(a)->hi & 31) == 0)
+#define SHORT(a) ((u16)((u16)((a)->hi >> 5) | 0x8000))
+
+/* a * b for a short b: four products instead of up to 16. */
+static int short_mul(FmNum *r, const FmNum *a, const FmNum *b)
+{
+    u16 m = SHORT(b), p0, p1;
+    u32 t, hi, lo, sign = (a->hi ^ b->hi) & SIGN;
+    i16 e = (i16)(EXPO(a->hi) + EXPO(b->hi) - 1023);
+
+    if (a->lo) {
+        t = (u32)(u16)a->lo * m;
+        p0 = (u16)t;
+        t = (t >> 16) + (u32)(u16)(a->lo >> 16) * m;
+        p1 = (u16)t;
+        t = (t >> 16) + (u32)(u16)a->hi * m;
+    } else {
+        p0 = p1 = 0;
+        t = (u32)(u16)a->hi * m;
+    }
+    lo = (t << 16) | p1;
+    hi = (t >> 16) + (u32)(u16)(((u16)(a->hi >> 16) & 15) | 16) * m;
+    /* hi:lo:p0 has its top bit at 52 or 51 above p0 */
+    if (hi & TOP) {
+        e++;
+    } else {
+        hi = (hi << 1) | (lo >> 31);
+        lo = (lo << 1) | (p0 >> 15);
+        p0 = (u16)(p0 << 1);
+    }
+    return finish(r, sign, e, hi, lo, (u32)p0 << 16);
+}
+
 int fm_int_mul(FmNum *r, const FmNum *a, const FmNum *b)
 {
     u16 a0, a1, a2, a3, b0, b1, b2, b3;
@@ -229,6 +272,10 @@ int fm_int_mul(FmNum *r, const FmNum *a, const FmNum *b)
     u16 rest;
     i16 e;
 
+    if (IS_SHORT(b))
+        return short_mul(r, a, b);
+    if (IS_SHORT(a))
+        return short_mul(r, b, a);
     sign = (a->hi ^ b->hi) & SIGN;
     e = (i16)(EXPO(a->hi) + EXPO(b->hi) - 1023);
     top = FRAC(a->hi);
@@ -325,6 +372,17 @@ int fm_quot(u32 n1, u32 n0, u32 d1, u32 d0, u32 *q)
     u32 n2, p, t;               /* n2 holds 16 bits and a sign */
     u16 dh = (u16)(d1 >> 16), dl = (u16)d1, qd, k, inv, rest;
 
+    if ((dl | d0) == 0) {       /* what is divided by is a small number */
+        p = fm_divu(n1, dh);
+        t = p << 16;
+        p = fm_divu((p & 0xFFFF0000UL) | (n0 >> 16), dh);
+        q[0] = t | (u16)p;
+        p = fm_divu((p & 0xFFFF0000UL) | (u16)n0, dh);
+        t = p << 16;
+        p = fm_divu(p & 0xFFFF0000UL, dh);
+        q[1] = t | (u16)p;
+        return (p >> 16) != 0;
+    }
     /* 2^32 / dh less 2^16: a 32-bit division is a slow library call, so there
      * is one and the digits come from multiplications (Moeller, Granlund). */
     inv = (u16)(0xFFFFFFFFUL / dh);
@@ -420,6 +478,83 @@ int fm_int_div(FmNum *r, const FmNum *a, const FmNum *b)
                   (q[1] << 20) | (((q[1] & 0xFFF) || more) ? 1 : 0));
 }
 
+int fm_round_short(FmNum *r, const FmNum *a, i16 p)
+{
+    static const u16 pow10[5] = { 1, 10, 100, 1000, 10000 };
+    /* the same with bit 15 set, and what that bit is worth */
+    static const u16 top10[5] = {
+        0x8000U, 0xA000U, 0xC800U, 0xFA00U, 0x9C40U
+    };
+    static const u8 exp10[5] = { 0, 3, 6, 9, 13 };
+    u16 k, d;
+    u32 w, f, t, q0, q1, sign = a->hi & SIGN;
+    i16 e = (i16)(EXPO(a->hi) - 1023);
+
+    if (e > 15 || e < -1 || p < 0 || p > 4)
+        return 0;
+    /* a = w.f; f lacks what is below 2^-32 */
+    k = pow10[p];
+    t = SIGN | (a->hi << 11) | (a->lo >> 21);   /* bit 31 is worth 2^e */
+    if (e < 0) {
+        w = 0;
+        f = t;
+    } else {
+        w = (u16)((u16)(t >> 16) >> (15 - e));
+        f = (t << 1 << e) | ((a->lo << 11) >> 1 >> (30 - e));
+    }
+    /* times k */
+    t = (u32)(u16)f * k;
+    q0 = (u32)(u16)(f >> 16) * k + (t >> 16);
+    f = (q0 << 16) | (u16)t;
+    w = (u32)(u16)w * k + (q0 >> 16);
+    if (f > 0x7FFE0000UL && f < 0x80020000UL)
+        return 0;                       /* near a half the 15 digits decide */
+    w += f >> 31;
+    if (p == 0 || w == 0) {
+        fm_from_i32(r, sign ? -(i32)w : (i32)w);
+        return 1;
+    }
+    /* w / k: it is between the smallest and the largest number */
+    d = top10[p];
+    e = (i16)(1023 + 31 - exp10[p]);
+    while (!(w & 0xFF000000UL)) {
+        w <<= 8;
+        e = (i16)(e - 8);
+    }
+    while (!(w & SIGN)) {
+        w <<= 1;
+        e--;
+    }
+    t = (u16)(w >> 16) >= d ? (u32)d << 16 : 0;
+    w -= t;                             /* the quotient is 1.q or 0.q */
+    f = fm_divu(w, d);
+    q0 = f << 16;
+    f = fm_divu(f & 0xFFFF0000UL, d);
+    q0 |= (u16)f;
+    f = fm_divu(f & 0xFFFF0000UL, d);
+    q1 = f << 16;
+    f = fm_divu(f & 0xFFFF0000UL, d);
+    q1 |= (u16)f;
+    if (t) {
+        q1 = (q1 >> 1) | (q1 & 1) | (q0 << 31);
+        q0 = (q0 >> 1) | SIGN;
+    } else {
+        e--;
+    }
+    if (f >> 16)
+        q1 |= 1;
+    /* q0:q1 has its top bit set; 53 bits stay */
+    t = q1 & 0x7FF;
+    q1 = (q1 >> 11) | (q0 << 21);
+    q0 >>= 11;
+    if ((t > 0x400 || (t == 0x400 && (q1 & 1))) && ++q1 == 0 &&
+        (++q0 & (TOP << 1)))
+        e++;                            /* the rest is 0 */
+    r->hi = sign | ((u32)(u16)(e << 4) << 16) | (q0 & (TOP - 1));
+    r->lo = q1;
+    return 1;
+}
+
 int fm_div(FmNum *r, const FmNum *a, const FmNum *b)
 {
     FmNum t;
@@ -499,6 +634,21 @@ void fm_from_i32(FmNum *r, i32 v)
         u = 0 - u;
     }
     r->lo = 0;
+    if (u < 0x10000UL) {
+        u16 w = (u16)u;
+
+        e = 1023 + 15;
+        if (w < 0x100) {
+            w = (u16)(w << 8);
+            e = 1023 + 7;
+        }
+        while (!(w & 0x8000U)) {
+            w = (u16)(w << 1);
+            e--;
+        }
+        r->hi = sign | ((u32)(u16)(e << 4) << 16) | ((u32)(w & 0x7FFF) << 5);
+        return;
+    }
     if (u >= TOP << 1) {
         while (u & 0xFFE00000UL) {
             r->lo = (r->lo >> 1) | (u << 31);

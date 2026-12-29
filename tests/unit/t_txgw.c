@@ -87,6 +87,29 @@ static void test_version(void)
     CHECK_EQ(load_rc(""), GE_FORMAT);
 }
 
+/* The same format for other kinds of documents. */
+static void test_kinds(void)
+{
+    static const char file[] = "%gus show 1\n%title A\n@slide B\n@note c\n";
+    static u8 out[80];
+    TxDoc *d;
+    IoRd r;
+    IoWr w;
+
+    CHECK_EQ(load_rc(file), GE_FORMAT);
+    io_rd_mem(&r, (const u8 *)file, sizeof file - 1);
+    CHECK_EQ(tx_gw_load_as(&d, &r, "sho"), GE_FORMAT);
+    io_rd_mem(&r, (const u8 *)"%gus show 2\n", 12);
+    CHECK_EQ(tx_gw_load_as(&d, &r, "show"), GE_VERSION);
+    io_rd_mem(&r, (const u8 *)file, sizeof file - 1);
+    CHECK_EQ(tx_gw_load_as(&d, &r, "show"), GE_OK);
+    io_wr_mem(&w, out, sizeof out);
+    CHECK_EQ(tx_gw_save_as(d, &w, 0, "show"), GE_OK);
+    CHECK_EQ(w.len, sizeof file - 1);
+    CHECK_MEM(out, file, sizeof file - 1);
+    tx_doc_free(d);
+}
+
 static void test_header(void)
 {
     static const char file[] = HEAD
@@ -761,6 +784,7 @@ int main(int argc, char **argv)
     CHECK_EQ(mem_init(160000UL, 60000UL, 0), GE_OK);
     used = mem_used();
     GT_RUN(test_version);
+    GT_RUN(test_kinds);
     GT_RUN(test_header);
     GT_RUN(test_header_limits);
     GT_RUN(test_paragraphs);

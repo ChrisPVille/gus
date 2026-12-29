@@ -380,6 +380,38 @@ static void test_many(void)
     CHECK_EQ(gss_load(sheet, &r, NULL), GE_OK);
 }
 
+/* Defaults of the sheet's own: what is read afterwards changes only what it
+ * names, and an error brings them back. */
+static void test_own_defaults(void)
+{
+    GssSheet *keep = sheet;
+    static const char own[] = "%gus style 1\n@p size=20 lead=24\n"
+        "@slide font=helv-bold size=36 screen=bold,prefix=#~\n@li base=p left=30\n";
+    u32 before = mem_used();
+
+    CHECK_EQ(gss_new(&sheet), GE_OK);
+    CHECK_EQ(gss_set_defaults(sheet, own), GE_OK);
+    CHECK_EQ(gss_print(sheet, "slide")->size, PR_PT(36));
+    CHECK_EQ(gss_screen(sheet, "slide")->flags, GSS_S_BOLD);
+    CHECK_STR(gss_screen(sheet, "slide")->prefix, "# ");
+    CHECK_EQ(gss_print(sheet, "li")->indent_left, PR_PT(30));
+    CHECK_EQ(load("%gus style 1\n@slide size=30\n@code size=8\n"), GE_OK);
+    CHECK_EQ(gss_print(sheet, "slide")->size, PR_PT(30));
+    CHECK_EQ(gss_print(sheet, "slide")->font, PR_HELV + PR_F_BOLD);
+    CHECK_EQ(gss_print(sheet, "p")->size, PR_PT(20));
+    CHECK_EQ(gss_print(sheet, "code")->size, PR_PT(8));
+    CHECK_EQ(load("%gus style 1\n"), GE_OK);
+    CHECK_EQ(gss_print(sheet, "slide")->size, PR_PT(36));
+    CHECK_EQ(gss_print(sheet, "code")->size, PR_PT(9));
+    CHECK_EQ(gss_set_defaults(sheet, "%gus style 1\n@p size=9\n"), GE_OK);
+    CHECK_EQ(gss_print(sheet, "p")->size, PR_PT(9));
+    CHECK_EQ(gss_print(sheet, "li")->size, PR_PT(11));
+    CHECK_EQ(gss_set_defaults(sheet, "nothing"), GE_FORMAT);
+    gss_free(sheet);
+    sheet = keep;
+    CHECK_EQ(mem_used(), before);
+}
+
 /* ---- finding the sheet ---- */
 
 static void put_file(const char *dir, const char *sub, const char *name,
@@ -510,6 +542,7 @@ int main(int argc, char **argv)
     GT_RUN(test_bad);
     GT_RUN(test_header);
     GT_RUN(test_many);
+    GT_RUN(test_own_defaults);
     GT_RUN(test_search);
     gss_free(sheet);
     CHECK_EQ(mem_used(), 0);

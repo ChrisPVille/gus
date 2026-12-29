@@ -21,6 +21,7 @@ typedef struct CaDoc {
     u8 views;                   /* windows */
     u8 asked, drop;             /* the user said: do not save */
     u8 busy;                    /* the status line says that it calculates */
+    u8 stale_shown;             /* the status line says CALC */
     u8 told;                    /* that it could not calculate all */
     FmRange last;               /* what changed last, to show an undo */
     char source[GUS_PATH_MAX];  /* the file it was imported from */

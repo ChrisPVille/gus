@@ -304,8 +304,13 @@ static int paste(CaWin *w, int values)
 
 static int undo(CaWin *w, int redo)
 {
-    int rc = redo ? doc_redo(w->d->doc) : doc_undo(w->d->doc);
     const FmRange *l = &w->d->last;
+    int rc;
+
+    tui_progress_begin(tui_str(redo ? STR_CA_REDO : STR_CA_UNDO),
+                       tui_str(STR_CA_WORKING));
+    rc = redo ? doc_redo(w->d->doc) : doc_undo(w->d->doc);
+    tui_progress_end();
 
     if (rc == GE_NOTFOUND) {
         tui_status_msg(tui_str(redo ? STR_CA_NO_REDO : STR_CA_NO_UNDO));

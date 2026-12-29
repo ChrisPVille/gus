@@ -1,0 +1,58 @@
+gus-screen 1
+size 80 24
+cursor 39 11
+text
+|  File  Edit  Window                                                            |
+|+--------------------------------- LETTER.GW ----------------------------------+|
+||It is a truth universally acknowledged, that a single man in possession of a g^|
+|| truth universally acknowledged, that a single man in possession of a good for:|
+||universally acknowledged, that a single man in possession of a good fortune, m:|
+||ally acknowledged, that a single man in possession of a good fortune, must be :|
+||knowledged, that a single m+-------- Date --------+od fortune, must be in want:|
+||ged, that a single man in p|    February 2001     |une, must be in want of a w:|
+|| is a truth universally ack| Su Mo Tu We Th Fr Sa | man in possession of a goo:|
+||ruth universally acknowledg|              1  2  3 | possession of a good fortu:|
+||iversally acknowledged, tha|  4  5  6  7  8  9 10 |sion of a good fortune, mus:|
+||ly acknowledged, that a sin| 11 12 13 14 15 16 17 | a good fortune, must be in:|
+||owledged, that a single man| 18 19 20 21 22 23 24 | fortune, must be in want o:|
+||d, that a single man in pos| 25 26 27 28          |e, must be in want of a wif:|
+||s a truth universally ackno|                      |an in possession of a good :|
+||th universally acknowledged|                      |ossession of a good fortune:|
+||ersally acknowledged, that +----------------------+on of a good fortune, must :|
+|| acknowledged, that a single man in possession of a good fortune, must be in w:|
+||ledged, that a single man in possession of a good fortune, must be in want of :|
+|| that a single man in possession of a good fortune, must be in want of a wife.:|
+||a truth universally acknowledged, that a single man in possession of a good fo:|
+|| universally acknowledged, that a single man in possession of a good fortune, v|
+|+------------------------------------------------------------------------------+|
+| Arrows day  - + month  T today  Enter chooses  Esc leaves                      |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccc...........ccccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c...........................ccccccccc.dddddccccccccc...........................c|
+|c...........................c....ddddddddddddddddddc...........................c|
+|c...........................c......................c...........................c|
+|c...........................c......................c...........................c|
+|c...........................c......................c...........................c|
+|c...........................c..........aaa.........c...........................c|
+|c...........................c......................c...........................c|
+|c...........................c......................c...........................c|
+|c...........................c......................c...........................c|
+|c...........................c......................c...........................c|
+|c...........................cccccccccccccccccccccccc...........................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbbbbaaaaabbbbaaaaaaabaaaaaaaabbbbbaaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07

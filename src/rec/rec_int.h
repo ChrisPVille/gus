@@ -3,21 +3,26 @@
  *
  * A record is kept as the bytes of its line in the file without "@id" and the
  * tab after it: columns separated by tabs, with \t, \n and \\ for a tab, a
- * line feed and a backslash in a value. So reading and writing a file copies
- * lines, and what a record holds that this program does not understand stays.
+ * line feed and a backslash in a value. What a record holds that this program
+ * does not understand stays.
  *
- * Records lie in chunks, blocks of 4 KB (one of its own for a longer one):
+ * Records lie in chunks, which are blocks of two kinds:
  *
- *   RecChunk                   header
- *   u16 no, u16 len, bytes     each record at an even offset; no is REC_NONE
- *                              for a hole. If bit 15 of len is set, a byte is
- *                              left out before the first: then copying from an
- *                              odd address goes by words on the 68010
+ *   read      pieces of the file as they were read, whole lines. A record is
+ *             where it is in its line. Nothing is added to such a chunk;
+ *   written   4 KB (or one record that is longer), for what was changed since:
+ *             u16 no, u16 len, bytes, '\n', each record at an even offset; no
+ *             is REC_NONE for a hole.
  *
- * A changed record is written to a new place and leaves a hole. When a new
- * chunk would be needed the one with the most room is squeezed first.
+ * So opening a file copies nothing, and saving it copies long pieces. In both
+ * a byte of 13 or less follows the last one of a record (REC_ENDS). A changed
+ * record is written to a new place. When memory is short, or a good part of
+ * a chunk is waste, its records are moved together.
  *
- * Slots, by record number, say where a record is; they lie in pages. */
+ * Slots, by record number, say where a record is; they lie in pages. In a set
+ * that was just read they are made in idle time, by looking for the lines
+ * (recload.c): until then the set has a `scan`, and only the records below
+ * `top` are known. Whoever needs them all calls rec_all(). */
 #ifndef REC_INT_H
 #define REC_INT_H
 
@@ -40,8 +45,9 @@ void rec_buf_free(RecBuf *b);
 typedef struct RecSlot {
     u32 id;                     /* 0: free, then off is the next free one */
     MemH h;
-    u16 off;
+    u16 off, len;               /* of the first byte; bytes */
 } RecSlot;
+#define REC_ID_NEW 0xFFFFFFFFUL /* gets an id when all are known */
 #define REC_PAGE_BITS 9
 #define REC_PAGE (1U << REC_PAGE_BITS)
 #define REC_PAGES 16            /* enough for REC_MAX */
@@ -49,14 +55,23 @@ typedef struct RecSlot {
 typedef struct RecChunk {
     MemH next;
     u16 cap;                    /* size of the block */
+    u16 first;                  /* here they begin, */
     u16 used;                   /* up to here there are records and holes */
     u16 dead;                   /* bytes in holes */
+    u16 lo, hi;                 /* read: records lo .. hi - 1 were in it, in
+                                 * this order; written: lo is REC_NONE */
 } RecChunk;
 #define REC_CHUNK 4096U
 #define REC_HEAD 4U
-#define REC_PAD 0x8000U
+/* Whether c ends a column, if it is not one of the odd bytes below ' ' that a
+ * value may have. */
+#define REC_ENDS(c) ((c) <= '\r')
+
+typedef struct RecScan RecScan;
 
 struct RecSet {
+    RecSet *self;               /* for calls that finish the scan of a const
+                                 * set */
     RecBuf head;                /* header lines but for %gus, %rev, %next */
     RecBuf tail;                /* lines nobody understands */
     RecField *field;
@@ -64,15 +79,42 @@ struct RecSet {
     u8 nlead;                   /* the first fields, so many, are the order
                                  * of the file; 0: other fields are */
     u8 lined;                   /* record numbers go up in that order */
+    u8 crlf;                    /* read chunks have CR LF, */
+    u8 plain;                   /* all of them, and the ids that are valid */
+    u8 told;                    /* the user knows about err */
     RecSort sort;               /* the order of the file */
     u32 rev, next;              /* next: id for a new record */
     MemH page[REC_PAGES];
     u16 top;                    /* numbers below were used */
     u16 count;
+    u16 guess;                  /* about so many records, during the scan */
     u16 free;                   /* first free slot, REC_NONE */
     MemH chunk;                 /* first of all: the one being filled */
+    RecScan *scan;              /* lines not looked at yet, or NULL */
+    int err;                    /* why the scan failed: the set must not be
+                                 * changed or saved */
     RecView *views;
 };
+
+#ifdef __GNUC__
+#define REC_APART __attribute__((noinline))     /* has registers of its own */
+#else
+#define REC_APART
+#endif
+
+/* ================= reading (recload.c) ================= */
+
+extern u16 rec_piece;           /* bytes read at once, for tests */
+extern u16 rec_lazy;            /* larger files are scanned later */
+/* Looks at the next n lines. Returns 1 if there are more. */
+int rec_scan(RecSet *s, u16 n);
+/* Finishes the scan. GE_OK, or the error the set has. */
+int rec_all(const RecSet *s);
+void rec_scan_free(RecSet *s);
+/* Digits of an id. */
+u16 rec_digits(u32 id);
+
+/* ================= records ================= */
 
 void rec_slot(const RecSet *s, RecNo no, RecSlot *t);
 void rec_slot_put(RecSet *s, RecNo no, const RecSlot *t);
@@ -82,10 +124,12 @@ RecNo rec_number(RecSet *s);
 void rec_enter(RecSet *s, RecNo no, const RecSlot *t);
 void rec_drop(RecSet *s, RecNo no);
 
-/* Bytes of a record; mem_unlock(*h) when done. */
-const u8 *rec_lock(const RecSet *s, RecNo no, u16 *len, MemH *h);
-/* Column f of the bytes p .. end-1, "" at end if there are fewer. */
-const u8 *rec_col(const u8 *p, const u8 *end, int f, u16 *n);
+/* rec_find() among the records that are known. */
+RecNo rec_look(const RecSet *s, u32 id);
+
+/* rec_lock() and rec_col() are in gusrec.h. The byte at the end given to
+ * rec_col() must be one of REC_ENDS; it returns the end if there are fewer
+ * columns. */
 /* Stores a record of n bytes under a number; t gets its place. */
 int rec_put(RecSet *s, RecNo no, const u8 *p, u16 n, RecSlot *t);
 /* Replaces a column of a record. */
@@ -96,6 +140,8 @@ int rec_swap_cols(RecSet *s, int a, int b);
 int rec_chunk_new(RecSet *s, u16 n);
 /* Marks the place of a record as a hole. */
 void rec_hole(const RecSlot *t);
+/* A chunk is read, not written. */
+#define REC_IS_READ(c) ((c)->lo != REC_NONE)
 
 /* Stored form of a text and back. rec_encode returns the length; if it is
  * more than size, only size bytes were written. */
@@ -122,26 +168,31 @@ int rec_def_ok(const char *def, u16 n);
 
 /* ================= order ================= */
 
-/* Word w of the sort key of a record. Records are in the order of their
- * words; the last one is the id. */
-u32 rec_key(const RecSet *s, const RecSort *o, RecNo no, u16 w);
-/* Words w, w + 1, ... of it: `count` in one go. */
+/* Words w, w + 1, ... of the sort key of a record, `count` in one go. Records
+ * are in the order of their words; the one after those of the fields is
+ * `last`, the id if it is 0. */
 void rec_key_words(const RecSet *s, const RecSort *o, RecNo no, u16 w,
-                   u32 *out, u16 count);
-/* From word w on. */
-int rec_cmp(const RecSet *s, const RecSort *o, RecNo a, RecNo b, u16 w);
-/* Line b of a file against line a before it, by the leading fields: 1 if it
- * comes later, 0 if they are the same and the ids decide, -1 if it comes
+                   u32 *out, u16 count, u32 last);
+/* Compares two records. */
+int rec_cmp(const RecSet *s, const RecSort *o, RecNo a, RecNo b);
+/* Record b of a file against record a before it, by the leading fields: 1 if
+ * it comes later, 0 if they are the same and the ids decide, -1 if it comes
  * earlier or that takes more than a look at the bytes. */
-int rec_in_line(const RecSet *s, const u8 *a, u16 na, const u8 *b, u16 nb);
+int rec_in_line(const RecSet *s, const u8 *a, const u8 *b);
 /* Letters without regard to capitals. */
 #define REC_FOLD(c) ((u8)((u8)((c) - 'A') < 26 ? (c) + 32 : (c)))
-/* The text of a test as records hold it, in small letters: REC_NEEDLE bytes.
- * Returns its length. */
+/* The text of a test as records hold it, in small letters. */
 #define REC_NEEDLE (2 * sizeof(((RecTest *)0)->text))
-u16 rec_needle(const RecTest *t, u8 *text);
-int rec_match(const RecSet *s, const RecTest *t, const u8 *text, u16 k,
-              RecNo no);
+typedef struct RecNeedle {
+    u8 text[REC_NEEDLE];
+    u8 n;
+    u8 rare;                    /* the place of its rarest letter, */
+    u8 mask;                    /* 0x20 if it has a capital, */
+    u32 want, low;              /* and both four times */
+} RecNeedle;
+void rec_needle(const RecTest *t, RecNeedle *k);
+int rec_match(const RecSet *s, const RecTest *t, const RecNeedle *k, RecNo no);
+extern u16 rec_looked;          /* rec_match() adds the bytes it looked at */
 
 /* ================= views (recview.c) ================= */
 
@@ -152,6 +203,11 @@ void rec_views_dropped(RecSet *s, RecNo no);
 void rec_views_changed(RecSet *s, RecNo no, int f);     /* field f */
 /* The fields or all records may have changed. */
 void rec_views_reset(RecSet *s);
+/* The scan has found more records, or all of them. */
+void rec_views_grown(RecSet *s);
+void rec_views_ready(RecSet *s);
+/* Frees what is there only to save time. Returns 0 if there is nothing. */
+int rec_views_trim(RecSet *s);
 /* A view in the order of the file that is ready, or NULL. */
 const RecView *rec_view_filed(const RecSet *s);
 /* The number in place i of the order, filter or not. */
@@ -171,9 +227,6 @@ RecNo rec_view_all(const RecView *v, u16 i);
  */
 #define REC_OP_HEAD 16          /* bytes an operation needs besides texts */
 
-/* Which operation, and on which record: for tests and dump tools. */
-int rec_op_kind(const u8 *op, u16 n, u32 *id);
-
 /* rec_num_parse for bytes as stored. */
 int rec_num_of(int type, const char *args, const u8 *p, u16 n, i32 *v);
 
@@ -181,7 +234,7 @@ struct RecDraft {
     const RecSet *set;
     u32 id;                     /* 0: a new record */
     u16 len;
-    u8 data[REC_SIZE_MAX];
+    u8 data[REC_SIZE_MAX + 1];  /* and one of REC_ENDS */
 };
 int rec_draft_put(RecDraft *r, int f, const u8 *p, u16 n);
 

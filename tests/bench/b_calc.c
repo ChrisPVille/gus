@@ -94,17 +94,17 @@ static void press(u16 key)
  * Returns the longest slice in ms. */
 static u32 settle(void)
 {
-    u32 t, most = 0;
+    u32 t = os_ticks(), now, most = 0;
     int more;
 
-    do {
-        t = os_ticks();
+    do {                        /* one look at the clock, as in tui_run */
         more = ca_idle(NULL);
         if (win != NULL)
             more |= tui_win_class(win->win)->idle(win->win);
         tui_update();
-        t = os_ticks() - t;
-        most = GUS_MAX(most, t);
+        now = os_ticks();
+        most = GUS_MAX(most, now - t);
+        t = now;
     } while (more);
     return most;
 }
@@ -309,13 +309,17 @@ static void sorting(void)
     how.keys = 1;
     how.key[0] = 0;
     start();
+    tui_progress_begin("Sort", "Sorting ...");     /* as the command does */
     if (ca_sort(win->d->doc, &r, &how) != GE_OK)
         printf("  sort failed\n");
+    tui_progress_end();
     tui_update();
     stop("sort 500 rows of 6 by a number", 1);
     how.key[0] = 1;
     start();
+    tui_progress_begin("Sort", "Sorting ...");     /* as the command does */
     ca_sort(win->d->doc, &r, &how);
+    tui_progress_end();
     tui_update();
     stop("sort them by a text", 1);
     settle();

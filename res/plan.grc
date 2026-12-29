@@ -1,0 +1,365 @@
+# plan.grc -- Plan: tasks, boards and time charts (src/plan).
+#
+# KEYS
+#   what                              PC               VT100
+#   list, outline, board, chart       1 2 3 4          1 2 3 4
+#   new task                          Ins, F7          Esc 7
+#   new subtask                       Ctrl+U           Ctrl+U
+#   done                              Space            Space
+#   move up and down                  Ctrl+arrows      Esc {  Esc }
+#   move left and right               Ctrl+arrows      Esc ;  Esc '
+#   quick task from anywhere          Alt++            Esc +   (not in Calc)
+#
+# Left and right are the level in the outline, the column of the board and the
+# dates in the chart.
+
+# ---- commands ----
+command plan.open "Plan" "Show your tasks"
+command plan.capture "Quick Task..." "Add a task without leaving what you do" arg
+command plan.new "New Task..." "Add a task in one line" arg
+command plan.sub "New Subtask..." "Add a task that is a part of the highlighted one" arg
+command plan.edit "Edit Task..." "Change all there is on the highlighted task"
+command plan.done "Done" "Mark the task as done, or as to be done again"
+command plan.due "Due Date..." "Choose from a calendar when the task is due"
+command plan.notes "Notes..." "Write notes on the highlighted task"
+command plan.delete "Delete Task" "Delete the task with its subtasks"
+command plan.left "Move Left" "Out of the task above it, to the column before, or to earlier dates"
+command plan.right "Move Right" "Make it a subtask, or move it to the next column or to later dates"
+command plan.up "Move Up" "Move the task in front of the one above"
+command plan.down "Move Down" "Move the task behind the one below"
+command plan.after "Depends On..." "Choose the tasks that must be done before this one"
+command plan.source "Go to Source" "Open the document that the task is about"
+command plan.clock "Start or Stop Clock" "Measure the time spent on the task"
+command plan.log "Log Time..." "Enter time spent on the task"
+command plan.timelog "Export Time Log..." "Write the time spent on all tasks as a table for Calc"
+command plan.list "List" "Show the tasks of all lists, sorted"
+command plan.outline "Outline" "Show the tasks with their subtasks"
+command plan.board "Board" "Show a column for each status"
+command plan.chart "Chart" "Show the tasks along a time scale"
+command plan.scope "Show..." "Choose which tasks are shown"
+command plan.lists "Show List..." "Show the tasks of one list"
+command plan.tags "Show Tag..." "Show the tasks with one tag"
+command plan.find "Find" "Show the tasks whose title contains what you type" arg
+command plan.all "Show All" "Show the tasks of all lists again"
+command plan.sort "Sort..." "Choose what the list is sorted by"
+command plan.group "Group..." "Keep tasks of one list, status or priority together"
+command plan.schedule "Schedule" "Move tasks to later dates so that each begins after those it depends on"
+command plan.today "Go to Today" "Show today in the chart"
+command plan.zoomin "Larger Scale" "Show fewer days in more detail"
+command plan.zoomout "Smaller Scale" "Show more days"
+command plan.import "Import Tasks..." "Add tasks from an iCalendar or CSV file"
+command plan.export "Export Tasks..." "Write the tasks shown as iCalendar, CSV, PostScript or PDF"
+
+# ---- keys ----
+context KC_PLAN
+
+keymap cua
+  *       Alt++       plan.capture
+  KC_PLAN Enter       plan.edit
+  KC_PLAN Ins         plan.new
+  KC_PLAN F7          plan.new
+  KC_PLAN Alt+7       plan.new
+  KC_PLAN Ctrl+U      plan.sub
+  KC_PLAN Del         plan.delete
+  KC_PLAN F8          plan.delete
+  KC_PLAN Alt+8       plan.delete
+  KC_PLAN F3          plan.notes
+  KC_PLAN Alt+3       plan.notes
+  KC_PLAN Ctrl+E      plan.due
+  KC_PLAN Ctrl+D      plan.after
+  KC_PLAN Ctrl+K      plan.clock
+  KC_PLAN Ctrl+F      plan.find
+  KC_PLAN F4          plan.lists
+  KC_PLAN Alt+4       plan.lists
+  KC_PLAN F5          plan.tags
+  KC_PLAN Alt+5       plan.tags
+  KC_PLAN F6          plan.scope
+  KC_PLAN Alt+6       plan.scope
+  KC_PLAN Ctrl+A      plan.all
+  KC_PLAN F9          plan.sort
+  KC_PLAN Alt+9       plan.sort
+  KC_PLAN Ctrl+G      plan.group
+  KC_PLAN Ctrl+T      plan.today
+  KC_PLAN Ctrl+Left   plan.left
+  KC_PLAN Ctrl+Right  plan.right
+  KC_PLAN Ctrl+Up     plan.up
+  KC_PLAN Ctrl+Down   plan.down
+  KC_PLAN Alt+;       plan.left
+  KC_PLAN Alt+'       plan.right
+  KC_PLAN Up          edit.up
+  KC_PLAN Down        edit.down
+  KC_PLAN Left        edit.left
+  KC_PLAN Right       edit.right
+  KC_PLAN PgUp        edit.pageup
+  KC_PLAN PgDn        edit.pagedown
+  KC_PLAN Home        edit.top
+  KC_PLAN End         edit.bottom
+  KC_PLAN Ctrl+Z      edit.undo
+  KC_PLAN Alt+Bksp    edit.undo
+  KC_PLAN Ctrl+Y      edit.redo
+end
+
+# Menus show the first key of a command: here those a VT100 has.
+keymap vt100
+  *       Esc +       plan.capture
+  KC_PLAN Esc 7       plan.new
+  KC_PLAN Esc 8       plan.delete
+  KC_PLAN Esc 3       plan.notes
+  KC_PLAN Esc 4       plan.lists
+  KC_PLAN Esc 5       plan.tags
+  KC_PLAN Esc 6       plan.scope
+  KC_PLAN Esc 9       plan.sort
+  KC_PLAN Esc ;       plan.left
+  KC_PLAN Esc '       plan.right
+  KC_PLAN Esc {       plan.up
+  KC_PLAN Esc }       plan.down
+  KC_PLAN Alt+Left    plan.left
+  KC_PLAN Alt+Right   plan.right
+  KC_PLAN Alt+Up      edit.pageup
+  KC_PLAN Alt+Down    edit.pagedown
+  KC_PLAN Esc <       edit.top
+  KC_PLAN Esc >       edit.bottom
+end
+
+# ---- the schema (docs/formats/plan.md). Only ever add fields at the end:
+# src/plan/pl_int.h has their order. ----
+string STR_PL_SCHEMA "%schema plan\n%sort pos\n%field pos text:10 Position\n%field level int:3 Level\n%field title text:30 Title\n%field status choice(todo|doing|waiting|done):8 Status\n%field prio choice(high|normal|low):8 Priority\n%field start date:10 Start\n%field due date:10 Due\n%field list text:12 List\n%field tags tags:14 Tags\n%field repeat choice(daily|weekdays|weekly|monthly|yearly):8 Repeats\n%field every int:3 Every\n%field until date:10 Until\n%field remind stamp:16 Remind at\n%field after tags Depends on\n%field done date:10 Done on\n%field anchor date Series from\n%field since stamp Clock since\n%field log memo Time spent\n%field source text Source\n%field note memo Notes"
+
+# ---- strings: files ----
+string STR_PL_FILE "plan.grf"
+string STR_PL_NEW_FILE "plan2.grf"
+string STR_PL_NEW_PLAN "New Plan"
+string STR_PL_COUNT "%u of %u  %s"
+string STR_PL_SORTING ", being sorted"
+string STR_PL_READING "Reading the tasks ..."
+string STR_PL_RO "read only"
+string STR_PL_CHANGED "changed"
+string STR_PL_SAVED "saved"
+string STR_PL_HINT "~%s~ New  ~%s~ Edit  ~Space~ Done  ~1~-~4~ View  ~%s~ Find"
+
+# ---- strings: what is shown ----
+string STR_PL_MODES "1 List\n2 Outline\n3 Board\n4 Chart"
+string STR_PL_SCOPES "Open tasks\nDue by today\nDue within a week\nAll tasks, also those done"
+string STR_PL_SORTS "Due date\nPriority\nTitle\nList\nStatus\nStart"
+string STR_PL_GROUPS "None\nList\nStatus\nPriority"
+string STR_PL_STATES "To do\nDoing\nWaiting\nDone"
+string STR_PL_SHOW "Show"
+string STR_PL_SORT "Sort by"
+string STR_PL_GROUP "Group by"
+string STR_PL_PICK_LIST "List"
+string STR_PL_PICK_TAG "Tag"
+string STR_PL_ANY "(all)"
+string STR_PL_SHOWN_LIST ", list %s"
+string STR_PL_SHOWN_TAG ", tag %s"
+string STR_PL_FIND ", with: %s"
+string STR_PL_TOO_MUCH "Too many conditions at once: tasks of any date are shown"
+
+# ---- strings: details ----
+string STR_PL_FOOT_AFTER ", after "
+string STR_PL_DUE_DONE "%s"
+string STR_PL_DUE_TODAY "%s (today)"
+string STR_PL_DUE_LATE "%s (%ld days late)"
+string STR_PL_DUE_IN "%s (in %ld days)"
+string STR_PL_EVERY ", every %ld"
+string STR_PL_UNTIL ", until "
+string STR_PL_RUNNING "  clock since "
+
+# ---- strings: tasks ----
+string STR_PL_TASK "Task"
+string STR_PL_NEW_TASK "New Task"
+string STR_PL_NEW_SUB "New Subtask"
+string STR_PL_NO_TITLE "Enter a title."
+string STR_PL_BAD_SPAN "The task is due before it starts."
+string STR_PL_DUE "Due Date"
+string STR_PL_DELETED "Deleted %s   ~%s~ takes it back"
+string STR_PL_DELETED_N "Deleted %s and %u subtasks   ~%s~ takes it back"
+string STR_PL_ADDED "Added to your tasks: %s"
+string STR_PL_CANNOT_ADD "add the task"
+string STR_PL_DONE_ALL "Done, with %u subtasks"
+string STR_PL_AGAIN "Done. The next one is due %s"
+string STR_PL_NOWHERE "The task cannot go further there"
+string STR_PL_NOT_SORTED "Only the outline and the chart have an order of your own"
+string STR_PL_CIRCLE "%s depends on this task itself."
+string STR_PL_NO_SOURCE "The task has no source"
+string STR_PL_CLOCK_ON "The clock is running"
+string STR_PL_CLOCK_OFF "Time logged: %ld:%02ld"
+string STR_PL_BAD_TIME "Enter a time such as 1:30, 90 or 2h."
+string STR_PL_MOVED "Tasks moved: %u"
+string STR_PL_MOVED_BUT "Tasks moved: %u. %u depend on each other in a circle and stay"
+string STR_PL_CANNOT_MOVE "schedule the tasks"
+string STR_PL_REMIND "Reminder: %s"
+string STR_PL_REMIND_DUE "Reminder: %s, due %s"
+string STR_PL_HOME_LATE "%s  %s (late)"
+string STR_PL_HOME_ROW "%s  %s"
+
+# ---- strings: import and export ----
+string STR_PL_IMPORT "Import Tasks"
+string STR_PL_IMPORTING "Reading the tasks ..."
+string STR_PL_IMPORTED "%u tasks added"
+string STR_PL_IMPORTED_BUT "%u tasks added; %u columns have names that Plan does not know"
+string STR_PL_CANNOT_IMPORT "import the tasks"
+string STR_PL_EXPORT "Export Tasks"
+string STR_PL_EXPORT_NAME "tasks.ics"
+string STR_PL_EXPORTED "The tasks are in %s"
+string STR_PL_CANNOT_EXPORT "export the tasks"
+string STR_PL_FORMATS "The name of the file must end in\n.ics, .csv, .ps, .pdf, .pcl or .prn."
+string STR_PL_TIMELOG "Export Time Log"
+string STR_PL_LOG_NAME "time.csv"
+string STR_PL_LOG_HEAD "Date,List,Task,Minutes,What"
+string STR_PL_ICAL_RULE "Repeats: %s"
+
+# ---- strings: printing ----
+string STR_PL_PRINT "Print"
+string STR_PL_PRINTING "Writing the pages ..."
+string STR_PL_PRINTED "Printed (pages: %u)"
+string STR_PL_CANNOT_PRINT "print"
+string STR_PL_PRINT_TITLE "Tasks"
+
+# ---- strings: command line ----
+string STR_PL_USAGE "Usage: gus plan [PLAN]...\n       gus plan --list [OPTION]... [PLAN]\n       gus plan --add TEXT [PLAN]\n       gus plan --export FORMAT [-o FILE] [OPTION]... [PLAN]\n       gus plan --import FORMAT [PLAN] < FILE\n       gus plan --print [OPTION]... [PLAN]\n\n"
+string STR_PL_USAGE2 "Works on tasks without a screen. PLAN is a .grf file, by default plan.grf in\nyour directory for personal data.\n\n  --list            write status, due date, list and title, with tabs\n  --add TEXT        add a task, as in \"Buy stamps #errands @Home /friday !high\"\n  --export FORMAT   csv, ics (iCalendar), log (the time spent, as CSV), or\n                    pages: ps, pdf, pcl or prn\n  --import FORMAT   add tasks from standard input: csv or ics\n  --print           print the tasks\n"
+string STR_PL_USAGE3 "  -o FILE           write to FILE, not to standard output\n  --view NAME       list, outline, board or chart\n  --in LIST         only tasks of this list\n  --tag NAME        only tasks with this tag\n  --find TEXT       only tasks with TEXT in the title\n  --due             only tasks due by today\n  --all             also tasks that are done\n  --printer NAME    on this printer, not that of the settings\n"
+string STR_PL_B_OPTION "gus plan: unknown option %s (try gus plan --help)"
+string STR_PL_B_NOVALUE "gus plan: %s needs a value (try gus plan --help)"
+string STR_PL_B_VALUE "gus plan: %s is not possible here (try gus plan --help)"
+string STR_PL_B_FILES "gus plan: one plan at a time, not also %s"
+string STR_PL_B_WHAT "gus plan: use one of --list, --add, --export, --import and --print"
+string STR_PL_B_OPEN "gus plan: cannot open %s: %s"
+string STR_PL_B_CHANGE "gus plan: cannot change %s: %s"
+string STR_PL_B_WRITE "gus plan: cannot write %s: %s"
+
+# ---- menus ----
+menu MENU_PLAN
+  popup "&File"
+    item "&New Plan..." file.new
+    item "&Open..." file.open
+    item "&Close" file.close
+    item "&Save" file.save
+    item "Save &As..." file.saveas
+    separator
+    item "&Import..." plan.import
+    item "&Export..." plan.export
+    item "Export &Time Log..." plan.timelog
+    item "&Print..." file.print
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "Move U&p" plan.up
+    item "Move Do&wn" plan.down
+    item "Move &Left" plan.left
+    item "Move Ri&ght" plan.right
+  end
+  popup "&Task"
+    item "&New..." plan.new
+    item "New &Subtask..." plan.sub
+    item "&Edit..." plan.edit
+    item "&Done" plan.done
+    item "D&ue Date..." plan.due
+    item "N&otes..." plan.notes
+    item "De&pends On..." plan.after
+    item "&Go to Source" plan.source
+    separator
+    item "Start or Stop &Clock" plan.clock
+    item "&Log Time..." plan.log
+    separator
+    item "Dele&te" plan.delete
+  end
+  popup "&View"
+    item "&List" plan.list
+    item "&Outline" plan.outline
+    item "&Board" plan.board
+    item "&Chart" plan.chart
+    separator
+    item "Sho&w..." plan.scope
+    item "&In List..." plan.lists
+    item "With &Tag..." plan.tags
+    item "&Find" plan.find
+    item "Show &All" plan.all
+    separator
+    item "&Sort..." plan.sort
+    item "&Group..." plan.group
+    separator
+    item "&Home" desk.home
+  end
+  popup "&Chart"
+    item "Go to &Today" plan.today
+    item "&Larger Scale" plan.zoomin
+    item "&Smaller Scale" plan.zoomout
+    separator
+    item "S&chedule" plan.schedule
+  end
+  popup "Too&ls"
+    item "&Run Command..." desk.run
+    item "&My Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "S&ettings..." desk.settings
+  end
+  popup "&Window"
+    item "N&ew Window" view.newwindow
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+  end
+end
+
+# ---- dialogs ----
+dialog DLG_PL_QUICK "New Task" 66 10
+  label  -               2 1 7 "&Task:"
+  edit   ID_PL_QUICK    10 1 52 max=200
+  text   -               2 3 60 2 "In the same line: /friday /12-31 /+3 (due), @List, #tag, !high, !low"
+  button IDOK           20 6 10 "OK" default
+  button IDCANCEL       36 6 10 "Cancel"
+end
+
+dialog DLG_PL_PICK "Depends On" 64 18
+  label  -               2  1 7 "&Find:"
+  edit   ID_PL_PICK_FIND 10 1 50 max=31
+  list   ID_PL_PICK_LIST 2  3 58 10
+  button IDOK           12 14 12 "Toggle" default
+  button IDCANCEL       36 14 10 "Close"
+end
+
+dialog DLG_PL_LOG "Log Time" 58 11
+  label  -               2 1 9 "&Time:"
+  edit   ID_PL_LOG_TIME 12 1 10 max=9
+  label  -              24 1 30 "such as 1:30, 90 or 2h"
+  label  -               2 3 9 "&Date:"
+  edit   ID_PL_LOG_DATE 12 3 12 max=16
+  label  -               2 5 9 "&What:"
+  edit   ID_PL_LOG_WHAT 12 5 42 max=80
+  button IDOK           16 7 10 "OK" default
+  button IDCANCEL       32 7 10 "Cancel"
+end
+
+dialog DLG_PL_PRINT "Print" 56 16
+  group  -               2  1 22 6 "What"
+  radio  ID_PL_P_LIST    4  2 18 "&List"
+  radio  ID_PL_P_OUTLINE 4  3 18 "&Outline"
+  radio  ID_PL_P_BOARD   4  4 18 "&Board"
+  radio  ID_PL_P_CHART   4  5 18 "&Chart"
+  group  -              28  1 24 5 "Print as"
+  radio  ID_PL_P_PS     30  2 18 "Po&stScript"
+  radio  ID_PL_P_PCL    30  3 18 "PC&L"
+  radio  ID_PL_P_TEXT   30  4 18 "&Text"
+  label  -               2  8 10 "P&rinter:"
+  edit   ID_PL_P_PRINTER 13 8 39 max=60
+  label  -               2 10 10 "Or &file:"
+  edit   ID_PL_P_FILE   13 10 39 max=80
+  button IDOK           15 12 10 "OK" default
+  button IDCANCEL       31 12 10 "Cancel"
+end

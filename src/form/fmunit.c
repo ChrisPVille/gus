@@ -3,11 +3,13 @@
 #include "form_int.h"
 
 const FmArith *fm_unit;
+const FmWide *fm_wide;
 static void (*finder)(void);
 
 void fm_arith_set(const FmArith *a)
 {
     fm_unit = a;
+    fm_wide = a && a->func ? a->wide : NULL;
 }
 
 void fm_arith_find(void (*find)(void))

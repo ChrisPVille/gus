@@ -7,9 +7,9 @@
 
 OVL := \
 	os_dos \
-	appmain+appset+appfile+apprec+appmod \
+	appmain+appset+appfile+apprec+appremind+appmod \
 	tui_win+tui_keys+tui_menu tui_macro \
-	tui_dlg+tui_ctl+tui_std tui_file tui_help+tui_hlp tui_pal \
+	tui_dlg+tui_ctl+tui_std tui_file tui_help+tui_hlp tui_pal tui_date \
 	gusdoc+docjrnl+doclock+doclock_dos+gusio dochist txdoc+txdir \
 	gssload+gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
 	txcmt txjoin+txdiff \
@@ -22,13 +22,21 @@ OVL := \
 	fnfind+fnwalk+fnscan+dksearch \
 	ntmain+ntwin+ntindex+ntscan+ntnote ntcmd+ntlink ntfile ntout ntexp \
 	ntbatch \
-	recfile+rechead recset+recval+recview recop recform+reccsv recprint \
+	recfile+rechead+recload recset+recval+recview recop recform+reccsv recprint \
 	reclist+recbook cdmain cdtext+cdpick cdconv+cdvcard \
+	plmain+plshow plcmd pltree+pldone+plquick+pldate pltext+plchart \
+	plsched plical plprint plconv plwatch \
+	clwin+clpaint+clgather+clindex+cltext+gusrep clmain clcmd cldlg clfind \
+	clical cliout clprint clbatch clwatch \
+	shwin+shdeck shedit shcell+shbig+shpres shmain shconv \
+	shpage+shprint shnotes shbatch \
 	cawin caline cacmd cadlg casort camain+cadoc caprint cabatch \
 	cafile cacsv caedit caop cabook castore cacalc \
 	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep fmcard \
 	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
-	rechead_h+recset_h+recval_h+recview_h+reclist_h+cdtext_h+cdmain_h \
+	rechead_h+recload_h+recset_h+recval_h+recview_h+reclist_h+cdtext_h+cdmain_h \
+	plmain_h+pltext_h+plchart_h \
+	shwin_h+shdeck_h+shedit_h+shtheme \
 	cawin_h+cacmd_h+cadlg_h+caline_h+cabook_h+castore_h \
 	fmdec_h+fmfmt_h+fmnum_h+fmx_h+fmtext_h \
 	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h+fmfunc_h+ffstat_h \
@@ -41,7 +49,10 @@ OVLMODS := $(subst +, ,$(OVL))
 # Tests of all of Desk, Write and Notes together do not fit into 640 KB. They
 # are linked with the objects of GUS.EXE, overlays and all.
 OVLTESTS := t_notes_index t_notes t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page \
-	t_calc_ui t_calc_print
+	t_wr_note t_wr_find t_spellwr \
+	t_calc_ui t_calc_print t_cal t_cal_tty t_cal_io \
+	t_plan t_plan_ui t_plan_tty t_plan_io \
+	t_show t_show_tty t_show_print
 $(addprefix $(B)/dos/tests/,$(addsuffix .exe,$(OVLTESTS))): \
     $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.exe
 	@mkdir -p $(dir $@) $(B)/dos/obj/tests

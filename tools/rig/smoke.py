@@ -276,6 +276,88 @@ LEAVE = [
     (("Save the changes", "Untitled"), b"n"),
 ]
 
+# Plan, in a session of its own: tasks in one line, a subtask, the four views,
+# pages, save.
+def plan(k):
+    return [
+        (("GUS Desk", "Recent documents"), b"\x0e"),
+        (("New Document", "Plan"), b"p\r"),
+        (("2 Outline", "0 of 0"), k["add"]),
+        ("New Task", b"Paint the fence /+3 !high @Home\r"),
+        (("[ ] ! Paint the fence", "1 of 1"), b"2"),
+        (("Open tasks", "1 of 1"), k["add"]),
+        ("New Task", b"Buy a brush /tomorrow\r"),
+        (("[ ] Buy a brush", "2 of 2"), b"\033'"),
+        ("  [ ] Buy a brush", b" "),
+        ("1 of 2", b"3"),
+        (("To do (1)", "Done (1)", "Buy a brush"), b"4"),
+        (("[ ] ! Paint", "Title"), b"\x10"),
+        (("Print", "Chart"), b"\033fPLAN.PS\r"),
+        ("1 of 2", b"\x17"),       # the dialog is gone
+        ("saved", b"\033x"),
+    ]
+
+def printed(d, file):
+    """Whether a session has written its pages."""
+    for name in os.listdir(d):
+        if name.lower() == file:
+            with open(os.path.join(d, name), "rb") as f:
+                data = f.read()
+            if data.startswith(b"%!PS") and b"%%EOF" in data[-16:]:
+                return True
+    print("smoke: %s is not a complete PostScript file" % file)
+    return False
+
+# Show, in a session of its own: an outline typed, the slide, the list, a
+# presentation, its pages, save.
+def slides(k):
+    return [
+        (("GUS Desk", "Recent documents"), b"\x0e"),
+        (("New Document", "Show"), b"s\r"),
+        (("1/1", "Title", "INS"), b"Pumps\rThe year"),
+        ("The year", b"\033i"),
+        ("2/2", b"Sales\rOne point\rmore of it"),
+        ("more of it", b"\t"),
+        ("- more of it", b"\033i"),
+        ("3/3", b"Outlook\rGood"),
+        ("Good", k["palette"]),
+        ("Command Palette", b"show.list\r"),
+        (("Pumps", "Sales", "3  Outlook"), b"\033[A"),
+        (("One point", "more of it"), k["palette"]),
+        ("Command Palette", b"show.present\r"),
+        ("The year", b" "),
+        ("2/3", b" "),
+        (("One point", "more of it"), b"3\r"),
+        ("3/3", b"q"),
+        ("3  Outlook", k["palette"]),
+        ("Command Palette", b"file.export\r"),
+        ("Argument", b"SHOW.PS\r"),
+        ("Good", b"\x17"),          # the dialog is gone
+        ("Save", b"TALK.GS\r"),
+        (("TALK.GS", "Good"), b"\033x"),   # not the message: it goes by itself
+    ]
+
+# Cal, in a session of its own: two events of today, one of them every week, the
+# views, pages, undo, save.
+def calendar(k):
+    return [
+        (("GUS Desk", "Recent documents"), b"\x0e"),
+        (("New Document", "Cal"), b"\033[B\033[B\033[B\r"),
+        ("0 events", k["add"]),
+        ("New Event", b"Dentist\r"),
+        (("Dent", "1 event"), k["add"]),
+        ("New Event", b"Yoga\033h"),
+        ("Repeat", b"\033e2\r"),
+        ("every 2 weeks", b"\r"),
+        ("2 events", b"d"),
+        (("Dentist", "Yoga"), b"\033[B"),
+        ("every 2 weeks", b"a"),
+        (("Dentist", "Yoga"), b"\x10"),
+        (("Print Calendar", "How many"), b"\033m\033fCAL.PS\r"),
+        (("Dentist", "changed"), b"\x17"),
+        (("Dentist", "saved"), b"\033x"),
+    ]
+
 # Only on DOS: a session that needs most overlays of GUS.EXE in turn.
 OVERLAYS = [
     (("GUS Desk", "Recent documents"), b"\x0e"),
@@ -386,7 +468,13 @@ def host(build, show):
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
            "GUSLIB": os.path.join(build, "..", "gen")}
     return on_pty([os.path.join(build, "gus")], d, env, 24, RUN + scenario(VT), show, 30) or \
-        on_pty([os.path.join(build, "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60)
+        on_pty([os.path.join(build, "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60) or \
+        on_pty([os.path.join(build, "gus")], d, env, 24, plan(VT), show, 30) or \
+        not printed(d, "plan.ps") or \
+        on_pty([os.path.join(build, "gus")], d, env, 24, slides(VT), show, 30) or \
+        not printed(d, "show.ps") or \
+        on_pty([os.path.join(build, "gus")], d, env, 24, calendar(VT), show, 30) or \
+        not printed(d, "cal.ps")
 
 def dos(build, show):
     d = os.path.join(build, "smoke")
@@ -402,6 +490,12 @@ def dos(build, show):
     if on_pty([emu, "GUS.EXE"], d, env, 25,
               [("GUS Desk", PC["files"]), ("File Manager", b"\033x")], show, 60):
         return 1
+    if on_pty([emu, "GUS.EXE"], d, env, 25, plan(PC), show, 60) or not printed(d, "plan.ps"):
+        return 1
+    if on_pty([emu, "GUS.EXE"], d, env, 25, slides(PC), show, 60) or not printed(d, "show.ps"):
+        return 1
+    if on_pty([emu, "GUS.EXE"], d, env, 25, calendar(PC), show, 60) or not printed(d, "cal.ps"):
+        return 1
     return overlays(build, d, [emu, "GUS.EXE"], env, show)
 
 def cmmc(build, show):
@@ -412,7 +506,7 @@ def cmmc(build, show):
     make_files(os.path.join(stage, "home"))
     shutil.copy(os.path.join(build, "gus"), os.path.join(stage, "bin"))
     shutil.copy(os.path.join(build, "..", "gen", "gus.hlp"), os.path.join(stage, "lib"))
-    for steps in RUN + scenario(VT), modules(VT) + switching(VT) + LEAVE:
+    for steps in RUN + scenario(VT), modules(VT) + switching(VT) + LEAVE, plan(VT), slides(VT), calendar(VT):
         if cmmc_session(stage, steps, show):
             return 1
     return 0

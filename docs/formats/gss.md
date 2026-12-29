@@ -67,5 +67,5 @@ Built-in defaults:
   clear.
 - A deeper bullet level does not interrupt an outer numbered list; a bullet
   at the same level restarts it.
-- `prefix=` cannot contain spaces. Columns of a table share the width
+- `prefix=` cannot contain spaces; `~` in it is shown as one. Columns of a table share the width
   equally (no width key in version 1).

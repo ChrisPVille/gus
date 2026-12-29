@@ -118,14 +118,21 @@ static int cmp_rows(u16 a, u16 b)
     return 0;
 }
 
-static void merge_sort(u16 *a, u16 *t, u16 n)
+/* Returns GE_CANCEL if the user gives up. */
+static int merge_sort(u16 *a, u16 *t, u16 n)
 {
-    u16 w, i, j, k, m, e, at;
+    u16 w, i, j, k, m, e, at, since = 0;
 
     for (w = 1; w < n; w = (u16)(w * 2)) {
         for (at = 0; at < n; at = e) {
             m = (u16)GUS_MIN((u32)at + w, n);
             e = (u16)GUS_MIN((u32)at + 2UL * w, n);
+            since = (u16)(since + e - at);
+            if (since >= 128) {
+                since = 0;
+                if (tui_progress_update(250) != GE_OK)
+                    return GE_CANCEL;
+            }
             i = at;
             j = m;
             /* often in order already */
@@ -139,38 +146,43 @@ static void merge_sort(u16 *a, u16 *t, u16 n)
         }
         memcpy(a, t, (u16)(n * sizeof *a));
     }
+    return GE_OK;
 }
 
-/* 1 if a formula would have to refer to rows above or below the sheet. */
-static int leaves_sheet(const FmRange *r, const u16 *perm, u16 n)
+/* GE_FORMAT if a formula would have to refer to rows above or below the
+ * sheet, or GE_CANCEL. */
+static int leaves_sheet(const FmRange *r, const u16 *perm, u16 *to, u16 n)
 {
     u8 *const buf = ca_room->sort_code;
-    FmRange one = *r;
+    FmRange all = *r;
     FmCell at, from;
-    CaCell c;
-    u16 i;
+    u16 i, len;
     u8 flags;
 
-    for (i = 0; i < n; i++) {
-        if (perm[i] == i)
-            continue;
-        from.sheet = at.sheet = r->sheet;
-        from.row = one.r0 = one.r1 = (u16)(r->r0 + perm[i]);
-        from.col = r->c0;
-        while (ca_st_next(&so.s->st, &one, &from, CA_FORMULAS, &flags)) {
-            (void)ca_st_read(&so.s->st, from.row, from.col, &c);
-            memcpy(buf, c.code, c.clen);
-            at.row = (u16)(r->r0 + i);
-            at.col = from.col;
-            if ((flags & CE_FORMULA) &&
-                fm_code_copy(buf, c.clen, &from, &at) > 0)
-                return 1;
-            if (from.col == r->c1)
-                break;
+    for (i = 0; i < n; i++)             /* where each row goes */
+        to[perm[i]] = i;
+    all.c0 = 0;                         /* passes over the rest faster */
+    all.c1 = FM_COLS - 1;
+    memset(&from, 0, sizeof from);
+    for (i = 1; ca_st_next(&so.s->st, &all, &from, CA_FORMULAS, &flags);
+         i++) {
+        if (i % 64 == 0 && tui_progress_update(500) != GE_OK)
+            return GE_CANCEL;
+        if ((flags & CE_FORMULA) && from.col >= r->c0 && from.col <= r->c1) {
+            at = from;
+            at.row = (u16)(r->r0 + to[from.row - r->r0]);
+            len = ca_st_formula(&so.s->st, from.row, from.col, buf);
+            if (at.row != from.row && fm_code_copy(buf, len, &from, &at) > 0)
+                return GE_FORMAT;
+        }
+        if (from.col < FM_COLS - 1) {
             from.col++;
+        } else {
+            from.col = 0;
+            from.row++;
         }
     }
-    return 0;
+    return GE_OK;
 }
 
 int ca_sort(Doc *doc, const FmRange *range, const CaSort *how)
@@ -211,14 +223,17 @@ int ca_sort(Doc *doc, const FmRange *range, const CaSort *how)
         }
     }
     if (rc == GE_OK) {
-        for (i = 0; i < n; i++) {
+        for (i = 0; i < n && rc == GE_OK; i++) {
+            if (i % 64 == 63)
+                rc = tui_progress_update((u16)((u32)i * 250 / n));
             a[i] = i;
             read_key((u16)(r.r0 + i), how->key[0],
                      &so.key[i / PER_BLOCK][i % PER_BLOCK], text);
         }
-        merge_sort(a, t, n);
-        if (leaves_sheet(&r, a, n))
-            rc = GE_FORMAT;
+        if (rc == GE_OK)
+            rc = merge_sort(a, t, n);
+        if (rc == GE_OK)
+            rc = leaves_sheet(&r, a, t, n);
         for (i = 0; i < n && a[i] == i; i++)
             ;
         if (rc == GE_OK && i < n) {

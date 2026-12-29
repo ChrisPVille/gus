@@ -26,7 +26,7 @@ static const char *save(CaBook *b, int crlf)
 
 static void calc(CaBook *b)
 {
-    while (ca_calc_slice(b, 1000))
+    while (ca_calc_slice(b, os_ticks(), 1000))
         ;
 }
 

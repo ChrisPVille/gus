@@ -176,6 +176,17 @@ static void random_sort(RecSort *o)
     int i;
 
     memset(o, 0, sizeof *o);
+    if (tr_rand(2)) {
+        /* Orders to come back to, and one that the order of the file, name
+         * and given, helps with. */
+        i = (int)tr_rand(3);
+        if (i > 0)
+            o->field[o->n++] = (u8)(i == 1 ? F_BORN : F_SIZE);
+        o->field[o->n++] = F_NAME;
+        o->field[o->n++] = F_GIVEN;
+        o->desc = (u8)(i == 2);
+        return;
+    }
     o->n = (u8)tr_rand(4);
     for (i = 0; i < o->n; i++)
         o->field[i] = (u8)tr_rand(F_BORN + 1);

@@ -108,6 +108,9 @@ typedef struct CaBook {
     u8 known;                   /* deps has all formulas */
     u8 poor;                    /* no memory for deps: always all */
     u8 busy;                    /* calc is at work */
+    u16 step;                   /* how much it does in a slice */
+    u8 since;                   /* a slice began at since_at, and there was */
+    u32 since_at;               /* more to do */
     u8 manual;                  /* only on command */
     u8 now;                     /* the command was given */
     u8 full;                    /* no memory: some values are not right */
@@ -301,9 +304,10 @@ void ca_pend(CaBook *b, const FmRange *r);
 void ca_calc_stop(CaBook *b);
 /* A formula was put into a cell, or (len 0) is there no more. */
 void ca_deps_set(CaBook *b, const FmCell *at, const u8 *code, u16 len);
-/* Works for up to ms milliseconds (0: until it is ready, for batch mode).
- * Returns 1 while there is more to do. */
-int ca_calc_slice(CaBook *b, u16 ms);
+/* Works for up to ms milliseconds (0: until it is ready, for batch mode); now
+ * is os_ticks(), which the caller has just asked. Returns 1 while there is
+ * more to do. */
+int ca_calc_slice(CaBook *b, u32 now, u16 ms);
 /* The same for a number of steps of a few milliseconds, whatever the clock
  * says: for tests. */
 int ca_calc_some(CaBook *b, u16 steps);

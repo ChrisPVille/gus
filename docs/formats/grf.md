@@ -59,6 +59,13 @@ another character stands for itself. A line has at most 7,800 bytes, a value
 3,800, a file 8,000 records; what is larger is refused as a whole
 (GE_TOOBIG), never cut.
 
+A large file (over 16 KB) is read into memory whole when it is opened, but only
+its first records are looked at; the others follow in idle time, or at once
+when something needs them. If one of the limits turns out to be exceeded then,
+the user is told, the records before that place can be looked at, and the file
+can be neither changed nor saved: it stays as it is. Nothing in the format
+depends on this.
+
 Ids are 1 or more and never used again. A record whose id is missing, 0, too
 large or there already gets a new one, so lines can be added by hand as `@`,
 a tab and the values.

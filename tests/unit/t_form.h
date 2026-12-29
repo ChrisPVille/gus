@@ -224,7 +224,7 @@ static void t_open(void)
     t_host.state = t_state;
     t_host.mark = t_mark;
     fm_from_time(1798554600UL, &t_host.now);    /* 2026-12-29 14:30 */
-    fm_arith_set(os_fpu_arith());       /* results must be the same */
+    fm_arith_set(os_fpu_arith());       /* but for functions, the same bits */
     t_eval = fm_eval_new(&t_host);
     CHECK(t_eval != NULL);
 }

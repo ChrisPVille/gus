@@ -266,7 +266,7 @@ int ca_batch(int argc, char **argv)
         (void)complain(STR_CA_B_LEFT, a.in != NULL ? a.in : "-", rc);
     if (a.recalc)
         ca_calc_all(b);
-    while (ca_calc_slice(b, 0))
+    while (ca_calc_slice(b, 0, 0))
         ;
     sheet = a.sheet == NULL ? b->order[0]
         : ca_sheet_find(b, a.sheet, (u16)strlen(a.sheet));

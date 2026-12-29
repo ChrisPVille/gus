@@ -464,7 +464,7 @@ static void test_unit(void)
 {
     static const FmArith unit = {
         unit_add, unit_sub, unit_mul, unit_div, NULL, NULL, NULL, NULL, NULL,
-        NULL
+        NULL, NULL, NULL, NULL
     };
     FmNum a = num("1.5"), b = num("0.25"), r;
 
@@ -488,6 +488,26 @@ static void test_unit(void)
     fm_arith_set(NULL);
 }
 
+/* fm_utext is gus_utoa. */
+static void test_utext(void)
+{
+    char a[16], b[16];
+    u32 v = 1, x, bad = 0;
+    u32 i;
+
+    for (i = 0; i < 20000; i++) {
+        v = v * 1664525UL + 1013904223UL;
+        x = i < 4000 ? i : v >> (i % 32);
+        if (i == 5000)
+            x = 0xFFFFFFFFUL;
+        if (i >= 6000 && i < 6010)
+            x = 65531UL + i - 6000;
+        if (gus_utoa(x, a) != fm_utext(x, b) || strcmp(a, b) != 0)
+            bad++;
+    }
+    CHECK_EQ(bad, 0);
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -499,6 +519,7 @@ int main(int argc, char **argv)
     GT_RUN(test_arithmetic);
     GT_RUN(test_limits);
     GT_RUN(test_text);
+    GT_RUN(test_utext);
     GT_RUN(test_quick);
     GT_RUN(test_formats);
     GT_RUN(test_format_bounds);

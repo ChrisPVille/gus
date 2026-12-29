@@ -3,6 +3,7 @@
  * all of it gives. */
 #define TC_RANDOM 1
 #include "t_calc.h"
+#include "ca_ui.h"
 
 #ifdef GUS_HOST
 #define RANDOM_OPS 2500
@@ -448,7 +449,7 @@ static void t_random(void)
             break;
         CHECK(tc_sum(c, TC_VALUES) == tc_sum(tc_b, TC_VALUES));
         ca_calc_all(c);
-        while (ca_calc_slice(c, 1000))
+        while (ca_calc_slice(c, os_ticks(), 1000))
             ;
         CHECK(tc_sum(c, TC_VALUES) == tc_sum(tc_b, TC_VALUES));
         ca_book_free(c);
@@ -471,7 +472,7 @@ static void t_random(void)
         if (!c)
             break;
         ca_calc_all(c);
-        while (ca_calc_slice(c, 1000))
+        while (ca_calc_slice(c, os_ticks(), 1000))
             ;
         CHECK(tc_sum(c, TC_VALUES) == tc_sum(tc_b, TC_VALUES));
         ca_book_free(c);
@@ -544,6 +545,56 @@ static void t_nomem(void)
     tc_close();
 }
 
+/* Sorting: rows change places, their formulas with them; refused if one would
+ * then refer to a row above the sheet, wherever it stands in the range. */
+static void t_sort(void)
+{
+    CaSort how;
+    FmRange r;
+    u32 before;
+
+    tc_new();
+    tc_type("A1", "3");
+    tc_type("A2", "1");
+    tc_type("A3", "2");
+    tc_type("B1", "c");
+    tc_type("B2", "a");
+    tc_type("B3", "b");
+    tc_type("C1", "=A1*10");
+    tc_type("C2", "=A2*10");
+    tc_type("C3", "=A3*10");
+    tc_type("D3", "=A2");               /* not in the range */
+    tc_calc();
+    memset(&how, 0, sizeof how);
+    how.keys = 1;
+    tc_range("A1:C3", &r);
+    before = tc_sum(tc_b, TC_VALUES);
+    CHECK_EQ(ca_sort(tc_doc, &r, &how), GE_OK);
+    tc_calc();
+    CHECK_STR(tc_val("A1"), "1");
+    CHECK_STR(tc_val("B1"), "a");
+    CHECK_STR(tc_src("C1"), "=A1*10");
+    CHECK_STR(tc_val("C1"), "10");
+    CHECK_STR(tc_val("C3"), "30");
+    CHECK_STR(tc_src("D3"), "=A2");
+    CHECK_EQ(doc_undo(tc_doc), GE_OK);
+    tc_calc();
+    CHECK_EQ(tc_sum(tc_b, TC_VALUES), before);
+    /* row 2 goes to row 1, and its formula looks one row up */
+    tc_type("C2", "=A1*10");
+    tc_calc();
+    before = tc_sum(tc_b, TC_VALUES);
+    CHECK_EQ(ca_sort(tc_doc, &r, &how), GE_FORMAT);
+    CHECK_EQ(tc_sum(tc_b, TC_VALUES), before);
+    /* one that stays where it is may */
+    how.down[0] = 1;
+    tc_type("A1", "9");
+    tc_type("A2", "5");
+    CHECK_EQ(ca_sort(tc_doc, &r, &how), GE_OK);
+    CHECK_STR(tc_src("C2"), "=A1*10");
+    tc_close();
+}
+
 int main(void)
 {
     CHECK_EQ(mem_init(260000UL, 160000UL, 0), GE_OK);
@@ -552,6 +603,7 @@ int main(void)
     GT_RUN(t_copies);
     GT_RUN(t_sheets);
     GT_RUN(t_formats);
+    GT_RUN(t_sort);
     GT_RUN(t_random);
     GT_RUN(t_recover);
     GT_RUN(t_nomem);

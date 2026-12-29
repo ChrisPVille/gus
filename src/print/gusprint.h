@@ -217,6 +217,17 @@ void pr_job_end(PrJob *j);
 int pr_print(const PrSource *src, const PrPage *page, const PrDriver *drv,
              IoWr *w, void *user, int flags, u16 *pages);
 
+/* ---- for modules that lay out pages themselves (Show) ----
+ * They call the functions of a driver in the order in which a job does: once
+ * begin_doc, for each page begin_page, text and rule, end_page, and end_doc.
+ * The PrOut is theirs, with state NULL at first; pr_drv_text wants what is on
+ * a page from the top to the bottom. */
+/* Prints the header (foot 0) or the footer of page number no; pages is the
+ * number of all, 0 if it is not known. */
+int pr_draw_parts(PrOut *o, int foot, u16 no, u16 pages);
+/* Frees what the driver keeps, also after an error. */
+void pr_out_free(PrOut *o);
+
 /* ---- page map for editors (WR-6, PR-7) ----
  * Runs the layout without output and reports where each printed line
  * starts, so that an editor can show the true line and page breaks.

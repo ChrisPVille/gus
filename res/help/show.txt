@@ -1,0 +1,95 @@
+@topic show Show
+Slides and presentations. A deck is written as an outline: a line for each title, bullets below it, notes for the speaker. Show makes the slides.
+
+  type       the title; Enter goes on with the bullets
+  Enter      the next bullet; on an empty one a level up, and then a new slide
+  Tab, Shift+Tab   a level lower or higher (Esc ; on a VT100)
+  Alt+I      new slide (Esc i)
+  Alt+U      notes for the speaker (Esc u)
+  F6         the slide as the audience sees it, and back (Esc |)
+  F9         the list of slides, and back (Esc %)
+  Alt+S      present (Esc s)
+
+Files, undo, versions, comments, find and spelling work as in [[write|Write]].
+
+THE SLIDE AND THE LIST
+
+Up and Down go to other slides, Enter goes into the text of the one shown. In the list Del deletes a slide. Move Up and Move Down in the Slides menu change the order; they work in every view.
+
+See also [[show.present|Presenting]], [[show.layouts|Layouts]], [[show.themes|Deck Setup]], [[show.print|Printing Slides]], [[show.export|Export and Import]], [[show.keys|Keys of Show]], [[show.batch|Show without a Screen]].
+
+@topic show.present Presenting
+Alt+S (Esc s) shows the slides on the whole screen, from the first one. Present from Here in the Slides menu begins with the slide you are at.
+
+  Space, Right, n    next step, then the next slide
+  Bksp, Left, p      a step back
+  PgDn, +            next slide
+  PgUp, -            slide before
+  Home, <            first slide
+  End, >             last slide
+  12 Enter           slide 12
+  b                  blank screen; any key shows the slide again
+  Esc, q             end
+
+A step is a bullet with all below it, a paragraph or a table row. Reveal Together in the Format menu lets the next one appear with it; on a title, the whole slide appears at once. A slide with more text than the screen holds scrolls.
+
+NOTES AND TIME ON A SECOND TERMINAL
+
+Start GUS on another terminal under the same name, open Show and choose Presenter View in the Slides menu. It shows the notes, the next slide and how long you have been speaking, up to a second later. Not on DOS.
+
+@topic show.layouts Layouts
+Layout... in the Slides menu sets how a slide is laid out:
+
+  Bullets       title and bullets
+  Title         the title in the middle, for the beginning and for parts
+  Two columns   Second Column in the Format menu says where the second one starts; else Show divides the text
+  Table         rows with Tab between the cells
+  Chart         room for an object
+  Quotation     and below it who said it
+  Code          lines as they are, never wrapped
+
+Every slide can hold every kind of text; the Format menu has them.
+
+@topic show.themes Deck Setup
+  Title         of the deck, at the foot of each slide
+  Theme         colours, titles in block letters, a line below the title:
+                classic, plain (no block letters), board, paper
+  Style sheet   fonts and sizes on paper, a .gss file; what it does not say is that of the theme
+  Slides appear step by step   or all at once
+
+@topic show.print Printing Slides
+  Slides        one on a page, paper across
+  Handouts      2, 4 or 6 on a page
+  Notes pages   a slide with its notes below it
+
+If a slide has too much text for its page, all below the title gets smaller. Paper and margins are those of Page Setup in the File menu. Plain text is for line printers: their slides are made of characters.
+
+@topic show.export Export and Import
+Export writes a file: PDF, PostScript, PCL and pages for a line printer have the same choices as Print. Markdown and plain text have the outline with the notes.
+
+Import makes a deck of a text of Write (.gw) or a Markdown file (.md). Headings become slides and bullets, long paragraphs notes. If the text has just one main heading, that is the title and the headings below it are the slides.
+
+New from Template... makes a new deck like another one. To make a template, save a deck with the extension .gt.
+
+@topic show.keys Keys of Show
+In the outline the keys of Write work as well: see [[write.keys|Keys of Write]].
+
+  Alt+S, Shift+F5   present
+  Alt+I          new slide
+  Alt+U          speaker notes
+  F6, Alt+|      slide or outline
+  F9, Alt+%      list or outline
+  Tab            a level lower
+  Shift+Tab      a level higher
+  F5, Alt+:      go to a slide
+
+On a VT100 press Esc, then the other key, instead of Alt.
+
+@topic show.batch Show without a Screen
+  gus show --export pdf -o talk.pdf talk.gs
+  gus show --export ps --pages handout4 talk.gs
+  gus show --export md talk.gs
+  gus show --export gs -o talk.gs report.md
+  gus show --print --pages notes talk.gs
+
+Pages are slides, handout2, handout4, handout6 or notes. gus show --help lists all options.

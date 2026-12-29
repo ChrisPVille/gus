@@ -10,6 +10,7 @@
  * beyond LINE_CAP bytes in a line. */
 #include "gss_int.h"
 #include "guscore.h"
+#include "gusmem.h"
 #include <string.h>
 
 #define LINE_CAP 512U
@@ -124,7 +125,7 @@ static u16 set_screen(GssScreen *c, char *value, int *prefix)
     static const char *const names[] = {
         "bold", "under", "dim", "upper", "center"
     };
-    char *next;
+    char *next, *p;
     i32 n;
     u16 bad = 0;
     int i;
@@ -145,6 +146,9 @@ static u16 set_screen(GssScreen *c, char *value, int *prefix)
         } else if (strncmp(value, "prefix=", 7) == 0) {
             c->flags &= (u8)~(GSS_S_NUMBER | GSS_S_ALPHA);
             gus_strlcpy(c->prefix, value + 7, sizeof c->prefix);
+            for (p = c->prefix; *p; p++)
+                if (*p == '~')
+                    *p = ' ';
             *prefix = 1;
         } else if (*value != '\0' && strcmp(value, "none") != 0) {
             bad++;
@@ -268,11 +272,13 @@ static int tag_ok(const char *s)
     return n > 0 && n < TXS_NAME_MAX;
 }
 
-/* The settings a style starts from. */
+/* The settings a style starts from: over defaults of the sheet's own, what it
+ * has. */
 static void start_style(const GssSheet *s, GssStyle *d, const char *tag,
                         const char *base, u16 *bad)
 {
     const GssStyle *from = base != NULL ? gss_find(s, base) : NULL;
+    const GssStyle *own = s->base != NULL ? gss_find(s, tag) : NULL;
     int id = gss_builtin(tag);
     size_t n = strlen(tag);
 
@@ -280,6 +286,8 @@ static void start_style(const GssSheet *s, GssStyle *d, const char *tag,
         ++*bad;
     if (from != NULL) {
         *d = *from;
+    } else if (own != NULL && own->defined) {
+        *d = *own;
     } else if (id >= 0) {
         gss_default(d, id);
     } else {
@@ -364,6 +372,48 @@ static int check_header(IoRd *r, u16 *bad)
     return GE_VERSION;
 }
 
+/* The lines after the header. */
+static int read_body(GssSheet *s, IoRd *r, u16 *bad)
+{
+    int rc = GE_OK;
+
+    while (rc == GE_OK && (rc = read_line(r, bad)) == GE_OK) {
+        if (line[0] == '@')
+            rc = read_style(s, line + 1, bad);
+        else if (line[0] != '%' && line[0] != '\0')
+            ++*bad;
+    }
+    return rc == GE_EOF ? io_rd_err(r) : rc;
+}
+
+/* Back to the defaults, which may be the sheet's own. */
+static int restart(GssSheet *s)
+{
+    IoRd r;
+    u16 bad = 0;
+    int rc;
+
+    gss_reset(s);
+    if (s->base == NULL)
+        return GE_OK;
+    io_rd_mem(&r, (const u8 *)s->base, (u16)strlen(s->base));
+    rc = check_header(&r, &bad);
+    return rc != GE_OK ? rc : read_body(s, &r, &bad);
+}
+
+int gss_set_defaults(GssSheet *s, const char *text)
+{
+    const u16 n = (u16)(strlen(text) + 1);
+    char *p = (char *)mem_palloc(n);
+
+    if (p == NULL)
+        return GE_NOMEM;
+    memcpy(p, text, n);
+    mem_pfree(s->base);
+    s->base = p;
+    return restart(s);
+}
+
 /* An error before the header is accepted leaves the sheet as it was; a
  * later one leaves the built-in defaults. */
 int gss_load(GssSheet *s, IoRd *r, u16 *unknown)
@@ -376,17 +426,11 @@ int gss_load(GssSheet *s, IoRd *r, u16 *unknown)
     rc = check_header(r, &bad);
     if (rc != GE_OK)
         return rc;
-    gss_reset(s);
-    while (rc == GE_OK && (rc = read_line(r, &bad)) == GE_OK) {
-        if (line[0] == '@')
-            rc = read_style(s, line + 1, &bad);
-        else if (line[0] != '%' && line[0] != '\0')
-            bad++;
-    }
-    if (rc == GE_EOF)
-        rc = io_rd_err(r);
+    rc = restart(s);
+    if (rc == GE_OK)
+        rc = read_body(s, r, &bad);
     if (rc != GE_OK)
-        gss_reset(s);
+        (void)restart(s);
     if (unknown != NULL)
         *unknown = bad;
     return rc;
@@ -444,7 +488,8 @@ int gss_load_for(GssSheet *s, const TxDoc *doc, const char *doc_path)
     const char *name = tx_prop_get(doc, "style");
     int rc = GE_NOTFOUND;
 
-    gss_reset(s);
+    if (restart(s) == GE_NOMEM)
+        return GE_NOMEM;
     if (name == NULL || *name == '\0')
         return GE_NOTFOUND;
     if (doc_path != NULL && *doc_path != '\0')

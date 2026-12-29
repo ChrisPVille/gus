@@ -1,0 +1,788 @@
+/* clcmd.c -- the commands of a window that do more than move: changing
+ * events, files, calendars. */
+#include "cal_int.h"
+#include "gusres.h"
+#include "tui_dlg.h"
+#include <string.h>
+
+#define USUAL 9                 /* hour of a new event if nothing says more */
+#define BUF 4096U
+
+/* ================= changes ================= */
+
+/* The calendar for new events: the first one that is shown and can be
+ * written. -1: none. */
+static int writable(const ClWin *w)
+{
+    int i;
+
+    for (i = 0; i < w->ncal; i++)
+        if (!(w->hidden >> i & 1) && !doc_read_only(w->cal[i]->doc))
+            return i;
+    return -1;
+}
+
+/* Says why something failed. */
+static int did(const ClCal *c, int rc)
+{
+    return rc == GE_CANCEL ? rc : rec_book_did(c->book, rc);
+}
+
+/* Runs the dialog on a draft. from: the calendar the event is in, or for a new
+ * one is proposed for. Returns the calendar chosen, or -1. */
+static int ask(ClWin *w, RecDraft *r, int from, int may_move, int once,
+               int fresh)
+{
+    ClEdit e;
+
+    memset(&e, 0, sizeof e);
+    e.cal = w->cal;
+    e.ncal = w->ncal;
+    e.to = (u8)from;
+    e.may_move = (u8)(may_move && w->ncal > 1);
+    e.once = (u8)once;
+    e.fresh = (u8)fresh;
+    e.draft = r;
+    e.map = &w->cal[from]->map;
+    return cl_edit_run(&e) == IDOK ? e.to : -1;
+}
+
+/* Copies the values of a draft into a new one for another calendar. */
+static int carry(const RecDraft *r, const ClMap *m, const ClCal *to,
+                 RecDraft **out)
+{
+    char *buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    int rc = buf != NULL ? rec_draft_new(out, to->set, REC_NONE) : GE_NOMEM;
+    int i;
+
+    for (i = 0; i < CF_COUNT && rc == GE_OK; i++) {
+        (void)rec_draft_get(r, m->f[i], buf, REC_TEXT_MAX + 1);
+        rc = rec_draft_set(*out, to->map.f[i], buf);
+    }
+    mem_pfree(buf);
+    return rc;
+}
+
+/* Puts a draft of calendar `from` into calendar `to` as a new event. */
+static int commit_to(ClWin *w, RecDraft *r, int from, int to, u32 *id)
+{
+    RecDraft *copy = NULL;
+    const int f = w->cal[from]->map.f[CF_UID];
+    char uid[80];
+    int rc;
+
+    if (rec_draft_get(r, f, NULL, 0) == 0) {
+        cl_new_uid(uid, sizeof uid);
+        (void)rec_draft_set(r, f, uid);
+    }
+    if (from == to)
+        return rec_draft_commit(w->cal[to]->doc, r, 0, id);
+    rc = carry(r, &w->cal[from]->map, w->cal[to], &copy);
+    if (rc == GE_OK)
+        rc = rec_draft_commit(w->cal[to]->doc, copy, 0, id);
+    rec_draft_free(copy);
+    return rc;
+}
+
+/* Shows an event after a change, on the date nearest to `day`. */
+static void show(ClWin *w, int cal, u32 id, i32 day)
+{
+    RecNo no = rec_find(w->cal[cal]->set, id);
+
+    if (no != REC_NONE && cl_nearest(w->cal[cal], no, day, &day))
+        cl_goto_event(w, cal, id, day);
+}
+
+void cl_new(ClWin *w, int hour)
+{
+    int cal = writable(w), to, rc;
+    RecDraft *r;
+    ClEvent e;
+    u32 id;
+
+    if (cal < 0) {
+        (void)did(w->cal[0], GE_PERM);
+        return;
+    }
+    rc = rec_draft_new(&r, w->cal[cal]->set, REC_NONE);
+    if (rc == GE_OK) {
+        memset(&e, 0, sizeof e);
+        e.day = e.last = w->day;
+        e.from = (i16)((hour < 0 ? USUAL : hour) * 60);
+        e.to = (i16)(e.from + 60);
+        rc = cl_put_times(r, &w->cal[cal]->map, &e);
+        to = rc == GE_OK ? ask(w, r, cal, 1, 0, 1) : -1;
+        if (to >= 0) {
+            rc = commit_to(w, r, cal, to, &id);
+            if (rc == GE_OK)
+                show(w, to, id, w->day);
+        }
+        rec_draft_free(r);
+    }
+    (void)did(w->cal[cal], rc);
+}
+
+int cl_skip_add(ClCal *c, u32 id, i32 day, int flags)
+{
+    RecNo no = rec_find(c->set, id);
+    char *buf;
+    u16 n;
+    u8 mask;
+    int rc;
+
+    if (no == REC_NONE)
+        return GE_NOTFOUND;
+    cl_skips(c, no, day, 1, &mask);
+    if (mask)
+        return GE_OK;
+    buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    if (buf == NULL)
+        return GE_NOMEM;
+    n = rec_get(c->set, no, c->map.f[CF_SKIP], buf, REC_TEXT_MAX + 1);
+    rc = n + 12U > REC_TEXT_MAX ? GE_TOOBIG : GE_OK;
+    if (rc == GE_OK) {
+        if (n > 0)
+            buf[n++] = ',';
+        gus_date_text(buf + n, day);
+        rc = rec_set(c->doc, id, c->map.f[CF_SKIP], buf, flags);
+    }
+    mem_pfree(buf);
+    return rc;
+}
+
+/* The next event after `no` that replaces a date of event `id`. */
+static RecNo next_part(const ClCal *c, RecNo no, u32 id)
+{
+    i32 v;
+
+    while ((no = rec_next(c->set, no)) != REC_NONE)
+        if ((!c->ready || (cl_flags(c, no) & CLX_PART)) &&
+            rec_get_num(c->set, no, c->map.f[CF_SERIES], &v) && (u32)v == id)
+            break;
+    return no;
+}
+
+int cl_delete_all(ClCal *c, u32 id)
+{
+    int rc = rec_delete(c->doc, id, 0);
+    RecNo no;
+
+    while (rc == GE_OK && (no = next_part(c, REC_NONE, id)) != REC_NONE)
+        rc = rec_delete(c->doc, rec_id(c->set, no), DOC_JOIN);
+    return rc;
+}
+
+/* The series begins `by` days later: so do the dates left out and what
+ * takes the place of some. */
+static int shift(ClCal *c, u32 id, i32 by)
+{
+    RecNo no = rec_find(c->set, id);
+    char *buf = (char *)mem_palloc(REC_TEXT_MAX + 1), *p;
+    int f = c->map.f[CF_INSTEAD], rc = GE_OK;
+    char next;
+    i32 day;
+
+    if (buf == NULL)
+        return GE_NOMEM;
+    if (rec_get(c->set, no, c->map.f[CF_SKIP], buf, REC_TEXT_MAX + 1) > 0) {
+        for (p = buf; strlen(p) >= 10; p += 10 + (p[10] != 0))
+            if (gus_date_read(p, &day) == 10) {
+                next = p[10];
+                gus_date_text(p, day + by);
+                p[10] = next;
+            }
+        rc = rec_set(c->doc, id, c->map.f[CF_SKIP], buf, DOC_JOIN);
+    }
+    mem_pfree(buf);
+    for (no = REC_NONE; rc == GE_OK &&
+         (no = next_part(c, no, id)) != REC_NONE; )
+        if (rec_get_num(c->set, no, f, &day))
+            rc = rec_set_num(c->doc, rec_id(c->set, no), f, day + by,
+                             DOC_JOIN);
+    return rc;
+}
+
+/* Asks whether one date is meant or all. 0: cancelled, 1: one, 2: all. */
+static int one_or_all(u16 title, i32 day)
+{
+    const char *item[2];
+    char head[40], one[60], all[60], date[30];
+
+    cl_long_date(day, date, sizeof date);
+    gus_strlcpy(head, tui_str(title), sizeof head);
+    gus_fmt(one, sizeof one, tui_str(STR_CL_ONLY_THIS), date);
+    gus_strlcpy(all, tui_str(STR_CL_ALL_DATES), sizeof all);
+    item[0] = one;
+    item[1] = all;
+    return tui_pick(head, item, 2, 0) + 1;
+}
+
+/* One date of a repeating event becomes an event of its own. */
+static int edit_one(ClWin *w, int cal, RecNo no, i32 day)
+{
+    ClCal *c = w->cal[cal];
+    u32 id = rec_id(c->set, no), part;
+    RecDraft *r;
+    char buf[12];
+    ClEvent e;
+    int rc = rec_draft_new(&r, c->set, no);
+
+    if (rc != GE_OK)
+        return rc;
+    rec_draft_as_new(r);
+    (void)cl_event(c, no, &e);
+    e.last += day - e.day;
+    e.day = day;
+    rc = cl_put_times(r, &c->map, &e);
+    (void)rec_draft_set(r, c->map.f[CF_REPEAT], "");
+    (void)rec_draft_set(r, c->map.f[CF_SKIP], "");
+    (void)rec_draft_set(r, c->map.f[CF_UID], "");
+    gus_utoa(id, buf);
+    if (rc == GE_OK)
+        rc = rec_draft_set(r, c->map.f[CF_SERIES], buf);
+    gus_date_text(buf, day);
+    if (rc == GE_OK)
+        rc = rec_draft_set(r, c->map.f[CF_INSTEAD], buf);
+    if (rc == GE_OK && ask(w, r, cal, 0, 1, 0) >= 0) {
+        rc = rec_draft_commit(c->doc, r, 0, &part);
+        if (rc == GE_OK)
+            rc = cl_skip_add(c, id, day, DOC_JOIN);
+        if (rc == GE_OK)
+            show(w, cal, part, day);
+    }
+    rec_draft_free(r);
+    return rc;
+}
+
+/* Edits an event as a whole. */
+static int edit_all(ClWin *w, int cal, RecNo no, i32 day)
+{
+    ClCal *c = w->cal[cal];
+    u32 id = rec_id(c->set, no), other;
+    RecDraft *r;
+    ClEvent e, now;
+    int rc = rec_draft_new(&r, c->set, no), to;
+
+    if (rc != GE_OK)
+        return rc;
+    (void)cl_event(c, no, &e);
+    /* Those that replace dates of it have its number: it has to stay. */
+    to = ask(w, r, cal, e.series == 0 &&
+             next_part(c, REC_NONE, id) == REC_NONE, e.series != 0, 0);
+    if (to >= 0 && to != cal) {
+        rc = commit_to(w, r, cal, to, &other);
+        if (rc == GE_OK)
+            rc = rec_delete(c->doc, id, 0);
+        if (rc == GE_OK)
+            show(w, to, other, day);
+    } else if (to >= 0) {
+        rc = rec_draft_commit(c->doc, r, 0, NULL);
+        no = rec_find(c->set, id);
+        if (rc == GE_OK && no != REC_NONE && cl_event(c, no, &now)) {
+            if (e.rule && now.rule && now.day != e.day)
+                rc = shift(c, id, now.day - e.day);
+            show(w, cal, id, now.rule ? day : now.day);
+        }
+    }
+    rec_draft_free(r);
+    return rc;
+}
+
+/* What the commands on an event need. Returns 0 if there is none, or its
+ * calendar cannot be written. */
+static int take(ClWin *w, ClItem *t)
+{
+    const ClItem *p = cl_chosen(w);
+
+    if (p == NULL) {
+        if (w->g.n == 0 || w->view != CL_MONTH)
+            scr_bell();
+        return 0;
+    }
+    *t = *p;
+    if (doc_read_only(w->cal[t->cal]->doc)) {
+        (void)did(w->cal[t->cal], GE_PERM);
+        return 0;
+    }
+    return 1;
+}
+
+static void edit(ClWin *w)
+{
+    ClItem t;
+    int what = 2;
+
+    if (!take(w, &t))
+        return;
+    if (t.flags & CLI_REP)
+        what = one_or_all(STR_CL_EDIT_TITLE, t.day);
+    if (what > 0)
+        (void)did(w->cal[t.cal], what == 1
+                  ? edit_one(w, t.cal, t.no, t.day)
+                  : edit_all(w, t.cal, t.no, t.day));
+}
+
+/* Enter: opens the day, or the event, or begins one in an empty hour. */
+static void open_it(ClWin *w)
+{
+    cl_finish(w);
+    if (w->view == CL_MONTH || (w->view == CL_WEEK && w->pick < 0))
+        cl_view(w, CL_DAY);
+    else if (w->view == CL_DAY && cl_marked(w) == NULL)
+        cl_new(w, w->cur < w->nrows ? (int)w->row[w->cur].hour : -1);
+    else
+        edit(w);
+}
+
+static void remove_event(ClWin *w)
+{
+    char name[50], key[12];
+    ClItem t;
+    ClCal *c;
+    int what = 2, rc;
+
+    if (!take(w, &t))
+        return;
+    c = w->cal[t.cal];
+    if (t.flags & CLI_REP)
+        what = one_or_all(STR_CL_DELETE_TITLE, t.day);
+    if (what == 0)
+        return;
+    if (cl_get(c, t.no, CF_TITLE, name, sizeof name) == 0)
+        gus_strlcpy(name, tui_str(STR_CL_NO_TITLE), sizeof name);
+    doc_undo_break(c->doc);
+    rc = what == 1 ? cl_skip_add(c, rec_id(c->set, t.no), t.day, 0)
+        : cl_delete_all(c, rec_id(c->set, t.no));
+    if (did(c, rc) != GE_OK)
+        return;
+    tui_key_label(CMD_EDIT_UNDO, KC_CAL, key, sizeof key);
+    tui_status_msgf(tui_str(STR_CL_DELETED), name, key);
+}
+
+/* A copy on the same date, without what ties the event to others. */
+static void duplicate(ClWin *w)
+{
+    static const u8 drop[] = { CF_SKIP, CF_SERIES, CF_INSTEAD, CF_UID };
+    RecDraft *r;
+    ClItem t;
+    ClEvent e;
+    ClCal *c;
+    u32 id;
+    int rc, to;
+    u16 i;
+
+    if (!take(w, &t))
+        return;
+    c = w->cal[t.cal];
+    rc = rec_draft_new(&r, c->set, t.no);
+    if (rc == GE_OK) {
+        rec_draft_as_new(r);
+        for (i = 0; i < sizeof drop; i++)
+            (void)rec_draft_set(r, c->map.f[drop[i]], "");
+        (void)cl_event(c, t.no, &e);
+        e.last += t.day - e.day;
+        e.day = t.day;
+        rc = cl_put_times(r, &c->map, &e);
+        to = rc == GE_OK ? ask(w, r, t.cal, 1, 0, 1) : -1;
+        if (to >= 0) {
+            rc = commit_to(w, r, t.cal, to, &id);
+            if (rc == GE_OK)
+                show(w, to, id, t.day);
+        }
+        rec_draft_free(r);
+    }
+    (void)did(c, rc);
+}
+
+static void notes(ClWin *w)
+{
+    char *text, head[40];
+    ClItem t;
+    ClCal *c;
+    int rc = GE_OK;
+
+    if (!take(w, &t))
+        return;
+    c = w->cal[t.cal];
+    text = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    if (text == NULL) {
+        rc = GE_NOMEM;
+    } else {
+        rec_get(c->set, t.no, c->map.f[CF_NOTE], text, REC_TEXT_MAX + 1);
+        gus_strlcpy(head, tui_str(STR_CL_NOTES), sizeof head);
+        if (rec_memo_edit(head, text, REC_TEXT_MAX + 1) == IDOK)
+            rc = rec_set(c->doc, rec_id(c->set, t.no), c->map.f[CF_NOTE],
+                         text, 0);
+    }
+    mem_pfree(text);
+    (void)did(c, rc);
+}
+
+/* ================= going somewhere ================= */
+
+static void go_to(ClWin *w, const TuiArg *arg)
+{
+    i32 day = w->day;
+
+    if (arg != NULL && arg->str != NULL) {
+        if (!cl_typed(REC_T_DATE, arg->str, &day)) {
+            tui_msgbox(tui_str(STR_CL_TITLE), tui_str(STR_CL_BAD_DATE),
+                       TUI_MB_OK);
+            return;
+        }
+    } else if (!tui_date_pick(NULL, &day)) {
+        return;
+    }
+    cl_go(w, day);
+}
+
+static void find(ClWin *w, const TuiArg *arg)
+{
+    char title[40];
+    int cal;
+    u32 id;
+    i32 day;
+
+    gus_strlcpy(title, tui_str(STR_CL_FIND), sizeof title);
+    if (cl_find_run(title, arg != NULL && arg->str != NULL ? arg->str : "",
+                    w->cal, w->ncal, w->hidden, &cal, &id, &day))
+        cl_goto_event(w, cal, id, day);
+}
+
+/* ================= files ================= */
+
+int cl_format(const char *ext)
+{
+    return gus_stricmp(ext, "ics") == 0 ? CL_F_ICS
+        : gus_stricmp(ext, "csv") == 0 ? CL_F_CSV
+        : rec_print_driver(ext) != NULL ? CL_F_PAGES : CL_F_NONE;
+}
+
+static int show_step(void *ctx, u16 added)
+{
+    (void)ctx;
+    /* The end is not known: the bar fills again and again. */
+    return (added & 15) == 0 ? tui_progress_update((u16)(added % 1000))
+        : GE_OK;
+}
+
+int cl_import_file(ClCal *c, OsFile f, int fmt, int ui, ClImport *res)
+{
+    u8 *buf = (u8 *)mem_palloc(BUF);
+    RecStepFn step = ui ? show_step : (RecStepFn)0;
+    IoRd r;
+    int rc;
+
+    memset(res, 0, sizeof *res);
+    if (buf == NULL)
+        return GE_NOMEM;
+    io_rd_file(&r, f, buf, BUF);
+    if (ui)
+        tui_progress_begin(tui_str(STR_CL_IMPORT), tui_str(STR_CL_IMPORTING));
+    while (cl_index_slice(c, 1000))
+        ;
+    doc_undo_break(c->doc);
+    rc = fmt == CL_F_CSV
+        ? rec_csv_read(c->doc, &r, &res->added, &res->odd, step, NULL)
+        : cl_ical_read(c, &r, res, step, NULL);
+    if (ui)
+        tui_progress_end();
+    mem_pfree(buf);
+    return rc;
+}
+
+int cl_export_file(ClCal *c, OsFile f, int fmt)
+{
+    u8 *buf = (u8 *)mem_palloc(BUF);
+    RecView *v;
+    IoWr w;
+    int rc;
+
+    if (buf == NULL)
+        return GE_NOMEM;
+    io_wr_file(&w, f, buf, BUF);
+    if (fmt == CL_F_ICS) {
+        rc = cl_ical_write(c, &w);
+    } else {
+        rc = rec_view_new(&v, c->set, NULL);
+        if (rc == GE_OK) {
+            rec_view_finish(v);
+            rc = rec_csv_write(v, &w, os_names_83());
+            rec_view_free(v);
+        }
+    }
+    if (rc == GE_OK)
+        rc = io_flush(&w);
+    mem_pfree(buf);
+    return rc;
+}
+
+/* Lets the user choose one of the calendars; -1: cancelled. */
+static int choose_cal(const ClWin *w, u16 title, int writing)
+{
+    const char *item[CL_CALS];
+    char name[CL_CALS][32], head[40];
+    u8 which[CL_CALS];
+    int i, n = 0;
+
+    for (i = 0; i < w->ncal; i++) {
+        if (writing && doc_read_only(w->cal[i]->doc))
+            continue;
+        gus_fmt(name[n], sizeof name[n], "%s %s", w->cal[i]->mark,
+                w->cal[i]->title);
+        item[n] = name[n];
+        which[n++] = (u8)i;
+    }
+    if (n == 0) {
+        (void)did(w->cal[0], GE_PERM);
+        return -1;
+    }
+    gus_strlcpy(head, tui_str(title), sizeof head);
+    i = n == 1 ? 0 : tui_pick(head, item, n, 0);
+    return i < 0 ? -1 : (int)which[i];
+}
+
+static void import_from(ClWin *w, const char *path)
+{
+    int cal = choose_cal(w, STR_CL_IMPORT_TO, 1), fmt, rc;
+    ClImport res;
+    OsFile f;
+
+    if (cal < 0)
+        return;
+    memset(&res, 0, sizeof res);
+    fmt = cl_format(os_path_ext(path));
+    f = os_open(path, OS_RD);
+    if (f < 0) {
+        rc = (int)f;
+    } else {
+        rc = fmt == CL_F_ICS || fmt == CL_F_CSV
+            ? cl_import_file(w->cal[cal], f, fmt, 1, &res) : GE_UNSUPPORTED;
+        os_close(f);
+    }
+    if (rc != GE_OK && rc != GE_CANCEL)
+        tui_error(tui_str(STR_CL_CANNOT_IMPORT), rc);
+    else if (res.odd > 0)
+        tui_status_msgf(tui_str(fmt == CL_F_CSV ? STR_CL_IMPORTED_CSV
+                                : STR_CL_IMPORTED_BUT),
+                        (unsigned)(res.added + res.changed),
+                        (unsigned)res.odd);
+    else
+        tui_status_msgf(tui_str(STR_CL_IMPORTED), (unsigned)res.added,
+                        (unsigned)res.changed);
+}
+
+void cl_ask_import(ClWin *w, const char *path)
+{
+    if (tui_msgboxf(tui_str(STR_CL_IMPORT), TUI_MB_YESNO,
+                    tui_str(STR_CL_ASK_IMPORT), os_path_base(path)) == IDYES)
+        import_from(w, path);
+}
+
+static void import(ClWin *w)
+{
+    static char path[GUS_PATH_MAX];
+
+    if (path[0] == 0)
+        gus_strlcpy(path, app_setting("home.dir", "."), sizeof path);
+    if (tui_file_dialog(tui_str(STR_CL_IMPORT), path, sizeof path, "ics;csv",
+                        TUI_FD_OPEN) == IDOK)
+        import_from(w, path);
+}
+
+static void export(ClWin *w)
+{
+    static char path[GUS_PATH_MAX];
+    int cal = choose_cal(w, STR_CL_EXPORT, 0), fmt, rc, rc2;
+    OsFile f;
+
+    if (cal < 0)
+        return;
+    if (path[0] == 0)
+        (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+                           tui_str(STR_CL_EXPORT_NAME));
+    if (tui_file_dialog(tui_str(STR_CL_EXPORT), path, sizeof path, "ics;csv",
+                        TUI_FD_SAVE) != IDOK)
+        return;
+    fmt = cl_format(os_path_ext(path));
+    if (fmt != CL_F_ICS && fmt != CL_F_CSV) {
+        tui_msgbox(tui_str(STR_CL_EXPORT), tui_str(STR_CL_FORMATS),
+                   TUI_MB_OK);
+        return;
+    }
+    f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
+    rc = (int)f;
+    if (f >= 0) {
+        rc = cl_export_file(w->cal[cal], f, fmt);
+        rc2 = os_close(f);
+        if (rc == GE_OK)
+            rc = rc2;
+        if (rc != GE_OK)
+            os_remove(path);
+    }
+    if (rc == GE_OK)
+        tui_status_msgf(tui_str(STR_CL_EXPORTED),
+                        (unsigned)rec_count(w->cal[cal]->set),
+                        os_path_base(path));
+    else
+        tui_error(tui_str(STR_CL_CANNOT_EXPORT), rc);
+}
+
+static void save(ClWin *w)
+{
+    int i;
+
+    for (i = 0; i < w->ncal; i++)
+        if (doc_modified(w->cal[i]->doc) &&
+            rec_book_save(w->cal[i]->book) != GE_OK)
+            break;
+    w->due = 1;
+}
+
+/* Another window on the same calendars. */
+static void new_window(const ClWin *w)
+{
+    int i;
+
+    for (i = 0; i < w->ncal; i++)
+        w->cal[i]->uses++;
+    (void)cl_window(w->cal, w->ncal, w->own);
+}
+
+/* ================= commands ================= */
+
+int cl_command(ClWin *w, u16 cmd, const TuiArg *arg)
+{
+    switch (cmd) {
+    case CMD_CAL_EDIT:
+        open_it(w);
+        break;
+    case CMD_CAL_NEW:
+        cl_finish(w);
+        cl_new(w, w->view == CL_DAY && w->cur < w->nrows &&
+               w->row[w->cur].hour < CL_NOHOUR
+               ? (int)w->row[w->cur].hour : -1);
+        break;
+    case CMD_CAL_DELETE:
+        remove_event(w);
+        break;
+    case CMD_CAL_DUPLICATE:
+        duplicate(w);
+        break;
+    case CMD_CAL_NOTES:
+        notes(w);
+        break;
+    case CMD_CAL_DAY:
+    case CMD_CAL_WEEK:
+    case CMD_CAL_MONTH:
+    case CMD_CAL_AGENDA:
+        cl_view(w, cmd == CMD_CAL_DAY ? CL_DAY : cmd == CMD_CAL_WEEK
+                ? CL_WEEK : cmd == CMD_CAL_MONTH ? CL_MONTH : CL_AGENDA);
+        break;
+    case CMD_CAL_TODAY:
+        w->today = tui_today();
+        cl_go(w, w->today);
+        break;
+    case CMD_CAL_GOTO:
+        go_to(w, arg);
+        break;
+    case CMD_CAL_FIND:
+        find(w, arg);
+        break;
+    case CMD_CAL_NEXT:
+    case CMD_CAL_PREV:
+        cl_turn(w, cmd == CMD_CAL_NEXT ? 1 : -1);
+        break;
+    case CMD_CAL_CALENDARS:
+        cl_cals_run(w);
+        break;
+    case CMD_CAL_IMPORT:
+        import(w);
+        break;
+    case CMD_CAL_EXPORT:
+        export(w);
+        break;
+    case CMD_FILE_SAVE:
+        save(w);
+        break;
+    case CMD_FILE_CLOSE:
+        tui_win_close(w->win);
+        break;
+    case CMD_FILE_PRINT:
+        cl_print_dialog(w);
+        break;
+    case CMD_EDIT_UNDO:
+    case CMD_EDIT_REDO:
+        rec_book_undo(w->cal[w->last]->book, cmd == CMD_EDIT_REDO);
+        break;
+    case CMD_VIEW_NEWWINDOW:
+        new_window(w);
+        break;
+    default:
+        return GE_UNSUPPORTED;
+    }
+    return GE_OK;
+}
+
+u8 cl_state(const ClWin *w, u16 cmd)
+{
+    const Doc *d = w->cal[w->last]->doc;
+    int on = 1, i, view = -1;
+
+    switch (cmd) {
+    case CMD_CAL_DAY:
+        view = CL_DAY;
+        break;
+    case CMD_CAL_WEEK:
+        view = CL_WEEK;
+        break;
+    case CMD_CAL_MONTH:
+        view = CL_MONTH;
+        break;
+    case CMD_CAL_AGENDA:
+        view = CL_AGENDA;
+        break;
+    case CMD_CAL_NEW:
+    case CMD_CAL_IMPORT:
+        on = writable(w) >= 0;
+        break;
+    case CMD_FILE_SAVE:
+        for (on = i = 0; i < w->ncal; i++)
+            on |= doc_modified(w->cal[i]->doc) &&
+                !doc_read_only(w->cal[i]->doc);
+        break;
+    case CMD_EDIT_UNDO:
+        on = doc_can_undo(d);
+        break;
+    case CMD_EDIT_REDO:
+        on = doc_can_redo(d);
+        break;
+    case CMD_CAL_EDIT:
+    case CMD_CAL_DELETE:
+    case CMD_CAL_DUPLICATE:
+    case CMD_CAL_NOTES:
+    case CMD_CAL_TODAY:
+    case CMD_CAL_GOTO:
+    case CMD_CAL_FIND:
+    case CMD_CAL_NEXT:
+    case CMD_CAL_PREV:
+    case CMD_CAL_CALENDARS:
+    case CMD_CAL_EXPORT:
+    case CMD_FILE_CLOSE:
+    case CMD_FILE_PRINT:
+    case CMD_VIEW_NEWWINDOW:
+    case CMD_EDIT_UP:
+    case CMD_EDIT_DOWN:
+    case CMD_EDIT_LEFT:
+    case CMD_EDIT_RIGHT:
+    case CMD_EDIT_PAGEUP:
+    case CMD_EDIT_PAGEDOWN:
+    case CMD_EDIT_TOP:
+    case CMD_EDIT_BOTTOM:
+        break;
+    default:
+        return TUI_CS_UNKNOWN;
+    }
+    return (u8)((on ? TUI_CS_ENABLED : 0) |
+                (view == (int)w->view ? TUI_CS_CHECKED : 0));
+}

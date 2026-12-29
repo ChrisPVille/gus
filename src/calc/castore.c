@@ -1,7 +1,15 @@
 /* castore.c -- the cells of one sheet. See castore.h. */
 #include "castore.h"
 #include "guscore.h"
+#include "gustui.h"
 #include <string.h>
+
+/* Recalculating, painting and sorting go through here for every cell. The
+ * options left out keep more in registers than the 68010 has. */
+#if defined(__GNUC__) && defined(__m68k__)
+#pragma GCC optimize ("O2", "no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
+                      "no-tree-reassoc")
+#endif
 
 typedef struct CaDir {
     u32 first;                  /* no key in the block is lower */
@@ -44,6 +52,9 @@ void ca_st_free(CaStore *s)
 
 /* ---- looking up ---- */
 
+/* s->h, lo and hi are no longer right. */
+#define forget(s) ((s)->hi = 0)
+
 /* The block a key belongs into: the last one that does not begin after it,
  * or the first. */
 static u16 block_of(CaStore *s, const CaDir *d, u32 key)
@@ -53,6 +64,12 @@ static u16 block_of(CaStore *s, const CaDir *d, u32 key)
     if (lo < s->n && d[lo].first <= key &&
         (lo + 1U == s->n || d[lo + 1].first > key))
         return lo;
+    lo++;                               /* often it is the next one */
+    if (lo < s->n && d[lo].first <= key &&
+        (lo + 1U == s->n || d[lo + 1].first > key)) {
+        forget(s);
+        return s->last = lo;
+    }
     lo = 0;
     hi = s->n;
     while (hi - lo > 1) {
@@ -62,6 +79,7 @@ static u16 block_of(CaStore *s, const CaDir *d, u32 key)
         else
             hi = mid;
     }
+    forget(s);
     s->last = lo;
     return lo;
 }
@@ -86,45 +104,83 @@ static u16 entry_of(const CaBlk *b, u16 lo, u32 key)
     return (u16)(e - b->e);
 }
 
-/* The same for the whole block; often it is the entry of the last time, the
- * one after it, or as far away as that was from the one before. */
+#define NEAR 6                  /* entries looked at before searching */
+
+/* The same for the whole block; often it is close to the entry of the last
+ * time, or as far away as that was from the one before. */
 static u16 entry_near(CaStore *s, const CaBlk *b, u32 key)
 {
     const CaEnt *e;
-    u16 i = s->hit;
+    u16 i = s->hit, was = i, k;
 
     if (i < b->n) {
         e = &b->e[i];
         if (e->key < key) {
-            i++;
-            if (i == b->n || e[1].key >= key)
-                return s->hit = i;
-            i = (u16)(i - 1 + s->step);
-            if (s->step && i < b->n && b->e[i].key >= key &&
+            for (k = NEAR; k > 0; k--) {
+                e++;
+                i++;
+                if (i == b->n || e->key >= key)
+                    return s->hit = i;
+            }
+            i = (u16)(was + s->step);
+            if (i > was && i < b->n && b->e[i].key >= key &&
                 b->e[i - 1].key < key)
-                return i;               /* next() sets hit and step */
-        } else if (i == 0 || e[-1].key < key) {
-            return i;
+                return s->hit = i;
+        } else {
+            for (k = NEAR; k > 0; k--) {
+                if (i == 0 || e[-1].key < key)
+                    return s->hit = i;
+                e--;
+                i--;
+            }
         }
     }
-    return s->hit = entry_of(b, 0, key);
+    i = entry_of(b, 0, key);
+    if (i > was)
+        s->step = (u16)(i - was);
+    return s->hit = i;
+}
+
+/* Notes which keys block number i has, so that the next look-up does without
+ * the directory. Whoever changes the directory calls forget(). */
+static MemH note(CaStore *s, const CaDir *d, u16 i)
+{
+    s->last = i;
+    s->lo = d[i].first;
+    s->hi = i + 1U < s->n ? d[i + 1].first : 0xFFFFFFFFUL;
+    return s->h = d[i].h;
+}
+
+#define NOTED(s, key) ((key) >= (s)->lo && (key) < (s)->hi)
+
+/* The block for a key, which is s->last then. */
+static MemH block_for(CaStore *s, u32 key)
+{
+    const CaDir *d = mem_lock(s->dir);
+    MemH h = note(s, d, block_of(s, d, key));
+
+    mem_unlock(s->dir);
+    return h;
 }
 
 /* Finds a cell. Returns its block, locked as *h, and its number, or NULL. */
 static CaBlk *find(CaStore *s, u16 row, u16 col, MemH *h, u16 *at)
 {
     u32 key = KEY(row, col);
-    CaDir *d;
     CaBlk *b;
     u16 i;
 
-    if (s->n == 0)
-        return NULL;
-    d = mem_lock(s->dir);
-    *h = d[block_of(s, d, key)].h;
-    mem_unlock(s->dir);
+    if (NOTED(s, key)) {
+        *h = s->h;
+    } else {
+        if (s->n == 0)
+            return NULL;
+        *h = block_for(s, key);
+    }
     b = mem_lock(*h);
-    i = entry_near(s, b, key);
+    i = s->hit;
+    if (i >= b->n || (b->e[i].key ^ key) >= 256)
+        i = entry_near(s, b, key);
     if (i < b->n && (b->e[i].key ^ key) < 256) {
         *at = i;
         return b;
@@ -195,6 +251,42 @@ int ca_st_value(CaStore *s, u16 row, u16 col, CaCell *c)
     return read_cell(s, row, col, c, 0);
 }
 
+int ca_st_get(CaStore *s, u16 row, u16 col, FmVal *v)
+{
+    MemH h;
+    u16 i;
+    const CaBlk *b = find(s, row, col, &h, &i);
+    const CaEnt *e;
+
+    if (!b) {
+        v->type = FMV_EMPTY;
+        return FM_CLEAN;
+    }
+    e = &b->e[i];
+    get_value(b, e, v);
+    i = (u16)e->key;
+    mem_unlock(h);
+    return (i & CE_STATE) >> CE_STATE_AT;
+}
+
+u16 ca_st_formula(CaStore *s, u16 row, u16 col, u8 *buf)
+{
+    MemH h;
+    u16 i, n = 0;
+    const CaBlk *b = find(s, row, col, &h, &i);
+    const u8 *var;
+
+    if (!b)
+        return 0;
+    if (b->e[i].key & CE_FORMULA) {
+        var = (const u8 *)b + b->e[i].var;
+        n = gus_get16(var);
+        memcpy(buf, var + VAR, n);
+    }
+    mem_unlock(h);
+    return n;
+}
+
 /* ---- changing blocks ---- */
 
 /* Bytes of an entry's variable part. */
@@ -231,6 +323,7 @@ static int new_block(CaStore *s, u16 i)
     h = mem_alloc(CA_BLOCK);
     if (!h)
         return GE_NOMEM;
+    forget(s);
     b = mem_lock(h);
     b->n = b->waste = 0;
     b->low = CA_BLOCK;
@@ -249,6 +342,7 @@ static void drop_block(CaStore *s, u16 i)
 {
     CaDir *d = mem_lock(s->dir);
 
+    forget(s);
     mem_free(d[i].h);
     s->n--;
     memmove(d + i, d + i + 1, (u16)((s->n - i) * sizeof(CaDir)));
@@ -290,6 +384,7 @@ static int rewrite(CaStore *s, u16 i, int half)
             drop_block(s, (u16)(i + 1));
         return GE_NOMEM;
     }
+    forget(s);
     d = mem_lock(s->dir);
     from = d[i].h;
     b = mem_lock(from);
@@ -340,6 +435,7 @@ static int make_room(CaStore *s, u32 key, u16 need, u16 *at)
             d = mem_lock(s->dir);
             d[0].first = key;
             mem_unlock(s->dir);
+            forget(s);
         }
         return rc;
     }
@@ -366,6 +462,7 @@ static int make_room(CaStore *s, u32 key, u16 need, u16 *at)
             d = mem_lock(s->dir);
             d[i].first = key;
             mem_unlock(s->dir);
+            forget(s);
             s->last = *at = i;
             return GE_OK;
         } else {
@@ -503,8 +600,10 @@ int ca_st_write(CaStore *s, u16 row, u16 col, const CaCell *c)
     d = mem_lock(s->dir);
     h = d[at].h;
     d[at].cols |= BIT(col);
-    if (key < d[at].first)
+    if (key < d[at].first) {
         d[at].first = key;
+        forget(s);
+    }
     if (!old)
         d[at].n++;
     mem_unlock(s->dir);
@@ -551,6 +650,23 @@ void ca_walk_begin(CaWalk *w, CaStore *s)
     w->s = s;
 }
 
+void ca_walk_at(CaWalk *w, CaStore *s, u16 row, u16 col)
+{
+    const u32 key = KEY(row, col);
+    u16 i;
+
+    ca_walk_begin(w, s);
+    if (s->n == 0)
+        return;
+    w->h = NOTED(s, key) ? s->h : block_for(s, key);
+    w->di = (u16)(s->last + 1);
+    w->b = mem_lock(w->h);
+    i = entry_near(s, w->b, key);
+    s->hit = i;
+    w->e = &w->b->e[i];
+    w->left = (u16)(w->b->n - i);
+}
+
 void ca_walk_end(CaWalk *w)
 {
     if (w->h)
@@ -559,11 +675,27 @@ void ca_walk_end(CaWalk *w)
     w->left = 0;
 }
 
+/* The cell of an entry; its text and its code are where they lie. */
+static void cell_there(const CaBlk *b, const CaEnt *e, CaCell *c)
+{
+    const u8 *p;
+
+    get_value(b, e, &c->v);
+    c->flags = (u8)(FLAGS(e->key) & ~TYPE);
+    c->look = e->look;
+    c->clen = 0;
+    c->code = NULL;
+    if (e->var) {
+        p = (const u8 *)b + e->var;
+        c->clen = gus_get16(p);
+        c->code = p + VAR;
+    }
+}
+
 int ca_walk(CaWalk *w, u16 *row, u16 *col, CaCell *c)
 {
     const CaEnt *e;
     const CaDir *d;
-    const u8 *p;
 
     while (w->left == 0) {
         ca_walk_end(w);
@@ -580,16 +712,7 @@ int ca_walk(CaWalk *w, u16 *row, u16 *col, CaCell *c)
     w->left--;
     *row = ROW(e->key);
     *col = COL(e->key);
-    get_value(w->b, e, &c->v);
-    c->flags = (u8)(FLAGS(e->key) & ~TYPE);
-    c->look = e->look;
-    c->clen = 0;
-    c->code = NULL;
-    if (e->var) {
-        p = (const u8 *)w->b + e->var;
-        c->clen = gus_get16(p);
-        c->code = p + VAR;
-    }
+    cell_there(w->b, e, c);
     return 1;
 }
 
@@ -691,6 +814,17 @@ int ca_st_result(CaStore *s, u16 row, u16 col, const FmVal *v)
     tlen = (u16)(v->type == FMV_TEXT ? v->len : 0);
     if (e->var && tlen <= var[2]) {     /* nearly always: 0 <= 0 */
         was = var[2];
+        if ((e->key & TYPE) == v->type && tlen == was &&
+            (v->type == FMV_INT ? e->n.hi == (u32)v->u.i
+             : v->type == FMV_NUM ? e->n.hi == v->u.n.hi &&
+                                    e->n.lo == v->u.n.lo
+             : v->type == FMV_TEXT ? memcmp(var + VAR + gus_get16(var),
+                                            v->u.t, tlen) == 0
+             : e->n.hi == v->err)) {
+            e->key &= ~(u32)CE_STATE;
+            mem_unlock(h);
+            return CA_SAME;
+        }
         set_entry(e, e->key & ~(u32)255,
                   (u8)(FLAGS(e->key) & CE_CODE), v);
         if (was) {
@@ -757,17 +891,18 @@ void ca_st_code(CaStore *s, u16 row, u16 col, const u8 *code)
 
 /* ---- going through a range ---- */
 
-#define NEAR 8                  /* entries looked at before searching */
-
 static int next(CaStore *s, const FmRange *r, FmCell *at, int what, u8 *flags,
                 FmVal *v)
 {
-    u32 key, k, want = 0;
-    u16 row = at->row, col = at->col, i, di, near_;
+    u32 key, k, want = 0, end;
+    u16 row = at->row, col = at->col, i, di;
+    const u8 mask = (u8)(r->c0 > 0 || r->c1 < FM_COLS - 1 ? 0
+                         : what == CA_FORMULAS ? CE_CODE
+                         : what == CA_STALE ? CE_STALE : 0);
     const CaDir *d;
     const CaBlk *b;
+    const CaEnt *e;
     MemH h;
-    int all = r->c1 - r->c0 >= 31;
 
     if (row < r->r0) {
         row = r->r0;
@@ -781,40 +916,28 @@ static int next(CaStore *s, const FmRange *r, FmCell *at, int what, u8 *flags,
     }
     if (row > r->r1 || s->n == 0)
         return 0;
-    for (i = r->c0; i <= r->c1 && !all; i++)
-        want |= BIT(i);
     key = KEY(row, col);
-    d = mem_lock(s->dir);
-    for (di = block_of(s, d, key); di < s->n; di++) {
-        if (d[di].first > KEY(r->r1, r->c1))
-            break;
-        if (!all && !(d[di].cols & want))
-            continue;
-        h = d[di].h;
+    h = NOTED(s, key) ? s->h : block_for(s, key);
+    for (;;) {
         b = mem_lock(h);
         i = entry_near(s, b, key);
-        near_ = 0;
-        while (i < b->n) {
-            k = b->e[i].key;
-            if (k < key) {
-                if (++near_ == NEAR) {
-                    i = entry_of(b, i, key);
-                    near_ = 0;
-                } else {
-                    i++;
-                }
+        for (e = &b->e[i]; i < b->n; e++, i++) {
+            k = e->key;
+            if (mask && !((u8)k & mask))
+                continue;               /* any column: only the flags count */
+            if (k < key)
                 continue;
-            }
             row = ROW(k);
-            col = COL(k);
-            if (row > r->r1)
-                break;
-            if (col < r->c0) {
-                key = KEY(row, r->c0);
-                continue;
+            if (row > r->r1) {
+                mem_unlock(h);
+                return 0;
             }
-            if (col > r->c1) {
-                key = KEY(row + 1U, r->c0);
+            col = COL(k);
+            if (col < r->c0 || col > r->c1) {
+                key = KEY(col < r->c0 ? row : row + 1U, r->c0);
+                s->hit = i;
+                i = (u16)(entry_near(s, b, key) - 1);
+                e = &b->e[i];           /* the loop goes on to it */
                 continue;
             }
             if (what == CA_STALE ? (k & CE_STATE) == CE_STALE
@@ -825,28 +948,78 @@ static int next(CaStore *s, const FmRange *r, FmCell *at, int what, u8 *flags,
                 at->col = (u8)col;
                 *flags = FLAGS(k);
                 if (v)
-                    get_value(b, &b->e[i], v);
+                    get_value(b, e, v);
                 mem_unlock(h);
-                mem_unlock(s->dir);
-                s->last = di;
                 if (i > s->hit)
                     s->step = (u16)(i - s->hit);
                 s->hit = i;
                 return 1;
             }
-            i++;
         }
-        i = i < b->n;                   /* row > r->r1 */
         mem_unlock(h);
-        if (i)
-            break;
+        /* the next block that has one of the columns */
+        end = KEY(r->r1, r->c1);
+        d = mem_lock(s->dir);
+        for (di = (u16)(s->last + 1); di < s->n && d[di].first <= end; di++) {
+            if (want == 0) {
+                if (r->c1 - r->c0 >= 31)
+                    want = 0xFFFFFFFFUL;
+                else
+                    for (i = r->c0; i <= r->c1; i++)
+                        want |= BIT(i);
+            }
+            if (d[di].cols & want)
+                break;
+        }
+        if (di >= s->n || d[di].first > end) {
+            mem_unlock(s->dir);
+            return 0;
+        }
+        h = note(s, d, di);
+        mem_unlock(s->dir);
+        s->hit = 0;
     }
-    mem_unlock(s->dir);
-    return 0;
+}
+
+/* Recalculating asks for the next stale cell just after it has stored the one
+ * before: then it is mostly in the same block, not far behind it. */
+static int next_stale(CaStore *s, const FmRange *r, FmCell *at, u8 *flags)
+{
+    const u32 key = KEY(at->row, at->col);
+    const CaBlk *b;
+    const CaEnt *e;
+    u32 k;
+    u16 i = s->hit;
+    int found = 0;
+
+    if (!NOTED(s, key) || at->row < r->r0)
+        return 0;
+    b = mem_lock(s->h);
+    if (i < b->n && b->e[i].key < key) {
+        e = &b->e[i];
+        do {
+            e++;
+            i++;
+        } while (i < b->n &&
+                 (((u8)e->key & CE_STATE) != CE_STALE || e->key < key));
+        k = i < b->n ? e->key : 0xFFFFFFFFUL;
+        if (ROW(k) <= r->r1 && COL(k) >= r->c0 && COL(k) <= r->c1) {
+            at->sheet = r->sheet;
+            at->row = ROW(k);
+            at->col = (u8)COL(k);
+            *flags = FLAGS(k);
+            s->hit = i;
+            found = 1;
+        }
+    }
+    mem_unlock(s->h);
+    return found;
 }
 
 int ca_st_next(CaStore *s, const FmRange *r, FmCell *at, int what, u8 *flags)
 {
+    if (what == CA_STALE && next_stale(s, r, at, flags))
+        return 1;
     return next(s, r, at, what, flags, NULL);
 }
 
@@ -939,6 +1112,7 @@ void ca_st_shift(CaStore *s, int cols, u16 at, i16 n)
 
     if (s->n == 0)
         return;
+    forget(s);
     d = mem_lock(s->dir);
     for (di = 0; di < s->n; di++) {
         if (!cols && di + 1U < s->n && ROW(d[di + 1].first) < at)
@@ -959,87 +1133,161 @@ void ca_st_shift(CaStore *s, int cols, u16 at, i16 n)
     mem_unlock(s->dir);
 }
 
-/* Copies cell row, col of s as row `to` to the end of t. */
-static int copy_cell(CaStore *s, CaStore *t, u16 row, u16 col, u16 to)
-{
-    CaCell c;
+/* An entry of a sheet, whose block is locked while it is looked at. */
+typedef struct Spot {
+    u16 di, i;                  /* block and entry */
+} Spot;
 
-    if (!ca_st_read(s, row, col, &c))
-        return GE_OK;
-    return ca_st_write(t, to, col, &c);
+typedef struct Look {
+    CaStore *s;
+    MemH h;                     /* 0: none */
+    const CaBlk *b;
+    Spot at;
+    u16 last;                   /* the last block to look at */
+} Look;
+
+static void look_end(Look *l)
+{
+    if (l->h)
+        mem_unlock(l->h);
+    l->h = 0;
+}
+
+/* The entry at l->at, or the first one of the next block if that is past the
+ * end. NULL: there is none. */
+static const CaEnt *look(Look *l)
+{
+    const CaDir *d;
+
+    for (;;) {
+        if (l->h) {
+            if (l->at.i < l->b->n)
+                return &l->b->e[l->at.i];
+            look_end(l);
+            l->at.di++;
+            l->at.i = 0;
+        }
+        if (l->at.di > l->last)
+            return NULL;
+        d = mem_lock(l->s->dir);
+        l->h = d[l->at.di].h;
+        mem_unlock(l->s->dir);
+        l->b = mem_lock(l->h);
+    }
+}
+
+static void look_at(Look *l, const Spot *at)
+{
+    if (l->h && l->at.di != at->di)
+        look_end(l);
+    l->at = *at;
+}
+
+/* Copies the cells c0..c1 of a row, which begins where l is, as row `to`. */
+static int copy_part(Look *l, CaAdd *a, u16 row, u16 c0, u16 c1, u16 to)
+{
+    const CaEnt *e;
+    CaCell c;
+    int rc = GE_OK;
+
+    while (rc == GE_OK && (e = look(l)) != NULL && ROW(e->key) == row &&
+           COL(e->key) <= c1) {
+        if (COL(e->key) >= c0) {
+            cell_there(l->b, e, &c);
+            rc = ca_add(a, to, COL(e->key), &c);
+        }
+        l->at.i++;
+    }
+    return rc;
+}
+
+/* The cells of the blocks first..last into t, the rows of r in their new
+ * order. from: room for the place where each of the n rows begins. Shows how
+ * far it is, if the command has begun to show progress: then the window may be
+ * painted, from the cells as they were, so nothing is locked meanwhile. */
+static int permuted(CaStore *s, CaStore *t, const FmRange *r, const u16 *perm,
+                    u16 n, Spot *from, u16 first, u16 last)
+{
+    Look l;
+    Spot own;                   /* one block is locked at a time */
+    const CaEnt *e;
+    CaAdd a;
+    CaCell c;
+    u16 i = 0, row;
+    int rc = GE_OK;
+
+    memset(&l, 0, sizeof l);
+    l.s = s;
+    l.last = last;
+    l.at.di = first;
+    own = l.at;
+    while (i < n) {                     /* where the rows begin */
+        e = look(&l);
+        row = (u16)(r->r0 + i);
+        if (e == NULL || ROW(e->key) >= row)
+            from[i++] = l.at;
+        else
+            l.at.i++;
+    }
+    look_at(&l, &own);
+    ca_add_begin(&a, t);
+    while (rc == GE_OK && (e = look(&l)) != NULL && ROW(e->key) < r->r0) {
+        cell_there(l.b, e, &c);
+        rc = ca_add(&a, ROW(e->key), COL(e->key), &c);
+        l.at.i++;
+    }
+    for (i = 0; i < n && rc == GE_OK; i++) {
+        row = (u16)(r->r0 + i);
+        if (i % 32 == 31) {
+            own = l.at;
+            look_end(&l);
+            ca_add_end(&a);
+            (void)tui_progress_update((u16)((u32)i * 1000 / n));
+            ca_add_begin(&a, t);
+            l.at = own;
+        }
+        if (r->c0 > 0)
+            rc = copy_part(&l, &a, row, 0, (u16)(r->c0 - 1), row);
+        own = l.at;
+        look_at(&l, &from[perm[i]]);
+        if (rc == GE_OK)
+            rc = copy_part(&l, &a, (u16)(r->r0 + perm[i]), r->c0, r->c1,
+                           row);
+        look_at(&l, &own);
+        if (rc == GE_OK)                /* passes over the old ones */
+            rc = copy_part(&l, &a, row, r->c1 + 1U, FM_COLS - 1, row);
+    }
+    while (rc == GE_OK && (e = look(&l)) != NULL) {
+        cell_there(l.b, e, &c);
+        rc = ca_add(&a, ROW(e->key), COL(e->key), &c);
+        l.at.i++;
+    }
+    ca_add_end(&a);
+    look_end(&l);
+    return rc;
 }
 
 int ca_st_permute(CaStore *s, const FmRange *r, const u16 *perm, u16 n)
 {
     CaStore t;
-    FmRange a;
-    FmCell at;
     CaDir *d, *e;
-    u16 first, last, i, row, r0, r1, part;
-    u8 flags;
-    int rc = GE_OK;
+    Spot *from;
+    u16 first, last, i, row;
+    int rc;
 
     if (s->n == 0 || n == 0)
         return GE_OK;
-    /* the blocks that have cells of these rows, and their rows */
+    /* the blocks that have cells of these rows */
     d = mem_lock(s->dir);
     first = block_of(s, d, KEY(r->r0, 0));
     last = block_of(s, d, KEY(r->r0 + n - 1U, 255));
-    r0 = GUS_MIN(ROW(d[first].first), r->r0);   /* a row may get its first */
-    r1 = (u16)(last + 1U < s->n ? ROW(d[last + 1].first) : FM_ROWS - 1);
     mem_unlock(s->dir);
+    from = mem_palloc((u16)(n * sizeof(Spot)));
+    if (from == NULL)
+        return GE_NOMEM;
     ca_st_init(&t);
-    memset(&a, 0, sizeof a);
-    for (row = r0; row <= r1 && rc == GE_OK; row++) {
-        i = (u16)(row - r->r0);
-        for (part = 0; part < 3 && rc == GE_OK; part++) {
-            a.r0 = a.r1 = row;
-            a.c0 = 0;
-            a.c1 = FM_COLS - 1;
-            if (row >= r->r0 && i < n) {
-                if (part == 0) {
-                    if (r->c0 == 0)
-                        continue;
-                    a.c1 = (u8)(r->c0 - 1);
-                } else if (part == 1) {
-                    a.r0 = a.r1 = (u16)(r->r0 + perm[i]);
-                    a.c0 = r->c0;
-                    a.c1 = r->c1;
-                } else {
-                    if (r->c1 == FM_COLS - 1)
-                        continue;
-                    a.c0 = (u8)(r->c1 + 1);
-                }
-            } else if (part) {
-                break;
-            }
-            at.row = a.r0;
-            at.col = a.c0;
-            while (rc == GE_OK && ca_st_next(s, &a, &at, CA_ANY, &flags)) {
-                /* only what is in the blocks to be replaced */
-                if (s->last >= first && s->last <= last)
-                    rc = copy_cell(s, &t, at.row, at.col, row);
-                if (at.col == a.c1)
-                    break;
-                at.col++;
-            }
-        }
-        if (row < r1 && (row + 1U < r->r0 || row + 1U >= r->r0 + n)) {
-            /* rows without cells are passed over */
-            a.r0 = (u16)(row + 1);
-            a.r1 = (u16)(a.r0 < r->r0 ? r->r0 : r1);
-            a.c0 = 0;
-            a.c1 = FM_COLS - 1;
-            at.row = a.r0;
-            at.col = 0;
-            if (ca_st_next(s, &a, &at, CA_ANY, &flags))
-                row = (u16)(at.row - 1);
-            else if (a.r0 < r->r0)
-                row = (u16)(r->r0 - 1);
-            else
-                break;
-        }
-    }
+    rc = permuted(s, &t, r, perm, n, from, first, last);
+    mem_pfree(from);
     /* the old blocks out, the new ones in */
     i = (u16)(last - first + 1);
     if (rc == GE_OK && s->n - i + t.n > s->cap) {
@@ -1067,6 +1315,7 @@ int ca_st_permute(CaStore *s, const FmRange *r, const u16 *perm, u16 n)
     mem_unlock(s->dir);
     s->n = (u16)(s->n - i + t.n);
     s->last = 0;
+    forget(s);
     mem_free(t.dir);
     return GE_OK;
 }

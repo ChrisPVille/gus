@@ -12,7 +12,10 @@
 static const GusModule last_module = {
     NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
-const GusModule *const gus_modules[] = { &write_module, &last_module };
+#ifndef WT_MODULES              /* for modules that build on Write */
+#define WT_MODULES &write_module
+#endif
+const GusModule *const gus_modules[] = { WT_MODULES, &last_module };
 
 /* ---- the session ---- */
 
@@ -227,6 +230,26 @@ static int wt_same(const char *a, const char *b)
     return same && all > 0;
 }
 
+/* What a crash now would leave of the document at path, as another one: its
+ * file and its journal. */
+static void wt_crash_copy(const char *path, const char *to)
+{
+    char from[GUS_PATH_MAX], side[GUS_PATH_MAX];
+    Doc *doc = wt_win()->d->doc;
+
+    CHECK_EQ(doc_flush(doc), GE_OK);
+    if (os_names_83()) {
+        /* emu2 shows the size of an open file one write late. */
+        CHECK_EQ(jr_append(&doc->j, JR_NAME, 0, doc->rev, 0, 1,
+                           (const u8 *)"\1x", 2), GE_OK);
+        CHECK_EQ(doc_flush(doc), GE_OK);
+    }
+    CHECK_EQ(app_copy_file(path, to, NULL, NULL), GE_OK);
+    CHECK_EQ(os_path_sidecar(from, sizeof from, path, 'j'), GE_OK);
+    CHECK_EQ(os_path_sidecar(side, sizeof side, to, 'j'), GE_OK);
+    CHECK_EQ(app_copy_file(from, side, NULL, NULL), GE_OK);
+}
+
 static void wt_main(int argc, char **argv)
 {
 #ifdef GUS_UNIX
@@ -251,6 +274,7 @@ static void wt_main(int argc, char **argv)
     (void)wt_exists;
     (void)wt_read;
     (void)wt_same;
+    (void)wt_crash_copy;
 }
 
 #endif

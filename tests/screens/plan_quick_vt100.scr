@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 37 9
+text
+|  File  Edit  Task  View  Chart  Tools  Window  Help                            |
+|------------------------------------ k.grf -------------------------------------|
+|Open tasks                                1 List 2 Outline 3 Board 4 Chart     ^|
+|Title                                Due       | Title        Post it          :|
+|[>] ! Paint the fence                01-08     | Status       waiting          :|
+|  [ ] Sand the boards                12-31     | Due          2026-12-22 (7    :|
+|  [ ] Apply two coats                01-05     |              days late)       :|
+|[?] Pos+--------------------------- New Task ---------------------------+      :|
+|[ ] Wee|                                                                |      :|
+|[ ] Rea|  Task:   Buy nails /+2 #shop                                   |      :|
+|[ ] Pay|                                                                |      :|
+|[ ] ! C|  In the same line: /friday /12-31 /+3 (due), @List, #tag,      |      :|
+|       |  !high, !low                                                   |      :|
+|       |                                                                |      :|
+|       |                    <   OK   >      < Cancel >                  |      :|
+|       |                                                                |      :|
+|       +----------------------------------------------------------------+      :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               v|
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaabaaaaabaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
+|.................................................aaaaaaaaa......................|
+|ddddd......ddddddddddddddddddddddddddddddddddddc...............................c|
+|........................dddddd.................c...............................c|
+|dd......................dddddd.................c...............................c|
+|dd......................dddddd.................c...............................c|
+|aaaaaaacccccccccccccccccccccccccccc.dddddddddcccccccccccccccccccccccccccc......c|
+|.......c................dddd............................................c......c|
+|.......c..d.......eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c......c|
+|.......c........dddddddddddd............................................c......c|
+|.......c................................................................c......c|
+|.......c................................................................c......c|
+|.......c................................................................c......c|
+|.......c....................dddddddddd..................................c......c|
+|.......c................................................................c......c|
+|.......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......c|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c................................|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07

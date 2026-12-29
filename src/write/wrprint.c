@@ -28,6 +28,8 @@ int wr_print_format(void)
 
 typedef struct Print {
     WrLayout l;
+    const WrPrinter *how;       /* NULL: l.job, else: */
+    void *own;
     TxDoc *copy;                /* NULL: works on the document itself */
     GssSheet *sheet;            /* of the copy */
     const PrDriver *drv;
@@ -105,13 +107,28 @@ static int copy_progress(u16 permille)
     return tui_progress_update(permille);
 }
 
+static u16 job_pages(void)
+{
+    return job->how != NULL ? job->how->pages(job->own)
+                            : pr_job_pages(job->l.job);
+}
+
+static int job_step(u16 units)
+{
+    return job->how != NULL ? job->how->step(job->own, units)
+                            : pr_job_step(job->l.job, units);
+}
+
 /* Closes the output and frees the job. */
 static int close_job(void)
 {
     Print *p = job;
     int rc = GE_OK;
 
-    wr_layout_end(&p->l);
+    if (p->how == NULL)
+        wr_layout_end(&p->l);
+    else if (p->own != NULL)
+        p->how->end(p->own);
     if (p->f >= 0)
         rc = p->spool ? os_spool_close(p->f) : os_close(p->f);
     gss_free(p->sheet);
@@ -131,7 +148,7 @@ static int end_job(int rc)
     int rc2;
 
     if (rc == GE_OK) {
-        pages = job->to ? job->printed : pr_job_pages(job->l.job);
+        pages = job->to ? job->printed : job_pages();
         rc = io_flush(&job->w);
     }
     gus_strlcpy(path, job->path, sizeof path);
@@ -167,13 +184,9 @@ static int make_copy(Print *p, const WrDoc *d)
     tui_progress_end();
     if (rc != GE_OK)
         return rc;
-    rc = gss_new(&p->sheet);
+    rc = wr_sheet_new(&p->sheet, d->kind, p->copy, doc_path(d->doc));
     if (rc == GE_OK)
-        rc = gss_load_for(p->sheet, p->copy, doc_path(d->doc));
-    if (rc != GE_NOMEM)
         return GE_OK;
-    gss_free(p->sheet);
-    p->sheet = NULL;
     tx_doc_free(p->copy);
     p->copy = NULL;
     return rc;
@@ -202,13 +215,15 @@ static int start(WrDoc *d, const WrOutput *o)
     Print *p = job;
     const PrDriver *drv = p->drv = wr_driver(o->fmt);
     const TxDoc *tx;
+    const GssSheet *sheet;
     int rc = make_copy(p, d);
 
     if (rc != GE_OK && rc != GE_NOMEM)
         return rc;
     tx = p->copy != NULL ? p->copy : d->tx;
-    rc = wr_layout_begin(&p->l, tx, p->copy != NULL ? p->sheet : d->sheet,
-                         NULL);
+    sheet = p->copy != NULL ? p->sheet : d->sheet;
+    p->how = d->kind->print;
+    rc = p->how != NULL ? GE_OK : wr_layout_begin(&p->l, tx, sheet, NULL);
     if (rc != GE_OK)
         return rc;
     rc = open_output(p, o);
@@ -220,6 +235,9 @@ static int start(WrDoc *d, const WrOutput *o)
         p->to = o->to;
         drv = drv->fixed_pitch ? &some_fixed : &some_flow;
     }
+    if (p->how != NULL)
+        return p->how->begin(&p->own, tx, sheet, doc_path(d->doc), o, drv,
+                             &p->w);
     /* The page table is right for drivers that use the printer's fonts. */
     return pr_job_begin(&p->l.job, &p->l.src, &p->l.page, drv, &p->w, NULL,
                         wr_layout_flags(&p->l, tx,
@@ -268,7 +286,7 @@ int wr_print_start(WrDoc *d, const WrOutput *o)
 static void show_page(void)
 {
     char key[16], buf[100];
-    u16 no = (u16)(pr_job_pages(job->l.job) + 1);
+    u16 no = (u16)(job_pages() + 1);
 
     if (no == job->shown)
         return;
@@ -284,7 +302,7 @@ int wr_print_slice(void)
 
     if (job == NULL)
         return 0;
-    rc = pr_job_step(job->l.job, SLICE_LINES);
+    rc = job_step(SLICE_LINES);
     if (rc != GE_BUSY) {
         (void)end_job(rc);
         return 0;
@@ -307,8 +325,8 @@ int wr_print_wait(void)
     all = (u16)(tx != NULL ? tx_len(tx->text) / 2500 + 2 : 40);
     tui_progress_begin(tui_str(STR_WR_PRINT_TITLE), tui_str(STR_WR_PRINTING));
     while (rc == GE_BUSY) {
-        rc = pr_job_step(job->l.job, WAIT_LINES);
-        page = (u16)GUS_MIN(pr_job_pages(job->l.job), all);
+        rc = job_step(WAIT_LINES);
+        page = (u16)GUS_MIN(job_pages(), all);
         if (rc == GE_BUSY &&
             tui_progress_update((u16)((u32)page * 1000 / all)) != GE_OK)
             rc = GE_CANCEL;

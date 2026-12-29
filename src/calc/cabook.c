@@ -17,16 +17,12 @@ static int h_get(void *ctx, const FmCell *c, FmVal *v)
 {
     CaBook *b = ctx;
     CaSheet *s = b->sheet[c->sheet];
-    CaCell cell;
 
-    if (!s || !ca_st_value(&s->st, c->row, c->col, &cell)) {
+    if (!s) {
         v->type = FMV_EMPTY;
         return FM_CLEAN;
     }
-    fm_val_copy(v, &cell.v);
-    if (v->type == FMV_TEXT)
-        v->u.t = cell.v.u.t;
-    return (cell.flags & CE_STATE) >> CE_STATE_AT;
+    return ca_st_get(&s->st, c->row, c->col, v);
 }
 
 static int h_stale(void *ctx, const FmRange *r, FmCell *at)
@@ -102,13 +98,8 @@ static u16 h_code(void *ctx, const FmCell *c, u8 *buf)
 {
     CaBook *b = ctx;
     CaSheet *s = b->sheet[c->sheet];
-    CaCell cell;
 
-    if (!s || !ca_st_read(&s->st, c->row, c->col, &cell) ||
-        !(cell.flags & CE_FORMULA))
-        return 0;
-    memcpy(buf, cell.code, cell.clen);
-    return cell.clen;
+    return s ? ca_st_formula(&s->st, c->row, c->col, buf) : 0;
 }
 
 static void h_store(void *ctx, const FmCell *c, const FmVal *v)
@@ -117,10 +108,14 @@ static void h_store(void *ctx, const FmCell *c, const FmVal *v)
     CaSheet *s = b->sheet[c->sheet];
     FmRange r;
     FmVal e;
+    int rc;
 
     if (!s)
         return;
-    if (ca_st_result(&s->st, c->row, c->col, v)) {
+    rc = ca_st_result(&s->st, c->row, c->col, v);
+    if (rc == CA_SAME)
+        return;                         /* nothing to show */
+    if (rc) {
         b->full = 1;
         memset(&e, 0, sizeof e);
         e.type = FMV_ERR;
@@ -737,7 +732,8 @@ u16 ca_show(CaBook *b, CaSheet *s, u16 col, const CaCell *c, u16 width,
         memcpy(buf, c->v.u.t, n);
         buf[n] = 0;
     } else if (c->v.type == FMV_INT && l->general) {    /* most cells */
-        n = (u16)gus_itoa(c->v.u.i, buf);
+        n = (u16)(c->v.u.i >= 0 ? fm_utext((u32)c->v.u.i, buf)
+                  : gus_itoa(c->v.u.i, buf));
         a = FM_ALIGN_RIGHT;
         if (width && n > width)
             n = fm_format(&c->v, "", width, buf, size, &a);

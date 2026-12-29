@@ -2,12 +2,6 @@
 #include "rec_int.h"
 #include <string.h>
 
-#ifdef __GNUC__
-#define APART __attribute__((noinline))     /* has registers of its own */
-#else
-#define APART
-#endif
-
 /* ================= numbers ================= */
 
 /* n digits at p, -1 if they are not. */
@@ -311,6 +305,32 @@ int rec_check(const RecField *f, const char *text, i32 today, char *out,
 #define KEY_TEXT 40U            /* bytes of a text that count */
 #define KEY_EMPTY 0xFFFFFFFFUL
 
+#ifdef GUS_DOS
+#define FOLD(c) REC_FOLD(c)     /* 256 bytes are worth more there */
+#else
+/* REC_FOLD as a table: takes half as long on the 68010. */
+static const u8 fold[256] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37,
+    38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55,
+    56, 57, 58, 59, 60, 61, 62, 63, 64, 97, 98, 99, 100, 101, 102, 103, 104,
+    105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118,
+    119, 120, 121, 122, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
+    103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116,
+    117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130,
+    131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144,
+    145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158,
+    159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172,
+    173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186,
+    187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200,
+    201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214,
+    215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228,
+    229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242,
+    243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255
+};
+#define FOLD(c) fold[(u8)(c)]
+#endif
+
 /* Word w of the letters p[0 .. n-1], filled up with zeros. */
 static u32 text_word(const u8 *p, u16 n, u16 w)
 {
@@ -321,13 +341,13 @@ static u32 text_word(const u8 *p, u16 n, u16 w)
         return 0;
     p += w;
     n = (u16)(n - w);
-    hi = (u16)(REC_FOLD(p[0]) << 8);
+    hi = (u16)(FOLD(p[0]) << 8);
     if (n > 1)
-        hi |= REC_FOLD(p[1]);
+        hi |= FOLD(p[1]);
     if (n > 2)
-        lo = (u16)(REC_FOLD(p[2]) << 8);
+        lo = (u16)(FOLD(p[2]) << 8);
     if (n > 3)
-        lo |= REC_FOLD(p[3]);
+        lo |= FOLD(p[3]);
     return (u32)hi << 16 | lo;
 }
 
@@ -387,18 +407,25 @@ static u32 value_word(const RecField *f, const u8 *p, u16 n, u16 w)
 }
 
 void rec_key_words(const RecSet *s, const RecSort *o, RecNo no, u16 w,
-                   u32 *out, u16 count)
+                   u32 *out, u16 count, u32 last)
 {
     const RecField *f;
-    const u8 *rec, *p;
+    const u8 *rec, *p, *end;
     u16 len, n, i, words;
+    int at = 0;                         /* p is column `at` */
     u32 v;
     MemH h;
 
-    rec = rec_lock(s, no, &len, &h);
+    p = rec = rec_lock(s, no, &len, &h);
+    end = rec + len;
     for (i = 0; i < o->n && count > 0; i++) {
         f = &s->field[o->field[i]];
-        p = rec_col(rec, rec + len, (int)o->field[i], &n);
+        if ((int)o->field[i] < at) {
+            p = rec;
+            at = 0;
+        }
+        p = rec_col(p, end, (int)o->field[i] - at, &n);
+        at = (int)o->field[i];
         words = (u16)(n == 0 ? 1 : words_of(f, n));
         if (w >= words) {
             w = (u16)(w - words);
@@ -417,81 +444,111 @@ void rec_key_words(const RecSet *s, const RecSort *o, RecNo no, u16 w,
     }
     mem_unlock(h);
     if (count > 0)
-        *out++ = rec_id(s, no);         /* nothing follows it */
+        *out++ = last ? last : rec_id(s, no);   /* nothing follows it */
     for (; count > 1; count--)
         *out++ = 0;
 }
 
-u32 rec_key(const RecSet *s, const RecSort *o, RecNo no, u16 w)
-{
-    u32 v;
+#define AT_ONCE 4               /* words */
 
-    rec_key_words(s, o, no, w, &v, 1);
-    return v;
-}
-
-int rec_cmp(const RecSet *s, const RecSort *o, RecNo a, RecNo b, u16 w)
+int rec_cmp(const RecSet *s, const RecSort *o, RecNo a, RecNo b)
 {
-    u32 x, y;
+    u32 x[AT_ONCE], y[AT_ONCE];
+    u16 w, i;
 
     if (a == b)
         return 0;
-    do {
-        x = rec_key(s, o, a, w);
-        y = rec_key(s, o, b, w);
-        w++;
-    } while (x == y);
-    return x < y ? -1 : 1;
+    for (w = 0; ; w += AT_ONCE) {
+        rec_key_words(s, o, a, w, x, AT_ONCE, 0);
+        rec_key_words(s, o, b, w, y, AT_ONCE, 0);
+        for (i = 0; i < AT_ONCE; i++)
+            if (x[i] != y[i])
+                return x[i] < y[i] ? -1 : 1;
+    }
 }
 
-int rec_in_line(const RecSet *s, const u8 *a, u16 na, const u8 *b, u16 nb)
+/* Whether a value ends at p, where there is a byte of REC_ENDS. */
+static int is_end(const u8 *p)
 {
-    const u8 *ea = a + na, *eb = b + nb;
-    u16 i, n, k;
-    u8 x, y;
+    return *p == '\t' || *p == '\n' || (*p == '\r' && p[1] == '\n');
+}
+
+/* Stamps where one has a time and the other, all day, has none: that one
+ * counts as midnight. As rec_in_line(); -1 also if one has another form. */
+static int mixed_stamps(const u8 *a, const u8 *b)
+{
+    const u8 *timed = REC_ENDS(a[10]) ? b : a;
+    u16 n;
+    int d;
+
+    for (n = 10; n < 16; n++)
+        if (n == 10 ? timed[n] != ' ' : n == 13 ? timed[n] != ':'
+            : !gus_isdigit(timed[n]))
+            return -1;
+    if (!REC_ENDS(timed[16]))
+        return -1;
+    d = memcmp(a, b, 10);
+    if (d != 0)
+        return d < 0 ? 1 : -1;
+    return timed == b && memcmp(b + 11, "00:00", 5) != 0 ? 1 : -1;
+}
+
+int rec_in_line(const RecSet *s, const u8 *a, const u8 *b)
+{
+    u16 i, n;
+    u8 x, y, type;
+    int d;
 
     for (i = 0; i < s->nlead; i++) {
-        if (s->field[i].type != REC_T_TEXT && s->field[i].type != REC_T_DATE &&
-            s->field[i].type != REC_T_STAMP)
+        type = s->field[i].type;
+        if (type != REC_T_TEXT && type != REC_T_DATE && type != REC_T_STAMP)
             return -1;
-        if (a == ea || *a == '\t') {
-            if (b < eb && *b != '\t')
+        if (REC_ENDS(*a)) {
+            if (!REC_ENDS(*b))
                 return -1;              /* empty ones come last */
-        } else if (b == eb || *b == '\t') {
-            return 1;
+        } else if (REC_ENDS(*b)) {
+            return is_end(b) ? 1 : -1;
         }
-        if (s->field[i].type != REC_T_TEXT) {
+        if (type != REC_T_TEXT) {
             /* Dates of the same form compare as text; for others, sort. */
-            for (n = 0; a + n < ea && a[n] != '\t'; n++)
-                if (b + n >= eb || (gus_isdigit(a[n]) ? !gus_isdigit(b[n])
-                                                      : a[n] != b[n]))
-                    return -1;
-            if ((n != 0 && n != 10 && n != 16) ||
-                (b + n < eb && b[n] != '\t'))
+            for (n = 0, d = 0; !REC_ENDS(x = *a); n++, a++, b++)
+                if (x != (y = *b)) {
+                    if ((u8)(x - '0') > 9 || (u8)(y - '0') > 9)
+                        return n == 10 && type == REC_T_STAMP && REC_ENDS(y)
+                            ? mixed_stamps(a - n, b - n) : -1;
+                    if (d == 0)
+                        d = x < y ? 1 : -1;
+                }
+            if (n == 10 && type == REC_T_STAMP && !REC_ENDS(*b))
+                return mixed_stamps(a - n, b - n);
+            if ((n != 0 && n != 10 && n != 16) || !REC_ENDS(*b) ||
+                !is_end(a) || !is_end(b))
                 return -1;
+            if (d != 0)
+                return d;
+            a += *a == '\t';
+            b += *b == '\t';
+            continue;
         }
-        /* What is the same goes fast. */
-        n = (u16)GUS_MIN(GUS_MIN(ea - a, eb - b), (int)KEY_TEXT - 1);
-        for (k = n; k > 0 && *a == *b && *a != '\t'; k--) {
-            a++;
-            b++;
-        }
-        for (n = (u16)(n - k); ; n++) {
-            x = a < ea && *a != '\t' ? *a++ : 0;
-            y = b < eb && *b != '\t' ? *b++ : 0;
-            if (x != y) {
-                x = REC_FOLD(x);
-                y = REC_FOLD(y);
-                if (x != y)
-                    return x < y ? 1 : -1;
-            }
-            if (x == 0)
+        for (n = KEY_TEXT; ; n--) {
+            if (n == 0)
+                return -1;
+            x = *a++;
+            y = *b++;
+            if (REC_ENDS(x) || REC_ENDS(y))
                 break;
-            if (n == KEY_TEXT - 1)
-                return -1;
+            if (x != y && FOLD(x) != FOLD(y))
+                return FOLD(x) < FOLD(y) ? 1 : -1;
         }
-        a += a < ea;
-        b += b < eb;
+        a--;
+        b--;
+        if ((REC_ENDS(x) && !is_end(a)) || (REC_ENDS(y) && !is_end(b)) ||
+            !REC_ENDS(x))
+            return -1;
+        if (!REC_ENDS(y))
+            return 1;
+        a += x == '\t';                 /* else what follows is empty */
+        b += y == '\t';
     }
     return 0;
 }
@@ -508,16 +565,17 @@ static int escaped(const u8 *p, const u8 *q)
     return odd;
 }
 
-/* The first byte in q .. end-1 that is lo or, with fold, its capital; end if
+/* The first byte in q .. end-1 that is lo or, with any, its capital; end if
  * there is none. */
-static APART const u8 *find_byte(const u8 *q, const u8 *end, u8 lo, int fold)
+static REC_APART const u8 *find_byte(const u8 *q, const u8 *end,
+                                     const RecNeedle *n)
 {
-    const u8 mask = (u8)(fold ? 0x20 : 0);
+    const u8 mask = n->mask, lo = n->text[n->rare];
 
 #if UINT_MAX > 0xFFFFU
-    const u32 one = 0x01010101UL, sign = 0x80808080UL;
-    const u32 want = (u32)lo << 24 | (u32)lo << 16 | (u32)lo << 8 | lo;
-    const u32 low = (u32)mask << 24 | (u32)mask << 16 | (u32)mask << 8 | mask;
+    static const volatile u32 ones = 0x01010101UL;      /* see recload.c */
+    const u32 one = ones, sign = one << 7;
+    const u32 want = n->want, low = n->low;
     const u32 *w;
     u32 x, y;
     u16 k;
@@ -545,24 +603,27 @@ static APART const u8 *find_byte(const u8 *q, const u8 *end, u8 lo, int fold)
     return end;
 }
 
-/* Whether text (as stored, in small letters, k > 0 bytes) is in
- * p[0 .. n-1]. */
-static int contains(const u8 *p, u16 n, const u8 *text, u16 k)
+u16 rec_looked;
+
+/* Whether the text looked for is in p[0 .. n-1]. */
+static int contains(const u8 *p, u16 n, const RecNeedle *k)
 {
-    const u8 *end, *q;
-    int fold = (u8)(text[0] - 'a') < 26;
+    const u8 *q = p + k->rare, *end, *t;
     u16 i;
 
-    if (n < k)
+    if (n < k->n)
         return 0;
-    for (q = p, end = p + (n - k) + 1; ; q++) {
-        q = find_byte(q, end, text[0], fold);
+    for (end = q + (n - k->n) + 1; ; q++) {
+        q = find_byte(q, end, k);
         if (q == end)
             return 0;
-        for (i = 1; i < k && REC_FOLD(q[i]) == text[i]; i++)
+        t = q - k->rare;
+        for (i = 0; i < k->n && FOLD(t[i]) == k->text[i]; i++)
             ;
-        if (i == k && !escaped(p, q))
+        if (i == k->n && !escaped(p, t)) {
+            rec_looked = (u16)(rec_looked - (end - q));
             return 1;
+        }
     }
 }
 
@@ -580,18 +641,39 @@ static int has_tag(const u8 *p, u16 n, const u8 *tag, u16 k)
     return 0;
 }
 
-u16 rec_needle(const RecTest *t, u8 *text)
+/* How often a character is met, roughly. */
+static int common(u8 c)
 {
-    u16 k = rec_encode(t->text, 1, text, REC_NEEDLE), i;
+    static const char some[] = "etaoinsrhldcumfpgwybvkxjqz";
+    const char *p = c != 0 ? strchr(some, c) : NULL;
 
-    for (i = 0; i < k; i++)
-        text[i] = REC_FOLD(text[i]);
-    return k;
+    return p != NULL ? (int)(30 - (p - some)) : c == ' ' || c == '0' ? 40 : 15;
 }
 
-int rec_match(const RecSet *s, const RecTest *t, const u8 *text, u16 k,
+void rec_needle(const RecTest *t, RecNeedle *k)
+{
+    u16 i;
+
+    k->n = (u8)rec_encode(t->text, 1, k->text, REC_NEEDLE);
+    for (i = 0, k->rare = 0; i < k->n; i++) {
+        k->text[i] = REC_FOLD(k->text[i]);
+        if (common(k->text[i]) < common(k->text[k->rare]))
+            k->rare = (u8)i;
+    }
+    k->want = k->n > 0 ? k->text[k->rare] : 0;
+    k->mask = (u8)((u8)(k->want - 'a') < 26 ? 0x20 : 0);
+    k->low = k->mask;
+    for (i = 0; i < 3; i++) {
+        k->want |= k->want << 8;
+        k->low |= k->low << 8;
+    }
+}
+
+int rec_match(const RecSet *s, const RecTest *t, const RecNeedle *needle,
               RecNo no)
 {
+    const char *text = (const char *)needle->text;
+    const u16 k = needle->n;
     const u8 *p;
     u16 len, n;
     MemH h;
@@ -602,20 +684,19 @@ int rec_match(const RecSet *s, const RecTest *t, const u8 *text, u16 k,
     n = len;
     if (t->field != REC_ANY)
         p = rec_col(p, p + len, (int)t->field, &n);
+    rec_looked = (u16)(rec_looked + len);
     switch (t->op & ~REC_NOT) {
     case REC_HAS:
-        r = k == 0 || contains(p, n, text, k);
+        r = k == 0 || contains(p, n, needle);
         break;
     case REC_IS:
-        r = n == k && gus_strnicmp((const char *)p, (const char *)text,
-                                   k) == 0;
+        r = n == k && gus_strnicmp((const char *)p, text, k) == 0;
         break;
     case REC_BEGINS:
-        r = n >= k && gus_strnicmp((const char *)p, (const char *)text,
-                                   k) == 0;
+        r = n >= k && gus_strnicmp((const char *)p, text, k) == 0;
         break;
     case REC_TAGGED:
-        r = has_tag(p, n, text, k);
+        r = has_tag(p, n, needle->text, k);
         break;
     case REC_RANGE:
         r = t->field < s->nfields &&
@@ -633,13 +714,13 @@ int rec_match(const RecSet *s, const RecTest *t, const u8 *text, u16 k,
 int rec_has_tag(const RecSet *s, RecNo no, int field, const char *tag)
 {
     RecTest t;
-    u8 text[REC_NEEDLE];
+    RecNeedle k;
 
     t.op = REC_TAGGED;
     t.field = (u8)field;
     gus_strlcpy(t.text, tag, sizeof t.text);
-    return field >= 0 && rec_match(s, &t, text, rec_needle(&t, text),
-                                   no);
+    rec_needle(&t, &k);
+    return field >= 0 && rec_match(s, &t, &k, no);
 }
 
 /* Puts a tag into the sorted lines of buf. Returns 1 if it is new. */
@@ -694,4 +775,24 @@ int rec_tags(const RecSet *s, int field, char *buf, u16 size)
         }
     }
     return n;
+}
+
+int rec_contains(const RecSet *s, RecNo no, const u8 *fields, u16 nfields,
+                 const char *text)
+{
+    static RecTest t;                   /* the text asked for last */
+    static RecNeedle k;
+    u16 i;
+
+    if (t.op == 0 || strcmp(t.text, text) != 0) {
+        t.op = REC_HAS;
+        gus_strlcpy(t.text, text, sizeof t.text);
+        rec_needle(&t, &k);
+    }
+    for (i = 0; i < nfields; i++) {
+        t.field = fields[i];
+        if (rec_match(s, &t, &k, no))
+            return 1;
+    }
+    return 0;
 }

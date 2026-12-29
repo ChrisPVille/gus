@@ -9,7 +9,14 @@
  * text of value i and of all above it begins. */
 #include "form_int.h"
 
+#if defined(__GNUC__) && defined(__m68k__)
+#pragma GCC optimize ("O2", "no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
+                      "no-tree-reassoc")          /* see fmnum.c */
+#endif
+
 #define SIGN 0x80000000UL
+
+#define IS_NUMERIC(v) ((u8)((v)->type - FMV_INT) <= FMV_NUM - FMV_INT)
 
 /* Results of the steps below besides 0. */
 #define EV_STOP 1               /* need, budget, or circular: leave the loop */
@@ -208,6 +215,11 @@ void fm_eval_unpark(FmEval *e, MemH h, const u8 *code, u16 len)
     e->len = len;
 }
 
+void fm_charge(FmEval *e, u16 n)
+{
+    e->left = (u16)(e->left > n ? e->left - n : 0);
+}
+
 /* ---- the stack ---- */
 
 static void set_err(FmVal *v, int err)
@@ -347,6 +359,10 @@ static void arithmetic(FmEval *e, u8 op, FmVal *a, const FmVal *b)
     if (a->type == FMV_INT && b->type == FMV_INT && op != OP_POW &&
         int_op(op, a->u.i, b->u.i, &a->u.i))
         return;
+    if (fm_unit && fm_unit->value && op < OP_POW && IS_NUMERIC(a) &&
+        IS_NUMERIC(b) && b->u.n.hi != 0 &&      /* or u.i, in its place */
+        fm_unit->value(op - OP_ADD, a, b))
+        return;
     if (a->type == FMV_NUM && b->type == FMV_NUM && op != OP_POW) {
         rc = op == OP_MUL ? fm_mul(&a->u.n, &a->u.n, &b->u.n)
             : op == OP_ADD ? fm_add(&a->u.n, &a->u.n, &b->u.n)
@@ -356,8 +372,16 @@ static void arithmetic(FmEval *e, u8 op, FmVal *a, const FmVal *b)
             set_err(a, rc);
         return;
     }
-    rc = fm_val_to_num(e->host, a, &x);
-    if (!rc)
+    rc = 0;
+    if (a->type == FMV_INT)
+        fm_from_i32(&x, a->u.i);
+    else
+        rc = fm_val_to_num(e->host, a, &x);
+    if (rc)
+        ;
+    else if (b->type == FMV_INT)
+        fm_from_i32(&y, b->u.i);
+    else
         rc = fm_val_to_num(e->host, b, &y);
     if (!rc) {
         switch (op) {
@@ -365,7 +389,10 @@ static void arithmetic(FmEval *e, u8 op, FmVal *a, const FmVal *b)
         case OP_SUB: rc = fm_sub(&x, &x, &y); break;
         case OP_MUL: rc = fm_mul(&x, &x, &y); break;
         case OP_DIV: rc = fm_div(&x, &x, &y); break;
-        default: rc = power(&x, &x, &y); break;
+        default:
+            fm_charge(e, (u16)(fm_wide ? 2 : b->type == FMV_INT ? 10 : 100));
+            rc = power(&x, &x, &y);
+            break;
         }
     }
     if (rc) {
@@ -375,6 +402,23 @@ static void arithmetic(FmEval *e, u8 op, FmVal *a, const FmVal *b)
     a->type = FMV_NUM;
     a->err = 0;
     a->u.n = x;
+}
+
+/* The order of two values that are numbers. */
+static int numbers_cmp(const FmVal *a, const FmVal *b)
+{
+    FmNum x;
+
+    if (a->type == FMV_INT) {
+        if (b->type == FMV_INT)
+            return a->u.i < b->u.i ? -1 : a->u.i > b->u.i;
+        fm_from_i32(&x, a->u.i);
+        return fm_cmp15(&x, &b->u.n);
+    }
+    if (b->type == FMV_NUM)
+        return fm_cmp15(&a->u.n, &b->u.n);
+    fm_from_i32(&x, b->u.i);
+    return fm_cmp15(&a->u.n, &x);
 }
 
 static void compare(u8 op, FmVal *a, const FmVal *b)
@@ -630,6 +674,17 @@ static void name_value(FmEval *e, u16 id)
     }
 }
 
+/* Whether a function is ROUND. */
+static int is_round(u8 id)
+{
+    static u8 known;                /* its number */
+
+    if (known == 0) {
+        known = (u8)fm_func_find("ROUND", 5);
+    }
+    return id == known;
+}
+
 /* ---- the loop ---- */
 
 /* A cell whose value an operator takes: most operands are such. */
@@ -756,6 +811,165 @@ static int step(FmEval *e)
     return rc;
 }
 
+/* The operations that most formulas consist of, on numbers. Works until it
+ * meets anything else, the end or the end of the budget; returns 1 if step()
+ * has to go on, 0 at the end of the code or the budget, else EV_STOP. All it
+ * does is the same as in step(), which does the rest. */
+#define EV_OTHER 2
+
+static int quick(FmEval *e)
+{
+    const u8 *p = e->code + e->pc, *end = e->code + e->len;
+    FmVal *top = &e->stack[e->sp];      /* the first free one */
+    u16 *base = &e->base[e->sp];
+    u16 left = e->left, used = e->used, row;
+    int (*get)(void *ctx, const FmCell *c, FmVal *v) = e->host->get;
+    int rc = 0, c, state;
+    FmNum x;
+    FmCell at;
+    u8 op;
+
+    at.sheet = e->at.sheet;
+    while (p < end && left) {
+        op = *p;
+        if (op & OP_REF) {
+            if ((op & (0x60 | REF_VALUE | REF_SHEET)) != (OP_REF | REF_VALUE))
+                goto other;
+            row = (u16)((u16)(p[1] << 8) | p[2]);
+            if (row == REF_DEAD_ROW || !get)
+                goto other;
+            if (!(op & REF_ROW))
+                row = (u16)((row + e->at.row) & (FM_ROWS - 1));
+            at.row = row;
+            at.col = (u8)(op & REF_COL ? p[3] : p[3] + e->at.col);
+            top->type = FMV_EMPTY;
+            state = get(e->host->ctx, &at, top);
+            left--;
+            if (state != FM_CLEAN || top->type >= FMV_TEXT) {
+                if ((state != FM_CLEAN || top->type == FMV_ERR) &&
+                    usable(e, &at, state, top)) {
+                    rc = EV_STOP;
+                    break;
+                }
+                if (top->type == FMV_TEXT) {
+                    set_text(e, top, top->u.t, top->len, used);
+                    *base = used;
+                    used = e->used;
+                    base++;
+                    top++;
+                    p += 4;
+                    continue;
+                }
+            }
+            *base++ = used;
+            top++;
+            p += 4;
+            continue;
+        }
+        switch (op) {
+        case OP_INT8:
+            top->type = FMV_INT;
+            top->err = 0;
+            top->len = 0;
+            top->u.i = (i8)p[1];
+            p += 2;
+            break;
+        case OP_INT16:
+            top->type = FMV_INT;
+            top->err = 0;
+            top->len = 0;
+            top->u.i = (i16)gus_get16(p + 1);
+            p += 3;
+            break;
+        case OP_NUM:
+            top->type = FMV_NUM;
+            top->err = 0;
+            top->len = 0;
+            top->u.n.hi = gus_get32(p + 1);
+            top->u.n.lo = gus_get32(p + 5);
+            p += 9;
+            break;
+        case OP_ADD:
+        case OP_SUB:
+        case OP_MUL:
+        case OP_DIV:
+            if (!IS_NUMERIC(top - 2) || !IS_NUMERIC(top - 1))
+                goto other;
+            top--;
+            base--;
+            p++;
+            left--;
+            arithmetic(e, op, top - 1, top);
+            continue;
+        case OP_EQ:
+        case OP_NE:
+        case OP_LT:
+        case OP_LE:
+        case OP_GT:
+        case OP_GE:
+            if (!IS_NUMERIC(top - 2) || !IS_NUMERIC(top - 1))
+                goto other;
+            top--;
+            base--;
+            p++;
+            left--;
+            c = numbers_cmp(top - 1, top);
+            c = op == OP_GT ? c > 0 : op == OP_LT ? c < 0
+                : op == OP_EQ ? c == 0 : op == OP_GE ? c >= 0
+                : op == OP_LE ? c <= 0 : c != 0;
+            if (left && *p == OP_JF) {      /* a test of IF, as mostly */
+                left--;
+                top--;
+                base--;
+                p += 3 + (c ? 0 : gus_get16(p + 1));
+                continue;
+            }
+            top[-1].type = FMV_BOOL;
+            top[-1].err = (u8)c;
+            continue;
+        case OP_JMP:
+            p += 3 + gus_get16(p + 1);
+            left--;
+            continue;
+        case OP_FUNC:
+            if (p[1] == FN_IF) {            /* only there for the text */
+                p += 3;
+                left--;
+                continue;
+            }
+            if (p[2] != 2 || top[-1].type != FMV_INT ||
+                top[-2].type != FMV_NUM || !is_round(p[1]))
+                goto other;
+            c = (int)GUS_MAX(GUS_MIN(top[-1].u.i, 400), -400);
+            if (fm_round_dec(&x, &top[-2].u.n, (i16)c, 0))
+                goto other;
+            top--;
+            base--;
+            top[-1].u.n = x;
+            top[-1].err = 0;
+            top[-1].len = 0;
+            p += 3;
+            left--;
+            continue;
+        default:
+            goto other;
+        }
+        *base++ = used;                     /* a constant */
+        top++;
+        left--;
+    }
+    goto out;
+other:
+    rc = EV_OTHER;
+out:
+    e->pc = (u16)(p - e->code);
+    e->sp = (u8)(base - e->base);
+    e->left = left;
+    if (rc != EV_STOP)
+        e->used = used;
+    return rc;
+}
+
 int fm_eval_run(FmEval *e, u16 *budget)
 {
     int rc = 0;
@@ -772,8 +986,12 @@ int fm_eval_run(FmEval *e, u16 *budget)
         }
         if (e->left == 0)
             break;
-        if (!e->run)            /* a function that goes on counts its own */
+        if (!e->run) {          /* a function that goes on counts its own */
+            rc = quick(e);
+            if (rc != EV_OTHER)
+                continue;
             e->left--;
+        }
         rc = step(e);
     }
     if (e->cost < 1000)

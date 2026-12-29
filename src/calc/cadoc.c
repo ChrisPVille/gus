@@ -223,6 +223,10 @@ void ca_doc_path_for(const CaDoc *d, char *buf, u16 size, const char *e)
 /* What follows a save, or its failure. */
 static int saved(CaDoc *d, const char *name, int rc)
 {
+    if (rc == GE_CANCEL) {
+        tui_status_msg(tui_str(STR_CA_CANCELLED));
+        return rc;
+    }
     if (rc != GE_OK) {
         ca_error(STR_CA_CANNOT_SAVE, name, rc);
         return rc;
@@ -241,11 +245,15 @@ static void say_saving(const char *name)
 int ca_doc_save(CaDoc *d)
 {
     const char *name = os_path_base(doc_path(d->doc));
+    int rc;
 
     if (d->number)
         return ca_doc_save_as(d, NULL);
     say_saving(name);
-    return saved(d, name, doc_save(d->doc));
+    tui_progress_begin(tui_str(STR_CA_SAVE), name);
+    rc = doc_save(d->doc);
+    tui_progress_end();
+    return saved(d, name, rc);
 }
 
 int ca_doc_save_as(CaDoc *d, const char *path)
@@ -272,7 +280,9 @@ int ca_doc_save_as(CaDoc *d, const char *path)
         return GE_UNSUPPORTED;
     }
     say_saving(name);
+    tui_progress_begin(tui_str(STR_CA_SAVE), name);
     rc = doc_save_as(d->doc, buf);
+    tui_progress_end();
     if (rc == GE_OK) {
         d->number = 0;
         d->source[0] = 0;

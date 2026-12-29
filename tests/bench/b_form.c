@@ -215,8 +215,9 @@ static void first_use(void)
 static void routines(void)
 {
     static const char *const names[FM_FUNCS] = {
-        "sin", "cos", "tan", "atan", "exp", "ln", "log10"
+        "sin", "cos", "tan", "atan", "exp", "ln", "log10", "asin", "acos"
     };
+    static const FmNum part = { 0x3FD33333UL, 0x33333333UL };       /* 0.3 */
     FmNum a, b, r;
     int i;
 
@@ -231,8 +232,30 @@ static void routines(void)
     card->sum_set(&a);
     REPEAT(4000, "add to the running sum", card->sum_add(&b));
     for (i = 0; i < FM_FUNCS; i++)
-        REPEAT(4000, names[i], card->func[i](&r, &b));
+        REPEAT(4000, names[i], card->func[i](&r, i < FM_ASIN ? &b : &part));
     REPEAT(4000, "power", card->power(&r, &a, &b));
+}
+
+/* The steps that functions are made of, with 64 bits, on the card or not. */
+static void steps(const char *where)
+{
+    FmNum a, b;
+    FmX x, y, r, r2;
+
+    fm_num_parse("19.99", 5, &a);
+    fm_num_parse("1.2", 3, &b);
+    fx_from(&x, &a);
+    fx_from(&y, &b);
+    printf("steps of 64 bits, %s\n", where);
+    REPEAT(1000, "fx add", fx_add(&r, &x, &y));
+    REPEAT(1000, "fx multiply", fx_mul(&r, &x, &y));
+    REPEAT(1000, "fx divide", fx_div(&r, &x, &y));
+    REPEAT(100, "fx exp", fx_exp(&r, &y));
+    REPEAT(100, "fx ln", fx_ln(&r, &x));
+    REPEAT(100, "fx atan", fx_atan(&r, &y));
+    REPEAT(100, "fx sin and cos", fx_sincos(&r, &r2, &y));
+    REPEAT(100, "fx x^y", fx_pow(&r, &x, &y));
+    REPEAT(500, "round to 2 places", fm_round_dec(&a, &a, 2, 0));
 }
 
 /* Results of the card's functions against the library's: how many of 2,000
@@ -266,19 +289,23 @@ static void differs(const FmNum *a, const FmNum *b)
 static void accuracy(void)
 {
     static const u8 what[FM_FUNCS] = {
-        M_SIN, M_COS, M_TAN, M_ATAN, M_EXP, M_LN, M_LOG10
+        M_SIN, M_COS, M_TAN, M_ATAN, M_EXP, M_LN, M_LOG10,
+        M_ASIN, M_ACOS
     };
     static const char *const names[FM_FUNCS + 1] = {
         "sin, -100 to 100", "cos, -100 to 100", "tan, -100 to 100",
         "atan, -100 to 100", "exp, -100 to 100", "ln, 0 to 1E6",
-        "log10, 0 to 1E6", "x^y, x to 100, y to 100"
+        "log10, 0 to 1E6", "asin, -1 to 1", "acos, -1 to 1", "x^y, x to 100, y to 100"
     };
-    FmNum x, y, k, r, r2;
-    FmX fx, fy;
+    FmNum x, y, k, r, r2, hundred;
+    FmX fx, fy, half;
     u32 seed = 1;
     u16 i;
     int f, rc, rc2;
 
+    fm_from_i32(&hundred, 100);
+    fx_int(&half, 1);
+    half.e--;
     printf("functions on the card, 2,000 arguments each\n");
     for (f = 0; f <= FM_FUNCS; f++) {
         differ = differ15 = worst = 0;
@@ -290,7 +317,10 @@ static void accuracy(void)
             seed = seed * 1664525UL + 1013904223UL;
             fm_from_i32(&y, (i32)(seed >> 1));
             fm_div(&y, &y, &k);
-            if (f < FM_LN && (seed & 0x10000UL))
+            if (f == FM_ASIN || f == FM_ACOS)
+                fm_div(&x, &x, &hundred);
+            if ((f < FM_LN || f == FM_ASIN || f == FM_ACOS) &&
+                (seed & 0x10000UL))
                 fm_neg(&x, &x);
             fm_arith_set(card);
             rc = f < FM_FUNCS ? fm_card_func(what[f], &r, &x)
@@ -311,6 +341,16 @@ static void accuracy(void)
             case FM_LOG10:
                 rc2 = fx_ln(&fx, &fx);
                 fx_div(&fx, &fx, &fx_ln10);
+                break;
+            case FM_ASIN:
+            case FM_ACOS:                   /* atan(x / sqrt(1 - x^2)) */
+                fx_mul(&fy, &fx, &fx);
+                fx_sub(&fy, &fx_one, &fy);
+                rc2 = fx_pow(&fy, &fy, &half);
+                fx_div(&fx, &fx, &fy);
+                fx_atan(&fx, &fx);
+                if (f == FM_ACOS)
+                    fx_sub(&fx, &fx_half_pi, &fx);
                 break;
             default: rc2 = fx_pow(&fx, &fx, &fy); break;
             }
@@ -571,16 +611,22 @@ int main(int argc, char **argv)
 
         card = os_fpu_arith();
         routines();
-        accuracy();
-        printf("\nFUNCTIONS OF THE CARD TOO\n");
+        fm_arith_set(NULL);
+        steps("integer code");
         fm_arith_set(card);
-        formulas();
-        unit = *card;                   /* as by default */
+        steps("card");
+        fm_arith_set(NULL);
+        accuracy();
+        printf("\nWITH THE CARD\n");      /* as by default */
+        fm_arith_set(card);
+        all();
+        unit = *card;
         unit.func = NULL;
         unit.power = NULL;
         fm_arith_set(&unit);
-        printf("\nWITH THE CARD\n");
-        all();
+        unit.wide = NULL;
+        printf("\nFUNCTIONS OFF THE CARD\n");
+        formulas();
     }
     return 0;
 }

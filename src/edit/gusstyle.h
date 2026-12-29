@@ -52,6 +52,11 @@ void gss_free(GssSheet *s);
 /* Reads a .gss stream over the defaults. Unknown keys are ignored and
  * counted in *unknown (may be NULL). GE_VERSION, GE_FORMAT as for .gw. */
 int gss_load(GssSheet *s, IoRd *r, u16 *unknown);
+/* Other defaults for this sheet than those of gss.md, as a module needs that
+ * has styles or sizes of its own (Show): `text` is a whole .gss file, at most
+ * 32 KB, and is copied. The sheet then holds them, and gss_load and
+ * gss_load_for read over them. */
+int gss_set_defaults(GssSheet *s, const char *text);
 /* Finds and loads the sheet a document names in its "style" property:
  * beside the document (doc_path may be NULL or ""), then
  * <config>/styles/, then <lib>/styles/. GE_NOTFOUND leaves the defaults

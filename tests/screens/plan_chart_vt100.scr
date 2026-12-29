@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 0 11
+text
+|  File  Edit  Task  View  Chart  Tools  Window  Help                            |
+|------------------------------------ t.grf -------------------------------------|
+|Open tasks                                1 List 2 Outline 3 Board 4 Chart     ^|
+|Title                         12-21  12-28  01-04  01-11  01-18  01-25  02-01  :|
+|[>] ! Paint the fence                ############                              :|
+|  [ ] Sand the boards                 ###                                      :|
+|  [ ] Apply two coats                 | +>####                                 :|
+|[?] Send the report            *      |                                        :|
+|[ ] Weekly meeting                    |*                                       :|
+|[ ] Read a book                       |                                        :|
+|[ ] Pay the rent                      | *                                      :|
+|[ ] ! Call Ada                        *                                        :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|                                                                               :|
+|Call Ada: 2026-12-29, Office                                                   v|
+| Esc 7 New  Enter Edit  Space Done  1-4 View  Ctrl+F Find         8 of 9  saved |
+attr
+|aabaaaaabaaaaabaaaaabaaaaabaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
+|...................................................................aaaaaaa......|
+|ddddddddd..........dddddddddddddddddddddddddddddddddddddddddddddddddddddddddd..c|
+|.....................dddddddddddddddd............dddddddddddddddddddd.....dddddc|
+|dd......................dddddd.............................d...................c|
+|dd......................dddddd........c.c..................d...................c|
+|dddddddddddddddddddd....dddd...e......ed...................d...................c|
+|..................dd....dddd..........cc...................d...................c|
+|...................d....dddd.........dcddd.................d...................c|
+|...................ddddddddd..........c.c..................d...................c|
+|aaaaaaaaaaaaaad....d....dddd..........cd...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|...................d...................d...................d...................c|
+|............................dddddddddddddddddd..................................|
+|abbbbbbaaaaabbbbbbaaaaaabbbbbbaaaaaababbaaaaaabbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=01 color=07 sg

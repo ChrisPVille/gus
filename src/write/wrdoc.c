@@ -37,6 +37,8 @@ static void on_op(void *ctx, Doc *doc, const u8 *op, u16 n, int origin)
     d->changes++;
     d->edited = 1;
     d->map_failed = 0;
+    if (d->kind->changed != NULL)
+        d->kind->changed(d, op, n);
     for (w = wr_wins; w != NULL; w = w->next)
         if (w->d == d)
             wr_spell_op(w, op, n);
@@ -59,26 +61,38 @@ static u8 free_number(void)
     return no;
 }
 
+int wr_sheet_new(GssSheet **out, const WrKind *kind, const TxDoc *tx,
+                 const char *path)
+{
+    int rc = gss_new(out);
+
+    if (rc == GE_OK && kind->sheet != NULL)
+        rc = gss_set_defaults(*out, kind->sheet(tx));
+    if (rc != GE_NOMEM && tx_prop_get(tx, "style") != NULL)
+        rc = gss_load_for(*out, tx, path);
+    /* A missing or damaged sheet leaves the defaults. */
+    if (rc != GE_NOMEM)
+        return GE_OK;
+    gss_free(*out);
+    *out = NULL;
+    return rc;
+}
+
 /* Makes a WrDoc for an open document, which is closed on an error. path is
  * where its style sheet is looked for. */
-static int make(WrDoc **out, Doc *doc, const char *path)
+static int make(WrDoc **out, const WrKind *kind, Doc *doc, const char *path)
 {
-    WrDoc *d = (WrDoc *)mem_pcalloc(sizeof *d);
+    WrDoc *d = (WrDoc *)mem_pcalloc(kind->doc_size);
     int rc;
 
     if (d == NULL) {
         doc_close(doc);
         return GE_NOMEM;
     }
+    d->kind = kind;
     d->doc = doc;
     d->tx = (TxDoc *)doc_model(d->doc);
-    rc = gss_new(&d->sheet);
-    if (rc == GE_OK && tx_prop_get(d->tx, "style") != NULL) {
-        rc = gss_load_for(d->sheet, d->tx, path);
-        /* A missing or damaged sheet leaves the defaults. */
-        if (rc != GE_NOMEM)
-            rc = GE_OK;
-    }
+    rc = wr_sheet_new(&d->sheet, kind, d->tx, path);
     if (rc == GE_OK)
         rc = doc_listen(d->doc, on_op, d);
     if (rc != GE_OK) {
@@ -94,8 +108,8 @@ static int make(WrDoc **out, Doc *doc, const char *path)
     return GE_OK;
 }
 
-static int doc_new(WrDoc **out, const DocType *type, const char *path,
-                   int flags, DocOpenInfo *info)
+static int doc_new(WrDoc **out, const WrKind *kind, const DocType *type,
+                   const char *path, int flags, DocOpenInfo *info)
 {
     Doc *doc;
     u8 no;
@@ -108,24 +122,31 @@ static int doc_new(WrDoc **out, const DocType *type, const char *path,
     if (rc != GE_OK)
         return rc;
     no = free_number();
-    rc = make(out, doc, path);
+    rc = make(out, kind, doc, path);
     if (rc == GE_OK && path == NULL)
         (*out)->number = no;
     return rc;
 }
 
-int wr_doc_wrap(WrDoc **out, Doc *doc, const char *path, const char *title)
+int wr_doc_wrap(WrDoc **out, const WrKind *kind, Doc *doc, const char *path,
+                const char *title)
 {
-    int rc = make(out, doc, path);
+    int rc = make(out, kind, doc, path);
 
     if (rc == GE_OK)
         gus_strlcpy((*out)->source, title, sizeof (*out)->source);
     return rc;
 }
 
+int wr_doc_open_as(WrDoc **out, const WrKind *kind, const char *path,
+                   int flags, DocOpenInfo *info)
+{
+    return doc_new(out, kind, kind->type, path, flags, info);
+}
+
 int wr_doc_open(WrDoc **out, const char *path, int flags, DocOpenInfo *info)
 {
-    return doc_new(out, &ed_doctype_write, path, flags, info);
+    return wr_doc_open_as(out, &wr_kind, path, flags, info);
 }
 
 /* ---- a text as a document: a type whose new documents hold it ---- */
@@ -139,15 +160,16 @@ static int create_adopted(void **model)
     return GE_OK;
 }
 
-int wr_doc_adopt(WrDoc **out, TxDoc *tx, const char *source, int flags)
+int wr_doc_adopt_as(WrDoc **out, const WrKind *kind, TxDoc *tx,
+                    const char *source, int flags)
 {
-    static DocType type;        /* the document keeps a pointer to it */
     int rc;
 
-    type = ed_doctype_write;
-    type.create = create_adopted;
+    /* The document keeps a pointer to its type. */
+    *kind->adopts = *kind->type;
+    kind->adopts->create = create_adopted;
     adopted = tx;
-    rc = doc_new(out, &type, NULL, flags, NULL);
+    rc = doc_new(out, kind, kind->adopts, NULL, flags, NULL);
     if (rc != GE_OK) {
         if (adopted != NULL)
             tx_doc_free(adopted);
@@ -156,6 +178,11 @@ int wr_doc_adopt(WrDoc **out, TxDoc *tx, const char *source, int flags)
     }
     gus_strlcpy((*out)->source, source, sizeof (*out)->source);
     return GE_OK;
+}
+
+int wr_doc_adopt(WrDoc **out, TxDoc *tx, const char *source, int flags)
+{
+    return wr_doc_adopt_as(out, &wr_kind, tx, source, flags);
 }
 
 /* How much history to keep is a property of the document, in KB. */
@@ -174,8 +201,12 @@ void wr_doc_release(WrDoc *d)
 
     if (d->views > 0)
         return;
-    wr_preview_close(d);
-    wr_pages_free(d);
+    if (d->kind->release != NULL)
+        d->kind->release(d);
+    if (d->kind->pages) {
+        wr_preview_close(d);
+        wr_pages_free(d);
+    }
     for (p = &wr_docs; *p != d; p = &(*p)->next)
         ;
     *p = d->next;
@@ -276,16 +307,28 @@ int wr_doc_save_version(WrDoc *d, const char *label)
     return saved(d, name, doc_save_version(d->doc, label));
 }
 
+/* 1 if a file of this name should hold something else. */
+static int foreign(const WrDoc *d, const char *path)
+{
+    const char *ext = os_path_ext(path);
+
+    if (wr_format_of(path) != WF_GW)
+        return 1;
+    return gus_stricmp(ext, d->kind->type->ext) != 0 &&
+           (gus_stricmp(ext, "gw") == 0 || gus_stricmp(ext, "gs") == 0);
+}
+
 int wr_doc_save_as(WrDoc *d, const char *path)
 {
     static char buf[GUS_PATH_MAX];
+    const char *ext = d->kind->type->ext;
     const char *name;
     WrWin *w;
-    int rc, fmt;
+    int rc;
 
     if (path == NULL) {
-        wr_doc_path_for(d, buf, sizeof buf, "gw");
-        if (tui_file_dialog(tui_str(STR_WR_SAVEAS), buf, sizeof buf, "gw",
+        wr_doc_path_for(d, buf, sizeof buf, ext);
+        if (tui_file_dialog(tui_str(STR_WR_SAVEAS), buf, sizeof buf, ext,
                             TUI_FD_SAVE) != IDOK)
             return GE_CANCEL;
     } else {
@@ -294,11 +337,10 @@ int wr_doc_save_as(WrDoc *d, const char *path)
             return saved(d, path, rc);
     }
     name = os_path_base(buf);
-    fmt = wr_format_of(buf);
-    if (fmt != WF_GW) {
+    if (foreign(d, buf)) {
         /* A .md file with .gw in it would be of no use to anybody. */
         tui_msgboxf(tui_str(STR_WR_SAVEAS), TUI_MB_OK,
-                    tui_str(STR_WR_USE_EXPORT), name);
+                    tui_str(STR_WR_USE_EXPORT), ext, name);
         return GE_UNSUPPORTED;
     }
     say_saving(name);

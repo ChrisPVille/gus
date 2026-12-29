@@ -164,26 +164,6 @@ static void test_recovered(void)
     wt_close();
 }
 
-/* What a crash now would leave of the document at path, as another one: its
- * file and its journal. */
-static void crash_copy(const char *path, const char *to)
-{
-    char from[GUS_PATH_MAX], side[GUS_PATH_MAX];
-    Doc *doc = wt_win()->d->doc;
-
-    CHECK_EQ(doc_flush(doc), GE_OK);
-    if (os_names_83()) {
-        /* emu2 shows the size of an open file one write late. */
-        CHECK_EQ(jr_append(&doc->j, JR_NAME, 0, doc->rev, 0, 1,
-                           (const u8 *)"\1x", 2), GE_OK);
-        CHECK_EQ(doc_flush(doc), GE_OK);
-    }
-    CHECK_EQ(app_copy_file(path, to, NULL, NULL), GE_OK);
-    CHECK_EQ(os_path_sidecar(from, sizeof from, path, 'j'), GE_OK);
-    CHECK_EQ(os_path_sidecar(side, sizeof side, to, 'j'), GE_OK);
-    CHECK_EQ(app_copy_file(from, side, NULL, NULL), GE_OK);
-}
-
 static void style_para(u32 para, const char *name)
 {
     WrWin *w = wt_win();
@@ -210,12 +190,12 @@ static void test_recovered_styles(void)
     CHECK_EQ(app_open("rs.gw"), GE_OK);
     /* A name used for the first time since the last save. */
     style_para(0, "bb");
-    crash_copy("rs.gw", "rs1.gw");
+    wt_crash_copy("rs.gw", "rs1.gw");
     /* A save after which the file has the names in another order. */
     CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
     style_para(1, "aa");
     style_para(3, "cc");
-    crash_copy("rs.gw", "rs2.gw");
+    wt_crash_copy("rs.gw", "rs2.gw");
     CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
     CHECK_EQ(wt_cmd(CMD_WINDOW_CLOSE, NULL), GE_OK);
 
@@ -224,7 +204,7 @@ static void test_recovered_styles(void)
     CHECK_STR(para_style(2), "aa");
     /* And a crash after that recovery. */
     style_para(3, "dd");
-    crash_copy("rs1.gw", "rs3.gw");
+    wt_crash_copy("rs1.gw", "rs3.gw");
     CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
     CHECK_STR(wt_read("rs1.gw") + 13,
               "%rev 2\n@bb one\n@p two\n@aa three\n@dd four\n");

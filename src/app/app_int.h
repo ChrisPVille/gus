@@ -52,6 +52,11 @@ int app_open_in(const GusModule *m, const char *path);
 /* The i-th latest line given to app_notify, NULL if there is none. */
 const char *app_note(int i);
 
+/* ---- reminders (appremind.c) ---- */
+/* Idle work: shows what is due. The first call reads the file. */
+void app_remind_look(void);
+void app_remind_reset(void);
+
 /* ---- the command line and the session (appmain.c) ---- */
 #define APP_RUN 0               /* interactive: mod, or files, or neither */
 #define APP_BATCH 1
@@ -68,7 +73,8 @@ typedef struct AppArgs {
 } AppArgs;
 /* The rules: a program name "gusNAME" or a first argument that is the name
  * of a module chooses that module. Of what remains, any argument that
- * starts with "--" means batch mode, and all of it goes to the module.
+ * starts with "--" means batch mode, and all of it goes to the module; so
+ * does a first word for Cal that asks for a list (`gus cal today`).
  * Without a module only "--help" and "--version" are known. */
 void app_parse(AppArgs *a, int argc, char **argv);
 

@@ -1,0 +1,356 @@
+# cal.grc -- Cal, the calendar (src/cal).
+
+# ---- commands ----
+command cal.edit "Open Event..." "Open the highlighted day, or change the highlighted event"
+command cal.new "New Event..." "Add an event on the highlighted day"
+command cal.delete "Delete Event" "Delete the highlighted event, or one of its dates"
+command cal.duplicate "Duplicate Event..." "Add an event that begins as a copy of the highlighted one"
+command cal.notes "Notes..." "Write notes on the highlighted event"
+command cal.day "Day" "Show one day hour by hour"
+command cal.week "Week" "Show a week"
+command cal.month "Month" "Show a month"
+command cal.agenda "Agenda" "List the events of the next six weeks"
+command cal.today "Today" "Go to today"
+command cal.goto "Go to Date..." "Go to a date, such as 12-29 or +7" arg
+command cal.find "Find Event..." "Find an event by its title, place or notes" arg
+command cal.next "Next" "Go to the next day, week or month"
+command cal.prev "Previous" "Go to the day, week or month before"
+command cal.calendars "Calendars..." "Choose which calendars are shown, name them, add one"
+command cal.import "Import Events..." "Add events from an iCalendar or CSV file"
+command cal.export "Export Events..." "Write a calendar as an iCalendar or CSV file"
+
+# ---- keys ----
+context KC_CAL
+
+keymap cua
+  KC_CAL Enter       cal.edit
+  KC_CAL Ins         cal.new
+  KC_CAL F7          cal.new
+  KC_CAL Alt+7       cal.new
+  KC_CAL Del         cal.delete
+  KC_CAL F8          cal.delete
+  KC_CAL Alt+8       cal.delete
+  KC_CAL F5          cal.duplicate
+  KC_CAL Alt+5       cal.duplicate
+  KC_CAL F3          cal.notes
+  KC_CAL Alt+3       cal.notes
+  KC_CAL d           cal.day
+  KC_CAL w           cal.week
+  KC_CAL m           cal.month
+  KC_CAL a           cal.agenda
+  KC_CAL t           cal.today
+  KC_CAL g           cal.goto
+  KC_CAL Ctrl+G      cal.goto
+  KC_CAL n           cal.next
+  KC_CAL p           cal.prev
+  KC_CAL Ctrl+F      cal.find
+  KC_CAL /           cal.find
+  KC_CAL F4          cal.calendars
+  KC_CAL Alt+4       cal.calendars
+  KC_CAL Up          edit.up
+  KC_CAL Down        edit.down
+  KC_CAL Left        edit.left
+  KC_CAL Right       edit.right
+  KC_CAL PgUp        edit.pageup
+  KC_CAL PgDn        edit.pagedown
+  KC_CAL Home        edit.top
+  KC_CAL End         edit.bottom
+  KC_CAL Ctrl+Z      edit.undo
+  KC_CAL Alt+Bksp    edit.undo
+  KC_CAL Ctrl+Y      edit.redo
+end
+
+# Menus show the first key of a command: here those a VT100 has.
+keymap vt100
+  KC_CAL Esc 7       cal.new
+  KC_CAL Esc 8       cal.delete
+  KC_CAL Esc 5       cal.duplicate
+  KC_CAL Esc 3       cal.notes
+  KC_CAL Esc 4       cal.calendars
+  KC_CAL Alt+Up      edit.pageup
+  KC_CAL Alt+Down    edit.pagedown
+  KC_CAL Esc <       edit.top
+  KC_CAL Esc >       edit.bottom
+end
+
+# ---- the schema (docs/formats/cal.md). Only ever add fields at the end: the
+# order is that of the CF_ constants in src/cal/cal_int.h. ----
+string STR_CL_SCHEMA "%schema cal\n%sort start\n%field start stamp:16 Starts\n%field end stamp:16 Ends\n%field repeat text Repeats\n%field skip text Except\n%field remind int Reminder\n%field private bool Private\n%field series int Series\n%field instead date Instead of\n%field title text:30 Title\n%field place text:20 Place\n%field uid text UID\n%field note memo Notes"
+
+# ---- strings ----
+string STR_CL_FILE "cal.grf"
+string STR_CL_TITLE "Calendar"
+string STR_CL_DESCRIBE "Calendar, %lu KB"
+string STR_CL_HINT "~%s~ Open  ~%s~ New  ~%s~ Delete  ~d w m a~ View"
+string STR_CL_TODAY "  (today)"
+string STR_CL_WEEK_HEAD "Week %d: %s to %s"
+string STR_CL_AGENDA_HEAD "%s to %s"
+string STR_CL_BUSY "reading ..."
+string STR_CL_FULL "too many events: some are not shown"
+string STR_CL_HIDDEN "some calendars are hidden"
+string STR_CL_NOTHING "No events in these six weeks"
+string STR_CL_MORE "+ %d more"
+string STR_CL_COUNT "  %d events  "
+string STR_CL_COUNT_1 "  %d event  "
+string STR_CL_CHANGED "changed"
+string STR_CL_SAVED "saved"
+string STR_CL_RO "read only"
+string STR_CL_NO_TITLE "(no title)"
+string STR_CL_WHICH "Which event?"
+string STR_CL_ALL_DAY "all day"
+
+# ---- strings: rules in words ----
+string STR_CL_NTH "1st\n2nd\n3rd\n4th\n5th"
+string STR_CL_NTH_LAST "last\n2nd last\n3rd last\n4th last\n5th last"
+string STR_CL_EVERY "every day\nevery week\nevery month\nevery year"
+string STR_CL_EVERY_N "every %u days\nevery %u weeks\nevery %u months\nevery %u years"
+string STR_CL_WEEKDAYS "Monday to Friday"
+string STR_CL_ON " on"
+string STR_CL_OF " of"
+string STR_CL_IN " in"
+string STR_CL_DAY_N "day %d"
+string STR_CL_NTH_DAY "the %s day"
+string STR_CL_UNTIL " until "
+string STR_CL_TIMES ", %u times"
+string STR_CL_ODD_RULE "in a way that Cal does not know"
+
+# ---- strings: reminders ----
+string STR_CL_REMINDER "Reminder "
+string STR_CL_NO_REMINDER "none"
+string STR_CL_R_START "at the start"
+string STR_CL_R_AFTER "%ld minutes after the start"
+string STR_CL_R_MIN "%ld minutes before"
+string STR_CL_R_HOUR "%ld hour before"
+string STR_CL_R_HOURS "%ld hours before"
+string STR_CL_R_DAY "%ld day before"
+string STR_CL_R_DAYS "%ld days before"
+string STR_CL_R_SAME "on the day at %s"
+string STR_CL_R_EVE "the day before at %s"
+string STR_CL_R_DAYS_AT "%ld days before at %s"
+
+# ---- strings: an event ----
+string STR_CL_PRIVATE "Private"
+string STR_CL_IN_CAL "Calendar %s %s"
+string STR_CL_EVENT "Event"
+string STR_CL_NEW_EVENT "New Event"
+string STR_CL_NOTES "Notes"
+string STR_CL_REPEATS "never\nevery day\nMonday to Friday\nevery week\nevery 2 weeks\nevery month\nevery year\nas below"
+string STR_CL_REPEAT "Repeat"
+string STR_CL_SAME_DAY "day %d"
+string STR_CL_BAD_DATE "Enter a date such as 2026-12-29, 12-29, today or +7."
+string STR_CL_BAD_TIME "Enter a time such as 9:30 or 1430."
+string STR_CL_BAD_END "The event ends before it starts."
+string STR_CL_BAD_EVERY "Enter a number from 1 to 999."
+string STR_CL_BAD_UNTIL "Enter a last date that is not before the first one."
+string STR_CL_BAD_TIMES "Enter how many dates there are in all, 1 to 9999."
+string STR_CL_EDIT_TITLE "Change a Repeating Event"
+string STR_CL_DELETE_TITLE "Delete a Repeating Event"
+string STR_CL_ONLY_THIS "Only %s"
+string STR_CL_ALL_DATES "All its dates"
+string STR_CL_DELETED "Deleted %s   ~%s~ takes it back"
+
+# ---- strings: calendars ----
+string STR_CL_TOO_MANY "Eight calendars can be shown at once."
+string STR_CL_NEW_CAL "New Calendar"
+string STR_CL_CAL_NAME "Name:"
+string STR_CL_NAME_TAKEN "There is a file of this name already.\nChoose a name that begins with other letters."
+
+# ---- strings: finding ----
+string STR_CL_FIND "Find Event"
+string STR_CL_PICK "Choose an Event"
+
+# ---- strings: files ----
+string STR_CL_IMPORT "Import Events"
+string STR_CL_IMPORT_TO "Import into"
+string STR_CL_IMPORTING "Reading the events ..."
+string STR_CL_ASK_IMPORT "Add the events of %s to your calendar?"
+string STR_CL_IMPORTED "%u events added, %u replaced"
+string STR_CL_IMPORTED_BUT "%u events read; %u have something that Cal does not know"
+string STR_CL_IMPORTED_CSV "%u events added; %u columns have names that Cal does not know"
+string STR_CL_CANNOT_IMPORT "import the events"
+string STR_CL_ORGANIZER "Organizer"
+string STR_CL_ATTENDEE "Attendee"
+string STR_CL_EXPORT "Export Events"
+string STR_CL_EXPORT_NAME "calendar.ics"
+string STR_CL_EXPORTED "%u events written to %s"
+string STR_CL_CANNOT_EXPORT "export the events"
+string STR_CL_FORMATS "The name of the file must end in .ics or .csv.\nFor pages use Print."
+
+# ---- strings: command line ----
+string STR_CL_USAGE "Usage: gus cal [CALENDAR]...\n       gus cal today|tomorrow|week|agenda [CALENDAR]\n       gus cal --list [OPTION]... [CALENDAR]\n       gus cal --export FORMAT [-o FILE] [OPTION]... [CALENDAR]\n       gus cal --import FORMAT [CALENDAR] < FILE\n       gus cal --print [OPTION]... [CALENDAR]\n\nWorks on calendars without a screen. CALENDAR is a .grf file; without one\nlists and pages show all your calendars that are not hidden, and files are\nread into and made from cal.grf in your directory for personal data.\n\n"
+string STR_CL_USAGE_2 "  --list            write date, time, title and place of the events\n  --export FORMAT   ics (iCalendar), csv, or pages: ps, pdf, pcl or prn\n  --import FORMAT   add events from standard input: ics or csv\n  --print           print pages\n  -o FILE           write to FILE, not to standard output\n  --from DATE       begin on DATE: 2026-12-29, 12-29, today, +7\n  --days N          list so many days\n  --view VIEW       pages: day, week, month or agenda\n  --count N         pages: so many days, weeks or months\n  --printer NAME    on this printer, not that of the settings\n"
+string STR_CL_B_OPTION "gus cal: unknown option %s (try gus cal --help)"
+string STR_CL_B_NOVALUE "gus cal: %s needs a value (try gus cal --help)"
+string STR_CL_B_VALUE "gus cal: %s is not possible here (try gus cal --help)"
+string STR_CL_B_FILES "gus cal: one calendar at a time, not also %s"
+string STR_CL_B_WHAT "gus cal: use one of --list, --export, --import and --print"
+string STR_CL_B_OPEN "gus cal: cannot open %s: %s"
+string STR_CL_B_IMPORT "gus cal: cannot import into %s: %s"
+string STR_CL_B_WRITE "gus cal: cannot write %s: %s"
+
+# ---- menus ----
+menu MENU_CAL
+  popup "&File"
+    item "&Calendars..." cal.calendars
+    item "&Open..." file.open
+    item "C&lose" file.close
+    item "&Save" file.save
+    separator
+    item "&Import..." cal.import
+    item "&Export..." cal.export
+    item "&Print..." file.print
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "&Find..." cal.find
+  end
+  popup "E&vent"
+    item "&New..." cal.new
+    item "&Open..." cal.edit
+    item "N&otes..." cal.notes
+    item "&Duplicate..." cal.duplicate
+    item "De&lete" cal.delete
+  end
+  popup "&View"
+    item "&Day" cal.day
+    item "&Week" cal.week
+    item "&Month" cal.month
+    item "&Agenda" cal.agenda
+    separator
+    item "&Today" cal.today
+    item "&Go to Date..." cal.goto
+    item "&Next" cal.next
+    item "&Previous" cal.prev
+    separator
+    item "&Home" desk.home
+    item "File &Manager" desk.files
+  end
+  popup "Too&ls"
+    item "&Run Command..." desk.run
+    item "&My Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "S&ettings..." desk.settings
+  end
+  popup "&Window"
+    item "N&ew Window" view.newwindow
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+  end
+end
+
+# ---- dialogs ----
+dialog DLG_CL_EVENT "Event" 66 18
+  label  -             2  1 10 "&Title:"
+  edit   ID_CL_TITLE  13  1 49 max=120
+  label  -             2  2 10 "&Place:"
+  edit   ID_CL_PLACE  13  2 49 max=120
+  label  -             2  4 10 "&Starts:"
+  edit   ID_CL_START  13  4 12 max=12
+  edit   ID_CL_START_T 26 4  7 max=5
+  button ID_CL_START_B 34 4  7 "..."
+  check  ID_CL_ALLDAY 44  4 14 "&All day"
+  label  -             2  5 10 "&Ends:"
+  edit   ID_CL_END    13  5 12 max=12
+  edit   ID_CL_END_T  26  5  7 max=5
+  button ID_CL_END_B  34  5  7 "..."
+  check  ID_CL_PRIVATE 44 5 14 "Pri&vate"
+  label  -             2  7 10 "&Repeats:"
+  combo  ID_CL_REPEAT 13  7 24
+  button ID_CL_RULE   40  7 14 "C&hange..."
+  text   ID_CL_WORDS  13  8 49 1 ""
+  label  -             2 10 10 "Re&minder:"
+  combo  ID_CL_REMIND 13 10 30
+  label  -             2 11 10 "&Calendar:"
+  combo  ID_CL_CAL    13 11 30
+  button ID_CL_NOTE    2 13 12 "&Notes..."
+  button IDOK         24 13 10 "OK" default
+  button IDCANCEL     38 13 10 "Cancel"
+end
+
+dialog DLG_CL_REPEAT "Repeat" 60 17
+  group  -             2  0 18 6 "Period"
+  radio  ID_CL_DAILY   4  1 12 "&Day"
+  radio  ID_CL_WEEKLY  4  2 12 "&Week"
+  radio  ID_CL_MONTHLY 4  3 12 "&Month"
+  radio  ID_CL_YEARLY  4  4 12 "&Year"
+  label  -            24  1  8 "&Every:"
+  edit   ID_CL_EVERY  32  1  6 max=3 num
+  label  -            24  3  8 "&On:"
+  combo  ID_CL_MDAY   32  3 22
+  check  ID_CL_D0      2  6  8 ""
+  check  ID_CL_D1     10  6  8 ""
+  check  ID_CL_D2     18  6  8 ""
+  check  ID_CL_D3     26  6  8 ""
+  check  ID_CL_D4     34  6  8 ""
+  check  ID_CL_D5     42  6  8 ""
+  check  ID_CL_D6     50  6  8 ""
+  group  -             2  7 54 5 "Until"
+  radio  ID_CL_NEVER   4  8 14 "&No end"
+  radio  ID_CL_UNTIL   4  9 18 "&Last date:"
+  radio  ID_CL_TIMES   4 10 18 "N&umber of dates:"
+  edit   ID_CL_UNTIL_D 26 9 12 max=12
+  edit   ID_CL_TIMES_N 26 10 6 max=4 num
+  button IDOK         16 13 10 "OK" default
+  button IDCANCEL     30 13 10 "Cancel"
+end
+
+dialog DLG_CL_FIND "Find Event" 70 18
+  label  -                2  1 7 "&Find:"
+  edit   ID_CL_FIND_TEXT 10  1 56 max=31
+  list   ID_CL_FIND_LIST  2  3 64 10
+  button IDOK            21 14 10 "OK" default
+  button IDCANCEL        37 14 10 "Cancel"
+end
+
+dialog DLG_CL_CALS "Calendars" 62 15
+  list   ID_CL_CALS       2  1 56 8
+  button ID_CL_CAL_SHOW   2 10 15 "&Show/Hide"
+  button ID_CL_CAL_NAME  19 10 13 "&Rename..."
+  button ID_CL_CAL_NEW   34 10 10 "&New..."
+  button IDCANCEL        47 10 11 "Close" default
+end
+
+dialog DLG_CL_NAME "Rename Calendar" 48 8
+  label  -            2 1 8 "&Name:"
+  edit   ID_CL_NAME  11 1 32 max=27
+  label  -            2 2 8 "&Mark:"
+  edit   ID_CL_MARK  11 2 4 max=1
+  button IDOK        11 4 10 "OK" default
+  button IDCANCEL    25 4 10 "Cancel"
+end
+
+dialog DLG_CL_PRINT "Print Calendar" 56 16
+  group  -               2  1 22 6 "What"
+  radio  ID_CL_P_DAY     4  2 18 "&Day"
+  radio  ID_CL_P_WEEK    4  3 18 "&Week"
+  radio  ID_CL_P_MONTH   4  4 18 "&Month"
+  radio  ID_CL_P_AGENDA  4  5 18 "&Agenda (weeks)"
+  group  -              28  1 24 5 "Print as"
+  radio  ID_CL_P_PS     30  2 18 "Po&stScript"
+  radio  ID_CL_P_PCL    30  3 18 "PC&L"
+  radio  ID_CL_P_TEXT   30  4 18 "&Text"
+  label  -              28  6 10 "&How many:"
+  edit   ID_CL_P_COUNT  39  6 6 max=2 num
+  label  -               2  8 10 "P&rinter:"
+  edit   ID_CL_P_PRINTER 13 8 39 max=60
+  label  -               2 10 10 "Or &file:"
+  edit   ID_CL_P_FILE   13 10 39 max=80
+  button IDOK           15 12 10 "OK" default
+  button IDCANCEL       31 12 10 "Cancel"
+end

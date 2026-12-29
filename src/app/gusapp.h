@@ -75,6 +75,13 @@ void app_recent_add(const char *path);
  * A line shown on the status line and kept in the session's list (the
  * notification centre arrives in Phase 2). */
 void app_notify(const char *text);
+/* Reminders to come, for modules that need not be in use then: each line of
+ * `lines` is "MINUTE TEXT", the minute counted since 1970 in local time. They
+ * replace all that `source`, the name of the module, gave before, and are kept
+ * in <config>/remind; when one is due this session or a later one gives its
+ * text to app_notify() and rings the bell. The past is ignored. Together at
+ * most 12,000 bytes; what does not fit is left out. */
+int app_remind_set(const char *source, const char *lines);
 
 /* ---- trash (DK-3) ----
  * Moves a file or an empty directory into <data>/trash/ under a unique

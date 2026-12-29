@@ -364,7 +364,7 @@ static int calculate(CaBook *b)
     if (b->manual || !ca_calc_pending(b))
         return GE_OK;
     tui_progress_begin(tui_str(STR_CA_PRINT), tui_str(STR_CA_CALCULATING));
-    while (rc == GE_OK && ca_calc_slice(b, 200))
+    while (rc == GE_OK && ca_calc_slice(b, os_ticks(), 200))
         rc = tui_progress_update(0);
     tui_progress_end();
     return rc;

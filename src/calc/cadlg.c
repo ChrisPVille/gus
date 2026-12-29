@@ -555,7 +555,13 @@ static int sort_dialog(CaWin *w)
         return GE_CANCEL;
     tui_status_msg(tui_str(STR_CA_SORTING));
     tui_update();
+    tui_progress_begin(tui_str(STR_CA_SORT), tui_str(STR_CA_SORTING));
     rc = ca_sort(w->d->doc, &s.r, &s.s);
+    tui_progress_end();
+    if (rc == GE_CANCEL) {
+        tui_status_msg(tui_str(STR_CA_CANCELLED));
+        return rc;
+    }
     if (rc == GE_FORMAT) {
         refuse(STR_CA_SORT_REFS);
         return rc;

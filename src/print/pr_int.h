@@ -84,6 +84,9 @@ void pr_pdf_drop(PrOut *o);
 /* ---- fixed-pitch grid ---- */
 #define PR_CELL_W 7200L
 #define PR_CELL_H 12000L
+/* The margins on it. */
+#define GRID_LEFT(x) (((x) + PR_CELL_W / 2) / PR_CELL_W * PR_CELL_W)
+#define GRID_RIGHT(x) ((x) / PR_CELL_W * PR_CELL_W)
 
 /* ---- the job ----
  * The caps below, the job itself and the PDF state add up to 47 KB. */

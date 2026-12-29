@@ -5,7 +5,7 @@
 #include "gusres.h"
 
 #define TICK_MS 240             /* between looks at a document's journal */
-#define SLICE_MS 15             /* of recalculation between two keys */
+#define SLICE_MS 18             /* of recalculation between two keys */
 #define BUF 4096U
 
 /* ================= opening ================= */
@@ -148,9 +148,11 @@ int ca_idle(void *ctx)
         }
         if (more)
             continue;                   /* one after the other */
-        busy = (u8)ca_calc_slice(d->b, SLICE_MS);
-        if (busy != d->busy) {
+        busy = (u8)ca_calc_slice(d->b, now, SLICE_MS);
+        if (busy != d->busy ||
+            (d->stale_shown && !ca_calc_pending(d->b))) {
             d->busy = busy;
+            d->stale_shown = 0;
             ca_status_due(d);
         }
         more = busy;

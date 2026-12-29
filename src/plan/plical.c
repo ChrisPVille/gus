@@ -1,0 +1,1001 @@
+/* plical.c -- tasks as iCalendar (PL-8): the VTODO components of RFC 5545.
+ * docs/formats/plan.md says what becomes of what.
+ *
+ * Reading adds the tasks in the order of the file and notes a hash of each
+ * UID, that of the parent, and links to the tasks each depends on. Then the
+ * hashes are resolved, and the tasks get their places in the outline. */
+#include "pl_int.h"
+#include "gusdate.h"
+#include "gusres.h"
+#include <string.h>
+
+#define VALUE REC_TEXT_MAX      /* longest value read */
+#define LINE_BYTES (VALUE + 128U)
+#define FOLD_AT 75              /* bytes of a line written */
+#define LINKS_MAX 5000U         /* dependencies in a file */
+
+typedef struct Link {           /* a task comes after another */
+    u32 uid;
+    u16 task;
+} Link;
+
+typedef struct Todo {           /* what is known of the one being read */
+    i32 start, due;             /* minutes since 1970, or PLAN_NO_DATE */
+    i32 remind, before;         /* a time, or minutes from the due date */
+    u8 waiting;
+    char rule[160];
+} Todo;
+
+typedef struct In {
+    IoRd *r;
+    Doc *d;
+    PlMap m;
+    RecDraft *draft;
+    char *line;                 /* a line put together */
+    char *val;                  /* a value, decoded */
+    char *note;                 /* the notes so far */
+    u8 cut;                     /* the line did not fit */
+    char name[PL_NAME];         /* of the calendar */
+    MemH uid, parent;           /* u32 each, by number in the file */
+    MemH link;                  /* Link */
+    u16 n, room, links, link_room;
+    u32 first;                  /* id of task 0 */
+    i32 last;                   /* position before it */
+    Todo t;
+} In;
+
+/* ================= lines and values ================= */
+
+/* Adds the next line of the file to in->line from n on. Returns the new
+ * length, or -1 at the end of the file. */
+static i16 add_line(In *in, u16 n)
+{
+    int c = io_getc(in->r);
+
+    if (c < 0)
+        return -1;
+    for (; c >= 0 && c != '\n'; c = io_getc(in->r)) {
+        if (c == '\r' || c == 0)
+            continue;
+        if (n < LINE_BYTES - 1)
+            in->line[n++] = (char)c;
+        else
+            in->cut = 1;
+    }
+    in->line[n] = 0;
+    return (i16)n;
+}
+
+/* Reads a property with its continuation lines. Returns 0 at the end. */
+static int next_prop(In *in)
+{
+    i16 n;
+    int c;
+
+    in->cut = 0;
+    n = add_line(in, 0);
+    if (n < 0)
+        return 0;
+    for (;;) {
+        c = io_peek(in->r);
+        if (c != ' ' && c != '\t')
+            return 1;
+        (void)io_getc(in->r);
+        n = add_line(in, (u16)n);
+        if (n < 0)
+            return 1;
+    }
+}
+
+/* UTF-8 to Latin-1 in place. Bytes that are no UTF-8 are taken for Latin-1;
+ * what Latin-1 lacks becomes '?'. */
+static void from_utf8(char *s)
+{
+    u8 *p = (u8 *)s, *q = p;
+    int more, i;
+
+    while (*p) {
+        more = *p >= 0xF0 ? 3 : *p >= 0xE0 ? 2 : *p >= 0xC2 ? 1 : 0;
+        for (i = 1; i <= more; i++)
+            if ((p[i] & 0xC0) != 0x80)
+                break;
+        if (more == 0 || i <= more) {
+            *q++ = *p++;
+        } else {
+            *q++ = (u8)(more == 1 && *p <= 0xC3 ? (*p << 6 | (p[1] & 0x3F))
+                        : '?');
+            p += more + 1;
+        }
+    }
+    *q = 0;
+}
+
+/* A text without its backslashes, in in->val. */
+static const char *text_of(In *in, const char *s)
+{
+    char *q = in->val, *end = in->val + VALUE;
+
+    for (; *s && q < end; s++) {
+        if (*s == '\\' && s[1]) {
+            s++;
+            *q++ = (char)(*s == 'n' || *s == 'N' ? '\n' : *s);
+        } else {
+            *q++ = *s;
+        }
+    }
+    *q = 0;
+    return in->val;
+}
+
+/* FNV-1a; 0 is no UID. */
+static u32 hash_of(const char *s)
+{
+    u32 h = 0x811C9DC5UL;
+
+    for (; *s; s++)
+        h = (h ^ (u8)*s) * 16777619UL;
+    return h != 0 ? h : 1;
+}
+
+/* A date, or a date and time, as minutes in local time. */
+static int stamp_of(const char *s, i32 *min)
+{
+    i32 day, hm = 0;
+    int n = gus_date_read(s, &day), i;
+    u32 t;
+
+    if (n == 0)
+        return 0;
+    *min = day * 1440;
+    s += n;
+    if (*s != 'T')
+        return 1;
+    for (i = 1; i <= 4; i++) {
+        if (!gus_isdigit((u8)s[i]))
+            return 1;
+        hm = hm * 10 + (s[i] - '0');
+    }
+    *min += hm / 100 * 60 + hm % 100;
+    while (gus_isdigit((u8)s[i]))
+        i++;
+    if (s[i] == 'Z' && *min > 0) {
+        t = (u32)*min * 60;
+        *min += os_tz_offset(t) / 60;
+    }
+    return 1;
+}
+
+/* "-P1DT2H30M" in minutes. */
+static int span_of(const char *s, i32 *min)
+{
+    int minus = *s == '-', n;
+    i32 v, all = 0;
+
+    s += *s == '-' || *s == '+';
+    if (*s++ != 'P')
+        return 0;
+    while (*s) {
+        if (*s == 'T') {
+            s++;
+            continue;
+        }
+        n = gus_isdigit((u8)*s) ? gus_atoi(s, &v) : 0;
+        if (n == 0 || v > 100000L)
+            return 0;
+        s += n;
+        all += *s == 'W' ? v * 10080 : *s == 'D' ? v * 1440
+            : *s == 'H' ? v * 60 : *s == 'M' ? v : 0;
+        if (*s)
+            s++;
+    }
+    *min = minus ? -all : all;
+    return 1;
+}
+
+/* ================= properties ================= */
+
+static int put(In *in, int f, const char *s)
+{
+    return *s ? rec_draft_set(in->draft, in->m.f[f], s) : GE_OK;
+}
+
+static int put_num(In *in, int f, int type, i32 v)
+{
+    char buf[24];
+
+    rec_num_text(type, "", v, buf, sizeof buf);
+    return put(in, f, buf);
+}
+
+static int add_note(In *in, const char *s)
+{
+    if (*s == 0)
+        return GE_OK;
+    if (strlen(in->note) + strlen(s) + 2 > VALUE)
+        return GE_TOOBIG;
+    if (in->note[0])
+        gus_strlcat(in->note, "\n", VALUE + 1);
+    gus_strlcat(in->note, s, VALUE + 1);
+    return GE_OK;
+}
+
+/* Words separated by commas, added to the tags. */
+static int add_tags(In *in, const char *s)
+{
+    char all[160];
+    u16 n = rec_draft_get(in->draft, in->m.f[PF_TAGS], all, sizeof all);
+
+    if (n + strlen(s) + 2 > sizeof all)
+        return GE_OK;
+    if (n > 0)
+        gus_strlcat(all, ",", sizeof all);
+    gus_strlcat(all, s, sizeof all);
+    return put(in, PF_TAGS, all);
+}
+
+static int is(const char *name, const char *want)
+{
+    return gus_stricmp(name, want) == 0;
+}
+
+static int put_status(In *in, const char *v)
+{
+    return put(in, PF_STATUS, is(v, "IN-PROCESS") ? "doing"
+               : is(v, "COMPLETED") || is(v, "CANCELLED") ? "done" : "todo");
+}
+
+static int put_priority(In *in, const char *v)
+{
+    i32 n = 0;
+
+    (void)gus_atoi(v, &n);
+    return put(in, PF_PRIO, n >= 1 && n <= 4 ? "high" : n > 5 ? "low"
+               : "normal");
+}
+
+/* The task belongs to another, or comes after it. */
+static int relate(In *in, const char *params, const char *uid)
+{
+    u32 h = hash_of(uid);
+    Link *l;
+    int rc;
+
+    if (gus_strstr(params, "RELTYPE", 1) == NULL ||
+        gus_strstr(params, "PARENT", 1) != NULL) {
+        ((u32 *)mem_lock(in->parent))[in->n] = h;
+        mem_unlock(in->parent);
+        return GE_OK;
+    }
+    if (gus_strstr(params, "DEPENDS-ON", 1) == NULL &&
+        gus_strstr(params, "FINISHTOSTART", 1) == NULL)
+        return GE_OK;
+    if (in->links == in->link_room) {
+        if (in->link_room >= LINKS_MAX)
+            return GE_TOOBIG;
+        rc = mem_resize(in->link, (u16)((in->link_room + 100U) *
+                                        sizeof(Link)));
+        if (rc != GE_OK)
+            return rc;
+        in->link_room = (u16)(in->link_room + 100);
+    }
+    l = (Link *)mem_lock(in->link) + in->links++;
+    l->uid = h;
+    l->task = in->n;
+    mem_unlock(in->link);
+    return GE_OK;
+}
+
+/* A property of an alarm. */
+static void take_alarm(In *in, const char *name, const char *value)
+{
+    if (!is(name, "TRIGGER") || in->t.remind != PLAN_NO_DATE ||
+        in->t.before != PLAN_NO_DATE)
+        return;
+    if (!span_of(value, &in->t.before))
+        (void)stamp_of(value, &in->t.remind);
+}
+
+/* A property of a task. */
+static int take(In *in, const char *name, const char *params,
+                const char *value)
+{
+    i32 v;
+
+    if (is(name, "SUMMARY"))
+        return put(in, PF_TITLE, text_of(in, value));
+    if (is(name, "DESCRIPTION") || is(name, "COMMENT"))
+        return add_note(in, text_of(in, value));
+    if (is(name, "UID")) {
+        ((u32 *)mem_lock(in->uid))[in->n] = hash_of(value);
+        mem_unlock(in->uid);
+    } else if (is(name, "STATUS"))
+        return put_status(in, value);
+    else if (is(name, "X-GUS-STATUS"))
+        in->t.waiting = (u8)is(value, "WAITING");
+    else if (is(name, "PRIORITY"))
+        return put_priority(in, value);
+    else if (is(name, "DTSTART"))
+        (void)stamp_of(value, &in->t.start);
+    else if (is(name, "DUE"))
+        (void)stamp_of(value, &in->t.due);
+    else if (is(name, "COMPLETED")) {
+        if (stamp_of(value, &v))
+            return put_num(in, PF_DONE, REC_T_DATE, v / 1440);
+    } else if (is(name, "CATEGORIES"))
+        return add_tags(in, text_of(in, value));
+    else if (is(name, "X-GUS-LIST"))
+        return put(in, PF_LIST, text_of(in, value));
+    else if (is(name, "X-GUS-SOURCE") || is(name, "URL"))
+        return put(in, PF_SOURCE, text_of(in, value));
+    else if (is(name, "RRULE"))
+        gus_strlcpy(in->t.rule, value, sizeof in->t.rule);
+    else if (is(name, "RELATED-TO"))
+        return relate(in, params, value);
+    return GE_OK;
+}
+
+/* Cuts up in->line. Returns 0 if it is no property. */
+static int cut_up(In *in, const char **params, char **value)
+{
+    char *p = in->line;
+    int quoted = 0;
+
+    for (; *p && (quoted || *p != ':'); p++)
+        if (*p == '"')
+            quoted = !quoted;
+    if (*p == 0)
+        return 0;
+    *p = 0;
+    *value = p + 1;
+    from_utf8(*value);
+    p = strchr(in->line, ';');
+    if (p != NULL)
+        *p++ = 0;
+    *params = p != NULL ? p : "";
+    return 1;
+}
+
+/* ================= a task ================= */
+
+/* One bit, or none. */
+static int single(u32 bits)
+{
+    return (bits & (bits - 1)) == 0;
+}
+
+/* Which of our repeats a rule is, -1 if none. */
+static int rule_of(const GusRep *r)
+{
+    int i, days = 0, special = 0;
+
+    for (i = 0; i < 7; i++) {
+        days += r->days[i] != 0;
+        special |= r->days[i] & ~GUS_REP_EACH;
+    }
+    if (special || r->mdays_back)
+        return -1;
+    switch (r->freq) {
+    case GUS_REP_DAILY:
+        return days == 0 && r->mdays == 0 && r->months == 0 ? PL_DAILY : -1;
+    case GUS_REP_WEEKLY:
+        if (r->months)
+            return -1;
+        if (days == 5 && r->days[0] == 0 && r->days[6] == 0 && r->every == 1)
+            return PL_WEEKDAYS;
+        return days <= 1 ? PL_WEEKLY : -1;
+    }
+    /* With pos -1 it is what rule_text() writes for the end of a month. */
+    if (days || (r->pos == 0 ? !single(r->mdays) : r->pos != -1))
+        return -1;
+    if (r->freq == GUS_REP_MONTHLY)
+        return r->months == 0 ? PL_MONTHLY : -1;
+    return single(r->months) ? PL_YEARLY : -1;
+}
+
+static int put_rule(In *in, i32 day)
+{
+    static const char *const names[] = {
+        "daily", "weekdays", "weekly", "monthly", "yearly"
+    };
+    char buf[200];
+    GusRep r;
+    int k = gus_rep_parse(in->t.rule, &r) == GE_OK ? rule_of(&r) : -1, rc;
+
+    if (k < 0 || day == PLAN_NO_DATE) {
+        gus_fmt(buf, sizeof buf, tui_str(STR_PL_ICAL_RULE), in->t.rule);
+        return add_note(in, buf);
+    }
+    rc = put(in, PF_REPEAT, names[k]);
+    if (rc == GE_OK && r.every > 1)
+        rc = put_num(in, PF_EVERY, REC_T_INT, r.every);
+    if (rc == GE_OK && r.count > 0)
+        r.until = pl_nth(k, (int)GUS_MIN(r.every, 1000), day,
+                         (i32)r.count - 1);
+    if (rc == GE_OK && r.until != GUS_DAY_NONE)
+        rc = put_num(in, PF_UNTIL, REC_T_DATE, r.until);
+    return rc == GE_OK ? put_num(in, PF_ANCHOR, REC_T_DATE, day) : rc;
+}
+
+/* What needs more than one property. */
+static int complete(In *in)
+{
+    Todo *t = &in->t;
+    i32 at = t->due != PLAN_NO_DATE ? t->due : t->start;
+    int rc = GE_OK;
+    char buf[12];
+
+    /* A repeating task must have a start in iCalendar, ours need none. */
+    if (t->rule[0] && t->start == t->due)
+        t->start = PLAN_NO_DATE;
+    if (t->start != PLAN_NO_DATE)
+        rc = put_num(in, PF_START, REC_T_DATE, t->start / 1440);
+    if (rc == GE_OK && t->due != PLAN_NO_DATE)
+        rc = put_num(in, PF_DUE, REC_T_DATE, t->due / 1440);
+    if (rc == GE_OK && t->rule[0])
+        rc = put_rule(in, at != PLAN_NO_DATE ? at / 1440 : at);
+    if (t->before != PLAN_NO_DATE && at != PLAN_NO_DATE)
+        t->remind = at + t->before;
+    if (rc == GE_OK && t->remind != PLAN_NO_DATE)
+        rc = put_num(in, PF_REMIND, REC_T_STAMP, t->remind);
+    if (rc == GE_OK && t->waiting)
+        rc = put(in, PF_STATUS, "waiting");
+    if (rc == GE_OK && rec_draft_get(in->draft, in->m.f[PF_STATUS], NULL, 0)
+        == 0)
+        rc = put(in, PF_STATUS, "todo");
+    if (rc == GE_OK && rec_draft_get(in->draft, in->m.f[PF_PRIO], NULL, 0)
+        == 0)
+        rc = put(in, PF_PRIO, "normal");
+    if (rc == GE_OK && rec_draft_get(in->draft, in->m.f[PF_LIST], NULL, 0)
+        == 0)
+        rc = put(in, PF_LIST, in->name);
+    if (rc == GE_OK)
+        rc = put(in, PF_NOTE, in->note);
+    gus_fmt(buf, sizeof buf, "%010ld",
+            (long)(in->last + ((i32)in->n + 1) * PL_STEP));
+    return rc == GE_OK ? put(in, PF_POS, buf) : rc;
+}
+
+/* Reads up to END:VTODO and adds the task. */
+static int read_todo(In *in, int flags)
+{
+    u32 id;
+    const char *params;
+    char *value;
+    int rc = GE_OK, alarm = 0;
+
+    memset(&in->t, 0, sizeof in->t);
+    in->t.start = in->t.due = in->t.remind = in->t.before = PLAN_NO_DATE;
+    in->note[0] = 0;
+    while (rc == GE_OK && next_prop(in)) {
+        if (gus_strnicmp(in->line, "END:VTODO", 9) == 0)
+            break;
+        if (in->cut)
+            return GE_TOOBIG;
+        if (!cut_up(in, &params, &value))
+            continue;
+        if (is(in->line, "BEGIN"))
+            alarm++;
+        else if (is(in->line, "END"))
+            alarm--;
+        else if (alarm)
+            take_alarm(in, in->line, value);
+        else
+            rc = take(in, in->line, params, value);
+    }
+    if (rc == GE_OK)
+        rc = complete(in);
+    if (rc == GE_OK)
+        rc = rec_draft_commit(in->d, in->draft, flags, &id);
+    if (rc == GE_OK && in->n == 0)
+        in->first = id;                 /* the others get the next ones */
+    return rc;
+}
+
+/* ================= the outline ================= */
+
+/* Room for one more task. */
+static int grow(In *in)
+{
+    u16 bytes;
+    int rc;
+
+    if (in->n < in->room)
+        return GE_OK;
+    if (in->room >= REC_MAX)
+        return GE_TOOBIG;
+    in->room = (u16)GUS_MIN(in->room + 250U, REC_MAX);
+    bytes = (u16)(in->room * 4U);
+    rc = mem_resize(in->uid, bytes);
+    return rc == GE_OK ? mem_resize(in->parent, bytes) : rc;
+}
+
+static u16 get(const u16 *a, u16 i)
+{
+    return i == REC_NONE ? REC_NONE : a[i];
+}
+
+/* The task with a UID; REC_NONE. table: numbers by hash, `mask` + 1. */
+static u16 find_uid(const u32 *uid, const u16 *table, u16 mask, u32 h)
+{
+    u16 i = (u16)(h & mask);
+
+    while (table[i] != REC_NONE && uid[table[i]] != h)
+        i = (u16)((i + 1) & mask);
+    return table[i];
+}
+
+/* Gives the tasks that belong to others their places: goes through them as
+ * the outline does. up, down, next: parent, first subtask, the next one of the
+ * same parent. */
+static int arrange(In *in, const u16 *up, const u16 *down, const u16 *next)
+{
+    u16 at, i, order = 0;
+    int level, rc = GE_OK;
+    char buf[12];
+
+    for (i = 0; i < in->n && rc == GE_OK; i++) {
+        if (up[i] != REC_NONE)
+            continue;
+        for (at = i, level = 0; at != REC_NONE && rc == GE_OK; ) {
+            if (at != order) {
+                gus_fmt(buf, sizeof buf, "%010ld",
+                        (long)(in->last + ((i32)order + 1) * PL_STEP));
+                rc = rec_set(in->d, in->first + at, in->m.f[PF_POS], buf,
+                             DOC_JOIN);
+            }
+            if (rc == GE_OK && level > 0)
+                rc = rec_set_num(in->d, in->first + at, in->m.f[PF_LEVEL],
+                                 level, DOC_JOIN);
+            order++;
+            if (down[at] != REC_NONE) {
+                at = down[at];
+                level++;
+                continue;
+            }
+            while (at != REC_NONE && level > 0 && next[at] == REC_NONE) {
+                at = up[at];
+                level--;
+            }
+            at = level > 0 ? get(next, at) : REC_NONE;
+        }
+    }
+    return rc;
+}
+
+/* Turns UIDs of parents into links. The last task comes first, so that the
+ * subtasks of one end up in the order of the file. */
+static void adopt(const In *in, const u16 *table, u16 mask, u16 *up,
+                  u16 *down, u16 *next)
+{
+    const u32 *uid = (const u32 *)mem_lock(in->uid);
+    const u32 *parent = (const u32 *)mem_lock(in->parent);
+    u16 i, k, p;
+
+    for (i = 0; i < in->n; i++)
+        up[i] = down[i] = next[i] = REC_NONE;
+    for (i = in->n; i-- > 0; ) {
+        if (parent[i] == 0)
+            continue;
+        p = find_uid(uid, table, mask, parent[i]);
+        for (k = p; k != REC_NONE && k != i; k = up[k])
+            ;
+        if (p == REC_NONE || k == i)
+            continue;                   /* not here, or a circle */
+        up[i] = p;
+        next[i] = down[p];
+        down[p] = i;
+    }
+    mem_unlock(in->parent);
+    mem_unlock(in->uid);
+}
+
+/* What the tasks come after. */
+static int connect(const In *in, const u16 *table, u16 mask)
+{
+    const RecSet *s = rec_of(in->d);
+    char list[120];
+    Link l;
+    u16 i, k;
+    int rc = GE_OK;
+
+    for (i = 0; i < in->links && rc == GE_OK; i++) {
+        l = ((const Link *)mem_lock(in->link))[i];
+        mem_unlock(in->link);
+        k = find_uid((const u32 *)mem_lock(in->uid), table, mask, l.uid);
+        mem_unlock(in->uid);
+        if (k == REC_NONE ||
+            pl_depends(s, &in->m, in->first + k, in->first + l.task))
+            continue;
+        rec_get(s, pl_find(s, in->first + l.task), in->m.f[PF_AFTER], list,
+                sizeof list);
+        if (strlen(list) + 12 > sizeof list)
+            continue;
+        if (list[0])
+            gus_strlcat(list, ",", sizeof list);
+        gus_utoa(in->first + k, list + strlen(list));
+        rc = rec_set(in->d, in->first + l.task, in->m.f[PF_AFTER], list,
+                     DOC_JOIN);
+    }
+    return rc;
+}
+
+static int resolve(In *in)
+{
+    u16 size = 16, bytes = (u16)(in->n * 2U), i, k;
+    u16 *table, *up, *down, *next;
+    const u32 *uid;
+    int rc = GE_NOMEM;
+
+    while (size < 0x2000 && size < in->n + in->n / 4 + 1U)
+        size = (u16)(size * 2);
+    table = (u16 *)mem_palloc((u16)(size * 2U));
+    up = (u16 *)mem_palloc(bytes);
+    down = (u16 *)mem_palloc(bytes);
+    next = (u16 *)mem_palloc(bytes);
+    if (table != NULL && up != NULL && down != NULL && next != NULL) {
+        memset(table, 0xFF, (u16)(size * 2U));
+        uid = (const u32 *)mem_lock(in->uid);
+        for (i = 0; i < in->n; i++) {
+            if (uid[i] == 0)
+                continue;
+            for (k = (u16)(uid[i] & (size - 1)); table[k] != REC_NONE; )
+                k = (u16)((k + 1) & (size - 1));
+            table[k] = i;
+        }
+        mem_unlock(in->uid);
+        adopt(in, table, (u16)(size - 1), up, down, next);
+        rc = arrange(in, up, down, next);
+        if (rc == GE_OK)
+            rc = connect(in, table, (u16)(size - 1));
+    }
+    mem_pfree(next);
+    mem_pfree(down);
+    mem_pfree(up);
+    mem_pfree(table);
+    return rc;
+}
+
+/* ================= reading a file ================= */
+
+static int read_all(In *in, RecStepFn step, void *ctx)
+{
+    const char *params;
+    char *value;
+    int rc = GE_OK, found = 0;
+
+    while (rc == GE_OK && next_prop(in)) {
+        if (!cut_up(in, &params, &value))
+            continue;
+        if (is(in->line, "BEGIN") && is(value, "VCALENDAR"))
+            found = 1;
+        if (is(in->line, "X-WR-CALNAME"))
+            gus_strlcpy(in->name, text_of(in, value), sizeof in->name);
+        if (!is(in->line, "BEGIN") || !is(value, "VTODO"))
+            continue;
+        rc = grow(in);
+        if (rc != GE_OK)
+            break;
+        ((u32 *)mem_lock(in->uid))[in->n] = 0;
+        mem_unlock(in->uid);
+        ((u32 *)mem_lock(in->parent))[in->n] = 0;
+        mem_unlock(in->parent);
+        rc = rec_draft_new(&in->draft, rec_of(in->d), REC_NONE);
+        if (rc == GE_OK)
+            rc = read_todo(in, in->n > 0 ? DOC_JOIN : 0);
+        if (rc == GE_OK)
+            in->n++;
+        rec_draft_free(in->draft);
+        in->draft = NULL;
+        if (rc == GE_OK && step != NULL)
+            rc = step(ctx, in->n);
+    }
+    if (rc == GE_OK)
+        rc = io_rd_err(in->r);
+    return rc == GE_OK && !found ? GE_FORMAT : rc;
+}
+
+int pl_ical_read(Doc *d, IoRd *r, u16 *added, RecStepFn step, void *ctx)
+{
+    In *in = (In *)mem_pcalloc(sizeof *in);
+    int rc, rc2;
+
+    *added = 0;
+    if (in == NULL)
+        return GE_NOMEM;
+    in->r = r;
+    in->d = d;
+    pl_map(&in->m, rec_of(d));
+    in->line = (char *)mem_palloc(LINE_BYTES);
+    in->val = (char *)mem_palloc(VALUE + 1);
+    in->note = (char *)mem_palloc(VALUE + 1);
+    in->uid = mem_alloc(4);
+    in->parent = mem_alloc(4);
+    in->link = mem_alloc(4);
+    rc = GE_OK;
+    if (in->line == NULL || in->val == NULL || in->note == NULL ||
+        in->uid == 0 || in->parent == 0 || in->link == 0)
+        rc = GE_NOMEM;
+    if (rc == GE_OK) {
+        in->last = pl_last_pos(rec_of(d), &in->m);
+        rc = in->last > 2000000000L ? GE_TOOBIG : read_all(in, step, ctx);
+    }
+    *added = in->n;
+    if (in->n > 0) {                    /* also what came before an error */
+        rc2 = resolve(in);
+        rc = rc == GE_OK ? rc2 : rc;
+    }
+    mem_free(in->link);
+    mem_free(in->parent);
+    mem_free(in->uid);
+    mem_pfree(in->note);
+    mem_pfree(in->val);
+    mem_pfree(in->line);
+    mem_pfree(in);
+    return rc;
+}
+
+/* ================= writing ================= */
+
+typedef struct Out {
+    IoWr *w;
+    const RecSet *s;
+    PlMap m;
+    u16 col;
+    u32 tag;                    /* of the plan, for UIDs */
+    char stamp[20];             /* now, in UTC */
+    char *buf;                  /* REC_TEXT_MAX + 1 bytes */
+} Out;
+
+/* A byte of UTF-8; lines are folded, but not inside a character. */
+static void put_byte(Out *o, int c)
+{
+    if (o->col >= FOLD_AT - 2 && (c & 0xC0) != 0x80) {
+        io_puts(o->w, "\r\n ");
+        o->col = 1;
+    }
+    io_putc(o->w, c);
+    o->col++;
+}
+
+static void begin(Out *o, const char *name)
+{
+    io_puts(o->w, name);
+    o->col = (u16)strlen(name);
+}
+
+/* NAME:value with what has a meaning in values escaped. commas: they separate
+ * values and stay. */
+static void put_text(Out *o, const char *name, const char *s, int commas)
+{
+    if (*s == 0)
+        return;
+    begin(o, name);
+    for (; *s; s++) {
+        if (*s == '\\' || *s == ';' || (*s == ',' && !commas))
+            put_byte(o, '\\');
+        if (*s == '\n') {
+            put_byte(o, '\\');
+            put_byte(o, 'n');
+        } else if ((u8)*s >= 0x80) {
+            put_byte(o, 0xC0 | (u8)*s >> 6);
+            put_byte(o, 0x80 | ((u8)*s & 0x3F));
+        } else {
+            put_byte(o, *s);
+        }
+    }
+    io_puts(o->w, "\r\n");
+}
+
+static void put_field(Out *o, const char *name, RecNo no, int f, int commas)
+{
+    rec_get(o->s, no, o->m.f[f], o->buf, REC_TEXT_MAX + 1);
+    put_text(o, name, o->buf, commas);
+}
+
+static void put_day(Out *o, const char *name, i32 day)
+{
+    int y, m, d;
+
+    gus_civil_from_days(day, &y, &m, &d);
+    io_printf(o->w, "%s:%04d%02d%02d\r\n", name, y, m, d);
+}
+
+/* 20261229T130500Z */
+static void utc_text(char *buf, u16 size, u32 t)
+{
+    GusDate d;
+
+    gus_date_from_time(t, &d);
+    gus_fmt(buf, size, "%04d%02d%02dT%02d%02d%02dZ", (int)d.year, (int)d.month,
+            (int)d.day, (int)d.hour, (int)d.min, (int)d.sec);
+}
+
+static void put_uid(Out *o, const char *name, u32 id)
+{
+    io_printf(o->w, "%s:%lu-%lx@plan.gus\r\n", name, (unsigned long)id,
+              (unsigned long)o->tag);
+}
+
+static void write_rule(Out *o, RecNo no, i32 day)
+{
+    static const u8 freq[] = { GUS_REP_DAILY, GUS_REP_WEEKLY, GUS_REP_WEEKLY,
+                               GUS_REP_MONTHLY, GUS_REP_YEARLY };
+    i32 rule, every = 1, until;
+    char buf[160];
+    int y, m, d, i;
+    GusRep r;
+
+    if (!rec_get_num(o->s, no, o->m.f[PF_REPEAT], &rule) || rule > PL_YEARLY)
+        return;
+    (void)rec_get_num(o->s, no, o->m.f[PF_EVERY], &every);
+    until = pl_date(o->s, &o->m, no, PF_UNTIL);
+    memset(&r, 0, sizeof r);
+    r.freq = freq[rule];
+    r.week = 1;
+    r.every = (u16)(rule == PL_WEEKDAYS ? 1 : GUS_MIN(GUS_MAX(every, 1),
+                                                      1000));
+    r.until = until != PLAN_NO_DATE ? until : GUS_DAY_NONE;
+    if (rule == PL_WEEKDAYS)
+        for (i = 1; i <= 5; i++)
+            r.days[i] = GUS_REP_EACH;
+    gus_civil_from_days(day, &y, &m, &d);
+    if (rule >= PL_MONTHLY && d > 28 && (rule == PL_MONTHLY || m == 2)) {
+        /* On the 31st, or what is the last day before it. */
+        for (i = 28; i <= d; i++)
+            r.mdays |= (u32)1 << i;
+        r.pos = -1;
+        if (rule == PL_YEARLY)
+            r.months = 1U << 2;
+    }
+    (void)gus_rep_text(&r, buf, sizeof buf);
+    io_printf(o->w, "RRULE:%s\r\n", buf);
+}
+
+static void write_status(Out *o, RecNo no)
+{
+    static const char *const status[] = {
+        "NEEDS-ACTION", "IN-PROCESS", "IN-PROCESS", "COMPLETED"
+    };
+    int k = GUS_MIN(pl_status(o->s, &o->m, no), PL_DONE);
+    i32 day = pl_date(o->s, &o->m, no, PF_DONE);
+    char buf[20];
+
+    io_printf(o->w, "STATUS:%s\r\n", status[k]);
+    if (k == PL_WAITING)
+        io_puts(o->w, "X-GUS-STATUS:WAITING\r\n");
+    if (k == PL_DONE && day != PLAN_NO_DATE && day > 0) {
+        utc_text(buf, sizeof buf, (u32)day * 86400UL + 43200UL);
+        io_printf(o->w, "COMPLETED:%s\r\n", buf);
+    }
+    k = pl_prio(o->s, &o->m, no);
+    if (k != PL_NORMAL)
+        io_printf(o->w, "PRIORITY:%d\r\n", k == PL_HIGH ? 1 : 9);
+}
+
+static void write_alarm(Out *o, RecNo no)
+{
+    i32 at = pl_date(o->s, &o->m, no, PF_REMIND);
+    char buf[20];
+    u32 t;
+
+    if (at == PLAN_NO_DATE || at <= 1440)
+        return;
+    t = (u32)at * 60;
+    t -= (u32)os_tz_offset(t - (u32)os_tz_offset(t));
+    utc_text(buf, sizeof buf, t);
+    io_puts(o->w, "BEGIN:VALARM\r\nACTION:DISPLAY\r\n");
+    put_field(o, "DESCRIPTION:", no, PF_TITLE, 0);
+    io_printf(o->w, "TRIGGER;VALUE=DATE-TIME:%s\r\nEND:VALARM\r\n", buf);
+}
+
+/* parent: the id of the task it belongs to, or 0. */
+static void write_todo(Out *o, RecNo no, u32 parent)
+{
+    i32 start = pl_date(o->s, &o->m, no, PF_START);
+    i32 due = pl_date(o->s, &o->m, no, PF_DUE);
+    char list[120];
+    u32 id;
+    int i, repeats = rec_get(o->s, no, o->m.f[PF_REPEAT], NULL, 0) > 0;
+
+    io_puts(o->w, "BEGIN:VTODO\r\n");
+    put_uid(o, "UID", rec_id(o->s, no));
+    io_printf(o->w, "DTSTAMP:%s\r\n", o->stamp);
+    put_field(o, "SUMMARY:", no, PF_TITLE, 0);
+    if (start == PLAN_NO_DATE && repeats)
+        start = due;
+    if (start != PLAN_NO_DATE)
+        put_day(o, "DTSTART;VALUE=DATE", start);
+    if (due != PLAN_NO_DATE)
+        put_day(o, "DUE;VALUE=DATE", due);
+    if (repeats && start != PLAN_NO_DATE)
+        write_rule(o, no, start);
+    write_status(o, no);
+    put_field(o, "CATEGORIES:", no, PF_TAGS, 1);
+    put_field(o, "X-GUS-LIST:", no, PF_LIST, 0);
+    put_field(o, "X-GUS-SOURCE:", no, PF_SOURCE, 0);
+    put_field(o, "DESCRIPTION:", no, PF_NOTE, 0);
+    if (parent != 0)
+        put_uid(o, "RELATED-TO;RELTYPE=PARENT", parent);
+    rec_get(o->s, no, o->m.f[PF_AFTER], list, sizeof list);
+    for (i = 0; (id = pl_after(list, i)) != 0; i++)
+        put_uid(o, "RELATED-TO;RELTYPE=DEPENDS-ON", id);
+    write_alarm(o, no);
+    io_puts(o->w, "END:VTODO\r\n");
+}
+
+/* The parents of all tasks, by record number: one walk of the outline. */
+static u16 *parents(const RecView *tree, const PlMap *m)
+{
+    const RecSet *s = rec_view_set(tree);
+    u16 *up;
+    u16 above[100], row, top = 0;       /* the last task of each level */
+    int level, i, was = -1;
+    RecNo no;
+
+    for (row = 0; row < rec_view_count(tree); row++) {
+        no = rec_view_at(tree, row);
+        top = GUS_MAX(top, no + 1U);
+    }
+    up = (u16 *)mem_palloc((u16)(2 * top + 2));
+    if (up == NULL)
+        return NULL;
+    memset(up, 0xFF, (u16)(2 * top + 2));
+    for (row = 0; row < rec_view_count(tree); row++) {
+        no = rec_view_at(tree, row);
+        level = pl_level(s, m, no);
+        for (i = was + 1; i < level; i++)
+            above[i] = REC_NONE;        /* a level that was left out */
+        for (i = level - 1; i >= 0 && above[i] == REC_NONE; i--)
+            ;
+        up[no] = i >= 0 ? above[i] : REC_NONE;
+        above[level] = no;
+        was = level;
+    }
+    return up;
+}
+
+int pl_ical_write(Doc *d, RecView *const *v, int n, IoWr *w)
+{
+    RecSet *s = rec_of(d);
+    char user[41];
+    RecView *tree;
+    Out o;
+    u16 *up, row;
+    RecNo no;
+    int i, rc = rec_view_new(&tree, s, NULL);
+
+    if (rc != GE_OK)
+        return rc;
+    rec_view_finish(tree);
+    memset(&o, 0, sizeof o);
+    o.w = w;
+    o.s = s;
+    pl_map(&o.m, s);
+    if (os_user_name(user, sizeof user) != GE_OK)
+        user[0] = 0;
+    /* The same task has the same UID in the next file, one of another plan
+     * a different one. */
+    o.tag = hash_of(user) ^ hash_of(os_path_base(doc_path(d)));
+    utc_text(o.stamp, sizeof o.stamp, pl_clock());
+    o.buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    up = parents(tree, &o.m);
+    if (o.buf == NULL || up == NULL) {
+        rc = GE_NOMEM;
+    } else {
+        io_puts(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+                "PRODID:-//GUS//Plan//EN\r\n");
+        for (i = 0; i < n; i++)
+            for (row = 0; row < rec_view_count(v[i]) && w->err == GE_OK;
+                 row++) {
+                no = rec_view_at(v[i], row);
+                write_todo(&o, no, up[no] != REC_NONE ? rec_id(s, up[no])
+                           : 0);
+            }
+        io_puts(w, "END:VCALENDAR\r\n");
+        rc = io_wr_err(w);
+    }
+    mem_pfree(up);
+    mem_pfree(o.buf);
+    rec_view_free(tree);
+    return rc;
+}

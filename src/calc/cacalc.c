@@ -7,6 +7,13 @@
 #define code_buf (ca_room->calc_code)
 #define src_buf (ca_room->calc_src)
 
+/* Work between two looks at the clock, which costs 2 ms on the CMMC-68: as much
+ * as was found to take most of a slice. In operations of the formula core;
+ * looking for who refers to what is done for a quarter as many formulas. */
+#define STEP_FIRST 30
+#define STEP_MAX 2000             /* without a clock */
+#define STEP_TIMED 45            /* or a slice after cheap work is too long */
+
 static int any_formula(const CaBook *b)
 {
     int i;
@@ -99,6 +106,7 @@ void ca_calc_stop(CaBook *b)
     if (b->deps)
         fm_deps_reset(b->deps);
     b->known = 0;
+    b->step = STEP_FIRST;
     memset(&b->at, 0, sizeof b->at);
 }
 
@@ -284,15 +292,10 @@ static int make_calc(CaBook *b)
     return b->calc ? GE_OK : GE_NOMEM;
 }
 
-/* Operations between two looks at the clock, which costs 2 ms on the CMMC-68
- * itself: 10 to 15 ms. */
-#define CA_STEP 20
-
 /* Some milliseconds of work. Returns 1 while there is more. */
 static int work(CaBook *b)
 {
     FmCell at;
-    CaCell c;
     u8 flags;
     u16 i;
     int rc;
@@ -318,20 +321,23 @@ static int work(CaBook *b)
         return 0;
     }
     if (!b->known && !b->poor) {
-        for (i = 0; i < 8; i++) {
+        for (i = (u16)(b->step / 4 + 1); i > 0; i--) {
             if (!next_formula(b, &flags)) {
                 b->known = 1;
                 break;
             }
             at = b->at;
             step_on(&b->at);
-            (void)ca_st_read(&b->sheet[at.sheet]->st, at.row, at.col, &c);
-            ca_deps_set(b, &at, c.code, c.clen);
+            ca_deps_set(b, &at, code_buf,
+                        ca_st_formula(&b->sheet[at.sheet]->st, at.row, at.col,
+                                      code_buf));
             if (b->poor)
                 break;
         }
         return 1;
     }
+    if (b->deps && fm_deps_settle(b->deps))
+        return 1;
     if (b->manual && !b->now)
         return 0;
     if (b->clock || b->npend || b->all)
@@ -360,7 +366,7 @@ static int work(CaBook *b)
         b->now = 0;
         return 0;
     }
-    rc = fm_calc_step(b->calc, CA_STEP);
+    rc = fm_calc_step(b->calc, b->step);
     if (rc > 0)
         return 1;
     b->busy = b->now = 0;
@@ -394,23 +400,42 @@ static int needed(CaBook *b)
     return 0;
 }
 
-int ca_calc_slice(CaBook *b, u16 ms)
+int ca_calc_slice(CaBook *b, u32 now, u16 ms)
 {
-    u32 t0;
+    u16 took;
 
+    if (b->step == 0)
+        b->step = STEP_FIRST;
     if (!needed(b))
         return 0;
-    t0 = os_ticks();
-    while (work(b))
-        if (ms && os_ticks() - t0 >= ms)
-            return 1;
-    return 0;
+    if (ms == 0) {
+        b->step = STEP_MAX;
+        while (work(b))
+            ;
+        b->step = STEP_FIRST;
+        return 0;
+    }
+    /* How long the last slice took is known when the next one begins: that
+     * saves a look at the clock. If there was more to do between the two, the
+     * work of a slice becomes less for a while. */
+    if (b->since) {
+        took = (u16)GUS_MIN(now - b->since_at, 1000);
+        if (took <= ms / 2)
+            b->step = (u16)(b->step + b->step / 2U);
+        else
+            b->step = (u16)((u32)b->step * ms / took);
+        b->step = (u16)GUS_MAX(GUS_MIN(b->step, STEP_TIMED), 10);
+    }
+    b->since_at = now;
+    b->since = (u8)work(b);
+    return b->since;
 }
 
 int ca_calc_some(CaBook *b, u16 steps)
 {
     if (!needed(b))
         return 0;
+    b->step = 20;
     while (steps-- > 0)
         if (!work(b))
             return 0;

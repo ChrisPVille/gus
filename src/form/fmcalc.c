@@ -12,6 +12,11 @@
  * A formula that asks for one that waits has found a circle. */
 #include "form_int.h"
 
+#if defined(__GNUC__) && defined(__m68k__)
+#pragma GCC optimize ("O2", "no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
+                      "no-tree-reassoc")          /* see fmnum.c */
+#endif
+
 typedef struct Job {
     FmRange area;
     u8 flags;
@@ -41,6 +46,7 @@ struct FmCalc {
     u16 jobs;                   /* in the list */
     u16 marked;                 /* the first job that is not marked yet */
     u16 calculated;             /* the first that may have stale cells */
+    const FmRange *area;        /* of `calculated`, if begun */
     FmCell at;                  /* where work on the current job goes on */
     u8 begun;                   /* `at` is valid */
     u8 fresh;                   /* the marking pass found something new */
@@ -296,48 +302,70 @@ static void step_on(FmCalc *c, const FmRange *r)
     }
 }
 
-/* Puts the next stale cell on the stack. Returns 0 if there is none. */
-static int next_cell(FmCalc *c, u16 *budget)
+/* Finds the next stale cell. Returns 0 if there is none; *found is 0 if the
+ * budget ended before. */
+static int next_cell(FmCalc *c, u16 *budget, int *found)
 {
     const FmHost *h = c->host;
+    const FmRange *r = c->area;
     const Job *j;
     FmVal v;
     int state;
+    u16 left = *budget;
 
-    while (c->calculated < c->jobs) {
-        j = JOB(c, c->calculated);
-        if (j->flags & J_DROP) {
-            c->calculated++;
-            c->begun = 0;
-            continue;
-        }
+    *found = 0;
+    for (;;) {
         if (!c->begun) {
+            if (c->calculated >= c->jobs)
+                return 0;
+            j = JOB(c, c->calculated);
+            if (j->flags & J_DROP) {
+                c->calculated++;
+                continue;
+            }
             c->begun = 1;
-            c->at.sheet = j->area.sheet;
-            c->at.row = j->area.r0;
-            c->at.col = j->area.c0;
+            c->area = r = &j->area;
+            c->at.sheet = r->sheet;
+            c->at.row = r->r0;
+            c->at.col = r->c0;
         }
-        if (c->at.row > j->area.r1)
+        if (c->at.row > r->r1)
             state = FM_END;
         else if (h->stale)
-            state = h->stale(h->ctx, &j->area, &c->at);
+            state = h->stale(h->ctx, r, &c->at);
         else
-            state = h->next(h->ctx, &j->area, &c->at, &v);
+            state = h->next(h->ctx, r, &c->at, &v);
         if (state == FM_END) {
             c->calculated++;
             c->begun = 0;
             continue;
         }
         if (state == FM_STALE) {
-            push(c, &c->at);            /* the first block is there */
-            return 1;
+            *found = 1;
+            break;
         }
         if (!h->stale)
-            step_on(c, &j->area);
-        if (--*budget == 0)
-            return 1;
+            step_on(c, r);
+        if (--left == 0)
+            break;
     }
-    return 0;
+    *budget = left;
+    return 1;
+}
+
+/* The formula on top needs another cell first: that one goes on top. */
+static int waits(FmCalc *c)
+{
+    FmEval *e = c->eval;
+    Frame *f = FRAME(c, c->depth - 1U);
+    FmCell need;
+
+    if (e->cost >= WORTH_KEEPING)
+        f->parked = fm_eval_park(e);
+    /* only now can another formula ask for this one */
+    c->host->state(c->host->ctx, &f->cell, FM_BUSY);
+    fm_eval_need(e, &need);
+    return push(c, &need);
 }
 
 /* Works on the formula on top of the stack. */
@@ -346,7 +374,6 @@ static int calculate(FmCalc *c, u16 *budget)
     const FmHost *h = c->host;
     FmEval *e = c->eval;
     Frame *f = FRAME(c, c->depth - 1U);
-    FmCell need;
     u16 len;
     int rc;
 
@@ -368,25 +395,43 @@ static int calculate(FmCalc *c, u16 *budget)
     rc = fm_eval_run(e, budget);
     if (rc == FM_MORE)
         return GE_OK;
-    if (rc == FM_BLOCKED) {
-        if (e->cost >= WORTH_KEEPING)
-            f->parked = fm_eval_park(e);
-        /* only now can another formula ask for this one */
-        h->state(h->ctx, &f->cell, FM_BUSY);
-        fm_eval_need(e, &need);
-        return push(c, &need);
-    }
+    if (rc == FM_BLOCKED)
+        return waits(c);
     h->store(h->ctx, &f->cell, fm_eval_result(e));
     c->done++;
     c->loaded = 0;
     if (--c->depth == 0)
-        step_on(c, &JOB(c, c->calculated)->area);
+        step_on(c, c->area);
+    return GE_OK;
+}
+
+/* Calculates a stale cell with nothing on the stack. A formula that cannot be
+ * finished at once goes there. */
+static int single(FmCalc *c, u16 *budget)
+{
+    const FmHost *h = c->host;
+    FmEval *e = c->eval;
+    u16 len = h->code(h->ctx, &c->at, e->code);
+
+    if (len) {
+        fm_eval_begin(e, &c->at, e->code, len);
+        if (fm_eval_run(e, budget) == FM_DONE) {
+            h->store(h->ctx, &c->at, &e->ret);
+            c->done++;
+            step_on(c, c->area);
+            return GE_OK;
+        }
+        push(c, &c->at);                /* the first block is there */
+        c->loaded = 1;
+        return e->blocked ? waits(c) : GE_OK;
+    }
+    push(c, &c->at);
     return GE_OK;
 }
 
 int fm_calc_step(FmCalc *c, u16 ops)
 {
-    int rc;
+    int rc, found;
 
     if (c->failed)
         return c->failed;
@@ -401,10 +446,16 @@ int fm_calc_step(FmCalc *c, u16 ops)
                 unwind(c);
                 return rc;
             }
-        } else if (!next_cell(c, &ops)) {
+        } else if (!next_cell(c, &ops, &found)) {
             unwind(c);                  /* gives the memory back */
             empty_list(c);
             return 0;
+        } else if (found) {
+            rc = single(c, &ops);
+            if (rc) {
+                unwind(c);
+                return rc;
+            }
         }
     }
     return 1;

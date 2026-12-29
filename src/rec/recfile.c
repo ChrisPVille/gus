@@ -1,336 +1,8 @@
-/* recfile.c -- reading and writing record files (docs/formats/grf.md). */
+/* recfile.c -- record sets as a document type, writing them
+ * (docs/formats/grf.md). */
 #include "rec_int.h"
 #include "gusos.h"
 #include <string.h>
-
-#define ID_NEW 0xFFFFFFFFUL     /* gets an id when all are known */
-#define ID_LAST 0xFFFFFFF0UL
-#define SEEN 1024U              /* bytes of the map of ids */
-
-typedef struct Loader {
-    RecSet *s;
-    IoRd *r;
-    const char *schema;
-    const u8 *p;                /* the line */
-    u16 n;
-    u8 *long_line;              /* one that crosses the end of a buffer */
-    u8 *seen;                   /* ids, by their low bits */
-    RecChunk *c;                /* the first chunk, locked */
-    RecSlot *page;              /* the last page, locked */
-    const u8 *prev;             /* the record before, in it */
-    u16 nprev;
-    u32 prev_id, max_id;
-    u16 renumber;               /* records without a good id */
-    u8 body;                    /* the header is over */
-    u8 next_given;
-} Loader;
-
-#define ROW_BYTES (REC_SIZE_MAX + 16U)
-
-#ifdef __GNUC__
-#define APART __attribute__((noinline))     /* has registers of its own */
-#else
-#define APART
-#endif
-
-/* First '\n' in p .. end-1, or end. */
-static APART const u8 *line_end(const u8 *p, const u8 *end)
-{
-#if UINT_MAX > 0xFFFFU
-    const u32 nl = 0x0A0A0A0AUL, one = 0x01010101UL, sign = 0x80808080UL;
-    const u32 *q;
-    u32 x, y;
-    u16 k;
-
-    for (; ((size_t)p & 3) != 0; p++)
-        if (p == end || *p == '\n')
-            return p;
-    q = (const u32 *)(const void *)p;
-    for (k = (u16)(end - p) >> 3; k != 0; k--) {
-        x = *q++ ^ nl;
-        y = *q++ ^ nl;
-        /* Bytes above 0x8A do this too: then the search goes on. */
-        if (((x - one) | (y - one)) & sign)
-            for (p = (const u8 *)(q - 2); p < (const u8 *)q; p++)
-                if (*p == '\n')
-                    return p;
-    }
-    p = (const u8 *)q;
-#endif
-    while (p < end && *p != '\n')
-        p++;
-    return p;
-}
-
-/* Gets the next line, without its end. GE_EOF after the last. */
-static APART int read_line(Loader *l)
-{
-    IoRd *r = l->r;
-    const u8 *p, *end, *q;
-    u16 n = 0, k;
-
-    if (io_peek(r) < 0)
-        return r->err != GE_OK ? r->err : GE_EOF;
-    for (;;) {
-        p = r->data + r->pos;
-        end = r->data + r->len;
-        q = line_end(p, end);
-        k = (u16)(q - p);
-        r->pos = (u16)(r->pos + k + (q < end));
-        if (q < end && n == 0) {
-            l->p = p;
-            l->n = k;
-            break;
-        }
-        if ((u32)n + k > ROW_BYTES)
-            return GE_TOOBIG;
-        if (l->long_line == NULL) {
-            l->long_line = (u8 *)mem_palloc(ROW_BYTES);
-            if (l->long_line == NULL)
-                return GE_NOMEM;
-        }
-        memcpy(l->long_line + n, p, k);
-        n = (u16)(n + k);
-        if (q < end || io_peek(r) < 0) {
-            l->p = l->long_line;
-            l->n = n;
-            break;
-        }
-    }
-    if (l->n > 0 && l->p[l->n - 1] == '\r')
-        l->n--;
-    return r->err;
-}
-
-/* Number after "%key ". Returns 0 if the line is another. */
-static int number_line(const Loader *l, const char *key, u32 *v)
-{
-    u16 k = (u16)strlen(key), i;
-
-    if (l->n <= k || memcmp(l->p, key, k) != 0)
-        return 0;
-    *v = 0;
-    for (i = k; i < l->n && (u8)(l->p[i] - '0') <= 9 && i < k + 9U; i++)
-        *v = *v * 10 + (u32)(l->p[i] - '0');
-    return 1;
-}
-
-static int read_first(Loader *l)
-{
-    static const char magic[] = "%gus rec ";
-    int rc = read_line(l);
-    u32 v;
-
-    if (rc == GE_EOF || rc == GE_TOOBIG)
-        return GE_FORMAT;
-    if (rc != GE_OK)
-        return rc;
-    if (!number_line(l, magic, &v))
-        return GE_FORMAT;
-    return v == 1 ? GE_OK : v == 0 ? GE_FORMAT : GE_VERSION;
-}
-
-/* The header is complete: compares its schema with the module's. */
-static int end_header(Loader *l)
-{
-    RecSet *s = l->s;
-    const char *a, *b;
-    u16 na, nb;
-    int rc;
-
-    l->body = 1;
-    a = rec_head_find(s->head.p, "schema", &na);
-    b = rec_head_find(l->schema, "schema", &nb);
-    if (a == NULL || (b != NULL && (na != nb || memcmp(a, b, na) != 0)))
-        return GE_FORMAT;
-    rc = rec_head_parse(s);
-    na = s->head.len;
-    if (rc == GE_OK)
-        rc = rec_head_merge(s, l->schema);
-    return rc == GE_OK && s->head.len != na ? rec_head_parse(s) : rc;
-}
-
-static int keep_line(RecBuf *b, const Loader *l)
-{
-    int rc = rec_buf_add(b, (const char *)l->p, l->n);
-
-    return rc == GE_OK ? rec_buf_add(b, "\n", 1) : rc;
-}
-
-/* The blocks at the end of the set stay locked from line to line. */
-static void unlock(Loader *l)
-{
-    RecSet *s = l->s;
-
-    if (l->c != NULL)
-        mem_unlock(s->chunk);
-    if (l->page != NULL)
-        mem_unlock(s->page[(s->top - 1U) >> REC_PAGE_BITS]);
-    l->c = NULL;
-    l->page = NULL;
-}
-
-static void relock(Loader *l)
-{
-    RecSet *s = l->s;
-
-    if (s->top == 0)
-        return;
-    l->page = (RecSlot *)mem_lock(s->page[(s->top - 1U) >> REC_PAGE_BITS]);
-    l->c = (RecChunk *)mem_lock(s->chunk);
-    l->prev = (const u8 *)l->c + l->page[(s->top - 1U) &
-                                         (REC_PAGE - 1)].off + REC_HEAD;
-    l->prev += ((const u16 *)(const void *)l->prev)[-1] >> 15;
-}
-
-/* An id with the same low bits was there before: whether it was this one. */
-static APART int seen_before(Loader *l, u32 id)
-{
-    int yes;
-
-    unlock(l);                          /* rec_find() locks pages itself */
-    yes = rec_find(l->s, id) != REC_NONE;
-    relock(l);
-    return yes;
-}
-
-/* The id at the start of the line "@id<tab>..."; the line becomes what
- * follows. */
-static u32 take_id(Loader *l)
-{
-    const u8 *p = l->p + 1, *end = l->p + l->n;
-    u8 *seen;
-    u32 id = 0;
-    u16 bit;
-
-    while (p < end && (u8)(*p - '0') <= 9) {
-        if (id > ID_LAST / 10 - 1)
-            id = ID_LAST / 10;          /* no good */
-        else
-            id = (id << 3) + (id << 1) + (u32)(*p - '0');
-        p++;
-    }
-    if (p < end && *p != '\t') {
-        id = 0;                         /* "@7x": all of it is a value */
-        p = l->p + 1;
-    } else if (p < end) {
-        p++;
-    }
-    l->n = (u16)(end - p);
-    l->p = p;
-    if (id == 0 || id >= ID_LAST / 10)
-        return ID_NEW;
-    bit = (u16)(1U << (id & 7));
-    seen = l->seen + ((u16)id >> 3 & (SEEN - 1));
-    if ((*seen & bit) && seen_before(l, id))
-        return ID_NEW;
-    *seen |= (u8)bit;
-    return id;
-}
-
-/* Adds the line as a record. */
-static APART int read_record(Loader *l)
-{
-    RecSet *s = l->s;
-    RecSlot *t;
-    u32 id = take_id(l);
-    u16 n = l->n, need, pad, no = s->top;
-    u16 *p;
-    u8 *q;
-    int k, rc;
-
-    if (n > REC_SIZE_MAX || no >= REC_MAX)
-        return GE_TOOBIG;
-    if (id > l->max_id && id != ID_NEW)
-        l->max_id = id;
-    l->renumber = (u16)(l->renumber + (id == ID_NEW));
-    if (s->lined && no > 0) {
-        k = rec_in_line(s, l->prev, l->nprev, l->p, n);
-        s->lined = (u8)(k > 0 || (k == 0 && id > l->prev_id));
-    }
-    pad = (u16)((size_t)l->p & 1);
-    need = (u16)((REC_HEAD + 1 + n + 1) & ~1U);
-    if (l->c == NULL || (u16)(l->c->cap - l->c->used) < need) {
-        if (l->c != NULL)
-            mem_unlock(s->chunk);
-        l->c = NULL;
-        rc = rec_chunk_new(s, n);
-        if (rc != GE_OK)
-            return rc;
-        l->c = (RecChunk *)mem_lock(s->chunk);
-    }
-    if ((no & (REC_PAGE - 1)) == 0) {
-        if (l->page != NULL)
-            mem_unlock(s->page[(no - 1U) >> REC_PAGE_BITS]);
-        l->page = NULL;
-        if (rec_number(s) == REC_NONE)
-            return GE_NOMEM;
-        l->page = (RecSlot *)mem_lock(s->page[no >> REC_PAGE_BITS]);
-    }
-    t = l->page + (no & (REC_PAGE - 1));
-    t->id = id;
-    t->h = s->chunk;
-    t->off = l->c->used;
-    p = (u16 *)(void *)((u8 *)l->c + l->c->used);
-    p[0] = no;
-    p[1] = (u16)(pad != 0 ? n | REC_PAD : n);
-    q = (u8 *)(p + 2) + pad;
-    memcpy(q, l->p, n);
-    l->c->used = (u16)(l->c->used + need);
-    l->prev = q;
-    l->nprev = n;
-    l->prev_id = id;
-    s->top++;
-    s->count++;
-    return GE_OK;
-}
-
-static int read_all(Loader *l)
-{
-    RecSet *s = l->s;
-    int rc = read_first(l);
-
-    while (rc == GE_OK && (rc = read_line(l)) == GE_OK) {
-        if (l->n == 0)
-            continue;
-        if (*l->p == '@') {
-            if (!l->body)
-                rc = end_header(l);
-            if (rc == GE_OK)
-                rc = read_record(l);
-        } else if (l->body || *l->p != '%') {
-            rc = keep_line(&s->tail, l);
-        } else if (number_line(l, "%next ", &s->next)) {
-            l->next_given = 1;
-        } else if (!number_line(l, "%rev ", &s->rev)) {
-            rc = keep_line(&s->head, l);
-        }
-    }
-    if (rc != GE_EOF)
-        return rc;
-    return l->body ? GE_OK : end_header(l);
-}
-
-/* Gives ids to the records that came without. */
-static void number_rest(Loader *l)
-{
-    RecSet *s = l->s;
-    RecSlot t;
-    RecNo no;
-
-    if (s->next <= l->max_id)
-        s->next = l->max_id + 1;
-    if (l->renumber > 0)
-        s->lined = 0;
-    for (no = 0; l->renumber > 0; no++) {
-        rec_slot(s, no, &t);
-        if (t.id != ID_NEW)
-            continue;
-        t.id = s->next++;
-        rec_slot_put(s, no, &t);
-        l->renumber--;
-    }
-}
 
 int rec_type_create(void **model, const char *schema)
 {
@@ -340,6 +12,7 @@ int rec_type_create(void **model, const char *schema)
     *model = NULL;
     if (s == NULL)
         return GE_NOMEM;
+    s->self = s;
     s->next = 1;
     s->free = REC_NONE;
     s->lined = 1;
@@ -354,35 +27,6 @@ int rec_type_create(void **model, const char *schema)
     return GE_OK;
 }
 
-int rec_type_load(void **model, IoRd *r, const char *schema)
-{
-    Loader l;
-    void *m;
-    int rc = rec_type_create(&m, NULL);
-
-    *model = NULL;
-    if (rc != GE_OK)
-        return rc;
-    memset(&l, 0, sizeof l);
-    l.s = (RecSet *)m;
-    l.r = r;
-    l.schema = schema;
-    l.seen = (u8 *)mem_pcalloc(SEEN);
-    rc = l.seen != NULL ? read_all(&l) : GE_NOMEM;
-    unlock(&l);
-    mem_pfree(l.seen);
-    mem_pfree(l.long_line);
-    if (rc != GE_OK) {
-        rec_type_destroy(m);
-        return rc;
-    }
-    number_rest(&l);
-    if (l.s->nlead == 0)
-        l.s->lined = 0;
-    *model = m;
-    return GE_OK;
-}
-
 void rec_type_destroy(void *model)
 {
     RecSet *s = (RecSet *)model;
@@ -392,6 +36,7 @@ void rec_type_destroy(void *model)
 
     if (s == NULL)
         return;
+    rec_scan_free(s);
     while (s->views != NULL)
         rec_view_free(s->views);
     for (h = s->chunk; h != 0; h = next) {
@@ -424,38 +69,128 @@ static void write_lines(IoWr *w, const RecBuf *b, int crlf)
     }
 }
 
-int rec_type_save(void *model, IoWr *w, int crlf)
+u16 rec_digits(u32 id)
 {
-    RecSet *s = (RecSet *)model;
-    const char *nl = crlf ? "\r\n" : "\n";
-    const RecView *v = rec_view_filed(s);
-    RecView *own = NULL;
+    u16 n = 1, k;
+
+    for (; id > 9999; id /= 10)
+        n++;
+    k = (u16)id;
+    return (u16)(n + (k > 9) + (k > 99) + (k > 999));
+}
+
+/* Lines that lie one after the other in a read chunk, to be written at
+ * once. */
+typedef struct Run {
+    MemH h;                     /* 0: none */
+    u16 from, end;              /* end: of the last record, no CR LF */
+} Run;
+
+static void write_run(IoWr *w, Run *r, u16 eol)
+{
+    if (r->h != 0) {
+        io_write(w, (const u8 *)mem_lock(r->h) + r->from,
+                 (u16)(r->end - r->from + eol));
+        mem_unlock(r->h);
+    }
+    r->h = 0;
+}
+
+/* Whether a run can begin with a record: its line is in a read chunk and has
+ * the usual form. */
+static int begin_run(Run *r, const RecSlot *t)
+{
+    const u16 id = (u16)(rec_digits(t->id) + 2);
+    const RecChunk *c = (const RecChunk *)mem_lock(t->h);
+
+    if (REC_IS_READ(c) && t->len > 0 &&
+        ((const u8 *)c)[t->off - id] == '@') {
+        r->h = t->h;
+        r->from = (u16)(t->off - id);
+        r->end = (u16)(t->off + t->len);
+    }
+    mem_unlock(t->h);
+    return r->h != 0;
+}
+
+/* Writes the records in the order of the view, NULL: as they come. */
+static void write_records(const RecSet *s, IoWr *w, const RecView *v, int crlf)
+{
+    const int plain = s->plain && (s->crlf != 0) == (crlf != 0);
+    const u16 eol = (u16)(crlf ? 2 : 1);
     RecNo no = REC_NONE;
-    const u8 *p;
+    RecSlot t;
+    Run r;
     u16 i, n;
+    const u8 *p;
     MemH h;
 
-    if (v == NULL && !s->lined && rec_view_new(&own, s, NULL) == GE_OK) {
-        rec_view_finish(own);
-        v = own;
-    }
-    io_printf(w, "%%gus rec 1%s", nl);
-    write_lines(w, &s->head, crlf);
-    io_printf(w, "%%next %lu%s%%rev %lu%s", (unsigned long)s->next, nl,
-              (unsigned long)s->rev, nl);
+    r.h = 0;
     for (i = 0; i < s->count && w->err == GE_OK; i++) {
-        /* Without memory for the order: as they come. */
         no = v != NULL ? rec_view_all(v, i) : rec_next(s, no);
+        rec_slot(s, no, &t);
+        /* Between two lines that follow each other there is the end of the
+         * first, "@id" and a tab: never less, and if it is as much, nothing
+         * else. */
+        if (t.h == r.h && t.len > 0 && t.off > r.end &&
+            t.off - r.end == eol + rec_digits(t.id) + 2) {
+            r.end = (u16)(t.off + t.len);
+            continue;
+        }
+        write_run(w, &r, eol);
+        if (plain && begin_run(&r, &t))
+            continue;
         io_putc(w, '@');
-        io_put_u32(w, rec_id(s, no));
+        io_put_u32(w, t.id);
         p = rec_lock(s, no, &n, &h);
         if (n > 0)
             io_putc(w, '\t');
         io_write(w, p, n);
         mem_unlock(h);
-        io_write(w, nl, (u16)(crlf ? 2 : 1));
+        io_write(w, crlf ? "\r\n" : "\n", eol);
     }
+    write_run(w, &r, eol);
+}
+
+#define BIG_IO 24576U           /* as in gusdoc: three blocks of the disk */
+
+int rec_type_save(void *model, IoWr *w, int crlf)
+{
+    RecSet *s = (RecSet *)model;
+    const char *nl = crlf ? "\r\n" : "\n";
+    const RecView *v;
+    RecView *own = NULL;
+    u8 *big = NULL, *buf = w->buf;
+    u16 cap = w->cap;
+    int rc = rec_all(s);
+
+    if (rc != GE_OK)
+        return rc;
+    v = rec_view_filed(s);
+    if (v == NULL && !s->lined && rec_view_new(&own, s, NULL) == GE_OK) {
+        rec_view_finish(own);
+        v = own;
+    }
+    /* A file goes to the disk in larger pieces, from a buffer at an address
+     * for which the checksum is quick. */
+    if (w->f >= 0 && !os_names_83() && w->len == 0 && s->count > 100)
+        big = (u8 *)mem_palloc(BIG_IO);
+    if (big != NULL) {
+        w->buf = big;
+        w->cap = BIG_IO;
+    }
+    io_printf(w, "%%gus rec 1%s", nl);
+    write_lines(w, &s->head, crlf);
+    io_printf(w, "%%next %lu%s%%rev %lu%s", (unsigned long)s->next, nl,
+              (unsigned long)s->rev, nl);
+    write_records(s, w, v, crlf);
     write_lines(w, &s->tail, crlf);
+    if (big != NULL) {
+        (void)io_flush(w);
+        w->buf = buf;
+        w->cap = cap;
+        mem_pfree(big);
+    }
     rec_view_free(own);
     return io_wr_err(w);
 }
@@ -491,8 +226,10 @@ static int set_name(void *model, int i, const char *name)
     char def[2 * REC_NAME_MAX + 8], *mine, *other;
     const char *p;
     u16 n, k;
-    int j = rec_field(s, name), rc;
+    int j = rec_field(s, name), rc = rec_all(s);
 
+    if (rc != GE_OK)
+        return rc;
     if (j < 0) {
         j = s->nfields;
         n = gus_fmt(def, sizeof def, "%s text %s", name, name);

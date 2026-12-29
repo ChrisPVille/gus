@@ -148,9 +148,9 @@ static int draw_ops(PrJob *j, const u8 *p, const u8 *end, PrLen y, int up)
 }
 
 /* Expands the & codes of a header part into buf (200 bytes). */
-static u16 expand(const PrJob *j, const char *s, char *buf)
+static u16 expand(const PrPage *p, u16 no, u16 pages, const char *s,
+                  char *buf)
 {
-    const PrPage *p = j->out.page;
     char num[12];
 
     buf[0] = 0;
@@ -161,11 +161,11 @@ static u16 expand(const PrJob *j, const char *s, char *buf)
             s++;
             switch (*s) {
             case 'p':
-                gus_utoa(pr_page_no(j), num);
+                gus_utoa(no, num);
                 break;
             case 'P':
-                if (j->total_pages != 0)
-                    gus_utoa(j->total_pages, num);
+                if (pages != 0)
+                    gus_utoa(pages, num);
                 else
                     strcpy(num, "?");
                 break;
@@ -188,33 +188,37 @@ static u16 expand(const PrJob *j, const char *s, char *buf)
     return (u16)strlen(buf);
 }
 
-/* Prints a header or footer with its baseline at y. */
-static int draw_parts(PrJob *j, const char part[3][48], int font, PrLen size,
-                      PrLen y)
+int pr_draw_parts(PrOut *o, int foot, u16 no, u16 pages)
 {
-    const PrPage *p = j->out.page;
-    PrLen left = j->fixed ? j->left : p->left;
-    PrLen right = j->fixed ? j->right : p->width - p->right;
-    PrLen x, w;
+    const PrPage *p = o->page;
+    const int fixed = o->drv->fixed_pitch;
+    const char (*part)[48] = (const char (*)[48])(foot ? p->footer
+                                                       : p->header);
+    const int font = fixed ? PR_COURIER : foot ? p->footer_font
+                                               : p->header_font;
+    const PrLen size = fixed ? PR_CELL_H : foot ? p->footer_size
+                                                : p->header_size;
+    const PrLen y = foot ? p->height - p->footer_y : p->header_y;
+    PrLen left = p->left, right = p->width - p->right, x, w;
     char buf[200];
     u16 n;
     int i, err = GE_OK;
 
-    if (j->fixed) {
-        font = PR_COURIER;
-        size = PR_CELL_H;
+    if (fixed) {
+        left = GRID_LEFT(left);
+        right = GRID_RIGHT(right);
     }
     for (i = 0; i < 3 && err == GE_OK; i++) {
-        n = expand(j, part[i], buf);
+        n = expand(p, no, pages, part[i], buf);
         if (n == 0)
             continue;
         w = pr_text_width(font, size, (const u8 *)buf, n);
         x = i == 0 ? left : i == 1 ? left + (right - left - w) / 2
             : right - w;
-        if (j->fixed)
+        if (fixed)
             x = x / PR_CELL_W * PR_CELL_W;
-        err = j->out.drv->text(&j->out, GUS_MAX(x, 0L), y, font, size,
-                               (const u8 *)buf, n);
+        err = o->drv->text(o, GUS_MAX(x, 0L), y, font, size,
+                           (const u8 *)buf, n);
     }
     return err;
 }
@@ -248,7 +252,6 @@ static void take_notes(PrJob *j, PrLen limit)
 
 static int open_page(PrJob *j)
 {
-    const PrPage *p = j->out.page;
     const PrRec *r;
     int err = GE_OK;
     u8 flags;
@@ -256,8 +259,7 @@ static int open_page(PrJob *j)
     if (!j->quiet) {
         err = j->out.drv->begin_page(&j->out, pr_page_no(j));
         if (err == GE_OK)
-            err = draw_parts(j, p->header, p->header_font, p->header_size,
-                             p->header_y);
+            err = pr_draw_parts(&j->out, 0, pr_page_no(j), j->total_pages);
         if (err != GE_OK)
             return err;
     }
@@ -324,7 +326,6 @@ static void end_page(PrJob *j)
 /* Outputs the footnote rule, one footnote line, or the footer. */
 static int ending_step(PrJob *j)
 {
-    const PrPage *pg = j->out.page;
     const u8 *p;
     const PrRec *r;
     PrLen y = j->notes_y, sep = j->fixed ? PR_CELL_H : NOTE_SEP;
@@ -352,8 +353,7 @@ static int ending_step(PrJob *j)
     }
     buf_slide(j, &j->notes);
     if (!j->quiet) {
-        err = draw_parts(j, pg->footer, pg->footer_font, pg->footer_size,
-                         pg->height - pg->footer_y);
+        err = pr_draw_parts(&j->out, 1, pr_page_no(j), j->total_pages);
         if (err == GE_OK)
             err = j->out.drv->end_page(&j->out);
     }
@@ -689,8 +689,8 @@ static int set_body(PrJob *j)
     j->top = p->top;
     j->bottom = p->height - p->bottom;
     if (j->fixed) {
-        j->left = (j->left + PR_CELL_W / 2) / PR_CELL_W * PR_CELL_W;
-        j->right = j->right / PR_CELL_W * PR_CELL_W;
+        j->left = GRID_LEFT(j->left);
+        j->right = GRID_RIGHT(j->right);
         j->top = (j->top + PR_CELL_H / 2) / PR_CELL_H * PR_CELL_H;
         j->bottom = j->bottom / PR_CELL_H * PR_CELL_H;
     }
@@ -773,13 +773,19 @@ int pr_job_pass(const PrJob *j)
     return j->pass;
 }
 
+void pr_out_free(PrOut *o)
+{
+    if (o->drv == &pr_drv_pdf)
+        pr_pdf_drop(o);
+    mem_pfree(o->state);
+    o->state = NULL;
+}
+
 void pr_job_end(PrJob *j)
 {
     if (j == NULL)
         return;
-    if (j->out.drv == &pr_drv_pdf)
-        pr_pdf_drop(&j->out);
-    mem_pfree(j->out.state);
+    pr_out_free(&j->out);
     mem_free(j->text);
     mem_free(j->runs);
     mem_free(j->q.h);

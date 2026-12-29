@@ -92,10 +92,11 @@ static void one_vector(const Vector *t)
     }
 }
 
-static void test_vectors(void)
+static void run_vectors(void)
 {
     const Vector *t;
 
+    crc = 0;
     for (t = vectors; t->kind; t++)
         if (t->kind == 'S')
             t_type(t->a, t->b);
@@ -104,8 +105,26 @@ static void test_vectors(void)
         if (t->kind != 'S')
             one_vector(t);
     CHECK_EQ(t_nomem, 0);
-    /* Every bit of every result, the same on all machines. */
+}
+
+static void test_vectors(void)
+{
+    const FmArith *card = os_fpu_arith();
+    FmArith plain;
+
+    /* Every bit of every result is the same on all machines, unless a card
+     * does the functions. */
+    if (card) {
+        plain = *card;
+        plain.func = NULL;
+        plain.power = NULL;
+        fm_arith_set(&plain);
+    }
+    run_vectors();
     CHECK_EQ(crc, T_FORM_CRC);
+    fm_arith_set(card);
+    if (card && card->func)
+        run_vectors();
 }
 
 /* ---- text ---- */

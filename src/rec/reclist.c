@@ -7,7 +7,10 @@
 
 #define TYPE_MS 1500            /* letters typed faster form one word */
 #define DOUBLE_MS 500
-#define SLICE_MS 15
+/* With what the main loop does a slice shall take less than 20 ms on the
+ * 68010, even if the work is harder than thought. Painting a row takes as
+ * long. */
+#define SLICE_MS 8
 #define HOLD 8                  /* slices until rows found are shown */
 #define LABEL_W 13              /* of the labels of details */
 
@@ -56,6 +59,7 @@ static void damage_mark(RecList *l, u16 row)
 
 void rec_list_damage(RecList *l)
 {
+    l->drawn = (u8)rows_of(l);
     if (l->w > 0 && l->h > 0)
         tui_win_invalidate(l->win, l->x, l->y, l->w, l->h);
 }
@@ -111,8 +115,51 @@ static void on_view(void *ctx, RecView *v, int what, u16 row)
     l->stale = 1;
 }
 
-/* Finds the highlighted record again after rows changed. */
-static void sync(RecList *l)
+/* The row of a record, REC_NONE if the view does not show it. */
+static u16 row_of(const RecList *l, u32 id)
+{
+    const RecSet *s = rec_view_set(l->view);
+
+    if (id == 0)
+        return REC_NONE;
+    if (rec_id(s, rec_list_at(l)) == id)
+        return l->cur;                  /* as mostly */
+    return rec_view_row(l->view, rec_find(s, id));
+}
+
+static void damage_lines(RecList *l, int from, int to)
+{
+    if (from < to && l->w > 0)
+        tui_win_invalidate(l->win, l->x, l->y + 1 + from, l->w, to - from);
+}
+
+/* Lines that have a row. */
+static int lines_used(const RecList *l)
+{
+    u16 count = rec_view_count(l->view);
+
+    return count > l->top ? GUS_MIN((int)(count - l->top), rows_of(l)) : 0;
+}
+
+/* Paints up to n lines of those that were left for idle time. */
+static void paint_some(RecList *l, int n)
+{
+    int to = GUS_MIN((int)l->to, rows_of(l));
+
+    if (l->from >= l->to)
+        return;
+    to = GUS_MIN(to, l->from + n);
+    damage_lines(l, l->from, to);
+    l->from = (u8)to;
+    if (to < GUS_MIN((int)l->to, rows_of(l)))
+        return;
+    l->from = l->to = 0;
+    l->drawn = (u8)lines_used(l);
+}
+
+/* Finds the highlighted record again after rows changed. The rows are painted
+ * at once or, line by line, in idle time. */
+static void follow(RecList *l, int idle)
 {
     u16 count, row, top = l->top;
     u32 id = l->cur_id;
@@ -122,8 +169,7 @@ static void sync(RecList *l)
         return;
     l->stale = 0;
     count = rec_view_count(l->view);
-    row = id != 0 ? rec_view_row(l->view, rec_find(rec_view_set(l->view), id))
-                  : REC_NONE;
+    row = row_of(l, id);
     if (row != REC_NONE) {
         l->cur = row;
     } else {
@@ -137,12 +183,34 @@ static void sync(RecList *l)
     k = (int)(l->shown - l->top);
     if (top != l->top)
         k = 0;
-    if (k < rows_of(l) && l->w > 0)
-        tui_win_invalidate(l->win, l->x, l->y + 1 + k, l->w, rows_of(l) - k);
-    scroll_bar(l, count);
+    if (k < rows_of(l)) {
+        l->from = (u8)(l->from < l->to ? GUS_MIN((int)l->from, k) : k);
+        l->to = (u8)GUS_MAX(lines_used(l), (int)l->drawn);
+        if (!idle)
+            paint_some(l, 255);
+    }
+    if (!idle || !rec_view_busy(l->view))
+        scroll_bar(l, count);
     rec_list_cursor(l);
     if (l->moved != NULL)
         l->moved(l->ctx);
+}
+
+static void sync(RecList *l)
+{
+    follow(l, 0);
+    paint_some(l, 255);
+}
+
+/* The rows of a file that is being looked through: makes sure that there are
+ * `row` + 1, if there will be. */
+static void known(RecList *l, i32 row)
+{
+    RecSet *s = rec_view_set(l->view);
+
+    while (row >= (i32)rec_view_count(l->view) && rec_scan(s, 32))
+        ;
+    follow(l, 1);
 }
 
 void rec_list_init(RecList *l, TuiWin *w, RecView *v)
@@ -173,14 +241,12 @@ RecNo rec_list_at(const RecList *l)
 
 /* ================= painting ================= */
 
-/* What a list shows of a field: one line, without the id of a reference. */
-static void cell_text(const RecSet *s, RecNo no, int f, char *buf, u16 size)
+/* Makes one line of a value, without the id of a reference. */
+static void one_line(int type, char *buf, u16 size)
 {
     char *p;
     const char *q;
-    int type = rec_field_info(s, f)->type;
 
-    rec_get(s, no, f, buf, size);
     for (p = buf; *p; p++)
         if (*p == '\n' || *p == '\t')
             *p = ' ';
@@ -191,6 +257,13 @@ static void cell_text(const RecSet *s, RecNo no, int f, char *buf, u16 size)
         q = q != NULL ? q + 1 : buf;
         memmove(buf, q, strlen(q) + 1);
     }
+}
+
+/* What a list shows of a field. */
+static void cell_text(const RecSet *s, RecNo no, int f, char *buf, u16 size)
+{
+    rec_get(s, no, f, buf, size);
+    one_line(rec_field_info(s, f)->type, buf, size);
 }
 
 /* Draws s in width cells; the text in one attribute, the rest in another. */
@@ -291,6 +364,7 @@ void rec_list_go(RecList *l, i32 row)
     u16 count, old, top, rows = (u16)rows_of(l);
 
     sync(l);
+    known(l, row);
     count = rec_view_count(l->view);
     if (count == 0)
         return;
@@ -325,8 +399,9 @@ int rec_list_show(RecList *l, u32 id)
 {
     u16 row;
 
+    (void)rec_find(rec_view_set(l->view), id);  /* may look for more rows */
     sync(l);
-    row = rec_view_row(l->view, rec_find(rec_view_set(l->view), id));
+    row = row_of(l, id);
     if (row == REC_NONE)
         return 0;
     rec_list_go(l, row);
@@ -428,13 +503,17 @@ int rec_list_event(RecList *l, const TuiEvent *ev)
 
 int rec_list_idle(RecList *l)
 {
-    int more;
+    int more = rec_view_busy(l->view);
 
-    if (!l->stale && !rec_view_busy(l->view)) {
+    if (!l->stale && !more && l->from >= l->to) {
         l->held = 0;
         return 0;               /* on DOS without loading anything */
     }
-    more = rec_view_busy(l->view) && rec_view_slice(l->view, SLICE_MS);
+    if (l->from < l->to && (!more || (l->turn ^= 1) != 0)) {
+        paint_some(l, 1);
+        return 1;
+    }
+    more = more && rec_view_slice(l->view, SLICE_MS);
 
     /* A filter finds rows a few at a time: a page of them is painted once,
      * unless they are slow to come. */
@@ -444,8 +523,8 @@ int rec_list_idle(RecList *l)
         return 1;
     }
     l->held = 0;
-    sync(l);
-    return more;
+    follow(l, 1);
+    return more || l->from < l->to;
 }
 
 /* ================= the details of a record ================= */
@@ -456,15 +535,25 @@ void rec_detail_paint(TuiWin *w, const RecSet *s, RecNo no, int x, int y,
     int f, n, y0, y1, end = y + height, first, at = x + LABEL_W;
     char *buf = NULL;
     const char *p, *next;
+    const u8 *v = NULL, *last = NULL;
+    u16 len;
+    MemH h = 0;
 
     tw_dirty_rows(w, &y0, &y1);
     if (no != REC_NONE)
         buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    if (buf != NULL) {
+        v = rec_lock(s, no, &len, &h);
+        last = v + len;
+    }
+    /* Column by column: no look-up for each field. */
     for (f = 0; buf != NULL && f < rec_field_count(s) && y < end; f++) {
-        if (rec_get(s, no, f, buf, REC_TEXT_MAX + 1) == 0)
+        v = rec_col(v, last, f > 0, &len);
+        if (len == 0)
             continue;
+        rec_decode(v, len, buf, REC_TEXT_MAX + 1);
         if (rec_field_info(s, f)->type != REC_T_MEMO)
-            cell_text(s, no, f, buf, REC_TEXT_MAX + 1);
+            one_line(rec_field_info(s, f)->type, buf, REC_TEXT_MAX + 1);
         first = 1;
         for (p = buf; p != NULL && y < end; p = next, y++) {
             n = tui_wrap(p, GUS_MAX(width - LABEL_W, 1), &next);
@@ -480,6 +569,8 @@ void rec_detail_paint(TuiWin *w, const RecSet *s, RecNo no, int x, int y,
             first = 0;
         }
     }
+    if (buf != NULL)
+        mem_unlock(h);
     mem_pfree(buf);
     if (y < end)
         tw_fill(w, x, y, width, end - y, ' ', tui_attr(TR_TEXT));

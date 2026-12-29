@@ -8,17 +8,28 @@
 #include "gusform.h"
 #include <string.h>
 
+/* n / d with 16 bits, which it must fit in: the remainder in the upper half,
+ * the quotient in the lower one. Both compilers would call a function for 32
+ * bits. */
+#if defined(__GNUC__) && defined(__m68k__)
+static __inline__ u32 fm_divu(u32 n, u16 d)
+{
+    __asm__("divu.w %1,%0" : "+d" (n) : "dm" (d) : "cc");
+    return n;
+}
+#elif defined(__WATCOMC__)
+u32 fm_divu(u32 n, u16 d);
+#pragma aux fm_divu = "div bx" parm [dx ax] [bx] value [dx ax] modify exact [ax dx];
+#else
+#define fm_divu(n, d) (((u32)((n) % (d)) << 16) | (u16)((n) / (d)))
+#endif
+
 /* ---- numbers with 64 bits of precision (fmx.c) ----
- * hi:lo / 2^63 * 2^e, bit 31 of hi set; hi == 0 is zero. Functions work in
- * these and round once at the end. */
-typedef struct FmX {
-    u32 hi, lo;
-    i16 e;
-    u8 neg;
-} FmX;
+ * FmX is in gusform.h. Functions work in these and round once at the end. */
 
 /* ---- an arithmetic unit (fmunit.c, fmcard.c) ---- */
 extern const FmArith *fm_unit;          /* NULL: none */
+extern const FmWide *fm_wide;           /* its 64 bits, if they may be used */
 void fm_unit_wanted(void);              /* the first evaluator is being made */
 /* What a unit returned, by the rules for FmNum: 0 or FME_NUM. */
 int fm_unit_result(FmNum *r);
@@ -58,6 +69,8 @@ int fx_exp(FmX *r, const FmX *x);
 int fx_ln(FmX *r, const FmX *x);
 int fx_pow(FmX *r, const FmX *x, const FmX *y);
 int fx_powi(FmX *r, const FmX *x, i32 n);
+/* The largest whole exponent that is done by multiplications. */
+#define FM_POWI (fm_wide ? 8 : 256)
 int fx_sincos(FmX *s, FmX *c, const FmX *x);
 void fx_atan(FmX *r, const FmX *x);
 extern const FmX fx_one, fx_pi, fx_half_pi, fx_ln10;
@@ -90,6 +103,9 @@ int fm_dec_num(FmNum *r, const FmDec *d);
 int fm_scaled(const FmNum *a, i16 p, u32 *whole, u32 *fhi, u32 *flo);
 /* |a| * 10^p rounded half away from zero, or 0 if this cannot tell. */
 int fm_round_quick(const FmNum *a, i16 p, u32 *whole);
+/* a rounded to p places, half away from zero, in 32 bits (fmnum.c); 0 if this
+ * cannot do it: it can for most numbers below 65,536 and p = 0..4. */
+int fm_round_short(FmNum *r, const FmNum *a, i16 p);
 /* The digits of v / 10^p. */
 void fm_dec_set(FmDec *d, u8 neg, u32 v, i16 p);
 /* ROUND(): of the 15 digits a number shows. mode: 0 half away from zero,
@@ -214,6 +230,8 @@ struct FmEval {
     u8 code[FM_CODE_MAX];
 };
 
+/* Takes n more operations off the budget: work as long as that was done. */
+void fm_charge(FmEval *e, u16 n);
 /* Puts a formula that is FM_BLOCKED or FM_MORE away, into a block of
  * gusmem, and takes it back (the code is fetched again by the caller). */
 MemH fm_eval_park(const FmEval *e);
@@ -225,7 +243,7 @@ void fm_deps_volatile(FmDeps *d, void (*fn)(void *arg, const FmRange *area),
                       void *arg);
 /* Its consistency, for tests: GE_OK or GE_INTERNAL. *runs and *refs are how
  * many entries there are. */
-int fm_deps_check(const FmDeps *d, u16 *runs, u16 *refs);
+int fm_deps_check(FmDeps *d, u16 *runs, u16 *refs);
 
 /* Text of a value for &: the rules of formula.md. buf has FM_NUMTEXT bytes. */
 int fm_val_text(const FmVal *v, char *buf, const char **t, u16 *len);

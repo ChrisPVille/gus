@@ -9,7 +9,7 @@
 
 #define TICK_MS 1000
 #define FOREVER 0xFFFF
-#define IDLES 8
+#define IDLES 12
 #define UNREAD 16               /* events that may go by without the clock */
 #define UNREAD_SLOW 1           /* the same if no more input is waiting */
 

@@ -1,0 +1,295 @@
+# show.grc -- Show, slides and presentations: commands, keys, strings, menus
+# and dialogs. Its windows are editors: the keys of edit.grc and write.grc
+# apply, and what is common to all documents has the texts of Write.
+#
+# KEYS besides those of Write.
+#
+#   what                        PC                    VT100
+#   present                     Alt+S, Shift+F5       Esc s
+#   outline <-> slide           F6, Alt+|             Esc |
+#   list of slides              F9, Alt+%             Esc %
+#   new slide                   Alt+I                 Esc i
+#   notes of the slide          Alt+U                 Esc u
+#   level of a paragraph        Tab, Shift+Tab        Tab, Esc ;
+#
+# F6 and F9 belong to commands of Notes that mean the same (res/notes.grc);
+# Show answers to them.
+
+# ---- commands ----
+command show.present "Present" "Show the slides to an audience, from the first"
+command show.here "Present from Here" "Show the slides from this one on"
+command show.outline "Outline" "Edit the deck as an outline"
+command show.slide "Slide" "Show the slide as the audience will see it"
+command show.list "List of Slides" "Show all slides in a list, to choose and arrange them"
+command show.new "New Slide" "Begin a slide after this one"
+command show.duplicate "Duplicate Slide" "Make a copy of the slide behind it"
+command show.delete "Delete Slide" "Delete the slide with its notes"
+command show.up "Slide Up" "Move the slide before the previous one"
+command show.down "Slide Down" "Move the slide behind the next one"
+command show.layout "Layout..." "Choose how the slide is laid out" arg
+command show.notes "Speaker Notes" "Go to the notes of the slide, or begin some"
+command show.setup "Deck Setup..." "Title, theme and style sheet of the deck, and how slides appear"
+command show.template "New from Template..." "Make a new deck like a template" arg
+command show.follow "Presenter View" "Show notes, next slide and time of the presentation on this terminal"
+command show.next "Next" "Show the next step or slide"
+command show.prev "Previous" "Go back by a step or slide"
+command show.nextslide "Next Slide" "Show the next slide"
+command show.prevslide "Previous Slide" "Show the slide before"
+command show.first "First Slide" "Show the first slide"
+command show.last "Last Slide" "Show the last slide"
+command show.goto "Go to Slide" "Show the slide with the number typed" arg
+command show.blank "Blank Screen" "Show nothing, or the slide again"
+command show.end "End Presentation" "Go back to the deck"
+
+# ---- keys ----
+context KC_SHOWING
+
+keymap cua
+  KC_EDIT Alt+s            show.present
+  KC_EDIT Shift+F5         show.present
+  KC_EDIT Alt+i            show.new
+  KC_EDIT Alt+u            show.notes
+  KC_EDIT Shift+Tab        para.promote
+  KC_SHOWING Space         show.next
+  KC_SHOWING Right         show.next
+  KC_SHOWING Down          show.next
+  KC_SHOWING n             show.next
+  KC_SHOWING Bksp          show.prev
+  KC_SHOWING Left          show.prev
+  KC_SHOWING Up            show.prev
+  KC_SHOWING p             show.prev
+  KC_SHOWING PgDn          show.nextslide
+  KC_SHOWING +             show.nextslide
+  KC_SHOWING PgUp          show.prevslide
+  KC_SHOWING -             show.prevslide
+  KC_SHOWING Home          show.first
+  KC_SHOWING <             show.first
+  KC_SHOWING End           show.last
+  KC_SHOWING >             show.last
+  KC_SHOWING Enter         show.goto
+  KC_SHOWING b             show.blank
+  KC_SHOWING .             show.blank
+  KC_SHOWING q             show.end
+  KC_SHOWING Esc           show.end
+end
+
+keymap vt100
+  KC_EDIT Esc s            show.present
+  KC_EDIT Esc i            show.new
+  KC_EDIT Esc u            show.notes
+end
+
+# ---- strings ----
+string STR_SH_LAYOUTS "Bullets\nTitle\nTwo columns\nTable\nChart\nQuotation\nCode"
+string STR_SH_INFO "Slide%4u/%-4u %-11s %s%c"
+string STR_SH_NEW "a new deck"
+string STR_SH_OPEN "Open"
+string STR_SH_CREATE "There is no file %s.\nCreate it?"
+string STR_SH_IMPORT "Import"
+string STR_SH_IMPORTED "Made a new deck from %s"
+string STR_SH_TEMPLATE "New from Template"
+string STR_SH_EXPORT "Export"
+string STR_SH_FORMS "Slides\nHandouts, 2 on a page\nHandouts, 4 on a page\nHandouts, 6 on a page\nNotes pages"
+string STR_SH_NO_SLIDE "There is no slide with this number"
+string STR_SH_NO_LAYOUT "There is no layout \"%s\""
+string STR_SH_FIRST "This is the first slide"
+string STR_SH_LAST "This is the last slide"
+string STR_SH_END "End of the presentation: Space leaves, Backspace goes back"
+string STR_SH_TOO_LONG "The text is too long for the slide"
+string STR_SH_DELETED "Slide %u is deleted: Undo brings it back"
+string STR_SH_GOTO "Go to Slide"
+string STR_SH_NUMBER "&Number of the slide:"
+string STR_SH_EMPTY "(no title)"
+string STR_SH_ROW "%4u  %s"
+string STR_SH_HEAD "  No  Title"
+string STR_SH_UNTITLED "Slides"
+string STR_SH_CANNOT_EDIT "change the slides"
+string STR_SH_CANNOT_PRESENT "present"
+string STR_SH_CANNOT_FOLLOW "show the presenter view"
+string STR_SH_WAITING "No presentation is running.\n\nStart it on the other terminal with Present; this view follows it."
+string STR_SH_F_SLIDE "Slide %u of %u"
+string STR_SH_F_STEP "step %u of %u"
+string STR_SH_F_NEXT "Next: %s"
+string STR_SH_F_LAST "(the last slide)"
+string STR_SH_F_NOTES "Notes"
+string STR_SH_DESCRIBE "Presentation, %lu %s"
+string STR_SH_DESCRIBE_T "Presentation, %lu %s, \"%s\""
+string STR_SH_BAD_RANGE "Pages go from a number to one that is not smaller"
+string STR_SH_NOT_OPEN "open %s"
+string STR_SH_SHEET "%gus style 1\n@p font=helv size=22 lead=27 after=8\n@slide font=helv-bold size=36 lead=42 after=14 screen=bold,indent=2,prefix=#~\n@slide-title base=slide size=44 lead=52 align=center\n@slide-two base=slide\n@slide-table base=slide\n@slide-chart base=slide\n@slide-quote base=slide\n@slide-code base=slide\n@li base=p size=24 lead=29 left=28 first=-20 marker=bullet screen=indent=4\n@li2 base=li size=20 lead=24 after=5 left=54 first=-18 marker=dash screen=indent=6\n@li3 base=li size=18 lead=22 after=4 left=78 first=-16 screen=indent=8\n@ol base=li left=36 first=-30 marker=number screen=indent=5\n@ol2 base=li2 left=64 first=-26 marker=alpha screen=indent=7\n@ol3 base=li3 left=88 first=-24 marker=number screen=indent=9\n@quote font=helv-italic size=30 lead=38 left=40 right=40 after=14 screen=indent=4\n@code size=16 lead=19\n@th font=helv-bold size=18 lead=23\n@tr font=helv size=18 lead=23\n@caption font=helv size=14 lead=17\n@note font=helv size=12 lead=15 after=6 screen=dim,indent=6,prefix=Note:~\n"
+string STR_SH_SHEET_SERIF "%gus style 1\n@p font=times size=24 lead=28 after=8\n@slide font=times-bold size=38 lead=44 after=14 screen=bold,indent=2,prefix=#~\n@slide-title base=slide size=46 lead=54 align=center\n@slide-two base=slide\n@slide-table base=slide\n@slide-chart base=slide\n@slide-quote base=slide\n@slide-code base=slide\n@li base=p size=26 lead=31 left=28 first=-20 marker=bullet screen=indent=4\n@li2 base=li size=22 lead=26 after=5 left=54 first=-18 marker=dash screen=indent=6\n@li3 base=li size=19 lead=23 after=4 left=78 first=-16 screen=indent=8\n@ol base=li left=36 first=-30 marker=number screen=indent=5\n@ol2 base=li2 left=64 first=-26 marker=alpha screen=indent=7\n@ol3 base=li3 left=88 first=-24 marker=number screen=indent=9\n@quote font=times-italic size=32 lead=40 left=40 right=40 after=14 screen=indent=4\n@code size=16 lead=19\n@th font=times-bold size=19 lead=24\n@tr font=times size=19 lead=24\n@caption font=times size=15 lead=18\n@note font=times size=12 lead=15 after=6 screen=dim,indent=6,prefix=Note:~\n"
+
+# ---- strings: the command line ----
+string STR_SH_USAGE "Usage: gus show [FILE]...\n       gus show [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus show --print FILE [--printer NAME]\n\nConverts FILE, or standard input, without a screen.\n\n  --import FORMAT   gs, gw or md (default: by the name of FILE, else gs)\n  --export FORMAT   gs, md, txt, ps, pdf, pcl or text (line printer)\n  -o FILE           write to FILE, not to standard output\n  --pages FORM      slides (default), handout2, handout4, handout6, notes\n  --theme NAME      classic, plain, board or paper\n  --print           print FILE\n  --printer NAME    on this printer, not that of the settings\n  --copies N        ps and pcl: the printer makes N copies\n"
+string STR_SH_B_OPTION "gus show: unknown option %s (try gus show --help)"
+string STR_SH_B_NOVALUE "gus show: %s needs a value (try gus show --help)"
+string STR_SH_B_VALUE "gus show: %s is not possible here (try gus show --help)"
+string STR_SH_B_FILES "gus show: only one file at a time, not %s too"
+string STR_SH_B_PRINT "gus show: --print makes ps, pcl or text, without -o"
+string STR_SH_B_NOFORMAT "gus show: --export FORMAT is missing (try gus show --help)"
+string STR_SH_B_READ "gus show: cannot read %s: %s"
+string STR_SH_B_WRITE "gus show: cannot write %s: %s"
+
+# ---- menus ----
+menu MENU_SHOW
+  popup "&File"
+    item "&New" file.new
+    item "New from &Template..." show.template
+    item "&Open..." file.open
+    item "&Close" file.close
+    item "&Save" file.save
+    item "Save &As..." file.saveas
+    item "Ve&rsions..." file.versions
+    item "&Import..." file.import
+    item "&Export..." file.export
+    separator
+    item "&Deck Setup..." show.setup
+    item "Page Set&up..." file.pagesetup
+    item "&Print..." file.print
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "Cu&t" edit.cut
+    item "&Copy" edit.copy
+    item "&Paste" edit.paste
+    item "Select &All" edit.selectall
+    separator
+    item "&Find..." edit.find
+    item "Find &Next" edit.findnext
+    item "R&eplace..." edit.replace
+    item "&Go to Slide..." edit.goto
+  end
+  popup "&View"
+    item "&Outline" show.outline
+    item "&Slide" show.slide
+    item "&List of Slides" show.list
+    item "S&witch" notes.other
+    separator
+    item "&Marks" view.marks
+    item "S&pelling Marks" view.spelling
+    separator
+    item "&Home" desk.home
+    item "&File Manager" desk.files
+  end
+  popup "Forma&t"
+    item "&Bullet" para.style "li"
+    item "&Number" para.style "ol"
+    item "&Text" para.style "p"
+    item "&Quotation" para.style "quote"
+    item "&Code" para.style "code"
+    item "Table &Row" para.style "tr"
+    item "Table &Heading" para.style "th"
+    item "&Speaker Note" para.style "note"
+    item "&Object" para.style "object"
+    separator
+    item "R&aise Level" para.promote
+    item "&Lower Level" para.demote
+    item "Second Col&umn" para.break
+    item "Reveal To&gether" para.keep
+    separator
+    item "Bol&d" text.bold
+    item "&Italic" text.italic
+    item "T&ypewriter" text.mono
+  end
+  popup "&Slides"
+    item "&Present" show.present
+    item "Present from &Here" show.here
+    item "Presenter &View" show.follow
+    separator
+    item "&New" show.new
+    item "&Layout..." show.layout
+    item "&Speaker Notes" show.notes
+    item "D&uplicate" show.duplicate
+    item "Move &Up" show.up
+    item "Move &Down" show.down
+    item "D&elete" show.delete
+  end
+  popup "Too&ls"
+    item "&Spelling..." spell.check
+    popup "Co&mments"
+      item "&Add..." note.add
+      item "&List..." note.list
+      item "&Next" note.next
+    end
+    item "Cancel Printin&g" file.cancelprint
+    separator
+    item "&Run Command..." desk.run
+    item "&My Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "S&ettings..." desk.settings
+  end
+  popup "&Window"
+    item "N&ew Window" view.newwindow
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Tile" window.tile
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "show.keys"
+  end
+end
+
+# ---- dialogs ----
+dialog DLG_SH_LAYOUT "Layout" 34 13
+  list   ID_SH_LAYOUTS  2  1 28 7
+  button IDOK           4  9 10 "OK" default
+  button IDCANCEL      18  9 10 "Cancel"
+end
+
+dialog DLG_SH_SETUP "Deck Setup" 62 14
+  label  -               2  1 13 "&Title:"
+  edit   ID_SH_TITLE    16  1 42 max=100
+  label  -               2  3 13 "T&heme:"
+  combo  ID_SH_THEME    16  3 16
+  label  -               2  5 13 "St&yle sheet:"
+  edit   ID_SH_STYLE    16  5 24 max=60
+  text   -              16  6 42 1 "(for paper; empty: that of the theme)"
+  check  ID_SH_REVEAL    2  8 50 "&Slides appear step by step"
+  button IDOK           18 10 10 "OK" default
+  button IDCANCEL       32 10 10 "Cancel"
+end
+
+dialog DLG_SH_PRINT "Print" 60 18
+  label  -               2  1 10 "Pr&inter:"
+  edit   ID_SH_PRINTER  13  1 42 max=60
+  text   -              13  2 42 1 "(empty: the usual one)"
+  label  -               2  4 10 "&What:"
+  combo  ID_SH_FORM     13  4 30
+  group  -               1  6 23 4 "Pages"
+  radio  ID_SH_ALL       3  7 10 "&All"
+  radio  ID_SH_SOME      3  8 10 "&Some:"
+  group  -              25  6 23 5 "Print as"
+  radio  ID_SH_AS_PS    27  7 18 "&PostScript"
+  radio  ID_SH_AS_PCL   27  8 18 "P&CL (LaserJet)"
+  radio  ID_SH_AS_TEXT  27  9 18 "Plain te&xt"
+  label  -               2 11 10 "&From page:"
+  edit   ID_SH_FROM     13 11  7 max=5 num
+  label  -              23 11  8 "&to page:"
+  edit   ID_SH_TO       32 11  7 max=5 num
+  label  -               2 12 10 "C&opies:"
+  edit   ID_SH_COPIES   13 12  7 max=2 num
+  button IDOK           17 14 10 "Print" default
+  button IDCANCEL       31 14 10 "Cancel"
+end
+
+dialog DLG_SH_EXPORT "Export" 48 15
+  radio  ID_SH_X_PDF     2  1 40 "&PDF"
+  radio  ID_SH_X_PS      2  2 40 "Post&Script"
+  radio  ID_SH_X_PCL     2  3 40 "PC&L (LaserJet)"
+  radio  ID_SH_X_TEXT    2  4 40 "Pages for a li&ne printer"
+  radio  ID_SH_X_MD      2  5 40 "&Markdown"
+  radio  ID_SH_X_TXT     2  6 40 "Plain &text"
+  label  -               2  8  8 "Pa&ges:"
+  combo  ID_SH_FORM     11  8 30
+  button IDOK           11 11 10 "OK" default
+  button IDCANCEL       25 11 10 "Cancel"
+end

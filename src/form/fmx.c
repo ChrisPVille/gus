@@ -134,6 +134,10 @@ void fx_add(FmX *r, const FmX *a, const FmX *b)
     u32 hi, lo, t;
     u16 d;
 
+    if (fm_wide) {
+        fm_wide->add(r, a, b);
+        return;
+    }
     if (a->hi == 0 || b->hi == 0) {
         *r = a->hi == 0 ? *b : *a;
         return;
@@ -176,8 +180,13 @@ void fx_add(FmX *r, const FmX *a, const FmX *b)
 
 void fx_sub(FmX *r, const FmX *a, const FmX *b)
 {
-    FmX x = *b;
+    FmX x;
 
+    if (fm_wide) {
+        fm_wide->sub(r, a, b);
+        return;
+    }
+    x = *b;
     x.neg ^= 1;
     fx_add(r, a, &x);
 }
@@ -190,6 +199,10 @@ void fx_mul(FmX *r, const FmX *a, const FmX *b)
 
     if (a->hi == 0 || b->hi == 0) {
         *r = a->hi == 0 ? *a : *b;
+        return;
+    }
+    if (fm_wide) {
+        fm_wide->mul(r, a, b);
         return;
     }
     mulhi(a->hi, a->lo, b->hi, b->lo, &hi, &lo);
@@ -214,6 +227,10 @@ int fx_div(FmX *r, const FmX *a, const FmX *b)
         return FME_DIV0;
     if (n1 == 0) {
         *r = *a;
+        return 0;
+    }
+    if (fm_wide) {
+        fm_wide->div(r, a, b);
         return 0;
     }
     if (n1 < b->hi || (n1 == b->hi && n0 < b->lo)) {
@@ -327,6 +344,10 @@ int fx_exp(FmX *r, const FmX *x)
         r->neg = 0;
         return 0;
     }
+    if (fm_wide) {
+        fm_wide->exp(r, x);
+        return 0;
+    }
     fx_mul(&t, x, &inv_ln2);
     n = nearest(&t);
     fx_int(&k, n);
@@ -405,6 +426,10 @@ int fx_ln(FmX *r, const FmX *x)
 
     if (x->hi == 0 || x->neg)
         return FME_NUM;
+    if (fm_wide) {
+        fm_wide->ln(r, x);
+        return 0;
+    }
     m.e = 0;
     if (m.hi > 0xB504F333UL) {
         m.e = -1;
@@ -483,7 +508,7 @@ int fx_pow(FmX *r, const FmX *x, const FmX *y)
         return rc;
     rc = fm_to_i32(&n, &v);
     if (rc == FM_EXACT && v < 65536L && v > -65536L &&
-        ((v <= 256 && v >= -256) || (x->hi == TOPBIT && x->lo == 0)))
+        ((v <= FM_POWI && v >= -FM_POWI) || (x->hi == TOPBIT && x->lo == 0)))
         return fx_powi(r, x, v);
     if (x->hi == 0) {
         if (y->neg)
@@ -599,6 +624,10 @@ void fx_atan(FmX *r, const FmX *x)
 
     if (t.hi == 0) {
         *r = t;
+        return;
+    }
+    if (fm_wide) {
+        fm_wide->atan(r, x);
         return;
     }
     t.neg = 0;

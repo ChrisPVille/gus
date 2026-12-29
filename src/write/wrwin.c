@@ -87,7 +87,7 @@ static void changed(void *ctx, EdView *v, int what)
         w->pause = 0;           /* a movement shows at once */
 }
 
-static int idle(TuiWin *win)
+int wr_win_idle(TuiWin *win)
 {
     WrWin *w = (WrWin *)tui_win_data(win);
 
@@ -105,7 +105,7 @@ static int idle(TuiWin *win)
     }
     if (w->due && tui_win_active() == win) {
         w->due = 0;
-        show_status(w);
+        w->d->kind->status(w);
         if (tx_cmt_count(w->d->tx) > 0)
             wr_note_show(w);
     }
@@ -237,12 +237,12 @@ static int pick_style(WrWin *w)
 
 /* ================= the window class ================= */
 
-static void paint(TuiWin *win)
+void wr_win_paint(TuiWin *win)
 {
     ed_paint(((WrWin *)tui_win_data(win))->v);
 }
 
-static int place(WrWin *w)
+int wr_win_place(WrWin *w)
 {
     int rc = wr_spell_place(w);
 
@@ -263,13 +263,13 @@ static void leave_status(void)
         tui_status_info("");
 }
 
-static int event(TuiWin *win, const TuiEvent *ev)
+int wr_win_event(TuiWin *win, const TuiEvent *ev)
 {
     WrWin *w = (WrWin *)tui_win_data(win);
 
     switch (ev->type) {
     case TUI_EV_RESIZE:
-        if (place(w) != GE_OK)
+        if (wr_win_place(w) != GE_OK)
             tui_status_msg(tui_str(STR_ED_NOMEM));
         w->due = 1;
         return 1;
@@ -349,7 +349,7 @@ static int file_command(WrWin *w, u16 cmd, const TuiArg *arg)
     return GE_UNSUPPORTED;
 }
 
-static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
+int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
 {
     WrWin *w = (WrWin *)tui_win_data(win), *n;
     int rc;
@@ -395,7 +395,7 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
     return wr_note_command(w, cmd, arg);
 }
 
-static u8 cmd_state(TuiWin *win, u16 cmd)
+u8 wr_win_state(TuiWin *win, u16 cmd)
 {
     WrWin *w = (WrWin *)tui_win_data(win);
     const WrDoc *d = w->d;
@@ -449,7 +449,7 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
 }
 
 /* Leaving GUS asks about every document itself (wrmain.c). */
-static int can_close(TuiWin *win)
+int wr_win_can_close(TuiWin *win)
 {
     WrDoc *d = ((WrWin *)tui_win_data(win))->d;
 
@@ -476,7 +476,7 @@ static void win_free(WrWin *w)
         wr_spell_end();
 }
 
-static void destroy(TuiWin *win)
+void wr_win_destroy(TuiWin *win)
 {
     if (tui_win_active() == win)
         tui_status_info("");
@@ -484,8 +484,8 @@ static void destroy(TuiWin *win)
 }
 
 static const TuiWinClass write_class = {
-    "write", KC_EDIT, MENU_WRITE, paint, event, command, cmd_state,
-    can_close, destroy, idle
+    "write", KC_EDIT, MENU_WRITE, wr_win_paint, wr_win_event, wr_win_command,
+    wr_win_state, wr_win_can_close, wr_win_destroy, wr_win_idle
 };
 
 /* The smallest number no other window of the document has. */
@@ -505,9 +505,9 @@ static u8 free_number(const WrDoc *d)
     return no;
 }
 
-int wr_win_open(WrDoc *d, WrWin **out)
+int wr_win_make(WrDoc *d, const TuiWinClass *cls, u16 size, WrWin **out)
 {
-    WrWin *w = (WrWin *)mem_pcalloc(sizeof *w);
+    WrWin *w = (WrWin *)mem_pcalloc(size);
     EdHooks hooks;
     int rc;
 
@@ -527,7 +527,7 @@ int wr_win_open(WrDoc *d, WrWin **out)
     hooks.changed = changed;
     hooks.marks = wr_marks;
     ed_set_hooks(w->v, &hooks);
-    w->win = tui_win_open(&write_class, "", 0, 0, 0, 0, TW_DOC | TW_TICK, w);
+    w->win = tui_win_open(cls, "", 0, 0, 0, 0, TW_DOC | TW_TICK, w);
     if (w->win == NULL) {
         d->views--;
         ed_free(w->v);
@@ -536,7 +536,7 @@ int wr_win_open(WrDoc *d, WrWin **out)
     }
     w->next = wr_wins;
     wr_wins = w;
-    rc = place(w);
+    rc = wr_win_place(w);
     if (rc != GE_OK) {
         d->views++;             /* the caller releases the document */
         (void)tui_win_close(w->win);
@@ -549,3 +549,20 @@ int wr_win_open(WrDoc *d, WrWin **out)
     *out = w;
     return GE_OK;
 }
+
+int wr_win_open(WrDoc *d, WrWin **out)
+{
+    return d->kind->open(d, out);
+}
+
+static int open_window(WrDoc *d, WrWin **out)
+{
+    return wr_win_make(d, &write_class, sizeof(WrWin), out);
+}
+
+static DocType adopts;
+
+const WrKind wr_kind = {
+    &ed_doctype_write, &adopts, sizeof(WrDoc), 1, open_window, show_status,
+    NULL, NULL, NULL, NULL
+};

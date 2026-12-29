@@ -650,6 +650,81 @@ static void test_dialogs(void)
     cw_close();
 }
 
+/* The length and a checksum of a file. */
+static u32 file_sum(const char *path, u32 *crc)
+{
+    static u8 b[512];
+    OsFile f = os_open(path, OS_RD);
+    u32 size = 0;
+    i16 n;
+
+    *crc = 0;
+    if (f < 0)
+        return 0;
+    while ((n = os_read(f, b, sizeof b)) > 0) {
+        *crc = gus_crc32(*crc, b, (u16)n);
+        size += (u32)n;
+    }
+    os_close(f);
+    return size;
+}
+
+/* Esc while a workbook is saved: the old file stays, the changes too, and the
+ * window can be painted meanwhile. */
+static void test_save_cancelled(void)
+{
+    char s[20];
+    CaWin *w;
+    CaEdit e;
+    FmCell at;
+    u32 crc, crc2, size, t0;
+    u16 i;
+
+    os_remove("ui.gc");
+    cw_open_mem();
+    new_book();
+    w = cw_win();
+    memset(&at, 0, sizeof at);
+    ca_begin(&e, w->d->doc);
+    for (i = 0; i < 300; i++) {
+        at.sheet = w->sheet;
+        at.row = i;
+        gus_fmt(s, sizeof s, i % 3 ? "%u" : "=A2+%u", (unsigned)i);
+        CHECK_EQ(ca_type(&e, &at, s, NULL), GE_OK);
+    }
+    CHECK_EQ(ca_end(&e), GE_OK);
+    cw_drain();
+    CHECK_EQ(cw_cmd(CMD_FILE_SAVEAS, "ui.gc"), GE_OK);
+    size = file_sum("ui.gc", &crc);
+    CHECK(size > 1000);
+    cw_go("A1");
+    cw_type("77\n");
+    tui_progress_begin("Test", "Test");     /* long enough for the box */
+    for (t0 = os_ticks(); os_ticks() - t0 < 400; )
+        ;
+    tui_win_invalidate(w->win, 0, 0, 80, 20);
+    tk_key(SK_ESC);
+    CHECK_EQ(ca_doc_save(w->d), GE_CANCEL);
+    tui_progress_end();
+    cw_drain();
+    CHECK(doc_modified(w->d->doc));
+    CHECK_EQ(file_sum("ui.gc", &crc2), size);
+    CHECK(crc2 == crc);
+    CHECK_STR(cw_show("A1"), "77");
+    CHECK_EQ(ca_doc_save(w->d), GE_OK);     /* and now all of it */
+    CHECK(!doc_modified(w->d->doc));
+    (void)file_sum("ui.gc", &crc2);
+    CHECK(crc2 != crc);
+    drop_book();
+    CHECK_EQ(ca_open("ui.gc"), GE_OK);
+    cw_drain();
+    CHECK_STR(cw_show("A1"), "77");
+    CHECK_STR(cw_show("A300"), "299");
+    cw_cmd(CMD_WINDOW_CLOSE, NULL);
+    cw_close();
+    os_remove("ui.gc");
+}
+
 static void test_goldens(void)
 {
     cw_open_mem();
@@ -684,6 +759,7 @@ int main(int argc, char **argv)
     GT_RUN(test_bytes);
     GT_RUN(test_keys);
     GT_RUN(test_dialogs);
+    GT_RUN(test_save_cancelled);
     GT_RUN(test_goldens);
     tk_end();
     return GT_END();

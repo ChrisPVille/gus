@@ -233,7 +233,7 @@ void tui_quit(int code);
 int tui_step(u16 timeout_ms);
 /* Paints what is invalid and flushes the screen now. */
 void tui_update(void);
-/* Application-wide idle work, called like a window's idle(). At most 8. */
+/* Application-wide idle work, called like a window's idle(). At most 12. */
 int tui_idle_add(int (*fn)(void *ctx), void *ctx);
 
 /* ================= status line and messages ================= */
@@ -341,6 +341,19 @@ int tui_file_dialog(const char *title, char *path, u16 size,
 /* Picks one of n strings, which must stay (tui_str() does not); returns the
  * index or -1. */
 int tui_pick(const char *title, const char *const *items, int n, int sel);
+/* A month from which the user chooses a day with the arrow keys or the mouse.
+ * *day (days since 1970, gusdate.h) is highlighted first; GUS_DAY_NONE:
+ * today. title NULL: "Date". Returns 1 if a day was chosen, else *day stays. */
+int tui_date_pick(const char *title, i32 *day);
+/* Names of a month (1 to 12) and a weekday (0 = Sunday), cut to size - 1
+ * letters: size 4 gives "Jan", "Mon". */
+void tui_month_name(int month, char *buf, u16 size);
+void tui_wday_name(int wday, char *buf, u16 size);
+/* The weekday that weeks begin on, 1 (Monday) if nobody has said so. */
+void tui_week_set(int wday);
+int tui_week_begin(void);
+/* The day it is here, in local time. */
+i32 tui_today(void);
 /* The command palette (TK-7): type part of a command's name or title,
  * choose, run. */
 void tui_palette(void);

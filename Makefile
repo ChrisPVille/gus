@@ -233,8 +233,9 @@ gate-g1: $(B)/host/gus $(B)/cmmc/gus $(B)/cmmc/bench/b_write $(B)/dos/gus.exe $(
 .PHONY: test-print
 $(B)/host/print_sample: tests/print/sample.c $(B)/host/libgus.a
 	$(HCC) $(HSTD) $(HCFLAGS) -o $@ $< $(B)/host/libgus.a
-test-print: $(B)/host/print_sample
+test-print: $(B)/host/print_sample $(B)/host/gus
 	@tests/print/check.sh $(B)/host/print_sample $(B)/print-check
+	@tests/print/show.sh $(B)/host/gus $(B)/print-show
 
 # ----------------------------------------------------------------- bench
 # The benchmarks for the other two targets (cmmc: see above):

@@ -1,0 +1,58 @@
+gus-screen 1
+size 80 24
+cursor 3 3
+text
+|  File  Edit  View  Format  Slides  Tools  Window  Help                         |
+|+---------------------------------- pumps.gs ----------------------------------+|
+||# Pumps for all                                                               ^|
+||The year                                                                      #|
+||# Sales are up                                                                :|
+||  * Revenue grew by 12 per cent                                               :|
+||  * The north sold more:                                                      :|
+||    - pumps                                                                   :|
+||    - valves, of all sizes and for every purpose there is                     :|
+||    1. Costs stayed flat                                                      :|
+||Note: Mention the customer.                                                   :|
+||# For and against                                                             :|
+||  * cheap                                                                     :|
+||  * quick                                                                     :|
+||--------------------------------- page break ---------------------------------:|
+||  * loud                                                                      :|
+||# Figures                                                                     :|
+||Region |Pumps  |Valves                                                        :|
+||North  |120    |3400                                                          :|
+||South  |95     |2100                                                          :|
+||# What they say                                                               :|
+||    Best pump ever.                                                           v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                             Slide   1/6    Title       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccaaaaaaaaaaccccccccccccccccccccccccccccccccccc|
+|c..ddddddddddddd................................................................|
+|c...............................................................................|
+|c..dddddddddddd................................................................c|
+|c....................ddddddddddd...............................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..ddddddddddddddd.............................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
+|c..............................................................................c|
+|c..ddddddd.....................................................................c|
+|cdddddddcdddddddcdddddd........................................................c|
+|c.......c.......c..............................................................c|
+|c.......c.......c..............................................................c|
+|c..ddddddddddddd...............................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07

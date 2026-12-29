@@ -36,11 +36,23 @@ static void sink(const u8 *bytes, u16 n)
     sent += n;
 }
 
+static u32 form_bytes, form_shown;      /* see form() */
+static int form_wait;
+void sim_on(void);
+void sim_off(void);
+
 static i16 source(u8 *buf, u16 n, u16 timeout_ms)
 {
-    u16 k = (u16)GUS_MIN(strlen(keys), n);
+    u16 k;
 
     (void)timeout_ms;
+    if (form_wait && sent != form_bytes) {
+        sim_off();
+        form_shown = os_ticks();
+        form_wait = 0;
+        keys = "\033";
+    }
+    k = (u16)GUS_MIN(strlen(keys), n);
     memcpy(buf, keys, k);
     keys += k;
     return (i16)k;
@@ -132,31 +144,113 @@ static void make(const char *path)
 
 /* ---- measuring ---- */
 
+/* A profiling emulator starts and stops at these two addresses. */
+volatile int prof_marks;
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
+void sim_on(void)
+{
+    prof_marks++;
+}
+
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
+void sim_off(void)
+{
+    prof_marks += 2;
+}
+
+/* The list has rows to be painted in idle time. */
+#ifndef PENDING
+#define PENDING(l) ((l).from < (l).to)
+#endif
+
+static u32 begun;
+
+/* Pieces of idle work, and those longer than 20 ms. */
+static u16 pieces, over;
+
+static void piece(u32 ms)
+{
+    pieces++;
+    over = (u16)(over + (ms > 20));
+}
+
+static void say_pieces(void)
+{
+    printf("    %u slices, %u over 160 K\n", pieces, over);
+    pieces = over = 0;
+}
+
+static void begin(void)
+{
+    mem_peak_reset();
+    begun = os_ticks();
+    sim_on();
+}
+
+static u32 end(void)
+{
+    sim_off();
+    return os_ticks() - begun;
+}
+
+#ifdef SLICES
+static u16 slow[200][4], nlong;
+#endif
+
 /* Runs a key to the end of the work, but for the card: that waits for a
  * pause. *first: when the screen changed. */
 static u32 key(const char *k, u32 *first, u32 *slice)
 {
-    u32 t0 = os_ticks(), t = t0, now, bytes = sent;
+    u32 t0, t, now, bytes = sent;
 
+    begin();
+    t0 = t = begun;
     keys = k;
     *first = *slice = 0;
     do {
         (void)tui_step(0);
         now = os_ticks();
         *slice = GUS_MAX(*slice, now - t);
+        piece(now - t);
+#ifdef SLICES                   /* which ones are long */
+        if (now - t > 20 && nlong < 200) {
+            slow[nlong][0] = (u16)(now - t);
+            slow[nlong][1] = (u16)(t - t0);
+            slow[nlong][2] = rec_view_count(cd_wins->view);
+            slow[nlong++][3] = cd_wins->list.from;
+        }
+#endif
         t = now;
         if (sent != bytes && *first == 0)
             *first = now - t0;
-    } while (*keys || rec_view_busy(cd_wins->view) || cd_wins->list.stale);
+    } while (*keys || rec_view_busy(cd_wins->view) || cd_wins->list.stale ||
+             PENDING(cd_wins->list));
+    (void)end();
+#ifdef SLICES
+    for (; nlong > 0; nlong--)
+        printf("[%u ms at %u: rows %u, line %u]", slow[nlong - 1][0],
+               slow[nlong - 1][1], slow[nlong - 1][2], slow[nlong - 1][3]);
+#endif
     return t - t0;
 }
 
-static void settle(void)
+/* Lets idle work end. Returns the longest piece of it. */
+static u32 settle(void)
 {
-    u32 from = os_ticks();
+    u32 from = os_ticks(), t = from, now, slice = 0;
+    int more;
 
-    while (tui_step(0) || os_ticks() - from < 300)
-        ;
+    do {
+        more = tui_step(0);
+        now = os_ticks();
+        slice = GUS_MAX(slice, now - t);
+        t = now;
+    } while (more || now - from < 700);
+    return slice;
 }
 
 static void action(const char *what, const char *k, u32 budget)
@@ -164,62 +258,87 @@ static void action(const char *what, const char *k, u32 budget)
     u32 first, slice, all = key(k, &first, &slice), bytes;
 
     bytes = sent;
-    say(what, all, 1, budget);
-    say("    the key on the screen", first, 1, 0);
-    say("    longest slice", slice, 1, 0);
+    say(what, all, 1, 0);
+    say("    the key on the screen", first, 1, budget);
+    say("    longest slice", slice, 1, 160);
+    say_pieces();
     settle();
     printf("    (the card then: %lu bytes)\n", (unsigned long)(sent - bytes));
 }
 
 static void open_book(const char *what)
 {
-    u32 t0 = os_ticks();
+    u32 t0, t, now, slice = 0;
+    int more;
 
+    begin();
+    t0 = begun;
     must(cd_open("bench.grf"), "open");
     tui_update();
-    say(what, os_ticks() - t0, 1, 8000);
-    while (tui_step(0) && rec_view_busy(cd_wins->view))
-        ;
+    say(what, end(), 1, 8000);
+    begin();
+    t = t0 = begun;
+    do {
+        more = tui_step(0);
+        now = os_ticks();
+        slice = GUS_MAX(slice, now - t);
+        piece(now - t);
+        t = now;
+    } while (more || rec_view_busy(cd_wins->view));
+    sim_off();
+    say("    work in idle time after that", t - t0, 1, 0);
+    say("    longest slice", slice, 1, 160);
+    say_pieces();
+    printf("    %u rows; heap: %lu bytes, at most %lu\n",
+           (unsigned)rec_view_count(cd_wins->view),
+           (unsigned long)mem_used(), (unsigned long)mem_peak());
     settle();
 }
 
 /* What opening consists of. */
 static void stages(void)
 {
-    static u32 io[4096];
+    static u32 io[6144];
     DocOpenInfo info;
     IoRd r;
     void *m;
     Doc *d;
     RecView *v;
-    u32 t0;
+    u32 used, bytes = 0;
+    i16 n;
     int sum;
     OsFile f = os_open("bench.grf", OS_RD);
 
-    t0 = os_ticks();
-    while (os_read(f, io, sizeof io) > 0)
-        ;
-    say("  the file, read only", os_ticks() - t0, 1, 0);
+    begin();
+    while ((n = os_read(f, io, sizeof io)) > 0)
+        bytes += (u32)n;
+    say("  the file, read only", end(), 1, 0);
+    printf("    %lu bytes\n", (unsigned long)bytes);
     for (sum = 0; sum < 2; sum++) {
         os_seek(f, 0, OS_SEEK_SET);
-        t0 = os_ticks();
+        used = mem_used();
+        begin();
         io_rd_file(&r, f, (u8 *)io, sizeof io);
         io_rd_sum(&r, sum);
         must(cd_type.load(&m, &r), "load");
-        say(sum ? "  loaded, with checksum" : "  loaded",
-            os_ticks() - t0, 1, 0);
-        t0 = os_ticks();
+        say(sum ? "  loaded, with checksum" : "  loaded", end(), 1, 0);
+        used = mem_used() - used;
+        begin();
         rec_type_destroy(m);
-        say("  freed", os_ticks() - t0, 1, 0);
+        say("  freed", end(), 1, 0);
     }
     os_close(f);
-    t0 = os_ticks();
+    printf("    %lu bytes in memory, %lu a record\n", (unsigned long)used,
+           (unsigned long)(used / CONTACTS));
+    begin();
     must(doc_open(&d, &cd_type, "bench.grf", 0, &info), "open");
-    say("  rec_open", os_ticks() - t0, 1, 0);
-    t0 = os_ticks();
+    say("  doc_open", end(), 1, 0);
+    begin();
     must(rec_view_new(&v, rec_of(d), NULL), "view");
-    say("  a view", os_ticks() - t0, 1, 0);
-    printf("    %s\n", rec_view_busy(v) ? "SORTING" : "in order");
+    say("  a view", end(), 1, 0);
+    begin();
+    rec_view_finish(v);
+    say("  the rest of it", end(), 1, 0);
     rec_view_free(v);
     doc_close(d);
 }
@@ -231,86 +350,190 @@ static void close_book(void)
     tui_win_destroy(cd_wins->win);
 }
 
-static void rows(void)
+/* The mean of `times` strokes of one key. */
+static void many(const char *what, const char *k, u16 times, u32 budget)
 {
-    u32 bytes, first, slice, shown = 0;
+    u32 bytes = sent, first, slice, shown = 0, most = 0;
     u16 i;
 
-    bytes = sent;
-    for (i = 0; i < 10; i++) {
-        (void)key("\033[B", &first, &slice);
+    for (i = 0; i < times; i++) {
+        (void)key(k, &first, &slice);
         shown += first;
+        most = GUS_MAX(most, first);
     }
-    say("highlight one row down (mean of 10)", shown, 10, 200);
-    printf("    %lu bytes each\n", (unsigned long)((sent - bytes) / 10));
+    say(what, shown, times, budget);
+    say("    the longest", most, 1, 0);
+    printf("    %lu bytes each\n", (unsigned long)((sent - bytes) / times));
     settle();
+}
+
+static void moving(void)
+{
+    many("highlight one row down (mean of 10)", "\033[B", 10, 200);
+    many("one row down, scrolling (mean of 40)", "\033[B", 40, 0);
+    many("a page down (mean of 10)", "\033[6~", 10, 2400);
+    many("a letter, to the record (mean of 5)", "m", 5, 2400);
+    settle();
+    (void)os_sleep(1600);
+    many("  next letter of the name", "a", 1, 2400);
+    (void)tui_cmd(CMD_EDIT_BOTTOM, NULL);
+    settle();
+    many("a letter, from the last row", "c", 1, 2400);
 }
 
 static void finding(void)
 {
     static const char *const text[] = { "m", "a", "r", "t", "o" };
-    static const char *const label[] = { "find: 1st letter, to the last row found",
+    static const char *const label[] = {
+        "find: 1st letter, to the last row found",
         "find: 2nd letter", "find: 3rd letter", "find: 4th letter",
         "find: 5th letter" };
-    u32 first, slice, all;
     u16 i;
 
     (void)tui_cmd(CMD_CARDS_FIND, NULL);
     settle();
     for (i = 0; i < 5; i++) {
-        all = key(text[i], &first, &slice);
-        say(label[i], all, 1, 0);
-        say("    the key on the screen", first, 1, 200);
-        say("    longest slice", slice, 1, 200);
-        settle();
+        pieces = over = 0;
+        action(label[i], text[i], 200);
         printf("    %u found\n", (unsigned)rec_view_count(cd_wins->view));
     }
-    action("find: Backspace", "\177", 2400);
+    action("find: Backspace", "\177", 200);
+}
+
+/* The form comes up in a loop of its own: `source` sees when it is there,
+ * and presses Esc. */
+static void form(const char *what)
+{
+    form_bytes = sent;
+    form_shown = 0;
+    form_wait = 1;
+    begin();
+    (void)tui_cmd(CMD_CARDS_EDIT, NULL);
+    say(what, form_shown - begun, 1, 2400);
+    settle();
+}
+
+static u32 file_size(const char *path)
+{
+    OsStat st;
+
+    return os_stat(path, &st) == GE_OK ? st.size : 0;
 }
 
 static void changes(void)
 {
     RecBook *b = cd_wins->book;
-    u32 t0, id = rec_id(b->set, rec_list_at(&cd_wins->list));
+    u32 id = rec_id(b->set, rec_list_at(&cd_wins->list)), was, slice;
     int f = cd_wins->map.f[CF_NAME];
+    RecDraft *r;
 
-    t0 = os_ticks();
+    begin();
     must(rec_set(b->doc, id, f, "Zimmermann", 0), "set");
     (void)rec_list_show(&cd_wins->list, id);
     tui_update();
-    say("change a name, list in order again", os_ticks() - t0, 1, 2400);
+    say("change a name, list in order again", end(), 1, 2400);
+    slice = settle();
+    say("    longest slice after it", slice, 1, 0);
+    begin();
+    must(rec_set(b->doc, id, cd_wins->map.f[CF_CITY], "Bern", 0), "set");
+    tui_update();
+    say("change a town", end(), 1, 2400);
     settle();
-    t0 = os_ticks();
+    begin();
     must(doc_undo(b->doc), "undo");
     tui_update();
-    say("undo it", os_ticks() - t0, 1, 2400);
+    say("undo it", end(), 1, 2400);
     settle();
-    must(rec_set(b->doc, id, f, "Zimmermann", 0), "set");
+    was = file_size(doc_path(b->doc));
+    must(rec_draft_new(&r, b->set, REC_NONE), "draft");
+    must(rec_draft_set(r, f, "Lovelace"), "draft");
+    must(rec_draft_set(r, cd_wins->map.f[CF_GIVEN], "Ada"), "draft");
+    begin();
+    must(rec_draft_commit(b->doc, r, 0, &id), "add");
+    (void)rec_list_show(&cd_wins->list, id);
+    tui_update();
+    say("add a contact", end(), 1, 2400);
+    rec_draft_free(r);
+    begin();
+    must(doc_flush(b->doc), "flush");
+    say("    the change forced to the disk", end(), 1, 0);
     settle();
-    t0 = os_ticks();
+    printf("    the file %s\n", was == file_size(doc_path(b->doc)) ?
+           "was not written" : "WAS WRITTEN");
+    begin();
+    must(rec_delete(b->doc, id, 0), "delete");
+    tui_update();
+    say("delete it", end(), 1, 2400);
+    settle();
+    begin();
     must(doc_save(b->doc), "save");
-    say("save", os_ticks() - t0, 1, 0);
+    say("save", end(), 1, 16000);
+    settle();
+    must(rec_set(b->doc, id = rec_id(b->set, 7), cd_wins->map.f[CF_CITY],
+                 "Bern", 0), "set");
+    settle();
+    begin();
+    must(doc_save(b->doc), "save");
+    say("save again, one record changed", end(), 1, 16000);
+}
+
+/* What the system does to pieces of work that are all the same. */
+static void control(void)
+{
+    volatile u16 v = 0;
+    u32 t, most = 0;
+    u16 i, k;
+
+    pieces = over = 0;
+    for (i = 0; i < 300; i++) {
+        t = os_ticks();
+        for (k = 0; k < 1100; k++)
+            v = (u16)(v + k);
+        t = os_ticks() - t;
+        most = GUS_MAX(most, t);
+        piece(t);
+    }
+    say("the same work 300 times: the longest", most, 1, 0);
+    say_pieces();
+}
+
+static void sort_by(const char *what, int f, int f2)
+{
+    RecView *v = cd_wins->view;
+    RecSort o;
+    u32 t, slow = 0, first;
+
+    memset(&o, 0, sizeof o);
+    /* As the command does it. */
+    o.field[o.n++] = cd_wins->map.f[f];
+    o.field[o.n++] = cd_wins->map.f[f2];
+    if (f2 != CF_GIVEN)
+        o.field[o.n++] = cd_wins->map.f[CF_GIVEN];
+    pieces = over = 0;
+    begin();
+    must(rec_view_sort(v, &o), "sort");
+    first = os_ticks() - begun;
+    while (rec_view_busy(v)) {
+        t = os_ticks();
+        (void)rec_view_slice(v, 8);
+        t = os_ticks() - t;
+        slow = GUS_MAX(slow, t);
+        piece(t);
+    }
+    say(what, end(), 1, 0);
+    say("    begun after", first, 1, 160);
+    say("    longest slice", slow, 1, 160);
+    say_pieces();
+    printf("    heap: %lu bytes, at most %lu\n", (unsigned long)mem_used(),
+           (unsigned long)mem_peak());
 }
 
 static void sorting(void)
 {
-    RecView *v = cd_wins->view;
-    RecSort o;
-    u32 t0 = os_ticks(), t, slow = 0;
-
-    memset(&o, 0, sizeof o);
-    o.n = 2;
-    o.field[0] = cd_wins->map.f[CF_ORG];
-    o.field[1] = cd_wins->map.f[CF_NAME];
-    must(rec_view_sort(v, &o), "sort");
-    while (rec_view_busy(v)) {
-        t = os_ticks();
-        (void)rec_view_slice(v, 10);
-        t = os_ticks() - t;
-        slow = GUS_MAX(slow, t);
-    }
-    say("sort by company", os_ticks() - t0, 1, 2400);
-    say("    longest slice", slow, 1, 200);
+    sort_by("sort by company", CF_ORG, CF_NAME);
+    sort_by("sort by name (order of the file)", CF_NAME, CF_GIVEN);
+    sort_by("sort by company again", CF_ORG, CF_NAME);
+    sort_by("sort by postcode", CF_POSTCODE, CF_NAME);
 }
 
 int main(int argc, char **argv)
@@ -332,14 +555,16 @@ int main(int argc, char **argv)
     printf("%u contacts, %u KB of heap\n", (unsigned)CONTACTS,
            (unsigned)(mem_used() >> 10));
     open_book("open, to the first screen");
-    printf("    %u KB of heap\n", (unsigned)(mem_used() >> 10));
     close_book();
     open_book("open again (file in the system's cache)");
-    rows();
+    moving();
+    form("the form of a contact");
+    form("the form again");
     finding();
     (void)tui_cmd(CMD_CARDS_ALL, NULL);
     settle();
     changes();
+    control();
     sorting();
     close_book();
     tui_shutdown();

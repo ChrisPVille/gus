@@ -1,4 +1,5 @@
-/* wr_int.h -- private to Write and its tests.
+/* wr_int.h -- private to Write, its tests and Show, whose decks are texts too:
+ * see WrKind.
  *
  *   wrmain.c   the module: starting, opening, idle work, leaving
  *   wrdoc.c    open documents: files, titles, closing
@@ -45,8 +46,48 @@ typedef struct WrPage {     /* where a page starts */
     u32 para, off;
 } WrPage;
 
+struct WrDoc;
+struct WrWin;
+struct WrOutput;
+
+/* A module that lays out its pages itself. */
+typedef struct WrPrinter {
+    /* Starts a job that prints tx with this driver to w. tx and sheet stay as
+     * they are until end(). path: of the document, "" if it has none. */
+    int (*begin)(void **job, const TxDoc *tx, const GssSheet *sheet,
+                 const char *path, const struct WrOutput *o,
+                 const PrDriver *drv, IoWr *w);
+    /* As pr_job_step() and pr_job_pages(); units are small pieces of work. */
+    int (*step)(void *job, u16 units);
+    u16 (*pages)(const void *job);
+    void (*end)(void *job);
+} WrPrinter;
+
+/* ---- kinds of documents ----
+ * What differs between Write's documents and those of another module that are
+ * texts with the same files, versions, comments, search, spelling and print
+ * jobs. That module extends WrDoc and WrWin by structures that begin with
+ * them, and has a window class whose functions pass on to wr_win_*() what
+ * they do not do themselves. All members from sheet on may be NULL. */
+typedef struct WrKind {
+    const DocType *type;
+    DocType *adopts;            /* room for wr_doc_adopt() */
+    u16 doc_size;               /* of the structure that extends WrDoc */
+    u8 pages;                   /* wants the page table of wrpage.c */
+    int (*open)(struct WrDoc *d, struct WrWin **out);   /* a window */
+    void (*status)(struct WrWin *w);    /* writes the status line */
+    /* Defaults of the style sheet for a text, see gss_set_defaults(). */
+    const char *(*sheet)(const TxDoc *tx);
+    /* Told of each operation, before the views. Runs on the keystroke path. */
+    void (*changed)(struct WrDoc *d, const u8 *op, u16 n);
+    void (*release)(struct WrDoc *d);   /* the document goes */
+    const WrPrinter *print;
+} WrKind;
+extern const WrKind wr_kind;            /* Write's own */
+
 typedef struct WrDoc {
     struct WrDoc *next;
+    const WrKind *kind;
     Doc *doc;
     TxDoc *tx;
     GssSheet *sheet;
@@ -86,12 +127,21 @@ extern WrDoc *wr_docs;
 /* ---- wrdoc.c ---- */
 /* Opens a .gw file (path) or an empty document (NULL). */
 int wr_doc_open(WrDoc **out, const char *path, int flags, DocOpenInfo *info);
+int wr_doc_open_as(WrDoc **out, const WrKind *kind, const char *path,
+                   int flags, DocOpenInfo *info);
 /* Makes a text an untitled document; tx is taken over or freed. flags: 0 or
  * DOC_NOJOURNAL. */
 int wr_doc_adopt(WrDoc **out, TxDoc *tx, const char *source, int flags);
+int wr_doc_adopt_as(WrDoc **out, const WrKind *kind, TxDoc *tx,
+                    const char *source, int flags);
 /* A version as a document. doc is taken over; path: of the document it is a
  * version of. */
-int wr_doc_wrap(WrDoc **out, Doc *doc, const char *path, const char *title);
+int wr_doc_wrap(WrDoc **out, const WrKind *kind, Doc *doc, const char *path,
+                const char *title);
+/* A style sheet with the defaults of the kind, and what the sheet the text
+ * names says. Only GE_NOMEM is an error. */
+int wr_sheet_new(GssSheet **out, const WrKind *kind, const TxDoc *tx,
+                 const char *path);
 /* Closes it if no window shows it any more. */
 void wr_doc_release(WrDoc *d);
 /* The open document with this path, or NULL. */
@@ -148,6 +198,19 @@ extern WrWin *wr_wins;
 
 /* ---- wrwin.c ---- */
 int wr_win_open(WrDoc *d, WrWin **out);
+/* The same with this window class. size: of the structure that extends
+ * WrWin. */
+int wr_win_make(WrDoc *d, const TuiWinClass *cls, u16 size, WrWin **out);
+/* The functions of Write's own class. */
+void wr_win_paint(TuiWin *win);
+int wr_win_event(TuiWin *win, const TuiEvent *ev);
+int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg);
+u8 wr_win_state(TuiWin *win, u16 cmd);
+int wr_win_can_close(TuiWin *win);
+void wr_win_destroy(TuiWin *win);
+int wr_win_idle(TuiWin *win);
+/* Fits the editor into the window. */
+int wr_win_place(WrWin *w);
 /* Any window of the document, NULL if there is none. */
 WrWin *wr_win_of(const WrDoc *d);
 void wr_titles(const WrDoc *d);
@@ -205,6 +268,7 @@ typedef struct WrOutput {
     const char *printer;    /* NULL: the default one */
     u16 from, to;           /* pages; to = 0: all */
     u16 copies;             /* 0 = 1; not of WF_TEXT */
+    u8 form;                /* for a WrPrinter: what pages to make */
 } WrOutput;
 const PrDriver *wr_driver(int fmt);
 /* The format the printer of the settings wants. */
@@ -260,6 +324,9 @@ void wr_versions(WrWin *w);
 
 /* ---- wrmain.c ---- */
 int wr_open(const char *path);
+/* Opens the first window of a new document; rc is how making it went. Tells
+ * the user about errors, and with info how the file was opened. */
+int wr_show(WrDoc *d, int rc, const char *name, const DocOpenInfo *info);
 int wr_import(const char *path, int reflow);
 int wr_idle(void *ctx);
 

@@ -47,7 +47,7 @@ static int show(const WrDoc *d, Doc *v, u16 title, u32 time)
     wr_doc_name(d, name, sizeof name);
     wr_when(when, sizeof when, time);
     gus_fmt(buf, sizeof buf, tui_str(title), name, when);
-    rc = wr_doc_wrap(&vd, v, doc_path(d->doc), buf);
+    rc = wr_doc_wrap(&vd, d->kind, v, doc_path(d->doc), buf);
     if (rc != GE_OK)
         return rc;
     rc = wr_win_open(vd, &w);

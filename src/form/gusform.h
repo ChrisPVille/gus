@@ -100,8 +100,33 @@ int fm_num_text(const FmNum *a, char *buf);
  *
  * func (FM_FUNCS functions) and power (a^b, a > 0) may be NULL. Their results
  * differ from the library's in the last bits: they make values depend on the
- * machine, and a host sets them only if the user wants that. */
-enum { FM_SIN, FM_COS, FM_TAN, FM_ATAN, FM_EXP, FM_LN, FM_LOG10, FM_FUNCS };
+ * machine, and a host sets them only if the user wants that.
+ *
+ * The rest may be NULL. value: a = a op b (0..3 for + - * /) for values that
+ * are FMV_INT or FMV_NUM; b is not 0 for a division. It gives an FMV_NUM and
+ * returns 1, or returns 0 and leaves a alone if the result is 0, infinite or
+ * below 2^-1020. round: the whole number nearest to a k, divided by k, both
+ * rounded as above, for |a k| < 2^30; it returns 0 if a k is within 2^-16 of
+ * the middle between two whole numbers. Both save the way to the unit and back
+ * for each step and give the same bits. wide: arithmetic with 64 bits, used
+ * only if func is set, too, because the library cuts its own results off. */
+struct FmVal;
+typedef struct FmX {            /* hi:lo / 2^63 * 2^e; bit 31 of hi is set */
+    u32 hi, lo;                 /* hi == 0 is zero, with e and neg 0 */
+    i16 e;
+    u8 neg;
+} FmX;
+typedef struct FmWide {
+    void (*add)(FmX *r, const FmX *a, const FmX *b);
+    void (*sub)(FmX *r, const FmX *a, const FmX *b);
+    void (*mul)(FmX *r, const FmX *a, const FmX *b);
+    void (*div)(FmX *r, const FmX *a, const FmX *b);
+    void (*atan)(FmX *r, const FmX *a);
+    void (*exp)(FmX *r, const FmX *a);
+    void (*ln)(FmX *r, const FmX *a);
+} FmWide;
+enum { FM_SIN, FM_COS, FM_TAN, FM_ATAN, FM_EXP, FM_LN, FM_LOG10, FM_ASIN,
+       FM_ACOS, FM_FUNCS };
 typedef void (*FmUnitFn)(FmNum *r, const FmNum *a);
 typedef void (*FmUnitOp)(FmNum *r, const FmNum *a, const FmNum *b);
 typedef struct FmArith {
@@ -112,6 +137,9 @@ typedef struct FmArith {
     void (*sum_get)(FmNum *r);
     const FmUnitFn *func;
     FmUnitOp power;
+    int (*value)(int op, struct FmVal *a, const struct FmVal *b);
+    int (*round)(FmNum *r, const FmNum *a, u32 k);
+    const FmWide *wide;
 } FmArith;
 /* NULL: the library's own code, as at the start. The struct must stay. Not
  * while a formula is being evaluated. */
@@ -133,6 +161,8 @@ typedef struct FmRange {        /* c0 <= c1, r0 <= r1, all included */
 
 /* "IV8192": writes the letters of a column, 1 or 2, and a NUL. */
 int fm_col_name(u16 col, char *buf);
+/* gus_utoa in half the time, by the 16-bit division of the processor. */
+int fm_utext(u32 v, char *buf);
 /* Reads A1, $A$1 (dollars are skipped), for "go to" and range fields.
  * Returns the characters used, 0 if this is no cell. */
 int fm_cell_parse(const char *s, u16 len, FmCell *c);
@@ -383,8 +413,13 @@ int fm_deps_set(FmDeps *d, const FmCell *at, const u8 *code, u16 len);
 /* The cell has no formula any more. */
 void fm_deps_clear(FmDeps *d, const FmCell *at);
 /* Forgets everything. After rows or columns were inserted or deleted, or
- * cells moved, set all formulas again. In row order they share best. */
+ * cells moved, set all formulas again. In row order they share best, and it
+ * is several times faster. */
 void fm_deps_reset(FmDeps *d);
+/* May be called when all are set in row order: some of the work left over, a
+ * few milliseconds. Returns 1 while there is more; the first question does
+ * the rest. Formulas set after that are entered one by one. */
+int fm_deps_settle(FmDeps *d);
 u32 fm_deps_bytes(const FmDeps *d);     /* memory in use */
 /* Calls fn for the areas of formulas that refer directly to a cell in r. An
  * area may come twice, and may hold cells that do not (or not any more). */

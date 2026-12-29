@@ -1,0 +1,1212 @@
+/* plcmd.c -- the commands of a window of Plan. */
+#include "pl_int.h"
+#include "gusdate.h"
+#include "gusres.h"
+#include "tui_dlg.h"
+#include <string.h>
+
+static RecNo here(PlWin *w)
+{
+    return rec_list_at(pl_list(w));
+}
+
+/* The outline, ready. */
+static RecView *tree_of(PlWin *w)
+{
+    rec_view_finish(w->tree);
+    return w->tree;
+}
+
+int pl_ready(PlWin *w)
+{
+    RecView *v = w->tree;
+    int i = -1, ok = 1;
+    u16 n = 0;
+
+    /* The first pass is over at once if there is nothing to do. */
+    for (; i < PL_VIEWS(w->show.mode); i++) {
+        v = i < 0 ? w->tree : w->view[i];
+        while (ok && v != NULL && rec_view_busy(v)) {
+            if (n++ == 0)
+                tui_progress_begin(os_path_base(doc_path(w->book->doc)),
+                                   tui_str(STR_PL_READING));
+            (void)rec_view_slice(v, 15);
+            /* How much there is, is not known: the bar fills again. */
+            ok = tui_progress_update((u16)(n * 10 % 1000)) == GE_OK;
+        }
+    }
+    if (n > 0)
+        tui_progress_end();
+    return ok;
+}
+
+/* ================= choosing from a few ================= */
+
+/* Asks for one of the lines of buf, which is cut up. -1: none. */
+static int pick(u16 title, char *buf, int sel)
+{
+    const char *item[42];
+    int n = 0;
+
+    while (*buf && n < (int)GUS_COUNT(item)) {
+        item[n++] = buf;
+        while (*buf && *buf != '\n')
+            buf++;
+        if (*buf)
+            *buf++ = 0;
+    }
+    return tui_pick(tui_str(title), item, n, sel);
+}
+
+static void pick_mode(PlWin *w, u16 title, u16 lines, u8 *value)
+{
+    char buf[120];
+    int i;
+
+    gus_strlcpy(buf, tui_str(lines), sizeof buf);
+    i = pick(title, buf, *value);
+    if (i < 0)
+        return;
+    *value = (u8)i;
+    pl_show(w);
+}
+
+/* Puts a name into the lines of buf, in the order of the alphabet, if it is
+ * not there. */
+static void add_name(char *buf, u16 size, const char *name)
+{
+    u16 n = (u16)strlen(name), all = (u16)strlen(buf), k;
+    char *p = buf;
+    int c = 1;
+
+    while (*p) {
+        for (k = 0; p[k] != '\n'; k++)
+            ;
+        c = gus_strnicmp(p, name, GUS_MAX(k, n));
+        if (k == n && gus_strnicmp(p, name, n) == 0)
+            return;
+        if (k < n && gus_strnicmp(p, name, k) == 0)
+            c = -1;
+        if (c > 0)
+            break;
+        p += k + 1;
+    }
+    if (all + n + 2U > size)
+        return;
+    memmove(p + n + 1, p, (u16)(all - (p - buf) + 1));
+    memcpy(p, name, n);
+    p[n] = '\n';
+}
+
+/* The names in a field of all tasks, a line each: what rec_tags() does, but
+ * it shows that it works, and Esc ends it (0). */
+static int names(const RecSet *s, int f, char *buf, u16 size)
+{
+    char all[160], last[160], *p, *q;
+    RecNo no;
+    u16 n = 0;
+    int ok = 1;
+
+    buf[0] = last[0] = 0;
+    tui_progress_begin(tui_str(STR_PL_TASK), tui_str(STR_PL_READING));
+    for (no = REC_NONE; ok && (no = rec_next(s, no)) != REC_NONE; ) {
+        if ((++n & 31) == 0)
+            ok = tui_progress_update((u16)(n % 1000)) == GE_OK;
+        if (rec_get(s, no, f, all, sizeof all) == 0 || strcmp(all, last) == 0)
+            continue;                   /* often it is that of the last one */
+        memcpy(last, all, sizeof last);
+        for (p = all; *p; p = q) {
+            for (q = p; *q && *q != ','; q++)
+                ;
+            if (*q)
+                *q++ = 0;
+            if (*p)
+                add_name(buf, size, p);
+        }
+    }
+    tui_progress_end();
+    return ok;
+}
+
+/* One of the lists or tags in use, or all. */
+static void pick_name(PlWin *w, u16 title, int f, char *name)
+{
+    char *buf = (char *)mem_palloc(1000), *p;
+    u16 n;
+    int i, k;
+
+    if (buf != NULL && !pl_ready(w)) {
+        mem_pfree(buf);
+        return;
+    }
+    if (buf == NULL) {
+        (void)rec_book_did(w->book, GE_NOMEM);
+        return;
+    }
+    gus_strlcpy(buf, tui_str(STR_PL_ANY), 1000);
+    gus_strlcat(buf, "\n", 1000);
+    n = (u16)strlen(buf);
+    if (!names(w->book->set, w->map.f[f], buf + n, (u16)(1000 - n))) {
+        mem_pfree(buf);
+        return;
+    }
+    i = pick(title, buf, 0);
+    if (i >= 0) {
+        for (p = buf, k = i; k > 0; k--)
+            p += strlen(p) + 1;
+        gus_strlcpy(name, i > 0 ? p : "", PL_NAME);
+        pl_show(w);
+    }
+    mem_pfree(buf);
+}
+
+/* ================= tasks ================= */
+
+static int new_task(PlWin *w, const char *text, int sub)
+{
+    PlQuick *q = (PlQuick *)mem_palloc(sizeof *q);
+    RecNo no = here(w);
+    u32 near_id = rec_id(w->book->set, no), id = 0;
+    PlanTask t;
+    int rc = GE_NOMEM, where = PL_LAST;
+
+    if (q != NULL && !pl_ask(q, text, sub ? STR_PL_NEW_SUB
+                             : STR_PL_NEW_TASK)) {
+        mem_pfree(q);
+        return GE_CANCEL;
+    }
+    if (sub)
+        where = PL_UNDER;
+    else if (w->show.mode == PL_OUTLINE || w->show.mode == PL_CHART)
+        where = PL_AFTER;
+    if (q != NULL) {
+        memset(&t, 0, sizeof t);
+        t.title = q->title;
+        /* It belongs to what is shown. */
+        t.list = q->list[0] ? q->list : w->show.list;
+        t.tags = q->tags[0] ? q->tags : w->show.tag;
+        t.due = q->due;
+        t.prio = q->prio;
+        rc = pl_add(w->book->doc, w->tree, &w->map, &t, where, near_id, &id);
+        if (rc == GE_OK && !sub && w->show.mode == PL_BOARD &&
+            w->col != PL_TODO && w->col != PL_DONE)
+            rc = rec_set_num(w->book->doc, id, w->map.f[PF_STATUS], w->col,
+                             DOC_JOIN);
+    }
+    mem_pfree(q);
+    if (rec_book_did(w->book, rc) == GE_OK)
+        pl_seek(w, id);
+    return rc;
+}
+
+/* What happened when a task was done. */
+static void say_done(const PlDone *r)
+{
+    char day[12];
+
+    if (r->what == 2) {
+        gus_date_text(day, r->next);
+        tui_status_msgf(tui_str(STR_PL_AGAIN), day);
+    } else if (r->others > 0) {
+        tui_status_msgf(tui_str(STR_PL_DONE_ALL), (unsigned)r->others);
+    }
+}
+
+static void toggle_done(PlWin *w, RecNo no, int flags)
+{
+    PlDone r;
+    int rc = pl_done(w->book->doc, w->tree, &w->map, rec_id(w->book->set, no),
+                     flags, &r);
+
+    if (rec_book_did(w->book, rc) == GE_OK)
+        say_done(&r);
+}
+
+/* Refuses a form without a title, or with dates the wrong way round. */
+static int check(void *ctx, RecDraft *r)
+{
+    const PlWin *w = (const PlWin *)ctx;
+    char a[12], b[12];
+    u16 msg = 0;
+
+    if (rec_draft_get(r, w->map.f[PF_TITLE], a, sizeof a) == 0)
+        msg = STR_PL_NO_TITLE;
+    else if (rec_draft_get(r, w->map.f[PF_START], a, sizeof a) > 0 &&
+             rec_draft_get(r, w->map.f[PF_DUE], b, sizeof b) > 0 &&
+             strcmp(a, b) > 0)
+        msg = STR_PL_BAD_SPAN;
+    if (msg != 0)
+        tui_msgbox(tui_str(STR_PL_TASK), tui_str(msg), TUI_MB_OK);
+    return msg == 0;
+}
+
+void pl_edit(PlWin *w, RecNo no)
+{
+    static const u8 fields[] = {
+        PF_TITLE, PF_STATUS, PF_PRIO, PF_START, PF_DUE, PF_LIST, PF_TAGS,
+        PF_REPEAT, PF_EVERY, PF_UNTIL, PF_REMIND, PF_SOURCE, PF_NOTE
+    };
+    const RecSet *s = w->book->set;
+    u8 show[GUS_COUNT(fields)];
+    char was[12], now[12];
+    u32 id = rec_id(s, no);
+    RecDraft *r;
+    RecForm f;
+    u32 rev = doc_revision(w->book->doc);
+    int rc, ok = 0, done = 0;
+    u16 i;
+
+    if (no == REC_NONE)
+        return;
+    if (doc_read_only(w->book->doc)) {
+        (void)rec_book_did(w->book, GE_PERM);
+        return;
+    }
+    rc = rec_draft_new(&r, s, no);
+    if (rc != GE_OK) {
+        (void)rec_book_did(w->book, rc);
+        return;
+    }
+    for (i = 0; i < GUS_COUNT(fields); i++)
+        show[i] = w->map.f[fields[i]];
+    memset(&f, 0, sizeof f);
+    f.title = tui_str(STR_PL_TASK);
+    f.topic = "plan.edit";
+    f.fields = show;
+    f.nfields = (u8)GUS_COUNT(fields);
+    f.first = show[0];
+    f.ctx = w;
+    f.check = check;
+    if (rec_form_run(&f, r) == IDOK) {
+        ok = 1;
+        /* Being done is more than a status. */
+        rec_get(s, no, w->map.f[PF_STATUS], was, sizeof was);
+        rec_draft_get(r, w->map.f[PF_STATUS], now, sizeof now);
+        done = (strcmp(was, "done") == 0) != (strcmp(now, "done") == 0);
+        if (done)
+            rc = rec_draft_set(r, w->map.f[PF_STATUS], was);
+        if (rc == GE_OK)
+            rc = pl_tidy(r, &w->map, s, no);
+        if (rc == GE_OK)
+            rc = rec_draft_commit(w->book->doc, r, 0, NULL);
+    }
+    rec_draft_free(r);
+    if (rec_book_did(w->book, rc) != GE_OK || !ok)
+        return;
+    if (done)
+        toggle_done(w, no,
+                    doc_revision(w->book->doc) != rev ? DOC_JOIN : 0);
+    pl_seek(w, id);
+}
+
+static void edit_notes(PlWin *w, RecNo no)
+{
+    char *text = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    int rc = GE_OK, f = w->map.f[PF_NOTE];
+
+    if (text == NULL) {
+        rc = GE_NOMEM;
+    } else {
+        rec_get(w->book->set, no, f, text, REC_TEXT_MAX + 1);
+        if (rec_memo_edit(rec_field_info(w->book->set, f)->label, text,
+                          REC_TEXT_MAX + 1) == IDOK)
+            rc = rec_set(w->book->doc, rec_id(w->book->set, no), f, text, 0);
+    }
+    mem_pfree(text);
+    (void)rec_book_did(w->book, rc);
+}
+
+static void delete_task(PlWin *w, RecNo no)
+{
+    char name[60], key[12];
+    u16 gone;
+    int rc;
+
+    rec_get(w->book->set, no, w->map.f[PF_TITLE], name, sizeof name);
+    rc = pl_delete(w->book->doc, w->tree, &w->map, rec_id(w->book->set, no),
+                   &gone);
+    if (rec_book_did(w->book, rc) != GE_OK)
+        return;
+    tui_key_label(CMD_EDIT_UNDO, KC_PLAN, key, sizeof key);
+    if (gone > 1)
+        tui_status_msgf(tui_str(STR_PL_DELETED_N), name, (unsigned)(gone - 1),
+                        key);
+    else
+        tui_status_msgf(tui_str(STR_PL_DELETED), name, key);
+}
+
+static int put_day(RecDraft *r, const PlWin *w, int f, i32 day)
+{
+    char buf[12];
+
+    gus_date_text(buf, day);
+    return rec_draft_set(r, w->map.f[f], buf);
+}
+
+/* Moves a task by some days; one without dates becomes due on `day`. */
+static void move_days(PlWin *w, RecNo no, i32 days, i32 day)
+{
+    const RecSet *s = w->book->set;
+    i32 start = pl_date(s, &w->map, no, PF_START);
+    i32 due = pl_date(s, &w->map, no, PF_DUE);
+    RecDraft *r;
+    int rc = rec_draft_new(&r, s, no);
+
+    if (rc != GE_OK) {
+        (void)rec_book_did(w->book, rc);
+        return;
+    }
+    if (start != PLAN_NO_DATE)
+        rc = put_day(r, w, PF_START, start + days);
+    if (rc == GE_OK && due != PLAN_NO_DATE)
+        rc = put_day(r, w, PF_DUE, due + days);
+    if (rc == GE_OK && start == PLAN_NO_DATE && due == PLAN_NO_DATE)
+        rc = put_day(r, w, PF_DUE, day);
+    if (rc == GE_OK)
+        rc = pl_tidy(r, &w->map, s, no);
+    if (rc == GE_OK)
+        rc = rec_draft_commit(w->book->doc, r, 0, NULL);
+    rec_draft_free(r);
+    (void)rec_book_did(w->book, rc);
+}
+
+static void choose_due(PlWin *w, RecNo no)
+{
+    const RecSet *s = w->book->set;
+    i32 due = pl_date(s, &w->map, no, PF_DUE), day = due;
+    i32 start = pl_date(s, &w->map, no, PF_START);
+    RecDraft *r;
+    int rc;
+
+    if (due == PLAN_NO_DATE)
+        day = GUS_DAY_NONE;
+    if (!tui_date_pick(tui_str(STR_PL_DUE), &day))
+        return;
+    if (due != PLAN_NO_DATE && start != PLAN_NO_DATE) {
+        move_days(w, no, day - due, day);   /* it takes as long as before */
+        return;
+    }
+    rc = rec_draft_new(&r, s, no);
+    if (rc == GE_OK) {
+        rc = put_day(r, w, PF_DUE, day);
+        if (rc == GE_OK && start != PLAN_NO_DATE && start > day)
+            rc = put_day(r, w, PF_START, day);
+        if (rc == GE_OK)
+            rc = pl_tidy(r, &w->map, s, no);
+        if (rc == GE_OK)
+            rc = rec_draft_commit(w->book->doc, r, 0, NULL);
+        rec_draft_free(r);
+    }
+    (void)rec_book_did(w->book, rc);
+}
+
+/* Ctrl and an arrow: the outline, the column of the board, or the dates. */
+static void move(PlWin *w, RecNo no, u16 cmd)
+{
+    int how = cmd == CMD_PLAN_UP ? PL_UP : cmd == CMD_PLAN_DOWN ? PL_DOWN
+        : cmd == CMD_PLAN_LEFT ? PL_OUT : PL_IN;
+    int mode = w->show.mode, rc, to;
+    u32 id = rec_id(w->book->set, no);
+
+    if (mode == PL_LIST || (mode == PL_BOARD && how <= PL_DOWN)) {
+        tui_status_msg(tui_str(STR_PL_NOT_SORTED));
+        return;
+    }
+    if (mode == PL_CHART && how >= PL_IN) {
+        to = how == PL_IN ? (int)w->scale.unit : -(int)w->scale.unit;
+        move_days(w, no, to, w->show.today);
+        return;
+    }
+    if (mode == PL_BOARD) {
+        to = pl_status(w->book->set, &w->map, no) + (how == PL_IN ? 1 : -1);
+        if (to < 0 || to > PL_DONE) {
+            tui_status_msg(tui_str(STR_PL_NOWHERE));
+            return;
+        }
+        if (to == PL_DONE) {
+            toggle_done(w, no, 0);
+        } else {
+            rc = rec_set_num(w->book->doc, id, w->map.f[PF_STATUS], to, 0);
+            if (rc == GE_OK && to == PL_WAITING && how == PL_OUT)
+                rc = rec_set(w->book->doc, id, w->map.f[PF_DONE], "",
+                             DOC_JOIN);
+            (void)rec_book_did(w->book, rc);
+        }
+        pl_seek(w, id);                 /* the highlight goes with it */
+        return;
+    }
+    rc = pl_move(w->book->doc, w->tree, &w->map, id, how, w->view[0]);
+    if (rc == GE_NOTFOUND)
+        tui_status_msg(tui_str(STR_PL_NOWHERE));
+    else
+        (void)rec_book_did(w->book, rc);
+}
+
+static void go_source(PlWin *w, RecNo no)
+{
+    char path[GUS_PATH_MAX];
+    OsStat st;
+
+    if (rec_get(w->book->set, no, w->map.f[PF_SOURCE], path, sizeof path) == 0)
+        tui_status_msg(tui_str(STR_PL_NO_SOURCE));
+    else if (os_stat(path, &st) != GE_OK)
+        tui_msgbox(tui_str(STR_PL_TASK), path, TUI_MB_OK);
+    else
+        (void)app_open(path);
+}
+
+/* ================= time ================= */
+
+static void clock(PlWin *w, RecNo no)
+{
+    i32 min;
+    int rc = pl_clock_toggle(w->book->doc, &w->map, rec_id(w->book->set, no),
+                             &min);
+
+    if (rec_book_did(w->book, rc) != GE_OK)
+        return;
+    if (min < 0)
+        tui_status_msg(tui_str(STR_PL_CLOCK_ON));
+    else
+        tui_status_msgf(tui_str(STR_PL_CLOCK_OFF), (long)(min / 60),
+                        (long)(min % 60));
+    w->due = 1;
+}
+
+/* Keeps the dialog until time and date can be read. */
+static int log_proc(TuiDlg *d, int msg, int id, void *ctx)
+{
+    i32 *v = (i32 *)ctx;
+    char buf[20];
+
+    if (msg != TUI_DM_BUTTON || id != IDOK)
+        return 0;
+    tui_dlg_get_text(d, ID_PL_LOG_TIME, buf, sizeof buf);
+    if (!pl_minutes_typed(buf, &v[0])) {
+        tui_msgbox(tui_str(STR_PL_TASK), tui_str(STR_PL_BAD_TIME), TUI_MB_OK);
+        tui_dlg_focus(d, ID_PL_LOG_TIME);
+        return 1;
+    }
+    tui_dlg_get_text(d, ID_PL_LOG_DATE, buf, sizeof buf);
+    if (!pl_day_typed(buf, pl_today(), &v[1])) {
+        scr_bell();
+        tui_dlg_focus(d, ID_PL_LOG_DATE);
+        return 1;
+    }
+    return 0;
+}
+
+static void log_time(PlWin *w, RecNo no)
+{
+    i32 v[2];                   /* minutes, day */
+    TuiDlg *d = tui_dlg_create(DLG_PL_LOG, log_proc, v);
+    const char *topic;
+    char buf[82];
+    int id;
+
+    if (d == NULL) {
+        (void)rec_book_did(w->book, GE_NOMEM);
+        return;
+    }
+    gus_date_text(buf, pl_today());
+    tui_dlg_set_text(d, ID_PL_LOG_DATE, buf);
+    topic = tui_help_context("plan.time");
+    id = tui_dlg_run(d);
+    tui_help_context(topic);
+    tui_dlg_get_text(d, ID_PL_LOG_WHAT, buf, sizeof buf);
+    tui_dlg_free(d);
+    if (id == IDOK)
+        (void)rec_book_did(w->book,
+                           pl_log_add(w->book->doc, &w->map,
+                                      rec_id(w->book->set, no), v[1], v[0],
+                                      buf, 0));
+}
+
+/* ================= dependencies ================= */
+
+typedef struct Pick {
+    TuiDlg *d;
+    PlWin *w;
+    RecView *view;
+    u32 id;                     /* the task that depends on others */
+    u8 changed;
+} Pick;
+
+/* 1 if a list of ids has this one; *at and *n are where. */
+static int has_id(const char *list, u32 id, u16 *at, u16 *n)
+{
+    const char *p = list, *end;
+    u32 v;
+
+    for (; *p; p = *end ? end + 1 : end) {
+        end = strchr(p, ',');
+        if (end == NULL)
+            end = p + strlen(p);
+        v = pl_after(p, 0);
+        *at = (u16)(p - list);
+        *n = (u16)(end - p);
+        if (v == id)
+            return 1;
+    }
+    return 0;
+}
+
+static void row_text(void *ctx, u16 row, char *buf, u16 size)
+{
+    const Pick *p = (const Pick *)ctx;
+    const RecSet *s = p->w->book->set;
+    RecNo no = rec_view_at(p->view, row);
+    char list[120];
+    u16 at, n;
+
+    rec_get(s, pl_find(s, p->id), p->w->map.f[PF_AFTER], list, sizeof list);
+    gus_strlcpy(buf, has_id(list, rec_id(s, no), &at, &n) ? "* " : "  ",
+                size);
+    if (no != REC_NONE)
+        (void)pl_head(s, &p->w->map, no, 1, buf + 2, (u16)(size - 2));
+}
+
+static void on_view(void *ctx, RecView *v, int what, u16 row)
+{
+    (void)v;
+    (void)what;
+    (void)row;
+    ((Pick *)ctx)->changed = 1;
+}
+
+static int pick_idle(void *ctx)
+{
+    Pick *p = (Pick *)ctx;
+    int more = rec_view_busy(p->view) && rec_view_slice(p->view, 10);
+
+    if (p->changed && !more) {
+        p->changed = 0;
+        tui_dlg_list_more(p->d, ID_PL_PICK_LIST, rec_view_count(p->view));
+        tui_dlg_refresh(p->d, ID_PL_PICK_LIST);
+    }
+    return more;
+}
+
+/* The task in this row must be done before, or need not any more. */
+static void toggle(Pick *p, RecNo no)
+{
+    const RecSet *s = p->w->book->set;
+    int f = p->w->map.f[PF_AFTER], rc;
+    u32 id = rec_id(s, no);
+    char list[120], name[60];
+    u16 at, n;
+
+    rec_get(s, pl_find(s, p->id), f, list, sizeof list);
+    if (has_id(list, id, &at, &n)) {
+        if (list[at + n] == ',')
+            n++;
+        else if (at > 0) {
+            at--;                       /* the last one: the comma before */
+            n++;
+        }
+        memmove(list + at, list + at + n, strlen(list + at + n) + 1);
+    } else if (pl_depends(s, &p->w->map, id, p->id)) {
+        rec_get(s, no, p->w->map.f[PF_TITLE], name, sizeof name);
+        tui_msgboxf(tui_str(STR_PL_TASK), TUI_MB_OK, tui_str(STR_PL_CIRCLE),
+                    name);
+        return;
+    } else {
+        at = (u16)strlen(list);
+        if (at + 12U > sizeof list) {
+            scr_bell();
+            return;
+        }
+        gus_fmt(list + at, (u16)(sizeof list - at), "%s%lu",
+                at > 0 ? "," : "", (unsigned long)id);
+    }
+    rc = rec_set(p->w->book->doc, p->id, f, list, 0);
+    (void)rec_book_did(p->w->book, rc);
+    tui_dlg_refresh(p->d, ID_PL_PICK_LIST);
+}
+
+static int pick_proc(TuiDlg *d, int msg, int id, void *ctx)
+{
+    Pick *p = (Pick *)ctx;
+    char text[PL_NAME];
+    RecFilter f;
+    RecNo no;
+
+    if (msg == TUI_DM_INIT) {
+        tui_dlg_list(d, ID_PL_PICK_LIST, rec_view_count(p->view), row_text,
+                     p);
+        p->changed = 1;
+    } else if (msg == TUI_DM_CHANGE && id == ID_PL_PICK_FIND) {
+        tui_dlg_get_text(d, ID_PL_PICK_FIND, text, sizeof text);
+        memset(&f, 0, sizeof f);
+        if (text[0])
+            rec_filter_add(&f, REC_HAS, p->w->map.f[PF_TITLE], text);
+        (void)rec_view_filter(p->view, &f);
+        p->changed = 1;
+    } else if (msg == TUI_DM_ACTIVATE ||
+               (msg == TUI_DM_BUTTON && id == IDOK)) {
+        no = rec_view_at(p->view, tui_dlg_get_sel(d, ID_PL_PICK_LIST));
+        if (no == REC_NONE)
+            scr_bell();
+        else
+            toggle(p, no);
+        return 1;
+    }
+    return 0;
+}
+
+static void depends(PlWin *w, RecNo no)
+{
+    const char *topic;
+    Pick p;
+    int rc;
+
+    memset(&p, 0, sizeof p);
+    p.w = w;
+    p.id = rec_id(w->book->set, no);
+    rc = rec_view_new(&p.view, w->book->set, NULL);
+    if (rc == GE_OK) {
+        rec_view_notify(p.view, on_view, &p);
+        p.d = tui_dlg_create(DLG_PL_PICK, pick_proc, &p);
+        if (p.d == NULL)
+            rc = GE_NOMEM;
+    }
+    if (rc == GE_OK) {
+        p.d->idle = pick_idle;
+        tui_dlg_link(p.d, ID_PL_PICK_LIST);
+        topic = tui_help_context("plan.depends");
+        (void)tui_dlg_run(p.d);
+        tui_help_context(topic);
+        tui_dlg_free(p.d);
+    }
+    rec_view_free(p.view);
+    (void)rec_book_did(w->book, rc);
+}
+
+/* ---- the schedule ---- */
+
+int pl_sched_idle(PlWin *w)
+{
+    int rc = pl_sched_slice(w->job);
+    u16 moved, circle;
+
+    if (rc == 1)
+        return 1;
+    pl_sched_result(w->job, &moved, &circle);
+    pl_sched_free(w->job);
+    w->job = NULL;
+    if (rc != GE_OK)
+        tui_error(tui_str(STR_PL_CANNOT_MOVE), rc);
+    else if (circle > 0)
+        tui_status_msgf(tui_str(STR_PL_MOVED_BUT), (unsigned)moved,
+                        (unsigned)circle);
+    else
+        tui_status_msgf(tui_str(STR_PL_MOVED), (unsigned)moved);
+    return 1;
+}
+
+/* ================= files ================= */
+
+static void import(PlWin *w)
+{
+    static char path[GUS_PATH_MAX];
+    u16 added = 0, unknown = 0;
+    OsFile f;
+    int rc, fmt;
+
+    if (path[0] == 0)
+        gus_strlcpy(path, app_setting("home.dir", "."), sizeof path);
+    if (tui_file_dialog(tui_str(STR_PL_IMPORT), path, sizeof path, "ics;csv",
+                        TUI_FD_OPEN) != IDOK)
+        return;
+    fmt = pl_format(os_path_ext(path));
+    f = os_open(path, OS_RD);
+    rc = (int)f;
+    if (f >= 0) {
+        rc = fmt == PL_F_CSV || fmt == PL_F_ICS
+            ? pl_import(w->book->doc, f, fmt, 1, &added, &unknown)
+            : GE_UNSUPPORTED;
+        os_close(f);
+    }
+    if (rc != GE_OK && rc != GE_CANCEL)
+        tui_error(tui_str(STR_PL_CANNOT_IMPORT), rc);
+    if (unknown > 0)
+        tui_status_msgf(tui_str(STR_PL_IMPORTED_BUT), (unsigned)added,
+                        (unsigned)unknown);
+    else if (added > 0)
+        tui_status_msgf(tui_str(STR_PL_IMPORTED), (unsigned)added);
+}
+
+/* Closes a file just written, and removes it if that went wrong. */
+static int close_file(OsFile f, const char *path, int rc)
+{
+    int rc2 = os_close(f);
+
+    if (rc == GE_OK)
+        rc = rc2;
+    if (rc != GE_OK)
+        os_remove(path);
+    return rc;
+}
+
+/* Writes what is shown. The name of the file gives the format. */
+static void export(PlWin *w)
+{
+    static char path[GUS_PATH_MAX];
+    OsFile f;
+    int rc;
+
+    if (path[0] == 0)
+        (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+                           tui_str(STR_PL_EXPORT_NAME));
+    if (tui_file_dialog(tui_str(STR_PL_EXPORT), path, sizeof path,
+                        "ics;csv;ps;pdf", TUI_FD_SAVE) != IDOK)
+        return;
+    if (pl_format(os_path_ext(path)) == PL_F_NONE) {
+        tui_msgbox(tui_str(STR_PL_EXPORT), tui_str(STR_PL_FORMATS),
+                   TUI_MB_OK);
+        return;
+    }
+    f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
+    rc = (int)f;
+    if (f >= 0)
+        rc = close_file(f, path,
+                        pl_export(w->book->doc, &w->show, f,
+                                  os_path_ext(path), 1));
+    if (rc == GE_OK)
+        tui_status_msgf(tui_str(STR_PL_EXPORTED), os_path_base(path));
+    else if (rc != GE_CANCEL)
+        tui_error(tui_str(STR_PL_CANNOT_EXPORT), rc);
+}
+
+/* The time log as a table, which Calc then shows (PL-13). */
+static void export_log(PlWin *w)
+{
+    char path[GUS_PATH_MAX];
+    const GusModule *calc = app_module("calc");
+    OsFile f;
+    int rc;
+
+    (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+                       tui_str(STR_PL_LOG_NAME));
+    if (tui_file_dialog(tui_str(STR_PL_TIMELOG), path, sizeof path, "csv",
+                        TUI_FD_SAVE) != IDOK)
+        return;
+    f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
+    rc = (int)f;
+    if (f >= 0)
+        rc = close_file(f, path, pl_export(w->book->doc, &w->show, f, "log",
+                                           1));
+    if (rc != GE_OK)
+        tui_error(tui_str(STR_PL_CANNOT_EXPORT), rc);
+    else if (calc != NULL)
+        (void)app_open_in(calc, path);
+}
+
+static void new_plan(void)
+{
+    char path[GUS_PATH_MAX];
+
+    if (rec_default_path(path, sizeof path, tui_str(STR_PL_NEW_FILE)) !=
+        GE_OK ||
+        tui_file_dialog(tui_str(STR_PL_NEW_PLAN), path, sizeof path, "grf",
+                        TUI_FD_SAVE) != IDOK)
+        return;
+    (void)pl_open(path);
+}
+
+/* ================= the view ================= */
+
+static void set_mode(PlWin *w, int mode)
+{
+    if (mode == (int)w->show.mode)
+        return;
+    /* Bars look for the tasks they come after, wherever they are. */
+    if (mode == PL_CHART && !pl_ready(w))
+        return;
+    w->show.mode = (u8)mode;
+    w->finding = 0;
+    pl_show(w);
+}
+
+static void show_all(PlWin *w)
+{
+    w->show.find[0] = w->show.list[0] = w->show.tag[0] = 0;
+    w->show.scope = PL_OPEN;
+    w->finding = 0;
+    pl_show(w);
+}
+
+static void find(PlWin *w, const TuiArg *arg)
+{
+    if (arg != NULL && arg->str != NULL) {
+        gus_strlcpy(w->show.find, arg->str, sizeof w->show.find);
+        pl_show(w);
+        return;
+    }
+    w->finding = 1;
+    pl_damage_head(w);
+    pl_put_cursor(w);
+}
+
+/* Repaints the bars and the scale. */
+static void damage_chart(PlWin *w)
+{
+    int n = w->scale.cells;
+
+    tui_win_invalidate(w->win, tui_win_width(w->win) - n, 1, n, 0);
+}
+
+/* Left and right without Ctrl. */
+/* The highlighted row of a column of the board. */
+static void damage_mark(PlWin *w, int col)
+{
+    const RecList *l = &w->list[col];
+
+    if (l->cur >= l->top)
+        tui_win_invalidate(w->win, l->x, l->y + 1 + (l->cur - l->top), l->w,
+                           1);
+}
+
+static int sideways(PlWin *w, int right)
+{
+    i32 days = (i32)w->scale.unit * GUS_MAX((int)w->scale.cells / 4, 1);
+
+    if (w->show.mode == PL_CHART) {
+        w->scale.from += right ? days : -days;
+        damage_chart(w);
+    } else if (w->show.mode == PL_BOARD) {
+        if (right ? w->col == PL_DONE : w->col == 0)
+            return GE_OK;
+        w->col = (u8)(right ? w->col + 1 : w->col - 1);
+        damage_mark(w, right ? w->col - 1 : w->col + 1);
+        damage_mark(w, w->col);
+        w->due = 1;
+        pl_put_cursor(w);
+    } else {
+        return GE_UNSUPPORTED;
+    }
+    return GE_OK;
+}
+
+static void zoom(PlWin *w, int out)
+{
+    i32 middle = w->scale.from + (i32)w->scale.unit * (w->scale.cells / 4);
+    int i;
+
+    for (i = 0; i < (int)GUS_COUNT(pl_units) - 1 &&
+         pl_units[i] != w->scale.unit; i++)
+        ;
+    i += out ? 1 : -1;
+    if (i < 0 || i >= (int)GUS_COUNT(pl_units))
+        return;
+    w->scale.unit = pl_units[i];
+    w->scale.from = gus_date_week(middle - (i32)w->scale.unit *
+                                  (w->scale.cells / 4), 1);
+    damage_chart(w);
+}
+
+/* ================= dispatch ================= */
+
+/* Commands on the highlighted task; the first of them change it. */
+static int about_task(u16 cmd)
+{
+    switch (cmd) {
+    case CMD_PLAN_SUB:
+    case CMD_PLAN_EDIT:
+    case CMD_PLAN_DONE:
+    case CMD_PLAN_DUE:
+    case CMD_PLAN_NOTES:
+    case CMD_PLAN_DELETE:
+    case CMD_PLAN_LEFT:
+    case CMD_PLAN_RIGHT:
+    case CMD_PLAN_UP:
+    case CMD_PLAN_DOWN:
+    case CMD_PLAN_AFTER:
+    case CMD_PLAN_CLOCK:
+    case CMD_PLAN_LOG:
+        return 2;
+    case CMD_PLAN_SOURCE:
+        return 1;
+    }
+    return 0;
+}
+
+static int on_task(PlWin *w, u16 cmd, const TuiArg *arg)
+{
+    int what = about_task(cmd);
+    RecNo no;
+
+    if (what == 0)
+        return GE_UNSUPPORTED;
+    no = here(w);
+    if (no != REC_NONE) {
+        if (!pl_ready(w))               /* the row, not one on the way */
+            return GE_OK;
+        (void)rec_list_idle(pl_list(w));
+        no = here(w);
+    }
+    /* A key that comes before the first task is on the screen cannot mean the
+     * one that is highlighted then. */
+    if (no == REC_NONE) {
+        scr_bell();
+        return GE_OK;
+    }
+    if (what == 2 && doc_read_only(w->book->doc)) {
+        (void)rec_book_did(w->book, GE_PERM);
+        return GE_OK;
+    }
+    (void)tree_of(w);
+    switch (cmd) {
+    case CMD_PLAN_SUB:
+        (void)new_task(w, arg != NULL ? arg->str : NULL, 1);
+        break;
+    case CMD_PLAN_EDIT:
+        pl_edit(w, no);
+        break;
+    case CMD_PLAN_DONE:
+        toggle_done(w, no, 0);
+        break;
+    case CMD_PLAN_DUE:
+        choose_due(w, no);
+        break;
+    case CMD_PLAN_NOTES:
+        edit_notes(w, no);
+        break;
+    case CMD_PLAN_DELETE:
+        delete_task(w, no);
+        break;
+    case CMD_PLAN_AFTER:
+        depends(w, no);
+        break;
+    case CMD_PLAN_CLOCK:
+        clock(w, no);
+        break;
+    case CMD_PLAN_LOG:
+        log_time(w, no);
+        break;
+    case CMD_PLAN_SOURCE:
+        go_source(w, no);
+        break;
+    default:
+        move(w, no, cmd);
+        break;
+    }
+    return GE_OK;
+}
+
+static int on_view_cmd(PlWin *w, u16 cmd, const TuiArg *arg)
+{
+    switch (cmd) {
+    case CMD_PLAN_LIST:
+        set_mode(w, PL_LIST);
+        break;
+    case CMD_PLAN_OUTLINE:
+        set_mode(w, PL_OUTLINE);
+        break;
+    case CMD_PLAN_BOARD:
+        set_mode(w, PL_BOARD);
+        break;
+    case CMD_PLAN_CHART:
+        set_mode(w, PL_CHART);
+        break;
+    case CMD_PLAN_SCOPE:
+        pick_mode(w, STR_PL_SHOW, STR_PL_SCOPES, &w->show.scope);
+        break;
+    case CMD_PLAN_SORT:
+        pick_mode(w, STR_PL_SORT, STR_PL_SORTS, &w->show.sort);
+        break;
+    case CMD_PLAN_GROUP:
+        pick_mode(w, STR_PL_GROUP, STR_PL_GROUPS, &w->show.group);
+        break;
+    case CMD_PLAN_LISTS:
+        pick_name(w, STR_PL_PICK_LIST, PF_LIST, w->show.list);
+        break;
+    case CMD_PLAN_TAGS:
+        pick_name(w, STR_PL_PICK_TAG, PF_TAGS, w->show.tag);
+        break;
+    case CMD_PLAN_ALL:
+        show_all(w);
+        break;
+    case CMD_PLAN_FIND:
+        find(w, arg);
+        break;
+    case CMD_EDIT_LEFT:
+    case CMD_EDIT_RIGHT:
+        return sideways(w, cmd == CMD_EDIT_RIGHT);
+    case CMD_PLAN_ZOOMIN:
+    case CMD_PLAN_ZOOMOUT:
+        zoom(w, cmd == CMD_PLAN_ZOOMOUT);
+        break;
+    case CMD_PLAN_TODAY:
+        w->scale.from = gus_date_week(pl_today(), 1) -
+            (w->scale.unit < 7 ? 7 : 28);
+        set_mode(w, PL_CHART);
+        damage_chart(w);
+        break;
+    case CMD_VIEW_NEWWINDOW:
+        w->book->uses++;
+        (void)pl_new_window(w->book, &w->show);
+        break;
+    default:
+        return GE_UNSUPPORTED;
+    }
+    return GE_OK;
+}
+
+static int on_file(PlWin *w, u16 cmd, const TuiArg *arg)
+{
+    int rc;
+
+    switch (cmd) {
+    case CMD_PLAN_NEW:
+    case CMD_PLAN_IMPORT:
+    case CMD_PLAN_SCHEDULE:
+        if (doc_read_only(w->book->doc)) {
+            (void)rec_book_did(w->book, GE_PERM);
+            break;
+        }
+        if (!pl_ready(w))
+            break;
+        if (cmd == CMD_PLAN_NEW) {
+            (void)new_task(w, arg != NULL ? arg->str : NULL, 0);
+        } else if (cmd == CMD_PLAN_IMPORT) {
+            import(w);
+        } else if (w->job == NULL) {
+            rc = pl_sched_new(&w->job, w->book->doc, &w->map);
+            (void)rec_book_did(w->book, rc);
+        }
+        break;
+    case CMD_PLAN_EXPORT:
+        if (pl_ready(w))
+            export(w);
+        break;
+    case CMD_PLAN_TIMELOG:
+        if (pl_ready(w))
+            export_log(w);
+        break;
+    case CMD_FILE_NEW:
+        new_plan();
+        break;
+    case CMD_FILE_SAVE:
+        (void)rec_book_save(w->book);
+        w->due = 1;
+        break;
+    case CMD_FILE_SAVEAS:
+        (void)rec_book_save_as(w->book);
+        tui_win_set_title(w->win, os_path_base(doc_path(w->book->doc)));
+        w->due = 1;
+        break;
+    case CMD_FILE_CLOSE:
+        tui_win_close(w->win);
+        break;
+    case CMD_FILE_PRINT:
+        if (pl_ready(w))
+            pl_print_dialog(w->book->set, &w->show);
+        break;
+    case CMD_EDIT_UNDO:
+    case CMD_EDIT_REDO:
+        rec_book_undo(w->book, cmd == CMD_EDIT_REDO);
+        break;
+    default:
+        return GE_UNSUPPORTED;
+    }
+    return GE_OK;
+}
+
+int pl_command(PlWin *w, u16 cmd, const TuiArg *arg)
+{
+    int rc = on_task(w, cmd, arg);
+
+    if (rc == GE_UNSUPPORTED)
+        rc = on_view_cmd(w, cmd, arg);
+    if (rc == GE_UNSUPPORTED)
+        rc = on_file(w, cmd, arg);
+    return rc;
+}
+
+/* A command that is in effect. */
+static int checked(const PlWin *w, u16 cmd)
+{
+    switch (cmd) {
+    case CMD_PLAN_LIST:
+        return w->show.mode == PL_LIST;
+    case CMD_PLAN_OUTLINE:
+        return w->show.mode == PL_OUTLINE;
+    case CMD_PLAN_BOARD:
+        return w->show.mode == PL_BOARD;
+    case CMD_PLAN_CHART:
+        return w->show.mode == PL_CHART;
+    case CMD_PLAN_LISTS:
+        return w->show.list[0] != 0;
+    case CMD_PLAN_TAGS:
+        return w->show.tag[0] != 0;
+    case CMD_PLAN_FIND:
+        return w->show.find[0] != 0;
+    }
+    return 0;
+}
+
+u8 pl_state(PlWin *w, u16 cmd)
+{
+    const Doc *d = w->book->doc;
+    int what = about_task(cmd), on = 1;
+
+    if (what)
+        on = here(w) != REC_NONE && (what == 1 || !doc_read_only(d));
+    else switch (cmd) {
+    case CMD_PLAN_NEW:
+    case CMD_PLAN_IMPORT:
+    case CMD_PLAN_SCHEDULE:
+        on = !doc_read_only(d);
+        break;
+    case CMD_FILE_SAVE:
+        on = !doc_read_only(d) && doc_modified(d);
+        break;
+    case CMD_EDIT_UNDO:
+        on = doc_can_undo(d);
+        break;
+    case CMD_EDIT_REDO:
+        on = doc_can_redo(d);
+        break;
+    case CMD_PLAN_SORT:
+    case CMD_PLAN_GROUP:
+        on = w->show.mode == PL_LIST;
+        break;
+    case CMD_PLAN_ZOOMIN:
+    case CMD_PLAN_ZOOMOUT:
+        on = w->show.mode == PL_CHART;
+        break;
+    case CMD_EDIT_LEFT:
+    case CMD_EDIT_RIGHT:
+        on = w->show.mode >= PL_BOARD;
+        break;
+    case CMD_PLAN_LIST:
+    case CMD_PLAN_OUTLINE:
+    case CMD_PLAN_BOARD:
+    case CMD_PLAN_CHART:
+    case CMD_PLAN_LISTS:
+    case CMD_PLAN_TAGS:
+    case CMD_PLAN_FIND:
+    case CMD_PLAN_SCOPE:
+    case CMD_PLAN_ALL:
+    case CMD_PLAN_TODAY:
+    case CMD_PLAN_EXPORT:
+    case CMD_PLAN_TIMELOG:
+    case CMD_FILE_NEW:
+    case CMD_FILE_SAVEAS:
+    case CMD_FILE_CLOSE:
+    case CMD_FILE_PRINT:
+    case CMD_VIEW_NEWWINDOW:
+    case CMD_EDIT_UP:
+    case CMD_EDIT_DOWN:
+    case CMD_EDIT_PAGEUP:
+    case CMD_EDIT_PAGEDOWN:
+    case CMD_EDIT_TOP:
+    case CMD_EDIT_BOTTOM:
+        break;
+    default:
+        return TUI_CS_UNKNOWN;
+    }
+    return (u8)((on ? TUI_CS_ENABLED : 0) |
+                (checked(w, cmd) ? TUI_CS_CHECKED : 0));
+}

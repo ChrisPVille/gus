@@ -127,10 +127,10 @@ static int read_line(Loader *l)
     return GE_OK;
 }
 
-static int read_first(Loader *l)
+static int read_first(Loader *l, const char *kind)
 {
-    static const char magic[] = "%gus write ";
-    const u16 n = sizeof magic - 1;
+    char magic[32];
+    const u16 n = gus_fmt(magic, sizeof magic, "%%gus %s ", kind);
     const u8 *p;
     int rc = read_line(l);
 
@@ -871,7 +871,7 @@ static int read_paras(Loader *l)
     return l->b.rc;
 }
 
-int tx_gw_load(TxDoc **out, IoRd *r)
+int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind)
 {
     Loader *const l = &ld;
     int rc;
@@ -880,7 +880,7 @@ int tx_gw_load(TxDoc **out, IoRd *r)
     memset(l, 0, sizeof *l);
     l->r = r;
     l->indexed = 0xFFFFFFFFUL;
-    rc = read_first(l);
+    rc = read_first(l, kind);
     if (rc != GE_OK)
         return rc;
     rc = tx_bld_begin(&l->b);
@@ -1182,12 +1182,12 @@ static void put_value(const char *s)
         io_putc(sv.w, *s == '\n' ? ' ' : (u8)*s);
 }
 
-static void put_header(const TxDoc *d, int crlf)
+static void put_header(const TxDoc *d, int crlf, const char *kind)
 {
     const char *key, *value;
     int i;
 
-    io_puts(sv.w, "%gus write 1");
+    io_printf(sv.w, "%%gus %s 1", kind);
     tx_put_eol(sv.w, crlf);
     for (i = 0; (key = tx_prop_key(d, i)) != NULL; i++) {
         value = tx_prop_value(d, i);
@@ -1202,13 +1202,13 @@ static void put_header(const TxDoc *d, int crlf)
     }
 }
 
-int tx_gw_save(const TxDoc *d, IoWr *w, int crlf)
+int tx_gw_save_as(const TxDoc *d, IoWr *w, int crlf, const char *kind)
 {
     u16 pattr;
 
     memset(&sv, 0, sizeof sv);
     sv.w = w;
-    put_header(d, crlf);
+    put_header(d, crlf, kind);
     if (tx_cmt_count(d) > 0) {
         tx_cmts_settle(TX_IMPL(d)->cmts);
         sv.cmts = TX_IMPL(d)->cmts;
@@ -1242,4 +1242,14 @@ int tx_gw_save(const TxDoc *d, IoWr *w, int crlf)
     tx_walk_drop(&sv.k);
     put_cmts(d, crlf);
     return io_flush(w);
+}
+
+int tx_gw_load(TxDoc **out, IoRd *r)
+{
+    return tx_gw_load_as(out, r, "write");
+}
+
+int tx_gw_save(const TxDoc *d, IoWr *w, int crlf)
+{
+    return tx_gw_save_as(d, w, crlf, "write");
 }

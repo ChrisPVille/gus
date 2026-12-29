@@ -11,6 +11,17 @@
 #include "fp882reg.h"
 
 /* os_fpu_m68k.S */
+int os_fpu_value(int op, FmVal *a, const FmVal *b);
+int os_fpu_round(FmNum *r, const FmNum *a, u32 k);
+void os_fpu_addx(FmX *r, const FmX *a, const FmX *b);
+void os_fpu_subx(FmX *r, const FmX *a, const FmX *b);
+void os_fpu_mulx(FmX *r, const FmX *a, const FmX *b);
+void os_fpu_divx(FmX *r, const FmX *a, const FmX *b);
+void os_fpu_atanx(FmX *r, const FmX *a);
+void os_fpu_expx(FmX *r, const FmX *a);
+void os_fpu_lnx(FmX *r, const FmX *a);
+void os_fpu_asin(FmNum *r, const FmNum *a);
+void os_fpu_acos(FmNum *r, const FmNum *a);
 void os_fpu_add(FmNum *r, const FmNum *a, const FmNum *b);
 void os_fpu_sub(FmNum *r, const FmNum *a, const FmNum *b);
 void os_fpu_mul(FmNum *r, const FmNum *a, const FmNum *b);
@@ -31,11 +42,16 @@ void os_fpu_sum_get(FmNum *r);
 /* In the order of FM_SIN ... */
 static const FmUnitFn funcs[FM_FUNCS] = {
     os_fpu_sin, os_fpu_cos, os_fpu_tan, os_fpu_atan, os_fpu_exp, os_fpu_ln,
-    os_fpu_log10
+    os_fpu_log10, os_fpu_asin, os_fpu_acos
+};
+static const FmWide wide = {
+    os_fpu_addx, os_fpu_subx, os_fpu_mulx, os_fpu_divx,
+    os_fpu_atanx, os_fpu_expx, os_fpu_lnx
 };
 static const FmArith unit = {
     os_fpu_add, os_fpu_sub, os_fpu_mul, os_fpu_div, os_fpu_sqrt,
-    os_fpu_sum_set, os_fpu_sum_add, os_fpu_sum_get, funcs, os_fpu_power
+    os_fpu_sum_set, os_fpu_sum_add, os_fpu_sum_get, funcs, os_fpu_power,
+    os_fpu_value, os_fpu_round, &wide
 };
 
 static sigjmp_buf no_card;

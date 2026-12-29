@@ -431,6 +431,7 @@ int ff_money(FmCall *c)
         if (rc)
             return rc;
     }
+    fm_charge(c->eval, (u16)(fm_wide ? 20 : 150));
     if (what == Y_SLN || what == Y_SYD || what == Y_DDB)
         return depreciation(c, x);
     type = x[what == Y_IPMT || what == Y_PPMT ? 5 : 4].hi != 0;

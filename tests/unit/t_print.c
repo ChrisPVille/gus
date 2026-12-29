@@ -478,6 +478,39 @@ static void test_cells(void)
     CHECK(memchr(ch, '|', sizeof ch) != NULL);
 }
 
+/* A module that calls the driver itself. */
+static void test_direct(void)
+{
+    static const PrDriver *const drvs[] = { &pr_drv_pdf, &pr_drv_text };
+    PrOut o;
+    IoWr w;
+    u32 used = mem_used();
+    u16 i;
+
+    pr_page_default(&page, "a4");
+    strcpy(page.title, "Deck");
+    strcpy(page.header[0], "&t");
+    strcpy(page.footer[1], "");
+    strcpy(page.footer[2], "&p of &P");
+    for (i = 0; i < GUS_COUNT(drvs); i++) {
+        memset(&o, 0, sizeof o);
+        io_wr_mem(&w, out, OUT_CAP);
+        o.drv = drvs[i];
+        o.page = &page;
+        o.w = &w;
+        CHECK_EQ(o.drv->begin_doc(&o), GE_OK);
+        CHECK_EQ(o.drv->begin_page(&o, 1), GE_OK);
+        CHECK_EQ(pr_draw_parts(&o, 0, 1, 3), GE_OK);
+        CHECK_EQ(pr_draw_parts(&o, 1, 1, 3), GE_OK);
+        CHECK_EQ(o.drv->end_page(&o), GE_OK);
+        CHECK_EQ(o.drv->end_doc(&o, 1), GE_OK);
+        pr_out_free(&o);
+        out[w.len] = 0;
+        CHECK_EQ(mem_used(), used);
+        CHECK(has("Deck") && has("1 of 3"));
+    }
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -490,6 +523,7 @@ int main(int argc, char **argv)
     GT_RUN(test_pcl);
     GT_RUN(test_text);
     GT_RUN(test_cells);
+    GT_RUN(test_direct);
     CHECK_EQ(mem_check(), GE_OK);
     mem_shutdown();
     return GT_END();

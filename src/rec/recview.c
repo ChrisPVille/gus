@@ -5,10 +5,21 @@
  * kept up when a record changes: its row is looked for, taken out and put in
  * where a binary search says.
  *
+ * In the order of the file a new view has the records of the set at once; if
+ * the set is still being scanned they come as they are found. For another
+ * order it waits for the end of the scan.
+ *
  * Sorting is a quicksort by words of the sort key: a range of records gets
  * its next word loaded for all, is divided in three by it, and the middle
  * part, where the words are the same, goes on with the word after. The first
- * words are read once, before that, if there is memory for them. */
+ * words are read once, before that, if there is memory for them. If the
+ * records are sorted by all but the first field already, as the list of an
+ * address book is by name when it is to be sorted by company, their rows there
+ * take the place of all words after those of the first field.
+ *
+ * The order a view had before another one is kept in a view without a window,
+ * up to date like the others: going back to it takes no sort. The order of the
+ * file, which saving needs, is always among them. */
 #include "rec_int.h"
 #include "gusos.h"
 #include <string.h>
@@ -17,10 +28,15 @@
 #define STACK 40                /* the smallest part first: 2 log2(n) + 3 */
 #define SMALL 8U                /* shorter ranges are sorted by insertion */
 #define PREFIX 32               /* bytes of a prefix that count */
-#define STEP 32U                /* records between looks at the clock */
-#define READ 8U                 /* records read before that */
-#define DIVIDE 128U             /* the same when sorting in memory */
-#define AHEAD 6                 /* words read before sorting */
+#define READ 8U                 /* records read at once before sorting, */
+#define LOAD 32U                /* loaded, */
+#define DIVIDE 128U             /* divided, */
+#define LOOK 8U                 /* tested by a filter, */
+#define SCAN 8U                 /* found in the file */
+#define FAR 32U                 /* or when someone waits for it */
+#define AHEAD 5                 /* words read before sorting */
+#define KEEP 2                  /* orders kept, */
+#define PATIENCE 100            /* and changes until one not used goes */
 
 typedef struct List {
     MemH h;
@@ -35,10 +51,15 @@ typedef struct Range {
 
 typedef struct Job {            /* a sort */
     RecSort sort;
+    RecSort first;              /* what the words are made of: sort, or its
+                                 * first field if there is a rank */
     MemH no, key;               /* u16 and u32 for each record */
+    u16 cap;                    /* entries of no */
+    MemH rank;                  /* u16 by record number, or 0 */
     u16 n;
     u16 at;                     /* next one to be loaded, 0: at the start */
     MemH ahead[AHEAD];          /* u32 by record number; all or none */
+    u8 stage;                   /* of getting ready, to AHEAD + 1 */
     u16 read;                   /* those before it are read */
     u16 a, b, i;                /* of a range being divided */
     u32 pivot;
@@ -54,15 +75,20 @@ struct RecView {
     RecViewFn fn;
     void *ctx;
     RecSort sort;
+    RecSort want;               /* the order to come, if it waits */
     RecFilter filter;           /* n = 0: none */
-    u8 text[REC_TESTS][REC_NEEDLE];     /* of its tests, and how long */
-    u8 ntext[REC_TESTS];
+    RecNeedle needle[REC_TESTS];        /* of its tests */
     List all, hits;
     Job *job;                   /* sorting, or NULL */
-    u8 valid;                   /* `all` is complete */
+    u8 valid;                   /* `all` is complete, but for the scan */
+    u8 old;                     /* the fields changed: it may be in no order */
+    u8 grow;                    /* the scan adds to `all` */
+    u8 wait;                    /* `want` is begun after the scan */
     u8 busy;                    /* the filter is at work: */
     u8 narrow;                  /* it looks at hits, not at all, */
     u16 at, end;                /* from here to there */
+    u8 kept;                    /* no window: an order that was used */
+    u8 age;                     /* changes since then */
 };
 
 /* ================= lists of numbers ================= */
@@ -105,7 +131,11 @@ static u16 list_find(const List *l, RecNo no)
     if (l->n == 0)
         return REC_NONE;
     p = (const u16 *)mem_lock(l->h);
-    for (k = l->n; k > 0 && *p != no; k--)
+    for (k = l->n; k >= 8; k -= 8, p += 8)
+        if (p[0] == no || p[1] == no || p[2] == no || p[3] == no ||
+            p[4] == no || p[5] == no || p[6] == no || p[7] == no)
+            break;
+    for (; k > 0 && *p != no; k--)
         p++;
     mem_unlock(l->h);
     return k > 0 ? (u16)(l->n - k) : REC_NONE;
@@ -137,7 +167,7 @@ static u16 list_place(const RecView *v, const List *l, RecNo no)
 
     while (lo < hi) {
         mid = (u16)(lo + (hi - lo) / 2);
-        if (rec_cmp(v->set, &v->sort, list_at(l, mid), no, 0) < 0)
+        if (rec_cmp(v->set, &v->sort, list_at(l, mid), no) < 0)
             lo = (u16)(mid + 1);
         else
             hi = mid;
@@ -149,18 +179,54 @@ static u16 list_place(const RecView *v, const List *l, RecNo no)
 static void list_fill(const RecSet *s, MemH h)
 {
     u16 *p = (u16 *)mem_lock(h);
-    RecNo no;
+    const RecSlot *t;
+    RecNo no = 0;
+    MemH page;
 
-    if (s->count == s->top)
-        for (no = 0; no < s->top; no++)
+    if (s->count == s->top) {
+        for (; no < s->top; no++)
             *p++ = no;
-    else
-        for (no = REC_NONE; (no = rec_next(s, no)) != REC_NONE; )
-            *p++ = no;
+    } else {
+        while (no < s->top) {
+            page = s->page[no >> REC_PAGE_BITS];
+            t = (const RecSlot *)mem_lock(page);
+            do {
+                if (t->id != 0)
+                    *p++ = no;
+                t++;
+            } while (++no < s->top && (no & (REC_PAGE - 1)) != 0);
+            mem_unlock(page);
+        }
+    }
     mem_unlock(h);
 }
 
 /* ================= sorting ================= */
+
+static int same_sort(const RecSort *a, const RecSort *b)
+{
+    int i;
+
+    if (a->n != b->n || a->desc != b->desc)
+        return 0;
+    for (i = 0; i < a->n; i++)
+        if (a->field[i] != b->field[i])
+            return 0;
+    return 1;
+}
+
+/* A view other than `but` that is in this order now. */
+static RecView *sorted_so(const RecSet *s, const RecSort *o,
+                          const RecView *but)
+{
+    RecView *v;
+
+    for (v = s->views; v != NULL; v = v->next)
+        if (v != but && v->valid && !v->old && !v->grow &&
+            same_sort(&v->sort, o))
+            return v;
+    return NULL;
+}
 
 static void job_free(Job *j)
 {
@@ -172,7 +238,36 @@ static void job_free(Job *j)
         mem_free(j->ahead[i]);
     mem_free(j->no);
     mem_free(j->key);
+    mem_free(j->rank);
     mem_pfree(j);
+}
+
+/* If the records are sorted by all fields but the first: their rows. */
+static void rank_rows(Job *j, const RecSet *s)
+{
+    RecSort rest;
+    const RecView *v;
+    const u16 *p;
+    u16 *rank, i;
+
+    memset(&rest, 0, sizeof rest);
+    rest.n = (u8)(j->sort.n - 1);
+    rest.field[0] = j->sort.field[1];
+    rest.field[1] = j->sort.field[2];
+    rest.desc = (u8)(j->sort.desc >> 1);
+    if (j->sort.n < 2 || (v = sorted_so(s, &rest, NULL)) == NULL)
+        return;
+    j->rank = mem_alloc((u16)(2 * s->top));
+    if (j->rank == 0)
+        return;
+    p = (const u16 *)mem_lock(v->all.h);
+    rank = (u16 *)mem_lock(j->rank);
+    for (i = 1; i <= v->all.n; i++)     /* 0 would be no rank */
+        rank[*p++] = i;
+    mem_unlock(j->rank);
+    mem_unlock(v->all.h);
+    j->first.n = 1;
+    j->first.desc &= 1;
 }
 
 /* Sets a sort of all records up, in new blocks. */
@@ -180,36 +275,73 @@ static int job_new(Job **out, const RecSet *s, const RecSort *sort)
 {
     Job *j = (Job *)mem_pcalloc(sizeof *j);
     u16 n = s->count;
-    int i;
 
     *out = NULL;
     if (j == NULL)
         return GE_NOMEM;
-    j->sort = *sort;
+    j->sort = j->first = *sort;
     j->n = n;
-    j->no = mem_alloc((u16)(2 * n + 2));
+    j->cap = (u16)(n + SPARE);
+    j->no = mem_alloc((u16)(2 * j->cap));
     j->key = mem_alloc((u16)(4 * n + 4));
     if (j->no == 0 || j->key == 0) {
         job_free(j);
         return GE_NOMEM;
     }
     list_fill(s, j->no);
-    for (i = 0; i < AHEAD && n > SMALL; i++) {
-        j->ahead[i] = mem_alloc((u16)(4 * s->top));
-        if (j->ahead[i] != 0)
-            continue;
+    j->read = n;
+    j->stage = (u8)(n > SMALL ? 0 : AHEAD + 1);
+    j->stack[0].hi = n;
+    j->depth = 1;
+    *out = j;
+    return GE_OK;
+}
+
+/* The rest of that, a step at a time: the rows in another order, then the
+ * blocks for the words. Returns how much work it was. */
+static u16 job_prepare(Job *j, const RecSet *s)
+{
+    int i = j->stage++ - 1;
+
+    if (i < 0) {
+        rank_rows(j, s);
+        return j->rank != 0 ? (u16)(s->top / 3) : 1;
+    }
+    j->ahead[i] = mem_alloc((u16)(4 * s->top));
+    if (j->ahead[i] == 0) {
         /* It works without, but longer. */
         while (i > 0) {
             mem_free(j->ahead[--i]);
             j->ahead[i] = 0;
         }
-        break;
+        j->stage = AHEAD + 1;
+    } else if (i == AHEAD - 1) {
+        j->read = 0;
     }
-    j->read = (u16)(j->ahead[0] != 0 ? 0 : n);
-    j->stack[0].hi = n;
-    j->depth = 1;
-    *out = j;
-    return GE_OK;
+    return 10;
+}
+
+/* The same; frees orders that are kept if there is no memory. */
+static int job_make(Job **out, RecSet *s, const RecSort *sort)
+{
+    int rc = job_new(out, s, sort);
+
+    while (rc == GE_NOMEM && rec_views_trim(s))
+        rc = job_new(out, s, sort);
+    return rc;
+}
+
+/* Words of the key of a record. */
+static void key_words(const RecSet *s, const Job *j, RecNo no, u16 w, u32 *out,
+                      u16 count)
+{
+    u32 last = 0;
+
+    if (j->rank != 0) {
+        last = ((const u16 *)mem_lock(j->rank))[no];
+        mem_unlock(j->rank);
+    }
+    rec_key_words(s, &j->first, no, w, out, count, last);
 }
 
 static void push(Job *j, u16 lo, u16 hi, u16 word, int loaded)
@@ -228,10 +360,10 @@ static void push(Job *j, u16 lo, u16 hi, u16 word, int loaded)
 /* Divides a range by the words that are loaded: lo .. a smaller than the one
  * in the middle, a .. b the same, b .. hi larger. Does a part of it; returns 1
  * when the range is divided. */
-static int divide(Job *j, u16 *no, u32 *key, u16 lo, u16 hi)
+static REC_APART int divide(Job *j, u16 *no, u32 *key, u16 lo, u16 hi)
 {
-    u32 x, y, z, k;
-    u16 a, b, i, t, left = DIVIDE;
+    u32 x, y, z, k, *ka, *kb, *ki;
+    u16 *na, *nb, *ni, t, left = DIVIDE;
 
     if (!j->dividing) {
         /* the median of three */
@@ -251,33 +383,35 @@ static int divide(Job *j, u16 *no, u32 *key, u16 lo, u16 hi)
         j->b = hi;
     }
     y = j->pivot;
-    a = j->a;
-    b = j->b;
-    i = j->i;
-    while (i < b && left-- != 0) {
-        k = key[i];
-        t = no[i];
+    ka = key + j->a;
+    na = no + j->a;
+    kb = key + j->b;
+    nb = no + j->b;
+    ki = key + j->i;
+    ni = no + j->i;
+    for (; ki != kb && left != 0; left--) {
+        k = *ki;
         if (k < y) {
-            key[i] = key[a];
-            no[i] = no[a];
-            key[a] = k;
-            no[a] = t;
-            a++;
-            i++;
-        } else if (k > y) {
-            b--;
-            key[i] = key[b];
-            no[i] = no[b];
-            key[b] = k;
-            no[b] = t;
+            *ki++ = *ka;
+            *ka++ = k;
+            t = *ni;
+            *ni++ = *na;
+            *na++ = t;
+        } else if (k == y) {
+            ki++;
+            ni++;
         } else {
-            i++;
+            *ki = *--kb;
+            *kb = k;
+            t = *ni;
+            *ni = *--nb;
+            *nb = t;
         }
     }
-    j->a = a;
-    j->b = b;
-    j->i = i;
-    if (i == b)
+    j->a = (u16)(ka - key);
+    j->b = (u16)(kb - key);
+    j->i = (u16)(ki - key);
+    if (ki == kb)
         j->dividing = 0;
     return !j->dividing;
 }
@@ -288,21 +422,25 @@ static int comes_after(const RecSet *s, const Job *j, RecNo a, RecNo b, u16 w)
     const u32 *p;
     u32 x, y;
 
-    for (; w < AHEAD && j->ahead[w] != 0; w++) {
-        p = (const u32 *)mem_lock(j->ahead[w]);
-        x = p[a];
-        y = p[b];
-        mem_unlock(j->ahead[w]);
+    for (; ; w++) {
+        if (w < AHEAD && j->ahead[w] != 0) {
+            p = (const u32 *)mem_lock(j->ahead[w]);
+            x = p[a];
+            y = p[b];
+            mem_unlock(j->ahead[w]);
+        } else {
+            key_words(s, j, a, w, &x, 1);
+            key_words(s, j, b, w, &y, 1);
+        }
         if (x != y)
             return x > y;
     }
-    return rec_cmp(s, &j->sort, a, b, w) > 0;
 }
 
 /* Sorts a short range by insertion. Its words are loaded; those after are
  * looked at only where these are the same. Returns how much work it was. */
-static u16 sort_small(const RecSet *s, const Job *j, const Range *r, u16 *no,
-                      u32 *key)
+static REC_APART u16 sort_small(const RecSet *s, const Job *j, const Range *r,
+                                u16 *no, u32 *key)
 {
     u16 i, k, x, looks = 1;
     u32 y;
@@ -326,27 +464,30 @@ static u16 sort_small(const RecSet *s, const Job *j, const Range *r, u16 *no,
 }
 
 /* Reads the first words of the next records. */
-static u16 read_ahead(const RecSet *s, Job *j)
+static REC_APART void read_ahead(const RecSet *s, Job *j)
 {
-    u32 word[AHEAD];
+    static u32 word[READ][AHEAD];
+    RecNo no[READ];
     u16 n = (u16)GUS_MIN(READ, (u16)(j->n - j->read)), k;
-    RecNo no;
+    u32 *p;
     int i;
 
-    for (k = n; k > 0; k--) {
-        no = ((const u16 *)mem_lock(j->no))[j->read++];
-        mem_unlock(j->no);
-        rec_key_words(s, &j->sort, no, 0, word, AHEAD);
-        for (i = 0; i < AHEAD; i++) {
-            ((u32 *)mem_lock(j->ahead[i]))[no] = word[i];
-            mem_unlock(j->ahead[i]);
-        }
+    memcpy(no, (const u16 *)mem_lock(j->no) + j->read, 2 * n);
+    mem_unlock(j->no);
+    j->read = (u16)(j->read + n);
+    for (k = 0; k < n; k++)
+        key_words(s, j, no[k], 0, word[k], AHEAD);
+    for (i = 0; i < AHEAD; i++) {
+        p = (u32 *)mem_lock(j->ahead[i]);
+        for (k = 0; k < n; k++)
+            p[no[k]] = word[k][i];
+        mem_unlock(j->ahead[i]);
     }
-    return STEP;
 }
 
 /* Loads word `word` of the n records from i on. */
-static void load_words(const RecSet *s, const Job *j, u16 word, u16 i, u16 n)
+static REC_APART void load_words(const RecSet *s, const Job *j, u16 word,
+                                 u16 i, u16 n)
 {
     const u16 *no = (const u16 *)mem_lock(j->no) + i;
     u32 *key = (u32 *)mem_lock(j->key) + i;
@@ -359,7 +500,7 @@ static void load_words(const RecSet *s, const Job *j, u16 word, u16 i, u16 n)
         mem_unlock(j->ahead[word]);
     } else {
         for (; n > 0; n--)
-            *key++ = rec_key(s, &j->sort, *no++, word);
+            key_words(s, j, *no++, word, key++, 1);
     }
     mem_unlock(j->key);
     mem_unlock(j->no);
@@ -387,8 +528,15 @@ static void push_parts(Job *j, const Range *r)
     }
 }
 
-/* Does some work. Returns how many records it looked at, 0 at the end. */
-static u16 job_step(const RecSet *s, Job *j)
+/* Work is counted in units of some 250 cycles of a 68010. */
+#define U_READ 26               /* reading the first words of a record, */
+#define U_WORD 12               /* or one */
+#define U_SCAN 20               /* finding one in the file */
+#define U_TEST 14               /* testing one, and for 8 bytes of it 1 */
+#define U_STEP 100              /* enough for a step */
+
+/* Does some work. Returns how much, 0 at the end. */
+static REC_APART u16 job_step(const RecSet *s, Job *j)
 {
     Range r;
     u16 *no;
@@ -397,27 +545,32 @@ static u16 job_step(const RecSet *s, Job *j)
 
     if (j->depth == 0)
         return 0;
-    if (j->read < j->n)
-        return read_ahead(s, j);
+    if (j->stage <= AHEAD)
+        return job_prepare(j, s);
+    if (j->read < j->n) {
+        read_ahead(s, j);
+        return READ * U_READ;
+    }
     r = j->stack[j->depth - 1];
     n = (u16)(r.hi - r.lo);
     if (!r.loaded) {
-        n = (u16)GUS_MIN(STEP, (u16)(n - j->at));
+        n = (u16)GUS_MIN(LOAD, (u16)(n - j->at));
         load_words(s, j, r.word, (u16)(r.lo + j->at), n);
         j->at = (u16)(j->at + n);
         if (r.lo + j->at == r.hi) {
             j->stack[j->depth - 1].loaded = 1;
             j->at = 0;
         }
-        return (u16)(r.word < AHEAD && j->ahead[0] != 0 ? n / 8 + 1 : n);
+        return (u16)(r.word < AHEAD && j->ahead[0] != 0 ? n / 4 + 2
+                                                        : n * U_WORD);
     }
     no = (u16 *)mem_lock(j->no);
     key = (u32 *)mem_lock(j->key);
     if (n <= SMALL) {
         j->depth--;
-        n = sort_small(s, j, &r, no, key);
+        n = (u16)(sort_small(s, j, &r, no, key) + 6);
     } else {
-        n = (u16)(GUS_MIN(n, DIVIDE) / 4 + 1);
+        n = (u16)(GUS_MIN(n, DIVIDE) / 2 + 5);
         if (divide(j, no, key, r.lo, r.hi)) {
             j->depth--;
             push_parts(j, &r);
@@ -441,8 +594,7 @@ static int passes(const RecView *v, RecNo no)
     int i;
 
     for (i = 0; i < v->filter.n; i++)
-        if (!rec_match(v->set, &v->filter.test[i], v->text[i],
-                       v->ntext[i], no))
+        if (!rec_match(v->set, &v->filter.test[i], &v->needle[i], no))
             return 0;
     return 1;
 }
@@ -457,31 +609,39 @@ static void filter_begin(RecView *v)
     v->busy = (u8)(v->filter.n > 0 && v->valid);
 }
 
-/* Looks at the next records. */
-static void filter_step(RecView *v)
+/* Looks at the next records. Returns how much work it was. */
+static REC_APART u16 filter_step(RecView *v)
 {
     const List *from = v->narrow ? &v->hits : &v->all;
-    u16 k, old = v->hits.n;
-    RecNo no;
-    u16 *p;
+    u16 k, n = 0, found = 0, was = v->hits.n, work = 0;
+    RecNo no[LOOK];
 
-    for (k = STEP / 2; k > 0 && v->at < v->end; k--) {
-        no = list_at(from, v->at++);
-        if (!passes(v, no))
-            continue;
-        p = (u16 *)mem_lock(v->hits.h);
-        p[v->hits.n++] = no;
+    k = (u16)GUS_MIN(LOOK, (u16)(v->end - v->at));
+    memcpy(no, (const u16 *)mem_lock(from->h) + v->at, 2 * k);
+    mem_unlock(from->h);
+    while (n < k && work < U_STEP) {
+        rec_looked = 0;
+        if (passes(v, no[n]))
+            no[found++] = no[n];
+        n++;
+        work = (u16)(work + rec_looked / 8 + U_TEST);
+    }
+    v->at = (u16)(v->at + n);
+    if (found > 0) {
+        memcpy((u16 *)mem_lock(v->hits.h) + was, no, 2 * found);
         mem_unlock(v->hits.h);
+        v->hits.n = (u16)(was + found);
     }
     if (v->at == v->end)
         v->busy = 0;
-    if (v->hits.n != old || !v->busy)
-        tell(v, REC_CH_FROM, old);
+    if (found > 0 || !v->busy)
+        tell(v, REC_CH_FROM, was);
+    return work;
 }
 
 /* ================= following changes ================= */
 
-int rec_views_reserve(RecSet *s)
+static int reserve(RecSet *s)
 {
     RecView *v;
     u16 n = (u16)(s->count + 1);
@@ -493,6 +653,51 @@ int rec_views_reserve(RecSet *s)
             rc = list_room(&v->hits, n);
     }
     return rc;
+}
+
+int rec_views_reserve(RecSet *s)
+{
+    int rc = reserve(s);
+
+    while (rc == GE_NOMEM && rec_views_trim(s))
+        rc = reserve(s);
+    return rc;
+}
+
+/* The order kept that was not used for the longest time. */
+static RecView *oldest_kept(const RecSet *s, int *count)
+{
+    RecView *v, *last = NULL;
+
+    *count = 0;
+    for (v = s->views; v != NULL; v = v->next)
+        if (v->kept) {
+            last = v;                   /* new ones are put in front */
+            ++*count;
+        }
+    return last;
+}
+
+int rec_views_trim(RecSet *s)
+{
+    int n;
+    RecView *v = oldest_kept(s, &n);
+
+    rec_view_free(v);
+    return v != NULL;
+}
+
+/* Before a change: an order that nobody went back to for long is not worth
+ * the work of keeping it. */
+static void grow_old(RecSet *s)
+{
+    RecView *v, *next;
+
+    for (v = s->views; v != NULL; v = next) {
+        next = v->next;
+        if (v->kept && ++v->age > PATIENCE)
+            rec_view_free(v);
+    }
 }
 
 /* A sort at work starts again, a filter too. Returns 0 if the view has no
@@ -513,6 +718,7 @@ void rec_views_added(RecSet *s, RecNo no)
     RecView *v;
     u16 i;
 
+    grow_old(s);
     for (v = s->views; v != NULL; v = v->next) {
         if (!follow(v))
             continue;
@@ -585,6 +791,8 @@ void rec_views_changed(RecSet *s, RecNo no, int f)
     u16 was, is;
     int moves;
 
+    if (sorts_by(&s->sort, f))
+        grow_old(s);
     for (v = s->views; v != NULL; v = v->next) {
         if (v->job != NULL && sorts_by(&v->job->sort, f))
             v->job->again = 1;
@@ -626,7 +834,10 @@ void rec_views_reset(RecSet *s)
 {
     RecView *v;
 
+    while (rec_views_trim(s))
+        ;
     for (v = s->views; v != NULL; v = v->next) {
+        v->old = 1;
         if (v->job != NULL)
             v->job->again = 1;
         else
@@ -640,32 +851,9 @@ void rec_views_reset(RecSet *s)
 
 /* ================= views ================= */
 
-static int same_sort(const RecSort *a, const RecSort *b)
-{
-    int i;
-
-    if (a->n != b->n || a->desc != b->desc)
-        return 0;
-    for (i = 0; i < a->n; i++)
-        if (a->field[i] != b->field[i])
-            return 0;
-    return 1;
-}
-
-/* A view that is in this order now. */
-static const RecView *sorted_so(const RecSet *s, const RecSort *o)
-{
-    const RecView *v;
-
-    for (v = s->views; v != NULL; v = v->next)
-        if (v->valid && v->job == NULL && same_sort(&v->sort, o))
-            return v;
-    return NULL;
-}
-
 const RecView *rec_view_filed(const RecSet *s)
 {
-    return sorted_so(s, &s->sort);
+    return sorted_so(s, &s->sort, NULL);
 }
 
 RecNo rec_view_all(const RecView *v, u16 i)
@@ -682,7 +870,8 @@ int rec_view_new(RecView **out, RecSet *s, const RecSort *sort)
     if (v == NULL)
         return GE_NOMEM;
     v->set = s;
-    rc = list_room(&v->all, (u16)(s->count + 1));
+    rc = list_room(&v->all,
+                   (u16)((s->scan != NULL ? s->guess : s->count) + 1));
     if (rc == GE_OK)
         rc = rec_view_sort(v, sort);
     if (rc != GE_OK) {
@@ -725,7 +914,7 @@ RecSet *rec_view_set(const RecView *v)
 
 const RecSort *rec_view_order(const RecView *v)
 {
-    return v->job != NULL ? &v->job->sort : &v->sort;
+    return v->job != NULL ? &v->job->sort : v->wait ? &v->want : &v->sort;
 }
 
 const RecFilter *rec_view_filtered(const RecView *v)
@@ -736,40 +925,121 @@ const RecFilter *rec_view_filtered(const RecView *v)
 /* `all` has a new order. */
 static void ordered(RecView *v)
 {
-    v->all.n = v->set->count;
     v->valid = 1;
+    v->old = 0;
     filter_begin(v);
     tell(v, REC_CH_ALL, 0);
 }
 
-int rec_view_sort(RecView *v, const RecSort *sort)
+/* Goes on with the order of the file as far as it is known. */
+static void grow(RecView *v)
 {
-    RecSort o = sort != NULL ? *sort : v->set->sort;
-    const RecView *other = sorted_so(v->set, &o);
-    Job *j;
+    v->sort = v->set->sort;
+    v->wait = 0;
+    if (v->grow)
+        return;
+    list_fill(v->set, v->all.h);
+    v->all.n = v->set->count;
+    v->grow = 1;
+    ordered(v);
+}
+
+/* Gives a view another list, in the order o. The one it had is kept for
+ * later, in a view of its own, if there is none like it. */
+static void new_order(RecView *v, const List *l, const RecSort *o)
+{
+    RecSet *s = v->set;
+    RecView *k = NULL;
+    int n;
+
+    if (v->valid && !v->old && !same_sort(&v->sort, o) &&
+        sorted_so(s, &v->sort, v) == NULL) {
+        k = oldest_kept(s, &n);
+        if (n >= KEEP)
+            rec_view_free(k);
+        k = (RecView *)mem_pcalloc(sizeof *k);
+    }
+    if (k != NULL) {
+        k->set = s;
+        k->sort = v->sort;
+        k->all = v->all;
+        k->valid = k->kept = 1;
+        k->next = s->views;
+        s->views = k;
+    } else {
+        mem_free(v->all.h);
+    }
+    v->all = *l;
+    v->sort = *o;
+    job_free(v->job);
+    v->job = NULL;
+    ordered(v);
+}
+
+/* A list like that of another view, or NULL: like the file. */
+static int list_like(List *l, RecSet *s, const RecView *from)
+{
     int rc;
 
-    if (other == NULL && !(v->set->lined && same_sort(&o, &v->set->sort))) {
-        rc = job_new(&j, v->set, &o);
+    memset(l, 0, sizeof *l);
+    do
+        rc = list_room(l, (u16)(s->count + 1));
+    while (rc != GE_OK && rec_views_trim(s));
+    if (rc != GE_OK)
+        return rc;
+    l->n = s->count;
+    if (from == NULL) {
+        list_fill(s, l->h);
+        return GE_OK;
+    }
+    memcpy(mem_lock(l->h), mem_lock(from->all.h), (u16)(2 * l->n));
+    mem_unlock(from->all.h);
+    mem_unlock(l->h);
+    return GE_OK;
+}
+
+int rec_view_sort(RecView *v, const RecSort *sort)
+{
+    RecSet *s = v->set;
+    RecSort o = sort != NULL ? *sort : s->sort;
+    const int filed = s->lined && same_sort(&o, &s->sort);
+    RecView *other;
+    List l;
+    Job *j;
+    int rc = GE_OK;
+
+    if (s->scan != NULL) {
+        v->want = o;
+        v->wait = 1;
+        if (filed)
+            grow(v);
+        return GE_OK;
+    }
+    if (v->valid && !v->old && same_sort(&v->sort, &o)) {
+        job_free(v->job);
+        v->job = NULL;
+        ordered(v);
+        return GE_OK;
+    }
+    other = sorted_so(s, &o, v);
+    if (other == NULL && !filed) {
+        rc = job_make(&j, s, &o);
         if (rc != GE_OK)
             return rc;
         job_free(v->job);
         v->job = j;
         return GE_OK;
     }
-    job_free(v->job);
-    v->job = NULL;
-    v->sort = o;
-    if (other == NULL) {
-        list_fill(v->set, v->all.h);
-    } else if (other != v) {
-        memcpy(mem_lock(v->all.h), mem_lock(other->all.h),
-               (u16)(2 * other->all.n));
-        mem_unlock(other->all.h);
-        mem_unlock(v->all.h);
+    if (other != NULL && other->kept) {
+        l = other->all;                 /* takes it over */
+        memset(&other->all, 0, sizeof other->all);
+        rec_view_free(other);
+    } else {
+        rc = list_like(&l, s, other);
     }
-    ordered(v);
-    return GE_OK;
+    if (rc == GE_OK)
+        new_order(v, &l, &o);
+    return rc;
 }
 
 /* Whether what passes f passes the filter of the view too. */
@@ -779,7 +1049,8 @@ static int narrower(const RecView *v, const RecFilter *f)
     int i;
     u16 k;
 
-    if (v->filter.n == 0 || f->n != v->filter.n || v->busy || !v->valid)
+    if (v->filter.n == 0 || f->n != v->filter.n || v->busy || !v->valid ||
+        v->set->scan != NULL)
         return 0;
     for (i = 0; i < f->n; i++) {
         a = &v->filter.test[i];
@@ -810,12 +1081,12 @@ int rec_view_filter(RecView *v, const RecFilter *f)
         return GE_OK;
     }
     narrow = narrower(v, f);
-    rc = list_room(&v->hits, (u16)(v->set->count + 1));
+    rc = list_room(&v->hits, GUS_MAX(v->all.cap, (u16)(v->set->count + 1)));
     if (rc != GE_OK)
         return rc;
     v->filter = *f;
     for (i = 0; i < f->n; i++)
-        v->ntext[i] = (u8)rec_needle(&f->test[i], v->text[i]);
+        rec_needle(&f->test[i], &v->needle[i]);
     if (narrow) {
         v->end = v->hits.n;
         v->hits.n = 0;
@@ -845,60 +1116,147 @@ RecTest *rec_filter_add(RecFilter *f, int op, int field, const char *text)
 
 int rec_view_busy(const RecView *v)
 {
-    return v->job != NULL || v->busy;
+    return v->job != NULL || v->busy || v->set->scan != NULL;
 }
 
 /* The sort is complete, or can not go on for lack of memory. */
 static void job_end(RecView *v, int done)
 {
     Job *j = v->job;
+    List l;
 
     v->job = NULL;
     if (done) {
-        memcpy(mem_lock(v->all.h), mem_lock(j->no), (u16)(2 * j->n));
-        mem_unlock(j->no);
-        mem_unlock(v->all.h);
-        v->sort = j->sort;
+        l.h = j->no;
+        l.n = j->n;
+        l.cap = j->cap;
+        j->no = 0;
+        new_order(v, &l, &j->sort);
     } else if (!v->valid) {
         list_fill(v->set, v->all.h);    /* better than no rows */
+        v->all.n = v->set->count;
         v->sort = j->sort;
+        ordered(v);
     }
     job_free(j);
-    if (done || !v->valid)
-        ordered(v);
+}
+
+void rec_views_grown(RecSet *s)
+{
+    RecView *v;
+    u16 was, *p;
+
+    for (v = s->views; v != NULL; v = v->next) {
+        was = v->all.n;
+        if (!v->grow || was == s->top)
+            continue;
+        if (list_room(&v->all, s->top) != GE_OK ||
+            (v->hits.h != 0 && list_room(&v->hits, s->top) != GE_OK)) {
+            s->err = GE_NOMEM;
+            rec_scan_free(s);
+            return;
+        }
+        for (p = (u16 *)mem_lock(v->all.h) + was; v->all.n < s->top; )
+            *p++ = v->all.n++;
+        mem_unlock(v->all.h);
+        if (v->filter.n > 0) {
+            v->end = v->all.n;
+            v->busy = 1;
+        } else {
+            tell(v, REC_CH_FROM, was);
+        }
+    }
+}
+
+void rec_views_ready(RecSet *s)
+{
+    RecView *v, *next;
+
+    for (v = s->views; v != NULL; v = next) {
+        next = v->next;                 /* an order kept comes in front */
+        if (v->grow && !s->lined && !v->wait) {
+            v->want = v->sort;          /* it was not in order after all */
+            v->wait = 1;
+        }
+        v->grow = 0;
+        if (!v->wait)
+            continue;
+        v->wait = 0;
+        if (s->err == GE_OK && rec_view_sort(v, &v->want) == GE_OK)
+            continue;
+        if (!v->valid && list_room(&v->all, (u16)(s->count + 1)) == GE_OK) {
+            list_fill(s, v->all.h);
+            v->all.n = s->count;
+            v->sort = v->want;
+            ordered(v);
+        }
+    }
+}
+
+/* Units done in a ms, as far as is known. A slice does the work for its time
+ * without looking at the clock: that takes as long as three records, and on
+ * DOS the clock moves on once in 55 ms. Some slices are measured. */
+#define PACE_MIN 4U
+#define PACE_MAX 2000U
+#define PACE_MS 200U            /* measured until it is known better */
+static u16 pace = 24;
+static u32 work_done, work_ms;
+static u8 turn;
+
+static void learn(u32 units, u32 ms)
+{
+    work_done += units;
+    work_ms += ms;
+    if (work_ms < PACE_MS && work_done < 4UL * PACE_MS * pace)
+        return;
+    work_done /= work_ms | 1;
+    pace = (u16)GUS_MIN(GUS_MAX(work_done, PACE_MIN), PACE_MAX);
+    work_done = work_ms = 0;
+}
+
+/* One step of what there is to do. Returns how much it was. */
+static u16 step(RecView *v)
+{
+    Job *j;
+    u16 n;
+
+    if (v->busy && v->job == NULL)
+        return filter_step(v);
+    if (v->set->scan != NULL) {
+        (void)rec_scan(v->set, SCAN);
+        return SCAN * U_SCAN;
+    }
+    if (v->job->again) {
+        RecSort o = v->job->sort;
+
+        if (job_make(&j, v->set, &o) != GE_OK) {
+            job_end(v, 0);
+            return 100;
+        }
+        job_free(v->job);
+        v->job = j;
+        return 100;
+    }
+    n = job_step(v->set, v->job);
+    if (n == 0)
+        job_end(v, 1);
+    return (u16)(n + 1);
 }
 
 int rec_view_slice(RecView *v, u16 ms)
 {
-    u32 t0 = os_ticks();
-    u16 work = 0, k;
-    Job *j;
+    u32 t0 = 0, done = 0, most = (u32)pace * ms;
+    const int timed = ms > 100 || (++turn & 3) == 0;
 
-    while (rec_view_busy(v)) {
-        if (v->job == NULL) {
-            filter_step(v);
-            work = STEP;
-        } else if (v->job->again) {
-            RecSort o = v->job->sort;
-
-            if (job_new(&j, v->set, &o) != GE_OK) {
-                job_end(v, 0);
-                continue;
-            }
-            job_free(v->job);
-            v->job = j;
-        } else {
-            k = job_step(v->set, v->job);
-            work = (u16)(work + k);
-            if (k == 0)
-                job_end(v, 1);
-        }
-        if (work >= STEP) {
-            work = 0;
-            if (os_ticks() - t0 >= ms)
-                break;
-        }
-    }
+    if (!rec_view_busy(v))
+        return 0;
+    if (timed)
+        t0 = os_ticks();
+    do
+        done += step(v);
+    while (done < most && rec_view_busy(v));
+    if (timed)
+        learn(done, os_ticks() - t0);
     return rec_view_busy(v);
 }
 
@@ -979,12 +1337,17 @@ int rec_view_begins(const RecView *v, u16 row, const char *prefix)
 u16 rec_view_seek(const RecView *v, const char *prefix)
 {
     u8 text[PREFIX];
-    u16 k = fold_prefix(v, prefix, text);
-    u16 lo = 0, hi = rec_view_count(v), mid;
+    u16 k = fold_prefix(v, prefix, text), lo = 0, hi, mid;
     int c, desc = v->sort.desc & 1;
 
     if (k == 0)
         return REC_NONE;
+    /* As far as the file must be known for it. */
+    while (v->grow && (rec_view_count(v) == 0 || v->filter.n > 0 ||
+                       cmp_prefix(v, rec_view_at(v, (u16)(v->all.n - 1)), text,
+                                  k) < 1))
+        (void)rec_scan(v->set, FAR);
+    hi = rec_view_count(v);
     while (lo < hi) {
         mid = (u16)(lo + (hi - lo) / 2);
         c = cmp_prefix(v, rec_view_at(v, mid), text, k);

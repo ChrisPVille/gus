@@ -11,9 +11,18 @@
  * smallest bin that holds its rows, for its column or, if it covers more than
  * one, for "several columns". So a cell is looked for in eight short lists.
  *
+ * When a sheet is read, its formulas come in row order. Then the runs grow
+ * downwards from cell to cell, each in the column of its own, and only when
+ * one ends does it go into the lists and is joined with its neighbours.
+ *
  * What is found may be too much, never too little: a cell marked stale for
  * nothing is only calculated once more. */
 #include "form_int.h"
+
+#if defined(__GNUC__) && defined(__m68k__)
+#pragma GCC optimize ("O2", "no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
+                      "no-tree-reassoc")          /* see fmnum.c */
+#endif
 
 typedef struct Rec {
     u16 next;               /* in its list */
@@ -42,6 +51,11 @@ struct FmDeps {
     u16 free, nfree;        /* unused entries, by next */
     u16 blocks, runs, refs;
     u16 at_level[8];        /* entries in one column, then in several */
+    u8 ordered;             /* so far all came in order: `last` */
+    u8 open_sheet;
+    u16 nopen;
+    u32 last;               /* the cell of the last formula */
+    u16 open[FM_COLS];      /* a run that may grow in this column */
     Rec *hand;                  /* REFS_MAX, to work in */
     Rec *block[BLOCKS];
 };
@@ -106,6 +120,7 @@ FmDeps *fm_deps_new(const FmHost *h)
     if (!d)
         return NULL;
     d->host = h;
+    d->ordered = 1;
     d->heads = mem_pcalloc(HEADS * sizeof(u16));
     hand = mem_palloc((u16)(REFS_MAX * sizeof(Rec)));
     if (!d->heads || !hand) {
@@ -124,6 +139,10 @@ void fm_deps_reset(FmDeps *d)
     d->free = d->nfree = d->runs = d->refs = 0;
     memset(d->heads, 0, HEADS * sizeof(u16));
     memset(d->at_level, 0, sizeof d->at_level);
+    memset(d->open, 0, sizeof d->open);
+    d->nopen = 0;
+    d->last = 0;
+    d->ordered = 1;
 }
 
 void fm_deps_free(FmDeps *d)
@@ -387,8 +406,9 @@ static u8 take_in_hand(const FmDeps *d, const FmCell *at, const u8 *code,
 
     in_hand = 0;
     for (p = code; p < code + len; p += fm_op_len(p)) {
+        if (!(*p & OP_REF) && *p != OP_NAME)
+            continue;
         r = &hand[in_hand];
-        memset(r, 0, sizeof *r);
         if (IS_REF(*p) || IS_AREA(*p)) {
             q = p + 1;
             r->sheet = *p & REF_SHEET ? *q++ : at->sheet;
@@ -417,8 +437,11 @@ static u8 take_in_hand(const FmDeps *d, const FmCell *at, const u8 *code,
         } else {
             continue;
         }
+        r->next = r->link = r->run = 0;
         for (i = 0; i < in_hand; i++)
-            if (memcmp(&hand[i], r, sizeof *r) == 0)
+            if (hand[i].r[0] == r->r[0] && hand[i].c[0] == r->c[0] &&
+                hand[i].r[1] == r->r[1] && hand[i].c[1] == r->c[1] &&
+                hand[i].flags == r->flags && hand[i].sheet == r->sheet)
                 break;
         if (i == in_hand)
             in_hand++;
@@ -462,8 +485,9 @@ static int runs_alike(const FmDeps *d, u16 a, u16 b)
     return x->link == y->link;          /* both 0 */
 }
 
-/* A new run with the area g and the references in hand. */
-static void run_new(FmDeps *d, const FmRange *g, u8 flags)
+/* A new run with the area g and the references in hand. It is not in the
+ * lists yet. */
+static u16 run_new(FmDeps *d, const FmRange *g, u8 flags)
 {
     u16 run = take(d), i, last = run, k;
     Rec *r = REC(d, run);
@@ -484,9 +508,9 @@ static void run_new(FmDeps *d, const FmRange *g, u8 flags)
         REC(d, last)->link = i;
         last = i;
     }
-    run_enter(d, run);
     d->runs++;
     d->refs = (u16)(d->refs + in_hand);
+    return run;
 }
 
 /* The references of a run into hand[]. */
@@ -500,49 +524,6 @@ static u16 run_in_hand(const FmDeps *d, u16 run)
         in_hand++;
     }
     return in_hand;
-}
-
-void fm_deps_clear(FmDeps *d, const FmCell *at)
-{
-    u16 run = run_at(d, at->sheet, at->row, at->col);
-    FmRange g, part[4];
-    u8 n = 0, i, flags;
-
-    if (!run)
-        return;
-    area_of(d, REC(d, run), &g);
-    if (at->row > g.r0) {
-        part[n] = g;
-        part[n++].r1 = (u16)(at->row - 1);
-    }
-    if (at->row < g.r1) {
-        part[n] = g;
-        part[n++].r0 = (u16)(at->row + 1);
-    }
-    g.r0 = g.r1 = at->row;
-    if (at->col > g.c0) {
-        part[n] = g;
-        part[n++].c1 = (u8)(at->col - 1);
-    }
-    if (at->col < g.c1) {
-        part[n] = g;
-        part[n++].c0 = (u8)(at->col + 1);
-    }
-    if (n == 0) {
-        run_delete(d, run);
-        return;
-    }
-    if (n > 1) {
-        run_in_hand(d, run);
-        /* Without memory the run keeps the cell: more than needed is marked
-         * then, never less. */
-        if (reserve(d, (u16)((n - 1) * (in_hand + 1))))
-            return;
-        flags = (u8)(REC(d, run)->flags & D_VOLATILE);
-        for (i = 1; i < n; i++)
-            run_new(d, &part[i], flags);
-    }
-    run_resize(d, run, &part[0]);
 }
 
 /* Whether b begins where a ends, down (or to the right), so that the two are
@@ -584,13 +565,140 @@ static void join(FmDeps *d, u16 run)
     }
 }
 
+/* ---- formulas that come in order ---- */
+
+/* The run that grew in this column is complete. */
+static void close_run(FmDeps *d, u16 col)
+{
+    u16 run = d->open[col];
+
+    d->open[col] = 0;
+    d->nopen--;
+    run_enter(d, run);
+    join(d, run);
+}
+
+int fm_deps_settle(FmDeps *d)
+{
+    u16 col, n = 4;
+
+    for (col = 0; d->nopen && col < FM_COLS; col++)
+        if (d->open[col]) {
+            if (n-- == 0)
+                return 1;
+            close_run(d, col);
+        }
+    /* What is typed from now on is entered at once: it may come in any order,
+     * and on DOS closing a run is not among the code that is loaded then. */
+    d->ordered = 0;
+    return 0;
+}
+
+static void order_ends(FmDeps *d)
+{
+    while (fm_deps_settle(d))
+        ;
+}
+
+/* The formula of a cell behind all others so far. */
+static int set_next(FmDeps *d, const FmCell *at, const u8 *code, u16 len)
+{
+    u8 flags = take_in_hand(d, at, code, len);
+    u16 run = d->open[at->col];
+    FmRange g;
+    Rec *r;
+    int rc;
+
+    if (at->sheet != d->open_sheet) {
+        order_ends(d);
+        d->ordered = 1;
+        d->open_sheet = at->sheet;
+        run = 0;
+        take_in_hand(d, at, code, len);
+    }
+    if (in_hand == 0 && !flags)
+        return GE_OK;                   /* it depends on nothing */
+    if (run) {
+        r = REC(d, run);
+        if (r->r[1] + 1U == at->row && run_fits(d, run, flags)) {
+            r->r[1] = at->row;
+            return GE_OK;
+        }
+        close_run(d, at->col);
+        take_in_hand(d, at, code, len);
+    }
+    rc = reserve(d, (u16)(in_hand + 1));
+    if (rc)
+        return rc;
+    g.sheet = at->sheet;
+    g.r0 = g.r1 = at->row;
+    g.c0 = g.c1 = at->col;
+    d->open[at->col] = run_new(d, &g, flags);
+    d->nopen++;
+    return GE_OK;
+}
+
+void fm_deps_clear(FmDeps *d, const FmCell *at)
+{
+    u16 run;
+    FmRange g, part[4];
+    u8 n = 0, i, flags;
+
+    order_ends(d);
+    run = run_at(d, at->sheet, at->row, at->col);
+    if (!run)
+        return;
+    area_of(d, REC(d, run), &g);
+    if (at->row > g.r0) {
+        part[n] = g;
+        part[n++].r1 = (u16)(at->row - 1);
+    }
+    if (at->row < g.r1) {
+        part[n] = g;
+        part[n++].r0 = (u16)(at->row + 1);
+    }
+    g.r0 = g.r1 = at->row;
+    if (at->col > g.c0) {
+        part[n] = g;
+        part[n++].c1 = (u8)(at->col - 1);
+    }
+    if (at->col < g.c1) {
+        part[n] = g;
+        part[n++].c0 = (u8)(at->col + 1);
+    }
+    if (n == 0) {
+        run_delete(d, run);
+        return;
+    }
+    if (n > 1) {
+        run_in_hand(d, run);
+        /* Without memory the run keeps the cell: more than needed is marked
+         * then, never less. */
+        if (reserve(d, (u16)((n - 1) * (in_hand + 1))))
+            return;
+        flags = (u8)(REC(d, run)->flags & D_VOLATILE);
+        for (i = 1; i < n; i++)
+            run_enter(d, run_new(d, &part[i], flags));
+    }
+    run_resize(d, run, &part[0]);
+}
+
 int fm_deps_set(FmDeps *d, const FmCell *at, const u8 *code, u16 len)
 {
     FmRange g;
     u16 run;
     u8 flags, i;
+    u32 key;
     int rc;
 
+    if (d->ordered) {
+        key = ((u32)at->sheet << 24) + ((u32)at->row << 8) + at->col + 1;
+        if (key > d->last) {
+            d->last = key;
+            return set_next(d, at, code, len);
+        }
+        order_ends(d);
+    }
     flags = take_in_hand(d, at, code, len);
     run = run_at(d, at->sheet, at->row, at->col);
     if (run) {
@@ -635,7 +743,7 @@ int fm_deps_set(FmDeps *d, const FmCell *at, const u8 *code, u16 len)
     g.sheet = at->sheet;
     g.r0 = g.r1 = at->row;
     g.c0 = g.c1 = at->col;
-    run_new(d, &g, flags);
+    run_enter(d, run_new(d, &g, flags));
     return GE_OK;
 }
 
@@ -707,6 +815,8 @@ void fm_deps_each(FmDeps *d, const FmRange *chg,
     u16 level, col, bin, last;
     u32 lists = 0;
 
+    while (fm_deps_settle(d))
+        ;
     for (level = 0; level < 4; level++)
         lists += (u16)((chg->r1 >> shifts[level]) -
                        (chg->r0 >> shifts[level]) + 1);
@@ -746,11 +856,13 @@ void fm_deps_volatile(FmDeps *d, void (*fn)(void *arg, const FmRange *area),
         }
 }
 
-int fm_deps_check(const FmDeps *d, u16 *runs, u16 *refs)
+int fm_deps_check(FmDeps *d, u16 *runs, u16 *refs)
 {
     const Rec *r;
     u16 list, i, nr = 0, nf = 0, free = 0, kind;
 
+    while (fm_deps_settle(d))
+        ;
     for (list = 0; list < HEADS; list++)
         for (i = d->heads[list]; i; i = r->next) {
             r = REC(d, i);

@@ -57,7 +57,7 @@ static void tc_at(const char *name, FmCell *c)
 
 static void tc_calc(void)
 {
-    while (ca_calc_slice(tc_b, 1000))
+    while (ca_calc_slice(tc_b, os_ticks(), 1000))
         ;
 }
 

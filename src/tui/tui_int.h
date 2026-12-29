@@ -260,6 +260,12 @@ int tui_macro_enter(u16 cmd, const TuiArg *arg);
 void tui_macro_leave(int token, u16 cmd, const TuiArg *arg, int status);
 void tui_macro_key(u16 key);
 
+/* ================= dates ================= */
+
+/* What tui_today() gives, for tests that compare screens; GUS_DAY_NONE: the
+ * day it is. */
+extern i32 tui_day_fixed;
+
 /* ================= status line and menu bar ================= */
 
 /* Text in place of the hint while it is not NULL (menus, modes). The text

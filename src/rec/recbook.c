@@ -226,6 +226,13 @@ static int idle(void *ctx)
     last = now;
     for (b = books; b != NULL; b = b->next)
         doc_tick(b->doc, now);
+    /* The file was opened, but could not be read to its end. */
+    for (b = books; b != NULL; b = b->next)
+        if (b->set->err != GE_OK && !b->set->told) {
+            b->set->told = 1;
+            fail(STR_REC_CANNOT_OPEN, doc_path(b->doc), b->set->err);
+            break;                      /* the list may have changed */
+        }
     return 0;
 }
 

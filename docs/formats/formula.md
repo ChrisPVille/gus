@@ -152,7 +152,7 @@ SIN, COS and TAN take angles below 2^27; beyond that they are `#NUM!`. LOG,
 LOG10, ASIN, ACOS, ATAN2, TAN and the money functions combine a few of these
 steps and have 15 digits right where the problem itself allows it.
 
-Whole powers up to 256 multiply; `0^0` is `#NUM!`, `0^-1` `#DIV/0!`, a negative
+Whole powers up to 256 multiply (up to 8 with the card); `0^0` is `#NUM!`, `0^-1` `#DIV/0!`, a negative
 base needs a whole exponent.
 
 **Decimal and binary.** Text becomes the nearest double (19 digits are read).
@@ -170,13 +170,13 @@ emulator), with inputs like 19.99 and 1.2:
 
 | | libgcc | this library | with the FPU card |
 |---|---|---|---|
-| add, subtract | 1,540-2,600 | 1,540-2,100 | 700 |
-| multiply | 6,340-7,000 | 2,040-3,500 | 1,050 |
-| divide | 4,460-6,700 | 5,900-6,800 | 900 |
-| square root | | 38,000 | 1,300 |
-| add to a sum | | 1,540-2,100 | 160 on the card |
-| compare | 140 | 480-640 (15 digits) | |
-| integer to double | | 620 | |
+| add, subtract | 1,540-2,600 | 1,540-2,100 | 780 |
+| multiply | 6,340-7,000 | 1,900-3,500 | 940 |
+| divide | 4,460-6,700 | 3,500-6,800 | 1,110 |
+| square root | | 38,000 | 1,320 |
+| add to a sum | | 1,540-2,100 | 260 on the card |
+| compare | 140 | 460 (15 digits) | not used |
+| integer to double | | 590 | not used |
 
 On DOS the emulated floating point of Open Watcom would add 12 KB that must
 stay resident; this library's arithmetic is 5 KB. Results are the same on
@@ -200,25 +200,67 @@ STDEV, SUMIF and AVERAGEIF on it. Results are the same bits as without it:
 `tests/unit/t_fpu.c` compares card and integer code. Without the card nothing
 changes; there is no driver for an 8087.
 
+**What is done where.** All arithmetic and functions the card has were measured
+to be faster there than in integers, and go to it. Cycles per call
+(`tests/bench/b_form.c`):
+
+| | integer code | card |
+|---|---|---|
+| add, subtract | 1,540-2,100 | 780 |
+| multiply | 1,900-3,500 | 940 |
+| divide | 3,500-6,800 | 1,110 |
+| square root | 38,000 | 1,320 |
+| ROUND to 0-4 places | 3,100 | 1,500 |
+| SIN, COS | 95,000 | 580, 660 |
+| ATAN | 78,000 | 590 |
+| EXP | 78,000 | 700 |
+| LN | 62,000 | 660 |
+| `x^y` | 146,000 | 1,100 |
+| 64-bit add, subtract | 2,300 | 1,120 |
+| 64-bit multiply | 3,500 | 1,140 |
+| 64-bit divide | 5,700 | 1,330 |
+
+ASIN and ACOS take 680 and 730 on the card, TAN and LOG10 630 and 700; in
+integers they are made of the steps above. ATAN2, LOG with a base, DEGREES,
+RADIANS and the money functions keep their 64-bit steps and do each of those
+on the card, in its extended precision. Whole powers above 8 are done by EXP
+and LN there; without the card, up to 256, by multiplying.
+
+In integers stay comparing (460) and integer to double and back (590 and 620):
+they were not tried on the card, but its quickest operation with two numbers,
+all of it bringing them there and fetching the result, takes 510. So do decimal
+text to double and back (their products need more than 64 bits), and arithmetic
+on whole numbers with a small result. ASIN and ACOS of 1 and -1 and SIN, COS and
+TAN of large angles are left to the integer code, too. Keeping intermediate
+values on the card between the operations of a formula would save, by an estimate from the listing, 250 of
+some 8,000 cycles for each operation, and is not done.
+
 Settings, in `gus.ini`:
 
 | | |
 |---|---|
 | `fpu=auto` | use the card if it is there (default) |
 | `fpu=off` | never look for it |
-| `fpu.functions=on` | SIN, COS, TAN, ATAN, EXP, LN, LOG10, and powers that are not whole numbers up to 256, are done on the card (default) |
+| `fpu.functions=on` | functions, powers and 64-bit steps are done on the card (default) |
 | `fpu.functions=off` | functions are integer code |
 
 **With the card doing the functions the last digits of a sheet depend on the machine.** The
 same file can show other values on a PC, on a CMMC-68 without the card, and
 for a user with the other setting, and comparisons of calculated values can
-turn out differently. Other functions (money, ASIN, ACOS, ATAN2, LOG with a
-base) stay in integers. A card function takes 500 to 1,200 cycles instead of
-85,000 to 130,000: `=SIN(A1)` 10,600 in all instead of 104,000. In 2,000 random
-arguments each, the emulator's chip and the integer code differed in 0 or 1
-results of SIN, COS, TAN, ATAN, EXP, LN and LOG10, none of them in 15 digits,
-and in 301 results of `x^y`, 10 of them in 15 digits; always by one unit of
-2^-52. The emulator takes these functions from the C library of the PC it runs
+turn out differently. `+ - * /`, SQRT, ROUND and sums are the same bits
+everywhere. In 2,000 random arguments each, card and integer code gave
+different doubles this often, always by one unit of 2^-52:
+
+| | differ | of them in 15 digits |
+|---|---|---|
+| SIN, ATAN, EXP, LN, LOG10, ACOS | 0 | 0 |
+| COS, TAN | 1 | 0 |
+| ASIN | 2 | 0 |
+| `x^y`, both up to 100 | 268 | 18 |
+
+The money functions and ATAN2 were not compared in this way.
+
+The emulator takes these functions from the C library of the PC it runs
 on: a real chip has its own errors, and this has to be measured again there.
 
 What the card brings (`tests/bench/b_form.c`, cycles; the host's part of finding
@@ -226,23 +268,24 @@ a cell is small there):
 
 | | without | with |
 |---|---|---|
-| `=A1` (no arithmetic) | 4,800 | 4,800 |
-| `=A1*B1+C1` | 14,900 | 12,000 |
-| `=ROUND(A1*B1,2)` | 30,500 | 20,000 |
-| `=SUM` of 100 fractions | 412,000 | 276,000 |
-| `=STDEV` of 100 fractions | 1,450,000 | 767,000 |
-| `=SQRT(A1)` | 48,700 | 11,900 |
-| `=PMT(0.05/12,360,200000)` | 177,000 | 164,000 |
-| 1,000 times `=A1*B1` | 2.3 s | 2.0 s |
-| 1,000 times `=IF(A1>10,ROUND(A1*1.2,2),0)` | 5.4 s | 4.5 s |
-| one input, 10 dependents and a total | 28 ms | 24 ms |
-| one input, 50 dependents and a total | 96 ms | 79 ms |
+| `=A1` (no arithmetic) | 5,300 | 5,300 |
+| `=A1*B2+C1` | 12,400 | 8,600 |
+| `=ROUND(A1*C1,2)` | 13,200 | 9,200 |
+| `=SUM` of 100 fractions | 427,000 | 273,000 |
+| `=STDEV` of 100 fractions | 1,460,000 | 786,000 |
+| `=SQRT(A1)` | 48,800 | 12,000 |
+| `=SIN(A1)` | 105,000 | 10,600 |
+| `=A1^1.5` | 135,000 | 8,600 |
+| `=PMT(0.05/12,360,200000)` | 169,000 | 34,600 |
+| 1,000 times `=A1*B1` | 1.9 s | 1.7 s |
+| 1,000 times `=IF(A1>10,ROUND(A1*B1,2),0)` | 2.9 s | 2.6 s |
+| one input, 10 dependents and a total | 27 ms | 22 ms |
+| one input, 50 dependents and a total | 89 ms | 69 ms |
 
-Arithmetic is a third of `=A1*B1+C1` without the card and about a seventh with
-it; the rest is the evaluator: fetching cells, types, the stack. In a
-recalculation of `=A1*B1` a formula takes 16,300 cycles with the card, of which
-the multiplication is 1,000. No card can bring that to the 1 s of the
-specification; a faster evaluator and dependency walk could.
+The 1,000 formulas take less than the 3 s of the specification without the
+card, but not the 1 s with it: of about 21,000 cycles for each formula the
+arithmetic is about 3,000, and the bench's own cells and the kernel are about
+7,500. The rest is finding stale cells, fetching values, and the evaluator.
 
 **Several users.** The chip belongs to one process at a time. NetBSD moves it when
 another process touches it, which costs about 8,100 cycles (1 ms) for saving

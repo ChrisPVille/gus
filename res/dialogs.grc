@@ -27,6 +27,12 @@ string STR_REPLACE "%s exists already.\nReplace it?"
 string STR_FD_MANY "There are more: type the name"
 string STR_FD_DIR "In %s"
 
+# ---- dates ----
+string STR_MONTH_NAMES "January\nFebruary\nMarch\nApril\nMay\nJune\nJuly\nAugust\nSeptember\nOctober\nNovember\nDecember"
+string STR_WDAY_NAMES "Sunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday"
+string STR_DATE_TITLE "Date"
+string STR_DATE_HINT "~Arrows~ day  ~-~ ~+~ month  ~T~ today  ~Enter~ chooses  ~Esc~ leaves"
+
 # ---- reasons for tui_error, in the order of the GE_* codes ----
 string STR_CANNOT "Cannot %s: %s."
 string STR_GE_NOMEM "there is not enough memory"

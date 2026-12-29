@@ -187,13 +187,16 @@ extern Doc *doc_list;
 /* Scratch for one operation or file transfer at a time: there while a Doc is,
  * so that no save fails for want of it. */
 typedef struct DocBufs {
+    /* io first, so that it starts at a multiple of 4 as the block does:
+     * the checksum and the copies take long words only from there (at
+     * offset 522 a save of 224 KB took 12 M cycles longer). The others at
+     * even addresses: copying to an odd one takes the 68010 several times
+     * as long. */
+    u8 io[8192];            /* the disk takes 1 KB pieces twice as long */
     u32 win_off;            /* the part of a journal read last for undo */
     OsFile win_f;           /* -1: none */
     u16 win_len;
-    /* All at even addresses: copying to an odd one takes the 68010 several
-     * times as long. */
     u8 win[JR_WINDOW];
-    u8 io[8192];            /* the disk takes 1 KB pieces twice as long */
     u8 op[JR_BODY_MAX];     /* an entry read back, or an inverse */
     u8 full[DOC_OP_MAX];    /* the full operation being applied */
 } DocBufs;

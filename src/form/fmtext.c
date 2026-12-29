@@ -13,12 +13,51 @@ const char *fm_err_text(int err)
 int fm_col_name(u16 col, char *buf)
 {
     int n = 0;
+    char c = 'A' - 1;
 
-    if (col >= 26)
-        buf[n++] = (char)('A' + col / 26 - 1);
-    buf[n++] = (char)('A' + col % 26);
+    /* at most 9 times: less than a division */
+    for (; col >= 26; col = (u16)(col - 26))
+        c++;
+    if (c >= 'A')
+        buf[n++] = c;
+    buf[n++] = (char)('A' + col);
     buf[n] = '\0';
     return n;
+}
+
+int fm_utext(u32 v, char *buf)
+{
+    u16 group[2], w;
+    char tmp[5];
+    u32 d;
+    int n = 0, k = 0, len = 0, i;
+
+    while (v > 0xFFFFUL) {              /* four digits off the end */
+        d = fm_divu(v >> 16, 10000);
+        w = (u16)d;
+        d = fm_divu((d & 0xFFFF0000UL) | (u16)v, 10000);
+        group[k++] = (u16)(d >> 16);
+        v = (u32)w << 16 | (u16)d;
+    }
+    w = (u16)v;
+    do {
+        d = fm_divu(w, 10);
+        tmp[n++] = (char)('0' + (u16)(d >> 16));
+        w = (u16)d;
+    } while (w);
+    while (n > 0)
+        buf[len++] = tmp[--n];
+    while (k > 0) {
+        w = group[--k];
+        for (i = 3; i >= 0; i--) {
+            d = fm_divu(w, 10);
+            buf[len + i] = (char)('0' + (u16)(d >> 16));
+            w = (u16)d;
+        }
+        len += 4;
+    }
+    buf[len] = '\0';
+    return len;
 }
 
 typedef struct Text {
@@ -34,7 +73,8 @@ static void insert(Text *t, u16 at, const char *s, u16 len)
         t->full = 1;
         return;
     }
-    memmove(t->p + at + len, t->p + at, (u16)(t->n - at));
+    if (at < t->n)
+        memmove(t->p + at + len, t->p + at, (u16)(t->n - at));
     memcpy(t->p + at, s, len);
     t->n = (u16)(t->n + len);
 }
@@ -46,16 +86,22 @@ static void add(Text *t, const char *s)
 
 static void add_cell(Text *t, u16 row, u8 col, int row_abs, int col_abs)
 {
-    char b[12];
-    int n = 0;
+    char b[12], *to;
+    int n = 0, i;
 
     if (col_abs)
         b[n++] = '$';
     n += fm_col_name(col, b + n);
     if (row_abs)
         b[n++] = '$';
-    gus_utoa((u32)row + 1, b + n);
-    add(t, b);
+    n += fm_utext((u32)row + 1, b + n);
+    if (t->full || t->n + n >= FM_SRC_MAX) {
+        t->full = 1;
+        return;
+    }
+    for (to = t->p + t->n, i = 0; i < n; i++)
+        *to++ = b[i];
+    t->n = (u16)(t->n + n);
 }
 
 /* The name of a sheet, in quotes if it needs them. */

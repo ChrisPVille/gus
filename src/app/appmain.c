@@ -35,6 +35,23 @@ static const GusModule *by_program(const char *argv0)
     return n ? app_module(name) : NULL;
 }
 
+/* Whether a word after the module's name asks for a list without a screen:
+ * these make a line for login scripts (CL-8). */
+static int lists(const GusModule *m, const char *word)
+{
+    static const char *const words[] = {
+        "today", "tomorrow", "week", "agenda"
+    };
+    u16 i;
+
+    if (strcmp(m->name, "cal") != 0)
+        return 0;
+    for (i = 0; i < GUS_COUNT(words); i++)
+        if (strcmp(word, words[i]) == 0)
+            return 1;
+    return 0;
+}
+
 void app_parse(AppArgs *a, int argc, char **argv)
 {
     int i, batch = 0;
@@ -61,6 +78,8 @@ void app_parse(AppArgs *a, int argc, char **argv)
             batch = 1;
             a->bad = argv[i];
         }
+    if (a->mod != NULL && a->first < argc && lists(a->mod, argv[a->first]))
+        batch = 1;
     if (!batch)
         return;
     a->mode = a->mod == NULL ? APP_BAD :
@@ -152,6 +171,7 @@ void app_reset(void)
     }
     app_settings_free();
     app_recent_free();
+    app_remind_reset();
     app_modules_reset();
 }
 
@@ -192,6 +212,7 @@ static int recent_idle(void *ctx)
 {
     (void)ctx;
     app_recent_flush();
+    app_remind_look();
     return 0;
 }
 

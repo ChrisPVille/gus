@@ -51,6 +51,7 @@
 #include "gus.h"
 #include "gusdoc.h"
 #include "gusio.h"
+#include "gusmem.h"
 #include "gusprint.h"
 #include "gustui.h"
 
@@ -103,6 +104,14 @@ void rec_prop(const RecSet *s, const char *key, char *buf, u16 size);
 
 /* ================= records ================= */
 
+/* A large file is not looked through when it is opened: its text is in memory,
+ * but its records are found in idle time, by the slices of any view, or at
+ * once when a call here needs them all: rec_count(), rec_next() at the end of
+ * those that are known, rec_find() of an id that is not among them, every
+ * change, saving. In a file of 2,000 records that takes 1.5 s on the 68010,
+ * once. A file that turns out to be bad then (a record too long, too many
+ * records, no memory) can be neither changed nor saved: these calls return
+ * the error, and the book tells the user. */
 u16 rec_count(const RecSet *s);
 u32 rec_id(const RecSet *s, RecNo no);
 /* A few ten thousand cycles in a file of 2,000 records, fast for the record
@@ -122,6 +131,29 @@ int rec_has_tag(const RecSet *s, RecNo no, int field, const char *tag);
 /* The different tags in use, sorted, separated by '\n', as many as fit. Walks
  * all records. Returns their number. */
 int rec_tags(const RecSet *s, int field, char *buf, u16 size);
+
+/* Whether one of these fields contains a text of at most 31 characters,
+ * without regard to capitals. Fast when asked for the same text again. */
+int rec_contains(const RecSet *s, RecNo no, const u8 *fields, u16 nfields,
+                 const char *text);
+
+/* ---- for a module that keeps an index of its own ---- */
+/* Looks at up to n more lines of a file that is not looked through yet.
+ * GE_BUSY: there are more, GE_OK: all records are known, or the error for
+ * which the file can be neither changed nor saved. The records known so far
+ * have numbers below *top. */
+int rec_look_on(RecSet *s, u16 n, RecNo *top);
+/* The bytes of a record that exists as its line in the file has them
+ * (docs/formats/grf.md), without the id: fields separated by tabs, with \t, \n
+ * and \\. For reading many records fast; mem_unlock(*h) when done. */
+const u8 *rec_lock(const RecSet *s, RecNo no, u16 *len, MemH *h);
+/* Field f of such bytes p .. end-1, where end is that of the record; *n is
+ * its length. */
+const u8 *rec_col(const u8 *p, const u8 *end, int f, u16 *n);
+/* What an operation changed, for a DocListener that keeps an index: 'A' a
+ * record added, 'D' deleted, 'S' a field of it set (*id is its id), 'P' a
+ * header line, 'F' the definition of a field. */
+int rec_op_kind(const u8 *op, u16 n, u32 *id);
 
 /* ---- values as text ---- */
 /* Reads a value as it is stored; returns 0 if it is not valid. args is that
@@ -244,7 +276,12 @@ RecSet *rec_view_set(const RecView *v);
 /* Sorting and filtering are work for idle time: these calls only begin it,
  * and rec_view_slice() does it. The old order stays until the new one is
  * ready (a new view has no rows until then); the rows a filter finds appear
- * as they are found, in their final order. On GE_NOMEM nothing changes. */
+ * as they are found, in their final order. On GE_NOMEM nothing changes.
+ * While a file is being looked through (above) a view in its order has the
+ * rows known so far, and more are added at the end; one in another order is
+ * sorted after that. So whoever needs all rows of a view, new or not, calls
+ * rec_view_finish() before counting them. The last two orders that views had
+ * are kept up: going back to one takes no sort. */
 int rec_view_sort(RecView *v, const RecSort *sort);
 const RecSort *rec_view_order(const RecView *v);
 /* f NULL: no filter. If only the text of a REC_HAS or REC_BEGINS test grew
@@ -336,7 +373,9 @@ struct RecList {
     u32 cur_id;
     u16 cur, top;
     u16 shown;                  /* stale: rows changed from here on */
-    u8 stale, held;
+    u8 stale, held, turn;
+    u8 from, to;                /* lines to be painted in idle time */
+    u8 drawn;                   /* those after them are blank */
     char typed[16];
     u8 ntyped;
     u32 typed_at, click_at;

@@ -320,6 +320,10 @@ u16 tx_op_cmt(u8 *buf, u16 cap, const TxComment *c);
 int tx_gw_load(TxDoc **out, IoRd *r);
 /* Writes a document. crlf != 0 writes CR LF line ends (DOS). */
 int tx_gw_save(const TxDoc *d, IoWr *w, int crlf);
+/* The same format under the name of another kind of document: its first line
+ * is "%gus <kind> 1" (Show: "show"). */
+int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind);
+int tx_gw_save_as(const TxDoc *d, IoWr *w, int crlf, const char *kind);
 
 /* ---- plain text and Markdown (WR-8) ---- */
 /* Plain text: each line is a paragraph; with reflow != 0 consecutive

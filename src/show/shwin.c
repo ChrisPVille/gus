@@ -1,0 +1,664 @@
+/* shwin.c -- the window of a deck: the outline, which is Write's editor; the
+ * slide as the audience sees it (SH-2); and the list of slides, with the one
+ * chosen next to it.
+ *
+ * Slides are drawn on a canvas when the window is painted. When another
+ * window changes the deck that waits for a pause in the typing; next to the
+ * list the slide follows in idle time. */
+#include "sh_int.h"
+#include "gusres.h"
+#include <string.h>
+
+#define PAUSE_MS 400
+#define LIST_MIN 28             /* cells for the list ... */
+#define SHOW_MIN 36             /* ... and at least so many for the slide */
+
+/* ShWin.stale */
+#define ST_NOW 1                /* draw it for the next paint */
+#define ST_IDLE 2               /* draw it when nothing else is to do */
+#define ST_NEW 3                /* changed since the last idle call */
+#define ST_WAIT 4               /* when nobody has typed for a while */
+
+static ShWin *data(const TuiWin *win)
+{
+    return (ShWin *)tui_win_data(win);
+}
+
+static void redraw(ShWin *w)
+{
+    w->stale = ST_NOW;
+    tui_win_invalidate(w->w.win, 0, 0, 0, 0);
+}
+
+/* ================= the canvas ================= */
+
+/* Where the canvas starts: 0, or behind the list. */
+static int canvas_x(const ShWin *w)
+{
+    const int width = tui_win_width(w->w.win);
+
+    if (w->view != SV_LIST)
+        return 0;
+    return width < LIST_MIN + 1 + SHOW_MIN ? width
+                                           : GUS_MAX(LIST_MIN, width * 2 / 5);
+}
+
+/* Cells and rows of the canvas; 0 if there is no room for one. */
+static int canvas_size(const ShWin *w, int *rows)
+{
+    int x = canvas_x(w), cols = tui_win_width(w->w.win) - x;
+
+    *rows = tui_win_height(w->w.win);
+    if (w->view != SV_LIST)
+        return cols;
+    if (--cols <= 0)
+        return 0;
+    /* Next to the list the slide has the shape of a screen. */
+    *rows = GUS_MIN(*rows, cols * 3 / 8 + 2);
+    return cols;
+}
+
+static void draw(ShWin *w)
+{
+    ShSlide s;
+    int rows, cols = canvas_size(w, &rows);
+
+    w->stale = 0;
+    if (w->c.ch == NULL || w->c.cols != cols || w->c.rows != rows) {
+        sh_canvas_free(&w->c);
+        if (cols <= 0 || sh_canvas_new(&w->c, cols, rows) != GE_OK)
+            return;
+    } else {
+        sh_canvas_clear(&w->c);
+    }
+    sh_slide(sh_deck(w), w->sel, &s);
+    (void)sh_draw(&w->c, 0, 0, cols, rows, sh_deck(w), &s,
+                  doc_path(w->w.d->doc), SH_ALL, NULL);
+}
+
+/* ================= the list ================= */
+
+static int list_rows(const ShWin *w)
+{
+    return GUS_MAX(tui_win_height(w->w.win) - 1, 1);
+}
+
+static void paint_row(ShWin *w, int y, u16 no)
+{
+    TuiWin *win = w->w.win;
+    ShDeck *k = sh_deck(w);
+    const int width = canvas_x(w);
+    const ScrAttr a = tui_attr(no == w->sel && no < sh_count(k) ? TR_LIST_SEL
+                                                                : TR_LIST);
+    char title[80], buf[96];
+    int n = 0;
+
+    if (no < sh_count(k)) {
+        (void)sh_title_no(k, no, title, sizeof title);
+        n = (int)gus_fmt(buf, sizeof buf, tui_str(STR_SH_ROW),
+                         (unsigned)no + 1,
+                         title[0] ? title : tui_str(STR_SH_EMPTY));
+        n = GUS_MIN(n, width);
+        tw_putn(win, 0, y, (const u8 *)buf, n, a);
+    }
+    tw_fill(win, n, y, width - n, 1, ' ', a);
+}
+
+static void paint_list(ShWin *w)
+{
+    TuiWin *win = w->w.win;
+    const char *head = tui_str(STR_SH_HEAD);
+    const int width = canvas_x(w);
+    int y, y1;
+
+    tw_dirty_rows(win, &y, &y1);
+    for (; y < y1; y++)
+        if (y == 0) {
+            tw_fill(win, 0, 0, width, 1, ' ', tui_attr(TR_HEADING));
+            tw_putn(win, 0, 0, (const u8 *)head,
+                    GUS_MIN((int)strlen(head), width), tui_attr(TR_HEADING));
+        } else {
+            paint_row(w, y, (u16)(w->top + y - 1));
+        }
+}
+
+/* Scrolls the list so that the slide chosen is in it. */
+static void show_row(ShWin *w)
+{
+    const int rows = list_rows(w);
+    u16 top = w->top;
+
+    if (w->sel < top)
+        top = w->sel;
+    if (w->sel >= top + rows)
+        top = (u16)(w->sel - rows + 1);
+    if (top == w->top)
+        return;
+    /* No tui_win_scroll(): the list is not as wide as the terminal. */
+    w->top = top;
+    tui_win_invalidate(w->w.win, 0, 1, canvas_x(w), 0);
+}
+
+/* ================= painting ================= */
+
+static void paint(TuiWin *win)
+{
+    ShWin *w = data(win);
+    int x, x0, x1, y, y1;
+
+    if (w->view == SV_OUTLINE) {
+        wr_win_paint(win);
+        return;
+    }
+    tui_win_cursor(win, 0, 0, 0);
+    if (w->stale == ST_NOW)
+        draw(w);
+    x = canvas_x(w);
+    tw_dirty_cols(win, &x0, &x1);
+    if (w->view == SV_LIST && x0 < x)
+        paint_list(w);
+    if (x1 <= x || x >= tui_win_width(win))
+        return;
+    tw_dirty_rows(win, &y, &y1);
+    if (w->view == SV_LIST) {
+        tw_fill(win, x, y, 1, y1 - y, SG_VLINE, tui_attr(TR_LIST));
+        x++;
+        y = GUS_MAX(y, (int)w->c.rows);
+    }
+    if (w->c.ch != NULL)
+        sh_canvas_paint(win, &w->c, sh_theme(w->w.d->tx), x);
+    else
+        y = 0;                  /* no memory for it */
+    if (y < y1 && (w->view == SV_LIST || w->c.ch == NULL))
+        tw_fill(win, x, y, tui_win_width(win) - x, y1 - y, ' ',
+                tui_attr(TR_LIST));
+}
+
+/* ================= where the user is ================= */
+
+u16 sh_current(ShWin *w)
+{
+    const u16 n = sh_count(sh_deck(w));
+
+    if (w->view == SV_OUTLINE)
+        return sh_slide_at(sh_deck(w), ed_pos(w->w.v));
+    if (w->sel >= n)
+        w->sel = (u16)(n - 1);
+    return w->sel;
+}
+
+void sh_go(ShWin *w, u16 no)
+{
+    const u16 n = sh_count(sh_deck(w)), old = w->sel;
+    ShSlide s;
+
+    no = GUS_MIN(no, (u16)(n - 1));
+    w->sel = no;
+    w->w.due = 1;
+    if (w->view == SV_OUTLINE) {
+        sh_slide(sh_deck(w), no, &s);
+        ed_goto(w->w.v, s.from);
+    } else if (w->view == SV_SLIDE) {
+        redraw(w);
+    } else {
+        tui_win_invalidate(w->w.win, 0, old - w->top + 1, canvas_x(w), 1);
+        show_row(w);
+        tui_win_invalidate(w->w.win, 0, no - w->top + 1, canvas_x(w), 1);
+        w->stale = ST_IDLE;
+    }
+    tui_win_vscroll(w->w.win, no, (u32)(n - 1));
+}
+
+void sh_changed(ShWin *w, u16 no)
+{
+    w->w.due = 1;
+    if (w->view != SV_OUTLINE) {
+        redraw(w);
+        sh_go(w, no);
+    }
+}
+
+void sh_view(ShWin *w, u8 view)
+{
+    const u16 no = sh_current(w);
+
+    if (view == w->view)
+        return;
+    w->view = view;
+    if (view != SV_OUTLINE) {
+        redraw(w);
+        sh_go(w, no);
+        return;
+    }
+    sh_canvas_free(&w->c);
+    /* The cursor stays if it is on the slide. */
+    if (sh_slide_at(sh_deck(w), ed_pos(w->w.v)) != no)
+        sh_go(w, no);
+    else
+        ed_goto(w->w.v, ed_pos(w->w.v));
+    w->w.due = 1;
+    tui_win_invalidate(w->w.win, 0, 0, 0, 0);
+}
+
+/* ================= the kind of document ================= */
+
+static void status(WrWin *ww)
+{
+    ShWin *w = (ShWin *)(void *)ww;
+    const WrDoc *d = ww->d;
+    ShDeck *k = sh_deck(w);
+    char buf[60], layout[20];
+    EdInfo in;
+    ShSlide s;
+
+    sh_slide(k, sh_current(w), &s);
+    sh_row(STR_SH_LAYOUTS, s.layout, layout, sizeof layout);
+    ed_info(ww->v, &in);
+    gus_fmt(buf, sizeof buf, tui_str(STR_SH_INFO), (unsigned)s.no + 1,
+            (unsigned)sh_count(k), layout,
+            tui_str(in.read_only ? STR_WR_RO : in.overtype ? STR_WR_OVR
+                                                           : STR_WR_INS),
+            doc_modified(d->doc) ? '*' : ' ');
+    tui_status_info(buf);
+}
+
+/* 1 if the operation may change a property: looks for the byte. */
+static int sets_prop(const u8 *op, u16 n)
+{
+    return n > 0 && (op[0] == TXO_PROP || op[0] == TXO_PROP_F);
+}
+
+static void changed(WrDoc *d, const u8 *op, u16 n)
+{
+    ShDoc *sd = (ShDoc *)(void *)d;
+    WrWin *w;
+
+    sh_deck_op(&sd->k, op, n);
+    if (sets_prop(op, n))
+        sd->props = 1;
+    for (w = wr_wins; w != NULL; w = w->next)
+        if (w->d == d && ((ShWin *)(void *)w)->view != SV_OUTLINE)
+            ((ShWin *)(void *)w)->stale = ST_NEW;
+}
+
+static void release(WrDoc *d)
+{
+    sh_present_close(d);
+    sh_deck_free(&((ShDoc *)(void *)d)->k);
+}
+
+static DocType adopts;
+
+const WrKind sh_kind_deck = {
+    &sh_doctype, &adopts, sizeof(ShDoc), 0, sh_win_open, status,
+    sh_theme_sheet, changed, release, &sh_printer
+};
+
+/* The theme or the style sheet may be another one now. */
+static void new_sheet(ShDoc *sd)
+{
+    WrDoc *d = &sd->w;
+    WrWin *w;
+
+    sd->props = 0;
+    if (gss_set_defaults(d->sheet, sh_theme_sheet(d->tx)) != GE_OK)
+        return;
+    (void)gss_load_for(d->sheet, d->tx, doc_path(d->doc));
+    for (w = wr_wins; w != NULL; w = w->next)
+        if (w->d == d)
+            ed_set_sheet(w->v, d->sheet);
+}
+
+/* ================= events ================= */
+
+/* Work of the slide view and the list. */
+static int idle_view(ShWin *w)
+{
+    const u32 now = os_ticks();
+
+    if (w->stale == ST_NEW) {
+        w->stale = ST_WAIT;
+        w->stale_at = now;
+    }
+    if (w->stale == ST_IDLE ||
+        (w->stale == ST_WAIT && now - w->stale_at >= PAUSE_MS)) {
+        (void)sh_current(w);    /* there may be fewer slides now */
+        show_row(w);
+        if (w->stale == ST_IDLE)
+            tui_win_invalidate(w->w.win, canvas_x(w), 0, 0, 0);
+        else
+            tui_win_invalidate(w->w.win, 0, 0, 0, 0);
+        w->stale = ST_NOW;
+        return 1;
+    }
+    if (w->w.due && tui_win_active() == w->w.win) {
+        w->w.due = 0;
+        status(&w->w);
+    }
+    return 0;
+}
+
+/* This and event() also run while the user works in another window: on DOS
+ * they stay in memory, and have to do without the rest if there is nothing to
+ * do. */
+static int idle(TuiWin *win)
+{
+    ShWin *w = (ShWin *)tui_win_data(win);
+
+    if (SH_DOC(w)->props) {
+        new_sheet(SH_DOC(w));
+        return 1;
+    }
+    if (!w->w.typed && !w->w.pause && w->stale != ST_NEW &&
+        w->stale != ST_WAIT && SH_DECK_OLD(sh_deck(w)))
+        return sh_deck_slice(sh_deck(w), 20);
+    if (w->view == SV_OUTLINE)
+        return wr_win_idle(win);
+    return w->stale || w->w.due ? idle_view(w) : 0;
+}
+
+static void click(ShWin *w, const TuiEvent *ev)
+{
+    const u16 no = sh_current(w);
+
+    if (ev->mouse == SM_WHEEL_UP && no > 0) {
+        sh_go(w, (u16)(no - 1));
+    } else if (ev->mouse == SM_WHEEL_DOWN) {
+        sh_go(w, (u16)(no + 1));
+    } else if (ev->mouse == SM_PRESS && w->view == SV_LIST && ev->y > 0 &&
+               ev->x < canvas_x(w) &&
+               w->top + ev->y - 1 < (int)sh_count(sh_deck(w))) {
+        if (w->top + ev->y - 1 == no)
+            sh_view(w, SV_OUTLINE);
+        else
+            sh_go(w, (u16)(w->top + ev->y - 1));
+    }
+}
+
+static int event(TuiWin *win, const TuiEvent *ev)
+{
+    ShWin *w = (ShWin *)tui_win_data(win);
+
+    if (w->view == SV_OUTLINE)
+        return wr_win_event(win, ev);
+    switch (ev->type) {
+    case TUI_EV_RESIZE:
+        (void)wr_win_event(win, ev);
+        show_row(w);
+        redraw(w);
+        return 1;
+    case TUI_EV_FOCUS:
+    case TUI_EV_BLUR:
+        return wr_win_event(win, ev);
+    case TUI_EV_MOUSE:
+        click(w, ev);
+        return 1;
+    }
+    return ev->type != TUI_EV_KEY;
+}
+
+/* ================= commands ================= */
+
+static int ask_path(ShWin *w, u16 title, const char *ext, const char *exts,
+                    char *path)
+{
+    wr_doc_path_for(w->w.d, path, GUS_PATH_MAX, ext);
+    return tui_file_dialog(tui_str(title), path, GUS_PATH_MAX, exts,
+                           TUI_FD_OPEN) == IDOK;
+}
+
+/* Commands of Write that mean something else here. */
+static int own_file(ShWin *w, u16 cmd, const char *str)
+{
+    static char path[GUS_PATH_MAX];
+
+    switch (cmd) {
+    case CMD_FILE_NEW:
+        return app_new("show");
+    case CMD_FILE_OPEN:
+        if (str == NULL && !ask_path(w, STR_SH_OPEN, "gs", "gs;gt", path))
+            return GE_CANCEL;
+        return app_open(str != NULL ? str : path);
+    case CMD_FILE_IMPORT:
+        if (str == NULL && !ask_path(w, STR_SH_IMPORT, "gw", "gw;md", path))
+            return GE_CANCEL;
+        return sh_import(str != NULL ? str : path);
+    case CMD_SHOW_TEMPLATE:
+        if (str == NULL && !ask_path(w, STR_SH_TEMPLATE, "gt", "gt;gs", path))
+            return GE_CANCEL;
+        return sh_template(str != NULL ? str : path);
+    case CMD_FILE_EXPORT:
+        return sh_export(w, str);
+    case CMD_FILE_PRINT:
+        sh_print_dialog(w);
+        return GE_OK;
+    case CMD_FILE_PREVIEW:
+        sh_view(w, SV_SLIDE);
+        return GE_OK;
+    }
+    return GE_UNSUPPORTED;
+}
+
+static int go_to(ShWin *w, const TuiArg *arg)
+{
+    char buf[8];
+    i32 no = arg->num;
+
+    if (!arg->has_num) {
+        gus_utoa((u32)sh_current(w) + 1, buf);
+        if (tui_prompt(tui_str(STR_SH_GOTO), tui_str(STR_SH_NUMBER), buf,
+                       sizeof buf) != IDOK)
+            return GE_CANCEL;
+        if (gus_atoi(buf, &no) != (int)strlen(buf))
+            no = 0;
+    }
+    if (no < 1 || no > (i32)sh_count(sh_deck(w))) {
+        tui_status_msg(tui_str(STR_SH_NO_SLIDE));
+        return GE_RANGE;
+    }
+    sh_go(w, (u16)(no - 1));
+    return GE_OK;
+}
+
+static int show_command(ShWin *w, u16 cmd, const TuiArg *arg)
+{
+    switch (cmd) {
+    case CMD_SHOW_PRESENT:
+        return sh_present(w, 0);
+    case CMD_SHOW_HERE:
+        return sh_present(w, sh_current(w));
+    case CMD_SHOW_OUTLINE:
+        sh_view(w, SV_OUTLINE);
+        return GE_OK;
+    case CMD_SHOW_SLIDE:
+        sh_view(w, SV_SLIDE);
+        return GE_OK;
+    case CMD_SHOW_LIST:
+        sh_view(w, SV_LIST);
+        return GE_OK;
+    case CMD_NOTES_OTHER:
+        sh_view(w, (u8)(w->view == SV_OUTLINE ? SV_SLIDE : SV_OUTLINE));
+        return GE_OK;
+    case CMD_NOTES_OUTLINE:
+        sh_view(w, (u8)(w->view == SV_LIST ? SV_OUTLINE : SV_LIST));
+        return GE_OK;
+    case CMD_SHOW_NEW:
+        return sh_new_slide(w);
+    case CMD_SHOW_DUPLICATE:
+        return sh_duplicate(w);
+    case CMD_SHOW_DELETE:
+        return sh_delete_slide(w);
+    case CMD_SHOW_UP:
+        return sh_move_slide(w, 0);
+    case CMD_SHOW_DOWN:
+        return sh_move_slide(w, 1);
+    case CMD_SHOW_LAYOUT:
+        return sh_layout(w, arg->str);
+    case CMD_SHOW_NOTES:
+        return sh_notes(w);
+    case CMD_SHOW_SETUP:
+        sh_setup(w);
+        return GE_OK;
+    case CMD_EDIT_GOTO:
+        return go_to(w, arg);
+    case CMD_PARA_DEMOTE:
+    case CMD_PARA_PROMOTE:
+        sh_view(w, SV_OUTLINE);
+        return sh_level(w, cmd == CMD_PARA_DEMOTE);
+    }
+    return own_file(w, cmd, arg->str);
+}
+
+/* Movements of the editor choose slides where there is no text. Returns
+ * GE_UNSUPPORTED for other commands. */
+static int move(ShWin *w, u16 cmd)
+{
+    const u16 no = sh_current(w), last = (u16)(sh_count(sh_deck(w)) - 1);
+    const int page = w->view == SV_LIST ? list_rows(w) - 1 : 1;
+
+    switch (cmd) {
+    case CMD_EDIT_UP:
+    case CMD_EDIT_LEFT:
+        sh_go(w, (u16)(no ? no - 1 : 0));
+        break;
+    case CMD_EDIT_DOWN:
+    case CMD_EDIT_RIGHT:
+        sh_go(w, (u16)(no + 1));
+        break;
+    case CMD_EDIT_PAGEUP:
+        sh_go(w, (u16)GUS_MAX((int)no - page, 0));
+        break;
+    case CMD_EDIT_PAGEDOWN:
+        sh_go(w, (u16)GUS_MIN((int)no + page, (int)last));
+        break;
+    case CMD_EDIT_HOME:
+    case CMD_EDIT_TOP:
+        sh_go(w, 0);
+        break;
+    case CMD_EDIT_END:
+    case CMD_EDIT_BOTTOM:
+        sh_go(w, last);
+        break;
+    case CMD_EDIT_NEWLINE:
+        sh_view(w, SV_OUTLINE);
+        break;
+    case CMD_EDIT_DELETE:
+        return w->view == SV_LIST ? sh_delete_slide(w) : GE_OK;
+    default:
+        return GE_UNSUPPORTED;
+    }
+    return GE_OK;
+}
+
+/* Commands that need the text on the screen. */
+static int wants_text(ShWin *w, u16 cmd)
+{
+    if (cmd == CMD_EDIT_UNDO || cmd == CMD_EDIT_REDO)
+        return 0;
+    return !(ed_cmd_state(w->w.v, cmd) & TUI_CS_UNKNOWN) ||
+           cmd == CMD_EDIT_FIND || cmd == CMD_EDIT_FINDNEXT ||
+           cmd == CMD_EDIT_FINDPREV || cmd == CMD_EDIT_REPLACE ||
+           cmd == CMD_PARA_PICK || cmd == CMD_SPELL_CHECK ||
+           cmd == CMD_NOTE_ADD || cmd == CMD_NOTE_LIST ||
+           cmd == CMD_NOTE_NEXT || cmd == CMD_NOTE_PREV;
+}
+
+static int new_window(ShWin *w)
+{
+    WrWin *n;
+    int rc = sh_win_open(w->w.d, &n);
+
+    if (rc != GE_OK)
+        tui_error(tui_str(STR_WR_CANNOT_WINDOW), rc);
+    else
+        ed_goto(n->v, ed_pos(w->w.v));
+    return rc;
+}
+
+static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
+{
+    ShWin *w = data(win);
+    int rc;
+
+    if (w->view == SV_OUTLINE) {
+        rc = cmd == CMD_EDIT_NEWLINE ? sh_newline(w)
+             : cmd == CMD_EDIT_TAB ? sh_tab(w, 1) : GE_UNSUPPORTED;
+        if (rc != GE_UNSUPPORTED)
+            return rc;
+        if (!(ed_cmd_state(w->w.v, cmd) & TUI_CS_UNKNOWN))
+            return wr_win_command(win, cmd, arg);
+    } else {
+        rc = move(w, cmd);
+        if (rc != GE_UNSUPPORTED)
+            return rc;
+    }
+    if (cmd == CMD_VIEW_NEWWINDOW)
+        return new_window(w);
+    w->w.d->asked = 0;
+    rc = show_command(w, cmd, arg);
+    if (rc != GE_UNSUPPORTED)
+        return rc;
+    if (w->view != SV_OUTLINE && wants_text(w, cmd))
+        sh_view(w, SV_OUTLINE);
+    rc = wr_win_command(win, cmd, arg);
+    if (w->view != SV_OUTLINE && w->stale == ST_NEW)
+        sh_changed(w, w->sel);  /* undo */
+    return rc;
+}
+
+static u8 cmd_state(TuiWin *win, u16 cmd)
+{
+    ShWin *w = data(win);
+    int on = 1, checked = 0;
+
+    switch (cmd) {
+    case CMD_SHOW_OUTLINE:
+        checked = w->view == SV_OUTLINE;
+        break;
+    case CMD_SHOW_SLIDE:
+        checked = w->view == SV_SLIDE;
+        break;
+    case CMD_SHOW_LIST:
+        checked = w->view == SV_LIST;
+        break;
+    case CMD_SHOW_PRESENT:
+    case CMD_SHOW_HERE:
+    case CMD_SHOW_TEMPLATE:
+    case CMD_SHOW_NOTES:
+    case CMD_NOTES_OTHER:
+    case CMD_NOTES_OUTLINE:
+        break;
+    case CMD_SHOW_NEW:
+    case CMD_SHOW_DUPLICATE:
+    case CMD_SHOW_DELETE:
+    case CMD_SHOW_UP:
+    case CMD_SHOW_DOWN:
+    case CMD_SHOW_LAYOUT:
+    case CMD_SHOW_SETUP:
+        on = !doc_read_only(w->w.d->doc);
+        break;
+    default:
+        return wr_win_state(win, cmd);
+    }
+    return (u8)((on ? TUI_CS_ENABLED : 0) | (checked ? TUI_CS_CHECKED : 0));
+}
+
+static void destroy(TuiWin *win)
+{
+    sh_canvas_free(&data(win)->c);
+    wr_win_destroy(win);
+}
+
+static const TuiWinClass show_class = {
+    "show", KC_EDIT, MENU_SHOW, paint, event, command, cmd_state,
+    wr_win_can_close, destroy, idle
+};
+
+int sh_win_open(WrDoc *d, WrWin **out)
+{
+    ShDoc *sd = (ShDoc *)(void *)d;
+
+    if (sd->k.tx == NULL)
+        sh_deck_init(&sd->k, d->tx);
+    return wr_win_make(d, &show_class, sizeof(ShWin), out);
+}

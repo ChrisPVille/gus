@@ -16,6 +16,7 @@
 #endif
 #include "ca_int.h"
 #include "caop.h"
+#include "gustui.h"
 
 #define LINE_MAX_ 3000          /* bytes of a line with its end */
 /* Bytes that the program needs are written as two digits of four bits each.
@@ -892,7 +893,8 @@ static u16 put_value(IoWr *w, const FmVal *v, u16 h)
             break;
         }
         need(w, 12);
-        out_at += gus_itoa(v->u.i, out_at);
+        out_at += v->u.i >= 0
+            ? fm_utext((u32)v->u.i, out_at) : gus_itoa(v->u.i, out_at);
         return ROLL(h, INT_HASH((u32)v->u.i));
     case FMV_NUM:
         n = (u16)fm_num_text(&v->u.n, buf);
@@ -939,7 +941,7 @@ static int save_cell(CaBook *b, const FmCell *at, const CaCell *c, IoWr *w,
 
     if (at->row + 1U != row_is || row_len == 0) {
         row_is = (u16)(at->row + 1U);
-        row_len = (u16)gus_utoa(row_is, row_text);
+        row_len = (u16)fm_utext(row_is, row_text);
     }
     need(w, 16);
     t = out_at;
@@ -1094,6 +1096,12 @@ static int save_sheet(CaBook *b, u8 id, IoWr *w, const u16 *map,
     while (rc == GE_OK && ca_walk(&walk, &at.row, &i, &c)) {
         at.col = (u8)i;
         rc = save_cell(b, &at, &c, w, map[c.look], eol);
+        if (rc == GE_OK && walk.left == 0) {
+            /* After each block, with none locked: the window may be painted.
+             * If the user gives up, the old file stays as it is. */
+            ca_walk_end(&walk);
+            rc = tui_progress_update((u16)((u32)walk.di * 1000 / s->st.n));
+        }
     }
     ca_walk_end(&walk);
     io_write(w, out, (u16)(out_at - out));

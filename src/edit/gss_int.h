@@ -26,6 +26,7 @@ struct GssSheet {
     GssStyle builtin[TXS_USER];
     GssStyle *user[TXS_MAX - TXS_USER];
     u16 nuser;
+    char *base;                 /* text of gss_set_defaults, or NULL */
     GssScreen unknown;          /* when no more names can be remembered */
 };
 

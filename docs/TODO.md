@@ -81,24 +81,26 @@ Tracked here until they are fixed or become a risk-register entry.
 - About 7% of page-break slices exceed 20 ms (worst 2.2 M cycles).
 - Formula core: 80 KB of code; when Calc links it into GUS.EXE only
   fmeval, fmnum, fmcalc (17 KB) and small hot parts may be resident: add
-  the rest to mk/ovl.mk. Recalculating 1,000 IF+ROUND formulas takes 5.3 s
-  (budget 3 s). Compiling a formula costs 61-140 K cycles: Calc must not
+  the rest to mk/ovl.mk. Compiling a formula costs 61-140 K cycles: Calc must not
   re-parse on load (store byte code or compile in idle). Cache fm_format
   results.
 - FPU card: measured and tested in the emulator only. On the hardware run
   t_fpu and b_form (its table of card functions against integer code: the
   emulator takes them from the PC's C library). The budget of 1 s for 1,000
-  cells with the card is missed (2.0 s for =A1*B1): arithmetic is 6% of what
-  is left, the evaluator and the dependency walk the rest. A sysctl such as
+  cells with the card is missed (1.7 s for =A1*B1, 2.6 s for IF+ROUND): the
+  walk over the cells and the evaluator are most of it. A sysctl such as
   machdep.fpu in the port would spare os_fpu_probe its SIGBUS handler. No
   driver for an 8087.
 - Calc on the CMMC-68, over budget (tests/bench/b_calc.c, 20x100 cells with
-  1,000 formulas): open 16.8 M cycles (budget 8 M; reading the file 8.6 M,
-  painting the first screen about 5 M), save 48 M (L3: 40 M), calculate all
-  47 M (24 M), an entry with 10 dependents and a total 1.8 M until all are
-  shown (0.8 M; the key itself 0.17 M), scroll a row 0.48 M (0.2 M), a page
-  5.0 M (2.4 M), sort 500 rows of 6 cells 71 M (40 M). Painting costs about
-  40 K cycles a cell; idle slices take up to 0.6 M.
+  1,000 formulas): open 14.4 M cycles (budget 8 M: parsing 5.9 M, the kernel
+  3.2 M, painting the first screen most of the rest), save 49 M (L3: 40 M,
+  with progress and Esc), an entry with 10 dependents and a total 1.5 M until
+  all are shown (0.8 M; the key itself 0.16 M), scroll a row 0.44 M (0.2 M),
+  a page 3.8 M (2.4 M), a column 3.2 M. A cursor step sends 60 bytes: the
+  highlight of two cells; 16 needs a cursor without one. Idle slices take up
+  to 0.38 M.
+- src/doc: DocBufs.io is not at a multiple of 4, so gus_sum_add takes its slow
+  way for every file saved; a u16 before it saves 6.5 M of Calc's 49 M.
 - Calc has no charts (CA-13), and names stand for ranges only.
 - gusdoc: pruning the history when a document is closed takes 51 M cycles
   (6.4 s) for a document of 100 KB, once in a while: when the journal has
@@ -117,3 +119,69 @@ Tracked here until they are fixed or become a risk-register entry.
 - The File menu takes about 12% more on the CMMC-68 since resources can be
   overlays (0.92-1.09 M cycles against 0.83-1.00 M, budget 1.2 M). Not
   profiled yet; the menu and its argument are now copied, which only DOS needs.
+- Cards on the CMMC-68 with 2,000 contacts, 224 KB (tests/bench/b_rec.c), over
+  budget: the first open in a session 9.2 M cycles (budget 8 M; again 7.3 M),
+  save 25 M (L2: 2.4 M), of which 20 M are the system's (write, rename, fsync):
+  an L2 save needs one that gusdoc does in slices while work goes on. The
+  records are looked through in idle time after opening (25 M): a key that
+  needs all of them at once, such as End, takes up to 11 M until then. 2 to 5%
+  of the idle slices take over 160 K, 0.23 to 0.53 M at most.
+- Record files on DOS: a book of about 1,350 contacts of 112 bytes fits the
+  heap of 218 KB, not 2,000. More needs blocks of gusmem in EMS, XMS or a file.
+- Plan with 2,000 tasks on the CMMC-68 (tests/bench/b_plan.c): the first tasks
+  show after 24 M cycles (budget 8 M), in the order of the file; reading and
+  sorting go on in idle time for another 134 M (17 s). End, the chart or Done
+  before that wait up to 71 M with a progress box. Also over: a row down 0.23
+  to 0.49 M (0.2), a card to the next column 5.2 M, a page of the chart 2.8 M,
+  the pickers of lists and tags 3.2 to 3.7 M (2.4), and idle slices of up to
+  3.1 M (0.16). The profile of opening is mostly the record store: rec_col,
+  rec_key_words, rec_scan, and the system calls of the many short idle steps.
+- Plan: "Plan" and "Quick Task" (plan.open, plan.capture) and the tasks in
+  Desk's home window are there only after Plan was used in the session. As for
+  Notes, src/desk/dkmain.c should take these two commands and call
+  app_module_use(app_module("plan")), and res/desk.grc needs a menu item next
+  to "Quick Note...". Reminders do not need this.
+- Plan: tasks imported on the command line give their reminders to the session
+  only when Plan is opened next. The outline cannot be folded: a RecView has
+  no way to hide rows below another. Find looks at titles only.
+- Cal with 2,000 events on the CMMC-68 (tests/bench/b_cal.c; "dense": one in
+  ten repeats, a month has 437 events), over budget: the window stands with an
+  empty month after 16 M cycles, or 7.3 M if the file is in the cache (budget
+  8 M), and today's month has all its events after 65 M (55 M; dense 78 M). About
+  a quarter of that is the store's reading of the lines, another the clock and
+  the other system calls of some 340 idle slices, the rest the index, the
+  repeating events and painting.
+  To beat it the index has to be kept in a file. A command right after opening
+  waits for all of it (33 M; dense 42 M). The next month: an empty one after
+  3.2 M (2.4 M), its events after 12 M (dense 19 M). Painting a month takes
+  2.9 M in one slice. Save 23 M (16 M), delete 2.6 M, the first dialog of a new
+  event 2.8 M (2.4 M). Import of 2,001 events takes 1,225 M (150 s), a quarter
+  of it in the store and gusmem (encoding, seg_find); export 288 M (36 s).
+- Cal, not done: tasks of Plan on their due dates (CL-9; plan_each_due() is
+  there), time zones other than leaving them out (CL-10: a file with zones is
+  read with their offsets, written in local time), sending by Post (CL-11),
+  birthdays from Cards. "This and all later dates" of a series is not offered.
+  A rule that Cal does not know is kept, and shown on its first date only.
+- GUS.EXE: the last packed code segment, the overlay table and the vectors share
+  64 KB, of which only a few KB are left (mk/dos.lnk): a variant with gusrep
+  resident did not link.
+- Show on the CMMC-68, over budget (tests/bench/b_show.c, 50 slides, 23.5 KB,
+  400 paragraphs): open 10.7 M cycles (budget 8 M; tx_gw_load 5 M, some 12 K a
+  paragraph, the journal and lock 1.1 M, the theme's style sheet and the first
+  screen the rest). Slide Up and its undo 3.3-3.5 M (2.4 M): the slide is copied
+  and deleted, and all is journaled. The first screen of a presentation 3.4 M,
+  the first slide after a title slide 2.6 M (1 KB for the terminal), leaving a
+  presentation 4.9 M (the outline is laid out at another slide). In the outline
+  Enter 0.42-0.62 M, Tab 0.35 M and scrolling a line 0.36 M (0.2 M).
+  In the list a key that scrolls 1.4 M (0.2 M): two seeks for each title.
+  Idle slices over 160 K: the slide next to the list 1.4 M (draw it in pieces),
+  the notes for the second terminal 1.2 M (once for creating the file), a
+  paragraph being printed 0.25-0.9 M, as it is set whole.
+- Show: charts, pictures and tables linked from Calc (SH-9) wait for a module
+  that registers an ShObjType (gusshow.h); until then the slide has a frame
+  with the text of the object. No TeX or troff export of decks. Text that does
+  not fit on paper at a quarter of its size is left out without a message. The
+  outline shows the start of the second column as a page break.
+- Show on DOS: exporting loads about 40 overlays a slide, since layout, fonts,
+  driver, text and streams together are larger than the overlay area; resident
+  it takes some 7 KB (planned: 5), mostly static buffers and vectors.

@@ -9,6 +9,7 @@
 #define T_VALUES_ONLY
 #include "t_form.h"
 #include "form_int.h"
+#include "fmwhat.h"
 #include "gusapp.h"
 #include "app_int.h"
 
@@ -107,9 +108,54 @@ static void soft_get(FmNum *r)
     *r = soft_sum;
 }
 
+static u16 soft_values;
+
+static int soft_value(int op, FmVal *a, const FmVal *b)
+{
+    static void (*const f[4])(FmNum *r, const FmNum *x, const FmNum *y) = {
+        soft_add, soft_sub, soft_mul, soft_div
+    };
+    FmNum x, y;
+
+    fm_val_num(a, &x);
+    fm_val_num(b, &y);
+    f[op](&x, &x, &y);
+    if ((u16)(((u16)(x.hi >> 16) & 0x7FFF) - 0x0020) >= 0x7FD0)
+        return 0;
+    a->type = FMV_NUM;
+    a->u.n = x;
+    soft_values++;
+    return 1;
+}
+
+static int soft_round(FmNum *r, const FmNum *a, u32 k)
+{
+    static const FmNum half = { 0x3FE00000UL, 0 };
+    static const FmNum low = { 0x3FDFFFC0UL, 0 };       /* less 2^-16 */
+    FmNum t, u, d;
+    i32 n;
+
+    fm_from_i32(&d, (i32)k);
+    soft_mul(&t, a, &d);
+    u = half;
+    u.hi |= t.hi & 0x80000000UL;
+    soft_add(&u, &t, &u);
+    fm_to_i32(&u, &n);
+    fm_from_i32(&u, n);
+    soft_sub(&t, &t, &u);
+    t.hi &= 0x7FFFFFFFUL;
+    if (fm_cmp(&t, &low) >= 0)
+        return 0;
+    if (n)
+        soft_div(r, &u, &d);
+    else
+        *r = fm_zero;
+    return 1;
+}
+
 static const FmArith soft = {
     soft_add, soft_sub, soft_mul, soft_div, soft_sqrt, soft_set, soft_more,
-    soft_get, NULL, NULL
+    soft_get, NULL, NULL, soft_value, soft_round, NULL
 };
 
 /* ---- finding it ---- */
@@ -518,6 +564,88 @@ static void test_functions(void)
     fm_arith_set(NULL);
 }
 
+/* Rounding to decimals: the same bits. */
+static void test_round(void)
+{
+    static const i32 tens[5] = { 1, 10, 100, 1000, 10000 };
+    FmNum a, d, r, r2;
+    u32 i;
+    i16 p;
+
+    for (i = 0; i < rounds; i++) {
+        p = (i16)(rnd32() % 5);
+        if (i & 1) {                    /* near a half */
+            fm_from_i32(&a, (i32)(rnd32() % 200001UL) - 100000);
+            fm_from_i32(&d, 2 * tens[p]);
+            fm_arith_set(NULL);
+            fm_div(&a, &a, &d);
+            if (i & 2)
+                a.lo ^= rnd32() & 3;
+        } else {
+            number(&a, 1010 + (i32)(rnd32() % 34), (u16)(rnd32() & 15));
+        }
+        if (a.hi << 1 == 0)
+            a = fm_zero;
+        fm_arith_set(NULL);
+        r = r2 = fm_zero;
+        fm_round_dec(&r, &a, p, 0);
+        fm_arith_set(unit);
+        fm_round_dec(&r2, &a, p, 0);
+        compare("round", &a, &a, 0, &r, 0, &r2);
+    }
+}
+
+/* Two numbers of 64 bits that are at most some units of 2^-60 apart. */
+static int close_to(const FmX *a, const FmX *b)
+{
+    FmX d;
+
+    fm_arith_set(NULL);
+    fx_sub(&d, a, b);
+    return d.hi == 0 || d.e < b->e - 58;
+}
+
+/* The steps of 64 bits, and what is made of them. */
+static void test_wide(void)
+{
+    static const FmNum half = { 0x3FE00000UL, 0 };
+    FmNum a, b;
+    FmX x, y, r, r2;
+    u16 i, op;
+
+    if (!unit->wide)
+        return;
+    for (i = 0; i < 400; i++) {
+        number(&a, 1013 + (i32)(rnd32() % 16), 7);
+        number(&b, 1013 + (i32)(rnd32() % 16), 7);
+        fx_from(&x, &a);
+        fx_from(&y, &b);
+        for (op = 0; op < 7; op++) {
+            if (op > 3 && i >= 20)
+                break;
+            if (op == 6)
+                x.neg = 0;
+#define DO(r) (op == 0 ? fx_add(&r, &x, &y) : op == 1 ? fx_sub(&r, &x, &y) \
+               : op == 2 ? fx_mul(&r, &x, &y) : op == 3 ? \
+               (void)fx_div(&r, &x, &y) : op == 4 ? fx_atan(&r, &x) \
+               : op == 5 ? (void)fx_exp(&r, &y) : (void)fx_ln(&r, &x))
+            fm_arith_set(unit);
+            DO(r);
+            fm_arith_set(NULL);
+            DO(r2);
+#undef DO
+            CHECK(close_to(&r, &r2));
+        }
+    }
+    fm_arith_set(unit);
+    CHECK_EQ(fm_card_func(M_ACOS, &a, &half), 0);       /* a third of pi */
+    CHECK(a.hi == 0x3FF0C152UL && a.lo - 0x382D7365UL <= 1);
+    CHECK_EQ(fm_card_func(M_ASIN, &a, &half), 0);
+    CHECK(a.hi == 0x3FE0C152UL && a.lo - 0x382D7365UL <= 1);
+    CHECK_EQ(fm_card_func(M_ASIN, &a, &fm_one), FM_NOCARD);
+    fm_arith_set(NULL);
+}
+
 int main(int argc, char **argv)
 {
     static char env[] = "HOME=.";
@@ -547,6 +675,8 @@ int main(int argc, char **argv)
     GT_RUN(test_sums);
     GT_RUN(test_formulas);
     GT_RUN(test_functions);
+    GT_RUN(test_round);
+    GT_RUN(test_wide);
     t_close();
     CHECK_EQ(mem_used(), 0);
     mem_shutdown();

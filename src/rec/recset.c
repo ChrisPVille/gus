@@ -46,19 +46,22 @@ void rec_buf_free(RecBuf *b)
 
 /* ================= slots ================= */
 
+#define PAGE(s, no) ((s)->page[(no) >> REC_PAGE_BITS])
+#define PLACE(no) ((no) & (REC_PAGE - 1))
+
 void rec_slot(const RecSet *s, RecNo no, RecSlot *t)
 {
-    MemH h = s->page[no >> REC_PAGE_BITS];
+    const MemH h = PAGE(s, no);
 
-    *t = ((const RecSlot *)mem_lock(h))[no & (REC_PAGE - 1)];
+    *t = ((const RecSlot *)mem_lock(h))[PLACE(no)];
     mem_unlock(h);
 }
 
 void rec_slot_put(RecSet *s, RecNo no, const RecSlot *t)
 {
-    MemH h = s->page[no >> REC_PAGE_BITS];
+    const MemH h = PAGE(s, no);
 
-    ((RecSlot *)mem_lock(h))[no & (REC_PAGE - 1)] = *t;
+    ((RecSlot *)mem_lock(h))[PLACE(no)] = *t;
     mem_unlock(h);
 }
 
@@ -72,9 +75,12 @@ RecNo rec_number(RecSet *s)
         return REC_NONE;
     h = &s->page[s->top >> REC_PAGE_BITS];
     if (*h == 0)
-        *h = mem_calloc((u16)(REC_PAGE * sizeof(RecSlot)));
+        *h = mem_alloc((u16)(REC_PAGE * sizeof(RecSlot)));
     return *h != 0 ? s->top : (RecNo)REC_NONE;
 }
+
+/* Found or added last, in any set: a new record is looked for next. */
+static RecNo last_no;
 
 void rec_enter(RecSet *s, RecNo no, const RecSlot *t)
 {
@@ -88,6 +94,7 @@ void rec_enter(RecSet *s, RecNo no, const RecSlot *t)
     }
     rec_slot_put(s, no, t);
     s->count++;
+    last_no = no;
     if (t->id >= s->next)
         s->next = t->id + 1;
 }
@@ -107,58 +114,91 @@ void rec_drop(RecSet *s, RecNo no)
 
 u16 rec_count(const RecSet *s)
 {
+    if (s->scan != NULL)
+        (void)rec_all(s);
     return s->count;
 }
 
 u32 rec_id(const RecSet *s, RecNo no)
 {
-    RecSlot t;
+    MemH h;
+    u32 id;
 
     if (no >= s->top)
         return 0;
-    rec_slot(s, no, &t);
-    return t.id;
+    h = PAGE(s, no);
+    id = ((const RecSlot *)mem_lock(h))[PLACE(no)].id;
+    mem_unlock(h);
+    if (id != REC_ID_NEW)
+        return id;
+    /* It gets one at the end of the scan. If that fails it has none. */
+    return rec_all(s) == GE_OK ? rec_id(s, no) : 0;
 }
 
-static RecNo last_no;           /* found last, in any set */
-
-RecNo rec_find(const RecSet *s, u32 id)
+/* The record with an id among those from `from` on. */
+static RecNo look_from(const RecSet *s, RecNo from, u32 id)
 {
     const RecSlot *t;
-    u16 i, n, k;
+    u16 n, k;
 
-    if (id == 0)
-        return REC_NONE;
-    if (rec_id(s, last_no) == id)
-        return last_no;
-    for (i = 0; i < s->top; i = (u16)(i + n)) {
-        n = (u16)GUS_MIN(REC_PAGE, (u16)(s->top - i));
-        t = (const RecSlot *)mem_lock(s->page[i >> REC_PAGE_BITS]);
+    for (; from < s->top; from = (u16)(from + n)) {
+        n = (u16)GUS_MIN(REC_PAGE - PLACE(from), (u16)(s->top - from));
+        t = (const RecSlot *)mem_lock(PAGE(s, from)) + PLACE(from);
         for (k = n; k > 0 && t->id != id; k--)
             t++;
-        mem_unlock(s->page[i >> REC_PAGE_BITS]);
-        if (k > 0) {
-            last_no = (RecNo)(i + n - k);
-            return last_no;
-        }
+        mem_unlock(PAGE(s, from));
+        if (k > 0)
+            return (RecNo)(from + n - k);
     }
     return REC_NONE;
 }
 
+RecNo rec_look(const RecSet *s, u32 id)
+{
+    return look_from(s, 0, id);
+}
+
+RecNo rec_find(const RecSet *s, u32 id)
+{
+    RecNo no;
+    u16 known = s->top;
+
+    if (id == 0)
+        return REC_NONE;
+    if (last_no < known && rec_id(s, last_no) == id)
+        return last_no;
+    if (id >= s->next && s->scan == NULL)
+        return REC_NONE;                /* a new one, about to be added */
+    no = look_from(s, 0, id);
+    if (no == REC_NONE && s->scan != NULL) {
+        (void)rec_all(s);
+        no = look_from(s, 0, id);
+    }
+    if (no != REC_NONE)
+        last_no = no;
+    return no;
+}
+
 RecNo rec_next(const RecSet *s, RecNo no)
 {
-    for (no++; no < s->top; no++)       /* REC_NONE + 1 is 0 */
+    for (no++; ; no++) {                /* REC_NONE + 1 is 0 */
+        if (no >= s->top && s->scan != NULL)
+            (void)rec_all(s);
+        if (no >= s->top)
+            return REC_NONE;
         if (rec_id(s, no) != 0)
             return no;
-    return REC_NONE;
+    }
 }
 
 /* ================= chunks ================= */
 
-/* Bytes a record of n bytes takes. */
+#define WORTH (2 * REC_CHUNK)   /* waste that is worth moving records for */
+
+/* Bytes a record of n bytes takes, with one behind it. */
 static u16 room_for(u16 n)
 {
-    return (u16)((REC_HEAD + 1 + n + 1) & ~1U);
+    return (u16)((REC_HEAD + n + 2) & ~1U);
 }
 
 int rec_chunk_new(RecSet *s, u16 n)
@@ -172,33 +212,39 @@ int rec_chunk_new(RecSet *s, u16 n)
     c = (RecChunk *)mem_lock(h);
     c->next = s->chunk;
     c->cap = size;
-    c->used = sizeof(RecChunk);
+    c->first = c->used = sizeof(RecChunk);
     c->dead = 0;
+    c->lo = c->hi = REC_NONE;
     mem_unlock(h);
     s->chunk = h;
     return GE_OK;
 }
 
+/* Bytes of the record or hole at p of a written chunk. */
 static u16 size_at(const u8 *p)
 {
-    return room_for((u16)(((const u16 *)(const void *)p)[1] & ~REC_PAD));
+    return room_for(((const u16 *)(const void *)p)[1]);
 }
 
 void rec_hole(const RecSlot *t)
 {
     RecChunk *c = (RecChunk *)mem_lock(t->h);
-    u8 *p = (u8 *)c + t->off;
+    u8 *p = (u8 *)c + t->off - REC_HEAD;
 
-    *(u16 *)(void *)p = REC_NONE;
-    c->dead = (u16)(c->dead + size_at(p));
+    if (REC_IS_READ(c)) {
+        c->dead = (u16)(c->dead + t->len + rec_digits(t->id) + 2);
+    } else {
+        *(u16 *)(void *)p = REC_NONE;
+        c->dead = (u16)(c->dead + size_at(p));
+    }
     mem_unlock(t->h);
 }
 
-/* Moves the records of a chunk together. */
+/* Moves the records of a written chunk together. */
 static void squeeze(RecSet *s, MemH h)
 {
     RecChunk *c = (RecChunk *)mem_lock(h);
-    u16 from = sizeof(RecChunk), to = from, n, no;
+    u16 from = c->first, to = from, n, no;
     u8 *base = (u8 *)c;
     RecSlot t;
 
@@ -210,7 +256,7 @@ static void squeeze(RecSet *s, MemH h)
         if (from != to) {
             memmove(base + to, base + from, n);
             rec_slot(s, no, &t);
-            t.off = to;
+            t.off = (u16)(to + REC_HEAD);
             rec_slot_put(s, no, &t);
         }
         to = (u16)(to + n);
@@ -220,8 +266,63 @@ static void squeeze(RecSet *s, MemH h)
     mem_unlock(h);
 }
 
-/* Makes the first chunk one with room for `need` bytes: the one with the most
- * room if it is worth it, or a new one. n is the length of the record. */
+/* The same for a read chunk: whole lines, and it gets smaller. */
+static void squeeze_read(RecSet *s, MemH h)
+{
+    RecChunk *c = (RecChunk *)mem_lock(h);
+    u16 to = c->first, from, end;
+    u8 *base = (u8 *)c;
+    RecSlot t;
+    RecNo no;
+
+    for (no = c->lo; no < c->hi; no++) {
+        rec_slot(s, no, &t);
+        if (t.id == 0 || t.h != h)
+            continue;
+        for (from = t.off; base[from - 1] != '@'; from--)
+            ;
+        from--;
+        for (end = (u16)(t.off + t.len); base[end] != '\n'; end++)
+            ;
+        end++;
+        if (from != to) {
+            memmove(base + to, base + from, (u16)(end - from));
+            t.off = (u16)(t.off - (from - to));
+            rec_slot_put(s, no, &t);
+        }
+        to = (u16)(to + (end - from));
+    }
+    c->used = to;
+    c->cap = (u16)(to + 1);
+    c->dead = 0;
+    mem_unlock(h);
+    (void)mem_resize(h, (u16)(to + 1));
+}
+
+/* Takes the waste out of the read chunk that has the most, if it is at least
+ * `least` bytes. Returns 0 if there is none. */
+static int squeeze_most(RecSet *s, u16 least)
+{
+    RecChunk *c;
+    MemH h, next, best = 0;
+
+    for (h = s->chunk; h != 0; h = next) {
+        c = (RecChunk *)mem_lock(h);
+        next = c->next;
+        if (REC_IS_READ(c) && c->dead >= least) {
+            least = c->dead;
+            best = h;
+        }
+        mem_unlock(h);
+    }
+    if (best != 0)
+        squeeze_read(s, best);
+    return best != 0;
+}
+
+/* Makes the first chunk a written one with room for `need` bytes: the one with
+ * the most room if it is worth it, or a new one. n is the length of the
+ * record. */
 static int make_room(RecSet *s, u16 need, u16 n)
 {
     MemH h, prev = 0, best = 0, before = 0;
@@ -230,7 +331,7 @@ static int make_room(RecSet *s, u16 need, u16 n)
 
     for (h = s->chunk; h != 0; ) {
         c = (RecChunk *)mem_lock(h);
-        k = (u16)(c->cap - c->used + c->dead);
+        k = (u16)(REC_IS_READ(c) ? 0 : c->cap - c->used + c->dead);
         if (k > most) {
             most = k;
             best = h;
@@ -240,8 +341,13 @@ static int make_room(RecSet *s, u16 need, u16 n)
         h = c->next;
         mem_unlock(prev);
     }
-    if (best == 0)
-        return rec_chunk_new(s, n);
+    if (best == 0) {
+        (void)squeeze_most(s, WORTH);
+        while (rec_chunk_new(s, n) != GE_OK)
+            if (!rec_views_trim(s) && !squeeze_most(s, 64))
+                return GE_NOMEM;
+        return GE_OK;
+    }
     if (before != 0) {
         c = (RecChunk *)mem_lock(best);
         h = c->next;
@@ -266,7 +372,7 @@ static u8 *place(RecSet *s, RecNo no, u16 n, RecSlot *t)
 
     if (s->chunk != 0) {
         c = (RecChunk *)mem_lock(s->chunk);
-        if ((u16)(c->cap - c->used) < need) {
+        if (REC_IS_READ(c) || (u16)(c->cap - c->used) < need) {
             mem_unlock(s->chunk);
             c = NULL;
         }
@@ -277,11 +383,13 @@ static u8 *place(RecSet *s, RecNo no, u16 n, RecSlot *t)
         c = (RecChunk *)mem_lock(s->chunk);
     }
     t->h = s->chunk;
-    t->off = c->used;
+    t->off = (u16)(c->used + REC_HEAD);
+    t->len = n;
     p = (u16 *)(void *)((u8 *)c + c->used);
     p[0] = no;
     p[1] = n;
     c->used = (u16)(c->used + need);
+    ((u8 *)(p + 2))[n] = '\n';
     return (u8 *)(p + 2);
 }
 
@@ -289,38 +397,37 @@ static u8 *place(RecSet *s, RecNo no, u16 n, RecSlot *t)
 
 const u8 *rec_lock(const RecSet *s, RecNo no, u16 *len, MemH *h)
 {
-    const MemH page = s->page[no >> REC_PAGE_BITS];
-    const RecSlot *t = (const RecSlot *)mem_lock(page) +
-        (no & (REC_PAGE - 1));
+    const MemH page = PAGE(s, no);
+    const RecSlot *t = (const RecSlot *)mem_lock(page) + PLACE(no);
     const u16 off = t->off;
-    const u8 *p;
-    u16 n;
 
     *h = t->h;
+    *len = t->len;
     mem_unlock(page);
-    p = (const u8 *)mem_lock(*h) + off + 2;
-    n = *(const u16 *)(const void *)p;
-    p += 2;
-    if (n & REC_PAD) {
-        n &= (u16)~REC_PAD;
-        p++;
-    }
-    *len = n;
-    return p;
+    return (const u8 *)mem_lock(*h) + off;
 }
 
 const u8 *rec_col(const u8 *p, const u8 *end, int f, u16 *n)
 {
-    const u8 *q;
+    const u8 *q = p;
 
-    for (; f > 0 && p < end; f--) {
-        while (p < end && *p != '\t')
-            p++;
-        if (p < end)
-            p++;
+    /* The byte at the end stops these loops, a tab counts, and any other
+     * byte that stops them is a part of a value. */
+    while (f > 0) {
+        while (!REC_ENDS(*q))
+            q++;
+        if (q >= end) {
+            *n = 0;
+            return end;
+        }
+        f -= *q++ == '\t';
     }
-    for (q = p; q < end && *q != '\t'; q++)
-        ;
+    for (p = q; ; q++) {
+        while (!REC_ENDS(*q))
+            q++;
+        if (q >= end || *q == '\t')
+            break;
+    }
     *n = (u16)(q - p);
     return p;
 }
@@ -387,9 +494,8 @@ int rec_put_col(RecSet *s, RecNo no, int f, const u8 *p, u16 n)
     /* Making room may have moved the old place. It can be in the chunk that
      * is locked. */
     rec_slot(s, no, &was);
-    old = was.h == t.h ? q - REC_HEAD - t.off : (u8 *)mem_lock(was.h);
+    old = was.h == t.h ? q - t.off : (u8 *)mem_lock(was.h);
     old += was.off;
-    old += REC_HEAD + (((const u16 *)(const void *)old)[1] >> 15);
     memcpy(q, old, a);
     q += a;
     for (i = tabs; i > 0; i--)

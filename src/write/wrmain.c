@@ -38,8 +38,7 @@ static void tell(const WrDoc *d, const DocOpenInfo *info)
                     tui_str(STR_WR_DROPPED), name);
 }
 
-/* Opens the first window of a new WrDoc; rc is how making it went. */
-static int show(WrDoc *d, int rc, const char *name)
+int wr_show(WrDoc *d, int rc, const char *name, const DocOpenInfo *info)
 {
     WrWin *w;
 
@@ -51,6 +50,8 @@ static int show(WrDoc *d, int rc, const char *name)
     if (rc != GE_OK)
         wr_error(rc == GE_NOMEM ? STR_WR_CANNOT_FIT : STR_CANNOT_OPEN, name,
                  rc);
+    else if (info != NULL)
+        tell(d, info);
     return rc;
 }
 
@@ -66,7 +67,7 @@ int wr_import(const char *path, int reflow)
         rc = wr_read_file(&tx, abs, fmt, reflow);
     if (rc == GE_OK)
         rc = wr_doc_adopt(&d, tx, abs, 0);
-    rc = show(d, rc, os_path_base(path));
+    rc = wr_show(d, rc, os_path_base(path), NULL);
     if (rc == GE_OK)
         tui_status_msgf(tui_str(STR_WR_IMPORTED), os_path_base(path));
     return rc;
@@ -81,7 +82,7 @@ static int open_new(void)
 
     if (rc == GE_OK && gus_stricmp(paper, "a4") != 0)
         rc = tx_prop_set(d->tx, "page", paper);
-    return show(d, rc, tui_str(STR_WR_NEW));
+    return wr_show(d, rc, tui_str(STR_WR_NEW), NULL);
 }
 
 int wr_open(const char *path)
@@ -110,10 +111,7 @@ int wr_open(const char *path)
             return GE_CANCEL;
         rc = wr_doc_open(&d, path, DOC_CREATE, &info);
     }
-    rc = show(d, rc, name);
-    if (rc == GE_OK)
-        tell(d, &info);
-    return rc;
+    return wr_show(d, rc, name, &info);
 }
 
 /* ================= idle work ================= */
@@ -143,7 +141,8 @@ int wr_idle(void *ctx)
     if (wr_print_slice())
         return 1;
     for (d = wr_docs; d != NULL; d = d->next)
-        if (now - d->edit_at >= PAGES_MS && wr_pages_slice(d))
+        if (d->kind->pages && now - d->edit_at >= PAGES_MS &&
+            wr_pages_slice(d))
             return 1;
     return 0;
 }

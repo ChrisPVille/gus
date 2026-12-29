@@ -158,6 +158,8 @@ int rec_type_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
     RecNo no;
     int rc = parse(&o, op, n);
 
+    if (rc == GE_OK)
+        rc = rec_all(s);
     if (rc != GE_OK)
         return rc;
     switch (o.kind) {
@@ -296,6 +298,8 @@ int rec_type_apply(void *model, const u8 *op, u16 n)
     u16 i;
     int rc = parse(&o, op, n);
 
+    if (rc == GE_OK)
+        rc = rec_all(s);
     if (rc != GE_OK)
         return rc;
     switch (o.kind) {
@@ -486,6 +490,7 @@ int rec_draft_new(RecDraft **out, const RecSet *s, RecNo no)
         memcpy(r->data, p, r->len);
         mem_unlock(h);
     }
+    r->data[r->len] = '\n';
     return GE_OK;
 }
 
@@ -521,6 +526,7 @@ int rec_draft_put(RecDraft *r, int f, const u8 *p, u16 n)
     r->len = (u16)(r->len - have + tabs + n);
     while (r->len > 0 && r->data[r->len - 1] == '\t')
         r->len--;
+    r->data[r->len] = '\n';
     return GE_OK;
 }
 
@@ -572,6 +578,9 @@ int rec_draft_commit(Doc *d, RecDraft *r, int flags, u32 *id)
 
     memset(&o, 0, sizeof o);
     if (r->id == 0) {
+        rc = rec_all(s);                /* for the next id */
+        if (rc != GE_OK)
+            return rc;
         o.kind = 'A';
         o.id = s->next;
         o.new_.p = r->data;

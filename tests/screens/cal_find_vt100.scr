@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 18 5
+text
+|  File  Edit  Event  View  Tools  Window  Help                                  |
+|-------------------------------------- d ---------------------------------------|
+|December 2026                                                                  ^|
+|Mon  +---------------------------- Find Event ----------------------------+    :|
+|30   |                                                                    |    :|
+|Payda|  Find:   tr                                                        |    :|
+|     |                                                                    |    :|
+| 7   |   2026-12-29 14:30  Dentist, 12 Dorset Street                      |    :|
+|     |   2026-12-30 22:15  Night train, Main station                      |    :|
+|     |                                                                    |    :|
+|14   |                                                                    |    :|
+|     |                                                                    |    :|
+|     |                                                                    |    :|
+|21   |                                                                    |    :|
+|     |                                                                    |b   :|
+|     |                                                                    |    :|
+|28   |                                                                    |    :|
+|     |                                                                    |    :|
+|     |                     <   OK   >      < Cancel >                     |    :|
+|     |                                                                    |    :|
+|     +--------------------------------------------------------------------+    :|
+|                                                                               :|
+|                                                                               v|
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaaabaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccccc...ccccccccccccccccccccccccccccccccccccccc|
+|ddddddddddddd...................................................................|
+|.....ccccccccccccccccccccccccccccc.dddddddddddccccccccccccccccccccccccccccc....c|
+|.....c..............................................................ddddd.c....c|
+|.....c..d.......eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c....c|
+|.....c....................................................................c....c|
+|.d...c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaadd.c....c|
+|.....c.dd.................................................................c....c|
+|.....c....................................................................c....c|
+|dd...c..............................................................ddddd.c....c|
+|.....c.ddddddddddddddd....................................................c....c|
+|.....c....................................................................c....c|
+|dd...c..............................................................ddddd.c....c|
+|.....c.dddddddddddddddddddddddddd.........................................c....c|
+|.....c....................................................................c....c|
+|dd...c....................................................................c....c|
+|.....c....................................................................c....c|
+|.....c.....................dddddddddddddddd...............................c....c|
+|.....c....................................................................c....c|
+|.....cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc....c|
+|...............................................................................c|
+|................................................................................|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07

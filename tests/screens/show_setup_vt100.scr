@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 31 7
+text
+|  File  Edit  View  Format  Slides  Tools  Window  Help                         |
+|+---------------------------------- pumps.gs ----------------------------------+|
+||# Pumps for all                                                               ^|
+||The year                                                                      #|
+||# Sales are up                                                                :|
+||  * Reve+------------------------ Deck Setup ------------------------+        :|
+||  * The |                                                            |        :|
+||    - pu|  Title:        Pumps                                       |        :|
+||    - va|                                                            |        :|
+||    1. C|  Theme:        classic        v                            |        :|
+||Note: Me|                                                            |        :|
+||# For an|  Style sheet:                                              |        :|
+||  * chea|                (for paper; empty: that of the theme)       |        :|
+||  * quic|                                                            |        :|
+||--------|  [X] Slides appear step by step                            |--------:|
+||  * loud|                                                            |        :|
+||# Figure|                  <   OK   >    < Cancel >                  |        :|
+||Region ||                                                            |        :|
+||North  |+------------------------------------------------------------+        :|
+||South  |95     |2100                                                          :|
+||# What they say                                                               :|
+||    Best pump ever.                                                           v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                             Slide   1/6    Title       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
+|c..ddddddddddddd................................................................|
+|c...............................................................................|
+|c..dddddddddddd................................................................c|
+|c........cccccccccccccccccccccccccddddddddddddccccccccccccccccccccccccc........c|
+|c........c............................................................c........c|
+|c........c..d.............aaaaaeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c........c|
+|c........c............................................................c........c|
+|c........c...d............ffffffffffffffff............................c........c|
+|c........c............................................................c........c|
+|c..ddddddc....d...........ffffffffffffffffffffffff....................c........c|
+|c........c............................................................c........c|
+|c........c............................................................c........c|
+|cccccccccc......d.....................................................cccccccccc|
+|c........c............................................................c........c|
+|c..ddddddc..................dddddddddd................................c........c|
+|cdddddddcc............................................................c........c|
+|c.......ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc........c|
+|c.......c.......c..............................................................c|
+|c..ddddddddddddd...............................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

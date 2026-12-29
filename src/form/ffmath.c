@@ -92,6 +92,10 @@ int ff_math(FmCall *c)
     fx_from(&x, &a);
     if (c->argc > 1)
         fx_from(&y, &b);
+    if (what >= M_EXP && what <= M_ATAN2)
+        fm_charge(c->eval, (u16)(fm_wide ? 4 : 100));
+    else if (what == M_SQRT && !fm_unit)
+        fm_charge(c->eval, 40);
     switch (what) {
     case M_ABS:
         a.hi &= 0x7FFFFFFFUL;

@@ -52,11 +52,16 @@ int fm_card_func(int what, FmNum *r, const FmNum *a)
     case M_EXP: f = FM_EXP; break;
     case M_LN: f = FM_LN; break;
     case M_LOG10: f = FM_LOG10; break;
+    case M_ASIN: f = FM_ASIN; break;
+    case M_ACOS: f = FM_ACOS; break;
     default: return FM_NOCARD;
     }
     if (f == FM_LN || f == FM_LOG10) {
         if (a->hi == 0 || a->hi >> 31)
             return FM_NOCARD;           /* the usual way finds the error */
+    } else if (f == FM_ASIN || f == FM_ACOS) {
+        if (EXPO(a->hi) >= 1023)        /* 1 has its place there, too */
+            return FM_NOCARD;
     } else if (f <= FM_TAN && EXPO(a->hi) >= 1023 + 27) {
         return FM_NOCARD;
     }
@@ -72,7 +77,7 @@ int fm_card_power(FmNum *r, const FmNum *x, const FmNum *y)
         return FM_NOCARD;
     /* what fx_pow does by multiplication is exact where it can be */
     if (fm_to_i32(y, &v) == FM_EXACT && v < 65536L && v > -65536L &&
-        ((v <= 256 && v >= -256) || ((x->hi & 0xFFFFFUL) == 0 && x->lo == 0)))
+        ((v <= FM_POWI && v >= -FM_POWI) || ((x->hi & 0xFFFFFUL) == 0 && x->lo == 0)))
         return FM_NOCARD;
     fm_unit->power(r, x, y);
     return fm_unit_result(r);

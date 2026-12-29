@@ -178,7 +178,7 @@ int fm_round_quick(const FmNum *a, i16 p, u32 *whole)
 
 void fm_dec_set(FmDec *d, u8 neg, u32 v, i16 p)
 {
-    d->n = (u8)gus_utoa(v, d->d);
+    d->n = (u8)fm_utext(v, d->d);
     d->neg = (u8)(v ? neg : 0);
     d->e = (i16)(v ? d->n - 1 - p : 0);
 }
@@ -747,12 +747,28 @@ u16 fm_general(const FmNum *a, u16 width, char *buf)
     return (u16)(n <= (i16)width ? n : 0);
 }
 
+/* 2^30 / 10^p, the high words, and 10^p. */
+static const u32 card_max[10] = {
+    0x41D00000UL, 0x41999999UL, 0x41647AE1UL, 0x4130624DUL, 0x40FA36E2UL,
+    0x40C4F8B5UL, 0x4090C6F7UL, 0x405AD7F2UL, 0x4025798EUL, 0x3FF12E0BUL
+};
+static const u32 powers[10] = {
+    1UL, 10UL, 100UL, 1000UL, 10000UL, 100000UL, 1000000UL, 10000000UL,
+    100000000UL, 1000000000UL
+};
+
 int fm_round_dec(FmNum *r, const FmNum *a, i16 places, int mode)
 {
     FmDec d;
     FmNum k;
     u32 v;
 
+    if (mode == 0 && fm_unit && fm_unit->round && places >= 0 &&
+        places <= 9 && (a->hi & 0x7FFFFFFFUL) < card_max[places] &&
+        fm_unit->round(r, a, powers[places]))
+        return 0;
+    if (mode == 0 && fm_round_short(r, a, places))
+        return 0;
     if (mode == 0 && fm_round_quick(a, places, &v)) {
         k.hi = a->hi & 0x80000000UL;
         fm_from_i32(r, k.hi ? -(i32)v : (i32)v);

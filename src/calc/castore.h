@@ -42,6 +42,8 @@ typedef struct CaStore {
     u16 last;                   /* the block of the last look-up */
     u16 hit;                    /* and the entry in it: a guess, any number */
     u16 step;                   /* from the one before: going down a column */
+    MemH h;                     /* block `last`, for the keys lo..hi-1; */
+    u32 lo, hi;                 /* hi == 0: not known */
     u32 cells;                  /* in all */
     u32 formulas;               /* cells with CE_CODE */
 } CaStore;
@@ -54,6 +56,10 @@ void ca_st_free(CaStore *s);    /* and it is empty again */
 int ca_st_read(CaStore *s, u16 row, u16 col, CaCell *c);
 /* The same without the code (clen is right, code is NULL). */
 int ca_st_value(CaStore *s, u16 row, u16 col, CaCell *c);
+/* FmHost.get: the value alone, and the state is returned. FmHost.code: copies
+ * the byte code into buf and returns its length, or 0. */
+int ca_st_get(CaStore *s, u16 row, u16 col, FmVal *v);
+u16 ca_st_formula(CaStore *s, u16 row, u16 col, u8 *buf);
 /* Makes the cell what *c says; one that has neither value, formula nor look
  * is taken away, which always succeeds. GE_NOMEM: nothing has changed. The
  * text and the code may be those of ca_st_read. */
@@ -87,10 +93,14 @@ typedef struct CaWalk {
     u16 di;                     /* the next block */
 } CaWalk;
 void ca_walk_begin(CaWalk *w, CaStore *s);
+/* The same from the first cell at or after a place. */
+void ca_walk_at(CaWalk *w, CaStore *s, u16 row, u16 col);
 int ca_walk(CaWalk *w, u16 *row, u16 *col, CaCell *c);  /* 0: no more */
 void ca_walk_end(CaWalk *w);    /* may be left early */
 
-/* A new value for a cell that has a formula, which is FM_CLEAN then. */
+/* A new value for a cell that has a formula, which is FM_CLEAN then. CA_SAME
+ * if it is the one it had. */
+#define CA_SAME 1
 int ca_st_result(CaStore *s, u16 row, u16 col, const FmVal *v);
 /* Changes the state, or the look; nothing if there is no such cell. */
 void ca_st_state(CaStore *s, u16 row, u16 col, int state);

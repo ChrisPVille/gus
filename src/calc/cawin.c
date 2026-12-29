@@ -156,82 +156,107 @@ static void all_bad(CaWin *w)
     tui_win_invalidate(w->win, 0, 1, 0, 0);
 }
 
-/* Puts the text of a cell into a line. */
-static void put_cell(CaWin *w, CaLine *l, u16 i, const CaCell *c)
+/* The characters from..n-1 of buf into a line, at x. */
+static void put_chars(CaWin *w, CaLine *l, u16 x, const char *buf, u16 n,
+                      u8 bits)
+{
+    u8 *to = l->text + x, *fl = to + w->width, c;
+
+    if (x >= w->width)
+        return;
+    n = (u16)GUS_MIN(n, w->width - x);
+    if (bits)
+        memset(fl, bits, n);
+    while (n--) {
+        c = (u8)*buf++;
+        *to++ = (u8)(c < ' ' ? ' ' : c);
+    }
+}
+
+/* The rest of a text that is longer than its cell, shown column i: it goes on
+ * over empty cells at its right. It is still in win_text. */
+static void put_over(CaWin *w, CaLine *l, u16 i, u16 n, u8 bits)
+{
+    CaSheet *s = sheet_of(w);
+    const u16 from = ca_col_width(s, w->vcol[i]);
+    u16 room = from, k;
+
+    for (k = (u16)(i + 1); k < w->ncols && room < n; k++) {
+        if (w->vcol[k] != w->vcol[k - 1] + 1 || (l->info[k] & CI_FILLED))
+            break;
+        l->info[k] = CI_COVER;
+        room = (u16)(room + ca_col_width(s, w->vcol[k]));
+    }
+    n = GUS_MIN(n, room);
+    if (n > from)
+        put_chars(w, l, (u16)(w->vx[i] + from), ca_room->win_text + from,
+                  (u16)(n - from), bits);
+}
+
+/* Puts the text of a cell into a line. Returns its length if it is longer
+ * than the cell, or 0. */
+static u16 put_cell(CaWin *w, CaLine *l, u16 i, const CaCell *c, u8 *bits)
 {
     char *const buf = ca_room->win_text;
     CaBook *b = w->d->b;
     CaSheet *s = sheet_of(w);
-    const CaLook *look;
-    u8 *to = l->text, *fl = l->text + w->width, bits;
-    u16 x = w->vx[i], wide = ca_col_width(s, w->vcol[i]), n, room, k, col;
+    const u16 wide = ca_col_width(s, w->vcol[i]);
+    u16 x = w->vx[i], n, room;
     int num = c->v.type == FMV_INT || c->v.type == FMV_NUM;
     u8 align;
 
     /* A number has a blank behind it, to stand off from a text. */
     room = (u16)(num && wide > 1 ? wide - 1 : wide);
     n = ca_show(b, s, w->vcol[i], c, room, buf, FM_TEXT_MAX + 1, &align);
-    look = ca_look_get(b, ca_look_at(s, w->vcol[i], c->look));
-    bits = (u8)(look->bits & CL_BOLD ? TUI_TA_BOLD : 0);
-    l->info[i] = CI_FILLED;
-    if (n <= room) {
-        if (align == FM_ALIGN_RIGHT)
-            x = (u16)(x + room - n);
-        else if (align == FM_ALIGN_CENTER)
-            x = (u16)(x + (wide - n) / 2);
-    } else {
+    *bits = (u8)(ca_look_get(b, ca_look_at(s, w->vcol[i], c->look))->bits &
+                 CL_BOLD ? TUI_TA_BOLD : 0);
+    if (n > room) {
         l->info[i] |= CI_WANTS;
-        /* It goes on over empty cells at its right. */
-        for (k = (u16)(i + 1); k < w->ncols && room < n; k++) {
-            col = w->vcol[k];
-            if (col != w->vcol[k - 1] + 1 || (l->info[k] & CI_FILLED))
-                break;
-            l->info[k] = CI_COVER;
-            room = (u16)(room + ca_col_width(s, col));
-        }
-        n = GUS_MIN(n, room);
+        put_chars(w, l, x, buf, GUS_MIN(n, wide), *bits);
+        return n;
     }
-    for (k = 0; k < n && x < w->width; k++, x++) {
-        to[x] = (u8)((u8)buf[k] < ' ' ? ' ' : buf[k]);
-        fl[x] = bits;
-    }
+    if (align == FM_ALIGN_RIGHT)
+        x = (u16)(x + room - n);
+    else if (align == FM_ALIGN_CENTER)
+        x = (u16)(x + (wide - n) / 2);
+    put_chars(w, l, x, buf, n, *bits);
+    return 0;
 }
 
 /* Makes the text of the shown columns i0..i1 of a line. */
 static void make_line(CaWin *w, CaLine *l, u16 row, u16 i0, u16 i1)
 {
     CaSheet *s = sheet_of(w);
-    FmRange r;
-    FmCell at;
+    CaWalk walk;
     CaCell c;
     u16 i = i0, x = w->vx[i0], n = (u16)(w->vx[i1 + 1] - x);
-    u8 flags;
+    u16 over = 0, was = 0, r, col;      /* a longer text, in column `was` */
+    u8 bits = 0;
 
     memset(l->text + x, ' ', n);
     memset(l->text + w->width + x, 0, n);
     memset(l->info + i0, 0, (u16)(i1 - i0 + 1));
     if (s == NULL || s->st.cells == 0)
         return;
-    ca_range_set(&r, w->sheet, row, w->vcol[i0], row, w->vcol[i1]);
-    at.sheet = w->sheet;
-    at.row = row;
-    at.col = r.c0;
-    while (ca_st_next(&s->st, &r, &at, CA_FILLED, &flags)) {
-        while (i <= i1 && w->vcol[i] < at.col)
+    ca_walk_at(&walk, &s->st, row, w->vcol[i0]);
+    while (ca_walk(&walk, &r, &col, &c) && r == row) {
+        while (i <= i1 && w->vcol[i] < col)
             i++;
         if (i > i1)
             break;
-        if (w->vcol[i] == at.col)
-            l->info[i] = CI_FILLED;
-        if (at.col == FM_COLS - 1)
-            break;
-        at.col++;
+        if (w->vcol[i] != col ||
+            (c.v.type == FMV_EMPTY && !(c.flags & CE_CODE)))
+            continue;
+        l->info[i] = CI_FILLED;
+        if (over)
+            put_over(w, l, was, over, bits);
+        c.code = NULL;
+        over = put_cell(w, l, i, &c, &bits);
+        was = i;
     }
-    for (i = i0; i <= i1; i++)
-        if (l->info[i] & CI_FILLED) {
-            (void)ca_st_value(&s->st, row, w->vcol[i], &c);
-            put_cell(w, l, i, &c);
-        }
+    ca_walk_end(&walk);
+    if (over)
+        put_over(w, l, was, over, bits);
 }
 
 static void renew(CaWin *w, u16 i)
@@ -361,15 +386,19 @@ static void paint_line(CaWin *w, u16 i, int x0, int x1, const FmRange *sel,
     const u16 row = row_at(w, i);
     const int y = CA_HEAD + i;
     CaLine *l = w->line[i];
-    char no[CA_LABEL + 2];
+    char no[CA_LABEL + 1], num[6];
+    int n;
     u16 a = (u16)GUS_MAX(x0, CA_LABEL), b = (u16)GUS_MIN(x1, w->width);
 
     if (l->bad || l->d0 <= l->d1)
         renew(w, i);
     if (x0 < CA_LABEL) {
-        gus_fmt(no, sizeof no, "%5u ", (unsigned)row + 1U);
-        if (row >= FM_ROWS)
-            memset(no, ' ', CA_LABEL);
+        memset(no, ' ', CA_LABEL);
+        no[CA_LABEL] = 0;
+        if (row < FM_ROWS) {
+            n = fm_utext((u32)row + 1, num);
+            memcpy(no + CA_LABEL - 1 - n, num, (u16)n);
+        }
         tw_puts(w->win, 0, y, no, tui_attr(TR_STATUS));
     }
     if (row < sel->r0 || row > sel->r1 || s1 <= a || s0 >= b || s0 >= s1) {
@@ -868,14 +897,15 @@ void ca_status_due(const CaDoc *d)
 /* Of fixed width, so that a change repaints few cells. */
 static void show_status(CaWin *w)
 {
-    const CaDoc *d = w->d;
+    CaDoc *d = w->d;
     const CaSheet *s = sheet_of(w);
     char buf[50], name[13];
 
+    d->stale_shown = (u8)(!d->busy && ca_calc_pending(d->b));
     gus_strlcpy(name, s->name, sizeof name);
     gus_fmt(buf, sizeof buf, "%-12s %-6s %-5s%c", name,
             tui_str(d->busy ? STR_CA_CALC
-                    : ca_calc_pending(d->b) ? STR_CA_STALE
+                    : d->stale_shown ? STR_CA_STALE
                     : d->b->manual ? STR_CA_MANUAL : STR_CA_NOTHING),
             tui_str((u16)(w->mode == CM_READY && w->extend ? STR_CA_EXT
                           : doc_read_only(d->doc) ? STR_CA_RO

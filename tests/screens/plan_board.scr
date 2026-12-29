@@ -1,0 +1,65 @@
+gus-screen 1
+size 80 25
+cursor off
+text
+|  File  Edit  Task  View  Chart  Tools  Window  Help                            |
+|==================================== d.grf ==================================v==|
+|All tasks, also those done                1 List 2 Outline 3 Board 4 Chart     ^|
+|To do (6)          |Doing (1)          |Waiting (1)        |Done (1)           :|
+|! Call Ada    12-29|! Paint the f 01-08|Send the repo 12-22|Buy paint     12-28:|
+|Weekly meetin 12-30|                   |                   |                   :|
+|Sand the boar 12-31|                   |                   |                   :|
+|Pay the rent  12-31|                   |                   |                   :|
+|Apply two coa 01-05|                   |                   |                   :|
+|Read a book        |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|                   |                   |                   |                   :|
+|Call Ada: 2026-12-29, Office                                                   v|
+| Ins New  Enter Edit  Space Done  1-4 View  Ctrl+F Find           9 of 9  saved |
+attr
+|aabaaaaabaaaaabaaaaabaaaaabaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddeeeeeeedddddddddddddf|
+|ggggggggggggggggggghggggggggggggggggggghggggggggggggggggggghgggggggggggggggggggf|
+|eeeeeeeeeeeeeeeeeeehdddddddddddddddddddhggggggggggggggggggghiiiiiiiiiiiiiiiiiiif|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
+|iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiif|
+|abbbaaaaaabbbbbaaaaaaabbbbbaaaaaaababaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=1f sg
+d mono=00 color=17
+e mono=04 color=71
+f mono=00 color=17 sg
+g mono=01 color=1e
+h mono=00 color=13 sg
+i mono=00 color=13

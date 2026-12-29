@@ -154,6 +154,7 @@ void gss_free(GssSheet *s)
         return;
     while (s->nuser > 0)
         mem_pfree(s->user[--s->nuser]);
+    mem_pfree(s->base);
     mem_pfree(s);
 }
 
