@@ -83,3 +83,9 @@ Tracked here until they are fixed or become a risk-register entry.
   the text core.
 - wrwin.c includes gss_int.h: add a style enumeration to gusstyle.h.
 - About 7% of page-break slices exceed 20 ms (worst 2.2 M cycles).
+- Formula core: 80 KB of code; when Calc links it into GUS.EXE only
+  fmeval, fmnum, fmcalc (17 KB) and small hot parts may be resident: add
+  the rest to mk/ovl.mk. Recalculating 1,000 IF+ROUND formulas takes 5.3 s
+  (budget 3 s). Compiling a formula costs 61-140 K cycles: Calc must not
+  re-parse on load (store byte code or compile in idle). Cache fm_format
+  results. FPU driver for fm_arith_set not written.
