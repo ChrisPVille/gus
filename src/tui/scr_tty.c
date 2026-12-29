@@ -160,23 +160,43 @@ static void outs(const char *s)
         out((u8)*s++);
 }
 
-static void out_num(u16 v)
+/* Where the next n bytes go. Sequences are written there in one go, since a
+ * call of out() for each of their bytes takes longer than all the rest;
+ * done() takes them, up to o. */
+static u8 *room(u16 n)
+{
+    if (outn + n > sizeof outb)
+        tty_flush();
+    return outb + outn;
+}
+
+static void done(const u8 *o)
+{
+    outn = (u16)(o - outb);
+}
+
+/* Writes a number of up to 3 digits at o; returns the place behind it. */
+static u8 *put_num(u8 *o, u16 v)
 {
     if (v >= 100)
-        out((u8)('0' + v / 100));
+        *o++ = (u8)('0' + v / 100);
     if (v >= 10)
-        out((u8)('0' + v / 10 % 10));
-    out((u8)('0' + v % 10));
+        *o++ = (u8)('0' + v / 10 % 10);
+    *o++ = (u8)('0' + v % 10);
+    return o;
 }
 
 /* CSI n final, leaving out n = 1. */
 static void out_csi(int n, u8 final)
 {
-    out(ESC);
-    out('[');
+    u8 *o = room(8);
+
+    *o++ = ESC;
+    *o++ = '[';
     if (n != 1)
-        out_num((u16)n);
-    out(final);
+        o = put_num(o, (u16)n);
+    *o++ = final;
+    done(o);
 }
 
 static int csi_len(int n)
@@ -242,6 +262,7 @@ static int move_relative(int x, int y, int limit)
 static void move_to(int x, int y)
 {
     int cost;
+    u8 *o;
 
     if (cx == x && cy == y)
         return;
@@ -249,15 +270,17 @@ static void move_to(int x, int y)
     cost = x ? csi_len(x + 1) + 1 + (y ? csi_len(y + 1) - 3 : 0)
              : csi_len(y + 1);
     if (cx < 0 || linear || !move_relative(x, y, cost)) {
-        out(ESC);
-        out('[');
+        o = room(12);
+        *o++ = ESC;
+        *o++ = '[';
         if (y)
-            out_num((u16)(y + 1));
+            o = put_num(o, (u16)(y + 1));
         if (x) {
-            out(';');
-            out_num((u16)(x + 1));
+            *o++ = ';';
+            o = put_num(o, (u16)(x + 1));
         }
-        out('H');
+        *o++ = 'H';
+        done(o);
     }
     cx = x;
     cy = y;
@@ -327,6 +350,7 @@ static void set_rendition(u8 flags, u8 color)
     u8 b[32];
     struct Sgr *g;
     const u8 *s;
+    u8 *o;
     int n, m;
 
     if (flags == cur_flags && color == cur_color)
@@ -347,8 +371,10 @@ static void set_rendition(u8 flags, u8 color)
         g->flags = flags;
         g->color = color;
     }
+    o = room(sizeof g->seq);
     for (s = g->seq, n = g->len; n > 0; n--)
-        out(*s++);
+        *o++ = *s++;
+    done(o);
     cur_flags = flags;
     cur_color = color;
 }
@@ -519,6 +545,7 @@ static void tty_scroll(int top, int bot, int n, ScrAttr fill)
     int count = n > 0 ? n : -n;
     int last = scr_rows() - 1;
     int region = top > 0 || bot < last;
+    u8 *o;
 
     (void)fill;
     set_erase();
@@ -528,13 +555,15 @@ static void tty_scroll(int top, int bot, int n, ScrAttr fill)
         return;
     }
     if (region) {
-        out(ESC);
-        out('[');
+        o = room(12);
+        *o++ = ESC;
+        *o++ = '[';
         if (top > 0)
-            out_num((u16)(top + 1));
-        out(';');
-        out_num((u16)(bot + 1));
-        out('r');
+            o = put_num(o, (u16)(top + 1));
+        *o++ = ';';
+        o = put_num(o, (u16)(bot + 1));
+        *o++ = 'r';
+        done(o);
         cx = cy = 0;            /* setting the margins homes the cursor */
     }
     if (n > 0) {

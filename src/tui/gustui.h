@@ -32,7 +32,7 @@ enum {
     TR_STATUS, TR_STATUS_KEY, TR_STATUS_MSG,
     TR_SCROLL, TR_SCROLL_THUMB, TR_SHADOW,
     TR_HELP, TR_HELP_LINK, TR_HELP_LINK_SEL, TR_HEADING,
-    TR_ERROR, TR_PRESENCE, TR_TEXT_NOTE,
+    TR_ERROR, TR_PRESENCE, TR_TEXT_NOTE, TR_TEXT_INS, TR_TEXT_DEL,
     TR_COUNT
 };
 
@@ -48,6 +48,8 @@ ScrAttr tui_attr(int role);
 #define TUI_TA_SEL 0x20         /* inside the selection */
 #define TUI_TA_MARK 0x40        /* spelling or search mark */
 #define TUI_TA_NOTE 0x80        /* text with a comment; a mark goes before */
+#define TUI_TA_INS 0x100        /* text whose insertion is suggested, */
+#define TUI_TA_DEL 0x200        /* or whose deletion is */
 ScrAttr tui_text_attr(int flags);
 /* Built-in themes: "mono" (default on tier 0), "blue" (default with
  * colour), "dark", "plain" (no shadows, for 19,200 baud). */

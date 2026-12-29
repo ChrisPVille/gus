@@ -349,6 +349,16 @@ static int change(const Args *a, Doc *d)
     return rc;
 }
 
+/* Whether a path is that of the user's own plan. */
+static int own(const char *path)
+{
+    char mine[GUS_PATH_MAX], abs[GUS_PATH_MAX];
+
+    return pl_own_path(mine, sizeof mine) == GE_OK &&
+        os_path_abs(abs, sizeof abs, path) == GE_OK &&
+        (os_names_83() ? gus_stricmp(mine, abs) : strcmp(mine, abs)) == 0;
+}
+
 int pl_batch(int argc, char **argv)
 {
     char path[GUS_PATH_MAX];
@@ -378,8 +388,11 @@ int pl_batch(int argc, char **argv)
         return complain(STR_PL_B_OPEN, path, rc);
     if (writes) {
         rc = change(&a, d);
-        if (rc == GE_OK && doc_modified(d))
+        if (rc == GE_OK && doc_modified(d)) {
             rc = doc_save(d);
+            if (rc == GE_OK && own(path))
+                pl_watch_tell(rec_of(d));
+        }
         if (rc != GE_OK)
             doc_discard(d);
         else

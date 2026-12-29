@@ -1,6 +1,7 @@
 /* caedit.c -- making changes to a workbook: from what the user wants to
  * operations. */
 #include "ca_int.h"
+#include "ca_chart.h"
 #include "caop.h"
 
 #define code_buf (ca_room->edit_code)
@@ -608,6 +609,7 @@ void ca_shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
     ca_flush(e);
     adjust_names(e, &a);
     adjust_props(e, &a);
+    ca_charts_adjust(e, &a);
 }
 
 void ca_permute(CaEdit *e, const FmRange *r, const u16 *perm, u16 n)
@@ -725,6 +727,7 @@ void ca_move(CaEdit *e, const FmRange *from, const FmCell *to)
     if (!e->rc && same) {
         adjust_all(e, &a, NULL, from, &dest);
         adjust_names(e, &a);
+        ca_charts_adjust(e, &a);
     }
     start(from, &at);
     while (!e->rc && next(e->b, from, &at, CA_ANY, &flags)) {

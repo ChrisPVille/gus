@@ -1,8 +1,17 @@
 /* t_desk_files.c -- the file manager with its operations (DK-3). */
 #include "gus.h"
 #include "gtest.h"
+#include "gusedit.h"
+#include "doc_int.h"
 #include "t_desk.h"
 #include "t_lockhelp.h"
+
+static u32 td_size(const char *path)
+{
+    OsStat st;
+
+    return os_stat(path, &st) == GE_OK ? st.size : 0;
+}
 
 /* Opens the file manager on work/, with other/ on the right. */
 static void begin(void)
@@ -145,6 +154,67 @@ static void test_journal(void)
     CHECK(!td_exists(side));
     os_rename("other/beta.toy", "work/beta.toy");
     os_remove(there);
+    td_end();
+}
+
+static void see_unfinished(void)
+{
+    CHECK(sees("the machine stopped after it was saved"));
+}
+
+/* A document that was saved, but whose file is still being written: Desk
+ * copies what was saved, or says why it cannot. */
+static void test_unfinished(void)
+{
+    static const Step refused[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_unfinished }, { SK_ENTER, 0, 0 }
+    };
+    char path[GUS_PATH_MAX], side[GUS_PATH_MAX];
+    u8 op[40];
+    Doc *d;
+    int i;
+
+    td_mem();
+    gus_strlcpy(path, td_abs("work/aa.gw"), sizeof path);
+    for (i = 0; i < 2; i++) {
+        CHECK_EQ(doc_open(&d, &ed_doctype_write, path, DOC_CREATE, NULL),
+                 GE_OK);
+        CHECK_EQ(doc_apply(d, op, tx_op_insert(op, sizeof op, 0,
+                           (const u8 *)"first ", 6, 0), 0), GE_OK);
+        CHECK_EQ(doc_save(d), GE_OK);
+        CHECK_EQ(doc_apply(d, op, tx_op_insert(op, sizeof op, 0,
+                           (const u8 *)"then ", 5, 0), 0), GE_OK);
+        CHECK_EQ(doc_save_begin(d), GE_OK);
+        CHECK(doc_saving(d));
+        td_cmd(CMD_DESK_FILES, NULL);
+        td_cmd(CMD_FILES_OTHER, NULL);
+        td_cmd(CMD_FILES_GOTO, td_abs("other"));
+        td_cmd(CMD_FILES_OTHER, NULL);
+        td_cmd(CMD_FILES_GOTO, td_abs("work"));
+        pick(3);
+        if (i == 0) {
+            ASKING(enter, td_cmd(CMD_FILES_COPY, NULL));
+            CHECK(!doc_saving(d));
+            CHECK(td_exists("other/aa.gw"));
+            CHECK(td_size("other/aa.gw") == td_size("work/aa.gw"));
+            os_remove("other/aa.gw");
+            doc_close(d);
+            os_remove(path);
+            os_path_sidecar(side, sizeof side, path, 'j');
+            os_remove(side);
+        } else {
+            doc_abandon(d);             /* the machine stops */
+            ASKING(refused, td_cmd(CMD_FILES_COPY, NULL));
+            CHECK(!td_exists("other/aa.gw"));
+            CHECK_EQ(doc_open(&d, &ed_doctype_write, path, 0, NULL), GE_OK);
+            doc_close(d);               /* which completes it */
+            ASKING(enter, td_cmd(CMD_FILES_COPY, NULL));
+            CHECK(td_exists("other/aa.gw"));
+            os_remove("other/aa.gw");
+            os_remove(path);
+            os_remove(side);
+        }
+    }
     td_end();
 }
 
@@ -301,6 +371,7 @@ int main(int argc, char **argv)
     GT_RUN(test_navigate);
     GT_RUN(test_copy_move);
     GT_RUN(test_journal);
+    GT_RUN(test_unfinished);
     GT_RUN(test_in_use);
     GT_RUN(test_change);
     GT_RUN(test_tree);

@@ -97,7 +97,7 @@ static int r_end_doc(PrOut *o, u16 pages)
 }
 
 static const PrDriver rec_drv = {
-    "rec", 0, r_doc, r_page, r_text, r_rule, r_end, r_end_doc
+    "rec", 0, r_doc, r_page, r_text, r_rule, r_end, r_end_doc, NULL
 };
 
 /* Prints and counts; returns the pages. */
@@ -163,6 +163,9 @@ static void test_pages(void)
     CHECK_EQ(rec.page_of, 6);
     CHECK_EQ(rec.titles, 1);
     CHECK_EQ(rec.rules, 0);
+    /* without title rows none is printed twice */
+    (void)pages_of(w->d->b, NULL, "1001");
+    CHECK_EQ(rec.count_of, 1);
     (void)pages_of(w->d->b, NULL, "row149");
     CHECK_EQ(rec.page_of, 3);
     CHECK_EQ(rec.count_of, 1);

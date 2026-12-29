@@ -13,6 +13,8 @@ extern const GusModule view_module;
 /* ---- sections of the home window ---- */
 #define DESK_HOME_TODAY 0       /* events of the day (Cal) */
 #define DESK_HOME_TASKS 1       /* tasks due (Plan) */
+/* These two are filled from what Cal and Plan gave to app_agenda_set(), so
+ * that they are there before those are used; a provider takes their place. */
 #define DESK_HOME_MAIL 2        /* unread mail (Post) */
 #define DESK_HOME_SLOTS 3
 
@@ -27,7 +29,7 @@ typedef struct DeskHomeProvider {
 
 /* Fills a section from now on (NULL: empties it). *p is not copied. */
 void desk_home_provider(int slot, const DeskHomeProvider *p);
-/* What a provider or the recent list returns has changed. */
+/* What a provider, the agenda or the recent list returns has changed. */
 void desk_home_changed(void);
 
 /* Opens a file read-only in a viewer window (DK-4), whatever its type. */

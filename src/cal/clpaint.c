@@ -22,6 +22,15 @@ int cl_shown(const ClWin *w)
     return n;
 }
 
+int cl_files(const ClWin *w)
+{
+    int n = w->ncal;
+
+    while (n > 0 && w->cal[n - 1]->link)
+        n--;
+    return n;
+}
+
 int cl_weeks(const ClWin *w)
 {
     return GUS_MAX(w->g.days / 7, 1);
@@ -153,7 +162,7 @@ static void paint_head(const ClWin *w)
     if (w->day == w->today && w->view == CL_DAY)
         gus_strlcat(buf, tui_str(STR_CL_TODAY), sizeof buf);
     put(w, 0, 0, width, buf, attr);
-    s = w->g.busy ? tui_str(STR_CL_BUSY) : w->g.full ? tui_str(STR_CL_FULL)
+    s = w->g.busy || w->fill < tui_win_height(w->win) ? tui_str(STR_CL_BUSY) : w->g.full ? tui_str(STR_CL_FULL)
         : cl_shown(w) < w->ncal ? tui_str(STR_CL_HIDDEN) : "";
     d = (int)strlen(s);
     if (d > 0 && d + 1 < width - (int)strlen(buf))
@@ -178,6 +187,11 @@ static void month_line(const ClWin *w, int y)
                 tui_attr(TR_TEXT));
         return;
     }
+    if (line > 0 && (w->g.busy || y >= (int)w->fill)) {
+        tw_fill(w->win, 0, y, tui_win_width(w->win), 1, ' ',
+                tui_attr(TR_TEXT));
+        return;
+    }
     tw_dirty_cols(w->win, &from, &to);
     gus_civil_from_days(w->day, &yy, &month, &day);
     gus_civil_from_days(w->g.first + off, &yy, &m, &day);
@@ -193,16 +207,22 @@ static void month_line(const ClWin *w, int y)
         a = tui_attr(m == month ? TR_TEXT : TR_TEXT_DIM);
         if (line > 0) {
             buf[0] = 0;
-            i = w->g.busy ? (u16)CL_NONE : cl_day_item(&w->g, off, line - 1);
+            i = cl_day_item(&w->g, off, line - 1);
             if (i != CL_NONE)
-                short_text(w, &w->g.item[i], buf, sizeof buf);
+                short_text(w, &w->g.item[i], buf,
+                           (u16)GUS_MIN(cw, (int)sizeof buf));
             put(w, x, y, cw - 1, buf, a);
         } else {
-            n = gus_fmt(buf, sizeof buf, "%2d%s", day,
-                        d == w->today ? "*" : "");
-            i = w->g.busy ? (u16)0 : cl_day_count(&w->g, off);
+            buf[0] = (char)(day < 10 ? ' ' : '0' + (u16)day / 10U);
+            buf[1] = (char)('0' + (u16)day % 10U);
+            buf[2] = (char)(d == w->today ? '*' : 0);
+            buf[3] = 0;
+            n = d == w->today ? 3 : 2;
+            i = w->g.busy || y >= (int)w->fill ? (u16)0
+                : cl_day_count(&w->g, off);
             if ((int)i > ch - 1) {
-                gus_fmt(more, sizeof more, "+%u", (unsigned)(i - (ch - 1)));
+                more[0] = '+';
+                gus_utoa((u32)(i - (ch - 1)), more + 1);
                 while (n + (int)strlen(more) < cw - 1 && n < 30)
                     buf[n++] = ' ';
                 gus_strlcpy(buf + n, more, (u16)(sizeof buf - n));
@@ -272,7 +292,7 @@ static void week_day(const ClWin *w, int off, int y0, int y1)
             continue;
         }
         k = top + line - 1;
-        if (k >= n) {
+        if (k >= n || y + line >= (int)w->fill) {
             put(w, x, y + line, cw, "", a);
             continue;
         }
@@ -387,8 +407,12 @@ static void paint_rows(const ClWin *w, int y0, int y1)
     width = right ? right - 2 : tui_win_width(w->win);
     tw_dirty_cols(w->win, &x0, &x1);
     if (x0 < width)
-        for (y = GUS_MAX(y0, CL_HEAD); y < y1; y++)
-            row_line(w, (int)w->top + y - CL_HEAD, y, width);
+        for (y = GUS_MAX(y0, CL_HEAD); y < y1; y++) {
+            if (y < (int)w->fill || w->nrows == 0)
+                row_line(w, (int)w->top + y - CL_HEAD, y, width);
+            else
+                put(w, 0, y, width, "", tui_attr(TR_TEXT));
+        }
     if (right == 0 || x1 <= width || y1 <= CL_HEAD)
         return;
     y = tui_win_height(w->win) - CL_HEAD;

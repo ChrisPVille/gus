@@ -12,6 +12,7 @@
 #define VALUE REC_TEXT_MAX      /* longest value read */
 #define LINE_BYTES (VALUE + 128U)
 #define FOLD_AT 75              /* bytes of a line written */
+#define LEVELS 100
 #define LINKS_MAX 5000U         /* dependencies in a file */
 
 typedef struct Link {           /* a task comes after another */
@@ -30,15 +31,19 @@ typedef struct In {
     IoRd *r;
     Doc *d;
     PlMap m;
-    RecDraft *draft;
-    char *line;                 /* a line put together */
+    RecDraft *draft;            /* used for one task after the other */
+    RecBulk *bulk;              /* tasks that are to be added */
+    char *line;                 /* the line, in the buffer of the file or in */
+    char *room;                 /* this one, where it is put together */
     char *val;                  /* a value, decoded */
     char *note;                 /* the notes so far */
     u8 cut;                     /* the line did not fit */
     char name[PL_NAME];         /* of the calendar */
     MemH uid, parent;           /* u32 each, by number in the file */
     MemH link;                  /* Link */
-    u16 n, room, links, link_room;
+    u16 n, most, links, link_room;
+    u32 chain[LEVELS];          /* UIDs of the last task and those above it */
+    u8 deep;                    /* so many */
     u32 first;                  /* id of task 0 */
     i32 last;                   /* position before it */
     Todo t;
@@ -46,7 +51,7 @@ typedef struct In {
 
 /* ================= lines and values ================= */
 
-/* Adds the next line of the file to in->line from n on. Returns the new
+/* Adds the next line of the file to in->room from n on. Returns the new
  * length, or -1 at the end of the file. */
 static i16 add_line(In *in, u16 n)
 {
@@ -58,33 +63,57 @@ static i16 add_line(In *in, u16 n)
         if (c == '\r' || c == 0)
             continue;
         if (n < LINE_BYTES - 1)
-            in->line[n++] = (char)c;
+            in->room[n++] = (char)c;
         else
             in->cut = 1;
     }
-    in->line[n] = 0;
+    in->room[n] = 0;
     return (i16)n;
+}
+
+/* The next property if it is one line, all of it in the buffer of the file,
+ * and stays there: 0 if not. */
+static int line_at_once(In *in)
+{
+    IoRd *r = in->r;
+    char *p, *end, *stop;
+    u16 left = (u16)(r->len - r->pos);
+
+    if (r->buf == NULL || left < 2)
+        return 0;
+    p = (char *)r->buf + r->pos;
+    stop = p + GUS_MIN(left - 1U, LINE_BYTES - 1U);
+    for (end = p; end < stop && *end != '\n' && *end != 0; end++)
+        ;
+    if (end == stop || *end == 0 || end[1] == ' ' || end[1] == '\t')
+        return 0;
+    r->pos = (u16)(r->pos + (end - p) + 1);
+    if (end > p && end[-1] == '\r')
+        end--;
+    *end = 0;
+    in->line = p;
+    return 1;
 }
 
 /* Reads a property with its continuation lines. Returns 0 at the end. */
 static int next_prop(In *in)
 {
-    i16 n;
+    i16 n, more;
     int c;
 
     in->cut = 0;
+    if (line_at_once(in))
+        return 1;
+    in->line = in->room;
     n = add_line(in, 0);
-    if (n < 0)
-        return 0;
-    for (;;) {
-        c = io_peek(in->r);
-        if (c != ' ' && c != '\t')
-            return 1;
+    while (n >= 0 && ((c = io_peek(in->r)) == ' ' || c == '\t')) {
         (void)io_getc(in->r);
-        n = add_line(in, (u16)n);
-        if (n < 0)
-            return 1;
+        more = add_line(in, (u16)n);
+        if (more < 0)
+            break;
+        n = more;
     }
+    return n >= 0;
 }
 
 /* UTF-8 to Latin-1 in place. Bytes that are no UTF-8 are taken for Latin-1;
@@ -94,6 +123,9 @@ static void from_utf8(char *s)
     u8 *p = (u8 *)s, *q = p;
     int more, i;
 
+    while (*p && *p < 0x80)             /* as mostly */
+        p++;
+    q = p;
     while (*p) {
         more = *p >= 0xF0 ? 3 : *p >= 0xE0 ? 2 : *p >= 0xC2 ? 1 : 0;
         for (i = 1; i <= more; i++)
@@ -233,9 +265,17 @@ static int add_tags(In *in, const char *s)
     return put(in, PF_TAGS, all);
 }
 
-static int is(const char *name, const char *want)
+/* Whether a name is this one, in any case; most differ in the first letter. */
+#define is(name, want) \
+    (((u8)(*(name) ^ *(want)) & 0xDF) == 0 && same(name, want))
+
+static int same(const char *s, const char *name)
 {
-    return gus_stricmp(name, want) == 0;
+    /* The names are letters and '-'. */
+    for (; *name; s++, name++)
+        if (((u8)(*s ^ *name) & 0xDF) != 0)
+            return 0;
+    return *s == 0;
 }
 
 static int put_status(In *in, const char *v)
@@ -416,6 +456,18 @@ static int put_rule(In *in, i32 day)
     return rc == GE_OK ? put_num(in, PF_ANCHOR, REC_T_DATE, day) : rc;
 }
 
+/* A position as the file has it: ten digits. */
+static void pos_text(char *buf, i32 pos)
+{
+    char *p = buf + 10;
+
+    gus_utoa((u32)pos, buf);
+    p -= strlen(buf);
+    memmove(p, buf, strlen(buf) + 1);
+    while (p > buf)
+        *--p = '0';
+}
+
 /* What needs more than one property. */
 static int complete(In *in)
 {
@@ -450,9 +502,27 @@ static int complete(In *in)
         rc = put(in, PF_LIST, in->name);
     if (rc == GE_OK)
         rc = put(in, PF_NOTE, in->note);
-    gus_fmt(buf, sizeof buf, "%010ld",
-            (long)(in->last + ((i32)in->n + 1) * PL_STEP));
+    pos_text(buf, in->last + ((i32)in->n + 1) * PL_STEP);
     return rc == GE_OK ? put(in, PF_POS, buf) : rc;
+}
+
+/* The level of the task, if the one it belongs to is the last one read or one
+ * above that, as in files that we wrote: arrange() then has less to do. */
+static int put_level(In *in)
+{
+    u32 parent = ((const u32 *)mem_lock(in->parent))[in->n], uid;
+    int level = 0;
+
+    mem_unlock(in->parent);
+    uid = ((const u32 *)mem_lock(in->uid))[in->n];
+    mem_unlock(in->uid);
+    if (parent != 0)
+        for (level = in->deep; level > 0 && in->chain[level - 1] != parent; )
+            level--;
+    level = GUS_MIN(level, LEVELS - 1);
+    in->chain[level] = uid;
+    in->deep = (u8)(level + 1);
+    return level > 0 ? put_num(in, PF_LEVEL, REC_T_INT, level) : GE_OK;
 }
 
 /* Reads up to END:VTODO and adds the task. */
@@ -467,7 +537,8 @@ static int read_todo(In *in, int flags)
     in->t.start = in->t.due = in->t.remind = in->t.before = PLAN_NO_DATE;
     in->note[0] = 0;
     while (rc == GE_OK && next_prop(in)) {
-        if (gus_strnicmp(in->line, "END:VTODO", 9) == 0)
+        if ((*in->line & 0xDF) == 'E' &&
+            gus_strnicmp(in->line, "END:VTODO", 9) == 0)
             break;
         if (in->cut)
             return GE_TOOBIG;
@@ -485,7 +556,9 @@ static int read_todo(In *in, int flags)
     if (rc == GE_OK)
         rc = complete(in);
     if (rc == GE_OK)
-        rc = rec_draft_commit(in->d, in->draft, flags, &id);
+        rc = put_level(in);
+    if (rc == GE_OK)
+        rc = rec_bulk_add(in->bulk, in->draft, flags, &id);
     if (rc == GE_OK && in->n == 0)
         in->first = id;                 /* the others get the next ones */
     return rc;
@@ -499,12 +572,12 @@ static int grow(In *in)
     u16 bytes;
     int rc;
 
-    if (in->n < in->room)
+    if (in->n < in->most)
         return GE_OK;
-    if (in->room >= REC_MAX)
+    if (in->most >= REC_MAX)
         return GE_TOOBIG;
-    in->room = (u16)GUS_MIN(in->room + 250U, REC_MAX);
-    bytes = (u16)(in->room * 4U);
+    in->most = (u16)GUS_MIN(in->most + 250U, REC_MAX);
+    bytes = (u16)(in->most * 4U);
     rc = mem_resize(in->uid, bytes);
     return rc == GE_OK ? mem_resize(in->parent, bytes) : rc;
 }
@@ -529,6 +602,7 @@ static u16 find_uid(const u32 *uid, const u16 *table, u16 mask, u32 h)
  * same parent. */
 static int arrange(In *in, const u16 *up, const u16 *down, const u16 *next)
 {
+    const RecSet *s = rec_of(in->d);
     u16 at, i, order = 0;
     int level, rc = GE_OK;
     char buf[12];
@@ -538,12 +612,12 @@ static int arrange(In *in, const u16 *up, const u16 *down, const u16 *next)
             continue;
         for (at = i, level = 0; at != REC_NONE && rc == GE_OK; ) {
             if (at != order) {
-                gus_fmt(buf, sizeof buf, "%010ld",
-                        (long)(in->last + ((i32)order + 1) * PL_STEP));
+                pos_text(buf, in->last + ((i32)order + 1) * PL_STEP);
                 rc = rec_set(in->d, in->first + at, in->m.f[PF_POS], buf,
                              DOC_JOIN);
             }
-            if (rc == GE_OK && level > 0)
+            if (rc == GE_OK && level !=
+                pl_level(s, &in->m, pl_find(s, in->first + at)))
                 rc = rec_set_num(in->d, in->first + at, in->m.f[PF_LEVEL],
                                  level, DOC_JOIN);
             order++;
@@ -596,15 +670,17 @@ static int connect(const In *in, const u16 *table, u16 mask)
     char list[120];
     Link l;
     u16 i, k;
-    int rc = GE_OK;
+    int rc = GE_OK, back = 0;
 
     for (i = 0; i < in->links && rc == GE_OK; i++) {
         l = ((const Link *)mem_lock(in->link))[i];
         mem_unlock(in->link);
         k = find_uid((const u32 *)mem_lock(in->uid), table, mask, l.uid);
         mem_unlock(in->uid);
-        if (k == REC_NONE ||
-            pl_depends(s, &in->m, in->first + k, in->first + l.task))
+        /* There is no circle as long as all come after earlier ones. */
+        back |= k != REC_NONE && k >= l.task;
+        if (k == REC_NONE || (back &&
+            pl_depends(s, &in->m, in->first + k, in->first + l.task)))
             continue;
         rec_get(s, pl_find(s, in->first + l.task), in->m.f[PF_AFTER], list,
                 sizeof list);
@@ -661,7 +737,7 @@ static int read_all(In *in, RecStepFn step, void *ctx)
 {
     const char *params;
     char *value;
-    int rc = GE_OK, found = 0;
+    int rc = GE_OK, found = 0, end;
 
     while (rc == GE_OK && next_prop(in)) {
         if (!cut_up(in, &params, &value))
@@ -679,18 +755,23 @@ static int read_all(In *in, RecStepFn step, void *ctx)
         mem_unlock(in->uid);
         ((u32 *)mem_lock(in->parent))[in->n] = 0;
         mem_unlock(in->parent);
-        rc = rec_draft_new(&in->draft, rec_of(in->d), REC_NONE);
-        if (rc == GE_OK)
-            rc = read_todo(in, in->n > 0 ? DOC_JOIN : 0);
+        rec_draft_clear(in->draft);
+        rc = read_todo(in, in->n > 0 ? DOC_JOIN : 0);
         if (rc == GE_OK)
             in->n++;
-        rec_draft_free(in->draft);
-        in->draft = NULL;
         if (rc == GE_OK && step != NULL)
             rc = step(ctx, in->n);
     }
     if (rc == GE_OK)
         rc = io_rd_err(in->r);
+    if (in->n > 0) {
+        end = rec_bulk_flush(in->bulk);
+        rc = rc == GE_OK ? end : rc;
+        /* After an error the last ones may not have been added. */
+        while (in->n > 0 && pl_find(rec_of(in->d), in->first + in->n - 1U) ==
+               REC_NONE)
+            in->n--;
+    }
     return rc == GE_OK && !found ? GE_FORMAT : rc;
 }
 
@@ -705,20 +786,26 @@ int pl_ical_read(Doc *d, IoRd *r, u16 *added, RecStepFn step, void *ctx)
     in->r = r;
     in->d = d;
     pl_map(&in->m, rec_of(d));
-    in->line = (char *)mem_palloc(LINE_BYTES);
+    in->room = (char *)mem_palloc(LINE_BYTES);
     in->val = (char *)mem_palloc(VALUE + 1);
     in->note = (char *)mem_palloc(VALUE + 1);
     in->uid = mem_alloc(4);
     in->parent = mem_alloc(4);
     in->link = mem_alloc(4);
     rc = GE_OK;
-    if (in->line == NULL || in->val == NULL || in->note == NULL ||
+    if (in->room == NULL || in->val == NULL || in->note == NULL ||
         in->uid == 0 || in->parent == 0 || in->link == 0)
         rc = GE_NOMEM;
+    if (rc == GE_OK)
+        rc = rec_draft_new(&in->draft, rec_of(d), REC_NONE);
+    if (rc == GE_OK)
+        rc = rec_bulk_new(&in->bulk, d);
     if (rc == GE_OK) {
         in->last = pl_last_pos(rec_of(d), &in->m);
         rc = in->last > 2000000000L ? GE_TOOBIG : read_all(in, step, ctx);
     }
+    rec_bulk_free(in->bulk);            /* it is 8 KB */
+    rec_draft_free(in->draft);
     *added = in->n;
     if (in->n > 0) {                    /* also what came before an error */
         rc2 = resolve(in);
@@ -729,7 +816,7 @@ int pl_ical_read(Doc *d, IoRd *r, u16 *added, RecStepFn step, void *ctx)
     mem_free(in->uid);
     mem_pfree(in->note);
     mem_pfree(in->val);
-    mem_pfree(in->line);
+    mem_pfree(in->room);
     mem_pfree(in);
     return rc;
 }
@@ -740,36 +827,75 @@ typedef struct Out {
     IoWr *w;
     const RecSet *s;
     PlMap m;
-    u16 col;
-    u32 tag;                    /* of the plan, for UIDs */
+    u8 at[REC_FIELDS];          /* which of our fields a column is */
+    u16 col;                    /* bytes in line */
+    char line[FOLD_AT + 1];
+    char from[24];              /* the end of UIDs: of this plan */
     char stamp[20];             /* now, in UTC */
     char *buf;                  /* REC_TEXT_MAX + 1 bytes */
+    u8 *rec;                    /* REC_SIZE_MAX: the task being written, */
+    const u8 *p[PF_COUNT];      /* and its fields there */
+    u16 n[PF_COUNT];
 } Out;
+
+/* The line goes out; the next one begins with s. */
+static void end_with(Out *o, const char *s)
+{
+    char *p = o->line + o->col;
+
+    p[0] = '\r';
+    p[1] = '\n';
+    io_write(o->w, o->line, (u16)(o->col + 2));
+    for (o->col = 0; *s; s++)
+        o->line[o->col++] = *s;
+}
+
+static void end(Out *o)
+{
+    end_with(o, "");
+}
 
 /* A byte of UTF-8; lines are folded, but not inside a character. */
 static void put_byte(Out *o, int c)
 {
-    if (o->col >= FOLD_AT - 2 && (c & 0xC0) != 0x80) {
-        io_puts(o->w, "\r\n ");
-        o->col = 1;
+    if (o->col >= FOLD_AT - 2 && (c & 0xC0) != 0x80)
+        end_with(o, " ");
+    o->line[o->col++] = (char)c;
+}
+
+/* n bytes that are characters of their own. */
+static void put_run(Out *o, const char *s, u16 n)
+{
+    u16 k;
+
+    while (n > 0) {
+        if (o->col >= FOLD_AT - 2)
+            end_with(o, " ");
+        k = (u16)(FOLD_AT - 2 - o->col);
+        k = GUS_MIN(k, n);
+        memcpy(o->line + o->col, s, k);
+        o->col = (u16)(o->col + k);
+        s += k;
+        n = (u16)(n - k);
     }
-    io_putc(o->w, c);
-    o->col++;
 }
 
-static void begin(Out *o, const char *name)
+static void put_raw(Out *o, const char *s)
 {
-    io_puts(o->w, name);
-    o->col = (u16)strlen(name);
+    put_run(o, s, (u16)strlen(s));
 }
 
-/* NAME:value with what has a meaning in values escaped. commas: they separate
- * values and stay. */
-static void put_text(Out *o, const char *name, const char *s, int commas)
+static void put_line(Out *o, const char *name, const char *value)
 {
-    if (*s == 0)
-        return;
-    begin(o, name);
+    put_raw(o, name);
+    put_raw(o, value);
+    end(o);
+}
+
+/* What has a meaning in values escaped. commas: they separate values and
+ * stay. */
+static void put_text(Out *o, const char *s, int commas)
+{
     for (; *s; s++) {
         if (*s == '\\' || *s == ';' || (*s == ',' && !commas))
             put_byte(o, '\\');
@@ -783,21 +909,66 @@ static void put_text(Out *o, const char *name, const char *s, int commas)
             put_byte(o, *s);
         }
     }
-    io_puts(o->w, "\r\n");
+}
+
+/* Copies a task and finds its fields. */
+static void split(Out *o, RecNo no)
+{
+    const u8 *p, *q, *stop;
+    u16 n;
+    MemH h;
+    int col, f;
+
+    p = rec_lock(o->s, no, &n, &h);
+    memcpy(o->rec, p, n);
+    mem_unlock(h);
+    memset(o->n, 0, sizeof o->n);
+    for (p = o->rec, stop = p + n, col = 0; p < stop && col < REC_FIELDS;
+         col++, p++) {
+        for (q = p; p < stop && *p != '\t'; p++)
+            ;
+        f = o->at[col];
+        if (f < PF_COUNT) {
+            o->p[f] = q;
+            o->n[f] = (u16)(p - q);
+        }
+    }
+}
+
+/* Whether a field can be written as it is stored. */
+static int is_plain(const u8 *p, u16 n, int commas)
+{
+    for (; n > 0; n--, p++)
+        if ((u8)(*p - ' ') >= 0x5F || *p == '\\' || *p == ';' ||
+            (*p == ',' && !commas))
+            return 0;
+    return 1;
 }
 
 static void put_field(Out *o, const char *name, RecNo no, int f, int commas)
 {
-    rec_get(o->s, no, o->m.f[f], o->buf, REC_TEXT_MAX + 1);
-    put_text(o, name, o->buf, commas);
+    if (o->n[f] == 0)
+        return;
+    put_raw(o, name);
+    if (is_plain(o->p[f], o->n[f], commas)) {
+        put_run(o, (const char *)o->p[f], o->n[f]);
+    } else {
+        rec_get(o->s, no, o->m.f[f], o->buf, REC_TEXT_MAX + 1);
+        put_text(o, o->buf, commas);
+    }
+    end(o);
 }
 
 static void put_day(Out *o, const char *name, i32 day)
 {
-    int y, m, d;
+    char buf[12];
 
-    gus_civil_from_days(day, &y, &m, &d);
-    io_printf(o->w, "%s:%04d%02d%02d\r\n", name, y, m, d);
+    gus_date_text(buf, day);
+    put_raw(o, name);
+    put_run(o, buf, 4);                 /* without the '-' */
+    put_run(o, buf + 5, 2);
+    put_raw(o, buf + 8);
+    end(o);
 }
 
 /* 20261229T130500Z */
@@ -812,8 +983,11 @@ static void utc_text(char *buf, u16 size, u32 t)
 
 static void put_uid(Out *o, const char *name, u32 id)
 {
-    io_printf(o->w, "%s:%lu-%lx@plan.gus\r\n", name, (unsigned long)id,
-              (unsigned long)o->tag);
+    char buf[12];
+
+    gus_utoa(id, buf);
+    put_raw(o, name);
+    put_line(o, buf, o->from);
 }
 
 static void write_rule(Out *o, RecNo no, i32 day)
@@ -848,7 +1022,7 @@ static void write_rule(Out *o, RecNo no, i32 day)
             r.months = 1U << 2;
     }
     (void)gus_rep_text(&r, buf, sizeof buf);
-    io_printf(o->w, "RRULE:%s\r\n", buf);
+    put_line(o, "RRULE:", buf);
 }
 
 static void write_status(Out *o, RecNo no)
@@ -857,27 +1031,31 @@ static void write_status(Out *o, RecNo no)
         "NEEDS-ACTION", "IN-PROCESS", "IN-PROCESS", "COMPLETED"
     };
     int k = GUS_MIN(pl_status(o->s, &o->m, no), PL_DONE);
-    i32 day = pl_date(o->s, &o->m, no, PF_DONE);
+    i32 day = k == PL_DONE && o->n[PF_DONE] > 0
+        ? pl_date(o->s, &o->m, no, PF_DONE) : PLAN_NO_DATE;
     char buf[20];
 
-    io_printf(o->w, "STATUS:%s\r\n", status[k]);
+    put_line(o, "STATUS:", status[k]);
     if (k == PL_WAITING)
         io_puts(o->w, "X-GUS-STATUS:WAITING\r\n");
-    if (k == PL_DONE && day != PLAN_NO_DATE && day > 0) {
+    if (day != PLAN_NO_DATE && day > 0) {
         utc_text(buf, sizeof buf, (u32)day * 86400UL + 43200UL);
-        io_printf(o->w, "COMPLETED:%s\r\n", buf);
+        put_line(o, "COMPLETED:", buf);
     }
     k = pl_prio(o->s, &o->m, no);
     if (k != PL_NORMAL)
-        io_printf(o->w, "PRIORITY:%d\r\n", k == PL_HIGH ? 1 : 9);
+        put_line(o, "PRIORITY:", k == PL_HIGH ? "1" : "9");
 }
 
 static void write_alarm(Out *o, RecNo no)
 {
-    i32 at = pl_date(o->s, &o->m, no, PF_REMIND);
     char buf[20];
+    i32 at;
     u32 t;
 
+    if (o->n[PF_REMIND] == 0)
+        return;
+    at = pl_date(o->s, &o->m, no, PF_REMIND);
     if (at == PLAN_NO_DATE || at <= 1440)
         return;
     t = (u32)at * 60;
@@ -885,7 +1063,8 @@ static void write_alarm(Out *o, RecNo no)
     utc_text(buf, sizeof buf, t);
     io_puts(o->w, "BEGIN:VALARM\r\nACTION:DISPLAY\r\n");
     put_field(o, "DESCRIPTION:", no, PF_TITLE, 0);
-    io_printf(o->w, "TRIGGER;VALUE=DATE-TIME:%s\r\nEND:VALARM\r\n", buf);
+    put_line(o, "TRIGGER;VALUE=DATE-TIME:", buf);
+    io_puts(o->w, "END:VALARM\r\n");
 }
 
 /* parent: the id of the task it belongs to, or 0. */
@@ -895,18 +1074,20 @@ static void write_todo(Out *o, RecNo no, u32 parent)
     i32 due = pl_date(o->s, &o->m, no, PF_DUE);
     char list[120];
     u32 id;
-    int i, repeats = rec_get(o->s, no, o->m.f[PF_REPEAT], NULL, 0) > 0;
+    int i, repeats;
 
+    split(o, no);
+    repeats = o->n[PF_REPEAT] > 0;
     io_puts(o->w, "BEGIN:VTODO\r\n");
-    put_uid(o, "UID", rec_id(o->s, no));
-    io_printf(o->w, "DTSTAMP:%s\r\n", o->stamp);
+    put_uid(o, "UID:", rec_id(o->s, no));
+    put_line(o, "DTSTAMP:", o->stamp);
     put_field(o, "SUMMARY:", no, PF_TITLE, 0);
     if (start == PLAN_NO_DATE && repeats)
         start = due;
     if (start != PLAN_NO_DATE)
-        put_day(o, "DTSTART;VALUE=DATE", start);
+        put_day(o, "DTSTART;VALUE=DATE:", start);
     if (due != PLAN_NO_DATE)
-        put_day(o, "DUE;VALUE=DATE", due);
+        put_day(o, "DUE;VALUE=DATE:", due);
     if (repeats && start != PLAN_NO_DATE)
         write_rule(o, no, start);
     write_status(o, no);
@@ -915,10 +1096,12 @@ static void write_todo(Out *o, RecNo no, u32 parent)
     put_field(o, "X-GUS-SOURCE:", no, PF_SOURCE, 0);
     put_field(o, "DESCRIPTION:", no, PF_NOTE, 0);
     if (parent != 0)
-        put_uid(o, "RELATED-TO;RELTYPE=PARENT", parent);
-    rec_get(o->s, no, o->m.f[PF_AFTER], list, sizeof list);
+        put_uid(o, "RELATED-TO;RELTYPE=PARENT:", parent);
+    list[0] = 0;
+    if (o->n[PF_AFTER] > 0)
+        rec_get(o->s, no, o->m.f[PF_AFTER], list, sizeof list);
     for (i = 0; (id = pl_after(list, i)) != 0; i++)
-        put_uid(o, "RELATED-TO;RELTYPE=DEPENDS-ON", id);
+        put_uid(o, "RELATED-TO;RELTYPE=DEPENDS-ON:", id);
     write_alarm(o, no);
     io_puts(o->w, "END:VTODO\r\n");
 }
@@ -959,7 +1142,7 @@ int pl_ical_write(Doc *d, RecView *const *v, int n, IoWr *w)
     RecSet *s = rec_of(d);
     char user[41];
     RecView *tree;
-    Out o;
+    static Out o;
     u16 *up, row;
     RecNo no;
     int i, rc = rec_view_new(&tree, s, NULL);
@@ -975,11 +1158,18 @@ int pl_ical_write(Doc *d, RecView *const *v, int n, IoWr *w)
         user[0] = 0;
     /* The same task has the same UID in the next file, one of another plan
      * a different one. */
-    o.tag = hash_of(user) ^ hash_of(os_path_base(doc_path(d)));
+    gus_fmt(o.from, sizeof o.from, "-%lx@plan.gus",
+            (unsigned long)(hash_of(user) ^
+                            hash_of(os_path_base(doc_path(d)))));
+    memset(o.at, 0xFF, sizeof o.at);
+    for (i = 0; i < PF_COUNT; i++)
+        if (o.m.f[i] < REC_FIELDS)
+            o.at[o.m.f[i]] = (u8)i;
     utc_text(o.stamp, sizeof o.stamp, pl_clock());
     o.buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    o.rec = (u8 *)mem_palloc(REC_SIZE_MAX);
     up = parents(tree, &o.m);
-    if (o.buf == NULL || up == NULL) {
+    if (o.buf == NULL || o.rec == NULL || up == NULL) {
         rc = GE_NOMEM;
     } else {
         io_puts(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
@@ -995,6 +1185,7 @@ int pl_ical_write(Doc *d, RecView *const *v, int n, IoWr *w)
         rc = io_wr_err(w);
     }
     mem_pfree(up);
+    mem_pfree(o.rec);
     mem_pfree(o.buf);
     rec_view_free(tree);
     return rc;

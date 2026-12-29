@@ -36,6 +36,7 @@ void rec_type_destroy(void *model)
 
     if (s == NULL)
         return;
+    rec_ix_free(s);
     rec_scan_free(s);
     while (s->views != NULL)
         rec_view_free(s->views);
@@ -191,7 +192,10 @@ int rec_type_save(void *model, IoWr *w, int crlf)
         w->cap = cap;
         mem_pfree(big);
     }
-    rec_view_free(own);
+    if (own != NULL)
+        rec_view_keep(own);
+    (void)io_flush(w);
+    rec_ix_saved(s, w, crlf);
     return io_wr_err(w);
 }
 
@@ -257,6 +261,7 @@ static int set_name(void *model, int i, const char *name)
     mem_pfree(mine);
     mem_pfree(other);
     s->lined = 0;
+    rec_ix_changed(s, REC_NONE);
     return rc == GE_OK ? rec_head_parse(s) : rc;
 }
 

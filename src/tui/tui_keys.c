@@ -16,7 +16,8 @@ typedef struct KeyName {
     u16 key;
 } KeyName;
 
-static const KeyName names[] = {
+/* The sizes are here for the half of this file with the labels (mk/ovl.hot). */
+static const KeyName names[15] = {
     { "Enter", SK_ENTER }, { "Tab", SK_TAB }, { "Esc", SK_ESC },
     { "Bksp", SK_BKSP }, { "Up", SK_UP }, { "Down", SK_DOWN },
     { "Left", SK_LEFT }, { "Right", SK_RIGHT }, { "Home", SK_HOME },
@@ -24,7 +25,7 @@ static const KeyName names[] = {
     { "Ins", SK_INS }, { "Del", SK_DEL }, { "Space", ' ' }
 };
 
-static const KeyName prefixes[] = {
+static const KeyName prefixes[3] = {
     { "Shift+", SK_SHIFT }, { "Ctrl+", SK_CTRL }, { "Alt+", SK_ALT }
 };
 
@@ -309,6 +310,7 @@ int tui_keymap_set(const char *name)
     for (i = 0; i < gr_nmap; i++)
         if (gus_stricmp(name, gr_maps[i].name) == 0) {
             rc = map_load(i);
+            tui_status_new_keys();
             tui_damage_all();   /* the hint names keys */
             return rc;
         }
@@ -320,6 +322,7 @@ void tui_keys_free(void)
     mem_pfree(user);
     user = NULL;
     nuser = 0;
+    tui_status_new_keys();
 }
 
 void tui_keymap_free(void)

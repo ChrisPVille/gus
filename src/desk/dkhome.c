@@ -1,7 +1,9 @@
 /* dkhome.c -- the home window (DK-1): date and user, recent documents, the
- * sections that other modules fill, a row of things to start. */
+ * events of today, the tasks due and other sections that modules fill, a row of
+ * things to start. */
 #include "gus.h"
 #include "guscore.h"
+#include "gusdate.h"
 #include "app_int.h"
 #include "desk_int.h"
 #include "gusres.h"
@@ -18,16 +20,101 @@ typedef struct Group {
     i16 n;                      /* entries shown */
 } Group;
 
+/* A line of the agenda (app_agenda_set). */
+#define ENTRIES 10              /* of a section */
+typedef struct Entry {
+    u32 id;
+    i32 day;
+    char text[60];
+} Entry;
+
 typedef struct Home {
     TuiWin *win;
     Group g[GROUPS];
     i16 group, item;            /* highlighted */
     i32 day;                    /* the date shown */
+    Entry *entry;               /* ENTRIES of today, then so many tasks; NULL
+                                 * if there are none */
+    u8 entries[2];
+    u16 seen;                   /* app_agenda_changes() of them */
 } Home;
 
 u32 (*dk_now)(void) = os_time;
 static Home *home;              /* NULL if not open */
 static const DeskHomeProvider *slots[DESK_HOME_SLOTS];
+
+/* ================= the agenda ================= */
+
+static const char *const sources[2] = { "cal", "plan" };
+
+typedef struct Take {
+    Home *h;
+    int k;                      /* the section */
+} Take;
+
+static void take_entry(void *ctx, i32 day, u32 id, const char *text)
+{
+    const Take *t = (const Take *)ctx;
+    Home *h = t->h;
+    Entry *e;
+
+    /* Events are those of today, tasks also those that are late. */
+    if (h->entries[t->k] == ENTRIES || (t->k == 0 && day != h->day))
+        return;
+    if (h->entry == NULL)
+        h->entry = (Entry *)mem_palloc(2 * ENTRIES * sizeof *h->entry);
+    if (h->entry == NULL)
+        return;
+    e = h->entry + t->k * ENTRIES + h->entries[t->k]++;
+    e->id = id;
+    e->day = day;
+    gus_strlcpy(e->text, text, sizeof e->text);
+}
+
+/* Reads what there is for the day. */
+static void read_agenda(Home *h)
+{
+    Take t;
+
+    mem_pfree(h->entry);
+    h->entry = NULL;
+    h->entries[0] = h->entries[1] = 0;
+    h->seen = app_agenda_changes();
+    t.h = h;
+    for (t.k = 0; t.k < 2; t.k++)
+        if (app_module(sources[t.k]) != NULL)
+            (void)app_agenda_each(sources[t.k], h->day, take_entry, &t);
+}
+
+static void entry_text(const Home *h, int k, int i, char *buf, u16 size)
+{
+    const Entry *e = h->entry + k * ENTRIES + i;
+    char day[12];
+
+    if (k == 0) {
+        gus_strlcpy(buf, e->text, size);
+        return;
+    }
+    gus_date_text(day, e->day);
+    gus_fmt(buf, size, tui_str(e->day < h->day ? STR_HOME_LATE
+                               : STR_HOME_DUE),
+            e->day > h->day - 90 ? day + 5 : day, e->text);
+}
+
+static void open_agenda(const Home *h, int k, int i)
+{
+    TuiArg arg;
+
+    memset(&arg, 0, sizeof arg);
+    if (k == 0) {
+        if (app_new("cal") == GE_OK)
+            (void)tui_cmd(CMD_CAL_TODAY, NULL);
+        return;
+    }
+    arg.num = (i32)h->entry[ENTRIES + i].id;
+    arg.has_num = 1;
+    (void)tui_cmd(CMD_PLAN_OPEN, &arg);
+}
 
 /* ================= the entries ================= */
 
@@ -67,7 +154,9 @@ static int count_of(int g)
     if (g == G_START)
         return start_modules() + 2;
     p = slots[g - G_TODAY];
-    return p != NULL ? p->count(p->ctx) : 0;
+    if (p != NULL)
+        return p->count(p->ctx);
+    return g != G_MAIL && home != NULL ? home->entries[g - G_TODAY] : 0;
 }
 
 static void text_of(int g, int i, char *buf, u16 size)
@@ -97,7 +186,10 @@ static void text_of(int g, int i, char *buf, u16 size)
                                   STR_HOME_SETTINGS)), size);
     } else {
         p = slots[g - G_TODAY];
-        p->row(p->ctx, i, buf, size);
+        if (p != NULL)
+            p->row(p->ctx, i, buf, size);
+        else
+            entry_text(home, g - G_TODAY, i, buf, size);
     }
 }
 
@@ -121,7 +213,10 @@ static void open_entry(int g, int i)
             dk_settings();
     } else {
         p = slots[g - G_TODAY];
-        p->open(p->ctx, i);
+        if (p != NULL)
+            p->open(p->ctx, i);
+        else
+            open_agenda(home, g - G_TODAY, i);
     }
 }
 
@@ -415,6 +510,8 @@ void desk_home_changed(void)
 {
     if (home == NULL)
         return;
+    if (home->seen != app_agenda_changes())
+        read_agenda(home);
     layout(home);
     put_cursor(home);
     tui_win_invalidate(home->win, 0, 0, 0, 0);
@@ -440,6 +537,7 @@ static int home_event(TuiWin *w, const TuiEvent *ev)
     case TUI_EV_TICK:
         if (today() != h->day) {
             h->day = today();
+            read_agenda(h);
             desk_home_changed();
         }
         break;
@@ -453,6 +551,7 @@ static int home_event(TuiWin *w, const TuiEvent *ev)
 
 static void home_destroy(TuiWin *w)
 {
+    mem_pfree(((Home *)tui_win_data(w))->entry);
     mem_pfree(tui_win_data(w));
     home = NULL;
 }
@@ -492,6 +591,7 @@ int dk_home_open(void)
         return GE_NOMEM;
     }
     home = h;
+    read_agenda(h);
     desk_home_changed();
     return GE_OK;
 }

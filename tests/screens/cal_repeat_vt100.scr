@@ -32,7 +32,7 @@ attr
 |ddddddddddddd...................................................................|
 |.......ccccccccccccccccccccccccccccc.dddddddccccccccccccccccccccccccccccc......c|
 |.......c..c..c........ccccccccc......................................c..c......c|
-|.......c..c..c.....d..........c....d.......efffff....................c..c......c|
+|.......c..c..c.....d..........c....d.......eeeeee....................c..c......c|
 |.......c..c..c.....d..........c......................................c..c......c|
 |.d.....c..c..c.....d..........c....d.................................c..c......c|
 |.......c..c..c.....d..........c......................................c..c......c|
@@ -44,7 +44,7 @@ attr
 |.......c..c..c......d.............................................c..c..c......c|
 |.......c..c..cccccccccccccccccccccccccccccccccccccccccccccccccccccc..c..c......c|
 |dd.....c..c..........................................................c..c......c|
-|.......c..c................dddddddddddddd............................c..c......c|
+|.......c..c................dddddddddd................................c..c......c|
 |.......c..c..........................................................c..c......c|
 |.......c..cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..c......c|
 |.......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......c|
@@ -57,4 +57,3 @@ b mono=05 color=07
 c mono=00 color=07 sg
 d mono=01 color=07
 e mono=02 color=07
-f mono=03 color=07

@@ -362,6 +362,7 @@ static void test_version_screens(void)
                        JR_ID), GE_OK);
     doc->author = 1;
     doc->later = 0;
+    doc->snap_end = doc_journal_end(doc);
     for (i = 0; i < 3; i++) {
         doc->clock = 1767003600UL + 7200UL * (u32)i;
         ed_goto(w->v, i == 1 ? 22 : 9);
@@ -373,6 +374,7 @@ static void test_version_screens(void)
         doc->clock = 1767003600UL + 7200UL * (u32)i;
         CHECK_EQ(wt_cmd(CMD_FILE_SAVEVERSION, i == 1 ? "for the printer"
                                                      : ""), GE_OK);
+        CHECK_EQ(doc_finish(doc), GE_OK);
     }
     ASKING(dialog, tui_cmd(CMD_FILE_VERSIONS, NULL));
     ASKING(compare, tui_cmd(CMD_FILE_VERSIONS, NULL));

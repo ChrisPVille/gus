@@ -13,6 +13,7 @@
 #define KEY_MAX 20
 #define MENU_ARG 40             /* argument of an item */
 #define KEYS 20                 /* items of a popup whose keys are kept */
+#define LINE 80                 /* cells of an item that are drawn at once */
 
 /* An open popup. */
 typedef struct Level {
@@ -197,6 +198,38 @@ static void item_key(const ResItem *it, char *buf)
 
 /* ---- painting ---- */
 
+/* The cells of an item with the frame: as a menu has many lines, each is put
+ * together here and drawn in one go, then what looks different. */
+static void paint_line(TuiWin *w, int y, const char *label, const char *key,
+                       int gap, int checked, ScrAttr a, ScrAttr hot)
+{
+    const ScrAttr f = tui_attr(TR_MENU_FRAME);
+    const int k = (int)strlen(key), n = GUS_MIN(tui_win_width(w), LINE);
+    const int side = f == a ? 0 : 1;
+    u8 line[LINE];
+    int i, at = 0;
+
+    memset(line, ' ', n);
+    line[0] = line[n - 1] = SG_VLINE;
+    if (checked)
+        line[1] = SG_CHECK;
+    for (i = 2; *label && i < n - 1; label++) {
+        if (*label == '&' && label[1] && *++label != '&' && at == 0)
+            at = i;
+        line[i++] = (u8)*label;
+    }
+    i = n - 1 - gap - k;
+    if (i > 0)
+        memcpy(line + i, key, k);
+    if (side) {
+        tw_put(w, 0, y, SG_VLINE, f);
+        tw_put(w, n - 1, y, SG_VLINE, f);
+    }
+    tw_putn(w, side, y, line + side, n - 2 * side, a);
+    if (at > 0 && hot != a)
+        tw_put(w, at, y, line[at], hot);
+}
+
 /* Row y of the popup: | check, label, key | */
 static void paint_item(TuiWin *w, const Level *lv, int i, int y)
 {
@@ -221,28 +254,26 @@ static void paint_item(TuiWin *w, const Level *lv, int i, int y)
         a = hot = tui_attr(TR_MENU_OFF);
     else if (on)
         a = hot = tui_attr(TR_MENU_SEL);
-    tw_put(w, 0, y, SG_VLINE, f);
-    tw_put(w, width - 1, y, SG_VLINE, f);
     if (mn.list) {
+        tw_put(w, 0, y, SG_VLINE, f);
+        tw_put(w, width - 1, y, SG_VLINE, f);
         tw_put(w, 1, y, (u8)(i < 9 ? '1' + i : ' '), i < 9 ? hot : a);
         tw_put(w, 2, y, ' ', a);
         len = 3 + tw_puts(w, 3, y, it.label, a);
         tw_fill(w, len, y, width - 1 - len, 1, ' ', a);
         return;
     }
-    tw_put(w, 1, y, (u8)(st & TUI_CS_CHECKED ? SG_CHECK : ' '), a);
-    len = 2 + tui_label_draw(w, 2, y, it.label, a, hot);
-    tw_fill(w, len, y, width - 1 - len, 1, ' ', a);
-    if (it.is_sub) {
-        tw_put(w, width - 2, y, SG_RIGHT, a);
-        return;
-    }
     k = key;
-    if (i < KEYS)
+    if (it.is_sub) {
+        key[0] = SG_RIGHT;
+        key[1] = 0;
+    } else if (i < KEYS) {
         k = keys[lv - mn.lv][i];
-    else
+    } else {
         item_key(&it, key);
-    tw_puts(w, width - 2 - (int)strlen(k), y, k, a);
+    }
+    paint_line(w, y, it.label, k, it.is_sub ? 0 : 1, st & TUI_CS_CHECKED, a,
+               hot);
 }
 
 static void menu_paint(TuiWin *w)

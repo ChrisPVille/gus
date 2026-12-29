@@ -87,8 +87,11 @@ void pr_page_format(const PrPage *p, char *buf, u16 size);
 #define PR_PARA_TEXT 0
 #define PR_PARA_ROW 1           /* table row: cells separated by '\t' */
 #define PR_PARA_BREAK 2         /* explicit page break, no text */
+#define PR_PARA_DRAW 3          /* a drawing on one page: see draw */
 
 #define PR_MAX_COLS 12
+
+struct PrOut;
 
 typedef struct PrPara {
     u8 kind;                    /* PR_PARA_* */
@@ -112,6 +115,17 @@ typedef struct PrPara {
     char marker[8];             /* list marker set in the hanging indent:
                                  * "\x95" bullet (drivers draw a bullet),
                                  * "1." ... ; empty for none */
+    /* PR_PARA_DRAW: a chart, say. It has no runs (next_run is not called)
+     * and takes the height given, at most that of a page's body. draw is
+     * called when its place is known, which is after next_para has gone on to
+     * other paragraphs, with draw_arg to tell which one it is. It uses the
+     * functions of o->drv within the rectangle; a fixed-pitch driver wants
+     * what is on a page from the top to the bottom, on the grid. */
+    PrLen height;
+    int (*draw)(void *draw_ctx, u16 draw_arg, struct PrOut *o, PrLen x,
+                PrLen y, PrLen w, PrLen h);
+    void *draw_ctx;
+    u16 draw_arg;
 } PrPara;
 
 /* Run flags. */
@@ -127,6 +141,8 @@ typedef struct PrPara {
                                  * page foot (PR-8) */
 #define PR_R_FIELD 0x100        /* the run is a field code: "page", "pages",
                                  * "date", "title"; others print as text */
+#define PR_R_BAR 0x200          /* lines with some of the run get a change bar
+                                 * in the left margin */
 
 typedef struct PrRun {
     const u8 *text;             /* valid until the next call to the source */
@@ -164,6 +180,11 @@ typedef struct PrDriver {
     int (*rule)(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1, PrLen w);
     int (*end_page)(PrOut *o);
     int (*end_doc)(PrOut *o, u16 pages);
+    /* A polygon with n corners (3 or more; x and y in turn), filled with a
+     * grey of 0 (white) to 100 per cent (black) over what was there, and
+     * with a line of thickness w around it (0: none). pr_drv_text leaves it
+     * out, pr_drv_cells shows no line, and PCL no white. May be NULL. */
+    int (*area)(PrOut *o, const PrLen *xy, int n, int grey, PrLen w);
 } PrDriver;
 
 extern const PrDriver pr_drv_ps;        /* PostScript Level 1 (PR-4) */
@@ -184,7 +205,8 @@ struct PrOut {
 /* Target of the preview driver: one page as character cells. The driver
  * scales the page to cols x rows cells and draws the text of page number
  * want_page into it (rules become '-' and '|'); other pages are only
- * counted. attr[] gets PR_R_BOLD/ITALIC/UNDER per cell when not NULL. */
+ * counted. attr[] gets PR_R_BOLD/ITALIC/UNDER/STRIKE per cell when
+ * not NULL. */
 typedef struct PrCells {
     u16 want_page;
     u8 cols, rows;
@@ -219,7 +241,7 @@ int pr_print(const PrSource *src, const PrPage *page, const PrDriver *drv,
 
 /* ---- for modules that lay out pages themselves (Show) ----
  * They call the functions of a driver in the order in which a job does: once
- * begin_doc, for each page begin_page, text and rule, end_page, and end_doc.
+ * begin_doc, for each page begin_page, text, rule and area, end_page, and end_doc.
  * The PrOut is theirs, with state NULL at first; pr_drv_text wants what is on
  * a page from the top to the bottom. */
 /* Prints the header (foot 0) or the footer of page number no; pages is the

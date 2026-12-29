@@ -2,6 +2,7 @@
  * launcher (DK-2), and small helpers of its windows. */
 #include "gus.h"
 #include "guscore.h"
+#include "gusdoc.h"
 #include "app_int.h"
 #include "desk_int.h"
 #include "gusres.h"
@@ -128,6 +129,9 @@ int dk_run(const char *cmd)
     char buf[60];
     int r;
 
+    /* It may read files that are saved but not complete. */
+    if (doc_finish_all() == GE_CANCEL)
+        return GE_CANCEL;
     tui_suspend();
     put("$ ");
     put(cmd);
@@ -207,12 +211,12 @@ static int pick_tool(void)
     return i >= 0 ? run_tool(number[i]) : GE_CANCEL;
 }
 
-/* A command of Notes before its first use; from then on its own handler,
+/* A command of a module before its first use; from then on its own handler,
  * the newer one, gets them. */
-static int notes_command(u16 cmd, const TuiArg *arg)
+static int first_use(const char *module, u16 cmd, const TuiArg *arg)
 {
     static u8 busy;
-    const GusModule *m = app_module("notes");
+    const GusModule *m = app_module(module);
     int r = m != NULL && !busy ? app_module_use(m) : GE_UNSUPPORTED;
 
     if (r == GE_OK) {
@@ -250,7 +254,12 @@ static int desk_command(void *ctx, u16 cmd, const TuiArg *arg)
         return desk_search(NULL, arg->str);
     case CMD_NOTES_OPEN:
     case CMD_NOTES_CAPTURE:
-        return notes_command(cmd, arg);
+        return first_use("notes", cmd, arg);
+    case CMD_PLAN_OPEN:
+    case CMD_PLAN_CAPTURE:
+        return first_use("plan", cmd, arg);
+    case CMD_CAL_OPEN:
+        return app_module("cal") != NULL ? app_new("cal") : GE_UNSUPPORTED;
     }
     return GE_UNSUPPORTED;
 }
@@ -272,6 +281,11 @@ static u8 desk_state(void *ctx, u16 cmd)
     case CMD_NOTES_OPEN:
     case CMD_NOTES_CAPTURE:
         return app_module("notes") != NULL ? TUI_CS_ENABLED : 0;
+    case CMD_PLAN_OPEN:
+    case CMD_PLAN_CAPTURE:
+        return app_module("plan") != NULL ? TUI_CS_ENABLED : 0;
+    case CMD_CAL_OPEN:
+        return app_module("cal") != NULL ? TUI_CS_ENABLED : 0;
     }
     return TUI_CS_UNKNOWN;
 }

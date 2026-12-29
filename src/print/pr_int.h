@@ -173,6 +173,7 @@ typedef struct PrRec {
 #define PR_OP_PAGE 1            /* text is the page number */
 #define PR_OP_RULE 2
 #define PR_OP_UP 3              /* rule left out below another one */
+#define PR_OP_DRAW 4            /* a PrDrawOp follows, alone in its record */
 
 typedef struct PrOp {
     u8 kind, font;
@@ -181,6 +182,13 @@ typedef struct PrOp {
     PrLen size;                 /* of the font; thickness of a rule */
     PrLen x1, y1;               /* end of a rule; text: absent */
 } PrOp;
+typedef struct PrDrawOp {
+    int (*fn)(void *ctx, u16 arg, PrOut *o, PrLen x, PrLen y, PrLen w,
+              PrLen h);
+    void *ctx;
+    PrLen w, h;
+    u16 arg;
+} PrDrawOp;
 #define PR_OP_TEXT_SIZE 16U
 #define PR_OP_RULE_SIZE 24U
 #define PR_PAD4(n) ((u16)(((n) + 3U) & ~3U))
@@ -236,6 +244,7 @@ struct PrJob {
     PrLen note_size, note_leading;
     u8 note_font;
     u8 has_notes;               /* the paragraph has footnotes */
+    u8 bar;                     /* the line being built has PR_R_BAR */
     u8 *qp;                     /* the queue, locked for the open record */
     u16 rec_at;                 /* queue offset of the open record */
     u16 last_rec;               /* ... of the last line */

@@ -5,6 +5,8 @@
  *   y Y            set the baseline
  *   (text) x T     show text at x on the baseline
  *   x0 y0 x1 y1 w R    draw a rule
+ *   x y N, x y V       corners of an area
+ *   w g A              fill it with grey g, and draw its edge if w > 0
  * Every page runs between save and restore and sets all it needs, so pages
  * can be printed in any order.
  */
@@ -60,6 +62,9 @@ static void put_prolog(IoWr *w)
             "/Y{/cy exch def}bind def\n"
             "/T{cy moveto show}bind def\n"
             "/R{setlinewidth moveto lineto stroke}bind def\n"
+            "/N{newpath moveto}bind def /V{lineto}bind def\n"
+            "/A{closepath gsave setgray fill grestore dup 0 gt\n"
+            "{setlinewidth stroke}{pop newpath}ifelse}bind def\n"
             "%%EndResource\n%%EndProlog\n");
 }
 
@@ -175,6 +180,21 @@ static int ps_rule(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1,
     return io_wr_err(o->w);
 }
 
+static int ps_area(PrOut *o, const PrLen *xy, int n, int grey, PrLen width)
+{
+    int i;
+
+    for (i = 0; i < 2 * n; i += 2) {
+        pr_put_fix(o->w, xy[i]);
+        pr_put_fix(o->w, o->page->height - xy[i + 1]);
+        io_write(o->w, i == 0 ? "N\n" : "V\n", 2);
+    }
+    pr_put_fix(o->w, width);
+    pr_put_fix(o->w, (100 - grey) * 10L);
+    io_write(o->w, "A\n", 2);
+    return io_wr_err(o->w);
+}
+
 static int ps_end_page(PrOut *o)
 {
     io_puts(o->w, "pgsave restore showpage\n");
@@ -203,5 +223,5 @@ static int ps_end_doc(PrOut *o, u16 pages)
 
 const PrDriver pr_drv_ps = {
     "ps", 0, ps_begin_doc, ps_begin_page, ps_text, ps_rule, ps_end_page,
-    ps_end_doc
+    ps_end_doc, ps_area
 };

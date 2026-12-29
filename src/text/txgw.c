@@ -66,12 +66,21 @@ static int is_raw_key(const char *key)
 #define S_LONG 3            /* in an unknown name too long to keep */
 #define S_RAW 4             /* inside the braces of an unknown mark */
 #define S_RAWESC 5          /* there, after a backslash */
-#define S_ANCHOR 6          /* in the number of a comment's end */
+#define S_ANCHOR 6          /* in the number of an end of a range */
 
-#define CMT_LINE 0x10000L   /* read_prefix: the line holds a comment */
+#define CMT_LINE 0x10000L   /* read_prefix: the line holds a comment, */
+#define SUG_LINE 0x10001L   /* or what is known about a suggestion */
 #define CMT_CAP (2 * TXC_TEXT_MAX + 100)
 
 #define LITERAL 0xFFFFU     /* on the stack: a brace that is only text */
+
+/* Paragraph flags of the file: the mark is not suggested although it is in the
+ * range of a suggestion. */
+#define NOT_INS (TXP_SUG_INS << 2)
+#define NOT_DEL 0x8000U
+/* The attribute of a mark of a line that says `pat`, in ranges of `sugs`. */
+#define MARK_ATTR(pat, sugs) \
+    ((u16)(((pat) & TXP_MASK) | ((sugs) & ~((pat) >> 2) & TXP_SUG)))
 
 /* A paragraph line's start and what it means. Looking a tag up takes long
  * compared with everything else a line needs. */
@@ -102,9 +111,12 @@ typedef struct Loader {
     u32 indexed;            /* offset of the buffer `found` is about */
     const u8 **next;        /* mark in it, none before is of use */
     u16 nraw;               /* header lines kept as they were */
-    u8 start;               /* S_ANCHOR: it is where the range starts */
+    u8 start;               /* S_ANCHOR: it is where the range starts, */
+    u8 sug;                 /* that of a suggestion: its kind or 0 */
     u8 nid;                 /* and the digits so far */
     u8 id[5];
+    u16 nins, ndel;         /* ranges of suggestions open here */
+    u16 sugs;               /* for them, TXP_SUG_INS and _DEL */
 } Loader;
 
 static Loader ld;
@@ -213,9 +225,37 @@ static void put_brace(Loader *l, u8 c)
         tx_bld_text(&l->b, &c, 1, l->attr);
 }
 
+/* An end of the range of a suggestion; kind 0: the second. */
+static void sug_end(Loader *l, u16 id, int kind)
+{
+    const int step = kind != 0 ? 1 : -1;
+    int rc;
+
+    if (l->b.rc != GE_OK)
+        return;
+    rc = tx_cmts_load_sug(l->b.d, id, kind, tx_bld_pos(&l->b));
+    if (rc < 0) {
+        l->b.rc = rc;
+        return;
+    }
+    if (rc & TXC_INS)
+        l->nins = (u16)(l->nins + step);
+    else if (rc & TXC_DEL)
+        l->ndel = (u16)(l->ndel + step);
+    l->sugs = (u16)((l->nins > 0 ? TXP_SUG_INS : 0) |
+                    (l->ndel > 0 ? TXP_SUG_DEL : 0));
+}
+
+/* The kind the second letter of "si", "sd", "sf" or "se" stands for, or -1. */
+static int sug_kind(u8 c)
+{
+    return c == 'i' ? TXC_INS : c == 'd' ? TXC_DEL : c == 'f' ? TXC_FMT
+         : c == 'e' ? 0 : -1;
+}
+
 /* A character of the number in "\\cs{12}" or "\\ce{12}", which stand where the
- * range of comment 12 starts and ends. If it is none the mark is an unknown
- * one. */
+ * range of comment 12 starts and ends, or in the like of a suggestion. If it
+ * is none the mark is an unknown one. */
 static void feed_anchor(Loader *l, u8 c)
 {
     char num[sizeof l->id + 1];
@@ -230,7 +270,9 @@ static void feed_anchor(Loader *l, u8 c)
     (void)gus_atoi(num, &id);
     if (c == '}' && id > 0 && id <= 0xFFFFL) {
         l->state = S_TEXT;
-        if (l->b.rc == GE_OK)
+        if (l->sug != 0xFF)
+            sug_end(l, (u16)id, l->sug);
+        else if (l->b.rc == GE_OK)
             l->b.rc = tx_cmts_load_anchor(l->b.d, (u16)id, l->start,
                                           tx_bld_pos(&l->b));
         return;
@@ -251,6 +293,12 @@ static void open_mark(Loader *l)
     if (l->nname == 2 && l->name[1] == 'c' &&
         (l->name[2] == 's' || l->name[2] == 'e')) {
         l->start = (u8)(l->name[2] == 's');
+        l->sug = 0xFF;
+        l->nid = 0;
+        l->state = S_ANCHOR;
+    } else if (l->nname == 2 && l->name[1] == 's' &&
+               sug_kind(l->name[2]) >= 0) {
+        l->sug = (u8)sug_kind(l->name[2]);
         l->nid = 0;
         l->state = S_ANCHOR;
     } else if (bit == 0) {
@@ -451,6 +499,10 @@ static u16 parse_flags(const u8 *p, const u8 *end)
             attr |= TXP_BREAK;
         else if (n == 2 && memcmp(p, "kn", 2) == 0)
             attr |= TXP_KEEP;
+        else if (n == 2 && memcmp(p, "xi", 2) == 0)
+            attr |= NOT_INS;
+        else if (n == 2 && memcmp(p, "xd", 2) == 0)
+            attr |= NOT_DEL;
         p = q + 1;
     }
     return attr;
@@ -547,6 +599,10 @@ static i32 read_prefix(Loader *l)
         l->r->pos++;
         return CMT_LINE;
     }
+    if (c == ' ' && n == 3 && memcmp(l->prefix, "@sg", 3) == 0) {
+        l->r->pos++;
+        return SUG_LINE;
+    }
     attr = new_prefix(l);
     if (attr >= 0 && c == ' ')
         l->r->pos++;
@@ -596,6 +652,25 @@ static int more_index(Loader *l, const u8 *p)
     (b->next = q, b->run = run, b->left = left, b->attr = last)
 #define QUICK_LOAD \
     (q = b->next, run = b->run, left = b->left, last = b->attr)
+
+/* Reads the number and brace of a suggestion's mark whose name is at p.
+ * Returns what follows, or NULL for the general way. */
+static const u8 *quick_end(Loader *l, const u8 *p, const u8 *end)
+{
+    const u8 *const last = end - p > 9 ? p + 8 : end;
+    const int kind = sug_kind(p[1]);
+    u16 id = 0;
+
+    if (kind < 0 || end - p < 4 || p[2] != '{')
+        return NULL;
+    /* Four digits; with five the general way is taken. */
+    for (p += 3; p < last && *p >= '0' && *p <= '9'; p++)
+        id = (u16)(10 * id + (*p - '0'));
+    if (p >= last || *p != '}' || id == 0 || id > 9999)
+        return NULL;
+    sug_end(l, id, kind);
+    return p + 1;
+}
 
 static APART int quick_paras(Loader *l, u16 *pattr, int *eol)
 {
@@ -688,13 +763,33 @@ static APART int quick_paras(Loader *l, u16 *pattr, int *eol)
                 break;
             if (c == '\\') {
                 bit = 0;
-                if (end - p > 2 && p[2] == '{' && p[1] >= 'a' && p[1] <= 'z')
-                    bit = letter_mark[p[1] - 'a'];
+                n = 3;
+                if (end - p > 5) {
+                    if (p[2] == '{' && p[1] >= 'a' && p[1] <= 'z') {
+                        bit = letter_mark[p[1] - 'a'];
+                    } else if (p[1] == 's') {
+                        QUICK_SAVE;
+                        s = quick_end(l, p + 1, end);
+                        if (s != NULL) {
+                            p = s;
+                            mark += 2;      /* both braces */
+                            if (b->rc != GE_OK)
+                                goto stop;
+                            continue;
+                        }
+                    } else if (p[4] == '{') {
+                        n = 5;
+                        if (p[1] == 'i' && p[2] == 'n' && p[3] == 's')
+                            bit = TXA_SUG_INS;
+                        else if (p[1] == 'd' && p[2] == 'e' && p[3] == 'l')
+                            bit = TXA_SUG_DEL;
+                    }
+                }
                 if (bit == 0 || depth >= DEPTH_MAX)
                     goto out;
                 l->stack[depth++] = attr;
                 attr |= bit;
-                p += 3;
+                p += n;
                 mark++;                 /* the brace */
             } else if (c == '}' && l->stack[depth - 1] != LITERAL) {
                 attr = l->stack[--depth];
@@ -709,6 +804,8 @@ static APART int quick_paras(Loader *l, u16 *pattr, int *eol)
             *eol = 1;
             break;
         }
+        if ((l->sugs | (pat & ~TXP_MASK)) != 0)
+            pat = MARK_ATTR(pat, l->sugs);
         if (last != pat) {
             last = pat;
             b->runs++;
@@ -789,9 +886,76 @@ static int parse_cmt(char *s, TxComment *c)
     return q - s <= TXC_TEXT_MAX && strchr(s, '\r') == NULL;
 }
 
-/* Reads the rest of a line that starts with "@cm ". One that is no comment
- * becomes a paragraph of the style "cm". */
-static int read_cmt(Loader *l)
+/* Takes "id link time author TAB text" apart, in place. Returns 0 if the line
+ * is something else. */
+static int parse_sug(char *s, TxComment *c)
+{
+    u32 v[3], x;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        if (!gus_isdigit((u8)*s))
+            return 0;
+        for (x = 0; *s >= '0' && *s <= '9'; s++) {
+            if (x > 0x7FFFFFFFUL / 10)
+                return 0;
+            x = (x << 3) + (x << 1) + (u32)(*s - '0');
+        }
+        if (*s++ != ' ')
+            return 0;
+        v[i] = x;
+    }
+    if (v[0] < 1 || v[0] > 0xFFFFUL || v[1] > 0xFFFFUL)
+        return 0;
+    c->id = (u16)v[0];
+    c->parent = (u16)v[1];
+    c->time = v[2];
+    c->flags = TXC_SUG;
+    c->author = s;
+    for (; *s != '\t'; s++)
+        if (*s == '\0')
+            return 0;
+    if (s - c->author > TXC_AUTHOR_MAX)
+        return 0;
+    *s++ = '\0';
+    c->text = s;
+    for (; *s != '\0'; s++)
+        if (*s < ' ' || *s == '\\')
+            return 0;
+    return s - c->text <= TXC_TEXT_MAX;
+}
+
+/* Reads lines about suggestions that lie in the buffer as a whole and are as
+ * they should be. Returns how many. */
+static int quick_sugs(Loader *l)
+{
+    TxComment c;
+    const u8 *p, *q, *end = l->r->data + l->r->len;
+    int n;
+
+    for (n = 0; ; n++) {
+        p = l->r->data + l->r->pos;
+        if (end - p < 5 || p[0] != '@' || p[1] != 's' || p[2] != 'g' ||
+            p[3] != ' ')
+            return n;
+        q = tx_scan_byte(p, end, '\n');
+        if (q == end || q - p >= (int)LINE_CAP)
+            return n;
+        p += 4;
+        memcpy(line, p, (u16)(q - p));
+        line[q - p] = '\0';
+        if (q > p && line[q - p - 1] == '\r')
+            line[q - p - 1] = '\0';
+        if (!parse_sug((char *)line, &c) ||
+            tx_cmts_load(l->b.d, &c) != GE_OK)
+            return n;               /* read_cmt will tell why */
+        l->r->pos = (u16)(q + 1 - l->r->data);
+    }
+}
+
+/* Reads the rest of a line that starts with "@cm " or "@sg ". One that is not
+ * about a comment or suggestion becomes a paragraph of that style. */
+static int read_cmt(Loader *l, int sug)
 {
     char *s = (char *)mem_palloc(2 * CMT_CAP);
     TxComment c;
@@ -807,7 +971,8 @@ static int read_cmt(Loader *l)
         memcpy(s + CMT_CAP, s, (u16)(n + 1));
         all = rc == 1;
         rc = GE_OK;
-        if (all && strlen(s) == n && parse_cmt(s + CMT_CAP, &c))
+        if (all && strlen(s) == n &&
+            (sug ? parse_sug(s + CMT_CAP, &c) : parse_cmt(s + CMT_CAP, &c)))
             rc = tx_cmts_load(l->b.d, &c);
         else
             rc = GE_EXISTS;
@@ -816,7 +981,7 @@ static int read_cmt(Loader *l)
         all = 1;
     }
     if (rc == GE_EXISTS) {
-        id = tx_style_id(l->b.d, "cm", 1);
+        id = tx_style_id(l->b.d, sug ? "sg" : "cm", 1);
         rc = id < 0 ? id : GE_OK;
         while (rc == GE_OK) {
             for (i = 0; i < n; i++)
@@ -829,7 +994,7 @@ static int read_cmt(Loader *l)
                 rc = GE_OK;
         }
         end_text(l);
-        tx_bld_mark(&l->b, (u16)GUS_MAX(id, 0));
+        tx_bld_mark(&l->b, (u16)(GUS_MAX(id, 0) | l->sugs));
     }
     mem_pfree(s);
     return rc != GE_OK ? rc : l->b.rc;
@@ -848,6 +1013,8 @@ static int read_paras(Loader *l)
     } else if (!MORE(l->r)) {
         return GE_OK;
     } else if (*(p = l->r->data + l->r->pos) == '@') {
+        if (quick_sugs(l) > 0)
+            return GE_OK;
         attr = known_prefix(l, p);
         if (attr < 0)
             attr = read_prefix(l);
@@ -855,8 +1022,8 @@ static int read_paras(Loader *l)
             /* Not a tag: lenient, the line is text. */
             tx_bld_text(&l->b, l->prefix, l->nprefix, 0);
             attr = TXS_P;
-        } else if (attr == CMT_LINE) {
-            return read_cmt(l);
+        } else if (attr >= CMT_LINE) {
+            return read_cmt(l, attr == SUG_LINE);
         } else if (attr < 0) {
             return (int)attr;
         }
@@ -867,7 +1034,7 @@ static int read_paras(Loader *l)
         l->r->pos = (u16)(p - l->r->data);
     }
     end_text(l);
-    tx_bld_mark(&l->b, (u16)attr);
+    tx_bld_mark(&l->b, MARK_ATTR((u16)attr, l->sugs));
     return l->b.rc;
 }
 
@@ -903,7 +1070,7 @@ int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind)
 /* What a paragraph line with an attribute starts with. */
 #define PREFIXES 8          /* a power of 2 */
 typedef struct Prefix {
-    char text[TXS_NAME_MAX + 10];       /* "@tag:flags" */
+    char text[TXS_NAME_MAX + 16];       /* "@tag:flags" */
     u16 len;                            /* 0 = not made yet */
     u16 pattr;
 } Prefix;
@@ -917,9 +1084,12 @@ typedef struct Saver {
     u8 verbatim;            /* and may be written as it is */
     u8 named;               /* the last mark has a name and no braces */
     u8 last;                /* last byte written */
-    const TxCmts *cmts;     /* NULL: none */
-    u32 next;               /* where the next end of a comment's range is, */
-} Saver;                    /* 0xFFFFFFFF: nowhere */
+    TxCmts *cmts;           /* NULL: none */
+    const u16 *order;       /* the ends of ranges still to be written: this */
+    u16 norder;             /* many, */
+    u32 next;               /* the next at this place, 0xFFFFFFFF: nowhere */
+    u16 nins, ndel;         /* ranges of suggestions open now */
+} Saver;
 
 static Saver sv;
 
@@ -964,58 +1134,103 @@ static void put_nothing(void)
 
 /* ---- comments ---- */
 
-/* Finds the first end of a range at or after pos. */
-static void next_anchor(u32 pos)
+/* Where the next end of a range is. */
+static void next_anchor(void)
 {
-    const TxCmt *x, *end;
+    const TxCmt *x;
 
     sv.next = 0xFFFFFFFFUL;
-    if (sv.cmts == NULL)
-        return;
-    end = sv.cmts->c + sv.cmts->n;
-    for (x = sv.cmts->c; x < end; x++) {
-        if (x->parent != 0)
-            continue;
-        if (x->from >= pos && x->from < sv.next)
-            sv.next = x->from;
-        if (x->to >= pos && x->to < sv.next)
-            sv.next = x->to;
+    if (sv.norder > 0) {
+        x = &sv.cmts->c[*sv.order >> 1];
+        sv.next = *sv.order & 1 ? x->to : x->from;
     }
+}
+
+/* Counts the ranges of suggestions that are open behind entry e of the
+ * order. */
+static void count_open(u16 e, u16 *nins, u16 *ndel)
+{
+    const TxCmt *x = &sv.cmts->c[e >> 1];
+    const int step = e & 1 ? -1 : 1;
+
+    if (x->from == x->to)
+        return;
+    if (x->flags & TXC_INS)
+        *nins = (u16)(*nins + step);
+    else if (x->flags & TXC_DEL)
+        *ndel = (u16)(*ndel + step);
 }
 
 /* Writes the ends of ranges up to pos, first those of ranges that started
  * before. */
 static void put_anchors(u32 pos)
 {
-    const TxCmt *x, *end = sv.cmts->c + sv.cmts->n;
-    u32 at;
+    const TxCmt *x;
+    const char *name;
+    u16 e;
 
+    /* Ends of suggestions are not to lie inside of their marks. */
+    if (sv.cmts->nsug > 0)
+        set_marks((u16)(sv.open & (*sv.k.p == '\n' ? 0 : sv.k.attr)));
     while (sv.next <= pos) {
-        at = sv.next;
-        for (x = sv.cmts->c; x < end; x++)
-            if (x->parent == 0 && x->to == at && x->from < at)
-                io_printf(sv.w, "\\ce{%u}", (unsigned)x->id);
-        for (x = sv.cmts->c; x < end; x++) {
-            if (x->parent != 0 || x->from != at)
-                continue;
-            io_printf(sv.w, "\\cs{%u}", (unsigned)x->id);
-            if (x->to == at)
-                io_printf(sv.w, "\\ce{%u}", (unsigned)x->id);
-        }
-        next_anchor(at + 1);
+        e = *sv.order++;
+        sv.norder--;
+        x = &sv.cmts->c[e >> 1];
+        name = x->flags & TXC_INS ? "si" : x->flags & TXC_DEL ? "sd"
+             : x->flags & TXC_FMT ? "sf" : "cs";
+        if (!(e & 1))
+            io_printf(sv.w, "\\%s{%u}", name, (unsigned)x->id);
+        if ((e & 1) || x->from == x->to)
+            io_printf(sv.w, "\\%s{%u}", x->flags & TXC_SUG ? "se" : "ce",
+                      (unsigned)x->id);
+        count_open(e, &sv.nins, &sv.ndel);
+        next_anchor();
     }
     sv.named = 0;
     sv.last = '}';
 }
 
-/* Writes the lines that hold the comments, after the text. */
-static void put_cmts(const TxDoc *d, int crlf)
+/* The attribute of the mark at `at` as a line shows it: whether the mark is
+ * suggested follows from the ranges it is in, except in rare cases. */
+static u16 line_attr(u16 pattr, u32 at)
+{
+    const u16 *e = sv.order, *end = e + sv.norder;
+    const TxCmt *x;
+    u16 nins = sv.nins, ndel = sv.ndel, out = (u16)(pattr & TXP_MASK);
+
+    for (; e < end; e++) {
+        x = &sv.cmts->c[*e >> 1];
+        if ((*e & 1 ? x->to : x->from) > at)
+            break;
+        count_open(*e, &nins, &ndel);
+    }
+    if (nins > 0 && !(pattr & TXP_SUG_INS))
+        out |= NOT_INS;
+    if (ndel > 0 && !(pattr & TXP_SUG_DEL))
+        out |= NOT_DEL;
+    return out;
+}
+
+/* Writes the lines that hold the comments, after the text: from number i on
+ * until the stream has `until` bytes. Returns the number of the next one, -1:
+ * there is none. */
+static int put_cmts(const TxDoc *d, int crlf, int i, u32 until)
 {
     TxComment c;
     const char *s;
-    int i;
 
-    for (i = 0; tx_cmt_get(d, i, &c) == GE_OK; i++) {
+    for (; tx_cmt_get(d, i, &c) == GE_OK; i++) {
+        if (io_wr_tell(sv.w) >= until)
+            return i;
+        if (c.flags & TXC_SUG) {
+            if (c.from == c.to)
+                continue;
+            io_printf(sv.w, "@sg %u %u %lu %s\t%s", (unsigned)c.id,
+                      (unsigned)c.parent, (unsigned long)c.time, c.author,
+                      c.text);
+            tx_put_eol(sv.w, crlf);
+            continue;
+        }
         io_printf(sv.w, "@cm %u %u %s %lu %s\t", (unsigned)c.id,
                   (unsigned)c.parent, c.flags & TXC_DONE ? "done" : "open",
                   (unsigned long)c.time, c.author);
@@ -1030,6 +1245,7 @@ static void put_cmts(const TxDoc *d, int crlf)
         }
         tx_put_eol(sv.w, crlf);
     }
+    return -1;
 }
 
 /* Finds how far the raw text at the walker reaches and whether it consists
@@ -1159,11 +1375,15 @@ static void put_prefix(const TxDoc *d, u16 pattr)
     name = tx_style_name(d, pattr & TXP_STYLE);
     *q++ = '@';
     n = gus_strlcpy(q, name != NULL ? name : "p", TXS_NAME_MAX);
-    gus_strlcat(q, align[(pattr & TXP_ALIGN) >> 8], TXS_NAME_MAX + 9);
+    gus_strlcat(q, align[(pattr & TXP_ALIGN) >> 8], TXS_NAME_MAX + 15);
     if (pattr & TXP_BREAK)
-        gus_strlcat(q, ",pb", TXS_NAME_MAX + 9);
+        gus_strlcat(q, ",pb", TXS_NAME_MAX + 15);
     if (pattr & TXP_KEEP)
-        gus_strlcat(q, ",kn", TXS_NAME_MAX + 9);
+        gus_strlcat(q, ",kn", TXS_NAME_MAX + 15);
+    if (pattr & NOT_INS)
+        gus_strlcat(q, ",xi", TXS_NAME_MAX + 15);
+    if (pattr & NOT_DEL)
+        gus_strlcat(q, ",xd", TXS_NAME_MAX + 15);
     if (q[n] == ',')
         q[n] = ':';
     x->len = (u16)strlen(x->text);
@@ -1202,46 +1422,88 @@ static void put_header(const TxDoc *d, int crlf, const char *kind)
     }
 }
 
-int tx_gw_save_as(const TxDoc *d, IoWr *w, int crlf, const char *kind)
+/* Gets ready to write what begins at pos, the start of a paragraph. */
+static void save_from(const TxDoc *d, IoWr *w, u32 pos)
 {
-    u16 pattr;
-
     memset(&sv, 0, sizeof sv);
     sv.w = w;
-    put_header(d, crlf, kind);
     if (tx_cmt_count(d) > 0) {
-        tx_cmts_settle(TX_IMPL(d)->cmts);
         sv.cmts = TX_IMPL(d)->cmts;
+        sv.order = tx_cmts_order(sv.cmts, &sv.norder);
     }
-    next_anchor(0);
+    for (next_anchor(); sv.next < pos; next_anchor()) {
+        count_open(*sv.order++, &sv.nins, &sv.ndel);
+        sv.norder--;
+    }
     tx_walk_begin(&sv.k, d->text);
-    while (io_wr_err(w) == GE_OK && tx_walk_fill(&sv.k)) {
-        pattr = tx_walk_pattr(&sv.k);
+    sv.k.pos = pos;
+}
+
+/* Writes the paragraph at the walker. */
+static void put_para(const TxDoc *d, int crlf)
+{
+    u16 pattr = tx_walk_pattr(&sv.k);
+
+    if (tx_sug_count(d) > 0)
+        pattr = line_attr(pattr, sv.k.mark);
+    (void)tx_walk_fill(&sv.k);
+    put_prefix(d, pattr);
+    sv.last = 0;
+    if (*sv.k.p != '\n' || sv.next <= sv.k.pos)
+        io_putc(sv.w, ' ');
+    for (;;) {
+        /* Not inside of an unknown mark, though: after it. */
+        if (sv.next <= sv.k.pos &&
+            (sv.k.pos >= sv.checked || !sv.verbatim))
+            put_anchors(sv.k.pos);
+        if (*sv.k.p == '\n')
+            break;
+        put_text();
         (void)tx_walk_fill(&sv.k);
-        put_prefix(d, pattr);
-        sv.last = 0;
-        if (*sv.k.p != '\n' || sv.next <= sv.k.pos)
-            io_putc(w, ' ');
-        for (;;) {
-            /* Not inside of an unknown mark, though: after it. */
-            if (sv.next <= sv.k.pos &&
-                (sv.k.pos >= sv.checked || !sv.verbatim))
-                put_anchors(sv.k.pos);
-            if (*sv.k.p == '\n')
-                break;
-            put_text();
-            (void)tx_walk_fill(&sv.k);
-        }
-        set_marks(0);
-        if (sv.last == '\r')
-            put_nothing();
-        tx_put_eol(w, crlf);
-        sv.named = 0;
-        tx_walk_take(&sv.k, 1);
     }
+    set_marks(0);
+    if (sv.last == '\r')
+        put_nothing();
+    tx_put_eol(sv.w, crlf);
+    sv.named = 0;
+    tx_walk_take(&sv.k, 1);
+}
+
+int tx_gw_save_as(const TxDoc *d, IoWr *w, int crlf, const char *kind)
+{
+    save_from(d, w, 0);
+    put_header(d, crlf, kind);
+    while (io_wr_err(w) == GE_OK && tx_walk_fill(&sv.k))
+        put_para(d, crlf);
     tx_walk_drop(&sv.k);
-    put_cmts(d, crlf);
+    (void)put_cmts(d, crlf, 0, 0xFFFFFFFFUL);
     return io_flush(w);
+}
+
+int tx_gw_step(const TxDoc *d, TxGwStep *s, IoWr *w, u16 bytes,
+               const char *kind)
+{
+    const u32 until = io_wr_tell(w) + bytes;
+    int more = 1;
+
+    save_from(d, w, s->pos);
+    if (!s->started)
+        put_header(d, s->crlf, kind);
+    s->started = 1;
+    if (s->cmt == 0) {
+        while (io_wr_err(w) == GE_OK && io_wr_tell(w) < until &&
+               (more = tx_walk_fill(&sv.k)) != 0)
+            put_para(d, s->crlf);
+        s->pos = sv.k.pos;
+        tx_walk_drop(&sv.k);
+        if (more)
+            return io_wr_err(w) == GE_OK ? GE_BUSY : io_wr_err(w);
+        s->cmt = 1;
+    }
+    s->cmt = (i16)(put_cmts(d, s->crlf, s->cmt - 1, until) + 1);
+    if (s->cmt > 0)
+        return GE_BUSY;
+    return io_wr_err(w);
 }
 
 int tx_gw_load(TxDoc **out, IoRd *r)

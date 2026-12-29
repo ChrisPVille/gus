@@ -75,8 +75,21 @@ static int style_set(void *model, int i, const char *name)
 
 static const DocNames style_names = { style_get, style_set };
 
+static void steps_begin(void *model, void *state, int crlf)
+{
+    ((TxGwStep *)state)->crlf = (u8)crlf;
+}
+
+static int steps_step(void *model, void *state, IoWr *w, u16 bytes)
+{
+    return tx_gw_step((const TxDoc *)model, (TxGwStep *)state, w, bytes,
+                      "write");
+}
+
+static const DocSteps type_steps = { steps_begin, steps_step, NULL };
+
 const DocType ed_doctype_write = {
     "write", "gw", type_create, type_load, type_save, type_destroy,
     type_complete, type_apply, tx_op_invert, type_set_rev, type_get_rev,
-    &style_names, tx_op_join
+    &style_names, tx_op_join, &type_steps
 };

@@ -343,6 +343,8 @@ void ca_touched(void *ctx, const FmRange *r, int layout)
     u16 y, y0, y1, i0, i1;
 
     d->last = *r;
+    if (ca_chart_windows)
+        ca_chart_touched(d, r, layout);
     for (w = ca_wins; w != NULL; w = w->next) {
         if (w->d != d)
             continue;
@@ -871,6 +873,8 @@ void ca_titles(const CaDoc *d)
     CaWin *w;
     u16 n;
 
+    if (ca_chart_windows)
+        ca_chart_titles(d);
     ca_doc_name(d, name, sizeof name);
     for (w = ca_wins; w != NULL; w = w->next) {
         if (w->d != d)
@@ -1108,6 +1112,8 @@ static void destroy(TuiWin *win)
     CaWin *w = tui_win_data(win), **p;
     CaDoc *d = w->d;
 
+    if (d->views == 1)
+        ca_charts_close(d);
     if (tui_win_active() == win)
         tui_status_info("");
     for (p = &ca_wins; *p != NULL; p = &(*p)->next)

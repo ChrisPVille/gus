@@ -10,7 +10,9 @@
 /* With what the main loop does a slice shall take less than 20 ms on the
  * 68010, even if the work is harder than thought. Painting a row takes as
  * long. */
-#define SLICE_MS 8
+#define SLICE_MS 12
+#define NARROW 30               /* two rows of such a list are one slice */
+#define FIRST 5                 /* slices for a page before the first paint */
 #define HOLD 8                  /* slices until rows found are shown */
 #define LABEL_W 13              /* of the labels of details */
 
@@ -234,6 +236,18 @@ void rec_list_place(RecList *l, int x, int y, int w, int h)
     rec_list_cursor(l);
 }
 
+void rec_list_begin(RecList *l)
+{
+    int n;
+
+    for (n = 0; n < FIRST && rec_view_busy(l->view) &&
+         rec_view_count(l->view) < (u16)rows_of(l); n++)
+        (void)rec_view_slice(l->view, SLICE_MS);
+    follow(l, 1);
+    l->from = l->to = 0;
+    l->drawn = (u8)lines_used(l);
+}
+
 RecNo rec_list_at(const RecList *l)
 {
     return rec_view_at(l->view, l->cur);
@@ -350,20 +364,38 @@ void rec_list_paint(RecList *l)
     y0 = GUS_MAX(y0, (int)l->y);
     y1 = GUS_MIN(y1, l->y + l->h);
     for (y = y0; y < y1; y++) {
-        if (y == l->y)
+        if (y == l->y) {
             paint_titles(l);
-        else
+            continue;
+        }
+        if ((u16)(l->top + (y - l->y - 1)) >= rec_view_count(l->view)) {
+            tw_fill(l->win, l->x, y, l->w, y1 - y, ' ', tui_attr(TR_TEXT));
+            break;                      /* no more rows */
+        }
+        if (y > l->y)
             paint_row(l, y, (u16)(l->top + (y - l->y - 1)), x0, x1);
     }
 }
 
 /* ================= moving about ================= */
 
+/* The highlight went over the edge by one row, and other rows are in all
+ * lines: its line is painted at once, and what it left behind; the others
+ * follow in idle time, unless the next key comes first. */
+static void leave_lines(RecList *l, int left)
+{
+    l->from = 0;
+    l->to = (u8)GUS_MAX(lines_used(l), (int)l->drawn);
+    damage_mark(l, (u16)(l->top + left));
+    damage_row(l, l->cur);
+}
+
 void rec_list_go(RecList *l, i32 row)
 {
     u16 count, old, top, rows = (u16)rows_of(l);
 
-    sync(l);
+    if (row - (i32)l->cur > 1 || (i32)l->cur - row > 1)
+        sync(l);
     known(l, row);
     count = rec_view_count(l->view);
     if (count == 0)
@@ -380,7 +412,11 @@ void rec_list_go(RecList *l, i32 row)
             l->top = (u16)GUS_MAX((int)l->top - (int)(rows / 2), 0);
         fit(l, count);
     }
-    if (l->top != top) {
+    if (l->top != top && (l->cur == old + 1 || l->cur + 1 == old)) {
+        leave_lines(l, (int)(old - top));
+        scroll_bar(l, count);
+    } else if (l->top != top) {
+        l->from = l->to = 0;
         rec_list_damage(l);
         scroll_bar(l, count);
     } else if (l->cur != old) {
@@ -412,7 +448,7 @@ int rec_list_command(RecList *l, u16 cmd)
 {
     i32 to;
 
-    sync(l);
+    follow(l, 1);
     to = l->cur;
     switch (cmd) {
     case CMD_EDIT_UP:
@@ -510,7 +546,7 @@ int rec_list_idle(RecList *l)
         return 0;               /* on DOS without loading anything */
     }
     if (l->from < l->to && (!more || (l->turn ^= 1) != 0)) {
-        paint_some(l, 1);
+        paint_some(l, l->w < NARROW ? 2 : 1);
         return 1;
     }
     more = more && rec_view_slice(l->view, SLICE_MS);

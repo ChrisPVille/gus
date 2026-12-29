@@ -185,12 +185,12 @@ int plan_add(const PlanTask *t, u32 *id)
     if (b == NULL) {
         if (rc == GE_OK)
             rc = doc_save(d);
+        if (rc == GE_OK && t->due != PLAN_NO_DATE)
+            pl_watch_tell(rec_of(d));
         if (rc == GE_OK)
             doc_close(d);
         else
             doc_discard(d);
-        if (rc == GE_OK)
-            pl_watch_added(t, *id);
     }
     return rc;
 }

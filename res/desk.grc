@@ -137,6 +137,8 @@ string STR_HOME_TODAY "Today"
 string STR_HOME_TASKS "Tasks due"
 string STR_HOME_MAIL "Mail"
 string STR_HOME_NONE "(none)"
+string STR_HOME_DUE "%s  %s"
+string STR_HOME_LATE "%s  %s (late)"
 string STR_HOME_FILES "Files"
 string STR_HOME_SETTINGS "Settings"
 string STR_FPU_ALL "FPU card: found, also\ndoes SIN, LN, powers"
@@ -193,6 +195,12 @@ string STR_CANNOT_MOVE "move %s"
 string STR_CANNOT_RENAME "rename %s"
 string STR_CANNOT_DELETE "delete %s"
 string STR_CANNOT_MKDIR "make the directory %s"
+string STR_UNFINISHED "Cannot %s:\nthe machine stopped after it was saved and before\nits file was complete. Open and close it once first."
+string STR_DOC_SAVE "Save"
+string STR_DOC_SAVING "Writing the file; Esc: later"
+string STR_DOC_REPLAY "Restoring what was not in the file yet ..."
+string STR_DOC_VERSION "Reading the version ..."
+string STR_DOC_SHRINK "Making the history shorter ..."
 string STR_IN_USE "Cannot %s:\n%s on %s has it open\nto change it, since %s %s."
 string STR_INFO_TITLE "Properties"
 string STR_INFO_TEXT "%s\n\n%s\n%lu bytes, changed %s %s\n%s"
@@ -220,10 +228,15 @@ menu MENU_DESK
     item "&Home" desk.home
     item "&File Manager" desk.files
     separator
+    item "&Calendar" cal.open
+    item "&Plan" plan.open
+    item "&Notes" notes.open
+    separator
     item "&Redraw Screen" app.redraw
   end
   popup "&Tools"
     item "&Quick Note..." notes.capture
+    item "Quick T&ask..." plan.capture
     item "F&ind in Files..." desk.search
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools

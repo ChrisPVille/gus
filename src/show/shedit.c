@@ -274,12 +274,24 @@ int sh_delete_slide(ShWin *w)
     return done(w, rc);
 }
 
+/* 1 if slides can be copied and moved: what a comparison suggests would be
+ * left behind. */
+static int can_move(ShWin *w)
+{
+    if (!wr_can_edit(&w->w))
+        return 0;
+    if (tx_sug_count(w->w.d->tx) == 0)
+        return 1;
+    tui_status_msg(tui_str(STR_NT_SUG_MOVE));
+    return 0;
+}
+
 int sh_duplicate(ShWin *w)
 {
     ShSlide s;
     int rc, join = 0;
 
-    if (!wr_can_edit(&w->w))
+    if (!can_move(w))
         return GE_PERM;
     sh_slide(sh_deck(w), sh_current(w), &s);
     rc = copy_before(w->w.d, s.from, s.from, s.to, &join);
@@ -299,7 +311,7 @@ int sh_move_slide(ShWin *w, int down)
     u32 len;
     int rc, join = 0;
 
-    if (!wr_can_edit(&w->w))
+    if (!can_move(w))
         return GE_PERM;
     if (down ? no + 1 >= sh_count(k) : no == 0) {
         tui_status_msg(tui_str(down ? STR_SH_LAST : STR_SH_FIRST));

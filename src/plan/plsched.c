@@ -182,11 +182,15 @@ static int read_task(PlSched *j, RecNo no)
     int i, rc = GE_OK;
     u32 id;
     RecNo before;
+    PlKey k;
 
     if (pl_span(s, &j->m, no, &a, &b)) {
         put(j->a[A_START], no, as_day(a));
         put(j->a[A_END], no, as_day(b));
     }
+    pl_key(s, &j->m, no, &k);
+    if (!(k.look & PL_K_AFTER))
+        return GE_OK;
     rec_get(s, no, j->m.f[PF_AFTER], list, sizeof list);
     /* What is done has been done: it waits for nothing. */
     if (list[0] == 0 || pl_status(s, &j->m, no) == PL_DONE)

@@ -4,7 +4,7 @@ cursor 5 4
 text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
 |+---------------------------------- mill.gw -----------------------------------+|
-||T+-------------------------------- Comments --------------------------------+ ^|
+||T+------------------------ Comments and Suggestions ------------------------+ ^|
 ||T|                                                                          | :|
 ||N|   Ann, 2025-12-29 09:21: Which mill is this? There are two of them, an   | :|
 || |      Bob, 2025-12-29 09:22: The upper one                                | #|
@@ -16,7 +16,7 @@ text
 || |                                                                          | :|
 || |                                                                          | :|
 || |                                                                          | :|
-|| |                                                                          | :|
+|| |  <  Accept  > <  Reject  >                                               | :|
 || |                                                                          | :|
 || |                                                                          | :|
 || |  < Go To  > <Reply... > <Change... > < Resolve > < Delete > <  Close  >  | :|
@@ -29,7 +29,7 @@ text
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
-|cdccccccccccccccccccccccccccccccccc.dddddddddccccccccccccccccccccccccccccccccc..|
+|cdccccccccccccccccccccccccc.dddddddddddddddddddddddddccccccccccccccccccccccccc..|
 |c.c..........................................................................c.c|
 |c.c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c.c|
 |c.c..........................................................................c..|
@@ -41,7 +41,7 @@ attr
 |c.c..........................................................................c.c|
 |c.c..........................................................................c.c|
 |c.c..........................................................................c.c|
-|c.c..........................................................................c.c|
+|c.c.....d..............d.....................................................c.c|
 |c.c..........................................................................c.c|
 |c.c..........................................................................c.c|
 |c.c..dddddddddd..d...........d...............d.........d.....................c.c|

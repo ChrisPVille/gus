@@ -50,7 +50,8 @@ li3 ol ol2 ol3 quote code caption title tr th`. Any other tag (for example
 keeps that style name and is written back unchanged.
 
 Flags, comma-separated after a colon: `l`, `c`, `r` (alignment), `pb` (page
-break before), `kn` (keep with next). Unknown flags are dropped with a
+break before), `kn` (keep with next); `xi` and `xd` (the end of this
+paragraph is a suggested insertion or deletion, see below). Unknown flags are dropped with a
 warning count (they cannot be represented in the 16-bit paragraph
 attribute).
 
@@ -124,6 +125,47 @@ style `cm` after the last paragraph:
 A program that does not know comments keeps them by the rules above: the
 marks are unknown marks, the lines paragraphs of an unknown style. There the
 comments follow the text only as far as its user moves the marks with it.
+
+## Suggestions
+
+A suggestion (WR-14) is a change that is still to be accepted. Suggested text
+has the mark `\ins{...}`, text that is to go stays in the file with
+`\del{...}`, and the end of a paragraph has the flag `xi` or `xd`. Who
+suggested it is said as for a comment, with numbers from the same series:
+
+```
+@p The \sd{1}\del{old}\se{1}\si{2}\ins{new}\se{2} mill\sf{3}\b{ stood}\se{3}.
+@sg 1 0 1767000000 Ann Lee<TAB>
+@sg 2 1 1767000000 Ann Lee<TAB>
+@sg 3 0 1767000060 Bob<TAB>-b
+```
+
+- `\si{N}`, `\sd{N}` and `\sf{N}` stand where the range of suggestion N starts:
+  an insertion, a deletion or a change of the format. `\se{N}` ends each.
+- To an insertion belong the characters of its range that have `\ins` or `xi`,
+  to a deletion those with `\del` or `xd`; where ranges overlap, the shortest
+  one of the kind has them. Other text in the range is not part of it.
+- `@sg N LINK TIME AUTHOR<TAB>DATA`. LINK is the suggestion this one goes
+  with, or 0: a replacement is a deletion and an insertion, settled together.
+  TIME and AUTHOR are as in `@cm`. DATA is empty but for a format.
+- The text has the new format; DATA says what rejecting the suggestion gives
+  back. For characters that is `+` or `-` and the name of a mark, for each
+  that changed: `-b` for text made bold, `+i-u` for text that was italic and
+  not underlined. For paragraphs it is `@`, the style if that changed, and
+  after a colon flags as in a paragraph line, `n` for no alignment and `-pb`,
+  `-kn` for a flag that was not there: `@p`, `@h1:c,-pb`.
+- `@sg` lines stand among the `@cm` lines, in the order of the numbers. A
+  `@cm` line can answer a suggestion.
+- An `@sg` line of another form, or whose number is in use, is a paragraph of
+  the unknown style `sg`; one whose number has no marks is dropped, and so
+  are marks without a line. The text keeps `\ins` and `\del` in any case: it
+  is shown as suggested, by nobody in particular.
+
+These additions leave the version at 1. A program that does not know them
+keeps the marks and the lines as it does those of comments, and `\ins` and
+`\del`, which version 1 always had. It loses only `xi` and `xd`: there, a
+paragraph end that was suggested counts as accepted, and one that was to go
+stays.
 
 ## Properties the program sets
 

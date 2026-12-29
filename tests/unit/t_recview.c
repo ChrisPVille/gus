@@ -327,6 +327,11 @@ static void test_seek(void)
     CHECK_EQ(rec_view_sort(v, &o), GE_OK);
     rec_view_finish(v);
     CHECK_EQ(rec_view_seek(v, "1"), REC_NONE);
+    /* Downwards 5 4 3 2 1 0. */
+    CHECK_EQ(rec_view_from(v, "3"), 2);
+    CHECK_EQ(rec_view_from(v, "9"), 0);
+    CHECK_EQ(rec_view_from(v, "-1"), 6);
+    CHECK_EQ(rec_view_from(v, "x"), REC_NONE);
     CHECK_EQ(rec_id(set, rec_view_at(v, 0)), 6);
     rec_view_free(v);
     doc_discard(doc);
@@ -346,12 +351,61 @@ static void test_tags(void)
     doc_discard(doc);
 }
 
+/* A list from some value on: the same rows as looking through all finds. */
+static void test_from(void)
+{
+    static const char *const word[] = { "a", "B", "bet", "beta", "gb", "zz" };
+    RecView *v = few();
+    RecSort o;
+    char buf[20], num[12];
+    u16 i, want, row;
+    i32 x;
+
+    for (i = 0; i < 60; i++) {
+        gus_fmt(buf, sizeof buf, "%c%u", 'a' + tr_rand(26),
+                (unsigned)tr_rand(50));
+        tr_add(doc, buf, "y", (i32)tr_rand(40) - 5, 0);
+    }
+    CHECK_EQ(rec_set(doc, 9, F_SIZE, "", 0), GE_OK);
+    CHECK_EQ(rec_view_from(v, "x"), 0);         /* it has no order */
+    memset(&o, 0, sizeof o);
+    o.n = 1;
+    CHECK_EQ(rec_view_sort(v, &o), GE_OK);
+    rec_view_finish(v);
+    for (i = 0; i < GUS_COUNT(word); i++) {
+        for (want = 0; want < rec_view_count(v); want++) {
+            rec_get(set, rec_view_at(v, want), F_NAME, buf, sizeof buf);
+            if (buf[0] == 0 || gus_stricmp(buf, word[i]) >= 0)
+                break;
+        }
+        CHECK_EQ(rec_view_from(v, word[i]), want);
+    }
+    CHECK_EQ(rec_view_from(v, ""), 0);
+    o.field[0] = F_SIZE;
+    for (o.desc = 0; o.desc < 2; o.desc++) {
+        CHECK_EQ(rec_view_sort(v, &o), GE_OK);
+        rec_view_finish(v);
+        for (i = 0; i < 45; i++) {
+            gus_itoa((i32)i - 7, num);
+            for (want = 0; want < rec_view_count(v); want++)
+                if (!rec_get_num(set, rec_view_at(v, want), F_SIZE, &x) ||
+                    (o.desc ? x <= (i32)i - 7 : x >= (i32)i - 7))
+                    break;
+            row = rec_view_from(v, num);
+            CHECK_EQ(row, want);
+        }
+    }
+    rec_view_free(v);
+    doc_discard(doc);
+}
+
 int main(void)
 {
     mem_init(120000UL, 60000UL, 0);
     GT_RUN(test_random);
     GT_RUN(test_typing);
     GT_RUN(test_seek);
+    GT_RUN(test_from);
     GT_RUN(test_tags);
     CHECK_EQ(mem_used(), 0);
     mem_shutdown();

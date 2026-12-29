@@ -556,7 +556,7 @@ int rec_in_line(const RecSet *s, const u8 *a, const u8 *b)
 /* ================= tests ================= */
 
 /* Whether the byte at q, not before p, is the second one of an escape. */
-static int escaped(const u8 *p, const u8 *q)
+int rec_escaped(const u8 *p, const u8 *q)
 {
     int odd = 0;
 
@@ -565,40 +565,63 @@ static int escaped(const u8 *p, const u8 *q)
     return odd;
 }
 
-/* The first byte in q .. end-1 that is lo or, with any, its capital; end if
- * there is none. */
+#if UINT_MAX > 0xFFFFU
+/* The end of the first of n times 8 bytes at w in which a byte can be the one
+ * wanted (bytes from 0x81 on make it stop, too); NULL if there is none. A
+ * function of its own, and one operation a statement: then all but one of the
+ * values are in registers. */
+static REC_APART const u8 *scan_words(const u32 *w, u16 n, const RecNeedle *k,
+                                      u32 one, u32 sign)
+{
+    const u32 want = k->want, low = k->low;
+    u32 x, y;
+
+    do {
+        x = *w++;
+        x |= low;
+        x ^= want;
+        x -= one;
+        y = *w++;
+        y |= low;
+        y ^= want;
+        y -= one;
+        x |= y;
+        if ((x & sign) != 0)
+            return (const u8 *)w;
+    } while (--n != 0);
+    return NULL;
+}
+#endif
+
+/* The first place from q on that has the rarest letter of a text and the one
+ * beside it; end if there is none. */
 static REC_APART const u8 *find_byte(const u8 *q, const u8 *end,
                                      const RecNeedle *n)
 {
     const u8 mask = n->mask, lo = n->text[n->rare];
-
+    /* A letter beside it says most often that it is not the text, too. */
+    const int beside = n->beside;
+    const u8 other = n->text[n->rare + beside];
 #if UINT_MAX > 0xFFFFU
-    static const volatile u32 ones = 0x01010101UL;      /* see recload.c */
-    const u32 one = ones, sign = one << 7;
-    const u32 want = n->want, low = n->low;
-    const u32 *w;
-    u32 x, y;
-    u16 k;
+    const u8 *stop;
 
-    if (end - q >= 16) {
-        for (; ((size_t)q & 3) != 0; q++)
-            if ((*q | mask) == lo)
-                return q;
-        w = (const u32 *)(const void *)q;
-        for (k = (u16)(end - q) >> 3; k != 0; k--) {
-            x = (*w++ | low) ^ want;
-            y = (*w++ | low) ^ want;
-            /* Bytes from 0x81 on do this too: then the search goes on. */
-            if (((x - one) | (y - one)) & sign)
-                for (q = (const u8 *)(w - 2); q < (const u8 *)w; q++)
-                    if ((*q | mask) == lo)
-                        return q;
+    for (; ((size_t)q & 3) != 0 && q < end; q++)
+        if ((*q | mask) == lo && FOLD(q[beside]) == other)
+            return q;
+    while (end - q >= 8) {
+        stop = scan_words((const u32 *)(const void *)q, (u16)((end - q) >> 3),
+                          n, 0x01010101UL, 0x80808080UL);
+        if (stop == NULL) {
+            q = end - ((end - q) & 7);
+            break;
         }
-        q = (const u8 *)w;
+        for (q = stop - 8; q < stop; q++)
+            if ((*q | mask) == lo && FOLD(q[beside]) == other)
+                return q;
     }
 #endif
     for (; q < end; q++)
-        if ((*q | mask) == lo)
+        if ((*q | mask) == lo && FOLD(q[beside]) == other)
             return q;
     return end;
 }
@@ -620,7 +643,7 @@ static int contains(const u8 *p, u16 n, const RecNeedle *k)
         t = q - k->rare;
         for (i = 0; i < k->n && FOLD(t[i]) == k->text[i]; i++)
             ;
-        if (i == k->n && !escaped(p, t)) {
+        if (i == k->n && !rec_escaped(p, t)) {
             rec_looked = (u16)(rec_looked - (end - q));
             return 1;
         }
@@ -650,6 +673,25 @@ static int common(u8 c)
     return p != NULL ? (int)(30 - (p - some)) : c == ' ' || c == '0' ? 40 : 15;
 }
 
+const u8 *rec_find_text(const u8 *p, const u8 *end, const RecNeedle *k)
+{
+    const u8 *q = p + k->rare, *t;
+    u16 i;
+
+    if (end - p < (int)k->n)
+        return end;
+    for (; ; q++) {
+        q = find_byte(q, end - (k->n - 1 - k->rare), k);
+        if (q == end - (k->n - 1 - k->rare))
+            return end;
+        t = q - k->rare;
+        for (i = 0; i < k->n && FOLD(t[i]) == k->text[i]; i++)
+            ;
+        if (i == k->n)
+            return t;
+    }
+}
+
 void rec_needle(const RecTest *t, RecNeedle *k)
 {
     u16 i;
@@ -660,6 +702,7 @@ void rec_needle(const RecTest *t, RecNeedle *k)
         if (common(k->text[i]) < common(k->text[k->rare]))
             k->rare = (u8)i;
     }
+    k->beside = (i8)(k->rare > 0 ? -1 : k->n > 1);
     k->want = k->n > 0 ? k->text[k->rare] : 0;
     k->mask = (u8)((u8)(k->want - 'a') < 26 ? 0x20 : 0);
     k->low = k->mask;
@@ -667,6 +710,23 @@ void rec_needle(const RecTest *t, RecNeedle *k)
         k->want |= k->want << 8;
         k->low |= k->low << 8;
     }
+}
+
+/* A test of a key. */
+static int match_key(const RecTest *t, const RecKeys *k, RecNo no)
+{
+    u32 key[REC_KEY_MAX / 4];
+    const u8 *p = (const u8 *)(const void *)key + t->field;
+    i32 v;
+    int r;
+
+    if (k == NULL)
+        return 0;
+    rec_keys_get(k, no, key);
+    v = (t->op & ~REC_NOT) == REC_KEY8 ? (i32)*p
+        : (i32)*(const u16 *)(const void *)p;
+    r = v >= t->lo && v <= t->hi;
+    return (t->op & REC_NOT) != 0 ? !r : r;
 }
 
 int rec_match(const RecSet *s, const RecTest *t, const RecNeedle *needle,
@@ -680,6 +740,8 @@ int rec_match(const RecSet *s, const RecTest *t, const RecNeedle *needle,
     i32 v;
     int r = 0;
 
+    if ((t->op & ~REC_NOT) >= REC_KEY8)
+        return match_key(t, needle->keys, no);
     p = rec_lock(s, no, &len, &h);
     n = len;
     if (t->field != REC_ANY)

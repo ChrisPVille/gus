@@ -1,0 +1,128 @@
+# What code and tests show, by requirement; read by tools/catalogue.py.
+# status: planned, partly built, implemented, untested; built; verified. note: what is missing.
+AD-3	status=partly built	test=t_docrec	note=damage is found and repaired on opening; no command
+CA-1	status=built	test=t_calc_ui, t_calc_ops
+CA-2	status=built	test=t_form, t_calc_ops
+CA-3	status=built	test=t_form
+CA-4	status=built	test=t_formcalc, t_calc_ops
+CA-5	status=built	test=t_formnum, t_calc_ui
+CA-6	status=built	test=t_calc_ui
+CA-7	status=built	test=t_calc_ui
+CA-8	status=partly built	test=t_calc_ui	note=frozen titles; no split windows
+CA-9	status=built	test=t_calc_print
+CA-10	status=built	test=t_calc_file, t_calc_ui
+CA-11	status=partly built	test=t_docrec	note=the lock is of the document layer; no test with Calc
+CA-13	status=built	test=t_chart, t_calc_chart
+CD-1	status=built	test=t_cards, t_cards_io
+CD-2	status=implemented, untested	note=an address book is a file, any number can be open; only the own one is tested
+CD-3	status=built	test=t_cards
+CD-4	status=built	test=t_cards_io
+CD-7	status=partly built	test=t_cards_io	note=labels and lists; no envelopes
+CD-9	status=partly built	test=t_links	note=birthdays; the contact form has no anniversary
+CL-1	status=built	test=t_cal, t_cal_tty
+CL-2	status=built	test=t_cal, t_cal_io
+CL-3	status=built	test=t_cal, t_cal_dates, t_cal_io
+CL-4	status=built	test=t_cal_io, t_links
+CL-5	status=built	test=t_cal
+CL-6	status=built	test=t_cal_io
+CL-7	status=built	test=t_cal_io
+CL-8	status=built	test=t_cal_io
+CL-9	status=built	test=t_links
+DK-1	status=partly built	test=t_desk_home, t_links	note=unread mail waits for Post
+DK-2	status=built	test=t_desk_home
+DK-3	status=built	test=t_desk_files, t_desk_pane
+DK-4	status=built	test=t_desk_view
+DK-5	status=built	test=t_desk_home
+DK-6	status=built	test=t_desk_home, smoke
+DK-7	status=built	test=t_find, t_find_desk, t_links
+DK-10	status=partly built	test=t_cal_io, t_plan_ui, t_links	note=reminders; no list of finished jobs or of mail
+DK-12	status=partly built	test=t_docrec	note=the holder is shown; no command to take over a lock
+FF-1	status=built	test=t_txgw, t_recfile
+FF-2	status=built	test=t_txgw
+FF-3	status=built	test=t_txgw, t_recfile, t_calc_file
+FF-4	status=built	test=t_txgw, t_recfile, t_gss
+FF-6	status=built	test=t_calc_file
+FF-7	status=built	test=t_wr_batch, t_cards_io, t_cal_io, t_plan_io, t_notes_batch, t_calc_print, t_show_print
+LT-1	status=built	test=test-dos, smoke-dos
+LT-3	status=implemented, untested	note=the screen goes to video memory; CGA, mouse and 43 and 50 lines were never seen by a test
+LT-6	status=partly built	test=t_form, t_formnum	note=calculates without a coprocessor; no driver for an 8087
+LT-8	status=built	test=t_print
+LT-15	status=built	test=t_print
+NT-1	status=built	test=t_notes, t_notes_index
+NT-2	status=built	test=t_notes
+NT-3	status=built	test=t_notes
+NT-4	status=built	test=t_notes_index, t_notes
+NT-5	status=built	test=t_notes, t_notes_batch
+NT-9	status=built	test=t_notes, t_find
+NT-10	status=built	test=t_notes, t_notes_batch
+PL-1	status=built	test=t_plan, t_plan_ui
+PL-2	status=built	test=t_plan, t_plan_ui
+PL-3	status=built	test=t_plan_ui
+PL-4	status=built	test=t_plan_ui, t_links
+PL-5	status=built	test=t_plan_ui
+PL-6	status=built	test=t_plan
+PL-7	status=built	test=t_plan_ui
+PL-8	status=built	test=t_plan_io
+PL-9	status=partly built	test=t_plan_ui	note=from other modules, with the source; mail waits for Post
+PL-11	status=built	test=t_plan, t_plan_ui
+PL-12	status=built	test=t_plan_io
+PL-13	status=built	test=t_plan, t_plan_io
+PR-1	status=built	test=t_print_layout
+PR-2	status=built	test=t_print_layout
+PR-3	status=built	test=t_print
+PR-4	status=partly built	test=t_print, test-print	note=spooler and printer port are untested
+PR-5	status=built	test=t_print, test-print
+PR-6	status=built	test=t_print
+PR-7	status=built	test=t_print, t_wr_page
+PR-8	status=built	test=t_print_layout
+PR-9	status=built	test=t_print, tests/print
+PR-10	status=built	test=t_chart, test-print
+PR-11	status=partly built	test=t_print_layout	note=page count; no cross-references or table of contents
+PR-12	status=partly built	test=t_show_print, t_cards_io	note=handouts and labels; no envelopes
+SH-1	status=built	test=t_show
+SH-2	status=built	test=t_show, t_show_tty
+SH-3	status=built	test=t_show_tty
+SH-4	status=built	test=t_show_print
+SH-5	status=built	test=t_show, t_show_print
+SH-6	status=built	test=t_show_tty
+SH-7	status=built	test=t_show, t_show_tty
+SH-8	status=built	test=t_show, t_show_print
+SH-9	status=partly built	test=t_show_chart	note=charts; no linked tables
+SH-13	status=built	test=t_show_print
+SY-1	status=built	test=t_txop, t_txstore
+SY-2	status=built	test=t_doc, t_docrec
+SY-3	status=built	test=t_docrec
+SY-4	status=built	test=t_doc
+SY-5	status=built	test=t_calc_ops, t_recop
+SY-6	status=partly built	test=t_hist	note=no authorship of single passages
+SY-7	status=built	test=t_wr_note
+TK-1	status=built	test=t_scr_core, t_scr_tty, t_scr_gold
+TK-2	status=partly built	test=t_tui_dlg, t_tui_menu, t_tui_std	note=no tabs, and no grid as a widget
+TK-3	status=built	test=t_tui_win
+TK-4	status=built	test=t_scr_key, t_tui_keys
+TK-5	status=built	test=t_scr_core
+TK-6	status=partly built	test=t_tui_keys	note=the user's map is there; no WordStar or 1-2-3 map
+TK-7	status=built	test=t_tui_std
+TK-8	status=built	test=t_scr_tty
+TK-9	status=partly built	test=t_scr_key, t_scr_core, t_tui_win	note=the driver of a PC mouse is untested
+TK-10	status=partly built	test=t_tui_help	note=no printed manual from the same sources
+TK-11	status=built	test=t_tui_keys
+TK-12	status=built	test=t_tui_keys
+TK-13	status=built	test=t_tui_help
+TK-14	status=partly built	test=t_tui_date, t_notes	note=date picker and quick note; no calculator, character table or clipboard history
+TK-16	status=built	test=t_scr_gold, tests/screens
+WR-1	status=partly built	test=t_ed_edit, t_wr, gate-g1	note=undo is limited by memory
+WR-2	status=built	test=t_ed_edit, t_ed_tty
+WR-3	status=built	test=t_gsssrc, t_wr
+WR-4	status=built	test=t_wr_find, t_txfind
+WR-5	status=built	test=t_wr_page
+WR-6	status=built	test=t_wr_page
+WR-7	status=built	test=t_wr_page, test-print, gate-g1
+WR-8	status=built	test=t_wr_batch, t_txgw, t_txfmt
+WR-9	status=built	test=t_spell, t_spellp, t_spellwr
+WR-10	status=built	test=t_docrec, t_docpow, t_wr
+WR-11	status=built	test=t_docrec, t_wr
+WR-12	status=built	test=t_hist, t_wr_note
+WR-13	status=built	test=t_wr_note
+WR-14	status=built	test=t_ed_sug, t_wr_sug
+WR-22	status=built	test=t_print, tests/print

@@ -166,7 +166,7 @@ void gus_sum_add(GusSum *s, const u8 *p, u16 n)
     for (; n > 0 && s->npart != 0; n--)
         sum_byte(s, *p++);
 #ifdef GUS_SUM_DIRECT
-    if (((size_t)p & 3) == 0) {
+    if (((size_t)p & 1) == 0) {     /* all the 68000 family asks for */
         k = (u16)(n >> 5);
         sum_direct(s, (const u32 *)(const void *)p, k);
         p += (u16)(k << 5);

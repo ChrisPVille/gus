@@ -2,6 +2,7 @@
  * idle time, leaving. */
 #include "ca_ui.h"
 #include "gusfind.h"
+#include "gusshow.h"
 #include "gusres.h"
 
 #define TICK_MS 240             /* between looks at a document's journal */
@@ -291,6 +292,7 @@ static int init(void)
     ca_find_reset();
     ca_clip_free();
     (void)find_type_add(&find_type);
+    (void)show_object_type(&ca_show_type);
     rc = tui_cmd_handler(command, cmd_state, NULL);
     return rc != GE_OK ? rc : tui_idle_add(ca_idle, NULL);
 }

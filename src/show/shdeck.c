@@ -7,6 +7,7 @@
  * the text is another one. The list is put right when somebody asks, or in
  * idle time. */
 #include "sh_int.h"
+#include "app_int.h"
 #include <string.h>
 
 typedef struct ShEntry {
@@ -526,9 +527,35 @@ int show_object_type(const ShObjType *t)
     return GE_OK;
 }
 
+void sh_objects_refresh(void)
+{
+    u16 i;
+
+    for (i = 0; i < SH_OBJ_TYPES && types[i] != NULL; i++)
+        if (types[i]->refresh != NULL)
+            types[i]->refresh();
+}
+
+static const ShObjType *type_of(const char *name, u16 len)
+{
+    u16 i;
+
+    for (i = 0; i < SH_OBJ_TYPES && types[i] != NULL; i++)
+        if (strlen(types[i]->name) == len &&
+            strncmp(types[i]->name, name, len) == 0)
+            return types[i];
+    return NULL;
+}
+
 const ShObjType *sh_object(const TxDoc *tx, const ShPara *p, char *buf,
                            u16 size, ShObject *ob)
 {
+    /* Which module draws a type: it registers it when it is first used. */
+    static const struct { char type[8], module[8]; } owner[] = {
+        { "chart", "calc" }
+    };
+    const ShObjType *t;
+    const GusModule *m;
     u16 n = (u16)GUS_MIN(p->end - p->from, (u32)size - 1), i, k;
 
     n = tx_read(tx->text, p->from, (u8 *)buf, n);
@@ -536,9 +563,13 @@ const ShObjType *sh_object(const TxDoc *tx, const ShPara *p, char *buf,
     for (k = 0; buf[k] && buf[k] != ' '; k++)
         ;
     ob->args = buf + k + (buf[k] == ' ');
-    for (i = 0; i < SH_OBJ_TYPES && types[i] != NULL; i++)
-        if (strlen(types[i]->name) == k &&
-            strncmp(types[i]->name, buf, k) == 0)
-            return types[i];
-    return NULL;
+    t = type_of(buf, k);
+    for (i = 0; t == NULL && i < GUS_COUNT(owner); i++)
+        if (strlen(owner[i].type) == k &&
+            strncmp(owner[i].type, buf, k) == 0) {
+            m = app_module(owner[i].module);
+            if (m != NULL && app_module_use(m) == GE_OK)
+                t = type_of(buf, k);
+        }
+    return t;
 }

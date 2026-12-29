@@ -13,7 +13,8 @@
  * HOW FILES ARE READ
  * The unit is the paragraph: a line of the file. A .gw file is searched as
  * the user sees it: without its header, the tags of its paragraphs, inline
- * marks and field codes. A word half of which is bold is found. Other files
+ * marks and field codes. A word half of which is bold is found. So are the
+ * decks of Show, .gs and .gt, which have the same format. Other files
  * are searched as they are, or as their FindType says.
  *
  * USE
@@ -51,7 +52,7 @@ typedef struct FindQuery {
     char text[FIND_TEXT];
     /* Part of the file's name in either case, or with * and ? all of it. */
     char name[40];
-    /* Extensions, "gw;txt;md". "": gw, txt, md and those of the registered
+    /* Extensions, "gw;txt;md". "": gw, gs, txt, md and those of the registered
      * types; "*": all files. */
     char exts[40];
     u32 from, to;               /* changed in from .. to-1 (UTC); to 0: no
@@ -137,6 +138,10 @@ const FindType *find_type_of(const char *path);     /* NULL: none */
 /* Text of a line of a .gw file that is not of its header, as FindType.line.
  * *exact (may be NULL) as in FindHit. */
 u16 find_gw_line(const u8 *line, u16 n, u8 *out, u8 *exact);
+
+/* FindType.line for record files (docs/formats/grf.md): the fields, *para is
+ * the id of the record. */
+u16 find_grf_line(void *state, const u8 *line, u16 n, u8 *out, u32 *para);
 
 /* ================= an index (DK-17, not built) =================
  * The files to be read come from a FindSource. The one built in walks the

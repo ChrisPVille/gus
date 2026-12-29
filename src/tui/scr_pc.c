@@ -139,6 +139,10 @@ static const ScanRange scans[] = {
 static const char alt_chars[] =
     "qwertyuiop[]\0\0asdfghjkl;'`\0\\zxcvbnm,./";
 static const char alt_digits[] = "1234567890-=";    /* 0x78..0x83 */
+/* The same with Shift, which the BIOS does not tell apart. A letter stays. */
+static const char shift_chars[] =
+    "qwertyuiop{}\0\0asdfghjkl:\"~\0|zxcvbnm<>?";
+static const char shift_digits[] = "!@#$%^&*()_+";
 
 u16 scr_pc_key(u16 bios, u8 shift)
 {
@@ -159,9 +163,9 @@ u16 scr_pc_key(u16 bios, u8 shift)
             return k;
         }
         if (scan >= 0x10 && scan <= 0x35)
-            k = (u8)alt_chars[scan - 0x10];
+            k = (u8)(shift & 3 ? shift_chars : alt_chars)[scan - 0x10];
         else if (scan >= 0x78 && scan <= 0x83)
-            k = (u8)alt_digits[scan - 0x78];
+            k = (u8)(shift & 3 ? shift_digits : alt_digits)[scan - 0x78];
         return (u16)(k ? SK_ALT | k : 0);
     }
     switch (c) {

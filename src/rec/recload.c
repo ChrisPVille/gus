@@ -340,6 +340,16 @@ static void end_scan(RecSet *s)
     }
 }
 
+void rec_scan_from(RecSet *s, MemH h, u16 at)
+{
+    RecScan *k = s->scan;
+
+    k->h = h;
+    k->at = at;
+    k->prev = 0;
+    k->renumber = 0;
+}
+
 int rec_scan(RecSet *s, u16 n)
 {
     RecScan *k = s->scan;
@@ -350,6 +360,9 @@ int rec_scan(RecSet *s, u16 n)
 
     if (k == NULL)
         return 0;
+    while (n > 0 && rec_ix_trying(s))
+        if (rec_ix_try(s) && n < REC_MAX)
+            return 1;
     h = k->h;
     c = (RecChunk *)mem_lock(h);
     rc = scan_chunk(s, c, n);
@@ -486,6 +499,20 @@ static int read_header(Loader *l)
 
 /* ================= the file ================= */
 
+/* All is read: which bytes they were, for the index. */
+static void file_read(const Loader *l, MemH h, u16 at)
+{
+    GusSum sum = l->r->sum;
+
+    if (!l->r->sum_on || l->bytes <= rec_lazy)
+        return;
+    if (l->r->pos > l->r->sum_from)
+        gus_sum_add(&sum, l->r->data + l->r->sum_from,
+                    (u16)(l->r->pos - l->r->sum_from));
+    gus_sum_end(&sum);
+    rec_ix_loaded(l->s, io_rd_tell(l->r), &sum, h, at);
+}
+
 /* Makes the scan and looks at the first records. If the file is large and all
  * is as usual the others are left for later: then there is memory for them
  * already, as far as can be told, since a file that does not fit has to be
@@ -544,7 +571,10 @@ static int read_file(Loader *l)
     if (rc != GE_OK)
         return rc;
     (void)mem_resize(l->last, (u16)(used + SPARE));
-    return begin_scan(l, h, at);
+    rc = begin_scan(l, h, at);
+    if (rc == GE_OK)
+        file_read(l, h, at);
+    return rc;
 }
 
 int rec_type_load(void **model, IoRd *r, const char *schema)

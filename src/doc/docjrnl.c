@@ -7,13 +7,14 @@
 #define JR_VERSION 3        /* 1: SNAPSHOT and RECOVER had a CRC-32,
                              * 1 and 2: no holder in the header */
 #define BODY_MIN 5          /* kind, flags and three one-byte varints */
+#define SNAP_MAX 33         /* bytes of a SNAPSHOT entry at most */
 #define HEAD_MAX 19         /* length, kind, flags and three varints */
 
 u32 jr_syncs;
 
 /* The window may hold what is gone now, or belong to a handle whose number
  * will be used again. */
-static void forget_window(void)
+void jr_forget(void)
 {
     if (doc_bufs != NULL)
         doc_bufs->win_f = -1;
@@ -61,7 +62,7 @@ void jr_close(Journal *j)
 {
     if (j->f >= 0)
         os_close(j->f);
-    forget_window();
+    jr_forget();
     j->f = -1;
     j->size = 0;
     j->len = 0;
@@ -196,7 +197,7 @@ int jr_restart(Journal *j, const char *type, const DocLockInfo *holder)
 {
     int rc;
 
-    doc_bufs->win_f = -1;
+    jr_forget();
     j->size = 0;
     j->len = jr_head_put(j->buf, type, holder);
     rc = jr_write(j);
@@ -342,6 +343,58 @@ int jr_skim(JrReader *jr, u8 *body, JrEntry *e)
     return next(jr, body, e, 1);
 }
 
+int jr_get_state(const JrEntry *e, JrState *s)
+{
+    const u8 *p = e->data + JR_ID, *end = e->data + e->n;
+    u32 back;
+    int k;
+
+    if (e->n < JR_ID)
+        return 0;
+    s->id.size = gus_get32(e->data);
+    s->id.a = gus_get32(e->data + 4);
+    s->id.b = gus_get32(e->data + 8);
+    s->at = e->end;
+    s->ops = 0;
+    if (e->n == JR_ID)
+        return 1;
+    k = gus_vget(p, end, &back);
+    if (k == 0 || back > e->off || gus_vget(p + k, end, &s->ops) == 0)
+        return 0;
+    s->at = e->off - back;
+    return 1;
+}
+
+int jr_resync(OsFile f, u32 *off, u32 end)
+{
+    JrReader jr;
+    JrEntry e;
+    i16 n;
+    u16 i;
+
+    for (; *off < end; *off += (u32)(n - SNAP_MAX)) {
+        if (os_seek(f, (i32)*off, OS_SEEK_SET) < 0)
+            return GE_IO;
+        n = os_read(f, doc_iobuf, sizeof doc_iobuf);
+        if (n < 0)
+            return n;
+        for (i = 0; i + 4 < n; i++) {
+            if (doc_iobuf[i] != 0 || doc_iobuf[i + 2] != JR_SNAPSHOT ||
+                doc_iobuf[i + 1] > SNAP_MAX)
+                continue;
+            jr_rd_mem(&jr, doc_iobuf + i, (u16)GUS_MIN(n - i, SNAP_MAX),
+                      *off + i);
+            if (jr_next(&jr, doc_opbuf, &e) == GE_OK && e.n == JR_ID) {
+                *off += i;
+                return GE_OK;
+            }
+        }
+        if (n <= SNAP_MAX)
+            break;
+    }
+    return GE_NOTFOUND;
+}
+
 /* ---- cutting ---- */
 
 int jr_alt_path(char *buf, u16 size, const char *jpath, char which)
@@ -405,7 +458,7 @@ int jr_cut(Journal *j, u32 len)
 {
     int rc = os_truncate(j->f, len);
 
-    forget_window();
+    jr_forget();
     if (rc != GE_OK)
         return rc;
     j->size = len;
@@ -472,11 +525,12 @@ static void dump_name(IoWr *w, const u8 *p, const u8 *end)
 static void dump_entry(IoWr *w, const JrEntry *e)
 {
     static const char *const kinds[] = { "?", "AUTHOR", "SNAPSHOT", "OP",
-                                         "NAME", "RECOVER", "WORD" };
+                                         "NAME", "RECOVER", "WORD", "POINT" };
     static const char marks[] = "JURN";     /* JOIN UNDO REDO NOUNDO */
     const u8 *end = e->data + e->n;
     char day[12], hm[8];
     GusDate t;
+    JrState st;
     u32 v = 0;
     int i;
 
@@ -484,7 +538,7 @@ static void dump_entry(IoWr *w, const JrEntry *e)
     gus_fmt_date(day, &t);
     gus_fmt_hm(hm, &t);
     io_printf(w, "%lu %s ", (unsigned long)e->off,
-              e->kind <= JR_WORD ? kinds[e->kind] : kinds[0]);
+              e->kind <= JR_POINT ? kinds[e->kind] : kinds[0]);
     for (i = 0; i < 4; i++)
         io_putc(w, e->flags & (1 << i) ? marks[i] : '-');
     io_printf(w, " rev=%lu %s %s:%02d author=%lu ", (unsigned long)e->rev,
@@ -496,11 +550,12 @@ static void dump_entry(IoWr *w, const JrEntry *e)
     } else if (e->kind == JR_NAME) {
         dump_name(w, e->data, end);
     } else if ((e->kind == JR_SNAPSHOT || e->kind == JR_RECOVER) &&
-               e->n == JR_ID) {
-        io_printf(w, "size=%lu sum=%08lx%08lx",
-                  (unsigned long)gus_get32(e->data),
-                  (unsigned long)gus_get32(e->data + 4),
-                  (unsigned long)gus_get32(e->data + 8));
+               jr_get_state(e, &st)) {
+        io_printf(w, "size=%lu sum=%08lx%08lx", (unsigned long)st.id.size,
+                  (unsigned long)st.id.a, (unsigned long)st.id.b);
+        if (e->n > JR_ID)
+            io_printf(w, " at=%lu ops=%lu", (unsigned long)st.at,
+                      (unsigned long)st.ops);
     } else if ((e->kind == JR_SNAPSHOT || e->kind == JR_RECOVER) &&
                e->n == JR_ID1) {
         io_printf(w, "size=%lu crc=%08lx", (unsigned long)gus_get32(e->data),

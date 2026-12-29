@@ -841,6 +841,8 @@ static int cals_proc(TuiDlg *d, int msg, int id, void *ctx)
     }
     if (msg != TUI_DM_BUTTON || (id != ID_CL_CAL_NAME && id != ID_CL_CAL_NEW))
         return 0;
+    if (id == ID_CL_CAL_NAME && x->w->cal[row]->link)
+        return 1;                       /* its name is not the user's */
     if (id == ID_CL_CAL_NAME)
         rename_cal(x->w->cal[row]);
     else

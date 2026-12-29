@@ -168,6 +168,7 @@ void sim_off(void)
 #endif
 
 static u32 begun;
+static u32 row_ms;              /* until the first row was on the screen */
 
 /* Pieces of idle work, and those longer than 20 ms. */
 static u16 pieces, over;
@@ -210,10 +211,13 @@ static u32 key(const char *k, u32 *first, u32 *slice)
     begin();
     t0 = t = begun;
     keys = k;
-    *first = *slice = 0;
+    *first = *slice = row_ms = 0;
     do {
         (void)tui_step(0);
         now = os_ticks();
+        if (row_ms == 0 && rec_view_count(cd_wins->view) > 0 && sent != bytes &&
+            cd_wins->list.from > 0)
+            row_ms = now - t0;
         *slice = GUS_MAX(*slice, now - t);
         piece(now - t);
 #ifdef SLICES                   /* which ones are long */
@@ -260,6 +264,7 @@ static void action(const char *what, const char *k, u32 budget)
     bytes = sent;
     say(what, all, 1, 0);
     say("    the key on the screen", first, 1, budget);
+    say("    the first record found on the screen", row_ms, 1, 0);
     say("    longest slice", slice, 1, 160);
     say_pieces();
     settle();
@@ -341,6 +346,29 @@ static void stages(void)
     say("  the rest of it", end(), 1, 0);
     rec_view_free(v);
     doc_close(d);
+}
+
+/* End as the first key after opening: the last row. */
+static void end_at_once(void)
+{
+    u32 t0;
+    RecView *v;
+
+    must(cd_open("bench.grf"), "open");
+    tui_update();
+    v = cd_wins->view;
+    t0 = os_ticks();
+    sim_on();
+    keys = "\033[4~";
+    do
+        (void)tui_step(0);
+    while (*keys || cd_wins->list.cur + 1U != CONTACTS || cd_wins->list.stale ||
+           PENDING(cd_wins->list));
+    sim_off();
+    say("End, at once after opening", os_ticks() - t0, 1, 2400);
+    if (rec_view_at(v, CONTACTS - 1) != rec_list_at(&cd_wins->list))
+        printf("    NOT the last row\n");
+    settle();
 }
 
 static void close_book(void)
@@ -556,6 +584,8 @@ int main(int argc, char **argv)
            (unsigned)(mem_used() >> 10));
     open_book("open, to the first screen");
     close_book();
+    end_at_once();
+    close_book();
     open_book("open again (file in the system's cache)");
     moving();
     form("the form of a contact");
@@ -566,6 +596,11 @@ int main(int argc, char **argv)
     changes();
     control();
     sorting();
+    close_book();
+    /* Orders that were used before the book was closed. */
+    must(cd_open("bench.grf"), "open");
+    settle();
+    sort_by("sort by company, after opening again", CF_ORG, CF_NAME);
     close_book();
     tui_shutdown();
     mem_shutdown();

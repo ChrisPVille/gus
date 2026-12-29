@@ -1,14 +1,21 @@
 /* clgather.c -- the events of up to six weeks, in a list for each day that
- * is ordered by time. Single events are found by a pass over the index, those
- * that repeat by walking their rules. */
+ * is ordered by time. A pass over the index finds those that may have a date
+ * on these days; then each is looked at.
+ *
+ * A slice ends when so much work is done. What a piece of it is worth was
+ * measured on the 68010, in thousands of its cycles (8 a ms): looking at the
+ * clock instead costs as much as three events. */
 #include "cal_int.h"
 #include <string.h>
 
-#define STEP 8                  /* events or rules between looks at the clock */
+#define PASS 27                 /* 512 keys */
+#define LOOK 5                  /* whether there is a date in these days */
+#define READ 11                 /* the times of an event */
+#define DATE 3                  /* one date of it */
+#define PARSE 30                /* a rule */
+#define WALK 14                 /* a step along one */
 #define ITEMS 64U               /* room at first */
 #define ITEMS_MAX (MEM_BLOCK_MAX / sizeof(ClItem))
-
-enum { PAGES, RULES, LOOSE, STAGES };
 
 void cl_gather_free(ClGather *g)
 {
@@ -29,9 +36,11 @@ void cl_gather_begin(ClGather *g, ClCal *const *cal, int ncal, int hidden,
     g->busy = 1;
     g->full = 0;
     g->n = 0;
-    g->c = g->stage = 0;
+    g->c = 0;
     g->at = 0;
+    g->nhit = g->hits = 0;
     g->walking = 0;
+    cl_frame(&g->frame, first, days);
     for (i = 0; i < CL_DAYS; i++)
         g->head[i] = CL_NONE;
 }
@@ -93,8 +102,8 @@ static void link_item(ClGather *g)
 }
 
 /* Adds one date of an event: it lasts from day to last. */
-static void add(ClGather *g, RecNo no, i32 day, i32 last, i16 from, i16 to,
-                int flags)
+static void add_long(ClGather *g, RecNo no, i32 day, i32 last, i16 from,
+                     i16 to, int flags)
 {
     i32 d = GUS_MAX(day, g->first), end = g->first + g->days - 1;
     ClItem *t;
@@ -125,40 +134,34 @@ static void add(ClGather *g, RecNo no, i32 day, i32 last, i16 from, i16 to,
     }
 }
 
-/* Goes on with a page of the index. Returns 1 if time is up. */
-static int do_page(ClGather *g, const ClCal *c, u32 from, u16 ms)
+/* The same; most last no longer than the day, which is number off here. */
+static void add_short(ClGather *g, RecNo no, int off, i16 from, i16 to,
+                      int flags)
 {
-    const u16 lo = cl_short(g->first), hi = cl_short(g->first + g->days - 1);
-    const MemH h = c->page[g->at >> CL_PAGE_BITS];
-    const ClPage *p;
-    const u16 *first, *last;
-    u16 i, k = 0;
-    ClEvent e;
+    ClItem *t;
 
-    if (h == 0) {
-        g->at = (u16)((g->at | (CL_PAGE - 1)) + 1);
-        return 0;
-    }
-    p = (const ClPage *)mem_lock(h);
-    i = g->at & (CL_PAGE - 1);
-    for (first = p->first + i, last = p->last + i; i < CL_PAGE;
-         i++, first++, last++) {
-        if (*first > hi || *last < lo)
-            continue;
-        if (p->flag[i] & (CLX_RULE | CLX_LOOSE))
-            continue;
-        g->at = (u16)((g->at & ~(CL_PAGE - 1)) + i);
-        if (cl_times(c, g->at, &e))
-            add(g, g->at, e.day, e.last, e.from, e.to, 0);
-        if (++k % STEP == 0 && os_ticks() - from >= ms) {
-            g->at++;
-            mem_unlock(h);
-            return 1;
-        }
-    }
-    mem_unlock(h);
-    g->at = (u16)((g->at | (CL_PAGE - 1)) + 1);
-    return 0;
+    if (!room(g))
+        return;
+    t = &g->item[g->n];
+    t->day = g->first + off;
+    t->no = no;
+    t->off = (u8)off;
+    t->cal = g->c;
+    t->flags = (u8)(from < 0 ? flags | CLI_ALL : flags);
+    t->from = (u16)(from < 0 ? 0 : from);
+    t->to = (u16)to;
+    link_item(g);
+}
+
+static void add(ClGather *g, RecNo no, i32 day, i32 last, i16 from, i16 to,
+                int flags)
+{
+    const i32 off = day - g->first;
+
+    if (day != last)
+        add_long(g, no, day, last, from, to, flags);
+    else if (off >= 0 && off < (i32)g->days)
+        add_short(g, no, (int)off, from, to, flags);
 }
 
 /* Begins to walk the dates of g->rule. */
@@ -179,7 +182,7 @@ static void walk_begin(ClGather *g, const ClCal *c)
     g->walking = 1;
 }
 
-/* Goes on for some dates. */
+/* Goes on to the next date. */
 static void walk(ClGather *g, const ClCal *c)
 {
     i32 day, off;
@@ -219,14 +222,55 @@ static int read_rule(ClGather *g, const ClCal *c, RecNo no)
     return 1;
 }
 
-/* The next event with a rule that the list has no room for. */
-static int next_loose(ClGather *g, const ClCal *c)
+/* Adds the dates that the key says, all of a day each. */
+static u16 add_dates(ClGather *g, const ClCal *c, RecNo no, const u8 *mask,
+                     int skips)
 {
-    while (g->at < c->at)
-        if ((cl_flags(c, g->at++) & CLX_LOOSE) &&
-            read_rule(g, c, (RecNo)(g->at - 1)))
-            return 1;
-    return 0;
+    u8 out[(CL_DAYS + 7) / 8];
+    u16 work = READ;
+    i16 from, to;
+    const int bytes = (int)(g->days + 7) / 8;
+    int off, i, any = 0;
+    u8 bits;
+
+    for (i = 0; i < bytes; i++)
+        any |= mask[i];
+    if (!any || !cl_minutes(c, no, &from, &to))
+        return LOOK;
+    memset(out, 0, sizeof out);
+    if (skips)
+        cl_skips(c, no, g->first, g->days, out);
+    for (i = 0; i < bytes; i++)
+        for (bits = (u8)(mask[i] & ~out[i]), off = 8 * i; bits != 0;
+             bits >>= 1, off++)
+            if (bits & 1) {
+                add_short(g, no, off, from, to, CLI_REP);
+                work += DATE;
+            }
+    return work;
+}
+
+/* Adds an event that may have a date here, or begins to walk its rule.
+ * Returns the work it was. */
+static u16 enter(ClGather *g, const ClCal *c, RecNo no)
+{
+    u8 mask[8];
+    ClKey k;
+    ClEvent e;
+
+    cl_key(c, no, &k);
+    if (k.first > g->frame.hi || k.last < g->frame.lo)
+        return 1;
+    if (!(k.flag & CLX_RULE)) {
+        if (cl_times(c, no, &e))
+            add(g, no, e.day, e.last, e.from, e.to, 0);
+        return READ + DATE;
+    }
+    if (cl_dates(&k, &g->frame, mask))
+        return add_dates(g, c, no, mask, k.flag & CLX_SKIP);
+    if (read_rule(g, c, no))
+        walk_begin(g, c);
+    return PARSE;
 }
 
 /* 1 if record no is among the changes after number seen. */
@@ -242,7 +286,6 @@ int cl_gather_fix(ClGather *g, int i, u32 seen)
 {
     const ClCal *c = g->cal[i];
     ClItem *p;
-    ClEvent e;
     RecNo no;
     u16 *at;
     int off;
@@ -272,75 +315,53 @@ int cl_gather_fix(ClGather *g, int i, u32 seen)
         no = c->log[++seen % CL_LOG];
         if (no == REC_NONE || in_log(c, seen, no))
             continue;                   /* once is enough */
-        if (cl_flags(c, no) & (CLX_RULE | CLX_LOOSE)) {
-            if (read_rule(g, c, no))
-                walk_begin(g, c);
-            while (g->walking)
-                walk(g, c);
-        } else if (cl_times(c, no, &e)) {
-            add(g, no, e.day, e.last, e.from, e.to, 0);
-        }
+        (void)enter(g, c, no);
+        while (g->walking)
+            walk(g, c);
     }
     g->c = g->ncal;
     return 1;
 }
 
+/* The next events of g->c, or the next calendar. Returns the work it was. */
+static u16 look_on(ClGather *g, const ClCal *c)
+{
+    if (g->walking) {
+        walk(g, c);
+        return WALK;
+    }
+    if (g->nhit < g->hits)
+        return enter(g, c, g->hit[g->nhit++]);
+    if (g->at != REC_NONE && !(g->hidden >> g->c & 1)) {
+        g->nhit = 0;
+        g->hits = (u8)rec_keys_range(c->keys, &g->at, g->frame.lo,
+                                     g->frame.hi, g->hit, CL_HITS);
+        return PASS;
+    }
+    g->c++;
+    g->at = 0;
+    g->nhit = g->hits = 0;
+    return 1;
+}
+
 int cl_gather_slice(ClGather *g, u16 ms)
 {
-    u32 from = 0;
+    const u16 most = (u16)GUS_MIN((u32)ms * 8, 60000UL);
+    u16 work = 0;
     ClCal *c;
-    u16 k = 0;
-    u8 clock = 0;               /* it costs much: it is not read before the
-                                 * index is ready, which knows its own time */
 
-    while (g->busy) {
+    while (g->busy && work < most) {
         if (g->c >= g->ncal) {
             g->busy = 0;
             break;
         }
         c = g->cal[g->c];
-        if (g->hidden >> g->c & 1) {
-            g->stage = STAGES;
-        } else if (!c->ready || c->again) {
-            if (cl_index_slice(c, ms))
-                return 1;
-        }
-        if (!clock) {
-            clock = 1;
-            from = os_ticks();
-        }
-        if (g->walking) {
-            walk(g, c);
-        } else if (g->stage == PAGES) {
-            if (g->at >= c->at)
-                g->stage++;
-            else if (do_page(g, c, from, ms))
-                return 1;
-            if (g->stage != PAGES)
-                g->at = 0;
-            continue;
-        } else if (g->stage == RULES) {
-            if (g->at < c->nrules) {
-                cl_rule_at(c, g->at++, &g->rule);
-                walk_begin(g, c);
-            } else {
-                g->stage++;
-                g->at = 0;
-            }
-        } else if (g->stage == LOOSE) {
-            if (c->loose > 0 && next_loose(g, c))
-                walk_begin(g, c);
-            else
-                g->stage++;
-        } else {
-            g->c++;
-            g->stage = PAGES;
-            g->at = 0;
-        }
-        if (++k % STEP == 0 && os_ticks() - from >= ms)
+        if (!(g->hidden >> g->c & 1) && (!c->ready || c->again) &&
+            cl_index_slice(c, ms))
             return 1;
+        work = (u16)(work + look_on(g, c));
     }
-    return 0;
+    return g->busy;
 }
 
 u16 cl_day_count(const ClGather *g, int off)

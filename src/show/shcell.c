@@ -396,7 +396,7 @@ static void put_row(Flow *f, const ShPara *p)
 
 static void put_object(Flow *f, const ShPara *p)
 {
-    static char buf[256];
+    char *buf;
     const ShObjType *t;
     ShObject ob;
     const int row = f->y + f->line - f->skip, h = f->obj;
@@ -407,16 +407,20 @@ static void put_object(Flow *f, const ShPara *p)
     if (f->c == NULL || row < f->y || row + h > f->y + f->h || h < 3)
         return;
     ob.deck = f->deck;
-    t = sh_object(f->k->tx, p, buf, sizeof buf, &ob);
-    if (t != NULL && t->cells != NULL &&
-        t->cells(&ob, f->c, f->x, row, f->w, h) == GE_OK)
+    buf = mem_palloc(SH_OBJ_TEXT);
+    if (buf == NULL)
         return;
-    box(f->c, f->x, row, f->w, h, SHL_MARK);
-    n = tx_read(f->k->tx->text, p->from, (u8 *)buf,
-                (u16)GUS_MIN(p->end - p->from, sizeof buf));
-    n = (u16)GUS_MIN((int)n, f->w - 4);
-    sh_putn(f->c, f->x + (f->w - (int)n) / 2, row + (h - 1) / 2,
-            (const u8 *)buf, (int)n, SHL_DIM);
+    t = sh_object(f->k->tx, p, buf, SH_OBJ_TEXT, &ob);
+    if (t == NULL || t->cells == NULL ||
+        t->cells(&ob, f->c, f->x, row, f->w, h) != GE_OK) {
+        box(f->c, f->x, row, f->w, h, SHL_MARK);
+        n = tx_read(f->k->tx->text, p->from, (u8 *)buf,
+                    (u16)GUS_MIN(p->end - p->from, SH_OBJ_TEXT));
+        n = (u16)GUS_MIN((int)n, f->w - 4);
+        sh_putn(f->c, f->x + (f->w - (int)n) / 2, row + (h - 1) / 2,
+                (const u8 *)buf, (int)n, SHL_DIM);
+    }
+    mem_pfree(buf);
 }
 
 /* ================= units ================= */

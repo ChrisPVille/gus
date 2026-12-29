@@ -40,6 +40,7 @@ What you change is kept in a hidden file beside the workbook until you save, and
   Ctrl+D, Ctrl+R      the same      fill down, fill right
   Alt+I, Alt+K        Esc I, Esc K  insert, delete rows or columns
   Alt+A               Esc A         sum of the numbers above
+  F11                 Esc H         new chart
   Alt+1               Esc 1         number format
   Ctrl+B              Ctrl+B        bold
   Ctrl+F              Ctrl+F        find
@@ -83,6 +84,20 @@ Go into the table, or select its rows, and choose Sort in the Data menu. Give th
 
 Up to 4,000 rows can be sorted. Formulas move with their row.
 
+@topic calc.charts Charts
+Go into a table, or select the cells, and choose New Chart in the Data menu (F11; VT100: Esc H). The first row and the first column may have names: they become the legend and the labels.
+
+  Bars      compares numbers
+  Lines     shows how they change
+  Scatter   draws points; the first column is x
+  Pie       shows the parts of a whole: one column
+
+A chart has a window of its own. It is drawn again when its cells change. Enter changes range, titles and scale; a scale that is left empty is chosen by GUS. Del removes the chart, Undo brings it back, Esc closes the window. Charts in the Data menu shows it again.
+
+Charts are saved with the sheet and printed below its cells, unless Page Setup says no. Print and Export in the window of a chart take only the chart.
+
+Slides show charts, too: see [[show.charts|Charts on Slides]].
+
 @topic calc.names Names
 A name stands for a range: with Prices for Sheet1!B2:B40 a formula can say =SUM(Prices). Select the range, choose Names in the Data menu, type the name and press Define. Go To takes names, too.
 
@@ -104,5 +119,6 @@ Import, or just opening it, makes a new workbook from a CSV or TSV file. The sep
   gus calc --export pdf -o out.pdf --sheet Costs book.gc
   gus calc --import csv --export gc -o book.gc data.csv
   gus calc --print book.gc
+  gus calc --export pdf --chart 1 -o chart.pdf book.gc
 
 Without -o the output goes to standard output, without a file the input comes from standard input. gus calc --help lists the options.

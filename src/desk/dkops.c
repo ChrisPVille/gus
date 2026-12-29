@@ -128,6 +128,15 @@ static int in_use(const char *path)
         ? GE_LOCKED : GE_OK;
 }
 
+/* The file of a document may not be complete yet though it is saved: it has
+ * to be before its bytes are copied or its journal is left behind. */
+static int complete(const char *path)
+{
+    int r = doc_settle(path);
+
+    return r == GE_LOCKED ? in_use(path) : r;
+}
+
 /* ================= what to work on ================= */
 
 /* The next entry an operation applies to, from i on: the tagged ones or, if
@@ -154,6 +163,11 @@ static void failed(u16 what, const char *name, int status)
     GusDate t;
 
     gus_fmt(buf, sizeof buf, tui_str(what), name);
+    if (status == GE_BUSY) {
+        tui_msgboxf(tui_str(STR_ERROR_TITLE), TUI_MB_ERROR,
+                    tui_str(STR_UNFINISHED), buf);
+        return;
+    }
     if (status != GE_LOCKED) {
         tui_error(buf, status);
         return;
@@ -279,6 +293,8 @@ static int copy_one(Copy *c, const DkEnt *e)
         r = in_use(c->to);
     if (r == GE_OK && !is_dir && c->move)
         r = in_use(c->from);
+    if (r == GE_OK && !is_dir)
+        r = complete(c->from);
     if (r == GE_OK) {
         r = may_replace(c, e);
         if (r != IDYES)
@@ -431,6 +447,8 @@ int dk_op_rename(DkPane *p, char *name, u16 size)
     r = is_name(name) ? os_path_join(to, sizeof to, to, name) : GE_RANGE;
     if (r == GE_OK && !(e.flags & DKF_DIR))
         r = in_use(from);
+    if (r == GE_OK && !(e.flags & DKF_DIR))
+        r = complete(from);
     if (r == GE_OK && !same_path(from, to) && os_stat(to, &st) == GE_OK)
         r = GE_EXISTS;
     if (r == GE_OK)

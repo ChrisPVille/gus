@@ -499,6 +499,10 @@ static int show_command(ShWin *w, u16 cmd, const TuiArg *arg)
     case CMD_SHOW_SETUP:
         sh_setup(w);
         return GE_OK;
+    case CMD_SHOW_REFRESH:
+        sh_objects_refresh();
+        sh_changed(w, sh_current(w));
+        return GE_OK;
     case CMD_EDIT_GOTO:
         return go_to(w, arg);
     case CMD_PARA_DEMOTE:
@@ -594,6 +598,13 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
     }
     if (cmd == CMD_VIEW_NEWWINDOW)
         return new_window(w);
+    /* No suggest mode for decks: slides are inserted, moved and laid out as
+     * wholes, and one whose title is only suggested to go would still be
+     * there. What a comparison suggests can be accepted or rejected. */
+    if (cmd == CMD_SUG_MODE) {
+        tui_status_msg(tui_str(STR_SH_NO_SUGGEST));
+        return GE_UNSUPPORTED;
+    }
     w->w.d->asked = 0;
     rc = show_command(w, cmd, arg);
     if (rc != GE_UNSUPPORTED)
@@ -625,8 +636,12 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
     case CMD_SHOW_HERE:
     case CMD_SHOW_TEMPLATE:
     case CMD_SHOW_NOTES:
+    case CMD_SHOW_REFRESH:
     case CMD_NOTES_OTHER:
     case CMD_NOTES_OUTLINE:
+        break;
+    case CMD_SUG_MODE:
+        on = 0;
         break;
     case CMD_SHOW_NEW:
     case CMD_SHOW_DUPLICATE:
@@ -657,8 +672,12 @@ static const TuiWinClass show_class = {
 int sh_win_open(WrDoc *d, WrWin **out)
 {
     ShDoc *sd = (ShDoc *)(void *)d;
+    int rc;
 
     if (sd->k.tx == NULL)
         sh_deck_init(&sd->k, d->tx);
-    return wr_win_make(d, &show_class, sizeof(ShWin), out);
+    rc = wr_win_make(d, &show_class, sizeof(ShWin), out);
+    if (rc == GE_OK)
+        ed_no_suggestions((*out)->v);
+    return rc;
 }

@@ -735,7 +735,7 @@ static int edits(u16 cmd)
         CMD_CALC_BESTWIDTH, CMD_CALC_SHEET_NEW, CMD_CALC_SHEET_RENAME,
         CMD_CALC_SHEET_DELETE, CMD_CALC_SHEET_LEFT, CMD_CALC_SHEET_RIGHT,
         CMD_CALC_SORT, CMD_CALC_NAMES, CMD_CALC_MANUAL, CMD_CALC_FREEZE,
-        CMD_CALC_PRINTAREA, CMD_FILE_PAGESETUP
+        CMD_CALC_PRINTAREA, CMD_FILE_PAGESETUP, CMD_CALC_CHART_NEW
     };
     u16 i;
 
@@ -916,6 +916,10 @@ int ca_command(CaWin *w, u16 cmd, const TuiArg *arg)
         return freeze(w);
     case CMD_CALC_PRINTAREA:
         return print_area(w);
+    case CMD_CALC_CHART_NEW:
+        return ca_chart_new(w, arg != NULL ? arg->str : NULL);
+    case CMD_CALC_CHART_LIST:
+        return ca_chart_list(w);
     }
     return GE_UNSUPPORTED;
 }
@@ -973,6 +977,7 @@ u8 ca_cmd_state(CaWin *w, u16 cmd)
     case CMD_CALC_SHEET_NEXT:
     case CMD_CALC_SHEET_PREV:
     case CMD_CALC_SHEET_LIST:
+    case CMD_CALC_CHART_LIST:
         break;
     default:
         if (!edits(cmd))

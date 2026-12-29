@@ -57,12 +57,20 @@ int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow)
 {
     OsFile f = os_open(path, OS_RD);
     IoRd r;
+    void *model;
     u8 *buf;
     int rc;
 
     *out = NULL;
     if (f < 0)
         return f;
+    if (fmt == WF_GW) {
+        /* The file may lack what was saved a moment ago. */
+        os_close(f);
+        rc = doc_read(&model, &ed_doctype_write, path);
+        *out = (TxDoc *)model;
+        return rc;
+    }
     buf = (u8 *)mem_palloc(FILE_BUF);
     if (buf == NULL) {
         os_close(f);
@@ -133,6 +141,21 @@ static int copy_head(TxDoc *to, const TxDoc *tx)
     return rc < 0 ? rc : GE_OK;
 }
 
+/* The records of suggestions, for the bars beside changed formats. */
+static int copy_suggested(TxDoc *to, const TxDoc *tx)
+{
+    static u8 op[160];
+    TxComment c;
+    int i, rc = GE_OK;
+
+    if (tx_sug_count(tx) == 0)
+        return GE_OK;
+    for (i = 0; rc == GE_OK && tx_cmt_get(tx, i, &c) == GE_OK; i++)
+        if ((c.flags & TXC_SUG) && c.from != c.to)
+            rc = tx_op_apply(to, op, tx_op_cmt(op, sizeof op, &c));
+    return rc;
+}
+
 int wr_copy(TxDoc **out, const TxDoc *tx, int (*fn)(u16 permille))
 {
     static u8 buf[COPY_RUN];
@@ -155,6 +178,8 @@ int wr_copy(TxDoc **out, const TxDoc *tx, int (*fn)(u16 permille))
     }
     if (rc == GE_OK)
         rc = tx_set_pattr(to->text, last, 1, 0xFFFF, tx_attr(tx->text, last));
+    if (rc == GE_OK)
+        rc = copy_suggested(to, tx);
     if (rc != GE_OK) {
         tx_doc_free(to);
         return rc;

@@ -6,7 +6,9 @@
 # a 20-page report as PostScript and PDF.
 SAMPLE=$1; D=$2
 REPORT=$(cd "$(dirname "$0")/../data/print" && pwd)/report.gw
-rm -rf "$D"; mkdir -p "$D"
+rm -rf "$D"; mkdir -p "$D/home"
+# Never the settings and documents of whoever runs this.
+HOME=$(cd "$D/home" && pwd); export HOME
 fail=0
 bad() { echo "FAILED: $*"; fail=1; }
 pages() { pdfinfo "$1" 2> /dev/null | sed -n 's/^Pages: *//p'; }

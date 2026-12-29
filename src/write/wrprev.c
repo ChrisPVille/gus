@@ -371,7 +371,8 @@ static void paint(TuiWin *w)
                 tw_putn(w, x, y, ch + from + x, n,
                         tui_text_attr((a & PR_R_BOLD ? TUI_TA_BOLD : 0) |
                                       (a & PR_R_ITALIC ? TUI_TA_ITALIC : 0) |
-                                      (a & PR_R_UNDER ? TUI_TA_UNDER : 0)));
+                                      (a & PR_R_UNDER ? TUI_TA_UNDER : 0) |
+                                      (a & PR_R_STRIKE ? TUI_TA_DEL : 0)));
             }
         }
         if (x < width)

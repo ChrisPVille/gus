@@ -7,6 +7,7 @@
 
 #define MSG_TICKS 5             /* seconds a message stays */
 
+static char usual[48];          /* default_hint(), "" if not made yet */
 static char hint[100];
 static char info[50];
 static char msg[100];
@@ -107,22 +108,31 @@ void tui_status_reset(void)
 {
     hint[0] = info[0] = 0;
     msg_left = is_over = 0;
+    usual[0] = 0;
 }
 
-/* The hint shown when the application has set none. */
-static void default_hint(char *buf, u16 size)
+/* The hint shown when the application has set none. It is kept: each message
+ * of a long task paints the line anew. */
+static const char *default_hint(void)
 {
     char menu[16], help[16];
 
-    tui_key_label(CMD_APP_MENU, KC_GLOBAL, menu, sizeof menu);
-    tui_key_label(CMD_APP_HELP, KC_GLOBAL, help, sizeof help);
-    gus_fmt(buf, size, tui_str(STR_HINT), menu, help);
+    if (usual[0] == 0) {
+        tui_key_label(CMD_APP_MENU, KC_GLOBAL, menu, sizeof menu);
+        tui_key_label(CMD_APP_HELP, KC_GLOBAL, help, sizeof help);
+        gus_fmt(usual, sizeof usual, tui_str(STR_HINT), menu, help);
+    }
+    return usual;
+}
+
+void tui_status_new_keys(void)
+{
+    usual[0] = 0;
 }
 
 void tui_status_paint(void)
 {
     ScrAttr a = tui_attr(TR_STATUS), key = tui_attr(TR_STATUS_KEY);
-    char buf[60];
     ScrRect clip;
     const char *s = hint;
     int y = scr_rows() - 1, end = scr_cols(), len = (int)strlen(info);
@@ -144,8 +154,7 @@ void tui_status_paint(void)
         a = tui_attr(TR_STATUS_MSG);
         plain = 1;
     } else if (*s == 0) {
-        default_hint(buf, sizeof buf);
-        s = buf;
+        s = default_hint();
     }
     scr_put(0, y, ' ', a);
     while (*s && x < end) {

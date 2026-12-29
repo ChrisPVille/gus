@@ -78,6 +78,16 @@ int wr_sheet_new(GssSheet **out, const WrKind *kind, const TxDoc *tx,
     return rc;
 }
 
+/* How much history to keep is a property of the document, in KB. */
+static void keep_history(WrDoc *d)
+{
+    const char *s = tx_prop_get(d->tx, "history");
+    i32 kb;
+
+    if (s != NULL && gus_atoi(s, &kb) != 0 && kb >= 0 && kb <= 9999)
+        doc_history_limit(d->doc, (u32)kb * 1024);
+}
+
 /* Makes a WrDoc for an open document, which is closed on an error. path is
  * where its style sheet is looked for. */
 static int make(WrDoc **out, const WrKind *kind, Doc *doc, const char *path)
@@ -101,6 +111,7 @@ static int make(WrDoc **out, const WrKind *kind, Doc *doc, const char *path)
         mem_pfree(d);
         return rc;
     }
+    keep_history(d);
     d->edit_at = d->tick_at = os_ticks();
     d->next = wr_docs;
     wr_docs = d;
@@ -183,16 +194,6 @@ int wr_doc_adopt_as(WrDoc **out, const WrKind *kind, TxDoc *tx,
 int wr_doc_adopt(WrDoc **out, TxDoc *tx, const char *source, int flags)
 {
     return wr_doc_adopt_as(out, &wr_kind, tx, source, flags);
-}
-
-/* How much history to keep is a property of the document, in KB. */
-static void keep_history(WrDoc *d)
-{
-    const char *s = tx_prop_get(d->tx, "history");
-    i32 kb;
-
-    if (s != NULL && gus_atoi(s, &kb) != 0 && kb >= 0 && kb <= 9999)
-        doc_history_limit(d->doc, (u32)kb * 1024);
 }
 
 void wr_doc_release(WrDoc *d)
@@ -289,7 +290,7 @@ int wr_doc_save(WrDoc *d)
     if (d->number)
         return wr_doc_save_as(d, NULL);
     say_saving(name);
-    return saved(d, name, doc_save(d->doc));
+    return saved(d, name, doc_save_begin(d->doc));
 }
 
 int wr_doc_save_version(WrDoc *d, const char *label)

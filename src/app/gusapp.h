@@ -82,6 +82,15 @@ void app_notify(const char *text);
  * text to app_notify() and rings the bell. The past is ignored. Together at
  * most 12,000 bytes; what does not fit is left out. */
 int app_remind_set(const char *source, const char *lines);
+/* What Desk's home window shows of the days to come, also when the module is
+ * not used in the session: each line is "DAY ID TEXT", the day counted since
+ * 1970, in the order in which they are to be shown. They replace all that
+ * `source` gave before and are kept in <config>/agenda. A module gives those
+ * of the next weeks, and calls desk_home_changed(). */
+int app_agenda_set(const char *source, const char *lines);
+/* Calls fn for each line of `source` up to day `to`. */
+typedef void (*AppAgendaFn)(void *ctx, i32 day, u32 id, const char *text);
+int app_agenda_each(const char *source, i32 to, AppAgendaFn fn, void *ctx);
 
 /* ---- trash (DK-3) ----
  * Moves a file or an empty directory into <data>/trash/ under a unique

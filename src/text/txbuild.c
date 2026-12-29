@@ -613,6 +613,7 @@ u16 tx_walk_pattr(TxWalk *w)
         p = tx_scan_byte(p, end, '\n');
         at = (u16)(stop - (u16)(end - p));
         if (at < stop) {
+            w->mark = w->pos + (u16)(at - w->off);
             run = w->run;
             for (stop = (u16)(w->off + w->left); at >= stop;
                  stop = (u16)(stop + run[0]))
@@ -621,7 +622,8 @@ u16 tx_walk_pattr(TxWalk *w)
         }
     }
     tx_walk_drop(w);
-    return tx_para_attr(w->t, w->pos);
+    w->mark = tx_para_end(w->t, w->pos);
+    return tx_attr(w->t, w->mark);
 }
 
 /* ================= lines ================= */

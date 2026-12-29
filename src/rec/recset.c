@@ -167,9 +167,15 @@ RecNo rec_find(const RecSet *s, u32 id)
         return REC_NONE;
     if (last_no < known && rec_id(s, last_no) == id)
         return last_no;
+    if (last_no + 1U < known && rec_id(s, (RecNo)(last_no + 1)) == id)
+        return ++last_no;               /* one after the other */
     if (id >= s->next && s->scan == NULL)
         return REC_NONE;                /* a new one, about to be added */
-    no = look_from(s, 0, id);
+    /* The newest ones are asked for most, and lie at the end. */
+    no = known > 2 * REC_PAGE && id >= s->next - REC_PAGE
+        ? look_from(s, (RecNo)(known - REC_PAGE), id) : (RecNo)REC_NONE;
+    if (no == REC_NONE)
+        no = look_from(s, 0, id);
     if (no == REC_NONE && s->scan != NULL) {
         (void)rec_all(s);
         no = look_from(s, 0, id);
@@ -203,10 +209,16 @@ static u16 room_for(u16 n)
 
 int rec_chunk_new(RecSet *s, u16 n)
 {
-    u16 size = (u16)GUS_MAX(REC_CHUNK, sizeof(RecChunk) + room_for(n));
+    const u16 least = (u16)(sizeof(RecChunk) + room_for(n));
+    u16 size = (u16)GUS_MAX(REC_CHUNK, least);
     MemH h = mem_alloc(size);
     RecChunk *c;
 
+    /* On DOS the last 20 KB are in pieces: smaller chunks still fit. */
+    while (h == 0 && size > REC_CHUNK / 4 && size > least) {
+        size = (u16)GUS_MAX(size / 2, least);
+        h = mem_alloc(size);
+    }
     if (h == 0)
         return GE_NOMEM;
     c = (RecChunk *)mem_lock(h);
@@ -344,7 +356,8 @@ static int make_room(RecSet *s, u16 need, u16 n)
     if (best == 0) {
         (void)squeeze_most(s, WORTH);
         while (rec_chunk_new(s, n) != GE_OK)
-            if (!rec_views_trim(s) && !squeeze_most(s, 64))
+            if (!rec_views_trim(s) && !squeeze_most(s, 64) &&
+                !rec_keys_trim(s))
                 return GE_NOMEM;
         return GE_OK;
     }

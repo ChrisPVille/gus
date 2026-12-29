@@ -1,0 +1,8 @@
+    /* file, description, values, points, series, columns, rows, checksum */
+    { "chart-bar.scr", "kind=bar title=\"Sales 2026\" ytitle=\"1000 EUR\" xtitle=Month",
+      months, 12, 3, 76, 21, 0xCA56DA80UL },
+    { "chart-loss.scr", "kind=bar title=Result format=\"0.0 %\"", loss, 8, 1, 50, 14, 0x567345B8UL },
+    { "chart-line.scr", "kind=line title=\"Sales 2026\"", months, 12, 3, 76, 21, 0xEC8657C2UL },
+    { "chart-xy.scr", "kind=scatter xtitle=Bar ytitle=l/min legend=no", sy, 10, 1, 60, 16, 0x94F2885AUL },
+    { "chart-pie.scr", "kind=pie title=Shares", share, 14, 1, 70, 20, 0xFE19B434UL },
+    { "chart-small.scr", "kind=line min=50 max=150", months, 12, 2, 30, 8, 0x6535D0ABUL }

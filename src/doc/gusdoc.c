@@ -17,17 +17,48 @@
 #define SYNC_MS 5000        /* age of the oldest entry not on disk */
 #define UNDO_SPARE 32       /* room doc_tick keeps free in the undo index */
 #define BIG_IO 24576U       /* a multiple of the disk's blocks of 8 KB */
+#define AUTHOR_LEN 46U      /* bytes of the first two entries of a journal, */
+#define SNAP_LEN 33U        /* at most: with an operation there would be more */
+#define OVERDUE_MS 30000U   /* a save point waits so long for pauses */
+#define RETRY_MS 60000U     /* until a file is tried again after an error */
 #define RING 64             /* operations of a step collected without a block */
 
 Doc *doc_list;
 DocBufs *doc_bufs;
 #define opfull doc_opfull
-static u8 busy;
+u8 doc_busy;
+u16 doc_side_ops = SIDE_OPS;
+
+/* ---- progress ---- */
+
+static DocProgress progress;
+static int said;            /* what the user was told last, 0: it is over */
+
+void doc_progress_set(DocProgress fn)
+{
+    progress = fn;
+}
+
+int doc_say(int what, u32 done, u32 all)
+{
+    if (progress == NULL)
+        return 0;
+    said = what;
+    all = all / 1000 + 1;
+    return progress(what, (u16)GUS_MIN(done / all, 999));
+}
+
+void doc_say_end(void)
+{
+    if (said != 0 && progress != NULL)
+        (void)progress(said, 1000);
+    said = 0;
+}
 
 /* ---- undo index ---- */
 
 /* The saved state can no longer be reached by undo or redo. */
-static void lose_saved_state(Doc *d)
+void doc_lose_saved(Doc *d)
 {
     d->save_pos = POS_NONE;
 }
@@ -66,7 +97,7 @@ static void undo_push(Doc *d, u32 off)
     u32 *idx;
 
     if (d->save_pos != POS_NONE && d->save_pos > d->undo_pos)
-        lose_saved_state(d);
+        doc_lose_saved(d);
     d->undo_count = d->undo_pos;            /* clears the redo list */
     undo_reserve(d, 1);
     idx = (u32 *)mem_lock(d->undo);
@@ -83,13 +114,24 @@ static u32 undo_get(const Doc *d, u16 i)
     return off;
 }
 
-static void undo_clear(Doc *d)
+void doc_undo_clear(Doc *d)
 {
     d->undo_pos = d->undo_count = 0;
-    lose_saved_state(d);
+    doc_lose_saved(d);
 }
 
-static int undo_init(Doc *d)
+/* Moves the undo index to a copy of the journal. */
+void doc_undo_shift(Doc *d, u32 from, u32 to)
+{
+    u32 *idx = (u32 *)mem_lock(d->undo);
+    u16 i;
+
+    for (i = 0; i < d->undo_count; i++)
+        idx[i] = idx[i] - from + to;
+    mem_unlock(d->undo);
+}
+
+int doc_undo_init(Doc *d)
 {
     if (d->undo != 0)
         return GE_OK;
@@ -105,77 +147,14 @@ int doc_same_file(const FileId *x, const FileId *y)
     return x->size == y->size && x->a == y->a && x->b == y->b;
 }
 
-/* Writes the model to an open file; describes what was written. */
-static int write_model(Doc *d, OsFile f, FileId *id)
-{
-    IoWr w;
-    int rc, rc2;
-
-    io_wr_file(&w, f, doc_iobuf, sizeof doc_iobuf);
-    io_wr_sum(&w, 1);
-    rc = d->type->save(d->model, &w, os_names_83());
-    io_wr_sum(&w, 0);
-    rc2 = io_flush(&w);
-    if (rc == GE_OK)
-        rc = rc2;
-    id->size = io_wr_tell(&w);
-    id->a = w.sum.a;
-    id->b = w.sum.b;
-    return rc;
-}
-
-/* Replaces the file at path by the model, through a temporary file beside
- * the journal jpath. The new file gets the permissions of the file `like`,
- * if there is one. */
-static int write_file(Doc *d, const char *path, const char *jpath,
-                      const char *like, FileId *id)
-{
-    char tmp[GUS_PATH_MAX];
-    OsStat st;
-    OsFile f;
-    int rc, rc2;
-
-    rc = jr_alt_path(tmp, sizeof tmp, jpath, 't');
-    /* On DOS the temporary file of NOTES.TXT would be NOTES.TXT. */
-    if (rc == GE_OK && os_names_83() &&
-        (gus_stricmp(tmp, path) == 0 || gus_stricmp(tmp, like) == 0))
-        rc = jr_alt_path(tmp, sizeof tmp, jpath, '$');
-    if (rc != GE_OK)
-        return rc;
-    if (d->type->set_rev != NULL)
-        d->type->set_rev(d->model, d->rev);
-    f = os_open(tmp, OS_RDWR | OS_CREATE | OS_TRUNC);
-    if (f < 0)
-        return f;
-    /* Before the first byte is in it: the document may be private. A file
-     * system without permissions is no reason not to save. */
-    (void)os_copy_mode(like, tmp);
-    rc = write_model(d, f, id);
-    if (rc == GE_OK)
-        rc = os_sync(f);
-    rc2 = os_close(f);
-    if (rc == GE_OK)
-        rc = rc2;
-    if (rc == GE_OK) {
-        rc = os_rename(tmp, path);
-        /* On DOS the old file may be gone already: then the temporary file
-         * is the only copy. */
-        if (rc != GE_OK && os_stat(path, &st) == GE_NOTFOUND)
-            return rc;
-    }
-    if (rc != GE_OK)
-        os_remove(tmp);
-    return rc;
-}
-
 /* ---- journal of a document ---- */
 
-static u32 journal_end(const Doc *d)
+u32 doc_journal_end(const Doc *d)
 {
     return d->j.size + d->j.len;
 }
 
-static int put_author(Doc *d, u32 index)
+int doc_put_author(Doc *d, u32 index)
 {
     char name[32];
     u8 b[5 + 1 + sizeof name];
@@ -195,105 +174,45 @@ static int put_author(Doc *d, u32 index)
     return rc;
 }
 
-static int put_id(Doc *d, int kind, const FileId *id)
+int doc_put_state(Doc *d, int kind, const FileId *id, u32 at, u32 ops)
 {
-    u8 b[JR_ID];
+    u8 b[JR_STATE_MAX];
+    u16 n = JR_ID;
 
     gus_put32(b, id->size);
     gus_put32(b + 4, id->a);
     gus_put32(b + 8, id->b);
+    if (ops > 0) {
+        n = (u16)(n + gus_vput(b + n, doc_journal_end(d) - at));
+        n = (u16)(n + gus_vput(b + n, ops));
+    }
     d->names_done = 0;
-    return jr_append(&d->j, kind, 0, d->rev, d->clock, d->author, b, JR_ID);
-}
-
-void doc_get_id(const JrEntry *e, FileId *id)
-{
-    id->size = gus_get32(e->data);
-    id->a = gus_get32(e->data + 4);
-    id->b = gus_get32(e->data + 8);
+    return jr_append(&d->j, kind, 0, d->rev, d->clock, d->author, b, n);
 }
 
 /* Notes that the file on disk now is the current revision. */
-static int put_snapshot(Doc *d, const FileId *id)
+int doc_put_snapshot(Doc *d, const FileId *id)
 {
-    int rc = put_id(d, JR_SNAPSHOT, id);
+    int rc = doc_put_state(d, JR_SNAPSHOT, id, 0, 0);
 
     if (rc == GE_OK) {
-        d->snap_end = journal_end(d);
+        d->snap_end = doc_journal_end(d);
+        d->snap_apart = 0;
         d->ops_since = d->side_ops = 0;
     }
     return rc;
 }
 
-/* ---- recovery snapshots ----
- * After many unsaved operations the whole model goes to a file beside the
- * journal, so that recovery replays only what came later. The user's file is
- * not touched: saving is his decision. */
-
-/* Path of the recovery snapshot. On DOS the name may belong to a file of the
- * user, even to the document itself: GE_EXISTS, and there is none. */
-static int side_path(const Doc *d, char *buf, u16 size)
-{
-    OsStat st;
-    int rc = jr_alt_path(buf, size, d->jpath, 's');
-
-    if (rc == GE_OK && os_names_83() &&
-        (gus_stricmp(buf, d->path) == 0 ||
-         (!d->side && os_stat(buf, &st) != GE_NOTFOUND)))
-        rc = GE_EXISTS;
-    return rc;
-}
-
-static void drop_side(Doc *d)
-{
-    char path[GUS_PATH_MAX];
-
-    if (d->side && side_path(d, path, sizeof path) == GE_OK)
-        os_remove(path);
-    d->side = 0;
-}
-
-/* Writes a recovery snapshot and its journal entry. This blocks for 2 s for
- * 100 KB on the 68010, which is why it waits for a pause. The file is written
- * over the last one and not forced to disk: if a crash leaves it incomplete,
- * its checksum tells, and the operations are all in the journal still. */
-static void write_side(Doc *d)
-{
-    char path[GUS_PATH_MAX];
-    FileId id;
-    OsFile f;
-    int rc, rc2;
-
-    d->side_ops = d->ops_since;         /* on an error: not at every tick */
-    if (side_path(d, path, sizeof path) != GE_OK)
-        return;
-    if (d->type->set_rev != NULL)
-        d->type->set_rev(d->model, d->rev);
-    f = os_open(path, OS_RDWR | OS_CREATE);
-    if (f < 0)
-        return;
-    d->side = 1;
-    (void)os_copy_mode(d->path, path);  /* as in write_file */
-    rc = write_model(d, f, &id);
-    if (rc == GE_OK)
-        rc = os_truncate(f, id.size);
-    rc2 = os_close(f);
-    if (rc != GE_OK || rc2 != GE_OK)
-        drop_side(d);
-    else if (put_id(d, JR_RECOVER, &id) == GE_OK)
-        (void)jr_write(&d->j);
-}
-
 /* The entries every journal begins with: who, and which file. */
 static int begin_journal(Doc *d)
 {
-    int rc = put_author(d, 1);
+    int rc = doc_put_author(d, 1);
 
     if (rc == GE_OK)
-        rc = put_snapshot(d, &d->file);
+        rc = doc_put_snapshot(d, &d->file);
     if (rc == GE_OK) {
         d->later = 0;
-        d->sess_start = journal_end(d);
+        d->sess_start = doc_journal_end(d);
     }
     return rc;
 }
@@ -301,7 +220,7 @@ static int begin_journal(Doc *d)
 /* Before the first operation: the first entries of a journal that has none.
  * On DOS the journal itself is made here, or at the first pause if that comes
  * sooner. */
-static int need_journal(Doc *d)
+int doc_need_journal(Doc *d)
 {
     int rc = GE_OK, made = d->j.f < 0;
 
@@ -319,18 +238,22 @@ static int need_journal(Doc *d)
     return rc;
 }
 
-/* What reading a whole journal found. */
+/* What reading a whole journal found. The *_all are numbers of OP entries from
+ * its beginning. */
 typedef struct Scan {
     u32 head;           /* length of the header, 0: it is no journal */
+    u8 states;          /* there are SNAPSHOTs or POINTs */
     u32 good;           /* end of the last good entry */
-    u32 rev;            /* revision there */
-    u32 match;          /* end of the last SNAPSHOT of our file, 0: none */
-    u32 match_rev;
-    u32 ops;            /* OP entries after it */
-    u32 side;           /* end of the last RECOVER entry after the last
+    u32 rev, all;       /* there */
+    u32 match;          /* the state of our file, by the last SNAPSHOT that
+                         * describes it; 0: none does */
+    u32 match_all, match_rev;
+    u32 match_end;      /* end of that SNAPSHOT */
+    u32 point;          /* end of the last POINT, 0: none */
+    u32 point_all, point_rev;
+    u32 side;           /* the state of the last RECOVER entry after the last
                          * SNAPSHOT of any file, 0: none */
-    u32 side_ops;       /* `ops` there */
-    u32 side_rev;
+    u32 side_all, side_rev;
     FileId side_id;     /* the file it describes */
     u32 author;         /* index of the current user, 0: none */
     u32 author_end;
@@ -365,7 +288,7 @@ static int tail_matches(OsFile f, u32 end, const FileId *id, Scan *s)
     u8 tail[LONGEST];
     JrReader jr;
     JrEntry e;
-    FileId found;
+    JrState st;
     u16 n;
 
     if (end < LONGEST || os_seek(f, (i32)(end - LONGEST), OS_SEEK_SET) < 0 ||
@@ -375,10 +298,9 @@ static int tail_matches(OsFile f, u32 end, const FileId *id, Scan *s)
         jr_rd_mem(&jr, tail + LONGEST - n, n, end - n);
         if (jr_next(&jr, doc_opbuf, &e) == GE_OK && e.end == end &&
             e.kind == JR_SNAPSHOT && e.n == JR_ID) {
-            doc_get_id(&e, &found);
-            if (!doc_same_file(&found, id))
+            if (!jr_get_state(&e, &st) || !doc_same_file(&st.id, id))
                 return 0;
-            s->good = s->match = end;
+            s->good = s->match = s->match_end = end;
             s->rev = s->match_rev = e.rev;
             return 1;
         }
@@ -401,20 +323,19 @@ static u32 file_crc(const Doc *d)
     return crc;
 }
 
-/* Whether a SNAPSHOT entry describes our file. *crc is the file's CRC-32 if
- * *have is set. */
+/* Whether a SNAPSHOT entry describes our file; *st is the state then. *crc is
+ * the file's CRC-32 if *have is set. */
 static int is_ours(const Doc *d, const JrEntry *e, const FileId *id,
-                   u32 *crc, int *have)
+                   JrState *st, u32 *crc, int *have)
 {
-    FileId found;
     u32 want;
 
-    if (e->n == JR_ID) {
-        doc_get_id(e, &found);
-        return doc_same_file(&found, id);
-    }
+    if (jr_get_state(e, st))
+        return doc_same_file(&st->id, id);
     if (e->n != JR_ID1 || gus_get32(e->data) != id->size)
         return 0;
+    st->at = e->end;
+    st->ops = 0;
     want = gus_get32(e->data + 4);      /* file_crc uses the entry's buffer */
     if (!*have)
         *crc = file_crc(d);
@@ -422,16 +343,58 @@ static int is_ours(const Doc *d, const JrEntry *e, const FileId *id,
     return *crc == want;
 }
 
-/* Reads a journal of `end` bytes, looking for the last SNAPSHOT of a file
+/* Reads the entries [off, end) into *s. GE_FORMAT: not all are good. */
+static int scan_entries(const Doc *d, OsFile f, u32 off, u32 end,
+                        const FileId *id, const char *user, Scan *s)
+{
+    u32 crc = 0;
+    int have = 0;
+    JrState st;
+    JrReader jr;
+    JrEntry e;
+    int rc = jr_rd_open(&jr, f, off, end);
+
+    s->good = off;
+    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
+        s->good = e.end;
+        s->rev = e.rev;
+        if (e.kind == JR_OP) {
+            s->all++;
+        } else if (e.kind == JR_AUTHOR) {
+            scan_author(s, &e, user);
+        } else if (e.kind == JR_SNAPSHOT) {
+            s->states = 1;
+            s->side = 0;
+            /* Every operation counts the revision up by one. */
+            if (is_ours(d, &e, id, &st, &crc, &have)) {
+                s->match = st.at;
+                s->match_all = s->all - st.ops;
+                s->match_rev = e.rev - st.ops;
+                s->match_end = e.end;
+            }
+        } else if (e.kind == JR_POINT) {
+            s->states = 1;
+            s->point = e.end;
+            s->point_all = s->all;
+            s->point_rev = e.rev;
+        } else if (e.kind == JR_RECOVER && jr_get_state(&e, &st)) {
+            s->side = st.at;
+            s->side_all = s->all - st.ops;
+            s->side_rev = e.rev - st.ops;
+            s->side_id = st.id;
+        }
+    }
+    return rc == GE_EOF ? GE_OK : rc;
+}
+
+/* Reads the journal f of `end` bytes, looking for the last SNAPSHOT of a file
  * like id. Not finding one, or a file that is no journal of
  * this type, is s->match == 0; the status is for read errors only. */
-static int scan_journal(const Doc *d, u32 end, const FileId *id, Scan *s)
+static int scan_journal(const Doc *d, OsFile f, u32 end, const FileId *id,
+                        Scan *s)
 {
     char user[32];
     JrHead head;
-    OsFile f = d->j.f;
-    u32 crc = 0;
-    int have = 0;
     JrReader jr;
     JrEntry e;
     u32 start;
@@ -458,31 +421,22 @@ static int scan_journal(const Doc *d, u32 end, const FileId *id, Scan *s)
         scan_author(s, &e, user);
     if (s->author != 0 && tail_matches(f, end, id, s))
         return GE_OK;
-    rc = jr_rd_open(&jr, f, start, end);
-    if (rc != GE_OK)
+    rc = scan_entries(d, f, start, end, id, user, s);
+    if (rc != GE_FORMAT)
         return rc;
-    while ((rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
-        s->good = e.end;
-        s->rev = e.rev;
-        if (e.kind == JR_OP) {
-            s->ops++;
-        } else if (e.kind == JR_AUTHOR) {
-            scan_author(s, &e, user);
-        } else if (e.kind == JR_SNAPSHOT) {
-            s->side = 0;
-            if (is_ours(d, &e, id, &crc, &have)) {
-                s->match = e.end;
-                s->match_rev = e.rev;
-                s->ops = 0;
-            }
-        } else if (e.kind == JR_RECOVER && e.n == JR_ID) {
-            s->side = e.end;
-            s->side_ops = s->ops;
-            s->side_rev = e.rev;
-            doc_get_id(&e, &s->side_id);
-        }
+    /* Damage, or the torn end that a crash leaves. If the file is described
+     * behind it, only history is lost; else what came before is good. */
+    start = s->good + 1;
+    if (jr_resync(f, &start, end) == GE_OK) {
+        Scan t;
+
+        t = *s;
+        s->match = s->point = s->side = 0;
+        rc = scan_entries(d, f, start, end, id, user, s);
+        if (s->match < start)
+            *s = t;
     }
-    return rc == GE_EOF || rc == GE_FORMAT ? GE_OK : rc;
+    return rc == GE_IO ? rc : GE_OK;
 }
 
 int doc_set_word(Doc *d, const JrEntry *e)
@@ -503,33 +457,27 @@ int doc_set_word(Doc *d, const JrEntry *e)
     return d->type->names->set(d->model, (int)i, name);
 }
 
-/* Applies the OP entries of [off, end). On an entry the model refuses,
- * *stop is its offset. */
-static int replay(Doc *d, u32 off, u32 end, DocOpenInfo *info, u32 *stop)
+int doc_replay(Doc *d, OsFile f, u32 off, u32 end, u32 expect, int what,
+               u32 *done, u32 *stop)
 {
     JrReader jr;
     JrEntry e;
-    int rc = jr_rd_open(&jr, d->j.f, off, end);
+    int rc = jr_rd_open(&jr, f, off, end);
 
     *stop = end;
     while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
-        if (e.kind == JR_OP) {
+        if (e.kind == JR_OP)
             rc = d->type->apply(d->model, e.data, e.n);
-            if (rc != GE_OK) {
-                *stop = e.off;
-                return rc;
-            }
-            info->recovered = 1;
-            info->recovered_ops++;
-            lose_saved_state(d);
-        } else if (e.kind == JR_WORD) {
+        else if (e.kind == JR_WORD)
             rc = doc_set_word(d, &e);
-            if (rc != GE_OK) {
-                *stop = e.off;
-                return rc;
-            }
+        if (rc != GE_OK) {
+            *stop = e.off;
+            return rc;
         }
         d->rev = e.rev;
+        if (e.kind == JR_OP && (++*done & 31) == 0 && expect > SAY_OPS &&
+            doc_say(what, *done, expect))
+            return GE_CANCEL;
     }
     return rc == GE_EOF ? GE_OK : rc;
 }
@@ -579,11 +527,40 @@ int doc_load_model(Doc *d, const char *path, FileId *id)
     return rc;
 }
 
-static void drop_model(Doc *d)
+int doc_file_id(const char *path, FileId *id)
+{
+    OsFile f = os_open(path, OS_RD);
+    IoRd r;
+    int rc;
+
+    if (f < 0)
+        return f;
+    io_rd_file(&r, f, doc_iobuf, sizeof doc_iobuf);
+    io_rd_sum(&r, 1);
+    while (io_peek(&r) >= 0)
+        if (io_read(&r, doc_opbuf, sizeof doc_opbuf) == GE_IO)
+            break;
+    rc = io_rd_err(&r);
+    io_rd_sum(&r, 0);
+    id->size = io_rd_tell(&r);
+    id->a = r.sum.a;
+    id->b = r.sum.b;
+    os_close(f);
+    return rc;
+}
+
+void doc_drop_model(Doc *d)
 {
     if (d->model != NULL)
         d->type->destroy(d->model);
     d->model = NULL;
+}
+
+/* Reads the document's file, or makes the empty one if there is none. */
+static int load_file(Doc *d, FileId *id)
+{
+    return d->nofile ? d->type->create(&d->model)
+                     : doc_load_model(d, d->path, id);
 }
 
 /* Replaces the model, which is the document's file, by the recovery snapshot
@@ -595,17 +572,16 @@ static int load_side(Doc *d, const Scan *s, int *used)
     FileId id;
 
     *used = 0;
-    if (side_path(d, path, sizeof path) != GE_OK)
+    if (doc_side_path(d, path, sizeof path) != GE_OK)
         return GE_OK;
-    drop_model(d);
-    if (doc_load_model(d, path, &id) == GE_OK && doc_same_file(&id, &s->side_id)) {
+    doc_drop_model(d);
+    if (doc_load_model(d, path, &id) == GE_OK &&
+        doc_same_file(&id, &s->side_id)) {
         *used = 1;
-        lose_saved_state(d);
         return GE_OK;
     }
-    drop_model(d);
-    return d->nofile ? d->type->create(&d->model)
-                     : doc_load_model(d, d->path, NULL);
+    doc_drop_model(d);
+    return load_file(d, NULL);
 }
 
 /* The journal does not belong to the file: keeps a copy under another name
@@ -621,62 +597,138 @@ static int set_aside(Doc *d, u32 size, const DocLockInfo *me)
     return rc;
 }
 
+/* Cuts the journal after the state of the file on disk. */
+static int cut_to_file(Doc *d)
+{
+    Journal *j = &d->j;
+    int rc;
+
+    if (!d->snap_apart) {
+        if (j->size > d->snap_end)
+            return jr_cut(j, d->snap_end);
+        j->len = (u16)(d->snap_end - j->size);
+        return GE_OK;
+    }
+    /* The SNAPSHOT lies among what is to go. Another takes the place of the
+     * first of that; the two zeros end the journal there if the power fails
+     * before it is cut. */
+    j->size = d->snap_end;
+    j->len = 0;
+    d->rev -= d->ops_since;
+    rc = doc_put_snapshot(d, &d->file);
+    if (rc != GE_OK)
+        return rc;
+    j->buf[j->len++] = 0;
+    j->buf[j->len++] = 0;
+    rc = jr_sync(j);
+    return rc == GE_OK ? jr_cut(j, d->snap_end) : rc;
+}
+
 /* Continues the journal that is open in d->j.f, whose scan matched the
- * file: recovers unsaved work, cuts what is torn or unwanted. */
+ * file: brings the model to the save point, recovers unsaved work, cuts what
+ * is torn or unwanted. */
 static int resume_journal(Doc *d, const Scan *s, u32 filesize, int norecover,
                           DocOpenInfo *info)
 {
-    u32 cut = s->good, from = s->match, skipped = 0, stop;
+    const int pending = s->point > s->match;
+    u32 save = pending ? s->point : s->match, stop, done = 0,
+        save_all = pending ? s->point_all : s->match_all,
+        cut = norecover && s->all > save_all ? save : s->good,
+        want = cut == save ? save_all : s->all,
+        from = s->match, base = s->match_all;
     int rc = GE_OK, used = 0;
 
     d->snap_end = s->match;
-    d->rev = s->rev;
+    d->snap_apart = s->match_end > s->match;
+    d->rev = s->match_rev;
     /* On Unix nobody else uses the name; a crash can have left the file
      * without its entry. */
-    d->side = s->side != 0 || (s->ops > 0 && !os_names_83());
-    if (s->ops > 0) {
-        d->rev = s->match_rev;
-        if (norecover) {
-            cut = s->match;
-            drop_side(d);
-        } else {
-            if (s->side != 0)
-                rc = load_side(d, s, &used);
-            if (rc != GE_OK)
-                return rc;
-            if (used) {
-                info->recovered = 1;
-                from = s->side;
-                skipped = s->side_ops;
-                d->rev = s->side_rev;
-            }
-            rc = replay(d, from, cut, info, &stop);
-            if (rc != GE_OK && (rc == GE_NOMEM || stop == cut))
-                return rc;
-            if (rc != GE_OK) {
-                /* An operation that does not fit the model. What came
-                 * before it is kept; the whole journal stays aside. */
-                cut = stop;
-                info->journal_dropped = 1;
-                rc = GE_OK;
-            }
+    d->side = s->side != 0 || (s->all > base && !os_names_83());
+    if (s->side > s->match && s->side <= cut) {
+        rc = load_side(d, s, &used);
+        if (used) {
+            from = s->side;
+            base = s->side_all;
+            d->rev = s->side_rev;
         }
     }
+    if (rc == GE_OK && want > base)
+        rc = doc_replay(d, d->j.f, from, cut, want - base, DOC_P_REPLAY,
+                        &done, &stop);
+    else if (rc == GE_OK && !used)
+        d->rev = s->all > save_all ? (pending ? s->point_rev : s->match_rev)
+                                   : s->rev;
+    if (rc != GE_OK && (rc == GE_NOMEM || rc == GE_CANCEL || want <= base ||
+                        stop == cut))
+        return rc;
+    if (rc != GE_OK) {
+        /* An operation that does not fit the model. What came before it is
+         * kept; the whole journal stays aside. */
+        cut = stop;
+        info->journal_dropped = 1;
+        if (cut < s->match_end) {
+            doc_drop_model(d);
+            rc = load_file(d, NULL);
+            return rc == GE_OK ? set_aside(d, filesize, &info->lock) : rc;
+        }
+        rc = GE_OK;
+    }
+    d->ops_since = base + done - s->match_all;
+    d->side_ops = used ? s->side_all - s->match_all : 0;
+    if (pending && cut >= save) {
+        d->point = save;
+        d->point_ops = save_all - s->match_all;
+        d->point_rev = s->point_rev;
+        d->work = 1;
+    } else {
+        save_all = s->match_all;
+    }
+    if (base + done > save_all) {
+        info->recovered = 1;
+        info->recovered_ops = GUS_MIN(done, base + done - save_all);
+        doc_lose_saved(d);
+    }
+    if (norecover)
+        doc_drop_side(d);
     if (cut < filesize) {
         if (info->journal_dropped)
             rc = jr_keep_aside(&d->j, filesize, d->jpath);
-        if (rc == GE_OK)
+        if (rc == GE_OK && cut < s->match_end)
+            rc = cut_to_file(d);
+        else if (rc == GE_OK)
             rc = jr_cut(&d->j, cut);
         if (rc != GE_OK)
             return rc;
     }
-    d->j.size = cut;
-    d->ops_since = skipped + info->recovered_ops;
-    d->side_ops = skipped;
-    if (s->author != 0 && s->author_end <= cut)
+    if (s->author != 0 && s->author_end <= d->j.size)
         d->author = s->author;
     else
-        rc = put_author(d, s->next_author);
+        rc = doc_put_author(d, s->next_author);
+    return rc;
+}
+
+/* Brings a document that is read without its lock to its last save point, if
+ * the file, which is like id, is not complete. f: the journal. */
+static int read_point(Doc *d, OsFile f, const FileId *id)
+{
+    i32 end = os_seek(f, 0, OS_SEEK_END);
+    u32 done = 0, stop;
+    Scan s;
+    int rc;
+
+    if (end <= 0)
+        return (int)end;
+    rc = scan_journal(d, f, (u32)end, id, &s);
+    if (rc != GE_OK || s.match == 0 || s.point <= s.match)
+        return rc;
+    rc = doc_replay(d, f, s.match, s.point, s.point_all - s.match_all,
+                    DOC_P_REPLAY, &done, &stop);
+    d->rev = s.point_rev;
+    if (rc != GE_OK && rc != GE_NOMEM && rc != GE_CANCEL && stop != s.point) {
+        /* The file alone is a document, too. */
+        doc_drop_model(d);
+        rc = load_file(d, NULL);
+    }
     return rc;
 }
 
@@ -711,53 +763,54 @@ static int attach_journal(Doc *d, int flags, DocOpenInfo *info)
         d->later = 1;
         return GE_OK;
     }
-    rc = scan_journal(d, (u32)end, &d->file, &s);
+    rc = scan_journal(d, d->j.f, (u32)end, &d->file, &s);
     if (rc != GE_OK)
         return rc;
-    if (s.head == (u32)end) {
-        /* DOS: only a header, perhaps of another type. */
+    if (s.head == (u32)end ||
+        (s.head != 0 && s.match == 0 && s.all == 0 && !s.states &&
+         (u32)end - s.good <= (s.good > s.head ? SNAP_LEN : AUTHOR_LEN))) {
+        /* DOS: only a header, perhaps of another type. Or the power failed
+         * while the first entries were written. */
         d->later = 1;
         return jr_restart(&d->j, d->type->name, &info->lock);
     }
     if (s.match != 0)
         return resume_journal(d, &s, (u32)end, flags & DOC_NORECOVER, info);
     d->side = s.side != 0;
-    drop_side(d);
+    doc_drop_side(d);
     rc = set_aside(d, (u32)end, &info->lock);
     if (rc == GE_OK)
         info->journal_dropped = 1;
     return rc;
 }
 
-/* Closes a journal. With drop != 0 the entries after the last SNAPSHOT go;
+/* Closes a journal. With drop != 0 the entries after the last save go;
  * else everything is written out for recovery. */
-static void finish_journal(Doc *d, int drop)
+void doc_finish_journal(Doc *d, int drop)
 {
     if (d->j.f < 0)
         return;
     if (d->later || d->path[0] == '\0' || (d->nofile && drop)) {
         /* It has no entries, or there is no document file this could be the
          * history of. */
-        drop_side(d);
+        doc_drop_side(d);
         jr_drop(&d->j, d->jpath);
         return;
     }
     if (drop)
-        drop_side(d);
-    if (drop && d->ops_since > 0) {
-        if (d->j.size > d->snap_end) {
-            /* If it cannot be cut the history goes too: dropped work must
-             * not come back at the next opening. */
-            if (jr_cut(&d->j, d->snap_end) != GE_OK) {
-                jr_drop(&d->j, d->jpath);
-                return;
-            }
-        } else {
-            d->j.len = (u16)(d->snap_end - d->j.size);
-        }
+        doc_drop_side(d);
+    if (drop && d->point != 0 && d->ops_since > d->point_ops) {
+        (void)jr_cut(&d->j, d->point);
+    } else if (drop && d->point == 0 && d->ops_since > 0 &&
+               cut_to_file(d) != GE_OK) {
+        /* If it cannot be cut the history goes too: dropped work must not
+         * come back at the next opening. */
+        jr_drop(&d->j, d->jpath);
+        return;
     }
     /* Nobody is left to tell about an error. */
-    if (jr_sync(&d->j) == GE_OK && drop && d->j.size > d->hist_max)
+    if (jr_sync(&d->j) == GE_OK && drop && d->point == 0 &&
+        (d->hist_max == 0 || d->j.size / HIST_OVER > d->hist_max))
         doc_prune(d);
     jr_close(&d->j);
 }
@@ -816,7 +869,9 @@ static void doc_free(Doc *d)
         }
     }
     jr_close(&d->j);
-    drop_model(d);
+    doc_job_free(d);
+    doc_shrink_free(d);
+    doc_drop_model(d);
     doc_bufs_put();
     mem_free(d->undo);
     mem_pfree(d);
@@ -827,7 +882,7 @@ void doc_abandon(Doc *d)
     doc_free(d);
 }
 
-static void unlock(Doc *d)
+void doc_unlock(Doc *d)
 {
     if (d->locked)
         lk_release(d->path, d->lock_time);
@@ -835,7 +890,7 @@ static void unlock(Doc *d)
 }
 
 /* Notes that d has the lock it got. */
-static void set_locked(Doc *d, const LkGot *got)
+void doc_set_locked(Doc *d, const LkGot *got)
 {
     d->locked = 1;
     d->lock_new = got->f < 0;
@@ -851,7 +906,7 @@ static int lock_for_open(Doc *d, const OsStat *st, DocOpenInfo *info)
                      &got);
 
     if (rc == GE_OK) {
-        set_locked(d, &got);
+        doc_set_locked(d, &got);
         info->lock = got.info;
         d->j.f = got.f;
         d->j.size = got.size;
@@ -873,7 +928,9 @@ static int lock_for_open(Doc *d, const OsStat *st, DocOpenInfo *info)
 static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
 {
     char alt[GUS_PATH_MAX];
+    OsFile f = -1;
     OsStat st;
+    FileId id;
     int rc;
 
     if (gus_strlcpy(d->path, path, sizeof d->path) >= sizeof d->path)
@@ -885,6 +942,8 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
     if (rc != GE_OK)
         return rc;
     rc = os_stat(path, &st);
+    if (rc == GE_NOTFOUND && doc_mend(path, d->jpath, d->type->name))
+        rc = os_stat(path, &st);
     if (rc == GE_NOTFOUND && (flags & DOC_CREATE))
         d->nofile = 1;
     else if (rc != GE_OK)
@@ -900,21 +959,28 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
         if (d->nofile && os_stat(path, &st) == GE_OK)
             d->nofile = 0;
     }
-    rc = d->nofile ? d->type->create(&d->model)
-                   : doc_load_model(d, d->path, d->locked ? &d->file : NULL);
-    if (rc != GE_OK)
-        return rc;
-    if (d->type->get_rev != NULL)
+    /* First the journal: a file that is completed meanwhile is described by
+     * the end of it. */
+    if (!d->locked && !d->nofile)
+        f = os_open(d->jpath, OS_RD);
+    rc = load_file(d, d->locked ? &d->file : f >= 0 ? &id : NULL);
+    if (rc == GE_OK && d->type->get_rev != NULL)
         d->rev = d->type->get_rev(d->model);
-    if (!d->locked)
-        return GE_OK;
+    if (rc == GE_OK && f >= 0)
+        rc = read_point(d, f, &id);
+    if (f >= 0) {
+        jr_forget();
+        os_close(f);
+    }
+    if (rc != GE_OK || !d->locked)
+        return rc;
     rc = attach_journal(d, flags, info);
     if (rc == GE_PERM && !info->recovered) {
         /* The journal, or the directory, is someone else's: changes could
          * not be kept. */
         jr_close(&d->j);
         d->later = 0;
-        unlock(d);
+        doc_unlock(d);
         d->read_only = 1;
         info->no_journal = 1;
         return GE_OK;
@@ -928,6 +994,8 @@ static int open_untitled(Doc *d)
 
     if (rc != GE_OK)
         return rc;
+    if (d->read_only)           /* a text only to be looked at */
+        return GE_OK;
     if (d->type->get_rev != NULL)
         d->rev = d->type->get_rev(d->model);
     if (d->batch)
@@ -937,7 +1005,7 @@ static int open_untitled(Doc *d)
     if (os_tmp_name(d->jpath, sizeof d->jpath) != GE_OK)
         return GE_OK;
     d->later = 1;
-    rc = need_journal(d);
+    rc = doc_need_journal(d);
     d->later = 0;
     return d->j.f < 0 ? GE_OK : rc;
 }
@@ -953,7 +1021,7 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     if (info == NULL)
         info = &unwanted;
     memset(info, 0, sizeof *info);
-    if (busy)
+    if (doc_busy)
         return GE_BUSY;
     if (path != NULL && *path == '\0')
         path = NULL;
@@ -963,19 +1031,24 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     if (d == NULL)
         return GE_NOMEM;
     d->batch = (flags & DOC_NOJOURNAL) != 0;
+    d->read_only = path == NULL && (flags & DOC_READONLY);
     d->clock = os_time();
     d->tick = os_ticks() - TICK_MS;
     rc = path != NULL ? open_named(d, path, flags, info) : open_untitled(d);
+    doc_say_end();
     if (rc == GE_OK && (d->j.f >= 0 || d->later))
-        rc = undo_init(d);
+        rc = doc_undo_init(d);
     if (rc != GE_OK) {
         if (d->later)
             jr_drop(&d->j, d->jpath);
-        unlock(d);
+        doc_unlock(d);
         doc_free(d);
         return rc;
     }
-    d->sess_start = journal_end(d);
+    d->sess_start = doc_journal_end(d);
+    /* Making the journal smaller takes that the file is what it ends with. */
+    d->shrunk = d->later || d->j.f < 0 || !d->locked || d->ops_since != 0 ||
+                d->snap_apart;
     d->j.fresh = 1;             /* the first tick sets the times */
     info->read_only = d->read_only;
     d->next = doc_list;
@@ -984,12 +1057,30 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     return GE_OK;
 }
 
+int doc_read(void **model, const DocType *type, const char *path)
+{
+    Doc *d;
+    int rc = doc_open(&d, type, path, DOC_READONLY | DOC_NOJOURNAL, NULL);
+
+    *model = NULL;
+    if (rc != GE_OK)
+        return rc;
+    *model = d->model;
+    d->model = NULL;
+    doc_free(d);
+    return GE_OK;
+}
+
 static void close_doc(Doc *d, int drop)
 {
-    if (d == NULL || busy)
+    if (d == NULL || doc_busy)
         return;
-    finish_journal(d, drop || !doc_modified(d));
-    unlock(d);
+    drop = drop || !doc_modified(d);
+    if (d->point != 0)
+        doc_settle_point(d, drop);
+    doc_stop_slices(d);
+    doc_finish_journal(d, drop);
+    doc_unlock(d);
     doc_free(d);
 }
 
@@ -1063,7 +1154,7 @@ void doc_unlisten(Doc *d, DocListener fn, void *ctx)
         d->notifying--;         /* a listener removed itself or an earlier */
 }
 
-static void notify(Doc *d, const u8 *op, u16 n, int origin)
+void doc_notify(Doc *d, const u8 *op, u16 n, int origin)
 {
     for (d->notifying = 0; d->notifying < (i8)d->listeners; d->notifying++)
         d->listener[d->notifying].fn(d->listener[d->notifying].ctx, d, op, n,
@@ -1097,14 +1188,16 @@ static int put_names(Doc *d)
 }
 
 /* Applies a full operation, journals it and tells the listeners. spare
- * (DOC_OP_MAX bytes) is overwritten if the journal refuses the entry. */
+ * (DOC_OP_MAX bytes) is overwritten. */
 static int perform(Doc *d, const u8 *op, u16 n, u8 *spare, int jflags,
                    int origin)
 {
     u16 len;
     int rc;
 
-    busy = 1;
+    if (d->take != NULL)
+        doc_take_room(d, n, spare);
+    doc_busy = 1;
     rc = d->type->apply(d->model, op, n);
     if (rc == GE_OK && d->j.f >= 0) {
         rc = put_names(d);
@@ -1115,14 +1208,16 @@ static int perform(Doc *d, const u8 *op, u16 n, u8 *spare, int jflags,
         if (rc != GE_OK &&
             (d->type->invert(op, n, spare, DOC_OP_MAX, &len) != GE_OK ||
              d->type->apply(d->model, spare, len) != GE_OK))
-            undo_clear(d);
+            doc_undo_clear(d);
     }
     if (rc == GE_OK) {
         d->rev++;
         d->ops_since++;
-        notify(d, op, n, origin);
+        if (d->take != NULL)
+            doc_take_add(d, op, n);
+        doc_notify(d, op, n, origin);
     }
-    busy = 0;
+    doc_busy = 0;
     return rc;
 }
 
@@ -1132,25 +1227,25 @@ int doc_apply(Doc *d, const u8 *op, u16 n, int flags)
     u16 len = 0;
     int rc, jflags = 0;
 
-    if (busy)
+    if (doc_busy)
         return GE_BUSY;
     if (d->read_only)
         return GE_PERM;
     rc = d->type->complete(d->model, op, n, opfull, sizeof opfull, &len);
     if (rc == GE_OK && len > 0)
-        rc = need_journal(d);
+        rc = doc_need_journal(d);
     if (rc != GE_OK || len == 0)
         return rc;
     if (flags & DOC_NOUNDO)
         jflags = JRF_NOUNDO;
     else if ((flags & DOC_JOIN) && !d->brk)
         jflags = JRF_JOIN;
-    off = journal_end(d);
+    off = doc_journal_end(d);
     rc = perform(d, opfull, len, doc_opbuf, jflags, DOC_FROM_LOCAL);
     if (rc != GE_OK)
         return rc;
     if (jflags == JRF_NOUNDO || d->j.f < 0) {
-        lose_saved_state(d);
+        doc_lose_saved(d);
     } else if (jflags == 0) {
         undo_push(d, off);
         d->brk = 0;
@@ -1191,7 +1286,7 @@ static int step_range(Doc *d, u16 i, u32 *from, u32 *to)
 {
     *from = undo_get(d, i);
     *to = i + 1U < d->undo_count ? undo_get(d, (u16)(i + 1))
-                                 : journal_end(d);
+                                 : doc_journal_end(d);
     return *to > d->j.size ? jr_write(&d->j) : GE_OK;
 }
 
@@ -1328,7 +1423,7 @@ int doc_undo(Doc *d)
     u16 next;
     int rc;
 
-    if (busy)
+    if (doc_busy)
         return GE_BUSY;
     if (!doc_can_undo(d))
         return GE_NOTFOUND;
@@ -1345,7 +1440,7 @@ int doc_undo(Doc *d)
     if (stop < to &&
         (scan_step(d, from, to, ring, 1, &count, &next, &end) != GE_OK ||
          run_forward(d, stop, end, &stop) != GE_OK))
-        undo_clear(d);
+        doc_undo_clear(d);
     return rc;
 }
 
@@ -1356,7 +1451,7 @@ int doc_redo(Doc *d)
     u16 next;
     int rc;
 
-    if (busy)
+    if (doc_busy)
         return GE_BUSY;
     if (!doc_can_redo(d))
         return GE_NOTFOUND;
@@ -1373,244 +1468,8 @@ int doc_redo(Doc *d)
         return GE_OK;
     }
     if (stop > from && run_back(d, from, stop, &end) != GE_OK)
-        undo_clear(d);
+        doc_undo_clear(d);
     return rc;
-}
-
-/* ---- saving ---- */
-
-/* The model now equals the file. */
-static void mark_saved(Doc *d)
-{
-    d->nofile = 0;
-    d->save_pos = d->undo_pos;
-    d->brk = 1;
-}
-
-/* Takes the lock of path, where the document is to be written. */
-static int lock_for_save(Doc *d, const char *path, const char *jpath,
-                         LkGot *got)
-{
-    OsStat st;
-    int rc = os_stat(path, &st);
-
-    if (rc == GE_OK && (st.is_dir || st.read_only))
-        return GE_PERM;
-    return lk_take(path, jpath, d->type->name, rc == GE_OK ? &st : NULL, got);
-}
-
-/* Fills the empty journal d->j: author, this session's entries
- * from the old journal (so that undo goes on working) and a SNAPSHOT.
- * *moved is the new offset of the first copied entry. */
-static int fill_new_journal(Doc *d, OsFile old, u32 old_size,
-                            const FileId *id, u32 *moved)
-{
-    int rc = put_author(d, d->author != 0 ? d->author : 1);
-
-    if (rc == GE_OK)
-        rc = jr_write(&d->j);
-    *moved = d->j.size;
-    if (rc == GE_OK && old >= 0) {
-        rc = jr_copy(old, d->sess_start, old_size, d->j.f);
-        d->j.size += old_size - d->sess_start;
-    }
-    if (rc == GE_OK)
-        rc = put_snapshot(d, id);
-    if (rc == GE_OK)
-        rc = jr_sync(&d->j);
-    return rc;
-}
-
-/* Moves the undo index to the journal copy. */
-static void undo_shift(Doc *d, u32 from, u32 to)
-{
-    u32 *idx = (u32 *)mem_lock(d->undo);
-    u16 i;
-
-    for (i = 0; i < d->undo_count; i++)
-        idx[i] = idx[i] - from + to;
-    mem_unlock(d->undo);
-}
-
-/* Starts the journal jpath, which came with the lock got, for a document just
- * written to its new path, and finishes the old one. On an error the old one
- * stays in use; got is still to be undone. */
-static int move_journal(Doc *d, const char *jpath, LkGot *got,
-                        const FileId *id)
-{
-    OsFile old, fresh;
-    u32 old_size, moved, old_snap = d->snap_end, old_ops = d->ops_since,
-        old_side = d->side_ops;
-    int rc = undo_init(d);
-
-    if (rc == GE_OK)
-        rc = jr_write(&d->j);
-    if (rc != GE_OK)
-        return rc;
-    old = d->j.f;
-    old_size = d->j.size;
-    if (got->f < 0) {
-        rc = jr_create(&d->j, jpath, d->type->name, OS_TRUNC);
-    } else {
-        d->j.f = got->f;
-        got->f = -1;
-        rc = jr_restart(&d->j, d->type->name, &got->info);
-    }
-    if (rc == GE_OK)
-        rc = fill_new_journal(d, old, old_size, id, &moved);
-    fresh = d->j.f;
-    if (rc != GE_OK) {
-        if (fresh != old)
-            jr_drop(&d->j, jpath);
-        d->j.f = old;
-        d->j.size = old_size;
-        d->snap_end = old_snap;
-        d->ops_since = old_ops;
-        d->side_ops = old_side;
-        return rc;
-    }
-    if (old >= 0) {
-        u32 new_size = d->j.size, new_snap = d->snap_end;
-
-        undo_shift(d, d->sess_start, moved);
-        /* The old file stays as last saved: its journal loses the work that
-         * now lives in the new document. */
-        d->j.f = old;
-        d->j.size = old_size;
-        d->snap_end = old_snap;
-        d->ops_since = old_ops;
-        finish_journal(d, 1);
-        d->j.f = fresh;
-        d->j.size = new_size;
-        d->snap_end = new_snap;
-        d->ops_since = d->side_ops = 0;
-    }
-    d->sess_start = moved;
-    d->later = 0;
-    return GE_OK;
-}
-
-int doc_save(Doc *d)
-{
-    static LkGot got;
-    FileId id;
-    int rc, again;
-
-    if (busy)
-        return GE_BUSY;
-    if (d->read_only)
-        return GE_PERM;
-    if (d->path[0] == '\0')
-        return GE_NOTFOUND;         /* untitled: doc_save_as */
-    /* Someone may have removed our lock (on Unix: the journal). If the
-     * document is free, take it again; if it has a new owner, his work must
-     * not be overwritten. */
-    again = d->locked && !lk_held(d, d->path, d->jpath);
-    if (again) {
-        rc = lock_for_save(d, d->path, d->jpath, &got);
-        if (rc != GE_OK)
-            return rc;
-    }
-    rc = write_file(d, d->path, d->jpath, d->path, &id);
-    if (rc != GE_OK) {
-        if (again)
-            lk_undo(d->path, d->jpath, &got);
-        return rc;
-    }
-    d->file = id;
-    mark_saved(d);
-    drop_side(d);
-    /* An error from here on means the file is saved but its history is not. */
-    if (again && got.f >= 0) {
-        rc = move_journal(d, d->jpath, &got, &id);
-        if (rc != GE_OK)
-            lk_undo(d->path, d->jpath, &got);
-    } else if (d->j.f >= 0 && !d->later) {
-        rc = put_snapshot(d, &id);
-    }
-    if (again && rc == GE_OK)
-        set_locked(d, &got);
-    return rc == GE_OK && d->j.f >= 0 ? jr_sync(&d->j) : rc;
-}
-
-int doc_save_version(Doc *d, const char *label)
-{
-    u8 b[1 + DOC_LABEL_MAX];
-    u16 n = (u16)GUS_MIN(strlen(label), DOC_LABEL_MAX - 1);
-    int rc = GE_OK;
-
-    if (busy)
-        return GE_BUSY;
-    if (d->read_only)
-        return GE_PERM;
-    if (d->path[0] == '\0')
-        return GE_NOTFOUND;
-    if (doc_modified(d) || d->nofile)
-        rc = doc_save(d);
-    if (rc == GE_OK)
-        rc = need_journal(d);
-    if (rc != GE_OK || d->j.f < 0)
-        return rc != GE_OK ? rc : GE_UNSUPPORTED;
-    b[0] = (u8)n;                       /* a varint: it is below 128 */
-    memcpy(b + 1, label, n);
-    /* The SNAPSHOT comes last, as doc_open likes it. */
-    rc = jr_append(&d->j, JR_NAME, 0, d->rev, d->clock, d->author, b,
-                   (u16)(n + 1));
-    if (rc == GE_OK)
-        rc = put_snapshot(d, &d->file);
-    return rc == GE_OK ? jr_sync(&d->j) : rc;
-}
-
-int doc_save_as(Doc *d, const char *path)
-{
-    static LkGot got;
-    char jpath[GUS_PATH_MAX];
-    OsStat st;
-    FileId id;
-    int rc;
-
-    if (busy)
-        return GE_BUSY;
-    if (path == NULL || *path == '\0')
-        return GE_RANGE;
-    if (strlen(path) >= sizeof d->path)
-        return GE_TOOBIG;
-    rc = os_path_sidecar(jpath, sizeof jpath, path, 'j');
-    if (rc != GE_OK)
-        return rc;
-    if (d->locked && lk_held(d, path, jpath))
-        return doc_save(d);
-    if (!d->batch)
-        rc = lock_for_save(d, path, jpath, &got);
-    else if (os_stat(path, &st) == GE_OK && (st.is_dir || st.read_only))
-        rc = GE_PERM;
-    if (rc != GE_OK)
-        return rc;
-    rc = write_file(d, path, jpath, path, &id);
-    if (rc == GE_OK && !d->batch)
-        rc = move_journal(d, jpath, &got, &id);
-    if (rc != GE_OK) {
-        if (!d->batch)
-            lk_undo(path, jpath, &got);
-        return rc;
-    }
-    unlock(d);
-    gus_strlcpy(d->path, path, sizeof d->path);
-    gus_strlcpy(d->jpath, jpath, sizeof d->jpath);
-    if (!d->batch) {
-        set_locked(d, &got);
-        d->file = id;
-    }
-    d->read_only = 0;
-    mark_saved(d);
-    return GE_OK;
-}
-
-int doc_write(Doc *d, IoWr *w, int crlf)
-{
-    int rc = d->type->save(d->model, w, crlf);
-
-    return rc != GE_OK ? rc : io_wr_err(w);
 }
 
 /* ---- time ---- */
@@ -1648,10 +1507,24 @@ static int tick_journal(Journal *j, u32 now)
     return paused;
 }
 
+/* The times of a save point whose file is not complete. */
+static void tick_point(Doc *d, u32 now)
+{
+    if (!d->point_timed)
+        d->point_since = now;
+    d->point_timed = 1;
+    if (now - d->point_since >= OVERDUE_MS)
+        d->overdue = 1;
+    if (d->save_err == GE_OK)
+        return;
+    if (d->err_at == 0)
+        d->err_at = now | 1;
+    else if (now - d->err_at >= RETRY_MS)
+        d->save_err = GE_OK;
+}
+
 void doc_tick(Doc *d, u32 now)
 {
-    int paused;
-
     if (now - d->tick >= TICK_MS) {
         d->tick = now;
         d->clock = os_time();
@@ -1659,21 +1532,35 @@ void doc_tick(Doc *d, u32 now)
         if (d->j.f >= 0)
             undo_reserve(d, UNDO_SPARE);
     }
-    if (busy || (d->j.f < 0 && !d->later) || d->path[0] == '\0')
+    if (doc_busy || (d->j.f < 0 && !d->later) || d->path[0] == '\0')
         return;
-    paused = tick_journal(&d->j, now);
-    if (!paused)
-        return;
+    d->paused = (u8)tick_journal(&d->j, now);
+    if (d->point != 0)
+        tick_point(d, now);
     /* One thing at a time; the last two are what opening leaves on DOS. */
-    if (d->ops_since - d->side_ops > SIDE_OPS && doc_modified(d)) {
-        write_side(d);
-    } else if (d->lock_new) {
-        d->lock_new = 0;
-        lk_sync(d->path);
-    } else if (d->later == 1 && d->j.f < 0) {
-        if (need_journal(d) != GE_OK)
-            d->later = 2;       /* the first operation will report it */
+    if (d->paused && (!d->work || (d->point != 0 && d->job == NULL &&
+                                   (d->stuck || d->save_err != GE_OK)))) {
+        if (d->ops_since - d->side_ops > doc_side_ops && doc_modified(d)) {
+            doc_side_begin(d);
+        } else if (d->lock_new) {
+            d->lock_new = 0;
+            lk_sync(d->path);
+        } else if (d->later == 1 && d->j.f < 0) {
+            if (doc_need_journal(d) != GE_OK)
+                d->later = 2;   /* the first operation will report it */
+        } else if (!d->shrunk) {
+            d->work = 1;
+        }
     }
+    if (d->work && d->ticked)
+        (void)doc_slice(d);
+    d->ticked = 1;
+}
+
+int doc_idle(Doc *d)
+{
+    d->ticked = 0;
+    return d->work ? doc_slice(d) : 0;
 }
 
 int doc_flush(Doc *d)

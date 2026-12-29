@@ -756,6 +756,333 @@ static void test_mode(void)
 #endif
 }
 
+/* ---- saving in two stages ---- */
+
+static u32 when;
+
+/* Lets the user pause. */
+static void pause_for(Doc *d, u32 ms)
+{
+    doc_tick(d, when += 1);
+    doc_tick(d, when += ms);
+}
+
+/* The text in the file as it is on the disk, without its first line. */
+static const char *on_disk(const char *path)
+{
+    static char buf[400];
+    OsFile f = os_open(path, OS_RD);
+    char *p;
+    i16 n = f < 0 ? 0 : os_read(f, buf, sizeof buf - 1);
+
+    if (f >= 0)
+        os_close(f);
+    buf[n < 0 ? 0 : n] = '\0';
+    p = strchr(buf, '\n');
+    return p != NULL ? p + 1 : "(nothing)";
+}
+
+/* What someone else who opens the document gets. */
+static const char *by_others(const char *path, int flags)
+{
+    static char s[512];
+    DocOpenInfo info;
+    Doc *d = open_ok(path, flags, &info);
+
+    CHECK(!info.recovered && !doc_modified(d));
+    gus_strlcpy(s, text(d), sizeof s);
+    doc_close(d);
+    return s;
+}
+
+static int stop_it;             /* progress says so */
+static int told[5];
+
+static int tell(int what, u16 permille)
+{
+    CHECK(what > 0 && what < 5 && permille <= 1000);
+    told[what]++;
+    return stop_it && permille < 1000;
+}
+
+static void test_stages(void)
+{
+    Doc *d;
+
+    make_doc("s.ty", "old");
+    d = open_ok("s.ty", 0, NULL);
+    CHECK_EQ(ins(d, 3, "+new", 0), GE_OK);
+    CHECK(doc_modified(d));
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    CHECK(!doc_modified(d) && doc_saving(d));
+    CHECK_EQ(doc_save_error(d), GE_OK);
+    CHECK_STR(on_disk("s.ty"), "old");
+    to_disk(d);
+    CHECK_STR(by_others("s.ty", DOC_READONLY), "old+new");
+    CHECK_STR(by_others("s.ty", DOC_NOJOURNAL | DOC_READONLY), "old+new");
+    CHECK_EQ(doc_idle(d), 0);                   /* no pause yet */
+    /* What is typed meanwhile is not in the file. */
+    CHECK_EQ(ins(d, 0, "later ", 0), GE_OK);
+    pause_for(d, 600);
+    CHECK_EQ(doc_idle(d), 1);
+    CHECK_EQ(ins(d, 0, "much ", 0), GE_OK);
+    CHECK_EQ(doc_idle(d), 0);
+    CHECK_STR(text(d), "much later old+new");
+    pause_for(d, 600);
+    CHECK(idle_all(d) > 2);
+    CHECK(!doc_saving(d) && doc_modified(d));
+    CHECK_STR(on_disk("s.ty"), "old+new");
+    CHECK_STR(text(d), "much later old+new");
+    CHECK_EQ(fsize(side("s.ty", 't')), -1);
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK(!doc_modified(d));
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK_STR(text(d), "old");
+    CHECK_EQ(doc_redo(d), GE_OK);
+    CHECK_EQ(doc_redo(d), GE_OK);
+    CHECK_STR(text(d), "later old+new");
+    doc_discard(d);
+    CHECK_STR(by_others("s.ty", 0), "old+new");
+
+    /* Closed at once: the file is completed, with or without later work. */
+    d = open_ok("s.ty", 0, NULL);
+    CHECK_EQ(del(d, 0, 4, 0), GE_OK);
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    CHECK_EQ(ins(d, 0, "x", 0), GE_OK);
+    CHECK_EQ(ins(d, 2, "y", 0), GE_OK);
+    doc_discard(d);
+    CHECK_STR(on_disk("s.ty"), "new");
+    CHECK_STR(by_others("s.ty", 0), "new");
+
+    /* A type without steps, a new document, one without a journal. */
+    toy_use = &toy_plain;
+    d = open_ok("s.ty", 0, NULL);
+    CHECK_EQ(ins(d, 0, "at once ", 0), GE_OK);
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    CHECK(!doc_saving(d) && !doc_modified(d));
+    CHECK_STR(on_disk("s.ty"), "at once new");
+    doc_close(d);
+    toy_use = &toy_type;
+    wipe("s.ty");
+    d = open_ok("s.ty", DOC_CREATE, NULL);
+    CHECK_EQ(ins(d, 0, "first", 0), GE_OK);
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    CHECK(!doc_saving(d));
+    CHECK_STR(on_disk("s.ty"), "first");
+    doc_close(d);
+    check_clean("s.ty");
+}
+
+/* Completing in the foreground: by request, by too many changes, by too many
+ * saves; and Esc. */
+static void test_finish(void)
+{
+    char s[20];
+    Doc *d;
+    int i;
+
+    make_doc("f.ty", "");
+    d = open_ok("f.ty", 0, NULL);
+    for (i = 0; i < 40; i++)
+        CHECK_EQ(ins(d, 0, "0123456789012345678901234567890123456789", 0),
+                 GE_OK);
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    doc_progress_set(tell);
+    stop_it = 1;
+    CHECK_EQ(ins(d, 0, "!", 0), GE_OK);
+    CHECK_EQ(doc_settle("f.ty"), GE_CANCEL);
+    CHECK(told[DOC_P_SAVE] >= 2 && doc_saving(d));
+    CHECK_EQ(fsize(side("f.ty", 't')), -1);
+    CHECK_EQ(text(d)[0], '!');
+    /* Closing cannot do more: the next opening has it still to do. */
+    doc_discard(d);
+    CHECK(fsize("f.ty") < 20);
+    CHECK_EQ(doc_settle("f.ty"), GE_BUSY);
+    stop_it = 0;
+    d = open_ok("f.ty", 0, NULL);
+    CHECK(doc_saving(d) && !doc_modified(d));
+    CHECK_EQ(doc_settle("f.ty"), GE_OK);
+    CHECK(!doc_saving(d));
+    CHECK(fsize("f.ty") > 1600);
+    CHECK_EQ(doc_settle("f.ty"), GE_OK);
+
+    /* Changes in many places. */
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    for (i = 0; doc_saving(d) && i < 50; i++)
+        CHECK_EQ(ins(d, (u16)(i * 3), "#", 0), GE_OK);
+    CHECK_EQ(i, TAKE_OPS + 1);
+    CHECK(strchr(on_disk("f.ty"), '#') == NULL);
+    CHECK_EQ(text(d)[0], '#');
+    /* So many saves in a row that slices never come to an end. */
+    for (i = 0; i < 4; i++) {
+        gus_fmt(s, sizeof s, "%d.", i);
+        CHECK_EQ(ins(d, 0, s, 0), GE_OK);
+        CHECK_EQ(doc_save_begin(d), GE_OK);
+        CHECK_EQ(doc_saving(d), i < 3);
+    }
+    CHECK_EQ(strncmp(on_disk("f.ty"), "3.2.1.0.#", 9), 0);
+    doc_progress_set(NULL);
+    doc_close(d);
+    check_clean("f.ty");
+}
+
+static void test_late(void)
+{
+    char tmp[GUS_PATH_MAX];
+    Doc *d;
+    int i;
+
+    /* A user who never pauses. */
+    make_doc("p.ty", "a");
+    d = open_ok("p.ty", 0, NULL);
+    CHECK_EQ(ins(d, 0, "b", 0), GE_OK);
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    CHECK_EQ(ins(d, 0, "c", 0), GE_OK);
+    for (i = 0; doc_saving(d) && i < 400; i++) {
+        d->j.fresh = 1;
+        doc_tick(d, when += 200);
+        doc_idle(d);
+    }
+    CHECK(i > 145 && i < 165);
+    CHECK_STR(on_disk("p.ty"), "ba");
+    CHECK_STR(text(d), "cba");
+
+    /* The file cannot be written: the document is safe all the same. */
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    gus_strlcpy(tmp, side("p.ty", 't'), sizeof tmp);
+    CHECK_EQ(os_mkdir(tmp), GE_OK);
+    pause_for(d, 600);
+    idle_all(d);
+    CHECK(doc_saving(d) && doc_save_error(d) != GE_OK && !doc_modified(d));
+    to_disk(d);
+    CHECK_STR(by_others("p.ty", DOC_READONLY), "cba");
+    CHECK_EQ(ins(d, 0, "d", 0), GE_OK);
+    CHECK_EQ(os_rmdir(tmp), GE_OK);
+    pause_for(d, 600);
+    CHECK_EQ(doc_idle(d), 0);
+    pause_for(d, 61000UL);
+    CHECK_EQ(doc_save_error(d), GE_OK);
+    idle_all(d);
+    CHECK(!doc_saving(d));
+    CHECK_STR(on_disk("p.ty"), "cba");
+    CHECK_STR(text(d), "dcba");
+    doc_close(d);
+    d = open_ok("p.ty", 0, NULL);
+    CHECK_STR(text(d), "dcba");
+    doc_discard(d);
+    check_clean("p.ty");
+}
+
+/* No memory in a slice, at every operation it applies; `more`: nor when it is
+ * tried again. Then the operations are undone, and the journal knows. */
+static void slice_fails(int more)
+{
+    char s[40];
+    Doc *d;
+    int i, n, lost = 0;
+
+    for (n = 1; n < 40; n++) {
+        make_doc("m.ty", "saved");
+        d = open_ok("m.ty", 0, NULL);
+        CHECK_EQ(ins(d, 5, ".", 0), GE_OK);
+        CHECK_EQ(doc_save_begin(d), GE_OK);
+        for (i = 0; i < 4; i++)
+            CHECK_EQ(ins(d, (u16)(2 * i), "-", 0), GE_OK);
+        pause_for(d, 600);
+        toy_fail = n;
+        toy_more = more;
+        idle_all(d);
+        i = toy_fail > 0 && toy_more == more;
+        toy_fail = toy_more = 0;
+        gus_strlcpy(s, text(d), sizeof s);
+        if (strcmp(s, "-s-a-v-ed.") != 0) {
+            lost++;
+            CHECK(strlen(s) >= 6 && !doc_can_undo(d));
+        }
+        CHECK_EQ(doc_flush(d), GE_OK);
+        doc_abandon(d);
+        d = open_ok("m.ty", 0, NULL);
+        CHECK_STR(text(d), s);
+        doc_discard(d);
+        CHECK_STR(on_disk("m.ty"), "saved.");
+        if (i)
+            break;                      /* there were not so many */
+    }
+    CHECK(n > 8 && n < 40);
+    CHECK(more ? lost > 0 : lost == 0);
+    check_clean("m.ty");
+}
+
+static void test_slice_fails(void)
+{
+    slice_fails(0);
+    slice_fails(1);
+}
+
+/* DOS renames over a file in two steps. Between them the document has no
+ * name but that of the temporary file. */
+static void test_mend(void)
+{
+    char tmp[GUS_PATH_MAX];
+    DocOpenInfo info;
+    OsStat st;
+    Doc *d;
+
+    make_doc("m.ty", "a");
+    d = open_ok("m.ty", 0, NULL);
+    CHECK_EQ(ins(d, 0, "b", 0), GE_OK);
+    CHECK_EQ(doc_save(d), GE_OK);
+    doc_close(d);
+    gus_strlcpy(tmp, side("m.ty", 't'), sizeof tmp);
+    CHECK_EQ(os_rename("m.ty", tmp), GE_OK);
+    d = open_ok("m.ty", 0, &info);
+    CHECK(!info.recovered && !info.journal_dropped);
+    CHECK_STR(text(d), "ba");
+    CHECK(!doc_modified(d));
+    doc_close(d);
+    CHECK_EQ(os_stat(tmp, &st), GE_NOTFOUND);
+    /* A temporary file that is not the one described is not taken. */
+    put_file(tmp, "other", 5);
+    CHECK_EQ(os_remove("m.ty"), GE_OK);
+    CHECK_EQ(doc_open(&d, &toy_type, "m.ty", 0, NULL), GE_NOTFOUND);
+    os_remove(tmp);
+    os_remove(side("m.ty", 'j'));
+}
+
+/* A journal that takes long to replay says so and can be stopped; nothing is
+ * lost by that. */
+static int said;
+
+static int say_no(int what, u16 permille)
+{
+    said = what;
+    return permille > 0 && permille < 1000;
+}
+
+static void test_replay_stopped(void)
+{
+    DocOpenInfo info;
+    Doc *d;
+    int i;
+
+    make_doc("y.ty", "a");
+    d = open_ok("y.ty", 0, NULL);
+    for (i = 0; i < 900; i++)
+        CHECK_EQ(ins(d, 0, "b", 0), GE_OK);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    doc_abandon(d);
+    said = 0;
+    doc_progress_set(say_no);
+    CHECK_EQ(doc_open(&d, &toy_type, "y.ty", 0, NULL), GE_CANCEL);
+    CHECK_EQ(said, DOC_P_REPLAY);
+    doc_progress_set(NULL);
+    d = open_ok("y.ty", 0, &info);
+    CHECK_EQ(info.recovered_ops, 900);
+    doc_discard(d);
+    check_clean("y.ty");
+}
+
 int main(int argc, char **argv)
 {
     (void)other_lock;
@@ -782,6 +1109,12 @@ int main(int argc, char **argv)
     GT_RUN(test_save_failure);
     GT_RUN(test_partial_load);
     GT_RUN(test_mode);
+    GT_RUN(test_stages);
+    GT_RUN(test_finish);
+    GT_RUN(test_late);
+    GT_RUN(test_mend);
+    GT_RUN(test_replay_stopped);
+    GT_RUN(test_slice_fails);
     mem_shutdown();
     os_shutdown();
     return GT_END();

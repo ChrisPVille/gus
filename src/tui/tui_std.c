@@ -218,6 +218,7 @@ static struct {
     u8 depth;                   /* begins without end */
     u8 failed;                  /* no memory for the box */
     u8 cancelled;
+    u8 percent;                 /* shown in the box */
 } prog;
 
 /* A task within a task
@@ -248,9 +249,12 @@ static void show_progress(void)
     }
     prog.d = d;
     prog.failed = d == NULL;
+    prog.percent = 255;
 }
 
-/* Reads the input itself instead of running the event loop, so that it can
+/* Some tasks call this after every slice of 20 ms: it only touches the box
+ * when the number in it changes.
+ * Reads the input itself instead of running the event loop, so that it can
  * be used in commands, dialogs and idle work alike. Until the box is there
  * nothing is read: what the user types ahead during short tasks is kept.
  * Afterwards all keys but Esc are dropped. */
@@ -276,8 +280,10 @@ int tui_progress_update(u16 permille)
         tui_quit(GE_EOF);       /* the terminal is gone */
         prog.cancelled = 1;
     }
-    if (prog.d != NULL)
+    if (prog.d != NULL && permille / 10 != prog.percent) {
+        prog.percent = (u8)(permille / 10);
         tui_dlg_set_progress(prog.d, ID_PROG_BAR, permille);
+    }
     if (tui_stale)
         tui_update();
     return prog.cancelled ? GE_CANCEL : GE_OK;

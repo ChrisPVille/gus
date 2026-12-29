@@ -6,6 +6,8 @@
  *   edpaint.c  painting them
  *   edmove.c   moving the cursor
  *   edtext.c   changing the text
+ *   edsug.c    suggest mode
+ *   edrev.c    going through suggestions and settling them
  *   edclip.c   the clipboard
  *   edcmd.c    commands and events
  */
@@ -90,6 +92,13 @@ struct EdView {
     u32 burst_rev;          /* document revision after it */
     u16 tattr;              /* attribute for typing */
     u8 tattr_ok;            /* tattr is valid */
+    /* suggest mode */
+    u8 suggest;
+    u8 no_sug;              /* see ed_no_suggestions() */
+    u16 sug_link;           /* the deletion made in this step, which what is
+                             * put in replaces */
+    u16 sug_made;           /* the insertion made or extended last */
+    char author[TXC_AUTHOR_MAX + 1];
     /* styles by id, looked up when first needed */
     const GssScreen *screen[TXS_MAX];
     u8 list[TXS_MAX];       /* marker << 4 | level, 0 = no list */
@@ -165,6 +174,33 @@ void ed_ins_add(EdIns *in, const u8 *text, u16 n, u16 attr);
 int ed_ins_end(EdIns *in);
 /* Starts an undo step, removing the selection. */
 int ed_step(EdView *v);
+
+/* edsug.c: for changes in suggest mode, as part of the current step */
+void ed_sug_begin(EdView *v, TxSug *s);
+/* Suggests to delete; the cursor goes to the end, or in front. */
+int ed_sug_remove(EdView *v, u32 from, u32 to, int front);
+/* The place behind (back: in front of) characters whose deletion is
+ * suggested. */
+u32 ed_sug_skip(const EdView *v, u32 pos, int back);
+/* Overtyping: the next character that is still there is marked, and what is
+ * typed goes in front of all those. */
+int ed_sug_over(EdView *v);
+int ed_sug_format(EdView *v, u32 from, u32 to, u16 mask, u16 value,
+                  int on_marks);
+/* Completes an operation that inserts, see tx_sug_claim(). */
+u16 ed_sug_claim(EdView *v, u8 *op, u16 len, u16 cap, u32 pos, u16 n);
+/* Around putting in text that has suggestions of its own directly. */
+typedef struct EdPaste {
+    u32 pos, from[8];
+    u16 id[8];
+    int n;
+} EdPaste;
+void ed_sug_paste_begin(EdView *v, EdPaste *p);
+int ed_sug_paste_end(EdView *v, const EdPaste *p, const TxDoc *src, u32 from,
+                     u32 to);
+
+/* edrev.c: the commands sug.accept .. sug.rejectall */
+int ed_review(EdView *v, u16 cmd, const char *arg);
 
 /* edclip.c */
 int ed_cut(EdView *v);

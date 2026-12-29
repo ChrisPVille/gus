@@ -1,6 +1,7 @@
 /* plwatch.c -- what Plan prepares for when its window is not looked at: the
- * reminders (PL-4), which the session gives (app_remind_set) also when Plan is
- * not used in it, and the tasks that are due in Desk's home window.
+ * reminders (PL-4), which the session gives (app_remind_set), and the tasks
+ * that are due now and in the next weeks, which Desk's home window shows
+ * (app_agenda_set), both also when Plan is not used in the session.
  *
  * It follows the user's own plan while that is open. Some time after a change,
  * and once a day, it reads all tasks, a few in each idle slice, and keeps what
@@ -11,7 +12,8 @@
 #include "gusres.h"
 #include <string.h>
 
-#define KEEP 8                  /* tasks due that are shown */
+#define KEEP 40                 /* tasks due that are given to Desk */
+#define AHEAD 31                /* days that these reach into the future */
 #define REMINDERS 24            /* given to the session at once */
 #define AT_ONCE 10              /* tasks read in a slice */
 #define QUIET_MS 2000           /* after the last change */
@@ -29,9 +31,8 @@ typedef struct Note {
 typedef struct Watch {
     RecBook *book;              /* the user's own plan while it is open */
     PlMap map;
-    u16 ndue, ndue2, nremind;   /* the first ones, by `at` */
-    Note due[KEEP];             /* as they are known */
-    Note due2[KEEP];            /* as they are found */
+    u16 ndue, nremind;          /* the first ones, by `at` */
+    Note due[KEEP];
     Note remind[REMINDERS];
     RecNo no;
     i32 today;                  /* of the lists */
@@ -63,9 +64,9 @@ static void keep(Note *l, u16 *n, u16 most, u32 id, i32 at, i32 due,
     gus_strlcpy(l[i].title, title, TITLE);
 }
 
-static void look_at(Watch *w, RecNo no)
+static void look_at(Watch *w, const RecSet *s, RecNo no)
 {
-    const RecSet *s = w->book->set;
+    const i32 last = w->today + AHEAD;
     char title[TITLE];
     i32 due, at;
 
@@ -74,18 +75,19 @@ static void look_at(Watch *w, RecNo no)
     due = pl_date(s, &w->map, no, PF_DUE);
     at = pl_date(s, &w->map, no, PF_REMIND);
     title[0] = 0;
-    if ((due != PLAN_NO_DATE && due <= w->today) || at > w->now)
+    if ((due != PLAN_NO_DATE && due <= last) || at > w->now)
         rec_get(s, no, w->map.f[PF_TITLE], title, sizeof title);
-    if (due != PLAN_NO_DATE && due <= w->today)
-        keep(w->due2, &w->ndue2, KEEP, rec_id(s, no), due, due, title);
+    if (due != PLAN_NO_DATE && due <= last)
+        keep(w->due, &w->ndue, KEEP, rec_id(s, no), due, due, title);
     if (at != PLAN_NO_DATE && at > w->now)
         keep(w->remind, &w->nremind, REMINDERS, rec_id(s, no), at, due, title);
 }
 
-/* Gives the reminders to the session. */
-static void give(Watch *w)
+/* Gives the lists to the session. */
+static void give(const Watch *w)
 {
-    char *s = (char *)mem_palloc(REMINDERS * LINE + 1), day[12];
+    const u16 size = GUS_MAX(REMINDERS * LINE, KEEP * (TITLE + 24)) + 1;
+    char *s = (char *)mem_palloc(size), day[12];
     const Note *r;
     u16 i, n = 0;
 
@@ -107,7 +109,36 @@ static void give(Watch *w)
         s[n] = 0;
     }
     (void)app_remind_set("plan", s);
+    s[0] = 0;
+    for (i = n = 0; i < w->ndue; i++)
+        n = (u16)(n + gus_fmt(s + n, (u16)(size - n), "%ld %lu %s\n",
+                              (long)w->due[i].due,
+                              (unsigned long)w->due[i].id, w->due[i].title));
+    (void)app_agenda_set("plan", s);
     mem_pfree(s);
+    desk_home_changed();
+}
+
+static void begin(Watch *w)
+{
+    w->no = REC_NONE;
+    w->ndue = w->nremind = 0;
+    w->now = pl_minute();
+    w->today = w->now / 1440;
+}
+
+void pl_watch_tell(const RecSet *s)
+{
+    Watch *w = (Watch *)mem_pcalloc(sizeof *w);
+
+    if (w == NULL)
+        return;
+    pl_map(&w->map, s);
+    begin(w);
+    while ((w->no = rec_next(s, w->no)) != REC_NONE)
+        look_at(w, s, w->no);
+    give(w);
+    mem_pfree(w);
 }
 
 /* A slice of reading. */
@@ -117,22 +148,16 @@ static void read_on(Watch *w)
 
     if (w->stale == 1) {
         w->stale = 2;
-        w->no = REC_NONE;
-        w->ndue2 = w->nremind = 0;
-        w->now = pl_minute();
-        w->today = w->now / 1440;
+        begin(w);
     }
     for (i = 0; i < AT_ONCE; i++) {
         w->no = rec_next(w->book->set, w->no);
         if (w->no == REC_NONE) {
             w->stale = w->changed = 0;
-            w->ndue = w->ndue2;
-            memcpy(w->due, w->due2, sizeof w->due);
             give(w);
-            desk_home_changed();
             return;
         }
-        look_at(w, w->no);
+        look_at(w, w->book->set, w->no);
     }
 }
 
@@ -225,42 +250,7 @@ void pl_watch_close(RecBook *b)
     watch->book = NULL;
 }
 
-void pl_watch_added(const PlanTask *t, u32 id)
-{
-    if (watch == NULL || t->due == PLAN_NO_DATE || t->due > pl_today())
-        return;
-    keep(watch->due, &watch->ndue, KEEP, id, t->due, t->due, t->title);
-    desk_home_changed();
-}
-
-/* ================= the home window ================= */
-
-static int home_count(void *ctx)
-{
-    (void)ctx;
-    return watch != NULL ? watch->ndue : 0;
-}
-
-static void home_row(void *ctx, int i, char *buf, u16 size)
-{
-    const Note *n = &watch->due[i];
-    char day[12];
-
-    (void)ctx;
-    pl_short_date(n->due, watch->today, day);
-    gus_fmt(buf, size, tui_str(n->due < watch->today ? STR_PL_HOME_LATE
-                               : STR_PL_HOME_ROW), day, n->title);
-}
-
-static int home_open(void *ctx, int i)
-{
-    (void)ctx;
-    return plan_show(watch->due[i].id);
-}
-
-static const DeskHomeProvider provider = {
-    home_count, home_row, home_open, NULL
-};
+/* ================= the module ================= */
 
 void pl_watch_end(void)
 {
@@ -275,6 +265,5 @@ int pl_watch_init(void)
     if (watch == NULL)
         return GE_NOMEM;
     watch->today = pl_today();
-    desk_home_provider(DESK_HOME_TASKS, &provider);
     return tui_idle_add(pl_watch_idle, NULL);
 }

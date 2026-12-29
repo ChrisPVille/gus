@@ -66,13 +66,16 @@ typedef struct ShObjType {
      * rule(). */
     int (*print)(const ShObject *ob, PrOut *o, PrLen x, PrLen y, PrLen w,
                  PrLen h);
+    /* Forgets what it has kept of files; NULL: it keeps nothing. For the
+     * command Refresh Links. */
+    void (*refresh)(void);
 } ShObjType;
 
 #define SH_OBJ_TYPES 4
 /* Registers a type; t must stay. A module does this in its init(). Modules are
- * initialised when they are first used: whoever adds a type also makes Show
- * use the module (app_module_use()) when it opens a deck with an object of
- * it. GE_TOOBIG if there are too many, GE_EXISTS for a second one of the
+ * initialised when they are first used: whoever adds a type also adds it to
+ * the list of owners in shdeck.c, by which Show uses the module when it comes
+ * to an object of the type. GE_TOOBIG if there are too many, GE_EXISTS for a second one of the
  * name. */
 int show_object_type(const ShObjType *t);
 

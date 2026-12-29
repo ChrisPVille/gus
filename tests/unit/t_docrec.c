@@ -720,7 +720,7 @@ static void test_authors(void)
         CHECK_EQ(doc_save(d), GE_OK);
         doc_close(d);
     }
-    CHECK_EQ(dump_lines(side("w.ty", 'j'), GE_OK), 9);
+    CHECK_EQ(dump_lines(side("w.ty", 'j'), GE_OK), 12);
     check_clean("w.ty");
 }
 
@@ -855,6 +855,7 @@ static void pause_ticks(Doc *d)
 {
     doc_tick(d, now += 1000);
     doc_tick(d, now += PAUSE);
+    idle_all(d);
 }
 
 /* A document "saved" with n unsaved insertions, all in the journal. */
@@ -895,6 +896,7 @@ static void test_snapshot(void)
     doc_tick(d, now += 1000);
     CHECK_EQ(fsize(gs), -1);                    /* the user is typing */
     doc_tick(d, now += PAUSE);
+    idle_all(d);
     CHECK(fsize(gs) > SIDE_OPS);
     CHECK_EQ(fsize("v.ty"), os_names_83() ? 12 : 11);      /* as saved */
     CHECK(doc_modified(d));
@@ -1115,6 +1117,7 @@ int main(int argc, char **argv)
         return GT_END();
     }
     program = argv[0];
+    (void)to_disk;
     GT_RUN(test_recovery);
     GT_RUN(test_recover_new_file);
     GT_RUN(test_discard);
@@ -1134,6 +1137,9 @@ int main(int argc, char **argv)
     GT_RUN(test_changed_file);
     GT_RUN(test_journal_later);
     GT_RUN(test_snapshot);
+    toy_use = &toy_plain;
+    GT_RUN(test_snapshot);
+    toy_use = &toy_type;
     GT_RUN(test_snapshot_ends);
     GT_RUN(test_snapshot_name_taken);
     GT_RUN(test_no_rev);

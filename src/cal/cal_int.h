@@ -2,6 +2,7 @@
  *
  *   clmain.c    the module; which calendars there are; opening
  *   clindex.c   an open calendar and what is where in it
+ *   cldates.c   the dates of an event, from the index
  *   clgather.c  the events of some days, day by day
  *   clwin.c     the window: keys, moving, idle work
  *   clpaint.c   the views
@@ -12,7 +13,8 @@
  *   clical.c    iCalendar: reading      cliout.c  writing
  *   clprint.c   pages
  *   clbatch.c   the command line
- *   clwatch.c   reminders, and today's events for Desk's home window
+ *   clwatch.c   reminders, and the next events for Desk's home window
+ *   cllink.c    tasks and birthdays from Plan and Cards
  */
 #ifndef CAL_INT_H
 #define CAL_INT_H
@@ -53,36 +55,53 @@ typedef struct ClEvent {
     u8 rule, skips, secret;     /* it has a rule; dates left out; private */
 } ClEvent;
 
-/* ================= calendars (clindex.c) =================
- * The index has for each record number the first and the last day on which
- * there can be something of the event, as days since 1900 in 16 bits (what is
- * beyond them has the nearest value), so that the events of a month are found
- * by comparing numbers. Repeating events are also in a list with their rules
- * parsed. It is made in idle time and follows every change (doc_listen). */
+/* ================= the index (clindex.c, cldates.c) =================
+ * Each record has a key (RecKeys): the first and the last day on which there
+ * can be something of the event, as days since 1900 in 16 bits (what is beyond
+ * them has the nearest value), and its rule, if that is of a simple kind. So
+ * the events of a month are found without reading the others. The keys lie in
+ * the index beside the file (docs/formats/gri.md) and follow every change. */
 
 #define CLX_RULE 0x01
-#define CLX_LOOSE 0x02          /* a rule that is not in the list */
 #define CLX_REMIND 0x04
 #define CLX_PART 0x08           /* has a series */
+#define CLX_SKIP 0x10           /* dates are left out */
+#define CLX_FAR 0x20            /* a reminder after the start, or more than a
+                                 * week before it */
 
-#define CL_PAGE_BITS 9          /* record numbers in a page of the index */
-#define CL_PAGE (1U << CL_PAGE_BITS)
-#define CL_PAGES ((REC_MAX + CL_PAGE - 1) / CL_PAGE)
-typedef struct ClPage {
-    u16 first[CL_PAGE], last[CL_PAGE];    /* first > last: nothing */
-    u8 flag[CL_PAGE];
-} ClPage;
+#define CL_NEVER 0xFFFFU        /* ClKey.first: it is on no day */
+#define CL_SHORT_MAX 65534U     /* ClKey.last: no end */
+typedef struct ClKey {          /* another meaning needs another name in
+                                 * clindex.c: old ones lie in files */
+    u16 first, last;
+    u8 flag;
+    u8 rule;                    /* kind and argument, 0: none that is simple */
+    u8 every;
+    u8 more;
+} ClKey;
 
-typedef struct ClRule {
-    RecNo no;                   /* REC_NONE: not used */
-    u16 span;                   /* days it goes on after the first */
-    i32 start;
-    i16 from, to;               /* as in ClEvent */
-    u8 skips;
-    GusRep rep;
-} ClRule;
-#define CL_RULES 64             /* in a block */
-#define CL_RBLOCKS 16
+/* Some days, up to 64, for which cl_dates() is asked many times. */
+#define CL_FRAME_MONTHS 4
+typedef struct ClFrame {
+    i32 first;
+    u16 lo, hi;                 /* first and last as cl_short() */
+    u8 n, wday, months;
+    struct {
+        i8 off;                 /* its first day from the first one */
+        u8 len, wday;
+        u16 no;                 /* months since the year 0 */
+    } month[CL_FRAME_MONTHS];
+} ClFrame;
+void cl_frame(ClFrame *f, i32 first, int n);
+/* Bit i of mask for a date on f->first + i, those left out too. 0: the key does
+ * not say it, the rule has to be walked. */
+int cl_dates(const ClKey *k, const ClFrame *f, u8 *mask);
+/* Fills in a key, all 0, for an event and the text of its rule. */
+void cl_key_event(ClKey *k, const ClEvent *e, const char *rule);
+u16 cl_short(i32 day);
+i32 cl_long(u16 day);           /* the inverse */
+
+/* ================= calendars (clindex.c) ================= */
 
 #define CL_LOG 8
 #define CL_LOG_ALL 0xFFFEU      /* it could have been anything */
@@ -95,18 +114,14 @@ struct ClCal {
     RecSet *set;
     ClMap map;
     u16 uses;
-    MemH page[CL_PAGES];
-    MemH rule[CL_RBLOCKS];
-    u16 nrules;
-    u16 loose;                  /* there may be so many CLX_LOOSE */
-    u16 at;                     /* the next number to be indexed */
+    RecKeys *keys;              /* ClKey of each record */
     RecView *view;              /* in the order of the file: with it saving
                                  * does not have to sort */
     u8 ready;
     u8 again;                   /* begin again: fields have changed */
     u8 drop;                    /* batch mode: throw the changes away */
-    u8 lost;                    /* no memory: what is not indexed is not
-                                 * shown */
+    u8 link;                    /* 1 + CL_TASKS ...: made of what another
+                                 * module has (cllink.c); no book, no path */
     char mark[2];
     char title[28];
     u32 changes;                /* counts them */
@@ -119,6 +134,8 @@ extern const DocType cl_type;
 /* Opens a file, or shares the one that is open. ui: through gusrec's books,
  * with messages; else for reading, or with write for changes. */
 int cl_cal_open(ClCal **out, const char *path, int ui, int write);
+/* One that lies in memory only: what type->create() makes. */
+int cl_cal_new(ClCal **out, const DocType *type);
 void cl_cal_release(ClCal *c);
 /* Makes sure that all records of the file are known. */
 int cl_all(ClCal *c);
@@ -128,13 +145,15 @@ int cl_index_slice(ClCal *c, u16 ms);
 int cl_event(const ClCal *c, RecNo no, ClEvent *e);
 /* Only its days and minutes. */
 int cl_times(const ClCal *c, RecNo no, ClEvent *e);
+/* Only the minutes, of one that begins and ends on the same day. */
+int cl_minutes(const ClCal *c, RecNo no, i16 *from, i16 *to);
 /* The rule of an event. 0: none, or one that Cal does not know. */
 int cl_rule(const ClCal *c, RecNo no, GusRep *r);
-/* Rule i of the list. */
-void cl_rule_at(const ClCal *c, u16 i, ClRule *r);
-/* Flags of a record number, 0 beyond the last. */
-u8 cl_flags(const ClCal *c, RecNo no);
-u16 cl_short(i32 day);
+/* The key of a record number; that of none (CL_NEVER) beyond the last. */
+void cl_key(const ClCal *c, RecNo no, ClKey *k);
+/* The next record after `no` that can take the place of a date of a series
+ * (CLX_PART); all of them as long as there is no index. */
+RecNo cl_next_part(const ClCal *c, RecNo no);
 /* Fills in m for a set. */
 void cl_map(ClMap *m, const RecSet *s);
 /* Days and minutes from the texts of start and end. */
@@ -169,6 +188,16 @@ typedef struct ClItem {         /* an event on one of its days */
     u8 flags;
 } ClItem;
 
+typedef struct ClRule {          /* one whose dates are walked */
+    RecNo no;
+    u16 span;                   /* days it goes on after the first */
+    i32 start;
+    i16 from, to;               /* as in ClEvent */
+    u8 skips;
+    GusRep rep;
+} ClRule;
+
+#define CL_HITS 48
 typedef struct ClGather {
     ClCal *const *cal;          /* the calendars; bit i of off: not that */
     u8 ncal, hidden;
@@ -179,9 +208,12 @@ typedef struct ClGather {
     ClItem *item;
     u16 n, cap;
     u16 head[CL_DAYS];
+    ClFrame frame;
     /* where it is */
-    u8 c, stage;
-    u16 at;
+    u8 c;
+    RecNo at;                   /* in the keys, REC_NONE: at their end */
+    u8 nhit, hits;              /* those looked at, all */
+    RecNo hit[CL_HITS];         /* records that may be on these days */
     u8 walking;                 /* the dates of a rule */
     ClRule rule;
     GusRepIt it;
@@ -206,6 +238,7 @@ u16 cl_day_item(const ClGather *g, int off, int i);
 
 enum { CL_DAY, CL_WEEK, CL_MONTH, CL_AGENDA, CL_VIEWS };
 #define CL_CALS 8
+enum { CL_TASKS, CL_BIRTHDAYS, CL_LINKS };
 
 typedef struct ClRow {          /* of the day view and the agenda */
     u16 item;                   /* CL_NONE: an hour without one */
@@ -223,10 +256,15 @@ struct ClWin {
     u8 own;                     /* the user's own calendars */
     u8 hidden;                  /* bit i: calendar i is not shown */
     u8 last;                    /* the calendar changed last */
+    u8 relink;                  /* look for tasks and birthdays */
     u8 view;
     u8 stale;                   /* gather again */
     u8 land;                    /* choose a row when all are there */
     u8 due;                     /* the details are of something else */
+    u8 fill;                    /* the rows from this one on do not show their
+                                 * events yet: idle time brings them */
+    u8 wipe;                    /* those from this one on still show what was
+                                 * there before: this goes first */
     u32 due_at;
     i32 day, today;
     i32 base;                   /* of the agenda: its first day */
@@ -241,6 +279,7 @@ struct ClWin {
     u8 want_cal;
     u32 looked;                 /* when it last asked what day it is */
     u32 click_at;
+    u32 link_stamp[CL_LINKS];   /* what the last ones were made of */
 };
 extern ClWin *cl_wins;
 
@@ -285,6 +324,8 @@ void cl_status(ClWin *w);
 void cl_finish(ClWin *w);
 /* Number of calendars shown. */
 int cl_shown(const ClWin *w);
+/* Number of those that are files: they come before the others. */
+int cl_files(const ClWin *w);
 
 /* ---- clpaint.c ---- */
 #define CL_HEAD 1               /* rows above the days */
@@ -407,5 +448,15 @@ void cl_watch_finish(ClWin *w);
 void cl_watch_again(void);
 void cl_watch_reset(void);
 void cl_watch_drop(void);
+/* Batch mode has changed one of the user's own calendars: the same at once. */
+void cl_watch_tell(void);
+
+/* ================= tasks and birthdays (cllink.c) ================= */
+/* Brings the window up to date if w->relink is set. 1: it did something. */
+int cl_link_slice(ClWin *w);
+/* Takes them out until the next look. */
+void cl_link_drop(ClWin *w);
+/* Shows one where it is from. */
+void cl_link_open(ClWin *w, const ClItem *t);
 
 #endif

@@ -3,6 +3,7 @@
  *
  * Exit status 0, or 1 after a line on standard error. */
 #include "ca_ui.h"
+#include "ca_chart.h"
 #include "gusres.h"
 
 #define BUF 4096U
@@ -13,6 +14,7 @@ typedef struct Args {
     const char *sheet, *range, *date, *printer;
     int from, to;               /* CF_* */
     int copies;
+    u16 chart;                  /* only this one; 0: the sheet */
     u8 print, help, recalc;
 } Args;
 
@@ -49,7 +51,7 @@ static int is_std(const char *path)
 
 static const char *const valued[] = {
     "--import", "--export", "--sheet", "--range", "--date", "--printer",
-    "--copies", "-o"
+    "--copies", "--chart", "-o"
 };
 
 /* Stores the value of an option. Returns 0 if it makes no sense. */
@@ -80,6 +82,11 @@ static int set_option(Args *a, u16 opt, const char *v)
         if (gus_atoi(v, &n) != (int)strlen(v) || n < 1 || n > 99)
             return 0;
         a->copies = (int)n;
+        break;
+    case 7:
+        if (gus_atoi(v, &n) != (int)strlen(v) || n < 1 || n > 9999)
+            return 0;
+        a->chart = (u16)n;
         break;
     default:
         a->out = v;
@@ -226,6 +233,8 @@ static int put_out(const Args *a, CaBook *b, u8 sheet, const FmRange *r)
                                         drv->fixed_pitch) : GE_NOMEM;
         if (rc == GE_OK) {
             p->page.copies = (u16)a->copies;
+            if (a->chart)
+                ca_pages_chart(p, a->chart);
             rc = pr_print(&p->src, &p->page, drv, &w, NULL,
                           ca_pages_flags(p), NULL);
         }
@@ -251,6 +260,7 @@ int ca_batch(int argc, char **argv)
 {
     static Args a;
     const char *name;
+    char no[8];
     CaBook *b;
     FmRange r;
     int rc, sheet;
@@ -277,6 +287,13 @@ int ca_batch(int argc, char **argv)
     }
     if (a.range != NULL)
         sheet = r.sheet;
+    if (a.chart && a.to >= CF_PS) {
+        gus_fmt(no, sizeof no, "%u", (unsigned)a.chart);
+        if (ca_chart_next(b, (u8)sheet, (u16)(a.chart - 1)) != a.chart) {
+            ca_book_free(b);
+            return complain(STR_CA_B_VALUE, no, 0);
+        }
+    }
     if (a.to == CF_GC && !is_std(a.out) && !a.print) {
         rc = save_gc(b, a.out);
     } else {

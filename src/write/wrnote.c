@@ -5,7 +5,6 @@
 #include <string.h>
 
 #define TEXT_MAX 240            /* characters the dialog takes */
-#define SUGGESTED (TXA_SUG_INS | TXA_SUG_DEL)
 
 /* ================= marks ================= */
 
@@ -74,13 +73,23 @@ static void one_line(char *buf, u16 size, const char *s)
 void wr_note_show(WrWin *w)
 {
     const TxDoc *tx = w->d->tx;
-    char text[60];
+    char text[60], who[TXC_AUTHOR_MAX + 1];
     TxComment c;
     u32 pos = ed_pos(w->v), a, b, best = 0;
     int i = 0, k, at = -1, more = 0;
 
     if (pos == w->note_at)
         return;                 /* it was shown, and may cover nothing new */
+    k = ed_sug_here(w->v);
+    if (k != 0 && tx_cmt_near(tx, pos, pos + 1, &i, &a, &b) < 0) {
+        w->note_at = pos;
+        (void)tx_cmt_get(tx, tx_cmt_find(tx, (u16)k), &c);
+        gus_strlcpy(who, c.author, sizeof who);
+        wr_sug_words(text, sizeof text, w->d->tx, &c);
+        tui_status_msgf(tui_str(STR_WR_NOTE_SHOW), who, text);
+        return;
+    }
+    i = 0;
     while ((k = tx_cmt_near(tx, pos, pos + 1, &i, &a, &b)) >= 0) {
         more++;
         if (at < 0 || b - a < best) {
@@ -155,8 +164,7 @@ static int add(WrDoc *d, u16 parent, u32 from, u32 to, const char *text)
     TxComment c;
     int join = 0;
 
-    if (os_user_name(me, sizeof me) == GE_TOOBIG)
-        me[sizeof me - 1] = 0;
+    wr_me(me, sizeof me);
     memset(&c, 0, sizeof c);
     c.id = tx_cmt_new_id(d->tx);
     c.parent = parent;
@@ -201,76 +209,6 @@ static int add_here(WrWin *w, const char *text)
     return add(w->d, 0, from, to, text);
 }
 
-/* ================= from one to the next ================= */
-
-/* Finds where suggested changes begin, as a comparison shows them: the first
- * place behind pos, or the last before it. */
-static int next_change(const TxStore *t, u32 pos, int back, u32 *at)
-{
-    u32 i, end = back ? pos : tx_len(t);
-    u16 k, attr;
-    int in = 0, now, found = 0;
-
-    for (i = back ? 0 : pos; i < end; i += k) {
-        k = tx_run(t, i, NULL, 0x7FFF, &attr);
-        if (k == 1 && tx_char(t, i) == '\n')
-            continue;           /* a change can go on in the next one */
-        now = (attr & SUGGESTED) != 0;
-        if (now && !in && (back || i > pos)) {
-            *at = i;
-            found = 1;
-            if (!back)
-                break;
-        }
-        in = now;
-    }
-    return found;
-}
-
-/* The nearest comment behind pos, or before it. */
-static int next_note(const TxDoc *tx, u32 pos, int back, u32 *at)
-{
-    u32 a, b;
-    int i, found = 0;
-
-    for (i = 0; i < tx_cmt_count(tx); i++) {
-        if (!tx_cmt_range(tx, i, &a, &b) || (back ? a >= pos : a <= pos))
-            continue;
-        if (!found || (back ? a > *at : a < *at))
-            *at = a;
-        found = 1;
-    }
-    return found;
-}
-
-static int step(WrWin *w, int back)
-{
-    const TxDoc *tx = w->d->tx;
-    u32 pos = ed_pos(w->v), a, b;
-    int i, one, two;
-
-    /* Once around, if there is no more in this direction. */
-    for (i = 0; i < 2; i++) {
-        one = next_note(tx, pos, back, &a);
-        two = next_change(tx->text, pos, back, &b);
-        if (one || two) {
-            if (!one || (two && (back ? b > a : b < a)))
-                a = b;
-            ed_goto(w->v, a);
-            return GE_OK;
-        }
-        pos = back ? tx_len(tx->text) : 0;
-        /* One at the very beginning is not behind 0. */
-        if (!back && ((tx_attr(tx->text, 0) & SUGGESTED) != 0 ||
-                      next_note(tx, 1, 1, &a))) {
-            ed_goto(w->v, 0);
-            return GE_OK;
-        }
-    }
-    tui_status_msg(tui_str(STR_WR_NOTE_NONE));
-    return GE_NOTFOUND;
-}
-
 /* ================= the list ================= */
 
 typedef struct NoteRow {        /* in the order they are shown */
@@ -300,8 +238,52 @@ static int by_place(const void *x, const void *y)
     return a->id < b->id ? -1 : 1;
 }
 
+/* A void suggestion is not shown. */
+static int is_shown(const TxComment *c)
+{
+    return !(c->flags & TXC_SUG) || c->from != c->to;
+}
+
+static int any_shown(const TxDoc *tx)
+{
+    TxComment c;
+    int i;
+
+    for (i = 0; tx_cmt_get(tx, i, &c) == GE_OK; i++)
+        if (is_shown(&c))
+            return 1;
+    return 0;
+}
+
+/* Where the thread of c begins: a comment on the second half of a
+ * replacement belongs to the first. */
+static u16 top_of(const TxDoc *tx, const TxComment *c)
+{
+    u16 top = c->id, up = c->parent;
+    TxComment p;
+    int i, depth;
+
+    for (depth = 0; depth < 4 && up != 0; depth++) {
+        i = tx_cmt_find(tx, up);
+        if (i < 0 || tx_cmt_get(tx, i, &p) != GE_OK || !is_shown(&p))
+            break;
+        top = p.id;
+        up = p.parent;
+    }
+    return top;
+}
+
+/* A reply has no place of its own in the text: that of what it answers. */
+static u32 place_of(const TxDoc *tx, u16 top)
+{
+    TxComment c;
+
+    return tx_cmt_get(tx, tx_cmt_find(tx, top), &c) == GE_OK ? c.from : 0;
+}
+
 static int fill(Notes *l)
 {
+    NoteRow *r;
     const TxDoc *tx = l->w->d->tx;
     TxComment c;
     int i, n = tx_cmt_count(tx);
@@ -312,12 +294,13 @@ static int fill(Notes *l)
     if (l->row == NULL)
         return GE_NOMEM;
     for (i = 0; i < n && tx_cmt_get(tx, i, &c) == GE_OK; i++) {
-        l->row[i].from = c.from;
-        l->row[i].id = c.id;
-        l->row[i].top = c.parent != 0 && tx_cmt_find(tx, c.parent) >= 0
-                            ? c.parent : c.id;
+        if (!is_shown(&c))
+            continue;
+        r = &l->row[l->n++];
+        r->id = c.id;
+        r->top = top_of(tx, &c);
+        r->from = r->top == r->id ? c.from : place_of(tx, r->top);
     }
-    l->n = (u16)i;
     gus_sort(l->row, l->n, sizeof *l->row, by_place);
     return GE_OK;
 }
@@ -337,7 +320,7 @@ static void row_text(void *ctx, u16 row, char *buf, u16 size)
 {
     const Notes *l = (const Notes *)ctx;
     const TxDoc *tx = l->w->d->tx;
-    char when[20], text[80];
+    char when[20], text[80], who[12];
     TxComment c;
 
     buf[0] = 0;
@@ -345,10 +328,14 @@ static void row_text(void *ctx, u16 row, char *buf, u16 size)
         tx_cmt_get(tx, tx_cmt_find(tx, l->row[row].id), &c) != GE_OK)
         return;
     wr_when(when, sizeof when, c.time);
-    one_line(text, sizeof text, c.text);
+    wr_initials(who, sizeof who, c.author);
+    if (c.flags & TXC_SUG)
+        wr_sug_words(text, sizeof text, l->w->d->tx, &c);
+    else
+        one_line(text, sizeof text, c.text);
     gus_fmt(buf, size, tui_str(STR_WR_NOTE_ROW),
             c.id != l->row[row].top ? "   " : c.flags & TXC_DONE ?
-            tui_str(STR_WR_NOTE_DONE) : "", c.author, when, text);
+            tui_str(STR_WR_NOTE_DONE) : "", who, when, text);
 }
 
 /* Removes a comment and what answers it. */
@@ -413,8 +400,24 @@ static int act(Notes *l, int id, const NoteRow *r)
 {
     char buf[TEXT_MAX];
     WrDoc *d = l->w->d;
+    TxComment c;
+    int i, rc;
 
+    i = tx_cmt_find(d->tx, r->id);
+    if (i < 0 || tx_cmt_get(d->tx, i, &c) != GE_OK)
+        return GE_NOTFOUND;
+    if (!(c.flags & TXC_SUG) != (id != ID_WR_N_ACCEPT &&
+                                 id != ID_WR_N_REJECT) &&
+        id != ID_WR_N_REPLY) {
+        tui_msgbox(tui_str(STR_WR_NOTE), tui_str(c.flags & TXC_SUG ?
+                   STR_WR_SUG_ONLY : STR_WR_NOTE_ONLY), TUI_MB_OK);
+        return GE_CANCEL;
+    }
     switch (id) {
+    case ID_WR_N_ACCEPT:
+    case ID_WR_N_REJECT:
+        rc = ed_settle(l->w->v, r->id, id == ID_WR_N_ACCEPT);
+        return done(d, rc);
     case ID_WR_N_REPLY:
         buf[0] = 0;
         return ask(STR_WR_NOTE_REPLY, buf) ? add(d, r->top, 0, 0, buf)
@@ -469,8 +472,8 @@ static int list_notes(WrWin *w)
 
     memset(&l, 0, sizeof l);
     l.w = w;
-    if (tx_cmt_count(w->d->tx) == 0) {
-        tui_status_msg(tui_str(STR_WR_NOTE_NONE));
+    if (!any_shown(w->d->tx)) {
+        tui_status_msg(tui_str(STR_ED_NO_REVIEW));
         return GE_NOTFOUND;
     }
     dlg = tui_dlg_create(DLG_WR_NOTES, list_proc, &l);
@@ -504,9 +507,9 @@ int wr_note_command(WrWin *w, u16 cmd, const TuiArg *arg)
     case CMD_NOTE_ADD:
         return add_here(w, arg->str);
     case CMD_NOTE_NEXT:
-        return step(w, 0);
+        return ed_review_step(w->v, 0);
     case CMD_NOTE_PREV:
-        return step(w, 1);
+        return ed_review_step(w->v, 1);
     case CMD_NOTE_LIST:
         return list_notes(w);
     }

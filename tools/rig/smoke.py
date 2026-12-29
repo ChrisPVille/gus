@@ -136,9 +136,14 @@ class Screen:
         elif final not in "hl":
             self.unknown.add(m.group(0)[1:])
 
+class Gone(str):
+    """In the place of a text: one that must not be on the screen (any more).
+    What a dialog or a box shows, for its end is what a step has to wait for,
+    not a message in the status line, which goes by itself."""
+
 class Smoke:
     """Sends the keys of a step when its text is on the screen. A step is
-    (text, keys); text may be a tuple of texts that must all be there. A
+    (text, keys); text may be a tuple of texts that must all be there, or gone. A
     string between the steps names the part of the session that begins:
     parts gets it with what tell() returns then."""
 
@@ -160,7 +165,7 @@ class Smoke:
         if isinstance(self.steps[0], str):
             self.parts.append((self.steps.pop(0), self.tell()))
         want, keys = self.steps[0]
-        if all(self.screen.shows(t) for t in ((want,) if isinstance(want, str) else want)):
+        if all(self.screen.shows(t) != isinstance(t, Gone) for t in ((want,) if isinstance(want, str) else want)):
             if self.show:
                 print(self.screen, "\n%r" % (keys,), flush=True)
             self.steps.pop(0)
@@ -208,10 +213,11 @@ RUN = [
 ]
 
 VT = {"files": b"\033a", "view": b"\0333", "menu": b"\033OP", "down": b"\033[B", "add": b"\0337",
-      "palette": b"\033OS", "list": b"\0330"}
+      "palette": b"\033OS", "list": b"\0330", "chart": b"\033h", "sug": b"\033#"}
 PC = {"files": b"\033a", "view": b"\033OR", "menu": b"\033[21~", "down": b"\033[B",
       "add": b"\033[18~", "palette": b"\033[21;3~",
-      "list": b"\033[21~wl"}
+      "list": b"\033[21~wl", "chart": b"\033[23~",
+      "sug": b"\033[21~lus"}      # emu2 cannot send Alt+Shift+3
 
 # Every module is opened and used a little, on all targets.
 def modules(k):
@@ -293,7 +299,7 @@ def plan(k):
         (("To do (1)", "Done (1)", "Buy a brush"), b"4"),
         (("[ ] ! Paint", "Title"), b"\x10"),
         (("Print", "Chart"), b"\033fPLAN.PS\r"),
-        ("1 of 2", b"\x17"),       # the dialog is gone
+        (("1 of 2", Gone("Or file")), b"\x17"),
         ("saved", b"\033x"),
     ]
 
@@ -332,9 +338,67 @@ def slides(k):
         ("3  Outlook", k["palette"]),
         ("Command Palette", b"file.export\r"),
         ("Argument", b"SHOW.PS\r"),
-        ("Good", b"\x17"),          # the dialog is gone
+        (("Good", Gone("Argument")), b"\x17"),
         ("Save", b"TALK.GS\r"),
-        (("TALK.GS", "Good"), b"\033x"),   # not the message: it goes by itself
+        (("TALK.GS", "Good", Gone("File name")), b"\033x"),
+    ]
+
+# Charts, in a session of their own: one of cells in Calc and its page, one on a
+# slide.
+def charts(k):
+    return [
+        (("GUS Desk", "Recent documents"), b"\x0e"),
+        (("New Document", "Calc"), b"\033[B\r"),
+        ("READY", b"12\r"),
+        ("A2", b"30\r"),
+        ("A3", k["chart"]),
+        (("Cells:", "Legend"), b"\r"),
+        (("Chart 1 of Sheet1", "30", "20", "10"), k["palette"]),
+        ("Command Palette", b"file.export\r"),
+        ("Argument", b"CHART.PS\r"),
+        (("Chart 1 of Sheet1", "15"), b"\033g"),   # not the message, as above
+        ("Recent documents", b"\x0e"),
+        (("New Document", "Show"), b"s\r"),
+        (("1/1", "Title", "INS"), b"Pumps"),
+        ("Pumps", b"\033i"),
+        ("2/2", b"Sales"),
+        ("Sales", k["palette"]),
+        ("Command Palette", b"show.layout\r"),
+        ("Argument", b"chart\r"),
+        (("Chart", "Sales"), b"\rchart kind=bar labels=\"May;Jun\" v1=120;150"),
+        ("v1=120;150", k["palette"]),
+        ("Command Palette", b"show.slide\r"),
+        (("May", "Jun", "150", "100"), b"\033x"),
+        (("Save the changes", "Untitled"), b"n"),
+        (("Save the changes", "Workbook"), b"n"),
+    ]
+
+# Suggestions, in a session of their own: made in Write, listed, one rejected,
+# the rest accepted, its pages.
+def suggesting(k):
+    return [
+        (("GUS Desk", "Recent documents"), b"\x0e"),
+        (("New Document", "Write"), b"\r"),
+        ("INS", b"The mill stood."),
+        ("The mill stood.", k["sug"]),
+        ("SUG", b" Long ago."),
+        ("stood. Long ago.", b"\rNever."),
+        ("Never.", k["palette"]),
+        ("Command Palette", b"note.list\r"),
+        (("Comments and Suggestions", "Insert"), b"\033"),
+        ("Never.", k["palette"]),
+        ("Command Palette", b"file.export\r"),
+        ("Argument", b"SUGG.PS\r"),
+        ("Never.", k["palette"]),
+        ("Command Palette", b"sug.reject\r"),
+        ("SUG", b"Always."),
+        ("Always.", k["palette"]),
+        ("Command Palette", b"sug.acceptall\r"),
+        ("Argument", b"*\r"),
+        ("SUG", b" Then."),         # not the message: it goes by itself
+        ("Always. Then.", k["sug"]),
+        ("INS", b"\033x"),
+        (("Save the changes", "Untitled"), b"n"),
     ]
 
 # Cal, in a session of its own: two events of today, one of them every week, the
@@ -354,7 +418,7 @@ def calendar(k):
         ("every 2 weeks", b"a"),
         (("Dentist", "Yoga"), b"\x10"),
         (("Print Calendar", "How many"), b"\033m\033fCAL.PS\r"),
-        (("Dentist", "changed"), b"\x17"),
+        (("Dentist", "changed", Gone("Or file")), b"\x17"),
         (("Dentist", "saved"), b"\033x"),
     ]
 
@@ -379,26 +443,35 @@ MOST_LOADS = 100                # OVERLAYS
 # Working on in the module must load nothing.
 MOST_AGAIN = 20
 
+# A whole session in these modules, with print or export.
+MOST_IN = {"plan": 370, "show": 290, "cal": 450, "chart": 430, "sugg": 300}
+
+def logged(d, env):
+    """env with a log of the DOS calls, and its name."""
+    log = os.path.join(d, "log")
+    return dict(env, EMU2_DEBUG="dos", EMU2_DEBUG_NAME=log), log + "-dos.0.log"
+
+def loads(build, d, log, parts):
+    """The names of the sections loaded in each part of a session."""
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "mk"))
+    import ovl
+    image = ovl.Image(os.path.join(d, "GUS.EXE"), os.path.join(build, "gus.map"))
+    with open(log, "rb") as f:
+        data = f.read()
+    ends = [at for _, at in parts[1:]] + [len(data)]
+    return [(name, image.loads_in(data[at:end].decode("latin-1")))
+            for (name, at), end in zip(parts, ends)]
+
 def overlays(build, d, argv, env, show):
     """Runs OVERLAYS and modules(), looks at what the first printed and counts
     the loads."""
-    log = os.path.join(d, "log")
-    env = dict(env, EMU2_DEBUG="dos", EMU2_DEBUG_NAME=log)
-    log += "-dos.0.log"
+    env, log = logged(d, env)
 
     def size():
         return os.path.getsize(log) if os.path.exists(log) else 0
 
     def count(parts):
-        """The names of the sections loaded in each part."""
-        sys.path.insert(0, os.path.join(HERE, "..", "..", "mk"))
-        import ovl
-        image = ovl.Image(os.path.join(d, argv[1]), os.path.join(build, "gus.map"))
-        with open(log, "rb") as f:
-            data = f.read()
-        ends = [at for _, at in parts[1:]] + [len(data)]
-        return [(name, image.loads_in(data[at:end].decode("latin-1")))
-                for (name, at), end in zip(parts, ends)]
+        return loads(build, d, log, parts)
 
     parts = [("all", 0)]
     if on_pty(argv, d, env, 25, OVERLAYS, show, 60):
@@ -416,11 +489,11 @@ def overlays(build, d, argv, env, show):
     parts = [("start", 0)]
     if on_pty(argv, d, env, 25, modules(PC) + switching(PC) + LEAVE, show, 90, size, parts):
         return 1
-    for name, loads in count(parts):
-        print("overlays: %3d loads, %s%s" % (len(loads), name,
-              ": " + " ".join(loads) if show else ""))
-        bad |= name[:3] == "to " and name[-1] != "1" and len(loads) > MOST_AGAIN
-        bad |= name[:5] == "more " and len(loads) > 0
+    for name, names in count(parts):
+        print("overlays: %3d loads, %s%s" % (len(names), name,
+              ": " + " ".join(names) if show else ""))
+        bad |= name[:3] == "to " and name[-1] != "1" and len(names) > MOST_AGAIN
+        bad |= name[:5] == "more " and len(names) > 0
     if bad:
         print("smoke: too many loads of overlays")
     return bad
@@ -473,6 +546,10 @@ def host(build, show):
         not printed(d, "plan.ps") or \
         on_pty([os.path.join(build, "gus")], d, env, 24, slides(VT), show, 30) or \
         not printed(d, "show.ps") or \
+        on_pty([os.path.join(build, "gus")], d, env, 24, charts(VT), show, 30) or \
+        not printed(d, "chart.ps") or \
+        on_pty([os.path.join(build, "gus")], d, env, 24, suggesting(VT), show, 30) or \
+        not printed(d, "sugg.ps") or \
         on_pty([os.path.join(build, "gus")], d, env, 24, calendar(VT), show, 30) or \
         not printed(d, "cal.ps")
 
@@ -490,13 +567,19 @@ def dos(build, show):
     if on_pty([emu, "GUS.EXE"], d, env, 25,
               [("GUS Desk", PC["files"]), ("File Manager", b"\033x")], show, 60):
         return 1
-    if on_pty([emu, "GUS.EXE"], d, env, 25, plan(PC), show, 60) or not printed(d, "plan.ps"):
-        return 1
-    if on_pty([emu, "GUS.EXE"], d, env, 25, slides(PC), show, 60) or not printed(d, "show.ps"):
-        return 1
-    if on_pty([emu, "GUS.EXE"], d, env, 25, calendar(PC), show, 60) or not printed(d, "cal.ps"):
-        return 1
-    return overlays(build, d, [emu, "GUS.EXE"], env, show)
+    bad = 0
+    for name, steps in (("plan", plan), ("show", slides), ("chart", charts), ("sugg", suggesting),
+                        ("cal", calendar)):
+        logs, log = logged(d, env)
+        if on_pty([emu, "GUS.EXE"], d, logs, 25, steps(PC), show, 60) or not printed(d, name + ".ps"):
+            return 1
+        n = len(loads(build, d, log, [(name, 0)])[0][1])
+        print("overlays: %3d loads, session of %s" % (n, name))
+        if not 0 < n <= MOST_IN[name]:
+            print("smoke: too many loads of overlays, more than %d" % MOST_IN[name])
+            bad = 1
+        os.remove(log)
+    return overlays(build, d, [emu, "GUS.EXE"], env, show) or bad
 
 def cmmc(build, show):
     stage = os.path.join(build, "smoke")
@@ -506,7 +589,8 @@ def cmmc(build, show):
     make_files(os.path.join(stage, "home"))
     shutil.copy(os.path.join(build, "gus"), os.path.join(stage, "bin"))
     shutil.copy(os.path.join(build, "..", "gen", "gus.hlp"), os.path.join(stage, "lib"))
-    for steps in RUN + scenario(VT), modules(VT) + switching(VT) + LEAVE, plan(VT), slides(VT), calendar(VT):
+    for steps in RUN + scenario(VT), modules(VT) + switching(VT) + LEAVE, plan(VT), slides(VT), \
+            charts(VT), suggesting(VT), calendar(VT):
         if cmmc_session(stage, steps, show):
             return 1
     return 0

@@ -98,66 +98,174 @@ static void add_name(char *buf, u16 size, const char *name)
     p[n] = '\n';
 }
 
-/* The names in a field of all tasks, a line each: what rec_tags() does, but
- * it shows that it works, and Esc ends it (0). */
-static int names(const RecSet *s, int f, char *buf, u16 size)
-{
-    char all[160], last[160], *p, *q;
-    RecNo no;
-    u16 n = 0;
-    int ok = 1;
+/* The values of a field met lately, as they are stored: most tasks have one of
+ * a few. */
+#define SEEN 32
+#define SEEN_MAX 23
+typedef struct Seen {
+    u8 n;
+    u8 text[SEEN_MAX];
+} Seen;
 
-    buf[0] = last[0] = 0;
-    tui_progress_begin(tui_str(STR_PL_TASK), tui_str(STR_PL_READING));
-    for (no = REC_NONE; ok && (no = rec_next(s, no)) != REC_NONE; ) {
-        if ((++n & 31) == 0)
-            ok = tui_progress_update((u16)(n % 1000)) == GE_OK;
-        if (rec_get(s, no, f, all, sizeof all) == 0 || strcmp(all, last) == 0)
-            continue;                   /* often it is that of the last one */
-        memcpy(last, all, sizeof last);
-        for (p = all; *p; p = q) {
-            for (q = p; *q && *q != ','; q++)
-                ;
-            if (*q)
-                *q++ = 0;
-            if (*p)
-                add_name(buf, size, p);
-        }
-    }
-    tui_progress_end();
-    return ok;
+/* Whether the value was met before; else it is from now on. */
+static int met(Seen *t, const u8 *p, u16 n)
+{
+    if (n > SEEN_MAX)
+        return 0;
+    t += (p[0] * 5U + p[n - 1] + p[n / 2] * 3U + n) & (SEEN - 1);
+    if (t->n == n && memcmp(t->text, p, n) == 0)
+        return 1;
+    t->n = (u8)n;
+    memcpy(t->text, p, n);
+    return 0;
 }
 
-/* One of the lists or tags in use, or all. */
+/* Choosing one of the lists or tags in use. The dialog comes with those of the
+ * first tasks; the others are looked for while it waits for a key. */
+#define NAMES_MAX 1000          /* bytes of all names */
+#define NAMES_FIRST 64          /* tasks looked at before it is shown, */
+#define NAMES_STEP 40           /* and in a slice */
+typedef struct Names {
+    const RecSet *s;
+    TuiDlg *d;
+    int f;
+    RecNo no;                   /* the last one looked at */
+    u8 done;
+    u16 rows;
+    char buf[NAMES_MAX];        /* a line each, the first is "any" */
+    Seen seen[SEEN];
+} Names;
+
+/* Adds the names of a task. The first line stays where it is. */
+static void names_of(Names *t, RecNo no)
+{
+    char all[160], *p, *q, *rest;
+    const u8 *rec, *raw;
+    u16 n;
+    MemH h;
+    int known;
+
+    rec = rec_lock(t->s, no, &n, &h);
+    raw = rec_col(rec, rec + n, t->f, &n);
+    known = n == 0 || met(t->seen, raw, n);
+    mem_unlock(h);
+    if (known)
+        return;
+    rest = strchr(t->buf, '\n') + 1;
+    rec_get(t->s, no, t->f, all, sizeof all);
+    for (p = all; *p; p = q) {
+        for (q = p; *q && *q != ','; q++)
+            ;
+        if (*q)
+            *q++ = 0;
+        if (*p)
+            add_name(rest, (u16)(NAMES_MAX - (rest - t->buf)), p);
+    }
+}
+
+/* Looks at the next n tasks. Returns 1 if there are more rows than before. */
+static int look_on(Names *t, u16 n)
+{
+    const char *p;
+    u16 was = t->rows;
+
+    for (; n > 0 && !t->done; n--) {
+        t->no = rec_next(t->s, t->no);
+        if (t->no == REC_NONE)
+            t->done = 1;
+        else
+            names_of(t, t->no);
+    }
+    for (t->rows = 0, p = t->buf; *p; p++)
+        t->rows = (u16)(t->rows + (*p == '\n'));
+    return t->rows != was;
+}
+
+static void name_at(const Names *t, u16 row, char *buf, u16 size)
+{
+    const char *p = t->buf;
+    u16 n = 0;
+
+    for (; row > 0 && *p; p++)
+        row = (u16)(row - (*p == '\n'));
+    while (p[n] && p[n] != '\n' && n < size - 1) {
+        buf[n] = p[n];
+        n++;
+    }
+    buf[n] = 0;
+}
+
+static void name_row(void *ctx, u16 row, char *buf, u16 size)
+{
+    name_at((const Names *)ctx, row, buf, size);
+}
+
+static void more_names(Names *t, u16 n)
+{
+    if (!look_on(t, n))
+        return;
+    tui_dlg_list_more(t->d, ID_PICK_LIST, t->rows);
+    tui_dlg_refresh(t->d, ID_PICK_LIST);
+}
+
+static int names_idle(void *ctx)
+{
+    Names *t = (Names *)ctx;
+
+    if (t->done)
+        return 0;
+    more_names(t, NAMES_STEP);
+    return 1;
+}
+
+/* Who moves about in the list counts rows: all of them must be there. */
+static int names_proc(TuiDlg *d, int msg, int id, void *ctx)
+{
+    Names *t = (Names *)ctx;
+
+    (void)d;
+    if (msg == TUI_DM_CHANGE && id == ID_PICK_LIST && !t->done)
+        more_names(t, REC_NONE);
+    return 0;
+}
+
 static void pick_name(PlWin *w, u16 title, int f, char *name)
 {
-    char *buf = (char *)mem_palloc(1000), *p;
-    u16 n;
-    int i, k;
+    Names *t = (Names *)mem_pcalloc(sizeof *t);
+    TuiDlg *d = t != NULL ? tui_dlg_create(DLG_PICK, names_proc, t) : NULL;
+    const int wide = PL_NAME + 2, high = GUS_MIN(10, scr_rows() - 9);
+    u16 row;
 
-    if (buf != NULL && !pl_ready(w)) {
-        mem_pfree(buf);
-        return;
-    }
-    if (buf == NULL) {
+    if (d == NULL) {
         (void)rec_book_did(w->book, GE_NOMEM);
+        mem_pfree(t);
         return;
     }
-    gus_strlcpy(buf, tui_str(STR_PL_ANY), 1000);
-    gus_strlcat(buf, "\n", 1000);
-    n = (u16)strlen(buf);
-    if (!names(w->book->set, w->map.f[f], buf + n, (u16)(1000 - n))) {
-        mem_pfree(buf);
-        return;
-    }
-    i = pick(title, buf, 0);
-    if (i >= 0) {
-        for (p = buf, k = i; k > 0; k--)
-            p += strlen(p) + 1;
-        gus_strlcpy(name, i > 0 ? p : "", PL_NAME);
+    t->s = w->book->set;
+    t->d = d;
+    t->f = w->map.f[f];
+    t->no = REC_NONE;
+    gus_strlcpy(t->buf, tui_str(STR_PL_ANY), NAMES_MAX / 2);
+    gus_strlcat(t->buf, "\n", NAMES_MAX);
+    (void)look_on(t, NAMES_FIRST);
+    tui_dlg_title(d, tui_str(title));
+    tui_dlg_size(d, wide + 6, high + 5);
+    tui_dlg_place(d, ID_PICK_LIST, 2, 1, wide, high);
+    tui_dlg_place(d, IDOK, 2 + (wide - 22) / 2, high + 2, 10, 1);
+    tui_dlg_place(d, IDCANCEL, 14 + (wide - 22) / 2, high + 2, 10, 1);
+    tui_dlg_list(d, ID_PICK_LIST, t->rows, name_row, t);
+    d->idle = names_idle;
+    if (tui_dlg_run(d) == IDOK) {
+        row = tui_dlg_get_sel(d, ID_PICK_LIST);
+        name[0] = 0;
+        if (row > 0)
+            name_at(t, row, name, PL_NAME);
+        tui_dlg_free(d);
         pl_show(w);
+    } else {
+        tui_dlg_free(d);
     }
-    mem_pfree(buf);
+    mem_pfree(t);
 }
 
 /* ================= tasks ================= */
@@ -857,16 +965,6 @@ static void damage_chart(PlWin *w)
 }
 
 /* Left and right without Ctrl. */
-/* The highlighted row of a column of the board. */
-static void damage_mark(PlWin *w, int col)
-{
-    const RecList *l = &w->list[col];
-
-    if (l->cur >= l->top)
-        tui_win_invalidate(w->win, l->x, l->y + 1 + (l->cur - l->top), l->w,
-                           1);
-}
-
 static int sideways(PlWin *w, int right)
 {
     i32 days = (i32)w->scale.unit * GUS_MAX((int)w->scale.cells / 4, 1);
@@ -877,9 +975,7 @@ static int sideways(PlWin *w, int right)
     } else if (w->show.mode == PL_BOARD) {
         if (right ? w->col == PL_DONE : w->col == 0)
             return GE_OK;
-        w->col = (u8)(right ? w->col + 1 : w->col - 1);
-        damage_mark(w, right ? w->col - 1 : w->col + 1);
-        damage_mark(w, w->col);
+        pl_set_col(w, right ? w->col + 1 : w->col - 1);
         w->due = 1;
         pl_put_cursor(w);
     } else {

@@ -76,6 +76,74 @@ Up to 8 of the loads on the way to Cards are Write's, which counts its pages
 in idle time after the edit. The session in Write loads more often than before because
 resources are overlays now; most of these sections are small.
 
+## Third pass: Cal, Plan, Show, charts, suggestions
+
+Three states: a3a94a6 before this pass; the same modules after it; and the
+tree with the work of others that came in meanwhile (charts, suggestions, the
+index of record files, saving in slices). The aim is 194,560 bytes resident.
+
+| | Before | After | With the new work |
+|---|---:|---:|---:|
+| Resident code and data, without the stack | 202,514 | 190,146 | 196,978 |
+| DGROUP without the stack (part of the line above) | 19,504 | 19,872 | 20,960 |
+| Overlay area | 65,536 | 65,536 | 65,536 |
+| Stack | 10,240 | 10,240 | 10,240 |
+| Largest free block at start, emu2 | 338,848 | 351,584 | 345,840 |
+| Largest section | 31,760 | 20,944 | 20,992 |
+
+The aim is met for the modules of a3a94a6 and missed by 2,418 bytes with the
+new work. The free block is what gusmem takes, less 4 KB; emu2 has only 2 KB
+of DOS below the program, a PC up to 70 KB.
+
+What helped:
+
+- Cold halves of resident modules. `MODULE_h:` in `mk/ovl.hot` also works for a
+  module that is resident: list what no key, repaint or idle slice needs, and
+  name `MODULE_h` in `mk/ovl.mk`. The editor, the text store and the start and
+  end of a session gave 15 KB.
+- `mk/ovl.py` made only the first of several definitions of a hot function
+  resident (`#if` variants), at times the one that is not compiled.
+- Big sections split where a trace showed that half of one is dead weight in
+  a loop: clwin and gusrep, the record store and the lists of Cards.
+- Small functions that idle time calls in passing are resident now.
+
+What a module costs that nobody opens (resident bytes: constants, static
+variables, hot functions): Calc 6,383 and the formula core 4,851, Show 5,636,
+Notes 3,847, Plan 3,801, Cal 2,491, Cards 1,517, charts 357. Its resources, code
+and heap cost nothing. The rest is mostly string constants, which cannot be in
+a section (rule 3), and static buffers.
+
+Unit tests that are linked without overlays hold the resources of all modules,
+82 KB, of which Write needs 30. That is why t_wr_note, t_wr_find and t_spellwr
+(image 530 to 540 KB) ran out of memory when Cal, Plan and Show came. GUS.EXE
+has these resources in overlays. The three are linked like GUS.EXE now, as
+all tests of whole windows should be (`OVLTESTS`).
+
+Loads in `make smoke-dos`, with the new work:
+
+| Session | Before | Now | Limit |
+|---|---:|---:|---:|
+| Write: type, find, print, file manager, leave | 110 | 81 | 100 |
+| Going to Write, Calc, Cards again | not recorded | 4, 8, 14 | 20 |
+| More work in one of them | not recorded | 0 | 0 |
+| Plan: three tasks, four views, print, save | not counted | 292 | 370 |
+| Show: three slides, presentation, export, save | not counted | 221 | 290 |
+| Charts in Calc and Show, export | not counted | 338 | 430 |
+| Suggestions, export | not counted | 186 | 300 |
+| Cal: two events, views, print, save | not counted | 331 | 450 |
+
+Traced on a3a94a6, Cal's session went from 477 loads to 226. Show
+exported a deck of 11 slides with 41 loads in all (49 with the new work); before,
+each slide took about 40.
+
+Every module has to be in `OVL` or in `RESIDENT` (`mk/ovl.mk`). One that is
+in neither stops the build: a snapshot with six new files had grown to
+239,442 bytes without a word.
+
+The overlay table and the vectors (10 bytes each, 1,900 of them) share 64 KB
+with the last packed segment of code, which is 32 KB at most now
+(`mk/dos.lnk`); with 48 KB five tests did not link.
+
 ## Where the bytes were
 
 The flat program, bytes of code and of far data (DGROUP not included):
@@ -150,7 +218,7 @@ in the meantime, in other work.
 | Stack | 16,384 |
 | Overlay area, 37 sections of 210,096 bytes in all | 65,536 |
 
-- `mk/ovl.mk` lists the sections. A module that is not named is resident.
+- `mk/ovl.mk` lists the sections and the modules that are resident.
 - `mk/ovl.hot` lists functions of overlaid modules that stay resident.
 - `mk/dos.lnk` holds the fixed options of the linker.
 - `mk/ovl.py` compiles (`build`), writes the sections for the linker
@@ -205,8 +273,8 @@ is the slowest step.
    tick belongs in a resident module or in `mk/ovl.hot`, with the functions it
    calls. Its file keeps its name in `mk/ovl.mk`.
 6. What an interrupt or DOS calls (`crit_error`) must be resident.
-7. A new module is resident until `mk/ovl.mk` names it. Name it unless rule 5
-   or 6 applies. Join modules that always work together.
+7. A new module needs a place in `mk/ovl.mk`, or the build stops. Give it a
+   section unless rule 5 or 6 applies. Join modules that always work together.
 8. Static data is always resident, also that of overlaid modules. Take large
    buffers from gusmem while they are needed.
 9. GUS.EXE has no stack checks. The unit tests have them.
@@ -226,12 +294,11 @@ is the slowest step.
 
 ## If the budget breaks
 
-41 KB of the budget and 11 KB of the aim are free. In this order:
+28 KB of the budget are free, of the aim nothing. In this order:
 
 | Measure | Saves (estimates) |
 |---|---:|
-| Halves for the editor (edrows, edtext, edpaint: 25 KB of code), if Notes and Write can share the section | up to 15 KB |
-| Tables of txregex and txfind from gusmem; the search on the CMMC-68 gets slower | 4 KB |
+| Static buffers of txregex (2.5 KB), txfind, ntindex, shedit, gssload and wrsetup (1 KB each) from gusmem while they are used | up to 8 KB |
 | Overlay area of 48 KB: Calc's four sections no longer fit | 16 KB, not advised |
 | Large static buffers of the kit and the text core (6 and 9 KB) | up to 8 KB |
 

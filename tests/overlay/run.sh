@@ -8,7 +8,7 @@ for m in ovlmain ovlb ovlc ovld; do
 	OVL_HOT=$HERE/ovltest.hot python3 mk/ovl.py build "$O/$m.obj" "$HERE/$m.c" "$O/copy/$m.c" \
 	    "$@" -i="$HERE" || exit 1
 done
-python3 mk/ovl.py link "ovlb ovlc ovld" "$O"/ovl[bcd].obj > "$O/ovl.lnk" || exit 1
+python3 mk/ovl.py link "ovlb ovlc ovld" "" "$O"/ovl[bcd].obj > "$O/ovl.lnk" || exit 1
 sed 's/^option area=.*/option area=22k/' mk/dos.lnk > "$O/dos.lnk"
 wlink option quiet @"$O/dos.lnk" option map="$O/t.map" name "$O/T.EXE" \
 	file "$O/ovlmain.obj" @"$O/ovl.lnk" || exit 1

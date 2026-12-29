@@ -68,6 +68,7 @@ typedef struct RecChunk {
 #define REC_ENDS(c) ((c) <= '\r')
 
 typedef struct RecScan RecScan;
+typedef struct RecIx RecIx;
 
 struct RecSet {
     RecSet *self;               /* for calls that finish the scan of a const
@@ -94,6 +95,8 @@ struct RecSet {
     int err;                    /* why the scan failed: the set must not be
                                  * changed or saved */
     RecView *views;
+    RecIx *ix;                  /* the index beside the file, or NULL */
+    RecKeys *keys;              /* those of modules */
 };
 
 #ifdef __GNUC__
@@ -111,8 +114,46 @@ int rec_scan(RecSet *s, u16 n);
 /* Finishes the scan. GE_OK, or the error the set has. */
 int rec_all(const RecSet *s);
 void rec_scan_free(RecSet *s);
+/* The index has entered the records before the line at `at` of chunk h: the
+ * scan goes on there. */
+void rec_scan_from(RecSet *s, MemH h, u16 at);
 /* Digits of an id. */
 u16 rec_digits(u32 id);
+
+/* ================= the index beside the file (recidx.c) ================= */
+
+/* The file that is loaded next has this path; NULL: it gets no index. */
+void rec_ix_hint(const char *path);
+/* A file was read: its length and checksum, and where its first record is. */
+void rec_ix_loaded(RecSet *s, u32 size, const GusSum *sum, MemH h, u16 at);
+/* The set has a file of this name, now or soon. */
+void rec_ix_named(RecSet *s, const char *path);
+/* The whole set was written to w, which is flushed. */
+void rec_ix_saved(RecSet *s, const IoWr *w, int crlf);
+void rec_ix_free(RecSet *s);
+/* A record was added, changed or deleted; REC_NONE: all may have been. */
+void rec_ix_changed(RecSet *s, RecNo no);
+/* Whether the index may still save the scan, and a step of that: 1 if there
+ * are more. */
+int rec_ix_trying(const RecSet *s);
+int rec_ix_try(RecSet *s);
+/* An order from the index as numbers, in a new block for *cap of them. 0: it
+ * is not there. */
+int rec_ix_order(RecSet *s, const RecSort *o, MemH *list, u16 *cap);
+/* A step of writing the index of the file at path, if it is time for it. 1:
+ * there is more to do. The set must be as in the file. */
+int rec_ix_slice(RecSet *s, const char *path);
+void rec_ix_finish(RecSet *s, const char *path);
+/* The same as rec_ix_changed() for the keys of modules. */
+/* A record is new, one of many: its key can wait for rec_keys_slice(). */
+void rec_keys_bulk(RecSet *s, RecNo no);
+void rec_keys_changed(RecSet *s, RecNo no);
+/* Frees some memory of keys, which then are worked out when they are asked
+ * for. Returns 0 if they have none. Not while keys are locked. */
+int rec_keys_trim(RecSet *s);
+/* The keys of the records before this one are there. */
+RecNo rec_keys_known(const RecKeys *k);
+u8 rec_keys_size(const RecKeys *k);
 
 /* ================= records ================= */
 
@@ -187,17 +228,31 @@ typedef struct RecNeedle {
     u8 text[REC_NEEDLE];
     u8 n;
     u8 rare;                    /* the place of its rarest letter, */
+    i8 beside;                  /* from there to a letter beside it, */
     u8 mask;                    /* 0x20 if it has a capital, */
     u32 want, low;              /* and both four times */
+    RecKeys *keys;              /* those that the test looks at */
 } RecNeedle;
 void rec_needle(const RecTest *t, RecNeedle *k);
 int rec_match(const RecSet *s, const RecTest *t, const RecNeedle *k, RecNo no);
+/* The byte at q is the second one of an escape, in a record that begins at
+ * p. */
+int rec_escaped(const u8 *p, const u8 *q);
+/* The first place in p .. end - 1 where the text of a needle is, as bytes: it
+ * can be a part of an escape. end if there is none. */
+const u8 *rec_find_text(const u8 *p, const u8 *end, const RecNeedle *k);
 extern u16 rec_looked;          /* rec_match() adds the bytes it looked at */
 
 /* ================= views (recview.c) ================= */
 
 /* Before a change: makes room for one more row in all views. */
 int rec_views_reserve(RecSet *s);
+/* Before n records are added at once: makes room. *sort: they are only put at
+ * the end of the views (rec_views_append), which are sorted when all are there
+ * (rec_views_resort). */
+int rec_views_bulk(RecSet *s, u16 n, int *sort);
+void rec_views_append(RecSet *s, RecNo no);
+void rec_views_resort(RecSet *s);
 void rec_views_added(RecSet *s, RecNo no);
 void rec_views_dropped(RecSet *s, RecNo no);
 void rec_views_changed(RecSet *s, RecNo no, int f);     /* field f */
@@ -212,6 +267,14 @@ int rec_views_trim(RecSet *s);
 const RecView *rec_view_filed(const RecSet *s);
 /* The number in place i of the order, filter or not. */
 RecNo rec_view_all(const RecView *v, u16 i);
+/* The next view that has all its rows in order, also one that is only kept. */
+const RecView *rec_order_next(const RecSet *s, const RecView *v);
+MemH rec_view_list(const RecView *v);
+/* A view is sorting or filtering. */
+int rec_views_busy(const RecSet *s);
+int rec_same_sort(const RecSort *a, const RecSort *b);
+/* Instead of rec_view_free(): keeps its order for later. */
+void rec_view_keep(RecView *v);
 
 /* ================= operations (recop.c) =================
  * All numbers are varints. A text is its length and its bytes.
@@ -233,6 +296,7 @@ int rec_num_of(int type, const char *args, const u8 *p, u16 n, i32 *v);
 struct RecDraft {
     const RecSet *set;
     u32 id;                     /* 0: a new record */
+    u16 cols;                   /* tabs in it */
     u16 len;
     u8 data[REC_SIZE_MAX + 1];  /* and one of REC_ENDS */
 };

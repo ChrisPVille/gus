@@ -25,6 +25,12 @@
 #include "gus.h"
 #include "gusio.h"
 
+/* The members of DocType after `join` were added later; a type that does not
+ * name them has none, which is no mistake worth a warning. */
+#if defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+
 #define DOC_OP_MAX 8192     /* longest operation, as TX_OP_MAX */
 
 /* Models that have numbered names, as a text has styles: operations carry
@@ -45,6 +51,60 @@ typedef struct DocNames {
  * 0, and op1 as it was, if they do not go together. History is kept in
  * less space, and longer, for types that have this. */
 typedef int (*DocJoin)(u8 *op1, u16 *n, u16 cap, const u8 *op2, u16 n2);
+
+/* Writing a model in steps (DR-18), so that a save and a recovery snapshot
+ * take slices of the idle time. Optional; without it both are written at once
+ * by DocType.save. All steps together must write exactly what save writes.
+ *
+ * Between two steps the user goes on working. The service undoes his changes
+ * with invert and apply before a step and applies them again after it, so
+ * every step meets the content that begin met. For the type this means:
+ *   - Keep a position in the content (character, row, number of a record),
+ *     never a pointer, a handle or a place in a block: blocks are split,
+ *     joined and moved meanwhile. Hold no memory locks between steps.
+ *   - invert and apply must bring back exactly what was there, which undo
+ *     needs anyway, and all that windows remember without being told: ids,
+ *     row numbers, calculated values. The listeners do not hear of it.
+ *   - set_rev is called just before begin and the first step only: write the
+ *     revision in the first step, or keep it in the state.
+ *   - Take no memory in a step, and change nothing: save must be able to run,
+ *     for this model or another one, between two steps. So what is worth
+ *     keeping (tables made for speed, say) is made anew in each step.
+ * A module adopts it so: steps in its DocType; doc_save_begin() for its Save;
+ * doc_idle() for each open document in its idle function, saying "more" when
+ * that returns 1; a sign in its status line while doc_saving(), and
+ * doc_save_error() shown once; doc_read() where it read a file through load.
+ * What to look out for:
+ *   Calc     Keep sheet and row, not a place in the cell store. If save makes
+ *            tables first (styles in use, widths), make them in begin's
+ *            order again or put them into the first step whole. invert and
+ *            apply must not start a recalculation nor leave cells marked as
+ *            changed: a value calculated between two steps belongs to the
+ *            changed content. If values are saved, the ones written have to
+ *            be those of the formulas as of begin; if that cannot be had,
+ *            leave them out and calculate on loading.
+ *   Records  Keep the number of the record. Operations that were undone and
+ *            applied again must give a record its old number and id, and an
+ *            index must follow both ways without being built anew.
+ *   Show     The text is a TxDoc: tx_gw_step() with the kind "show", as
+ *            ed_doctype_write has it in eddoc.c.
+ *   Notes    Uses ed_doctype_write and has the steps already; what is
+ *            missing are the calls named above.
+ *
+ * The state is DOC_STEP_BYTES bytes at an address for longs, zeros before
+ * begin; it is the service's memory and needs no freeing. */
+#define DOC_STEP_BYTES 64
+
+typedef struct DocSteps {
+    void (*begin)(void *model, void *state, int crlf);
+    /* Writes about `bytes` bytes, more only to end a line or a record; on the
+     * 68010 2,000 formatted bytes are a slice. GE_BUSY: there is more, GE_OK:
+     * that was the last, else an error. An error of w need not be looked for. */
+    int (*step)(void *model, void *state, IoWr *w, u16 bytes);
+    /* The end, after the last step (done = 1) or instead of further ones
+     * (done = 0: given up). NULL: nothing to do. */
+    void (*end)(void *model, void *state, int done);
+} DocSteps;
 
 /* ---- document types ---- */
 typedef struct DocType {
@@ -72,6 +132,7 @@ typedef struct DocType {
     /* The two above; NULL: the type has nothing like that. */
     const DocNames *names;
     DocJoin join;
+    const DocSteps *steps;  /* NULL: saved in one go */
 } DocType;
 
 /* ---- locks ---- */
@@ -113,6 +174,18 @@ typedef struct DocOpenInfo {
 
 typedef struct Doc Doc;
 
+/* ---- progress ----
+ * Called during work in the foreground that may take longer than a second:
+ * `what` is one of these, and permille how far it is; then once with 1000,
+ * when it is over. Nonzero: the user wants it to stop. The function may show a box
+ * and read keys, but must not run commands or idle work. */
+#define DOC_P_SAVE 1        /* completing the file: stopping does no harm */
+#define DOC_P_REPLAY 2      /* recovering work: GE_CANCEL from doc_open */
+#define DOC_P_VERSION 3     /* reading a version: GE_CANCEL */
+#define DOC_P_SHRINK 4      /* making the journal smaller */
+typedef int (*DocProgress)(int what, u16 permille);
+void doc_progress_set(DocProgress fn);      /* NULL: none, as in batch */
+
 /* Opens (or with DOC_CREATE and a path that does not exist, creates in
  * memory) a document. path NULL with DOC_CREATE gives an untitled document
  * that has no lock and no journal until doc_save_as(). info may be NULL.
@@ -120,14 +193,19 @@ typedef struct Doc Doc;
  * document is refused), GE_IO, GE_PERM. A document that is locked, by
  * another session or by another Doc of this process, opens read-only
  * (locked_by_other, then lock.mine tells them apart). A read-only document
- * takes no lock and creates no file. A stale lock file (DOS) is taken over
- * silently. */
+ * takes no lock and creates no file, but is as it was saved last even if the
+ * file is not complete yet (doc_save_begin). A stale lock file (DOS) is taken
+ * over silently. */
 int doc_open(Doc **out, const DocType *type, const char *path, int flags,
              DocOpenInfo *info);
 /* Closes without saving: removes the lock; removes the journal's pending
  * entries only if the document is unmodified (otherwise they stay for
  * recovery, as after a crash -- use doc_discard to drop them). */
 void doc_close(Doc *d);
+/* Reads a document as it was saved last, without a Doc: the model is the
+ * caller's. For export and the like; DocType.load would read the file alone,
+ * which may not be complete yet. */
+int doc_read(void **model, const DocType *type, const char *path);
 /* Drops unsaved changes on disk too (the user answered "don't save"). */
 void doc_discard(Doc *d);
 
@@ -173,10 +251,43 @@ typedef void (*DocListener)(void *ctx, Doc *d, const u8 *op, u16 n,
 int doc_listen(Doc *d, DocListener fn, void *ctx);
 void doc_unlisten(Doc *d, DocListener fn, void *ctx);
 
-/* ---- saving ---- */
+/* ---- saving ----
+ * doc_save() returns when the file is written. doc_save_begin() returns when
+ * the document is safe on the disk, in the old file and the journal together,
+ * which takes 0.1 s; the file is rewritten by doc_idle() (DR-18). Until then
+ * programs that read the file themselves see its old contents, while
+ * doc_open() gives the document as saved, in every mode and session.
+ *
+ * To use it a module gives its DocType `steps`, calls doc_save_begin() for its
+ * Save command, calls doc_idle() from its idle work as long as that returns 1,
+ * shows doc_saving() in the status line and doc_save_error() when it is no
+ * longer GE_OK, and calls doc_finish() before it closes a document. */
+
 /* Writes the model to its file (through a temporary file and a rename),
  * then marks the journal: the document is unmodified. */
 int doc_save(Doc *d);
+/* The quick save. The document counts as saved. Where that is not possible
+ * (the type has no steps, there is no journal or no file yet, no memory) it
+ * is doc_save(). */
+int doc_save_begin(Doc *d);
+/* 1 while the file still has to be written for a doc_save_begin(). */
+int doc_saving(const Doc *d);
+/* Why it could not be written, until that is tried again; else GE_OK. The
+ * document is safe all the same, but for GE_LOCKED: someone else has taken
+ * the document over, and it counts as modified again. */
+int doc_save_error(const Doc *d);
+/* Completes the file now, with progress. GE_CANCEL: the user pressed Esc; the
+ * file is completed later, at the latest when it is opened again. doc_close
+ * and doc_discard do this too, but cannot tell of an error. */
+int doc_finish(Doc *d);
+/* The same for all documents that are open: before a command that may read
+ * any file. The first error. */
+int doc_finish_all(void);
+/* For who reads or copies the file at path itself: completes it if it is open
+ * here. GE_LOCKED: another session has it open and has not completed it;
+ * GE_BUSY: the machine stopped before it was complete, and it has to be opened
+ * once. An error of doc_finish. GE_OK: the file is what was saved last. */
+int doc_settle(const char *path);
 /* Gives the document a (new) path: takes the lock there, saves, starts a
  * fresh journal there and releases the old lock. GE_LOCKED if the target
  * is held by someone else. */
@@ -185,10 +296,16 @@ int doc_save_as(Doc *d, const char *path);
  * (exports, batch mode, quick view). */
 int doc_write(Doc *d, IoWr *w, int crlf);
 
-/* Call from the event loop about once a second and when idle: writes the
+/* Call from the event loop about four times a second and when idle: writes the
  * journal buffer to the file and forces it to disk if anything is pending.
  * Cheap when nothing is. now is os_ticks(). */
 void doc_tick(Doc *d, u32 now);
+/* Idle work: at most one slice of writing the file, a recovery snapshot, or
+ * a smaller journal. 1: there is more, call again when no key waits. 0:
+ * nothing to do now. It looks by itself whether the user pauses, and costs
+ * next to nothing if there is nothing to do. If a module does not call it,
+ * doc_tick() does, once a tick. */
+int doc_idle(Doc *d);
 /* Forces the journal out now (before starting a long job, on suspend). */
 int doc_flush(Doc *d);
 
@@ -198,8 +315,10 @@ int doc_flush(Doc *d);
  * here is needed to open or save a document; if the journal is lost or
  * damaged only versions are.
  *
- * It is bounded: when an unmodified document is closed whose journal is
- * longer than the limit, the oldest versions go. */
+ * It is bounded: a journal longer than the limit is made smaller in idle time
+ * after the document was opened, and the oldest versions go; what was done
+ * since then is kept until the next time. One of four times the limit is made
+ * smaller when the document is closed. */
 #define DOC_LABEL_MAX 80            /* with NUL */
 
 typedef struct DocVersion {
@@ -214,13 +333,15 @@ typedef struct DocHist DocHist;     /* a list of versions */
 /* Saves the document if it is modified, and gives the version this comment
  * ("" for none). Errors as doc_save(). */
 int doc_save_version(Doc *d, const char *label);
-/* Bytes the journal may keep when the document is closed; 0: nothing. By
- * default 64 KB, which hold some ten thousand changes. Not saved anywhere: the module does that. */
+/* Bytes the journal may keep; 0: nothing, it goes when the document is closed.
+ * By default 64 KB, which hold some ten thousand changes. Not saved anywhere:
+ * the module does that, and calls this after opening. */
 void doc_history_limit(Doc *d, u32 bytes);
 
 /* Lists the versions of a document, also of one opened read-only; none is no
  * error. Saves without changes since the version before are left out. The
- * list is good until the document is saved or closed. */
+ * list is good until the document is saved or closed; there is no idle work
+ * for the document while it is open. */
 int doc_hist_open(DocHist **out, Doc *d);
 void doc_hist_close(DocHist *h);    /* NULL is ignored */
 u16 doc_hist_count(const DocHist *h);

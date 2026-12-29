@@ -1,6 +1,7 @@
 # cal.grc -- Cal, the calendar (src/cal).
 
 # ---- commands ----
+command cal.open "Calendar" "Show your calendars"
 command cal.edit "Open Event..." "Open the highlighted day, or change the highlighted event"
 command cal.new "New Event..." "Add an event on the highlighted day"
 command cal.delete "Delete Event" "Delete the highlighted event, or one of its dates"
@@ -151,6 +152,10 @@ string STR_CL_DELETED "Deleted %s   ~%s~ takes it back"
 
 # ---- strings: calendars ----
 string STR_CL_TOO_MANY "Eight calendars can be shown at once."
+string STR_CL_TASKS "Tasks"
+string STR_CL_BIRTHDAYS "Birthdays"
+string STR_CL_BIRTHDAY "%s, birthday"
+string STR_CL_LINKED "This is from %s: Enter shows it there"
 string STR_CL_NEW_CAL "New Calendar"
 string STR_CL_CAL_NAME "Name:"
 string STR_CL_NAME_TAKEN "There is a file of this name already.\nChoose a name that begins with other letters."

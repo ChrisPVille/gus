@@ -109,13 +109,19 @@ static int in_list(const char *list, const char *name)
     return 0;
 }
 
+/* Under which name a calendar is in the setting cal.hide. */
+static const char *hide_name(const ClCal *c)
+{
+    return c->link ? c->title : os_path_base(doc_path(c->doc));
+}
+
 u8 cl_hidden_get(ClCal *const *cal, int n)
 {
     const char *list = app_setting("cal.hide", "");
     int i, bits = 0;
 
     for (i = 0; i < n; i++)
-        if (in_list(list, os_path_base(doc_path(cal[i]->doc))))
+        if (in_list(list, hide_name(cal[i])))
             bits |= 1 << i;
     return (u8)bits;
 }
@@ -131,8 +137,7 @@ void cl_hidden_put(const ClWin *w)
     for (i = 0; i < w->ncal; i++)
         if (w->hidden >> i & 1) {
             gus_strlcat(list, list[0] ? ";" : "", sizeof list);
-            gus_strlcat(list, os_path_base(doc_path(w->cal[i]->doc)),
-                        sizeof list);
+            gus_strlcat(list, hide_name(w->cal[i]), sizeof list);
         }
     (void)app_setting_set("cal.hide", list);
 }
@@ -163,6 +168,7 @@ int cl_add_cal(ClWin *w, const char *path)
     ClCal *c;
     int i, rc;
 
+    cl_link_drop(w);
     if (w->ncal >= CL_CALS) {
         tui_msgbox(tui_str(STR_CL_TITLE), tui_str(STR_CL_TOO_MANY),
                    TUI_MB_OK);

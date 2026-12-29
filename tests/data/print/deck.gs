@@ -24,4 +24,8 @@
 @slide-code Code
 @code int main(void)
 @slide-chart Orders
-@object chart file=sales.gc range=B2:E9
+@object chart file=sales.gc range=A1:C5 kind=bar
+@slide-chart Orders by month
+@object chart kind=line title="Pumps and valves" labels="May;Jun;Jul;Aug" names="Pumps;Valves" v1=120;135;128.5;160 v2=80;;-15;70
+@slide-chart Regions
+@object chart kind=pie labels="North;South;East" v1=40;35;25

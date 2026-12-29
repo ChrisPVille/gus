@@ -1,0 +1,57 @@
+gus-screen 1
+size 80 24
+cursor 75 21
+text
+|  File  Edit  View  Format  Slides  Tools  Window  Help                         |
+|+------------------------------------ t.gs ------------------------------------+|
+||                                                                              ^|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||    ----------------------------------------------------------------------    :|
+||                                                                              :|
+||    150+                                                                      :|
+||       |                                                                      :|
+||    100+                                                                      :|
+||       |                :::::::::::::::                 ::::::::::::::::      :|
+||       |                :::::::::::::::                 ::::::::::::::::      :|
+||     50+                :::::::::::::::                 ::::::::::::::::      :|
+||       |                :::::::::::::::                 ::::::::::::::::      :|
+||      0+-----------------------------------------------------------------     :|
+||                      May                              Jun                    :|
+||                                Pumps  :: Valves                              :|
+||                                                                              :|
+||                                                                       1/1    v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                             Slide   1/1    Chart       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccccaaaaaaccccccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|c.....aaa..aa..a....aaaa..aaa..................................................c|
+|c....a....a..a.a....a....a.....................................................c|
+|c.....aa..aaaa.a....aaa...aa...................................................c|
+|c.......a.a..a.a....a.......a..................................................c|
+|c....aaa..a..a.aaaa.aaaa.aaa...................................................c|
+|c....cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc....c|
+|c..............................................................................c|
+|c.......c......................................................................c|
+|c.......c.aaaaaaaaaaaaaaa................aaaaaaaaaaaaaaaa......................c|
+|c.......c.aaaaaaaaaaaaaaa................aaaaaaaaaaaaaaaa......................c|
+|c.......c.aaaaaaaaaaaaaaaccccccccccccccc.aaaaaaaaaaaaaaaacccccccccccccccc......c|
+|c.......c.aaaaaaaaaaaaaaaccccccccccccccc.aaaaaaaaaaaaaaaacccccccccccccccc......c|
+|c.......c.aaaaaaaaaaaaaaaccccccccccccccc.aaaaaaaaaaaaaaaacccccccccccccccc......c|
+|c.......c.aaaaaaaaaaaaaaaccccccccccccccc.aaaaaaaaaaaaaaaacccccccccccccccc......c|
+|c.......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.....c|
+|c..............................................................................c|
+|c.............................aa........cc.....................................c|
+|c..............................................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg

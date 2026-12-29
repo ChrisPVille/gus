@@ -195,6 +195,7 @@ typedef struct Notes {
     GssSheet *sheet;            /* that of all others */
     u16 id;
     u8 write;                   /* it can be changed */
+    u8 suggest;                 /* changes are only suggested, in all notes */
     u8 typed, pause, due;       /* status line, as in Write */
     u32 type_at, tick_at;
     char back[100];             /* titles of the notes that link to it */

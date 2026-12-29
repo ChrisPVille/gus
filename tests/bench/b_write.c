@@ -458,6 +458,184 @@ static void comments(void)
     keys("inside of comments, with spelling marks");
 }
 
+/* ---- saving ---- */
+
+/* Saves, and lets the program complete the file in its idle time. With
+ * `every`, a key is due each so many ms; what it waits is the time from then
+ * until it is on the screen, with the slice that was running. */
+static void save_once(const char *title, u32 every)
+{
+    u32 t0, t, due, saved, most = 0, over = 0, n = 0, wait = 0, all = 0, k = 0;
+
+    printf(" %s\n", title);
+    press('x');
+    os_sleep(100);
+    start();
+    cmd(CMD_FILE_SAVE, NULL);
+    stop("\"Saved\" is shown", 1);
+    saved = os_ticks();
+    due = saved + every;
+    while (doc_saving(win->d->doc) && os_ticks() - saved < 90000UL) {
+        t0 = os_ticks();
+        if (every != 0 && (i32)(t0 - due) >= 0) {
+            press((u16)('a' + k % 26));
+            t = os_ticks() - due;
+            wait = GUS_MAX(wait, t);
+            all += t;
+            k++;
+            due = GUS_MAX(due + every, os_ticks());
+            continue;
+        }
+        tui_step(0);
+        t = os_ticks() - t0;
+        most = GUS_MAX(most, t);
+        over += t > 20;
+        n += t > 1;
+    }
+    printf("  the file is complete after %lu ms: %lu slices, longest %lu "
+           "cycles, %lu over 20 ms\n", (unsigned long)(os_ticks() - saved),
+           (unsigned long)n, (unsigned long)(most * 8000UL),
+           (unsigned long)over);
+    if (k)
+        printf("  %lu keys typed meanwhile: wait %lu cycles at most, %lu on "
+               "average\n", (unsigned long)k, (unsigned long)(wait * 8000UL),
+               (unsigned long)(all * 8000UL / k));
+    printf("  status %d\n", doc_save_error(win->d->doc));
+    fflush(stdout);
+}
+
+/* The recovery snapshot after 1,000 unsaved operations. */
+static void snapshot(void)
+{
+    static u8 op[20];
+    Doc *d = win->d->doc;
+    u16 n = tx_op_insert(op, sizeof op, 5, (const u8 *)"s", 1, 0);
+    int i;
+
+    for (i = 0; i < 1001; i++)
+        (void)doc_apply(d, op, n, DOC_JOIN);
+    (void)doc_flush(d);
+    tui_update();
+    idle_for("the recovery snapshot, longest slice", 12000);
+}
+
+static void saving(void)
+{
+    u32 t;
+
+    idle_for("before: everything else in idle time", 20000);
+    save_once("Save, then a pause", 0);
+    save_once("Save, then a key every 200 ms", 200);
+    save_once("Save, then a key every 2 s", 2000);
+    snapshot();
+    press('x');
+    cmd(CMD_FILE_SAVE, NULL);
+    start();
+    cmd(CMD_WINDOW_CLOSE, NULL);
+    t = os_ticks() - since;
+    printf("  save and close at once %lu cycles\n",
+           (unsigned long)(t * 8000UL));
+}
+
+/* ---- suggestions ---- */
+
+#define SUGGESTED 500
+
+static int bare(void *ctx, const u8 *op, u16 n)
+{
+    return n ? tx_op_apply((TxDoc *)ctx, op, n) : GE_TOOBIG;
+}
+
+/* The same document with 500 suggestions of two authors spread over it:
+ * insertions, deletions and formats in turn. */
+static int make_suggested(const char *from, const char *path)
+{
+    static u8 op[200];
+    TxDoc *tx;
+    TxSug s;
+    u32 pos, end;
+    int i, rc = wr_read_file(&tx, from, WF_GW, 0);
+
+    if (rc != GE_OK)
+        return rc;
+    memset(&s, 0, sizeof s);
+    s.d = tx;
+    s.emit = bare;
+    s.ctx = tx;
+    for (i = 0; i < SUGGESTED && rc == GE_OK; i++) {
+        pos = tx_len(tx->text) / SUGGESTED * (u32)i + 30;
+        s.author = i & 4 ? "Bob" : "Ann";
+        s.time = 1767000000UL + (u32)i * 1000;
+        if (i % 3 == 0)
+            rc = bare(tx, op, tx_sug_claim(&s, op, tx_op_insert(op, 200, pos,
+                      (const u8 *)"put in ", 7, TXA_SUG_INS), 200, pos, 7));
+        else if (i % 3 == 1)
+            rc = tx_sug_delete(&s, pos, pos + 8, &end);
+        else
+            rc = tx_sug_format(&s, pos, pos + 8, TXA_BOLD, TXA_BOLD, 0);
+    }
+    printf("%d suggestions: %d\n", tx_sug_count(tx), rc);
+    if (rc == GE_OK)
+        rc = wr_write_file(tx, path, WF_GW, 0);
+    tx_doc_free(tx);
+    return rc;
+}
+
+static u32 longest, last_at;
+
+static int count_slice(u16 permille)
+{
+    u32 now = os_ticks();
+
+    longest = GUS_MAX(longest, now - last_at);
+    (void)tui_progress_update(permille);
+    last_at = os_ticks();
+    return GE_OK;
+}
+
+static void suggestions(void)
+{
+    TxComment c;
+    u16 n;
+    int i;
+
+    keys("among 500 suggestions, the mode off");
+    cmd(CMD_SUG_MODE, NULL);
+    keys("in suggest mode");
+    (void)doc_save(win->d->doc);
+    ed_goto(win->v, tx_len(win->d->tx->text) / 2);
+    tui_update();
+    for (i = 0; i < 2; i++) {
+        (void)ed_review_step(win->v, 0);
+        tui_update();
+        start();
+        (void)cmd(i ? CMD_SUG_REJECT : CMD_SUG_ACCEPT, NULL);
+        stop(i ? "reject one" : "accept one", 1);
+    }
+    start();
+    (void)ed_review_step(win->v, 0);
+    tui_update();
+    stop("go to the next one", 1);
+    for (i = 0; i < 10; i++)
+        press(SK_DEL);
+    start();
+    for (i = 0; i < 10; i++)
+        press(SK_DEL);
+    stop("Del, which marks a character", 10);
+    (void)tx_cmt_get(win->d->tx, 0, &c);
+    tui_progress_begin("Bench", "Accepting ...");
+    start();
+    last_at = since;
+    i = ed_settle_all(win->v, NULL, 0, 1, count_slice, &n);
+    stop("accept all", 1);
+    tui_progress_end();
+    printf("  %u accepted (%d), longest slice %lu cycles\n", (unsigned)n, i,
+           (unsigned long)(longest * 8000UL));
+    start();
+    (void)cmd(CMD_EDIT_UNDO, NULL);
+    stop("undo that", 1);
+}
+
 /* The session writes its list of recent documents when it has nothing else
  * to do (appmain.c). */
 static int recent_idle(void *ctx)
@@ -470,13 +648,17 @@ static int recent_idle(void *ctx)
 /* b_write: everything. b_write start: only opening the document, in a session
  * that has just started, whose memory is not resident yet, and closing one.
  * b_write quick: the same with resident memory. b_write notes: typing in a
- * text with comments. */
+ * text with comments. b_write suggest: opening one with 500 suggestions,
+ * typing there, accepting; b_write suggest quick: only opening it.
+ * b_write save: saving, the recovery snapshot, and typing meanwhile. */
 int main(int argc, char **argv)
 {
     ScrCaps caps;
     int warm = argc < 2 || strcmp(argv[1], "start") != 0;
     int notes = argc > 1 && strcmp(argv[1], "notes") == 0;
-    int only = argc > 1 && !notes;
+    int sugg = argc > 1 && strcmp(argv[1], "suggest") == 0;
+    int save = argc > 1 && strcmp(argv[1], "save") == 0;
+    int only = (argc > 1 && !notes && !sugg && !save) || argc > 2;
 
     os_init(argc, argv);
     if (mem_init(2500000UL, 1000000UL, 0) != GE_OK)
@@ -497,9 +679,17 @@ int main(int argc, char **argv)
     printf("Write, a document of 100 KB:\n");
     if (make("doc.gw", 100000UL) != GE_OK)
         return 1;
-    open_doc("doc.gw", warm);
+    if (sugg && make_suggested("doc.gw", "sugg.gw") != GE_OK)
+        return 1;
+    open_doc(sugg ? "sugg.gw" : "doc.gw", warm);
     if (win == NULL)
         return 1;
+    if (save) {
+        saving();
+        tui_shutdown();
+        mem_shutdown();
+        return 0;
+    }
     if (only) {
         if (warm)
             (void)doc_save(win->d->doc);
@@ -510,8 +700,11 @@ int main(int argc, char **argv)
         return 0;
     }
     slices("spelling of the screen", spell_slice);
-    if (notes) {
-        comments();
+    if (notes || sugg) {
+        if (notes)
+            comments();
+        else
+            suggestions();
         tui_shutdown();
         mem_shutdown();
         return 0;

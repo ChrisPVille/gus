@@ -12,6 +12,7 @@
  *   wrconv.c   formats: import, export, copying a document
  *   wrspell.c  spelling marks and the correction dialog
  *   wrnote.c   comments
+ *   wrsug.c    suggest mode, the document with and without suggestions
  *   wrhist.c   versions
  *   wrbatch.c  use from the command line
  */
@@ -108,6 +109,9 @@ typedef struct WrDoc {
     struct WrMap *map;      /* being made */
     u8 map_failed;          /* not to be tried until the next change */
     u8 count_field;         /* the text shows the number of pages */
+    u8 suggest;             /* changes are only suggested */
+    u8 saving;              /* doc_saving() when the user was last told, */
+    i8 save_err;            /* and doc_save_error() */
     char source[GUS_PATH_MAX];  /* the file it was imported from, or ""; the
                                  * title of a version */
 } WrDoc;
@@ -269,6 +273,8 @@ typedef struct WrOutput {
     u16 from, to;           /* pages; to = 0: all */
     u16 copies;             /* 0 = 1; not of WF_TEXT */
     u8 form;                /* for a WrPrinter: what pages to make */
+    u8 view;                /* TXV_*: suggestions marked, accepted or left
+                             * out */
 } WrOutput;
 const PrDriver *wr_driver(int fmt);
 /* The format the printer of the settings wants. */
@@ -292,7 +298,7 @@ int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow);
 /* WF_GW, WF_TXT (wrapped at width, 0 = not), WF_MD. */
 int wr_write(const TxDoc *tx, IoWr *w, int fmt, int width);
 int wr_write_file(const TxDoc *tx, const char *path, int fmt, int width);
-/* A copy to print from. fn as for tui_progress_update, may be NULL. */
+/* A copy to print from, with its suggestions but no comments. fn as for tui_progress_update, may be NULL. */
 int wr_copy(TxDoc **out, const TxDoc *tx, int (*fn)(u16 permille));
 
 /* ---- wrspell.c ---- */
@@ -317,6 +323,22 @@ void wr_note_show(WrWin *w);
 int wr_note_command(WrWin *w, u16 cmd, const TuiArg *arg);
 /* "2026-12-29 13:05" */
 void wr_when(char *buf, u16 size, u32 time);
+
+/* ---- wrsug.c ---- */
+/* The user's name as his comments and suggestions have it, at most
+ * TXC_AUTHOR_MAX characters; and the initials of an author. */
+void wr_me(char *buf, u16 size);
+void wr_initials(char *buf, u16 size, const char *author);
+int wr_suggest(WrWin *w);           /* switches the mode */
+/* A copy as with TXV_*; `spell` puts {++ ++} and {-- --} around what is
+ * suggested. fn as in wr_copy. */
+int wr_viewed(TxDoc **out, const TxDoc *tx, int view, int spell,
+              int (*fn)(u16 permille));
+/* Opens a window with the document as TXV_ACCEPTED or TXV_ORIGINAL, to be
+ * read only. */
+int wr_view_as(WrWin *w, int view);
+/* "Insert "text"". */
+void wr_sug_words(char *buf, u16 size, TxDoc *tx, const TxComment *c);
 
 /* ---- wrhist.c ---- */
 int wr_save_version(WrWin *w, const char *label);   /* NULL: asks */

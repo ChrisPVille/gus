@@ -177,6 +177,31 @@ static int pdf_rule(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1,
     return io_wr_err(o->w);
 }
 
+static int pdf_area(PrOut *o, const PrLen *xy, int n, int grey, PrLen width)
+{
+    PdfState *s = (PdfState *)o->state;
+    int i;
+
+    end_text(o);
+    if (width > 0 && width != s->rule) {
+        pr_put_fix(o->w, width);
+        io_write(o->w, "w\n", 2);
+        s->rule = width;
+    }
+    pr_put_fix(o->w, (100 - grey) * 10L);
+    io_write(o->w, "g ", 2);
+    for (i = 0; i < 2 * n; i += 2) {
+        pr_put_fix(o->w, xy[i]);
+        pr_put_fix(o->w, o->page->height - xy[i + 1]);
+        io_write(o->w, i == 0 ? "m " : "l ", 2);
+        if (i % 16 == 14)
+            io_putc(o->w, '\n');
+    }
+    /* Text and rules are black. */
+    io_puts(o->w, width > 0 ? "b 0 g\n" : "h f 0 g\n");
+    return io_wr_err(o->w);
+}
+
 static int pdf_end_page(PrOut *o)
 {
     PdfState *s = (PdfState *)o->state;
@@ -298,5 +323,5 @@ static int pdf_end_doc(PrOut *o, u16 pages)
 
 const PrDriver pr_drv_pdf = {
     "pdf", 0, pdf_begin_doc, pdf_begin_page, pdf_text, pdf_rule,
-    pdf_end_page, pdf_end_doc
+    pdf_end_page, pdf_end_doc, pdf_area
 };

@@ -21,15 +21,27 @@
  * none. See GrFile.get for the rest. */
 static const u8 *item(int kind, u16 n, int part, u8 *to, u16 *len)
 {
-    const GrFile GR_FAR *f = gr_files;
-    u16 at = (u16)part;
+    static u8 last[GR_KINDS];   /* the file the one before was in */
+    const GrFile GR_FAR *f = gr_files + last[kind];
+    u16 at = (u16)part, lo, hi;
     int k;
 
     *len = 0;
-    if (n < f->first[kind] || n >= gr_files[gr_nfile].first[kind])
-        return NULL;
-    while (n >= f[1].first[kind])
-        f++;
+    if (n < f->first[kind] || n >= f[1].first[kind]) {
+        if (n < gr_files[0].first[kind] ||
+            n >= gr_files[gr_nfile].first[kind])
+            return NULL;
+        lo = 0;
+        for (hi = gr_nfile; hi - lo > 1; ) {
+            k = (lo + hi) >> 1;
+            if (n < gr_files[k].first[kind])
+                hi = (u16)k;
+            else
+                lo = (u16)k;
+        }
+        last[kind] = (u8)lo;
+        f = gr_files + lo;
+    }
     n = (u16)(n - f->first[kind]);
     if (kind == GR_STRING || kind == GR_CONTEXT) {
         if (kind == GR_CONTEXT)
@@ -195,11 +207,18 @@ static const char *text(int kind, u16 n, int part)
     return p != NULL ? (const char *)p : "";
 }
 
+/* The menu asked for last: painting one asks for each of its lines. */
 static const u8 *menu_data(u16 menu)
 {
+    static const u8 *p;
+    static u16 last;
     u16 len;
 
-    return item(GR_MENU, menu, 0, NULL, &len);
+    if (menu != last) {
+        p = item(GR_MENU, menu, 0, NULL, &len);
+        last = menu;
+    }
+    return p;
 }
 
 void tui_res_free(void)
@@ -309,8 +328,9 @@ void tui_res_popup_item(u16 menu, u16 popup, int i, ResItem *it)
     const u8 *m = menu_data(menu), *p;
     u16 last;
 
-    memset(it, 0, sizeof *it);
     it->label = it->arg = "";
+    it->cmd = it->sub = 0;
+    it->is_sub = 0;
     if (m == NULL)
         return;
     p = m + popup + 2 + 6 * i;

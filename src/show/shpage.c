@@ -237,18 +237,22 @@ static int put_row(ShPaper *p, PrOut *o, const ShPara *a, PrLen x, PrLen *y)
 static int put_object(ShPaper *p, PrOut *o, const ShPara *a, PrLen x,
                       PrLen y, PrLen w, PrLen h)
 {
-    static char buf[256];
+    char *buf = mem_palloc(SH_OBJ_TEXT);
     ShObject ob;
     const ShObjType *t;
     PrLen tw, size = scaled(PR_PT(14), p->base);
     u16 n;
     int rc;
 
+    if (buf == NULL)
+        return GE_NOMEM;
     ob.deck = p->deck;
-    t = sh_object(p->k->tx, a, buf, sizeof buf, &ob);
+    t = sh_object(p->k->tx, a, buf, SH_OBJ_TEXT, &ob);
     if (t != NULL && t->print != NULL &&
-        t->print(&ob, o, x, y, w, h) == GE_OK)
+        t->print(&ob, o, x, y, w, h) == GE_OK) {
+        mem_pfree(buf);
         return GE_OK;
+    }
     rc = o->drv->rule(o, x, y, x + w, y, 500L);
     if (rc == GE_OK)
         rc = o->drv->rule(o, x, y + h, x + w, y + h, 500L);
@@ -257,13 +261,14 @@ static int put_object(ShPaper *p, PrOut *o, const ShPara *a, PrLen x,
     if (rc == GE_OK)
         rc = o->drv->rule(o, x + w, y, x + w, y + h, 500L);
     n = tx_read(p->k->tx->text, a->from, (u8 *)buf,
-                (u16)GUS_MIN(a->end - a->from, sizeof buf));
+                (u16)GUS_MIN(a->end - a->from, SH_OBJ_TEXT));
     while (n > 0 && (tw = pr_text_width(PR_HELV, size, (const u8 *)buf, n)) >
                     w)
         n--;
     if (rc == GE_OK && n > 0)
         rc = o->drv->text(o, x + (w - tw) / 2, y + h / 2, PR_HELV, size,
                           (const u8 *)buf, n);
+    mem_pfree(buf);
     return rc;
 }
 

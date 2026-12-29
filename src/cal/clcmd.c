@@ -6,7 +6,7 @@
 #include <string.h>
 
 #define USUAL 9                 /* hour of a new event if nothing says more */
-#define BUF 4096U
+#define BUF 8192U
 
 /* ================= changes ================= */
 
@@ -16,7 +16,7 @@ static int writable(const ClWin *w)
 {
     int i;
 
-    for (i = 0; i < w->ncal; i++)
+    for (i = 0; i < cl_files(w); i++)
         if (!(w->hidden >> i & 1) && !doc_read_only(w->cal[i]->doc))
             return i;
     return -1;
@@ -37,9 +37,9 @@ static int ask(ClWin *w, RecDraft *r, int from, int may_move, int once,
 
     memset(&e, 0, sizeof e);
     e.cal = w->cal;
-    e.ncal = w->ncal;
+    e.ncal = (u8)cl_files(w);
     e.to = (u8)from;
-    e.may_move = (u8)(may_move && w->ncal > 1);
+    e.may_move = (u8)(may_move && e.ncal > 1);
     e.once = (u8)once;
     e.fresh = (u8)fresh;
     e.draft = r;
@@ -155,9 +155,8 @@ static RecNo next_part(const ClCal *c, RecNo no, u32 id)
 {
     i32 v;
 
-    while ((no = rec_next(c->set, no)) != REC_NONE)
-        if ((!c->ready || (cl_flags(c, no) & CLX_PART)) &&
-            rec_get_num(c->set, no, c->map.f[CF_SERIES], &v) && (u32)v == id)
+    while ((no = cl_next_part(c, no)) != REC_NONE)
+        if (rec_get_num(c->set, no, c->map.f[CF_SERIES], &v) && (u32)v == id)
             break;
     return no;
 }
@@ -300,6 +299,11 @@ static int take(ClWin *w, ClItem *t)
         return 0;
     }
     *t = *p;
+    if (w->cal[t->cal]->link) {
+        tui_status_msgf(tui_str(STR_CL_LINKED), w->cal[t->cal]->title);
+        scr_bell();
+        return 0;
+    }
     if (doc_read_only(w->cal[t->cal]->doc)) {
         (void)did(w->cal[t->cal], GE_PERM);
         return 0;
@@ -309,9 +313,14 @@ static int take(ClWin *w, ClItem *t)
 
 static void edit(ClWin *w)
 {
+    const ClItem *p = cl_marked(w);
     ClItem t;
     int what = 2;
 
+    if (p != NULL && w->cal[p->cal]->link) {
+        cl_link_open(w, p);
+        return;
+    }
     if (!take(w, &t))
         return;
     if (t.flags & CLI_REP)
@@ -462,7 +471,7 @@ static int show_step(void *ctx, u16 added)
 {
     (void)ctx;
     /* The end is not known: the bar fills again and again. */
-    return (added & 15) == 0 ? tui_progress_update((u16)(added % 1000))
+    return (added & 63) == 0 ? tui_progress_update((u16)(added % 1000))
         : GE_OK;
 }
 
@@ -525,7 +534,7 @@ static int choose_cal(const ClWin *w, u16 title, int writing)
     u8 which[CL_CALS];
     int i, n = 0;
 
-    for (i = 0; i < w->ncal; i++) {
+    for (i = 0; i < cl_files(w); i++) {
         if (writing && doc_read_only(w->cal[i]->doc))
             continue;
         gus_fmt(name[n], sizeof name[n], "%s %s", w->cal[i]->mark,
@@ -632,7 +641,7 @@ static void save(ClWin *w)
 {
     int i;
 
-    for (i = 0; i < w->ncal; i++)
+    for (i = 0; i < cl_files(w); i++)
         if (doc_modified(w->cal[i]->doc) &&
             rec_book_save(w->cal[i]->book) != GE_OK)
             break;
@@ -644,9 +653,9 @@ static void new_window(const ClWin *w)
 {
     int i;
 
-    for (i = 0; i < w->ncal; i++)
+    for (i = 0; i < cl_files(w); i++)
         w->cal[i]->uses++;
-    (void)cl_window(w->cal, w->ncal, w->own);
+    (void)cl_window(w->cal, cl_files(w), w->own);
 }
 
 /* ================= commands ================= */

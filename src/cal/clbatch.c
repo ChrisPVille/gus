@@ -253,6 +253,8 @@ static int import(const Args *a)
         rc = doc_save(c->doc);
     c->drop = (u8)(rc != GE_OK);
     cl_cal_release(c);
+    if (rc == GE_OK && cl_is_own(path))
+        cl_watch_tell();
     return rc != GE_OK ? complain(STR_CL_B_IMPORT, path, rc) : 0;
 }
 

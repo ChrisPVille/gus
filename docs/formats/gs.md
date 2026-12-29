@@ -99,8 +99,40 @@ It knows nothing about it but the first word; the module that has registered the
 TYPE (src/show/gusshow.h) draws it. Without one there is a frame with the text
 of the paragraph.
 
-`chart` is reserved for charts of Calc. Planned: `file=` (relative to the
-deck), `range=`, `kind=`. Values with blanks are not possible yet.
+The paragraph has at most 999 characters. Words are `key=value`; a value with
+blanks stands in quotation marks, and `""` in it is one.
+
+### chart
+
+A chart is drawn by Calc (src/calc/cashow.c). `kind=`, `title=`, `xtitle=`,
+`ytitle=`, `legend=`, `min=`, `max=`, `step=`, `format=` and `xformat=` are
+those of a chart in a workbook ([gc.md](gc.md)). Its numbers are in the deck:
+
+```
+@object chart kind=line labels="Jan;Feb;Mar" names="North;South"
+ v1=120;135;90 v2=80;;110
+```
+
+(one line in the file)
+
+| Word | |
+|---|---|
+| `labels` | the categories, separated by `;`. Without them: 1, 2, 3 ... |
+| `names` | of the series |
+| `v1` ... `v6` | the numbers of each series, with a point for decimals; an empty place is a gap |
+| `x` | of `kind=scatter`: the numbers of x. Without them: 1, 2, 3 ... |
+
+or in a workbook (not on DOS, where such a chart is a frame with its text):
+
+| Word | |
+|---|---|
+| `file` | the workbook, relative to the deck |
+| `sheet` | its sheet; without it the first one |
+| `chart=N` | the chart `%chartN` of that sheet; other words change it |
+| `range`, `by`, `heads` | cells instead, as in gc.md; without `by` and `heads` they are found out |
+
+The saved file is read when the slide is shown or printed, and again when its
+size or time has changed or the user asks for it (Refresh Links).
 
 ## Properties
 

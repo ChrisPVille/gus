@@ -4,7 +4,9 @@
 #define T_SHOW_H
 
 #include "gusshow.h"
+#ifndef WT_MODULES
 #define WT_MODULES &write_module, &show_module
+#endif
 #include "t_wr.h"
 #include "sh_int.h"
 

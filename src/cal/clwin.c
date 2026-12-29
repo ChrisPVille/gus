@@ -8,13 +8,15 @@
 #include "tui_dlg.h"
 #include <string.h>
 
-#define WAIT_MS 40
-#define SLICE_MS 12
+#define WAIT_MS 20
+#define WIPE 1                  /* rows of a slice */
+#define SLICE_MS 8
 #define PAUSE_MS 250
 #define LOOK_MS 20000UL         /* between looks at the date */
 #define CLICK_MS 500
 #define MOVED 1                 /* values of ClWin.due */
 #define PAUSE 2
+#define NO_FILL 255             /* ClWin.fill: all rows are as they should be */
 #define DAY_FROM 8              /* hours a day shows at least */
 #define DAY_TO 18
 #define DAY_MIN (-719162L)      /* 0001-01-01 */
@@ -113,6 +115,7 @@ static void damage(const ClWin *w)
 
 static void damage_all(ClWin *w)
 {
+    w->fill = w->wipe = NO_FILL;
     tui_win_invalidate(w->win, 0, 0, 0, 0);
 }
 
@@ -306,9 +309,12 @@ static void damage_touched(ClWin *w)
         }
 }
 
-/* All events are there; part: only some days changed, the highlight has not
- * moved or its places are marked. */
-static void gathered(ClWin *w, int part)
+enum { ALL, PART, SLOWLY };
+
+/* All events are there. PART: only some days changed, the highlight has not
+ * moved or its places are marked. SLOWLY: the screen shows none of them, they
+ * come row by row in idle time (fill_row). */
+static void gathered(ClWin *w, int how)
 {
     int n;
 
@@ -337,13 +343,80 @@ static void gathered(ClWin *w, int part)
     w->want = 0;
     w->land = 0;
     bar(w);
-    if (part && !listed(w)) {
+    if (how == PART && !listed(w) && w->fill == NO_FILL) {
         damage_touched(w);
+        damage(w);
+    } else if (how == SLOWLY) {
+        w->fill = CL_HEAD;
         damage(w);
     } else {
         damage_all(w);
     }
     moved(w);
+}
+
+/* Rows without the details beside them. */
+static void damage_rows(ClWin *w, int y, int n)
+{
+    const int x = cl_right(w);
+
+    tui_win_invalidate(w->win, 0, y, x ? x - 2 : 0, n);
+}
+
+/* Whether a row shows something of an event. */
+static int has_events(const ClWin *w, int y)
+{
+    int off = 0, end = (int)w->g.days, x, y0, cw, ch, line = 1;
+
+    if (listed(w))
+        return (int)w->top + y - CL_HEAD < (int)w->nrows;
+    cl_cell(w, 0, &x, &y0, &cw, &ch);
+    if (w->view == CL_MONTH) {
+        if (y < y0)
+            return 0;
+        off = (y - y0) / ch * 7;
+        end = GUS_MIN(end, off + 7);
+        line = (y - y0) % ch;
+        line = line ? line : ch;        /* the first has the number of those
+                                         * that there is no room for */
+    }
+    for (; off < end; off++)
+        if (cl_day_item(&w->g, off, line - 1) != CL_NONE)
+            return 1;
+    return 0;
+}
+
+/* The next row gets its events. Returns 0 if all have them. */
+static int fill_row(ClWin *w)
+{
+    const int h = tui_win_height(w->win);
+
+    if (w->fill == NO_FILL)
+        return 0;
+    while ((int)w->fill < h && w->fill < w->wipe &&
+           !has_events(w, (int)w->fill))
+        w->fill++;
+    if ((int)w->fill >= h) {
+        w->fill = w->wipe = NO_FILL;
+        tui_win_invalidate(w->win, 0, 0, 0, 1);
+        return 1;
+    }
+    damage_rows(w, (int)w->fill++, 1);
+    return 1;
+}
+
+/* The next rows lose what was there before. Returns 0 if all have. */
+static int wipe_rows(ClWin *w)
+{
+    if (w->wipe == NO_FILL)
+        return 0;
+    if ((int)w->wipe >= tui_win_height(w->win)) {
+        w->wipe = NO_FILL;
+        return 0;
+    }
+    damage_rows(w, (int)w->wipe, WIPE);
+    w->wipe += WIPE;
+    return 1;
 }
 
 /* ================= gathering ================= */
@@ -394,8 +467,9 @@ static int follow(ClWin *w, i32 first, int days)
 static void gather(ClWin *w, int part)
 {
     i32 first;
-    int days, i, done;
+    int days, i, done, first_time;
 
+    first_time = w->g.days == 0;
     window_of(w, &first, &days);
     done = follow(w, first, days);
     for (i = 0; i < w->ncal; i++)
@@ -407,15 +481,25 @@ static void gather(ClWin *w, int part)
         }
     w->stale = 0;
     if (done) {
-        gathered(w, part);
+        gathered(w, part ? PART : ALL);
         return;
     }
     cl_gather_begin(&w->g, w->cal, w->ncal, w->hidden, first, days);
     w->nrows = 0;
-    if (!cl_gather_slice(&w->g, WAIT_MS))
-        gathered(w, 0);
-    else
+    if (first_time) {
         damage_all(w);
+        if (!cl_gather_slice(&w->g, WAIT_MS))
+            gathered(w, ALL);
+        return;
+    }
+    /* The head says at once where the user is, the rows follow in idle time:
+     * with their events if these are there already. */
+    tui_win_invalidate(w->win, 0, 0, 0, 1);
+    w->fill = NO_FILL;
+    w->wipe = CL_HEAD;
+    put_cursor(w);
+    if (!cl_gather_slice(&w->g, WAIT_MS))
+        gathered(w, SLOWLY);
 }
 
 void cl_finish(ClWin *w)
@@ -424,7 +508,7 @@ void cl_finish(ClWin *w)
         return;
     while (cl_gather_slice(&w->g, 1000))
         ;
-    gathered(w, 0);
+    gathered(w, ALL);
 }
 
 void cl_reload(ClWin *w)
@@ -463,7 +547,7 @@ void cl_go(ClWin *w, i32 day)
         if (w->base != w->g.first || w->g.days != CL_DAYS)
             gather(w, 0);
         else if (!w->g.busy)
-            gathered(w, 0);
+            gathered(w, ALL);
         return;
     }
     damage(w);
@@ -700,6 +784,7 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_FOCUS:
         hint();
         moved(w);
+        w->relink = w->own;
         return 0;
     case TUI_EV_BLUR:
         tui_status_hint("");
@@ -765,11 +850,15 @@ static int idle(TuiWin *win)
     int x;
 
     cl_sync(w);
+    if (w->g.busy && wipe_rows(w))
+        return 1;
     if (w->g.busy) {
         if (!cl_gather_slice(&w->g, SLICE_MS))
-            gathered(w, 0);
+            gathered(w, SLOWLY);
         return 1;
     }
+    if (fill_row(w))
+        return 1;
     if (w->due) {
         if (scr_caps()->baud) {
             if (w->due == MOVED) {      /* the pause begins */
@@ -782,12 +871,12 @@ static int idle(TuiWin *win)
         w->due = 0;
         x = cl_right(w);
         if (x)
-            tui_win_invalidate(w->win, x, CL_HEAD, 0, 0);
+            tui_win_invalidate(w->win, x - 2, CL_HEAD, 0, 0);
         cl_status(w);
         return 1;
     }
     look_at_date(w);
-    return w->own && cl_watch_slice(w);
+    return w->own && (cl_watch_slice(w) || (w->relink && cl_link_slice(w)));
 }
 
 /* ================= the window ================= */
@@ -797,7 +886,7 @@ static int can_close(TuiWin *win)
     ClWin *w = (ClWin *)tui_win_data(win);
     int i;
 
-    for (i = 0; i < w->ncal; i++)
+    for (i = 0; i < cl_files(w); i++)
         if (w->cal[i]->uses == 1 && !rec_book_ask(w->cal[i]->book))
             return 0;
     return 1;
@@ -806,16 +895,16 @@ static int can_close(TuiWin *win)
 static void destroy(TuiWin *win)
 {
     ClWin *w = (ClWin *)tui_win_data(win), **p;
-    int i;
+    int i, n = cl_files(w);
 
     for (p = &cl_wins; *p != NULL && *p != w; p = &(*p)->next)
         ;
     if (*p != NULL)
         *p = w->next;
     /* What the user does not want to keep is not worth a reminder. */
-    for (i = 0; i < w->ncal && !w->cal[i]->book->drop; i++)
+    for (i = 0; i < n && !w->cal[i]->book->drop; i++)
         ;
-    if (w->own && i == w->ncal)
+    if (w->own && i == n)
         cl_watch_finish(w);
     else if (w->own)
         cl_watch_again();               /* what it began has our calendars */
@@ -865,6 +954,7 @@ ClWin *cl_window(ClCal *const *cal, int n, int own)
     w->next = cl_wins;
     cl_wins = w;
     w->land = 1;
+    w->relink = w->own;
     gather(w, 0);
     hint();
     return w;

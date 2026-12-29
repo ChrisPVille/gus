@@ -155,6 +155,41 @@ const u8 *rec_col(const u8 *p, const u8 *end, int f, u16 *n);
  * header line, 'F' the definition of a field. */
 int rec_op_kind(const u8 *op, u16 n, u32 *id);
 
+/* ---- keys ----
+ * A few bytes for each record, made by a function of the module from what the
+ * record holds, for finding and looking at records without reading them. They
+ * follow every change, also one by undo, before DocListeners are called, and
+ * lie in the index beside the file: opening the file again reads them from
+ * there. The function gets a key of zeros with 0xFFFF in its first two bytes,
+ * which is also the key of a number that is not used. It must depend on nothing
+ * but the record; if it changes, give the keys another name. */
+typedef struct RecKeys RecKeys;
+#define REC_KEY_MAX 16
+#define REC_KEY_NAME 10                 /* bytes with the NUL */
+typedef void (*RecKeyFn)(void *ctx, RecNo no, void *key);
+/* size: bytes of a key, a multiple of 2 (of 4 if it has a u32). */
+int rec_keys_new(RecKeys **out, RecSet *s, const char *name, u16 size,
+                 RecKeyFn fn, void *ctx);
+void rec_keys_free(RecKeys *k);         /* before the document is closed */
+/* The keys of this name, NULL if there are none; and the ctx they have. */
+RecKeys *rec_keys_of(const RecSet *s, const char *name);
+void *rec_keys_ctx(const RecKeys *k);
+/* Looks at up to n records or does as much work otherwise. 1: there is more to
+ * do; the keys of a file with an index are ready after about 20 slices. */
+int rec_keys_slice(RecKeys *k, u16 n);
+int rec_keys_ready(const RecKeys *k);
+/* Of any record; one that is not ready is made for this call. */
+void rec_keys_get(const RecKeys *k, RecNo no, void *key);
+/* The keys from that of `no` on, *n of them one after the other; NULL if there
+ * are none that are known. mem_unlock(*h) when done. */
+const void *rec_keys_lock(const RecKeys *k, RecNo no, u16 *n, MemH *h);
+/* Ranges: if a key begins with two u16, first and last, finds the records with
+ * first <= hi and last >= lo, by number. *at is where to begin, 0; after the
+ * call where to go on, REC_NONE at the end. A call looks at up to 512 keys
+ * (some 25,000 cycles) and returns how many numbers it wrote to out. */
+u16 rec_keys_range(const RecKeys *k, RecNo *at, u16 lo, u16 hi, RecNo *out,
+                   u16 max);
+
 /* ---- values as text ---- */
 /* Reads a value as it is stored; returns 0 if it is not valid. args is that
  * of the field (choices). */
@@ -190,6 +225,8 @@ typedef struct RecDraft RecDraft;
 int rec_draft_new(RecDraft **out, const RecSet *s, RecNo no);
 /* Makes a copy a new record (duplicate). */
 void rec_draft_as_new(RecDraft *r);
+/* Empties a draft, for the next new record. */
+void rec_draft_clear(RecDraft *r);
 void rec_draft_free(RecDraft *r);
 /* '\r' is dropped, and '\n' in all fields but memos a blank. */
 int rec_draft_set(RecDraft *r, int field, const char *text);
@@ -198,6 +235,21 @@ u16 rec_draft_get(const RecDraft *r, int field, char *buf, u16 size);
  * (with DOC_JOIN as part of the last one). *id, if not NULL, gets the
  * record's. GE_NOTFOUND if the record was deleted meanwhile. */
 int rec_draft_commit(Doc *d, RecDraft *r, int flags, u32 *id);
+
+/* ---- many new records at once ----
+ * For importing: the records are gathered into operations of up to 8 KB, which
+ * costs a fraction of what one for each takes, in the journal too. Flags as for
+ * doc_apply(); all operations of a RecBulk are one undo step. Views get the
+ * records at their end and are sorted again in idle time. The ids given are
+ * right if nothing else adds records before the flush; the records are there
+ * after it. */
+typedef struct RecBulk RecBulk;
+int rec_bulk_new(RecBulk **out, Doc *d);
+int rec_bulk_add(RecBulk *b, const RecDraft *r, int flags, u32 *id);
+/* Whether rec_bulk_add() can take it without a flush. */
+int rec_bulk_fits(const RecBulk *b, const RecDraft *r);
+int rec_bulk_flush(RecBulk *b);
+void rec_bulk_free(RecBulk *b);         /* what is not flushed is lost */
 
 /* ================= the document type ================= */
 
@@ -240,6 +292,11 @@ typedef struct RecSort {
 #define REC_TAGGED 4            /* one of the tags is text */
 #define REC_RANGE 5             /* the number is in lo .. hi */
 #define REC_EMPTY 6
+#define REC_KEY8 7              /* the byte at `field` of a key (RecKeys) is in
+                                 * lo .. hi; text is the name of the keys.
+                                 * Needs no look at the record: some 200
+                                 * cycles. Before the other tests, please. */
+#define REC_KEY16 8             /* the same with a u16 */
 #define REC_NOT 0x80            /* added: the opposite */
 #define REC_ANY 0xFF
 #define REC_TESTS 4
@@ -299,6 +356,13 @@ u16 rec_view_row(const RecView *v, RecNo no);   /* REC_NONE: not shown */
 /* First row whose first sort field, a text, begins with `prefix`, or if none
  * does, REC_NONE. Some 30,000 cycles whatever the size. */
 u16 rec_view_seek(const RecView *v, const char *prefix);
+/* For a list that begins at some value: the first row whose first sort field is
+ * `value` (as it is stored: "2026-12-29") or comes after it in the order of the
+ * view, rec_view_count() if none does. The next ones are rec_view_at() of the
+ * rows from there on. REC_NONE if the field cannot have this value. Costs as
+ * much as rec_view_seek(). An order that is in the index of the file is there
+ * after opening it, without a sort. */
+u16 rec_view_from(const RecView *v, const char *value);
 /* Whether this row does. */
 int rec_view_begins(const RecView *v, u16 row, const char *prefix);
 
@@ -385,6 +449,10 @@ struct RecList {
  * the list's from now on. */
 void rec_list_init(RecList *l, TuiWin *w, RecView *v);
 void rec_list_place(RecList *l, int x, int y, int w, int h);
+/* Before a window with a list whose view is new, or has another order or
+ * filter, is painted: finds the first page of rows, if that is a matter of
+ * some 0.05 s, so that the first paint shows them. */
+void rec_list_begin(RecList *l);
 void rec_list_paint(RecList *l);
 /* edit.up, down, pageup, pagedown, top, bottom. GE_UNSUPPORTED: not one. */
 int rec_list_command(RecList *l, u16 cmd);

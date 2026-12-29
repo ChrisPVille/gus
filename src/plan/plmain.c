@@ -19,27 +19,33 @@
 #define PAUSE 2
 #define WIDE 64                 /* a narrower window has no details */
 #define HEAD 1
+#define PANE 4                  /* lines of the details painted at once */
 #define MODES_W 38              /* names of the views in row 0 */
 
 PlWin *pl_wins;
-
-static int create(void **m)
-{
-    return rec_type_create(m, tui_str(STR_PL_SCHEMA));
-}
-
-static int load(void **m, IoRd *r)
-{
-    return rec_type_load(m, r, tui_str(STR_PL_SCHEMA));
-}
-
-const DocType pl_type = { "plan", "grf", create, load, REC_TYPE_REST };
 
 /* ================= places ================= */
 
 RecList *pl_list(PlWin *w)
 {
     return &w->list[w->show.mode == PL_BOARD ? w->col : 0];
+}
+
+/* The highlighted row of a column of the board. */
+static void damage_mark(PlWin *w, int col)
+{
+    const RecList *l = &w->list[col];
+
+    if (l->cur >= l->top && l->cur - l->top < l->h - 1)
+        tui_win_invalidate(w->win, l->x, l->y + 1 + (l->cur - l->top), l->w,
+                           1);
+}
+
+void pl_set_col(PlWin *w, int col)
+{
+    damage_mark(w, w->col);
+    w->col = (u8)col;
+    damage_mark(w, w->col);
 }
 
 /* Column of the details, 0 without them. */
@@ -327,9 +333,7 @@ static void show_details(PlWin *w)
     int i, right = details_at(w);
 
     w->due = 0;
-    if (right)
-        tui_win_invalidate(w->win, right, HEAD, tui_win_width(w->win) - right,
-                           tui_win_height(w->win) - HEAD);
+    w->pane = (u8)(right ? tui_win_height(w->win) - HEAD : 0);
     if (foot(w))
         tui_win_invalidate(w->win, 0, tui_win_height(w->win) - 1, 0, 1);
     if (w->show.mode == PL_BOARD)       /* the counts */
@@ -344,6 +348,22 @@ static void show_details(PlWin *w)
                     doc_modified(w->book->doc) ? STR_PL_CHANGED
                     : STR_PL_SAVED));
     tui_status_info(buf);
+}
+
+/* Paints some more lines of the details: all of them are more than a slice. */
+static void paint_pane(PlWin *w)
+{
+    int right = details_at(w), h = tui_win_height(w->win) - HEAD;
+    int from = h - (int)w->pane;
+
+    if (right == 0 || from < 0) {
+        w->pane = 0;
+        return;
+    }
+    tui_win_invalidate(w->win, right, HEAD + from,
+                       tui_win_width(w->win) - right,
+                       GUS_MIN(PANE, (int)w->pane));
+    w->pane = (u8)GUS_MAX((int)w->pane - PANE, 0);
 }
 
 /* ================= what is shown ================= */
@@ -369,6 +389,8 @@ static int set_view(PlWin *w, int i, const RecSort *o)
         rc = rec_view_sort(w->view[i], o);
     if (rc != GE_OK)
         return rc;
+    if (early && !rec_view_busy(w->tree))
+        w->early = 0;                   /* the index had it all */
     rec_list_init(l, w->win, w->view[i]);
     l->ctx = w;
     l->cell = cell;
@@ -444,8 +466,7 @@ void pl_seek(PlWin *w, u32 id)
     if (no == REC_NONE)
         return;
     if (w->show.mode == PL_BOARD) {
-        w->col = (u8)GUS_MIN(pl_status(w->book->set, &w->map, no), PL_DONE);
-        tui_win_invalidate(w->win, 0, HEAD, 0, 0);
+        pl_set_col(w, GUS_MIN(pl_status(w->book->set, &w->map, no), PL_DONE));
     }
     w->early = (u8)(w->early != 0);
     l = pl_list(w);
@@ -548,8 +569,7 @@ static int click(PlWin *w, const TuiEvent *ev)
             x = column(w, i, &n);
             if (ev->x < x || ev->x >= x + n || i == (int)w->col)
                 continue;
-            w->col = (u8)i;
-            tui_win_invalidate(w->win, 0, HEAD, 0, 0);
+            pl_set_col(w, i);
             w->due = MOVED;
         }
     return 0;
@@ -669,6 +689,10 @@ static int idle(TuiWin *win)
         show_details(w);
         return 1;
     }
+    if (w->pane) {
+        paint_pane(w);
+        return 1;
+    }
     return w->job != NULL && pl_sched_idle(w);
 }
 
@@ -738,6 +762,7 @@ int pl_new_window(RecBook *b, const PlShow *show)
     w->next = pl_wins;
     pl_wins = w;
     pl_show(w);
+    rec_list_begin(&w->list[0]);
     hint();
     return GE_OK;
 }
@@ -821,7 +846,8 @@ static int global(void *ctx, u16 cmd, const TuiArg *arg)
 {
     (void)ctx;
     if (cmd == CMD_PLAN_OPEN)
-        return app_new("plan");
+        return arg != NULL && arg->num > 0 ? plan_show((u32)arg->num)
+            : app_new("plan");
     if (cmd == CMD_PLAN_CAPTURE) {
         (void)pl_capture(arg != NULL ? arg->str : NULL);
         return GE_OK;

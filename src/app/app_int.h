@@ -56,6 +56,8 @@ const char *app_note(int i);
 /* Idle work: shows what is due. The first call reads the file. */
 void app_remind_look(void);
 void app_remind_reset(void);
+/* A number that changes with every app_agenda_set() that changed something. */
+u16 app_agenda_changes(void);
 
 /* ---- the command line and the session (appmain.c) ---- */
 #define APP_RUN 0               /* interactive: mod, or files, or neither */

@@ -16,6 +16,7 @@
 #   whole row, column           Alt+R, Alt+C          Esc R, Esc C
 #   next, previous sheet        Ctrl+PgDn, Ctrl+PgUp  Esc N, Esc P
 #   sum                         Alt+A                 Esc A
+#   new chart                   F11                   Esc H
 
 # ---- commands ----
 command calc.edit "Edit Cell" "Change what is in the cell"
@@ -45,6 +46,15 @@ command calc.sort "Sort..." "Put rows in order"
 command calc.names "Names..." "Give ranges a name, or go to one"
 command calc.freeze "Freeze Titles" "Keep the rows above and the columns left of the cursor in view"
 command calc.printarea "Print Area" "Print only the selection from now on; without a selection, all"
+command calc.chart.new "New Chart..." "Make a chart of the selection" arg
+command calc.chart.list "Charts..." "Show a chart of this sheet"
+command calc.chart.edit "Change Chart..." "Change range, titles, scale and more"
+command calc.chart.delete "Delete Chart" "Remove the chart; the cells stay"
+command calc.chart.cells "Show the Cells" "Go to the cells of the chart"
+command calc.chart.bar "Bars" "Show the numbers as bars"
+command calc.chart.line "Lines" "Show the numbers as lines"
+command calc.chart.scatter "Scatter" "Show points: the first column is x"
+command calc.chart.pie "Pie" "Show the parts of a whole"
 command calc.sheet.new "New Sheet" "Add a sheet to the workbook"
 command calc.sheet.rename "Rename Sheet..." "Give the sheet another name" arg
 command calc.sheet.delete "Delete Sheet" "Remove the sheet with all that is on it"
@@ -56,6 +66,7 @@ command calc.sheet.list "Sheets..." "Choose a sheet from a list"
 
 # ---- keys ----
 context KC_CALC
+context KC_CHART
 
 keymap cua
   KC_CALC Left            edit.left
@@ -128,6 +139,15 @@ keymap cua
   KC_CALC Alt+n           calc.sheet.next
   KC_CALC Ctrl+PgUp       calc.sheet.prev
   KC_CALC Alt+p           calc.sheet.prev
+  KC_CALC F11             calc.chart.new
+  KC_CHART Ctrl+Z         edit.undo
+  KC_CHART Alt+Bksp       edit.undo
+  KC_CHART Ctrl+Y         edit.redo
+  KC_CHART Del            calc.chart.delete
+  KC_CHART F2             calc.chart.edit
+  KC_CHART Alt+2          calc.chart.edit
+  KC_CHART F9             calc.now
+  KC_CHART Alt+9          calc.now
 end
 
 # The first key of a command is the one menus show: here those a VT100 has.
@@ -142,6 +162,9 @@ keymap vt100
   KC_CALC Esc >           edit.bottom
   KC_CALC Esc n           calc.sheet.next
   KC_CALC Esc p           calc.sheet.prev
+  KC_CALC Esc h           calc.chart.new
+  KC_CHART Esc 2          calc.chart.edit
+  KC_CHART Esc 9          calc.now
   KC_CALC Alt+Left        edit.wordleft
   KC_CALC Alt+Right       edit.wordright
   KC_CALC Alt+Up          edit.pageup
@@ -251,6 +274,23 @@ string STR_CA_BAD_NAME "A name begins with a letter, goes on with letters, digit
 string STR_CA_BAD_RANGE "Enter a range such as B2:D20."
 string STR_CA_BAD_MARGIN "Enter the margins in millimetres."
 
+# ---- strings: charts ----
+string STR_CA_CHART "Chart"
+string STR_CA_CH_WINDOW "Chart %u of %s - %s"
+string STR_CA_CH_NONE "This chart has been deleted"
+string STR_CA_CH_EMPTY "There are no numbers in the cells of this chart"
+string STR_CA_CH_SMALL "Make the window larger to see the chart"
+string STR_CA_CH_RANGE "These numbers cannot be shown in this kind of chart"
+string STR_CA_CH_NOT_ANY "This sheet has no chart: select cells and choose New Chart"
+string STR_CA_CH_DELETED "Chart deleted"
+string STR_CA_CH_SHEET "A chart shows cells of the sheet it belongs to."
+string STR_CA_CH_NUMBER "Enter a number, or nothing: then GUS chooses.\nA step is larger than 0."
+string STR_CA_CH_LONG "This text is too long."
+string STR_CA_CH_SCALE "The scale has to end above its beginning."
+string STR_CA_CH_ONE "A pie shows one row or column of numbers."
+string STR_CA_CH_MANY "A chart shows up to 6 rows or columns of numbers."
+string STR_CA_CH_EXPORT "A chart can be exported as .pdf, .ps, .pcl or .txt."
+
 # ---- strings: pages ----
 string STR_CA_PRINT "Print"
 string STR_CA_EXPORT "Export"
@@ -264,7 +304,7 @@ string STR_CA_AREA_SET "Only this range is printed from now on"
 string STR_CA_AREA_ALL "All of the sheet is printed"
 
 # ---- strings: command line ----
-string STR_CA_USAGE "Usage: gus calc [FILE]...\n       gus calc [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus calc --print FILE [--printer NAME] [--copies N]\n\nFormats: gc csv tsv ps pdf pcl text. Reads gc, csv and tsv.\n  --import FORMAT  the format of FILE, if its name does not tell\n  --sheet NAME     the sheet to write (the first one)\n  --range B2:D20   only these cells\n  --recalc         calculate all formulas again\n  --date DATE      for the field &d in headers\n"
+string STR_CA_USAGE "Usage: gus calc [FILE]...\n       gus calc [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus calc --print FILE [--printer NAME] [--copies N]\n\nFormats: gc csv tsv ps pdf pcl text. Reads gc, csv and tsv.\n  --import FORMAT  the format of FILE, if its name does not tell\n  --sheet NAME     the sheet to write (the first one)\n  --range B2:D20   only these cells\n  --chart N        only the chart with this number\n  --recalc         calculate all formulas again\n  --date DATE      for the field &d in headers\n"
 string STR_CA_B_OPTION "gus calc: unknown option %s (try gus calc --help)"
 string STR_CA_B_NOVALUE "gus calc: %s needs a value (try gus calc --help)"
 string STR_CA_B_VALUE "gus calc: %s is not possible here (try gus calc --help)"
@@ -347,6 +387,9 @@ menu MENU_CALC
     item "Fill &Right" calc.fill.right
     item "Fill S&eries" calc.fill.series
     separator
+    item "Ne&w Chart..." calc.chart.new
+    item "C&harts..." calc.chart.list
+    separator
     item "S&um" calc.sum
     item "&Names..." calc.names
   end
@@ -386,7 +429,93 @@ menu MENU_CALC
   end
 end
 
+menu MENU_CHART
+  popup "&File"
+    item "&Save" file.save
+    item "Save &As..." file.saveas
+    item "&Export..." file.export
+    separator
+    item "Page Set&up..." file.pagesetup
+    item "&Print" file.print
+    separator
+    item "&Close" file.close
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "&Delete Chart" calc.chart.delete
+  end
+  popup "&Chart"
+    item "&Bars" calc.chart.bar
+    item "&Lines" calc.chart.line
+    item "&Scatter" calc.chart.scatter
+    item "&Pie" calc.chart.pie
+    separator
+    item "&Change..." calc.chart.edit
+    item "S&how the Cells" calc.chart.cells
+    item "Calculate &Now" calc.now
+  end
+  popup "&Window"
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "C&harts" app.help "calc.charts"
+  end
+end
+
 # ---- dialogs ----
+dialog DLG_CA_CHART "Chart" 62 20
+  radio  ID_CA_CH_BAR      2  1 10 "&Bars"
+  radio  ID_CA_CH_LINE    14  1 10 "&Lines"
+  radio  ID_CA_CH_SCATTER 26  1 12 "&Scatter"
+  radio  ID_CA_CH_PIE     40  1 10 "&Pie"
+  label  -                 2  3 12 "C&ells:"
+  edit   ID_CA_CH_RANGE   15  3 20 max=30
+  radio  ID_CA_CH_COLS    15  4 20 "Series in col&umns"
+  radio  ID_CA_CH_ROWS    37  4 18 "Series in ro&ws"
+  check  ID_CA_CH_FROW    15  5 20 "&First row: names"
+  check  ID_CA_CH_FCOL    37  5 22 "F&irst column: names"
+  label  -                 2  7 12 "&Title:"
+  edit   ID_CA_CH_TITLE   15  7 43 max=63
+  label  -                 2  8 12 "Title of &x:"
+  edit   ID_CA_CH_XTITLE  15  8 43 max=39
+  label  -                 2  9 12 "Title of &y:"
+  edit   ID_CA_CH_YTITLE  15  9 43 max=39
+  check  ID_CA_CH_LEGEND  15 10 30 "Le&gend"
+  label  -                 2 12 12 "Scale f&rom:"
+  edit   ID_CA_CH_MIN     15 12 10 max=30
+  label  -                27 12  4 "t&o:"
+  edit   ID_CA_CH_MAX     32 12 10 max=30
+  label  -                44 12  5 "by:"
+  edit   ID_CA_CH_STEP    50 12  8 max=30
+  label  -                 2 13 12 "For&mat y:"
+  edit   ID_CA_CH_FORMAT  15 13 15 max=60
+  label  -                32 13 10 "Form&at x:"
+  edit   ID_CA_CH_XFORMAT 43 13 15 max=60
+  button IDOK             18 16 10 "OK" default
+  button IDCANCEL         32 16 10 "Cancel"
+end
+
+dialog DLG_CA_CHARTS "Charts" 56 14
+  list   ID_CA_CH_LIST  2 1 50 8
+  button IDOK          10 10 10 "Show" default
+  button ID_CA_CH_DROP 22 10 11 "&Delete"
+  button IDCANCEL      35 10 10 "Close"
+end
+
 dialog DLG_CA_FIND "Find" 56 9
   label  -              2 1 11 "Fi&nd what:"
   edit   ID_CA_WHAT    14 1 38 max=80
@@ -462,6 +591,7 @@ dialog DLG_CA_SETUP "Page Setup" 60 17
   text   -              37  5 19 1 "(such as A1:A2)"
   check  ID_CA_P_GRID   15  6 18 "&Grid lines"
   check  ID_CA_P_HEADS  34  6 22 "Row and col&umn names"
+  check  ID_CA_P_CHARTS 15  7 30 "&Charts below the cells"
   label  -               2  8 12 "&Header:"
   edit   ID_CA_P_HEADER 15  8 41 max=140
   label  -               2  9 12 "&Footer:"

@@ -20,8 +20,28 @@ static int load_gw(TxDoc **d, IoRd *r, int x)
 
 static int save_gw(const TxDoc *d, IoWr *w, int x, int crlf)
 {
+    static u8 out[F_BUF];
+    static u16 bytes;
+    TxGwStep st;
+    IoWr v;
+    int rc, n;
+
     (void)x;
-    return tx_gw_save(d, w, crlf);
+    rc = tx_gw_save(d, w, crlf);
+    if (rc != GE_OK)
+        return rc;
+    /* In steps it is the same. */
+    bytes = (u16)(bytes * 7 % 1009 + 1);
+    memset(&st, 0, sizeof st);
+    st.crlf = (u8)crlf;
+    io_wr_mem(&v, out, sizeof out);
+    for (n = 0; n < 30000; n++)
+        if ((rc = tx_gw_step(d, &st, &v, bytes, "write")) != GE_BUSY)
+            break;
+    CHECK_EQ(rc, GE_OK);
+    CHECK_EQ(v.len, w->len);
+    CHECK_MEM(out, w->buf, v.len);
+    return rc;
 }
 
 static TxDoc *must_load(const char *s)

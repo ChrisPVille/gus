@@ -4,8 +4,10 @@
  * is a table for the print core (PrSource), one row of cells a paragraph, in
  * Courier. Without a grid a row is one piece of text with blanks, so that a
  * long text can run over empty cells as on the screen; with a grid each cell
- * is a column of the table, twelve on a page at most. */
+ * is a column of the table, twelve on a page at most. The charts of the
+ * sheet follow the cells. */
 #include "ca_ui.h"
+#include "ca_chart.h"
 #include "gusres.h"
 
 #define OUT_BUF 4096U
@@ -15,7 +17,7 @@
 #define PITCH_FIXED 7200L       /* of a line printer */
 #define PAD PR_PT(8)            /* what the print core leaves in a cell */
 
-enum { CP_BREAK, CP_HEADS, CP_TITLES, CP_ROWS, CP_END };
+enum { CP_BREAK, CP_HEADS, CP_TITLES, CP_ROWS, CP_CHARTS, CP_END };
 
 const PrDriver *ca_driver(int fmt)
 {
@@ -61,6 +63,10 @@ static int rewind_(void *ctx)
 
     strip(p, p->r.c0);
     p->part = CP_HEADS;
+    if (p->alone)
+        p->part = CP_CHARTS;
+    else
+        p->chart = 0;
     p->row = 0;
     p->given = 0;
     return GE_OK;
@@ -74,11 +80,18 @@ static void advance(CaPages *p)
         case CP_BREAK:
             p->part = CP_HEADS;
             return;
+        case CP_CHARTS:
+            p->chart = p->alone ? 0 : ca_chart_next(p->b, p->sheet, p->chart);
+            if (p->chart == 0)
+                p->part = CP_END;
+            return;
         case CP_HEADS:
             p->part = CP_TITLES;
             p->row = p->t0;
             if (p->t0 <= p->t1)
                 return;
+            p->part = CP_ROWS;
+            p->row = p->r.r0;
             break;
         case CP_TITLES:
             if (p->t0 <= p->t1 && p->row < p->t1) {
@@ -91,7 +104,9 @@ static void advance(CaPages *p)
         default:
             if (p->row == p->r.r1) {
                 if (p->c1 == p->r.c1) {
-                    p->part = CP_END;
+                    if (p->charts)
+                        p->chart = ca_chart_next(p->b, p->sheet, 0);
+                    p->part = p->chart ? CP_CHARTS : CP_END;
                     return;
                 }
                 strip(p, (u16)(p->c1 + 1));
@@ -192,6 +207,22 @@ static u16 make_row(CaPages *p)
     return GUS_MIN(last, CHARS_MAX);
 }
 
+/* Draws a chart into its place. One that has nothing to show leaves it
+ * empty. */
+static int draw(void *ctx, u16 no, PrOut *o, PrLen x, PrLen y, PrLen w,
+                PrLen h)
+{
+    CaPages *p = ctx;
+    CaChart *c = mem_palloc(sizeof *c);
+    int rc = c != NULL ? ca_chart_read(c, p->b, p->sheet, no) : GE_NOMEM;
+
+    if (rc == GE_OK)
+        rc = ch_print(&c->d, &c->data, o, x, y, w, h);
+    mem_pfree(c);
+    return rc == GE_NOTFOUND || rc == GE_RANGE || rc == GE_TOOBIG ||
+        rc == GE_FORMAT ? GE_OK : rc;
+}
+
 static u16 row_len, row_at;     /* of p->text: what next_run has given */
 
 static int next_para(void *ctx, PrPara *q)
@@ -217,6 +248,15 @@ static int next_para(void *ctx, PrPara *q)
     row_len = row_at = 0;
     if (p->part == CP_BREAK) {
         q->kind = PR_PARA_BREAK;
+        return GE_OK;
+    }
+    if (p->part == CP_CHARTS) {
+        q->kind = PR_PARA_DRAW;
+        q->height = (p->page.width - p->page.left - p->page.right) / 8 * 5;
+        q->space_before = PR_PT(18);
+        q->draw = draw;
+        q->draw_ctx = p;
+        q->draw_arg = p->chart;
         return GE_OK;
     }
     q->kind = PR_PARA_ROW;
@@ -316,6 +356,8 @@ int ca_pages_begin(CaPages *p, CaBook *b, u8 sheet, const FmRange *r,
     s = ca_prop(b, sheet, "lines");
     p->grid = s != NULL && gus_strstr(s, "grid", 0) != NULL;
     p->heads = s != NULL && gus_strstr(s, "heads", 0) != NULL;
+    p->charts = r == NULL && (s == NULL ||
+                              gus_strstr(s, "nocharts", 0) == NULL);
     ca_page_setup(b, sheet, &p->page);
     if (date == NULL) {
         now = os_time();
@@ -335,6 +377,13 @@ int ca_pages_begin(CaPages *p, CaBook *b, u8 sheet, const FmRange *r,
     p->src.next_para = next_para;
     p->src.next_run = next_run;
     return rewind_(p);
+}
+
+void ca_pages_chart(CaPages *p, u16 no)
+{
+    p->alone = 1;
+    p->chart = no;
+    (void)rewind_(p);
 }
 
 void ca_pages_end(CaPages *p)
@@ -391,14 +440,13 @@ static int run_job(CaPages *p, PrJob *j)
     return rc;
 }
 
-int ca_print(CaWin *w, const char *path, int fmt, const char *printer,
-             int copies, int selection)
+int ca_print(CaDoc *d, u8 sheet, const FmRange *r, u16 chart,
+             const char *path, int fmt, const char *printer, int copies)
 {
     CaPages *p = mem_palloc(sizeof *p);
     char name[OS_NAME_MAX];
     const PrDriver *drv = ca_driver(fmt);
     PrJob *j = NULL;
-    FmRange r;
     OsFile f = -1;
     IoWr io;
     u8 *buf = NULL;
@@ -406,14 +454,14 @@ int ca_print(CaWin *w, const char *path, int fmt, const char *printer,
     int rc, rc2;
 
     if (p == NULL)
-        return ca_changed_rc(w, GE_NOMEM);
-    rc = calculate(w->d->b);
-    ca_sel(w, &r);
+        return ca_changed_rc(ca_win_of(d), GE_NOMEM);
+    rc = calculate(d->b);
     if (rc == GE_OK)
-        rc = ca_pages_begin(p, w->d->b, w->sheet, selection ? &r : NULL,
-                            NULL, drv->fixed_pitch);
+        rc = ca_pages_begin(p, d->b, sheet, r, NULL, drv->fixed_pitch);
     else
         p->text = NULL;
+    if (rc == GE_OK && chart)
+        ca_pages_chart(p, chart);
     if (rc == GE_OK && (buf = mem_palloc(OUT_BUF)) == NULL)
         rc = GE_NOMEM;
     if (rc == GE_OK) {
@@ -445,7 +493,7 @@ int ca_print(CaWin *w, const char *path, int fmt, const char *printer,
     mem_pfree(buf);
     ca_pages_end(p);
     mem_pfree(p);
-    ca_doc_name(w->d, name, sizeof name);
+    ca_doc_name(d, name, sizeof name);
     if (rc == GE_OK && path != NULL)
         tui_status_msgf(tui_str(STR_CA_EXPORTED), os_path_base(path),
                         (unsigned)pages);
@@ -494,7 +542,7 @@ static int export_to(CaWin *w, const char *path, int fmt)
     int rc;
 
     if (fmt >= CF_PS)
-        return ca_print(w, path, fmt, NULL, 1, 0);
+        return ca_print(w->d, w->sheet, NULL, 0, path, fmt, NULL, 1);
     rc = calculate(w->d->b);
     if (rc == GE_OK)
         rc = ca_write_sheet(w->d->b, w->sheet, NULL, path, fmt);

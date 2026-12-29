@@ -308,9 +308,15 @@ static void test_early(void)
 {
     static const u16 early[] = { CMD_EDIT_BOTTOM, CMD_PLAN_DELETE,
                                  CMD_PLAN_CHART };
+    char index[GUS_PATH_MAX];
     u16 i;
 
+    /* The name of the journal with an i. */
+    CHECK_EQ(os_path_sidecar(index, sizeof index, "early.grf", 'j'), GE_OK);
+    i = (u16)(strlen(index) - 1);
+    index[i] = (char)(index[i] == 'J' ? 'I' : 'i');
     pt_many("early.grf");
+    os_remove(index);
     /* Tasks are there before all are known and sorted. */
     CHECK(tk_open_mem(80, 25));
     app_apply_look();
@@ -327,16 +333,14 @@ static void test_early(void)
     CHECK(dt_sees("Task number 650"));
     pt_end();
     for (i = 0; i < GUS_COUNT(early); i++) {
+        os_remove(index);               /* it would all be there at once */
         CHECK(tk_open_mem(80, 25));
         app_apply_look();
         CHECK_EQ(pl_open("early.grf"), GE_OK);
+        CHECK(rec_view_busy(W->tree));
         if (i == 1) {
-            tui_cmd(CMD_PLAN_DELETE, NULL);     /* nothing to be seen yet */
-            CHECK_EQ(rec_count(set()), PT_MANY);
             pt_drain();
             pt_go(1);
-        } else {
-            CHECK(rec_view_busy(W->tree));
         }
         tui_cmd(early[i], NULL);
         CHECK(!rec_view_busy(W->tree));

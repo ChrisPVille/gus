@@ -318,11 +318,16 @@ static void out_cmt_value(Out *o, const TxComment *c)
 
 u16 tx_op_cmt(u8 *buf, u16 cap, const TxComment *c)
 {
+    return tx_op_add_cmt(buf, 0, cap, c);
+}
+
+u16 tx_op_add_cmt(u8 *buf, u16 len, u16 cap, const TxComment *c)
+{
     Out o;
     u16 at, n, digits;
     u8 tmp[5];
 
-    out_begin(&o, buf, 0, cap);
+    out_begin(&o, buf, len, cap);
     out_head(&o, TXO_CMT, c->id);
     if (c->text == NULL) {
         out_num(&o, 0);
@@ -337,6 +342,17 @@ u16 tx_op_cmt(u8 *buf, u16 cap, const TxComment *c)
         memmove(buf + at + digits, buf + at, n);
         memcpy(buf + at, tmp, digits);
     }
+    return out_end(&o);
+}
+
+u16 tx_op_add_anchor(u8 *buf, u16 len, u16 cap, u16 id, u32 from, u32 to)
+{
+    Out o;
+
+    out_begin(&o, buf, len, cap);
+    out_head(&o, TXO_ANCHOR, id);
+    out_num(&o, from);
+    out_num(&o, to);
     return out_end(&o);
 }
 
@@ -366,6 +382,26 @@ u16 tx_op_add_delete(u8 *buf, u16 len, u16 cap, u32 n)
     out_begin(&o, buf, len, cap);
     out_head(&o, TXO_DELETE, n);
     return out_end(&o);
+}
+
+static u16 add_attr(u8 *buf, u16 len, u16 cap, u8 tag, u32 n, u16 mask,
+                    u16 value)
+{
+    Out o;
+
+    out_begin(&o, buf, len, cap);
+    out_attr(&o, tag, n, mask, value);
+    return out_end(&o);
+}
+
+u16 tx_op_add_attr(u8 *buf, u16 len, u16 cap, u32 n, u16 mask, u16 value)
+{
+    return add_attr(buf, len, cap, TXO_ATTR, n, mask, value);
+}
+
+u16 tx_op_add_pattr(u8 *buf, u16 len, u16 cap, u32 n, u16 mask, u16 value)
+{
+    return add_attr(buf, len, cap, TXO_PATTR, n, mask, value);
 }
 
 /* ================= checking ================= */
@@ -604,9 +640,26 @@ static void record_anchor(Out *o, const TxDoc *d, u16 id)
     u32 from = 0, to = 0;
 
     if (i >= 0)
-        (void)tx_cmt_range(d, i, &from, &to);
+        (void)tx_cmt_range(d, i, &from, &to);   /* of whatever kind */
     out_num(o, from);
     out_num(o, to);
+}
+
+/* Whether putting the n characters at pos back would make the insertion that
+ * is suggested up to them grow over them again: typing in suggest mode and
+ * taking it back is not to become expensive. */
+static int all_join(const TxStore *t, u32 pos, u32 n)
+{
+    u16 k, attr;
+
+    if (n > 64)
+        return 0;
+    for (; n > 0; n -= k, pos += k) {
+        k = tx_run(t, pos, NULL, (u16)n, &attr);
+        if (!(attr & (tx_char(t, pos) == '\n' ? TXP_SUG_INS : TXA_SUG_INS)))
+            return 0;
+    }
+    return 1;
 }
 
 /* Adds the ranges of comments that a deletion touches: taking the deletion
@@ -618,14 +671,27 @@ static void record_anchors(Out *o, const TxDoc *d, const u8 *op, u16 n)
     TxScan s;
     TxComp c;
     u32 pos = 0, from, to;
-    int any = 0;
+    int any = 0, joins, i;
 
     scan_begin(&s, op, n);
     while (tx_comp_next(&s, &c) > 0) {
+        joins = 0;
         if (c.kind == TXO_DELETE && !tx_cmts_apart(t, pos, c.n)) {
+            joins = t->nsug > 0 && all_join(d->text, pos, c.n);
+            if (joins && t->grows && t->lo < pos &&
+                pos + c.n == t->hi + t->add)
+                joins = -1;
+        }
+        if (c.kind == TXO_DELETE && joins >= 0 &&
+            !tx_cmts_apart(t, pos, c.n)) {
             tx_cmts_settle(t);
             for (x = t->c; x < end; x++) {
-                if (x->parent == 0 &&
+                if (x->to < pos || x->from > pos + c.n)
+                    continue;
+                if (joins && (x->flags & TXC_INS) && x->from < pos &&
+                    x->to == pos + c.n)
+                    continue;
+                if (!TX_REPLY(x) &&
                     ((x->from >= pos && x->from - pos <= c.n) ||
                      (x->to >= pos && x->to - pos <= c.n)))
                     any = x->mark = 1;
@@ -633,6 +699,10 @@ static void record_anchors(Out *o, const TxDoc *d, const u8 *op, u16 n)
         }
         if (c.kind != TXO_INSERT)
             pos += c.n;
+        /* Those the operation itself sets have their old place in it. */
+        if (any && (c.kind == TXO_CMT || c.kind == TXO_ANCHOR) &&
+            (i = tx_cmt_find(d, c.attr)) >= 0)
+            t->c[i].mark = 0;
     }
     for (x = t->c; any && x < end; x++) {
         if (!x->mark)
@@ -640,7 +710,7 @@ static void record_anchors(Out *o, const TxDoc *d, const u8 *op, u16 n)
         x->mark = 0;
         from = x->from;
         to = x->to;
-        tx_cmt_map(op, n, &from, &to);
+        tx_cmt_map(op, n, x, &from, &to);
         out_head(o, TXO_ANCHOR_F, x->id);
         out_num(o, from);
         out_num(o, to);
@@ -999,4 +1069,17 @@ i32 tx_op_delta(const u8 *op, u16 n)
             d -= (i32)c.n;
     }
     return d;
+}
+
+u16 tx_op_kinds(const u8 *op, u16 n)
+{
+    TxScan s;
+    TxComp c;
+    u16 kinds = 0;
+
+    scan_begin(&s, op, n);
+    while (tx_comp_next(&s, &c) > 0)
+        if (c.kind != TXO_RETAIN)
+            kinds |= (u16)(1U << c.kind);
+    return kinds;
 }

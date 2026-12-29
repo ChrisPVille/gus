@@ -70,6 +70,8 @@ static void set_comment(Doc *d, u16 id, u32 from, u32 to, const char *s)
     CHECK_EQ(doc_apply(d, op, tx_op_cmt(op, sizeof op, &c), 0), GE_OK);
 }
 
+static const DocType *type = &ed_doctype_write;
+
 /* A new file with some text. */
 static Doc *start(const char *path)
 {
@@ -78,7 +80,7 @@ static Doc *start(const char *path)
     CHECK_EQ(os_path_sidecar(jpath, sizeof jpath, path, 'j'), GE_OK);
     os_remove(path);
     os_remove(jpath);
-    CHECK_EQ(doc_open(&d, &ed_doctype_write, path, DOC_CREATE, NULL), GE_OK);
+    CHECK_EQ(doc_open(&d, type, path, DOC_CREATE, NULL), GE_OK);
     insert(d, 0, "The mill stood by the river", 0);
     return d;
 }
@@ -88,7 +90,7 @@ static Doc *reopen(const char *path)
     DocOpenInfo info;
     Doc *d;
 
-    CHECK_EQ(doc_open(&d, &ed_doctype_write, path, 0, &info), GE_OK);
+    CHECK_EQ(doc_open(&d, type, path, 0, &info), GE_OK);
     CHECK(!info.recovered && !info.journal_dropped && !info.read_only);
     return d;
 }
@@ -292,6 +294,49 @@ static void change(Doc *d)
         CHECK_EQ(doc_redo(d), GE_OK);
 }
 
+/* Opens the document again and lets it make the journal smaller in idle
+ * time. */
+static Doc *shrink(const char *path, u32 limit)
+{
+    Doc *d = reopen(path);
+    u32 now = os_ticks();
+    int n = 0;
+
+    doc_history_limit(d, limit);
+    for (; n < 3; n++)          /* DOS has its lock file to force to disk */
+        doc_tick(d, now += 1000);
+    while (doc_idle(d) && n < 5000)
+        n++;
+    CHECK(n < 5000);
+    return d;
+}
+
+/* The type of a text, but it is saved a line or two at a time. */
+static DocType small;
+static DocSteps small_steps;
+
+static int small_step(void *model, void *state, IoWr *w, u16 bytes)
+{
+    (void)bytes;
+    return ed_doctype_write.steps->step(model, state, w, 50);
+}
+
+/* The user pauses, and a slice of the file is written. */
+static void slice(Doc *d)
+{
+    static char before[OUT_MAX];
+    static u32 now;
+
+    strcpy(before, content(d));
+    doc_tick(d, now += 10);
+    d->ticked = 0;
+    doc_tick(d, now += 600);
+    (void)doc_idle(d);
+    CHECK_EQ(doc_save_error(d), GE_OK);
+    CHECK_STR(content(d), before);
+    CHECK_EQ(tx_check(tx(d)->text), GE_OK);
+}
+
 /* Every version of random work, over sessions and crashes, comes back as it
  * was; also from a journal that was made smaller. */
 static void test_round_trip(void)
@@ -301,20 +346,28 @@ static void test_round_trip(void)
     u16 r, i, k, n;
     int bad = 0;
 
+    small = ed_doctype_write;
+    small_steps = *small.steps;
+    small_steps.step = small_step;
+    small.steps = &small_steps;
+    type = &small;
     for (r = 0; r < ROUNDS; r++) {
         d = start("r.gw");
         for (n = 0; n < VERSIONS; n++) {
-            for (k = (u16)(1 + rnd(12)); k > 0; k--)
+            for (k = (u16)(1 + rnd(12)); k > 0; k--) {
                 change(d);
+                while (rnd(3))
+                    slice(d);
+            }
             if (rnd(4) == 0) {              /* the machine stops */
                 CHECK_EQ(doc_flush(d), GE_OK);
                 doc_abandon(d);
-                CHECK_EQ(doc_open(&d, &ed_doctype_write, "r.gw", DOC_CREATE,
+                CHECK_EQ(doc_open(&d, type, "r.gw", DOC_CREATE,
                                   &info), GE_OK);
                 CHECK(!info.journal_dropped);
             }
             insert(d, 0, "v", 0);           /* so that it differs */
-            CHECK_EQ(doc_save(d), GE_OK);
+            CHECK_EQ(rnd(4) ? doc_save_begin(d) : doc_save(d), GE_OK);
             strcpy(was[n], content(d));
             CHECK(strlen(was[n]) < sizeof was[n] - 200);
             if (rnd(3) == 0) {
@@ -327,9 +380,8 @@ static void test_round_trip(void)
             if (strcmp(version(d, i), was[VERSIONS - 1 - i]) != 0)
                 bad++;
         /* Joining operations must not change what is read back. */
-        doc_history_limit(d, size_of(jpath) - 1);
         doc_close(d);
-        d = reopen("r.gw");
+        d = shrink("r.gw", size_of(jpath) - 1);
         n = count(d);
         CHECK(n > 1 && n <= VERSIONS);
         for (i = 0; i < n; i++)
@@ -338,6 +390,7 @@ static void test_round_trip(void)
         doc_close(d);
     }
     CHECK_EQ(bad, 0);
+    type = &ed_doctype_write;
 }
 
 static void test_limit(void)
@@ -357,21 +410,22 @@ static void test_limit(void)
         }
         CHECK_EQ(doc_save_version(d, s), GE_OK);
     }
-    size = size_of(jpath);
+    CHECK_EQ(doc_finish(d), GE_OK);
+    size = d->j.size;
     CHECK(size > 12000);
     /* Typed text gets much smaller: nothing has to go. */
     doc_history_limit(d, 5000);
     doc_close(d);
+    CHECK_EQ(size_of(jpath), size);         /* that is left for later */
+    d = shrink("l.gw", 5000);
     CHECK(size_of(jpath) < 4000);
-    d = reopen("l.gw");
     CHECK_EQ(count(d), 20);
     /* The oldest go, whether they have a name or not. */
     insert(d, 0, "!", 0);
     CHECK_EQ(doc_save(d), GE_OK);
-    doc_history_limit(d, 1200);
     doc_close(d);
+    d = shrink("l.gw", 1200);
     CHECK(size_of(jpath) <= 900);
-    d = reopen("l.gw");
     n = count(d);
     CHECK(n > 3 && n < 20);
     CHECK_EQ(doc_hist_open(&h, d), GE_OK);
@@ -384,12 +438,13 @@ static void test_limit(void)
     doc_hist_close(h);
     CHECK_EQ(strlen(version(d, (u16)(n - 1))),
              3 + 40 * (22 - n) + 27 + 1);
-    /* Discarding work makes it smaller too, and nothing of it is kept. */
+    /* One that is much too long is made smaller at once, also when work is
+     * discarded, of which nothing is kept. */
     insert(d, 0, "never saved", 0);
     CHECK_EQ(doc_flush(d), GE_OK);
-    doc_history_limit(d, 500);
+    doc_history_limit(d, 150);
     doc_discard(d);
-    CHECK(size_of(jpath) <= 500);
+    CHECK(size_of(jpath) <= 300);
     d = reopen("l.gw");
     CHECK(count(d) >= 1);
     CHECK_EQ(content(d)[3], '!');
@@ -471,10 +526,9 @@ static void test_damage(void)
     CHECK_EQ(doc_save(d), GE_OK);
     CHECK_STR(version(d, 1), was[7]);
     /* What lies before it goes when the journal is made smaller. */
-    doc_history_limit(d, 700);
     doc_close(d);
+    d = shrink("d.gw", 700);
     CHECK(size_of(jpath) < 700);
-    d = reopen("d.gw");
     n = count(d);
     CHECK(n >= 3 && n < 8);
     for (i = 1; i < n; i++)
@@ -499,6 +553,12 @@ static int broken(Doc *live, Doc *old)
     insert(live, 0, "half", 0);
     (void)old;
     return GE_NOMEM;
+}
+
+static int stop_now(u16 permille)
+{
+    (void)permille;
+    return 1;
 }
 
 static void test_restore(void)
@@ -529,6 +589,10 @@ static void test_restore(void)
         CHECK_EQ(doc_hist_load(h, 3, &v), GE_OK);
         doc_hist_close(h);
         CHECK_EQ(doc_restore(d, v, broken), GE_NOMEM);
+        CHECK_STR(content(d), was[1]);
+        tx_diff_progress(stop_now);
+        CHECK_EQ(doc_restore(d, v, morph), GE_CANCEL);
+        tx_diff_progress(NULL);
         CHECK_STR(content(d), was[1]);
         CHECK_EQ(doc_restore(d, v, morph), GE_OK);
         doc_close(v);

@@ -2,7 +2,7 @@
 """ovl.py -- the overlays of GUS.EXE (docs/phase0/dosfit.md).
 
     ovl.py build OBJ SOURCE COPY COMPILER ARGUMENT...
-    ovl.py link "SECTIONS" OBJ...
+    ovl.py link "SECTIONS" "RESIDENT" OBJ...
     ovl.py check EXE MAP OBJ...
     ovl.py budget EXE MAP
     ovl.py loads EXE MAP LOG
@@ -17,7 +17,9 @@ build    Compiles SOURCE. If mk/ovl.hot names functions of it, the compiler
          Functions that mk/ovl.hot lists for MODULE_h are compiled into an
          object of their own, OBJ with _h, which is another module for the
          sections of mk/ovl.mk.
-link     Prints the wlink directives of the sections.
+link     Prints the wlink directives of the sections. Every OBJ has to be in a
+         section or among the RESIDENT ones: the memory that a new file takes
+         is nothing to find out later.
 check    Looks for pointers that go past the vectors, and for near references
          to data that is not in DGROUP: files that do not agree on where an
          extern constant lies. Prints the sizes.
@@ -154,7 +156,8 @@ def split(text, source, module, hot):
     pragma = '#pragma code_seg("%s_%s", "%s")\n#line %d "%s"'
     while i < len(lines):
         m = re.match(r"[A-Za-z_][\w \t*]*?(\w+)\(", lines[i])
-        if m and m.group(1) in left and \
+        # Each one of that name: there may be others for other targets.
+        if m and m.group(1) in hot and \
            re.match(r"[^;{]*\{", "\n".join(lines[i:i + 12]).split(")\n", 1)[-1]):
             left.discard(m.group(1))
             out.append(pragma % (module, "HOT", "HOTCODE", i + 1, source))
@@ -224,16 +227,16 @@ def halves(source, module, part):
         gap = "\n" * (n - 1)
         if body is not None:
             head = text[:text.index("\n{")]
-            name = re.search(r"(\w+)\s*\(", head).group(1)
+            name = re.search(r"(\w+)\)?\s*\(", head).group(1)  # "(f)(int)": f is a macro, too
             proto = head + ";" + "\n" * (text.count("\n") - head.count("\n"))
             first.append(proto if name in part else text)
             second.append(text if name in part else proto)
             left.discard(name)
             found = [name]
-        elif re.search(r"\w\s*\(", text[:len(flat.split("=")[0])]) and "(*" not in text:
+        elif re.search(r"\w\s*\(", flat.split("=")[0]) and "(*" not in text:
             first.append(text)
             second.append(text)
-            found = [re.search(r"(\w+)\s*\(", text).group(1)]
+            found = [re.search(r"(\w+)\s*\(", flat).group(1)]
         else:
             first.append(text)
             keep, at, flat = "", 0, flat
@@ -249,7 +252,9 @@ def halves(source, module, part):
         i += n
     if left:
         sys.exit("ovl: mk/ovl.hot: %s has no function %s" % (source, ", ".join(sorted(left))))
-    head = "".join("#define %s own_%s_%s\n" % (s, module, s) for s in sorted(set(names)))
+    # Not what is a macro on this target and a function on another.
+    names = set(names) - set(re.findall(r"^#define (\w+)", "\n".join(lines), re.M))
+    head = "".join("#define %s own_%s_%s\n" % (s, module, s) for s in sorted(names))
     line = '#line 1 "%s"\n' % source
     return head + line + "\n".join(first), head + line + "\n".join(second)
 
@@ -297,9 +302,19 @@ def with_halves(objs):
     return [o for obj in objs for o in (obj, half_of(obj))
             if o == obj or hot_list(os.path.basename(obj)[:-4] + "_h")]
 
-def link(sections, objs):
+def link(sections, resident, objs):
     objs = with_halves(objs)
     where = {os.path.splitext(os.path.basename(o))[0]: o for o in objs}
+    placed, resident = sections.replace("+", " ").split(), resident.split()
+    wrong = ["%s has no place: give it a section in OVL, or list it in RESIDENT "
+             "if a key, a repaint or an idle slice always needs it" % m
+             for m in sorted(set(where) - set(placed) - set(resident))]
+    wrong += ["%s is in OVL or RESIDENT, but there is no such module" % m
+              for m in sorted(set(placed + resident) - set(where))]
+    wrong += ["%s is listed twice" % m for m in sorted(set(placed + resident))
+              if (placed + resident).count(m) > 1]
+    if wrong:
+        sys.exit("\n".join("ovl: mk/ovl.mk: " + w for w in wrong))
     # The linker counts resident code of an overlaid file as a section of its
     # own, and a vector to it would load that again, over the live data.
     for o in objs:
@@ -429,8 +444,8 @@ def loads(exe, mapfile, log):
 def main(a):
     if a[:1] == ["build"] and len(a) > 4:
         return build(a[1], a[2], a[3], a[4:])
-    if a[:1] == ["link"] and len(a) > 2:
-        return link(a[1], a[2:])
+    if a[:1] == ["link"] and len(a) > 3:
+        return link(a[1], a[2], a[3:])
     if a[:1] == ["check"] and len(a) > 3:
         return check(a[1], a[2], a[3:])
     if a[:1] == ["budget"] and len(a) == 3:

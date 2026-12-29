@@ -14,6 +14,7 @@
 #define JR_NAME 4
 #define JR_RECOVER 5
 #define JR_WORD 6
+#define JR_POINT 7
 
 #define JRF_JOIN 0x01
 #define JRF_UNDO 0x02
@@ -69,8 +70,21 @@ typedef struct JrReader {
 typedef struct FileId {
     u32 size, a, b;
 } FileId;
-#define JR_ID 12            /* bytes of it in an entry */
+#define JR_ID 12            /* bytes of it in an entry; if there are more the
+                             * state lies before the entry: see JrState */
+#define JR_STATE_MAX (JR_ID + 10)
 #define JR_ID1 8            /* in version 1: size and CRC-32 */
+
+/* The state that a file has which a SNAPSHOT or RECOVER entry describes. */
+typedef struct JrState {
+    FileId id;
+    u32 at;                 /* offset in the journal; that of the entry's end
+                             * if the state is the present one */
+    u32 ops;                /* OP entries between it and the entry */
+} JrState;
+
+/* Takes such an entry apart. 0: it is one of version 1, or damaged. */
+int jr_get_state(const JrEntry *e, JrState *s);
 
 extern u32 jr_syncs;        /* calls of os_sync for journals, for tests */
 
@@ -116,17 +130,25 @@ int jr_next(JrReader *jr, u8 *body, JrEntry *e);
  * and place. For counting: quick. */
 int jr_skim(JrReader *jr, u8 *body, JrEntry *e);
 
+/* Finds the next SNAPSHOT of the present state at or after offset *off: where
+ * to go on behind damage. GE_NOTFOUND. */
+int jr_resync(OsFile f, u32 *off, u32 end);
+
 /* Copies bytes [off, end) of file src to the current position of dst. */
 int jr_copy(OsFile src, u32 off, u32 end, OsFile dst);
 /* Cuts an open journal to its first len bytes, on disk too; the buffer is
  * dropped. */
 int jr_cut(Journal *j, u32 len);
+/* What was read may have changed: the window of jr_rd_near is given up. */
+void jr_forget(void);
 /* Copies the first size bytes of an open journal to the aside file. */
 int jr_keep_aside(const Journal *j, u32 size, const char *jpath);
 /* Name of a helper file beside a journal: 'o' the journal set aside, 's' the
  * recovery snapshot, 't' the document file being written. On DOS such a name
  * can be that of another file of the user. */
 int jr_alt_path(char *buf, u16 size, const char *jpath, char which);
+
+typedef struct LkGot LkGot;
 
 /* ---- documents ---- */
 #define DOC_LISTEN_MAX 8
@@ -135,6 +157,8 @@ int jr_alt_path(char *buf, u16 size, const char *jpath, char which);
 #define POS_NONE 0xFFFFU
 #define SIDE_OPS 1000       /* unsaved operations a recovery has to replay
                              * before a recovery snapshot is worth writing */
+
+extern u16 doc_side_ops;    /* that; tests make it less */
 
 struct Doc {
     Doc *next;              /* list of open documents */
@@ -164,12 +188,34 @@ struct Doc {
     u32 hist_max;           /* bytes a journal may have when it is closed */
     int names_done;         /* so many are in the journal after the last
                              * SNAPSHOT or RECOVER */
-    u32 snap_end;           /* offset after the SNAPSHOT of the file on disk */
-    u32 ops_since;          /* OP entries after it */
+    u32 snap_end;           /* offset of the state of the file on disk: that
+                             * after its SNAPSHOT, but if */
+    u8 snap_apart;          /* is set, the SNAPSHOT comes later */
+    u32 ops_since;          /* OP entries after snap_end */
     u32 side_ops;           /* ops_since at the last recovery snapshot, or at
                              * the last attempt to write one */
     u8 side;                /* there is a recovery snapshot, and it is ours */
     u32 sess_start;         /* offset where this session's entries start */
+    /* saving in two stages, docsave.c */
+    u32 point;              /* offset after the last POINT if the file is not
+                             * complete, else 0 */
+    u32 point_ops;          /* ops_since there */
+    u32 point_rev;
+    u32 point_since;        /* when a tick first saw it, if */
+    u8 point_timed;         /* is set */
+    u8 again;               /* save points since the file was complete */
+    u8 stuck;               /* the point lies too far back for idle time */
+    u8 paused;              /* the last tick found that the user pauses */
+    u8 overdue;             /* do not wait for that any more */
+    u8 ticked;              /* no doc_idle since the last tick */
+    u8 work;                /* there may be something for doc_idle */
+    u8 lists;               /* open DocHists: idle work has to wait */
+    u8 shrunk;              /* the journal was looked at for its size */
+    int save_err;           /* why the file could not be written */
+    u32 err_at;             /* when a tick first saw that, 0: not yet */
+    struct DocJob *job;     /* the file being written, or NULL */
+    struct DocTake *take;   /* what to undo for it, or NULL */
+    struct DocShrink *shrink;   /* the smaller journal, or NULL */
     /* undo index: offsets of the first OP of each step */
     MemH undo;
     u16 undo_cap, undo_count;
@@ -208,21 +254,130 @@ extern DocBufs *doc_bufs;
 int doc_bufs_get(void);     /* GE_OK or GE_NOMEM */
 void doc_bufs_put(void);
 
+/* ---- gusdoc.c, for the other files ---- */
 /* A Doc without a model, a file or a journal. */
 Doc *doc_alloc(const DocType *type);
 /* Reads the model from a file; describes the file unless id is NULL. */
 int doc_load_model(Doc *d, const char *path, FileId *id);
+/* Describes a file. */
+int doc_file_id(const char *path, FileId *id);
 int doc_same_file(const FileId *x, const FileId *y);
-void doc_get_id(const JrEntry *e, FileId *id);
 /* Gives a name the number it had when the operations were made. */
 int doc_set_word(Doc *d, const JrEntry *e);
+/* Applies the OP entries of [off, end) of the journal f to the model, and
+ * counts them in *done. expect: how many there will be, for the progress. On
+ * an entry the model refuses *stop is its offset. */
+int doc_replay(Doc *d, OsFile f, u32 off, u32 end, u32 expect, int what,
+               u32 *done, u32 *stop);
+u32 doc_journal_end(const Doc *d);
+/* The saved state can no longer be reached by undo or redo. */
+void doc_lose_saved(Doc *d);
+int doc_undo_init(Doc *d);
+/* The undo steps lie elsewhere in the journal now. */
+void doc_undo_shift(Doc *d, u32 from, u32 to);
+int doc_need_journal(Doc *d);
+int doc_put_author(Doc *d, u32 index);
+/* Appends a SNAPSHOT or RECOVER for a file with the state at offset `at`, ops
+ * operations ago; 0: the present one. */
+int doc_put_state(Doc *d, int kind, const FileId *id, u32 at, u32 ops);
+/* Notes that the file on disk now is the current revision. */
+int doc_put_snapshot(Doc *d, const FileId *id);
+void doc_finish_journal(Doc *d, int drop);
+void doc_set_locked(Doc *d, const LkGot *got);
+void doc_unlock(Doc *d);
+void doc_notify(Doc *d, const u8 *op, u16 n, int origin);
+void doc_undo_clear(Doc *d);
+void doc_drop_model(Doc *d);
+/* Undoes the operations [from, to) of the journal j in the model of v, last
+ * first (dochist.c). what: for the progress, 0: none. */
+int doc_go_back(Doc *v, const Journal *j, u32 from, u32 to, int what);
+/* An operation is being applied. */
+extern u8 doc_busy;
+#define SAY_OPS 400         /* so many take the 68010 a second */
+/* Tells the user how far it is; 0: go on. doc_say_end after the last. */
+int doc_say(int what, u32 done, u32 all);
+void doc_say_end(void);
+
+/* ---- saving (docsave.c) ---- */
+/* The operations that were applied since the state a job writes: joined
+ * where that is possible, or a slice would take too long. */
+#define TAKE_BYTES 4096U
+#define TAKE_OPS 8
+#define STEP_BYTES 2048U    /* formatted in a slice */
+typedef struct DocTake {
+    u8 data[TAKE_BYTES];
+    u16 used;               /* bytes of it */
+    u16 at[TAKE_OPS];       /* where each begins, an even place, */
+    u16 len[TAKE_OPS];      /* and how long it is */
+    u8 n;
+} DocTake;
+
+#define JOB_FILE 1          /* the document's file, as of the save point */
+#define JOB_SIDE 2          /* the recovery snapshot */
+/* How far a job is. */
+#define JS_OPEN 0
+#define JS_STEP 1
+#define JS_SYNC 2
+#define JS_MARK 3
+#define JS_RENAME 4
+typedef struct DocJob {
+    u8 io[8192];            /* first: at a multiple of 4, see DocBufs */
+    u32 state[DOC_STEP_BYTES / 4];
+    IoWr w;
+    void *model;            /* what is written: that of the document, or of
+                             * a copy as it was at the save point */
+    FileId id;              /* of what was written */
+    OsFile f;
+    u32 at, ops, rev;       /* the state it writes: offset in the journal,
+                             * ops_since, revision */
+    u32 mark;               /* snap_end when the file has its name, */
+    u32 mark_ops;           /* and ops_since there */
+    u8 apart;               /* snap_apart then */
+    u8 kind, step;          /* JOB_, JS_ */
+    u8 begun;               /* DocSteps.begin was called */
+} DocJob;
+
+/* Before an operation of n bytes is applied: sees to it that doc_take_add has
+ * room for it, or that there is no d->take any more. buf (DOC_OP_MAX bytes) is
+ * overwritten; the operation may lie in the other operation buffer. */
+void doc_take_room(Doc *d, u16 n, u8 *buf);
+void doc_take_add(Doc *d, const u8 *op, u16 n);
+/* Gives up what is being written; the temporary file goes. */
+void doc_job_drop(Doc *d);
+/* Frees the memory for it, as a crash would: no file is touched. */
+void doc_job_free(Doc *d);
+/* Gives up whatever idle work is under way: it is out of date. */
+void doc_stop_slices(Doc *d);
+/* The next slice of whatever is to do: see doc_idle. */
+int doc_slice(Doc *d);
+/* Begins a recovery snapshot, or writes it if that cannot be done in steps. */
+void doc_side_begin(Doc *d);
+/* The model of a document being closed is what it was at the save point d->point
+ * or, if that is 0, does not matter; what came later is cut from the journal,
+ * and the file completed. */
+void doc_settle_point(Doc *d, int drop);
+/* Path of the recovery snapshot. On DOS the name may belong to a file of the
+ * user, even to the document itself: GE_EXISTS, and there is none. */
+int doc_side_path(const Doc *d, char *buf, u16 size);
+void doc_drop_side(Doc *d);
+/* DOS: a power failure can leave a document without its file but with the
+ * complete temporary one. Gives that the name; nonzero if it did. */
+int doc_mend(const char *path, const char *jpath, const char *type);
 
 /* ---- history (dochist.c) ---- */
 #define HIST_MAX 65536UL
-/* Makes the journal of a document that is being closed, unmodified, and
- * whose entries are all in the file, smaller than its limit. Afterwards the
- * journal at jpath is another file, or gone, and d->j may be closed only. On an
- * error it stays as it is. */
+#define HIST_OVER 4         /* times the limit: made smaller at closing */
+/* Whether the journal should be made smaller now that nothing else is to do;
+ * asked once a session. */
+int doc_shrink_due(Doc *d);
+/* One slice of it: GE_BUSY, GE_OK or an error. Begins it if there is none. to:
+ * the entries from there on are copied as they are; 0: from the start of the
+ * session on, whose undo steps lie there. */
+int doc_shrink_slice(Doc *d, u32 to);
+void doc_shrink_drop(Doc *d);
+void doc_shrink_free(Doc *d);   /* its memory, as doc_job_free */
+/* All of it, for a document that is being closed, unmodified, and whose
+ * entries are all in the file. On an error the journal stays as it is. */
 void doc_prune(Doc *d);
 
 /* Forgets a document as a crash would: memory and handles are released, the
@@ -243,12 +398,12 @@ int lk_parse(const char *line, DocLockInfo *info);
 /* Whether info describes this machine. */
 int lk_same_host(const DocLockInfo *info);
 
-typedef struct LkGot {
+struct LkGot {
     OsFile f;               /* the journal, open and locked; DOS: -1 */
     u32 size;               /* its size */
     u8 empty;               /* it has no entries; DOS: 0 */
     DocLockInfo info;       /* the holder: we, or who is in the way */
-} LkGot;
+};
 
 /* Takes the lock of the document at path, whose journal is jpath, and leaves
  * our name in it. like describes the document's file (NULL: there is none);

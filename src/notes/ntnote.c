@@ -5,6 +5,7 @@
  * is opened again to be changed. A note that was changed is saved when it is
  * left; what a crash leaves in its journal comes back when it is shown. */
 #include "nt_int.h"
+#include "wr_int.h"             /* wr_me */
 #include "gusres.h"
 #include <string.h>
 
@@ -41,8 +42,9 @@ static void show_status(Notes *n)
     gus_fmt(buf, sizeof buf, tui_str(STR_NT_INFO), (unsigned long)in.para + 1,
             (unsigned)in.line + 1, (unsigned)in.col + 1,
             style != NULL ? style : "?",
-            tui_str(in.read_only ? STR_WR_RO : in.overtype ? STR_WR_OVR
-                                                           : STR_WR_INS),
+            tui_str(in.read_only ? STR_WR_RO
+                    : in.suggest ? (in.overtype ? STR_WR_SOV : STR_WR_SUG)
+                    : in.overtype ? STR_WR_OVR : STR_WR_INS),
             doc_modified(n->doc) ? '*' : ' ');
     tui_status_info(buf);
 }
@@ -111,6 +113,7 @@ static void tell(Notes *n, const DocOpenInfo *info)
 
 static int make_view(Notes *n)
 {
+    char me[TXC_AUTHOR_MAX + 1];
     EdHooks hooks;
     int x, y, w, h, rc;
 
@@ -129,6 +132,10 @@ static int make_view(Notes *n)
     hooks.ctx = n;
     hooks.changed = changed;
     ed_set_hooks(n->v, &hooks);
+    if (n->suggest) {
+        wr_me(me, sizeof me);
+        ed_set_suggest(n->v, me);
+    }
     nt_text_rect(n, &x, &y, &w, &h);
     return ed_place(n->v, n->win, x, y, w, h);
 }

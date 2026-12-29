@@ -37,6 +37,8 @@ int wr_layout_begin(WrLayout *l, const TxDoc *tx, const GssSheet *sheet,
     rc = gss_page_setup(tx, &l->page, date);
     if (rc == GE_OK)
         rc = gss_source_new(&l->g, tx, sheet, &l->src);
+    if (rc == GE_OK)
+        gss_source_marked(l->g);
     return rc;
 }
 

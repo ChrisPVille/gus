@@ -49,8 +49,10 @@ static int touches_marks(const EdView *v, const u8 *p, const u8 *end)
            memchr(p, TXO_PATTR_F, n) != NULL || memchr(p, '\n', n) != NULL;
 }
 
+#define RANGES (1U << TXO_CMT | 1U << TXO_ANCHOR)
+
 /* A character put in or taken out by itself, as typing does: returns it, 0
- * for any other operation. */
+ * for any other operation. Changes of suggestions may follow. */
 static u8 one_char(const u8 *p, const u8 *end)
 {
     u32 n = 1, attr, len;
@@ -62,7 +64,9 @@ static u8 one_char(const u8 *p, const u8 *end)
         return 0;
     p += gus_vget(p, end, &attr);
     p += gus_vget(p, end, &len);
-    return (u8)(n == 1 && len == 1 && p + 1 == end ? *p : 0);
+    return (u8)(n == 1 && len == 1 &&
+                (p + 1 == end || p[1] == TXO_CMT_F || p[1] == TXO_ANCHOR_F)
+                ? *p : 0);
 }
 
 /* Follows the typing or deleting of one character the quick way; returns 0
@@ -125,22 +129,60 @@ static void map_cursor(EdView *v, const u8 *op, u16 n, u32 to, int text)
     }
 }
 
-static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
+/* Follows a change of nothing but character attributes. */
+static void looks_changed(EdView *v, const u8 *op, u16 n)
 {
-    EdView *v = (EdView *)ctx;
-    const u8 *p;
-    u32 from, to, at;
+    u32 from, to;
+
+    if (!tx_op_extent(op, n, &from, &to))
+        return;
+    if (v->undoing == 1)
+        v->undo_at = from;
+    if (!v->hold)
+        ed_inval_range(v, from, to);
+    if (!v->self)
+        v->tattr_ok = 0;
+    ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
+}
+
+/* Repaints the last column, where a bar shows suggestions, of the lines from
+ * .. to is in. */
+static void bar(EdView *v, u32 from, u32 to)
+{
+    int y;
+
+    if (v->stale || v->hold || v->row == NULL || v->w == NULL)
+        return;
+    for (y = 0; y < v->h && v->row[y].pos <= to; y++)
+        if (v->row[y + 1].pos > from)
+            tui_win_invalidate(v->w, v->x + v->cw - 1, v->y + y, 1, 1);
+}
+
+/* The same for lines that the operation gave a suggestion or may have taken
+ * one from. */
+static void bars(EdView *v, const u8 *op, u16 n)
+{
+    u32 from, to;
+    u16 i = 0;
+
+    while (tx_op_ranges(op, n, &i, &from, &to))
+        bar(v, from, to);
+}
+
+/* Brings lines and cursor up to date; p is the first change, at `at`, and
+ * kinds says what else the operation consists of if that is known. */
+static void follow(EdView *v, const u8 *op, u16 n, const u8 *p, u32 at, u8 ch,
+                   u16 kinds)
+{
+    u32 from, to;
     i32 delta;
     int marks, sel;
-    u8 ch;
 
-    (void)d;
-    (void)origin;
-    p = first_change(op, n, &at);
-    if (p == NULL)
+    if ((kinds & ~RANGES) == 1U << TXO_ATTR) {
+        /* No line changes: that is most of what suggesting to delete is. */
+        looks_changed(v, op, n);
         return;
-    ch = v->stale || v->hold || v->undoing || v->row == NULL
-         ? (u8)0 : one_char(p, op + n);
+    }
     if (ch != 0 && one_step(v, at, ch, *p == TXO_INSERT)) {
         v->lines = tx_para_count(v->t);
         ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
@@ -176,6 +218,34 @@ static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
             ed_locate(v);
     }
     ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
+}
+
+static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
+{
+    EdView *v = (EdView *)ctx;
+    const u8 *p;
+    u16 kinds = 0;
+    u32 at;
+    u8 ch;
+    int y;
+
+    (void)d;
+    (void)origin;
+    p = first_change(op, n, &at);
+    if (p == NULL)
+        return;
+    ch = v->stale || v->hold || v->undoing || v->row == NULL
+         ? (u8)0 : one_char(p, op + n);
+    /* In a text with comments or suggestions their changes can follow. */
+    if (op + n - p > 6 || ch == 0)
+        kinds = tx_op_kinds(op, n);
+    follow(v, op, n, p, at, ch, kinds);
+    if ((kinds & RANGES) && !v->stale && !v->hold)
+        bars(v, op, n);
+    /* A suggestion that goes on in a line, or no longer does. */
+    if (ch != 0 && op + n - p > 4 && (y = ed_row_at(v, at)) >= 0 &&
+        v->row[y].pos == at)
+        bar(v, at, at);
 }
 
 /* ================= creating ================= */
@@ -370,6 +440,7 @@ void ed_info(EdView *v, EdInfo *info)
     info->overtype = v->overtype;
     info->extend = v->extend;
     info->read_only = v->read_only;
+    info->suggest = v->suggest;
     (void)ed_get_selection(v, &info->sel_from, &info->sel_to);
     if (v->row == NULL)
         return;

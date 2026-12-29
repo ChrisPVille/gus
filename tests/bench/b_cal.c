@@ -184,6 +184,9 @@ void sim_off(void)
     prof_marks += 2;
 }
 
+static int to_first;            /* the argument "first": the profile of a key
+                                 * ends with its first answer */
+static int trace;               /* the argument "trace": prints each slice */
 static u32 begun;
 static u16 pieces, over;        /* of idle work; those longer than 20 ms */
 static u32 longest;
@@ -218,13 +221,15 @@ static int busy(void)
 {
     const ClWin *w = cl_wins;
 
-    return w->stale || w->g.busy || !w->cal[0]->ready;
+    return w->stale || w->g.busy || w->fill != 255 || w->wipe != 255 ||
+        !w->cal[0]->ready;
 }
 
 /* Runs a key to the end of the work. *first: when the screen changed. */
 static u32 key(const char *k, u32 *first)
 {
     u32 t, now, bytes = sent;
+    int was = 0;
 
     begin();
     t = begun;
@@ -234,15 +239,24 @@ static u32 key(const char *k, u32 *first)
         (void)tui_step(0);
         now = os_ticks();
         if (pieces > 0 || *first != 0) {        /* the first is the key's */
+            if (trace)
+                printf("%lu:%d,%d,%d ", (unsigned long)(now - t) * 8, was,
+                       cl_wins->fill, cl_wins->g.busy);
+            was = cl_wins->wipe;
+            now = trace ? os_ticks() : now;
             longest = GUS_MAX(longest, now - t);
             over = (u16)(over + (now - t > 20));
         }
         pieces++;
         t = now;
-        if (sent != bytes && *first == 0)
+        if (sent != bytes && *first == 0) {
             *first = now - begun;
+            if (to_first)
+                sim_off();
+        }
     } while (*keys || busy());
-    (void)end();
+    if (!to_first || *first == 0)
+        (void)end();
     return t - begun;
 }
 
@@ -313,6 +327,9 @@ static void open_cal(const char *what)
         t = os_ticks();
         (void)tui_step(0);
         t = os_ticks() - t;
+        if (trace)
+            printf("%lu:%d,%d,%d ", (unsigned long)t * 8, cl_wins->wipe,
+                   cl_wins->fill, cl_wins->cal[0]->ready);
         longest = GUS_MAX(longest, t);
         over = (u16)(over + (t > 20));
         pieces++;
@@ -459,6 +476,8 @@ int main(int argc, char **argv)
     tui_day_fixed = TODAY;
     must(app_module_use(&cal_module), "module");
     dense = argc > 1 && strcmp(argv[1], "dense") == 0;
+    to_first = argc > 2 && strcmp(argv[2], "first") == 0;
+    trace = argc > 2 && strcmp(argv[2], "trace") == 0;
     make("bench.grf");
     printf("%u events\n", (unsigned)EVENTS);
     open_cal("open, to the first screen");

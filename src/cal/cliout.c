@@ -39,34 +39,47 @@ void cl_new_uid(char *buf, u16 size)
 
 typedef struct Out {
     IoWr *w;
-    u16 col;
+    u8 *rec;                    /* REC_SIZE_MAX: the record being written */
+    u16 col;                    /* bytes in line */
+    char line[FOLD_AT + 1];
 } Out;
+
+/* The line goes out; the next one begins with s. */
+static void end_with(Out *o, const char *s)
+{
+    char *p = o->line + o->col;
+
+    p[0] = '\r';
+    p[1] = '\n';
+    io_write(o->w, o->line, (u16)(o->col + 2));
+    for (o->col = 0; *s; s++)
+        o->line[o->col++] = *s;
+}
 
 /* A byte of UTF-8; lines are folded, but not inside a character. */
 static void put_byte(Out *o, int c)
 {
-    if (o->col >= FOLD_AT - 2 && (c & 0xC0) != 0x80) {
-        io_puts(o->w, "\r\n ");
-        o->col = 1;
-    }
-    io_putc(o->w, c);
-    o->col++;
+    if (o->col >= FOLD_AT - 2 && (c & 0xC0) != 0x80)
+        end_with(o, " ");
+    o->line[o->col++] = (char)c;
 }
 
 /* n bytes that are characters of their own. */
 static void put_run(Out *o, const char *s, u16 n)
 {
     u16 k;
+    char *p;
 
-    for (; n > 0; s += k, n = (u16)(n - k)) {
-        if (o->col >= FOLD_AT - 2) {
-            io_puts(o->w, "\r\n ");
-            o->col = 1;
-        }
+    while (n > 0) {
+        if (o->col >= FOLD_AT - 2)
+            end_with(o, " ");
         k = (u16)(FOLD_AT - 2 - o->col);
         k = GUS_MIN(k, n);
-        io_write(o->w, s, k);
+        n = (u16)(n - k);
+        p = o->line + o->col;
         o->col = (u16)(o->col + k);
+        for (; k > 0; k--)
+            *p++ = *s++;
     }
 }
 
@@ -104,62 +117,113 @@ static void put_text(Out *o, const char *s)
 
 static void end(Out *o)
 {
-    io_puts(o->w, "\r\n");
-    o->col = 0;
+    end_with(o, "");
 }
 
-/* 20261229T090000, or without minutes only the date. */
-static void put_when(Out *o, i32 day, int min)
+/* 20261229T090000, or without minutes only the date: at p, which is moved. */
+static void put_when(char **p, i32 day, int min)
 {
-    char d[12], buf[18];
+    static char last[12];               /* the date before this */
+    static i32 last_day = GUS_DAY_NONE;
+    char *q = *p;
 
     if (min == 1440) {
         day++;
         min = 0;
     }
-    gus_date_text(d, day);
-    memmove(d + 4, d + 5, 2);
-    memmove(d + 6, d + 8, 3);
-    memcpy(buf, d, 8);
-    if (min >= 0) {
-        buf[8] = 'T';
-        buf[9] = (char)('0' + min / 600);
-        buf[10] = (char)('0' + min / 60 % 10);
-        buf[11] = (char)('0' + min % 60 / 10);
-        buf[12] = (char)('0' + min % 10);
-        buf[13] = buf[14] = '0';
+    if (day != last_day) {
+        gus_date_text(last, day);
+        memmove(last + 4, last + 5, 2);
+        memmove(last + 6, last + 8, 2);
+        last_day = strlen(last) == 10 ? day : GUS_DAY_NONE;
     }
-    put_run(o, buf, (u16)(min < 0 ? 8 : 15));
+    memcpy(q, last, 8);
+    q += 8;
+    if (min >= 0) {
+        *q++ = 'T';
+        *q++ = (char)('0' + (u16)min / 600U);
+        *q++ = (char)('0' + (u16)min / 60U % 10U);
+        *q++ = (char)('0' + (u16)min % 60U / 10U);
+        *q++ = (char)('0' + (u16)min % 10U);
+        *q++ = '0';
+        *q++ = '0';
+    }
+    *p = q;
 }
 
+/* A line begins, and it is short: it goes to the file as it is. */
 static void put_time(Out *o, const char *name, i32 day, int min)
 {
-    put_raw(o, name);
-    put_raw(o, min < 0 ? ";VALUE=DATE:" : ":");
-    put_when(o, day, min);
+    char *p = o->line;
+
+    while (*name)
+        *p++ = *name++;
+    for (name = min < 0 ? ";VALUE=DATE:" : ":"; *name; )
+        *p++ = *name++;
+    put_when(&p, day, min);
+    o->col = (u16)(p - o->line);
     end(o);
+}
+
+/* A plain text of a field, as it is stored: 0 if it has something special. */
+static int put_stored(Out *o, const u8 *p, u16 n)
+{
+    u16 i;
+
+    for (i = 0; i < n; i++)
+        if ((u8)(p[i] - ' ') >= 0x5F || p[i] == '\\' || p[i] == ';' ||
+            p[i] == ',')
+            return 0;
+    put_run(o, (const char *)p, n);
+    return 1;
+}
+
+/* The fields of a record. */
+typedef struct Cols {
+    const u8 *p[CF_COUNT];
+    u16 n[CF_COUNT];
+} Cols;
+
+static void split(const ClMap *m, const u8 *p, u16 len, Cols *k)
+{
+    const u8 *end = p + len, *q;
+    int col;
+    u8 f;
+
+    memset(k->n, 0, sizeof k->n);
+    for (col = 0; p < end && col < REC_FIELDS; col++, p++) {
+        for (q = p; p < end && *p != '\t'; p++)
+            ;
+        f = m->at[col];
+        if (f < CF_COUNT) {
+            k->p[f] = q;
+            k->n[f] = (u16)(p - q);
+        }
+    }
 }
 
 /* A field as text, if it has one. */
 static void put_field(Out *o, const char *name, const ClCal *c, RecNo no,
-                      int f, char *buf)
+                      const Cols *k, int f, char *buf)
 {
-    if (rec_get(c->set, no, c->map.f[f], buf, REC_TEXT_MAX + 1) == 0)
+    if (k->n[f] == 0)
         return;
     put_raw(o, name);
-    put_text(o, buf);
+    if (!put_stored(o, k->p[f], k->n[f])) {
+        (void)rec_get(c->set, no, c->map.f[f], buf, REC_TEXT_MAX + 1);
+        put_text(o, buf);
+    }
     end(o);
 }
 
 /* 1 if an event takes the place of this date of the series. */
 static int replaced(const ClCal *c, u32 series, i32 day)
 {
-    RecNo no;
+    RecNo no = REC_NONE;
     i32 v;
 
-    for (no = 0; no < c->at; no++)
-        if ((cl_flags(c, no) & CLX_PART) && rec_id(c->set, no) != 0 &&
-            rec_get_num(c->set, no, c->map.f[CF_SERIES], &v) &&
+    while ((no = cl_next_part(c, no)) != REC_NONE)
+        if (rec_get_num(c->set, no, c->map.f[CF_SERIES], &v) &&
             (u32)v == series &&
             rec_get_num(c->set, no, c->map.f[CF_INSTEAD], &v) && v == day)
             return 1;
@@ -184,9 +248,10 @@ static void put_alarm(Out *o, i32 min)
 
     io_puts(o->w, "BEGIN:VALARM\r\nACTION:DISPLAY\r\n"
             "DESCRIPTION:Reminder\r\n");
-    gus_fmt(buf, sizeof buf, "TRIGGER:%sPT%ldM", min > 0 ? "-" : "",
-            (long)(min < 0 ? -min : min));
+    put_raw(o, min > 0 ? "TRIGGER:-PT" : "TRIGGER:PT");
+    gus_itoa(min < 0 ? -min : min, buf);
     put_raw(o, buf);
+    put_raw(o, "M");
     end(o);
     io_puts(o->w, "END:VALARM\r\n");
 }
@@ -196,14 +261,24 @@ static void put_event(Out *o, const ClCal *c, RecNo no, const char *stamp,
 {
     RecNo series;
     ClEvent e, all;
+    const u8 *p;
     i32 day;
+    Cols k;
+    u16 n;
+    MemH h;
 
     if (!cl_event(c, no, &e))
         return;
+    p = rec_lock(c->set, no, &n, &h);
+    memcpy(o->rec, p, n);
+    mem_unlock(h);
+    split(&c->map, o->rec, n, &k);
     io_puts(o->w, "BEGIN:VEVENT\r\n");
-    cl_uid(c, no, buf, 200);
     put_raw(o, "UID:");
-    put_raw(o, buf);
+    if (k.n[CF_UID] == 0 || !put_stored(o, k.p[CF_UID], k.n[CF_UID])) {
+        cl_uid(c, no, buf, 200);
+        put_raw(o, buf);
+    }
     end(o);
     put_raw(o, stamp);
     end(o);
@@ -219,16 +294,17 @@ static void put_event(Out *o, const ClCal *c, RecNo no, const char *stamp,
     }
     if (e.skips)
         put_skips(o, c, no, e.from, buf);
-    if (rec_get_num(c->set, no, c->map.f[CF_INSTEAD], &day)) {
+    if (k.n[CF_INSTEAD] > 0 &&
+        rec_get_num(c->set, no, c->map.f[CF_INSTEAD], &day)) {
         /* It is the time the series has that names the date. */
         series = e.series ? rec_find(c->set, e.series) : (RecNo)REC_NONE;
         if (series == REC_NONE || !cl_times(c, series, &all))
             all = e;
         put_time(o, "RECURRENCE-ID", day, all.from);
     }
-    put_field(o, "SUMMARY:", c, no, CF_TITLE, buf);
-    put_field(o, "LOCATION:", c, no, CF_PLACE, buf);
-    put_field(o, "DESCRIPTION:", c, no, CF_NOTE, buf);
+    put_field(o, "SUMMARY:", c, no, &k, CF_TITLE, buf);
+    put_field(o, "LOCATION:", c, no, &k, CF_PLACE, buf);
+    put_field(o, "DESCRIPTION:", c, no, &k, CF_NOTE, buf);
     if (e.secret)
         io_puts(o->w, "CLASS:PRIVATE\r\n");
     if (e.remind != CL_SILENT)
@@ -244,7 +320,10 @@ int cl_ical_write(ClCal *c, IoWr *w)
     RecView *v = NULL;
     Out o;
     u16 row;
-    int rc = buf != NULL ? cl_all(c) : GE_NOMEM;
+    int rc;
+
+    o.rec = (u8 *)mem_palloc(REC_SIZE_MAX);
+    rc = buf != NULL && o.rec != NULL ? cl_all(c) : GE_NOMEM;
 
     while (rc == GE_OK && cl_index_slice(c, 1000))
         ;
@@ -268,6 +347,7 @@ int cl_ical_write(ClCal *c, IoWr *w)
         rec_view_free(v);
         rc = io_wr_err(w);
     }
+    mem_pfree(o.rec);
     mem_pfree(buf);
     return rc;
 }

@@ -420,7 +420,7 @@ static int r_end(PrOut *o, u16 pages)
 }
 
 static const PrDriver rec_drv = {
-    "rec", 0, r_doc, r_page, r_text, r_rule, r_end_page, r_end
+    "rec", 0, r_doc, r_page, r_text, r_rule, r_end_page, r_end, NULL
 };
 
 /* The first text that starts with s. */

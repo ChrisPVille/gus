@@ -38,14 +38,18 @@ static int look(u16 attr)
         f |= TUI_TA_BOLD;
     if (attr & (TXA_ITALIC | TXA_SUPER | TXA_SUB))
         f |= TUI_TA_ITALIC;
-    if (attr & (TXA_UNDER | TXA_SUG_INS | TXA_NOTE))
+    if (attr & (TXA_UNDER | TXA_NOTE))
         f |= TUI_TA_UNDER;
     if (attr & TXA_MONO)
         f |= TUI_TA_MONO;
-    if (attr & (TXA_STRIKE | TXA_SUG_DEL | TXA_NOTE | TXA_RAW))
+    if (attr & (TXA_STRIKE | TXA_NOTE | TXA_RAW))
         f |= TUI_TA_DIM;
     if (attr & TXA_FIELD)
         f |= TUI_TA_MARK;
+    if (attr & TXA_SUG_DEL)
+        f |= TUI_TA_DEL;
+    else if (attr & TXA_SUG_INS)
+        f |= TUI_TA_INS;
     return f;
 }
 
@@ -262,6 +266,15 @@ static void paint_break(Line *l)
     fill(l, l->v->cw - l->x, SG_HLINE, a);
 }
 
+/* Whether something is suggested about the line. */
+static int suggested(const EdView *v, const EdRow *r)
+{
+    u32 a, b;
+    int i = 0;
+
+    return tx_sug_near(v->tx, r->pos, r[1].pos, &i, &a, &b) >= 0;
+}
+
 static void paint_row(Line *l, EdRow *r)
 {
     EdView *v = l->v;
@@ -285,6 +298,11 @@ static void paint_row(Line *l, EdRow *r)
                                       l->mark, MARKS);
         paint_left(l, r, s);
         paint_text(l, r);
+        if (l->end == v->cw && tx_sug_count(v->tx) > 0 && l->x < v->cw &&
+            suggested(v, r)) {
+            fill(l, v->cw - 1 - l->x, ' ', tui_attr(TR_TEXT));
+            fill(l, 1, SG_VLINE, tui_attr(TR_TEXT));
+        }
     }
     fill(l, v->cw - l->x, ' ', tui_attr(TR_TEXT));
 }
@@ -296,6 +314,8 @@ void ed_paint(EdView *v)
 
     if (v->w == NULL || v->row == NULL)
         return;
+    if (v->hold && v->stale)
+        return;                 /* behind a progress box: as it was */
     ed_fix(v);
     if (v->cy < 0)
         ed_locate(v);

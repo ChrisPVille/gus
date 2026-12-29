@@ -8,6 +8,7 @@
 #include "guscore.h"
 #include "app_int.h"
 #include "desk_int.h"
+#include "gusdoc.h"
 #include "gusfind.h"
 #include "gusres.h"
 #include <string.h>
@@ -352,6 +353,31 @@ static int is_note(const char *path)
            strncmp(file, dir, strlen(dir)) == 0;
 }
 
+/* A record file: the tool that shows it finds the text once more. */
+static int show_record(const char *path, const FindHit *h)
+{
+    static const struct {
+        const char *name;
+        u16 cmd;
+    } tools[] = {
+        { "cards", CMD_CARDS_FIND }, { "cal", CMD_CAL_FIND },
+        { "plan", CMD_PLAN_FIND }
+    };
+    const char *name = tui_win_class(tui_win_active())->name;
+    char text[FIND_SNIP];
+    u16 i;
+
+    (void)path;
+    memcpy(text, h->snip + h->at, h->n);
+    text[h->n] = 0;
+    for (i = 0; i < GUS_COUNT(tools); i++)
+        if (strcmp(tools[i].name, name) == 0)
+            do_cmd(tools[i].cmd, text);
+    return GE_OK;
+}
+
+static const FindType records = { "grf", find_grf_line, show_record };
+
 /* Goes to the hit in the document that was just opened. In a file that is
  * converted on opening the paragraphs are not those counted here, so there
  * it is the first occurrence of the text. */
@@ -589,7 +615,12 @@ static int begin(Find **out, const FindQuery *q)
     }
     roots[0] = dir[0];
     roots[1] = dir[1];
-    return rc == GE_OK ? find_begin(out, q, roots, n) : rc;
+    if (rc != GE_OK)
+        return rc;
+    /* The search reads the files, and one saved just now may not be complete.
+     * If the user does not want to wait, it finds what was there before. */
+    (void)doc_finish_all();
+    return find_begin(out, q, roots, n);
 }
 
 static int start(const FindQuery *q)
@@ -600,6 +631,7 @@ static int start(const FindQuery *q)
     int i, rc;
 
     /* The modules teach the search their files when they are initialised. */
+    (void)find_type_add(&records);
     for (i = 0; gus_modules[i]->name != NULL; i++)
         if (app_module_creates(gus_modules[i]))
             app_module_use(gus_modules[i]);

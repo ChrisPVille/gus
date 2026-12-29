@@ -4,6 +4,17 @@
 #include "gtest.h"
 #include "t_cal.h"
 
+/* A stored screen. The views fill in slices; where text has come and gone on
+ * the way, a blank may be left bold, which nobody sees. So the screen is sent
+ * anew, from what the program thinks is on it. */
+static void gold(const char *name)
+{
+    tui_update();
+    scr_invalidate();
+    scr_flush();
+    dt_gold(name);
+}
+
 static void test_views(void)
 {
     static const Step left[] = { { 0, "\033[D", 0 } };
@@ -15,7 +26,7 @@ static void test_views(void)
     ca_book("v.grf");
     ca_tty("v.grf");
     CHECK_EQ(cl_wins->view, CL_MONTH);
-    dt_gold("cal_month_vt100");
+    gold("cal_month_vt100");
     dt_start();
     RUN(left);
     dt_bytes("a day to the left in the month", 60);
@@ -24,41 +35,41 @@ static void test_views(void)
     RUN(day);
     ca_drain();
     CHECK_EQ(cl_wins->view, CL_DAY);
-    dt_gold("cal_day_vt100");
+    gold("cal_day_vt100");
     dt_start();
     RUN(down);
     dt_bytes("a row down in the day", 60);
     RUN(week);
     ca_drain();
-    dt_gold("cal_week_vt100");
+    gold("cal_week_vt100");
     dt_start();
     RUN(down);
     dt_bytes("an event down in the week", 60);
     RUN(agenda);
     ca_drain();
-    dt_gold("cal_agenda_vt100");
+    gold("cal_agenda_vt100");
     CHECK(vterm_matches_screen(&tt_vt));
     ca_end();
 }
 
 static void gold_event(void)
 {
-    dt_gold("cal_event_vt100");
+    gold("cal_event_vt100");
 }
 
 static void gold_repeat(void)
 {
-    dt_gold("cal_repeat_vt100");
+    gold("cal_repeat_vt100");
 }
 
 static void gold_find(void)
 {
-    dt_gold("cal_find_vt100");
+    gold("cal_find_vt100");
 }
 
 static void gold_cals(void)
 {
-    dt_gold("cal_cals_vt100");
+    gold("cal_cals_vt100");
 }
 
 static void test_dialogs(void)

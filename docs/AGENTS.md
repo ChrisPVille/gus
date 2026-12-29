@@ -38,8 +38,19 @@ implement them.
   tests (`make B=... build/<yourname>/host/tests/t_xxx`, or temporarily work
   with `TESTS=`-style direct invocations) and mention it in your report.
 - One test: `make B=build/<you> build/<you>/host/tests/t_foo &&
-  (mkdir -p /tmp/x && cd /tmp/x && $OLDPWD/build/<you>/host/tests/t_foo)`.
-  Tests run in a scratch current directory and may create files there.
+  tools/rig/hostrun.sh build/<you>/host t_foo`. Tests run in a scratch
+  current directory (`build/<you>/host/run/t_foo`) and may create files there.
+- **Never run a test or a benchmark of the host build directly**: it would
+  read and write the settings and documents of the user whose machine this is
+  (`~/.gus`, `~/gus`). Run manual trials through the wrapper, which sets HOME,
+  TMPDIR and GUSLIB to directories below the build directory:
+  `tools/rig/hostrun.sh --try build/<you>/host gus plan --import ics < x.ics`.
+  `build/<you>/host/gus` is a wrapper, too (`tools/rig/gus.sh`): unless HOME is
+  below the build directory or /tmp it takes `build/<you>/host/home`. The
+  program itself, `host/bin/gus`, goes by HOME as an installed one does; only a
+  debugger needs it.
+  All rigs (hostrun, smoke, gate-g1, test-print) do the same; a new one has to.
+  Do not look into the real `~/.gus` and `~/gus`, either.
 - Test programs use `tests/unit/gtest.h`; one program per `t_*.c` file,
   picked up automatically. A test must pass on all three targets: keep heap
   use under ~200 KB (DOS has ~500 KB free in total) and CPU time modest (the

@@ -43,6 +43,7 @@
 #define TXA_NOTE 0x0200     /* footnote text, anchored where it stands */
 #define TXA_FIELD 0x0400    /* a field code such as "page", "date" */
 #define TXA_RAW 0x0800      /* unknown inline mark kept verbatim (FF-3) */
+#define TXA_SUG (TXA_SUG_INS | TXA_SUG_DEL)
 #define TXA_CHARMASK 0x0FFF
 
 /* ---- paragraph attributes (on '\n' only) ---- */
@@ -53,6 +54,10 @@
 #define TXP_ALIGN_RIGHT 0x0300
 #define TXP_BREAK 0x0400    /* page break before this paragraph */
 #define TXP_KEEP 0x0800     /* keep with next */
+#define TXP_SUG_INS 0x1000  /* the mark itself is a suggested insertion, */
+#define TXP_SUG_DEL 0x2000  /* or deletion (WR-14) */
+#define TXP_SUG (TXP_SUG_INS | TXP_SUG_DEL)
+#define TXP_MASK 0x0FFF     /* all but these two */
 
 /* Built-in style ids. Further styles get ids from TXS_USER upward in the
  * order they are first met; their names are in the document's style table. */
@@ -210,6 +215,8 @@ u16 tx_op_prop(u8 *buf, u16 cap, const char *key, const char *value);
 u16 tx_op_add_retain(u8 *buf, u16 len, u16 cap, u32 n);
 u16 tx_op_add_insert(u8 *buf, u16 len, u16 cap, const u8 *text, u16 n, u16 attr);
 u16 tx_op_add_delete(u8 *buf, u16 len, u16 cap, u32 n);
+u16 tx_op_add_attr(u8 *buf, u16 len, u16 cap, u32 n, u16 mask, u16 value);
+u16 tx_op_add_pattr(u8 *buf, u16 len, u16 cap, u32 n, u16 mask, u16 value);
 
 /* Checks that op is well formed and fits a text of length len (when len is
  * not 0): GE_OK, GE_FORMAT or GE_RANGE. */
@@ -232,6 +239,13 @@ u32 tx_op_map(const u8 *op, u16 n, u32 pos, int after);
 /* The first and one-past-last position the operation changes in the text
  * after it (for repainting): returns 0 if it changes only properties. */
 int tx_op_extent(const u8 *op, u16 n, u32 *from, u32 *to);
+/* Which kinds of components it has: the sum of 1 << TXO_* without the
+ * full-form bit, retains left out. */
+u16 tx_op_kinds(const u8 *op, u16 n);
+/* Goes through the ranges of comments and suggestions that a full operation
+ * sets or that those it changes had, as positions after it. *i is 0 for the
+ * first call; 0: no more. */
+int tx_op_ranges(const u8 *op, u16 n, u16 *i, u32 *from, u32 *to);
 /* Net change in length (insertions minus deletions). */
 i32 tx_op_delta(const u8 *op, u16 n);
 /* Makes op1 (*n bytes, room for cap) one operation with the effect of the full
@@ -287,7 +301,7 @@ const char *tx_prop_value(const TxDoc *d, int i);
 typedef struct TxComment {
     u16 id;
     u16 parent;                 /* 0: not a reply */
-    u8 flags;                   /* TXC_* */
+    u8 flags;                   /* TXC_*; suggestions are in this table, too */
     u32 time;                   /* os_time() */
     u32 from, to;               /* characters from .. to-1; of a reply those
                                  * of its parent */
@@ -297,12 +311,16 @@ typedef struct TxComment {
 int tx_cmt_count(const TxDoc *d);
 /* Comment number i in the order of their ids; GE_NOTFOUND. */
 int tx_cmt_get(const TxDoc *d, int i, TxComment *out);
-/* Range of comment number i, quickly: 0 if it is a reply or resolved. */
+/* Range of comment number i, quickly: 0 if it is a reply or resolved, or no
+ * comment but a suggestion. */
 int tx_cmt_range(const TxDoc *d, int i, u32 *from, u32 *to);
 /* The same for those only that touch [from, to), quickly if it is asked for
  * places near each other: *i is 0 for the first call; returns the comment or
  * -1 after the last. */
 int tx_cmt_near(const TxDoc *d, u32 from, u32 to, int *i, u32 *a, u32 *b);
+/* Finds where the nearest open comment or suggestion begins behind pos, or
+ * before it. A replacement is one. Returns 0 if there is none. */
+int tx_cmt_next(const TxDoc *d, u32 pos, int back, u32 *at);
 /* Index of comment id, or -1. */
 int tx_cmt_find(const TxDoc *d, u16 id);
 /* A number no comment has. */
@@ -310,6 +328,104 @@ u16 tx_cmt_new_id(const TxDoc *d);
 /* Operation that adds comment c->id or puts c in its place; with
  * c->text NULL, that removes it (its replies are not touched). */
 u16 tx_op_cmt(u8 *buf, u16 cap, const TxComment *c);
+/* The same as a further component of an operation, behind its changes of the
+ * text, and one that only sets the range of comment id. */
+u16 tx_op_add_cmt(u8 *buf, u16 len, u16 cap, const TxComment *c);
+u16 tx_op_add_anchor(u8 *buf, u16 len, u16 cap, u16 id, u32 from, u32 to);
+
+/* ---- suggestions (WR-14) ----
+ * A suggestion is a record in the same table as the comments, told from them
+ * by its flag TXC_INS, TXC_DEL or TXC_FMT; it has a number, author, time and
+ * range like them, and comments can answer it (their parent is its number).
+ * The characters it is about have TXA_SUG_INS or TXA_SUG_DEL (paragraph marks
+ * TXP_SUG_*): text whose deletion is suggested stays in the document. A
+ * character with such an attribute belongs to the shortest range around it of
+ * a suggestion of that kind; one without it, in the range, to none: it was put
+ * in there directly.
+ *   parent   the suggestion this one goes with, 0: none. A replacement is a
+ *            deletion and an insertion that names it.
+ *   text     of TXC_FMT, what takes the change back: for characters the
+ *            attributes to clear and set, "-b+i", named as in a .gw file; for
+ *            paragraph marks "@", their style if it changed, and after a colon
+ *            flags as in a .gw file, "-" in front of one to clear and "n" for
+ *            no alignment: "@h1:c,-pb". Else "".
+ * Text inserted with TXA_SUG_INS at the end of a TXC_INS range joins it (all
+ * that end there); other text does not. A suggestion whose range has become
+ * empty is void: it counts for nothing, is not written to a file, and undo can
+ * bring it back.
+ * The functions are in txsug.c. Those that change something do so through
+ * `emit`, as bare operations, like tx_morph. */
+#define TXC_INS 0x10
+#define TXC_DEL 0x20
+#define TXC_FMT 0x40
+#define TXC_SUG (TXC_INS | TXC_DEL | TXC_FMT)
+#define TXC_JOIN_SECS 900UL     /* what one author adds next to a suggestion
+                                 * of his joins it within this time */
+
+/* Suggestions in the table, void ones included: 0 is certain. Quick. */
+int tx_sug_count(const TxDoc *d);
+/* As tx_cmt_near, which leaves them out, for suggestions not void. */
+int tx_sug_near(const TxDoc *d, u32 from, u32 to, int *i, u32 *a, u32 *b);
+/* Index of the suggestion of this kind (TXC_*) the character at pos belongs
+ * to if it has the attribute for it, or whose range is the shortest around
+ * it; -1: none. */
+int tx_sug_at(const TxDoc *d, u32 pos, u8 kind);
+
+/* Whoever suggests, and where the operations go. */
+typedef struct TxSug {
+    TxDoc *d;
+    int (*emit)(void *ctx, const u8 *op, u16 n);
+    void *ctx;
+    const char *author;
+    u32 time;
+    u16 link;                   /* parent of what is made next, 0: none */
+    u16 made;                   /* number of the last one made or extended */
+} TxSug;
+
+/* Completes an operation of len bytes in buf that inserts, at pos alone, n
+ * characters with TXA_SUG_INS (marks: TXP_SUG_INS), so that they become a
+ * suggestion of s->author: a new one, or part of one of his. Needs 100 bytes
+ * of room. Returns the new length, or 0: no room, or TXC_MAX is reached. */
+u16 tx_sug_claim(TxSug *s, u8 *buf, u16 len, u16 cap, u32 pos, u32 n);
+/* Suggests to delete from .. to-1; what the author himself has only suggested
+ * to insert goes at once. *end: where the characters that stay end. */
+int tx_sug_delete(TxSug *s, u32 from, u32 to, u32 *end);
+/* Suggests what tx_set_attr or, on_marks, tx_set_pattr would do. */
+int tx_sug_format(TxSug *s, u32 from, u32 to, u16 mask, u16 value,
+                  int on_marks);
+/* Accepts or rejects suggestion id (s->author and time are not used), and what
+ * goes with it if `linked`; comments that answer it go. */
+int tx_sug_settle(TxSug *s, u16 id, int accept, int linked);
+/* Which suggestions are meant: those of an author (NULL: of everyone) that
+ * from .. to-1 touches. */
+typedef struct TxSugSel {
+    const char *author;
+    u32 from, to;
+} TxSugSel;
+/* The same, much faster, for the next few of them at or behind *pos, which
+ * moves on. *count: how many, a replacement being one. GE_NOTFOUND: there are
+ * no more. It leaves out what is long or tangled, and formats to reject:
+ * tx_sug_settle has to do those afterwards. */
+int tx_sug_settle_some(TxSug *s, const TxSugSel *sel, int accept, u32 *pos,
+                       u16 *count);
+/* Makes suggestions of characters that have such an attribute and belong to
+ * none. For a model that is not yet a document. */
+int tx_sug_adopt(TxDoc *d, const char *author, u32 time);
+
+/* A document as it looks: with the suggestions, as if all of them were
+ * accepted, or as if there were none. */
+#define TXV_SHOWN 0
+#define TXV_ACCEPTED 1
+#define TXV_ORIGINAL 2
+/* Turns d, a copy of the text of `from` that is not open, into that. */
+int tx_sug_view(TxDoc *d, const TxDoc *from, int view);
+/* Spells them out in such a copy, for formats that have no place for them:
+ * the texts go in front of and behind each inserted and each deleted run. */
+int tx_sug_spell(TxDoc *d, const char *const mark[4]);
+/* Text and paragraph attributes of a TXC_FMT suggestion's text: 1, *marks set
+ * if it is about paragraph marks; 0 if it says nothing. d may get a style. */
+int tx_sug_format_of(TxDoc *d, const char *text, u16 *mask, u16 *value,
+                     int *marks);
 
 /* ---- the native .gw format (see docs/formats/gw.md) ---- */
 /* Reads a document. GE_VERSION for an unknown major version, GE_FORMAT if
@@ -324,6 +440,16 @@ int tx_gw_save(const TxDoc *d, IoWr *w, int crlf);
  * is "%gus <kind> 1" (Show: "show"). */
 int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind);
 int tx_gw_save_as(const TxDoc *d, IoWr *w, int crlf, const char *kind);
+/* The same in steps of about `bytes` bytes (whole paragraphs), with other work
+ * between them, as DocSteps has it: d must have the same content at each.
+ * GE_BUSY: there is more. The caller flushes the stream. */
+typedef struct TxGwStep {
+    u32 pos;            /* zeros but for crlf at first: this comes next, */
+    i16 cmt;            /* or this comment, from 1; 0: the text */
+    u8 started, crlf;
+} TxGwStep;
+int tx_gw_step(const TxDoc *d, TxGwStep *s, IoWr *w, u16 bytes,
+               const char *kind);
 
 /* ---- plain text and Markdown (WR-8) ---- */
 /* Plain text: each line is a paragraph; with reflow != 0 consecutive
@@ -398,6 +524,9 @@ typedef struct TxHunk {
  * mark. They are few, not always the fewest: a text in which very much has
  * changed gives longer ones. */
 int tx_diff(const TxStore *a, const TxStore *b, TxHunk **out, u16 *n);
+/* What the comparison calls while it goes on, also that in the functions
+ * below, before they change anything; NULL: nothing. Nonzero: GE_CANCEL. */
+void tx_diff_progress(int (*fn)(u16 permille));
 /* Puts what `b` has and `d` does not into d as suggested insertions, and marks
  * what only d has as suggested deletions. *n: how many differences there
  * are. For a model that is only looked at. */

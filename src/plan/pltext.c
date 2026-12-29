@@ -10,77 +10,6 @@
 
 /* ================= fields ================= */
 
-void pl_map(PlMap *m, const RecSet *s)
-{
-    const char *p = tui_str(STR_PL_SCHEMA);
-    char name[REC_NAME_MAX];
-    int i, f;
-    u16 n;
-
-    for (i = 0; i < PF_COUNT; i++) {
-        p = gus_strstr(p, "%field ", 0);
-        if (p == NULL)
-            return;
-        p += 7;
-        for (n = 0; p[n] != ' ' && n < sizeof name - 1; n++)
-            name[n] = p[n];
-        name[n] = 0;
-        f = rec_field(s, name);         /* merged at opening: it is there */
-        m->f[i] = (u8)GUS_MAX(f, 0);
-    }
-}
-
-static i32 number(const RecSet *s, const PlMap *m, RecNo no, int f, i32 none)
-{
-    i32 v;
-
-    return rec_get_num(s, no, m->f[f], &v) ? v : none;
-}
-
-/* The place of a word in a field of the schema's own choices. Comparing the few
- * words takes half as long as reading the list of them. */
-static int word_of(const RecSet *s, const PlMap *m, RecNo no, int f,
-                   const char *const *words, int none)
-{
-    char buf[10];
-    int i;
-
-    if (rec_get(s, no, m->f[f], buf, sizeof buf) == 0)
-        return none;
-    for (i = 0; words[i] != NULL; i++)
-        if (strcmp(buf, words[i]) == 0)
-            return i;
-    return (int)number(s, m, no, f, none);      /* typed by hand: "Done" */
-}
-
-int pl_status(const RecSet *s, const PlMap *m, RecNo no)
-{
-    static const char *const words[] = {
-        "todo", "doing", "waiting", "done", NULL
-    };
-
-    return word_of(s, m, no, PF_STATUS, words, PL_TODO);
-}
-
-int pl_prio(const RecSet *s, const PlMap *m, RecNo no)
-{
-    static const char *const words[] = { "high", "normal", "low", NULL };
-
-    return word_of(s, m, no, PF_PRIO, words, PL_NORMAL);
-}
-
-int pl_level(const RecSet *s, const PlMap *m, RecNo no)
-{
-    i32 v = number(s, m, no, PF_LEVEL, 0);
-
-    return (int)(v < 0 ? 0 : GUS_MIN(v, 99));
-}
-
-i32 pl_date(const RecSet *s, const PlMap *m, RecNo no, int f)
-{
-    return number(s, m, no, f, PLAN_NO_DATE);
-}
-
 i32 pl_pos(const RecSet *s, const PlMap *m, RecNo no)
 {
     char buf[12];
@@ -241,7 +170,8 @@ typedef struct Pane {
     int x, y, width, end, y0, y1;
 } Pane;
 
-/* A text of any length behind a label. */
+/* A text of any length behind a label. Those who read a field for it do not if
+ * its line is below those that are painted. */
 static void put(Pane *p, const char *label, const char *text)
 {
     const char *next;
@@ -272,6 +202,8 @@ static void put_field(Pane *p, int f)
 {
     char buf[PL_TITLE];
 
+    if (p->y >= p->y1)
+        return;
     if (rec_get(p->s, p->no, p->m->f[f], buf, sizeof buf) > 0)
         put(p, label_of(p, f), buf);
 }
@@ -282,6 +214,8 @@ static void put_due(Pane *p, i32 today)
     char buf[60], day[12];
     i32 due = pl_date(p->s, p->m, p->no, PF_DUE), n = due - today;
 
+    if (p->y >= p->y1)
+        return;
     if (due == PLAN_NO_DATE)
         return;
     rec_num_text(REC_T_DATE, "", due, day, sizeof day);
@@ -298,6 +232,8 @@ static void put_repeat(Pane *p)
     char buf[80], part[24];
     i32 v;
 
+    if (p->y >= p->y1)
+        return;
     if (rec_get(p->s, p->no, p->m->f[PF_REPEAT], buf, sizeof buf) == 0)
         return;
     if (rec_get_num(p->s, p->no, p->m->f[PF_EVERY], &v) && v > 1) {
@@ -319,6 +255,8 @@ static void put_after(Pane *p)
     int i;
     RecNo no;
 
+    if (p->y >= p->y1)
+        return;
     rec_get(p->s, p->no, p->m->f[PF_AFTER], list, sizeof list);
     for (i = 0; (id = pl_after(list, i)) != 0; i++) {
         no = pl_find(p->s, id);
@@ -336,6 +274,8 @@ static void put_time(Pane *p, char *text)
     char buf[60];
     i32 all;
 
+    if (p->y >= p->y1)
+        return;
     buf[0] = 0;
     rec_get(p->s, p->no, p->m->f[PF_LOG], text, REC_TEXT_MAX + 1);
     all = pl_log_total(text);
@@ -380,10 +320,11 @@ void pl_details(TuiWin *w, const RecSet *s, const PlMap *m, RecNo no,
         put_field(&p, PF_DONE);
         put_time(&p, text);
         put_field(&p, PF_SOURCE);
-        if (rec_get(s, no, m->f[PF_NOTE], text, REC_TEXT_MAX + 1) > 0)
+        if (p.y < p.y1 &&
+            rec_get(s, no, m->f[PF_NOTE], text, REC_TEXT_MAX + 1) > 0)
             put(&p, label_of(&p, PF_NOTE), text);
         mem_pfree(text);
     }
-    if (p.y < p.end)
+    if (p.y < GUS_MIN(p.end, p.y1))
         tw_fill(w, x, p.y, width, p.end - p.y, ' ', tui_attr(TR_TEXT));
 }

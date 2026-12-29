@@ -12,5 +12,5 @@ option area=64k
 # names are in the class HOTCODE and stay resident.
 overlay CODE
 # The overlay table and the vectors share a 64 KB frame with the last packed
-# segment of code: leave them room.
-option packcode=48k
+# segment of code: 1,700 vectors take 20 KB, so 32 KB for the code.
+option packcode=32k

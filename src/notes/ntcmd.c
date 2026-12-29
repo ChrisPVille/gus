@@ -1,5 +1,6 @@
 /* ntcmd.c -- the commands of the window. */
 #include "nt_int.h"
+#include "wr_int.h"             /* wr_me */
 #include "gusdesk.h"
 #include "gusres.h"
 #include <string.h>
@@ -385,6 +386,20 @@ static int list_command(Notes *n, u16 cmd)
 
 /* ================= dispatch ================= */
 
+/* Goes on in all notes until it is switched off. */
+static int toggle_suggest(Notes *n)
+{
+    char me[TXC_AUTHOR_MAX + 1];
+
+    n->suggest = (u8)!n->suggest;
+    wr_me(me, sizeof me);
+    if (n->v != NULL)
+        ed_set_suggest(n->v, n->suggest ? me : NULL);
+    n->due = 1;
+    tui_status_msg(tui_str(n->suggest ? STR_WR_SUG_ON : STR_WR_SUG_OFF));
+    return GE_OK;
+}
+
 static int own_command(Notes *n, u16 cmd, const TuiArg *arg)
 {
     int rc;
@@ -461,6 +476,13 @@ static int own_command(Notes *n, u16 cmd, const TuiArg *arg)
         return find_again(n, 1);
     case CMD_EDIT_GOTO:
         return go_para(n, arg->str);
+    case CMD_SUG_MODE:
+        return toggle_suggest(n);
+    case CMD_NOTE_NEXT:
+    case CMD_NOTE_PREV:
+        if (n->focus != NT_EDIT || n->doc == NULL)
+            return GE_UNSUPPORTED;
+        return ed_review_step(n->v, cmd == CMD_NOTE_PREV);
     }
     return GE_UNSUPPORTED;
 }
@@ -512,6 +534,13 @@ u8 nt_cmd_state(Notes *n, u16 cmd)
     case CMD_NOTES_PIN:
         on = note;
         check = nt_flags(&n->book, n->sel, NULL) == NTF_PIN;
+        break;
+    case CMD_SUG_MODE:
+        check = n->suggest;
+        break;
+    case CMD_NOTE_NEXT:
+    case CMD_NOTE_PREV:
+        on = n->focus == NT_EDIT;
         break;
     case CMD_NOTES_SORT:
         check = n->book.sort == NT_BY_TITLE;

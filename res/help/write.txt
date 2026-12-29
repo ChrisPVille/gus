@@ -9,6 +9,7 @@ Write is the word processor. Type, and press Enter only at the end of a paragrap
   [[write.page|Page setup]]
   [[write.preview|Preview]]
   [[write.comments|Comments]]
+  [[write.suggest|Suggesting changes]]
   [[write.versions|Versions]]
   [[write.print|Printing]]
   [[write.export|Export]]
@@ -17,7 +18,7 @@ Write is the word processor. Type, and press Enter only at the end of a paragrap
 
 THE STATUS LINE
 
-At the right it shows page, paragraph, line within the paragraph, column and style, then INS or OVR (typing inserts or overtypes) or RO (the document can only be read). A star means that there are changes you have not saved. The page is known some seconds after you stop typing.
+At the right it shows page, paragraph, line within the paragraph, column and style, then INS or OVR (typing inserts or overtypes) or RO (the document can only be read). SUG means that what you change is only [[write.suggest|suggested]]. A star means that there are changes you have not saved. A plus means that all is saved and only the file is still being written, see [[write.files|Files]]. The page is known some seconds after you stop typing.
 
 SEVERAL WINDOWS
 
@@ -47,6 +48,8 @@ New Window in the Window menu shows the same document once more, for instance to
   Alt+8               Esc 8         choose a [[write.styles|style]]
   Ctrl+E, Ctrl+R      the same      centre, align right
   Alt+M, Alt+]        Esc M, Esc ]  [[write.comments|comment]], next comment
+  Alt+#               Esc #         [[write.suggest|suggest]] changes, or not
+  Alt+"               Esc "         accept a suggestion
   Alt+Enter           Esc Enter     start a page here
   Home, End           Esc ( )       ends of the line
   PgUp, PgDn          Esc Up, Down  one screen
@@ -114,7 +117,28 @@ List shows all comments in the order of the text, answers below what they answer
              more takes this back
   Delete     removes it with its answers
 
-Next and Previous (Alt+], Esc ]) go from comment to comment. Undo works for comments too.
+Next and Previous (Alt+], Esc ]) go from comment to comment, and to [[write.suggest|suggestions]], which are in the list as well. Undo works for comments too.
+
+@topic write.suggest Suggesting Changes
+With Suggest Changes, under Suggestions in the Tools menu (Alt+#, Esc # on a VT100), the document stays what it is and your changes are added as suggestions. Others can then see what you would change, and accept or reject it. The status line shows SUG. The same command ends it.
+
+What you type is underlined. What you delete stays, marked as deleted. A bar at the right edge shows lines with suggestions. A new format is shown as it would be. What you change in your own suggestion just changes it.
+
+ACCEPT AND REJECT
+
+  Accept (Alt+", Esc ")   the suggestion at the cursor, or all that
+                          the selection touches
+  Reject                  the same: the text becomes what it was
+  Accept All, Reject All  those of one author, or of everyone
+
+Alt+] (Esc ]) goes to the next one. List, under Comments in the Tools menu, shows comments and suggestions together with their authors; Accept and Reject are there too, and Reply answers a suggestion. New text in place of old is one suggestion. Undo takes back each of these steps.
+
+THREE VIEWS
+
+As Accepted in the View menu shows the document in another window as if everything were accepted, Original as it was without the suggestions. These windows can only be read. Printing and export ask which of the three you want.
+
+Your name is in the [[settings|settings]].
+
 
 @topic write.versions Versions
 Each time you save changes, the document as it is then stays available as a version. Versions in the File menu lists them, the newest first, with who saved it and how many changes were made. Save New saves the document and gives the version a comment, so that you find it again.
@@ -123,7 +147,8 @@ Each time you save changes, the document as it is then stays available as a vers
              read, but Save As makes a document of it
   Compare    shows the version with all changes since: what is new is
              underlined, what is gone is struck through. Alt+] (Esc ])
-             goes to the next change
+             goes to the next change. The changes are suggestions there:
+             save it as a document to accept or reject them
   Restore    makes the document what it was. One Undo takes it back
 
 Versions are kept in the hidden file beside the document, which is not needed to open it. When that file grows beyond the size you give under Keep on disk, the oldest versions are removed as you close the document. 0 keeps none. If another program changes the document, or it is copied without the hidden file, its history begins anew.
@@ -157,6 +182,8 @@ Printer is the name of a print queue, or on DOS of a device such as LPT1. If it 
 
 PostScript is for laser printers and sets the text in its real fonts. PCL is for printers of the LaserJet family (LaserJet 4 and later) and uses the fonts in the printer. Plain text is for line printers and works with every printer.
 
+If the document has [[write.suggest|suggestions]], choose how to print it: with the suggestions marked and a bar beside them, as if they were accepted, or as it was.
+
 Printing goes on in the background while you write; it prints the document as it was when you started. The status line shows the page. Cancel Printing in the Tools menu stops it.
 
 @topic write.export Export
@@ -170,6 +197,8 @@ Writes the document to a file for others; your document stays as it is.
   Plain text          only the text; lines are broken at the width
                       you give, or not at all with 0
 
+A document with [[write.suggest|suggestions]] is written as you choose: with them, as if they were accepted, or as it was. In plain text and Markdown {++this++} is then new and {--this--} is to go.
+
 @topic write.files Files of Write
 Documents are saved as .gw files, which are readable text. New documents get a name when you save them first.
 
@@ -180,6 +209,8 @@ Import makes a new document from plain text or Markdown; opening such a file doe
 SAFETY
 
 Everything you do is noted in a journal beside the file within seconds. If the machine fails, open the document again: your changes are restored, and the star in the status line shows that they are not saved in the file yet.
+
+Saving takes a moment only: then your work is safe on the disk, in the journal. The file itself is written while you pause, and as long as that lasts the status line shows a plus instead of the star. You can go on working or close the document; closing completes the file. Until the plus is gone other programs that read the file find what it held before; GUS itself, also without a screen, always reads what was saved last. If the file cannot be written, for example because the disk is full, GUS says so and tries again every minute.
 
 ONE WRITER AT A TIME
 
@@ -197,6 +228,7 @@ Formats to read are gw, txt and md; to write also ps, pdf, pcl and text, pages f
   --style SHEET    another style sheet
   --reflow         txt: an empty line ends a paragraph, not every line
   --width N        txt: break lines at N characters
+  --suggestions X  shown, accepted or original
   --date TEXT      print this as the date, not today's
   --copies N       ps and pcl: the printer makes N copies
 

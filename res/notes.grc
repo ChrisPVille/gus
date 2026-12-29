@@ -116,6 +116,7 @@ string STR_NT_HINT_EDIT "~%s~ List  ~%s~ Follow link  ~%s~ Outline  ~%s~ Tags"
 string STR_NT_HINT_OUT "~%s~ Edit  ~%s~ Text  ~%s~ Raise  ~%s~ Lower"
 
 # ---- strings: notes ----
+string STR_NT_SUG_MOVE "Text with suggestions cannot be moved: accept or reject them first"
 string STR_NT_NO_NOTE "There is no note here"
 string STR_NT_CANNOT_SHOW "The note cannot be shown: %s"
 string STR_NT_MINE "You have \"%s\" open in another window or session.\nHere it can only be read."
@@ -205,6 +206,14 @@ menu MENU_NOTES
     separator
     item "&Follow Link" notes.follow
     item "&Linked From..." notes.links
+    separator
+    item "S&uggest Changes" sug.mode
+    item "&Accept Suggestion" sug.accept
+    item "Re&ject Suggestion" sug.reject
+    item "Acc&ept All..." sug.acceptall
+    item "Reje&ct All..." sug.rejectall
+    item "Ne&xt Suggestion" note.next
+    item "Pre&vious Suggestion" note.prev
   end
   popup "&View"
     item "List or &Text" notes.other

@@ -189,8 +189,6 @@ string STR_PL_MOVED_BUT "Tasks moved: %u. %u depend on each other in a circle an
 string STR_PL_CANNOT_MOVE "schedule the tasks"
 string STR_PL_REMIND "Reminder: %s"
 string STR_PL_REMIND_DUE "Reminder: %s, due %s"
-string STR_PL_HOME_LATE "%s  %s (late)"
-string STR_PL_HOME_ROW "%s  %s"
 
 # ---- strings: import and export ----
 string STR_PL_IMPORT "Import Tasks"

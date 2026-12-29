@@ -28,6 +28,7 @@ command show.up "Slide Up" "Move the slide before the previous one"
 command show.down "Slide Down" "Move the slide behind the next one"
 command show.layout "Layout..." "Choose how the slide is laid out" arg
 command show.notes "Speaker Notes" "Go to the notes of the slide, or begin some"
+command show.refresh "Refresh Links" "Read the files again that charts of the slides come from"
 command show.setup "Deck Setup..." "Title, theme and style sheet of the deck, and how slides appear"
 command show.template "New from Template..." "Make a new deck like a template" arg
 command show.follow "Presenter View" "Show notes, next slide and time of the presentation on this terminal"
@@ -81,6 +82,7 @@ end
 
 # ---- strings ----
 string STR_SH_LAYOUTS "Bullets\nTitle\nTwo columns\nTable\nChart\nQuotation\nCode"
+string STR_SH_NO_SUGGEST "Changes of a deck cannot be suggested"
 string STR_SH_INFO "Slide%4u/%-4u %-11s %s%c"
 string STR_SH_NEW "a new deck"
 string STR_SH_OPEN "Open"
@@ -144,6 +146,7 @@ menu MENU_SHOW
     item "&Export..." file.export
     separator
     item "&Deck Setup..." show.setup
+    item "Re&fresh Links" show.refresh
     item "Page Set&up..." file.pagesetup
     item "&Print..." file.print
     item "E&xit" app.quit

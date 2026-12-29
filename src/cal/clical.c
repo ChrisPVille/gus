@@ -15,6 +15,9 @@
 #define TEXT_CUT 120            /* titles and places, as the dialog has them */
 #define ZONES 6
 #define CHANGES 8               /* of a zone */
+#define HASHES 2048U
+#define NEXT_BITS 9             /* numbers in a block of Ical.next */
+#define NEXT (1U << NEXT_BITS)
 
 typedef struct Change {         /* from when on a zone has an offset */
     i32 day;
@@ -39,7 +42,10 @@ typedef struct Ical {
     IoRd *r;
     ClImport *res;
     RecDraft *draft;
-    char *line;                 /* LINE_BYTES: a line put together */
+    RecBulk *bulk;              /* the events added last */
+    u32 began;                  /* ClCal.changes at first */
+    char *room;                 /* LINE_BYTES: a line put together */
+    char *line;                 /* there, or in the buffer of the file */
     char *params, *value;       /* in it */
     char *val;                  /* VALUE + 1: a value, decoded */
     char *note;                 /* the same: the notes so far */
@@ -48,13 +54,20 @@ typedef struct Ical {
     int nzones;
     /* Records by a hash of their UID: the first number + 1 for each value, and
      * by number the next one + 1. */
-    u16 *hash, *next;
+    u16 *hash;
+    u16 *next[(REC_MAX + NEXT - 1) / NEXT];
     u8 known[(REC_MAX + 7) / 8];    /* it is among them */
     u16 top;                    /* they are below this one */
+    u8 waits[HASHES / 8];       /* hashes of those in bulk */
+    u16 nwaiting;
+    u32 first;                  /* id of the first one in bulk */
+    u8 parts;                   /* there are changed dates of a series */
     u8 cut;                     /* the line did not fit */
     /* the event being read */
     u8 odd, has_start, has_end, cancelled, moved;
     When start, end, instead;
+    u8 secret;
+    char title[TEXT_CUT + 1], place[TEXT_CUT + 1];
     char uid[120];
     char rule[200];
     i32 remind;
@@ -76,24 +89,65 @@ static i16 add_line(Ical *x, u16 n)
         if (ch == '\r' || ch == 0)
             continue;
         if (n < LINE_BYTES - 1)
-            x->line[n++] = (char)ch;
+            x->room[n++] = (char)ch;
         else
             x->cut = 1;
     }
-    x->line[n] = 0;
+    x->room[n] = 0;
     return (i16)n;
 }
 
-/* Reads a property with its continuation lines: the name stays in x->line,
- * params and value point behind it. Returns 0 at the end. */
-static int next_prop(Ical *x)
+/* The first line end in p .. end - 1, NULL if there is none: memchr() in half
+ * the time or less. */
+static char *line_end(char *p, char *end)
 {
-    i16 n, more;
-    int ch, quoted = 0;
-    char *s;
+#if UINT_MAX > 0xFFFFU
+    const u32 *w;
+    u32 x;
 
-    x->cut = 0;
-    n = add_line(x, 0);
+    for (; ((size_t)p & 3) != 0 && p < end; p++)
+        if (*p == '\n')
+            return p;
+    for (w = (const u32 *)(const void *)p; end - (const char *)w >= 4; w++) {
+        x = *w ^ 0x0A0A0A0AUL;
+        if (((x - 0x01010101UL) & 0x80808080UL & ~x) != 0)
+            break;
+    }
+    p += (const char *)w - p;
+#endif
+    return (char *)memchr(p, '\n', (size_t)(end - p));
+}
+
+/* Most lines are in the buffer of the file as a whole, and end there: they are
+ * not copied. 0: this one is not such. */
+static int line_at_once(Ical *x)
+{
+    IoRd *r = x->r;
+    char *p, *end;
+    u16 left = (u16)(r->len - r->pos);
+
+    if (r->buf == NULL || left < 2)
+        return 0;
+    p = (char *)r->buf + r->pos;
+    end = line_end(p, p + left - 1);
+    if (end == NULL || end[1] == ' ' || end[1] == '\t' ||
+        end - p >= (long)LINE_BYTES)
+        return 0;
+    r->pos = (u16)(r->pos + (end - p) + 1);
+    if (end > p && end[-1] == '\r')
+        end--;
+    *end = 0;
+    x->line = p;
+    x->params = x->value = end;
+    return 1;
+}
+
+/* The same with its continuation lines, into x->room. */
+static int line_in_parts(Ical *x)
+{
+    i16 n = add_line(x, 0), more;
+    int ch;
+
     if (n < 0)
         return 0;
     while ((ch = io_peek(x->r)) == ' ' || ch == '\t') {
@@ -103,26 +157,46 @@ static int next_prop(Ical *x)
             break;
         n = more;
     }
+    x->line = x->room;
     x->params = x->value = x->line + n;
-    for (s = x->line; *s; s++) {
-        if (*s == '"')
-            quoted = !quoted;
-        else if (*s == ';' && !quoted && *x->params == 0) {
-            *s = 0;
-            x->params = s + 1;
-        } else if (*s == ':' && !quoted) {
-            *s = 0;
-            x->value = s + 1;
-            break;
-        }
+    return 1;
+}
+
+/* Reads a property: the name stays in x->line, params and value point behind
+ * it. Returns 0 at the end. */
+static int next_prop(Ical *x)
+{
+    int quoted = 0;
+    char *s;
+
+    x->cut = 0;
+    if (!line_at_once(x) && !line_in_parts(x))
+        return 0;
+    for (s = x->line; *s && *s != ':' && *s != ';'; s++)
+        ;
+    if (*s == ';') {
+        *s++ = 0;
+        x->params = s;
+        for (; *s && (quoted || *s != ':'); s++)
+            quoted ^= *s == '"';
+    }
+    if (*s) {
+        *s = 0;
+        x->value = s + 1;
     }
     return 1;
 }
 
-static int is(const char *s, const char *name)
+/* Most differ in the first letter. */
+#define is(s, name) (((u8)(*(s) ^ *(name)) & 0xDF) == 0 && same(s, name))
+
+static int same(const char *s, const char *name)
 {
-    /* Most differ in the first letter. */
-    return ((u8)(*s ^ *name) & 0xDF) == 0 && gus_stricmp(s, name) == 0;
+    /* The names are letters and '-'. */
+    for (; *name; s++, name++)
+        if (((u8)(*s ^ *name) & 0xDF) != 0)
+            return 0;
+    return *s == 0;
 }
 
 /* Value of a parameter, without quotes. */
@@ -177,12 +251,18 @@ void cl_from_utf8(char *s)
     *q = 0;
 }
 
-/* The value as text, into x->val. */
+/* The value as text: where it is if nothing in it is special, or in
+ * x->val. */
 static const char *text_value(Ical *x)
 {
     const char *s = x->value;
     char *q = x->val, *end = q + VALUE;
 
+    for (; (u8)(*s - ' ') < 0x5F && *s != '\\'; s++)
+        ;
+    if (*s == 0 && s - x->value <= (long)VALUE)
+        return x->value;
+    s = x->value;
     for (; *s && q < end; s++) {
         if (*s == '\\' && s[1]) {
             s++;
@@ -277,10 +357,39 @@ static void to_local(When *w)
     w->min = (i16)min;
 }
 
+/* gus_date_read() for one after the other: many have the month of the one
+ * before. */
+static int read_date(const char *s, i32 *day)
+{
+    static char month[7];
+    static i32 base;            /* the day before its first */
+    u8 a, b;
+    int n;
+
+    if (*s == 0)
+        return 0;
+    if (memcmp(s, month, 6) == 0 && gus_isdigit((u8)s[6]) &&
+        gus_isdigit((u8)s[7])) {
+        a = (u8)((s[6] - '0') * 10 + s[7] - '0');
+        if (a >= 1 && a <= 28) {
+            *day = base + a;
+            return 8;
+        }
+    }
+    n = gus_date_read(s, day);
+    if (n == 8) {
+        a = (u8)(s[6] - '0');
+        b = (u8)(s[7] - '0');
+        memcpy(month, s, 6);
+        base = *day - a * 10 - b;
+    }
+    return n;
+}
+
 /* Reads 20261229 or 20261229T090000 with an optional Z. */
 static int read_when(const char *s, When *w, int *utc)
 {
-    int n = gus_date_read(s, &w->day);
+    int n = read_date(s, &w->day);
 
     *utc = 0;
     w->min = -1;
@@ -494,15 +603,12 @@ static int put(Ical *x, int f, const char *s)
 /* A line of an event. */
 static int take_prop(Ical *x)
 {
-    static const char *const ignored[] = {
-        "DTSTAMP", "CREATED", "LAST-MODIFIED", "SEQUENCE", "TRANSP",
-        "PRIORITY", "COMMENT", "CATEGORIES", "GEO", "RESOURCES", "RDATE"
-    };
     const char *name = x->line;
     char label[24];
-    u16 i;
 
-    if (is(name, "DTSTART")) {
+    if (is(name, "DTSTAMP")) {
+        return GE_OK;
+    } else if (is(name, "DTSTART")) {
         x->has_start = (u8)local_when(x, x->value, &x->start);
     } else if (is(name, "DTEND")) {
         x->has_end = (u8)local_when(x, x->value, &x->end);
@@ -522,19 +628,15 @@ static int take_prop(Ical *x)
     } else if (is(name, "UID")) {
         gus_strlcpy(x->uid, x->value, sizeof x->uid);
     } else if (is(name, "SUMMARY")) {
-        (void)text_value(x);
-        x->val[TEXT_CUT] = 0;
-        return put(x, CF_TITLE, x->val);
+        gus_strlcpy(x->title, text_value(x), sizeof x->title);
     } else if (is(name, "LOCATION")) {
-        (void)text_value(x);
-        x->val[TEXT_CUT] = 0;
-        return put(x, CF_PLACE, x->val);
+        gus_strlcpy(x->place, text_value(x), sizeof x->place);
     } else if (is(name, "DESCRIPTION")) {
         add_note(x, "", text_value(x));
     } else if (is(name, "URL")) {
         add_note(x, "URL", x->value);
     } else if (is(name, "CLASS")) {
-        return put(x, CF_PRIVATE, is(x->value, "PUBLIC") ? "" : "1");
+        x->secret = (u8)!is(x->value, "PUBLIC");
     } else if (is(name, "STATUS")) {
         x->cancelled = (u8)is(x->value, "CANCELLED");
     } else if (is(name, "ORGANIZER") || is(name, "ATTENDEE")) {
@@ -542,10 +644,9 @@ static int take_prop(Ical *x)
                                    ? STR_CL_ORGANIZER : STR_CL_ATTENDEE),
                     sizeof label);
         take_person(x, label);
+    } else if (is(name, "RDATE")) {
+        x->odd = 1;                     /* dates added one by one */
     }
-    for (i = 0; i < GUS_COUNT(ignored); i++)
-        if (is(name, ignored[i]) && i == GUS_COUNT(ignored) - 1)
-            x->odd = 1;                 /* dates added one by one */
     return GE_OK;
 }
 
@@ -607,38 +708,86 @@ static void event_times(const Ical *x, ClEvent *e)
 
 /* ================= events there are ================= */
 
-#define HASHES 512U
-
 static u16 uid_hash(const char *uid)
 {
     u16 h = 0;
 
     for (; *uid; uid++)
         h = (u16)((h << 5) - h + (u8)*uid);
-    return (u16)((h ^ h >> 9) & (HASHES - 1));
+    return (u16)((h ^ h >> 7) & (HASHES - 1));
 }
 
-/* Notes the UID of a record that was added. */
-static void uid_put(Ical *x, RecNo no)
+static u16 *next_of(const Ical *x, RecNo no)
 {
+    return &x->next[no >> NEXT_BITS][no & (NEXT - 1)];
+}
+
+/* Notes a record by its UID. */
+static int uid_put(Ical *x, RecNo no)
+{
+    u16 **block = &x->next[no >> NEXT_BITS];
     char uid[120];
     u16 *at, i;
+
+    if (*block == NULL)
+        *block = (u16 *)mem_pcalloc((u16)(NEXT * sizeof(u16)));
+    if (*block == NULL)
+        return GE_NOMEM;
 
     /* The number may be that of a record deleted since. */
     if (no < x->top && x->known[no >> 3] >> (no & 7) & 1)
         for (i = 0; i < HASHES; i++) {
             for (at = &x->hash[i]; *at != 0 && *at != no + 1U;
-                 at = &x->next[*at - 1])
+                 at = next_of(x, (RecNo)(*at - 1)))
                 ;
             if (*at != 0)
-                *at = x->next[no];
+                *at = *next_of(x, no);
         }
     cl_uid(x->c, no, uid, sizeof uid);
     at = &x->hash[uid_hash(uid)];
-    x->next[no] = *at;
+    *next_of(x, no) = *at;
     *at = (u16)(no + 1);
     x->known[no >> 3] |= (u8)(1 << (no & 7));
     x->top = (u16)GUS_MAX(x->top, no + 1U);
+    return GE_OK;
+}
+
+/* The events in x->bulk become records. */
+static int flush(Ical *x)
+{
+    int rc = rec_bulk_flush(x->bulk);
+    u16 i;
+
+    for (i = 0; i < x->nwaiting && rc == GE_OK; i++)
+        rc = uid_put(x, rec_find(x->c->set, x->first + i));
+    memset(x->waits, 0, sizeof x->waits);
+    x->nwaiting = 0;
+    return rc;
+}
+
+/* The first change is a new undo step. */
+static int joined(const Ical *x)
+{
+    return x->c->changes != x->began ? DOC_JOIN : 0;
+}
+
+/* Adds the draft as a new event. */
+static int add_event(Ical *x)
+{
+    const u16 h = uid_hash(x->uid);
+    u32 id;
+    int rc = GE_OK;
+
+    if (!rec_bulk_fits(x->bulk, x->draft))
+        rc = flush(x);
+    if (rc == GE_OK)
+        rc = rec_bulk_add(x->bulk, x->draft, joined(x), &id);
+    if (rc != GE_OK)
+        return rc;
+    if (x->nwaiting++ == 0)
+        x->first = id;
+    x->waits[h >> 3] |= (u8)(1 << (h & 7));
+    return GE_OK;
 }
 
 /* The event with a UID; with moved the one that takes the place of a date of
@@ -653,7 +802,7 @@ static RecNo look_up(const Ical *x, const char *uid, int moved, i32 instead)
     i32 day;
     int is_part;
 
-    for (i = x->hash[uid_hash(uid)]; i != 0; i = x->next[no]) {
+    for (i = x->hash[uid_hash(uid)]; i != 0; i = *next_of(x, no)) {
         no = (RecNo)(i - 1);
         if (rec_id(s, no) == 0)
             continue;
@@ -677,6 +826,8 @@ static int tie(Ical *x)
     i32 day, v;
     int rc = GE_OK;
 
+    if (!x->parts)
+        return rc;
     for (no = REC_NONE; rc == GE_OK &&
          (no = rec_next(c->set, no)) != REC_NONE; ) {
         if (!rec_get_num(c->set, no, f[CF_INSTEAD], &day))
@@ -704,40 +855,49 @@ static int tie(Ical *x)
 static void event_begin(Ical *x)
 {
     x->odd = x->has_start = x->has_end = x->cancelled = x->moved = 0;
-    x->shifted = 0;
+    x->shifted = x->secret = 0;
+    x->title[0] = x->place[0] = 0;
     x->uid[0] = x->rule[0] = x->note[0] = x->skip[0] = 0;
     x->remind = CL_SILENT;
     x->length = -1;
 }
 
-/* The values of the event into the draft. */
+/* The values of the event into the draft, which is empty: in the order of the
+ * fields that is quick. */
 static int fill(Ical *x)
 {
-    char buf[16];
+    static const u8 field[] = {
+        CF_REPEAT, CF_SKIP, CF_REMIND, CF_PRIVATE, CF_INSTEAD, CF_TITLE,
+        CF_PLACE, CF_UID, CF_NOTE
+    };
+    const char *val[GUS_COUNT(field)];
+    char remind[16], instead[16];
     ClEvent e;
     int rc;
+    u16 i;
 
+    remind[0] = instead[0] = 0;
+    if (x->remind != CL_SILENT)
+        gus_itoa(x->remind, remind);
+    if (x->moved)
+        gus_date_text(instead, x->instead.day);
     event_times(x, &e);
     if (x->rule[0])
         put_rule(x);
+    val[0] = x->moved ? "" : x->rule;
+    val[1] = x->skip;
+    val[2] = remind;
+    val[3] = x->secret ? "1" : "";
+    val[4] = instead;
+    val[5] = x->title;
+    val[6] = x->place;
+    val[7] = x->uid;
+    val[8] = x->note;
     rc = cl_put_times(x->draft, &x->c->map, &e);
-    if (rc == GE_OK)
-        rc = put(x, CF_REPEAT, x->moved ? "" : x->rule);
-    if (rc == GE_OK)
-        rc = put(x, CF_SKIP, x->skip);
-    if (rc == GE_OK)
-        rc = put(x, CF_UID, x->uid);
-    if (rc == GE_OK)
-        rc = put(x, CF_NOTE, x->note);
-    buf[0] = 0;
-    if (x->remind != CL_SILENT)
-        gus_itoa(x->remind, buf);
-    if (rc == GE_OK)
-        rc = put(x, CF_REMIND, buf);
-    buf[0] = 0;
-    if (x->moved)
-        gus_date_text(buf, x->instead.day);
-    return rc == GE_OK ? put(x, CF_INSTEAD, buf) : rc;
+    for (i = 0; i < GUS_COUNT(field) && rc == GE_OK; i++)
+        if (val[i][0])
+            rc = put(x, field[i], val[i]);
+    return rc;
 }
 
 /* The draft becomes one of a record that is there, which keeps its id, the
@@ -760,31 +920,58 @@ static int replace(Ical *x, RecNo no)
     return rc;
 }
 
-/* Adds the draft, or puts it in the place of the event with its UID. */
-static int commit(Ical *x, int flags)
+/* The event with the UID of the one read and all that there is. */
+static int find_same(Ical *x, RecNo *no)
+{
+    const u16 h = uid_hash(x->uid);
+    int rc = GE_OK;
+
+    *no = REC_NONE;
+    if (x->uid[0] == 0)
+        return rc;
+    if (x->waits[h >> 3] >> (h & 7) & 1)
+        rc = flush(x);
+    if (rc == GE_OK && x->hash[h] != 0)
+        *no = look_up(x, x->uid, x->moved, x->instead.day);
+    return rc;
+}
+
+/* An event that does not take place: it goes. A cancelled date of a series is
+ * one that is left out. */
+static int cancel(Ical *x, RecNo no)
 {
     ClCal *c = x->c;
-    RecNo no = x->uid[0] ? look_up(x, x->uid, x->moved, x->instead.day)
-        : (RecNo)REC_NONE;
-    u32 id;
-    int rc;
+    int rc = GE_OK;
 
-    if (x->cancelled && no != REC_NONE)
-        rc = rec_delete(c->doc, rec_id(c->set, no), flags);
-    else
-        rc = GE_OK;
-    if (x->cancelled) {
-        /* A cancelled date of a series is one that is left out. */
-        no = x->moved ? look_up(x, x->uid, 0, 0) : (RecNo)REC_NONE;
-        if (rc == GE_OK && no != REC_NONE)
-            rc = cl_skip_add(c, rec_id(c->set, no), x->instead.day, flags);
+    if (no != REC_NONE)
+        rc = rec_delete(c->doc, rec_id(c->set, no), joined(x));
+    no = x->moved ? look_up(x, x->uid, 0, 0) : (RecNo)REC_NONE;
+    if (rc == GE_OK && no != REC_NONE)
+        rc = cl_skip_add(c, rec_id(c->set, no), x->instead.day, joined(x));
+    return rc;
+}
+
+/* Adds the draft, or puts it in the place of the event with its UID. */
+static int commit(Ical *x)
+{
+    ClCal *c = x->c;
+    RecNo no;
+    int rc = find_same(x, &no);
+
+    if (rc != GE_OK)
         return rc;
+    if (x->cancelled)
+        return cancel(x, no);
+    x->parts |= x->moved;
+    if (no == REC_NONE) {
+        rc = add_event(x);
+    } else {
+        rc = flush(x);
+        if (rc == GE_OK)
+            rc = replace(x, no);
+        if (rc == GE_OK)
+            rc = rec_draft_commit(c->doc, x->draft, joined(x), NULL);
     }
-    if (no != REC_NONE) {
-        rc = replace(x, no);
-    }
-    if (rc == GE_OK)
-        rc = rec_draft_commit(c->doc, x->draft, flags, &id);
     if (rc != GE_OK)
         return rc;
     if (no != REC_NONE)
@@ -792,17 +979,16 @@ static int commit(Ical *x, int flags)
     else
         x->res->added++;
     x->res->odd = (u16)(x->res->odd + x->odd);
-    if (no == REC_NONE)
-        uid_put(x, rec_find(c->set, id));
     return GE_OK;
 }
 
 /* Reads a VEVENT up to its end, and adds it. */
-static int read_event(Ical *x, int flags)
+static int read_event(Ical *x)
 {
     char kind[16];
-    int rc = rec_draft_new(&x->draft, x->c->set, REC_NONE);
+    int rc = GE_OK;
 
+    rec_draft_clear(x->draft);
     event_begin(x);
     kind[0] = 0;
     while (rc == GE_OK && next_prop(x)) {
@@ -822,39 +1008,69 @@ static int read_event(Ical *x, int flags)
     if (rc == GE_OK && x->has_start) {
         rc = fill(x);
         if (rc == GE_OK)
-            rc = commit(x, flags);
+            rc = commit(x);
     }
+    return rc;
+}
+
+static void ical_free(Ical *x)
+{
+    u16 i;
+
+    mem_pfree(x->room);
+    mem_pfree(x->val);
+    mem_pfree(x->note);
+    mem_pfree(x->skip);
+    mem_pfree(x->zone);
+    mem_pfree(x->hash);
+    for (i = 0; i < GUS_COUNT(x->next); i++)
+        mem_pfree(x->next[i]);
     rec_draft_free(x->draft);
-    x->draft = NULL;
+    rec_bulk_free(x->bulk);
+    mem_pfree(x);
+}
+
+/* Memory for all, and the events there are. */
+static int ical_begin(Ical *x)
+{
+    ClCal *c = x->c;
+    RecNo no;
+    i32 day;
+    int rc = cl_all(c);
+
+    x->began = c->changes;
+    x->room = (char *)mem_palloc(LINE_BYTES);
+    x->val = (char *)mem_palloc(VALUE + 1);
+    x->note = (char *)mem_palloc(VALUE + 1);
+    x->skip = (char *)mem_palloc(VALUE + 1);
+    x->zone = (Zone *)mem_palloc(ZONES * sizeof(Zone));
+    x->hash = (u16 *)mem_pcalloc((u16)(HASHES * sizeof(u16)));
+    if (x->room == NULL || x->val == NULL || x->note == NULL ||
+        x->skip == NULL || x->zone == NULL || x->hash == NULL)
+        rc = GE_NOMEM;
+    if (rc == GE_OK)
+        rc = rec_draft_new(&x->draft, c->set, REC_NONE);
+    if (rc == GE_OK)
+        rc = rec_bulk_new(&x->bulk, c->doc);
+    for (no = REC_NONE; rc == GE_OK &&
+         (no = rec_next(c->set, no)) != REC_NONE; ) {
+        rc = uid_put(x, no);
+        x->parts |= (u8)rec_get_num(c->set, no, c->map.f[CF_INSTEAD], &day);
+    }
     return rc;
 }
 
 int cl_ical_read(ClCal *c, IoRd *r, ClImport *res, RecStepFn step, void *ctx)
 {
     Ical *x = (Ical *)mem_pcalloc(sizeof *x);
-    RecNo no;
-    int rc = GE_NOMEM, found = 0, flags = 0;
-    u32 was;
+    int rc, found = 0, end;
 
     if (x == NULL)
-        return rc;
+        return GE_NOMEM;
     x->c = c;
     x->r = r;
     x->res = res;
-    x->line = (char *)mem_palloc(LINE_BYTES);
-    x->val = (char *)mem_palloc(VALUE + 1);
-    x->note = (char *)mem_palloc(VALUE + 1);
-    x->skip = (char *)mem_palloc(VALUE + 1);
-    x->zone = (Zone *)mem_palloc(ZONES * sizeof(Zone));
-    x->hash = (u16 *)mem_pcalloc((u16)(HASHES * sizeof(u16)));
-    x->next = (u16 *)mem_pcalloc((u16)(REC_MAX * sizeof(u16)));
-    if (x->line != NULL && x->val != NULL && x->note != NULL &&
-        x->skip != NULL && x->zone != NULL && x->hash != NULL &&
-        x->next != NULL)
-        rc = cl_all(c);
-    for (no = REC_NONE; rc == GE_OK &&
-         (no = rec_next(c->set, no)) != REC_NONE; )
-        uid_put(x, no);
+    rc = ical_begin(x);
     while (rc == GE_OK && next_prop(x)) {
         if (!is(x->line, "BEGIN"))
             continue;
@@ -864,25 +1080,19 @@ int cl_ical_read(ClCal *c, IoRd *r, ClImport *res, RecStepFn step, void *ctx)
             read_zone(x);
         } else if (is(x->value, "VEVENT")) {
             found = 1;
-            was = c->changes;
-            rc = read_event(x, flags);
-            if (c->changes != was)
-                flags = DOC_JOIN;
+            rc = read_event(x);
             if (rc == GE_OK && step != NULL)
                 rc = step(ctx, (u16)(res->added + res->changed));
         }
     }
     if (rc == GE_OK)
         rc = io_rd_err(r);
+    if (x->nwaiting > 0) {              /* they count already */
+        end = flush(x);
+        rc = rc == GE_OK ? end : rc;
+    }
     if (rc == GE_OK && found)
         rc = tie(x);
-    mem_pfree(x->line);
-    mem_pfree(x->val);
-    mem_pfree(x->note);
-    mem_pfree(x->skip);
-    mem_pfree(x->zone);
-    mem_pfree(x->hash);
-    mem_pfree(x->next);
-    mem_pfree(x);
+    ical_free(x);
     return rc == GE_OK && !found ? GE_FORMAT : rc;
 }

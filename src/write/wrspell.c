@@ -32,7 +32,7 @@ static int open_dict(void)
 /* Text no speller should look at: codes, fields, unknown marks. */
 static int exempt(const TxStore *t, u32 pos)
 {
-    return (tx_attr(t, pos) & (TXA_FIELD | TXA_RAW)) != 0;
+    return (tx_attr(t, pos) & (TXA_FIELD | TXA_RAW | TXA_SUG_DEL)) != 0;
 }
 
 static int code_para(const TxStore *t, u32 pos)
@@ -99,6 +99,8 @@ static void add_mark(WrLine *e, u16 at, u16 len)
     e->wlen[i] = (u8)len;
     e->n++;
 }
+
+#define LONG_OP 300             /* bytes; many places changed at once */
 
 /* An operation, and what it changes: from a, up to old in the text before
  * it, which moves what follows by delta. */
@@ -168,7 +170,9 @@ void wr_spell_op(WrWin *w, const u8 *op, u16 n)
         }
         if (e->len == 0 || e->from + e->len < c.a)
             continue;
-        if (c.delta != 0)
+        if (n > LONG_OP && c.delta != 0)
+            e->len = 0;         /* faster checked again than followed */
+        else if (c.delta != 0)
             map_line(e, &c);
         if (e->len != 0 && e->from <= b && e->from + e->len >= c.a) {
             e->next = 0;

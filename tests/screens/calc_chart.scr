@@ -1,0 +1,64 @@
+gus-screen 1
+size 80 25
+cursor off
+text
+|  File  Edit  Chart  Window  Help                                               |
+|+--------------------------------- chart0.gc --------------------------------^-+|
+||B+====================== Chart 1 of Sheet1 - chart0.gc =====================^=+|
+|| |160+                                                      ########          ||
+|| |   |                                                      ########          ||
+|| |140+                                                      ########          ||
+|| |   |                  ########                            ########          ||
+|| |120+########          ########                            ########          ||
+|| |   |########          ########                  ::::::::  ########          ||
+|| |100+########          ########                  ::::::::  ########          ||
+|| |   |########          ########::::::::  ########::::::::  ########          ||
+|| | 80+########::::::::  ########::::::::  ########::::::::  ########          ||
+|| |   |########::::::::  ########::::::::  ########::::::::  ########          ||
+|| |   |########::::::::  ########::::::::  ########::::::::  ########::::::::  ||
+|| | 60+########::::::::  ########::::::::  ########::::::::  ########::::::::  ||
+|| |   |########::::::::  ########::::::::  ########::::::::  ########::::::::  ||
+|| | 40+########::::::::  ########::::::::  ########::::::::  ########::::::::  ||
+|| |   |########::::::::  ########::::::::  ########::::::::  ########::::::::  ||
+|| | 20+########::::::::  ########::::::::  ########::::::::  ########::::::::  ||
+|| |   |########::::::::  ########::::::::  ########::::::::  ########::::::::  ||
+|| |  0+----------------------------------------------------------------------- ||
+|| |           Jan              Feb               Mar               Apr         ||
+|| |                             ## North  :: South                             ||
+|+-+============================================================================+|
+| F10 Menu  F1 Help                                                              |
+attr
+|aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccdddddddddddccccccccccccccccccccccccccccccccccc|
+|cdeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeeeeeeeee|
+|caedddfddddddddddddddddddddddddddddddddddddddddddddddddddddddggggggggdddddddddde|
+|caedddfddddddddddddddddddddddddddddddddddddddddddddddddddddddggggggggdddddddddde|
+|caedddfddddddddddddddddddddddddddddddddddddddddddddddddddddddggggggggdddddddddde|
+|caedddfddddddddddddddddddggggggggddddddddddddddddddddddddddddggggggggdddddddddde|
+|caedddfggggggggddddddddddggggggggddddddddddddddddddddddddddddggggggggdddddddddde|
+|caedddfggggggggddddddddddggggggggddddddddddddddddddhhhhhhhhddggggggggdddddddddde|
+|caedddfggggggggddddddddddggggggggddddddddddddddddddhhhhhhhhddggggggggdddddddddde|
+|caedddfggggggggddddddddddgggggggghhhhhhhhddgggggggghhhhhhhhddggggggggdddddddddde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddggggggggdddddddddde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddggggggggdddddddddde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhdde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhdde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhdde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhdde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhdde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhdde|
+|caedddfgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhddgggggggghhhhhhhhdde|
+|caedddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffde|
+|caedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|caedddddddddddddddddddddddddddddggddddddddhhddddddddddddddddddddddddddddddddddde|
+|cceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
+|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=17 sg
+d mono=00 color=17
+e mono=00 color=1f sg
+f mono=00 color=13 sg
+g mono=00 color=1b sg
+h mono=00 color=1e sg

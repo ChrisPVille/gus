@@ -15,6 +15,7 @@ typedef struct Args {
     const char *style, *date, *printer;
     int from, to;               /* WF_* */
     int width, copies;
+    int view;                   /* TXV_* */
     u8 reflow, print, help;
 } Args;
 
@@ -74,6 +75,11 @@ static int set_option(Args *a, const char *opt, const char *v)
         if (gus_atoi(v, &n) != (int)strlen(v) || n < 1 || n > 99)
             return 0;
         a->copies = (int)n;
+    } else if (strcmp(opt, "--suggestions") == 0) {
+        a->view = strcmp(v, "shown") == 0 ? TXV_SHOWN
+                  : strcmp(v, "accepted") == 0 ? TXV_ACCEPTED
+                  : strcmp(v, "original") == 0 ? TXV_ORIGINAL : -1;
+        return a->view >= 0;
     } else if (strcmp(opt, "--style") == 0) {
         a->style = v;
     } else if (strcmp(opt, "--date") == 0) {
@@ -88,7 +94,7 @@ static int set_option(Args *a, const char *opt, const char *v)
 
 static const char *const valued[] = {
     "--import", "--export", "--width", "--style", "--date", "--printer",
-    "--copies", "-o"
+    "--copies", "--suggestions", "-o"
 };
 
 /* Returns 0, or 1 after a message. */
@@ -269,6 +275,24 @@ static int read_in(const Args *a, TxDoc **tx)
     return rc;
 }
 
+/* The document as it is to be written; to .gw with its suggestions unless
+ * the user wants another view. */
+static int take_view(const Args *a, TxDoc **tx)
+{
+    TxDoc *copy;
+    int rc;
+
+    if (tx_sug_count(*tx) == 0 ||
+        (a->view == TXV_SHOWN && (a->to == WF_GW || a->to >= WF_PS)))
+        return GE_OK;
+    rc = wr_viewed(&copy, *tx, a->view, 1, NULL);
+    if (rc != GE_OK)
+        return rc;
+    tx_doc_free(*tx);
+    *tx = copy;
+    return GE_OK;
+}
+
 int wr_batch(int argc, char **argv)
 {
     static Args a;
@@ -286,6 +310,11 @@ int wr_batch(int argc, char **argv)
     rc = read_in(&a, &tx);
     if (rc != GE_OK)
         return complain(STR_WR_B_READ, is_std(a.in) ? "-" : a.in, rc);
+    rc = take_view(&a, &tx);
+    if (rc != GE_OK) {
+        tx_doc_free(tx);
+        return complain(STR_WR_B_READ, is_std(a.in) ? "-" : a.in, rc);
+    }
     if (a.to >= WF_PS) {
         rc = gss_new(&sheet);
         if (rc == GE_OK)

@@ -1,0 +1,7 @@
+    /* name, description, values, points, series, checksums of ps, pdf, pcl, text */
+    { "bar",
+      "kind=bar title=\"Sales 2026\" ytitle=\"1000 EUR\" xtitle=Month",
+      months, 12, 3, { 0x7EAB6814UL, 0x263D56F6UL, 0x25FA48F4UL, 0xEB663BFBUL } },
+    { "line", "kind=line title=\"Sales 2026\"", months, 12, 3, { 0xEE40E3AAUL, 0xD9FCFAB0UL, 0x82A68324UL, 0x4C800187UL } },
+    { "xy", "kind=scatter xtitle=Bar ytitle=l/min", sy, 10, 1, { 0x876DFE27UL, 0xB438C272UL, 0xD18C16E1UL, 0x8DD35A9CUL } },
+    { "pie", "kind=pie title=Shares", share, 14, 1, { 0xF794777BUL, 0x493928A1UL, 0x6177BF1AUL, 0x6B994AB1UL } }

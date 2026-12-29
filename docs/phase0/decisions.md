@@ -134,3 +134,63 @@ call).
 The document lock moves to flock() on the journal file: 0.13 M where the
 lock file costs about 1 M, no stale locks, and the first key after an open
 returns to the keystroke budget.
+
+### DR-18: a save is durable at once and rewrites the file in idle time (2026-12-29)
+
+Saving 100 KB blocked for 2.5 s on the CMMC-68, of which 1.3 s is the kernel
+rewriting the file. The journal already holds everything that is needed to
+make the file, so the user need not wait for it.
+
+**Stage 1**, on the Save key: a save point (journal entry POINT) is appended
+and the journal is forced to disk. From then on the old file and the journal
+give the saved document after any crash, and the document counts as saved.
+**Stage 2**, in idle slices: the file is written to a temporary file in pieces
+of 8 KB, forced to disk, described by a SNAPSHOT entry that is forced to
+disk, and renamed over the old one.
+
+- *Edits during stage 2.* Of the three ways considered (a position that
+  survives edits, starting again after the edit, a frozen copy) starting again
+  has a flaw: the model then holds changes the user has not saved. Written to
+  his file they would be there after "Don't save", and other programs would
+  read them. A copy costs 4 s and memory that DOS does not have. So the
+  position survives, and the service sees to it, not the document type: it
+  keeps the operations made since the save point in memory (4 KB, typed text
+  joined to one operation), undoes them before each slice and applies them
+  again after it, without telling the listeners. The type always sees the
+  document as it was saved. It keeps only positions between slices.
+- *Bounds.* Slices run while the user pauses (500 ms); 30 s after the save
+  point they run between keys, too. A change that does not fit into the 4 KB
+  first completes the file in the foreground, with progress. A second save
+  before the file is complete starts again from the new save point; the fourth
+  in a row completes the file in the foreground.
+- *Foreground.* Closing, leaving, Save As, copying the file in Desk and shell
+  commands from Desk complete the file first, with a progress box. Esc leaves
+  it to the next opening: the save point stays. The first save of a new
+  document, a save without a journal and types that cannot save in steps
+  work as before.
+- *The order at the end.* The SNAPSHOT goes to the disk before the rename, not
+  after it. So at every moment the file on disk is one that the journal
+  describes; before, a power failure between the two set the journal aside.
+  If there are operations after the save point the entry says how far back
+  the state lies that it describes.
+- *Other readers.* Until stage 2 ends the file has its old contents. Whoever
+  opens it through the document service, read-only or in batch, gets it as
+  saved: the journal is replayed up to the save point. (Read-only opening did
+  not look at the journal before.) Unsaved work is still not shown to others.
+  Programs that read the file themselves see the old contents.
+- *If another program replaces the file* between the two stages, stage 2
+  overwrites that as a save always did. If the machine also stops in between,
+  the journal no longer fits and is set aside: the saved changes are then only
+  in the `.gjo` file. Before, that was so for unsaved work only.
+- *Errors.* If the file cannot be written in stage 2 (disk full) the user is
+  told; the save point stays, and it is tried again each minute, at the next
+  save and when the document is closed.
+
+The same slices write the recovery snapshot, and the journal is made smaller
+in idle time of the next session instead of at closing (gj.md). Nothing of
+DR-16 changes, and every state has a test that cuts the power there
+(`t_docpow.c`).
+
+A slice that writes 8 KB cannot be shorter than the disk makes it. The
+benchmark therefore reports "Saved" on the screen, the file complete, the
+longest slice and the wait of a key pressed meanwhile side by side (DR-17).

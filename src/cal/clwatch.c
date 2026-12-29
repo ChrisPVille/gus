@@ -1,6 +1,6 @@
 /* clwatch.c -- what Cal prepares for when nobody looks at it: the reminders
  * of the next weeks, which the session gives (app_remind_set), and the events
- * of today for Desk's home window.
+ * of these weeks for Desk's home window (app_agenda_set).
  *
  * It works while the window of the user's own calendars is open, some seconds
  * after a change, or once a day. */
@@ -11,14 +11,21 @@
 
 #define QUIET_MS 3000           /* after the last change */
 #define SLICE_MS 12
-#define EVENT_WORK 24           /* an event with a reminder; 1: any other */
-#define LOOK_WORK 100           /* between looks at the clock */
+#define PASS 64                 /* keys looked at in a step */
 #define AHEAD 31                /* days looked ahead */
+#define SPAN (AHEAD + 10)       /* days on which there can be an event with a
+                                 * usual reminder in this time */
 #define KEEP 60                 /* reminders */
-#define ROWS 10                 /* events of today */
-#define ROW 64
+#define ROW 50                  /* bytes of a title in the agenda */
 #define LINE 130
-#define FLAGGED (CLX_REMIND)
+#define AGENDA 6000U            /* bytes of all */
+#define PIECE 6                 /* lines written in a step */
+
+/* What a step is worth, in thousands of cycles of the 68010: see
+ * clgather.c. */
+#define PASS_WORK 6
+#define EVENT_WORK 24
+#define LINE_WORK 14
 
 typedef struct Note {
     i32 at;                     /* minute */
@@ -27,7 +34,7 @@ typedef struct Note {
     u8 cal;
 } Note;
 
-enum { W_REST, W_WAIT, W_TODAY, W_SCAN };
+enum { W_REST, W_WAIT, W_TODAY, W_AGENDA, W_SCAN, W_REMIND };
 
 typedef struct Watch {
     u8 stage;
@@ -39,10 +46,13 @@ typedef struct Watch {
     i32 today, now;             /* day and minute it began */
     u32 since;
     ClGather g;
+    ClFrame frame;              /* SPAN days from yesterday on */
+    char *text;                 /* being written: len bytes, up to day off */
+    u16 len;
+    u16 next;                   /* item or note */
+    u8 off;
     u16 n;
     Note note[KEEP];
-    u8 rows;
-    char row[ROWS][ROW];
 } Watch;
 
 static Watch *watch;
@@ -55,48 +65,51 @@ static i32 minute(void)
     return tui_today() * 1440 + (i32)(t / 60);
 }
 
-/* ================= Desk's home window ================= */
+/* ================= the agenda ================= */
 
-static int home_count(void *ctx)
+/* Writes the lines of the next events gathered: one for each day of an event.
+ * Gives them to the session and returns 0 when there are no more. */
+static int write_agenda(Watch *w, const ClWin *win)
 {
-    (void)ctx;
-    return watch != NULL && watch->today == tui_today() ? watch->rows : 0;
-}
-
-static void home_row(void *ctx, int i, char *buf, u16 size)
-{
-    (void)ctx;
-    gus_strlcpy(buf, watch->row[i], size);
-}
-
-static int home_open(void *ctx, int i)
-{
-    (void)ctx;
-    (void)i;
-    return cal_show(tui_today());
-}
-
-static const DeskHomeProvider provider = {
-    home_count, home_row, home_open, NULL
-};
-
-static void take_today(Watch *w, const ClWin *win)
-{
+    char *buf = w->text;
     const ClItem *t;
-    char span[12];
-    u16 i, n;
+    u16 n = w->len, k = 0;
 
-    w->rows = 0;
-    for (i = w->g.head[0]; i != CL_NONE && w->rows < ROWS; i = t->next) {
-        t = &w->g.item[i];
-        cl_span(t, span, sizeof span);
-        n = gus_fmt(w->row[w->rows], ROW, "%s  ", span);
-        (void)cl_get(win->cal[t->cal], t->no, CF_TITLE, w->row[w->rows] + n,
-                     (u16)(ROW - n));
-        w->rows++;
+    while (buf != NULL && k < PIECE && w->off < w->g.days &&
+           n < AGENDA - LINE) {
+        if (w->next == CL_NONE) {
+            if (++w->off < w->g.days)
+                w->next = w->g.head[w->off];
+            continue;
+        }
+        t = &w->g.item[w->next];
+        w->next = t->next;
+        k++;
+        if (rec_id(win->cal[t->cal]->set, t->no) == 0)
+            continue;                   /* deleted since */
+        /* Without gus_fmt(): there are some hundred lines. */
+        n = (u16)(n + gus_itoa(w->g.first + w->off, buf + n));
+        buf[n++] = ' ';
+        n = (u16)(n + gus_utoa(rec_id(win->cal[t->cal]->set, t->no),
+                               buf + n));
+        buf[n++] = ' ';
+        cl_span(t, buf + n, LINE - ROW - 24);
+        n = (u16)(n + strlen(buf + n));
+        buf[n++] = ' ';
+        buf[n++] = ' ';
+        (void)cl_get(win->cal[t->cal], t->no, CF_TITLE, buf + n, ROW);
+        n = (u16)(n + strlen(buf + n));
+        buf[n++] = '\n';
+        buf[n] = 0;
     }
+    w->len = n;
+    if (k == PIECE)
+        return 1;
     cl_gather_free(&w->g);
+    if (buf != NULL)
+        (void)app_agenda_set("cal", buf);
     desk_home_changed();
+    return 0;
 }
 
 /* ================= reminders ================= */
@@ -129,14 +142,29 @@ static i32 day_from(const Watch *w)
 
 static void look_at(Watch *w, const ClCal *c, RecNo no)
 {
+    u8 mask[(SPAN + 7) / 8], out[(SPAN + 7) / 8];
     GusRep r;
+    ClKey k;
+    int i;
 
     if (!cl_event(c, no, &w->ev) || w->ev.remind == CL_SILENT)
         return;
-    if (!w->ev.rule || !cl_rule(c, no, &r)) {
+    cl_key(c, no, &k);
+    if (!(k.flag & CLX_RULE)) {
         keep(w, no, &w->ev, w->ev.day);
         return;
     }
+    if (!(k.flag & CLX_FAR) && cl_dates(&k, &w->frame, mask)) {
+        memset(out, 0, sizeof out);
+        if (w->ev.skips)
+            cl_skips(c, no, w->frame.first, SPAN, out);
+        for (i = 0; i < SPAN; i++)
+            if ((mask[i >> 3] & ~out[i >> 3]) >> (i & 7) & 1)
+                keep(w, no, &w->ev, w->frame.first + i);
+        return;
+    }
+    if (!cl_rule(c, no, &r))
+        return;
     gus_rep_begin(&w->it, &r, w->ev.day, day_from(w));
     w->walking = 1;
 }
@@ -159,47 +187,62 @@ static void walk(Watch *w, const ClCal *c)
         keep(w, (RecNo)(w->no - 1), &w->ev, day);
 }
 
-/* Gives the list to the session. */
-static void hand_over(const Watch *w, const ClWin *win)
+/* Writes the lines of the next reminders; gives them to the session and
+ * returns 0 when there are no more. */
+static int write_reminders(Watch *w, const ClWin *win)
 {
     const u16 size = KEEP * LINE;
-    char *buf = (char *)mem_palloc(size), name[70];
-    u16 n = 0, i;
+    char *buf = w->text, name[70];
+    u16 n = w->len, k;
+    const ClCal *c;
     ClEvent e;
 
-    if (buf == NULL)
-        return;
-    buf[0] = 0;
-    for (i = 0; i < w->n; i++) {
-        const ClCal *c = win->cal[w->note[i].cal];
-
-        if (!cl_times(c, w->note[i].no, &e))
+    for (k = 0; buf != NULL && k < PIECE && w->next < w->n; k++, w->next++) {
+        c = win->cal[w->note[w->next].cal];
+        if (!cl_times(c, w->note[w->next].no, &e))
             continue;
-        n = (u16)(n + gus_fmt(buf + n, (u16)(size - n), "%ld ",
-                              (long)w->note[i].at));
-        cl_when(&e, w->note[i].day, buf + n, 40);
+        n = (u16)(n + gus_itoa(w->note[w->next].at, buf + n));
+        buf[n++] = ' ';
+        cl_when(&e, w->note[w->next].day, buf + n, 40);
         n = (u16)(n + strlen(buf + n));
-        (void)cl_get(c, w->note[i].no, CF_TITLE, name, sizeof name);
+        (void)cl_get(c, w->note[w->next].no, CF_TITLE, name, sizeof name);
         n = (u16)(n + gus_fmt(buf + n, (u16)(size - n), "  %s\n", name));
     }
-    (void)app_remind_set("cal", buf);
-    mem_pfree(buf);
+    w->len = n;
+    if (k == PIECE)
+        return 1;
+    if (buf != NULL)
+        (void)app_remind_set("cal", buf);
+    return 0;
 }
 
 /* ================= the work ================= */
+
+/* Room for size bytes of text; none is no error, there is no list then. */
+static void text_begin(Watch *w, u16 size)
+{
+    mem_pfree(w->text);
+    w->text = size ? (char *)mem_palloc(size) : NULL;
+    if (w->text != NULL)
+        w->text[0] = 0;
+    w->len = 0;
+}
 
 void cl_watch_again(void)
 {
     if (watch == NULL)
         return;
+    text_begin(watch, 0);
     watch->stage = W_WAIT;
     watch->since = os_ticks();
 }
 
 void cl_watch_drop(void)
 {
-    if (watch != NULL)
+    if (watch != NULL) {
         cl_gather_free(&watch->g);
+        text_begin(watch, 0);
+    }
     mem_pfree(watch);
     watch = NULL;
 }
@@ -211,7 +254,6 @@ void cl_watch_reset(void)
     if (watch == NULL)
         return;
     cl_watch_again();
-    desk_home_provider(DESK_HOME_TODAY, &provider);
 }
 
 static void begin(Watch *w, const ClWin *win)
@@ -222,50 +264,88 @@ static void begin(Watch *w, const ClWin *win)
     w->c = 0;
     w->no = 0;
     w->walking = 0;
-    cl_gather_begin(&w->g, win->cal, win->ncal, win->hidden, w->today, 1);
+    text_begin(w, 0);
+    cl_frame(&w->frame, w->today - 1, SPAN);
+    cl_gather_begin(&w->g, win->cal, cl_files(win), win->hidden, w->today,
+                    AHEAD + 1);
     w->stage = W_TODAY;
 }
 
-/* Goes through the events with a reminder for some time. */
-static int scan(Watch *w, const ClWin *win, u16 ms)
+/* The next event from w->no on that can have a reminder in this time, among
+ * the next keys; REC_NONE: none of these. */
+static RecNo next_flagged(Watch *w, const ClCal *c)
 {
-    const u32 from = os_ticks();
-    const ClCal *c;
-    u16 k = 0;
+    const ClKey *k;
+    RecNo no = REC_NONE;
+    u16 n;
+    MemH h;
 
-    while (w->c < win->ncal) {
-        c = win->cal[w->c];
-        k++;
-        if (w->walking) {
-            walk(w, c);
-            k = (u16)(k + EVENT_WORK);
-        } else if (w->no >= c->at) {
-            w->c++;
-            w->no = 0;
-        } else if (cl_flags(c, w->no++) & FLAGGED) {
-            look_at(w, c, (RecNo)(w->no - 1));
-            k = (u16)(k + EVENT_WORK);
-        }
-        if (k >= LOOK_WORK) {           /* the clock takes a while itself */
-            k = 0;
-            if (os_ticks() - from >= ms)
-                return 1;
-        }
+    k = (const ClKey *)rec_keys_lock(c->keys, w->no, &n, &h);
+    if (k == NULL) {
+        w->c++;
+        w->no = 0;
+        return no;
     }
-    return 0;
+    for (n = (u16)GUS_MIN(n, PASS); n > 0; n--, k++, w->no++)
+        if ((k->flag & CLX_REMIND) &&
+            ((k->flag & CLX_FAR) ||
+             (k->first <= w->frame.hi && k->last >= w->frame.lo))) {
+            no = w->no++;
+            break;
+        }
+    mem_unlock(h);
+    return no;
+}
+
+/* The next piece of work of this stage. Returns what it was worth, 0 if the
+ * stage is done. */
+static u16 piece(Watch *w, const ClWin *win)
+{
+    const ClCal *c;
+    RecNo no;
+
+    if (w->stage == W_AGENDA)
+        return write_agenda(w, win) ? PIECE * LINE_WORK : 0;
+    if (w->stage == W_REMIND)
+        return write_reminders(w, win) ? PIECE * LINE_WORK : 0;
+    if ((int)w->c >= cl_files(win))
+        return 0;
+    c = win->cal[w->c];
+    if (w->walking) {
+        walk(w, c);
+        return EVENT_WORK;
+    }
+    no = next_flagged(w, c);
+    if (no != REC_NONE)
+        look_at(w, c, no);
+    return no != REC_NONE ? PASS_WORK + EVENT_WORK : PASS_WORK;
 }
 
 static int step(Watch *w, const ClWin *win, u16 ms)
 {
+    const u16 most = (u16)(ms * 8);
+    u16 done, k;
+
     if (w->stage == W_TODAY) {
-        if (!cl_gather_slice(&w->g, ms)) {
-            take_today(w, win);
-            w->stage = W_SCAN;
-        }
-    } else if (!scan(w, win, ms)) {
-        w->stage = W_REST;
-        hand_over(w, win);
+        if (cl_gather_slice(&w->g, ms))
+            return 1;
+        w->stage = W_AGENDA;
+        text_begin(w, AGENDA);
+        w->off = 0;
+        w->next = w->g.head[0];
+        return 1;
     }
+    for (done = 0; done < most; done = (u16)(done + k)) {
+        k = piece(w, win);
+        if (k == 0) {
+            w->stage++;
+            w->next = 0;
+            text_begin(w, w->stage == W_REMIND ? KEEP * LINE : 0);
+            break;
+        }
+    }
+    if (w->stage > W_REMIND)
+        w->stage = W_REST;
     return w->stage != W_REST;
 }
 
@@ -298,4 +378,22 @@ void cl_watch_finish(ClWin *win)
     begin(w, win);
     while (step(w, win, 1000))
         ;
+}
+
+void cl_watch_tell(void)
+{
+    ClWin *w = (ClWin *)mem_pcalloc(sizeof *w);
+    int n = 0, i;
+
+    if (w == NULL)
+        return;
+    if (cl_own_cals(w->cal, &n, 0) == GE_OK) {
+        w->ncal = (u8)n;
+        w->hidden = cl_hidden_get(w->cal, n);
+        cl_watch_again();
+        cl_watch_finish(w);
+    }
+    for (i = 0; i < n; i++)
+        cl_cal_release(w->cal[i]);
+    mem_pfree(w);
 }

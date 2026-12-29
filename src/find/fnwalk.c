@@ -92,7 +92,7 @@ int fn_wanted(const FindQuery *q, const char *name)
     const char *ext = os_path_ext(name);
 
     if (q->exts[0] == 0) {
-        if (!fn_in_list("gw;txt;md", ext) && find_type_of(name) == NULL)
+        if (!fn_in_list("gw;gs;txt;md", ext) && find_type_of(name) == NULL)
             return 0;
     } else if (strcmp(q->exts, "*") != 0 && !fn_in_list(q->exts, ext)) {
         return 0;

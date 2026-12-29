@@ -176,15 +176,25 @@ int wr_find_again(WrWin *w, int back)
 
 /* Replaces the match in find by q.with, as part of one undo step. The new
  * text looks like the first character of the old. */
-static int replace_match(WrDoc *d, int *join)
+static int replace_match(WrWin *w, int *join, u32 *next)
 {
+    WrDoc *d = w->d;
     static u8 op[256];
     const TxStore *t = d->tx->text;
-    const u16 attr = tx_attr(t, find.pos), len = (u16)strlen(q.with);
+    const u16 attr = (u16)(tx_attr(t, find.pos) & ~TXA_SUG_DEL);
+    const u16 len = (u16)strlen(q.with);
     u32 left = find.len, k;
     u16 n;
     int rc = GE_OK;
 
+    if (ed_suggesting(w->v)) {
+        if (*join)
+            ed_join_next(w->v);
+        *join = 1;
+        return ed_change_text(w->v, find.pos, find.pos + find.len,
+                              (const u8 *)q.with, len, attr, next);
+    }
+    *next = find.pos + len;
     /* An operation carries what it deletes, so a long match takes some. */
     while (left > TX_OP_SPAN && rc == GE_OK) {
         k = GUS_MIN(left - TX_OP_SPAN, TX_OP_SPAN);
@@ -198,6 +208,14 @@ static int replace_match(WrDoc *d, int *join)
     if (len > 0)
         n = tx_op_add_insert(op, n, sizeof op, (const u8 *)q.with, len, attr);
     return wr_apply(d, op, n, join);
+}
+
+/* In suggest mode, what is suggested to go is not replaced again. */
+static int is_gone(const WrWin *w)
+{
+    return ed_suggesting(w->v) &&
+           (tx_attr(w->d->tx->text, find.pos) & TXA_SUG_DEL) &&
+           (tx_attr(w->d->tx->text, find.pos + find.len - 1) & TXA_SUG_DEL);
 }
 
 static void say_replaced(u32 count)
@@ -222,8 +240,10 @@ static int replace_all(WrWin *w)
     tui_progress_begin(tui_str(STR_WR_REPLACE), tui_str(STR_WR_REPLACING));
     while (rc == GE_OK && (rc = next_match(t, from)) == GE_OK) {
         widen(t);
-        rc = replace_match(d, &join);
-        from = find.pos + strlen(q.with);
+        from = find.pos + find.len;
+        if (is_gone(w))
+            continue;
+        rc = replace_match(w, &join, &from);
         count++;
         if (rc == GE_OK && (count & 15) == 0 &&
             tui_progress_update((u16)GUS_MIN(from / (tx_len(t) / 1000 + 1),
@@ -272,6 +292,9 @@ static int replace_some(WrWin *w)
         return rc;
     (void)ed_get_selection(w->v, &from, &to);
     while (rc == GE_OK && (rc = search(t, from)) == GE_OK) {
+        from = find.pos + find.len;
+        if (is_gone(w))
+            continue;
         ed_select(w->v, find.pos, find.pos + find.len);
         context(t, around, sizeof around);
         id = tui_msgboxf(tui_str(STR_WR_REPLACE), TUI_MB_YESNOCANCEL,
@@ -280,11 +303,9 @@ static int replace_some(WrWin *w)
             rc = GE_CANCEL;
             break;
         }
-        from = find.pos + find.len;
         if (id == IDYES) {
             join = 0;
-            rc = replace_match(d, &join);
-            from = find.pos + strlen(q.with);
+            rc = replace_match(w, &join, &from);
             count++;
         }
         ed_goto(w->v, from);

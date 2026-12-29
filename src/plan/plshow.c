@@ -1,5 +1,6 @@
 /* plshow.c -- the order and the filter of each view. */
 #include "pl_int.h"
+#include <stddef.h>
 #include <string.h>
 
 static void by(RecSort *o, const PlMap *m, int f)
@@ -48,30 +49,56 @@ static int range(RecFilter *f, int op, int field, i32 lo, i32 hi)
     return 1;
 }
 
+/* Of the status, by the keys: col, or if not < 0, all but that one. */
+static int status_test(RecFilter *f, int col, int not)
+{
+    RecTest *t = rec_filter_add(f, REC_KEY8 | not,
+                                (int)offsetof(PlKey, look), PL_KEYS);
+
+    if (t == NULL)
+        return 0;
+    t->lo = (i32)col << PL_K_STATUS;
+    t->hi = t->lo + (1 << PL_K_STATUS) - 1;
+    return 1;
+}
+
 int pl_show_filter(const PlShow *w, const PlMap *m, int col, RecFilter *f)
 {
     static const char *const words[] = { "", "doing", "waiting", "done" };
+    RecTest *t;
+    i32 due;
     int ok = 1;
 
     memset(f, 0, sizeof *f);
     /* An empty status means "to do": hence the tests of what it is not. The
      * word itself is compared faster than its place in the list of choices. */
-    if (w->mode == PL_BOARD)
+    if (m->keys != NULL && w->mode == PL_BOARD)
+        ok = status_test(f, col, 0);
+    else if (m->keys != NULL && w->scope != PL_ALL)
+        ok = status_test(f, PL_DONE, REC_NOT);
+    else if (w->mode == PL_BOARD)
         ok = col == PL_TODO
             ? range(f, REC_RANGE | REC_NOT, m->f[PF_STATUS], 1, 0x7FFF)
             : rec_filter_add(f, REC_IS, m->f[PF_STATUS], words[col]) != NULL;
     else if (w->scope != PL_ALL)
         ok = rec_filter_add(f, REC_IS | REC_NOT, m->f[PF_STATUS],
                             words[PL_DONE]) != NULL;
+    if (w->scope == PL_DUE_TODAY || w->scope == PL_DUE_WEEK) {
+        due = w->today + (w->scope == PL_DUE_WEEK ? 7 : 0);
+        if (m->keys == NULL)
+            ok &= range(f, REC_RANGE, m->f[PF_DUE], -0x7FFFFFFFL, due);
+        else if ((t = rec_filter_add(f, REC_KEY16, (int)offsetof(PlKey, due),
+                                     PL_KEYS)) != NULL)
+            t->hi = GUS_MIN(due, (i32)PL_NO_DAY - 1);
+        else
+            ok = 0;
+    }
     if (w->list[0])
         ok &= rec_filter_add(f, REC_IS, m->f[PF_LIST], w->list) != NULL;
     if (w->tag[0])
         ok &= rec_filter_add(f, REC_TAGGED, m->f[PF_TAGS], w->tag) != NULL;
     if (w->find[0])
         ok &= rec_filter_add(f, REC_HAS, m->f[PF_TITLE], w->find) != NULL;
-    if (w->scope == PL_DUE_TODAY || w->scope == PL_DUE_WEEK)
-        ok &= range(f, REC_RANGE, m->f[PF_DUE], -0x7FFFFFFFL,
-                    w->today + (w->scope == PL_DUE_WEEK ? 7 : 0));
     return ok;
 }
 

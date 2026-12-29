@@ -176,6 +176,23 @@ int ca_dialog(CaWin *w, u16 cmd, const TuiArg *arg);
 int ca_find_again(CaWin *w, int back);
 void ca_find_reset(void);
 
+/* ================= charts (cachwin.c) ================= */
+
+/* A new one for the selection. arg: words of a description, or NULL: the
+ * user is asked. */
+int ca_chart_new(CaWin *w, const char *arg);
+int ca_chart_list(CaWin *w);        /* shows one, or lets the user choose */
+int ca_chart_open(CaDoc *d, u8 sheet, u16 no);
+void ca_charts_close(const CaDoc *d);
+void ca_chart_titles(const CaDoc *d);   /* after another name */
+/* Called for ca_touched if there are windows with charts. */
+extern u8 ca_chart_windows;
+void ca_chart_touched(const CaDoc *d, const FmRange *r, int layout);
+
+/* Charts on slides (cashow.c). */
+struct ShObjType;
+extern const struct ShObjType ca_show_type;
+
 /* ================= pages (caprint.c) ================= */
 
 typedef struct CaPages {
@@ -184,6 +201,9 @@ typedef struct CaPages {
     FmRange r;                  /* what is printed */
     u16 t0, t1;                 /* rows on top of each page; t1 < t0: none */
     u8 grid, heads;
+    u8 charts;                  /* those of the sheet follow the cells */
+    u8 alone;                   /* only the one with the number `chart` */
+    u16 chart;                  /* the next one; 0: no more */
     PrPage page;
     PrSource src;
     /* where the source is */
@@ -199,6 +219,8 @@ typedef struct CaPages {
 /* What a sheet prints as; NULL for r: its print area, or all of it. */
 int ca_pages_begin(CaPages *p, CaBook *b, u8 sheet, const FmRange *r,
                    const char *date, int fixed);
+/* Then only this chart is printed. */
+void ca_pages_chart(CaPages *p, u16 no);
 void ca_page_setup(const CaBook *b, u8 sheet, PrPage *page);
 void ca_pages_end(CaPages *p);
 int ca_pages_flags(const CaPages *p);
@@ -206,9 +228,10 @@ const PrDriver *ca_driver(int fmt);
 int ca_print_format(void);
 
 /* Printing in idle time is not possible while the user changes cells: a job
- * runs at once, with a progress box. path NULL: to the printer. */
-int ca_print(CaWin *w, const char *path, int fmt, const char *printer,
-             int copies, int selection);
+ * runs at once, with a progress box. r: these cells, or NULL. chart: only
+ * this one, or 0. path NULL: to the printer. */
+int ca_print(CaDoc *d, u8 sheet, const FmRange *r, u16 chart,
+             const char *path, int fmt, const char *printer, int copies);
 int ca_export(CaWin *w, const char *path);
 int ca_write_sheet(CaBook *b, u8 sheet, const FmRange *r, const char *path,
                    int fmt);

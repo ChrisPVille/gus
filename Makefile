@@ -81,8 +81,12 @@ $(KITTESTS:%=$(B)/host/tests/%): $(B)/host/tests/%: tests/unit/%.c $(KITH) $(B)/
 $(B)/host/tests/%: tests/unit/%.c $(B)/host/libgus.a
 	@mkdir -p $(dir $@)
 	$(HCC) $(HSTD) $(HCFLAGS) -Wno-missing-prototypes -o $@ $< $(B)/host/libgus.a
-$(B)/host/gus: $(MAINSRC) $(B)/host/libgus.a
+$(B)/host/bin/gus: $(MAINSRC) $(B)/host/libgus.a
+	@mkdir -p $(dir $@)
 	$(HCC) $(HSTD) $(HCFLAGS) -o $@ $(MAINSRC) $(B)/host/libgus.a
+# What everybody runs: keeps the program out of the real home directory.
+$(B)/host/gus: tools/rig/gus.sh $(B)/host/bin/gus
+	@rm -f $@; cp $< $@; chmod +x $@
 
 HOSTBINS := $(if $(MAINSRC),$(B)/host/gus)
 host: $(B)/host/libgus.a $(HOSTBINS)
@@ -148,7 +152,7 @@ cmmc: $(B)/cmmc/libgus.a $(CMMCBINS)
 test-cmmc: $(addprefix $(B)/cmmc/tests/,$(TESTS)) $(CMMCBINS)
 	@tools/rig/cmmcrun.sh $(B)/cmmc $(TESTS)
 # The FPU card is an option: what calculates has to work without it, too.
-TESTS_FPU := $(filter t_fpu t_form% t_app,$(TESTS))
+TESTS_FPU := $(filter t_fpu t_form% t_app t_chart%,$(TESTS))
 test-cmmc-nofpu: $(addprefix $(B)/cmmc/tests/,$(TESTS_FPU))
 	@CMMC_FPU=none tools/rig/cmmcrun.sh $(B)/cmmc $(TESTS_FPU)
 
@@ -200,7 +204,7 @@ $(B)/dos/root.lib: $(GROOT)
 	@rm -f $@; printf '+%s\n' $(GROOT) > $(B)/dos/root.lbc
 	@$(WENV) wlib -q -n -b $@ @$(B)/dos/root.lbc
 $(B)/dos/gus.exe: $(GOBJ) $(B)/dos/root.lib mk/dos.lnk mk/ovl.mk mk/ovl.py
-	@python3 mk/ovl.py link "$(OVL)" $(GOVL) > $(B)/dos/gus.lnk
+	@python3 mk/ovl.py link "$(OVL)" "$(RESIDENT)" $(filter-out $(B)/dos/gobj/src/main/%,$(GOBJ)) > $(B)/dos/gus.lnk
 	@$(WENV) wlink option quiet @mk/dos.lnk option map=$(B)/dos/gus.map \
 		name $@ $(patsubst src/main/%.c,file $(B)/dos/gobj/src/main/%.obj,$(MAINSRC)) \
 		@$(B)/dos/gus.lnk library $(B)/dos/root.lib

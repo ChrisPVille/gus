@@ -67,9 +67,10 @@ static void show_status(WrWin *w)
     gus_fmt(buf, sizeof buf, tui_str(STR_WR_INFO), page,
             (unsigned long)in.para + 1, (unsigned)in.line + 1,
             (unsigned)in.col + 1, style != NULL ? style : "?",
-            tui_str(in.read_only ? STR_WR_RO : in.overtype ? STR_WR_OVR
-                                                           : STR_WR_INS),
-            doc_modified(d->doc) ? '*' : ' ');
+            tui_str(in.read_only ? STR_WR_RO
+                    : in.suggest ? (in.overtype ? STR_WR_SOV : STR_WR_SUG)
+                    : in.overtype ? STR_WR_OVR : STR_WR_INS),
+            doc_modified(d->doc) ? '*' : doc_saving(d->doc) ? '+' : ' ');
     tui_status_info(buf);
 }
 
@@ -150,7 +151,6 @@ static u16 level_of(u16 style, int in)
 static int change_level(WrWin *w, int in)
 {
     const TxStore *t = w->d->tx->text;
-    u8 op[24];
     u32 pos, to;
     u16 attr, style;
     int join = 0, rc = GE_OK;
@@ -162,9 +162,12 @@ static int change_level(WrWin *w, int in)
     for (pos = tx_para_end(t, pos); rc == GE_OK; ) {
         attr = tx_attr(t, pos) & TXP_STYLE;
         style = level_of(attr, in);
-        if (style != attr)
-            rc = wr_apply(w->d, op, tx_op_pattr(op, sizeof op, pos, 1,
-                                                TXP_STYLE, style), &join);
+        if (style != attr) {
+            if (join)
+                ed_join_next(w->v);
+            rc = ed_change_para(w->v, pos, TXP_STYLE, style);
+            join = 1;
+        }
         if (pos >= to)
             break;
         pos = tx_para_end(t, pos + 1);
@@ -391,6 +394,12 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
     case CMD_SPELL_CHECK:
         wr_spell_dialog(w);
         return GE_OK;
+    case CMD_SUG_MODE:
+        return wr_suggest(w);
+    case CMD_VIEW_ACCEPTED:
+        return wr_view_as(w, TXV_ACCEPTED);
+    case CMD_VIEW_ORIGINAL:
+        return wr_view_as(w, TXV_ORIGINAL);
     }
     return wr_note_command(w, cmd, arg);
 }
@@ -399,7 +408,7 @@ u8 wr_win_state(TuiWin *win, u16 cmd)
 {
     WrWin *w = (WrWin *)tui_win_data(win);
     const WrDoc *d = w->d;
-    int edit = !doc_read_only(d->doc), on = 1;
+    int edit = !doc_read_only(d->doc), on = 1, check = 0;
     u8 s = ed_cmd_state(w->v, cmd);
 
     if (!(s & TUI_CS_UNKNOWN))
@@ -433,6 +442,14 @@ u8 wr_win_state(TuiWin *win, u16 cmd)
     case CMD_NOTE_NEXT:
     case CMD_NOTE_PREV:
         break;
+    case CMD_SUG_MODE:
+        on = edit;
+        check = d->suggest;
+        break;
+    case CMD_VIEW_ACCEPTED:
+    case CMD_VIEW_ORIGINAL:
+        on = tx_sug_count(d->tx) > 0;
+        break;
     case CMD_NOTE_LIST:
         on = tx_cmt_count(d->tx) > 0;
         break;
@@ -445,7 +462,7 @@ u8 wr_win_state(TuiWin *win, u16 cmd)
     default:
         return TUI_CS_UNKNOWN;
     }
-    return (u8)(on ? TUI_CS_ENABLED : 0);
+    return (u8)((on ? TUI_CS_ENABLED : 0) | (check ? TUI_CS_CHECKED : 0));
 }
 
 /* Leaving GUS asks about every document itself (wrmain.c). */
@@ -508,6 +525,7 @@ static u8 free_number(const WrDoc *d)
 int wr_win_make(WrDoc *d, const TuiWinClass *cls, u16 size, WrWin **out)
 {
     WrWin *w = (WrWin *)mem_pcalloc(size);
+    char me[TXC_AUTHOR_MAX + 1];
     EdHooks hooks;
     int rc;
 
@@ -545,6 +563,10 @@ int wr_win_make(WrDoc *d, const TuiWinClass *cls, u16 size, WrWin **out)
     }
     if (app_setting_num("marks", 0))
         ed_show_marks(w->v, 1);
+    if (d->suggest) {
+        wr_me(me, sizeof me);
+        ed_set_suggest(w->v, me);
+    }
     wr_titles(d);
     *out = w;
     return GE_OK;

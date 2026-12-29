@@ -37,7 +37,9 @@
  * footnotes are shown where they stand, dim and underlined; field codes in
  * the colours of a mark; unknown marks dim. Cells of table rows are
  * separated by a vertical line at the tab stops. A page break is a
- * line of its own, which the cursor passes over.
+ * line of its own, which the cursor passes over. Suggested insertions and
+ * deletions have looks of their own, and lines with any suggestion a bar in
+ * the last column.
  */
 #ifndef GUSEDIT_H
 #define GUSEDIT_H
@@ -119,6 +121,7 @@ typedef struct EdInfo {
     u16 pattr;                  /* paragraph attribute: style id and flags */
     u16 attr;                   /* attribute typed text will get */
     u8 overtype, extend, read_only;
+    u8 suggest;                 /* suggest mode is on */
     u32 sel_from, sel_to;       /* equal: nothing selected */
 } EdInfo;
 /* A few thousand cycles, but meant for idle time. The first call after the
@@ -166,6 +169,36 @@ int ed_toggle_attr(EdView *v, u16 bit);
  * the selection. */
 int ed_set_style(EdView *v, int style_id);
 int ed_set_para(EdView *v, u16 mask, u16 value);
+/* ---- suggest mode (WR-14) ----
+ * While it is on, whatever the calls above and the user's typing change is
+ * only suggested, by this author: see "suggestions" in gustext.h. What the
+ * author himself has suggested to insert is edited directly. In overtype
+ * mode the character passed over is suggested to be deleted. */
+void ed_set_suggest(EdView *v, const char *author);     /* NULL: off */
+int ed_suggesting(const EdView *v);
+/* For documents that cannot have suggestions: what is pasted comes as if all
+ * of its were accepted. */
+void ed_no_suggestions(EdView *v);
+/* Accepts or rejects a suggestion together with what it goes with, whether
+ * the mode is on or not. Like the next two it is an undo step unless
+ * ed_join_next() was called before, and moves the cursor with the text. */
+int ed_settle(EdView *v, u16 id, int accept);
+/* In suggest mode only: suggests text without '\n' in place of from .. to-1.
+ * *end: where the search for more can go on. */
+int ed_change_text(EdView *v, u32 from, u32 to, const u8 *text, u16 n,
+                   u16 attr, u32 *end);
+/* Sets attributes of the paragraph that contains pos, as the mode says. */
+int ed_change_para(EdView *v, u32 pos, u16 mask, u16 value);
+/* Accepts or rejects all suggestions of an author (NULL: of everyone), or
+ * only those the selection touches, as one undo step. fn as for
+ * tui_progress_update, may be NULL; if it stops this, what is done stays.
+ * *count: how many. */
+int ed_settle_all(EdView *v, const char *author, int selected, int accept,
+                  int (*fn)(u16 permille), u16 *count);
+/* Moves to the next comment or suggestion, or the one before, once around. */
+int ed_review_step(EdView *v, int back);
+/* Number of the suggestion at the cursor, 0: none. */
+u16 ed_sug_here(EdView *v);
 int ed_undo(EdView *v);         /* GE_NOTFOUND: nothing to undo */
 int ed_redo(EdView *v);
 

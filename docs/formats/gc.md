@@ -39,7 +39,31 @@ Before the first `%sheet` they are of the workbook, behind it of that sheet.
 Of a sheet, all optional: `%freeze ROWS COLUMNS`, `%print RANGE` (the print
 area), `%titles RANGE` (rows repeated on each page), `%lines grid heads` (one
 word or both), `%page` (as in `.gw`), `%header` and `%footer`
-(`left|centre|right`).
+(`left|centre|right`). `%lines` may also have `nocharts`: the charts are not
+printed below the cells.
+
+`%chartN` (N from 1 to 9999) is a chart of cells of the sheet:
+
+```
+%chart1 range=A1:C13 heads=both kind=line title="Sales by region"
+```
+
+Words are `key=value` in any order, the last of two alike counts; a value with
+blanks or quotation marks stands in quotation marks, and `""` in it is one. A
+word that is unknown, or whose value is, is left out of account and kept when
+the chart is changed (but a value of a known word is replaced). Older versions
+of Calc keep the line and do not move its range.
+
+| Word | |
+|---|---|
+| `range` | the cells, with their titles; needed. It moves along when rows and columns are inserted, deleted and moved; the chart goes when all its cells are deleted |
+| `by` | `columns` (the usual): each is a series; or `rows` |
+| `heads` | `names`: the first cell of a series is its name; `labels`: the first column (or row) has the categories; `both`; `none` (the usual) |
+| `kind` | `bar`, `line`, `scatter` (the first column is x if there are two or more), `pie` (the first series) |
+| `title`, `xtitle`, `ytitle` | up to 63, 39 and 39 characters |
+| `legend` | `yes` (the usual) or `no` |
+| `min`, `max`, `step` | of the scale of y; without them they are chosen |
+| `format`, `xformat` | number formats of the scales |
 
 A line that is not understood is kept with the workbook or the sheet it
 stands in and written back unchanged (FF-3), in front of the cells of the

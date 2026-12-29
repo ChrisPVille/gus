@@ -2,36 +2,41 @@
 #
 # These run for a typed character, a cursor movement or an idle slice while
 # nothing else happens, or once a second (the tick, for windows with TW_TICK).
-# The rest of the file lies in its section.
+# The rest of the file lies in its section. Some small functions are here since
+# they are called from everywhere, and each call would load their section.
 #
 # MODULE_h: these functions of a module form a second module of that name for
 # mk/ovl.mk, "half" of it: what a key, Enter or a repaint needs in the windows
 # of Calc and Cards. It stays loaded while the user works there.
 
-gusdoc: perform doc_apply put_names doc_tick undo_push need_journal notify \
-	undo_reserve doc_modified journal_end doc_revision doc_read_only \
-	tick_journal undo_drop undo_entry undo_shift undo_get step_range \
-	ring_alloc undo_clear doc_flush doc_undo_break doc_model doc_type \
-	doc_path doc_can_undo doc_can_redo
+gusdoc: perform doc_apply put_names doc_tick undo_push doc_need_journal doc_notify \
+	undo_reserve doc_modified doc_journal_end doc_revision doc_read_only \
+	tick_journal undo_drop undo_entry undo_get step_range \
+	ring_alloc doc_undo_clear doc_flush doc_undo_break doc_model doc_type \
+	doc_path doc_can_undo doc_can_redo doc_idle
+docsave: doc_saving doc_save_error
 docjrnl: jr_append put_bytes jr_write jr_sync
-wrspell: map_pos new_line check_line map_line wr_spell_op wr_spell_marks set_marks \
+wrspell: wr_spell_reset map_pos new_line check_line map_line wr_spell_op wr_spell_marks set_marks \
 	wr_spell_slice add_mark code_para exempt
 txdir: tx_seek tx_cur_set
-wrdoc: on_op
+wrdoc: on_op wr_doc_name
+wrprev: wr_preview_close
 wrnote: wr_marks add_mark wr_note_command
-txcmt: tx_cmt_range tx_cmt_near shift in_gap tx_cmts_commit tx_cmts_apart \
-	tx_cmt_count
+txcmt: tx_cmts_free tx_cmt_range tx_cmt_near tx_sug_near near_one shift in_gap \
+	tx_cmts_commit tx_cmts_apart \
+	tx_cmt_count tx_sug_count
 tui_macro: tui_macro_command tui_macro_cmd_state \
 	tui_macro_leave tui_macro_key tui_macro_enter tui_macro_recording
 wrmain: wr_idle command cmd_state
 wrprint: wr_print_slice wr_printing job_step job_pages
-wrpage: wr_pages_slice wr_page_at wr_pages_valid
+wrpage: wr_pages_free wr_pages_slice wr_page_at wr_pages_valid
 wrwin: wr_win_command show_status wr_win_event wr_win_idle changed \
 	wr_win_paint wr_win_of wr_status_due \
 	wr_can_edit leave_status file_command
 appmain: recent_idle warm_idle
 apprec: app_recent_flush
-appremind: app_remind_look
+appremind: app_remind_look app_agenda_changes
+appset: find app_setting app_setting_num
 dkhome: home_event today
 dksearch: found_idle found_event
 ntwin: event idle command day_of zone
@@ -40,16 +45,18 @@ ntindex: nt_book_busy
 ntnote: changed nt_note_idle show_status
 txdoc: tx_style_name tx_style_count
 tui_keys: find tui_key_lookup binding tui_key_norm can_type contexts
-tui_win: tui_win_vscroll tui_bar_thumb tui_win_send damage_thumb \
+tui_help: tui_help_context
+tui_win: tui_work_area tui_win_vscroll tui_bar_thumb tui_win_send damage_thumb \
 	tui_win_cursor tui_win_data tui_win_height tui_win_width \
 	tui_win_active tui_win_first tui_win_next tui_win_class normal \
 	skip_popups
 # Calc and Cards: only what runs when their windows are open but not active.
-recview: rec_view_busy
+recview: rec_views_busy rec_view_busy
 reclist: rec_list_idle
-recbook: idle command rec_book_did
+recbook: index_wanted idle command rec_book_did
 cdmain: idle
-plmain: idle
+dochist: doc_shrink_drop
+plmain: global idle
 plwatch: pl_watch_idle look on_op
 pldate: pl_today pl_minute
 cacalc: ca_calc_slice needed any_formula ca_calc_pending
@@ -72,17 +79,23 @@ os_dos: crit_error map_dos seek_raw os_seek os_read os_write os_sync os_close \
 # Record files: moving the highlight, find-as-you-type, the idle work.
 # Calc: moving, typing, scrolling, calculating. Enter loads caedit and caop.
 recload_h: rec_scan rec_look_on scan_chunk line_end take_id in_order add_record
+recset: rec_col
 recset_h: rec_number rec_slot rec_count rec_id rec_find rec_look look_from \
-	rec_lock rec_col rec_decode rec_get
-recval_h: rec_match contains find_byte escaped rec_in_line is_end
+	rec_lock rec_decode rec_get
+recidx_h: rec_keys_range rec_ix_trying rec_ix_slice can_write find_part ix_close rec_keys_get \
+	rec_keys_lock rec_keys_known rec_keys_ready rec_keys_size rec_keys_of \
+	key_of
+recval_h: rec_match match_key contains find_byte rec_escaped rec_in_line is_end
 recview_h: rec_view_at rec_view_count rec_view_row rec_view_slice rows \
 	list_at list_find filter_step passes tell rec_view_set step learn \
-	rec_views_grown
+	rec_views_grown rec_order_next rec_same_sort skip_rows \
+	take_rows sift_step line_at text_in keys_step key_bits key_sift \
+	key_rows key_step
 reclist_h: rows_of damage_row damage_mark rec_list_cursor fit scroll_bar \
 	on_view sync follow known row_of lines_used damage_lines paint_some \
 	rec_list_at cell_text one_line col_width put_cell paint_row \
 	rec_list_paint rec_list_go rec_list_command rec_list_event \
-	paint_titles rec_detail_paint
+	paint_titles leave_lines rec_detail_paint
 cdtext_h: append cd_sort_name
 cdmain_h: list_width put_cursor paint cell moved command on_card state \
 	find_mode find_key show_details event hint paint_head
@@ -93,15 +106,19 @@ shdeck_h: sh_deck_op may_touch_marks sync add sh_deck_slice sh_kind kind_of \
 shwin_h: command paint changed sets_prop sh_current sh_go move wants_text \
 	idle_view status cmd_state redraw canvas_x list_rows show_row data
 shedit_h: sh_newline sh_tab
-pltext_h: number word_of pl_near_date pl_status pl_prio pl_level pl_date pl_find pl_after pl_mark \
+# The names of keys, which messages and menus show.
+tui_keys_h: tui_key_label tui_key_label_arg try_label tui_key_name command_of
+plkeys_h: pl_key pl_status pl_prio pl_level pl_date number
+pltext_h: pl_near_date pl_find pl_after pl_mark \
 	pl_head pl_short_date pl_card pl_role add pl_foot put label_of put_field \
 	put_due put_repeat put_after put_time pl_details
 plchart_h: pl_span cell_of fill lead pl_bar
 plmain_h: pl_list details_at foot column line_of add head_text modes_at \
 	paint_head pl_damage_head pl_put_cursor paint_foot paint_board paint cell \
-	role moved show_details pl_seek event letter find_key find_mode command \
+	role moved show_details paint_pane damage_mark pl_set_col pl_seek event letter find_key find_mode command \
 	cmd_state
-cabook_h: ca_sheet ca_edit_text ca_look_at ca_look_get ca_range_set \
+cabook: ca_sheet
+cabook_h: ca_edit_text ca_look_at ca_look_get ca_range_set \
 	ca_col_width ca_show h_mark h_stale h_code h_get h_store h_next h_state \
 	ca_misread
 cacalc_h: ca_changed ca_pend join work ca_calc_clock ca_deps_set make_calc
@@ -129,17 +146,19 @@ fmdec_h: fm_num_text few_digits fm_scaled fm_dec_set fm_dec_trim put_fixed \
 fmdep_h: fm_deps_each list_of ask_list readers run_spans touching corner \
 	area_of covered enter fm_deps_set home reserve run_at run_enter \
 	run_fits run_new take take_in_hand fm_deps_settle
-fmeval_h: fm_val_num fm_eval_begin fm_eval_run step cell_value constant push \
+fmeval: fm_val_num fm_val_set
+fmeval_h: fm_eval_begin fm_eval_run step cell_value constant push \
 	binary compare fm_val_cmp order_of branch fm_val_to_num deref usable \
 	concat fm_val_text set_text finish fm_eval_result call arguments \
-	fm_scan fm_eval_need arithmetic fm_val_set fm_ret_num fm_ret_int \
+	fm_scan fm_eval_need arithmetic fm_ret_num fm_ret_int \
 	int_op quick is_round numbers_cmp fm_charge
 fmfmt_h: fm_format is_general puts_n put fm_entry fm_text_num plain_number
 fmfunc_h: fm_func_def fm_func_find
-fmnum_h: fm_mul fm_int_mul finish fm_from_i32 fm_div fm_int_div fm_quot \
+fmnum_h: fm_sub fm_mul fm_int_mul finish fm_from_i32 fm_div fm_int_div fm_quot \
 	fm_add add fm_cmp15 fm_cmp fm_to_i32 fm_round_to \
 	fm_round_short short_mul
-fmtext_h: fm_col_name fm_utext fm_source add_ref add_cell add insert add_operand
+fmtext: fm_col_name
+fmtext_h: fm_utext fm_source add_ref add_cell add insert add_operand
 fmx_h: fx_mul32 fx_norm
 caedit_h: apply ca_begin ca_end ca_flush ca_put ca_type
 caop_h: apply_cells ca_cell_put ca_op_cell op_apply op_complete put_text \
@@ -149,8 +168,40 @@ fmcomp_h: argument cell_at close_function close_paren emit flush fm_compile \
 	want_operator word word_goes_on
 fmdate_h: fm_date_parse fm_from_time fm_time_serial month number peek \
 	read_date read_time
-tui_std: tui_wrap
+tui_std: tui_wrap tui_progress_update
+tui_date: tui_week_begin tui_today
+clgather: cl_day_count
+clpaint: cl_files
+clwatch: cl_watch_slice
 txbuild: tx_scan_byte tx_copy
+gsssheet: gss_style_name
+fmunit: fm_arith_find
 rechead_h: rec_field_info rec_field_count
 cacmd_h: ca_command edits file_command
 cadlg_h: ca_dialog
+cachwin: idle
+
+# Halves of resident modules, the other way round: what no key, idle slice or
+# repaint of the usual kind needs. Editor: a new view, attributes, undo, the
+# mouse. Text: checking, attributes and properties, inverting.
+edview_h: bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
+edcmd_h: first_pattr style_command set_mode ed_cmd_state
+edtext_h: ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
+	change_attr all_have ed_toggle_attr ed_plain ed_set_para undo_redo
+edpaint_h: look put_tab paint_break
+edmove_h: line_edge para_up para_down ed_mouse
+edrows_h: ed_rows_check
+txop_h: add_attr tx_op_add_attr tx_op_add_pattr tx_op_add_cmt \
+	tx_op_add_anchor out_text tx_op_attr tx_op_prop out_cmt_value tx_op_cmt \
+	tx_op_add_retain tx_op_add_insert tx_op_add_delete value_ok record_attr \
+	record_prop out_cmt record_anchor record_anchors reserve change \
+	tidy_sites invert_attr turn_round invert_other tx_op_invert
+txstore_h: new_emit new_runs tx_checksum check_chunk tx_check \
+	change_attr tx_raw_attr tx_res_attr
+# The beginning and the end of a session: with src/app.
+scr_core_h: free_rows alloc_rows clean_all set_size scr_init scr_shutdown \
+	scr_suspend scr_resume
+scr_pc_h: p_open p_clear
+tui_loop_h: tui_init tui_shutdown tui_resume
+tui_cmd_h: quit unquote tui_cmd_line
+gusmem_h: mem_init mem_shutdown mem_check mem_locks

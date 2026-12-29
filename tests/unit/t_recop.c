@@ -228,6 +228,153 @@ static void test_limits(void)
     doc_discard(d);
 }
 
+/* n records from `first` on as one bulk. */
+static void bulk(Doc *d, u16 n, u16 first)
+{
+    static char note[600];
+    RecDraft *r;
+    RecBulk *b;
+    char buf[12];
+    u32 id, was = 0;
+    u16 i;
+
+    memset(note, 'x', sizeof note - 1);
+    CHECK_EQ(rec_draft_new(&r, rec_of(d), REC_NONE), GE_OK);
+    CHECK_EQ(rec_bulk_new(&b, d), GE_OK);
+    for (i = 0; i < n; i++) {
+        rec_draft_clear(r);
+        gus_fmt(buf, sizeof buf, "b%u", (unsigned)(first + i));
+        CHECK_EQ(rec_draft_set(r, F_NAME, buf), GE_OK);
+        CHECK_EQ(rec_draft_set(r, F_NOTE, i % 3 == 0 ? note : "a\tb\nc"),
+                 GE_OK);
+        CHECK_EQ(rec_bulk_add(b, r, 0, &id), GE_OK);
+        CHECK(i == 0 || id == was + 1);
+        was = id;
+    }
+    CHECK_EQ(rec_bulk_flush(b), GE_OK);
+    CHECK_EQ(rec_bulk_flush(b), GE_OK);         /* nothing left */
+    rec_bulk_free(b);
+    rec_draft_free(r);
+    CHECK_STR(tr_field(rec_of(d), was, F_NAME), buf);
+}
+
+/* All records as a sum over what a file would have. */
+static u32 sum_of(const RecSet *s)
+{
+    RecNo no = REC_NONE;
+    const u8 *p;
+    u32 sum = 0;
+    u16 n;
+    MemH h;
+
+    while ((no = rec_next(s, no)) != REC_NONE) {
+        p = rec_lock(s, no, &n, &h);
+        sum += gus_crc16(0, p, n) * (rec_id(s, no) + 7);
+        mem_unlock(h);
+    }
+    return sum;
+}
+
+/* Many at once: one step of undo, views that follow, the journal. */
+static void test_bulk(void)
+{
+    static const RecSort by_name = { 1, { F_NAME, 0, 0 }, 0 };
+    DocOpenInfo info;
+    Doc *d = open_doc("c.grf", &info);
+    RecSet *s = rec_of(d);
+    RecView *v, *w;
+    u32 sum;
+    u16 i;
+    int same = 1;
+
+    tr_add(d, "One", "", 1, 0);
+    tr_add(d, "Two", "", 1, 0);
+    CHECK_EQ(rec_view_new(&v, s, &by_name), GE_OK);
+    rec_view_finish(v);
+    bulk(d, 90, 0);                     /* more than one operation */
+    CHECK_EQ(rec_count(s), 92);
+    sum = sum_of(s);
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK_EQ(rec_count(s), 2);
+    rec_view_finish(v);
+    CHECK_EQ(rec_view_count(v), 2);
+    CHECK_EQ(doc_redo(d), GE_OK);
+    CHECK_EQ(rec_count(s), 92);
+    CHECK_EQ(sum_of(s), sum);
+    rec_view_finish(v);
+    CHECK_EQ(rec_view_new(&w, s, &by_name), GE_OK);
+    rec_view_finish(w);
+    CHECK_EQ(rec_view_count(v), 92);
+    for (i = 0; i < 92; i++)
+        same = same && rec_view_at(v, i) == rec_view_at(w, i);
+    CHECK(same);
+    rec_view_free(w);
+    CHECK_EQ(rec_delete(d, 40, 0), GE_OK);
+    bulk(d, 10, 90);
+    sum = sum_of(s);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    rec_view_free(v);
+    doc_abandon(d);
+    d = open_doc("c.grf", &info);
+    CHECK(info.recovered && !info.journal_dropped);
+    CHECK_EQ(rec_count(rec_of(d)), 101);
+    CHECK_EQ(sum_of(rec_of(d)), sum);
+    CHECK_EQ(rec_find(rec_of(d), 40), REC_NONE);
+    doc_discard(d);
+    os_remove("c.grf");
+}
+
+static u8 seen[1200];
+static u16 seen_n;
+
+static void hear(void *ctx, Doc *d, const u8 *op, u16 n, int how)
+{
+    (void)ctx;
+    (void)d;
+    (void)how;
+    if (n <= sizeof seen)
+        memcpy(seen, op, seen_n = n);
+}
+
+/* A bulk that is cut off or has other bytes changes nothing or is right. */
+static void test_bad_bulk(void)
+{
+    Doc *d = open_doc(NULL, NULL);
+    RecSet *s = rec_of(d);
+    static u8 op[1200], back[1400];
+    u16 i, n;
+    u32 sum;
+    int rc;
+
+    CHECK_EQ(doc_listen(d, hear, NULL), GE_OK);
+    bulk(d, 3, 0);
+    doc_unlisten(d, hear, NULL);
+    CHECK_EQ(seen[0], 'B');
+    sum = sum_of(s);
+    CHECK(rec_type_apply(s, seen, seen_n) != GE_OK);    /* they are there */
+    CHECK_EQ(sum_of(s), sum);
+    CHECK_EQ(rec_type_invert(seen, seen_n, back, sizeof back, &n), GE_OK);
+    CHECK_EQ(rec_type_apply(s, back, n), GE_OK);
+    CHECK_EQ(rec_count(s), 0);
+    for (i = 0; i < 300; i++) {
+        memcpy(op, seen, seen_n);
+        n = i < 100 ? (u16)(1 + tr_rand((u16)(seen_n - 1))) : seen_n;
+        if (i >= 100)
+            op[1 + tr_rand((u16)(n - 1))] = (u8)tr_rand(256);
+        rc = rec_type_apply(s, op, n);
+        if (rc != GE_OK) {
+            CHECK_EQ(rec_count(s), 0);
+            continue;
+        }
+        CHECK_EQ(rec_type_invert(op, n, back, sizeof back, &n), GE_OK);
+        CHECK_EQ(rec_type_apply(s, back, n), GE_OK);
+        CHECK_EQ(rec_count(s), 0);
+    }
+    CHECK_EQ(mem_check(), GE_OK);
+    CHECK_EQ(mem_locks(), 0);
+    doc_discard(d);
+}
+
 int main(void)
 {
     mem_init(120000UL, 60000UL, 0);
@@ -237,6 +384,8 @@ int main(void)
     GT_RUN(test_bad_ops);
     GT_RUN(test_space);
     GT_RUN(test_limits);
+    GT_RUN(test_bulk);
+    GT_RUN(test_bad_bulk);
     CHECK_EQ(mem_used(), 0);
     mem_shutdown();
     return GT_END();

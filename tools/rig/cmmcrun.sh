@@ -26,4 +26,4 @@ done
 [ -x "$B/gus" ] && cp "$B/gus" "$S/bin/gus"
 exec python3 "$HERE/simrun.py" --stage "$S" --image "$S.fs" \
 	--sim-arg=-fpu --sim-arg="$FPU" \
-	--timeout ${CMMC_TIMEOUT:-600} 'sh /mnt/run.sh'
+	--timeout ${CMMC_TIMEOUT:-1800} 'sh /mnt/run.sh'

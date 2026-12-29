@@ -596,11 +596,13 @@ static int small_gap(const ScrCell *v, int a, int b)
     return 1;
 }
 
-/* Last column of the run of different characters after column x, not
- * beyond end: a fast path for repainting. Single equal ones among them that
- * small_gap would allow (the spaces of a new text) do not end the run. */
+/* Last column of the run of different cells after column x, not beyond end: a
+ * fast path for repainting. Single equal ones among them that small_gap would
+ * allow (the spaces of a new text) do not end the run, nor do characters that
+ * are now in reverse, such as the blanks of a menu over an empty line. */
 static APART int changed_run(const ScrCell *v, const ScrCell *s, int x, int end)
 {
+    const u8 rev = (u8)(scr_see == SCR_SEE_MONO ? SCR_REVERSE : 0);
     u16 left = (u16)(end - x);
 
     v += x;
@@ -608,7 +610,7 @@ static APART int changed_run(const ScrCell *v, const ScrCell *s, int x, int end)
     if (left != 0) do {
         v++;
         s++;
-        if (v->ch != s->ch)
+        if (v->ch != s->ch || ((v->mono ^ s->mono) & rev))
             continue;
         if (left == 1 || v[1].ch == s[1].ch || v->ch < ' ' ||
             v->mono != v[-1].mono || v->color != v[-1].color ||
@@ -616,6 +618,27 @@ static APART int changed_run(const ScrCell *v, const ScrCell *s, int x, int end)
             break;
     } while (--left != 0);
     return end - (int)left;
+}
+
+/* The first column from x to hi whose cells look different, else hi + 1. */
+static APART int skip_same(const ScrCell *v, const ScrCell *s, int x, int hi)
+{
+    const u8 mono = (u8)(scr_see == SCR_SEE_MONO);
+    u16 left;
+
+    if (x > hi)
+        return x;
+    left = (u16)(hi - x + 1);
+    v += x;
+    s += x;
+    do {
+        if (v->ch != s->ch || ((v->mono != s->mono ||
+            (!mono && v->color != s->color)) && !alike(v, s)))
+            break;
+        v++;
+        s++;
+    } while (--left != 0);
+    return hi + 1 - (int)left;
 }
 
 /* Sends the differences in one row. */
@@ -627,16 +650,14 @@ static void flush_row(int y)
 
     dlo[y] = CLEAN_LO;
     dhi[y] = 0;
-    while (lo <= hi && SAME(v + lo, s + lo))
-        lo++;
+    lo = skip_same(v, s, lo, hi);
     if (lo > hi)
         return;
     while (SAME(v + hi, s + hi))
         hi--;
     if (scr_insdel != NULL && hi - lo >= SHIFT_MIN && shift_row(y, lo, hi)) {
         hi = cols - 1;
-        while (lo <= hi && SAME(v + lo, s + lo))
-            lo++;
+        lo = skip_same(v, s, lo, hi);
         if (lo > hi)
             return;
         while (SAME(v + hi, s + hi))
@@ -648,8 +669,7 @@ static void flush_row(int y)
         a = last = x;
         while (last < tail) {
             last = changed_run(v, s, last, hi);
-            for (x = last + 1; x <= hi && SAME(v + x, s + x); x++)
-                ;
+            x = skip_same(v, s, last + 1, hi);
             if (x > hi || (x > last + 1 && !small_gap(v, last, x)))
                 break;
             last = x;

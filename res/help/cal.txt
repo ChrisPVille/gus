@@ -40,6 +40,8 @@ A date can also be left out by deleting it: choose Only.
 @topic cal.cals Several Calendars
 All calendars in your directory for personal data are shown together, up to eight. Calendars in the File menu shows a list: there you can hide one, give it another name and mark, or begin a new one. New events go to the first calendar that is shown, unless you choose another one in the dialog.
 
+Tasks and Birthdays are there, too, if you use Plan and Cards: the tasks with a due date, and the birthdays of your contacts. They can be hidden like any other calendar but not changed here; Enter opens Plan or Cards.
+
 A calendar file that lies elsewhere opens in a window of its own.
 
 Weeks begin on Monday. The line week.begin = 0 in the file of settings makes them begin on Sunday. Weeks are numbered as in ISO 8601.

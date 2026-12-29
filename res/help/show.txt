@@ -50,6 +50,20 @@ Layout... in the Slides menu sets how a slide is laid out:
 
 Every slide can hold every kind of text; the Format menu has them.
 
+@topic show.charts Charts on Slides
+Give a slide the layout Chart and describe the chart in the outline, in the paragraph below the title:
+
+  chart kind=bar labels="Jan;Feb" names="North;South" v1=120;135 v2=80;95
+
+kind is bar, line, scatter or pie; v1 to v6 are the numbers of each series, separated by semicolons; title, min and max may follow.
+
+  chart file=sales.gc range=A1:C5 kind=line
+  chart file=sales.gc chart=1
+
+take the numbers, or a whole chart, from a workbook of Calc (not on DOS). It is read again when it has been saved; Refresh Links in the File menu does it at once.
+
+See also [[calc.charts|Charts]].
+
 @topic show.themes Deck Setup
   Title         of the deck, at the foot of each slide
   Theme         colours, titles in block letters, a line below the title:

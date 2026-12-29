@@ -25,6 +25,7 @@ typedef struct Toy {
 } Toy;
 
 static int toy_fail;        /* n > 0: the n-th apply from now fails */
+static int toy_more;        /* and so many after it */
 static int toy_models;      /* models alive */
 
 static int toy_create(void **model)
@@ -108,8 +109,13 @@ static int toy_apply(void *model, const u8 *op, u16 n)
     Toy *t = (Toy *)model;
     u16 pos, k;
 
-    if (toy_fail > 0 && --toy_fail == 0)
+    if (toy_fail > 0 && --toy_fail == 0) {
+        if (toy_more > 0) {
+            toy_more--;
+            toy_fail = 1;
+        }
         return GE_NOMEM;
+    }
     if (n < 5)
         return GE_FORMAT;
     pos = gus_get16(op + 1);
@@ -151,10 +157,54 @@ static u32 toy_get_rev(void *model)
     return ((Toy *)model)->rev;
 }
 
+/* The same as toy_save, TOY_STEP bytes at a time. */
+#define TOY_STEP 300
+typedef struct ToyStep {
+    u16 pos;
+    u8 started, crlf;
+} ToyStep;
+
+static int toy_steps_open;  /* begins without end */
+
+static void toy_begin(void *model, void *state, int crlf)
+{
+    CHECK_EQ(((ToyStep *)state)->started, 0);
+    ((ToyStep *)state)->crlf = (u8)crlf;
+    toy_steps_open++;
+}
+
+static int toy_step(void *model, void *state, IoWr *w, u16 bytes)
+{
+    Toy *t = (Toy *)model;
+    ToyStep *s = (ToyStep *)state;
+    u16 n = (u16)GUS_MIN(t->len - s->pos, TOY_STEP);
+
+    if (!s->started)
+        io_printf(w, s->crlf ? "toy %lu\r\n" : "toy %lu\n",
+                  (unsigned long)t->rev);
+    s->started = 1;
+    io_write(w, t->data + s->pos, n);
+    s->pos = (u16)(s->pos + n);
+    return s->pos < t->len ? GE_BUSY : GE_OK;
+}
+
+static void toy_end(void *model, void *state, int done)
+{
+    toy_steps_open--;
+}
+
+static const DocSteps toy_steps = { toy_begin, toy_step, toy_end };
+
 static const DocType toy_type = {
+    "toy", "ty", toy_create, toy_load, toy_save, toy_destroy, toy_complete,
+    toy_apply, toy_invert, toy_set_rev, toy_get_rev, NULL, NULL, &toy_steps
+};
+/* The same without steps. */
+static const DocType toy_plain = {
     "toy", "ty", toy_create, toy_load, toy_save, toy_destroy, toy_complete,
     toy_apply, toy_invert, toy_set_rev, toy_get_rev, NULL, NULL
 };
+static const DocType *toy_use = &toy_type;      /* what open_ok takes */
 
 /* ---- helpers ---- */
 
@@ -196,12 +246,31 @@ static Doc *open_ok(const char *path, int flags, DocOpenInfo *info)
 {
     Doc *d = NULL;
 
-    CHECK_EQ(doc_open(&d, &toy_type, path, flags, info), GE_OK);
+    CHECK_EQ(doc_open(&d, toy_use, path, flags, info), GE_OK);
     if (d == NULL) {            /* nothing sensible can follow */
         printf("cannot open %s\n", path ? path : "(untitled)");
         os_exit(GT_END());
     }
     return d;
+}
+
+/* All that is to do in idle time, if the last tick found a pause. */
+static int idle_all(Doc *d)
+{
+    int n = 1;
+
+    while (doc_idle(d) && n < 5000)
+        n++;
+    return n;
+}
+
+/* What was forced to disk can be read through another handle. The emulator of
+ * the DOS tests needs help with that: it keeps written bytes to itself and
+ * does nothing for "commit file", but writing no bytes brings them out. */
+static void to_disk(Doc *d)
+{
+    if (os_names_83() && d->j.f >= 0)
+        CHECK_EQ(os_truncate(d->j.f, d->j.size), GE_OK);
 }
 
 /* Path of a companion: 'j', 'l', or an alternative of the journal. */
@@ -271,6 +340,7 @@ static void check_clean(const char *path)
 {
     wipe(path);
     CHECK_EQ(toy_models, 0);
+    CHECK_EQ(toy_steps_open, 0);
     CHECK_EQ(mem_locks(), 0);
     CHECK_EQ(mem_used(), 0);
     CHECK_EQ(mem_check(), GE_OK);

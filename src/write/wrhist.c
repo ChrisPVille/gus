@@ -56,11 +56,33 @@ static int show(const WrDoc *d, Doc *v, u16 title, u32 time)
     return rc;
 }
 
+/* Shows how the comparison of two texts goes on, which takes seconds. */
+static void comparing(int on)
+{
+    if (on)
+        tui_progress_begin(tui_str(STR_WR_VERSIONS),
+                           tui_str(STR_WR_VER_COMPARING));
+    else
+        tui_progress_end();
+    tx_diff_progress(on ? tui_progress_update : NULL);
+}
+
 static int compare(const WrDoc *d, Doc *v, u32 time)
 {
     u16 n;
-    int rc = tx_diff_mark((TxDoc *)doc_model(v), d->tx, &n);
+    int rc;
 
+    comparing(1);
+    rc = tx_diff_mark((TxDoc *)doc_model(v), d->tx, &n);
+    comparing(0);
+
+    /* The changes are suggestions, which a copy saved under another name
+     * lets the user accept or reject. With too many only their looks show. */
+    if (rc == GE_OK && n > 0)
+        rc = tx_sug_adopt((TxDoc *)doc_model(v), tui_str(STR_WR_VER_AUTHOR),
+                          os_time());
+    if (rc == GE_TOOBIG)
+        rc = GE_OK;
     if (rc != GE_OK || n == 0) {
         doc_close(v);
         if (rc == GE_OK)
@@ -89,7 +111,11 @@ static int restore(WrDoc *d, Doc *v, u32 time)
 {
     char when[20];
     WrWin *w;
-    int rc = doc_restore(d->doc, v, morph);
+    int rc;
+
+    comparing(1);
+    rc = doc_restore(d->doc, v, morph);
+    comparing(0);
 
     doc_close(v);
     for (w = wr_wins; w != NULL; w = w->next)
@@ -121,7 +147,9 @@ static void act(WrDoc *d, DocHist *h, u16 i, int id)
         rc = restore(d, v, ver.time);
     else if (rc == GE_OK)
         rc = show(d, v, STR_WR_VER_NAME, ver.time);
-    if (rc != GE_OK)
+    if (rc == GE_CANCEL)
+        tui_status_msg("");
+    else if (rc != GE_OK)
         failed(d, id == ID_WR_V_RESTORE ? STR_WR_CANNOT_RESTORE
                                         : STR_WR_CANNOT_VERSION, rc);
 }

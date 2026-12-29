@@ -114,6 +114,9 @@ const char *sh_layout_style(int layout);
 int sh_stepwise(ShDeck *k, const ShSlide *s);
 /* The object of a paragraph: its type, or NULL, and *ob from the text in
  * buf. */
+/* The characters of an object's paragraph, and the end. */
+#define SH_OBJ_TEXT 1000
+void sh_objects_refresh(void);
 const ShObjType *sh_object(const TxDoc *tx, const ShPara *p, char *buf,
                            u16 size, ShObject *ob);
 

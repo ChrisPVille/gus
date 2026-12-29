@@ -156,6 +156,9 @@ void sim_off(void)
     prof_marks += 2;
 }
 
+static int answers;             /* "first": profiles end at the first answer */
+static int trace;               /* an argument: prints each step of opening */
+static u32 match;               /* until a row was painted after a key */
 static u32 begun;
 static u16 pieces, over;        /* of idle work, and those over 20 ms */
 
@@ -188,23 +191,33 @@ static int busy(void)
 static u32 key(const char *k, u32 *first, u32 *slice)
 {
     u32 t0, t, now, bytes = sent;
+    const RecList *l;
 
     pieces = over = 0;
     begin();
     t0 = t = begun;
+    match = 0;
     keys = k;
     *first = *slice = 0;
     do {
         (void)tui_step(0);
         now = os_ticks();
+        l = pl_list(pl_wins);
         *slice = GUS_MAX(*slice, now - t);
         pieces++;
         over = (u16)(over + (now - t > 20));
         t = now;
-        if (sent != bytes && *first == 0)
+        if (sent != bytes && *first == 0) {
             *first = now - t0;
+            if (answers)
+                sim_off();
+        }
+        if (match == 0 && rec_view_count(l->view) > 0 && !l->stale &&
+            (l->from > 0 || l->from >= l->to))
+            match = now - t0;
     } while (*keys || busy());
-    (void)end();
+    if (!answers)
+        sim_off();
     return t - t0;
 }
 
@@ -215,12 +228,19 @@ static u32 settle(void)
     u32 from = os_ticks(), t = from, now, slice = 0;
     int more;
 
+    if (trace)
+        sim_on();                   /* the rests get profiles of their own */
     do {
         more = tui_step(0);
         now = os_ticks();
         slice = GUS_MAX(slice, now - t);
+        if (trace && now - t > 20)
+            printf("  [%lu after %lu ms]", (unsigned long)(now - t) * 8,
+                   (unsigned long)(t - from));
         t = now;
     } while (more || busy() || now - from < 2600);
+    if (trace)
+        sim_off();
     return slice;
 }
 
@@ -284,6 +304,10 @@ static void open_plan(const char *what)
         (void)tui_step(0);
         now = os_ticks();
         slice = GUS_MAX(slice, now - t);
+        if (trace)
+            printf("%lu:%u%s ", (unsigned long)(now - t) * 8,
+                   (unsigned)rec_view_count(pl_wins->view[0]),
+                   rows != 0 ? "" : "-");
         t = now;
         /* The user sees tasks, not only a frame around nothing. */
         if (rows == 0 && rec_view_count(pl_wins->view[0]) > 0 &&
@@ -375,6 +399,8 @@ static void choosing(void)
     for (i = 0; i < 4; i++) {
         gus_fmt(what, sizeof what, "find: letter %u", i + 1);
         action(what, text[i], L1);
+        printf("    the first match on the screen after %lu K\n",
+               (unsigned long)match * 8);
     }
     action("find: Backspace", "\177", L1);
     (void)tui_cmd(CMD_PLAN_ALL, NULL);
@@ -447,12 +473,31 @@ static void files(void)
 {
     u32 id;
     PlanTask t;
+    OsFile f;
+    Doc *d;
+    u16 n, unknown;
 
     begin();
     must(doc_save(pl_wins->book->doc), "save");
     say("save", end(), 1, 40000UL);
     settle();
+    f = os_open("bench.ics", OS_WR | OS_CREATE | OS_TRUNC);
+    begin();
+    must(pl_export(pl_wins->book->doc, &pl_wins->show, f, "ics", 0),
+         "export");
+    say("export to iCalendar, what is shown", end(), 1, 0);
+    os_close(f);
+    settle();
     close_plan();
+    must(doc_open(&d, &pl_type, "import.grf", DOC_CREATE, NULL), "create");
+    must(doc_save(d), "save the empty plan");
+    f = os_open("bench.ics", OS_RD);
+    begin();
+    must(pl_import(d, f, PL_F_ICS, 0, &n, &unknown), "import");
+    say("import of that", end(), 1, 80000UL);
+    os_close(f);
+    printf("    %u tasks\n", n);
+    doc_discard(d);
     memset(&t, 0, sizeof t);
     t.title = "From elsewhere";
     t.due = PLAN_NO_DATE;
@@ -465,6 +510,8 @@ int main(int argc, char **argv)
 {
     ScrCaps caps;
 
+    answers = argc > 1 && strcmp(argv[1], "first") == 0;
+    trace = argc > 1 && !answers;
     must(os_init(argc, argv), "os_init");
     must(mem_init(os_mem_budget(), 100000UL, 0), "mem_init");
     scr_tty_caps("vt100", &caps);

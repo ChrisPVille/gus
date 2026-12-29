@@ -58,6 +58,15 @@ static int parse(Op *o, const u8 *op, u16 n)
         o->old.n = o->new_.n = (u16)(end - p);
         p = end;
         break;
+    case 'B':
+    case 'C':
+        rc = get_num(&p, end, &o->id);
+        o->new_.p = p;
+        o->new_.n = (u16)(end - p);
+        if (rc == GE_OK && (p == end || end[-1] != '\n'))
+            rc = GE_FORMAT;
+        p = end;
+        break;
     case 's':
     case 'S':
         rc = get_num(&p, end, &o->id);
@@ -77,7 +86,7 @@ static int parse(Op *o, const u8 *op, u16 n)
     default:
         return GE_FORMAT;
     }
-    if (rc != GE_OK || o->kind == 'A' || o->kind == 'D')
+    if (rc != GE_OK || (o->kind >= 'A' && o->kind <= 'D'))
         return rc;
     if (full)
         rc = get_text(&p, end, &o->old);
@@ -118,6 +127,12 @@ static int put_op(const Op *o, u8 *out, u16 cap, u16 *outlen)
         io_put_varint(&w, o->id);
         io_write(&w, o->kind == 'A' ? o->new_.p : o->old.p,
                  o->kind == 'A' ? o->new_.n : o->old.n);
+        *outlen = w.len;
+        return w.err;
+    case 'B':
+    case 'C':
+        io_put_varint(&w, o->id);
+        io_write(&w, o->new_.p, o->new_.n);
         *outlen = w.len;
         return w.err;
     case 's':
@@ -187,7 +202,7 @@ int rec_type_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
     }
     if (o.kind >= 'a')
         o.kind = (u8)(o.kind - 32);
-    if (o.kind != 'A' && o.kind != 'D' && o.old.n == o.new_.n &&
+    if (o.kind > 'D' && o.old.n == o.new_.n &&
         (o.old.n == 0 || memcmp(o.old.p, o.new_.p, o.old.n) == 0))
         *outlen = 0;                    /* changes nothing */
     else
@@ -207,6 +222,14 @@ int rec_type_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen)
         return rc;
     if (o.kind >= 'a')
         return GE_FORMAT;
+    if (o.kind == 'B' || o.kind == 'C') {
+        if (n > cap)
+            return GE_TOOBIG;
+        memcpy(out, op, n);
+        out[0] = (u8)('B' + 'C' - o.kind);
+        *outlen = n;
+        return GE_OK;
+    }
     if (o.kind == 'A' || o.kind == 'D')
         o.kind = (u8)('A' + 'D' - o.kind);
     t = o.old;
@@ -240,6 +263,8 @@ static int apply_record(RecSet *s, const Op *o)
             return GE_NOTFOUND;
         rec_views_dropped(s, no);
         rec_drop(s, no);
+        rec_ix_changed(s, no);
+        rec_keys_changed(s, no);
         return GE_OK;
     }
     if (o->id == 0 || o->id >= 0xFFFFFFF0UL || !clean(&o->new_, 1))
@@ -258,8 +283,87 @@ static int apply_record(RecSet *s, const Op *o)
     t.id = o->id;
     s->lined = 0;
     rec_enter(s, no, &t);
+    rec_ix_changed(s, no);
+    rec_keys_changed(s, no);
     rec_views_added(s, no);
     return GE_OK;
+}
+
+/* The first k records of a bulk go again. */
+static void bulk_drop(RecSet *s, u32 id, u16 k, int views)
+{
+    RecNo no;
+
+    /* From the last one on: doing it once more gives them the same numbers. */
+    while (k > 0) {
+        no = rec_find(s, id + --k);
+        if (views)
+            rec_views_dropped(s, no);
+        rec_drop(s, no);
+        rec_ix_changed(s, no);
+        rec_keys_changed(s, no);
+    }
+}
+
+/* Looks at the ids and the text of a bulk before anything is done. Returns the
+ * number of records, 0 if it is wrong. */
+static u16 bulk_check(const RecSet *s, const Op *o)
+{
+    const u8 *p = o->new_.p, *end = p + o->new_.n;
+    u16 n = 0;
+    u32 id = o->id;
+
+    if (id == 0 || id >= 0xFFFF0000UL || memchr(p, '\r', o->new_.n) != NULL)
+        return 0;
+    for (; p < end; n++, id++) {
+        if ((o->kind == 'C' || id < s->next) &&
+            (rec_find(s, id) == REC_NONE) != (o->kind == 'B'))
+            return 0;
+        p = (const u8 *)memchr(p, '\n', (size_t)(end - p)) + 1;
+    }
+    return n;
+}
+
+/* Many records at once: all of them, or none. */
+static int apply_bulk(RecSet *s, const Op *o)
+{
+    const u8 *p = o->new_.p, *q;
+    const u16 n = bulk_check(s, o);
+    RecSlot t;
+    RecNo no;
+    u16 i;
+    int rc, sort;
+
+    if (n == 0)
+        return GE_RANGE;
+    if (o->kind == 'C') {
+        bulk_drop(s, o->id, n, 1);
+        return GE_OK;
+    }
+    rc = rec_views_bulk(s, n, &sort);
+    for (i = 0; i < n && rc == GE_OK; i++, p = q + 1) {
+        q = (const u8 *)memchr(p, '\n', (size_t)(o->new_.p + o->new_.n - p));
+        no = rec_number(s);
+        rc = no != REC_NONE ? rec_put(s, no, p, (u16)(q - p), &t)
+            : s->top >= REC_MAX ? GE_TOOBIG : GE_NOMEM;
+        if (rc != GE_OK)
+            break;
+        t.id = o->id + i;
+        rec_enter(s, no, &t);
+        rec_ix_changed(s, no);
+        rec_keys_bulk(s, no);
+        if (sort)
+            rec_views_append(s, no);
+        else
+            rec_views_added(s, no);
+    }
+    if (i > 0)
+        s->lined = 0;
+    if (rc != GE_OK)
+        bulk_drop(s, o->id, i, 1);
+    if (sort)
+        rec_views_resort(s);
+    return rc;
 }
 
 static int apply_def(RecSet *s, const Op *o)
@@ -285,6 +389,8 @@ static int apply_def(RecSet *s, const Op *o)
         return rc;
     }
     s->lined = 0;
+    rec_ix_changed(s, REC_NONE);
+    rec_keys_changed(s, REC_NONE);
     rec_views_reset(s);
     return GE_OK;
 }
@@ -306,6 +412,9 @@ int rec_type_apply(void *model, const u8 *op, u16 n)
     case 'A':
     case 'D':
         return apply_record(s, &o);
+    case 'B':
+    case 'C':
+        return apply_bulk(s, &o);
     case 's':
     case 'S':
         no = rec_find(s, o.id);
@@ -321,6 +430,8 @@ int rec_type_apply(void *model, const u8 *op, u16 n)
         for (i = 0; i < s->sort.n; i++)
             if (s->sort.field[i] == o.field)
                 s->lined = 0;
+        rec_ix_changed(s, no);
+        rec_keys_changed(s, no);
         rec_views_changed(s, no, (int)o.field);
         return GE_OK;
     case 'p':
@@ -472,6 +583,15 @@ int rec_field_add(Doc *d, const char *def, int flags)
 
 /* ================= drafts ================= */
 
+static void count_tabs(RecDraft *r)
+{
+    const u8 *p = r->data, *end = p + r->len;
+
+    for (r->cols = 0; p < end; )
+        if (*p++ == '\t')
+            r->cols++;
+}
+
 int rec_draft_new(RecDraft **out, const RecSet *s, RecNo no)
 {
     RecDraft *r = (RecDraft *)mem_palloc(sizeof *r);
@@ -483,7 +603,7 @@ int rec_draft_new(RecDraft **out, const RecSet *s, RecNo no)
         return GE_NOMEM;
     r->set = s;
     r->id = 0;
-    r->len = 0;
+    r->len = r->cols = 0;
     if (no != REC_NONE) {
         r->id = rec_id(s, no);
         p = rec_lock(s, no, &r->len, &h);
@@ -491,7 +611,15 @@ int rec_draft_new(RecDraft **out, const RecSet *s, RecNo no)
         mem_unlock(h);
     }
     r->data[r->len] = '\n';
+    count_tabs(r);
     return GE_OK;
+}
+
+void rec_draft_clear(RecDraft *r)
+{
+    r->id = 0;
+    r->len = r->cols = 0;
+    r->data[0] = '\n';
 }
 
 void rec_draft_as_new(RecDraft *r)
@@ -510,6 +638,19 @@ int rec_draft_put(RecDraft *r, int f, const u8 *p, u16 n)
     u16 have, tabs = 0;
     int i = f;
 
+    if (f > (int)r->cols) {             /* behind all others: usual */
+        tabs = (u16)(f - (int)r->cols);
+        if (n == 0)
+            return GE_OK;
+        if ((u32)r->len + tabs + n > REC_SIZE_MAX)
+            return GE_TOOBIG;
+        memset(end, '\t', tabs);
+        memcpy(end + tabs, p, n);
+        r->len = (u16)(r->len + tabs + n);
+        r->data[r->len] = '\n';
+        r->cols = (u16)f;
+        return GE_OK;
+    }
     for (; i > 0 && q < end; q++)
         if (*q == '\t')
             i--;
@@ -527,17 +668,24 @@ int rec_draft_put(RecDraft *r, int f, const u8 *p, u16 n)
     while (r->len > 0 && r->data[r->len - 1] == '\t')
         r->len--;
     r->data[r->len] = '\n';
+    if (n == 0)
+        count_tabs(r);
     return GE_OK;
 }
 
 int rec_draft_set(RecDraft *r, int field, const char *text)
 {
+    const char *s;
     u8 *p;
     u16 n;
     int rc;
 
     if (field < 0 || field >= r->set->nfields)
         return GE_RANGE;
+    for (s = text; (u8)*s >= ' ' && *s != '\\'; s++)
+        ;
+    if (*s == 0 && s - text <= (long)REC_TEXT_MAX)    /* as it is stored */
+        return rec_draft_put(r, field, (const u8 *)text, (u16)(s - text));
     rc = encode(r->set, field, text, &p, &n);
     if (rc != GE_OK)
         return rc;
@@ -552,6 +700,83 @@ u16 rec_draft_get(const RecDraft *r, int field, char *buf, u16 size)
     const u8 *p = rec_col(r->data, r->data + r->len, field, &n);
 
     return rec_decode(p, n, buf, size);
+}
+
+/* ================= many new records ================= */
+
+struct RecBulk {
+    Doc *doc;
+    u32 id;                     /* of the first one in it */
+    u16 n;                      /* records, and bytes of op */
+    u16 len;
+    int flags;
+    u8 op[DOC_OP_MAX];
+};
+
+int rec_bulk_new(RecBulk **out, Doc *d)
+{
+    RecBulk *b;
+    int rc = rec_all(rec_of(d));        /* for the next id */
+
+    *out = NULL;
+    if (rc != GE_OK)
+        return rc;
+    b = (RecBulk *)mem_palloc(sizeof *b);
+    if (b == NULL)
+        return GE_NOMEM;
+    b->doc = d;
+    b->n = 0;
+    b->flags = 0;
+    *out = b;
+    return GE_OK;
+}
+
+int rec_bulk_flush(RecBulk *b)
+{
+    int rc;
+
+    if (b->n == 0)
+        return GE_OK;
+    rc = doc_apply(b->doc, b->op, b->len, b->flags);
+    if (rc == GE_OK)
+        b->flags |= DOC_JOIN;
+    b->n = 0;
+    return rc;
+}
+
+int rec_bulk_fits(const RecBulk *b, const RecDraft *r)
+{
+    return b->n == 0 || (u32)b->len + r->len + 1 <= DOC_OP_MAX;
+}
+
+int rec_bulk_add(RecBulk *b, const RecDraft *r, int flags, u32 *id)
+{
+    IoWr w;
+    int rc;
+
+    if (!rec_bulk_fits(b, r)) {
+        rc = rec_bulk_flush(b);
+        if (rc != GE_OK)
+            return rc;
+    }
+    if (b->n == 0) {
+        b->flags |= flags;
+        b->id = rec_of(b->doc)->next;
+        io_wr_mem(&w, b->op, DOC_OP_MAX);
+        io_putc(&w, 'B');
+        io_put_varint(&w, b->id);
+        b->len = w.len;
+    }
+    memcpy(b->op + b->len, r->data, r->len);
+    b->len = (u16)(b->len + r->len);
+    b->op[b->len++] = '\n';
+    *id = b->id + b->n++;
+    return GE_OK;
+}
+
+void rec_bulk_free(RecBulk *b)
+{
+    mem_pfree(b);
 }
 
 /* Whether column f of the draft is the same as in the set. */

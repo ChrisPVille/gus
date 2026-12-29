@@ -79,6 +79,70 @@ static void work(Doc *d, int round)
     (void)doc_apply(d, op, tx_op_delete(op, sizeof op, pos + 900, 12), 0);
 }
 
+/* The idle work of the document after the user has paused, until there is
+ * none: number, longest and sum of the slices. keys: a character is typed
+ * between the slices, 10 a second; what it waits for is the slice before it
+ * and its own operation. */
+static void in_idle(Doc *d, const char *what, int keys)
+{
+    u32 t0, t, began = os_ticks(), most = 0, all = 0, n = 0, over = 0;
+    u32 key = 0, typed = 0, wait = 0;
+    int more = 1, quiet = 0;
+
+    /* 600 ms without work: nothing is left. */
+    while (quiet < 60) {
+        t0 = os_ticks();
+        doc_tick(d, t0);
+        more = doc_idle(d);
+        t = os_ticks() - t0;
+        if (t > 1) {
+            n++;
+            all += t;
+            most = GUS_MAX(most, t);
+            over += t > 20;
+        }
+        quiet = more || doc_saving(d) ? 0 : quiet + 1;
+        if (keys && doc_saving(d) && os_ticks() - wait >= 100 &&
+            typed < 200) {
+            wait = t0 = os_ticks();
+            (void)insert(d, 500 + typed++, "k", 1);
+            t0 = os_ticks() - t0;
+            key = GUS_MAX(key, t0 + t);
+        }
+        if (!more)
+            os_sleep(10);
+        if (os_ticks() - began > 120000UL)
+            break;
+    }
+    printf("  %-38s %4lu slices, longest %8lu, %lu over 20 ms, all %9lu "
+           "cycles, %lu ms\n", what, (unsigned long)n,
+           (unsigned long)(most * 8000UL), (unsigned long)over,
+           (unsigned long)(all * 8000UL),
+           (unsigned long)(os_ticks() - began - 600));
+    if (keys)
+        printf("    %lu keys typed, the longest wait %lu cycles\n",
+               (unsigned long)typed, (unsigned long)(key * 8000UL));
+    fflush(stdout);
+}
+
+/* A save in two stages, and typing while the file is being written. */
+static void staged(Doc *d)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        work(d, i);
+        (void)doc_flush(d);
+        start();
+        (void)doc_save_begin(d);
+        stop("save in stages: until \"Saved\" is shown");
+        in_idle(d, i ? "the file, with typing" : "the file, no key pressed",
+                i);
+    }
+    in_idle(d, "after the typing", 0);
+    printf("  status %d, saving %d\n", doc_save_error(d), doc_saving(d));
+}
+
 static int emit(void *ctx, const u8 *op, u16 n)
 {
     return n ? doc_apply((Doc *)ctx, op, n, DOC_JOIN) : GE_TOOBIG;
@@ -183,11 +247,16 @@ int main(int argc, char **argv)
     }
     printf("  the journal has %lu bytes\n", (unsigned long)size_of(side));
     go_back(d);
+    staged(d);
     (void)doc_save(d);
+    doc_close(d);
+    if (doc_open(&d, &ed_doctype_write, "h.gw", 0, NULL) != GE_OK)
+        return 1;
     doc_history_limit(d, size_of(side) - 1);
+    in_idle(d, "making the journal smaller", 0);
     start();
     doc_close(d);
-    stop("close, making the journal smaller");
+    stop("close");
     printf("  the journal has %lu bytes\n", (unsigned long)size_of(side));
     if (doc_open(&d, &ed_doctype_write, "h.gw", 0, NULL) != GE_OK)
         return 1;

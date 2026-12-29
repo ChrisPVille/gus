@@ -84,6 +84,10 @@ const char *gss_style_name(const GssSheet *s, u16 i);
 typedef struct GssSource GssSource;
 int gss_source_new(GssSource **out, const TxDoc *doc, const GssSheet *sheet,
                    PrSource *src);
+/* Lets it deliver suggestions marked: deletions, too, struck through, and
+ * PR_R_BAR on every run with a change, formats included if the document has
+ * the records of these (see gustext.h). */
+void gss_source_marked(GssSource *g);
 void gss_source_free(GssSource *g);
 /* Page setup from the document's properties ("page", "title", "header",
  * "footer": "left|centre|right" with the & fields of gusprint.h). date is

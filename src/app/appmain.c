@@ -2,6 +2,7 @@
 #include "gus.h"
 #include "guscore.h"
 #include "gusmem.h"
+#include "gusdoc.h"
 #include "gusos.h"
 #include "app_int.h"
 #include "gusform.h"
@@ -216,6 +217,27 @@ static int recent_idle(void *ctx)
     return 0;
 }
 
+/* A box for what the document service does in the foreground. */
+static int doc_progress(int what, u16 permille)
+{
+    static u8 open;
+
+    if (permille >= 1000) {
+        if (open)
+            tui_progress_end();
+        open = 0;
+        return 0;
+    }
+    if (!open)
+        tui_progress_begin(tui_str(STR_DOC_SAVE),
+                           tui_str(what == DOC_P_SAVE ? STR_DOC_SAVING
+                                   : what == DOC_P_REPLAY ? STR_DOC_REPLAY
+                                   : what == DOC_P_VERSION ? STR_DOC_VERSION
+                                   : STR_DOC_SHRINK));
+    open = 1;
+    return tui_progress_update(permille) != GE_OK;
+}
+
 int app_start(const ScrDriver *drv)
 {
     const GusModule *desk = app_module("desk");
@@ -232,6 +254,7 @@ int app_start(const ScrDriver *drv)
         return r;
     }
     tui_update();
+    doc_progress_set(doc_progress);
     tui_idle_add(recent_idle, NULL);
     tui_idle_add(warm_idle, NULL);
     return GE_OK;
@@ -275,6 +298,7 @@ static int run_session(const AppArgs *a, int argc, char **argv)
     /* Leaving goes through the command app.quit, which asks every window
      * first. A negative code means that the terminal is gone. */
     r = tui_run();
+    doc_progress_set(NULL);
     tui_shutdown();
     return r < 0 ? 1 : r;
 }

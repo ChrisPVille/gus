@@ -18,28 +18,37 @@ static void word(u16 id, int i, char *buf, u16 size)
 
 void cl_time(int min, char *buf)
 {
-    gus_fmt(buf, 6, "%d:%02d", min / 60, min % 60);
+    const u16 h = (u16)min / 60U, m = (u16)min % 60U;
+
+    if (h >= 10)
+        *buf++ = (char)('0' + h / 10U);
+    *buf++ = (char)('0' + h % 10U);
+    *buf++ = ':';
+    *buf++ = (char)('0' + m / 10U);
+    *buf++ = (char)('0' + m % 10U);
+    *buf = 0;
 }
 
 void cl_span(const ClItem *t, char *buf, u16 size)
 {
-    char a[6], b[6];
+    char a[16];
+    u16 n = 0;
     const int whole = CLI_BEFORE | CLI_AFTER;
 
     if ((t->flags & CLI_ALL) || (t->flags & whole) == whole) {
         gus_strlcpy(buf, tui_str(STR_CL_ALL_DAY), size);
         return;
     }
-    cl_time((int)t->from, a);
-    cl_time((int)t->to, b);
-    if (t->flags & CLI_BEFORE)
-        gus_fmt(buf, size, "-%s", b);
-    else if (t->flags & CLI_AFTER)
-        gus_fmt(buf, size, "%s-", a);
-    else if (t->from == t->to)
-        gus_strlcpy(buf, a, size);
-    else
-        gus_fmt(buf, size, "%s-%s", a, b);
+    if (!(t->flags & CLI_BEFORE)) {
+        cl_time((int)t->from, a);
+        n = (u16)strlen(a);
+    }
+    if (t->flags & whole || t->from != t->to)
+        a[n++] = '-';
+    a[n] = 0;
+    if (!(t->flags & CLI_AFTER) && n > 0 && a[n - 1] == '-')
+        cl_time((int)t->to, a + n);
+    gus_strlcpy(buf, a, size);
 }
 
 void cl_when(const ClEvent *e, i32 day, char *buf, u16 size)

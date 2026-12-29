@@ -557,6 +557,8 @@ static int put_line(PrJob *j, PrLen x, PrLen y, PrLen avail, int align,
             st = get_style(j, flags);
             lines = (flags & (PR_R_UNDER | PR_R_STRIKE)) != 0 &&
                 p->kind != PR_P_NOTE;
+            if (flags & PR_R_BAR)
+                j->bar = 1;
         }
         if (p->kind == PR_P_TEXT) {
             s = text + p->off;
@@ -823,8 +825,10 @@ int pr_para_next(PrJob *j)
     }
     j->line_no = 0;
     j->active = 1;
-    if (p->kind == PR_PARA_BREAK) {
+    if (p->kind == PR_PARA_BREAK || p->kind == PR_PARA_DRAW) {
         j->text_len = j->nruns = 0;
+        j->split = j->has_notes = 0;
+        j->ncells = 0;
         return GE_OK;
     }
     err = pull_runs(j);
@@ -943,6 +947,17 @@ static int row_rules(PrJob *j, PrRec *r, PrLen text_h, u8 last)
     return err;
 }
 
+/* The change bar beside a line, as far from the text as a quarter of an inch
+ * or half the margin. */
+static int change_bar(PrJob *j, PrLen text_h)
+{
+    const PrLen x = j->left - GUS_MIN(PR_PT(18), j->left / 2);
+
+    j->bar = 0;
+    return add_rule(j, PR_OP_RULE, snap_x(j, x), 0, snap_x(j, x), text_h,
+                    2 * RULE_W);
+}
+
 /* Flags for page breaking of the line just laid out.
  *
  * With widow_ctl the second and the last line of a paragraph stay with the
@@ -966,6 +981,29 @@ static u8 glue(const PrJob *j, u8 last)
     return f;
 }
 
+/* The record of a drawing: a line as high as it is. */
+static int build_draw(PrJob *j, PrRec *r)
+{
+    const PrPara *p = &j->para;
+    PrDrawOp d;
+
+    memset(&d, 0, sizeof d);
+    d.fn = p->draw;
+    d.ctx = p->draw_ctx;
+    d.arg = p->draw_arg;
+    d.w = GUS_MAX(j->right - j->left - p->indent_left - p->indent_right,
+                  MIN_WIDTH);
+    d.h = GUS_MIN(GUS_MAX(p->height, p->leading), j->bottom - j->top);
+    if (j->fixed)
+        d.h = d.h / PR_CELL_H * PR_CELL_H;
+    r->off = 0;
+    r->flags = glue(j, 1);
+    r->height = d.h;
+    r->gap = j->after + p->space_before;
+    return add_text(j, PR_OP_DRAW, j->left + p->indent_left, 0, 0, 0,
+                    (const u8 *)&d, sizeof d);
+}
+
 /* Builds the record of the next line in *r and in the queue. */
 static int build_line(PrJob *j, PrRec *r, u8 *last)
 {
@@ -974,6 +1012,8 @@ static int build_line(PrJob *j, PrRec *r, u8 *last)
     u16 first = 0;
     int err = GE_OK;
 
+    if (p->kind == PR_PARA_DRAW)
+        return build_draw(j, r);
     if (p->kind == PR_PARA_ROW) {       /* space inside the rules */
         if (j->line_no == 0) {
             base += p->space_before;
@@ -984,8 +1024,11 @@ static int build_line(PrJob *j, PrRec *r, u8 *last)
     } else {
         err = place_line(j);
     }
+    j->bar = 0;
     if (err == GE_OK)
         err = fill_cells(j, base, &first, last);
+    if (err == GE_OK && j->bar)
+        err = change_bar(j, text_h);
     if (err != GE_OK)
         return err;
     r->off = j->para_base + first;
@@ -1016,7 +1059,8 @@ static void end_para(PrJob *j)
 
     j->active = 0;
     j->in_table = p->kind == PR_PARA_ROW;
-    j->after = p->kind == PR_PARA_TEXT ? p->space_after : 0;
+    j->after = p->kind == PR_PARA_TEXT || p->kind == PR_PARA_DRAW
+        ? p->space_after : 0;
     if (j->in_table && (p->rules & 2) && !j->fixed)
         j->after = p->leading / 2;      /* keeps text off the last rule */
     j->keep_prev = (u8)(p->kind != PR_PARA_BREAK && !j->split &&

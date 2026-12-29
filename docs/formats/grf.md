@@ -76,6 +76,9 @@ ones. A file in another order is read too, it only opens more slowly. If the
 sort fields are the first fields and none descends, a sorted file needs no
 sorting at all: schemas should be laid out that way.
 
+An index beside the file (gri.md) keeps other orders and saves looking through
+the file. It is made anew when it does not belong to the file's bytes.
+
 ## Versions
 
 - A tool adds the `%field` lines it needs and the file lacks, at the end. So a

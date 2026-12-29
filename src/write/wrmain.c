@@ -119,10 +119,31 @@ int wr_open(const char *path)
 /* Design rule 8: at most one slice. Between ticks of the kit's clock, which
  * come once a second, it is called when a key was handled, so a pause in
  * the typing never leaves the journal waiting for longer than that. */
+/* Tells the user how a save goes on: the file is written in idle time. */
+static void show_saving(WrDoc *d)
+{
+    const int now = doc_saving(d->doc), err = doc_save_error(d->doc);
+    char name[OS_NAME_MAX];
+
+    if (now != d->saving)
+        wr_status_due(d);
+    d->saving = (u8)now;
+    if (err != GE_OK && err != d->save_err) {
+        wr_doc_name(d, name, sizeof name);
+        tui_status_msgf(tui_str(err == GE_LOCKED ? STR_WR_TAKEN
+                                                 : STR_WR_LATER),
+                        name, wr_reason(err));
+        scr_bell();
+        wr_status_due(d);
+    }
+    d->save_err = (i8)err;
+}
+
 int wr_idle(void *ctx)
 {
     WrDoc *d;
     u32 now;
+    int rc;
 
     (void)ctx;
     if (wr_docs == NULL)
@@ -137,6 +158,14 @@ int wr_idle(void *ctx)
             d->edited = 0;
             d->edit_at = now;
         }
+    }
+    for (d = wr_docs; d != NULL; d = d->next) {
+        rc = doc_idle(d->doc);
+        if (d->saving != doc_saving(d->doc) ||
+            d->save_err != doc_save_error(d->doc))
+            show_saving(d);
+        if (rc)
+            return 1;
     }
     if (wr_print_slice())
         return 1;

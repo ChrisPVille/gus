@@ -1,0 +1,16 @@
+%gus calc 1
+%sheet 0 Orders
+B1	"Pumps
+C1	"Valves
+A2	"May
+B2	120
+C2	80
+A3	"Jun
+B3	135
+C3	95
+A4	"Jul
+B4	90
+C4	110
+A5	"Aug
+B5	=B4+70
+C5	70

@@ -120,6 +120,7 @@ static int draw_ops(PrJob *j, const u8 *p, const u8 *end, PrLen y, int up)
 {
     const PrDriver *drv = j->out.drv;
     const PrOp *op;
+    PrDrawOp d;
     char num[12];
     int err = GE_OK;
 
@@ -135,13 +136,18 @@ static int draw_ops(PrJob *j, const u8 *p, const u8 *end, PrLen y, int up)
                             (const u8 *)num,
                             (u16)gus_utoa(pr_page_no(j), num));
             break;
+        case PR_OP_DRAW:
+            memcpy(&d, p + PR_OP_TEXT_SIZE, sizeof d);
+            err = d.fn(d.ctx, d.arg, &j->out, op->x, y, d.w, d.h);
+            break;
         default:
             if (op->kind == PR_OP_RULE || up)
                 err = drv->rule(&j->out, op->x, y + op->y, op->x1,
                                 y + op->y1, op->size);
             break;
         }
-        p += (op->kind >= PR_OP_RULE ? PR_OP_RULE_SIZE : PR_OP_TEXT_SIZE) +
+        p += (op->kind == PR_OP_RULE || op->kind == PR_OP_UP ?
+              PR_OP_RULE_SIZE : PR_OP_TEXT_SIZE) +
             PR_PAD4(op->len);
     }
     return err;

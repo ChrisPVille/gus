@@ -192,9 +192,11 @@ static int wt_exists(const char *path)
 static const char *wt_read(const char *path)
 {
     static char buf[1500];
-    OsFile f = os_open(path, OS_RD);
+    OsFile f;
     i16 n, i, k = 0;
 
+    (void)doc_finish_all();     /* idle work, which tests do not wait for */
+    f = os_open(path, OS_RD);
     if (f < 0)
         return "(no file)";
     n = os_read(f, buf, sizeof buf - 1);

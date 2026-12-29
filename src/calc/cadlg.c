@@ -770,7 +770,8 @@ static int page_setup(CaWin *w)
     const char *paper;
     CaEdit e;
     i32 mm;
-    int id, i, wide, grid, heads;
+    char buf[24];
+    int id, i, wide;
     u16 k;
 
     if (d == NULL || page == NULL) {
@@ -792,10 +793,13 @@ static int page_setup(CaWin *w)
     prop_into(w, d, ID_CA_P_TITLES, "titles");
     prop_into(w, d, ID_CA_P_HEADER, "header");
     prop_into(w, d, ID_CA_P_FOOTER, "footer");
-    grid = lines != NULL && gus_strstr(lines, "grid", 0) != NULL;
-    heads = lines != NULL && gus_strstr(lines, "heads", 0) != NULL;
-    tui_dlg_set_check(d, ID_CA_P_GRID, grid);
-    tui_dlg_set_check(d, ID_CA_P_HEADS, heads);
+    if (lines == NULL)
+        lines = "";
+    tui_dlg_set_check(d, ID_CA_P_GRID, gus_strstr(lines, "grid", 0) != NULL);
+    tui_dlg_set_check(d, ID_CA_P_HEADS,
+                      gus_strstr(lines, "heads", 0) != NULL);
+    tui_dlg_set_check(d, ID_CA_P_CHARTS,
+                      gus_strstr(lines, "nocharts", 0) == NULL);
     mem_pfree(page);
     id = run(d, "calc.print");
     if (id == IDOK) {
@@ -812,11 +816,11 @@ static int page_setup(CaWin *w)
         prop_from(&e, w, d, ID_CA_P_TITLES, "titles");
         prop_from(&e, w, d, ID_CA_P_HEADER, "header");
         prop_from(&e, w, d, ID_CA_P_FOOTER, "footer");
-        i = tui_dlg_get_check(d, ID_CA_P_GRID);
-        wide = tui_dlg_get_check(d, ID_CA_P_HEADS);
-        if (!i != !grid || !wide != !heads)
-            ca_set_prop(&e, w->sheet, "lines", i && wide ? "grid heads"
-                        : i ? "grid" : wide ? "heads" : NULL);
+        gus_fmt(buf, sizeof buf, "%s%s%s",
+                tui_dlg_get_check(d, ID_CA_P_GRID) ? " grid" : "",
+                tui_dlg_get_check(d, ID_CA_P_HEADS) ? " heads" : "",
+                tui_dlg_get_check(d, ID_CA_P_CHARTS) ? "" : " nocharts");
+        ca_set_prop(&e, w->sheet, "lines", buf[0] ? buf + 1 : NULL);
         (void)ca_changed_rc(w, ca_end(&e));
     }
     tui_dlg_free(d);
@@ -828,6 +832,7 @@ static int print_dialog(CaWin *w)
     static char printer[61];
     TuiDlg *d = make(DLG_CA_PRINT, NULL, NULL);
     i32 copies = 1;
+    FmRange r;
     int id, fmt, sel;
 
     if (d == NULL)
@@ -849,8 +854,9 @@ static int print_dialog(CaWin *w)
     tui_dlg_free(d);
     if (id != IDOK)
         return GE_CANCEL;
-    return ca_print(w, NULL, fmt, printer[0] ? printer : NULL, (int)copies,
-                    sel);
+    ca_sel(w, &r);
+    return ca_print(w->d, w->sheet, sel ? &r : NULL, 0, NULL, fmt,
+                    printer[0] ? printer : NULL, (int)copies);
 }
 
 /* ================= which ================= */

@@ -17,6 +17,10 @@ QUICK NOTE
 
 Alt+! (Esc ! on a VT100) works everywhere: type, Enter, and you are back where you were. Without a title the text becomes it. Alt+@ (Esc @) shows the notes.
 
+SUGGESTING CHANGES
+
+Suggest Changes in the Note menu (Alt+#, Esc #) works as in Write, see [[write.suggest|Suggesting Changes]]. Lines of the outline cannot be moved as long as the note has suggestions.
+
 TAGS AND PINS
 
 Tags... takes words with blanks between them. A pinned note has a * and stays at the top of the list. The list is sorted by the last change, or by title: see the View menu.

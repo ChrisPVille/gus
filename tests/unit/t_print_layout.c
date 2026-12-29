@@ -87,10 +87,10 @@ static int r_end(PrOut *o, u16 pages)
 }
 
 static const PrDriver rec_drv = {
-    "rec", 0, r_begin, r_page, r_text, r_rule, r_end_page, r_end
+    "rec", 0, r_begin, r_page, r_text, r_rule, r_end_page, r_end, NULL
 };
 static const PrDriver rec_fixed = {
-    "recf", 1, r_begin, r_page, r_text, r_rule, r_end_page, r_end
+    "recf", 1, r_begin, r_page, r_text, r_rule, r_end_page, r_end, NULL
 };
 
 static TPara para[40];
@@ -552,6 +552,68 @@ static void test_notes(void)
     CHECK_EQ(n, 2);
 }
 
+/* ---- drawings ---- */
+
+static int drawn[4];
+static PrLen draw_y;
+
+static int draw_box(void *ctx, u16 arg, PrOut *o, PrLen x, PrLen y, PrLen w,
+                    PrLen h)
+{
+    CHECK(ctx == drawn);
+    CHECK_EQ(x, page.left);
+    CHECK(w <= PR_PT(300) && w > PR_PT(290));   /* whole cells */
+    drawn[arg]++;
+    draw_y = y;
+    return arg == 3 ? GE_IO : o->drv->rule(o, x, y, x, y + h, 500);
+}
+
+static PrPara *add_draw(u16 arg, PrLen height)
+{
+    PrPara *p = add(NULL, 1);
+
+    p->kind = PR_PARA_DRAW;
+    p->height = height;
+    p->draw = draw_box;
+    p->draw_ctx = drawn;
+    p->draw_arg = arg;
+    return p;
+}
+
+/* A drawing is a line as high as it is, on one page, drawn once. */
+static void test_draw(void)
+{
+    memset(drawn, 0, sizeof drawn);
+    setup();
+    add("before", 1);
+    add_draw(0, PR_PT(60));
+    add_draw(1, PR_PT(60))->keep_next = 1;
+    add("caption", 1);
+    add_draw(2, PR_PT(900));            /* cut to the page */
+    add("after", 1);
+    CHECK_EQ(run_with(&rec_drv, PR_JOB_TWO_PASS, 1), GE_OK);
+    CHECK_EQ(drawn[0], 1);
+    CHECK_EQ(drawn[1], 1);
+    CHECK_EQ(drawn[2], 1);
+    CHECK_EQ(draw_y, page.top);
+    CHECK_EQ(page_of("before"), 1);
+    CHECK_EQ(page_of("caption"), 2);
+    CHECK_EQ(page_of("after"), 4);
+    CHECK_EQ(pages, 4);
+    /* On a grid it is whole rows. */
+    setup();
+    page.left = page.right = 7200L * 7;
+    add("before", 1);
+    add_draw(0, PR_PT(30));
+    page.width = 7200L * 14 + PR_PT(300);
+    CHECK_EQ(run_with(&rec_fixed, 0, 100), GE_OK);
+    CHECK_EQ(draw_y % 12000L, 0);
+    /* Its error ends the job. */
+    setup();
+    add_draw(3, PR_PT(30));
+    CHECK_EQ(run(), GE_IO);
+}
+
 /* ---- tables ---- */
 
 static void row(PrPara *p, u8 header)
@@ -873,6 +935,7 @@ int main(int argc, char **argv)
     GT_RUN(test_queue_full);
     GT_RUN(test_headers);
     GT_RUN(test_notes);
+    GT_RUN(test_draw);
     GT_RUN(test_table);
     GT_RUN(test_fixed);
     GT_RUN(test_map);

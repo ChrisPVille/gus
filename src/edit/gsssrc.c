@@ -14,6 +14,7 @@ struct GssSource {
     u32 at, end;                /* rest of the current one; its mark */
     u32 table_end;              /* end of the table that ncols is for */
     u8 ncols;
+    u8 marked;                  /* suggestions are shown */
     u16 count[GSS_LEVELS + 1];  /* list items so far, per level ... */
     u8 marker[GSS_LEVELS + 1];  /* ... and what kind they are */
     u8 buf[RUN_MAX];            /* text of the last run */
@@ -92,7 +93,7 @@ static u16 count_cols(GssSource *g, u32 pos)
 
     while ((n = tx_run(t, pos, g->buf, RUN_MAX, &attr)) > 0 &&
            g->buf[0] != '\n') {
-        if (!(attr & (TXA_NOTE | TXA_SUG_DEL)))
+        if (!(attr & (g->marked ? TXA_NOTE : TXA_NOTE | TXA_SUG_DEL)))
             for (i = 0; i < n; i++)
                 if (g->buf[i] == '\t' && cols < PR_MAX_COLS)
                     cols++;
@@ -203,6 +204,24 @@ static u16 run_flags(u16 attr)
     return f;
 }
 
+/* 1 if something is suggested about the run in front of g->at, or about the
+ * paragraph it is the last one of. */
+static int is_changed(const GssSource *g, u16 n, u16 attr)
+{
+    u32 a, b, to = g->at;
+    int i = 0;
+
+    if (attr & TXA_SUG)
+        return 1;
+    if (to == g->end) {
+        if (tx_attr(g->doc->text, to) & TXP_SUG)
+            return 1;
+        to++;                   /* a format of the paragraph */
+    }
+    return tx_sug_count(g->doc) > 0 &&
+           tx_sug_near(g->doc, g->at - n, to, &i, &a, &b) >= 0;
+}
+
 static int src_next_run(void *ctx, PrRun *r)
 {
     GssSource *g = (GssSource *)ctx;
@@ -216,11 +235,17 @@ static int src_next_run(void *ctx, PrRun *r)
         if (n == 0)
             return GE_INTERNAL;
         g->at += n;
-        if (attr & TXA_SUG_DEL)
+        if ((attr & TXA_SUG_DEL) && !g->marked)
             continue;
         r->text = g->buf;
         r->len = n;
         r->flags = run_flags(attr);
+        if (g->marked) {
+            if (attr & TXA_SUG_DEL)
+                r->flags |= PR_R_STRIKE;
+            if (is_changed(g, n, attr))
+                r->flags |= PR_R_BAR;
+        }
         return GE_OK;
     }
     return GE_EOF;
@@ -243,6 +268,11 @@ int gss_source_new(GssSource **out, const TxDoc *doc, const GssSheet *sheet,
     src->next_para = src_next_para;
     src->next_run = src_next_run;
     return src_rewind(g);
+}
+
+void gss_source_marked(GssSource *g)
+{
+    g->marked = 1;
 }
 
 void gss_source_free(GssSource *g)

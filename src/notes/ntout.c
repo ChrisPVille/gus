@@ -368,6 +368,11 @@ static int move_branch(Notes *n, int down)
 
     if (!nt_need_write(n))
         return GE_PERM;
+    /* Moved text would leave its suggestions behind. */
+    if (n->suggest || tx_sug_count(n->tx) > 0) {
+        tui_status_msg(tui_str(STR_NT_SUG_MOVE));
+        return GE_PERM;
+    }
     l = lines(n);
     i = n->lcur;
     if (down) {
@@ -413,15 +418,16 @@ static int move_branch(Notes *n, int down)
 static int change_level(Notes *n, u32 pos, int in, int *join)
 {
     const TxStore *t = n->tx->text;
-    u8 op[24];
     u16 attr, style;
 
-    pos = tx_para_end(t, pos);
-    attr = tx_attr(t, pos) & TXP_STYLE;
+    attr = tx_para_attr(t, pos) & TXP_STYLE;
     style = next_style(attr, in);
-    return style == attr ? GE_OK :
-        apply(n, op, tx_op_pattr(op, sizeof op, pos, 1, TXP_STYLE, style),
-              join);
+    if (style == attr)
+        return GE_OK;
+    if (*join)
+        ed_join_next(n->v);
+    *join = 1;
+    return ed_change_para(n->v, pos, TXP_STYLE, style);
 }
 
 int nt_level(Notes *n, u32 pos, int in)

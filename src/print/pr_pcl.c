@@ -11,6 +11,10 @@
  * Positions are in decipoints (1/720 inch) from the left end of the logical
  * page, which begins a little to the right of the edge of the paper, and from
  * its top. The output has no line ends and is the same on all machines.
+ *
+ * Areas and lines that are not horizontal or vertical are drawn with
+ * HP-GL/2, which every PCL 5 printer has. Its picture frame is the logical
+ * page, in units of 1/1016 inch from the lower left corner.
  */
 #include "pr_int.h"
 #include "guscore.h"
@@ -37,6 +41,7 @@ typedef struct PclState {
     PrLen y, size;              /* current baseline and font */
     int font;                   /* -1: none */
     PrLen left;                 /* of the logical page, millipoints */
+    u8 framed;                  /* the picture frame is set on this page */
 } PclState;
 
 /* v / 1000 to the nearest hundredth: a printer reads no more digits. */
@@ -99,6 +104,7 @@ static int pcl_begin_page(PrOut *o, u16 number)
     (void)number;
     s->font = -1;
     s->y = -1;
+    s->framed = 0;
     return GE_OK;
 }
 
@@ -179,8 +185,68 @@ static int pcl_text(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
     return io_wr_err(o->w);
 }
 
-/* A filled rectangle. The layout has horizontal and vertical rules only;
- * others are left out. */
+/* Begins HP-GL/2: black pen, line width in mm. */
+static void plot_on(PrOut *o, PrLen width)
+{
+    PclState *s = (PclState *)o->state;
+    char buf[17];
+    IoWr *w = o->w;
+
+    if (!s->framed) {
+        s->framed = 1;
+        s->y = -1;              /* the next text needs its line again */
+        io_puts(w, ESC "&a0h0V" ESC "*c0t");
+        io_put_i32(w, deci(o->page->width - s->left));
+        io_putc(w, 'x');
+        io_put_i32(w, deci(o->page->height));
+        io_puts(w, "Y" ESC "%0BINSP1");
+    } else {
+        io_puts(w, ESC "%0BSP1");
+    }
+    /* 1/1000 pt are 0.353 thousandths of a mm. */
+    io_puts(w, "PW");
+    io_write(w, buf, pr_fix(buf, GUS_MAX(width * 353 / 1000, 10L)));
+}
+
+static void plot_off(PrOut *o)
+{
+    io_puts(o->w, ";" ESC "%0A");
+}
+
+/* A place: 72,000 millipoints are 1016 units. */
+static void plot_at(PrOut *o, PrLen x, PrLen y)
+{
+    const PclState *s = (const PclState *)o->state;
+
+    io_put_i32(o->w, GUS_MAX((x - s->left) * 127 + 4500, 0L) / 9000);
+    io_putc(o->w, ',');
+    io_put_i32(o->w, GUS_MAX((o->page->height - y) * 127 + 4500, 0L) / 9000);
+}
+
+/* FT10 is a shade in per cent. Nothing is filled with white. */
+static int pcl_area(PrOut *o, const PrLen *xy, int n, int grey, PrLen width)
+{
+    int i;
+
+    plot_on(o, width);
+    io_puts(o->w, "PU");
+    plot_at(o, xy[0], xy[1]);
+    io_puts(o->w, "PM0PD");
+    for (i = 1; i < n; i++) {
+        if (i > 1)
+            io_putc(o->w, ',');
+        plot_at(o, xy[2 * i], xy[2 * i + 1]);
+    }
+    io_puts(o->w, "PM2");
+    if (grey > 0)
+        io_printf(o->w, "FT10,%dFP", grey);
+    if (width > 0)
+        io_puts(o->w, "EP");
+    plot_off(o);
+    return io_wr_err(o->w);
+}
+
+/* A filled rectangle, or a line that is not straight up or across. */
 static int pcl_rule(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1,
                     PrLen width)
 {
@@ -194,7 +260,13 @@ static int pcl_rule(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1,
         w = width;
         left -= width / 2;
     } else {
-        return GE_OK;
+        plot_on(o, width);
+        io_puts(o->w, "PU");
+        plot_at(o, x0, y0);
+        io_puts(o->w, "PD");
+        plot_at(o, x1, y1);
+        plot_off(o);
+        return io_wr_err(o->w);
     }
     move_to(o, left, top);
     io_puts(o->w, ESC "*c");
@@ -220,5 +292,5 @@ static int pcl_end_doc(PrOut *o, u16 pages)
 
 const PrDriver pr_drv_pcl = {
     "pcl", 0, pcl_begin_doc, pcl_begin_page, pcl_text, pcl_rule,
-    pcl_end_page, pcl_end_doc
+    pcl_end_page, pcl_end_doc, pcl_area
 };

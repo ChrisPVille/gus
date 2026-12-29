@@ -164,6 +164,11 @@ static int text_rule(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1,
     return io_wr_err(o->w);
 }
 
+static int text_area(PrOut *o, const PrLen *xy, int n, int grey, PrLen width)
+{
+    return GE_OK;
+}
+
 static int text_end_page(PrOut *o)
 {
     put_line(o);
@@ -177,5 +182,5 @@ static int text_end_doc(PrOut *o, u16 pages)
 
 const PrDriver pr_drv_text = {
     "text", 1, text_begin_doc, text_begin_page, text_text, text_rule,
-    text_end_page, text_end_doc
+    text_end_page, text_end_doc, text_area
 };

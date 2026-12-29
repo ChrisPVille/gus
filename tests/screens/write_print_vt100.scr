@@ -1,28 +1,28 @@
 gus-screen 1
 size 80 24
-cursor 28 6
+cursor 28 5
 text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
 |+---------------------------------- mill.gw -----------------------------------+|
 ||                            THE MILL AT ALDERMOOR                             ^|
-||ITS HISTORY                                                                   :|
-||The mill was +--------------------- Print ----------------------+ver since.   #|
-||Its wheel tur|                                                  |sold in the  :|
-||villages arou|  Printer:                                        |             :|
-||* Wheat from |             (empty: the usual one)               |             :|
-||  - mostly in| + Pages --------------+ + Print as -----------+  |             :|
-||* Barley     | | (*) All             | | (*) PostScript      |  |             :|
-|| 1. Clean the| | ( ) Some:           | | ( ) PCL (LaserJet)  |  |             :|
-|| 2. Grind it | +---------------------+ | ( ) Plain text      |  |             :|
-||    A mill ne|                         +---------------------+  |             :|
-||run --fast   |                                                  |             :|
-||Today        |  From page:           to page:                   |             :|
-||It can be vis|  Copies:    1        (not of plain text)         |             :|
+||ITS HISTORY  +--------------------- Print ----------------------+             :|
+||The mill was |                                                  |ver since.   #|
+||Its wheel tur|  Printer:                                        |sold in the  :|
+||villages arou|             (empty: the usual one)               |             :|
+||* Wheat from | + Pages --------------+ + Print as -----------+  |             :|
+||  - mostly in| | (*) All             | | (*) PostScript      |  |             :|
+||* Barley     | | ( ) Some:           | | ( ) PCL (LaserJet)  |  |             :|
+|| 1. Clean the| +---------------------+ | ( ) Plain text      |  |             :|
+|| 2. Grind it |                         +---------------------+  |             :|
+||    A mill ne|                                                  |             :|
+||run --fast   |  From page:           to page:                   |             :|
+||Today        |  Copies:    1        (not of plain text)         |             :|
+||It can be vis|                                                  |             :|
+||             |  Suggestions:  marked       v                    |             :|
 ||             |                                                  |             :|
 ||             |             < Print  >    < Cancel >             |             :|
 ||             |                                                  |             :|
 ||             +--------------------------------------------------+             :|
-||                                                                              :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
 | PF1 Menu  PF2 Help                      Pg  1 Par   2 Ln 1 Col 12 h1      INS  |
@@ -30,9 +30,8 @@ attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
 |c............................dddddddddddddddddddddddddddddddddddddddddddd.......|
-|cddddddddddd............................................................d......c|
-|c.............cccccccccccccccccccccc.ddddddccccccccccccccccccccccc..............|
-|c.............c..................................................c.............c|
+|cddddddddddd..cccccccccccccccccccccc.ddddddccccccccccccccccccccccc......d......c|
+|c.............c..................................................c..............|
 |c.............c....d........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee...c.............c|
 |c.............c..................................................c.............c|
 |c.............c.c.......ccccccccccccccc.c..........cccccccccccc..c.............c|
@@ -41,13 +40,14 @@ attr
 |c.............c.ccccccccccccccccccccccc.c.............d.......c..c.............c|
 |c.............c.........................ccccccccccccccccccccccc..c.............c|
 |c.............c..................................................c.............c|
-|cddddd........c..d..........fffffff...d........fffffff...........c.............c|
-|c.............c...d.........fffffff..............................c.............c|
+|c.............c..d..........fffffff...d........fffffff...........c.............c|
+|cddddd........c...d.........fffffff..............................c.............c|
+|c.............c..................................................c.............c|
+|c.............c...d..............................................c.............c|
 |c.............c..................................................c.............c|
 |c.............c.............dddddddddd...........................c.............c|
 |c.............c..................................................c.............c|
 |c.............cccccccccccccccccccccccccccccccccccccccccccccccccccc.............c|
-|c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|

@@ -156,6 +156,11 @@ int ed_command(EdView *v, u16 cmd, const TuiArg *arg)
     case CMD_VIEW_MARKS:
         ed_show_marks(v, !v->show_marks);
         return GE_OK;
+    case CMD_SUG_ACCEPT:
+    case CMD_SUG_REJECT:
+    case CMD_SUG_ACCEPTALL:
+    case CMD_SUG_REJECTALL:
+        return ed_review(v, cmd, arg->str);
     }
     return ed_move_command(v, cmd);
 }
@@ -214,6 +219,11 @@ u8 ed_cmd_state(EdView *v, u16 cmd)
         return state(edit, v->overtype);
     case CMD_VIEW_MARKS:
         return state(1, v->show_marks);
+    case CMD_SUG_ACCEPT:
+    case CMD_SUG_REJECT:
+    case CMD_SUG_ACCEPTALL:
+    case CMD_SUG_REJECTALL:
+        return state(edit && tx_sug_count(v->tx) > 0, 0);
     }
     return TUI_CS_UNKNOWN;
 }

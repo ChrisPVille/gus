@@ -156,6 +156,7 @@ typedef struct TxProp {
 /* ---- comments (txcmt.c) ---- */
 typedef struct TxBody {
     struct TxBody *next;    /* while prepared */
+    u16 refs;               /* comments that have it */
     char s[2];              /* author, NUL, text, NUL */
 } TxBody;
 
@@ -167,7 +168,10 @@ typedef struct TxCmt {
     u8 mark;                /* for record_anchors */
 } TxCmt;
 
-#define TX_NEAR 16
+/* Whether a record has no range of its own. */
+#define TX_REPLY(x) ((x)->parent != 0 && !((x)->flags & TXC_SUG))
+
+#define TX_NEAR 64
 #define TX_FAR 0x7FFFFFFFUL /* behind every text */
 
 /* Typing must not cost more for every comment there is. So the positions of
@@ -176,14 +180,17 @@ typedef struct TxCmt {
  * that touch the part of the text from w0 to w1 are listed. */
 typedef struct TxCmts {     /* sorted by id */
     u16 n, cap;
+    u16 nsug;               /* suggestions among them */
+    u16 at;                 /* loading: the one to be described next */
     u32 lo, hi;             /* the gap; TX_FAR, 0: none. hi without add */
     u32 add;
     u32 w0, w1;             /* w1 0: no list */
     u16 hit[TX_NEAR];
     u8 nhit;
-    u8 starts;              /* only starts of ranges are at hi */
-    TxCmt c[1];
-} TxCmts;
+    u8 starts;              /* only starts of ranges are at hi, */
+    u8 grows;               /* or ends of nothing but insertions suggested */
+    TxCmt c[1];             /* cap of them, and behind them 2 * cap u16, */
+} TxCmts;                   /* for tx_cmts_order */
 
 typedef struct TxImpl {
     char *user[TXS_MAX - TXS_USER];     /* names of the added styles */
@@ -198,8 +205,12 @@ int tx_cmt_ok(const u8 *p, u16 n);
 /* Takes such a value apart, except id and body: 1, or 0 if it is not good. */
 int tx_cmt_decode(const u8 *p, u16 n, TxCmt *c, const u8 **author, u16 *na,
                   const u8 **text, u16 *nt);
-/* Where a range ends up after the text changes of an operation. */
-void tx_cmt_map(const u8 *op, u16 n, u32 *from, u32 *to);
+/* Whether what a component inserts joins an insertion suggested before it. */
+#define TX_JOINS(c) ((c)->attr & ((c)->data[0] == '\n' ? TXP_SUG_INS \
+                                                        : TXA_SUG_INS))
+/* Where the range of comment x ends up after the text changes of an
+ * operation. */
+void tx_cmt_map(const u8 *op, u16 n, const TxCmt *x, u32 *from, u32 *to);
 /* For applying a valid operation: gets the memory; then, after the text
  * changes, moves the ranges and, if changes != 0, sets comments. */
 int tx_cmts_prepare(TxDoc *d, const u8 *op, u16 n, TxBody **list);
@@ -215,7 +226,15 @@ void tx_cmts_free(TxDoc *d);
  * this id), and then the end. */
 int tx_cmts_load_anchor(TxDoc *d, u16 id, int start, u32 pos);
 int tx_cmts_load(TxDoc *d, const TxComment *c);
+/* The same for a suggestion of this kind; kind 0: the end of its range, of
+ * whatever kind. Returns the kind, 0 if there is no such range or it is a
+ * second one, or an error. */
+int tx_cmts_load_sug(TxDoc *d, u16 id, int kind, u32 pos);
 void tx_cmts_loaded(TxDoc *d);
+/* The ends of all ranges in the order of the text, ends before starts: each
+ * is twice the index of its comment, + 1 for an end. An empty range has only
+ * a start, a void suggestion or a reply nothing. *n: how many. */
+const u16 *tx_cmts_order(TxCmts *t, u16 *n);
 
 /* Builds the property changes of a valid operation, changing nothing; then
  * either puts them into the document or drops them. */

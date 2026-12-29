@@ -276,6 +276,8 @@ void tui_status_paint(void);
 void tui_status_key(void);
 void tui_status_tick(void);
 void tui_status_reset(void);
+/* The keys that the hint names may be others now. */
+void tui_status_new_keys(void);
 
 void tui_menu_paint_bar(void);
 /* Repaints the bar if another menu applies now. Called when the active

@@ -1,9 +1,10 @@
 /* dochist.c -- versions of a document, read back from its journal, and the
  * journal kept within its limit. Format: docs/formats/gj.md.
  *
- * A version is a SNAPSHOT entry. The document's file is what the last one
- * describes; undoing the operations between an earlier one and the last
- * gives the document as it was then. */
+ * A version is a POINT entry, or a SNAPSHOT that says that the file was
+ * written then. Undoing the operations between one and the state of the file
+ * on disk gives the document as it was then; a save point later than the file
+ * is reached by applying them. */
 #include "doc_int.h"
 #include "guscore.h"
 #include <string.h>
@@ -15,9 +16,8 @@
 #define RING_MAX 8000       /* offsets kept while going back */
 #define RING_MIN 64
 #define IS_WORD 0x80000000UL
-#define SNAP_MAX 33         /* bytes of a SNAPSHOT entry at most */
-#define HOLD_MAX 400        /* going back: each join copies all */
-#define JOIN_MAX 2048       /* a longer operation takes in no other */
+#define HOLD_MAX 400        /* a longer operation takes in no other: each
+                             * join copies all */
 
 typedef struct HistRec {
     u32 end;                /* offset after the SNAPSHOT */
@@ -32,7 +32,10 @@ struct DocHist {
                              * only f and size count */
     u8 own;                 /* f is ours to close */
     u8 damaged;
-    FileId id;              /* the file of the last SNAPSHOT */
+    JrState file[2];        /* the last two states of a file described, the
+                             * last first: a crash may have kept the file
+                             * from becoming that */
+    u32 start;              /* offset behind the last damage */
     u16 n, cap;
     HistRec *rec;           /* oldest first */
     char *author[AUTHORS];
@@ -42,10 +45,14 @@ struct DocHist {
 
 void doc_hist_close(DocHist *h)
 {
+    Doc *d;
     int i;
 
     if (h == NULL)
         return;
+    for (d = doc_list; d != NULL; d = d->next)
+        if (d == h->d && d->lists > 0)
+            d->lists--;
     for (i = 0; i < AUTHORS; i++)
         mem_pfree(h->author[i]);
     if (h->own)
@@ -112,7 +119,7 @@ static HistRec *new_rec(DocHist *h)
     return &h->rec[h->n++];
 }
 
-/* Adds the version a SNAPSHOT makes. One without operations since the one
+/* Adds the version a SNAPSHOT or POINT makes. One without operations since the one
  * before is the same, but may bring a comment. */
 static int add_version(DocHist *h, const JrEntry *e, u32 ops, u32 label)
 {
@@ -136,38 +143,6 @@ static int add_version(DocHist *h, const JrEntry *e, u32 ops, u32 label)
     return GE_OK;
 }
 
-/* Finds the next SNAPSHOT at or after offset off: where to go on behind
- * damage. GE_NOTFOUND. */
-static int resync(OsFile f, u32 *off, u32 end)
-{
-    JrReader jr;
-    JrEntry e;
-    i16 n;
-    u16 i;
-
-    for (; *off < end; *off += (u32)(n - SNAP_MAX)) {
-        if (os_seek(f, (i32)*off, OS_SEEK_SET) < 0)
-            return GE_IO;
-        n = os_read(f, doc_iobuf, sizeof doc_iobuf);
-        if (n < 0)
-            return n;
-        for (i = 0; i + 4 < n; i++) {
-            if (doc_iobuf[i] != 0 || doc_iobuf[i + 2] != JR_SNAPSHOT ||
-                doc_iobuf[i + 1] > SNAP_MAX)
-                continue;
-            jr_rd_mem(&jr, doc_iobuf + i, (u16)GUS_MIN(n - i, SNAP_MAX),
-                      *off + i);
-            if (jr_next(&jr, doc_opbuf, &e) == GE_OK && e.n == JR_ID) {
-                *off += i;
-                return GE_OK;
-            }
-        }
-        if (n <= SNAP_MAX)
-            break;
-    }
-    return GE_NOTFOUND;
-}
-
 /* Reads the entries [off, end). Going on after a damaged place, the versions
  * before it are out of reach. */
 static int read_list(DocHist *h, u32 off, u32 end)
@@ -175,18 +150,21 @@ static int read_list(DocHist *h, u32 off, u32 end)
     u32 ops = 0, label = 0;
     JrReader jr;
     JrEntry e;
+    JrState st;
     int rc = jr_rd_open(&jr, h->j.f, off, end);
 
+    h->start = off;
     jr.r.cap = sizeof doc_iobuf;
     while (rc == GE_OK) {
         rc = jr_skim(&jr, doc_opbuf, &e);
         if (rc == GE_FORMAT) {
             off = e.off + 1;
-            rc = resync(h->j.f, &off, end);
+            rc = jr_resync(h->j.f, &off, end);
             if (rc != GE_OK)
                 break;              /* a torn end is no damage */
             h->damaged = 1;
             h->n = 0;
+            h->start = off;
             label = 0;
             rc = jr_rd_open(&jr, h->j.f, off, end);
             jr.r.cap = sizeof doc_iobuf;
@@ -202,12 +180,22 @@ static int read_list(DocHist *h, u32 off, u32 end)
         } else if (e.kind == JR_SNAPSHOT) {
             /* That of version 1 cannot be compared with the file, but only
              * the last one has to be. One of no file is the empty start of
-             * a new document. */
-            memset(&h->id, 0, sizeof h->id);
-            if (e.n == JR_ID)
-                doc_get_id(&e, &h->id);
-            if (h->id.size != 0 || h->id.a != 0 || e.n != JR_ID)
-                rc = add_version(h, &e, ops, label);
+             * a new document. One for an earlier state is no version: the
+             * POINT there is. */
+            if (!jr_get_state(&e, &st)) {
+                memset(&st, 0, sizeof st);
+                st.at = e.end;
+            }
+            h->file[1] = h->file[0];
+            h->file[0] = st;
+            if (st.at == e.end) {
+                if (st.id.size != 0 || st.id.a != 0 || e.n != JR_ID)
+                    rc = add_version(h, &e, ops, label);
+                ops = 0;
+            }
+            label = 0;
+        } else if (e.kind == JR_POINT) {
+            rc = add_version(h, &e, ops, label);
             ops = 0;
             label = 0;
         }
@@ -250,6 +238,7 @@ int doc_hist_open(DocHist **out, Doc *d)
     *out = NULL;
     if (h == NULL)
         return GE_NOMEM;
+    doc_shrink_drop(d);         /* the list has offsets in the journal */
     h->d = d;
     h->j.f = -1;
     rc = find_journal(h);
@@ -270,6 +259,7 @@ int doc_hist_open(DocHist **out, Doc *d)
     }
     if (rc != GE_OK)
         h->n = 0;
+    d->lists++;
     *out = h;
     return GE_OK;
 }
@@ -424,11 +414,10 @@ static int back_one(Doc *v, Back *b, const Journal *j, u32 off, u32 limit)
     return rc;
 }
 
-/* Undoes the operations of [from, to), last first. */
-static int go_back(Doc *v, const Journal *j, u32 from, u32 to)
+int doc_go_back(Doc *v, const Journal *j, u32 from, u32 to, int what)
 {
     Back *b = (Back *)mem_pcalloc(sizeof *b);
-    u32 off, limit = to;
+    u32 off, limit = to, all;
     u16 k = 0;
     int rc;
 
@@ -448,6 +437,7 @@ static int go_back(Doc *v, const Journal *j, u32 from, u32 to)
         b->join = NULL;         /* then one by one, which takes longer */
     rc = b->ring != NULL && b->held != NULL
              ? collect(b, j->f, from, to) : GE_NOMEM;
+    all = b->count;
     if (rc == GE_OK)
         b->want = b->count;
     while (rc == GE_OK && b->want > 0) {
@@ -466,6 +456,9 @@ static int go_back(Doc *v, const Journal *j, u32 from, u32 to)
             limit = off;
         b->want--;
         k++;
+        if (rc == GE_OK && what != 0 && (b->want & 31) == 0 &&
+            all > SAY_OPS && doc_say(what, all - b->want, all))
+            rc = GE_CANCEL;
     }
     if (rc == GE_OK)
         rc = back_held(v, b);
@@ -476,10 +469,46 @@ static int go_back(Doc *v, const Journal *j, u32 from, u32 to)
     return rc;
 }
 
+/* Finds the state in the journal that the file has. */
+static int file_state(const DocHist *h, const FileId *id, u32 *at)
+{
+    const JrState *s = h->file;
+    int i;
+
+    if (h->d->j.f >= 0) {
+        *at = h->d->snap_end;
+        return doc_same_file(id, &h->d->file) ? GE_OK : GE_BUSY;
+    }
+    for (i = 0; i < 2; i++, s++) {
+        /* A SNAPSHOT of version 1 has another checksum: the size has to
+         * do. */
+        if (s->at != 0 && (doc_same_file(id, &s->id) ||
+                           (s->id.size == 0 && s->id.a == 0 && i == 0))) {
+            *at = s->at;
+            return GE_OK;
+        }
+    }
+    return GE_BUSY;
+}
+
+/* Makes of the file's state in the model of v that of the version r. */
+static int go_to(DocHist *h, Doc *v, const HistRec *r, u32 at)
+{
+    u32 done = 0, stop;
+
+    if (at < h->start)
+        return GE_FORMAT;
+    if (r->end <= at)
+        return doc_go_back(v, &h->j, r->end, at, DOC_P_VERSION);
+    return doc_replay(v, h->j.f, at, r->end, h->j.size / 14, DOC_P_VERSION,
+                      &done, &stop);
+}
+
 int doc_hist_load(DocHist *h, u16 i, Doc **out)
 {
     Doc *v;
     FileId id;
+    u32 at;
     int rc;
 
     *out = NULL;
@@ -490,13 +519,11 @@ int doc_hist_load(DocHist *h, u16 i, Doc **out)
         return GE_NOMEM;
     v->read_only = 1;
     rc = doc_load_model(v, h->d->path, &id);
-    /* A SNAPSHOT of version 1 has another checksum: the size has to do. */
-    if (rc == GE_OK && !doc_same_file(&id, &h->id) &&
-        (h->id.size != 0 || h->id.a != 0))
-        rc = GE_BUSY;
     if (rc == GE_OK)
-        rc = go_back(v, &h->j, h->rec[h->n - 1 - i].end,
-                     h->rec[h->n - 1].end);
+        rc = file_state(h, &id, &at);
+    if (rc == GE_OK)
+        rc = go_to(h, v, &h->rec[h->n - 1 - i], at);
+    doc_say_end();
     if (rc != GE_OK) {
         doc_abandon(v);
         return rc;
@@ -530,93 +557,6 @@ void doc_history_limit(Doc *d, u32 bytes)
     d->hist_max = bytes;
 }
 
-/* Copies the entries of d's journal from offset off on to `out`, joining
- * operations that go together, which saves nine tenths of typed text. */
-static int squeeze(Doc *d, u32 off, Journal *out)
-{
-    DocJoin join = d->type->join;
-    u8 *held = join != NULL ? (u8 *)mem_palloc(DOC_OP_MAX) : NULL;
-    u16 n = 0;              /* bytes of the operation in held */
-    JrEntry e, h;
-    JrReader jr;
-    u16 head = out->len;
-    int rc = jr_rd_open(&jr, d->j.f, off, d->j.size);
-
-    memset(&h, 0, sizeof h);
-    jr.r.cap = sizeof doc_iobuf;
-    if (rc == GE_OK)
-        rc = jr_write(out);
-    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) != GE_EOF) {
-        if (rc == GE_FORMAT) {
-            /* What lies before damage is of no use: start again behind it. */
-            off = e.off + 1;
-            rc = resync(d->j.f, &off, d->j.size);
-            if (rc == GE_OK)
-                rc = jr_rd_open(&jr, d->j.f, off, d->j.size);
-            jr.r.cap = sizeof doc_iobuf;
-            out->size = head;
-            out->len = 0;
-            n = 0;
-            continue;
-        }
-        if (rc != GE_OK)
-            break;
-        if (n > 0 && e.kind == JR_OP && e.author == h.author &&
-            n <= JOIN_MAX && join(held, &n, DOC_OP_MAX, e.data, e.n)) {
-            h.rev = e.rev;
-            h.time = e.time;
-            continue;
-        }
-        if (n > 0)
-            rc = jr_append(out, JR_OP, h.flags, h.rev, h.time, h.author,
-                           held, n);
-        n = 0;
-        if (rc == GE_OK && held != NULL && e.kind == JR_OP) {
-            memcpy(held, e.data, e.n);
-            n = e.n;
-            h = e;
-        } else if (rc == GE_OK && e.kind != JR_RECOVER) {
-            rc = jr_append(out, e.kind, e.flags, e.rev, e.time, e.author,
-                           e.data, e.n);
-        }
-    }
-    /* After the last SNAPSHOT there are no operations. */
-    mem_pfree(held);
-    if (rc == GE_EOF)
-        rc = jr_write(out);
-    return rc == GE_OK ? os_truncate(out->f, out->size) : rc;
-}
-
-/* Finds the oldest version from which on a journal has at most `most` bytes,
- * the last one if there is none:
- * the offset where its entries start, that of its NAME if it has one. The
- * AUTHOR entries before it are listed in at[], *n of them. */
-static int find_cut(const Journal *j, u32 off, u32 most, u32 *cut,
-                    u32 at[AUTHORS][2], u16 *n)
-{
-    u32 name = 0, rest = off;       /* what stays besides the versions */
-    JrReader jr;
-    JrEntry e;
-    int rc = jr_rd_open(&jr, j->f, off, j->size);
-
-    jr.r.cap = sizeof doc_iobuf;
-    *cut = 0;
-    *n = 0;
-    while (rc == GE_OK && (rc = jr_skim(&jr, doc_opbuf, &e)) == GE_OK) {
-        if (e.kind == JR_AUTHOR && *n < AUTHORS) {
-            at[*n][0] = e.off;
-            at[(*n)++][1] = e.end;
-            rest += e.end - e.off;
-        } else if (e.kind == JR_SNAPSHOT) {
-            *cut = name != 0 ? name : e.off;
-            if (j->size - *cut + rest <= most)
-                return GE_OK;
-        }
-        name = e.kind == JR_NAME ? e.off : 0;
-    }
-    return rc == GE_EOF ? GE_OK : rc;
-}
-
 /* Moves the bytes [from, end) of a file down to offset `to`, which becomes
  * the offset behind them. */
 static int move_down(OsFile f, u32 *to, u32 from, u32 end)
@@ -637,76 +577,371 @@ static int move_down(OsFile f, u32 *to, u32 from, u32 end)
     return GE_OK;
 }
 
-/* Takes the oldest versions out of a journal that nobody uses yet. off: the
- * end of its header. */
-static int drop_oldest(Journal *j, u32 off, u32 most)
-{
-    u32 at[AUTHORS][2], cut, to = off;
-    u16 n, i;
-    int rc = find_cut(j, off, most, &cut, at, &n);
+#define SQ_BYTES 100U       /* of the old journal read in a slice, */
+#define SQ_FAST 1024U       /* and in the foreground */
+#define SQ_CUTS 64          /* places where the smaller journal may begin */
 
-    if (rc != GE_OK || cut <= off)
-        return rc;
-    for (i = 0; i < n && rc == GE_OK && at[i][0] < cut; i++)
-        rc = move_down(j->f, &to, at[i][0], at[i][1]);
-    if (rc == GE_OK)
-        rc = move_down(j->f, &to, cut, j->size);
-    if (rc == GE_OK)
-        rc = os_truncate(j->f, to);
-    j->size = to;
+/* How far it is. */
+#define SQ_JOIN 0           /* entries are copied, operations joined */
+#define SQ_MOVE 1           /* the oldest versions are taken out */
+#define SQ_COPY 2           /* the entries of this session are copied */
+
+/* A smaller journal being written to the temporary file. Until that has the
+ * journal's name, the old one is used and written. */
+typedef struct DocShrink {
+    Journal out;            /* first, for its buffer's address */
+    u8 step;
+    u16 head;               /* length of the header */
+    u32 pos;                /* the old journal is read to here */
+    u32 to;                 /* and joined to here */
+    u32 new_to;             /* where that is in the new one */
+    u32 from;               /* SQ_MOVE: what stays from here on goes */
+    u32 put;                /* to this place */
+    JrEntry h;              /* the operation in held: n bytes, 0 for none */
+    u16 n;
+    u8 *held;
+    u32 name;               /* offset of the NAME just written, or 0 */
+    u32 cut[SQ_CUTS];       /* where versions begin, some of them if there */
+    u16 cuts;               /* are many; the last always */
+    u8 ops;                 /* there are operations after it */
+    u32 who[AUTHORS][2];    /* the AUTHOR entries */
+    u16 whos;
+} DocShrink;
+
+static int shrink_path(const Doc *d, char *buf, u16 size)
+{
+    int rc = jr_alt_path(buf, size, d->jpath, 't');
+
+    if (rc == GE_OK && os_names_83() && gus_stricmp(buf, d->path) == 0)
+        rc = GE_EXISTS;
     return rc;
 }
 
-/* Fills the new journal `out`, whose file is open and empty. */
-static int make_smaller(Doc *d, Journal *out)
+void doc_shrink_free(Doc *d)
 {
-    u8 head[JR_HEAD_MAX];
+    DocShrink *q = d->shrink;
+
+    if (q == NULL)
+        return;
+    if (q->out.f >= 0)
+        os_close(q->out.f);
+    mem_pfree(q->held);
+    mem_pfree(q);
+    d->shrink = NULL;
+}
+
+void doc_shrink_drop(Doc *d)
+{
+    char path[GUS_PATH_MAX];
+
+    if (d->shrink == NULL)
+        return;
+    doc_shrink_free(d);
+    if (shrink_path(d, path, sizeof path) == GE_OK)
+        os_remove(path);
+}
+
+/* Begins a new journal with the header of the old one. to: see
+ * doc_shrink_slice. */
+static int shrink_start(Doc *d, u32 to)
+{
+    char path[GUS_PATH_MAX];
+    DocShrink *q;
     JrHead h;
     i16 n;
-    int rc;
+    int rc = shrink_path(d, path, sizeof path);
 
-    if (os_seek(d->j.f, 0, OS_SEEK_SET) < 0)
-        return GE_IO;
-    n = os_read(d->j.f, head, sizeof head);
-    rc = n < 0 ? n : jr_head_get(head, (u16)n, &h);
     if (rc != GE_OK)
         return rc;
-    memcpy(out->buf, head, h.len);
-    out->len = h.len;
-    rc = squeeze(d, h.len, out);
-    if (rc == GE_OK && out->size > d->hist_max / 4 * 3)
-        rc = drop_oldest(out, h.len, d->hist_max / 4 * 3);
-    return rc == GE_OK ? os_sync(out->f) : rc;
+    q = d->shrink = (DocShrink *)mem_pcalloc(sizeof *q);
+    if (q == NULL)
+        return GE_NOMEM;
+    q->out.f = -1;
+    q->held = d->type->join != NULL ? (u8 *)mem_palloc(DOC_OP_MAX) : NULL;
+    if (os_seek(d->j.f, 0, OS_SEEK_SET) < 0)
+        return GE_IO;
+    n = os_read(d->j.f, doc_iobuf, JR_HEAD_MAX);
+    rc = n < 0 ? n : jr_head_get(doc_iobuf, (u16)n, &h);
+    if (rc != GE_OK)
+        return rc;
+    q->out.f = os_open(path, OS_RDWR | OS_CREATE | OS_TRUNC);
+    if (q->out.f < 0)
+        return q->out.f;
+    (void)os_copy_mode(d->jpath, path);
+    memcpy(q->out.buf, doc_iobuf, h.len);
+    q->out.len = h.len;
+    q->pos = q->head = h.len;
+    q->to = to;
+    q->ops = 1;
+    return jr_write(&q->out);
+}
+
+/* Writes the operation in held. */
+static int put_held(DocShrink *q)
+{
+    const JrEntry *h = &q->h;
+    u16 n = q->n;
+
+    q->n = 0;
+    q->name = 0;
+    return n == 0 ? GE_OK : jr_append(&q->out, JR_OP, h->flags, h->rev,
+                                      h->time, h->author, q->held, n);
+}
+
+/* Notes where a version begins; of too many every other one. */
+static void note_cut(DocShrink *q, u32 at)
+{
+    u16 i;
+
+    if (q->cuts == SQ_CUTS) {
+        for (i = 0; i < SQ_CUTS / 2; i++)
+            q->cut[i] = q->cut[2 * i + 1];
+        q->cuts = SQ_CUTS / 2;
+    }
+    q->cut[q->cuts++] = at;
+}
+
+/* Copies an entry other than an operation, unless it is of no use later. */
+static int put_other(DocShrink *q, const JrEntry *e)
+{
+    u32 at = q->out.size + q->out.len, name = q->name;
+    int rc;
+
+    if (e->kind == JR_RECOVER || (e->kind == JR_SNAPSHOT && e->n > JR_ID))
+        return GE_OK;
+    rc = jr_append(&q->out, e->kind, e->flags, e->rev, e->time, e->author,
+                   e->data, e->n);
+    q->name = e->kind == JR_NAME ? at : 0;
+    if (e->kind == JR_AUTHOR && q->whos < AUTHORS) {
+        q->who[q->whos][0] = at;
+        q->who[q->whos++][1] = q->out.size + q->out.len;
+    } else if ((e->kind == JR_SNAPSHOT || e->kind == JR_POINT) &&
+               (q->ops || name != 0)) {
+        /* Without operations it is the version before. */
+        note_cut(q, name != 0 ? name : at);
+        q->ops = 0;
+    }
+    return rc;
+}
+
+/* What lies before damage is of no use: starts again behind it. */
+static int skip_damage(Doc *d, DocShrink *q, u32 off)
+{
+    q->pos = off + 1;
+    q->out.size = q->head;
+    q->out.len = 0;
+    q->n = 0;
+    q->name = 0;
+    q->cuts = q->whos = 0;
+    q->ops = 1;
+    return jr_resync(d->j.f, &q->pos, q->to);
+}
+
+/* Decides what goes, once all is joined, and moves the AUTHOR entries. */
+static int choose_cut(Doc *d, DocShrink *q)
+{
+    const u32 most = d->hist_max / 4 * 3;
+    u32 rest = q->head;
+    u16 i, w = 0;
+    int rc = put_held(q);
+
+    if (rc == GE_OK)
+        rc = jr_write(&q->out);
+    q->step = SQ_COPY;
+    q->new_to = q->out.size;
+    if (rc != GE_OK || q->out.size <= most || q->cuts == 0)
+        return rc;
+    for (i = 0; i < q->cuts; i++) {
+        for (; w < q->whos && q->who[w][0] < q->cut[i]; w++)
+            rest += q->who[w][1] - q->who[w][0];
+        if (q->out.size - q->cut[i] + rest <= most)
+            break;
+    }
+    q->from = q->cut[GUS_MIN(i, q->cuts - 1)];
+    q->put = q->head;
+    for (i = 0; i < w && rc == GE_OK; i++)
+        rc = move_down(q->out.f, &q->put, q->who[i][0], q->who[i][1]);
+    if (q->put < q->from)
+        q->step = SQ_MOVE;
+    return rc;
+}
+
+/* Copies entries while joining operations that go together, which saves nine
+ * tenths of typed text. */
+static int slice_join(Doc *d, DocShrink *q, u16 bytes)
+{
+    const u32 end = GUS_MIN(q->pos + bytes, q->to);
+    JrReader jr;
+    JrEntry e;
+    int rc = jr_rd_open(&jr, d->j.f, q->pos, q->to);
+
+    jr.r.cap = (u16)(bytes + bytes / 2);
+    while (rc == GE_OK && q->pos < end) {
+        rc = jr_next(&jr, doc_opbuf, &e);
+        if (rc == GE_FORMAT)
+            return skip_damage(d, q, e.off);
+        if (rc != GE_OK)
+            return rc;
+        q->pos = e.end;
+        if (e.kind == JR_OP)
+            q->ops = 1;
+        if (q->n > 0 && e.kind == JR_OP && e.author == q->h.author &&
+            q->n <= HOLD_MAX && d->type->join(q->held, &q->n, DOC_OP_MAX,
+                                              e.data, e.n)) {
+            q->h.rev = e.rev;
+            q->h.time = e.time;
+            continue;
+        }
+        if (q->n > 0)
+            rc = put_held(q);
+        if (rc == GE_OK && e.kind == JR_OP && q->held != NULL) {
+            memcpy(q->held, e.data, e.n);
+            q->n = e.n;
+            q->h = e;
+        } else if (rc == GE_OK && e.kind == JR_OP) {
+            q->name = 0;
+            rc = jr_append(&q->out, JR_OP, e.flags, e.rev, e.time, e.author,
+                           e.data, e.n);
+        } else if (rc == GE_OK) {
+            rc = put_other(q, &e);
+        }
+    }
+    return rc == GE_OK && q->pos >= q->to ? choose_cut(d, q) : rc;
+}
+
+/* Moves the versions that stay to their place. */
+static int slice_move(DocShrink *q)
+{
+    u32 end = GUS_MIN(q->from + sizeof doc_iobuf, q->out.size);
+    int rc = move_down(q->out.f, &q->put, q->from, end);
+
+    q->from = end;
+    if (rc != GE_OK || end < q->out.size)
+        return rc;
+    q->out.size = q->new_to = q->put;
+    q->step = SQ_COPY;
+    return os_truncate(q->out.f, q->put);
+}
+
+/* Gives the new journal, which is complete and on the disk, the old one's
+ * name. The lock goes on: the new file is locked before that. DOS has a lock
+ * of its own, but cannot rename open files. */
+static int take_over(Doc *d, DocShrink *q)
+{
+    char path[GUS_PATH_MAX];
+    const int dos = os_names_83();
+    u32 size = d->j.size;
+    int rc = shrink_path(d, path, sizeof path);
+
+    if (rc == GE_OK && !dos) {
+        rc = os_lock_try(q->out.f, 1);
+        if (rc == GE_UNSUPPORTED)
+            rc = GE_OK;
+    }
+    if (rc == GE_OK && !lk_held(d, d->path, d->jpath))
+        rc = GE_LOCKED;
+    if (rc != GE_OK)
+        return rc;
+    if (dos) {
+        rc = os_close(q->out.f);
+        q->out.f = -1;
+        jr_close(&d->j);
+    }
+    if (rc == GE_OK)
+        rc = os_rename(path, d->jpath);
+    if (rc == GE_OK && !dos) {
+        jr_close(&d->j);
+        d->j.f = q->out.f;
+        q->out.f = -1;
+    } else if (dos) {
+        d->j.f = os_open(d->jpath, OS_RDWR);
+        if (d->j.f < 0) {
+            d->j.f = -1;            /* there is no undo any more */
+            doc_undo_clear(d);
+            return GE_IO;
+        }
+    }
+    d->j.size = rc == GE_OK ? q->out.size : size;
+    if (rc != GE_OK)
+        return rc;
+    doc_undo_shift(d, q->to, q->new_to);
+    /* Between the SNAPSHOT of the file and the session's start there are no
+     * operations. */
+    d->snap_end = d->snap_end >= q->to ? d->snap_end - q->to + q->new_to
+                                       : q->new_to;
+    d->sess_start = q->new_to;
+    return GE_OK;
+}
+
+/* Copies what this session has written, also since the last slice, and in the
+ * end changes the files. Each piece goes to the disk by itself: all at once
+ * would take too long. */
+static int slice_copy(Doc *d, DocShrink *q)
+{
+    u32 end;
+    int rc = jr_write(&d->j);
+
+    end = GUS_MIN(q->pos + sizeof doc_iobuf, d->j.size);
+    if (rc == GE_OK && os_seek(q->out.f, (i32)q->out.size, OS_SEEK_SET) < 0)
+        rc = GE_IO;
+    if (rc == GE_OK && q->pos < end)
+        rc = jr_copy(d->j.f, q->pos, end, q->out.f);
+    if (rc == GE_OK)
+        rc = os_sync(q->out.f);
+    if (rc != GE_OK)
+        return rc;
+    q->out.size += end - q->pos;
+    q->pos = end;
+    if (end < d->j.size)
+        return GE_BUSY;
+    rc = take_over(d, q);
+    if (rc == GE_OK)
+        doc_shrink_free(d);
+    return rc;
+}
+
+int doc_shrink_due(Doc *d)
+{
+    if (!d->shrunk && (d->hist_max == 0 || d->sess_start <= d->hist_max))
+        d->shrunk = 1;
+    return !d->shrunk;
+}
+
+int doc_shrink_slice(Doc *d, u32 to)
+{
+    DocShrink *q = d->shrink;
+    int rc;
+
+    if (q == NULL)
+        rc = shrink_start(d, to != 0 ? to : d->sess_start);
+    else if (q->step == SQ_JOIN)
+        rc = slice_join(d, q, to != 0 ? SQ_FAST : SQ_BYTES);
+    else if (q->step == SQ_MOVE)
+        rc = slice_move(q);
+    else
+        rc = slice_copy(d, q);
+    if (rc == GE_OK && d->shrink != NULL)
+        return GE_BUSY;
+    if (rc != GE_OK && rc != GE_BUSY)
+        doc_shrink_drop(d);
+    return rc;
 }
 
 void doc_prune(Doc *d)
 {
-    char tmp[GUS_PATH_MAX];
-    Journal *out;
-    int rc = jr_alt_path(tmp, sizeof tmp, d->jpath, 't');
+    const u32 all = d->j.size;
+    int rc;
 
     if (d->hist_max == 0) {
         jr_drop(&d->j, d->jpath);
         return;
     }
-    if (rc != GE_OK ||
-        (os_names_83() && gus_stricmp(tmp, d->path) == 0))
-        return;
-    out = (Journal *)mem_pcalloc(sizeof *out);
-    if (out == NULL)
-        return;
-    out->f = os_open(tmp, OS_RDWR | OS_CREATE | OS_TRUNC);
-    if (out->f >= 0) {
-        (void)os_copy_mode(d->jpath, tmp);
-        rc = make_smaller(d, out);
-        if (os_close(out->f) != GE_OK && rc == GE_OK)
-            rc = GE_IO;
-        /* The old journal is open, and locked, until the new one is in its
-         * place. DOS cannot replace an open file. */
-        if (rc == GE_OK && os_names_83())
-            jr_close(&d->j);
-        if (rc != GE_OK || os_rename(tmp, d->jpath) != GE_OK)
-            os_remove(tmp);
-    }
-    mem_pfree(out);
+    do {
+        rc = doc_shrink_slice(d, all);
+        if (rc == GE_BUSY && d->shrink->step == SQ_JOIN &&
+            doc_say(DOC_P_SHRINK, d->shrink->pos, all))
+            rc = GE_CANCEL;
+    } while (rc == GE_BUSY);
+    doc_say_end();
+    doc_shrink_drop(d);
 }

@@ -13,7 +13,7 @@ text
 ||    5    |  Print area:                        (empty: all)         |         :|
 ||    6    |  Title rows:                        (such as A1:A2)      |         :|
 ||    7    |               [ ] Grid lines     [ ] Row and column names|         :|
-||    8    |                                                          |         :|
+||    8    |               [X] Charts below the cells                 |         :|
 ||    9    |  Header:                                                 |         :|
 ||   10    |  Footer:                                                 |         :|
 ||   11    |               left|centre|right; &p page, &P pages,      |         :|
@@ -38,7 +38,7 @@ attr
 |caaaaaa...c........d......ffffffffffffffffffff.......................c.........c|
 |caaaaaa...c..d............ffffffffffffffffffff.......................c.........c|
 |caaaaaa...c...................d.............................d........c.........c|
-|caaaaaa...c..........................................................c.........c|
+|caaaaaa...c...................d......................................c.........c|
 |caaaaaa...c..d............fffffffffffffffffffffffffffffffffffffffff..c.........c|
 |caaaaaa...c..d............fffffffffffffffffffffffffffffffffffffffff..c.........c|
 |caaaaaa...c..........................................................c.........c|

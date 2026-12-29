@@ -2,6 +2,7 @@
  *
  *   plmain.c   the module and its window: what is where, keys, idle work
  *   plcmd.c    commands: tasks, what is shown, files
+ *   plkeys.c   status, dates and level of a task, from keys in the index
  *   pltext.c   how a task looks: cells of a list, the details
  *   plchart.c  the time chart: scale and bars as text
  *   plshow.c   order and filter of each view
@@ -37,6 +38,7 @@ enum {
     PF_ANCHOR, PF_SINCE, PF_LOG, PF_SOURCE, PF_NOTE, PF_COUNT
 };
 typedef struct PlMap {
+    const RecKeys *keys;        /* of the tasks, or NULL */
     u8 f[PF_COUNT];             /* their numbers in a file */
 } PlMap;
 void pl_map(PlMap *m, const RecSet *s);
@@ -48,6 +50,26 @@ enum { PL_DAILY, PL_WEEKDAYS, PL_WEEKLY, PL_MONTHLY, PL_YEARLY };
 #define PL_TITLE 120            /* bytes of a title shown, with NUL */
 #define PL_NAME 32              /* of a list or a tag */
 
+/* What there is of a task without looking at its text. */
+typedef struct PlKey {
+    u16 due, start;             /* days since 1970, or PL_NO_DAY */
+    u8 look;                    /* PL_K_*, status and priority */
+    u8 level;
+} PlKey;
+#define PL_KEYS "plan1"         /* their name in the index */
+#define PL_NO_DAY 0xFFFFU
+#define PL_K_REMIND 1
+#define PL_K_AFTER 2            /* it comes after others */
+#define PL_K_ODD 4              /* a date is not in 1970 .. 2149 */
+#define PL_K_PRIO 3             /* these two are shifted by so much */
+#define PL_K_STATUS 5
+typedef struct PlKeyCtx {
+    const RecSet *set;
+    PlMap map;
+} PlKeyCtx;
+void pl_key(const RecSet *s, const PlMap *m, RecNo no, PlKey *k);
+
+/* These take what the key has, some 400 cycles. */
 int pl_status(const RecSet *s, const PlMap *m, RecNo no);
 int pl_prio(const RecSet *s, const PlMap *m, RecNo no);
 int pl_level(const RecSet *s, const PlMap *m, RecNo no);
@@ -225,8 +247,9 @@ void pl_watch_end(void);        /* for tests; a session just ends */
 /* A window has opened a plan, or the last one is about to close it. */
 void pl_watch_open(RecBook *b);
 void pl_watch_close(RecBook *b);
-/* The task was added to the file while no window had it. */
-void pl_watch_added(const PlanTask *t, u32 id);
+/* The user's own plan has changed while no window has it open: gives the
+ * session its reminders and what is due at once. */
+void pl_watch_tell(const RecSet *s);
 int pl_watch_idle(void *ctx);
 
 /* ================= files ================= */
@@ -264,6 +287,7 @@ struct PlWin {
                                  * user has not moved the highlight */
     u8 due;                     /* the details are of another task */
     u32 due_at;                 /* start of the pause before they change */
+    u8 pane;                    /* their lines that have yet to be painted */
     PlScale scale;
     PlSched *job;
 };
@@ -271,6 +295,8 @@ extern PlWin *pl_wins;
 
 int pl_open(const char *path);
 RecList *pl_list(PlWin *w);             /* the one with the highlight */
+/* The highlight goes to another column of the board. */
+void pl_set_col(PlWin *w, int col);
 void pl_layout(PlWin *w);
 /* Order, filter and columns after w->show changed. */
 void pl_show(PlWin *w);

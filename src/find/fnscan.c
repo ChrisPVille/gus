@@ -442,6 +442,35 @@ static int search_lines(FnScan *s, u8 *end, FindHit *hit)
     return GE_BUSY;
 }
 
+u16 find_grf_line(void *state, const u8 *line, u16 n, u8 *out, u32 *para)
+{
+    u16 i = 0, k = 0;
+    i32 id;
+
+    (void)state;
+    if (n > 0 && *line == '%')
+        return 0;
+    if (n > 0 && *line == '@') {
+        while (i < n && line[i] != '\t')
+            i++;
+        if (i < n && gus_atoi((const char *)line + 1, &id) > 0)
+            *para = (u32)id;
+        i++;
+    }
+    for (; i < n; i++) {
+        if (line[i] == '\\' && i + 1 < n &&
+            strchr("tn\\", line[i + 1]) != NULL) {
+            i++;
+            out[k++] = (u8)(line[i] == '\\' ? '\\' : ' ');
+        } else if (line[i] != '\t') {
+            out[k++] = line[i];
+        } else if (k > 0 && out[k - 1] != ' ') {
+            out[k++] = ' ';     /* one between two fields */
+        }
+    }
+    return k;
+}
+
 /* ================= long lines ================= */
 
 /* Begins the line at s->pos, whose end is not in the buffer. */
@@ -548,7 +577,7 @@ int fn_scan_open(FnScan *s, const char *path)
         return s->f;
     s->type = find_type_of(path);
     s->kind = (u8)(s->type != NULL ? FN_TYPE :
-                   gus_stricmp(os_path_ext(path), "gw") == 0 ? FN_GW
+                   fn_in_list("gw;gs;gt", os_path_ext(path)) ? FN_GW
                                                              : FN_TEXT);
     s->head = s->kind == FN_GW;
     s->fresh = 1;

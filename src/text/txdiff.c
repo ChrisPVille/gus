@@ -38,6 +38,13 @@ typedef struct Diff {
     u8 buf[2][PIECE];
 } Diff;
 
+static int (*say)(u16 permille);
+
+void tx_diff_progress(int (*fn)(u16 permille))
+{
+    say = fn;
+}
+
 /* ---- the texts ---- */
 
 /* Whether n characters at pa of a and pb of b are the same. */
@@ -427,8 +434,13 @@ static int by_paras(Diff *x, const TxHunk *all)
     b = x->sb;
     memset(&x->sa, 0, sizeof a);
     memset(&x->sb, 0, sizeof b);
-    while (rc == GE_OK && next_group(&a, &b, &i, &j, &h))
-        rc = by_words(x, &h);
+    while (rc == GE_OK && next_group(&a, &b, &i, &j, &h)) {
+        if (say != NULL && say((u16)(200 + (h.a - all->a) /
+                                     (all->an / 800 + 1))) != 0)
+            rc = GE_CANCEL;
+        else
+            rc = by_words(x, &h);
+    }
     seq_free(&a);
     seq_free(&b);
     return rc;
@@ -546,8 +558,9 @@ static int insert_marked(TxDoc *d, u32 pos, const TxDoc *b, u32 from, u32 n,
     for (; n > 0 && rc == GE_OK; n -= k, from += k, pos += k) {
         k = tx_run(b->text, from, buf, (u16)GUS_MIN(n, sizeof buf), &attr);
         rc = tx_insert(d->text, pos, buf, k,
-                       (u16)(buf[0] == '\n' ? mapped(map, attr)
-                                            : attr | TXA_SUG_INS));
+                       (u16)(buf[0] == '\n'
+                             ? mapped(map, attr) | TXP_SUG_INS
+                             : attr | TXA_SUG_INS));
     }
     return rc;
 }
@@ -570,6 +583,8 @@ int tx_diff_mark(TxDoc *d, const TxDoc *b, u16 *n)
 
         if (x->an > 0)
             rc = tx_set_attr(d->text, x->a, x->an, TXA_SUG_DEL, TXA_SUG_DEL);
+        if (x->an > 0 && rc == GE_OK)
+            rc = tx_set_pattr(d->text, x->a, x->an, TXP_SUG_DEL, TXP_SUG_DEL);
         if (rc == GE_OK)
             rc = insert_marked(d, x->a + x->an, b, x->b, x->bn, map);
     }

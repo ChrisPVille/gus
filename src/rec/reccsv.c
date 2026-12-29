@@ -67,6 +67,24 @@ typedef struct Csv {
     u8 cols;
 } Csv;
 
+/* The bytes of a value that need no thought and are in the buffer of the
+ * stream. */
+static u16 plain_run(IoRd *r, int quoted, char *out, u16 room)
+{
+    const u8 *p = r->data + r->pos;
+    u16 n = (u16)GUS_MIN(room, (u16)(r->len - r->pos)), k;
+    u8 ch;
+
+    for (k = 0; k < n; k++) {
+        ch = *p++;
+        if (ch == '"' || ch < ' ' || (ch == ',' && !quoted))
+            break;
+        *out++ = (char)ch;
+    }
+    r->pos = (u16)(r->pos + k);
+    return k;
+}
+
 /* Reads a value; *end is what ended it: ',', '\n' or -1 at the end of the
  * file. Too long a value is an error: it is not cut. */
 static int read_value(Csv *c, int *end)
@@ -80,6 +98,8 @@ static int read_value(Csv *c, int *end)
         (void)io_getc(r);
     }
     for (;;) {
+        n = (u16)(n + plain_run(r, quoted, c->buf + n,
+                                (u16)(REC_TEXT_MAX - n)));
         ch = io_getc(r);
         if (quoted && ch == '"') {
             if (io_peek(r) != '"') {
@@ -160,9 +180,11 @@ int rec_csv_read(Doc *d, IoRd *r, u16 *added, u16 *unknown, RecStepFn step,
                  void *ctx)
 {
     const RecSet *s = rec_of(d);
-    RecDraft *draft;
+    RecDraft *draft = NULL;
+    RecBulk *bulk = NULL;
     i32 today = (i32)(os_time() / 86400UL);
-    int rc, any, flags = 0;
+    int rc, any, end;
+    u32 id;
     Csv c;
 
     *added = *unknown = 0;
@@ -172,24 +194,29 @@ int rec_csv_read(Doc *d, IoRd *r, u16 *added, u16 *unknown, RecStepFn step,
     if (c.buf == NULL)
         return GE_NOMEM;
     rc = read_names(&c, s, unknown);
-    while (rc == GE_OK && io_peek(r) >= 0) {
+    if (rc == GE_OK)
         rc = rec_draft_new(&draft, s, REC_NONE);
-        if (rc != GE_OK)
-            break;
+    if (rc == GE_OK)
+        rc = rec_bulk_new(&bulk, d);
+    while (rc == GE_OK && io_peek(r) >= 0) {
         any = 0;
+        rec_draft_clear(draft);
         rc = read_row(&c, s, draft, today, &any);
-        if (rc == GE_OK && any) {
-            rc = rec_draft_commit(d, draft, flags, NULL);
-            flags = DOC_JOIN;
-            if (rc == GE_OK)
-                ++*added;
-        }
-        rec_draft_free(draft);
+        if (rc == GE_OK && any)
+            rc = rec_bulk_add(bulk, draft, 0, &id);
+        if (rc == GE_OK && any)
+            ++*added;
         if (rc == GE_OK && step != NULL)
             rc = step(ctx, *added);
     }
     if (rc == GE_OK)
         rc = io_rd_err(r);
+    if (bulk != NULL) {                 /* those there are count already */
+        end = rec_bulk_flush(bulk);
+        rc = rc == GE_OK ? end : rc;
+    }
+    rec_bulk_free(bulk);
+    rec_draft_free(draft);
     mem_pfree(c.buf);
     return rc;
 }

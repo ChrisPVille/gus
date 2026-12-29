@@ -42,14 +42,14 @@ form() {
 	pdfinfo "$f.pdf" | grep -q "^Page size: *$size" || bad "$f.pdf: size"
 }
 
-ALL="Pumps for all|The year in numbers|Sales are up|12 per cent|valves, of all|Costs stayed flat (as planned)|For and against|quick|loud|Figures|North|3400|What they say|Best pump ever.|A customer|Code|int main(void)|Orders"
+ALL="Pumps for all|The year in numbers|Sales are up|12 per cent|valves, of all|Costs stayed flat (as planned)|For and against|quick|loud|Figures|North|3400|What they say|Best pump ever.|A customer|Code|int main(void)|Orders|May|Aug|Pumps|Valves|Regions|40%|North"
 IFS='|'
 A4L="841.89 x 595.276"; A4="595.276 x 841.89"
-form slides 7 "$A4L" $ALL
-form handout2 4 "$A4" $ALL
-form handout4 2 "$A4" $ALL
+form slides 9 "$A4L" $ALL
+form handout2 5 "$A4" $ALL
+form handout4 3 "$A4" $ALL
 form handout6 2 "$A4" $ALL
-form notes 7 "$A4" "Sales are up" "Mention the customer." loud "The noise is a question"
+form notes 9 "$A4" "Sales are up" "Mention the customer." loud "The noise is a question"
 
 [ $fail -eq 0 ] && echo "print: a deck as slides, handouts and notes, all checks passed"
 exit $fail

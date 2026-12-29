@@ -116,11 +116,21 @@ at a fixed offset behind it.
 | Kind | Name | Payload |
 |---|---|---|
 | 1 | AUTHOR | index, name length, name: defines an author index. `rev` unchanged |
-| 2 | SNAPSHOT | file size (4 bytes), checksum (8 bytes): the document file as saved now represents `rev` |
+| 2 | SNAPSHOT | file size (4 bytes), checksum (8 bytes): the document file as saved represents `rev`; or longer, see below |
 | 3 | OP | one full operation of the document type |
-| 4 | NAME | label length, label: the comment of the version that the next entry, a SNAPSHOT, makes |
-| 5 | RECOVER | file size (4 bytes), checksum (8 bytes): the recovery snapshot holds `rev` |
+| 4 | NAME | label length, label: the comment of the version that the next entry, a POINT or SNAPSHOT, makes |
+| 5 | RECOVER | file size (4 bytes), checksum (8 bytes): the recovery snapshot holds `rev`; or longer, see below |
 | 6 | WORD | number, name length, name: the OP entries that follow use this number for this name |
+| 7 | POINT | none: the save point. The document as of here is saved, whatever the file holds |
+
+**A state further back.** A file is written while the user works on, so
+SNAPSHOT and RECOVER can come after operations that the file does not have.
+The payload then goes on with two varints: the distance in bytes from the
+beginning of this entry back to the place in the journal whose state the file
+holds, and the number of OP entries between that place and this entry. `rev` is
+still the revision at the entry. Without them the state is that at the entry
+itself. Readers of earlier versions take the longer entry for one that
+matches no file, and set the journal aside; they skip POINT.
 
 **Checksum.** The file is read as big-endian 32-bit words, the last one filled
 up with zeros. `a` (4 bytes) is the sum of the words, `b` (4 bytes) the sum of
@@ -170,41 +180,75 @@ bit 3 NOUNDO.
   entry: all these times grow by up to one tick interval. `doc_flush` writes
   and forces at once. (The specification says "forced to disk every second";
   this is a deliberate deviation.)
-- When more than 1,000 operations are unsaved, `doc_tick` writes a recovery
-  snapshot at the next pause, and again after every further 1,000: the model
-  as the document type saves it, in the `.gs` file, never in the user's file.
-  A RECOVER entry follows. The snapshot is written over the last one and not
-  forced to disk: if a crash leaves it incomplete, its checksum does not match
-  and all operations are replayed. Saving, discarding
-  and closing an unmodified document remove the file.
-- `doc_save` writes the document file (temporary file, sync, rename) and
-  appends a SNAPSHOT entry.
+- When more than 1,000 operations are unsaved, a recovery snapshot is written
+  from the next pause on, and again after every further 1,000: the model as
+  the document type saves it, in the `.gs` file, never in the user's file. If
+  the type can save in steps this is done in idle slices. A RECOVER entry
+  follows. The snapshot is written over the last one and not forced to disk:
+  if a crash leaves it incomplete, its checksum does not match and all
+  operations are replayed. Saving, discarding and closing an unmodified
+  document remove the file.
+- `doc_save` writes the document file at once: temporary file, forced to disk;
+  POINT and SNAPSHOT, forced to disk; rename.
+- `doc_save_begin` is a save in two stages (DR-18). The states, and what a
+  crash in each leaves:
+
+  | State | File | Journal ends with | Opening gives |
+  |---|---|---|---|
+  | not saved | old | OP | the old file and the operations, as recovered work |
+  | save point forced to disk | old | POINT | the saved document; the file is completed in idle time |
+  | temporary file begun or complete | old | POINT | the same; the temporary file is written anew |
+  | described, not renamed | old | POINT, SNAPSHOT of the new file | the same: the SNAPSHOT before matches |
+  | renamed | new | POINT, SNAPSHOT | the saved document |
+
+  OP entries behind the POINT are unsaved work in every state.
 - `doc_open` on a file that has a journal finds the LAST SNAPSHOT entry whose
-  size and checksum match the file. OP entries after it are the unsaved work
-  of a session that did not end cleanly: they are replayed (`recovered`). If
-  there is a RECOVER entry among them and the snapshot has the size and
-  checksum of the last one, the model is loaded from there and only the
-  entries after it are replayed; `recovered_ops` counts only those. A missing
-  or damaged snapshot means a full replay. If no SNAPSHOT matches, the file
-  was changed by another program: the journal is copied to the `.gjo` file,
-  replacing an older one, and started anew (`journal_dropped`).
-- A clean `doc_close` of an unmodified document leaves a journal with entries
-  in place: it is the document's history (below). `doc_discard` appends nothing and
-  truncates the journal back to the last SNAPSHOT.
+  size and checksum match the file, and the last POINT after its state. The OP
+  entries up to the POINT are replayed as part of the saved document, those
+  behind it are the unsaved work of a session that did not end cleanly
+  (`recovered`). If there is a RECOVER entry whose state is later and the
+  recovery snapshot has the size and checksum of the last one, the model is
+  loaded from there and only what follows that state is replayed;
+  `recovered_ops` counts only those. A missing or damaged recovery snapshot
+  means a full replay, with progress if it is long. If no SNAPSHOT matches,
+  the file was changed by another program: the journal is copied to the `.gjo`
+  file, replacing an older one, and started anew (`journal_dropped`).
+- Damage before the last SNAPSHOT that matches only costs versions. Damage
+  behind it ends what is replayed.
+- On DOS a rename over a file is a deletion and a rename. If a crash between
+  them leaves no document but the temporary file, and the journal's last
+  SNAPSHOT describes that, `doc_open` completes the rename.
+- An opening that is read-only, in batch or because someone else has the lock,
+  replays the journal up to the last POINT, in memory, and not further.
+- `doc_close` completes the file if it is not. A clean one of an unmodified
+  document leaves a journal with entries in place: it is the document's
+  history (below). `doc_discard` truncates the journal back to the last
+  saved state. If a SNAPSHOT lies behind operations that go, a new one for the
+  same file is written over the first of them and forced to disk before that.
+
+**Other programs** that read the document's file between the two stages find
+its old contents: some seconds after a save normally, longer while the user
+does not pause, and after a crash until the document is opened for changing
+the next time. The journal has to go where the file goes until then. Desk
+completes the file before it copies or renames it (`doc_settle`), and before
+it runs a command; if another session is about to write the file, or it was
+left incomplete by a crash, Desk says so instead.
 
 ### Versions
 
-Every SNAPSHOT is a version of the document. `doc_hist_open` lists them: the
+Every POINT is a version of the document, and every SNAPSHOT of the short
+form. `doc_hist_open` lists them: the
 revision, time and author of the entry, the OP entries since the version
-before, and the label of a NAME entry directly in front. A SNAPSHOT with no OP
-since the last one is the same version, unless both have labels.
+before, and the label of a NAME entry directly in front. A SNAPSHOT or POINT
+with no OP since the last one is the same version, unless both have labels.
 `doc_save_version` saves if there is something to save and then appends NAME
 and one more SNAPSHOT, so that the journal ends with a SNAPSHOT of the file as
 it does after any save.
 
-`doc_hist_load` goes back from the present: it loads the document's file,
-which must be the one the last SNAPSHOT describes, and applies the inverses of
-the operations between it and the version, last first. Names (WORD) hold from a
+`doc_hist_load` starts from the state that the document's file holds, which
+one of the last two SNAPSHOT entries must describe, and goes back by applying
+the inverses of the operations between it and the version, last first, or
+forward by applying the operations. Names (WORD) hold from a
 WORD for number 0 to the next one: before the operations of such an epoch are
 undone, all of its names are given their numbers.
 
@@ -213,9 +257,15 @@ or a length, reading goes on at the next SNAPSHOT that is found by its form
 and CRC: the versions before are lost, those after it are not. A damaged OP
 shows when a version is read that needs it. Damage never touches the document.
 
-**Limit.** When an unmodified document is closed and its journal has more than
-the limit (64 KB, or what `doc_history_limit` says), it is
-written anew as `.gjt`, forced to disk and renamed over the old one:
+**Limit.** When the journal of a document has more than the limit (64 KB, or
+what `doc_history_limit` says) as it is opened, it is written anew as `.gjt`
+in idle slices, while the document has no unsaved changes and its file is
+complete. What this session appends meanwhile is copied behind it as it is.
+The new journal is forced to disk piece by piece, locked and renamed over the
+old one. A crash or a change of the document before that costs nothing: the
+old journal is in place, and the work starts again. If a session has made the
+journal longer than four times the limit, closing does this at once, with
+progress.
 
 1. Operations that follow each other and were made by one author are joined
    where the document type can do that (`DocType.join`): text typed or deleted

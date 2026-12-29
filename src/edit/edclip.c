@@ -56,6 +56,25 @@ static int store(TxDoc *d, int is_plain)
     return GE_OK;
 }
 
+/* Lets the suggestions about characters from .. to-1 of src follow these into
+ * the copy d. */
+static int copy_suggested(TxDoc *d, const TxDoc *src, u32 from, u32 to)
+{
+    u8 op[160];
+    TxComment c;
+    int i, rc = GE_OK;
+
+    for (i = 0; rc == GE_OK && tx_cmt_get(src, i, &c) == GE_OK; i++) {
+        if (!(c.flags & TXC_SUG) || c.from >= to || c.to <= from ||
+            c.from == c.to)
+            continue;
+        c.from = c.from > from ? c.from - from : 0;
+        c.to = GUS_MIN(c.to, to) - from;
+        rc = tx_op_apply(d, op, tx_op_cmt(op, sizeof op, &c));
+    }
+    return rc;
+}
+
 int ed_clip_copy(const TxDoc *src, u32 from, u32 to)
 {
     static u8 buf[PIECE];
@@ -78,6 +97,8 @@ int ed_clip_copy(const TxDoc *src, u32 from, u32 to)
         at += n;
         from += n;
     }
+    if (rc == GE_OK && tx_sug_count(src) > 0)
+        rc = copy_suggested(d, src, from - at, from);
     if (rc == GE_OK)
         return store(d, 0);
     tx_doc_free(d);
@@ -115,6 +136,9 @@ static int insert_part(EdView *v, const TxDoc *src, u32 from, u32 to,
                        int like_place)
 {
     static u8 buf[PIECE];
+    const u32 first = from;
+    const int keep = !v->suggest && !v->no_sug && tx_sug_count(src) > 0;
+    EdPaste at;
     EdIns in;
     u16 n, attr, like;
     int rc;
@@ -127,7 +151,9 @@ static int insert_part(EdView *v, const TxDoc *src, u32 from, u32 to,
     if (to - from > PIECE)
         v->hold = 1;
     rc = ed_step(v);
-    like = (u16)(tx_para_attr(v->t, v->cur) & ~TXP_BREAK);
+    like = (u16)(tx_para_attr(v->t, v->cur) & TXP_MASK & ~TXP_BREAK);
+    if (keep)
+        ed_sug_paste_begin(v, &at);
     ed_ins_begin(&in, v);
     in.rc = rc;
     while (in.rc == GE_OK && from < to) {
@@ -135,12 +161,21 @@ static int insert_part(EdView *v, const TxDoc *src, u32 from, u32 to,
                    &attr);
         if (n == 0)
             break;
+        from += n;
+        /* What is suggested becomes a suggestion of whoever puts it in; what
+         * was to go does not come. */
+        if ((v->suggest || v->no_sug) &&
+            (attr & (buf[0] == '\n' ? TXP_SUG_DEL : TXA_SUG_DEL)))
+            continue;
+        if (v->no_sug)
+            attr &= (u16)~(buf[0] == '\n' ? TXP_SUG : TXA_SUG);
         if (buf[0] == '\n')
             attr = like_place ? like : map_style(v->tx, src, attr);
         ed_ins_add(&in, buf, n, attr);
-        from += n;
     }
-    return ed_ins_end(&in);
+    rc = ed_ins_end(&in);
+    return rc == GE_OK && keep ? ed_sug_paste_end(v, &at, src, first, to)
+                               : rc;
 }
 
 int ed_insert_doc_fragment(EdView *v, const TxDoc *src, u32 from, u32 to)

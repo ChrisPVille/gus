@@ -200,7 +200,7 @@ static int box_print(const ShObject *ob, PrOut *o, PrLen x, PrLen y, PrLen w,
                         (const u8 *)"printed", 7);
 }
 
-static const ShObjType box_type = { "box", box_cells, box_print };
+static const ShObjType box_type = { "box", box_cells, box_print, NULL };
 
 static void test_object(void)
 {

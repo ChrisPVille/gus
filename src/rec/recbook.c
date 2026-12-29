@@ -84,13 +84,17 @@ int rec_book_open(RecBook **out, const DocType *type, const char *path,
     b = (RecBook *)mem_pcalloc(sizeof *b);
     if (b == NULL)
         rc = GE_NOMEM;
-    if (rc == GE_OK)
+    if (rc == GE_OK) {
+        rec_ix_hint(abs);
         rc = doc_open(&b->doc, type, abs, create ? DOC_CREATE : 0, &info);
+        rec_ix_hint(NULL);
+    }
     if (rc != GE_OK) {
         mem_pfree(b);
         return fail(STR_REC_CANNOT_OPEN, path, rc);
     }
     b->set = rec_of(b->doc);
+    rec_ix_named(b->set, abs);
     b->uses = 1;
     b->next = books;
     books = b;
@@ -105,6 +109,12 @@ static int dropped(const RecBook *b)
     return b->drop && b->drop_rev == doc_revision(b->doc);
 }
 
+/* Whether the set is what its file holds, and the index can be written. */
+static int index_wanted(const RecBook *b)
+{
+    return !doc_modified(b->doc) && !doc_read_only(b->doc);
+}
+
 void rec_book_release(RecBook *b)
 {
     RecBook **p;
@@ -115,6 +125,8 @@ void rec_book_release(RecBook *b)
         ;
     if (*p != NULL)
         *p = b->next;
+    if (index_wanted(b))
+        rec_ix_finish(b->set, doc_path(b->doc));
     if (dropped(b))
         doc_discard(b->doc);
     else
@@ -156,8 +168,10 @@ int rec_book_save_as(RecBook *b)
                         doc_type(b->doc)->ext, TUI_FD_SAVE) != IDOK)
         return GE_CANCEL;
     rc = doc_save_as(b->doc, path);
-    if (rc == GE_OK)
+    if (rc == GE_OK) {
+        rec_ix_named(b->set, doc_path(b->doc));
         app_recent_add(path);
+    }
     return saved(b, path, rc);
 }
 
@@ -214,12 +228,20 @@ void rec_book_undo(RecBook *b, int redo)
 static int idle(void *ctx)
 {
     static u32 last;
+    static u8 skipped;
     u32 now;
     RecBook *b;
 
     (void)ctx;
     if (books == NULL)
         return 0;
+    for (b = books; b != NULL; b = b->next)
+        if (index_wanted(b) && rec_ix_slice(b->set, doc_path(b->doc)))
+            return 1;
+    /* Reading the clock costs as much as a part of a slice of a filter. */
+    for (b = books; b != NULL; b = b->next)
+        if (rec_views_busy(b->set) && (++skipped & 7) != 0)
+            return 0;
     now = os_ticks();
     if (now - last < TICK_MS)
         return 0;

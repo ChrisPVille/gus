@@ -91,13 +91,19 @@ static int some_end_doc(PrOut *o, u16 pages)
     return job->drv->end_doc(o, job->printed);
 }
 
+static int some_area(PrOut *o, const PrLen *xy, int n, int grey, PrLen w)
+{
+    return job->on && job->drv->area != NULL
+        ? job->drv->area(o, xy, n, grey, w) : GE_OK;
+}
+
 static const PrDriver some_flow = {
     "some", 0, some_begin_doc, some_begin_page, some_text, some_rule,
-    some_end_page, some_end_doc
+    some_end_page, some_end_doc, some_area
 };
 static const PrDriver some_fixed = {
     "some", 1, some_begin_doc, some_begin_page, some_text, some_rule,
-    some_end_page, some_end_doc
+    some_end_page, some_end_doc, some_area
 };
 
 /* ---- beginning and ending ---- */
@@ -175,12 +181,12 @@ static int end_job(int rc)
 }
 
 /* What the job lays out: a copy with its own sheet if there is memory. */
-static int make_copy(Print *p, const WrDoc *d)
+static int make_copy(Print *p, const WrDoc *d, int view)
 {
     int rc;
 
     tui_progress_begin(tui_str(STR_WR_PRINT_TITLE), tui_str(STR_WR_COPYING));
-    rc = wr_copy(&p->copy, d->tx, copy_progress);
+    rc = wr_viewed(&p->copy, d->tx, view, 0, copy_progress);
     tui_progress_end();
     if (rc != GE_OK)
         return rc;
@@ -216,9 +222,10 @@ static int start(WrDoc *d, const WrOutput *o)
     const PrDriver *drv = p->drv = wr_driver(o->fmt);
     const TxDoc *tx;
     const GssSheet *sheet;
-    int rc = make_copy(p, d);
+    int rc = make_copy(p, d, o->view);
 
-    if (rc != GE_OK && rc != GE_NOMEM)
+    /* Another view takes a copy. */
+    if (rc != GE_OK && (rc != GE_NOMEM || o->view != TXV_SHOWN))
         return rc;
     tx = p->copy != NULL ? p->copy : d->tx;
     sheet = p->copy != NULL ? p->sheet : d->sheet;
@@ -241,7 +248,8 @@ static int start(WrDoc *d, const WrOutput *o)
     /* The page table is right for drivers that use the printer's fonts. */
     return pr_job_begin(&p->l.job, &p->l.src, &p->l.page, drv, &p->w, NULL,
                         wr_layout_flags(&p->l, tx,
-                                        drv->fixed_pitch ? NULL : d));
+                                        drv->fixed_pitch || o->view != TXV_SHOWN
+                                        ? NULL : d));
 }
 
 int wr_print_start(WrDoc *d, const WrOutput *o)
@@ -382,6 +390,24 @@ static int print_proc(TuiDlg *d, int msg, int id, void *ctx)
     return 0;
 }
 
+/* The rows of the list of views. */
+static void view_row(void *ctx, u16 row, char *buf, u16 size)
+{
+    static const u16 name[] = {
+        STR_WR_AS_SHOWN, STR_WR_AS_ACCEPTED, STR_WR_AS_ORIGINAL
+    };
+
+    (void)ctx;
+    gus_strlcpy(buf, tui_str(name[row]), size);
+}
+
+/* The choice of TXV_*, which a document without suggestions does not have. */
+static void put_views(TuiDlg *d, const WrDoc *doc)
+{
+    tui_dlg_list(d, ID_WR_VIEW, 3, view_row, NULL);
+    tui_dlg_enable(d, ID_WR_VIEW, tx_sug_count(doc->tx) > 0);
+}
+
 /* Asks how to print a document, and prints it. */
 static void print_doc(WrDoc *doc)
 {
@@ -403,11 +429,13 @@ static void print_doc(WrDoc *doc)
                          : id == WF_PCL ? ID_WR_AS_PCL : ID_WR_AS_PS);
     tui_dlg_set_num(d, ID_WR_COPIES, 1);
     tui_dlg_set_radio(d, ID_WR_ALL);
+    put_views(d, doc);
     topic = tui_help_context("write.print");
     id = tui_dlg_run(d);
     tui_help_context(topic);
     tui_dlg_get_text(d, ID_WR_PRINTER, printer, sizeof printer);
     o.printer = printer[0] ? printer : NULL;
+    o.view = (u8)tui_dlg_get_sel(d, ID_WR_VIEW);
     o.fmt = tui_dlg_get_radio(d, ID_WR_AS_PS);
     o.fmt = o.fmt == ID_WR_AS_TEXT ? WF_TEXT
             : o.fmt == ID_WR_AS_PCL ? WF_PCL : WF_PS;
@@ -439,8 +467,9 @@ int wr_print_file(const char *path)
 
 /* Writes a file in a format; the pages of a printed one in the
  * background. */
-static int export_to(WrWin *w, const char *path, int fmt, int width)
+static int export_to(WrWin *w, const char *path, int fmt, int width, int view)
 {
+    TxDoc *copy = NULL;
     WrOutput o;
     int rc;
 
@@ -448,9 +477,15 @@ static int export_to(WrWin *w, const char *path, int fmt, int width)
         memset(&o, 0, sizeof o);
         o.fmt = fmt;
         o.path = path;
+        o.view = (u8)view;
         return wr_print_start(w->d, &o);
     }
-    rc = wr_write_file(w->d->tx, path, fmt, width);
+    rc = tx_sug_count(w->d->tx) == 0 ? GE_OK
+         : wr_viewed(&copy, w->d->tx, view, 1, NULL);
+    if (rc == GE_OK)
+        rc = wr_write_file(copy != NULL ? copy : w->d->tx, path, fmt, width);
+    if (copy != NULL)
+        tx_doc_free(copy);
     if (rc != GE_OK)
         wr_error(STR_WR_CANNOT_EXPORT, os_path_base(path), rc);
     else
@@ -483,7 +518,7 @@ int wr_export(WrWin *w, const char *path)
     static i32 width = 72;
     TuiDlg *d;
     const char *topic;
-    int id, fmt = WF_PDF, rc;
+    int id, fmt = WF_PDF, rc, view;
 
     if (path != NULL) {         /* from a macro: the extension decides */
         fmt = wr_format_of(path);
@@ -494,7 +529,7 @@ int wr_export(WrWin *w, const char *path)
             wr_error(STR_WR_CANNOT_EXPORT, os_path_base(path), rc);
             return rc;
         }
-        return export_to(w, buf, fmt, 0);
+        return export_to(w, buf, fmt, 0, TXV_SHOWN);
     }
     d = tui_dlg_create(DLG_WR_EXPORT, export_proc, NULL);
     if (d == NULL) {
@@ -503,8 +538,10 @@ int wr_export(WrWin *w, const char *path)
     }
     tui_dlg_set_radio(d, last);
     tui_dlg_set_num(d, ID_WR_WIDTH, width);
+    put_views(d, w->d);
     topic = tui_help_context("write.export");
     id = tui_dlg_run(d);
+    view = (int)tui_dlg_get_sel(d, ID_WR_VIEW);
     if (id == IDOK) {
         last = tui_dlg_get_radio(d, ID_WR_X_PDF);
         (void)tui_dlg_get_num(d, ID_WR_WIDTH, &width);
@@ -520,5 +557,5 @@ int wr_export(WrWin *w, const char *path)
                              wr_format_ext(fmt), TUI_FD_SAVE);
     }
     tui_help_context(topic);
-    return id == IDOK ? export_to(w, buf, fmt, (int)width) : GE_CANCEL;
+    return id == IDOK ? export_to(w, buf, fmt, (int)width, view) : GE_CANCEL;
 }
