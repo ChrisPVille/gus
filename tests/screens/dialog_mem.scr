@@ -1,0 +1,64 @@
+gus-screen 1
+size 80 25
+cursor 43 8
+text
+|  File  Edit  View  Help                                                        |
+|+== REPORT.GW =================================================================+|
+|| All happy families are alike; each unhappy family is unhappy in its own way. ^|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. #|
+|| All happy families+-- Open ------------------------------+py in its own way. :|
+|| All happy families|                                      |py in its own way. :|
+|| All happy families|  File name: LETTER.GW                |py in its own way. :|
+|| All happy families|                                      |py in its own way. :|
+|| All happy families|  [x] Read only - keep a copy         |py in its own way. :|
+|| All happy families|                                      |py in its own way. :|
+|| All happy families|     <  OK  >        < Cancel >       |py in its own way. :|
+|| All happy families|                                      |py in its own way. :|
+|| All happy families+--------------------------------------+py in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. :|
+|| All happy families are alike; each unhappy family is unhappy in its own way. v|
+|+==============================================================================+|
+| PF2 Help                                                              Ln 1 Col |
+attr
+|aabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccdddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cdddddddddddddddddddeeeffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddddddddddddddddddc|
+|cdddddddddddddddddddeggggggggggggggggggggggggggggggggggggggedddddddddddddddddddc|
+|cdddddddddddddddddddeggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhgedddddddddddddddddddc|
+|cdddddddddddddddddddeggggggggggggggggggggggggggggggggggggggedddddddddddddddddddc|
+|cdddddddddddddddddddeggggggggggggggggggggggggggggggggggggggedddddddddddddddddddc|
+|cdddddddddddddddddddeggggggggggggggggggggggggggggggggggggggedddddddddddddddddddc|
+|cdddddddddddddddddddegggggaaaaaaaagggggggggggggggggggggggggedddddddddddddddddddc|
+|cdddddddddddddddddddeggggggggggggggggggggggggggggggggggggggedddddddddddddddddddc|
+|cdddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=17 sg
+d mono=00 color=17
+e mono=00 color=30 sg
+f mono=01 color=3f
+g mono=00 color=30
+h mono=02 color=0f

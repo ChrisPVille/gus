@@ -89,3 +89,9 @@ End with a report of at most ~400 words: what exists now (files, test
 counts per target), contract notes or deviations, anything left undone or
 known to be weak, and facts the layers above will need (performance
 characteristics measured, limits, gotchas). Do not paste code.
+
+## Scratch files
+
+Keep temporary files in a private subdirectory named after your build
+directory (`build/<yourname>/tmp/`), never in a shared temp directory:
+several implementers run at once.

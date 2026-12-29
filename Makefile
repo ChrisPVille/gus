@@ -95,6 +95,10 @@ $(B)/cmmc/libgus.a: $(MOBJ)
 $(B)/cmmc/tests/%: tests/unit/%.c $(B)/cmmc/libgus.a
 	@mkdir -p $(dir $@)
 	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $< $(B)/cmmc/libgus.a
+# Benchmarks: make build/cmmc/bench/b_x, run with tools/rig/simrun.py.
+$(B)/cmmc/bench/%: tests/bench/%.c $(B)/cmmc/libgus.a
+	@mkdir -p $(dir $@)
+	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $< $(B)/cmmc/libgus.a
 $(B)/cmmc/gus: $(MAINSRC) $(B)/cmmc/libgus.a
 	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $(MAINSRC) $(B)/cmmc/libgus.a
 
@@ -137,6 +141,26 @@ DOSBINS := $(if $(MAINSRC),$(B)/dos/gus.exe)
 dos: $(B)/dos/gus.lib $(DOSBINS)
 test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(TESTS))) $(DOSBINS)
 	@EMU2=$(EMU2) tools/rig/dosrun.sh $(B)/dos $(TESTS)
+
+# ----------------------------------------------------------------- print
+# Checks PostScript and PDF output with gs, qpdf and poppler (host only).
+.PHONY: test-print
+$(B)/host/print_sample: tests/print/sample.c $(B)/host/libgus.a
+	$(HCC) $(HSTD) $(HCFLAGS) -o $@ $< $(B)/host/libgus.a
+test-print: $(B)/host/print_sample
+	@tests/print/check.sh $(B)/host/print_sample $(B)/print-check
+
+# ----------------------------------------------------------------- bench
+# The benchmarks for the other two targets (cmmc: see above):
+# make build/host/bench/b_x, build/dos/bench/b_x.exe.
+$(B)/host/bench/%: tests/bench/%.c $(B)/host/libgus.a
+	@mkdir -p $(dir $@)
+	$(HCC) $(HSTD) $(HCFLAGS) -Wno-missing-prototypes -o $@ $< $(B)/host/libgus.a
+$(B)/dos/bench/%.exe: tests/bench/%.c $(B)/dos/gus.lib
+	@mkdir -p $(dir $@) $(B)/dos/obj/bench
+	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 -fo=$(B)/dos/obj/bench/$*.obj $<
+	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) name $@ \
+		file $(B)/dos/obj/bench/$*.obj library $(B)/dos/gus.lib
 
 # ----------------------------------------------------------------- sizes
 sizes: cmmc dos

@@ -1,0 +1,471 @@
+/* docjrnl.c -- the journal file: appending, reading, cutting, and the dump
+ * and check tools. Format: docs/formats/gj.md. */
+#include "doc_int.h"
+#include "guscore.h"
+#include <string.h>
+
+#define JR_VERSION 1
+#define BODY_MIN 5          /* kind, flags and three one-byte varints */
+#define HEAD_MAX 19         /* length, kind, flags and three varints */
+
+/* The part of a journal read last for undo. What a journal holds below its
+ * size never changes while it is open. */
+#define WINDOW 512
+static u8 win[WINDOW];
+static OsFile win_f = -1;
+static u32 win_off;
+static u16 win_len;
+
+static const u8 magic[4] = { 'G', 'U', 'S', 'J' };
+
+/* ---- appending ---- */
+
+int jr_write(Journal *j)
+{
+    i32 at;
+    i16 w;
+
+    if (j->len == 0)
+        return GE_OK;
+    /* Reading for undo moves the file position. */
+    at = os_seek(j->f, (i32)j->size, OS_SEEK_SET);
+    if (at < 0)
+        return (int)at;
+    w = os_write(j->f, j->buf, j->len);
+    if (w < 0)
+        return w;
+    j->size += j->len;
+    j->len = 0;
+    j->unsynced = 1;
+    return GE_OK;
+}
+
+int jr_sync(Journal *j)
+{
+    int rc = jr_write(j);
+
+    if (rc == GE_OK && j->unsynced) {
+        rc = os_sync(j->f);
+        if (rc == GE_OK)
+            j->unsynced = 0;
+    }
+    return rc;
+}
+
+void jr_close(Journal *j)
+{
+    if (j->f >= 0)
+        os_close(j->f);
+    win_f = -1;             /* the handle's number will be used again */
+    j->f = -1;
+    j->size = 0;
+    j->len = 0;
+    j->unsynced = 0;
+}
+
+/* Adds bytes, writing the buffer whenever it is full. */
+static int put_bytes(Journal *j, const u8 *p, u16 n)
+{
+    while (n > 0) {
+        u16 k = (u16)(JR_BUF - j->len);
+
+        if (k == 0) {
+            int rc = jr_write(j);
+
+            if (rc != GE_OK)
+                return rc;
+            continue;
+        }
+        if (k > n)
+            k = n;
+        memcpy(j->buf + j->len, p, k);
+        j->len = (u16)(j->len + k);
+        p += k;
+        n = (u16)(n - k);
+    }
+    return GE_OK;
+}
+
+int jr_append(Journal *j, int kind, int flags, u32 rev, u32 time, u32 author,
+              const u8 *data, u16 n)
+{
+    u8 head[HEAD_MAX], tail[2];
+    u8 *p = head + 2;
+    u32 start;
+    u16 crc, hn;
+    int rc;
+
+    *p++ = (u8)kind;
+    *p++ = (u8)flags;
+    p += gus_vput(p, rev);
+    p += gus_vput(p, time);
+    p += gus_vput(p, author);
+    hn = (u16)(p - head);
+    gus_put16(head, (u16)(hn - 2 + n));
+    crc = gus_crc16(0xFFFF, head + 2, (u16)(hn - 2));
+    gus_put16(tail, gus_crc16(crc, data, n));
+    if (hn + 2U + n > (u16)(JR_BUF - j->len)) {
+        rc = jr_write(j);
+        if (rc != GE_OK)
+            return rc;
+    }
+    start = j->size;
+    rc = put_bytes(j, head, hn);
+    if (rc == GE_OK)
+        rc = put_bytes(j, data, n);
+    if (rc == GE_OK)
+        rc = put_bytes(j, tail, 2);
+    if (rc != GE_OK) {
+        /* Only an entry longer than the empty buffer gets here. */
+        j->size = start;
+        j->len = 0;
+    }
+    return rc;
+}
+
+int jr_create(Journal *j, const char *path, const char *type, int mode)
+{
+    u8 *b = j->buf;
+    u16 n = (u16)GUS_MIN(strlen(type), JR_NAME_MAX - 1);
+    OsFile f = os_open(path, OS_RDWR | OS_CREATE | mode);
+
+    if (f < 0)
+        return f;
+    j->f = f;
+    j->size = 0;
+    j->unsynced = 0;
+    memcpy(b, magic, 4);
+    b[4] = JR_VERSION;
+    b[5] = (u8)n;
+    memcpy(b + 6, type, n);
+    gus_put16(b + 6 + n, gus_crc16(0xFFFF, b, (u16)(6 + n)));
+    j->len = (u16)(8 + n);
+    return GE_OK;
+}
+
+/* ---- reading ---- */
+
+int jr_rd_open(JrReader *jr, OsFile f, u32 off, u32 limit)
+{
+    i32 at = os_seek(f, (i32)off, OS_SEEK_SET);
+
+    if (at < 0)
+        return (int)at;
+    io_rd_file(&jr->r, f, doc_iobuf, 512);
+    jr->base = off;
+    jr->limit = limit;
+    return GE_OK;
+}
+
+void jr_rd_mem(JrReader *jr, const u8 *p, u16 n, u32 off)
+{
+    io_rd_mem(&jr->r, p, n);
+    jr->base = off;
+    jr->limit = off + n;
+}
+
+int jr_rd_near(JrReader *jr, const Journal *j, u32 off, u32 limit)
+{
+    if (limit > j->size || limit - off > WINDOW)
+        return jr_rd_open(jr, j->f, off, GUS_MIN(limit, j->size));
+    if (win_f != j->f || off < win_off || limit > win_off + win_len) {
+        /* Going forward (redo) the window starts here, else it ends here. */
+        u32 from = win_f == j->f && off >= win_off ? off
+                   : limit > WINDOW ? limit - WINDOW : 0;
+        i32 at = os_seek(j->f, (i32)from, OS_SEEK_SET);
+        i16 n;
+
+        win_f = -1;
+        if (at < 0)
+            return (int)at;
+        n = os_read(j->f, win, (u16)GUS_MIN(j->size - from, WINDOW));
+        if (n < 0)
+            return n;
+        if (from + (u32)n < limit)
+            return GE_IO;
+        win_f = j->f;
+        win_off = from;
+        win_len = (u16)n;
+    }
+    jr_rd_mem(jr, win + (u16)(off - win_off), (u16)(limit - off), off);
+    return GE_OK;
+}
+
+/* A read that came up short: damage, unless the system reported an error. */
+static int short_read(const JrReader *jr)
+{
+    return io_rd_err(&jr->r) != GE_OK ? io_rd_err(&jr->r) : GE_FORMAT;
+}
+
+int jr_rd_header(JrReader *jr, char *type)
+{
+    u8 b[6 + JR_NAME_MAX + 2];
+    u16 n;
+
+    if (io_read(&jr->r, b, 6) != GE_OK)
+        return short_read(jr);
+    if (memcmp(b, magic, 4) != 0)
+        return GE_FORMAT;
+    if (b[4] != JR_VERSION)
+        return GE_VERSION;
+    n = b[5];
+    if (n >= JR_NAME_MAX)
+        return GE_FORMAT;
+    if (io_read(&jr->r, b + 6, (u16)(n + 2)) != GE_OK)
+        return short_read(jr);
+    if (gus_get16(b + 6 + n) != gus_crc16(0xFFFF, b, (u16)(6 + n)))
+        return GE_FORMAT;
+    memcpy(type, b + 6, n);
+    type[n] = '\0';
+    return GE_OK;
+}
+
+int jr_next(JrReader *jr, u8 *body, JrEntry *e)
+{
+    u8 lenb[2];
+    const u8 *p, *end;
+    u32 left;
+    u16 len;
+    int k1, k2, k3;
+
+    e->off = jr->base + io_rd_tell(&jr->r);
+    if (e->off >= jr->limit)
+        return GE_EOF;
+    left = jr->limit - e->off;
+    if (left < 2)
+        return GE_FORMAT;
+    if (io_read(&jr->r, lenb, 2) != GE_OK)
+        return short_read(jr);
+    len = gus_get16(lenb);
+    if (len < BODY_MIN || len > JR_BODY_MAX - 2 || (u32)len + 4 > left)
+        return GE_FORMAT;
+    if (io_read(&jr->r, body, (u16)(len + 2)) != GE_OK)
+        return short_read(jr);
+    if (gus_crc16(0xFFFF, body, len) != gus_get16(body + len))
+        return GE_FORMAT;
+    e->kind = body[0];
+    e->flags = body[1];
+    p = body + 2;
+    end = body + len;
+    k1 = gus_vget(p, end, &e->rev);
+    p += k1;
+    k2 = gus_vget(p, end, &e->time);
+    p += k2;
+    k3 = gus_vget(p, end, &e->author);
+    p += k3;
+    if (k1 == 0 || k2 == 0 || k3 == 0)
+        return GE_FORMAT;
+    e->data = p;
+    e->n = (u16)(end - p);
+    e->end = e->off + len + 4;
+    return GE_OK;
+}
+
+/* ---- cutting ---- */
+
+int jr_alt_path(char *buf, u16 size, const char *jpath, char which)
+{
+    u16 n = gus_strlcpy(buf, jpath, size);
+
+    if (n + 2U > size || n == 0)
+        return GE_TOOBIG;
+    if (os_names_83()) {
+        buf[n - 1] = (char)gus_toupper(which);
+    } else {
+        buf[n] = which;
+        buf[n + 1] = '\0';
+    }
+    return GE_OK;
+}
+
+int jr_copy(OsFile src, u32 off, u32 end, OsFile dst)
+{
+    i32 at = os_seek(src, (i32)off, OS_SEEK_SET);
+
+    if (at < 0)
+        return (int)at;
+    while (off < end) {
+        u16 k = (u16)GUS_MIN(end - off, sizeof doc_iobuf);
+        i16 n = os_read(src, doc_iobuf, k);
+
+        if (n == 0)
+            return GE_EOF;
+        if (n > 0)
+            n = os_write(dst, doc_iobuf, (u16)n);
+        if (n < 0)
+            return n;
+        off += (u32)n;
+    }
+    return GE_OK;
+}
+
+/* Copies the first len bytes of a file to a new file, forced to disk. */
+static int copy_head(const char *from, const char *to, u32 len)
+{
+    OsFile in, out;
+    int rc, rc2;
+
+    in = os_open(from, OS_RD);
+    if (in < 0)
+        return in;
+    out = os_open(to, OS_WR | OS_CREATE | OS_TRUNC);
+    if (out < 0) {
+        os_close(in);
+        return out;
+    }
+    rc = jr_copy(in, 0, len, out);
+    if (rc == GE_OK)
+        rc = os_sync(out);
+    rc2 = os_close(out);
+    os_close(in);
+    return rc != GE_OK ? rc : rc2;
+}
+
+int jr_truncate(const char *path, u32 len, int aside)
+{
+    /* gusos has no call to shorten a file in place; a copy also means that a
+     * crash here loses nothing. */
+    char fresh[GUS_PATH_MAX], old[GUS_PATH_MAX];
+    int rc = jr_alt_path(fresh, sizeof fresh, path, 'n');
+
+    if (rc == GE_OK)
+        rc = jr_alt_path(old, sizeof old, path, 'o');
+    if (rc != GE_OK)
+        return rc;
+    rc = copy_head(path, fresh, len);
+    if (rc == GE_OK && aside)
+        rc = os_rename(path, old);
+    if (rc == GE_OK)
+        rc = os_rename(fresh, path);
+    if (rc != GE_OK)
+        os_remove(fresh);
+    return rc;
+}
+
+/* ---- tools ---- */
+
+/* Opens a journal file and reads its header. */
+static int tool_open(const char *path, OsFile *f, u32 *size, JrReader *jr)
+{
+    char type[JR_NAME_MAX];
+    i32 end;
+    int rc;
+
+    *f = os_open(path, OS_RD);
+    if (*f < 0)
+        return *f;
+    end = os_seek(*f, 0, OS_SEEK_END);
+    *size = end < 0 ? 0 : (u32)end;
+    rc = end < 0 ? (int)end : jr_rd_open(jr, *f, 0, *size);
+    if (rc == GE_OK)
+        rc = jr_rd_header(jr, type);
+    if (rc != GE_OK)
+        os_close(*f);
+    return rc;
+}
+
+static void dump_hex(IoWr *w, const u8 *p, u16 n)
+{
+    static const char digit[] = "0123456789abcdef";
+
+    for (; n > 0; n--, p++) {
+        io_putc(w, digit[*p >> 4]);
+        io_putc(w, digit[*p & 15]);
+    }
+}
+
+/* A name inside a payload, as printable text. */
+static void dump_name(IoWr *w, const u8 *p, const u8 *end)
+{
+    u32 len = 0;
+
+    p += gus_vget(p, end, &len);
+    io_putc(w, '"');
+    for (; p < end && len > 0; p++, len--)
+        io_putc(w, *p < ' ' || *p == 127 ? '?' : *p);
+    io_putc(w, '"');
+}
+
+static void dump_entry(IoWr *w, const JrEntry *e)
+{
+    static const char *const kinds[] = { "?", "AUTHOR", "SNAPSHOT", "OP",
+                                         "NAME" };
+    static const char marks[] = "JURN";     /* JOIN UNDO REDO NOUNDO */
+    const u8 *end = e->data + e->n;
+    char day[12], hm[8];
+    GusDate t;
+    u32 v = 0;
+    int i;
+
+    gus_date_from_time(e->time, &t);
+    gus_fmt_date(day, &t);
+    gus_fmt_hm(hm, &t);
+    io_printf(w, "%lu %s ", (unsigned long)e->off,
+              e->kind <= JR_NAME ? kinds[e->kind] : kinds[0]);
+    for (i = 0; i < 4; i++)
+        io_putc(w, e->flags & (1 << i) ? marks[i] : '-');
+    io_printf(w, " rev=%lu %s %s:%02d author=%lu ", (unsigned long)e->rev,
+              day, hm, (int)t.sec, (unsigned long)e->author);
+    if (e->kind == JR_AUTHOR) {
+        i = gus_vget(e->data, end, &v);
+        io_printf(w, "%lu=", (unsigned long)v);
+        dump_name(w, e->data + i, end);
+    } else if (e->kind == JR_NAME) {
+        dump_name(w, e->data, end);
+    } else if (e->kind == JR_SNAPSHOT && e->n == 8) {
+        io_printf(w, "size=%lu crc=%08lx", (unsigned long)gus_get32(e->data),
+                  (unsigned long)gus_get32(e->data + 4));
+    } else {
+        dump_hex(w, e->data, e->n);
+    }
+    io_putc(w, '\n');
+}
+
+int doc_journal_dump(const char *journal_path, IoWr *w)
+{
+    JrReader jr;
+    JrEntry e;
+    OsFile f;
+    u32 size;
+    int rc = tool_open(journal_path, &f, &size, &jr);
+
+    if (rc != GE_OK)
+        return rc;
+    while ((rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK &&
+           io_wr_err(w) == GE_OK)
+        dump_entry(w, &e);
+    os_close(f);
+    if (io_wr_err(w) != GE_OK)
+        return io_wr_err(w);
+    return rc == GE_EOF ? GE_OK : rc;
+}
+
+int doc_journal_check(const char *journal_path, int repair, u32 *entries)
+{
+    JrReader jr;
+    JrEntry e;
+    OsFile f;
+    u32 size, count = 0;
+    int rc, rc2;
+
+    if (entries != NULL)
+        *entries = 0;
+    /* A file without a good header has no good entry to keep: it is
+     * reported and left alone (doc_open sets it aside). */
+    rc = tool_open(journal_path, &f, &size, &jr);
+    if (rc != GE_OK)
+        return rc;
+    while ((rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK)
+        count++;
+    os_close(f);
+    if (entries != NULL)
+        *entries = count;
+    if (rc == GE_EOF)
+        return GE_OK;
+    if (rc == GE_FORMAT && repair) {
+        rc2 = jr_truncate(journal_path, e.off, 0);
+        if (rc2 != GE_OK)
+            return rc2;
+    }
+    return rc;
+}

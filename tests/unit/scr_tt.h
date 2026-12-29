@@ -1,0 +1,40 @@
+/* scr_tt.h -- for tests: the serial terminal driver writing to a virtual
+ * terminal. Include after gtest.h. */
+#ifndef SCR_TT_H
+#define SCR_TT_H
+
+#include "gusscr.h"
+#include "scr_int.h"
+
+static VTerm tt_vt;
+
+static void tt_sink(const u8 *bytes, u16 n)
+{
+    vterm_feed(&tt_vt, bytes, n);
+}
+
+/* Starts the engine on a virtual terminal of the named type. */
+static int tt_open(const char *type, int cols, int rows)
+{
+    ScrCaps caps;
+
+    scr_tty_caps(type, &caps);
+    caps.cols = (u8)cols;
+    caps.rows = (u8)rows;
+    if (vterm_init(&tt_vt, cols, rows) != GE_OK)
+        return 0;
+    scr_tty_redirect(tt_sink, NULL, &caps);
+    if (scr_init(&scr_drv_tty) == GE_OK)
+        return 1;
+    vterm_free(&tt_vt);
+    return 0;
+}
+
+static void tt_close(void)
+{
+    scr_shutdown();
+    scr_tty_redirect(NULL, NULL, NULL);
+    vterm_free(&tt_vt);
+}
+
+#endif

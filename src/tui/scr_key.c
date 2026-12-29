@@ -1,0 +1,352 @@
+/* scr_key.c -- decodes terminal input into key and mouse events.
+ *
+ * The decoder's buffer holds the start of an unfinished sequence, or bytes
+ * of an abandoned one that are still to be reported as keys. A zero byte at
+ * its start (never stored otherwise) means that the rest of an over-long
+ * sequence is being skipped.
+ */
+#include "gus.h"
+#include "gusscr.h"
+#include <string.h>
+
+#define ESC 27
+#define XON 17
+#define XOFF 19
+
+/* Keys by the number in CSI n ~ (0 = none). */
+static const u16 tilde_keys[] = {
+    0, SK_HOME, SK_INS, SK_DEL, SK_END, SK_PGUP, SK_PGDN, SK_HOME, SK_END,
+    0, 0, SK_F1, SK_F1 + 1, SK_F1 + 2, SK_F1 + 3, SK_F1 + 4,
+    0, SK_F1 + 5, SK_F1 + 6, SK_F1 + 7, SK_F1 + 8, SK_F10,
+    0, SK_F1 + 10, SK_F12
+};
+
+void scr_keydec_init(ScrKeyDec *d, int tier)
+{
+    memset(d, 0, sizeof *d);
+    d->tier = (u8)tier;
+}
+
+static void set_key(ScrEvent *ev, u16 key)
+{
+    if (key) {
+        ev->type = SCR_EV_KEY;
+        ev->key = key;
+    }
+}
+
+/* Key code of a byte that is not part of a sequence. */
+static u16 plain_key(u8 c)
+{
+    switch (c) {
+    case 8:
+    case 127:
+        return SK_BKSP;
+    case 9:
+        return SK_TAB;
+    case 13:
+        return SK_ENTER;
+    case ESC:
+        return SK_ESC;
+    }
+    return (u16)(c < 32 ? SK_CTRL | (c + 64) : c);
+}
+
+/* Modifier flags of an xterm modifier parameter (1 = none). */
+static u16 modifiers(u16 m)
+{
+    u16 k = 0;
+
+    if (m < 2 || m > 16)
+        return 0;
+    m--;
+    if (m & 1)
+        k |= SK_SHIFT;
+    if (m & 2)
+        k |= SK_ALT;
+    if (m & 4)
+        k |= SK_CTRL;
+    return k;
+}
+
+/* PF1..PF4, which are F1..F4 on a PC-style terminal. */
+static u16 pf_key(int tier, u8 final)
+{
+    return (u16)((tier >= 2 ? SK_F1 : SK_PF1) + (final - 'P'));
+}
+
+/* Cursor keys, common to CSI and SS3 sequences. */
+static u16 cursor_key(u8 final)
+{
+    switch (final) {
+    case 'A':
+        return SK_UP;
+    case 'B':
+        return SK_DOWN;
+    case 'C':
+        return SK_RIGHT;
+    case 'D':
+        return SK_LEFT;
+    case 'H':
+        return SK_HOME;
+    case 'F':
+        return SK_END;
+    /* rxvt */
+    case 'a':
+        return SK_UP;
+    case 'b':
+        return SK_DOWN;
+    case 'c':
+        return SK_RIGHT;
+    case 'd':
+        return SK_LEFT;
+    }
+    return 0;
+}
+
+/* Reads up to 3 numbers separated by ';'. */
+static void numbers(const u8 *s, const u8 *end, u16 *p)
+{
+    int i = 0;
+
+    p[0] = p[1] = p[2] = 0;
+    for (; s < end; s++) {
+        if (*s == ';') {
+            if (++i == 3)
+                return;
+        } else if (*s >= '0' && *s <= '9' && p[i] < 1000) {
+            p[i] = (u16)(p[i] * 10 + (*s - '0'));
+        }
+    }
+}
+
+/* Mouse report: button code as in the xterm protocols, 1-based cell. */
+static void set_mouse(ScrEvent *ev, u16 code, u16 x, u16 y, int release)
+{
+    static const u8 button[4] = { 1, 3, 2, 0 };
+
+    if (x == 0 || y == 0)
+        return;
+    ev->x = (i16)(x - 1);
+    ev->y = (i16)(y - 1);
+    ev->key = modifiers((u16)(1 + ((code >> 2) & 7)));
+    if (code & 64) {
+        if ((code & 3) > 1)
+            return;             /* horizontal wheel */
+        ev->mouse = (u8)(code & 1 ? SM_WHEEL_DOWN : SM_WHEEL_UP);
+    } else {
+        ev->button = button[code & 3];
+        if (code & 32)
+            ev->mouse = SM_MOVE;
+        else
+            ev->mouse = (u8)(release ? SM_RELEASE : SM_PRESS);
+        if (ev->mouse == SM_MOVE && ev->button == 0)
+            return;             /* moved with no button down */
+    }
+    ev->type = SCR_EV_MOUSE;
+}
+
+/* A complete CSI sequence: s[0..n) follows ESC [, the last byte is final. */
+static void csi_event(int tier, const u8 *s, int n, ScrEvent *ev)
+{
+    u8 final = s[n - 1];
+    u16 p[3];
+    u16 k = 0, m;
+
+    if (s[0] == '<') {
+        if (final == 'M' || final == 'm') {
+            numbers(s + 1, s + n - 1, p);
+            set_mouse(ev, p[0], p[1], p[2], final == 'm');
+        }
+        return;
+    }
+    if (s[0] > '<' && s[0] <= '?')
+        return;                 /* the terminal describing itself */
+    numbers(s, s + n - 1, p);
+    m = modifiers(p[1]);
+    switch (final) {
+    case '^':                   /* rxvt: Ctrl, Ctrl+Shift, Shift */
+        m = SK_CTRL;
+        break;
+    case '@':
+        m = SK_CTRL | SK_SHIFT;
+        break;
+    case '$':
+        m = SK_SHIFT;
+        break;
+    case '~':
+        break;
+    case 'Z':
+        set_key(ev, SK_SHIFT | SK_TAB);
+        return;
+    case 'P':
+    case 'Q':
+    case 'R':
+    case 'S':
+        set_key(ev, (u16)(pf_key(tier, final) | m));
+        return;
+    default:
+        k = cursor_key(final);
+        if (final >= 'a')
+            m = SK_SHIFT;
+        if (k)
+            set_key(ev, (u16)(k | m));
+        return;
+    }
+    if (p[0] < GUS_COUNT(tilde_keys))
+        k = tilde_keys[p[0]];
+    else if (tier == 1 && p[0] == 28)
+        k = SK_F1;              /* VT220 Help */
+    else if (tier == 1 && p[0] == 29)
+        k = SK_F10;             /* VT220 Do */
+    if (k)
+        set_key(ev, (u16)(k | m));
+}
+
+/* A complete SS3 sequence, laid out as for csi_event(). */
+static void ss3_event(int tier, const u8 *s, int n, ScrEvent *ev)
+{
+    u8 final = s[n - 1];
+    u16 p[3];
+    u16 k, m;
+
+    numbers(s, s + n - 1, p);
+    m = modifiers(p[1] ? p[1] : p[0]);
+    if (final >= 'P' && final <= 'S')
+        k = pf_key(tier, final);
+    else if (final == 'M')
+        k = SK_KP_ENTER;
+    else if (final >= 'j' && final <= 'y')
+        k = (u16)(final - 'p' + '0');   /* keypad: * + , - . / 0..9 */
+    else if (final == 'X')
+        k = '=';
+    else {
+        k = cursor_key(final);
+        if (final >= 'a')
+            m = SK_CTRL;
+    }
+    if (k)
+        set_key(ev, (u16)(k | m));
+}
+
+/* Examines the sequence at the start of the buffer. Returns the number of
+ * bytes dealt with, with *ev filled if they make an event; 0 if more are
+ * needed. With `expired`, no more will come. */
+static int parse(ScrKeyDec *d, int expired, ScrEvent *ev)
+{
+    u8 *b = d->buf;
+    int n = d->len, i, csi;
+    u8 c;
+
+    if (b[0] == 0) {            /* skipping */
+        if (n < 2)
+            return expired;
+        if (b[1] < 32 || b[1] >= 127)
+            return 1;
+        if (b[1] >= 64)
+            return 2;
+        b[1] = 0;
+        return 1;
+    }
+    if (b[0] != ESC) {
+        set_key(ev, plain_key(b[0]));
+        return 1;
+    }
+    if (n == 1 || b[1] == ESC) {
+        if (n == 1 && !expired)
+            return 0;
+        set_key(ev, SK_ESC);
+        return 1;
+    }
+    c = b[1];
+    csi = c == '[';
+    if (!csi && c != 'O') {
+        set_key(ev, (u16)(SK_ALT | plain_key(c)));
+        return 2;
+    }
+
+    if (csi && n > 2 && b[2] == '[') {          /* Linux console F1..F5 */
+        if (n > 3) {
+            if (b[3] >= 'A' && b[3] <= 'E')
+                set_key(ev, (u16)(SK_F1 + (b[3] - 'A')));
+            return 4;
+        }
+    } else if (csi && n > 2 && b[2] == 'M' && d->tier >= 2) {
+        if (n >= 6) {                           /* old mouse report */
+            i = b[3] - 32;
+            set_mouse(ev, (u16)((i & 3) == 3 && !(i & 32) ? i & ~3 : i),
+                      (u16)(b[4] - 32), (u16)(b[5] - 32), (i & 3) == 3);
+            return 6;
+        }
+        if (expired)
+            return n;
+    } else {
+        for (i = 2; i < n; i++) {
+            c = b[i];
+            if (c < 32 || c >= 127)
+                return i;                       /* broken off */
+            if (c >= 64 || (csi && c == '$')) {
+                if (csi)
+                    csi_event(d->tier, b + 2, i - 1, ev);
+                else
+                    ss3_event(d->tier, b + 2, i - 1, ev);
+                return i + 1;
+            }
+            if (!csi && c != ';' && (c < '0' || c > '9'))
+                break;                          /* Alt+O and a character */
+        }
+        if (n == (int)sizeof d->buf) {
+            b[n - 1] = 0;
+            return n - 1;
+        }
+        if (n > 2 && b[2] == '<' && expired)
+            return n;                           /* half a mouse report */
+        if (i < n)
+            expired = 1;
+    }
+    if (!expired)
+        return 0;
+    set_key(ev, (u16)(SK_ALT | b[1]));
+    return 2;
+}
+
+/* Takes events or rubbish off the start of the buffer. Returns 1 with *ev,
+ * or 0 when nothing complete is left. */
+static int drain(ScrKeyDec *d, int expired, ScrEvent *ev)
+{
+    int n;
+
+    memset(ev, 0, sizeof *ev);
+    while (d->len > 0) {
+        n = parse(d, expired, ev);
+        if (n == 0)
+            return 0;
+        d->len = (u8)(d->len - n);
+        memmove(d->buf, d->buf + n, d->len);
+        if (ev->type != SCR_EV_NONE)
+            return 1;
+    }
+    return 0;
+}
+
+int scr_keydec_feed(ScrKeyDec *d, const u8 *bytes, u16 n, u16 *used,
+                    ScrEvent *ev)
+{
+    u16 i = 0;
+    int r;
+    u8 c;
+
+    while ((r = drain(d, 0, ev)) == 0 && i < n) {
+        c = bytes[i++];
+        /* Flow control and line noise are never input. */
+        if (c != XON && c != XOFF && c != 0)
+            d->buf[d->len++] = c;
+    }
+    *used = i;
+    return r;
+}
+
+int scr_keydec_timeout(ScrKeyDec *d, ScrEvent *ev)
+{
+    return drain(d, 1, ev);
+}
