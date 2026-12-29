@@ -1,0 +1,282 @@
+%gus write 1
+%title Survey of the Small Bridges of Aldermoor
+%author The Bridges Working Party
+%style report.gss
+%page a4 margins=30mm
+%header &t||&d
+%footer |Page &p of &P|
+@title Survey of the Small Bridges of Aldermoor
+@byline Report of the Bridges Working Party to the District Council
+@h1 Summary
+@p The district of Aldermoor looks after twenty-four small bridges. Most of them carry a lane, a farm track or a footpath over the river Alder or one of its side streams, and most are older than anybody now working for the council. They were last examined together in the year of the great flood.\fn{The flood of 1968, when the river stood nearly two metres above the quay at Canal Wharf.} Since then each has been looked at when somebody complained, and repaired when money could be found.
+@p In the spring the council asked for a complete survey. This report gives its results. It says how the work was done, what was found at each bridge, which repairs are needed and in what order, and what they will cost. It ends with nine recommendations.
+@p The main findings are these:
+@li Sixteen of the twenty-four bridges are in good or fair condition and need no more than \b{routine care}.
+@li Six are in poor condition. They are safe for the traffic they carry now, but they will not stay so without repair within three years.
+@li Two need \b{urgent work}:
+@li2 Mill Lane, where the ends of two steel beams have rusted through a third of their depth
+@li2 Otter Ford, a timber footbridge whose upstream post no longer reaches firm ground
+@li Nearly all of the damage has the same cause, which is water that is not led away.
+@p The repairs will cost 136,000 pounds over three years. A little more than a fifth of this is for the two urgent bridges. We believe that the sum can be found within the present highways budget if the resurfacing of the depot yard is put off by one year.
+@p If only one thing is taken from this report, it should be the last of the findings above. A bridge that is kept dry lasts almost for ever. \i{A blocked drain costs an hour's work to clear, and ten years later it costs an arch.}
+@h1 Scope and method
+@h2 What was surveyed
+@p The survey covers every bridge that the district maintains and that has a clear span of more than two metres. Culverts and pipes below that size were left out, and so were the three bridges of the county road, the railway viaduct, and private bridges on farm land, even where a public path crosses them. The boundary was not always plain. The footbridge at Osier Bed stands on private ground, but the council built it and has painted it ever since, so it was included.
+@p For every bridge we wanted to know five things:
+@ol What is it made of, and how was it built?
+@ol What does it carry today, and what was it meant to carry?
+@ol What is its condition, part by part:
+@ol2 the foundations and the bed of the stream
+@ol2 the piers, abutments and wing walls
+@ol2 the arch, beams or deck
+@ol2 the parapets, railings and surface
+@ol What has caused the damage that can be seen?
+@ol What must be done, how soon, and at what cost?
+@p The third question took most of the time. The fourth proved to be the most useful, because a repair that leaves the cause in place is money spent twice.
+@h2 How the work was done
+@p Two people visited each bridge, one to measure and one to write. The visits were made between the middle of April and the end of June, when the water is low enough to stand in. Every bridge was seen from above, from both banks and from below. Where the stream was too deep, the foundations were felt with a rod from a small boat, which is slow but tells a practised hand a good deal.
+@p At each bridge the same steps were followed in the same order:
+@ol Walk the approach roads and note where rain water runs.
+@ol Photograph all sides, with a marked staff in every picture.
+@ol Measure the span, the width and the height above the water.
+@ol Sound the masonry or the timber with a light hammer, and mark every hollow place with chalk.
+@ol Scrape steel to bright metal at the bearings and measure what is left.
+@ol Probe the bed along the foundations at half-metre steps.
+@ol Write the notes in full before leaving.
+@p The last step was a rule without exceptions. In an earlier survey the notes of a whole day were written up in the evening, and two bridges changed places. They were not sorted out until a mason arrived at the wrong one with a load of stone.
+@h3 Loads
+@p Weight limits were worked out by the usual method for old arches, which starts from the span and the thickness of the ring and then takes something off for every fault. For steel and concrete bridges the engineer of the county kindly checked our figures. Timber footbridges were loaded with sandbags to the weight of a dense crowd, and the sag at the middle was measured with a string and a rule. None sagged by more than a two-hundredth of the span, except Otter Ford, which was not loaded for reasons given below.
+@h3 Water
+@p The level of the water was read at every visit and later compared with the gauge at the weir. This allowed us to say how high the river stands under each bridge in an ordinary winter, and how much room is left in a flood. Three bridges have less than half a metre to spare. They are Tannery Lane, North Water and Osier Bed, and drifting branches must be expected to strike them.
+@h2 Classes of condition
+@p The condition of a bridge is given by one of four letters. The letter is that of its worst important part, not an average. A bridge with a perfect arch and a loose foundation is not a fair bridge.
+@th Class	Meaning	What follows
+@tr A	Good. Only small faults, none of them growing.	Look again in two years
+@tr B	Fair. Faults that need routine care.	Routine work each year
+@tr C	Poor. Safe today, but the faults are growing.	Repair within three years
+@tr D	Urgent. A main part has lost much of its strength.	Limit the traffic now, repair this year
+@caption Table 1. The four classes of condition
+@p The classes were given by the whole party together, after all visits had been made, with the photographs on the table. In four cases there was no agreement at first, and the bridge was visited again.
+@h1 The bridges
+@h2 The register
+@p The table below lists all bridges in the order of the river, from the moor to the canal. The number is the one painted on the bridge itself. Where the year of building is not known, the oldest map that shows the bridge has been used and the year is marked with the word \i{before}.
+@th No. and name	Kind	Span in metres	Built	Class
+@tr 1 Packhorse Bridge	Stone arch	6.2	before 1700	A
+@tr 2 Reservoir Road	Concrete	9.0	1961	B
+@tr 3 Quarry Bridge	Stone arch	7.4	1838	A
+@tr 4 Otter Ford	Timber	11.5	1974	D
+@tr 5 Fulling Mill	Stone arch	5.8	1790	A
+@tr 6 Mill Lane	Steel beam	8.6	1931	D
+@tr 7 Weir Cottage	Timber	7.0	1979	C
+@tr 8 Long Causeway	Stone arch	4 times 5.5	1760	C
+@tr 9 Heron Walk	Timber	9.2	1988	C
+@tr 10 Priory Gate	Stone arch	6.6	1811	C
+@tr 11 Abbey Bridge	Stone arch	3 times 7.1	1782	C
+@tr 12 Church Street	Stone arch	8.0	1845	A
+@tr 13 School Lane	Concrete	6.5	1972	A
+@tr 14 Saddlers Bridge	Stone arch	6.0	before 1750	B
+@tr 15 Old Toll	Stone arch	2 times 6.8	1794	B
+@tr 16 Cattle Market	Steel beam	10.4	1908	B
+@tr 17 Tannery Lane	Stone arch	5.1	1802	B
+@tr 18 North Water	Stone arch	5.6	1799	B
+@tr 19 Osier Bed	Timber	8.3	1992	B
+@tr 20 Station Road	Steel beam	12.1	1924	C
+@tr 21 Gasworks Road	Steel beam	9.7	1912	B
+@tr 22 Depot Bridge	Steel beam	10.0	1983	A
+@tr 23 Ring Road	Concrete	14.0	1978	A
+@tr 24 Canal Wharf	Steel beam	11.2	1936	B
+@caption Table 2. Register of the bridges
+@p Old Toll was closed to lorries for many years and opened to them again without any record of a reason.\fn{The minutes of the highways committee for that year are missing. The clerk remembers a petition from the brewery.} We have asked for the limit of seven and a half tonnes to be put back until the arch has been examined from a scaffold.
+@h2 Stone arches
+@p Eleven of the bridges are arches of the local brown sandstone. It is an easy stone to work and a poor one to leave in the wet. When the joints are sound and the road above is tight, an arch of this kind needs almost nothing. Church Street has carried the traffic of the town for more than a century, and the only repair on record is a new coping stone after a cart struck the parapet.
+@p The trouble begins when water gets in from above. It washes the lime out of the joints, a little each winter, and leaves white streaks on the underside. The stones then rest on their edges instead of their faces, and the edges break. By the time a stone falls the joint behind it has been empty for years.
+@p All four arches of the first class have one thing in common, and it is not their age or their builder. The road over them is either steep or well drained, so that rain runs off before it can soak in. At Packhorse Bridge the surface is bare rock and cobbles, and the water has never had anywhere to stand.
+@h3 Long Causeway
+@p This is the longest of the old bridges, with four arches and a raised road between walls. The second arch from the west has dropped by forty millimetres at the crown. The drop is old, since the parapet above it was rebuilt level at some time, but the crack beside it is fresh. Slips of glass were cemented across the crack in April, and two of the three had broken by June.
+@p The cause is on the road above. The surface has sunk into a shallow dish over the second arch, and after rain a pool stands there for days. The arch must be propped, the fill taken out and replaced, and the road laid again with a proper fall to both sides. None of this is difficult, but it means closing the road for about seven weeks.
+@h3 Abbey Bridge
+@p The abbey itself has gone, and its stones may be found in half the houses of the town, but the bridge was built for the coaches a good two centuries after the last monk had left. It has three arches on two piers. The arches are sound. The pier on the south side has lost the mortar from its pointed end, the cutwater, up to the level of the winter floods, and eleven stones can be moved by hand.
+@p Below the water the matter is worse. The stream has cut a hole in front of the pier that is nearly a metre deep and reaches under the first course of stone. The hole was measured twice, in April and in June, and had not grown between the two visits. It will grow in the next flood.
+@h3 Priory Gate
+@p At Priory Gate a wing wall is leaning. It holds the bank beside the road, not the bridge, but if it falls it will take the parapet and the edge of the road along. The wall leans by ninety millimetres in a height of two metres. Behind it is wet clay, and there is no sign that a drain was ever provided. Four holes through the wall at its foot would have prevented all of this for the price of an afternoon.
+@h2 Steel beams
+@p The six steel bridges were built between 1908 and 1983. All have rolled beams on stone or brick abutments. The older five have a deck of brick arches or concrete between the beams, and the newest has a plain slab. Steel does not hide its faults as masonry does. It rusts where it is wet, and it is wet where the deck leaks or where dirt has gathered, and that is nearly always at the ends.
+@p Cattle Market, the oldest, is in better condition than two bridges that are younger. It was painted every eight years while the market was held, because the farmers complained about rust on their animals. The market has closed, but the habit was kept up until about ten years ago. The result can be seen at once from below.
+@h3 Mill Lane
+@p Mill Lane is one of the two bridges that need urgent work. It carries the only road to the sawmill and to four houses. There are five beams. The two outer ones have rusted at the north end, where the gutter of the lane empties itself onto the bearing. A third of the depth of the web is gone in one place, and flakes as thick as a finger can be pulled off.
+@p On the evening of our visit we asked the highways office for a weight limit, and it was put up the next morning. The bridge now carries no more than three tonnes, one vehicle at a time in the middle of the road. The sawmill has taken this in good part, but it has to bring its timber in with a tractor and small trailers, and that cannot go on through the winter.
+@quote We have been telling people about that gutter since my father ran the mill. He used to clear it himself with a hay fork. Nobody has done it since he retired, and I am sorry to say that includes me.
+@p The remark is from the owner of the sawmill. We give it here because it says more about the upkeep of small bridges than many a table.
+@h3 Station Road
+@p The beams of Station Road are sound, but the bearings have seized. A steel bridge of this length grows and shrinks by about seven millimetres between winter and summer. If it cannot slide it pushes, and here it has pushed the top of the east abutment out of line and broken the bed stones. The bearings must be freed or renewed and the abutment tied back before another hot summer. The paint is at the end of its life and should be done at the same time, while the scaffold is there.
+@h2 Timber footbridges
+@p The district has four timber footbridges, all of them built by its own men. They are pleasant to look at and cheap to build, but timber out of doors has a life of about forty years, and less where it touches the ground. Three of the four are close to that age or have passed it.
+@h3 Otter Ford
+@p The footbridge at Otter Ford rests on two pairs of posts. The posts on the upstream side once stood a metre and a half deep in gravel. The river has moved its bed since then, and one of them now ends in open water. It hangs from the bridge that it should be holding up. The deck sways when a single person walks across, and the handrail on that side has come away from two of its uprights.
+@p The bridge was closed on the day it was visited, and it is still closed. Walkers have to go round by the Quarry Bridge, which adds two kilometres to the path. The local walking club has written to us three times to ask when it will open, and has offered help with the work.
+@h3 Heron Walk and Weir Cottage
+@p These two have the same fault. The main beams are good, but the boards of the deck were laid tight against each other, so that wet leaves stay in the joints and rot starts from the top. At Heron Walk nineteen boards out of sixty are soft, and at Weir Cottage eleven out of forty-five. New boards should be laid with a gap of about ten millimetres. The boards at Osier Bed were laid like that, and after more than thirty years not one has had to be replaced.
+@h2 Concrete bridges
+@p There is little to say about the three concrete bridges, and that is to their credit. School Lane and Ring Road are as good as new. Reservoir Road has some rusty stains on the downstream side, where the steel lies too close to the surface. A few square metres of the edge should be cut back and made good. If this is done in the next year or two, it is a small job for two men. If it is left until the concrete falls off, it will not be.
+@h1 Findings
+@h2 Condition by kind of bridge
+@p Table 3 brings the results together. It shows that age is a bad guide to the state of a bridge. The oldest bridge in the district is in the first class, and the two that need urgent work were built within living memory.
+@th Kind	A	B	C	D	All
+@tr Stone arch	4	4	3	0	11
+@tr Steel beam	1	3	1	1	6
+@tr Timber	0	1	2	1	4
+@tr Concrete	2	1	0	0	3
+@tr \b{All kinds}	\b{7}	\b{9}	\b{6}	\b{2}	\b{24}
+@caption Table 3. Number of bridges in each class
+@h2 Causes of damage
+@p For each fault that was found we wrote down what had most likely caused it. There were sixty-one faults worth writing down on seventeen bridges. The other seven had none beyond ordinary wear.
+@h3 Water from above
+@p Thirty-four of the sixty-one faults come from rain water that enters the bridge from the road. Nearly always there is, or was, a simple way for the water to leave, and it has been blocked or paved over. The commonest cases were:
+@li gullies filled with leaves and sand
+@li a new road surface laid on top of the old one:
+@li2 so that the kerb is now too low to hold the water back
+@li2 so that the drain holes in the parapet are covered
+@li gutters that end above a bearing or a wing wall
+@li grass and young trees that grow on ledges and open the joints with their roots
+@p Resurfacing deserves a word of its own. When a lane is resurfaced the work goes straight on across the bridge, because it is easier not to stop. Each layer adds five centimetres and some two hundred kilograms to every square metre of the deck.\fn{A bridge like Saddlers Bridge has forty square metres of deck, so three layers weigh as much as four loaded farm carts.} At Tannery Lane we counted four layers, and the parapet, which was built to reach a man's waist, now reaches his knee.
+@h3 Water from below
+@p Eleven faults come from the stream itself. It digs in front of piers and undermines posts, and it does most of this in a few hours of flood. Little can be seen from above, which is why the bed has to be probed. The three deepest holes that we found were all just downstream of places where the channel had been narrowed, twice by a fallen tree and once by a concrete wall that was meant to protect a garden.
+@h3 Lack of paint and small repairs
+@p Nine faults are simply the result of care that has stopped. Until about fifteen years ago the district had a bridge gang of three men with a van. They went round all the bridges once a year with brushes, shovels and a barrel of lime mortar. The gang was given up to save money when its foreman retired. No other fault that we found has cost the district as much as that saving.
+@h3 Blows and overloading
+@p The other seven faults were done by vehicles. Parapets have been struck at five bridges. At two more the arch ring shows cracks that point to loads far above the limit. The limit signs at both were missing or could not be read behind a hedge.
+@h2 What the records show
+@p The council's own files were searched for every earlier report on the bridges. This was worth the trouble, although the files are not in good order. Of the sixty-one faults, twenty-six had been reported before, some of them three or four times. The rust at Mill Lane is mentioned in a letter that is twenty-two years old.
+@p It would be easy to blame somebody for this, and it would be wrong. Each report was sent to the right office and was put in the right file. What was missing was a list on which the fault would have stayed until it had been put right. A paper in a file asks for nothing. A line on a list that is read aloud once a month is another matter.
+@p For this survey we have made such a list. Every fault has one line, and each line has the same six fields:
+@code bridge  part        fault              class  found       done
+@code 06      beam 1 N    rust, web 1/3      D      2026-04-21  -
+@code 06      gutter N    empties on beam    D      2026-04-21  2026-04-23
+@code 11      pier S      scour 0.9 m        C      2026-05-06  -
+@code 17      parapet W   4 road layers      B      2026-05-19  -
+@p The list is a plain text file with the name \m{faults.txt}. It is kept at the highways office and can be read on any machine there. A line is never removed. When the work is done, the date is put into the last field, and so the list becomes the history of the bridge as well.
+@h1 Repairs
+@h2 Order of work
+@p The order of the repairs follows from the classes, but not from them alone. We have also asked what happens if a repair is late, which bridges can be closed at the same time without cutting anybody off, and at what time of the year the work can be done. Work in the bed of the stream is allowed only from July to September, when the trout are not spawning. Lime mortar must not be used in frost.
+@ol Repairs of the first year
+@ol2 Mill Lane: new ends for two beams, and a new gutter that leads the water away from the bearing
+@ol2 Otter Ford: a new pair of posts on concrete feet, and a new handrail
+@ol2 all drains and gullies on all bridges cleared, and the drain holes opened
+@ol Repairs of the second year
+@ol2 Long Causeway: the second arch, new fill, and a new road surface with a fall
+@ol2 Abbey Bridge: the hole in front of the south pier filled with heavy stone, and the cutwater rebuilt
+@ol Repairs of the third year
+@ol2 Priory Gate: the wing wall taken down and rebuilt with drains
+@ol2 Station Road: bearings, east abutment, paint
+@ol2 Heron Walk and Weir Cottage: new decks
+@p Long Causeway and Abbey Bridge must not be closed together, since each is the way round for the other. We propose to begin with Abbey Bridge in July, when the water is low, and to go on to Long Causeway in September. The school buses then have to use the Ring Road until the autumn holidays. The bus company has agreed to this.
+@h2 The urgent repairs
+@h3 Mill Lane
+@p The damaged ends of the two outer beams can be cut away and new pieces welded on, each a little more than a metre long. The bridge has to be propped from the bed of the stream while this is done. The props can stand on the old paving below the bridge, which is sound. The county's engineer has seen the plan and has no objection.
+@p The work takes two weeks, and in the first of them the bridge must be closed completely. We have talked to the four households. They ask that the closing be announced two weeks ahead, that a footway stay open at all times, and that the doctor can get through. All of this can be done. The sawmill would like the work to fall into the first half of August, when it is closed for its holidays.
+@h3 Otter Ford
+@p At Otter Ford it would be possible to drive a longer post in place of the old one. We advise against it. The river has moved once and will move again. It is better to put both upstream posts on feet of concrete that are cast in a ring of steel sheets and reach two metres below the present bed. This costs about 2,000 pounds more, and it does not have to be done again.
+@p The walking club has offered to paint the bridge and to put up the new handrail. We suggest that the offer be accepted. People take better care of a bridge that they have painted themselves.
+@h2 Routine care
+@p The nine bridges of the second class, and in time all the others, need care rather than repair. What is needed has been known for a very long time. An instruction of 1851 to the surveyor of the turnpike, which hangs in a frame in the library, puts it in one sentence:
+@quote He shall in each Spring and each Autumn go to every bridge upon the road, and there see that the water runneth off it and not into it, and shall stop with good mortar every joint that is open, and pull up every green thing that groweth thereon.
+@p We cannot improve on this. In the words of our own time, the yearly round consists of the following:
+@li Clear all gullies, gutters and drain holes, twice a year, in April and in November.
+@li Pull out grass, ivy and young trees while they are small.
+@li Fill open joints with \b{lime mortar}. Cement is harder than the stone, holds the water in, and does more harm than good.
+@li Wash the ends of steel beams and touch up the paint.
+@li Look at the weight signs, and cut back whatever hides them.
+@li Probe the bed at the piers after every large flood.
+@li Write down what was done, even if it was nothing.
+@p Two men can do the round in about five weeks a year. The figure comes from the old records of the bridge gang, which were kept with great care, and we have checked it by doing the whole round at Saddlers Bridge ourselves. It took a day and a half, of which half a day was spent on ivy.
+@h1:pb Costs
+@h2 Estimate
+@p The costs in Table 4 are for materials, hired plant and outside labour. Work by the council's own men is not included, except in the item for routine care. For the larger jobs we asked three firms and have used the middle offer. For the smaller ones we have used the rates of the highways office.\fn{These were last revised in January. If prices go on rising as they have, five per cent should be added for the third year.}
+@th Bridge or item	Work	Cost in pounds
+@tr Mill Lane	Beam ends, gutter	18,400
+@tr Otter Ford	Posts, handrail	9,600
+@tr Abbey Bridge	South pier, cutwater	14,200
+@tr Long Causeway	Second arch, fill, road surface	21,500
+@tr Priory Gate	Wing wall	8,300
+@tr Station Road	Bearings, abutment, paint	16,700
+@tr Heron Walk	New deck	6,900
+@tr Weir Cottage	New deck	5,400
+@tr Routine care	All bridges, three years	22,500
+@tr Supervision	Three years, with scaffolding inspections	12,500
+@tr \b{Total}		\b{136,000}
+@caption Table 4. Estimated costs
+@p There are two items in which we have less confidence than in the others. At Long Causeway nobody can say what the fill looks like until it has been opened. If it has to be replaced over all four arches, and not only over the second, the cost rises by about 9,000 pounds. At Station Road the state of the bed stones behind the bearings is a guess.
+@h2 Spread over three years
+@p The work has been arranged so that no year costs much more than another. The first year is a little lighter, because the plans for the larger repairs have to be drawn in that time.
+@th Item	First year	Second year	Third year
+@tr Repairs	28,000	35,700	37,300
+@tr Routine care	7,500	7,500	7,500
+@tr Supervision	4,500	4,000	4,000
+@tr \b{Total}	\b{40,000}	\b{47,200}	\b{48,800}
+@caption Table 5. Costs by year, in pounds
+@h2 The cost of waiting
+@p The council will want to know whether the work can be put off. Some of it can. The decks of the two footbridges could wait for a year or two if the soft boards are changed one by one. For the others we have tried to estimate what the same repair would cost in five years.
+@p For Mill Lane the answer is simple. In five years there will be nothing left to weld to, and the bridge will have to be replaced. A new bridge of this size costs about 120,000 pounds. At Abbey Bridge one large flood could bring down the south pier and two arches with it. No estimate has been made for this, but the rebuilding of a similar bridge in the next valley cost more than the whole of the programme that we propose, and took three years.
+@p We therefore ask the council to see the sum of 136,000 pounds not as a new expense, but as the rest of a bill on which nothing has been paid for fifteen years.
+@h1 Looking ahead
+@h2 A new round of inspections
+@p A survey like this one is a photograph. It shows the bridges in one spring, and it starts to be out of date on the day it is printed. To keep it alive, we propose three kinds of inspection:
+@ol A \b{short look} by the men who do the routine care, twice a year. They have a card with twelve questions for each bridge, and any answer other than \i{as before} goes to the highways office.
+@ol A \b{full inspection} of each bridge every two years, in the way that is described in this report. With twelve bridges a year this is about three weeks of work for two people.
+@ol A \b{special inspection} whenever something has happened:
+@ol2 after a flood that reaches the mark on the gauge at the weir
+@ol2 after a blow by a vehicle
+@ol2 before a heavy load is allowed to cross
+@p The card with the twelve questions was tried out in June with two men from the depot who had never inspected a bridge. They needed about twenty minutes for each bridge and missed nothing of importance. At North Water they found a loose coping stone that we had not seen.
+@h2 Heavier traffic
+@p Farm machines have become heavier with every year. The bridges were built for carts, and it says much for their builders that they carry tractors of nine tonnes. Trailers of more than twenty tonnes are another thing. We found the tracks of such a trailer on Fulling Mill, where the limit is ten.
+@p The farmers whom we asked know the limits and mostly respect them. Their difficulty is that they do not know another way. A simple map which shows all bridges with their limits, and the best way round each of them, would help more than new signs. The highways office could draw it from the register in this report, and it could be sent to every farm together with the notice about hedges in the autumn.
+@h2 Old bridges as they look
+@p Nine of the bridges are protected as ancient monuments or stand in the protected centre of the town. All work on them has to be approved by the county, and that takes about ten weeks. The approvals for Abbey Bridge and Long Causeway should be asked for this winter.
+@p Apart from the law, we ask for some respect for the way these bridges look. Good repairs in the right stone cost hardly more than bad ones in concrete. The patch on the parapet of Saddlers Bridge, which was made in grey cement some thirty years ago, still catches the eye of every visitor. The quarry above the town has been closed for a long time, but the owner has some forty tonnes of cut stone in his yard and is willing to sell it to the council at a fair price.
+@h1:pb Recommendations
+@p The working party recommends that the council should:
+@ol approve the programme of repairs and the sum of 136,000 pounds over three years
+@ol order the repair of Mill Lane at once, so that it can be done in the first half of August
+@ol order the repair of Otter Ford for the same summer, and accept the help of the walking club
+@ol keep the weight limits now in force at Mill Lane and put back the limit at Old Toll
+@ol set up a bridge gang of two men for five weeks in each year
+@ol have all drains, gutters and gullies cleared before the winter
+@ol keep the list of faults, and have the open lines read out at each meeting of the highways committee
+@ol forbid new road surfaces on bridges unless the old one has been taken off first
+@ol have the survey repeated bridge by bridge, so that each is seen in full every two years
+@p Of these the sixth costs the least and saves the most. If the council can agree on nothing else, we ask that it agree on that.
+@h1:pb Appendix: notes on single bridges
+@p These notes are taken from the survey books. They cover the bridges that are not described in the report itself. The books, with all measurements and some four hundred photographs, can be seen at the highways office.
+@h3 1 Packhorse Bridge
+@p A single high arch without parapets, just wide enough for a loaded pony. The ring is of long, thin stones laid without mortar. One stone on the east side is cracked right through, and the crack is worn smooth, so it is old. Nothing should be done here. The path on the moor side is washing out and needs a few barrows of stone.
+@h3 2 Reservoir Road
+@p A plain slab on concrete walls. Rust stains and two places where the concrete has come away on the downstream edge. The surface of the road is good. The railing was struck at its north end and has been straightened by somebody with more strength than skill.
+@h3 3 Quarry Bridge
+@p Built for stone carts and stronger than it needs to be. The arch ring is half a metre thick. Some moss on the north face, no open joints. The drain on the west side was full, and we cleared it with a stick.
+@h3 5 Fulling Mill
+@p A small arch beside the ruin of the mill. The old mill race still runs under a second opening that is blocked with branches. It should be cleared, as it takes some of the water in a flood. The ring is sound. Tracks of a heavy trailer were found on the verge.
+@h3 12 Church Street
+@p The best kept bridge in the district, thanks to the shopkeepers on both sides. The lamps on the parapet are fixed with iron bolts that have begun to rust and will split the stone in time. They should be changed for bronze when the lamps are next seen to.
+@h3 13 School Lane
+@p No faults. The children have painted fishes on the inside of the railing, and we recommend that they be left there.
+@h3 14 Saddlers Bridge
+@p Heavy ivy on the south side, which was taken off during our trial of the yearly round. Behind it some three metres of joints were open. The cement patch on the parapet is loose and could be replaced in stone at little cost. Two of the four drain holes are covered by the road surface.
+@h3 15 Old Toll
+@p Two arches and a pier with a small room inside it, where the toll keeper stored his coal. The north arch has a crack along its length, about a metre from the edge. Such cracks are common and often harmless, but this one could be followed for four metres. It must be looked at from a scaffold before lorries use the bridge again.
+@h3 16 Cattle Market
+@p Seven riveted beams with brick arches between them. The paint has begun to lift at the bearings on the west side. If it is renewed within two years, the old coats can stay on. After that they will have to be blasted off, and this doubles the price.
+@h3 17 Tannery Lane
+@p Four layers of road surface, weighing about as much as the arch itself. They should be taken off. Then the parapet will have its proper height again, and the drain holes, which can be seen from outside, will work. The ring has two small cracks which may close when the weight has gone.
+@h3 18 North Water
+@p A low arch that was under water in the great flood and is none the worse for it. A coping stone on the downstream side is loose. A willow has taken root in the wing wall. It is as thick as an arm and has to be cut now, before it is as thick as a leg.
+@h3 19 Osier Bed
+@p The only timber bridge in fair condition. The deck was laid with gaps and is dry. One of the bolts at the west end is loose, and the nettles on the approach should be cut twice a year. The owner of the land has asked for a gate, which seems reasonable.
+@h3 21 Gasworks Road
+@p Traffic is light since the gasworks closed. The beams have even, shallow rust that is not yet of any importance. A water main hangs from the downstream beam on straps, and two of the seven straps are broken. The water company has been told.
+@h3 22 Depot Bridge
+@p The newest steel bridge. Some scratches in the paint. The joint at the south end is full of grit from the depot and should be blown out with air once a year.
+@h3 23 Ring Road
+@p No faults. The bridge is long enough and high enough for any flood that we can imagine, which cannot be said of any other in this list.
+@h3 24 Canal Wharf
+@p Beams and deck are fair. The brick abutment on the canal side is damp, and the water in the cellar of the warehouse next to it may come from the same leak. This needs to be looked at together with the owner of the warehouse. The mark that shows the height of the great flood is on the east wall, and it should be kept clear of posters.

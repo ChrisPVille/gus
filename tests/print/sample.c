@@ -1,11 +1,13 @@
-/* sample.c -- writes the sample document that tests/print/check.sh checks.
+/* sample.c -- writes the documents that tests/print/check.sh checks.
  *
- * Usage: sample ps|pdf|text [landscape] > file
- * The document has about 20 pages of headings, body text, lists, tables and
+ * Usage: sample ps|pdf|text [landscape | FILE.gw] > file
+ * With a file it prints that document with its style sheet, as Write does.
+ * The built-in sample document has about 20 pages of headings, body text, lists, tables and
  * footnotes. The number of pages goes to standard error. Every chapter has
  * phrases with its number, which check.sh looks for in the PDF.
  */
 #include "gusprint.h"
+#include "gusstyle.h"
 #include "guscore.h"
 #include "gusmem.h"
 #include "gusos.h"
@@ -178,10 +180,61 @@ static int s_run(void *ctx, PrRun *r)
     return n == 0 && *s->at == 0 ? GE_EOF : GE_OK;
 }
 
+/* The built-in document as a source, and its page. */
+static void sample_doc(PrSource *src, PrPage *page, int landscape)
+{
+    static Src s;
+
+    pr_page_parse(page, landscape ? "letter landscape margins=20mm" : "a4");
+    strcpy(page->header[0], "&t");
+    strcpy(page->header[2], "&d");
+    strcpy(page->footer[1], "Page &p of &P");
+    strcpy(page->title, "Sample (print core)");
+    strcpy(page->date, "2026-12-29");
+    src->ctx = &s;
+    src->rewind = s_rewind;
+    src->next_para = s_para;
+    src->next_run = s_run;
+}
+
+/* Prints a .gw file with the style sheet that it names. */
+static int print_file(const char *path, const PrDriver *drv, IoWr *w,
+                      u16 *pages)
+{
+    static u8 buf[512];
+    TxDoc *doc = NULL;
+    GssSheet *sheet = NULL;
+    GssSource *g = NULL;
+    PrSource src;
+    PrPage page;
+    IoRd r;
+    OsFile f = os_open(path, OS_RD);
+    int err;
+
+    if (f < 0)
+        return f;
+    io_rd_file(&r, f, buf, sizeof buf);
+    err = tx_gw_load(&doc, &r);
+    os_close(f);
+    if (err == GE_OK)
+        err = gss_new(&sheet);
+    if (err == GE_OK)
+        err = gss_load_for(sheet, doc, path);
+    if (err == GE_OK)
+        err = gss_page_setup(doc, &page, "2026-12-29");
+    if (err == GE_OK)
+        err = gss_source_new(&g, doc, sheet, &src);
+    if (err == GE_OK)
+        err = pr_print(&src, &page, drv, w, NULL, PR_JOB_TWO_PASS, pages);
+    gss_source_free(g);
+    gss_free(sheet);
+    tx_doc_free(doc);
+    return err;
+}
+
 int main(int argc, char **argv)
 {
     static u8 buf[4096];
-    static Src s;
     const PrDriver *drv;
     PrSource src;
     PrPage page;
@@ -194,20 +247,15 @@ int main(int argc, char **argv)
         return 2;
     drv = strcmp(argv[1], "ps") == 0 ? &pr_drv_ps
         : strcmp(argv[1], "pdf") == 0 ? &pr_drv_pdf : &pr_drv_text;
-    pr_page_parse(&page, argc > 2 ? "letter landscape margins=20mm" : "a4");
-    strcpy(page.header[0], "&t");
-    strcpy(page.header[2], "&d");
-    strcpy(page.footer[1], "Page &p of &P");
-    strcpy(page.title, "Sample (print core)");
-    strcpy(page.date, "2026-12-29");
-    src.ctx = &s;
-    src.rewind = s_rewind;
-    src.next_para = s_para;
-    src.next_run = s_run;
-    if (mem_init(100000UL, 60000UL, 256) != GE_OK)
+    if (mem_init(200000UL, 60000UL, 256) != GE_OK)
         return 1;
     io_wr_file(&w, 1, buf, sizeof buf);
-    err = pr_print(&src, &page, drv, &w, NULL, PR_JOB_TWO_PASS, &pages);
+    if (argc > 2 && strcmp(os_path_ext(argv[2]), "gw") == 0) {
+        err = print_file(argv[2], drv, &w, &pages);
+    } else {
+        sample_doc(&src, &page, argc > 2);
+        err = pr_print(&src, &page, drv, &w, NULL, PR_JOB_TWO_PASS, &pages);
+    }
     mem_shutdown();
     if (err != GE_OK) {
         fprintf(stderr, "sample: error %d\n", err);

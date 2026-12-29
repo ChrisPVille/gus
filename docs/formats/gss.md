@@ -53,3 +53,19 @@ Built-in defaults:
 | `tr` | Times 10/12, rules all | cells in a grid |
 | `th` | Times-Bold 10/12, rules all, repeats at page tops | bold cells |
 | unknown | as `p` | dim, prefix `@name ` |
+
+## Clarifications (from the implementation)
+
+- `tr` and `th` have 2 pt of space before and after, as padding inside the
+  rules.
+- Each `@style` line starts afresh from `base=`, else the built-in of that
+  name, else the sheet's current `p`; a second line for a style replaces the
+  first.
+- `screen=` replaces the look flags only; indent and prefix change only if
+  named. `marker=` also sets the screen prefix or numbering.
+- `keep` and `break` accept `=on`/`=off`; `marker=none` and `screen=none`
+  clear.
+- A deeper bullet level does not interrupt an outer numbered list; a bullet
+  at the same level restarts it.
+- `prefix=` cannot contain spaces. Columns of a table share the width
+  equally (no width key in version 1).

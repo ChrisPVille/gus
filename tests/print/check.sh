@@ -1,20 +1,25 @@
 #!/bin/sh
-# check.sh <sample program> <scratch dir> -- prints the sample document as
-# PostScript and PDF and checks both with Ghostscript, qpdf and poppler.
+# check.sh <sample program> <scratch dir> -- prints the sample document and
+# the report tests/data/print/report.gw as PostScript and PDF and checks both
+# with Ghostscript, qpdf and poppler. The report is the fixture of gate G1:
+# a 20-page report as PostScript and PDF.
 SAMPLE=$1; D=$2
+REPORT=$(cd "$(dirname "$0")/../data/print" && pwd)/report.gw
 rm -rf "$D"; mkdir -p "$D"
 fail=0
 bad() { echo "FAILED: $*"; fail=1; }
 pages() { pdfinfo "$1" 2> /dev/null | sed -n 's/^Pages: *//p'; }
 size() { pdfinfo "$1" 2> /dev/null | sed -n 's/^Page size: *\([0-9.]* x [0-9.]*\).*/\1/p'; }
 
-for v in "" landscape; do
-	s="$D/sample$v"
-	"$SAMPLE" ps $v > "$s.ps" 2> "$s.n" || bad "sample ps $v: $(cat "$s.n")"
+# print_both <base> <least pages> [argument] -- prints to <base>.ps and
+# <base>.pdf, checks the files and sets n to the number of pages.
+print_both() {
+	s=$1; least=$2; shift 2
+	"$SAMPLE" ps "$@" > "$s.ps" 2> "$s.n" || bad "sample ps $*: $(cat "$s.n")"
 	n=$(cat "$s.n")
-	"$SAMPLE" pdf $v > "$s.pdf" 2> "$s.n2" || bad "sample pdf $v: $(cat "$s.n2")"
+	"$SAMPLE" pdf "$@" > "$s.pdf" 2> "$s.n2" || bad "sample pdf $*: $(cat "$s.n2")"
 	[ "$n" = "$(cat "$s.n2")" ] || bad "page counts of the two jobs differ"
-	[ "$n" -ge 15 ] || bad "only $n pages"
+	[ "$n" -ge "$least" ] || bad "only $n pages"
 
 	gs -q -dNOPAUSE -dBATCH -sDEVICE=nullpage "$s.ps" > "$s.gs" 2>&1 ||
 		bad "gs $s.ps"
@@ -28,6 +33,10 @@ for v in "" landscape; do
 	[ "$(grep -c '^%%Page: ' "$s.ps")" = "$n" ] || bad "%%Page comments"
 	qpdf --check "$s.pdf" > "$s.qpdf" 2>&1 ||
 		{ bad "qpdf"; cat "$s.qpdf"; }
+}
+
+for v in "" landscape; do
+	print_both "$D/sample$v" 15 $v
 
 	# The text of all chapters in order, from both files.
 	for f in "$s.pdf" "$s.gs.pdf"; do
@@ -61,5 +70,14 @@ done
 [ "$(size "$D/sample.pdf")" = "595.276 x 841.89" ] || bad "size $(size "$D/sample.pdf")"
 [ "$(size "$D/samplelandscape.pdf")" = "792 x 612" ] || bad "landscape size"
 
-[ $fail -eq 0 ] && echo "print: $n and $(cat "$D/sample.n") pages, all checks passed"
+print_both "$D/report" 19 "$REPORT"
+[ "$n" -le 22 ] || bad "report: $n pages"
+[ "$(size "$D/report.pdf")" = "595.276 x 841.89" ] || bad "size of the report"
+for f in "$D/report.pdf" "$D/report.gs.pdf"; do
+	pdftotext -layout "$f" "$f.txt" || bad "pdftotext $f"
+	python3 "$(dirname "$0")/report.py" "$REPORT" "$f.txt" "$n" ||
+		bad "text of $f"
+done
+
+[ $fail -eq 0 ] && echo "print: $(cat "$D/sample.n"), $(cat "$D/samplelandscape.n") and $n pages, all checks passed"
 exit $fail

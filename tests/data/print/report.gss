@@ -1,0 +1,10 @@
+%gus style 1
+%name Survey report
+@p      font=times size=12 lead=18 align=justify after=9
+@li     base=li size=12 lead=18 after=3
+@li2    base=li2 size=12 lead=18 after=3
+@ol     base=ol size=12 lead=18 after=3
+@ol2    base=ol2 size=12 lead=18 after=3
+@quote  base=quote size=12 lead=18 after=8
+@h1     font=helv-bold size=17 lead=22 before=22 after=10 keep screen=bold,upper
+@byline base=p font=times-italic align=center after=24 screen=center
