@@ -92,6 +92,25 @@ static int one_step(EdView *v, u32 at, u8 ch, int inserted)
     return 1;
 }
 
+/* Cell of the change at `at` if it is next to the cursor, as in typing: then
+ * it costs nothing. -1 if not. gone is the character if just one was taken
+ * out, else 0. */
+static int cell_of(EdView *v, u32 at, u8 gone)
+{
+    const EdRow *r;
+    int x = v->cx;
+
+    if (v->stale || v->row == NULL || v->cy < 0 || v->cy >= v->h)
+        return -1;
+    r = &v->row[v->cy];
+    if (at < r->pos || x - r->left >= v->width -
+        ed_text_left(v, r->pattr, r->flags & ER_START))
+        return -1;              /* blanks hang over the edge */
+    if (at == v->cur)
+        return x;
+    return at + 1 == v->cur && gone >= ' ' ? x - 1 : -1;
+}
+
 /* Moves cursor and anchor through an operation. */
 static void map_cursor(EdView *v, const u8 *op, u16 n, u32 to, int text)
 {
@@ -139,6 +158,7 @@ static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
                        GUS_MAX(v->cur, v->anchor));
     if (v->undoing == 1)
         v->undo_at = from;
+    v->edit_x = (i16)cell_of(v, at, (u8)(*p == TXO_INSERT ? 0 : ch));
     map_cursor(v, op, n, to, *p == TXO_INSERT || *p == TXO_DELETE_F);
     if (!v->self)
         v->tattr_ok = 0;

@@ -56,6 +56,7 @@ typedef struct TxWalk {
     u16 off, chars, gap, room;
     const u16 *run;         /* the run at pos: length, attribute */
     u16 left;               /* characters of it from off on */
+    u32 clean;              /* see tx_walk_pattr */
 } TxWalk;
 
 void tx_walk_begin(TxWalk *w, const TxStore *t);
@@ -65,7 +66,8 @@ int tx_walk_next(TxWalk *w);
 /* Steps over k <= n characters. */
 void tx_walk_take(TxWalk *w, u16 k);
 void tx_walk_drop(TxWalk *w);
-/* Attribute of the paragraph at pos (< len). */
+/* Attribute of the paragraph at pos (< len). Looking for its mark it finds out
+ * as well that no character before `clean` is one of tx_scan_mark's. */
 u16 tx_walk_pattr(TxWalk *w);
 
 /* ---- lines ----

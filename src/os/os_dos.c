@@ -8,7 +8,6 @@
 #include <direct.h>
 #include <dos.h>
 #include <i86.h>
-#include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,7 +22,8 @@ static u8 fd_flags[MAX_FDS];
 static struct { struct find_t ft; u8 used; u8 first; } dirs[MAX_DIRS];
 
 #define ATTR_ANY (_A_HIDDEN | _A_SYSTEM | _A_SUBDIR)
-#define MEM_RESERVE 24576UL
+/* Left to DOS and to the C library. */
+#define MEM_RESERVE 4096UL
 
 #define BIOS_U8(off) (*(volatile u8 __far *)MK_FP(0x40, off))
 #define BIOS_U16(off) (*(volatile u16 __far *)MK_FP(0x40, off))
@@ -159,6 +159,14 @@ void os_exit(int status)
 const char *os_getenv(const char *name)
 {
     return getenv(name);
+}
+
+/* The session sets only $GUSTERM, for a serial terminal, which there is none
+ * of here. The function of the C library takes 3 KB. */
+int putenv(const char *s)
+{
+    (void)s;
+    return 0;
 }
 
 /* ---- files ---- */
@@ -818,16 +826,22 @@ int os_spool_close(OsFile f)
 
 /* ---- memory ---- */
 
+/* Memory blocks of DOS itself: the heap of the C library adds nothing to
+ * them but its code. */
 void *os_seg_alloc(u16 size)
 {
-    if (size == 0 || size > GUS_BLOCK_MAX)
+    unsigned seg;
+
+    if (size == 0 || size > GUS_BLOCK_MAX ||
+        _dos_allocmem((size + 15U) >> 4, &seg) != 0)
         return NULL;
-    return _fmalloc(size);
+    return MK_FP(seg, 0);
 }
 
 void os_seg_free(void *seg)
 {
-    _ffree(seg);
+    if (seg != NULL)
+        _dos_freemem(FP_SEG(seg));
 }
 
 void os_seg_touch(void *p, u16 n)
@@ -838,13 +852,11 @@ void os_seg_touch(void *p, u16 n)
 
 u32 os_mem_budget(void)
 {
-    union REGS r;
+    unsigned paras;
     u32 bytes;
 
-    r.h.ah = 0x48;
-    r.w.bx = 0xFFFF;            /* too much: fails and reports the most */
-    intdos(&r, &r);
-    bytes = (u32)r.w.bx << 4;
+    _dos_allocmem(0xFFFF, &paras);      /* fails and reports the most */
+    bytes = (u32)paras << 4;
     return bytes > MEM_RESERVE ? bytes - MEM_RESERVE : 0;
 }
 

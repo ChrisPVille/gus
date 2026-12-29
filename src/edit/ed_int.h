@@ -28,7 +28,7 @@ typedef struct EdRow {
     u8 flags;
     u8 left;                /* cell where the text starts */
     u8 cells;               /* cells of the text without blanks at its end */
-    u8 pad;
+    u8 plain;               /* seen to have no tabs: one cell a character */
 } EdRow;
 
 /* A line above the screen: its position and kind in one number. */
@@ -63,9 +63,12 @@ struct EdView {
     u32 cur, anchor;        /* the same: no selection */
     i16 cy, cx;             /* cursor cell in the view; cy < 0: not known or
                              * not visible */
+    i16 edit_x;             /* during an operation: cell where it changes the
+                             * text, -1 = not known */
     i16 goal;               /* column vertical movement aims at, -1 = cx */
     u16 top_line;           /* line of row 0 in its paragraph, or NO_LINE */
     u32 up[UPS];            /* lines above row 0, the nearest first */
+    u8 up_cells[UPS];       /* EdRow.cells of these */
     u8 nup;
     u32 lines;              /* paragraphs, to see when marks come or go */
     u8 stale;               /* rows are out of date but for row[0].pos */

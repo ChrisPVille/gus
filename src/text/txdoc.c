@@ -106,6 +106,41 @@ int tx_style_count(const TxDoc *d)
     return TXS_USER + (int)IMPL(d)->nuser;
 }
 
+/* Exchanges the styles a and b of all paragraphs. */
+static int swap_paras(TxStore *t, u16 a, u16 b)
+{
+    u32 pos, len = tx_len(t);
+    u16 id;
+    int rc = GE_OK;
+
+    for (pos = 0; pos < len && rc == GE_OK; pos++) {
+        pos = tx_para_end(t, pos);
+        id = (u16)(tx_attr(t, pos) & TXP_STYLE);
+        if (id == a || id == b)
+            rc = tx_set_pattr(t, pos, 1, TXP_STYLE, id == a ? b : a);
+    }
+    return rc;
+}
+
+int tx_style_renumber(TxDoc *d, int id, const char *name)
+{
+    DocImpl *m = IMPL(d);
+    char *s;
+    int now;
+
+    if (id < TXS_USER || id > tx_style_count(d))
+        return GE_RANGE;
+    now = tx_style_id(d, name, 1);
+    if (now < 0 || now == id)
+        return now < 0 ? now : GE_OK;
+    if (now < TXS_USER)
+        return GE_RANGE;
+    s = m->user[id - TXS_USER];
+    m->user[id - TXS_USER] = m->user[now - TXS_USER];
+    m->user[now - TXS_USER] = s;
+    return swap_paras(d->text, (u16)id, (u16)now);
+}
+
 /* ---- properties ----
  * A removed property stays in the list, marked `gone`, so that setting it
  * again (undo) puts it back in its old place in the file. */

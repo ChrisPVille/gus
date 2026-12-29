@@ -82,33 +82,62 @@ int ed_align(EdView *v, u16 pattr)
 typedef struct Para {
     u32 end;                /* its mark */
     u16 attr;
+    u16 w1, w2;             /* cells for text in the first line, the others */
+    u8 known;               /* the attributes of the next one are: */
+    u16 next;
 } Para;
 
-static void para_load(const EdView *v, Para *p, u32 pos)
+static void para_set(EdView *v, Para *p, u32 end, u16 attr)
 {
-    p->end = tx_para_end(v->t, pos);
-    p->attr = tx_attr(v->t, p->end);
+    p->end = end;
+    p->attr = attr;
+    p->known = 0;
+    p->w1 = (u16)(v->width - ed_text_left(v, attr, 1));
+    p->w2 = (u16)(v->width - ed_text_left(v, attr, 0));
+}
+
+static void para_load(EdView *v, Para *p, u32 pos)
+{
+    u32 end = tx_para_end(v->t, pos);
+
+    para_set(v, p, end, tx_attr(v->t, end));
 }
 
 /* End of the line that starts at pos. */
-static u32 wrap(EdView *v, const Para *p, u32 pos, u16 *cells)
+static u32 wrap(const EdView *v, const Para *p, u32 pos, u16 *cells)
 {
-    int l1 = ed_text_left(v, p->attr, 1), l2 = ed_text_left(v, p->attr, 0);
+    return tx_wrap_line(v->t, pos, p->w1, p->w2, cells);
+}
 
-    return tx_wrap_line(v->t, pos, (u16)(v->width - l1),
-                        (u16)(v->width - l2), cells);
+/* Sets cells and left of a line of text whose text has `room` cells. */
+static void set_cells(EdView *v, EdRow *r, u16 cells, int room)
+{
+    int left = v->width - room, align;
+
+    r->cells = (u8)cells;
+    r->plain = 0;
+    room -= (int)cells;
+    if (room > 0) {
+        align = ed_align(v, r->pattr);
+        if (align == TXP_ALIGN_CENTER)
+            left += room / 2;
+        else if (align == TXP_ALIGN_RIGHT)
+            left += room;
+    }
+    r->left = (u8)left;
 }
 
 /* Completes r, whose pos and kind are set and whose paragraph is p, and
- * sets pos, pattr and kind of the row after it. p follows. */
+ * sets pos, pattr and kind of the row after it. p follows, unless the next
+ * paragraph is known: looking for its end is left to who needs it. */
 static void build(EdView *v, Para *p, EdRow *r, EdRow *next)
 {
     u16 cells;
-    int left, room, first = r->flags & ER_START;
+    int first = r->flags & ER_START;
 
     r->num = 0;
     r->cells = 0;
-    r->left = 0;
+    r->left = r->plain = 0;
     r->pattr = p->attr;
     next->pos = r->pos;
     next->pattr = p->attr;
@@ -121,16 +150,7 @@ static void build(EdView *v, Para *p, EdRow *r, EdRow *next)
         return;
     }
     next->pos = wrap(v, p, r->pos, &cells);
-    left = ed_text_left(v, p->attr, first);
-    room = v->width - left - (int)cells;
-    r->cells = (u8)cells;
-    if (room > 0) {
-        if (ed_align(v, p->attr) == TXP_ALIGN_CENTER)
-            left += room / 2;
-        else if (ed_align(v, p->attr) == TXP_ALIGN_RIGHT)
-            left += room;
-    }
-    r->left = (u8)left;
+    set_cells(v, r, cells, first ? p->w1 : p->w2);
     r->flags = (u8)first;
     next->flags = 0;
     if (next->pos <= p->end)
@@ -140,9 +160,13 @@ static void build(EdView *v, Para *p, EdRow *r, EdRow *next)
         next->flags = ER_NONE;
         return;
     }
-    para_load(v, p, next->pos);
-    next->pattr = p->attr;
-    next->flags = p->attr & TXP_BREAK ? ER_BREAK : ER_START;
+    if (p->known) {
+        next->pattr = p->next;
+    } else {
+        para_load(v, p, next->pos);
+        next->pattr = p->attr;
+    }
+    next->flags = next->pattr & TXP_BREAK ? ER_BREAK : ER_START;
 }
 
 /* Builds the rows from y on, of which pos and kind are set. */
@@ -394,6 +418,7 @@ static void set_key(EdRow *r, u32 key)
 static int more_above(EdView *v)
 {
     u32 ring[UPS], key, stop, at, next;
+    u8 ring_cells[UPS];
     int n = 0, room = UPS - v->nup, k;
     Para p;
     u16 cells;
@@ -402,6 +427,7 @@ static int more_above(EdView *v)
     stop = key & UP_POS;
     if (key & UP_START) {
         if (tx_para_attr(v->t, stop) & TXP_BREAK) {
+            v->up_cells[v->nup] = 0;
             v->up[v->nup++] = stop | UP_BREAK;
             return 1;
         }
@@ -410,22 +436,25 @@ static int more_above(EdView *v)
         if (stop == 0)
             return 0;
         at = tx_para_start(v->t, stop - 1);
-        para_load(v, &p, at);
+        para_set(v, &p, stop - 1, tx_attr(v->t, stop - 1));
     } else {
         at = tx_para_start(v->t, stop);
-        para_load(v, &p, at);
+        para_load(v, &p, stop);
     }
     next = at;
     if (stop - at > FAR_BACK)
         at = tx_word_start(v->t, stop - NEAR_BACK);
     key = at == next ? UP_START : 0;
     for (; at < stop; at = next) {
-        ring[n++ % UPS] = at | key;
+        ring[n % UPS] = at | key;
         key = 0;
         next = wrap(v, &p, at, &cells);
+        ring_cells[n++ % UPS] = (u8)cells;
     }
-    for (k = 0; k < n && k < room; k++)
+    for (k = 0; k < n && k < room; k++) {
+        v->up_cells[v->nup] = ring_cells[(n - 1 - k) % UPS];
         v->up[v->nup++] = ring[(n - 1 - k) % UPS];
+    }
     return 1;
 }
 
@@ -562,6 +591,30 @@ static void number_from_below(EdView *v, int y)
     }
 }
 
+/* Makes the first n rows from the n nearest lines of v->up, which were
+ * wrapped when they were put there. Row n is there. */
+static void rows_from_above(EdView *v, int n)
+{
+    EdRow *r = v->row + n - 1;
+    int k, kind;
+
+    for (k = 0; k < n; k++, r--) {
+        set_key(r, v->up[k]);
+        r->num = 0;
+        r->left = r->cells = r->plain = 0;
+        r->pattr = r[1].pattr;
+        if (r->flags & ER_BREAK)
+            continue;
+        kind = r[1].flags & (ER_START | ER_BREAK);
+        if (kind)
+            r->pattr = tx_attr(v->t, r[1].pos - 1);
+        set_cells(v, r, v->up_cells[k], v->width -
+                  ed_text_left(v, r->pattr, r->flags & ER_START));
+        if (kind)
+            r->flags |= ER_END;
+    }
+}
+
 static int scroll_back(EdView *v, int n)
 {
     int h = v->h, y;
@@ -571,24 +624,14 @@ static int scroll_back(EdView *v, int n)
     if (n == 0)
         return 0;
     key = v->up[n - 1];
+    memmove(v->row + n, v->row, (u16)((h + 1 - n) * (int)sizeof(EdRow)));
+    rows_from_above(v, n);
     v->nup = (u8)(v->nup - n);
     memmove(v->up, v->up + n, v->nup * sizeof v->up[0]);
-    memmove(v->row + n, v->row, (u16)((h + 1 - n) * (int)sizeof(EdRow)));
-    set_key(v->row, key);
-    v->row[0].pattr = tx_para_attr(v->t, v->row[0].pos);
+    memmove(v->up_cells, v->up_cells + n, v->nup);
     if (n >= h) {
-        build_from(v, 0);
         renumber(v, 0);
     } else {
-        Para p;
-
-        /* The row after the new ones is there: keep what build() would
-         * overwrite. */
-        v->spare[0] = v->row[n];
-        para_load(v, &p, v->row[0].pos);
-        for (y = 0; y < n; y++)
-            build(v, &p, &v->row[y], &v->row[y + 1]);
-        v->row[n] = v->spare[0];
         for (y = n - 1; y >= 0; y--)
             if (is_numbered(v, &v->row[y]))
                 number_from_below(v, y);
@@ -722,6 +765,13 @@ static int contains(const EdView *v, u32 from, u32 to, u8 ch)
     return 0;
 }
 
+/* 1 if the row is known to have no tabs: painting has found none, and
+ * nothing but plain characters came since. */
+static int no_tabs(const EdView *v, const EdRow *r)
+{
+    return r->plain && v->ops == 0;
+}
+
 /* The line breaks stay where they are if the line keeps room for the
  * character: the next word did not fit before it was put in, and the first
  * word of this line did not fit on the line before. Only a blank within the
@@ -748,7 +798,7 @@ int ed_rows_insert(EdView *v, u32 pos, u8 ch)
         return 0;
     if (c < (int)r->cells) {
         if ((int)r->cells >= room ||
-            contains(v, pos + 1, r[1].pos + 1, '\t'))
+            (!no_tabs(v, r) && contains(v, pos + 1, r[1].pos + 1, '\t')))
             return 0;
         r->cells++;
     } else if (ch != ' ') {
@@ -787,7 +837,7 @@ int ed_rows_delete(EdView *v, u32 pos, u8 ch)
     if (!(r->flags & ER_END) || c >= (int)r->cells ||
         ed_align(v, r->pattr) != TXP_ALIGN_LEFT ||
         (!(r->flags & ER_START) && !contains(v, r->pos, pos, 0)) ||
-        contains(v, pos, r[1].pos - 1, '\t'))
+        (!no_tabs(v, r) && contains(v, pos, r[1].pos - 1, '\t')))
         return 0;
     if (c == (int)r->cells - 1 && c > 0 && tx_char(v->t, pos - 1) <= ' ')
         return 0;               /* the line may end further left */
@@ -836,18 +886,39 @@ static int first_changed(EdView *v, u32 from, int marks)
     return y;
 }
 
+/* Loads the paragraph of row s. If no mark has changed, its end was on the
+ * screen and the change does not go on behind it, the old rows know it, and
+ * the next one's attributes. */
+static void para_again(EdView *v, Para *p, const EdRow *old, int s,
+                       u32 old_to, i32 delta, int marks)
+{
+    int y = s;
+
+    if (!marks)
+        while (y < v->h && !(old[y].flags & ER_END))
+            y++;
+    if (marks || y >= v->h || (old[y + 1].flags & ER_NONE) ||
+        old[y + 1].pos <= old_to) {
+        para_load(v, p, v->row[s].pos);
+        return;
+    }
+    para_set(v, p, old[y + 1].pos - 1 + (u32)delta, old[s].pattr);
+    p->known = 1;
+    p->next = old[y + 1].pattr;
+}
+
 /* Wraps from row s, whose start is right, until the lines fit those of
  * `old` again. Returns the row reached and in *j the old row that has gone
  * there; h if there is none. */
 static int rewrap(EdView *v, const EdRow *old, int s, u32 to, u32 old_to,
-                  i32 delta, int *j)
+                  i32 delta, int marks, int *j)
 {
     EdRow *r = v->row;
     const EdRow *o = old + s, *end = old + v->h;
     Para p;
     int y;
 
-    para_load(v, &p, r[s].pos);
+    para_again(v, &p, old, s, old_to, delta, marks);
     if (r[s].flags & (ER_START | ER_BREAK)) {
         /* A break line at the top of the screen may have been scrolled
          * off; and it may have come or gone. */
@@ -871,6 +942,8 @@ static int rewrap(EdView *v, const EdRow *old, int s, u32 to, u32 old_to,
                 return y;
             }
         }
+        if (r[y].pos > p.end)
+            para_load(v, &p, r[y].pos);
         build(v, &p, &r[y], &r[y + 1]);
     }
     *j = v->h;
@@ -878,10 +951,11 @@ static int rewrap(EdView *v, const EdRow *old, int s, u32 to, u32 old_to,
 }
 
 /* Marks the rows s .. y-1 that were wrapped again, unless they are as
- * before. */
+ * before; of a line that starts as before only what follows the change. */
 static void inval_changed(EdView *v, int s, int y, u32 from)
 {
-    const EdRow *r, *old;
+    EdRow *r;
+    const EdRow *old;
 
     for (; s < y; s++) {
         r = &v->row[s];
@@ -889,7 +963,18 @@ static void inval_changed(EdView *v, int s, int y, u32 from)
         if (r->pos == old->pos && r->left == old->left &&
             r->flags == old->flags && r->pattr == old->pattr &&
             r[1].pos == old[1].pos && r[1].pos <= from) {
-            v->row[s].num = old->num;
+            r->num = old->num;
+            r->plain = old->plain;
+            continue;
+        }
+        if (v->edit_x >= (int)r->left && r->pos == old->pos &&
+            r->left == old->left && r->pattr == old->pattr &&
+            ((r->flags ^ old->flags) & ER_KIND) == 0 && r->pos <= from &&
+            from < old[1].pos && r[1].pos >= from) {
+            r->num = old->num;
+            /* Of several changes one may have brought a tab. */
+            r->plain = (u8)(v->ops <= 1 && old->plain);
+            inval_cells(v, s, v->edit_x, 0);
             continue;
         }
         ed_inval_rows(v, s, s + 1);
@@ -950,7 +1035,7 @@ void ed_rows_change(EdView *v, u32 from, u32 to, i32 delta, int marks)
         return;
     }
     memcpy(old, r, (u16)((h + 1) * (int)sizeof(EdRow)));
-    y = rewrap(v, old, s, to, old_to, delta, &j);
+    y = rewrap(v, old, s, to, old_to, delta, marks, &j);
     k = j - y;
     if (y < h) {
         for (i = y; i <= h && i + k <= h; i++) {

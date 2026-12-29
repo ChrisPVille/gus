@@ -99,11 +99,30 @@ static void add_mark(WrLine *e, u16 at, u16 len)
     e->n++;
 }
 
-/* Follows an operation. Marks stay on their words. */
-static void map_line(WrLine *e, const u8 *op, u16 n)
+/* An operation, and what it changes: from a, up to old in the text before
+ * it, which moves what follows by delta. */
+typedef struct Change {
+    const u8 *op;
+    u16 n;
+    u32 a, old;
+    i32 delta;
+} Change;
+
+/* tx_op_map(), which is needed only for positions within the change. */
+static u32 map_pos(const Change *c, u32 pos, int after)
 {
-    const u32 from = tx_op_map(op, n, e->from, 0);
-    const u32 end = tx_op_map(op, n, e->from + e->len, 0);
+    if (pos < c->a)
+        return pos;
+    if (pos > c->old)
+        return pos + (u32)c->delta;
+    return tx_op_map(c->op, c->n, pos, after);
+}
+
+/* Follows an operation. Marks stay on their words. */
+static void map_line(WrLine *e, const Change *c)
+{
+    const u32 from = map_pos(c, e->from, 0);
+    const u32 end = map_pos(c, e->from + e->len, 0);
     u32 a, b;
     u16 i, k = 0;
 
@@ -112,8 +131,8 @@ static void map_line(WrLine *e, const u8 *op, u16 n)
         return;
     }
     for (i = 0; i < e->n; i++) {
-        a = tx_op_map(op, n, e->from + e->at[i], 1);
-        b = tx_op_map(op, n, e->from + e->at[i] + e->wlen[i], 0);
+        a = map_pos(c, e->from + e->at[i], 1);
+        b = map_pos(c, e->from + e->at[i] + e->wlen[i], 0);
         if (a < b && a >= from && b <= end) {
             e->at[k] = (u8)(a - from);
             e->wlen[k] = (u8)(b - a);
@@ -130,29 +149,32 @@ static void map_line(WrLine *e, const u8 *op, u16 n)
 void wr_spell_op(WrWin *w, const u8 *op, u16 n)
 {
     WrLine *e;
-    u32 a, b, old;
-    const i32 delta = tx_op_delta(op, n);
+    Change c;
+    u32 b;
     u16 i;
 
-    if (dict != D_OPEN || !marks_on || !tx_op_extent(op, n, &a, &b))
+    if (dict != D_OPEN || !marks_on || !tx_op_extent(op, n, &c.a, &b))
         return;
-    old = b - (u32)delta;       /* where the change ended before it */
+    c.op = op;
+    c.n = n;
+    c.delta = tx_op_delta(op, n);
+    c.old = b - (u32)c.delta;
     for (i = 0, e = w->line; i < w->lines; i++, e++) {
-        if (e->len == 0 || e->from + e->len < a)
-            continue;
-        if (e->from > old) {
-            e->from += (u32)delta;
+        if (e->from > c.old) {
+            e->from += (u32)c.delta;
             continue;
         }
-        if (delta != 0)
-            map_line(e, op, n);
-        if (e->len != 0 && e->from <= b && e->from + e->len >= a) {
+        if (e->len == 0 || e->from + e->len < c.a)
+            continue;
+        if (c.delta != 0)
+            map_line(e, &c);
+        if (e->len != 0 && e->from <= b && e->from + e->len >= c.a) {
             e->next = 0;
             w->unchecked = 1;
         }
     }
     if (w->held)
-        w->held_pos = tx_op_map(op, n, w->held_pos, 0);
+        w->held_pos = map_pos(&c, w->held_pos, 0);
 }
 
 /* An entry for a line not known yet: a free one, else the one farthest
@@ -160,6 +182,7 @@ void wr_spell_op(WrWin *w, const u8 *op, u16 n)
 static WrLine *new_line(WrWin *w, u32 from, u8 len)
 {
     WrLine *e, *best = w->line, was;
+    const u32 to = from + len;
     u32 away = 0, dist, p;
     u16 i, k;
 
@@ -171,21 +194,25 @@ static WrLine *new_line(WrWin *w, u32 from, u8 len)
             away = 0xFFFFFFFFUL;
             continue;
         }
-        for (k = 0; k < e->n; k++) {
-            p = e->from + e->at[k];
-            if (p >= from && p + e->wlen[k] <= from + len)
-                add_mark(&was, (u16)(p - from), e->wlen[k]);
+        if (e->from >= to) {
+            dist = e->from - from;
+        } else if (e->from + e->len <= from) {
+            dist = from - e->from;
+        } else {
+            /* Another wrapping of the same text: of no more use. */
+            for (k = 0; k < e->n; k++) {
+                p = e->from + e->at[k];
+                if (p >= from && p + e->wlen[k] <= to)
+                    add_mark(&was, (u16)(p - from), e->wlen[k]);
+            }
+            e->len = 0;
+            dist = 0xFFFFFFFFUL;
         }
-        dist = e->from > from ? e->from - from : from - e->from;
         if (dist >= away) {
             away = dist;
             best = e;
         }
     }
-    /* Entries for other wrappings of the same text are of no more use. */
-    for (i = 0, e = w->line; i < w->lines; i++, e++)
-        if (e->from < from + len && from < e->from + e->len)
-            e->len = 0;
     was.len = len;
     was.next = 0;
     was.held = 0;

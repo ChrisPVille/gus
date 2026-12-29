@@ -13,6 +13,8 @@ typedef struct Line {
     TuiWin *w;
     int y;                      /* in the client area */
     int x;                      /* cell reached, from the left of the view */
+    int from, end;              /* cells that need painting */
+    u8 tabs;                    /* a tab was met */
     int col;                    /* the same in the line's text */
     int style;                  /* TUI_TA_* of the paragraph style */
     u8 upper, table;
@@ -46,7 +48,7 @@ static int look(u16 attr)
 /* Paints n cells of one attribute, as far as the view reaches. */
 static void put(Line *l, const u8 *s, int n, ScrAttr a)
 {
-    int room = l->v->cw - l->x;
+    int room = l->end - l->x;
 
     if (n > room)
         n = room;
@@ -57,7 +59,7 @@ static void put(Line *l, const u8 *s, int n, ScrAttr a)
 
 static void fill(Line *l, int n, u8 ch, ScrAttr a)
 {
-    int room = l->v->cw - l->x;
+    int room = l->end - l->x;
 
     if (n > room)
         n = room;
@@ -85,18 +87,20 @@ static void put_tab(Line *l, ScrAttr a, int flags)
     }
 }
 
-/* First of n characters that is not simply shown as it is, or the end. This
- * loop runs over every character painted. */
-static u8 *plain_end(u8 *p, int n)
+/* First character that is not simply shown as it is. There is one: a NUL
+ * at the end. This loop runs over every character painted. */
+static u8 *plain_end(u8 *p)
 {
-    u8 *end = p + n;
+    u8 c;
 
-    while (p < end && *p >= ' ' && *p != 127)
-        p++;
-    return p;
+    do
+        c = *p++;
+    while (c >= ' ' && c != 127);
+    return p - 1;
 }
 
-/* Paints characters that look alike. Changes buf. */
+/* Paints characters that look alike. Changes buf, which has room for one
+ * more. */
 static void put_text(Line *l, u8 *buf, int n, int flags)
 {
     ScrAttr a = tui_text_attr(flags);
@@ -106,8 +110,9 @@ static void put_text(Line *l, u8 *buf, int n, int flags)
     if (l->upper)
         for (i = 0; i < n; i++)
             buf[i] = (u8)gus_toupper(buf[i]);
+    *end = 0;
     while (p < end) {
-        p = plain_end(p, (int)(end - p));
+        p = plain_end(p);
         if (p < end && *p != '\t') {
             *p++ = '?';
             continue;
@@ -115,6 +120,7 @@ static void put_text(Line *l, u8 *buf, int n, int flags)
         put(l, buf, (int)(p - buf), a);
         l->col += (int)(p - buf);
         if (p < end) {
+            l->tabs = 1;
             put_tab(l, a, flags);
             p++;
         }
@@ -195,17 +201,25 @@ static void paint_left(Line *l, const EdRow *r, const GssScreen *s)
     fill(l, r->left - l->x, ' ', a);
 }
 
-static void paint_text(Line *l, const EdRow *r)
+/* Paints the text of a row. Of one without tabs what is left of the cells
+ * to be painted is passed over. */
+static void paint_text(Line *l, EdRow *r)
 {
     EdView *v = l->v;
-    u8 buf[PIECE];
+    u8 buf[PIECE + 1];
     u32 pos = r->pos, end = r[1].pos, to;
     u16 attr, n;
     int flags;
 
     if (r->flags & ER_END)
         end--;
-    while (pos < end && l->x < v->cw) {
+    if (r->plain && l->from > l->x) {
+        l->col = GUS_MIN(l->from - l->x, (int)r->cells);
+        l->x += l->col;
+        pos += (u32)l->col;
+    }
+    l->tabs = 0;
+    while (pos < end && l->x < l->end) {
         flags = 0;
         to = same_state(l, pos, end, &flags);
         n = tx_run(v->t, pos, buf, (u16)GUS_MIN(to - pos, PIECE), &attr);
@@ -217,6 +231,10 @@ static void paint_text(Line *l, const EdRow *r)
             flags |= look(attr);
         put_text(l, buf, (int)n, flags);
     }
+    if (l->tabs)
+        r->plain = 0;
+    else if (pos >= end && (r->plain || l->from <= (int)r->left))
+        r->plain = 1;
     if (r->flags & ER_END) {
         flags = end >= l->s0 && end < l->s1 ? TUI_TA_SEL : 0;
         if (v->show_marks)
@@ -237,7 +255,7 @@ static void paint_break(Line *l)
     fill(l, l->v->cw - l->x, SG_HLINE, a);
 }
 
-static void paint_row(Line *l, const EdRow *r)
+static void paint_row(Line *l, EdRow *r)
 {
     EdView *v = l->v;
     const GssScreen *s;
@@ -267,7 +285,7 @@ static void paint_row(Line *l, const EdRow *r)
 void ed_paint(EdView *v)
 {
     Line l;
-    int y, y1;
+    int y, y1, x, x1;
 
     if (v->w == NULL || v->row == NULL)
         return;
@@ -278,6 +296,9 @@ void ed_paint(EdView *v)
     l.v = v;
     l.w = v->w;
     (void)ed_get_selection(v, &l.s0, &l.s1);
+    tw_dirty_cols(v->w, &x, &x1);
+    l.from = GUS_MAX(x - v->x, 0);
+    l.end = GUS_MIN(x1 - v->x, v->cw);
     tw_dirty_rows(v->w, &y, &y1);
     y = GUS_MAX(y - v->y, 0);
     y1 = GUS_MIN(y1 - v->y, v->h);

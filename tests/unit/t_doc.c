@@ -589,9 +589,18 @@ static void test_tick(void)
 
     make_doc("k.ty", "");
     d = open_ok("k.ty", 0, NULL);
-    CHECK_EQ(doc_flush(d), GE_OK);
+    /* Opening leaves two things for the first pauses. */
+    CHECK_EQ(fsize(side("k.ty", 'j')), -1);
     doc_tick(d, t);
-    size = fsize(side("k.ty", 'j'));
+    CHECK(d->lock_new && d->later);
+    doc_tick(d, t += 500);
+    CHECK(!d->lock_new && d->later);
+    doc_tick(d, t += 250);
+    CHECK(!d->later);
+    doc_tick(d, t += 250);
+    doc_tick(d, t += 500);
+    size = (long)d->j.size;
+    CHECK(size > 0);
     before = journal_bytes(d);
     syncs = jr_syncs;
     doc_tick(d, t += 10000);                    /* nothing to do */

@@ -288,6 +288,7 @@ typedef struct Pane {
     u8 state;                   /* what cmd_state says of edit.* */
     char line[80];              /* row 0 can be typed into */
     u8 len;
+    int x0, x1;                 /* columns to be painted the last time */
 } Pane;
 
 static void pane_paint(TuiWin *w)
@@ -297,6 +298,7 @@ static void pane_paint(TuiWin *w)
     ScrAttr a = tui_attr(TR_TEXT);
 
     p->paints++;
+    tw_dirty_cols(w, &p->x0, &p->x1);
     for (tw_dirty_rows(w, &y, &y1); y < y1; y++) {
         p->rows++;
         if (y == 0 && p->len) {

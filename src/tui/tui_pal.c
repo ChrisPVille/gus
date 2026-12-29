@@ -14,6 +14,7 @@
 
 #define PAL_TEXT 121            /* with the NUL: max= in the resource */
 #define SLICE 100               /* commands: about 20 ms at 8 MHz */
+#define COL_NAME 32             /* where the name starts in a row */
 #define COL_KEY 55              /* where the key starts in a row */
 
 typedef struct Pal {
@@ -92,12 +93,22 @@ static void filter(Pal *p)
 static void pal_row(void *ctx, u16 row, char *buf, u16 size)
 {
     const Pal *p = (const Pal *)ctx;
-    u16 cmd = p->list[row], n;
+    u16 cmd = p->list[row], n, k;
 
-    gus_fmt(buf, size, "%-31s %s", tui_cmd_title(cmd), tui_cmd_name(cmd));
-    n = (u16)strlen(buf);
-    while (n < COL_KEY - 1 && n < size - 2)
-        buf[n++] = ' ';
+    /* Not with gus_fmt(): this is most of the work of opening the palette. */
+    n = gus_strlcpy(buf, tui_cmd_title(cmd), (u16)(size - 2));
+    n = (u16)GUS_MIN(n, size - 3);
+    if (n < COL_NAME - 1) {
+        memset(buf + n, ' ', (u16)(COL_NAME - 1 - n));
+        n = COL_NAME - 1;
+    }
+    buf[n++] = ' ';
+    k = gus_strlcpy(buf + n, tui_cmd_name(cmd), (u16)(size - 1 - n));
+    n = (u16)(n + GUS_MIN(k, size - 2 - n));
+    if (n < COL_KEY - 1) {
+        memset(buf + n, ' ', (u16)(COL_KEY - 1 - n));
+        n = COL_KEY - 1;
+    }
     buf[n++] = ' ';
     tui_key_label(cmd, p->context, buf + n, (u16)(size - n));
 }

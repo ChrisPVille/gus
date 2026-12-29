@@ -1,0 +1,2 @@
+# The hot list of the overlay test: see mk/ovl.hot.
+ovlb: hot_b sum

@@ -54,6 +54,19 @@ int mem_resize(MemH h, u16 size);
 void *mem_lock(MemH h);
 void mem_unlock(MemH h);
 
+/* The same without the calls, which are most of the cost on the 68010. The
+ * build host keeps the functions, which check their use, and so does DOS,
+ * where code space is short. h is evaluated twice. mem_slots_ is for these
+ * macros only: the address of a block's contents is in its handle's slot, and
+ * the lock count in the 16 bits before the contents (gusmem.c). */
+#if !defined(GUS_HOST) && UINT_MAX > 0xFFFFU
+extern u8 *mem_slots_;
+#define MEM_AT_(h) (*(u8 **)(void *)(mem_slots_ + (i16)(h)))
+#define mem_lock(h) \
+    (++((u16 *)(void *)MEM_AT_(h))[-1], (void *)MEM_AT_(h))
+#define mem_unlock(h) ((void)--((u16 *)(void *)MEM_AT_(h))[-1])
+#endif
+
 /* Small fixed objects (window structures, list nodes) come from the same
  * budget but are never moved: a pointer allocator on top of the segments.
  * mem_palloc returns NULL when out of memory; size <= MEM_BLOCK_MAX. */

@@ -65,6 +65,52 @@ static void test_crc(void)
     CHECK(gus_crc32(0, s, 0) == 0);
 }
 
+/* The definition of the word sum, a byte at a time. */
+static void plain_sum(const u8 *p, u16 n, u32 *a, u32 *b)
+{
+    u32 w;
+    u16 i, k;
+
+    *a = *b = 0;
+    for (i = 0; i < n; i = (u16)(i + 4)) {
+        for (w = 0, k = i; k < i + 4U; k++)
+            w = w << 8 | (k < n ? p[k] : 0);
+        *a += w;
+        *b += *a;
+    }
+}
+
+static void test_sum(void)
+{
+    static union {
+        u32 align;
+        u8 b[300];
+    } d;
+    GusSum s;
+    u32 a, b;
+    u16 i, n, cut, off;
+
+    for (i = 0; i < sizeof d.b; i++)
+        d.b[i] = (u8)(255 - i * 11);
+    gus_sum_begin(&s);
+    gus_sum_add(&s, (const u8 *)"\1\2\3\4\5", 5);
+    gus_sum_end(&s);
+    CHECK(s.a == 0x06020304UL && s.b == 0x07040608UL);
+    for (n = 0; n < 280; n = (u16)(n + 23)) {
+        for (off = 0; off < 4; off++) {
+            plain_sum(d.b + off, n, &a, &b);
+            /* In two pieces, wherever the cut is. */
+            for (cut = 0; cut <= n; cut = (u16)(cut + 7)) {
+                gus_sum_begin(&s);
+                gus_sum_add(&s, d.b + off, cut);
+                gus_sum_add(&s, d.b + off + cut, (u16)(n - cut));
+                gus_sum_end(&s);
+                CHECK(s.a == a && s.b == b);
+            }
+        }
+    }
+}
+
 static void test_ctype(void)
 {
     int c, alpha = 0, digit = 0, space = 0, punct = 0, xdigit = 0;
@@ -360,6 +406,7 @@ int main(void)
     GT_RUN(test_fixed);
     GT_RUN(test_varint);
     GT_RUN(test_crc);
+    GT_RUN(test_sum);
     GT_RUN(test_ctype);
     GT_RUN(test_strings);
     GT_RUN(test_numbers);

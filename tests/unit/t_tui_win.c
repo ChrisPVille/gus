@@ -120,6 +120,13 @@ static void test_damage(void)
     tui_win_invalidate(b, 0, 4, 0, 1);
     tui_update();
     CHECK(panes[1].paints == 2 && panes[1].rows == 3);
+    /* The painter is told the columns, too. */
+    tui_win_invalidate(b, 5, 3, 2, 1);
+    tui_update();
+    CHECK(panes[1].x0 == 5 && panes[1].x1 == 7);
+    tui_win_invalidate(b, 0, 3, 0, 1);
+    tui_update();
+    CHECK(panes[1].x0 == 0 && panes[1].x1 == tui_win_width(b));
 
     /* The lower window does not touch the upper one, nor the frame. */
     tui_win_invalidate(b, 0, 0, 0, 0);
@@ -152,6 +159,8 @@ static void test_damage(void)
     /* The drawing calls do nothing outside paint(). */
     tw_puts(a, 0, 0, "outside", 0);
     tw_dirty_rows(a, &x, &y);
+    CHECK(x == 0 && y == 0);
+    tw_dirty_cols(a, &x, &y);
     CHECK(x == 0 && y == 0);
     CHECK(tk_consistent());
     tk_close();

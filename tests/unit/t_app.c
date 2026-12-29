@@ -190,6 +190,19 @@ static void test_recent(void)
     CHECK_EQ(app_recent_count(), APP_RECENT_MAX);
     os_path_abs(abs, sizeof abs, "f9.txt");
     CHECK_STR(app_recent(0), abs);
+    /* Another session adds one before ours is written. */
+    app_recent_add("mine1.txt");
+    app_recent_add("mine2.txt");
+    app_recent_add("mine1.txt");
+    write_file(config("recent"), "/x/theirs\n/x/older\n");
+    app_recent_flush();
+    CHECK_EQ(app_recent_count(), 4);
+    app_reset();
+    CHECK_EQ(app_recent_count(), 4);
+    CHECK_STR(os_path_base(app_recent(0)), "mine1.txt");
+    CHECK_STR(os_path_base(app_recent(1)), "mine2.txt");
+    CHECK_STR(app_recent(2), "/x/theirs");
+    CHECK_STR(app_recent(3), "/x/older");
     app_reset();
 }
 

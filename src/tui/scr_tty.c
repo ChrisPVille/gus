@@ -153,7 +153,7 @@ static void outs(const char *s)
         out((u8)*s++);
 }
 
-static void out_num(int v)
+static void out_num(u16 v)
 {
     if (v >= 100)
         out((u8)('0' + v / 100));
@@ -168,7 +168,7 @@ static void out_csi(int n, u8 final)
     out(ESC);
     out('[');
     if (n != 1)
-        out_num(n);
+        out_num((u16)n);
     out(final);
 }
 
@@ -245,10 +245,10 @@ static void move_to(int x, int y)
         out(ESC);
         out('[');
         if (y)
-            out_num(y + 1);
+            out_num((u16)(y + 1));
         if (x) {
             out(';');
-            out_num(x + 1);
+            out_num((u16)(x + 1));
         }
         out('H');
     }
@@ -307,21 +307,40 @@ static int build_sgr(u8 *b, int reset, u8 flags, u8 color)
     return len;
 }
 
+/* Sequences built lately. A screen alternates between few renditions. */
+#define SGRS 4
+static struct Sgr {
+    u8 from_flags, from_color, flags, color;
+    u8 len;                     /* 0: not used */
+    u8 seq[27];
+} sgrs[SGRS];
+
 static void set_rendition(u8 flags, u8 color)
 {
-    u8 a[32], b[32];
-    u8 *s = a;
+    u8 b[32];
+    struct Sgr *g;
+    const u8 *s;
     int n, m;
 
     if (flags == cur_flags && color == cur_color)
         return;
-    n = build_sgr(a, 1, flags, color);
-    m = build_sgr(b, 0, flags, color);
-    if (m > 0 && m < n) {
-        s = b;
-        n = m;
+    g = &sgrs[(flags ^ (cur_flags >> 1) ^ color) & (SGRS - 1)];
+    if (g->len == 0 || g->flags != flags || g->from_flags != cur_flags ||
+        g->color != color || g->from_color != cur_color) {
+        n = build_sgr(b, 1, flags, color);
+        memcpy(g->seq, b, (u16)n);
+        m = build_sgr(b, 0, flags, color);
+        if (m > 0 && m < n) {
+            memcpy(g->seq, b, (u16)m);
+            n = m;
+        }
+        g->len = (u8)n;
+        g->from_flags = cur_flags;
+        g->from_color = cur_color;
+        g->flags = flags;
+        g->color = color;
     }
-    for (; n > 0; n--)
+    for (s = g->seq, n = g->len; n > 0; n--)
         out(*s++);
     cur_flags = flags;
     cur_color = color;
@@ -400,21 +419,23 @@ static int put_plain(const ScrCell *c, int n)
 {
     const u8 *p = &c->ch;
     u8 *o = outb + outn;
-    u16 attr = (u16)(tc.colors ? offsetof(ScrCell, color)
-                               : offsetof(ScrCell, mono));
-    u8 raw = (u8)cur_raw, span = (u8)((graphics ? '_' : 127) - 32);
-    int left;
+    const int attr = tc.colors ? (int)offsetof(ScrCell, color)
+                               : (int)offsetof(ScrCell, mono);
+    const u8 raw = (u8)cur_raw, top = (u8)(graphics ? '_' : 127);
+    u8 ch;
+    u16 left;
 
     if (cur_raw > 0xFF)
         return 0;
     n = GUS_MIN(n, (int)(sizeof outb - outn));
-    for (left = n; left > 0; left--) {
-        if ((u8)(*p - 32) >= span || p[attr] != raw)
+    for (left = (u16)n; left != 0; left--) {
+        ch = *p;
+        if (ch < ' ' || ch >= top || p[attr] != raw)
             break;
-        *o++ = *p;
+        *o++ = ch;
         p += sizeof(ScrCell);
     }
-    n -= left;
+    n -= (int)left;
     outn = (u16)(outn + n);
     return n;
 }
@@ -495,9 +516,9 @@ static void tty_scroll(int top, int bot, int n, ScrAttr fill)
         out(ESC);
         out('[');
         if (top > 0)
-            out_num(top + 1);
+            out_num((u16)(top + 1));
         out(';');
-        out_num(bot + 1);
+        out_num((u16)(bot + 1));
         out('r');
         cx = cy = 0;            /* setting the margins homes the cursor */
     }
@@ -559,6 +580,7 @@ static void tty_bell(void)
 static ScrKeyDec dec;
 static u8 inb[64];
 static u16 inpos, inlen;
+static u8 fresh;                /* bytes arrived since in_time was set */
 static u32 in_time;             /* when the last bytes arrived */
 
 /* Fills the empty input buffer. Returns the count, 0 on timeout, < 0 if
@@ -575,8 +597,7 @@ static int fill_input(u16 timeout_ms)
         r = (i16)(timeout_ms == 0xFFFF ? GE_EOF : 0);
     inpos = 0;
     inlen = (u16)GUS_MAX(r, 0);
-    if (r > 0)
-        in_time = os_ticks();
+    fresh |= (u8)(r > 0);
     return r;
 }
 
@@ -587,8 +608,9 @@ static u8 clamp_size(int v)
 
 static int tty_read(ScrEvent *ev, u16 timeout_ms)
 {
-    u32 start = os_ticks(), t;
+    u32 start = 0, t;
     u16 wait, used;
+    int timed = 0;              /* start is set */
     int r, w, h, esc;
 
     for (;;) {
@@ -603,16 +625,28 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
         r = scr_keydec_feed(&dec, inb + inpos, (u16)(inlen - inpos), &used,
                             ev);
         inpos = (u16)(inpos + used);
-        if (r)
+        if (r) {
+            scr_more = (u8)(inpos < inlen);
             return 1;
+        }
+        scr_more = 0;
 
+        /* The clock is read only where it matters: that takes as long as
+         * painting some fifty cells. */
         wait = timeout_ms;
-        if (timeout_ms != 0xFFFF) {
-            t = os_ticks() - start;
+        if (timeout_ms != 0xFFFF && timeout_ms != 0) {
+            t = os_ticks();
+            if (!timed)
+                start = t;
+            timed = 1;
+            t -= start;
             wait = (u16)(t >= timeout_ms ? 0 : timeout_ms - t);
         }
         esc = dec.len > 0;      /* an unfinished sequence */
         if (esc) {
+            if (fresh)
+                in_time = os_ticks();
+            fresh = 0;
             t = os_ticks() - in_time;
             t = t >= SCR_ESC_MS ? 0 : SCR_ESC_MS - t;
             if (t <= wait)
@@ -628,7 +662,8 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
         if (esc && os_ticks() - in_time >= SCR_ESC_MS) {
             if (scr_keydec_timeout(&dec, ev))
                 return 1;
-        } else if (timeout_ms != 0xFFFF && os_ticks() - start >= timeout_ms) {
+        } else if (timeout_ms == 0 || (timeout_ms != 0xFFFF &&
+                                       os_ticks() - start >= timeout_ms)) {
             return 0;
         }
     }
@@ -667,6 +702,7 @@ static int tty_open(ScrCaps *caps)
         tc.baud = os_tty_baud();
     }
     *caps = tc;
+    memset(sgrs, 0, sizeof sgrs);
     linear = (u8)(!tc.line_draw && !tc.scroll_region);
     scr_see = (u8)(tc.colors ? SCR_SEE_COLOR : SCR_SEE_MONO);
     scr_insdel = tc.ins_del_char ? tty_insdel : NULL;

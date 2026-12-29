@@ -2,16 +2,9 @@
 
 Tracked here until they are fixed or become a risk-register entry.
 
-- gusmem: a lock/unlock pair costs about 290 cycles on the 68010, of which
-  about 170 are the two calls. The 150-cycle target needs macros in gusmem.h
-  (for builds without GUS_HOST) that read the slot table directly.
-- guscore: `gus_crc32` takes 134 cycles a byte on the 68010 (1.8 s for
-  100 KB), more than half of the time of a save and of an open. Unroll it or
-  write it in assembler for the 68010.
-- gusdoc: a recovery snapshot blocks as long as a save: about 3.5 s for
-  100 KB, not the "well under a second" that was planned, and a key pressed
-  meanwhile waits. Options: a faster CRC, writing in slices (needs a DocType
-  that can save in parts), or a longer pause for big documents.
+- gusdoc: a recovery snapshot blocks for about 2 s for 100 KB (7.7 M cycles
+  of formatting, 7-8 M of writing in NetBSD), and a key pressed meanwhile
+  waits. Writing it in slices needs a DocType that can save in parts.
 - gusdoc: `doc_tick` should be called about four times a second: ages count
   in ticks, and a tick with nothing to do costs 0.1 ms. The comments in
   gusdoc.h ("forced to disk every second", "about once a second") and the
@@ -34,16 +27,13 @@ Tracked here until they are fixed or become a risk-register entry.
   0.7 s slower. gusdoc's is aligned now; check the others.
 - os_dos.c: CGA snow path, mouse, MDA detection, critical-error handler
   are untested by automation.
-- Performance pass on open/save once the `.gw` loader exists: CRC-32 costs
-  134 cycles/byte on the 68010 (100 KB: 1.7 s). Replace the file checksum
-  in the journal (SNAPSHOT, RECOVER) and gusio's running check with a
-  Fletcher-style sum (~20 cycles/byte), and make `mem_lock`/`mem_unlock`
-  macros in release builds (two empty calls cost ~175 cycles). Targets:
-  open 100 KB in 1 s, recovery snapshot well under 1 s.
-- `.gw` load of 100 KB: 8.9 M cycles with a 4 KB buffer (goal 8 M; 6.9 M
-  beyond reading, budget 4 M). Save: 27 M cycles, of which 15.6 M is the
-  file write itself in NetBSD. Use 4-8 KB file buffers everywhere; profile
-  the builder.
+- `.gw` load of 100 KB with an 8 KB buffer: 7-8.4 M cycles (goal 8 M), of it
+  1.5 M reading, 2 M scanning, 1.5 M copying. Only parsing the rest of a long
+  document after its first screen would make opening much quicker.
+- `rename` over a 100 KB file costs 3.4 M cycles in NetBSD and an 8 KB `write`
+  to a new file 0.6 M (0.45 M to an existing one): work for the port.
+- gusdoc: `doc_type_names` would better be two more members of DocType, once
+  src/edit/eddoc.c can be changed with it. Only Write calls it.
 - Regex search of 250 KB takes 25-47 M cycles: always run it in slices with
   progress.
 - t_tui_loop (test_meta) is flaky on DOS under host load (Esc timeout
@@ -60,13 +50,11 @@ Tracked here until they are fixed or become a risk-register entry.
   1.4-1.9 s: show a busy mark. US spelling only. smoke.py does not stage
   english.gsd. res/dict/COPYRIGHT must ship with english.gsd.
 - G1 passed functionally (make gate-g1). Budgets still missed on the
-  CMMC-68: open 100 KB 32.6 M cycles (8 M; doc_open 27 M), File menu
+  CMMC-68: open 100 KB 13.3 M cycles (8 M; doc_open about 10 M), File menu
   2.0-2.9 M (1.2 M), typing in the first of 4 full lines 232 K (200 K).
 - GUS.EXE with Write: 422 KB, needs 416 KB to load (budget 220 KB
   resident + 64 KB overlays): overlays needed.
 - Print copies the document first (4 s per 100 KB): block-level clone in
-  the text core. app_recent_add costs 4.6 M cycles of every open: to idle.
+  the text core.
 - wrwin.c includes gss_int.h: add a style enumeration to gusstyle.h.
-- Unverified: a style name first used since the last save may not be
-  journaled (crash recovery could lose it). Write a test.
 - About 7% of page-break slices exceed 20 ms (worst 2.2 M cycles).

@@ -13,16 +13,22 @@ static char msg[100];
 static u8 msg_left;             /* ticks until msg goes, 0 = none */
 static const char *over;
 
-/* Marks columns x to the right end for painting. */
-static void damage(int x)
+/* Marks columns x0 .. x1-1 for painting. */
+static void damage_cols(int x0, int x1)
 {
     ScrRect r;
 
-    r.x0 = (i16)GUS_MAX(x, 0);
-    r.x1 = (i16)scr_cols();
+    r.x0 = (i16)GUS_MAX(x0, 0);
+    r.x1 = (i16)x1;
     r.y1 = (i16)scr_rows();
     r.y0 = (i16)(r.y1 - 1);
     tui_damage_win(NULL, &r);
+}
+
+/* Marks columns x to the right end. */
+static void damage(int x)
+{
+    damage_cols(x, scr_cols());
 }
 
 void tui_status_hint(const char *text)
@@ -35,12 +41,22 @@ void tui_status_hint(const char *text)
 
 void tui_status_info(const char *text)
 {
-    int old = (int)strlen(info), len;
+    int old = (int)strlen(info), len, a, b, x;
 
     if (strncmp(info, text, sizeof info - 1) == 0)
         return;
+    len = GUS_MIN((int)strlen(text), (int)sizeof info - 1);
+    if (len == old) {           /* a number changed: only what differs */
+        for (a = 0; info[a] == text[a]; a++)
+            ;
+        for (b = len; info[b - 1] == text[b - 1]; b--)
+            ;
+        memcpy(info, text, (u16)len);
+        x = GUS_MAX(scr_cols() - 2 - len, 0) + 1;
+        damage_cols(x + a, GUS_MAX(x + b, 1));
+        return;
+    }
     gus_strlcpy(info, text, sizeof info);
-    len = (int)strlen(info);
     /* One column of space on either side; more if the hint reappears. */
     damage(scr_cols() - 2 - (len < old ? scr_cols() : len));
 }

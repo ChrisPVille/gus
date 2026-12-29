@@ -80,7 +80,9 @@ void app_apply_look(void);
 void app_reset(void);
 
 void app_settings_free(void);
-void app_recent_free(void);
+void app_recent_free(void);         /* flushes first */
+/* Writes what app_recent_add has noted to the file: idle work. */
+void app_recent_flush(void);
 void app_modules_reset(void);
 
 #endif

@@ -235,6 +235,11 @@ const char *tx_style_name(const TxDoc *d, int id);    /* NULL if no such id */
  * GE_NOTFOUND / GE_TOOBIG. Names are case-sensitive, [a-z0-9_-]+. */
 int tx_style_id(TxDoc *d, const char *name, int add);
 int tx_style_count(const TxDoc *d);
+/* Gives an added style the number `id` (TXS_USER .. tx_style_count()),
+ * adding it if it is new. The style that had the number gets another one, and
+ * the paragraphs of both follow. For journal recovery: operations hold the
+ * numbers of the session that made them. */
+int tx_style_renumber(TxDoc *d, int id, const char *name);
 
 /* Properties: the "%key value" header lines, in file order. Keys are
  * [a-z0-9_-]+ up to 15 characters; values up to 255 bytes. Known keys:

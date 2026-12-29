@@ -13,11 +13,13 @@
 
 #define MARKS 12
 
+/* An MK_SHADOW mark asks only for the shadows in it: what is below them is up
+ * to date. */
 enum { MK_ALL, MK_WIN, MK_BACK, MK_SHADOW };
 
 typedef struct Mark {
     ScrRect r;
-    TuiWin *w;                  /* MK_WIN and MK_SHADOW */
+    TuiWin *w;                  /* MK_WIN */
     u8 kind;
 } Mark;
 
@@ -143,6 +145,15 @@ void tui_damage_win(TuiWin *w, const ScrRect *r)
     } else if (tui_rect_cut(&s, &w->vis, r)) {
         add(MK_WIN, w, &s);
     }
+}
+
+void tui_damage_shade(const ScrRect *r)
+{
+    ScrRect s;
+
+    screen_rect(&s);
+    if (tui_rect_cut(&s, &s, r))
+        add(MK_SHADOW, NULL, &s);
 }
 
 void tui_damage_drop(TuiWin *w)
@@ -489,7 +500,8 @@ void tui_update(void)
         m = marks[--nmarks];
         job = m.kind;
         job_win = m.w;
-        visit(tui_wins, m.r);
+        if (job != MK_SHADOW)
+            visit(tui_wins, m.r);
         paint_shadows(&m.r);
     }
     scr_clip(NULL);
@@ -533,7 +545,9 @@ static int owns_rows(const TuiWin *w, const ScrRect *band)
 
 /* CONTRACT NOTE: "as wide as the screen" is taken as the outer width. The
  * borders at both ends are the same in every row, so they may scroll along;
- * only the scroll bar is drawn again. */
+ * only the scroll bar is drawn again. When more than half of the band goes,
+ * repainting all of it costs less; but it sends more, which a serial line
+ * would make up for. */
 void tui_win_scroll(TuiWin *w, int y0, int y1, int n)
 {
     ScrRect band;
@@ -547,7 +561,8 @@ void tui_win_scroll(TuiWin *w, int y0, int y1, int n)
     band.x1 = (i16)scr_cols();
     band.y0 = (i16)(w->client.y0 + y0);
     band.y1 = (i16)(w->client.y0 + y1);
-    if (k >= y1 - y0 || !owns_rows(w, &band)) {
+    if ((scr_caps()->baud == 0 && 2 * k > y1 - y0) || k >= y1 - y0 ||
+        !owns_rows(w, &band)) {
         tui_win_invalidate(w, 0, y0, 0, y1 - y0);
         return;
     }
@@ -591,6 +606,15 @@ void tw_recolor(TuiWin *w, int x, int y, int cw, int ch, ScrAttr a)
 {
     if (w == painting)
         scr_recolor(w->client.x0 + x, w->client.y0 + y, cw, ch, a);
+}
+
+void tw_dirty_cols(TuiWin *w, int *x0, int *x1)
+{
+    *x0 = *x1 = 0;
+    if (w == painting) {
+        *x0 = paint_clip.x0 - w->client.x0;
+        *x1 = paint_clip.x1 - w->client.x0;
+    }
 }
 
 void tw_dirty_rows(TuiWin *w, int *y0, int *y1)

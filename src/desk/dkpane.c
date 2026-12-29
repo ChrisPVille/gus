@@ -17,6 +17,7 @@
 #define E_EXT 12
 #define E_NAME 13
 #define FIRST_CAP 2048
+#define NEAR_SECS (7 * 86400UL)
 #define FIRST_MS 100            /* read before anything is shown */
 
 /* gus_tolower as a table: ordering 1,000 names compares 100,000 letters. */
@@ -63,6 +64,7 @@ static void clear(DkPane *p)
     p->used = p->count = p->ntag = 0;
     p->cur = p->top = 0;
     p->more = p->anchored = 0;
+    p->low = 0;
     p->want[0] = p->goal[0] = 0;
 }
 
@@ -115,6 +117,29 @@ static void set_flags(DkPane *p, u16 i, u8 clear_bits, u8 set_bits)
     mem_unlock(p->ents);
 }
 
+/* os_tz_offset(), which takes as long as painting a line. Two changes of
+ * the clocks are never within a week, so between two times that near to each
+ * other with the same offset it is the same, too. */
+static i32 tz_offset(u32 t)
+{
+    static u32 lo = 1, hi;      /* the offset is known from lo to hi */
+    static i32 off;
+    i32 o;
+
+    if (t >= lo && t <= hi)
+        return off;
+    o = os_tz_offset(t);
+    if (lo <= hi && o == off && t < lo && lo - t < NEAR_SECS) {
+        lo = t;
+    } else if (lo <= hi && o == off && t > hi && t - hi < NEAR_SECS) {
+        hi = t;
+    } else {
+        lo = hi = t;
+        off = o;
+    }
+    return o;
+}
+
 /* The time zone makes this slow, so it is worked out once for an entry, when
  * it is shown first, and kept as DOS does: year - 1980, month, day in 7, 4
  * and 5 bits. */
@@ -127,7 +152,7 @@ void dk_pane_date(DkPane *p, u16 i, GusDate *d)
     v = gus_get16(b + E_DATE);
     mem_unlock(p->ents);
     if (v == 0) {
-        gus_date_from_time(t + (u32)os_tz_offset(t), d);
+        gus_date_from_time(t + (u32)tz_offset(t), d);
         v = (u16)(GUS_MAX(d->year - 1980, 0) << 9 | d->month << 5 | d->day);
         b = (u8 *)mem_lock(p->ents) + at;
         gus_put16(b + E_DATE, v);
@@ -274,8 +299,10 @@ static void insert(DkPane *p, const DkEnt *e)
     p->used = (u16)(p->used + n);
     p->count++;
     p->hi++;
+    p->low = GUS_MIN(p->low, lo);
     if (p->want[0] && (os_names_83() ? gus_stricmp(p->want, e->name)
                                      : strcmp(p->want, e->name)) == 0) {
+        p->low = GUS_MIN(p->low, p->cur);
         p->cur = lo;
         p->want[0] = 0;
         p->anchored = 1;
@@ -366,6 +393,33 @@ static int list(DkPane *p, const char *dir, const char *want, u16 instead)
 int dk_pane_list(DkPane *p, const char *dir, const char *want)
 {
     return list(p, dir, want, 0);
+}
+
+int dk_pane_copy(DkPane *p, const DkPane *from)
+{
+    const u16 n = (u16)(from->count * sizeof(u16));
+
+    if (from->reading || from->tree || from->ntag ||
+        from->hidden != p->hidden || from->sort != p->sort ||
+        (from->cap != p->cap && mem_resize(p->ents, from->cap) != GE_OK))
+        return 0;
+    clear(p);
+    p->tree = 0;
+    p->cap = from->cap;
+    gus_strlcpy(p->dir, from->dir, sizeof p->dir);
+    memcpy(mem_lock(p->ents), mem_lock(from->ents), from->used);
+    mem_unlock(from->ents);
+    mem_unlock(p->ents);
+    memcpy(mem_lock(p->index), mem_lock(from->index), n);
+    mem_unlock(from->index);
+    mem_unlock(p->index);
+    p->used = from->used;
+    p->count = from->count;
+    p->lo = from->lo;
+    p->hi = from->hi;
+    p->more = from->more;
+    dk_pane_fit(p);
+    return 1;
 }
 
 int dk_pane_refresh(DkPane *p, const char *want)

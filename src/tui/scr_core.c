@@ -21,6 +21,7 @@
 
 u8 scr_see;
 void (*scr_insdel)(int x, int y, const ScrCell *ins);
+u8 scr_more;
 u32 scr_nbytes;
 
 static const ScrDriver *drv;
@@ -69,14 +70,15 @@ static ScrCell **alloc_rows(int w, int h)
 
 static void blank_row(ScrCell *c, ScrAttr a)
 {
-    ScrCell b;
-    int n;
+    int done = 1, n;
 
-    b.ch = ' ';
-    b.mono = SCR_ATTR_MONO(a);
-    b.color = SCR_ATTR_COLOR(a);
-    for (n = cols; n > 0; n--)
-        *c++ = b;
+    c->ch = ' ';
+    c->mono = SCR_ATTR_MONO(a);
+    c->color = SCR_ATTR_COLOR(a);
+    for (; done < cols; done += n) {    /* copying is faster than storing */
+        n = GUS_MIN(done, cols - done);
+        memcpy(c + done, c, (u16)(n * (int)sizeof *c));
+    }
 }
 
 static void touch(int y, int lo, int hi)
@@ -146,6 +148,7 @@ int scr_init(const ScrDriver *d)
     memset(&caps, 0, sizeof caps);
     scr_see = SCR_SEE_ALL;
     scr_insdel = NULL;
+    scr_more = 0;
     scr_nbytes = ncells = 0;
     r = d->open(&caps);
     if (r != GE_OK)
@@ -269,35 +272,65 @@ static int cut(int *x, int y, int *n)
     return skip;
 }
 
-/* Draws n cells: the bytes at s, or if s is NULL the character ch. */
+/* Draws n cells: the bytes at s, or if s is NULL the character ch. All
+ * drawing goes through here, so the loops are written for the 68010: cells
+ * are taken as their three bytes, cells at both ends that stay as they are
+ * are skipped, and those between are stored without looking. */
 static void run(int x, int y, const u8 *s, u8 ch, int n, ScrAttr a)
 {
-    u8 mono = SCR_ATTR_MONO(a), color = SCR_ATTR_COLOR(a);
-    ScrCell *c;
+    const u8 mono = SCR_ATTR_MONO(a), color = SCR_ATTR_COLOR(a);
+    u8 *c, *e, k;
+    u16 left;
     int skip = cut(&x, y, &n);
-    int lo = -1, hi = 0;
 
     if (skip < 0)
         return;
-    if (s != NULL)
-        s += skip;
-    c = vrow[y] + x;
-    for (; n > 0; n--, x++, c++) {
-        if (s != NULL)
-            ch = *s++;
+    c = &vrow[y][x].ch;
+    left = (u16)n;
+    if (s == NULL) {
         if (ch == 0)
             ch = ' ';
-        if (c->ch != ch || c->mono != mono || c->color != color) {
-            c->ch = ch;
-            c->mono = mono;
-            c->color = color;
-            hi = x;
-            if (lo < 0)
-                lo = x;
+        while (*c == ch && c[1] == mono && c[2] == color) {
+            c += sizeof(ScrCell);
+            if (--left == 0)
+                return;
         }
+        x += n - (int)left;
+        e = c + left * sizeof(ScrCell);
+        do {
+            e -= sizeof(ScrCell);
+        } while (*e == ch && e[1] == mono && e[2] == color && --left != 0);
+        touch(y, x, x + (int)left - 1);
+        do {
+            *c++ = ch;
+            *c++ = mono;
+            *c++ = color;
+        } while (--left != 0);
+        return;
     }
-    if (lo >= 0)
-        touch(y, lo, hi);
+    s += skip;
+    /* A NUL differs from the blank it is stored as: that only costs time. */
+    while (*c == *s && c[1] == mono && c[2] == color) {
+        c += sizeof(ScrCell);
+        s++;
+        if (--left == 0)
+            return;
+    }
+    x += n - (int)left;
+    e = c + left * sizeof(ScrCell);
+    do {
+        e -= sizeof(ScrCell);
+    } while (left > 1 && *e == s[left - 1] && e[1] == mono &&
+             e[2] == color && --left != 0);
+    touch(y, x, x + (int)left - 1);
+    do {
+        k = *s++;
+        if (k == 0)
+            k = ' ';
+        *c++ = k;
+        *c++ = mono;
+        *c++ = color;
+    } while (--left != 0);
 }
 
 void scr_put(int x, int y, u8 ch, ScrAttr a)
@@ -560,13 +593,18 @@ static int small_gap(const ScrCell *v, int a, int b)
  * beyond end: a fast path for repainting. */
 static int changed_run(const ScrCell *v, const ScrCell *s, int x, int end)
 {
-    int n = end - x;
+    u16 left = (u16)(end - x);
 
-    for (v += x + 1, s += x + 1; n > 0 && v->ch != s->ch; n--) {
+    v += x;
+    s += x;
+    while (left != 0) {
         v++;
         s++;
+        if (v->ch == s->ch)
+            break;
+        left--;
     }
-    return end - n;
+    return end - (int)left;
 }
 
 /* Sends the differences in one row. */

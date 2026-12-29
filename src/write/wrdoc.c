@@ -59,6 +59,19 @@ static u8 free_number(void)
     return no;
 }
 
+/* The styles of a document that are not built in, for its journal. */
+static const char *style_get(void *model, int i)
+{
+    return tx_style_name((const TxDoc *)model, TXS_USER + i);
+}
+
+static int style_set(void *model, int i, const char *name)
+{
+    return tx_style_renumber((TxDoc *)model, TXS_USER + i, name);
+}
+
+static const DocNames style_names = { style_get, style_set };
+
 static int doc_new(WrDoc **out, const DocType *type, const char *path,
                    int flags, DocOpenInfo *info)
 {
@@ -70,6 +83,7 @@ static int doc_new(WrDoc **out, const DocType *type, const char *path,
         return GE_NOMEM;
     if (path == NULL)
         flags |= DOC_CREATE;
+    doc_type_names(type->name, &style_names);
     rc = doc_open(&d->doc, type, path, flags, info);
     if (rc != GE_OK) {
         mem_pfree(d);

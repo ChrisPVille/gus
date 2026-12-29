@@ -205,6 +205,8 @@ void tw_fill(TuiWin *w, int x, int y, int cw, int ch, u8 c, ScrAttr a);
 void tw_recolor(TuiWin *w, int x, int y, int cw, int ch, ScrAttr a);
 /* The client rows that need painting now: y0 inclusive, y1 exclusive. */
 void tw_dirty_rows(TuiWin *w, int *y0, int *y1);
+/* The same for columns. In all rows only these need painting. */
+void tw_dirty_cols(TuiWin *w, int *x0, int *x1);
 
 /* ================= the application loop ================= */
 /* Starts the kit on a driver (NULL = choose: scr_drv_pc on DOS,

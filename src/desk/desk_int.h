@@ -41,6 +41,7 @@ typedef struct DkPane {
     u8 reading;
     u8 level;                   /* depth of the entries being read */
     u8 anchored;                /* cur stays with its entry */
+    u16 low;                    /* entries before it are as last painted */
     char want[OS_NAME_MAX];     /* to be highlighted when it comes */
     u16 instead;                /* the place highlighted if it does not */
     char goal[GUS_PATH_MAX];    /* tree: what is left of the way to it */
@@ -53,6 +54,9 @@ void dk_pane_free(DkPane *p);
  * the first). Reads for a moment; the rest is left to dk_pane_slice. If the
  * directory cannot be opened the pane stays as it is. */
 int dk_pane_list(DkPane *p, const char *dir, const char *want);
+/* Shows the directory `from` lists, without reading it again. Returns 0 if
+ * that is not possible: it is still being read, or there is no memory. */
+int dk_pane_copy(DkPane *p, const DkPane *from);
 /* Shows the tree opened down to a directory. */
 int dk_pane_tree(DkPane *p, const char *dir);
 /* Reads for about ms milliseconds. Returns 1 if there is more to read. */

@@ -7,7 +7,8 @@ BUILDDIR is build/host, build/cmmc or build/dos. The program runs on a
 terminal (host: a pty; cmmc: the console of NetBSD in the emulator; dos: a
 pty under emu2). Keys are sent when a text has appeared, and what the program
 sends is shown on a small terminal model. It must open the file manager, view
-a file and leave with status 0 and the terminal as it was.
+a file and leave with status 0 and the terminal as it was. On DOS another
+session goes through Write, Find, Print and the file manager, for the overlays.
 --show prints every screen.
 """
 import argparse, codecs, fcntl, os, pty, re, select, shutil, struct, subprocess
@@ -204,6 +205,42 @@ RUN = [
 VT = {"files": b"\033a", "view": b"\0333", "menu": b"\033OP", "down": b"\033[B"}
 PC = {"files": b"\033a", "view": b"\033OR", "menu": b"\033[21~", "down": b"\033[B"}
 
+# Only on DOS: a session that needs most overlays of GUS.EXE in turn.
+OVERLAYS = [
+    (("GUS Desk", "Recent documents"), b"\x0e"),
+    ("INS", b"Some words to print, some to find."),
+    ("some to find.", b"\x06"),
+    (("Find what", "Match case"), b"words\r"),
+    ("end of the document is reached", b"y"),
+    ("Col 11", b"\x10"),
+    (("Print as", "From page"), b"OUT.PS\r"),
+    ("Printed", PC["files"]),
+    (("File Manager", "OUT.PS"), b"\033x"),
+    ("Save the changes", b"n"),
+]
+MOST_LOADS = 100                # it took 62: more means that they thrash
+
+def overlays(build, d, argv, env, show):
+    """Runs OVERLAYS, looks at what it printed and counts the loads."""
+    log = os.path.join(d, "log")
+    env = dict(env, EMU2_DEBUG="dos", EMU2_DEBUG_NAME=log)
+    if on_pty(argv, d, env, 25, OVERLAYS, show, 60):
+        return 1
+    with open(os.path.join(d, "out.ps"), "rb") as f:
+        out = f.read()
+    if not out.startswith(b"%!PS") or b"%%EOF" not in out[-16:]:
+        print("smoke: OUT.PS is not a complete PostScript file")
+        return 1
+    ovl = os.path.join(HERE, "..", "..", "mk", "ovl.py")
+    r = subprocess.run([sys.executable, ovl, "loads", argv[1], os.path.join(build, "gus.map"),
+                        log + "-dos.0.log"], cwd=d, stdout=subprocess.PIPE, text=True)
+    m = re.match(r"(\d+) loads of \d+ sections", r.stdout)
+    print("overlays: " + (m.group(0) if m else "not counted"))
+    if not m or not 0 < int(m.group(1)) <= MOST_LOADS:
+        print("smoke: 1 to %d loads expected: %s" % (MOST_LOADS, r.stdout))
+        return 1
+    return 0
+
 def make_files(d):
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "letters"))
@@ -256,8 +293,10 @@ def dos(build, show):
     if on_pty([emu, "GUS.EXE"], d, env, 25, scenario(PC), show, 60):
         return 1
     # Alt+X leaves from anywhere.
-    return on_pty([emu, "GUS.EXE"], d, env, 25,
-                  [("GUS Desk", PC["files"]), ("File Manager", b"\033x")], show, 60)
+    if on_pty([emu, "GUS.EXE"], d, env, 25,
+              [("GUS Desk", PC["files"]), ("File Manager", b"\033x")], show, 60):
+        return 1
+    return overlays(build, d, [emu, "GUS.EXE"], env, show)
 
 def cmmc(build, show):
     stage = os.path.join(build, "smoke")

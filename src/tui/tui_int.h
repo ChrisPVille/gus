@@ -226,6 +226,8 @@ void tui_damage(const ScrRect *r);
 /* Marks an area only as far as w is visible in it; w NULL stands for the
  * background: desktop, menu bar and status line. */
 void tui_damage_win(TuiWin *w, const ScrRect *r);
+/* Asks only for the shadows in an area where the rest is up to date. */
+void tui_damage_shade(const ScrRect *r);
 /* Forgets the marks of a window that goes away. */
 void tui_damage_drop(TuiWin *w);
 void tui_damage_all(void);

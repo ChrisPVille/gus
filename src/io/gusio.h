@@ -8,6 +8,7 @@
 
 #include "gus.h"
 #include "gusos.h"
+#include "guscore.h"
 
 typedef struct IoRd {
     OsFile f;           /* -1 for a memory stream */
@@ -18,12 +19,14 @@ typedef struct IoRd {
     u32 offset;         /* stream offset of buf[0] */
     int err;            /* GE_OK, or the first error */
     u8 eof;
-    u8 crc_on;
-    u32 crc;            /* see io_rd_crc */
-    u16 crc_from;       /* first byte in the buffer that crc lacks */
+    u8 sum_on;
+    GusSum sum;         /* see io_rd_sum */
+    u16 sum_from;       /* first byte in the buffer that sum lacks */
 } IoRd;
 
-/* Reads from an open file through buf (cap >= 16; 512 is a good size). */
+/* Reads from an open file through buf (cap >= 16). For files as
+ * long as documents 8 KB at an even address, a multiple of 4: on the CMMC-68
+ * 1 KB pieces take twice as long to read, and to write. */
 void io_rd_file(IoRd *r, OsFile f, u8 *buf, u16 cap);
 /* Reads from n bytes of memory (n <= 32767). */
 void io_rd_mem(IoRd *r, const u8 *data, u16 n);
@@ -46,10 +49,9 @@ i16 io_get_line(IoRd *r, char *dst, u16 size, int *more);
 /* Stream offset of the next byte to be read. */
 u32 io_rd_tell(const IoRd *r);
 int io_rd_err(const IoRd *r);
-/* Keeps a CRC-32 of the bytes delivered from now on (on != 0, starting at 0)
- * in r->crc. It is computed a buffer at a time: the field is complete once a
- * call has met the end of the stream, or after switching it off. */
-void io_rd_crc(IoRd *r, int on);
+/* Starts (on != 0) a checksum (GusSum) of the bytes delivered from now on, or
+ * ends it: then r->sum is valid. It is computed a buffer at a time. */
+void io_rd_sum(IoRd *r, int on);
 
 typedef struct IoWr {
     OsFile f;           /* -1 for a memory stream */
@@ -58,9 +60,9 @@ typedef struct IoWr {
     u16 len;            /* bytes pending in buf */
     u32 total;          /* bytes written so far, including pending */
     int err;
-    u8 crc_on;
-    u32 crc;            /* see io_wr_crc */
-    u16 crc_from;       /* first byte in the buffer that crc lacks */
+    u8 sum_on;
+    GusSum sum;         /* see io_wr_sum */
+    u16 sum_from;       /* first byte in the buffer that sum lacks */
 } IoWr;
 
 void io_wr_file(IoWr *w, OsFile f, u8 *buf, u16 cap);
@@ -80,8 +82,7 @@ void io_printf(IoWr *w, const char *fmt, ...);
 int io_flush(IoWr *w);
 u32 io_wr_tell(const IoWr *w);
 int io_wr_err(const IoWr *w);
-/* Keeps a CRC-32 of the bytes accepted from now on (on != 0, starting at 0)
- * in w->crc: complete after io_flush or after switching it off. */
-void io_wr_crc(IoWr *w, int on);
+/* The same for the bytes accepted from now on, in w->sum. */
+void io_wr_sum(IoWr *w, int on);
 
 #endif

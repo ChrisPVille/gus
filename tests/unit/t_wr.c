@@ -165,6 +165,84 @@ static void test_recovered(void)
     wt_close();
 }
 
+/* What a crash now would leave of the document at path, as another one: its
+ * file and its journal. */
+static void crash_copy(const char *path, const char *to)
+{
+    char from[GUS_PATH_MAX], side[GUS_PATH_MAX];
+    Doc *doc = wt_win()->d->doc;
+
+    CHECK_EQ(doc_flush(doc), GE_OK);
+    if (os_names_83()) {
+        /* emu2 shows the size of an open file one write late. */
+        CHECK_EQ(jr_append(&doc->j, JR_NAME, 0, doc->rev, 0, 1,
+                           (const u8 *)"\1x", 2), GE_OK);
+        CHECK_EQ(doc_flush(doc), GE_OK);
+    }
+    CHECK_EQ(app_copy_file(path, to, NULL, NULL), GE_OK);
+    CHECK_EQ(os_path_sidecar(from, sizeof from, path, 'j'), GE_OK);
+    CHECK_EQ(os_path_sidecar(side, sizeof side, to, 'j'), GE_OK);
+    CHECK_EQ(app_copy_file(from, side, NULL, NULL), GE_OK);
+}
+
+static void style_para(u32 para, const char *name)
+{
+    WrWin *w = wt_win();
+
+    ed_goto(w->v, tx_para_pos(w->d->tx->text, para));
+    CHECK_EQ(ed_set_style(w->v, tx_style_id(w->d->tx, name, 1)), GE_OK);
+}
+
+/* Name of a paragraph's style. */
+static const char *para_style(u32 para)
+{
+    const TxDoc *tx = wt_win()->d->tx;
+    const char *s = tx_style_name(tx, tx_para_attr(tx->text,
+                        tx_para_pos(tx->text, para)) & TXP_STYLE);
+
+    return s != NULL ? s : "(none)";
+}
+
+/* The journal has numbers for styles; recovery must find the names. */
+static void test_recovered_styles(void)
+{
+    wt_open_mem();
+    wt_write("rs.gw", "%gus write 1\n@p one\n@p two\n@aa three\n@p four\n");
+    CHECK_EQ(app_open("rs.gw"), GE_OK);
+    /* A name used for the first time since the last save. */
+    style_para(0, "bb");
+    crash_copy("rs.gw", "rs1.gw");
+    /* A save after which the file has the names in another order. */
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    style_para(1, "aa");
+    style_para(3, "cc");
+    crash_copy("rs.gw", "rs2.gw");
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_WINDOW_CLOSE, NULL), GE_OK);
+
+    ASKING(enter, CHECK_EQ(app_open("rs1.gw"), GE_OK));
+    CHECK_STR(para_style(0), "bb");
+    CHECK_STR(para_style(2), "aa");
+    /* And a crash after that recovery. */
+    style_para(3, "dd");
+    crash_copy("rs1.gw", "rs3.gw");
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    CHECK_STR(wt_read("rs1.gw") + 13,
+              "%rev 2\n@bb one\n@p two\n@aa three\n@dd four\n");
+    ASKING(enter, CHECK_EQ(app_open("rs2.gw"), GE_OK));
+    CHECK_STR(para_style(0), "bb");
+    CHECK_STR(para_style(1), "aa");
+    CHECK_STR(para_style(2), "aa");
+    CHECK_STR(para_style(3), "cc");
+    ASKING(enter, CHECK_EQ(app_open("rs3.gw"), GE_OK));
+    CHECK_STR(para_style(0), "bb");
+    CHECK_STR(para_style(2), "aa");
+    CHECK_STR(para_style(3), "dd");
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    CHECK(gus_strstr(wt_read("rs3.gw"), "@dd four", 0) != NULL);
+    wt_close();
+}
+
 static void test_import(void)
 {
     wt_open_mem();
@@ -366,6 +444,7 @@ int main(int argc, char **argv)
     GT_RUN(test_close);
     GT_RUN(test_locked);
     GT_RUN(test_recovered);
+    GT_RUN(test_recovered_styles);
     GT_RUN(test_import);
     GT_RUN(test_nomem);
     GT_RUN(test_windows);

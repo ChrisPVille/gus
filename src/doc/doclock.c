@@ -130,7 +130,10 @@ int lk_query(const char *path, DocLockInfo *info, Doc **owner)
     return GE_OK;
 }
 
-/* Creates the lock file; GE_EXISTS if there is one. */
+/* Creates the lock file; GE_EXISTS if there is one. Others on this machine
+ * and on the same server see it at once. Forcing it to disk (lk_sync) takes
+ * 75 ms on the 68010 and matters only after a power failure: a lock without
+ * its contents is then nobody's in particular, and the user must break it. */
 static int create_lock(const char *name, DocLockInfo *me)
 {
     char line[LK_LINE];
@@ -146,7 +149,7 @@ static int create_lock(const char *name, DocLockInfo *me)
     n = gus_fmt(line, sizeof line, "gus-lock 1 %s %s %lu %lu\n", me->user,
                 me->host, (unsigned long)me->pid, (unsigned long)me->time);
     w = os_write(f, line, n);
-    rc = w < 0 ? w : os_sync(f);
+    rc = w < 0 ? w : GE_OK;
     if (os_close(f) != GE_OK && rc == GE_OK)
         rc = GE_IO;
     if (rc != GE_OK)
@@ -181,6 +184,20 @@ int lk_take(const char *path, DocLockInfo *info)
             return rc;
     }
     return GE_LOCKED;
+}
+
+void lk_sync(const char *path)
+{
+    char name[GUS_PATH_MAX];
+    OsFile f;
+
+    if (os_path_sidecar(name, sizeof name, path, 'l') != GE_OK)
+        return;
+    f = os_open(name, OS_WR);
+    if (f < 0)
+        return;
+    (void)os_sync(f);
+    os_close(f);
 }
 
 void lk_release(const char *path, u32 time)

@@ -112,14 +112,23 @@ static void link_top(TuiWin *w)
     tui_win_gen++;
 }
 
-static void damage_shadow(const TuiWin *w)
+/* Marks the place of w's shadow; fresh: the shadow falls there now, and
+ * nothing else changes. */
+static void damage_shadow(const TuiWin *w, int fresh)
 {
     ScrRect r;
     int i;
 
-    for (i = 0; i < 2 && (w->flags & TW_POPUP); i++)
-        if (tui_shadow_rect(w, i, &r))
+    if (!(w->flags & TW_POPUP) || !tui_shadows())
+        return;
+    for (i = 0; i < 2; i++) {
+        if (!tui_shadow_rect(w, i, &r))
+            continue;
+        if (fresh)
+            tui_damage_shade(&r);
+        else
             tui_damage(&r);
+    }
 }
 
 /* Brings w to the top of its kind; only what was hidden is repainted. */
@@ -137,7 +146,7 @@ static void raise_win(TuiWin *w)
             if (tui_shadow_rect(u, i, &r))
                 tui_damage_win(w, &r);
     }
-    damage_shadow(w);
+    damage_shadow(w, 0);
     unlink_win(w);
     link_top(w);
 }
@@ -279,10 +288,10 @@ void tui_win_place(TuiWin *w, int x, int y, int ww, int wh)
         ww = area.x1 - area.x0;
         wh = area.y1 - area.y0;
     }
-    damage_shadow(w);
+    damage_shadow(w, 0);
     set_rect(w, x, y, ww, wh);
     damage_rest(&old, &w->vis);
-    damage_shadow(w);
+    damage_shadow(w, 0);
     tui_damage_win(w, &w->vis);
     if (cw != tui_win_width(w) || ch != tui_win_height(w))
         tui_win_send(w, TUI_EV_RESIZE, 0);
@@ -390,7 +399,7 @@ TuiWin *tui_win_create(const TuiWinClass *cls, const char *title, int x,
     link_top(n);
     nwins++;
     tui_damage_win(n, &n->vis);
-    damage_shadow(n);
+    damage_shadow(n, 1);
     return n;
 }
 
@@ -410,7 +419,7 @@ void tui_win_destroy(TuiWin *w)
 
     if (w->cls->destroy != NULL)
         w->cls->destroy(w);
-    damage_shadow(w);
+    damage_shadow(w, 0);
     unlink_win(w);
     tui_damage_drop(w);
     tui_damage(&w->vis);

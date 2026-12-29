@@ -124,8 +124,8 @@ const u8 *tx_scan_mark(const u8 *p, const u8 *end)
 {
     u16 k;
 
-    /* Pieces between marks are often short. */
-    for (k = 8; k > 0; k--) {
+    /* What is left of a short line. */
+    for (k = (u16)(end - p < 24 ? 8 : 0); k > 0; k--) {
         if (p == end || is_mark[*p])
             return p;
         p++;
@@ -453,14 +453,22 @@ u16 tx_walk_pattr(TxWalk *w)
     const u8 *p, *end;
     const u16 *run;
     u16 at, stop;
+    int clean = 1;
 
     (void)tx_walk_fill(w);
+    w->clean = w->pos;
     for (at = w->off; at < w->chars; at = stop) {
         stop = at < w->gap ? w->gap : w->chars;
         p = w->base + HEAD + (at < w->gap ? 0U : w->room);
         end = p + stop;
-        end = tx_scan_byte(p + at, end, '\n');
-        at = (u16)(end - p);
+        p += at;
+        if (clean) {
+            p = tx_scan_mark(p, end);
+            clean = p == end;
+            w->clean = w->pos + (u16)(stop - w->off - (u16)(end - p));
+        }
+        p = tx_scan_byte(p, end, '\n');
+        at = (u16)(stop - (u16)(end - p));
         if (at < stop) {
             run = w->run;
             for (stop = (u16)(w->off + w->left); at >= stop;

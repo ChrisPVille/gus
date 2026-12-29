@@ -52,6 +52,7 @@ static void damage(Files *f, int k, int y, int rows)
 static void damage_pane(Files *f, int k)
 {
     f->painted[k] = f->pane[k].count;
+    f->pane[k].low = 0xFFFF;
     damage(f, k, 0, tui_win_height(f->win));
 }
 
@@ -66,6 +67,20 @@ static void damage_entry(Files *f, int k, u16 i)
 static void damage_foot(Files *f, int k)
 {
     damage(f, k, tui_win_height(f->win) - 1, 1);
+}
+
+/* The entries that were read since the pane was painted, and what they have
+ * moved. */
+static void damage_new(Files *f, int k)
+{
+    DkPane *p = &f->pane[k];
+    const u16 y = (u16)(p->low > p->top ? p->low - p->top : 0);
+
+    f->painted[k] = p->count;
+    p->low = 0xFFFF;
+    if (y < p->rows)
+        damage(f, k, HEAD + (int)y, (int)(p->rows - y));
+    damage_foot(f, k);
 }
 
 static void put_cursor(Files *f)
@@ -201,13 +216,16 @@ static void paint_foot(Files *f, int k, int x, int y, int width)
 static void files_paint(TuiWin *w)
 {
     Files *f = (Files *)tui_win_data(w);
-    int y, y1, k, x, width, last = tui_win_height(w) - 1;
+    int y, y1, k, x, width, last = tui_win_height(w) - 1, x0, x1;
 
+    tw_dirty_cols(w, &x0, &x1);
     for (tw_dirty_rows(w, &y, &y1); y < y1; y++) {
         for (k = 0; k < 2; k++) {
             x = pane_x(f, k, &width);
             if (k == 1)
                 tw_put(w, x - 1, y, SG_VLINE, tui_attr(TR_TEXT_DIM));
+            if (x0 >= x + width || x1 <= x)
+                continue;
             if (y == 0)
                 paint_dir(f, k, x, width);
             else if (y == last)
@@ -670,8 +688,10 @@ static int files_event(TuiWin *w, const TuiEvent *ev)
     case TUI_EV_TICK:
         /* While a big directory is read, show it once a second. */
         for (k = 0; k < 2; k++)
-            if (f->pane[k].reading)
-                changed(f, k);
+            if (f->pane[k].reading) {
+                damage_new(f, k);
+                put_cursor(f);
+            }
         break;
     case TUI_EV_CHAR:
         if (ev->key > ' ')
@@ -748,8 +768,12 @@ static int fill_panes(Files *f, const char *dir)
     if (r != GE_OK)
         return r;
     if (os_dir_home(path, sizeof path) != GE_OK ||
-        dk_resolve(path, sizeof path, cwd, path) != GE_OK ||
-        dk_pane_list(&f->pane[1], path, NULL) != GE_OK)
+        dk_resolve(path, sizeof path, cwd, path) != GE_OK)
+        gus_strlcpy(path, f->pane[0].dir, sizeof path);
+    if (strcmp(path, f->pane[0].dir) == 0 &&
+        dk_pane_copy(&f->pane[1], &f->pane[0]))
+        return GE_OK;
+    if (dk_pane_list(&f->pane[1], path, NULL) != GE_OK)
         r = dk_pane_list(&f->pane[1], f->pane[0].dir, NULL);
     return r;
 }

@@ -187,6 +187,13 @@ static int warm_idle(void *ctx)
     return mem_warm();
 }
 
+static int recent_idle(void *ctx)
+{
+    (void)ctx;
+    app_recent_flush();
+    return 0;
+}
+
 int app_start(const ScrDriver *drv)
 {
     const GusModule *desk = app_module("desk");
@@ -203,6 +210,7 @@ int app_start(const ScrDriver *drv)
         return r;
     }
     tui_update();
+    tui_idle_add(recent_idle, NULL);
     tui_idle_add(warm_idle, NULL);
     return GE_OK;
 }

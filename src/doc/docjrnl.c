@@ -4,7 +4,7 @@
 #include "guscore.h"
 #include <string.h>
 
-#define JR_VERSION 1
+#define JR_VERSION 2        /* 1: SNAPSHOT and RECOVER had a CRC-32 */
 #define BODY_MIN 5          /* kind, flags and three one-byte varints */
 #define HEAD_MAX 19         /* length, kind, flags and three varints */
 
@@ -213,7 +213,7 @@ int jr_rd_header(JrReader *jr, char *type)
         return short_read(jr);
     if (memcmp(b, magic, 4) != 0)
         return GE_FORMAT;
-    if (b[4] != JR_VERSION)
+    if (b[4] < 1 || b[4] > JR_VERSION)
         return GE_VERSION;
     n = b[5];
     if (n >= JR_NAME_MAX)
@@ -386,7 +386,7 @@ static void dump_name(IoWr *w, const u8 *p, const u8 *end)
 static void dump_entry(IoWr *w, const JrEntry *e)
 {
     static const char *const kinds[] = { "?", "AUTHOR", "SNAPSHOT", "OP",
-                                         "NAME", "RECOVER" };
+                                         "NAME", "RECOVER", "WORD" };
     static const char marks[] = "JURN";     /* JOIN UNDO REDO NOUNDO */
     const u8 *end = e->data + e->n;
     char day[12], hm[8];
@@ -398,19 +398,25 @@ static void dump_entry(IoWr *w, const JrEntry *e)
     gus_fmt_date(day, &t);
     gus_fmt_hm(hm, &t);
     io_printf(w, "%lu %s ", (unsigned long)e->off,
-              e->kind <= JR_RECOVER ? kinds[e->kind] : kinds[0]);
+              e->kind <= JR_WORD ? kinds[e->kind] : kinds[0]);
     for (i = 0; i < 4; i++)
         io_putc(w, e->flags & (1 << i) ? marks[i] : '-');
     io_printf(w, " rev=%lu %s %s:%02d author=%lu ", (unsigned long)e->rev,
               day, hm, (int)t.sec, (unsigned long)e->author);
-    if (e->kind == JR_AUTHOR) {
+    if (e->kind == JR_AUTHOR || e->kind == JR_WORD) {
         i = gus_vget(e->data, end, &v);
         io_printf(w, "%lu=", (unsigned long)v);
         dump_name(w, e->data + i, end);
     } else if (e->kind == JR_NAME) {
         dump_name(w, e->data, end);
     } else if ((e->kind == JR_SNAPSHOT || e->kind == JR_RECOVER) &&
-               e->n == 8) {
+               e->n == JR_ID) {
+        io_printf(w, "size=%lu sum=%08lx%08lx",
+                  (unsigned long)gus_get32(e->data),
+                  (unsigned long)gus_get32(e->data + 4),
+                  (unsigned long)gus_get32(e->data + 8));
+    } else if ((e->kind == JR_SNAPSHOT || e->kind == JR_RECOVER) &&
+               e->n == JR_ID1) {
         io_printf(w, "size=%lu crc=%08lx", (unsigned long)gus_get32(e->data),
                   (unsigned long)gus_get32(e->data + 4));
     } else {

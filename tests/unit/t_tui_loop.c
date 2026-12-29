@@ -151,6 +151,12 @@ static void test_idle(void)
         tui_step(100);
     CHECK(panes[0].ticks >= 2 && panes[0].ticks <= 3);
     CHECK_EQ(panes[0].ticks, panes[1].ticks);
+    /* The same while keys keep coming, though not each reads the clock. */
+    panes[0].ticks = 0;
+    t = os_ticks();
+    while (os_ticks() - t < 2300)
+        tk_type('x');
+    CHECK(panes[0].ticks >= 2 && panes[0].ticks <= 3);
     for (i = 1; i < 8; i++)
         CHECK_EQ(tui_idle_add(app_idle, NULL), GE_OK);
     CHECK_EQ(tui_idle_add(app_idle, NULL), GE_TOOBIG);

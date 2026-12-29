@@ -11,6 +11,7 @@
 #include <string.h>
 
 #define KEY_MAX 20
+#define KEYS 20                 /* items of a popup whose keys are kept */
 
 /* An open popup. */
 typedef struct Level {
@@ -19,6 +20,10 @@ typedef struct Level {
     i16 count, top;             /* items; first one shown */
     i16 sel;                    /* -1 = none */
 } Level;
+
+/* Keys of the open popups' items: looking one up takes 7,000 cycles, and
+ * they are needed for the width and whenever an item is painted. */
+static char keys[2][KEYS][KEY_MAX];
 
 static u16 app_menu;            /* the application's default */
 static u16 bar_menu;            /* shown in the bar */
@@ -196,6 +201,7 @@ static void paint_item(TuiWin *w, const Level *lv, int i, int y)
     int on = i == lv->sel;
     ScrAttr f = tui_attr(TR_MENU_FRAME), a = tui_attr(TR_MENU), hot;
     char key[KEY_MAX];
+    const char *k;
     ResItem it;
     u8 st;
 
@@ -228,8 +234,12 @@ static void paint_item(TuiWin *w, const Level *lv, int i, int y)
         tw_put(w, width - 2, y, SG_RIGHT, a);
         return;
     }
-    item_key(&it, key);
-    tw_puts(w, width - 2 - (int)strlen(key), y, key, a);
+    k = key;
+    if (i < KEYS)
+        k = keys[lv - mn.lv][i];
+    else
+        item_key(&it, key);
+    tw_puts(w, width - 2 - (int)strlen(k), y, k, a);
 }
 
 static void menu_paint(TuiWin *w)
@@ -327,7 +337,7 @@ static void seek(Level *lv, int i, int d)
 static void open_level(u16 popup, int x, int y)
 {
     Level *lv = &mn.lv[mn.depth];
-    char key[KEY_MAX];
+    char last[KEY_MAX], *key;
     ResItem it;
     int i, w = 0, k, n;
 
@@ -339,6 +349,7 @@ static void open_level(u16 popup, int x, int y)
         if (mn.list) {
             n = (int)strlen(it.label) + 1;
         } else {
+            key = i < KEYS ? keys[mn.depth][i] : last;
             item_key(&it, key);
             k = (int)strlen(key);
             n = tui_label_len(it.label) + (it.is_sub ? 2 : k ? k + 2 : 0);

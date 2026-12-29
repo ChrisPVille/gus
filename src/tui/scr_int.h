@@ -15,6 +15,9 @@ extern u8 scr_see;
 /* Inserts *ins at (x, y), moving the rest of the row right, or with NULL
  * deletes the character there, moving the rest left. NULL if it cannot. */
 extern void (*scr_insdel)(int x, int y, const ScrCell *ins);
+/* Set by a driver that has more input at hand: the next read will most
+ * likely not wait. */
+extern u8 scr_more;
 extern u32 scr_nbytes;      /* bytes sent, counted by the driver */
 
 /* On a serial terminal: 1 if the cell looks like one just erased. */

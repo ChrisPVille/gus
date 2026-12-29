@@ -1,4 +1,5 @@
-/* guscrc.c -- CRC-16/CCITT-FALSE and CRC-32 (IEEE). See guscore.h. */
+/* guscrc.c -- CRC-16/CCITT-FALSE, CRC-32 (IEEE) and the word sum of files.
+ * See guscore.h. */
 #include "guscore.h"
 
 /* tab16[i]: CRC of byte i with polynomial 0x1021. */
@@ -118,4 +119,82 @@ u32 gus_crc32(u32 crc, const u8 *p, u16 n)
     for (; n > 0; n--)
         crc = (crc >> 8) ^ tab32[(u8)crc ^ *p++];
     return ~crc;
+}
+
+/* ---- word sum ---- */
+
+/* Words in memory are big-endian: they can be added as they are. */
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define SUM_DIRECT 1
+#endif
+#endif
+
+void gus_sum_begin(GusSum *s)
+{
+    s->a = s->b = s->part = 0;
+    s->npart = 0;
+}
+
+/* Takes one byte. */
+static void sum_byte(GusSum *s, u8 c)
+{
+    s->part = s->part << 8 | c;
+    if (++s->npart == 4) {
+        s->a += s->part;
+        s->b += s->a;
+        s->part = 0;
+        s->npart = 0;
+    }
+}
+
+#ifdef SUM_DIRECT
+#define SUM_WORD (a += *w++, b += a)
+
+/* Adds k groups of eight words. */
+static void sum_direct(GusSum *s, const u32 *w, u16 k)
+{
+    u32 a = s->a, b = s->b;
+
+    for (; k > 0; k--) {
+        SUM_WORD; SUM_WORD; SUM_WORD; SUM_WORD;
+        SUM_WORD; SUM_WORD; SUM_WORD; SUM_WORD;
+    }
+    s->a = a;
+    s->b = b;
+}
+#endif
+
+void gus_sum_add(GusSum *s, const u8 *p, u16 n)
+{
+    u32 a, b;
+    u16 k;
+
+    for (; n > 0 && s->npart != 0; n--)
+        sum_byte(s, *p++);
+#ifdef SUM_DIRECT
+    if (((size_t)p & 3) == 0) {
+        k = (u16)(n >> 5);
+        sum_direct(s, (const u32 *)(const void *)p, k);
+        p += (u16)(k << 5);
+        n &= 31;
+    }
+#endif
+    a = s->a;
+    b = s->b;
+    for (k = (u16)(n >> 2); k > 0; k--) {
+        a += gus_get32(p);
+        b += a;
+        p += 4;
+    }
+    s->a = a;
+    s->b = b;
+    for (n &= 3; n > 0; n--)
+        sum_byte(s, *p++);
+}
+
+void gus_sum_end(GusSum *s)
+{
+    while (s->npart != 0)
+        sum_byte(s, 0);
 }

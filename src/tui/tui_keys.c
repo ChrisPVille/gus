@@ -302,6 +302,12 @@ static u16 binding(u16 value, const char **arg)
     return a[0];
 }
 
+/* The command alone. */
+static u16 command_of(u16 value)
+{
+    return value & 0x8000 ? gr_key_args[2 * (value & 0x7FFF)] : value;
+}
+
 /* Looks in one context. Returns 1 if there is an entry, which may say that
  * the key does nothing. */
 static int find(u16 context, u16 key, u16 *cmd, const char **arg)
@@ -392,7 +398,6 @@ static int try_label(u16 key, u16 cmd, const char *arg, int context,
 void tui_key_label_arg(u16 cmd, const char *arg, int context, char *buf,
                        u16 size)
 {
-    const char *a;
     u16 lo = 0, hi = map->n, mid, i;
 
     buf[0] = 0;
@@ -404,14 +409,14 @@ void tui_key_label_arg(u16 cmd, const char *arg, int context, char *buf,
             return;
     while (lo < hi) {           /* the first binding of the command */
         mid = (u16)((lo + hi) >> 1);
-        if (binding(map->ents[2 * map->pref[mid] + 1], &a) < cmd)
+        if (command_of(map->ents[2 * map->pref[mid] + 1]) < cmd)
             lo = (u16)(mid + 1);
         else
             hi = mid;
     }
     for (; lo < map->n; lo++) {
         i = map->pref[lo];
-        if (binding(map->ents[2 * i + 1], &a) != cmd ||
+        if (command_of(map->ents[2 * i + 1]) != cmd ||
             try_label(map->ents[2 * i], cmd, arg, context, buf, size))
             return;
     }

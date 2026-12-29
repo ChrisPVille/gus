@@ -31,10 +31,19 @@ static void sink(const u8 *bytes, u16 n)
 
 static ScrDriver drv;
 static u16 next_key;
+static int menu_open;           /* 2: menu() is measuring, 1: one more Esc */
+
+static void stop(const char *what, int times);
 
 static int read_key(ScrEvent *ev, u16 timeout_ms)
 {
     (void)timeout_ms;
+    if (menu_open) {
+        if (menu_open == 2)
+            stop("open the File menu", 1);
+        menu_open--;
+        next_key = SK_ESC;
+    }
     if (next_key == 0)
         return 0;
     memset(ev, 0, sizeof *ev);
@@ -228,30 +237,10 @@ static void status(void)
     }
 }
 
-static int menu_shown;
-
-/* Runs as idle work inside the menu. */
-static int in_menu(void *ctx)
-{
-    (void)ctx;
-    if (menu_shown == 1) {
-        menu_shown = 2;
-        tui_update();
-        stop("open the File menu", 1);
-        next_key = SK_ESC;
-        return 1;
-    }
-    if (menu_shown == 2) {
-        menu_shown = 0;
-        next_key = SK_ESC;
-        return 1;
-    }
-    return 0;
-}
-
+/* Until the menu is painted and waits for a key: see read_key(). */
 static void menu(void)
 {
-    menu_shown = 1;
+    menu_open = 2;
     start();
     tui_menu_bar('f');
 }
@@ -348,7 +337,6 @@ int main(int argc, char **argv)
     app_apply_look();
     if (app_module_use(&write_module) != GE_OK)
         return 1;
-    tui_idle_add(in_menu, NULL);
     printf("Write, a document of 100 KB:\n");
     if (make("doc.gw", 100000UL) != GE_OK)
         return 1;

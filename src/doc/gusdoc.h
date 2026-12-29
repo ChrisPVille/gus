@@ -44,11 +44,27 @@ typedef struct DocType {
     /* Inverse of a full operation. */
     int (*invert)(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
     /* Sets / reads the "rev" the saved file carries, so that a journal can
-     * be matched to its snapshot. May be NULL: then only size and CRC of
+     * be matched to its snapshot. May be NULL: then only size and checksum of
      * the file are used. */
     void (*set_rev)(void *model, u32 rev);
     u32 (*get_rev)(void *model);
 } DocType;
+
+/* Models that have numbered names, as a text has styles: operations carry
+ * the numbers, and a file may give the names others when it is read again.
+ * With these functions the journal records the names, so that recovery finds
+ * the right ones. Numbers start at 0 and go up without gaps; names have at
+ * most 31 characters. */
+typedef struct DocNames {
+    /* Name number i, NULL if there are no more. */
+    const char *(*get)(void *model, int i);
+    /* Makes `name` number i (at most the number of names), giving the name
+     * that has the number another one, and changes the content to match. */
+    int (*set)(void *model, int i, const char *name);
+} DocNames;
+/* Sets the functions for the document type of this name, before documents of
+ * the type are opened. *fns must stay. */
+void doc_type_names(const char *type, const DocNames *fns);
 
 /* ---- locks ---- */
 typedef struct DocLockInfo {

@@ -592,6 +592,34 @@ static void test_two_views(void)
     eh_close();
 }
 
+/* One character put in by another view just before the tab the cursor
+ * stands behind: the tab takes more than the cell before the cursor. */
+static void test_before_tab(void)
+{
+    EdView *a, *b;
+
+    CHECK(tk_open_mem(80, 25));
+    eh_open("ab\tcdef\n\tx y");
+    a = eh_view(0, 0, 1, 30, 10, TW_DOC);
+    b = eh_view(1, 32, 1, 20, 10, TW_DOC);
+    ed_goto(a, 3);
+    ed_goto(b, 2);
+    CHECK(eh_ok());
+    eh_type("X");
+    CHECK_STR(eh_text(a), "abX>|cdef/>x y");
+    CHECK(eh_ok());
+    tk_type(SK_BKSP);
+    CHECK_STR(eh_text(a), "ab>|cdef/>x y");
+    CHECK(eh_ok());
+    /* A tab and more before anything is painted. */
+    CHECK_EQ(ed_type(b, '\t'), GE_OK);
+    CHECK_EQ(ed_type(b, 'z'), GE_OK);
+    ed_goto(b, 0);
+    CHECK_EQ(ed_type(b, 'y'), GE_OK);
+    CHECK(eh_ok());
+    eh_close();
+}
+
 static void test_read_only(void)
 {
     EdView *v = start("fixed text");
@@ -714,6 +742,7 @@ int main(int argc, char **argv)
     GT_RUN(test_clip);
     GT_RUN(test_fragment);
     GT_RUN(test_two_views);
+    GT_RUN(test_before_tab);
     GT_RUN(test_read_only);
     GT_RUN(test_hooks);
     GT_RUN(test_doctype);

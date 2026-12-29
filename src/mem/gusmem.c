@@ -86,7 +86,14 @@ typedef union Slot {
 #define NEED(n) ((u16)(((n) + HDR + LOW_BITS) & SIZE_MASK))
 
 static Seg *segs;                   /* NULL when not initialised */
+#ifdef mem_lock
+u8 *mem_slots_;                     /* the slot table, for the macros */
+#define slots ((Slot *)(void *)mem_slots_)
+#define SET_SLOTS(p) (mem_slots_ = (u8 *)(p))
+#else
 static Slot *slots;
+#define SET_SLOTS(p) (slots = (Slot *)(p))
+#endif
 static u8 *segno;                   /* segment of each handle's block */
 static u16 nsegs;                  /* segments in use */
 static u16 nall;                   /* segments reserved: >= nsegs */
@@ -425,7 +432,7 @@ int mem_init(u32 bytes, u32 min_bytes, u16 max_handles)
         goto fail;
 
     k = (u16)(k * CHUNK);
-    slots = (Slot *)cut_table((u16)(k * sizeof(Slot)));
+    SET_SLOTS(cut_table((u16)(k * sizeof(Slot))));
     segno = (u8 *)cut_table(k);
     if (slots == NULL || segno == NULL)
         goto fail;
@@ -462,7 +469,7 @@ void mem_shutdown(void)
         os_seg_free(segs[--nall].base);
     os_seg_free(base0);
     segs = NULL;
-    slots = NULL;
+    SET_SLOTS(NULL);
     segno = NULL;
     nsegs = nall = end_handle = free_slot = 0;
     warm_seg = warm_off = 0;
@@ -674,7 +681,7 @@ static void check_unlock(MemH h)
 #define check_unlock(h) ((void)0)
 #endif
 
-void *mem_lock(MemH h)
+void *(mem_lock)(MemH h)
 {
     u8 *p;
 
@@ -684,7 +691,7 @@ void *mem_lock(MemH h)
     return p;
 }
 
-void mem_unlock(MemH h)
+void (mem_unlock)(MemH h)
 {
     check_unlock(h);
     BLOCK_HDR(h)->owner--;

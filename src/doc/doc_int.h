@@ -13,6 +13,7 @@
 #define JR_OP 3
 #define JR_NAME 4
 #define JR_RECOVER 5
+#define JR_WORD 6
 
 #define JRF_JOIN 0x01
 #define JRF_UNDO 0x02
@@ -53,6 +54,14 @@ typedef struct JrReader {
     u32 base;               /* file offset where r started */
     u32 limit;              /* file offset to stop at */
 } JrReader;
+
+/* What a journal remembers of a file: with the size and the checksum
+ * (GusSum) nearly every change of it shows. */
+typedef struct FileId {
+    u32 size, a, b;
+} FileId;
+#define JR_ID 12            /* bytes of it in an entry */
+#define JR_ID1 8            /* in version 1: size and CRC-32 */
 
 extern u32 jr_syncs;        /* calls of os_sync for journals, for tests */
 
@@ -120,6 +129,14 @@ struct Doc {
     u32 tick;               /* os_ticks at the last tick */
     /* journal */
     Journal j;
+    u8 later;               /* it is still to be created, for the file `file`:
+                             * 1 at the first pause or operation, 2 only then,
+                             * as creating it has failed */
+    u8 lock_new;            /* the lock was not forced to disk yet */
+    FileId file;
+    const DocNames *names;  /* NULL: the type has none */
+    int names_done;         /* so many are in the journal after the last
+                             * SNAPSHOT or RECOVER */
     u32 snap_end;           /* offset after the SNAPSHOT of the file on disk */
     u32 ops_since;          /* OP entries after it */
     u32 side_ops;           /* ops_since at the last recovery snapshot, or at
@@ -143,7 +160,7 @@ extern Doc *doc_list;
  * odd one takes the 68010 several times as long. */
 extern union DocIo {
     u32 align;
-    u8 b[1024];
+    u8 b[8192];             /* the disk takes 1 KB pieces twice as long */
 } doc_io;
 #define doc_iobuf doc_io.b
 extern u8 doc_opbuf[JR_BODY_MAX];   /* scratch entry body */
@@ -159,6 +176,8 @@ int lk_query(const char *path, DocLockInfo *info, Doc **owner);
 /* Takes the lock of path, replacing a stale one. GE_LOCKED if it is held;
  * *info describes the holder (us, on success). */
 int lk_take(const char *path, DocLockInfo *info);
+/* Forces the lock file to disk. */
+void lk_sync(const char *path);
 /* Removes the lock file if it is still the one we wrote at that time. */
 void lk_release(const char *path, u32 time);
 

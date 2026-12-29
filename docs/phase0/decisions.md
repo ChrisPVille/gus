@@ -90,3 +90,28 @@ Confirmed by the NetBSD port's own measurement: 73,700 CPU cycles for a
 zero-fill fault (95,000 in wall time with the clock interrupt), of which
 39% is zeroing the page and the rest kernel software, not the MMU. The
 warm-in-idle scheme stays whatever the port gains.
+
+### DR-16: durability traded for speed at open and save (accepted by the owner, 2026-12-29)
+
+To bring opening a 100 KB document from 32.8 M to 13 M cycles and a save
+from 37.9 M to 23.4 M on the CMMC-68:
+
+- The journal is created, and the lock file forced to disk, at the first
+  pause after opening (or with the first operation, if that comes sooner).
+  A power failure before that pause can leave an empty lock file, which
+  counts as held by an unknown user until it is broken.
+- The recovery snapshot is overwritten in place without a sync. An
+  incomplete snapshot fails its checksum and the whole journal is replayed:
+  slower, nothing lost.
+- The recent-documents list is written in idle time; a crash before then
+  loses its newest entry.
+- Journal format version 2 uses a 64-bit sum (8 cycles a byte) where
+  version 1 used CRC-32 (130). Version 1 journals are still read.
+
+### Note on DR-13 (DOS data model), 2026-12-29
+
+GUS.EXE is linked with dynamic overlays (docs/phase0/dosfit.md) and is
+therefore built without `-zc`: a pointer to a constant in a code segment
+goes bad when its overlay section moves. Unit tests keep `-zc`. Stack
+checks are off in GUS.EXE; the most stack seen in two sessions was 1.9 KB
+of 16 KB.

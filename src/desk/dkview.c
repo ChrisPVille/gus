@@ -38,20 +38,18 @@ typedef struct View {
 
 /* ================= the bytes ================= */
 
-/* Reads a page into place k. What cannot be read is shown as nothing. */
-static void read_page(View *v, int k, u32 no)
+/* Reads a page of the file f into place k and closes it. What cannot be read
+ * is shown as nothing. */
+static void read_page(View *v, int k, u32 no, OsFile f)
 {
     u8 *b = (u8 *)mem_lock(v->pages) + (u16)k * PAGE;
-    OsFile f;
     u16 n = 0;
     i16 r;
 
-    /* Not kept open: on DOS an open file must not be deleted, and there
-     * are few handles. */
-    f = os_open(v->path, OS_RD);
     if (f >= 0) {
-        if (os_seek(f, (i32)(no * PAGE), OS_SEEK_SET) >= 0)
-            while (n < PAGE && (r = os_read(f, b + n, (u16)(PAGE - n))) > 0)
+        if (no == 0 || os_seek(f, (i32)(no * PAGE), OS_SEEK_SET) >= 0)
+            while (n < PAGE && no * PAGE + n < v->size &&
+                   (r = os_read(f, b + n, (u16)(PAGE - n))) > 0)
                 n = (u16)(n + r);
         os_close(f);
     }
@@ -74,7 +72,9 @@ static int find_page(View *v, u32 no)
         if ((u16)(v->clock - v->stamp[k]) > (u16)(v->clock - v->stamp[old]))
             old = k;
     }
-    read_page(v, old, no);
+    /* Not kept open: on DOS an open file must not be deleted, and there
+     * are few handles. */
+    read_page(v, old, no, os_open(v->path, OS_RD));
     v->stamp[old] = v->clock;
     return old;
 }
@@ -119,18 +119,24 @@ static u32 next_line(View *v, u32 off)
     int width = tui_win_width(v->win), x = 0;
     u16 n, i, space = 0;
     u32 from = off;
+    u8 c;
 
     if (v->hex)
         return off + HEX;
     if (v->wrap) {
         n = fetch(v, off, chunk, CHUNK);
         for (i = 0; i < n; i++) {
-            if (chunk[i] == '\n')
-                return off + i + 1;
-            x = advance(x, chunk[i]);
+            c = chunk[i];
+            if (c > ' ') {
+                x++;
+            } else {
+                if (c == '\n')
+                    return off + i + 1;
+                x = advance(x, c);
+            }
             if (x > width)
                 return off + (space ? space : GUS_MAX(i, 1));
-            if (chunk[i] == ' ' || chunk[i] == '\t')
+            if (c == ' ' || c == '\t')
                 space = (u16)(i + 1);
         }
         return off + n;
@@ -283,11 +289,15 @@ static int text_row(View *v, u32 off, u32 end, u8 *out, int width)
             break;
         for (i = 0; i < n && x < skip + width; i++) {
             c = chunk[i];
+            if (c >= ' ' && c != 127) {     /* most are */
+                if (x++ >= skip)
+                    out[len++] = c;
+                continue;
+            }
             if (c == '\n')
                 return len;
             to = advance(x, c);
-            if (c < 32 || c == 127)
-                c = (u8)(c == '\t' ? ' ' : '.');
+            c = (u8)(c == '\t' ? ' ' : '.');
             for (; x < to; x++)
                 if (x >= skip && len < width)
                     out[len++] = c;
@@ -508,16 +518,18 @@ static int load(View *v, const char *path)
         return r;
     if (st.is_dir)
         return GE_UNSUPPORTED;
-    f = os_open(v->path, OS_RD);        /* may it be read? */
+    f = os_open(v->path, OS_RD);
     if (f < 0)
         return f;
-    os_close(f);
     v->pages = mem_alloc(PAGE * PAGES);
-    if (v->pages == 0)
+    if (v->pages == 0) {
+        os_close(f);
         return GE_NOMEM;
+    }
     for (k = 0; k < PAGES; k++)
         v->page[k] = NO_PAGE;
     v->size = st.size;
+    read_page(v, 0, 0, f);
     n = fetch(v, 0, chunk, CHUNK);
     v->hex = (u8)is_binary(chunk, n);
     v->wrap = 1;

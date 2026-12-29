@@ -119,6 +119,36 @@ static void test_list(void)
     CHECK_STR(names(), all);
 }
 
+/* A second pane on the same directory. */
+static void test_copy(void)
+{
+    static DkPane q;
+    DkEnt a, b;
+    u16 i;
+
+    CHECK_EQ(dk_pane_init(&q), GE_OK);
+    q.rows = 5;
+    CHECK_EQ(dk_pane_list(&q, td_abs("work/plans"), NULL), GE_OK);
+    CHECK_EQ(list(td_abs("work"), NULL), GE_OK);
+    dk_pane_go(&p, 4);
+    CHECK(dk_pane_copy(&q, &p));
+    CHECK_STR(q.dir, p.dir);
+    CHECK(!q.reading && q.cur == 0 && q.count == p.count);
+    for (i = 0; i < p.count; i++) {
+        dk_pane_get(&p, i, &a);
+        dk_pane_get(&q, i, &b);
+        CHECK_STR(a.name, b.name);
+        CHECK(a.size == b.size && a.mtime == b.mtime && a.flags == b.flags);
+    }
+    q.hidden = 1;               /* would show others */
+    CHECK(!dk_pane_copy(&q, &p));
+    q.hidden = 0;
+    CHECK_EQ(dk_pane_refresh(&q, NULL), GE_OK);
+    dk_pane_finish(&q);
+    CHECK_EQ(q.count, p.count);
+    dk_pane_free(&q);
+}
+
 static void test_tags_find(void)
 {
     CHECK_EQ(list(td_abs("work"), NULL), GE_OK);
@@ -254,6 +284,7 @@ int main(int argc, char **argv)
     p.rows = 5;
     GT_RUN(test_paths);
     GT_RUN(test_list);
+    GT_RUN(test_copy);
     GT_RUN(test_tags_find);
     GT_RUN(test_refresh);
     GT_RUN(test_tree);

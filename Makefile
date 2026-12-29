@@ -135,17 +135,32 @@ $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.lib
 	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) \
 		option map=$(B)/dos/tests/$*.map name $@ \
 		file $(B)/dos/obj/tests/$*.obj library $(B)/dos/gus.lib
-$(B)/dos/gus.exe: $(MAINSRC) $(B)/dos/gus.lib mk/dos.lnk
-	@mkdir -p $(B)/dos/obj/main
-	@for f in $(MAINSRC); do $(WENV) $(WCC) $(WCFLAGS) \
-		-fo=$(B)/dos/obj/main/$$(basename $$f .c).obj $$f || exit 1; done
+# GUS.EXE has objects of its own: no stack checks (the tests keep them), the
+# stack frames the overlay manager needs (-of), and constants in data segments
+# (no -zc): a pointer to a constant must stay good when a section is thrown
+# out, and all files must agree on where an extern constant lies.
+include mk/ovl.mk
+GFLAGS := $(filter-out -zc,$(WCFLAGS)) -s -of
+GOBJ := $(patsubst %.c,$(B)/dos/gobj/%.obj,$(MAINSRC) $(SRC_DOS) $(GENSRC))
+GOVL := $(filter $(addprefix %/,$(addsuffix .obj,$(OVLMODS))),$(GOBJ))
+GROOT := $(filter-out $(GOVL) $(B)/dos/gobj/src/main/%,$(GOBJ))
+$(GOBJ): $(B)/dos/gobj/%.obj: %.c $(HDRS) mk/ovl.py mk/ovl.hot
+	@mkdir -p $(dir $@)
+	@$(WENV) python3 mk/ovl.py build $@ $< $(B)/dos/hot/$(notdir $<) $(WCC) $(GFLAGS)
+$(B)/dos/root.lib: $(GROOT)
+	@rm -f $@; printf '+%s\n' $(GROOT) > $(B)/dos/root.lbc
+	@$(WENV) wlib -q -n -b $@ @$(B)/dos/root.lbc
+$(B)/dos/gus.exe: $(GOBJ) $(B)/dos/root.lib mk/dos.lnk mk/ovl.mk mk/ovl.py
+	@python3 mk/ovl.py link "$(OVL)" $(GOVL) > $(B)/dos/gus.lnk
 	@$(WENV) wlink option quiet @mk/dos.lnk option map=$(B)/dos/gus.map \
-		name $@ $(patsubst src/main/%.c,file $(B)/dos/obj/main/%.obj,$(MAINSRC)) \
-		library $(B)/dos/gus.lib
+		name $@ $(patsubst src/main/%.c,file $(B)/dos/gobj/src/main/%.obj,$(MAINSRC)) \
+		@$(B)/dos/gus.lnk library $(B)/dos/root.lib
+	@python3 mk/ovl.py check $@ $(B)/dos/gus.map $(GOBJ) || { rm -f $@; exit 1; }
 
 DOSBINS := $(if $(MAINSRC),$(B)/dos/gus.exe)
 dos: $(B)/dos/gus.lib $(DOSBINS)
 test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(TESTS))) $(DOSBINS)
+	@$(WENV) EMU2=$(EMU2) tests/overlay/run.sh $(B)/dos $(WCC) $(GFLAGS)
 	@EMU2=$(EMU2) tools/rig/dosrun.sh $(B)/dos $(TESTS)
 
 # ----------------------------------------------------------------- smoke
@@ -155,6 +170,7 @@ smoke: $(B)/host/gus
 smoke-cmmc: $(B)/cmmc/gus
 	@python3 tools/rig/smoke.py cmmc $(B)/cmmc
 smoke-dos: $(B)/dos/gus.exe
+	@python3 mk/ovl.py budget $(B)/dos/gus.exe $(B)/dos/gus.map
 	@EMU2=$(EMU2) python3 tools/rig/smoke.py dos $(B)/dos
 
 # ------------------------------------------------------------------ gate

@@ -505,6 +505,122 @@ static void test_authors(void)
     check_clean("w.ty");
 }
 
+/* A journal of version 1 for the file w.ty: a CRC-32 in its SNAPSHOT and one
+ * unsaved operation. */
+static void old_journal(u32 crc)
+{
+    static Journal j;
+    static const u8 zoe[] = { 1, 3, 'z', 'o', 'e' };
+    static const u8 op[] = { 'I', 0, 3, 0, 1, 'd' };
+    u8 snap[JR_ID1];
+    u16 n;
+
+    wipe("w.ty");
+    put_file("w.ty", "toy 5\nabc", 9);
+    CHECK_EQ(jr_create(&j, side("w.ty", 'j'), "toy", OS_TRUNC), GE_OK);
+    n = (u16)(j.len - 2);
+    j.buf[4] = 1;
+    gus_put16(j.buf + n, gus_crc16(0xFFFF, j.buf, n));
+    CHECK_EQ(jr_append(&j, JR_AUTHOR, 0, 5, 9, 1, zoe, 5), GE_OK);
+    gus_put32(snap, 9);
+    gus_put32(snap + 4, crc);
+    CHECK_EQ(jr_append(&j, JR_SNAPSHOT, 0, 5, 9, 1, snap, JR_ID1), GE_OK);
+    CHECK_EQ(jr_append(&j, JR_OP, 0, 6, 9, 1, op, sizeof op), GE_OK);
+    CHECK_EQ(jr_sync(&j), GE_OK);
+    jr_close(&j);
+}
+
+static void test_old_version(void)
+{
+    const u32 crc = gus_crc32(0, (const u8 *)"toy 5\nabc", 9);
+    DocOpenInfo info;
+    Doc *d;
+
+    old_journal(crc);
+    CHECK_EQ(dump_lines(side("w.ty", 'j'), GE_OK), 3);
+    CHECK(strstr((char *)dump, " size=9 crc=") != NULL);
+    d = open_ok("w.ty", 0, &info);
+    CHECK(info.recovered && !info.journal_dropped);
+    CHECK_EQ(info.recovered_ops, 1);
+    CHECK_STR(text(d), "abcd");
+    CHECK_EQ(doc_save(d), GE_OK);               /* a new entry in it */
+    ins(d, 0, "x", 0);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    doc_abandon(d);
+    d = open_ok("w.ty", 0, &info);
+    CHECK_EQ(info.recovered_ops, 1);
+    CHECK_STR(text(d), "xabcd");
+    doc_discard(d);
+    /* The file was changed. */
+    old_journal(crc ^ 1);
+    d = open_ok("w.ty", 0, &info);
+    CHECK(info.journal_dropped && !info.recovered);
+    CHECK_STR(text(d), "abc");
+    doc_close(d);
+    check_clean("w.ty");
+}
+
+/* Changes of a file that leave its length: the work must not be applied. */
+static void test_changed_file(void)
+{
+    static const char *const other[] = {
+        "toy 1\nsavee", "toy 1\nasved", "toy 1\ndaves", "toy 0\nsaved"
+    };
+    DocOpenInfo info;
+    Doc *d;
+    int i;
+
+    if (os_names_83())
+        return;                                 /* there with CR LF */
+    for (i = 0; i < (int)GUS_COUNT(other); i++) {
+        crash_doc("e.ty");
+        CHECK_EQ(fsize("e.ty"), 11);
+        put_file("e.ty", other[i], 11);
+        d = open_ok("e.ty", 0, &info);
+        CHECK(info.journal_dropped && !info.recovered);
+        CHECK_STR(text(d), other[i] + 6);
+        doc_close(d);
+    }
+    check_clean("e.ty");
+}
+
+/* Opening alone writes no journal, and the first operation starts it, with
+ * nothing lost if the machine stops right after. */
+static void test_journal_later(void)
+{
+    DocOpenInfo info;
+    Doc *d;
+
+    wipe("q.ty");
+    put_file("q.ty", "toy 0\nabc", 9);
+    d = open_ok("q.ty", 0, NULL);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    CHECK_EQ(doc_save(d), GE_OK);               /* which changes the file */
+    CHECK_EQ(fsize(side("q.ty", 'j')), -1);
+    ins(d, 3, "d", 0);
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK(!doc_modified(d));
+    CHECK_EQ(doc_redo(d), GE_OK);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    doc_abandon(d);
+    d = open_ok("q.ty", 0, &info);
+    CHECK(info.recovered && !info.journal_dropped);
+    CHECK_STR(text(d), "abcd");
+    doc_discard(d);
+    os_remove(side("q.ty", 'j'));
+    d = open_ok("q.ty", 0, NULL);
+    CHECK_EQ(doc_save_as(d, "q2.ty"), GE_OK);
+    ins(d, 0, "e", 0);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    doc_abandon(d);
+    CHECK_EQ(fsize(side("q.ty", 'j')), -1);
+    d = open_ok("q2.ty", 0, &info);
+    CHECK_STR(text(d), "eabc");
+    doc_discard(d);
+    wipe("q2.ty");
+    check_clean("q.ty");
+}
+
 /* ---- recovery snapshots ---- */
 
 static u32 now = 1000;
@@ -610,10 +726,11 @@ static void test_snapshot(void)
 
 /* A document whose journal holds a hand-made RECOVER entry, after two of
  * three operations: quicker than a thousand operations. */
-static void snapped_doc(const char *path)
+static void snapped_doc_as(const char *path, int version)
 {
     static const char body[] = "toy 3\nSNAP12";
-    u8 b[8];
+    u8 b[JR_ID];
+    GusSum s;
     Doc *d;
 
     make_doc(path, "saved");
@@ -622,11 +739,23 @@ static void snapped_doc(const char *path)
     ins(d, 6, "2", 0);
     put_file(side(path, 's'), body, sizeof body - 1);
     gus_put32(b, sizeof body - 1);
-    gus_put32(b + 4, gus_crc32(0, (const u8 *)body, sizeof body - 1));
-    CHECK_EQ(jr_append(&d->j, JR_RECOVER, 0, 3, 0, 1, b, 8), GE_OK);
+    gus_sum_begin(&s);
+    gus_sum_add(&s, (const u8 *)body, sizeof body - 1);
+    gus_sum_end(&s);
+    gus_put32(b + 4, s.a);
+    gus_put32(b + 8, s.b);
+    if (version == 1)
+        gus_put32(b + 4, gus_crc32(0, (const u8 *)body, sizeof body - 1));
+    CHECK_EQ(jr_append(&d->j, JR_RECOVER, 0, 3, 0, 1, b,
+                       (u16)(version == 1 ? JR_ID1 : JR_ID)), GE_OK);
     ins(d, 0, "3", 0);
     CHECK_EQ(doc_flush(d), GE_OK);
     doc_abandon(d);
+}
+
+static void snapped_doc(const char *path)
+{
+    snapped_doc_as(path, 2);
 }
 
 static void test_snapshot_ends(void)
@@ -637,7 +766,7 @@ static void test_snapshot_ends(void)
     snapped_doc("x.ty");
     CHECK_EQ(dump_lines(side("x.ty", 'j'), GE_OK), 8);
     CHECK(strstr((char *)dump, " RECOVER ---- rev=3 ") != NULL);
-    CHECK(strstr((char *)dump, " size=12 crc=") != NULL);
+    CHECK(strstr((char *)dump, " size=12 sum=") != NULL);
     d = open_ok("x.ty", 0, &info);
     CHECK_STR(text(d), "3SNAP12");              /* it was used */
     CHECK_EQ(info.recovered_ops, 1);
@@ -651,6 +780,13 @@ static void test_snapshot_ends(void)
 
     snapped_doc("x.ty");                        /* gone */
     CHECK_EQ(os_remove(side("x.ty", 's')), GE_OK);
+    d = open_ok("x.ty", 0, &info);
+    CHECK_STR(text(d), "3saved12");
+    CHECK_EQ(info.recovered_ops, 3);
+    doc_discard(d);
+
+    /* One of version 1, whose checksum is no longer computed: the same. */
+    snapped_doc_as("x.ty", 1);
     d = open_ok("x.ty", 0, &info);
     CHECK_STR(text(d), "3saved12");
     CHECK_EQ(info.recovered_ops, 3);
@@ -760,6 +896,9 @@ int main(int argc, char **argv)
     GT_RUN(test_read_only_dir);
     GT_RUN(test_tools);
     GT_RUN(test_authors);
+    GT_RUN(test_old_version);
+    GT_RUN(test_changed_file);
+    GT_RUN(test_journal_later);
     GT_RUN(test_snapshot);
     GT_RUN(test_snapshot_ends);
     GT_RUN(test_snapshot_name_taken);

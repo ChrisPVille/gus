@@ -1,5 +1,14 @@
 # dos.lnk -- wlink directives of GUS.EXE that do not depend on the build
-# directory; the Makefile adds names, objects and the library.
+# directory; the Makefile adds names, objects and the library, mk/ovl.py the
+# sections of mk/ovl.mk. See docs/phase0/dosfit.md.
 system dos
 option stack=16384
-option eliminate
+# "option eliminate" would throw out the overlay manager.
+option dynamic
+option area=64k
+# Of an overlaid module only this class is overlaid. Functions that mk/ovl.hot
+# names are in the class HOTCODE and stay resident.
+overlay CODE
+# The overlay table and the vectors share a 64 KB frame with the last packed
+# segment of code: leave them room.
+option packcode=48k

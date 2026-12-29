@@ -30,6 +30,19 @@ u16 gus_crc16(u16 crc, const u8 *p, u16 n);
 /* CRC-32 (IEEE, reflected, as zlib): start with crc = 0;
  * gus_crc32(0, "123456789", 9) == 0xCBF43926. */
 u32 gus_crc32(u32 crc, const u8 *p, u16 n);
+/* The checksum of whole files: cheap, about 6 cycles a byte on the 68010 (the
+ * CRC-32: 134). The bytes are taken as big-endian 32-bit words, the last one
+ * filled up with zeros; a is the sum of the words and b the sum of all values
+ * a has had, both modulo 2^32. Any change within one word shows. It does not
+ * know the length: compare that too. */
+typedef struct GusSum {
+    u32 a, b;
+    u32 part;               /* bytes of an unfinished word */
+    u16 npart;
+} GusSum;
+void gus_sum_begin(GusSum *s);
+void gus_sum_add(GusSum *s, const u8 *p, u16 n);
+void gus_sum_end(GusSum *s);        /* now a and b are valid */
 
 /* ---- characters (ASCII only; bytes >= 128 are never alpha/space) ---- */
 int gus_isalpha(int c);

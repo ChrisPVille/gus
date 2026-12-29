@@ -2,6 +2,7 @@
 #include "gus.h"
 #include "guscore.h"
 #include "gusos.h"
+#include "scr_int.h"
 #include "tui_int.h"
 #include "gusres.h"
 #include <string.h>
@@ -9,6 +10,8 @@
 #define TICK_MS 1000
 #define FOREVER 0xFFFF
 #define IDLES 8
+#define UNREAD 16               /* events that may go by without the clock */
+#define UNREAD_SLOW 1           /* the same if no more input is waiting */
 
 typedef struct Idle {
     int (*fn)(void *ctx);
@@ -21,6 +24,8 @@ static int idle_pos;            /* next source of idle work */
 static int idle_quiet;          /* sources in a row that had none */
 static TuiModal *modal;
 static u32 last_tick;
+static u32 clock_ms;            /* os_ticks() when it was read last */
+static u8 unread;               /* events handled since */
 static u8 running;
 static u8 quitting;
 static int quit_code;
@@ -262,8 +267,18 @@ int tui_step(u16 timeout_ms)
     ScrEvent ev;
     TuiWin *w;
     Idle *app;
-    u32 start = os_ticks(), now = start;
-    int r;
+    u32 start, now;
+    int r, stale;
+
+    /* Reading the clock takes a tenth of what a key may. Unless there is a
+     * timeout only the tick needs it, which may be a key late, or a few
+     * while more are waiting (pasting, typing ahead). */
+    stale = scr_more ? unread < UNREAD : unread < UNREAD_SLOW &&
+            (timeout_ms == 0 || timeout_ms == FOREVER);
+    unread = (u8)(stale ? unread + 1 : 0);
+    if (!stale)
+        clock_ms = os_ticks();
+    start = now = clock_ms;
 
     for (;;) {
         if (now - last_tick >= TICK_MS) {
@@ -289,7 +304,10 @@ int tui_step(u16 timeout_ms)
         }
         if (r != 0)
             break;
-        now = os_ticks();
+        now = clock_ms = os_ticks();
+        if (stale)
+            start = now;
+        stale = 0;
         if (timeout_ms != FOREVER && now - start >= timeout_ms) {
             if (tui_stale)
                 tui_update();

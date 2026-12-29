@@ -280,52 +280,58 @@ static void feed(Loader *l, u8 c)
 static const u8 *take_text(Loader *l, const u8 *p, const u8 *end, int *eol)
 {
     const u8 *q;
+    u16 bit;
     u8 c;
 
     while (p < end) {
-        c = *p;
-        if (c == '\n') {
-            l->cr = 0;
-            *eol = 1;
-            return p + 1;
+        if (l->state != S_TEXT || l->cr) {
+            c = *p++;
+            if (c == '\n') {
+                l->cr = 0;
+                *eol = 1;
+                break;
+            }
+            if (l->cr)
+                feed(l, '\r');
+            l->cr = (u8)(c == '\r');
+            if (!l->cr)
+                feed(l, c);
+            continue;
         }
-        if (l->cr) {
-            l->cr = 0;
-            feed(l, '\r');
+        /* The plain text up to the next mark in one piece. Outside of marks
+         * a brace is only text. */
+        for (q = p; (q = tx_scan_mark(q, end)) < end; q++)
+            if ((*q != '{' && *q != '}') || l->depth > 0)
+                break;
+        if (q > p)
+            tx_bld_text(&l->b, p, (u16)(q - p), l->attr);
+        if (q == end)
+            return end;
+        c = *q;
+        p = q + 1;
+        if (c == '\n') {
+            *eol = 1;
+            break;
         }
         if (c == '\r') {
             l->cr = 1;
-            p++;
             continue;
         }
-        if (l->state == S_TEXT && l->depth < DEPTH_MAX) {
-            /* The usual marks, without the detour through feed. */
-            if (c == '\\' && end - p > 2 && p[2] == '{' &&
-                gus_islower(p[1]) && letter_mark[p[1] - 'a'] != 0) {
+        /* The usual marks, without the detour through feed. */
+        if (l->depth < DEPTH_MAX) {
+            if (c == '\\' && end - p > 1 && p[1] == '{' &&
+                gus_islower(*p) && (bit = letter_mark[*p - 'a']) != 0) {
                 l->stack[l->depth++] = l->attr;
-                l->attr |= letter_mark[p[1] - 'a'];
-                p += 3;
+                l->attr |= bit;
+                p += 2;
                 continue;
             }
-            if (c == '}' && l->depth > 0 &&
-                l->stack[l->depth - 1] != LITERAL) {
+            if (c == '}' && l->stack[l->depth - 1] != LITERAL) {
                 l->attr = l->stack[--l->depth];
-                p++;
                 continue;
             }
         }
-        if (l->state != S_TEXT || c == '\\' || c == '{' || c == '}') {
-            feed(l, c);
-            p++;
-            continue;
-        }
-        for (q = p; (q = tx_scan_mark(q, end)) < end; q++) {
-            c = *q;
-            if ((c != '{' && c != '}') || l->depth > 0)
-                break;      /* outside of marks a brace is only text */
-        }
-        tx_bld_text(&l->b, p, (u16)(q - p), l->attr);
-        p = q;
+        feed(l, c);
     }
     return p;
 }
@@ -690,7 +696,10 @@ static void put_text(void)
     if (sv.named && gus_isalpha(*p))
         put_nothing();
     sv.named = 0;
-    for (q = p; (q = tx_scan_mark(q, end)) < end && *q != '\n'; q++) {
+    q = p;
+    if (sv.k.clean > sv.k.pos)
+        q += GUS_MIN(sv.k.clean - sv.k.pos, (u32)sv.k.n);
+    for (; q < end && (q = tx_scan_mark(q, end)) < end && *q != '\n'; q++) {
         if (*q == '\r')
             continue;
         tx_put(sv.w, p, (u16)(q - p));
