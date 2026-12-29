@@ -267,6 +267,26 @@ static void put_lock(const char *path, const char *host, u32 pid)
     put_file(side(path, 'l'), line, n);
 }
 
+/* Whether the lock file of path, read as any other program reads it, names
+ * this process. */
+static int holder_is_me(const char *path)
+{
+    char line[128], want[24];
+    OsFile f = os_open(side(path, 'l'), OS_RD);
+    i16 n;
+
+    if (f < 0)
+        return 0;
+    n = os_read(f, line, sizeof line - 1);
+    os_close(f);
+    if (n <= 0)
+        return 0;
+    line[n] = '\0';
+    gus_fmt(want, sizeof want, " %lu ", (unsigned long)os_pid());
+    return strncmp(line, "gus-lock 1 ", 11) == 0 &&
+           strstr(line, want) != NULL && line[n - 1] == '\n';
+}
+
 static void test_locks(void)
 {
     char host[32];
@@ -323,11 +343,11 @@ static void test_locks(void)
     CHECK(info.read_only && info.locked_by_other && !info.lock.stale);
     doc_close(d);
     CHECK_EQ(doc_lock_break("l.ty"), GE_OK);
+    /* The lock names its holder from the moment the document is open: no
+     * tick, operation or query of ours has to come first. */
     d = open_ok("l.ty", 0, &info);
     CHECK(!info.read_only);
-    CHECK_EQ(fsize(side("l.ty", 'l')), 0);
-    doc_tick(d, os_ticks() + 1000);
-    CHECK(fsize(side("l.ty", 'l')) > 0);
+    CHECK(holder_is_me("l.ty"));
     CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
     CHECK(lock.mine && lock.pid == os_pid());
     doc_close(d);

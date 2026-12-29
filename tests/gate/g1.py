@@ -5,7 +5,10 @@ host  the 20-page report tests/data/print/report.gw as PostScript and PDF by
       `gus write --export`, checked with Ghostscript, qpdf and poppler
 cmmc  the same in NetBSD on the CMMC-68 emulator, timed with the guest's
       clock (it has no `time`); the files must be those of the host, byte for byte. Then the
-      benchmark tests/bench/b_write.c for the table of budgets.
+      benchmark tests/bench/b_write.c for the table of budgets. Opening is measured
+      as b_write.c says there: once, without practice, and the lock must name its
+      holder when the document is on the screen. Rows without a budget show what
+      opening leaves for later, and what it costs before the memory is resident.
 dos   the same with GUS.EXE under the DOS emulator, and plain printer text
 use   a user at a VT100: new document, typing, a heading, saving, export by
       the menu, leaving
@@ -135,7 +138,8 @@ class Gate:
             cmd += ("a=`date +%%s`; /mnt/bin/gus write --export %s --date %s -o out.%s report.gw "
                     "|| exit 1; b=`date +%%s`; echo TOOK $((b-a)); " % (fmt, DATE, fmt))
         cmd += ("tar cf - out.ps out.pdf | dd of=/dev/rsd1c obs=10240 2> /dev/null || exit 2; "
-                "mkdir b; cd b; HOME=. /mnt/bin/b_write")
+                "mkdir b; cd b; HOME=. /mnt/bin/b_write || exit 3; "
+                "mkdir ../c; cd ../c; HOME=. /mnt/bin/b_write start")
         got = []
         need(simrun.pack(stage, stage + ".fs", "24m"), "cannot make the disk image")
         guest = simrun.start(stage + ".fs", ["-scsi1", disk])
@@ -163,7 +167,8 @@ class Gate:
             real[0], real[1], PAGES)
 
     def row(self, what, cycles, budget, nbytes=None, most=None):
-        ok = cycles <= budget and (most is None or nbytes <= most)
+        """budget None: shown for information."""
+        ok = None if budget is None else cycles <= budget and (most is None or nbytes <= most)
         self.table.append((what, cycles, budget, nbytes, most, ok))
 
     def budgets(self, out):
@@ -183,6 +188,19 @@ class Gate:
         m = re.search(r"background page breaks .*mean +(\d+)", out)
         need(m, "b_write does not say: background page breaks")
         self.row("a slice of page breaks, mean", int(m.group(1)), 160e3)
+        need(out.count("the lock names its holder then: yes") == 2,
+             "a document was on the screen before its lock said who holds it")
+        for line, what in (
+                ("the first key after opening", "  then the first key (DR-16)"),
+                ("longest wait in the second after it", "  then the longest idle slice"),
+                ("open in Write, at the start of a session", "open 100 KB, memory not resident")):
+            m = re.search(re.escape(line) + r" +(\d+) cycles", out)
+            need(m, "b_write does not say: " + line)
+            self.row(what, int(m.group(1)), None)
+        # They belong below the row of opening.
+        at = next(i for i, r in enumerate(self.table) if r[0] == "open 100 KB") + 1
+        self.table[at:at] = self.table[-3:]
+        del self.table[-3:]
 
     # ---- (c) ----
     def leg_dos(self):
@@ -240,9 +258,10 @@ class Gate:
             return
         print("\nCMMC-68 at %d MHz %26s %11s %7s %6s" % (MHZ, "cycles", "budget", "bytes", "most"))
         for what, cycles, budget, n, most, ok in self.table:
-            print("  %-36s %9d %11d %7s %6s  %s" % (
-                what, cycles, budget, "" if n is None else n, "" if most is None else most,
-                "ok" if ok else "OVER"))
+            print("  %-36s %9d %11s %7s %6s  %s" % (
+                what, cycles, "" if budget is None else "%d" % budget,
+                "" if n is None else n, "" if most is None else most,
+                "" if ok is None else "ok" if ok else "OVER"))
 
 def main():
     if len(sys.argv) < 2:

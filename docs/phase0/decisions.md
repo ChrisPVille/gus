@@ -115,3 +115,22 @@ therefore built without `-zc`: a pointer to a constant in a code segment
 goes bad when its overlay section moves. Unit tests keep `-zc`. Stack
 checks are off in GUS.EXE; the most stack seen in two sessions was 1.9 KB
 of 16 KB.
+
+### DR-17: the open budget is measured honestly and recorded as over (owner, 2026-12-29)
+
+"Open" runs from the command until the document is on screen and safely
+editable, with a lock that names its holder. Work moved past the stopwatch
+does not count: the practice open before timing is gone from the benchmark
+and the lock's contents are again written at creation (leaving them for the
+first tick saved 0.24 M cycles at open and cost 0.36 M afterwards).
+
+Measured so, opening 100 KB on the CMMC-68 takes 8.6-8.9 M cycles with the
+file cached and memory resident (12.4 M from a cold disk; 10.5-13.6 M just
+after session start). The budget stays at 8 M and the gate shows the line
+as OVER. A cycle-exact profile found no double work; 2.7 M is kernel time
+(a file create costs 768 K, a stat 45 K: the specification assumed 2.8 K a
+call).
+
+The document lock moves to flock() on the journal file: 0.13 M where the
+lock file costs about 1 M, no stale locks, and the first key after an open
+returns to the keystroke budget.

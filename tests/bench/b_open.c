@@ -214,7 +214,7 @@ static void small_stages(void)
     must(os_stat(DOC, &st), "stat");
     stop("stat of the document", 1);
     start();
-    must(lk_take(DOC, &info, NULL), "lock");
+    must(lk_take(DOC, &info), "lock");
     stop("take the lock", 1);
     start();
     lk_release(DOC, info.time);

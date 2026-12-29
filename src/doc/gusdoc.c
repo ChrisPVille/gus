@@ -304,10 +304,6 @@ static int need_journal(Doc *d)
 {
     int rc;
 
-    /* Whoever finds operations here after a crash must also find out that
-     * the lock is stale. */
-    if (d->lock_f >= 0)
-        lk_finish(d);
     if (!d->later)
         return GE_OK;
     /* We have the lock, so nobody else can have made one. */
@@ -793,8 +789,6 @@ static void doc_free(Doc *d)
         }
     }
     jr_close(&d->j);
-    if (d->lock_f >= 0)
-        os_close(d->lock_f);
     drop_model(d);
     mem_free(d->undo);
     mem_pfree(d);
@@ -807,29 +801,20 @@ void doc_abandon(Doc *d)
 
 static void unlock(Doc *d)
 {
-    char name[GUS_PATH_MAX];
-
-    lk_finish(d);
-    if (d->lock_f >= 0) {
-        /* It could not be written: nothing in it says that it is ours. */
-        os_close(d->lock_f);
-        d->lock_f = -1;
-        if (os_path_sidecar(name, sizeof name, d->path, 'l') == GE_OK)
-            os_remove(name);
-    } else if (d->locked) {
+    if (d->locked)
         lk_release(d->path, d->lock_time);
-    }
     d->locked = 0;
 }
 
 /* Takes the lock for opening; not getting it makes the document read-only. */
 static int lock_for_open(Doc *d, DocOpenInfo *info)
 {
-    int rc = lk_take(d->path, &info->lock, &d->lock_f);
+    int rc = lk_take(d->path, &info->lock);
 
     if (rc == GE_OK) {
         d->locked = 1;
         d->lock_new = 1;
+        d->lock_time = info->lock.time;
         return GE_OK;
     }
     if (rc != GE_LOCKED && rc != GE_PERM)
@@ -875,8 +860,6 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
     if (!d->locked)
         return GE_OK;
     rc = attach_journal(d, flags, info);
-    if (info->recovered)
-        lk_finish(d);           /* see need_journal */
     if (rc == GE_PERM && d->j.f < 0 && !info->recovered) {
         /* The journal belongs to someone else: edits could not be kept. */
         unlock(d);
@@ -925,7 +908,7 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     if (d == NULL)
         return GE_NOMEM;
     d->type = type;
-    d->j.f = d->lock_f = -1;
+    d->j.f = -1;
     d->brk = 1;
     d->batch = (flags & DOC_NOJOURNAL) != 0;
     d->names = names_of(type->name);
@@ -1360,7 +1343,7 @@ static int check_lock(Doc *d)
     int rc = lk_query(d->path, &info, &owner);
 
     if (rc == GE_NOTFOUND) {
-        rc = lk_take(d->path, &info, NULL);
+        rc = lk_take(d->path, &info);
         if (rc == GE_OK) {
             d->lock_time = info.time;
             d->lock_new = 1;
@@ -1507,7 +1490,7 @@ int doc_save_as(Doc *d, const char *path)
         return GE_PERM;
     rc = os_path_sidecar(jpath, sizeof jpath, path, 'j');
     if (rc == GE_OK && !d->batch)
-        rc = lk_take(path, &lock, NULL);
+        rc = lk_take(path, &lock);
     if (rc != GE_OK)
         return rc;
     rc = write_file(d, path, jpath, path, &id);
@@ -1583,10 +1566,6 @@ void doc_tick(Doc *d, u32 now)
         /* Growing the index here keeps the copying off the keystroke path. */
         if (d->j.f >= 0)
             undo_reserve(d, UNDO_SPARE);
-    }
-    if (d->lock_f >= 0) {
-        lk_finish(d);               /* one thing at a time */
-        return;
     }
     if (busy || (d->j.f < 0 && !d->later) || d->path[0] == '\0')
         return;

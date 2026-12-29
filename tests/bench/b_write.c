@@ -154,12 +154,62 @@ static int make(const char *path, u32 size)
 
 /* ---- what is measured ---- */
 
-/* The file is on the disk before anything is measured (else the system goes
- * on writing it meanwhile) and in the system's cache, and the screen shows
- * something, as it always does when a document is opened. */
-static void open_doc(const char *path)
+/* Whether the lock file beside path says who holds it, read as another
+ * session would read it. */
+static int lock_written(const char *path)
 {
-    Doc *d;
+    char name[GUS_PATH_MAX], line[128];
+    OsFile f;
+    i16 n;
+
+    if (os_path_sidecar(name, sizeof name, path, 'l') != GE_OK)
+        return 0;
+    f = os_open(name, OS_RD);
+    if (f < 0)
+        return 0;
+    n = os_read(f, line, sizeof line - 1);
+    os_close(f);
+    return n > 12 && memcmp(line, "gus-lock 1 ", 11) == 0;
+}
+
+/* The event loop with no key waiting, for ms: what a key pressed in that
+ * time may have to wait for. */
+static void idle_for(const char *what, u32 ms)
+{
+    u32 t0 = os_ticks(), a, t, most = 0, busy = 0, over = 0;
+
+    while ((a = os_ticks()) - t0 < ms) {
+        tui_step(0);
+        t = os_ticks() - a;
+        most = GUS_MAX(most, t);
+        over += t > 20;
+        busy += t;
+        if (t == 0)
+            os_sleep(5);
+    }
+    printf("  %-42s %9lu cycles, %lu slices over 20 ms, %lu cycles of work\n",
+           what, (unsigned long)(most * 8000UL), (unsigned long)over,
+           (unsigned long)(busy * 8000UL));
+    fflush(stdout);
+}
+
+/* Opening as a user meets it, from the command until the document is on the
+ * screen and may be edited: its lock is held and says by whom.
+ *
+ * As in a session: the path is absolute (Desk and the file dialog pass such),
+ * the screen shows something, and nothing of this document, of Write's
+ * loader or of the lock has been used before: no opening for practice.
+ * Chosen, and to be read with the number: the file is in the system's cache
+ * and written out (a file read from the disk takes 0.5 s longer for 100 KB),
+ * and with warm != 0 the working memory is resident, as it is when a session
+ * has been idle for 8 s (DR-15); without, the session has just started.
+ *
+ * What opening leaves for later is measured next: the first key (it makes the
+ * journal, DR-16) and the idle work of the first second (status line,
+ * spelling, the list of recent documents, the lock forced to disk). */
+static void open_doc(const char *path, int warm)
+{
+    static char abs[GUS_PATH_MAX];
     OsFile f = os_open(path, OS_RDWR);
     int rc;
 
@@ -167,25 +217,29 @@ static void open_doc(const char *path)
         os_sync(f);
         os_close(f);
     }
+    if (os_path_abs(abs, sizeof abs, path) != GE_OK)
+        return;
     os_sleep(3000);
     tui_update();
     start();
-    rc = doc_open(&d, &ed_doctype_write, path, 0, NULL);
-    stop("doc_open alone", 1);
-    if (rc != GE_OK) {
-        printf("  %d\n", rc);
-        return;
-    }
-    start();
-    doc_close(d);
-    stop("doc_close", 1);
-    start();
-    rc = app_open(path);
+    rc = app_open(abs);
     tui_update();
-    stop("open in Write, on the screen", 1);
+    stop(warm ? "open in Write, on the screen"
+              : "open in Write, at the start of a session", 1);
     if (rc != GE_OK)
         printf("  %d\n", rc);
+    printf("  the lock names its holder then: %s\n",
+           lock_written(abs) ? "yes" : "NO");
     win = wr_wins;
+    if (win == NULL || !warm)
+        return;
+    start();
+    press('x');
+    stop("the first key after opening", 1);
+    start();
+    press('y');
+    stop("the second", 1);
+    idle_for("longest wait in the second after it", 1000);
 }
 
 static void type_at(const char *what, u32 pos, int times)
@@ -328,14 +382,26 @@ static void find(void)
            (unsigned long)tx_len(win->d->tx->text));
 }
 
+/* The session writes its list of recent documents when it has nothing else
+ * to do (appmain.c). */
+static int recent_idle(void *ctx)
+{
+    (void)ctx;
+    app_recent_flush();
+    return 0;
+}
+
+/* b_write: everything. b_write start: only opening the document in a session
+ * that has just started, whose memory is not resident yet. */
 int main(int argc, char **argv)
 {
     ScrCaps caps;
+    int warm = argc < 2 || strcmp(argv[1], "start") != 0;
 
     os_init(argc, argv);
     if (mem_init(2500000UL, 1000000UL, 0) != GE_OK)
         return 1;
-    while (mem_warm())
+    while (warm && mem_warm())
         ;
     scr_tty_caps("vt100", &caps);
     caps.baud = 19200;
@@ -347,12 +413,18 @@ int main(int argc, char **argv)
     app_apply_look();
     if (app_module_use(&write_module) != GE_OK)
         return 1;
+    tui_idle_add(recent_idle, NULL);
     printf("Write, a document of 100 KB:\n");
     if (make("doc.gw", 100000UL) != GE_OK)
         return 1;
-    open_doc("doc.gw");
+    open_doc("doc.gw", warm);
     if (win == NULL)
         return 1;
+    if (!warm) {
+        tui_shutdown();
+        mem_shutdown();
+        return 0;
+    }
     slices("spelling of the screen", spell_slice);
     keys("with spelling marks");
     cmd(CMD_VIEW_SPELLING, NULL);

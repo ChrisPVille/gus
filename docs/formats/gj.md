@@ -33,13 +33,12 @@ and no process `pid` exists; `doc_open` then replaces it. Any other lock
 makes later openers read-only; Desk shows holder and age and can break it
 (DK-12).
 
-`doc_open` creates the file, which is what keeps others out, but leaves it
-empty. The line is written by the first `doc_tick`, about a quarter of a
-second later, or before the first operation, a save, or any look at a lock by
-the same program, if one of these comes sooner. The file is forced to disk at
-the first pause after that. A crash or power failure before then can leave a
-lock without contents, which counts as held by someone unknown until the
-user breaks it.
+`doc_open` creates the file and writes the line before it reads the document:
+whoever meets the lock can see whose it is from the first moment. That costs
+0.24 M cycles of an opening on the 68010. The file is forced to disk at the
+first pause after that (DR-16). A power failure before then, or a crash
+between creating and writing, can leave a lock without contents, which counts
+as held by someone unknown until the user breaks it.
 
 ## Journal
 
