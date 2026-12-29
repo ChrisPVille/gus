@@ -1,0 +1,218 @@
+/* b_edit.c -- cost of keystrokes in the text editor on the CMMC-68 (8 cycles
+ * per microsecond), through the whole stack: kit, view, document service
+ * (undo and journal records, no disk), text, screen engine for a VT100 with
+ * the output thrown away.
+ *
+ *     make build/cmmc/bench/b_edit, then run it with tools/rig/simrun.py
+ */
+#include "gus.h"
+#include "guscore.h"
+#include "gusmem.h"
+#include "gusos.h"
+#include "gusscr.h"
+#include "scr_int.h"
+#include "gustui.h"
+#include "gusres.h"
+#include "gusedit.h"
+#include <stdio.h>
+#include <string.h>
+
+static void sink(const u8 *bytes, u16 n)
+{
+    (void)bytes;
+    (void)n;
+}
+
+/* ---- the serial driver with keys that arrive without system calls ---- */
+
+static ScrDriver drv;
+static u16 next_key;
+
+static int read_key(ScrEvent *ev, u16 timeout_ms)
+{
+    (void)timeout_ms;
+    if (next_key == 0)
+        return 0;
+    memset(ev, 0, sizeof *ev);
+    ev->type = SCR_EV_KEY;
+    ev->key = next_key;
+    next_key = 0;
+    return 1;
+}
+
+/* ---- the host window ---- */
+
+static EdView *view;
+static Doc *doc;
+
+static void paint(TuiWin *w)
+{
+    (void)w;
+    ed_paint(view);
+}
+
+static int event(TuiWin *w, const TuiEvent *ev)
+{
+    (void)w;
+    return ed_event(view, ev);
+}
+
+static int command(TuiWin *w, u16 cmd, const TuiArg *arg)
+{
+    (void)w;
+    return ed_command(view, cmd, arg);
+}
+
+static const TuiWinClass editor = {
+    "editor", KC_EDIT, MENU_DEMO, paint, event, command, NULL, NULL, NULL,
+    NULL
+};
+
+/* ---- what is measured ---- */
+
+static u16 the_key;
+static int step;
+
+static void press(void)
+{
+    next_key = the_key;
+    tui_step(0);
+}
+
+static void type(void)
+{
+    next_key = (u16)(++step % 6 ? 'a' + step % 26 : ' ');
+    tui_step(0);
+}
+
+/* One key several times, each after going to a place (not measured). */
+static void measure(const char *what, void (*fn)(void), u16 key, int times,
+                    u32 pos)
+{
+    u32 t, b;
+    int i;
+
+    the_key = key;
+    ed_goto(view, pos);
+    tui_update();
+    b = scr_bytes_out();
+    t = os_ticks();
+    for (i = 0; i < times; i++)
+        fn();
+    t = (os_ticks() - t) * 8000UL / (u32)times;
+    b = scr_bytes_out() - b;
+    printf("  %-34s %8lu cycles %5lu bytes\n", what, (unsigned long)t,
+           (unsigned long)(b / (u32)times));
+}
+
+/* The parts of a typed character. */
+static void parts(TxStore *t, u32 pos)
+{
+    u8 op[32], ch = 'x';
+    u16 n, cells;
+    u32 t0;
+    int i;
+
+    t0 = os_ticks();
+    for (i = 0; i < 100; i++)
+        (void)tx_wrap_line(t, pos, 77, 77, &cells);
+    printf("  %-34s %8lu cycles\n", "  tx_wrap_line",
+           (unsigned long)((os_ticks() - t0) * 80UL));
+    t0 = os_ticks();
+    for (i = 0; i < 100; i++) {
+        n = tx_op_insert(op, sizeof op, pos, &ch, 1, 0);
+        (void)tx_op_apply((TxDoc *)doc_model(doc), op, n);
+    }
+    printf("  %-34s %8lu cycles\n", "  tx_op_insert, tx_op_apply",
+           (unsigned long)((os_ticks() - t0) * 80UL));
+    (void)tx_delete(t, pos, 100);
+}
+
+/* Paragraphs of about 240 characters. */
+static int fill(TxStore *t, u32 size)
+{
+    static const char words[] =
+        "The office suite keeps its documents in plain text files that any "
+        "editor can read and that survive the program which wrote them. ";
+    u32 pos = 0;
+    int rc = GE_OK, i;
+
+    for (i = 1; rc == GE_OK && pos < size; i++) {
+        rc = tx_insert(t, pos, (const u8 *)words, sizeof words - 1, 0);
+        pos += sizeof words - 1;
+        if (rc == GE_OK && i % 2 == 0)
+            rc = tx_insert(t, pos++, (const u8 *)"\n", 1, 0);
+    }
+    return rc;
+}
+
+static int run(u32 size)
+{
+    GssSheet *sheet;
+    TxStore *t;
+    TuiWin *w;
+    u32 mid, end;
+
+    if (doc_open(&doc, &ed_doctype_write, NULL, DOC_CREATE, NULL) != GE_OK ||
+        gss_new(&sheet) != GE_OK)
+        return 1;
+    t = ((TxDoc *)doc_model(doc))->text;
+    if (fill(t, size) != GE_OK || ed_new(&view, doc, sheet) != GE_OK) {
+        printf("does not fit\n");
+        return 1;
+    }
+    w = tui_win_open(&editor, "LETTER.GW", 0, 1, 80, 22, TW_DOC, NULL);
+    if (w == NULL || ed_place(view, w, 0, 0, 78, 20) != GE_OK)
+        return 1;
+    printf("a document of %lu characters\n", (unsigned long)tx_len(t));
+    mid = tx_para_start(t, tx_len(t) / 2);
+    end = tx_para_end(t, mid);
+    measure("cursor right", press, SK_RIGHT, 60, mid);
+    measure("cursor down", press, SK_DOWN, 10, mid);
+    measure("cursor down, scrolling", press, SK_DOWN, 100, mid);
+    measure("page down", press, SK_PGDN, 20, mid);
+    measure("page up", press, SK_PGUP, 20, mid);
+    measure("type at the end of a line", type, 0, 30, end);
+    end = tx_para_end(t, mid);
+    measure("the same, wrapping", type, 0, 200, end);
+    mid = tx_para_end(t, mid) + 1;
+    end = tx_para_end(t, mid);
+    measure("type within the last line", type, 0, 20, end - 15);
+    measure("Backspace there", press, SK_BKSP, 20, end - 15);
+    measure("type within the first of 4 lines", type, 0, 10, mid + 20);
+    measure("the same, wrapping", type, 0, 100, mid + 40);
+    mid = tx_para_end(t, mid) + 1;
+    measure("Backspace", press, SK_BKSP, 30, tx_para_end(t, mid));
+    measure("Enter", press, SK_ENTER, 10, tx_para_end(t, mid));
+    measure("undo", press, SK_CTRL | 'Z', 10, tx_para_end(t, mid));
+    parts(t, mid);
+    tui_win_close(w);
+    ed_free(view);
+    doc_close(doc);
+    gss_free(sheet);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    ScrCaps caps;
+    int rc;
+
+    os_init(argc, argv);
+    if (mem_init(700000UL, 60000UL, 0) != GE_OK)
+        return 1;
+    scr_tty_caps("vt100", &caps);
+    caps.baud = 38400UL;
+    scr_tty_redirect(sink, NULL, &caps);
+    drv = scr_drv_tty;
+    drv.read = read_key;
+    if (tui_init(&drv) != GE_OK)
+        return 1;
+    rc = run(100000UL);
+    if (rc == 0)
+        rc = run(250000UL);
+    tui_shutdown();
+    mem_shutdown();
+    os_shutdown();
+    return rc;
+}

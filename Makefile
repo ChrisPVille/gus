@@ -7,6 +7,8 @@
 #   make dos         16-bit DOS build (Open Watcom, large model, 8086)
 #   make test-dos    unit tests under the DOS emulator
 #   make check       all of the above
+#   make smoke       runs the real program on a terminal and uses it; also
+#                    smoke-cmmc and smoke-dos
 #   make sizes       text/data sizes per library for cmmc and dos
 #
 # Sources: every src/<dir>/*.c belongs to the library, except src/main (the
@@ -38,7 +40,7 @@ SRC_DOS := $(SRC_COMMON) $(filter %_dos.c,$(ALLSRC))
 MAINSRC := $(wildcard src/main/*.c)
 TESTSRC := $(wildcard tests/unit/t_*.c)
 TESTS := $(patsubst tests/unit/%.c,%,$(TESTSRC))
-HDRS := $(wildcard src/*/*.h) tests/unit/gtest.h $(GENHDR)
+HDRS := $(wildcard src/*/*.h) $(wildcard tests/unit/*.h) $(GENHDR)
 
 .PHONY: all host test cmmc test-cmmc dos test-dos check sizes clean
 all: host
@@ -135,12 +137,23 @@ $(B)/dos/gus.exe: $(MAINSRC) $(B)/dos/gus.lib mk/dos.lnk
 	@mkdir -p $(B)/dos/obj/main
 	@for f in $(MAINSRC); do $(WENV) $(WCC) $(WCFLAGS) \
 		-fo=$(B)/dos/obj/main/$$(basename $$f .c).obj $$f || exit 1; done
-	@$(WENV) wlink option quiet @mk/dos.lnk
+	@$(WENV) wlink option quiet @mk/dos.lnk option map=$(B)/dos/gus.map \
+		name $@ $(patsubst src/main/%.c,file $(B)/dos/obj/main/%.obj,$(MAINSRC)) \
+		library $(B)/dos/gus.lib
 
 DOSBINS := $(if $(MAINSRC),$(B)/dos/gus.exe)
 dos: $(B)/dos/gus.lib $(DOSBINS)
 test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(TESTS))) $(DOSBINS)
 	@EMU2=$(EMU2) tools/rig/dosrun.sh $(B)/dos $(TESTS)
+
+# ----------------------------------------------------------------- smoke
+.PHONY: smoke smoke-cmmc smoke-dos
+smoke: $(B)/host/gus
+	@python3 tools/rig/smoke.py host $(B)/host
+smoke-cmmc: $(B)/cmmc/gus
+	@python3 tools/rig/smoke.py cmmc $(B)/cmmc
+smoke-dos: $(B)/dos/gus.exe
+	@EMU2=$(EMU2) python3 tools/rig/smoke.py dos $(B)/dos
 
 # ----------------------------------------------------------------- print
 # Checks PostScript and PDF output with gs, qpdf and poppler (host only).

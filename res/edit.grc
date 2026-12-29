@@ -1,0 +1,155 @@
+# edit.grc -- the text editor view (src/edit/gusedit.h): commands, keys,
+# strings. Movement, selection, clipboard and undo commands are in core.grc.
+#
+# KEYS OF THE EDITOR. Everything a PC keyboard does can be done on a VT100,
+# which has Ctrl+letter, Esc then a key, arrows and PF keys. Not used:
+# Ctrl+S and Ctrl+Q (flow control); Ctrl+I, M, H (Tab, Enter, Bksp); Esc [
+# and Esc O (they begin the terminal's own sequences); Esc with a letter that
+# opens a menu of Word 5.5 (F E V I T U M W H S). On a VT100, brackets go to
+# the ends of things: ( ) of the line, { } of the paragraph, < > of the
+# document.
+#
+#   what                        PC                    VT100
+#   left right up down          arrows                arrows
+#   word left / right           Ctrl+arrows           Esc arrows
+#   screen up / down            PgUp PgDn             Esc Up, Esc Down
+#   start / end of line         Home End              Esc ( )
+#   paragraph up / down         Ctrl+Up, Ctrl+Down    Esc { }
+#   start / end of document     Ctrl+Home, Ctrl+End   Esc < >
+#   select                      Shift+any of these    PF3, then move
+#   extend mode on/off          F8                    PF3
+#   select all                  Ctrl+A                Ctrl+A
+#   new paragraph               Enter                 Enter
+#   delete before cursor        Bksp                  Bksp (Del key)
+#   delete at cursor            Del                   Ctrl+D
+#   delete word before          Ctrl+Bksp             Esc B
+#   delete word after           Ctrl+Del              Esc D
+#   overtype on/off             Ins                   Esc Y
+#   undo, redo                  Ctrl+Z, Ctrl+Y        the same
+#                               Alt+Bksp              Esc Bksp
+#   cut, copy, paste            Ctrl+X, C, V          the same
+#                               Shift+Del, Ctrl+Ins, Shift+Ins
+#   bold, italic, underline     Ctrl+B, T, U          the same
+#   typewriter                  Ctrl+K                Ctrl+K
+#   super-, subscript, strike   Alt+^  Alt+_  Alt+~   Esc ^  Esc _  Esc ~
+#   plain characters            Alt+Space             Esc Space
+#   body text                   Alt+P                 Esc P
+#   headings 1 to 4             Alt+1 .. Alt+4        Esc 1 .. Esc 4
+#   title, caption              Alt+5, Alt+6          Esc 5, Esc 6
+#   bullets, numbers            Alt+L, Alt+N          Esc L, Esc N
+#   quotation, code             Alt+Q, Alt+K          Esc Q, Esc K
+#   align left, centre, right   Alt+,  Ctrl+E  Ctrl+R Esc ,  Ctrl+E  Ctrl+R
+#   alignment of the style      Alt+.                 Esc .
+#   page break before           Ctrl+Enter, Alt+Enter Esc Enter
+#   keep with next              Alt+J                 Esc J
+#   show marks                  Alt+*                 Esc *
+#
+# Italic is Ctrl+T ("tilted") because Ctrl+I is the Tab key of a terminal.
+# Esc then a key works on a PC as well.
+
+# ---- commands ----
+# Keep the order: edcmd.c takes newline .. delwordright and text.bold ..
+# para.keep as the commands that change the text, paraup .. select.paradown as
+# movements.
+command edit.newline "New Paragraph" "End the paragraph here"
+command edit.tab "Tab" "Insert a tab"
+command edit.backspace "Delete Left" "Delete the character before the cursor"
+command edit.delete "Delete" "Delete the selection or the character at the cursor"
+command edit.delwordleft "Delete Word Left" "Delete back to the start of the word"
+command edit.delwordright "Delete Word Right" "Delete up to the next word"
+command edit.overtype "Overtype" "Switch between inserting and overtyping"
+command edit.paraup "Paragraph Up" "Move to the start of the paragraph"
+command edit.paradown "Paragraph Down" "Move to the next paragraph"
+command edit.select.paraup "Select Paragraph Up" "Extend the selection to the start of the paragraph"
+command edit.select.paradown "Select Paragraph Down" "Extend the selection to the next paragraph"
+
+command text.bold "Bold" "Make characters bold, or no longer"
+command text.italic "Italic" "Make characters italic, or no longer"
+command text.under "Underline" "Underline characters, or no longer"
+command text.mono "Typewriter" "Use a font of fixed width, or no longer"
+command text.super "Superscript" "Raise characters, or no longer"
+command text.sub "Subscript" "Lower characters, or no longer"
+command text.strike "Strike Through" "Strike characters through, or no longer"
+command text.plain "Plain Characters" "Remove all character formatting"
+
+command para.style "Paragraph Style" "Give the paragraphs a style by its name" arg
+command para.left "Align Left" "Align the paragraphs at the left"
+command para.center "Centre" "Centre the paragraphs"
+command para.right "Align Right" "Align the paragraphs at the right"
+command para.align "Alignment of the Style" "Align the paragraphs as their style says"
+command para.break "Page Break Before" "Start a page with this paragraph, or no longer"
+command para.keep "Keep with Next" "Keep the paragraph on the page of the next, or no longer"
+
+command view.marks "Show Marks" "Show or hide paragraph marks and tabs"
+
+# ---- keys ----
+keymap cua
+  KC_EDIT Enter           edit.newline
+  KC_EDIT Tab             edit.tab
+  KC_EDIT Bksp            edit.backspace
+  KC_EDIT Shift+Bksp      edit.backspace
+  KC_EDIT Del             edit.delete
+  KC_EDIT Ctrl+D          edit.delete
+  KC_EDIT Ctrl+Bksp       edit.delwordleft
+  KC_EDIT Alt+b           edit.delwordleft
+  KC_EDIT Ctrl+Del        edit.delwordright
+  KC_EDIT Alt+d           edit.delwordright
+  KC_EDIT Ins             edit.overtype
+  KC_EDIT Alt+y           edit.overtype
+  KC_EDIT Ctrl+Up         edit.paraup
+  KC_EDIT Ctrl+Down       edit.paradown
+  KC_EDIT Shift+Ctrl+Up   edit.select.paraup
+  KC_EDIT Shift+Ctrl+Down edit.select.paradown
+  KC_EDIT Ctrl+B          text.bold
+  KC_EDIT Ctrl+T          text.italic
+  KC_EDIT Ctrl+U          text.under
+  KC_EDIT Ctrl+K          text.mono
+  KC_EDIT Alt+^           text.super
+  KC_EDIT Alt+_           text.sub
+  KC_EDIT Alt+~           text.strike
+  KC_EDIT Alt+Space       text.plain
+  KC_EDIT Alt+p           para.style p
+  KC_EDIT Alt+1           para.style h1
+  KC_EDIT Alt+2           para.style h2
+  KC_EDIT Alt+3           para.style h3
+  KC_EDIT Alt+4           para.style h4
+  KC_EDIT Alt+5           para.style title
+  KC_EDIT Alt+6           para.style caption
+  KC_EDIT Alt+l           para.style li
+  KC_EDIT Alt+n           para.style ol
+  KC_EDIT Alt+q           para.style quote
+  KC_EDIT Alt+k           para.style code
+  KC_EDIT Alt+,           para.left
+  KC_EDIT Ctrl+E          para.center
+  KC_EDIT Ctrl+R          para.right
+  KC_EDIT Alt+.           para.align
+  KC_EDIT Ctrl+Enter      para.break
+  KC_EDIT Alt+Enter       para.break
+  KC_EDIT Alt+j           para.keep
+  KC_EDIT Alt+*           view.marks
+end
+
+# The first key of a command is the one menus show: here those a VT100 has.
+keymap vt100
+  KC_EDIT Esc (           edit.home
+  KC_EDIT Esc )           edit.end
+  KC_EDIT Esc {           edit.paraup
+  KC_EDIT Esc }           edit.paradown
+  KC_EDIT Ctrl+D          edit.delete
+  KC_EDIT Esc b           edit.delwordleft
+  KC_EDIT Esc d           edit.delwordright
+  KC_EDIT Esc y           edit.overtype
+  KC_EDIT Alt+Enter       para.break
+end
+
+# ---- strings ----
+string STR_ED_READONLY "This document is open for reading only"
+string STR_ED_NOMEM "Not enough memory: the change was not made"
+string STR_ED_FAILED "The change could not be made"
+string STR_ED_CLIP_BIG "The selection is too long for the clipboard"
+string STR_ED_CLIP_EMPTY "The clipboard is empty"
+string STR_ED_NO_UNDO "There is nothing to undo"
+string STR_ED_NO_REDO "There is nothing to redo"
+string STR_ED_NO_STYLE "There is no style \"%s\""
+string STR_ED_EXTEND "Move the cursor to extend the selection"
+string STR_ED_BREAK " page break "

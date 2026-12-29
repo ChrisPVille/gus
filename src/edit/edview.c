@@ -1,0 +1,365 @@
+/* edview.c -- creating views, following the document, cursor and
+ * selection. */
+#include "ed_int.h"
+#include "guscore.h"
+#include "gusmem.h"
+#include <string.h>
+
+#define MANY_OPS 4              /* updates of the lines between two paintings */
+
+u32 ed_last(const EdView *v)
+{
+    return tx_len(v->t) - 1;
+}
+
+void ed_note(EdView *v, int what)
+{
+    v->changes |= (u8)what;
+    if (what & (ED_CH_TEXT | ED_CH_CURSOR))
+        v->bar = 1;
+    if (v->hooks.changed != NULL)
+        v->hooks.changed(v->hooks.ctx, v, what);
+}
+
+/* ================= following the document ================= */
+
+/* The first component that changes something, *pos its position; NULL if
+ * there is none. */
+static const u8 *first_change(const u8 *op, u16 n, u32 *pos)
+{
+    const u8 *end = op + n;
+    u32 k;
+
+    *pos = 0;
+    while (op < end && *op == TXO_RETAIN) {
+        op += 1 + gus_vget(op + 1, end, &k);
+        *pos += k;
+    }
+    return op < end ? op : NULL;
+}
+
+/* 1 if paragraph marks may be put in, taken out or changed by what begins at
+ * p: a full operation shows every mark it concerns as a line feed or has a
+ * component for them. Other bytes may look the same, which only costs time. */
+static int touches_marks(const EdView *v, const u8 *p, const u8 *end)
+{
+    u16 n = (u16)(end - p);
+
+    return tx_para_count(v->t) != v->lines ||
+           memchr(p, TXO_PATTR_F, n) != NULL || memchr(p, '\n', n) != NULL;
+}
+
+/* A character put in or taken out by itself, as typing does: returns it, 0
+ * for any other operation. */
+static u8 one_char(const u8 *p, const u8 *end)
+{
+    u32 n = 1, attr, len;
+    u8 kind = *p++;
+
+    if (kind == TXO_DELETE_F)
+        p += gus_vget(p, end, &n);
+    else if (kind != TXO_INSERT)
+        return 0;
+    p += gus_vget(p, end, &attr);
+    p += gus_vget(p, end, &len);
+    return (u8)(n == 1 && len == 1 && p + 1 == end ? *p : 0);
+}
+
+/* Follows the typing or deleting of one character the quick way; returns 0
+ * if that is not possible. */
+static int one_step(EdView *v, u32 at, u8 ch, int inserted)
+{
+    u32 was = v->cur;
+
+    if (inserted ? !ed_rows_insert(v, at, ch) : !ed_rows_delete(v, at, ch))
+        return 0;
+    if (v->self) {
+        v->cur = v->anchor = v->target;
+        if (inserted && v->cy >= 0)
+            v->cx++;
+        else if (v->cur < was && v->cy >= 0)
+            v->cx--;
+        return 1;
+    }
+    if (v->cur > at)
+        v->cur = inserted ? v->cur + 1 : v->cur - 1;
+    if (v->anchor > at)
+        v->anchor = inserted ? v->anchor + 1 : v->anchor - 1;
+    if (v->cy >= 0)
+        v->cx = (i16)ed_col(v, v->cy, v->cur);
+    v->tattr_ok = 0;
+    ed_put_cursor(v);
+    return 1;
+}
+
+/* Moves cursor and anchor through an operation. */
+static void map_cursor(EdView *v, const u8 *op, u16 n, u32 to, int text)
+{
+    if (v->self) {
+        v->cur = v->anchor = v->target;
+    } else if (v->undoing && text) {
+        v->cur = v->anchor = to;
+        v->undoing = 2;
+    } else {
+        v->cur = tx_op_map(op, n, v->cur, 0);
+        v->anchor = tx_op_map(op, n, v->anchor, 0);
+    }
+}
+
+static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
+{
+    EdView *v = (EdView *)ctx;
+    const u8 *p;
+    u32 from, to, at;
+    i32 delta;
+    int marks, sel;
+    u8 ch;
+
+    (void)d;
+    (void)origin;
+    p = first_change(op, n, &at);
+    if (p == NULL)
+        return;
+    ch = v->stale || v->hold || v->undoing || v->row == NULL
+         ? (u8)0 : one_char(p, op + n);
+    if (ch != 0 && one_step(v, at, ch, *p == TXO_INSERT)) {
+        v->lines = tx_para_count(v->t);
+        ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
+        return;
+    }
+
+    if (!tx_op_extent(op, n, &from, &to))
+        return;                 /* properties only */
+    delta = tx_op_delta(op, n);
+    marks = touches_marks(v, p, op + n);
+    v->lines = tx_para_count(v->t);
+    sel = v->cur != v->anchor;
+    if (sel && !v->hold)
+        ed_inval_range(v, GUS_MIN(v->cur, v->anchor),
+                       GUS_MAX(v->cur, v->anchor));
+    if (v->undoing == 1)
+        v->undo_at = from;
+    map_cursor(v, op, n, to, *p == TXO_INSERT || *p == TXO_DELETE_F);
+    if (!v->self)
+        v->tattr_ok = 0;
+    if (v->row != NULL) {
+        if (v->hold || (!v->stale && v->ops >= MANY_OPS)) {
+            v->row[0].pos = tx_op_map(op, n, v->row[0].pos, 0);
+            ed_go_stale(v);
+        } else if (v->stale) {
+            v->row[0].pos = tx_op_map(op, n, v->row[0].pos, 0);
+        } else {
+            v->ops++;
+            ed_rows_change(v, from, to, delta, marks);
+        }
+        if (!v->self && !v->undoing && !v->hold)
+            ed_locate(v);
+    }
+    ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
+}
+
+/* ================= creating ================= */
+
+int ed_new(EdView **out, Doc *d, const GssSheet *sheet)
+{
+    EdView *v = (EdView *)mem_pcalloc(sizeof(EdView));
+    int rc;
+
+    *out = NULL;
+    if (v == NULL)
+        return GE_NOMEM;
+    v->doc = d;
+    v->tx = (TxDoc *)doc_model(d);
+    v->t = v->tx->text;
+    v->sheet = sheet;
+    v->cy = v->goal = -1;
+    v->top_line = NO_LINE;
+    v->lines = tx_para_count(v->t);
+    v->read_only = (u8)(doc_read_only(d) != 0);
+    v->bar = 1;
+    rc = doc_listen(d, on_op, v);
+    if (rc != GE_OK) {
+        mem_pfree(v);
+        return rc;
+    }
+    *out = v;
+    return GE_OK;
+}
+
+void ed_free(EdView *v)
+{
+    if (v == NULL)
+        return;
+    doc_unlisten(v->doc, on_op, v);
+    mem_pfree(v->row);
+    mem_pfree(v);
+}
+
+void ed_set_hooks(EdView *v, const EdHooks *hooks)
+{
+    v->hooks = *hooks;
+    ed_inval_rows(v, 0, v->h);
+}
+
+int ed_place(EdView *v, TuiWin *w, int x, int y, int width, int height)
+{
+    EdRow *rows;
+    u32 top = 0;
+    int seen;
+
+    width = GUS_MAX(1, GUS_MIN(width, 255));
+    height = GUS_MAX(1, GUS_MIN(height, 255));
+    ed_fix(v);
+    seen = v->row == NULL || v->cy >= 0;
+    if (v->row != NULL)
+        top = v->row[0].pos;
+    if (v->row == NULL || height != v->h) {
+        /* Both sets of rows, in one block. */
+        rows = (EdRow *)mem_pcalloc((u16)(2 * (height + 1) *
+                                          (int)sizeof(EdRow)));
+        if (rows == NULL)
+            return GE_NOMEM;
+        mem_pfree(v->row);
+        v->row = rows;
+        v->spare = rows + height + 1;
+        v->h = (i16)height;
+    }
+    v->w = w;
+    v->x = (i16)x;
+    v->y = (i16)y;
+    v->cw = (i16)width;
+    v->width = (i16)GUS_MAX(width - 1, 1);
+    v->bar = 1;
+    ed_rebuild(v, top);
+    if (seen)
+        ed_reveal(v);
+    else
+        ed_locate(v);
+    return GE_OK;
+}
+
+void ed_set_sheet(EdView *v, const GssSheet *sheet)
+{
+    int seen = v->cy >= 0;
+
+    v->sheet = sheet;
+    memset(v->screen, 0, sizeof v->screen);
+    if (v->row == NULL)
+        return;
+    ed_go_stale(v);
+    if (seen)
+        ed_reveal(v);
+    else
+        ed_locate(v);
+}
+
+void ed_set_read_only(EdView *v, int on)
+{
+    v->read_only = (u8)(on || doc_read_only(v->doc));
+    ed_note(v, ED_CH_MODE);
+}
+
+void ed_show_marks(EdView *v, int on)
+{
+    v->show_marks = (u8)(on != 0);
+    ed_inval_rows(v, 0, v->h);
+}
+
+/* ================= cursor and selection ================= */
+
+u32 ed_pos(const EdView *v)
+{
+    return v->cur;
+}
+
+int ed_get_selection(const EdView *v, u32 *from, u32 *to)
+{
+    *from = GUS_MIN(v->cur, v->anchor);
+    *to = GUS_MAX(v->cur, v->anchor);
+    return v->cur != v->anchor;
+}
+
+/* Marks where two selections differ in what is highlighted. */
+static void inval_selection(EdView *v, u32 cur, u32 anchor)
+{
+    if (anchor == v->anchor) {
+        ed_inval_range(v, GUS_MIN(cur, v->cur), GUS_MAX(cur, v->cur));
+        return;
+    }
+    ed_inval_range(v, GUS_MIN(cur, anchor), GUS_MAX(cur, anchor));
+    ed_inval_range(v, GUS_MIN(v->cur, v->anchor), GUS_MAX(v->cur, v->anchor));
+}
+
+/* Puts cursor and anchor somewhere and shows the cursor. */
+static void set_selection(EdView *v, u32 cur, u32 anchor)
+{
+    u32 was = v->cur, was_anchor = v->anchor, last = ed_last(v);
+
+    v->cur = GUS_MIN(cur, last);
+    v->anchor = GUS_MIN(anchor, last);
+    if (was != was_anchor || v->cur != v->anchor)
+        inval_selection(v, was, was_anchor);
+    v->burst = BU_NONE;
+    if (v->cur != was)
+        v->tattr_ok = 0;
+    ed_reveal(v);
+    ed_note(v, ED_CH_CURSOR);
+}
+
+void ed_move(EdView *v, u32 pos, int extend)
+{
+    set_selection(v, pos, extend ? v->anchor : pos);
+}
+
+void ed_goto(EdView *v, u32 pos)
+{
+    v->goal = -1;
+    v->extend = 0;
+    set_selection(v, pos, pos);
+}
+
+void ed_select(EdView *v, u32 from, u32 to)
+{
+    v->goal = -1;
+    set_selection(v, to, from);
+}
+
+void ed_marks_changed(EdView *v, u32 from, u32 to)
+{
+    ed_inval_range(v, from, to);
+}
+
+int ed_changes(EdView *v)
+{
+    int c = v->changes;
+
+    v->changes = 0;
+    return c;
+}
+
+void ed_info(EdView *v, EdInfo *info)
+{
+    int y;
+
+    memset(info, 0, sizeof *info);
+    info->pos = v->cur;
+    info->len = tx_len(v->t);
+    info->para = tx_para_index(v->t, v->cur);
+    info->pattr = tx_para_attr(v->t, v->cur);
+    info->attr = ed_typing_attr(v);
+    info->overtype = v->overtype;
+    info->extend = v->extend;
+    info->read_only = v->read_only;
+    (void)ed_get_selection(v, &info->sel_from, &info->sel_to);
+    if (v->row == NULL)
+        return;
+    ed_fix(v);
+    y = ed_row_at(v, v->cur);
+    if (y < 0)
+        return;
+    info->col = (u16)(ed_col(v, y, v->cur) - v->row[y].left);
+    for (; y >= 0 && !(v->row[y].flags & ER_START); y--)
+        info->line++;
+    if (y < 0)
+        info->line = (u16)(info->line - 1 + ed_top_line(v));
+}

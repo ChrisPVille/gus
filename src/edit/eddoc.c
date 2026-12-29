@@ -1,0 +1,68 @@
+/* eddoc.c -- text documents for the document service. */
+#include "ed_int.h"
+#include "guscore.h"
+
+static int type_create(void **model)
+{
+    TxDoc *d;
+    int rc = tx_doc_new(&d);
+
+    *model = d;
+    return rc;
+}
+
+static int type_load(void **model, IoRd *r)
+{
+    TxDoc *d = NULL;
+    int rc = tx_gw_load(&d, r);
+
+    *model = d;
+    return rc;
+}
+
+static int type_save(void *model, IoWr *w, int crlf)
+{
+    return tx_gw_save((const TxDoc *)model, w, crlf);
+}
+
+static void type_destroy(void *model)
+{
+    tx_doc_free((TxDoc *)model);
+}
+
+static int type_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
+                         u16 *outlen)
+{
+    return tx_op_complete((const TxDoc *)model, op, n, out, cap, outlen);
+}
+
+static int type_apply(void *model, const u8 *op, u16 n)
+{
+    return tx_op_apply((TxDoc *)model, op, n);
+}
+
+/* If there is no memory for the property the journal is matched to the file
+ * by size and checksum alone. */
+static void type_set_rev(void *model, u32 rev)
+{
+    char buf[12];
+
+    gus_utoa(rev, buf);
+    (void)tx_prop_set((TxDoc *)model, "rev", buf);
+}
+
+static u32 type_get_rev(void *model)
+{
+    const char *s = tx_prop_get((const TxDoc *)model, "rev");
+    u32 rev = 0;
+
+    /* Not gus_atoi: revisions are unsigned. */
+    for (; s != NULL && gus_isdigit((u8)*s); s++)
+        rev = rev * 10 + (u32)(*s - '0');
+    return rev;
+}
+
+const DocType ed_doctype_write = {
+    "write", "gw", type_create, type_load, type_save, type_destroy,
+    type_complete, type_apply, tx_op_invert, type_set_rev, type_get_rev
+};

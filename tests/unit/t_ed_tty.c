@@ -1,0 +1,232 @@
+/* t_ed_tty.c -- the editor view on a VT100: what keystrokes cost on the
+ * line, scrolling, the keys of a terminal; and what it all looks like. */
+#include "gus.h"
+#include "gtest.h"
+#include "tui_tt.h"
+#include "scr_golden.h"
+#include "t_ed.h"
+
+static u32 mark_bytes;
+
+/* Bytes sent since the last call. */
+static u32 sent(void)
+{
+    u32 n = tt_vt.bytes - mark_bytes;
+
+    mark_bytes = tt_vt.bytes;
+    return n;
+}
+
+/* Feeds bytes as the terminal sends them and handles them. */
+static void keys(const char *s)
+{
+    Step st;
+
+    memset(&st, 0, sizeof st);
+    st.bytes = s;
+    tk_run(&st, 1);
+}
+
+static EdView *start(void)
+{
+    CHECK(tk_open_tty("vt100", 80, 24, 9600));
+    eh_open("");
+    memset(eh, 0, sizeof eh);
+    return eh_view(0, 0, 1, 80, 22, 0);
+}
+
+static void test_budget(void)
+{
+    EdView *v = start();
+    int i;
+    u32 n;
+
+    eh_add("A line of some sixty characters that ends before the edge", 0,
+           0);
+    eh_add("\nThe second line\n", 0, 0);
+    keys("\033)");
+    keys("x");                  /* also switches off the menu's look */
+    (void)sent();
+    for (i = 0; i < 10; i++) {
+        keys("x");
+        n = sent();
+        CHECK_EQ(n, 1);
+    }
+    /* In the middle of the line. */
+    ed_goto(v, 7);
+    keys("y");
+    (void)sent();
+    keys("z");
+    n = sent();
+    printf("typed in the middle of a line: %lu bytes\n", (unsigned long)n);
+    CHECK(n <= 70);
+    /* Enter in the last paragraph on the screen. */
+    keys("\033>");
+    (void)sent();
+    keys("\r");
+    n = sent();
+    printf("Enter at the end: %lu bytes\n", (unsigned long)n);
+    CHECK(n <= 10);
+    keys("word");
+    CHECK_EQ(sent(), 4);
+    keys("\177");
+    n = sent();
+    printf("Backspace at the end: %lu bytes\n", (unsigned long)n);
+    CHECK(n <= 6);
+    CHECK(eh_ok());
+    eh_close();
+}
+
+static void test_scroll(void)
+{
+    EdView *v = start();
+    char line[80];
+    int i;
+    u32 n;
+
+    for (i = 0; i < 60; i++) {
+        gus_fmt(line, sizeof line, "%sline %02d of the text, which is long "
+                "enough to cost some bytes", i ? "\n" : "", i);
+        eh_add(line, 0, 0);
+    }
+    ed_goto(v, 0);
+    for (i = 0; i < 21; i++)
+        keys("\033[B");
+    (void)sent();
+    keys("\033[B");
+    n = sent();
+    printf("scrolling by a line: %lu bytes\n", (unsigned long)n);
+    CHECK(n < 110);
+    CHECK(eh_ok());
+    /* A new line in the middle of the screen moves what is below. */
+    for (i = 0; i < 9; i++)
+        keys("\033[A");
+    keys("\033)");
+    (void)sent();
+    keys("\r");
+    n = sent();
+    printf("Enter in the middle of the screen: %lu bytes\n",
+           (unsigned long)n);
+    CHECK(n < 110);
+    CHECK(eh_ok());
+    eh_close();
+}
+
+/* What only a terminal needs: Esc sequences for everything. */
+static void test_keys(void)
+{
+    EdView *v = start();
+
+    keys("one two");
+    keys("\033(");
+    CHECK_STR(eh_text(v), "|one two");
+    keys("\033)");
+    CHECK_STR(eh_text(v), "one two|");
+    keys("\033b");
+    CHECK_STR(eh_text(v), "one |");
+    keys("\002bold\002");       /* Ctrl+B */
+    CHECK_EQ(tx_attr(v->t, 5), TXA_BOLD);
+    keys("\033{");
+    CHECK_STR(eh_text(v), "|one bold");
+    keys("\033d");
+    CHECK_STR(eh_text(v), "|bold");
+    keys("\004");               /* Ctrl+D */
+    CHECK_STR(eh_text(v), "|old");
+    keys("\033y");
+    keys("Xy");
+    CHECK_STR(eh_text(v), "Xy|d");
+    keys("\033y");
+    keys("\0331");
+    CHECK_EQ(eh_pattr(v, 0), TXS_H1);
+    keys("\033p");
+    CHECK_EQ(eh_pattr(v, 0), TXS_P);
+    keys("\005");               /* Ctrl+E */
+    CHECK_EQ(eh_pattr(v, 0), TXP_ALIGN_CENTER);
+    keys("\033,");
+    CHECK_EQ(eh_pattr(v, 0), TXP_ALIGN_LEFT);
+    keys("\033.");
+    CHECK_EQ(eh_pattr(v, 0), 0);
+    keys("\033\r");
+    CHECK_EQ(eh_pattr(v, 0), TXP_BREAK);
+    keys("\033\r");
+    keys("\r\t");
+    CHECK_STR(eh_text(v), "Xy/>|d");
+    keys("\033<");
+    keys("\033OR");             /* PF3, extend */
+    keys("\033>");
+    CHECK_STR(eh_text(v), "{Xy/>d|");
+    keys("\003");
+    keys("\033>");
+    keys("\026");               /* Ctrl+C, Ctrl+V */
+    CHECK_STR(eh_text(v), "Xy/>dXy/>d|");
+    keys("\032");               /* Ctrl+Z */
+    CHECK_STR(eh_text(v), "Xy/>d|");
+    CHECK(eh_ok());
+    eh_close();
+}
+
+/* A page with a bit of everything. */
+static void golden(const char *name, int tty)
+{
+    EdView *v;
+
+    if (tty)
+        CHECK(tk_open_tty("vt100", 80, 24, 9600));
+    else
+        CHECK(tk_open_mem(80, 24));
+    eh_open("");
+    memset(eh, 0, sizeof eh);
+    v = eh_view(0, 0, 0, 80, 23, TW_DOC);
+    eh_add("The Annual Report", 0, 0);
+    eh_add("\n", 0, TXS_TITLE);
+    eh_add("Results", 0, 0);
+    eh_add("\n", 0, TXS_H1);
+    eh_add("Plain text with ", 0, 0);
+    eh_add("bold", TXA_BOLD, 0);
+    eh_add(", ", 0, 0);
+    eh_add("italic", TXA_ITALIC, 0);
+    eh_add(" and ", 0, 0);
+    eh_add("underlined", TXA_UNDER, 0);
+    eh_add(" words", 0, 0);
+    eh_add("a note", TXA_NOTE, 0);
+    eh_add(" that goes on over the edge of the window, page ", 0, 0);
+    eh_add("page", TXA_FIELD, 0);
+    eh_add(".\n", 0, 0);
+    eh_add("a bullet\n", 0, TXS_LI);
+    eh_add("one below it\n", 0, TXS_LI2);
+    eh_add("first\n", 0, TXS_OL);
+    eh_add("detail\n", 0, TXS_OL2);
+    eh_add("second, and this one is so long that it needs another line to "
+           "show all of it\n", 0, TXS_OL);
+    eh_add("Name\tQuantity\tPrice\n", 0, TXS_TH);
+    eh_add("Bolts\t12\t3.50\n", 0, TXS_TR);
+    eh_add("Somebody said this.\n", 0, TXS_QUOTE);
+    eh_add("code()\n", 0, TXS_CODE);
+    eh_add("at the right\n", 0, TXP_ALIGN_RIGHT);
+    eh_add("a new page", 0, 0);
+    eh_add("\n", 0, TXP_BREAK);
+    ed_select(v, 60, 75);
+    tui_update();
+    (void)ed_idle(v);
+    CHECK(eh_ok());
+    golden_check(name, scr_cell, 80, 24, v->cx + 1, v->cy + 1, 1);
+    eh_close();
+}
+
+static void test_golden(void)
+{
+    golden("edit_mem", 0);
+    golden("edit_vt100", 1);
+}
+
+int main(int argc, char **argv)
+{
+    tk_main(argc, argv);
+    eh_unused();
+    GT_RUN(test_budget);
+    GT_RUN(test_scroll);
+    GT_RUN(test_keys);
+    GT_RUN(test_golden);
+    tk_end();
+    return GT_END();
+}
