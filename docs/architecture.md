@@ -75,39 +75,58 @@ flowchart TB
     main[src/main<br/>module table, main]
 
     subgraph modules[Modules]
-        write[src/write<br/>Write]
-        desk[src/desk<br/>Desk, file manager, viewer]
-        later[Calc, Base, Show, Post,<br/>Cal, Cards, Plan, Notes, Talk]:::planned
+        desk[src/desk<br/>Desk, file manager, viewer,<br/>Find in Files, home agenda]
+        write[src/write<br/>Write, comments, suggestions]
+        show[src/show<br/>Show]
+        notes[src/notes<br/>Notes]
+        calc[src/calc<br/>Calc]
+        cards[src/cards<br/>Cards]
+        cal[src/cal<br/>Cal]
+        plan[src/plan<br/>Plan]
+        later[Base, Post, Talk]:::planned
     end
 
-    app[src/app gusapp<br/>session, settings, recent, trash]
+    app[src/app gusapp<br/>session, settings, recent, trash,<br/>reminders, FPU choice]
 
     subgraph shared[Shared services]
-        edit[src/edit gusedit + gusstyle<br/>editor view, style sheets,<br/>text-to-print bridge]
-        spell[src/spell gusspell<br/>dictionary, suggestions]
-        tui[src/tui gustui + gusscr<br/>windows, menus, dialogs, commands,<br/>screen engine, terminal drivers]
-        doc[src/doc gusdoc<br/>open, apply, journal, undo, locks]
+        edit[src/edit gusedit + gusstyle<br/>editor view, review marks,<br/>style sheets, text-to-print bridge]
+        spell[src/spell gusspell]
+        find[src/find gusfind<br/>search across files]
+        chart[src/chart guschart<br/>cells and vectors]
+        rec[src/rec gusrec<br/>records, views, index,<br/>lists, generated forms]
+        form[src/form gusform<br/>formulas, own doubles]
+        tui[src/tui gustui + gusscr<br/>windows, menus, dialogs, commands,<br/>date picker, screen engine, terminals]
+        doc[src/doc gusdoc<br/>open, apply, journal, undo, locks,<br/>two-stage save, history]
         print[src/print gusprint<br/>layout, PostScript, PDF, PCL, text]
-        text[src/text gustext<br/>text store, operations,<br/>formats, search]
-        form[gusform<br/>formulas]:::planned
+        text[src/text gustext<br/>text store, operations, formats,<br/>search, comments, suggestions, diff]
     end
 
     subgraph base[Base]
-        io[src/io gusio<br/>buffered byte streams]
+        io[src/io gusio]
         mem[src/mem gusmem<br/>handles to blocks of 32 KB or less]
-        os[src/os gusos<br/>files, locks, time, terminal, spooler]
-        core[src/core guscore<br/>strings, dates, sort, checksums]
+        os[src/os gusos<br/>files, locks, time, terminal,<br/>spooler, FPU card driver]
+        core[src/core guscore<br/>strings, civil dates, recurrence,<br/>sort, checksums]
     end
 
-    main --> write & desk & app
-    write --> app & edit & spell & tui & doc & print & text
-    desk --> app & tui & doc
-    app --> tui
+    main --> modules
+    main --> app
+    write & show & notes --> edit & spell & doc & print & text
+    show --> write
+    show -.object types.-> chart
+    calc --> form & chart & doc & print
+    cards & cal & plan --> rec
+    rec --> doc & form & print
+    desk --> find & doc
+    modules --> app & tui
+    app --> tui & form
     edit --> tui & doc & text & print
+    chart --> print & form
+    find --> text
     tui --> io & mem & os
     doc --> io & mem & os
     text --> io & mem
     print --> io & mem
+    form --> mem
     spell --> io & mem & os
     io --> os
     mem --> os
@@ -339,7 +358,12 @@ stateDiagram-v2
     Recovering --> Modified: operations replayed,<br/>user told how many
     Clean --> Modified: first doc_apply
     Modified --> Modified: doc_apply, undo, redo<br/>(journal grows; snapshot<br/>after many operations)
-    Modified --> Clean: doc_save<br/>(temp + rename, journal restarted)
+    Modified --> Saved: doc_save_begin<br/>(save point in the journal, forced)
+    Saved --> Saved: doc_apply<br/>(file still being rewritten as of the save point)
+    Saved --> Clean: stage 2 done, nothing changed since
+    Saved --> Modified: stage 2 done, changes since
+    Modified --> Clean: doc_save of a type without steps<br/>(temp + rename in one piece)
+    Saved --> Crashed: power or process lost
     Modified --> Clean: doc_discard
     Clean --> [*]: doc_close<br/>(empty journal removed)
     Modified --> Left: doc_close without saving<br/>(journal kept)
@@ -348,6 +372,10 @@ stateDiagram-v2
     Crashed --> Opening: next doc_open<br/>(the system dropped the lock)
     ReadOnly --> [*]: doc_close
 ```
+
+A read-only opening replays the holder's journal up to its last save point,
+so a second reader sees what was saved even while the file is still being
+rewritten. Section 14 shows the two stages.
 
 ## 9. The screen pipeline
 
@@ -465,3 +493,135 @@ flowchart LR
 Cycle figures come from the guest's own clock in the CMMC-68 emulator
 (8 cycles per microsecond). The DOS emulator is not cycle-exact, so PC speed
 is not measured yet.
+
+## 14. Saving in two stages (DR-18)
+
+The kernel alone needs about 10 M cycles to write 100 KB, the command budget
+is 2.4 M. So the Save key makes the document durable through its journal, and
+the file is rewritten afterwards. The file on disk is always the document
+exactly as of a Save key: operations made since the save point are undone
+before each write slice and applied again after it, without telling
+listeners.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant M as Module
+    participant D as gusdoc
+    participant J as Journal file
+    participant F as Document file
+    U->>M: Save
+    M->>D: doc_save_begin
+    D->>J: POINT entry, fsync
+    D-->>M: saved
+    M-->>U: "Saved" (stage 1 ends)
+    loop idle slices, after a pause in typing
+        M->>D: doc_idle
+        D->>D: undo operations since POINT
+        D->>F: 8 KB of the temporary file (DocSteps.step)
+        D->>D: apply them again
+    end
+    D->>F: fsync temporary file
+    D->>J: SNAPSHOT entry, fsync
+    D->>F: rename over the document
+    D->>J: trim
+    Note over D,F: close, quit, Save As, Desk file operations<br/>finish stage 2 in the foreground with progress
+```
+
+A power cut at any arrow leaves file plus journal that reproduce the
+document as of the last save point (`tests/unit/t_docpow.c` cuts at every
+one). A type without `DocSteps` saves in one piece as before. Recovery
+snapshots and history pruning run through the same slices.
+
+## 15. The record store
+
+Cards, Cal and Plan are schemas on one store; Base will be another.
+
+```mermaid
+flowchart LR
+    subgraph module[Module: Cards, Cal, Plan]
+        schema[schema: fields, types]
+        ui[views of its own<br/>month, board, chart]
+    end
+    subgraph rec[gusrec]
+        set[RecSet<br/>a DocType: records by id]
+        load[lazy load<br/>file read once, lines parsed on demand]
+        view[RecView<br/>order + filter, filled in idle slices]
+        keys[RecKeys<br/>key ranges: a month of events]
+        idx[index file .gi<br/>kept orders and keys]
+        list[RecList and generated form]
+        bulk[RecBulk<br/>import as one journal operation]
+    end
+    doc[gusdoc<br/>journal, undo, lock, save]
+    file[(book.grf)]
+    gi[(.book.grf.gi)]
+    schema --> set
+    ui --> view & keys & list
+    set --> doc --> file
+    load --> file
+    view & keys --> idx --> gi
+    bulk --> set
+```
+
+The index is never trusted blindly: it names the length and sum of the
+record file it was made for and each part carries its own sum. Missing or
+stale, it is rebuilt in idle slices while the first screen shows the records
+in file order.
+
+## 16. Formulas and the FPU card
+
+```mermaid
+flowchart LR
+    src[formula text] --> parse[parser] --> code[byte code]
+    code --> eval[evaluator<br/>fast loop for common forms,<br/>fm_calc_step slices]
+    host[FmHost callbacks<br/>cell values, ranges] --> eval
+    deps[dependencies] --> eval
+    eval --> arith{FmArith set?}
+    arith -->|no card, DOS| soft[integer-coded IEEE doubles<br/>same bits on every machine]
+    arith -->|card found| card[os_fpu_m68k.S<br/>memory-mapped 68881/68882]
+    card -.compare, integer and<br/>decimal conversion.-> soft
+```
+
+The card is probed once, under a bus-error handler, when the first evaluator
+is created. `fpu=off` never looks for it; `fpu.functions=off` keeps SIN, LN,
+powers and the like in integer code, for those who need the same last digits
+on every machine. The default uses the card for everything it does faster.
+
+## 17. Modules calling modules
+
+No module includes another module's internals. Each offers a small public
+header; the application layer loads the callee on demand
+(`app_module_use`), which on DOS means its overlay sections.
+
+```mermaid
+flowchart LR
+    desk[Desk home] -->|agenda file in the settings directory| cal & plan
+    cal[Cal] -->|plan_each_due: tasks as a read-only calendar| plan[Plan]
+    cal -->|birthdays as a read-only calendar| cards[Cards]
+    plan & cal -->|app_remind_set| app[gusapp reminders]
+    app -->|rings without loading the module| user((user))
+    anyone[any module] -->|notes_add, plan_add| notes[Notes] & plan
+    anyone -->|cards_pick, cal_pick, tui_date_pick| cards & cal
+    show[Show] -->|ShObjType chart, link to a .gc range| calc[Calc and guschart]
+    show -->|WrKind: documents and windows| write[Write]
+```
+
+## 18. Memory of GUS.EXE on a 640 KB PC
+
+```mermaid
+flowchart TB
+    subgraph conv[Conventional memory]
+        dos[DOS, drivers]
+        res[Resident code and data, about 197 KB<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
+        ovl[Overlay area, 64 KB<br/>167 sections of at most 21 KB, loaded on call]
+        stack[Stack, 10 KB]
+        heap[gusmem heap: the rest, about 340 KB under the emulator<br/>documents, records, resources in use]
+    end
+    exe[(GUS.EXE on disk<br/>overlay sections, resources)]
+    exe -.loads.-> ovl
+```
+
+Rules that keep it so (`docs/phase0/dosfit.md`): code a key, an idle slice or
+a tick runs is resident or listed in `mk/ovl.hot`; every source file is
+placed in `mk/ovl.mk` or the link stops; the smoke run counts overlay loads
+per scenario and fails above its limits.
