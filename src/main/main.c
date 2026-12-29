@@ -1,0 +1,25 @@
+/* main.c -- the gus program and its table of modules. */
+#include "gus.h"
+#include "gusos.h"
+#include "gusapp.h"
+#include "gusdesk.h"
+
+static const GusModule last_module = {
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+
+/* A new module is one more line here. Desk comes first; the view module
+ * takes every file no other one wants. */
+const GusModule *const gus_modules[] = {
+    &desk_module,
+    &view_module,
+    &last_module
+};
+
+int main(int argc, char **argv)
+{
+    if (os_init(argc, argv) != GE_OK)
+        return 1;
+    os_exit(app_main(argc, argv));
+    return 0;
+}

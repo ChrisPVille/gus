@@ -1,0 +1,490 @@
+/* dkhome.c -- the home window (DK-1): date and user, recent documents, the
+ * sections that other modules fill, a row of things to start. */
+#include "gus.h"
+#include "guscore.h"
+#include "app_int.h"
+#include "desk_int.h"
+#include "gusres.h"
+#include <string.h>
+
+/* Groups of entries, in the order of Tab. */
+enum { G_RECENT, G_TODAY, G_TASKS, G_MAIL, G_START, GROUPS };
+
+#define TOP 2                   /* row of the first titles */
+
+typedef struct Group {
+    i16 x, y, w;                /* title; the entries begin below */
+    i16 rows;                   /* entries there is room for */
+    i16 n;                      /* entries shown */
+} Group;
+
+typedef struct Home {
+    TuiWin *win;
+    Group g[GROUPS];
+    i16 group, item;            /* highlighted */
+    i32 day;                    /* the date shown */
+} Home;
+
+u32 (*dk_now)(void) = os_time;
+static Home *home;              /* NULL if not open */
+static const DeskHomeProvider *slots[DESK_HOME_SLOTS];
+
+/* ================= the entries ================= */
+
+/* Things to start: the modules that have documents, then two of Desk. */
+static const GusModule *start_module(int i)
+{
+    int k;
+
+    for (k = 0; gus_modules[k]->name != NULL; k++)
+        if (app_module_creates(gus_modules[k]) && i-- == 0)
+            return gus_modules[k];
+    return NULL;
+}
+
+static int start_modules(void)
+{
+    int n = 0;
+
+    while (start_module(n) != NULL)
+        n++;
+    return n;
+}
+
+static int count_of(int g)
+{
+    const DeskHomeProvider *p;
+
+    if (g == G_RECENT)
+        return app_recent_count();
+    if (g == G_START)
+        return start_modules() + 2;
+    p = slots[g - G_TODAY];
+    return p != NULL ? p->count(p->ctx) : 0;
+}
+
+static void text_of(int g, int i, char *buf, u16 size)
+{
+    const DeskHomeProvider *p;
+    const GusModule *m;
+    const char *path, *base;
+    u16 n;
+
+    if (g == G_RECENT) {
+        path = app_recent(i);
+        base = os_path_base(path);
+        n = gus_fmt(buf, size, "%-14s ", base);
+        if (n < size) {
+            gus_strlcpy(buf + n, path, (u16)(size - n));
+            /* Without the '/' at the end, unless it is the root. */
+            i = (int)(base - path);
+            i = i > 1 ? i - 1 : i;
+            if (n + i < (int)size)
+                buf[n + i] = 0;
+        }
+    } else if (g == G_START) {
+        m = start_module(i);
+        i -= start_modules();
+        gus_strlcpy(buf, m != NULL ? m->title :
+                    tui_str((u16)(i == 0 ? STR_HOME_FILES :
+                                  STR_HOME_SETTINGS)), size);
+    } else {
+        p = slots[g - G_TODAY];
+        p->row(p->ctx, i, buf, size);
+    }
+}
+
+static void open_entry(int g, int i)
+{
+    const DeskHomeProvider *p;
+    const GusModule *m;
+    char path[GUS_PATH_MAX];
+
+    if (g == G_RECENT) {
+        /* The list changes while the file is opened. */
+        gus_strlcpy(path, app_recent(i), sizeof path);
+        app_open(path);
+    } else if (g == G_START) {
+        m = start_module(i);
+        if (m != NULL)
+            app_new(m->name);
+        else if (i == start_modules())
+            dk_files_open(NULL);
+        else
+            dk_settings();
+    } else {
+        p = slots[g - G_TODAY];
+        p->open(p->ctx, i);
+    }
+}
+
+/* ================= places ================= */
+
+static void place(Group *g, int x, int y, int w, int rows, int n)
+{
+    g->x = (i16)x;
+    g->y = (i16)y;
+    g->w = (i16)GUS_MAX(w, 0);
+    g->rows = (i16)GUS_MAX(rows, 0);
+    g->n = (i16)GUS_MIN(n, g->rows);
+}
+
+/* Counts the entries and places them: recent documents on the left, three
+ * sections on the right, the things to start in the last row. */
+static void layout(Home *h)
+{
+    int w = tui_win_width(h->win), rows = tui_win_height(h->win) - 2 - TOP;
+    int half = w / 2, third = GUS_MAX(rows / 3, 1), i;
+
+    place(&h->g[G_RECENT], 1, TOP, half - 2, rows - 1, count_of(G_RECENT));
+    for (i = G_TODAY; i <= G_MAIL; i++)
+        place(&h->g[i], half + 1, TOP + (i - G_TODAY) * third, w - half - 2,
+              third - 2, count_of(i));
+    place(&h->g[G_START], 1, tui_win_height(h->win) - 1, w - 2, 1, 1);
+    h->g[G_START].n = (i16)count_of(G_START);
+    if (h->item >= h->g[h->group].n) {
+        if (h->g[h->group].n == 0)
+            h->group = G_START;
+        h->item = 0;
+    }
+}
+
+/* Column and width of thing i in the last row. */
+static int start_x(const Home *h, int i, int *width)
+{
+    char buf[24];
+    int x = h->g[G_START].x, k;
+
+    for (k = 0; ; k++) {
+        text_of(G_START, k, buf, sizeof buf);
+        *width = (int)strlen(buf) + 4;
+        if (k == i)
+            return x;
+        x += *width + 2;
+    }
+}
+
+static void damage_entry(Home *h, int g, int i)
+{
+    int x = h->g[g].x, y = h->g[g].y + 1 + i, w = h->g[g].w;
+
+    if (g == G_START) {
+        x = start_x(h, i, &w);
+        y = h->g[g].y;
+    }
+    tui_win_invalidate(h->win, x, y, w, 1);
+}
+
+static void put_cursor(Home *h)
+{
+    int x = h->g[h->group].x, y = h->g[h->group].y + 1 + h->item, w;
+
+    if (h->group == G_START) {
+        x = start_x(h, h->item, &w) + 2;
+        y--;
+    }
+    tui_win_cursor(h->win, x, y, !scr_caps()->hide_cursor);
+}
+
+static void go(Home *h, int g, int i)
+{
+    if (i < 0 || i >= h->g[g].n || (g == h->group && i == h->item))
+        return;
+    damage_entry(h, h->group, h->item);
+    h->group = (i16)g;
+    h->item = (i16)i;
+    damage_entry(h, g, i);
+    put_cursor(h);
+}
+
+/* ================= painting ================= */
+
+static i32 today(void)
+{
+    u32 t = dk_now();
+
+    return (i32)((t + (u32)os_tz_offset(t)) / 86400UL);
+}
+
+/* "Tuesday, 2026-12-29" and the user's name at the right. */
+static void paint_date(Home *h, int width)
+{
+    char name[41], day[12], date[11], buf[40];
+    GusDate d;
+    ScrAttr a = tui_attr(TR_HEADING);
+    int n;
+
+    gus_date_from_time((u32)h->day * 86400UL, &d);
+    gus_fmt_date(date, &d);
+    dk_line(tui_str(STR_WEEKDAYS), d.wday, day, sizeof day);
+    gus_fmt(buf, sizeof buf, tui_str(STR_WELCOME), day, date);
+    if (os_user_name(name, sizeof name) != GE_OK)
+        name[0] = 0;
+    gus_strlcpy(name, app_setting("user.name", name), sizeof name);
+    n = 1 + tw_puts(h->win, 1, 0, buf, a);
+    tw_puts(h->win, GUS_MAX(width - 1 - (int)strlen(name), n + 2), 0, name,
+            tui_attr(TR_TEXT));
+}
+
+static void paint_start(Home *h, int y)
+{
+    char buf[24];
+    ScrAttr a;
+    int i, x, w;
+
+    for (i = 0; i < h->g[G_START].n; i++) {
+        text_of(G_START, i, buf, sizeof buf);
+        x = start_x(h, i, &w);
+        a = tui_attr(h->group == G_START && h->item == i ? TR_TEXT_SEL
+                                                         : TR_TEXT);
+        tw_put(h->win, x, y, '[', a);
+        tw_put(h->win, x + 1, y, ' ', a);
+        tw_puts(h->win, x + 2, y, buf, a);
+        tw_put(h->win, x + w - 2, y, ' ', a);
+        tw_put(h->win, x + w - 1, y, ']', a);
+    }
+}
+
+/* The part of a group in row y. */
+static void paint_group(Home *h, int k, int y)
+{
+    static const u16 titles[] = {
+        STR_HOME_RECENT, STR_HOME_TODAY, STR_HOME_TASKS, STR_HOME_MAIL
+    };
+    const Group *g = &h->g[k];
+    int i = y - g->y - 1, on;
+    char buf[120];
+
+    if (i == -1) {
+        dk_cell(h->win, g->x, y, g->w, tui_str(titles[k]),
+                tui_attr(TR_HEADING), tui_attr(TR_TEXT));
+    } else if (i == 0 && g->n == 0 && g->rows > 0) {
+        dk_cell(h->win, g->x, y, g->w, tui_str(STR_HOME_NONE),
+                tui_attr(TR_TEXT_DIM), tui_attr(TR_TEXT));
+    } else if (i >= 0 && i < g->n) {
+        on = h->group == k && h->item == i;
+        text_of(k, i, buf, sizeof buf);
+        dk_cell(h->win, g->x, y, g->w, buf,
+                tui_attr(on ? TR_TEXT_SEL : TR_TEXT),
+                on ? dk_attr(TR_TEXT_SEL, TR_TEXT) : tui_attr(TR_TEXT));
+    }
+}
+
+static void home_paint(TuiWin *w)
+{
+    Home *h = (Home *)tui_win_data(w);
+    int width = tui_win_width(w), last = tui_win_height(w) - 1, y, y1, k;
+
+    for (tw_dirty_rows(w, &y, &y1); y < y1; y++) {
+        if (y == last - 1) {
+            tw_fill(w, 0, y, width, 1, SG_HLINE, tui_attr(TR_TEXT_DIM));
+            continue;
+        }
+        tw_fill(w, 0, y, width, 1, ' ', tui_attr(TR_TEXT));
+        if (y == last)
+            paint_start(h, y);
+        else if (y == 0)
+            paint_date(h, width);
+        else
+            for (k = G_RECENT; k <= G_MAIL; k++)
+                paint_group(h, k, y);
+    }
+}
+
+/* ================= input ================= */
+
+/* First entry of the next group in a direction that has any. */
+static void next_group(Home *h, int step)
+{
+    int g = h->group, k;
+
+    for (k = 0; k < GROUPS; k++) {
+        g = (g + step + GROUPS) % GROUPS;
+        if (h->g[g].n > 0)
+            break;
+    }
+    go(h, g, 0);
+}
+
+static void up_down(Home *h, int step)
+{
+    int i = h->item + step, g = h->group;
+
+    if (g != G_START && i >= 0 && i < h->g[g].n) {
+        go(h, g, i);
+        return;
+    }
+    for (g += step; g >= 0 && g < GROUPS; g += step)
+        if (h->g[g].n > 0) {
+            go(h, g, step < 0 && g != G_START ? h->g[g].n - 1 : 0);
+            return;
+        }
+}
+
+static void left_right(Home *h, int step)
+{
+    int g;
+
+    if (h->group == G_START) {
+        go(h, G_START, h->item + step);
+    } else if (step < 0) {
+        go(h, G_RECENT, 0);
+    } else if (h->group == G_RECENT) {
+        for (g = G_TODAY; g <= G_MAIL; g++)
+            if (h->g[g].n > 0) {
+                go(h, g, 0);
+                return;
+            }
+    }
+}
+
+static int home_command(TuiWin *w, u16 cmd, const TuiArg *arg)
+{
+    Home *h = (Home *)tui_win_data(w);
+
+    (void)arg;
+    switch (cmd) {
+    case CMD_EDIT_UP:
+        up_down(h, -1);
+        return GE_OK;
+    case CMD_EDIT_DOWN:
+        up_down(h, 1);
+        return GE_OK;
+    case CMD_EDIT_LEFT:
+        left_right(h, -1);
+        return GE_OK;
+    case CMD_EDIT_RIGHT:
+        left_right(h, 1);
+        return GE_OK;
+    case CMD_EDIT_TOP:
+        go(h, h->group, 0);
+        return GE_OK;
+    case CMD_EDIT_BOTTOM:
+        go(h, h->group, h->g[h->group].n - 1);
+        return GE_OK;
+    case CMD_DESK_GROUP:
+        next_group(h, 1);
+        return GE_OK;
+    case CMD_DESK_SELECT:
+        open_entry(h->group, h->item);
+        return GE_OK;
+    }
+    return GE_UNSUPPORTED;
+}
+
+static u8 home_state(TuiWin *w, u16 cmd)
+{
+    (void)w;
+    return (u8)(cmd == CMD_DESK_SELECT || cmd == CMD_DESK_GROUP ||
+                cmd == CMD_EDIT_TOP || cmd == CMD_EDIT_BOTTOM ?
+                TUI_CS_ENABLED : TUI_CS_UNKNOWN);
+}
+
+/* A click highlights an entry, a second one opens it. */
+static void click(Home *h, int x, int y)
+{
+    int k, i, w, sx;
+    const Group *g;
+
+    for (k = 0; k < GROUPS; k++) {
+        g = &h->g[k];
+        for (i = 0; i < g->n; i++) {
+            sx = k == G_START ? start_x(h, i, &w) : g->x;
+            if (k != G_START)
+                w = g->w;
+            if (y == g->y + (k == G_START ? 0 : 1 + i) && x >= sx &&
+                x < sx + w) {
+                if (k == h->group && i == h->item)
+                    open_entry(k, i);
+                else
+                    go(h, k, i);
+                return;
+            }
+        }
+    }
+}
+
+void desk_home_changed(void)
+{
+    if (home == NULL)
+        return;
+    layout(home);
+    put_cursor(home);
+    tui_win_invalidate(home->win, 0, 0, 0, 0);
+}
+
+static int home_event(TuiWin *w, const TuiEvent *ev)
+{
+    static const u16 hints[] = { CMD_APP_MENU, CMD_APP_HELP, 0 };
+    Home *h = (Home *)tui_win_data(w);
+
+    switch (ev->type) {
+    case TUI_EV_FOCUS:
+        dk_hint(STR_HOME_HINT, KC_HOME, hints);
+        if (h->win != NULL)
+            desk_home_changed();        /* files were opened meanwhile */
+        break;
+    case TUI_EV_BLUR:
+        tui_status_hint("");
+        break;
+    case TUI_EV_RESIZE:
+        desk_home_changed();
+        break;
+    case TUI_EV_TICK:
+        if (today() != h->day) {
+            h->day = today();
+            desk_home_changed();
+        }
+        break;
+    case TUI_EV_MOUSE:
+        if (ev->mouse == SM_PRESS && ev->button == 1)
+            click(h, ev->x, ev->y);
+        return 1;
+    }
+    return 0;
+}
+
+static void home_destroy(TuiWin *w)
+{
+    mem_pfree(tui_win_data(w));
+    home = NULL;
+}
+
+static const TuiWinClass home_class = {
+    "desk", KC_HOME, MENU_DESK, home_paint, home_event, home_command,
+    home_state, NULL, home_destroy, NULL
+};
+
+/* ================= opening ================= */
+
+void desk_home_provider(int slot, const DeskHomeProvider *p)
+{
+    if (slot < 0 || slot >= DESK_HOME_SLOTS)
+        return;
+    slots[slot] = p;
+    desk_home_changed();
+}
+
+int dk_home_open(void)
+{
+    Home *h = home;
+
+    if (h != NULL) {
+        tui_win_activate(h->win);
+        return GE_OK;
+    }
+    h = (Home *)mem_pcalloc(sizeof *h);
+    if (h == NULL)
+        return GE_NOMEM;
+    h->day = today();
+    h->win = tui_win_open(&home_class, tui_str(STR_HOME_TITLE), 0, 0, 0, 0,
+                          TW_FRAME | TW_MOVABLE | TW_SIZABLE | TW_ZOOMED |
+                          TW_NOCLOSE, h);
+    if (h->win == NULL) {
+        mem_pfree(h);
+        return GE_NOMEM;
+    }
+    home = h;
+    desk_home_changed();
+    return GE_OK;
+}

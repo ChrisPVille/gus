@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 30 5
+text
+|  File  View  Tools  Window  Help                                               |
+|----------------------------------- GUS Desk -----------------------------------|
+| Thursday, 2026-03-05                                               Ann Example |
+|         +------------------------- Settings -------------------------+         |
+| Recent d| + Screen and keys ---------------------------------------+ |         |
+| plan.toy| | Terminal type:   auto         v  (from the next start) | |         |
+| budget.g| | Theme:           auto         v                        | |         |
+|         | | Key map:         auto         v                        | |         |
+|         | +--------------------------------------------------------+ |         |
+|         | + Printing ----------------------------------------------+ |         |
+|         | | Printer:                                               | |         |
+|         | | Printer driver:  ps           v                        | |         |
+|         | | Paper:           a4           v                        | |         |
+|         | +--------------------------------------------------------+ |         |
+|         | + You ---------------------------------------------------+ |         |
+|         | | Name:            Ann Example                           | |         |
+|         | | Initials:                                              | |         |
+|         | +--------------------------------------------------------+ |         |
+|         |                  <   OK   >    < Cancel >                  |         |
+|         |                                                            |         |
+|         +------------------------------------------------------------+         |
+|--------------------------------------------------------------------------------|
+| [ Toy ]  [ Files ]  [ Settings ]                                               |
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
+|.dddddddddddddddddddd...........................................................|
+|.........cccccccccccccccccccccccccc.dddddddddcccccccccccccccccccccccccc.........|
+|.ddddddddc.c.................cccccccccccccccccccccccccccccccccccccccc.c.........|
+|.........c.c.d................aaaaeeeeeeeeee........................c.c.........|
+|.aaaaaaaac.c..d...............ffffffffffffff........................c.c.........|
+|.........c.c.d................ffffffffffffff........................c.c.........|
+|.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
+|.........c.c..........ccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
+|.........c.c.d................ffffffffffffffffffffffffffffffffffff..c.c.........|
+|.........c.c.........d........ffffffffffffff........................c.c.........|
+|.........c.c..d...............ffffffffffffff........................c.c.........|
+|.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
+|.........c.c.....cccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
+|.........c.c.d................ffffffffffffffffffffffffffffffffffff..c.c.........|
+|.........c.c.d................ffffffff..............................c.c.........|
+|.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
+|.........c..................dddddddddd................................c.........|
+|.........c............................................................c.........|
+|.........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|................................................................................|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

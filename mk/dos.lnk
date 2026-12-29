@@ -1,0 +1,5 @@
+# dos.lnk -- wlink directives of GUS.EXE that do not depend on the build
+# directory; the Makefile adds names, objects and the library.
+system dos
+option stack=16384
+option eliminate

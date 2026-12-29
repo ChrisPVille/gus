@@ -211,6 +211,10 @@ void tw_dirty_rows(TuiWin *w, int *y0, int *y1);
  * scr_drv_tty elsewhere), loads theme and key map defaults. */
 int tui_init(const ScrDriver *drv);
 void tui_shutdown(void);
+/* Leaves the screen to another program and takes it back, repainting all.
+ * If the terminal cannot be opened again the application quits. */
+void tui_suspend(void);
+int tui_resume(void);
 /* Default menu bar (MENU_* resource) when the active window names none. */
 void tui_set_menu(u16 menu);
 /* Runs until tui_quit(). Returns the value given to tui_quit. */

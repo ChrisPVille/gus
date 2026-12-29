@@ -1,0 +1,268 @@
+/* appmain.c -- the session: command line, start, end, notifications. */
+#include "gus.h"
+#include "guscore.h"
+#include "gusmem.h"
+#include "gusos.h"
+#include "app_int.h"
+#include "gusres.h"
+#include <string.h>
+
+#define MEM_LEAST 98304UL       /* less is not worth starting with */
+
+/* CONTRACT NOTE: gusos has no call to set an environment variable, but the
+ * serial driver takes the terminal type from one. This is the only use of a
+ * libc function that docs/CODING.md does not list; both C libraries have
+ * it. */
+extern int putenv(char *);
+
+/* ================= the command line ================= */
+
+/* The module a program name such as "/usr/bin/guswrite" or "GUSCALC.EXE"
+ * asks for, NULL if none. */
+static const GusModule *by_program(const char *argv0)
+{
+    char name[24];
+    const char *base = os_path_base(argv0);
+    u16 n;
+
+    if (gus_strnicmp(base, "gus", 3) != 0)
+        return NULL;
+    base += 3;
+    for (n = 0; base[n] && base[n] != '.' && n < sizeof name - 1; n++)
+        name[n] = base[n];
+    name[n] = 0;
+    return n ? app_module(name) : NULL;
+}
+
+void app_parse(AppArgs *a, int argc, char **argv)
+{
+    int i, batch = 0;
+
+    memset(a, 0, sizeof *a);
+    a->mode = APP_RUN;
+    a->first = 1;
+    a->mod = argc > 0 && argv[0] != NULL ? by_program(argv[0]) : NULL;
+    if (a->mod == NULL && argc > 1) {
+        if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
+            a->mode = APP_HELP;
+            return;
+        }
+        if (strcmp(argv[1], "--version") == 0) {
+            a->mode = APP_VERSION;
+            return;
+        }
+        a->mod = app_module(argv[1]);
+        if (a->mod != NULL)
+            a->first = 2;
+    }
+    for (i = a->first; i < argc && !batch; i++)
+        if (strncmp(argv[i], "--", 2) == 0) {
+            batch = 1;
+            a->bad = argv[i];
+        }
+    if (!batch)
+        return;
+    a->mode = a->mod == NULL ? APP_BAD :
+        a->mod->batch == NULL ? APP_NOBATCH : APP_BATCH;
+}
+
+/* ================= output without a screen ================= */
+
+/* Writes a text; lines end as the system wants it. */
+static void say(OsFile f, const char *s)
+{
+    u16 n;
+
+    while (*s) {
+        for (n = 0; s[n] && s[n] != '\n'; n++)
+            ;
+        os_write(f, s, n);
+        s += n;
+        if (*s == '\n') {
+            os_write(f, os_names_83() ? "\r\n" : "\n",
+                     (u16)(os_names_83() ? 2 : 1));
+            s++;
+        }
+    }
+}
+
+static void complain(const char *fmt, const char *what)
+{
+    char buf[200];
+
+    gus_fmt(buf, sizeof buf, fmt, what);
+    say(OS_STDERR, buf);
+}
+
+static int show_help(void)
+{
+    char line[80];
+    int i;
+
+    say(OS_STDOUT, tui_str(STR_USAGE));
+    for (i = 0; gus_modules[i]->name != NULL; i++) {
+        gus_fmt(line, sizeof line, "  %-8s %s\n", gus_modules[i]->name,
+                gus_modules[i]->title);
+        say(OS_STDOUT, line);
+    }
+    return 0;
+}
+
+static int show_version(void)
+{
+    char line[40];
+
+    gus_fmt(line, sizeof line, "GUS %d.%d\n", GUS_VERSION_MAJOR,
+            GUS_VERSION_MINOR);
+    say(OS_STDOUT, line);
+    return 0;
+}
+
+/* ================= the session ================= */
+
+static char *notes[APP_NOTES];  /* newest first */
+
+const char *app_note(int i)
+{
+    return i >= 0 && i < APP_NOTES ? notes[i] : NULL;
+}
+
+void app_notify(const char *text)
+{
+    u16 n = (u16)(strlen(text) + 1);
+    char *s = (char *)mem_palloc(n);
+
+    tui_status_msg(text);
+    if (s == NULL)
+        return;
+    memcpy(s, text, n);
+    mem_pfree(notes[APP_NOTES - 1]);
+    memmove(notes + 1, notes, (APP_NOTES - 1) * sizeof notes[0]);
+    notes[0] = s;
+}
+
+void app_reset(void)
+{
+    int i;
+
+    for (i = 0; i < APP_NOTES; i++) {
+        mem_pfree(notes[i]);
+        notes[i] = NULL;
+    }
+    app_settings_free();
+    app_recent_free();
+    app_modules_reset();
+}
+
+/* Passes the setting "term" on to the serial driver, unless the user has
+ * set $GUSTERM for this session. */
+static void set_term(void)
+{
+    static char env[40];        /* stays part of the environment */
+    const char *term = app_setting("term", "auto"), *now;
+
+    now = os_getenv("GUSTERM");
+    if (gus_stricmp(term, "auto") == 0 || (now != NULL && *now) ||
+        strlen(term) > sizeof env - 9)
+        return;
+    gus_fmt(env, sizeof env, "GUSTERM=%s", term);
+    putenv(env);
+}
+
+void app_apply_look(void)
+{
+    const ScrCaps *c = scr_caps();
+
+    if (tui_theme_set(app_setting("theme", "auto")) != GE_OK)
+        tui_theme_set(c->colors ? "blue" : "mono");
+    if (tui_keymap_set(app_setting("keymap", "auto")) != GE_OK)
+        tui_keymap_set(c->tier == 2 ? "cua" : "vt100");
+}
+
+int app_start(const ScrDriver *drv)
+{
+    const GusModule *desk = app_module("desk");
+    int r;
+
+    set_term();
+    r = tui_init(drv);
+    if (r != GE_OK)
+        return r;
+    app_apply_look();
+    r = desk != NULL ? app_new("desk") : GE_OK;
+    if (r != GE_OK) {
+        tui_shutdown();
+        return r;
+    }
+    tui_update();
+    return GE_OK;
+}
+
+static int run_session(const AppArgs *a, int argc, char **argv)
+{
+    int r = app_start(NULL), i;
+
+    if (r != GE_OK) {
+        complain(tui_str(STR_NO_SCREEN), "");
+        return 1;
+    }
+    if (a->mod != NULL && a->first >= argc &&
+        gus_stricmp(a->mod->name, "desk") != 0)
+        app_new(a->mod->name);
+    for (i = a->first; i < argc; i++) {
+        if (a->mod != NULL && a->mod != app_module("desk"))
+            app_open_in(a->mod, argv[i]);
+        else
+            app_open(argv[i]);
+    }
+    /* Leaving goes through the command app.quit, which asks every window
+     * first. A negative code means that the terminal is gone. */
+    r = tui_run();
+    tui_shutdown();
+    return r < 0 ? 1 : r;
+}
+
+static int run_batch(const AppArgs *a, int argc, char **argv)
+{
+    static char name[24];
+    int r = app_module_use(a->mod);
+
+    if (r != GE_OK) {
+        complain(tui_str(STR_NO_MEMORY), "");
+        return 1;
+    }
+    /* argv[first - 1] is the program or the module name. */
+    gus_strlcpy(name, a->mod->name, sizeof name);
+    argv[a->first - 1] = name;
+    return a->mod->batch(argc - a->first + 1, argv + a->first - 1);
+}
+
+int app_main(int argc, char **argv)
+{
+    AppArgs a;
+    int r;
+
+    app_parse(&a, argc, argv);
+    switch (a.mode) {
+    case APP_HELP:
+        return show_help();
+    case APP_VERSION:
+        return show_version();
+    case APP_BAD:
+        complain(tui_str(STR_BAD_OPTION), a.bad);
+        return 2;
+    case APP_NOBATCH:
+        complain(tui_str(STR_NO_BATCH), a.mod->name);
+        return 2;
+    }
+    if (mem_init(os_mem_budget(), MEM_LEAST, 0) != GE_OK) {
+        complain(tui_str(STR_NO_MEMORY), "");
+        mem_shutdown();
+        return 1;
+    }
+    r = a.mode == APP_BATCH ? run_batch(&a, argc, argv)
+                            : run_session(&a, argc, argv);
+    app_reset();
+    mem_shutdown();
+    return r;
+}

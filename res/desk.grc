@@ -1,0 +1,378 @@
+# desk.grc -- the session and Desk: home window, file manager, viewer,
+# settings.
+#
+# KEYS. The function keys of the file manager are those of Norton Commander.
+# A VT100 has none, so Esc and the digit do the same everywhere (Esc 5 is
+# F5). Letters typed in the file manager jump to a name.
+
+# ---- commands: Desk ----
+command desk.home "Home" "Show the home window"
+command desk.files "File Manager" "Copy, move, rename and delete files"
+command desk.run "Run Command..." "Run a command of the system" arg
+command desk.tools "My Commands..." "Run one of the commands from your settings"
+command desk.tool "Run My Command" "Run your command with this number" arg
+command desk.settings "Settings..." "Terminal, colours, keys, printer and your name"
+command desk.select "Open Selection" "Open the highlighted entry"
+command desk.group "Next Section" "Move to the next section of the home window"
+
+# ---- commands: file manager. dkfiles.c relies on this order. ----
+command files.open "Open Entry" "Open the file or enter the directory"
+command files.up "Parent Directory" "Go to the directory above"
+command files.other "Other Pane" "Switch between the two panes"
+command files.view "View" "Look at the file without opening it for editing"
+command files.copy "Copy Files..." "Copy the file or all tagged files"
+command files.move "Move Files..." "Move the file or all tagged files"
+command files.rename "Rename File..." "Give the file or directory another name"
+command files.mkdir "Make Directory..." "Create a directory here"
+command files.delete "Delete Files..." "Move the file or all tagged files to the trash"
+command files.info "File Properties..." "Show size, date, kind and permission"
+command files.tag "Tag" "Mark the file for copy, move and delete"
+command files.tagall "Tag All" "Mark all files that are not marked, and unmark the others"
+command files.goto "Go to Directory..." "Show another directory in this pane" arg
+command files.refresh "Read Again" "Read the directory again"
+command files.tree "Tree" "Show the directories of the disk as a tree"
+command files.hidden "Hidden Files" "Show files whose names start with a dot"
+command files.sort.name "Sort by Name" "Sort the files by name"
+command files.sort.ext "Sort by Extension" "Sort the files by extension"
+command files.sort.size "Sort by Size" "Sort the files by size, the largest first"
+command files.sort.date "Sort by Date" "Sort the files by date, the latest first"
+
+# ---- commands: viewer ----
+command view.wrap "Wrap Lines" "Break long lines at the right border, or cut them"
+command view.hex "Hexadecimal" "Show the bytes of the file, or its text"
+
+# ---- keys ----
+context KC_HOME
+context KC_FILES
+context KC_VIEW
+
+keymap cua
+  *        Alt+G         desk.home
+  *        Alt+A         desk.files
+  *        Alt+R         desk.run
+  *        Alt+Z         desk.tools
+  *        Alt+C         desk.settings
+  KC_HOME  Enter         desk.select
+  KC_HOME  Tab           desk.group
+  KC_HOME  Up            edit.up
+  KC_HOME  Down          edit.down
+  KC_HOME  Left          edit.left
+  KC_HOME  Right         edit.right
+  KC_HOME  Home          edit.top
+  KC_HOME  End           edit.bottom
+  KC_FILES Enter         files.open
+  KC_FILES Bksp          files.up
+  KC_FILES Tab           files.other
+  KC_FILES F2            files.rename
+  KC_FILES Shift+F6      files.rename
+  KC_FILES Alt+2         files.rename
+  KC_FILES F3            files.view
+  KC_FILES Alt+3         files.view
+  KC_FILES F4            files.info
+  KC_FILES Alt+4         files.info
+  KC_FILES F5            files.copy
+  KC_FILES Alt+5         files.copy
+  KC_FILES F6            files.move
+  KC_FILES Alt+6         files.move
+  KC_FILES F7            files.mkdir
+  KC_FILES Alt+7         files.mkdir
+  KC_FILES F8            files.delete
+  KC_FILES Del           files.delete
+  KC_FILES Alt+8         files.delete
+  KC_FILES F9            files.tree
+  KC_FILES Alt+9         files.tree
+  KC_FILES Space         files.tag
+  KC_FILES Ins           files.tag
+  KC_FILES *             files.tagall
+  KC_FILES Ctrl+G        files.goto
+  KC_FILES Ctrl+R        files.refresh
+  KC_FILES Up            edit.up
+  KC_FILES Down          edit.down
+  KC_FILES Left          edit.left
+  KC_FILES Right         edit.right
+  KC_FILES PgUp          edit.pageup
+  KC_FILES PgDn          edit.pagedown
+  KC_FILES Home          edit.top
+  KC_FILES End           edit.bottom
+  KC_VIEW  Up            edit.up
+  KC_VIEW  Down          edit.down
+  KC_VIEW  Left          edit.left
+  KC_VIEW  Right         edit.right
+  KC_VIEW  PgUp          edit.pageup
+  KC_VIEW  PgDn          edit.pagedown
+  KC_VIEW  Space         edit.pagedown
+  KC_VIEW  -             edit.pageup
+  KC_VIEW  Home          edit.top
+  KC_VIEW  End           edit.bottom
+  KC_VIEW  w             view.wrap
+  KC_VIEW  h             view.hex
+  KC_VIEW  q             window.close
+  KC_VIEW  F3            window.close
+end
+
+keymap vt100
+  KC_FILES Alt+Up        edit.pageup
+  KC_FILES Alt+Down      edit.pagedown
+  KC_FILES Esc <         edit.top
+  KC_FILES Esc >         edit.bottom
+  KC_VIEW  Alt+Up        edit.pageup
+  KC_VIEW  Alt+Down      edit.pagedown
+  KC_VIEW  Esc <         edit.top
+  KC_VIEW  Esc >         edit.bottom
+end
+
+# ---- strings: command line ----
+string STR_USAGE "Usage: gus [FILE | DIRECTORY]...    start GUS and open these\n       gus MODULE [FILE]...         start in one module\n       gus MODULE --OPTION...       run without a screen\n       gus --help | --version\nModules:\n"
+string STR_BAD_OPTION "gus: unknown option %s (try gus --help)\n"
+string STR_NO_BATCH "gus: %s has no options for use without a screen\n"
+string STR_NO_MEMORY "gus: not enough memory\n"
+string STR_NO_SCREEN "gus: cannot use this terminal\n"
+
+# ---- strings: home ----
+string STR_HOME_TITLE "GUS Desk"
+string STR_WEEKDAYS "Sunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday"
+string STR_WELCOME "%s, %s"
+string STR_HOME_RECENT "Recent documents"
+string STR_HOME_TODAY "Today"
+string STR_HOME_TASKS "Tasks due"
+string STR_HOME_MAIL "Mail"
+string STR_HOME_NONE "(none)"
+string STR_HOME_FILES "Files"
+string STR_HOME_SETTINGS "Settings"
+string STR_HOME_HINT "~%s~ Menu  ~%s~ Help  ~Arrows~ choose  ~Enter~ opens"
+
+# ---- strings: launcher ----
+string STR_OPEN_TITLE "Open"
+string STR_NEW_TITLE "New Document"
+string STR_NO_NEW "No module for documents is installed."
+string STR_RUN_TITLE "Run Command"
+string STR_RUN_LABEL "&Command:"
+string STR_RUN_DONE "[Exit status %d. Press any key]"
+string STR_CANNOT_RUN "run the command"
+string STR_TOOLS_TITLE "My Commands"
+string STR_NO_TOOLS "You have no commands yet.\nAdd lines such as these to the file gus.ini in your settings directory:\n\nrun.1=Print queue|lpq\nrun.2=Disk space|df -k"
+string STR_CANNOT_SAVE "save the settings"
+
+# ---- strings: file manager ----
+string STR_FILES_TITLE "File Manager"
+string STR_FILES_HINT "~%s~ View  ~%s~ Copy  ~%s~ Move  ~%s~ Dir  ~%s~ Delete  ~%s~ Tree"
+string STR_COL_NAME "Name"
+string STR_COL_SIZE "Size"
+string STR_COL_DATE "Date"
+string STR_COL_DIR "<DIR>"
+string STR_READING "Reading... %u"
+string STR_ENTRIES "%u entries"
+string STR_TAGGED "%u tagged"
+string STR_MORE "%u entries; more files not shown"
+string STR_COPY_TITLE "Copy"
+string STR_COPY_ONE "&Copy %s to:"
+string STR_COPY_MANY "&Copy %u files to:"
+string STR_MOVE_TITLE "Move"
+string STR_MOVE_ONE "&Move %s to:"
+string STR_MOVE_MANY "&Move %u files to:"
+string STR_RENAME_TITLE "Rename"
+string STR_RENAME_LABEL "&New name of %s:"
+string STR_MKDIR_TITLE "Make Directory"
+string STR_MKDIR_LABEL "&Name of the directory:"
+string STR_GOTO_TITLE "Go to Directory"
+string STR_GOTO_LABEL "&Directory:"
+string STR_DELETE_TITLE "Delete"
+string STR_DELETE_ONE "Move %s to the trash?"
+string STR_DELETE_MANY "Move %u files to the trash?"
+string STR_ERASE_ONE "Remove %s from the trash for good?"
+string STR_ERASE_MANY "Remove %u files from the trash for good?"
+string STR_NOT_EMPTY "%s is not empty.\nOnly empty directories can be deleted."
+string STR_DIR_COPY "%s is a directory.\nOnly files can be copied."
+string STR_SAME_FILE "%s would be copied to itself."
+string STR_CANNOT_COPY "copy %s"
+string STR_CANNOT_MOVE "move %s"
+string STR_CANNOT_RENAME "rename %s"
+string STR_CANNOT_DELETE "delete %s"
+string STR_CANNOT_MKDIR "make the directory %s"
+string STR_INFO_TITLE "Properties"
+string STR_INFO_TEXT "%s\n\n%s\n%lu bytes, changed %s %s\n%s"
+string STR_INFO_DIR "Directory"
+string STR_INFO_FILE "File"
+string STR_INFO_RW "You may change it."
+string STR_INFO_RO "Read only: you may not change it."
+
+# ---- strings: viewer ----
+string STR_VIEW_TITLE "View %s"
+string STR_VIEW_TEXT "Text, %lu bytes, %s"
+string STR_VIEW_BINARY "Binary file, %lu bytes, %s"
+string STR_VIEW_HINT "~%s~ Wrap  ~%s~ Hexadecimal  ~%s~ Close"
+
+# ---- menus ----
+menu MENU_DESK
+  popup "&File"
+    item "&New..." file.new
+    item "&Open..." file.open
+    item "Open &Selection" desk.select
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&View"
+    item "&Home" desk.home
+    item "&File Manager" desk.files
+    separator
+    item "&Redraw Screen" app.redraw
+  end
+  popup "&Tools"
+    item "&Run Command..." desk.run
+    item "&My Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "Re&cord Macro..." macro.record
+    item "S&top Recording" macro.stop
+    item "P&lay Macro..." macro.play
+    separator
+    item "&Settings..." desk.settings
+  end
+  popup "&Window"
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "keys"
+  end
+end
+
+menu MENU_FILES
+  popup "&File"
+    item "&New..." file.new
+    item "&Open..." file.open
+    item "Open &Entry" files.open
+    separator
+    item "&View" files.view
+    item "&Copy..." files.copy
+    item "&Move..." files.move
+    item "&Rename..." files.rename
+    item "Ma&ke Directory..." files.mkdir
+    item "&Delete..." files.delete
+    item "Propert&ies..." files.info
+    separator
+    item "&Tag" files.tag
+    item "Tag &All" files.tagall
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&View"
+    item "By &Name" files.sort.name
+    item "By &Extension" files.sort.ext
+    item "By &Size" files.sort.size
+    item "By &Date" files.sort.date
+    separator
+    item "&Tree" files.tree
+    item "&Hidden Files" files.hidden
+    separator
+    item "&Go to Directory..." files.goto
+    item "&Parent Directory" files.up
+    item "&Other Pane" files.other
+    item "&Read Again" files.refresh
+  end
+  popup "&Tools"
+    item "&Home" desk.home
+    item "&Run Command..." desk.run
+    item "&My Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "Re&cord Macro..." macro.record
+    item "S&top Recording" macro.stop
+    item "P&lay Macro..." macro.play
+    separator
+    item "&Settings..." desk.settings
+  end
+  popup "&Window"
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "keys"
+  end
+end
+
+menu MENU_VIEW
+  popup "&File"
+    item "&New..." file.new
+    item "&Open..." file.open
+    item "&Close" window.close
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&View"
+    item "&Wrap Lines" view.wrap
+    item "&Hexadecimal" view.hex
+    separator
+    item "&Top" edit.top
+    item "&Bottom" edit.bottom
+  end
+  popup "&Tools"
+    item "&Home" desk.home
+    item "&File Manager" desk.files
+    item "&Run Command..." desk.run
+    item "&My Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "&Settings..." desk.settings
+  end
+  popup "&Window"
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "keys"
+  end
+end
+
+# ---- dialogs ----
+dialog DLG_SETTINGS "Settings" 62 18
+  group  -              1  0 58 5 "Screen and keys"
+  label  -              3  1 16 "&Terminal type:"
+  combo  ID_SET_TERM   20  1 14
+  label  -             36  1 21 "(from the next start)"
+  label  -              3  2 16 "T&heme:"
+  combo  ID_SET_THEME  20  2 14
+  label  -              3  3 16 "&Key map:"
+  combo  ID_SET_KEYS   20  3 14
+  group  -              1  5 58 5 "Printing"
+  label  -              3  6 16 "&Printer:"
+  edit   ID_SET_QUEUE  20  6 36 max=60
+  label  -              3  7 16 "Printer &driver:"
+  combo  ID_SET_DRIVER 20  7 14
+  label  -              3  8 16 "P&aper:"
+  combo  ID_SET_PAPER  20  8 14
+  group  -              1 10 58 4 "You"
+  label  -              3 11 16 "&Name:"
+  edit   ID_SET_NAME   20 11 36 max=40
+  label  -              3 12 16 "&Initials:"
+  edit   ID_SET_INIT   20 12 8 max=6
+  button IDOK          18 14 10 "OK" default
+  button IDCANCEL      32 14 10 "Cancel"
+end

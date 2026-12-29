@@ -33,6 +33,7 @@ static int ymin, ymax;          /* rows that may be touched */
 static ScrRect clip;
 static int pend_top, pend_bot, pend_n;  /* scroll not yet sent */
 static u8 repaint;              /* nothing is known of the terminal */
+static u8 away;                 /* scr_suspend: the driver is closed */
 static int cur_x, cur_y, cur_shape;
 static u32 ncells;
 
@@ -163,13 +164,54 @@ void scr_shutdown(void)
 {
     if (drv == NULL)
         return;
-    drv->close();
+    if (!away)
+        drv->close();
+    away = 0;
     drv = NULL;
     free_rows(vrow, rows);
     free_rows(srow, rows);
     vrow = srow = NULL;
     cols = rows = 0;
     scr_insdel = NULL;
+}
+
+void scr_suspend(void)
+{
+    if (drv != NULL && !away) {
+        drv->close();
+        away = 1;
+    }
+}
+
+int scr_resume(int *resized)
+{
+    ScrCaps old = caps;
+    int r;
+
+    *resized = 0;
+    if (drv == NULL || !away)
+        return GE_OK;
+    scr_see = SCR_SEE_ALL;
+    scr_insdel = NULL;
+    memset(&caps, 0, sizeof caps);
+    r = drv->open(&caps);
+    if (r != GE_OK) {
+        caps = old;
+        return r;
+    }
+    away = 0;
+    if (caps.cols != old.cols || caps.rows != old.rows) {
+        /* Without memory for the new size the old one stays. */
+        if (caps.cols && caps.rows &&
+            set_size(caps.cols, caps.rows) == GE_OK) {
+            *resized = 1;
+        } else {
+            caps.cols = old.cols;
+            caps.rows = old.rows;
+        }
+    }
+    scr_invalidate();
+    return GE_OK;
 }
 
 const ScrCaps *scr_caps(void)
@@ -577,7 +619,7 @@ void scr_flush(void)
 {
     int y;
 
-    if (drv == NULL)
+    if (drv == NULL || away)
         return;
     if (repaint) {
         drv->clear(SCR_ATTR_DEF);
@@ -612,7 +654,7 @@ void scr_cursor(int x, int y, int shape)
 
 void scr_bell(void)
 {
-    if (drv != NULL) {
+    if (drv != NULL && !away) {
         drv->bell();
         drv->flush();
     }

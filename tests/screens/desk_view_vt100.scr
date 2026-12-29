@@ -1,0 +1,57 @@
+gus-screen 1
+size 80 24
+cursor 0 3
+text
+|  File  View  Tools  Window  Help                                               |
+|--------------------------------- View fox.txt ---------------------------------|
+|Text, 2000 bytes, 2026-03-04                                                   ^|
+|  1  The quick brown fox jumps over the lazy dog.                              #|
+|  2  The quick brown fox jumps over the lazy dog.                              :|
+|  3  The quick brown fox jumps over the lazy dog.                              :|
+|  4  The quick brown fox jumps over the lazy dog.                              :|
+|  5  The quick brown fox jumps over the lazy dog.                              :|
+|  6  The quick brown fox jumps over the lazy dog.                              :|
+|  7  The quick brown fox jumps over the lazy dog.                              :|
+|  8  The quick brown fox jumps over the lazy dog.                              :|
+|  9  The quick brown fox jumps over the lazy dog.                              :|
+| 10  The quick brown fox jumps over the lazy dog.                              :|
+| 11  The quick brown fox jumps over the lazy dog.                              :|
+| 12  The quick brown fox jumps over the lazy dog.                              :|
+| 13  The quick brown fox jumps over the lazy dog.                              :|
+| 14  The quick brown fox jumps over the lazy dog.                              :|
+| 15  The quick brown fox jumps over the lazy dog.                              :|
+| 16  The quick brown fox jumps over the lazy dog.                              :|
+| 17  The quick brown fox jumps over the lazy dog.                              :|
+| 18  The quick brown fox jumps over the lazy dog.                              :|
+| 19  The quick brown fox jumps over the lazy dog.                              :|
+| 20  The quick brown fox jumps over the lazy dog.                              v|
+| w Wrap  h Hexadecimal  Esc - Close                                             |
+attr
+|aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccc|
+|................................................................................|
+|................................................................................|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|...............................................................................c|
+|................................................................................|
+|abbaaaaaabaaaaaaaaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg

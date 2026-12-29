@@ -1,0 +1,84 @@
+@topic desk The Home Window
+This is where GUS starts. It shows the date, the documents you used last and, once the modules for them are installed, the events of the day, the tasks that are due and your new mail.
+
+  arrows     choose an entry
+  Tab        go to the next section
+  Enter      open it
+
+The last line starts a module with a new document, the [[fileman|file manager]] or the [[settings|settings]].
+
+From anywhere, Alt+G (Esc G on a VT100) brings this window back, and Alt+0 (Esc 0) lists all open windows.
+
+@topic fileman The File Manager
+Two directories are shown side by side. Commands work on the pane with the highlighted entry; what you copy or move goes to the other one, unless you type another place.
+
+  PC           VT100
+  Enter        Enter       enter a directory or open a file
+  Bksp         Bksp        the directory above
+  Tab          Tab         the other pane
+  Space, Ins   Space       tag a file
+  *            *           tag all files, or no longer
+  F2           Esc 2       rename
+  F3           Esc 3       [[view|look at a file]]
+  F4           Esc 4       size, date and permission
+  F5           Esc 5       copy
+  F6           Esc 6       move
+  F7           Esc 7       make a directory
+  F8, Del      Esc 8       delete
+  F9           Esc 9       tree
+  Ctrl+G       Ctrl+G      go to a directory
+  Ctrl+R       Ctrl+R      read the directory again
+
+Type the first letters of a name to jump to it. The View menu changes the order of the files and shows hidden ones.
+
+TAGGED FILES
+
+If files are tagged, copy, move and delete work on all of them, otherwise on the highlighted one. Before a file is replaced you are asked. Directories can be moved and renamed but not copied.
+
+THE TRASH
+
+Deleted files are moved to the directory gus/trash in your home directory (GUSDATA/TRASH on DOS). The file index there tells where each came from. To get one back, move it with the file manager; what you delete inside the trash is gone for good. Only an empty directory can be deleted.
+
+THE TREE
+
+F9 (Esc 9) shows the directories of the disk as a tree. Right opens a branch, Left closes it, and Enter shows the files of the directory. Press F9 again to go back.
+
+@topic view Looking at Files
+The viewer shows any file without changing it. Files that are not text appear as hexadecimal numbers with their characters beside them. Even a very large file opens at once, as only the part you see is read.
+
+  Up, Down       one line
+  PgUp, PgDn     one screen (Esc, arrow on a VT100)
+  Space, -       the same
+  Home, End      the beginning and the end (Esc < and Esc >)
+  Left, Right    sideways, when lines are not wrapped
+  W              wrap long lines, or cut them
+  H              hexadecimal, or text
+  Q              close the window
+
+@topic settings Settings
+The settings are kept in the file gus.ini in your settings directory: .gus in your home directory, or GUSCFG on DOS.
+
+  Terminal type   auto takes it from the system
+  Theme           mono, blue, dark, or plain without shadows
+  Key map         cua for PC keyboards, vt100 for terminals
+  Printer         the queue, or on DOS the device, such as LPT1
+  Driver          the language the printer understands
+  Paper           the size for new documents
+
+Theme and key map change at once, the terminal type at the next start.
+
+You can edit the file with any editor. Lines that GUS does not know are kept. It may also hold your own [[run|commands]].
+
+@topic run Running Commands
+Run Command in the Tools menu leaves GUS for a moment, runs a command of the system and comes back when you press a key. This is not possible on DOS.
+
+YOUR OWN COMMANDS
+
+Commands you need often can have a place under My Commands in the Tools menu. Write up to nine of them into the file gus.ini, each with a title and the command:
+
+  run.1=Print queue|lpq
+  run.2=Disk space|df -k
+
+A key can start one of them. In the file keys.gk, F9 for the first would be:
+
+  * F9 desk.tool 1

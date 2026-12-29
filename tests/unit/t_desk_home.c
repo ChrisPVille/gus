@@ -1,0 +1,278 @@
+/* t_desk_home.c -- the home window, the launcher and the settings dialog
+ * (DK-1, DK-2, DK-5, DK-6). */
+#include "gus.h"
+#include "gtest.h"
+#include "t_desk.h"
+
+/* ---- home ---- */
+
+static void test_empty(void)
+{
+    td_mem();
+    CHECK(dt_sees("GUS Desk"));
+    CHECK(dt_sees("Thursday, 2026-03-05"));
+    CHECK(dt_sees("Recent documents"));
+    CHECK(dt_sees("Tasks due"));
+    CHECK(dt_sees("(none)"));
+    CHECK(dt_sees("[ Toy ]"));
+    CHECK(dt_sees("[ Settings ]"));
+    CHECK(!dt_sees("[ View ]"));        /* has no documents of its own */
+    CHECK(tk_consistent());
+    tk_type(SK_ENTER);                  /* first thing to start */
+    CHECK_EQ(toy_opens, 1);
+    CHECK_STR(toy_path, "(new)");
+    /* It cannot be closed, and opening it again shows the same. */
+    td_cmd(CMD_WINDOW_CLOSE, NULL);
+    td_cmd(CMD_DESK_HOME, NULL);
+    CHECK(tui_win_first() != NULL && tui_win_next(tui_win_first()) == NULL);
+    td_end();
+}
+
+static int rows_of(void *ctx)
+{
+    return *(const int *)ctx;
+}
+
+static void row_of(void *ctx, int i, char *buf, u16 size)
+{
+    (void)ctx;
+    gus_fmt(buf, size, "Event number %d", i);
+}
+
+static int picked = -1;
+
+static int open_row(void *ctx, int i)
+{
+    (void)ctx;
+    picked = i;
+    return GE_OK;
+}
+
+static void test_recent(void)
+{
+    static int n = 2;
+    static DeskHomeProvider events;
+
+    events.count = rows_of;
+    events.row = row_of;
+    events.open = open_row;
+    events.ctx = &n;
+    app_recent_add("work/alpha.txt");
+    app_recent_add("work/beta.toy");
+    td_mem();
+    CHECK(dt_sees("beta.toy") || dt_sees("BETA.TOY"));
+    tk_type(SK_ENTER);
+    CHECK_EQ(toy_opens, 2);
+    CHECK(gus_stricmp(os_path_base(toy_path), "beta.toy") == 0);
+    /* The other one comes to the top when it is opened. */
+    tk_type(SK_DOWN);
+    tk_type(SK_ENTER);
+    CHECK_STR(tui_win_class(tui_win_active())->name, "view");
+    CHECK(gus_stricmp(os_path_base(app_recent(0)), "alpha.txt") == 0);
+    td_cmd(CMD_WINDOW_CLOSE, NULL);
+    CHECK(tk_consistent());
+    /* Cal comes and goes. */
+    desk_home_provider(DESK_HOME_TODAY, &events);
+    tui_update();
+    CHECK(dt_sees("Event number 1"));
+    tk_type(SK_RIGHT);
+    tk_type(SK_DOWN);
+    tk_type(SK_ENTER);
+    CHECK_EQ(picked, 1);
+    desk_home_provider(DESK_HOME_TODAY, NULL);
+    desk_home_provider(99, &events);
+    CHECK(!dt_sees("Event number 1") || tk_consistent());
+    tk_type(SK_TAB);
+    CHECK(tk_consistent());
+    tk_resize(50, 12);
+    tk_drain();
+    CHECK(tk_consistent());
+    tk_resize(20, 6);
+    tk_drain();
+    CHECK(tk_consistent());
+    td_end();
+}
+
+/* ---- launcher ---- */
+
+static int keys_waited;
+
+static void no_key(void)
+{
+    keys_waited++;
+}
+
+static void see_status(void)
+{
+    CHECK(tui_modal() != NULL);
+}
+
+static void test_run(void)
+{
+    static const Step typed[] = {
+        { 'e', 0, 0 }, { 'c', 0, 0 }, { 'h', 0, 0 }, { 'o', 0, 0 },
+        { ' ', 0, 0 }, { 'h', 0, 0 }, { 'i', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    static const Step ok[] = { { 0, 0, see_status }, { SK_ENTER, 0, 0 } };
+    static const Step second[] = { { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 } };
+    OsStat st;
+
+    td_mem();
+    dk_wait_key = no_key;
+    fflush(stdout);
+    if (os_names_83()) {        /* not on DOS: says so */
+        ASKING(ok, td_cmd(CMD_DESK_RUN, "echo hi"));
+        td_end();
+        return;
+    }
+    CHECK_EQ(td_cmd(CMD_DESK_RUN, "echo one > ran.txt"), GE_OK);
+    CHECK_EQ(keys_waited, 1);
+    CHECK(td_has("ran.txt", "one\n"));
+    CHECK(tk_consistent());
+    ASKING(typed, td_cmd(CMD_DESK_RUN, NULL));
+    CHECK_EQ(keys_waited, 2);
+    /* The user's own commands. */
+    ASKING(ok, td_cmd(CMD_DESK_TOOLS, NULL));
+    app_setting_set("run.1", "Make one|echo 1 > t1.txt");
+    app_setting_set("run.4", "echo 4 > t4.txt");
+    ASKING(second, td_cmd(CMD_DESK_TOOLS, NULL));
+    CHECK_EQ(os_stat("t4.txt", &st), GE_OK);
+    CHECK(os_stat("t1.txt", &st) != GE_OK);
+    td_end();
+}
+
+static void see_open(void)
+{
+    CHECK(dt_sees(" Open "));
+}
+
+static void test_open_new(void)
+{
+    static const Step cancel[] = { { 0, 0, see_open }, { SK_ESC, 0, 0 } };
+    int before = toy_opens;
+
+    td_mem();
+    ASKING(cancel, td_cmd(CMD_FILE_OPEN, NULL));
+    td_cmd(CMD_FILE_OPEN, "work/beta.toy");
+    CHECK_EQ(toy_opens, before + 1);
+    /* With one kind of document there is nothing to choose. */
+    td_cmd(CMD_FILE_NEW, NULL);
+    CHECK_EQ(toy_opens, before + 2);
+    CHECK_STR(toy_path, "(new)");
+    td_end();
+}
+
+/* ---- settings ---- */
+
+static void see_settings(void)
+{
+    if (tt_vt.cells != NULL)
+        dt_gold("desk_set_vt100");
+    CHECK(dt_sees("Theme:"));
+    CHECK(dt_sees("Print queue") || dt_sees("Printer:"));
+}
+
+static void test_settings(void)
+{
+    static const Step theme[] = {
+        { 0, 0, see_settings },
+        { SK_TAB, 0, 0 },
+        /* Opens the list of themes and takes the fourth. */
+        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
+        { SK_TAB, 0, 0 },                       /* key map: vt100 */
+        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
+        { SK_TAB, 0, 0 }, { 'l', 0, 0 }, { 'p', 0, 0 },
+        { SK_ENTER, 0, 0 }
+    };
+    static const Step cancel[] = {
+        { SK_TAB, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_ESC, 0, 0 },
+        { SK_ESC, 0, 0 }
+    };
+    ScrAttr was;
+
+    app_setting_set("print.driver", "own");     /* a value of the user's */
+    td_mem();
+    was = tui_attr(TR_TEXT);
+    ASKING(theme, td_cmd(CMD_DESK_SETTINGS, NULL));
+    CHECK_STR(app_setting("theme", ""), "dark");
+    CHECK_STR(app_setting("keymap", ""), "vt100");
+    CHECK_STR(app_setting("printer", ""), "lp");
+    CHECK_STR(app_setting("print.driver", ""), "own");
+    CHECK_STR(app_setting("term", "none"), "none");
+    CHECK(tui_attr(TR_TEXT) != was);
+    CHECK(tk_consistent());
+    ASKING(cancel, td_cmd(CMD_DESK_SETTINGS, NULL));
+    CHECK_STR(app_setting("theme", ""), "dark");
+    app_setting_set("theme", "auto");
+    app_setting_set("keymap", "auto");
+    td_end();
+}
+
+/* ---- help ---- */
+
+/* Every window of Desk has a page of its own. */
+static void test_help(void)
+{
+    if (os_names_83())
+        return;                 /* the file is where the program lies */
+    td_mem();
+    td_cmd(CMD_APP_HELP, NULL);
+    CHECK(sees("home window"));
+    CHECK_STR(tui_win_class(tui_win_active())->name, "help");
+    td_cmd(CMD_WINDOW_CLOSE, NULL);
+    td_cmd(CMD_DESK_FILES, NULL);
+    td_cmd(CMD_APP_HELP, NULL);
+    CHECK_STR(tui_win_class(tui_win_active())->name, "help");
+    CHECK(sees("pane"));
+    td_cmd(CMD_WINDOW_CLOSE, NULL);
+    desk_view("work/alpha.txt");
+    td_cmd(CMD_APP_HELP, NULL);
+    CHECK_STR(tui_win_class(tui_win_active())->name, "help");
+    CHECK(sees("hexadecimal"));
+    td_end();
+}
+
+/* ---- the terminal ---- */
+
+static void test_golden(void)
+{
+    static const Step escape[] = {
+        { 0, 0, see_settings }, { 0, "\033", 0 }
+    };
+
+    char path[GUS_PATH_MAX];
+
+    app_setting_set("user.name", "Ann Example");
+    app_setting_set("printer", "");
+    CHECK_EQ(app_config_path(path, sizeof path, "recent"), GE_OK);
+    os_remove(path);
+    app_recent_free();
+    if (!os_names_83()) {       /* what the stored screens show */
+        app_recent_add("/home/ann/work/budget.gc");
+        app_recent_add("/home/ann/plan.toy");
+    }
+    td_tty();
+    if (!os_names_83())
+        dt_gold("desk_home_vt100");
+    dt_start();
+    td_cmd(CMD_EDIT_DOWN, NULL);
+    dt_bytes("next recent document", 120);
+    ASKING(escape, td_cmd(CMD_DESK_SETTINGS, NULL));
+    td_end();
+}
+
+int main(int argc, char **argv)
+{
+    td_main(argc, argv);
+    td_tree();
+    GT_RUN(test_empty);
+    GT_RUN(test_recent);
+    GT_RUN(test_run);
+    GT_RUN(test_open_new);
+    GT_RUN(test_settings);
+    GT_RUN(test_help);
+    GT_RUN(test_golden);
+    tk_end();
+    return GT_END();
+}

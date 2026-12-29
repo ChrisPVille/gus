@@ -1,0 +1,272 @@
+/* t_desk_files.c -- the file manager with its operations (DK-3). */
+#include "gus.h"
+#include "gtest.h"
+#include "t_desk.h"
+
+/* Opens the file manager on work/, with other/ on the right. */
+static void begin(void)
+{
+    td_mem();
+    td_cmd(CMD_DESK_FILES, NULL);
+    td_cmd(CMD_FILES_OTHER, NULL);
+    td_cmd(CMD_FILES_GOTO, td_abs("other"));
+    td_cmd(CMD_FILES_OTHER, NULL);
+    td_cmd(CMD_FILES_GOTO, td_abs("work"));
+    CHECK_STR(tui_win_class(tui_win_active())->name, "fileman");
+}
+
+static void letters(const char *s)
+{
+    for (; *s; s++)
+        td_type((u16)(u8)*s);
+}
+
+/* Highlights an entry by its number: 0 "..", then letters, plans,
+ * alpha.txt, beta.toy, gamma.c, zeta. */
+static void pick(int n)
+{
+    td_cmd(CMD_EDIT_TOP, NULL);
+    while (n-- > 0)
+        td_cmd(CMD_EDIT_DOWN, NULL);
+}
+
+static void test_navigate(void)
+{
+    begin();
+    CHECK(sees("alpha.txt"));
+    CHECK(sees("<DIR>"));
+    CHECK(sees("6 entries"));
+    CHECK(sees("0 entries"));
+    CHECK(tk_consistent());
+    letters("le");
+    td_type(SK_ENTER);
+    CHECK(sees("mum.txt"));
+    CHECK(!sees("alpha.txt"));
+    td_type(SK_BKSP);                   /* back, on the same directory */
+    CHECK(sees("alpha.txt"));
+    td_type(SK_ENTER);
+    CHECK(sees("mum.txt"));
+    td_type(SK_ENTER);                  /* ".." */
+    CHECK(sees("alpha.txt"));
+    pick(4);
+    td_type(SK_ENTER);
+    CHECK_EQ(toy_opens, 1);
+    CHECK_STR(toy_path, td_abs(os_names_83() ? "work/BETA.TOY" :
+                               "work/beta.toy"));
+    td_type(SK_TAB);
+    td_type(SK_ENTER);                  /* other/.. holds work */
+    CHECK(sees("work"));
+    CHECK(tk_consistent());
+    td_cmd(CMD_FILES_SORT_SIZE, NULL);
+    CHECK_EQ(tui_cmd_state(CMD_FILES_SORT_SIZE),
+             TUI_CS_ENABLED | TUI_CS_CHECKED);
+    CHECK_EQ(tui_cmd_state(CMD_FILES_SORT_NAME), TUI_CS_ENABLED);
+    td_end();
+}
+
+static void see_error(void)
+{
+    CHECK(sees("Cannot"));
+}
+
+static const Step enter[] = { { SK_ENTER, 0, 0 } };
+static const Step error[] = { { 0, 0, see_error }, { SK_ENTER, 0, 0 } };
+
+static void test_copy_move(void)
+{
+    static const Step yes[] = { { SK_ENTER, 0, 0 }, { 'y', 0, 0 } };
+    static const Step no[] = { { SK_ENTER, 0, 0 }, { 'n', 0, 0 } };
+    static const Step name[] = {
+        { 'c', 0, 0 }, { '.', 0, 0 }, { 't', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    static const Step twice[] = {
+        { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    static const Step several[] = {
+        { SK_ENTER, 0, 0 }, { 'n', 0, 0 }
+    };
+
+    begin();
+    pick(3);
+    KEYED(enter, SK_F1 + 4);          /* F5 */
+    CHECK(td_has("other/alpha.txt", "alpha text"));
+    CHECK(td_has("work/alpha.txt", "alpha text"));
+    td_write("other/alpha.txt", "mine");
+    ASKING(no, td_cmd(CMD_FILES_COPY, NULL));
+    CHECK(td_has("other/alpha.txt", "mine"));
+    ASKING(yes, td_cmd(CMD_FILES_COPY, NULL));
+    CHECK(td_has("other/alpha.txt", "alpha text"));
+    /* To a new name in the same directory. */
+    ASKING(name, td_cmd(CMD_FILES_COPY, NULL));
+    CHECK(td_has("work/c.t", "alpha text"));
+    CHECK(sees("c.t"));
+    os_remove("work/c.t");
+    td_cmd(CMD_FILES_REFRESH, NULL);
+    /* Directories are not copied, but moved. */
+    pick(2);
+    ASKING(twice, td_cmd(CMD_FILES_COPY, NULL));
+    CHECK(!td_exists("other/plans"));
+    if (!os_names_83()) {
+        KEYED(enter, SK_F1 + 5);      /* F6 */
+        CHECK(td_exists("other/plans"));
+        CHECK(!td_exists("work/plans"));
+        os_rename("other/plans", "work/plans");
+    }
+    td_cmd(CMD_FILES_REFRESH, NULL);
+    /* Two tagged files; one of them exists. */
+    pick(3);
+    td_type(' ');
+    td_type(' ');
+    CHECK(sees("2 tagged"));
+    CHECK(tk_consistent());
+    ASKING(several, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK(td_exists("work/alpha.txt"));
+    CHECK(!td_exists("work/beta.toy"));
+    CHECK(td_has("other/beta.toy", "beta"));
+    CHECK(tk_consistent());
+    os_rename("other/beta.toy", "work/beta.toy");
+    os_remove("other/alpha.txt");
+    td_end();
+}
+
+/* A document's history goes with it. */
+static void test_journal(void)
+{
+    char side[GUS_PATH_MAX], there[GUS_PATH_MAX];
+
+    begin();
+    os_path_sidecar(side, sizeof side, "work/beta.toy", 'j');
+    os_path_sidecar(there, sizeof there, "other/beta.toy", 'j');
+    td_write(side, "GUSJ and so on");
+    pick(4);
+    ASKING(enter, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK(td_exists(there));
+    CHECK(!td_exists(side));
+    os_rename("other/beta.toy", "work/beta.toy");
+    os_remove(there);
+    td_end();
+}
+
+static void see_info(void)
+{
+    CHECK(sees("Toy document beta.toy"));
+    CHECK(sees("4 bytes"));
+    CHECK(sees("You may change it"));
+}
+
+static void test_change(void)
+{
+    static const Step newname[] = {
+        { 'n', 0, 0 }, { 'e', 0, 0 }, { 'w', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    static const Step taken[] = {
+        { 'z', 0, 0 }, { 'e', 0, 0 }, { 't', 0, 0 }, { 'a', 0, 0 },
+        { SK_ENTER, 0, 0 }, { 0, 0, see_error }, { SK_ENTER, 0, 0 }
+    };
+    static const Step path[] = {
+        { 'a', 0, 0 }, { '/', 0, 0 }, { 'b', 0, 0 }, { SK_ENTER, 0, 0 },
+        { 0, 0, see_error }, { SK_ENTER, 0, 0 }
+    };
+    static const Step yes[] = { { 'y', 0, 0 } };
+    static const Step no[] = { { 'n', 0, 0 } };
+    static const Step full[] = { { 'y', 0, 0 }, { SK_ENTER, 0, 0 } };
+    static const Step info[] = { { 0, 0, see_info }, { SK_ENTER, 0, 0 } };
+    char dir[GUS_PATH_MAX], file[GUS_PATH_MAX];
+
+    begin();
+    KEYED(newname, SK_F1 + 6);        /* F7 */
+    CHECK(td_exists("work/new"));
+    /* It is highlighted now. */
+    KEYED(yes, SK_F1 + 7);            /* F8 */
+    CHECK(!td_exists("work/new"));
+    pick(4);
+    ASKING(taken, td_cmd(CMD_FILES_RENAME, NULL));
+    ASKING(path, td_cmd(CMD_FILES_RENAME, NULL));
+    ASKING(info, td_cmd(CMD_FILES_INFO, NULL));
+    ASKING(newname, td_cmd(CMD_FILES_RENAME, NULL));
+    CHECK(td_has("work/new", "beta"));
+    CHECK(!td_exists("work/beta.toy"));
+    /* "new" is still highlighted, though it stands elsewhere. */
+    ASKING(no, td_cmd(CMD_FILES_DELETE, NULL));
+    CHECK(td_exists("work/new"));
+    ASKING(yes, td_cmd(CMD_FILES_DELETE, NULL));
+    CHECK(!td_exists("work/new"));
+    CHECK_EQ(app_trash_dir(dir, sizeof dir), GE_OK);
+    os_path_join(file, sizeof file, dir, "new~1");
+    CHECK(td_exists(file));
+    /* A directory with files in it stays. */
+    pick(1);
+    ASKING(full, td_cmd(CMD_FILES_DELETE, NULL));
+    CHECK(td_exists("work/letters"));
+    /* In the trash itself files go for good. */
+    td_cmd(CMD_FILES_GOTO, td_abs(dir));
+    CHECK(sees("index"));
+    letters("new~1");
+    ASKING(yes, td_cmd(CMD_FILES_DELETE, NULL));
+    CHECK(!td_exists(file));
+    CHECK(tk_consistent());
+    ASKING(error, td_cmd(CMD_FILES_GOTO, "nothere"));
+    td_write("work/beta.toy", "beta");
+    td_end();
+}
+
+static void test_tree(void)
+{
+    begin();
+    td_type(SK_F1 + 8);                         /* F9 */
+    CHECK(sees("+ work"));                      /* the way to it is open */
+    CHECK(!sees("alpha.txt"));
+    td_cmd(CMD_EDIT_RIGHT, NULL);
+    CHECK(sees("- work"));
+    CHECK(sees("letters"));
+    CHECK(tk_consistent());
+    letters("lett");
+    td_cmd(CMD_EDIT_RIGHT, NULL);
+    CHECK(sees("+ old"));
+    CHECK(tk_consistent());
+    td_cmd(CMD_EDIT_LEFT, NULL);
+    CHECK(!sees("+ old"));
+    td_type(SK_ENTER);                          /* a list again */
+    CHECK(sees("mum.txt"));
+    CHECK(tk_consistent());
+    td_end();
+}
+
+static void test_shape(void)
+{
+    static const int size[][2] = { { 132, 40 }, { 40, 10 }, { 12, 6 } };
+    u16 i;
+
+    begin();
+    for (i = 0; i < GUS_COUNT(size); i++) {
+        tk_resize(size[i][0], size[i][1]);
+        tk_drain();
+        CHECK(tk_consistent());
+        td_cmd(CMD_EDIT_BOTTOM, NULL);
+        CHECK(tk_consistent());
+    }
+    tk_resize(80, 25);
+    tk_drain();
+    tk_mouse(SM_PRESS, 1, 60, 4);               /* the right pane */
+    tk_drain();
+    CHECK_EQ(tui_cmd_state(CMD_FILES_TREE), TUI_CS_ENABLED);
+    CHECK(tk_consistent());
+    td_cmd(CMD_WINDOW_CLOSE, NULL);
+    CHECK(tk_consistent());
+    td_end();
+}
+
+int main(int argc, char **argv)
+{
+    td_main(argc, argv);
+    td_tree();
+    GT_RUN(test_navigate);
+    GT_RUN(test_copy_move);
+    GT_RUN(test_journal);
+    GT_RUN(test_change);
+    GT_RUN(test_tree);
+    GT_RUN(test_shape);
+    (void)td_tty;
+    tk_end();
+    return GT_END();
+}

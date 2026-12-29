@@ -157,6 +157,12 @@ void scr_tty_redirect(ScrSink out, ScrSource in, const ScrCaps *caps);
  * attribute 0x07/0 and is painted by the first scr_flush(). */
 int scr_init(const ScrDriver *drv);
 void scr_shutdown(void);
+/* Gives the terminal back for a while, to run another program on it, and
+ * takes it again. Nothing is sent and nothing may be read in between.
+ * *resized is set if the size changed: then the virtual screen is blank as
+ * after SCR_EV_RESIZE. An error leaves the screen suspended. */
+void scr_suspend(void);
+int scr_resume(int *resized);
 const ScrCaps *scr_caps(void);
 int scr_cols(void);
 int scr_rows(void);

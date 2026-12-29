@@ -75,6 +75,26 @@ void tui_shutdown(void)
     running = 0;
 }
 
+void tui_suspend(void)
+{
+    scr_suspend();
+}
+
+int tui_resume(void)
+{
+    int resized, r = scr_resume(&resized);
+
+    if (r != GE_OK) {
+        tui_quit(GE_EOF);
+        return r;
+    }
+    if (resized)
+        tui_win_screen_resized();
+    tui_damage_all();
+    last_tick = os_ticks();
+    return GE_OK;
+}
+
 void tui_quit(int code)
 {
     quitting = 1;

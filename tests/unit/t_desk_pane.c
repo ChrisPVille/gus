@@ -1,0 +1,269 @@
+/* t_desk_pane.c -- the listing of a file manager pane and path arithmetic,
+ * without a screen. */
+#include "gus.h"
+#include "gtest.h"
+#include "t_desk.h"
+
+static DkPane p;
+
+static const char *name(u16 i)
+{
+    static DkEnt e;
+
+    dk_pane_get(&p, i, &e);
+    return e.name;
+}
+
+/* The names in the order shown, in lower case. */
+static const char *names(void)
+{
+    static char buf[400];
+    u16 i;
+
+    buf[0] = 0;
+    for (i = 0; i < p.count; i++) {
+        gus_strlcat(buf, name(i), sizeof buf);
+        gus_strlcat(buf, " ", sizeof buf);
+    }
+    for (i = 0; buf[i]; i++)
+        buf[i] = (char)gus_tolower((u8)buf[i]);
+    return buf;
+}
+
+/* The calls that begin to read, and the rest of the reading. */
+static int list(const char *dir, const char *want)
+{
+    int r = dk_pane_list(&p, dir, want);
+
+    dk_pane_finish(&p);
+    return r;
+}
+
+static int refresh(void)
+{
+    int r = dk_pane_refresh(&p, NULL);
+
+    dk_pane_finish(&p);
+    return r;
+}
+
+static int expand(u16 i)
+{
+    int r = dk_pane_expand(&p, i);
+
+    dk_pane_finish(&p);
+    return r;
+}
+
+static void test_paths(void)
+{
+    static const struct {
+        const char *dir, *typed, *want;
+    } t[] = {
+        { "/a/b", "c", "/a/b/c" }, { "/a/b", "..", "/a" },
+        { "/a/b", ".", "/a/b" }, { "/a/b", "../../..", "/" },
+        { "/a", "/x/y/", "/x/y" }, { "/", "x", "/x" },
+        { "/a", "./b//c/../d", "/a/b/d" }, { "/a", "/", "/" },
+        { "/a", "/x/../y", "/y" }
+    };
+    char buf[GUS_PATH_MAX];
+    u16 i;
+
+    if (!os_names_83())         /* DOS puts the drive in front */
+        for (i = 0; i < GUS_COUNT(t); i++) {
+            CHECK_EQ(dk_resolve(buf, sizeof buf, t[i].dir, t[i].typed),
+                     GE_OK);
+            CHECK_STR(buf, t[i].want);
+        }
+    CHECK_EQ(dk_resolve(buf, sizeof buf, td_abs("work"), "../work/plans"),
+             GE_OK);
+    CHECK_STR(buf, td_abs("work/plans"));
+    CHECK_EQ(dk_resolve(buf, 5, "/abc", "defg"), GE_TOOBIG);
+    gus_strlcpy(buf, td_abs("work"), sizeof buf);
+    CHECK(gus_stricmp(dk_cut_last(buf), "work") == 0);
+    while (dk_cut_last(buf) != NULL)
+        ;
+    CHECK(dk_is_root(buf));
+}
+
+static void test_list(void)
+{
+    static const char all[] =
+        ".. letters plans alpha.txt beta.toy gamma.c zeta ";
+    DkEnt e;
+    char buf[GUS_PATH_MAX];
+
+    CHECK_EQ(list(td_abs("nothere"), NULL), GE_NOTFOUND);
+    CHECK_EQ(list(td_abs("work"), "BETA.TOY" +
+                          (os_names_83() ? 0 : 8)), GE_OK);
+    CHECK(!p.reading);
+    CHECK_STR(names(), all);
+    CHECK_EQ(p.cur, os_names_83() ? 4 : 0);
+    dk_pane_get(&p, 3, &e);
+    CHECK_EQ(e.size, 10);
+    CHECK(e.mtime > 0);
+    CHECK_EQ(dk_pane_path(&p, 3, buf, sizeof buf), GE_OK);
+    CHECK_STR(buf, td_abs(os_names_83() ? "work/ALPHA.TXT" :
+                          "work/alpha.txt"));
+    CHECK_EQ(dk_pane_path(&p, 0, buf, sizeof buf), GE_OK);
+    CHECK_STR(buf, td_abs("."));
+    dk_pane_go(&p, 5);
+    dk_pane_sort(&p, DK_BY_EXT);
+    CHECK_STR(names(), ".. letters plans zeta gamma.c beta.toy alpha.txt ");
+    CHECK_EQ(p.cur, 4);         /* still gamma.c */
+    dk_pane_sort(&p, DK_BY_SIZE);
+    CHECK_STR(names(), ".. letters plans gamma.c alpha.txt beta.toy zeta ");
+    dk_pane_sort(&p, DK_BY_DATE);
+    CHECK_EQ(p.count, 7);
+    dk_pane_sort(&p, DK_BY_NAME);
+    CHECK_STR(names(), all);
+}
+
+static void test_tags_find(void)
+{
+    CHECK_EQ(list(td_abs("work"), NULL), GE_OK);
+    dk_pane_tag(&p, 0, 1);              /* ".." is never tagged */
+    CHECK_EQ(p.ntag, 0);
+    dk_pane_tag(&p, 3, 1);
+    dk_pane_tag(&p, 3, 1);
+    dk_pane_tag(&p, 5, 1);
+    CHECK_EQ(p.ntag, 2);
+    dk_pane_tag(&p, 3, 0);
+    CHECK_EQ(p.ntag, 1);
+    CHECK_EQ(dk_pane_find(&p, "g", 0), 5);
+    CHECK_EQ(dk_pane_find(&p, "AL", 0), 3);
+    CHECK_EQ(dk_pane_find(&p, "a", 4), 3);      /* round the end */
+    CHECK_EQ(dk_pane_find(&p, "q", 0), -1);
+    CHECK_EQ(dk_pane_find(&p, ".", 1), -1);
+}
+
+static void test_refresh(void)
+{
+    CHECK_EQ(list(td_abs("work"), NULL), GE_OK);
+    dk_pane_go(&p, 5);
+    td_write("work/aaa", "x");
+    CHECK_EQ(refresh(), GE_OK);
+    CHECK_EQ(p.cur, 6);                 /* gamma.c moved on */
+    dk_pane_go(&p, 3);
+    os_remove("work/aaa");
+    CHECK_EQ(refresh(), GE_OK);
+    CHECK_EQ(p.cur, 3);                 /* its place is taken by the next */
+    td_write("work/.dot", "x");
+    if (!os_names_83()) {
+        CHECK_EQ(p.count, 7);
+        p.hidden = 1;
+        refresh();
+        CHECK_EQ(p.count, 8);
+        p.hidden = 0;
+        os_remove("work/.dot");
+    }
+}
+
+/* Row of a name in the tree. */
+static u16 row_of(const char *want)
+{
+    u16 i;
+
+    for (i = 0; i < p.count; i++)
+        if (gus_stricmp(name(i), want) == 0)
+            return i;
+    CHECK(!"not in the tree");
+    return 0;
+}
+
+static void test_tree(void)
+{
+    char dir[GUS_PATH_MAX];
+    u16 n, i;
+    DkEnt e;
+
+    p.rows = 10;
+    CHECK_EQ(dk_pane_tree(&p, td_abs("work/letters")), GE_OK);
+    dk_pane_finish(&p);
+    CHECK_EQ(dk_pane_dir(&p, dir, sizeof dir), GE_OK);
+    CHECK(gus_stricmp(dir, td_abs("work/letters")) == 0);
+    CHECK(gus_stricmp(name(p.cur), "letters") == 0);
+    CHECK(p.cur >= p.top && p.cur < p.top + p.rows);
+    i = row_of("work");
+    CHECK_EQ(dk_pane_parent(&p, p.cur), i);
+    CHECK_EQ(dk_pane_parent(&p, 0), 0);
+    n = p.count;
+    CHECK_EQ(expand(p.cur), GE_OK);
+    CHECK_EQ(p.count, n + 1);
+    CHECK(gus_stricmp(name((u16)(p.cur + 1)), "old") == 0);
+    /* Closing a branch above takes the highlight along. */
+    dk_pane_go(&p, p.cur + 1);
+    dk_pane_collapse(&p, i);
+    CHECK_EQ(p.cur, i);
+    CHECK_EQ(p.count, n - 2);
+    dk_pane_get(&p, i, &e);
+    CHECK_EQ(e.flags, DKF_DIR);
+    for (n = 0; n < 200; n++) {         /* the block does not fill up */
+        expand(i);
+        dk_pane_collapse(&p, i);
+    }
+    CHECK(p.used < 20000);
+    CHECK_EQ(expand(i), GE_OK);
+    CHECK(gus_stricmp(name((u16)(i + 1)), "letters") == 0);
+    CHECK(gus_stricmp(name((u16)(i + 2)), "plans") == 0);
+    CHECK(!p.more);
+}
+
+/* More files than a pane holds. Making them takes too long elsewhere than
+ * on the build host. */
+static void test_many(void)
+{
+    char path[40];
+    int i;
+    DkEnt a, b;
+
+#ifdef GUS_HOST
+    const int files = 1100;
+#else
+    const int files = 60;
+#endif
+    os_mkdir("many");
+    for (i = 0; i < files; i++) {
+        gus_fmt(path, sizeof path, "many/f%04d.x", i * 7919L % files);
+        td_write(path, "");
+    }
+    CHECK_EQ(dk_pane_list(&p, td_abs("many"), "f0030.x"), GE_OK);
+    dk_pane_go(&p, 20);         /* while it is read */
+    gus_strlcpy(path, name(p.cur), sizeof path);
+    i = 0;
+    while (dk_pane_slice(&p, 1))
+        i++;
+    printf("  %d files: %d slices of 1 ms\n", files, i);
+    CHECK_STR(name(p.cur), path);
+    CHECK_EQ(p.count, GUS_MIN(files + 1, DK_MAX));
+    CHECK_EQ(p.more, files >= DK_MAX);
+    for (i = 1; i + 1 < (int)p.count; i++) {
+        dk_pane_get(&p, (u16)i, &a);
+        dk_pane_get(&p, (u16)(i + 1), &b);
+        if (gus_stricmp(a.name, b.name) >= 0)
+            break;
+    }
+    CHECK_EQ(i + 1, p.count);
+}
+
+int main(int argc, char **argv)
+{
+    td_main(argc, argv);
+    td_tree();
+    CHECK_EQ(dk_pane_init(&p), GE_OK);
+    p.rows = 5;
+    GT_RUN(test_paths);
+    GT_RUN(test_list);
+    GT_RUN(test_tags_find);
+    GT_RUN(test_refresh);
+    GT_RUN(test_tree);
+    GT_RUN(test_many);
+    dk_pane_free(&p);
+    (void)td_has;
+    (void)td_mem;
+    (void)td_tty;
+    (void)td_end;
+    (void)td_cmd;
+    tk_end();
+    return GT_END();
+}

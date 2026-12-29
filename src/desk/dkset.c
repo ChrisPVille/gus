@@ -1,0 +1,111 @@
+/* dkset.c -- the settings dialog (DK-5). */
+#include "gus.h"
+#include "guscore.h"
+#include "app_int.h"
+#include "desk_int.h"
+#include "gusres.h"
+#include <string.h>
+
+/* The values of a combo, separated by '\n'; the first is the default. */
+typedef struct Choice {
+    u16 id;
+    const char *key;
+    const char *values;
+} Choice;
+
+static Choice choices[] = {
+    { ID_SET_TERM, "term",
+      "auto\nvt100\nvt102\nvt220\nansi\nxterm\nlinear" },
+    { ID_SET_THEME, "theme", "auto\nmono\nblue\ndark\nplain" },
+    { ID_SET_KEYS, "keymap", "auto\nvt100\ncua" },
+    { ID_SET_DRIVER, "print.driver", "ps\ntext" },
+    { ID_SET_PAPER, "paper", "a4\nletter\nlegal\na5" }
+};
+
+typedef struct Field {
+    u16 id;
+    const char *key;
+} Field;
+
+static const Field fields[] = {
+    { ID_SET_QUEUE, "printer" }, { ID_SET_NAME, "user.name" },
+    { ID_SET_INIT, "user.initials" }
+};
+
+#define VALUE_MAX 16
+
+static void value_row(void *ctx, u16 row, char *buf, u16 size)
+{
+    dk_line(((const Choice *)ctx)->values, (int)row, buf, size);
+}
+
+/* Row of the current value; the default if it is another one. */
+static u16 fill_choice(TuiDlg *d, Choice *c)
+{
+    char v[VALUE_MAX];
+    const char *now;
+    u16 n = 1, i, sel = 0;
+
+    for (now = c->values; *now; now++)
+        n = (u16)(n + (*now == '\n'));
+    now = app_setting(c->key, "");
+    for (i = 0; i < n; i++) {
+        dk_line(c->values, (int)i, v, sizeof v);
+        if (gus_stricmp(v, now) == 0)
+            sel = i;
+    }
+    tui_dlg_list(d, c->id, n, value_row, c);
+    tui_dlg_set_sel(d, c->id, sel);
+    return sel;
+}
+
+/* Keeps a value; the first failure is reported. */
+static void store(const char *key, const char *value, int *status)
+{
+    int r = app_setting_set(key, value);
+
+    if (r != GE_OK && *status == GE_OK) {
+        *status = r;
+        tui_error(tui_str(STR_CANNOT_SAVE), r);
+    }
+}
+
+void dk_settings(void)
+{
+    TuiDlg *d = tui_dlg_create(DLG_SETTINGS, NULL, NULL);
+    u16 was[GUS_COUNT(choices)], i, sel;
+    char buf[APP_VALUE_MAX];
+    const char *topic;
+    int id, status = GE_OK;
+
+    if (d == NULL) {
+        tui_error(tui_str(STR_CANNOT_SAVE), GE_NOMEM);
+        return;
+    }
+    for (i = 0; i < GUS_COUNT(choices); i++)
+        was[i] = fill_choice(d, &choices[i]);
+    for (i = 0; i < GUS_COUNT(fields); i++)
+        tui_dlg_set_text(d, fields[i].id, app_setting(fields[i].key, ""));
+    topic = tui_help_context("settings");
+    id = tui_dlg_run(d);
+    tui_help_context(topic);
+    if (id == IDOK) {
+        /* What was not touched stays, also a value unknown here. */
+        for (i = 0; i < GUS_COUNT(choices); i++) {
+            sel = tui_dlg_get_sel(d, choices[i].id);
+            if (sel == was[i])
+                continue;
+            dk_line(choices[i].values, (int)sel, buf, sizeof buf);
+            store(choices[i].key, buf, &status);
+        }
+        for (i = 0; i < GUS_COUNT(fields); i++) {
+            tui_dlg_get_text(d, fields[i].id, buf, sizeof buf);
+            store(fields[i].key, buf, &status);
+        }
+    }
+    tui_dlg_free(d);
+    if (id == IDOK) {
+        app_apply_look();
+        desk_home_changed();
+    }
+}
