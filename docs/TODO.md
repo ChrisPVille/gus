@@ -193,3 +193,21 @@ Tracked here until they are fixed or become a risk-register entry.
   configuration directory).
 - emu2 cannot send Alt with a shifted digit or sign, so those keys (Alt+?,
   Alt+#, ...) are tested on DOS in t_scr_core only.
+- NetBSD entropy reseeding stalls 2.6 M cycles (0.3 s) about once a minute
+  during disk activity, wherever it lands, plus 0.29 M about every twelve
+  disk transfers (NetBSD session, kernel b3238ea223e6). The owner is
+  addressing it in a separate task: nothing to do here. When that lands,
+  measure again everything that reported stalls of 1.4-3.1 M inside a key
+  and the idle slices listed as "partly the system".
+- Two-stage save (DR-18), the window between "Saved" and the finished file,
+  owner's concern: a crash or power loss in it. To verify or build:
+  (1) the next opening of the document, by any module, in any mode, yields
+  the saved state and then finishes the rewrite by itself in idle time,
+  without the user saving again; (2) the next start of GUS finishes
+  rewrites left pending by a crash for the documents it knows of (recent
+  list) in idle time, so that a file copied later with other tools is
+  current even if the user never reopens it; (3) Desk and batch commands
+  never hand out the stale file (Desk refuses today; it should finish the
+  rewrite instead); (4) two real processes during stage 2, and a power cut
+  with a real disk's write cache, are untested; (5) real DOS is untested:
+  emu2 ignores "commit file".

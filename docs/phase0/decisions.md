@@ -194,3 +194,19 @@ DR-16 changes, and every state has a test that cuts the power there
 A slice that writes 8 KB cannot be shorter than the disk makes it. The
 benchmark therefore reports "Saved" on the screen, the file complete, the
 longest slice and the wait of a key pressed meanwhile side by side (DR-17).
+
+### Note on the keystroke byte budget: Calc's cell cursor (owner, 2026-12-29)
+
+The budget of 16 bytes on the wire for a keystroke is for echoing typed
+text. Moving a highlighted cell redraws two cells; Calc may exceed 16 bytes
+for that (60 measured) and keeps its highlight. The same holds for other
+grid cursors (month view, board). The floor per terminal type is to be
+measured and recorded, and the cycle budget of a key still applies.
+
+### Note on DR-18 (owner, 2026-12-29)
+
+Accepted: other programs may see the old file for a few seconds after Save,
+"as long as everything settles quickly and reaches consensus eventually".
+The owner's concern is a crash or power loss inside that window; the checks
+this calls for are listed in docs/TODO.md and are part of gate G2.
+
