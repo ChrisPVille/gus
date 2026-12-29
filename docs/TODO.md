@@ -40,3 +40,13 @@ Tracked here until they are fixed or become a risk-register entry.
   Fletcher-style sum (~20 cycles/byte), and make `mem_lock`/`mem_unlock`
   macros in release builds (two empty calls cost ~175 cycles). Targets:
   open 100 KB in 1 s, recovery snapshot well under 1 s.
+- `.gw` load of 100 KB: 8.9 M cycles with a 4 KB buffer (goal 8 M; 6.9 M
+  beyond reading, budget 4 M). Save: 27 M cycles, of which 15.6 M is the
+  file write itself in NetBSD. Use 4-8 KB file buffers everywhere; profile
+  the builder.
+- Regex search of 250 KB takes 25-47 M cycles: always run it in slices with
+  progress.
+- t_tui_loop (test_meta) is flaky on DOS under host load (Esc timeout
+  timing): make the test clock-independent.
+- Text model: adjacent footnotes or fields merge into one run (no
+  separator in the model); Markdown export drops several attributes.

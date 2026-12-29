@@ -1,0 +1,23 @@
+%gus write 1
+%title Field report
+@h1 Field report
+@p Weather was \b{mostly \i{very} fine}, with \m{rain_gauge} readings of \s{3} 4 mm. The second line joins the first, and so does the third.
+@h2 Kit
+@li tent
+@li2 pegs
+@li3 spare * pegs
+@li rope that is long
+@li stove
+@ol pack
+@ol walk
+@ol2 rest
+@quote Travel light. Always.
+@quote Second quote
+@code ls *.gw   # not *markup*
+@code
+@code indented code
+@th Day	Km
+@tr Mon	12
+@tr Tue | Wed	\m{a|b}
+@p snake_case_name stays, \i{emphasis} and \b{strong} too.[^1]
+@p [^1]: Checked twice.

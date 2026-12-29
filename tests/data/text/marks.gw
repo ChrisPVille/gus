@@ -1,0 +1,30 @@
+%gus write 1
+%title Every mark, flag and escape
+%author Test
+%Unparsable header line
+%x-future value kept as it is
+%lang
+@title:c Every mark
+@h1:kn First \i{level}
+@h2 Second
+@h3:pb Third
+@h4:r,pb,kn Fourth
+@p
+@p Plain, \b{bold}, \i{italic}, \b{\i{both}}, \u{under}, x\sup{2}, H\sub{2}O.
+@p \m{mono}, \s{gone}, \ins{suggested }\b{\ins{in}}, \del{out}, note\fn{With }\i{\fn{italic}}\fn{.}
+@p Page \f{page} of \f{pages}, see \f{ref results}. Braces \{ \} and \\ stay.
+@p Unknown \color{red \b{x} \{} and \br and \foo\b{}bar.
+@quote:l To be \b{or} not
+@code 	int main(void) \{ return 0; \}
+@code
+@th Item	Q1	Q2
+@tr North	1,200	1,410
+@li one
+@li2 two
+@li3 three
+@ol one
+@ol2 two
+@ol3 three
+@caption Table 1
+@callout:c An unknown style
+@p Umlaut äöü

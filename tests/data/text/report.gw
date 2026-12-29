@@ -1,0 +1,9 @@
+%gus write 1
+%title Third-quarter report
+%style report.gss
+%page a4 margins=25mm
+@h1 Results
+@p Sales rose \b{12 per cent} over the second quarter.\fn{Unaudited figures.}
+@li Hardware grew in every region
+@li2 Fastest in the north
+@table link=gus:/finance/q3.gc#Summary!B2:F9

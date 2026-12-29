@@ -1,0 +1,792 @@
+/* txgw.c -- the native .gw format, version 1. See docs/formats/gw.md. */
+#include "tx_fmt.h"
+#include "guscore.h"
+#include <string.h>
+
+#define LINE_CAP 288U       /* more than the longest property line */
+#define PREFIX_CAP 80U      /* "@tag:flags" */
+#define NAME_CAP 4U         /* longer than every known mark's name */
+#define DEPTH_MAX 40U       /* marks and braces inside each other */
+#define RAW_KEY "_raw"
+#define RAW_KEY_LEN 4U
+
+/* The marks, from outermost to innermost: mark i has attribute 1 << i. */
+#define MARKS 11
+static const char mark_name[MARKS][NAME_CAP] = {
+    "b", "i", "u", "sup", "sub", "m", "s", "ins", "del", "fn", "f"
+};
+#define MARK_BITS 0x07FFU
+
+/* Attributes of the marks named by one letter, 'a' to 'z'. */
+static const u16 letter_mark[26] = {
+    0, TXA_BOLD, 0, 0, 0, TXA_FIELD, 0, 0, TXA_ITALIC, 0, 0, 0, TXA_MONO, 0,
+    0, 0, 0, 0, TXA_STRIKE, 0, TXA_UNDER, 0, 0, 0, 0, 0
+};
+
+/* Attribute of a mark's name, or 0. */
+static u16 known_mark(const u8 *name, u16 n)
+{
+    u16 i;
+
+    if (n == 0 || n >= NAME_CAP)
+        return 0;
+    for (i = 0; i < MARKS; i++)
+        if (mark_name[i][0] == (char)name[0] && mark_name[i][n] == '\0' &&
+            (n == 1 || (mark_name[i][1] == (char)name[1] &&
+                        (n == 2 || mark_name[i][2] == (char)name[2]))))
+            return (u16)(1U << i);
+    return 0;
+}
+
+/* Nonzero for a key that stands for a line kept as it was. */
+static int is_raw_key(const char *key)
+{
+    if (strncmp(key, RAW_KEY, RAW_KEY_LEN) != 0)
+        return 0;
+    for (key += RAW_KEY_LEN; gus_isdigit((u8)*key); key++)
+        ;
+    return *key == '\0';
+}
+
+/* ================= reading ================= */
+
+/* States of the inline parser. */
+#define S_TEXT 0
+#define S_SLASH 1           /* after a backslash */
+#define S_NAME 2            /* in a mark's name, kept in `name` */
+#define S_LONG 3            /* in an unknown name too long to keep */
+#define S_RAW 4             /* inside the braces of an unknown mark */
+#define S_RAWESC 5          /* there, after a backslash */
+
+#define LITERAL 0xFFFFU     /* on the stack: a brace that is only text */
+
+/* A paragraph line's start and what it means. Looking a tag up takes long
+ * compared with everything else a line needs. */
+#define KNOWN 16            /* a power of 2 */
+#define KNOWN_LEN 12
+typedef struct Known {
+    u8 text[KNOWN_LEN];     /* "@tag:flags " with its space */
+    u16 len;                /* 0 = none */
+    u16 attr;
+} Known;
+
+typedef struct Loader {
+    TxBld b;
+    IoRd *r;
+    u16 attr;               /* of the text now */
+    u16 stack[DEPTH_MAX];   /* attribute outside each open mark */
+    u16 depth;
+    u32 over;               /* braces open beyond the stack, all text */
+    u32 rawdepth;           /* braces open in an unknown mark */
+    u8 state;
+    u8 cr;                  /* a CR was read, perhaps of the line end */
+    u8 nname;
+    u8 name[NAME_CAP + 1];  /* after its backslash */
+    u8 prefix[PREFIX_CAP];  /* of this paragraph line */
+    u16 nprefix;
+    Known known[KNOWN];     /* short ones met before */
+    u16 nraw;               /* header lines kept as they were */
+} Loader;
+
+static Loader ld;
+static u8 line[LINE_CAP];
+
+/* Reads a whole line into `line`, with a NUL. Trailing CRs are dropped: a
+ * property could not keep them from one round trip to the next. */
+static int read_line(Loader *l)
+{
+    u16 n;
+    int rc = tx_line_read(l->r, line, LINE_CAP - 1, &n);
+
+    if (rc < 0)
+        return rc;
+    if (rc == 0 && io_peek(l->r) >= 0)
+        return GE_TOOBIG;
+    while (n > 0 && line[n - 1] == '\r')
+        n--;
+    line[n] = '\0';
+    return GE_OK;
+}
+
+static int read_first(Loader *l)
+{
+    static const char magic[] = "%gus write ";
+    const u16 n = sizeof magic - 1;
+    const u8 *p;
+    int rc = read_line(l);
+
+    if (rc != GE_OK)
+        return rc == GE_EOF || rc == GE_TOOBIG ? GE_FORMAT : rc;
+    if (strncmp((const char *)line, magic, n) != 0)
+        return GE_FORMAT;
+    if (strcmp((const char *)line + n, "1") == 0)
+        return GE_OK;
+    p = line + n;
+    if (*p == '\0')
+        return GE_FORMAT;
+    for (; *p != '\0'; p++)
+        if (!gus_isdigit(*p))
+            return GE_FORMAT;
+    return GE_VERSION;
+}
+
+/* Stores one header line as a property.
+ * CONTRACT NOTE: a line whose value is too long for a property, or one more
+ * than a document can hold, makes the file unreadable (GE_TOOBIG) rather
+ * than being dropped without a word. A line that spells a key of the _raw<n>
+ * kind is kept as a line, since it would be written back as one. */
+static int read_prop(Loader *l)
+{
+    char key[TX_KEY_MAX + 1];
+    const char *value;
+    u16 n = 0;
+
+    while (n <= TX_KEY_MAX && line[1 + n] != ' ' && line[1 + n] != '\0')
+        n++;
+    if (tx_name_ok(line + 1, n)) {
+        memcpy(key, line + 1, n);
+        key[n] = '\0';
+        value = (const char *)line + 1 + n + (line[1 + n] == ' ');
+        if (!is_raw_key(key))
+            return tx_prop_set(l->b.d, key, value);
+    }
+    gus_fmt(key, sizeof key, "%s%u", RAW_KEY, (unsigned)++l->nraw);
+    return tx_prop_set(l->b.d, key, (const char *)line);
+}
+
+/* io_peek(r) >= 0, without a call for most characters. */
+#define MORE(r) ((r)->pos < (r)->len || io_peek(r) >= 0)
+
+/* ---- inline marks ---- */
+
+static void put_raw(Loader *l, const void *s, u16 n)
+{
+    tx_bld_text(&l->b, (const u8 *)s, n, (u16)(l->attr | TXA_RAW));
+}
+
+/* The name that was kept, with its backslash. */
+static void put_name(Loader *l, int raw)
+{
+    l->name[0] = '\\';
+    tx_bld_text(&l->b, l->name, (u16)(l->nname + 1),
+                (u16)(l->attr | (raw ? TXA_RAW : 0)));
+}
+
+/* A brace in the text. Outside of marks it need not balance. */
+static void put_brace(Loader *l, u8 c)
+{
+    int show = 1;
+
+    if (c == '{') {
+        if (l->depth == 0)
+            ;
+        else if (l->depth < DEPTH_MAX)
+            l->stack[l->depth++] = LITERAL;
+        else
+            l->over++;
+    } else if (l->over > 0) {
+        l->over--;
+    } else if (l->depth > 0 && l->stack[--l->depth] != LITERAL) {
+        l->attr = l->stack[l->depth];
+        show = 0;
+    }
+    if (show)
+        tx_bld_text(&l->b, &c, 1, l->attr);
+}
+
+/* The brace after a name. */
+static void open_mark(Loader *l)
+{
+    u16 bit = known_mark(l->name + 1, l->nname);
+
+    l->state = S_TEXT;
+    if (bit == 0) {
+        put_name(l, 1);
+        put_raw(l, "{", 1);
+        l->rawdepth = 1;
+        l->state = S_RAW;
+    } else if (l->depth < DEPTH_MAX) {
+        l->stack[l->depth++] = l->attr;
+        l->attr |= bit;
+    } else {
+        put_name(l, 0);        /* too deep: it stays text, and loses nothing */
+        put_brace(l, '{');
+    }
+}
+
+/* Takes one character of a paragraph's text through the parser. */
+static void feed(Loader *l, u8 c)
+{
+    switch (l->state) {
+    case S_SLASH:
+        l->state = S_TEXT;
+        if (gus_isalpha(c)) {
+            l->name[1] = c;
+            l->nname = 1;
+            l->state = S_NAME;
+        } else if (c == '\\' || c == '{' || c == '}') {
+            tx_bld_text(&l->b, &c, 1, l->attr);
+        } else {
+            put_raw(l, "\\", 1);
+            put_raw(l, &c, 1);
+        }
+        return;
+    case S_NAME:
+        if (c == '{') {
+            open_mark(l);
+            return;
+        }
+        if (gus_isalpha(c) && l->nname < NAME_CAP) {
+            l->name[++l->nname] = c;
+            return;
+        }
+        put_name(l, 1);
+        l->state = S_LONG;
+        break;
+    case S_RAW:
+        put_raw(l, &c, 1);
+        if (c == '\\')
+            l->state = S_RAWESC;
+        else if (c == '{')
+            l->rawdepth++;
+        else if (c == '}' && --l->rawdepth == 0)
+            l->state = S_TEXT;
+        return;
+    case S_RAWESC:
+        put_raw(l, &c, 1);
+        l->state = S_RAW;
+        return;
+    }
+    if (l->state == S_LONG) {
+        if (c == '{')
+            l->rawdepth = 1;
+        if (c == '{' || gus_isalpha(c)) {
+            put_raw(l, &c, 1);
+            l->state = (u8)(c == '{' ? S_RAW : S_LONG);
+            return;
+        }
+        l->state = S_TEXT;
+    }
+    if (c == '\\')
+        l->state = S_SLASH;
+    else if (c == '{' || c == '}')
+        put_brace(l, c);
+    else
+        tx_bld_text(&l->b, &c, 1, l->attr);
+}
+
+/* Takes text from p up to the end of the line or of the bytes at hand;
+ * returns where it stopped and sets *eol if that is after a LF. */
+static const u8 *take_text(Loader *l, const u8 *p, const u8 *end, int *eol)
+{
+    const u8 *q;
+    u8 c;
+
+    while (p < end) {
+        c = *p;
+        if (c == '\n') {
+            l->cr = 0;
+            *eol = 1;
+            return p + 1;
+        }
+        if (l->cr) {
+            l->cr = 0;
+            feed(l, '\r');
+        }
+        if (c == '\r') {
+            l->cr = 1;
+            p++;
+            continue;
+        }
+        if (l->state == S_TEXT && l->depth < DEPTH_MAX) {
+            /* The usual marks, without the detour through feed. */
+            if (c == '\\' && end - p > 2 && p[2] == '{' &&
+                gus_islower(p[1]) && letter_mark[p[1] - 'a'] != 0) {
+                l->stack[l->depth++] = l->attr;
+                l->attr |= letter_mark[p[1] - 'a'];
+                p += 3;
+                continue;
+            }
+            if (c == '}' && l->depth > 0 &&
+                l->stack[l->depth - 1] != LITERAL) {
+                l->attr = l->stack[--l->depth];
+                p++;
+                continue;
+            }
+        }
+        if (l->state != S_TEXT || c == '\\' || c == '{' || c == '}') {
+            feed(l, c);
+            p++;
+            continue;
+        }
+        for (q = p; (q = tx_scan_mark(q, end)) < end; q++) {
+            c = *q;
+            if ((c != '{' && c != '}') || l->depth > 0)
+                break;      /* outside of marks a brace is only text */
+        }
+        tx_bld_text(&l->b, p, (u16)(q - p), l->attr);
+        p = q;
+    }
+    return p;
+}
+
+/* Ends the text of a paragraph: completes what is still open, so that it
+ * reads the same when it is written back. */
+static void end_text(Loader *l)
+{
+    if (l->state == S_TEXT && !l->cr && l->depth == 0)
+        return;
+    if (l->cr)
+        feed(l, '\r');
+    switch (l->state) {
+    case S_SLASH:
+        tx_bld_text(&l->b, (const u8 *)"\\", 1, l->attr);
+        break;
+    case S_NAME:
+        put_name(l, 1);
+        break;
+    case S_RAWESC:
+        put_raw(l, "\\", 1);
+        /* fall through */
+    case S_RAW:
+        for (; l->rawdepth > 0 && l->b.rc == GE_OK; l->rawdepth--)
+            put_raw(l, "}", 1);
+        break;
+    }
+    l->state = S_TEXT;
+    l->cr = 0;
+    l->attr = l->depth = 0;
+    l->over = 0;
+}
+
+/* ---- paragraph lines ---- */
+
+/* Paragraph attribute for a list of flags.
+ * CONTRACT NOTE: unknown flags are dropped, as gw.md says; the interface has
+ * no place for its "warning count". */
+static u16 parse_flags(const u8 *p, const u8 *end)
+{
+    const u8 *q;
+    u16 attr = 0, n;
+
+    while (p < end) {
+        for (q = p; q < end && *q != ','; q++)
+            ;
+        n = (u16)(q - p);
+        if (n == 1 && *p == 'l')
+            attr = (u16)((attr & ~TXP_ALIGN) | TXP_ALIGN_LEFT);
+        else if (n == 1 && *p == 'c')
+            attr = (u16)((attr & ~TXP_ALIGN) | TXP_ALIGN_CENTER);
+        else if (n == 1 && *p == 'r')
+            attr = (u16)((attr & ~TXP_ALIGN) | TXP_ALIGN_RIGHT);
+        else if (n == 2 && memcmp(p, "pb", 2) == 0)
+            attr |= TXP_BREAK;
+        else if (n == 2 && memcmp(p, "kn", 2) == 0)
+            attr |= TXP_KEEP;
+        p = q + 1;
+    }
+    return attr;
+}
+
+/* Where the start of a line of n bytes, the last a space, is remembered. */
+static Known *known_at(Loader *l, const u8 *p, u16 n)
+{
+    return &l->known[(p[1] + p[n - 2] + n) & (KNOWN - 1)];
+}
+
+/* The attribute for the start of the line at p if it is a known one; steps
+ * over it. Else -1. */
+static i32 known_prefix(Loader *l, const u8 *p)
+{
+    const Known *k;
+    u16 n = 1, i;
+
+    if (l->r->len - l->r->pos < KNOWN_LEN)
+        return -1;
+    while (p[n] > ' ')
+        if (++n == KNOWN_LEN)
+            return -1;
+    n++;
+    k = known_at(l, p, n);
+    if (k->len != n)
+        return -1;
+    for (i = 1; i < n; i++)
+        if (p[i] != k->text[i])
+            return -1;
+    l->r->pos = (u16)(l->r->pos + n);
+    return k->attr;
+}
+
+/* Looks up the tag and flags in l->prefix; returns as read_prefix. */
+static i32 new_prefix(Loader *l)
+{
+    char tag[TX_KEY_MAX + 1];
+    Known *known;
+    u16 n = l->nprefix, k, attr;
+    int id;
+
+    for (k = 1; k < n && l->prefix[k] != ':'; k++)
+        ;
+    if (!tx_name_ok(l->prefix + 1, (u16)(k - 1)))
+        return GE_FORMAT;
+    memcpy(tag, l->prefix + 1, k - 1);
+    tag[k - 1] = '\0';
+    id = tx_style_id(l->b.d, tag, 1);
+    if (id < 0)
+        return id;
+    attr = (u16)id;
+    if (k < n)
+        attr |= parse_flags(l->prefix + k + 1, l->prefix + n);
+    if (n < KNOWN_LEN) {
+        l->prefix[n] = ' ';
+        known = known_at(l, l->prefix, (u16)(n + 1));
+        memcpy(known->text, l->prefix, n + 1);
+        known->len = (u16)(n + 1);
+        known->attr = attr;
+    }
+    return attr;
+}
+
+/* Reads "@tag:flags" and the space after it. Returns the paragraph
+ * attribute, or a GE_* code; if the line does not start like that, GE_FORMAT
+ * with what was read in l->prefix. */
+static i32 read_prefix(Loader *l)
+{
+    i32 attr;
+    u16 n = 0;
+    int c;
+
+    while ((c = io_peek(l->r)) >= 0 && n < PREFIX_CAP &&
+           (gus_islower(c) || c == '@' || c == ':' || c == ',' || c == '-' ||
+            c == '_' || gus_isdigit(c))) {
+        l->prefix[n++] = (u8)c;
+        l->r->pos++;
+    }
+    l->nprefix = n;
+    if (c == '\r') {
+        /* The line end, or text that happens to be there? */
+        l->r->pos++;
+        l->cr = 1;
+        c = io_peek(l->r);
+        if (c >= 0 && c != '\n')
+            return GE_FORMAT;
+    }
+    if (c >= 0 && c != ' ' && c != '\n')
+        return GE_FORMAT;
+    attr = new_prefix(l);
+    if (attr >= 0 && c == ' ')
+        l->r->pos++;
+    return attr;
+}
+
+/* Reads one paragraph line; there is at least a character. */
+static int read_para(Loader *l)
+{
+    const u8 *p = l->r->data + l->r->pos;
+    i32 attr = TXS_P;
+    int eol = 0;
+
+    if (*p == '@') {
+        attr = known_prefix(l, p);
+        if (attr < 0)
+            attr = read_prefix(l);
+        if (attr == GE_FORMAT) {
+            /* Not a tag: lenient, the line is text. */
+            tx_bld_text(&l->b, l->prefix, l->nprefix, 0);
+            attr = TXS_P;
+        } else if (attr < 0) {
+            return (int)attr;
+        }
+    }
+    while (!eol && MORE(l->r)) {
+        p = l->r->data + l->r->pos;
+        p = take_text(l, p, l->r->data + l->r->len, &eol);
+        l->r->pos = (u16)(p - l->r->data);
+    }
+    end_text(l);
+    tx_bld_mark(&l->b, (u16)attr);
+    return l->b.rc;
+}
+
+int tx_gw_load(TxDoc **out, IoRd *r)
+{
+    Loader *const l = &ld;
+    int rc;
+
+    *out = NULL;
+    memset(l, 0, sizeof *l);
+    l->r = r;
+    rc = read_first(l);
+    if (rc != GE_OK)
+        return rc;
+    rc = tx_bld_begin(&l->b);
+    if (rc != GE_OK)
+        return rc;
+    while (rc == GE_OK && io_peek(r) == '%') {
+        rc = read_line(l);
+        if (rc == GE_OK)
+            rc = read_prop(l);
+    }
+    while (rc == GE_OK && MORE(r))
+        rc = read_para(l);
+    if (rc == GE_OK)
+        rc = io_rd_err(r);
+    return tx_bld_end(&l->b, rc, out);
+}
+
+/* ================= writing ================= */
+
+/* What a paragraph line with an attribute starts with. */
+#define PREFIXES 8          /* a power of 2 */
+typedef struct Prefix {
+    char text[TXS_NAME_MAX + 10];       /* "@tag:flags" */
+    u16 len;                            /* 0 = not made yet */
+    u16 pattr;
+} Prefix;
+
+typedef struct Saver {
+    TxWalk k;
+    IoWr *w;
+    Prefix prefix[PREFIXES];    /* by the low bits of the style */
+    u16 open;               /* marks open now */
+    u32 checked;            /* raw text is checked up to here, */
+    u8 verbatim;            /* and may be written as it is */
+    u8 named;               /* the last mark has a name and no braces */
+    u8 last;                /* last byte written */
+} Saver;
+
+static Saver sv;
+
+/* Closes and opens marks so that exactly those of `want` are open. */
+static void set_marks(u16 want)
+{
+    u16 diff = (u16)(sv.open ^ want), keep, bit;
+    char buf[8 * MARKS], *q = buf;
+    const char *name;
+    int i;
+
+    if (diff == 0)
+        return;
+    keep = (u16)((diff & (0U - diff)) - 1);     /* marks outside of it stay */
+    for (bit = (u16)(sv.open & ~keep); bit != 0; bit &= (u16)(bit - 1))
+        *q++ = '}';
+    want &= (u16)~keep;
+    for (i = 0; want != 0; i++, want >>= 1) {
+        if (!(want & 1))
+            continue;
+        *q++ = '\\';
+        for (name = mark_name[i]; *name != '\0'; name++)
+            *q++ = *name;
+        *q++ = '{';
+    }
+    tx_put(sv.w, (const u8 *)buf, (u16)(q - buf));
+    want = (u16)(sv.open ^ diff);
+    sv.open = want;
+    sv.named = 0;
+    sv.last = '}';
+}
+
+/* A mark around nothing. It separates what would be read as one thing: a
+ * name and the letters after it, or a CR at the end of a paragraph and the
+ * line end. */
+static void put_nothing(void)
+{
+    io_write(sv.w, "\\b{}", 4);
+    sv.named = 0;
+    sv.last = '}';
+}
+
+/* Finds how far the raw text at the walker reaches and whether it consists
+ * of nothing but unknown marks, as a reader would find them. Raw text that
+ * was edited may not; it is then written as ordinary text. */
+static void check_raw(void)
+{
+    static u8 buf[64];
+    const TxStore *t = sv.k.t;
+    u32 pos = sv.k.pos, depth = 0;
+    u16 i, n, attr, first = sv.k.attr;
+    u8 name[NAME_CAP], nname = 0, c;
+    int state = S_TEXT, ok = 1;
+
+    tx_walk_drop(&sv.k);
+    while ((n = tx_run(t, pos, buf, sizeof buf, &attr)) > 0 &&
+           attr == first && buf[0] != '\n') {
+        for (i = 0; i < n && ok; i++) {
+            c = buf[i];
+            switch (state) {
+            case S_SLASH:
+                if (gus_isalpha(c)) {
+                    state = S_NAME;
+                    name[0] = c;
+                    nname = 1;
+                } else {
+                    state = S_TEXT;
+                    ok = c != '\\' && c != '{' && c != '}';
+                }
+                break;
+            case S_RAW:
+                if (c == '\\')
+                    state = S_RAWESC;
+                else if (c == '{')
+                    depth++;
+                else if (c == '}' && --depth == 0)
+                    state = S_TEXT;
+                break;
+            case S_RAWESC:
+                state = S_RAW;
+                break;
+            case S_NAME:
+                if (gus_isalpha(c)) {
+                    if (nname < NAME_CAP)
+                        name[nname++] = c;
+                    break;
+                }
+                if (c == '{') {
+                    ok = nname == NAME_CAP || known_mark(name, nname) == 0;
+                    state = S_RAW;
+                    depth = 1;
+                    break;
+                }
+                /* fall through */
+            default:
+                ok = c == '\\';
+                state = S_SLASH;
+                break;
+            }
+        }
+        pos += n;
+    }
+    sv.checked = pos;
+    sv.verbatim = (u8)(ok && (state == S_TEXT || state == S_NAME));
+    sv.named = 0;
+}
+
+/* Writes the text at the walker up to the paragraph mark; the caller has
+ * made sure that there is some. */
+static void put_text(void)
+{
+    const u8 *p, *q, *end;
+    int named = 0;
+
+    if (sv.k.attr & TXA_RAW) {
+        if (sv.k.pos >= sv.checked) {
+            check_raw();
+            (void)tx_walk_fill(&sv.k);
+        }
+        named = sv.verbatim;
+    }
+    set_marks((u16)(sv.k.attr & MARK_BITS));
+    p = sv.k.p;
+    end = p + sv.k.n;
+    if (named) {
+        q = tx_scan_byte(p, end, '\n');
+        tx_put(sv.w, p, (u16)(q - p));
+        sv.last = q[-1];
+        /* If it ends in a letter, that is the end of a mark's name. */
+        sv.named = (u8)gus_isalpha(sv.last);
+        tx_walk_take(&sv.k, (u16)(q - p));
+        return;
+    }
+    if (sv.named && gus_isalpha(*p))
+        put_nothing();
+    sv.named = 0;
+    for (q = p; (q = tx_scan_mark(q, end)) < end && *q != '\n'; q++) {
+        if (*q == '\r')
+            continue;
+        tx_put(sv.w, p, (u16)(q - p));
+        io_putc(sv.w, '\\');
+        p = q;
+    }
+    tx_put(sv.w, p, (u16)(q - p));
+    sv.last = q[-1];
+    tx_walk_take(&sv.k, (u16)(q - sv.k.p));
+}
+
+/* Writes the start of a paragraph line. */
+static void put_prefix(const TxDoc *d, u16 pattr)
+{
+    static const char align[4][3] = { "", ",l", ",c", ",r" };
+    Prefix *x = &sv.prefix[pattr & (PREFIXES - 1)];
+    const char *name;
+    char *q = x->text;
+    u16 n;
+
+    if (x->len > 0 && x->pattr == pattr) {
+        tx_put(sv.w, (const u8 *)q, x->len);
+        return;
+    }
+    name = tx_style_name(d, pattr & TXP_STYLE);
+    *q++ = '@';
+    n = gus_strlcpy(q, name != NULL ? name : "p", TXS_NAME_MAX);
+    gus_strlcat(q, align[(pattr & TXP_ALIGN) >> 8], TXS_NAME_MAX + 9);
+    if (pattr & TXP_BREAK)
+        gus_strlcat(q, ",pb", TXS_NAME_MAX + 9);
+    if (pattr & TXP_KEEP)
+        gus_strlcat(q, ",kn", TXS_NAME_MAX + 9);
+    if (q[n] == ',')
+        q[n] = ':';
+    x->len = (u16)strlen(x->text);
+    x->pattr = pattr;
+    tx_put(sv.w, (const u8 *)x->text, x->len);
+}
+
+/* Writes a property's value, which must stay on its line. */
+static void put_value(const char *s)
+{
+    size_t n = strlen(s);
+
+    while (n > 0 && s[n - 1] == '\r')
+        n--;
+    for (; n > 0; n--, s++)
+        io_putc(sv.w, *s == '\n' ? ' ' : (u8)*s);
+}
+
+static void put_header(const TxDoc *d, int crlf)
+{
+    const char *key, *value;
+    int i;
+
+    io_puts(sv.w, "%gus write 1");
+    tx_put_eol(sv.w, crlf);
+    for (i = 0; (key = tx_prop_key(d, i)) != NULL; i++) {
+        value = tx_prop_value(d, i);
+        if (!is_raw_key(key) || value[0] != '%') {
+            io_putc(sv.w, '%');
+            io_puts(sv.w, key);
+            if (*value != '\0')
+                io_putc(sv.w, ' ');
+        }
+        put_value(value);
+        tx_put_eol(sv.w, crlf);
+    }
+}
+
+int tx_gw_save(const TxDoc *d, IoWr *w, int crlf)
+{
+    u16 pattr;
+
+    memset(&sv, 0, sizeof sv);
+    sv.w = w;
+    put_header(d, crlf);
+    tx_walk_begin(&sv.k, d->text);
+    while (io_wr_err(w) == GE_OK && tx_walk_fill(&sv.k)) {
+        pattr = tx_walk_pattr(&sv.k);
+        (void)tx_walk_fill(&sv.k);
+        put_prefix(d, pattr);
+        sv.last = 0;
+        if (*sv.k.p != '\n')
+            io_putc(w, ' ');
+        while (*sv.k.p != '\n') {
+            put_text();
+            (void)tx_walk_fill(&sv.k);
+        }
+        set_marks(0);
+        if (sv.last == '\r')
+            put_nothing();
+        tx_put_eol(w, crlf);
+        sv.named = 0;
+        tx_walk_take(&sv.k, 1);
+    }
+    tx_walk_drop(&sv.k);
+    return io_flush(w);
+}
