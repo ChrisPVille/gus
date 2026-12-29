@@ -13,6 +13,13 @@
 #include "scr_int.h"
 #include <string.h>
 
+#ifdef __GNUC__             /* as in src/text/txbuild.c */
+#pragma GCC optimize ("no-ivopts", "no-tree-slsr", "no-tree-forwprop")
+#define APART __attribute__((noinline))     /* has registers of its own */
+#else
+#define APART
+#endif
+
 #define GAP_MAX 4       /* unchanged cells rewritten rather than skipped */
 #define ERASE_MIN 4     /* blanks worth an erase to the end of the row */
 #define SHIFT_MIN 14    /* changed cells worth trying a character insert */
@@ -590,20 +597,24 @@ static int small_gap(const ScrCell *v, int a, int b)
 }
 
 /* Last column of the run of different characters after column x, not
- * beyond end: a fast path for repainting. */
-static int changed_run(const ScrCell *v, const ScrCell *s, int x, int end)
+ * beyond end: a fast path for repainting. Single equal ones among them that
+ * small_gap would allow (the spaces of a new text) do not end the run. */
+static APART int changed_run(const ScrCell *v, const ScrCell *s, int x, int end)
 {
     u16 left = (u16)(end - x);
 
     v += x;
     s += x;
-    while (left != 0) {
+    if (left != 0) do {
         v++;
         s++;
-        if (v->ch == s->ch)
+        if (v->ch != s->ch)
+            continue;
+        if (left == 1 || v[1].ch == s[1].ch || v->ch < ' ' ||
+            v->mono != v[-1].mono || v->color != v[-1].color ||
+            scr_see == SCR_SEE_ALL)
             break;
-        left--;
-    }
+    } while (--left != 0);
     return end - (int)left;
 }
 

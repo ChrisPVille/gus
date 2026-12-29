@@ -1,5 +1,8 @@
 /* os_unix.c -- gusos for NetBSD (CMMC-68) and Linux (build host).
- * POSIX only. See gusos.h for the contract. */
+ * POSIX, but for reading directories. See gusos.h for the contract. */
+#ifdef __linux__
+#define _GNU_SOURCE             /* getdents64 */
+#endif
 #include "gusos.h"
 #include "guscore.h"
 
@@ -7,10 +10,15 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#ifdef __linux__
+#include <sys/sysmacros.h>
+#endif
 #include <sys/wait.h>
 #include <dirent.h>
+#include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -32,6 +40,8 @@ static u8 fd_use[MAX_FDS];
 /* One printer stream at a time is normal; a few are allowed. */
 #define MAX_SPOOL 4
 static struct { int fd; pid_t pid; } spool[MAX_SPOOL];
+
+extern const char __ehdr_start[];
 
 static int tty_in = -1, tty_out = -1, tty_own = -1;
 static struct termios tty_saved;
@@ -147,7 +157,8 @@ OsFile os_open(const char *path, int mode)
     while (fd < 0 && errno == EINTR);
     if (fd < 0)
         return map_errno(errno);
-    if (fstat(fd, &sb) == 0 && S_ISDIR(sb.st_mode)) {
+    /* The system refuses only to write to a directory. */
+    if (flags == O_RDONLY && fstat(fd, &sb) == 0 && S_ISDIR(sb.st_mode)) {
         close(fd);
         return GE_PERM;
     }
@@ -223,18 +234,49 @@ int os_close(OsFile f)
     return close(f) == 0 || errno == EINTR ? GE_OK : map_errno(errno);
 }
 
+/* Whether the permission bits let this process write a file. access() would
+ * ask the system, which costs the 68010 as much as three calls of stat(). */
+static int may_write(const struct stat *sb)
+{
+    static gid_t group[64];
+    static int groups = -1;
+    static uid_t uid;
+    static gid_t gid;
+    int i;
+
+    if (groups < 0) {
+        uid = getuid();
+        gid = getgid();
+        groups = getgroups((int)(sizeof group / sizeof group[0]), group);
+        if (groups < 0)
+            groups = 0;
+    }
+    if (uid == 0)
+        return 1;
+    if (sb->st_uid == uid)
+        return (sb->st_mode & S_IWUSR) != 0;
+    for (i = 0; i < groups && group[i] != sb->st_gid; i++)
+        ;
+    if (i < groups || sb->st_gid == gid)
+        return (sb->st_mode & S_IWGRP) != 0;
+    return (sb->st_mode & S_IWOTH) != 0;
+}
+
+static int fill_stat(const struct stat *b, OsStat *st)
+{
+    st->size = b->st_size > (off_t)0xFFFFFFFFL ? 0xFFFFFFFFUL
+                                               : (u32)b->st_size;
+    st->mtime = (u32)b->st_mtime;
+    st->is_dir = S_ISDIR(b->st_mode) != 0;
+    st->read_only = !may_write(b);
+    return GE_OK;
+}
+
 int os_stat(const char *path, OsStat *st)
 {
     struct stat sb;
 
-    if (stat(path, &sb) != 0)
-        return map_errno(errno);
-    st->size = sb.st_size > (off_t)0xFFFFFFFFL ? 0xFFFFFFFFUL
-                                               : (u32)sb.st_size;
-    st->mtime = (u32)sb.st_mtime;
-    st->is_dir = S_ISDIR(sb.st_mode) != 0;
-    st->read_only = access(path, W_OK) != 0;
-    return GE_OK;
+    return stat(path, &sb) == 0 ? fill_stat(&sb, st) : map_errno(errno);
 }
 
 int os_remove(const char *path)
@@ -268,45 +310,124 @@ int os_rmdir(const char *path)
 
 /* ---- directories ---- */
 
+/* opendir of the NetBSD library makes four system calls that a program for
+ * plain directories does not need, so the entries come from the system
+ * directly. */
+#ifdef __linux__
+typedef struct dirent64 DirEnt;
+#define GET_ENTRIES(f, p, n) getdents64(f, p, n)
+#else
+typedef struct dirent DirEnt;
+#define GET_ENTRIES(f, p, n) getdents(f, p, n)
+#endif
+
+typedef struct Dir {
+    int f;
+    int at, len;                /* in buf */
+    union {
+        DirEnt e;               /* for the alignment */
+        char b[4096];           /* no less than a block of a directory */
+    } buf;
+} Dir;
+
 int os_opendir(OsDir *d, const char *path)
 {
+    Dir *r;
+    int e;
+
     d->impl = NULL;
     if (gus_strlcpy(d->path, path, sizeof d->path) >= sizeof d->path)
         return GE_TOOBIG;
-    d->impl = opendir(path);
-    return d->impl != NULL ? GE_OK : map_errno(errno);
+    r = (Dir *)malloc(sizeof *r);
+    if (r == NULL)
+        return GE_NOMEM;
+    r->f = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (r->f < 0) {
+        e = errno;
+        free(r);
+        return map_errno(e);
+    }
+    r->at = r->len = 0;
+    d->impl = r;
+    return GE_OK;
 }
 
-int os_readdir(OsDir *d, OsDirEnt *e)
+/* The next entry in use, NULL after the last or if the rest is unreadable. */
+static const DirEnt *next_dirent(Dir *r)
 {
-    char path[GUS_PATH_MAX];
-    struct dirent *de;
+    const DirEnt *e;
+
+    do {
+        if (r->at >= r->len) {
+            r->at = 0;
+            r->len = (int)GET_ENTRIES(r->f, r->buf.b, sizeof r->buf.b);
+            if (r->len <= 0) {
+                r->len = 0;
+                return NULL;
+            }
+        }
+        e = (const DirEnt *)(const void *)(r->buf.b + r->at);
+        r->at += e->d_reclen;
+    } while (e->d_ino == 0);
+    return e;
+}
+
+static int next_entry(OsDir *d, OsDirEnt *e, int quick)
+{
+    const DirEnt *de;
     OsStat st;
 
     if (d->impl == NULL)
         return GE_EOF;
-    while ((de = readdir((DIR *)d->impl)) != NULL) {
+    while ((de = next_dirent((Dir *)d->impl)) != NULL) {
         if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
             continue;
         if (gus_strlcpy(e->name, de->d_name, OS_NAME_MAX) >= OS_NAME_MAX)
             continue;
+        e->size = e->mtime = 0;
+        e->is_dir = de->d_type == DT_DIR;
+        e->partial = 1;
+        if (quick && (de->d_type == DT_DIR || de->d_type == DT_REG))
+            return GE_OK;
         /* An entry that cannot be examined (removed meanwhile, dangling
          * link) could not be opened either: leave it out. */
-        if (os_path_join(path, sizeof path, d->path, e->name) != GE_OK ||
-            os_stat(path, &st) != GE_OK)
+        if (os_dir_stat(d, e->name, &st) != GE_OK)
             continue;
         e->size = st.size;
         e->mtime = st.mtime;
         e->is_dir = st.is_dir;
+        e->partial = 0;
         return GE_OK;
     }
     return GE_EOF;
 }
 
+int os_readdir(OsDir *d, OsDirEnt *e)
+{
+    return next_entry(d, e, 0);
+}
+
+int os_readdir_quick(OsDir *d, OsDirEnt *e)
+{
+    return next_entry(d, e, 1);
+}
+
+int os_dir_stat(OsDir *d, const char *name, OsStat *st)
+{
+    struct stat sb;
+
+    if (d->impl == NULL)
+        return GE_NOTFOUND;
+    return fstatat(((Dir *)d->impl)->f, name, &sb, 0) == 0
+               ? fill_stat(&sb, st) : map_errno(errno);
+}
+
 void os_closedir(OsDir *d)
 {
-    if (d->impl != NULL)
-        closedir((DIR *)d->impl);
+    if (d->impl != NULL) {
+        close(((Dir *)d->impl)->f);
+        free(d->impl);
+    }
     d->impl = NULL;
 }
 
@@ -351,29 +472,37 @@ int os_dir_home(char *buf, u16 size)
     return copy_out(buf, size, home != NULL && *home ? home : "/");
 }
 
-static int home_subdir(char *buf, u16 size, const char *name)
+/* made: the directory known to exist, which spares the system call. */
+static int home_subdir(char *buf, u16 size, const char *name, char *made)
 {
     char home[GUS_PATH_MAX];
     int rc = os_dir_home(home, sizeof home);
 
     if (rc == GE_OK)
         rc = os_path_join(buf, size, home, name);
-    if (rc == GE_OK) {
+    if (rc == GE_OK && strcmp(buf, made) != 0) {
         rc = os_mkdir(buf);
         if (rc == GE_EXISTS)
             rc = GE_OK;
+        if (rc == GE_OK && gus_strlcpy(made, buf, GUS_PATH_MAX) >=
+            GUS_PATH_MAX)
+            *made = '\0';
     }
     return rc;
 }
 
 int os_dir_config(char *buf, u16 size)
 {
-    return home_subdir(buf, size, ".gus");
+    static char made[GUS_PATH_MAX];
+
+    return home_subdir(buf, size, ".gus", made);
 }
 
 int os_dir_data(char *buf, u16 size)
 {
-    return home_subdir(buf, size, "gus");
+    static char made[GUS_PATH_MAX];
+
+    return home_subdir(buf, size, "gus", made);
 }
 
 int os_dir_lib(char *buf, u16 size)
@@ -699,6 +828,40 @@ void os_seg_touch(void *p, u16 n)
     q[n - 1] = q[n - 1];
 }
 
+/* The program's code and constants are the executable segment of its file,
+ * whose headers lie in memory with it. */
+#if ULONG_MAX > 0xFFFFFFFFUL
+typedef Elf64_Ehdr ElfHead;
+typedef Elf64_Phdr ElfSeg;
+#else
+typedef Elf32_Ehdr ElfHead;
+typedef Elf32_Phdr ElfSeg;
+#endif
+
+int os_prog_touch(void)
+{
+    static const volatile char *at, *end;
+    const char *base = __ehdr_start;
+    const ElfHead *head = (const ElfHead *)(const void *)base;
+    const ElfSeg *seg = (const ElfSeg *)(const void *)(base + head->e_phoff);
+    int i;
+
+    if (at == NULL) {
+        for (i = 0; i < head->e_phnum &&
+             (seg[i].p_type != PT_LOAD || !(seg[i].p_flags & PF_X)); i++)
+            ;
+        if (i == head->e_phnum)
+            return 0;
+        at = base + (seg[i].p_vaddr & ~(size_t)4095);
+        if (head->e_type != ET_DYN)
+            at -= (size_t)base;         /* the addresses are absolute */
+        end = at + (seg[i].p_vaddr & 4095) + seg[i].p_filesz;
+    }
+    for (i = 0; i < 4 && at < end; i++, at += 4096)
+        (void)*at;
+    return at < end;
+}
+
 u32 os_mem_budget(void)
 {
     const char *s = getenv("GUSMEM");
@@ -791,6 +954,22 @@ void os_tty_size(int *cols, int *rows)
         *rows = 24;
 }
 
+/* 1 if a terminal is a pseudo-terminal: one of the file system /dev/pts or
+ * of the old kind, /dev/ttyp*. ttyname() would tell as well, but it reads
+ * all of /dev or its database first, 0.2 s on the CMMC-68. */
+static int is_pty(int f)
+{
+    struct stat t, d, dev;
+
+    if (fstat(f, &t) != 0)
+        return 0;
+    if (stat("/dev/pts", &d) == 0 && d.st_dev == t.st_dev &&
+        stat("/dev", &dev) == 0 && dev.st_dev != d.st_dev)
+        return 1;
+    return stat("/dev/ttyp0", &d) == 0 && S_ISCHR(d.st_mode) &&
+           major(d.st_rdev) == major(t.st_rdev);
+}
+
 u32 os_tty_baud(void)
 {
     static const struct { speed_t code; u32 bps; } speeds[] = {
@@ -799,16 +978,13 @@ u32 os_tty_baud(void)
         { B38400, 38400 }, { B57600, 57600 }, { B115200, 115200 },
         { B230400, 230400 }
     };
-    const char *name;
     speed_t sp;
     size_t i;
 
     if (tty_in < 0)
         return 0;
     /* A pseudo-terminal reports a speed that means nothing. */
-    name = ttyname(tty_in);
-    if (name != NULL && (strncmp(name, "/dev/pts/", 9) == 0 ||
-                         strncmp(name, "/dev/ttyp", 9) == 0))
+    if (is_pty(tty_in))
         return 0;
     sp = cfgetospeed(&tty_saved);
     for (i = 0; i < sizeof speeds / sizeof speeds[0]; i++)

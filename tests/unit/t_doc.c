@@ -23,8 +23,9 @@ static void test_basic(void)
     CHECK_STR(doc_path(d), "a.ty");
     CHECK(doc_type(d) == &toy_type);
     CHECK(!doc_modified(d) && !doc_read_only(d));
-    CHECK(fsize(side("a.ty", 'l')) > 0);
+    CHECK_EQ(fsize(side("a.ty", 'l')), 0);      /* keeps others out already */
     CHECK_EQ(ins(d, 0, "hello world", 0), GE_OK);
+    CHECK(fsize(side("a.ty", 'l')) > 0);
     CHECK_EQ(del(d, 0, 6, 0), GE_OK);
     CHECK_STR(text(d), "world");
     CHECK(doc_modified(d));
@@ -589,8 +590,11 @@ static void test_tick(void)
 
     make_doc("k.ty", "");
     d = open_ok("k.ty", 0, NULL);
-    /* Opening leaves two things for the first pauses. */
+    /* Opening leaves three things for the first pauses. */
     CHECK_EQ(fsize(side("k.ty", 'j')), -1);
+    CHECK(d->lock_f >= 0);
+    doc_tick(d, t);
+    CHECK(d->lock_f < 0 && fsize(side("k.ty", 'l')) > 0);
     doc_tick(d, t);
     CHECK(d->lock_new && d->later);
     doc_tick(d, t += 500);

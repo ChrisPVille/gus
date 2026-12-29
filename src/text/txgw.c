@@ -3,6 +3,15 @@
 #include "guscore.h"
 #include <string.h>
 
+/* As in txbuild.c. */
+#ifdef __GNUC__
+#pragma GCC optimize ("O2", "no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
+                      "no-tree-reassoc", "no-tree-coalesce-vars")
+#define APART __attribute__((noinline))
+#else
+#define APART
+#endif
+
 #define LINE_CAP 288U       /* more than the longest property line */
 #define PREFIX_CAP 80U      /* "@tag:flags" */
 #define NAME_CAP 4U         /* longer than every known mark's name */
@@ -85,6 +94,9 @@ typedef struct Loader {
     u8 prefix[PREFIX_CAP];  /* of this paragraph line */
     u16 nprefix;
     Known known[KNOWN];     /* short ones met before */
+    const Known *same;      /* the last of them */
+    u32 indexed;            /* offset of the buffer `found` is about */
+    const u8 **next;        /* mark in it, none before is of use */
     u16 nraw;               /* header lines kept as they were */
 } Loader;
 
@@ -420,6 +432,7 @@ static i32 known_prefix(Loader *l, const u8 *p)
         if (p[i] != k->text[i])
             return -1;
     l->r->pos = (u16)(l->r->pos + n);
+    l->same = k;
     return k->attr;
 }
 
@@ -449,6 +462,7 @@ static i32 new_prefix(Loader *l)
         memcpy(known->text, l->prefix, n + 1);
         known->len = (u16)(n + 1);
         known->attr = attr;
+        l->same = known;
     }
     return attr;
 }
@@ -485,14 +499,205 @@ static i32 read_prefix(Loader *l)
     return attr;
 }
 
-/* Reads one paragraph line; there is at least a character. */
-static int read_para(Loader *l)
+#ifdef TX_WORDS
+static TxIndex found;
+
+/* Makes the index of the buffer from p on, the next byte to be read, as far
+ * as it goes, together with the checksum if there is one: that needs whole
+ * words, which is why it begins at a multiple of 16 bytes. Returns 0 if it
+ * cannot be made. */
+static int more_index(Loader *l, const u8 *p)
+{
+    IoRd *r = l->r;
+    GusSum *sum = NULL;
+    const u8 *from = r->data;
+    u16 n;
+
+    if (((size_t)from & (TX_ALIGN - 1)) != 0)
+        return 0;
+    if (TX_INDEX_SUMS && r->sum_on && r->sum.npart == 0 &&
+        (r->sum_from & 15) == 0) {
+        sum = &r->sum;
+        from += r->sum_from;
+    } else {
+        from += (u16)(p - from) & 0xFFF0U;
+    }
+    n = (u16)(r->data + r->len - from);
+    if (n < 16)
+        return 0;
+    tx_index(&found, from, (u16)(n >> 4), sum);
+    if (sum != NULL)
+        r->sum_from = (u16)(found.to - r->data);
+    l->indexed = r->offset;
+    return 1;
+}
+
+/* Reads paragraph lines as long as they are of the usual kind, in one go and
+ * without giving up what it knows between them: nearly all of a document goes
+ * through here. It stops before anything unusual and near the end of the
+ * buffer. Returns 0 if that is at the start of a line.
+ * Otherwise it is within a line, or if *eol is set at its end, and *pattr is
+ * the attribute of the paragraph. */
+#define QUICK_SAVE \
+    (b->next = q, b->run = run, b->left = left, b->attr = last)
+#define QUICK_LOAD \
+    (q = b->next, run = b->run, left = b->left, last = b->attr)
+
+static APART int quick_paras(Loader *l, u16 *pattr, int *eol)
 {
     const u8 *p = l->r->data + l->r->pos;
-    i32 attr = TXS_P;
-    int eol = 0;
+    const u8 *s, *at, *end;
+    const u8 **mark;
+    const Known *k;
+    TxBld *const b = &l->b;
+    u8 *q = b->next;
+    u16 *run = b->run;
+    u16 left = b->left, last = b->attr, n;
+    u16 attr = 0, pat = 0, depth = 0, bit;
+    u8 c;
+    int within = 0;
 
-    if (*p == '@') {
+    if (b->rc != GE_OK || b->runs == 0 || l->same == NULL)
+        return 0;
+    while (l->indexed != l->r->offset || p >= found.to) {
+        l->next = found.mark;
+        if (!more_index(l, p))
+            return 0;
+    }
+    end = found.to;
+    mark = l->next;
+    for (;;) {
+        /* The start of a line. */
+        if (end - p < KNOWN_LEN || *p != '@')
+            break;
+        k = l->same;
+        for (s = p + 1, at = k->text + 1, n = (u16)(k->len - 1);
+             n != 0 && *s == *at; n--) {
+            s++;
+            at++;
+        }
+        /* Without text the line end takes the place of the space. */
+        if (n != 0 && (n != 1 || *s != '\n')) {
+            for (n = 1; n < KNOWN_LEN && p[n] > ' '; n++)
+                ;
+            if (n == KNOWN_LEN)
+                break;
+            n++;
+            k = known_at(l, p, n);
+            if (k->len != n || memcmp(p, k->text, n) != 0)
+                break;
+            l->same = k;
+            s = p + n;
+        }
+        pat = k->attr;
+        p = s;
+        within = 1;
+        while (*mark < p)
+            mark++;
+        /* Its text. */
+        for (;;) {
+            s = p;
+            for (;;) {
+                p = *mark;
+                if (p == end)
+                    break;
+                c = *p;
+                mark++;
+                if (depth != 0 || (c != '{' && c != '}'))
+                    break;
+            }
+            n = (u16)(p - s);
+            if (n + 2 * TX_BLD_RUN + 1 > left) {
+                /* A chunk is full: the general way. */
+                QUICK_SAVE;
+                tx_bld_text(b, s, n, attr);
+                if (b->rc != GE_OK || b->runs == 0 ||
+                    b->left <= 2 * TX_BLD_RUN)
+                    goto stop;
+                QUICK_LOAD;
+            } else if (n != 0) {
+                if (last != attr) {
+                    last = attr;
+                    b->runs++;
+                    *--run = attr;
+                    *--run = 0;
+                    left -= TX_BLD_RUN;
+                }
+                *run += n;
+                left -= n;
+                tx_copy(q, s, n);
+                q += n;
+            }
+            if (p == end)
+                goto out;
+            if (c == '\n')
+                break;
+            if (c == '\\') {
+                bit = 0;
+                if (end - p > 2 && p[2] == '{' && p[1] >= 'a' && p[1] <= 'z')
+                    bit = letter_mark[p[1] - 'a'];
+                if (bit == 0 || depth >= DEPTH_MAX)
+                    goto out;
+                l->stack[depth++] = attr;
+                attr |= bit;
+                p += 3;
+                mark++;                 /* the brace */
+            } else if (c == '}' && l->stack[depth - 1] != LITERAL) {
+                attr = l->stack[--depth];
+                p++;
+            } else {
+                goto out;
+            }
+        }
+        /* Its end. */
+        p++;
+        if (depth != 0) {
+            *eol = 1;
+            break;
+        }
+        if (last != pat) {
+            last = pat;
+            b->runs++;
+            *--run = pat;
+            *--run = 0;
+            left -= TX_BLD_RUN;
+        }
+        ++*run;
+        left--;
+        *q++ = '\n';
+        b->marks++;
+        within = 0;
+    }
+out:
+    QUICK_SAVE;
+stop:
+    /* What was not dealt with may be a mark. */
+    while (mark > found.mark && mark[-1] >= p)
+        mark--;
+    l->next = mark;
+    l->attr = attr;
+    l->depth = depth;
+    l->r->pos = (u16)(p - l->r->data);
+    *pattr = pat;
+    return within;
+}
+#else
+#define quick_paras(l, pattr, eol) (*(pattr) = 0)
+#endif
+
+/* Reads paragraph lines, at least one; there is at least a character. */
+static int read_paras(Loader *l)
+{
+    const u8 *p;
+    i32 attr = TXS_P;
+    u16 pattr;
+    int eol = 0, within = quick_paras(l, &pattr, &eol);
+
+    if (within) {
+        attr = pattr;
+    } else if (!MORE(l->r)) {
+        return GE_OK;
+    } else if (*(p = l->r->data + l->r->pos) == '@') {
         attr = known_prefix(l, p);
         if (attr < 0)
             attr = read_prefix(l);
@@ -522,6 +727,7 @@ int tx_gw_load(TxDoc **out, IoRd *r)
     *out = NULL;
     memset(l, 0, sizeof *l);
     l->r = r;
+    l->indexed = 0xFFFFFFFFUL;
     rc = read_first(l);
     if (rc != GE_OK)
         return rc;
@@ -534,7 +740,7 @@ int tx_gw_load(TxDoc **out, IoRd *r)
             rc = read_prop(l);
     }
     while (rc == GE_OK && MORE(r))
-        rc = read_para(l);
+        rc = read_paras(l);
     if (rc == GE_OK)
         rc = io_rd_err(r);
     return tx_bld_end(&l->b, rc, out);

@@ -40,6 +40,12 @@ typedef struct GusSum {
     u32 part;               /* bytes of an unfinished word */
     u16 npart;
 } GusSum;
+/* Set where words in memory are big-endian and can be added as they are. */
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define GUS_SUM_DIRECT 1
+#endif
+#endif
 void gus_sum_begin(GusSum *s);
 void gus_sum_add(GusSum *s, const u8 *p, u16 n);
 void gus_sum_end(GusSum *s);        /* now a and b are valid */

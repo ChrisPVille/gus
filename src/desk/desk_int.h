@@ -20,6 +20,7 @@
 #define DKF_TAG 0x02
 #define DKF_OPEN 0x04           /* tree: its branch is shown */
 #define DKF_UP 0x08             /* the ".." entry */
+#define DKF_PART 0x10           /* size and time are not known yet */
 
 typedef struct DkEnt {
     u32 size, mtime;
@@ -41,6 +42,8 @@ typedef struct DkPane {
     u8 reading;
     u8 level;                   /* depth of the entries being read */
     u8 anchored;                /* cur stays with its entry */
+    u8 resort;                  /* to be sorted when all are known */
+    u16 parts;                  /* entries with DKF_PART */
     u16 low;                    /* entries before it are as last painted */
     char want[OS_NAME_MAX];     /* to be highlighted when it comes */
     u16 instead;                /* the place highlighted if it does not */
@@ -62,6 +65,12 @@ int dk_pane_tree(DkPane *p, const char *dir);
 /* Reads for about ms milliseconds. Returns 1 if there is more to read. */
 int dk_pane_slice(DkPane *p, u16 ms);
 void dk_pane_finish(DkPane *p);
+/* The names come first, sizes and times (a system call each) when there is
+ * nothing else to do, those of the rows shown before others. Works for about
+ * ms milliseconds if p->parts is not 0. *first is the first row shown that
+ * is complete now; returns how many are. If the entries were waiting to be
+ * sorted by size or time, that is done after the last one. */
+int dk_pane_details(DkPane *p, u16 ms, u16 *first);
 /* Reads the same again; the highlight stays, or goes to `want`. */
 int dk_pane_refresh(DkPane *p, const char *want);
 void dk_pane_get(const DkPane *p, u16 i, DkEnt *e);
@@ -73,6 +82,7 @@ int dk_pane_path(const DkPane *p, u16 i, char *buf, u16 size);
  * in the tree. */
 int dk_pane_dir(const DkPane *p, char *buf, u16 size);
 void dk_pane_tag(DkPane *p, u16 i, int on);
+/* By size or time it may have to wait for them: then p->resort is set. */
 void dk_pane_sort(DkPane *p, int mode);
 /* Moves the highlight; keeps it on the screen. Returns 1 if the first row
  * changed. */
@@ -110,6 +120,8 @@ int dk_home_open(void);
 extern u32 (*dk_now)(void);
 /* dir NULL: where the user's documents are. */
 int dk_files_open(const char *dir);
+/* 1 while a pane is not complete; for tests and benchmarks. */
+int dk_files_busy(void);
 void dk_settings(void);
 /* Runs a shell command on the whole screen. */
 int dk_run(const char *cmd);

@@ -69,6 +69,15 @@ static void idle(void)
     } while (busy);
 }
 
+/* The rest of the idle work: sizes and dates, and warming the memory, which
+ * is done long before anyone has read a screen. */
+static void settle(void)
+{
+    while (dk_files_busy())
+        tui_step(0);
+    tui_update();
+}
+
 static void make_files(void)
 {
     static char block[1024];
@@ -113,16 +122,20 @@ int main(int argc, char **argv)
     printf("  %lu bytes for the first screen\n",
            (unsigned long)scr_bytes_out());
     make_files();
+    while (mem_warm())
+        ;
 
     start();
     command(CMD_DESK_FILES, NULL);
     stop("open the file manager", 1);
-    idle();
+    settle();
     start();
     command(CMD_FILES_GOTO, "hundred");
     stop("enter a directory of 100 files", 1);
     idle();
     tui_update();
+    stop("the same until all names are shown", 1);
+    settle();
     stop("the same until all is read", 1);
     start();
     for (i = 0; i < 10; i++)

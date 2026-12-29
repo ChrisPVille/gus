@@ -4,6 +4,10 @@
 #include "gusres.h"
 #include <string.h>
 
+#ifdef __GNUC__             /* as in src/text/txbuild.c */
+#pragma GCC optimize ("no-ivopts", "no-tree-slsr", "no-tree-forwprop")
+#endif
+
 #define PIECE 128
 #define MARKS 8                 /* marked ranges in one line */
 
@@ -94,8 +98,8 @@ static u8 *plain_end(u8 *p)
     u8 c;
 
     do
-        c = *p++;
-    while (c >= ' ' && c != 127);
+        c = (u8)(*p++ - ' ');
+    while (c < 127 - ' ');
     return p - 1;
 }
 

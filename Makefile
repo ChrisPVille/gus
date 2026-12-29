@@ -82,17 +82,29 @@ test: $(addprefix $(B)/host/tests/,$(TESTS)) $(HOSTBINS)
 MCC := $(NBTOOLS)/m68010--netbsdelf-gcc
 MAR := $(NBTOOLS)/m68010--netbsdelf-ar
 MSIZE := $(NBTOOLS)/m68010--netbsdelf-size
+MOBJCOPY := $(NBTOOLS)/m68010--netbsdelf-objcopy
 MCFLAGS := --sysroot=$(NBDEST) -m68010 -Os -fno-pic -ffunction-sections \
 	-fdata-sections -Wall -Wextra -Wno-unused-parameter $(INCS) -DGUS_UNIX=1
 MLDFLAGS := -static -Wl,--gc-sections
 MOBJ := $(patsubst %.c,$(B)/cmmc/obj/%.o,$(SRC_UNIX) $(GENSRC))
 
-$(B)/cmmc/obj/%_unix.o: %_unix.c $(HDRS)
+# The linker puts .text.hot.* first: the functions in mk/cmmc.hot lie together.
+MHOT := $(B)/cmmc/hot.opt
+$(MHOT): mk/cmmc.hot
+	@mkdir -p $(dir $@)
+	@sed -n 's/^\([a-z_][A-Za-z0-9_]*\)$$/\1/p' $< | while read f; do \
+	    for x in "" .part.0 .isra.0 .constprop.0; do \
+	        echo "--rename-section .text.$$f$$x=.text.hot.$$f$$x"; \
+	    done; done > $@
+
+$(B)/cmmc/obj/%_unix.o: %_unix.c $(HDRS) $(MHOT)
 	@mkdir -p $(dir $@)
 	$(MCC) -std=gnu99 $(MCFLAGS) -c -o $@ $<
-$(B)/cmmc/obj/%.o: %.c $(HDRS)
+	@$(MOBJCOPY) @$(MHOT) $@
+$(B)/cmmc/obj/%.o: %.c $(HDRS) $(MHOT)
 	@mkdir -p $(dir $@)
 	$(MCC) -std=c89 $(MCFLAGS) -c -o $@ $<
+	@$(MOBJCOPY) @$(MHOT) $@
 $(B)/cmmc/libgus.a: $(MOBJ)
 	@mkdir -p $(dir $@); rm -f $@
 	$(MAR) rcs $@ $(MOBJ)

@@ -123,13 +123,6 @@ u32 gus_crc32(u32 crc, const u8 *p, u16 n)
 
 /* ---- word sum ---- */
 
-/* Words in memory are big-endian: they can be added as they are. */
-#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-#define SUM_DIRECT 1
-#endif
-#endif
-
 void gus_sum_begin(GusSum *s)
 {
     s->a = s->b = s->part = 0;
@@ -148,7 +141,7 @@ static void sum_byte(GusSum *s, u8 c)
     }
 }
 
-#ifdef SUM_DIRECT
+#ifdef GUS_SUM_DIRECT
 #define SUM_WORD (a += *w++, b += a)
 
 /* Adds k groups of eight words. */
@@ -172,7 +165,7 @@ void gus_sum_add(GusSum *s, const u8 *p, u16 n)
 
     for (; n > 0 && s->npart != 0; n--)
         sum_byte(s, *p++);
-#ifdef SUM_DIRECT
+#ifdef GUS_SUM_DIRECT
     if (((size_t)p & 3) == 0) {
         k = (u16)(n >> 5);
         sum_direct(s, (const u32 *)(const void *)p, k);

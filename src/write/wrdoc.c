@@ -91,7 +91,7 @@ static int doc_new(WrDoc **out, const DocType *type, const char *path,
     }
     d->tx = (TxDoc *)doc_model(d->doc);
     rc = gss_new(&d->sheet);
-    if (rc == GE_OK) {
+    if (rc == GE_OK && tx_prop_get(d->tx, "style") != NULL) {
         rc = gss_load_for(d->sheet, d->tx, path);
         /* A missing or damaged sheet leaves the defaults. */
         if (rc != GE_NOMEM)

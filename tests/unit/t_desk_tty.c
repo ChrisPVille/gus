@@ -30,6 +30,14 @@ static void gold_files(const char *name)
     golden_check(name, masked, 80, 24, tt_vt.cx, tt_vt.cy, tt_vt.cursor_on);
 }
 
+/* Until the dates and sizes are there. */
+static void settle(void)
+{
+    while (dk_files_busy())
+        tui_step(0);
+    tui_update();
+}
+
 static void begin(void)
 {
     td_tty();
@@ -38,6 +46,7 @@ static void begin(void)
     td_cmd(CMD_FILES_GOTO, td_abs("other"));
     td_cmd(CMD_FILES_OTHER, NULL);
     td_cmd(CMD_FILES_GOTO, td_abs("work"));
+    settle();
 }
 
 static void test_files(void)

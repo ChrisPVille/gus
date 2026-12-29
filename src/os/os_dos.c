@@ -472,7 +472,21 @@ int os_readdir(OsDir *d, OsDirEnt *e)
     e->is_dir = (ft->attrib & _A_SUBDIR) != 0;
     e->size = e->is_dir ? 0 : ft->size;
     e->mtime = dos_time(ft->wr_date, ft->wr_time);
+    e->partial = 0;
     return GE_OK;
+}
+
+int os_readdir_quick(OsDir *d, OsDirEnt *e)
+{
+    return os_readdir(d, e);
+}
+
+int os_dir_stat(OsDir *d, const char *name, OsStat *st)
+{
+    char path[GUS_PATH_MAX];
+    int rc = os_path_join(path, sizeof path, d->path, name);
+
+    return rc == GE_OK ? os_stat(path, st) : rc;
 }
 
 void os_closedir(OsDir *d)
@@ -848,6 +862,11 @@ void os_seg_touch(void *p, u16 n)
 {
     (void)p;
     (void)n;
+}
+
+int os_prog_touch(void)
+{
+    return 0;
 }
 
 u32 os_mem_budget(void)

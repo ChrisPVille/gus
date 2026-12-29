@@ -97,6 +97,8 @@ static void size_text(const DkEnt *e, char *buf, u16 size)
 {
     if (e->flags & DKF_DIR)
         gus_strlcpy(buf, tui_str(STR_COL_DIR), size);
+    else if (e->flags & DKF_PART)
+        *buf = 0;
     else if (e->size > 99999999UL)
         gus_fmt(buf, size, "%luK", (unsigned long)(e->size >> 10));
     else
@@ -135,7 +137,7 @@ static void paint_entry(Files *f, int k, int x, int y, int width, u16 i)
         name_w -= DATE_W + 1;
         end -= DATE_W + 1;
         date[0] = 0;
-        if (!(e.flags & DKF_UP)) {
+        if (!(e.flags & (DKF_UP | DKF_PART))) {
             dk_pane_date(p, i, &d);
             gus_fmt_date(date, &d);
         }
@@ -200,7 +202,7 @@ static void paint_foot(Files *f, int k, int x, int y, int width)
 
     if (!p->tree && !dk_is_root(p->dir) && n > 0)
         n--;                    /* without ".." */
-    if (p->reading) {
+    if (p->reading || p->resort) {
         id = STR_READING;
     } else if (p->ntag) {
         id = STR_TAGGED;
@@ -707,7 +709,9 @@ static int files_event(TuiWin *w, const TuiEvent *ev)
 static int files_idle(TuiWin *w)
 {
     Files *f = (Files *)tui_win_data(w);
-    int k;
+    DkPane *p;
+    int k, n;
+    u16 row;
 
     for (k = 0; k < 2; k++)
         if (f->pane[k].reading) {
@@ -717,6 +721,18 @@ static int files_idle(TuiWin *w)
             }
             return 1;
         }
+    /* Then the sizes and dates, of the pane worked in first. */
+    for (k = 0; k < 2; k++) {
+        p = &f->pane[k ^ f->act];
+        if (p->parts == 0)
+            continue;
+        n = p->resort;
+        if (n && (dk_pane_details(p, SLICE_MS, &row), !p->resort))
+            changed(f, k ^ f->act);         /* sorted */
+        else if (!n && (n = dk_pane_details(p, SLICE_MS, &row)) > 0)
+            damage(f, k ^ f->act, HEAD + (int)row, n);
+        return 1;
+    }
     return 0;
 }
 
@@ -744,6 +760,18 @@ static TuiWin *find_window(void)
         if (tui_win_class(w) == &files_class)
             break;
     return w;
+}
+
+int dk_files_busy(void)
+{
+    TuiWin *w = find_window();
+    const Files *f;
+
+    if (w == NULL)
+        return 0;
+    f = (const Files *)tui_win_data(w);
+    return f->pane[0].reading || f->pane[1].reading || f->pane[0].parts ||
+           f->pane[1].parts;
 }
 
 /* First directory of a new window: the one asked for, the setting home.dir

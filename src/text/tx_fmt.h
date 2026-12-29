@@ -5,12 +5,38 @@
 #define TX_FMT_H
 
 #include "tx_int.h"
+#include "guscore.h"
+
+/* The machines with 32-bit registers look at words of four bytes. The tests
+ * are the same for each byte, so the byte order does not matter. */
+#if UINT_MAX == 0xFFFFFFFFUL
+#define TX_WORDS 1
+/* Words are read at addresses that are a multiple of this. The 32-bit
+ * machine, the 68010, is content with even ones. */
+#define TX_ALIGN (sizeof(void *) == 4 ? 2U : 4U)
+#endif
 
 /* ---- bytes ---- */
 /* First of LF, CR, '\\', '{', '}' in [p, end), or end. */
 const u8 *tx_scan_mark(const u8 *p, const u8 *end);
 /* First c in [p, end), or end. */
 const u8 *tx_scan_byte(const u8 *p, const u8 *end, u8 c);
+#ifdef TX_WORDS
+#define TX_HITS 128         /* blocks with marks after which an index ends */
+#ifdef GUS_SUM_DIRECT
+#define TX_INDEX_SUMS 1
+#else
+#define TX_INDEX_SUMS 0
+#endif
+typedef struct TxIndex {
+    const u8 *mark[16 * TX_HITS + 1];  /* what tx_scan_mark would find, then */
+    const u8 *to;                   /* this, the end of what was looked at */
+} TxIndex;
+/* Looks through up to `blocks` (> 0) times 16 bytes at p, a multiple of
+ * TX_ALIGN. If TX_INDEX_SUMS is set they are also added to sum (NULL: not),
+ * which must be at the start of a word: one pass then does the work of two. */
+void tx_index(TxIndex *ix, const u8 *p, u16 blocks, GusSum *sum);
+#endif
 /* memcpy, which on the 68010 is slow if only one of the addresses is odd. */
 void tx_copy(u8 *q, const u8 *p, u16 n);
 
@@ -31,6 +57,7 @@ typedef struct TxBld {
     int rc;
 } TxBld;
 
+#define TX_BLD_RUN 4U       /* bytes of a run */
 int tx_bld_begin(TxBld *b);
 /* Appends n characters without '\n'. */
 void tx_bld_text(TxBld *b, const u8 *s, u16 n, u16 attr);

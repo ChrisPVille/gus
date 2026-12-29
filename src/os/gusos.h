@@ -63,7 +63,8 @@ typedef struct OsStat {
     u32 size;
     u32 mtime;      /* seconds since 1970, UTC on Unix, local on DOS */
     u8 is_dir;
-    u8 read_only;   /* the calling user may not write it */
+    u8 read_only;   /* the permissions do not let the calling user write it;
+                     * a disk that is read-only as a whole does not show */
 } OsStat;
 
 int os_stat(const char *path, OsStat *st);
@@ -81,6 +82,7 @@ typedef struct OsDirEnt {
     u32 size;
     u32 mtime;
     u8 is_dir;
+    u8 partial;             /* see os_readdir_quick */
 } OsDirEnt;
 
 typedef struct OsDir {
@@ -92,6 +94,12 @@ int os_opendir(OsDir *d, const char *path);
 /* Fills *e and returns GE_OK, or GE_EOF after the last entry. "." and ".."
  * are never returned. Order is whatever the system gives. */
 int os_readdir(OsDir *d, OsDirEnt *e);
+/* The same, but where size and time would take a system call for each entry
+ * (Unix) they may be 0 and partial 1: os_stat has them. is_dir is right. */
+int os_readdir_quick(OsDir *d, OsDirEnt *e);
+/* os_stat for an entry of an open directory: without the way to it, which
+ * is most of the work on Unix. */
+int os_dir_stat(OsDir *d, const char *name, OsStat *st);
 void os_closedir(OsDir *d);
 
 /* ---- paths ---- */
@@ -171,6 +179,10 @@ void os_seg_free(void *seg);
 /* Makes the pages under n bytes at p resident without changing what they
  * hold. Does nothing on DOS. */
 void os_seg_touch(void *p, u16 n);
+/* Makes the next 16 KB of the program itself resident (idle work: from the
+ * disk they take 50 ms on the CMMC-68). Returns nonzero while there is more;
+ * always 0 on DOS. */
+int os_prog_touch(void);
 /* Bytes of working memory the suite may take on this machine: on Unix the
  * session heap budget (2.5 MB by default, $GUSMEM in KB overrides); on DOS
  * the free conventional memory less a 24 KB reserve. */

@@ -127,6 +127,8 @@ typedef struct WrWin {
     /* spelling */
     WrLine *line;
     u8 lines, hint;
+    u8 filled;              /* entries from here on are free */
+    u32 beyond;             /* nothing is known about lines from here on */
     u8 unchecked;           /* some line may need checking */
     u8 held;                /* so may the word where the cursor was: */
     u32 held_pos;

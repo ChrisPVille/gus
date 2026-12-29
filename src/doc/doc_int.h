@@ -122,6 +122,7 @@ struct Doc {
     u8 nofile;              /* the document's file does not exist yet */
     u8 locked;              /* we hold the lock of path */
     u8 brk;                 /* the next operation starts an undo step */
+    OsFile lock_f;          /* our lock file while it is still empty, or -1 */
     u32 lock_time;          /* time field of our lock file */
     u32 rev;
     u32 author;             /* our index in the journal, 0: none yet */
@@ -175,7 +176,12 @@ void doc_abandon(Doc *d);
 int lk_query(const char *path, DocLockInfo *info, Doc **owner);
 /* Takes the lock of path, replacing a stale one. GE_LOCKED if it is held;
  * *info describes the holder (us, on success). */
-int lk_take(const char *path, DocLockInfo *info);
+int lk_take(const char *path, DocLockInfo *info, OsFile *keep);
+/* With keep != NULL lk_take only creates the file, which already keeps others
+ * out, and leaves it open in *keep, for d->lock_f. This writes what is in it
+ * and closes it; if that fails, lock_f stays for another try. Writing takes
+ * 30 ms on the 68010. */
+void lk_finish(Doc *d);
 /* Forces the lock file to disk. */
 void lk_sync(const char *path);
 /* Removes the lock file if it is still the one we wrote at that time. */

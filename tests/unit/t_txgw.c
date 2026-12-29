@@ -6,6 +6,12 @@
 
 static u8 again[F_BUF];
 
+#ifdef GUS_HOST
+#define ROUNDS 4000
+#else
+#define ROUNDS 40
+#endif
+
 static int load_gw(TxDoc **d, IoRd *r, int x)
 {
     (void)x;
@@ -440,6 +446,114 @@ static void test_errors(void)
 
 /* Loading what was saved from any document y gives a file that no longer
  * changes. Returns 0 if y cannot be read. */
+/* Loads small.gw with a buffer of cap bytes at buf. */
+static u32 load_with(u8 *buf, u16 cap, u32 *len, GusSum *sum)
+{
+    TxDoc *d = NULL;
+    IoRd r;
+    OsFile f = os_open("small.gw", OS_RD);
+    u32 text;
+
+    io_rd_file(&r, f, buf, cap);
+    io_rd_sum(&r, 1);
+    CHECK_EQ(tx_gw_load(&d, &r), GE_OK);
+    io_rd_sum(&r, 0);
+    *sum = r.sum;
+    os_close(f);
+    if (d == NULL)
+        return 0;
+    CHECK(f_ok(d));
+    text = tx_checksum(d->text);
+    *len = tx_len(d->text);
+    tx_doc_free(d);
+    return text;
+}
+
+/* Usual lines are read a buffer at a time, anything else token by token, and
+ * with a tiny buffer everything is: the two must agree, about the checksum
+ * of the file as well, wherever the buffer lies and ends. */
+static void test_two_ways(void)
+{
+    static const char *const bits[] = {
+        "The quick brown fox jumps over it. ", "a", "", "\\b{bold}", "\\i{x",
+        "}", "\\\\", "\\{", "{", "\xE9\xA4", "\xFF}", "}\xFF", "\\b{\n@p ", "\r", "\t", "\\new{a}", "\n@p ",
+        "\n@p\n", "\r\n", "\n@h1 ", "\n@li:c ", "\n@p ", "\n@p ", "\n@quote x",
+        "long words without any mark in them, as most of a document is, and "
+        "then some more of them to fill the line ", "\n", "@", "\n@h1\n"
+    };
+    static u8 y[9000], small[16], big[2100];
+    static const u16 caps[] = { 47, 64, 333, 1024, 2047, 2096 };
+    u32 text, len, t, n2, used = mem_used();
+    GusSum want, got;
+    const char *b;
+    OsFile f;
+    u16 k, i, n, m;
+
+    for (k = 0; k < (ROUNDS > 100 ? 300 : 6); k++) {
+        n = sizeof HEAD - 1;
+        memcpy(y, HEAD "@p ", (size_t)n + 3);
+        n += 3;
+        for (i = (u16)(k % 3 == 0 ? 40 : 600); i > 0; i--) {
+            /* Two thirds plain prose, so that the fast way gets far. */
+            b = bits[f_rnd(3) ? (f_rnd(5) ? 0 : 13) : f_rnd(GUS_COUNT(bits))];
+            m = (u16)strlen(b);
+            if (n + m > sizeof y)
+                break;
+            memcpy(y + n, b, m);
+            n = (u16)(n + m);
+        }
+        f = os_open("small.gw", OS_WR | OS_CREATE | OS_TRUNC);
+        CHECK_EQ(os_write(f, y, n), n);
+        os_close(f);
+        gus_sum_begin(&want);
+        gus_sum_add(&want, y, n);
+        gus_sum_end(&want);
+        text = load_with(small, sizeof small, &len, &got);
+        CHECK(got.a == want.a && got.b == want.b);
+        for (i = 0; i < GUS_COUNT(caps); i++) {
+            t = load_with(big + f_rnd(4), caps[i], &n2, &got);
+            CHECK(t == text && n2 == len);
+            CHECK(got.a == want.a && got.b == want.b);
+        }
+        if (gt_fails > 20)
+            break;
+    }
+    os_remove("small.gw");
+    CHECK_EQ(mem_used(), used);
+}
+
+/* Every pair of a mark and any other byte, everywhere in a word. */
+static void test_index(void)
+{
+#ifdef TX_WORDS
+    static const char marks[] = "\n\r\\{}";
+    static u32 room[8];
+    static TxIndex ix;
+    u8 *y = (u8 *)room;
+    const u8 *q;
+    u16 c, i, k, n, bad = 0;
+
+    for (c = 0; c < 256; c++) {
+        for (i = 0; i < 5 * 15; i++) {
+            for (k = 0; k < 2; k++) {
+                memset(y, 'x', 32);
+                y[i / 5 + k] = (u8)marks[i % 5];
+                y[i / 5 + 1 - k] = (u8)c;
+                tx_index(&ix, y, 2, NULL);
+                if (ix.to != y + 32)
+                    bad++;
+                for (n = 0, q = y; q < y + 32; q++)
+                    if (memchr(marks, *q, 5) != NULL && ix.mark[n++] != q)
+                        bad++;
+                if (ix.mark[n] != ix.to || tx_scan_mark(y, ix.to) != ix.mark[0])
+                    bad++;
+            }
+        }
+    }
+    CHECK_EQ(bad, 0);
+#endif
+}
+
 static int settles(const u8 *y, u16 n)
 {
     TxDoc *d;
@@ -462,12 +576,6 @@ static int settles(const u8 *y, u16 n)
     tx_doc_free(d);
     return 1;
 }
-
-#ifdef GUS_HOST
-#define ROUNDS 4000
-#else
-#define ROUNDS 40
-#endif
 
 static const char sample[] = HEAD
     "%title Third-quarter report\n%style report.gss\n%page a4 margins=25mm\n"
@@ -663,6 +771,8 @@ int main(int argc, char **argv)
     GT_RUN(test_deep);
     GT_RUN(test_crlf);
     GT_RUN(test_small_reads);
+    GT_RUN(test_index);
+    GT_RUN(test_two_ways);
     GT_RUN(test_long_lines);
     GT_RUN(test_errors);
     GT_RUN(test_garbage);

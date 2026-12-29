@@ -31,9 +31,15 @@ gus-lock 1 <user> <host> <pid> <time>\n
 `time` is seconds since 1970. A lock is stale when `host` is this machine
 and no process `pid` exists; `doc_open` then replaces it. Any other lock
 makes later openers read-only; Desk shows holder and age and can break it
-(DK-12). The lock is forced to disk at the first pause after opening, not at
-once: only a power failure before that can leave a lock without contents,
-which counts as held by someone unknown until the user breaks it.
+(DK-12).
+
+`doc_open` creates the file, which is what keeps others out, but leaves it
+empty. The line is written by the first `doc_tick`, about a quarter of a
+second later, or before the first operation, a save, or any look at a lock by
+the same program, if one of these comes sooner. The file is forced to disk at
+the first pause after that. A crash or power failure before then can leave a
+lock without contents, which counts as held by someone unknown until the
+user breaks it.
 
 ## Journal
 

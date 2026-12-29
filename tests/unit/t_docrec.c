@@ -317,6 +317,22 @@ static void test_locks(void)
         CHECK(!info.read_only);
     doc_close(d);
 
+    /* Nobody in particular: the program ended right after opening. */
+    put_file(side("l.ty", 'l'), "", 0);
+    d = open_ok("l.ty", 0, &info);
+    CHECK(info.read_only && info.locked_by_other && !info.lock.stale);
+    doc_close(d);
+    CHECK_EQ(doc_lock_break("l.ty"), GE_OK);
+    d = open_ok("l.ty", 0, &info);
+    CHECK(!info.read_only);
+    CHECK_EQ(fsize(side("l.ty", 'l')), 0);
+    doc_tick(d, os_ticks() + 1000);
+    CHECK(fsize(side("l.ty", 'l')) > 0);
+    CHECK_EQ(doc_lock_query("l.ty", &lock), GE_OK);
+    CHECK(lock.mine && lock.pid == os_pid());
+    doc_close(d);
+    CHECK_EQ(fsize(side("l.ty", 'l')), -1);
+
     /* Another machine: nothing can be known. */
     size = fsize(side("l.ty", 'j'));
     put_lock("l.ty", "elsewhere", 77);

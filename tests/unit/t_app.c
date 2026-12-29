@@ -204,6 +204,18 @@ static void test_recent(void)
     CHECK_STR(app_recent(2), "/x/theirs");
     CHECK_STR(app_recent(3), "/x/older");
     app_reset();
+    /* Added before the file was ever read: both are in the list. */
+    app_recent_add("early.txt");
+    CHECK_EQ(app_recent_count(), 5);
+    CHECK_STR(os_path_base(app_recent(0)), "early.txt");
+    CHECK_STR(os_path_base(app_recent(1)), "mine1.txt");
+    app_reset();
+    app_recent_add("late.txt");
+    app_reset();                        /* writes it */
+    CHECK_EQ(app_recent_count(), 6);
+    CHECK_STR(os_path_base(app_recent(0)), "late.txt");
+    CHECK_STR(os_path_base(app_recent(1)), "early.txt");
+    app_reset();
 }
 
 /* ---- copying ---- */

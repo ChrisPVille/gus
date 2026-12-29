@@ -33,10 +33,11 @@ typedef u16 MemH;               /* 0 is never a valid handle */
  * use when room is needed, before anything is compacted (DR-15). */
 int mem_init(u32 bytes, u32 min_bytes, u16 max_handles);
 void mem_shutdown(void);
-/* Idle-time work after start-up: makes one more page (4 KB) of the reserved
- * memory resident, so that later allocations do not wait for the system.
+/* Idle-time work after start-up: makes the next 16 KB of the program or, when
+ * all of that is there, one more page (4 KB) of the reserved memory resident,
+ * so that later calls and allocations do not wait for the system.
  * Returns 1 while there is more to do, 0 when all of it is resident. About
- * 12 ms a call on the CMMC-68; nothing on DOS. */
+ * 8 ms a page on the CMMC-68, 50 ms for 16 KB from the disk; nothing on DOS. */
 int mem_warm(void);
 
 /* Allocates a block of 1..MEM_BLOCK_MAX bytes. Contents are undefined.

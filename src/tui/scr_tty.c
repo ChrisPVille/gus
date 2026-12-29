@@ -13,6 +13,13 @@
 #include "scr_int.h"
 #include <string.h>
 
+#ifdef __GNUC__             /* as in src/text/txbuild.c */
+#pragma GCC optimize ("no-ivopts", "no-tree-slsr", "no-tree-forwprop")
+#define APART __attribute__((noinline))     /* has registers of its own */
+#else
+#define APART
+#endif
+
 #define ESC 27
 #define SO 14
 #define SI 15
@@ -413,28 +420,36 @@ static void put_cell(const ScrCell *c)
     out(ch);
 }
 
-/* Copies cells to the output while they are plain characters in the current
- * rendition. Returns how many. */
-static int put_plain(const ScrCell *c, int n)
+/* Copies cells to the output while they are characters of the current set in
+ * the current rendition. Returns how many. */
+static APART int put_plain(const ScrCell *c, int n)
 {
     const u8 *p = &c->ch;
     u8 *o = outb + outn;
-    const int attr = tc.colors ? (int)offsetof(ScrCell, color)
-                               : (int)offsetof(ScrCell, mono);
-    const u8 raw = (u8)cur_raw, top = (u8)(graphics ? '_' : 127);
+    const u8 *q = tc.colors ? &c->color : &c->mono;
+    const u8 raw = (u8)cur_raw, top = (u8)((graphics ? '_' : 127) - ' ');
     u8 ch;
     u16 left;
 
     if (cur_raw > 0xFF)
         return 0;
     n = GUS_MIN(n, (int)(sizeof outb - outn));
-    for (left = (u16)n; left != 0; left--) {
-        ch = *p;
-        if (ch < ' ' || ch >= top || p[attr] != raw)
+    left = (u16)n;
+    if (left != 0) do {
+        ch = (u8)(*p - ' ');
+        if (*q != raw)
             break;
-        *o++ = ch;
+        if (ch < top) {
+            *o++ = (u8)(ch + ' ');
+        } else {
+            /* Frames: codes below ' '. */
+            if (!graphics || *p >= ' ' || sg_dec[*p] == 0)
+                break;
+            *o++ = (u8)sg_dec[*p];
+        }
         p += sizeof(ScrCell);
-    }
+        q += sizeof(ScrCell);
+    } while (--left != 0);
     n -= (int)left;
     outn = (u16)(outn + n);
     return n;

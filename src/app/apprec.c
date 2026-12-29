@@ -61,18 +61,6 @@ static void load(void)
     os_close(f);
 }
 
-int app_recent_count(void)
-{
-    if (!loaded)
-        load();
-    return nrecent;
-}
-
-const char *app_recent(int i)
-{
-    return i >= 0 && i < app_recent_count() ? recent[i] : NULL;
-}
-
 static int same(const char *a, const char *b)
 {
     return (os_names_83() ? gus_stricmp(a, b) : strcmp(a, b)) == 0;
@@ -94,8 +82,35 @@ static void put_first(char *path)
     recent[0] = path;
 }
 
-/* Changes the list in memory only: writing the file takes half a second on
- * the 68010, and whoever opens a document is waiting for it. */
+/* Reads the file (again), but keeps what is not in it yet at the front. */
+static void reload(void)
+{
+    char *mine[APP_RECENT_MAX];
+    u8 i;
+
+    memcpy(mine, recent, unsaved * sizeof mine[0]);
+    memmove(recent, recent + unsaved, (nrecent - unsaved) * sizeof recent[0]);
+    nrecent = (u8)(nrecent - unsaved);
+    load();
+    for (i = unsaved; i > 0; i--)
+        put_first(mine[i - 1]);
+}
+
+int app_recent_count(void)
+{
+    if (!loaded)
+        reload();
+    return nrecent;
+}
+
+const char *app_recent(int i)
+{
+    return i >= 0 && i < app_recent_count() ? recent[i] : NULL;
+}
+
+/* Changes the list in memory only, without even reading the file: writing it
+ * takes half a second on the 68010, and whoever opens a document is waiting
+ * for it. */
 void app_recent_add(const char *path)
 {
     char abs[GUS_PATH_MAX], *s;
@@ -105,8 +120,6 @@ void app_recent_add(const char *path)
     if (os_path_abs(abs, sizeof abs, path) != GE_OK ||
         strchr(abs, '\n') != NULL)
         return;
-    if (!loaded)
-        load();
     if (nrecent > 0 && same(recent[0], abs))
         return;
     n = (u16)(strlen(abs) + 1);
@@ -153,18 +166,10 @@ static void write_list(void)
  * it. That the list cannot be saved is no reason to bother the user. */
 void app_recent_flush(void)
 {
-    char *mine[APP_RECENT_MAX];
-    u8 n = unsaved, i;
-
-    if (n == 0)
+    if (unsaved == 0)
         return;
+    reload();
     unsaved = 0;
-    memcpy(mine, recent, n * sizeof mine[0]);
-    memmove(recent, recent + n, (nrecent - n) * sizeof recent[0]);
-    nrecent = (u8)(nrecent - n);
-    load();
-    for (i = n; i > 0; i--)
-        put_first(mine[i - 1]);
     write_list();
 }
 

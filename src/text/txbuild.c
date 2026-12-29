@@ -6,20 +6,14 @@
 #include <string.h>
 
 #define HEAD 4U             /* bytes of the two counts */
-#define RUN 4U              /* bytes of one run */
+#define RUN TX_BLD_RUN
 #define SPARE 64U           /* left free in a full chunk, for typing */
-
-/* The machines with 32-bit registers look at words of four bytes. The tests
- * are the same for each byte, so the byte order does not matter. */
-#if UINT_MAX == 0xFFFFFFFFUL
-#define TX_WORDS 1
-#endif
 
 /* Left alone, gcc turns *p++ in the loops here into indexed addresses, which
  * take the 68010 half as long again. */
 #ifdef __GNUC__
-#pragma GCC optimize ("no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
-                      "no-tree-reassoc")
+#pragma GCC optimize ("O2", "no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
+                      "no-tree-reassoc", "no-tree-coalesce-vars")
 #define APART __attribute__((noinline))     /* has registers of its own */
 #else
 #define APART
@@ -41,44 +35,16 @@ static const u8 is_mark[256] = {
 #ifdef TX_WORDS
 /* Constants of the word tests, one byte repeated. They are variables so that
  * the compiler keeps them in registers. */
-u32 tx_word_const[5] = {
-    0x20202020UL, 0x5F5F5F5FUL, 0x25252525UL, 0x01010101UL, 0x80808080UL
+u32 tx_word_const[6] = {
+    0x22222222UL, 0xDFDFDFDFUL, 0x3D3D3D3DUL, 0xA0A0A0A0UL,
+    0x01010101UL, 0x80808080UL
 };
 
-/* Passes over up to k (> 0) pairs of words without anything unusual in them;
- * returns how many are left. The sign bit of a byte in `odd` gets set if it
- * is below 0x20, or above 'Z' without its case bit; also for most bytes above
- * 0x7F. */
-static APART u16 skip_plain(const u32 *w, u16 k)
-{
-    const u32 ctrl = tx_word_const[0], fold = tx_word_const[1];
-    const u32 high = tx_word_const[2], sign = tx_word_const[4];
-    u32 x, y, odd;
-
-    do {
-        x = *w++;
-        y = x;
-        y -= ctrl;
-        odd = y;
-        x &= fold;
-        x += high;
-        odd |= x;
-        x = *w++;
-        y = x;
-        y -= ctrl;
-        odd |= y;
-        x &= fold;
-        x += high;
-        odd |= x;
-        odd &= sign;
-    } while (odd == 0 && --k != 0);
-    return k;
-}
-
-/* The same for words without a byte of `all`: it becomes 0 and then 0xFF. */
+/* Passes over up to k (> 0) pairs of words without a byte of `all`, which
+ * becomes 0 and then 0xFF; returns how many are left. */
 static APART u16 skip_other(const u32 *w, u16 k, u32 all)
 {
-    const u32 one = tx_word_const[3], sign = tx_word_const[4];
+    const u32 one = tx_word_const[4], sign = tx_word_const[5];
     u32 x, odd;
 
     do {
@@ -95,21 +61,73 @@ static APART u16 skip_other(const u32 *w, u16 k, u32 all)
     return k;
 }
 
-static APART const u8 *scan_mark_words(const u8 *p, const u8 *end)
+/* What becomes of a word whose bytes are all tested at once: one of the bits
+ * 0xA0 gets set in each byte that is_mark names, in none of the printable
+ * ASCII characters but '[', ']', '^', '_', '|', '~' and '`', and in some
+ * others. A byte that carries into its neighbour has one of them set itself.
+ * (Found by trying all triples of operations and constants.) */
+#define FOLD(x) ((x) += add, (x) &= fold, (x) -= sub)
+
+/* Passes over up to k (> 0) times 16 bytes; returns the address of the first
+ * word with an odd byte, or where it ended. */
+static APART const u8 *skip_plain(const u32 *w, u16 k)
 {
-    u16 k, n;
+    const u32 add = tx_word_const[0], fold = tx_word_const[1];
+    const u32 sub = tx_word_const[2], test = tx_word_const[3];
+    u32 x, odd;
+
+    do {
+        odd = *w++;
+        FOLD(odd);
+        x = *w++;
+        FOLD(x);
+        odd |= x;
+        x = *w++;
+        FOLD(x);
+        odd |= x;
+        x = *w++;
+        FOLD(x);
+        odd |= x;
+        odd &= test;
+        if (odd != 0)
+            goto found;
+    } while (--k != 0);
+    return (const u8 *)w;
+
+found:
+    /* In which of the four? Backwards, and the last one met is it. */
+    k = 4;
+    odd = 0;
+    do {
+        x = *--w;
+        FOLD(x);
+        x &= test;
+        odd <<= 1;
+        if (x != 0)
+            odd |= 1;
+    } while (--k != 0);
+    while ((odd & 1) == 0) {
+        odd >>= 1;
+        w++;
+    }
+    return (const u8 *)w;
+}
+
+const u8 *tx_scan_mark(const u8 *p, const u8 *end)
+{
+    const u8 *q;
+    u16 n;
 
     for (;;) {
-        for (; ((size_t)p & 3) != 0; p++)
+        for (; ((size_t)p & (TX_ALIGN - 1)) != 0; p++)
             if (p == end || is_mark[*p])
                 return p;
         n = (u16)(end - p);
-        if (n >= 8) {
-            k = skip_plain((const u32 *)(const void *)p, (u16)(n >> 3));
-            p += (u16)(((n >> 3) - k) << 3);
-            n = (u16)(k != 0 ? 8 : n & 7);
+        if (n >= 16) {
+            q = p + (n & 0xFFF0U);
+            p = skip_plain((const u32 *)(const void *)p, (u16)(n >> 4));
+            n = (u16)(p == q ? n & 15 : 4);
         }
-        /* The rest, or eight bytes with something unusual among them. */
         for (; n != 0; n--) {
             if (is_mark[*p])
                 return p;
@@ -120,17 +138,101 @@ static APART const u8 *scan_mark_words(const u8 *p, const u8 *end)
     }
 }
 
-const u8 *tx_scan_mark(const u8 *p, const u8 *end)
-{
-    u16 k;
+static const u32 *hit[TX_HITS];     /* ends of the blocks with odd bytes */
 
-    /* What is left of a short line. */
-    for (k = (u16)(end - p < 24 ? 8 : 0); k > 0; k--) {
-        if (p == end || is_mark[*p])
-            return p;
-        p++;
-    }
-    return scan_mark_words(p, end);
+#define NOTE if (is_mark[*p++]) *out++ = p - 1
+
+/* Adds the marks in the first n (> 0) blocks of hit to a list. */
+static APART const u8 **note_marks(const u8 **out, u16 n)
+{
+    const u32 add = tx_word_const[0], fold = tx_word_const[1];
+    const u32 sub = tx_word_const[2], test = tx_word_const[3];
+    const u32 **h = hit;
+    const u32 *w;
+    const u8 *p;
+    u32 x;
+
+    do {
+        w = *h++ - 4;
+        do {
+            x = *w++;
+            FOLD(x);
+            x &= test;
+            if (x == 0)
+                continue;
+            /* All four: bytes that take from or carry into the next one up
+             * can hide a mark there, though they always show themselves. */
+            p = (const u8 *)(w - 1);
+            NOTE;
+            NOTE;
+            NOTE;
+            NOTE;
+        } while (w != h[-1]);
+    } while (--n != 0);
+    return out;
+}
+
+#if TX_INDEX_SUMS
+#define SUM_WORD (a += x, b += a)
+#else
+#define SUM_WORD (void)0
+#endif
+
+/* Looks at 16 bytes a turn, with everything it needs for that in registers. */
+APART void tx_index(TxIndex *ix, const u8 *p, u16 blocks, GusSum *sum)
+{
+    static GusSum none;
+    const u32 add = tx_word_const[0], fold = tx_word_const[1];
+    const u32 sub = tx_word_const[2], test = tx_word_const[3];
+    const u32 *w = (const u32 *)(const void *)p;
+    const u32 *const stop = w + 4 * blocks;
+    const u32 **out = hit;
+    const u8 **last = ix->mark;
+    u32 x, odd;
+#if TX_INDEX_SUMS
+    u32 a, b;
+
+    if (sum == NULL)
+        sum = &none;
+    a = sum->a;
+    b = sum->b;
+#endif
+
+    do {
+        x = *w++;
+        SUM_WORD;
+        FOLD(x);
+        odd = x;
+        x = *w++;
+        SUM_WORD;
+        FOLD(x);
+        odd |= x;
+        x = *w++;
+        SUM_WORD;
+        FOLD(x);
+        odd |= x;
+        x = *w++;
+        SUM_WORD;
+        FOLD(x);
+        odd |= x;
+        odd &= test;
+        if (odd != 0) {
+            *out++ = w;
+            if (out == hit + TX_HITS)
+                break;
+        }
+    } while (w != stop);
+    ix->to = (const u8 *)w;
+    if (out != hit)
+        last = note_marks(last, (u16)(out - hit));
+    *last = ix->to;
+#if TX_INDEX_SUMS
+    sum->a = a;
+    sum->b = b;
+#else
+    (void)sum;
+    (void)none;
+#endif
 }
 
 const u8 *tx_scan_byte(const u8 *p, const u8 *end, u8 c)
@@ -146,7 +248,7 @@ const u8 *tx_scan_byte(const u8 *p, const u8 *end, u8 c)
     all = (u32)c << 8 | c;
     all |= all << 16;
     for (;;) {
-        for (; ((size_t)p & 3) != 0; p++)
+        for (; ((size_t)p & (TX_ALIGN - 1)) != 0; p++)
             if (p == end || *p == c)
                 return p;
         n = (u16)(end - p);
@@ -167,25 +269,58 @@ const u8 *tx_scan_byte(const u8 *p, const u8 *end, u8 c)
 
 void tx_copy(u8 *q, const u8 *p, u16 n)
 {
+    u32 *to;
+    const u32 *from;
     u16 k;
 
-    if (n >= 16 && (((size_t)p ^ (size_t)q) & 1) == 0) {
-        memcpy(q, p, n);
-        return;
+    if (n >= 8 && (((size_t)p ^ (size_t)q) & (TX_ALIGN - 1)) == 0) {
+        for (; ((size_t)p & (TX_ALIGN - 1)) != 0; n--)
+            *q++ = *p++;
+        to = (u32 *)(void *)q;
+        from = (const u32 *)(const void *)p;
+        k = (u16)(n >> 5);
+        if (k != 0) do {
+            *to++ = *from++;
+            *to++ = *from++;
+            *to++ = *from++;
+            *to++ = *from++;
+            *to++ = *from++;
+            *to++ = *from++;
+            *to++ = *from++;
+            *to++ = *from++;
+        } while (--k != 0);
+        k = (u16)((n >> 2) & 7);
+        if (k != 0) do {
+            *to++ = *from++;
+        } while (--k != 0);
+        q = (u8 *)to;
+        p = (const u8 *)from;
+        n &= 3;
+    } else {
+        k = (u16)(n >> 4);
+        if (k != 0) do {
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+            *q++ = *p++;
+        } while (--k != 0);
+        n &= 15;
     }
-    k = (u16)(n >> 3);
-    if (k != 0) do {
+    if (n != 0) do {
         *q++ = *p++;
-        *q++ = *p++;
-        *q++ = *p++;
-        *q++ = *p++;
-        *q++ = *p++;
-        *q++ = *p++;
-        *q++ = *p++;
-        *q++ = *p++;
-    } while (--k != 0);
-    for (n &= 7; n != 0; n--)
-        *q++ = *p++;
+    } while (--n != 0);
 }
 #else
 const u8 *tx_scan_mark(const u8 *p, const u8 *end)

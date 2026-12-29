@@ -100,7 +100,8 @@ static u16 nall;                   /* segments reserved: >= nsegs */
 static u32 spare_bytes;            /* in segments not yet in use */
 static u16 warm_seg, warm_off;     /* mem_warm() has come this far */
 static u16 end_handle;              /* all handles are below this */
-static u16 free_slot;               /* first unused handle, 0 = none */
+static u16 new_handle;              /* those from here on were never used, */
+static u16 free_slot;               /* first other unused one, 0 = none */
 static u16 rover;                   /* segment of the last handle block made */
 static u32 total_bytes, used_bytes, peak_bytes, free_bytes;
 #ifdef GUS_HOST
@@ -127,7 +128,7 @@ static void panic(const char *what, u16 h)
 
 static int valid(MemH h)
 {
-    return h != 0 && h < end_handle && h % sizeof(Slot) == 0 &&
+    return h != 0 && h < new_handle && h % sizeof(Slot) == 0 &&
            SEGNO(h) != SEG_NONE;
 }
 
@@ -385,7 +386,6 @@ int mem_init(u32 bytes, u32 min_bytes, u16 max_handles)
 {
     Seg first;
     u16 i, k, table, size;
-    MemH h;
     u8 *p;
 
     if (segs != NULL)
@@ -397,7 +397,7 @@ int mem_init(u32 bytes, u32 min_bytes, u16 max_handles)
     k = (u16)(((u32)max_handles + CHUNK - 1) / CHUNK);
     k = (u16)GUS_MIN(k, MAX_CHUNKS);
     total_bytes = used_bytes = peak_bytes = free_bytes = spare_bytes = 0;
-    nsegs = nall = end_handle = free_slot = 0;
+    nsegs = nall = end_handle = new_handle = free_slot = 0;
     warm_seg = warm_off = 0;
 #ifdef GUS_HOST
     nlocks = 0;
@@ -437,14 +437,11 @@ int mem_init(u32 bytes, u32 min_bytes, u16 max_handles)
     if (slots == NULL || segno == NULL)
         goto fail;
     end_handle = (u16)(k * sizeof(Slot));
-    memset(segno, SEG_NONE, k);
-    /* Handle 0 is never given out. */
+    /* Handle 0 is never given out. The others are taken in order, so that
+     * only the pages of those in use are touched. */
     SLOT(0).p = NULL;
-    for (h = (u16)(end_handle - sizeof(Slot)); h > 0;
-         h = (u16)(h - sizeof(Slot))) {
-        SLOT(h).next = free_slot;
-        free_slot = h;
-    }
+    segno[0] = SEG_NONE;
+    new_handle = sizeof(Slot);
     /* The tables are cut; now only the first segment is in use. */
     for (i = 0; i < nall; i++)
         spare_bytes += segs[i].size;
@@ -471,7 +468,7 @@ void mem_shutdown(void)
     segs = NULL;
     SET_SLOTS(NULL);
     segno = NULL;
-    nsegs = nall = end_handle = free_slot = 0;
+    nsegs = nall = end_handle = new_handle = free_slot = 0;
     warm_seg = warm_off = 0;
 #ifdef GUS_HOST
     nlocks = 0;
@@ -484,7 +481,11 @@ int mem_warm(void)
     Seg *s;
     u16 n;
 
-    if (segs == NULL || warm_seg >= nall)
+    if (segs == NULL)
+        return 0;
+    if (os_prog_touch())
+        return 1;
+    if (warm_seg >= nall)
         return 0;
     s = &segs[warm_seg];
     n = (u16)GUS_MIN((u16)(s->size - warm_off), 4096U);
@@ -501,10 +502,10 @@ int mem_warm(void)
 
 MemH mem_alloc(u16 size)
 {
-    MemH h = free_slot;
+    MemH h = free_slot != 0 ? free_slot : new_handle;
     u16 seg, off, need;
 
-    if (size == 0 || size > MEM_BLOCK_MAX || h == 0)
+    if (size == 0 || size > MEM_BLOCK_MAX || h >= end_handle)
         return 0;
     need = NEED(size);
     /* A growing document fills one segment after the other. */
@@ -513,7 +514,10 @@ MemH mem_alloc(u16 size)
     if (off == NO_OFF && !find_room(need, 0, &seg, &off))
         return 0;
     rover = seg;
-    free_slot = SLOT(h).next;
+    if (h == new_handle)
+        new_handle = (u16)(h + sizeof(Slot));
+    else
+        free_slot = SLOT(h).next;
     set_block(h, seg, off);
     take_low(&segs[seg], off, need, size, h);
     return h;
@@ -813,7 +817,7 @@ u16 mem_locks(void)
     u16 n = 0;
     MemH h;
 
-    for (h = (u16)sizeof(Slot); h < end_handle; h = (u16)(h + sizeof(Slot)))
+    for (h = (u16)sizeof(Slot); h < new_handle; h = (u16)(h + sizeof(Slot)))
         if (SEGNO(h) != SEG_NONE && (BLOCK_HDR(h)->owner & LOCK_BITS))
             n++;
     return n;
@@ -884,11 +888,11 @@ int mem_check(void)
 #endif
     /* Every handle is either in use or on the list of unused ones. */
     for (h = free_slot; h != 0; h = SLOT(h).next) {
-        if (h >= end_handle || SEGNO(h) != SEG_NONE ||
-            ++unused >= end_handle / sizeof(Slot))
+        if (h >= new_handle || SEGNO(h) != SEG_NONE ||
+            ++unused >= new_handle / sizeof(Slot))
             return GE_INTERNAL;
     }
-    if (end_handle > 0 && blocks + unused + 1U != end_handle / sizeof(Slot))
+    if (end_handle > 0 && blocks + unused + 1U != new_handle / sizeof(Slot))
         return GE_INTERNAL;
     return GE_OK;
 }

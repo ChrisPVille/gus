@@ -60,7 +60,8 @@ int wr_spell_place(WrWin *w)
     mem_pfree(w->line);
     w->line = l;
     w->lines = (u8)n;
-    w->hint = 0;
+    w->hint = w->filled = 0;
+    w->beyond = 0;
     return GE_OK;
 }
 
@@ -159,6 +160,7 @@ void wr_spell_op(WrWin *w, const u8 *op, u16 n)
     c.n = n;
     c.delta = tx_op_delta(op, n);
     c.old = b - (u32)c.delta;
+    w->beyond = 0xFFFFFFFFUL;
     for (i = 0, e = w->line; i < w->lines; i++, e++) {
         if (e->from > c.old) {
             e->from += (u32)c.delta;
@@ -188,6 +190,11 @@ static WrLine *new_line(WrWin *w, u32 from, u8 len)
 
     was.n = 0;
     was.from = from;
+    /* The usual case after opening. */
+    if (from >= w->beyond && w->filled < w->lines) {
+        best = &w->line[w->filled];
+        goto found;
+    }
     for (i = 0, e = w->line; i < w->lines; i++, e++) {
         if (e->len == 0) {
             best = e;
@@ -213,10 +220,16 @@ static WrLine *new_line(WrWin *w, u32 from, u8 len)
             best = e;
         }
     }
+found:
     was.len = len;
     was.next = 0;
     was.held = 0;
     *best = was;
+    i = (u16)(best - w->line);
+    if (i >= w->filled)
+        w->filled = (u8)(i + 1);
+    if (to > w->beyond)
+        w->beyond = to;
     w->unchecked = 1;
     return best;
 }
@@ -226,7 +239,7 @@ int wr_spell_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
 {
     WrWin *w = (WrWin *)ctx;
     WrLine *e = NULL;
-    u16 i;
+    u16 i, n;
     int k;
 
     (void)v;
@@ -234,14 +247,15 @@ int wr_spell_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
         to - from > CHECK_MAX || to <= from)
         return 0;
     /* Lines are mostly painted in order. */
-    for (i = 0; i < w->lines; i++) {
+    n = from >= w->beyond ? 0 : w->lines;
+    for (i = 0; i < n; i++) {
         e = &w->line[w->hint];
         if (e->from == from && e->len == (u8)(to - from))
             break;
         if (++w->hint == w->lines)
             w->hint = 0;
     }
-    if (i == w->lines)
+    if (i == n)
         e = new_line(w, from, (u8)(to - from));
     for (k = 0; k < (int)e->n && k < max; k++) {
         out[k].from = from + e->at[k];

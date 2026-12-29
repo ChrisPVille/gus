@@ -30,6 +30,8 @@ int dk_pane_init(DkPane *p)
     int i;
 
     for (i = 0; i < 256; i++)
+        fold[i] = (u8)i;
+    for (i = 'A'; i <= 'Z'; i++)
         fold[i] = (u8)gus_tolower(i);
     memset(p, 0, sizeof *p);
     p->rows = 1;
@@ -43,15 +45,17 @@ int dk_pane_init(DkPane *p)
     return GE_OK;
 }
 
+/* Ends the reading. The directory stays open while sizes are missing. */
 static void stop(DkPane *p)
 {
-    if (p->reading)
+    if (p->od.impl != NULL && p->parts == 0)
         os_closedir(&p->od);
     p->reading = 0;
 }
 
 void dk_pane_free(DkPane *p)
 {
+    p->parts = 0;
     stop(p);
     mem_free(p->ents);
     mem_free(p->index);
@@ -60,8 +64,10 @@ void dk_pane_free(DkPane *p)
 
 static void clear(DkPane *p)
 {
+    p->parts = 0;
     stop(p);
     p->used = p->count = p->ntag = 0;
+    p->resort = 0;
     p->cur = p->top = 0;
     p->more = p->anchored = 0;
     p->low = 0;
@@ -222,17 +228,28 @@ static void move_index(u16 *to, const u16 *from, u16 n)
     memmove(to, from, (u16)(n * sizeof(u16)));
 }
 
+/* 1 if the order needs more than the names. */
+static int by_details(int mode)
+{
+    return mode == DK_BY_SIZE || mode == DK_BY_DATE;
+}
+
 void dk_pane_sort(DkPane *p, int mode)
 {
     const u8 *base;
     u16 *ix, at, cur, i, k;
 
+    p->resort = 0;
     if (p->tree || p->count == 0) {
         p->sort = (u8)mode;
         return;
     }
     dk_pane_finish(p);
     p->sort = (u8)mode;
+    if (p->parts != 0 && by_details(mode)) {
+        p->resort = 1;
+        return;
+    }
     base = (const u8 *)mem_lock(p->ents);
     ix = (u16 *)mem_lock(p->index);
     cur = ix[p->cur];
@@ -299,6 +316,8 @@ static void insert(DkPane *p, const DkEnt *e)
     p->used = (u16)(p->used + n);
     p->count++;
     p->hi++;
+    if (e->flags & DKF_PART)
+        p->parts++;
     p->low = GUS_MIN(p->low, lo);
     if (p->want[0] && (os_names_83() ? gus_stricmp(p->want, e->name)
                                      : strcmp(p->want, e->name)) == 0) {
@@ -313,16 +332,28 @@ static void insert(DkPane *p, const DkEnt *e)
 
 /* ================= reading ================= */
 
+/* 1 if ms have passed since start. Reading the clock takes the CMMC-68 a
+ * millisecond, a third of what an entry does, so it looks every fourth time
+ * only. */
+static int time_over(u8 *count, u32 start, u16 ms)
+{
+    return (++*count & 3) == 0 && os_ticks() - start >= ms;
+}
+
 static void next_level(DkPane *p);
 
 int dk_pane_slice(DkPane *p, u16 ms)
 {
     static OsDirEnt de;
     static DkEnt e;
-    u32 start = os_ticks();
+    const u32 start = os_ticks();
+    u8 count = 0;
+    /* The tree shows names only. */
+    const int quick = p->tree || !by_details(p->sort);
 
-    while (p->reading && os_ticks() - start < ms) {
-        if (p->more || os_readdir(&p->od, &de) != GE_OK) {
+    while (p->reading && !time_over(&count, start, ms)) {
+        if (p->more || (quick ? os_readdir_quick(&p->od, &de)
+                              : os_readdir(&p->od, &de)) != GE_OK) {
             stop(p);
             if (p->tree)
                 next_level(p);
@@ -336,7 +367,8 @@ int dk_pane_slice(DkPane *p, u16 ms)
             continue;
         e.size = de.size;
         e.mtime = de.mtime;
-        e.flags = (u8)(de.is_dir ? DKF_DIR : 0);
+        e.flags = (u8)((de.is_dir ? DKF_DIR : 0) |
+                       (de.partial && !p->tree ? DKF_PART : 0));
         e.depth = p->level;
         gus_strlcpy(e.name, de.name, sizeof e.name);
         insert(p, &e);
@@ -348,6 +380,70 @@ void dk_pane_finish(DkPane *p)
 {
     while (dk_pane_slice(p, 1000))
         ;
+}
+
+/* Asks for size and time of entry i. */
+static void complete(DkPane *p, u16 i)
+{
+    OsStat st;
+    DkEnt e;
+    u8 *b;
+
+    /* One that has gone meanwhile stays, as empty, until the next reading. */
+    dk_pane_get(p, i, &e);
+    if (os_dir_stat(&p->od, e.name, &st) != GE_OK)
+        st.size = st.mtime = 0;
+    b = (u8 *)mem_lock(p->ents) + offset(p, i);
+    gus_put32(b, st.size);
+    gus_put32(b + E_MTIME, st.mtime);
+    mem_unlock(p->ents);
+    set_flags(p, i, DKF_PART, 0);
+    if (--p->parts == 0)
+        stop(p);
+}
+
+/* The first entry from i on that is not complete, or p->count. */
+static u16 next_part(const DkPane *p, u16 i)
+{
+    const u8 *b = (const u8 *)mem_lock(p->ents) + E_FLAGS;
+    const u16 *ix = (const u16 *)mem_lock(p->index);
+
+    while (i < p->count && !(b[ix[i]] & DKF_PART))
+        i++;
+    mem_unlock(p->index);
+    mem_unlock(p->ents);
+    return i;
+}
+
+int dk_pane_details(DkPane *p, u16 ms, u16 *first)
+{
+    const u32 start = os_ticks();
+    const u16 end = (u16)GUS_MIN((u32)p->top + p->rows, (u32)p->count);
+    u16 i = p->top;
+    u8 count = 0;
+    int n = 0;
+
+    *first = 0;
+    while (p->parts != 0 && !p->reading && !time_over(&count, start, ms)) {
+        i = next_part(p, i);
+        if (i == p->count) {
+            i = 0;              /* those above the rows shown */
+            continue;
+        }
+        complete(p, i);
+        if (i >= p->top && i < end) {
+            if (n++ == 0)
+                *first = (u16)(i - p->top);
+            /* From the first to this one, though some were known. */
+            n = (int)(i - p->top - *first) + 1;
+        }
+    }
+    if (p->parts == 0 && p->resort) {
+        dk_pane_sort(p, p->sort);
+        *first = 0;
+        n = (int)p->rows;
+    }
+    return n;
 }
 
 /* Name of the entry highlighted, "" if there is none. */
@@ -399,11 +495,14 @@ int dk_pane_copy(DkPane *p, const DkPane *from)
 {
     const u16 n = (u16)(from->count * sizeof(u16));
 
-    if (from->reading || from->tree || from->ntag ||
+    if (from->reading || from->resort || from->tree || from->ntag ||
         from->hidden != p->hidden || from->sort != p->sort ||
         (from->cap != p->cap && mem_resize(p->ents, from->cap) != GE_OK))
         return 0;
     clear(p);
+    if (from->parts != 0 && os_opendir(&p->od, from->dir) != GE_OK)
+        return 0;
+    p->parts = from->parts;
     p->tree = 0;
     p->cap = from->cap;
     gus_strlcpy(p->dir, from->dir, sizeof p->dir);

@@ -15,7 +15,7 @@
  * part in runs like any character. The number of characters is in the
  * directory (tx_int.h).
  */
-#include "tx_int.h"
+#include "tx_fmt.h"
 #include "guscore.h"
 #include <string.h>
 
@@ -106,7 +106,7 @@ static void copy_out(const View *v, u16 off, u8 *dst, u16 n)
 
     while (off < to) {
         p = piece(v, off, to, &k);
-        memcpy(dst, p, k);
+        tx_copy(dst, p, k);
         dst += k;
         off = (u16)(off + k);
     }
@@ -120,8 +120,8 @@ static u16 mark_after(const View *v, u16 off, u16 to)
 
     while (off < to) {
         p = piece(v, off, to, &k);
-        q = (const u8 *)memchr(p, '\n', k);
-        if (q != NULL)
+        q = tx_scan_byte(p, p + k, '\n');
+        if (q != p + k)
             return (u16)(off + (u16)(q - p));
         off = (u16)(off + k);
     }

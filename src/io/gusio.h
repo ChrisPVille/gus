@@ -50,7 +50,9 @@ i16 io_get_line(IoRd *r, char *dst, u16 size, int *more);
 u32 io_rd_tell(const IoRd *r);
 int io_rd_err(const IoRd *r);
 /* Starts (on != 0) a checksum (GusSum) of the bytes delivered from now on, or
- * ends it: then r->sum is valid. It is computed a buffer at a time. */
+ * ends it: then r->sum is valid. It is computed a buffer at a time. A reader
+ * that looks at the buffer itself (tx_gw_load) may add bytes beforehand and
+ * move sum_from: then the sum is that of the file only once all is read. */
 void io_rd_sum(IoRd *r, int on);
 
 typedef struct IoWr {

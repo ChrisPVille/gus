@@ -30,12 +30,22 @@ static const char *names(void)
     return buf;
 }
 
+/* Sizes and times of all entries. */
+static void details(void)
+{
+    u16 first;
+
+    while (p.parts != 0)
+        (void)dk_pane_details(&p, 1000, &first);
+}
+
 /* The calls that begin to read, and the rest of the reading. */
 static int list(const char *dir, const char *want)
 {
     int r = dk_pane_list(&p, dir, want);
 
     dk_pane_finish(&p);
+    details();
     return r;
 }
 
@@ -117,6 +127,85 @@ static void test_list(void)
     CHECK_EQ(p.count, 7);
     dk_pane_sort(&p, DK_BY_NAME);
     CHECK_STR(names(), all);
+}
+
+/* Names first, then sizes and times: of the rows shown before others. */
+static void test_details(void)
+{
+    static const char sized[] =
+        ".. letters plans gamma.c alpha.txt beta.toy zeta ";
+    DkEnt e;
+    u16 first, i;
+
+    CHECK_EQ(dk_pane_list(&p, td_abs("work"), NULL), GE_OK);
+    dk_pane_finish(&p);
+    CHECK_EQ(p.count, 7);
+    if (p.parts == 0) {
+        printf("  this system tells all at once\n");
+        dk_pane_sort(&p, DK_BY_SIZE);
+        CHECK(!p.resort);
+        CHECK_STR(names(), sized);
+        dk_pane_sort(&p, DK_BY_NAME);
+        return;
+    }
+    CHECK_EQ(p.parts, 6);
+    p.rows = 2;
+    dk_pane_go(&p, 4);
+    CHECK_EQ(p.top, 3);
+    while (p.parts > 4)
+        CHECK(dk_pane_details(&p, 1, &first) >= 0);
+    dk_pane_get(&p, 3, &e);
+    CHECK(!(e.flags & DKF_PART) && e.size == 10 && e.mtime > 0);
+    dk_pane_get(&p, 4, &e);
+    CHECK(!(e.flags & DKF_PART));
+    if (p.parts == 4) {         /* a slow machine */
+        dk_pane_get(&p, 5, &e);
+        CHECK(e.flags & DKF_PART);
+    }
+    details();
+    for (i = 0; i < p.count; i++) {
+        dk_pane_get(&p, i, &e);
+        CHECK(!(e.flags & DKF_PART));
+        CHECK((e.mtime > 0) == (i > 0));
+    }
+    /* All the rows shown at once are reported. */
+    CHECK_EQ(dk_pane_refresh(&p, NULL), GE_OK);
+    dk_pane_finish(&p);
+    CHECK_EQ(p.parts, 6);
+    CHECK_EQ(dk_pane_details(&p, 10000, &first), 2);
+    CHECK_EQ(first, 0);
+    CHECK_EQ(p.parts, 0);
+    p.rows = 5;
+    /* The order by size waits for them. */
+    CHECK_EQ(dk_pane_list(&p, td_abs("work"), "beta.toy"), GE_OK);
+    dk_pane_finish(&p);
+    dk_pane_sort(&p, DK_BY_SIZE);
+    CHECK(p.resort);
+    CHECK_STR(name(4), "beta.toy");
+    details();
+    CHECK(!p.resort);
+    CHECK_STR(names(), sized);
+    CHECK_STR(name(p.cur), "beta.toy");
+    /* In this order a directory is read with everything. */
+    CHECK_EQ(dk_pane_refresh(&p, NULL), GE_OK);
+    dk_pane_finish(&p);
+    CHECK_EQ(p.parts, 0);
+    CHECK_STR(names(), sized);
+    /* A change of mind. */
+    dk_pane_sort(&p, DK_BY_NAME);
+    CHECK_EQ(dk_pane_refresh(&p, NULL), GE_OK);
+    dk_pane_finish(&p);
+    dk_pane_sort(&p, DK_BY_DATE);
+    CHECK(p.resort);
+    dk_pane_sort(&p, DK_BY_NAME);
+    CHECK(!p.resort);
+    /* A file that goes meanwhile. */
+    td_write("work/gone", "x");
+    CHECK_EQ(dk_pane_refresh(&p, NULL), GE_OK);
+    dk_pane_finish(&p);
+    os_remove("work/gone");
+    details();
+    CHECK_EQ(p.count, 8);
 }
 
 /* A second pane on the same directory. */
@@ -284,6 +373,7 @@ int main(int argc, char **argv)
     p.rows = 5;
     GT_RUN(test_paths);
     GT_RUN(test_list);
+    GT_RUN(test_details);
     GT_RUN(test_copy);
     GT_RUN(test_tags_find);
     GT_RUN(test_refresh);

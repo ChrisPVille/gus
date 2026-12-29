@@ -32,4 +32,4 @@ tui_win: tui_win_vscroll tui_bar_thumb tui_win_send damage_thumb \
 os_dos: crit_error map_dos seek_raw os_seek os_read os_write os_sync os_close \
 	os_vid_put os_vid_cursor bios_video os_kbd_read os_kbd_shift \
 	os_mouse_get idle tick_count os_ticks os_time os_tz_offset \
-	os_names_83 os_seg_touch
+	os_names_83 os_seg_touch os_prog_touch

@@ -154,11 +154,21 @@ static int make(const char *path, u32 size)
 
 /* ---- what is measured ---- */
 
+/* The file is on the disk before anything is measured (else the system goes
+ * on writing it meanwhile) and in the system's cache, and the screen shows
+ * something, as it always does when a document is opened. */
 static void open_doc(const char *path)
 {
     Doc *d;
+    OsFile f = os_open(path, OS_RDWR);
     int rc;
 
+    if (f >= 0) {
+        os_sync(f);
+        os_close(f);
+    }
+    os_sleep(3000);
+    tui_update();
     start();
     rc = doc_open(&d, &ed_doctype_write, path, 0, NULL);
     stop("doc_open alone", 1);
