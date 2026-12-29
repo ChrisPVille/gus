@@ -1,0 +1,75 @@
+/* gusmem.h -- ICD-2, the memory layer.
+ *
+ * All working memory of a session is taken at start-up (design rule 5) as
+ * segments of at most 32 KB from os_seg_alloc(), and handed out as blocks
+ * reached by handle (design rule 4). A block is addressed only between
+ * mem_lock() and mem_unlock(); between those the layer is free to move it
+ * (compaction) or, in a later DOS back end, page it out to EMS, XMS or a
+ * swap file. The plain back end used on the CMMC-68 and in conventional DOS
+ * memory never moves a block except inside mem_compact() and mem_resize().
+ *
+ * Rules for callers:
+ *  - at most MEM_MAX_LOCKS blocks are locked at any moment, and locks do
+ *    not nest on one handle;
+ *  - no pointer into a block survives its mem_unlock();
+ *  - GE_NOMEM / handle 0 must be handled: the operation is refused and the
+ *    document stays intact.
+ */
+#ifndef GUSMEM_H
+#define GUSMEM_H
+
+#include "gus.h"
+
+typedef u16 MemH;               /* 0 is never a valid handle */
+
+#define MEM_BLOCK_MAX 32752U    /* largest block */
+#define MEM_MAX_LOCKS 4
+
+/* Takes up to `bytes` of working memory from the OS layer, in segments, and
+ * touches it. max_handles is rounded up to a multiple of 256 (0 = default
+ * 2048). Returns GE_OK if at least min_bytes were obtained, else GE_NOMEM.
+ * Calling it again after mem_shutdown() is allowed (tests do). */
+int mem_init(u32 bytes, u32 min_bytes, u16 max_handles);
+void mem_shutdown(void);
+
+/* Allocates a block of 1..MEM_BLOCK_MAX bytes. Contents are undefined.
+ * Returns 0 when memory or handles are exhausted. */
+MemH mem_alloc(u16 size);
+/* Same, zero-filled. */
+MemH mem_calloc(u16 size);
+void mem_free(MemH h);          /* h == 0 is ignored */
+u16 mem_size(MemH h);
+/* Changes the size keeping the first min(old, new) bytes. The block must be
+ * unlocked and may move. On GE_NOMEM the block is unchanged. */
+int mem_resize(MemH h, u16 size);
+
+/* Address of the block, valid until mem_unlock(h). */
+void *mem_lock(MemH h);
+void mem_unlock(MemH h);
+
+/* Small fixed objects (window structures, list nodes) come from the same
+ * budget but are never moved: a pointer allocator on top of the segments.
+ * mem_palloc returns NULL when out of memory; size <= MEM_BLOCK_MAX. */
+void *mem_palloc(u16 size);
+void *mem_pcalloc(u16 size);
+void mem_pfree(void *p);        /* NULL is ignored */
+
+/* Accounting, in bytes, for resource cards and for refusing documents. */
+u32 mem_total(void);            /* obtained at mem_init */
+u32 mem_used(void);             /* in blocks and pointer allocations now */
+u32 mem_peak(void);             /* high-water mark of mem_used */
+void mem_peak_reset(void);
+u32 mem_avail(void);            /* free bytes in total (may be fragmented) */
+u16 mem_largest(void);          /* largest block that can be allocated now */
+u16 mem_locks(void);            /* blocks locked right now (for asserts) */
+
+/* Moves unlocked handle blocks together to merge free space. Only handle
+ * blocks move; pointer allocations stay. Called by the layer itself when an
+ * allocation would otherwise fail, and by idle-time code. */
+void mem_compact(void);
+
+/* Checks the allocator's internal consistency (tests, debug builds).
+ * Returns GE_OK or GE_INTERNAL. */
+int mem_check(void);
+
+#endif

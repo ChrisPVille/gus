@@ -1,0 +1,836 @@
+/* os_unix.c -- gusos for NetBSD (CMMC-68) and Linux (build host).
+ * POSIX only. See gusos.h for the contract. */
+#include "gusos.h"
+#include "guscore.h"
+
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <termios.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MAX_FDS 64
+#define MEM_BUDGET_KB 2560UL        /* session heap budget, 2.5 MB */
+#define MEM_BUDGET_MAX_KB 0x3FFFFFUL
+
+/* What each low descriptor was opened as, for os_shutdown(). Higher
+ * descriptors work, but only the end of the process closes them. */
+enum { FD_NONE, FD_FILE };
+static u8 fd_use[MAX_FDS];
+
+/* One printer stream at a time is normal; a few are allowed. */
+#define MAX_SPOOL 4
+static struct { int fd; pid_t pid; } spool[MAX_SPOOL];
+
+static int tty_in = -1, tty_out = -1, tty_own = -1;
+static struct termios tty_saved;
+static volatile sig_atomic_t tty_winch;
+static struct sigaction old_winch, old_hup;
+
+/* ---- helpers ---- */
+
+static int map_errno(int e)
+{
+    switch (e) {
+    case ENOENT:
+    case ENOTDIR:
+        return GE_NOTFOUND;
+    case EEXIST:
+    case ENOTEMPTY:
+        return GE_EXISTS;
+    case EACCES:
+    case EPERM:
+    case EROFS:
+    case EISDIR:
+        return GE_PERM;
+    case ENOMEM:
+    case EAGAIN:
+        return GE_NOMEM;
+    case ENAMETOOLONG:
+    case EFBIG:
+    case EOVERFLOW:
+        return GE_TOOBIG;
+    case EINVAL:
+        return GE_RANGE;
+    default:
+        return GE_IO;
+    }
+}
+
+static int copy_out(char *buf, u16 size, const char *s)
+{
+    return gus_strlcpy(buf, s, size) < size ? GE_OK : GE_TOOBIG;
+}
+
+static int env_int(const char *name)
+{
+    const char *s = getenv(name);
+    i32 v;
+
+    return s != NULL && gus_atoi(s, &v) > 0 && v > 0 && v < 1000 ? (int)v : 0;
+}
+
+/* ---- start-up ---- */
+
+int os_init(int argc, char **argv)
+{
+    int i;
+
+    (void)argc;
+    (void)argv;
+    for (i = 0; i < MAX_SPOOL; i++)
+        spool[i].fd = -1;
+    /* A dead spooler must show as a write error, not end the session. */
+    signal(SIGPIPE, SIG_IGN);
+    return GE_OK;
+}
+
+void os_shutdown(void)
+{
+    int i;
+
+    os_tty_close();
+    for (i = 0; i < MAX_FDS; i++) {
+        if (fd_use[i] == FD_FILE)
+            close(i);
+        fd_use[i] = FD_NONE;
+    }
+}
+
+void os_exit(int status)
+{
+    os_shutdown();
+    exit(status);
+}
+
+const char *os_getenv(const char *name)
+{
+    return getenv(name);
+}
+
+/* ---- files ---- */
+
+OsFile os_open(const char *path, int mode)
+{
+    struct stat sb;
+    int flags, fd;
+
+    if ((mode & OS_RDWR) == OS_RDWR)
+        flags = O_RDWR;
+    else if (mode & OS_WR)
+        flags = O_WRONLY;
+    else if (mode & OS_RD)
+        flags = O_RDONLY;
+    else
+        return GE_RANGE;
+    if (mode & OS_CREATE)
+        flags |= O_CREAT;
+    if (mode & OS_TRUNC)
+        flags |= O_TRUNC;
+    if (mode & OS_APPEND)
+        flags |= O_APPEND;
+    if ((mode & OS_EXCL) && (mode & OS_CREATE))
+        flags |= O_EXCL;
+    do
+        fd = open(path, flags | O_CLOEXEC | O_NOCTTY, 0664);
+    while (fd < 0 && errno == EINTR);
+    if (fd < 0)
+        return map_errno(errno);
+    if (fstat(fd, &sb) == 0 && S_ISDIR(sb.st_mode)) {
+        close(fd);
+        return GE_PERM;
+    }
+    if (fd < MAX_FDS)
+        fd_use[fd] = FD_FILE;
+    return fd;
+}
+
+i16 os_read(OsFile f, void *buf, u16 n)
+{
+    ssize_t r;
+
+    if (n > 32767)
+        return GE_RANGE;
+    do
+        r = read(f, buf, n);
+    while (r < 0 && errno == EINTR);
+    return r < 0 ? (i16)map_errno(errno) : (i16)r;
+}
+
+i16 os_write(OsFile f, const void *buf, u16 n)
+{
+    const u8 *p = (const u8 *)buf;
+    u16 left = n;
+    ssize_t r;
+
+    if (n > 32767)
+        return GE_RANGE;
+    while (left > 0) {
+        r = write(f, p, left);
+        if (r < 0 && errno == EINTR)
+            continue;
+        if (r <= 0)
+            return GE_IO;
+        p += r;
+        left = (u16)(left - r);
+    }
+    return (i16)n;
+}
+
+i32 os_seek(OsFile f, i32 off, int whence)
+{
+    off_t r;
+
+    r = lseek(f, off, whence == OS_SEEK_SET ? SEEK_SET
+                      : whence == OS_SEEK_CUR ? SEEK_CUR : SEEK_END);
+    if (r < 0)
+        return map_errno(errno);
+    return r > 0x7FFFFFFF ? GE_RANGE : (i32)r;
+}
+
+int os_sync(OsFile f)
+{
+    /* EINVAL: a pipe or a device, which has nothing to sync. */
+    return fsync(f) == 0 || errno == EINVAL ? GE_OK : map_errno(errno);
+}
+
+int os_close(OsFile f)
+{
+    if (f >= 0 && f < MAX_FDS)
+        fd_use[f] = FD_NONE;
+    /* After EINTR the descriptor is gone on Linux and NetBSD alike. */
+    return close(f) == 0 || errno == EINTR ? GE_OK : map_errno(errno);
+}
+
+int os_stat(const char *path, OsStat *st)
+{
+    struct stat sb;
+
+    if (stat(path, &sb) != 0)
+        return map_errno(errno);
+    st->size = sb.st_size > (off_t)0xFFFFFFFFL ? 0xFFFFFFFFUL
+                                               : (u32)sb.st_size;
+    st->mtime = (u32)sb.st_mtime;
+    st->is_dir = S_ISDIR(sb.st_mode) != 0;
+    st->read_only = access(path, W_OK) != 0;
+    return GE_OK;
+}
+
+int os_remove(const char *path)
+{
+    return unlink(path) == 0 ? GE_OK : map_errno(errno);
+}
+
+int os_rename(const char *from, const char *to)
+{
+    return rename(from, to) == 0 ? GE_OK : map_errno(errno);
+}
+
+int os_mkdir(const char *path)
+{
+    return mkdir(path, 0777) == 0 ? GE_OK : map_errno(errno);
+}
+
+int os_rmdir(const char *path)
+{
+    return rmdir(path) == 0 ? GE_OK : map_errno(errno);
+}
+
+/* ---- directories ---- */
+
+int os_opendir(OsDir *d, const char *path)
+{
+    d->impl = NULL;
+    if (gus_strlcpy(d->path, path, sizeof d->path) >= sizeof d->path)
+        return GE_TOOBIG;
+    d->impl = opendir(path);
+    return d->impl != NULL ? GE_OK : map_errno(errno);
+}
+
+int os_readdir(OsDir *d, OsDirEnt *e)
+{
+    char path[GUS_PATH_MAX];
+    struct dirent *de;
+    OsStat st;
+
+    if (d->impl == NULL)
+        return GE_EOF;
+    while ((de = readdir((DIR *)d->impl)) != NULL) {
+        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0)
+            continue;
+        if (gus_strlcpy(e->name, de->d_name, OS_NAME_MAX) >= OS_NAME_MAX)
+            continue;
+        /* An entry that cannot be examined (removed meanwhile, dangling
+         * link) could not be opened either: leave it out. */
+        if (os_path_join(path, sizeof path, d->path, e->name) != GE_OK ||
+            os_stat(path, &st) != GE_OK)
+            continue;
+        e->size = st.size;
+        e->mtime = st.mtime;
+        e->is_dir = st.is_dir;
+        return GE_OK;
+    }
+    return GE_EOF;
+}
+
+void os_closedir(OsDir *d)
+{
+    if (d->impl != NULL)
+        closedir((DIR *)d->impl);
+    d->impl = NULL;
+}
+
+/* ---- paths ---- */
+
+int os_getcwd(char *buf, u16 size)
+{
+    if (getcwd(buf, size) != NULL)
+        return GE_OK;
+    return errno == ERANGE ? GE_TOOBIG : map_errno(errno);
+}
+
+int os_chdir(const char *path)
+{
+    return chdir(path) == 0 ? GE_OK : map_errno(errno);
+}
+
+int os_path_abs(char *buf, u16 size, const char *path)
+{
+    int rc;
+
+    if (*path == '/')
+        return copy_out(buf, size, path);
+    rc = os_getcwd(buf, size);
+    /* Leading "./" goes; ".." stays, as it may cross a symbolic link. */
+    while (path[0] == '.' && (path[1] == '/' || path[1] == '\0')) {
+        path++;
+        while (*path == '/')
+            path++;
+    }
+    if (rc != GE_OK || *path == '\0')
+        return rc;
+    if (buf[strlen(buf) - 1] != '/' && gus_strlcat(buf, "/", size) >= size)
+        return GE_TOOBIG;
+    return gus_strlcat(buf, path, size) < size ? GE_OK : GE_TOOBIG;
+}
+
+int os_dir_home(char *buf, u16 size)
+{
+    const char *home = getenv("HOME");
+
+    return copy_out(buf, size, home != NULL && *home ? home : "/");
+}
+
+static int home_subdir(char *buf, u16 size, const char *name)
+{
+    char home[GUS_PATH_MAX];
+    int rc = os_dir_home(home, sizeof home);
+
+    if (rc == GE_OK)
+        rc = os_path_join(buf, size, home, name);
+    if (rc == GE_OK) {
+        rc = os_mkdir(buf);
+        if (rc == GE_EXISTS)
+            rc = GE_OK;
+    }
+    return rc;
+}
+
+int os_dir_config(char *buf, u16 size)
+{
+    return home_subdir(buf, size, ".gus");
+}
+
+int os_dir_data(char *buf, u16 size)
+{
+    return home_subdir(buf, size, "gus");
+}
+
+int os_dir_lib(char *buf, u16 size)
+{
+    const char *lib = getenv("GUSLIB");
+
+    return copy_out(buf, size, lib != NULL && *lib ? lib : "/usr/share/gus");
+}
+
+int os_tmp_name(char *buf, u16 size)
+{
+    static u16 seq;
+    char name[32];
+    struct stat sb;
+    const char *dir = getenv("TMPDIR");
+    int rc;
+
+    if (dir == NULL || *dir == '\0')
+        dir = "/tmp";
+    do {
+        gus_fmt(name, sizeof name, "gus%lu.%u", (unsigned long)getpid(),
+                (unsigned)seq++);
+        rc = os_path_join(buf, size, dir, name);
+    } while (rc == GE_OK && lstat(buf, &sb) == 0);
+    return rc;
+}
+
+int os_path_sidecar(char *buf, u16 size, const char *doc, int kind)
+{
+    const char *base = os_path_base(doc);
+    u16 dirlen = (u16)(base - doc);
+    u16 n;
+
+    if (kind != 'j' && kind != 'l')
+        return GE_RANGE;
+    if (dirlen >= size)
+        return GE_TOOBIG;
+    memcpy(buf, doc, dirlen);
+    n = gus_fmt(buf + dirlen, (u16)(size - dirlen), ".%s.%s", base,
+                kind == 'j' ? "gj" : "lk");
+    return n < size - dirlen ? GE_OK : GE_TOOBIG;
+}
+
+int os_names_83(void)
+{
+    return 0;
+}
+
+/* ---- time ---- */
+
+u32 os_ticks(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (u32)ts.tv_sec * 1000U + (u32)(ts.tv_nsec / 1000000L);
+}
+
+u32 os_time(void)
+{
+    return (u32)time(NULL);
+}
+
+i32 os_tz_offset(u32 t)
+{
+    time_t tt = (time_t)t;
+    struct tm *tm = localtime(&tt);
+
+    return tm != NULL ? (i32)tm->tm_gmtoff : 0;
+}
+
+void os_sleep(u16 ms)
+{
+    struct timespec ts;
+
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&ts, NULL);
+}
+
+/* ---- identity and processes ---- */
+
+int os_user_name(char *buf, u16 size)
+{
+    /* Not getpwuid(): in a static program it drags in the whole name
+     * service switch. */
+    const char *s = getlogin();
+    char num[16];
+
+    if (s == NULL || *s == '\0')
+        s = getenv("LOGNAME");
+    if (s == NULL || *s == '\0')
+        s = getenv("USER");
+    if (s == NULL || *s == '\0') {
+        gus_fmt(num, sizeof num, "uid%lu", (unsigned long)getuid());
+        s = num;
+    }
+    return copy_out(buf, size, s);
+}
+
+int os_host_name(char *buf, u16 size)
+{
+    char name[256];
+
+    if (gethostname(name, sizeof name) != 0)
+        return map_errno(errno);
+    name[sizeof name - 1] = '\0';
+    return copy_out(buf, size, name);
+}
+
+u32 os_pid(void)
+{
+    return (u32)getpid();
+}
+
+int os_pid_alive(u32 pid)
+{
+    if (pid == 0 || pid > 0x7FFFFFFFU)
+        return 0;
+    if (kill((pid_t)pid, 0) == 0 || errno == EPERM)
+        return 1;
+    return errno == ESRCH ? 0 : GE_IO;
+}
+
+/* Starts a shell command with descriptors in and out (-1 = inherit) as its
+ * standard input and output; mute sends standard error to out as well.
+ * vfork, because copying the page tables of a 3 MB session is slow on a
+ * 68010; the child only makes system calls before exec. arg is $1. */
+static pid_t start_shell(const char *cmd, const char *arg, int in, int out,
+                         int mute)
+{
+    pid_t pid = vfork();
+
+    if (pid == 0) {
+        signal(SIGPIPE, SIG_DFL);
+        signal(SIGHUP, SIG_DFL);
+        if (in >= 0)
+            dup2(in, 0);
+        if (out >= 0)
+            dup2(out, 1);
+        if (out >= 0 && mute)
+            dup2(out, 2);
+        execl("/bin/sh", "sh", "-c", cmd, "sh", arg, (char *)NULL);
+        _exit(127);
+    }
+    return pid;
+}
+
+static int wait_status(pid_t pid)
+{
+    int st;
+
+    while (waitpid(pid, &st, 0) < 0)
+        if (errno != EINTR)
+            return GE_IO;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+}
+
+int os_run(const char *cmdline, const char *in_path, const char *out_path)
+{
+    int in = -1, out = -1, rc;
+    pid_t pid;
+
+    if (in_path != NULL) {
+        in = os_open(in_path, OS_RD);
+        if (in < 0)
+            return in;
+    }
+    if (out_path != NULL) {
+        out = os_open(out_path, OS_WR | OS_CREATE | OS_TRUNC);
+        if (out < 0) {
+            if (in >= 0)
+                os_close(in);
+            return out;
+        }
+    }
+    pid = start_shell(cmdline, NULL, in, out, 0);
+    rc = pid < 0 ? map_errno(errno) : wait_status(pid);
+    if (in >= 0)
+        os_close(in);
+    if (out >= 0)
+        os_close(out);
+    return rc;
+}
+
+OsFile os_spool_open(const char *name)
+{
+    const char *cmd = getenv("GUSLPR");
+    int fds[2], i, null, err;
+    pid_t pid;
+
+    for (i = 0; i < MAX_SPOOL && spool[i].fd >= 0; i++)
+        ;
+    if (i == MAX_SPOOL)
+        return GE_BUSY;
+    /* The queue name reaches the shell as $1, so it needs no quoting; a
+     * $GUSLPR command may use it too. */
+    if (cmd == NULL || *cmd == '\0')
+        cmd = name != NULL ? "exec lpr -P \"$1\"" : "exec lpr";
+    if (pipe(fds) != 0)
+        return map_errno(errno);
+    fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+    fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+    /* Messages of the spooler must not land on a full-screen display. */
+    null = tty_in >= 0 ? open("/dev/null", O_WRONLY | O_CLOEXEC) : -1;
+    pid = start_shell(cmd, name, fds[0], null, 1);
+    err = errno;
+    if (null >= 0)
+        close(null);
+    close(fds[0]);
+    if (pid < 0) {
+        close(fds[1]);
+        return map_errno(err);
+    }
+    spool[i].fd = fds[1];
+    spool[i].pid = pid;
+    return fds[1];
+}
+
+int os_spool_close(OsFile f)
+{
+    int i, rc;
+
+    if (f < 0)
+        return GE_RANGE;
+    for (i = 0; i < MAX_SPOOL; i++) {
+        if (spool[i].fd == f) {
+            close(f);
+            spool[i].fd = -1;
+            rc = wait_status(spool[i].pid);
+            return rc > 0 ? GE_IO : rc;
+        }
+    }
+    return GE_RANGE;
+}
+
+/* ---- memory ---- */
+
+void *os_seg_alloc(u16 size)
+{
+    void *p;
+
+    if (size == 0 || size > GUS_BLOCK_MAX)
+        return NULL;
+    p = malloc(size);
+    if (p != NULL)
+        memset(p, 0, size);     /* touch every page */
+    return p;
+}
+
+void os_seg_free(void *seg)
+{
+    free(seg);
+}
+
+u32 os_mem_budget(void)
+{
+    const char *s = getenv("GUSMEM");
+    i32 kb;
+
+    if (s == NULL || gus_atoi(s, &kb) == 0 || kb <= 0)
+        kb = (i32)MEM_BUDGET_KB;
+    return (u32)GUS_MIN((u32)kb, MEM_BUDGET_MAX_KB) * 1024U;
+}
+
+/* ---- serial terminal ---- */
+
+static void on_winch(int sig)
+{
+    (void)sig;
+    tty_winch = 1;
+}
+
+int os_tty_open(void)
+{
+    struct termios t;
+    struct sigaction sa;
+
+    if (tty_in >= 0)
+        return GE_BUSY;
+    if (isatty(0) && isatty(1)) {
+        tty_in = 0;
+        tty_out = 1;
+    } else {
+        tty_own = open("/dev/tty", O_RDWR | O_CLOEXEC);
+        if (tty_own < 0)
+            return map_errno(errno);
+        tty_in = tty_out = tty_own;
+    }
+    if (tcgetattr(tty_in, &tty_saved) != 0)
+        goto fail;
+    t = tty_saved;
+    t.c_iflag &= ~(tcflag_t)(IGNBRK | BRKINT | PARMRK | INPCK | ISTRIP |
+                             INLCR | IGNCR | ICRNL | IXOFF | IXANY);
+    t.c_iflag |= IXON;
+    t.c_oflag &= ~(tcflag_t)OPOST;
+    t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
+    t.c_cflag &= ~(tcflag_t)(CSIZE | PARENB);
+    t.c_cflag |= CS8 | CREAD;
+    t.c_cc[VMIN] = 1;
+    t.c_cc[VTIME] = 0;
+    if (tcsetattr(tty_in, TCSADRAIN, &t) != 0)
+        goto fail;
+
+    tty_winch = 0;
+    memset(&sa, 0, sizeof sa);
+    sigemptyset(&sa.sa_mask);
+    sa.sa_handler = on_winch;           /* no SA_RESTART: wakes poll() */
+    sigaction(SIGWINCH, &sa, &old_winch);
+    sa.sa_handler = SIG_IGN;            /* reported by os_tty_read() */
+    sigaction(SIGHUP, &sa, &old_hup);
+    return GE_OK;
+
+fail:
+    if (tty_own >= 0)
+        close(tty_own);
+    tty_in = tty_out = tty_own = -1;
+    return GE_IO;
+}
+
+void os_tty_close(void)
+{
+    if (tty_in < 0)
+        return;
+    tcsetattr(tty_in, TCSADRAIN, &tty_saved);
+    sigaction(SIGWINCH, &old_winch, NULL);
+    sigaction(SIGHUP, &old_hup, NULL);
+    if (tty_own >= 0)
+        close(tty_own);
+    tty_in = tty_out = tty_own = -1;
+}
+
+void os_tty_size(int *cols, int *rows)
+{
+    struct winsize ws;
+
+    memset(&ws, 0, sizeof ws);
+    if (ioctl(tty_out >= 0 ? tty_out : 1, TIOCGWINSZ, &ws) != 0)
+        ws.ws_col = ws.ws_row = 0;
+    *cols = ws.ws_col ? ws.ws_col : env_int("COLUMNS");
+    *rows = ws.ws_row ? ws.ws_row : env_int("LINES");
+    if (*cols == 0)
+        *cols = 80;
+    if (*rows == 0)
+        *rows = 24;
+}
+
+u32 os_tty_baud(void)
+{
+    static const struct { speed_t code; u32 bps; } speeds[] = {
+        { B300, 300 }, { B600, 600 }, { B1200, 1200 }, { B2400, 2400 },
+        { B4800, 4800 }, { B9600, 9600 }, { B19200, 19200 },
+        { B38400, 38400 }, { B57600, 57600 }, { B115200, 115200 },
+        { B230400, 230400 }
+    };
+    const char *name;
+    speed_t sp;
+    size_t i;
+
+    if (tty_in < 0)
+        return 0;
+    /* A pseudo-terminal reports a speed that means nothing. */
+    name = ttyname(tty_in);
+    if (name != NULL && (strncmp(name, "/dev/pts/", 9) == 0 ||
+                         strncmp(name, "/dev/ttyp", 9) == 0))
+        return 0;
+    sp = cfgetospeed(&tty_saved);
+    for (i = 0; i < sizeof speeds / sizeof speeds[0]; i++)
+        if (speeds[i].code == sp)
+            return speeds[i].bps;
+    return 0;
+}
+
+const char *os_tty_type(void)
+{
+    const char *s = getenv("TERM");
+
+    return s != NULL && *s ? s : "vt100";
+}
+
+i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms)
+{
+    struct pollfd pf;
+    ssize_t r;
+    int k;
+
+    if (tty_in < 0)
+        return GE_IO;
+    pf.fd = tty_in;
+    pf.events = POLLIN;
+    pf.revents = 0;
+    k = poll(&pf, 1, timeout_ms == 0xFFFF ? -1 : (int)timeout_ms);
+    if (k < 0)
+        /* A signal counts as a timeout, so that a resize is seen at once. */
+        return errno == EINTR ? 0 : GE_IO;
+    if (k == 0)
+        return 0;
+    r = read(tty_in, buf, n > 32767 ? 32767 : n);
+    if (r > 0)
+        return (i16)r;
+    if (r < 0 && (errno == EINTR || errno == EAGAIN))
+        return 0;
+    return GE_EOF;
+}
+
+int os_tty_write(const u8 *buf, u16 n)
+{
+    struct pollfd pf;
+    ssize_t r;
+
+    if (tty_out < 0)
+        return GE_IO;
+    while (n > 0) {
+        r = write(tty_out, buf, n);
+        if (r > 0) {
+            buf += r;
+            n = (u16)(n - r);
+        } else if (r < 0 && errno == EAGAIN) {
+            pf.fd = tty_out;
+            pf.events = POLLOUT;
+            poll(&pf, 1, -1);
+        } else if (r == 0 || errno != EINTR) {
+            return GE_IO;
+        }
+    }
+    return GE_OK;
+}
+
+int os_tty_resized(void)
+{
+    int r = tty_winch;
+
+    if (r)
+        tty_winch = 0;
+    return r;
+}
+
+/* ---- PC console: not on this platform ---- */
+
+int os_vid_open(OsVideo *v)
+{
+    (void)v;
+    return GE_UNSUPPORTED;
+}
+
+void os_vid_close(void)
+{
+}
+
+void os_vid_put(int x, int y, const u8 *src, u16 ncells)
+{
+    (void)x;
+    (void)y;
+    (void)src;
+    (void)ncells;
+}
+
+void os_vid_cursor(int x, int y, int visible)
+{
+    (void)x;
+    (void)y;
+    (void)visible;
+}
+
+u16 os_kbd_read(u16 timeout_ms)
+{
+    (void)timeout_ms;
+    return 0;
+}
+
+u8 os_kbd_shift(void)
+{
+    return 0;
+}
+
+int os_mouse_get(int *x, int *y, int *buttons)
+{
+    *x = *y = *buttons = 0;
+    return 0;
+}

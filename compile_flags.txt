@@ -1,0 +1,17 @@
+-Isrc/include
+-Isrc/core
+-Isrc/os
+-Isrc/mem
+-Isrc/text
+-Isrc/doc
+-Isrc/tui
+-Isrc/print
+-Isrc/form
+-Itests/unit
+-Ibuild/gen
+-std=c89
+-DGUS_UNIX=1
+-Isrc/io
+-Isrc/edit
+-Isrc/desk
+-Isrc/write

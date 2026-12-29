@@ -1,0 +1,352 @@
+/* gustui.h -- ICD-3 part 2 and ICD-4: the TUI kit above the screen engine.
+ * Themes, the event loop, windows, the command registry, key maps, menus,
+ * the status line, dialogs and their controls, standard dialogs.
+ *
+ * The look is that of Microsoft's character-mode applications (Word 5.5,
+ * Works, the DOS Shell): a menu bar on row 0, document windows between,
+ * a status line on the last row, pull-down menus, modal dialogs with
+ * shadows. A VT100 at 38,400 baud is the baseline (see gusscr.h).
+ *
+ * One thread, one event loop (design rule 8). Every action is a named
+ * command (rule 9) reachable from a menu, a key and the command palette
+ * (rule 10). Menus, dialogs, strings and key maps are resources compiled by
+ * tools/grc.py from res/ *.grc into build/gen/gusres.[ch] (TK-11).
+ */
+#ifndef GUSTUI_H
+#define GUSTUI_H
+
+#include "gus.h"
+#include "gusscr.h"
+
+/* ================= themes (TK-12) ================= */
+/* Roles: what a cell is for. A theme maps each role to a ScrAttr. */
+enum {
+    TR_DESKTOP, TR_MENUBAR, TR_MENUBAR_SEL, TR_MENUBAR_HOT,
+    TR_MENU, TR_MENU_SEL, TR_MENU_HOT, TR_MENU_OFF, TR_MENU_FRAME,
+    TR_FRAME, TR_FRAME_ACTIVE, TR_TITLE, TR_TITLE_ACTIVE,
+    TR_TEXT, TR_TEXT_SEL, TR_TEXT_DIM, TR_TEXT_MARK,
+    TR_DIALOG, TR_DIALOG_FRAME, TR_DIALOG_TITLE, TR_LABEL, TR_LABEL_HOT,
+    TR_BUTTON, TR_BUTTON_FOCUS, TR_BUTTON_DEFAULT,
+    TR_FIELD, TR_FIELD_FOCUS, TR_FIELD_SEL,
+    TR_LIST, TR_LIST_SEL, TR_LIST_SEL_BLUR,
+    TR_STATUS, TR_STATUS_KEY, TR_STATUS_MSG,
+    TR_SCROLL, TR_SCROLL_THUMB, TR_SHADOW,
+    TR_HELP, TR_HELP_LINK, TR_HELP_LINK_SEL, TR_HEADING,
+    TR_ERROR, TR_PRESENCE,
+    TR_COUNT
+};
+
+ScrAttr tui_attr(int role);
+/* Attribute for document text of a role with character attributes
+ * (TUI_TA_* flags): bold is bold; italic is underline on monochrome and a
+ * colour on colour screens; and so on, as the theme says. */
+#define TUI_TA_BOLD 0x01
+#define TUI_TA_ITALIC 0x02
+#define TUI_TA_UNDER 0x04
+#define TUI_TA_MONO 0x08
+#define TUI_TA_DIM 0x10
+#define TUI_TA_SEL 0x20         /* inside the selection */
+#define TUI_TA_MARK 0x40        /* spelling or search mark */
+ScrAttr tui_text_attr(int flags);
+/* Built-in themes: "mono" (default on tier 0), "blue" (default with
+ * colour), "dark", "plain" (no shadows, for 19,200 baud). */
+int tui_theme_set(const char *name);
+const char *tui_theme_name(void);
+/* 1 if frames may have shadows (TK-8: off at 19,200 baud and in "plain"). */
+int tui_shadows(void);
+
+/* ================= commands (ICD-4) =================
+ * Commands are listed in res/ *.grc ("command" lines); grc.py numbers them
+ * and generates CMD_* constants in gusres.h. A command has a dotted name
+ * ("file.save"), a title for the palette and help, and takes at most one
+ * string or number argument (for macros and the command line). */
+typedef struct TuiArg {
+    const char *str;            /* NULL if none */
+    i32 num;
+    u8 has_num;
+} TuiArg;
+
+#define TUI_CS_ENABLED 0x01
+#define TUI_CS_CHECKED 0x02
+#define TUI_CS_UNKNOWN 0x80     /* this handler does not know the command */
+
+/* Handlers return GE_OK or an error after handling, or GE_UNSUPPORTED to
+ * pass the command on. */
+typedef int (*TuiCmdFn)(void *ctx, u16 cmd, const TuiArg *arg);
+typedef u8 (*TuiCmdStateFn)(void *ctx, u16 cmd);
+
+/* Registers an application-level handler (a module, Desk). Dispatch order:
+ * the focused window's class, then handlers from the most recently added
+ * to the first, then the kit's built-in commands. At most 16. */
+int tui_cmd_handler(TuiCmdFn fn, TuiCmdStateFn state, void *ctx);
+/* Runs a command now. arg may be NULL. GE_UNSUPPORTED if nobody took it. */
+int tui_cmd(u16 cmd, const TuiArg *arg);
+/* Queues a command to run from the event loop (safe from anywhere). */
+void tui_cmd_post(u16 cmd, i32 num);
+u8 tui_cmd_state(u16 cmd);
+u16 tui_cmd_find(const char *name);         /* 0 if unknown */
+const char *tui_cmd_name(u16 cmd);
+const char *tui_cmd_title(u16 cmd);
+u16 tui_cmd_count(void);
+/* Runs "name" or "name argument" as typed in the palette, a macro or the
+ * command line. A numeric argument sets num, anything else str (quotes
+ * optional). */
+int tui_cmd_line(const char *line);
+
+/* ================= key maps (TK-4, TK-5, TK-6) =================
+ * A key map binds (context, key) to a command. Contexts are small numbers
+ * from the resources (KC_GLOBAL = 0, KC_EDIT, KC_LIST, ...). Look-up tries
+ * the focused window's context and then KC_GLOBAL. Built-in maps: "vt100"
+ * (PF keys, Esc-prefix; default on tier 0 and 1), "cua" (F-keys, Alt;
+ * default on tier 2), and later "wordstar", "lotus". A user map from
+ * <config>/keys.gk is laid over the built-in one. */
+int tui_keymap_set(const char *name);
+u16 tui_key_cmd(int context, u16 key);      /* 0 if unbound */
+/* The first key bound to a command in a context or globally, as text
+ * ("Ctrl+B", "F10", "Esc B", "PF1"), for menus and help. Empty if none. */
+void tui_key_label(u16 cmd, int context, char *buf, u16 size);
+/* Key names as used in .gk files: parse and print. */
+int tui_key_parse(const char *name, u16 *key);
+void tui_key_name(u16 key, char *buf, u16 size);
+
+/* ================= events ================= */
+#define TUI_EV_KEY 1
+#define TUI_EV_MOUSE 2
+#define TUI_EV_FOCUS 3          /* the window became the active one */
+#define TUI_EV_BLUR 4
+#define TUI_EV_RESIZE 5         /* the window's size changed */
+#define TUI_EV_TICK 6           /* about once a second, to every window */
+#define TUI_EV_CHAR 7           /* a key that maps to no command and is a
+                                 * printable character: key holds it */
+
+typedef struct TuiEvent {
+    u8 type;
+    u8 mouse, button;
+    u16 key;
+    i16 x, y;                   /* mouse position in client coordinates */
+} TuiEvent;
+
+/* ================= windows (TK-3) ================= */
+typedef struct TuiWin TuiWin;
+
+typedef struct TuiWinClass {
+    const char *name;
+    u8 key_context;             /* KC_* used for key look-up */
+    u16 menu;                   /* MENU_* resource shown while active, 0 =
+                                 * keep the application's default */
+    /* Draws the client area. Only the part inside the current clip needs
+     * drawing; use the tw_* calls (client coordinates). */
+    void (*paint)(TuiWin *w);
+    /* Returns 1 if the event was consumed. */
+    int (*event)(TuiWin *w, const TuiEvent *ev);
+    int (*command)(TuiWin *w, u16 cmd, const TuiArg *arg);
+    u8 (*cmd_state)(TuiWin *w, u16 cmd);
+    /* Asked before the window closes; return 0 to refuse (the class has
+     * already asked the user about unsaved work). May be NULL. */
+    int (*can_close)(TuiWin *w);
+    void (*destroy)(TuiWin *w);
+    /* Background work: called when no input is waiting. Do at most one
+     * slice (20 ms) and return 1 if there is more to do. May be NULL. */
+    int (*idle)(TuiWin *w);
+} TuiWinClass;
+
+#define TW_FRAME 0x0001         /* border with title */
+#define TW_MOVABLE 0x0002
+#define TW_SIZABLE 0x0004
+#define TW_VSCROLL 0x0008       /* scroll bar in the right border */
+#define TW_HSCROLL 0x0010
+#define TW_ZOOMED 0x0020        /* fills the work area */
+#define TW_DOC (TW_FRAME | TW_MOVABLE | TW_SIZABLE | TW_VSCROLL)
+#define TW_POPUP 0x0040         /* shadow, stays on top, not in window list */
+#define TW_NOCLOSE 0x0080
+
+/* Opens a window (x, y, w, h are the outer rectangle; w = 0 means "place
+ * and size it for me"). The window becomes active. NULL when out of
+ * memory. */
+TuiWin *tui_win_open(const TuiWinClass *cls, const char *title,
+                     int x, int y, int w, int h, u16 flags, void *data);
+/* Asks can_close, then destroys. Returns 0 if the class refused. */
+int tui_win_close(TuiWin *w);
+void *tui_win_data(const TuiWin *w);
+const TuiWinClass *tui_win_class(const TuiWin *w);
+void tui_win_set_title(TuiWin *w, const char *title);
+const char *tui_win_title(const TuiWin *w);
+/* Client size in cells. */
+int tui_win_width(const TuiWin *w);
+int tui_win_height(const TuiWin *w);
+/* Marks client cells as needing paint (h = 0: to the bottom; all zero: the
+ * whole client area). Painting happens before the loop waits for input. */
+void tui_win_invalidate(TuiWin *w, int x, int y, int cw, int ch);
+/* Scrolls client rows y0..y1-1 up by n (n < 0 down) and invalidates the
+ * rows exposed; uses the terminal's scroll region when the window is
+ * unobscured and as wide as the screen, otherwise just repaints. */
+void tui_win_scroll(TuiWin *w, int y0, int y1, int n);
+/* Scroll bar state: position and range (max 0 hides the thumb). */
+void tui_win_vscroll(TuiWin *w, u32 pos, u32 max);
+void tui_win_hscroll(TuiWin *w, u32 pos, u32 max);
+/* Cursor in client coordinates while this window is active (shape 0 hides
+ * it). */
+void tui_win_cursor(TuiWin *w, int x, int y, int shape);
+void tui_win_activate(TuiWin *w);
+TuiWin *tui_win_active(void);
+/* Windows in z-order from the top; for the window list (DK-6). */
+TuiWin *tui_win_first(void);
+TuiWin *tui_win_next(const TuiWin *w);
+int tui_win_count(void);
+/* The area between menu bar and status line. */
+void tui_work_area(ScrRect *r);
+
+/* Client-coordinate drawing, clipped to the window's visible part. Valid
+ * inside paint(). */
+void tw_put(TuiWin *w, int x, int y, u8 ch, ScrAttr a);
+int tw_puts(TuiWin *w, int x, int y, const char *s, ScrAttr a);
+void tw_putn(TuiWin *w, int x, int y, const u8 *s, int n, ScrAttr a);
+void tw_fill(TuiWin *w, int x, int y, int cw, int ch, u8 c, ScrAttr a);
+void tw_recolor(TuiWin *w, int x, int y, int cw, int ch, ScrAttr a);
+/* The client rows that need painting now: y0 inclusive, y1 exclusive. */
+void tw_dirty_rows(TuiWin *w, int *y0, int *y1);
+
+/* ================= the application loop ================= */
+/* Starts the kit on a driver (NULL = choose: scr_drv_pc on DOS,
+ * scr_drv_tty elsewhere), loads theme and key map defaults. */
+int tui_init(const ScrDriver *drv);
+void tui_shutdown(void);
+/* Default menu bar (MENU_* resource) when the active window names none. */
+void tui_set_menu(u16 menu);
+/* Runs until tui_quit(). Returns the value given to tui_quit. */
+int tui_run(void);
+void tui_quit(int code);
+/* Processes at most one event (waiting up to timeout_ms) and repaints.
+ * Returns 1 if an event was handled, 0 on timeout. For tests and for
+ * long foreground jobs that poll for Cancel. */
+int tui_step(u16 timeout_ms);
+/* Paints what is invalid and flushes the screen now. */
+void tui_update(void);
+/* Application-wide idle work, called like a window's idle(). At most 8. */
+int tui_idle_add(int (*fn)(void *ctx), void *ctx);
+
+/* ================= status line and messages ================= */
+/* Left part: hints for the context, "~F1~ Help  ~F10~ Menu" style: text
+ * between tildes is drawn in TR_STATUS_KEY. */
+void tui_status_hint(const char *text);
+/* Right part: short indicators, e.g. "Pg 3 Ln 12 Col 40  OVR". */
+void tui_status_info(const char *text);
+/* A message that replaces the hint for a few seconds or until a key. */
+void tui_status_msg(const char *text);
+/* gus_fmt-style version. */
+void tui_status_msgf(const char *fmt, ...);
+
+/* ================= resources (TK-11) ================= */
+/* Text of a STR_* resource. */
+const char *tui_str(u16 id);
+
+/* ================= menus ================= */
+/* Opens the menu bar for keyboard use (the "app.menu" command), or the
+ * pull-down whose hot letter is given (Alt+letter). The menu runs modally
+ * and executes the chosen command. */
+void tui_menu_bar(int hot_letter);
+/* A context menu (MENU_* resource whose first popup is used) at a screen
+ * position; returns the command chosen (already executed) or 0. */
+u16 tui_menu_popup(u16 menu, int x, int y);
+
+/* ================= dialogs (TK-2) =================
+ * A dialog is a DLG_* resource: a size, a title and controls, each with an
+ * id (ID_* constants from the resource file; IDOK = 1, IDCANCEL = 2, IDYES,
+ * IDNO, IDHELP are predefined). Controls: label, edit, check, radio, list,
+ * combo, button, group (frame), text (multi-line static), progress.
+ * Tab / Shift+Tab (or arrow keys) move the focus, Alt+hot letter (Esc then
+ * letter) jumps to a control, Enter presses the default button, Esc
+ * cancels. */
+typedef struct TuiDlg TuiDlg;
+
+#define TUI_DM_INIT 1           /* before first paint: fill the controls */
+#define TUI_DM_CHANGE 2         /* control `id` changed (edit text, check,
+                                 * radio, list selection) */
+#define TUI_DM_BUTTON 3         /* button `id` pressed; return 1 to keep the
+                                 * dialog open (e.g. validation failed), 0 to
+                                 * let it close with that id (buttons other
+                                 * than OK/Cancel/Yes/No never close by
+                                 * themselves: call tui_dlg_end) */
+#define TUI_DM_ACTIVATE 4       /* Enter or double click on list `id` */
+#define TUI_DM_TICK 5
+typedef int (*TuiDlgProc)(TuiDlg *d, int msg, int id, void *ctx);
+
+/* Creates a dialog from a resource. NULL when out of memory. */
+TuiDlg *tui_dlg_create(u16 res, TuiDlgProc proc, void *ctx);
+/* Runs it modally; returns the id that ended it. The dialog stays valid
+ * (to read its controls) until tui_dlg_free. */
+int tui_dlg_run(TuiDlg *d);
+void tui_dlg_end(TuiDlg *d, int id);
+void tui_dlg_free(TuiDlg *d);
+
+void tui_dlg_set_text(TuiDlg *d, int id, const char *s);
+void tui_dlg_get_text(TuiDlg *d, int id, char *buf, u16 size);
+void tui_dlg_set_num(TuiDlg *d, int id, i32 v);
+int tui_dlg_get_num(TuiDlg *d, int id, i32 *v);     /* 0 if not a number */
+void tui_dlg_set_check(TuiDlg *d, int id, int on);
+int tui_dlg_get_check(TuiDlg *d, int id);
+/* Radio buttons: the group is the run of consecutive radio controls that
+ * contains id; get returns the id of the selected one. */
+void tui_dlg_set_radio(TuiDlg *d, int id);
+int tui_dlg_get_radio(TuiDlg *d, int id);
+void tui_dlg_enable(TuiDlg *d, int id, int on);
+void tui_dlg_focus(TuiDlg *d, int id);
+/* Lists and combos get their rows from a callback: text of row i into buf.
+ * Call again to change the count; rows are re-read when painted. */
+typedef void (*TuiListFn)(void *ctx, u16 row, char *buf, u16 size);
+void tui_dlg_list(TuiDlg *d, int id, u16 count, TuiListFn fn, void *ctx);
+void tui_dlg_set_sel(TuiDlg *d, int id, u16 row);
+u16 tui_dlg_get_sel(TuiDlg *d, int id);
+/* Progress control: 0..1000. */
+void tui_dlg_set_progress(TuiDlg *d, int id, u16 permille);
+/* Repaints a control (after changing what its list callback returns). */
+void tui_dlg_refresh(TuiDlg *d, int id);
+
+/* ---- standard dialogs ---- */
+#define TUI_MB_OK 0
+#define TUI_MB_OKCANCEL 1
+#define TUI_MB_YESNO 2
+#define TUI_MB_YESNOCANCEL 3
+#define TUI_MB_ERROR 0x10       /* error colours, bell */
+/* Shows a message (text may contain '\n'); returns IDOK, IDCANCEL, IDYES
+ * or IDNO. */
+int tui_msgbox(const char *title, const char *text, int flags);
+int tui_msgboxf(const char *title, int flags, const char *fmt, ...);
+/* The message for a GE_* status, as an error box: "Cannot <what>: <why>". */
+void tui_error(const char *what, int status);
+/* One-line text prompt; returns IDOK or IDCANCEL. */
+int tui_prompt(const char *title, const char *label, char *buf, u16 size);
+/* File dialog: directory tree navigation, file list filtered by extension
+ * list ("gw;txt;md", NULL = all), a name field. path holds the initial
+ * directory or file on entry and the choice on IDOK. */
+#define TUI_FD_OPEN 0
+#define TUI_FD_SAVE 1           /* confirms overwriting */
+#define TUI_FD_DIR 2            /* choose a directory */
+int tui_file_dialog(const char *title, char *path, u16 size,
+                    const char *exts, int mode);
+/* Picks one of n strings; returns the index or -1. */
+int tui_pick(const char *title, const char *const *items, int n, int sel);
+/* The command palette (TK-7): type part of a command's name or title,
+ * choose, run. */
+void tui_palette(void);
+/* Progress for foreground tasks (L3): begin shows a box after 300 ms;
+ * update returns GE_CANCEL once the user pressed Esc. */
+void tui_progress_begin(const char *title, const char *text);
+int tui_progress_update(u16 permille);
+void tui_progress_end(void);
+
+/* ================= help (TK-10) ================= */
+/* Opens the help viewer at a topic of <lib>/gus.hlp ("write.find"), or at
+ * the contents for NULL. Topics are plain text with [[topic|links]]. */
+void tui_help(const char *topic);
+
+/* ================= macros (TK-13) ================= */
+/* Recording stores every command executed (and typed characters as
+ * "type" commands) as text lines. */
+int tui_macro_record(const char *path);     /* starts; GE_BUSY if running */
+void tui_macro_stop(void);
+int tui_macro_recording(void);
+/* Plays a macro file: one command line per line, '#' comments. */
+int tui_macro_play(const char *path);
+
+#endif

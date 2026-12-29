@@ -1,0 +1,146 @@
+# GUS build: one source tree, three targets.
+#
+#   make host        libraries, tools and the gus program for the build host
+#   make test        unit tests on the host (ASan + UBSan)
+#   make cmmc        static NetBSD/cmmc68 build (m68010)
+#   make test-cmmc   unit tests inside NetBSD on the CMMC-68 emulator
+#   make dos         16-bit DOS build (Open Watcom, large model, 8086)
+#   make test-dos    unit tests under the DOS emulator
+#   make check       all of the above
+#   make sizes       text/data sizes per library for cmmc and dos
+#
+# Sources: every src/<dir>/*.c belongs to the library, except src/main (the
+# programs). Files named *_unix.c build for host and cmmc only, *_dos.c for
+# DOS only. Every tests/unit/t_*.c is one test program.
+
+TOP := $(abspath .)
+B := build
+
+# ---- tool locations (override in the environment or local.mk) ----
+-include local.mk
+NBTOOLS ?= $(abspath ../cmmc-68-netbsd/tools/bin)
+NBDEST ?= $(abspath ../cmmc-68-netbsd/obj/destdir.cmmc68)
+NBIMAGE ?= $(abspath ../cmmc-68-netbsd/obj/image/cmmc68-mram.bin)
+SIM ?= $(abspath ../cmmc-68/emu/cmmc-68/build/sim)
+WATCOM ?= $(TOP)/.tools/ow
+EMU2 ?= $(TOP)/.tools/emu2/emu2
+export WATCOM
+export SIM NBIMAGE NBTOOLS
+
+LIBDIRS := $(filter-out src/main src/include,$(wildcard src/*))
+INCS := -Isrc/include $(addprefix -I,$(LIBDIRS)) -Itests/unit -I$(B)/gen
+ALLSRC := $(wildcard $(addsuffix /*.c,$(LIBDIRS)))
+GENSRC :=
+-include mk/gen.mk
+SRC_COMMON := $(filter-out %_unix.c %_dos.c,$(ALLSRC))
+SRC_UNIX := $(SRC_COMMON) $(filter %_unix.c,$(ALLSRC))
+SRC_DOS := $(SRC_COMMON) $(filter %_dos.c,$(ALLSRC))
+MAINSRC := $(wildcard src/main/*.c)
+TESTSRC := $(wildcard tests/unit/t_*.c)
+TESTS := $(patsubst tests/unit/%.c,%,$(TESTSRC))
+HDRS := $(wildcard src/*/*.h) tests/unit/gtest.h
+
+.PHONY: all host test cmmc test-cmmc dos test-dos check sizes clean
+all: host
+check: test test-dos test-cmmc
+
+# ------------------------------------------------------------------ host
+HCC ?= gcc
+HWARN := -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes \
+	-Wdeclaration-after-statement -Wpointer-arith -Wcast-qual \
+	-Wno-unused-parameter -Werror
+HSAN ?= -fsanitize=address,undefined -fno-sanitize-recover=undefined
+HCFLAGS := -g -O1 $(HSAN) $(HWARN) $(INCS) -DGUS_UNIX=1 -DGUS_HOST=1
+HSTD := -std=c89 -pedantic
+HOBJ := $(patsubst %.c,$(B)/host/obj/%.o,$(SRC_UNIX) $(GENSRC))
+
+$(B)/host/obj/%_unix.o: %_unix.c $(HDRS)
+	@mkdir -p $(dir $@)
+	$(HCC) -std=gnu99 $(HCFLAGS) -D_DEFAULT_SOURCE -c -o $@ $<
+$(B)/host/obj/%.o: %.c $(HDRS)
+	@mkdir -p $(dir $@)
+	$(HCC) $(HSTD) $(HCFLAGS) -c -o $@ $<
+$(B)/host/libgus.a: $(HOBJ)
+	@mkdir -p $(dir $@); rm -f $@
+	ar rcs $@ $(HOBJ)
+$(B)/host/tests/%: tests/unit/%.c $(B)/host/libgus.a
+	@mkdir -p $(dir $@)
+	$(HCC) $(HSTD) $(HCFLAGS) -Wno-missing-prototypes -o $@ $< $(B)/host/libgus.a
+$(B)/host/gus: $(MAINSRC) $(B)/host/libgus.a
+	$(HCC) $(HSTD) $(HCFLAGS) -o $@ $(MAINSRC) $(B)/host/libgus.a
+
+HOSTBINS := $(if $(MAINSRC),$(B)/host/gus)
+host: $(B)/host/libgus.a $(HOSTBINS)
+test: $(addprefix $(B)/host/tests/,$(TESTS)) $(HOSTBINS)
+	@tools/rig/hostrun.sh $(B)/host $(TESTS)
+
+# ------------------------------------------------------------------ cmmc
+MCC := $(NBTOOLS)/m68010--netbsdelf-gcc
+MAR := $(NBTOOLS)/m68010--netbsdelf-ar
+MSIZE := $(NBTOOLS)/m68010--netbsdelf-size
+MCFLAGS := --sysroot=$(NBDEST) -m68010 -Os -fno-pic -ffunction-sections \
+	-fdata-sections -Wall -Wextra -Wno-unused-parameter $(INCS) -DGUS_UNIX=1
+MLDFLAGS := -static -Wl,--gc-sections
+MOBJ := $(patsubst %.c,$(B)/cmmc/obj/%.o,$(SRC_UNIX) $(GENSRC))
+
+$(B)/cmmc/obj/%_unix.o: %_unix.c $(HDRS)
+	@mkdir -p $(dir $@)
+	$(MCC) -std=gnu99 $(MCFLAGS) -c -o $@ $<
+$(B)/cmmc/obj/%.o: %.c $(HDRS)
+	@mkdir -p $(dir $@)
+	$(MCC) -std=c89 $(MCFLAGS) -c -o $@ $<
+$(B)/cmmc/libgus.a: $(MOBJ)
+	@mkdir -p $(dir $@); rm -f $@
+	$(MAR) rcs $@ $(MOBJ)
+$(B)/cmmc/tests/%: tests/unit/%.c $(B)/cmmc/libgus.a
+	@mkdir -p $(dir $@)
+	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $< $(B)/cmmc/libgus.a
+$(B)/cmmc/gus: $(MAINSRC) $(B)/cmmc/libgus.a
+	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $(MAINSRC) $(B)/cmmc/libgus.a
+
+CMMCBINS := $(if $(MAINSRC),$(B)/cmmc/gus)
+cmmc: $(B)/cmmc/libgus.a $(CMMCBINS)
+test-cmmc: $(addprefix $(B)/cmmc/tests/,$(TESTS)) $(CMMCBINS)
+	@tools/rig/cmmcrun.sh $(B)/cmmc $(TESTS)
+
+# ------------------------------------------------------------------- dos
+WBIN := $(WATCOM)/binl64
+WCC := $(WBIN)/wcc
+WENV := WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h PATH=$(WBIN):$$PATH
+# -ml large model, -0 8086 only, -os size, -zc constants in code segment,
+# -zt64 data items over 64 bytes into far segments, -fpi emulated/8087 maths
+WCFLAGS := -q -ml -0 -os -zc -zt64 -bt=dos -wx -we -wcd=303 -fpi \
+	$(subst -I,-i=,$(INCS)) -dGUS_DOS=1
+WSTACK ?= 16384
+DOBJ := $(patsubst %.c,$(B)/dos/obj/%.obj,$(SRC_DOS) $(GENSRC))
+
+$(B)/dos/obj/%.obj: %.c $(HDRS)
+	@mkdir -p $(dir $@)
+	@$(WENV) $(WCC) $(WCFLAGS) -fo=$@ $<
+$(B)/dos/gus.lib: $(DOBJ)
+	@mkdir -p $(dir $@); rm -f $@ $(B)/dos/gus.lbc
+	@for o in $(DOBJ); do echo "+$$o"; done > $(B)/dos/gus.lbc
+	@$(WENV) wlib -q -n -b $@ @$(B)/dos/gus.lbc
+$(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.lib
+	@mkdir -p $(dir $@) $(B)/dos/obj/tests
+	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 -fo=$(B)/dos/obj/tests/$*.obj $<
+	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) \
+		option map=$(B)/dos/tests/$*.map name $@ \
+		file $(B)/dos/obj/tests/$*.obj library $(B)/dos/gus.lib
+$(B)/dos/gus.exe: $(MAINSRC) $(B)/dos/gus.lib mk/dos.lnk
+	@mkdir -p $(B)/dos/obj/main
+	@for f in $(MAINSRC); do $(WENV) $(WCC) $(WCFLAGS) \
+		-fo=$(B)/dos/obj/main/$$(basename $$f .c).obj $$f || exit 1; done
+	@$(WENV) wlink option quiet @mk/dos.lnk
+
+DOSBINS := $(if $(MAINSRC),$(B)/dos/gus.exe)
+dos: $(B)/dos/gus.lib $(DOSBINS)
+test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(TESTS))) $(DOSBINS)
+	@EMU2=$(EMU2) tools/rig/dosrun.sh $(B)/dos $(TESTS)
+
+# ----------------------------------------------------------------- sizes
+sizes: cmmc dos
+	@tools/rig/sizes.sh $(B) $(MSIZE)
+
+clean:
+	rm -rf $(B)

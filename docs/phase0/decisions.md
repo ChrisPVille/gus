@@ -1,0 +1,64 @@
+# Decision records (D0.6)
+
+Status: **closed** = decided with evidence in this repository; **default**
+= the spec's default stands, evidence still to come from the named spike.
+
+| # | Decision | Outcome | Status | Evidence |
+|---|---|---|---|---|
+| 1 | Print back end | Built-in formatter writing PostScript and PDF | default | spike 5: `tests/bench` print scenario |
+| 2 | Calc number model | IEEE double, integer fast path | default | spike 6 (Phase 2) |
+| 3 | Floating-point binding | One build that tests for the card at start-up | default | spike 6 (Phase 2) |
+| 4 | Base engine | SQLite, if it fits | default | spike 7 (Phase 4) |
+| 5 | DOS TCP/IP | mTCP | default | Phase 3 |
+| 6 | Macro language | Scripts in both editions, Lua in Full | default | Phase 4 |
+| 7 | Link security | Login always, cipher optional | default | Phase 3 |
+| 8 | Session model | One session process; any module can also run alone | default | spike 3 |
+| 9 | Shared cache process | None | default | spike 4 |
+
+## Records added during design
+
+### DR-10: chunked text store instead of a piece table (closed)
+
+The layer table calls the text core a "piece-table" engine. The store is
+instead a directory of gusmem blocks of at most 2 KB of text, each with a
+run list of attributes (`src/text/gustext.h`).
+
+- A piece table's piece list grows with every edit and needs its own
+  balanced index to keep the keystroke path flat; a chunk directory for the
+  budgeted 250 KB document has ~125-250 entries and is scanned linearly with
+  a one-entry cache.
+- No object exceeds 2 KB, which satisfies rule 4 with room to spare and lets
+  a later EMS/XMS back end page text with at most two blocks locked.
+- Undo does not need the piece table's immutable buffers: operations in the
+  journal are self-inverting (they carry what they delete).
+- Cost: an insert moves on average 1 KB within one chunk (~10-20 K cycles).
+
+### DR-11: self-inverting operations in the journal (closed)
+
+Journal entries store FULL operations (a delete carries the deleted text,
+an attribute change the old values). Undo, history browsing backwards from
+the current file and crash recovery all need only the journal. A bare form
+of the same encoding is what editors build and what the sync protocol can
+send; `tx_op_complete` converts.
+
+### DR-12: paragraph properties and tables in the linear text (closed)
+
+A paragraph's style and flags are the attribute word of its paragraph mark;
+table rows are paragraphs whose cells are separated by tabs; footnotes and
+fields are attributed runs. One operation type therefore covers every edit
+in Write, Notes and Show, and one transform function will in Phase 3.
+
+### DR-13: DOS data model (closed)
+
+Large model, `-zc` (constants in code segments) and `-zt64` (data over 64
+bytes in far segments), so that only small statics and the 16 KB stack share
+DGROUP. User-visible strings live in compiled resources, not literals.
+
+### DR-14: DOS test rig (closed)
+
+Open Watcom v2 (current build) cross-compiles; unit tests and the program
+run under `emu2`, an 8086-only CPU and DOS emulator that runs headless on
+the build host. It enforces "no 286 instructions" (LT-1) by construction and
+640 KB of conventional memory. It is not cycle-exact: PC speed is argued
+from the reference profile, and a run on a cycle-exact emulator or real
+hardware remains a G1 gate item.

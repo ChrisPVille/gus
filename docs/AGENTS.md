@@ -1,0 +1,91 @@
+# Working notes for implementers (human or agent)
+
+GUS is a TUI office and groupware suite in portable C89 for three targets:
+the Linux build host (tests, sanitizers), NetBSD on the CMMC-68 (a 68010 at
+8 MHz; big-endian, 32-bit int) and 16-bit real-mode DOS (Open Watcom, large
+model, 8086; 16-bit int). `spec.md` is the product specification. The
+architect owns the public headers ("contracts") in `src/*/gus*.h`; you
+implement them.
+
+## Before you write code
+
+1. Read `docs/CODING.md` completely. Its rules are binding and most of them
+   exist because of the DOS target (16-bit `int`, 16-bit `size_t`, 16 KB
+   stack, 64 KB segments) or the 68010 (alignment, speed).
+2. Read the contract header(s) named in your brief and the headers of the
+   layers you call: `src/include/gus.h`, `src/core/guscore.h`,
+   `src/os/gusos.h`, `src/mem/gusmem.h`, `src/io/gusio.h`.
+3. Implement the contract exactly as documented. Do not change a public
+   header's existing declarations. If something in it is impossible,
+   contradictory or clearly a mistake, choose the most sensible reading,
+   implement that, add a `/* CONTRACT NOTE: ... */` comment at the spot in
+   your .c file, and list it in your final report. You may ADD private
+   headers (`src/<lib>/<lib>_int.h`) and, when your brief says so, new
+   public declarations.
+
+## Building and testing
+
+- `make test` host unit tests (gcc, ASan + UBSan, `-Werror`, strict C89).
+- `make test-dos` the same tests built with Open Watcom, run under the emu2
+  8086/DOS emulator. `make test-cmmc` the same tests inside NetBSD on the
+  CMMC-68 emulator (takes seconds). `make check` = all three.
+- **Several implementers work in this tree at the same time.** Always pass
+  your own build directory so builds do not collide:
+  `make B=build/<yourname> test` (and `test-dos`, `test-cmmc`, `check`).
+  Never edit files outside the directories your brief gives you. If a file
+  outside your area fails to compile, someone is mid-edit: wait a minute and
+  retry; if it stays broken for more than ~5 minutes, build only your own
+  tests (`make B=... build/<yourname>/host/tests/t_xxx`, or temporarily work
+  with `TESTS=`-style direct invocations) and mention it in your report.
+- One test: `make B=build/<you> build/<you>/host/tests/t_foo &&
+  (mkdir -p /tmp/x && cd /tmp/x && $OLDPWD/build/<you>/host/tests/t_foo)`.
+  Tests run in a scratch current directory and may create files there.
+- Test programs use `tests/unit/gtest.h`; one program per `t_*.c` file,
+  picked up automatically. A test must pass on all three targets: keep heap
+  use under ~200 KB (DOS has ~500 KB free in total) and CPU time modest (the
+  68010 emulation runs roughly at real speed: a test that needs a minute of
+  8 MHz CPU is too slow; scale iteration counts down with
+  `#ifdef GUS_HOST` giving the host the big numbers).
+- Tests call `os_init(argc, argv)` first and `mem_init(...)` if they use
+  gusmem (e.g. `mem_init(160000UL, 60000UL, 0)`).
+- Host-only helpers may be Python 3 (stdlib only) under `tools/`.
+
+## Things that bite on DOS (Open Watcom 16-bit)
+
+- `int` and `unsigned` are 16 bits; `long` is 32. `sizeof` yields 16-bit.
+  `a * b` of two `u16` values is computed in 16 bits: cast one side to
+  `u32` first. `1 << 16` is 0. Array indexes and loop counters over more
+  than 32767 items need `u16`/`u32`.
+- Pointers are far (segment:offset). Never compare or subtract pointers
+  into different blocks; pointer arithmetic wraps within 64 KB.
+- Library code is compiled with warnings as errors (`-wx -we`). Typical
+  complaints: unused variables, `if (x = y)`, unreferenced statics, missing
+  prototypes, comparing signed with unsigned.
+- Stack is 16 KB: no large automatic arrays (limit 256 bytes), no deep
+  recursion. Put scratch buffers in `static` storage or gusmem blocks.
+- String literals and `static const` data go to code segments (`-zc`),
+  other statics over 64 bytes to far data: total size is fine, but each
+  single object must stay well under 32 KB.
+- The emu2 emulator is headless: text output via DOS/BIOS works, there is
+  no real video hardware timing.
+
+## Things that bite on the 68010
+
+- Big-endian; words and longs must be at even addresses (never cast an odd
+  `u8 *` to `u16 *`; use `gus_get16` etc.).
+- 32-bit multiply and divide are library calls (slow): avoid them in inner
+  loops; prefer shifts, 16-bit maths and running sums.
+- No FPU by default: no floating point at all outside `src/form/`.
+
+## Style
+
+Short functions, `static` for everything private, a comment per function
+saying what it does (not how), no dead code, no speculative generality.
+Error paths must leave data structures valid. Every status is checked.
+
+## Final report
+
+End with a report of at most ~400 words: what exists now (files, test
+counts per target), contract notes or deviations, anything left undone or
+known to be weak, and facts the layers above will need (performance
+characteristics measured, limits, gotchas). Do not paste code.

@@ -1,0 +1,214 @@
+/* gusos.h -- ICD-1, the OS layer. The only code with per-platform
+ * conditionals lives behind this header: os_unix.c (NetBSD on the CMMC-68,
+ * and the Linux build host) and os_dos.c (DOS 3.3+, Open Watcom, 8086).
+ *
+ * All functions return GE_OK or a negative GE_* code unless stated.
+ * Paths are NUL-terminated, at most GUS_PATH_MAX bytes with the NUL. Shared
+ * code always writes '/' as the separator; os_dos.c accepts '/' and '\\'.
+ */
+#ifndef GUSOS_H
+#define GUSOS_H
+
+#include "gus.h"
+
+/* ---- start-up ---- */
+/* Call first in main(). Records argv[0] and reads the environment. */
+int os_init(int argc, char **argv);
+/* Call before exit: restores the terminal if still open, closes files. */
+void os_shutdown(void);
+/* Ends the process with this exit status after os_shutdown(). */
+void os_exit(int status);
+/* Value of an environment variable, or NULL. */
+const char *os_getenv(const char *name);
+
+/* ---- files ---- */
+typedef int OsFile;         /* >= 0 when open */
+
+#define OS_RD 0x01
+#define OS_WR 0x02
+#define OS_RDWR 0x03
+#define OS_CREATE 0x04      /* create if missing (mode rw-rw-r-- less umask) */
+#define OS_TRUNC 0x08
+#define OS_APPEND 0x10      /* every write goes to the end */
+#define OS_EXCL 0x20        /* with OS_CREATE: fail with GE_EXISTS if present */
+
+#define OS_SEEK_SET 0
+#define OS_SEEK_CUR 1
+#define OS_SEEK_END 2
+
+/* Standard streams, always open: for batch mode (design rule 12). */
+#define OS_STDIN 0
+#define OS_STDOUT 1
+#define OS_STDERR 2
+
+/* Returns a handle >= 0, or GE_NOTFOUND, GE_EXISTS, GE_PERM, GE_IO.
+ * Files are binary: no CR/LF translation on any platform. */
+OsFile os_open(const char *path, int mode);
+/* Reads up to n bytes (n <= 32767). Returns the count, 0 at end of file, or
+ * a negative GE_* code. Short reads happen only at EOF or on a pipe/tty. */
+i16 os_read(OsFile f, void *buf, u16 n);
+/* Writes n bytes (n <= 32767). Returns n, or a negative GE_* code (a short
+ * write, e.g. disk full, is GE_IO). */
+i16 os_write(OsFile f, const void *buf, u16 n);
+/* Returns the new offset from the start, or a negative GE_* code. */
+i32 os_seek(OsFile f, i32 off, int whence);
+/* Forces written data to the disk (fsync; DOS: commit/dup-close). */
+int os_sync(OsFile f);
+int os_close(OsFile f);
+
+typedef struct OsStat {
+    u32 size;
+    u32 mtime;      /* seconds since 1970, UTC on Unix, local on DOS */
+    u8 is_dir;
+    u8 read_only;   /* the calling user may not write it */
+} OsStat;
+
+int os_stat(const char *path, OsStat *st);
+int os_remove(const char *path);
+/* Renames, replacing an existing target (atomic on Unix; on DOS the target
+ * is removed first). */
+int os_rename(const char *from, const char *to);
+int os_mkdir(const char *path);     /* GE_EXISTS if present */
+int os_rmdir(const char *path);
+
+/* ---- directories ---- */
+#define OS_NAME_MAX 64
+typedef struct OsDirEnt {
+    char name[OS_NAME_MAX];  /* longer names are skipped on Unix */
+    u32 size;
+    u32 mtime;
+    u8 is_dir;
+} OsDirEnt;
+
+typedef struct OsDir {
+    void *impl;             /* owned by gusos */
+    char path[GUS_PATH_MAX];
+} OsDir;
+
+int os_opendir(OsDir *d, const char *path);
+/* Fills *e and returns GE_OK, or GE_EOF after the last entry. "." and ".."
+ * are never returned. Order is whatever the system gives. */
+int os_readdir(OsDir *d, OsDirEnt *e);
+void os_closedir(OsDir *d);
+
+/* ---- paths ---- */
+/* Joins dir and name with exactly one '/'. GE_TOOBIG if it does not fit. */
+int os_path_join(char *buf, u16 size, const char *dir, const char *name);
+/* Pointer to the file-name part of a path (after the last '/' or '\\'). */
+const char *os_path_base(const char *path);
+/* Pointer to the extension without the dot, or to the terminating NUL. */
+const char *os_path_ext(const char *path);
+/* Absolute form of a path relative to the current directory. */
+int os_path_abs(char *buf, u16 size, const char *path);
+int os_getcwd(char *buf, u16 size);
+int os_chdir(const char *path);
+/* The user's home directory ($HOME; DOS: %GUSHOME% or the program's
+ * directory). */
+int os_dir_home(char *buf, u16 size);
+/* Settings directory: ~/.gus on Unix, <home>/GUSCFG on DOS. Created on
+ * first request. */
+int os_dir_config(char *buf, u16 size);
+/* Personal data directory: ~/gus on Unix, <home>/GUSDATA on DOS. Created on
+ * first request. */
+int os_dir_data(char *buf, u16 size);
+/* Read-only shared files of the installation (help, dictionaries,
+ * templates): $GUSLIB, else /usr/share/gus on Unix; the program's directory
+ * on DOS. */
+int os_dir_lib(char *buf, u16 size);
+/* A fresh temporary file name in the temp directory (file not created). */
+int os_tmp_name(char *buf, u16 size);
+/* The companion ("sidecar") file of a document: kind is 'j' for its journal
+ * or 'l' for its lock. Unix: dir/.name.ext.gj and dir/.name.ext.lk.
+ * DOS: the extension's first two characters plus J or L (REPORT.GW ->
+ * REPORT.GWJ, REPORT.GWL). */
+int os_path_sidecar(char *buf, u16 size, const char *doc, int kind);
+/* Nonzero if file names are 8.3 and case-insensitive on this system. */
+int os_names_83(void);
+
+/* ---- time ---- */
+/* Milliseconds from a monotonic clock, wrapping at 2^32. */
+u32 os_ticks(void);
+/* Wall-clock seconds since 1970 UTC (DOS: local time taken as UTC). */
+u32 os_time(void);
+/* Seconds to add to UTC for local time at instant t (DOS: 0). */
+i32 os_tz_offset(u32 t);
+/* Gives up the CPU for up to ms milliseconds (DOS: INT 28h/idle loop). */
+void os_sleep(u16 ms);
+
+/* ---- identity and processes ---- */
+/* Login name (DOS: %GUSUSER% or "user"). */
+int os_user_name(char *buf, u16 size);
+int os_host_name(char *buf, u16 size);
+/* Process id (DOS: 1). */
+u32 os_pid(void);
+/* 1 if a process with this id exists on this machine, 0 if not, GE_* when
+ * it cannot be told (DOS: always 0). */
+int os_pid_alive(u32 pid);
+/* Runs a command line through the shell with standard input and output
+ * redirected from and to the named files (either may be NULL), and waits.
+ * Returns the exit status (>= 0) or a GE_* code. GE_UNSUPPORTED on DOS. */
+int os_run(const char *cmdline, const char *in_path, const char *out_path);
+/* Opens a write-only stream to a printer. name is a spooler queue on Unix
+ * (NULL = default; the data is piped to "lpr [-P name]") and a device on
+ * DOS (NULL = "PRN"). Use os_write and then os_spool_close, which waits for
+ * the spooler and returns its status. */
+OsFile os_spool_open(const char *name);
+int os_spool_close(OsFile f);
+
+/* ---- memory ---- */
+/* Obtains a segment of raw memory for gusmem: at most 32768 bytes. Unix:
+ * from malloc, touched so that every page is resident. DOS: from the far
+ * heap. Returns NULL when there is no more. Never called on the keystroke
+ * path. */
+void *os_seg_alloc(u16 size);
+void os_seg_free(void *seg);
+/* Bytes of working memory the suite may take on this machine: on Unix the
+ * session heap budget (2.5 MB by default, $GUSMEM in KB overrides); on DOS
+ * the free conventional memory less a 24 KB reserve. */
+u32 os_mem_budget(void);
+
+/* ---- serial terminal (Unix; on DOS these return GE_UNSUPPORTED) ---- */
+/* Puts the controlling terminal into raw mode (no echo, no signals from
+ * keys, 8-bit clean, XON/XOFF output flow control left on). */
+int os_tty_open(void);
+void os_tty_close(void);
+/* Size in character cells: from the kernel, else $COLUMNS/$LINES, else
+ * 80x24. */
+void os_tty_size(int *cols, int *rows);
+/* Line speed in bits per second, 0 if unknown (a pty). */
+u32 os_tty_baud(void);
+/* $TERM, or "vt100". */
+const char *os_tty_type(void);
+/* Reads up to n bytes of input, waiting at most timeout_ms (0 = poll,
+ * 0xFFFF = wait for ever). Returns the count, 0 on timeout, GE_EOF when
+ * the line hung up. */
+i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms);
+/* Writes n bytes, blocking until all are accepted. */
+int os_tty_write(const u8 *buf, u16 n);
+/* Nonzero once after the terminal was resized (SIGWINCH). */
+int os_tty_resized(void);
+
+/* ---- PC console (DOS; on Unix these return GE_UNSUPPORTED/NULL) ---- */
+typedef struct OsVideo {
+    u8 cols, rows;
+    u8 mono;        /* MDA/Hercules: attributes are mono */
+    u8 snow;        /* CGA: wait for retrace when writing */
+    u8 has_mouse;
+} OsVideo;
+
+int os_vid_open(OsVideo *v);        /* saves the mode and cursor */
+void os_vid_close(void);            /* restores them */
+/* Copies n cells (char byte, attribute byte pairs) from src to the screen
+ * starting at column x of row y. Handles CGA snow if needed. */
+void os_vid_put(int x, int y, const u8 *src, u16 ncells);
+/* Moves the hardware cursor; visible 0 hides it, 1 underline, 2 block. */
+void os_vid_cursor(int x, int y, int visible);
+/* Key event: returns 0 on timeout, else (scan << 8) | ascii as BIOS INT 16h
+ * gives it (extended keys have ascii 0 or 0xE0). */
+u16 os_kbd_read(u16 timeout_ms);
+/* BIOS shift flags (bit 0/1 shift, 2 ctrl, 3 alt). */
+u8 os_kbd_shift(void);
+/* Mouse state in cells; buttons bit 0 left, 1 right. Returns 0 if no mouse. */
+int os_mouse_get(int *x, int *y, int *buttons);
+
+#endif
