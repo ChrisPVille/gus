@@ -1,0 +1,54 @@
+@topic cards Cards
+Cards is an address book: people and companies with their telephone numbers, addresses and your notes. The list is on the left, the highlighted card on the right. Your own book is the file cards.grf in the directory gus of your home directory (GUSDATA on DOS); it is made when you first use it. New Book in the File menu begins another one.
+
+  PC           VT100
+  arrows       arrows      highlight a contact
+  letters      letters     jump to a name
+  Enter        Enter       [[cards.edit|edit the contact]]
+  Ins, F7      Esc 7       a new contact
+  F5           Esc 5       a new contact that begins as a copy
+  Del, F8      Esc 8       delete the contact
+  F3           Esc 3       write notes
+  Ctrl+F       Ctrl+F      [[cards.find|find]]
+  F4           Esc 4       show one category
+  Ctrl+A       Ctrl+A      show all contacts again
+  F9           Esc 9       sort the list
+  Ctrl+C       Ctrl+C      copy the address, to paste it into a letter
+  Ctrl+Z       Ctrl+Z      take back the last change
+  Ctrl+W       Ctrl+W      save
+
+A deleted contact comes back with Undo. Changes are kept safe from the moment you make them, but they are in the file for others only after you save.
+
+See also [[cards.print|Printing Contacts]] and [[cards.import|Import and Export]].
+
+@topic cards.edit Editing a Contact
+Tab goes from field to field, Enter keeps the contact and Esc leaves it as it was. Only a name or a company is needed. A company without a person is sorted by the name of the company.
+
+A birthday is a date such as 1990-05-17. Categories are words of your own, separated by commas: customer,garden club. A contact can have several.
+
+Notes opens a window for text of any length. In it Ctrl+W keeps the text.
+
+@topic cards.find Finding Contacts
+Press Ctrl+F and type a part of anything on the card: a name, a town, some digits of a telephone number. With each letter the list becomes shorter. Capitals make no difference. Enter or an arrow key goes back to the list, where Enter opens the highlighted contact.
+
+Show Category in the View menu shows the contacts of one category. Both work together. Ctrl+A shows all contacts again.
+
+Export and Print use the contacts that are shown, in the order that is shown.
+
+@topic cards.print Printing Contacts
+Print writes the contacts that are shown:
+
+  List      a table with names, companies and numbers
+  Cards     everything there is on each contact
+  Labels    addresses on sheets of labels, three across: 24 of 70 by 37 mm on A4 paper, 30 of 2 5/8 by 1 inch on letter
+
+If you give a file, the pages go there and not to the printer. A name that ends in .ps, .pdf, .pcl or .prn chooses the format.
+
+@topic cards.import Import and Export
+Import adds the contacts of a file to the book. It reads vCards (.vcf), as telephones and mail programs write them, and tables (.csv), as spreadsheets do. The first line of a table must have the names of the columns: Last name, First name, Company, Phone and so on. One Undo takes back the whole import.
+
+If a card has more telephone numbers or addresses than Cards has fields, the others go to the notes.
+
+Export writes the contacts that are shown. The name of the file chooses the format: .vcf, .csv, .ps or .pdf.
+
+On the command line, gus cards --help tells how to do the same from scripts.

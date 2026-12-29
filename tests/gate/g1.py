@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """g1.py BUILDDIR [host] [cmmc] [dos] [use] -- gate G1.
 
-host  the 20-page report tests/data/print/report.gw as PostScript and PDF by
+host  the 20-page report tests/data/print/report.gw as PostScript, PDF and PCL by
       `gus write --export`, checked with Ghostscript, qpdf and poppler
 cmmc  the same in NetBSD on the CMMC-68 emulator, timed with the guest's
       clock (it has no `time`); the files must be those of the host, byte for byte. Then the
@@ -88,7 +88,8 @@ class Gate:
         d = os.path.join(self.dir, "ref")
         if not os.path.isdir(d):
             self.clean("ref")
-            for fmt, name in (("ps", "out.ps"), ("pdf", "out.pdf"), ("text", "out.prn")):
+            for fmt, name in (("ps", "out.ps"), ("pdf", "out.pdf"), ("pcl", "out.pcl"),
+                              ("text", "out.prn")):
                 self.export(d, fmt, name)
         return d
 
@@ -102,6 +103,9 @@ class Gate:
         text = open(ps, encoding="latin-1").read()
         need("%%%%Pages: %d\n" % PAGES in text and text.count("\n%%Page: ") == PAGES,
              "the PostScript file does not have %d pages" % PAGES)
+        rc, out = sh([sys.executable, os.path.join(TOP, "tests", "print", "pcl.py"),
+                      os.path.join(d, "out.pcl"), ps, str(PAGES)])
+        need(rc == 0, out)
         back = os.path.join(d, "ps.pdf")
         rc, out = sh(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-sDEVICE=pdfwrite", "-o", back, ps])
         need(rc == 0, "gs pdfwrite: " + out)
@@ -134,10 +138,10 @@ class Gate:
         with open(disk, "wb") as f:
             f.truncate(4 << 20)
         cmd = "cd /mnt/w; export HOME=/mnt/w GUSLIB=/mnt/lib TZ=UTC; "
-        for fmt in ("ps", "pdf"):
+        for fmt in ("ps", "pdf", "pcl"):
             cmd += ("a=`date +%%s`; /mnt/bin/gus write --export %s --date %s -o out.%s report.gw "
                     "|| exit 1; b=`date +%%s`; echo TOOK $((b-a)); " % (fmt, DATE, fmt))
-        cmd += ("tar cf - out.ps out.pdf | dd of=/dev/rsd1c obs=10240 2> /dev/null || exit 2; "
+        cmd += ("tar cf - out.ps out.pdf out.pcl | dd of=/dev/rsd1c obs=10240 2> /dev/null || exit 2; "
                 "mkdir b; cd b; HOME=. /mnt/bin/b_write || exit 3; "
                 "mkdir ../c; cd ../c; HOME=. /mnt/bin/b_write start")
         got = []
@@ -153,18 +157,18 @@ class Gate:
             f.write(out)
         need(rc == 0, "status %d in the guest:\n%s" % (rc, out))
         with tarfile.open(disk, "r:") as t:
-            for name in ("out.ps", "out.pdf"):
+            for name in ("out.ps", "out.pdf", "out.pcl"):
                 with open(os.path.join(d, name), "wb") as f:
                     f.write(t.extractfile(name).read())
         real = [int(t) for t in re.findall(r"TOOK (\d+)", out)]
-        need(len(real) == 2, "no times in:\n" + out)
-        for t, what in zip(real, ("PostScript", "PDF")):
+        need(len(real) == 3, "no times in:\n" + out)
+        for t, what in zip(real, ("PostScript", "PDF", "PCL")):
             self.row("the report as %s, a page" % what, t / PAGES * MHZ * 1e6, 16e6)
         self.budgets(out)
-        for name in ("out.ps", "out.pdf"):
+        for name in ("out.ps", "out.pdf", "out.pcl"):
             same(os.path.join(d, name), os.path.join(ref, name))
-        return "the files are those of the host; %d s and %d s for %d pages, start included" % (
-            real[0], real[1], PAGES)
+        return "the files are those of the host; %d s, %d s and %d s for %d pages, start included" % (
+            real[0], real[1], real[2], PAGES)
 
     def row(self, what, cycles, budget, nbytes=None, most=None):
         """budget None: shown for information."""
@@ -213,19 +217,21 @@ class Gate:
             shutil.copy(f, os.path.join(d, to))
         emu = os.environ.get("EMU2") or os.path.join(TOP, ".tools", "emu2", "emu2")
         env = dict(self.env(d), EMU2_DRIVE_C=d, EMU2_DEFAULT_DRIVE="C", EMU2_CWD="C:\\")
-        for fmt, name in (("ps", "OUT.PS"), ("pdf", "OUT.PDF"), ("text", "OUT.PRN")):
+        for fmt, name in (("ps", "OUT.PS"), ("pdf", "OUT.PDF"), ("pcl", "OUT.PCL"),
+                          ("text", "OUT.PRN")):
             rc, out = sh([emu, "GUS.EXE", "write", "--export", fmt, "--date", DATE, "-o", name,
                           "REPORT.GW"], cwd=d, env=env, stdin=subprocess.DEVNULL, timeout=300)
             real = {f.upper(): f for f in os.listdir(d)}.get(name)
             need(rc == 0 and real, "GUS.EXE --export %s: %d %s" % (fmt, rc, out))
             same(os.path.join(d, real), os.path.join(ref, name.lower()))
-        return "PostScript, PDF and printer text are those of the host"
+        return "PostScript, PDF, PCL and printer text are those of the host"
 
     # ---- (d) ----
     def leg_use(self):
         d = self.clean("use")
         steps = [
             (("GUS Desk", "Recent documents"), b"\x0e"),
+            (("New Document", "Write"), b"\r"),
             (("Untitled 1", "INS"), b"Gate report"),
             ("Gate report", b"\0331"),                  # heading 1
             ("GATE REPORT", b"\r"),

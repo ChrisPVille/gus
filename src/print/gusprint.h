@@ -1,6 +1,6 @@
 /* gusprint.h -- ICD-9, the print core: page layout with font metrics and
- * drivers for PostScript, PDF, plain printer text and a character-cell
- * preview (PR-1 .. PR-8).
+ * drivers for PostScript, PDF, PCL, plain printer text and a character-cell
+ * preview (PR-1 .. PR-9).
  *
  * A module describes its document as a stream of PARAGRAPHS made of RUNS,
  * with every style already resolved to numbers (PrSource). The print core
@@ -62,6 +62,8 @@ typedef struct PrPage {
     PrLen header_size, footer_size;
     char title[64];
     char date[16];              /* text for &d, set by the caller */
+    u16 copies;                 /* the printer makes, 0 = 1; for the PostScript
+                                 * and PCL drivers; not in the page spec */
 } PrPage;
 
 /* Fills *p with defaults: A4 (or "letter", "legal", "a5") portrait, 25 mm
@@ -150,7 +152,7 @@ typedef struct PrSource {
 typedef struct PrOut PrOut;     /* a driver's view of the job */
 
 typedef struct PrDriver {
-    const char *name;           /* "ps", "pdf", "text", "cells" */
+    const char *name;           /* "ps", "pdf", "pcl", "text", "cells" */
     u8 fixed_pitch;             /* 1: the layout uses Courier 12 on a 10 cpi
                                  * by 6 lpi grid for everything */
     int (*begin_doc)(PrOut *o);
@@ -166,6 +168,7 @@ typedef struct PrDriver {
 
 extern const PrDriver pr_drv_ps;        /* PostScript Level 1 (PR-4) */
 extern const PrDriver pr_drv_pdf;       /* PDF 1.4, base fonts (PR-5) */
+extern const PrDriver pr_drv_pcl;       /* PCL 5, printer fonts (PR-9) */
 extern const PrDriver pr_drv_text;      /* line printer (PR-6): form feeds,
                                          * bold and underline by overstrike */
 extern const PrDriver pr_drv_cells;     /* preview (PR-7), see below */

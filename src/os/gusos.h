@@ -191,6 +191,15 @@ int os_prog_touch(void);
  * the free conventional memory less a 24 KB reserve. */
 u32 os_mem_budget(void);
 
+/* ---- floating-point unit ----
+ * 1 if the CMMC-68's FPU card (MC68881 or MC68882) is there and works, else 0,
+ * also on DOS and the build host. The first call tries it (about 10 ms);
+ * without the card the address is never touched again. */
+int os_fpu_probe(void);
+/* Its arithmetic for the formula core (fm_arith_set, gusform.h), or NULL. */
+struct FmArith;
+const struct FmArith *os_fpu_arith(void);
+
 /* ---- serial terminal (Unix; on DOS these return GE_UNSUPPORTED) ---- */
 /* Puts the controlling terminal into raw mode (no echo, no signals from
  * keys, 8-bit clean, XON/XOFF output flow control left on). */

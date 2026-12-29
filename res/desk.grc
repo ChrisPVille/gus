@@ -219,6 +219,8 @@ menu MENU_DESK
     item "&Redraw Screen" app.redraw
   end
   popup "&Tools"
+    item "&Quick Note..." notes.capture
+    item "F&ind in Files..." desk.search
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools
     item "Command &Palette..." app.palette
@@ -282,6 +284,7 @@ menu MENU_FILES
   end
   popup "&Tools"
     item "&Home" desk.home
+    item "F&ind in Files..." desk.search
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools
     item "Command &Palette..." app.palette
@@ -327,6 +330,7 @@ menu MENU_VIEW
   end
   popup "&Tools"
     item "&Home" desk.home
+    item "F&ind in Files..." desk.search
     item "&File Manager" desk.files
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools

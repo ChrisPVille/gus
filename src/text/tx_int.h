@@ -127,8 +127,9 @@ typedef struct TxComp {
     u16 mask, value;        /* attr, pattr */
     const u8 *data;         /* inserted text, recorded runs, property value */
     u16 size;               /* bytes at data */
-    const u8 *key, *old;    /* prop */
+    const u8 *key, *old;    /* prop; cmt: old, and the id in attr */
     u16 klen, olen;
+    u32 at[4];              /* anchor: from, to, old from, old to */
 } TxComp;
 
 /* Reads the next component: 1, 0 at the end, or a GE_* code. */
@@ -151,6 +152,70 @@ typedef struct TxProp {
     char key[TX_KEY_MAX + 1];
     char value[1];          /* as long as needed */
 } TxProp;
+
+/* ---- comments (txcmt.c) ---- */
+typedef struct TxBody {
+    struct TxBody *next;    /* while prepared */
+    char s[2];              /* author, NUL, text, NUL */
+} TxBody;
+
+typedef struct TxCmt {
+    u32 from, to, time;
+    TxBody *body;
+    u16 id, parent;
+    u8 flags;
+    u8 mark;                /* for record_anchors */
+} TxCmt;
+
+#define TX_NEAR 16
+#define TX_FAR 0x7FFFFFFFUL /* behind every text */
+
+/* Typing must not cost more for every comment there is. So the positions of
+ * the anchors behind `lo` are not brought up to date while the changes stay in
+ * the gap between two anchors: `add` is still to be added to them. And those
+ * that touch the part of the text from w0 to w1 are listed. */
+typedef struct TxCmts {     /* sorted by id */
+    u16 n, cap;
+    u32 lo, hi;             /* the gap; TX_FAR, 0: none. hi without add */
+    u32 add;
+    u32 w0, w1;             /* w1 0: no list */
+    u16 hit[TX_NEAR];
+    u8 nhit;
+    u8 starts;              /* only starts of ranges are at hi */
+    TxCmt c[1];
+} TxCmts;
+
+typedef struct TxImpl {
+    char *user[TXS_MAX - TXS_USER];     /* names of the added styles */
+    TxProp *prop[TX_PROPS_MAX];         /* in file order, removed ones too */
+    u16 nuser, nprop;
+    TxCmts *cmts;                       /* NULL: there never was one */
+} TxImpl;
+#define TX_IMPL(d) ((TxImpl *)(d)->impl)
+
+/* Nonzero if the n bytes at p are a comment's value or empty. */
+int tx_cmt_ok(const u8 *p, u16 n);
+/* Takes such a value apart, except id and body: 1, or 0 if it is not good. */
+int tx_cmt_decode(const u8 *p, u16 n, TxCmt *c, const u8 **author, u16 *na,
+                  const u8 **text, u16 *nt);
+/* Where a range ends up after the text changes of an operation. */
+void tx_cmt_map(const u8 *op, u16 n, u32 *from, u32 *to);
+/* For applying a valid operation: gets the memory; then, after the text
+ * changes, moves the ranges and, if changes != 0, sets comments. */
+int tx_cmts_prepare(TxDoc *d, const u8 *op, u16 n, TxBody **list);
+/* Brings all anchors up to date; needed before they are used directly. */
+void tx_cmts_settle(TxCmts *t);
+/* Whether no anchor touches the n characters at pos; 0 also if not known. */
+int tx_cmts_apart(const TxCmts *t, u32 pos, u32 n);
+void tx_cmts_commit(TxDoc *d, const u8 *op, u16 n, int changes,
+                    TxBody *list);
+void tx_cmts_drop(TxBody *list);
+void tx_cmts_free(TxDoc *d);
+/* For loading: one end of a range, a comment (GE_EXISTS: there is one with
+ * this id), and then the end. */
+int tx_cmts_load_anchor(TxDoc *d, u16 id, int start, u32 pos);
+int tx_cmts_load(TxDoc *d, const TxComment *c);
+void tx_cmts_loaded(TxDoc *d);
 
 /* Builds the property changes of a valid operation, changing nothing; then
  * either puts them into the document or drops them. */

@@ -123,6 +123,8 @@ int dk_files_open(const char *dir);
 /* 1 while a pane is not complete; for tests and benchmarks. */
 int dk_files_busy(void);
 void dk_settings(void);
+/* 1 while files are being searched; for tests. */
+int dk_search_busy(void);
 /* Runs a shell command on the whole screen. */
 int dk_run(const char *cmd);
 /* Waits for a key after a command; tests put their own here. */

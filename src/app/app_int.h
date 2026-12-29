@@ -76,6 +76,10 @@ void app_parse(AppArgs *a, int argc, char **argv);
 int app_start(const ScrDriver *drv);
 /* Applies the settings "theme" and "keymap" to the running kit. */
 void app_apply_look(void);
+/* Lets the formula core use the FPU card, if there is one, as the settings
+ * "fpu" and "fpu.functions" say. The core calls it (fm_arith_find) when it
+ * is about to calculate for the first time. */
+void app_find_fpu(void);
 /* Forgets everything: settings, recent files, initialised modules. */
 void app_reset(void);
 

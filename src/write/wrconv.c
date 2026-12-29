@@ -9,7 +9,8 @@ static const struct {
     const char *name, *ext;
 } formats[] = {
     { "", "" }, { "gw", "gw" }, { "txt", "txt" }, { "md", "md" },
-    { "ps", "ps" }, { "pdf", "pdf" }, { "text", "prn" }
+    { "ps", "ps" }, { "pdf", "pdf" }, { "text", "prn" },
+    { "pcl", "pcl" }
 };
 
 int wr_format(const char *name)

@@ -406,6 +406,32 @@ static void find(void)
            (unsigned long)tx_len(win->d->tx->text));
 }
 
+/* A comment on every third paragraph, the ones typed in among them. */
+static void comments(void)
+{
+    static u8 op[120];
+    const TxStore *t = win->d->tx->text;
+    u32 n = tx_para_count(t), i;
+    TxComment c;
+
+    memset(&c, 0, sizeof c);
+    c.author = "Ann";
+    c.text = "Is this still so? It was written a year ago.";
+    for (i = tx_para_index(t, tx_len(t) / 2) % 3; i < n; i += 3) {
+        c.id = tx_cmt_new_id(win->d->tx);
+        c.from = tx_para_pos(t, i);
+        c.to = tx_para_end(t, c.from);
+        (void)doc_apply(win->d->doc, op, tx_op_cmt(op, sizeof op, &c), 0);
+        c.from = tx_para_pos(t, i + 1);
+        c.to = tx_para_end(t, c.from);
+        c.id++;
+        (void)doc_apply(win->d->doc, op, tx_op_cmt(op, sizeof op, &c), 0);
+    }
+    printf("%d comments:\n", tx_cmt_count(win->d->tx));
+    ed_marks_changed(win->v, 0, tx_len(t));
+    keys("inside of comments, with spelling marks");
+}
+
 /* The session writes its list of recent documents when it has nothing else
  * to do (appmain.c). */
 static int recent_idle(void *ctx)
@@ -417,12 +443,14 @@ static int recent_idle(void *ctx)
 
 /* b_write: everything. b_write start: only opening the document, in a session
  * that has just started, whose memory is not resident yet, and closing one.
- * b_write quick: the same with resident memory. */
+ * b_write quick: the same with resident memory. b_write notes: typing in a
+ * text with comments. */
 int main(int argc, char **argv)
 {
     ScrCaps caps;
     int warm = argc < 2 || strcmp(argv[1], "start") != 0;
-    int only = argc > 1;
+    int notes = argc > 1 && strcmp(argv[1], "notes") == 0;
+    int only = argc > 1 && !notes;
 
     os_init(argc, argv);
     if (mem_init(2500000UL, 1000000UL, 0) != GE_OK)
@@ -456,6 +484,12 @@ int main(int argc, char **argv)
         return 0;
     }
     slices("spelling of the screen", spell_slice);
+    if (notes) {
+        comments();
+        tui_shutdown();
+        mem_shutdown();
+        return 0;
+    }
     keys("with spelling marks");
     cmd(CMD_VIEW_SPELLING, NULL);
     keys("without");

@@ -1,0 +1,825 @@
+/* cdmain.c -- Cards as a module of the session: the window of an address
+ * book, with the list on the left and the highlighted card on the right.
+ *
+ * On a serial line moving the highlight sends only the two names: the card
+ * and the count follow when the user pauses. */
+#include "cd_int.h"
+#include "gusedit.h"
+#include "gusres.h"
+#include "tui_dlg.h"
+#include <string.h>
+
+#define PAUSE_MS 250
+#define MOVED 1                 /* values of CdWin.due */
+#define PAUSE 2
+#define WIDE 64                 /* a narrower window has no room for a card */
+#define HEAD 1                  /* rows above the list: what is shown */
+
+CdWin *cd_wins;
+
+static int create(void **m)
+{
+    return rec_type_create(m, tui_str(STR_CD_SCHEMA));
+}
+
+static int load(void **m, IoRd *r)
+{
+    return rec_type_load(m, r, tui_str(STR_CD_SCHEMA));
+}
+
+const DocType cd_type = { "cards", "grf", create, load, REC_TYPE_REST };
+
+/* ================= places and painting ================= */
+
+/* Width of the list; *right is the column of the card, 0 without one. */
+static int list_width(const CdWin *w, int *right)
+{
+    int width = tui_win_width(w->win), left = width * 3 / 5;
+
+    *right = width >= WIDE ? left + 2 : 0;
+    return width >= WIDE ? left : width;
+}
+
+static void layout(CdWin *w)
+{
+    int right, n = list_width(w, &right);
+
+    rec_list_place(&w->list, 0, HEAD, n, tui_win_height(w->win) - HEAD);
+    tui_win_invalidate(w->win, 0, 0, 0, 0);
+}
+
+static void put_cursor(CdWin *w)
+{
+    char buf[80];
+
+    if (!w->finding) {
+        rec_list_cursor(&w->list);
+        return;
+    }
+    gus_fmt(buf, sizeof buf, tui_str(STR_CD_FIND), w->find);
+    tui_win_cursor(w->win, (int)strlen(buf), 0, 1);
+}
+
+static void paint_head(CdWin *w)
+{
+    char buf[120];
+    int n, width = tui_win_width(w->win);
+
+    buf[0] = 0;
+    if (w->finding || w->find[0])
+        gus_fmt(buf, sizeof buf, tui_str(STR_CD_FIND), w->find);
+    if (w->tag[0]) {
+        gus_strlcat(buf, buf[0] ? "   " : "", sizeof buf);
+        n = (int)strlen(buf);
+        gus_fmt(buf + n, (u16)(sizeof buf - n), tui_str(STR_CD_SHOWN),
+                w->tag);
+    }
+    if (buf[0] == 0)
+        gus_strlcpy(buf, tui_str(STR_CD_ALL), sizeof buf);
+    n = GUS_MIN((int)strlen(buf), width);
+    tw_putn(w->win, 0, 0, (const u8 *)buf, n, tui_attr(TR_TEXT));
+    tw_fill(w->win, n, 0, width - n, 1, ' ', tui_attr(TR_TEXT));
+}
+
+static void paint(TuiWin *win)
+{
+    CdWin *w = (CdWin *)tui_win_data(win);
+    int x0, x1, y0, y1, right, n = list_width(w, &right);
+    int h = tui_win_height(win) - HEAD;
+
+    tw_dirty_rows(win, &y0, &y1);
+    tw_dirty_cols(win, &x0, &x1);
+    if (y0 < HEAD)
+        paint_head(w);
+    rec_list_paint(&w->list);
+    if (right == 0 || x1 <= n)
+        return;
+    tw_fill(win, n, HEAD, 1, h, SG_VLINE, tui_attr(TR_TEXT_DIM));
+    tw_fill(win, n + 1, HEAD, 1, h, ' ', tui_attr(TR_TEXT));
+    rec_detail_paint(win, w->book->set, rec_list_at(&w->list), right, HEAD,
+                     tui_win_width(win) - right, h);
+}
+
+/* The first column is the whole name. */
+static void cell(void *ctx, RecNo no, int col, char *buf, u16 size)
+{
+    const CdWin *w = (const CdWin *)ctx;
+
+    if (col == 0)
+        cd_sort_name(w->book->set, &w->map, no, buf, size);
+    else
+        rec_get(w->book->set, no, w->list.col[col].field, buf, size);
+}
+
+/* The card on the right is of another record now. */
+static void moved(void *ctx)
+{
+    CdWin *w = (CdWin *)ctx;
+
+    w->due = MOVED;
+}
+
+static void show_details(CdWin *w)
+{
+    char buf[40];
+    int right;
+
+    w->due = 0;
+    (void)list_width(w, &right);
+    if (right)
+        tui_win_invalidate(w->win, right, HEAD, tui_win_width(w->win) - right,
+                           tui_win_height(w->win) - HEAD);
+    if (tui_win_active() != w->win)
+        return;
+    gus_fmt(buf, sizeof buf, tui_str(STR_CD_COUNT),
+            (unsigned)rec_view_count(w->view),
+            (unsigned)rec_count(w->book->set),
+            tui_str(doc_read_only(w->book->doc) ? STR_CD_RO :
+                    doc_modified(w->book->doc) ? STR_CD_CHANGED
+                    : STR_CD_SAVED));
+    tui_status_info(buf);
+}
+
+/* ================= what is shown ================= */
+
+static void apply_filter(CdWin *w)
+{
+    RecFilter f;
+
+    memset(&f, 0, sizeof f);
+    if (w->find[0])
+        rec_filter_add(&f, REC_HAS, REC_ANY, w->find);
+    if (w->tag[0])
+        rec_filter_add(&f, REC_TAGGED, w->map.f[CF_CAT], w->tag);
+    (void)rec_book_did(w->book, rec_view_filter(w->view, &f));
+    tui_win_invalidate(w->win, 0, 0, 0, HEAD);
+    put_cursor(w);
+}
+
+static void find_mode(CdWin *w, int on)
+{
+    if (w->finding == on)
+        return;
+    w->finding = (u8)on;
+    tui_win_invalidate(w->win, 0, 0, 0, HEAD);
+    put_cursor(w);
+}
+
+/* A key while the text to be found is typed. Returns 0 if it has another
+ * use. */
+static int find_key(CdWin *w, u16 key)
+{
+    u16 n = (u16)strlen(w->find);
+
+    if (key == SK_BKSP) {
+        if (n == 0) {
+            find_mode(w, 0);
+            return 1;
+        }
+        w->find[n - 1] = 0;
+    } else if (key >= ' ' && key < 256 && n < sizeof w->find - 1) {
+        w->find[n] = (char)key;
+        w->find[n + 1] = 0;
+    } else {
+        return 0;
+    }
+    apply_filter(w);
+    return 1;
+}
+
+static void show_all(CdWin *w)
+{
+    w->find[0] = w->tag[0] = 0;
+    w->finding = 0;
+    apply_filter(w);
+}
+
+#define TAGS_MAX 40
+
+static void choose_tag(CdWin *w)
+{
+    const char *item[TAGS_MAX + 1];
+    char *buf = (char *)mem_palloc(1000), *p;
+    int n = 1, i;
+
+    if (buf == NULL) {
+        (void)rec_book_did(w->book, GE_NOMEM);
+        return;
+    }
+    rec_tags(w->book->set, w->map.f[CF_CAT], buf, 1000);
+    item[0] = tui_str(STR_CD_ALL_TAGS);
+    for (p = buf; *p && n <= TAGS_MAX; n++) {
+        item[n] = p;
+        while (*p && *p != '\n')
+            p++;
+        if (*p)
+            *p++ = 0;
+    }
+    i = tui_pick(tui_str(STR_CD_CATEGORY), item, n, 0);
+    if (i >= 0) {
+        gus_strlcpy(w->tag, i ? item[i] : "", sizeof w->tag);
+        apply_filter(w);
+    }
+    mem_pfree(buf);
+}
+
+static void choose_sort(CdWin *w)
+{
+    static const u8 by[] = { CF_NAME, CF_ORG, CF_CITY, CF_POSTCODE, CF_CAT,
+                             CF_BDAY };
+    const char *item[GUS_COUNT(by)];
+    RecSort o;
+    u16 i;
+    int k;
+
+    for (i = 0; i < GUS_COUNT(by); i++)
+        item[i] = rec_field_info(w->book->set, w->map.f[by[i]])->label;
+    k = tui_pick(tui_str(STR_CD_SORT), item, (int)GUS_COUNT(by), 0);
+    if (k < 0)
+        return;
+    memset(&o, 0, sizeof o);
+    if (k > 0)
+        o.field[o.n++] = w->map.f[by[k]];
+    o.field[o.n++] = w->map.f[CF_NAME];
+    o.field[o.n++] = w->map.f[CF_GIVEN];
+    (void)rec_book_did(w->book, rec_view_sort(w->view, &o));
+    /* The column beside the name shows what it is sorted by. */
+    w->list.col[1].field = w->map.f[k > 1 ? by[k] : CF_ORG];
+    rec_list_damage(&w->list);
+}
+
+/* ================= changes ================= */
+
+/* Refuses the form without a name. */
+static int check(void *ctx, RecDraft *r)
+{
+    const CdWin *w = (const CdWin *)ctx;
+
+    if (cd_complete(r, &w->map))
+        return 1;
+    tui_msgbox(tui_str(STR_CD_CARD), tui_str(STR_CD_NO_NAME), TUI_MB_OK);
+    return 0;
+}
+
+#define AS_IS 0
+#define AS_NEW 1
+
+/* The form for the highlighted contact, a copy of it (AS_NEW), or with no =
+ * REC_NONE for a new one. */
+static void edit(CdWin *w, RecNo no, int how)
+{
+    RecDraft *r;
+    RecForm f;
+    u32 id = 0;
+    int rc;
+
+    if (doc_read_only(w->book->doc)) {
+        (void)rec_book_did(w->book, GE_PERM);
+        return;
+    }
+    rc = rec_draft_new(&r, w->book->set, no);
+    if (rc == GE_OK) {
+        if (how == AS_NEW)
+            rec_draft_as_new(r);
+        /* A new contact belongs to the category that is shown. */
+        if (no == REC_NONE && w->tag[0])
+            (void)rec_draft_set(r, w->map.f[CF_CAT], w->tag);
+        memset(&f, 0, sizeof f);
+        f.title = tui_str(no == REC_NONE || how == AS_NEW ? STR_CD_NEW_CARD
+                          : STR_CD_CARD);
+        f.topic = "cards.edit";
+        f.first = w->map.f[CF_NAME];
+        f.ctx = w;
+        f.check = check;
+        if (rec_form_run(&f, r) == IDOK)
+            rc = rec_draft_commit(w->book->doc, r, 0, &id);
+        rec_draft_free(r);
+    }
+    if (rec_book_did(w->book, rc) == GE_OK && id != 0)
+        (void)rec_list_show(&w->list, id);
+}
+
+static void edit_notes(CdWin *w, RecNo no)
+{
+    char *text;
+    u32 id = rec_id(w->book->set, no);
+    int rc = GE_OK;
+
+    text = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    if (text == NULL) {
+        rc = GE_NOMEM;
+    } else if (doc_read_only(w->book->doc)) {
+        rc = GE_PERM;
+    } else {
+        rec_get(w->book->set, no, w->map.f[CF_NOTE], text, REC_TEXT_MAX + 1);
+        if (rec_memo_edit(rec_field_info(w->book->set,
+                                         w->map.f[CF_NOTE])->label, text,
+                          REC_TEXT_MAX + 1) == IDOK)
+            rc = rec_set(w->book->doc, id, w->map.f[CF_NOTE], text, 0);
+    }
+    mem_pfree(text);
+    (void)rec_book_did(w->book, rc);
+}
+
+static void delete_card(CdWin *w, RecNo no)
+{
+    char name[60], key[12];
+    int rc;
+
+    cd_name(w->book->set, &w->map, no, name, sizeof name);
+    rc = rec_delete(w->book->doc, rec_id(w->book->set, no), 0);
+    if (rec_book_did(w->book, rc) != GE_OK)
+        return;
+    tui_key_label(CMD_EDIT_UNDO, KC_CARDS, key, sizeof key);
+    tui_status_msgf(tui_str(STR_CD_DELETED), name, key);
+}
+
+/* Puts the address on the clipboard, to be pasted into a letter. */
+static void copy_address(CdWin *w, RecNo no)
+{
+    char buf[400];
+    u16 n = 0;
+    int i;
+
+    for (i = 0; n + 80U < sizeof buf &&
+         cd_address(w->book->set, &w->map, no, i, buf + n, 79); i++) {
+        n = (u16)(n + strlen(buf + n));
+        buf[n++] = '\n';
+    }
+    if (rec_book_did(w->book, ed_clip_set_text((const u8 *)buf, n)) == GE_OK)
+        tui_status_msg(tui_str(STR_CD_COPIED));
+}
+
+/* ================= files ================= */
+
+static void import(CdWin *w)
+{
+    static char path[GUS_PATH_MAX];
+    u16 added = 0, unknown = 0;
+    OsFile f;
+    int rc, fmt;
+
+    if (doc_read_only(w->book->doc)) {
+        (void)rec_book_did(w->book, GE_PERM);
+        return;
+    }
+    if (path[0] == 0)
+        gus_strlcpy(path, app_setting("home.dir", "."), sizeof path);
+    if (tui_file_dialog(tui_str(STR_CD_IMPORT), path, sizeof path, "vcf;csv",
+                        TUI_FD_OPEN) != IDOK)
+        return;
+    fmt = cd_format(os_path_ext(path));
+    f = os_open(path, OS_RD);
+    if (f < 0) {
+        rc = (int)f;
+    } else {
+        rc = fmt == CD_CSV || fmt == CD_VCF
+            ? cd_import(w->book->doc, f, fmt, 1, &added, &unknown)
+            : GE_UNSUPPORTED;
+        os_close(f);
+    }
+    if (rc != GE_OK && rc != GE_CANCEL)
+        tui_error(tui_str(STR_CD_CANNOT_IMPORT), rc);
+    if (unknown > 0)
+        tui_status_msgf(tui_str(STR_CD_IMPORTED_BUT), (unsigned)added,
+                        (unsigned)unknown);
+    else if (added > 0)
+        tui_status_msgf(tui_str(STR_CD_IMPORTED), (unsigned)added);
+}
+
+/* Writes what is shown. The name of the file gives the format. */
+static void export(CdWin *w)
+{
+    static char path[GUS_PATH_MAX];
+    OsFile f;
+    int rc, rc2;
+
+    if (path[0] == 0)
+        (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+                           tui_str(STR_CD_EXPORT_NAME));
+    if (tui_file_dialog(tui_str(STR_CD_EXPORT), path, sizeof path,
+                        "vcf;csv;ps;pdf", TUI_FD_SAVE) != IDOK)
+        return;
+    if (cd_format(os_path_ext(path)) == CD_NONE) {
+        tui_msgbox(tui_str(STR_CD_EXPORT), tui_str(STR_CD_FORMATS),
+                   TUI_MB_OK);
+        return;
+    }
+    f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
+    rc = (int)f;
+    if (f >= 0) {
+        rc = cd_export(w->view, f, os_path_ext(path), REC_P_LIST, 1);
+        rc2 = os_close(f);
+        if (rc == GE_OK)
+            rc = rc2;
+        if (rc != GE_OK)
+            os_remove(path);
+    }
+    if (rc == GE_OK)
+        tui_status_msgf(tui_str(STR_CD_EXPORTED),
+                        (unsigned)rec_view_count(w->view),
+                        os_path_base(path));
+    else if (rc != GE_CANCEL)
+        tui_error(tui_str(STR_CD_CANNOT_EXPORT), rc);
+}
+
+static void print(CdWin *w)
+{
+    static u8 kind;             /* as the last time */
+    const char *topic = tui_help_context("cards.print");
+    RecPrint p;
+    CdPrint c;
+
+    cd_print_setup(&p, &c, w->view, kind);
+    rec_print_dialog(&p, 7);
+    kind = p.kind;
+    tui_help_context(topic);
+}
+
+/* Asks for the name of a new book. */
+static void new_book(void)
+{
+    char path[GUS_PATH_MAX];
+
+    if (rec_default_path(path, sizeof path, tui_str(STR_CD_NEW_FILE)) !=
+        GE_OK ||
+        tui_file_dialog(tui_str(STR_CD_NEW_BOOK), path, sizeof path, "grf",
+                        TUI_FD_SAVE) != IDOK)
+        return;
+    (void)cd_open(path);
+}
+
+/* ================= the window ================= */
+
+static void new_window(RecBook *b);
+
+/* Commands on the highlighted contact. */
+static int on_card(CdWin *w, u16 cmd)
+{
+    RecNo no = rec_list_at(&w->list);
+
+    switch (cmd) {
+    case CMD_CARDS_EDIT:
+    case CMD_CARDS_DUPLICATE:
+    case CMD_CARDS_NOTES:
+    case CMD_CARDS_DELETE:
+    case CMD_EDIT_COPY:
+        break;
+    default:
+        return GE_UNSUPPORTED;
+    }
+    if (no == REC_NONE)
+        scr_bell();
+    else if (cmd == CMD_CARDS_EDIT)
+        edit(w, no, AS_IS);
+    else if (cmd == CMD_CARDS_DUPLICATE)
+        edit(w, no, AS_NEW);
+    else if (cmd == CMD_CARDS_NOTES)
+        edit_notes(w, no);
+    else if (cmd == CMD_CARDS_DELETE)
+        delete_card(w, no);
+    else
+        copy_address(w, no);
+    return GE_OK;
+}
+
+static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
+{
+    CdWin *w = (CdWin *)tui_win_data(win);
+
+    if (w->finding && cmd == CMD_CARDS_EDIT) {
+        find_mode(w, 0);                /* Enter ends the typing */
+        return GE_OK;
+    }
+    if (rec_list_command(&w->list, cmd) == GE_OK) {
+        find_mode(w, 0);
+        return GE_OK;
+    }
+    if (on_card(w, cmd) == GE_OK)
+        return GE_OK;
+    switch (cmd) {
+    case CMD_CARDS_ADD:
+        edit(w, REC_NONE, AS_IS);
+        break;
+    case CMD_CARDS_FIND:
+        if (arg != NULL && arg->str != NULL) {
+            gus_strlcpy(w->find, arg->str, sizeof w->find);
+            apply_filter(w);
+        } else {
+            find_mode(w, 1);
+        }
+        break;
+    case CMD_CARDS_ALL:
+        show_all(w);
+        break;
+    case CMD_CARDS_CATEGORY:
+        choose_tag(w);
+        break;
+    case CMD_CARDS_SORT:
+        choose_sort(w);
+        break;
+    case CMD_CARDS_IMPORT:
+        import(w);
+        break;
+    case CMD_CARDS_EXPORT:
+        export(w);
+        break;
+    case CMD_FILE_NEW:
+        new_book();
+        break;
+    case CMD_FILE_SAVE:
+        (void)rec_book_save(w->book);
+        moved(w);
+        break;
+    case CMD_FILE_SAVEAS:
+        (void)rec_book_save_as(w->book);
+        tui_win_set_title(win, os_path_base(doc_path(w->book->doc)));
+        moved(w);
+        break;
+    case CMD_FILE_CLOSE:
+        tui_win_close(win);
+        break;
+    case CMD_FILE_PRINT:
+        print(w);
+        break;
+    case CMD_EDIT_UNDO:
+    case CMD_EDIT_REDO:
+        rec_book_undo(w->book, cmd == CMD_EDIT_REDO);
+        break;
+    case CMD_VIEW_NEWWINDOW:
+        w->book->uses++;
+        new_window(w->book);
+        break;
+    default:
+        return GE_UNSUPPORTED;
+    }
+    return GE_OK;
+}
+
+static u8 state(TuiWin *win, u16 cmd)
+{
+    const CdWin *w = (const CdWin *)tui_win_data(win);
+    const Doc *d = w->book->doc;
+    int on;
+
+    switch (cmd) {
+    case CMD_CARDS_EDIT:
+    case CMD_CARDS_DUPLICATE:
+    case CMD_CARDS_NOTES:
+    case CMD_CARDS_DELETE:
+        on = rec_list_at(&w->list) != REC_NONE && !doc_read_only(d);
+        break;
+    case CMD_EDIT_COPY:
+        on = rec_list_at(&w->list) != REC_NONE;
+        break;
+    case CMD_CARDS_ADD:
+    case CMD_CARDS_IMPORT:
+        on = !doc_read_only(d);
+        break;
+    case CMD_FILE_SAVE:
+        on = !doc_read_only(d) && doc_modified(d);
+        break;
+    case CMD_EDIT_UNDO:
+        on = doc_can_undo(d);
+        break;
+    case CMD_EDIT_REDO:
+        on = doc_can_redo(d);
+        break;
+    case CMD_CARDS_FIND:
+        return (u8)(TUI_CS_ENABLED | (w->find[0] ? TUI_CS_CHECKED : 0));
+    case CMD_CARDS_CATEGORY:
+        return (u8)(TUI_CS_ENABLED | (w->tag[0] ? TUI_CS_CHECKED : 0));
+    case CMD_CARDS_ALL:
+    case CMD_CARDS_SORT:
+    case CMD_CARDS_EXPORT:
+    case CMD_FILE_NEW:
+    case CMD_FILE_SAVEAS:
+    case CMD_FILE_CLOSE:
+    case CMD_FILE_PRINT:
+    case CMD_VIEW_NEWWINDOW:
+    case CMD_EDIT_UP:
+    case CMD_EDIT_DOWN:
+    case CMD_EDIT_PAGEUP:
+    case CMD_EDIT_PAGEDOWN:
+    case CMD_EDIT_TOP:
+    case CMD_EDIT_BOTTOM:
+        return TUI_CS_ENABLED;
+    default:
+        return TUI_CS_UNKNOWN;
+    }
+    return (u8)(on ? TUI_CS_ENABLED : 0);
+}
+
+static void hint(void)
+{
+    static const u16 cmds[] = {
+        CMD_CARDS_EDIT, CMD_CARDS_ADD, CMD_CARDS_DELETE, CMD_CARDS_FIND,
+        CMD_CARDS_CATEGORY
+    };
+    char key[GUS_COUNT(cmds)][12], buf[120];
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(cmds); i++)
+        tui_key_label(cmds[i], KC_CARDS, key[i], sizeof key[i]);
+    gus_fmt(buf, sizeof buf, tui_str(STR_CD_HINT), key[0], key[1], key[2],
+            key[3], key[4]);
+    tui_status_hint(buf);
+}
+
+static int event(TuiWin *win, const TuiEvent *ev)
+{
+    CdWin *w = (CdWin *)tui_win_data(win);
+    int r;
+
+    if (w->view == NULL)
+        return 0;                       /* the window is just opening */
+    switch (ev->type) {
+    case TUI_EV_FOCUS:
+        hint();
+        moved(w);
+        return 0;
+    case TUI_EV_BLUR:
+        find_mode(w, 0);
+        tui_status_hint("");
+        tui_status_info("");
+        return 0;
+    case TUI_EV_RESIZE:
+        layout(w);
+        return 0;
+    case TUI_EV_KEY:
+        if (ev->key == SK_BKSP && w->find[0])
+            find_mode(w, 1);
+        return w->finding && find_key(w, ev->key);
+    case TUI_EV_CHAR:
+        if (w->finding)
+            return find_key(w, ev->key);
+        break;
+    }
+    r = rec_list_event(&w->list, ev);
+    if (r == REC_L_OPEN)
+        edit(w, rec_list_at(&w->list), AS_IS);
+    return r != 0;
+}
+
+static int idle(TuiWin *win)
+{
+    CdWin *w = (CdWin *)tui_win_data(win);
+
+    if (rec_list_idle(&w->list)) {
+        put_cursor(w);
+        return 1;
+    }
+    if (!w->due)
+        return 0;
+    put_cursor(w);
+    if (scr_caps()->baud) {
+        if (w->due == MOVED) {          /* the pause begins */
+            w->due = PAUSE;
+            w->due_at = os_ticks();
+        }
+        if (os_ticks() - w->due_at < PAUSE_MS)
+            return 1;
+    }
+    show_details(w);
+    return 1;
+}
+
+static int can_close(TuiWin *win)
+{
+    return rec_book_ask(((CdWin *)tui_win_data(win))->book);
+}
+
+static void destroy(TuiWin *win)
+{
+    CdWin *w = (CdWin *)tui_win_data(win), **p;
+
+    for (p = &cd_wins; *p != NULL && *p != w; p = &(*p)->next)
+        ;
+    if (*p != NULL)
+        *p = w->next;
+    rec_view_free(w->view);
+    rec_book_release(w->book);
+    mem_pfree(w);
+}
+
+static const TuiWinClass cards_class = {
+    "cards", KC_CARDS, MENU_CARDS, paint, event, command, state, can_close,
+    destroy, idle
+};
+
+/* Opens a window on a book and takes over one use of it: without memory the
+ * book is released. */
+static void new_window(RecBook *b)
+{
+    CdWin *w = (CdWin *)mem_pcalloc(sizeof *w);
+    int rc = w != NULL ? GE_OK : GE_NOMEM;
+
+    if (rc == GE_OK) {
+        w->book = b;
+        cd_map(&w->map, b->set);
+        rc = rec_view_new(&w->view, b->set, NULL);
+    }
+    if (rc == GE_OK) {
+        /* Its events are ignored until the list is set up. */
+        RecView *v = w->view;
+
+        w->view = NULL;
+        w->win = tui_win_open(&cards_class, os_path_base(doc_path(b->doc)), 0,
+                              0, 0, 0, TW_DOC | TW_ZOOMED, w);
+        w->view = v;
+        if (w->win == NULL) {
+            rec_view_free(v);
+            rc = GE_NOMEM;
+        }
+    }
+    if (rc != GE_OK) {
+        mem_pfree(w);
+        (void)rec_book_did(b, rc);
+        rec_book_release(b);
+        return;
+    }
+    rec_list_init(&w->list, w->win, w->view);
+    w->list.ctx = w;
+    w->list.cell = cell;
+    w->list.moved = moved;
+    w->list.ncols = 3;
+    w->list.col[0].field = w->map.f[CF_NAME];
+    w->list.col[1].field = w->map.f[CF_ORG];
+    w->list.col[2].field = w->map.f[CF_PHONE];
+    w->list.col[2].width = 13;
+    w->next = cd_wins;
+    cd_wins = w;
+    layout(w);
+    hint();
+    moved(w);
+}
+
+int cd_open(const char *path)
+{
+    char own[GUS_PATH_MAX], schema[REC_NAME_MAX];
+    const GusModule *m;
+    RecBook *b;
+    CdWin *w;
+    OsStat st;
+    int rc, own_new = 0;
+
+    if (path == NULL) {
+        rc = rec_default_path(own, sizeof own, tui_str(STR_CD_FILE));
+        if (rc != GE_OK) {
+            tui_error(tui_str(STR_CD_FILE), rc);
+            return rc;
+        }
+        path = own;
+        own_new = os_stat(path, &st) == GE_NOTFOUND;
+    }
+    b = rec_book_find(path);
+    for (w = cd_wins; w != NULL; w = w->next)
+        if (w->book == b) {
+            tui_win_activate(w->win);
+            return GE_OK;
+        }
+    /* The other personal tools have files of the same kind. */
+    if (rec_file_schema(path, schema, sizeof schema) == GE_OK &&
+        strcmp(schema, "cards") != 0) {
+        m = app_module(schema);
+        if (m == NULL || m == &cards_module) {
+            tui_error(os_path_base(path), GE_UNSUPPORTED);
+            return GE_UNSUPPORTED;
+        }
+        return app_open_in(m, path);
+    }
+    rc = rec_book_open(&b, &cd_type, path, 1);
+    if (rc == GE_OK) {
+        /* Other tools can find the user's own book from now on. */
+        if (own_new && !doc_read_only(b->doc))
+            (void)rec_book_did(b, doc_save(b->doc));
+        new_window(b);
+    }
+    return rc;
+}
+
+/* ================= the module ================= */
+
+static int init(void)
+{
+    cd_wins = NULL;
+    return rec_books_init();
+}
+
+static int describe(const char *path, char *buf, u16 size)
+{
+    char schema[REC_NAME_MAX];
+    OsStat st;
+    int rc = os_stat(path, &st);
+
+    if (rc == GE_OK)
+        rc = rec_file_schema(path, schema, sizeof schema);
+    if (rc == GE_OK)
+        gus_fmt(buf, size, tui_str(STR_CD_DESCRIBE), schema,
+                (unsigned long)((st.size + 1023) / 1024));
+    return rc;
+}
+
+const GusModule cards_module = {
+    "cards", "Cards", "grf", init, cd_open, cd_batch, describe
+};

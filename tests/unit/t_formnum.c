@@ -433,6 +433,15 @@ static void unit_add(FmNum *r, const FmNum *a, const FmNum *b)
     used++;
 }
 
+static void unit_sub(FmNum *r, const FmNum *a, const FmNum *b)
+{
+    FmNum x = *a, y = *b;
+
+    fm_arith_set(NULL);
+    fm_sub(r, &x, &y);
+    used++;
+}
+
 static void unit_mul(FmNum *r, const FmNum *a, const FmNum *b)
 {
     FmNum x = *a, y = *b;
@@ -453,7 +462,10 @@ static void unit_div(FmNum *r, const FmNum *a, const FmNum *b)
 
 static void test_unit(void)
 {
-    static const FmArith unit = { unit_add, unit_mul, unit_div };
+    static const FmArith unit = {
+        unit_add, unit_sub, unit_mul, unit_div, NULL, NULL, NULL, NULL, NULL,
+        NULL
+    };
     FmNum a = num("1.5"), b = num("0.25"), r;
 
     fm_arith_set(&unit);

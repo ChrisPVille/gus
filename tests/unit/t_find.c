@@ -1,0 +1,509 @@
+/* t_find.c -- searching files: queries, .gw markup, long lines, directory
+ * trees, pausing, registered kinds of files. */
+#include "gusfind.h"
+#include "guscore.h"
+#include "gusmem.h"
+#include "gtest.h"
+
+static char here[GUS_PATH_MAX];
+static char out[900];
+
+/* ================= files ================= */
+
+static OsFile file;
+
+static void begin(const char *path)
+{
+    file = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
+    CHECK(file >= 0);
+}
+
+static void put(const char *s)
+{
+    CHECK_EQ(os_write(file, s, (u16)strlen(s)), (i16)strlen(s));
+}
+
+static void make(const char *path, const char *text)
+{
+    begin(path);
+    put(text);
+    CHECK_EQ(os_close(file), GE_OK);
+}
+
+/* n bytes of a word that nothing else contains. */
+static void fill(u32 n)
+{
+    static const char z[] = "zzzzzzzzz zzzzzzzzz zzzzzzzzz zzzzzzzzz ";
+    u16 k;
+
+    for (; n > 0; n -= k) {
+        k = (u16)GUS_MIN(n, 40);
+        CHECK_EQ(os_write(file, z, k), (i16)k);
+    }
+}
+
+/* ================= running a query ================= */
+
+static u16 pauses;
+static u16 slice = 1000;
+static FindStats stats;
+static FindHit last;
+
+/* All hits as "path:para:col+len ...", paths in lower case and without the
+ * directory. */
+static const char *run(const FindQuery *q, const char *const *roots, int n)
+{
+    const u32 used = mem_used();
+    Find *f;
+    FindHit h;
+    const char *p;
+    char one[GUS_PATH_MAX + 40], *s;
+    int rc = find_begin(&f, q, roots, n);
+
+    out[0] = 0;
+    pauses = 0;
+    if (rc != GE_OK) {
+        gus_fmt(out, sizeof out, "error %d", rc);
+        CHECK_EQ(mem_used(), used);
+        return out;
+    }
+    while ((rc = find_next(f, slice, &h)) != GE_EOF) {
+        if (rc == GE_BUSY) {
+            pauses++;
+            continue;
+        }
+        CHECK_EQ(rc, GE_OK);
+        last = h;
+        p = find_path(f);
+        if (strncmp(p, here, strlen(here)) == 0)
+            p += strlen(here) + (here[strlen(here) - 1] != '/');
+        gus_fmt(one, sizeof one, "%s%s:%lu:%u+%u", out[0] ? " " : "", p,
+                (unsigned long)h.para, h.col, h.len);
+        for (s = one; *s; s++)
+            *s = (char)gus_tolower((u8)*s);
+        gus_strlcat(out, one, sizeof out);
+    }
+    find_stats(f, &stats);
+    find_end(f);
+    CHECK_EQ(mem_used(), used);
+    return out;
+}
+
+/* text in files of these kinds in the directory tr. */
+static const char *look(const char *text, u16 flags, const char *exts)
+{
+    static FindQuery q;
+    static char root[GUS_PATH_MAX];
+    const char *roots[1];
+
+    memset(&q, 0, sizeof q);
+    gus_strlcpy(q.text, text, sizeof q.text);
+    gus_strlcpy(q.exts, exts, sizeof q.exts);
+    q.flags = flags;
+    os_path_join(root, sizeof root, here, "tr");
+    roots[0] = root;
+    return run(&q, roots, 1);
+}
+
+/* ================= tests ================= */
+
+static void test_words(void)
+{
+    make("tr/a.txt", "The quick brown fox\r\njumps over the lazy dog\r\n"
+                     "\r\nThe dog sleeps; the fox does not");
+    CHECK_STR(look("fox", 0, "txt"), "tr/a.txt:1:16+3 tr/a.txt:4:20+3");
+    CHECK_STR(look("FOX", 0, "txt"), "tr/a.txt:1:16+3 tr/a.txt:4:20+3");
+    CHECK_STR(look("FOX", FQ_CASE, "txt"), "");
+    CHECK_STR(look("The", FQ_CASE, "txt"), "tr/a.txt:1:0+3 tr/a.txt:4:0+3");
+    CHECK_STR(look("fox dog", 0, "txt"), "tr/a.txt:4:20+3");
+    CHECK_STR(look("dog sleeps", 0, "txt"), "tr/a.txt:4:8+6");
+    CHECK_STR(look("lazy dog", FQ_PHRASE, "txt"), "tr/a.txt:2:15+8");
+    CHECK_STR(look("dog lazy", FQ_PHRASE, "txt"), "");
+    CHECK_STR(look("jumps \"lazy dog\"", 0, "txt"), "tr/a.txt:2:15+8");
+    CHECK_STR(look("sleep", FQ_WORD, "txt"), "");
+    CHECK_STR(look("sleeps", FQ_WORD, "txt"), "tr/a.txt:4:8+6");
+    CHECK_STR(look("not", FQ_WORD, "txt"), "tr/a.txt:4:29+3");
+    CHECK_STR(look("x", 0, "txt"), "tr/a.txt:1:18+1 tr/a.txt:4:22+1");
+    CHECK_STR(last.snip, "The dog sleeps; the fox does not");
+    CHECK_EQ(last.at, 22);
+    CHECK_EQ(last.n, 1);
+    CHECK_EQ(last.exact, 1);
+    CHECK_STR(look("unheard", 0, "txt"), "");
+}
+
+static void test_regex(void)
+{
+    CHECK_STR(look("^the", FQ_REGEX, "txt"), "tr/a.txt:1:0+3 tr/a.txt:4:0+3");
+    CHECK_STR(look("^the", FQ_REGEX | FQ_CASE, "txt"), "");
+    CHECK_STR(look("dog$", FQ_REGEX, "txt"), "tr/a.txt:2:20+3");
+    CHECK_STR(look("[jq]u[a-z]+", FQ_REGEX, "txt"),
+              "tr/a.txt:1:4+5 tr/a.txt:2:0+5");
+    CHECK_STR(look("not$", FQ_REGEX, "txt"), "tr/a.txt:4:29+3");
+    CHECK_STR(look("(", FQ_REGEX, "txt"), "error -6");
+}
+
+static void test_gw(void)
+{
+    static const u8 line[] = "@p:c2 a \\b{b\\{\\i{c}\\}}\\f{page}\\\\d}";
+    u8 text[60], exact;
+
+    CHECK_EQ(find_gw_line(line, sizeof line - 1, text, &exact), 9);
+    CHECK_MEM(text, "a b{c}\\d}", 9);
+    CHECK_EQ(exact, 0);
+    CHECK_EQ(find_gw_line((const u8 *)"@p", 2, text, &exact), 0);
+    CHECK_EQ(exact, 1);
+
+    CHECK_EQ(find_gw_line((const u8 *)"@p a\\cs{12}b\\ce{12}c", 20, text,
+                          &exact), 3);
+    CHECK_MEM(text, "abc", 3);
+    CHECK_EQ(exact, 1);
+
+    make("tr/b.gw", "%gus write 1\n%title secret\n"
+         "@h1 Heading\n"
+         "@p half b\\b{old wo}rd\n"
+         "@body plain body\n"
+         "@p page \\f{page} of\n"
+         "@p\n"
+         "@p % not a header, secret\n");
+    CHECK_STR(look("bold", 0, "gw"), "tr/b.gw:2:5+4");
+    CHECK_EQ(last.exact, 1);
+    CHECK_STR(last.snip, "half bold word");
+    CHECK_STR(look("word", FQ_WORD, "gw"), "tr/b.gw:2:10+4");
+    CHECK_STR(look("body", 0, "gw"), "tr/b.gw:3:6+4");
+    CHECK_STR(look("h1", 0, "gw"), "");
+    CHECK_STR(look("page", 0, "gw"), "tr/b.gw:4:0+4");
+    CHECK_EQ(last.exact, 0);
+    CHECK_STR(look("f{", 0, "gw"), "");
+    CHECK_STR(look("secret", 0, "gw"), "tr/b.gw:6:16+6");
+    CHECK_STR(look("^heading$", FQ_REGEX, "gw"), "tr/b.gw:1:0+7");
+}
+
+/* Lines longer than any buffer, and matches across the reads. */
+static void test_long(void)
+{
+    make("tr/c.txt", "first\n");
+    begin("tr/c.txt");
+    put("first\n");
+    fill(4096 - 6 - 3);
+    put("needle\nsecond\n");
+    fill(5000);
+    put("needle");
+    fill(5000);
+    put("needle\nlast needle");
+    os_close(file);
+    CHECK_STR(look("needle", 0, "txt"),
+              "tr/c.txt:2:4087+6 tr/c.txt:4:5000+6 tr/c.txt:5:5+6");
+    CHECK_STR(look("needle$", FQ_REGEX, "txt"),
+              "tr/c.txt:2:4087+6 tr/c.txt:4:10006+6 tr/c.txt:5:5+6");
+    CHECK_STR(look("second", 0, "txt"), "tr/c.txt:3:0+6");
+
+    /* Marks where the pieces of a line are cut. */
+    begin("tr/d.gw");
+    put("%gus write 1\n@p ");
+    fill(2040);
+    put("\\b{\\i{nee}\\u{dle}}\\\\ ");
+    fill(3000);
+    put("\\f{needle}\n@p needle\n");
+    os_close(file);
+    CHECK_STR(look("needle", 0, "gw"), "tr/d.gw:1:2040+6 tr/d.gw:2:0+6");
+    CHECK_STR(look("needle\\", 0, "gw"), "tr/d.gw:1:2040+7");
+    CHECK_EQ(os_remove("tr/d.gw"), GE_OK);
+}
+
+/* At every offset near the border of two reads and of a carry. */
+static void test_borders(void)
+{
+    char want[60];
+    u16 i, at;
+
+    os_mkdir("tr/x");
+    for (i = 0; i < 24; i++) {
+        at = (u16)((i < 12 ? 2042 : 4084) + i % 12);
+        begin("tr/x/e.gw");
+        put("@p ");
+        fill(at);
+        put("a\\b{bc}d");
+        fill(100);
+        put("\n@p abcd\n");
+        os_close(file);
+        gus_fmt(want, sizeof want, "tr/x/e.gw:1:%u+4 tr/x/e.gw:2:0+4", at);
+        CHECK_STR(look("abcd", 0, "gw"), want);
+    }
+    CHECK_EQ(os_remove("tr/x/e.gw"), GE_OK);
+    CHECK_EQ(os_rmdir("tr/x"), GE_OK);
+}
+
+static void test_huge(void)
+{
+    char s[40];
+    u16 i;
+
+    begin("tr/huge.txt");
+    for (i = 0; i < 3000; i++) {
+        gus_fmt(s, sizeof s, "line %u of a long file, number %u\n", i, i);
+        put(s);
+        fill(60);
+        put("\n");
+    }
+    os_close(file);
+    slice = 0;                  /* one unit of work at a time */
+    CHECK_STR(look("number 2999", FQ_PHRASE, "txt"),
+              "tr/huge.txt:5999:26+11");
+    CHECK(pauses > 60);
+    CHECK(stats.kb > 270);
+    slice = 1000;
+    CHECK_EQ(os_remove("tr/huge.txt"), GE_OK);
+}
+
+static void test_binary(void)
+{
+    static const char bin[] = "fox\0fox";
+
+    begin("tr/bin.txt");
+    os_write(file, bin, sizeof bin);
+    os_close(file);
+    CHECK_STR(look("fox", 0, "txt"), "tr/a.txt:1:16+3 tr/a.txt:4:20+3");
+    CHECK_EQ(stats.files, 3);
+    CHECK_EQ(stats.failed, 0);
+    CHECK_EQ(os_remove("tr/bin.txt"), GE_OK);
+}
+
+/* ================= trees ================= */
+
+static void test_tree(void)
+{
+    static FindQuery q;
+    static char r1[GUS_PATH_MAX], r2[GUS_PATH_MAX];
+    const char *roots[3];
+    char name[40];
+    u16 i;
+
+    os_mkdir("wk");
+    os_mkdir("wk/bb");
+    os_mkdir("wk/bb/deep");
+    os_mkdir("wk/aa");
+    os_mkdir("wk/cc");
+    make("wk/z.gw", "@p fox\n");
+    make("wk/m.md", "fox\n");
+    make("wk/bb/2.gw", "@p fox\n");
+    make("wk/bb/1.gw", "@p fox\n");
+    make("wk/bb/deep/3.gw", "@p fox\n");
+    make("wk/cc/4.txt", "fox\nfox\n");
+    make("wk/prog.c", "fox\n");
+    memset(&q, 0, sizeof q);
+    strcpy(q.text, "fox");
+    os_path_join(r1, sizeof r1, here, "wk");
+    os_path_join(r2, sizeof r2, here, "wk/bb");
+    roots[0] = r2;
+    roots[1] = r1;
+    roots[2] = r1;
+    CHECK_STR(run(&q, roots, 3),
+              "wk/m.md:1:0+3 wk/z.gw:1:0+3 wk/bb/1.gw:1:0+3 wk/bb/2.gw:1:0+3 "
+              "wk/bb/deep/3.gw:1:0+3 wk/cc/4.txt:1:0+3 wk/cc/4.txt:2:0+3");
+    CHECK_EQ(stats.files, 6);
+    q.per_file = 1;
+    strcpy(q.name, "?.txt");
+    CHECK_STR(run(&q, roots, 3), "wk/cc/4.txt:1:0+3");
+    strcpy(q.name, "ROG");
+    CHECK_STR(run(&q, roots, 3), "");
+    strcpy(q.exts, "*");
+    CHECK_STR(run(&q, roots, 3), "wk/prog.c:1:0+3");
+    /* By name only. */
+    q.text[0] = 0;
+    CHECK_STR(run(&q, roots, 3), "wk/prog.c:0:0+0");
+    q.name[0] = 0;
+    strcpy(q.exts, "c;md");
+    CHECK_STR(run(&q, roots, 3), "wk/m.md:0:0+0 wk/prog.c:0:0+0");
+    /* By date. */
+    q.to = 1000000UL;
+    CHECK_STR(run(&q, roots, 3), "");
+    q.to = 0;
+    q.from = 1000000UL;
+    CHECK_STR(run(&q, roots, 3), "wk/m.md:0:0+0 wk/prog.c:0:0+0");
+    roots[0] = "nowhere";
+    CHECK_STR(run(&q, roots, 1), "");
+    CHECK_EQ(stats.failed, 1);
+
+    /* More files in a directory than are kept at a time, with a directory
+     * among them. */
+    for (i = 0; i < 250; i++) {
+        gus_fmt(name, sizeof name, "wk/aa/f%03u.gw", (i * 7) % 250);
+        make(name, i == 249 || i == 0 ? "@p fox\n" : "@p dog\n");
+    }
+    os_mkdir("wk/aa/f100");
+    make("wk/aa/f100/x.gw", "@p fox\n");
+    memset(&q, 0, sizeof q);
+    strcpy(q.text, "fox");
+    strcpy(q.name, "*f*");
+    roots[0] = r1;
+    CHECK_STR(run(&q, roots, 1), "wk/aa/f000.gw:1:0+3 wk/aa/f243.gw:1:0+3");
+    CHECK_EQ(stats.files, 250);
+    q.name[0] = 0;
+    strcpy(q.exts, "gw");
+    run(&q, roots, 1);
+    CHECK(strstr(out, "wk/aa/f243.gw:1:0+3 wk/aa/f100/x.gw:1:0+3 "
+                 "wk/bb/1.gw") != NULL);
+    for (i = 0; i < 250; i++) {
+        gus_fmt(name, sizeof name, "wk/aa/f%03u.gw", i);
+        CHECK_EQ(os_remove(name), GE_OK);
+    }
+}
+
+#if GUS_UNIX
+static void test_links(void)
+{
+    static FindQuery q;
+    const char *roots[1];
+
+    roots[0] = "wk/bb";
+    CHECK_EQ(os_run("ln -s ../bb wk/bb/loop; ln -s nothing wk/bb/none.gw; "
+                    "mkdir wk/bb/.hid; echo fox > wk/bb/.hid/a.txt",
+                    NULL, NULL), 0);
+    memset(&q, 0, sizeof q);
+    strcpy(q.text, "fox");
+    CHECK_STR(run(&q, roots, 1), "wk/bb/1.gw:1:0+3 wk/bb/2.gw:1:0+3 "
+              "wk/bb/deep/3.gw:1:0+3");
+    CHECK_EQ(stats.skipped, 1);
+    CHECK_EQ(stats.failed, 0);
+    q.flags = FQ_HIDDEN;
+    CHECK_STR(run(&q, roots, 1), "wk/bb/1.gw:1:0+3 wk/bb/2.gw:1:0+3 "
+              "wk/bb/.hid/a.txt:1:0+3 wk/bb/deep/3.gw:1:0+3");
+}
+#endif
+
+/* ================= extensions ================= */
+
+/* Lines "number|text": only the text counts, and the number is what the
+ * paragraphs are counted by. */
+static u16 rec_line(void *state, const u8 *line, u16 n, u8 *text, u32 *para)
+{
+    u8 *seen = (u8 *)state;
+    u16 i;
+
+    CHECK_EQ(*seen, *para == 1 ? 0 : 1);
+    *seen = 1;
+    for (i = 0; i < n && line[i] != '|'; i++)
+        ;
+    if (i == n)
+        return 0;
+    *para = (u32)(line[0] - '0');
+    memcpy(text, line + i + 1, (size_t)(n - i - 1));
+    return (u16)(n - i - 1);
+}
+
+static const FindType rec_type = { "rc;rd", rec_line, NULL };
+
+static int idx_begin(void **state, const FindQuery *q,
+                     const char *const *roots, int n)
+{
+    static u8 at;
+
+    if (q->flags & FQ_REGEX)
+        return GE_UNSUPPORTED;
+    at = 0;
+    *state = &at;
+    return GE_OK;
+}
+
+static int idx_next(void *state, char *path, u16 size, FindStats *st)
+{
+    u8 *at = (u8 *)state;
+
+    if (*at == 2)
+        return GE_EOF;
+    gus_strlcpy(path, (*at)++ == 0 ? "wk/z.gw" : "wk/gone.gw", size);
+    return GE_OK;
+}
+
+static void idx_end(void *state)
+{
+}
+
+static const FindSource idx_source = { idx_begin, idx_next, idx_end };
+
+static void test_extend(void)
+{
+    static FindQuery q;
+    const char *roots[1];
+
+    make("wk/r.rc", "head fox\n7|seven fox\n8|eight\n9|fox");
+    roots[0] = "wk";
+    memset(&q, 0, sizeof q);
+    strcpy(q.text, "fox");
+    strcpy(q.name, "r.rc");
+    CHECK_STR(run(&q, roots, 1), "");
+    CHECK_EQ(find_type_add(&rec_type), GE_OK);
+    CHECK_EQ(find_type_add(&rec_type), GE_OK);
+    CHECK(find_type_of("x/y.RD") == &rec_type);
+    CHECK(find_type_of("x/y.gw") == NULL);
+    CHECK_STR(run(&q, roots, 1), "wk/r.rc:7:6+3 wk/r.rc:9:0+3");
+
+    find_set_source(&idx_source);
+    CHECK_STR(run(&q, roots, 1), "wk/z.gw:1:0+3");
+    CHECK_EQ(stats.failed, 1);
+    q.flags = FQ_REGEX;
+    CHECK_STR(run(&q, roots, 1), "wk/r.rc:7:6+3 wk/r.rc:9:0+3");
+    find_set_source(NULL);
+}
+
+/* Ending a search at any moment frees everything. */
+static void test_cancel(void)
+{
+    static FindQuery q;
+    const u32 used = mem_used();
+    const char *roots[1];
+    Find *f;
+    FindHit h;
+    u16 i, k;
+
+    roots[0] = "wk";
+    memset(&q, 0, sizeof q);
+    strcpy(q.text, "fox");
+    for (i = 0; i < 30; i++) {
+        CHECK_EQ(find_begin(&f, &q, roots, 1), GE_OK);
+        for (k = 0; k < i; k++)
+            find_next(f, 0, &h);
+        find_end(f);
+        CHECK_EQ(mem_used(), used);
+    }
+    find_end(NULL);
+}
+
+static void test_names(void)
+{
+    CHECK(find_name_fits("Report.gw", "port"));
+    CHECK(find_name_fits("Report.gw", "REPORT.GW"));
+    CHECK(!find_name_fits("Report.gw", "*port"));
+    CHECK(find_name_fits("Report.gw", "*port*"));
+    CHECK(find_name_fits("Report.gw", "r*.g?"));
+    CHECK(find_name_fits("aXbXc", "a*x?"));
+    CHECK(!find_name_fits("Report.gw", "r*.g"));
+    CHECK(!find_name_fits("ab", "a?b"));
+}
+
+int main(int argc, char **argv)
+{
+    os_init(argc, argv);
+    CHECK_EQ(mem_init(120000UL, 60000UL, 0), GE_OK);
+    CHECK_EQ(os_getcwd(here, sizeof here), GE_OK);
+    os_mkdir("tr");
+    GT_RUN(test_words);
+    GT_RUN(test_regex);
+    GT_RUN(test_gw);
+    GT_RUN(test_long);
+    GT_RUN(test_borders);
+    GT_RUN(test_huge);
+    GT_RUN(test_binary);
+    GT_RUN(test_tree);
+#if GUS_UNIX
+    GT_RUN(test_links);
+#endif
+    GT_RUN(test_extend);
+    GT_RUN(test_cancel);
+    GT_RUN(test_names);
+    CHECK_EQ(mem_check(), GE_OK);
+    CHECK_EQ(mem_locks(), 0);
+    mem_shutdown();
+    os_shutdown();
+    return GT_END();
+}

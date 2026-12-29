@@ -1,0 +1,266 @@
+# notes.grc -- Notes: commands, keys, strings, menu and dialogs.
+#
+# KEYS. In the text of a note all keys of Write that are about text work;
+# those here are added to them.
+#
+#   what                        PC                    VT100
+#   quick note, notes           Alt+!, Alt+@          Esc !, Esc @
+#   list <-> text               F6, Alt+|             Esc |
+#   follow a link               Alt+O                 Esc o
+#   linked from                 Alt+$                 Esc $
+#   outline                     F9, Alt+%             Esc %
+#   rename                      F2, Alt+&             Esc &
+#   tags                        Alt+`                 Esc `
+
+command notes.open "Notes" "Show the notes"
+command notes.capture "Quick Note..." "Write down a note without leaving what you do" arg
+command notes.new "New Note..." "Make a new note" arg
+command notes.select "Edit Note" "Go into the text of the note"
+command notes.other "List or Text" "Go from the list to the text, or back"
+command notes.delete "Delete Note" "Move the note to the trash"
+command notes.rename "Rename Note..." "Change the title of the note" arg
+command notes.tags "Tags..." "Change the tags of the note" arg
+command notes.pin "Pin" "Keep the note at the top of the list"
+command notes.follow "Follow Link" "Go to the note that the [[link]] at the cursor names"
+command notes.links "Linked From..." "Choose one of the notes with a link to this one"
+command notes.outline "Outline" "Show the note as an outline, or as text again"
+command notes.export "Export Note..." "Write the note as Markdown, plain text or a document" arg
+command notes.exportall "Export Notebook..." "Write all notes into one file" arg
+command notes.book "Notebook..." "Go to another notebook, or make a new one" arg
+command notes.sort "Sort by Title" "Sort the list by title, or by the time of the last change"
+command notes.refresh "Read Again" "Read the directory of the notebook again"
+command notes.unfilter "Show All" "Show all notes again, not only those with what was typed"
+command notes.search "Search Notes..." "Find text in the notes of this notebook" arg
+command notes.list "List" "Show or hide the list of notes"
+
+context KC_NOTES
+
+keymap cua
+  *        Alt+!           notes.capture
+  *        Alt+@           notes.open
+  KC_NOTES Enter           notes.select
+  KC_NOTES Tab             notes.other
+  KC_NOTES F6              notes.other
+  KC_NOTES Alt+|           notes.other
+  KC_NOTES Up              edit.up
+  KC_NOTES Down            edit.down
+  KC_NOTES Left            edit.left
+  KC_NOTES Right           edit.right
+  KC_NOTES PgUp            edit.pageup
+  KC_NOTES PgDn            edit.pagedown
+  KC_NOTES Home            edit.top
+  KC_NOTES End             edit.bottom
+  KC_NOTES Ctrl+Up         edit.paraup
+  KC_NOTES Ctrl+Down       edit.paradown
+  KC_NOTES Shift+Alt+Left  para.promote
+  KC_NOTES Alt+;           para.promote
+  KC_NOTES Shift+Alt+Right para.demote
+  KC_NOTES Alt+'           para.demote
+  KC_NOTES Ctrl+Z          edit.undo
+  KC_NOTES Ctrl+Y          edit.redo
+  KC_NOTES Del             notes.delete
+  KC_NOTES Ctrl+D          notes.delete
+  KC_NOTES F2              notes.rename
+  KC_NOTES Alt+&           notes.rename
+  KC_NOTES Alt+`           notes.tags
+  KC_NOTES Alt+o           notes.follow
+  KC_NOTES Alt+$           notes.links
+  KC_NOTES F9              notes.outline
+  KC_NOTES Alt+%           notes.outline
+  KC_NOTES Ctrl+U          notes.unfilter
+  KC_NOTES Ctrl+R          notes.refresh
+  KC_NOTES Ctrl+F          notes.search
+  KC_EDIT  F6              notes.other
+  KC_EDIT  Alt+|           notes.other
+  KC_EDIT  F2              notes.rename
+  KC_EDIT  Alt+&           notes.rename
+  KC_EDIT  Alt+`           notes.tags
+  KC_EDIT  Alt+o           notes.follow
+  KC_EDIT  Alt+$           notes.links
+  KC_EDIT  F9              notes.outline
+  KC_EDIT  Alt+%           notes.outline
+end
+
+# The first key of a command is the one menus show: here those a VT100 has.
+keymap vt100
+  KC_NOTES Esc |           notes.other
+  KC_NOTES Alt+Up          edit.pageup
+  KC_NOTES Alt+Down        edit.pagedown
+  KC_NOTES Esc <           edit.top
+  KC_NOTES Esc >           edit.bottom
+  KC_NOTES Esc {           edit.paraup
+  KC_NOTES Esc }           edit.paradown
+  KC_NOTES Esc ;           para.promote
+  KC_NOTES Esc '           para.demote
+  KC_NOTES Ctrl+D          notes.delete
+  KC_NOTES Esc &           notes.rename
+  KC_NOTES Esc %           notes.outline
+  KC_EDIT  Esc |           notes.other
+  KC_EDIT  Esc &           notes.rename
+  KC_EDIT  Esc %           notes.outline
+end
+
+# ---- strings: the window ----
+string STR_NT_TITLE "Notes"
+string STR_NT_COUNT "%s (%u)"
+string STR_NT_FULL "%s (%u, not all)"
+string STR_NT_READING "%s ..."
+string STR_NT_FILTER "Find: %s_"
+string STR_NT_NONE "No notes yet"
+string STR_NT_NO_MATCH "No such note"
+string STR_NT_TAGS "Tags: %s"
+string STR_NT_BACK "Linked from: %s"
+string STR_NT_INFO "Par%4lu Ln%2u Col%3u %-7s %s%c"
+string STR_NT_HINT_LIST "Type to find  ~%s~ Edit  ~%s~ New  ~%s~ Delete  ~%s~ Tags"
+string STR_NT_HINT_EDIT "~%s~ List  ~%s~ Follow link  ~%s~ Outline  ~%s~ Tags"
+string STR_NT_HINT_OUT "~%s~ Edit  ~%s~ Text  ~%s~ Raise  ~%s~ Lower"
+
+# ---- strings: notes ----
+string STR_NT_NO_NOTE "There is no note here"
+string STR_NT_CANNOT_SHOW "The note cannot be shown: %s"
+string STR_NT_MINE "You have \"%s\" open in another window or session.\nHere it can only be read."
+string STR_NT_LOCKED "\"%s\" is being changed by %s on %s.\nHere it can only be read."
+string STR_NT_READONLY "This note can only be read"
+string STR_NT_RECOVERED "GUS ended without saving \"%s\".\n%lu changes were restored. They are saved when you leave the note."
+string STR_NT_LEAVE "\"%s\" could not be saved.\n\nLeave it all the same? Your changes are kept and restored\nwhen the note is opened again."
+string STR_NT_SAVED "The note is saved"
+string STR_NT_NEW "New Note"
+string STR_NT_NEW_LABEL "&Title:"
+string STR_NT_CANNOT_MAKE "make the note %s"
+string STR_NT_DELETE "Delete Note"
+string STR_NT_ASK_DELETE "Move \"%s\" to the trash?"
+string STR_NT_DELETED "\"%s\" is in the trash now"
+string STR_NT_RENAME "Rename Note"
+string STR_NT_ASK_RELINK "%d notes have a link to the old title.\nChange these links, too?"
+string STR_NT_RELINKING "Changing the links ..."
+string STR_NT_NOT_RELINKED "In %d notes the links could not be changed."
+string STR_NT_TAGS_TITLE "Tags"
+string STR_NT_TAGS_LABEL "&Tags:"
+string STR_NT_KEPT "Kept in the notebook %s"
+string STR_NT_BOOKS "Notebooks"
+string STR_NT_NEW_BOOK "New Notebook..."
+string STR_NT_BOOK_LABEL "&Name:"
+string STR_NT_FIND_LABEL "Fi&nd what:"
+string STR_NT_WRAPPED "Found from the other end of the note on"
+
+# ---- strings: links and outline ----
+string STR_NT_NO_LINK "There is no [[link]] at the cursor"
+string STR_NT_ASK_MAKE "There is no note \"%s\".\nMake it?"
+string STR_NT_NO_BACK "No note has a link to this one"
+string STR_NT_BACK_TITLE "Linked From"
+string STR_NT_OUTLINE "the outline"
+string STR_NT_NO_MOVE "There is nothing on this level to change places with"
+string STR_NT_CANNOT_MOVE "move this part"
+
+# ---- strings: export ----
+string STR_NT_EXPORT "Export"
+string STR_NT_EXPORTED "Written to %s"
+
+# ---- strings: command line ----
+string STR_NT_USAGE "Usage: gus notes\n       gus notes OPTION... [TEXT]\n\n  --list [WORDS]    list the notes: file, date, title, tags\n  --cat TITLE       write a note to standard output\n  --add [TEXT]      keep TEXT, or standard input, as a new note\n  --export FORMAT   write all notes: md, txt or gw\n\n  --book NAME       this notebook, not the one in use\n  --title TEXT      add: the title (default: the first line)\n  --tags \"A B\"      add: its tags\n  --format FORMAT   cat: md, txt (default) or gw\n  -o FILE           cat, export: write to FILE\n"
+string STR_NT_B_OPTION "gus notes: unknown option %s (try gus notes --help)"
+string STR_NT_B_NOVALUE "gus notes: %s needs a value (try gus notes --help)"
+string STR_NT_B_VALUE "gus notes: %s is not possible here (try gus notes --help)"
+string STR_NT_B_MANY "gus notes: put quotes around the text: %s"
+string STR_NT_B_WHAT "gus notes: say what to do (try gus notes --help)"
+string STR_NT_B_BOOK "gus notes: cannot open the notebook %s: %s"
+string STR_NT_B_READ "gus notes: cannot write the note %s: %s"
+string STR_NT_B_ADD "gus notes: cannot add the note%s: %s"
+
+menu MENU_NOTES
+  popup "&File"
+    item "&New Note..." notes.new
+    item "&Quick Note..." notes.capture
+    item "Open &File..." file.open
+    item "&Save" file.save
+    item "Note&book..." notes.book
+    separator
+    item "&Export Note..." notes.export
+    item "Export N&otebook..." notes.exportall
+    item "&Print..." file.print
+    separator
+    item "&Close" file.close
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "Cu&t" edit.cut
+    item "&Copy" edit.copy
+    item "&Paste" edit.paste
+    item "Select &All" edit.selectall
+    separator
+    item "&Find..." edit.find
+    item "Find &Next" edit.findnext
+    item "Find Pre&vious" edit.findprev
+    item "&Search Notes..." notes.search
+  end
+  popup "&Note"
+    item "&Edit" notes.select
+    item "Re&name..." notes.rename
+    item "&Tags..." notes.tags
+    item "&Pin" notes.pin
+    item "&Delete" notes.delete
+    separator
+    item "&Follow Link" notes.follow
+    item "&Linked From..." notes.links
+  end
+  popup "&View"
+    item "List or &Text" notes.other
+    item "&Outline" notes.outline
+    item "&List" notes.list
+    separator
+    item "&Sort by Title" notes.sort
+    item "Show &All" notes.unfilter
+    item "&Read Again" notes.refresh
+    separator
+    item "&Marks" view.marks
+    item "&Home" desk.home
+  end
+  popup "Forma&t"
+    item "&Bold" text.bold
+    item "&Italic" text.italic
+    item "&Underline" text.under
+    item "T&ypewriter" text.mono
+    item "Stri&ke Through" text.strike
+    item "Pl&ain" text.plain
+    separator
+    item "Body &Text" para.style "p"
+    item "Heading &1" para.style "h1"
+    item "Heading &2" para.style "h2"
+    item "Heading &3" para.style "h3"
+    item "Bu&llets" para.style "li"
+    item "&Numbers" para.style "ol"
+    item "&Quotation" para.style "quote"
+    item "&Code" para.style "code"
+    separator
+    item "&Raise Level" para.promote
+    item "Lo&wer Level" para.demote
+  end
+  popup "&Window"
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "notes.keys"
+  end
+end
+
+dialog DLG_NT_CAPTURE "Quick Note" 64 9
+  label  -             2  1  7 "&Note:"
+  edit   ID_NT_TEXT   10  1 50 max=255
+  label  -             2  2  7 "T&itle:"
+  edit   ID_NT_TITLE  10  2 50 max=63
+  label  -             2  3  7 "&Tags:"
+  edit   ID_NT_TAGS   10  3 50 max=79
+  button IDOK         18  5 10 "Keep" default
+  button IDCANCEL     34  5 10 "Cancel"
+end

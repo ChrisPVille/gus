@@ -72,23 +72,18 @@ static int style_set(void *model, int i, const char *name)
 
 static const DocNames style_names = { style_get, style_set };
 
-static int doc_new(WrDoc **out, const DocType *type, const char *path,
-                   int flags, DocOpenInfo *info)
+/* Makes a WrDoc for an open document, which is closed on an error. path is
+ * where its style sheet is looked for. */
+static int make(WrDoc **out, Doc *doc, const char *path)
 {
     WrDoc *d = (WrDoc *)mem_pcalloc(sizeof *d);
     int rc;
 
-    *out = NULL;
-    if (d == NULL)
+    if (d == NULL) {
+        doc_close(doc);
         return GE_NOMEM;
-    if (path == NULL)
-        flags |= DOC_CREATE;
-    doc_type_names(type->name, &style_names);
-    rc = doc_open(&d->doc, type, path, flags, info);
-    if (rc != GE_OK) {
-        mem_pfree(d);
-        return rc;
     }
+    d->doc = doc;
     d->tx = (TxDoc *)doc_model(d->doc);
     rc = gss_new(&d->sheet);
     if (rc == GE_OK && tx_prop_get(d->tx, "style") != NULL) {
@@ -105,13 +100,42 @@ static int doc_new(WrDoc **out, const DocType *type, const char *path,
         mem_pfree(d);
         return rc;
     }
-    if (path == NULL)
-        d->number = free_number();
     d->edit_at = d->tick_at = os_ticks();
     d->next = wr_docs;
     wr_docs = d;
     *out = d;
     return GE_OK;
+}
+
+static int doc_new(WrDoc **out, const DocType *type, const char *path,
+                   int flags, DocOpenInfo *info)
+{
+    Doc *doc;
+    u8 no;
+    int rc;
+
+    *out = NULL;
+    if (path == NULL)
+        flags |= DOC_CREATE;
+    doc_type_names(type->name, &style_names);
+    doc_type_join(type->name, tx_op_join);
+    rc = doc_open(&doc, type, path, flags, info);
+    if (rc != GE_OK)
+        return rc;
+    no = free_number();
+    rc = make(out, doc, path);
+    if (rc == GE_OK && path == NULL)
+        (*out)->number = no;
+    return rc;
+}
+
+int wr_doc_wrap(WrDoc **out, Doc *doc, const char *path, const char *title)
+{
+    int rc = make(out, doc, path);
+
+    if (rc == GE_OK)
+        gus_strlcpy((*out)->source, title, sizeof (*out)->source);
+    return rc;
 }
 
 int wr_doc_open(WrDoc **out, const char *path, int flags, DocOpenInfo *info)
@@ -149,6 +173,16 @@ int wr_doc_adopt(WrDoc **out, TxDoc *tx, const char *source, int flags)
     return GE_OK;
 }
 
+/* How much history to keep is a property of the document, in KB. */
+static void keep_history(WrDoc *d)
+{
+    const char *s = tx_prop_get(d->tx, "history");
+    i32 kb;
+
+    if (s != NULL && gus_atoi(s, &kb) != 0 && kb >= 0 && kb <= 9999)
+        doc_history_limit(d->doc, (u32)kb * 1024);
+}
+
 void wr_doc_release(WrDoc *d)
 {
     WrDoc **p;
@@ -160,6 +194,7 @@ void wr_doc_release(WrDoc *d)
     for (p = &wr_docs; *p != d; p = &(*p)->next)
         ;
     *p = d->next;
+    keep_history(d);
     if (d->asked && d->drop && d->asked_rev == doc_revision(d->doc))
         doc_discard(d->doc);
     else
@@ -186,6 +221,8 @@ void wr_doc_name(const WrDoc *d, char *buf, u16 size)
 {
     if (d->number)
         gus_fmt(buf, size, tui_str(STR_WR_UNTITLED), (unsigned)d->number);
+    else if (*doc_path(d->doc) == 0)
+        gus_strlcpy(buf, d->source, size);
     else
         gus_strlcpy(buf, os_path_base(doc_path(d->doc)), size);
 }
@@ -237,6 +274,21 @@ int wr_doc_save(WrDoc *d)
         return wr_doc_save_as(d, NULL);
     say_saving(name);
     return saved(d, name, doc_save(d->doc));
+}
+
+int wr_doc_save_version(WrDoc *d, const char *label)
+{
+    const char *name = os_path_base(doc_path(d->doc));
+    int rc = GE_OK;
+
+    if (d->number) {
+        rc = wr_doc_save_as(d, NULL);
+        if (rc != GE_OK)
+            return rc;
+        name = os_path_base(doc_path(d->doc));
+    }
+    say_saving(name);
+    return saved(d, name, doc_save_version(d->doc, label));
 }
 
 int wr_doc_save_as(WrDoc *d, const char *path)

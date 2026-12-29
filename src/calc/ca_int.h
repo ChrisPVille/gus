@@ -1,0 +1,331 @@
+/* ca_int.h -- private parts of Calc, the spreadsheet (docs/architecture.md).
+ *
+ *     castore.c   the cells of one sheet
+ *     cabook.c    a workbook: sheets, looks, names, properties; what the
+ *                 formula core sees of it (FmHost)
+ *     caop.c      operations on a workbook, the document type
+ *     caedit.c    making operations: entries, ranges, rows, sheets, names
+ *     cacalc.c    compiling, dependencies and recalculation in idle slices
+ *     cafile.c    the .gc format (docs/formats/gc.md)
+ *     cacsv.c     CSV and TSV
+ *     cadoc.c     open documents: opening, saving, locks, close prompts
+ *     cawin.c     the window: grid, cursor, scrolling, idle work
+ *     caline.c    the entry line
+ *     cacmd.c     commands on cells: clipboard, fill, sort, find, formats
+ *     cadlg.c     their dialogs
+ *     caprint.c   printing and export of pages
+ *     cabatch.c   gus calc --export ...
+ *     camain.c    the module
+ *
+ * The files down to cacsv.c know nothing of the screen. */
+#ifndef CA_INT_H
+#define CA_INT_H
+
+#include "gus.h"
+#include "guscore.h"
+#include "gusio.h"
+#include "gusmem.h"
+#include "gusdoc.h"
+#include "gusform.h"
+#include "castore.h"
+#include <string.h>
+
+/* ================= the workbook (cabook.c) ================= */
+
+#define CA_SHEETS 64            /* sheets of a workbook */
+#define CA_NAMES 256            /* names for ranges */
+#define CA_LOOKS 2048           /* different looks */
+#define CA_WIDTH 10             /* of a column, in characters */
+#define CA_WIDTH_MAX 80
+#define CA_LOOK_MAX 200         /* bytes of the text of a look with its NUL */
+#define CA_PROP_MAX 900         /* bytes of the value of a property, too */
+#define CA_BOOK 0xFF            /* in place of a sheet: the workbook */
+
+/* A look: a number format and a style. Cells and columns have the number of
+ * one; 0 is the plain one. It is kept as its text in the file: the format, a
+ * tab, words of the style ("bold", "left", "right", "center" and others that
+ * a later version may know), and after another tab whatever a line of a file
+ * had behind these. */
+typedef struct CaLook {
+    char *text;                 /* the format; its tab is a NUL */
+    const char *style;          /* the rest */
+    u8 bits;                    /* CL_* */
+    u8 general;                 /* the format is General */
+} CaLook;
+
+#define CL_BOLD 0x04
+#define CL_ALIGN 0x03           /* FM_ALIGN_* */
+
+typedef struct CaCol {
+    u16 look;
+    u8 width;                   /* 0: CA_WIDTH */
+    u8 pad;
+} CaCol;
+
+typedef struct CaSheet {
+    char name[FM_NAME_MAX + 1];
+    CaStore st;
+    MemH cols;                  /* CaCol[FM_COLS], 0: all as they are */
+} CaSheet;
+
+/* A name for a range. Its number stays its own, because formulas have it:
+ * one that is deleted is only not defined any more. */
+typedef struct CaName {
+    char name[FM_NAME_MAX + 1];
+    FmRange r;
+    u8 set;                     /* defined */
+} CaName;
+
+/* A property of a sheet or of the workbook: a line of the file that begins
+ * with a percent sign. Known keys are listed in gc.md; others are kept. */
+typedef struct CaProp {
+    struct CaProp *next;
+    u8 sheet;                   /* or CA_BOOK */
+    char *value;
+    char key[1];                /* and the value */
+} CaProp;
+
+#define CA_PENDING 16
+
+typedef struct CaBook {
+    FmHost host;                /* ctx is the book */
+    CaSheet *sheet[CA_SHEETS];  /* by number; NULL: there is none */
+    u8 order[CA_SHEETS];        /* numbers of the sheets in their order */
+    u8 nsheets;
+    u8 crlf;                    /* the file had CR LF line ends */
+    CaName *name[CA_NAMES / 16];    /* blocks of 16 */
+    u16 nnames;
+    CaLook *look[CA_LOOKS / 64];    /* blocks of 64 */
+    u16 nlooks;                 /* from 1 */
+    CaProp *props;
+    u32 rev;
+    /* recalculation (cacalc.c) */
+    FmDeps *deps;
+    FmCalc *calc;
+    FmRange pend[CA_PENDING];   /* changed, not told to calc yet */
+    u8 npend;
+    u8 all;                     /* everything is to be calculated */
+    u8 known;                   /* deps has all formulas */
+    u8 poor;                    /* no memory for deps: always all */
+    u8 busy;                    /* calc is at work */
+    u8 manual;                  /* only on command */
+    u8 now;                     /* the command was given */
+    u8 full;                    /* no memory: some values are not right */
+    u8 clock;                   /* volatile formulas want the time */
+    u8 sources;                 /* there may be cells with CE_SOURCE */
+    FmCell at;                  /* how far compiling or collecting is */
+    /* Called when cells look different; r->sheet, all of r. layout: rows,
+     * columns or widths have changed, or the set of sheets. */
+    void (*touched)(void *ctx, const FmRange *r, int layout);
+    void *touched_ctx;
+} CaBook;
+
+/* Buffers that functions work in, one for each use. They are there while
+ * there is a workbook: static data would lie in the 640 KB of a PC all the
+ * time. */
+typedef struct CaRoom {
+    u8 calc_code[FM_CODE_MAX];
+    char calc_src[FM_SRC_MAX + 1];
+    char clip_cell[FM_TEXT_MAX + 1];
+    char cmd_text[FM_TEXT_MAX + 1];
+    char csv_field[FM_SRC_MAX];
+    u8 csv_code[FM_CODE_MAX];
+    char find_text[FM_SRC_MAX];
+    char find_from[FM_SRC_MAX];
+    char find_to[FM_SRC_MAX];
+    u8 edit_code[FM_CODE_MAX];
+    char edit_src[FM_SRC_MAX];
+    u8 edit_code2[FM_CODE_MAX];
+    u8 file_code[FM_CODE_MAX + 4];
+    char file_text[FM_TEXT_MAX + 1];
+    char file_src[FM_SRC_MAX];
+    u8 op_was[FM_CODE_MAX];
+    u8 op_code[FM_CODE_MAX];
+    char sort_a[FM_TEXT_MAX + 1];
+    char sort_b[FM_TEXT_MAX + 1];
+    u8 sort_code[FM_CODE_MAX];
+    char sort_text[FM_TEXT_MAX + 1];
+    char win_text[FM_TEXT_MAX + 1];
+    char cmd_path[GUS_PATH_MAX];
+    char export_path[GUS_PATH_MAX];
+    char page_spec[200];
+    u8 books;
+} CaRoom;
+extern CaRoom *ca_room;
+
+int ca_book_new(CaBook **out);      /* without a sheet */
+void ca_book_free(CaBook *b);
+
+/* Sheets. */
+CaSheet *ca_sheet(const CaBook *b, u8 id);      /* NULL: there is none */
+int ca_sheet_find(const CaBook *b, const char *name, u16 len);
+int ca_sheet_place(const CaBook *b, u8 id);     /* in the order; -1 */
+int ca_sheet_free_id(const CaBook *b);          /* -1: too many */
+/* Makes a sheet with a number that is free, at a place of the order. */
+int ca_sheet_make(CaBook *b, u8 id, const char *name, u8 place);
+void ca_sheet_drop(CaBook *b, u8 id);
+/* 1 if a sheet can have this name: 1 to 31 characters, none of []*?/\ or
+ * control characters, no apostrophe at an end. */
+int ca_sheet_name_ok(const char *name);
+
+/* Columns. */
+void ca_col_get(const CaSheet *s, u16 col, CaCol *c);
+int ca_col_set(CaSheet *s, u16 col, const CaCol *c);
+u16 ca_col_width(const CaSheet *s, u16 col);
+/* The look a cell shows: its own or its column's. */
+u16 ca_look_at(CaSheet *s, u16 col, u16 own);
+
+/* Looks. */
+/* The number of a look, made if there is none like it. text: format, tab,
+ * style. Negative: GE_NOMEM, GE_TOOBIG. */
+int ca_look(CaBook *b, const char *text, u16 len);
+const CaLook *ca_look_get(const CaBook *b, u16 look);
+/* The text; buf has CA_LOOK_MAX bytes. Returns the length. */
+u16 ca_look_text(const CaBook *b, u16 look, char *buf);
+/* A look like `look` with another format (NULL: the same) or other bits in
+ * mask; what else its text holds stays. */
+int ca_look_with(CaBook *b, u16 look, const char *fmt, u8 mask, u8 bits);
+
+/* Names. */
+CaName *ca_name(const CaBook *b, u16 id);       /* NULL: no such number */
+int ca_name_find(const CaBook *b, const char *name, u16 len);   /* or -1 */
+int ca_name_ok(const char *name);
+/* Makes sure the number id is there (nnames at most). */
+int ca_name_make(CaBook *b, u16 id);
+
+/* Properties. NULL: it is not set. The key "" is for lines of a file that are
+ * not understood: there may be any number of them, setting adds one, and
+ * clearing takes away the first. */
+const char *ca_prop(const CaBook *b, u8 sheet, const char *key);
+int ca_prop_set(CaBook *b, u8 sheet, const char *key, const char *value);
+
+/* Values as text. */
+/* What the entry line shows for a cell: the formula, the text, or the number
+ * in full, a date as a date. buf has FM_SRC_MAX bytes. */
+void ca_edit_text(CaBook *b, const FmCell *at, const CaCell *c, char *buf);
+/* 1 for a text such as 007 or =B2, which would be read as something else when
+ * typed. */
+int ca_misread(CaBook *b, const char *s);
+/* What the cell shows, in width characters (0: any). Returns the length. */
+u16 ca_show(CaBook *b, CaSheet *s, u16 col, const CaCell *c, u16 width,
+            char *buf, u16 size, u8 *align);
+/* "Sheet1!$B$7:$C$9", with names quoted where they must be. */
+u16 ca_range_text(const CaBook *b, const FmRange *r, int sheet, int dollar,
+                  char *buf, u16 size);
+/* Reads "B7", "B7:C9", "Sheet!B7", or a name. A range without a sheet is on
+ * `sheet`. Returns GE_OK or GE_FORMAT. */
+int ca_range_parse(const CaBook *b, const char *s, u8 sheet, FmRange *r);
+void ca_range_set(FmRange *r, u8 sheet, u16 r0, u16 c0, u16 r1, u16 c1);
+
+/* ================= operations (caop.c) ================= */
+/* All are written in full: they have what was before and what is after, and
+ * a bit that says which way they go (gc.md). */
+#define CO_REV 0x80             /* in the first byte: back */
+enum {
+    CO_CELLS = 1,               /* contents and looks of cells */
+    CO_SHIFT,                   /* rows or columns in or out */
+    CO_SHEET,                   /* a sheet comes, goes, moves, is renamed */
+    CO_NAME,                    /* a name */
+    CO_COLS,                    /* widths and looks of columns */
+    CO_PERM,                    /* rows of a range in another order */
+    CO_PROP                     /* a property */
+};
+extern const DocType ca_doctype;
+
+/* ================= making changes (caedit.c) =================
+ * A change is one undo step, whatever it takes:
+ *
+ *     ca_begin(&e, doc);
+ *     ca_put(&e, &at, &cell);  ca_shift(...) ...
+ *     rc = ca_end(&e);
+ *
+ * Cells are collected into operations. Once something fails nothing more is
+ * done, and ca_end takes back what was done. */
+#define CA_OPLOOKS 40           /* looks in one operation */
+
+typedef struct CaEdit {
+    Doc *doc;                   /* NULL: straight into the book */
+    CaBook *b;
+    u8 *buf;
+    u16 cap, n;                 /* 0: no operation begun */
+    int rc;
+    u8 sheet;                   /* of the operation */
+    u8 done;                    /* operations applied: join the next */
+    u8 nlooks;
+    u16 looks[CA_OPLOOKS];
+    const u8 *data;             /* where the last cell's value begins */
+} CaEdit;
+
+void ca_begin(CaEdit *e, Doc *d);
+int ca_end(CaEdit *e);
+/* Cell *at becomes what *c says; c->v.u.t and c->code may be those of
+ * ca_st_read. */
+void ca_put(CaEdit *e, const FmCell *at, const CaCell *c);
+/* What the user typed. A formula that is wrong gives GE_FORMAT and *err; the
+ * change goes on as if nothing had been asked. */
+int ca_type(CaEdit *e, const FmCell *at, const char *text, FmError *err);
+void ca_flush(CaEdit *e);           /* what was put is applied */
+void ca_col(CaEdit *e, u8 sheet, u16 col, const CaCol *c);
+void ca_set_prop(CaEdit *e, u8 sheet, const char *key, const char *value);
+/* NULL for r: not defined any more. id == nnames: a new one. Formulas that
+ * have the name as an unknown one get to know it. */
+void ca_set_name(CaEdit *e, u16 id, const char *name, const FmRange *r);
+/* A sheet: place -1: it goes, with all that is in it. name NULL: as it is. */
+void ca_set_sheet(CaEdit *e, u8 id, const char *name, int place);
+/* n rows (columns) in before `at`, or out from there. GE_TOOBIG if cells
+ * would fall off the sheet. */
+void ca_shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n);
+void ca_permute(CaEdit *e, const FmRange *r, const u16 *perm, u16 n);
+/* Contents, or looks, or both, of a range go. */
+#define CA_CONTENT 1
+#define CA_LOOKS_TOO 2
+void ca_clear(CaEdit *e, const FmRange *r, int what);
+/* The cells of *from move so that the first is in *to, on the same sheet or
+ * another; formulas follow. */
+void ca_move(CaEdit *e, const FmRange *from, const FmCell *to);
+/* Puts the cell c, which was in *from, into *to: a formula with its references
+ * at the same distances. */
+void ca_copy(CaEdit *e, const CaCell *c, const FmCell *from,
+             const FmCell *to);
+/* Copies the first row (column) of the range into the others. */
+void ca_fill(CaEdit *e, const FmRange *r, int right);
+/* Format (NULL: as it is) and bits of the cells of a range. */
+void ca_format(CaEdit *e, const FmRange *r, const char *fmt, u8 mask,
+               u8 bits);
+
+/* ================= recalculation (cacalc.c) ================= */
+/* Cells of r have changed. */
+void ca_pend(CaBook *b, const FmRange *r);
+/* Before formulas get to other cells: what is under way stops, and who refers
+ * to what is found out again. */
+void ca_calc_stop(CaBook *b);
+/* A formula was put into a cell, or (len 0) is there no more. */
+void ca_deps_set(CaBook *b, const FmCell *at, const u8 *code, u16 len);
+/* Works for up to ms milliseconds (0: until it is ready, for batch mode).
+ * Returns 1 while there is more to do. */
+int ca_calc_slice(CaBook *b, u16 ms);
+/* The same for a number of steps of a few milliseconds, whatever the clock
+ * says: for tests. */
+int ca_calc_some(CaBook *b, u16 steps);
+/* 1 while values may be wrong. */
+int ca_calc_pending(const CaBook *b);
+/* F9: everything again, with the time of now. */
+void ca_calc_all(CaBook *b);
+/* Compiles all that has not been compiled. */
+void ca_compile_all(CaBook *b);
+/* The time of day for NOW(). */
+void ca_calc_clock(CaBook *b);
+
+/* ================= files ================= */
+int ca_gc_load(void **model, IoRd *r);          /* cafile.c */
+int ca_gc_save(void *model, IoWr *w, int crlf);
+
+/* cacsv.c. sep: the separator, or 0: found out by looking at the file. */
+int ca_csv_load(CaBook *b, u8 sheet, IoRd *r, int sep);
+/* The cells of r, or NULL: all of the sheet, as they show. */
+int ca_csv_save(CaBook *b, u8 sheet, const FmRange *r, IoWr *w, int sep,
+                int crlf);
+/* Text from the clipboard: rows of fields parted by tabs. */
+int ca_tsv_paste(CaEdit *e, const FmCell *at, IoRd *r, FmRange *out);
+
+#endif

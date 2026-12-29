@@ -12,7 +12,15 @@
 const PrDriver *wr_driver(int fmt)
 {
     return fmt == WF_PS ? &pr_drv_ps : fmt == WF_PDF ? &pr_drv_pdf
-                                                     : &pr_drv_text;
+           : fmt == WF_PCL ? &pr_drv_pcl : &pr_drv_text;
+}
+
+int wr_print_format(void)
+{
+    const char *s = app_setting("print.driver", "ps");
+
+    return gus_stricmp(s, "text") == 0 ? WF_TEXT
+           : gus_stricmp(s, "pcl") == 0 ? WF_PCL : WF_PS;
 }
 
 /* ================= the job ================= */
@@ -205,6 +213,7 @@ static int start(WrDoc *d, const WrOutput *o)
     rc = open_output(p, o);
     if (rc != GE_OK)
         return rc;
+    p->l.page.copies = o->copies;
     if (o->to) {
         p->from = o->from;
         p->to = o->to;
@@ -315,13 +324,13 @@ void wr_print_cancel(void)
 
 /* ================= the print dialog ================= */
 
-static int number_in(TuiDlg *d, int id, u16 *v)
+/* Reads a number from 1 to most; if it is none says why and returns 0. */
+static int number_in(TuiDlg *d, int id, u16 why, i32 most, u16 *v)
 {
     i32 n;
 
-    if (!tui_dlg_get_num(d, id, &n) || n < 1 || n > 32767) {
-        tui_msgbox(tui_str(STR_WR_PRINT_TITLE), tui_str(STR_WR_BAD_RANGE),
-                   TUI_MB_OK);
+    if (!tui_dlg_get_num(d, id, &n) || n < 1 || n > most) {
+        tui_msgbox(tui_str(STR_WR_PRINT_TITLE), tui_str(why), TUI_MB_OK);
         tui_dlg_focus(d, id);
         return 0;
     }
@@ -338,11 +347,13 @@ static int print_proc(TuiDlg *d, int msg, int id, void *ctx)
         tui_dlg_set_radio(d, ID_WR_SOME);
     if (msg != TUI_DM_BUTTON || id != IDOK)
         return 0;
+    if (!number_in(d, ID_WR_COPIES, STR_WR_BAD_COPIES, 99, &o->copies))
+        return 1;
     o->from = o->to = 0;
     if (tui_dlg_get_radio(d, ID_WR_SOME) != ID_WR_SOME)
         return 0;
-    if (!number_in(d, ID_WR_PAGE_FROM, &o->from) ||
-        !number_in(d, ID_WR_PAGE_TO, &o->to))
+    if (!number_in(d, ID_WR_PAGE_FROM, STR_WR_BAD_RANGE, 32767, &o->from) ||
+        !number_in(d, ID_WR_PAGE_TO, STR_WR_BAD_RANGE, 32767, &o->to))
         return 1;
     if (o->to < o->from) {
         tui_msgbox(tui_str(STR_WR_PRINT_TITLE), tui_str(STR_WR_BAD_RANGE),
@@ -367,17 +378,19 @@ void wr_print_dialog(WrWin *w)
         return;
     }
     tui_dlg_set_text(d, ID_WR_PRINTER, app_setting("printer", ""));
-    tui_dlg_set_radio(d, gus_stricmp(app_setting("print.driver", "ps"),
-                                     "text") == 0 ? ID_WR_AS_TEXT
-                                                  : ID_WR_AS_PS);
+    id = wr_print_format();
+    tui_dlg_set_radio(d, id == WF_TEXT ? ID_WR_AS_TEXT
+                         : id == WF_PCL ? ID_WR_AS_PCL : ID_WR_AS_PS);
+    tui_dlg_set_num(d, ID_WR_COPIES, 1);
     tui_dlg_set_radio(d, ID_WR_ALL);
     topic = tui_help_context("write.print");
     id = tui_dlg_run(d);
     tui_help_context(topic);
     tui_dlg_get_text(d, ID_WR_PRINTER, printer, sizeof printer);
     o.printer = printer[0] ? printer : NULL;
-    o.fmt = tui_dlg_get_radio(d, ID_WR_AS_PS) == ID_WR_AS_TEXT ? WF_TEXT
-                                                               : WF_PS;
+    o.fmt = tui_dlg_get_radio(d, ID_WR_AS_PS);
+    o.fmt = o.fmt == ID_WR_AS_TEXT ? WF_TEXT
+            : o.fmt == ID_WR_AS_PCL ? WF_PCL : WF_PS;
     tui_dlg_free(d);
     if (id == IDOK)
         (void)wr_print_start(w->d, &o);
@@ -460,6 +473,7 @@ int wr_export(WrWin *w, const char *path)
     tui_dlg_free(d);
     if (id == IDOK) {
         fmt = last == ID_WR_X_PDF ? WF_PDF : last == ID_WR_X_PS ? WF_PS
+            : last == ID_WR_X_PCL ? WF_PCL
             : last == ID_WR_X_TEXT ? WF_TEXT : last == ID_WR_X_MD ? WF_MD
                                                                   : WF_TXT;
         wr_doc_path_for(w->d, buf, sizeof buf, wr_format_ext(fmt));

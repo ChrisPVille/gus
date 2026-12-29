@@ -1,6 +1,6 @@
 /* sample.c -- writes the documents that tests/print/check.sh checks.
  *
- * Usage: sample ps|pdf|text [landscape | FILE.gw] > file
+ * Usage: sample ps|pdf|pcl|text [landscape | FILE.gw] > file
  * With a file it prints that document with its style sheet, as Write does.
  * The built-in sample document has about 20 pages of headings, body text, lists, tables and
  * footnotes. The number of pages goes to standard error. Every chapter has
@@ -246,7 +246,8 @@ int main(int argc, char **argv)
     if (argc < 2)
         return 2;
     drv = strcmp(argv[1], "ps") == 0 ? &pr_drv_ps
-        : strcmp(argv[1], "pdf") == 0 ? &pr_drv_pdf : &pr_drv_text;
+        : strcmp(argv[1], "pdf") == 0 ? &pr_drv_pdf
+        : strcmp(argv[1], "pcl") == 0 ? &pr_drv_pcl : &pr_drv_text;
     if (mem_init(200000UL, 60000UL, 256) != GE_OK)
         return 1;
     io_wr_file(&w, 1, buf, sizeof buf);

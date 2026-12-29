@@ -1,27 +1,27 @@
 gus-screen 1
 size 80 24
-cursor 28 7
+cursor 28 6
 text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
 |+---------------------------------- mill.gw -----------------------------------+|
 ||                            THE MILL AT ALDERMOOR                             ^|
 ||ITS HISTORY                                                                   :|
-||The mill was built in 1742 by the river, and it has been in use ever since.   #|
-||Its wheel tur+--------------------- Print ----------------------+sold in the  :|
-||villages arou|                                                  |             :|
-||* Wheat from |  Printer:                                        |             :|
-||  - mostly in|             (empty: the usual one)               |             :|
-||* Barley     | + Pages --------------+ + Print as -----------+  |             :|
-|| 1. Clean the| | (*) All             | | (*) PostScript      |  |             :|
-|| 2. Grind it | | ( ) Some:           | | ( ) Plain text      |  |             :|
-||    A mill ne| +---------------------+ +---------------------+  |             :|
+||The mill was +--------------------- Print ----------------------+ver since.   #|
+||Its wheel tur|                                                  |sold in the  :|
+||villages arou|  Printer:                                        |             :|
+||* Wheat from |             (empty: the usual one)               |             :|
+||  - mostly in| + Pages --------------+ + Print as -----------+  |             :|
+||* Barley     | | (*) All             | | (*) PostScript      |  |             :|
+|| 1. Clean the| | ( ) Some:           | | ( ) PCL (LaserJet)  |  |             :|
+|| 2. Grind it | +---------------------+ | ( ) Plain text      |  |             :|
+||    A mill ne|                         +---------------------+  |             :|
 ||run --fast   |                                                  |             :|
 ||Today        |  From page:           to page:                   |             :|
-||It can be vis|                                                  |             :|
+||It can be vis|  Copies:    1        (not of plain text)         |             :|
+||             |                                                  |             :|
 ||             |             < Print  >    < Cancel >             |             :|
 ||             |                                                  |             :|
 ||             +--------------------------------------------------+             :|
-||                                                                              :|
 ||                                                                              :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
@@ -31,22 +31,22 @@ attr
 |ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
 |c............................dddddddddddddddddddddddddddddddddddddddddddd.......|
 |cddddddddddd............................................................d......c|
-|c......................ddddd..............................eeeeee................|
-|c.............cccccccccccccccccccccc.ddddddccccccccccccccccccccccc.............c|
+|c.............cccccccccccccccccccccc.ddddddccccccccccccccccccccccc..............|
 |c.............c..................................................c.............c|
-|c.............c....d........ffffffffffffffffffffffffffffffffff...c.............c|
+|c.............c....d........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee...c.............c|
 |c.............c..................................................c.............c|
 |c.............c.c.......ccccccccccccccc.c..........cccccccccccc..c.............c|
 |c.............c.c.....d...............c.c.....d...............c..c.............c|
-|c.............c.c.....d...............c.c.............d.......c..c.............c|
-|c.............c.ccccccccccccccccccccccc.ccccccccccccccccccccccc..c.............c|
+|c.............c.c.....d...............c.c......d..............c..c.............c|
+|c.............c.ccccccccccccccccccccccc.c.............d.......c..c.............c|
+|c.............c.........................ccccccccccccccccccccccc..c.............c|
 |c.............c..................................................c.............c|
-|cddddd........c..d..........eeeeeee...d........eeeeeee...........c.............c|
+|cddddd........c..d..........fffffff...d........fffffff...........c.............c|
+|c.............c...d.........fffffff..............................c.............c|
 |c.............c..................................................c.............c|
 |c.............c.............dddddddddd...........................c.............c|
 |c.............c..................................................c.............c|
 |c.............cccccccccccccccccccccccccccccccccccccccccccccccccccc.............c|
-|c..............................................................................c|
 |c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
@@ -56,5 +56,5 @@ a mono=04 color=07
 b mono=05 color=07
 c mono=00 color=07 sg
 d mono=01 color=07
-e mono=02 color=07
-f mono=03 color=07
+e mono=03 color=07
+f mono=02 color=07

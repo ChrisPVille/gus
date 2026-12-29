@@ -3,13 +3,8 @@
 #include "guscore.h"
 #include <string.h>
 
-typedef struct DocImpl {
-    char *user[TXS_MAX - TXS_USER];     /* names of the added styles */
-    TxProp *prop[TX_PROPS_MAX];         /* in file order, removed ones too */
-    u16 nuser, nprop;
-} DocImpl;
-
-#define IMPL(d) ((DocImpl *)(d)->impl)
+typedef TxImpl DocImpl;
+#define IMPL TX_IMPL
 
 static const char builtin[TXS_USER][8] = {
     "p", "h1", "h2", "h3", "h4", "li", "li2", "li3", "ol", "ol2", "ol3",
@@ -45,6 +40,7 @@ void tx_doc_free(TxDoc *d)
         mem_pfree(m->user[i]);
     for (i = 0; i < m->nprop; i++)
         mem_pfree(m->prop[i]);
+    tx_cmts_free(d);
     mem_pfree(m);
     tx_free(d->text);
     mem_pfree(d);

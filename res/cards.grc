@@ -1,0 +1,181 @@
+# cards.grc -- Cards, the address book (src/cards).
+
+# ---- commands ----
+command cards.edit "Edit Contact..." "Change the highlighted contact"
+command cards.add "New Contact..." "Add a contact"
+command cards.duplicate "Duplicate Contact..." "Add a contact that begins as a copy of the highlighted one"
+command cards.delete "Delete Contact" "Delete the highlighted contact"
+command cards.notes "Notes..." "Write notes on the highlighted contact"
+command cards.find "Find" "Show the contacts that contain what you type" arg
+command cards.category "Show Category..." "Show the contacts of one category"
+command cards.all "Show All" "Show all contacts again"
+command cards.sort "Sort..." "Choose what the list is sorted by"
+command cards.import "Import Contacts..." "Add contacts from a vCard or CSV file"
+command cards.export "Export Contacts..." "Write the contacts shown as vCard, CSV, PostScript or PDF"
+
+# ---- keys ----
+context KC_CARDS
+
+keymap cua
+  KC_CARDS Enter       cards.edit
+  KC_CARDS Ins         cards.add
+  KC_CARDS F7          cards.add
+  KC_CARDS Alt+7       cards.add
+  KC_CARDS Del         cards.delete
+  KC_CARDS F8          cards.delete
+  KC_CARDS Alt+8       cards.delete
+  KC_CARDS F5          cards.duplicate
+  KC_CARDS Alt+5       cards.duplicate
+  KC_CARDS F3          cards.notes
+  KC_CARDS Alt+3       cards.notes
+  KC_CARDS Ctrl+F      cards.find
+  KC_CARDS F4          cards.category
+  KC_CARDS Alt+4       cards.category
+  KC_CARDS Ctrl+A      cards.all
+  KC_CARDS F9          cards.sort
+  KC_CARDS Alt+9       cards.sort
+  KC_CARDS Up          edit.up
+  KC_CARDS Down        edit.down
+  KC_CARDS PgUp        edit.pageup
+  KC_CARDS PgDn        edit.pagedown
+  KC_CARDS Home        edit.top
+  KC_CARDS End         edit.bottom
+  KC_CARDS Ctrl+Z      edit.undo
+  KC_CARDS Alt+Bksp    edit.undo
+  KC_CARDS Ctrl+Y      edit.redo
+  KC_CARDS Ctrl+C      edit.copy
+  KC_CARDS Ctrl+Ins    edit.copy
+end
+
+# Menus show the first key of a command: here those a VT100 has.
+keymap vt100
+  KC_CARDS Esc 7       cards.add
+  KC_CARDS Esc 8       cards.delete
+  KC_CARDS Esc 5       cards.duplicate
+  KC_CARDS Esc 3       cards.notes
+  KC_CARDS Esc 4       cards.category
+  KC_CARDS Esc 9       cards.sort
+  KC_CARDS Alt+Up      edit.pageup
+  KC_CARDS Alt+Down    edit.pagedown
+  KC_CARDS Esc <       edit.top
+  KC_CARDS Esc >       edit.bottom
+end
+
+# ---- the schema (docs/formats/grf.md). Only ever add fields at the end. The
+# first ones are those of %sort: then a saved book opens without sorting. ----
+string STR_CD_SCHEMA "%schema cards\n%sort name given\n%field name text:18 Last name\n%field given text:14 First name\n%field org text:20 Company\n%field title text Job title\n%field phone text:14 Phone\n%field home text:14 Home phone\n%field mobile text:14 Mobile\n%field fax text:14 Fax\n%field email text:24 E-mail\n%field web text Web page\n%field street text Street\n%field city text:14 City\n%field region text State\n%field postcode text:9 Postcode\n%field country text Country\n%field bday date Birthday\n%field cat tags:14 Categories\n%field note memo Notes"
+
+# ---- strings ----
+string STR_CD_FILE "cards.grf"
+string STR_CD_NEW_FILE "book2.grf"
+string STR_CD_NEW_BOOK "New Address Book"
+string STR_CD_FIND "Find: %s"
+string STR_CD_SHOWN "Category: %s"
+string STR_CD_ALL "All contacts"
+string STR_CD_COUNT "%u of %u  %s"
+string STR_CD_RO "read only"
+string STR_CD_CHANGED "changed"
+string STR_CD_SAVED "saved"
+string STR_CD_HINT "~%s~ Edit  ~%s~ New  ~%s~ Delete  ~%s~ Find  ~%s~ Category"
+string STR_CD_CATEGORY "Category"
+string STR_CD_ALL_TAGS "(all contacts)"
+string STR_CD_SORT "Sort by"
+string STR_CD_CARD "Contact"
+string STR_CD_NEW_CARD "New Contact"
+string STR_CD_NO_NAME "Enter a name or a company."
+string STR_CD_DELETED "Deleted %s   ~%s~ takes it back"
+string STR_CD_COPIED "The address is on the clipboard"
+string STR_CD_PRINT_TITLE "Contacts"
+string STR_CD_DESCRIBE "Record file (%s), %lu KB"
+string STR_CD_IMPORT "Import Contacts"
+string STR_CD_IMPORTING "Reading the contacts ..."
+string STR_CD_IMPORTED "%u contacts added"
+string STR_CD_IMPORTED_BUT "%u contacts added; %u columns have names that Cards does not know"
+string STR_CD_CANNOT_IMPORT "import the contacts"
+string STR_CD_EXPORT "Export Contacts"
+string STR_CD_EXPORT_NAME "contacts.vcf"
+string STR_CD_EXPORTED "%u contacts written to %s"
+string STR_CD_CANNOT_EXPORT "export the contacts"
+string STR_CD_FORMATS "The name of the file must end in\n.vcf, .csv, .ps, .pdf, .pcl or .prn."
+
+# ---- strings: command line ----
+string STR_CD_USAGE "Usage: gus cards [BOOK]...\n       gus cards --list [OPTION]... [BOOK]\n       gus cards --export FORMAT [-o FILE] [OPTION]... [BOOK]\n       gus cards --import FORMAT [BOOK] < FILE\n       gus cards --print [OPTION]... [BOOK]\n\nWorks on an address book without a screen. BOOK is a .grf file, by default\ncards.grf in your directory for personal data.\n\n  --list            write name, company, telephones and e-mail, with tabs\n  --export FORMAT   csv, vcf (vCard), or pages: ps, pdf, pcl or prn\n  --import FORMAT   add contacts from standard input: csv or vcf\n  --print           print the list\n  -o FILE           write to FILE, not to standard output\n  --find TEXT       only contacts that contain TEXT\n  --category NAME   only contacts of this category\n  --sort FIELD      by a field such as org, city or bday\n  --cards           pages: all there is on each contact\n  --labels          pages: address labels, 3 across\n  --printer NAME    on this printer, not that of the settings\n"
+string STR_CD_B_OPTION "gus cards: unknown option %s (try gus cards --help)"
+string STR_CD_B_NOVALUE "gus cards: %s needs a value (try gus cards --help)"
+string STR_CD_B_VALUE "gus cards: %s is not possible here (try gus cards --help)"
+string STR_CD_B_FILES "gus cards: one book at a time, not also %s"
+string STR_CD_B_WHAT "gus cards: use one of --list, --export, --import and --print"
+string STR_CD_B_OPEN "gus cards: cannot open %s: %s"
+string STR_CD_B_IMPORT "gus cards: cannot import into %s: %s"
+string STR_CD_B_WRITE "gus cards: cannot write %s: %s"
+
+# ---- menus ----
+menu MENU_CARDS
+  popup "&File"
+    item "&New Book..." file.new
+    item "&Open..." file.open
+    item "&Close" file.close
+    item "&Save" file.save
+    item "Save &As..." file.saveas
+    separator
+    item "&Import..." cards.import
+    item "&Export..." cards.export
+    item "&Print..." file.print
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "&Copy Address" edit.copy
+  end
+  popup "&Contact"
+    item "&New..." cards.add
+    item "&Edit..." cards.edit
+    item "N&otes..." cards.notes
+    item "&Duplicate..." cards.duplicate
+    item "De&lete" cards.delete
+  end
+  popup "&View"
+    item "&Find" cards.find
+    item "&Category..." cards.category
+    item "Show &All" cards.all
+    item "&Sort..." cards.sort
+    separator
+    item "&Home" desk.home
+    item "File &Manager" desk.files
+  end
+  popup "Too&ls"
+    item "&Run Command..." desk.run
+    item "&My Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "S&ettings..." desk.settings
+  end
+  popup "&Window"
+    item "N&ew Window" view.newwindow
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+  end
+end
+
+# ---- dialogs ----
+dialog DLG_CD_PICK "Choose a Contact" 64 18
+  label  -                2  1 7 "&Find:"
+  edit   ID_CD_PICK_FIND 10  1 50 max=31
+  list   ID_CD_PICK_LIST  2  3 58 10
+  button IDOK            18 14 10 "OK" default
+  button IDCANCEL        34 14 10 "Cancel"
+end

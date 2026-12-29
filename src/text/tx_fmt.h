@@ -63,6 +63,8 @@ int tx_bld_begin(TxBld *b);
 void tx_bld_text(TxBld *b, const u8 *s, u16 n, u16 attr);
 /* Ends the paragraph. */
 void tx_bld_mark(TxBld *b, u16 pattr);
+/* Characters appended so far. */
+u32 tx_bld_pos(const TxBld *b);
 /* Finishes the document (which gets an empty paragraph if it has none).
  * rc is the caller's own status: if it or the builder's is an error, the
  * document is freed and that error returned. */

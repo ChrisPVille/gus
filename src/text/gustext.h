@@ -146,6 +146,13 @@ int tx_check(const TxStore *t);
  *   TXO_PATTR n mask value          set paragraph attributes over n
  *   TXO_PROP klen key vlen value    set a document property (empty value
  *                                   removes it); position does not move
+ *   TXO_CMT id vlen value           set comment `id` (empty value removes
+ *                                   it); position does not move
+ *   TXO_ANCHOR id from to           set the range of comment `id`
+ *
+ * Text changes move the ranges of comments; then TXO_CMT and TXO_ANCHOR
+ * apply, whose positions are those after the operation. The value is
+ *   from to parent flags time alen author tlen text
  *
  * Characters after the last component are retained. An operation in this
  * BARE form says what to do. Its FULL form also records what it destroys,
@@ -157,6 +164,11 @@ int tx_check(const TxStore *t);
  *                                   len counts all characters, old applies
  *                                   to the marks among them
  *   TXO_PROP_F klen key vlen value olen old
+ *   TXO_CMT_F id vlen value olen old
+ *   TXO_ANCHOR_F id from to ofrom oto      old positions: before the operation
+ *
+ * A full deletion that touches an end of a comment's range is followed by a
+ * TXO_ANCHOR_F for it: undoing the deletion then restores the range too.
  *
  * tx_op_complete() turns bare into full by reading the text BEFORE the
  * operation is applied. The journal stores full operations. An operation
@@ -170,10 +182,14 @@ int tx_check(const TxStore *t);
 #define TXO_ATTR 4
 #define TXO_PATTR 5
 #define TXO_PROP 6
+#define TXO_CMT 7
+#define TXO_ANCHOR 8
 #define TXO_DELETE_F 0x13
 #define TXO_ATTR_F 0x14
 #define TXO_PATTR_F 0x15
 #define TXO_PROP_F 0x16
+#define TXO_CMT_F 0x17
+#define TXO_ANCHOR_F 0x18
 
 #define TX_OP_MAX 8192      /* bytes of one encoded operation */
 #define TX_OP_SPAN 1024     /* characters one delete/attr component covers */
@@ -218,6 +234,10 @@ u32 tx_op_map(const u8 *op, u16 n, u32 pos, int after);
 int tx_op_extent(const u8 *op, u16 n, u32 *from, u32 *to);
 /* Net change in length (insertions minus deletions). */
 i32 tx_op_delta(const u8 *op, u16 n);
+/* Makes op1 (*n bytes, room for cap) one operation with the effect of the full
+ * operations op1 and then op2: text typed on, text deleted on. 0, and op1 as
+ * it was, if they are not of that kind. */
+int tx_op_join(u8 *op1, u16 *n, u16 cap, const u8 *op2, u16 n2);
 
 /* ================= documents ================= */
 typedef struct TxDoc {
@@ -252,6 +272,44 @@ int tx_prop_count(const TxDoc *d);
  * valid until the next property change. */
 const char *tx_prop_key(const TxDoc *d, int i);
 const char *tx_prop_value(const TxDoc *d, int i);
+
+/* ---- comments (WR-13) ----
+ * Notes on a range of the text, numbered 1 to 65535. A reply names the
+ * comment it answers as its parent and has no range of its own. The range
+ * moves with the text: what is typed inside belongs to it, what is typed at
+ * its ends does not. If all of its text is deleted it stays, empty, at that
+ * place. Comments are changed by operations (tx_op_cmt) only. */
+#define TXC_DONE 0x01           /* flag: resolved */
+#define TXC_AUTHOR_MAX 31
+#define TXC_TEXT_MAX 1000       /* bytes; may hold '\n' */
+#define TXC_MAX 1000            /* comments in one document */
+
+typedef struct TxComment {
+    u16 id;
+    u16 parent;                 /* 0: not a reply */
+    u8 flags;                   /* TXC_* */
+    u32 time;                   /* os_time() */
+    u32 from, to;               /* characters from .. to-1; of a reply those
+                                 * of its parent */
+    const char *author, *text;  /* valid until the next operation */
+} TxComment;
+
+int tx_cmt_count(const TxDoc *d);
+/* Comment number i in the order of their ids; GE_NOTFOUND. */
+int tx_cmt_get(const TxDoc *d, int i, TxComment *out);
+/* Range of comment number i, quickly: 0 if it is a reply or resolved. */
+int tx_cmt_range(const TxDoc *d, int i, u32 *from, u32 *to);
+/* The same for those only that touch [from, to), quickly if it is asked for
+ * places near each other: *i is 0 for the first call; returns the comment or
+ * -1 after the last. */
+int tx_cmt_near(const TxDoc *d, u32 from, u32 to, int *i, u32 *a, u32 *b);
+/* Index of comment id, or -1. */
+int tx_cmt_find(const TxDoc *d, u16 id);
+/* A number no comment has. */
+u16 tx_cmt_new_id(const TxDoc *d);
+/* Operation that adds comment c->id or puts c in its place; with
+ * c->text NULL, that removes it (its replies are not touched). */
+u16 tx_op_cmt(u8 *buf, u16 cap, const TxComment *c);
 
 /* ---- the native .gw format (see docs/formats/gw.md) ---- */
 /* Reads a document. GE_VERSION for an unknown major version, GE_FORMAT if
@@ -308,6 +366,31 @@ void tx_find_start(TxFind *f, u32 from);
  * start, searching backwards) was reached, GE_BUSY when the budget ran out
  * (call again to continue). */
 int tx_find_next(TxFind *f, const TxStore *t, u32 budget);
+
+/* ================= comparing (SY-6) =================
+ * A difference: the characters [a, a + an) of one text stand where the other
+ * has [b, b + bn). What lies between two differences is the same in both,
+ * attributes aside. */
+typedef struct TxHunk {
+    u32 a, an, b, bn;
+} TxHunk;
+#define TX_HUNKS_MAX 1600
+
+/* Compares two texts by paragraphs and then by words. *out (mem_pfree) has *n
+ * differences in ascending order, never one that holds a final paragraph
+ * mark. They are few, not always the fewest: a text in which very much has
+ * changed gives longer ones. */
+int tx_diff(const TxStore *a, const TxStore *b, TxHunk **out, u16 *n);
+/* Puts what `b` has and `d` does not into d as suggested insertions, and marks
+ * what only d has as suggested deletions. *n: how many differences there
+ * are. For a model that is only looked at. */
+int tx_diff_mark(TxDoc *d, const TxDoc *b, u16 *n);
+
+/* Applies a bare operation to the document being changed. */
+typedef int (*TxEmit)(void *ctx, const u8 *op, u16 n);
+/* Changes `d` through emit into a document like `old`: text, attributes,
+ * comments and properties, except for the properties rev and history. */
+int tx_morph(TxDoc *d, const TxDoc *old, TxEmit emit, void *ctx);
 
 /* ================= layout into character cells =================
  * Breaks one paragraph into screen lines of at most `width` cells, breaking

@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 5 5
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+---------------------------------- mill.gw -----------------------------------+|
+||T+-------------------------------- Versions --------------------------------+ ^|
+||L|                                                                          | :|
+||N|   Saved             By         Changes  Comment                          | :|
+|| |   2025-12-29 14:20  Ann              9                                   | #|
+|| |   2025-12-29 12:20  Ann              6  for the printer                  | :|
+|| |   2025-12-29 10:20  Ann              9                                   | :|
+|| |   2025-12-29 09:20  Ann              0                                   | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |  Keep on disk at most (KB):  64                                          | :|
+|| |                                                                          | :|
+|| |  <  View  >  <  Compare  >  <  Restore  >  <Save New...>  <   Close   >  | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| +--------------------------------------------------------------------------+ v|
+|+------------------------------------------------------------------------------+|
+| Saved mill.gw                           Pg  1 Par   2 Ln 1 Col  1 p       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
+|cdccccccccccccccccccccccccccccccccc.dddddddddccccccccccccccccccccccccccccccccc..|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c..|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..d...........................eeeeeee.....................................c.c|
+|c.c..........................................................................c.c|
+|c.c..dddddddddd.....d..............d............d............................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=02 color=07

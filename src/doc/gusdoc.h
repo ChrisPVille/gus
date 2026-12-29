@@ -7,7 +7,7 @@
  *   - a JOURNAL of the operations applied since the file was written, each
  *     with revision, author and time, appended at once and forced to disk
  *     when the user pauses, after 5 s at the latest (SY-2). The journal gives
- *     crash recovery (WR-10), undo and redo (SY-4) and, later, history;
+ *     crash recovery (WR-10), undo and redo (SY-4) and history (SY-6);
  *   - a LOCK naming the user who has it open for writing (SY-3). On Unix it
  *     is the system's lock on the open journal and ends with the process; on
  *     DOS it is a file.
@@ -67,6 +67,13 @@ typedef struct DocNames {
 /* Sets the functions for the document type of this name, before documents of
  * the type are opened. *fns must stay. */
 void doc_type_names(const char *type, const DocNames *fns);
+
+/* Appends the full operation op2, which followed op1, to op1 (*n bytes, room
+ * for cap): one operation with the effect of both, whose inverse undoes both.
+ * 0, and op1 as it was, if they do not go together. History is kept in
+ * less space, and longer, for types that have this. */
+typedef int (*DocJoin)(u8 *op1, u16 *n, u16 cap, const u8 *op2, u16 n2);
+void doc_type_join(const char *type, DocJoin join);
 
 /* ---- locks ---- */
 typedef struct DocLockInfo {
@@ -185,6 +192,53 @@ int doc_write(Doc *d, IoWr *w, int crlf);
 void doc_tick(Doc *d, u32 now);
 /* Forces the journal out now (before starting a long job, on suspend). */
 int doc_flush(Doc *d);
+
+/* ---- history (SY-6) ----
+ * The journal is the history: each save is a version, and going back from the
+ * file on disk to a version means undoing the operations after it. Nothing
+ * here is needed to open or save a document; if the journal is lost or
+ * damaged only versions are.
+ *
+ * It is bounded: when an unmodified document is closed whose journal is
+ * longer than the limit, the oldest versions go. */
+#define DOC_LABEL_MAX 80            /* with NUL */
+
+typedef struct DocVersion {
+    u32 rev, time;
+    u16 ops;                        /* changes since the version before */
+    char author[32];
+    char label[DOC_LABEL_MAX];      /* the comment it was saved with, or "" */
+} DocVersion;
+
+typedef struct DocHist DocHist;     /* a list of versions */
+
+/* Saves the document if it is modified, and gives the version this comment
+ * ("" for none). Errors as doc_save(). */
+int doc_save_version(Doc *d, const char *label);
+/* Bytes the journal may keep when the document is closed; 0: nothing. By
+ * default 64 KB, which hold some ten thousand changes. Not saved anywhere: the module does that. */
+void doc_history_limit(Doc *d, u32 bytes);
+
+/* Lists the versions of a document, also of one opened read-only; none is no
+ * error. Saves without changes since the version before are left out. The
+ * list is good until the document is saved or closed. */
+int doc_hist_open(DocHist **out, Doc *d);
+void doc_hist_close(DocHist *h);    /* NULL is ignored */
+u16 doc_hist_count(const DocHist *h);
+/* Version number i, 0 being the newest: the file as it is. GE_RANGE. */
+int doc_hist_get(DocHist *h, u16 i, DocVersion *v);
+/* Whether a part of the journal could not be read: older versions are lost. */
+int doc_hist_damaged(const DocHist *h);
+/* Makes version number i a document of its own: read-only, untitled, without
+ * a journal; doc_save_as() gives it a file. The document itself is not
+ * touched. GE_BUSY: its file is not the one the list was made for. */
+int doc_hist_load(DocHist *h, u16 i, Doc **out);
+
+/* Changes `live` into `old` by operations, all applied with DOC_JOIN. */
+typedef int (*DocMorph)(Doc *live, Doc *old);
+/* Brings a document back to a version, as one step for undo. On an error
+ * it is as before. */
+int doc_restore(Doc *d, Doc *version, DocMorph morph);
 
 /* ---- journal tools (AD-3, FF-8) ---- */
 /* Prints a journal as text, one entry per line with the operation decoded

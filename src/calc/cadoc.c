@@ -1,0 +1,309 @@
+/* cadoc.c -- the open workbooks. Each is one Doc of the document service,
+ * shown by any number of windows. */
+#include "ca_ui.h"
+#include "gusres.h"
+
+CaDoc *ca_docs;
+
+/* ================= messages ================= */
+
+const char *ca_reason(int status)
+{
+    /* The strings are in the order of the codes. */
+    if (status < GE_OK && status >= GE_BUSY)
+        return tui_str((u16)(STR_GE_NOMEM - 1 - status));
+    return tui_str(STR_GE_OTHER);
+}
+
+void ca_error(u16 verb, const char *name, int status)
+{
+    char what[100];
+
+    gus_fmt(what, sizeof what, tui_str(verb), name);
+    tui_error(what, status);
+}
+
+/* ================= formats ================= */
+
+static const char *const ext[] = {
+    "", "gc", "csv", "tsv", "ps", "pdf", "pcl", "text"
+};
+
+int ca_format_name(const char *word)
+{
+    int i;
+
+    for (i = CF_GC; i <= CF_TEXT; i++)
+        if (gus_stricmp(word, ext[i]) == 0)
+            return i;
+    return CF_NONE;
+}
+
+int ca_format_of(const char *path)
+{
+    const char *e = os_path_ext(path);
+    int fmt = ca_format_name(e);
+
+    if (fmt == CF_NONE && gus_stricmp(e, "txt") == 0)
+        fmt = CF_TEXT;
+    return fmt == CF_NONE ? CF_GC : fmt;
+}
+
+const char *ca_format_ext(int fmt)
+{
+    return fmt == CF_TEXT ? "txt" : ext[fmt];
+}
+
+/* ================= opening ================= */
+
+/* The smallest number no untitled workbook has. */
+static u8 free_number(void)
+{
+    const CaDoc *d;
+    u8 no = 1;
+
+    for (d = ca_docs; d != NULL; ) {
+        if (d->number == no) {
+            no++;
+            d = ca_docs;
+        } else {
+            d = d->next;
+        }
+    }
+    return no;
+}
+
+static int doc_new(CaDoc **out, const DocType *type, const char *path,
+                   int flags, DocOpenInfo *info)
+{
+    CaDoc *d;
+    int rc;
+
+    *out = NULL;
+    if (path == NULL)
+        flags |= DOC_CREATE;
+    d = mem_pcalloc(sizeof *d);
+    if (d == NULL)
+        return GE_NOMEM;
+    rc = doc_open(&d->doc, type, path, flags, info);
+    if (rc != GE_OK) {
+        mem_pfree(d);
+        return rc;
+    }
+    d->b = doc_model(d->doc);
+    d->b->touched = ca_touched;
+    d->b->touched_ctx = d;
+    if (path == NULL)
+        d->number = free_number();
+    d->tick_at = os_ticks();
+    d->next = ca_docs;
+    ca_docs = d;
+    *out = d;
+    return GE_OK;
+}
+
+int ca_doc_open(CaDoc **out, const char *path, int flags, DocOpenInfo *info)
+{
+    return doc_new(out, &ca_doctype, path, flags, info);
+}
+
+/* ---- a workbook as a document: a type whose new documents are it ---- */
+
+static CaBook *adopted;
+
+static int create_adopted(void **model)
+{
+    *model = adopted;
+    adopted = NULL;
+    return GE_OK;
+}
+
+int ca_doc_adopt(CaDoc **out, CaBook *b, const char *source, int flags)
+{
+    static DocType type;        /* the document keeps a pointer to it */
+    int rc;
+
+    type = ca_doctype;
+    type.create = create_adopted;
+    adopted = b;
+    rc = doc_new(out, &type, NULL, flags, NULL);
+    if (rc != GE_OK) {
+        if (adopted != NULL)
+            ca_book_free(adopted);
+        adopted = NULL;
+        return rc;
+    }
+    gus_strlcpy((*out)->source, source, sizeof (*out)->source);
+    return GE_OK;
+}
+
+int ca_import_book(CaBook **out, IoRd *r, int sep)
+{
+    char name[FM_NAME_MAX + 1];
+    CaBook *b;
+    int rc = ca_book_new(&b);
+
+    *out = NULL;
+    if (rc != GE_OK)
+        return rc;
+    gus_fmt(name, sizeof name, tui_str(STR_CA_SHEET), 1);
+    rc = ca_sheet_make(b, 0, name, 0);
+    if (rc == GE_OK)
+        rc = ca_csv_load(b, 0, r, sep);
+    if (rc != GE_OK && rc != GE_TOOBIG) {
+        ca_book_free(b);
+        return rc;
+    }
+    *out = b;
+    return rc;                  /* GE_TOOBIG: something was left out */
+}
+
+void ca_doc_release(CaDoc *d)
+{
+    CaDoc **p;
+
+    if (d->views > 0)
+        return;
+    for (p = &ca_docs; *p != d; p = &(*p)->next)
+        ;
+    *p = d->next;
+    ca_clip_closed(d);
+    d->b->touched = NULL;
+    if (d->asked && d->drop && d->asked_rev == doc_revision(d->doc))
+        doc_discard(d->doc);
+    else
+        doc_close(d->doc);
+    mem_pfree(d);
+    if (ca_docs == NULL)
+        ca_clip_free();
+}
+
+CaDoc *ca_doc_find(const char *path)
+{
+    CaDoc *d;
+    const char *p;
+
+    for (d = ca_docs; d != NULL; d = d->next) {
+        p = doc_path(d->doc);
+        if (*p && (os_names_83() ? gus_stricmp(p, path)
+                                 : strcmp(p, path)) == 0)
+            return d;
+    }
+    return NULL;
+}
+
+void ca_doc_name(const CaDoc *d, char *buf, u16 size)
+{
+    if (d->number)
+        gus_fmt(buf, size, tui_str(STR_CA_UNTITLED), (unsigned)d->number);
+    else
+        gus_strlcpy(buf, os_path_base(doc_path(d->doc)), size);
+}
+
+/* ================= saving ================= */
+
+void ca_doc_path_for(const CaDoc *d, char *buf, u16 size, const char *e)
+{
+    const char *from = d->number ? d->source : doc_path(d->doc);
+    char *p;
+
+    if (*from == 0) {
+        gus_strlcpy(buf, app_setting("home.dir", "."), size);
+        return;
+    }
+    gus_strlcpy(buf, from, size);
+    p = buf + (os_path_ext(buf) - buf);
+    if (*p)
+        *p = 0;
+    else
+        gus_strlcat(buf, ".", size);
+    gus_strlcat(buf, e, size);
+}
+
+/* What follows a save, or its failure. */
+static int saved(CaDoc *d, const char *name, int rc)
+{
+    if (rc != GE_OK) {
+        ca_error(STR_CA_CANNOT_SAVE, name, rc);
+        return rc;
+    }
+    ca_status_due(d);
+    tui_status_msgf(tui_str(STR_CA_SAVED), name);
+    return GE_OK;
+}
+
+static void say_saving(const char *name)
+{
+    tui_status_msgf(tui_str(STR_CA_SAVING), name);
+    tui_update();
+}
+
+int ca_doc_save(CaDoc *d)
+{
+    const char *name = os_path_base(doc_path(d->doc));
+
+    if (d->number)
+        return ca_doc_save_as(d, NULL);
+    say_saving(name);
+    return saved(d, name, doc_save(d->doc));
+}
+
+int ca_doc_save_as(CaDoc *d, const char *path)
+{
+    static char buf[GUS_PATH_MAX];
+    const char *name;
+    int rc;
+
+    if (path == NULL) {
+        ca_doc_path_for(d, buf, sizeof buf, "gc");
+        if (tui_file_dialog(tui_str(STR_CA_SAVEAS), buf, sizeof buf, "gc",
+                            TUI_FD_SAVE) != IDOK)
+            return GE_CANCEL;
+    } else {
+        rc = os_path_abs(buf, sizeof buf, path);
+        if (rc != GE_OK)
+            return saved(d, path, rc);
+    }
+    name = os_path_base(buf);
+    if (ca_format_of(buf) != CF_GC) {
+        /* A .csv file with a workbook in it would be of no use. */
+        tui_msgboxf(tui_str(STR_CA_SAVEAS), TUI_MB_OK,
+                    tui_str(STR_CA_USE_EXPORT), name);
+        return GE_UNSUPPORTED;
+    }
+    say_saving(name);
+    rc = doc_save_as(d->doc, buf);
+    if (rc == GE_OK) {
+        d->number = 0;
+        d->source[0] = 0;
+        ca_titles(d);
+        app_recent_add(buf);
+    }
+    return saved(d, name, rc);
+}
+
+/* ================= closing ================= */
+
+int ca_doc_ask(CaDoc *d)
+{
+    char name[OS_NAME_MAX];
+    CaWin *w = ca_win_of(d);
+    int id;
+
+    if (d->asked && d->asked_rev == doc_revision(d->doc))
+        return 1;
+    if (!doc_modified(d->doc) || doc_read_only(d->doc))
+        return 1;
+    if (w != NULL && tui_win_active() != w->win)
+        tui_win_activate(w->win);
+    ca_doc_name(d, name, sizeof name);
+    id = tui_msgboxf(tui_str(STR_CA_CLOSE), TUI_MB_YESNOCANCEL,
+                     tui_str(STR_CA_ASK_SAVE), name);
+    if (id == IDYES)
+        return ca_doc_save(d) == GE_OK;
+    if (id != IDNO)
+        return 0;
+    d->asked = d->drop = 1;
+    d->asked_rev = doc_revision(d->doc);
+    return 1;
+}

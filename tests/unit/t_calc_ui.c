@@ -1,0 +1,690 @@
+/* t_calc_ui.c -- Calc's window: moving, selecting, typing, the clipboard,
+ * sheets, sorting, finding, undo, saving and recovery through the kit. */
+#include "gus.h"
+#include "gtest.h"
+#include "t_cw.h"
+
+static void new_book(void)
+{
+    CHECK_EQ(app_new("calc"), GE_OK);
+    cw_drain();
+}
+
+/* Closes the window without saving. */
+static void drop_book(void)
+{
+    static const Step no[] = { { 'n', 0, 0 } }, n[] = { { 0, "n", 0 } };
+
+    if (doc_modified(cw_win()->d->doc) && tt_vt.cells != NULL)
+        ASKING(n, tui_cmd(CMD_WINDOW_CLOSE, NULL));
+    else if (doc_modified(cw_win()->d->doc))
+        ASKING(no, tui_cmd(CMD_WINDOW_CLOSE, NULL));
+    else
+        cw_cmd(CMD_WINDOW_CLOSE, NULL);
+    CHECK(ca_wins == NULL);
+}
+
+/* Every line kept is what making it again gives. */
+static void lines_right(void)
+{
+    static u8 was[CA_VCOLS * 4];
+    CaWin *w = cw_win();
+    u16 i;
+
+    cw_drain();
+    for (i = 0; i < w->rows; i++) {
+        CHECK(!w->line[i]->bad && w->line[i]->d0 > w->line[i]->d1);
+        memcpy(was, w->line[i]->text, 2U * w->width);
+        w->line[i]->bad = 1;
+        tui_win_invalidate(w->win, 0, CA_HEAD + i, 80, 1);
+        tui_update();
+        CHECK(memcmp(was, w->line[i]->text, 2U * w->width) == 0);
+    }
+    CHECK(tk_consistent());
+}
+
+static void test_typing(void)
+{
+    CaWin *w;
+
+    cw_open_mem();
+    new_book();
+    w = cw_win();
+    cw_type("Rent\t1200\n");
+    CHECK_STR(cw_sel(), "B2");
+    cw_go("A2");
+    cw_type("Food\t450.5\n");
+    cw_go("B3");
+    cw_type("=B1+B2\n");
+    CHECK_STR(cw_show("B3"), "1650.5");
+    CHECK(tk_shows(6, "1650.5"));
+    /* a change calculates again */
+    cw_go("B1");
+    cw_type("1300\n");
+    CHECK_STR(cw_show("B3"), "1750.5");
+    CHECK(tk_shows(6, "1750.5"));
+    lines_right();
+    /* Esc takes an entry back, also from pointing */
+    cw_go("A5");
+    cw_type("abc");
+    CHECK_EQ(w->mode, CM_ENTER);
+    tk_type(SK_ESC);
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK_STR(cw_text("A5"), "");
+    /* pointing: B4 =SUM(B1:B3) */
+    cw_go("B4");
+    cw_type("=SUM(");
+    tk_type(SK_UP);
+    CHECK_EQ(w->mode, CM_POINT);
+    CHECK_STR(w->text, "=SUM(B3");
+    tk_type(SK_UP);
+    tk_type(SK_UP);
+    CHECK_STR(w->text, "=SUM(B1");
+    tk_type(SK_DOWN | SK_SHIFT);
+    tk_type(SK_DOWN | SK_SHIFT);
+    CHECK_STR(w->text, "=SUM(B1:B3");
+    cw_type(")+");
+    tk_type(SK_LEFT);
+    CHECK_STR(w->text, "=SUM(B1:B3)+A4");
+    tk_type(SK_BKSP);
+    tk_type(SK_BKSP);
+    tk_type(SK_BKSP);
+    cw_type("\n");
+    CHECK_STR(cw_text("B4"), "=SUM(B1:B3)");
+    CHECK_STR(cw_show("B4"), "3501");
+    lines_right();
+    /* an arrow ends an entry */
+    cw_go("D1");
+    cw_type("7");
+    tk_type(SK_RIGHT);
+    cw_drain();
+    CHECK_STR(cw_sel(), "E1");
+    CHECK_STR(cw_show("D1"), "7");
+    /* editing */
+    cw_go("D1");
+    tk_type(SK_F1 + 1);
+    CHECK_EQ(w->mode, CM_EDIT);
+    tk_type(SK_LEFT);
+    cw_type("1\n");
+    CHECK_STR(cw_show("D1"), "17");
+    /* $ */
+    cw_go("D2");
+    cw_type("=d1");
+    tk_type(SK_F1 + 3);
+    CHECK_STR(w->text, "=$d$1");
+    tk_type(SK_F1 + 3);
+    CHECK_STR(w->text, "=d$1");
+    tk_type(SK_F1 + 3);
+    CHECK_STR(w->text, "=$d1");
+    tk_type(SK_F1 + 3);
+    CHECK_STR(w->text, "=d1");
+    tk_type(SK_F1 + 3);
+    cw_type("\n");
+    CHECK_STR(cw_text("D2"), "=$D$1");
+    /* a mistake keeps the entry, with the cursor at it */
+    cw_go("D3");
+    cw_type("=SUM(1;;\n");
+    CHECK(w->mode == CM_EDIT);
+    CHECK_STR(cw_text("D3"), "");
+    tk_type(SK_ESC);
+    /* clearing, undo, redo */
+    cw_go("B1");
+    tk_type(SK_DEL);
+    cw_drain();
+    CHECK_STR(cw_show("B3"), "450.5");
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(cw_show("B3"), "1750.5");
+    CHECK_EQ(cw_cmd(CMD_EDIT_REDO, NULL), GE_OK);
+    CHECK_STR(cw_show("B3"), "450.5");
+    /* the sum of the numbers above */
+    cw_cmd(CMD_EDIT_UNDO, NULL);
+    cw_go("D3");
+    cw_cmd(CMD_CALC_SUM, NULL);
+    CHECK_STR(w->text, "=SUM(D1:D2)");
+    cw_type("\n");
+    CHECK_STR(cw_show("D3"), "34");
+    lines_right();
+    drop_book();
+    cw_close();
+}
+
+static void test_overflow(void)
+{
+    cw_open_mem();
+    new_book();
+    cw_type("A text that is longer than a column\n");
+    CHECK(tk_shows(4, "A text that is longer than a column"));
+    /* A cell at its right cuts it, and lets it go again. */
+    cw_go("C1");
+    cw_type("5\n");
+    CHECK(tk_shows(4, "A text that is longe"));
+    CHECK(!tk_shows(4, "longer"));
+    lines_right();
+    cw_go("C1");
+    tk_type(SK_DEL);
+    cw_drain();
+    CHECK(tk_shows(4, "longer than a column"));
+    lines_right();
+    /* in several steps before painting */
+    cw_go("A2");
+    cw_type("Another text that is long\n");
+    cw_go("A2");
+    tk_type(SK_DEL);
+    cw_drain();
+    CHECK(!tk_shows(5, "long"));
+    lines_right();
+    drop_book();
+    cw_close();
+}
+
+static void test_moving(void)
+{
+    CaWin *w;
+    int i;
+
+    cw_open_mem();
+    new_book();
+    w = cw_win();
+    for (i = 0; i < 30; i++)
+        tk_type(SK_DOWN);
+    CHECK_STR(cw_sel(), "A31");
+    lines_right();
+    tk_type(SK_PGDN);
+    lines_right();
+    tk_type(SK_PGUP);
+    CHECK_STR(cw_sel(), "A31");
+    for (i = 0; i < 12; i++)
+        tk_type(SK_RIGHT);
+    CHECK_STR(cw_sel(), "M31");
+    CHECK(w->left > 0);
+    lines_right();
+    tk_type(SK_HOME);
+    CHECK_STR(cw_sel(), "A31");
+    tk_type(SK_UP | SK_SHIFT);
+    tk_type(SK_RIGHT | SK_SHIFT);
+    CHECK_STR(cw_sel(), "A30:B31");
+    tk_type(SK_ESC);
+    CHECK_STR(cw_sel(), "B30");
+    /* extend mode */
+    cw_cmd(CMD_EDIT_EXTEND, NULL);
+    tk_type(SK_DOWN);
+    tk_type(SK_DOWN);
+    CHECK_STR(cw_sel(), "B30:B32");
+    tk_type(SK_ESC);
+    tk_type(SK_UP);
+    CHECK_STR(cw_sel(), "B31");
+    /* ends of blocks */
+    cw_go("B2");
+    cw_type("1\n2\n3\n");
+    cw_go("B9");
+    cw_type("9\n");
+    cw_go("B2");
+    tk_type(SK_DOWN | SK_CTRL);
+    CHECK_STR(cw_sel(), "B4");
+    tk_type(SK_DOWN | SK_CTRL);
+    CHECK_STR(cw_sel(), "B9");
+    tk_type(SK_DOWN | SK_CTRL);
+    CHECK_STR(cw_sel(), "B8192");
+    tk_type(SK_UP | SK_CTRL);
+    CHECK_STR(cw_sel(), "B9");
+    tk_type(SK_UP | SK_CTRL);
+    CHECK_STR(cw_sel(), "B4");
+    tk_type(SK_UP | SK_CTRL);
+    CHECK_STR(cw_sel(), "B2");
+    tk_type(SK_END | SK_CTRL);
+    CHECK_STR(cw_sel(), "B9");
+    tk_type(SK_HOME | SK_CTRL);
+    CHECK_STR(cw_sel(), "A1");
+    CHECK_EQ(cw_cmd(CMD_EDIT_GOTO, "iv8192"), GE_OK);
+    CHECK_STR(cw_sel(), "IV8192");
+    tk_type(SK_RIGHT);
+    tk_type(SK_DOWN);
+    tk_type(SK_PGDN);
+    CHECK_STR(cw_sel(), "IV8192");
+    lines_right();
+    CHECK_EQ(cw_cmd(CMD_EDIT_GOTO, "iw1"), GE_NOTFOUND);
+    /* frozen titles stay */
+    cw_go("B2");
+    cw_type("");
+    CHECK_EQ(cw_cmd(CMD_CALC_FREEZE, NULL), GE_OK);
+    CHECK(w->frow == 1 && w->fcol == 1);
+    cw_go("A1");
+    cw_type("Title\n");
+    cw_go("H200");
+    CHECK(tk_shows(4, "Title"));
+    CHECK(tk_shows(4, "    1 Title"));
+    lines_right();
+    tk_type(SK_PGUP);
+    tk_type(SK_UP);
+    lines_right();
+    cw_cmd(CMD_CALC_FREEZE, NULL);
+    CHECK(w->frow == 0 && w->fcol == 0);
+    lines_right();
+    drop_book();
+    cw_close();
+}
+
+static void test_clipboard(void)
+{
+    static const Step ok[] = { { SK_ENTER, 0, 0 } };
+    static const Step no[] = { { 'n', 0, 0 } };
+    static u8 buf[100];
+    u16 n;
+
+    cw_open_mem();
+    new_book();
+    cw_type("1\n2\n3\n");
+    cw_go("B1");
+    cw_type("=A1*10\n");
+    cw_go("B1:B3");
+    CHECK_EQ(cw_cmd(CMD_CALC_FILL_DOWN, NULL), GE_OK);
+    CHECK_STR(cw_text("B3"), "=A3*10");
+    CHECK_STR(cw_show("B3"), "30");
+    /* copy: references keep their distance */
+    CHECK_EQ(cw_cmd(CMD_EDIT_COPY, NULL), GE_OK);
+    cw_go("C5");
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK_STR(cw_text("C5"), "=B5*10");
+    CHECK_STR(cw_sel(), "C5:C7");
+    /* values only, and again */
+    cw_go("D1");
+    CHECK_EQ(cw_cmd(CMD_CALC_PASTEVALUES, NULL), GE_OK);
+    CHECK_STR(cw_text("D3"), "30");
+    /* cut: they stay with their cells, and others follow */
+    cw_go("A1:A3");
+    CHECK_EQ(cw_cmd(CMD_EDIT_CUT, NULL), GE_OK);
+    cw_go("F2");
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK_STR(cw_text("B1"), "=F2*10");
+    CHECK_STR(cw_show("B3"), "30");
+    CHECK_STR(cw_text("A1"), "");
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(cw_text("B1"), "=A1*10");
+    CHECK_STR(cw_text("A3"), "3");
+    /* one cell into many */
+    cw_go("A1");
+    cw_cmd(CMD_EDIT_COPY, NULL);
+    cw_go("G1:H4");
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK_STR(cw_show("H4"), "1");
+    /* another program's text */
+    ed_clip_set_text((const u8 *)"x\t12\n\"a \"\"b\"\"\"\t=A2\n", 19);
+    cw_go("A10");
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK_STR(cw_text("A11"), "a \"b\"");
+    CHECK_STR(cw_show("B10"), "12");
+    CHECK_STR(cw_show("B11"), "2");
+    /* and text for another program, made when the window is left */
+    cw_go("A1:B3");
+    cw_cmd(CMD_EDIT_COPY, NULL);
+    CHECK_EQ(app_new("calc"), GE_OK);
+    n = ed_clip_text(0, buf, sizeof buf - 1);
+    buf[n] = 0;
+    CHECK_STR((char *)buf, "1\t10\n2\t20\n3\t30\n");
+    /* into another workbook */
+    cw_drain();
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK_STR(cw_text("B3"), "=A3*10");
+    CHECK_STR(cw_show("B3"), "30");
+    /* a range with more than it can hold */
+    cw_go("IV1");
+    ASKING(ok, CHECK_EQ(tui_cmd(CMD_EDIT_PASTE, NULL), GE_TOOBIG));
+    ASKING(no, tui_cmd(CMD_WINDOW_CLOSE, NULL));
+    drop_book();
+    cw_close();
+}
+
+static void test_sheets(void)
+{
+    static const Step yes[] = { { 'y', 0, 0 } };
+    CaWin *w;
+
+    cw_open_mem();
+    new_book();
+    w = cw_win();
+    cw_type("5\n");
+    CHECK_EQ(cw_cmd(CMD_CALC_SHEET_NEW, NULL), GE_OK);
+    CHECK_STR(ca_sheet(w->d->b, w->sheet)->name, "Sheet2");
+    cw_type("=Sheet1!A1*2\n");
+    CHECK_STR(cw_show("A1"), "10");
+    CHECK_EQ(cw_cmd(CMD_CALC_SHEET_PREV, NULL), GE_OK);
+    CHECK_EQ(cw_cmd(CMD_CALC_SHEET_RENAME, "Costs"), GE_OK);
+    CHECK_EQ(cw_cmd(CMD_CALC_SHEET_NEXT, NULL), GE_OK);
+    CHECK_STR(cw_text("A1"), "=Costs!A1*2");
+    CHECK_EQ(cw_cmd(CMD_CALC_SHEET_LEFT, NULL), GE_OK);
+    CHECK_EQ(ca_sheet_place(w->d->b, w->sheet), 0);
+    cw_cmd(CMD_CALC_SHEET_NEXT, NULL);
+    ASKING(yes, CHECK_EQ(tui_cmd(CMD_CALC_SHEET_DELETE, NULL), GE_OK));
+    CHECK_EQ(w->d->b->nsheets, 1);
+    CHECK_STR(cw_show("A1"), "#REF!");
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_EQ(w->d->b->nsheets, 2);
+    CHECK_STR(cw_text("Sheet2!A1"), "=Costs!A1*2");
+    lines_right();
+    drop_book();
+    cw_close();
+}
+
+static void test_rows(void)
+{
+    cw_open_mem();
+    new_book();
+    cw_type("1\n2\n3\n=SUM(A1:A3)\n");
+    cw_go("A2");
+    CHECK_EQ(cw_cmd(CMD_CALC_INSERT, NULL), GE_OK);
+    CHECK_STR(cw_text("A5"), "=SUM(A1:A4)");
+    cw_type("10\n");
+    CHECK_STR(cw_show("A5"), "16");
+    lines_right();
+    cw_go("A1");
+    CHECK_EQ(cw_cmd(CMD_CALC_DELETE, NULL), GE_OK);
+    CHECK_STR(cw_show("A4"), "15");
+    cw_cmd(CMD_CALC_SELECT_COL, NULL);
+    CHECK_EQ(cw_cmd(CMD_CALC_INSERT, NULL), GE_OK);
+    CHECK_STR(cw_text("B4"), "=SUM(B1:B3)");
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(cw_text("A4"), "=SUM(A1:A3)");
+    /* formats, widths */
+    cw_go("A4");
+    CHECK_EQ(cw_cmd(CMD_CALC_USEFORMAT, "0.00"), GE_OK);
+    CHECK_STR(cw_show("A4"), "15.00");
+    CHECK_EQ(cw_cmd(CMD_CALC_WIDTH, "3"), GE_OK);
+    lines_right();
+    CHECK_EQ(cw_cmd(CMD_CALC_BESTWIDTH, NULL), GE_OK);
+    CHECK(ca_col_width(ca_sheet(cw_win()->d->b, cw_win()->sheet), 0) >= 5);
+    CHECK_EQ(cw_cmd(CMD_TEXT_BOLD, NULL), GE_OK);
+    lines_right();
+    drop_book();
+    cw_close();
+}
+
+static void test_sort_find(void)
+{
+    static const Step go[] = { { SK_ENTER, 0, 0 } };
+    CaWin *w;
+
+    cw_open_mem();
+    new_book();
+    w = cw_win();
+    cw_type("Name\npear\nApple\nfig\n");
+    cw_go("B1");
+    cw_type("Count\n3\n12\n7\n");
+    cw_go("C2");
+    cw_type("=B2*2\n=B3*2\n=B4*2\n");
+    cw_go("A2");
+    ASKING(go, CHECK_EQ(tui_cmd(CMD_CALC_SORT, NULL), GE_OK));
+    CHECK_STR(cw_text("A1"), "Name");
+    CHECK_STR(cw_text("A2"), "Apple");
+    CHECK_STR(cw_text("A4"), "pear");
+    CHECK_STR(cw_text("C2"), "=B2*2");
+    CHECK_STR(cw_show("C2"), "24");
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(cw_text("A2"), "pear");
+    /* find: texts, results, sources */
+    cw_go("A1");
+    CHECK_EQ(cw_cmd(CMD_EDIT_FIND, "FIG"), GE_OK);
+    CHECK_STR(cw_sel(), "A4");
+    CHECK_EQ(cw_cmd(CMD_EDIT_FIND, "14"), GE_OK);
+    CHECK_STR(cw_sel(), "C4");
+    CHECK_EQ(cw_cmd(CMD_EDIT_FIND, "*2"), GE_OK);
+    CHECK_STR(cw_sel(), "C2");          /* begins again */
+    CHECK_EQ(cw_cmd(CMD_EDIT_FINDNEXT, NULL), GE_OK);
+    CHECK_STR(cw_sel(), "C3");
+    CHECK_EQ(cw_cmd(CMD_EDIT_FINDPREV, NULL), GE_OK);
+    CHECK_STR(cw_sel(), "C2");
+    CHECK_EQ(cw_cmd(CMD_EDIT_FINDPREV, NULL), GE_OK);
+    CHECK_STR(cw_sel(), "C4");
+    CHECK_EQ(cw_cmd(CMD_EDIT_FIND, "none"), GE_NOTFOUND);
+    /* replace all through the dialog */
+    {
+        static const Step all[] = {
+            { '*', 0, 0 }, { '2', 0, 0 }, { SK_TAB, 0, 0 }, { '*', 0, 0 },
+            { '3', 0, 0 }, { SK_ALT | 'a', 0, 0 }
+        };
+
+        ca_find_reset();
+        ASKING(all, CHECK_EQ(tui_cmd(CMD_EDIT_REPLACE, NULL), GE_OK));
+    }
+    CHECK_STR(cw_text("C4"), "=B4*3");
+    CHECK_STR(cw_show("C4"), "21");
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(cw_text("C2"), "=B2*2");
+    CHECK_STR(cw_text("C4"), "=B4*2");
+    CHECK(w->mode == CM_READY);
+    drop_book();
+    cw_close();
+}
+
+static void test_files(void)
+{
+    static const Step ok[] = { { SK_ENTER, 0, 0 } };
+    static const Step no[] = { { 'n', 0, 0 } };
+
+    os_remove("ui.gc");
+    cw_open_mem();
+    new_book();
+    cw_type("4\n=A1*3\n");
+    CHECK_EQ(cw_cmd(CMD_FILE_SAVEAS, "ui.gc"), GE_OK);
+    CHECK(!doc_modified(cw_win()->d->doc));
+    cw_go("A1");
+    cw_type("6\n");
+    CHECK_STR(cw_show("A2"), "18");
+    /* the machine stops */
+    cw_crash("ui.gc", "ui2.gc");
+    CHECK_EQ(cw_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    cw_cmd(CMD_WINDOW_CLOSE, NULL);
+    ASKING(ok, CHECK_EQ(ca_open("ui2.gc"), GE_OK));     /* recovered */
+    CHECK_STR(cw_show("A2"), "18");
+    CHECK(doc_modified(cw_win()->d->doc));
+    CHECK_EQ(cw_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    cw_cmd(CMD_WINDOW_CLOSE, NULL);
+    CHECK_EQ(ca_open("ui.gc"), GE_OK);
+    cw_drain();
+    CHECK_STR(cw_show("A2"), "18");
+    /* a second window follows */
+    CHECK_EQ(cw_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
+    cw_go("A1");
+    cw_type("7\n");
+    cw_cmd(CMD_WINDOW_NEXT, NULL);
+    CHECK_STR(cw_show("A2"), "21");
+    lines_right();
+    cw_cmd(CMD_WINDOW_CLOSE, NULL);
+    ASKING(no, tui_cmd(CMD_WINDOW_CLOSE, NULL));
+    CHECK(ca_docs == NULL);
+    /* a table of another program */
+    cw_write("ui.csv", "Item;Price\nBolt;1.5\n\"Nut\";2\n");
+    CHECK_EQ(ca_open("ui.csv"), GE_OK);
+    cw_drain();
+    CHECK_STR(cw_show("B2"), "1.5");
+    CHECK_STR(cw_show("A3"), "Nut");
+    drop_book();
+    cw_close();
+    os_remove("ui.csv");
+    os_remove("ui.gc");
+    os_remove("ui2.gc");
+}
+
+/* What goes over the line to a VT100. */
+static void send(const char *bytes)
+{
+    Step s;
+
+    s.key = 0;
+    s.bytes = bytes;
+    s.fn = NULL;
+    tk_run(&s, 1);
+    cw_drain();
+}
+
+static void test_bytes(void)
+{
+    int i;
+
+    cw_open_tty();
+    new_book();
+    for (i = 0; i < 18; i++)
+        send("1\r");
+    cw_go("B1");
+    send("=SUM(A1:A18)\r");
+    CHECK_STR(cw_show("B1"), "18");
+    cw_go("C5");
+    dt_gold("calc_sheet_vt100");
+    dt_start();
+    send("\033[B");
+    dt_bytes("move down a cell", 60);
+    dt_start();
+    send("\033[C");
+    dt_bytes("move right a cell", 60);
+    dt_start();
+    send("7");
+    dt_bytes("first key of an entry", 60);
+    dt_start();
+    send("5");
+    dt_bytes("second key", 16);
+    dt_start();
+    send("\r");
+    dt_bytes("Enter", 180);
+    cw_go("A19");
+    cw_go("A21");
+    dt_start();
+    send("\033[B");
+    dt_bytes("scroll a row", 200);
+    lines_right();
+    drop_book();
+    cw_close();
+}
+
+/* What a VT100 can send reaches the commands. */
+static void test_keys(void)
+{
+    CaWin *w;
+
+    cw_open_tty();
+    new_book();
+    w = cw_win();
+    send("5\r");
+    send("=a1\0334\r");                 /* Esc 4: $A$1 */
+    CHECK_STR(cw_text("A2"), "=$A$1");
+    cw_go("A1");
+    send("\0332");                      /* Esc 2: edit */
+    CHECK_EQ(w->mode, CM_EDIT);
+    send("0\r");
+    CHECK_STR(cw_show("A2"), "50");
+    cw_go("A1");
+    send("\033OR");                     /* PF3: extend, then move */
+    CHECK(w->extend);
+    send("\033[B");
+    CHECK_STR(cw_sel(), "A1:A2");
+    send("\003");                       /* Ctrl+C, V */
+    cw_go("C1");
+    send("\026");
+    CHECK_STR(cw_text("C2"), "=$A$1");
+    send("\033i");                      /* Esc I: insert rows */
+    CHECK_STR(cw_text("C1"), "");
+    CHECK_STR(cw_text("C4"), "=$A$3");
+    send("\033k");
+    CHECK_STR(cw_text("C2"), "=$A$1");
+    send("\032");                       /* Ctrl+Z */
+    CHECK_STR(cw_text("C4"), "=$A$3");
+    send("\033>");
+    CHECK_STR(cw_sel(), "C4");
+    send("\033<");
+    CHECK_STR(cw_sel(), "A1");
+    send("\033r");                      /* whole row */
+    CHECK_EQ(w->whole, CW_ROWS);
+    send("\004");                       /* Ctrl+D with one row: nothing */
+    cw_go("A5");
+    drop_book();
+    cw_close();
+}
+
+static void gold_format(void) { dt_gold("calc_format_vt100"); }
+static void gold_sort(void) { dt_gold("calc_sort_vt100"); }
+static void gold_page(void) { dt_gold("calc_page_vt100"); }
+static void gold_names(void) { dt_gold("calc_names_vt100"); }
+static void gold_print(void) { dt_gold("calc_print_vt100"); }
+static void gold_menu(void) { dt_gold("calc_menu_vt100"); }
+
+/* The dialogs on a VT100. */
+static void test_dialogs(void)
+{
+    static const Step format[] = {
+        { 0, 0, gold_format }, { 0, "\033[B\033[B", 0 }, { 0, "\r", 0 }
+    };
+    static const Step sort[] = { { 0, 0, gold_sort }, { 0, "\r", 0 } };
+    static const Step page[] = {
+        { 0, 0, gold_page }, { 0, "\033g", 0 }, { 0, "\r", 0 }
+    };
+    static const Step names[] = {
+        { 0, "\033n", 0 }, { 0, "nums", 0 }, { 0, "\033d", 0 },
+        { 0, 0, gold_names }, { 0, "\033", 0 }
+    };
+    static const Step print[] = { { 0, 0, gold_print }, { 0, "\033", 0 } };
+    static const Step menu[] = {
+        { 0, "\033d", 0 }, { 0, 0, gold_menu }, { 0, "\033", 0 },
+        { 0, "\033", 0 }
+    };
+    CaWin *w;
+
+    cw_open_tty();
+    new_book();
+    w = cw_win();
+    send("3\r");
+    send("1\r");
+    send("2\r");
+    cw_go("A1:A3");
+    ASKING(format, CHECK_EQ(tui_cmd(CMD_CALC_FORMAT, NULL), GE_OK));
+    CHECK_STR(cw_show("A1"), "3.00");
+    ASKING(sort, CHECK_EQ(tui_cmd(CMD_CALC_SORT, NULL), GE_OK));
+    CHECK_STR(cw_show("A1"), "1.00");
+    ASKING(page, CHECK_EQ(tui_cmd(CMD_FILE_PAGESETUP, NULL), GE_OK));
+    CHECK(ca_prop(w->d->b, w->sheet, "lines") != NULL);
+    ASKING(names, CHECK_EQ(tui_cmd(CMD_CALC_NAMES, NULL), GE_OK));
+    cw_go("C1");
+    send("=sum(nums)\r");
+    CHECK_STR(cw_show("C1"), "6");
+    ASKING(print, CHECK_EQ(tui_cmd(CMD_FILE_PRINT, NULL), GE_CANCEL));
+    RUN(menu);
+    cw_drain();
+    drop_book();
+    cw_close();
+}
+
+static void test_goldens(void)
+{
+    cw_open_mem();
+    new_book();
+    cw_type("Budget\nRent\nFood\nTotal\n");
+    cw_go("B2");
+    cw_type("1200\n450.5\n=SUM(B2:B3)\n");
+    cw_go("B2:B4");
+    cw_cmd(CMD_CALC_USEFORMAT, "#,##0.00");
+    dt_gold("calc_sheet");
+    cw_go("C4");
+    cw_type("=B4*");
+    tk_type(SK_LEFT);
+    cw_drain();
+    dt_gold("calc_point");
+    tk_type(SK_ESC);
+    drop_book();
+    cw_close();
+}
+
+int main(int argc, char **argv)
+{
+    cw_main(argc, argv);
+    GT_RUN(test_typing);
+    GT_RUN(test_overflow);
+    GT_RUN(test_moving);
+    GT_RUN(test_clipboard);
+    GT_RUN(test_sheets);
+    GT_RUN(test_rows);
+    GT_RUN(test_sort_find);
+    GT_RUN(test_files);
+    GT_RUN(test_bytes);
+    GT_RUN(test_keys);
+    GT_RUN(test_dialogs);
+    GT_RUN(test_goldens);
+    tk_end();
+    return GT_END();
+}

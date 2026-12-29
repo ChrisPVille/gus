@@ -207,6 +207,22 @@ static int pick_tool(void)
     return i >= 0 ? run_tool(number[i]) : GE_CANCEL;
 }
 
+/* A command of Notes before its first use; from then on its own handler,
+ * the newer one, gets them. */
+static int notes_command(u16 cmd, const TuiArg *arg)
+{
+    static u8 busy;
+    const GusModule *m = app_module("notes");
+    int r = m != NULL && !busy ? app_module_use(m) : GE_UNSUPPORTED;
+
+    if (r == GE_OK) {
+        busy = 1;
+        r = tui_cmd(cmd, arg);
+        busy = 0;
+    }
+    return r;
+}
+
 /* ================= the module ================= */
 
 static int desk_command(void *ctx, u16 cmd, const TuiArg *arg)
@@ -230,6 +246,11 @@ static int desk_command(void *ctx, u16 cmd, const TuiArg *arg)
     case CMD_DESK_SETTINGS:
         dk_settings();
         return GE_OK;
+    case CMD_DESK_SEARCH:
+        return desk_search(NULL, arg->str);
+    case CMD_NOTES_OPEN:
+    case CMD_NOTES_CAPTURE:
+        return notes_command(cmd, arg);
     }
     return GE_UNSUPPORTED;
 }
@@ -246,7 +267,11 @@ static u8 desk_state(void *ctx, u16 cmd)
     case CMD_DESK_TOOLS:
     case CMD_DESK_TOOL:
     case CMD_DESK_SETTINGS:
+    case CMD_DESK_SEARCH:
         return TUI_CS_ENABLED;
+    case CMD_NOTES_OPEN:
+    case CMD_NOTES_CAPTURE:
+        return app_module("notes") != NULL ? TUI_CS_ENABLED : 0;
     }
     return TUI_CS_UNKNOWN;
 }

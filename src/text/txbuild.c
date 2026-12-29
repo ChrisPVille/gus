@@ -493,6 +493,13 @@ void tx_bld_mark(TxBld *b, u16 pattr)
     b->left--;
 }
 
+u32 tx_bld_pos(const TxBld *b)
+{
+    /* Without the mark the text was created with. */
+    return b->d->text->len - 1 +
+           (b->h != 0 ? (u16)(b->next - b->base - HEAD) : 0U);
+}
+
 int tx_bld_end(TxBld *b, int rc, TxDoc **out)
 {
     TxStore *t = b->d->text;
@@ -510,6 +517,7 @@ int tx_bld_end(TxBld *b, int rc, TxDoc **out)
     /* The mark the text was created with has done its duty. */
     tx_seek(t, t->len - 1);
     mem_free(tx_dir_remove(t));
+    tx_cmts_loaded(b->d);
     *out = b->d;
     return GE_OK;
 }

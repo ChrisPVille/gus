@@ -1,7 +1,8 @@
 #!/bin/sh
 # check.sh <sample program> <scratch dir> -- prints the sample document and
 # the report tests/data/print/report.gw as PostScript and PDF and checks both
-# with Ghostscript, qpdf and poppler. The report is the fixture of gate G1:
+# with Ghostscript, qpdf and poppler; the PCL file is compared with the
+# PostScript one, piece by piece (pcl.py). The report is the fixture of gate G1:
 # a 20-page report as PostScript and PDF.
 SAMPLE=$1; D=$2
 REPORT=$(cd "$(dirname "$0")/../data/print" && pwd)/report.gw
@@ -31,6 +32,8 @@ print_both() {
 	done
 	grep -q "^%%Pages: $n\$" "$s.ps" || bad "%%Pages"
 	[ "$(grep -c '^%%Page: ' "$s.ps")" = "$n" ] || bad "%%Page comments"
+	"$SAMPLE" pcl "$@" > "$s.pcl" 2> "$s.n3" || bad "sample pcl $*: $(cat "$s.n3")"
+	python3 "$(dirname "$0")/pcl.py" "$s.pcl" "$s.ps" "$n" || bad "$s.pcl"
 	qpdf --check "$s.pdf" > "$s.qpdf" 2>&1 ||
 		{ bad "qpdf"; cat "$s.qpdf"; }
 }

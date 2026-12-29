@@ -1,0 +1,493 @@
+# calc.grc -- Calc, the spreadsheet: commands, keys, strings, menus and
+# dialogs. Those it shares with Write are in write.grc, edit.grc and core.grc.
+#
+# KEYS. Function keys are those of Excel; Esc and the same digit does it on a
+# VT100.
+#
+#   what                        PC                    VT100
+#   edit the cell               F2                    Esc 2
+#   $ in a reference            F4                    Esc 4
+#   go to                       F5                    Esc 5, Esc :
+#   calculate                   F9                    Esc 9
+#   find next, previous         F3, Shift+F3          Esc +, Esc ?
+#   replace                     Alt+/                 Esc /
+#   fill down, right            Ctrl+D, Ctrl+R        the same
+#   insert, delete              Alt+I, Alt+K          Esc I, Esc K
+#   whole row, column           Alt+R, Alt+C          Esc R, Esc C
+#   next, previous sheet        Ctrl+PgDn, Ctrl+PgUp  Esc N, Esc P
+#   sum                         Alt+A                 Esc A
+
+# ---- commands ----
+command calc.edit "Edit Cell" "Change what is in the cell"
+command calc.abs "Fixed Reference" "Make the reference at the cursor fixed ($A$1) or relative, while typing"
+command calc.sum "Sum" "Enter the sum of the numbers above, or at the left"
+command calc.now "Calculate Now" "Calculate all formulas again"
+command calc.manual "Manual Calculation" "Calculate only on command"
+command calc.pastevalues "Paste Values" "Paste results in place of formulas"
+command calc.fill.down "Fill Down" "Copy the first row of the selection into the others"
+command calc.fill.right "Fill Right" "Copy the first column of the selection into the others"
+command calc.fill.series "Fill Series" "Go on with the first two numbers of the selection"
+command calc.clear.all "Clear All" "Remove contents and formats of the selection"
+command calc.clear.format "Clear Formats" "Remove the formats of the selection"
+command calc.insert "Insert" "Insert rows, or columns if whole columns are selected"
+command calc.delete "Delete" "Delete rows, or columns if whole columns are selected"
+command calc.insert.rows "Insert Rows" "Insert as many rows as are selected"
+command calc.insert.cols "Insert Columns" "Insert as many columns as are selected"
+command calc.delete.rows "Delete Rows" "Delete the selected rows"
+command calc.delete.cols "Delete Columns" "Delete the selected columns"
+command calc.select.row "Select Rows" "Select the whole row"
+command calc.select.col "Select Columns" "Select the whole column"
+command calc.format "Number Format..." "Choose how numbers and dates are shown"
+command calc.useformat "Use Number Format" "Give the cells a number format by its code" arg
+command calc.width "Column Width..." "Set the width of the columns" arg
+command calc.bestwidth "Best Width" "Make the columns as wide as their contents"
+command calc.sort "Sort..." "Put rows in order"
+command calc.names "Names..." "Give ranges a name, or go to one"
+command calc.freeze "Freeze Titles" "Keep the rows above and the columns left of the cursor in view"
+command calc.printarea "Print Area" "Print only the selection from now on; without a selection, all"
+command calc.sheet.new "New Sheet" "Add a sheet to the workbook"
+command calc.sheet.rename "Rename Sheet..." "Give the sheet another name" arg
+command calc.sheet.delete "Delete Sheet" "Remove the sheet with all that is on it"
+command calc.sheet.next "Next Sheet" "Show the next sheet"
+command calc.sheet.prev "Previous Sheet" "Show the sheet before"
+command calc.sheet.left "Move Sheet Left" "Move the sheet towards the first"
+command calc.sheet.right "Move Sheet Right" "Move the sheet towards the last"
+command calc.sheet.list "Sheets..." "Choose a sheet from a list"
+
+# ---- keys ----
+context KC_CALC
+
+keymap cua
+  KC_CALC Left            edit.left
+  KC_CALC Right           edit.right
+  KC_CALC Up              edit.up
+  KC_CALC Down            edit.down
+  KC_CALC Ctrl+Left       edit.wordleft
+  KC_CALC Ctrl+Right      edit.wordright
+  KC_CALC Ctrl+Up         edit.paraup
+  KC_CALC Ctrl+Down       edit.paradown
+  KC_CALC Home            edit.home
+  KC_CALC End             edit.end
+  KC_CALC PgUp            edit.pageup
+  KC_CALC PgDn            edit.pagedown
+  KC_CALC Ctrl+Home       edit.top
+  KC_CALC Ctrl+End        edit.bottom
+  KC_CALC Shift+Left      edit.select.left
+  KC_CALC Shift+Right     edit.select.right
+  KC_CALC Shift+Up        edit.select.up
+  KC_CALC Shift+Down      edit.select.down
+  KC_CALC Shift+Ctrl+Left  edit.select.wordleft
+  KC_CALC Shift+Ctrl+Right edit.select.wordright
+  KC_CALC Shift+Ctrl+Up   edit.select.paraup
+  KC_CALC Shift+Ctrl+Down edit.select.paradown
+  KC_CALC Shift+Home      edit.select.home
+  KC_CALC Shift+End       edit.select.end
+  KC_CALC Shift+PgUp      edit.select.pageup
+  KC_CALC Shift+PgDn      edit.select.pagedown
+  KC_CALC Shift+Ctrl+Home edit.select.top
+  KC_CALC Shift+Ctrl+End  edit.select.bottom
+  KC_CALC F8              edit.extend
+  KC_CALC Ctrl+A          edit.selectall
+  KC_CALC Ctrl+Z          edit.undo
+  KC_CALC Alt+Bksp        edit.undo
+  KC_CALC Ctrl+Y          edit.redo
+  KC_CALC Ctrl+X          edit.cut
+  KC_CALC Shift+Del       edit.cut
+  KC_CALC Ctrl+C          edit.copy
+  KC_CALC Ctrl+Ins        edit.copy
+  KC_CALC Ctrl+V          edit.paste
+  KC_CALC Shift+Ins       edit.paste
+  KC_CALC Alt+v           calc.pastevalues
+  KC_CALC Del             edit.delete
+  KC_CALC Bksp            edit.backspace
+  KC_CALC Ctrl+F          edit.find
+  KC_CALC F3              edit.findnext
+  KC_CALC Alt++           edit.findnext
+  KC_CALC Shift+F3        edit.findprev
+  KC_CALC Alt+?           edit.findprev
+  KC_CALC Alt+/           edit.replace
+  KC_CALC F5              edit.goto
+  KC_CALC Alt+5           edit.goto
+  KC_CALC Alt+:           edit.goto
+  KC_CALC F2              calc.edit
+  KC_CALC Alt+2           calc.edit
+  KC_CALC F4              calc.abs
+  KC_CALC Alt+4           calc.abs
+  KC_CALC F9              calc.now
+  KC_CALC Alt+9           calc.now
+  KC_CALC Alt+a           calc.sum
+  KC_CALC Ctrl+D          calc.fill.down
+  KC_CALC Ctrl+R          calc.fill.right
+  KC_CALC Alt+i           calc.insert
+  KC_CALC Alt+k           calc.delete
+  KC_CALC Alt+r           calc.select.row
+  KC_CALC Alt+c           calc.select.col
+  KC_CALC Ctrl+B          text.bold
+  KC_CALC Alt+1           calc.format
+  KC_CALC Ctrl+PgDn       calc.sheet.next
+  KC_CALC Alt+n           calc.sheet.next
+  KC_CALC Ctrl+PgUp       calc.sheet.prev
+  KC_CALC Alt+p           calc.sheet.prev
+end
+
+# The first key of a command is the one menus show: here those a VT100 has.
+keymap vt100
+  KC_CALC Esc 2           calc.edit
+  KC_CALC Esc 4           calc.abs
+  KC_CALC Esc :           edit.goto
+  KC_CALC Esc 9           calc.now
+  KC_CALC Esc +           edit.findnext
+  KC_CALC Esc ?           edit.findprev
+  KC_CALC Esc <           edit.top
+  KC_CALC Esc >           edit.bottom
+  KC_CALC Esc n           calc.sheet.next
+  KC_CALC Esc p           calc.sheet.prev
+  KC_CALC Alt+Left        edit.wordleft
+  KC_CALC Alt+Right       edit.wordright
+  KC_CALC Alt+Up          edit.pageup
+  KC_CALC Alt+Down        edit.pagedown
+end
+
+# ---- strings: workbooks ----
+string STR_CA_CALCNAME "Calc"
+string STR_CA_UNTITLED "Workbook %u"
+string STR_CA_SHEET "Sheet%u"
+string STR_CA_READONLY " (read only)"
+string STR_CA_READY "READY"
+string STR_CA_ENTER "ENTER"
+string STR_CA_EDIT "EDIT"
+string STR_CA_POINT "POINT"
+string STR_CA_EXT "EXT"
+string STR_CA_RO "RO"
+string STR_CA_NOTHING ""
+string STR_CA_CALC "Calc"
+string STR_CA_STALE "CALC"
+string STR_CA_MANUAL "Man"
+string STR_CA_OPEN "Open"
+string STR_CA_CREATE "There is no file %s.\nCreate it?"
+string STR_CA_SAVEAS "Save As"
+string STR_CA_SAVING "Saving %s ..."
+string STR_CA_SAVED "Saved %s"
+string STR_CA_CANNOT_SAVE "save %s"
+string STR_CA_USE_EXPORT "Workbooks are saved as .gc files.\nTo write %s use Export in the File menu."
+string STR_CA_CLOSE "Close"
+string STR_CA_ASK_SAVE "Save the changes to %s?"
+string STR_CA_LOCK_TITLE "In Use"
+string STR_CA_LOCKED "%s is being changed by\n%s on %s, since %s %s.\n\nYou can read it, or save it under another name."
+string STR_CA_NO_JOURNAL "%s can only be read: your changes could not be kept safe.\nThe hidden file beside it for that cannot be written.\n\nYou can save it under another name in another directory."
+string STR_CA_RECOVER_TITLE "Recovery"
+string STR_CA_RECOVERED "GUS ended without saving %s.\n%lu changes were restored. They are not saved in the file yet."
+string STR_CA_DROPPED "Changes to %s that were not saved could not be restored:\nthe file has been changed since."
+string STR_CA_IMPORT "Import"
+string STR_CA_IMPORTED "Made a new workbook from %s"
+string STR_CA_LEFT_OUT "%s is larger than a sheet.\nWhat did not fit into 8,192 rows and 256 columns was left out."
+string STR_CA_CANNOT_WINDOW "open another window"
+string STR_CA_KIND_GC "Calc workbook"
+string STR_CA_KIND_CSV "Table"
+string STR_CA_DESCRIBE "%s, %lu %s"
+
+# ---- strings: cells ----
+string STR_CA_CANNOT_CHANGE "change the cells"
+string STR_CA_CANNOT_COPY "copy the cells"
+string STR_CA_CANNOT_ASK "show the dialog"
+string STR_CA_NO_ROOM "There is no room on the sheet: cells would be pushed over its edge."
+string STR_CA_CALC_FULL "Not enough memory: some results are not up to date"
+string STR_CA_CUT "Cut: go to the new place and paste"
+string STR_CA_COPIED "Copied"
+string STR_CA_CLIP_EMPTY "There is nothing to paste"
+string STR_CA_NO_UNDO "Nothing to undo"
+string STR_CA_NO_REDO "Nothing to redo"
+string STR_CA_NO_REF "The cursor is not at a reference of a formula"
+string STR_CA_SERIES "Select cells in a row or column, with a number in the first"
+string STR_CA_ALL_SEL "The whole sheet cannot be moved"
+string STR_CA_NO_SUM "There are no numbers above or at the left"
+string STR_CA_BAD_WIDTH "A column can be 1 to 80 characters wide."
+string STR_CA_BAD_FORMAT "This number format is not correct."
+# In the order of FMP_* in gusform.h.
+string STR_CA_FE_SYNTAX "Something else is expected here"
+string STR_CA_FE_PAREN "A parenthesis is missing, or there is one too many"
+string STR_CA_FE_ARGS "Too many or too few arguments for this function"
+string STR_CA_FE_REF "There is no such cell"
+string STR_CA_FE_SHEET "There is no sheet of this name"
+string STR_CA_FE_STRING "The closing quotation mark is missing, or the text is too long"
+string STR_CA_FE_NUMBER "This number is not correct"
+string STR_CA_FE_LONG "This is too long, or nested too deeply"
+string STR_CA_FE_EMPTY "A formula is expected behind ="
+
+# ---- strings: sheets ----
+string STR_CA_SHEETS "Sheets"
+string STR_CA_RENAME "Rename Sheet"
+string STR_CA_NAME "&Name:"
+string STR_CA_BAD_SHEET "A sheet needs a name of its own, up to 31 characters\nwithout any of [ ] * ? / \\ :"
+string STR_CA_NO_SHEET "There are no more sheets"
+string STR_CA_LAST_SHEET "A workbook needs at least one sheet"
+string STR_CA_ASK_DELETE "Delete %s with all that is on it?"
+string STR_CA_FREEZE "Go to the first cell that shall move: at most 15 rows and columns stay"
+
+# ---- strings: dialogs ----
+string STR_CA_FIND "Find"
+string STR_CA_SEARCHING "Searching ..."
+string STR_CA_NOT_FOUND "\"%s\" was not found"
+string STR_CA_CANCELLED "Cancelled"
+string STR_CA_REPLACE "Replace"
+string STR_CA_REPLACE_ASK "Replace it here?"
+string STR_CA_REPLACED "Cells changed: %u"
+string STR_CA_GOTO "Go To"
+string STR_CA_GOTO_WHAT "&Cell, range or name:"
+string STR_CA_NO_PLACE "There is no cell or name \"%s\""
+string STR_CA_WIDTH "Column Width"
+string STR_CA_WIDTH_WHAT "&Characters:"
+string STR_CA_BAD_KEY "Enter the letter of a column in the range."
+string STR_CA_SORT_ROWS "There is nothing to sort: select the rows"
+string STR_CA_SORTING "Sorting ..."
+string STR_CA_SORTED "Sorted"
+string STR_CA_SORT_REFS "This cannot be sorted: a formula in it refers to\ncells at a distance that some rows do not have."
+string STR_CA_BAD_NAME "A name begins with a letter, goes on with letters, digits, _ and .\nand does not look like a cell."
+string STR_CA_BAD_RANGE "Enter a range such as B2:D20."
+string STR_CA_BAD_MARGIN "Enter the margins in millimetres."
+
+# ---- strings: pages ----
+string STR_CA_PRINT "Print"
+string STR_CA_EXPORT "Export"
+string STR_CA_PRINTING "Writing the pages ..."
+string STR_CA_CALCULATING "Calculating ..."
+string STR_CA_PRINTED "Printed %s (pages: %u)"
+string STR_CA_EXPORTED "Exported %s (pages: %u)"
+string STR_CA_CANNOT_PRINT "print %s"
+string STR_CA_CANNOT_EXPORT "export %s"
+string STR_CA_AREA_SET "Only this range is printed from now on"
+string STR_CA_AREA_ALL "All of the sheet is printed"
+
+# ---- strings: command line ----
+string STR_CA_USAGE "Usage: gus calc [FILE]...\n       gus calc [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus calc --print FILE [--printer NAME] [--copies N]\n\nFormats: gc csv tsv ps pdf pcl text. Reads gc, csv and tsv.\n  --import FORMAT  the format of FILE, if its name does not tell\n  --sheet NAME     the sheet to write (the first one)\n  --range B2:D20   only these cells\n  --recalc         calculate all formulas again\n  --date DATE      for the field &d in headers\n"
+string STR_CA_B_OPTION "gus calc: unknown option %s (try gus calc --help)"
+string STR_CA_B_NOVALUE "gus calc: %s needs a value (try gus calc --help)"
+string STR_CA_B_VALUE "gus calc: %s is not possible here (try gus calc --help)"
+string STR_CA_B_FILES "gus calc: one file at a time, not also %s"
+string STR_CA_B_NOFORMAT "gus calc: say which format to write: --export FORMAT"
+string STR_CA_B_PRINT "gus calc: --print goes with --export ps, pcl, pdf or text, and without -o"
+string STR_CA_B_READ "gus calc: cannot read %s: %s"
+string STR_CA_B_WRITE "gus calc: cannot write %s: %s"
+string STR_CA_B_LEFT "gus calc: %s is larger than a sheet: a part was left out"
+
+# ---- menus ----
+menu MENU_CALC
+  popup "&File"
+    item "&New" file.new
+    item "&Open..." file.open
+    item "&Close" file.close
+    item "&Save" file.save
+    item "Save &As..." file.saveas
+    item "&Import..." file.import
+    item "&Export..." file.export
+    separator
+    item "Page Set&up..." file.pagesetup
+    item "Print A&rea" calc.printarea
+    item "&Print..." file.print
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "Cu&t" edit.cut
+    item "&Copy" edit.copy
+    item "&Paste" edit.paste
+    item "Paste &Values" calc.pastevalues
+    item "C&lear" edit.delete
+    item "Clear &All" calc.clear.all
+    separator
+    item "E&dit Cell" calc.edit
+    item "&Find..." edit.find
+    item "Find &Next" edit.findnext
+    item "R&eplace..." edit.replace
+    item "&Go To..." edit.goto
+  end
+  popup "&Sheet"
+    item "Insert &Rows" calc.insert.rows
+    item "Insert &Columns" calc.insert.cols
+    item "De&lete Rows" calc.delete.rows
+    item "&Delete Columns" calc.delete.cols
+    separator
+    item "&New Sheet" calc.sheet.new
+    item "Rena&me..." calc.sheet.rename
+    item "Delete S&heet" calc.sheet.delete
+    item "Move Le&ft" calc.sheet.left
+    item "Move Ri&ght" calc.sheet.right
+    item "N&ext Sheet" calc.sheet.next
+    item "&Previous Sheet" calc.sheet.prev
+    item "&Sheets..." calc.sheet.list
+    separator
+    item "Free&ze Titles" calc.freeze
+  end
+  popup "Forma&t"
+    item "&Number..." calc.format
+    item "&Bold" text.bold
+    separator
+    item "Align &Left" para.left
+    item "C&entre" para.center
+    item "Align &Right" para.right
+    item "Align by &Contents" para.align
+    separator
+    item "Column &Width..." calc.width
+    item "Best W&idth" calc.bestwidth
+    separator
+    item "Clear &Formats" calc.clear.format
+  end
+  popup "&Data"
+    item "&Sort..." calc.sort
+    separator
+    item "Fill &Down" calc.fill.down
+    item "Fill &Right" calc.fill.right
+    item "Fill S&eries" calc.fill.series
+    separator
+    item "S&um" calc.sum
+    item "&Names..." calc.names
+  end
+  popup "Too&ls"
+    item "&Calculate Now" calc.now
+    item "&Manual Calculation" calc.manual
+    separator
+    item "&Run Command..." desk.run
+    item "M&y Commands..." desk.tools
+    item "Command &Palette..." app.palette
+    separator
+    item "Rec&ord Macro..." macro.record
+    item "S&top Recording" macro.stop
+    item "P&lay Macro..." macro.play
+    separator
+    item "S&ettings..." desk.settings
+  end
+  popup "&Window"
+    item "N&ew Window" view.newwindow
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "calc.keys"
+    item "&Formulas" app.help "calc.formulas"
+  end
+end
+
+# ---- dialogs ----
+dialog DLG_CA_FIND "Find" 56 9
+  label  -              2 1 11 "Fi&nd what:"
+  edit   ID_CA_WHAT    14 1 38 max=80
+  check  ID_CA_CASE     2 3 24 "Match &case"
+  check  ID_CA_WHOLE   28 3 24 "&Whole cells only"
+  button IDOK          15 5 10 "OK" default
+  button IDCANCEL      29 5 10 "Cancel"
+end
+
+dialog DLG_CA_REPLACE "Replace" 56 10
+  label  -              2 1 11 "Fi&nd what:"
+  edit   ID_CA_WHAT    14 1 38 max=80
+  label  -              2 2 11 "&Put there:"
+  edit   ID_CA_WITH    14 2 38 max=80
+  check  ID_CA_CASE     2 4 24 "Match &case"
+  check  ID_CA_WHOLE   28 4 24 "&Whole cells only"
+  button IDOK           4 6 14 "Ask &Each" default
+  button ID_CA_ALL     20 6 15 "Replace &All"
+  button IDCANCEL      37 6 12 "Cancel"
+end
+
+dialog DLG_CA_FORMAT "Number Format" 46 17
+  list   ID_CA_FORMATS  2 1 40 8
+  label  -              2 10 9 "&Code:"
+  edit   ID_CA_CODE    12 10 30 max=60
+  label  -              2 11 9 "Example:"
+  text   ID_CA_EXAMPLE 12 11 30 1 "                             "
+  button IDOK          10 13 10 "OK" default
+  button IDCANCEL      24 13 10 "Cancel"
+end
+
+dialog DLG_CA_SORT "Sort" 46 13
+  label  -              2 1 8 "Rows of"
+  text   ID_CA_RANGE   11 1 30 1 "                             "
+  check  ID_CA_TITLED   2 2 40 "The first row has &titles: leave it"
+  label  -              2 4 16 "&First by column"
+  edit   ID_CA_KEY1    19 4 4 max=2
+  check  ID_CA_DOWN1   26 4 16 "&descending"
+  label  -              2 5 16 "&then by"
+  edit   ID_CA_KEY2    19 5 4 max=2
+  check  ID_CA_DOWN2   26 5 16 "d&escending"
+  label  -              2 6 16 "then &by"
+  edit   ID_CA_KEY3    19 6 4 max=2
+  check  ID_CA_DOWN3   26 6 16 "de&scending"
+  button IDOK          10 8 10 "Sort" default
+  button IDCANCEL      24 8 10 "Cancel"
+end
+
+dialog DLG_CA_NAMES "Names" 56 16
+  list   ID_CA_NAMES    2 1 50 7
+  label  -              2 9 10 "&Name:"
+  edit   ID_CA_NAME    13 9 39 max=31
+  label  -              2 10 10 "&Stands for:"
+  edit   ID_CA_REFERS  14 10 38 max=60
+  button ID_CA_ADD      3 12 11 "&Define"
+  button ID_CA_DROP    16 12 11 "D&elete"
+  button ID_CA_GONAME  29 12 10 "&Go To"
+  button IDCANCEL      41 12 10 "Close"
+end
+
+dialog DLG_CA_SETUP "Page Setup" 60 17
+  label  -               2  1 12 "Pa&per:"
+  combo  ID_CA_P_PAPER  15  1 12
+  radio  ID_CA_P_TALL   30  1 13 "P&ortrait"
+  radio  ID_CA_P_WIDE   44  1 13 "&Landscape"
+  label  -               2  2 12 "&Margins, mm:"
+  edit   ID_CA_P_MARGIN 15  2 6 max=2 num
+  label  -               2  4 12 "Print &area:"
+  edit   ID_CA_P_AREA   15  4 20 max=30
+  text   -              37  4 19 1 "(empty: all)"
+  label  -               2  5 12 "&Title rows:"
+  edit   ID_CA_P_TITLES 15  5 20 max=30
+  text   -              37  5 19 1 "(such as A1:A2)"
+  check  ID_CA_P_GRID   15  6 18 "&Grid lines"
+  check  ID_CA_P_HEADS  34  6 22 "Row and col&umn names"
+  label  -               2  8 12 "&Header:"
+  edit   ID_CA_P_HEADER 15  8 41 max=140
+  label  -               2  9 12 "&Footer:"
+  edit   ID_CA_P_FOOTER 15  9 41 max=140
+  text   -              15 10 41 2 "left|centre|right; &p page, &P pages,\n&d date, &t name of the sheet"
+  button IDOK           17 13 10 "OK" default
+  button IDCANCEL       31 13 10 "Cancel"
+end
+
+dialog DLG_CA_PRINT "Print" 50 13
+  label  -               2 1 10 "Pr&inter:"
+  edit   ID_CA_PRINTER  13 1 32 max=60
+  text   -              13 2 32 1 "(empty: the usual one)"
+  radio  ID_CA_AS_PS    13 4 24 "&PostScript"
+  radio  ID_CA_AS_PCL   13 5 24 "P&CL (LaserJet)"
+  radio  ID_CA_AS_TEXT  13 6 24 "Plain te&xt"
+  label  -               2 7 10 "C&opies:"
+  edit   ID_CA_COPIES   13 7  7 max=2 num
+  check  ID_CA_SELONLY  13 8 32 "Only the &selection"
+  button IDOK           12 9 10 "Print" default
+  button IDCANCEL       26 9 10 "Cancel"
+end
+
+dialog DLG_CA_EXPORT "Export" 48 13
+  radio  ID_CA_X_CSV     2 1 42 "&CSV: values parted by commas"
+  radio  ID_CA_X_TSV     2 2 42 "&TSV: values parted by tabs"
+  radio  ID_CA_X_PDF     2 3 42 "&PDF"
+  radio  ID_CA_X_PS      2 4 42 "Post&Script"
+  radio  ID_CA_X_PCL     2 5 42 "PC&L (LaserJet)"
+  radio  ID_CA_X_TEXT    2 6 42 "Pages for a li&ne printer"
+  text   -               2 7 42 1 "This sheet is written, not the others."
+  button IDOK           11 9 10 "OK" default
+  button IDCANCEL       25 9 10 "Cancel"
+end

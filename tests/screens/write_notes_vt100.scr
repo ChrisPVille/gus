@@ -1,0 +1,58 @@
+gus-screen 1
+size 80 24
+cursor 5 4
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+---------------------------------- mill.gw -----------------------------------+|
+||T+-------------------------------- Comments --------------------------------+ ^|
+||T|                                                                          | :|
+||N|   Ann, 2025-12-29 09:21: Which mill is this? There are two of them, an   | :|
+|| |      Bob, 2025-12-29 09:22: The upper one                                | #|
+|| |   [done] Ann, 2025-12-29 09:23: Name the river                           | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| |  < Go To  > <Reply... > <Change... > < Resolve > < Delete > <  Close  >  | :|
+|| |                                                                          | :|
+|| |                                                                          | :|
+|| +--------------------------------------------------------------------------+ :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| Ann: Which mill is this? There are two  Pg  1 Par   2 Ln 1 Col  6 p       INS* |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
+|cdccccccccccccccccccccccccccccccccc.dddddddddccccccccccccccccccccccccccccccccc..|
+|c.c..........................................................................c.c|
+|c.c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c.c|
+|c.c..........................................................................c..|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.c..dddddddddd..d...........d...............d.........d.....................c.c|
+|c.c..........................................................................c.c|
+|c.c..........................................................................c.c|
+|c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07

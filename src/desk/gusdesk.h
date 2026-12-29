@@ -33,4 +33,9 @@ void desk_home_changed(void);
 /* Opens a file read-only in a viewer window (DK-4), whatever its type. */
 int desk_view(const char *path);
 
+/* Find in Files (DK-7) in the tree of dir (NULL: where it was looked for
+ * last, at first in all documents). text: the words, NULL asks for them and
+ * more in a dialog. The window with what is found is Desk's. */
+int desk_search(const char *dir, const char *text);
+
 #endif

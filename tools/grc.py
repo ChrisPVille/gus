@@ -713,7 +713,9 @@ def main():
         ap.error("-o DIR or --check is needed")
 
     c = Compiler()
-    for path in sorted(a.files, key=lambda p: (os.path.basename(p), p)):
+    # core.grc has the key maps the others add to.
+    for path in sorted(a.files, key=lambda p: (os.path.basename(p) != "core.grc",
+                                               os.path.basename(p), p)):
         try:
             if path.endswith(".grc"):
                 c.read_grc(path)

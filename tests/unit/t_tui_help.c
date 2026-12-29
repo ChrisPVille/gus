@@ -79,7 +79,7 @@ static void test_links(void)
     tk_type('i');
     CHECK(titled("Help: Index"));
     CHECK(dt_find("  Choosing Files") < dt_find("  Contents"));
-    CHECK(dt_find("Macros") < dt_find("Menus"));
+    CHECK(dt_find("  Contents") < dt_find("  Dialogs"));
     /* The history keeps the last 16 pages. */
     for (i = 0; i < 20; i++)
         tk_type(i & 1 ? 'i' : 'c');

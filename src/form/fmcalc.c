@@ -317,8 +317,12 @@ static int next_cell(FmCalc *c, u16 *budget)
             c->at.row = j->area.r0;
             c->at.col = j->area.c0;
         }
-        state = c->at.row > j->area.r1 ? FM_END
-            : h->next(h->ctx, &j->area, &c->at, &v);
+        if (c->at.row > j->area.r1)
+            state = FM_END;
+        else if (h->stale)
+            state = h->stale(h->ctx, &j->area, &c->at);
+        else
+            state = h->next(h->ctx, &j->area, &c->at, &v);
         if (state == FM_END) {
             c->calculated++;
             c->begun = 0;
@@ -328,7 +332,8 @@ static int next_cell(FmCalc *c, u16 *budget)
             push(c, &c->at);            /* the first block is there */
             return 1;
         }
-        step_on(c, &j->area);
+        if (!h->stale)
+            step_on(c, &j->area);
         if (--*budget == 0)
             return 1;
     }

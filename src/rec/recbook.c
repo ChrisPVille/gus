@@ -1,0 +1,251 @@
+/* recbook.c -- open record files, shared by the windows of a module. */
+#include "rec_int.h"
+#include "gusapp.h"
+#include "gusos.h"
+#include "tui_dlg.h"
+#include "gusres.h"
+#include <string.h>
+
+#define TICK_MS 240             /* between looks at a journal */
+
+static RecBook *books;
+
+/* Says what failed, with the name of the file if verb has a %s. */
+static int fail(u16 verb, const char *path, int status)
+{
+    char what[100];
+
+    gus_fmt(what, sizeof what, tui_str(verb), os_path_base(path));
+    if (status != GE_CANCEL)
+        tui_error(what, status);
+    return status;
+}
+
+/* ================= opening ================= */
+
+/* What the user should know about how a file was opened. */
+static void tell(const char *path, const DocOpenInfo *info)
+{
+    const char *name = os_path_base(path);
+    char day[12], hm[8];
+    GusDate t;
+
+    if (info->locked_by_other && !info->lock.mine) {
+        gus_date_from_time(info->lock.time +
+                           (u32)os_tz_offset(info->lock.time), &t);
+        gus_fmt_date(day, &t);
+        gus_fmt_hm(hm, &t);
+        tui_msgboxf(tui_str(STR_REC_LOCK_TITLE), TUI_MB_OK,
+                    tui_str(STR_REC_LOCKED), name, info->lock.user,
+                    info->lock.host, day, hm);
+    }
+    if (info->no_journal)
+        tui_msgboxf(tui_str(STR_REC_OPEN), TUI_MB_OK,
+                    tui_str(STR_REC_NO_JOURNAL), name);
+    if (info->recovered)
+        tui_msgboxf(tui_str(STR_REC_RECOVER_TITLE), TUI_MB_OK,
+                    tui_str(STR_REC_RECOVERED), name,
+                    (unsigned long)info->recovered_ops);
+    if (info->journal_dropped)
+        tui_msgboxf(tui_str(STR_REC_RECOVER_TITLE), TUI_MB_OK,
+                    tui_str(STR_REC_DROPPED), name);
+}
+
+RecBook *rec_book_find(const char *path)
+{
+    char abs[GUS_PATH_MAX];
+    RecBook *b;
+    const char *p;
+
+    if (os_path_abs(abs, sizeof abs, path) != GE_OK)
+        return NULL;
+    for (b = books; b != NULL; b = b->next) {
+        p = doc_path(b->doc);
+        if ((os_names_83() ? gus_stricmp(p, abs) : strcmp(p, abs)) == 0)
+            return b;
+    }
+    return NULL;
+}
+
+int rec_book_open(RecBook **out, const DocType *type, const char *path,
+                  int create)
+{
+    char abs[GUS_PATH_MAX];
+    DocOpenInfo info;
+    RecBook *b = rec_book_find(path);
+    int rc;
+
+    *out = b;
+    if (b != NULL) {
+        b->uses++;
+        return GE_OK;
+    }
+    rc = os_path_abs(abs, sizeof abs, path);
+    b = (RecBook *)mem_pcalloc(sizeof *b);
+    if (b == NULL)
+        rc = GE_NOMEM;
+    if (rc == GE_OK)
+        rc = rec_open(&b->doc, type, abs, create ? DOC_CREATE : 0, &info);
+    if (rc != GE_OK) {
+        mem_pfree(b);
+        return fail(STR_REC_CANNOT_OPEN, path, rc);
+    }
+    b->set = rec_of(b->doc);
+    b->uses = 1;
+    b->next = books;
+    books = b;
+    *out = b;
+    tell(path, &info);
+    return GE_OK;
+}
+
+/* Whether the user has said that the changes can go. */
+static int dropped(const RecBook *b)
+{
+    return b->drop && b->drop_rev == doc_revision(b->doc);
+}
+
+void rec_book_release(RecBook *b)
+{
+    RecBook **p;
+
+    if (b == NULL || --b->uses > 0)
+        return;
+    for (p = &books; *p != NULL && *p != b; p = &(*p)->next)
+        ;
+    if (*p != NULL)
+        *p = b->next;
+    if (dropped(b))
+        doc_discard(b->doc);
+    else
+        doc_close(b->doc);
+    mem_pfree(b);
+}
+
+int rec_default_path(char *buf, u16 size, const char *name)
+{
+    char dir[GUS_PATH_MAX];
+    int rc = os_dir_data(dir, sizeof dir);
+
+    return rc == GE_OK ? os_path_join(buf, size, dir, name) : rc;
+}
+
+/* ================= saving ================= */
+
+static int saved(RecBook *b, const char *path, int rc)
+{
+    (void)b;
+    if (rc != GE_OK)
+        return fail(STR_REC_CANNOT_SAVE, path, rc);
+    tui_status_msgf(tui_str(STR_REC_SAVED), os_path_base(path));
+    return GE_OK;
+}
+
+int rec_book_save(RecBook *b)
+{
+    return saved(b, doc_path(b->doc), doc_save(b->doc));
+}
+
+int rec_book_save_as(RecBook *b)
+{
+    char path[GUS_PATH_MAX];
+    int rc;
+
+    gus_strlcpy(path, doc_path(b->doc), sizeof path);
+    if (tui_file_dialog(tui_str(STR_REC_SAVEAS), path, sizeof path,
+                        doc_type(b->doc)->ext, TUI_FD_SAVE) != IDOK)
+        return GE_CANCEL;
+    rc = doc_save_as(b->doc, path);
+    if (rc == GE_OK)
+        app_recent_add(path);
+    return saved(b, path, rc);
+}
+
+/* Asks about changes. 0: stay. */
+static int ask(RecBook *b)
+{
+    int id;
+
+    if (!doc_modified(b->doc) || doc_read_only(b->doc) || dropped(b))
+        return 1;
+    id = tui_msgboxf(tui_str(STR_REC_CLOSE), TUI_MB_YESNOCANCEL,
+                     tui_str(STR_REC_ASK_SAVE),
+                     os_path_base(doc_path(b->doc)));
+    if (id == IDYES)
+        return rec_book_save(b) == GE_OK;
+    if (id != IDNO)
+        return 0;
+    b->drop = 1;
+    b->drop_rev = doc_revision(b->doc);
+    return 1;
+}
+
+int rec_book_ask(RecBook *b)
+{
+    return b->uses > 1 || ask(b);
+}
+
+/* ================= changes ================= */
+
+int rec_book_did(RecBook *b, int status)
+{
+    (void)b;
+    if (status == GE_PERM) {
+        tui_status_msg(tui_str(STR_REC_READONLY));
+        scr_bell();
+    } else if (status != GE_OK) {
+        fail(STR_REC_CANNOT_DO, "", status);
+    }
+    return status;
+}
+
+void rec_book_undo(RecBook *b, int redo)
+{
+    int rc = redo ? doc_redo(b->doc) : doc_undo(b->doc);
+
+    if (rc == GE_NOTFOUND)
+        tui_status_msg(tui_str(redo ? STR_REC_NO_REDO : STR_REC_NO_UNDO));
+    else
+        rec_book_did(b, rc);
+}
+
+/* ================= for the session ================= */
+
+static int idle(void *ctx)
+{
+    static u32 last;
+    u32 now;
+    RecBook *b;
+
+    (void)ctx;
+    if (books == NULL)
+        return 0;
+    now = os_ticks();
+    if (now - last < TICK_MS)
+        return 0;
+    last = now;
+    for (b = books; b != NULL; b = b->next)
+        doc_tick(b->doc, now);
+    return 0;
+}
+
+static int command(void *ctx, u16 cmd, const TuiArg *arg)
+{
+    RecBook *b;
+
+    (void)ctx;
+    (void)arg;
+    if (cmd != CMD_APP_QUIT)
+        return GE_UNSUPPORTED;
+    for (b = books; b != NULL; b = b->next)
+        if (!ask(b))
+            return GE_OK;               /* taken: nobody else leaves */
+    return GE_UNSUPPORTED;
+}
+
+int rec_books_init(void)
+{
+    int rc = tui_cmd_handler(command, NULL, NULL);
+
+    return rc != GE_OK ? rc : tui_idle_add(idle, NULL);
+}

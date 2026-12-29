@@ -4,7 +4,7 @@
  *   pr_page.c     page setup                 pr_out.c    numbers, strings
  *   pr_para.c     pulls paragraphs, breaks lines, builds line records
  *   pr_job.c      fills pages with the records, runs the job
- *   pr_ps.c pr_pdf.c pr_text.c pr_cells.c    drivers
+ *   pr_ps.c pr_pdf.c pr_pcl.c pr_text.c pr_cells.c    drivers
  */
 #ifndef PR_INT_H
 #define PR_INT_H

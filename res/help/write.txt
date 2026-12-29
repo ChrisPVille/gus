@@ -8,6 +8,8 @@ Write is the word processor. Type, and press Enter only at the end of a paragrap
   [[write.spelling|Spelling]]
   [[write.page|Page setup]]
   [[write.preview|Preview]]
+  [[write.comments|Comments]]
+  [[write.versions|Versions]]
   [[write.print|Printing]]
   [[write.export|Export]]
   [[write.files|Files, import, safety]]
@@ -44,6 +46,7 @@ New Window in the Window menu shows the same document once more, for instance to
   Shift+Alt+Left      Esc ;         one level higher
   Alt+8               Esc 8         choose a [[write.styles|style]]
   Ctrl+E, Ctrl+R      the same      centre, align right
+  Alt+M, Alt+]        Esc M, Esc ]  [[write.comments|comment]], next comment
   Alt+Enter           Esc Enter     start a page here
   Home, End           Esc ( )       ends of the line
   PgUp, PgDn          Esc Up, Down  one screen
@@ -97,6 +100,34 @@ Spelling (F7, Esc 7 on a VT100) goes through these words from the cursor on:
 
 Your dictionary is the file personal.dic in your settings directory, one word on each line. Code, fields, and words with digits are not checked.
 
+@topic write.comments Comments
+A comment is a note on a piece of the text: a question, a remark for a co-author. It is not printed. Select the text and choose Add under Comments in the Tools menu (Alt+M, Esc M on a VT100); without a selection the comment is for the word at the cursor.
+
+Text with a comment is marked. When the cursor rests in it the status line shows who wrote what; (+2) means that there are two more, answers for instance. The mark follows the text wherever it goes. If all of the text is deleted the comment stays at that place.
+
+List shows all comments in the order of the text, answers below what they answer:
+
+  Go To      moves to the text of the comment
+  Reply      adds an answer
+  Change     lets you write it anew
+  Resolve    marks it as done: its text is no longer marked; once
+             more takes this back
+  Delete     removes it with its answers
+
+Next and Previous (Alt+], Esc ]) go from comment to comment. Undo works for comments too.
+
+@topic write.versions Versions
+Each time you save changes, the document as it is then stays available as a version. Versions in the File menu lists them, the newest first, with who saved it and how many changes were made. Save New saves the document and gives the version a comment, so that you find it again.
+
+  View       shows the version in a window of its own. It can only be
+             read, but Save As makes a document of it
+  Compare    shows the version with all changes since: what is new is
+             underlined, what is gone is struck through. Alt+] (Esc ])
+             goes to the next change
+  Restore    makes the document what it was. One Undo takes it back
+
+Versions are kept in the hidden file beside the document, which is not needed to open it. When that file grows beyond the size you give under Keep on disk, the oldest versions are removed as you close the document. 0 keeps none. If another program changes the document, or it is copied without the hidden file, its history begins anew.
+
 @topic write.page Page Setup
 Sets the paper and its direction and the margins. A length is a number with mm, in or pt; without one it is in millimetres.
 
@@ -124,7 +155,7 @@ Shows page by page how the document will be printed: which lines are on which pa
 @topic write.print Printing
 Printer is the name of a print queue, or on DOS of a device such as LPT1. If it is empty the usual printer is used. Choose the default in the [[settings|settings]].
 
-PostScript is for laser printers and sets the text in its real fonts. Plain text is for line printers and works with every printer.
+PostScript is for laser printers and sets the text in its real fonts. PCL is for printers of the LaserJet family (LaserJet 4 and later) and uses the fonts in the printer. Plain text is for line printers and works with every printer.
 
 Printing goes on in the background while you write; it prints the document as it was when you started. The status line shows the page. Cancel Printing in the Tools menu stops it.
 
@@ -133,6 +164,7 @@ Writes the document to a file for others; your document stays as it is.
 
   PDF                 for reading and printing anywhere
   PostScript          for printers
+  PCL                 for LaserJet printers
   Line printer        pages of plain characters
   Markdown            text with simple marks
   Plain text          only the text; lines are broken at the width
@@ -160,11 +192,12 @@ The command gus write converts and prints documents from the command line or a s
   gus write --import md --export ps < notes.md > notes.ps
   gus write --print report.gw --printer office
 
-Formats to read are gw, txt and md; to write also ps, pdf and text, pages for a line printer. Without a file name it reads standard input, and without -o it writes to standard output. These options change the result:
+Formats to read are gw, txt and md; to write also ps, pdf, pcl and text, pages for a line printer. Without a file name it reads standard input, and without -o it writes to standard output. These options change the result:
 
   --style SHEET    another style sheet
   --reflow         txt: an empty line ends a paragraph, not every line
   --width N        txt: break lines at N characters
   --date TEXT      print this as the date, not today's
+  --copies N       ps and pcl: the printer makes N copies
 
 gus write --help lists all of them. The exit status is 0, or 1 after a message.

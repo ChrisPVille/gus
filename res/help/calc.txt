@@ -1,0 +1,108 @@
+@topic calc Calc
+Calc is the spreadsheet. Go to a cell with the arrow keys and type: a number, a text, a date, or a formula that begins with an equals sign, such as =B2*1.19 or =SUM(B2:B20). Enter puts it into the cell and goes down, Tab goes right, Esc takes it back.
+
+  [[calc.keys|Keys]]
+  [[calc.formulas|Formulas]]
+  [[calc.format|Formats and widths]]
+  [[calc.sort|Sorting]]
+  [[calc.names|Names]]
+  [[calc.find|Find and replace]]
+  [[calc.print|Printing]]
+  [[calc.export|Export and import]]
+  [[calc.batch|Use without a screen]]
+
+THE WINDOW
+
+The first line shows the cell and what was typed into it; in the sheet you see the result. At the right of the status line are the sheet, Calc while formulas are being calculated, what your keys do (READY moves, ENTER and EDIT type, POINT chooses a cell for a formula), and a star if there are changes you have not saved. You need not wait for the calculation.
+
+SHEETS
+
+A workbook has up to 64 sheets of 8,192 rows and 256 columns. The Sheet menu adds, renames, moves and deletes them. Freeze Titles keeps the rows above the cursor and the columns left of it in view.
+
+SAFETY
+
+What you change is kept in a hidden file beside the workbook until you save, and comes back if the machine stops. Undo goes back to when the workbook was opened.
+
+@topic calc.keys Keys of Calc
+  PC                  VT100
+  F2                  Esc 2         edit the cell
+  F4                  Esc 4         A1, $A$1, A$1, $A1 while typing
+  F5                  Esc :         go to a cell or name
+  F9                  Esc 9         calculate all again
+  Ctrl+arrows         Esc arrow     to the end of a block; pages
+  Ctrl+Home, End      Esc <, Esc >  first and last cell
+  Ctrl+PgDn, PgUp     Esc N, Esc P  next and previous sheet
+  Shift+arrows        PF3, move     select
+  Alt+R, Alt+C        Esc R, Esc C  whole rows, whole columns
+  Del                 Backspace     clear
+  Ctrl+X, C, V        the same      cut, copy, paste
+  Alt+V               Esc V         paste values only
+  Ctrl+D, Ctrl+R      the same      fill down, fill right
+  Alt+I, Alt+K        Esc I, Esc K  insert, delete rows or columns
+  Alt+A               Esc A         sum of the numbers above
+  Alt+1               Esc 1         number format
+  Ctrl+B              Ctrl+B        bold
+  Ctrl+F              Ctrl+F        find
+  F3, Shift+F3        Esc +, Esc ?  find next, previous
+  Ctrl+Z, Ctrl+Y      the same      undo, redo
+
+@topic calc.formulas Formulas
+A formula begins with =. It calculates with + - * / ^ (power) and % (hundredths), joins texts with & and compares with = <> < > <= >=.
+
+While you type a formula, the arrow keys behind an operator or a parenthesis choose a cell; hold Shift for a range. Its name appears in the formula.
+
+REFERENCES
+
+B2 is a cell, B2:D9 a range, Costs!B2 a cell of the sheet Costs. When a formula is copied, B2 keeps its distance: it becomes B3 one row lower. $B$2 always stays B2; F4 (Esc 4) puts the $ in.
+
+FUNCTIONS
+
+  SUM AVERAGE MIN MAX COUNT     of numbers, ranges
+  IF(test, then, else)  AND OR NOT
+  ROUND(number, digits)  INT ABS SQRT
+  VLOOKUP HLOOKUP INDEX MATCH   find in a table
+  TODAY() NOW() DATE YEAR MONTH DAY
+  LEFT RIGHT MID LEN UPPER TRIM TEXT
+
+There are many more; an unknown name gives #NAME?.
+
+ERRORS
+
+  #DIV/0!  division by zero      #VALUE!  a text in place of a number
+  #REF!    the cell was deleted  #NAME?   unknown name
+  #NUM!    too large             #N/A     not found
+  #CIRC!   the formula depends on itself
+
+@topic calc.format Formats and Widths
+Number Format in the Format menu says how numbers are shown; the value stays as it is. Choose one or type a code: 0 is a digit that is always there, # one only if needed, a comma groups thousands. #,##0.00 shows 1,234.50. yyyy-mm-dd shows a date. Behind a semicolon is the format of negative numbers.
+
+A number that does not fit into its column is shown as ###. Column Width sets the width, Best Width makes the column as wide as it needs. Select whole columns to give all their cells a format.
+
+@topic calc.sort Sorting
+Go into the table, or select its rows, and choose Sort in the Data menu. Give the letter of the column to sort by, and of others for rows that are alike in it. Numbers come before texts, empty cells last. If the first row has titles it stays where it is.
+
+Up to 4,000 rows can be sorted. Formulas move with their row.
+
+@topic calc.names Names
+A name stands for a range: with Prices for Sheet1!B2:B40 a formula can say =SUM(Prices). Select the range, choose Names in the Data menu, type the name and press Define. Go To takes names, too.
+
+@topic calc.find Find and Replace
+Find looks from the cursor on, row by row, in what is typed in the cells and in what they show. Find Next goes on, and begins again at the end of the sheet. Replace changes numbers, texts and formulas; if cells are selected, only those.
+
+@topic calc.print Printing
+A sheet that is too wide is printed in strips, one after the other. Page Setup chooses the paper, the range to print, title rows that are repeated on each page, grid lines, and a header and footer: up to three parts with bars between them, left|centre|right.
+
+Print Area in the File menu sets the range to what is selected.
+
+@topic calc.export Export and Import
+Workbooks are kept in .gc files. Export writes this sheet as CSV or TSV for other programs, with the values as they show, or its pages as PDF, PostScript, PCL or plain text.
+
+Import, or just opening it, makes a new workbook from a CSV or TSV file. The separator (comma, semicolon or tab) is found out. A field in quotation marks is never a formula, and stays a text if it is a number that begins with a zero, such as "007".
+
+@topic calc.batch Calc without a Screen
+  gus calc --export csv -o out.csv book.gc
+  gus calc --export pdf -o out.pdf --sheet Costs book.gc
+  gus calc --import csv --export gc -o book.gc data.csv
+  gus calc --print book.gc
+
+Without -o the output goes to standard output, without a file the input comes from standard input. gus calc --help lists the options.

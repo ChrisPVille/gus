@@ -88,4 +88,21 @@ Tracked here until they are fixed or become a risk-register entry.
   the rest to mk/ovl.mk. Recalculating 1,000 IF+ROUND formulas takes 5.3 s
   (budget 3 s). Compiling a formula costs 61-140 K cycles: Calc must not
   re-parse on load (store byte code or compile in idle). Cache fm_format
-  results. FPU driver for fm_arith_set not written.
+  results.
+- FPU card: measured and tested in the emulator only. On the hardware run
+  t_fpu and b_form (its table of card functions against integer code: the
+  emulator takes them from the PC's C library). The budget of 1 s for 1,000
+  cells with the card is missed (2.0 s for =A1*B1): arithmetic is 6% of what
+  is left, the evaluator and the dependency walk the rest. A sysctl such as
+  machdep.fpu in the port would spare os_fpu_probe its SIGBUS handler. No
+  driver for an 8087.
+- Calc on the CMMC-68, over budget (tests/bench/b_calc.c, 20x100 cells with
+  1,000 formulas): open 16.8 M cycles (budget 8 M; reading the file 8.6 M,
+  painting the first screen about 5 M), save 48 M (L3: 40 M), calculate all
+  47 M (24 M), an entry with 10 dependents and a total 1.8 M until all are
+  shown (0.8 M; the key itself 0.17 M), scroll a row 0.48 M (0.2 M), a page
+  5.0 M (2.4 M), sort 500 rows of 6 cells 71 M (40 M). Painting costs about
+  40 K cycles a cell; idle slices take up to 0.6 M.
+- GUS.EXE needs the measures of dosfit.md now: static buffers of gusdoc
+  (25 KB) and resources from a file (gusres is 49 KB, 10 KB of it Calc's).
+- Calc has no charts (CA-13), and names stand for ranges only.

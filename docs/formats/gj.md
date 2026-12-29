@@ -118,7 +118,7 @@ at a fixed offset behind it.
 | 1 | AUTHOR | index, name length, name: defines an author index. `rev` unchanged |
 | 2 | SNAPSHOT | file size (4 bytes), checksum (8 bytes): the document file as saved now represents `rev` |
 | 3 | OP | one full operation of the document type |
-| 4 | NAME | label length, label: names the current revision (history, Phase 2) |
+| 4 | NAME | label length, label: the comment of the version that the next entry, a SNAPSHOT, makes |
 | 5 | RECOVER | file size (4 bytes), checksum (8 bytes): the recovery snapshot holds `rev` |
 | 6 | WORD | number, name length, name: the OP entries that follow use this number for this name |
 
@@ -189,8 +189,46 @@ bit 3 NOUNDO.
   was changed by another program: the journal is copied to the `.gjo` file,
   replacing an older one, and started anew (`journal_dropped`).
 - A clean `doc_close` of an unmodified document leaves a journal with entries
-  in place: it is the document's history. `doc_discard` appends nothing and
+  in place: it is the document's history (below). `doc_discard` appends nothing and
   truncates the journal back to the last SNAPSHOT.
+
+### Versions
+
+Every SNAPSHOT is a version of the document. `doc_hist_open` lists them: the
+revision, time and author of the entry, the OP entries since the version
+before, and the label of a NAME entry directly in front. A SNAPSHOT with no OP
+since the last one is the same version, unless both have labels.
+`doc_save_version` saves if there is something to save and then appends NAME
+and one more SNAPSHOT, so that the journal ends with a SNAPSHOT of the file as
+it does after any save.
+
+`doc_hist_load` goes back from the present: it loads the document's file,
+which must be the one the last SNAPSHOT describes, and applies the inverses of
+the operations between it and the version, last first. Names (WORD) hold from a
+WORD for number 0 to the next one: before the operations of such an epoch are
+undone, all of its names are given their numbers.
+
+Listing does not check the CRC of OP entries. If any other entry is damaged,
+or a length, reading goes on at the next SNAPSHOT that is found by its form
+and CRC: the versions before are lost, those after it are not. A damaged OP
+shows when a version is read that needs it. Damage never touches the document.
+
+**Limit.** When an unmodified document is closed and its journal has more than
+the limit (64 KB, or what `doc_history_limit` says), it is
+written anew as `.gjt`, forced to disk and renamed over the old one:
+
+1. Operations that follow each other and were made by one author are joined
+   where the document type can do that (`doc_type_join`): text typed or deleted
+   character by character, and characters typed and deleted again. RECOVER
+   entries are left out, and all before a damaged place.
+2. If it still has more than three quarters of the limit, the oldest versions
+   go, with or without a label, up to the first SNAPSHOT (and its NAME) from
+   which on it has less; at least the last one stays. AUTHOR entries are kept.
+
+A limit of 0 removes the journal. There is no thinning by age.
+
+If the file was changed by another program, its journal is set aside
+(above) and the history starts anew.
 
 ### Undo
 

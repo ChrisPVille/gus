@@ -524,17 +524,20 @@ u16 fm_format(const FmVal *v, const char *code, u16 width, char *buf,
     const char *s;
     u16 len, n;
     u8 al = FM_ALIGN_RIGHT;
-    int bad = 0, a;
+    int bad = 0, a, general;
     FmNum t;
 
     o.p = buf;
     o.n = 0;
     o.size = (u16)(size - 1);
-    if (!code || !*code)
+    general = !code || !*code;
+    if (general)
         code = "General";
+    else
+        general = is_general(code) && code[7] == '\0';
     switch (v->type) {
     case FMV_INT:
-        if (is_general(code) && code[7] == '\0') {  /* most cells */
+        if (general) {              /* most cells */
             char b[12];
 
             n = (u16)gus_itoa(v->u.i, b);
@@ -546,7 +549,7 @@ u16 fm_format(const FmVal *v, const char *code, u16 width, char *buf,
         /* fall through */
     case FMV_NUM:
         fm_val_num(v, &t);
-        if (is_general(code) && code[7] == '\0' && size >= FM_NUMTEXT) {
+        if (general && size >= FM_NUMTEXT) {
             o.n = fm_general(&t, width, buf);
             bad = o.n == 0;
             break;

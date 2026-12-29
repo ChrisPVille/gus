@@ -1,0 +1,293 @@
+/* ntnote.c -- the note shown beside the list.
+ *
+ * While the user goes through the list, notes are opened to be read only:
+ * that takes no lock and writes nothing. When he goes into the text the note
+ * is opened again to be changed. A note that was changed is saved when it is
+ * left; what a crash leaves in its journal comes back when it is shown. */
+#include "nt_int.h"
+#include "gusres.h"
+#include <string.h>
+
+#define TICK_MS 240             /* between looks at the journal */
+#define PAUSE_MS 400            /* without typing, before the status line
+                                 * follows */
+
+/* ================= status line ================= */
+
+static void changed(void *ctx, EdView *v, int what)
+{
+    Notes *n = (Notes *)ctx;
+
+    (void)v;
+    n->due = 1;
+    if (what & ED_CH_TEXT)
+        n->typed = n->pause = 1;
+    else if (!n->typed)
+        n->pause = 0;           /* a movement shows at once */
+}
+
+static void show_status(Notes *n)
+{
+    char buf[50];
+    const char *style;
+    EdInfo in;
+
+    if (n->focus != NT_EDIT || n->doc == NULL) {
+        tui_status_info("");
+        return;
+    }
+    ed_info(n->v, &in);
+    style = tx_style_name(n->tx, in.pattr & TXP_STYLE);
+    gus_fmt(buf, sizeof buf, tui_str(STR_NT_INFO), (unsigned long)in.para + 1,
+            (unsigned)in.line + 1, (unsigned)in.col + 1,
+            style != NULL ? style : "?",
+            tui_str(in.read_only ? STR_WR_RO : in.overtype ? STR_WR_OVR
+                                                           : STR_WR_INS),
+            doc_modified(n->doc) ? '*' : ' ');
+    tui_status_info(buf);
+}
+
+/* ================= opening ================= */
+
+/* 1 if a session may have ended with changes that are only in the journal:
+ * it is newer than the note and nobody has it open. On DOS the lock of that
+ * session is still there. */
+static int may_recover(const char *path)
+{
+    char journal[GUS_PATH_MAX];
+    DocLockInfo lock;
+    OsStat a, b;
+    int rc;
+
+    if (os_path_sidecar(journal, sizeof journal, path, 'j') != GE_OK ||
+        os_stat(journal, &b) != GE_OK || os_stat(path, &a) != GE_OK ||
+        b.mtime <= a.mtime + 1)
+        return 0;
+    rc = doc_lock_query(path, &lock);
+    return rc == GE_NOTFOUND || (rc == GE_OK && lock.stale);
+}
+
+/* Closes the note without a question. */
+static void close_note(Notes *n)
+{
+    if (n->doc == NULL)
+        return;
+    nt_out_close(n);
+    ed_free(n->v);
+    doc_close(n->doc);
+    gss_free(n->own);
+    n->v = NULL;
+    n->doc = NULL;
+    n->tx = NULL;
+    n->own = NULL;
+    n->id = NT_NONE;
+    n->back[0] = 0;
+    n->write = n->typed = n->pause = 0;
+}
+
+/* What the user should know about how the note was opened. */
+static void tell(Notes *n, const DocOpenInfo *info)
+{
+    char title[NT_TITLE];
+
+    nt_str(&n->book, n->id, NT_S_TITLE, title, sizeof title);
+    tui_update();
+    if (info->locked_by_other && info->lock.mine)
+        tui_msgboxf(tui_str(STR_NT_TITLE), TUI_MB_OK, tui_str(STR_NT_MINE),
+                    title);
+    else if (info->locked_by_other)
+        tui_msgboxf(tui_str(STR_NT_TITLE), TUI_MB_OK, tui_str(STR_NT_LOCKED),
+                    title, info->lock.user, info->lock.host);
+    else if (info->read_only)
+        tui_status_msg(tui_str(STR_NT_READONLY));
+    if (info->recovered)
+        tui_msgboxf(tui_str(STR_WR_RECOVER_TITLE), TUI_MB_OK,
+                    tui_str(STR_NT_RECOVERED), title,
+                    (unsigned long)info->recovered_ops);
+    if (info->journal_dropped)
+        tui_msgboxf(tui_str(STR_WR_RECOVER_TITLE), TUI_MB_OK,
+                    tui_str(STR_WR_DROPPED), title);
+}
+
+static int make_view(Notes *n)
+{
+    EdHooks hooks;
+    int x, y, w, h, rc;
+
+    n->tx = (TxDoc *)doc_model(n->doc);
+    if (tx_prop_get(n->tx, "style") != NULL) {
+        rc = gss_new(&n->own);
+        /* A missing or damaged sheet leaves the defaults. */
+        if (rc != GE_OK ||
+            gss_load_for(n->own, n->tx, doc_path(n->doc)) == GE_NOMEM)
+            return GE_NOMEM;
+    }
+    rc = ed_new(&n->v, n->doc, n->own != NULL ? n->own : n->sheet);
+    if (rc != GE_OK)
+        return rc;
+    memset(&hooks, 0, sizeof hooks);
+    hooks.ctx = n;
+    hooks.changed = changed;
+    ed_set_hooks(n->v, &hooks);
+    nt_text_rect(n, &x, &y, &w, &h);
+    return ed_place(n->v, n->win, x, y, w, h);
+}
+
+int nt_show(Notes *n, int write)
+{
+    static DocOpenInfo info;
+    char path[GUS_PATH_MAX];
+    u32 pos = 0;
+    MemH line = 0;
+    int rc, again = n->doc != NULL && n->id == n->sel;
+
+    n->behind = 0;
+    if (again && (n->write || !write))
+        return 1;
+    if (again) {
+        pos = ed_pos(n->v);
+        line = n->line;         /* what is collapsed stays so */
+        n->line = 0;
+    } else if (!nt_leave(n))
+        return 0;
+    close_note(n);
+    n->line = line;
+    nt_damage_note(n);
+    if (n->sel == NT_NONE)
+        return 0;
+    rc = nt_path(&n->book, n->sel, path, sizeof path);
+    if (rc == GE_OK) {
+        if (!write)
+            write = may_recover(path);
+        rc = nt_doc_open(&n->doc, path, write ? 0 : DOC_READONLY, &info);
+    }
+    if (rc != GE_OK) {
+        n->doc = NULL;
+        n->bad = n->sel;
+        tui_status_msgf(tui_str(STR_NT_CANNOT_SHOW), nt_reason(rc));
+        if (rc == GE_NOTFOUND)
+            nt_book_refresh(&n->book, 1);
+        return 0;
+    }
+    n->id = n->sel;
+    n->write = (u8)!info.read_only;
+    rc = make_view(n);
+    if (rc != GE_OK) {
+        close_note(n);
+        n->bad = n->sel;
+        tui_status_msgf(tui_str(STR_NT_CANNOT_SHOW), nt_reason(rc));
+        return 0;
+    }
+    if (pos > 0)
+        ed_goto(n->v, GUS_MIN(pos, tx_len(n->tx->text) - 1));
+    n->due = 1;
+    n->back_due = (u8)!again;
+    n->tick_at = os_ticks();
+    if (n->outline && nt_out_open(n) != GE_OK) {
+        n->outline = 0;
+        if (n->focus == NT_OUTLINE)
+            nt_focus(n, NT_LIST);
+    }
+    if (write)
+        tell(n, &info);
+    return 1;
+}
+
+int nt_need_write(Notes *n)
+{
+    if (n->sel == NT_NONE) {
+        tui_status_msg(tui_str(STR_NT_NO_NOTE));
+        return 0;
+    }
+    if (!nt_show(n, 1))
+        return 0;
+    if (!n->write)
+        tui_status_msg(tui_str(STR_NT_READONLY));
+    return n->write;
+}
+
+/* ================= saving and leaving ================= */
+
+int nt_save(Notes *n)
+{
+    char title[NT_TITLE], name[OS_NAME_MAX];
+    int rc, known;
+    u16 id;
+
+    if (n->doc == NULL || !n->write || !doc_modified(n->doc))
+        return GE_OK;
+    known = nt_book_known(&n->book);
+    rc = doc_save(n->doc);
+    if (rc != GE_OK) {
+        nt_str(&n->book, n->id, NT_S_TITLE, title, sizeof title);
+        nt_error(STR_WR_CANNOT_SAVE, title, rc);
+        return rc;
+    }
+    gus_strlcpy(name, os_path_base(doc_path(n->doc)), sizeof name);
+    id = nt_reread(&n->book, name);
+    if (known)
+        nt_book_know(&n->book);
+    if (id != NT_NONE)
+        n->id = id;
+    n->due = n->back_due = 1;
+    nt_list_changed(n);
+    return GE_OK;
+}
+
+int nt_leave(Notes *n)
+{
+    char title[NT_TITLE];
+
+    if (n->doc == NULL)
+        return 1;
+    if (nt_save(n) != GE_OK) {
+        nt_str(&n->book, n->id, NT_S_TITLE, title, sizeof title);
+        /* Closed as it is, its journal keeps the changes. */
+        if (tui_msgboxf(tui_str(STR_NT_TITLE), TUI_MB_YESNO,
+                        tui_str(STR_NT_LEAVE), title) != IDYES) {
+            nt_go(n, nt_row_of(&n->book, n->id));
+            n->behind = 0;
+            return 0;
+        }
+    }
+    close_note(n);
+    return 1;
+}
+
+/* ================= idle work ================= */
+
+int nt_note_idle(Notes *n)
+{
+    u32 now;
+
+    if (n->doc == NULL)
+        return 0;
+    (void)ed_idle(n->v);
+    now = os_ticks();
+    if (n->write && now - n->tick_at >= TICK_MS) {
+        n->tick_at = now;
+        doc_tick(n->doc, now);
+    }
+    if (n->typed) {
+        n->typed = 0;
+        n->type_at = now;
+        return 0;
+    }
+    if (n->pause) {
+        /* The next tick of the clock comes back to this. */
+        if (now - n->type_at < PAUSE_MS)
+            return 0;
+        n->pause = 0;
+    }
+    if (n->back_due && !nt_book_loading(&n->book)) {
+        n->back_due = 0;
+        nt_find_back(n);
+        nt_damage_foot(n);
+        return 1;
+    }
+    if (n->due && tui_win_active() == n->win) {
+        n->due = 0;
+        show_status(n);
+    }
+    return 0;
+}

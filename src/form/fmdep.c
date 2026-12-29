@@ -42,14 +42,15 @@ struct FmDeps {
     u16 free, nfree;        /* unused entries, by next */
     u16 blocks, runs, refs;
     u16 at_level[8];        /* entries in one column, then in several */
+    Rec *hand;                  /* REFS_MAX, to work in */
     Rec *block[BLOCKS];
 };
 
 /* Entry number i, 1.. */
 #define REC(d, i) (&(d)->block[(i) >> 7][(i) & (PER_BLOCK - 1)])
 
-/* The references of the formula in hand. */
-static Rec hand[REFS_MAX];
+/* The references of the formula in hand (d->hand). */
+#define hand (d->hand)
 static u16 in_hand;
 
 /* ---- memory ---- */
@@ -106,7 +107,10 @@ FmDeps *fm_deps_new(const FmHost *h)
         return NULL;
     d->host = h;
     d->heads = mem_pcalloc(HEADS * sizeof(u16));
-    if (!d->heads) {
+    hand = mem_palloc((u16)(REFS_MAX * sizeof(Rec)));
+    if (!d->heads || !hand) {
+        mem_pfree(hand);
+        mem_pfree(d->heads);
         mem_pfree(d);
         return NULL;
     }
@@ -127,13 +131,14 @@ void fm_deps_free(FmDeps *d)
     if (!d)
         return;
     fm_deps_reset(d);
+    mem_pfree(hand);
     mem_pfree(d->heads);
     mem_pfree(d);
 }
 
 u32 fm_deps_bytes(const FmDeps *d)
 {
-    return sizeof(FmDeps) + HEADS * sizeof(u16) +
+    return sizeof(FmDeps) + REFS_MAX * sizeof(Rec) + HEADS * sizeof(u16) +
         (u32)d->blocks * (PER_BLOCK * sizeof(Rec));
 }
 

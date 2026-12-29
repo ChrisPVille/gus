@@ -1,7 +1,7 @@
 /* b_print.c -- time to lay out and print one page of body text: 45 lines of
  * Times 11/13, justified, 453 points wide. The output goes to memory.
  *
- * Usage: b_print [pages [layout|ps|pdf|text]]      (default 5 pages, all)
+ * Usage: b_print [pages [layout|ps|pdf|pcl|text]]      (default 5 pages, all)
  * Prints microseconds and cycles (8 MHz) per page: layout alone (the page
  * map), PostScript, PDF and line printer.
  */
@@ -136,6 +136,7 @@ int main(int argc, char **argv)
     measure("layout", NULL, (u16)want);
     measure("ps", &pr_drv_ps, (u16)want);
     measure("pdf", &pr_drv_pdf, (u16)want);
+    measure("pcl", &pr_drv_pcl, (u16)want);
     measure("text", &pr_drv_text, (u16)want);
     mem_shutdown();
     return 0;

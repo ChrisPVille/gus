@@ -4,6 +4,7 @@
 #   make test        unit tests on the host (ASan + UBSan)
 #   make cmmc        static NetBSD/cmmc68 build (m68010)
 #   make test-cmmc   unit tests inside NetBSD on the CMMC-68 emulator
+#   make test-cmmc-nofpu  those that calculate, on one without the FPU card
 #   make dos         16-bit DOS build (Open Watcom, large model, 8086)
 #   make test-dos    unit tests under the DOS emulator
 #   make check       all of the above
@@ -27,6 +28,9 @@ NBIMAGE ?= $(abspath ../cmmc-68-netbsd/obj/image/cmmc68-mram.bin)
 SIM ?= $(abspath ../cmmc-68/emu/cmmc-68/build/sim)
 WATCOM ?= $(TOP)/.tools/ow
 EMU2 ?= $(TOP)/.tools/emu2/emu2
+# The MC68881/68882 library of the NetBSD port: src/os/os_fpu_m68k.S uses its
+# register definitions and macros.
+FP882 ?= $(abspath ../cmmc-68-netbsd/src/sys/arch/cmmc68/fp882)
 export WATCOM
 export SIM NBIMAGE NBTOOLS
 
@@ -44,9 +48,9 @@ TESTSRC := $(wildcard tests/unit/t_*.c)
 TESTS := $(patsubst tests/unit/%.c,%,$(TESTSRC))
 HDRS := $(wildcard src/*/*.h) $(wildcard tests/unit/*.h) $(GENHDR)
 
-.PHONY: all host test cmmc test-cmmc dos test-dos check sizes clean
+.PHONY: all host test cmmc test-cmmc test-cmmc-nofpu dos test-dos check sizes clean
 all: host
-check: test test-dos test-cmmc
+check: test test-dos test-cmmc test-cmmc-nofpu
 
 # ------------------------------------------------------------------ host
 HCC ?= gcc
@@ -86,7 +90,9 @@ MOBJCOPY := $(NBTOOLS)/m68010--netbsdelf-objcopy
 MCFLAGS := --sysroot=$(NBDEST) -m68010 -Os -fno-pic -ffunction-sections \
 	-fdata-sections -Wall -Wextra -Wno-unused-parameter $(INCS) -DGUS_UNIX=1
 MLDFLAGS := -static -Wl,--gc-sections
-MOBJ := $(patsubst %.c,$(B)/cmmc/obj/%.o,$(SRC_UNIX) $(GENSRC))
+MOBJ := $(patsubst %.c,$(B)/cmmc/obj/%.o,$(SRC_UNIX) $(GENSRC)) \
+	$(B)/cmmc/obj/src/os/os_fpu_m68k.o
+FP882_H := $(FP882)/fp882asm.h $(FP882)/fp882reg.h
 
 # The linker puts .text.hot.* first: the functions in mk/cmmc.hot lie together.
 MHOT := $(B)/cmmc/hot.opt
@@ -97,6 +103,14 @@ $(MHOT): mk/cmmc.hot
 	        echo "--rename-section .text.$$f$$x=.text.hot.$$f$$x"; \
 	    done; done > $@
 
+$(FP882_H):
+	@echo "$@ is missing: set FP882 to the fp882 directory of" \
+	    "cmmc-68-netbsd (src/sys/arch/cmmc68/fp882)" >&2; exit 1
+$(B)/cmmc/obj/src/os/os_fpu_m68k.o: src/os/os_fpu_m68k.S $(FP882_H)
+	@mkdir -p $(dir $@)
+	$(MCC) -m68010 -I$(FP882) -c -o $@ $<
+$(B)/cmmc/obj/src/os/os_fpu_unix.o: MCFLAGS += -I$(FP882)
+$(B)/cmmc/obj/src/os/os_fpu_unix.o: $(FP882_H)
 $(B)/cmmc/obj/%_unix.o: %_unix.c $(HDRS) $(MHOT)
 	@mkdir -p $(dir $@)
 	$(MCC) -std=gnu99 $(MCFLAGS) -c -o $@ $<
@@ -122,6 +136,10 @@ CMMCBINS := $(if $(MAINSRC),$(B)/cmmc/gus)
 cmmc: $(B)/cmmc/libgus.a $(CMMCBINS)
 test-cmmc: $(addprefix $(B)/cmmc/tests/,$(TESTS)) $(CMMCBINS)
 	@tools/rig/cmmcrun.sh $(B)/cmmc $(TESTS)
+# The FPU card is an option: what calculates has to work without it, too.
+TESTS_FPU := $(filter t_fpu t_form% t_app,$(TESTS))
+test-cmmc-nofpu: $(addprefix $(B)/cmmc/tests/,$(TESTS_FPU))
+	@CMMC_FPU=none tools/rig/cmmcrun.sh $(B)/cmmc $(TESTS_FPU)
 
 # ------------------------------------------------------------------- dos
 WBIN := $(WATCOM)/binl64

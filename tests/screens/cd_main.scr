@@ -1,0 +1,67 @@
+gus-screen 1
+size 80 25
+cursor off
+text
+|  File  Edit  Contact  View  Tools  Window  Help                                |
+|==================================== a.grf ==================================v==|
+|All contacts                                                                   ^|
+|Last name        Company          Phone        | Last name    Babbage          :|
+|Babbage, Charles Difference Engi> 020 7946 0001| First name   Charles          :|
+|Hopper, Grace    Navy             555 0100     | Company      Difference       :|
+|Lovelace, Ada                     020 7946 0002|              Engines          :|
+|Naur Press       Naur Press       555 0199     | Job title    Director         :|
+|Turing, Alan     Bletchley Park   555 0123     | Phone        020 7946 0001    :|
+|                                               | E-mail       charles@example.o:|
+|                                               |              rg               :|
+|                                               | Street       1 Dorset Street  :|
+|                                               | City         London           :|
+|                                               | Postcode     W1U 4EG          :|
+|                                               | Country      England          :|
+|                                               | Birthday     1791-12-26       :|
+|                                               | Categories   maths,friends    :|
+|                                               | Notes        Owes me a        :|
+|                                               |              machine.         :|
+|                                               |              Ask again.       :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               v|
+| Enter Edit  Ins New  Del Delete  Ctrl+F Find  F4 Category        5 of 5  saved |
+attr
+|aabaaaaabaaaaabaaaaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
+|ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|fffffffffffffffffffffffffffffffffffffffffffffffgdhhhhhhhhhddddddddddddddddddddde|
+|iiiiiiiiiiiiiiiijjjjjjjjjjjjjjjjkjjjjjjjjjjjjjjgdhhhhhhhhhhdddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhhhddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhhhhhddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhhdddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhhdddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhdddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhhhhdddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhhhddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhhhhdddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhhhhhhdddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgdhhhhhddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
+|dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
+|abbbbbaaaaaaabbbaaaaaabbbaaaaaaaaabbbbbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=1f sg
+d mono=00 color=17
+e mono=00 color=17 sg
+f mono=01 color=1e
+g mono=00 color=13 sg
+h mono=00 color=13
+i mono=04 color=71
+j mono=00 color=71
+k mono=00 color=71 sg

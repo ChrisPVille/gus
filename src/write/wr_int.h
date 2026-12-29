@@ -10,6 +10,8 @@
  *   wrprint.c  printing and export as background work, their dialogs
  *   wrconv.c   formats: import, export, copying a document
  *   wrspell.c  spelling marks and the correction dialog
+ *   wrnote.c   comments
+ *   wrhist.c   versions
  *   wrbatch.c  use from the command line
  */
 #ifndef WR_INT_H
@@ -65,7 +67,8 @@ typedef struct WrDoc {
     struct WrMap *map;      /* being made */
     u8 map_failed;          /* not to be tried until the next change */
     u8 count_field;         /* the text shows the number of pages */
-    char source[GUS_PATH_MAX];  /* the file it was imported from, or "" */
+    char source[GUS_PATH_MAX];  /* the file it was imported from, or ""; the
+                                 * title of a version */
 } WrDoc;
 
 extern WrDoc *wr_docs;
@@ -78,6 +81,7 @@ extern WrDoc *wr_docs;
 #define WF_PS 4
 #define WF_PDF 5
 #define WF_TEXT 6           /* for a line printer */
+#define WF_PCL 7
 
 /* ---- wrdoc.c ---- */
 /* Opens a .gw file (path) or an empty document (NULL). */
@@ -85,6 +89,9 @@ int wr_doc_open(WrDoc **out, const char *path, int flags, DocOpenInfo *info);
 /* Makes a text an untitled document; tx is taken over or freed. flags: 0 or
  * DOC_NOJOURNAL. */
 int wr_doc_adopt(WrDoc **out, TxDoc *tx, const char *source, int flags);
+/* A version as a document. doc is taken over; path: of the document it is a
+ * version of. */
+int wr_doc_wrap(WrDoc **out, Doc *doc, const char *path, const char *title);
 /* Closes it if no window shows it any more. */
 void wr_doc_release(WrDoc *d);
 /* The open document with this path, or NULL. */
@@ -93,6 +100,8 @@ WrDoc *wr_doc_find(const char *path);
 void wr_doc_name(const WrDoc *d, char *buf, u16 size);
 int wr_doc_save(WrDoc *d);
 int wr_doc_save_as(WrDoc *d, const char *path);     /* NULL: asks */
+/* Saves it as a version with this comment. */
+int wr_doc_save_version(WrDoc *d, const char *label);
 /* Asks about unsaved changes. 0: the user wants to stay. */
 int wr_doc_ask(WrDoc *d);
 /* A path for a file made from the document: its own or its source's with
@@ -132,6 +141,7 @@ typedef struct WrWin {
     u8 unchecked;           /* some line may need checking */
     u8 held;                /* so may the word where the cursor was: */
     u32 held_pos;
+    u32 note_at;            /* cursor when a comment was last shown */
 } WrWin;
 
 extern WrWin *wr_wins;
@@ -190,12 +200,15 @@ void wr_preview_close(const WrDoc *d);
 
 /* ---- wrprint.c ---- */
 typedef struct WrOutput {
-    int fmt;                /* WF_PS, WF_PDF, WF_TEXT */
+    int fmt;                /* WF_PS and higher */
     const char *path;       /* file, or NULL for the printer: */
     const char *printer;    /* NULL: the default one */
     u16 from, to;           /* pages; to = 0: all */
+    u16 copies;             /* 0 = 1; not of WF_TEXT */
 } WrOutput;
 const PrDriver *wr_driver(int fmt);
+/* The format the printer of the settings wants. */
+int wr_print_format(void);
 void wr_print_dialog(WrWin *w);
 int wr_export(WrWin *w, const char *path);  /* NULL: asks */
 int wr_print_start(WrDoc *d, const WrOutput *o);
@@ -231,6 +244,19 @@ int wr_spell_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
                    int max);
 int wr_spell_slice(WrWin *w);       /* 1 while there is more to do */
 void wr_spell_dialog(WrWin *w);
+
+/* ---- wrnote.c ---- */
+/* The hook of the editor: comments and misspelled words. */
+int wr_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out, int max);
+/* Shows the comment at the cursor, when the user pauses. */
+void wr_note_show(WrWin *w);
+int wr_note_command(WrWin *w, u16 cmd, const TuiArg *arg);
+/* "2026-12-29 13:05" */
+void wr_when(char *buf, u16 size, u32 time);
+
+/* ---- wrhist.c ---- */
+int wr_save_version(WrWin *w, const char *label);   /* NULL: asks */
+void wr_versions(WrWin *w);
 
 /* ---- wrmain.c ---- */
 int wr_open(const char *path);

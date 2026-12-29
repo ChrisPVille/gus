@@ -112,6 +112,9 @@ int jr_rd_header(JrReader *jr, JrHead *h);
 /* Next entry; body holds JR_BODY_MAX bytes. GE_EOF at the limit, GE_FORMAT
  * at a damaged or cut-off entry. */
 int jr_next(JrReader *jr, u8 *body, JrEntry *e);
+/* The same, but takes the CRC of an OP for granted, and gives only its kind
+ * and place. For counting: quick. */
+int jr_skim(JrReader *jr, u8 *body, JrEntry *e);
 
 /* Copies bytes [off, end) of file src to the current position of dst. */
 int jr_copy(OsFile src, u32 off, u32 end, OsFile dst);
@@ -158,6 +161,7 @@ struct Doc {
                              * first pause, 2 = that has failed */
     u8 lock_new;            /* DOS: the lock file was not forced to disk */
     FileId file;
+    u32 hist_max;           /* bytes a journal may have when it is closed */
     const DocNames *names;  /* NULL: the type has none */
     int names_done;         /* so many are in the journal after the last
                              * SNAPSHOT or RECOVER */
@@ -188,6 +192,25 @@ extern union DocIo {
 } doc_io;
 #define doc_iobuf doc_io.b
 extern u8 doc_opbuf[JR_BODY_MAX];   /* scratch entry body */
+extern u8 doc_opfull[DOC_OP_MAX];   /* scratch operation */
+
+/* A Doc without a model, a file or a journal. */
+Doc *doc_alloc(const DocType *type);
+/* Reads the model from a file; describes the file unless id is NULL. */
+int doc_load_model(Doc *d, const char *path, FileId *id);
+int doc_same_file(const FileId *x, const FileId *y);
+void doc_get_id(const JrEntry *e, FileId *id);
+/* Gives a name the number it had when the operations were made. */
+int doc_set_word(Doc *d, const JrEntry *e);
+DocJoin doc_join_of(const DocType *type);
+
+/* ---- history (dochist.c) ---- */
+#define HIST_MAX 65536UL
+/* Makes the journal of a document that is being closed, unmodified, and
+ * whose entries are all in the file, smaller than its limit. Afterwards the
+ * journal at jpath is another file, or gone, and d->j may be closed only. On an
+ * error it stays as it is. */
+void doc_prune(Doc *d);
 
 /* Forgets a document as a crash would: memory and handles are released, the
  * journal buffer is lost, no file is touched. For tests. */

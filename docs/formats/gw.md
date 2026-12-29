@@ -92,3 +92,40 @@ paragraph whose text begins with a space is written as it is (the single
 separator space is not part of the text). Reading a file and writing it
 back yields the same bytes when the file was written by this rule; any
 readable file reaches that fixed point after one round trip.
+
+## Comments
+
+A comment (WR-13) has a number, 1 to 65535. Its place in the text is given by
+two marks without content that a reader needs to show, its text by a line of
+style `cm` after the last paragraph:
+
+```
+@p The \cs{1}mill\ce{1} stood by the river.
+@cm 1 0 open 1767000000 Ann Lee<TAB>Which \{one\}?\n{}There are two.
+@cm 2 1 done 1767000060 Bob<TAB>The upper one
+```
+
+- `\cs{N}` and `\ce{N}` stand where the range of comment N starts and ends.
+  Both at one place are an empty range: all of its text was deleted.
+- `@cm N PARENT STATE TIME AUTHOR<TAB>TEXT`. PARENT is 0, or the number of the
+  comment this one answers; an answer has no range of its own, and its STATE
+  counts for nothing. STATE is `open` or `done`. TIME is seconds since 1970.
+  AUTHOR has at most 31 bytes, TEXT at most 1000. In both `\\`, `\{` and `\}`
+  stand for these characters, and `\n{}` for a line break.
+- Lines are written in the order of the numbers.
+- A `@cm` line of another form is an ordinary paragraph of the unknown style
+  `cm`. If a number is used twice, the first line counts and the other
+  is such a paragraph. Marks without a comment are dropped; a comment without
+  marks gets the beginning of the text, one with only one mark an empty
+  range there. `\cs{...}` with anything but a number is an unknown mark.
+- Inside an unknown mark, which is kept byte for byte, there is no place for
+  these marks: they are written after it.
+
+A program that does not know comments keeps them by the rules above: the
+marks are unknown marks, the lines paragraphs of an unknown style. There the
+comments follow the text only as far as its user moves the marks with it.
+
+## Properties the program sets
+
+`%rev N` is the revision (gj.md). `%history N` is the size in KB beyond which
+the journal beside the document is made smaller, 0 to 9999; without it 64.

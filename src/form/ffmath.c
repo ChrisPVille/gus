@@ -84,6 +84,11 @@ int ff_math(FmCall *c)
         rc = fm_arg_num(c, 1, &b);
     if (rc)
         return rc;
+    rc = what == M_POWER ? fm_card_power(&a, &a, &b)
+        : fm_card_func(what == M_LOG && c->argc == 1 ? M_LOG10 : what, &a, &a);
+    if (rc != FM_NOCARD)
+        return rc ? rc : fm_ret_num(c, &a);
+    rc = 0;
     fx_from(&x, &a);
     if (c->argc > 1)
         fx_from(&y, &b);

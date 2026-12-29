@@ -90,7 +90,7 @@ static int skip_record(TxScan *s, TxComp *c)
 int tx_comp_next(TxScan *s, TxComp *c)
 {
     const u8 *p;
-    int ok;
+    int ok, i;
 
     if (s->p >= s->end)
         return 0;
@@ -137,6 +137,20 @@ int tx_comp_next(TxScan *s, TxComp *c)
         c->olen = 0;
         if (ok && c->tag == TXO_PROP_F)
             ok = scan_bytes(s, &c->old, &c->olen);
+        break;
+    case TXO_CMT:
+    case TXO_CMT_F:
+        ok = scan16(s, &c->attr) && scan_bytes(s, &c->data, &c->size);
+        c->old = NULL;
+        c->olen = 0;
+        if (ok && c->tag == TXO_CMT_F)
+            ok = scan_bytes(s, &c->old, &c->olen);
+        break;
+    case TXO_ANCHOR:
+    case TXO_ANCHOR_F:
+        ok = scan16(s, &c->attr);
+        for (i = 0; ok && i < (c->tag == TXO_ANCHOR ? 2 : 4); i++)
+            ok = tx_scan_num(s, &c->at[i], TX_MAX_LEN);
         break;
     default:
         ok = 0;
@@ -291,6 +305,41 @@ u16 tx_op_prop(u8 *buf, u16 cap, const char *key, const char *value)
     return out_end(&o);
 }
 
+static void out_cmt_value(Out *o, const TxComment *c)
+{
+    out_num(o, c->from);
+    out_num(o, c->to);
+    out_num(o, c->parent);
+    out_num(o, c->flags);
+    out_num(o, c->time);
+    out_text(o, (const u8 *)c->author, (u16)strlen(c->author));
+    out_text(o, (const u8 *)c->text, (u16)strlen(c->text));
+}
+
+u16 tx_op_cmt(u8 *buf, u16 cap, const TxComment *c)
+{
+    Out o;
+    u16 at, n, digits;
+    u8 tmp[5];
+
+    out_begin(&o, buf, 0, cap);
+    out_head(&o, TXO_CMT, c->id);
+    if (c->text == NULL) {
+        out_num(&o, 0);
+        return out_end(&o);
+    }
+    at = o.len;
+    out_cmt_value(&o, c);
+    n = (u16)(o.len - at);
+    digits = (u16)gus_vput(tmp, n);
+    out_bytes(&o, tmp, digits);         /* makes room for it */
+    if (!o.bad) {
+        memmove(buf + at + digits, buf + at, n);
+        memcpy(buf + at, tmp, digits);
+    }
+    return out_end(&o);
+}
+
 u16 tx_op_add_retain(u8 *buf, u16 len, u16 cap, u32 n)
 {
     Out o;
@@ -339,6 +388,9 @@ static int comp_ok(const TxComp *c)
     if (c->kind == TXO_PROP)
         return tx_name_ok(c->key, c->klen) && value_ok(c->data, c->size) &&
                value_ok(c->old, c->olen);
+    if (c->kind == TXO_CMT)
+        return c->attr != 0 && tx_cmt_ok(c->data, c->size) &&
+               tx_cmt_ok(c->old, c->olen);
     return 1;                   /* recorded runs were checked in reading */
 }
 
@@ -346,6 +398,8 @@ static int comp_ok(const TxComp *c)
 typedef struct Info {
     u8 bare;                /* there are components to complete */
     u8 props;               /* there are property changes */
+    u8 cmts;                /* there are changes of comments */
+    u8 anchors;             /* some of them are recorded ranges */
     u16 changes;            /* number of components that change something */
     TxComp c;               /* the last of them that changes text */
     u32 pos;                /* and its position */
@@ -359,7 +413,7 @@ static int examine(const u8 *op, u16 n, u32 len, Info *info)
     u32 pos = 0, added = 0, limit, room;
     int rc;
 
-    info->bare = info->props = 0;
+    info->bare = info->props = info->cmts = info->anchors = 0;
     info->changes = 0;
     if (n > TX_OP_MAX)
         return GE_FORMAT;
@@ -378,6 +432,10 @@ static int examine(const u8 *op, u16 n, u32 len, Info *info)
         info->changes++;
         if (c.kind == TXO_PROP) {
             info->props = 1;
+        } else if (c.kind > TXO_PROP) {
+            info->cmts = 1;
+            if (c.tag == TXO_ANCHOR_F)
+                info->anchors = 1;
         } else {
             info->pos = pos;
             info->c = c;
@@ -512,6 +570,78 @@ static void record_prop(Out *o, const TxDoc *d, const u8 *op, const TxComp *c)
     out_text(o, old, n);
 }
 
+/* Writes the value of a comment, or nothing if it is not there. */
+static void out_cmt(Out *o, const TxDoc *d, u16 id)
+{
+    TxComment c;
+    u32 n;
+    u16 na, nt;
+
+    if (tx_cmt_get(d, tx_cmt_find(d, id), &c) != GE_OK) {
+        out_num(o, 0);
+        return;
+    }
+    na = (u16)strlen(c.author);
+    nt = (u16)strlen(c.text);
+    n = (u32)gus_vlen(c.from) + gus_vlen(c.to) + gus_vlen(c.parent) +
+        gus_vlen(c.flags) + gus_vlen(c.time) + gus_vlen(na) + na +
+        gus_vlen(nt) + nt;
+    out_num(o, n);
+    out_cmt_value(o, &c);
+}
+
+/* Writes the range a comment has. */
+static void record_anchor(Out *o, const TxDoc *d, u16 id)
+{
+    int i = tx_cmt_find(d, id);
+    u32 from = 0, to = 0;
+
+    if (i >= 0)
+        (void)tx_cmt_range(d, i, &from, &to);
+    out_num(o, from);
+    out_num(o, to);
+}
+
+/* Adds the ranges of comments that a deletion touches: taking the deletion
+ * back would not restore them. */
+static void record_anchors(Out *o, const TxDoc *d, const u8 *op, u16 n)
+{
+    TxCmts *t = TX_IMPL(d)->cmts;
+    TxCmt *x, *end = t->c + t->n;
+    TxScan s;
+    TxComp c;
+    u32 pos = 0, from, to;
+    int any = 0;
+
+    scan_begin(&s, op, n);
+    while (tx_comp_next(&s, &c) > 0) {
+        if (c.kind == TXO_DELETE && !tx_cmts_apart(t, pos, c.n)) {
+            tx_cmts_settle(t);
+            for (x = t->c; x < end; x++) {
+                if (x->parent == 0 &&
+                    ((x->from >= pos && x->from - pos <= c.n) ||
+                     (x->to >= pos && x->to - pos <= c.n)))
+                    any = x->mark = 1;
+            }
+        }
+        if (c.kind != TXO_INSERT)
+            pos += c.n;
+    }
+    for (x = t->c; any && x < end; x++) {
+        if (!x->mark)
+            continue;
+        x->mark = 0;
+        from = x->from;
+        to = x->to;
+        tx_cmt_map(op, n, &from, &to);
+        out_head(o, TXO_ANCHOR_F, x->id);
+        out_num(o, from);
+        out_num(o, to);
+        out_num(o, x->from);
+        out_num(o, x->to);
+    }
+}
+
 int tx_op_complete(const TxDoc *doc, const u8 *op, u16 n, u8 *out, u16 cap,
                    u16 *outlen)
 {
@@ -519,6 +649,7 @@ int tx_op_complete(const TxDoc *doc, const u8 *op, u16 n, u8 *out, u16 cap,
     TxComp c;
     Out o;
     Info info;
+    const TxCmts *cmts = TX_IMPL(doc)->cmts;
     const u8 *from;
     u32 pos = 0;
     int rc;
@@ -527,11 +658,9 @@ int tx_op_complete(const TxDoc *doc, const u8 *op, u16 n, u8 *out, u16 cap,
     if (rc != GE_OK)
         return rc;
     out_begin(&o, out, 0, cap);
-    if (!info.bare) {
+    if (!info.bare)
         out_bytes(&o, op, n);
-        n = 0;                              /* nothing left to do */
-    }
-    scan_begin(&s, op, n);
+    scan_begin(&s, op, (u16)(info.bare ? n : 0));   /* else: all is done */
     from = op;
     while (tx_comp_next(&s, &c) > 0) {
         if (c.tag != c.kind || c.tag < TXO_DELETE) {
@@ -544,6 +673,10 @@ int tx_op_complete(const TxDoc *doc, const u8 *op, u16 n, u8 *out, u16 cap,
                 record_delete(&o, doc->text, pos, c.n);
             else if (c.kind == TXO_PROP)
                 record_prop(&o, doc, op, &c);
+            else if (c.kind == TXO_CMT)
+                out_cmt(&o, doc, c.attr);
+            else if (c.kind == TXO_ANCHOR)
+                record_anchor(&o, doc, c.attr);
             else
                 record_attr(&o, doc->text, pos, &c);
         }
@@ -551,6 +684,8 @@ int tx_op_complete(const TxDoc *doc, const u8 *op, u16 n, u8 *out, u16 cap,
             pos += c.n;
         from = s.p;
     }
+    if (cmts != NULL && cmts->n > 0 && !info.anchors)
+        record_anchors(&o, doc, op, n);
     if (o.bad)
         return GE_TOOBIG;
     *outlen = o.len;
@@ -619,7 +754,7 @@ static void tidy_sites(TxStore *t, const u8 *op, u16 n)
     while (tx_comp_next(&s, &c) > 0) {
         if (c.kind == TXO_DELETE)
             c.n = 0;
-        if (c.kind != TXO_RETAIN && c.kind != TXO_PROP)
+        if (c.kind != TXO_RETAIN && c.kind < TXO_PROP)
             tx_tidy(t, pos, c.n);
         pos += c.n;
     }
@@ -644,21 +779,30 @@ static int apply_one(TxStore *t, u32 pos, const TxComp *c)
 int tx_op_apply(TxDoc *doc, const u8 *op, u16 n)
 {
     TxStore *t = doc->text;
+    const TxCmts *cmts = TX_IMPL(doc)->cmts;
     TxProp *list = NULL;
+    TxBody *bodies = NULL;
     Info info;
     int rc;
 
     rc = examine(op, n, t->len, &info);
     if (rc != GE_OK || info.changes == 0)
         return rc;
-    if (info.changes == 1 && !info.props &&
-        (info.c.kind != TXO_INSERT || info.c.size <= TX_CHUNK))
-        return apply_one(t, info.pos, &info.c);
+    if (info.changes == 1 && !info.props && !info.cmts &&
+        (info.c.kind != TXO_INSERT || info.c.size <= TX_CHUNK)) {
+        rc = apply_one(t, info.pos, &info.c);
+        if (cmts != NULL && rc == GE_OK && info.c.kind < TXO_ATTR)
+            tx_cmts_commit(doc, op, n, 0, NULL);
+        return rc;
+    }
 
     rc = reserve(t, op, n);
+    if (rc == GE_OK && info.cmts)
+        rc = tx_cmts_prepare(doc, op, n, &bodies);
     if (rc == GE_OK && info.props)
         rc = tx_props_prepare(doc, op, n, &list);
     if (rc != GE_OK) {
+        tx_cmts_drop(bodies);
         tx_settle(t);
         return rc;
     }
@@ -667,6 +811,7 @@ int tx_op_apply(TxDoc *doc, const u8 *op, u16 n)
     rc = change(t, op, n);
     if (t->untidy)
         tidy_sites(t, op, n);
+    tx_cmts_commit(doc, op, n, info.cmts, bodies);
     return rc;
 }
 
@@ -695,25 +840,44 @@ static void invert_attr(Out *o, const TxComp *c)
     }
 }
 
-/* The inverse of a property change, put in front of what is there: several
- * changes of one property must be taken back in reverse order. */
-static void invert_prop(Out *o, const TxComp *c)
+static void turn_round(u8 *p, u16 n)
 {
-    static u8 tmp[2 * TX_VALUE_MAX + TX_KEY_MAX + 8];
-    Out p;
+    u8 *q = p + n, c;
 
-    out_begin(&p, tmp, 0, sizeof tmp);
-    out_head(&p, TXO_PROP_F, c->klen);
-    out_bytes(&p, c->key, c->klen);
-    out_text(&p, c->old, c->olen);
-    out_text(&p, c->data, c->size);
-    if (o->bad || p.bad || p.len > (u16)(o->cap - o->len)) {
-        o->bad = 1;
-        return;
+    while (p + 1 < q) {
+        c = *p;
+        *p++ = *--q;
+        *q = c;
     }
-    memmove(o->buf + p.len, o->buf, o->len);
-    memcpy(o->buf, tmp, p.len);
-    o->len = (u16)(o->len + p.len);
+}
+
+/* The inverse of a change of a property or comment, put in front of what is
+ * there: several changes of one must be taken back in reverse order. */
+static void invert_other(Out *o, const TxComp *c)
+{
+    const u16 was = o->len;
+
+    if (c->kind == TXO_ANCHOR) {
+        out_head(o, TXO_ANCHOR_F, c->attr);
+        out_num(o, c->at[2]);
+        out_num(o, c->at[3]);
+        out_num(o, c->at[0]);
+        out_num(o, c->at[1]);
+    } else {
+        if (c->kind == TXO_PROP) {
+            out_head(o, TXO_PROP_F, c->klen);
+            out_bytes(o, c->key, c->klen);
+        } else {
+            out_head(o, TXO_CMT_F, c->attr);
+        }
+        out_text(o, c->old, c->olen);
+        out_text(o, c->data, c->size);
+    }
+    if (o->bad || was == 0)
+        return;
+    turn_round(o->buf, was);
+    turn_round(o->buf + was, (u16)(o->len - was));
+    turn_round(o->buf, o->len);
 }
 
 int tx_op_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen)
@@ -749,7 +913,9 @@ int tx_op_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen)
             invert_attr(&o, &c);
             break;
         case TXO_PROP_F:
-            invert_prop(&o, &c);
+        case TXO_CMT_F:
+        case TXO_ANCHOR_F:
+            invert_other(&o, &c);
             break;
         default:
             return GE_FORMAT;       /* a bare component */
@@ -771,7 +937,7 @@ u32 tx_op_map(const u8 *op, u16 n, u32 pos, int after)
 
     scan_begin(&s, op, n);
     while (tx_comp_next(&s, &c) > 0) {
-        if (c.kind == TXO_PROP)
+        if (c.kind >= TXO_PROP)
             continue;
         if (c.kind == TXO_INSERT) {
             if (left == 0 && !after)

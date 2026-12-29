@@ -1,0 +1,90 @@
+# .grf -- record files
+
+A record file holds the records of one kind: the contacts of Cards, the events
+of Cal, the tasks of Plan. It is text (FF-1), one record to a line, so that
+`grep`, `diff` and `sort` work on it and version control shows what changed.
+`src/rec` (gusrec.h) reads and writes it. The text is Latin-1, lines end with
+LF (CR LF on DOS; both are read).
+
+    %gus rec 1
+    %schema cards
+    %sort name given
+    %field name text:18 Last name
+    %field given text:14 First name
+    %field cat tags:14 Categories
+    %field note memo Notes
+    %next 4
+    %rev 12
+    @1	Babbage	Charles	maths,friends	Owes me a machine.\nAsk again.
+    @3	Lovelace	Ada	maths
+
+## Header
+
+The first line is `%gus rec 1`. Another number means a later, incompatible
+version: the file is refused (GE_VERSION). A first line of another kind is
+GE_FORMAT. Then come lines `%key value`, up to the first record:
+
+| Line | Meaning |
+|---|---|
+| `%schema NAME` | Which tool the file belongs to. Required. A file with the schema of another tool is refused, and Cards passes it on to that tool |
+| `%sort FIELD ...` | Order of the records in the file, at most 3 fields; `-` before a name: descending |
+| `%field NAME TYPE LABEL` | A column, in the order of the columns |
+| `%next N` | Id for the next new record |
+| `%rev N` | Counts changes, for the journal |
+| any other | Properties of the tool that made the file. They are kept |
+
+A field is `%field NAME TYPE[(ARGS)][:WIDTH] LABEL`. NAME has letters, digits
+and `_`, at most 15. WIDTH is a hint for lists, in cells. LABEL goes to the end
+of the line. At most 48 fields.
+
+| Type | Value |
+|---|---|
+| `text` | One line |
+| `memo` | Several lines |
+| `int` | A whole number, 32 bits |
+| `date` | `2026-12-29` |
+| `time` | `09:30` |
+| `stamp` | `2026-12-29 09:30`, local time |
+| `bool` | `1`, or empty for no |
+| `choice(a\|b\|c)` | One of the words. They sort in this order |
+| `tags` | Words separated by commas, without blanks around them |
+| `ref(SCHEMA)` | A record of another file: its id, a blank and a text to show, `17 Ada Lovelace` |
+
+## Records
+
+A record is a line `@ID`, a tab, and the values separated by tabs, in the order
+of the `%field` lines. Empty values at the end are left out. In a value `\t`,
+`\n` and `\\` stand for a tab, a line end and a backslash; a backslash before
+another character stands for itself. A line has at most 7,800 bytes, a value
+3,800, a file 8,000 records; what is larger is refused as a whole
+(GE_TOOBIG), never cut.
+
+Ids are 1 or more and never used again. A record whose id is missing, 0, too
+large or there already gets a new one, so lines can be added by hand as `@`,
+a tab and the values.
+
+GUS writes the records in the order of `%sort`: letters without regard to
+capitals, by the first 40 bytes; empty values last; the id decides between equal
+ones. A file in another order is read too, it only opens more slowly. If the
+sort fields are the first fields and none descends, a sorted file needs no
+sorting at all: schemas should be laid out that way.
+
+## Versions
+
+- A tool adds the `%field` lines it needs and the file lacks, at the end. So a
+  new version of a tool can open an old file, and a user's own fields stay.
+- Columns are found by name. A tool must not count on their order.
+- A type that this version does not know is treated as `text`.
+- Kept as they are (FF-3): unknown `%` lines, in their place; values beyond
+  the last field; values that are not valid for their type; lines between the
+  records that do not begin with `@`, which go to the end of the file. Blank
+  lines are dropped.
+
+## Cards
+
+`~/gus/cards.grf` has the schema `cards`; its fields are in `res/cards.grc`
+(STR_CD_SCHEMA). `gus cards --export csv` and `--export vcf` write other
+formats, `--import` reads them. In CSV (RFC 4180) the first line has the names
+of the fields; labels are accepted too. vCards are read in versions 2.1 to
+4.0 and written as 3.0 in UTF-8; what has no field goes to the notes, pictures
+and keys are left out.

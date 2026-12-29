@@ -28,8 +28,8 @@ static int next_number(FmCall *c, u8 first, u8 last, FmVal *v)
 
 /* s.i[0] holds a sum of integers while c->phase is 0; when that is no longer
  * possible s.n[0] takes over and phase is 1. The result is the same as adding
- * doubles all the way. */
-static int add_to_sum(FmCall *c, const FmVal *v)
+ * doubles all the way. held: see fm_sum_add; the caller ends it. */
+static int add_to_sum(FmCall *c, const FmVal *v, u8 *held)
 {
     FmNum n;
 
@@ -46,9 +46,9 @@ static int add_to_sum(FmCall *c, const FmVal *v)
         c->phase = 1;
     }
     if (v->type == FMV_NUM)
-        return fm_add(&c->s.n[0], &c->s.n[0], &v->u.n);
+        return fm_sum_add(&c->s.n[0], &v->u.n, held);
     fm_val_num(v, &n);
-    return fm_add(&c->s.n[0], &c->s.n[0], &n);
+    return fm_sum_add(&c->s.n[0], &n, held);
 }
 
 static void sum_of(FmCall *c, FmNum *n)
@@ -78,14 +78,16 @@ static int variance(FmCall *c)
     FmNum d, k;
     int rc, what = c->def->what;
     int all = what == S_VARP || what == S_STDEVP;
+    u8 held = 0;
 
     if (c->phase < 2) {                 /* the mean */
         while ((rc = next_number(c, 0, FM_ARGS_MAX, &v)) == 0) {
             c->s.i[1]++;
-            rc = add_to_sum(c, &v);
+            rc = add_to_sum(c, &v, &held);
             if (rc)
                 return rc;
         }
+        fm_sum_end(&c->s.n[0], &held);
         if (rc != FM_LAST)
             return rc;
         if (c->s.i[1] < (all ? 1 : 2))
@@ -102,10 +104,11 @@ static int variance(FmCall *c)
         if (!rc)
             rc = fm_mul(&d, &d, &d);
         if (!rc)
-            rc = fm_add(&c->s.n[2], &c->s.n[2], &d);
+            rc = fm_sum_add(&c->s.n[2], &d, &held);
         if (rc)
             return rc;
     }
+    fm_sum_end(&c->s.n[2], &held);
     if (rc != FM_LAST)
         return rc;
     fm_from_i32(&k, c->s.i[1] - (all ? 0 : 1));
@@ -120,6 +123,7 @@ int ff_stat(FmCall *c)
     FmVal v, *best = c->ret;
     FmNum n, k;
     int rc, what = c->def->what;
+    u8 held = 0;
 
     if (what == S_SUM || what == S_AVERAGE) {
         /* The most frequent by far: whole numbers without a detour. */
@@ -137,14 +141,15 @@ int ff_stat(FmCall *c)
                 if (rc)
                     return rc;
                 fm_val_set(&v, &n);
-                rc = add_to_sum(c, &v);
+                rc = add_to_sum(c, &v, &held);
             } else {
-                rc = add_to_sum(c, &v);
+                rc = add_to_sum(c, &v, &held);
             }
             if (rc)
                 return rc;
             c->s.i[1]++;
         }
+        fm_sum_end(&c->s.n[0], &held);
         if (rc != FM_LAST)
             return rc;
         if (what == S_SUM)
@@ -190,12 +195,13 @@ int ff_stat(FmCall *c)
             rc = fm_mul(&n, &n, &n);
             fm_val_set(&v, &n);
             if (!rc)
-                rc = add_to_sum(c, &v);
+                rc = add_to_sum(c, &v, &held);
             break;
         }
         if (rc)
             return rc;
     }
+    fm_sum_end(&c->s.n[0], &held);
     if (rc != FM_LAST)
         return rc;
     switch (what) {
@@ -367,6 +373,7 @@ int ff_cond(FmCall *c)
     int rc, what = c->def->what;
     u16 wide;
     i32 cells;
+    u8 held = 0;
 
     if (c->s.i[2] == 0) {               /* once */
         if (what != C_COUNTBLANK) {
@@ -411,8 +418,10 @@ int ff_cond(FmCall *c)
     for (;;) {
         if (c->phase == 0) {
             if (c->s.i[1]) {
-                if (c->s.i[3] >= cells)
+                if (c->s.i[3] >= cells) {
+                    rc = FM_LAST;
                     break;
+                }
                 c->at.sheet = r.sheet;
                 c->at.row = (u16)(r.r0 + c->s.i[3] / wide);
                 c->at.col = (u8)(r.c0 + c->s.i[3] % wide);
@@ -421,11 +430,9 @@ int ff_cond(FmCall *c)
                     c->s.i[3]++;
             } else {
                 rc = fm_scan(c, 0, 0, &v);
-                if (rc == FM_LAST)
-                    break;
             }
             if (rc)
-                return rc;
+                break;
             if (!meets(&crit, &v))
                 continue;
             c->phase = 2;
@@ -439,19 +446,22 @@ int ff_cond(FmCall *c)
                 return FME_REF;
             rc = fm_fetch(c, &at, &v);
             if (rc)
-                return rc;
+                break;
         }
         if (v.type == FMV_ERR)
             return v.err;
         if (is_number(&v)) {
             fm_val_num(&v, &n);
-            rc = fm_add(&c->s.n[0], &c->s.n[0], &n);
+            rc = fm_sum_add(&c->s.n[0], &n, &held);
             if (rc)
                 return rc;
             c->s.i[0]++;
         }
         c->phase = 0;
     }
+    fm_sum_end(&c->s.n[0], &held);
+    if (rc != FM_LAST)
+        return rc;
     if (what == C_AVERAGEIF) {
         if (c->s.i[0] == 0)
             return FME_DIV0;

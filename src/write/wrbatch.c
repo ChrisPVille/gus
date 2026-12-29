@@ -14,7 +14,7 @@ typedef struct Args {
     const char *out;            /* NULL or "-": standard output */
     const char *style, *date, *printer;
     int from, to;               /* WF_* */
-    int width;
+    int width, copies;
     u8 reflow, print, help;
 } Args;
 
@@ -70,6 +70,10 @@ static int set_option(Args *a, const char *opt, const char *v)
         if (gus_atoi(v, &n) != (int)strlen(v) || n < 0 || n > 250)
             return 0;
         a->width = (int)n;
+    } else if (strcmp(opt, "--copies") == 0) {
+        if (gus_atoi(v, &n) != (int)strlen(v) || n < 1 || n > 99)
+            return 0;
+        a->copies = (int)n;
     } else if (strcmp(opt, "--style") == 0) {
         a->style = v;
     } else if (strcmp(opt, "--date") == 0) {
@@ -83,7 +87,8 @@ static int set_option(Args *a, const char *opt, const char *v)
 }
 
 static const char *const valued[] = {
-    "--import", "--export", "--width", "--style", "--date", "--printer", "-o"
+    "--import", "--export", "--width", "--style", "--date", "--printer",
+    "--copies", "-o"
 };
 
 /* Returns 0, or 1 after a message. */
@@ -135,8 +140,7 @@ static int complete(Args *a)
         return complain(STR_WR_B_VALUE, a->in, 0);
     if (a->print) {
         if (a->to == WF_NONE)
-            a->to = gus_stricmp(app_setting("print.driver", "ps"), "text")
-                    == 0 ? WF_TEXT : WF_PS;
+            a->to = wr_print_format();
         if (a->to < WF_PS || a->out != NULL)
             return complain(STR_WR_B_PRINT, "", 0);
     } else if (a->to == WF_NONE) {
@@ -156,6 +160,7 @@ static int write_pages(const Args *a, const TxDoc *tx, const GssSheet *sheet,
     WrLayout l;
     int rc = wr_layout_begin(&l, tx, sheet, a->date);
 
+    l.page.copies = (u16)a->copies;
     if (rc == GE_OK)
         rc = pr_job_begin(&l.job, &l.src, &l.page, wr_driver(a->to), w, NULL,
                           wr_layout_flags(&l, tx, NULL));

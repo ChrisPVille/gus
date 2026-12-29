@@ -103,7 +103,10 @@ static int ps_begin_doc(PrOut *o)
             "/setpagedevice where{pop 1 dict dup/PageSize[");
     put_int(w, medium_w(p));
     put_int(w, medium_h(p));
-    io_puts(w, "]put setpagedevice}if\n%%EndSetup\n");
+    io_puts(w, "]put setpagedevice}if\n");
+    if (p->copies > 1)
+        io_printf(w, "/#copies %u def\n", (unsigned)p->copies);
+    io_puts(w, "%%EndSetup\n");
     return io_wr_err(w);
 }
 

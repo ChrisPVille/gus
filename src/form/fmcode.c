@@ -283,3 +283,59 @@ int fm_code_volatile(const u8 *code, u16 len)
             return 1;
     return 0;
 }
+
+int fm_range_adjust(FmRange *r, const FmAdjust *a)
+{
+    RefAt ref;
+    FmRange was = *r;
+
+    ref.sheet = r->sheet;
+    ref.r[0] = r->r0;
+    ref.r[1] = r->r1;
+    ref.c[0] = r->c0;
+    ref.c[1] = r->c1;
+    if (!move_ref(&ref, 1, a))
+        return FM_ADJ_GONE;
+    fm_ref_range(&ref, r);
+    return was.r0 != r->r0 || was.r1 != r->r1 || was.c0 != r->c0 ||
+        was.c1 != r->c1 ? FM_ADJ_CHANGED : FM_ADJ_SAME;
+}
+
+int fm_code_uses(const u8 *code, u16 len)
+{
+    const u8 *p;
+    int uses = 0;
+
+    for (p = code; p < code + len; p += fm_op_len(p)) {
+        if (IS_REF(*p) || IS_AREA(*p)) {
+            if (*p & REF_SHEET)
+                uses |= FM_USES_SHEETS;
+        } else if (*p == OP_NAME) {
+            uses |= FM_USES_NAMES;
+        } else if (*p == OP_BADNAME) {
+            uses |= FM_USES_UNKNOWN;
+        } else if (*p == OP_FUNC && p[1] != FN_IF &&
+                   fm_func_def(p[1])->fn == ff_place) {
+            uses |= FM_USES_PLACE;
+        }
+    }
+    return uses;
+}
+
+#define CODE_VERSION 1          /* raised when the operations change */
+
+/* The numbers of the functions are part of the code: their names go in. */
+u16 fm_code_version(void)
+{
+    static u16 version;
+    const FmFuncDef *f;
+    u16 i, crc = CODE_VERSION;
+
+    if (version == 0) {
+        for (i = 0; (f = fm_func_at(i)) != NULL; i++)
+            crc = gus_crc16(crc, (const u8 *)f->name,
+                            (u16)(strlen(f->name) + 1));
+        version = (u16)(crc ? crc : 1);
+    }
+    return version;
+}

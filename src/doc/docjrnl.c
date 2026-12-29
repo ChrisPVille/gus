@@ -273,7 +273,7 @@ int jr_rd_header(JrReader *jr, JrHead *h)
     return jr_head_get(b, (u16)(6 + n), h);
 }
 
-int jr_next(JrReader *jr, u8 *body, JrEntry *e)
+static int next(JrReader *jr, u8 *body, JrEntry *e, int trust)
 {
     u8 lenb[2];
     const u8 *p, *end;
@@ -294,7 +294,8 @@ int jr_next(JrReader *jr, u8 *body, JrEntry *e)
         return GE_FORMAT;
     if (io_read(&jr->r, body, (u16)(len + 2)) != GE_OK)
         return short_read(jr);
-    if (gus_crc16(0xFFFF, body, len) != gus_get16(body + len))
+    if (!(trust && body[0] == JR_OP) &&
+        gus_crc16(0xFFFF, body, len) != gus_get16(body + len))
         return GE_FORMAT;
     e->kind = body[0];
     e->flags = body[1];
@@ -312,6 +313,30 @@ int jr_next(JrReader *jr, u8 *body, JrEntry *e)
     e->n = (u16)(end - p);
     e->end = e->off + len + 4;
     return GE_OK;
+}
+
+int jr_next(JrReader *jr, u8 *body, JrEntry *e)
+{
+    return next(jr, body, e, 0);
+}
+
+int jr_skim(JrReader *jr, u8 *body, JrEntry *e)
+{
+    IoRd *r = &jr->r;
+    const u8 *p = r->data + r->pos;
+    u16 have = (u16)(r->len - r->pos), len;
+
+    if (have > 4 && p[2] == JR_OP) {
+        len = gus_get16(p);
+        e->off = jr->base + io_rd_tell(r);
+        e->end = e->off + len + 4;
+        if (len >= BODY_MIN && len <= have - 4 && e->end <= jr->limit) {
+            e->kind = JR_OP;
+            r->pos = (u16)(r->pos + len + 4);
+            return GE_OK;
+        }
+    }
+    return next(jr, body, e, 1);
 }
 
 /* ---- cutting ---- */

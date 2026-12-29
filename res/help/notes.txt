@@ -1,0 +1,85 @@
+@topic notes Notes
+Short texts, many of them, at hand. The list is on the left, the note that is highlighted on the right. Its title is its first line; there are no file names to think about.
+
+  arrows     choose a note
+  type       only notes with these words in title or tags; #word: with this tag
+  Bksp, Ctrl+U   take the last letter back, show all again
+  Enter      go into the text
+  Tab, F6    between list and text (Esc | on a VT100)
+  Ctrl+N     new note
+  Del        move the note to the trash
+
+NOTES ARE SAVED WHEN YOU LEAVE THEM
+
+A note you have changed is saved without a question when you go to another one, close the window or end GUS. Undo works as long as the note is shown. To go back further, open the note in Write (it is in the directory notes of your documents of GUS) and use Versions. If GUS or the machine stops, your changes come back when the note is shown again.
+
+QUICK NOTE
+
+Alt+! (Esc ! on a VT100) works everywhere: type, Enter, and you are back where you were. Without a title the text becomes it. Alt+@ (Esc @) shows the notes.
+
+TAGS AND PINS
+
+Tags... takes words with blanks between them. A pinned note has a * and stays at the top of the list. The list is sorted by the last change, or by title: see the View menu.
+
+NOTEBOOKS
+
+Notebook... in the File menu goes to another notebook, or makes one. Its name has up to 8 letters. A notebook shows up to 1000 notes.
+
+See also [[notes.links|Links between Notes]], [[notes.outline|Outline]], [[notes.export|Export and Printing]], [[notes.keys|Keys of Notes]], [[notes.batch|Notes without a Screen]], [[search|Find in Files]].
+
+@topic notes.quick Quick Note
+Keeps a note in the notebook you used last, without leaving what you do.
+
+  Note     the text
+  Title    if empty, the text is the title
+  Tags     words with blanks between them
+
+@topic notes.links Links between Notes
+Write the title of another note with two [ before it and two ] after it. Capitals do not matter.
+
+  Alt+O    follow the link at the cursor, or the next one in the paragraph
+  Alt+$    choose one of the notes with a link to this one
+
+If there is no such note, Alt+O offers to make it: a way to start a new note without losing the place. The line below the text names the notes that link here.
+
+When you rename a note, GUS offers to change the links to it. Links are found in the first 64 KB of a note, up to 32 different ones.
+
+@topic notes.outline Outline
+F9 (Esc %) shows a note as an outline: a line for each paragraph, headings to the left, text and list items below them. F9 again shows the text.
+
+  Left, Right    hide or show what is below a line
+  Ctrl+Up, Ctrl+Down   move the line with all below it (Esc { and Esc })
+  Shift+Alt+Left, Shift+Alt+Right   one level higher or lower (Esc ; and Esc ')
+  Ctrl+Z         undo
+  Enter          go into the text at this line
+
+A line with something hidden below it has a +. Levels are those of headings and lists; text without them stays where it is.
+
+@topic notes.export Export and Printing
+Export Note... and Export Notebook... in the File menu write Markdown (.md), plain text (.txt) or a GUS document (.gw), whichever name you give. A notebook goes into one file, in the order of the list.
+
+Print... prints the note as Write would.
+
+@topic notes.keys Keys of Notes
+In the text the keys of Write work as well: see [[write.keys|Keys of Write]].
+
+  Alt+!, Alt+@   quick note, show notes (everywhere)
+  F6, Alt+|      list or text
+  F2, Alt+&      rename
+  Alt+`          tags
+  Alt+O          follow link
+  Alt+$          linked from
+  F9, Alt+%      outline
+  Ctrl+F         in the text: find; in the list: search all notes
+  Ctrl+R         in the list: read the directory again
+
+On a VT100 press Esc, then the other key, instead of Alt.
+
+@topic notes.batch Notes without a Screen
+  gus notes --list [WORDS]
+  gus notes --cat TITLE [--format md]
+  gus notes --add TEXT --tags "a b"
+  program | gus notes --add --title "Result"
+  gus notes --export md -o all.md
+
+A list has a line for each note: file, date, title and tags with tabs between them. Add prints the name of the new file. All take --book NAME.

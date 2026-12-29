@@ -2,8 +2,11 @@
 #include "gus.h"
 #include "gusos.h"
 #include "gusapp.h"
+#include "guscards.h"
 #include "gusdesk.h"
+#include "guscalc.h"
 #include "guswrite.h"
+#include "gusnotes.h"
 
 static const GusModule last_module = {
     NULL, NULL, NULL, NULL, NULL, NULL, NULL
@@ -14,6 +17,9 @@ static const GusModule last_module = {
 const GusModule *const gus_modules[] = {
     &desk_module,
     &write_module,
+    &calc_module,
+    &notes_module,
+    &cards_module,
     &view_module,
     &last_module
 };

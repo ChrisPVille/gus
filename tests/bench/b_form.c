@@ -4,6 +4,9 @@
  * recalculated in 3 s without the FPU (24,000 cycles a cell), a cell with up
  * to 50 dependents edited in 100 ms (800,000 cycles).
  *
+ * With the FPU card (the emulator's default; --sim-arg=-fpu --sim-arg=none
+ * takes it out) arithmetic and formulas are measured without and with it.
+ *
  * The host here keeps its cells in an array: a real sheet needs longer to
  * find one, so the figures are the share of the library. */
 #include "gus.h"
@@ -11,6 +14,8 @@
 #include "gusmem.h"
 #include "gusos.h"
 #include "gusform.h"
+#include "form_int.h"
+#include "fmwhat.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -162,6 +167,7 @@ static void arithmetic(void)
     fm_num_parse("19.99", 5, &a);
     fm_num_parse("1.2", 3, &b);
     printf("arithmetic, 19.99 and 1.2\n");
+    REPEAT(1000, "nothing", r = a);
     REPEAT(1000, "add", fm_add(&r, &a, &b));
     REPEAT(1000, "subtract", fm_sub(&r, &a, &b));
     REPEAT(1000, "multiply", fm_mul(&r, &a, &b));
@@ -169,6 +175,7 @@ static void arithmetic(void)
     REPEAT(1000, "compare", fm_cmp15(&a, &b));
     REPEAT(1000, "from integer", fm_from_i32(&r, 1234));
     REPEAT(1000, "to integer", fm_to_i32(&a, &v));
+    REPEAT(200, "square root", fm_sqrt(&r, &a));
     REPEAT(200, "text to number, 19.99", fm_num_parse("19.99", 5, &r));
     REPEAT(200, "number to text, exact", fm_num_text(&a, buf));
 }
@@ -192,6 +199,136 @@ static void showing(void)
            fm_format(&v, "", 10, buf, 40, NULL));
 }
 
+/* ---- the card itself ---- */
+
+static const FmArith *card;     /* NULL: none, or not wanted now */
+
+static void first_use(void)
+{
+    u32 t0 = os_ticks();
+    int there = os_fpu_probe();
+
+    printf("FPU card: %s, found out in %lu ms\n", there ? "yes" : "no",
+           (unsigned long)(os_ticks() - t0));
+}
+
+static void routines(void)
+{
+    static const char *const names[FM_FUNCS] = {
+        "sin", "cos", "tan", "atan", "exp", "ln", "log10"
+    };
+    FmNum a, b, r;
+    int i;
+
+    fm_num_parse("19.99", 5, &a);
+    fm_num_parse("1.2", 3, &b);
+    printf("routines of the card\n");
+    REPEAT(4000, "add", card->add(&r, &a, &b));
+    REPEAT(4000, "subtract", card->sub(&r, &a, &b));
+    REPEAT(4000, "multiply", card->mul(&r, &a, &b));
+    REPEAT(4000, "divide", card->div(&r, &a, &b));
+    REPEAT(4000, "square root", card->sqrt(&r, &a));
+    card->sum_set(&a);
+    REPEAT(4000, "add to the running sum", card->sum_add(&b));
+    for (i = 0; i < FM_FUNCS; i++)
+        REPEAT(4000, names[i], card->func[i](&r, &b));
+    REPEAT(4000, "power", card->power(&r, &a, &b));
+}
+
+/* Results of the card's functions against the library's: how many of 2,000
+ * differ, at all and in 15 digits, and the largest relative difference, in
+ * units of 2^-52. */
+static u32 differ, differ15, worst;
+
+static void differs(const FmNum *a, const FmNum *b)
+{
+    char ta[FM_NUMTEXT], tb[FM_NUMTEXT];
+    FmNum d, k = { 0x43300000UL, 0 };
+    i32 ulps;
+    u16 la, lb;
+
+    if (fm_cmp(a, b) == 0)
+        return;
+    differ++;
+    la = fm_general(a, 0, ta);
+    lb = fm_general(b, 0, tb);
+    if (la != lb || memcmp(ta, tb, la) != 0)
+        differ15++;
+    if (fm_sub(&d, a, b) || fm_div(&d, &d, b) || fm_mul(&d, &d, &k))
+        return;
+    d.hi &= 0x7FFFFFFFUL;
+    fm_add(&d, &d, &fm_one);            /* rounded up */
+    fm_to_i32(&d, &ulps);
+    if ((u32)ulps > worst)
+        worst = (u32)ulps;
+}
+
+static void accuracy(void)
+{
+    static const u8 what[FM_FUNCS] = {
+        M_SIN, M_COS, M_TAN, M_ATAN, M_EXP, M_LN, M_LOG10
+    };
+    static const char *const names[FM_FUNCS + 1] = {
+        "sin, -100 to 100", "cos, -100 to 100", "tan, -100 to 100",
+        "atan, -100 to 100", "exp, -100 to 100", "ln, 0 to 1E6",
+        "log10, 0 to 1E6", "x^y, x to 100, y to 100"
+    };
+    FmNum x, y, k, r, r2;
+    FmX fx, fy;
+    u32 seed = 1;
+    u16 i;
+    int f, rc, rc2;
+
+    printf("functions on the card, 2,000 arguments each\n");
+    for (f = 0; f <= FM_FUNCS; f++) {
+        differ = differ15 = worst = 0;
+        for (i = 0; i < 2000; i++) {
+            seed = seed * 1664525UL + 1013904223UL;
+            fm_from_i32(&x, (i32)(seed >> 1));
+            fm_from_i32(&k, f == FM_LN || f == FM_LOG10 ? 2147L : 21474836L);
+            fm_div(&x, &x, &k);
+            seed = seed * 1664525UL + 1013904223UL;
+            fm_from_i32(&y, (i32)(seed >> 1));
+            fm_div(&y, &y, &k);
+            if (f < FM_LN && (seed & 0x10000UL))
+                fm_neg(&x, &x);
+            fm_arith_set(card);
+            rc = f < FM_FUNCS ? fm_card_func(what[f], &r, &x)
+                : fm_card_power(&r, &x, &y);
+            fm_arith_set(NULL);
+            fx_from(&fx, &x);
+            fx_from(&fy, &y);
+            switch (f) {
+            case FM_SIN: rc2 = fx_sincos(&fx, &fy, &fx); break;
+            case FM_COS: rc2 = fx_sincos(&fy, &fx, &fx); break;
+            case FM_TAN:
+                rc2 = fx_sincos(&fx, &fy, &fx);
+                fx_div(&fx, &fx, &fy);
+                break;
+            case FM_ATAN: rc2 = 0; fx_atan(&fx, &fx); break;
+            case FM_EXP: rc2 = fx_exp(&fx, &fx); break;
+            case FM_LN: rc2 = fx_ln(&fx, &fx); break;
+            case FM_LOG10:
+                rc2 = fx_ln(&fx, &fx);
+                fx_div(&fx, &fx, &fx_ln10);
+                break;
+            default: rc2 = fx_pow(&fx, &fx, &fy); break;
+            }
+            if (!rc2)
+                rc2 = fx_to(&r2, &fx);
+            if (rc == FM_NOCARD)
+                continue;
+            if (rc != rc2)
+                printf("  error %d, card %d\n", rc2, rc);
+            else if (!rc)
+                differs(&r, &r2);
+        }
+        printf("  %-28s %5lu differ, %4lu in 15 digits, by %lu/2^52\n",
+               names[f], (unsigned long)differ, (unsigned long)differ15,
+               (unsigned long)worst);
+    }
+}
+
 /* ---- single formulas ---- */
 
 static void one(const char *src, u16 n)
@@ -200,8 +337,11 @@ static void one(const char *src, u16 n)
     u16 len = 0;
     char buf[60];
 
-    gus_fmt(buf, sizeof buf, "compile  %s", src);
-    REPEAT(50, buf, fm_compile(&host, &at, src, code, &len, NULL));
+    fm_compile(&host, &at, src, code, &len, NULL);
+    if (!card) {
+        gus_fmt(buf, sizeof buf, "compile  %s", src);
+        REPEAT(50, buf, fm_compile(&host, &at, src, code, &len, NULL));
+    }
     gus_fmt(buf, sizeof buf, "evaluate %s", src);
     REPEAT(n, buf, fm_eval_now(eval, &at, code, len));
     if (fm_eval_result(eval)->type == FMV_ERR)
@@ -232,6 +372,12 @@ static void formulas(void)
     one("=PMT(0.05/12,360,200000)", 50);
     one("=ROUND(A1*C1,2)", 200);
     one("=SIN(A1)", 100);
+    one("=A1^1.5", 100);
+    one("=SQRT(A1)", 200);
+    one("=AVERAGE(A1:A100)", 20);
+    one("=STDEV(A1:A100)", 20);
+    one("=SUMIF(D1:D100,\">50\",A1:A100)", 20);
+    one("=A1", 500);                    /* what is no arithmetic */
 }
 
 /* ---- a sheet ---- */
@@ -373,6 +519,19 @@ static void worst_memory(void)
            (unsigned long)fm_deps_bytes(deps));
 }
 
+static void all(void)
+{
+    arithmetic();
+    formulas();
+    sheet("1,000 formulas =A1*B1", "=A%d*B%d", 0);
+    sheet("1,000 formulas, a running balance of integers",
+          "=A%d*B%d+C%d", 1);
+    sheet("1,000 formulas =A1*1.2+B1", "=A%d*1.2+B%d", 0);
+    sheet("1,000 formulas =IF(A1>10,ROUND(A1*B1,2),0)",
+          "=IF(A%d>10,ROUND(A%d*1.2,2),0)", 0);
+    small_change();
+}
+
 int main(int argc, char **argv)
 {
     u16 i;
@@ -403,15 +562,25 @@ int main(int argc, char **argv)
     printf(", FmCalc %lu\n", (unsigned long)(mem_used() - before));
     if (!eval || !deps || !calc)
         return 1;
-    arithmetic();
     showing();
-    formulas();
-    sheet("1,000 formulas =A1*B1", "=A%d*B%d", 0);
-    sheet("1,000 formulas, a running balance of integers",
-          "=A%d*B%d+C%d", 1);
-    sheet("1,000 formulas =IF(A1>10,ROUND(A1*B1,2),0)",
-          "=IF(A%d>10,ROUND(A%d*1.2,2),0)", 0);
-    small_change();
     worst_memory();
+    all();
+    first_use();
+    if (os_fpu_probe()) {
+        static FmArith unit;
+
+        card = os_fpu_arith();
+        routines();
+        accuracy();
+        printf("\nFUNCTIONS OF THE CARD TOO\n");
+        fm_arith_set(card);
+        formulas();
+        unit = *card;                   /* as by default */
+        unit.func = NULL;
+        unit.power = NULL;
+        fm_arith_set(&unit);
+        printf("\nWITH THE CARD\n");
+        all();
+    }
     return 0;
 }

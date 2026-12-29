@@ -13,11 +13,14 @@
 #   preview                     Ctrl+F9, Alt+9        Esc 9
 #   list and heading level      Shift+Alt+arrows      Esc ;  Esc '
 #   styles                      Alt+8                 Esc 8
+#   comment, next comment       Alt+M, Alt+]          Esc M, Esc ]
 
 # ---- commands ----
 command file.import "Import..." "Make a new document from plain text or Markdown" arg
-command file.export "Export..." "Write a PDF, PostScript, text or Markdown file" arg
+command file.export "Export..." "Write a PDF, PostScript, PCL, text or Markdown file" arg
 command file.pagesetup "Page Setup..." "Paper, margins, header and footer"
+command file.saveversion "Save Version..." "Save the document and give this version a comment" arg
+command file.versions "Versions..." "Look at, compare or restore the document as it was saved before"
 command file.preview "Print Preview" "Show the pages as they will be printed"
 command file.cancelprint "Cancel Printing" "Stop the printing or export that is running"
 command edit.find "Find..." "Look for text or for its format" arg
@@ -31,6 +34,10 @@ command para.demote "Lower Level" "Make headings and list items one level lower"
 command view.newwindow "New Window" "Show the document in one more window"
 command view.spelling "Spelling Marks" "Mark words that are not in the dictionary, or no longer"
 command spell.check "Spelling..." "Go through the words that are not in the dictionary"
+command note.add "Comment..." "Add a comment to the selected text or the word at the cursor" arg
+command note.next "Next Comment" "Move to the next comment or marked change"
+command note.prev "Previous Comment" "Move to the comment or marked change before"
+command note.list "Comments..." "Read, answer, resolve or delete comments"
 command preview.next "Next Page" "Show the next page"
 command preview.prev "Previous Page" "Show the page before"
 command preview.first "First Page" "Show the first page"
@@ -59,6 +66,8 @@ keymap cua
   KC_EDIT Alt+;           para.promote
   KC_EDIT Shift+Alt+Right para.demote
   KC_EDIT Alt+'           para.demote
+  KC_EDIT Alt+m           note.add
+  KC_EDIT Alt+]           note.next
   KC_PREVIEW PgDn         edit.pagedown
   KC_PREVIEW Space        edit.pagedown
   KC_PREVIEW PgUp         edit.pageup
@@ -190,6 +199,7 @@ string STR_WR_PR_QUIT "Printing is not finished.\nFinish it before leaving?"
 string STR_WR_CANNOT_PRINT "print %s"
 string STR_WR_CANNOT_EXPORT "export %s"
 string STR_WR_BAD_RANGE "Enter the first and the last page to print."
+string STR_WR_BAD_COPIES "Enter a number of copies from 1 to 99."
 string STR_WR_BAD_WIDTH "Lines can have 20 to 250 characters; 0 keeps each paragraph on one line."
 
 # ---- strings: spelling ----
@@ -203,14 +213,45 @@ string STR_WR_CANNOT_ADD "add the word to your dictionary"
 string STR_WR_SPELL_WRAP "The end of the document is reached.\nGo on from the beginning?"
 string STR_WR_SPELL_DONE "The spelling check is complete."
 
+# ---- strings: comments ----
+string STR_WR_NOTE "Comment"
+string STR_WR_NOTE_EDIT "Change Comment"
+string STR_WR_NOTE_REPLY "Reply"
+string STR_WR_NOTE_TEXT "&Text:"
+string STR_WR_NOTE_ROW "%s%s, %s: %s"
+string STR_WR_NOTE_DONE "[done] "
+string STR_WR_NOTE_SHOW "%s: %s"
+string STR_WR_NOTE_SHOW_N "%s: %s (+%d)"
+string STR_WR_NOTE_NONE "There are no comments"
+string STR_WR_NOTE_ASK "Delete this comment and its replies?"
+string STR_WR_CANNOT_NOTE "change the comment"
+
+# ---- strings: versions ----
+string STR_WR_VERSION "Save Version"
+string STR_WR_VER_LABEL "&Comment:"
+string STR_WR_VERSIONS "Versions"
+string STR_WR_VER_ROW "%s  %-10s %7u  %s"
+string STR_WR_VER_NONE "%s has no earlier versions here.\nOne is kept each time you save changes."
+string STR_WR_VER_DAMAGED "A part of the history is damaged: older versions are lost"
+string STR_WR_VER_READING "Reading the version ..."
+string STR_WR_VER_NAME "%s of %s"
+string STR_WR_VER_SINCE "%s since %s"
+string STR_WR_VER_SAME "The text is the same as in this version."
+string STR_WR_VER_CHANGES "%u changes: Next Comment goes through them"
+string STR_WR_VER_RESTORED "The document is as it was on %s. Undo takes this back"
+string STR_WR_CANNOT_VERSION "read the version"
+string STR_WR_CANNOT_RESTORE "restore the version"
+string STR_WR_VER_BUSY "%s was saved by someone else just now.\nOpen it again to see its versions."
+string STR_WR_VER_LIMIT "Enter the number of KB to keep, 0 to 9999."
+
 # ---- strings: command line ----
-string STR_WR_USAGE "Usage: gus write [FILE]...\n       gus write [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus write --print FILE [--printer NAME]\n\nConverts FILE, or standard input, without a screen.\n\n  --import FORMAT   gw, txt or md (default: by the name of FILE, else gw)\n  --export FORMAT   gw, txt, md, ps, pdf or text (for a line printer)\n  -o FILE           write to FILE, not to standard output\n  --style SHEET     use this style sheet: a file or an installed name\n  --reflow          txt: an empty line ends a paragraph, not every line\n  --width N         txt: wrap lines at N characters (default 0: do not)\n  --date TEXT       print this as the date, not today's\n  --print           print FILE\n  --printer NAME    on this printer, not that of the settings\n"
+string STR_WR_USAGE "Usage: gus write [FILE]...\n       gus write [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus write --print FILE [--printer NAME]\n\nConverts FILE, or standard input, without a screen.\n\n  --import FORMAT   gw, txt or md (default: by the name of FILE, else gw)\n  --export FORMAT   gw, txt, md, ps, pdf, pcl or text (line printer)\n  -o FILE           write to FILE, not to standard output\n  --style SHEET     use this style sheet: a file or an installed name\n  --reflow          txt: an empty line ends a paragraph, not every line\n  --width N         txt: wrap lines at N characters (default 0: do not)\n  --date TEXT       print this as the date, not today's\n  --print           print FILE\n  --printer NAME    on this printer, not that of the settings\n  --copies N        ps and pcl: the printer makes N copies\n"
 string STR_WR_B_OPTION "gus write: unknown option %s (try gus write --help)"
 string STR_WR_B_NOVALUE "gus write: %s needs a value (try gus write --help)"
 string STR_WR_B_VALUE "gus write: %s is not possible here (try gus write --help)"
 string STR_WR_B_FILES "gus write: one file at a time, not also %s"
 string STR_WR_B_NOFORMAT "gus write: say which format to write: --export FORMAT"
-string STR_WR_B_PRINT "gus write: --print goes with --export ps, pdf or text, and without -o"
+string STR_WR_B_PRINT "gus write: --print goes with --export ps, pcl, pdf or text, and without -o"
 string STR_WR_B_READ "gus write: cannot read %s: %s"
 string STR_WR_B_WRITE "gus write: cannot write %s: %s"
 
@@ -222,13 +263,13 @@ menu MENU_WRITE
     item "&Close" file.close
     item "&Save" file.save
     item "Save &As..." file.saveas
+    item "Ve&rsions..." file.versions
     item "&Import..." file.import
     item "&Export..." file.export
     separator
     item "Page Set&up..." file.pagesetup
     item "Print Pre&view" file.preview
     item "&Print..." file.print
-    separator
     item "E&xit" app.quit
   end
   popup "&Edit"
@@ -293,6 +334,12 @@ menu MENU_WRITE
   end
   popup "Too&ls"
     item "&Spelling..." spell.check
+    popup "Co&mments"
+      item "&Add..." note.add
+      item "&List..." note.list
+      item "&Next" note.next
+      item "&Previous" note.prev
+    end
     item "Cancel Printin&g" file.cancelprint
     separator
     item "&Run Command..." desk.run
@@ -442,34 +489,61 @@ dialog DLG_WR_SETUP "Page Setup" 66 20
   button IDCANCEL       34 16 10 "Cancel"
 end
 
-dialog DLG_WR_PRINT "Print" 52 14
+dialog DLG_WR_PRINT "Print" 52 16
   label  -               2  1 10 "Pr&inter:"
   edit   ID_WR_PRINTER  13  1 34 max=60
   text   -              13  2 34 1 "(empty: the usual one)"
   group  -               1  3 23 4 "Pages"
   radio  ID_WR_ALL       3  4 10 "&All"
   radio  ID_WR_SOME      3  5 10 "&Some:"
-  group  -              25  3 23 4 "Print as"
+  group  -              25  3 23 5 "Print as"
   radio  ID_WR_AS_PS    27  4 18 "&PostScript"
-  radio  ID_WR_AS_TEXT  27  5 18 "Plain te&xt"
-  label  -               2  8 10 "&From page:"
-  edit   ID_WR_PAGE_FROM 13 8 7 max=5 num
-  label  -              23  8  8 "&to page:"
-  edit   ID_WR_PAGE_TO  32  8  7 max=5 num
-  button IDOK           13 10 10 "Print" default
-  button IDCANCEL       27 10 10 "Cancel"
+  radio  ID_WR_AS_PCL   27  5 18 "P&CL (LaserJet)"
+  radio  ID_WR_AS_TEXT  27  6 18 "Plain te&xt"
+  label  -               2  9 10 "&From page:"
+  edit   ID_WR_PAGE_FROM 13 9 7 max=5 num
+  label  -              23  9  8 "&to page:"
+  edit   ID_WR_PAGE_TO  32  9  7 max=5 num
+  label  -               2 10 10 "C&opies:"
+  edit   ID_WR_COPIES   13 10  7 max=2 num
+  text   -              22 10 26 1 "(not of plain text)"
+  button IDOK           13 12 10 "Print" default
+  button IDCANCEL       27 12 10 "Cancel"
 end
 
-dialog DLG_WR_EXPORT "Export" 48 13
+dialog DLG_WR_EXPORT "Export" 48 14
   radio  ID_WR_X_PDF     2  1 40 "&PDF"
   radio  ID_WR_X_PS      2  2 40 "Post&Script"
-  radio  ID_WR_X_TEXT    2  3 40 "Pages for a &line printer"
-  radio  ID_WR_X_MD      2  4 40 "&Markdown"
-  radio  ID_WR_X_TXT     2  5 40 "Plain &text"
-  label  -               2  7 27 "&Characters in a text line:"
-  edit   ID_WR_WIDTH    30  7  6 max=3 num
-  button IDOK           11  9 10 "OK" default
-  button IDCANCEL       25  9 10 "Cancel"
+  radio  ID_WR_X_PCL     2  3 40 "PC&L (LaserJet)"
+  radio  ID_WR_X_TEXT    2  4 40 "Pages for a li&ne printer"
+  radio  ID_WR_X_MD      2  5 40 "&Markdown"
+  radio  ID_WR_X_TXT     2  6 40 "Plain &text"
+  label  -               2  8 27 "&Characters in a text line:"
+  edit   ID_WR_WIDTH    30  8  6 max=3 num
+  button IDOK           11 10 10 "OK" default
+  button IDCANCEL       25 10 10 "Cancel"
+end
+
+dialog DLG_WR_NOTES "Comments" 76 19
+  list   ID_WR_N_LIST    2  1 70 11
+  button IDOK            2 14 10 "&Go To" default
+  button ID_WR_N_REPLY  13 14 11 "&Reply..."
+  button ID_WR_N_EDIT   25 14 12 "&Change..."
+  button ID_WR_N_DONE   38 14 11 "Re&solve"
+  button ID_WR_N_DELETE 50 14 10 "&Delete"
+  button IDCANCEL       61 14 11 "Close"
+end
+
+dialog DLG_WR_VERSIONS "Versions" 76 20
+  label  -               3  1 68 "Saved             By         Changes  Comment"
+  list   ID_WR_V_LIST    2  2 70 10
+  label  -               2 13 27 "&Keep on disk at most (KB):"
+  edit   ID_WR_V_LIMIT  30 13  7 max=4 num
+  button IDOK            2 15 10 "&View" default
+  button ID_WR_V_COMPARE 14 15 13 "&Compare"
+  button ID_WR_V_RESTORE 29 15 13 "&Restore"
+  button ID_WR_V_SAVE   44 15 13 "&Save New..."
+  button IDCANCEL       59 15 13 "Close"
 end
 
 dialog DLG_WR_SPELL "Spelling" 62 17

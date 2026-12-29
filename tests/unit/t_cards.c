@@ -1,0 +1,308 @@
+/* t_cards.c -- the window of an address book: the list, find, categories,
+ * changes with undo, two windows, crash and recovery, the forms. */
+#include "gus.h"
+#include "gtest.h"
+#include "t_cards.h"
+#include "doc_int.h"
+
+static const RecSet *set(void)
+{
+    return cd_wins->book->set;
+}
+
+static const char *cur(int f)
+{
+    static char buf[200];
+
+    rec_get(set(), rec_list_at(&cd_wins->list), cd_wins->map.f[f], buf,
+            sizeof buf);
+    return buf;
+}
+
+static void test_list(void)
+{
+    ct_book("a.grf", ct_people);
+    ct_mem("a.grf");
+    CHECK_STR(cur(CF_NAME), "Babbage");
+    CHECK(dt_sees("Babbage, Charles"));
+    CHECK(dt_sees("Ask again."));
+    dt_gold("cd_main");
+    ct_key(SK_DOWN);
+    CHECK_STR(cur(CF_NAME), "Hopper");
+    CHECK(dt_sees("grace@example.org"));
+    ct_key(SK_END);
+    CHECK_STR(cur(CF_NAME), "Turing");
+    ct_key(SK_DOWN);
+    CHECK_STR(cur(CF_NAME), "Turing");
+    ct_key(SK_HOME);
+    ct_type("lo");
+    CHECK_STR(cur(CF_NAME), "Lovelace");
+    ct_end();
+}
+
+static void test_find(void)
+{
+    ct_book("b.grf", ct_people);
+    ct_mem("b.grf");
+    ct_cmd(CMD_CARDS_FIND);
+    ct_type("555");
+    CHECK_EQ(rec_view_count(cd_wins->view), 3);
+    CHECK(dt_sees("Find: 555"));
+    ct_type(" 010");
+    CHECK_EQ(rec_view_count(cd_wins->view), 1);
+    CHECK_STR(cur(CF_NAME), "Hopper");
+    ct_key(SK_BKSP);
+    ct_key(SK_BKSP);
+    CHECK_EQ(rec_view_count(cd_wins->view), 3);
+    ct_key(SK_ENTER);                   /* only ends the typing */
+    CHECK(!cd_wins->finding);
+    ct_key(SK_CTRL | 'A');
+    CHECK_EQ(rec_view_count(cd_wins->view), 5);
+    CHECK_EQ(cd_wins->find[0], 0);
+    /* Nothing found: no record, and commands on one do nothing. */
+    ct_cmd(CMD_CARDS_FIND);
+    ct_type("zzz");
+    CHECK_EQ(rec_view_count(cd_wins->view), 0);
+    CHECK_EQ(rec_list_at(&cd_wins->list), REC_NONE);
+    ct_cmd(CMD_CARDS_DELETE);
+    ct_cmd(CMD_EDIT_COPY);
+    CHECK_EQ(rec_count(set()), 5);
+    ct_end();
+}
+
+static void test_category(void)
+{
+    /* (all contacts), compilers, friends, maths */
+    static const Step maths[] = {
+        { SK_DOWN, NULL, 0 }, { SK_DOWN, NULL, 0 }, { SK_DOWN, NULL, 0 },
+        { SK_ENTER, NULL, 0 }
+    };
+    static const Step company[] = { { SK_DOWN, NULL, 0 },
+                                    { SK_ENTER, NULL, 0 } };
+
+    ct_book("c.grf", ct_people);
+    ct_mem("c.grf");
+    ASKING(maths, tui_cmd(CMD_CARDS_CATEGORY, NULL));
+    CHECK_STR(cd_wins->tag, "maths");
+    CHECK_EQ(rec_view_count(cd_wins->view), 2);
+    CHECK(dt_sees("Category: maths"));
+    ct_cmd(CMD_CARDS_ALL);
+    ASKING(company, tui_cmd(CMD_CARDS_SORT, NULL));
+    ct_key(SK_HOME);
+    CHECK_STR(cur(CF_NAME), "Turing");  /* Bletchley Park */
+    ct_end();
+}
+
+/* A new contact through the form, and what the form refuses. */
+static void test_form(void)
+{
+    static const Step empty[] = {
+        { SK_ENTER, NULL, 0 },          /* no name: a message */
+        { SK_ENTER, NULL, 0 }, { SK_ESC, NULL, 0 }
+    };
+    static const Step add[] = {
+        { 'K', NULL, 0 }, { 'a', NULL, 0 }, { 'y', NULL, 0 },
+        { SK_TAB, NULL, 0 }, { 'A', NULL, 0 }, { SK_ENTER, NULL, 0 }
+    };
+    static const Step edit[] = {
+        { SK_END, NULL, 0 }, { 'e', NULL, 0 }, { SK_ENTER, NULL, 0 }
+    };
+    static const Step copy[] = {
+        { SK_END, NULL, 0 }, { '2', NULL, 0 }, { SK_ENTER, NULL, 0 }
+    };
+
+    ct_book("d.grf", ct_people);
+    ct_mem("d.grf");
+    ASKING(empty, tui_cmd(CMD_CARDS_ADD, NULL));
+    CHECK_EQ(rec_count(set()), 5);
+    CHECK(!doc_modified(cd_wins->book->doc));
+    ASKING(add, tui_cmd(CMD_CARDS_ADD, NULL));
+    CHECK_EQ(rec_count(set()), 6);
+    CHECK_STR(cur(CF_NAME), "Kay");
+    CHECK_STR(cur(CF_GIVEN), "A");
+    CHECK_EQ(rec_view_row(cd_wins->view, rec_list_at(&cd_wins->list)), 2);
+    ASKING(edit, tui_cmd(CMD_CARDS_EDIT, NULL));
+    CHECK_STR(cur(CF_NAME), "Kaye");
+    ASKING(copy, tui_cmd(CMD_CARDS_DUPLICATE, NULL));
+    CHECK_EQ(rec_count(set()), 7);
+    CHECK_STR(cur(CF_NAME), "Kaye2");
+    CHECK_STR(cur(CF_GIVEN), "A");
+    ct_cmd(CMD_EDIT_UNDO);
+    ct_cmd(CMD_EDIT_UNDO);
+    CHECK_EQ(rec_count(set()), 6);
+    ct_cmd(CMD_EDIT_UNDO);
+    CHECK_EQ(rec_count(set()), 5);
+    CHECK(!doc_modified(cd_wins->book->doc));
+    ct_cmd(CMD_EDIT_REDO);
+    CHECK_EQ(rec_count(set()), 6);
+    ct_end();
+}
+
+static void test_delete(void)
+{
+    ct_book("e.grf", ct_people);
+    ct_mem("e.grf");
+    ct_key(SK_DOWN);
+    ct_key(SK_DEL);
+    CHECK_EQ(rec_count(set()), 4);
+    CHECK_STR(cur(CF_NAME), "Lovelace");
+    CHECK(dt_sees("Deleted Grace Hopper"));
+    ct_key(SK_CTRL | 'Z');
+    CHECK_EQ(rec_count(set()), 5);
+    CHECK(dt_sees("Hopper, Grace"));
+    CHECK_EQ(ct_cmd(CMD_FILE_SAVE), GE_OK);
+    CHECK(ct_has("e.grf", "@2\tHopper\tGrace"));
+    ct_end();
+}
+
+/* The second window has a view of its own and shows the same changes. */
+static void test_two_windows(void)
+{
+    static const Step edit[] = {
+        { 'X', NULL, 0 }, { SK_ENTER, NULL, 0 }
+    };
+    CdWin *a, *b;
+
+    ct_book("f.grf", ct_people);
+    ct_mem("f.grf");
+    a = cd_wins;
+    ct_cmd(CMD_VIEW_NEWWINDOW);
+    b = cd_wins;
+    CHECK(a != b && a->book == b->book && a->book->uses == 2);
+    CHECK_EQ(cd_open("f.grf"), GE_OK);  /* no third one */
+    CHECK_EQ(a->book->uses, 2);
+    tui_win_activate(b->win);
+    gus_strlcpy(b->tag, "friends", sizeof b->tag);
+    ct_cmd(CMD_CARDS_FIND);
+    ct_type("lon");
+    CHECK_EQ(rec_view_count(b->view), 2);
+    CHECK_EQ(rec_view_count(a->view), 5);
+    ct_key(SK_ENTER);
+    ASKING(edit, tui_cmd(CMD_CARDS_EDIT, NULL));  /* Babbage: "X" */
+    CHECK_EQ(rec_view_row(a->view, rec_find(a->book->set, 1)), 4);
+    CHECK_EQ(rec_view_row(b->view, rec_find(a->book->set, 1)), 1);
+    ct_cmd(CMD_CARDS_DELETE);
+    CHECK_EQ(rec_view_count(a->view), 4);
+    CHECK_EQ(rec_view_count(b->view), 1);
+    tui_win_destroy(b->win);
+    CHECK(cd_wins == a && a->book->uses == 1);
+    ct_drain();
+    CHECK_EQ(rec_view_count(a->view), 4);
+    ct_end();
+}
+
+/* A session that ended without a word: its journal has the change. */
+static void test_crash(void)
+{
+    static const Step ok[] = { { SK_ENTER, NULL, 0 } };
+    DocOpenInfo info;
+    Doc *d;
+
+    ct_book("g.grf", ct_people);
+    CHECK(tk_open_mem(80, 25));
+    app_apply_look();
+    CHECK_EQ(app_module_use(&cards_module), GE_OK);
+    CHECK_EQ(rec_open(&d, &cd_type, "g.grf", 0, &info), GE_OK);
+    CHECK_EQ(rec_delete(d, 1, 0), GE_OK);
+    CHECK_EQ(doc_flush(d), GE_OK);
+    doc_abandon(d);
+    ASKING(ok, cd_open("g.grf"));
+    CHECK_EQ(rec_count(set()), 4);
+    CHECK(doc_modified(cd_wins->book->doc));
+    CHECK_STR(cur(CF_NAME), "Hopper");
+    ct_end();
+}
+
+/* Closing asks; Cancel stays, No forgets the change. */
+static void test_close(void)
+{
+    static const Step cancel[] = { { SK_ESC, NULL, 0 } };
+    static const Step no[] = { { SK_ALT | 'n', NULL, 0 } };
+
+    ct_book("h.grf", ct_people);
+    ct_mem("h.grf");
+    ct_cmd(CMD_CARDS_DELETE);
+    ASKING(cancel, tui_cmd(CMD_FILE_CLOSE, NULL));
+    CHECK(cd_wins != NULL);
+    ASKING(no, tui_cmd(CMD_FILE_CLOSE, NULL));
+    CHECK(cd_wins == NULL);
+    CHECK(ct_has("h.grf", "@1\tBabbage"));
+    CHECK_EQ(cd_open("h.grf"), GE_OK);
+    CHECK_EQ(rec_count(set()), 5);
+    ct_end();
+}
+
+/* The user's own book is made when it is first used. */
+static void test_own_book(void)
+{
+    char path[GUS_PATH_MAX];
+    OsStat st;
+
+    CHECK_EQ(rec_default_path(path, sizeof path, "cards.grf"), GE_OK);
+    os_remove(path);
+    ct_mem(NULL);
+    CHECK_EQ(os_stat(path, &st), GE_OK);
+    CHECK_EQ(rec_count(set()), 0);
+    ct_cmd(CMD_CARDS_EDIT);
+    ct_cmd(CMD_CARDS_DELETE);
+    ct_end();
+    /* A record file of another tool, which is not there. */
+    ct_write("t.grf", "%gus rec 1\n%schema plan\n%field a text A\n");
+    CHECK(tk_open_mem(80, 25));
+    app_apply_look();
+    CHECK_EQ(app_module_use(&cards_module), GE_OK);
+    {
+        static const Step ok[] = { { SK_ENTER, NULL, 0 } };
+
+        ASKING(ok, CHECK_EQ(cd_open("t.grf"), GE_UNSUPPORTED));
+    }
+    CHECK(cd_wins == NULL);
+    ct_end();
+}
+
+static void test_pick(void)
+{
+    static const Step ada[] = {
+        { 'a', NULL, 0 }, { 'd', NULL, 0 }, { 'a', NULL, 0 },
+        { SK_ENTER, NULL, 0 }
+    };
+    static const Step esc[] = { { SK_ESC, NULL, 0 } };
+    char path[GUS_PATH_MAX], buf[200];
+
+    CHECK_EQ(rec_default_path(path, sizeof path, "cards.grf"), GE_OK);
+    ct_book(path, ct_people);
+    CHECK(tk_open_mem(80, 25));
+    app_apply_look();
+    SCRIPT(ada);
+    CHECK_EQ(cards_pick(CARDS_REF, buf, sizeof buf), 1);
+    CHECK_STR(buf, "3 Ada Lovelace");
+    SCRIPT(ada);
+    CHECK_EQ(cards_pick(CARDS_EMAIL, buf, sizeof buf), 1);
+    CHECK_STR(buf, "Ada Lovelace <ada@example.org>");
+    SCRIPT(ada);
+    CHECK_EQ(cards_pick(CARDS_ADDRESS, buf, sizeof buf), 1);
+    CHECK_STR(buf, "Ada Lovelace\n12 St James's Square\nSW1Y 4JH London\n"
+              "England\n");
+    SCRIPT(esc);
+    CHECK_EQ(cards_pick(CARDS_NAME, buf, sizeof buf), 0);
+    CHECK_EQ(tk_left, 0);
+    CHECK(rec_book_find(path) == NULL);
+    ct_end();
+}
+
+int main(int argc, char **argv)
+{
+    ct_main(argc, argv);
+    GT_RUN(test_list);
+    GT_RUN(test_find);
+    GT_RUN(test_category);
+    GT_RUN(test_form);
+    GT_RUN(test_delete);
+    GT_RUN(test_two_windows);
+    GT_RUN(test_crash);
+    GT_RUN(test_close);
+    GT_RUN(test_own_book);
+    GT_RUN(test_pick);
+    tk_end();
+    return GT_END();
+}

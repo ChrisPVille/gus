@@ -64,21 +64,28 @@ static void init_ctl(Ctl *c, const ResCtl *r, char *buf)
         c->hot = (u8)tui_label_hot(r->label);
 }
 
-TuiDlg *tui_dlg_create(u16 res, TuiDlgProc proc, void *ctx)
+/* Control i of a table, or if that is NULL of a resource. */
+static void get_ctl(const ResDlg *rd, const ResCtl *ctl, u16 i, ResCtl *rc)
 {
-    ResDlg rd;
+    if (ctl != NULL)
+        *rc = ctl[i];
+    else
+        tui_res_ctl(rd, i, rc);
+}
+
+TuiDlg *tui_dlg_build(const ResDlg *rd, const ResCtl *ctl, TuiDlgProc proc,
+                      void *ctx)
+{
     ResCtl rc;
     TuiDlg *d;
     char *buf;
     u32 size;
     u16 i, head;
 
-    if (!tui_res_dlg(res, &rd))
-        return NULL;
-    head = (u16)(sizeof *d + rd.count * sizeof(Ctl));
+    head = (u16)(sizeof *d + rd->count * sizeof(Ctl));
     size = head;
-    for (i = 0; i < rd.count; i++) {
-        tui_res_ctl(&rd, i, &rc);
+    for (i = 0; i < rd->count; i++) {
+        get_ctl(rd, ctl, i, &rc);
         size += text_bytes(&rc);
     }
     if (size > MEM_BLOCK_MAX)
@@ -88,18 +95,25 @@ TuiDlg *tui_dlg_create(u16 res, TuiDlgProc proc, void *ctx)
         return NULL;
     d->proc = proc;
     d->ctx = ctx;
-    d->title = rd.title;
-    d->w = rd.w;
-    d->h = rd.h;
-    d->n = (i16)rd.count;
+    d->title = rd->title;
+    d->w = rd->w;
+    d->h = rd->h;
+    d->n = (i16)rd->count;
     d->focus = d->armed = d->link = -1;
     buf = (char *)d + head;
-    for (i = 0; i < rd.count; i++) {
-        tui_res_ctl(&rd, i, &rc);
+    for (i = 0; i < rd->count; i++) {
+        get_ctl(rd, ctl, i, &rc);
         init_ctl(&d->ctl[i], &rc, buf);
         buf += d->ctl[i].cap;
     }
     return d;
+}
+
+TuiDlg *tui_dlg_create(u16 res, TuiDlgProc proc, void *ctx)
+{
+    ResDlg rd;
+
+    return tui_res_dlg(res, &rd) ? tui_dlg_build(&rd, NULL, proc, ctx) : NULL;
 }
 
 void tui_dlg_free(TuiDlg *d)

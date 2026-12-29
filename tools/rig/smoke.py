@@ -208,6 +208,7 @@ PC = {"files": b"\033a", "view": b"\033OR", "menu": b"\033[21~", "down": b"\033[
 # Only on DOS: a session that needs most overlays of GUS.EXE in turn.
 OVERLAYS = [
     (("GUS Desk", "Recent documents"), b"\x0e"),
+    (("New Document", "Write"), b"\r"),
     ("INS", b"Some words to print, some to find."),
     ("some to find.", b"\x06"),
     (("Find what", "Match case"), b"words\r"),

@@ -31,13 +31,20 @@ static const DeskHomeProvider *slots[DESK_HOME_SLOTS];
 
 /* ================= the entries ================= */
 
-/* Things to start: the modules that have documents, then two of Desk. */
+/* 1 if new documents are made in it, or it has a window of its own. */
+static int starts(const GusModule *m)
+{
+    return app_module_creates(m) ||
+           (m->exts == NULL && m->open != NULL && m != &desk_module);
+}
+
+/* Things to start: such modules, then two of Desk. */
 static const GusModule *start_module(int i)
 {
     int k;
 
     for (k = 0; gus_modules[k]->name != NULL; k++)
-        if (app_module_creates(gus_modules[k]) && i-- == 0)
+        if (starts(gus_modules[k]) && i-- == 0)
             return gus_modules[k];
     return NULL;
 }

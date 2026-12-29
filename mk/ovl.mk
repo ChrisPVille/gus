@@ -9,13 +9,35 @@ OVL := \
 	appmain+appset+appfile+apprec+appmod \
 	tui_win+tui_keys tui_menu tui_macro \
 	tui_dlg+tui_ctl+tui_std tui_file tui_help+tui_hlp tui_pal \
-	gusdoc+docjrnl+doclock+doclock_dos+gusio txdoc+txdir \
+	gusdoc+docjrnl+doclock+doclock_dos+gusio dochist txdoc+txdir \
 	gssload+gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
+	txcmt txjoin+txdiff \
 	gusspell+spdict+splist spsugg \
 	wrwin+wrmain+wrdoc wrspell wrpage wrfind+edclip wrconv+wrbatch \
-	wrprint wrprev wrsetup \
+	wrprint wrprev wrsetup wrnote+wrhist \
 	pr_job+pr_page+pr_out pr_para+pr_cells+pr_metrics+pr_font \
-	pr_ps pr_pdf pr_text \
+	pr_ps pr_pdf pr_pcl pr_text \
 	dkmain+dkhome dkfiles+dkpane dkops dkset dkview \
+	fnfind+fnwalk+fnscan+dksearch \
+	ntmain+ntwin+ntindex+ntscan+ntnote ntcmd+ntlink ntfile ntout ntexp \
+	ntbatch \
+	recfile+rechead recset+recval+recview recop recform+reccsv recprint \
+	reclist+recbook cdmain cdtext+cdpick cdconv+cdvcard \
+	cawin caline cacmd cadlg casort camain+cadoc caprint cabatch \
+	cafile cacsv caedit caop cabook castore cacalc \
+	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep fmcard \
+	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
 	scr_tty
 OVLMODS := $(subst +, ,$(OVL))
+
+# Tests of all of Desk, Write and Notes together do not fit into 640 KB. They
+# are linked with the objects of GUS.EXE, overlays and all.
+OVLTESTS := t_notes_index t_notes t_notes_tty t_notes_batch t_find_desk t_wr_page \
+	t_calc_ui t_calc_print
+$(addprefix $(B)/dos/tests/,$(addsuffix .exe,$(OVLTESTS))): \
+    $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.exe
+	@mkdir -p $(dir $@) $(B)/dos/obj/tests
+	@$(WENV) $(WCC) $(filter-out -we,$(GFLAGS)) -wcd=201 -fo=$(B)/dos/obj/tests/$*.obj $<
+	@$(WENV) wlink option quiet @mk/dos.lnk option map=$(B)/dos/tests/$*.map \
+		name $@ file $(B)/dos/obj/tests/$*.obj @$(B)/dos/gus.lnk \
+		library $(B)/dos/root.lib

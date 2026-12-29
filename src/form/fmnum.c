@@ -15,20 +15,18 @@
 #define EXPO(hi) ((i16)((u16)((hi) >> 16) >> 4 & 0x7FF))
 #define FRAC(hi) (((hi) & (TOP - 1)) | TOP)
 
+/* Whether a unit's result needs no second look: it is neither 0 nor infinite,
+ * and above the smallest normal numbers. Below these a unit may round twice
+ * and arrive at the smallest one where the rules say 0. Sums and differences
+ * are exact down there. */
+#define PLAIN(hi) ((u16)(((u16)((hi) >> 16) & 0x7FFF) - 0x0020) < 0x7FD0)
+
 #define FM_ULPS 4                    /* what 15 digits do not show */
-
-static const FmArith *card;         /* an FPU, if the host found one */
-
-void fm_arith_set(const FmArith *a)
-{
-    card = a;
-}
 
 const FmNum fm_zero = { 0, 0 };
 const FmNum fm_one = { 0x3FF00000UL, 0 };
 
-/* What a card returns, by the rules above. */
-static int checked(FmNum *r)
+int fm_unit_result(FmNum *r)
 {
     i16 e = EXPO(r->hi);
 
@@ -196,26 +194,22 @@ static int add(FmNum *r, const FmNum *a, const FmNum *b, u32 flip)
 
 int fm_add(FmNum *r, const FmNum *a, const FmNum *b)
 {
-    if (card) {
-        card->add(r, a, b);
-        return checked(r);
+    if (fm_unit) {
+        fm_unit->add(r, a, b);
+        return PLAIN(r->hi) ? 0 : fm_unit_result(r);
     }
     return add(r, a, b, 0);
 }
 
 int fm_sub(FmNum *r, const FmNum *a, const FmNum *b)
 {
-    FmNum t;
-
     if (b->hi == 0) {
         *r = *a;
         return 0;
     }
-    if (card) {
-        t.hi = b->hi ^ SIGN;
-        t.lo = b->lo;
-        card->add(r, a, &t);
-        return checked(r);
+    if (fm_unit) {
+        fm_unit->sub(r, a, b);
+        return PLAIN(r->hi) ? 0 : fm_unit_result(r);
     }
     return add(r, a, b, SIGN);
 }
@@ -227,7 +221,7 @@ int fm_sub(FmNum *r, const FmNum *a, const FmNum *b)
 /* Takes 16 bits out of the column and goes on to the next one. */
 #define SHIFT() (lo = (lo >> 16) + hi, hi = 0)
 
-int fm_mul(FmNum *r, const FmNum *a, const FmNum *b)
+int fm_int_mul(FmNum *r, const FmNum *a, const FmNum *b)
 {
     u16 a0, a1, a2, a3, b0, b1, b2, b3;
     u16 r2, r3, r4, r5;
@@ -235,14 +229,6 @@ int fm_mul(FmNum *r, const FmNum *a, const FmNum *b)
     u16 rest;
     i16 e;
 
-    if (a->hi == 0 || b->hi == 0) {
-        r->hi = r->lo = 0;
-        return 0;
-    }
-    if (card) {
-        card->mul(r, a, b);
-        return checked(r);
-    }
     sign = (a->hi ^ b->hi) & SIGN;
     e = (i16)(EXPO(a->hi) + EXPO(b->hi) - 1023);
     top = FRAC(a->hi);
@@ -316,6 +302,24 @@ int fm_mul(FmNum *r, const FmNum *a, const FmNum *b)
     return finish(r, sign, e, top, lo, low);
 }
 
+int fm_mul(FmNum *r, const FmNum *a, const FmNum *b)
+{
+    FmNum t;
+
+    if (a->hi == 0 || b->hi == 0) {
+        r->hi = r->lo = 0;
+        return 0;
+    }
+    if (fm_unit) {
+        fm_unit->mul(&t, a, b);
+        if (PLAIN(t.hi)) {
+            *r = t;
+            return 0;
+        }
+    }
+    return fm_int_mul(r, a, b);
+}
+
 int fm_quot(u32 n1, u32 n0, u32 d1, u32 d0, u32 *q)
 {
     u32 n2, p, t;               /* n2 holds 16 bits and a sign */
@@ -386,22 +390,12 @@ int fm_quot(u32 n1, u32 n0, u32 d1, u32 d0, u32 *q)
     return (n1 | n0) != 0;
 }
 
-int fm_div(FmNum *r, const FmNum *a, const FmNum *b)
+int fm_int_div(FmNum *r, const FmNum *a, const FmNum *b)
 {
     u32 n1, n0, d1, d0, t, sign, q[2];
     i16 e;
     int more;
 
-    if (b->hi == 0)
-        return FME_DIV0;
-    if (a->hi == 0) {
-        r->hi = r->lo = 0;
-        return 0;
-    }
-    if (card) {
-        card->div(r, a, b);
-        return checked(r);
-    }
     sign = (a->hi ^ b->hi) & SIGN;
     e = (i16)(EXPO(a->hi) - EXPO(b->hi) + 1023);
     n1 = FRAC(a->hi);
@@ -424,6 +418,26 @@ int fm_div(FmNum *r, const FmNum *a, const FmNum *b)
     return finish(r, sign, e, TOP | (q[0] >> 12),
                   (q[0] << 20) | (q[1] >> 12),
                   (q[1] << 20) | (((q[1] & 0xFFF) || more) ? 1 : 0));
+}
+
+int fm_div(FmNum *r, const FmNum *a, const FmNum *b)
+{
+    FmNum t;
+
+    if (b->hi == 0)
+        return FME_DIV0;
+    if (a->hi == 0) {
+        r->hi = r->lo = 0;
+        return 0;
+    }
+    if (fm_unit) {
+        fm_unit->div(&t, a, b);
+        if (PLAIN(t.hi)) {
+            *r = t;
+            return 0;
+        }
+    }
+    return fm_int_div(r, a, b);
 }
 
 int fm_round_to(FmNum *r, u8 neg, i16 e, u32 hi, u32 lo, int more)

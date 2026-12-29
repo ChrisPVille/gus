@@ -1,0 +1,67 @@
+gus-screen 1
+size 80 25
+cursor 27 14
+text
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|           +------------------------- Toy --------------------------+           |
+|           |                                                        |           |
+|           |  Name         a                                        |           |
+|           |  Given        b                                        |           |
+|           |  Size         42                                       |           |
+|           |  Born         2024-2-29                                |           |
+|           |  Kind         high                                  v  |           |
+|           |  Tags         q, p                                     |           |
+|           |               [X] Good                                 |           |
+|           |  When                                                  |           |
+|           |  <  Notes   >                                          |           |
+|           |                                                        |           |
+|           |                <   OK   >    < Cancel >                |           |
+|           +--------------------------------------------------------+           |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+| F10 Menu  F1 Help                                                              |
+attr
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbccccccccccccccccccccccccccdddddcccccccccccccccccccccccccccbbbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeegggggggggggggggggggggggggggggggggggggggeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeegggggggggggggggggggggggggggggggggggggggeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeegggggggggggggggggggggggggggggggggggggggeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeegggggggggggggggggggggggggggggggggggggggeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeeggggggggggggggggggggggggggggggggggggggheecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeegggggggggggggggggggggggggggggggggggggggeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeeiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiieecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecffbbbbbbbbb|
+|bbbbbbbbbbbceeeeeeeeeeeeeeeejjjjjjjjjjeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecffbbbbbbbbb|
+|bbbbbbbbbbbccccccccccccccccccccccccccccccccccccccccccccccccccccccccccffbbbbbbbbb|
+|bbbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|akkkaaaaaaakkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=00 color=37
+c mono=00 color=70 sg
+d mono=01 color=70
+e mono=00 color=70
+f mono=00 color=08
+g mono=02 color=1f
+h mono=02 color=1f sg
+i mono=03 color=1f
+j mono=01 color=7f
+k mono=05 color=74

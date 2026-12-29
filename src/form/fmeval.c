@@ -133,6 +133,7 @@ FmEval *fm_eval_new(const FmHost *h)
 {
     FmEval *e = mem_palloc(sizeof(FmEval));
 
+    fm_unit_wanted();
     if (e) {
         memset(e, 0, offsetof(FmEval, stack));
         e->host = h;
@@ -328,8 +329,10 @@ static int int_op(u8 op, i32 a, i32 b, i32 *r)
 static int power(FmNum *r, const FmNum *a, const FmNum *b)
 {
     FmX x, y;
-    int rc;
+    int rc = fm_card_power(r, a, b);
 
+    if (rc != FM_NOCARD)
+        return rc;
     fx_from(&x, a);
     fx_from(&y, b);
     rc = fx_pow(&x, &x, &y);

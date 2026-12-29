@@ -66,6 +66,10 @@ static int is_raw_key(const char *key)
 #define S_LONG 3            /* in an unknown name too long to keep */
 #define S_RAW 4             /* inside the braces of an unknown mark */
 #define S_RAWESC 5          /* there, after a backslash */
+#define S_ANCHOR 6          /* in the number of a comment's end */
+
+#define CMT_LINE 0x10000L   /* read_prefix: the line holds a comment */
+#define CMT_CAP (2 * TXC_TEXT_MAX + 100)
 
 #define LITERAL 0xFFFFU     /* on the stack: a brace that is only text */
 
@@ -98,6 +102,9 @@ typedef struct Loader {
     u32 indexed;            /* offset of the buffer `found` is about */
     const u8 **next;        /* mark in it, none before is of use */
     u16 nraw;               /* header lines kept as they were */
+    u8 start;               /* S_ANCHOR: it is where the range starts */
+    u8 nid;                 /* and the digits so far */
+    u8 id[5];
 } Loader;
 
 static Loader ld;
@@ -206,13 +213,47 @@ static void put_brace(Loader *l, u8 c)
         tx_bld_text(&l->b, &c, 1, l->attr);
 }
 
+/* A character of the number in "\\cs{12}" or "\\ce{12}", which stand where the
+ * range of comment 12 starts and ends. If it is none the mark is an unknown
+ * one. */
+static void feed_anchor(Loader *l, u8 c)
+{
+    char num[sizeof l->id + 1];
+    i32 id = 0;
+
+    if (gus_isdigit(c) && l->nid < sizeof l->id) {
+        l->id[l->nid++] = c;
+        return;
+    }
+    memcpy(num, l->id, l->nid);
+    num[l->nid] = '\0';
+    (void)gus_atoi(num, &id);
+    if (c == '}' && id > 0 && id <= 0xFFFFL) {
+        l->state = S_TEXT;
+        if (l->b.rc == GE_OK)
+            l->b.rc = tx_cmts_load_anchor(l->b.d, (u16)id, l->start,
+                                          tx_bld_pos(&l->b));
+        return;
+    }
+    put_name(l, 1);
+    put_raw(l, "{", 1);
+    put_raw(l, l->id, l->nid);
+    l->rawdepth = 1;
+    l->state = S_RAW;
+}
+
 /* The brace after a name. */
 static void open_mark(Loader *l)
 {
     u16 bit = known_mark(l->name + 1, l->nname);
 
     l->state = S_TEXT;
-    if (bit == 0) {
+    if (l->nname == 2 && l->name[1] == 'c' &&
+        (l->name[2] == 's' || l->name[2] == 'e')) {
+        l->start = (u8)(l->name[2] == 's');
+        l->nid = 0;
+        l->state = S_ANCHOR;
+    } else if (bit == 0) {
         put_name(l, 1);
         put_raw(l, "{", 1);
         l->rawdepth = 1;
@@ -229,6 +270,11 @@ static void open_mark(Loader *l)
 /* Takes one character of a paragraph's text through the parser. */
 static void feed(Loader *l, u8 c)
 {
+    if (l->state == S_ANCHOR) {
+        feed_anchor(l, c);
+        if (l->state != S_RAW)
+            return;                 /* else c is in the unknown mark */
+    }
     switch (l->state) {
     case S_SLASH:
         l->state = S_TEXT;
@@ -366,6 +412,10 @@ static void end_text(Loader *l)
     case S_RAWESC:
         put_raw(l, "\\", 1);
         /* fall through */
+    case S_ANCHOR:
+        if (l->state == S_ANCHOR)
+            feed_anchor(l, 0);      /* gives it up */
+        /* fall through */
     case S_RAW:
         for (; l->rawdepth > 0 && l->b.rc == GE_OK; l->rawdepth--)
             put_raw(l, "}", 1);
@@ -493,6 +543,10 @@ static i32 read_prefix(Loader *l)
     }
     if (c >= 0 && c != ' ' && c != '\n')
         return GE_FORMAT;
+    if (c == ' ' && n == 3 && memcmp(l->prefix, "@cm", 3) == 0) {
+        l->r->pos++;
+        return CMT_LINE;
+    }
     attr = new_prefix(l);
     if (attr >= 0 && c == ' ')
         l->r->pos++;
@@ -685,6 +739,102 @@ stop:
 #define quick_paras(l, pattr, eol) (*(pattr) = 0)
 #endif
 
+/* ---- comments ---- */
+
+/* Takes "id parent state time author TAB text" apart, in place. Returns 0 if
+ * the line is something else. */
+static int parse_cmt(char *s, TxComment *c)
+{
+    char *p, *q;
+    i32 v[3];
+    int i, k;
+
+    for (i = 0; i < 3; i++) {
+        k = gus_atoi(s, &v[i]);
+        if (k == 0 || v[i] < 0 || s[k] != ' ')
+            return 0;
+        s += k + 1;
+        if (i != 1)
+            continue;
+        if (strncmp(s, "open ", 5) != 0 && strncmp(s, "done ", 5) != 0)
+            return 0;
+        c->flags = (u8)(*s == 'd' ? TXC_DONE : 0);
+        s += 5;
+    }
+    if (v[0] < 1 || v[0] > 0xFFFFL || v[1] > 0xFFFFL)
+        return 0;
+    c->id = (u16)v[0];
+    c->parent = (u16)v[1];
+    c->time = (u32)v[2];
+    c->author = s;
+    for (; *s != '\t'; s++)
+        if (*s == '\0')
+            return 0;
+    if (s - c->author > TXC_AUTHOR_MAX)
+        return 0;
+    *s++ = '\0';
+    c->text = s;
+    for (p = q = s; *p != '\0'; p++, q++) {
+        *q = *p;
+        if (*p != '\\')
+            continue;
+        if (strncmp(p, "\\n{}", 4) == 0) {
+            *q = '\n';
+            p += 3;
+        } else if (p[1] == '\\' || p[1] == '{' || p[1] == '}') {
+            *q = *++p;
+        }
+    }
+    *q = '\0';
+    return q - s <= TXC_TEXT_MAX && strchr(s, '\r') == NULL;
+}
+
+/* Reads the rest of a line that starts with "@cm ". One that is no comment
+ * becomes a paragraph of the style "cm". */
+static int read_cmt(Loader *l)
+{
+    char *s = (char *)mem_palloc(2 * CMT_CAP);
+    TxComment c;
+    u16 n = 0, i;
+    int rc, all = 0, id;
+
+    if (s == NULL)
+        return GE_NOMEM;
+    rc = tx_line_read(l->r, (u8 *)s, CMT_CAP - 1, &n);
+    if (rc >= 0) {
+        s[n] = '\0';
+        /* The parser works in place: on a copy. */
+        memcpy(s + CMT_CAP, s, (u16)(n + 1));
+        all = rc == 1;
+        rc = GE_OK;
+        if (all && strlen(s) == n && parse_cmt(s + CMT_CAP, &c))
+            rc = tx_cmts_load(l->b.d, &c);
+        else
+            rc = GE_EXISTS;
+    } else if (rc == GE_EOF) {
+        rc = GE_EXISTS;             /* an empty paragraph */
+        all = 1;
+    }
+    if (rc == GE_EXISTS) {
+        id = tx_style_id(l->b.d, "cm", 1);
+        rc = id < 0 ? id : GE_OK;
+        while (rc == GE_OK) {
+            for (i = 0; i < n; i++)
+                feed(l, (u8)s[i]);
+            if (all)
+                break;
+            rc = tx_line_read(l->r, (u8 *)s, CMT_CAP - 1, &n);
+            all = rc == 1 || rc == GE_EOF;
+            if (rc == 0 || rc == 1 || rc == GE_EOF)
+                rc = GE_OK;
+        }
+        end_text(l);
+        tx_bld_mark(&l->b, (u16)GUS_MAX(id, 0));
+    }
+    mem_pfree(s);
+    return rc != GE_OK ? rc : l->b.rc;
+}
+
 /* Reads paragraph lines, at least one; there is at least a character. */
 static int read_paras(Loader *l)
 {
@@ -705,6 +855,8 @@ static int read_paras(Loader *l)
             /* Not a tag: lenient, the line is text. */
             tx_bld_text(&l->b, l->prefix, l->nprefix, 0);
             attr = TXS_P;
+        } else if (attr == CMT_LINE) {
+            return read_cmt(l);
         } else if (attr < 0) {
             return (int)attr;
         }
@@ -765,7 +917,9 @@ typedef struct Saver {
     u8 verbatim;            /* and may be written as it is */
     u8 named;               /* the last mark has a name and no braces */
     u8 last;                /* last byte written */
-} Saver;
+    const TxCmts *cmts;     /* NULL: none */
+    u32 next;               /* where the next end of a comment's range is, */
+} Saver;                    /* 0xFFFFFFFF: nowhere */
 
 static Saver sv;
 
@@ -806,6 +960,76 @@ static void put_nothing(void)
     io_write(sv.w, "\\b{}", 4);
     sv.named = 0;
     sv.last = '}';
+}
+
+/* ---- comments ---- */
+
+/* Finds the first end of a range at or after pos. */
+static void next_anchor(u32 pos)
+{
+    const TxCmt *x, *end;
+
+    sv.next = 0xFFFFFFFFUL;
+    if (sv.cmts == NULL)
+        return;
+    end = sv.cmts->c + sv.cmts->n;
+    for (x = sv.cmts->c; x < end; x++) {
+        if (x->parent != 0)
+            continue;
+        if (x->from >= pos && x->from < sv.next)
+            sv.next = x->from;
+        if (x->to >= pos && x->to < sv.next)
+            sv.next = x->to;
+    }
+}
+
+/* Writes the ends of ranges up to pos, first those of ranges that started
+ * before. */
+static void put_anchors(u32 pos)
+{
+    const TxCmt *x, *end = sv.cmts->c + sv.cmts->n;
+    u32 at;
+
+    while (sv.next <= pos) {
+        at = sv.next;
+        for (x = sv.cmts->c; x < end; x++)
+            if (x->parent == 0 && x->to == at && x->from < at)
+                io_printf(sv.w, "\\ce{%u}", (unsigned)x->id);
+        for (x = sv.cmts->c; x < end; x++) {
+            if (x->parent != 0 || x->from != at)
+                continue;
+            io_printf(sv.w, "\\cs{%u}", (unsigned)x->id);
+            if (x->to == at)
+                io_printf(sv.w, "\\ce{%u}", (unsigned)x->id);
+        }
+        next_anchor(at + 1);
+    }
+    sv.named = 0;
+    sv.last = '}';
+}
+
+/* Writes the lines that hold the comments, after the text. */
+static void put_cmts(const TxDoc *d, int crlf)
+{
+    TxComment c;
+    const char *s;
+    int i;
+
+    for (i = 0; tx_cmt_get(d, i, &c) == GE_OK; i++) {
+        io_printf(sv.w, "@cm %u %u %s %lu %s\t", (unsigned)c.id,
+                  (unsigned)c.parent, c.flags & TXC_DONE ? "done" : "open",
+                  (unsigned long)c.time, c.author);
+        for (s = c.text; *s != '\0'; s++) {
+            if (*s == '\n') {
+                io_puts(sv.w, "\\n{}");
+                continue;
+            }
+            if (*s == '\\' || *s == '{' || *s == '}')
+                io_putc(sv.w, '\\');
+            io_putc(sv.w, (u8)*s);
+        }
+        tx_put_eol(sv.w, crlf);
+    }
 }
 
 /* Finds how far the raw text at the walker reaches and whether it consists
@@ -873,8 +1097,8 @@ static void check_raw(void)
     sv.named = 0;
 }
 
-/* Writes the text at the walker up to the paragraph mark; the caller has
- * made sure that there is some. */
+/* Writes the text at the walker up to the paragraph mark or the next end of a
+ * comment's range; the caller has made sure that there is some. */
 static void put_text(void)
 {
     const u8 *p, *q, *end;
@@ -899,12 +1123,14 @@ static void put_text(void)
         tx_walk_take(&sv.k, (u16)(q - p));
         return;
     }
+    if (sv.next - sv.k.pos < sv.k.n)
+        end = p + (u16)(sv.next - sv.k.pos);
     if (sv.named && gus_isalpha(*p))
         put_nothing();
     sv.named = 0;
     q = p;
     if (sv.k.clean > sv.k.pos)
-        q += GUS_MIN(sv.k.clean - sv.k.pos, (u32)sv.k.n);
+        q += GUS_MIN(sv.k.clean - sv.k.pos, (u32)(end - p));
     for (; q < end && (q = tx_scan_mark(q, end)) < end && *q != '\n'; q++) {
         if (*q == '\r')
             continue;
@@ -983,15 +1209,26 @@ int tx_gw_save(const TxDoc *d, IoWr *w, int crlf)
     memset(&sv, 0, sizeof sv);
     sv.w = w;
     put_header(d, crlf);
+    if (tx_cmt_count(d) > 0) {
+        tx_cmts_settle(TX_IMPL(d)->cmts);
+        sv.cmts = TX_IMPL(d)->cmts;
+    }
+    next_anchor(0);
     tx_walk_begin(&sv.k, d->text);
     while (io_wr_err(w) == GE_OK && tx_walk_fill(&sv.k)) {
         pattr = tx_walk_pattr(&sv.k);
         (void)tx_walk_fill(&sv.k);
         put_prefix(d, pattr);
         sv.last = 0;
-        if (*sv.k.p != '\n')
+        if (*sv.k.p != '\n' || sv.next <= sv.k.pos)
             io_putc(w, ' ');
-        while (*sv.k.p != '\n') {
+        for (;;) {
+            /* Not inside of an unknown mark, though: after it. */
+            if (sv.next <= sv.k.pos &&
+                (sv.k.pos >= sv.checked || !sv.verbatim))
+                put_anchors(sv.k.pos);
+            if (*sv.k.p == '\n')
+                break;
             put_text();
             (void)tx_walk_fill(&sv.k);
         }
@@ -1003,5 +1240,6 @@ int tx_gw_save(const TxDoc *d, IoWr *w, int crlf)
         tx_walk_take(&sv.k, 1);
     }
     tx_walk_drop(&sv.k);
+    put_cmts(d, crlf);
     return io_flush(w);
 }

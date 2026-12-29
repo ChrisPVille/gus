@@ -23,7 +23,8 @@
 Doc *doc_list;
 union DocIo doc_io;
 u8 doc_opbuf[JR_BODY_MAX];          /* an entry read back, or an inverse */
-static u8 opfull[DOC_OP_MAX];       /* the full operation being applied */
+u8 doc_opfull[DOC_OP_MAX];          /* the full operation being applied */
+#define opfull doc_opfull
 static u8 busy;
 
 /* ---- undo index ---- */
@@ -102,7 +103,7 @@ static int undo_init(Doc *d)
 
 /* ---- document file ---- */
 
-static int same_file(const FileId *x, const FileId *y)
+int doc_same_file(const FileId *x, const FileId *y)
 {
     return x->size == y->size && x->a == y->a && x->b == y->b;
 }
@@ -208,7 +209,7 @@ static int put_id(Doc *d, int kind, const FileId *id)
     return jr_append(&d->j, kind, 0, d->rev, d->clock, d->author, b, JR_ID);
 }
 
-static void get_id(const JrEntry *e, FileId *id)
+void doc_get_id(const JrEntry *e, FileId *id)
 {
     id->size = gus_get32(e->data);
     id->a = gus_get32(e->data + 4);
@@ -377,8 +378,8 @@ static int tail_matches(OsFile f, u32 end, const FileId *id, Scan *s)
         jr_rd_mem(&jr, tail + LONGEST - n, n, end - n);
         if (jr_next(&jr, doc_opbuf, &e) == GE_OK && e.end == end &&
             e.kind == JR_SNAPSHOT && e.n == JR_ID) {
-            get_id(&e, &found);
-            if (!same_file(&found, id))
+            doc_get_id(&e, &found);
+            if (!doc_same_file(&found, id))
                 return 0;
             s->good = s->match = end;
             s->rev = s->match_rev = e.rev;
@@ -412,8 +413,8 @@ static int is_ours(const Doc *d, const JrEntry *e, const FileId *id,
     u32 want;
 
     if (e->n == JR_ID) {
-        get_id(e, &found);
-        return same_file(&found, id);
+        doc_get_id(e, &found);
+        return doc_same_file(&found, id);
     }
     if (e->n != JR_ID1 || gus_get32(e->data) != id->size)
         return 0;
@@ -481,14 +482,13 @@ static int scan_journal(const Doc *d, u32 end, const FileId *id, Scan *s)
             s->side = e.end;
             s->side_ops = s->ops;
             s->side_rev = e.rev;
-            get_id(&e, &s->side_id);
+            doc_get_id(&e, &s->side_id);
         }
     }
     return rc == GE_EOF || rc == GE_FORMAT ? GE_OK : rc;
 }
 
-/* Gives a name the number it had when the operations were made. */
-static int replay_word(Doc *d, const JrEntry *e)
+int doc_set_word(Doc *d, const JrEntry *e)
 {
     const u8 *p = e->data, *end = p + e->n;
     char name[32];
@@ -526,7 +526,7 @@ static int replay(Doc *d, u32 off, u32 end, DocOpenInfo *info, u32 *stop)
             info->recovered_ops++;
             lose_saved_state(d);
         } else if (e.kind == JR_WORD) {
-            rc = replay_word(d, &e);
+            rc = doc_set_word(d, &e);
             if (rc != GE_OK) {
                 *stop = e.off;
                 return rc;
@@ -546,8 +546,7 @@ static u8 *big_buffer(void)
     return os_names_83() ? NULL : (u8 *)mem_palloc(BIG_IO);
 }
 
-/* Reads the model from a file; describes the file unless id is NULL. */
-static int load_model(Doc *d, const char *path, FileId *id)
+int doc_load_model(Doc *d, const char *path, FileId *id)
 {
     OsFile f = os_open(path, OS_RD | OS_PLAIN);
     IoRd r;
@@ -602,14 +601,14 @@ static int load_side(Doc *d, const Scan *s, int *used)
     if (side_path(d, path, sizeof path) != GE_OK)
         return GE_OK;
     drop_model(d);
-    if (load_model(d, path, &id) == GE_OK && same_file(&id, &s->side_id)) {
+    if (doc_load_model(d, path, &id) == GE_OK && doc_same_file(&id, &s->side_id)) {
         *used = 1;
         lose_saved_state(d);
         return GE_OK;
     }
     drop_model(d);
     return d->nofile ? d->type->create(&d->model)
-                     : load_model(d, d->path, NULL);
+                     : doc_load_model(d, d->path, NULL);
 }
 
 /* The journal does not belong to the file: keeps a copy under another name
@@ -752,48 +751,77 @@ static void finish_journal(Doc *d, int drop)
         if (d->j.size > d->snap_end) {
             /* If it cannot be cut the history goes too: dropped work must
              * not come back at the next opening. */
-            int rc = jr_cut(&d->j, d->snap_end);
-
-            if (rc != GE_OK)
+            if (jr_cut(&d->j, d->snap_end) != GE_OK) {
                 jr_drop(&d->j, d->jpath);
-            jr_close(&d->j);
-            return;
+                return;
+            }
+        } else {
+            d->j.len = (u16)(d->snap_end - d->j.size);
         }
-        d->j.len = (u16)(d->snap_end - d->j.size);
     }
-    (void)jr_sync(&d->j);       /* nobody is left to tell */
+    /* Nobody is left to tell about an error. */
+    if (jr_sync(&d->j) == GE_OK && drop && d->j.size > d->hist_max)
+        doc_prune(d);
     jr_close(&d->j);
 }
 
 /* ---- opening and closing ---- */
 
-static struct {
+static struct TypeMore {
     const char *type;
     const DocNames *fns;
-} name_type[NAME_TYPES];
+    DocJoin join;
+} type_more[NAME_TYPES + 1];    /* the last one: nothing, for other types */
 
-void doc_type_names(const char *type, const DocNames *fns)
+/* What is known about the document type beyond DocType. */
+static struct TypeMore *more_of(const char *type, int add)
 {
     int i;
 
     for (i = 0; i < NAME_TYPES; i++) {
-        if (name_type[i].type == NULL ||
-            strcmp(name_type[i].type, type) == 0) {
-            name_type[i].type = type;
-            name_type[i].fns = fns;
-            return;
-        }
+        if (type_more[i].type == NULL && add)
+            type_more[i].type = type;
+        if (type_more[i].type == NULL)
+            break;
+        if (strcmp(type_more[i].type, type) == 0)
+            return &type_more[i];
     }
+    return add ? NULL : &type_more[NAME_TYPES];
 }
 
-static const DocNames *names_of(const char *type)
+void doc_type_names(const char *type, const DocNames *fns)
 {
-    int i;
+    struct TypeMore *t = more_of(type, 1);
 
-    for (i = 0; i < NAME_TYPES && name_type[i].type != NULL; i++)
-        if (strcmp(name_type[i].type, type) == 0)
-            return name_type[i].fns;
-    return NULL;
+    if (t != NULL)
+        t->fns = fns;
+}
+
+void doc_type_join(const char *type, DocJoin join)
+{
+    struct TypeMore *t = more_of(type, 1);
+
+    if (t != NULL)
+        t->join = join;
+}
+
+DocJoin doc_join_of(const DocType *type)
+{
+    return more_of(type->name, 0)->join;
+}
+
+Doc *doc_alloc(const DocType *type)
+{
+    Doc *d = (Doc *)mem_pcalloc(sizeof *d);
+
+    if (d == NULL)
+        return NULL;
+    d->type = type;
+    d->names = more_of(type->name, 0)->fns;
+    d->j.f = -1;
+    d->brk = 1;
+    d->hist_max = HIST_MAX;
+    return d;
 }
 
 /* Frees a document's memory and handles; files stay as they are. */
@@ -892,7 +920,7 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
             d->nofile = 0;
     }
     rc = d->nofile ? d->type->create(&d->model)
-                   : load_model(d, d->path, d->locked ? &d->file : NULL);
+                   : doc_load_model(d, d->path, d->locked ? &d->file : NULL);
     if (rc != GE_OK)
         return rc;
     if (d->type->get_rev != NULL)
@@ -950,14 +978,10 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
         path = NULL;
     if (path == NULL && !(flags & DOC_CREATE))
         return GE_RANGE;
-    d = (Doc *)mem_pcalloc(sizeof *d);
+    d = doc_alloc(type);
     if (d == NULL)
         return GE_NOMEM;
-    d->type = type;
-    d->j.f = -1;
-    d->brk = 1;
     d->batch = (flags & DOC_NOJOURNAL) != 0;
-    d->names = names_of(type->name);
     d->clock = os_time();
     d->tick = os_ticks() - TICK_MS;
     rc = path != NULL ? open_named(d, path, flags, info) : open_untitled(d);
@@ -1526,6 +1550,34 @@ int doc_save(Doc *d)
     if (again && rc == GE_OK)
         set_locked(d, &got);
     return rc == GE_OK && d->j.f >= 0 ? jr_sync(&d->j) : rc;
+}
+
+int doc_save_version(Doc *d, const char *label)
+{
+    u8 b[1 + DOC_LABEL_MAX];
+    u16 n = (u16)GUS_MIN(strlen(label), DOC_LABEL_MAX - 1);
+    int rc = GE_OK;
+
+    if (busy)
+        return GE_BUSY;
+    if (d->read_only)
+        return GE_PERM;
+    if (d->path[0] == '\0')
+        return GE_NOTFOUND;
+    if (doc_modified(d) || d->nofile)
+        rc = doc_save(d);
+    if (rc == GE_OK)
+        rc = need_journal(d);
+    if (rc != GE_OK || d->j.f < 0)
+        return rc != GE_OK ? rc : GE_UNSUPPORTED;
+    b[0] = (u8)n;                       /* a varint: it is below 128 */
+    memcpy(b + 1, label, n);
+    /* The SNAPSHOT comes last, as doc_open likes it. */
+    rc = jr_append(&d->j, JR_NAME, 0, d->rev, d->clock, d->author, b,
+                   (u16)(n + 1));
+    if (rc == GE_OK)
+        rc = put_snapshot(d, &d->file);
+    return rc == GE_OK ? jr_sync(&d->j) : rc;
 }
 
 int doc_save_as(Doc *d, const char *path)

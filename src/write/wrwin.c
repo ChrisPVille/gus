@@ -108,6 +108,8 @@ static int idle(TuiWin *win)
     if (w->due && tui_win_active() == win) {
         w->due = 0;
         show_status(w);
+        if (tx_cmt_count(w->d->tx) > 0)
+            wr_note_show(w);
     }
     return wr_spell_slice(w);
 }
@@ -313,6 +315,11 @@ static int file_command(WrWin *w, u16 cmd, const TuiArg *arg)
         return wr_doc_save(w->d);
     case CMD_FILE_SAVEAS:
         return wr_doc_save_as(w->d, arg->str);
+    case CMD_FILE_SAVEVERSION:
+        return wr_save_version(w, arg->str);
+    case CMD_FILE_VERSIONS:
+        wr_versions(w);
+        return GE_OK;
     case CMD_FILE_IMPORT:
         reflow = 1;
         if (arg->str != NULL)
@@ -389,7 +396,7 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
         wr_spell_dialog(w);
         return GE_OK;
     }
-    return GE_UNSUPPORTED;
+    return wr_note_command(w, cmd, arg);
 }
 
 static u8 cmd_state(TuiWin *win, u16 cmd)
@@ -410,6 +417,8 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
     case CMD_PARA_PICK:
     case CMD_PARA_PROMOTE:
     case CMD_PARA_DEMOTE:
+    case CMD_FILE_SAVEVERSION:
+    case CMD_NOTE_ADD:
         on = edit;
         break;
     case CMD_FILE_NEW:
@@ -425,6 +434,14 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
     case CMD_EDIT_FINDPREV:
     case CMD_EDIT_GOTO:
     case CMD_SPELL_CHECK:
+    case CMD_NOTE_NEXT:
+    case CMD_NOTE_PREV:
+        break;
+    case CMD_NOTE_LIST:
+        on = tx_cmt_count(d->tx) > 0;
+        break;
+    case CMD_FILE_VERSIONS:
+        on = *doc_path(d->doc) != 0;
         break;
     case CMD_FILE_PRINT:
         on = !wr_printing();
@@ -512,7 +529,7 @@ int wr_win_open(WrDoc *d, WrWin **out)
     d->views++;
     hooks.ctx = w;
     hooks.changed = changed;
-    hooks.marks = wr_spell_marks;
+    hooks.marks = wr_marks;
     ed_set_hooks(w->v, &hooks);
     w->win = tui_win_open(&write_class, "", 0, 0, 0, 0, TW_DOC, w);
     if (w->win == NULL) {

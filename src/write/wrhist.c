@@ -1,0 +1,252 @@
+/* wrhist.c -- versions of a document (SY-6): saving one with a comment, and
+ * the dialog to look at, compare and restore them. */
+#include "wr_int.h"
+#include "gusres.h"
+#include <string.h>
+
+#define DEFAULT_KB 64
+
+int wr_save_version(WrWin *w, const char *label)
+{
+    char buf[DOC_LABEL_MAX];
+
+    if (!wr_can_edit(w))
+        return GE_PERM;
+    if (label == NULL) {
+        buf[0] = 0;
+        if (tui_prompt(tui_str(STR_WR_VERSION), tui_str(STR_WR_VER_LABEL),
+                       buf, sizeof buf) != IDOK)
+            return GE_CANCEL;
+        label = buf;
+    }
+    return wr_doc_save_version(w->d, label);
+}
+
+/* ================= what can be done with one ================= */
+
+static void failed(const WrDoc *d, u16 verb, int rc)
+{
+    char name[OS_NAME_MAX];
+
+    wr_doc_name(d, name, sizeof name);
+    if (rc == GE_BUSY)
+        tui_msgboxf(tui_str(STR_WR_VERSIONS), TUI_MB_OK,
+                    tui_str(STR_WR_VER_BUSY), name);
+    else
+        tui_error(tui_str(verb), rc);
+}
+
+/* Shows a version, or a comparison with one, in a window. v is taken over. */
+static int show(const WrDoc *d, Doc *v, u16 title, u32 time)
+{
+    char name[OS_NAME_MAX], when[20], buf[OS_NAME_MAX + 40];
+    WrDoc *vd;
+    WrWin *w;
+    int rc;
+
+    wr_doc_name(d, name, sizeof name);
+    wr_when(when, sizeof when, time);
+    gus_fmt(buf, sizeof buf, tui_str(title), name, when);
+    rc = wr_doc_wrap(&vd, v, doc_path(d->doc), buf);
+    if (rc != GE_OK)
+        return rc;
+    rc = wr_win_open(vd, &w);
+    if (rc != GE_OK)
+        wr_doc_release(vd);
+    return rc;
+}
+
+static int compare(const WrDoc *d, Doc *v, u32 time)
+{
+    u16 n;
+    int rc = tx_diff_mark((TxDoc *)doc_model(v), d->tx, &n);
+
+    if (rc != GE_OK || n == 0) {
+        doc_close(v);
+        if (rc == GE_OK)
+            tui_msgbox(tui_str(STR_WR_VERSIONS), tui_str(STR_WR_VER_SAME),
+                       TUI_MB_OK);
+        return rc;
+    }
+    rc = show(d, v, STR_WR_VER_SINCE, time);
+    if (rc == GE_OK)
+        tui_status_msgf(tui_str(STR_WR_VER_CHANGES), (unsigned)n);
+    return rc;
+}
+
+static int emit(void *ctx, const u8 *op, u16 n)
+{
+    return n ? doc_apply((Doc *)ctx, op, n, DOC_JOIN) : GE_TOOBIG;
+}
+
+static int morph(Doc *live, Doc *old)
+{
+    return tx_morph((TxDoc *)doc_model(live), (const TxDoc *)doc_model(old),
+                    emit, live);
+}
+
+static int restore(WrDoc *d, Doc *v, u32 time)
+{
+    char when[20];
+    WrWin *w;
+    int rc = doc_restore(d->doc, v, morph);
+
+    doc_close(v);
+    for (w = wr_wins; w != NULL; w = w->next)
+        if (w->d == d)
+            ed_marks_changed(w->v, 0, tx_len(d->tx->text));
+    wr_status_due(d);
+    if (rc != GE_OK)
+        return rc;
+    wr_when(when, sizeof when, time);
+    tui_status_msgf(tui_str(STR_WR_VER_RESTORED), when);
+    return GE_OK;
+}
+
+/* Does what the button id says with version i. */
+static void act(WrDoc *d, DocHist *h, u16 i, int id)
+{
+    static DocVersion ver;
+    Doc *v;
+    int rc;
+
+    tui_status_msg(tui_str(STR_WR_VER_READING));
+    tui_update();
+    rc = doc_hist_get(h, i, &ver);
+    if (rc == GE_OK)
+        rc = doc_hist_load(h, i, &v);
+    if (rc == GE_OK && id == ID_WR_V_COMPARE)
+        rc = compare(d, v, ver.time);
+    else if (rc == GE_OK && id == ID_WR_V_RESTORE)
+        rc = restore(d, v, ver.time);
+    else if (rc == GE_OK)
+        rc = show(d, v, STR_WR_VER_NAME, ver.time);
+    if (rc != GE_OK)
+        failed(d, id == ID_WR_V_RESTORE ? STR_WR_CANNOT_RESTORE
+                                        : STR_WR_CANNOT_VERSION, rc);
+}
+
+/* ================= the dialog ================= */
+
+static void row_text(void *ctx, u16 row, char *buf, u16 size)
+{
+    static DocVersion v;
+    char when[20];
+
+    buf[0] = 0;
+    if (doc_hist_get((DocHist *)ctx, row, &v) != GE_OK)
+        return;
+    wr_when(when, sizeof when, v.time);
+    v.author[10] = 0;           /* the width of its column */
+    gus_fmt(buf, size, tui_str(STR_WR_VER_ROW), when, v.author,
+            (unsigned)v.ops, v.label);
+}
+
+/* The limit as the document has it, in KB. */
+static i32 limit_of(const TxDoc *tx)
+{
+    const char *s = tx_prop_get(tx, "history");
+    i32 kb;
+
+    return s != NULL && gus_atoi(s, &kb) != 0 ? kb : DEFAULT_KB;
+}
+
+static int check_limit(TuiDlg *dlg, i32 *kb)
+{
+    if (tui_dlg_get_num(dlg, ID_WR_V_LIMIT, kb) && *kb >= 0 && *kb <= 9999)
+        return 1;
+    tui_msgbox(tui_str(STR_WR_VERSIONS), tui_str(STR_WR_VER_LIMIT),
+               TUI_MB_OK);
+    tui_dlg_focus(dlg, ID_WR_V_LIMIT);
+    return 0;
+}
+
+static int proc(TuiDlg *dlg, int msg, int id, void *ctx)
+{
+    const WrWin *w = (const WrWin *)ctx;
+    i32 kb;
+
+    if (msg == TUI_DM_INIT && doc_read_only(w->d->doc)) {
+        tui_dlg_enable(dlg, ID_WR_V_LIMIT, 0);
+        tui_dlg_enable(dlg, ID_WR_V_RESTORE, 0);
+        tui_dlg_enable(dlg, ID_WR_V_SAVE, 0);
+    }
+    if (msg == TUI_DM_ACTIVATE)
+        tui_dlg_end(dlg, IDOK);
+    if (msg != TUI_DM_BUTTON)
+        return 0;
+    /* Close, which is also Esc, always closes. */
+    if (id != IDCANCEL && !check_limit(dlg, &kb))
+        return 1;
+    if (id != IDOK && id != IDCANCEL)
+        tui_dlg_end(dlg, id);
+    return 0;
+}
+
+static void set_limit(WrDoc *d, i32 kb)
+{
+    u8 op[40];
+    char num[12];
+    int join = 0, rc;
+
+    if (kb == limit_of(d->tx) || doc_read_only(d->doc))
+        return;
+    gus_itoa(kb, num);
+    rc = wr_apply(d, op, tx_op_prop(op, sizeof op, "history", num), &join);
+    doc_undo_break(d->doc);
+    if (rc != GE_OK)
+        tui_error(tui_str(STR_WR_CANNOT_SETUP), rc);
+}
+
+/* Runs the dialog; *sel is the version chosen. */
+static int run(WrWin *w, DocHist *h, u16 *sel)
+{
+    TuiDlg *dlg = tui_dlg_create(DLG_WR_VERSIONS, proc, w);
+    const char *topic;
+    i32 kb = limit_of(w->d->tx);
+    int id;
+
+    if (dlg == NULL) {
+        tui_error(tui_str(STR_WR_CANNOT_ASK), GE_NOMEM);
+        return IDCANCEL;
+    }
+    tui_dlg_list(dlg, ID_WR_V_LIST, doc_hist_count(h), row_text, h);
+    tui_dlg_set_num(dlg, ID_WR_V_LIMIT, kb);
+    topic = tui_help_context("write.versions");
+    id = tui_dlg_run(dlg);
+    tui_help_context(topic);
+    *sel = tui_dlg_get_sel(dlg, ID_WR_V_LIST);
+    if (tui_dlg_get_num(dlg, ID_WR_V_LIMIT, &kb) && kb >= 0 && kb <= 9999)
+        set_limit(w->d, kb);
+    tui_dlg_free(dlg);
+    return id;
+}
+
+void wr_versions(WrWin *w)
+{
+    char name[OS_NAME_MAX];
+    WrDoc *d = w->d;
+    DocHist *h;
+    u16 sel = 0;
+    int id, rc = doc_hist_open(&h, d->doc);
+
+    if (rc != GE_OK) {
+        failed(d, STR_WR_CANNOT_VERSION, rc);
+        return;
+    }
+    if (doc_hist_count(h) == 0) {
+        doc_hist_close(h);
+        wr_doc_name(d, name, sizeof name);
+        tui_msgboxf(tui_str(STR_WR_VERSIONS), TUI_MB_OK,
+                    tui_str(STR_WR_VER_NONE), name);
+        return;
+    }
+    if (doc_hist_damaged(h))
+        tui_status_msg(tui_str(STR_WR_VER_DAMAGED));
+    id = run(w, h, &sel);
+    if (id == IDOK || id == ID_WR_V_COMPARE || id == ID_WR_V_RESTORE)
+        act(d, h, sel, id);
+    doc_hist_close(h);
+    if (id == ID_WR_V_SAVE)
+        (void)wr_save_version(w, NULL);
+}

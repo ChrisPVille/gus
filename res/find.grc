@@ -1,0 +1,72 @@
+# find.grc -- searching files from Desk: the dialog and the window with what
+# was found.
+#
+# KEYS. Space stops and continues the search; a lone Esc cannot, since on a
+# VT100 it is the first half of an Alt key.
+
+command desk.search "Find in Files..." "Find documents by what is in them, their name or date" arg
+command found.open "Open Found" "Open the file at the place found"
+command found.view "View Found" "Look at the file without opening it for editing"
+command found.stop "Stop or Continue" "Stop the search, or go on with it"
+
+context KC_FOUND
+
+keymap cua
+  *        Alt+\         desk.search
+  KC_FOUND Enter         found.open
+  KC_FOUND F3            found.view
+  KC_FOUND Alt+3         found.view
+  KC_FOUND Space         found.stop
+  KC_FOUND Up            edit.up
+  KC_FOUND Down          edit.down
+  KC_FOUND PgUp          edit.pageup
+  KC_FOUND PgDn          edit.pagedown
+  KC_FOUND Home          edit.top
+  KC_FOUND End           edit.bottom
+end
+
+keymap vt100
+  KC_FOUND Alt+Up        edit.pageup
+  KC_FOUND Alt+Down      edit.pagedown
+  KC_FOUND Esc <         edit.top
+  KC_FOUND Esc >         edit.bottom
+end
+
+string STR_FI_TITLE "Found"
+string STR_FI_NAMES "Files found"
+string STR_FI_RUN "Searching... %u found, %lu files read"
+string STR_FI_STOP "Stopped: %u found, %lu files read"
+string STR_FI_DONE "%u found, %lu files read"
+string STR_FI_FULL "The first %u found, %lu files read"
+string STR_FI_FAILED ", %u not readable"
+string STR_FI_SKIPPED ", %u links to directories left out"
+string STR_FI_HINT "~Enter~ opens  ~%s~ View  ~%s~ Stop or continue  ~%s~ New search"
+string STR_FI_CANNOT "search"
+string STR_FI_BAD_RE "This is not a valid regular expression.\nSee the help on Find in Files."
+string STR_FI_BAD_DATE "Dates are written as 2026-12-31."
+string STR_FI_NOTHING "Give a text, a part of the name or a date to look for."
+
+dialog DLG_SEARCH "Find in Files" 64 17
+  label  -             2  1 10 "&Text:"
+  edit   ID_FI_TEXT   13  1 46 max=80
+  radio  ID_FI_WORDS  13  2 22 "All these &words"
+  radio  ID_FI_PHRASE 13  3 22 "The &phrase"
+  radio  ID_FI_REGEX  13  4 24 "A regular e&xpression"
+  check  ID_FI_CASE   39  2 20 "Match &case"
+  check  ID_FI_WORD   39  3 20 "W&hole words"
+  label  -             2  6 10 "&Name:"
+  edit   ID_FI_NAME   13  6 20 max=39
+  label  -            34  6 26 "part of it, or with * and ?"
+  label  -             2  7 10 "Kin&ds:"
+  edit   ID_FI_EXTS   13  7 20 max=39
+  label  -            34  7 26 "gw;txt or *, empty: usual"
+  label  -             2  8 10 "Chan&ged:"
+  edit   ID_FI_FROM   13  8 12 max=10
+  label  -            27  8 4 "t&o:"
+  edit   ID_FI_TO     32  8 12 max=10
+  label  -             2 10 10 "&Look in:"
+  edit   ID_FI_DIR    13 10 46 max=199
+  label  -            13 11 46 "(empty: your documents)"
+  button IDOK         19 13 10 "Find" default
+  button IDCANCEL     34 13 10 "Cancel"
+end

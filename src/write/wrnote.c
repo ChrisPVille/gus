@@ -1,0 +1,494 @@
+/* wrnote.c -- comments (WR-13): their marks, what the status line shows of
+ * them, and the dialogs. */
+#include "wr_int.h"
+#include "gusres.h"
+#include <string.h>
+
+#define TEXT_MAX 240            /* characters the dialog takes */
+#define SUGGESTED (TXA_SUG_INS | TXA_SUG_DEL)
+
+/* ================= marks ================= */
+
+/* Adds a range to n marks, which stay ascending and apart. */
+static int add_mark(EdMark *m, int n, int max, u32 from, u32 to)
+{
+    int at = 0, k;
+
+    while (at < n && m[at].to < from)
+        at++;
+    /* It takes in all it touches: at .. k-1. */
+    for (k = at; k < n && m[k].from <= to; k++) {
+        from = GUS_MIN(from, m[k].from);
+        to = GUS_MAX(to, m[k].to);
+    }
+    if (k == at && n == max)
+        return n;
+    memmove(m + at + 1, m + k, (u16)((n - k) * sizeof *m));
+    m[at].from = from;
+    m[at].to = to;
+    return n - (k - at) + 1;
+}
+
+int wr_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out, int max)
+{
+    const TxDoc *tx = ((WrWin *)ctx)->d->tx;
+    int n = wr_spell_marks(ctx, v, from, to, out, max), i = 0;
+    u32 a, b;
+
+    while (tx_cmt_near(tx, from, to, &i, &a, &b) >= 0)
+        n = add_mark(out, n, max, GUS_MAX(a, from), GUS_MIN(b, to));
+    return n;
+}
+
+/* ================= the comment at the cursor ================= */
+
+/* One line of a comment's text. */
+static void one_line(char *buf, u16 size, const char *s)
+{
+    gus_strlcpy(buf, s, size);
+    for (; *buf; buf++)
+        if (*buf == '\n' || *buf == '\t')
+            *buf = ' ';
+}
+
+void wr_note_show(WrWin *w)
+{
+    const TxDoc *tx = w->d->tx;
+    char text[60];
+    TxComment c;
+    u32 pos = ed_pos(w->v), a, b, best = 0;
+    int i = 0, k, at = -1, more = 0;
+
+    if (pos == w->note_at)
+        return;                 /* it was shown, and may cover nothing new */
+    while ((k = tx_cmt_near(tx, pos, pos + 1, &i, &a, &b)) >= 0) {
+        more++;
+        if (at < 0 || b - a < best) {
+            at = k;             /* the one with the shortest range */
+            best = b - a;
+        }
+    }
+    w->note_at = at < 0 ? 0xFFFFFFFFUL : pos;
+    if (at < 0 || tx_cmt_get(tx, at, &c) != GE_OK)
+        return;
+    one_line(text, sizeof text, c.text);
+    a = c.id;
+    for (i = 0; tx_cmt_get(tx, i, &c) == GE_OK; i++)
+        more += c.parent == (u16)a;
+    (void)tx_cmt_get(tx, at, &c);
+    if (more > 1)
+        tui_status_msgf(tui_str(STR_WR_NOTE_SHOW_N), c.author, text,
+                        more - 1);
+    else
+        tui_status_msgf(tui_str(STR_WR_NOTE_SHOW), c.author, text);
+}
+
+/* ================= changing ================= */
+
+/* Shows the marks as they are now. */
+static void marks_changed(const WrDoc *d)
+{
+    WrWin *w;
+
+    for (w = wr_wins; w != NULL; w = w->next) {
+        if (w->d != d)
+            continue;
+        ed_marks_changed(w->v, 0, tx_len(d->tx->text));
+        w->note_at = 0xFFFFFFFFUL;
+        w->due = 1;
+    }
+}
+
+/* Puts comment c in its place; text NULL removes it. */
+static int apply(WrDoc *d, const TxComment *c, int *join)
+{
+    u8 *op = (u8 *)mem_palloc(TXC_TEXT_MAX + 100);
+    int rc = GE_NOMEM;
+
+    if (op != NULL)
+        rc = wr_apply(d, op, tx_op_cmt(op, TXC_TEXT_MAX + 100, c), join);
+    mem_pfree(op);
+    return rc;
+}
+
+/* The end of a change, which is one undo step. */
+static int done(WrDoc *d, int rc)
+{
+    doc_undo_break(d->doc);
+    marks_changed(d);
+    if (rc != GE_OK)
+        tui_error(tui_str(STR_WR_CANNOT_NOTE), rc);
+    return rc;
+}
+
+/* Asks for a text; 0: there is none. */
+static int ask(u16 title, char *buf)
+{
+    return tui_prompt(tui_str(title), tui_str(STR_WR_NOTE_TEXT), buf,
+                      TEXT_MAX) == IDOK && buf[0] != 0;
+}
+
+/* Adds a comment of this user. */
+static int add(WrDoc *d, u16 parent, u32 from, u32 to, const char *text)
+{
+    char me[TXC_AUTHOR_MAX + 1];
+    TxComment c;
+    int join = 0;
+
+    if (os_user_name(me, sizeof me) == GE_TOOBIG)
+        me[sizeof me - 1] = 0;
+    memset(&c, 0, sizeof c);
+    c.id = tx_cmt_new_id(d->tx);
+    c.parent = parent;
+    c.time = os_time();
+    c.from = from;
+    c.to = to;
+    c.author = me;
+    c.text = text;
+    return done(d, tx_cmt_count(d->tx) < TXC_MAX ? apply(d, &c, &join)
+                                                 : GE_TOOBIG);
+}
+
+static int in_word(const TxStore *t, u32 pos)
+{
+    u8 c = tx_char(t, pos);
+
+    return c >= 0x80 || gus_isalnum(c);
+}
+
+/* A comment on the selection, or on the word at the cursor. */
+static int add_here(WrWin *w, const char *text)
+{
+    const TxStore *t = w->d->tx->text;
+    char buf[TEXT_MAX];
+    u32 from, to;
+
+    if (!wr_can_edit(w))
+        return GE_PERM;
+    if (!ed_get_selection(w->v, &from, &to)) {
+        from = to = ed_pos(w->v);
+        while (from > 0 && in_word(t, from - 1))
+            from--;
+        while (in_word(t, to))
+            to++;
+    }
+    if (text == NULL) {
+        buf[0] = 0;
+        if (!ask(STR_WR_NOTE, buf))
+            return GE_CANCEL;
+        text = buf;
+    }
+    return add(w->d, 0, from, to, text);
+}
+
+/* ================= from one to the next ================= */
+
+/* Finds where suggested changes begin, as a comparison shows them: the first
+ * place behind pos, or the last before it. */
+static int next_change(const TxStore *t, u32 pos, int back, u32 *at)
+{
+    u32 i, end = back ? pos : tx_len(t);
+    u16 k, attr;
+    int in = 0, now, found = 0;
+
+    for (i = back ? 0 : pos; i < end; i += k) {
+        k = tx_run(t, i, NULL, 0x7FFF, &attr);
+        if (k == 1 && tx_char(t, i) == '\n')
+            continue;           /* a change can go on in the next one */
+        now = (attr & SUGGESTED) != 0;
+        if (now && !in && (back || i > pos)) {
+            *at = i;
+            found = 1;
+            if (!back)
+                break;
+        }
+        in = now;
+    }
+    return found;
+}
+
+/* The nearest comment behind pos, or before it. */
+static int next_note(const TxDoc *tx, u32 pos, int back, u32 *at)
+{
+    u32 a, b;
+    int i, found = 0;
+
+    for (i = 0; i < tx_cmt_count(tx); i++) {
+        if (!tx_cmt_range(tx, i, &a, &b) || (back ? a >= pos : a <= pos))
+            continue;
+        if (!found || (back ? a > *at : a < *at))
+            *at = a;
+        found = 1;
+    }
+    return found;
+}
+
+static int step(WrWin *w, int back)
+{
+    const TxDoc *tx = w->d->tx;
+    u32 pos = ed_pos(w->v), a, b;
+    int i, one, two;
+
+    /* Once around, if there is no more in this direction. */
+    for (i = 0; i < 2; i++) {
+        one = next_note(tx, pos, back, &a);
+        two = next_change(tx->text, pos, back, &b);
+        if (one || two) {
+            if (!one || (two && (back ? b > a : b < a)))
+                a = b;
+            ed_goto(w->v, a);
+            return GE_OK;
+        }
+        pos = back ? tx_len(tx->text) : 0;
+        /* One at the very beginning is not behind 0. */
+        if (!back && ((tx_attr(tx->text, 0) & SUGGESTED) != 0 ||
+                      next_note(tx, 1, 1, &a))) {
+            ed_goto(w->v, 0);
+            return GE_OK;
+        }
+    }
+    tui_status_msg(tui_str(STR_WR_NOTE_NONE));
+    return GE_NOTFOUND;
+}
+
+/* ================= the list ================= */
+
+typedef struct NoteRow {        /* in the order they are shown */
+    u32 from;
+    u16 top;                    /* the comment that a reply answers, */
+    u16 id;                     /* or both the same */
+} NoteRow;
+
+typedef struct Notes {
+    WrWin *w;
+    NoteRow *row;
+    u16 n;
+} Notes;
+
+static int by_place(const void *x, const void *y)
+{
+    const NoteRow *a = (const NoteRow *)x, *b = (const NoteRow *)y;
+
+    if (a->from != b->from)
+        return a->from < b->from ? -1 : 1;
+    if (a->top != b->top)
+        return a->top < b->top ? -1 : 1;
+    if (a->id == b->id)
+        return 0;
+    if (a->id == a->top || b->id == b->top)
+        return a->id == a->top ? -1 : 1;
+    return a->id < b->id ? -1 : 1;
+}
+
+static int fill(Notes *l)
+{
+    const TxDoc *tx = l->w->d->tx;
+    TxComment c;
+    int i, n = tx_cmt_count(tx);
+
+    mem_pfree(l->row);
+    l->n = 0;
+    l->row = (NoteRow *)mem_palloc((u16)((n + 1) * sizeof *l->row));
+    if (l->row == NULL)
+        return GE_NOMEM;
+    for (i = 0; i < n && tx_cmt_get(tx, i, &c) == GE_OK; i++) {
+        l->row[i].from = c.from;
+        l->row[i].id = c.id;
+        l->row[i].top = c.parent != 0 && tx_cmt_find(tx, c.parent) >= 0
+                            ? c.parent : c.id;
+    }
+    l->n = (u16)i;
+    gus_sort(l->row, l->n, sizeof *l->row, by_place);
+    return GE_OK;
+}
+
+void wr_when(char *buf, u16 size, u32 time)
+{
+    char day[12], hm[8];
+    GusDate t;
+
+    gus_date_from_time(time + (u32)os_tz_offset(time), &t);
+    gus_fmt_date(day, &t);
+    gus_fmt_hm(hm, &t);
+    gus_fmt(buf, size, "%s %s", day, hm);
+}
+
+static void row_text(void *ctx, u16 row, char *buf, u16 size)
+{
+    const Notes *l = (const Notes *)ctx;
+    const TxDoc *tx = l->w->d->tx;
+    char when[20], text[80];
+    TxComment c;
+
+    buf[0] = 0;
+    if (row >= l->n ||
+        tx_cmt_get(tx, tx_cmt_find(tx, l->row[row].id), &c) != GE_OK)
+        return;
+    wr_when(when, sizeof when, c.time);
+    one_line(text, sizeof text, c.text);
+    gus_fmt(buf, size, tui_str(STR_WR_NOTE_ROW),
+            c.id != l->row[row].top ? "   " : c.flags & TXC_DONE ?
+            tui_str(STR_WR_NOTE_DONE) : "", c.author, when, text);
+}
+
+/* Removes a comment and what answers it. */
+static int remove_note(WrDoc *d, u16 id)
+{
+    TxComment c;
+    int i, join = 0, rc;
+
+    c.id = id;
+    c.text = NULL;
+    rc = apply(d, &c, &join);
+    for (i = 0; rc == GE_OK && tx_cmt_get(d->tx, i, &c) == GE_OK; ) {
+        if (c.parent != id) {
+            i++;
+            continue;
+        }
+        c.text = NULL;
+        rc = apply(d, &c, &join);
+    }
+    return done(d, rc);
+}
+
+/* Lets the user write a comment anew. */
+static int edit_note(WrDoc *d, u16 id)
+{
+    char buf[TEXT_MAX];
+    TxComment c;
+    int join = 0;
+
+    if (tx_cmt_get(d->tx, tx_cmt_find(d->tx, id), &c) != GE_OK)
+        return GE_NOTFOUND;
+    one_line(buf, sizeof buf, c.text);
+    if (!ask(STR_WR_NOTE_EDIT, buf))
+        return GE_CANCEL;
+    (void)tx_cmt_get(d->tx, tx_cmt_find(d->tx, id), &c);
+    c.time = os_time();
+    c.text = buf;
+    return done(d, apply(d, &c, &join));
+}
+
+static int toggle_done(WrDoc *d, u16 id)
+{
+    char *text;
+    TxComment c;
+    int join = 0, rc;
+
+    if (tx_cmt_get(d->tx, tx_cmt_find(d->tx, id), &c) != GE_OK)
+        return GE_NOTFOUND;
+    text = (char *)mem_palloc((u16)(strlen(c.text) + 1));
+    if (text == NULL)
+        return done(d, GE_NOMEM);
+    strcpy(text, c.text);
+    c.text = text;
+    c.flags ^= TXC_DONE;
+    rc = done(d, apply(d, &c, &join));
+    mem_pfree(text);
+    return rc;
+}
+
+/* A button for the comment of row r. */
+static int act(Notes *l, int id, const NoteRow *r)
+{
+    char buf[TEXT_MAX];
+    WrDoc *d = l->w->d;
+
+    switch (id) {
+    case ID_WR_N_REPLY:
+        buf[0] = 0;
+        return ask(STR_WR_NOTE_REPLY, buf) ? add(d, r->top, 0, 0, buf)
+                                           : GE_CANCEL;
+    case ID_WR_N_EDIT:
+        return edit_note(d, r->id);
+    case ID_WR_N_DONE:
+        return toggle_done(d, r->top);
+    case ID_WR_N_DELETE:
+        if (tui_msgbox(tui_str(STR_WR_NOTE), tui_str(STR_WR_NOTE_ASK),
+                       TUI_MB_YESNO) != IDYES)
+            return GE_CANCEL;
+        return remove_note(d, r->id);
+    }
+    return GE_UNSUPPORTED;
+}
+
+static int list_proc(TuiDlg *dlg, int msg, int id, void *ctx)
+{
+    Notes *l = (Notes *)ctx;
+    NoteRow r;
+    u16 sel;
+
+    if (msg == TUI_DM_ACTIVATE)
+        tui_dlg_end(dlg, IDOK);
+    if (msg != TUI_DM_BUTTON || id == IDOK || id == IDCANCEL)
+        return 0;
+    sel = tui_dlg_get_sel(dlg, ID_WR_N_LIST);
+    if (sel < l->n && wr_can_edit(l->w)) {
+        r = l->row[sel];
+        if (act(l, id, &r) == GE_OK) {
+            if (fill(l) != GE_OK || l->n == 0)
+                tui_dlg_end(dlg, IDCANCEL);
+            /* The same comment, wherever it is now. */
+            for (sel = 0; sel + 1 < l->n && l->row[sel].id != r.id; sel++)
+                ;
+            tui_dlg_list(dlg, ID_WR_N_LIST, l->n, row_text, l);
+            tui_dlg_set_sel(dlg, ID_WR_N_LIST, sel);
+        }
+    }
+    return 1;
+}
+
+static int list_notes(WrWin *w)
+{
+    Notes l;
+    TuiDlg *dlg;
+    const char *topic;
+    u32 pos = ed_pos(w->v);
+    u16 i;
+    int id;
+
+    memset(&l, 0, sizeof l);
+    l.w = w;
+    if (tx_cmt_count(w->d->tx) == 0) {
+        tui_status_msg(tui_str(STR_WR_NOTE_NONE));
+        return GE_NOTFOUND;
+    }
+    dlg = tui_dlg_create(DLG_WR_NOTES, list_proc, &l);
+    if (dlg == NULL || fill(&l) != GE_OK) {
+        if (dlg != NULL)
+            tui_dlg_free(dlg);
+        tui_error(tui_str(STR_WR_CANNOT_ASK), GE_NOMEM);
+        return GE_NOMEM;
+    }
+    tui_dlg_list(dlg, ID_WR_N_LIST, l.n, row_text, &l);
+    /* The one at the cursor, or the first behind it. */
+    for (i = 0; i + 1 < l.n && l.row[i + 1].from <= pos; i++)
+        ;
+    while (i > 0 && l.row[i].top != l.row[i].id)
+        i--;
+    tui_dlg_set_sel(dlg, ID_WR_N_LIST, i);
+    topic = tui_help_context("write.comments");
+    id = tui_dlg_run(dlg);
+    tui_help_context(topic);
+    i = tui_dlg_get_sel(dlg, ID_WR_N_LIST);
+    tui_dlg_free(dlg);
+    if (id == IDOK && i < l.n)
+        ed_goto(w->v, l.row[i].from);
+    mem_pfree(l.row);
+    return GE_OK;
+}
+
+int wr_note_command(WrWin *w, u16 cmd, const TuiArg *arg)
+{
+    switch (cmd) {
+    case CMD_NOTE_ADD:
+        return add_here(w, arg->str);
+    case CMD_NOTE_NEXT:
+        return step(w, 0);
+    case CMD_NOTE_PREV:
+        return step(w, 1);
+    case CMD_NOTE_LIST:
+        return list_notes(w);
+    }
+    return GE_UNSUPPORTED;
+}

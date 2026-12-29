@@ -60,6 +60,11 @@ struct TuiDlg {
 };
 
 /* ---- tui_dlg.c ---- */
+/* tui_dlg_create() for a dialog made at run time: rd has the title, the outer
+ * size and the count, ctl the controls. The title and the labels must stay
+ * while the dialog does. */
+TuiDlg *tui_dlg_build(const ResDlg *rd, const ResCtl *ctl, TuiDlgProc proc,
+                      void *ctx);
 int tui_dlg_index(const TuiDlg *d, int id);     /* -1 if unknown */
 /* Before showing: outer size; place of a control, w = 0 hides it. */
 void tui_dlg_size(TuiDlg *d, int w, int h);

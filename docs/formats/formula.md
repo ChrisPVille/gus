@@ -3,7 +3,9 @@
 The language of formulas in Calc, Base and fields in Write, its numbers and
 number formats. The library is `gusform` (`src/form`, contract
 `gusform.h`). Files hold formulas as text, in the normal form described here;
-the byte code in memory is private to a version of the library.
+the byte code is private to a version of the library: fm_code_version()
+names it. A program may store code beside the source (Calc does, see gc.md)
+and must compile the source again when the version differs.
 `tests/data/form/conform.inc` has about a thousand formulas with their exact
 results.
 
@@ -134,8 +136,9 @@ negative zero: too large a result is `#NUM!`, too small a one is 0. Whole
 numbers of 32 bits are kept as integers inside, which nobody can see.
 
 `+ - * /` and square roots are rounded correctly (to nearest, ties to even) and give the
-same bits on all machines. So do all the functions: they are integer code, too,
-and never use the FPU. Errors in units in the last place, against 113-bit
+same bits on all machines, with and without an FPU card. So do all the
+functions: they are integer code, too, and leave the card alone unless the
+setting `fpu.functions` says otherwise (below). Errors in units in the last place, against 113-bit
 references (300,000 points for each range):
 
 | | largest error |
@@ -164,18 +167,89 @@ stored as a little less.
 Neither base machine has an FPU. Cycles on the CMMC-68 (68010, 8 MHz,
 emulator), with inputs like 19.99 and 1.2:
 
-| | libgcc | this library | FPU card (libfp882) |
+| | libgcc | this library | with the FPU card |
 |---|---|---|---|
-| add, subtract | 1,540-2,600 | 1,540-2,100 | 457-494 |
-| multiply | 6,340-7,000 | 2,040-3,500 | same |
-| divide | 4,460-6,700 | 5,900-6,800 | same |
+| add, subtract | 1,540-2,600 | 1,540-2,100 | 700 |
+| multiply | 6,340-7,000 | 2,040-3,500 | 1,050 |
+| divide | 4,460-6,700 | 5,900-6,800 | 900 |
+| square root | | 38,000 | 1,300 |
+| add to a sum | | 1,540-2,100 | 160 on the card |
 | compare | 140 | 480-640 (15 digits) | |
 | integer to double | | 620 | |
 
 On DOS the emulated floating point of Open Watcom would add 12 KB that must
 stay resident; this library's arithmetic is 5 KB. Results are the same on
 both machines, with and without a card, which no use of two compilers and two
-kinds of FPU would give. A card can do `+ - * /` through `fm_arith_set`.
+kinds of FPU would give.
+
+### The FPU card
+
+The CMMC-68 can have an MC68881 or MC68882 on a card. GUS looks for it when the
+first formula of a session is about to be calculated (`os_fpu_probe`) and then
+does `+ - * /`, square roots and the running sum of SUM, AVERAGE, SUMSQ, VAR,
+STDEV, SUMIF and AVERAGEIF on it. Results are the same bits as without it:
+
+- The chip rounds each result to 53 bits, to nearest even, as the library does.
+- An infinite result is `#NUM!`. Results near or below the smallest normal
+  number are calculated again in integers, because the chip rounds them twice.
+- A sum stays in the chip only while all its numbers lie between 2^-959 and
+  2^961. The chip's registers have a wider range than a double and would hide
+  an overflow or a result that has to be 0.
+
+`tests/unit/t_fpu.c` compares card and integer code. Without the card nothing
+changes; there is no driver for an 8087.
+
+Settings, in `gus.ini`:
+
+| | |
+|---|---|
+| `fpu=auto` | use the card if it is there (default) |
+| `fpu=off` | never look for it |
+| `fpu.functions=off` | functions are integer code (default) |
+| `fpu.functions=on` | SIN, COS, TAN, ATAN, EXP, LN, LOG10, and powers that are not whole numbers up to 256, are done on the card |
+
+**With `fpu.functions=on` the last digits of a sheet depend on the machine.** The
+same file can show other values on a PC, on a CMMC-68 without the card, and
+for a user with the other setting, and comparisons of calculated values can
+turn out differently. Other functions (money, ASIN, ACOS, ATAN2, LOG with a
+base) stay in integers. A card function takes 500 to 1,200 cycles instead of
+85,000 to 130,000: `=SIN(A1)` 10,600 in all instead of 104,000. In 2,000 random
+arguments each, the emulator's chip and the integer code differed in 0 or 1
+results of SIN, COS, TAN, ATAN, EXP, LN and LOG10, none of them in 15 digits,
+and in 301 results of `x^y`, 10 of them in 15 digits; always by one unit of
+2^-52. The emulator takes these functions from the C library of the PC it runs
+on: a real chip has its own errors, and this has to be measured again there.
+
+What the card brings (`tests/bench/b_form.c`, cycles; the host's part of finding
+a cell is small there):
+
+| | without | with |
+|---|---|---|
+| `=A1` (no arithmetic) | 4,800 | 4,800 |
+| `=A1*B1+C1` | 14,900 | 12,000 |
+| `=ROUND(A1*B1,2)` | 30,500 | 20,000 |
+| `=SUM` of 100 fractions | 412,000 | 276,000 |
+| `=STDEV` of 100 fractions | 1,450,000 | 767,000 |
+| `=SQRT(A1)` | 48,700 | 11,900 |
+| `=PMT(0.05/12,360,200000)` | 177,000 | 164,000 |
+| 1,000 times `=A1*B1` | 2.3 s | 2.0 s |
+| 1,000 times `=IF(A1>10,ROUND(A1*1.2,2),0)` | 5.4 s | 4.5 s |
+| one input, 10 dependents and a total | 28 ms | 24 ms |
+| one input, 50 dependents and a total | 96 ms | 79 ms |
+
+Arithmetic is a third of `=A1*B1+C1` without the card and about a seventh with
+it; the rest is the evaluator: fetching cells, types, the stack. In a
+recalculation of `=A1*B1` a formula takes 16,300 cycles with the card, of which
+the multiplication is 1,000. No card can bring that to the 1 s of the
+specification; a faster evaluator and dependency walk could.
+
+**Several users.** The chip belongs to one process at a time. NetBSD moves it when
+another process touches it, which costs about 8,100 cycles (1 ms) for saving
+one state and loading the other, and as much for the first use. That happens at
+most once each time the system switches between two sessions that are both
+calculating, and a switch alone costs about 50,000 cycles: two or more users who
+recalculate at once lose at most a sixth of the switching time more. Sessions
+that do not calculate never touch the chip and pay nothing.
 
 ## Dates and times
 

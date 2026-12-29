@@ -1,0 +1,78 @@
+# rec.grc -- what the record files of Cards, Cal and Plan have in common:
+# books, forms, printing (src/rec).
+
+# ---- strings: lists and forms ----
+string STR_REC_YES "yes"
+string STR_REC_BLANK "(blank)"
+string STR_REC_NONE "(none)"
+string STR_REC_MORE "..."
+string STR_REC_OK "OK"
+string STR_REC_CANCEL "Cancel"
+string STR_REC_BAD_DATE "%s: enter a date such as 2026-12-29, 12-29, today or +7."
+string STR_REC_BAD_TIME "%s: enter a time such as 9:30 or 1430."
+string STR_REC_BAD_STAMP "%s: enter a date and a time such as 2026-12-29 9:30."
+string STR_REC_BAD_NUM "%s: enter a whole number."
+string STR_REC_TOO_LONG "%s: the text is too long."
+string STR_REC_CANNOT_FORM "show the form"
+string STR_REC_MEMO_HINT "~%s~ keeps the text  ~%s~ closes  ~%s~ Menu"
+string STR_REC_MEMO_ASK "Keep the changes to the text?"
+
+# ---- strings: files ----
+string STR_REC_OPEN "Open"
+string STR_REC_CANNOT_OPEN "open %s"
+string STR_REC_CANNOT_SAVE "save %s"
+string STR_REC_CANNOT_DO "make the change"
+string STR_REC_SAVED "Saved %s"
+string STR_REC_SAVEAS "Save As"
+string STR_REC_CLOSE "Close"
+string STR_REC_ASK_SAVE "Save the changes to %s?"
+string STR_REC_LOCK_TITLE "In Use"
+string STR_REC_LOCKED "%s is being changed by\n%s on %s, since %s %s.\n\nYou can look at it, but not change it."
+string STR_REC_NO_JOURNAL "%s can only be read: your changes could not be kept safe.\nThe hidden file beside it for that cannot be written."
+string STR_REC_RECOVER_TITLE "Recovery"
+string STR_REC_RECOVERED "GUS ended without saving %s.\n%lu changes were restored. They are not saved in the file yet."
+string STR_REC_DROPPED "Changes to %s that were not saved could not be restored:\nthe file has been changed since."
+string STR_REC_READONLY "The file is open for reading only"
+string STR_REC_NO_UNDO "Nothing to undo"
+string STR_REC_NO_REDO "Nothing to redo"
+
+# ---- strings: printing ----
+string STR_REC_PRINT "Print"
+string STR_REC_PRINTING "Writing the pages ..."
+string STR_REC_PRINTED "Printed (pages: %u)"
+string STR_REC_CANNOT_PRINT "print"
+
+
+# ---- the window for a text of several lines: keys as in the editor ----
+menu MENU_MEMO
+  popup "&Text"
+    item "&Keep" file.save
+    item "&Close" window.close
+  end
+  popup "&Edit"
+    item "&Undo" edit.undo
+    item "&Redo" edit.redo
+    separator
+    item "Cu&t" edit.cut
+    item "&Copy" edit.copy
+    item "&Paste" edit.paste
+    item "Select &All" edit.selectall
+  end
+end
+
+dialog DLG_REC_PRINT "Print" 56 15
+  group  -               2  1 22 5 "What"
+  radio  ID_REC_LIST     4  2 18 "&List"
+  radio  ID_REC_CARDS    4  3 18 "&Cards"
+  radio  ID_REC_LABELS   4  4 18 "La&bels"
+  group  -              28  1 24 5 "Print as"
+  radio  ID_REC_PS      30  2 18 "Po&stScript"
+  radio  ID_REC_PCL     30  3 18 "PC&L"
+  radio  ID_REC_TEXT    30  4 18 "&Text"
+  label  -               2  7 10 "P&rinter:"
+  edit   ID_REC_PRINTER 13  7 39 max=60
+  label  -               2  9 10 "Or &file:"
+  edit   ID_REC_FILE    13  9 39 max=80
+  button IDOK           15 11 10 "OK" default
+  button IDCANCEL       31 11 10 "Cancel"
+end

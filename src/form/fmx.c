@@ -637,6 +637,10 @@ int fm_sqrt(FmNum *r, const FmNum *x)
     }
     if (a.neg)
         return FME_NUM;
+    if (fm_unit) {
+        fm_unit->sqrt(r, x);
+        return 0;
+    }
     e = a.e;
     if (e & 1)
         e--;                    /* a.hi:a.lo is worth [2, 4) */

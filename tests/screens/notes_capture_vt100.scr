@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 23 9
+text
+|  File  Edit  Note  View  Format  Window  Help                                  |
+|------------------------------------ Notes -------------------------------------|
+|general (4)                 | Tags: home red                                   ^|
+|*Apple cake           10:30 | - Apple cake                                     #|
+| Banana               11-05 |     Three apples, no sugar. See [[Cherry pie]].  :|
+| Cherry pie           12-15 |   + What to buy                                  :|
+| Dates and other lon> 01-24 |   - How long                                     :|
+|        +------------------------- Quick Note -------------------------+       :|
+|        |                                                              |       :|
+|        |  Note:   Eggs                                                |       :|
+|        |  Title:                                                      |       :|
+|        |  Tags:                                                       |       :|
+|        |                                                              |       :|
+|        |                  <  Keep  >      < Cancel >                  |       :|
+|        |                                                              |       :|
+|        +--------------------------------------------------------------+       :|
+|                            |                                                  :|
+|                            |                                                  :|
+|                            |                                                  :|
+|                            |                                                  :|
+|                            |                                                  :|
+|                            |                                                  :|
+|                            |                                                  v|
+| Enter Edit  Esc % Text  Esc ; Raise  Esc ' Lower                               |
+attr
+|aabaaaaabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
+|ddddddddddd.................c...................................................|
+|.dddddddddd.................c...dddddddddd......................................|
+|............................c..................................................c|
+|............................c.....aaaaaaaaaaa..................................c|
+|............................c.dd..dddddddd.....................................c|
+|........ccccccccccccccccccccccccccddddddddddddcccccccccccccccccccccccccc.......c|
+|........c..............................................................c.......c|
+|........c..d.......eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c.......c|
+|........c...d......ffffffffffffffffffffffffffffffffffffffffffffffffff..c.......c|
+|........c..d.......ffffffffffffffffffffffffffffffffffffffffffffffffff..c.......c|
+|........c..............................................................c.......c|
+|........c..................dddddddddd..................................c.......c|
+|........c..............................................................c.......c|
+|........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.......c|
+|............................c..................................................c|
+|............................c..................................................c|
+|............................c..................................................c|
+|............................c..................................................c|
+|............................c..................................................c|
+|............................c..................................................c|
+|............................c...................................................|
+|abbbbbbaaaaaabbbbbbaaaaaabbbbbbaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

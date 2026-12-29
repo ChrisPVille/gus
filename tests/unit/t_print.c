@@ -267,6 +267,109 @@ static void test_pdf(void)
     CHECK_EQ(q - p, len);
 }
 
+/* Walks over PCL output: 1 if every escape sequence is complete, a font and
+ * a place come before any text and text does not run backwards on its
+ * baseline. Counts pages. */
+static int pcl_ok(const u8 *p, const u8 *end, u16 *forms)
+{
+    i32 x = -1, y = -1, last = -1, v;
+    int font = 0, set = 0;
+    u8 group;
+
+    *forms = 0;
+    while (p < end) {
+        if (*p == '\f') {
+            ++*forms;
+            x = y = last = -1;
+            p++;
+        } else if (*p >= 32) {
+            if (!font || !set || x < 0 || y < 0 || x < last)
+                return 0;
+            last = x;
+            while (p < end && *p >= 32)
+                p++;
+        } else if (*p++ != 27) {
+            return 0;
+        } else if (*p == 'E') {
+            p++;
+        } else if (*p == '(' && gus_isdigit(p[1])) {
+            for (p++; gus_isdigit(*p); p++)
+                ;
+            set = *p++ == 'U';
+        } else {
+            if (*p != '&' && *p != '(' && *p != '*')
+                return 0;
+            group = p[1];
+            if (!gus_islower(group))
+                return 0;
+            p += 2;
+            do {
+                if (!gus_isdigit(*p))
+                    return 0;
+                for (v = 0; gus_isdigit(*p); p++)
+                    v = v * 10 + (*p - '0');
+                if (*p == '.')
+                    for (p++; gus_isdigit(*p); p++)
+                        ;
+                if (!gus_isalpha(*p))
+                    return 0;
+                if (group == 'a' && gus_tolower(*p) == 'h')
+                    x = v;
+                if (group == 'a' && *p == 'V') {
+                    if (v != y)
+                        last = -1;
+                    y = v;
+                }
+                if (group == 's' && *p == 'T')
+                    font = 1;
+            } while (gus_islower(*p++));
+        }
+    }
+    return 1;
+}
+
+static void test_pcl(void)
+{
+    u16 n, forms, crc;
+
+    sample();
+    n = print(&pr_drv_pcl, 0);
+    CHECK_EQ(pages, 3);
+    CHECK(strncmp((const char *)out, "\033E\033&l26a0o0e0L", 14) == 0);
+    CHECK(strcmp((const char *)out + n - 3, "\f\033E") == 0);
+    CHECK(pcl_ok(out, out + n, &forms));
+    CHECK_EQ(forms, 3);
+    CHECK(has("\033(19U\033(s1p10v0s3b16602T"));      /* Arial bold */
+    CHECK(has("\033(s1p10v0s0b16901T"));              /* Times New Roman */
+    /* The first place: 70.875 pt less the 17.04 pt of the logical page, and
+     * 79.43 pt from the top. */
+    CHECK(has("\033&a538h794VHead(ing) \\ 'x' `y`"));
+    CHECK(has("V\225\033&a"));
+    CHECK(has("h5v0P"));                /* rule and underline */
+    crc = gus_crc16(0xFFFF, out, n);
+    printf("  PCL: %u bytes, CRC %04x\n", (unsigned)n, (unsigned)crc);
+    CHECK_EQ(crc, 0x7e1f);              /* the same on all targets */
+
+    para[2].p.font = PR_COURIER + PR_F_ITALIC;
+    para[2].p.size = PR_PT(12);
+    para[3].p.font = PR_SYMBOL;
+    page.landscape = 1;
+    page.width = 792000L;
+    page.height = 612000L;
+    page.copies = 12;
+    n = print(&pr_drv_pcl, 0);
+    CHECK(strncmp((const char *)out, "\033E\033&l12x2a1o0e0L", 16) == 0);
+    CHECK(has("\033(s0p10h1s0b4099T"));
+    CHECK(has("\033(19M\033(s1p10v0s0b16686T"));
+    page.width = PR_INCH(9);            /* no known paper: the tray's */
+    page.copies = 0;
+    n = print(&pr_drv_pcl, 0);
+    CHECK(strncmp((const char *)out, "\033E\033&l1o0e0L", 11) == 0);
+    page.copies = 2;
+    print(&pr_drv_ps, 0);
+    CHECK(has("/#copies 2 def\n%%EndSetup\n"));
+}
+
 static void test_text(void)
 {
     PrPara *p;
@@ -384,6 +487,7 @@ int main(int argc, char **argv)
     GT_RUN(test_fix);
     GT_RUN(test_ps);
     GT_RUN(test_pdf);
+    GT_RUN(test_pcl);
     GT_RUN(test_text);
     GT_RUN(test_cells);
     CHECK_EQ(mem_check(), GE_OK);

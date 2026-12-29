@@ -4,6 +4,7 @@
 #include "gusmem.h"
 #include "gusos.h"
 #include "app_int.h"
+#include "gusform.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -215,6 +216,24 @@ int app_start(const ScrDriver *drv)
     return GE_OK;
 }
 
+void app_find_fpu(void)
+{
+    static FmArith unit;
+    const FmArith *card;
+
+    if (gus_stricmp(app_setting("fpu", "auto"), "off") == 0)
+        return;
+    card = os_fpu_arith();
+    if (card == NULL)
+        return;
+    unit = *card;
+    if (gus_stricmp(app_setting("fpu.functions", "off"), "on") != 0) {
+        unit.func = NULL;
+        unit.power = NULL;
+    }
+    fm_arith_set(&unit);
+}
+
 static int run_session(const AppArgs *a, int argc, char **argv)
 {
     int r = app_start(NULL), i;
@@ -277,6 +296,7 @@ int app_main(int argc, char **argv)
         mem_shutdown();
         return 1;
     }
+    fm_arith_find(app_find_fpu);
     r = a.mode == APP_BATCH ? run_batch(&a, argc, argv)
                             : run_session(&a, argc, argv);
     app_reset();

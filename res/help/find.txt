@@ -1,0 +1,41 @@
+@topic search Find in Files
+Finds documents by what is in them, by their name or by the date they were changed. It is in the Tools menu of the home window and the file manager; Alt+\ (Esc \ on a VT100) opens it everywhere.
+
+  Text       what to look for
+  All these words   all of them in one paragraph, in any order; "several words" in quotes belong together
+  The phrase        exactly this, blanks and all
+  A regular expression   see below
+  Match case        capitals matter
+  Whole words       not inside of longer words
+  Name       a part of the file's name, or the whole name with * and ? in it
+  Kinds      extensions such as gw;txt, or * for all files; empty means documents
+  Changed    from the one day to the other, as 2026-12-31
+  Look in    a directory with all below it; empty means your documents
+
+Without a text you get the files whose name and date fit.
+
+WHAT IS FOUND
+
+A window lists the places as they are found: file, number of the paragraph, and the text around it. The last line shows where the file is. You may go on working meanwhile.
+
+  arrows     choose a place
+  Enter      open the file there
+  F3, Esc 3  look at the file only
+  Space      stop, or go on
+  Alt+\      a new search
+
+Documents are searched as you see them: a word that is half bold is found, the names of styles are not. What you have changed and not saved is not found. Files that are not text, hidden files, the trash and directories reached through a link are left out.
+
+In files that are not GUS documents Enter goes to the first place with that text.
+
+REGULAR EXPRESSIONS
+
+  .          any character
+  [a-z]      one of these, [^a-z] one of the others
+  * + ?      the thing before it any number of times, at least once, or not at all
+  a|b        this or that
+  ( )        hold things together
+  ^ $        beginning and end of the paragraph
+  \          takes the next character as it is
+
+See also [[fileman|the file manager]].

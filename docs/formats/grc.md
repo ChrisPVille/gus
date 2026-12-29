@@ -6,8 +6,8 @@ into `build/gen/gusres.h` (constants) and `build/gen/gusres.c` (compact
 tables as `static const` byte arrays, read through `src/tui/tui_res.c`).
 Nothing is parsed at run time except a user's own key map.
 
-All `res/*.grc` files are compiled together, in alphabetical order; a
-name may be defined once. Lines are ASCII; `#` starts a comment; blank lines
+All `res/*.grc` files are compiled together, `core.grc` first and the others
+in alphabetical order; a name may be defined once. Lines are ASCII; `#` starts a comment; blank lines
 are ignored; strings are in double quotes with `\"`, `\\`, `\n` escapes. In
 a label, `&` marks the hot letter (`&&` is a literal ampersand).
 

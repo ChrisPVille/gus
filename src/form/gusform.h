@@ -10,8 +10,10 @@
  * A formula is compiled once (fm_compile) to a relocatable byte code which
  * the host stores with the cell. In it a relative reference is a distance,
  * so copies of one formula have equal code. The host keeps the code; the
- * code is private to this version of the library and never goes to a file:
- * files hold the text (fm_source).
+ * code is private to this version of the library. A file holds the text
+ * (fm_source), which counts; it may hold the code beside it to save compiling
+ * when it is read, together with fm_code_version: code of another version is
+ * not used.
  *
  *     typing           fm_entry, fm_compile
  *     showing          fm_source, fm_format
@@ -81,17 +83,42 @@ int fm_num_parse(const char *s, u16 len, FmNum *r);
 #define FM_NUMTEXT 26
 int fm_num_text(const FmNum *a, char *buf);
 
-/* An arithmetic unit (MC68881/2 card, 8087) that the host has found. The
- * functions must round to double precision, to nearest even; the library
- * deals with overflow and tiny results. NULL: the library's own code, as at
- * the start. Everything but + - * / is integer code in any case, so that
- * results do not depend on the card. */
+/* An arithmetic unit (MC68881/2 card, 8087) that the host has found. r may be
+ * a or b.
+ *
+ * add, sub, mul, div, sqrt: round to double precision, to nearest even. The
+ * result must be an infinity if it is too large; if it is below the normal
+ * range of a double it may be rounded twice. The library makes FME_NUM and 0
+ * of these, does the doubtful case (exactly the smallest normal number) again
+ * itself, and asks for no root of a negative number, so results are the same
+ * bits with any unit and with none.
+ *
+ * sum_set, sum_add, sum_get: a sum that stays in the unit, rounded to double
+ * after each addition. Between them the library calls other functions of the
+ * unit, which must leave the sum alone; and FmHost.next and get, which must
+ * not evaluate formulas.
+ *
+ * func (FM_FUNCS functions) and power (a^b, a > 0) may be NULL. Their results
+ * differ from the library's in the last bits: they make values depend on the
+ * machine, and a host sets them only if the user wants that. */
+enum { FM_SIN, FM_COS, FM_TAN, FM_ATAN, FM_EXP, FM_LN, FM_LOG10, FM_FUNCS };
+typedef void (*FmUnitFn)(FmNum *r, const FmNum *a);
+typedef void (*FmUnitOp)(FmNum *r, const FmNum *a, const FmNum *b);
 typedef struct FmArith {
-    void (*add)(FmNum *r, const FmNum *a, const FmNum *b);
-    void (*mul)(FmNum *r, const FmNum *a, const FmNum *b);
-    void (*div)(FmNum *r, const FmNum *a, const FmNum *b);
+    FmUnitOp add, sub, mul, div;
+    FmUnitFn sqrt;
+    void (*sum_set)(const FmNum *a);
+    void (*sum_add)(const FmNum *a);
+    void (*sum_get)(FmNum *r);
+    const FmUnitFn *func;
+    FmUnitOp power;
 } FmArith;
+/* NULL: the library's own code, as at the start. The struct must stay. Not
+ * while a formula is being evaluated. */
 void fm_arith_set(const FmArith *a);
+/* find is called once, when the first evaluator is made: to look for a unit
+ * only in sessions that calculate. */
+void fm_arith_find(void (*find)(void));
 
 /* ---- places ---- */
 typedef struct FmCell {
@@ -211,6 +238,11 @@ typedef struct FmHost {
     /* Makes all FM_CLEAN cells with a formula in r FM_STALE. Returns how
      * many there were. r has at most FM_COLS cells. */
     u16 (*mark)(void *ctx, const FmRange *r);
+    /* May be NULL. Looks for the first FM_STALE cell at or after *at inside
+     * r: returns FM_STALE and sets *at; FM_END: there is none; or FM_CLEAN
+     * after looking at some hundred cells, *at being the cell where to go
+     * on. Without it next() is asked for every cell. */
+    int (*stale)(void *ctx, const FmRange *r, FmCell *at);
 
     /* Settings, not callbacks. */
     FmNum now;                  /* TODAY() and NOW(): a serial, local time */
@@ -293,7 +325,20 @@ int fm_code_adjust(u8 *code, u16 len, FmCell *at, const FmAdjust *a);
  * references that are #REF! do not. */
 int fm_code_refs(const FmHost *h, const FmCell *at, const u8 *code, u16 len,
                  u16 *pos, FmRange *r);
+/* Where a range on the sheets is after an operation: for a named range, a
+ * print area. Returns FM_ADJ_SAME, FM_ADJ_CHANGED or FM_ADJ_GONE. */
+int fm_range_adjust(FmRange *r, const FmAdjust *a);
 int fm_code_uses_name(const u8 *code, u16 len, u16 id);
+/* What code depends on besides the values of the cells it refers to: a sum of
+ * these. */
+#define FM_USES_PLACE 0x01      /* the place of a cell or the size of a range:
+                                 * ROW, COLUMNS and the like */
+#define FM_USES_NAMES 0x02      /* names of the host */
+#define FM_USES_SHEETS 0x04     /* sheets given by number */
+#define FM_USES_UNKNOWN 0x08    /* unknown names, which may become known */
+int fm_code_uses(const u8 *code, u16 len);
+/* A number that differs between versions of the library whose codes do. */
+u16 fm_code_version(void);
 /* Whether it holds NOW, TODAY or another function that changes by itself. */
 int fm_code_volatile(const u8 *code, u16 len);
 

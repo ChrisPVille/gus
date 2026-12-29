@@ -17,6 +17,25 @@ typedef struct FmX {
     u8 neg;
 } FmX;
 
+/* ---- an arithmetic unit (fmunit.c, fmcard.c) ---- */
+extern const FmArith *fm_unit;          /* NULL: none */
+void fm_unit_wanted(void);              /* the first evaluator is being made */
+/* What a unit returned, by the rules for FmNum: 0 or FME_NUM. */
+int fm_unit_result(FmNum *r);
+/* fm_mul and fm_div without a unit, for operands that are not 0. In functions
+ * of their own, so that the way to a unit does not save their registers. */
+int fm_int_mul(FmNum *r, const FmNum *a, const FmNum *b);
+int fm_int_div(FmNum *r, const FmNum *a, const FmNum *b);
+/* s += a, as fm_add. *held, 0 at first, says that the unit has the sum; before
+ * anyone else looks at s, fm_sum_end brings it back. */
+int fm_sum_add(FmNum *s, const FmNum *a, u8 *held);
+void fm_sum_end(FmNum *s, u8 *held);
+/* Functions on the card, if the host wants them: 0, FME_NUM, or FM_NOCARD if
+ * the integer code has to do it. what is an M_* of fmwhat.h. */
+#define FM_NOCARD (-1)
+int fm_card_func(int what, FmNum *r, const FmNum *a);
+int fm_card_power(FmNum *r, const FmNum *x, const FmNum *y);
+
 /* n / d as a 64-bit fraction .q[0]q[1], for n < d; the top bit of d is set.
  * Returns whether there is a remainder. */
 int fm_quot(u32 n1, u32 n0, u32 d1, u32 d0, u32 *q);

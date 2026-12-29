@@ -54,7 +54,7 @@ flowchart LR
     S1 <-->|append operations,<br/>take and release lock| J
     S1 <--> C
     S1 -->|read through small caches| L
-    S1 -->|PostScript, PDF or text| SP
+    S1 -->|PostScript, PDF, PCL or text| SP
     S1 -->|start and wait| SH
     B <--> D
     B --> SP
@@ -87,7 +87,7 @@ flowchart TB
         spell[src/spell gusspell<br/>dictionary, suggestions]
         tui[src/tui gustui + gusscr<br/>windows, menus, dialogs, commands,<br/>screen engine, terminal drivers]
         doc[src/doc gusdoc<br/>open, apply, journal, undo, locks]
-        print[src/print gusprint<br/>layout, PostScript, PDF, text]
+        print[src/print gusprint<br/>layout, PostScript, PDF, PCL, text]
         text[src/text gustext<br/>text store, operations,<br/>formats, search]
         form[gusform<br/>formulas]:::planned
     end
@@ -389,11 +389,12 @@ flowchart LR
     JOB -->|pr_job_step: one slice| JOB
     JOB -->|positioned text, rules,<br/>page begin and end| DRV{PrDriver}
     DRV --> PS[PostScript]
+    DRV --> PCL[PCL 5]
     DRV --> PDF[PDF with cross-reference table]
     DRV --> TXT[printer text]
     DRV --> CELLS[character cells:<br/>page preview window]
     DRV --> MAP[page map only:<br/>background page breaks]
-    PS & PDF & TXT --> OUT[IoWr 4 KB buffer]
+    PS & PDF & PCL & TXT --> OUT[IoWr 4 KB buffer]
     OUT --> FILE[(file)]
     OUT --> SPOOL[os_spool_open: lpr or PRN]
 ```
