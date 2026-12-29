@@ -830,6 +830,12 @@ void os_seg_free(void *seg)
     _ffree(seg);
 }
 
+void os_seg_touch(void *p, u16 n)
+{
+    (void)p;
+    (void)n;
+}
+
 u32 os_mem_budget(void)
 {
     union REGS r;

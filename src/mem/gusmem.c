@@ -88,7 +88,10 @@ typedef union Slot {
 static Seg *segs;                   /* NULL when not initialised */
 static Slot *slots;
 static u8 *segno;                   /* segment of each handle's block */
-static u16 nsegs;
+static u16 nsegs;                  /* segments in use */
+static u16 nall;                   /* segments reserved: >= nsegs */
+static u32 spare_bytes;            /* in segments not yet in use */
+static u16 warm_seg, warm_off;     /* mem_warm() has come this far */
 static u16 end_handle;              /* all handles are below this */
 static u16 free_slot;               /* first unused handle, 0 = none */
 static u16 rover;                   /* segment of the last handle block made */
@@ -233,6 +236,19 @@ static void seg_compact(Seg *s)
     s->low = GUS_MIN(low, dst);
 }
 
+/* Takes the next reserved segment into use. */
+static void seg_live(void)
+{
+    Seg *s = &segs[nsegs];
+
+    s->free = s->hint = s->size;
+    s->low = 0;
+    spare_bytes -= s->size;
+    free_bytes += s->size;
+    set_hdr(s, 0, s->size, OWN_FREE);
+    nsegs++;
+}
+
 /* Finds room for a block of need bytes in total, compacting one segment
  * after another if there is no other way. Returns 0 if there is none. */
 static int find_room(u16 need, int top, u16 *seg, u16 *off)
@@ -241,9 +257,21 @@ static int find_room(u16 need, int top, u16 *seg, u16 *off)
     Seg *s;
     int pass;
 
-    if (need > free_bytes)
+    if (need > free_bytes + spare_bytes)
         return 0;
     for (pass = 0; pass < 2; pass++) {
+        /* A fresh segment is cheaper than compacting. */
+        while (pass > 0 && nsegs < nall) {
+            seg_live();
+            s = &segs[nsegs - 1];
+            if (s->free < need)
+                continue;
+            *off = seg_find(s, need, top);
+            if (*off != NO_OFF) {
+                *seg = (u16)(nsegs - 1);
+                return 1;
+            }
+        }
         s = top ? segs : segs + (nsegs - 1);
         for (i = 0; i < nsegs; i++, s += top ? 1 : -1) {
             if (s->free < need || (pass == 0 && s->hint < need))
@@ -361,8 +389,9 @@ int mem_init(u32 bytes, u32 min_bytes, u16 max_handles)
         max_handles = 2048;
     k = (u16)(((u32)max_handles + CHUNK - 1) / CHUNK);
     k = (u16)GUS_MIN(k, MAX_CHUNKS);
-    total_bytes = used_bytes = peak_bytes = free_bytes = 0;
-    nsegs = end_handle = free_slot = 0;
+    total_bytes = used_bytes = peak_bytes = free_bytes = spare_bytes = 0;
+    nsegs = nall = end_handle = free_slot = 0;
+    warm_seg = warm_off = 0;
 #ifdef GUS_HOST
     nlocks = 0;
 #endif
@@ -391,6 +420,7 @@ int mem_init(u32 bytes, u32 min_bytes, u16 max_handles)
         nsegs++;
         total_bytes += size;
     }
+    nall = nsegs;
     if (total_bytes < min_bytes)
         goto fail;
 
@@ -400,7 +430,6 @@ int mem_init(u32 bytes, u32 min_bytes, u16 max_handles)
     if (slots == NULL || segno == NULL)
         goto fail;
     end_handle = (u16)(k * sizeof(Slot));
-    rover = (u16)(nsegs - 1);
     memset(segno, SEG_NONE, k);
     /* Handle 0 is never given out. */
     SLOT(0).p = NULL;
@@ -409,12 +438,12 @@ int mem_init(u32 bytes, u32 min_bytes, u16 max_handles)
         SLOT(h).next = free_slot;
         free_slot = h;
     }
-    for (i = 0; i < nsegs; i++) {
-        segs[i].free = segs[i].hint = segs[i].size;
-        segs[i].low = 0;
-        free_bytes += segs[i].size;
-        set_hdr(&segs[i], 0, segs[i].size, OWN_FREE);
-    }
+    /* The tables are cut; now only the first segment is in use. */
+    for (i = 0; i < nall; i++)
+        spare_bytes += segs[i].size;
+    nsegs = 0;
+    seg_live();
+    rover = 0;
     return GE_OK;
 
 fail:
@@ -429,17 +458,36 @@ void mem_shutdown(void)
     if (segs == NULL)
         return;
     base0 = segs[0].base;           /* holds the table: goes last */
-    while (nsegs > 1)
-        os_seg_free(segs[--nsegs].base);
+    while (nall > 1)
+        os_seg_free(segs[--nall].base);
     os_seg_free(base0);
     segs = NULL;
     slots = NULL;
     segno = NULL;
-    nsegs = end_handle = free_slot = 0;
+    nsegs = nall = end_handle = free_slot = 0;
+    warm_seg = warm_off = 0;
 #ifdef GUS_HOST
     nlocks = 0;
 #endif
-    total_bytes = used_bytes = peak_bytes = free_bytes = 0;
+    total_bytes = used_bytes = peak_bytes = free_bytes = spare_bytes = 0;
+}
+
+int mem_warm(void)
+{
+    Seg *s;
+    u16 n;
+
+    if (segs == NULL || warm_seg >= nall)
+        return 0;
+    s = &segs[warm_seg];
+    n = (u16)GUS_MIN((u16)(s->size - warm_off), 4096U);
+    os_seg_touch(s->base + warm_off, n);
+    warm_off = (u16)(warm_off + n);
+    if (warm_off >= s->size) {
+        warm_seg++;
+        warm_off = 0;
+    }
+    return warm_seg < nall;
 }
 
 /* ---- handle blocks ---- */
@@ -716,7 +764,7 @@ void mem_peak_reset(void)
 
 u32 mem_avail(void)
 {
-    return free_bytes;
+    return free_bytes + spare_bytes;
 }
 
 /* What an allocation can get, given that it compacts when it has to: the
@@ -744,6 +792,8 @@ u16 mem_largest(void)
                 best = run;
         }
     }
+    if (nsegs < nall && segs[nsegs].size > best)
+        best = segs[nsegs].size;
     if (best <= HDR)
         return 0;
     best = (u16)(best - HDR);

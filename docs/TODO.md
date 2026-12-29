@@ -50,3 +50,10 @@ Tracked here until they are fixed or become a risk-register entry.
   timing): make the test clock-independent.
 - Text model: adjacent footnotes or fields merge into one run (no
   separator in the model); Markdown export drops several attributes.
+- Start-up on the CMMC-68 after DR-15: exec 0.7 s + mem_init 0.3 s +
+  app_start 1.2 s = 2.2 s (target 1.5 s). app_start is mostly first-touch
+  page faults of program text and data (0.4 s when warm): 12 ms a fault in
+  the kernel. mem_init: fill the handle free list lazily.
+- NetBSD libc memset on the 68010: about 7 cycles a byte.
+- os_run does not ignore SIGINT/SIGQUIT in the parent: Ctrl+C in a child
+  run from Desk would end gus.

@@ -25,12 +25,19 @@ typedef u16 MemH;               /* 0 is never a valid handle */
 #define MEM_BLOCK_MAX 32752U    /* largest block */
 #define MEM_MAX_LOCKS 4
 
-/* Takes up to `bytes` of working memory from the OS layer, in segments, and
- * touches it. max_handles is rounded up to a multiple of 256 (0 = default
- * 2048). Returns GE_OK if at least min_bytes were obtained, else GE_NOMEM.
- * Calling it again after mem_shutdown() is allowed (tests do). */
+/* Reserves up to `bytes` of working memory from the OS layer, in segments.
+ * max_handles is rounded up to a multiple of 256 (0 = default 2048).
+ * Returns GE_OK if at least min_bytes were obtained, else GE_NOMEM.
+ * Calling it again after mem_shutdown() is allowed (tests do).
+ * Only the first segment is put to use at once; the others are taken into
+ * use when room is needed, before anything is compacted (DR-15). */
 int mem_init(u32 bytes, u32 min_bytes, u16 max_handles);
 void mem_shutdown(void);
+/* Idle-time work after start-up: makes one more page (4 KB) of the reserved
+ * memory resident, so that later allocations do not wait for the system.
+ * Returns 1 while there is more to do, 0 when all of it is resident. About
+ * 12 ms a call on the CMMC-68; nothing on DOS. */
+int mem_warm(void);
 
 /* Allocates a block of 1..MEM_BLOCK_MAX bytes. Contents are undefined.
  * Returns 0 when memory or handles are exhausted. */

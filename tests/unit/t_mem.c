@@ -479,6 +479,52 @@ static void test_misuse(void)
 }
 #endif
 
+/* Reserved segments come into use when room is needed, and mem_warm()
+ * walks all of them without disturbing what they hold. */
+static void test_lazy(void)
+{
+    MemH h[6];
+    u8 *p;
+    u32 total, avail;
+    u16 i, j, steps = 0;
+
+    CHECK_EQ(mem_init(200000UL, 100000UL, 256), GE_OK);
+    total = mem_total();
+    avail = mem_avail();
+    CHECK(total >= 100000UL && avail > total - 12000UL);
+    CHECK_EQ(mem_check(), GE_OK);
+    for (i = 0; i < 6; i++) {
+        h[i] = mem_alloc(20000);
+        CHECK(h[i] != 0);
+        if (h[i] == 0)
+            continue;
+        p = (u8 *)mem_lock(h[i]);
+        memset(p, (int)(i + 1), 20000);
+        mem_unlock(h[i]);
+        CHECK(mem_warm() == 1 || i > 0);
+        steps++;
+    }
+    CHECK_EQ(mem_check(), GE_OK);
+    while (mem_warm() && steps < 1000)
+        steps++;
+    CHECK(steps >= total / 4096 && steps < 1000);
+    CHECK_EQ(mem_warm(), 0);
+    for (i = 0; i < 6; i++) {
+        if (h[i] == 0)
+            continue;
+        p = (u8 *)mem_lock(h[i]);
+        for (j = 0; j < 20000 && p[j] == i + 1; j++)
+            ;
+        CHECK_EQ(j, 20000);
+        mem_unlock(h[i]);
+        mem_free(h[i]);
+    }
+    CHECK_EQ(mem_avail(), avail);
+    CHECK_EQ(mem_check(), GE_OK);
+    mem_shutdown();
+    CHECK_EQ(mem_warm(), 0);
+}
+
 int main(int argc, char **argv)
 {
     CHECK_EQ(os_init(argc, argv), GE_OK);
@@ -495,5 +541,6 @@ int main(int argc, char **argv)
     GT_RUN(test_exhaust);
     GT_RUN(test_palloc);
     GT_RUN(test_random);
+    GT_RUN(test_lazy);
     return GT_END();
 }

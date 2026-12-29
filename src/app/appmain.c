@@ -179,6 +179,14 @@ void app_apply_look(void)
         tui_keymap_set(c->tier == 2 ? "cua" : "vt100");
 }
 
+/* Start-up reserves the working memory; making it resident takes seconds
+ * on a CMMC-68 and is done here, a page at a time (DR-15). */
+static int warm_idle(void *ctx)
+{
+    (void)ctx;
+    return mem_warm();
+}
+
 int app_start(const ScrDriver *drv)
 {
     const GusModule *desk = app_module("desk");
@@ -195,6 +203,7 @@ int app_start(const ScrDriver *drv)
         return r;
     }
     tui_update();
+    tui_idle_add(warm_idle, NULL);
     return GE_OK;
 }
 

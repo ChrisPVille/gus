@@ -456,6 +456,11 @@ static void test_memory(void)
         memset(a, 1, 32768U);
         memset(b, 2, 32768U);
         CHECK(a[0] == 1 && a[32767] == 1 && b[0] == 2);
+        a[5000] = 7;
+        os_seg_touch(a, 32768U);        /* keeps what is there */
+        os_seg_touch(b + 3, 1);
+        os_seg_touch(b, 0);
+        CHECK(a[0] == 1 && a[5000] == 7 && a[32767] == 1 && b[3] == 2);
     }
     os_seg_free(a);
     os_seg_free(b);

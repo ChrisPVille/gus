@@ -62,3 +62,26 @@ the build host. It enforces "no 286 instructions" (LT-1) by construction and
 640 KB of conventional memory. It is not cycle-exact: PC speed is argued
 from the reference profile, and a run on a cycle-exact emulator or real
 hardware remains a G1 gate item.
+
+### DR-15: working memory is reserved at start and made resident in idle time (open: needs the owner's confirmation)
+
+Design rule 5 asks a session to reserve and touch its working memory before
+the first prompt. Measured in the CMMC-68 emulator, the first touch of a
+4 KB page costs about 12 ms (95,000 cycles) in the kernel, so touching the
+2.5 MB session heap takes 7.6 s and the 1.5 s start target cannot be met
+that way. (`memset` over 2.5 MB of resident memory takes a further 2.2 s:
+about 7 cycles a byte in the C library.)
+
+Decision: `mem_init` reserves the whole budget but puts only the first
+32 KB segment to use. Further segments are taken into use when an
+allocation needs room, before anything is compacted. The session calls
+`mem_warm()` from idle, one page a call, until every page is resident;
+on an idle machine that completes within about 8 s of the first screen.
+A document that does not fit is still refused with a message, because the
+budget is fixed at start.
+
+What is given up: until warming has finished, an allocation may wait
+12 ms a page for the system, and a machine that is out of memory and swap
+would fail then and not at start. Alternatives: a smaller default heap
+(`GUSMEM=256` starts in 1.4 s the old way), or a cheaper page fault in the
+NetBSD port.

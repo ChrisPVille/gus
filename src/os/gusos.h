@@ -162,11 +162,15 @@ int os_spool_close(OsFile f);
 
 /* ---- memory ---- */
 /* Obtains a segment of raw memory for gusmem: at most 32768 bytes. Unix:
- * from malloc, touched so that every page is resident. DOS: from the far
- * heap. Returns NULL when there is no more. Never called on the keystroke
- * path. */
+ * from malloc; the pages are reserved but need not be resident (a first
+ * touch of a page costs about 12 ms on the CMMC-68, see DR-15). DOS: from
+ * the far heap. Contents are undefined. Returns NULL when there is no
+ * more. Never called on the keystroke path. */
 void *os_seg_alloc(u16 size);
 void os_seg_free(void *seg);
+/* Makes the pages under n bytes at p resident without changing what they
+ * hold. Does nothing on DOS. */
+void os_seg_touch(void *p, u16 n);
 /* Bytes of working memory the suite may take on this machine: on Unix the
  * session heap budget (2.5 MB by default, $GUSMEM in KB overrides); on DOS
  * the free conventional memory less a 24 KB reserve. */

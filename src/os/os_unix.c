@@ -4,6 +4,7 @@
 #include "guscore.h"
 
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -611,21 +612,70 @@ int os_spool_close(OsFile f)
 
 /* ---- memory ---- */
 
+/* The segments are cut from one mapping of the whole budget: asking the C
+ * library for 80 pieces of 32 KB took 0.7 s on a CMMC-68, the mapping takes
+ * 4 ms (DR-15). What does not fit comes from malloc. */
+u32 os_mem_budget(void);
+static u8 *arena;
+static u32 arena_size, arena_next;
+static u16 arena_segs;
+
 void *os_seg_alloc(u16 size)
 {
     void *p;
+    u32 need;
 
     if (size == 0 || size > GUS_BLOCK_MAX)
         return NULL;
-    p = malloc(size);
-    if (p != NULL)
-        memset(p, 0, size);     /* touch every page */
-    return p;
+    if (arena == NULL) {
+        arena_size = os_mem_budget() + GUS_BLOCK_MAX;
+        p = mmap(NULL, (size_t)arena_size, PROT_READ | PROT_WRITE,
+                 MAP_ANON | MAP_PRIVATE, -1, (off_t)0);
+        if (p != MAP_FAILED) {
+            arena = (u8 *)p;
+            arena_next = 0;
+            arena_segs = 0;
+        }
+    }
+    need = ((u32)size + 15) & ~(u32)15;
+    if (arena != NULL && arena_size - arena_next >= need) {
+        p = arena + arena_next;
+        arena_next += need;
+        arena_segs++;
+        return p;
+    }
+    return malloc(size);
 }
 
 void os_seg_free(void *seg)
 {
-    free(seg);
+    u8 *p = (u8 *)seg;
+
+    if (p == NULL)
+        return;
+    if (arena == NULL || p < arena || p >= arena + arena_size) {
+        free(seg);
+        return;
+    }
+    if (--arena_segs == 0) {
+        munmap(arena, (size_t)arena_size);
+        arena = NULL;
+    }
+}
+
+void os_seg_touch(void *p, u16 n)
+{
+    volatile u8 *q = (volatile u8 *)p;
+    u16 i;
+
+    if (n == 0)
+        return;
+    for (i = 0; i < n; i = (u16)(i + 1024)) {
+        q[i] = q[i];
+        if (i > (u16)(0xFFFFU - 1024))
+            break;
+    }
+    q[n - 1] = q[n - 1];
 }
 
 u32 os_mem_budget(void)
