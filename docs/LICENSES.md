@@ -79,15 +79,20 @@ License, version 1.0 (`WATCOM.TXT`). What it says that matters here:
 - Section 12.1(c): the rights end for whoever starts a patent suit.
 - Sections 13.6 and 13.7: courts and law of California.
 
-*Questions for the owner:* (1) GPL 3 wants the whole program under its terms
-and allows no further restrictions (sections 5, 7 and 10). Do the clauses
-above count as such, for a library that comes with the compiler? The "System
-Libraries" of section 1 may cover it; this file does not decide that. An
-additional permission for linking with Open Watcom's runtime library, given
-by the holder of GUS's copyright, is one way out (section 7). (2) The notice of 2.2(d) needs the place
-where the source can be had. This tree does not record where the copy of Open
-Watcom in `.tools/` came from: *not determined*. The place has to be added here
-before a DOS archive is given out.
+*Source (section 2.2(d)).* The copy of Open Watcom in `.tools/` came from the
+official releases of the Open Watcom v2 project on GitHub
+(`github.com/open-watcom/open-watcom-v2`, Releases), by the owner's
+statement of 2026-12-30; its source is to be had there. GUS.EXE contains
+those parts unchanged and as object code only. This notice goes into the
+DOS archive's third-party notices.
+
+*Owner's position (2026-12-30):* the runtime library that comes with the
+compiler does not affect GUS's licence, which is GPL-3.0-only; the release
+ships GUS's own work, not Open Watcom or the test emulators. The question of
+whether the clauses above sit with GPL 3's sections 5, 7 and 10 (the "System
+Libraries" of section 1 may cover a compiler's runtime; an additional
+permission under section 7 would settle it either way) is recorded here as
+considered and not pursued.
 
 ## Not in any archive
 
