@@ -17,3 +17,22 @@ So here we are. Hopefully it'll be good. If not, no humans were directly harmed 
 ## What is it?
 
 Think old school WordPerfect, lotus, SC, etc. but with google docs style collaborative editing over a network socket designed for severely constrained early 80s microcomputers, specifically targeting modern NetBSD on my 68010 Sun-2 like machine (but better because I can do better), and generic DOS platforms with a smaller subset of features.
+
+## Status
+
+Pre-release, heading for a first alpha (0.2.0-alpha1). The standalone suite runs today on the CMMC-68 under NetBSD, on DOS and on any modern Unix: Desk (file manager and home screen), Write, Calc, Show, Cal, Cards, Plan and Notes. The network parts (the server, live collaborative editing, mail, the database) come in later phases and are not there yet.
+
+![Write on a colour terminal](images/screens/write-colour.png)
+
+![Calc on a monochrome VT100](images/screens/calc-sheet-mono.png)
+
+More screens: [docs/SCREENS.md](docs/SCREENS.md).
+
+## Trying it
+
+- [Building it](docs/BUILD.md) for the host, DOS and the CMMC-68
+- [Tester's guide](docs/TESTING.md) and the [feedback form](docs/FEEDBACK.md)
+- [Release notes](docs/RELEASE-0.2.0-alpha1.md): what works, what is known to be wrong
+- [Architecture](docs/architecture.md) and the [specification](spec.md)
+
+Licence: GPL-3.0-only, see [COPYING](COPYING) and [docs/LICENSES.md](docs/LICENSES.md).
