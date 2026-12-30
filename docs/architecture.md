@@ -252,8 +252,8 @@ The rules that keep this honest:
 ## 5. One keystroke
 
 Typing a letter at the end of a line in Write, on a VT100: the budget is
-200,000 processor cycles and 16 bytes to the terminal; measured about
-119,000 (gate G1) and 1 byte.
+200,000 processor cycles and 16 bytes to the terminal; measured
+113,000 to 123,000 (gate G1) and 1 byte.
 
 ```mermaid
 sequenceDiagram
@@ -566,9 +566,15 @@ flowchart LR
     HT & SIM & EMU --> CHK[make check]
     H & M & X --> SMK[smoke: the real program on a pty,<br/>scripted keys, VT100 model]
     SMK & CHK --> G1[make gate-g1: 20-page report,<br/>PostScript and PDF, byte-identical on all three,<br/>budget table from the emulator]
-    SMK & CHK --> G2[make gate-g2: a week of work on all three,<br/>four users on one CMMC-68,<br/>power cuts between Saved and the finished file]
+    SMK & CHK --> G2[make gate-g2: a week of work and 15 vignettes on all three,<br/>four users on one CMMC-68,<br/>power cuts between Saved and the finished file]
     G1 & G2 --> REL[make dist, make dist-check:<br/>archives, floppies, installing and opening the samples]
 ```
+
+The legs of gate G2 (the week of each target, each vignette, the users, the power cuts) do not depend on
+one another and run side by side, each on a machine of its own. `G2_JOBS` says how many at a time (default: half of
+the processors). There are 53; with 16 at a time they take 11 min, as long as the week on DOS. A vignette is a
+short piece of work with features that the week leaves out; two of them check all 191 functions of Calc,
+with and without the FPU card.
 
 What gate G2 found is in `docs/phase0/g2-report.md`, how a release is made in
 `docs/RELEASE.md`.
@@ -704,7 +710,7 @@ flowchart TB
     subgraph conv[Conventional memory]
         dos[DOS, drivers]
         res[Resident code and data, 204 KB of at most 209<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
-        ovl[Overlay area, 80 KB<br/>252 sections of at most 29 KB, loaded on call]
+        ovl[Overlay area, 80 KB<br/>253 sections of at most 29 KB, loaded on call]
         stack[Stack, 10 KB]
         heap[gusmem heap: the rest, about 330 KB under the emulator<br/>documents, records, resources in use]
     end

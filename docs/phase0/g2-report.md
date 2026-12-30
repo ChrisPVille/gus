@@ -2,20 +2,20 @@
 
 The gate asks that one user does a week of normal work on a CMMC-68 and another on a PC, and that four users share one CMMC-68 inside 64 MB. This is what `make gate-g2` found. The tables below the line "Results" are written by `tests/gate/g2.sh BUILDDIR --report`.
 
-The results are for commit f4cb241 (0.2.0-alpha1), made on 30 December 2026. All five legs passed in one run from start to end. The runs before it were on 9ff65af and on 3890fee; what they found is under "Defects". The tables under "Results" are of a later run on the same day, with the vignettes and the changes they led to; the text under "Response" is of the run before. Nothing here comes from hardware: the CMMC-68 is the emulator, DOS is emu2.
+The results are for commit 922b10e (0.2.0-alpha1), made on 30 December 2026 with the CMMC-68's kernel of that day (see "Response"). All 53 legs passed in one run, 681 s at 16 legs at a time. The runs before it were on 9ff65af, 3890fee, f4cb241 and 8ff5b39; what they found is under "Defects". Nothing here comes from hardware: the CMMC-68 is the emulator, DOS is emu2.
 
-**Verdict: all legs of G2 pass. Not all response times are inside their budgets**, and the gate reports those without failing: typing while three others type (over at full speed, and by a little at 5 characters a second), the start of the program, a menu while others type, and printing a page of the week's report. Every Phase 2 requirement that is built now has a step in this gate: 13 vignettes exercise the 77 that the week leaves out.
+**Verdict: all legs of G2 pass. Not all response times are inside their budgets**, and the gate reports those without failing: typing while three others type (over at full speed, and by a little at 5 characters a second), the start of the program just after the boot, a menu while others type, opening the week's report, and printing a page of it. Every Phase 2 requirement that is built has a step in this gate; none is "not exercised".
 
 | Leg | Verdict | Run time |
 | --- | --- | --- |
-| host | passed, no step failed | 5 min |
-| cmmc | passed, no step failed | 2 min |
-| dos | passed, no step failed; what is only in the full edition is skipped | 11 min |
-| users | passed; typing at full speed over the budget | with the others |
-| power | passed, no check failed | with the others |
-| vignettes | passed on host, cmmc and dos | 4, 1 and 3 min, each target alone |
+| week, host | passed, no step failed | 322 s |
+| week, cmmc | passed, no step failed | 118 s |
+| week, dos | passed, no step failed; what is only in the full edition is skipped | 681 s |
+| users | passed; typing over the budget | 72 s |
+| power, cmmc and dos | passed, no check failed; 2 legs each | the longest 217 s and 409 s |
+| vignettes, host, cmmc and dos | passed; 15 legs each | the longest 213 s, 40 s and 181 s |
 
-The legs run side by side.
+The legs run side by side, so the whole gate takes as long as the DOS week.
 
 ## What the gate does
 
@@ -25,7 +25,7 @@ The legs run side by side.
 | --- | --- |
 | host, cmmc, dos | One user, five days, each a session of its own that goes on with yesterday's files. All is done by keystrokes, and checked on the screen and in the files. Wednesday is on an xterm on host and CMMC-68, the other days on a VT100. Power fails on Tuesday (while typing) and on Thursday (in the background rewrite after a save) |
 | users | Four users on one CMMC-68 with 64 MB: Write and Calc on the two serial lines, Plan and Notes on ptys under a helper in the guest (`g2pty.c`). Then a second session on an open document, and a full disk |
-| vignettes | 13 short pieces of work with the features the week does not need, each from an empty home with its own files, on host, CMMC-68 and DOS (`g2vig.py`, `g2viga.py` to `g2vige.py`). See "Vignettes" |
+| vignettes | 15 short pieces of work with the features the week does not need, each from an empty home with its own files, on host, CMMC-68 and DOS (`g2vig.py`, `g2viga.py` to `g2vigf.py`). See "Vignettes" |
 | power | The machine stops between "Saved" and the finished file, at four places, and 0, 1 and 5 s after more was typed |
 
 Time is that of the emulated machine. DOS runs under emu2 in real time. The report the user writes has 6 pages in print, not the 10 of the plan.
@@ -34,15 +34,17 @@ Time is that of the emulated machine. DOS runs under emu2 in real time. The repo
 
 A vignette is what a user does in a quarter of an hour: the club secretary puts the address book in order, a book about pumps is written and printed. The way is through menus, dialogs and files, as the help describes it, and the results are checked on the screen, in the files and in the printed pages. `make gate-g2 ARGS="--vignette 4 --target host"` runs one, `--vignette 0` all.
 
+Vignettes 14 and 15 check every function of Calc: a sheet of 1,419 formulas over all 191 functions is opened, calculated, saved, and compared with results that were not computed by GUS; once with the FPU card and once with `fpu=off`. On DOS it is 1,021 formulas over the 127 functions of that edition.
+
 Each has its own home and its own machine, so they run side by side; `G2_JOBS` is how many legs of the gate run at a time (default: half of the processors). The week of each target, the four users and the power cuts of each program and target are such legs, too. The five days of a week stay one after the other, because each goes on with the files of the day before.
 
-| Vignettes, wall time | One at a time | Side by side (16) |
+| Vignettes 1 to 13 on f4cb241 with the changes of 8ff5b39, wall time | One at a time | Side by side (16) |
 | --- | --- | --- |
 | host | 1060 s | 216 s |
 | cmmc | 274 s | 42 s |
 | dos | 1160 s | 180 s |
 
-Both ways every step has the same verdict on each target. The whole gate with the vignettes takes 11 min (683 s) at 16 legs, as long as the DOS week, which is its longest leg.
+Both ways every step has the same verdict on each target. In the last run the 15 vignettes were 1,083 s of work on the host, 309 s on the CMMC-68 and 1,188 s on DOS.
 
 ## Defects
 
@@ -54,8 +56,8 @@ Both ways every step has the same verdict on each target. The whole gate with th
 | G2-2 | DOS: a cut before the rename left no document under its name | fixed, verified | power, dos |
 | G2-3 | The viewer showed the old text without a word | fixed, verified | power, both |
 | G2-4 | Room for the journal, not for the file: no message | fixed, verified | users: "The disk is full: big.gw not written" |
-| G2-5 | Typing with four users over 100 ms | **open**; far better, see "Response" | users |
-| G2-6 | Start over 1.5 s | **open**: 3.5 s after the boot (was 7.5 s), 1.7 s again (was 5.8 s) | the week, cmmc |
+| G2-5 | Typing with four users over 100 ms | **open**; better again with the kernel of 30 December, see "Response" | users |
+| G2-6 | Start over 1.5 s | **open** after the boot: 3.1 s (was 7.5 s). Again: 1.3 s (was 5.8 s), inside | the week, cmmc |
 | G2-7 | Nothing said after a cut | fixed, verified | power, both |
 | G2-8 | The file stayed old if the document was not opened | fixed, verified | power: "GUS idles a minute and is left": current |
 | G2-9 | The box about a full disk took keys and did not name the cause | cause named: verified. That no key is lost: by unit test only (t_docmend) | users |
@@ -67,9 +69,33 @@ Both ways every step has the same verdict on each target. The whole gate with th
 
 ### Of this run
 
-None: no step failed.
+None: no step failed. The run before it, on 8ff5b39, failed in vignette 10 on the host: a web page of the notebook had a link to a file that was not there. That is the row of the next table about linked files that were not copied.
 
-### Of the vignettes
+### Of the last round
+
+Found by the vignettes, by the run on 8ff5b39 and by reading; all are fixed in 922b10e, most with a unit test.
+
+| What the user saw | Where |
+| --- | --- |
+| The menus Contact and Chart had the letter C, but Alt+C is Settings; Event had the same letter as View. Contact is now Alt+N, Chart Alt+T, Task Alt+K (T went to Chart) and Event Alt+N; the resource compiler refuses such a clash from now on | res/*.grc, tools/grc.py |
+| Calc: dates from a CSV or dBase file, typed or pasted did not fit in the column | src/calc/cacsv.c, caedit.c, caimpdb.c |
+| "1 files", "1 events" in about 60 messages: they have a singular now | src/core/guscore.c, res/*.grc |
+| Saving a document that is open in another session did not say who has it; now with name, machine and time (Write, Calc, Cards, Cal, Plan) | src/app/appdoc.c |
+| Mail Merge: the number of records did not follow the choice of source and filter | src/write/wrmui.c, wrmdata.c |
+| Calc: the history of a cell had the login name, not the name in the settings | src/doc/gusdoc.c, src/os/os_unix.c |
+| New from Template did nothing at the Desk before Write had been used | src/desk/dkmain.c |
+| The agenda in the home window went by the zone of the machine, not by that of Cal | src/desk/dkhome.c, src/cal/clzone.c |
+| Headers and footers were not in the font of the text | src/edit/gsssheet.c |
+| Meeting notes: a stray comma where the place or the time was empty | src/notes/nttmpl.c |
+| Spelling marks in `@object` lines | src/write/wrspell.c |
+| Preview: the bar of a changed line stood on the blank row below it, too | src/print/pr_cells.c |
+| Messages with a long path lost the name of the file | src/app/appdoc.c |
+| Notes as web pages: linked files were not copied from a deep directory, since a checksum made for titles read only the first 64 characters of the path | src/notes/ntpub.c |
+| The same: of two linked files with one name the second overwrote the first; it is `report-2.gw` now | src/notes/ntpub.c |
+| The same: a file that could not be copied had a dead link, and nobody was told | src/notes/ntpub.c |
+| Desk, a packet for another machine: too many documents, or paths too long, were left out silently. It refuses now | src/desk/dkpack.c |
+
+### Of the vignettes before that
 
 All are fixed, with a unit test where the fix is in the program.
 
@@ -118,64 +144,89 @@ No limit was raised. Files of the release before the wave were opened and export
 
 ## Response
 
-CMMC-68, times of the emulated machine; the largest value of the week counts.
+CMMC-68, times of the emulated machine. The kernel of the CMMC-68 was improved by its own project on 30 December (commits 0f037d49f5b4, e5cb7698e396 and 1a64690ab17c of its sources):
 
-| What | Budget | 9ff65af | Now | |
+- a byte to a terminal costs 493 cycles in place of 5,269 (output processing off, as GUS has it)
+- the page daemon stops the machine for 60 to 140 ms at most, not 1.1 s
+- disks, tapes and terminals no longer feed the entropy pool: the stirs of 36 ms every dozen transfers and the stall of 320 ms once a minute are gone
+
+### Four users
+
+Two runs on the final kernel, on the same program but for the last round of small faults: 922b10e (build/v2) and 8ff5b39 (build/m). The column "Before" has the run on f4cb241 with the old kernel; rows with * were not kept from that run and are from the one before it (3890fee with corrections). The budget is 100 ms for 95% of the keys.
+
+| Typing, ms | Before: median, 95% | 922b10e: median, 95%, longest | 8ff5b39: median, 95%, longest | At 95% |
 | --- | --- | --- | --- | --- |
-| Start to the first screen, just after the boot | 1.5 s | 7.5 s | 3.5 s | over |
-| Start again, program in memory | 1.5 s | 5.8 s | 1.7 s | over |
-| Typing in Write, alone (users leg) | 25 ms | 24 ms, 95% 71 ms | 19 ms, 95% 38 ms | over at the 95th percentile |
-| Four users, 5 characters a second | 100 ms at 95% | 556 ms | 126 ms | over |
-| Four users, 11 characters a second | 100 ms at 95% | 5,921 ms | 1,125 ms | over |
-| A menu in Write while three others type | 150 ms alone | 1,723 ms | median 958 ms, longest 1,869 ms | over; the budget is for one user |
-| A menu, bytes (File menu of gate G1) | 600 | 636 | 588 | inside |
-| A menu, bytes (as the users leg counts) | 600 | - | 629 | over |
-| Private memory of a user | 3.5 MB | 2.62 MB | 0.40 MB | inside |
-| Four users, with the kernel | 64 MB | 18.3 MB | 10.1 MB, no swap | inside |
-| PDF of the report, 6 pages | 2 s a page | 2.7 s | 3.1 s | over |
-| PostScript of the report | 2 s a page | 2.3 s | 2.3 s | over |
-| Open report.gw, 20 KB | 1 s for 100 KB | 2.1 s | 2.2 s | over |
+| Write, all four at full speed (11 characters a second) | 397, 1,125 | 170, 664, 1,148 | 79, 443, 853 | **over**: 443 to 664 |
+| Write, all four at 5 characters a second | 25, 126 | 21, 121, 389 | 28, 130, 439 | **over** by a little: 121 to 130 |
+| Write, with Plan and Notes typing | 56, 602 * | 55, 404, 623 | 50, 539, 853 | **over**: 404 to 539 |
+| Write, all four typing, Calc without a pause | 1,700, - | 576, 1,215, 1,831 | 784, 2,485, 2,839 | **over**: 1,215 to 2,485 |
+| Calc, without a pause | 1,800, 5,500; 5,158, 6,444 * | 516, 1,833, 2,445 | 289, 1,192, 1,685 | **over**: 1,192 to 1,833 |
+| Plan, all four typing | 11, 110 * | 13, 105, 171 | 11, 114, 235 | **over** by a little: 105 to 114 |
+| Notes, all four typing | 8, 63 * | 10, 74, 141 | 8, 49, 143 | inside |
+| Calc, a cell every 4 s | 23, 66 | 20, 73, 90 | 24, 84, 155 | inside |
+| Write, three sessions idle for minutes | 19, 36 * | 19, 33, 68 | 19, 30, 54 | inside |
+| Write, the others at rest | 19, 38 | 19, 35, 61 | 19, 35, 68 | inside; over the 25 ms for one user |
+| A menu in Write while the others type: median, longest | 958, 1,869 | 430, 785 | 322, 344 | **over** 150 ms, which is the budget for one user |
 
-The times of four users change from run to run: when the processor is full, a small shift changes much. Three runs on 3890fee gave 131 to 317 ms at 5 characters a second and 692 to 1,336 ms at 11.
+**These times vary from run to run**, by half and more: when the processor is full, a small shift changes much. With the new kernel typing in Write with all four at full speed is two to five times faster at the median, and about twice as fast at 95%; the menu is two to three times faster. At 5 characters a second, and with only Plan and Notes typing, the change is not larger than that variation: three runs on 3890fee had 131 to 317 ms at 95% at 5 characters a second.
 
-**Why four users at full speed stay over.** The processor is full. On 3890fee, at 11 characters a second each, a profile of 30 s had Write at 56 million cycles, Plan 49, Notes 44, Calc 26, the two helpers of the gate 39, of the 8 million a second there are. DR-19 is in force: background work waits for a pause, and keys typed ahead are shown together. At 5 characters a second the machine is about 62% busy.
+**Why four users at full speed stay over.** The processor is full. In 922b10e, while they typed, Write took 49 s of processor time, Plan 34, Notes 29, Calc 11, the threads of the system 20 and the two helpers of the gate 27, of 171 s in all. DR-19 is in force: background work waits for a pause, and keys typed ahead are shown together.
 
-**Calc without a pause**: median 1.8 s, 95% 5.5 s (on 9ff65af 8.8 and 22.4 s); Write beside it then has a median of 1.7 s. A cell every 4 s: median 23 ms, 95% 66 ms.
+What is left in the system is the journal: an `fsync` of a small journal costs about 1.04 M cycles, 0.13 s, and that is inherent in the file system (two writes of 8 KB to the disk). Writing the journal in place, into a file that has its full length already and is opened `O_DSYNC`, would halve it (0.50 to 0.53 M). Not done; a candidate for after the alpha that the owner has not decided on (docs/TODO.md).
+
+### The other times
+
+The largest value of the week counts; "Now" is the run on 922b10e.
+
+| What | Budget | 9ff65af | f4cb241 | Now | |
+| --- | --- | --- | --- | --- | --- |
+| Start to the first screen, just after the boot | 1.5 s | 7.5 s | 3.5 s | 3.1 s | **over** |
+| Start again, program in memory | 1.5 s | 5.8 s | 1.7 s | 1.3 s | inside |
+| A menu, bytes (File menu of gate G1) | 600 | 636 | 588 | 588 | inside |
+| A menu, bytes (as the users leg counts) | 600 | - | 629 | 629 | **over** |
+| Private memory of a user | 3.5 MB | 2.62 MB | 0.40 MB | 0.40 MB | inside |
+| Four users, with the kernel | 64 MB | 18.3 MB | 10.1 MB, no swap | 10.2 MB, no swap | inside |
+| PDF of the report, 6 pages | 2 s a page | 2.7 s | 3.1 s | 2.9 s | **over** |
+| PostScript of the report | 2 s a page | 2.3 s | 2.3 s | 2.1 s | **over** |
+| Open report.gw, 20 KB | 1 s for 100 KB | 2.1 s | 2.2 s | 2.1 s | **over** |
 
 **Menu**: about 37 bytes an item. The File menu of Write is shorter since some items moved to File, Document.
 
 ### Gate G1 rows
 
-| Row, cycles | Budget | Before the wave | 3890fee | Now | |
+Two runs on the final kernel; f4cb241 had the old one.
+
+| Row, cycles | Budget | f4cb241 | 922b10e | 8ff5b39 | |
 | --- | --- | --- | --- | --- | --- |
-| The report as PostScript, a page | 16 M | 8.4 M | - | 9.6 M | inside |
-| The report as PDF, a page | 16 M | 8.0 M | - | 11.6 M | inside |
-| The report as PCL, a page | 16 M | 7.6 M | - | 9.6 M | inside |
-| A character at the end of a line | 0.2 M | 0.113 M | - | 0.116 M | inside |
-| A character in the first of 4 lines | 0.2 M | 0.172 M | - | 0.168 M; mean of 10 batches 0.178 M, 2 of them over, worst 0.218 M | inside |
-| The File menu | 1.2 M | 0.78 M | 1.22 M | 0.82 M; mean of 7 batches 0.96 M, 1 over, 1.79 M | inside |
-| The File menu, bytes | 600 | 620 | 662 | 588 | inside |
-| Open 100 KB | 8 M | 8.4 M | 9.27 M | 8.79 M | **over** |
-| The same, memory not resident | none | - | - | 10.0 M | |
-| Find at the end of 250 KB | 12 M | 10.5 M | - | 10.4 M | inside |
+| The report as PostScript, a page | 16 M | 9.6 M | 9.2 M | 9.6 M | inside |
+| The report as PDF, a page | 16 M | 11.6 M | 11.6 M | 11.2 M | inside |
+| The report as PCL, a page | 16 M | 9.6 M | 9.6 M | 9.2 M | inside |
+| A character at the end of a line | 0.2 M | 0.116 M | 0.114 M; mean 0.122 M, worst batch 0.170 M | 0.113 M; mean 0.123 M, worst 0.169 M | inside |
+| A character in the first of 4 lines | 0.2 M | 0.168 M; mean 0.178 M, 2 of 10 batches over | 0.166 M; mean 0.179 M, 2 of 10 over, worst 0.230 M | 0.171 M; mean 0.180 M, 3 of 10 over, worst 0.215 M | inside on average; the gate marks the second run **over** for its 3 batches |
+| The File menu | 1.2 M | 0.82 M; mean 0.96 M | 0.90 M; mean 0.89 M, worst 0.95 M | 0.85 M; mean 0.87 M, worst 0.97 M | inside |
+| The File menu, bytes | 600 | 588 | 588 | 588 | inside |
+| Open 100 KB | 8 M | 8.79 M | 8.90 M | 8.77 M | **over** |
+| The same, memory not resident | none | 10.0 M | 9.60 M | 9.71 M | |
+| Find at the end of 250 KB | 12 M | 10.4 M | 10.4 M | 10.5 M | inside |
 
-What is left of opening is 0.3 M to 0.4 M over the tree before the wave, page faults because less memory is kept resident (DR-19, accepted). A single measurement can be hit by a stall of the system.
+The File menu no longer has a slow batch: on f4cb241 one of seven took 1.79 M. Opening is no faster with the new kernel.
 
-DOS: 330,320 bytes of conventional memory are free under emu2 with the program loaded (345,808 at 9ff65af). GUS.EXE keeps 203,698 bytes resident of 208,896. Exports in the queue take 8.5 s under emu2 because emu2 sleeps 10 ms at each look at the keyboard; the program works for 0.2 to 0.4 s of it. The times on DOS say nothing about a PC.
+DOS: GUS.EXE keeps 204,450 bytes resident of 208,896. In the week at least 329,712 bytes of conventional memory are free under emu2 with the program loaded (345,808 at 9ff65af). Exports in the queue take 8.5 s under emu2 because emu2 sleeps 10 ms at each look at the keyboard; the program works for 0.2 to 0.4 s of it. The times on DOS say nothing about a PC.
 
 ## Not exercised
 
 - On DOS what is only in the full edition; the list is under "Vignettes: steps".
 - Real DOS and real hardware. emu2 ignores "commit file", so the DOS power cuts are kinder than a real disk; no write cache of a disk is part of any cut.
 - DOS keys that emu2 cannot send: Alt with a digit or a shifted sign, and Home (the command palette did them).
-- Presenter view on a second terminal, Run Command on DOS.
+- On DOS: the presenter view on a second terminal, and Run Command.
 - Opening read-only in the power window on the CMMC-68: the only user there is root.
 - A stale lock on Unix: there the lock ends with its session. On DOS it is taken over (vignette 5).
 - A real print spooler: two scripts stand for `lpq` and `lprm`; the CMMC-68 system has none.
 - A real Epson printer: the data for FX and LQ are read back by `tests/print/escp.py`.
 - In the power leg only Write and Calc. Cards, Cal, Plan, Show and Notes have no cuts of their own.
 - Four serial lines: two users are on ptys.
-- The entropy stall of the port (0.3 s about once a minute) is in all CMMC-68 times.
+- A clip copied in another session (DK-8), and the two cases in which Desk refuses to make a packet (no unit test either).
+- Time zones by name on the CMMC-68: its image has no time zone database, so Cal offers only offsets from UTC there. For vignette 8 the gate brings the files of four zones along (`TZDIR`).
 
 ## Results
 
@@ -203,19 +254,21 @@ Not exercised:
 
 | No | Vignette | host | cmmc | dos | Rows |
 | --- | --- | --- | --- | --- | --- |
-| 1 | The club secretary puts the address book in order | 14 / 0 / 0, 43 s | 14 / 0 / 0, 15 s | 7 / 0 / 4, 51 s | CD-1 CD-2 CD-4 CD-5 CD-6 CD-7 CD-8 CD-12 LT-11 PR-12 |
-| 2 | A letter to all members, from a template | 12 / 0 / 0, 72 s | 12 / 0 / 0, 17 s | 2 / 0 / 6, 26 s | PR-12 WR-19 WR-26 WR-27 WR-28 WR-32 |
-| 3 | The bookkeeper's workbook | 15 / 0 / 0, 64 s | 15 / 0 / 0, 18 s | 14 / 0 / 1, 159 s | CA-2 CA-5 CA-6 CA-7 CA-8 CA-10 CA-12 CA-14 CA-15 CA-16 CA-17 CA-18 PR-14 |
-| 4 | A forecast for next year | 18 / 0 / 0, 62 s | 18 / 0 / 0, 16 s | 6 / 0 / 6, 33 s | CA-3 CA-10 CA-19 CA-20 CA-21 CA-23 CA-24 CA-25 CA-26 CA-27 TK-12 |
-| 5 | Two at the same workbook | 6 / 0 / 1, 18 s | 6 / 0 / 1, 13 s | 4 / 0 / 2, 28 s | CA-11 DK-9 DK-12 |
-| 6 | A book about pumps | 12 / 0 / 0, 59 s | 12 / 0 / 0, 19 s | 7 / 0 / 3, 71 s | PR-11 PR-13 PR-15 PR-16 PR-17 PR-18 PR-19 PR-20 WR-16 WR-17 WR-18 WR-23 WR-29 WR-30 WR-31 WR-33 |
+| 1 | The club secretary puts the address book in order | 14 / 0 / 0, 43 s | 14 / 0 / 0, 14 s | 7 / 0 / 4, 51 s | CD-1 CD-2 CD-4 CD-5 CD-6 CD-7 CD-8 CD-12 LT-11 PR-12 |
+| 2 | A letter to all members, from a template | 12 / 0 / 0, 70 s | 12 / 0 / 0, 17 s | 2 / 0 / 6, 26 s | PR-12 WR-19 WR-26 WR-27 WR-28 WR-32 |
+| 3 | The bookkeeper's workbook | 15 / 0 / 0, 72 s | 15 / 0 / 0, 17 s | 14 / 0 / 1, 159 s | CA-2 CA-5 CA-6 CA-7 CA-8 CA-10 CA-12 CA-14 CA-15 CA-16 CA-17 CA-18 PR-14 |
+| 4 | A forecast for next year | 18 / 0 / 0, 58 s | 18 / 0 / 0, 15 s | 6 / 0 / 6, 33 s | CA-3 CA-10 CA-19 CA-20 CA-21 CA-23 CA-24 CA-25 CA-26 CA-27 TK-12 |
+| 5 | Two at the same workbook | 6 / 0 / 1, 23 s | 6 / 0 / 1, 13 s | 4 / 0 / 2, 28 s | CA-11 DK-9 DK-12 |
+| 6 | A book about pumps | 12 / 0 / 0, 58 s | 12 / 0 / 0, 19 s | 7 / 0 / 3, 71 s | PR-11 PR-13 PR-15 PR-16 PR-17 PR-18 PR-19 PR-20 WR-16 WR-17 WR-18 WR-23 WR-29 WR-30 WR-31 WR-33 |
 | 7 | A talk | 13 / 0 / 0, 62 s | 13 / 0 / 0, 13 s | 10 / 0 / 2, 83 s | SH-5 SH-6 SH-7 SH-8 SH-9 |
-| 8 | The office calendar | 18 / 0 / 0, 220 s | 18 / 0 / 0, 38 s | 8 / 0 / 6, 180 s | CD-11 CL-3 CL-5 CL-7 CL-10 CL-11 CL-14 CL-15 |
-| 9 | A fence is built: a project in Plan | 18 / 0 / 0, 120 s | 18 / 0 / 0, 27 s | 12 / 0 / 3, 180 s | DK-10 NT-12 PL-1 PL-2 PL-4 PL-5 PL-6 PL-7 PL-9 PL-11 PL-12 PL-13 |
-| 10 | The notebook of the station | 16 / 0 / 0, 124 s | 16 / 0 / 0, 42 s | 8 / 0 / 4, 93 s | DK-8 NT-3 NT-4 NT-6 NT-7 NT-8 NT-10 NT-13 |
-| 11 | Two machines: the office and the laptop at home | 12 / 0 / 1, 93 s | 12 / 0 / 1, 36 s | 10 / 0 / 2, 90 s | DK-16 LT-9 LT-10 LT-11 SY-8 |
-| 12 | The club rules and their history | 8 / 0 / 0, 74 s | 8 / 0 / 0, 19 s | 6 / 0 / 2, 135 s | DK-11 DK-15 SY-6 SY-19 WR-12 |
-| 13 | The administrator of the club's computer | 11 / 0 / 0, 44 s | 11 / 0 / 0, 23 s | 4 / 0 / 5, 27 s | AD-3 AD-7 AD-8 DK-17 LT-15 TK-15 |
+| 8 | The office calendar | 18 / 0 / 0, 213 s | 18 / 0 / 0, 37 s | 8 / 0 / 6, 181 s | CD-11 CL-3 CL-5 CL-7 CL-10 CL-11 CL-14 CL-15 |
+| 9 | A fence is built: a project in Plan | 18 / 0 / 0, 120 s | 18 / 0 / 0, 26 s | 12 / 0 / 3, 180 s | DK-10 NT-12 PL-1 PL-2 PL-4 PL-5 PL-6 PL-7 PL-9 PL-11 PL-12 PL-13 |
+| 10 | The notebook of the station | 16 / 0 / 0, 124 s | 16 / 0 / 0, 40 s | 8 / 0 / 4, 93 s | DK-8 NT-3 NT-4 NT-6 NT-7 NT-8 NT-10 NT-13 |
+| 11 | Two machines: the office and the laptop at home | 12 / 0 / 1, 93 s | 12 / 0 / 1, 38 s | 10 / 0 / 2, 89 s | DK-16 LT-9 LT-10 LT-11 SY-8 |
+| 12 | The club rules and their history | 8 / 0 / 0, 80 s | 8 / 0 / 0, 19 s | 6 / 0 / 2, 134 s | DK-11 DK-15 SY-6 SY-19 WR-12 |
+| 13 | The administrator of the club's computer | 11 / 0 / 0, 47 s | 11 / 0 / 0, 22 s | 4 / 0 / 5, 27 s | AD-3 AD-7 AD-8 DK-17 LT-15 TK-15 |
+| 14 | The bookkeeper checks the function sheet | 2 / 0 / 0, 10 s | 2 / 0 / 0, 9 s | 2 / 0 / 0, 15 s | CA-3 |
+| 15 | The function sheet without the arithmetic card | 2 / 0 / 0, 10 s | 2 / 0 / 0, 9 s | 2 / 0 / 0, 15 s | CA-3 |
 
 Not exercised:
 
@@ -272,46 +325,46 @@ Not exercised:
 
 | Largest of the week | CMMC-68 | DOS (emu2) |
 | --- | --- | --- |
-| start to the first screen, just after the machine | 3.1 s | 56 ms |
-| save report.gw: Saved shows | 2.8 s | 384 ms |
-| save report.gw: the file is complete | 5.4 s | 2.6 s |
+| start to the first screen, just after the machine | 3.1 s | 55 ms |
+| save report.gw: Saved shows | 2.8 s | 439 ms |
+| save report.gw: the file is complete | 5.3 s | 2.6 s |
 | save budget.gc: Saved shows | 1.3 s | 67 ms |
-| save budget.gc: the file is complete | 3.0 s | 2.9 s |
-| save cards.grf (200) | 127 ms | 68 ms |
-| start to the first screen, once more | 1.2 s | 57 ms |
+| save budget.gc: the file is complete | 2.5 s | 2.4 s |
+| save cards.grf (200) | 127 ms | 69 ms |
+| start to the first screen, once more | 1.3 s | 57 ms |
 | largest document | 20,478 bytes | 20,561 bytes |
 | largest workbook | 4,833 bytes | 4,942 bytes |
 | largest address book | 21,918 bytes | 22,144 bytes |
 | largest plan | 4,087 bytes | 4,172 bytes |
 | largest calendar | 2,010 bytes | 2,020 bytes |
-| open report.gw | 2.2 s | 47 ms |
-| open budget.gc | 1.1 s | 47 ms |
-| save talk.gs: Saved shows | 1.4 s | 46 ms |
-| save talk.gs: the file is complete | 2.8 s | 46 ms |
+| open report.gw | 2.1 s | 47 ms |
+| open budget.gc | 1.2 s | 47 ms |
+| save talk.gs: Saved shows | 1.4 s | 47 ms |
+| save talk.gs: the file is complete | 3.1 s | 47 ms |
 | largest deck | 1,116 bytes | 1,084 bytes |
-| export report.gw as pdf | 28.7 s | 8.5 s |
+| export report.gw as pdf | 17.4 s | 8.5 s |
 | export report.gw as ps | 12.5 s | 8.5 s |
-| export report.gw as pcl | 11.9 s | 8.4 s |
-| export report.gw as txt | 3.3 s | 47 ms |
+| export report.gw as pcl | 12.0 s | 8.5 s |
+| export report.gw as txt | 3.3 s | 48 ms |
 | report.gw | 6 pages | 6 pages |
 | open talk.gs | 2.2 s | 47 ms |
-| overlay loads in a day |  | 3,056  |
-| free conventional memory with the program loaded |  | 329,984 bytes |
+| overlay loads in a day |  | 3,283  |
+| free conventional memory with the program loaded |  | 329,712 bytes |
 
 ### Waits and traffic
 
 | Target | Day | Terminal | Bytes sent | Bytes a second | Bytes for one key: 95%, most | Longest wait | Echo of a character: median, 95% |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cmmc | Monday | vt100 | 177,010 | 375 | 1,424, 3,263 | 8.2 s after Enter (Cards: 200 contacts imported) | 19 ms, 109 ms |
-| cmmc | Tuesday | vt100 | 124,310 | 681 | 2,541, 3,424 | 13.4 s after open after a failure | 19 ms, 61 ms |
-| cmmc | Wednesday | xterm | 67,873 | 349 | 2,262, 2,841 | 4.8 s after Enter (Cal: a birthday, a series with an exception) | 21 ms, 243 ms |
-| cmmc | Thursday | vt100 | 147,090 | 498 | 2,457, 5,653 | 28.7 s after Enter (Write: PDF, PostScript, PCL and text) | 19 ms, 338 ms |
-| cmmc | Friday | vt100 | 73,569 | 499 | 2,618, 3,219 | 5.4 s after Enter (Show: handouts) | 40 ms, 369 ms |
-| dos | Monday | dos | 388,715 | 2025 | 3,280, 19,746 | 816 ms after Enter (Cards: 200 contacts imported) |  |
-| dos | Tuesday | dos | 375,986 | 1783 | 4,449, 15,137 | 452 ms after plan.schedule (Plan: a task waits for another, the dates follow) |  |
-| dos | Wednesday | dos | 163,294 | 1652 | 3,875, 3,956 | 4.7 s after Enter (Cal: a birthday, a series with an exception) |  |
-| dos | Thursday | dos | 267,439 | 1717 | 3,948, 7,729 | 8.5 s after Enter (Write: PDF, PostScript, PCL and text) |  |
-| dos | Friday | dos | 92,710 | 1902 | 3,936, 3,958 | 1.0 s after Enter (Show: handouts) |  |
+| cmmc | Monday | vt100 | 176,414 | 373 | 1,420, 3,263 | 8.1 s after Enter (Cards: 200 contacts imported) | 19 ms, 88 ms |
+| cmmc | Tuesday | vt100 | 124,742 | 691 | 2,572, 3,425 | 13.0 s after open after a failure | 19 ms, 58 ms |
+| cmmc | Wednesday | xterm | 67,662 | 360 | 2,262, 2,796 | 3.1 s after Alt+g (Desk: a file comes back from the trash) | 21 ms, 225 ms |
+| cmmc | Thursday | vt100 | 146,459 | 526 | 2,450, 5,677 | 27.6 s after restore a version (Write: an earlier version) | 19 ms, 290 ms |
+| cmmc | Friday | vt100 | 73,361 | 499 | 2,618, 3,268 | 5.2 s after Enter (Show: a chart taken from the sheet) | 34 ms, 328 ms |
+| dos | Monday | dos | 388,561 | 2025 | 3,293, 19,746 | 816 ms after Enter (Cards: 200 contacts imported) |  |
+| dos | Tuesday | dos | 372,715 | 1774 | 4,021, 15,137 | 453 ms after plan.schedule (Plan: a task waits for another, the dates follow) |  |
+| dos | Wednesday | dos | 163,067 | 1610 | 3,866, 3,966 | 4.7 s after Enter (Cal: a birthday, a series with an exception) |  |
+| dos | Thursday | dos | 266,759 | 1717 | 3,858, 7,720 | 8.5 s after Enter (Write: PDF, PostScript, PCL and text) |  |
+| dos | Friday | dos | 92,795 | 1903 | 3,936, 3,958 | 1.0 s after Enter (Show: handouts) |  |
 
 - host: day 2: GUS ended without saving report.gw. 427 changes were restored. They are not saved in the file yet.
 - host: day 2: of 45 characters typed at the moment of the failure 0 were there again
@@ -329,10 +382,10 @@ Not exercised:
 
 | cmmc, write: when | Check | Result | Seen |
 | --- | --- | --- | --- |
-| no failure | file rewritten in slices equals one saved in one piece | ok | 50165 bytes, 4.7 s after Saved |
+| no failure | file rewritten in slices equals one saved in one piece | ok | 50165 bytes, 3.5 s after Saved |
 | just after Saved (0.00 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
 | just after Saved (0.00 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gw was complete. It was restored to the last save. Nothing was changed after it. |
-| just after Saved (0.00 s after Saved) | 1 the file gets current by itself | ok | current, after 9.5 s of idling; status 'p       INS' |
+| just after Saved (0.00 s after Saved) | 1 the file gets current by itself | ok | current, after 9.2 s of idling; status 'p       INS' |
 | just after Saved (0.00 s after Saved) | 1 nothing is left over | ok | files left: none |
 | just after Saved (0.00 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
 | just after Saved (0.00 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
@@ -340,30 +393,21 @@ Not exercised:
 | just after Saved (0.00 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
 | just after Saved (0.00 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
 | just after Saved (0.00 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
-| in the middle of the rewrite (2.35 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
-| in the middle of the rewrite (2.35 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gw was complete. It was restored to the last save. Nothing was changed after it. |
-| in the middle of the rewrite (2.35 s after Saved) | 1 the file gets current by itself | ok | current, after 9.6 s of idling; status 'p       INS' |
-| in the middle of the rewrite (2.35 s after Saved) | 1 nothing is left over | ok | files left: none |
-| in the middle of the rewrite (2.35 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
-| in the middle of the rewrite (2.35 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
-| in the middle of the rewrite (2.35 s after Saved) | 2 copied with Desk before reopening | ok | the copy: current |
-| in the middle of the rewrite (2.35 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
-| in the middle of the rewrite (2.35 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
-| in the middle of the rewrite (2.35 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
-| just after the rename (3.75 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
-| just after the rename (3.75 s after Saved) | 1 the file gets current by itself | ok | current, after 0.0 s of idling; status 'p       INS' |
-| just after the rename (3.75 s after Saved) | 1 nothing is left over | ok | files left: none |
-| just after the rename (3.75 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gw was complete. It was restored to the last save. Nothing was changed after it. |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 1 the file gets current by itself | ok | current, after 9.5 s of idling; status 'p       INS' |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 1 nothing is left over | ok | files left: none |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 2 copied with Desk before reopening | ok | the copy: current |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
-| between the end of the temporary file and the rename (4.69 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
+| in the middle of the rewrite (1.76 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
+| in the middle of the rewrite (1.76 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gw was complete. It was restored to the last save. Nothing was changed after it. |
+| in the middle of the rewrite (1.76 s after Saved) | 1 the file gets current by itself | ok | current, after 9.1 s of idling; status 'p       INS' |
+| in the middle of the rewrite (1.76 s after Saved) | 1 nothing is left over | ok | files left: none |
+| in the middle of the rewrite (1.76 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
+| in the middle of the rewrite (1.76 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
+| in the middle of the rewrite (1.76 s after Saved) | 2 copied with Desk before reopening | ok | the copy: current |
+| in the middle of the rewrite (1.76 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
+| in the middle of the rewrite (1.76 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
+| in the middle of the rewrite (1.76 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
+| just after the rename (3.52 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
+| just after the rename (3.52 s after Saved) | 1 the file gets current by itself | ok | current, after 0.0 s of idling; status 'p       INS' |
+| just after the rename (3.52 s after Saved) | 1 nothing is left over | ok | files left: none |
+| just after the rename (3.52 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
+| between the end of the temporary file and the rename | cut | note | not exercised: none of the cuts at 0.00, 1.76, 2.82, 3.17, 3.35, 3.39, 3.41, 3.42, 3.44, 3.52 s hit it |
 | typed on after Saved, cut 0 s later | 4 nothing typed later is in the file | ok | the file is STALE, the old file |
 | typed on after Saved, cut 0 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: lost; GUS said: GUS ended before the file of case.gw was complete. It was restored to the last save. Nothing was changed after it. |
 | typed on after Saved, cut 0 s later | 4 after 40 s of idling the file is as saved, without the tail | ok | the file is current |
@@ -376,10 +420,10 @@ Not exercised:
 
 | cmmc, calc: when | Check | Result | Seen |
 | --- | --- | --- | --- |
-| no failure | file rewritten in slices equals one saved in one piece | ok | 48647 bytes, 12.0 s after Saved |
+| no failure | file rewritten in slices equals one saved in one piece | ok | 48647 bytes, 11.8 s after Saved |
 | just after Saved (0.00 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
 | just after Saved (0.00 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gc was complete. It was restored to the last save. Nothing was changed after it. |
-| just after Saved (0.00 s after Saved) | 1 the file gets current by itself | ok | current, after 14.6 s of idling; status 'READY' |
+| just after Saved (0.00 s after Saved) | 1 the file gets current by itself | ok | current, after 14.2 s of idling; status 'READY' |
 | just after Saved (0.00 s after Saved) | 1 nothing is left over | ok | files left: none |
 | just after Saved (0.00 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
 | just after Saved (0.00 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
@@ -387,43 +431,43 @@ Not exercised:
 | just after Saved (0.00 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
 | just after Saved (0.00 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
 | just after Saved (0.00 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
-| in the middle of the rewrite (5.99 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
-| in the middle of the rewrite (5.99 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gc was complete. It was restored to the last save. Nothing was changed after it. |
-| in the middle of the rewrite (5.99 s after Saved) | 1 the file gets current by itself | ok | current, after 24.1 s of idling; status 'READY' |
-| in the middle of the rewrite (5.99 s after Saved) | 1 nothing is left over | ok | files left: none |
-| in the middle of the rewrite (5.99 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
-| in the middle of the rewrite (5.99 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
-| in the middle of the rewrite (5.99 s after Saved) | 2 copied with Desk before reopening | ok | the copy: current |
-| in the middle of the rewrite (5.99 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
-| in the middle of the rewrite (5.99 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
-| in the middle of the rewrite (5.99 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
-| just after the rename (11.98 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
-| just after the rename (11.98 s after Saved) | 1 the file gets current by itself | ok | current, after 0.0 s of idling; status 'READY' |
-| just after the rename (11.98 s after Saved) | 1 nothing is left over | ok | files left: none |
-| just after the rename (11.98 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gc was complete. It was restored to the last save. Nothing was changed after it. |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 1 the file gets current by itself | ok | current, after 24.8 s of idling; status 'READY' |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 1 nothing is left over | ok | files left: none |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 2 copied with Desk before reopening | ok | the copy: current |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
-| between the end of the temporary file and the rename (11.68 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
+| in the middle of the rewrite (5.88 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
+| in the middle of the rewrite (5.88 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gc was complete. It was restored to the last save. Nothing was changed after it. |
+| in the middle of the rewrite (5.88 s after Saved) | 1 the file gets current by itself | ok | current, after 14.2 s of idling; status 'READY' |
+| in the middle of the rewrite (5.88 s after Saved) | 1 nothing is left over | ok | files left: none |
+| in the middle of the rewrite (5.88 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
+| in the middle of the rewrite (5.88 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
+| in the middle of the rewrite (5.88 s after Saved) | 2 copied with Desk before reopening | ok | the copy: current |
+| in the middle of the rewrite (5.88 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
+| in the middle of the rewrite (5.88 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
+| in the middle of the rewrite (5.88 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
+| just after the rename (11.75 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
+| just after the rename (11.75 s after Saved) | 1 the file gets current by itself | ok | current, after 0.0 s of idling; status 'READY' |
+| just after the rename (11.75 s after Saved) | 1 nothing is left over | ok | files left: none |
+| just after the rename (11.75 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gc was complete. It was restored to the last save. Nothing was changed after it. |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 1 the file gets current by itself | ok | current, after 14.3 s of idling; status 'READY' |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 1 nothing is left over | ok | files left: none |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 2 copied with Desk before reopening | ok | the copy: current |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 2 looked at in the viewer before reopening | ok | the saved contents |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 2 opened read-only before reopening | note | not exercised: the only user is root, who may write to every file |
+| between the end of the temporary file and the rename (11.16 s after Saved) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
 | typed on after Saved, cut 0 s later | 4 nothing typed later is in the file | ok | the file is STALE, the old file |
 | typed on after Saved, cut 0 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: lost; GUS said: GUS ended before the file of case.gc was complete. It was restored to the last save. Nothing was changed after it. |
 | typed on after Saved, cut 0 s later | 4 after 40 s of idling the file is as saved, without the tail | ok | the file is current |
 | typed on after Saved, cut 1 s later | 4 nothing typed later is in the file | ok | the file is STALE, the old file |
-| typed on after Saved, cut 1 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: restored; GUS said: GUS ended before the file of case.gc was complete. It was restored to the last save, and 1 changes made after it were recovered. These are not saved in the file yet. |
+| typed on after Saved, cut 1 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: restored; GUS said: GUS ended before the file of case.gc was complete. It was restored to the last save, and 1 change made after it was recovered. It is not saved in the file yet. |
 | typed on after Saved, cut 1 s later | 4 after 40 s of idling the file is as saved, without the tail | ok | the file is current (only the marks of its blocks differ) |
 | typed on after Saved, cut 5 s later | 4 nothing typed later is in the file | ok | the file is STALE, the old file |
-| typed on after Saved, cut 5 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: restored; GUS said: GUS ended before the file of case.gc was complete. It was restored to the last save, and 1 changes made after it were recovered. These are not saved in the file yet. |
+| typed on after Saved, cut 5 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: restored; GUS said: GUS ended before the file of case.gc was complete. It was restored to the last save, and 1 change made after it was recovered. It is not saved in the file yet. |
 | typed on after Saved, cut 5 s later | 4 after 40 s of idling the file is as saved, without the tail | ok | the file is current (only the marks of its blocks differ) |
 
 | dos, write: when | Check | Result | Seen |
 | --- | --- | --- | --- |
-| no failure | file rewritten in slices equals one saved in one piece | ok | 50287 bytes, 0.8 s after Saved |
+| no failure | file rewritten in slices equals one saved in one piece | ok | 50287 bytes, 1.8 s after Saved |
 | just after Saved (at once) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
 | just after Saved (at once) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gw was complete. It was restored to the last save. Nothing was changed after it. |
 | just after Saved (at once) | 1 the file gets current by itself | ok | current, after 2.0 s of idling; status 'p       INS' |
@@ -458,8 +502,8 @@ Not exercised:
 | just after the rename (exact) | 1 the file gets current by itself | ok | current, after 1.0 s of idling; status 'p       INS' |
 | just after the rename (exact) | 1 nothing is left over | ok | files left: none |
 | just after the rename (exact) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
-| typed on after Saved, cut 0 s later | 4 nothing typed later is in the file | ok | the file is current |
-| typed on after Saved, cut 0 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: lost; GUS said: nothing |
+| typed on after Saved, cut 0 s later | 4 nothing typed later is in the file | ok | the file is STALE, the old file |
+| typed on after Saved, cut 0 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: lost; GUS said: GUS ended before the file of case.gw was complete. It was restored to the last save. Nothing was changed after it. |
 | typed on after Saved, cut 0 s later | 4 after 40 s of idling the file is as saved, without the tail | ok | the file is current |
 | typed on after Saved, cut 1 s later | 4 nothing typed later is in the file | ok | the file is current |
 | typed on after Saved, cut 1 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: restored; GUS said: GUS ended without saving case.gw. 10 changes were restored. They are not saved in the file yet. |
@@ -483,7 +527,7 @@ Not exercised:
 | just after Saved (at once) | 3 GUS idles a minute and is left, the document not opened | ok | the file is current |
 | in the middle of the rewrite (exact) | 1 the next opening shows what was saved | ok | the saved words are on the screen |
 | in the middle of the rewrite (exact) | 1 GUS says what it recovered | ok | it said: GUS ended before the file of case.gc was complete. It was restored to the last save. Nothing was changed after it. |
-| in the middle of the rewrite (exact) | 1 the file gets current by itself | ok | current, after 4.7 s of idling; status 'READY+' |
+| in the middle of the rewrite (exact) | 1 the file gets current by itself | ok | current, after 4.8 s of idling; status 'READY+' |
 | in the middle of the rewrite (exact) | 1 nothing is left over | ok | files left: none |
 | in the middle of the rewrite (exact) | 1 batch export in a new session | ok | status 0, the same text as from the file saved in one piece |
 | in the middle of the rewrite (exact) | 2 batch export before reopening | ok | status 0, the same text as from the file saved in one piece |
@@ -512,7 +556,7 @@ Not exercised:
 | typed on after Saved, cut 1 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: lost; GUS said: GUS ended before the file of case.gc was complete. It was restored to the last save. Nothing was changed after it. |
 | typed on after Saved, cut 1 s later | 4 after 40 s of idling the file is as saved, without the tail | ok | the file is current |
 | typed on after Saved, cut 5 s later | 4 nothing typed later is in the file | ok | the file is current |
-| typed on after Saved, cut 5 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: restored; GUS said: GUS ended without saving case.gc. 1 changes were restored. They are not saved in the file yet. |
+| typed on after Saved, cut 5 s later | 4 the saved words are there, at most the tail is lost | ok | the words typed later: restored; GUS said: GUS ended without saving case.gc. 1 change was restored. It is not saved in the file yet. |
 | typed on after Saved, cut 5 s later | 4 after 40 s of idling the file is as saved, without the tail | ok | the file is current |
 
 ### Four users on one CMMC-68 of 64 MB
@@ -520,43 +564,43 @@ Not exercised:
 | Check | Result | Seen |
 | --- | --- | --- |
 | a second session opens a document that is open | ok | it is told so and may read: report.gw is being changed by ann on localhost, since 2027-01-04 09:00 |
-| disk with room for the journal and not for the file | ok | the status line: The disk is full: big.gw not written; i Pg  1 Par   1 Ln 1 Col 22 p       INS!; the word is not in the file; there are .big.gw.gj big.gw fill |
+| disk with room for the journal and not for the file | ok | the status line: The disk is full: big.gw not written; i Pg  1 Par   1 Ln 1 Col 22 p       INS+; the word is not in the file; there are .big.gw.gj big.gw fill |
 | disk is full when saving: the user is told | ok | the status line: The disk is full: big.gw is not safe. M Pg  1 Par   1 Ln 1 Col 22 p       INS!; a message: Cannot save big.gw: the disk is full. |
 | disk is full when saving: the file is still whole | ok | 119 paragraphs are in it |
 | room again: Save writes all that was typed | ok | no message, status line: INS; there are .big.gw.gj big.gw |
 | 4 users at rest: inside 64 MB | ok | 9.9 MB in use with the kernel, 54.1 MB free, no swap |
 | 4 users typing: inside 64 MB | ok | 10.2 MB in use with the kernel, 53.8 MB free, no swap |
-| processor time while they typed | note | Plan 33 s, Notes 29 s, Calc 11 s, Write 49 s; the system's threads 20 s, the two helpers of the gate 27 s (16%), all together 171 s |
-| the program is in memory once | ok | the first user took 3.47 MB, each further one 0.46 MB; file pages grew by 0.07 MB with three more users, the program text has 2.03 MB |
-| private memory of a user | ok | 0.39 MB each on average (budget 3.5 MB) |
-| typing in Write with four users typing (budget 100 ms at the 95th percentile) | note | OVER: median 149 ms, 95% 625 ms, longest 1037 ms of 224 keys |
-| typing in Write, the others at rest | note | median 19 ms, 95% 36 ms, longest 139 ms of 159 keys |
-| typing in Write, all four at 5 characters a second | note | median 23 ms, 95% 197 ms, longest 405 ms of 100 keys |
-| typing in Write, with Plan and Notes typing | note | median 54 ms, 95% 323 ms, longest 586 ms of 223 keys |
-| typing in Calc, a cell every 4 s | note | median 19 ms, 95% 83 ms, longest 100 ms of 56 keys |
-| typing in Write, all four typing, Calc without a pause | note | median 753 ms, 95% 1547 ms, longest 1880 ms of 264 keys |
-| typing in Calc, without a pause | note | median 455 ms, 95% 1543 ms, longest 2153 ms of 320 keys |
-| typing in Write, three sessions idle for minutes | note | median 19 ms, 95% 36 ms, longest 71 ms of 223 keys |
-| typing in Plan, all four typing | note | median 13 ms, 95% 105 ms, longest 229 ms of 191 keys |
-| typing in Notes, all four typing | note | median 10 ms, 95% 45 ms, longest 91 ms of 224 keys |
-| a menu in Write while the others type (budget 150 ms alone) | note | median 300 ms, longest 739 ms of 5, 629 bytes |
+| processor time while they typed | note | Plan 34 s, Notes 29 s, Calc 11 s, Write 49 s; the system's threads 20 s, the two helpers of the gate 27 s (16%), all together 171 s |
+| the program is in memory once | ok | the first user took 3.11 MB, each further one 0.59 MB; file pages grew by 0.32 MB with three more users, the program text has 2.04 MB |
+| private memory of a user | ok | 0.40 MB each on average (budget 3.5 MB) |
+| typing in Write with four users typing (budget 100 ms at the 95th percentile) | note | OVER: median 170 ms, 95% 664 ms, longest 1148 ms of 224 keys |
+| typing in Write, the others at rest | note | median 19 ms, 95% 35 ms, longest 61 ms of 159 keys |
+| typing in Write, all four at 5 characters a second | note | median 21 ms, 95% 121 ms, longest 389 ms of 100 keys |
+| typing in Write, with Plan and Notes typing | note | median 55 ms, 95% 404 ms, longest 623 ms of 223 keys |
+| typing in Calc, a cell every 4 s | note | median 20 ms, 95% 73 ms, longest 90 ms of 56 keys |
+| typing in Write, all four typing, Calc without a pause | note | median 576 ms, 95% 1215 ms, longest 1831 ms of 264 keys |
+| typing in Calc, without a pause | note | median 516 ms, 95% 1833 ms, longest 2445 ms of 320 keys |
+| typing in Write, three sessions idle for minutes | note | median 19 ms, 95% 33 ms, longest 68 ms of 223 keys |
+| typing in Plan, all four typing | note | median 13 ms, 95% 105 ms, longest 171 ms of 188 keys |
+| typing in Notes, all four typing | note | median 10 ms, 95% 74 ms, longest 141 ms of 216 keys |
+| a menu in Write while the others type (budget 150 ms alone) | note | median 430 ms, longest 785 ms of 5, 629 bytes |
 
 | Memory, MB | Free | Anonymous | File pages | Swap | Resident, virtual per process |
 | --- | --- | --- | --- | --- | --- |
 | no user | 58.97 | 71.84 | 0.03 | 0.00 |  |
-| 1 user at rest | 55.50 | 72.26 | 0.82 | 0.00 | 2.45, 6.66 |
-| 2 users at rest | 54.99 | 72.57 | 0.83 | 0.00 | 2.36, 6.66; 2.45, 6.66 |
-| 3 users at rest | 54.58 | 72.92 | 0.84 | 0.00 | 2.36, 6.66; 2.32, 6.66; 2.45, 6.66 |
-| 4 users at rest | 54.11 | 73.30 | 0.89 | 0.00 | 2.36, 6.66; 2.32, 6.66; 2.41, 6.66; 2.45, 6.66 |
-| 4 users typing | 53.82 | 73.41 | 1.05 | 0.00 | 2.36, 6.66; 2.39, 6.66; 2.41, 6.66; 2.48, 6.66 |
+| 1 user at rest | 55.86 | 72.19 | 0.57 | 0.00 | 2.45, 6.66 |
+| 2 users at rest | 54.96 | 72.57 | 0.83 | 0.00 | 2.36, 6.66; 2.45, 6.66 |
+| 3 users at rest | 54.57 | 72.93 | 0.84 | 0.00 | 2.36, 6.66; 2.33, 6.66; 2.45, 6.66 |
+| 4 users at rest | 54.09 | 73.31 | 0.89 | 0.00 | 2.36, 6.66; 2.33, 6.66; 2.42, 6.66; 2.45, 6.66 |
+| 4 users typing | 53.80 | 73.42 | 1.05 | 0.00 | 2.36, 6.66; 2.39, 6.66; 2.42, 6.66; 2.48, 6.66 |
 
 ### Audit of the Phase 2 requirements
 
 | Verdict | Rows |
 | --- | --- |
 | not built | 3 |
-| verified by gate | 125 |
-| verified in part | 12 |
+| verified by gate | 126 |
+| verified in part | 11 |
 
 | Row | Verdict | By what, and what is missing |
 | --- | --- | --- |
@@ -591,7 +635,7 @@ Not exercised:
 | WR-33 | verified by gate | footnotes, references and words for the index; the book is put together (cmmc, host only) |
 | CA-1 | verified by gate | Calc: a number typed while the workbook is being saved; Calc: rows inserted, sorted, IF and ROUND; Calc: the budget is entered |
 | CA-2 | verified by gate | Calc: proof of the arithmetic; Calc: the budget is entered; the bills, with a sheet and names for the rates |
-| CA-3 | verified in part | Calc: proof of the arithmetic; Calc: rows inserted, sorted, IF and ROUND; Calc: the budget is entered; some formulas of every kind. Limits: 47 of 191 functions, here and in the week |
+| CA-3 | verified by gate | Calc: proof of the arithmetic; Calc: rows inserted, sorted, IF and ROUND; Calc: the budget is entered; every function, in whole numbers only; every function, with the card if there is one; some formulas of every kind |
 | CA-4 | verified by gate | Calc: proof of the arithmetic; Calc: rows inserted, sorted, IF and ROUND |
 | CA-5 | verified by gate | Calc: the budget is entered; money, percent, dates and times |
 | CA-6 | verified by gate | the bills, with a sheet and names for the rates |

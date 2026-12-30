@@ -6,9 +6,9 @@
 <rect x="28.06" y="10" width="9.33" height="20.3" fill="#ffffff"/>
 <rect x="37.09" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
 <rect x="82.24" y="10" width="9.33" height="20.3" fill="#ffffff"/>
-<rect x="91.27" y="10" width="54.48" height="20.3" fill="#c0c0c0"/>
-<rect x="145.45" y="10" width="9.33" height="20.3" fill="#ffffff"/>
-<rect x="154.48" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="91.27" y="10" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="163.51" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="172.54" y="10" width="27.39" height="20.3" fill="#c0c0c0"/>
 <rect x="199.63" y="10" width="9.33" height="20.3" fill="#ffffff"/>
 <rect x="208.66" y="10" width="72.54" height="20.3" fill="#c0c0c0"/>
 <rect x="280.9" y="10" width="9.33" height="20.3" fill="#ffffff"/>
@@ -32,9 +32,9 @@
 <text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">E</text>
 <text x="91.27" y="24.8" textLength="27.09" fill="#101010">dit</text>
-<text x="136.42" y="24.8" textLength="9.03" fill="#101010">E</text>
-<text x="145.45" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">v</text>
-<text x="154.48" y="24.8" textLength="27.09" fill="#101010">ent</text>
+<text x="136.42" y="24.8" textLength="27.09" fill="#101010">Eve</text>
+<text x="163.51" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">n</text>
+<text x="172.54" y="24.8" textLength="9.03" fill="#101010">t</text>
 <text x="199.63" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">V</text>
 <text x="208.66" y="24.8" textLength="27.09" fill="#101010">iew</text>
 <text x="253.81" y="24.8" textLength="27.09" fill="#101010">Too</text>

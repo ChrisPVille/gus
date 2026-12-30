@@ -22,7 +22,7 @@ Think old school WordPerfect, lotus, SC, etc. but with google docs style collabo
 
 First alpha for testers: 0.2.0-alpha1. The programs that work without a network are there: Desk (home screen and file manager), Write, Calc, Show, Cards, Cal, Plan, Notes and Term. They run on NetBSD on the CMMC-68, on DOS (with fewer features) and on Unix. The network parts come in later phases: the server, live collaborative editing, mail and the database.
 
-The unit tests pass on the three targets, and so do two larger checks: a week of scripted office work on each, and four users on one CMMC-68. That was in emulators and on Linux; no real CMMC-68, PC, floppy or printer has been tried yet. Some things are slower than they should be, and the release notes say which.
+The unit tests pass on the three targets, and so do the larger checks: a week of scripted office work on each, fifteen shorter pieces of work with the features the week does not need, four users on one CMMC-68, and power cuts. That was in emulators and on Linux; no real CMMC-68, PC, floppy or printer has been tried yet. Some things are slower than they should be, and the release notes say which.
 
 ![Write on a colour terminal](images/screens/write-text-colour.png)
 

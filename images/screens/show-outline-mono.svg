@@ -78,10 +78,7 @@
 <text x="10" y="344.8" textLength="9.03" fill="#c0c0c0">#</text>
 <text x="28.06" y="344.8" textLength="108.36" fill="#ffffff" font-weight="bold">The accounts</text>
 <rect x="723.37" y="330" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="10" y="364.8" textLength="234.78" fill="#c0c0c0">@object table file=budget.</text>
-<path d="M244.78 367.5 h18.06" stroke="#ffffff"/>
-<text x="244.78" y="364.8" textLength="18.06" fill="#ffffff" font-weight="bold">gc</text>
-<text x="271.87" y="364.8" textLength="108.36" fill="#c0c0c0">range=A3:F10</text>
+<text x="10" y="364.8" textLength="370.23" fill="#c0c0c0">@object table file=budget.gc range=A3:F10</text>
 <rect x="723.37" y="350" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="10" y="384.8" textLength="9.03" fill="#c0c0c0">#</text>
 <text x="28.06" y="384.8" textLength="135.45" fill="#ffffff" font-weight="bold">What we propose</text>

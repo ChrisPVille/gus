@@ -18,7 +18,7 @@ real DOS, floppy drive, printer or modem has seen it yet.
   style checker, comments, suggested changes, versions and who wrote what, mail merge,
   tables and charts linked to a workbook, books of several files, preview, printing with
   hyphenation and kerning. Reads and writes Markdown and RTF; writes TeX and troff
-- **Calc:** about 190 functions, formats, sorting, filters, names, charts, protection, validation,
+- **Calc:** 191 functions, formats, sorting, filters, names, charts, protection, validation,
   conditional formats, crosstabs, goal seek, links to other workbooks, array formulas, history of a cell.
   Reads and writes CSV, WK1, SYLK and dBase; reads `sc`. Uses an FPU card
 - **Show:** decks written as an outline, themes, charts, tables and charts linked to a
@@ -31,6 +31,8 @@ real DOS, floppy drive, printer or modem has seen it yet.
 - **Term:** a terminal for a serial port or a program, with XMODEM and YMODEM
 - Printing as PostScript, PCL, Epson FX and LQ and plain text, in the background; PDF
   export; most of it from the command line, too
+- Menus open with Alt and the marked letter: Contact is Alt+N, Chart Alt+T, Task Alt+K and Event Alt+N;
+  Alt+C is Settings
 - `gus --linear` writes lines instead of windows, for screen readers and braille displays
 - Every change goes to a journal within seconds and comes back after a crash
 
@@ -88,12 +90,16 @@ drives, a screen reader.
 - No joined or nested cells in tables. Letters of a mail merge make no contents or index.
 - A picture is a frame with its name on the screen and in PDF and PCL; only PostScript has it.
 - The thesaurus is small: 1,467 words. Spelling is US English only.
-- The outline of Show marks parts of file names in `@object` lines as misspelled.
+- Leaving GUS right after saving a very large workbook on the CMMC-68 shows a blank screen for
+  about 13 s while the file is completed. Wait: what was saved is safe in the journal.
 - Calc does not check pasted and filled cells against Validation; it marks them on request.
 - WK1, SYLK, dBase and `sc` were tried with files made for the test, none of the original programs.
 
 **The rest**
 
+- Size descriptions can say "1 bytes".
+- The CMMC-68's system has no time zone database: Cal offers only offsets from UTC there.
+- RTF, TeX and troff exports do not find a style sheet that lies beside the document.
 - Holidays that move with Easter are entered by hand.
 - Linear mode reads a page preview as it is painted, row by row.
 - A packet for another machine merges records (contacts, events, tasks); other documents are
@@ -106,36 +112,44 @@ drives, a screen reader.
 ## Speed on the CMMC-68
 
 All figures are from the emulator at 8 MHz (8 million cycles are a second), none
-from the machine. How fast a PC is, is not known: the DOS emulator says nothing about it.
+from the machine. They need the NetBSD kernel for the CMMC-68 of 2026-12-30 (1a64690ab17c) or later:
+terminal output costs a tenth of what it did, and two long stalls are gone. Where two figures
+stand, two runs differed. How fast a PC is, is not known: the DOS emulator says nothing about it.
 
 <!-- table gate-g1: from the output of make gate-g1 -->
 
 | Write (gate G1, 2026-12-30) | Cycles | Budget | |
 |---|---:|---:|---|
-| 20-page report as PostScript, a page | 9,600,000 | 16,000,000 | met |
-| The same as PDF, a page | 11,600,000 | 16,000,000 | met |
-| The same as PCL, a page | 9,600,000 | 16,000,000 | met |
-| A character at the end of a line | 116,000 | 200,000 | met |
-| A character in the first of 4 lines | 167,600 | 200,000 | met |
-| The File menu | 816,000 | 1,200,000 | met |
-| Open 100 KB | 8,792,000 | 8,000,000 | **over** |
-| Find at the end of 250 KB | 10,440,000 | 12,000,000 | met |
+| 20-page report as PostScript, a page | 9,200,000 to 9,600,000 | 16,000,000 | met |
+| The same as PDF, a page | 11,200,000 to 11,600,000 | 16,000,000 | met |
+| The same as PCL, a page | 9,200,000 to 9,600,000 | 16,000,000 | met |
+| A character at the end of a line | 112,800 to 114,400 | 200,000 | met |
+| A character in the first of 4 lines | 165,600 to 170,800 | 200,000 | met, but 2 or 3 of 10 batches are over |
+| The File menu | 848,000 to 896,000 | 1,200,000 | met |
+| Open 100 KB | 8,768,000 to 8,896,000 | 8,000,000 | **over** |
+| Find at the end of 250 KB | 10,352,000 to 10,528,000 | 12,000,000 | met |
 
 <!-- end gate-g1 -->
 
-Single characters and menus take longer now and then, when the system does its own work.
+Single characters take longer now and then, when the system does its own work.
 
 | A week of work, and four users (gate G2, 2026-12-30) | Measured | Budget | |
 |---|---:|---:|---|
-| Start, just after the machine was started | 3.5 s | 1.5 s | **over** |
-| Start again | 1.7 s | 1.5 s | **over** |
-| Typing, one user: median, 95% of the keys | 19 ms, 38 ms | 25 ms | **over** at 95% |
-| Four users typing 5 characters a second: 95% | 126 ms | 100 ms | **over** |
-| Four users typing at full speed (11 a second): 95% | 1,125 ms | 100 ms | **over** |
-| A menu while three others type: median, longest | 1.0 s, 1.9 s | 0.15 s for one user | **over** |
-| PDF of a 6-page report with a table, a page | 3.1 s | 2 s | **over** |
-| The same as PostScript, a page | 2.3 s | 2 s | **over** |
-| Memory of four users with the system | 10.1 MB | 64 MB | met |
+| Start, just after the machine was started | 3.1 s | 1.5 s | **over** |
+| Start again | 1.3 s | 1.5 s | met |
+| Typing, one user: median, 95% of the keys | 19 ms, 35 ms | 25 ms | **over** at 95% |
+| Four users typing 5 characters a second: 95% | 121 to 130 ms (126) | 100 ms | **over** |
+| Four users typing at full speed (11 a second): median | 79 to 170 ms (397) | | |
+| The same: 95% | 443 to 664 ms (1,125) | 100 ms | **over** |
+| A menu while three others type: median | 0.32 to 0.43 s (0.96) | 0.15 s for one user | **over** |
+| The same: longest | 0.34 to 0.79 s (1.87) | 0.15 s for one user | **over** |
+| Calc without a pause while three others type: median | 0.29 to 0.52 s (1.8 to 5.2) | | |
+| The same: 95% | 1.2 to 1.8 s (5.5 to 6.4) | 100 ms | **over** |
+| PDF of a 6-page report with a table, a page | 2.9 s | 2 s | **over** |
+| The same as PostScript, a page | 2.1 s | 2 s | **over** |
+| Memory of four users with the system | 10.2 MB | 64 MB | met |
+
+In brackets: before the kernel was improved. The times of four users vary from run to run.
 
 <!-- table bench: from docs/TODO.md -->
 

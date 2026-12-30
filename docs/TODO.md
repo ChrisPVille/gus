@@ -3,27 +3,32 @@
 Tracked here until they are fixed or become a risk-register entry. Each item
 stands once. Speeds are cycles of the emulated CMMC-68 (8 million are a second);
 those marked "2026-12-29" were measured before the last work on Phase 2 and not repeated.
-The figures of the two gates are of commit f4cb241.
+The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68's kernel of
+2026-12-30; a range has both.
 
 ## Over budget on the CMMC-68
 
-- Open 100 KB in Write: 8.79 M (goal 8 M), measured once, without practice, memory resident,
-  no journal yet (make gate-g1); 10.0 M if the memory is not resident (DR-19). On 2026-12-29 it was
+- Open 100 KB in Write: 8.77 to 8.90 M (goal 8 M), measured once in each of two runs, without practice, memory
+  resident, no journal yet (make gate-g1); 9.6 to 9.7 M if the memory is not resident (DR-19). On 2026-12-29 it was
   8.4 M: reading 0.9 M, creating the journal 0.75 M (0.5 M of it two synchronous writes of the file
   system; an open with a journal there is that much faster), parsing and building 3.9 M
   (scan and checksum 1.46 M, copy 1.2 M, half of it byte by byte because source and chunk differ in
   parity), first layout 0.45 M, painting 1.4 M. For 2 s after it idle slices of 50-290 ms follow.
   Tried and dropped, as they gain next to nothing: fast paths for rows that are all new in the
   screen engine and the terminal driver, cheaper entries in the chunk directory.
-- Start of the program (gate G2): 1.7 s when it is in memory, 3.5 s just after the boot (target
-  1.5 s). Three quarters of the former is the kernel: starting the process and sending the
-  screen. mk/cmmc.hot keeps what start-up runs side by side.
-- Four users typing (gate G2, G2-5): 95th percentile 126 ms at 5 characters a second, 1,125 ms at
-  full speed (budget 100 ms); a menu meanwhile 1.0 s, at most 1.9 s. The processor is full.
-- A page in print (gate G2, 6 pages with a table): PDF 3.1 s, PostScript 2.3 s (budget 2 s). The plain
+- Start of the program (gate G2): 3.1 s just after the boot (target 1.5 s); 1.3 s when it is in memory,
+  which is inside. mk/cmmc.hot keeps what start-up runs side by side.
+- Four users typing (gate G2, G2-5; two runs): 95th percentile 121 to 130 ms at 5 characters a second, 443 to
+  664 ms at full speed (budget 100 ms); a menu meanwhile 0.32 to 0.43 s, at most 0.79 s. The processor is full.
+- Candidate after the alpha, not decided by the owner: write the journal in place. An `fsync` of a small journal
+  costs 1.04 M and is inherent in the file system. Records written into a file that has its full length already,
+  opened O_DSYNC, cost 0.50 to 0.53 M (measured by the port's project).
+- A page in print (gate G2, 6 pages with a table): PDF 2.9 s, PostScript 2.1 s (budget 2 s). The plain
   20 pages of gate G1 are inside.
-- Typing in the first of 4 full lines takes 168 K of 200 K; 2 of 10 batches are over, worst 218 K. In
+- Typing in the first of 4 full lines takes 166 to 171 K of 200 K; 2 or 3 of 10 batches are over, worst 230 K. In
   suggest mode 0.22 M, 0.25 M if the key wraps the line (2026-12-29).
+- Leaving GUS right after saving a very large workbook shows a blank screen for about 13 s, while the file is
+  completed. It should say so.
 - Write, 100 KB: a key typed while the file of a save is written waits 0.25 M on
   average and 1.1 M at most (behind 8 KB going to the disk). Comparing a version takes 41 M,
   restoring one 51 M, with progress. A text with many typed-in changes could be compared from
@@ -64,10 +69,9 @@ The figures of the two gates are of commit f4cb241.
 - `rename` over a 100 KB file costs 2.5-3.4 M (the system frees the blocks of the old file in it), an 8 KB
   `write` to a new file 0.6 M. Emptying the old file in parts is no way out: another name (a hard
   link) or a program that is reading it would lose the contents.
-- Reseeding the entropy pool stalls 2.6 M (0.3 s) about once a minute during disk activity, plus 0.29 M
-  about every twelve disk transfers. The owner is addressing it in a separate task. When that lands,
-  measure again what reported stalls of 1.4-3.1 M inside a key. Until then measure typing over
-  100 keys or more.
+- The page daemon still stops the machine for 60 to 140 ms when it frees memory (1.1 s before the kernel of
+  2026-12-30). The stalls of 1.4-3.1 M inside a key that were reported before have not been measured again.
+- Its image has no time zone database, so Cal offers only offsets from UTC there.
 - Terminal input takes about 1.5 ms for each byte that comes in at the serial port, so 9,600 bits/s need
   flow control there; Term itself shows 3,300 bytes a second.
 - memset of the C library: about 7 cycles a byte. A sysctl such as machdep.fpu would spare
@@ -84,9 +88,9 @@ The figures of the two gates are of commit f4cb241.
   its pages while the file manager was open already; the count now waits until a window of the document, or its
   preview, is in front (wr_idle, wrmain.c). It also waits behind dialogs: the status line may have no page
   number for as long as one is open.
-- Write no longer runs from two floppies of 720 KB: GUS.EXE with Desk and Write is 168 KB too large for
+- Write no longer runs from two floppies of 720 KB: GUS.EXE with Desk and Write is 166 KB too large for
   one. INSTALL /F makes the disk of 1.44 MB only. The set of 720 KB has three disks, LT-7 says two.
-- Resident memory: 204,002 of 208,896 bytes are used. A module that nobody
+- Resident memory: 204,450 of 208,896 bytes are used. A module that nobody
   opens still costs up to 6.4 KB, mostly string constants. A dialog opened over a document
   costs 5-10 loads of overlays.
 - Locks are files and can go stale. PCs that share a drive need different `GUSHOST` settings, or each treats
@@ -134,8 +138,8 @@ The figures of the two gates are of commit f4cb241.
   text. Tables and objects cannot be edited in suggest mode. Letters of a mail merge (wrmprint.c) do not
   make contents or an index and do not find pictures by the directory of the document. Adjacent footnotes or fields merge into one
   run; Markdown export drops several attributes.
-- Preview: the bar of a changed line can also stand on the blank row below it.
-- Show: the spelling marks go into `@object` lines ("gc" of a file name). No TeX or troff export of decks. The
+- RTF, TeX and troff exports do not find a style sheet that lies beside the document.
+- Show: no TeX or troff export of decks. The
   outline shows the start of the second column as a page break.
 - Calc: names stand for ranges only (no names for values or formulas).
 - Plan: the outline cannot be folded: a RecView has no way to hide rows below another. Find looks at titles only.
@@ -143,6 +147,10 @@ The figures of the two gates are of commit f4cb241.
   on its first date only. An old invitation, imported again after its cancellation, brings the event back.
 - Desk's home window knows the events and tasks of the next 31 days as of the last session that had Cal or Plan
   open, or an import (`agenda` in the configuration directory).
+- Desk: no unit tests for the two cases in which a packet for another machine is refused (too many documents, a path
+  that is too long; dkpack.c).
+- A clip from another session (DK-8) is untested.
+- Size descriptions can say "1 bytes".
 - Notes: web pages (ntpub.c) are closed without a flush to the disk.
 - Print: a job that is cancelled has given its first pages to the spooler, which prints them; os_spool would need a
   way to say that the rest will not come. The FX and LQ drivers have not been tried on a printer.
@@ -154,12 +162,13 @@ The figures of the two gates are of commit f4cb241.
 
 ## Gates
 
-- G1 and G2 pass (docs/phase0/g2-report.md). 77 built rows of Phase 2 have no step in G2.
+- G1 and G2 pass (docs/phase0/g2-report.md). Every built row of Phase 2 has a step in G2; 11 are verified in part,
+  mostly for what waits for later phases. In the power leg only Write and Calc are cut off.
 
 ## Deferred by the owner (2026-12-29)
 
 - A larger thesaurus (MyThes or WordNet data, licence to check). The alpha
   ships the small list written for GUS; `tools/mkthes.py` reads MyThes files.
 - RTF, LaTeX and troff in the DOS edition, to look at again after the overlay gates of
-  DR-20. These are in now; 5 KB of resident memory are free.
+  DR-20. These are in now; 4 KB of resident memory are free.
 - Typing accented letters: Phase 5 (PR-22, FF-1).

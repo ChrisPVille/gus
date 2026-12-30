@@ -141,15 +141,14 @@ Without it the machine is faster than the real one.
 | `make smoke-cmmc` | the same in NetBSD | 1.6 min |
 | `make test-print` | PostScript and PDF, checked by other programs | 2 s |
 | `make gate-g1` | a 20-page report on all three, and the budgets for speed | 20 s |
-| `make gate-g2` | a week of work on all three, four users on one CMMC-68, power cuts | 22 min |
+| `make gate-g2` | a week of work and 15 vignettes on all three, four users on one CMMC-68, power cuts; `G2_JOBS` legs at a time | 11 min with 16 |
 
 Measured with 16 jobs while other work kept the machine busy. Building the tests is part of the time; they
 run one after the other. One test alone:
 
     make build/host/tests/t_wr && tools/rig/hostrun.sh build/host t_wr
 
-`make smoke-dos` counts the loads of overlays, and fails about every third time with "160 loads to
-write, find, print and leave" (`docs/TODO.md` says why). 137 is the other number, and passes: run it again.
+`make smoke-dos` counts the loads of overlays: 137 to write, find, print and leave, of at most 150.
 
 Tests and the wrapper never touch `~/.gus` or `~/gus`. `docs/RELEASE.md` tells how
 the archives of a release are made (`make dist`, `make dist-check`), and the samples and pictures.

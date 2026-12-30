@@ -49,7 +49,8 @@ README in each archive says how to install it.
 | Save, undo | Ctrl+W, Ctrl+Z | the same |
 | Leave | Alt+X | Esc X |
 
-Without an Alt key press Esc, then the letter. Menus always show the keys of
+Alt and the marked letter of a menu opens it: Alt+F is File, in Cards Alt+N is Contact, in Cal Alt+N is Event,
+in Plan Alt+K is Task and Alt+T Chart. Without an Alt key press Esc, then the letter. Menus always show the keys of
 your terminal.
 
 **Terminal type.** GUS takes it from `TERM`: vt100, vt102, vt220, ansi, xterm,
@@ -130,14 +131,16 @@ and without the card differ, that is a finding we want.
 
 Speeds are of the emulated CMMC-68 at 8 MHz.
 
-- **Slow on the CMMC-68:** GUS starts in 1.7 s, in 3.5 s just after the machine did. Opening
+- **Slow on the CMMC-68:** GUS starts in 1.3 s, in 3.1 s just after the machine did. Opening
   100 KB in Write takes a little over 1 s; a workbook with 1,000 formulas 1.2 s, saving it to
   a new file 6 s; 2,000 contacts 1.4 s, 2,000 events or tasks 2 s the first time, 50 slides 1.3 s.
   Importing 2,000 events takes 44 s, 1,336 tasks 44 s. A page of a PDF takes 3 s, in the background.
-- **Several users:** with four people typing at full speed at the same time a letter can take over a
-  second to appear, and a menu one to two.
-- **Short stalls:** NetBSD stops everything for up to 0.3 s now and then, about
-  once a minute while the disk is busy.
+- **Several users:** with four people typing at full speed at the same time most letters take less than 0.2 s to
+  appear, one in twenty 0.4 to 0.7 s and more, and a menu 0.3 to 0.8 s. This changes from one time to the next.
+- **The system matters:** these times are with the NetBSD kernel for the CMMC-68 of 2026-12-30. An older one stops
+  everything for up to 0.3 s about once a minute, now and then for 1 s, and is slower at the terminal.
+- **Leaving after a save:** right after a very large workbook was saved, leaving GUS shows a blank screen for about
+  13 s on the CMMC-68, while the file is completed. Wait for it.
 - **DOS, memory:** about 4,000 contacts or events, or 3,000 tasks, open in one
   file (measured under emu2 with 218 KB free for data); a shared address book was tried with 5,000.
 - **DOS, never seen working:** CGA, mouse, 43 and 50 lines, the printer and
@@ -153,10 +156,12 @@ Speeds are of the emulated CMMC-68 at 8 MHz.
   Letters of a mail merge make no contents or index. Undo keeps the last 4,000 to 8,000 steps
   since the document was opened.
 - **Calc:** pasted and filled cells are not checked against Validation, only marked; names stand for ranges only.
-- **Show:** the outline marks parts of file names in `@object` lines as misspelled.
 - **Cards, Cal:** nothing is sent by mail: invitations are files. An old invitation imported after its
   cancellation brings the event back. Holidays that move with Easter are entered by hand.
 - **Plan:** the outline cannot be folded, Find looks at titles only.
+- **Exports:** RTF, TeX and troff do not find a style sheet that lies beside the document.
+- **Cal on the CMMC-68:** its system has no time zone database, so only offsets from UTC can be chosen.
+- **Sizes** can be given as "1 bytes".
 - **Linear mode:** a page preview is read row by row, as painted.
 - **Unix, links:** saving a document through a symbolic link replaces the link.
 - Documents on NFS and printing through a real spooler are untested.
