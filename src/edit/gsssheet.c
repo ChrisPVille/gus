@@ -162,6 +162,7 @@ const char *gss_style_name(const GssSheet *s, u16 i)
 {
     u16 k;
 
+    (void)gss_read_more(s->self);
     for (k = 0; k < s->nuser; k++)
         if (s->user[k]->defined && i-- == 0)
             return s->user[k]->name;
@@ -175,6 +176,8 @@ GssStyle *gss_find(const GssSheet *s, const char *name)
 
     if (id >= 0)
         return &s->self->builtin[id];
+    if (s->more)
+        (void)gss_read_more(s->self);
     for (i = 0; i < s->nuser; i++)
         if (strcmp(s->user[i]->name, name) == 0)
             return s->user[i];

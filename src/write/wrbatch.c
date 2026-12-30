@@ -319,7 +319,7 @@ static int load_sheet(const Args *a, TxDoc *tx, GssSheet *sheet)
     IoRd r;
     int rc;
 
-    rc = gss_set_defaults(sheet, tui_str(STR_WR_SHEET));
+    rc = gss_set_more(sheet, tui_str(STR_WR_SHEET));
     if (rc == GE_NOMEM)
         return rc;
     if (f >= 0) {

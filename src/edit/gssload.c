@@ -427,7 +427,8 @@ static int restart(GssSheet *s)
     return rc;
 }
 
-int gss_set_defaults(GssSheet *s, const char *text)
+/* Keeps a copy of the text of the defaults. */
+static int keep_base(GssSheet *s, const char *text)
 {
     const u16 n = (u16)(strlen(text) + 1);
     char *p = (char *)mem_palloc(n);
@@ -438,7 +439,35 @@ int gss_set_defaults(GssSheet *s, const char *text)
     mem_pfree(s->base);
     s->base = p;
     s->plain = 0;
-    return restart(s);
+    s->more = 0;
+    return GE_OK;
+}
+
+int gss_set_defaults(GssSheet *s, const char *text)
+{
+    const int rc = keep_base(s, text);
+
+    return rc == GE_OK ? restart(s) : rc;
+}
+
+int gss_set_more(GssSheet *s, const char *text)
+{
+    const int rc = keep_base(s, text);
+
+    s->more = (u8)(rc == GE_OK);
+    return rc;
+}
+
+int gss_read_more(GssSheet *s)
+{
+    int rc;
+
+    if (!s->more)
+        return GE_OK;
+    s->more = 0;                /* reading looks for styles, too */
+    rc = restart(s);
+    s->more = (u8)(rc == GE_NOMEM);
+    return rc;
 }
 
 /* An error before the header is accepted leaves the sheet as it was; a
@@ -457,6 +486,7 @@ int gss_load(GssSheet *s, IoRd *r, u16 *unknown)
         give_line(mine);
         return rc;
     }
+    s->more = 0;                /* restart() reads it */
     rc = restart(s);
     if (rc == GE_OK) {
         s->plain = 0;

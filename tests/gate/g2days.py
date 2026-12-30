@@ -72,16 +72,18 @@ def _(w):
     s.settle()
 
 
-@step(1, "Write: a table", "WR-3")
+@step(1, "Write: a table", "WR-3 WR-15")
 def _(w):
     s = w.s
-    for i, row in enumerate((("Pump", "Year", "Litres"), ("North", "1951", "120"),
-                             ("South", "1978", "240"), ("Reserve", "1990", "180"))):
-        s.key("Enter")
-        if i < 1:
-            s.palette("para.style th")
+    rows = (("Pump", "Year", "Litres"), ("North", "1951", "120"),
+            ("South", "1978", "240"), ("Reserve", "1990", "180"))
+    # As the help tells it: New under Table, then Tab from cell to cell; Tab in
+    # the last cell makes another row.
+    s.palette("insert.table 3x3")
+    s.settle()
+    for i, row in enumerate(rows):
         for j, c in enumerate(row):
-            if j:
+            if i or j:
                 s.key("Tab")
             s.type(c)
         w.state["doc"].append(["th" if i == 0 else "tr", "\t".join(row)])
@@ -90,7 +92,9 @@ def _(w):
 
 @step(1, "Write: save for the first time", "WR-10 SY-2 FF-1")
 def _(w):
-    w.para("p", D.paragraph(3))
+    w.s.key("Down")             # to the paragraph behind the table
+    w.s.settle()
+    w.para("p", D.paragraph(3), new=False)
     w.save("report.gw")
     w.want["doc"] = w.state["doc"]
     w.evening(w.check_report)
@@ -836,7 +840,11 @@ def _(w):
     s.key("t")
     s.settle()
     s.key("d")
-    s.wait("Wednesday, 2027-01-06", "Clara Foster")
+    s.wait("Wednesday, 2027-01-06")
+    if w.m.name == "dos":
+        w.note("DOS: Cal does not show the birthdays of Cards (CD-9 is Full)")
+    else:
+        s.wait("Clara Foster")
     s.palette("cal.goto 2027-01-12", "Tuesday, 2027-01-12", "Staff meeting")
     s.settle()
     for _ in range(4):                  # a task of the day is highlighted first
@@ -1390,11 +1398,18 @@ def _(w):
     s.wait("Pump facts")
 
 
+# Rows that the catalogue marks Full (mk/full.mk, res/full.lst).
+NO_PRINT = "the DOS edition does not print Cal and Plan (CL-7, PL-12 are Full)"
+
+
 @step(5, "Cal, Cards, Plan: printed to files", "CL-7 CD-7 PL-12")
 def _(w):
     s = w.s
-    for command, title, name in (("cal.open", "Calendar", "week.pdf"), ("plan.open", "plan.grf", "tasks.pdf"),
-                                 (None, "Cards", "people.pdf")):
+    jobs = (("cal.open", "Calendar", "week.pdf"), ("plan.open", "plan.grf", "tasks.pdf"), (None, "Cards", "people.pdf"))
+    if w.m.name == "dos":
+        w.note("DOS: %s; Cards was printed" % NO_PRINT)
+        jobs = jobs[2:]
+    for command, title, name in jobs:
         if command:
             s.palette(command, title)
         else:
@@ -1425,8 +1440,10 @@ def _(w):
             w.ok()
 
     def check(files):
-        for name, words_ in (("week.pdf", ["Rota day", "Team call 1"]), ("tasks.pdf", ["Phase 3", "Trial step 10"]),
-                             ("people.pdf", ["Young", "Foster"])):
+        want = {"week.pdf": ["Rota day", "Team call 1"], "tasks.pdf": ["Phase 3", "Trial step 10"],
+                "people.pdf": ["Young", "Foster"]}
+        for _, _, name in jobs:
+            words_ = want[name]
             need(name in files, "%s was not made" % name)
             text = pdf_text(files[name])
             need(pdf_pages(files[name]) >= 1, "%s has no page" % name)
@@ -1551,6 +1568,8 @@ SHELL = [
 def shell(w, i):
     """One line of SHELL, with the program run as in a script."""
     name, reqs, args, out, want = SHELL[i]
+    if w.m.name == "dos" and args[:2] == ["plan", "--export"]:
+        raise Skip(NO_PRINT if args[2] == "prn" else "the DOS edition has no iCalendar in Plan (PL-8 is Full)")
     rc, text = w.m.batch(when(5) + 39600, args)
     need(rc == 0, "gus %s: exit status %s: %s" % (" ".join(args), rc, text))
     if out is None:

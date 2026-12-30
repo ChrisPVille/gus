@@ -411,8 +411,10 @@ class Week:
         if s.waits:
             self.value("save %s: Saved shows" % (what or name), s.waits[-1][0])
         s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("+"), what=False, secs=120)
-        self.value("save %s: the file is complete" % (what or name),
-                   max(s.last_out - s.line.key_time(), 0))
+        took = max(s.last_out - s.line.key_time(), 0)
+        self.value("save %s: the file is complete" % (what or name), took)
+        # Nobody types here: longer means that it waited for its last resort.
+        need(took < 25, "%s was complete only %.0f s after it was saved" % (what or name, took))
         s.settle()
 
     def file_dialog(self, name, *want, secs=120):
@@ -543,6 +545,8 @@ def run_day(w, day, only=None):
             try:
                 shell(w, i)
                 w.result(name, reqs.split(), True)
+            except Skip as e:
+                w.result(name, reqs.split(), None, "not exercised: %s" % e)
             except (Bad, OSError, ValueError, IndexError, subprocess.TimeoutExpired) as e:
                 w.result(name, reqs.split(), False, str(e))
     if hasattr(w.m, "halt"):

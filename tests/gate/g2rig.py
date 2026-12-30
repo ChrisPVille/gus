@@ -504,10 +504,18 @@ class Dos(Machine):
         Machine.__init__(self, build, work)
         self.emu = os.environ.get("EMU2") or os.path.join(TOP, ".tools", "emu2", "emu2")
 
-    def put(self, files):
+    def install(self):
         for f, to in (("dos/gus.exe", "GUS.EXE"), ("gendos/gus.hlp", "GUS.HLP"),
                       ("gen/english.gsd", "ENGLISH.GSD")):
             shutil.copy(os.path.join(self.build, f), os.path.join(self.home, to))
+
+    def load(self, frm):
+        """What a day left, with the program of this build."""
+        Machine.load(self, frm)
+        self.install()
+
+    def put(self, files):
+        self.install()
         Machine.put(self, {n.upper(): d for n, d in files.items()})
 
     def env(self, when):

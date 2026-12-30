@@ -42,7 +42,7 @@ appparts: app_module_there
 docmend: doc_settle_stop doc_settle_yield doc_types_set doc_type_add
 appdoc: app_doc_sign left_idle
 # Asked in every round of idle work, for every command and for every menu.
-appprint: print_idle command cmd_state
+appprint: print_idle command cmd_state app_printing
 appaccmd: is_acc is_man run state
 apprec: app_recent_flush
 appremind: app_remind_look app_agenda_changes

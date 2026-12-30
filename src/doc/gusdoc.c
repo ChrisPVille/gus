@@ -1569,9 +1569,18 @@ void doc_tick(Doc *d, u32 now)
         if (d->j.f >= 0)
             undo_reserve(d, UNDO_SPARE);
     }
-    if (doc_busy || (d->j.f < 0 && !d->later) || d->path[0] == '\0')
+    if (doc_busy || (d->j.f < 0 && !d->later))
         return;
     d->ticking = 1;
+    if (d->path[0] == '\0') {
+        /* Its journal is only for Undo, but saving others waits for a pause
+         * here, too. */
+        if (d->j.fresh)
+            d->j.last = now;
+        d->j.fresh = 0;
+        d->paused = (u8)(now - d->j.last >= PAUSE_MS);
+        return;
+    }
     d->paused = (u8)tick_journal(d, now);
     if (d->point != 0)
         tick_point(d, now);

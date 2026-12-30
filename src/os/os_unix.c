@@ -773,10 +773,19 @@ u32 os_time(void)
 
 i32 os_tz_offset(u32 t)
 {
+    /* The home window asks each second, and localtime() takes 65 K cycles on
+     * the CMMC-68. Clocks are changed at a quarter of an hour. */
+    static u32 quarter = 0xFFFFFFFFUL;
+    static i32 offset;
     time_t tt = (time_t)t;
-    struct tm *tm = localtime(&tt);
+    struct tm *tm;
 
-    return tm != NULL ? (i32)tm->tm_gmtoff : 0;
+    if (t / 900 != quarter) {
+        tm = localtime(&tt);
+        offset = tm != NULL ? (i32)tm->tm_gmtoff : 0;
+        quarter = t / 900;
+    }
+    return offset;
 }
 
 /* Milliseconds of the processor that this process has used. */

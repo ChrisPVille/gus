@@ -237,6 +237,8 @@ static int warm_idle(void *ctx)
     int n = 3;                  /* the way round the loop costs as much */
 
     (void)ctx;
+    if (app_printing())         /* the user waits for that; a tick asks again */
+        return 0;
     while (mem_warm())
         if (--n == 0)
             return 1;

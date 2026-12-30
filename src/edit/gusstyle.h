@@ -57,6 +57,11 @@ int gss_load(GssSheet *s, IoRd *r, u16 *unknown);
  * 32 KB, and is copied. The sheet then holds them, and gss_load and
  * gss_load_for read over them. */
 int gss_set_defaults(GssSheet *s, const char *text);
+/* The same for a text that only has styles which are not built in, as the lines
+ * of a table of contents. It is read when somebody first asks for a style that
+ * is not built in: most documents have none, and reading costs 70 ms on the
+ * CMMC-68. */
+int gss_set_more(GssSheet *s, const char *text);
 /* Finds and loads the sheet a document names in its "style" property:
  * beside the document (doc_path may be NULL or ""), then
  * <config>/styles/, then <lib>/styles/. GE_NOTFOUND leaves the defaults

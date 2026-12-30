@@ -412,6 +412,43 @@ static void test_own_defaults(void)
     CHECK_EQ(mem_used(), before);
 }
 
+/* Styles that are read when somebody asks for one that is not built in. */
+static void test_more(void)
+{
+    GssSheet *keep = sheet;
+    static const char more[] = "%gus style 1\n@toc1 base=p size=13 left=14\n";
+    u32 before = mem_used(), kept;
+
+    CHECK_EQ(gss_new(&sheet), GE_OK);
+    CHECK_EQ(gss_set_more(sheet, more), GE_OK);
+    kept = mem_used();
+    CHECK_EQ(gss_print(sheet, "p")->size, PR_PT(11));
+    CHECK_EQ(gss_screen(sheet, "h1")->flags & GSS_S_DIM, 0);
+    CHECK_EQ(mem_used(), kept);             /* not read yet */
+    CHECK_EQ(load("no sheet\n"), GE_FORMAT);
+    CHECK_EQ(gss_print(sheet, "toc1")->size, PR_PT(13));
+    CHECK(mem_used() > kept);
+    CHECK_STR(gss_style_name(sheet, 0), "toc1");
+
+    /* The first to ask is a sheet, or whoever wants the names. */
+    CHECK_EQ(gss_set_more(sheet, more), GE_OK);
+    CHECK_EQ(load("%gus style 1\n@p size=9\n@toc1 left=20\n@x base=toc1\n"),
+             GE_OK);
+    CHECK_EQ(gss_print(sheet, "toc1")->size, PR_PT(13));
+    CHECK_EQ(gss_print(sheet, "toc1")->indent_left, PR_PT(20));
+    CHECK_EQ(gss_print(sheet, "x")->size, PR_PT(13));
+    CHECK_EQ(gss_print(sheet, "p")->size, PR_PT(9));
+    gss_free(sheet);
+    CHECK_EQ(gss_new(&sheet), GE_OK);
+    CHECK_EQ(gss_set_more(sheet, more), GE_OK);
+    CHECK_STR(gss_style_name(sheet, 0), "toc1");
+    CHECK_EQ(gss_screen(sheet, "other")->flags, GSS_S_DIM);
+    CHECK_EQ(gss_print(sheet, "toc1")->size, PR_PT(13));
+    gss_free(sheet);
+    sheet = keep;
+    CHECK_EQ(mem_used(), before);
+}
+
 /* ---- finding the sheet ---- */
 
 static void put_file(const char *dir, const char *sub, const char *name,
@@ -543,6 +580,7 @@ int main(int argc, char **argv)
     GT_RUN(test_header);
     GT_RUN(test_many);
     GT_RUN(test_own_defaults);
+    GT_RUN(test_more);
     GT_RUN(test_search);
     gss_free(sheet);
     CHECK_EQ(mem_used(), 0);

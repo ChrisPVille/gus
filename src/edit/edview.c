@@ -203,9 +203,11 @@ static void follow(EdView *v, const u8 *op, u16 n, const u8 *p, u32 at, u8 ch,
     tab = memchr(p, '\t', (u16)(op + n - p)) != NULL;
     if (marks) {
         def = v->row != NULL && !v->stale && ed_any_tall(v);
-    } else {
+    } else if (tab || tx_style_name(v->tx, TXS_USER) != NULL) {
         def = ed_tall(v, tx_para_attr(v->t, from));
         def = def == ED_DEF || (def == ED_ROW && tab);
+    } else {
+        def = 0;                /* only a style of the document's own is one */
     }
     if (marks || def || tab)
         ed_tab_drop(v);         /* the columns may be others now */

@@ -71,8 +71,11 @@ int wr_sheet_new(GssSheet **out, const WrKind *kind, const TxDoc *tx,
 {
     int rc = gss_new(out);
 
+    /* Write adds styles for contents and index; those of Show change what is
+     * built in. */
     if (rc == GE_OK && kind->sheet != NULL)
-        rc = gss_set_defaults(*out, kind->sheet(tx));
+        rc = kind == &wr_kind ? gss_set_more(*out, kind->sheet(tx))
+                              : gss_set_defaults(*out, kind->sheet(tx));
     if (rc != GE_NOMEM && tx_prop_get(tx, "style") != NULL)
         rc = gss_load_for(*out, tx, path);
     /* A missing or damaged sheet leaves the defaults. */

@@ -604,22 +604,41 @@ static int resolve(Gen *g, WrTargets *tg, u32 pos, int kind, const char *name)
     return rc;
 }
 
+/* Where the last text of a field before pos ends; 0: there is none. Goes by
+ * runs: asking for each character takes seconds on the 68010. */
+static u32 field_before(const TxStore *t, u32 pos)
+{
+    u32 from, to, p, end;
+    u16 n, attr;
+
+    for (; pos > 0; pos = from) {
+        from = tx_para_start(t, pos - 1);
+        to = tx_para_end(t, from);
+        to = GUS_MIN(to, pos);
+        end = 0;
+        for (p = from; p < to; p += n) {
+            n = tx_run(t, p, NULL, (u16)GUS_MIN(to - p, 0x4000UL), &attr);
+            if (n == 0)
+                break;
+            if (attr & TXA_FIELD)
+                end = p + n;
+        }
+        if (end > 0)
+            return end;
+    }
+    return 0;
+}
+
 /* Goes over the fields from the last one on. drop: takes the places and the
  * entries out, else gives the others their text. */
 static int resolve_all(Gen *g, WrTargets *tg, int drop)
 {
     const char *arg;
-    u32 pos = tx_len(g->tx->text), at;
+    u32 pos = tx_len(g->tx->text);
     int kind, rc = GE_OK;
 
-    while (pos > 0 && rc == GE_OK) {
-        at = pos - 1;
-        if (tx_char(g->tx->text, at) == '\n' ||
-            !(tx_attr(g->tx->text, at) & TXA_FIELD)) {
-            pos = at;
-            continue;
-        }
-        pos = wr_field_code(g->tx, at, g->a, sizeof g->a);
+    while (rc == GE_OK && (pos = field_before(g->tx->text, pos)) > 0) {
+        pos = wr_field_code(g->tx, pos - 1, g->a, sizeof g->a);
         kind = wr_field_kind(g->a, &arg);
         if (kind == WF_NONE || (kind >= WF_MARK) != drop)
             continue;

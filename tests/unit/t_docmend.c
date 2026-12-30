@@ -529,6 +529,34 @@ static void test_pause(void)
     check_clean("a.ty");
 }
 
+/* A document without a name has nothing to save, but typing in it counts. */
+static void test_nameless(void)
+{
+    Doc *d, *e;
+
+    make_doc("a.ty", "a");
+    d = open_ok("a.ty", 0, NULL);
+    e = open_ok(NULL, DOC_CREATE, NULL);
+    CHECK_EQ(ins(e, 0, "x", 0), GE_OK);
+    CHECK_EQ(ins(d, 0, "b", 0), GE_OK);
+    CHECK_EQ(doc_save_begin(d), GE_OK);
+    doc_tick(d, when += 600);
+    doc_tick(e, when);
+    CHECK_EQ(ins(e, 0, "y", 0), GE_OK);
+    doc_tick(d, when += 600);
+    doc_tick(e, when);
+    doc_idle(d);
+    CHECK_EQ(d->job->step, JS_OPEN);
+    doc_tick(d, when += 600);
+    doc_tick(e, when);
+    idle_all(d);
+    CHECK(!doc_saving(d));
+    CHECK_STR(in_file("a.ty"), "ba");
+    doc_discard(d);
+    doc_discard(e);
+    check_clean("a.ty");
+}
+
 int main(int argc, char **argv)
 {
     (void)held;
@@ -551,6 +579,7 @@ int main(int argc, char **argv)
     GT_RUN(test_journal_stuck);
     GT_RUN(test_file_stuck);
     GT_RUN(test_pause);
+    GT_RUN(test_nameless);
     mem_shutdown();
     os_shutdown();
     return GT_END();

@@ -206,9 +206,6 @@ static WrLine *new_line(WrWin *w, u32 from, u8 len)
     u32 away = 0, dist, p;
     u16 i, k;
 
-    if (w->filled == w->lines &&
-        tx_is_row(tx_para_attr(w->d->tx->text, from)))
-        more_lines(w);
     best = w->line;
     was.n = 0;
     was.from = from;
@@ -241,6 +238,14 @@ static WrLine *new_line(WrWin *w, u32 from, u8 len)
             away = dist;
             best = e;
         }
+    }
+    /* Only if a line that is known would have to go: asking for the paragraph
+     * is dear, and typing makes new wrappings all the time. */
+    if (away != 0xFFFFFFFFUL && w->filled == w->lines &&
+        tx_is_row(tx_para_attr(w->d->tx->text, from))) {
+        i = (u16)(best - w->line);
+        more_lines(w);
+        best = &w->line[w->filled < w->lines ? w->filled : i];
     }
 found:
     was.len = len;

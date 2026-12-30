@@ -319,8 +319,13 @@ u16 ed_typing_attr(EdView *v)
 /* 1, telling the user, if the cursor is at an object. */
 static int at_object(EdView *v)
 {
-    const u8 kind = ed_tall(v, tx_para_attr(v->t, v->cur));
+    u8 kind;
 
+    /* Objects have styles that are not built in. Most documents have none, and
+     * looking for the end of the paragraph takes a tenth of what a key may. */
+    if (tx_style_name(v->tx, TXS_USER) == NULL)
+        return 0;
+    kind = ed_tall(v, tx_para_attr(v->t, v->cur));
     if (kind != ED_OBJECT && kind != ED_DEF)
         return 0;
     tui_status_msg(tui_str(STR_ED_OBJECT));

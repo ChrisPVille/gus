@@ -215,8 +215,10 @@ Tracked here until they are fixed or become a risk-register entry.
   its file was completed. Completing a file at the start
   begins with an opening that cannot be split: 1.9 s for 50 KB on the 68010;
   keys typed meanwhile wait.
-- Gate G2 (`make gate-g2`, docs/phase0/g2-report.md): defects G2-1 to G2-14
-  are open for the snapshot 9ff65af. All but G2-5 have been fixed since. Run the gate again on the final tree.
+- Gate G2 (`make gate-g2`, docs/phase0/g2-report.md): all legs pass.
+  Open: G2-5 (typing with four users at full speed), G2-6 (start over 1.5 s), and
+  77 built rows of Phase 2 without a step in the gate. Web pages of Notes
+  (ntpub.c) are closed without a flush to the disk.
 - Print: a job that is cancelled has given its first pages to the spooler, which
   prints them; os_spool would need a way to say that the rest will not come.
 - Print: with small steps 97 per cent of the slices of a print job stay below

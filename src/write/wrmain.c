@@ -1,6 +1,7 @@
 /* wrmain.c -- Write as a module of the session: opening documents, work in
  * idle time (WR-10), leaving. */
 #include "wr_int.h"
+#include "appprint.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -162,6 +163,8 @@ int wr_idle(void *ctx)
         if (rc)
             return 1;
     }
+    if (app_printing())         /* it counts pages, too, and somebody waits */
+        return 0;
     for (d = wr_docs; d != NULL; d = d->next)
         if (d->kind->pages && now - d->edit_at >= PAGES_MS &&
             wr_pages_slice(d))

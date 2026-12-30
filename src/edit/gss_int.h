@@ -27,6 +27,8 @@ struct GssSheet {
     GssStyle *user[TXS_MAX - TXS_USER];
     u16 nuser;
     char *base;                 /* text of gss_set_defaults, or NULL */
+    u8 more;                    /* base is that of gss_set_more, and has not
+                                 * been read yet */
     u8 plain;                   /* it holds the defaults and nothing else */
     GssScreen unknown;          /* when no more names can be remembered */
 };
@@ -43,6 +45,8 @@ const GssStyle *gss_resolve(const GssSheet *s, const char *name);
 /* Appends a style that is not in the sheet yet, with nothing but its name
  * set. NULL if there is no room or no memory. */
 GssStyle *gss_add(GssSheet *s, const char *name);
+/* Reads what gss_set_more() left for later. GE_NOMEM: it still waits. */
+int gss_read_more(GssSheet *s);
 /* Back to the built-in defaults. */
 void gss_reset(GssSheet *s);
 /* Sets how list items begin on the screen to match the printed marker. */

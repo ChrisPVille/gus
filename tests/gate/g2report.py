@@ -41,11 +41,12 @@ def load(path):
 
 
 def rows():
-    """The Phase 2 rows of the catalogue: id, text, status with its note."""
+    """The Phase 2 rows of the catalogue: id, whether only the full edition has
+    it (DOS has not), status with its note."""
     for l in open(os.path.join(TOP, "docs", "phase0", "catalogue.md")):
         c = [x.strip() for x in l.split("|")]
         if len(c) > 9 and c[6] == "2" and re.match(r"[A-Z]{2}-\d+$", c[1]):
-            yield c[1], c[2], c[9]
+            yield c[1], c[4] == "Full", c[9]
 
 
 def table(out, head, body):
@@ -152,12 +153,12 @@ def write(build, out):
 
     out.write("### Audit of the Phase 2 requirements\n\n")
     count, body, unbuilt = {}, [], []
-    for i, text, status in rows():
+    for i, full, status in rows():
         if status.startswith("planned"):
             verdict, why = "not built", ""
             unbuilt.append(i)
         else:
-            mine = [(t, r) for t, r in steps if i in r["reqs"]]
+            mine = [(t, r) for t, r in steps if i in r["reqs"] and not (full and t == "dos")]
             u_ = [c for c in (u or {"checks": []})["checks"] if i in OTHER and c["check"].startswith(OTHER[i])]
             wrong = sorted({t for t, r in mine if r["ok"] is False} | {"cmmc" for c in u_ if c["ok"] is False})
             right = sorted({t for t, r in mine if r["ok"]} | {"cmmc" for c in u_ if c["ok"]})

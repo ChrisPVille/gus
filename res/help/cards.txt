@@ -25,8 +25,12 @@ See also [[cards.groups|Groups]], [[cards.fields|Fields of Your Own]], [[cards.m
 @topic cards.edit Editing a Contact
 Tab goes from field to field, Enter keeps the contact and Esc leaves it as it was. Only a name or a company is needed. A company without a person is sorted by the name of the company.
 
-A birthday or an anniversary is a date such as 1990-05-17; Cal shows them every year. Categories are words of your own, separated by commas: customer,garden club. A contact can have several.
+A birthday or an anniversary is a date such as 1990-05-17. Categories are words of your own, separated by commas: customer,garden club. A contact can have several.
 
+@full
+Cal shows birthdays and anniversaries every year.
+
+@all
 Notes opens a window for text of any length. In it Ctrl+W keeps the text.
 
 Dial (Ctrl+T) has a modem call the highlighted contact. If there are several numbers, you choose one. The modem is that of a connection in Terminal; see [[termconn|Connections]]. When it has dialled, lift the receiver.

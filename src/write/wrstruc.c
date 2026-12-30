@@ -238,8 +238,14 @@ int wr_struc_command(WrWin *w, u16 cmd, const TuiArg *arg)
 u8 wr_struc_state(WrWin *w, u16 cmd)
 {
     const int edit = !doc_read_only(w->d->doc);
-    const u16 pattr = tx_para_attr(w->d->tx->text, ed_pos(w->v));
+    u16 pattr = 0;
     int on = edit;
+
+    /* Looking for the paragraph is dear, and menus ask about each item. */
+    if (cmd == CMD_OBJECT_EDIT || cmd == CMD_TABLE_SETUP ||
+        cmd == CMD_TABLE_SORT || cmd == CMD_TABLE_TOTEXT ||
+        cmd == CMD_INSERT_TABLE || cmd == CMD_TABLE_FROMTEXT)
+        pattr = tx_para_attr(w->d->tx->text, ed_pos(w->v));
 
     switch (cmd) {
     case CMD_TABLE_SETUP:
