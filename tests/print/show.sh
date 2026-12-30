@@ -51,5 +51,14 @@ form handout4 3 "$A4" $ALL
 form handout6 2 "$A4" $ALL
 form notes 9 "$A4" "Sales are up" "Mention the customer." loud "The noise is a question"
 
+# Text that finds no room is told on standard error; the file is there.
+{ echo "%gus show 1"; echo "@slide Many"; i=0
+while [ $i -lt 150 ]; do echo "@li item"; i=$((i + 1)); done; } > "$D/lost.gs"
+"$GUS" show --export ps -o "$D/lost.ps" "$D/lost.gs" 2> "$D/lost.txt" ||
+	bad "gus show with too much text"
+grep -q "left out.*slide 1 on, 1 in all" "$D/lost.txt" || bad "no warning"
+"$GUS" show --export ps -o "$D/ok.ps" "$DECK" 2> "$D/ok.txt"
+[ -s "$D/ok.txt" ] && { bad "a warning without reason:"; cat "$D/ok.txt"; }
+
 [ $fail -eq 0 ] && echo "print: a deck as slides, handouts and notes, all checks passed"
 exit $fail

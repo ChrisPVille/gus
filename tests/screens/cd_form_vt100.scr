@@ -1,23 +1,23 @@
 gus-screen 1
 size 80 24
-cursor 23 7
+cursor 23 6
 text
 |  File  Edit  Contact  View  Tools  Window  Help                                |
 |------------------------------------ k.grf -------------------------------------|
 |All contacts                                                                   ^|
 |Last name        Company          Phone        | Last name    Babbage          :|
-|Babbage, Charles Difference Engi> 020 7946 0001| First name   Charles          :|
 |+---------------------------------- Contact -----------------------------------+|
 ||                                                                              ||
-||  Last name    Babbage                  Web page                              ||
-||  First name   Charles                  Street       1 Dorset Street          ||
-||  Company      Difference Engines       City         London                   ||
-||  Job title    Director                 State                                 ||
-||  Phone        020 7946 0001            Postcode     W1U 4EG                  ||
-||  Home phone                            Country      England                  ||
-||  Mobile                                Birthday     1791-12-26               ||
-||  Fax                                   Categories   maths,friends            ||
-||  E-mail       charles@example.org      <  Notes   > Owes me a machine. Ask   ||
+||  Last name    Babbage                  Street       1 Dorset Street          ||
+||  First name   Charles                  City         London                   ||
+||  Company      Difference Engines       State                                 ||
+||  Job title    Director                 Postcode     W1U 4EG                  ||
+||  Phone        020 7946 0001            Country      England                  ||
+||  Home phone                            Birthday     1791-12-26               ||
+||  Mobile                                Categories   maths,friends            ||
+||  Fax                                   <  Notes   > Owes me a machine. Ask   ||
+||  E-mail       charles@example.org      Anniversary                           ||
+||  Web page                                                                    ||
 ||                                                                              ||
 ||                           <   OK   >    < Cancel >                           ||
 |+------------------------------------------------------------------------------+|
@@ -31,7 +31,6 @@ attr
 |cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
 |................................................................................|
 |ddddddddd........ddddddd..........ddddd........c...............................c|
-|aaaaaaaaaaaaaaaa...............................c...............................c|
 |ccccccccccccccccccccccccccccccccccc.ddddddddcccccccccccccccccccccccccccccccccccc|
 |c..............................................................................c|
 |c...............aaaaaaaeeeeeeeeeeeeeeee...............fffffffffffffffffffffff..c|
@@ -41,6 +40,7 @@ attr
 |c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
 |c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
 |c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
+|c...............fffffffffffffffffffffff........................................c|
 |c...............fffffffffffffffffffffff...............fffffffffffffffffffffff..c|
 |c...............fffffffffffffffffffffff........................................c|
 |c..............................................................................c|

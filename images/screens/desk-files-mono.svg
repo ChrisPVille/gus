@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="742.4" height="500" viewBox="0 0 742.4 500">
+<title>GUS: Desk: the file manager</title>
+<rect width="100%" height="100%" fill="#101010"/>
+<g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
+<rect x="10" y="10" width="18.36" height="20.3" fill="#c0c0c0"/>
+<rect x="28.06" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="37.09" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="82.24" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="91.27" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="136.42" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="145.45" y="10" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="199.63" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="208.66" y="10" width="63.51" height="20.3" fill="#c0c0c0"/>
+<rect x="271.87" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="280.9" y="10" width="451.8" height="20.3" fill="#c0c0c0"/>
+<rect x="307.99" y="30" width="126.72" height="20.3" fill="#c0c0c0"/>
+<rect x="19.03" y="70" width="36.42" height="20.3" fill="#c0c0c0"/>
+<rect x="19.03" y="90" width="18.36" height="20.3" fill="#c0c0c0"/>
+<rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
+<rect x="19.03" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="73.21" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="127.39" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="181.57" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="235.75" y="470" width="45.45" height="20.3" fill="#ffffff"/>
+<rect x="280.9" y="470" width="63.51" height="20.3" fill="#c0c0c0"/>
+<rect x="344.11" y="470" width="45.45" height="20.3" fill="#ffffff"/>
+<rect x="389.26" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="443.44" y="470" width="45.45" height="20.3" fill="#ffffff"/>
+<rect x="488.59" y="470" width="81.57" height="20.3" fill="#c0c0c0"/>
+<rect x="569.86" y="470" width="45.45" height="20.3" fill="#ffffff"/>
+<rect x="615.01" y="470" width="117.69" height="20.3" fill="#c0c0c0"/>
+<text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
+<text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
+<text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">V</text>
+<text x="91.27" y="24.8" textLength="27.09" fill="#101010">iew</text>
+<text x="136.42" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">T</text>
+<text x="145.45" y="24.8" textLength="36.12" fill="#101010">ools</text>
+<text x="199.63" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">W</text>
+<text x="208.66" y="24.8" textLength="45.15" fill="#101010">indow</text>
+<text x="271.87" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">H</text>
+<text x="280.9" y="24.8" textLength="27.09" fill="#101010">elp</text>
+<text x="317.02" y="44.8" textLength="108.36" fill="#101010">File Manager</text>
+<path d="M14.52 40H10M14.52 40H307.99" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M438.92 40H434.41M438.92 40H732.4" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="64.8" textLength="162.54" fill="#c0c0c0">/tmp/tester/garden</text>
+<text x="380.23" y="64.8" textLength="99.33" fill="#c0c0c0">/tmp/tester</text>
+<path d="M366.68 60V50M366.68 60V70" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="84.8" textLength="36.12" fill="#101010">Name</text>
+<text x="226.72" y="84.8" textLength="81.27" fill="#c0c0c0">Size Date</text>
+<text x="380.23" y="84.8" textLength="36.12" fill="#c0c0c0">Name</text>
+<text x="596.95" y="84.8" textLength="81.27" fill="#c0c0c0">Size Date</text>
+<path d="M366.68 80V70M366.68 80V90" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="104.8" textLength="18.06" fill="#101010">..</text>
+<text x="217.69" y="104.8" textLength="45.15" fill="#c0c0c0">&lt;DIR&gt;</text>
+<text x="380.23" y="104.8" textLength="18.06" fill="#c0c0c0">..</text>
+<text x="587.92" y="104.8" textLength="45.15" fill="#c0c0c0">&lt;DIR&gt;</text>
+<path d="M366.68 100V90M366.68 100V110" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="124.8" textLength="81.27" fill="#c0c0c0">budget.gc</text>
+<text x="226.72" y="124.8" textLength="135.45" fill="#c0c0c0">1522 2026-10-13</text>
+<text x="380.23" y="124.8" textLength="54.18" fill="#c0c0c0">garden</text>
+<text x="587.92" y="124.8" textLength="144.48" fill="#c0c0c0">&lt;DIR&gt; 2026-10-13</text>
+<path d="M366.68 120V110M366.68 120V130" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="144.8" textLength="63.21" fill="#c0c0c0">deck.gs</text>
+<text x="235.75" y="144.8" textLength="126.42" fill="#c0c0c0">780 2026-10-13</text>
+<text x="380.23" y="144.8" textLength="27.09" fill="#c0c0c0">gus</text>
+<text x="587.92" y="144.8" textLength="144.48" fill="#c0c0c0">&lt;DIR&gt; 2026-10-13</text>
+<path d="M366.68 140V130M366.68 140V150" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="164.8" textLength="81.27" fill="#c0c0c0">report.gw</text>
+<text x="226.72" y="164.8" textLength="135.45" fill="#c0c0c0">1511 2026-10-13</text>
+<text x="380.23" y="164.8" textLength="27.09" fill="#c0c0c0">tmp</text>
+<text x="587.92" y="164.8" textLength="144.48" fill="#c0c0c0">&lt;DIR&gt; 2026-10-13</text>
+<path d="M366.68 160V150M366.68 160V170" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 180V170M366.68 180V190" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 200V190M366.68 200V210" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 220V210M366.68 220V230" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 240V230M366.68 240V250" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 260V250M366.68 260V270" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 280V270M366.68 280V290" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 300V290M366.68 300V310" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 320V310M366.68 320V330" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 340V330M366.68 340V350" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 360V350M366.68 360V370" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 380V370M366.68 380V390" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 400V390M366.68 400V410" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 420V410M366.68 420V430" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 440V430M366.68 440V450" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="464.8" textLength="81.27" fill="#c0c0c0">3 entries</text>
+<text x="380.23" y="464.8" textLength="81.27" fill="#c0c0c0">3 entries</text>
+<path d="M366.68 460V450M366.68 460V470" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 3</text>
+<text x="73.21" y="484.8" textLength="36.12" fill="#101010">View</text>
+<text x="127.39" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 5</text>
+<text x="181.57" y="484.8" textLength="36.12" fill="#101010">Copy</text>
+<text x="235.75" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 6</text>
+<text x="289.93" y="484.8" textLength="36.12" fill="#101010">Move</text>
+<text x="344.11" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 7</text>
+<text x="398.29" y="484.8" textLength="27.09" fill="#101010">Dir</text>
+<text x="443.44" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 8</text>
+<text x="497.62" y="484.8" textLength="54.18" fill="#101010">Delete</text>
+<text x="569.86" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 9</text>
+<text x="624.04" y="484.8" textLength="36.12" fill="#101010">Tree</text>
+<rect x="19.03" y="107" width="9.03" height="3" fill="#ffffff"/>
+</g>
+</svg>

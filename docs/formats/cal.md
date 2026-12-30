@@ -69,6 +69,11 @@ repeating event has the date in `skip`. So a program that knows nothing of
 their series, and moves `skip` and `instead` along when the series begins on
 another day.
 
+Changing "this one and all later dates" makes two series, with nothing that
+ties them: the old one gets UNTIL, the day before, in place of COUNT if it had
+one, and the new one, with a UID of its own, the dates that are left of COUNT.
+`skip` is divided, and what replaces a later date gets the new `series`.
+
 ## iCalendar
 
 Export writes times without a zone ("floating"), a date in `skip` that has no

@@ -13,6 +13,7 @@ typedef struct Pick {
     CdMap map;
     int what;
     u8 changed;                 /* rows to be shown */
+    u8 fresh;                   /* another text: from the top */
     u16 from;                   /* the first that is new */
 } Pick;
 
@@ -47,17 +48,37 @@ static void on_view(void *ctx, RecView *v, int what, u16 row)
     p->changed = 1;
 }
 
+/* Shows new rows. Where the user has gone stays highlighted. */
+static void show(Pick *p)
+{
+    const u16 sel = p->fresh ? 0 : tui_dlg_get_sel(p->d, ID_CD_PICK_LIST);
+    const u16 count = rec_view_count(p->view);
+
+    if (!p->changed)
+        return;
+    p->changed = p->fresh = 0;
+    tui_dlg_list_from(p->d, ID_CD_PICK_LIST, count, p->from);
+    if (sel > 0 && sel < count)
+        tui_dlg_set_sel(p->d, ID_CD_PICK_LIST, sel);
+}
+
 static int pick_idle(void *ctx)
 {
     Pick *p = (Pick *)ctx;
     int more = rec_view_busy(p->view) && rec_view_slice(p->view, SLICE_MS);
 
-    if (p->changed) {
-        p->changed = 0;
-        tui_dlg_list_from(p->d, ID_CD_PICK_LIST, rec_view_count(p->view),
-                          p->from);
-    }
+    show(p);
     return more;
+}
+
+/* Enter may come before the row it means. Returns 0 if there is none. */
+static int chosen(Pick *p)
+{
+    int ok = rec_view_wait(p->view, p->fresh ? 0
+                           : tui_dlg_get_sel(p->d, ID_CD_PICK_LIST));
+
+    show(p);
+    return ok;
 }
 
 static int filter(Pick *p)
@@ -66,6 +87,7 @@ static int filter(Pick *p)
     RecFilter f;
 
     memset(&f, 0, sizeof f);
+    p->fresh = 1;
     tui_dlg_get_text(p->d, ID_CD_PICK_FIND, text, sizeof text);
     if (text[0])
         rec_filter_add(&f, REC_HAS, REC_ANY, text);
@@ -85,7 +107,7 @@ static int pick_proc(TuiDlg *d, int msg, int id, void *ctx)
     }
     if (msg == TUI_DM_CHANGE && id == ID_CD_PICK_FIND)
         (void)filter(p);
-    if (msg == TUI_DM_BUTTON && id == IDOK && rec_view_count(p->view) == 0) {
+    if (msg == TUI_DM_BUTTON && id == IDOK && !chosen(p)) {
         scr_bell();
         return 1;
     }

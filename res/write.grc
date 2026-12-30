@@ -34,6 +34,11 @@ command para.demote "Lower Level" "Make headings and list items one level lower"
 command view.newwindow "New Window" "Show the document in one more window"
 command view.spelling "Spelling Marks" "Mark words that are not in the dictionary, or no longer"
 command spell.check "Spelling..." "Go through the words that are not in the dictionary"
+command insert.footnote "Footnote..." "Put a footnote at the cursor, printed at the bottom of its page" arg
+command insert.field "Field" "Put in a field that is filled in when the document is printed" arg
+command file.template "New from Template..." "Make a new document like another one" arg
+command doc.count "Word Count..." "Count words and sentences, and tell how easy the text is to read"
+command text.filter "Filter Through..." "Send the selected text through a command, such as sort or fmt" arg
 command view.accepted "As Accepted" "Show the document as if all suggestions were accepted"
 command view.original "Original" "Show the document without the suggestions"
 command note.add "Comment..." "Add a comment to the selected text or the word at the cursor" arg
@@ -279,6 +284,21 @@ string STR_WR_B_PRINT "gus write: --print goes with --export ps, pcl, pdf or tex
 string STR_WR_B_READ "gus write: cannot read %s: %s"
 string STR_WR_B_WRITE "gus write: cannot write %s: %s"
 
+string STR_WR_TEMPLATE "New from Template"
+string STR_WR_FOOTNOTE "Footnote"
+string STR_WR_FOOTNOTE_TEXT "Text:"
+string STR_WR_MARK_NEXT "There is one already: put a space between them"
+string STR_WR_COUNT "Word Count"
+string STR_WR_COUNTING "Counting ..."
+string STR_WR_COUNT_ALL "The whole document"
+string STR_WR_COUNT_SEL "The selected text"
+string STR_WR_COUNT_VIEWS "       Shown    Accepted    Original"
+string STR_WR_FILTER "Filter Through"
+string STR_WR_FILTER_CMD "Command:"
+string STR_WR_FILTER_NONE "Select the text first that is to go through a command"
+string STR_WR_FILTER_FAILED "The command ended with status %d.\nThe text is as it was."
+string STR_WR_CANNOT_FILTER "send the text through a command"
+
 # ---- menus ----
 menu MENU_WRITE
   popup "&File"
@@ -290,6 +310,7 @@ menu MENU_WRITE
     item "Ve&rsions..." file.versions
     item "&Import..." file.import
     item "&Export..." file.export
+    item "New from &Template..." file.template
     separator
     item "Page Set&up..." file.pagesetup
     item "Print Pre&view" file.preview
@@ -357,9 +378,20 @@ menu MENU_WRITE
     separator
     item "Page &Break Before" para.break
     item "&Keep with Next" para.keep
+    separator
+    popup "&Insert"
+      item "&Footnote..." insert.footnote
+      separator
+      item "&Page Number" insert.field "page"
+      item "&Number of Pages" insert.field "pages"
+      item "&Date" insert.field "date"
+      item "&Title" insert.field "title"
+    end
   end
   popup "Too&ls"
     item "&Spelling..." spell.check
+    item "&Word Count..." doc.count
+    item "&Filter Through..." text.filter
     popup "Co&mments"
       item "&Add..." note.add
       item "&List..." note.list
@@ -448,6 +480,7 @@ dialog DLG_WR_FIND "Find" 60 13
   check  ID_WR_CASE     2  3 24 "Match &case"
   check  ID_WR_WORD     2  4 24 "&Whole words only"
   check  ID_WR_REGEX    2  5 24 "Regular e&xpression"
+  check  ID_WR_DELETED  2  6 24 "A&lso deleted text"
   group  -             30  3 26 4 "Direction"
   radio  ID_WR_DOWN    32  4 20 "&Down"
   radio  ID_WR_UP      32  5 20 "&Up"
@@ -467,6 +500,7 @@ dialog DLG_WR_REPLACE "Replace" 60 14
   check  ID_WR_CASE     2  4 24 "Match &case"
   check  ID_WR_WORD     2  5 24 "&Whole words only"
   check  ID_WR_REGEX    2  6 24 "Regular e&xpression"
+  check  ID_WR_DELETED  2  7 24 "A&lso deleted text"
   label  -              2  8 11 "&Style:"
   combo  ID_WR_STYLE   14  8 18
   label  -             34  8  7 "&Format:"
@@ -485,6 +519,30 @@ dialog DLG_WR_GOTO "Go To" 40 11
   edit   ID_WR_NUMBER   11 6 10 max=9 num
   button IDOK            7 8 10 "OK" default
   button IDCANCEL       21 8 10 "Cancel"
+end
+
+dialog DLG_WR_COUNT "Word Count" 64 18
+  text   ID_WR_C_WHAT       2  1 40 1 ""
+  text   ID_WR_C_HEAD      23  2 37 1 ""
+  text   -                  2  3 21 1 "Words"
+  text   ID_WR_C_WORDS     23  3 37 1 ""
+  text   -                  2  4 21 1 "Characters"
+  text   ID_WR_C_CHARS     23  4 37 1 ""
+  text   -                  2  5 21 1 "  without spaces"
+  text   ID_WR_C_LETTERS   23  5 37 1 ""
+  text   -                  2  6 21 1 "Sentences"
+  text   ID_WR_C_SENTENCES 23  6 37 1 ""
+  text   -                  2  7 21 1 "Paragraphs"
+  text   ID_WR_C_PARAS     23  7 37 1 ""
+  text   -                  2  8 21 1 "Words a sentence"
+  text   ID_WR_C_LENGTH    23  8 37 1 ""
+  text   -                  2  9 21 1 "Characters a word"
+  text   ID_WR_C_WORDLEN   23  9 37 1 ""
+  text   -                  2 11 21 1 "Reading ease"
+  text   ID_WR_C_EASE      23 11 37 1 ""
+  text   -                  2 12 21 1 "School grade"
+  text   ID_WR_C_GRADE     23 12 37 1 ""
+  button IDCANCEL          26 14 10 "Close" default
 end
 
 dialog DLG_WR_STYLE "Paragraph Style" 34 18

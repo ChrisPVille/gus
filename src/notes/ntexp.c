@@ -57,6 +57,26 @@ static int copy_body(const char *path, IoWr *w)
     return n != GE_OK ? n : io_wr_err(w);
 }
 
+/* The same of a note whose file is not complete: another session has just
+ * saved it, or the machine stopped before it was. */
+static int save_body(const char *path, IoWr *w)
+{
+    TxGwStep s;
+    TxDoc *tx;
+    int rc = wr_read_file(&tx, path, WF_GW, 0);
+
+    if (rc != GE_OK)
+        return rc;
+    memset(&s, 0, sizeof s);
+    s.started = 1;              /* without the header */
+    s.crlf = (u8)os_names_83();
+    do
+        rc = tx_gw_step(tx, &s, w, BUF, "write");
+    while (rc == GE_BUSY);
+    tx_doc_free(tx);
+    return rc;
+}
+
 int nt_export_book(NtBook *b, IoWr *w, int fmt, int (*progress)(u16 permille))
 {
     char path[GUS_PATH_MAX];
@@ -78,7 +98,9 @@ int nt_export_book(NtBook *b, IoWr *w, int fmt, int (*progress)(u16 permille))
         if (rc != GE_OK)
             break;
         if (fmt == WF_GW) {
-            rc = copy_body(path, w);
+            rc = doc_settle(path);
+            rc = rc == GE_LOCKED || rc == GE_BUSY ? save_body(path, w)
+                                                  : copy_body(path, w);
             continue;
         }
         rc = wr_read_file(&tx, path, WF_GW, 0);

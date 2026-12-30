@@ -1,0 +1,56 @@
+GUS @VERSION@ for DOS
+
+GUS is an office suite in text mode: Desk (files and overview), Write (word
+processor), Calc (spreadsheet), Show (slides), Cards (contacts), Cal
+(calendar), Plan (tasks) and Notes. This is an alpha: a version for testers.
+Keep copies of everything that matters to you.
+
+NEEDS
+
+A PC with an 8088 or better, 640 KB of memory with as much of it free as you
+can manage, DOS 3.3 or later (not tried on any real DOS yet: please tell us),
+and a hard disk: the files take @SIZE@ KB. No coprocessor is needed.
+
+INSTALLING
+
+Unpack the archive with its directories; everything is in a directory GUS. Go
+there and type GUS. To use it from other directories, add it to PATH. The disk
+must be writable: settings go to GUSCFG and your own data to GUSDATA, both
+below the directory of GUS.EXE, or below the directory that the environment
+variable GUSHOME names.
+
+  SET GUSUSER=ann      your name, for comments and for locks
+  SET GUSHOST=desk1    a name for this PC. PCs that share a network drive
+                       need different ones
+
+FIRST STEPS
+
+  F10       the menus            Alt+G     the home window
+  F1        help                 Alt+0     all open windows
+  Alt+F10   all commands         Alt+X     leave
+
+  GUS SAMPLES\REPORT.GW          opens a text; also BUDGET.GC, DECK.GS
+  GUS SAMPLES\CONTACTS.GRF       also CALENDAR.GRF and PLAN.GRF
+
+To have the sample notes, copy SAMPLES\NOTES\*.GW to GUSDATA\NOTES\GENERAL.
+SAMPLES\GUS.INI shows the settings; copy it to GUSCFG if you want to use it.
+
+FILES
+
+  GUS.EXE        the program
+  GUS.HLP        its help
+  ENGLISH.GSD    the dictionary for spelling. Without it Write works, but
+                 does not check spelling
+  TESTING.TXT    what to try, and what is known not to work. Please read it
+  FEEDBACK.TXT   to fill in and send back
+  RELNOTES.TXT   what is new
+  COPYING.TXT    the licence of GUS: GNU General Public License, version 3
+  LICENSES.TXT   which parts come from others
+  WATCOM.TXT     the licence of the Open Watcom runtime library in GUS.EXE
+  SCOWL.TXT      the notices of the word list in ENGLISH.GSD
+
+GUS comes with ABSOLUTELY NO WARRANTY. It is free software, and you may pass it
+on under the conditions of COPYING.TXT. Its source is in the archive
+gus-@VERSION@-src.tar.gz, which is given out together with this one.
+
+Built from commit @COMMIT@.

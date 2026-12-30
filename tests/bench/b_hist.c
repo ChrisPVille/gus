@@ -14,17 +14,58 @@
 #include <stdio.h>
 #include <string.h>
 
+/* A profiling emulator starts and stops at these two addresses: around what
+ * has $BENCH_PROF in the name it is started with. */
+volatile int prof_marks;
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
+void sim_on(void)
+{
+    prof_marks++;
+}
+
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
+void sim_off(void)
+{
+    prof_marks += 2;
+}
+
+static int profiled;
+
+static void profile(const char *what)
+{
+    const char *want = os_getenv("BENCH_PROF");
+
+    profiled = want != NULL && strstr(what, want) != NULL;
+    if (profiled)
+        sim_on();
+}
+
+static void profile_end(void)
+{
+    if (profiled)
+        sim_off();
+    profiled = 0;
+}
+
 static u32 since;
 
-static void start(void)
+static void start(const char *what)
 {
+    profile(what);
     since = os_ticks();
 }
 
 static void stop(const char *what)
 {
+    const u32 t = os_ticks() - since;
+
+    profile_end();
     printf("  %-46s %10lu cycles\n", what,
-           (unsigned long)((os_ticks() - since) * 8000UL));
+           (unsigned long)(t * 8000UL));
     fflush(stdout);
 }
 
@@ -133,7 +174,7 @@ static void staged(Doc *d)
     for (i = 0; i < 2; i++) {
         work(d, i);
         (void)doc_flush(d);
-        start();
+        start("save in stages");
         (void)doc_save_begin(d);
         stop("save in stages: until \"Saved\" is shown");
         in_idle(d, i ? "the file, with typing" : "the file, no key pressed",
@@ -169,21 +210,21 @@ static void go_back(Doc *d)
     u16 i, n;
     int rc;
 
-    start();
+    start("list the versions");
     rc = doc_hist_open(&h, d);
     stop("list the versions");
     if (rc != GE_OK)
         return;
-    start();
+    start("read the rows of the list");
     for (i = 0; i < doc_hist_count(h); i++)
         (void)doc_hist_get(h, i, &ver);
     stop("read the rows of the list");
     printf("  %u versions\n", (unsigned)i);
-    start();
+    start("open the version last saved");
     rc = doc_hist_load(h, 0, &v);
     stop("open the version last saved");
     doc_close(v);
-    start();
+    start("open the version 10 saves back");
     rc = doc_hist_load(h, 10, &v);
     stop("open the version 10 saves back");
     doc_hist_close(h);
@@ -191,17 +232,17 @@ static void go_back(Doc *d)
         printf("  error %d\n", rc);
         return;
     }
-    start();
+    start("restore it");
     rc = doc_restore(d, v, morph);
     stop("restore it");
-    start();
+    start("undo that");
     (void)doc_undo(d);
     stop("undo that");
-    start();
+    start("find the differences");
     rc = tx_diff(tx(v)->text, tx(d)->text, &hunks, &n);
     stop("find the differences");
     mem_pfree(hunks);
-    start();
+    start("compare it with the document");
     rc = tx_diff_mark(tx(v), tx(d), &n);
     stop("compare it with the document");
     printf("  %u differences, status %d\n", (unsigned)n, rc);
@@ -228,7 +269,7 @@ int main(int argc, char **argv)
     printf("A document of 100 KB:\n");
     (void)doc_save(d);
     (void)insert(d, 0, "x", 1);
-    start();
+    start("save without a journal");
     (void)doc_save(d);
     stop("save without a journal");
     doc_close(d);
@@ -237,7 +278,7 @@ int main(int argc, char **argv)
     for (i = 0; i < 10; i++) {
         work(d, i);
         (void)doc_flush(d);
-        start();
+        start("save");
         if (i == 9)
             (void)doc_save_version(d, "the tenth one");
         else
@@ -254,7 +295,7 @@ int main(int argc, char **argv)
         return 1;
     doc_history_limit(d, size_of(side) - 1);
     in_idle(d, "making the journal smaller", 0);
-    start();
+    start("close");
     doc_close(d);
     stop("close");
     printf("  the journal has %lu bytes\n", (unsigned long)size_of(side));

@@ -73,7 +73,8 @@ class Screen:
             elif c == "\n":
                 self.down()
             elif c == "\b":
-                self.x = max(self.x - 1, 0)
+                # After a character in the last column the cursor still is on it.
+                self.x = max(min(self.x, self.cols - 1) - 1, 0)
             elif c == "\016":
                 self.graphics = True
             elif c == "\017":
@@ -133,6 +134,10 @@ class Screen:
             self.top = one - 1
             self.bot = (n[1] if len(n) > 1 and n[1] else self.rows) - 1
             self.x = self.y = 0
+        elif final == "b" and self.x > 0:   # the last character again
+            end = min(self.x + one, self.cols)
+            self.cell[self.y][self.x:end] = [self.cell[self.y][self.x - 1]] * (end - self.x)
+            self.x = end
         elif final not in "hl":
             self.unknown.add(m.group(0)[1:])
 

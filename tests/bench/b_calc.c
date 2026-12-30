@@ -229,6 +229,32 @@ static void recalc(const char *what)
            (unsigned long)(most * 8000UL));
 }
 
+/* Save: until it is said that the workbook is saved, and the file, which is
+ * written in idle time once the user pauses. */
+static void saving(void)
+{
+    u32 most = 0, n;
+
+    ca_goto(win, 0, 0, 0);
+    press('9');
+    press(SK_ENTER);
+    settle();
+    start();
+    if (cmd(CMD_FILE_SAVE, NULL) != GE_OK)
+        printf("  not saved\n");
+    stop("Save, until it says so", 1);
+    os_sleep(1000);
+    settle();
+    start();
+    while (doc_saving(win->d->doc)) {
+        n = settle();
+        most = GUS_MAX(most, n);
+    }
+    stop("the file, in idle time", 1);
+    printf("  %-44s %9lu cycles\n", "    its longest slice",
+           (unsigned long)(most * 8000UL));
+}
+
 /* A number that ten formulas read, and a total of these. */
 static void entry(void)
 {
@@ -416,6 +442,7 @@ int main(int argc, char **argv)
     keys("page up", SK_PGUP, 3);
     ca_goto(win, 17, 6, 0);
     keys("scroll a column", SK_RIGHT, 8);
+    saving();
     close_all();
     entry();
     sorting();

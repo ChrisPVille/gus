@@ -169,7 +169,7 @@ int plan_add(const PlanTask *t, u32 *id)
     if (b != NULL) {
         d = b->doc;
     } else {
-        rc = doc_open(&d, &pl_type, path, DOC_CREATE, &info);
+        rc = rec_doc_open(&d, &pl_type, path, DOC_CREATE, &info);
         if (rc != GE_OK)
             return rc;
     }
@@ -184,7 +184,7 @@ int plan_add(const PlanTask *t, u32 *id)
     }
     if (b == NULL) {
         if (rc == GE_OK)
-            rc = doc_save(d);
+            rc = rec_doc_save(d, 0);
         if (rc == GE_OK && t->due != PLAN_NO_DATE)
             pl_watch_tell(rec_of(d));
         if (rc == GE_OK)
@@ -288,7 +288,7 @@ int plan_each_due(i32 from, i32 to, PlanDueFn fn, void *ctx)
         each_due(b->set, from, to, fn, ctx);
         return GE_OK;
     }
-    rc = doc_open(&d, &pl_type, path, DOC_READONLY, NULL);
+    rc = rec_doc_open(&d, &pl_type, path, DOC_READONLY, NULL);
     if (rc == GE_OK) {
         each_due(rec_of(d), from, to, fn, ctx);
         doc_close(d);

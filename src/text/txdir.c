@@ -107,6 +107,95 @@ void tx_dir_free(TxStore *t)
     mem_free(t->top);
 }
 
+/* ---- copying ---- */
+
+/* A copy of a block; 0: no memory. */
+static MemH copy_block(MemH h)
+{
+    const u16 n = mem_size(h);
+    const MemH to = mem_alloc(n);
+
+    if (to != 0) {
+        memcpy(mem_lock(to), mem_lock(h), n);
+        mem_unlock(h);
+        mem_unlock(to);
+    }
+    return to;
+}
+
+/* Copies the next page of the directory and its chunks. t counts only what is
+ * there, so that it can be freed at any time. */
+static int copy_page(TxStore *t, int (*fn)(u16 permille))
+{
+    TxPage *p = (TxPage *)mem_lock(t->top) + t->npages;
+    const MemH from = p->h, to = copy_block(from);
+    const u16 n = p->n;
+    TxEnt *e;
+    MemH h;
+    u16 i;
+    int rc = to == 0 ? GE_NOMEM : GE_OK;
+
+    if (to != 0) {
+        p->h = to;
+        p->n = 0;
+        t->npages++;
+    }
+    mem_unlock(t->top);
+    for (i = 0; rc == GE_OK && i < n; i++) {
+        h = ((const TxEnt *)mem_lock(to))[i].h;
+        mem_unlock(to);
+        h = copy_block(h);
+        if (h == 0)
+            return GE_NOMEM;
+        e = (TxEnt *)mem_lock(to) + i;
+        e->h = h;
+        t->c.start += e->chars;             /* only for fn */
+        mem_unlock(to);
+        ((TxPage *)mem_lock(t->top))[t->npages - 1].n = (u16)(i + 1);
+        mem_unlock(t->top);
+        if (fn != NULL && (i & 7) == 7)
+            rc = fn((u16)(t->c.start / (t->len / 1000 + 1)));
+    }
+    return rc;
+}
+
+int tx_store_copy(TxStore **out, const TxStore *from,
+                  int (*fn)(u16 permille))
+{
+    TxStore *t = (TxStore *)mem_palloc(sizeof *t);
+    const TxPage *p;
+    int rc = GE_OK;
+
+    *out = NULL;
+    if (t == NULL)
+        return GE_NOMEM;
+    tx_cur_flush(from->self);
+    *t = *from;
+    t->self = t;
+    t->pool = t->pgpool = 0;
+    t->npages = 0;
+    memset(&t->c, 0, sizeof t->c);
+    t->top = copy_block(from->top);
+    if (t->top == 0) {
+        mem_pfree(t);
+        return GE_NOMEM;
+    }
+    while (t->npages < from->npages && rc == GE_OK)
+        rc = copy_page(t, fn);
+    if (rc != GE_OK) {
+        tx_free(t);
+        return rc;
+    }
+    t->c.start = 0;
+    p = (const TxPage *)mem_lock(t->top);
+    t->c.ph = p->h;
+    t->c.pn = p->n;
+    mem_unlock(t->top);
+    load_entry(&t->c);
+    *out = t;
+    return GE_OK;
+}
+
 /* ---- counts ---- */
 
 /* Adds to the totals of the cursor's page (modulo 2^32, so a "negative"

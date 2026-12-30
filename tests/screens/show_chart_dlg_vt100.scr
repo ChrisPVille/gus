@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 10 3
+text
+|  File  Edit  View  Format  Slides  Tools  Window  Help                         |
+|+-----+----------------------------- Chart ------------------------------+-----+|
+||# Sal|                                                                  |     ^|
+||@obje|  (*) Bars    ( ) Lines   ( ) Scatter   ( ) Pie                   |     #|
+||v2=7;|                                                                  |7;7; :|
+||7;7;7|  Workbook:    a.gc                                               |;7;7 :|
+||;7;7;|  Sheet:                           Cells:                         |7;7; :|
+||7;7;7|               Or numbers written here, with ; between them:      |     :|
+||     |  Categories:                                                     |     :|
+||     |  Names:                                                          |     :|
+||     |  Series 1:                        Series 4:                      |     :|
+||     |  Series 2:    7;7;7;7;7;7;7;7;7   Series 5:                      |     :|
+||     |  Series 3:                        Series 6:                      |     :|
+||     |  X (scatter):                                                    |     :|
+||     |                                                                  |     :|
+||     |  Title:       New                                                |     :|
+||     |  Title of x:                      and y:                         |     :|
+||     |  Scale from:  9           to:  20          by:                   |     :|
+||     |               [X] Legend                                         |     :|
+||     |                                                                  |     :|
+||     |                     <   OK   >     < Cancel >                    |     :|
+||     +------------------------------------------------------------------+     v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                             Slide   1/1    Chart       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabaabaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccc.ddddddccccccccccccccccccccccccccccccccccccc|
+|c..dddc..................................................................c......|
+|c.....c......d...........d...........d.............d.....................c......|
+|c.....c..................................................................c.....c|
+|c.....c..d............eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c...d...........eeeeeeeeeeeeeeeeee..d.........eeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c..................................................................c.....c|
+|c.....c......d........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c..d............eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c.........d.....eeeeeeeeeeeeeeeeee.........d..eeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c.........d.....eeeeeeeeeeeeeeeeee.........d..eeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c.........d.....eeeeeeeeeeeeeeeeee.........d..eeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c..d............eeeeeeeeeeeeeeeeee.................................c.....c|
+|c.....c..................................................................c.....c|
+|c.....c..d............eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c...d...........eeeeeeeeeeeeeeeeee..d.........eeeeeeeeeeeeeeeeeee..c.....c|
+|c.....c.........d.....eeeeeeeeee...d...eeeeeeeeee...d....eeeeeeeeeeeeee..c.....c|
+|c.....c....................d.............................................c.....c|
+|c.....c..................................................................c.....c|
+|c.....c.....................dddddddddd...................................c.....c|
+|c.....cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=02 color=07

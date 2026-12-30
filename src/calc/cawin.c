@@ -165,8 +165,10 @@ static void put_chars(CaWin *w, CaLine *l, u16 x, const char *buf, u16 n,
     if (x >= w->width)
         return;
     n = (u16)GUS_MIN(n, w->width - x);
-    if (bits)
+    if (bits) {
         memset(fl, bits, n);
+        l->marked = 1;
+    }
     while (n--) {
         c = (u8)*buf++;
         *to++ = (u8)(c < ' ' ? ' ' : c);
@@ -195,21 +197,44 @@ static void put_over(CaWin *w, CaLine *l, u16 i, u16 n, u8 bits)
 
 /* Puts the text of a cell into a line. Returns its length if it is longer
  * than the cell, or 0. */
-static u16 put_cell(CaWin *w, CaLine *l, u16 i, const CaCell *c, u8 *bits)
+static u16 put_cell(CaWin *w, CaSheet *s, CaLine *l, u16 i, const CaCell *c,
+                    u8 *bits)
 {
     char *const buf = ca_room->win_text;
     CaBook *b = w->d->b;
-    CaSheet *s = sheet_of(w);
-    const u16 wide = ca_col_width(s, w->vcol[i]);
-    u16 x = w->vx[i], n, room;
+    const CaLook *look;
+    const u16 wide = (u16)(i + 1U < w->ncols && w->vcol[i + 1] ==
+                           w->vcol[i] + 1 ? w->vx[i + 1] - w->vx[i]
+                           : ca_col_width(s, w->vcol[i]));
+    u16 x = w->vx[i], n, room, own = c->look;
     int num = c->v.type == FMV_INT || c->v.type == FMV_NUM;
-    u8 align;
+    u8 align, *to;
+    const char *from;
+
+    if (own == 0 && s->cols)
+        own = ca_look_at(s, w->vcol[i], 0);
+    look = ca_look_get(b, own);
+    if (num && look->general && look->bits == 0 && wide > 1 &&
+        x + wide <= w->width) {         /* most cells */
+        room = (u16)(wide - 1);
+        n = c->v.type == FMV_NUM ? fm_general(&c->v.u.n, room, buf)
+            : (u16)(c->v.u.i >= 0 ? fm_utext((u32)c->v.u.i, buf)
+                                  : gus_itoa(c->v.u.i, buf));
+        if (n && n <= room) {
+            to = l->text + x + (room - n);
+            from = buf;
+            do
+                *to++ = (u8)*from++;
+            while (--n);
+            *bits = 0;
+            return 0;
+        }
+    }
 
     /* A number has a blank behind it, to stand off from a text. */
     room = (u16)(num && wide > 1 ? wide - 1 : wide);
     n = ca_show(b, s, w->vcol[i], c, room, buf, FM_TEXT_MAX + 1, &align);
-    *bits = (u8)(ca_look_get(b, ca_look_at(s, w->vcol[i], c->look))->bits &
-                 CL_BOLD ? TUI_TA_BOLD : 0);
+    *bits = (u8)(look->bits & CL_BOLD ? TUI_TA_BOLD : 0);
     if (n > room) {
         l->info[i] |= CI_WANTS;
         put_chars(w, l, x, buf, GUS_MIN(n, wide), *bits);
@@ -233,8 +258,11 @@ static void make_line(CaWin *w, CaLine *l, u16 row, u16 i0, u16 i1)
     u16 over = 0, was = 0, r, col;      /* a longer text, in column `was` */
     u8 bits = 0;
 
-    memset(l->text + x, ' ', n);
-    memset(l->text + w->width + x, 0, n);
+    if (!l->bad) {
+        memset(l->text + x, ' ', n);
+        if (l->marked)
+            memset(l->text + w->width + x, 0, n);
+    }
     memset(l->info + i0, 0, (u16)(i1 - i0 + 1));
     if (s == NULL || s->st.cells == 0)
         return;
@@ -251,7 +279,7 @@ static void make_line(CaWin *w, CaLine *l, u16 row, u16 i0, u16 i1)
         if (over)
             put_over(w, l, was, over, bits);
         c.code = NULL;
-        over = put_cell(w, l, i, &c, &bits);
+        over = put_cell(w, s, l, i, &c, &bits);
         was = i;
     }
     ca_walk_end(&walk);
@@ -268,6 +296,7 @@ static void renew(CaWin *w, u16 i)
     if (l->bad) {
         memset(l->text, ' ', w->width);
         memset(l->text + w->width, 0, w->width);
+        l->marked = 0;
         make_line(w, l, row_at(w, i), 0, (u16)(w->ncols - 1));
     } else if (l->d0 <= l->d1) {
         make_line(w, l, row_at(w, i), l->d0, l->d1);
@@ -345,6 +374,8 @@ void ca_touched(void *ctx, const FmRange *r, int layout)
     d->last = *r;
     if (ca_chart_windows)
         ca_chart_touched(d, r, layout);
+    if (layout == CA_PROPERTY)
+        return;
     for (w = ca_wins; w != NULL; w = w->next) {
         if (w->d != d)
             continue;
@@ -372,6 +403,11 @@ static void put_part(CaWin *w, const CaLine *l, int y, u16 x0, u16 x1,
     u16 x;
     ScrAttr a;
 
+    if (!l->marked && x0 < x1) {
+        tw_putn(w->win, x0, y, t + x0, x1 - x0,
+                sel ? tui_text_attr(TUI_TA_SEL) : tui_attr(TR_TEXT));
+        return;
+    }
     while (x0 < x1) {
         for (x = (u16)(x0 + 1); x < x1 && fl[x] == fl[x0]; x++)
             ;
@@ -525,6 +561,68 @@ static void bars(CaWin *w)
     tui_win_vscroll(w->win, w->top, last);
 }
 
+/* Another first column. What stays on the screen moves, in the lines as well;
+ * the columns that come in are made, and those that a longer text covered
+ * which has gone, or covers now. */
+static void scroll_cols(CaWin *w, u16 left)
+{
+    const u16 f = index_of(w, w->fcol), was = w->left, right = w->vx[w->ncols];
+    const u16 x = w->fcol ? w->vx[f] : CA_LABEL, n = w->ncols;
+    const int on = left > was;
+    const CaSheet *s = sheet_of(w);
+    CaLine *l;
+    u16 i, k, by = 0, c, keep, to, from, d0, d1;
+
+    for (c = GUS_MIN(left, was); c < GUS_MAX(left, was) && by < w->width; c++)
+        by = (u16)(by + ca_col_width(s, c));
+    k = (u16)(on ? left - was : was - left);
+    w->left = left;
+    if (x + by >= w->width || right < w->width || f + k >= n) {
+        all_bad(w);
+        return;
+    }
+    columns(w);
+    if (f + k >= w->ncols || w->vx[w->ncols] < w->width) {
+        all_bad(w);
+        return;
+    }
+    keep = (u16)(w->width - x - by);
+    from = (u16)(on ? x + by : x);
+    to = (u16)(on ? x : x + by);
+    tui_win_move(w->win, x, CA_HEAD - 1, w->width - x, w->rows + 1,
+                 on ? (int)by : -(int)by, 0);
+    /* The columns that come in, also those that were cut. */
+    d0 = f;
+    d1 = (u16)(f + k - 1);
+    if (on) {
+        d1 = (u16)(w->ncols - 1);
+        for (d0 = d1; d0 > f && w->vx[d0] > x + keep; d0--)
+            ;
+    }
+    for (i = 0; i < w->rows; i++) {
+        l = w->line[i];
+        if (l->bad)
+            continue;
+        if (l->d0 <= l->d1) {           /* it waits to be painted */
+            l->bad = 1;
+            tui_win_invalidate(w->win, 0, CA_HEAD + i, 0, 1);
+            continue;
+        }
+        memmove(l->text + to, l->text + from, keep);
+        memset(l->text + (on ? x + keep : x), ' ', by);
+        if (l->marked) {
+            memmove(l->text + w->width + to, l->text + w->width + from, keep);
+            memset(l->text + w->width + (on ? x + keep : x), 0, by);
+        }
+        c = (u16)(GUS_MIN(n, w->ncols + (on ? k : 0)) - f - (on ? k : 0));
+        c = (u16)GUS_MIN(c, w->ncols - f - (on ? 0 : k));
+        memmove(l->info + f + (on ? 0 : k), l->info + f + (on ? k : 0), c);
+        if (on && (l->info[f] & CI_COVER))
+            line_bad(w, i, f, f);
+        line_bad(w, i, d0, d1);
+    }
+}
+
 void ca_show_cell(CaWin *w, u16 row, u16 col)
 {
     u16 n = (u16)(w->rows - w->frow), top = w->top, left = w->left, i, wide;
@@ -558,14 +656,29 @@ void ca_show_cell(CaWin *w, u16 row, u16 col)
                 }
             }
         }
-        if (left != w->left) {
-            w->left = left;
-            all_bad(w);
-        }
+        if (left != w->left)
+            scroll_cols(w, left);
     }
 }
 
 /* ================= the cursor ================= */
+
+/* The cursor leaves a cell, or comes to it: only the colour is another one. */
+static void recolor(CaWin *w, const FmRange *r, int sel)
+{
+    u16 y0, y1, i0, i1;
+    const CaLine *l;
+
+    if (!area(w, r, &y0, &y1, &i0, &i1))
+        return;
+    l = w->line[y0];
+    if (l->bad || l->marked || l->d0 <= l->d1)
+        ca_paint_cells(w, r);
+    else
+        tui_win_recolor(w->win, w->vx[i0], CA_HEAD + y0,
+                        w->vx[i1] - w->vx[i0], 1,
+                        sel ? tui_text_attr(TUI_TA_SEL) : tui_attr(TR_TEXT));
+}
 
 /* Paints what is selected now and was not, or the other way round. */
 static void repaint_sel(CaWin *w, const FmRange *was)
@@ -573,6 +686,14 @@ static void repaint_sel(CaWin *w, const FmRange *was)
     FmRange now, r;
 
     marked(w, &now);
+    if (now.r0 == now.r1 && now.c0 == now.c1 && was->r0 == was->r1 &&
+        was->c0 == was->c1) {
+        if (now.r0 != was->r0 || now.c0 != was->c0) {
+            recolor(w, was, 0);
+            recolor(w, &now, 1);
+        }
+        return;
+    }
     if (now.c0 == was->c0 && now.c1 == was->c1 &&
         (now.r0 == was->r0 || now.r1 == was->r1)) {
         /* only rows differ, at one end */
@@ -908,13 +1029,13 @@ static void show_status(CaWin *w)
     d->stale_shown = (u8)(!d->busy && ca_calc_pending(d->b));
     gus_strlcpy(name, s->name, sizeof name);
     gus_fmt(buf, sizeof buf, "%-12s %-6s %-5s%c", name,
-            tui_str(d->busy ? STR_CA_CALC
+            tui_str(d->busy_shown ? STR_CA_CALC
                     : d->stale_shown ? STR_CA_STALE
                     : d->b->manual ? STR_CA_MANUAL : STR_CA_NOTHING),
             tui_str((u16)(w->mode == CM_READY && w->extend ? STR_CA_EXT
                           : doc_read_only(d->doc) ? STR_CA_RO
                           : STR_CA_READY + w->mode)),
-            doc_modified(d->doc) ? '*' : ' ');
+            doc_modified(d->doc) ? '*' : doc_saving(d->doc) ? '+' : ' ');
     tui_status_info(buf);
 }
 

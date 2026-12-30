@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="742.4" height="500" viewBox="0 0 742.4 500">
+<title>GUS: Calc: a budget with formulas</title>
+<rect width="100%" height="100%" fill="#101010"/>
+<g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
+<rect x="10" y="10" width="722.7" height="20.3" fill="#aaaaaa"/>
+<rect x="10" y="30" width="307.32" height="20.3" fill="#0000aa"/>
+<rect x="317.02" y="30" width="99.63" height="20.3" fill="#aaaaaa"/>
+<rect x="416.35" y="30" width="316.35" height="20.3" fill="#0000aa"/>
+<rect x="10" y="50" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="70" width="713.67" height="20.3" fill="#aaaaaa"/>
+<rect x="723.37" y="70" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="10" y="90" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="90" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="110" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="110" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="130" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="130" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="150" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="150" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="170" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="170" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="190" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="190" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="210" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="210" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="230" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="230" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="250" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="250" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="270" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="270" width="451.8" height="20.3" fill="#0000aa"/>
+<rect x="515.68" y="270" width="90.6" height="20.3" fill="#aaaaaa"/>
+<rect x="605.98" y="270" width="126.72" height="20.3" fill="#0000aa"/>
+<rect x="10" y="290" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="290" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="310" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="310" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="330" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="330" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="350" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="350" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="370" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="370" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="390" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="390" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="410" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="410" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="430" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="430" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="450" width="54.48" height="20.3" fill="#aaaaaa"/>
+<rect x="64.18" y="450" width="668.52" height="20.3" fill="#0000aa"/>
+<rect x="10" y="470" width="722.7" height="20.3" fill="#aaaaaa"/>
+<text x="28.06" y="24.8" textLength="9.03" fill="#aa0000">F</text>
+<text x="37.09" y="24.8" textLength="27.09" fill="#000000">ile</text>
+<text x="82.24" y="24.8" textLength="9.03" fill="#aa0000">E</text>
+<text x="91.27" y="24.8" textLength="27.09" fill="#000000">dit</text>
+<text x="136.42" y="24.8" textLength="9.03" fill="#aa0000">S</text>
+<text x="145.45" y="24.8" textLength="36.12" fill="#000000">heet</text>
+<text x="199.63" y="24.8" textLength="45.15" fill="#000000">Forma</text>
+<text x="244.78" y="24.8" textLength="9.03" fill="#aa0000">t</text>
+<text x="271.87" y="24.8" textLength="9.03" fill="#aa0000">D</text>
+<text x="280.9" y="24.8" textLength="27.09" fill="#000000">ata</text>
+<text x="326.05" y="24.8" textLength="27.09" fill="#000000">Too</text>
+<text x="353.14" y="24.8" textLength="9.03" fill="#aa0000">l</text>
+<text x="362.17" y="24.8" textLength="9.03" fill="#000000">s</text>
+<text x="389.26" y="24.8" textLength="9.03" fill="#aa0000">W</text>
+<text x="398.29" y="24.8" textLength="45.15" fill="#000000">indow</text>
+<text x="461.5" y="24.8" textLength="9.03" fill="#aa0000">H</text>
+<text x="470.53" y="24.8" textLength="27.09" fill="#000000">elp</text>
+<text x="326.05" y="44.8" textLength="81.27" fill="#000000">budget.gc</text>
+<text x="705.31" y="44.8" textLength="9.03" fill="#ffffff">v</text>
+<path d="M14.52 40H10M14.52 40H317.02" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M420.86 40H416.35M420.86 40H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M718.85 40H714.34M718.85 40H732.4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="64.8" textLength="27.09" fill="#aaaaaa">F10</text>
+<text x="91.27" y="64.8" textLength="99.33" fill="#aaaaaa">=SUM(F4:F9)</text>
+<text x="723.37" y="64.8" textLength="9.03" fill="#aaaaaa">^</text>
+<text x="100.3" y="84.8" textLength="9.03" fill="#000000">A</text>
+<text x="190.6" y="84.8" textLength="9.03" fill="#000000">B</text>
+<text x="280.9" y="84.8" textLength="9.03" fill="#000000">C</text>
+<text x="371.2" y="84.8" textLength="9.03" fill="#000000">D</text>
+<text x="461.5" y="84.8" textLength="9.03" fill="#000000">E</text>
+<text x="551.8" y="84.8" textLength="9.03" fill="#000000">F</text>
+<text x="642.1" y="84.8" textLength="9.03" fill="#000000">G</text>
+<text x="723.37" y="84.8" textLength="9.03" fill="#ffffff">#</text>
+<text x="46.12" y="104.8" textLength="9.03" fill="#000000">1</text>
+<text x="64.18" y="104.8" textLength="162.54" fill="#ffffff">Garden budget 2026</text>
+<rect x="723.37" y="90" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="46.12" y="124.8" textLength="9.03" fill="#000000">2</text>
+<rect x="723.37" y="110" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="46.12" y="144.8" textLength="9.03" fill="#000000">3</text>
+<text x="64.18" y="144.8" textLength="45.15" fill="#ffffff">Month</text>
+<text x="208.66" y="144.8" textLength="36.12" fill="#ffffff">Fees</text>
+<text x="289.93" y="144.8" textLength="45.15" fill="#ffffff">Sales</text>
+<text x="380.23" y="144.8" textLength="45.15" fill="#ffffff">Water</text>
+<text x="470.53" y="144.8" textLength="45.15" fill="#ffffff">Tools</text>
+<text x="542.77" y="144.8" textLength="63.21" fill="#ffffff">Balance</text>
+<rect x="723.37" y="130" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="46.12" y="164.8" textLength="9.03" fill="#000000">4</text>
+<text x="64.18" y="164.8" textLength="27.09" fill="#aaaaaa">Apr</text>
+<text x="208.66" y="164.8" textLength="27.09" fill="#aaaaaa">500</text>
+<text x="317.02" y="164.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="389.26" y="164.8" textLength="27.09" fill="#aaaaaa">310</text>
+<text x="479.56" y="164.8" textLength="27.09" fill="#aaaaaa">120</text>
+<text x="578.89" y="164.8" textLength="18.06" fill="#aaaaaa">70</text>
+<rect x="723.37" y="150" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="46.12" y="184.8" textLength="9.03" fill="#000000">5</text>
+<text x="64.18" y="184.8" textLength="27.09" fill="#aaaaaa">May</text>
+<text x="208.66" y="184.8" textLength="27.09" fill="#aaaaaa">150</text>
+<text x="317.02" y="184.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="398.29" y="184.8" textLength="18.06" fill="#aaaaaa">95</text>
+<text x="488.59" y="184.8" textLength="18.06" fill="#aaaaaa">60</text>
+<text x="578.89" y="184.8" textLength="18.06" fill="#aaaaaa">-5</text>
+<rect x="723.37" y="170" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="46.12" y="204.8" textLength="9.03" fill="#000000">6</text>
+<text x="64.18" y="204.8" textLength="27.09" fill="#aaaaaa">Jun</text>
+<text x="226.72" y="204.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="307.99" y="204.8" textLength="18.06" fill="#aaaaaa">80</text>
+<text x="398.29" y="204.8" textLength="18.06" fill="#aaaaaa">40</text>
+<text x="488.59" y="204.8" textLength="18.06" fill="#aaaaaa">25</text>
+<text x="578.89" y="204.8" textLength="18.06" fill="#aaaaaa">15</text>
+<rect x="723.37" y="190" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="46.12" y="224.8" textLength="9.03" fill="#000000">7</text>
+<text x="64.18" y="224.8" textLength="27.09" fill="#aaaaaa">Jul</text>
+<text x="226.72" y="224.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="298.96" y="224.8" textLength="27.09" fill="#aaaaaa">120</text>
+<text x="398.29" y="224.8" textLength="18.06" fill="#aaaaaa">65</text>
+<text x="488.59" y="224.8" textLength="18.06" fill="#aaaaaa">10</text>
+<text x="578.89" y="224.8" textLength="18.06" fill="#aaaaaa">45</text>
+<rect x="723.37" y="210" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="46.12" y="244.8" textLength="9.03" fill="#000000">8</text>
+<text x="64.18" y="244.8" textLength="27.09" fill="#aaaaaa">Aug</text>
+<text x="226.72" y="244.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="298.96" y="244.8" textLength="27.09" fill="#aaaaaa">140</text>
+<text x="398.29" y="244.8" textLength="18.06" fill="#aaaaaa">70</text>
+<text x="488.59" y="244.8" textLength="18.06" fill="#aaaaaa">15</text>
+<text x="578.89" y="244.8" textLength="18.06" fill="#aaaaaa">55</text>
+<rect x="723.37" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="46.12" y="264.8" textLength="9.03" fill="#000000">9</text>
+<text x="64.18" y="264.8" textLength="27.09" fill="#aaaaaa">Sep</text>
+<text x="226.72" y="264.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="298.96" y="264.8" textLength="27.09" fill="#aaaaaa">210</text>
+<text x="398.29" y="264.8" textLength="18.06" fill="#aaaaaa">30</text>
+<text x="479.56" y="264.8" textLength="27.09" fill="#aaaaaa">180</text>
+<text x="587.92" y="264.8" textLength="9.03" fill="#aaaaaa">0</text>
+<rect x="723.37" y="250" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="284.8" textLength="18.06" fill="#000000">10</text>
+<text x="64.18" y="284.8" textLength="45.15" fill="#ffffff">Total</text>
+<text x="208.66" y="284.8" textLength="27.09" fill="#ffffff">650</text>
+<text x="298.96" y="284.8" textLength="27.09" fill="#ffffff">550</text>
+<text x="389.26" y="284.8" textLength="27.09" fill="#ffffff">610</text>
+<text x="479.56" y="284.8" textLength="27.09" fill="#ffffff">410</text>
+<text x="569.86" y="284.8" textLength="27.09" fill="#0000aa">180</text>
+<rect x="723.37" y="270" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="304.8" textLength="18.06" fill="#000000">11</text>
+<rect x="723.37" y="290" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="324.8" textLength="18.06" fill="#000000">12</text>
+<text x="64.18" y="324.8" textLength="90.3" fill="#aaaaaa">Best month</text>
+<text x="217.69" y="324.8" textLength="54.18" fill="#aaaaaa">70 Apr</text>
+<rect x="723.37" y="310" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="344.8" textLength="18.06" fill="#000000">13</text>
+<text x="64.18" y="344.8" textLength="63.21" fill="#aaaaaa">Average</text>
+<text x="190.6" y="344.8" textLength="45.15" fill="#aaaaaa">30.00</text>
+<rect x="723.37" y="330" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="364.8" textLength="18.06" fill="#000000">14</text>
+<rect x="723.37" y="350" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="384.8" textLength="18.06" fill="#000000">15</text>
+<rect x="723.37" y="370" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="404.8" textLength="18.06" fill="#000000">16</text>
+<rect x="723.37" y="390" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="424.8" textLength="18.06" fill="#000000">17</text>
+<rect x="723.37" y="410" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="444.8" textLength="18.06" fill="#000000">18</text>
+<rect x="723.37" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="37.09" y="464.8" textLength="18.06" fill="#000000">19</text>
+<text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
+<text x="19.03" y="484.8" textLength="27.09" fill="#aa0000">F10</text>
+<text x="55.15" y="484.8" textLength="36.12" fill="#000000">Menu</text>
+<text x="109.33" y="484.8" textLength="18.06" fill="#aa0000">F1</text>
+<text x="136.42" y="484.8" textLength="36.12" fill="#000000">Help</text>
+<text x="488.59" y="484.8" textLength="54.18" fill="#000000">Budget</text>
+<text x="669.19" y="484.8" textLength="45.15" fill="#000000">READY</text>
+<rect x="515.68" y="287" width="9.03" height="3" fill="#ffffff"/>
+</g>
+</svg>

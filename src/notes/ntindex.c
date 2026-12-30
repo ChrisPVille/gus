@@ -20,6 +20,7 @@ typedef struct NtId {
     MemH h;                     /* NtRec; 0: the number is free */
     u16 hash;                   /* of the file's name */
     u8 seen;                    /* in the directory being read */
+    u8 hold;                    /* its file is about to be written */
 } NtId;
 
 /* Then title, tags and name, each with its NUL, and the links. */
@@ -321,6 +322,7 @@ u16 nt_put(NtBook *b, const NtInfo *info)
     e.h = make_rec(info);
     e.hash = name_hash(info->name);
     e.seen = 1;
+    e.hold = 0;
     if (e.h == 0)
         return NT_NONE;
     if (id != NT_NONE) {
@@ -755,7 +757,7 @@ static int next_entry(NtBook *b)
     if (os_dir_stat(&b->od, e.name, &st) != GE_OK)
         return 1;
     id = nt_id_of(b, e.name);
-    if (id != NT_NONE && same_file(b, id, &st)) {
+    if (id != NT_NONE && (get_id(b, id).hold || same_file(b, id, &st))) {
         d = get_id(b, id);
         d.seen = 1;
         set_id(b, id, &d);
@@ -832,6 +834,50 @@ u16 nt_reread(NtBook *b, const char *name)
     rc = nt_scan(path, &rec, buf);
     mem_pfree(buf);
     return rc == GE_OK ? nt_put(b, &rec) : NT_NONE;
+}
+
+static void set_hold(NtBook *b, u16 id, int on)
+{
+    NtId e;
+
+    if (id == NT_NONE)
+        return;
+    e = get_id(b, id);
+    e.hold = (u8)on;
+    set_id(b, id, &e);
+}
+
+u16 nt_pending(NtBook *b, const char *name, const TxDoc *d)
+{
+    u16 id;
+
+    nt_scan_text(d, &rec);
+    gus_strlcpy(rec.name, name, sizeof rec.name);
+    rec.size = 0;               /* no note has that: if the cache gets it the
+                                 * file is read again */
+    rec.mtime = os_time();
+    id = nt_put(b, &rec);
+    set_hold(b, id, 1);
+    return id;
+}
+
+void nt_complete(NtBook *b, const char *name, int done)
+{
+    char path[GUS_PATH_MAX];
+    const u16 id = nt_id_of(b, name);
+    OsStat st;
+
+    set_hold(b, id, 0);
+    if (!done || os_path_join(path, sizeof path, b->dir, name) != GE_OK ||
+        os_stat(path, &st) != GE_OK || nt_get(b, id, &rec) != GE_OK)
+        return;
+    if (rec.size != 0) {        /* another session has read the old file */
+        nt_reread(b, name);
+        return;
+    }
+    rec.size = st.size;
+    rec.mtime = st.mtime;
+    nt_put(b, &rec);
 }
 
 /* ================= opening, idle work ================= */
@@ -952,7 +998,7 @@ int nt_book_slice(NtBook *b, u16 ms)
                     write_end(b);
                     break;
                 }
-        } else if (b->dirty) {
+        } else if (b->dirty && !b->wait) {
             if (write_begin(b) != GE_OK)
                 b->dirty = 0;           /* then it stays as it is */
         } else {
@@ -964,7 +1010,7 @@ int nt_book_slice(NtBook *b, u16 ms)
 
 int nt_book_busy(const NtBook *b)
 {
-    return b->state != S_DONE || b->f >= 0 || b->dirty ||
+    return b->state != S_DONE || b->f >= 0 || (b->dirty && !b->wait) ||
            (b->filter[0] && b->tested < b->n);
 }
 

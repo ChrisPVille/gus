@@ -116,7 +116,13 @@ static void damage(const ClWin *w)
 static void damage_all(ClWin *w)
 {
     w->fill = w->wipe = NO_FILL;
-    tui_win_invalidate(w->win, 0, 0, 0, 0);
+    if (listed(w)) {
+        tui_win_invalidate(w->win, 0, 0, 0, 0);
+        return;
+    }
+    /* A month takes 3 M cycles: from the top, in idle time. */
+    tui_win_invalidate(w->win, 0, 0, 0, CL_HEAD);
+    tui_win_later(w->win, 0, CL_HEAD, 0, 0);
 }
 
 /* The details and the status line are of something else now. */
@@ -808,24 +814,42 @@ static int event(TuiWin *win, const TuiEvent *ev)
 
 /* ================= idle work ================= */
 
+/* rec_book_sign() for all files: the one that is most behind. */
+static char cl_sign(const ClWin *w)
+{
+    char sign = ' ';
+    int i, one;
+
+    for (i = 0; i < cl_files(w); i++) {
+        one = rec_book_sign(w->cal[i]->book);
+        if (one == '*')
+            return '*';
+        if (one != ' ')
+            sign = (char)one;
+    }
+    return sign;
+}
+
 /* How many events the day has and whether all is saved. */
 void cl_status(ClWin *w)
 {
     char buf[60];
     const Doc *d = w->cal[w->last]->doc;
-    int off = (int)(w->day - w->g.first), n = 0, i, changed = 0;
+    int off = (int)(w->day - w->g.first), n = 0;
 
+    w->sign = cl_sign(w);
     if (tui_win_active() != w->win)
         return;
     if (!w->g.busy && off >= 0 && off < (int)w->g.days)
         n = (int)cl_day_count(&w->g, off);
-    for (i = 0; i < w->ncal; i++)
-        changed |= doc_modified(w->cal[i]->doc);
     gus_date_text(buf, w->day);
     gus_fmt(buf + 10, (u16)(sizeof buf - 10),
             tui_str(n == 1 ? STR_CL_COUNT_1 : STR_CL_COUNT), n);
-    gus_strlcat(buf, tui_str(changed ? STR_CL_CHANGED : doc_read_only(d)
-                             ? STR_CL_RO : STR_CL_SAVED), sizeof buf);
+    gus_strlcat(buf, tui_str(w->sign == '*' ? STR_CL_CHANGED :
+                             w->sign == '+' ? STR_REC_WRITING :
+                             w->sign == '~' ? STR_REC_INDEXING :
+                             doc_read_only(d) ? STR_CL_RO : STR_CL_SAVED),
+                sizeof buf);
     tui_status_info(buf);
 }
 
@@ -859,6 +883,8 @@ static int idle(TuiWin *win)
     }
     if (fill_row(w))
         return 1;
+    if (!w->due && w->sign != cl_sign(w))
+        w->due = PAUSE;                 /* a file is written */
     if (w->due) {
         if (scr_caps()->baud) {
             if (w->due == MOVED) {      /* the pause begins */

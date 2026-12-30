@@ -6,6 +6,9 @@
 #include <string.h>
 
 #define PIECE 128U              /* characters copied at a time */
+/* The operation that moves a slide: the document service adds what it deletes,
+ * which is as much again. */
+#define MOVE_MAX (TX_OP_MAX / 2 - 64)
 
 /* ================= operations ================= */
 
@@ -78,11 +81,11 @@ static int remove_paras(WrDoc *d, u32 from, u32 to, int *join)
     return rc;
 }
 
-/* Makes an empty paragraph of a style at the end of a slide; *at is its
- * place. */
-static int append(WrDoc *d, const ShSlide *s, u16 style, u32 *at, int *join)
+int sh_append(WrDoc *d, const ShSlide *s, const char *name, u32 *at,
+              int *join)
 {
     const TxStore *t = d->tx->text;
+    const u16 style = (u16)style_id(d, name);
     const u32 end = tx_len(t);
     int rc;
 
@@ -102,8 +105,7 @@ static int append(WrDoc *d, const ShSlide *s, u16 style, u32 *at, int *join)
     return rc;
 }
 
-/* The end of a command: rc is how it went. */
-static int done(ShWin *w, int rc)
+int sh_done(ShWin *w, int rc)
 {
     doc_undo_break(w->w.d->doc);
     if (rc != GE_OK)
@@ -129,16 +131,28 @@ int sh_newline(ShWin *w)
     EdView *v = w->w.v;
     const TxStore *t = d->tx->text;
     u32 a, b, pos = ed_pos(v);
-    u16 attr = tx_para_attr(t, pos), to;
+    u16 attr = tx_para_attr(t, pos), to, len;
     const u8 kind = sh_kind(sh_deck(w), attr);
-    int rc, empty;
+    int rc, empty, join = 0;
 
     if (ed_get_selection(v, &a, &b) || doc_read_only(d->doc) ||
         pos != tx_para_end(t, pos))
         return GE_UNSUPPORTED;
     empty = pos == tx_para_start(t, pos);
+    if ((kind & SK_SLIDE) && tx_sug_count(d->tx) == 0) {
+        /* An empty title stays: the user goes on to the text. The new mark
+         * and the style behind it are one operation. */
+        to = body_style(d, SK_LAYOUT(kind));
+        len = tx_op_insert(op, sizeof op, pos, (const u8 *)"\n", 1,
+                           (u16)(attr & TXP_MASK));
+        len = tx_op_add_pattr(op, len, sizeof op, 1, TXP_STYLE | TXP_BREAK,
+                              to);
+        rc = wr_apply(d, op, len, &join);
+        if (rc == GE_OK)
+            ed_goto(v, pos + 1);
+        return sh_done(w, rc);
+    }
     if (kind & SK_SLIDE) {
-        /* An empty title stays: the user goes on to the text. */
         rc = ed_command(v, CMD_EDIT_NEWLINE, NULL);
         if (rc != GE_OK)
             return rc;
@@ -198,7 +212,7 @@ int sh_level(ShWin *w, int in)
     }
     if (rc == GE_OK && !join)
         tui_status_msg(tui_str(STR_WR_NO_LEVEL));
-    return done(w, rc);
+    return sh_done(w, rc);
 }
 
 /* Tab goes a level in, but in tables and code it is a tab. */
@@ -224,13 +238,12 @@ int sh_new_slide(ShWin *w)
     if (!wr_can_edit(&w->w))
         return GE_PERM;
     sh_slide(sh_deck(w), sh_current(w), &s);
-    rc = append(d, &s, (u16)style_id(d, sh_layout_style(SL_BULLETS)), &at,
-                &join);
+    rc = sh_append(d, &s, sh_layout_style(SL_BULLETS), &at, &join);
     if (rc == GE_OK) {
         sh_view(w, SV_OUTLINE);
         ed_goto(w->w.v, at);
     }
-    return done(w, rc);
+    return sh_done(w, rc);
 }
 
 int sh_notes(ShWin *w)
@@ -248,14 +261,13 @@ int sh_notes(ShWin *w)
     if (p.kind != SK_NOTE) {
         if (!wr_can_edit(&w->w))
             return GE_PERM;
-        rc = append(w->w.d, &s, (u16)style_id(w->w.d, "note"), &p.end,
-                    &join);
+        rc = sh_append(w->w.d, &s, "note", &p.end, &join);
     }
     if (rc == GE_OK) {
         sh_view(w, SV_OUTLINE);
         ed_goto(w->w.v, p.end);
     }
-    return done(w, rc);
+    return sh_done(w, rc);
 }
 
 int sh_delete_slide(ShWin *w)
@@ -271,7 +283,7 @@ int sh_delete_slide(ShWin *w)
         sh_go(w, s.no);
         tui_status_msgf(tui_str(STR_SH_DELETED), (unsigned)s.no + 1);
     }
-    return done(w, rc);
+    return sh_done(w, rc);
 }
 
 /* 1 if slides can be copied and moved: what a comparison suggests would be
@@ -297,11 +309,107 @@ int sh_duplicate(ShWin *w)
     rc = copy_before(w->w.d, s.from, s.from, s.to, &join);
     if (rc == GE_OK)
         sh_go(w, (u16)(s.no + 1));
-    return done(w, rc);
+    return sh_done(w, rc);
 }
 
-/* Changes places with a neighbour: the later one of both is copied in front
- * of the other and then deleted where it was. */
+/* ---- moving ---- */
+
+/* Adds the text from .. to-1 to an operation as an insertion. 0 if it does not
+ * fit. */
+static u16 add_copy(const TxDoc *tx, u8 *buf, u16 len, u32 from, u32 to)
+{
+    static u8 text[PIECE];
+    u16 n, attr;
+
+    for (; from < to; from += n) {
+        n = tx_run(tx->text, from, text, (u16)GUS_MIN(to - from, PIECE),
+                   &attr);
+        if (n > 0)
+            len = tx_op_add_insert(buf, len, MOVE_MAX, text, n, attr);
+        if (n == 0 || len == 0)
+            return 0;
+    }
+    return len;
+}
+
+/* The comments on the text from .. to-1 go with it: it is `by` characters
+ * further on. */
+static u16 add_comments(const TxDoc *tx, u8 *buf, u16 len, u32 from, u32 to,
+                        i32 by)
+{
+    TxComment c;
+    int i;
+
+    for (i = tx_cmt_count(tx) - 1; i >= 0 && len > 0; i--)
+        if (tx_cmt_get(tx, i, &c) == GE_OK && c.parent == 0 &&
+            c.from >= from && c.to <= to && c.from < to)
+            len = tx_op_add_anchor(buf, len, MOVE_MAX, c.id,
+                                   (u32)((i32)c.from + by),
+                                   (u32)((i32)c.to + by));
+    return len;
+}
+
+/* Makes the operation by which the neighbours a and b change places: the
+ * shorter one is put in on the other side and taken out where it was. The
+ * final mark of the text stays: it ends another paragraph then. Returns its
+ * length, 0 if it is too long. */
+static u16 move_op(const TxDoc *tx, u8 *buf, const ShSlide *a,
+                   const ShSlide *b)
+{
+    const u32 la = a->to - a->from, lb = b->to - b->from;
+    const u16 last = tx_attr(tx->text, a->to - 1);
+    const u16 mark = tx_attr(tx->text, b->to - 1);
+    const u16 at_end = (u16)(b->to == tx_len(tx->text));
+    u16 len = 0;
+
+    if (a->from > 0)
+        len = tx_op_add_retain(buf, 0, MOVE_MAX, a->from);
+    if (lb <= la) {
+        len = add_copy(tx, buf, len, b->from, b->to);
+        if (len > 0 && la > at_end)
+            len = tx_op_add_retain(buf, len, MOVE_MAX, la - at_end);
+        if (len > 0)
+            len = tx_op_add_delete(buf, len, MOVE_MAX, lb);
+    } else {
+        len = tx_op_add_delete(buf, len, MOVE_MAX, la);
+        if (len > 0 && lb > at_end)
+            len = tx_op_add_retain(buf, len, MOVE_MAX, lb - at_end);
+        if (len > 0 && at_end)
+            len = tx_op_add_insert(buf, len, MOVE_MAX, (const u8 *)"\n", 1,
+                                   mark);
+        if (len > 0 && la > at_end)
+            len = add_copy(tx, buf, len, a->from, a->to - at_end);
+    }
+    if (len > 0 && at_end && last != mark)
+        len = tx_op_add_pattr(buf, len, MOVE_MAX, 1, 0xFFFF, last);
+    if (len > 0)
+        len = lb <= la ? add_comments(tx, buf, len, b->from, b->to, -(i32)la)
+                       : add_comments(tx, buf, len, a->from, a->to, (i32)lb);
+    return len;
+}
+
+/* Changes places as one operation; GE_TOOBIG if that is not possible. */
+static int swap(WrDoc *d, const ShSlide *a, const ShSlide *b, int *join)
+{
+    u8 *buf;
+    u16 len = 0;
+    int rc = GE_TOOBIG;
+
+    if (GUS_MIN(a->to - a->from, b->to - b->from) >= MOVE_MAX)
+        return GE_TOOBIG;
+    buf = (u8 *)mem_palloc(MOVE_MAX);
+    if (buf == NULL)
+        return GE_TOOBIG;       /* pieces need less */
+    len = move_op(d->tx, buf, a, b);
+    if (len > 0)
+        rc = wr_apply(d, buf, len, join);
+    mem_pfree(buf);
+    return rc;
+}
+
+/* Changes places with a neighbour. Slides too long for one operation: the
+ * later one of both is copied in front of the other in pieces and then deleted
+ * where it was. */
 int sh_move_slide(ShWin *w, int down)
 {
     WrDoc *d = w->w.d;
@@ -319,13 +427,16 @@ int sh_move_slide(ShWin *w, int down)
     }
     sh_slide(k, (u16)(down ? no : no - 1), &a);
     sh_slide(k, (u16)(a.no + 1), &b);
-    len = b.to - b.from;
-    rc = copy_before(d, a.from, b.from, b.to, &join);
-    if (rc == GE_OK)
-        rc = remove_paras(d, b.from + len, b.to + len, &join);
+    rc = swap(d, &a, &b, &join);
+    if (rc == GE_TOOBIG) {
+        len = b.to - b.from;
+        rc = copy_before(d, a.from, b.from, b.to, &join);
+        if (rc == GE_OK)
+            rc = remove_paras(d, b.from + len, b.to + len, &join);
+    }
     if (rc == GE_OK)
         sh_go(w, (u16)(down ? no + 1 : no - 1));
-    return done(w, rc);
+    return sh_done(w, rc);
 }
 
 /* ================= layouts ================= */
@@ -399,7 +510,7 @@ int sh_layout(ShWin *w, const char *name)
                                           (const u8 *)"\n", 1, style), &join);
     if (rc == GE_OK)
         sh_changed(w, s.no);
-    return done(w, rc);
+    return sh_done(w, rc);
 }
 
 /* ================= the setup of the deck ================= */
@@ -469,5 +580,5 @@ void sh_setup(ShWin *w)
     if (rc == GE_OK)
         rc = set_prop(d, "reveal", steps ? "" : "all", &join);
     sh_changed(w, sh_current(w));
-    (void)done(w, rc);
+    (void)sh_done(w, rc);
 }

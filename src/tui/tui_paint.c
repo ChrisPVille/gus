@@ -55,7 +55,7 @@ int tui_rect_cut(ScrRect *r, const ScrRect *a, const ScrRect *b)
     return x0 < x1 && y0 < y1;
 }
 
-static int inside(const ScrRect *a, const ScrRect *b)
+int tui_rect_inside(const ScrRect *a, const ScrRect *b)
 {
     return a->x0 >= b->x0 && a->x1 <= b->x1 && a->y0 >= b->y0 &&
            a->y1 <= b->y1;
@@ -66,7 +66,7 @@ static int has(const ScrRect *r, int x, int y)
     return x >= r->x0 && x < r->x1 && y >= r->y0 && y < r->y1;
 }
 
-static void unite(ScrRect *a, const ScrRect *b)
+void tui_rect_unite(ScrRect *a, const ScrRect *b)
 {
     a->x0 = GUS_MIN(a->x0, b->x0);
     a->y0 = GUS_MIN(a->y0, b->y0);
@@ -75,13 +75,13 @@ static void unite(ScrRect *a, const ScrRect *b)
 }
 
 /* 1 if the union of the two is a rectangle. */
-static int joins(const ScrRect *a, const ScrRect *b)
+int tui_rect_joins(const ScrRect *a, const ScrRect *b)
 {
     if (a->x0 == b->x0 && a->x1 == b->x1)
         return a->y0 <= b->y1 && b->y0 <= a->y1;
     if (a->y0 == b->y0 && a->y1 == b->y1)
         return a->x0 <= b->x1 && b->x0 <= a->x1;
-    return inside(b, a);
+    return tui_rect_inside(b, a);
 }
 
 static void screen_rect(ScrRect *r)
@@ -100,12 +100,12 @@ static void add(u8 kind, TuiWin *w, const ScrRect *r)
 
     tui_stale = 1;
     for (i = 0, m = marks; i < nmarks; i++, m++) {
-        if (inside(r, &m->r) &&
+        if (tui_rect_inside(r, &m->r) &&
             (m->kind == MK_ALL || (m->kind == kind && m->w == w)))
             return;
         if (m->kind == kind && m->w == w) {
-            if (joins(&m->r, r)) {
-                unite(&m->r, r);
+            if (tui_rect_joins(&m->r, r)) {
+                tui_rect_unite(&m->r, r);
                 return;
             }
             same = m;
@@ -117,9 +117,9 @@ static void add(u8 kind, TuiWin *w, const ScrRect *r)
         m->kind = kind;
         nmarks++;
     } else if (same != NULL) {
-        unite(&same->r, r);
+        tui_rect_unite(&same->r, r);
     } else {
-        unite(&marks[0].r, r);
+        tui_rect_unite(&marks[0].r, r);
         marks[0].kind = MK_ALL;
         marks[0].w = NULL;
     }
@@ -164,6 +164,8 @@ void tui_damage_drop(TuiWin *w)
         if (marks[i].w != w || marks[i].kind != MK_WIN)
             marks[n++] = marks[i];
     nmarks = (u8)n;
+    if (tui_nlaters > 0)
+        tui_later_forget(w, NULL);
     if (cursor_from == w)
         cursor_from = NULL;
 }
@@ -178,7 +180,7 @@ void tui_damage_all(void)
         add(MK_ALL, NULL, &r);
 }
 
-void tui_damage_scroll(TuiWin *w, const ScrRect *band, int n)
+void tui_damage_move(TuiWin *w, const ScrRect *area, int dx, int dy)
 {
     ScrRect s;
     Mark *m;
@@ -186,14 +188,16 @@ void tui_damage_scroll(TuiWin *w, const ScrRect *band, int n)
 
     for (i = 0, m = marks; i < nmarks; i++, m++) {
         if ((m->kind != MK_ALL && m->w != w) ||
-            !tui_rect_cut(&s, &m->r, band))
+            !tui_rect_cut(&s, &m->r, area))
             continue;
-        /* The part in the band moves; keeping the old place as well keeps
+        /* The part in the area moves; keeping the old place as well keeps
          * it one rectangle. */
-        s.y0 = (i16)GUS_MAX(s.y0 - n, band->y0);
-        s.y1 = (i16)GUS_MIN(s.y1 - n, band->y1);
-        if (s.y0 < s.y1)
-            unite(&m->r, &s);
+        s.x0 = (i16)(s.x0 - dx);
+        s.x1 = (i16)(s.x1 - dx);
+        s.y0 = (i16)(s.y0 - dy);
+        s.y1 = (i16)(s.y1 - dy);
+        if (tui_rect_cut(&s, &s, area))
+            tui_rect_unite(&m->r, &s);
     }
 }
 
@@ -356,7 +360,7 @@ static void paint_win(TuiWin *w, const ScrRect *r)
 {
     ScrRect c;
 
-    if (inside(r, &w->client)) {
+    if (tui_rect_inside(r, &w->client)) {
         c = *r;
     } else {
         scr_clip(r);
@@ -521,60 +525,108 @@ void tui_win_invalidate(TuiWin *w, int x, int y, int cw, int ch)
     r.y1 = (i16)(ch > 0 ? r.y0 + ch : w->client.y1);
     if (tui_rect_cut(&r, &r, &w->client))
         tui_damage_win(w, &r);
+    if (tui_nlaters > 0) {
+        r.x0 = (i16)(r.x0 - w->client.x0);
+        r.x1 = (i16)(r.x1 - w->client.x0);
+        r.y0 = (i16)(r.y0 - w->client.y0);
+        r.y1 = (i16)(r.y1 - w->client.y0);
+        tui_later_forget(w, &r);
+    }
 }
 
-/* 1 if the rows of the band are all w's, from edge to edge. */
-static int owns_rows(const TuiWin *w, const ScrRect *band)
+/* 1 if all of an area on the screen is w's and nothing lies on it. */
+static int uncovered(const TuiWin *w, const ScrRect *r)
 {
     const TuiWin *u;
     ScrRect s;
     int i;
 
-    if (w->x != 0 || w->w != scr_cols() || band->y0 < w->vis.y0 ||
-        band->y1 > w->vis.y1)
+    if (!tui_rect_inside(r, &w->vis))
         return 0;
     for (u = tui_wins; u != w; u = u->next) {
-        if (tui_rect_cut(&s, band, &u->vis))
+        if (tui_rect_cut(&s, r, &u->vis))
             return 0;
         for (i = 0; i < 2 && (u->flags & TW_POPUP); i++)
-            if (tui_shadow_rect(u, i, &s) && tui_rect_cut(&s, &s, band))
+            if (tui_shadow_rect(u, i, &s) && tui_rect_cut(&s, &s, r))
                 return 0;
     }
     return 1;
 }
 
-/* CONTRACT NOTE: "as wide as the screen" is taken as the outer width. The
- * borders at both ends are the same in every row, so they may scroll along;
- * only the scroll bar is drawn again. When more than half of the band goes,
- * repainting all of it costs less; but it sends more, which a serial line
- * would make up for. */
-void tui_win_scroll(TuiWin *w, int y0, int y1, int n)
+/* CONTRACT NOTE: when more than half of an area goes, repainting all of it
+ * costs less than moving the rest; but it sends more, which a serial line
+ * would make up for. Borders and the scroll bar stay as they are: scr_move()
+ * keeps what is beside the area. */
+void tui_win_move(TuiWin *w, int x, int y, int cw, int ch, int dx, int dy)
 {
-    ScrRect band;
-    int k = n < 0 ? -n : n;
+    const int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    ScrRect r, bare;
 
-    y0 = GUS_MAX(y0, 0);
-    y1 = GUS_MIN(y1, tui_win_height(w));
-    if (n == 0 || y0 >= y1)
+    if (cw <= 0)
+        cw = tui_win_width(w) - x;
+    if (ch <= 0)
+        ch = tui_win_height(w) - y;
+    r.x0 = (i16)(w->client.x0 + x);
+    r.y0 = (i16)(w->client.y0 + y);
+    r.x1 = (i16)(r.x0 + cw);
+    r.y1 = (i16)(r.y0 + ch);
+    if (!tui_rect_cut(&r, &r, &w->client) || (dx == 0 && dy == 0))
         return;
-    band.x0 = 0;
-    band.x1 = (i16)scr_cols();
-    band.y0 = (i16)(w->client.y0 + y0);
-    band.y1 = (i16)(w->client.y0 + y1);
-    if ((scr_caps()->baud == 0 && 2 * k > y1 - y0) || k >= y1 - y0 ||
-        !owns_rows(w, &band)) {
-        tui_win_invalidate(w, 0, y0, 0, y1 - y0);
+    if (tui_nlaters > 0)
+        tui_later_move(w, &r, dx, dy);
+    cw = r.x1 - r.x0;
+    ch = r.y1 - r.y0;
+    if (ax >= cw || ay >= ch || !uncovered(w, &r) ||
+        (scr_caps()->baud == 0 && (2 * ax > cw || 2 * ay > ch))) {
+        tui_damage_win(w, &r);
         return;
     }
-    tui_damage_scroll(w, &band, n);
-    scr_scroll(band.y0, band.y1 - 1, n, tui_attr(TR_TEXT));
-    if (w->flags & TW_VSCROLL)
-        tui_damage_frame(w, TF_VBAR);
-    if (n > 0)
-        band.y0 = (i16)(band.y1 - k);
-    else
-        band.y1 = (i16)(band.y0 + k);
-    tui_damage_win(w, &band);
+    tui_damage_move(w, &r, dx, dy);
+    scr_move(&r, dx, dy, tui_attr(TR_TEXT));
+    tui_stale = 1;
+    if (ay != 0) {
+        bare = r;
+        if (dy > 0)
+            bare.y0 = (i16)(r.y1 - ay);
+        else
+            bare.y1 = (i16)(r.y0 + ay);
+        tui_damage_win(w, &bare);
+    }
+    if (ax != 0) {
+        bare = r;
+        if (dx > 0)
+            bare.x0 = (i16)(r.x1 - ax);
+        else
+            bare.x1 = (i16)(r.x0 + ax);
+        tui_damage_win(w, &bare);
+    }
+}
+
+void tui_win_scroll(TuiWin *w, int y0, int y1, int n)
+{
+    y0 = GUS_MAX(y0, 0);
+    if (y0 < y1)
+        tui_win_move(w, 0, y0, 0, y1 - y0, 0, n);
+}
+
+void tui_win_recolor(TuiWin *w, int x, int y, int cw, int ch, ScrAttr a)
+{
+    ScrRect r;
+
+    r.x0 = (i16)(w->client.x0 + x);
+    r.y0 = (i16)(w->client.y0 + y);
+    r.x1 = (i16)(r.x0 + cw);
+    r.y1 = (i16)(r.y0 + ch);
+    if (!tui_rect_cut(&r, &r, &w->client) || !tui_rect_cut(&r, &r, &w->vis))
+        return;
+    if (!uncovered(w, &r)) {
+        tui_damage_win(w, &r);
+        return;
+    }
+    scr_clip(&r);
+    scr_recolor(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, a);
+    scr_clip(NULL);
+    tui_stale = 1;
 }
 
 void tw_put(TuiWin *w, int x, int y, u8 ch, ScrAttr a)

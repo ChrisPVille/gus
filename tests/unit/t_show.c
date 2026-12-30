@@ -275,6 +275,113 @@ static void test_long(void)
     wt_close();
 }
 
+/* The comment with this number is on `text`. */
+static int note_on(int i, const char *text)
+{
+    TxComment c;
+    char buf[40];
+    const TxDoc *tx = wt_win()->d->tx;
+
+    if (tx_cmt_get(tx, i, &c) != GE_OK || c.to - c.from >= sizeof buf)
+        return 0;
+    buf[tx_read(tx->text, c.from, (u8 *)buf, (u16)(c.to - c.from))] = 0;
+    return strcmp(buf, text) == 0;
+}
+
+/* Comments go with the slide that is moved, and stay on the other one. */
+static void test_move_notes(void)
+{
+    static u8 buf[100];
+    static const char *const on[] = { "a1", "bee", "sea" };
+    static char was[200];
+    TxComment c;
+    Doc *doc;
+    int i, k;
+
+    st_open_mem();
+    st_open("m.gs", "%gus show 1\n@slide A\n@li a1 and more of it\n"
+            "@slide B\n@li bee\n@slide C\n@li sea\n");
+    doc = wt_win()->d->doc;
+    memset(&c, 0, sizeof c);
+    c.author = "Ann";
+    c.text = "look";
+    for (i = 0; i < 3; i++) {
+        st_at(on[i]);
+        c.id = (u16)(i + 1);
+        c.from = ed_pos(wt_win()->v);
+        c.to = c.from + (u32)strlen(on[i]);
+        CHECK_EQ(doc_apply(doc, buf, tx_op_cmt(buf, sizeof buf, &c), 0),
+                 GE_OK);
+    }
+    gus_strlcpy(was, wt_text(), sizeof was);
+    /* Every slide past every other one, there and back. */
+    for (k = 0; k < 3; k++) {
+        st_at(on[k]);
+        for (i = 0; i < 2; i++)
+            (void)wt_cmd(CMD_SHOW_DOWN, NULL);
+        for (i = 0; i < 3; i++)
+            CHECK(note_on(i, on[i]));
+        for (i = 0; i < 2; i++)
+            (void)wt_cmd(CMD_SHOW_UP, NULL);
+        for (i = 0; i < 3; i++)
+            CHECK(note_on(i, on[i]));
+    }
+    st_at(sh_slide_at(sh_deck(st_win()), 0) == 0 &&
+          wt_text()[0] == 'A' ? "sea" : "a1");
+    gus_strlcpy(was, wt_text(), sizeof was);
+    CHECK_EQ(wt_cmd(CMD_SHOW_UP, NULL), GE_OK);
+    CHECK(strcmp(wt_text(), was) != 0);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(wt_text(), was);
+    for (i = 0; i < 3; i++)
+        CHECK(note_on(i, on[i]));
+    ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    wt_close();
+}
+
+/* Saving ends after the file has been written in idle time; whoever reads the
+ * deck before that gets the new text. */
+static void test_save(void)
+{
+    TxDoc *tx = NULL;
+    void *model = NULL;
+    Doc *doc;
+    u16 i;
+
+    st_open_mem();
+    st_open("w.gs", st_deck);
+    doc = wt_win()->d->doc;
+    st_at("Sales");
+    wt_type("New ");
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    CHECK_EQ(doc_saving(doc), 1);
+    /* The emulator of the DOS tests does nothing for "commit file", but
+     * writing no bytes brings out what was written. */
+    if (os_names_83() && doc->j.f >= 0)
+        CHECK_EQ(os_truncate(doc->j.f, doc->j.size), GE_OK);
+    CHECK_EQ(doc_read(&model, &sh_doctype, "w.gs"), GE_OK);
+    tx = (TxDoc *)model;
+    CHECK(tx != NULL && gus_strstr(wt_text(), "New Sales", 0) != NULL);
+    if (tx != NULL) {
+        CHECK_EQ(tx_len(tx->text), tx_len(wt_win()->d->tx->text));
+        CHECK_EQ(text_sum(tx->text), text_sum(wt_win()->d->tx->text));
+        tx_doc_free(tx);
+    }
+    /* The file is written when nobody has typed for a while. */
+    for (i = 1; i < 50 && doc_saving(doc); i++) {
+        doc_tick(doc, os_ticks() + 1000UL * i);
+        wt_drain();
+    }
+    CHECK_EQ(doc_saving(doc), 0);
+    CHECK_EQ(doc_save_error(doc), GE_OK);
+    CHECK_EQ(doc_modified(doc), 0);
+    CHECK_EQ(wt_cmd(CMD_WINDOW_CLOSE, NULL), GE_OK);
+    CHECK_EQ(app_open("w.gs"), GE_OK);
+    CHECK(gus_strstr(wt_text(), "New Sales", 0) != NULL);
+    CHECK_EQ(wt_cmd(CMD_WINDOW_CLOSE, NULL), GE_OK);
+    wt_close();
+}
+
 /* ---- files ---- */
 
 static void test_files(void)
@@ -497,6 +604,8 @@ int main(int argc, char **argv)
     GT_RUN(test_outline);
     GT_RUN(test_slides);
     GT_RUN(test_long);
+    GT_RUN(test_move_notes);
+    GT_RUN(test_save);
     GT_RUN(test_files);
     GT_RUN(test_recovered);
     GT_RUN(test_views);

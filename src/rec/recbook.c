@@ -94,6 +94,7 @@ int rec_book_open(RecBook **out, const DocType *type, const char *path,
         return fail(STR_REC_CANNOT_OPEN, path, rc);
     }
     b->set = rec_of(b->doc);
+    b->set->doc = b->doc;
     rec_ix_named(b->set, abs);
     b->uses = 1;
     b->next = books;
@@ -112,7 +113,8 @@ static int dropped(const RecBook *b)
 /* Whether the set is what its file holds, and the index can be written. */
 static int index_wanted(const RecBook *b)
 {
-    return !doc_modified(b->doc) && !doc_read_only(b->doc);
+    return !doc_modified(b->doc) && !doc_read_only(b->doc) &&
+        !doc_saving(b->doc);
 }
 
 void rec_book_release(RecBook *b)
@@ -125,6 +127,8 @@ void rec_book_release(RecBook *b)
         ;
     if (*p != NULL)
         *p = b->next;
+    if (!dropped(b))
+        (void)doc_finish(b->doc);       /* with the index */
     if (index_wanted(b))
         rec_ix_finish(b->set, doc_path(b->doc));
     if (dropped(b))
@@ -146,7 +150,7 @@ int rec_default_path(char *buf, u16 size, const char *name)
 
 static int saved(RecBook *b, const char *path, int rc)
 {
-    (void)b;
+    b->save_err = GE_OK;
     if (rc != GE_OK)
         return fail(STR_REC_CANNOT_SAVE, path, rc);
     tui_status_msgf(tui_str(STR_REC_SAVED), os_path_base(path));
@@ -155,7 +159,13 @@ static int saved(RecBook *b, const char *path, int rc)
 
 int rec_book_save(RecBook *b)
 {
-    return saved(b, doc_path(b->doc), doc_save(b->doc));
+    return saved(b, doc_path(b->doc), doc_save_begin(b->doc));
+}
+
+int rec_book_sign(const RecBook *b)
+{
+    return doc_modified(b->doc) ? '*' : doc_saving(b->doc) ? '+'
+        : rec_indexing(b->set) ? '~' : ' ';
 }
 
 int rec_book_save_as(RecBook *b)
@@ -225,6 +235,63 @@ void rec_book_undo(RecBook *b, int redo)
 
 /* ================= for the session ================= */
 
+/* A problem that shows late. Returns 1 if the user was told: the list of books
+ * may have changed. */
+static int tell_error(RecBook *b)
+{
+    const int err = doc_save_error(b->doc);
+    const char *name = os_path_base(doc_path(b->doc));
+
+    if (err != b->save_err) {
+        b->save_err = (i8)err;
+        if (err != GE_OK) {
+            tui_status_msgf(tui_str(err == GE_LOCKED ? STR_REC_TAKEN
+                                                     : STR_REC_LATER), name);
+            scr_bell();
+        }
+    }
+    if (b->set->err == GE_OK || b->set->told)
+        return 0;
+    b->set->told = 1;
+    if (b->set->strange)                /* the file is not what it was */
+        tui_msgboxf(tui_str(STR_REC_OPEN), TUI_MB_OK,
+                    tui_str(STR_REC_STRANGE), name);
+    else
+        fail(STR_REC_CANNOT_OPEN, doc_path(b->doc), b->set->err);
+    return 1;
+}
+
+/* A slice of writing the file. What it undoes and does again is not told to
+ * the windows, which would paint for nothing. */
+static int save_slice(RecBook *b)
+{
+    const u32 rev = doc_revision(b->doc);
+    int more;
+
+    rec_views_quiet(1);
+    more = doc_idle(b->doc);
+    rec_views_quiet(0);
+    if (doc_revision(b->doc) != rev)    /* without memory something is lost */
+        rec_views_tell(b->set);
+    return more;
+}
+
+#define GO_OVER 48              /* records that go over in a slice */
+
+/* The work that a saved file leaves. 1: there is more. */
+static int after_save(RecBook *b)
+{
+    RecSet *s = b->set;
+
+    if (doc_saving(b->doc) || !s->text[!s->cur].done)
+        return 0;
+    if (os_names_83()) {
+        rec_text_settle(s);             /* the old file is gone */
+        return 1;
+    }
+    return rec_text_switch(s, GO_OVER);
+}
+
 static int idle(void *ctx)
 {
     static u32 last;
@@ -236,6 +303,9 @@ static int idle(void *ctx)
     if (books == NULL)
         return 0;
     for (b = books; b != NULL; b = b->next)
+        if (!rec_views_busy(b->set) && (save_slice(b) || after_save(b)))
+            return 1;
+    for (b = books; b != NULL; b = b->next)
         if (index_wanted(b) && rec_ix_slice(b->set, doc_path(b->doc)))
             return 1;
     /* Reading the clock costs as much as a part of a slice of a filter. */
@@ -246,15 +316,14 @@ static int idle(void *ctx)
     if (now - last < TICK_MS)
         return 0;
     last = now;
-    for (b = books; b != NULL; b = b->next)
+    for (b = books; b != NULL; b = b->next) {
+        rec_views_quiet(1);
         doc_tick(b->doc, now);
-    /* The file was opened, but could not be read to its end. */
+        rec_views_quiet(0);
+    }
     for (b = books; b != NULL; b = b->next)
-        if (b->set->err != GE_OK && !b->set->told) {
-            b->set->told = 1;
-            fail(STR_REC_CANNOT_OPEN, doc_path(b->doc), b->set->err);
-            break;                      /* the list may have changed */
-        }
+        if (tell_error(b))
+            break;
     return 0;
 }
 

@@ -12,9 +12,10 @@
 #define SCR_SEE_MONO 1      /* only the mono flags are visible (serial) */
 #define SCR_SEE_COLOR 2     /* only the colour byte is visible (serial) */
 extern u8 scr_see;
-/* Inserts *ins at (x, y), moving the rest of the row right, or with NULL
- * deletes the character there, moving the rest left. NULL if it cannot. */
-extern void (*scr_insdel)(int x, int y, const ScrCell *ins);
+/* Inserts the n cells at ins at (x, y), moving the rest of the row right, or
+ * with NULL deletes n characters there, moving the rest left. NULL if it
+ * cannot. */
+extern void (*scr_insdel)(int x, int y, const ScrCell *ins, int n);
 /* Set by a driver that has more input at hand: the next read will most
  * likely not wait. */
 extern u8 scr_more;
@@ -23,6 +24,30 @@ extern u32 scr_nbytes;      /* bytes sent, counted by the driver */
 /* On a serial terminal: 1 if the cell looks like one just erased. */
 #define SCR_BLANK(c) ((c)->ch == ' ' && !(scr_see == SCR_SEE_MONO ? \
     ((c)->mono & (SCR_UNDER | SCR_REVERSE)) : ((c)->color & 0x70)))
+
+/* For cells of the same character in different attributes: 1 if the
+ * terminal cannot tell. */
+int scr_alike(const ScrCell *a, const ScrCell *b);
+/* 1 if two cells look the same. */
+#define SCR_SAME(a, b) ((a)->ch == (b)->ch && (((a)->mono == (b)->mono && \
+    (a)->color == (b)->color) || scr_alike(a, b)))
+
+/* ---- between scr_core.c and scr_move.c ---- */
+/* Rows of the virtual screen, and of what the terminal shows. */
+extern ScrCell **scr_vrow, **scr_srow;
+/* The cells of r were moved left by n (n = 0: none were). */
+typedef struct ScrShift {
+    ScrRect r;
+    i16 n;
+} ScrShift;
+extern ScrShift scr_shift;
+/* Moves a part of row y on the terminal sideways if that saves repainting
+ * most of *lo..hi. Returns 1 if it did; the row then differs from *lo on. */
+int scr_shift_row(int y, int *lo, int hi);
+/* Looks whether rows between y0 and y1 are what the terminal shows some rows
+ * further. Returns by how many rows *top..*bot should be scrolled up, or 0 if
+ * that would not save much. */
+int scr_find_scroll(int y0, int y1, int *top, int *bot);
 
 /* The cell the terminal shows, as far as the engine knows. */
 const ScrCell *scr_shown(int x, int y);

@@ -1,9 +1,8 @@
-/* wrconv.c -- formats (WR-8): reading and writing them, copying documents. */
+/* wrconv.c -- formats (WR-8): reading and writing them. */
 #include "wr_int.h"
 #include <string.h>
 
 #define FILE_BUF 4096U
-#define COPY_RUN 512U
 
 static const struct {
     const char *name, *ext;
@@ -126,64 +125,4 @@ int wr_write_file(const TxDoc *tx, const char *path, int fmt, int width)
     if (rc != GE_OK)
         os_remove(path);
     return rc;
-}
-
-/* ================= copying ================= */
-
-static int copy_head(TxDoc *to, const TxDoc *tx)
-{
-    int i, rc = GE_OK;
-
-    for (i = TXS_USER; i < tx_style_count(tx) && rc >= 0; i++)
-        rc = tx_style_id(to, tx_style_name(tx, i), 1);
-    for (i = 0; i < tx_prop_count(tx) && rc >= 0; i++)
-        rc = tx_prop_set(to, tx_prop_key(tx, i), tx_prop_value(tx, i));
-    return rc < 0 ? rc : GE_OK;
-}
-
-/* The records of suggestions, for the bars beside changed formats. */
-static int copy_suggested(TxDoc *to, const TxDoc *tx)
-{
-    static u8 op[160];
-    TxComment c;
-    int i, rc = GE_OK;
-
-    if (tx_sug_count(tx) == 0)
-        return GE_OK;
-    for (i = 0; rc == GE_OK && tx_cmt_get(tx, i, &c) == GE_OK; i++)
-        if ((c.flags & TXC_SUG) && c.from != c.to)
-            rc = tx_op_apply(to, op, tx_op_cmt(op, sizeof op, &c));
-    return rc;
-}
-
-int wr_copy(TxDoc **out, const TxDoc *tx, int (*fn)(u16 permille))
-{
-    static u8 buf[COPY_RUN];
-    TxDoc *to;
-    const u32 last = tx_len(tx->text) - 1;
-    u32 pos = 0;
-    u16 n, attr, k = 0;
-    int rc = tx_doc_new(&to);
-
-    *out = NULL;
-    if (rc != GE_OK)
-        return rc;
-    rc = copy_head(to, tx);
-    while (rc == GE_OK && pos < last) {
-        n = tx_run(tx->text, pos, buf, COPY_RUN, &attr);
-        rc = tx_insert(to->text, pos, buf, n, attr);
-        pos += n;
-        if (fn != NULL && (++k & 31) == 0 && rc == GE_OK)
-            rc = fn((u16)(pos / (last / 1000 + 1)));
-    }
-    if (rc == GE_OK)
-        rc = tx_set_pattr(to->text, last, 1, 0xFFFF, tx_attr(tx->text, last));
-    if (rc == GE_OK)
-        rc = copy_suggested(to, tx);
-    if (rc != GE_OK) {
-        tx_doc_free(to);
-        return rc;
-    }
-    *out = to;
-    return GE_OK;
 }

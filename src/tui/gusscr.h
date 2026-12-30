@@ -97,7 +97,12 @@ typedef struct ScrCaps {
     u8 mouse;
     u8 pc_keys;         /* sends the full CUA key set (F-keys, Alt, ...) */
     u32 baud;           /* 0 = no limit (PC screen, pty) */
+    u8 seqs;            /* SQ_*: what else a serial terminal understands */
 } ScrCaps;
+#define SQ_REGION 0x01      /* DECSTBM and RI; without them a band scrolls by
+                             * deleting and inserting lines */
+#define SQ_ERASE 0x02       /* ECH: erases n characters */
+#define SQ_REPEAT 0x04      /* REP: the last character n times more */
 
 /* ---- drivers ---- */
 struct ScrEvent;
@@ -196,6 +201,13 @@ const ScrCell *scr_cell(int x, int y);
  * rows are filled with blanks of attribute `fill` and are then normally
  * drawn by the caller. */
 void scr_scroll(int top, int bot, int n, ScrAttr fill);
+/* The same for any rectangle, and in both directions: its contents move left
+ * by dx columns and up by dy rows (negative: right, down). What is beside it
+ * stays. With columns beside it a serial terminal can only help where few of
+ * them are left over (a border, a scroll bar); else the cells that now differ
+ * are sent. Moving sideways uses the terminal's inserting and deleting of
+ * characters. Either way the drawing of what has only moved is saved. */
+void scr_move(const ScrRect *r, int dx, int dy, ScrAttr fill);
 /* Logical cursor, shown after the next flush: shape 0 hides it. */
 void scr_cursor(int x, int y, int shape);
 /* Sends the differences to the terminal. Cost is proportional to the rows
@@ -293,8 +305,10 @@ int scr_keydec_timeout(ScrKeyDec *d, ScrEvent *ev);
  * emits: CUP, CUU/CUD/CUF/CUB, CR, LF, BS, ED, EL, SGR (0 1 4 5 7, 30-37,
  * 40-47, 90-97, 22 24 25 27 39 49), DECSTBM, IND, RI, NEL, SO/SI and
  * ESC ( 0 / ESC ( B / ESC ) 0 charset selection, ICH, DCH, IL, DL, IRM,
- * DECTCEM, DECCKM/DECKPAM, DECAWM, mouse mode switches (recorded only).
- * Unknown sequences are counted in `unknown` and skipped. */
+ * DECTCEM, DECCKM/DECKPAM, DECAWM, mouse mode switches (recorded only),
+ * ECH, REP. After vterm_type() it is a terminal of that type and has only what
+ * that one understands. Unknown sequences are counted in `unknown` and
+ * skipped. */
 typedef struct VTerm {
     u8 cols, rows;
     ScrCell *cells;         /* cols*rows, owned (mem_palloc) */
@@ -309,9 +323,13 @@ typedef struct VTerm {
     u16 param[8];
     u32 bytes;              /* total bytes fed */
     u32 unknown;            /* sequences not understood */
+    u8 has;                 /* VT_* (vterm.c); all after vterm_init() */
+    u8 last;                /* the last character shown, 0 = none */
 } VTerm;
 
 int vterm_init(VTerm *vt, int cols, int rows);
+/* Takes away what a terminal type of $GUSTERM lacks ("vt100", ...). */
+void vterm_type(VTerm *vt, const char *name);
 void vterm_free(VTerm *vt);
 void vterm_feed(VTerm *vt, const u8 *bytes, u16 n);
 const ScrCell *vterm_cell(const VTerm *vt, int x, int y);

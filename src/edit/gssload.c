@@ -391,14 +391,19 @@ static int restart(GssSheet *s)
 {
     IoRd r;
     u16 bad = 0;
-    int rc;
+    int rc = GE_OK;
 
-    gss_reset(s);
-    if (s->base == NULL)
+    if (s->plain)
         return GE_OK;
-    io_rd_mem(&r, (const u8 *)s->base, (u16)strlen(s->base));
-    rc = check_header(&r, &bad);
-    return rc != GE_OK ? rc : read_body(s, &r, &bad);
+    gss_reset(s);
+    if (s->base != NULL) {
+        io_rd_mem(&r, (const u8 *)s->base, (u16)strlen(s->base));
+        rc = check_header(&r, &bad);
+        if (rc == GE_OK)
+            rc = read_body(s, &r, &bad);
+    }
+    s->plain = (u8)(rc == GE_OK);
+    return rc;
 }
 
 int gss_set_defaults(GssSheet *s, const char *text)
@@ -411,6 +416,7 @@ int gss_set_defaults(GssSheet *s, const char *text)
     memcpy(p, text, n);
     mem_pfree(s->base);
     s->base = p;
+    s->plain = 0;
     return restart(s);
 }
 
@@ -427,8 +433,10 @@ int gss_load(GssSheet *s, IoRd *r, u16 *unknown)
     if (rc != GE_OK)
         return rc;
     rc = restart(s);
-    if (rc == GE_OK)
+    if (rc == GE_OK) {
+        s->plain = 0;
         rc = read_body(s, r, &bad);
+    }
     if (rc != GE_OK)
         (void)restart(s);
     if (unknown != NULL)

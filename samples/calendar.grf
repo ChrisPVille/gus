@@ -1,0 +1,23 @@
+%gus rec 1
+%schema cal
+%sort start
+%field start stamp:16 Starts
+%field end stamp:16 Ends
+%field repeat text Repeats
+%field skip text Except
+%field remind int Reminder
+%field private bool Private
+%field series int Series
+%field instead date Instead of
+%field title text:30 Title
+%field place text:20 Place
+%field uid text UID
+%field note memo Notes
+%next 7
+%rev 1
+@1	2026-10-02 16:00	2026-10-02 18:00	FREQ=WEEKLY;COUNT=12;BYDAY=FR						Garden work	Tool shed	sample-1@example.org	Bring gloves. The kitchen collects at 5.
+@2	2026-10-13 19:00	2026-10-13 20:30							Board meeting	School library	sample-2@example.org
+@3	2026-10-14 08:30	2026-10-14 10:00							Roofer looks at the gutter	Tool shed	sample-3@example.org
+@4	2026-10-15 13:00	2026-10-15 14:00							County office: permit	Eastwick	sample-4@example.org
+@5	2026-10-17	2026-10-18							Harvest fair	Market Square	sample-5@example.org
+@6	2026-10-28 19:00	2026-10-28 21:00							Yearly meeting of members	School hall	sample-6@example.org

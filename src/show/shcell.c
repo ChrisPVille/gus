@@ -5,35 +5,19 @@
  * when it is presented: a paragraph with the list items below it, a line of a
  * table, a block of code, an object. A FLOW sets them into a rectangle, or
  * only counts the lines. Where things go depends on the whole slide, so
- * nothing moves when a unit appears. */
+ * nothing moves when a unit appears.
+ *
+ * Drawing runs in steps, a paragraph each (ShDraw), for idle time and print
+ * jobs; an object is one step, however long its module takes. */
 #include "sh_int.h"
 #include <string.h>
 
-#define TITLE_MAX 160
-#define BIG_LINES 3             /* block letters: lines at most */
-#define MAX_COLS 12
+#define BIG_LINES SH_BIG_LINES
+#define MAX_COLS SH_CELL_COLS
 #define OBJ_LINES 5             /* an object should have so many */
 #define NONE 0xFF
 
-typedef struct Flow {
-    ShCanvas *c;                /* NULL: counts only */
-    ShDeck *k;
-    const char *deck;
-    int x, y, w, h;             /* the rectangle */
-    int line;                   /* lines used */
-    int skip;                   /* so many of them are above it */
-    int gaps;                   /* lines that room between units would take */
-    u16 unit, units;            /* begun, and how many to show */
-    u32 to;                     /* end of the text */
-    u16 num[3];                 /* of the last list items */
-    u8 gap;                     /* leave room between units */
-    u8 obj;                     /* lines for an object */
-    u8 objects;                 /* met */
-    u8 joined;                  /* the next paragraph belongs to the unit */
-    u8 last;                    /* kind of the paragraph before */
-    u8 layout;
-    u8 ncols, col[MAX_COLS];    /* of the table */
-} Flow;
+typedef ShFlow Flow;
 
 /* ================= the canvas ================= */
 
@@ -69,6 +53,7 @@ void sh_canvas_clear(ShCanvas *c)
 
     memset(c->ch, ' ', n);
     memset(c->look, 0, n);
+    c->next = 0;
 }
 
 void sh_put(ShCanvas *c, int x, int y, u8 ch, u8 look)
@@ -101,8 +86,15 @@ void sh_putn(ShCanvas *c, int x, int y, const u8 *s, int n, u8 look)
 
 static void hline(ShCanvas *c, int x, int y, int w, u8 ch, u8 look)
 {
-    while (w-- > 0)
-        sh_put(c, x++, y, ch, look);
+    const int x1 = GUS_MIN(x + w, (int)c->cols);
+    u16 at;
+
+    x = GUS_MAX(x, 0);
+    if (x >= x1 || y < 0 || y >= c->rows)
+        return;
+    at = (u16)(y * c->cols + x);
+    memset(c->ch + at, ch, (u16)(x1 - x));
+    memset(c->look + at, look, (u16)(x1 - x));
 }
 
 static void box(ShCanvas *c, int x, int y, int w, int h, u8 look)
@@ -121,60 +113,127 @@ static void box(ShCanvas *c, int x, int y, int w, int h, u8 look)
     sh_put(c, x + w - 1, y + h - 1, SG_LRCORNER, look);
 }
 
-void sh_canvas_show(TuiWin *w, ShCanvas *c, int x0)
+/* 1 if row y is not on the screen as it is on the canvas. */
+static int row_differs(const ShCanvas *c, int y)
+{
+    const u16 at = (u16)(y * c->cols), size = (u16)(c->cols * c->rows);
+
+    return (c->old[y >> 3] & (1 << (y & 7))) ||
+           memcmp(c->ch + at, c->was + at, c->cols) != 0 ||
+           memcmp(c->look + at, c->was + size + at, c->cols) != 0;
+}
+
+int sh_canvas_show(TuiWin *w, ShCanvas *c, int x0, int rows)
 {
     const u16 size = (u16)(c->cols * c->rows);
     u16 at;
     int y;
 
-    if (c->was == NULL)
+    if (c->was == NULL) {
         c->was = (u8 *)mem_palloc((u16)(size * 2));
-    if (c->was == NULL || !c->shown) {
-        tui_win_invalidate(w, x0, 0, 0, 0);
-    } else {
-        for (y = 0; y < c->rows; y++) {
-            at = (u16)(y * c->cols);
-            if (memcmp(c->ch + at, c->was + at, c->cols) != 0 ||
-                memcmp(c->look + at, c->was + size + at, c->cols) != 0)
-                tui_win_invalidate(w, x0, y, 0, 1);
+        c->shown = 0;
+        if (c->was == NULL) {   /* all at once, then */
+            tui_win_invalidate(w, x0, 0, 0, c->rows);
+            return 0;
         }
     }
-    if (c->was != NULL) {
-        memcpy(c->was, c->ch, (u16)(size * 2));
+    if (!c->shown) {
+        memset(c->old, 0xFF, sizeof c->old);
         c->shown = 1;
+        c->next = 0;
+    }
+    for (y = c->next; y < c->rows; y++) {
+        if (!row_differs(c, y))
+            continue;
+        if (rows-- == 0) {
+            c->next = (u8)y;
+            return 1;
+        }
+        at = (u16)(y * c->cols);
+        memcpy(c->was + at, c->ch + at, c->cols);
+        memcpy(c->was + size + at, c->look + at, c->cols);
+        c->old[y >> 3] &= (u8)~(1 << (y & 7));
+        tui_win_invalidate(w, x0, y, 0, 1);
+    }
+    c->next = c->rows;
+    return 0;
+}
+
+int sh_canvas_moved(ShCanvas *c)
+{
+    sh_canvas_keep(c);
+    memset(c->old, 0xFF, sizeof c->old);
+    c->next = 0;
+    return c->was != NULL;
+}
+
+void sh_canvas_keep(ShCanvas *c)
+{
+    const u16 size = (u16)(c->cols * c->rows);
+
+    if (c->was != NULL)
+        return;
+    c->was = (u8 *)mem_palloc((u16)(size * 2));
+    if (c->was == NULL)
+        return;
+    memcpy(c->was, c->ch, (u16)(size * 2));
+    memset(c->old, 0, sizeof c->old);
+    c->shown = 1;
+}
+
+static u8 solid[32];             /* what full cells consist of */
+
+static void paint_solid(TuiWin *w, int x, int y, int n, ScrAttr a)
+{
+    int k;
+
+    for (; n > 0; n -= k, x += k) {
+        k = GUS_MIN(n, (int)sizeof solid);
+        tw_putn(w, x, y, solid, k, a);
     }
 }
 
 void sh_canvas_paint(TuiWin *w, const ShCanvas *c, const ShTheme *t, int x0)
 {
-    u8 solid[32];
-    const u8 *ch, *look;
-    int y, y1, x, x1, n;
+    const int width = tui_win_width(w);
+    const u8 *all = c->was != NULL && c->shown ? c->was : c->ch;
+    const u8 *ch, *start, *from, *p, *end;
+    /* Most cells are plain, and most others like those before them. */
+    const ScrAttr text = sh_attr(t, 0);
+    ScrAttr a = text;
+    u8 last = 0, look;
+    int y, y1, x;
 
     memset(solid, scr_caps()->tier < 2 ? ' ' : SG_BLOCK, sizeof solid);
     for (tw_dirty_rows(w, &y, &y1); y < y1; y++) {
         if (y >= c->rows) {
             if (x0 == 0)
-                tw_fill(w, 0, y, tui_win_width(w), y1 - y, ' ',
-                        sh_attr(t, 0));
+                tw_fill(w, 0, y, width, y1 - y, ' ', text);
             return;
         }
-        ch = c->ch + (u16)(y * c->cols);
-        look = c->look + (u16)(y * c->cols);
-        for (x = 0; x < c->cols; x = x1) {
-            for (x1 = x + 1; x1 < c->cols && look[x1] == look[x]; x1++)
-                ;
-            if (!(look[x] & SHL_SOLID)) {
-                tw_putn(w, x0 + x, y, ch + x, x1 - x, sh_attr(t, look[x]));
-                continue;
+        if (all != c->ch && (c->old[y >> 3] & (1 << (y & 7))))
+            continue;           /* its turn comes (sh_canvas_show) */
+        ch = all + (u16)(y * c->cols);
+        p = start = ch + (u16)(c->cols * c->rows);
+        end = p + c->cols;
+        while (p < end) {
+            from = p;
+            look = *p;
+            do
+                p++;
+            while (p < end && *p == look);
+            if (look != last) {
+                last = look;
+                a = look ? sh_attr(t, look) : text;
             }
-            n = GUS_MIN(x1 - x, (int)sizeof solid);
-            x1 = x + n;
-            tw_putn(w, x0 + x, y, solid, n, sh_attr(t, look[x]));
+            x = (int)(from - start);
+            if (look & SHL_SOLID)
+                paint_solid(w, x0 + x, y, (int)(p - from), a);
+            else
+                tw_putn(w, x0 + x, y, ch + x, (int)(p - from), a);
         }
-        if (tui_win_width(w) > x0 + c->cols)
-            tw_fill(w, x0 + c->cols, y, tui_win_width(w) - x0 - c->cols, 1,
-                    ' ', sh_attr(t, 0));
+        if (width > x0 + c->cols)
+            tw_fill(w, x0 + c->cols, y, width - x0 - c->cols, 1, ' ', text);
     }
 }
 
@@ -254,8 +313,11 @@ static void put_code(Flow *f, const ShPara *p)
 {
     const int y = next_row(f);
 
-    if (y >= 0)
-        put_chars(f, f->x, y, p->from, p->end, SHL_MONO);
+    if (y < 0)
+        return;
+    put_chars(f, f->x, y, p->from, p->end, SHL_MONO);
+    if (p->end - p->from > (u32)f->w)
+        f->lost = 1;
 }
 
 /* ---- lists ---- */
@@ -383,6 +445,7 @@ static void put_row(Flow *f, const ShPara *p)
         if (len > (u16)w) {
             sh_putn(f->c, x, y, rowbuf + from, w - 1, look);
             sh_put(f->c, x + w - 1, y, SG_ELLIPSIS, SHL_DIM);
+            f->lost = 1;
         } else {
             sh_putn(f->c, is_number(rowbuf + from, len) ? x + w - (int)len
                                                         : x,
@@ -492,17 +555,22 @@ static int flow_para(Flow *f, const ShPara *p)
     return 1;
 }
 
-/* Sets the text from .. to-1, as far as it is to be shown. */
-static void flow(Flow *f, u32 from, u32 to)
+/* Begins to set the text from .. to-1. */
+static void flow_begin(Flow *f, u32 from, u32 to)
 {
-    ShPara p;
-
+    f->pos = from;
     f->to = to;
     f->last = NONE;
     f->joined = 0;
     memset(f->num, 0, sizeof f->num);
-    while (sh_para(f->k, &from, to, &p) && flow_para(f, &p))
-        ;
+}
+
+/* Sets its next paragraph: 0 if there is none that is to be shown. */
+static int flow_step(Flow *f)
+{
+    ShPara p;
+
+    return sh_para(f->k, &f->pos, f->to, &p) && flow_para(f, &p);
 }
 
 /* Where the second column starts: at a paragraph with a break before it,
@@ -534,63 +602,62 @@ u32 sh_split(ShDeck *k, const ShSlide *s)
 
 /* ================= titles ================= */
 
-typedef struct Title {
-    char s[TITLE_MAX];
-    u16 n;
-    u16 at[BIG_LINES + 1];      /* starts of its lines in block letters */
-    u8 lines;                   /* 0: does not fit */
-} Title;
-
-/* Breaks the title into lines of w cells in block letters. */
-static void break_big(Title *t, int w, u16 most)
+/* Breaks the title into lines of w cells in block letters. d->big is their
+ * number, 0 if it does not fit. */
+static void break_big(ShDraw *d, int w, u16 most)
 {
-    const u8 *s = (const u8 *)t->s;
+    const u8 *s = (const u8 *)d->title;
     u16 from = 0, end, k;
 
-    t->lines = 0;
-    while (from < t->n) {
-        if (t->lines == most) {
-            t->lines = 0;
+    d->big = 0;
+    while (from < d->tlen) {
+        if (d->big == most) {
+            d->big = 0;
             return;
         }
-        t->at[t->lines++] = from;
-        for (end = 0, k = from; k <= t->n; k++)
-            if (k == t->n || s[k] == ' ') {
+        d->at[d->big++] = from;
+        for (end = 0, k = from; k <= d->tlen; k++)
+            if (k == d->tlen || s[k] == ' ') {
                 if (sh_big_width(s + from, (u16)(k - from)) > w + 1)
                     break;
                 end = k;
             }
         if (end == 0) {         /* a word is too wide */
-            t->lines = 0;
+            d->big = 0;
             return;
         }
-        for (from = end; from < t->n && s[from] == ' '; from++)
+        for (from = end; from < d->tlen && s[from] == ' '; from++)
             ;
     }
-    t->at[t->lines] = t->n;
+    d->at[d->big] = d->tlen;
 }
 
-static void draw_big(ShCanvas *c, const Title *t, int x, int y, int w,
-                     int center)
+static void draw_big(const ShDraw *d, int x, int y, int w, int center)
 {
-    const u8 *s = (const u8 *)t->s;
+    const u8 *s = (const u8 *)d->title;
     u16 n;
     int i;
 
-    for (i = 0; i < t->lines; i++, y += SH_BIG_ROWS + 1) {
-        n = (u16)(t->at[i + 1] - t->at[i]);
-        while (n > 0 && s[t->at[i] + n - 1] == ' ')
+    for (i = 0; i < d->big; i++, y += SH_BIG_ROWS + 1) {
+        n = (u16)(d->at[i + 1] - d->at[i]);
+        while (n > 0 && s[d->at[i] + n - 1] == ' ')
             n--;
-        sh_big_draw(c, center ? x + (w - sh_big_width(s + t->at[i], n)) / 2
-                              : x, y, s + t->at[i], n, SHL_TITLE);
+        sh_big_draw(d->c, center ? x + (w - sh_big_width(s + d->at[i], n)) / 2
+                                 : x, y, s + d->at[i], n, SHL_TITLE);
     }
+}
+
+/* Rows of the title in block letters. */
+static int big_rows(const ShDraw *d)
+{
+    return d->big * (SH_BIG_ROWS + 1) - 1;
 }
 
 /* The title as text; returns its lines. c NULL: only counts them. */
 static int draw_plain(ShCanvas *c, ShDeck *k, const ShSlide *s, int x, int y,
                       int w, int h, int align)
 {
-    Flow f;
+    static Flow f;
     ShPara p;
     u32 pos = s->from;
 
@@ -604,31 +671,6 @@ static int draw_plain(ShCanvas *c, ShDeck *k, const ShSlide *s, int x, int y,
     if (sh_para(k, &pos, s->to, &p))
         put_para(&f, &p, 0, align, SHL_TITLE | SHL_BOLD);
     return f.line;
-}
-
-/* ================= a slide ================= */
-
-/* The title and the text of a title slide, in the middle. */
-static void draw_title_slide(Flow *f, const ShSlide *s, const Title *t)
-{
-    const int rows = t->lines ? t->lines * (SH_BIG_ROWS + 1) - 1
-                              : draw_plain(NULL, f->k, s, 0, 0, f->w, 99, 0);
-    const int text = f->line;
-    int top;
-
-    f->gap = 0;
-    top = GUS_MAX((f->h - rows - 2 - text) / 2, 0);
-    if (t->lines)
-        draw_big(f->c, t, f->x, f->y + top, f->w, 1);
-    else
-        (void)draw_plain(f->c, f->k, s, f->x, f->y + top, f->w, f->h - top,
-                         0);
-    top += rows + 2;
-    f->y += top;
-    f->h -= top;
-    f->line = f->gaps = 0;
-    f->unit = 0;
-    flow(f, s->body, s->to);
 }
 
 /* The line at the foot: the title of the deck and the number. */
@@ -646,64 +688,132 @@ static void draw_foot(ShCanvas *c, int x, int y, int w, ShDeck *k, u16 no)
     sh_putn(c, x + w - n, y, (const u8 *)buf, n, SHL_DIM);
 }
 
-/* Counts the lines of the text; in two columns those of the longer one.
- * f->unit is the number of units then. */
-static int measure(Flow *f, const ShSlide *s, u32 split)
-{
-    ShCanvas *c = f->c;
-    int lines, gaps;
+/* ================= a slide ================= */
 
-    f->c = NULL;
-    f->line = f->gaps = 0;
-    f->unit = 0;
-    f->objects = 0;
-    flow(f, s->body, split);
-    lines = f->line;
-    gaps = f->gaps;
-    if (split < s->to) {
-        f->line = f->gaps = 0;
-        flow(f, split, s->to);
-        f->gaps = lines + gaps > f->line + f->gaps ? lines + gaps
-                                                   : f->line + f->gaps;
-        f->line = lines = GUS_MAX(lines, f->line);
-        f->gaps -= lines;
-    }
-    f->c = c;
-    return lines;
+#define D_HEAD 0                /* frame, foot, the title's letters */
+#define D_COUNT 1               /* the lines of the whole text */
+#define D_PLACE 2               /* where all goes; the title */
+#define D_SKIP 3                /* the lines of what is to be shown */
+#define D_TEXT 4
+#define D_DONE 5
+
+/* Begins to count lines, or to draw the text, from the first column on. */
+static void first_column(ShDraw *d, ShCanvas *c)
+{
+    d->f.c = c;
+    d->f.line = d->f.gaps = 0;
+    d->f.unit = 0;
+    d->f.objects = 0;
+    d->col = 0;
+    flow_begin(&d->f, d->s.body, d->split);
 }
 
-/* Draws title and text of a slide with one or two columns. */
-static u16 draw_body(Flow *f, const ShSlide *s, Title *t, const ShTheme *th,
-                     int *cut)
+/* Counts a paragraph; 1 while there are more. In two columns the lines are
+ * those of the longer one in the end. */
+static int count_step(ShDraw *d)
 {
-    const int x = f->x, w = f->w;
-    const u16 units = f->units;
-    u32 split = s->to;
-    int lines, rows, room, all;
-    u16 n;
+    Flow *f = &d->f;
+    int both;
 
-    if (s->layout == SL_TWO) {
-        f->w = (w - 3) / 2;
-        split = sh_split(f->k, s);
+    if (flow_step(f))
+        return 1;
+    if (d->split >= d->s.to)
+        return 0;
+    if (d->col == 0) {
+        d->col = 1;
+        d->lines = f->line;
+        d->gaps = f->gaps;
+        f->line = f->gaps = 0;
+        flow_begin(f, d->split, d->s.to);
+        return 1;
     }
-    f->units = SH_ALL;
-    lines = measure(f, s, split);
-    n = f->unit;
-    all = lines + f->objects * OBJ_LINES;
-    rows = t->lines ? t->lines * (SH_BIG_ROWS + 1) - 1 : 0;
-    if (t->lines && rows + 2 + all > f->h) {
-        break_big(t, w, 1);     /* one line may still do */
+    both = GUS_MAX(d->lines + d->gaps, f->line + f->gaps);
+    f->line = GUS_MAX(d->lines, f->line);
+    f->gaps = both - f->line;
+    return 0;
+}
+
+static void head(ShDraw *d)
+{
+    ShCanvas *c = d->c;
+    const ShSlide *s = &d->s;
+    const int side = d->w >= 60 ? 4 : d->w >= 30 ? 2 : 1;
+    Flow *f = &d->f;
+    int x = d->x, y = d->y, w = d->w, h = d->h;
+
+    if (d->theme->frame && w > 20 && h > 8) {
+        box(c, x, y, w, h, SHL_MARK);
+        x++;
+        y++;
+        w -= 2;
+        h -= 2;
+    }
+    d->x = f->x = x + side;
+    d->w = f->w = w - 2 * side;
+    f->y = y + (h >= 12);
+    f->h = h - (h >= 12);
+    f->layout = s->layout;
+    if (h >= 12 && s->layout != SL_TITLE) {
+        f->h -= 2;
+        draw_foot(c, f->x, y + h - 1, f->w, f->k, s->no);
+    }
+    d->tlen = sh_title(f->k, s, d->title, sizeof d->title);
+    d->big = 0;
+    if ((d->theme->big || s->layout == SL_TITLE) && w >= 40 &&
+        d->tlen < SH_TITLE_MAX - 1)
+        break_big(d, d->w, (u16)(s->layout == SL_TITLE ? BIG_LINES : 2));
+    d->split = s->to;
+    if (s->layout == SL_TWO) {
+        f->w = (w - 2 * side - 3) / 2;
+        d->split = sh_split(f->k, s);
+    }
+}
+
+/* The title of a title slide, with the text below it in the middle. */
+static void place_middle(ShDraw *d)
+{
+    Flow *f = &d->f;
+    const int text = f->line;
+    int rows, top;
+
+    if (d->big && d->big * (SH_BIG_ROWS + 1) + 1 + text > f->h)
+        d->big = 0;
+    rows = d->big ? big_rows(d)
+                  : draw_plain(NULL, f->k, &d->s, 0, 0, f->w, 99, 0);
+    top = GUS_MAX((f->h - rows - 2 - text) / 2, 0);
+    if (d->big)
+        draw_big(d, f->x, f->y + top, f->w, 1);
+    else
+        (void)draw_plain(d->c, f->k, &d->s, f->x, f->y + top, f->w,
+                         f->h - top, 0);
+    top += rows + 2;
+    f->gap = 0;
+    f->y += top;
+    f->h -= top;
+    d->cut = (u8)(text > f->h);
+}
+
+/* The title, and the room below it for lines and objects. */
+static void place_body(ShDraw *d)
+{
+    Flow *f = &d->f;
+    int lines = f->line, room;
+    const int all = lines + f->objects * OBJ_LINES;
+    int rows = d->big ? big_rows(d) : 0;
+
+    if (d->big && rows + 2 + all > f->h) {
+        break_big(d, d->w, 1);  /* one line may still do */
         rows = SH_BIG_ROWS;
         if (rows + 2 + all > f->h)
-            t->lines = 0;
+            d->big = 0;
     }
-    if (t->lines)
-        draw_big(f->c, t, x, f->y, w, 0);
-    else if (s->titled)
-        rows = draw_plain(f->c, f->k, s, x, f->y, w, f->h, -1);
-    if (s->titled) {
-        if (th->rule)
-            hline(f->c, x, f->y + rows, w, SG_HLINE, SHL_MARK);
+    if (d->big)
+        draw_big(d, d->x, f->y, d->w, 0);
+    else if (d->s.titled)
+        rows = draw_plain(d->c, f->k, &d->s, d->x, f->y, d->w, f->h, -1);
+    if (d->s.titled) {
+        if (d->theme->rule)
+            hline(d->c, d->x, f->y + rows, d->w, SG_HLINE, SHL_MARK);
         rows += rows + 2 + all <= f->h ? 2 : 1;
     }
     f->y += rows;
@@ -712,71 +822,90 @@ static u16 draw_body(Flow *f, const ShSlide *s, Title *t, const ShTheme *th,
         f->obj = (u8)GUS_MAX((room - lines) / f->objects, 3);
     lines += f->objects * f->obj;
     f->gap = (u8)(lines + f->gaps <= room);
-    *cut = lines > room;
-    if (s->layout == SL_QUOTE && lines + f->gap * f->gaps < room)
+    d->cut = (u8)(lines > room);
+    if (d->s.layout == SL_QUOTE && lines + f->gap * f->gaps < room)
         f->y += (room - lines - f->gap * f->gaps) / 2;
-    f->units = units;
-    if (*cut && units != SH_ALL) {
-        lines = measure(f, s, split);
-        f->skip = GUS_MAX(lines - room, 0);
+}
+
+void sh_draw_begin(ShDraw *d, ShCanvas *c, int x, int y, int w, int h,
+                   ShDeck *k, const ShSlide *s, const char *deck, u16 units)
+{
+    memset(d, 0, sizeof *d);
+    d->c = c;
+    d->s = *s;
+    d->theme = sh_theme(k->tx);
+    d->x = x;
+    d->y = y;
+    d->w = w;
+    d->h = h;
+    d->units = units;
+    d->f.k = k;
+    d->f.deck = deck;
+}
+
+int sh_draw_step(ShDraw *d)
+{
+    Flow *f = &d->f;
+
+    switch (d->phase) {
+    case D_HEAD:
+        head(d);
+        f->units = SH_ALL;
+        first_column(d, NULL);
+        d->phase = D_COUNT;
+        break;
+    case D_COUNT:
+        if (!count_step(d))
+            d->phase = D_PLACE;
+        break;
+    case D_PLACE:
+        d->phase = D_TEXT;
+        if (d->s.layout == SL_TITLE) {
+            place_middle(d);
+            first_column(d, d->c);
+            break;
+        }
+        d->has = f->unit;
+        place_body(d);
+        f->units = d->units;
+        if (d->cut && d->units != SH_ALL)
+            d->phase = D_SKIP;
+        first_column(d, d->phase == D_SKIP ? NULL : d->c);
+        break;
+    case D_SKIP:
+        if (count_step(d))
+            break;
+        /* The last units shown are visible. */
+        f->skip = GUS_MAX(f->line - f->h, 0);
+        first_column(d, d->c);
+        d->phase = D_TEXT;
+        break;
+    case D_TEXT:
+        if (flow_step(f))
+            break;
+        if (d->split < d->s.to && d->col == 0) {
+            d->col = 1;
+            f->x = d->x + d->w - f->w;
+            f->line = 0;
+            flow_begin(f, d->split, d->s.to);
+            break;
+        }
+        d->phase = D_DONE;
+        break;
     }
-    f->line = 0;
-    f->unit = 0;
-    flow(f, s->body, split);
-    if (split < s->to) {
-        f->x = x + w - f->w;
-        f->line = 0;
-        flow(f, split, s->to);
-    }
-    return n;
+    return d->phase != D_DONE;
 }
 
 u16 sh_draw(ShCanvas *c, int x, int y, int w, int h, ShDeck *k,
             const ShSlide *s, const char *deck, u16 units, int *cut)
 {
-    static Title t;
-    const ShTheme *th = sh_theme(k->tx);
-    const int side = w >= 60 ? 4 : w >= 30 ? 2 : 1;
-    Flow f;
-    int over = 0;
+    static ShDraw d;
 
+    sh_draw_begin(&d, c, x, y, w, h, k, s, deck, units);
+    while (sh_draw_step(&d))
+        ;
+    /* A title slide is shown whole, whatever does not fit. */
     if (cut != NULL)
-        *cut = 0;
-    if (th->frame && w > 20 && h > 8) {
-        box(c, x, y, w, h, SHL_MARK);
-        x++;
-        y++;
-        w -= 2;
-        h -= 2;
-    }
-    memset(&f, 0, sizeof f);
-    f.c = c;
-    f.k = k;
-    f.deck = deck;
-    f.x = x + side;
-    f.w = w - 2 * side;
-    f.y = y + (h >= 12);
-    f.h = h - (h >= 12);
-    f.layout = s->layout;
-    f.units = units;
-    if (h >= 12 && s->layout != SL_TITLE) {
-        f.h -= 2;
-        draw_foot(c, f.x, y + h - 1, f.w, k, s->no);
-    }
-    t.n = sh_title(k, s, t.s, sizeof t.s);
-    t.lines = 0;
-    if ((th->big || s->layout == SL_TITLE) && w >= 40 && t.n < TITLE_MAX - 1)
-        break_big(&t, f.w, (u16)(s->layout == SL_TITLE ? BIG_LINES : 2));
-    if (s->layout == SL_TITLE) {
-        f.units = SH_ALL;
-        (void)measure(&f, s, s->to);
-        if (t.lines && t.lines * (SH_BIG_ROWS + 1) + 1 + f.line > f.h)
-            t.lines = 0;
-        draw_title_slide(&f, s, &t);
-        return 0;
-    }
-    units = draw_body(&f, s, &t, th, &over);
-    if (cut != NULL)
-        *cut = over;
-    return units;
+        *cut = d.cut && s->layout != SL_TITLE;
+    return d.has;
 }

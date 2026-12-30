@@ -6,7 +6,9 @@
  *     caop.c      operations on a workbook, the document type
  *     caedit.c    making operations: entries, ranges, rows, sheets, names
  *     cacalc.c    compiling, dependencies and recalculation in idle slices
- *     cafile.c    the .gc format (docs/formats/gc.md)
+ *     cafile.c    reading the .gc format (docs/formats/gc.md)
+ *     casave.c    writing it, at once or in slices
+ *     cakeep.c    values as they were when a save began
  *     cacsv.c     CSV and TSV
  *     cadoc.c     open documents: opening, saving, locks, close prompts
  *     cawin.c     the window: grid, cursor, scrolling, idle work
@@ -51,6 +53,8 @@ typedef struct CaLook {
     const char *style;          /* the rest */
     u8 bits;                    /* CL_* */
     u8 general;                 /* the format is General */
+    u8 used;                    /* a cell or column has it, or had it since
+                                 * the file was opened: it is saved */
 } CaLook;
 
 #define CL_BOLD 0x04
@@ -86,6 +90,29 @@ typedef struct CaProp {
 } CaProp;
 
 #define CA_PENDING 16
+#define CA_MOVED 16
+
+/* The value of a formula at some time (cakeep.c). */
+typedef struct CaKept {
+    FmCell at;
+    FmNum n;                    /* as in CaEnt; hi: the block with a text */
+    u8 kind;                    /* FMV_* and CE_STATE */
+    u8 err;                     /* or the length of the text */
+    u16 next;                   /* with the same SLOT */
+} CaKept;
+
+/* The values of formulas that have changed since a save began, as they were
+ * then. */
+#define CA_KEEP_SLOTS 64
+typedef struct CaKeep {
+    MemH h;                     /* CaKept[cap] */
+    u16 n, cap;
+    u8 lost;                    /* not all are known: the file must say so */
+    u8 moved;                   /* cells are in other places now */
+    u16 head[CA_KEEP_SLOTS];
+} CaKeep;
+
+enum { CA_LAYOUT = 1, CA_PROPERTY };
 
 typedef struct CaBook {
     FmHost host;                /* ctx is the book */
@@ -117,16 +144,31 @@ typedef struct CaBook {
     u8 clock;                   /* volatile formulas want the time */
     u8 sources;                 /* there may be cells with CE_SOURCE */
     FmCell at;                  /* how far compiling or collecting is */
-    /* Called when cells look different; r->sheet, all of r. layout: rows,
-     * columns or widths have changed, or the set of sheets. */
+    /* Called when cells look different; r->sheet, all of r. layout is 0 or
+     * CA_LAYOUT: rows, columns or widths have changed, or the set of sheets.
+     * CA_PROPERTY: no cell, but a property of the sheet, like a chart. */
     void (*touched)(void *ctx, const FmRange *r, int layout);
     void *touched_ctx;
+    /* operations (caop.c) */
+    u8 listens;                 /* ca_op_heard is called for all that count */
+    u8 quiet;                   /* applied and not heard of: 0, 1, 2 or more */
+    u16 away;                   /* 0: they have undone each other */
+    u8 nmoved;                  /* formulas that a shift has changed; above */
+    FmRange moved[CA_MOVED];    /* CA_MOVED: they are everywhere */
+    CaKeep *keep;               /* a save is under way; or NULL */
+    struct CaOut *out;          /* its buffers (casave.c) */
 } CaBook;
 
 /* Buffers that functions work in, one for each use. They are there while
  * there is a workbook: static data would lie in the 640 KB of a PC all the
  * time. */
+#define CA_ASIDES 96            /* more than an operation or two of formulas */
 typedef struct CaRoom {
+    CaBook *aside_of;           /* cakeep.c */
+    u16 nasides;
+    u8 aside_lost;
+    CaKept aside[CA_ASIDES];
+    char aside_text[FM_TEXT_MAX + 1];
     u8 calc_code[FM_CODE_MAX];
     char calc_src[FM_SRC_MAX + 1];
     char clip_cell[FM_TEXT_MAX + 1];
@@ -234,6 +276,12 @@ enum {
     CO_PROP                     /* a property */
 };
 extern const DocType ca_doctype;
+/* Applying an operation changes the cells and nothing else if b->listens: the
+ * document service does it, too, to write a workbook as it was a moment ago,
+ * and puts everything back. What follows from an operation that counts, such
+ * as calculating and painting, is done here, which the listener of the
+ * document calls. Books that nobody listens to do it at once. */
+void ca_op_heard(CaBook *b, const u8 *op, u16 n);
 
 /* ================= making changes (caedit.c) =================
  * A change is one undo step, whatever it takes:
@@ -322,7 +370,20 @@ void ca_calc_clock(CaBook *b);
 
 /* ================= files ================= */
 int ca_gc_load(void **model, IoRd *r);          /* cafile.c */
-int ca_gc_save(void *model, IoWr *w, int crlf);
+int ca_gc_save(void *model, IoWr *w, int crlf); /* casave.c */
+extern const DocSteps ca_gc_steps;
+
+/* cakeep.c: values as of now, for a save that is written in slices. Started
+ * at the save point, or by the first slice; ended by the last one. */
+int ca_keep_start(CaBook *b);
+void ca_keep_end(CaBook *b);
+/* The buffers of a save (casave.c). */
+void ca_save_end(CaBook *b);
+/* A formula's value changes from *was. */
+void ca_keep_put(CaBook *b, const FmCell *at, const FmVal *was);
+/* 1: the cell had another value then, now in *v; text has FM_TEXT_MAX bytes
+ * for it. */
+int ca_keep_get(CaBook *b, const FmCell *at, FmVal *v, char *text);
 
 /* cacsv.c. sep: the separator, or 0: found out by looking at the file. */
 int ca_csv_load(CaBook *b, u8 sheet, IoRd *r, int sep);

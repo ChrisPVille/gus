@@ -394,6 +394,18 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
     case CMD_SPELL_CHECK:
         wr_spell_dialog(w);
         return GE_OK;
+    case CMD_DOC_COUNT:
+        return wr_count(w);
+    case CMD_INSERT_FOOTNOTE:
+        return wr_footnote(w, arg->str);
+    case CMD_INSERT_FIELD:
+        return wr_field(w, arg->str);
+    case CMD_FILE_TEMPLATE:
+        return wr_template(w, arg->str);
+#ifndef GUS_DOS
+    case CMD_TEXT_FILTER:
+        return wr_filter(w, arg->str);
+#endif
     case CMD_SUG_MODE:
         return wr_suggest(w);
     case CMD_VIEW_ACCEPTED:
@@ -439,8 +451,21 @@ u8 wr_win_state(TuiWin *win, u16 cmd)
     case CMD_EDIT_FINDPREV:
     case CMD_EDIT_GOTO:
     case CMD_SPELL_CHECK:
+    case CMD_DOC_COUNT:
+    case CMD_FILE_TEMPLATE:
     case CMD_NOTE_NEXT:
     case CMD_NOTE_PREV:
+        break;
+    case CMD_INSERT_FOOTNOTE:
+    case CMD_INSERT_FIELD:
+        on = edit;
+        break;
+    case CMD_TEXT_FILTER:
+#ifdef GUS_DOS
+        on = 0;
+#else
+        on = edit;
+#endif
         break;
     case CMD_SUG_MODE:
         on = edit;

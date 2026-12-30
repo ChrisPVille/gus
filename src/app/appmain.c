@@ -131,11 +131,7 @@ static int show_help(void)
 
 static int show_version(void)
 {
-    char line[40];
-
-    gus_fmt(line, sizeof line, "GUS %d.%d\n", GUS_VERSION_MAJOR,
-            GUS_VERSION_MINOR);
-    say(OS_STDOUT, line);
+    say(OS_STDOUT, "GUS " GUS_VERSION_STR "\n");
     return 0;
 }
 

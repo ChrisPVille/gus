@@ -199,8 +199,6 @@ RecNo rec_next(const RecSet *s, RecNo no)
 
 /* ================= chunks ================= */
 
-#define WORTH (2 * REC_CHUNK)   /* waste that is worth moving records for */
-
 /* Bytes a record of n bytes takes, with one behind it. */
 static u16 room_for(u16 n)
 {
@@ -224,9 +222,8 @@ int rec_chunk_new(RecSet *s, u16 n)
     c = (RecChunk *)mem_lock(h);
     c->next = s->chunk;
     c->cap = size;
-    c->first = c->used = sizeof(RecChunk);
+    c->used = sizeof(RecChunk);
     c->dead = 0;
-    c->lo = c->hi = REC_NONE;
     mem_unlock(h);
     s->chunk = h;
     return GE_OK;
@@ -240,23 +237,48 @@ static u16 size_at(const u8 *p)
 
 void rec_hole(const RecSlot *t)
 {
-    RecChunk *c = (RecChunk *)mem_lock(t->h);
-    u8 *p = (u8 *)c + t->off - REC_HEAD;
+    RecChunk *c;
+    u8 *p;
 
-    if (REC_IS_READ(c)) {
-        c->dead = (u16)(c->dead + t->len + rec_digits(t->id) + 2);
-    } else {
-        *(u16 *)(void *)p = REC_NONE;
-        c->dead = (u16)(c->dead + size_at(p));
-    }
+    if (REC_IN_FILE(t))
+        return;
+    c = (RecChunk *)mem_lock(t->h);
+    p = (u8 *)c + t->off - REC_HEAD;
+    *(u16 *)(void *)p = REC_NONE;
+    c->dead = (u16)(c->dead + size_at(p));
     mem_unlock(t->h);
 }
 
-/* Moves the records of a written chunk together. */
+void rec_chunks_trim(RecSet *s)
+{
+    MemH h, next, prev = 0;
+    RecChunk *c;
+    int empty;
+
+    for (h = s->chunk; h != 0; h = next) {
+        c = (RecChunk *)mem_lock(h);
+        next = c->next;
+        empty = c->dead == c->used - sizeof(RecChunk);
+        mem_unlock(h);
+        if (!empty) {
+            prev = h;
+            continue;
+        }
+        mem_free(h);
+        if (prev == 0) {
+            s->chunk = next;
+            continue;
+        }
+        ((RecChunk *)mem_lock(prev))->next = next;
+        mem_unlock(prev);
+    }
+}
+
+/* Moves the records of a chunk together. */
 static void squeeze(RecSet *s, MemH h)
 {
     RecChunk *c = (RecChunk *)mem_lock(h);
-    u16 from = c->first, to = from, n, no;
+    u16 from = sizeof(RecChunk), to = from, n, no;
     u8 *base = (u8 *)c;
     RecSlot t;
 
@@ -278,62 +300,8 @@ static void squeeze(RecSet *s, MemH h)
     mem_unlock(h);
 }
 
-/* The same for a read chunk: whole lines, and it gets smaller. */
-static void squeeze_read(RecSet *s, MemH h)
-{
-    RecChunk *c = (RecChunk *)mem_lock(h);
-    u16 to = c->first, from, end;
-    u8 *base = (u8 *)c;
-    RecSlot t;
-    RecNo no;
-
-    for (no = c->lo; no < c->hi; no++) {
-        rec_slot(s, no, &t);
-        if (t.id == 0 || t.h != h)
-            continue;
-        for (from = t.off; base[from - 1] != '@'; from--)
-            ;
-        from--;
-        for (end = (u16)(t.off + t.len); base[end] != '\n'; end++)
-            ;
-        end++;
-        if (from != to) {
-            memmove(base + to, base + from, (u16)(end - from));
-            t.off = (u16)(t.off - (from - to));
-            rec_slot_put(s, no, &t);
-        }
-        to = (u16)(to + (end - from));
-    }
-    c->used = to;
-    c->cap = (u16)(to + 1);
-    c->dead = 0;
-    mem_unlock(h);
-    (void)mem_resize(h, (u16)(to + 1));
-}
-
-/* Takes the waste out of the read chunk that has the most, if it is at least
- * `least` bytes. Returns 0 if there is none. */
-static int squeeze_most(RecSet *s, u16 least)
-{
-    RecChunk *c;
-    MemH h, next, best = 0;
-
-    for (h = s->chunk; h != 0; h = next) {
-        c = (RecChunk *)mem_lock(h);
-        next = c->next;
-        if (REC_IS_READ(c) && c->dead >= least) {
-            least = c->dead;
-            best = h;
-        }
-        mem_unlock(h);
-    }
-    if (best != 0)
-        squeeze_read(s, best);
-    return best != 0;
-}
-
-/* Makes the first chunk a written one with room for `need` bytes: the one with
- * the most room if it is worth it, or a new one. n is the length of the
+/* Makes the first chunk one with room for `need` bytes: the one with the most
+ * room if it is worth it, or a new one. n is the length of the
  * record. */
 static int make_room(RecSet *s, u16 need, u16 n)
 {
@@ -343,7 +311,7 @@ static int make_room(RecSet *s, u16 need, u16 n)
 
     for (h = s->chunk; h != 0; ) {
         c = (RecChunk *)mem_lock(h);
-        k = (u16)(REC_IS_READ(c) ? 0 : c->cap - c->used + c->dead);
+        k = (u16)(c->cap - c->used + c->dead);
         if (k > most) {
             most = k;
             best = h;
@@ -354,9 +322,8 @@ static int make_room(RecSet *s, u16 need, u16 n)
         mem_unlock(prev);
     }
     if (best == 0) {
-        (void)squeeze_most(s, WORTH);
         while (rec_chunk_new(s, n) != GE_OK)
-            if (!rec_views_trim(s) && !squeeze_most(s, 64) &&
+            if (!rec_blocks_trim() && !rec_views_trim(s) &&
                 !rec_keys_trim(s))
                 return GE_NOMEM;
         return GE_OK;
@@ -385,7 +352,7 @@ static u8 *place(RecSet *s, RecNo no, u16 n, RecSlot *t)
 
     if (s->chunk != 0) {
         c = (RecChunk *)mem_lock(s->chunk);
-        if (REC_IS_READ(c) || (u16)(c->cap - c->used) < need) {
+        if ((u16)(c->cap - c->used) < need) {
             mem_unlock(s->chunk);
             c = NULL;
         }
@@ -407,18 +374,6 @@ static u8 *place(RecSet *s, RecNo no, u16 n, RecSlot *t)
 }
 
 /* ================= bytes of records ================= */
-
-const u8 *rec_lock(const RecSet *s, RecNo no, u16 *len, MemH *h)
-{
-    const MemH page = PAGE(s, no);
-    const RecSlot *t = (const RecSlot *)mem_lock(page) + PLACE(no);
-    const u16 off = t->off;
-
-    *h = t->h;
-    *len = t->len;
-    mem_unlock(page);
-    return (const u8 *)mem_lock(*h) + off;
-}
 
 const u8 *rec_col(const u8 *p, const u8 *end, int f, u16 *n)
 {
@@ -497,6 +452,8 @@ int rec_put_col(RecSet *s, RecNo no, int f, const u8 *p, u16 n)
 
     around(old, len, f, n, &a, &tabs, &b);
     mem_unlock(h);
+    if (s->err != GE_OK)
+        return s->err;                  /* it could not be read */
     want = (u32)a + tabs + n + (len - b);
     if (want > REC_SIZE_MAX)
         return GE_TOOBIG;
@@ -506,17 +463,28 @@ int rec_put_col(RecSet *s, RecNo no, int f, const u8 *p, u16 n)
         return GE_NOMEM;
     /* Making room may have moved the old place. It can be in the chunk that
      * is locked. */
+    h = 0;
     rec_slot(s, no, &was);
-    old = was.h == t.h ? q - t.off : (u8 *)mem_lock(was.h);
-    old += was.off;
+    if (!REC_IN_FILE(&was) && was.h == t.h)
+        old = q - t.off + was.off;
+    else
+        old = rec_lock(s, no, &len, &h);
+    if (s->err != GE_OK) {
+        if (h != 0)
+            mem_unlock(h);
+        mem_unlock(t.h);
+        t.len = (u16)want;
+        rec_hole(&t);
+        return s->err;
+    }
     memcpy(q, old, a);
     q += a;
     for (i = tabs; i > 0; i--)
         *q++ = '\t';
     memcpy(q, p, n);
     memcpy(q + n, old + b, (u16)(len - b));
-    if (was.h != t.h)
-        mem_unlock(was.h);
+    if (h != 0)
+        mem_unlock(h);
     mem_unlock(t.h);
     rec_hole(&was);
     rec_slot_put(s, no, &t);

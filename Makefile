@@ -11,6 +11,7 @@
 #   make smoke       runs the real program on a terminal and uses it; also
 #                    smoke-cmmc and smoke-dos
 #   make gate-g1     the checks of gate G1 on all targets
+#   make gate-g2     the checks of gate G2: a week of work on all targets
 #   make sizes       text/data sizes per library for cmmc and dos
 #
 # Sources: every src/<dir>/*.c belongs to the library, except src/main (the
@@ -106,6 +107,7 @@ MOBJ := $(patsubst %.c,$(B)/cmmc/obj/%.o,$(SRC_UNIX) $(GENSRC)) \
 FP882_H := $(FP882)/fp882asm.h $(FP882)/fp882reg.h
 
 # The linker puts .text.hot.* first: the functions in mk/cmmc.hot lie together.
+# Those with a + follow in .text.sorted.*, by name.
 MHOT := $(B)/cmmc/hot.opt
 $(MHOT): mk/cmmc.hot
 	@mkdir -p $(dir $@)
@@ -113,6 +115,10 @@ $(MHOT): mk/cmmc.hot
 	    for x in "" .part.0 .isra.0 .constprop.0; do \
 	        echo "--rename-section .text.$$f$$x=.text.hot.$$f$$x"; \
 	    done; done > $@
+	@sed -n 's/^+\([a-z_][A-Za-z0-9_]*\)$$/\1/p' $< | while read f; do \
+	    for x in "" .part.0 .isra.0 .constprop.0; do \
+	        echo "--rename-section .text.$$f$$x=.text.sorted.$$f$$x"; \
+	    done; done >> $@
 
 $(FP882_H):
 	@echo "$@ is missing: set FP882 to the fp882 directory of" \
@@ -232,6 +238,12 @@ smoke-dos: $(B)/dos/gus.exe
 gate-g1: $(B)/host/gus $(B)/cmmc/gus $(B)/cmmc/bench/b_write $(B)/dos/gus.exe $(DICTS)
 	@EMU2=$(EMU2) tests/gate/g1.sh $(B)
 
+# Gate G2: a week of work on all targets, four users on one CMMC-68, power cuts
+# (tests/gate/g2.py; ARGS="--target cmmc --day 3" for a part of it).
+.PHONY: gate-g2
+gate-g2: $(B)/host/gus $(B)/cmmc/gus $(B)/dos/gus.exe $(DICTS)
+	@EMU2=$(EMU2) NBDEST=$(NBDEST) tests/gate/g2.sh $(B) $(ARGS)
+
 # ----------------------------------------------------------------- print
 # Checks PostScript and PDF output with gs, qpdf and poppler (host only).
 .PHONY: test-print
@@ -252,6 +264,9 @@ $(B)/dos/bench/%.exe: tests/bench/%.c $(B)/dos/gus.lib
 	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 -fo=$(B)/dos/obj/bench/$*.obj $<
 	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) name $@ \
 		file $(B)/dos/obj/bench/$*.obj library $(B)/dos/gus.lib
+
+# --------------------------------------------------------------- release
+include mk/dist.mk
 
 # ----------------------------------------------------------------- sizes
 sizes: cmmc dos

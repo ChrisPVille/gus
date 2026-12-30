@@ -30,22 +30,33 @@ typedef struct TermType {
     const char *name;       /* prefix of $TERM */
     u8 tier, colors, line_draw, scroll_region, ins_del_char, hide_cursor;
     u8 mouse;
+    u8 seqs;                /* SQ_* */
 } TermType;
 
+/* What the entries of these terminals in the terminfo database have; a real
+ * VT220 and later neither repeats nor numbers columns. Setting left and right
+ * margins (VT420, xterm) is not used: few emulators called xterm do it.
+ * "ansi" has no scroll region: deleting a line at the top of a band and
+ * inserting one at its bottom scrolls there. */
+#define SEQ_VT SQ_REGION
+#define SEQ_VT2 (SQ_REGION | SQ_ERASE)
+#define SEQ_ANSI (SQ_ERASE | SQ_REPEAT)
+#define SEQ_XTERM (SQ_REGION | SQ_ERASE | SQ_REPEAT)
+
 static const TermType types[] = {
-    { "vt102", 0, 0, 1, 1, 1, 0, 0 },
-    { "vt100", 0, 0, 1, 1, 0, 0, 0 },   /* and names not listed */
-    { "vt2", 1, 0, 1, 1, 1, 1, 0 },
-    { "vt3", 1, 0, 1, 1, 1, 1, 0 },
-    { "vt4", 1, 0, 1, 1, 1, 1, 0 },
-    { "vt5", 1, 0, 1, 1, 1, 1, 0 },
-    { "ansi", 1, 8, 1, 1, 1, 0, 0 },
-    { "xterm", 2, 16, 1, 1, 1, 1, 1 },
-    { "screen", 2, 16, 1, 1, 1, 1, 1 },
-    { "tmux", 2, 16, 1, 1, 1, 1, 1 },
-    { "rxvt", 2, 16, 1, 1, 1, 1, 1 },
-    { "linux", 2, 16, 1, 1, 1, 1, 0 },
-    { "linear", 0, 0, 0, 0, 0, 0, 0 }
+    { "vt102", 0, 0, 1, 1, 1, 0, 0, SEQ_VT },
+    { "vt100", 0, 0, 1, 1, 0, 0, 0, SEQ_VT },   /* and names not listed */
+    { "vt2", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
+    { "vt3", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
+    { "vt4", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
+    { "vt5", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
+    { "ansi", 1, 8, 1, 1, 1, 0, 0, SEQ_ANSI },
+    { "xterm", 2, 16, 1, 1, 1, 1, 1, SEQ_XTERM },
+    { "screen", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
+    { "tmux", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
+    { "rxvt", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
+    { "linux", 2, 16, 1, 1, 1, 1, 0, SEQ_VT2 },
+    { "linear", 0, 0, 0, 0, 0, 0, 0, 0 }
 };
 #define TYPE_VT100 1
 
@@ -68,6 +79,7 @@ int scr_tty_caps(const char *name, ScrCaps *caps)
     caps->ins_del_char = t->ins_del_char;
     caps->hide_cursor = t->hide_cursor;
     caps->mouse = t->mouse;
+    caps->seqs = t->seqs;
     caps->pc_keys = (u8)(t->tier == 2);
     return i < GUS_COUNT(types);
 }
@@ -125,6 +137,7 @@ static ScrSink sink;            /* redirection, or NULL */
 static ScrSource source;
 static u8 redirected;
 static u8 linear;               /* absolute cursor moves only */
+static u8 region;               /* SQ_REGION */
 
 static u8 outb[512];
 static u16 outn;
@@ -134,6 +147,9 @@ static u8 vis;                  /* cursor shown: 0, 1, or 2 = unknown */
 static u8 cur_flags, cur_color; /* rendition; colour 7 = the default */
 static u16 cur_raw;             /* attribute byte it was set for */
 static u8 graphics;             /* shifted to the graphics set */
+/* Scroll region. It stays set after a scroll: the next one mostly is in the
+ * same rows, and setting it sends the cursor home. */
+static int rtop, rbot;
 
 static void tty_flush(void)
 {
@@ -178,11 +194,20 @@ static void done(const u8 *o)
 /* Writes a number of up to 3 digits at o; returns the place behind it. */
 static u8 *put_num(u8 *o, u16 v)
 {
-    if (v >= 100)
-        *o++ = (u8)('0' + v / 100);
-    if (v >= 10)
-        *o++ = (u8)('0' + v / 10 % 10);
-    *o++ = (u8)('0' + v % 10);
+    u8 n = (u8)v, d;            /* no screen has more than 255 columns */
+
+    /* Counting takes half as long as dividing twice does. */
+    if (n >= 100) {
+        for (d = '0'; n >= 100; d++)
+            n = (u8)(n - 100);
+        *o++ = d;
+    }
+    if (n >= 10 || v >= 100) {
+        for (d = '0'; n >= 10; d++)
+            n = (u8)(n - 10);
+        *o++ = d;
+    }
+    *o++ = (u8)('0' + n);
     return o;
 }
 
@@ -199,16 +224,20 @@ static void out_csi(int n, u8 final)
     done(o);
 }
 
-static int csi_len(int n)
-{
-    return n == 1 ? 3 : n < 10 ? 4 : n < 100 ? 5 : 6;
-}
+#define CSI_LEN(n) ((n) == 1 ? 3 : (n) < 10 ? 4 : (n) < 100 ? 5 : 6)
 
 /* ---- cursor moves ---- */
 
+/* 1 if a move from row a to row b cannot meet a margin: neither scrolls nor
+ * stops there. */
+static int no_margin(int a, int b)
+{
+    return a == b || (a < rtop && b < rtop) || (a > rbot && b > rbot) ||
+        (a >= rtop && a <= rbot && b >= rtop && b <= rbot);
+}
+
 /* Moves from the known position if that is shorter than `limit` bytes.
- * Returns 1 if it did. Vertical moves stay inside the scroll region that
- * may be set, and never pass its margins. */
+ * Returns 1 if it did. */
 static int move_relative(int x, int y, int limit)
 {
     int dx = x - cx, dy = y - cy;
@@ -216,18 +245,18 @@ static int move_relative(int x, int y, int limit)
     int cr = 0, nv;
 
     if (dy > 0)
-        v = GUS_MIN(dy, csi_len(dy));
+        v = GUS_MIN(dy, CSI_LEN(dy));
     else if (dy < 0)
-        v = GUS_MIN(-2 * dy, csi_len(-dy));
-    if (v >= limit)
+        v = region ? GUS_MIN(-2 * dy, CSI_LEN(-dy)) : CSI_LEN(-dy);
+    if (v >= limit || !no_margin(cy, y))
         return 0;
     if (dx < 0) {
-        h = GUS_MIN(-dx, csi_len(-dx));
-        cr = x == 0 || 1 + csi_len(x) < h;
+        h = GUS_MIN(-dx, CSI_LEN(-dx));
+        cr = x == 0 || 1 + CSI_LEN(x) < h;
         if (cr)
-            h = x == 0 ? 1 : 1 + csi_len(x);
+            h = x == 0 ? 1 : 1 + CSI_LEN(x);
     } else if (dx > 0) {
-        h = csi_len(dx);
+        h = CSI_LEN(dx);
     }
     if (h + v >= limit)
         return 0;
@@ -238,7 +267,7 @@ static int move_relative(int x, int y, int limit)
     }
     if (dx > 0)
         out_csi(dx, 'C');
-    else if (dx < 0 && -dx <= csi_len(-dx))
+    else if (dx < 0 && -dx <= CSI_LEN(-dx))
         for (; dx < 0; dx++)
             out('\b');
     else if (dx < 0)
@@ -249,7 +278,7 @@ static int move_relative(int x, int y, int limit)
             out('\n');
     else if (dy > 0)
         out_csi(nv, 'B');
-    else if (dy < 0 && v == 2 * nv)
+    else if (dy < 0 && region && v == 2 * nv)
         for (; nv > 0; nv--) {
             out(ESC);
             out('M');
@@ -267,8 +296,8 @@ static void move_to(int x, int y)
     if (cx == x && cy == y)
         return;
     /* CSI y ; x H, where 1 may be left out */
-    cost = x ? csi_len(x + 1) + 1 + (y ? csi_len(y + 1) - 3 : 0)
-             : csi_len(y + 1);
+    cost = x ? CSI_LEN(x + 1) + 1 + (y ? CSI_LEN(y + 1) - 3 : 0)
+             : CSI_LEN(y + 1);
     if (cx < 0 || linear || !move_relative(x, y, cost)) {
         o = room(12);
         *o++ = ESC;
@@ -452,7 +481,7 @@ static APART int put_plain(const ScrCell *c, int n)
 {
     const u8 *p = &c->ch;
     u8 *o = outb + outn;
-    const u8 *q = tc.colors ? &c->color : &c->mono;
+    const u8 at = (u8)(tc.colors ? 2 : 1);
     const u8 raw = (u8)cur_raw, top = (u8)((graphics ? '_' : 127) - ' ');
     u8 ch;
     u16 left;
@@ -460,35 +489,32 @@ static APART int put_plain(const ScrCell *c, int n)
     if (cur_raw > 0xFF)
         return 0;
     n = GUS_MIN(n, (int)(sizeof outb - outn));
+    if (n <= 0)
+        return 0;
     left = (u16)n;
-    if (left != 0) do {
-        ch = (u8)(*p - ' ');
-        if (*q != raw)
+    do {
+        if (p[at] != raw)
             break;
-        if (ch < top) {
-            *o++ = (u8)(ch + ' ');
-        } else {
+        ch = *p;
+        if ((u8)(ch - ' ') >= top) {
             /* Frames: codes below ' '. */
-            if (!graphics || *p >= ' ' || sg_dec[*p] == 0)
+            if (!graphics || ch >= ' ' || sg_dec[ch] == 0)
                 break;
-            *o++ = (u8)sg_dec[*p];
+            ch = (u8)sg_dec[ch];
         }
+        *o++ = ch;
         p += sizeof(ScrCell);
-        q += sizeof(ScrCell);
     } while (--left != 0);
     n -= (int)left;
     outn = (u16)(outn + n);
     return n;
 }
 
-/* Sends n cells at the cursor. */
-static void put_cells(const ScrCell *c, int n)
+/* Sends n cells at the cursor, one by one. */
+static void put_each(const ScrCell *c, int n)
 {
     int k;
 
-    cx += n;
-    if (cx >= scr_cols())
-        cx = scr_cols() - 1;
     while (n > 0) {
         put_cell(c++);
         if (--n > 0) {
@@ -499,14 +525,72 @@ static void put_cells(const ScrCell *c, int n)
     }
 }
 
+/* Characters from which on repeating one is worth it: the sequence takes four
+ * or five bytes. Every run that long has three of them from a place on that
+ * REPEAT_STEP divides, so most of the text is not looked at. */
+#define REPEAT_MIN 8
+#define REPEAT_STEP 6
+
+/* 1 if two cells are the same. */
+static int equal(const ScrCell *a, const ScrCell *b)
+{
+    return a->ch == b->ch && a->mono == b->mono && a->color == b->color;
+}
+
+/* The same as put_each() on a terminal that can repeat a character. */
+static void put_repeating(const ScrCell *c, int n)
+{
+    const ScrCell *p = c;       /* cells before p are in no run */
+    const ScrCell *a;
+    int left = n;               /* cells from p on */
+    int k;
+
+    while (left >= REPEAT_MIN) {
+        if (p->ch != p[2].ch || p->ch != p[1].ch) {
+            p += REPEAT_STEP;
+            left -= REPEAT_STEP;
+            continue;
+        }
+        k = 0;                  /* cells of the run, those before p first */
+        for (a = p; a > c && equal(a - 1, p); a--)
+            k++;
+        do {
+            p++;
+            k++;
+            left--;
+        } while (left > 0 && equal(p, a));
+        if (k < REPEAT_MIN)
+            continue;
+        put_each(c, n - left - k);
+        put_cell(a);
+        out_csi(k - 1, 'b');
+        c = p;
+        n = left;
+    }
+    put_each(c, n);
+}
+
+/* Sends n cells at the cursor. */
+static void put_cells(const ScrCell *c, int n)
+{
+    cx += n;
+    if (cx >= scr_cols())
+        cx = scr_cols() - 1;
+    if (tc.seqs & SQ_REPEAT)
+        put_repeating(c, n);
+    else
+        put_each(c, n);
+}
+
 static void tty_put(int x, int y, const ScrCell *c, int n)
 {
+    const int tail = x + n == scr_cols();
     int k = 0;
 
-    if (x + n == scr_cols())
+    if (tail || (tc.seqs & SQ_ERASE))
         while (k < n && SCR_BLANK(c + n - 1 - k))
             k++;
-    if (k < 4)
+    if (k <= (tail ? 3 : CSI_LEN(k)))
         k = 0;
     n -= k;
     if (n > 0) {
@@ -516,25 +600,67 @@ static void tty_put(int x, int y, const ScrCell *c, int n)
     if (k > 0) {
         move_to(x + n, y);
         set_erase();
-        outs("\033[K");
+        out_csi(tail ? 1 : k, (u8)(tail ? 'K' : 'X'));
     }
 }
 
-static void tty_insdel(int x, int y, const ScrCell *ins)
+static void tty_insdel(int x, int y, const ScrCell *ins, int n)
 {
     move_to(x, y);
     if (ins == NULL) {
         set_erase();
-        out_csi(1, 'P');
+        if (tc.tier != 0) {
+            out_csi(n, 'P');
+            return;
+        }
+        for (; n > 0; n--)      /* a VT102 deletes one at a time */
+            out_csi(1, 'P');
     } else if (tc.tier == 0) {
-        /* A VT102 has insert mode but no insert character. */
+        /* It has insert mode but no insert character. */
         outs("\033[4h");
-        put_cells(ins, 1);
+        put_cells(ins, n);
         outs("\033[4l");
     } else {
-        out_csi(1, '@');
-        put_cells(ins, 1);
+        set_erase();
+        out_csi(n, '@');
+        put_cells(ins, n);
     }
+}
+
+/* Limits scrolling to these rows; the cursor goes home. */
+static void set_region(int top, int bot)
+{
+    u8 *o;
+
+    if (top == rtop && bot == rbot)
+        return;
+    o = room(12);
+    *o++ = ESC;
+    *o++ = '[';
+    if (top > 0)
+        o = put_num(o, (u16)(top + 1));
+    if (bot < scr_rows() - 1) {
+        *o++ = ';';
+        o = put_num(o, (u16)(bot + 1));
+    }
+    *o++ = 'r';
+    done(o);
+    rtop = top;
+    rbot = bot;
+    cx = cy = 0;
+}
+
+/* Deletes (final 'M') or inserts ('L') lines at row y; those below move, down
+ * to the end of the scroll region. */
+static void lines(int y, int count, u8 final)
+{
+    move_to(0, y);
+    if (tc.tier != 0) {
+        out_csi(count, final);
+        return;
+    }
+    for (; count > 0; count--)          /* a VT102 one at a time */
+        out_csi(1, final);
 }
 
 /* CONTRACT NOTE: `fill` is ignored here and in tty_clear(): terminals
@@ -542,43 +668,31 @@ static void tty_insdel(int x, int y, const ScrCell *ins)
  * relied on. The engine asks for that and paints any other fill. */
 static void tty_scroll(int top, int bot, int n, ScrAttr fill)
 {
+    const int last = scr_rows() - 1;
     int count = n > 0 ? n : -n;
-    int last = scr_rows() - 1;
-    int region = top > 0 || bot < last;
-    u8 *o;
 
     (void)fill;
     set_erase();
-    if (tc.ins_del_char && bot == last) {
-        move_to(0, top);
-        out_csi(count, (u8)(n > 0 ? 'M' : 'L'));
+    if (tc.ins_del_char && bot == last && rbot == last && top >= rtop) {
+        lines(top, count, (u8)(n > 0 ? 'M' : 'L'));
         return;
     }
-    if (region) {
-        o = room(12);
-        *o++ = ESC;
-        *o++ = '[';
-        if (top > 0)
-            o = put_num(o, (u16)(top + 1));
-        *o++ = ';';
-        o = put_num(o, (u16)(bot + 1));
-        *o++ = 'r';
-        done(o);
-        cx = cy = 0;            /* setting the margins homes the cursor */
+    if (!region) {
+        lines(n > 0 ? top : bot - count + 1, count, 'M');
+        lines(n > 0 ? bot - count + 1 : top, count, 'L');
+        return;
     }
-    if (n > 0) {
-        move_to(GUS_MAX(cx, 0), bot);
-        for (; count > 0; count--)
+    set_region(top, bot);
+    if (count > 4 && tc.ins_del_char && tc.tier != 0) {
+        lines(top, count, (u8)(n > 0 ? 'M' : 'L'));
+        return;
+    }
+    move_to(GUS_MAX(cx, 0), n > 0 ? bot : top);
+    for (; count > 0; count--)
+        if (n > 0)
             out('\n');
-    } else {
-        move_to(GUS_MAX(cx, 0), top);
-        for (; count > 0; count--)
+        else
             outs("\033M");
-    }
-    if (region) {
-        outs("\033[r");
-        cx = cy = 0;
-    }
 }
 
 /* Also sets every mode the driver relies on, so that a repaint repairs a
@@ -589,12 +703,11 @@ static void tty_clear(ScrAttr fill)
     if (tc.line_draw)
         outs("\033)0\017");
     outs("\033[m");
-    if (tc.scroll_region)
-        outs("\033[r");
-    else
-        outs("\033[H");
+    outs(region ? "\033[r" : "\033[H");
     outs("\033[?7l\033[J");
     cx = cy = 0;
+    rtop = 0;
+    rbot = scr_rows() - 1;
     cur_flags = 0;
     cur_color = 7;
     cur_raw = 0xFFFF;
@@ -748,6 +861,9 @@ static int tty_open(ScrCaps *caps)
     *caps = tc;
     memset(sgrs, 0, sizeof sgrs);
     linear = (u8)(!tc.line_draw && !tc.scroll_region);
+    region = (u8)(tc.seqs & SQ_REGION);
+    rtop = 0;
+    rbot = tc.rows - 1;
     scr_see = (u8)(tc.colors ? SCR_SEE_COLOR : SCR_SEE_MONO);
     scr_insdel = tc.ins_del_char ? tty_insdel : NULL;
     scr_keydec_init(&dec, tc.tier);
@@ -768,6 +884,8 @@ static void tty_close(void)
         outs("\033[?1006l\033[?1002l");
     if (tc.line_draw)
         out(SI);
+    if (region)
+        outs("\033[r");
     outs("\033[m\033[H\033[J\033[?7h");
     if (tc.hide_cursor)
         outs("\033[?25h");

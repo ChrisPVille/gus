@@ -1069,35 +1069,58 @@ u16 ca_st_mark(CaStore *s, const FmRange *r)
 
 int ca_st_used(CaStore *s, int what, FmRange *r)
 {
-    FmRange all;
-    FmCell at;
-    u8 flags;
-    u16 last = 0, c0 = FM_COLS, c1 = 0;
+    const CaDir *d;
+    const CaBlk *b;
+    const CaEnt *e;
+    u32 k, first = 0, last = 0;
+    u16 di, i, col, c0 = FM_COLS, c1 = 0;
+    MemH h;
 
-    memset(&all, 0, sizeof all);
-    all.r1 = FM_ROWS - 1;
-    all.c1 = FM_COLS - 1;
-    memset(&at, 0, sizeof at);
-    while (ca_st_next(s, &all, &at, what, &flags)) {
-        if (c1 < c0 && c0 == FM_COLS)
-            r->r0 = at.row;
-        last = at.row;
-        c0 = GUS_MIN(c0, at.col);
-        c1 = GUS_MAX(c1, at.col);
-        /* on in this row only behind the last column */
-        if (at.col == FM_COLS - 1) {
-            at.col = 0;
-            at.row++;
-        } else {
-            at.col++;
+    for (di = 0; di < s->n; di++) {
+        d = mem_lock(s->dir);
+        h = d[di].h;
+        mem_unlock(s->dir);
+        b = mem_lock(h);
+        for (e = b->e, i = b->n; i > 0; i--, e++) {
+            k = e->key;
+            if (!(what == CA_ANY || ((u8)k & CE_CODE) ||
+                  (what == CA_FILLED && ((u8)k & TYPE) != FMV_EMPTY)))
+                continue;
+            if (c0 == FM_COLS)
+                first = k;
+            last = k;
+            col = COL(k);
+            c0 = GUS_MIN(c0, col);
+            c1 = GUS_MAX(c1, col);
         }
+        mem_unlock(h);
     }
     if (c0 == FM_COLS)
         return 0;
-    r->r1 = last;
+    r->r0 = ROW(first);
+    r->r1 = ROW(last);
     r->c0 = (u8)c0;
     r->c1 = (u8)c1;
     return 1;
+}
+
+u16 ca_st_last_row(CaStore *s)
+{
+    const CaDir *d;
+    const CaBlk *b;
+    MemH h;
+    u16 row = 0;
+
+    if (s->n == 0)
+        return 0;
+    d = mem_lock(s->dir);
+    h = d[s->n - 1U].h;
+    mem_unlock(s->dir);
+    b = mem_lock(h);
+    if (b->n)
+        row = ROW(b->e[b->n - 1U].key);
+    mem_unlock(h);
+    return row;
 }
 
 /* ---- rows and columns ---- */

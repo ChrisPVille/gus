@@ -80,6 +80,7 @@ static int delete_note(Notes *n)
     /* What was changed goes into the trash with it. */
     if (n->id == id && !nt_leave(n))
         return GE_CANCEL;
+    nt_keep_end(n);
     rc = nt_path(&n->book, id, path, sizeof path);
     if (rc == GE_OK && doc_lock_query(path, &lock) == GE_OK && !lock.stale)
         rc = GE_LOCKED;
@@ -272,7 +273,8 @@ static int find_again(Notes *n, int back)
     if (n->doc == NULL || n->find_text[0] == 0)
         return GE_NOTFOUND;
     if (tx_find_init(&n->find, n->find_text,
-                     (u16)(TXF_NOCASE | (back ? TXF_BACK : 0))) != GE_OK)
+                     (u16)(TXF_NOCASE | TXF_NODEL |
+                           (back ? TXF_BACK : 0))) != GE_OK)
         return GE_TOOBIG;
     from = ed_pos(n->v);
     if (ed_get_selection(n->v, &a, &b))

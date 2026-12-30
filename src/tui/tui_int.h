@@ -196,6 +196,10 @@ void tui_win_close_all(void);
 /* Set when tui_update() has something to do. */
 extern u8 tui_stale;
 int tui_rect_cut(ScrRect *r, const ScrRect *a, const ScrRect *b);
+int tui_rect_inside(const ScrRect *a, const ScrRect *b);    /* a in b */
+/* 1 if the union of the two is a rectangle. */
+int tui_rect_joins(const ScrRect *a, const ScrRect *b);
+void tui_rect_unite(ScrRect *a, const ScrRect *b);
 /* Marks a screen area for repainting in every window and the background. */
 void tui_damage(const ScrRect *r);
 /* Marks an area only as far as w is visible in it; w NULL stands for the
@@ -206,8 +210,8 @@ void tui_damage_shade(const ScrRect *r);
 /* Forgets the marks of a window that goes away. */
 void tui_damage_drop(TuiWin *w);
 void tui_damage_all(void);
-/* The marks of w move up by n rows with its contents. */
-void tui_damage_scroll(TuiWin *w, const ScrRect *band, int n);
+/* The marks of w in an area move left by dx and up by dy with its contents. */
+void tui_damage_move(TuiWin *w, const ScrRect *area, int dx, int dy);
 /* The frame of w: all of it, or the bars in the right or bottom border. */
 #define TF_ALL 0
 #define TF_TITLE 1
@@ -224,6 +228,17 @@ void tui_bar_cell(int x, int y, int i, int n, int thumb, int vertical,
                   ScrAttr a);
 /* Client and frame sizes: borders at left, top, right, bottom. */
 void tui_win_borders(const TuiWin *w, int *l, int *t, int *r, int *b);
+
+/* ---- painting in slices (tui_slice.c) ---- */
+/* Areas that wait: while there is one, idle time belongs to them. Ask this
+ * before a call of the next two: on DOS they lie in an overlay. */
+extern u8 tui_nlaters;
+/* Areas inside r (client coordinates; NULL: all) of w need no painting
+ * later. */
+void tui_later_forget(const TuiWin *w, const ScrRect *r);
+/* What waits to be painted moves with the contents of an area (on the
+ * screen). */
+void tui_later_move(TuiWin *w, const ScrRect *area, int dx, int dy);
 
 /* ================= the loop ================= */
 

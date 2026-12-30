@@ -131,6 +131,10 @@ or in a workbook (not on DOS, where such a chart is a frame with its text):
 | `chart=N` | the chart `%chartN` of that sheet; other words change it |
 | `range`, `by`, `heads` | cells instead, as in gc.md; without `by` and `heads` they are found out |
 
+Chart... in the Slides menu asks for these words. It writes those it has fields
+for first and keeps all others behind them; with `chart=N` it writes `kind` and
+`legend` only if the user has changed them.
+
 The saved file is read when the slide is shown or printed, and again when its
 size or time has changed or the user asks for it (Refresh Links).
 
@@ -145,6 +149,14 @@ size or time has changed or the user asks for it (Refresh Links).
 | `reveal` | `all`: slides appear at once |
 | `page`, `header`, `footer` | paper, as in `.gw`; without `footer` the title and the page number are printed |
 | `lang`, `rev`, `history` | as in `.gw` |
+
+## On paper
+
+A slide is printed in the size of its style sheet, or smaller until its text
+fits. What does not fit in the smallest size is left out: whole lines at the end
+of the slide, and what is too long for a cell of a table or a line of code on a
+line printer. GUS then says from which slide on, and on how many; `gus show`
+says it on standard error, and its exit status stays 0.
 
 ## Conversion
 

@@ -22,6 +22,30 @@
 
 #define NPARAM 8
 
+/* VTerm.has. This table is on purpose not made from that of scr_tty.c, which
+ * the tests check with it. */
+#define VT_REGION 0x01  /* DECSTBM, IND and RI */
+#define VT_LINES 0x02   /* IL, DL, DCH; IRM; numbers only with VT_COUNT */
+#define VT_COUNT 0x04   /* more than one with a single IL, DL, DCH; ICH */
+#define VT_ERASE 0x08   /* ECH */
+#define VT_REPEAT 0x10  /* REP */
+#define VT_OFF 0x20     /* SGR 22, 24, 25, 27 */
+#define VT_COLOR 0x40   /* SGR 30..47 */
+#define VT_CURSOR 0x80  /* DECTCEM */
+
+static const struct {
+    const char *name;
+    u8 has;
+} kinds[] = {
+    { "vt100", VT_REGION },
+    { "vt102", VT_REGION | VT_LINES },
+    { "vt220", VT_REGION | VT_LINES | VT_COUNT | VT_ERASE | VT_OFF |
+               VT_CURSOR },
+    { "ansi", VT_LINES | VT_COUNT | VT_ERASE | VT_REPEAT | VT_COLOR },
+    { "xterm", 0xFF },
+    { "linear", 0 }
+};
+
 int vterm_init(VTerm *vt, int cols, int rows)
 {
     u32 size;
@@ -42,6 +66,7 @@ int vterm_init(VTerm *vt, int cols, int rows)
     vt->color = 0x07;
     vt->cursor_on = 1;
     vt->autowrap = 1;
+    vt->has = 0xFF;
     n = (u16)(cols * rows);
     for (i = 0; i < n; i++) {
         vt->cells[i].ch = ' ';
@@ -49,6 +74,25 @@ int vterm_init(VTerm *vt, int cols, int rows)
         vt->cells[i].color = 0x07;
     }
     return GE_OK;
+}
+
+void vterm_type(VTerm *vt, const char *name)
+{
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(kinds); i++)
+        if (strcmp(name, kinds[i].name) == 0)
+            vt->has = kinds[i].has;
+}
+
+/* 1 if this terminal has what `bit` stands for; else the sequence is one it
+ * does not know. */
+static int has(VTerm *vt, u8 bit)
+{
+    if (vt->has & bit)
+        return 1;
+    vt->unknown++;
+    return 0;
 }
 
 void vterm_free(VTerm *vt)
@@ -123,13 +167,11 @@ static void reverse_feed(VTerm *vt)
         vt->cy--;
 }
 
-static void show_char(VTerm *vt, u8 ch)
+/* Shows a character at the cursor, as it is stored. */
+static void show_cell(VTerm *vt, u8 ch)
 {
     ScrCell *c;
 
-    if ((vt->shifted ? vt->g1_graphics : vt->g0_graphics) &&
-        ch >= '_' && ch < 127)
-        ch = scr_dec_to_sg(ch);
     if (vt->wrap_pending) {
         vt->cx = 0;
         line_feed(vt);
@@ -137,6 +179,7 @@ static void show_char(VTerm *vt, u8 ch)
     }
     if (vt->insert_mode)
         shift(vt, 1);
+    vt->last = ch;
     c = at(vt, vt->cx, vt->cy);
     c->ch = ch;
     c->mono = vt->mono;
@@ -145,6 +188,14 @@ static void show_char(VTerm *vt, u8 ch)
         vt->cx++;
     else
         vt->wrap_pending = vt->autowrap;
+}
+
+static void show_char(VTerm *vt, u8 ch)
+{
+    if ((vt->shifted ? vt->g1_graphics : vt->g0_graphics) &&
+        ch >= '_' && ch < 127)
+        ch = scr_dec_to_sg(ch);
+    show_cell(vt, ch);
 }
 
 static void control(VTerm *vt, u8 c)
@@ -195,14 +246,16 @@ static void escape(VTerm *vt, u8 c)
         vt->state = ST_G1;
         return;
     case 'D':
-        line_feed(vt);
+        if (has(vt, VT_REGION))
+            line_feed(vt);
         break;
     case 'E':
         vt->cx = 0;
         line_feed(vt);
         break;
     case 'M':
-        reverse_feed(vt);
+        if (has(vt, VT_REGION))
+            reverse_feed(vt);
         break;
     case '=':
     case '>':
@@ -222,6 +275,9 @@ static u8 pc_color(int n)
 
 static void rendition(VTerm *vt, int p)
 {
+    if ((p >= 22 && p <= 27 && !has(vt, VT_OFF)) ||
+        (p >= 30 && !has(vt, VT_COLOR)))
+        return;
     if (p == 0) {
         vt->mono = 0;
         vt->color = 0x07;
@@ -256,6 +312,9 @@ static void rendition(VTerm *vt, int p)
 
 static void set_mode(VTerm *vt, u16 p, u8 on)
 {
+    if ((!vt->priv && p == 4 && !has(vt, VT_LINES)) ||
+        (vt->priv && p == 25 && !has(vt, VT_CURSOR)))
+        return;
     if (!vt->priv && p == 4)
         vt->insert_mode = on;
     else if (vt->priv && p == 7)
@@ -306,6 +365,8 @@ static void csi(VTerm *vt, u8 final)
     int i;
 
     vt->state = ST_TEXT;
+    if (final != 'b')
+        vt->last = 0;
     if (vt->priv && final != 'h' && final != 'l') {
         vt->unknown++;
         return;
@@ -344,18 +405,36 @@ static void csi(VTerm *vt, u8 final)
         erase_display(vt, vt->param[0], final == 'K');
         break;
     case '@':
-        shift(vt, n);
+        if (has(vt, VT_COUNT))
+            shift(vt, n);
         break;
     case 'P':
-        shift(vt, -n);
+        if (has(vt, n > 1 ? VT_COUNT : VT_LINES))
+            shift(vt, -n);
         break;
+    case 'X':
+        if (has(vt, VT_ERASE))
+            erase(vt, vt->cy, vt->cx, GUS_MIN(vt->cx + n, vt->cols));
+        break;
+    case 'b':
+        /* What the last one ended up as is shown again; anything but a
+         * character in between makes this undefined. */
+        if (has(vt, VT_REPEAT) && vt->last != 0)
+            for (; n > 0; n--)
+                show_cell(vt, vt->last);
+        else
+            vt->unknown++;
+        return;
     case 'L':
     case 'M':
+        if (!has(vt, n > 1 ? VT_COUNT : VT_LINES))
+            break;
         if (vt->cy >= vt->top && vt->cy <= vt->bot)
             scroll(vt, vt->cy, vt->bot, final == 'M' ? n : -n);
         break;
     case 'r':
-        set_margins(vt);
+        if (has(vt, VT_REGION))
+            set_margins(vt);
         break;
     default:
         vt->unknown++;
@@ -401,6 +480,8 @@ void vterm_feed(VTerm *vt, const u8 *bytes, u16 n)
     vt->bytes += n;
     for (; n > 0; n--) {
         c = *bytes++;
+        if (c < 32 && c != ESC)
+            vt->last = 0;
         if (c == ESC) {
             if (vt->state != ST_TEXT)
                 vt->unknown++;      /* the last one was cut short */

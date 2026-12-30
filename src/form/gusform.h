@@ -163,6 +163,10 @@ typedef struct FmRange {        /* c0 <= c1, r0 <= r1, all included */
 int fm_col_name(u16 col, char *buf);
 /* gus_utoa in half the time, by the 16-bit division of the processor. */
 int fm_utext(u32 v, char *buf);
+
+/* A number in the format General, in at most width characters (0: any).
+ * buf[FM_NUMTEXT]. Returns the length, 0 if there is no room. */
+u16 fm_general(const FmNum *a, u16 width, char *buf);
 /* Reads A1, $A$1 (dollars are skipped), for "go to" and range fields.
  * Returns the characters used, 0 if this is no cell. */
 int fm_cell_parse(const char *s, u16 len, FmCell *c);

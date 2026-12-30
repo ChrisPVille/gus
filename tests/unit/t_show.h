@@ -48,6 +48,18 @@ static ShWin *st_win(void)
     return (ShWin *)(void *)wt_win();
 }
 
+/* All idle work of the active window: wt_drain() leaves out popups, as a
+ * presentation is one. */
+static void st_rest(void)
+{
+    TuiWin *w = tui_win_active();
+
+    while (w != NULL && tui_win_class(w)->idle != NULL &&
+           tui_win_class(w)->idle(w))
+        ;
+    tui_update();
+}
+
 /* The styles of all paragraphs, "slide li li2 ". */
 static const char *st_styles(void)
 {
@@ -92,6 +104,7 @@ static void st_main(int argc, char **argv)
     (void)st_win;
     (void)st_styles;
     (void)st_at;
+    (void)st_rest;
 }
 
 #endif

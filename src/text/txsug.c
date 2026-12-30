@@ -880,16 +880,19 @@ typedef struct Pick {
 } Pick;
 
 /* Collects the first suggestions of these kinds at or behind pos that are
- * meant, in the order of the text. */
+ * meant, in the order of the text. *links: 0 if no record has a parent. */
 static u16 collect(const TxDoc *d, const TxSugSel *sel, u8 kinds, u32 pos,
-                   Pick *p)
+                   Pick *p, u16 *links)
 {
     const TxCmts *t = table(d);
     const TxCmt *x = t->c, *end = x + t->n;
+    u32 stop = NONE;            /* where the last of a full list begins */
     u16 n = 0, i;
 
+    *links = 0;
     for (; x < end; x++) {
-        if (x->from < pos || (n == BATCH && x->from >= p[n - 1].from) ||
+        *links |= x->parent;
+        if (x->from >= stop || x->from < pos ||
             !(x->flags & kinds) || x->from == x->to ||
             x->from >= sel->to || x->to <= sel->from ||
             (sel->author != NULL && strcmp(sel->author, x->body->s) != 0))
@@ -904,6 +907,8 @@ static u16 collect(const TxDoc *d, const TxSugSel *sel, u8 kinds, u32 pos,
         p[i].parent = x->parent;
         p[i].kind = (u8)(x->flags & TXC_SUG);
         p[i].done = 0;
+        if (n == BATCH)
+            stop = p[n - 1].from;
     }
     return n;
 }
@@ -946,7 +951,7 @@ static u16 torn(const TxDoc *d, const Pick *p, u16 n)
 
 /* Takes out the records of those that are done, and the comments that answer
  * them. */
-static int remove_done(Job *j, const Pick *p, u16 n)
+static int remove_done(Job *j, const Pick *p, u16 n, u16 links)
 {
     const TxCmts *t = table(j->s->d);
     TxComment c;
@@ -954,7 +959,7 @@ static int remove_done(Job *j, const Pick *p, u16 n)
     int k, rc = GE_OK;
 
     memset(&c, 0, sizeof c);
-    for (i = t->n; i-- > 0 && rc == GE_OK; ) {
+    for (i = links ? t->n : 0; i-- > 0 && rc == GE_OK; ) {
         if (!TX_REPLY(&t->c[i]))
             continue;
         k = picked(p, n, t->c[i].parent);
@@ -979,7 +984,7 @@ static int remove_done(Job *j, const Pick *p, u16 n)
 /* Does the text of the n in p, as far as one operation goes, and then their
  * records. *pos: behind the last. */
 static int settle_batch(Job *j, Pick *p, u16 n, int accept, u32 *pos,
-                        u16 *count)
+                        u16 *count, u16 links)
 {
     u16 i;
     int k, rc = GE_OK;
@@ -1006,7 +1011,7 @@ static int settle_batch(Job *j, Pick *p, u16 n, int accept, u32 *pos,
     }
     j->more = 0;
     if (rc == GE_OK)
-        rc = remove_done(j, p, n);
+        rc = remove_done(j, p, n, links);
     /* The other half of one that was done goes with it. */
     for (i = 0; i < n && rc == GE_OK; i++) {
         if (p[i].done)
@@ -1028,8 +1033,9 @@ int tx_sug_settle_some(TxSug *s, const TxSugSel *sel, int accept, u32 *pos,
     TxCmts *t = TX_IMPL(s->d)->cmts;
     Pick *p;
     Job *j;
-    u16 n, i;
-    int rc = GE_NOTFOUND;
+    u32 a, b;
+    u16 n, i, links;
+    int rc = GE_NOTFOUND, k = 0;
 
     *count = 0;
     if (t == NULL || t->nsug == 0)
@@ -1044,7 +1050,7 @@ int tx_sug_settle_some(TxSug *s, const TxSugSel *sel, int accept, u32 *pos,
     }
     /* Formats that were changed twice are taken back in the right order. */
     while ((n = collect(s->d, sel, (u8)(accept ? TXC_SUG : TXC_INS | TXC_DEL),
-                        *pos, p)) > 0) {
+                        *pos, p, &links)) > 0) {
         for (i = 0; i < n; i++)
             if (p[i].kind == TXC_FMT)
                 continue;
@@ -1053,10 +1059,12 @@ int tx_sug_settle_some(TxSug *s, const TxSugSel *sel, int accept, u32 *pos,
                  tx_para_end(s->d->text, p[i].from) < p[i].to))
                 break;          /* that is for tx_sug_settle */
         n = GUS_MIN(n, i);
-        while (n > 0 && (i = torn(s->d, p, n)) < n)
+        while (n > 0 && links != 0 && (i = torn(s->d, p, n)) < n)
             n = i;
         if (n > 0) {
-            rc = settle_batch(j, p, n, accept, pos, count);
+            /* Lists what is around them all: each asks for a part of it. */
+            (void)tx_sug_near(s->d, p[0].from, p[n - 1].to, &k, &a, &b);
+            rc = settle_batch(j, p, n, accept, pos, count, links);
             break;
         }
         *pos = p[0].from + 1;

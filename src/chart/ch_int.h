@@ -29,6 +29,8 @@ i16 ch_sin(u16 angle);
 int ch_cells_phase(ChDraw *w);
 int ch_print_phase(ChDraw *w);
 
+/* i * size / n, less than 65536; n > 0. */
+u16 ch_share(u32 i, u16 size, u16 n);
 /* The middle of category i on the axis, w->pw units long. */
 int ch_middle(const ChDraw *w, u16 i);
 /* The next point. Returns 1 behind the last one. */

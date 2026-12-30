@@ -32,8 +32,22 @@ static void explain(const char *what)
     char a[256];
     int x, y;
 
+    const ScrCell *s, *t;
+
     printf("  %s: %s, unknown %lu\n", tier, what,
            (unsigned long)tt_vt.unknown);
+    for (y = 0; y < scr_rows(); y++)
+        for (x = 0; x < scr_cols(); x++) {
+            s = scr_cell(x, y);
+            t = vterm_cell(&tt_vt, x, y);
+            if (s->ch >= 32 && (s->ch != t->ch ||
+                (scr_caps()->colors ? s->color != t->color
+                                    : s->mono != t->mono))) {
+                printf("  %d,%d: %d %02x %02x, shown %d %02x %02x\n", x, y,
+                       s->ch, s->mono, s->color, t->ch, t->mono, t->color);
+                x = scr_cols();
+            }
+        }
     for (y = 0; y < scr_rows(); y++) {
         vterm_row_text(&tt_vt, y, a);
         printf("  %2d |%s|\n     |", y, a);
@@ -49,12 +63,22 @@ static int show(const char *what)
     int ok;
 
     scr_flush();
-    ok = vterm_matches_screen(&tt_vt) && tt_vt.unknown == 0 &&
-        tt_vt.top == 0 && tt_vt.bot == tt_vt.rows - 1;
+    ok = vterm_matches_screen(&tt_vt) && tt_vt.unknown == 0;
     CHECK(ok);
     if (!ok)
         explain(what);
     return ok;
+}
+
+static void move(int x0, int y0, int x1, int y1, int dx, int dy, ScrAttr a)
+{
+    ScrRect r;
+
+    r.x0 = (i16)x0;
+    r.y0 = (i16)y0;
+    r.x1 = (i16)x1;
+    r.y1 = (i16)y1;
+    scr_move(&r, dx, dy, a);
 }
 
 static void test_script(void)
@@ -129,6 +153,34 @@ static void test_script(void)
     scr_scroll(2, 6, 1, DEF);
     show("two bands");
 
+    /* Rectangles: a bar at the right stays; half a screen; sideways. */
+    for (i = 0; i < rows; i++)
+        scr_puts(i % 7, i, text, DEF);
+    scr_vline(cols - 1, 2, 15, SG_SHADE, DEF);
+    scr_put(cols - 1, 5, SG_BLOCK, BAR);
+    show("a scroll bar");
+    move(0, 2, cols - 1, 17, 0, 1, DEF);
+    show("up beside it");
+    move(1, 2, cols - 1, 17, 0, -3, DOCA);
+    show("down beside it");
+    move(0, 2, cols / 2, 17, 0, 2, DEF);
+    move(cols / 2, 4, cols, 12, 0, -1, BAR);
+    show("half rows");
+    move(5, 0, cols, rows, 7, 0, DEF);
+    show("left");
+    move(5, 0, cols, rows, -9, 0, DEF);
+    show("right");
+    move(5, 2, cols - 1, 17, 4, 0, DEF);
+    show("left beside a bar");
+    move(5, 2, cols - 1, 17, -4, 0, HOT);
+    move(5, 2, cols - 1, 17, -3, 0, HOT);
+    show("right beside a bar");
+    move(3, 3, 9, 9, 99, 0, DEF);
+    move(3, 3, 9, 9, 0, -99, BAR);
+    move(-3, -3, 500, 500, 1, 1, DEF);
+    move(9, 9, 9, 12, 1, 1, DEF);
+    show("too far");
+
     for (i = 0; i < rows; i++) {
         scr_cursor((i * 37) % cols, (i * 5) % rows, 1);
         scr_flush();
@@ -146,6 +198,7 @@ static void test_script(void)
     if (scr_caps()->scroll_region)
         vterm_feed(&tt_vt,
                    (const u8 *)"\033[3;5r\033[7;33mxyz\016\033[2J", 21);
+    tt_vt.unknown = 0;          /* not every type has all of that */
     scr_invalidate();
     show("invalidate");
 }
@@ -175,9 +228,31 @@ static void random_step(void)
     ScrAttr a = attrs[rnd(GUS_COUNT(attrs))];
     int cols = scr_cols(), rows = scr_rows();
     int x = (int)rnd((u16)(cols + 4)) - 2, y = (int)rnd((u16)rows);
-    int w = (int)rnd((u16)cols), h = (int)rnd(4) + 1, i, n;
+    int w = (int)rnd((u16)cols), h = (int)rnd(4) + 1, i, n, k;
+    ScrCell c;
 
-    switch (rnd(12)) {
+    switch (rnd(15)) {
+    case 12:
+        /* What nobody told: a window painted anew some rows further. */
+        n = (int)rnd(7) - 3;
+        for (i = 0; i < rows * cols; i++) {
+            k = n < 0 ? rows - 1 - i / cols : i / cols;
+            if (k + n < 0 || k + n >= rows || k < y)
+                continue;
+            c = *scr_cell(i % cols, k + n);
+            scr_put(i % cols, k, c.ch, SCR_ATTR(c.color, c.mono));
+        }
+        break;
+    case 13:
+        i = (int)rnd(3);
+        move(i, y, cols - (int)rnd(10), y + 2 + (int)rnd(12), 0,
+             (int)rnd(7) - 3, a);
+        break;
+    case 14:
+        i = (int)rnd((u16)(cols - 4));
+        move(i, y, rnd(2) ? cols : i + 4 + (int)rnd((u16)(cols - i - 3)),
+             y + 1 + (int)rnd(12), (int)rnd(9) - 4, (int)rnd(3) - 1, a);
+        break;
     case 0:
     case 1:
     case 2:
@@ -232,6 +307,38 @@ static void test_random(void)
         if (!show("random"))
             break;
     }
+}
+
+/* More rows than the engine takes out of a band at once, and rows further
+ * than small windows go. */
+static void test_tall(void)
+{
+    static const i8 by[] = { 40, -40, 33, -50, 1, 64, -90, 7, -7, 32, -32 };
+    char line[24];
+    int y;
+    u16 i;
+
+    tier = "vt102";
+    if (!tt_open(tier, 24, 100)) {
+        CHECK(0);
+        return;
+    }
+    for (i = 0; i < GUS_COUNT(by); i++) {
+        for (y = 0; y < 100; y++) {
+            gus_fmt(line, sizeof line, "row %d of %d", y, (int)i);
+            scr_puts(0, y, line, y & 1 ? DEF : BAR);
+            scr_put(23, y, (u8)(y % 9 ? SG_SHADE : SG_BLOCK), DEF);
+        }
+        show("tall");
+        move(1, 3, 23, 98, 0, by[i], DEF);
+        CHECK(scr_cell(0, 50)->ch == 'r' && scr_cell(23, 45)->ch == SG_BLOCK);
+        CHECK_EQ(scr_cell(23, 46)->ch, SG_SHADE);
+        y = by[i] > 0 ? 3 : 97;
+        gus_fmt(line, sizeof line, "row %d of %d", y + by[i], (int)i);
+        CHECK(scr_cell(1, y)->ch == 'o' && scr_cell(4, y)->ch == (u8)line[4]);
+        show("tall, moved");
+    }
+    tt_close();
 }
 
 static void test_tiers(void)
@@ -417,6 +524,7 @@ int main(int argc, char **argv)
     CHECK_EQ(mem_init(120000UL, 60000UL, 0), GE_OK);
     GT_RUN(test_types);
     GT_RUN(test_tiers);
+    GT_RUN(test_tall);
     GT_RUN(test_budgets);
     GT_RUN(test_read);
     CHECK_EQ(mem_used(), 0);

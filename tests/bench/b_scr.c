@@ -6,6 +6,7 @@
 #include "gus.h"
 #include "gusmem.h"
 #include "gusos.h"
+#include "guscore.h"
 #include "gusscr.h"
 #include "scr_int.h"
 #include <stdio.h>
@@ -87,6 +88,92 @@ static void scroll(void)
     step++;
 }
 
+/* The same between borders, with a scroll bar that stays. */
+static void window(void)
+{
+    ScrRect r;
+
+    r.x0 = 1;
+    r.y0 = 2;
+    r.x1 = 79;
+    r.y1 = 22;
+    scr_move(&r, 0, 1, DEF);
+    scr_fill(1, 21, 78, 1, (u8)('a' + step % 26), DEF);
+    scr_flush();
+    step++;
+}
+
+/* Half the screen: only what differs can be sent. */
+static void half(void)
+{
+    ScrRect r;
+
+    r.x0 = 0;
+    r.y0 = 2;
+    r.x1 = 40;
+    r.y1 = 22;
+    scr_move(&r, 0, 1, DEF);
+    scr_fill(0, 21, 40, 1, (u8)('a' + step % 26), DEF);
+    scr_flush();
+    step++;
+}
+
+/* A sheet moves by a column of 9. */
+static void columns(void)
+{
+    ScrRect r;
+    int y;
+
+    r.x0 = 6;
+    r.y0 = 2;
+    r.x1 = 79;
+    r.y1 = 22;
+    scr_move(&r, 9, 0, DEF);
+    for (y = 2; y < 22; y++)
+        scr_fill(72, y, 7, 1, (u8)('a' + (step + y) % 26), DEF);
+    scr_flush();
+    step++;
+}
+
+/* The cell cursor of a grid with cells 9 wide goes down or to the right. */
+#define SEL SCR_ATTR(SC_PAIR(SC_BLACK, SC_CYAN), SCR_REVERSE)
+
+static void cell_to(int x, int y)
+{
+    static int cx = 6, cy = 3;
+
+    scr_recolor(cx, cy, 9, 1, DEF);
+    scr_recolor(x, y, 9, 1, SEL);
+    cx = x;
+    cy = y;
+    scr_cursor(x, y, 1);
+    scr_flush();
+}
+
+static void cell_down(void)
+{
+    cell_to(33, 3 + step++ % 18);
+}
+
+static void cell_right(void)
+{
+    cell_to(6 + 9 * (step++ % 8), 12);
+}
+
+/* Numbers in every column of a sheet. */
+static void draw_sheet(void)
+{
+    char s[12];
+    int x, y;
+
+    scr_fill(0, 0, 80, 24, ' ', DEF);
+    for (y = 2; y < 22; y++)
+        for (x = 6; x < 78; x += 9) {
+            gus_fmt(s, sizeof s, "%8d", (x + 3) * (y + 7) * 13);
+            scr_puts(x, y, s, DEF);
+        }
+}
+
 static void nothing(void)
 {
     scr_flush();
@@ -111,7 +198,9 @@ static void measure(const char *what, void (*fn)(void), int times)
 
 int main(int argc, char **argv)
 {
-    static const char *const types[] = { "vt100", "vt102", "xterm" };
+    static const char *const types[] = { "vt100", "vt102", "vt220", "ansi",
+        "xterm", "linear"
+    };
     ScrCaps caps;
     u16 i;
 
@@ -120,6 +209,7 @@ int main(int argc, char **argv)
         return 1;
     for (i = 0; i < GUS_COUNT(types); i++) {
         scr_tty_caps(types[i], &caps);
+        caps.baud = 9600;
         scr_tty_redirect(sink, NULL, &caps);
         if (scr_init(&scr_drv_tty) != GE_OK)
             return 1;
@@ -132,6 +222,14 @@ int main(int argc, char **argv)
         measure("drawing and sending them", page, 10);
         measure("repaint after invalidate", repaint, 10);
         measure("scroll 20 rows, draw one", scroll, 50);
+        scr_vline(0, 2, 20, SG_VLINE, DEF);
+        scr_vline(79, 2, 20, SG_SHADE, DEF);
+        measure("the same in a window", window, 50);
+        measure("in half of the columns", half, 20);
+        draw_sheet();
+        measure("cell cursor down", cell_down, 90);
+        measure("cell cursor to the right", cell_right, 80);
+        measure("a sheet by a column", columns, 7);
         scr_shutdown();
     }
     mem_shutdown();

@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="742.4" height="500" viewBox="0 0 742.4 500">
+<title>GUS: Show: a deck as an outline</title>
+<rect width="100%" height="100%" fill="#101010"/>
+<g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
+<rect x="10" y="10" width="18.36" height="20.3" fill="#c0c0c0"/>
+<rect x="28.06" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="37.09" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="82.24" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="91.27" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="136.42" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="145.45" y="10" width="90.6" height="20.3" fill="#c0c0c0"/>
+<rect x="235.75" y="10" width="36.42" height="20.3" fill="#ffffff"/>
+<rect x="271.87" y="10" width="90.6" height="20.3" fill="#c0c0c0"/>
+<rect x="362.17" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="371.2" y="10" width="27.39" height="20.3" fill="#c0c0c0"/>
+<rect x="398.29" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="407.32" y="10" width="63.51" height="20.3" fill="#c0c0c0"/>
+<rect x="470.53" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="479.56" y="10" width="253.14" height="20.3" fill="#c0c0c0"/>
+<rect x="326.05" y="30" width="81.57" height="20.3" fill="#c0c0c0"/>
+<rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
+<rect x="19.03" y="470" width="36.42" height="20.3" fill="#ffffff"/>
+<rect x="55.15" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="109.33" y="470" width="36.42" height="20.3" fill="#ffffff"/>
+<rect x="145.45" y="470" width="587.25" height="20.3" fill="#c0c0c0"/>
+<text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
+<text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
+<text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">E</text>
+<text x="91.27" y="24.8" textLength="27.09" fill="#101010">dit</text>
+<text x="136.42" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">V</text>
+<text x="145.45" y="24.8" textLength="27.09" fill="#101010">iew</text>
+<text x="190.6" y="24.8" textLength="45.15" fill="#101010">Forma</text>
+<text x="235.75" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">t</text>
+<text x="262.84" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">S</text>
+<text x="271.87" y="24.8" textLength="45.15" fill="#101010">lides</text>
+<text x="335.08" y="24.8" textLength="27.09" fill="#101010">Too</text>
+<text x="362.17" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">l</text>
+<text x="371.2" y="24.8" textLength="9.03" fill="#101010">s</text>
+<text x="398.29" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">W</text>
+<text x="407.32" y="24.8" textLength="45.15" fill="#101010">indow</text>
+<text x="470.53" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">H</text>
+<text x="479.56" y="24.8" textLength="27.09" fill="#101010">elp</text>
+<text x="335.08" y="44.8" textLength="63.21" fill="#101010">deck.gs</text>
+<path d="M14.52 40H10M14.52 40H326.05" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M411.83 40H407.32M411.83 40H732.4" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="64.8" textLength="9.03" fill="#c0c0c0">#</text>
+<text x="28.06" y="64.8" textLength="180.6" fill="#ffffff" font-weight="bold">The Garden Next Year</text>
+<text x="723.37" y="64.8" textLength="9.03" fill="#c0c0c0">^</text>
+<text x="10" y="84.8" textLength="9.03" fill="#c0c0c0">#</text>
+<text x="28.06" y="84.8" textLength="153.51" fill="#ffffff" font-weight="bold">A good first year</text>
+<text x="723.37" y="84.8" textLength="9.03" fill="#c0c0c0">#</text>
+<text x="28.06" y="104.8" textLength="325.08" fill="#c0c0c0">* Twenty-six beds, all of them taken</text>
+<rect x="723.37" y="90" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="28.06" y="124.8" textLength="307.02" fill="#c0c0c0">* 640 hours of work by the members</text>
+<rect x="723.37" y="110" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="28.06" y="144.8" textLength="343.14" fill="#c0c0c0">* 300 kilograms for the shared kitchen</text>
+<rect x="723.37" y="130" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="46.12" y="164.8" textLength="261.87" fill="#c0c0c0">- most of it beans and squash</text>
+<rect x="723.37" y="150" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="184.8" textLength="541.8" fill="#c0c0c0">Note: The number of hours is from the book in the tool shed.</text>
+<rect x="723.37" y="170" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="204.8" textLength="9.03" fill="#c0c0c0">#</text>
+<text x="28.06" y="204.8" textLength="135.45" fill="#ffffff" font-weight="bold">Water was short</text>
+<rect x="723.37" y="190" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="28.06" y="224.8" textLength="334.11" fill="#c0c0c0">* Rain was scarce from June to August</text>
+<rect x="723.37" y="210" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="28.06" y="244.8" textLength="252.84" fill="#c0c0c0">* The tanks lasted nine days</text>
+<rect x="723.37" y="230" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="28.06" y="264.8" textLength="207.69" fill="#c0c0c0">* We needed three weeks</text>
+<rect x="723.37" y="250" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="284.8" textLength="9.03" fill="#c0c0c0">#</text>
+<text x="28.06" y="284.8" textLength="180.6" fill="#ffffff" font-weight="bold">The harvest by month</text>
+<rect x="723.37" y="270" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="304.8" textLength="586.95" fill="#c0c0c0">@object chart kind=bar labels="Jun;Jul;Aug;Sep" names="Kilograms"</text>
+<rect x="723.37" y="290" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="324.8" textLength="135.45" fill="#c0c0c0">v1=35;80;110;78</text>
+<rect x="723.37" y="310" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="344.8" textLength="9.03" fill="#c0c0c0">#</text>
+<text x="28.06" y="344.8" textLength="135.45" fill="#ffffff" font-weight="bold">What we propose</text>
+<rect x="723.37" y="330" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="46.12" y="364.8" textLength="334.11" fill="#c0c0c0">1. Repair the gutter of the tool shed</text>
+<rect x="723.37" y="350" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="46.12" y="384.8" textLength="189.63" fill="#c0c0c0">2. Build a third tank</text>
+<rect x="723.37" y="370" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="46.12" y="404.8" textLength="361.2" fill="#c0c0c0">3. Keep the number of beds and the price</text>
+<rect x="723.37" y="390" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="424.8" textLength="9.03" fill="#c0c0c0">#</text>
+<text x="28.06" y="424.8" textLength="144.48" fill="#ffffff" font-weight="bold">Come and join us</text>
+<rect x="723.37" y="410" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="28.06" y="444.8" textLength="316.05" fill="#c0c0c0">* Fridays at four, at the tool shed</text>
+<rect x="723.37" y="430" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="28.06" y="464.8" textLength="307.02" fill="#c0c0c0">* Meeting of members on 28 October</text>
+<text x="723.37" y="464.8" textLength="9.03" fill="#c0c0c0">v</text>
+<text x="19.03" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF1</text>
+<text x="55.15" y="484.8" textLength="36.12" fill="#101010">Menu</text>
+<text x="109.33" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF2</text>
+<text x="145.45" y="484.8" textLength="36.12" fill="#101010">Help</text>
+<text x="443.44" y="484.8" textLength="45.15" fill="#101010">Slide</text>
+<text x="515.68" y="484.8" textLength="27.09" fill="#101010">1/6</text>
+<text x="578.89" y="484.8" textLength="45.15" fill="#101010">Title</text>
+<text x="687.25" y="484.8" textLength="27.09" fill="#101010">INS</text>
+<rect x="28.06" y="67" width="9.03" height="3" fill="#ffffff"/>
+</g>
+</svg>

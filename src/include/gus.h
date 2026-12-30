@@ -26,7 +26,8 @@ typedef long i32;
 #endif
 
 #define GUS_VERSION_MAJOR 0
-#define GUS_VERSION_MINOR 1
+#define GUS_VERSION_MINOR 2
+#define GUS_VERSION_STR "0.2.0-alpha1"   /* as the file VERSION */
 
 /* No object, block or buffer is larger than this (design rule 4). */
 #define GUS_BLOCK_MAX 32768UL

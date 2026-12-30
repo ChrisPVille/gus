@@ -563,6 +563,62 @@ static void test_keys(void)
     close_book(&b);
 }
 
+/* Opening it makes no key. */
+static void check_keys(const char *path, int used)
+{
+    Book b;
+
+    open_book(&b, path, NULL);
+    made = 0;
+    keys_all(&b);
+    CHECK_EQ(made == 0, used);
+    CHECK_EQ(rec_count(b.s), 600);
+    close_book(&b);
+}
+
+/* A new file that is written and closed at once, as an import does, has its
+ * index; another change of it only renews one that there is. */
+static void test_at_once(void)
+{
+    static const char path[] = "once.grf";
+    RecBulk *bulk;
+    RecDraft *r;
+    char name[60];
+    Book b;
+    u32 id;
+    u16 i;
+
+    CHECK_EQ(rec_doc_open(&b.d, &tr_type, path, DOC_CREATE, NULL), GE_OK);
+    b.s = rec_of(b.d);
+    CHECK_EQ(rec_keys_new(&b.k, b.s, "toy1", sizeof(Key), key_fn, &b.s),
+             GE_OK);
+    CHECK_EQ(rec_bulk_new(&bulk, b.d), GE_OK);
+    CHECK_EQ(rec_draft_new(&r, b.s, REC_NONE), GE_OK);
+    for (i = 0; i < 600; i++) {
+        rec_draft_clear(r);
+        gus_fmt(name, sizeof name, "a name that is not short %u", i);
+        CHECK_EQ(rec_draft_set(r, F_NAME, name), GE_OK);
+        CHECK_EQ(rec_bulk_add(bulk, r, 0, &id), GE_OK);
+    }
+    CHECK_EQ(rec_bulk_flush(bulk), GE_OK);
+    rec_bulk_free(bulk);
+    rec_draft_free(r);
+    CHECK_EQ(rec_doc_save(b.d, 1), GE_OK);
+    close_book(&b);
+    check_keys(path, 1);
+    open_book(&b, path, NULL);
+    CHECK_EQ(rec_set(b.d, 5, F_NAME, "another", 0), GE_OK);
+    CHECK_EQ(rec_doc_save(b.d, 0), GE_OK);
+    close_book(&b);
+    check_keys(path, 1);
+    wipe(path);                         /* there is none: it is not made */
+    open_book(&b, path, NULL);
+    CHECK_EQ(rec_set(b.d, 6, F_NAME, "another", 0), GE_OK);
+    CHECK_EQ(rec_doc_save(b.d, 0), GE_OK);
+    close_book(&b);
+    check_keys(path, 0);
+}
+
 int main(void)
 {
     CHECK_EQ(mem_init(300000UL, 100000UL, 0), GE_OK);
@@ -572,6 +628,7 @@ int main(void)
     GT_RUN(test_damage);
     GT_RUN(test_find);
     GT_RUN(test_keys);
+    GT_RUN(test_at_once);
     wipe(FILE_A);
     wipe(FILE_B);
     os_remove(FILE_A);

@@ -215,6 +215,7 @@ int nt_relink(Notes *n, const char *from, const char *to)
 
     if (ids == NULL)
         return 0;
+    nt_keep_end(n);             /* the locks are needed */
     /* Their order changes when they are written. */
     for (row = 0; (row = nt_linking(&n->book, hash, row, &id)) != NT_NONE;
          row++)

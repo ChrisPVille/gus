@@ -213,7 +213,8 @@ static int put_address(Card *c, const char *value)
     return rc;
 }
 
-static int put_birthday(Card *c, const char *value)
+/* A birthday or an anniversary. */
+static int put_day(Card *c, int f, const char *value)
 {
     char day[12];
     const char *v = part(c, value, 0, 0);
@@ -227,9 +228,8 @@ static int put_birthday(Card *c, const char *value)
     }
     day[10] = 0;
     if (rec_num_parse(REC_T_DATE, "", day, &n))
-        return put(c, CF_BDAY, day);
-    return add_note(c, rec_field_info(c->draft->set,
-                                      c->map->f[CF_BDAY])->label, v);
+        return put(c, f, day);
+    return add_note(c, rec_field_info(c->draft->set, c->map->f[f])->label, v);
 }
 
 /* A name in one piece, if there was no other: the last word is the family's.
@@ -312,7 +312,9 @@ static int take_prop(Card *c, char *full, u16 size)
     } else if (is(name, "ADR")) {
         rc = put_address(c, value);
     } else if (is(name, "BDAY")) {
-        rc = put_birthday(c, value);
+        rc = put_day(c, CF_BDAY, value);
+    } else if (is(name, "ANNIVERSARY") || is(name, "X-ANNIVERSARY")) {
+        rc = put_day(c, CF_ANNIV, value);
     } else if (is(name, "CATEGORIES")) {
         rc = put(c, CF_CAT, part(c, value, 0, 0));
     } else if (is(name, "NOTE")) {
@@ -343,9 +345,11 @@ static int read_card(Card *c)
 
 int cd_vcard_read(Doc *d, IoRd *r, u16 *added, RecStepFn step, void *ctx)
 {
+    RecBulk *bulk = NULL;
     CdMap map;
     Card c;
-    int rc = GE_OK, flags = 0, found = 0;
+    int rc = GE_OK, found = 0, end;
+    u32 id;
 
     *added = 0;
     cd_map(&map, rec_of(d));
@@ -357,26 +361,32 @@ int cd_vcard_read(Doc *d, IoRd *r, u16 *added, RecStepFn step, void *ctx)
     c.note = (char *)mem_palloc(VALUE + 1);
     if (c.line == NULL || c.val == NULL || c.note == NULL)
         rc = GE_NOMEM;
+    if (rc == GE_OK)
+        rc = rec_draft_new(&c.draft, rec_of(d), REC_NONE);
+    if (rc == GE_OK)
+        rc = rec_bulk_new(&bulk, d);
     while (rc == GE_OK && next_prop(&c)) {
         if (gus_strstr(c.line, "BEGIN:VCARD", 1) == NULL)
             continue;
         found = 1;
-        rc = rec_draft_new(&c.draft, rec_of(d), REC_NONE);
-        if (rc == GE_OK)
-            rc = read_card(&c);
+        rec_draft_clear(c.draft);
+        rc = read_card(&c);
         if (rc == GE_OK && cd_complete(c.draft, &map)) {
-            rc = rec_draft_commit(d, c.draft, flags, NULL);
-            flags = DOC_JOIN;
+            rc = rec_bulk_add(bulk, c.draft, 0, &id);
             if (rc == GE_OK)
                 ++*added;
         }
-        rec_draft_free(c.draft);
-        c.draft = NULL;
         if (rc == GE_OK && step != NULL)
             rc = step(ctx, *added);
     }
     if (rc == GE_OK)
         rc = io_rd_err(r);
+    if (bulk != NULL) {                 /* those there are count already */
+        end = rec_bulk_flush(bulk);
+        rc = rc == GE_OK ? end : rc;
+    }
+    rec_bulk_free(bulk);
+    rec_draft_free(c.draft);
     mem_pfree(c.line);
     mem_pfree(c.val);
     mem_pfree(c.note);
@@ -442,6 +452,7 @@ static void write_card(Out *o, const RecSet *s, const CdMap *m, RecNo no,
         { CF_PHONE, "TEL;TYPE=WORK:" }, { CF_HOME, "TEL;TYPE=HOME:" },
         { CF_MOBILE, "TEL;TYPE=CELL:" }, { CF_FAX, "TEL;TYPE=FAX:" },
         { CF_EMAIL, "EMAIL:" }, { CF_WEB, "URL:" }, { CF_BDAY, "BDAY:" },
+        { CF_ANNIV, "X-ANNIVERSARY:" },     /* vCard 3.0 has none */
         { CF_CAT, "CATEGORIES:" }, { CF_NOTE, "NOTE:" }
     };
     const u16 size = REC_TEXT_MAX + 1;

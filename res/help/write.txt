@@ -6,6 +6,9 @@ Write is the word processor. Type, and press Enter only at the end of a paragrap
   [[write.find|Find and replace]]
   [[write.goto|Go to a page or paragraph]]
   [[write.spelling|Spelling]]
+  [[write.count|Word count]]
+  [[write.insert|Footnotes, fields and templates]]
+  [[write.filter|Filter through a command]]
   [[write.page|Page setup]]
   [[write.preview|Preview]]
   [[write.comments|Comments]]
@@ -50,6 +53,7 @@ New Window in the Window menu shows the same document once more, for instance to
   Alt+M, Alt+]        Esc M, Esc ]  [[write.comments|comment]], next comment
   Alt+#               Esc #         [[write.suggest|suggest]] changes, or not
   Alt+"               Esc "         accept a suggestion
+  Ctrl+G              the same      reject a suggestion
   Alt+Enter           Esc Enter     start a page here
   Home, End           Esc ( )       ends of the line
   PgUp, PgDn          Esc Up, Down  one screen
@@ -78,6 +82,8 @@ Find looks from the cursor on, downwards or upwards. What is found is selected. 
   Whole words only      "bridge" does not find "bridges"
   Regular expression    . any character, * + ? repeat, [a-z] one of
                         these, ^ $ ends of a paragraph, ( | ) either
+  Also deleted text     text that is [[write.suggest|suggested]] to be deleted
+                        as well; else what has any of it is passed over
   Style                 only in paragraphs of this style
   Format                only in text that is bold, italic, ...
 
@@ -102,6 +108,27 @@ Spelling (F7, Esc 7 on a VT100) goes through these words from the cursor on:
   Add           puts the word into your own dictionary
 
 Your dictionary is the file personal.dic in your settings directory, one word on each line. Code, fields, and words with digits are not checked.
+
+@topic write.insert Footnotes, Fields and Templates
+Insert in the Format menu puts these behind the selected text or at the cursor:
+
+  Footnote          asks for the text; it is printed at the bottom of the page
+                    and numbered there. In the document it stands in its place,
+                    dim and underlined, and can be changed there.
+  Page Number, Number of Pages, Date, Title
+                    are filled in when the document is printed
+
+Two footnotes side by side need a space between them.
+
+New from Template in the File menu makes a new document without a name that is like the one you choose, with its text, page and styles. Any Write document will do as a template; it stays as it is.
+
+@topic write.count Word Count
+Word Count in the Tools menu counts words, characters, sentences and paragraphs in the selected text or, if nothing is selected, in the document. If the document has [[write.suggest|suggestions]] there are three columns: with all that is shown, as if everything were accepted, and as it was.
+
+Reading ease is that of Flesch: 60 to 70 is plain English, less is harder, 30 and below is for specialists. School grade is that of Kincaid: the years at school a reader needs. Both come from the length of sentences and words and are made for English.
+
+@topic write.filter Filter Through
+Filter Through in the Tools menu sends the selected text through a command, such as sort, fmt or tr a-z A-Z, and puts what the command writes in its place. Each paragraph is a line. The new text has the style of the first paragraph selected and no other formats. One Undo brings the old text back. If the command fails the text stays as it is. This is not available on DOS.
 
 @topic write.comments Comments
 A comment is a note on a piece of the text: a question, a remark for a co-author. It is not printed. Select the text and choose Add under Comments in the Tools menu (Alt+M, Esc M on a VT100); without a selection the comment is for the word at the cursor.
@@ -128,7 +155,7 @@ ACCEPT AND REJECT
 
   Accept (Alt+", Esc ")   the suggestion at the cursor, or all that
                           the selection touches
-  Reject                  the same: the text becomes what it was
+  Reject (Ctrl+G)         the same: the text becomes what it was
   Accept All, Reject All  those of one author, or of everyone
 
 Alt+] (Esc ]) goes to the next one. List, under Comments in the Tools menu, shows comments and suggestions together with their authors; Accept and Reject are there too, and Reply answers a suggestion. New text in place of old is one suggestion. Undo takes back each of these steps.

@@ -724,6 +724,7 @@ int fm_text_num(const char *s, u16 len, int dmy, const FmNum *now, FmVal *v,
                 const char **fmt)
 {
     FmNum n;
+    u16 i;
 
     while (len > 0 && s[len - 1] == ' ')
         len--;
@@ -731,7 +732,9 @@ int fm_text_num(const char *s, u16 len, int dmy, const FmNum *now, FmVal *v,
         s++;
         len--;
     }
-    if (len == 0)
+    for (i = 0; i < len && !gus_isdigit((u8)s[i]); i++)
+        ;
+    if (i == len)                       /* every number and date has a digit */
         return 0;
     if (!plain_number(s, len, &n, fmt) &&
         fm_date_parse(s, len, dmy, now, &n, fmt) != len)

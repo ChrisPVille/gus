@@ -185,9 +185,41 @@ int tui_win_height(const TuiWin *w);
  * whole client area). Painting happens before the loop waits for input. */
 void tui_win_invalidate(TuiWin *w, int x, int y, int cw, int ch);
 /* Scrolls client rows y0..y1-1 up by n (n < 0 down) and invalidates the
- * rows exposed; uses the terminal's scroll region when the window is
- * unobscured and as wide as the screen, otherwise just repaints. */
+ * rows exposed: tui_win_move() for all columns. */
 void tui_win_scroll(TuiWin *w, int y0, int y1, int n);
+/* The contents of a client area (cw or ch = 0: to the edge) move left by dx
+ * columns and up by dy rows (negative: right, down). What is exposed is
+ * invalidated; the rest needs no painting. For a list beside something else,
+ * and for a grid that moves sideways. Say it whenever rows or columns only
+ * move: most of a key that scrolls is making texts again that are on the
+ * screen already. Where the window is as wide as the screen but for borders
+ * and a scroll bar (up to 8 columns), a terminal scrolls by itself and gets
+ * the exposed rows only; else it gets the cells that differ. Under another
+ * window, and without a serial line if more than half of the area goes, all
+ * of it is invalidated. */
+void tui_win_move(TuiWin *w, int x, int y, int cw, int ch, int dx, int dy);
+/* Gives client cells another attribute at once, without a call of paint():
+ * the cell cursor of a grid, or the highlight of a list. Moving one takes two
+ * calls, the old place and the new one, and sends little more than the
+ * characters of both. paint() must draw the same from then on, as another
+ * window may lie on the place: then it is called. Not inside paint(). */
+void tui_win_recolor(TuiWin *w, int x, int y, int cw, int ch, ScrAttr a);
+/* Invalidates client cells like tui_win_invalidate(), but they are painted
+ * in idle time, from the top, some rows in each slice: as many as the time
+ * the last one took allows (20 ms, but at least one row). A row is always
+ * painted whole, so the screen shows new rows above old ones, never a mixture.
+ * For large areas that no key waits for: the slide beside the list, the
+ * events of a month. paint() must be able to draw some rows alone
+ * (tw_dirty_rows()) at a cost that goes with their number; what it prepares
+ * for all of them belongs into the window's idle() before this call. A part
+ * that is moved, invalidated or whose window is closed meanwhile is taken care
+ * of. Asking again for rows that wait, or for all of them, starts over. */
+void tui_win_later(TuiWin *w, int x, int y, int cw, int ch);
+/* 1 if some of that is still to be painted. */
+int tui_win_waiting(const TuiWin *w);
+/* Paints the next slice now; returns 1 if there is more to do. The loop does
+ * this by itself; for benchmarks and tests. */
+int tui_paint_slice(void);
 /* Scroll bar state: position and range (max 0 hides the thumb). */
 void tui_win_vscroll(TuiWin *w, u32 pos, u32 max);
 void tui_win_hscroll(TuiWin *w, u32 pos, u32 max);

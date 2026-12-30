@@ -55,10 +55,48 @@ static int read_key(ScrEvent *ev, u16 timeout_ms)
 
 /* ---- measuring ---- */
 
+/* A profiling emulator starts and stops at these two addresses: around what
+ * has $BENCH_PROF in the name it is started with. */
+volatile int prof_marks;
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
+void sim_on(void)
+{
+    prof_marks++;
+}
+
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
+void sim_off(void)
+{
+    prof_marks += 2;
+}
+
+static int profiled;
+
+static void profile(const char *what)
+{
+    const char *want = os_getenv("BENCH_PROF");
+
+    profiled = want != NULL && strstr(what, want) != NULL;
+    if (profiled)
+        sim_on();
+}
+
+static void profile_end(void)
+{
+    if (profiled)
+        sim_off();
+    profiled = 0;
+}
+
 static u32 since, bytes;
 
-static void start(void)
+static void start(const char *what)
 {
+    profile(what);
     bytes = scr_bytes_out();
     since = os_ticks();
 }
@@ -67,6 +105,7 @@ static void stop(const char *what, int times)
 {
     u32 t = os_ticks() - since;
 
+    profile_end();
     printf("  %-42s %9lu cycles %5lu bytes\n", what,
            (unsigned long)(t * 8000UL / (u32)times),
            (unsigned long)((scr_bytes_out() - bytes) / (u32)times));
@@ -231,7 +270,7 @@ static void open_doc(const char *path, int warm)
         return;
     os_sleep(3000);
     tui_update();
-    start();
+    start("open in Write, on the screen");
     rc = app_open(abs);
     tui_update();
     stop(warm ? "open in Write, on the screen"
@@ -243,10 +282,10 @@ static void open_doc(const char *path, int warm)
     win = wr_wins;
     if (win == NULL || !warm)
         return;
-    start();
+    start("the first key after opening");
     press('x');
     stop("the first key after opening", 1);
-    start();
+    start("the second");
     press('y');
     stop("the second", 1);
     idle_for("longest wait in the second after it", 1000);
@@ -261,7 +300,7 @@ static void close_unchanged(const char *path)
         return;
     tui_update();
     os_sleep(1000);
-    start();
+    start("close it unchanged");
     cmd(CMD_WINDOW_CLOSE, NULL);
     stop("close it unchanged", 1);
 }
@@ -297,18 +336,23 @@ static void type_in(const char *what, u32 n, int at, int times, int places)
                                 : tx_para_end(t, pos) + 1 - (u32)-at);
         tui_update();
         press('x');
-        start();
+        start(what);
         for (i = 0; i < times; i++) {
             press((u16)(i % 6 == 5 ? ' ' : 'a' + i % 26));
             /* The idle calls that follow a key are counted apart. */
+            if (profiled)
+                sim_off();
             t0 = os_ticks();
             (void)tui_win_class(win->win)->idle(win->win);
             (void)wr_idle(NULL);
             t0 = os_ticks() - t0;
+            if (profiled)
+                sim_on();
             idle += t0;
             since += t0;
         }
         all += os_ticks() - since;
+        profile_end();
         sent += scr_bytes_out() - bytes;
     }
     printf("  %-42s %9lu cycles %5lu bytes\n", what,
@@ -340,11 +384,11 @@ static void status(void)
     for (i = 0; i < 2; i++) {
         win->typed = win->pause = 0;
         win->due = 1;
-        start();
+        start("the status line");
         (void)tui_win_class(win->win)->idle(win->win);
         tui_update();
         stop("the status line", 1);
-        start();
+        start("    ed_info in it");
         ed_info(win->v, &in);
         stop("    ed_info in it", 1);
         press(SK_LEFT);
@@ -355,7 +399,7 @@ static void status(void)
 static void menu(void)
 {
     menu_open = 2;
-    start();
+    start("open the File menu");
     tui_menu_bar('f');
 }
 
@@ -366,8 +410,8 @@ static void pages(void)
     TxDoc *copy;
 
     slices("background page breaks", map_slice);
-    start();
-    if (wr_copy(&copy, win->d->tx, NULL) == GE_OK)
+    start("copy the document");
+    if (tx_doc_copy(&copy, win->d->tx, NULL) == GE_OK)
         tx_doc_free(copy);
     stop("copy the document", 1);
     printf("  %u pages\n", (unsigned)win->d->npages);
@@ -376,7 +420,7 @@ static void pages(void)
         o.fmt = fmt;
         o.path = "out.prn";
         o.from = o.to = 2;
-        start();
+        start("start PostScript");
         if (wr_print_start(win->d, &o) != GE_OK)
             return;
         stop(fmt == WF_PS ? "start PostScript" : "start PDF", 1);
@@ -400,7 +444,7 @@ static void one_page(void)
         memset(&o, 0, sizeof o);
         o.fmt = WF_PS + i;
         o.path = out[i];
-        start();
+        start(i ? "export one page as PDF" : "export one page as PostScript");
         if (wr_print_start(d, &o) != GE_OK)
             return;
         while (wr_print_slice())
@@ -418,10 +462,10 @@ static void find(void)
     if (make("big.gw", 250000UL) != GE_OK || app_open("big.gw") != GE_OK)
         return;
     win = wr_wins;
-    start();
+    start("find at the end of 250 KB");
     (void)cmd(CMD_EDIT_FIND, "needle");
     stop("find at the end of 250 KB", 1);
-    start();
+    start("    tx_find_next alone");
     if (tx_find_init(&prog, "needle", TXF_NOCASE) == GE_OK) {
         tx_find_start(&prog, 0);
         while (tx_find_next(&prog, win->d->tx->text, 8192) == GE_BUSY)
@@ -466,11 +510,12 @@ static void comments(void)
 static void save_once(const char *title, u32 every)
 {
     u32 t0, t, due, saved, most = 0, over = 0, n = 0, wait = 0, all = 0, k = 0;
+    u32 own = 0;
 
     printf(" %s\n", title);
     press('x');
     os_sleep(100);
-    start();
+    start("Saved");
     cmd(CMD_FILE_SAVE, NULL);
     stop("\"Saved\" is shown", 1);
     saved = os_ticks();
@@ -478,8 +523,11 @@ static void save_once(const char *title, u32 every)
     while (doc_saving(win->d->doc) && os_ticks() - saved < 90000UL) {
         t0 = os_ticks();
         if (every != 0 && (i32)(t0 - due) >= 0) {
+            profile("a key while saving");
             press((u16)('a' + k % 26));
+            profile_end();
             t = os_ticks() - due;
+            own += os_ticks() - t0;
             wait = GUS_MAX(wait, t);
             all += t;
             k++;
@@ -498,8 +546,10 @@ static void save_once(const char *title, u32 every)
            (unsigned long)over);
     if (k)
         printf("  %lu keys typed meanwhile: wait %lu cycles at most, %lu on "
-               "average\n", (unsigned long)k, (unsigned long)(wait * 8000UL),
-               (unsigned long)(all * 8000UL / k));
+               "average, %lu of it the key's own work\n", (unsigned long)k,
+               (unsigned long)(wait * 8000UL),
+               (unsigned long)(all * 8000UL / k),
+               (unsigned long)(own * 8000UL / k));
     printf("  status %d\n", doc_save_error(win->d->doc));
     fflush(stdout);
 }
@@ -530,7 +580,7 @@ static void saving(void)
     snapshot();
     press('x');
     cmd(CMD_FILE_SAVE, NULL);
-    start();
+    start("save and close");
     cmd(CMD_WINDOW_CLOSE, NULL);
     t = os_ticks() - since;
     printf("  save and close at once %lu cycles\n",
@@ -608,30 +658,30 @@ static void suggestions(void)
     for (i = 0; i < 2; i++) {
         (void)ed_review_step(win->v, 0);
         tui_update();
-        start();
+        start(i ? "reject one" : "accept one");
         (void)cmd(i ? CMD_SUG_REJECT : CMD_SUG_ACCEPT, NULL);
         stop(i ? "reject one" : "accept one", 1);
     }
-    start();
+    start("go to the next one");
     (void)ed_review_step(win->v, 0);
     tui_update();
     stop("go to the next one", 1);
     for (i = 0; i < 10; i++)
         press(SK_DEL);
-    start();
+    start("Del, which marks a character");
     for (i = 0; i < 10; i++)
         press(SK_DEL);
     stop("Del, which marks a character", 10);
     (void)tx_cmt_get(win->d->tx, 0, &c);
     tui_progress_begin("Bench", "Accepting ...");
-    start();
+    start("accept all");
     last_at = since;
     i = ed_settle_all(win->v, NULL, 0, 1, count_slice, &n);
     stop("accept all", 1);
     tui_progress_end();
     printf("  %u accepted (%d), longest slice %lu cycles\n", (unsigned)n, i,
            (unsigned long)(longest * 8000UL));
-    start();
+    start("undo that");
     (void)cmd(CMD_EDIT_UNDO, NULL);
     stop("undo that", 1);
 }

@@ -6,6 +6,7 @@
  *   ntmain.c   the module: commands that work everywhere, quick capture
  *   ntwin.c    the window: panes, input, painting, idle work
  *   ntnote.c   the note shown: opening, saving when it is left
+ *   ntkeep.c   notes that were left until their files are complete
  *   ntcmd.c    commands on notes
  *   ntlink.c   links between notes
  *   ntout.c    the outline of a note
@@ -52,6 +53,8 @@ u32 nt_hash(const char *title);
  * an even address.
  * Of a long one, links beyond the first 64 KB are not seen. */
 int nt_scan(const char *path, NtInfo *info, u8 *buf);
+/* The same from a document: what its file will say. */
+void nt_scan_text(const TxDoc *d, NtInfo *info);
 
 /* ================= a notebook in memory (ntindex.c) =================
  * The list comes at once from a cache file in the notebook's directory,
@@ -80,6 +83,7 @@ typedef struct NtBook {
     u8 sort;
     u8 state;                   /* what the next slice does */
     u8 dirty;                   /* the cache file is out of date */
+    u8 wait;                    /* it is not to be written yet */
     u8 full;                    /* there are more notes than NT_MAX */
     u8 more;                    /* the slice changed what is shown */
     u8 other;                   /* the cache has another order */
@@ -128,6 +132,11 @@ u16 nt_put(NtBook *b, const NtInfo *info);
 void nt_drop(NtBook *b, u16 id);
 /* Reads the file again after it was written. */
 u16 nt_reread(NtBook *b, const char *name);
+/* Takes what d says for its note, whose file has the old contents for a while:
+ * the directory is not asked about it until nt_complete(). done: 0 if the
+ * file could not be completed. */
+u16 nt_pending(NtBook *b, const char *name, const TxDoc *d);
+void nt_complete(NtBook *b, const char *name, int done);
 
 /* Rows of the list. */
 u16 nt_rows(const NtBook *b);
@@ -174,6 +183,19 @@ typedef struct NtLine {         /* a paragraph in the outline */
     u8 flags;
 } NtLine;
 
+typedef struct NtSave {         /* what the user knows of a save */
+    u8 on;                      /* the file is not complete */
+    i8 err;
+} NtSave;
+
+#define NT_KEPT 2
+
+typedef struct NtKept {         /* a note that was left (ntkeep.c) */
+    Doc *doc;
+    u32 tick_at;
+    NtSave save;
+} NtKept;
+
 typedef struct Notes {
     TuiWin *win;
     NtBook book;
@@ -195,9 +217,14 @@ typedef struct Notes {
     GssSheet *sheet;            /* that of all others */
     u16 id;
     u8 write;                   /* it can be changed */
+    NtSave save;
     u8 suggest;                 /* changes are only suggested, in all notes */
     u8 typed, pause, due;       /* status line, as in Write */
     u32 type_at, tick_at;
+    NtKept kept[NT_KEPT];       /* the oldest first */
+    u8 nkept;
+    u8 ahead;                   /* next step of nt_ahead(), 0: none */
+    i8 dir;                     /* the way the highlight went last */
     char back[100];             /* titles of the notes that link to it */
     u8 back_due;
     TxFind find;                /* edit.find */
@@ -235,10 +262,28 @@ void nt_cell(Notes *n, int x, int y, int w, const char *s, ScrAttr a,
 int nt_show(Notes *n, int write);
 /* Saves the note and closes it. 0: that failed and the user stays. */
 int nt_leave(Notes *n);
+/* In idle time: the note shown follows the highlight, a slice at a time. */
+void nt_catch_up(Notes *n);
 int nt_save(Notes *n);
 /* Makes sure the note can be changed; says so if not. */
 int nt_need_write(Notes *n);
 int nt_note_idle(Notes *n);             /* 1 while there is more to do */
+
+/* ================= notes that were left (ntkeep.c) ================= */
+
+/* Keeps a document with write access until its file is complete. */
+void nt_keep(Notes *n, Doc *d);
+/* Gives it back to be shown again; NULL if there is none with this path. */
+Doc *nt_keep_take(Notes *n, const char *path, NtSave *save);
+/* Completes the files and closes the documents now: before anything that
+ * reads the files itself or needs their locks. */
+void nt_keep_end(Notes *n);
+int nt_keep_idle(Notes *n);             /* 1 while there is more to do */
+/* Follows a save: brings the list up to date when the file is complete, and
+ * tells of an error once. */
+void nt_save_watch(Notes *n, const Doc *d, NtSave *s);
+/* Has the system find the files of the next note in the list. 1: more. */
+int nt_ahead(Notes *n);
 
 /* ================= commands (ntcmd.c, ntlink.c, ntexp.c) ================= */
 

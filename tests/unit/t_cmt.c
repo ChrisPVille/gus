@@ -171,9 +171,11 @@ static void test_ops(void)
  * The oracle marks every character that belongs to a comment. The marked ones
  * always lie together. A character typed between two of them is one too. */
 #ifdef GUS_HOST
-#define ROUNDS 300
+#define ROUNDS 400
+#define LOGGED 2600
 #else
 #define ROUNDS 12
+#define LOGGED 1000
 #endif
 #define TEXT 240
 #define NCMT 6
@@ -243,13 +245,18 @@ static void state(const TxDoc *d, State *s)
     }
 }
 
-/* One random operation of one to three changes, for the oracle too. */
+/* One random operation of one to three changes, or of very many, for the
+ * oracle too. */
 static u16 random_op(void)
 {
-    u16 len = 0, pos = 0, sites = (u16)(1 + rnd(3)), n, step;
+    const int many = rnd(8) == 0;
+    u16 len = 0, pos = 0, sites = (u16)(many ? 20 + rnd(20) : 1 + rnd(3));
+    u16 n, step;
 
     while (sites-- > 0) {
-        step = rnd((u16)(1 + (tlen - 1 - pos) / 2));
+        if (len > sizeof op - 60)
+            break;
+        step = rnd((u16)(1 + (tlen - 1 - pos) / (many ? sites + 1 : 2)));
         if (step > 0)
             len = tx_op_add_retain(op, len, sizeof op, step);
         pos = (u16)(pos + step);
@@ -261,7 +268,7 @@ static u16 random_op(void)
             pos = (u16)(pos + n);
         }
         if (rnd(2) && pos + 1 < tlen) {
-            n = (u16)(1 + rnd((u16)GUS_MIN(40, tlen - 1 - pos)));
+            n = (u16)(1 + rnd((u16)GUS_MIN(many ? 4 : 40, tlen - 1 - pos)));
             len = tx_op_add_delete(op, len, sizeof op, n);
             o_delete(pos, n);
         }
@@ -272,7 +279,7 @@ static u16 random_op(void)
 static void test_random(void)
 {
     static State was[STEPS];
-    static u8 log[STEPS][900];
+    static u8 log[STEPS][LOGGED];
     static u16 loglen[STEPS];
     State now;
     TxDoc *d;

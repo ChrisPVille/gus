@@ -1,15 +1,18 @@
 /* shpage.c -- a slide on paper (SH-4): set into a rectangle of the page with
- * the fonts and sizes of the style sheet, a paragraph at a time.
+ * the fonts and sizes of the style sheet, a line at a time.
  *
  * First the text is measured. If it is too high for the slide, or a line of
- * code too wide, everything below the title gets smaller until it fits. */
+ * code too wide, everything below the title gets smaller until it fits. What
+ * does not fit at the smallest size is left out, and p->lost says so. */
 #include "sh_int.h"
 #include <string.h>
 
 #define P_TITLE 0
 #define P_MEASURE 1
-#define P_DRAW 2
-#define P_DONE 3
+#define P_MIDDLE 2              /* the height of the title of a title slide */
+#define P_MIDTITLE 3            /* that title */
+#define P_DRAW 4
+#define P_DONE 5
 
 #define SHRINK 88               /* per cent of the size, each time */
 #define SMALLEST 250            /* and not below 1/1000 of what it was */
@@ -118,22 +121,45 @@ u32 sh_paper_line(const TxDoc *tx, PrOut *o, u32 from, u32 end,
     return next;
 }
 
-/* Sets a paragraph from *y down, or only measures it with o NULL. */
-static int set_para(ShPaper *p, PrOut *o, const ShPara *a, const GssPrint *g,
-                    u16 scale, PrLen x, PrLen *y, PrLen width, int align)
+/* ---- a paragraph, line by line ---- */
+
+/* Begins to set a paragraph, or only to measure it with o NULL. */
+static void begin_lines(ShPaper *p, PrOut *o, const ShPara *a, u16 scale,
+                        PrLen x, PrLen y, PrLen width, int align)
 {
-    const PrLen size = GUS_MAX(scaled(g->size, scale), PR_PT(3));
-    const PrLen lead = scaled(g->leading, scale);
+    p->a = *a;
+    p->g = style_of(p, a);
+    p->to = o;
+    p->line = a->from;
+    p->lscale = scale;
+    p->lx = x;
+    p->ly = y;
+    p->lw = width;
+    p->align = (u8)align;
+    p->busy = 1;
+}
+
+/* Sets the next line; p->busy is 0 behind the last one, and p->ly how far down
+ * the text is. */
+static int one_line(ShPaper *p)
+{
+    const GssPrint *g = p->g;
+    const PrLen size = GUS_MAX(scaled(g->size, p->lscale), PR_PT(3));
+    const PrLen lead = scaled(g->leading, p->lscale);
     /* The ascender and a share of the room between lines. */
     const PrLen down = (lead - size) / 2 + size * 8 / 10;
-    u32 pos = a->from;
 
-    do {
-        pos = sh_paper_line(p->k->tx, o, pos, a->end, g, size, x, *y + down,
-                            width, align);
-        *y += lead;
-    } while (pos <= a->end);
-    return o != NULL ? io_wr_err(o->w) : GE_OK;
+    if (p->phase == P_DRAW && p->line > p->a.from &&
+        p->ly + lead > p->by + p->bh) {
+        p->lost = 1;
+        p->busy = 0;
+        return GE_OK;
+    }
+    p->line = sh_paper_line(p->k->tx, p->to, p->line, p->a.end, g, size,
+                            p->lx, p->ly + down, p->lw, p->align);
+    p->ly += lead;
+    p->busy = (u8)(p->line <= p->a.end);
+    return p->to != NULL ? io_wr_err(p->to->w) : GE_OK;
 }
 
 /* ================= tables ================= */
@@ -168,19 +194,19 @@ static int is_number(const u8 *s, u16 n)
     return digits;
 }
 
-/* Widths of the columns of the table that starts at pos; those that are
- * wider than their share give way. */
-static void columns(ShPaper *p, u32 pos, u32 to, PrLen width)
+/* Widths of the columns of the table: takes one more row of it, from
+ * p->rows on. 0 behind the last one; columns that are wider than their share
+ * give way then. */
+static int measure_row(ShPaper *p)
 {
+    const u32 to = p->col || !p->split ? p->s.to : p->split;
     ShPara a;
     const GssPrint *g;
     PrLen all = 0, size;
     u16 n, at, len, i;
 
-    memset(p->colw, 0, sizeof p->colw);
-    p->ncols = 0;
-    while (sh_para(p->k, &pos, to, &a) &&
-           (a.kind == SK_TR || a.kind == SK_TH)) {
+    if (sh_para(p->k, &p->rows, to, &a) &&
+        (a.kind == SK_TR || a.kind == SK_TH)) {
         g = style_of(p, &a);
         size = scaled(g->size, p->scale);
         n = read_row(p, &a);
@@ -191,13 +217,15 @@ static void columns(ShPaper *p, u32 pos, u32 to, PrLen width)
             at = (u16)(at + len + 1);
         }
         p->ncols = (u8)GUS_MAX(p->ncols, i);
+        return 1;
     }
     for (i = 0; i < p->ncols; i++)
         all += p->colw[i] + COL_GAP;
-    if (all > width)
+    if (all > p->bw)
         for (i = 0; i < p->ncols; i++)
-            p->colw[i] = GUS_MAX(p->colw[i] - (all - width) / p->ncols,
+            p->colw[i] = GUS_MAX(p->colw[i] - (all - p->bw) / p->ncols,
                                  PR_PT(6));
+    return 0;
 }
 
 static int put_row(ShPaper *p, PrOut *o, const ShPara *a, PrLen x, PrLen *y)
@@ -219,6 +247,8 @@ static int put_row(ShPaper *p, PrOut *o, const ShPara *a, PrLen x, PrLen *y)
         while (k > 0 && (w = pr_text_width(g->font, size, row + at, k)) >
                         p->colw[i])
             k--;
+        if (k < len)
+            p->lost = 1;
         if (k > 0)
             rc = o->drv->text(o, is_number(row + at, len) ?
                               x + p->colw[i] - w : x, base, g->font, size,
@@ -314,7 +344,7 @@ static int too_wide(const ShPaper *p, const ShPara *a, const GssPrint *g,
            (scaled(g->size, p->scale) / 10) / 100 > width / 1000;
 }
 
-/* Sets or measures the paragraph a; p->at follows. */
+/* Sets or measures the paragraph a, or begins to; p->at follows. */
 static int one_para(ShPaper *p, PrOut *o, const ShPara *a)
 {
     const GssPrint *g = style_of(p, a);
@@ -324,27 +354,27 @@ static int one_para(ShPaper *p, PrOut *o, const ShPara *a)
     PrLen y = p->by + p->at;
     int rc = GE_OK, align = g->align;
 
-    /* What does not fit at the smallest size is left out. */
-    if (o != NULL && p->at >= p->bh)
+    if (o != NULL && p->at >= p->bh) {
+        p->lost = 1;
         return GE_OK;
+    }
     if (what != SK_LI && what != SK_OL)
         memset(p->num, 0, sizeof p->num);
     if (what == SK_TR || what == SK_TH) {
-        if (p->first)
-            columns(p, a->from, p->col || !p->split ? p->s.to : p->split,
-                    p->bw);
+        if (p->first && o != NULL) {
+            /* This paragraph comes again when the widths are known. */
+            memset(p->colw, 0, sizeof p->colw);
+            p->ncols = 0;
+            p->rows = p->pos = a->from;
+            p->table = 1;
+            p->first = 0;
+            return GE_OK;
+        }
         rc = put_row(p, o, a, x, &y);
         p->first = 0;
     } else {
         p->first = 1;
-        if (what == SK_OBJECT) {
-            if (o == NULL)
-                p->objects++;
-            else
-                rc = put_object(p, o, a, x, y, p->bw,
-                                GUS_MIN(p->left, p->bh - p->at));
-            y += o == NULL ? 0 : p->left;
-        } else {
+        if (what != SK_OBJECT) {
             if (p->at > 0)
                 y += scaled(g->space_before, p->scale);
             if (what == SK_LI || what == SK_OL)
@@ -355,14 +385,31 @@ static int one_para(ShPaper *p, PrOut *o, const ShPara *a)
                 align = PR_ALIGN_RIGHT;
             if (what == SK_CODE && too_wide(p, a, g, p->bw))
                 p->wide = 1;
-            if (rc == GE_OK)
-                rc = set_para(p, o, a, g, p->scale, x + left, &y,
-                              p->bw - left -
-                              scaled(g->indent_right, p->scale), align);
+            begin_lines(p, o, a, p->scale, x + left, y, p->bw - left -
+                        scaled(g->indent_right, p->scale), align);
+            return rc;
+        }
+        if (o == NULL) {
+            p->objects++;
+        } else {
+            rc = put_object(p, o, a, x, y, p->bw,
+                            GUS_MIN(p->left, p->bh - p->at));
+            y += p->left;
         }
         y += scaled(g->space_after, p->scale);
     }
     p->at = y - p->by;
+    return rc;
+}
+
+/* A line of the paragraph begun, or its end. */
+static int go_on(ShPaper *p)
+{
+    int rc = one_line(p);
+
+    if (!p->busy)
+        p->at = p->ly + scaled(p->g->space_after, p->scale) -
+                p->by;
     return rc;
 }
 
@@ -398,27 +445,34 @@ static int next_para(ShPaper *p, ShPara *a)
 
 /* ================= a slide ================= */
 
-/* Puts the title up and finds the room below it. */
-static int put_title(ShPaper *p)
+/* Begins with the title, unless there is none or it goes in the middle. */
+static void begin_title(ShPaper *p)
 {
     ShPara a;
-    const GssPrint *g;
     u32 pos = p->s.from;
-    PrLen y = p->y;
-    int rc = GE_OK, line = p->theme->rule && p->s.layout != SL_TITLE;
 
     p->bx = p->x;
+    p->ly = p->y;
     p->bw = p->w;
     if (p->s.titled && p->s.layout != SL_TITLE &&
-        sh_para(p->k, &pos, p->s.to, &a)) {
-        g = style_of(p, &a);
-        rc = set_para(p, p->o, &a, g, p->base, p->x, &y, p->w, g->align);
-        if (rc == GE_OK && line) {
+        sh_para(p->k, &pos, p->s.to, &a))
+        begin_lines(p, p->o, &a, p->base, p->x, p->y, p->w,
+                    style_of(p, &a)->align);
+}
+
+/* The title stands: the room below it. */
+static int below_title(ShPaper *p)
+{
+    PrLen y = p->ly;
+    int rc = GE_OK;
+
+    if (y > p->y) {
+        if (p->theme->rule) {
             y += scaled(PR_PT(4), p->base);
             rc = p->o->drv->rule(p->o, p->x, y, p->x + p->w, y,
                                  scaled(PR_PT(2), p->base));
         }
-        y += scaled(g->space_after, p->base);
+        y += scaled(p->g->space_after, p->base);
     }
     p->by = y;
     p->bh = GUS_MAX(p->y + p->h - y, PR_PT(4));
@@ -431,24 +485,17 @@ static int put_title(ShPaper *p)
     return rc;
 }
 
-/* The title of a title slide goes in the middle, with the text below it. */
-static int put_middle(ShPaper *p)
+/* The title of a title slide goes in the middle, with the text below it:
+ * measures it first. 0 if there is none. */
+static int begin_middle(ShPaper *p, PrOut *o, PrLen y)
 {
     ShPara a;
-    const GssPrint *g;
     u32 pos = p->s.from;
-    PrLen h = 0, y;
-    int rc = GE_OK;
 
     if (!p->s.titled || !sh_para(p->k, &pos, p->s.to, &a))
-        return GE_OK;
-    g = style_of(p, &a);
-    (void)set_para(p, NULL, &a, g, p->base, p->x, &h, p->w, 0);
-    y = p->y + GUS_MAX((p->h - h - p->used) / 2, 0L);
-    rc = set_para(p, p->o, &a, g, p->base, p->x, &y, p->w, PR_ALIGN_CENTER);
-    p->by = y + scaled(g->space_after, p->base);
-    p->bh = GUS_MAX(p->y + p->h - p->by, PR_PT(4));
-    return rc;
+        return 0;
+    begin_lines(p, o, &a, p->base, p->x, y, p->w, PR_ALIGN_CENTER);
+    return 1;
 }
 
 /* All is measured: smaller, or go on to setting it. */
@@ -472,7 +519,9 @@ static int fit(ShPaper *p)
     p->phase = P_DRAW;
     if (p->s.layout == SL_TITLE) {
         restart(p, 0);
-        return put_middle(p);
+        if (begin_middle(p, NULL, 0L))
+            p->phase = P_MIDDLE;
+        return GE_OK;
     }
     if (p->s.layout == SL_QUOTE && !p->objects && p->used < room) {
         p->by += (room - p->used) / 2;
@@ -498,6 +547,7 @@ void sh_paper_begin(ShPaper *p, ShDeck *k, const GssSheet *sheet,
     p->w = w;
     p->h = h;
     p->scale = p->base = (u16)GUS_MIN(w / (design_w / 1000), 4000L);
+    begin_title(p);
 }
 
 int sh_paper_step(ShPaper *p)
@@ -507,18 +557,46 @@ int sh_paper_step(ShPaper *p)
 
     switch (p->phase) {
     case P_TITLE:
-        rc = put_title(p);
+        if (p->busy) {
+            rc = one_line(p);
+            break;
+        }
+        rc = below_title(p);
         p->phase = P_MEASURE;
         restart(p, 0);
         break;
     case P_MEASURE:
-        if (next_para(p, &a))
+        if (p->busy)
+            rc = go_on(p);
+        else if (next_para(p, &a))
             rc = one_para(p, NULL, &a);
         else
             rc = fit(p);
         break;
+    case P_MIDDLE:
+        if (p->busy) {
+            rc = one_line(p);
+            break;
+        }
+        p->phase = P_MIDTITLE;
+        (void)begin_middle(p, p->o, p->y +
+                           GUS_MAX((p->h - p->ly - p->used) / 2, 0L));
+        break;
+    case P_MIDTITLE:
+        if (p->busy) {
+            rc = one_line(p);
+            break;
+        }
+        p->by = p->ly + scaled(p->g->space_after, p->base);
+        p->bh = GUS_MAX(p->y + p->h - p->by, PR_PT(4));
+        p->phase = P_DRAW;
+        break;
     case P_DRAW:
-        if (next_para(p, &a))
+        if (p->table)
+            p->table = (u8)measure_row(p);
+        else if (p->busy)
+            rc = go_on(p);
+        else if (next_para(p, &a))
             rc = one_para(p, p->o, &a);
         else
             p->phase = P_DONE;

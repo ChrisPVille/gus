@@ -156,11 +156,10 @@ void wr_spell_op(WrWin *w, const u8 *op, u16 n)
     u32 b;
     u16 i;
 
-    if (dict != D_OPEN || !marks_on || !tx_op_extent(op, n, &c.a, &b))
+    if (dict != D_OPEN || !marks_on || !tx_op_span(op, n, &c.a, &b, &c.delta))
         return;
     c.op = op;
     c.n = n;
-    c.delta = tx_op_delta(op, n);
     c.old = b - (u32)c.delta;
     w->beyond = 0xFFFFFFFFUL;
     for (i = 0, e = w->line; i < w->lines; i++, e++) {

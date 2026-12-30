@@ -103,6 +103,7 @@ static int near_one(const TxDoc *d, u32 from, u32 to, int *i, u32 *a, u32 *b,
 {
     TxCmts *t = TX_IMPL(d)->cmts;
     const TxCmt *x;
+    const u16 *hit;
     int k = *i, n;
     u32 p;
 
@@ -110,9 +111,10 @@ static int near_one(const TxDoc *d, u32 from, u32 to, int *i, u32 *a, u32 *b,
         return -1;
     if (k == 0 && (from < t->w0 || to > t->w1))
         list_near(t, from, to);
-    n = t->w1 > 0 ? (int)t->nhit : (int)t->n;
+    hit = t->w1 > 0 ? t->hit : NULL;
+    n = hit != NULL ? (int)t->nhit : (int)t->n;
     for (; k < n; k++) {
-        x = &t->c[t->w1 > 0 ? (int)t->hit[k] : k];
+        x = &t->c[hit != NULL ? (int)hit[k] : k];
         p = x->from;
         p = NOW(t, p);
         if (p >= to)
@@ -158,6 +160,10 @@ int tx_cmt_next(const TxDoc *d, u32 pos, int back, u32 *at)
 
 int tx_cmt_near(const TxDoc *d, u32 from, u32 to, int *i, u32 *a, u32 *b)
 {
+    const TxCmts *t = TX_IMPL(d)->cmts;
+
+    if (t == NULL || t->n == t->nsug)
+        return -1;
     return near_one(d, from, to, i, a, b, 0);
 }
 
@@ -363,6 +369,48 @@ void tx_cmts_free(TxDoc *d)
     TX_IMPL(d)->cmts = NULL;
 }
 
+static TxBody *body_like(const TxBody *b)
+{
+    const u16 na = (u16)strlen(b->s);
+    const char *text = b->s + na + 1;
+
+    return new_body((const u8 *)b->s, na, (const u8 *)text,
+                    (u16)strlen(text));
+}
+
+int tx_cmts_copy(TxDoc *d, const TxDoc *from)
+{
+    TxCmts *t = TX_IMPL(from)->cmts, *to;
+    const TxCmt *x, *end;
+    TxCmt *y;
+    int rc;
+
+    if (t == NULL || t->nsug == 0)
+        return GE_OK;
+    tx_cmts_settle(t);
+    rc = room(d, t->nsug);
+    if (rc != GE_OK)
+        return rc;
+    to = TX_IMPL(d)->cmts;
+    y = to->c;
+    for (x = t->c, end = x + t->n; x < end; x++) {
+        if (!(x->flags & TXC_SUG) || x->from == x->to)
+            continue;
+        *y = *x;
+        /* The bodies are shared: nothing changes one. */
+        if (x->body->refs == 0xFFFF)
+            y->body = body_like(x->body);
+        else
+            x->body->refs++;
+        if (y->body == NULL)
+            return GE_NOMEM;
+        y++;
+        to->n++;
+        to->nsug++;
+    }
+    return GE_OK;
+}
+
 /* ---- operations ---- */
 
 void tx_cmts_drop(TxBody *list)
@@ -534,48 +582,232 @@ static int in_gap(TxCmts *t, int kind, u32 pos, u32 n, int joins)
     return 1;
 }
 
+/* ---- many changes at once ----
+ * An operation can change the text in many places. The table is gone through
+ * once for up to SITES of them, not once for each. */
+#ifdef GUS_DOS
+#define SITES 8                 /* these stay in memory */
+#else
+#define SITES 24
+#endif
+
+typedef struct Site {           /* text put in or taken out */
+    u32 pos, end;               /* the same if it is put in; positions before
+                                 * any of those listed */
+    u32 n;
+    u32 before;                 /* what those in front of it add to the length,
+                                 * modulo 2^32 */
+    u8 kind;                    /* TXO_INSERT or TXO_DELETE */
+    u8 joins;                   /* TX_JOINS, or as mark_ends() has it */
+} Site;
+
+typedef struct Sites {
+    TxScan s;                   /* the components still to come, */
+    u32 at;                     /* and where they are */
+    u32 grown;                  /* what those listed add */
+    u16 n;
+    Site site[SITES];
+} Sites;
+
+static Sites sl;
+
+/* Lists the next of them; 0: there are none. */
+static int more_sites(void)
+{
+    Site *x = sl.site;
+    TxComp c;
+
+    sl.grown = 0;
+    sl.n = 0;
+    while (sl.n < SITES && tx_comp_next(&sl.s, &c) > 0) {
+        if (c.n == 0)
+            continue;
+        if (c.kind == TXO_INSERT || c.kind == TXO_DELETE) {
+            x->pos = sl.at;
+            x->end = c.kind == TXO_DELETE ? sl.at + c.n : sl.at;
+            x->n = c.n;
+            x->before = sl.grown;
+            x->kind = c.kind;
+            x->joins = (u8)(c.kind == TXO_INSERT && TX_JOINS(&c));
+            sl.grown += c.kind == TXO_INSERT ? c.n : 0UL - c.n;
+            sl.n++;
+            x++;
+        }
+        if (c.kind != TXO_INSERT)
+            sl.at += c.n;
+    }
+    return sl.n > 0;
+}
+
+/* The first site that does not end in front of pos, looked for from x on in
+ * either direction: ranges near each other in the table are so in the text,
+ * most often. One does. */
+static const Site *site_near(const Site *x, u32 pos)
+{
+    while (x > sl.site && x[-1].end >= pos)
+        x--;
+    while (x->end < pos)
+        x++;
+    return x;
+}
+
+/* Moves all ranges over the sites listed. */
+static void shift_all(TxCmts *t)
+{
+    const Site *const stop = sl.site + sl.n, *first = sl.site, *s;
+    const u32 start = sl.site[0].pos, end = stop[-1].end;
+    TxCmt *x, *last = t->c + t->n;
+    u32 at;
+
+    for (x = t->c; x < last; x++) {
+        if (x->to < start)
+            continue;
+        if (x->from > end) {
+            x->from += sl.grown;
+            x->to += sl.grown;
+            continue;
+        }
+        first = site_near(first, x->from);
+        x->from += first->before;
+        x->to += first->before;
+        for (s = first; s < stop && (at = s->pos + s->before) <= x->to; s++) {
+            if (s->kind == TXO_INSERT) {
+                widen(x, &x->from, &x->to, at, s->n, s->joins);
+            } else {
+                x->from = moved(x->from, at, s->n);
+                x->to = moved(x->to, at, s->n);
+            }
+        }
+    }
+}
+
 /* Moves all anchors as tx_cmt_map does. This runs for every character typed
- * into a text with comments. Returns where the last change was that needs
- * find_gap, or TX_FAR. */
+ * into a text with comments. Returns where the change was if there is but one
+ * and it needs find_gap, or TX_FAR. */
 static u32 shift(TxCmts *t, const u8 *op, u16 n)
 {
     TxScan s;
     TxComp c;
-    TxCmt *x, *end = t->c + t->n;
+    const u8 *p;
     u32 pos = 0, at = TX_FAR;
-    int joins;
+    u16 sites = 0;
 
     s.p = op;
     s.end = op + n;
-    while (tx_comp_next(&s, &c) > 0) {
-        joins = c.kind == TXO_INSERT && c.n > 0 && TX_JOINS(&c);
+    for (p = op; tx_comp_next(&s, &c) > 0; p = s.p) {
         if ((c.kind == TXO_INSERT || c.kind == TXO_DELETE) &&
-            !in_gap(t, c.kind, pos, c.n, joins)) {
-            tx_cmts_settle(t);
-            t->w1 = 0;
-            at = c.kind == TXO_INSERT ? pos + c.n : pos;
-        } else if (c.kind == TXO_DELETE) {
-            continue;
-        } else {
+            !in_gap(t, c.kind, pos, c.n,
+                    c.kind == TXO_INSERT && c.n > 0 && TX_JOINS(&c)))
+            break;
+        if (c.kind != TXO_DELETE)
             pos += c.n;
-            continue;
-        }
-        if (c.kind == TXO_INSERT) {
-            for (x = t->c; x < end; x++)
-                if (x->to >= pos)
-                    widen(x, &x->from, &x->to, pos, c.n, joins);
-        } else {
-            for (x = t->c; x < end; x++) {
-                if (x->to < pos)
-                    continue;
-                x->from = moved(x->from, pos, c.n);
-                x->to = moved(x->to, pos, c.n);
-            }
-            continue;
-        }
-        pos += c.n;
     }
-    return at;
+    if (p == s.end)
+        return at;
+    tx_cmts_settle(t);
+    t->w1 = 0;
+    sl.s.p = p;
+    sl.s.end = s.end;
+    for (sl.at = pos; more_sites(); sl.at += sl.grown) {
+        shift_all(t);
+        sites = (u16)(sites + sl.n);
+        at = sl.site[0].pos;
+        if (sl.site[0].kind == TXO_INSERT)
+            at += sl.site[0].n;
+    }
+    return sites == 1 ? at : TX_FAR;
+}
+
+/* Whether putting back what site x takes out would make the insertion that is
+ * suggested up to there grow over it again: typing in suggest mode and taking
+ * it back is not to become expensive. */
+static int all_join(const TxStore *t, Site *x)
+{
+    u32 pos;
+    u16 k, attr;
+
+    if (x->joins != 2)
+        return x->joins;
+    x->joins = 0;
+    if (x->n > 64)
+        return 0;
+    for (pos = x->pos; pos < x->end; pos += k) {
+        k = tx_run(t, pos, NULL, (u16)(x->end - pos), &attr);
+        if (!(attr & (tx_char(t, pos) == '\n' ? TXP_SUG_INS : TXA_SUG_INS)))
+            return 0;
+    }
+    x->joins = 1;
+    return 1;
+}
+
+/* Marks the ranges of which an end lies in what a listed site takes out. */
+static int mark_ends(TxCmts *t, const TxStore *text)
+{
+    Site *const stop = sl.site + sl.n, *s;
+    const Site *first = sl.site;
+    const u32 start = sl.site[0].pos, end = stop[-1].end;
+    TxCmt *x, *last = t->c + t->n;
+    int any = 0;
+
+    for (s = sl.site; s < stop; s++)
+        s->joins = 2;                   /* not known */
+    for (x = t->c; x < last; x++) {
+        if (x->to < start || x->from > end || TX_REPLY(x))
+            continue;
+        first = site_near(first, x->from);
+        for (s = sl.site + (first - sl.site); s < stop && s->pos <= x->to;
+             s++) {
+            if (s->kind != TXO_DELETE ||
+                (x->from < s->pos && x->to > s->end) ||
+                ((x->flags & TXC_INS) && x->from < s->pos &&
+                 x->to == s->end && all_join(text, s)))
+                continue;
+            any = x->mark = 1;
+            break;
+        }
+    }
+    return any;
+}
+
+int tx_cmts_mark(const TxDoc *d, const u8 *op, u16 n)
+{
+    TxCmts *t = TX_IMPL(d)->cmts;
+    TxScan s;
+    TxComp c;
+    Site x;
+    const u8 *p;
+    u32 pos = 0;
+    int any = 0, i;
+
+    s.p = op;
+    s.end = op + n;
+    for (p = op; tx_comp_next(&s, &c) > 0; p = s.p) {
+        if (c.kind == TXO_DELETE && !tx_cmts_apart(t, pos, c.n)) {
+            x.pos = pos;
+            x.end = pos + c.n;
+            x.n = c.n;
+            x.joins = 2;
+            /* What was typed last into an insertion comes back into it. */
+            if (!(t->grows && t->lo < pos && x.end == t->hi + t->add &&
+                  t->nsug > 0 && all_join(d->text, &x)))
+                break;
+        }
+        if (c.kind != TXO_INSERT)
+            pos += c.n;
+    }
+    if (p == s.end)
+        return 0;
+    tx_cmts_settle(t);
+    sl.s.p = p;
+    sl.s.end = s.end;
+    for (sl.at = pos; more_sites(); )
+        any |= mark_ends(t, d->text);
+    /* Those the operation itself sets have their old place in it. */
+    for (s.p = p; any && tx_comp_next(&s, &c) > 0; )
+        if ((c.kind == TXO_CMT || c.kind == TXO_ANCHOR) &&
+            (i = tx_cmt_find(d, c.attr)) >= 0)
+            t->c[i].mark = 0;
+    return any;
 }
 
 /* The position a range can reach: the final paragraph mark can only be in one
@@ -583,6 +815,46 @@ static u32 shift(TxCmts *t, const u8 *op, u16 n)
 static u32 limit(const TxCmt *x, u32 len)
 {
     return x->flags & TXC_FMT ? len : len - 1;
+}
+
+/* Makes places for the comments that the operation adds if they are more than
+ * one: one by one each would move the others. */
+static void open_places(TxDoc *d, const u8 *op, u16 n)
+{
+    TxCmts *t = TX_IMPL(d)->cmts;
+    u16 *id = (u16 *)(void *)&t->c[t->cap], k = 0, i;
+    TxCmt *x, *to;
+    TxScan s;
+    TxComp c;
+
+    s.p = op;
+    s.end = op + n;
+    while (tx_comp_next(&s, &c) > 0) {
+        if (c.kind != TXO_CMT || c.size == 0 || tx_cmt_find(d, c.attr) >= 0)
+            continue;
+        for (i = k; i > 0 && id[i - 1] > c.attr; i--)
+            ;
+        if (i > 0 && id[i - 1] == c.attr)
+            continue;
+        memmove(id + i + 1, id + i, (u16)((k - i) * sizeof *id));
+        id[i] = c.attr;
+        k++;
+    }
+    if (k < 2)
+        return;
+    x = t->c + t->n;
+    t->n = (u16)(t->n + k);
+    for (to = t->c + t->n; k > 0; ) {
+        for (i = 0; x > t->c && x[-1].id > id[k - 1]; i++)
+            x--;
+        if (i > 0) {
+            to -= i;
+            memmove(to, x, (u16)(i * sizeof *x));
+        }
+        memset(--to, 0, sizeof *to);
+        to->id = id[--k];
+        to->body = &dead;
+    }
 }
 
 /* The records that the operation itself sets or takes out. Not kept resident
@@ -595,12 +867,13 @@ static void set_records(TxDoc *d, const u8 *op, u16 n, TxBody *list)
     TxBody *body, *same;
     TxScan s;
     TxComp c;
-    TxCmt *x, *y, *end;
+    TxCmt *x, *y, *end, *from;
     u16 na, nt;
     int i, gone = 0;
 
     tx_cmts_settle(t);
     t->w1 = 0;
+    open_places(d, op, n);
     s.p = op;
     s.end = op + n;
     while (tx_comp_next(&s, &c) > 0) {
@@ -646,15 +919,16 @@ static void set_records(TxDoc *d, const u8 *op, u16 n, TxBody *list)
         x->to = GUS_MIN(x->to, limit(x, len));
         x->from = GUS_MIN(x->from, x->to);
     }
-    if (gone) {
-        for (x = y = t->c, end = x + t->n; x < end; x++)
-            if (x->body != &dead) {
-                if (y != x)
-                    *y = *x;
-                y++;
-            }
-        t->n = (u16)(y - t->c);
+    for (x = y = t->c, end = x + t->n; gone && x < end; x++) {
+        /* Those that stay move in as few pieces as they are in. */
+        for (from = x; x < end && x->body != &dead; x++)
+            ;
+        if (y != from)
+            memmove(y, from, (u16)((u8 *)x - (u8 *)from));
+        y += x - from;
     }
+    if (gone)
+        t->n = (u16)(y - t->c);
 }
 
 void tx_cmts_commit(TxDoc *d, const u8 *op, u16 n, int changes, TxBody *list)
@@ -804,6 +1078,54 @@ int tx_cmts_load(TxDoc *d, const TxComment *c)
     x->time = c->time;
     t->at = (u16)(i + 1);
     return load_body(t, (u16)i, c->author, c->text);
+}
+
+/* What follows the line whose rest at p is the author, a tab and the text of
+ * b; NULL: it is another. */
+static const u8 *same_body(const TxBody *b, const u8 *p)
+{
+    const u8 *s = (const u8 *)b->s;
+
+    while (*s == *p && *s != '\0') {
+        s++;
+        p++;
+    }
+    if (*s++ != '\0' || *p++ != '\t')
+        return NULL;
+    while (*s == *p && *s != '\0') {
+        s++;
+        p++;
+    }
+    return *s == '\0' && *p == '\n' ? p + 1 : NULL;
+}
+
+const u8 *tx_cmts_load_same(TxDoc *d, u16 id, u16 parent, u32 time,
+                            const u8 *rest)
+{
+    TxCmts *t = TX_IMPL(d)->cmts;
+    const u8 *next;
+    TxBody *b;
+    TxCmt *x;
+    u16 k;
+
+    if (t == NULL || t->at >= t->n)
+        return NULL;
+    x = &t->c[t->at];
+    if (x->id != id || x->body != NULL || !(x->flags & TXC_SUG))
+        return NULL;
+    for (k = 1; k <= NEIGHBOURS && k <= t->at; k++) {
+        b = x[-(int)k].body;
+        if (b == NULL || b->refs == 0xFFFF ||
+            (next = same_body(b, rest)) == NULL)
+            continue;
+        x->parent = parent;
+        x->time = time;
+        x->body = b;
+        b->refs++;
+        t->at++;
+        return next;
+    }
+    return NULL;
 }
 
 void tx_cmts_loaded(TxDoc *d)

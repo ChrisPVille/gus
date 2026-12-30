@@ -8,7 +8,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | Phase | planned | partly built | implemented, untested | built | verified |
 |---|---:|---:|---:|---:|---:|
 | 1 | 9 | 10 | 1 | 43 | 0 |
-| 2 | 68 | 11 | 1 | 60 | 0 |
+| 2 | 63 | 13 | 1 | 63 | 0 |
 | 3 | 43 | 0 | 0 | 0 | 0 |
 | 4 | 40 | 0 | 0 | 0 | 0 |
 | 5 | 19 | 0 | 0 | 0 | 0 |
@@ -65,12 +65,12 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | WR-13 | Comments: notes on a range, with reply and resolve. | P1 | both | Standalone | 2 |  | t_wr_note | built |
 | WR-14 | Suggest mode: tracked insertions and deletions, accepted or rejected singly or together. A file passed between two people carries its suggestions. | P1 | both | Standalone | 2 |  | t_ed_sug, t_wr_sug | built |
 | WR-15 | Tables: grid editing with line-drawing characters, header rows, alignment, simple formulas through the formula core. | P1 | both | Standalone | 2 |  |  | planned |
-| WR-16 | Footnotes. | P1 | both | Standalone | 2 |  |  | planned |
+| WR-16 | Footnotes. | P1 | both | Standalone | 2 |  | t_wr_find, tests/print | partly built: footnotes side by side merge |
 | WR-17 | Outline view: collapse, expand, promote, demote and move sections. | P1 | both | Standalone | 2 |  |  | planned |
-| WR-18 | Fields: date, page, page count, title, author, cross-reference, table of contents. | P1 | both | Standalone | 2 |  |  | planned |
-| WR-19 | Templates: letter, memo, report, article, fax cover, and the user’s own. | P1 | both | Standalone | 2 |  |  | planned |
-| WR-20 | Word count and readability statistics. | P1 | both | Standalone | 2 |  |  | planned |
-| WR-21 | Filter the selection through any command, such as `sort` or `fmt`. | P1 | Full | Standalone | 2 |  |  | planned |
+| WR-18 | Fields: date, page, page count, title, author, cross-reference, table of contents. | P1 | both | Standalone | 2 |  | t_wr_find, t_wr_page | partly built: no author, cross-reference, table of contents |
+| WR-19 | Templates: letter, memo, report, article, fax cover, and the user’s own. | P1 | both | Standalone | 2 |  | t_wr_find | partly built: any document as a template; none are supplied |
+| WR-20 | Word count and readability statistics. | P1 | both | Standalone | 2 |  | t_wr_find, t_wr_sug | built |
+| WR-21 | Filter the selection through any command, such as `sort` or `fmt`. | P1 | Full | Standalone | 2 |  | t_wr_find | built |
 | WR-22 | PCL printing. | P1 | both | Standalone | 2 |  | t_print, tests/print | built |
 | WR-23 | Sections with their own page setup, columns, keep-with-next and widow control. | P1 | Full | Standalone | 2 |  |  | planned |
 | WR-24 | Co-editing with collaborators’ cursors and a presence list. Workgroup. | P1 | both | Workgroup | 3 |  |  | planned |
@@ -146,7 +146,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | SH-6 | Presenter view on a second terminal line: notes, next slide, elapsed time. | P1 | Full | Standalone | 2 |  | t_show_tty | built |
 | SH-7 | Layouts: title, bullets, two columns, table, chart, quotation, code. | P1 | both | Standalone | 2 |  | t_show, t_show_tty | built |
 | SH-8 | Themes for the screen and for print. | P1 | both | Standalone | 2 |  | t_show, t_show_print | built |
-| SH-9 | Tables and charts linked from Calc. | P1 | Full | Standalone | 2 |  | t_show_chart | partly built: charts; no linked tables |
+| SH-9 | Tables and charts linked from Calc. | P1 | Full | Standalone | 2 |  | t_show_chart | partly built: charts, with a dialog; no linked tables |
 | SH-10 | Follow mode: every attendee’s screen follows the presenter’s slide. Attendees can break away and rejoin. Workgroup. | P1 | both | Workgroup | 3 |  |  | planned |
 | SH-11 | Co-editing and comments, as in Write. Workgroup. | P1 | Full | Workgroup | 3 |  |  | planned |
 | SH-12 | Meeting mode: agenda, timer, a shared notes page and chat around a presentation. Workgroup. | P2 | Full | Workgroup | 3 |  |  | planned |
@@ -196,7 +196,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | CD-6 | Merging of duplicates. | P1 | Full | Standalone | 2 |  |  | planned |
 | CD-7 | Labels, envelopes and phone lists in print. | P1 | Full | Standalone | 2 |  | t_cards_io | partly built: labels and lists; no envelopes |
 | CD-8 | Custom fields. | P1 | Full | Standalone | 2 |  |  | planned |
-| CD-9 | Birthdays and anniversaries shown in Cal. | P1 | Full | Standalone | 2 |  | t_links | partly built: birthdays; the contact form has no anniversary |
+| CD-9 | Birthdays and anniversaries shown in Cal. | P1 | Full | Standalone | 2 |  | t_links, t_cards_io | built |
 | CD-10 | Shared books, and a directory of workgroup users with their presence. Workgroup. | P1 | Full | Workgroup | 3 |  |  | planned |
 | CD-11 | History with a contact: mail, meetings and documents. | P2 | Full | Standalone | 2 |  |  | planned |
 | CD-12 | Dial a number through a modem. | P2 | Full | Standalone | 2 |  |  | planned |
@@ -214,8 +214,8 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | PL-12 | Print: lists, boards and Gantt charts. | P2 | Full | Standalone | 2 |  | t_plan_io | built |
 | PL-13 | A time log per task, exported to Calc. | P2 | Full | Standalone | 2 |  | t_plan, t_plan_io | built |
 | PL-14 | Critical path and resource levelling. | P3 | Full | Standalone | 5 |  |  | planned |
-| NT-1 | Notebooks of pages, each a small document in the Write format. | P0 | both | Standalone | 2 |  | t_notes, t_notes_index | built |
-| NT-2 | Links between pages typed as `[[page name]]`, with backlinks listed on each page. | P0 | both | Standalone | 2 |  | t_notes | built |
+| NT-1 | Notebooks of pages, each a small document in the Write format. | P0 | both | Standalone | 2 |  | t_notes, t_notes_index, t_notes_save | built |
+| NT-2 | Links between pages typed as `[[page name]]`, with backlinks listed on each page. | P0 | both | Standalone | 2 |  | t_notes, t_notes_save | built |
 | NT-3 | Outliner mode: collapse, expand and move branches. | P0 | both | Standalone | 2 |  | t_notes | built |
 | NT-4 | Tags. | P0 | both | Standalone | 2 |  | t_notes_index, t_notes | built |
 | NT-5 | Quick capture from any module through the accessory, and from the shell. | P0 | both | Standalone | 2 |  | t_notes, t_notes_batch | built |

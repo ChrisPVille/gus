@@ -201,19 +201,146 @@ static int shift(ClCal *c, u32 id, i32 by)
     return rc;
 }
 
-/* Asks whether one date is meant or all. 0: cancelled, 1: one, 2: all. */
+/* Asks whether one date is meant or all. 0: cancelled, 1: one, 2: all, 3: this
+ * and the later ones. */
 static int one_or_all(u16 title, i32 day)
 {
-    const char *item[2];
-    char head[40], one[60], all[60], date[30];
+    const char *item[3];
+    char head[40], one[60], all[60], later[60], date[30];
 
     cl_long_date(day, date, sizeof date);
     gus_strlcpy(head, tui_str(title), sizeof head);
     gus_fmt(one, sizeof one, tui_str(STR_CL_ONLY_THIS), date);
     gus_strlcpy(all, tui_str(STR_CL_ALL_DATES), sizeof all);
     item[0] = one;
+    gus_strlcpy(later, tui_str(STR_CL_LATER_DATES), sizeof later);
     item[1] = all;
-    return tui_pick(head, item, 2, 0) + 1;
+    item[2] = later;
+    return tui_pick(head, item, 3, 0) + 1;
+}
+
+/* The rule of a series that ends before `day`, and in *rest that of the dates
+ * from there on. Returns how many dates come before: 0: it begins there. */
+static u16 divide(const GusRep *all, i32 start, i32 day, GusRep *first,
+                  GusRep *rest)
+{
+    GusRepIt it;
+    i32 at;
+    u16 n = 0;
+    int rc;
+
+    gus_rep_begin(&it, all, start, start);
+    while ((rc = gus_rep_next(&it, &at)) != 0 && (rc < 0 || at < day))
+        if (rc > 0 && ++n > 0 && all->count == 0)
+            break;                      /* only a count needs them all */
+    *first = *rest = *all;
+    first->count = 0;
+    first->until = day - 1;
+    if (all->count > 0)
+        rest->count = (u16)(all->count > n ? all->count - n : 1);
+    return n;
+}
+
+/* Leaves only the dates before `day` in a list of dates, or those from it on.
+ */
+static void keep_dates(char *list, i32 day, int later)
+{
+    char *p = list, *to = list;
+    i32 at;
+
+    for (; strlen(p) >= 10; p += 10 + (p[10] != 0)) {
+        if (gus_date_read(p, &at) != 10 || (at >= day) != (later != 0))
+            continue;
+        if (to > list)
+            *to++ = ',';
+        memmove(to, p, 10);
+        to += 10;
+    }
+    *to = 0;
+}
+
+/* Ends a series before `day`: its rule, and the dates left out after it. */
+static int end_before(ClCal *c, u32 id, const GusRep *first, i32 day,
+                      int flags)
+{
+    char *buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    int rc = GE_NOMEM;
+
+    if (buf != NULL) {
+        (void)gus_rep_text(first, buf, REC_TEXT_MAX + 1);
+        rc = rec_set(c->doc, id, c->map.f[CF_REPEAT], buf, flags);
+    }
+    if (rc == GE_OK &&
+        rec_get(c->set, rec_find(c->set, id), c->map.f[CF_SKIP], buf,
+                REC_TEXT_MAX + 1) > 0) {
+        keep_dates(buf, day, 0);
+        rc = rec_set(c->doc, id, c->map.f[CF_SKIP], buf, DOC_JOIN);
+    }
+    mem_pfree(buf);
+    return rc;
+}
+
+/* What replaces dates of a series from `day` on goes to series `to`, or away
+ * if that is 0. */
+static int move_parts(ClCal *c, u32 id, i32 day, u32 to)
+{
+    RecNo no = REC_NONE;
+    char buf[12];
+    int rc = GE_OK;
+    i32 at;
+
+    gus_utoa(to, buf);
+    while (rc == GE_OK && (no = next_part(c, no, id)) != REC_NONE) {
+        if (!rec_get_num(c->set, no, c->map.f[CF_INSTEAD], &at) || at < day)
+            continue;
+        rc = to != 0 ? rec_set(c->doc, rec_id(c->set, no),
+                               c->map.f[CF_SERIES], buf, DOC_JOIN)
+            : rec_delete(c->doc, rec_id(c->set, no), DOC_JOIN);
+    }
+    return rc;
+}
+
+int cl_delete_later(ClCal *c, u32 id, i32 day)
+{
+    const RecNo no = rec_find(c->set, id);
+    GusRep all, first, rest;
+    ClEvent e;
+    int rc;
+
+    if (no == REC_NONE)
+        return GE_NOTFOUND;
+    if (!cl_event(c, no, &e) || !cl_rule(c, no, &all) ||
+        divide(&all, e.day, day, &first, &rest) == 0)
+        return cl_delete_all(c, id);
+    rc = end_before(c, id, &first, day, 0);
+    return rc == GE_OK ? move_parts(c, id, day, 0) : rc;
+}
+
+/* The draft of what a series is from `day` on. */
+static int later_draft(ClCal *c, RecNo no, i32 day, const GusRep *rest,
+                       RecDraft **r)
+{
+    char *buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    ClEvent e;
+    int rc = buf != NULL ? rec_draft_new(r, c->set, no) : GE_NOMEM;
+
+    if (rc == GE_OK) {
+        rec_draft_as_new(*r);
+        (void)cl_event(c, no, &e);
+        e.last += day - e.day;
+        e.day = day;
+        rc = cl_put_times(*r, &c->map, &e);
+        (void)rec_draft_set(*r, c->map.f[CF_UID], "");
+        (void)gus_rep_text(rest, buf, REC_TEXT_MAX + 1);
+        if (rc == GE_OK)
+            rc = rec_draft_set(*r, c->map.f[CF_REPEAT], buf);
+        (void)rec_draft_get(*r, c->map.f[CF_SKIP], buf, REC_TEXT_MAX + 1);
+        keep_dates(buf, day, 1);
+        if (rc == GE_OK)
+            rc = rec_draft_set(*r, c->map.f[CF_SKIP], buf);
+    }
+    mem_pfree(buf);
+    return rc;
 }
 
 /* One date of a repeating event becomes an event of its own. */
@@ -287,6 +414,39 @@ static int edit_all(ClWin *w, int cal, RecNo no, i32 day)
     return rc;
 }
 
+/* Edits a series from one of its dates on: it ends before that, and another
+ * begins there. */
+static int edit_later(ClWin *w, int cal, RecNo no, i32 day)
+{
+    ClCal *c = w->cal[cal];
+    const u32 id = rec_id(c->set, no);
+    RecDraft *r = NULL;
+    GusRep all, first, rest;
+    ClEvent e, now;
+    u32 other = 0;
+    int rc;
+
+    if (!cl_event(c, no, &e) || !cl_rule(c, no, &all) ||
+        divide(&all, e.day, day, &first, &rest) == 0)
+        return edit_all(w, cal, no, day);
+    rc = later_draft(c, no, day, &rest, &r);
+    if (rc == GE_OK && ask(w, r, cal, 0, 0, 0) >= 0) {
+        rc = commit_to(w, r, cal, cal, &other);
+        if (rc == GE_OK)
+            rc = end_before(c, id, &first, day, DOC_JOIN);
+        if (rc == GE_OK)
+            rc = move_parts(c, id, day, other);
+        no = rec_find(c->set, other);
+        if (rc == GE_OK && no != REC_NONE && cl_event(c, no, &now)) {
+            if (now.rule && now.day != day)
+                rc = shift(c, other, now.day - day);
+            show(w, cal, other, now.day);
+        }
+    }
+    rec_draft_free(r);
+    return rc;
+}
+
 /* What the commands on an event need. Returns 0 if there is none, or its
  * calendar cannot be written. */
 static int take(ClWin *w, ClItem *t)
@@ -328,6 +488,7 @@ static void edit(ClWin *w)
     if (what > 0)
         (void)did(w->cal[t.cal], what == 1
                   ? edit_one(w, t.cal, t.no, t.day)
+                  : what == 3 ? edit_later(w, t.cal, t.no, t.day)
                   : edit_all(w, t.cal, t.no, t.day));
 }
 
@@ -361,6 +522,7 @@ static void remove_event(ClWin *w)
         gus_strlcpy(name, tui_str(STR_CL_NO_TITLE), sizeof name);
     doc_undo_break(c->doc);
     rc = what == 1 ? cl_skip_add(c, rec_id(c->set, t.no), t.day, 0)
+        : what == 3 ? cl_delete_later(c, rec_id(c->set, t.no), t.day)
         : cl_delete_all(c, rec_id(c->set, t.no));
     if (did(c, rc) != GE_OK)
         return;

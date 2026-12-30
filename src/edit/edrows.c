@@ -679,17 +679,20 @@ void ed_put_cursor(EdView *v)
                        v->overtype ? 2 : 1);
 }
 
-void ed_locate(EdView *v)
+/* The cursor is in row y, or not on the screen (-1). */
+static void cursor_at(EdView *v, int y)
 {
-    int y;
-
-    if (v->stale || v->row == NULL)
-        return;                 /* painting will do it */
-    y = ed_row_at(v, v->cur);
     v->cy = (i16)y;
     if (y >= 0)
         v->cx = (i16)ed_col(v, y, v->cur);
     ed_put_cursor(v);
+}
+
+void ed_locate(EdView *v)
+{
+    if (v->stale || v->row == NULL)
+        return;                 /* painting will do it */
+    cursor_at(v, ed_row_at(v, v->cur));
 }
 
 /* Lays out with the cursor's line a third down the screen. */
@@ -727,7 +730,11 @@ void ed_reveal(EdView *v)
     }
     v->cy = -1;
     y = ed_row_at(v, v->cur);
-    if (y < 0 && !far_away(v)) {
+    if (y >= 0) {
+        cursor_at(v, y);
+        return;
+    }
+    if (!far_away(v)) {
         if (v->cur < v->row[0].pos) {
             n = above(v, v->h / 2);
             for (y = 0; y < n && (v->up[y] & UP_POS) > v->cur; y++)
@@ -735,14 +742,17 @@ void ed_reveal(EdView *v)
             if (y < n)
                 (void)scroll_back(v, y + 1);
         } else {
-            for (n = v->h / 2; n > 0 && ed_row_at(v, v->cur) < 0; n--)
+            for (n = v->h / 2; n > 0 && v->cur >= v->row[v->h].pos; n--)
                 if (scroll_on(v, 1) == 0)
                     break;
         }
     }
-    if (ed_row_at(v, v->cur) < 0)
+    y = ed_row_at(v, v->cur);
+    if (y < 0) {
         jump(v);
-    ed_locate(v);
+        y = ed_row_at(v, v->cur);
+    }
+    cursor_at(v, y);
 }
 
 /* ================= following changes ================= */
@@ -950,6 +960,14 @@ static int rewrap(EdView *v, const EdRow *old, int s, u32 to, u32 old_to,
     return y;
 }
 
+/* 1 if a row ended with its paragraph at the change and does so now: its text
+ * is what it was, as in a paragraph that Enter was pressed at the end of. */
+static int same_end(const EdRow *r, const EdRow *old, u32 from)
+{
+    return (r->flags & old->flags & ER_END) && r[1].pos == from + 1 &&
+           old[1].pos == from + 1;
+}
+
 /* Marks the rows s .. y-1 that were wrapped again, unless they are as
  * before; of a line that starts as before only what follows the change. */
 static void inval_changed(EdView *v, int s, int y, u32 from)
@@ -962,7 +980,8 @@ static void inval_changed(EdView *v, int s, int y, u32 from)
         old = v->spare + s;
         if (r->pos == old->pos && r->left == old->left &&
             r->flags == old->flags && r->pattr == old->pattr &&
-            r[1].pos == old[1].pos && r[1].pos <= from) {
+            r[1].pos == old[1].pos &&
+            (r[1].pos <= from || same_end(r, old, from))) {
             r->num = old->num;
             r->plain = old->plain;
             continue;

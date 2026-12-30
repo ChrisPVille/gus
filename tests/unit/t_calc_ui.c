@@ -264,6 +264,102 @@ static void test_moving(void)
     cw_close();
 }
 
+#ifdef GUS_HOST
+#define PART 700
+#else
+#define PART 40
+#endif
+
+/* The screen after a movement is the one that painting all again gives. */
+static void screen_right(u32 step)
+{
+    static ScrCell was[80 * 25];
+    CaWin *w = cw_win();
+    int x, y, bad = 0;
+
+    cw_drain();
+    for (y = 0; y < 25; y++)
+        for (x = 0; x < 80; x++)
+            was[y * 80 + x] = *scr_cell(x, y);
+    for (y = 0; y < (int)w->rows; y++)
+        w->line[y]->bad = 1;
+    tui_win_invalidate(w->win, 0, 0, 0, 0);
+    tui_update();
+    for (y = 0; y < 25; y++)
+        for (x = 0; x < 80; x++)
+            if (memcmp(&was[y * 80 + x], scr_cell(x, y), sizeof was[0])) {
+                if (bad++ == 0)
+                    printf("step %lu: %d,%d\n", (unsigned long)step, x, y);
+            }
+    CHECK_EQ(bad, 0);
+    CHECK(tk_consistent());
+}
+
+static u16 draw(u16 n)
+{
+    static u32 seed = 7;
+
+    seed = seed * 1103515245UL + 12345UL;
+    return (u16)((seed >> 16) % n);
+}
+
+/* Moving over columns of different widths, long texts, bold cells and a
+ * selection, with and without frozen columns, and typing between. */
+static void test_scrolling(void)
+{
+    static const u16 cmds[] = {
+        CMD_EDIT_RIGHT, CMD_EDIT_RIGHT, CMD_EDIT_RIGHT, CMD_EDIT_RIGHT,
+        CMD_EDIT_LEFT, CMD_EDIT_LEFT, CMD_EDIT_LEFT, CMD_EDIT_DOWN,
+        CMD_EDIT_DOWN, CMD_EDIT_UP, CMD_EDIT_PAGEDOWN, CMD_EDIT_PAGEUP,
+        CMD_EDIT_WORDRIGHT, CMD_EDIT_WORDLEFT, CMD_EDIT_HOME, CMD_EDIT_END,
+        CMD_EDIT_SELECT_RIGHT, CMD_EDIT_SELECT_LEFT, CMD_EDIT_SELECT_DOWN
+    };
+    CaWin *w;
+    CaCol wide;
+    CaEdit e;
+    u32 step;
+    u16 i, k, n;
+    char text[60];
+
+    cw_open_mem();
+    new_book();
+    w = cw_win();
+    ca_begin(&e, w->d->doc);
+    for (i = 0; i < 40; i += 3) {
+        ca_col_get(ca_sheet(w->d->b, w->sheet), i, &wide);
+        wide.width = (u8)(1 + draw(24));
+        ca_col(&e, w->sheet, i, &wide);
+    }
+    CHECK_EQ(ca_end(&e), GE_OK);
+    for (step = 0; step < 3 * PART; step++) {
+        if (step == PART || step == 2 * PART) {
+            cw_go(step == PART ? "C3" : "A1");
+            cw_cmd(CMD_CALC_FREEZE, NULL);
+            if (step == 2 * PART) {
+                cw_go("B1");
+                cw_cmd(CMD_CALC_FREEZE, NULL);
+            }
+        }
+        k = draw(GUS_COUNT(cmds) + 5);
+        if (k < GUS_COUNT(cmds)) {
+            for (n = draw(4); n + 1 > 0 && n < 4; n--)
+                cw_cmd(cmds[k], NULL);
+        } else if (k == GUS_COUNT(cmds)) {
+            cw_cmd(CMD_TEXT_BOLD, NULL);
+        } else {
+            n = draw(k & 1 ? 9 : 50);
+            for (i = 0; i < n; i++)
+                text[i] = (char)('a' + draw(26));
+            text[n] = 0;
+            cw_type(text);
+            cw_type("\n");
+        }
+        screen_right(step);
+    }
+    drop_book();
+    cw_close();
+}
+
 static void test_clipboard(void)
 {
     static const Step ok[] = { { SK_ENTER, 0, 0 } };
@@ -704,7 +800,7 @@ static void test_save_cancelled(void)
         ;
     tui_win_invalidate(w->win, 0, 0, 80, 20);
     tk_key(SK_ESC);
-    CHECK_EQ(ca_doc_save(w->d), GE_CANCEL);
+    CHECK_EQ(ca_doc_save_as(w->d, "ui.gc"), GE_CANCEL);
     tui_progress_end();
     cw_drain();
     CHECK(doc_modified(w->d->doc));
@@ -713,6 +809,16 @@ static void test_save_cancelled(void)
     CHECK_STR(cw_show("A1"), "77");
     CHECK_EQ(ca_doc_save(w->d), GE_OK);     /* and now all of it */
     CHECK(!doc_modified(w->d->doc));
+    CHECK(doc_saving(w->d->doc));           /* but not in the file yet */
+    CHECK_EQ(file_sum("ui.gc", &crc2), size);
+    CHECK(crc2 == crc);
+    cw_go("B1");                            /* what comes later does not */
+    cw_type("88\n");
+    for (t0 = os_ticks(); doc_saving(w->d->doc) && os_ticks() - t0 < 20000; )
+        cw_drain();                         /* it waits for a pause */
+    CHECK(!doc_saving(w->d->doc));
+    CHECK(doc_modified(w->d->doc));
+    CHECK_STR(cw_show("B1"), "88");
     (void)file_sum("ui.gc", &crc2);
     CHECK(crc2 != crc);
     drop_book();
@@ -720,6 +826,7 @@ static void test_save_cancelled(void)
     cw_drain();
     CHECK_STR(cw_show("A1"), "77");
     CHECK_STR(cw_show("A300"), "299");
+    CHECK_STR(cw_show("B1"), "");
     cw_cmd(CMD_WINDOW_CLOSE, NULL);
     cw_close();
     os_remove("ui.gc");
@@ -751,6 +858,7 @@ int main(int argc, char **argv)
     GT_RUN(test_typing);
     GT_RUN(test_overflow);
     GT_RUN(test_moving);
+    GT_RUN(test_scrolling);
     GT_RUN(test_clipboard);
     GT_RUN(test_sheets);
     GT_RUN(test_rows);

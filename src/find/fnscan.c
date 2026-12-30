@@ -10,8 +10,11 @@
 #include <string.h>
 
 #define UNIT 2048U              /* bytes searched in one step, */
+#define UNIT_SHORT 1280U        /* for a short word, */
+#define UNIT_MANY 768U          /* for several words, */
 #define UNIT_RE 512U            /* with a regular expression */
 #define SNIFF 512U              /* bytes that show whether it is text */
+#define NL_BACK(p) while ((p)[-1] != '\n') (p)--
 #define MARK_MAX 20             /* bytes of a mark up to its brace */
 
 /* ================= the query ================= */
@@ -55,20 +58,21 @@ static void split(FnText *t, const char *s)
     }
 }
 
-static void make_steps(FnText *t)
+static void make_steps(FnText *t, u8 k)
 {
-    const u8 *s = t->str + t->term[0].at;
-    const u8 n = t->term[0].len;
+    const u8 *s = t->str + t->term[k].at;
+    const u8 n = t->term[k].len;
+    u8 *const step = k == 0 ? t->re.first : t->step[k - 1];
     u8 i;
 
-    memset(t->re.first, n, sizeof t->re.first);
-    t->again = n;
+    memset(step, n, 256);
+    t->again[k] = n;
     for (i = 0; i < n; i++) {
         if (i + 1 < n && s[i] == s[n - 1])
-            t->again = (u8)(n - 1 - i);
-        t->re.first[s[i]] = (u8)(n - 1 - i);
+            t->again[k] = (u8)(n - 1 - i);
+        step[s[i]] = (u8)(n - 1 - i);
         if (!(t->flags & FQ_CASE))
-            t->re.first[gus_toupper(s[i])] = (u8)(n - 1 - i);
+            step[gus_toupper(s[i])] = (u8)(n - 1 - i);
     }
 }
 
@@ -84,6 +88,7 @@ int fn_text_init(FnText *t, const FindQuery *q)
         return GE_OK;
     if (q->flags & FQ_REGEX) {
         t->nterm = 1;
+        t->unit = UNIT_RE;
         return tx_regex_init(&t->re, q->text,
                              (u16)((q->flags & FQ_CASE ? 0 : TXF_NOCASE) |
                                    (q->flags & FQ_WORD ? TXF_WORD : 0)));
@@ -100,7 +105,10 @@ int fn_text_init(FnText *t, const FindQuery *q)
     first = t->term[0];
     t->term[0] = t->term[best];
     t->term[best] = first;
-    make_steps(t);
+    for (i = 0; i < t->nterm; i++)
+        make_steps(t, i);
+    t->unit = t->nterm > 1 ? UNIT_MANY
+                           : t->term[0].len < 8 ? UNIT_SHORT : UNIT;
     return GE_OK;
 }
 
@@ -128,11 +136,11 @@ static int term_at(const FnText *t, u8 k, const u8 *p)
            !(is_word(s[n - 1]) && is_word(p[n]));
 }
 
-/* First term 0 in [p, end), or NULL. (Horspool's algorithm.) */
-static const u8 *hunt(const FnText *t, const u8 *p, const u8 *end)
+/* First term no in [p, end), or NULL. (Horspool's algorithm.) */
+static const u8 *hunt(const FnText *t, u8 no, const u8 *p, const u8 *end)
 {
-    const u8 *const step = t->re.first;
-    const u16 last = (u16)(t->term[0].len - 1);
+    const u8 *const step = no == 0 ? t->re.first : t->step[no - 1];
+    const u16 last = (u16)(t->term[no].len - 1);
     u16 k;
 
     if ((u32)(end - p) <= last)
@@ -151,9 +159,9 @@ static const u8 *hunt(const FnText *t, const u8 *p, const u8 *end)
         }
         k = step[*p];
         if (k == 0) {
-            if (term_at(t, 0, p - last))
+            if (term_at(t, no, p - last))
                 return p - last;
-            k = t->again;
+            k = t->again[no];
         }
         if ((u32)(end - p) <= k)
             return NULL;
@@ -164,22 +172,11 @@ static const u8 *hunt(const FnText *t, const u8 *p, const u8 *end)
 /* 1 if the terms after the first are all in [p, end). */
 static int others(const FnText *t, const u8 *p, const u8 *end)
 {
-    const u8 *q, *stop;
-    u8 k, lo, up;
+    u8 k;
 
-    for (k = 1; k < t->nterm; k++) {
-        if ((u32)(end - p) < t->term[k].len)
+    for (k = 1; k < t->nterm; k++)
+        if (hunt(t, k, p, end) == NULL)
             return 0;
-        stop = end - t->term[k].len + 1;
-        lo = up = t->str[t->term[k].at];
-        if (!(t->flags & FQ_CASE))
-            up = (u8)gus_toupper(lo);
-        for (q = p; q < stop; q++)
-            if ((*q == lo || *q == up) && term_at(t, k, q))
-                break;
-        if (q == stop)
-            return 0;
-    }
     return 1;
 }
 
@@ -189,7 +186,7 @@ const u8 *fn_text_find(const FnText *t, u8 *p, u16 n, u16 *len)
 
     if (t->flags & FQ_REGEX)
         return tx_regex_find(&t->re, p, n, len);
-    q = hunt(t, p, p + n);
+    q = hunt(t, 0, p, p + n);
     if (q == NULL || !others(t, p, p + n))
         return NULL;
     *len = t->term[0].len;
@@ -227,19 +224,19 @@ static int is_known(const u8 *s, u16 n)
 static u16 decode(FnMarks *m, const u8 *s, const u8 *end, u8 *out)
 {
     u8 *const begin = out;
-    const u8 *name;
+    const u8 *name, *q;
     u8 c;
 
     while (s < end) {
-        c = *s++;
-        if (c != '\\' && c != '}' && m->field == 0) {
-            *out++ = c;
-            while (s < end && (c = *s) != '\\' && c != '}') {
-                *out++ = c;
-                s++;
-            }
-            continue;
+        q = tx_scan_mark(s, end);
+        if (q > s && m->field == 0) {
+            tx_copy(out, s, (u16)(q - s));
+            out += q - s;
         }
+        s = q;
+        if (s == end)
+            break;
+        c = *s++;
         if (c == '\\' && s < end && gus_isalpha(*s)) {
             for (name = s; s < end && gus_isalpha(*s); s++)
                 ;
@@ -292,12 +289,22 @@ u16 find_gw_line(const u8 *line, u16 n, u8 *out, u8 *exact)
 
 enum { CN_NOT, CN_NOW, CN_YES };
 
-/* The first hit, at the line p: the lines before it are to be counted. Then
- * the search goes on from there and finds it once more. */
+/* The first hit, at the line p: the lines before it are to be counted. If
+ * they are no longer in the buffer (1) the search goes on from there after
+ * that and finds it once more. */
 static int must_count(FnScan *s, const u8 *p)
 {
+    const u8 *q;
+
     if (s->count != CN_NOT)
         return 0;
+    if (s->body != NULL) {
+        for (q = s->body; q < p; q = tx_scan_byte(q, p, '\n') + 1)
+            s->para++;
+        s->counted = s->body + (p - s->body);
+        s->count = CN_YES;
+        return 0;
+    }
     s->goal = s->done - (u32)(s->end - p);
     s->count = CN_NOW;
     return 1;
@@ -342,9 +349,23 @@ static void count_to(FnScan *s, const u8 *to)
     s->counted += to - s->counted;
 }
 
-/* Searches the text of the line [line, end): a copy if there may be marks.
+/* The first backslash in [s->pos, end), or end. It is remembered: after a hit
+ * the search comes back to the same bytes. mark is the last one found, or
+ * equal to seen, up to where there is none. */
+static u8 *next_mark(FnScan *s, u8 *end)
+{
+    u8 *from = s->mark < s->pos ? s->pos : s->mark;
+
+    if (from == s->pos || (s->mark == s->seen && s->seen < end)) {
+        s->mark = from + (tx_scan_byte(from, end, '\\') - from);
+        s->seen = end;
+    }
+    return GUS_MIN(s->mark, end);
+}
+
+/* Searches the text of the line [line, end): a copy if there are marks.
  * GE_OK: a hit, GE_NOTFOUND, or GE_BUSY: one that must be counted first. */
-static int search_line(FnScan *s, u8 *line, u8 *end, FindHit *hit)
+static int search_line(FnScan *s, u8 *line, u8 *end, int marks, FindHit *hit)
 {
     u8 *p = line;
     const u8 *q;
@@ -360,7 +381,7 @@ static int search_line(FnScan *s, u8 *line, u8 *end, FindHit *hit)
         n = s->type->line(s->state.b, line, n, p, &hit->para);
         hit->exact = 0;
     } else if (s->kind == FN_GW) {
-        if (tx_scan_byte(line, end, '\\') < end) {
+        if (marks) {
             p = s->plain.b + 4;
             n = find_gw_line(line, n, p, &hit->exact);
         } else {
@@ -372,8 +393,11 @@ static int search_line(FnScan *s, u8 *line, u8 *end, FindHit *hit)
     q = n > 0 ? fn_text_find(s->text, p, n, &len) : NULL;
     if (q == NULL)
         return GE_NOTFOUND;
-    if (must_count(s, line))
-        return GE_BUSY;
+    if (s->count == CN_NOT) {
+        if (must_count(s, line))
+            return GE_BUSY;
+        hit->para = s->para + 1;
+    }
     fill_hit(hit, p, n, (u16)(q - p), len);
     return GE_OK;
 }
@@ -386,14 +410,13 @@ static int search_plain(FnScan *s, u8 *end, FindHit *hit)
     const u8 *q;
     int rc;
 
-    while ((q = hunt(s->text, s->pos, end)) != NULL) {
+    while ((q = hunt(s->text, 0, s->pos, end)) != NULL) {
         line = s->pos + (q - s->pos);
-        while (line > s->pos && line[-1] != '\n')
-            line--;
+        NL_BACK(line);
         stop = line + (tx_scan_byte(q, end, '\n') - line);
         count_to(s, line);
         s->pos = stop + 1;
-        rc = search_line(s, line, stop, hit);
+        rc = search_line(s, line, stop, 0, hit);
         if (rc != GE_NOTFOUND)
             return rc;
     }
@@ -406,7 +429,7 @@ static int search_lines(FnScan *s, u8 *end, FindHit *hit)
 {
     const int by_line = s->kind == FN_TYPE || (s->text->flags & FQ_REGEX);
     u8 *line, *stop;
-    int rc;
+    int rc, marks = 1;
 
     while (s->head && s->pos < end) {
         if (*s->pos != '%') {
@@ -415,15 +438,17 @@ static int search_lines(FnScan *s, u8 *end, FindHit *hit)
         }
         s->pos += tx_scan_byte(s->pos, end, '\n') + 1 - s->pos;
         s->counted = s->pos;
+        if (s->body != NULL)
+            s->body = s->pos;
     }
     while (s->pos < end) {
         line = s->pos;
         if (!by_line) {
             line = end;
             if (s->kind == FN_GW) {
-                line = s->pos + (tx_scan_byte(s->pos, end, '\\') - s->pos);
-                while (line > s->pos && line < end && line[-1] != '\n')
-                    line--;
+                line = next_mark(s, end);
+                if (line < end)
+                    NL_BACK(line);
             }
             rc = line > s->pos ? search_plain(s, line, hit) : GE_NOTFOUND;
             if (rc != GE_NOTFOUND)
@@ -433,8 +458,10 @@ static int search_lines(FnScan *s, u8 *end, FindHit *hit)
         }
         stop = line + (tx_scan_byte(line, end, '\n') - line);
         count_to(s, line);
+        if (by_line && s->kind == FN_GW)
+            marks = next_mark(s, stop) < stop;
         s->pos = stop + 1;
-        rc = search_line(s, line, stop, hit);
+        rc = search_line(s, line, stop, marks, hit);
         if (rc != GE_NOTFOUND)
             return rc;
     }
@@ -588,6 +615,7 @@ int fn_scan_open(FnScan *s, const char *path)
     s->para = 0;
     s->done = 0;
     s->pos = s->end = s->counted = s->raw.b + 4 + FN_CARRY;
+    s->body = NULL;
     memset(&s->state, 0, sizeof s->state);
     return GE_OK;
 }
@@ -626,6 +654,8 @@ static int refill(FnScan *s)
     if (n < 0)
         return n;
     s->pos = s->counted = at - left;
+    s->mark = s->seen = s->pos;
+    s->body = s->fresh ? at : NULL;
     s->pos[-1] = '\n';
     s->end = at + n;
     s->eof = (u16)n < FN_READ;
@@ -681,7 +711,7 @@ static int count_step(FnScan *s)
 
 int fn_scan_step(FnScan *s, FindHit *hit)
 {
-    const u16 unit = (u16)(s->text->flags & FQ_REGEX ? UNIT_RE : UNIT);
+    const u16 unit = s->text->unit;
     u8 *end;
     int rc;
 
@@ -701,8 +731,7 @@ int fn_scan_step(FnScan *s, FindHit *hit)
         if (end < s->end)
             return search_lines(s, end + 1, hit);
     }
-    while (end > s->pos && end[-1] != '\n')
-        end--;
+    NL_BACK(end);
     if (end == s->pos) {
         if (!s->eof && (u16)(s->end - s->pos) <= FN_CARRY)
             return refill(s);

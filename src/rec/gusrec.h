@@ -40,6 +40,14 @@
  * are the first fields of the schema, in this order, a saved file opens
  * without being sorted: put them there.
  *
+ * MEMORY. The text of a file of more than 16 KB stays in the file. In memory
+ * there are 10 bytes for each record, 20 for every 2 KB of the file, what was
+ * changed since, and pieces of the file read last, which all sets share
+ * (rectext.c). So a call that looks at a record may read the disk, some 45,000
+ * cycles on the 68010; it cannot fail but by a damaged disk or a program that
+ * writes into the file: then the record is empty, the set can be neither
+ * changed nor saved, and the book tells the user.
+ *
  * NUMBERS AND IDS. A record has an id, which never changes and is not used
  * again: keep ids in files and across changes. In memory it has a RecNo, an
  * index that views and look-ups use: valid until the record is deleted, but
@@ -104,8 +112,8 @@ void rec_prop(const RecSet *s, const char *key, char *buf, u16 size);
 
 /* ================= records ================= */
 
-/* A large file is not looked through when it is opened: its text is in memory,
- * but its records are found in idle time, by the slices of any view, or at
+/* A large file is not looked through when it is opened: its records are found in
+ * idle time, by the slices of any view, or at
  * once when a call here needs them all: rec_count(), rec_next() at the end of
  * those that are known, rec_find() of an id that is not among them, every
  * change, saving. In a file of 2,000 records that takes 1.5 s on the 68010,
@@ -145,7 +153,9 @@ int rec_contains(const RecSet *s, RecNo no, const u8 *fields, u16 nfields,
 int rec_look_on(RecSet *s, u16 n, RecNo *top);
 /* The bytes of a record that exists as its line in the file has them
  * (docs/formats/grf.md), without the id: fields separated by tabs, with \t, \n
- * and \\. For reading many records fast; mem_unlock(*h) when done. */
+ * and \\. For reading many records fast; mem_unlock(*h) when done. Until then
+ * at most one other record may be looked at, by any call: the block can be
+ * needed for the next piece of the file. */
 const u8 *rec_lock(const RecSet *s, RecNo no, u16 *len, MemH *h);
 /* Field f of such bytes p .. end-1, where end is that of the record; *n is
  * its length. */
@@ -265,11 +275,26 @@ int rec_type_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
 void rec_type_set_rev(void *model, u32 rev);
 u32 rec_type_get_rev(void *model);
 extern const DocNames rec_type_names;
+extern const DocSteps rec_type_steps;
 #define REC_TYPE_REST rec_type_save, rec_type_destroy, rec_type_complete, \
     rec_type_apply, rec_type_invert, rec_type_set_rev, rec_type_get_rev, \
-    &rec_type_names, NULL
+    &rec_type_names, NULL, &rec_type_steps
 
 RecSet *rec_of(Doc *d);
+/* Makes room for a change or a dialog, some 16 KB: what can be made again goes
+ * (an index being written, blocks of the file, orders and keys that no window
+ * shows). Changes and drafts call it; others may before they allocate. */
+void rec_make_room(const RecSet *s);
+/* doc_save() for who has no book and closes the file now. index 1: writes its
+ * index too, however long that takes (after an import: the next opening is a
+ * quick one); 0: only if there was one. */
+int rec_doc_save(Doc *d, int index);
+/* For who has no book: doc_open() and doc_read() for a record file. The text of
+ * a large one then stays in the file, as in a book; with those calls it is
+ * taken into memory. The file must keep its path while the document is open. */
+int rec_doc_open(Doc **out, const DocType *type, const char *path, int flags,
+                 DocOpenInfo *info);
+int rec_doc_read(void **model, const DocType *type, const char *path);
 /* The name after %schema in a file, to find the module for it. */
 int rec_file_schema(const char *path, char *buf, u16 size);
 
@@ -349,6 +374,9 @@ const RecFilter *rec_view_filtered(const RecView *v);
 int rec_view_slice(RecView *v, u16 ms);
 int rec_view_busy(const RecView *v);
 void rec_view_finish(RecView *v);
+/* Works until there is a row `row`, for a key that means it and came before
+ * it. Returns 0 if there is none. */
+int rec_view_wait(RecView *v, u16 row);
 
 u16 rec_view_count(const RecView *v);           /* rows now */
 RecNo rec_view_at(const RecView *v, u16 row);   /* REC_NONE beyond the end */
@@ -379,6 +407,7 @@ struct RecBook {
     u16 uses;                   /* windows */
     u8 drop;                    /* the user does not want the changes ... */
     u32 drop_rev;               /* ... up to this revision */
+    i8 save_err;                /* the error of a save that was told last */
 };
 
 /* Call it from the module's init. Then journals are written in idle time,
@@ -394,7 +423,12 @@ RecBook *rec_book_find(const char *path);       /* NULL: not open */
 int rec_book_ask(RecBook *b);
 /* A window has closed; the last one closes the file. */
 void rec_book_release(RecBook *b);
+/* The changes are safe when this returns (doc_save_begin); the file is written
+ * in idle time, by the books. */
 int rec_book_save(RecBook *b);
+/* For a status line: '*' the document is changed, '+' its file is still being
+ * written, '~' it had no index, which is being made, or ' '. */
+int rec_book_sign(const RecBook *b);
 int rec_book_save_as(RecBook *b);       /* asks for the name */
 /* A change made by the user: says why it failed. */
 int rec_book_did(RecBook *b, int status);
@@ -461,6 +495,9 @@ int rec_list_command(RecList *l, u16 cmd);
 int rec_list_event(RecList *l, const TuiEvent *ev);     /* 0: not used */
 int rec_list_idle(RecList *l);          /* 1: more to do */
 RecNo rec_list_at(const RecList *l);    /* highlighted, REC_NONE if empty */
+/* The same for a command on the highlighted record: if a search has found
+ * nothing yet it goes on until it has. */
+RecNo rec_list_wait(RecList *l);
 void rec_list_go(RecList *l, i32 row);
 /* Highlights a record. Returns 0 if the view does not show it. */
 int rec_list_show(RecList *l, u32 id);

@@ -59,8 +59,14 @@ another character stands for itself. A line has at most 7,800 bytes, a value
 3,800, a file 8,000 records; what is larger is refused as a whole
 (GE_TOOBIG), never cut.
 
-A large file (over 16 KB) is read into memory whole when it is opened, but only
-its first records are looked at; the others follow in idle time, or at once
+A large file (over 16 KB) is read once when it is opened, for its checksum and
+one for each piece of about 4 KB. Its text stays in the file, which GUS keeps
+locked, and is read again through a small cache when it is needed; memory holds
+ids, places and what has changed. A piece whose checksum is not the one it had
+at first means that something else wrote into the file: the user is told, and
+the document can be neither changed nor saved. After a save GUS reads from the
+new file, from the moment it has taken the place of the old one. Only its first
+records are looked at at first; the others follow in idle time, or at once
 when something needs them. If one of the limits turns out to be exceeded then,
 the user is told, the records before that place can be looked at, and the file
 can be neither changed nor saved: it stays as it is. Nothing in the format
@@ -97,4 +103,6 @@ the file. It is made anew when it does not belong to the file's bytes.
 formats, `--import` reads them. In CSV (RFC 4180) the first line has the names
 of the fields; labels are accepted too. vCards are read in versions 2.1 to
 4.0 and written as 3.0 in UTF-8; what has no field goes to the notes, pictures
-and keys are left out.
+and keys are left out. `anniv` is the last field, as books from before
+2026-12-29 lack it; it is written as X-ANNIVERSARY, which 3.0 does not know,
+and read under that name and ANNIVERSARY (4.0).

@@ -183,21 +183,69 @@ void fm_dec_set(FmDec *d, u8 neg, u32 v, i16 p)
     d->e = (i16)(v ? d->n - 1 - p : 0);
 }
 
+/* a * 10^p exactly, p <= 4, for 2^-9 <= a < 2^23: the whole part, below 2^30,
+ * and 64 bits behind the point. */
+static u32 exact_scaled(const FmNum *a, i16 p, u32 *fhi, u32 *flo)
+{
+    static const u16 pow[5] = { 1, 10, 100, 1000, 10000 };
+    const u16 k = pow[p];
+    const u32 hi = a->hi & 0x7FFFFFFFUL;
+    const i16 e = (i16)((i16)(hi >> 20) - 1023);
+    u32 h = 0x80000000UL | (hi << 11) | (a->lo >> 21), l = a->lo << 11;
+    u32 t, x, y;
+    i16 r;
+
+    t = (u32)(u16)l * k;                /* h:l * k is h:x:y / 2^16 */
+    y = t << 16;
+    t = (u32)(u16)(l >> 16) * k + (t >> 16);
+    x = (u16)t;
+    t = (u32)(u16)h * k + (t >> 16);
+    x |= t << 16;
+    h = (u32)(u16)(h >> 16) * k + (t >> 16);
+    r = (i16)(15 - e);                  /* so far is the point in it */
+    if (r > 0) {
+        *flo = (x << (32 - r)) | (y >> r);
+        *fhi = (h << (32 - r)) | (x >> r);
+        return h >> r;
+    }
+    if (r < 0) {
+        r = (i16)-r;
+        h = (h << r) | (x >> (32 - r));
+        x = (x << r) | (y >> (32 - r));
+        y <<= r;
+    }
+    *fhi = x;
+    *flo = y;
+    return h;
+}
+
 /* The 15 digits of a without zeros at the end, if a is a number with up to
  * 4 decimals (2 from 65,536 on). *v is a * 10^*p then. */
 static int few_digits(const FmNum *a, FmDec *d, u32 *v, i16 *p)
 {
     u32 hi = a->hi & 0x7FFFFFFFUL, f, g, one;
+    u16 w;
     i16 e;
 
     if (hi < 0x3F600000UL || hi >= 0x41600000UL)    /* 2^-9, 2^23 */
         return 0;
     *p = (i16)(hi < 0x40F00000UL ? 4 : 2);
-    if (!fm_scaled(a, *p, v, &f, &g) || *v == 0)
+    *v = exact_scaled(a, *p, &f, &g);
+    if (*v == 0)
         return 0;
-    /* It must be whole but for one unit in the last place: with the error of
-     * the product that is less than half a unit of the 15th digit. */
-    for (e = -1, hi = *v; hi; hi >>= 1)
+    /* It must be whole but for one unit in the last place, which is less than
+     * half a unit of the 15th digit. */
+    e = -1;                         /* e: the place of the highest bit */
+    w = (u16)*v;
+    if (*v >> 16) {
+        w = (u16)(*v >> 16);
+        e = 15;
+    }
+    if (w >> 8) {
+        w >>= 8;
+        e = (i16)(e + 8);
+    }
+    for (; w; w >>= 1)
         e++;
     if (e >= 20) {
         one = 1UL << (e - 20);
@@ -664,7 +712,8 @@ static u16 put_exp(const FmDec *d, char *buf)
 static u16 put_fixed(const FmDec *d, char *buf)
 {
     char *p = buf;
-    i16 i, e = d->e;
+    const char *s;
+    i16 i, n, e = d->e;
 
     if (d->neg)
         *p++ = '-';
@@ -676,10 +725,18 @@ static u16 put_fixed(const FmDec *d, char *buf)
         memcpy(p, d->d, d->n);
         p += d->n;
     } else {
-        for (i = 0; i <= e || i < d->n; i++) {
-            if (i == e + 1)
-                *p++ = '.';
-            *p++ = (char)(i < d->n ? d->d[i] : '0');
+        s = d->d;
+        i = (i16)GUS_MIN(e + 1, d->n);
+        e = (i16)(e + 1 - i);           /* zeros behind the digits */
+        n = (i16)(d->n - i);            /* decimals */
+        for (; i > 0; i--)
+            *p++ = *s++;
+        for (; e > 0; e--)
+            *p++ = '0';
+        if (n > 0) {
+            *p++ = '.';
+            for (; n > 0; n--)
+                *p++ = *s++;
         }
     }
     *p = '\0';
@@ -725,6 +782,10 @@ u16 fm_general(const FmNum *a, u16 width, char *buf)
         fm_dec_trim(&d);
     }
     whole = (i16)(d.neg + (d.e < 0 ? 1 : d.e + 1));
+    n = (i16)(d.n - 1 - d.e);       /* decimals; most numbers have room */
+    if (d.e >= -4 && d.e < FM_DIGITS &&
+        whole + (n > 0 ? n + 1 : 0) <= (i16)width)
+        return put_fixed(&d, buf);
     if (d.e >= -4 && d.e < FM_DIGITS && whole <= (i16)width) {
         t = d;
         n = (i16)(width - whole);

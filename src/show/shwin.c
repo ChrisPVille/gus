@@ -3,8 +3,9 @@
  * chosen next to it.
  *
  * Slides are drawn on a canvas when the window is painted. When another
- * window changes the deck that waits for a pause in the typing; next to the
- * list the slide follows in idle time. */
+ * window changes the deck that waits for a pause in the typing; then, and
+ * next to the list, the slide follows in idle time: it is drawn a paragraph
+ * at a time and shown by rows. */
 #include "sh_int.h"
 #include "gusres.h"
 #include <string.h>
@@ -12,12 +13,16 @@
 #define PAUSE_MS 400
 #define LIST_MIN 28             /* cells for the list ... */
 #define SHOW_MIN 36             /* ... and at least so many for the slide */
+#define SCROLL_MAX 3            /* rows it is moved by, not painted again */
 
 /* ShWin.stale */
 #define ST_NOW 1                /* draw it for the next paint */
 #define ST_IDLE 2               /* draw it when nothing else is to do */
 #define ST_NEW 3                /* changed since the last idle call */
 #define ST_WAIT 4               /* when nobody has typed for a while */
+#define ST_TITLES 5             /* the list is being painted again */
+#define ST_STEPS 6              /* the slide is being drawn */
+#define ST_ROWS 7               /* and shown */
 
 static ShWin *data(const TuiWin *win)
 {
@@ -69,6 +74,8 @@ static void draw(ShWin *w)
         if (cols <= 0 || sh_canvas_new(&w->c, cols, rows) != GE_OK)
             return;
     } else {
+        mem_pfree(w->c.was);    /* all is painted from the canvas now */
+        w->c.was = NULL;
         sh_canvas_clear(&w->c);
     }
     sh_slide(sh_deck(w), w->sel, &s);
@@ -90,15 +97,21 @@ static void paint_row(ShWin *w, int y, u16 no)
     const int width = canvas_x(w);
     const ScrAttr a = tui_attr(no == w->sel && no < sh_count(k) ? TR_LIST_SEL
                                                                 : TR_LIST);
-    char title[80], buf[96];
-    int n = 0;
+    char buf[96];
+    char *title = buf + 6;      /* behind the number, in the column "No" */
+    u16 v = (u16)(no + 1);
+    int n = 0, i;
 
     if (no < sh_count(k)) {
-        (void)sh_title_no(k, no, title, sizeof title);
-        n = (int)gus_fmt(buf, sizeof buf, tui_str(STR_SH_ROW),
-                         (unsigned)no + 1,
-                         title[0] ? title : tui_str(STR_SH_EMPTY));
-        n = GUS_MIN(n, width);
+        n = (int)sh_title_no(k, no, title, 80);
+        if (n == 0)
+            n = (int)gus_strlcpy(title, tui_str(STR_SH_EMPTY), 80);
+        n = GUS_MIN(n + 6, width);
+        memset(buf, ' ', 6);
+        for (i = 3; v > 0 && i >= 0; i--) {
+            buf[i] = (char)('0' + v % 10);
+            v = (u16)(v / 10);
+        }
         tw_putn(win, 0, y, (const u8 *)buf, n, a);
     }
     tw_fill(win, n, y, width - n, 1, ' ', a);
@@ -122,11 +135,39 @@ static void paint_list(ShWin *w)
         }
 }
 
+/* The canvas starts here in the window. */
+static int slide_x(const ShWin *w)
+{
+    return w->view == SV_LIST ? canvas_x(w) + 1 : 0;
+}
+
+/* Moves the list by n rows. The terminal can only move whole rows: the slide
+ * next to it goes with them until another one is shown there, which is the
+ * next thing to happen. */
+static void scroll_list(ShWin *w, int n)
+{
+    TuiWin *win = w->w.win;
+    const int x = canvas_x(w);
+
+    if (n < -SCROLL_MAX || n > SCROLL_MAX) {
+        tui_win_invalidate(win, 0, 1, x, 0);
+        return;
+    }
+    tui_win_scroll(win, 1, tui_win_height(win), n);
+    if (x >= tui_win_width(win))
+        return;
+    if (w->c.ch == NULL || !sh_canvas_moved(&w->c))
+        tui_win_invalidate(win, x, 0, 0, 0);
+    else if (n < 0)             /* its last rows are below its place */
+        tui_win_invalidate(win, x, w->c.rows, 0, -n);
+}
+
 /* Scrolls the list so that the slide chosen is in it. */
 static void show_row(ShWin *w)
 {
     const int rows = list_rows(w);
-    u16 top = w->top;
+    const u16 was = w->top;
+    u16 top = was;
 
     if (w->sel < top)
         top = w->sel;
@@ -134,9 +175,16 @@ static void show_row(ShWin *w)
         top = (u16)(w->sel - rows + 1);
     if (top == w->top)
         return;
-    /* No tui_win_scroll(): the list is not as wide as the terminal. */
     w->top = top;
-    tui_win_invalidate(w->w.win, 0, 1, canvas_x(w), 0);
+    scroll_list(w, (int)top - (int)was);
+}
+
+/* Gives the row of slide no in the list another look; its text stays. */
+static void light(ShWin *w, u16 no, u8 role)
+{
+    if (no >= w->top && no < w->top + list_rows(w))
+        tui_win_recolor(w->w.win, 0, no - w->top + 1, canvas_x(w), 1,
+                        tui_attr(role));
 }
 
 /* ================= painting ================= */
@@ -201,9 +249,11 @@ void sh_go(ShWin *w, u16 no)
     } else if (w->view == SV_SLIDE) {
         redraw(w);
     } else {
-        tui_win_invalidate(w->w.win, 0, old - w->top + 1, canvas_x(w), 1);
+        if (w->stale == ST_NEW)         /* the titles are others, too */
+            tui_win_invalidate(w->w.win, 0, 1, canvas_x(w), 0);
         show_row(w);
-        tui_win_invalidate(w->w.win, 0, no - w->top + 1, canvas_x(w), 1);
+        light(w, old, TR_LIST);
+        light(w, no, TR_LIST_SEL);
         w->stale = ST_IDLE;
     }
     tui_win_vscroll(w->w.win, no, (u32)(n - 1));
@@ -258,7 +308,7 @@ static void status(WrWin *ww)
             (unsigned)sh_count(k), layout,
             tui_str(in.read_only ? STR_WR_RO : in.overtype ? STR_WR_OVR
                                                            : STR_WR_INS),
-            doc_modified(d->doc) ? '*' : ' ');
+            doc_modified(d->doc) ? '*' : doc_saving(d->doc) ? '+' : ' ');
     tui_status_info(buf);
 }
 
@@ -311,6 +361,28 @@ static void new_sheet(ShDoc *sd)
 
 /* ================= events ================= */
 
+/* Begins to draw the slide chosen. What is on the screen stays meanwhile;
+ * without memory for that all is done at once. */
+static void begin_slide(ShWin *w)
+{
+    ShSlide s;
+    int rows, cols = canvas_size(w, &rows);
+
+    if (w->c.ch != NULL && w->c.cols == cols && w->c.rows == rows)
+        sh_canvas_keep(&w->c);
+    if (w->c.ch == NULL || w->c.was == NULL || w->c.cols != cols ||
+        w->c.rows != rows) {
+        w->stale = ST_NOW;
+        tui_win_invalidate(w->w.win, canvas_x(w), 0, 0, 0);
+        return;
+    }
+    sh_canvas_clear(&w->c);
+    sh_slide(sh_deck(w), sh_current(w), &s);
+    sh_draw_begin(&w->draw, &w->c, 0, 0, cols, rows, sh_deck(w), &s,
+                  doc_path(w->w.d->doc), SH_ALL);
+    w->stale = ST_STEPS;
+}
+
 /* Work of the slide view and the list. */
 static int idle_view(ShWin *w)
 {
@@ -320,22 +392,53 @@ static int idle_view(ShWin *w)
         w->stale = ST_WAIT;
         w->stale_at = now;
     }
-    if (w->stale == ST_IDLE ||
-        (w->stale == ST_WAIT && now - w->stale_at >= PAUSE_MS)) {
-        (void)sh_current(w);    /* there may be fewer slides now */
-        show_row(w);
-        if (w->stale == ST_IDLE)
-            tui_win_invalidate(w->w.win, canvas_x(w), 0, 0, 0);
-        else
-            tui_win_invalidate(w->w.win, 0, 0, 0, 0);
-        w->stale = ST_NOW;
-        return 1;
-    }
     if (w->w.due && tui_win_active() == w->w.win) {
         w->w.due = 0;
         status(&w->w);
+        return w->stale != 0;
+    }
+    switch (w->stale) {
+    case ST_WAIT:
+        if (now - w->stale_at < PAUSE_MS)
+            return 0;
+        (void)sh_current(w);    /* there may be fewer slides now */
+        show_row(w);
+        w->row = 1;
+        w->stale = (u8)(w->view == SV_LIST ? ST_TITLES : ST_IDLE);
+        return 1;
+    case ST_TITLES:
+        tui_win_invalidate(w->w.win, 0, w->row, canvas_x(w), 1);
+        if (++w->row > list_rows(w))
+            w->stale = ST_IDLE;
+        return 1;
+    case ST_IDLE:
+        begin_slide(w);
+        return 1;
+    case ST_STEPS:
+        if (!sh_draw_step(&w->draw))
+            w->stale = ST_ROWS;
+        return 1;
+    case ST_ROWS:
+        if (!sh_canvas_show(w->w.win, &w->c, slide_x(w), 1))
+            w->stale = 0;
+        return 1;
     }
     return 0;
+}
+
+/* Tells that slides just printed lack some of their text. The message that the
+ * job is done came first; the line has room for one, and this says both. */
+static void tell_lost(void)
+{
+    char buf[100];
+    u16 first;
+    const u16 n = sh_print_lost(&first);
+
+    if (n == 0)
+        return;
+    gus_fmt(buf, sizeof buf, tui_str(STR_SH_LOST), (unsigned)first,
+            (unsigned)n);
+    app_notify(buf);
 }
 
 /* This and event() also run while the user works in another window: on DOS
@@ -345,6 +448,10 @@ static int idle(TuiWin *win)
 {
     ShWin *w = (ShWin *)tui_win_data(win);
 
+    if (sh_lost && !wr_printing()) {
+        tell_lost();
+        return 1;
+    }
     if (SH_DOC(w)->props) {
         new_sheet(SH_DOC(w));
         return 1;
@@ -499,6 +606,8 @@ static int show_command(ShWin *w, u16 cmd, const TuiArg *arg)
     case CMD_SHOW_SETUP:
         sh_setup(w);
         return GE_OK;
+    case CMD_SHOW_CHART:
+        return sh_chart(w);
     case CMD_SHOW_REFRESH:
         sh_objects_refresh();
         sh_changed(w, sh_current(w));
@@ -649,6 +758,7 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
     case CMD_SHOW_UP:
     case CMD_SHOW_DOWN:
     case CMD_SHOW_LAYOUT:
+    case CMD_SHOW_CHART:
     case CMD_SHOW_SETUP:
         on = !doc_read_only(w->w.d->doc);
         break;

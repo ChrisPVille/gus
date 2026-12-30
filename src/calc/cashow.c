@@ -272,20 +272,12 @@ static int take(Kept *k, const CaChart *c)
     return GE_OK;
 }
 
+/* As it was saved last, though the file may not be complete yet. */
 static int load(CaBook **b, const char *path)
 {
-    u8 *buf = mem_palloc(BUF);
     void *model = NULL;
-    IoRd r;
-    OsFile f = buf != NULL ? os_open(path, OS_RD) : GE_NOMEM;
-    int rc = f < 0 ? f : GE_OK;
+    int rc = doc_read(&model, &ca_doctype, path);
 
-    if (rc == GE_OK) {
-        io_rd_file(&r, f, buf, BUF);
-        rc = ca_gc_load(&model, &r);
-        os_close(f);
-    }
-    mem_pfree(buf);
     *b = model;
     if (rc == GE_OK)
         while (ca_calc_slice(*b, 0, 0))

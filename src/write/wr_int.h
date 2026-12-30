@@ -298,8 +298,6 @@ int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow);
 /* WF_GW, WF_TXT (wrapped at width, 0 = not), WF_MD. */
 int wr_write(const TxDoc *tx, IoWr *w, int fmt, int width);
 int wr_write_file(const TxDoc *tx, const char *path, int fmt, int width);
-/* A copy to print from, with its suggestions but no comments. fn as for tui_progress_update, may be NULL. */
-int wr_copy(TxDoc **out, const TxDoc *tx, int (*fn)(u16 permille));
 
 /* ---- wrspell.c ---- */
 void wr_spell_reset(void);          /* a new session */
@@ -331,7 +329,7 @@ void wr_me(char *buf, u16 size);
 void wr_initials(char *buf, u16 size, const char *author);
 int wr_suggest(WrWin *w);           /* switches the mode */
 /* A copy as with TXV_*; `spell` puts {++ ++} and {-- --} around what is
- * suggested. fn as in wr_copy. */
+ * suggested. fn as in tx_doc_copy. */
 int wr_viewed(TxDoc **out, const TxDoc *tx, int view, int spell,
               int (*fn)(u16 permille));
 /* Opens a window with the document as TXV_ACCEPTED or TXV_ORIGINAL, to be
@@ -339,6 +337,20 @@ int wr_viewed(TxDoc **out, const TxDoc *tx, int view, int spell,
 int wr_view_as(WrWin *w, int view);
 /* "Insert "text"". */
 void wr_sug_words(char *buf, u16 size, TxDoc *tx, const TxComment *c);
+
+/* ---- wrtool.c ---- */
+/* Counts words and the like in the selection or the document and shows them;
+ * with suggestions also for the document with and without them. */
+int wr_count(WrWin *w);
+/* Puts what a command makes of the selection in its place. cmd NULL: asks. Not
+ * on DOS. */
+int wr_filter(WrWin *w, const char *cmd);
+/* A footnote behind the selection or at the cursor; text NULL: asks. */
+int wr_footnote(WrWin *w, const char *text);
+/* The same for a field: "page", "pages", "date" or "title". */
+int wr_field(WrWin *w, const char *code);
+/* A new document, without a name, like the one in a file; NULL: asks. */
+int wr_template(WrWin *w, const char *path);
 
 /* ---- wrhist.c ---- */
 int wr_save_version(WrWin *w, const char *label);   /* NULL: asks */

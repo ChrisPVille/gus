@@ -272,12 +272,14 @@ static void pick_name(PlWin *w, u16 title, int f, char *name)
 
 static int new_task(PlWin *w, const char *text, int sub)
 {
-    PlQuick *q = (PlQuick *)mem_palloc(sizeof *q);
+    PlQuick *q;
     RecNo no = here(w);
     u32 near_id = rec_id(w->book->set, no), id = 0;
     PlanTask t;
     int rc = GE_NOMEM, where = PL_LAST;
 
+    rec_make_room(w->book->set);
+    q = (PlQuick *)mem_palloc(sizeof *q);
     if (q != NULL && !pl_ask(q, text, sub ? STR_PL_NEW_SUB
                              : STR_PL_NEW_TASK)) {
         mem_pfree(q);
@@ -749,9 +751,12 @@ static int pick_proc(TuiDlg *d, int msg, int id, void *ctx)
         if (text[0])
             rec_filter_add(&f, REC_HAS, p->w->map.f[PF_TITLE], text);
         (void)rec_view_filter(p->view, &f);
+        tui_dlg_set_sel(d, ID_PL_PICK_LIST, 0);
         p->changed = 1;
     } else if (msg == TUI_DM_ACTIVATE ||
                (msg == TUI_DM_BUTTON && id == IDOK)) {
+        /* Enter may come before the row it means. */
+        (void)rec_view_wait(p->view, tui_dlg_get_sel(d, ID_PL_PICK_LIST));
         no = rec_view_at(p->view, tui_dlg_get_sel(d, ID_PL_PICK_LIST));
         if (no == REC_NONE)
             scr_bell();
@@ -1034,7 +1039,8 @@ static int on_task(PlWin *w, u16 cmd, const TuiArg *arg)
 
     if (what == 0)
         return GE_UNSUPPORTED;
-    no = here(w);
+    /* What was typed may have found nothing yet. */
+    no = w->show.find[0] ? rec_list_wait(pl_list(w)) : here(w);
     if (no != REC_NONE) {
         if (!pl_ready(w))               /* the row, not one on the way */
             return GE_OK;

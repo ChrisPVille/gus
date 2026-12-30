@@ -42,10 +42,17 @@ static void sink(const u8 *data, u16 n)
 
 static ScrDriver drv;
 static u16 next_key;
+static const u16 *script;       /* keys for a dialog, which has a loop of its */
+static u32 lap[6];              /* own; when it asked for each */
+static u16 laps;
 
 static int read_key(ScrEvent *ev, u16 timeout_ms)
 {
     (void)timeout_ms;
+    if (script != NULL && *script != 0) {
+        lap[laps++] = os_ticks();
+        next_key = *script++;
+    }
     if (next_key == 0)
         return 0;
     memset(ev, 0, sizeof *ev);
@@ -58,7 +65,8 @@ static int read_key(ScrEvent *ev, u16 timeout_ms)
 /* ---- measuring ---- */
 
 /* A profiling emulator starts and stops at these two addresses: around what
- * has the first argument of the program in its name. */
+ * has the first argument of the program in its name. "pieces" lists the slow
+ * pieces of the print jobs. */
 volatile int prof_marks;
 #ifdef __GNUC__
 __attribute__((noinline))
@@ -77,6 +85,7 @@ void sim_off(void)
 }
 
 static const char *profile = "none", *name;
+static int each;                /* list the slow pieces */
 static u32 since, bytes, slowest;
 
 static void start(const char *what)
@@ -152,6 +161,7 @@ static void rest(void)
     u32 t;
     TuiWin *w;
     int busy;
+    u16 n = 1;
 
     slowest = 0;
     if (wr_wins != NULL)
@@ -165,6 +175,9 @@ static void rest(void)
         tui_update();
         t = os_ticks() - t;
         slowest = GUS_MAX(slowest, t);
+        if (each && t * 8 > SLICE)
+            printf("slice %u: %lu K\n", (unsigned)n, (unsigned long)t * 8);
+        n++;
     } while (busy);
 }
 
@@ -244,6 +257,49 @@ static void editing(void)
     rest();
 }
 
+/* A command that asks: until the dialog is there, for each key in it, and
+ * for the last one until its effect can be seen. At most 5 keys. */
+static void picker(const char *what, u16 cmd, const u16 *keys)
+{
+    u16 i;
+
+    laps = 0;
+    script = keys;
+    start(what);
+    run_cmd(cmd, 0);
+    script = NULL;
+    lap[laps] = os_ticks();
+    if (strstr(name, profile) != NULL)
+        sim_off();
+    show(what, lap[0] - since, 1, L2);
+    for (i = 1; i < laps; i++)
+        show("  a key in it", lap[i] - lap[i - 1], 1, L1);
+    show("  the last key, and what it does", lap[laps] - lap[laps - 1], 1, L2);
+    rest();
+}
+
+static void pickers(void)
+{
+    static const u16 cancel[] = { SK_ESC, 0 };
+    static const u16 choose[] = { SK_DOWN, SK_DOWN, SK_ENTER, 0 };
+    static const u16 theme[] = { SK_TAB, SK_DOWN, SK_DOWN, SK_ENTER, SK_ENTER,
+                                 0 };
+
+    timed("to the slide view", CMD_SHOW_SLIDE, 0);
+    rest();
+    picker("pick a layout", CMD_SHOW_LAYOUT, choose);
+    run_cmd(CMD_EDIT_UNDO, 0);
+    rest();
+    picker("pick a theme (deck setup)", CMD_SHOW_SETUP, theme);
+    run_cmd(CMD_EDIT_UNDO, 0);
+    rest();
+    picker("the chart dialog", CMD_SHOW_CHART, cancel);
+    picker("the print dialog", CMD_FILE_PRINT, cancel);
+    picker("the export dialog", CMD_FILE_EXPORT, cancel);
+    run_cmd(CMD_SHOW_OUTLINE, 0);
+    rest();
+}
+
 static void commands(void)
 {
     u16 i;
@@ -298,6 +354,12 @@ static void presenting(void)
     presses("back to a complete slide", SK_BKSP, 1, L2);
     timed("to slide 45", CMD_SHOW_GOTO, 45);
     timed("the end", CMD_SHOW_END, 0);
+    rest();
+    /* The file for the second terminal is there now. */
+    timed("presenting again", CMD_SHOW_PRESENT, 0);
+    slice("  slowest idle slice, the file being there");
+    timed("the end again", CMD_SHOW_END, 0);
+    rest();
 }
 
 /* ---- paper ---- */
@@ -311,6 +373,7 @@ static void print(const char *what, int form, const PrDriver *to)
     IoWr w;
     void *job;
     u32 t, slow = 0;
+    u16 pieces = 0, over = 0;
     int rc;
 
     memset(&o, 0, sizeof o);
@@ -328,9 +391,18 @@ static void print(const char *what, int form, const PrDriver *to)
         rc = sh_printer.step(job, 1);
         t = os_ticks() - t;
         slow = GUS_MAX(slow, t);
+        pieces++;
+        if (t * 8 > SLICE) {
+            over++;
+            if (each)
+                printf("piece %u: %lu K\n", (unsigned)pieces,
+                       (unsigned long)t * 8);
+        }
     } while (rc == GE_BUSY);
     stop(sh_printer.pages(job), PAGE);
     show("  its slowest piece", slow, 1, SLICE);
+    printf("  pieces: %u, over the budget: %u\n", (unsigned)pieces,
+           (unsigned)over);
     sh_printer.end(job);
     os_close(f);
 }
@@ -341,6 +413,7 @@ int main(int argc, char **argv)
 
     if (argc > 1)
         profile = argv[1];
+    each = strcmp(profile, "pieces") == 0;
     os_init(argc, argv);
     if (mem_init(1500000UL, 100000UL, 0) != GE_OK)
         return 1;
@@ -373,6 +446,7 @@ int main(int argc, char **argv)
     editing();
     commands();
     presenting();
+    pickers();
     print("a slide as PostScript", SF_SLIDES, &pr_drv_ps);
     print("a slide as PDF", SF_SLIDES, &pr_drv_pdf);
     print("a page of handouts with 6", SF_HAND6, &pr_drv_ps);

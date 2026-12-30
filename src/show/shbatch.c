@@ -1,7 +1,8 @@
 /* shbatch.c -- Show on the command line (design rule 12, FF-7): converts,
  * exports and prints without a screen.
  *
- * Exit status 0, or 1 after a line on standard error. */
+ * Exit status 0, or 1 after a line on standard error. A warning that text did
+ * not fit on the pages is such a line, too, with status 0. */
 #include "sh_int.h"
 #include "gusres.h"
 #include <string.h>
@@ -165,6 +166,22 @@ static int complete(Args *a)
 
 /* ================= output ================= */
 
+/* Text that is missing is worth a line, but the file is there: that is no
+ * failure. */
+static void warn_lost(void)
+{
+    char buf[160];
+    u16 first;
+    const u16 n = sh_print_lost(&first);
+
+    if (n == 0)
+        return;
+    gus_fmt(buf, sizeof buf, tui_str(STR_SH_B_LOST), (unsigned)first,
+            (unsigned)n);
+    gus_strlcat(buf, os_names_83() ? "\r\n" : "\n", sizeof buf);
+    (void)os_write(OS_STDERR, buf, (u16)strlen(buf));
+}
+
 static int write_pages(const Args *a, TxDoc *tx, IoWr *w)
 {
     const char *path = is_std(a->in) || a->from != WF_DECK ? "" : a->in;
@@ -180,6 +197,8 @@ static int write_pages(const Args *a, TxDoc *tx, IoWr *w)
             rc = sh_printer.step(job, STEP);
         while (rc == GE_BUSY);
         sh_printer.end(job);
+        if (rc == GE_OK)
+            warn_lost();
     }
     gss_free(sheet);
     return rc;

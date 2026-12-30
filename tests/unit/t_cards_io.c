@@ -13,7 +13,7 @@ static const char *const foreign[] = {
     "second\r\nPHOTO;ENCODING=b:AAAA\r\n BBBB\r\n CCCC\r\n",
     "CATEGORIES:work,friends\r\nEND:VCARD\r\n",
     "BEGIN:VCARD\nVERSION:3.0\nFN:Mary Ann Evans\nEMAIL:geo\n",
-    " rge@example.org\nBDAY:--0412\nEND:VCARD\n",
+    " rge@example.org\nBDAY:--0412\nANNIVERSARY:20010203\nEND:VCARD\n",
     "BEGIN:VCARD\nVERSION:4.0\nORG:Acme\nTEL:tel:+1-555\n",
     "END:VCARD\n",
     "BEGIN:VCARD\nVERSION:3.0\nNOTE:nobody\nEND:VCARD\n",
@@ -67,6 +67,7 @@ static void test_vcard_read(void)
     CHECK_STR(field(d, 2, CF_GIVEN), "Mary Ann");
     CHECK_STR(field(d, 2, CF_EMAIL), "george@example.org");
     CHECK_STR(field(d, 2, CF_NOTE), "Birthday: --0412");
+    CHECK_STR(field(d, 2, CF_ANNIV), "2001-02-03");
     CHECK_STR(field(d, 3, CF_NAME), "Acme");
     CHECK_STR(field(d, 3, CF_PHONE), "+1-555");
     CHECK_EQ(doc_undo(d), GE_OK);       /* all at once */

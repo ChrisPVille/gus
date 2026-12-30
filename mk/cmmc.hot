@@ -4,7 +4,6 @@
 # does not exist does no harm, one that is missing costs some milliseconds.
 account_take
 add
-alike
 alloc_rows
 app_apply_look
 app_config_path
@@ -17,10 +16,10 @@ app_parse
 app_recent_count
 app_setting
 app_start
+apply_scroll
+blank_cells
 blank_row
 build_sgr
-changed_run
-csi_len
 cut
 cut_table
 damage
@@ -36,6 +35,9 @@ dk_home_open
 dk_line
 find
 find_room
+find_scroll
+find_tail
+flush_row
 fmt_putc
 forget
 free_rows
@@ -55,7 +57,6 @@ gus_vfmt
 home_event
 home_paint
 home_subdir
-inside
 is_pty
 link_top
 load
@@ -91,10 +92,14 @@ out_csi
 out_num
 outs
 p_open
+put_cell
 put_cells
 put_cursor
+put_each
 put_plain
+rotate
 run
+scr_alike
 scr_caps
 scr_clip
 scr_cols
@@ -114,11 +119,13 @@ scr_rows
 scr_tty_caps
 seg_find
 seg_live
+send_spans
 set_active
 set_graphics
 set_rect
 set_rendition
 set_size
+skip_same
 start_module
 start_modules
 start_x
@@ -154,6 +161,7 @@ tui_menu_paint_bar
 tui_menu_reset
 tui_menu_sync
 tui_rect_cut
+tui_rect_inside
 tui_res_menu_count
 tui_res_menu_popup
 tui_res_text
@@ -189,3 +197,40 @@ tw_puts
 tx_re_first
 tx_txt_load
 visit
+# What the first dialog needs besides, 7 KB: with a + the functions lie side by
+# side behind those above. tui_step() has them read when it first waits.
++can_focus
++dlg_event
++dlg_paint
++get_ctl
++init_ctl
++item
++paint_ctl
++paint_label
++set_focus
++text_bytes
++tui_cmd
++tui_ctl_cursor
++tui_ctl_damage
++tui_ctl_drop_close
++tui_ctl_field_reset
++tui_ctl_is_field
++tui_ctl_paint
++tui_dlg_build
++tui_dlg_create
++tui_dlg_focus
++tui_dlg_free
++tui_dlg_hide
++tui_dlg_index
++tui_dlg_run
++tui_dlg_set_text
++tui_dlg_show
++tui_dlg_title
++tui_help_context
++tui_label_hot
++tui_label_len
++tui_macro_enter
++tui_modal_run
++tui_shadows
++tui_status_info
++tui_wrap

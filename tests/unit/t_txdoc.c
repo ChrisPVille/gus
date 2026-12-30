@@ -122,6 +122,99 @@ static void lines(u32 from, u16 first, u16 width, const u16 *want, int n)
     }
 }
 
+#ifdef GUS_HOST
+static u16 asked;
+
+static int not_long(u16 permille)
+{
+    CHECK(permille <= 1000);
+    return ++asked == 3 ? GE_CANCEL : GE_OK;
+}
+#endif
+
+#ifdef GUS_HOST
+#define MEMORY 2000000UL
+#define COPIED 170000UL         /* more chunks than a directory page has */
+#else
+#define MEMORY 60000UL
+#define COPIED 8000UL
+#endif
+
+/* A copy is the same document, and one of its own. */
+static void test_copy(void)
+{
+    static const char word[] = "a word and more of them ";
+    TxDoc *d, *c;
+    TxComment cm;
+    u8 op[80];
+    MemH hog[250];
+    u32 sum, used, len;
+    u16 i, n;
+
+    CHECK_EQ(tx_doc_new(&d), GE_OK);
+    CHECK_EQ(tx_style_id(d, "mine", 1), TXS_USER);
+    CHECK_EQ(tx_prop_set(d, "title", "One"), GE_OK);
+    CHECK_EQ(tx_prop_set(d, "gone", "x"), GE_OK);
+    CHECK_EQ(tx_prop_set(d, "gone", NULL), GE_OK);
+    for (i = 0; tx_len(d->text) < COPIED && gt_fails == 0; i++) {
+        CHECK_EQ(tx_insert(d->text, tx_len(d->text) / 3, (const u8 *)word, 24,
+                           (u16)(i & 7)), GE_OK);
+        if (i % 9 == 0)
+            CHECK_EQ(tx_insert(d->text, tx_len(d->text) / 2,
+                               (const u8 *)"\n", 1, TXS_USER), GE_OK);
+    }
+    memset(&cm, 0, sizeof cm);
+    cm.author = "Ann";
+    cm.text = "";
+    for (cm.id = 1; cm.id < 4; cm.id++) {
+        cm.flags = (u8)(cm.id == 2 ? 0 : TXC_INS);  /* 2 is a comment */
+        cm.from = 100UL * cm.id;
+        cm.to = cm.from + 5;
+        CHECK_EQ(tx_op_apply(d, op, tx_op_cmt(op, sizeof op, &cm)), GE_OK);
+    }
+    sum = tx_checksum(d->text);
+    len = tx_len(d->text);
+    used = mem_used();
+#ifdef GUS_HOST
+    asked = 0;
+    CHECK_EQ(tx_doc_copy(&c, d, not_long), GE_CANCEL);
+    CHECK(c == NULL);
+#endif
+    CHECK_EQ(mem_used(), used);
+    /* Too little memory for all of it. */
+    for (n = 0; n < GUS_COUNT(hog) && mem_avail() > COPIED - COPIED / 4; n++)
+        hog[n] = mem_alloc(8000);
+    CHECK_EQ(tx_doc_copy(&c, d, NULL), GE_NOMEM);
+    while (n > 0)
+        mem_free(hog[--n]);
+    CHECK_EQ(mem_used(), used);
+    CHECK_EQ(tx_doc_copy(&c, d, NULL), GE_OK);
+    if (c == NULL)
+        return;
+    CHECK_EQ(tx_check(c->text), GE_OK);
+    CHECK_EQ(tx_checksum(c->text), sum);
+    CHECK_EQ(tx_para_count(c->text), tx_para_count(d->text));
+    CHECK_STR(tx_style_name(c, TXS_USER), "mine");
+    CHECK_EQ(tx_prop_count(c), 1);
+    CHECK_STR(tx_prop_get(c, "title"), "One");
+    CHECK_EQ(tx_cmt_count(c), 2);
+    CHECK_EQ(tx_cmt_get(c, 1, &cm), GE_OK);
+    CHECK_EQ(cm.id, 3);
+    CHECK_STR(cm.author, "Ann");
+    /* Changes of one do not show in the other. */
+    CHECK_EQ(tx_delete(c->text, 1000, 5000), GE_OK);
+    CHECK_EQ(tx_insert(c->text, 0, (const u8 *)word, 24, 0), GE_OK);
+    CHECK_EQ(tx_checksum(d->text), sum);
+    CHECK_EQ(tx_delete(d->text, len / 2, 3000), GE_OK);
+    CHECK_EQ(tx_check(d->text), GE_OK);
+    tx_doc_free(d);
+    CHECK_EQ(tx_check(c->text), GE_OK);
+    CHECK_EQ(tx_cmt_get(c, 0, &cm), GE_OK);
+    CHECK_STR(cm.author, "Ann");
+    tx_doc_free(c);
+    CHECK_EQ(mem_used(), 0);
+}
+
 static void test_wrap(void)
 {
     static const u16 empty[] = { 1, 0 };
@@ -234,9 +327,10 @@ static void test_words(void)
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
-    CHECK_EQ(mem_init(60000UL, 60000UL, 512), GE_OK);
+    CHECK_EQ(mem_init(MEMORY, MEMORY, 0), GE_OK);
     GT_RUN(test_styles);
     GT_RUN(test_props);
+    GT_RUN(test_copy);
     GT_RUN(test_wrap);
     GT_RUN(test_wrap_long);
     GT_RUN(test_words);

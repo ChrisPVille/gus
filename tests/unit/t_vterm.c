@@ -188,6 +188,76 @@ static void test_modes(void)
     CHECK_EQ(vt.cursor_on, 1);
 }
 
+/* Erasing and repeating characters. */
+static void test_counted(void)
+{
+    fresh();
+    feed("0123456789\033[1;4H\033[3X");
+    row(0, "012   6789");
+    at(3, 0);
+    feed("\033[1;9H\033[99X");
+    row(0, "012   67");
+    feed("\033[2;1Hab\033[3b!");
+    row(1, "abbbb!");
+    feed("\033)0\033[3;1H\016q\033[b\017");  /* as it looks, not its code */
+    CHECK_EQ(vterm_cell(&vt, 0, 2)->ch, SG_HLINE);
+    CHECK_EQ(vterm_cell(&vt, 1, 2)->ch, SG_HLINE);
+    CHECK_EQ(vt.unknown, 0);
+    feed("\033[4;1Hx\033[m\033[2b");           /* not right after it */
+    row(3, "x");
+    CHECK_EQ(vt.unknown, 1);
+}
+
+/* What a type lacks changes nothing and is counted. */
+static void lacks(const char *type, const char *seq)
+{
+    VTerm was;
+    char a[11], b[11];
+    int y;
+
+    fresh();
+    vterm_type(&vt, type);
+    feed("one\r\ntwo\r\nthree\033[2;2H");
+    CHECK_EQ(vt.unknown, 0);
+    was = vt;
+    vterm_row_text(&vt, 1, a);
+    feed(seq);
+    CHECK_EQ(vt.unknown, 1);
+    vterm_row_text(&vt, 1, b);
+    CHECK_STR(a, b);
+    for (y = 0; y < 5; y++)
+        CHECK_EQ(vterm_cell(&vt, 0, y)->ch, "ott  "[y]);
+    CHECK(vt.cx == was.cx && vt.cy == was.cy && vt.top == 0 && vt.bot == 4);
+}
+
+static void test_types(void)
+{
+    static const char *const seqs[] = {
+        /* DECSTBM, RI; DL, IL, DCH; with a number; ICH; ECH; colour; IRM */
+        "\033[2;3r", "\033M", "\033[M", "\033[L", "\033[P", "\033[2P",
+        "\033[@", "\033[X", "\033[31m", "\033[4h"
+    };
+    static const struct {
+        const char *type, *not;         /* 'x' where it lacks one of them */
+    } t[] = {
+        { "vt100", "  xxxxxxxx" }, { "vt102", "     xxxx " },
+        { "vt220", "        x " }, { "ansi", "xx        " },
+        { "xterm", "          " }, { "linear", "xxxxxxxxxx" }
+    };
+    u16 i, k;
+
+    for (i = 0; i < GUS_COUNT(t); i++)
+        for (k = 0; k < GUS_COUNT(seqs); k++)
+            if (t[i].not[k] == 'x') {
+                lacks(t[i].type, seqs[k]);
+            } else {
+                fresh();
+                vterm_type(&vt, t[i].type);
+                feed(seqs[k]);
+                CHECK_EQ(vt.unknown, 0);
+            }
+}
+
 static void test_garbage(void)
 {
     u32 seed = 99;
@@ -229,6 +299,8 @@ int main(int argc, char **argv)
     GT_RUN(test_rendition);
     GT_RUN(test_charsets);
     GT_RUN(test_modes);
+    GT_RUN(test_counted);
+    GT_RUN(test_types);
     GT_RUN(test_garbage);
     vterm_free(&vt);
     CHECK_EQ(mem_used(), 0);

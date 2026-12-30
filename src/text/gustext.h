@@ -239,6 +239,8 @@ u32 tx_op_map(const u8 *op, u16 n, u32 pos, int after);
 /* The first and one-past-last position the operation changes in the text
  * after it (for repainting): returns 0 if it changes only properties. */
 int tx_op_extent(const u8 *op, u16 n, u32 *from, u32 *to);
+/* That and tx_op_delta in one. */
+int tx_op_span(const u8 *op, u16 n, u32 *from, u32 *to, i32 *delta);
 /* Which kinds of components it has: the sum of 1 << TXO_* without the
  * full-form bit, retains left out. */
 u16 tx_op_kinds(const u8 *op, u16 n);
@@ -261,6 +263,10 @@ typedef struct TxDoc {
 
 int tx_doc_new(TxDoc **out);
 void tx_doc_free(TxDoc *d);
+/* A copy with text, styles, properties and suggestions, but no comments. fn
+ * may be NULL; else it is told now and then how far this is, and what it
+ * returns if not GE_OK ends it. */
+int tx_doc_copy(TxDoc **out, const TxDoc *from, int (*fn)(u16 permille));
 
 /* Style table. The built-in styles are always present with these names:
  * p h1 h2 h3 h4 li li2 li3 ol ol2 ol3 quote code caption title tr th. */
@@ -468,6 +474,7 @@ int tx_md_save(const TxDoc *d, IoWr *w, int crlf);
 #define TXF_WORD 0x02       /* whole words only */
 #define TXF_REGEX 0x04
 #define TXF_BACK 0x08       /* search backwards from `from` */
+#define TXF_NODEL 0x10      /* a match has no text suggested to be deleted */
 
 typedef struct TxFind {
     /* set by tx_find_init */

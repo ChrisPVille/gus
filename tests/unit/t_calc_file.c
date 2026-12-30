@@ -1,5 +1,13 @@
 /* t_calc_file.c -- the .gc format and CSV. */
+#define TC_RANDOM 1
 #include "t_calc.h"
+#include "gusapp.h"
+
+/* On DOS linked with the objects of GUS.EXE (OVLTESTS). */
+static const GusModule last_module = {
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+const GusModule *const gus_modules[] = { &last_module };
 
 static u8 out[6000];
 
@@ -175,7 +183,7 @@ static void t_edited(void)
     tc_type("A4", "=A3+1");
     tc_calc();
     save(tc_b, 0);
-    change_text("A1\t10\n", "A1\t20\n");        /* a number without bits */
+    change_text("A1\t10\n", "A1\t20\n");
     c = load((char *)out);
     CHECK(c != NULL && ca_calc_pending(c));
     CHECK_STR(val(c, "A4"), "26");              /* the old value for now */
@@ -183,7 +191,7 @@ static void t_edited(void)
     CHECK_STR(val(c, "A4"), "51");
     ca_book_free(c);
     save(tc_b, 0);
-    change_text("\t2.5\t", "\t3.5\t");          /* the bits are not used */
+    change_text("\t2.5\n", "\t3.5\n");          /* the bits are not used */
     c = load((char *)out);
     calc(c);
     CHECK_STR(val(c, "A2"), "3.5");
@@ -208,6 +216,146 @@ static void t_edited(void)
     CHECK_EQ(c->sources, 0);
     ca_book_free(c);
     tc_close();
+}
+
+/* A sheet with all that a cell may have, of about 1,000 cells. */
+static void many(void)
+{
+    static const char *const what[] = {
+        "7", "-7", "63", "64", "-4097", "262145", "-16777217", "1073741825",
+        "2147483647", "-2147483648", "0.1", "-1e300", "1e-300", "TRUE", "#N/A",
+        "", "=A1+1", "=$A$1&\"\\\"", "=1/0", "=B2>1"
+    };
+    static char text[300];
+    CaEdit e;
+    FmCell at;
+    FmRange r;
+    u16 i, k, n;
+
+    ca_begin(&e, tc_doc);
+    at.sheet = 0;
+    for (i = 0; i < 1000; i++) {
+        at.row = (u16)(i / 5 + (i > 500 ? 3000 : 0));
+        at.col = (u8)(i % 5 * (i > 800 ? 40 : 1) + (i > 990 ? 95 : 0));
+        k = tc_rnd(GUS_COUNT(what) + 6);
+        if (k < GUS_COUNT(what)) {
+            CHECK_EQ(ca_type(&e, &at, what[k], NULL), GE_OK);
+        } else {
+            n = (u16)(k % 6 == 0 ? tc_rnd(255) : tc_rnd(12));
+            for (k = 0; k < n; k++)
+                text[k + 1] = (char)(tc_rnd(20) ? 'a' + tc_rnd(26)
+                                     : tc_rnd(3) ? '\\' : '\t');
+            text[0] = '\'';
+            text[n + 1] = 0;
+            CHECK_EQ(ca_type(&e, &at, text, NULL), GE_OK);
+        }
+        if (i % 7 == 0) {
+            ca_range_set(&r, 0, at.row, at.col, at.row, at.col);
+            ca_format(&e, &r, i % 3 ? "0.00" : NULL, CL_BOLD, CL_BOLD);
+        }
+        ca_flush(&e);
+    }
+    CHECK_EQ(ca_end(&e), GE_OK);
+    tc_calc();
+}
+
+/* What is written comes back with its values, wherever the groups lie in the
+ * buffer of the reader. */
+static void t_groups(void)
+{
+    char pad[40];
+    CaBook *c;
+    CaEdit e;
+    u32 sum;
+    int i;
+
+    tc_new();
+    many();
+    memset(pad, 'x', sizeof pad);
+    for (i = 0; i < 24; i++) {
+        pad[i + 1] = 0;
+        ca_begin(&e, tc_doc);
+        ca_set_prop(&e, CA_BOOK, "pad", pad);
+        CHECK_EQ(ca_end(&e), GE_OK);
+        pad[i + 1] = 'x';
+        tc_calc();
+        sum = tc_sum(tc_b, TC_VALUES);
+        c = tc_copy(tc_b, i & 1);
+        CHECK(c != NULL);
+        if (!c)
+            break;
+        CHECK_EQ(c->crlf, i & 1);
+        CHECK(!ca_calc_pending(c));
+        CHECK_EQ(c->sources, 0);
+        CHECK(tc_sum(c, TC_VALUES) == sum);
+        calc(c);
+        CHECK(tc_sum(c, TC_VALUES) == sum);
+        ca_book_free(c);
+    }
+    tc_close();
+    os_remove("copy.gc");
+}
+
+/* One byte is another, anywhere in the file: no harm is done, and no wrong
+ * value is taken for a right one. */
+static void t_damaged(void)
+{
+    static u8 was[sizeof out];
+    IoRd r;
+    void *model;
+    CaBook *c;
+    u16 n, i;
+    u32 sum;
+
+    tc_new();
+    tc_type("A1", "10");
+    tc_type("A2", "2.5");
+    tc_type("A3", "=A1*A2");
+    tc_type("B3", "'a\\b");
+    tc_type("A4", "=A3+1");
+    tc_type("B4", "=A3&B3");
+    tc_calc();
+    save(tc_b, 0);
+    n = (u16)strlen((char *)out);
+    memcpy(was, out, n);
+    for (i = 0; i < n; i++) {
+        out[i] ^= (u8)(1 << tc_rnd(7));
+        io_rd_mem(&r, out, n);
+        model = NULL;
+        if (ca_gc_load(&model, &r) == GE_OK) {
+            c = model;
+            sum = tc_sum(c, TC_VALUES);
+            if (!ca_calc_pending(c)) {
+                calc(c);
+                ca_calc_all(c);
+                calc(c);
+                CHECK(tc_sum(c, TC_VALUES) == sum);
+            }
+            ca_book_free(c);
+        }
+        out[i] = was[i];
+    }
+    tc_close();
+}
+
+/* A file of a version before the groups: what it has for the program is not
+ * looked at. */
+static void t_old(void)
+{
+    CaBook *c = load("%gus calc 1\n%rev 12\n%code 33194\n%look 1 0.00\tbold\n"
+                     "%sheet 0 Costs\nA2\t\"Bolt\n"
+                     "B2\t1.5\t\t\t0155n3??8000000000000\n"
+                     "C2\t=B2*3\t1\t\t0>5?c07440000??010215\n%check 28242\n");
+
+    CHECK(c != NULL);
+    if (!c)
+        return;
+    CHECK(ca_calc_pending(c));
+    calc(c);
+    CHECK_STR(val(c, "B2"), "1.5");
+    CHECK_STR(val(c, "C2"), "4.50");
+    CHECK_STR(src(c, "C2"), "=B2*3");
+    ca_book_free(c);
 }
 
 static void t_bad(void)
@@ -298,6 +446,9 @@ int main(void)
     GT_RUN(t_by_hand);
     GT_RUN(t_round);
     GT_RUN(t_edited);
+    GT_RUN(t_groups);
+    GT_RUN(t_damaged);
+    GT_RUN(t_old);
     GT_RUN(t_bad);
     GT_RUN(t_long);
     GT_RUN(t_csv);

@@ -204,9 +204,8 @@ static void place(const CaChart *c, int s, int i, u16 *row, u16 *col)
     *col = (u16)(c->r.c0 + across);
 }
 
-static int value(void *ctx, u8 s, u16 i, FmNum *v)
+static int read_value(const CaChart *c, u8 s, u16 i, FmNum *v)
 {
-    const CaChart *c = ctx;
     u16 row, col;
     CaCell cell;
 
@@ -220,6 +219,19 @@ static int value(void *ctx, u8 s, u16 i, FmNum *v)
         return 0;
     fm_val_num(&cell.v, v);
     return 1;
+}
+
+static int value(void *ctx, u8 s, u16 i, FmNum *v)
+{
+    CaChart *c = ctx;
+    const u32 k = (u32)(s == CH_X ? c->data.series : s) * c->data.points + i;
+
+    if (k >= CA_CH_KEPT)
+        return read_value(c, s, i, v);
+    if (c->has[k] == 0)
+        c->has[k] = (u8)(1 + read_value(c, s, i, &c->kept[k]));
+    *v = c->kept[k];
+    return c->has[k] - 1;
 }
 
 /* What the cell shows; "" for none. */
@@ -276,6 +288,8 @@ static u16 last_of(const CaChart *c, const FmRange *all, int cols)
     u8 flags;
 
     at.sheet = r.sheet;
+    if (!cols)
+        hi = GUS_MAX(lo, GUS_MIN(hi, ca_st_last_row(st)));
     while (lo < hi) {
         mid = (u16)(lo + (hi - lo + 1) / 2);
         if (cols)
@@ -315,6 +329,7 @@ void ca_chart_data(CaChart *c)
     c->data.value = value;
     c->data.label = label;
     c->data.name = name;
+    memset(c->has, 0, sizeof c->has);
 }
 
 int ca_chart_uses(const CaChart *c, const FmRange *r)

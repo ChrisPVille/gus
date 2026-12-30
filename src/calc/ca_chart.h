@@ -6,7 +6,9 @@
 #include "ca_int.h"
 #include "guschart.h"
 
-typedef struct CaChart {        /* 450 bytes: not on the stack */
+#define CA_CH_KEPT 48
+
+typedef struct CaChart {        /* 900 bytes: not on the stack */
     ChDesc d;
     CaBook *b;
     FmRange r;                  /* on the sheet that has the chart */
@@ -15,6 +17,10 @@ typedef struct CaChart {        /* 450 bytes: not on the stack */
     u8 labels;                  /* the first series has the categories */
     u8 front;                   /* it is no series: labels, or x */
     ChData data;                /* ctx is this struct */
+    /* Values of a small chart, as read since ca_chart_data(): the scale asks
+     * for them, and then the picture. */
+    u8 has[CA_CH_KEPT];         /* 1 + what value() returned; 0: not read */
+    FmNum kept[CA_CH_KEPT];
 } CaChart;
 
 #define CA_CHART_KEY 12

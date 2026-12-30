@@ -72,7 +72,7 @@ int wr_viewed(TxDoc **out, const TxDoc *tx, int view, int spell,
               int (*fn)(u16 permille))
 {
     static const char *const marks[4] = { "{++", "++}", "{--", "--}" };
-    int rc = wr_copy(out, tx, fn);
+    int rc = tx_doc_copy(out, tx, fn);
 
     if (rc != GE_OK)
         return rc;

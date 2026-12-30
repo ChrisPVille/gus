@@ -20,6 +20,11 @@ int tx_scan_num(TxScan *s, u32 *v, u32 max)
         s->p = p + 1;
         return *v <= max;
     }
+    if (s->end - p >= 2 && p[1] < 0x80) {
+        *v = (u16)((u16)p[1] << 7 | (*p & 0x7F));
+        s->p = p + 2;
+        return *v <= max;
+    }
     n = gus_vget(p, s->end, v);
     s->p = p + n;
     return n > 0 && *v <= max;
@@ -87,7 +92,8 @@ static int skip_record(TxScan *s, TxComp *c)
     return left == 0;
 }
 
-int tx_comp_next(TxScan *s, TxComp *c)
+/* The general way to read a component, which looks for the end at each byte. */
+static int next_slowly(TxScan *s, TxComp *c)
 {
     const u8 *p;
     int ok, i;
@@ -100,16 +106,6 @@ int tx_comp_next(TxScan *s, TxComp *c)
     if (c->tag == TXO_RETAIN) {
         c->kind = TXO_RETAIN;
         return tx_scan_num(s, &c->n, TX_MAX_LEN) ? 1 : GE_FORMAT;
-    }
-    /* A few characters typed: the common case, read in one go. */
-    if (c->tag == TXO_INSERT && s->end - p > 3 && p[1] < 0x80 &&
-        p[2] < 0x80 && p[2] <= s->end - p - 3) {
-        c->kind = TXO_INSERT;
-        c->attr = p[1];
-        c->n = c->size = p[2];
-        c->data = p + 3;
-        s->p = c->data + c->size;
-        return 1;
     }
     c->kind = (u8)(c->tag & ~FULL_BIT);
     c->n = 0;
@@ -159,6 +155,158 @@ int tx_comp_next(TxScan *s, TxComp *c)
                c->tag == TXO_PATTR_F))
         ok = skip_record(s, c);
     return ok ? 1 : GE_FORMAT;
+}
+
+/* On DOS this file stays in memory, and what follows costs more of that than
+ * its speed is worth there. */
+#ifndef GUS_DOS
+/* Bytes that the head of any component fits into. */
+#define AHEAD 24
+
+/* The rest of a number whose first byte is not the last. */
+static const u8 *long_num(const u8 *p, u32 *v)
+{
+    u16 r = p[-1] & 0x7F;
+
+    if (*p < 0x80) {
+        *v = r | (u16)((u16)*p << 7);
+        return p + 1;
+    }
+    r |= (u16)((u16)(*p++ & 0x7F) << 7);
+    if (*p < 0x80) {
+        *v = r | (u32)*p << 14;
+        return p + 1;
+    }
+    *v = 0xFFFFFFFFUL;          /* longer than what is read here can be */
+    return p;
+}
+
+#define NUM(p, v) \
+    do { \
+        (v) = *(p)++; \
+        if ((v) >= 0x80) \
+            (p) = long_num(p, &(v)); \
+    } while (0)
+#endif
+
+/* Operations are gone through again and again, and those that settle many
+ * suggestions are long. What is wrong or rare is left to next_slowly(). */
+int tx_comp_next(TxScan *s, TxComp *c)
+{
+    const u8 *p = s->p, *const end = s->end;
+#ifndef GUS_DOS
+    u32 v;
+#endif
+    u32 k;
+    u16 n;
+
+    if (p >= end)
+        return 0;
+    /* A few characters typed, and where. */
+    if (*p == TXO_INSERT && end - p > 4) {
+        k = 1;
+        n = p[1];
+        if (n >= 0x80) {
+            k = 2;
+            n = (u16)((n & 0x7F) | (u16)p[2] << 7);
+        }
+        if (p[k] < 0x80 && p[k + 1] < 0x80 &&
+            p[k + 1] <= end - p - (int)(k + 2)) {
+            p += k + 1;
+            c->kind = c->tag = TXO_INSERT;
+            c->attr = n;
+            c->n = c->size = *p++;
+            c->data = p;
+            s->p = p + c->size;
+            return 1;
+        }
+    }
+#ifndef GUS_DOS
+    if (*p == TXO_RETAIN && end - p > 3) {
+        p++;
+        NUM(p, v);
+        if (v <= 0x1FFFFFUL) {
+            c->kind = c->tag = TXO_RETAIN;
+            c->n = v;
+            s->p = p;
+            return 1;
+        }
+        return next_slowly(s, c);
+    }
+    if (end - p < AHEAD)
+        return next_slowly(s, c);
+    c->tag = *p++;
+    NUM(p, v);
+    if (v > 0x1FFFFFUL)
+        return next_slowly(s, c);
+    switch (c->tag) {
+    case TXO_DELETE:
+        c->kind = TXO_DELETE;
+        c->n = v;
+        c->size = 0;
+        c->data = p;
+        s->p = p;
+        return 1;
+    case TXO_CMT_F:
+        c->kind = TXO_CMT;
+        c->n = 0;
+        c->attr = (u16)v;
+        if (v > ATTR_LIMIT)
+            break;
+        NUM(p, v);
+        if (v + 5 > (u32)(end - p))
+            break;
+        c->size = (u16)v;
+        c->data = p;
+        p += (u16)v;
+        NUM(p, v);
+        if (v > (u32)(end - p))
+            break;
+        c->olen = (u16)v;
+        c->old = p;
+        s->p = p + (u16)v;
+        return 1;
+    case TXO_ATTR_F:
+    case TXO_PATTR_F:
+        /* One run that covers all, as a change of what has one attribute. */
+        c->kind = (u8)(c->tag & ~FULL_BIT);
+        c->n = v;
+        NUM(p, k);
+        c->mask = (u16)k;
+        if (k > ATTR_LIMIT)
+            break;
+        NUM(p, k);
+        c->value = (u16)k;
+        if (k > ATTR_LIMIT || *p++ != 1)
+            break;
+        c->data = p;
+        NUM(p, k);
+        if (k != v || k == 0)
+            break;
+        NUM(p, k);
+        if (k > ATTR_LIMIT || (k & ~(u32)c->mask) != 0)
+            break;
+        c->size = (u16)(p - c->data);
+        s->p = p;
+        return 1;
+    case TXO_DELETE_F:
+        /* One run, too. */
+        c->kind = TXO_DELETE;
+        c->n = v;
+        c->data = p;
+        NUM(p, k);
+        if (k > ATTR_LIMIT || *p >= 0x80)
+            break;
+        n = *p++;
+        if (n != v || n == 0 || n > (u16)(end - p) || !run_ok(p, n))
+            break;
+        p += n;
+        c->size = (u16)(p - c->data);
+        s->p = p;
+        return 1;
+    }
+#endif
+    return next_slowly(s, c);
 }
 
 static void scan_begin(TxScan *s, const u8 *op, u16 n)
@@ -645,66 +793,17 @@ static void record_anchor(Out *o, const TxDoc *d, u16 id)
     out_num(o, to);
 }
 
-/* Whether putting the n characters at pos back would make the insertion that
- * is suggested up to them grow over them again: typing in suggest mode and
- * taking it back is not to become expensive. */
-static int all_join(const TxStore *t, u32 pos, u32 n)
-{
-    u16 k, attr;
-
-    if (n > 64)
-        return 0;
-    for (; n > 0; n -= k, pos += k) {
-        k = tx_run(t, pos, NULL, (u16)n, &attr);
-        if (!(attr & (tx_char(t, pos) == '\n' ? TXP_SUG_INS : TXA_SUG_INS)))
-            return 0;
-    }
-    return 1;
-}
-
 /* Adds the ranges of comments that a deletion touches: taking the deletion
  * back would not restore them. */
 static void record_anchors(Out *o, const TxDoc *d, const u8 *op, u16 n)
 {
     TxCmts *t = TX_IMPL(d)->cmts;
     TxCmt *x, *end = t->c + t->n;
-    TxScan s;
-    TxComp c;
-    u32 pos = 0, from, to;
-    int any = 0, joins, i;
+    u32 from, to;
 
-    scan_begin(&s, op, n);
-    while (tx_comp_next(&s, &c) > 0) {
-        joins = 0;
-        if (c.kind == TXO_DELETE && !tx_cmts_apart(t, pos, c.n)) {
-            joins = t->nsug > 0 && all_join(d->text, pos, c.n);
-            if (joins && t->grows && t->lo < pos &&
-                pos + c.n == t->hi + t->add)
-                joins = -1;
-        }
-        if (c.kind == TXO_DELETE && joins >= 0 &&
-            !tx_cmts_apart(t, pos, c.n)) {
-            tx_cmts_settle(t);
-            for (x = t->c; x < end; x++) {
-                if (x->to < pos || x->from > pos + c.n)
-                    continue;
-                if (joins && (x->flags & TXC_INS) && x->from < pos &&
-                    x->to == pos + c.n)
-                    continue;
-                if (!TX_REPLY(x) &&
-                    ((x->from >= pos && x->from - pos <= c.n) ||
-                     (x->to >= pos && x->to - pos <= c.n)))
-                    any = x->mark = 1;
-            }
-        }
-        if (c.kind != TXO_INSERT)
-            pos += c.n;
-        /* Those the operation itself sets have their old place in it. */
-        if (any && (c.kind == TXO_CMT || c.kind == TXO_ANCHOR) &&
-            (i = tx_cmt_find(d, c.attr)) >= 0)
-            t->c[i].mark = 0;
-    }
-    for (x = t->c; any && x < end; x++) {
+    if (!tx_cmts_mark(d, op, n))
+        return;
+    for (x = t->c; x < end; x++) {
         if (!x->mark)
             continue;
         x->mark = 0;
@@ -1031,7 +1130,7 @@ u32 tx_op_map(const u8 *op, u16 n, u32 pos, int after)
     return to + left;
 }
 
-int tx_op_extent(const u8 *op, u16 n, u32 *from, u32 *to)
+int tx_op_span(const u8 *op, u16 n, u32 *from, u32 *to, i32 *delta)
 {
     TxScan s;
     TxComp c;
@@ -1039,6 +1138,7 @@ int tx_op_extent(const u8 *op, u16 n, u32 *from, u32 *to)
     int any = 0;
 
     *from = *to = 0;
+    *delta = 0;
     scan_begin(&s, op, n);
     while (tx_comp_next(&s, &c) > 0) {
         if (c.kind == TXO_PROP || c.n == 0)
@@ -1047,28 +1147,32 @@ int tx_op_extent(const u8 *op, u16 n, u32 *from, u32 *to)
             any = 1;
             *from = pos;
         }
-        if (c.kind != TXO_DELETE)
+        if (c.kind == TXO_DELETE)
+            *delta -= (i32)c.n;
+        else
             pos += c.n;
+        if (c.kind == TXO_INSERT)
+            *delta += (i32)c.n;
         if (c.kind != TXO_RETAIN)
             *to = pos;
     }
     return any;
 }
 
+int tx_op_extent(const u8 *op, u16 n, u32 *from, u32 *to)
+{
+    i32 delta;
+
+    return tx_op_span(op, n, from, to, &delta);
+}
+
 i32 tx_op_delta(const u8 *op, u16 n)
 {
-    TxScan s;
-    TxComp c;
-    i32 d = 0;
+    u32 from, to;
+    i32 delta;
 
-    scan_begin(&s, op, n);
-    while (tx_comp_next(&s, &c) > 0) {
-        if (c.kind == TXO_INSERT)
-            d += (i32)c.n;
-        else if (c.kind == TXO_DELETE)
-            d -= (i32)c.n;
-    }
-    return d;
+    (void)tx_op_span(op, n, &from, &to, &delta);
+    return delta;
 }
 
 u16 tx_op_kinds(const u8 *op, u16 n)

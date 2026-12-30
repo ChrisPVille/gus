@@ -363,6 +363,7 @@ void rec_list_paint(RecList *l)
     tw_dirty_rows(l->win, &y0, &y1);
     y0 = GUS_MAX(y0, (int)l->y);
     y1 = GUS_MIN(y1, l->y + l->h);
+    rec_text_hold(1);
     for (y = y0; y < y1; y++) {
         if (y == l->y) {
             paint_titles(l);
@@ -375,6 +376,7 @@ void rec_list_paint(RecList *l)
         if (y > l->y)
             paint_row(l, y, (u16)(l->top + (y - l->y - 1)), x0, x1);
     }
+    rec_text_hold(-1);
 }
 
 /* ================= moving about ================= */
@@ -535,6 +537,14 @@ int rec_list_event(RecList *l, const TuiEvent *ev)
     l->click_at = now;
     rec_list_go(l, row);
     return REC_L_USED;
+}
+
+RecNo rec_list_wait(RecList *l)
+{
+    if (rec_view_count(l->view) == 0 && rec_view_wait(l->view, 0))
+        l->stale = 1;
+    follow(l, 1);
+    return rec_list_at(l);
 }
 
 int rec_list_idle(RecList *l)

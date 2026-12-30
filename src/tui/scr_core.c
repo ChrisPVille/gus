@@ -5,7 +5,8 @@
  * the virtual and the shown row look the same. A pending scroll is applied
  * to the terminal and to the shown rows at the next flush; dirty ranges
  * travel with their rows, so any net amount of scrolling leaves that
- * invariant intact.
+ * invariant intact. What only a serial terminal can do (moving the rest of a
+ * row, rows that moved without anybody saying so) is in scr_move.c.
  */
 #include "gus.h"
 #include "gusscr.h"
@@ -23,19 +24,26 @@
 #define GAP_MAX 4       /* unchanged cells rewritten rather than skipped */
 #define ERASE_MIN 4     /* blanks worth an erase to the end of the row */
 #define SHIFT_MIN 14    /* changed cells worth trying a character insert */
-#define SHIFT_GAIN 12   /* cells it has to save */
+#define EDGE_MAX 8      /* columns beside a moved area that may stay when the
+                         * terminal scrolls whole rows */
+#define ONE_BY_ONE 8    /* equal cells looked at before comparing CHUNK */
+#define CHUNK 16
+#define FIND_MIN 4      /* touched rows worth looking for a scroll */
 #define CLEAN_LO 255
+#define ROTATE_MAX 32   /* rows taken out of a band at once */
 
 u8 scr_see;
-void (*scr_insdel)(int x, int y, const ScrCell *ins);
+void (*scr_insdel)(int x, int y, const ScrCell *ins, int n);
 u8 scr_more;
 u32 scr_nbytes;
 
 static const ScrDriver *drv;
 static ScrCaps caps;
 static int cols, rows;
-static ScrCell **vrow;          /* the virtual screen */
-static ScrCell **srow;          /* what the terminal shows */
+ScrCell **scr_vrow;             /* the virtual screen */
+ScrCell **scr_srow;             /* what the terminal shows */
+#define vrow scr_vrow
+#define srow scr_srow
 static u8 dlo[256], dhi[256];   /* touched columns; CLEAN_LO, 0 = none */
 static int ymin, ymax;          /* rows that may be touched */
 static ScrRect clip;
@@ -44,6 +52,8 @@ static u8 repaint;              /* nothing is known of the terminal */
 static u8 away;                 /* scr_suspend: the driver is closed */
 static int cur_x, cur_y, cur_shape;
 static u32 ncells;
+static u8 told;                 /* scr_move() or scr_scroll() said what moved */
+ScrShift scr_shift;             /* the last move sideways since the flush */
 
 /* ---- buffers ---- */
 
@@ -75,17 +85,23 @@ static ScrCell **alloc_rows(int w, int h)
     return r;
 }
 
-static void blank_row(ScrCell *c, ScrAttr a)
+/* Makes n cells blank. */
+static void blank_cells(ScrCell *c, int count, ScrAttr a)
 {
     int done = 1, n;
 
     c->ch = ' ';
     c->mono = SCR_ATTR_MONO(a);
     c->color = SCR_ATTR_COLOR(a);
-    for (; done < cols; done += n) {    /* copying is faster than storing */
-        n = GUS_MIN(done, cols - done);
+    for (; done < count; done += n) {   /* copying is faster than storing */
+        n = GUS_MIN(done, count - done);
         memcpy(c + done, c, (u16)(n * (int)sizeof *c));
     }
+}
+
+static void blank_row(ScrCell *c, ScrAttr a)
+{
+    blank_cells(c, cols, a);
 }
 
 static void touch(int y, int lo, int hi)
@@ -259,41 +275,44 @@ void scr_get_clip(ScrRect *r)
     *r = clip;
 }
 
-/* Cuts the run of *n cells at (*x, y) to the clip rectangle. Returns the
- * number of cells cut off on the left, or -1 if nothing is left. */
+/* Cuts the run of *n cells at (*x, y) to the clip rectangle. Returns 0 if
+ * nothing is left. */
 static int cut(int *x, int y, int *n)
 {
-    int skip = 0;
+    const int x0 = GUS_MAX(*x, (int)clip.x0);
 
-    if (y < clip.y0 || y >= clip.y1 || *n <= 0 || *x >= clip.x1)
-        return -1;
-    if (*x < clip.x0) {
-        skip = clip.x0 - *x;
-        if (skip >= *n)
-            return -1;
-        *n -= skip;
-        *x = clip.x0;
-    }
-    if (*n > clip.x1 - *x)
-        *n = clip.x1 - *x;
-    return skip;
+    if (y < clip.y0 || y >= clip.y1)
+        return 0;
+    *n = GUS_MIN(*x + *n, (int)clip.x1) - x0;
+    *x = x0;
+    return *n > 0;
 }
 
 /* Draws n cells: the bytes at s, or if s is NULL the character ch. All
  * drawing goes through here, so the loops are written for the 68010: cells
  * are taken as their three bytes, cells at both ends that stay as they are
- * are skipped, and those between are stored without looking. */
+ * are skipped, and those between are stored without looking. A dialog makes
+ * some 200 calls: what each costs before the first cell counts as well. */
 static void run(int x, int y, const u8 *s, u8 ch, int n, ScrAttr a)
 {
     const u8 mono = SCR_ATTR_MONO(a), color = SCR_ATTR_COLOR(a);
     u8 *c, *e, k;
     u16 left;
-    int skip = cut(&x, y, &n);
 
-    if (skip < 0)
+    if (y < clip.y0 || y >= clip.y1)
+        return;
+    n += x;                     /* the column behind the last */
+    if (x < clip.x0) {
+        if (s != NULL)
+            s += clip.x0 - x;
+        x = clip.x0;
+    }
+    if (n > clip.x1)
+        n = clip.x1;
+    if (x >= n)
         return;
     c = &vrow[y][x].ch;
-    left = (u16)n;
+    left = (u16)(n - x);
     if (s == NULL) {
         if (ch == 0)
             ch = ' ';
@@ -302,7 +321,7 @@ static void run(int x, int y, const u8 *s, u8 ch, int n, ScrAttr a)
             if (--left == 0)
                 return;
         }
-        x += n - (int)left;
+        x = n - (int)left;
         e = c + left * sizeof(ScrCell);
         do {
             e -= sizeof(ScrCell);
@@ -315,7 +334,6 @@ static void run(int x, int y, const u8 *s, u8 ch, int n, ScrAttr a)
         } while (--left != 0);
         return;
     }
-    s += skip;
     /* A NUL differs from the blank it is stored as: that only costs time. */
     while (*c == *s && c[1] == mono && c[2] == color) {
         c += sizeof(ScrCell);
@@ -323,7 +341,7 @@ static void run(int x, int y, const u8 *s, u8 ch, int n, ScrAttr a)
         if (--left == 0)
             return;
     }
-    x += n - (int)left;
+    x = n - (int)left;
     e = c + left * sizeof(ScrCell);
     do {
         e -= sizeof(ScrCell);
@@ -366,17 +384,21 @@ void scr_fill(int x, int y, int w, int h, u8 ch, ScrAttr a)
 
 void scr_recolor(int x, int y, int w, int h, ScrAttr a)
 {
-    u8 mono = SCR_ATTR_MONO(a), color = SCR_ATTR_COLOR(a);
+    const u8 mono = SCR_ATTR_MONO(a), color = SCR_ATTR_COLOR(a);
     ScrCell *c;
     int cx, n;
 
     for (; h > 0 && y < clip.y1; h--, y++) {
         cx = x;
         n = w;
-        if (cut(&cx, y, &n) < 0)
+        if (!cut(&cx, y, &n))
             continue;
-        touch(y, cx, cx + n - 1);
-        for (c = vrow[y] + cx; n > 0; n--, c++) {
+        c = vrow[y] + cx;
+        for (; n > 0 && c->mono == mono && c->color == color; n--, cx++)
+            c++;                /* one that has it already costs nothing */
+        if (n > 0)
+            touch(y, cx, cx + n - 1);
+        for (; n > 0; n--, c++) {
             c->mono = mono;
             c->color = color;
         }
@@ -424,26 +446,20 @@ const ScrCell *scr_shown(int x, int y)
 /* ---- scrolling ---- */
 
 /* Rotates rows top..bot up by one (or down). */
-static void rotate(ScrCell **r, int top, int bot, int up)
+static void rotate(ScrCell **r, int top, int bot, int k, int up)
 {
-    ScrCell *t;
-    u16 n = (u16)((bot - top) * sizeof *r);
+    ScrCell *t[ROTATE_MAX];
+    const int h = bot - top + 1 - k;    /* those that are not taken out */
 
-    if (up) {
-        t = r[top];
-        memmove(r + top, r + top + 1, n);
-        r[bot] = t;
-    } else {
-        t = r[bot];
-        memmove(r + top + 1, r + top, n);
-        r[top] = t;
-    }
+    memcpy(t, up ? r + top : r + bot + 1 - k, k * sizeof *r);
+    memmove(up ? r + top : r + top + k, up ? r + top + k : r + top,
+            h * sizeof *r);
+    memcpy(up ? r + top + h : r + top, t, k * sizeof *r);
 }
 
-/* Sends the pending scroll to the terminal. */
 static void apply_scroll(void)
 {
-    int n = pend_n, up = n > 0;
+    int n = pend_n, up = n > 0, k, y;
 
     pend_n = 0;
     if (n == 0)
@@ -451,44 +467,75 @@ static void apply_scroll(void)
     /* Vacated rows are asked for in the default rendition, the only one
      * every terminal delivers; the caller's fill is painted if different. */
     drv->scroll(pend_top, pend_bot, n, SCR_ATTR_DEF);
-    for (n = up ? n : -n; n > 0; n--) {
-        rotate(srow, pend_top, pend_bot, up);
-        blank_row(srow[up ? pend_bot : pend_top], SCR_ATTR_DEF);
+    for (n = up ? n : -n; n > 0; n -= k) {
+        k = GUS_MIN(n, ROTATE_MAX);
+        rotate(srow, pend_top, pend_bot, k, up);
+        for (y = 0; y < k; y++)
+            blank_row(srow[up ? pend_bot - y : pend_top + y], SCR_ATTR_DEF);
     }
 }
 
-void scr_scroll(int top, int bot, int n, ScrAttr fill)
+/* After the rows top..bot rotated by k: puts the cells of columns x0..x1-1
+ * back, so that they stay where they were. */
+static void hold_edge(int top, int bot, int k, int up, int x0, int x1)
 {
-    int up = n > 0, h, k, y;
+    ScrCell out[ROTATE_MAX], *to;
+    const ScrCell *from;
+    ScrCell **row;
+    const int d = up ? -1 : 1, dk = d * k, stay = bot - top + 1 - k;
+    int i, y;
 
-    top = GUS_MAX(top, 0);
-    bot = GUS_MIN(bot, rows - 1);
-    h = bot - top + 1;
-    if (h <= 0 || n == 0)
-        return;
-    k = up ? n : -n;
+    for (; x0 < x1; x0++) {
+        /* From the rows that came in on: each takes the cell of the one that
+         * is k further on, the last k those of the first. */
+        y = up ? bot : top;
+        row = vrow + y;
+        for (i = 0; i < k; i++)
+            out[i] = row[d * i][x0];
+        for (i = -stay; i < k; i++, y += d, row += d) {
+            from = i < 0 ? row[dk] + x0 : out + i;
+            to = *row + x0;
+            if (to->ch != from->ch || to->mono != from->mono ||
+                to->color != from->color) {
+                *to = *from;
+                touch(y, x0, x0);
+            }
+        }
+    }
+}
+
+/* scr_scroll() for the columns x0..x1-1; those beside them stay. */
+static void scroll_band(int top, int bot, int n, int x0, int x1, ScrAttr fill)
+{
+    int up = n > 0, h = bot - top + 1, k = up ? n : -n, y, i, left;
+
     if (k > h || k < 0)
         k = h;
     if (pend_n != 0 && (pend_top != top || pend_bot != bot))
         apply_scroll();
+    told = 1;
     pend_top = top;
     pend_bot = bot;
     pend_n += up ? k : -k;
 
     ymin = GUS_MIN(ymin, top);
     ymax = GUS_MAX(ymax, bot);
-    for (; k > 0; k--) {
-        rotate(vrow, top, bot, up);
-        if (up) {
-            memmove(dlo + top, dlo + top + 1, h - 1);
-            memmove(dhi + top, dhi + top + 1, h - 1);
-        } else {
-            memmove(dlo + top + 1, dlo + top, h - 1);
-            memmove(dhi + top + 1, dhi + top, h - 1);
+    for (left = k; left > 0; left -= k) {
+        k = GUS_MIN(left, ROTATE_MAX);
+        if (k < h) {
+            rotate(vrow, top, bot, k, up);
+            memmove(up ? dlo + top : dlo + top + k,
+                    up ? dlo + top + k : dlo + top, h - k);
+            memmove(up ? dhi + top : dhi + top + k,
+                    up ? dhi + top + k : dhi + top, h - k);
+            hold_edge(top, bot, k, up, 0, x0);
+            hold_edge(top, bot, k, up, x1, cols);
         }
-        y = up ? bot : top;
-        blank_row(vrow[y], fill);
-        touch(y, 0, cols - 1);
+        for (i = 0; i < k; i++) {
+            y = up ? bot - i : top + i;
+            blank_cells(vrow[y] + x0, x1 - x0, fill);
+            touch(y, 0, cols - 1);
+        }
     }
     if (repaint || drv->scroll == NULL || !caps.scroll_region ||
         pend_n >= h || pend_n <= -h) {
@@ -497,11 +544,96 @@ void scr_scroll(int top, int bot, int n, ScrAttr fill)
     }
 }
 
+void scr_scroll(int top, int bot, int n, ScrAttr fill)
+{
+    top = GUS_MAX(top, 0);
+    bot = GUS_MIN(bot, rows - 1);
+    if (top <= bot && n != 0)
+        scroll_band(top, bot, n, 0, cols, fill);
+}
+
+/* Puts w cells into row y at x, from another row or this one. */
+static void copy_cells(int y, int x, const ScrCell *from, int w)
+{
+    const u16 size = (u16)(w * (int)sizeof *from);
+    ScrCell *to = vrow[y] + x;
+
+    if (memcmp(to, from, size) == 0)
+        return;                 /* as with empty rows */
+    memmove(to, from, size);
+    touch(y, x, x + w - 1);
+}
+
+static void blank_part(int y, int x, int w, ScrAttr fill)
+{
+    blank_cells(vrow[y] + x, w, fill);
+    touch(y, x, x + w - 1);
+}
+
+/* Moves cells up by n rows by copying them. */
+static void copy_rows(const ScrRect *r, int n, ScrAttr fill)
+{
+    const int up = n > 0, w = r->x1 - r->x0;
+    int left = r->y1 - r->y0, y = up ? r->y0 : r->y1 - 1;
+
+    for (; left > 0; left--, y += up ? 1 : -1)
+        if (y + n >= r->y0 && y + n < r->y1)
+            copy_cells(y, r->x0, vrow[y + n] + r->x0, w);
+        else
+            blank_part(y, r->x0, w, fill);
+}
+
+/* Moves cells left by n columns. */
+static void copy_cols(const ScrRect *r, int n, ScrAttr fill)
+{
+    const int k = n > 0 ? n : -n, w = r->x1 - r->x0 - k;
+    int y;
+
+    for (y = r->y0; y < r->y1; y++)
+        if (w <= 0) {
+            blank_part(y, r->x0, w + k, fill);
+        } else if (n > 0) {
+            copy_cells(y, r->x0, vrow[y] + r->x0 + k, w);
+            blank_part(y, r->x0 + w, k, fill);
+        } else {
+            copy_cells(y, r->x0 + k, vrow[y] + r->x0, w);
+            blank_part(y, r->x0, k, fill);
+        }
+    if (scr_shift.n != 0 && scr_shift.r.x0 == r->x0 &&
+        scr_shift.r.x1 == r->x1 && scr_shift.r.y0 == r->y0 &&
+        scr_shift.r.y1 == r->y1)
+        n += scr_shift.n;
+    scr_shift.r = *r;
+    scr_shift.n = (i16)(w > 0 ? n : 0);
+}
+
+void scr_move(const ScrRect *area, int dx, int dy, ScrAttr fill)
+{
+    ScrRect r;
+
+    r.x0 = GUS_MAX(area->x0, 0);
+    r.y0 = GUS_MAX(area->y0, 0);
+    r.x1 = GUS_MIN(area->x1, (i16)cols);
+    r.y1 = GUS_MIN(area->y1, (i16)rows);
+    if (r.x0 >= r.x1 || r.y0 >= r.y1)
+        return;
+    told = 1;
+    if (dy != 0) {
+        if (r.x0 + (cols - r.x1) <= EDGE_MAX && !repaint &&
+            drv->scroll != NULL && caps.scroll_region)
+            scroll_band(r.y0, r.y1 - 1, dy, r.x0, r.x1, fill);
+        else
+            copy_rows(&r, dy, fill);
+    }
+    if (dx != 0)
+        copy_cols(&r, dx, fill);
+}
+
 /* ---- flushing ---- */
 
 /* For cells of the same character in different attributes: 1 if the
  * terminal cannot tell. */
-static int alike(const ScrCell *a, const ScrCell *b)
+int scr_alike(const ScrCell *a, const ScrCell *b)
 {
     u8 d;
 
@@ -518,55 +650,7 @@ static int alike(const ScrCell *a, const ScrCell *b)
     return d == 0;
 }
 
-#define SAME(a, b) ((a)->ch == (b)->ch && (((a)->mono == (b)->mono && \
-    (a)->color == (b)->color) || alike(a, b)))
-
-/* Number of cells that look different. */
-static int count_diff(const ScrCell *a, const ScrCell *b, int n)
-{
-    int d = 0;
-
-    for (; n > 0; n--, a++, b++)
-        if (!SAME(a, b))
-            d++;
-    return d;
-}
-
-/* 1 if the three cells at a and b look the same. */
-static int same3(const ScrCell *a, const ScrCell *b)
-{
-    return SAME(a, b) && SAME(a + 1, b + 1) && SAME(a + 2, b + 2);
-}
-
-/* Moves the rest of the row on the terminal by one character if that saves
- * repainting most of lo..hi. Returns 1 if it did. */
-static int shift_row(int y, int lo, int hi)
-{
-    ScrCell *v = vrow[y] + lo, *s = srow[y] + lo;
-    int n = cols - 1 - lo;      /* cells after the first */
-    int ins = same3(v + 1, s);
-    int blank;
-
-    if (!ins && !same3(v, s + 1))
-        return 0;
-    if (count_diff(ins ? v + 1 : v, ins ? s : s + 1, n) + SHIFT_GAIN >
-        count_diff(v, s, hi - lo + 1))
-        return 0;
-    if (ins) {
-        scr_insdel(lo, y, v);
-        memmove(s + 1, s, n * sizeof *s);
-        *s = *v;
-    } else {
-        /* Some terminals give the new last cell the old one's rendition. */
-        blank = SCR_BLANK(s + n);
-        scr_insdel(lo, y, NULL);
-        memmove(s, s + 1, n * sizeof *s);
-        s[n].ch = (u8)(blank ? ' ' : 0);
-        s[n].mono = 0;
-        s[n].color = 0x07;
-    }
-    return 1;
-}
+#define SAME(a, b) SCR_SAME(a, b)
 
 /* First column from which the row is blank to its end, if at least
  * ERASE_MIN of the columns up to hi would be erased, else cols. */
@@ -577,47 +661,14 @@ static int find_tail(const ScrCell *v, int lo, int hi)
     if (scr_see == SCR_SEE_ALL || hi - lo + 1 < ERASE_MIN ||
         !SCR_BLANK(v + hi))
         return cols;
+    /* A cell and the ones before it that are the same: all of them blank. */
+    while (t - lo > CHUNK && SCR_BLANK(v + t - 1) &&
+           memcmp(v + t - CHUNK - 1, v + t - CHUNK,
+                  CHUNK * sizeof *v) == 0)
+        t -= CHUNK;
     while (t > lo && SCR_BLANK(v + t - 1))
         t--;
     return hi - t + 1 < ERASE_MIN ? cols : t;
-}
-
-/* 1 if the unchanged cells between columns a and b are cheaper to rewrite
- * than to jump over: few, plain and in the rendition of cell a. */
-static int small_gap(const ScrCell *v, int a, int b)
-{
-    const ScrCell *c = v + a;
-
-    if (b - a > GAP_MAX + 1 || scr_see == SCR_SEE_ALL)
-        return 0;
-    for (a++; a < b; a++)
-        if (v[a].ch < ' ' || v[a].mono != c->mono || v[a].color != c->color)
-            return 0;
-    return 1;
-}
-
-/* Last column of the run of different cells after column x, not beyond end: a
- * fast path for repainting. Single equal ones among them that small_gap would
- * allow (the spaces of a new text) do not end the run, nor do characters that
- * are now in reverse, such as the blanks of a menu over an empty line. */
-static APART int changed_run(const ScrCell *v, const ScrCell *s, int x, int end)
-{
-    const u8 rev = (u8)(scr_see == SCR_SEE_MONO ? SCR_REVERSE : 0);
-    u16 left = (u16)(end - x);
-
-    v += x;
-    s += x;
-    if (left != 0) do {
-        v++;
-        s++;
-        if (v->ch != s->ch || ((v->mono ^ s->mono) & rev))
-            continue;
-        if (left == 1 || v[1].ch == s[1].ch || v->ch < ' ' ||
-            v->mono != v[-1].mono || v->color != v[-1].color ||
-            scr_see == SCR_SEE_ALL)
-            break;
-    } while (--left != 0);
-    return end - (int)left;
 }
 
 /* The first column from x to hi whose cells look different, else hi + 1. */
@@ -625,6 +676,7 @@ static APART int skip_same(const ScrCell *v, const ScrCell *s, int x, int hi)
 {
     const u8 mono = (u8)(scr_see == SCR_SEE_MONO);
     u16 left;
+    u8 same = 0;
 
     if (x > hi)
         return x;
@@ -633,12 +685,109 @@ static APART int skip_same(const ScrCell *v, const ScrCell *s, int x, int hi)
     s += x;
     do {
         if (v->ch != s->ch || ((v->mono != s->mono ||
-            (!mono && v->color != s->color)) && !alike(v, s)))
+            (!mono && v->color != s->color)) && !scr_alike(v, s)))
             break;
         v++;
         s++;
+        if (++same == ONE_BY_ONE) {
+            /* Most gaps end before this; what does not is long. */
+            same = 0;
+            while (left > CHUNK && memcmp(v, s, CHUNK * sizeof *v) == 0) {
+                v += CHUNK;
+                s += CHUNK;
+                left -= CHUNK;
+            }
+        }
     } while (--left != 0);
     return hi + 1 - (int)left;
+}
+
+/* Sends columns x..hi of a row where they differ; column x and column hi do.
+ * Blanks from column tail on are erased. The spans are found in one pass, as
+ * most are a few cells long: a call for each would cost more than its cells.
+ * Unchanged cells that are few, plain and in the rendition of those before
+ * them (the spaces of a new text) are cheaper to rewrite than to jump over.
+ * On a PC screen (SCR_SEE_ALL) they are not. */
+static APART void send_spans(int y, int x, int hi, int tail)
+{
+    const u8 all = (u8)(scr_see == SCR_SEE_ALL);
+    const u8 at = (u8)(scr_see == SCR_SEE_MONO ? 1 : 2);
+    /* What can be seen of an attribute, on a character and on a blank. */
+    const u8 text = (u8)(scr_see == SCR_SEE_COLOR ? 0x7F : 0xFF);
+    const u8 blank = (u8)(all ? 0xFF : scr_see == SCR_SEE_COLOR ? 0x70
+                                     : SCR_UNDER | SCR_REVERSE);
+    const u8 *v = &vrow[y][x].ch, *s = &srow[y][x].ch, *r;
+    const int stop = GUS_MIN(tail, hi);         /* nothing after it counts */
+    i16 left = (i16)(stop - x);                 /* cells up to there */
+    int a, last;
+    u8 gap, d;
+
+/* 1 if the cells at v and s, whose characters are the same, look different */
+#define ATTR_DIFFERS() ((d = (u8)(v[at] ^ s[at])) != 0 ? \
+    (d & (*v == ' ' ? blank : text)) != 0 || (all && v[1] != s[1]) : \
+    all && v[1] != s[1])
+#define NEXT() (v += sizeof(ScrCell), s += sizeof(ScrCell), left--)
+
+    for (;;) {
+        /* This cell differs: a span begins. */
+        a = stop - left;
+        for (;;) {
+            if (left <= 0) {
+                last = stop - left;
+                break;
+            }
+            do {
+                NEXT();
+            } while (*v != *s && left != 0);
+            if (*v != *s || ATTR_DIFFERS())
+                continue;
+            last = stop - left - 1;
+            r = v - sizeof(ScrCell);
+            gap = (u8)(all ? 0 : GAP_MAX);
+            while (gap != 0 && *v >= ' ' && v[1] == r[1] && v[2] == r[2]) {
+                NEXT();
+                if (*v != *s || ATTR_DIFFERS()) {
+                    gap = 255;
+                    break;
+                }
+                gap--;
+            }
+            if (gap != 255)
+                break;
+        }
+        if (last >= tail)
+            last = cols - 1;
+        drv->put(a, y, vrow[y] + a, last - a + 1);
+        ncells += (u16)(last - a + 1);
+        if (last >= hi)
+            return;
+        /* This one does not: look for the next, which is hi at the latest. */
+        gap = ONE_BY_ONE;
+        do {
+            NEXT();
+            if (--gap == 0) {
+                a = skip_same(vrow[y], srow[y], stop - left, hi);
+                left = (i16)(stop - a);
+                v = &vrow[y][a].ch;
+                s = &srow[y][a].ch;
+                break;
+            }
+        } while (*v == *s && !ATTR_DIFFERS());
+    }
+#undef ATTR_DIFFERS
+#undef NEXT
+}
+
+/* The last column from lo to hi whose cells look different; there is one. */
+static int last_diff(const ScrCell *v, const ScrCell *s, int lo, int hi)
+{
+    /* A row that scrolled is touched up to its end: that goes fast. */
+    while (hi - lo >= CHUNK && memcmp(v + hi - (CHUNK - 1),
+                    s + hi - (CHUNK - 1), CHUNK * sizeof *v) == 0)
+        hi -= CHUNK;
+    while (SAME(v + hi, s + hi))
+        hi--;
+    return hi;
 }
 
 /* Sends the differences in one row. */
@@ -646,42 +795,45 @@ static void flush_row(int y)
 {
     ScrCell *v = vrow[y], *s = srow[y];
     int lo = dlo[y], hi = dhi[y];
-    int x, a, last, tail;
 
     dlo[y] = CLEAN_LO;
     dhi[y] = 0;
     lo = skip_same(v, s, lo, hi);
     if (lo > hi)
         return;
-    while (SAME(v + hi, s + hi))
-        hi--;
-    if (scr_insdel != NULL && hi - lo >= SHIFT_MIN && shift_row(y, lo, hi)) {
+    hi = last_diff(v, s, lo, hi);
+    if (scr_insdel != NULL && hi - lo >= SHIFT_MIN &&
+        scr_shift_row(y, &lo, hi)) {
         hi = cols - 1;
         lo = skip_same(v, s, lo, hi);
         if (lo > hi)
             return;
-        while (SAME(v + hi, s + hi))
-            hi--;
+        hi = last_diff(v, s, lo, hi);
     }
-    tail = find_tail(v, lo, hi);
-    for (x = lo; x <= hi; ) {
-        /* v[x] differs: extend the span while the next change is near. */
-        a = last = x;
-        while (last < tail) {
-            last = changed_run(v, s, last, hi);
-            x = skip_same(v, s, last + 1, hi);
-            if (x > hi || (x > last + 1 && !small_gap(v, last, x)))
-                break;
-            last = x;
-        }
-        if (last >= tail)
-            last = x = cols - 1;
-        drv->put(a, y, v + a, last - a + 1);
-        ncells += last - a + 1;
-        if (x == last)
-            break;
-    }
+    send_spans(y, lo, hi, find_tail(v, lo, hi));
     memcpy(s + lo, v + lo, (hi - lo + 1) * sizeof *s);
+}
+
+/* Many rows are to be sent and nobody said that they moved: looks whether
+ * they did (a line inserted, a list painted anew one row further). Looking
+ * takes as long as sending some 20 bytes at 9600 baud: without a serial line
+ * it does not pay, nor for a menu or a dialog that comes or goes. */
+static void find_scroll(void)
+{
+    int n = 0, y, top, bot;
+
+    for (y = ymin; y <= ymax; y++)
+        if (dlo[y] != CLEAN_LO && dhi[y] - dlo[y] >= cols - cols / 4)
+            n++;
+    if (n < FIND_MIN)
+        return;
+    n = scr_find_scroll(ymin, ymax, &top, &bot);
+    if (n == 0)
+        return;
+    pend_top = top;
+    pend_bot = bot;
+    pend_n = n;
+    touch_rows(top, bot);
 }
 
 void scr_flush(void)
@@ -697,6 +849,9 @@ void scr_flush(void)
         touch_rows(0, rows - 1);
         repaint = 0;
     } else {
+        if (!told && caps.baud != 0 && ymax - ymin >= FIND_MIN - 1 &&
+            drv->scroll != NULL && caps.scroll_region)
+            find_scroll();
         apply_scroll();
     }
     for (y = ymin; y <= ymax; y++)
@@ -704,6 +859,8 @@ void scr_flush(void)
             flush_row(y);
     ymin = 255;
     ymax = -1;
+    scr_shift.n = 0;
+    told = 0;
     drv->cursor(cur_x, cur_y, cur_shape);
     drv->flush();
 }
@@ -712,6 +869,8 @@ void scr_invalidate(void)
 {
     repaint = 1;
     pend_n = 0;
+    told = 0;
+    scr_shift.n = 0;
 }
 
 void scr_cursor(int x, int y, int shape)

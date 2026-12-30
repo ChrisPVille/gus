@@ -158,6 +158,13 @@ static int read_in(const Args *a, CaBook **b)
     int rc;
 
     *b = NULL;
+    if (a->from == CF_GC && !is_std(a->in)) {
+        /* as it was saved last, though the file may not be complete yet */
+        mem_pfree(buf);
+        rc = doc_read(&model, &ca_doctype, a->in);
+        *b = model;
+        return rc;
+    }
     if (buf == NULL)
         return GE_NOMEM;
     if (!is_std(a->in))

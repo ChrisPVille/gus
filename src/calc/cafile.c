@@ -1,32 +1,27 @@
-/* cafile.c -- the .gc format (docs/formats/gc.md).
+/* cafile.c -- reading the .gc format (docs/formats/gc.md).
  *
- * A line has either a property or a cell. The line of a cell holds what a
- * person needs to read it, and behind that, in a field of its own, what the
- * program would have to work out again: the bits of numbers with a fraction
- * and the byte code of formulas. A check value over the readable part tells
- * whether somebody has edited it; then, or if the code is of another version
- * of the formula core, only the readable part counts. */
+ * A line has either a property or a cell. In front of some lines with cells
+ * there is one for the program, which has the same in a form that needs no
+ * working out: the bits of numbers, the byte code of formulas. A checksum
+ * over all of them tells whether somebody has edited the lines; then, or if
+ * the code is of another version of the formula core, they are read as they
+ * stand. */
 #ifdef __GNUC__
 /* As in txgw.c: opening is measured. */
 #pragma GCC optimize ("O2", "no-ivopts", "no-tree-slsr", "no-tree-forwprop", \
                       "no-tree-reassoc", "no-tree-coalesce-vars")
-#define APART __attribute__((noinline))     /* has registers of its own */
+/* Has registers of its own, and addresses in them. */
+#define APART __attribute__((noinline, noclone))
 #else
 #define APART
 #endif
 #include "ca_int.h"
 #include "caop.h"
-#include "gustui.h"
+#include "cafile.h"
 
 #define LINE_MAX_ 3000          /* bytes of a line with its end */
-/* Bytes that the program needs are written as two digits of four bits each.
- * These are the 16 characters from '0' on, 0-9 and :;<=>?, because then a
- * digit is read without asking what it is. */
-#define DIGIT0 '0'
-#define BYTE_AT(p) ((u8)((u8)((p)[0] << 4) | ((p)[1] & 15)))
-#define ROLL(h, c) ((u16)(((u16)((h) << 1) | ((h) >> 15)) + (c)))
-
-#define INT_HASH(v) ((u16)(v) ^ (u16)((v) >> 16))
+#define GROUP_MAX 4000          /* of a group: two buffers of casave.c */
+#define SPARE 48                /* bytes that may be looked at behind it */
 
 /* ================= reading ================= */
 
@@ -37,21 +32,22 @@ typedef struct Loader {
     CaAdd add;                  /* its cells */
     u8 id;
     u8 code_ok;                 /* byte code is of this version */
+    u8 broken;                  /* a group was not as it was written */
+    u8 edited;                  /* there are cells outside of groups */
     u8 checked;                 /* %check was right */
-    u16 check;                  /* over all cells */
+    u32 sum;                    /* of the groups so far */
     const u8 *end;              /* behind the last line end in the buffer */
-    const u8 *lim;              /* behind the bytes that may be looked at */
+    const u8 *sub, *sub_end;    /* lines that are in `line`, or NULL */
     u16 nlooks;
     u16 *looks;                 /* numbers in the file to ours */
+    CaBack *back;               /* [CA_BACKS]; the looks are ours */
 } Loader;
 
-static Loader ld;
-/* Memory for one line, taken while a file is read or written: static data
- * would lie in the 640 KB of a PC all the time. */
-static u8 *line;                /* one that goes on in the next buffer */
-static char *one_line;          /* a copy without its end */
-#define code_buf (ca_room->file_code)
+static Loader ld;               /* one file is read at a time */
+static u8 *line;                /* GROUP_MAX + SPARE */
+static char *one_line;          /* LINE_MAX_ + 1 */
 #define text_buf (ca_room->file_text)
+#define code_buf (ca_room->file_code)
 
 /* The next line, with a control character at its end. NULL: none, or an
  * error in *rc. */
@@ -62,8 +58,17 @@ static const u8 *next_line(Loader *l, int *rc)
     u16 n = 0, k;
 
     *rc = GE_OK;
+    if (l->sub) {                   /* a group that is in `line` */
+        for (p = q = l->sub; q < l->sub_end && *q != '\n'; q++)
+            ;
+        if (q < l->sub_end)
+            return p;
+        n = (u16)(q - p);
+        memmove(line, p, n);        /* its last line goes on in the buffer */
+        l->sub = NULL;
+    }
     p = r->data + r->pos;
-    if (r->pos < r->len && p < l->end)
+    if (n == 0 && r->pos < r->len && p < l->end)
         return p;
     /* It goes on in the next piece of the file, or the piece is a new one. */
     for (;;) {
@@ -72,7 +77,7 @@ static const u8 *next_line(Loader *l, int *rc)
             if (n == 0 || *rc)
                 return NULL;
             line[n++] = '\n';
-            l->lim = line + n;
+            l->end = NULL;
             return line;
         }
         p = r->data + r->pos;
@@ -82,7 +87,6 @@ static const u8 *next_line(Loader *l, int *rc)
             while (q > p && q[-1] != '\n')
                 q--;
             l->end = q;
-            l->lim = r->data + r->len;
             if (q > p)
                 return p;
         } else {
@@ -99,10 +103,8 @@ static const u8 *next_line(Loader *l, int *rc)
         n = (u16)(n + k);
         r->pos = (u16)(r->pos + k);
         l->end = NULL;              /* to be found in the next piece */
-        if (line[n - 1] == '\n') {
-            l->lim = line + n;
+        if (line[n - 1] == '\n')
             return line;
-        }
     }
 }
 
@@ -111,11 +113,14 @@ static void end_line(Loader *l, const u8 *q)
 {
     IoRd *r = l->r;
 
-    if (l->end == NULL)
+    if (l->sub == NULL && l->end == NULL)
         return;                 /* it is in `line`, taken out already */
     while (*q != '\n')
         q++;
-    r->pos = (u16)(q + 1 - r->data);
+    if (l->sub)
+        l->sub = q + 1;
+    else
+        r->pos = (u16)(q + 1 - r->data);
 }
 
 static const u8 *read_num(const u8 *p, u16 *v)
@@ -128,68 +133,55 @@ static const u8 *read_num(const u8 *p, u16 *v)
     return p;
 }
 
-/* Reads a value as a file has it. Returns the end of the field, or NULL if
- * it is none. *parse becomes 1 for a number that has to be parsed. */
-static const u8 *read_value(const u8 *p, CaCell *c, u16 *hash, int *parse)
+/* Takes out what stands for other characters in a text, up to a control
+ * character. Returns its end, or NULL. */
+static const u8 *read_text(const u8 *p, CaCell *c)
 {
-    const u8 *s = p;
-    u16 h = *hash, n = 0;
-    u32 v = 0;
-    u8 ch = *p;
+    u16 n = 0;
+    u8 ch;
     int i;
 
-    c->v.len = 0;
-    c->v.err = 0;
-    if (ch == '"') {
-        for (p++; (ch = *p) >= ' '; p++) {
-            h = ROLL(h, ch);
-            if (ch == '\\') {
-                ch = *++p;
-                if (ch < ' ')
-                    return NULL;
-                h = ROLL(h, ch);
-                if (ch == 'x') {
-                    for (i = 0, ch = 0; i < 2; i++) {
-                        if (!gus_isxdigit(*++p))
-                            return NULL;
-                        h = ROLL(h, *p);
-                        ch = (u8)(ch << 4 | (*p <= '9' ? *p - '0'
-                                             : (*p | 32) - 'a' + 10));
-                    }
-                } else if (ch == 't') {
-                    ch = '\t';
-                } else if (ch == 'n') {
-                    ch = '\n';
-                }
-            }
-            if (n == FM_TEXT_MAX)
+    for (; (ch = *p) >= ' '; p++) {
+        if (ch == '\\') {
+            ch = *++p;
+            if (ch < ' ')
                 return NULL;
-            text_buf[n++] = (char)ch;
+            if (ch == 'x') {
+                for (i = 0, ch = 0; i < 2; i++) {
+                    if (!gus_isxdigit(*++p))
+                        return NULL;
+                    ch = (u8)(ch << 4 | (*p <= '9' ? *p - '0'
+                                         : (*p | 32) - 'a' + 10));
+                }
+            } else if (ch == 't') {
+                ch = '\t';
+            } else if (ch == 'n') {
+                ch = '\n';
+            }
         }
-        c->v.type = FMV_TEXT;
-        c->v.u.t = text_buf;
-        c->v.len = n;
-        *hash = h;
-        return p;
+        if (n == FM_TEXT_MAX)
+            return NULL;
+        text_buf[n++] = (char)ch;
     }
-    if (ch == '-')
+    c->v.type = FMV_TEXT;
+    c->v.u.t = text_buf;
+    c->v.len = n;
+    return p;
+}
+
+/* Reads a value as a person writes it. Returns the end of the field, or NULL
+ * if it is none. */
+static const u8 *read_value(const u8 *p, CaCell *c)
+{
+    const u8 *s = p;
+    FmNum x;
+    u16 n;
+    int i;
+
+    if (*p == '"')
+        return read_text(p + 1, c);
+    while (*p >= ' ')
         p++;
-    while ((ch = (u8)(*p - '0')) < 10 && n < 9) {
-        v = v * 10 + ch;
-        p++;
-        n++;
-    }
-    if (*p < ' ' && n > 0) {
-        if (*s == '-')
-            v = 0UL - v;
-        c->v.type = FMV_INT;
-        c->v.u.i = (i32)v;
-        *hash = ROLL(h, INT_HASH(v));
-        return p;
-    }
-    for (p = s; *p >= ' '; p++)
-        h = ROLL(h, *p);
-    *hash = h;
     n = (u16)(p - s);
     if (n == 4 && memcmp(s, "TRUE", 4) == 0) {
         c->v.type = FMV_BOOL;
@@ -210,45 +202,10 @@ static const u8 *read_value(const u8 *p, CaCell *c, u16 *hash, int *parse)
             }
         return NULL;
     }
-    *parse = 1;
-    return p;
-}
-
-static int parse_num(const u8 *s, u16 n, CaCell *c)
-{
-    FmNum x;
-
     if (n == 0 || fm_num_parse((const char *)s, n, &x) != (int)n)
-        return 0;
+        return NULL;
     fm_val_set(&c->v, &x);
-    return 1;
-}
-
-/* The bits of a number from its 16 digits. Returns 0 if they are none. */
-static APART int read_bits(const u8 *p, FmNum *n)
-{
-    u8 all = DIGIT0, c, d, i = 8;
-#ifdef GUS_SUM_DIRECT                   /* big-endian: as they are */
-    u8 *to = (u8 *)n;
-#else
-    u8 buf[8], *to = buf;
-#endif
-
-    do {
-        c = *p++;
-        d = *p++;
-        all &= c;
-        all &= d;
-        d &= 15;
-        c <<= 4;
-        d |= c;
-        *to++ = d;
-    } while (--i);
-#ifndef GUS_SUM_DIRECT
-    n->hi = gus_get32(buf);
-    n->lo = gus_get32(buf + 4);
-#endif
-    return all == DIGIT0;
+    return p;
 }
 
 /* A line that is not understood goes with the sheet or the book as it is. */
@@ -264,8 +221,15 @@ static int keep_line(Loader *l, const u8 *p)
     return ca_prop_set(l->b, l->s ? l->id : CA_BOOK, "", buf);
 }
 
-/* A formula that was not calculated or not compiled when it was saved. */
-static void to_do(Loader *l, u16 row, u16 col, int source)
+/* A look that a cell or a column has. */
+static void use_look(Loader *l, u16 look)
+{
+    if (look)
+        l->b->look[look >> 6][look & 63].used = 1;
+}
+
+/* A formula that is not compiled. */
+static void to_do(Loader *l, u16 row, u16 col)
 {
     FmCell at;
     FmRange r;
@@ -275,30 +239,19 @@ static void to_do(Loader *l, u16 row, u16 col, int source)
     at.col = (u8)col;
     ca_range_set(&r, l->id, row, col, row, col);
     ca_pend(l->b, &r);
-    if (source)
-        ca_source_seen(l->b, &at);
+    ca_source_seen(l->b, &at);
 }
 
-/* A cell: address, content, look, value, what the program needs. This is
- * most of the work of opening a workbook, so the usual cases are written out
- * here instead of calling read_value. */
+/* A cell as a person sees it: address, content, look, value. A formula is
+ * compiled later. */
 static int read_cell(Loader *l, const u8 *line_at)
 {
-    const u8 *p = line_at, *val, *src = NULL, *end;
-    u8 *to;
+    const u8 *p = line_at, *src = NULL;
     CaCell c;
-    FmNum bits;
-    u32 v;
-    u16 row, col, hash = 0, look, n, src_len = 0, ch;
-    u8 has_bits = 0, stale = 0;
-    int parse = 0, rc;
+    u16 row, col, look, src_len = 0, ch;
+    int rc;
 
-    c.flags = 0;
-    c.look = 0;
-    c.clen = 0;
-    c.v.type = FMV_EMPTY;
-    c.v.err = 0;
-    /* the address */
+    memset(&c, 0, sizeof c);
     col = (u16)(*p++ - 'A');
     if ((u8)(*p - 'A') < 26)
         col = (u16)((col + 1) * 26 + (*p++ - 'A'));
@@ -308,40 +261,18 @@ static int read_cell(Loader *l, const u8 *line_at)
         return keep_line(l, line_at);
     row--;
     p++;
-    /* the content */
-    val = p;
     if (*p == '=') {
         src = p;
-        while ((ch = *p) >= ' ') {
-            hash = ROLL(hash, ch);
+        while (*p >= ' ')
             p++;
-        }
         src_len = (u16)(p - src);
         if (src_len >= FM_SRC_MAX)
             return keep_line(l, line_at);
-    } else if ((ch = (u16)(*p - '0')) < 10) {
-        n = ch;
-        for (p++; (ch = (u16)(*p - '0')) < 10 && n < 1000; p++)
-            n = (u16)(n * 10 + ch);
-        v = n;
-        for (; (ch = (u16)(*p - '0')) < 10; p++)
-            v = v * 10 + ch;
-        if (*p < ' ' && p - val < 10) {
-            c.v.type = FMV_INT;
-            c.v.u.i = (i32)v;
-            hash = INT_HASH(v);
-        } else {
-            for (p = val; (ch = *p) >= ' '; p++)
-                hash = ROLL(hash, ch);
-            parse = 1;
-        }
     } else if (*p >= ' ') {
-        p = read_value(p, &c, &hash, &parse);
+        p = read_value(p, &c);
         if (!p)
             return keep_line(l, line_at);
     }
-    end = p;
-    /* the look */
     if (*p == '\t') {
         p++;
         if (*p >= '0') {
@@ -350,244 +281,426 @@ static int read_cell(Loader *l, const u8 *line_at)
                 c.look = l->looks[look];
         }
     }
-    if (*p == '\t') {                   /* the last value of a formula */
-        p++;
-        if (*p >= ' ') {
-            if (!src || !(p = read_value(val = p, &c, &hash, &parse)))
-                return keep_line(l, line_at);
-            end = p;
-        }
-        if (*p == '\t') {               /* and what the program needs */
-            p++;
-            n = (u16)(l->lim - p > 4 ? BYTE_AT(p) << 8 | BYTE_AT(p + 2)
-                                     : ~hash);
-            if (n == hash) {
-                p += 4;
-                if (*p == 'n' && l->lim - p > 17 &&
-                    read_bits(p + 1, &bits)) {
-                    has_bits = 1;
-                    p += 17;
-                }
-                if (*p == 's') {
-                    stale = CE_STALE;
-                    p++;
-                }
-                if ((*p | 32) == 'c' && src && l->code_ok &&
-                    l->lim - p > 5) {
-                    n = BYTE_AT(p + 1);
-                    if (*p == 'C') {            /* a long one */
-                        n = (u16)(n << 8 | BYTE_AT(p + 3));
-                        p += 2;
-                    }
-                    p += 3;
-                    for (to = code_buf; p[0] >= ' ' && p[1] >= ' ' &&
-                             to < code_buf + FM_CODE_MAX; p += 2)
-                        *to++ = BYTE_AT(p);
-                    if (n && n == (u16)(to - code_buf)) {
-                        c.clen = n;
-                        c.code = code_buf;
-                        c.flags = (u8)(CE_FORMULA | stale);
-                    }
-                }
-            }
-        }
-    }
-    if (has_bits) {
-        c.v.type = FMV_NUM;
-        c.v.u.n = bits;
-    } else if (parse && !parse_num(val, (u16)(end - val), &c)) {
+    if (*p == '\t' && p[1] >= ' ' &&    /* the last value of a formula */
+        (!src || !(p = read_value(p + 1, &c))))
         return keep_line(l, line_at);
-    }
-    if (src && !c.clen) {
+    if (src) {
         c.flags = CE_SOURCE | CE_STALE;
         c.code = src;
         c.clen = src_len;
     }
-    hash = ROLL(l->check, hash);
-    l->check = ROLL(hash, (u16)(row << 3 ^ col));
+    l->edited = 1;
+    use_look(l, c.look);
     rc = ca_add(&l->add, row, col, &c);
-    if (c.flags & (CE_SOURCE | CE_STATE))
-        to_do(l, row, col, c.flags & CE_SOURCE);
-    end_line(l, p);
+    if (src)
+        to_do(l, row, col);
     return rc;
 }
 
-/* Reads cells as long as they are of the usual kind: numbers, and formulas
- * with a number as value whose code is there. Nearly all of a large sheet
- * goes through here, at half of what read_cell takes. Whatever is unusual is
- * left alone. Returns the start of the first line that was not read. */
-static APART const u8 *quick_cells(Loader *l, const u8 *p)
-{
-    CaAdd *a = &l->add;
-    CaEnt *e = a->e;
-    const u8 *q, *val;
-    u8 *to;
-    u32 v, key;
-    u16 row, col, ch, hash, n, look, clen, room = a->room;
-    u16 check = l->check, count = 0, formulas = 0;
-    u8 flags;
+/* ---- groups of cells ---- */
 
-    if (!a->h || !l->code_ok || p < l->r->data || p >= l->end)
+/* 16 bits from three digits: what the digits are above their values is the
+ * same number for all. */
+#define WORD(p) ((u16)((u16)((u16)((u16)((u16)(p)[0] << 6) + (p)[1]) << 6) + \
+                       (p)[2] - 3120U))
+#define DIGIT(p) ((u8)((p)[0] - CA_DIGIT))
+
+/* The code at p into the memory of the column, or code_buf. Returns where it
+ * is; *p moves behind it. */
+static const u8 *take_code(const u8 **at, const u8 *end, CaBack *back,
+                           u16 *len)
+{
+    const u8 *p = *at;
+    u16 n = DIGIT(p), w;
+    u8 *to = back->code;
+    i16 k;
+
+    p++;
+    if (n == 0) {
+        *len = back->clen;
+        *at = p;
+        return to;
+    }
+    back->clen = (u8)n;
+    if (n > CA_BACK_CODE) {
+        if (n != CA_CODE_LONG)
+            return NULL;
+        n = WORD(p);
+        p += 3;
+        back->clen = 0;
+        to = code_buf;
+        if (n == 0 || n > FM_CODE_MAX)
+            return NULL;
+    }
+    *len = n;
+    k = (i16)((n + 1) >> 1);
+    if (end - p < 3 * k)
+        return NULL;
+    do {
+        w = WORD(p);
+        p += 3;
+        *to++ = (u8)(w >> 8);
+        *to++ = (u8)w;
+    } while (--k);
+    *at = p;
+    return to - ((n + 1) & ~1U);
+}
+
+/* n > 0 bytes, where a call of memcpy costs more than it does. */
+static APART void copy_code(u8 *to, const u8 *from, i16 n)
+{
+    n--;
+    do
+        *to++ = *from++;                /* dbra: the 68010 is fast at this */
+    while (--n != -1);
+}
+
+/* The usual cells: numbers with the look of the cell above, each at the right
+ * of the one before or below the first of its row, and formulas like the one
+ * above. They go directly to the end of the block, as ca_add does it. *at is
+ * the key of the last cell. Returns where the first other cell begins. */
+static APART const u8 *take_usual(CaAdd *a, const CaBack *backs, const u8 *p,
+                                  const u8 *end, u32 *at, u16 first)
+{
+    CaEnt *e = a->e;
+    const CaBack *back;
+    const u8 *q, *from;
+    u8 *to;
+    u32 key = *at, k, hi, lo, cols = 0;
+    u16 room = a->room, n = 0, formulas = 0, clen, w;
+    i16 i;
+    u8 tag, d;
+
+    if (!a->h || (key | 255) != a->last)
         return p;
-    while (p < l->end && room >= sizeof(CaEnt)) {
+    for (; p < end; p = q) {
         q = p;
-        col = (u16)(*q++ - 'A');
-        if (col >= 26)
-            break;
-        ch = (u16)(*q - 'A');
-        if (ch < 26) {
-            col = (u16)((col + 1) * 26 + ch);
-            q++;
-        }
-        row = 0;
-        while ((ch = (u16)(*q - '0')) < 10) {
-            row = (u16)(row * 10 + ch);
-            q++;
-        }
-        if (*q++ != '\t' || --row >= FM_ROWS || col >= FM_COLS)
-            break;
-        key = CA_KEY(row, col);
-        if (key <= a->last)
-            break;
-        /* the content */
-        hash = 0;
-        flags = 0;
-        clen = 0;
-        val = q;
-        if (*q == '=') {
-            while ((ch = *q) >= ' ') {
-                hash = ROLL(hash, ch);
-                q++;
-            }
-            flags = CE_FORMULA;
-        } else {
-            n = (u16)(*q - '0');
-            if (n >= 10)
+        tag = DIGIT(q);
+        q++;
+        k = key + 0x100;
+        if (tag & CA_T_PLACE) {
+            if (DIGIT(q) != 63)
                 break;
-            for (q++; (ch = (u16)(*q - '0')) < 10 && n < 1000; q++)
-                n = (u16)(n * 10 + ch);
-            if (ch < 10 || *q >= ' ') {
-                if (ch < 10) {
-                    v = n;
-                    do {
-                        v = v * 10 + ch;
-                        q++;
-                    } while ((ch = (u16)(*q - '0')) < 10);
-                    if (q - val > 9)
-                        break;
-                    if (*q < ' ')
-                        goto integer;
+            q++;
+            k = (key & 0xFFFF0000UL) + 0x10000UL + first;
+            if (k >= CA_KEY(FM_ROWS, 0))
+                break;
+        } else if ((u16)k < 0x100) {
+            break;
+        }
+        if (room < sizeof(CaEnt) + CA_VAR + CA_BACK_CODE)
+            break;
+        lo = 0;
+        d = (u8)(tag & (7 | CA_T_LOOK));
+        if (d == FMV_INT) {
+            hi = DIGIT(q);
+            q++;
+            if (hi >= 32) {
+                d = (u8)hi;
+                hi = 0;
+                for (i = (i16)(d & 7); i > 0; i--) {
+                    hi = (hi << 6) + DIGIT(q);
+                    q++;
                 }
-                /* a fraction: the bits must follow */
-                for (q = val; (ch = *q) >= ' '; q++)
-                    hash = ROLL(hash, ch);
-                flags = FMV_NUM;
-            } else {
-                v = n;
-integer:
-                e->n.hi = v;
-                e->n.lo = 0;
-                flags = FMV_INT;
-                hash = INT_HASH(v);
+                if (d & 8)
+                    hi = 0UL - hi;
             }
-        }
-        /* the look */
-        look = 0;
-        if (*q == '\t') {
-            q++;
-            while ((ch = (u16)(*q - '0')) < 10) {
-                look = (u16)(look * 10 + ch);
-                q++;
-            }
-            if (look >= l->nlooks)
-                break;
-            if (look)
-                look = l->looks[look];
-        }
-        e->var = 0;
-        if (flags != FMV_INT) {
-            if (*q++ != '\t')
-                break;
-            /* the value of a formula, if it is an integer */
-            n = (u16)(*q - '0');
-            if (n < 10) {
-                val = q;
-                v = n;
-                for (q++; (ch = (u16)(*q - '0')) < 10; q++)
-                    v = v * 10 + ch;
-                if (q - val > 9)
-                    break;
-                hash = ROLL(hash, INT_HASH(v));
-                e->n.hi = v;
-                e->n.lo = 0;
-                flags |= FMV_INT;
-            }
-            if (*q++ != '\t' || l->lim - q < 24)
-                break;
-            n = (u16)(BYTE_AT(q) << 8 | BYTE_AT(q + 2));
-            if (n != hash)
-                break;
-            q += 4;
-            if (*q == 'n') {
-                if (!read_bits(q + 1, &e->n))
-                    break;
-                q += 17;
-                flags |= FMV_NUM;
-            }
-            if (flags & CE_FORMULA) {
-                if (*q != 'c' || !(flags & (FMV_INT | FMV_NUM)))
-                    break;
-                clen = BYTE_AT(q + 1);
-                q += 3;
-                if (clen == 0 || l->lim - q <= clen + clen ||
-                    clen + CA_VAR + sizeof(CaEnt) > room)
-                    break;
-                to = (u8 *)a->b + a->b->low - CA_VAR - clen;
-                gus_put16(to, clen);
-                to[2] = 0;
-                to += CA_VAR;
-                n = clen;
-                do {
-                    ch = *q++;
-                    ch <<= 4;
-                    ch |= (u16)(*q++ & 15);
-                    *to++ = (u8)ch;
-                } while (--n);
-                n = (u16)(CA_VAR + clen);
-                e->var = (u16)(a->b->low - n);
-            } else if (!(flags & FMV_NUM)) {
-                break;
-            }
-        }
-        if (*q == '\r')
-            q++;
-        if (*q++ != '\n')
+        } else if (d == FMV_NUM) {
+            w = WORD(q);
+            hi = (u32)w << 16 | WORD(q + 3);
+            w = WORD(q + 6);
+            lo = (u32)w << 16 | WORD(q + 9);
+            q += 12;
+        } else {
             break;
-        /* it is one of them: now it counts */
-        if (clen) {
-            a->b->low = e->var;
-            room = (u16)(room - n);
+        }
+        back = backs + ((u16)k >> 8 & (CA_BACKS - 1));
+        clen = 0;
+        if (tag & CA_T_CODE) {
+            clen = back->clen;
+            if (*q != CA_DIGIT || clen == 0)
+                break;
+            q++;
+            room = (u16)(room - CA_VAR - clen);
+            a->b->low = (u16)(a->b->low - CA_VAR - clen);
+            to = (u8 *)a->b + a->b->low;
+            *to++ = 0;                  /* clen is a byte here */
+            *to++ = (u8)clen;
+            *to++ = 0;
+            from = back->code;
+            copy_code(to, from, (i16)clen);
             formulas++;
+            clen = a->b->low;
         }
         room -= sizeof(CaEnt);
-        e->key = key | flags;
-        e->look = look;
+        e->key = k | (tag & 7) | (tag & CA_T_CODE ? CE_FORMULA : 0);
+        e->look = back->look;
+        e->var = clen;
+        e->n.hi = hi;
+        e->n.lo = lo;
         e++;
-        a->last = key | 255;
-        a->cols |= (u32)1 << (col & 31);
-        count++;
-        check = ROLL(check, hash);
-        check = ROLL(check, (u16)(row << 3 ^ col));
-        p = q;
+        n++;
+        cols |= (u32)1 << ((u16)k >> 8 & 31);
+        key = k;
     }
     a->e = e;
     a->room = room;
-    a->b->n = (u16)(a->b->n + count);
-    a->s->cells += count;
+    a->last = key | 255;
+    a->cols |= cols;
+    a->b->n = (u16)(a->b->n + n);
+    a->s->cells += n;
     a->s->formulas += formulas;
-    l->check = check;
-    l->r->pos = (u16)(p - l->r->data);
+    *at = key;
     return p;
+}
+
+/* All cells of a group: the digits from p to end, the lines from text on.
+ * This is most of the work of opening a workbook. The checksum was right,
+ * still nothing here can do harm if the digits are nonsense: 0 then, and the
+ * lines are read. */
+static APART int take_cells(Loader *l, const u8 *p, const u8 *end,
+                            const u8 *text, const u8 *text_end)
+{
+    CaAdd *const a = &l->add;
+    CaBack *const backs = l->back;
+    CaBack *back;
+    CaEnt *e;
+    CaCell c;
+    FmNum n;
+    u32 key;
+    const u8 *code;
+    u8 *to;
+    u16 row = 0, col = 0, first = 0, clen, look, from, i;
+    u8 tag, type, d, begun = 0;
+
+    while (p < end) {
+        if (begun) {                    /* it is not the first */
+            key = CA_KEY(row, col);
+            p = take_usual(a, backs, p, end, &key, (u16)(first << 8));
+            if (p >= end)
+                break;
+            row = (u16)(key >> 16);
+            col = (u16)((u16)key >> 8);
+        }
+        begun = 1;
+        col++;
+        tag = DIGIT(p);
+        p++;
+        if (tag & CA_T_PLACE) {
+            d = DIGIT(p);
+            p++;
+            if (d == 63) {
+                row++;
+                col = first;
+            } else if (d) {
+                col = (u16)(col + d - 1);
+            } else {
+                row = WORD(p);
+                first = col = WORD(p + 3);
+                p += 6;
+            }
+        }
+        if (row >= FM_ROWS || col >= FM_COLS)
+            return 0;
+        back = backs + (col & (CA_BACKS - 1));
+        if (tag & CA_T_LOOK) {
+            look = WORD(p);
+            p += 3;
+            if (look >= l->nlooks)
+                return 0;
+            back->look = l->looks[look];
+            use_look(l, back->look);
+        }
+        type = (u8)(tag & 7);
+        n.lo = 0;
+        c.v.u.t = NULL;
+        c.v.len = 0;
+        if (type == FMV_INT) {
+            d = DIGIT(p);
+            p++;
+            if (d < 32) {
+                n.hi = d;
+            } else {
+                n.hi = 0;
+                for (i = (u16)(d & 7); i > 0; i--) {
+                    n.hi <<= 6;
+                    n.hi += DIGIT(p);
+                    p++;
+                }
+                if (d & 8)
+                    n.hi = 0UL - n.hi;
+            }
+        } else if (type == FMV_NUM) {
+            i = WORD(p);
+            n.hi = (u32)i << 16 | WORD(p + 3);
+            i = WORD(p + 6);
+            n.lo = (u32)i << 16 | WORD(p + 9);
+            p += 12;
+        } else if (type == FMV_TEXT) {
+            from = WORD(p);
+            c.v.len = WORD(p + 3);
+            p += 6;
+            if (from >= (u16)(text_end - text))
+                return 0;
+            c.v.u.t = (const char *)text + from;
+            if (c.v.len & CA_ESCAPED) {
+                if (!read_text(text + from, &c))
+                    return 0;
+            } else if (c.v.len > FM_TEXT_MAX ||
+                       c.v.len > (u16)(text_end - text) - from) {
+                return 0;
+            }
+        } else if (type) {
+            n.hi = DIGIT(p);
+            p++;
+            if (type > FMV_ERR || n.hi >= FME_COUNT_)
+                return 0;
+        }
+        clen = 0;
+        code = NULL;
+        c.flags = 0;
+        if (tag & CA_T_CODE) {
+            c.flags = CE_FORMULA;
+            if (DIGIT(p) == CA_SRC_THERE) {
+                from = WORD(p + 1);
+                clen = WORD(p + 4);
+                p += 7;
+                if (clen == 0 || clen >= FM_SRC_MAX ||
+                    (u32)from + clen > (u16)(text_end - text))
+                    return 0;
+                code = text + from;
+                c.flags = CE_SOURCE | CE_STALE;
+            } else {
+                code = take_code(&p, end, back, &clen);
+                if (!code || clen == 0)
+                    return 0;
+            }
+        }
+        key = CA_KEY(row, col);
+        if (a->h && key > a->last && type != FMV_TEXT &&
+            sizeof(CaEnt) + CA_VAR + clen <= a->room) {
+            e = a->e++;             /* as ca_add does it */
+            e->var = 0;
+            if (clen) {
+                a->b->low = e->var = (u16)(a->b->low - CA_VAR - clen);
+                to = (u8 *)a->b + e->var;
+                to[0] = (u8)(clen >> 8);
+                to[1] = (u8)clen;
+                to[2] = 0;
+                to += CA_VAR;
+                memcpy(to, code, clen);
+                a->room = (u16)(a->room - CA_VAR - clen);
+                a->s->formulas++;
+            }
+            a->room -= sizeof(CaEnt);
+            e->look = back->look;
+            e->n = n;
+            e->key = key | c.flags | type;
+            a->last = key | 255;
+            a->cols |= (u32)1 << (col & 31);
+            a->b->n++;
+            a->s->cells++;
+        } else {
+            c.v.type = type;
+            c.v.err = (u8)n.hi;
+            if (type == FMV_INT)
+                c.v.u.i = (i32)n.hi;
+            else if (type == FMV_NUM)
+                c.v.u.n = n;
+            c.look = back->look;
+            c.clen = clen;
+            c.code = code;
+            if (ca_add(a, row, col, &c))
+                return 0;
+        }
+        if (c.flags & CE_SOURCE)
+            to_do(l, row, col);
+    }
+    return 1;
+}
+
+/* A line for the program at p, "%m " and digits: the bytes that follow, those
+ * of them up to the first line end, and the checksum. Takes the group, or
+ * leaves its lines to be read. */
+static int read_group(Loader *l, const u8 *p)
+{
+    IoRd *r = l->r;
+    const u8 *q = p + 3, *at, *text;
+    GusSum sum;
+    u32 want;
+    u16 all, data, have, k;
+
+    for (k = 0; k < 12; k++)
+        if (q[k] < CA_DIGIT)
+            break;
+    if (k < 12 || l->broken || !l->code_ok || !l->s || l->sub) {
+        l->broken = 1;
+        end_line(l, p);
+        return GE_OK;
+    }
+    all = WORD(q);
+    data = WORD(q + 3);
+    want = (u32)WORD(q + 6) << 16 | WORD(q + 9);
+    q += 12;
+    if (*q == ' ')
+        q++;
+    /* Looking for the end of this line would take as long as its checksum. */
+    if (l->end) {
+        have = (u16)(l->end - q);
+    } else {
+        for (at = q; *at != '\n'; at++)
+            ;
+        have = (u16)(at + 1 - q);
+    }
+    at = q + data;
+    if (data < 2 || data > have || at[-1] != '\n' || all < data ||
+        all > GROUP_MAX) {
+        l->broken = 1;
+        end_line(l, p);
+        return GE_OK;
+    }
+    if (l->end) {
+        have = (u16)(r->len - (u16)(q - r->data));
+        r->pos = (u16)(at - r->data);
+    } else {
+        have = data;                /* the line was in two pieces */
+    }
+    if (have < all + SPARE) {       /* together with what follows */
+        have = GUS_MIN(have, all);
+        if (l->end)
+            r->pos = (u16)(r->pos + have - data);
+        memmove(line, q, have);
+        while (have < all && io_peek(r) >= 0) {
+            k = GUS_MIN((u16)(all - have), (u16)(r->len - r->pos));
+            memcpy(line + have, r->data + r->pos, k);
+            r->pos = (u16)(r->pos + k);
+            have = (u16)(have + k);
+        }
+        q = line;
+        l->end = NULL;
+        l->sub = line + data;
+        l->sub_end = line + have;
+        if (have < all)
+            l->broken = 1;
+    }
+    text = q + data;
+    k = (u16)(q[data - 2] == '\r' ? data - 2 : data - 1);
+    if (k > 0 && q[k - 1] == ' ')
+        k--;
+    gus_sum_begin(&sum);
+    gus_sum_add(&sum, q, all);
+    gus_sum_end(&sum);
+    if (l->broken || l->sum + sum.a + sum.b != want ||
+        !take_cells(l, q, q + k, text, q + all)) {
+        l->broken = 1;
+        return GE_OK;
+    }
+    l->sum = want;
+    if (l->sub)
+        l->sub = NULL;
+    else
+        r->pos = (u16)(r->pos + all - data);
+    return GE_OK;
 }
 
 /* Copies a line without its end into buf. */
@@ -606,15 +719,18 @@ static u16 copy_line(const u8 *p, char *buf, u16 size)
 
 static int read_look(Loader *l, const char *v)
 {
-    u16 n, i;
+    u16 n, i, k;
     int look;
 
     i = (u16)(read_num((const u8 *)v, &n) - (const u8 *)v);
     if (i == 0 || n >= CA_LOOKS || v[i] != ' ')
         return GE_RANGE;
+    k = l->b->nlooks;
     look = ca_look(l->b, v + i + 1, (u16)strlen(v + i + 1));
     if (look < 0)
         return look == GE_NOMEM ? look : GE_RANGE;
+    if (look == (int)k)         /* it was not there: nobody uses it yet */
+        l->b->look[k >> 6][k & 63].used = 0;
     while (l->nlooks <= n)
         l->looks[l->nlooks++] = 0;
     l->looks[n] = (u16)look;
@@ -701,6 +817,7 @@ static int read_col(Loader *l, const char *v)
     c.width = (u8)w;
     c.look = (u16)(look < l->nlooks ? l->looks[look] : 0);
     c.pad = 0;
+    use_look(l, c.look);
     return ca_col_set(l->s, at.col, &c);
 }
 
@@ -732,7 +849,7 @@ static int read_prop(Loader *l, const u8 *p)
         rc = GE_OK;
     } else if (strcmp(buf, "%check") == 0) {
         (void)read_num((const u8 *)v, &n);
-        l->checked = (u8)(n == l->check);
+        l->checked = (u8)(n == CA_CHECK(l->sum));
         rc = GE_OK;
     } else if (l->s == NULL && strcmp(buf, "%name") == 0)
         rc = read_name(l, v);
@@ -747,7 +864,7 @@ static int read_prop(Loader *l, const u8 *p)
 int ca_gc_load(void **model, IoRd *r)
 {
     Loader *l = &ld;
-    const u8 *p, *q;
+    const u8 *p;
     CaBook *b;
     int rc;
 
@@ -756,14 +873,16 @@ int ca_gc_load(void **model, IoRd *r)
         return rc;
     memset(l, 0, sizeof *l);
     l->looks = mem_palloc((u16)(CA_LOOKS * sizeof(u16)));
-    line = mem_palloc(2 * LINE_MAX_ + 4);
-    if (!l->looks || !line) {
+    line = mem_palloc(GROUP_MAX + SPARE + LINE_MAX_ + 4);
+    l->back = mem_pcalloc(CA_BACKS * sizeof(CaBack));
+    if (!l->looks || !line || !l->back) {
         mem_pfree(l->looks);
         mem_pfree(line);
+        mem_pfree(l->back);
         ca_book_free(b);
         return GE_NOMEM;
     }
-    one_line = (char *)line + LINE_MAX_ + 2;
+    one_line = (char *)line + GROUP_MAX + SPARE;
     l->nlooks = 1;
     l->looks[0] = 0;
     l->r = r;
@@ -779,13 +898,13 @@ int ca_gc_load(void **model, IoRd *r)
         b->crlf = *p == '\r';
         end_line(l, p);
         while (rc == GE_OK && (p = next_line(l, &rc)) != NULL) {
-            if ((u8)(*p - 'A') < 26 && l->s) {
-                q = quick_cells(l, p);
-                if (q == p)
-                    rc = read_cell(l, p);
+            if (*p == '%' && p[1] == 'm' && p[2] == ' ') {
+                rc = read_group(l, p);
                 continue;
             }
-            if (*p == '%')
+            if ((u8)(*p - 'A') < 26 && l->s)
+                rc = read_cell(l, p);
+            else if (*p == '%')
                 rc = read_prop(l, p);
             else if (*p >= ' ')
                 rc = keep_line(l, p);
@@ -798,361 +917,18 @@ int ca_gc_load(void **model, IoRd *r)
     }
     mem_pfree(line);
     mem_pfree(l->looks);
+    mem_pfree(l->back);
     if (rc) {
         ca_book_free(b);
         return rc;
     }
     b->clock = 1;
-    if (!l->checked) {          /* somebody has changed a number, perhaps */
+    /* Somebody has changed a number, perhaps, or it was saved while there was
+     * something to calculate. */
+    if (!l->checked || l->broken || l->edited) {
         b->npend = 0;
         b->all = 1;
     }
     *model = b;
     return GE_OK;
-}
-
-/* ================= writing ================= */
-
-#define src_buf (ca_room->file_src)
-static u16 check;
-
-/* A line is put together here, which costs much less than io_write for each
- * of its pieces. */
-#define OUT_MAX 1200U
-static char *out;                /* OUT_MAX bytes */
-static char *out_at;
-
-/* Writes what there is if fewer than n bytes are free. */
-static void need(IoWr *w, u16 n)
-{
-    if ((u16)(out + OUT_MAX - out_at) < n) {
-        io_write(w, out, (u16)(out_at - out));
-        out_at = out;
-    }
-}
-
-/* n bytes that belong into the hash. */
-static u16 put_all(IoWr *w, const char *s, u16 n, u16 h)
-{
-    char *t;
-    u16 ch;
-
-    need(w, n);                         /* n <= OUT_MAX */
-    t = out_at;
-    while (n--) {
-        ch = (u8)*s++;
-        *t++ = (char)ch;
-        h = ROLL(h, ch);
-    }
-    out_at = t;
-    return h;
-}
-
-/* A text; what would break the line is written as an escape. */
-static u16 put_text(IoWr *w, const char *s, u16 n, u16 h)
-{
-    char esc[5];
-    u16 k;
-    u8 c;
-
-    need(w, (u16)(4 * FM_TEXT_MAX + 1));
-    *out_at++ = '"';
-    for (; n--; s++) {
-        c = (u8)*s;
-        if (c >= ' ' && c != '\\') {
-            h = ROLL(h, c);
-            *out_at++ = (char)c;
-            continue;
-        }
-        k = 2;
-        esc[0] = '\\';
-        if (c == '\\')
-            esc[1] = '\\';
-        else if (c == '\t')
-            esc[1] = 't';
-        else if (c == '\n')
-            esc[1] = 'n';
-        else
-            k = gus_fmt(esc, sizeof esc, "\\x%02x", (unsigned)c);
-        h = put_all(w, esc, k, h);
-    }
-    return h;
-}
-
-/* A value; returns the hash. */
-static u16 put_value(IoWr *w, const FmVal *v, u16 h)
-{
-    char buf[FM_NUMTEXT];
-    const char *s = buf;
-    u16 n;
-
-    switch (v->type) {
-    case FMV_INT:
-        if (v->u.i > 999999999L || v->u.i < -999999999L) {
-            n = (u16)gus_itoa(v->u.i, buf);     /* as it is read */
-            break;
-        }
-        need(w, 12);
-        out_at += v->u.i >= 0
-            ? fm_utext((u32)v->u.i, out_at) : gus_itoa(v->u.i, out_at);
-        return ROLL(h, INT_HASH((u32)v->u.i));
-    case FMV_NUM:
-        n = (u16)fm_num_text(&v->u.n, buf);
-        break;
-    case FMV_BOOL:
-        s = v->err ? "TRUE" : "FALSE";
-        n = (u16)strlen(s);
-        break;
-    case FMV_ERR:
-        s = fm_err_text(v->err);
-        n = (u16)strlen(s);
-        break;
-    case FMV_TEXT:
-        return put_text(w, v->u.t, v->len, h);
-    default:
-        return h;
-    }
-    return put_all(w, s, n, h);
-}
-
-static char *digits(char *to, const u8 *p, u16 n)
-{
-    u8 c;
-
-    for (; n > 0; n--) {
-        c = *p++;
-        *to++ = (char)(DIGIT0 + (c >> 4));
-        *to++ = (char)(DIGIT0 + (c & 15));
-    }
-    return to;
-}
-
-/* One cell: address, content, look, value, what the program needs. The last
- * fields that are empty are left out. */
-static int save_cell(CaBook *b, const FmCell *at, const CaCell *c, IoWr *w,
-                     u16 look, const char *eol)
-{
-    static char row_text[6];    /* of the row before: usually the same */
-    static u16 row_is, row_len;
-    char *t;
-    u8 bits[8];
-    u16 n, hash = 0;
-    int num = c->v.type == FMV_NUM, rc;
-
-    if (at->row + 1U != row_is || row_len == 0) {
-        row_is = (u16)(at->row + 1U);
-        row_len = (u16)fm_utext(row_is, row_text);
-    }
-    need(w, 16);
-    t = out_at;
-    t += fm_col_name(at->col, t);
-    for (n = 0; n < row_len; n++)
-        *t++ = row_text[n];
-    *t++ = '\t';
-    out_at = t;
-    if (c->flags & CE_FORMULA) {
-        rc = fm_source(&b->host, at, c->code, c->clen, src_buf);
-        if (rc)
-            return rc;
-        hash = put_all(w, src_buf, (u16)strlen(src_buf), 0);
-    } else if (c->flags & CE_SOURCE) {
-        hash = put_all(w, (const char *)c->code, c->clen, 0);
-    } else {
-        hash = put_value(w, &c->v, 0);
-    }
-    need(w, 32);
-    if (look || num || (c->flags & CE_CODE))
-        *out_at++ = '\t';
-    if (look)
-        out_at += gus_utoa(look, out_at);
-    if (num || (c->flags & CE_CODE))
-        *out_at++ = '\t';
-    if ((c->flags & CE_CODE) && !num && c->v.type != FMV_EMPTY)
-        hash = put_value(w, &c->v, hash);
-    check = ROLL(check, hash);
-    check = ROLL(check, (u16)(at->row << 3 ^ at->col));
-    if (num || (c->flags & CE_FORMULA)) {
-        need(w, 40);
-        t = out_at;
-        *t++ = '\t';
-        gus_put16(bits, hash);
-        t = digits(t, bits, 2);
-        if (num) {
-            gus_put32(bits, c->v.u.n.hi);
-            gus_put32(bits + 4, c->v.u.n.lo);
-            *t++ = 'n';
-            t = digits(t, bits, 8);
-        }
-        if (c->flags & CE_FORMULA) {
-            if (c->flags & CE_STATE)
-                *t++ = 's';
-            gus_put16(bits, c->clen);
-            if (c->clen < 256) {
-                *t++ = 'c';
-                t = digits(t, bits + 1, 1);
-            } else {
-                *t++ = 'C';
-                t = digits(t, bits, 2);
-            }
-            out_at = t;
-            for (n = 0; n < c->clen; n = (u16)(n + 128)) {
-                need(w, 256);
-                out_at = digits(out_at, c->code + n,
-                                (u16)(c->clen - n < 128 ? c->clen - n : 128));
-            }
-            t = out_at;
-        }
-        out_at = t;
-    }
-    need(w, 2);
-    while (*eol)
-        *out_at++ = *eol++;
-    return GE_OK;
-}
-
-static void put_props(const CaBook *b, u8 sheet, IoWr *w, const char *eol)
-{
-    const CaProp *p;
-
-    for (p = b->props; p; p = p->next)
-        if (p->sheet == sheet) {
-            if (p->key[0]) {
-                io_putc(w, '%');
-                io_puts(w, p->key);
-                io_putc(w, ' ');
-            }
-            io_puts(w, p->value);
-            io_puts(w, eol);
-        }
-}
-
-/* Finds the looks that are in use, if there are many. */
-static void used_looks(CaBook *b, u16 *map)
-{
-    FmRange all;
-    FmCell at;
-    CaCell c;
-    CaCol col;
-    u16 i, k, n = 1;
-    u8 flags;
-
-    if (b->nlooks <= 32) {
-        for (i = 0; i < b->nlooks; i++)
-            map[i] = i;
-        return;
-    }
-    memset(map, 0, (u16)(CA_LOOKS * sizeof(u16)));
-    for (i = 0; i < CA_SHEETS; i++) {
-        if (!b->sheet[i])
-            continue;
-        ca_range_set(&all, (u8)i, 0, 0, FM_ROWS - 1, FM_COLS - 1);
-        memset(&at, 0, sizeof at);
-        while (at.row < FM_ROWS &&
-               ca_st_next(&b->sheet[i]->st, &all, &at, CA_ANY, &flags)) {
-            (void)ca_st_value(&b->sheet[i]->st, at.row, at.col, &c);
-            map[c.look] = 1;
-            if (++at.col == 0)
-                at.row++;
-        }
-        for (k = 0; k < FM_COLS; k++) {
-            ca_col_get(b->sheet[i], k, &col);
-            map[col.look] = 1;
-        }
-    }
-    map[0] = 0;
-    for (i = 1; i < b->nlooks; i++)
-        if (map[i])
-            map[i] = n++;
-}
-
-static int save_sheet(CaBook *b, u8 id, IoWr *w, const u16 *map,
-                      const char *eol)
-{
-    CaSheet *s = b->sheet[id];
-    CaWalk walk;
-    FmCell at;
-    CaCell c;
-    CaCol col;
-    char name[4];
-    u16 i;
-    int rc = GE_OK;
-
-    io_printf(w, "%%sheet %u ", (unsigned)id);
-    io_puts(w, s->name);
-    io_puts(w, eol);
-    for (i = 0; i < FM_COLS && s->cols; i++) {
-        ca_col_get(s, i, &col);
-        if (col.width || col.look) {
-            fm_col_name(i, name);
-            io_printf(w, "%%col %s %u %u", name, (unsigned)col.width,
-                      (unsigned)map[col.look]);
-            io_puts(w, eol);
-        }
-    }
-    put_props(b, id, w, eol);
-    at.sheet = id;
-    out_at = out;
-    ca_walk_begin(&walk, &s->st);
-    while (rc == GE_OK && ca_walk(&walk, &at.row, &i, &c)) {
-        at.col = (u8)i;
-        rc = save_cell(b, &at, &c, w, map[c.look], eol);
-        if (rc == GE_OK && walk.left == 0) {
-            /* After each block, with none locked: the window may be painted.
-             * If the user gives up, the old file stays as it is. */
-            ca_walk_end(&walk);
-            rc = tui_progress_update((u16)((u32)walk.di * 1000 / s->st.n));
-        }
-    }
-    ca_walk_end(&walk);
-    io_write(w, out, (u16)(out_at - out));
-    return rc;
-}
-
-int ca_gc_save(void *model, IoWr *w, int crlf)
-{
-    CaBook *b = model;
-    const char *eol = crlf ? "\r\n" : "\n";
-    char *text = src_buf;
-    const CaName *n;
-    u16 *map, i;
-    int rc = GE_OK;
-
-    map = mem_palloc((u16)(CA_LOOKS * sizeof(u16) + OUT_MAX));
-    if (!map)
-        return GE_NOMEM;
-    out = (char *)(map + CA_LOOKS);
-    used_looks(b, map);
-    check = 0;
-    io_puts(w, "%gus calc 1");
-    io_puts(w, eol);
-    io_printf(w, "%%rev %lu", (unsigned long)b->rev);
-    io_puts(w, eol);
-    io_printf(w, "%%code %u", (unsigned)fm_code_version());
-    io_puts(w, eol);
-    put_props(b, CA_BOOK, w, eol);
-    for (i = 1; i < b->nlooks; i++)
-        if (map[i]) {
-            (void)ca_look_text(b, i, text);
-            io_printf(w, "%%look %u ", (unsigned)map[i]);
-            io_puts(w, text);
-            io_puts(w, eol);
-        }
-    for (i = 0; i < b->nnames; i++) {
-        n = ca_name(b, i);
-        if (!n->name[0])
-            continue;
-        io_printf(w, "%%name %u %s", (unsigned)i, n->name);
-        if (n->set) {
-            io_printf(w, " %u ", (unsigned)n->r.sheet);
-            (void)ca_range_text(b, &n->r, 0, 0, text, FM_SRC_MAX);
-            io_puts(w, text);
-        }
-        io_puts(w, eol);
-    }
-    for (i = 0; i < b->nsheets && rc == GE_OK; i++)
-        rc = save_sheet(b, b->order[i], w, map, eol);
-    mem_pfree(map);
-    io_printf(w, "%%check %u", (unsigned)check);
-    io_puts(w, eol);
-    return rc ? rc : io_wr_err(w);
 }

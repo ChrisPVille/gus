@@ -8,16 +8,19 @@
  * again when the window becomes active and the file has changed. */
 #include "cal_int.h"
 #include "gusplan.h"
+#include "guscards.h"
 #include "gusres.h"
 #include <string.h>
 
 #define TEXT 16000U             /* bytes of a calendar; what is beyond them is
                                  * left out */
-#define ROOM 80000UL            /* a calendar takes some 10 KB, reading what it
+#define ROOM 48000UL            /* a calendar takes some 10 KB, reading what it
                                  * is made of 40 KB for a while. Without this
                                  * much memory there is none: the rest is for
                                  * what the user opens */
 #define NAME 60
+#define ANNIVERSARY 1000000000UL        /* more than the id of the contact:
+                                         * a record of its own */
 
 typedef struct Text {           /* a record file being written */
     char *s;
@@ -62,21 +65,22 @@ static void add_task(void *ctx, u32 id, const char *title, i32 due)
     add((Text *)ctx, id, due, "", "%s", title);
 }
 
-/* The birthdays of an address book. */
-static void add_birthdays(Text *t, const RecSet *s)
+/* The birthdays or anniversaries of an address book. */
+static void add_days(Text *t, const RecSet *s, const char *field, u16 words,
+                     u32 more)
 {
-    const int bday = rec_field(s, "bday"), last = rec_field(s, "name");
+    const int f = rec_field(s, field), last = rec_field(s, "name");
     const int given = rec_field(s, "given");
     char fmt[40], name[NAME];
     RecNo no;
     i32 day;
     u16 n;
 
-    if (bday < 0)
+    if (f < 0)
         return;
-    gus_strlcpy(fmt, tui_str(STR_CL_BIRTHDAY), sizeof fmt);
+    gus_strlcpy(fmt, tui_str(words), sizeof fmt);
     for (no = REC_NONE; (no = rec_next(s, no)) != REC_NONE; ) {
-        if (!rec_get_num(s, no, bday, &day))
+        if (!rec_get_num(s, no, f, &day))
             continue;
         n = 0;
         name[0] = 0;
@@ -88,8 +92,14 @@ static void add_birthdays(Text *t, const RecSet *s)
         name[n] = 0;
         if (last >= 0)
             (void)rec_get(s, no, last, name + n, (u16)(sizeof name - n));
-        add(t, rec_id(s, no), day, "FREQ=YEARLY", fmt, name);
+        add(t, rec_id(s, no) + more, day, "FREQ=YEARLY", fmt, name);
     }
+}
+
+static void add_birthdays(Text *t, const RecSet *s)
+{
+    add_days(t, s, "bday", STR_CL_BIRTHDAY, 0);
+    add_days(t, s, "anniv", STR_CL_ANNIVERSARY, ANNIVERSARY);
 }
 
 static int load_cards(void **m, IoRd *r)
@@ -115,7 +125,7 @@ static int read_cards(Text *t, const char *path)
         add_birthdays(t, b->set);
         return GE_OK;
     }
-    rc = doc_open(&d, &type, path, DOC_READONLY, NULL);
+    rc = rec_doc_open(&d, &type, path, DOC_READONLY, NULL);
     if (rc == GE_OK) {
         add_birthdays(t, rec_of(d));
         doc_close(d);
@@ -227,7 +237,7 @@ int cl_link_slice(ClWin *w)
     ClCal *fresh[CL_LINKS];
     char path[CL_LINKS][GUS_PATH_MAX];
     u32 stamp[CL_LINKS];
-    int k, i, changed = 0;
+    int k, i, rc, changed = 0;
 
     if (!w->relink)
         return 0;
@@ -253,9 +263,13 @@ int cl_link_slice(ClWin *w)
             continue;
         }
         w->link_stamp[k] = 0;           /* tried again if it fails */
-        if (stamp[k] != 0 && mem_avail() >= ROOM &&
-            make(k, path[k], &fresh[k]) == GE_OK)
+        if (stamp[k] == 0)
+            continue;
+        rc = mem_avail() >= ROOM ? make(k, path[k], &fresh[k]) : GE_NOMEM;
+        if (rc == GE_OK)
             w->link_stamp[k] = stamp[k];
+        else if (rc == GE_NOMEM)        /* it is not that there are none */
+            tui_status_msgf(tui_str(STR_CL_NO_ROOM), tui_str(titles[k]));
     }
     replace(w, fresh);
     return 1;
@@ -272,5 +286,5 @@ void cl_link_open(ClWin *w, const ClItem *t)
     if (k == CL_TASKS)
         (void)plan_show(id);
     else
-        (void)app_new(modules[k]);
+        (void)cards_show(id >= ANNIVERSARY ? id - ANNIVERSARY : id);
 }

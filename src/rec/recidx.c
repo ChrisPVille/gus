@@ -54,6 +54,9 @@ typedef struct Writer {
     u8 prepared;
     u8 missed;                  /* no memory for an order */
     u8 carry, fixed;            /* part of the old index being taken over */
+    u8 nchanged, lost;          /* those of the set when this began */
+    u8 held;                    /* by a save in steps: changes are undone
+                                 * whenever this goes on */
     u16 i;                      /* its next entry */
     MemH map;                   /* place in the file -> number, 0: the same */
     MemH rank;                  /* and back */
@@ -89,8 +92,9 @@ struct RecIx {
     MemH ids, lens;             /* of the try */
     u16 i;                      /* the next record */
     u16 had;                    /* those that the scan had found */
-    MemH ch;                    /* where its line is */
-    u16 at;
+    u16 piece, at;              /* where its line is */
+    RecNo after[CHANGES];       /* changed since a save in steps began */
+    u8 nafter, alost;           /* as the two above */
     Head h;
     Writer *w;
 };
@@ -243,6 +247,7 @@ static const char *hint;
 void rec_ix_hint(const char *path)
 {
     hint = path;
+    rec_text_hint(path);
 }
 
 static RecIx *ix_new(RecSet *s, const char *path)
@@ -260,7 +265,7 @@ static RecIx *ix_new(RecSet *s, const char *path)
     return x;
 }
 
-void rec_ix_loaded(RecSet *s, u32 size, const GusSum *sum, MemH h, u16 at)
+void rec_ix_loaded(RecSet *s, u32 size, const GusSum *sum)
 {
     RecIx *x = s->ix;
 
@@ -272,8 +277,8 @@ void rec_ix_loaded(RecSet *s, u32 size, const GusSum *sum, MemH h, u16 at)
     x->a = sum->a;
     x->b = sum->b;
     x->known = 1;
-    x->ch = h;
-    x->at = at;
+    x->piece = 1;
+    x->at = 0;
     x->saved = 0;
     x->try = s->scan != NULL;
     x->want = 1;
@@ -284,6 +289,7 @@ void rec_ix_named(RecSet *s, const char *path)
     char buf[GUS_PATH_MAX];
     RecIx *x = s->ix;
 
+    (void)rec_text_named(s, path);
     if (x == NULL) {
         (void)ix_new(s, path);
     } else if (ix_path(buf, path) != GE_OK) {
@@ -315,25 +321,35 @@ void rec_ix_saved(RecSet *s, const IoWr *w, int crlf)
     x->want = 1;
 }
 
+/* Adds a number to a list of those changed. */
+static void note(RecNo *list, u8 *n, u8 *lost, RecNo no)
+{
+    int i;
+
+    if (no == REC_NONE)
+        *lost = 1;
+    for (i = 0; i < *n && list[i] != no; i++)
+        ;
+    if (i < *n)
+        return;
+    if (i < CHANGES)
+        list[(*n)++] = no;
+    else
+        *lost = 1;
+}
+
 void rec_ix_changed(RecSet *s, RecNo no)
 {
     RecIx *x = s->ix;
-    int i;
 
     if (x == NULL)
         return;
     x->since = 1;
-    writer_free(x);
-    if (no == REC_NONE)
-        x->lost = 1;
-    for (i = 0; i < x->nchanged && x->changed[i] != no; i++)
-        ;
-    if (i < x->nchanged)
-        return;
-    if (i < CHANGES)
-        x->changed[x->nchanged++] = no;
+    if (x->w != NULL && x->w->held)
+        note(x->after, &x->nafter, &x->alost, no);
     else
-        x->lost = 1;
+        writer_free(x);
+    note(x->changed, &x->nchanged, &x->lost, no);
 }
 
 /* ================= where the records are ================= */
@@ -358,51 +374,43 @@ static int try_read(RecIx *x)
     }
 }
 
-/* Enters up to n records from number `no` on, whose lines follow each other
- * from `off` of chunk c on, into slots t. Each is looked at: it must have its
- * '@' and its end where the index says. Returns how many are good; *at is the
+/* Enters up to n records whose lines follow each other from *at of piece i on,
+ * which has `size` bytes, into slots t. The index is that of these bytes, so
+ * they need not be looked at. Returns how many end in this piece; *at is the
  * line after them. */
-static REC_APART u16 enter(RecChunk *c, MemH h, u16 *at, RecSlot *t,
+static REC_APART u16 enter(u16 i, u16 size, u16 *at, RecSlot *t,
                            const u16 *id2, const u32 *id4, const u16 *len,
                            u16 n, u16 eol)
 {
-    const u8 *p = (const u8 *)c + *at;
-    const u8 *const last = (const u8 *)c + c->used;
     const u16 left = n;
-    u16 k, d;
+    u16 pos = *at, k, d;
     u32 id;
 
-    for (; n > 0 && p < last; n--, t++) {
-        k = *len++;
-        if (*p != '@' || k > REC_SIZE_MAX)
-            break;
+    for (; n > 0 && pos < size; n--, t++) {
         if (id2 != NULL) {
             d = *id2++;
             id = d;
-            k = (u16)(k + (d < 100 ? (d < 10 ? 2 : 3) :
-                           d < 1000 ? 4 : d < 10000 ? 5 : 6));
+            k = (u16)(d < 100 ? (d < 10 ? 2 : 3) :
+                      d < 1000 ? 4 : d < 10000 ? 5 : 6);
         } else {
             id = *id4++;
-            k = (u16)(k + rec_digits(id) + 1);
+            k = (u16)(rec_digits(id) + 1);
         }
-        t->h = h;
-        t->len = len[-1];
-        t->id = id;
-        k = (u16)(k - t->len);
-        if (t->len != 0) {
+        d = *len++;
+        if (d > REC_SIZE_MAX || id == 0)
+            break;
+        if (d != 0)
             k++;
-            if (p[k - 1] != '\t')
-                break;
-        }
-        t->off = (u16)(p + k - (const u8 *)c);
-        p += k;
-        if ((u16)(last - p) < t->len + eol)
+        t->id = id;
+        t->h = i;
+        t->off = (u16)(pos + k);
+        t->len = (u16)(d | REC_FILED);
+        k = (u16)(k + d + eol);
+        if (k > (u16)(size - pos))
             break;
-        p += t->len + eol;
-        if (p[-1] != '\n' || id == 0)
-            break;
+        pos = (u16)(pos + k);
     }
-    *at = (u16)(p - (const u8 *)c);
+    *at = pos;
     return (u16)(left - n);
 }
 
@@ -410,32 +418,20 @@ static REC_APART u16 enter(RecChunk *c, MemH h, u16 *at, RecSlot *t,
 static int try_enter(RecSet *s, RecIx *x)
 {
     const int wide = find_part(x, P_ID, NULL, 0)->size == 4;
-    u16 n = (u16)GUS_MIN(TAKE, (u16)(REC_PAGE - (x->i & (REC_PAGE - 1)))), k;
-    RecChunk *c;
     const void *ids;
     const u16 *len;
     MemH *page = &s->page[x->i >> REC_PAGE_BITS];
+    RecPiece *p;
     RecSlot *t, was;
-    int ok;
+    u16 n = (u16)GUS_MIN(TAKE, (u16)(REC_PAGE - (x->i & (REC_PAGE - 1)))), k,
+        left;
+    int ok = 1;
 
     n = (u16)GUS_MIN(n, (u16)(x->h.count - x->i));
-    if (x->ch == 0)
-        return 0;
     if (*page == 0)
         *page = mem_alloc((u16)(REC_PAGE * sizeof(RecSlot)));
     if (*page == 0)
         return 0;
-    c = (RecChunk *)mem_lock(x->ch);
-    if (x->at >= c->used) {
-        c->hi = x->i;
-        mem_unlock(x->ch);
-        x->ch = c->next;
-        if (x->ch == 0)
-            return 0;
-        c = (RecChunk *)mem_lock(x->ch);
-        c->lo = x->i;
-        x->at = c->first;
-    }
     /* What the scan found itself must be the same: its last one is. */
     memset(&was, 0, sizeof was);
     if (x->i < x->had) {
@@ -445,19 +441,35 @@ static int try_enter(RecSet *s, RecIx *x)
     t = (RecSlot *)mem_lock(*page) + (x->i & (REC_PAGE - 1));
     ids = mem_lock(x->ids);
     len = (const u16 *)mem_lock(x->lens) + x->i;
-    k = enter(c, x->ch, &x->at, t, wide ? NULL : (const u16 *)ids + x->i,
-              wide ? (const u32 *)ids + x->i : NULL, len, n,
-              (u16)(x->h.crlf ? 2 : 1));
-    ok = k == n || (k > 0 && x->at >= c->used);
-    if (ok && k == n && was.id != 0)
-        ok = t[n - 1].id == was.id && t[n - 1].off == was.off &&
-            t[n - 1].h == was.h;
-    x->i = (u16)(x->i + k);
-    c->hi = x->i;
+    for (left = n; left > 0 && ok; left = (u16)(left - k)) {
+        ok = x->piece < s->text[0].n;
+        k = 0;
+        if (!ok)
+            break;
+        p = &s->text[0].piece[x->piece];
+        if (x->at == 0)
+            p->lo = x->i;
+        k = enter(x->piece, p->len, &x->at, t,
+                  wide ? NULL : (const u16 *)ids + x->i,
+                  wide ? (const u32 *)ids + x->i : NULL, len, left,
+                  (u16)(x->h.crlf ? 2 : 1));
+        t += k;
+        len += k;
+        x->i = (u16)(x->i + k);
+        p->n = (u16)(x->i - p->lo);
+        /* A piece ends with a line. */
+        ok = k == left || (k > 0 && x->at == p->len);
+        if (x->at == p->len) {
+            x->piece++;
+            x->at = 0;
+        }
+    }
+    if (ok && was.id != 0)
+        ok = t[-1].id == was.id && t[-1].off == was.off &&
+            t[-1].len == was.len && t[-1].h == was.h;
     mem_unlock(x->lens);
     mem_unlock(x->ids);
     mem_unlock(*page);
-    mem_unlock(x->ch);
     return ok;
 }
 
@@ -488,7 +500,7 @@ int rec_ix_try(RecSet *s)
             s->next = GUS_MAX(s->next, x->h.next);
             s->top = s->count = x->i;
             try_free(x);
-            rec_scan_from(s, x->ch, x->at);
+            rec_scan_from(s, x->piece, x->at);
             return 0;
         }
     }
@@ -500,43 +512,43 @@ int rec_ix_try(RecSet *s)
 /* ================= orders ================= */
 
 /* Bits for a quick look at whether a number can be among those changed. */
-static void sieve(const RecIx *x, u8 *bits)
+static void sieve(const RecIx *x, int n, u8 *bits)
 {
     int i;
 
     memset(bits, 0, 32);
-    for (i = 0; i < x->nchanged; i++)
+    for (i = 0; i < n; i++)
         bits[(u8)x->changed[i] >> 3] |= (u8)(1 << (x->changed[i] & 7));
 }
 
-static int is_changed(const RecIx *x, const u8 *bits, RecNo no)
+static int is_changed(const RecIx *x, int n, const u8 *bits, RecNo no)
 {
     int i;
 
     if (!(bits[(u8)no >> 3] >> (no & 7) & 1))
         return 0;
-    for (i = 0; i < x->nchanged; i++)
+    for (i = 0; i < n; i++)
         if (x->changed[i] == no)
             return 1;
     return 0;
 }
 
-/* Makes numbers of now from places in the file, without what has changed.
- * Returns how many, REC_NONE if it makes no sense. */
-static u16 to_numbers(const RecIx *x, u16 *p)
+/* Makes numbers of now from places in the file, without the first nchanged of
+ * those that have changed. Returns how many, REC_NONE if it makes no sense. */
+static u16 to_numbers(const RecIx *x, int nchanged, u16 *p)
 {
     const u16 *map = x->map ? (const u16 *)mem_lock(x->map) : NULL;
     u16 i, n = 0, no;
     u8 bits[32];
     const u16 count = x->h.count;
 
-    if (map == NULL && x->nchanged == 0) {      /* as mostly */
+    if (map == NULL && nchanged == 0) {         /* as mostly */
         for (i = count; i > 0; i--)
             if (*p++ >= count)
                 return REC_NONE;
         return count;
     }
-    sieve(x, bits);
+    sieve(x, nchanged, bits);
     for (i = 0; i < count; i++) {
         no = p[i];
         if (no >= count) {
@@ -545,7 +557,7 @@ static u16 to_numbers(const RecIx *x, u16 *p)
         }
         if (map != NULL)
             no = map[no];
-        if (x->nchanged == 0 || !is_changed(x, bits, no))
+        if (nchanged == 0 || !is_changed(x, nchanged, bits, no))
             p[n++] = no;
     }
     if (map != NULL)
@@ -573,17 +585,24 @@ static void insert(const RecSet *s, const RecSort *o, MemH h, u16 *n, RecNo no)
     mem_unlock(h);
 }
 
-/* An order of the index as it was when that was made, without the records that
- * have changed. */
-static MemH old_order(RecSet *s, const Part *p, u16 *n)
+/* An order of the index as it was when that was made, without the first
+ * nchanged records that have changed. p NULL: that of the file. */
+static MemH old_order(RecSet *s, const Part *p, int nchanged, u16 *n)
 {
     RecIx *x = s->ix;
     const u16 room = (u16)(GUS_MAX(s->count, x->h.count) + 1 + SPARE);
-    MemH h = read_part(x, p, (u16)(2 * (room - x->h.count)));
+    MemH h = p != NULL ? read_part(x, p, (u16)(2 * (room - x->h.count)))
+        : mem_alloc((u16)(2 * room));
+    u16 i, *q;
 
     if (h == 0)
         return 0;
-    *n = to_numbers(x, (u16 *)mem_lock(h));
+    if (p == NULL) {
+        for (q = (u16 *)mem_lock(h), i = 0; i < x->h.count; i++)
+            *q++ = i;
+        mem_unlock(h);
+    }
+    *n = to_numbers(x, nchanged, (u16 *)mem_lock(h));
     mem_unlock(h);
     if (*n != REC_NONE)
         return h;
@@ -603,7 +622,10 @@ int rec_ix_order(RecSet *s, const RecSort *o, MemH *list, u16 *cap)
     if (x == NULL || !x->ok || x->lost)
         return 0;
     p = find_part(x, P_ORDER, o, sizeof *o);
-    if (p == NULL || (h = old_order(s, p, &n)) == 0)
+    if (p == NULL && !(x->h.lined && rec_same_sort(o, &s->sort)))
+        return 0;
+    h = old_order(s, p, x->nchanged, &n);
+    if (h == 0)
         return 0;
     for (i = 0; i < x->nchanged; i++)
         if (rec_id(s, x->changed[i]) != 0)
@@ -1036,7 +1058,7 @@ static int carry(RecSet *s, Writer *w)
     u16 n;
     int i;
 
-    if (!x->ok || x->lost || w->carry >= x->h.nparts ||
+    if (!x->ok || w->lost || w->carry >= x->h.nparts ||
         w->h.nparts >= PARTS)
         return 0;
     p = &x->h.part[w->carry];
@@ -1047,15 +1069,15 @@ static int carry(RecSet *s, Writer *w)
     memcpy(&o, p->info, sizeof o);
     if (*l == 0) {
         w->fixed = 0;
-        *l = old_order(s, p, &w->i);
+        *l = old_order(s, p, w->nchanged, &w->i);
         if (*l == 0)
             w->carry++;
         return 1;
     }
-    for (i = 0; i < 2 && w->fixed < x->nchanged; i++, w->fixed++)
+    for (i = 0; i < 2 && w->fixed < w->nchanged; i++, w->fixed++)
         if (rec_id(s, x->changed[w->fixed]) != 0)
             insert(s, &o, *l, &w->i, x->changed[w->fixed]);
-    if (w->fixed < x->nchanged)
+    if (w->fixed < w->nchanged)
         return 1;
     n = w->i;
     w->i = 0;
@@ -1132,7 +1154,7 @@ static void fill_run(const RecSet *s, const Writer *w, u16 i, u16 n, u8 *out)
         t = (const RecSlot *)mem_lock(h) + k;
         for (k = some; k > 0; k--, t++)
             if (p->kind == P_LEN)
-                *o2++ = t->len;
+                *o2++ = REC_LEN(t);
             else if (p->size == 4)
                 *o4++ = t->id;
             else
@@ -1174,7 +1196,7 @@ static void fill(const RecSet *s, const Writer *w, u16 i, u16 n, u8 *out)
             }
             rec_slot(s, no, &t);
             if (p->kind == P_LEN)
-                *o2++ = t.len;
+                *o2++ = REC_LEN(&t);
             else if (p->size == 4)
                 *o4++ = t.id;
             else
@@ -1231,6 +1253,11 @@ static int end_file(RecIx *x, Writer *w)
         x->h = *h;
         x->ok = 1;
         x->lost = x->nchanged = 0;
+        if (w->held) {
+            memcpy(x->changed, x->after, sizeof x->changed);
+            x->nchanged = x->nafter;
+            x->lost = x->alost;
+        }
         mem_free(x->map);
         x->map = w->map;
         w->map = 0;
@@ -1263,6 +1290,43 @@ static int can_write(const RecSet *s)
     return 0;
 }
 
+int rec_indexing(const RecSet *s)
+{
+    const RecIx *x = s->ix;
+    const RecKeys *k;
+
+    if (x == NULL || x->try || x->since || x->size <= rec_lazy)
+        return 0;
+    for (k = s->keys; k != NULL; k = k->next)
+        if (!k->ready)
+            return 1;
+    return s->scan != NULL || x->w != NULL;
+}
+
+/* Begins to write. 0: not now. */
+static int begin(RecSet *s)
+{
+    RecIx *x = s->ix;
+    Writer *w;
+
+    if (!can_write(s)) {
+        ix_close(x);
+        return 0;
+    }
+    x->want = 0;
+    w = (Writer *)mem_pcalloc(sizeof *w);
+    if (w == NULL)
+        return 0;
+    w->f = -1;
+    w->nchanged = x->nchanged;
+    w->lost = x->lost;
+    x->w = w;
+    if (plan(s, w))
+        return 1;
+    writer_free(x);
+    return 0;
+}
+
 int rec_ix_slice(RecSet *s, const char *path)
 {
     RecIx *x = s->ix;
@@ -1273,18 +1337,12 @@ int rec_ix_slice(RecSet *s, const char *path)
         return 0;
     w = x->w;
     if (w == NULL) {
-        if (!can_write(s)) {
-            ix_close(x);
-            return 0;
-        }
-        x->want = 0;
-        w = (Writer *)mem_pcalloc(sizeof *w);
-        if (w == NULL)
-            return 0;
-        w->f = -1;
-        x->w = w;
-        ok = plan(s, w);
-    } else if (!w->prepared) {
+        if (can_write(s))
+            return begin(s);
+        ix_close(x);
+        return 0;
+    }
+    if (!w->prepared) {
         w->prepared = (u8)!carry(s, w);
     } else if (w->f < 0) {
         ok = begin_file(x, w, path);
@@ -1301,8 +1359,62 @@ int rec_ix_slice(RecSet *s, const char *path)
     return 0;
 }
 
+int rec_ix_trim(RecSet *s)
+{
+    if (s->ix == NULL || s->ix->w == NULL)
+        return 0;
+    writer_free(s->ix);
+    s->ix->want = 1;                    /* another time */
+    return 1;
+}
+
+int rec_ix_hold(RecSet *s, const IoWr *w, int crlf)
+{
+    RecIx *x = s->ix;
+
+    rec_ix_saved(s, w, crlf);
+    if (x == NULL || x->try || !begin(s))
+        return 0;
+    x->w->held = 1;
+    x->nafter = x->alost = 0;
+    return 1;
+}
+
+void rec_ix_release(RecSet *s)
+{
+    RecIx *x = s->ix;
+
+    if (x != NULL && x->w != NULL && x->w->held) {
+        writer_free(x);
+        x->want = 1;                    /* another time */
+    }
+}
+
 void rec_ix_finish(RecSet *s, const char *path)
 {
     while (rec_ix_slice(s, path))
         ;
+}
+
+int rec_doc_save(Doc *d, int index)
+{
+    RecSet *s = rec_of(d);
+    RecKeys *k;
+    int rc;
+
+    if (!index)
+        index = s->ix != NULL && s->ix->ok;     /* that is quickly renewed */
+    else if (s->ix == NULL)
+        rec_ix_named(s, doc_path(d));           /* the file is a new one */
+    rc = doc_save(d);
+    if (rc != GE_OK || !index)
+        return rc;
+    if (s->ix == NULL || !s->ix->known || s->ix->size <= rec_lazy ||
+        rec_all(s) != GE_OK)
+        return GE_OK;
+    for (k = s->keys; k != NULL; k = k->next)
+        while (rec_keys_slice(k, 64))
+            ;
+    rec_ix_finish(s, doc_path(d));
+    return GE_OK;
 }

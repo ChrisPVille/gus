@@ -24,7 +24,7 @@ See also [[cards.print|Printing Contacts]] and [[cards.import|Import and Export]
 @topic cards.edit Editing a Contact
 Tab goes from field to field, Enter keeps the contact and Esc leaves it as it was. Only a name or a company is needed. A company without a person is sorted by the name of the company.
 
-A birthday is a date such as 1990-05-17. Categories are words of your own, separated by commas: customer,garden club. A contact can have several.
+A birthday or an anniversary is a date such as 1990-05-17; Cal shows them every year. Categories are words of your own, separated by commas: customer,garden club. A contact can have several.
 
 Notes opens a window for text of any length. In it Ctrl+W keeps the text.
 

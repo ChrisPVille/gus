@@ -10,7 +10,10 @@
 #include "ca_chart.h"
 #include "gusres.h"
 
-#define WORK 12                 /* of ch_step() in a slice */
+#define WORK 18                 /* of ch_step() in a slice */
+#define SMALL 80                /* values: such a chart is drawn before its
+                                 * window is painted for the first time */
+#define ENOUGH 24               /* cells that differ: painted in a slice */
 
 typedef struct CaChWin {
     struct CaChWin *next;
@@ -25,11 +28,12 @@ typedef struct CaChWin {
     CaChart c;
     ChDraw draw;
     int cols, rows;
+    u16 size;                   /* cells of a plane */
     u8 *cells;                  /* four planes: characters and looks as
                                  * shown, and as they are being drawn */
 } CaChWin;
 
-enum { CS_READY, CS_DUE, CS_BEGINS, CS_DRAWS, CS_SHOWS };
+enum { CS_READY, CS_DUE, CS_DRAWS, CS_SHOWS };
 
 static CaChWin *wins;
 u8 ca_chart_windows;            /* how many: asked for each cell changed */
@@ -38,7 +42,7 @@ u8 ca_chart_windows;            /* how many: asked for each cell changed */
 
 static u8 *plane(const CaChWin *w, int i)
 {
-    return w->cells + (u16)i * ((u16)w->cols * (u16)w->rows);
+    return w->cells + (u16)i * w->size;
 }
 
 /* A canvas as large as the window. */
@@ -46,12 +50,13 @@ static void place(CaChWin *w)
 {
     w->cols = GUS_MIN(tui_win_width(w->win), 200);
     w->rows = GUS_MIN(tui_win_height(w->win), 80);
+    w->size = (u16)((u16)w->cols * (u16)w->rows);
     mem_pfree(w->cells);
     w->cells = w->cols > 0 && w->rows > 0
-        ? mem_palloc((u16)(4 * (u16)w->cols * (u16)w->rows)) : NULL;
+        ? mem_palloc((u16)(4 * w->size)) : NULL;
     if (w->cells != NULL) {
-        memset(plane(w, 0), ' ', (u16)((u16)w->cols * (u16)w->rows));
-        memset(plane(w, 1), 0, (u16)((u16)w->cols * (u16)w->rows));
+        memset(plane(w, 0), ' ', w->size);
+        memset(plane(w, 1), 0, w->size);
     }
     w->state = CS_DUE;
     tui_win_invalidate(w->win, 0, 0, 0, 0);
@@ -78,8 +83,8 @@ static void begin(CaChWin *w)
     if (w->err == GE_OK) {
         ch_cells_begin(&w->draw, &w->c.d, &w->c.data, &c);
     } else {
-        memset(c.ch, ' ', (u16)((u16)w->cols * (u16)w->rows));
-        memset(c.look, 0, (u16)((u16)w->cols * (u16)w->rows));
+        memset(c.ch, ' ', w->size);
+        memset(c.look, 0, w->size);
     }
 }
 
@@ -108,28 +113,60 @@ static void end(CaChWin *w)
     }
 }
 
-/* Two rows of it that are not on the screen yet: painting them is the work of
- * a slice. Returns 1 while there may be more. */
+/* Some rows of it that are not on the screen yet: painting them is the work
+ * of a slice. Returns 1 while there may be more. */
 static int put_rows(CaChWin *w)
 {
     const u16 n = (u16)w->cols;
-    u16 at;
-    int left = 2;
+    u8 *ch = plane(w, 0) + (u16)(w->row * n), *look = ch + w->size;
+    const u8 *ch2 = look + w->size, *look2 = ch2 + w->size;
+    u16 i, from, to, many = 0;
 
-    for (; w->row < w->rows && left > 0; w->row++) {
-        at = (u16)(w->row * n);
-        if (memcmp(plane(w, 0) + at, plane(w, 2) + at, n) == 0 &&
-            memcmp(plane(w, 1) + at, plane(w, 3) + at, n) == 0)
-            continue;
-        memcpy(plane(w, 0) + at, plane(w, 2) + at, n);
-        memcpy(plane(w, 1) + at, plane(w, 3) + at, n);
-        tui_win_invalidate(w->win, 0, w->row, 0, 1);
-        left--;
+    for (; w->row < w->rows && many < ENOUGH; w->row++) {
+        if (memcmp(ch, ch2, n) != 0 || memcmp(look, look2, n) != 0) {
+            from = n;
+            to = 0;
+            for (i = 0; i < n; i++)
+                if (ch[i] != ch2[i] || look[i] != look2[i]) {
+                    ch[i] = ch2[i];
+                    look[i] = look2[i];
+                    from = GUS_MIN(from, i);
+                    to = i;
+                    many++;
+                }
+            tui_win_invalidate(w->win, from, w->row, to - from + 1, 1);
+            many = (u16)(many + 4);
+        }
+        ch += n;
+        look += n;
+        ch2 += n;
+        look2 += n;
     }
     if (w->row < w->rows)
         return 1;
     w->state = CS_READY;
     return 0;
+}
+
+/* A new window: a small chart is drawn at once, so that its place on the
+ * screen is painted only once. */
+static void draw_now(CaChWin *w)
+{
+    int rc;
+
+    if (w->cells == NULL || ca_calc_pending(w->d->b))
+        return;
+    begin(w);
+    if (w->err == GE_OK && (u32)w->c.data.points * w->c.data.series > SMALL)
+        return;
+    rc = w->err;
+    if (rc == GE_OK)
+        while ((rc = ch_step(&w->draw, WORK)) == 1)
+            ;
+    w->err = rc;
+    end(w);
+    memcpy(plane(w, 0), plane(w, 2), (u16)(2 * w->size));
+    w->state = CS_READY;
 }
 
 static int idle(TuiWin *win)
@@ -143,10 +180,6 @@ static int idle(TuiWin *win)
         /* Calc's own idle work comes first; it will be back. */
         if (!w->d->b->manual && ca_calc_pending(w->d->b))
             return 0;
-        w->state = CS_BEGINS;           /* that was work enough */
-        return 1;
-    }
-    if (w->state == CS_BEGINS) {
         begin(w);
         return 1;
     }
@@ -193,6 +226,36 @@ static ScrAttr attr_of(u8 look)
     return SCR_ATTR(color, SCR_ATTR_MONO(a));
 }
 
+/* Behind the last cell of row ch, look that looks like the one at x. */
+static int run_end(const u8 *ch, const u8 *look, int x, int end, int block,
+                   const ScrAttr *attr)
+{
+    const u8 *c = ch + x, *l = look + x, *const to = look + end;
+    const int solid = *c == SG_BLOCK;
+    u8 is;
+
+    do {
+        is = *l;
+        if (!block)
+            do
+                l++;
+            while (l < to && *l == is);
+        else if (solid)
+            do {
+                l++;
+                c++;
+            } while (l < to && *l == is && *c == SG_BLOCK);
+        else
+            do {
+                l++;
+                c++;
+            } while (l < to && *l == is && *c != SG_BLOCK);
+    } while (l < to && *l != is &&
+             attr[*l & CH_L_MASK] == attr[is & CH_L_MASK] &&
+             (!block || (*c == SG_BLOCK) == solid));
+    return (int)(l - look);
+}
+
 static void paint(TuiWin *win)
 {
     CaChWin *w = tui_win_data(win);
@@ -216,12 +279,8 @@ static void paint(TuiWin *win)
                 const int solid = block && ch[x] == SG_BLOCK;
 
                 a = attr[look[x] & CH_L_MASK];
-                for (x1 = x + 1; x1 < w->cols &&
-                     (look[x1] == look[x] ||
-                      attr[look[x1] & CH_L_MASK] == a) &&
-                     (!block || (ch[x1] == SG_BLOCK) == solid) &&
-                     (!solid || x1 - x < (int)sizeof blank); x1++)
-                    ;
+                x1 = run_end(ch, look, x, solid ? GUS_MIN(w->cols, x +
+                             (int)sizeof blank) : w->cols, block, attr);
                 if (solid)
                     a = SCR_ATTR(SCR_ATTR_COLOR(a), SCR_REVERSE);
                 tw_putn(win, x, y, solid ? blank : ch + x, x1 - x, a);
@@ -635,6 +694,7 @@ int ca_chart_open(CaDoc *d, u8 sheet, u16 no)
     ca_chart_windows++;
     title(w);
     place(w);
+    draw_now(w);
     return GE_OK;
 }
 

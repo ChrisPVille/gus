@@ -31,8 +31,10 @@ the index is dropped and the file is looked through.
 
 Changes that the journal brings back (gj.md) are applied to what was read from
 the index in the same way as changes by the user: the index is of the file, not
-of the journal. After a save a new one is written in idle time; parts that did
-not change are copied.
+of the journal. After a save a new one is written, as the last stage of the save
+or later in idle time; parts that did not change are copied. Import from the
+command line writes it too, before it ends. While a file that has none is
+looked through and indexed the status line says "being indexed".
 
 ## Layout
 

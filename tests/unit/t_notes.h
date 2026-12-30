@@ -108,21 +108,45 @@ static u32 tn_clock(void)
     return 1772712000UL;
 }
 
-/* All input and idle work, as if the user had paused. */
+/* As if the user had paused for five seconds. */
+static void tn_pause(void)
+{
+    Doc *d;
+    int i;
+
+    for (d = doc_list; d != NULL; d = d->next) {
+        d->j.last -= 5000;
+        d->tick -= 5000;
+    }
+    if (nt_now == NULL)
+        return;
+    nt_now->type_at = nt_now->tick_at = os_ticks() - 5000;
+    for (i = 0; i < nt_now->nkept; i++)
+        nt_now->kept[i].tick_at -= 5000;
+}
+
+/* All input and idle work after such a pause, files that are saved in idle
+ * time included. */
 static void tn_settle(void)
 {
     TuiWin *w;
-    int busy;
+    int busy, saving;
 
     tk_drain();
     do {
         busy = 0;
-        if (nt_now != NULL)
-            nt_now->type_at = nt_now->tick_at = os_ticks() - 5000;
+        tn_pause();
         for (w = tui_win_first(); w != NULL; w = tui_win_next(w))
             if (tui_win_class(w)->idle != NULL)
                 busy |= tui_win_class(w)->idle(w);
-    } while (busy);
+        saving = nt_now != NULL &&
+            (nt_now->nkept > 0 ||
+             (nt_now->doc != NULL && doc_saving(nt_now->doc) &&
+              doc_save_error(nt_now->doc) == GE_OK));
+        if (saving && nt_now->nkept > 0 &&
+            doc_save_error(nt_now->kept[0].doc) != GE_OK)
+            saving = 0;
+    } while (busy || saving);
     tui_update();
 }
 
@@ -217,6 +241,7 @@ static void tn_main(int argc, char **argv)
     (void)tn_close;
     (void)tn_cmd;
     (void)tn_type;
+    (void)tn_pause;
     (void)tn_text;
     (void)tn_sel;
 }

@@ -21,8 +21,10 @@ static int tt_open(const char *type, int cols, int rows)
     scr_tty_caps(type, &caps);
     caps.cols = (u8)cols;
     caps.rows = (u8)rows;
+    caps.baud = 9600;           /* what only a slow line is worth */
     if (vterm_init(&tt_vt, cols, rows) != GE_OK)
         return 0;
+    vterm_type(&tt_vt, type);
     scr_tty_redirect(tt_sink, NULL, &caps);
     if (scr_init(&scr_drv_tty) == GE_OK)
         return 1;

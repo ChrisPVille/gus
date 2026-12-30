@@ -6,18 +6,24 @@
  * line feed and a backslash in a value. What a record holds that this program
  * does not understand stays.
  *
- * Records lie in chunks, which are blocks of two kinds:
+ * Where the bytes of a record are is one of two places:
  *
- *   read      pieces of the file as they were read, whole lines. A record is
- *             where it is in its line. Nothing is added to such a chunk;
- *   written   4 KB (or one record that is longer), for what was changed since:
- *             u16 no, u16 len, bytes, '\n', each record at an even offset; no
- *             is REC_NONE for a hole.
+ *   filed     in the text of the file, which is not kept in memory but read
+ *             again in pieces (rectext.c): whole lines, a record is where it is
+ *             in its line. Small files, and streams that are no file anybody
+ *             could read again, have the pieces in memory;
+ *   written   in chunks, which are blocks of 4 KB (or one record that is
+ *             longer), for what was changed since: u16 no, u16 len, bytes,
+ *             '\n', each record at an even offset; no is REC_NONE for a hole.
  *
- * So opening a file copies nothing, and saving it copies long pieces. In both
- * a byte of 13 or less follows the last one of a record (REC_ENDS). A changed
- * record is written to a new place. When memory is short, or a good part of
- * a chunk is waste, its records are moved together.
+ * So opening a file copies nothing, and saving it copies long runs from file to
+ * file. In both a byte of 13 or less follows the last one of a record
+ * (REC_ENDS). A changed record is written to a new place. When memory is short,
+ * or a good part of a chunk is waste, its records are moved together.
+ *
+ * Whoever holds a lock from rec_lock() may lock one more record, and no
+ * others: the piece it is in could be read over by another (the host's gusmem
+ * stops the program then).
  *
  * Slots, by record number, say where a record is; they lie in pages. In a set
  * that was just read they are made in idle time, by looking for the lines
@@ -44,9 +50,14 @@ void rec_buf_free(RecBuf *b);
 
 typedef struct RecSlot {
     u32 id;                     /* 0: free, then off is the next free one */
-    MemH h;
-    u16 off, len;               /* of the first byte; bytes */
+    MemH h;                     /* the chunk; filed: number of the piece */
+    u16 off, len;               /* of the first byte; bytes, and two flags */
 } RecSlot;
+#define REC_FILED 0x8000U       /* in the text of the file, */
+#define REC_SECOND 0x4000U      /* in the second one of the two */
+#define REC_LEN(t) ((u16)((t)->len & 0x1FFFU))
+#define REC_IN_FILE(t) (((t)->len & REC_FILED) != 0)
+#define REC_WHICH(t) (((t)->len & REC_SECOND) != 0)
 #define REC_ID_NEW 0xFFFFFFFFUL /* gets an id when all are known */
 #define REC_PAGE_BITS 9
 #define REC_PAGE (1U << REC_PAGE_BITS)
@@ -55,11 +66,8 @@ typedef struct RecSlot {
 typedef struct RecChunk {
     MemH next;
     u16 cap;                    /* size of the block */
-    u16 first;                  /* here they begin, */
     u16 used;                   /* up to here there are records and holes */
     u16 dead;                   /* bytes in holes */
-    u16 lo, hi;                 /* read: records lo .. hi - 1 were in it, in
-                                 * this order; written: lo is REC_NONE */
 } RecChunk;
 #define REC_CHUNK 4096U
 #define REC_HEAD 4U
@@ -67,12 +75,42 @@ typedef struct RecChunk {
  * value may have. */
 #define REC_ENDS(c) ((c) <= '\r')
 
+/* The text of a file, see rectext.c. Piece 0 is the header, with the revision
+ * and the next id; the others begin with the first record. */
+typedef struct RecPiece {
+    u32 at;                     /* in the file */
+    u32 a, b;                   /* GusSum from at & ~3 on */
+    u16 len;
+    u16 lo, n;                  /* places of its records in the file */
+    MemH h;                     /* the block that has it, 0: none */
+} RecPiece;
+
+typedef struct RecText {
+    RecPiece *piece;
+    u16 n, cap;
+    u16 most;                   /* the longest but for the header */
+    u16 count;                  /* places */
+    u32 size;                   /* of the file */
+    u32 rev;                    /* that its header says */
+    OsFile f;                   /* not on DOS; -1: not open */
+    u8 held;                    /* all pieces are in memory */
+    u8 plain;                   /* all lines have the usual form, and the ids
+                                 * they say, */
+    u8 crlf;                    /* and end so */
+    u8 done;                    /* a text just written: its records can go
+                                 * over to it */
+    MemH list;                  /* for that, by place: u16 offset, number */
+    u16 next, place;            /* how far that is */
+} RecText;
+
 typedef struct RecScan RecScan;
 typedef struct RecIx RecIx;
+typedef struct RecOut RecOut;
 
 struct RecSet {
     RecSet *self;               /* for calls that finish the scan of a const
                                  * set */
+    RecSet *next_set;           /* of all there are */
     RecBuf head;                /* header lines but for %gus, %rev, %next */
     RecBuf tail;                /* lines nobody understands */
     RecField *field;
@@ -80,8 +118,8 @@ struct RecSet {
     u8 nlead;                   /* the first fields, so many, are the order
                                  * of the file; 0: other fields are */
     u8 lined;                   /* record numbers go up in that order */
-    u8 crlf;                    /* read chunks have CR LF, */
-    u8 plain;                   /* all of them, and the ids that are valid */
+    u8 crlf;                    /* the file that was read has CR LF, */
+    u8 plain;                   /* all of it, and the ids that are valid */
     u8 told;                    /* the user knows about err */
     RecSort sort;               /* the order of the file */
     u32 rev, next;              /* next: id for a new record */
@@ -91,6 +129,17 @@ struct RecSet {
     u16 guess;                  /* about so many records, during the scan */
     u16 free;                   /* first free slot, REC_NONE */
     MemH chunk;                 /* first of all: the one being filled */
+    RecText text[2];            /* the one in use, and the next */
+    char *path;                 /* of the file, NULL: not known */
+    Doc *doc;                   /* if it is that of a book */
+    RecOut *out;                /* the second text is being written */
+    u8 cur;                     /* the one in use */
+    u8 switching;               /* records are going over; 2: right now */
+    u8 mapped;                  /* `map` can be used */
+    u8 strange;                 /* the file is not what it was: err is set,
+                                 * and nothing more is read */
+    MemH map;                   /* place in the text -> number, 0: the same */
+    MemH order;                 /* of a save in steps, as numbers */
     RecScan *scan;              /* lines not looked at yet, or NULL */
     int err;                    /* why the scan failed: the set must not be
                                  * changed or saved */
@@ -105,18 +154,84 @@ struct RecSet {
 #define REC_APART
 #endif
 
+/* ================= the text of the file (rectext.c) ================= */
+
+extern u16 rec_piece;           /* bytes of a piece, about; for tests */
+extern u8 rec_brief;            /* 0: by the system; 2: the file is open only
+                                 * while it is read, 1: all the time */
+extern u16 rec_pieces_read;     /* so many pieces were read again */
+extern u8 rec_blocks_max;       /* pieces in memory, for tests */
+int rec_text_init(RecSet *s);
+void rec_text_free(RecSet *s, int which);
+void rec_text_end(RecSet *s);
+/* The file of the set has this name, NULL: none. GE_NOMEM. */
+int rec_text_named(RecSet *s, const char *path);
+/* The file that is loaded next has this path, NULL: it is not known. */
+void rec_text_hint(const char *path);
+const char *rec_text_hinted(void);
+/* The path of another set, after the one given last; NULL: no more. */
+const char *rec_text_path(const RecSet *not_this, const char *after);
+/* On DOS, between hold(1) and hold(-1) the file is not closed after each
+ * piece. No call that may write or rename it in between. */
+void rec_text_hold(int on);
+RecPiece *rec_text_add(RecText *t);
+/* Bytes of a piece for a file of this size. */
+u16 rec_piece_for(u32 size);
+/* Makes sure that there are blocks for pieces of `most` bytes. s: gives up
+ * what is there to save time; may be NULL. */
+int rec_blocks_need(RecSet *s, u16 most);
+/* Frees one that is not needed. 0: there is none. */
+int rec_blocks_trim(void);
+/* Whether the file s->path is this text, by its size and its header. */
+int rec_text_is_file(RecSet *s, int which);
+/* Before work that must not find that out in the middle of it: looks whether
+ * the records can still be read. GE_OK, or the error the set has now. */
+int rec_text_check(RecSet *s);
+/* A piece that was just read comes at q: keeps it, if a block is free. */
+void rec_piece_keep(RecSet *s, int which, u16 i, const u8 *q);
+/* The bytes of a piece, with a '\n' behind them. NULL: they are not in the
+ * file any more; then either the records have gone over to another text (ask
+ * for the slot again), or the set is `strange`. */
+const u8 *rec_piece_lock(const RecSet *s, int which, u16 i, MemH *h);
+/* Adds n bytes at q, a place in the file that divides by 4, to the sum of a
+ * piece and (whole words) to that of all. p: the piece ends here, and gets it;
+ * else n divides by 4. */
+void rec_piece_sum(RecPiece *p, GusSum *sum, GusSum *all, const u8 *q, u16 n);
+
+/* Writing the second text: makes s->out, if there is memory and a file. */
+RecOut *rec_out_new(RecSet *s, u32 size, int crlf);
+void rec_out_free(RecSet *s);
+/* io_write(), and the sums. o may be NULL. */
+void rec_out_put(RecOut *o, IoWr *w, const void *p, u16 n);
+/* Bytes of the piece so far; whether it is long enough with n more. */
+u32 rec_out_len(const RecOut *o, const IoWr *w);
+int rec_out_full(const RecOut *o, const IoWr *w, u16 n);
+/* Ends a piece. Without memory s->out is gone. */
+int rec_out_cut(RecSet *s, IoWr *w);
+/* The next record of this piece has its values at `off`. */
+void rec_out_record(RecSet *s, u16 off, RecNo no);
+int rec_out_end(RecSet *s, IoWr *w);
+/* The file has got its name: up to n records go over to the text just written.
+ * 1: something was done. */
+int rec_text_switch(RecSet *s, u16 n);
+/* All of them, if there is such a text. */
+void rec_text_settle(RecSet *s);
+
 /* ================= reading (recload.c) ================= */
 
-extern u16 rec_piece;           /* bytes read at once, for tests */
-extern u16 rec_lazy;            /* larger files are scanned later */
+extern u16 rec_lazy;            /* larger files are scanned later, and their
+                                 * text stays in the file */
 /* Looks at the next n lines. Returns 1 if there are more. */
 int rec_scan(RecSet *s, u16 n);
 /* Finishes the scan. GE_OK, or the error the set has. */
 int rec_all(const RecSet *s);
 void rec_scan_free(RecSet *s);
-/* The index has entered the records before the line at `at` of chunk h: the
+/* The index has entered the records before the line at `at` of piece i: the
  * scan goes on there. */
-void rec_scan_from(RecSet *s, MemH h, u16 at);
+void rec_scan_from(RecSet *s, u16 i, u16 at);
+/* Makes the second text from the file that has the name now, for a set that
+ * did not note where it wrote its records. 0: it is another file. */
+int rec_relink(RecSet *s);
 /* Digits of an id. */
 u16 rec_digits(u32 id);
 
@@ -124,18 +239,28 @@ u16 rec_digits(u32 id);
 
 /* The file that is loaded next has this path; NULL: it gets no index. */
 void rec_ix_hint(const char *path);
-/* A file was read: its length and checksum, and where its first record is. */
-void rec_ix_loaded(RecSet *s, u32 size, const GusSum *sum, MemH h, u16 at);
+/* A file was read: its length and checksum. */
+void rec_ix_loaded(RecSet *s, u32 size, const GusSum *sum);
 /* The set has a file of this name, now or soon. */
 void rec_ix_named(RecSet *s, const char *path);
 /* The whole set was written to w, which is flushed. */
 void rec_ix_saved(RecSet *s, const IoWr *w, int crlf);
 void rec_ix_free(RecSet *s);
+/* The same during a save in steps, and begins to write the index of that file,
+ * if all is there: rec_ix_slice() goes on with it, whatever changes between
+ * two steps, until rec_ix_release(). Returns 0 if not. */
+int rec_ix_hold(RecSet *s, const IoWr *w, int crlf);
+void rec_ix_release(RecSet *s);
+/* Gives up writing the index for now, for its memory. 0: it was not. */
+int rec_ix_trim(RecSet *s);
 /* A record was added, changed or deleted; REC_NONE: all may have been. */
 void rec_ix_changed(RecSet *s, RecNo no);
 /* Whether the index may still save the scan, and a step of that: 1 if there
  * are more. */
 int rec_ix_trying(const RecSet *s);
+/* 1 while a file that had no index is looked through, its keys are made or
+ * its index is written. */
+int rec_indexing(const RecSet *s);
 int rec_ix_try(RecSet *s);
 /* An order from the index as numbers, in a new block for *cap of them. 0: it
  * is not there. */
@@ -179,10 +304,10 @@ int rec_put_col(RecSet *s, RecNo no, int f, const u8 *p, u16 n);
 int rec_swap_cols(RecSet *s, int a, int b);
 /* An empty chunk in front of the others, with room for n bytes. */
 int rec_chunk_new(RecSet *s, u16 n);
-/* Marks the place of a record as a hole. */
+/* Marks the place of a record as a hole, if it is in a chunk. */
 void rec_hole(const RecSlot *t);
-/* A chunk is read, not written. */
-#define REC_IS_READ(c) ((c)->lo != REC_NONE)
+/* Frees chunks that have nothing but holes. */
+void rec_chunks_trim(RecSet *s);
 
 /* Stored form of a text and back. rec_encode returns the length; if it is
  * more than size, only size bytes were written. */
@@ -261,6 +386,13 @@ void rec_views_reset(RecSet *s);
 /* The scan has found more records, or all of them. */
 void rec_views_grown(RecSet *s);
 void rec_views_ready(RecSet *s);
+/* The records lie in another text: what was being looked for in the old one is
+ * looked for in this. */
+void rec_views_moved(RecSet *s);
+/* While on, windows are not told of changes: for work that undoes what it
+ * does. */
+void rec_views_quiet(int on);
+void rec_views_tell(RecSet *s);
 /* Frees what is there only to save time. Returns 0 if there is nothing. */
 int rec_views_trim(RecSet *s);
 /* A view in the order of the file that is ready, or NULL. */
@@ -275,6 +407,8 @@ int rec_views_busy(const RecSet *s);
 int rec_same_sort(const RecSort *a, const RecSort *b);
 /* Instead of rec_view_free(): keeps its order for later. */
 void rec_view_keep(RecView *v);
+/* 1 if a change has spoilt the sort that is going on. */
+int rec_view_again(const RecView *v);
 
 /* ================= operations (recop.c) =================
  * All numbers are varints. A text is its length and its bytes.

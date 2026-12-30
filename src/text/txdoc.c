@@ -46,6 +46,35 @@ void tx_doc_free(TxDoc *d)
     mem_pfree(d);
 }
 
+int tx_doc_copy(TxDoc **out, const TxDoc *from, int (*fn)(u16 permille))
+{
+    TxDoc *d = (TxDoc *)mem_pcalloc(sizeof(TxDoc));
+    int i, rc = GE_OK;
+
+    *out = NULL;
+    if (d == NULL)
+        return GE_NOMEM;
+    d->impl = mem_pcalloc(sizeof(DocImpl));
+    if (d->impl == NULL) {
+        mem_pfree(d);
+        return GE_NOMEM;
+    }
+    for (i = TXS_USER; i < tx_style_count(from) && rc >= 0; i++)
+        rc = tx_style_id(d, tx_style_name(from, i), 1);
+    for (i = 0; i < tx_prop_count(from) && rc >= 0; i++)
+        rc = tx_prop_set(d, tx_prop_key(from, i), tx_prop_value(from, i));
+    if (rc >= 0)
+        rc = tx_cmts_copy(d, from);
+    if (rc == GE_OK)
+        rc = tx_store_copy(&d->text, from->text, fn);
+    if (rc != GE_OK) {
+        tx_doc_free(d);
+        return rc;
+    }
+    *out = d;
+    return GE_OK;
+}
+
 int tx_name_ok(const u8 *s, u16 n)
 {
     if (n == 0 || n > TX_KEY_MAX)

@@ -226,6 +226,40 @@ static void test_done(void)
     pt_end();
 }
 
+/* All at once, so before the search in the dialog has begun. */
+static void ada_at_once(void)
+{
+    tk_key('a');
+    tk_key('d');
+    tk_key('a');
+    tk_key(SK_ENTER);
+}
+
+/* Enter is not lost while a search still runs. */
+static void test_hasty(void)
+{
+    static const Step depends[] = {
+        { 0, NULL, ada_at_once }, { SK_ESC, NULL, 0 }
+    };
+    static const Step change[] = {
+        { SK_END, NULL, 0 }, { '!', NULL, 0 }, { SK_ENTER, NULL, 0 }
+    };
+
+    pt_file("h.grf", pt_house);
+    pt_mem("h.grf");
+    pt_go(5);
+    ASKING(depends, tui_cmd(CMD_PLAN_AFTER, NULL));
+    CHECK_STR(pt_get(set(), 5, PF_AFTER), "9");
+    /* In the window the second Enter opens what is found. */
+    CHECK_EQ(tui_cmd(CMD_PLAN_FIND, NULL), GE_OK);
+    ada_at_once();
+    tk_key(SK_ENTER);
+    RUN(change);
+    pt_drain();
+    CHECK_STR(pt_get(set(), 9, PF_TITLE), "Call Ada!");
+    pt_end();
+}
+
 static void test_dialogs(void)
 {
     static const Step title[] = {
@@ -470,6 +504,7 @@ int main(int argc, char **argv)
     GT_RUN(test_chart);
     GT_RUN(test_done);
     GT_RUN(test_dialogs);
+    GT_RUN(test_hasty);
     GT_RUN(test_two_windows);
     GT_RUN(test_early);
     GT_RUN(test_add);

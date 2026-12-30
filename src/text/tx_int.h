@@ -63,6 +63,9 @@ struct TxStore {
 
 int tx_dir_new(TxStore *t, MemH first);     /* first: chunk of one mark */
 void tx_dir_free(TxStore *t);
+/* A copy, block by block. fn as for tx_doc_copy. */
+int tx_store_copy(TxStore **out, const TxStore *from,
+                  int (*fn)(u16 permille));
 /* Puts the cursor on the chunk holding position pos (< len). */
 void tx_seek(TxStore *t, u32 pos);
 /* Puts the cursor on the chunk holding mark number k (< marks). */
@@ -216,16 +219,29 @@ void tx_cmt_map(const u8 *op, u16 n, const TxCmt *x, u32 *from, u32 *to);
 int tx_cmts_prepare(TxDoc *d, const u8 *op, u16 n, TxBody **list);
 /* Brings all anchors up to date; needed before they are used directly. */
 void tx_cmts_settle(TxCmts *t);
+/* Sets `mark` in those of which a deletion in the operation, not yet applied,
+ * takes an end that cannot be found again afterwards. 0: there are none. The
+ * anchors are up to date if there are. */
+int tx_cmts_mark(const TxDoc *d, const u8 *op, u16 n);
 /* Whether no anchor touches the n characters at pos; 0 also if not known. */
 int tx_cmts_apart(const TxCmts *t, u32 pos, u32 n);
 void tx_cmts_commit(TxDoc *d, const u8 *op, u16 n, int changes,
                     TxBody *list);
 void tx_cmts_drop(TxBody *list);
 void tx_cmts_free(TxDoc *d);
+/* Gives d, which has no comments, the suggestions of `from`. */
+int tx_cmts_copy(TxDoc *d, const TxDoc *from);
 /* For loading: one end of a range, a comment (GE_EXISTS: there is one with
  * this id), and then the end. */
 int tx_cmts_load_anchor(TxDoc *d, u16 id, int start, u32 pos);
 int tx_cmts_load(TxDoc *d, const TxComment *c);
+/* The same for the suggestion next in the table if it has the author and text
+ * of one a few before it. `rest`: its line from the author on: SAME_CAP bytes
+ * from the start of that line can be read. Returns what follows
+ * the line, or NULL if it is not like that. */
+#define SAME_CAP (TXC_AUTHOR_MAX + TXC_TEXT_MAX + 40)
+const u8 *tx_cmts_load_same(TxDoc *d, u16 id, u16 parent, u32 time,
+                            const u8 *rest);
 /* The same for a suggestion of this kind; kind 0: the end of its range, of
  * whatever kind. Returns the kind, 0 if there is no such range or it is a
  * second one, or an error. */

@@ -27,6 +27,7 @@ command show.delete "Delete Slide" "Delete the slide with its notes"
 command show.up "Slide Up" "Move the slide before the previous one"
 command show.down "Slide Down" "Move the slide behind the next one"
 command show.layout "Layout..." "Choose how the slide is laid out" arg
+command show.chart "Chart..." "Describe a chart on the slide, or change the one that is there"
 command show.notes "Speaker Notes" "Go to the notes of the slide, or begin some"
 command show.refresh "Refresh Links" "Read the files again that charts of the slides come from"
 command show.setup "Deck Setup..." "Title, theme and style sheet of the deck, and how slides appear"
@@ -99,10 +100,15 @@ string STR_SH_LAST "This is the last slide"
 string STR_SH_END "End of the presentation: Space leaves, Backspace goes back"
 string STR_SH_TOO_LONG "The text is too long for the slide"
 string STR_SH_DELETED "Slide %u is deleted: Undo brings it back"
+string STR_SH_CHART "Chart"
+string STR_SH_CH_NUMBERS "This has to be numbers, with a point for decimals.\nBetween those of a series stands a semicolon; an empty place is a gap."
+string STR_SH_CH_NOTHING "A chart needs numbers: a workbook, or at least Series 1"
+string STR_SH_CH_LONG "This is too long, or not possible"
+string STR_SH_CH_SCALE "The scale has to end above its beginning"
+string STR_SH_CH_BAD "The words of this chart cannot be read, probably because of a quotation mark.\nCorrect them in the outline first."
 string STR_SH_GOTO "Go to Slide"
 string STR_SH_NUMBER "&Number of the slide:"
 string STR_SH_EMPTY "(no title)"
-string STR_SH_ROW "%4u  %s"
 string STR_SH_HEAD "  No  Title"
 string STR_SH_UNTITLED "Slides"
 string STR_SH_CANNOT_EDIT "change the slides"
@@ -118,6 +124,7 @@ string STR_SH_DESCRIBE "Presentation, %lu %s"
 string STR_SH_DESCRIBE_T "Presentation, %lu %s, \"%s\""
 string STR_SH_BAD_RANGE "Pages go from a number to one that is not smaller"
 string STR_SH_NOT_OPEN "open %s"
+string STR_SH_LOST "Printed, but text was left out for lack of room: from slide %u on, %u in all"
 string STR_SH_SHEET "%gus style 1\n@p font=helv size=22 lead=27 after=8\n@slide font=helv-bold size=36 lead=42 after=14 screen=bold,indent=2,prefix=#~\n@slide-title base=slide size=44 lead=52 align=center\n@slide-two base=slide\n@slide-table base=slide\n@slide-chart base=slide\n@slide-quote base=slide\n@slide-code base=slide\n@li base=p size=24 lead=29 left=28 first=-20 marker=bullet screen=indent=4\n@li2 base=li size=20 lead=24 after=5 left=54 first=-18 marker=dash screen=indent=6\n@li3 base=li size=18 lead=22 after=4 left=78 first=-16 screen=indent=8\n@ol base=li left=36 first=-30 marker=number screen=indent=5\n@ol2 base=li2 left=64 first=-26 marker=alpha screen=indent=7\n@ol3 base=li3 left=88 first=-24 marker=number screen=indent=9\n@quote font=helv-italic size=30 lead=38 left=40 right=40 after=14 screen=indent=4\n@code size=16 lead=19\n@th font=helv-bold size=18 lead=23\n@tr font=helv size=18 lead=23\n@caption font=helv size=14 lead=17\n@note font=helv size=12 lead=15 after=6 screen=dim,indent=6,prefix=Note:~\n"
 string STR_SH_SHEET_SERIF "%gus style 1\n@p font=times size=24 lead=28 after=8\n@slide font=times-bold size=38 lead=44 after=14 screen=bold,indent=2,prefix=#~\n@slide-title base=slide size=46 lead=54 align=center\n@slide-two base=slide\n@slide-table base=slide\n@slide-chart base=slide\n@slide-quote base=slide\n@slide-code base=slide\n@li base=p size=26 lead=31 left=28 first=-20 marker=bullet screen=indent=4\n@li2 base=li size=22 lead=26 after=5 left=54 first=-18 marker=dash screen=indent=6\n@li3 base=li size=19 lead=23 after=4 left=78 first=-16 screen=indent=8\n@ol base=li left=36 first=-30 marker=number screen=indent=5\n@ol2 base=li2 left=64 first=-26 marker=alpha screen=indent=7\n@ol3 base=li3 left=88 first=-24 marker=number screen=indent=9\n@quote font=times-italic size=32 lead=40 left=40 right=40 after=14 screen=indent=4\n@code size=16 lead=19\n@th font=times-bold size=19 lead=24\n@tr font=times size=19 lead=24\n@caption font=times size=15 lead=18\n@note font=times size=12 lead=15 after=6 screen=dim,indent=6,prefix=Note:~\n"
 
@@ -131,6 +138,7 @@ string STR_SH_B_PRINT "gus show: --print makes ps, pcl or text, without -o"
 string STR_SH_B_NOFORMAT "gus show: --export FORMAT is missing (try gus show --help)"
 string STR_SH_B_READ "gus show: cannot read %s: %s"
 string STR_SH_B_WRITE "gus show: cannot write %s: %s"
+string STR_SH_B_LOST "gus show: warning: text left out for lack of room: from slide %u on, %u in all"
 
 # ---- menus ----
 menu MENU_SHOW
@@ -205,6 +213,7 @@ menu MENU_SHOW
     item "&New" show.new
     item "&Layout..." show.layout
     item "&Speaker Notes" show.notes
+    item "&Chart..." show.chart
     item "D&uplicate" show.duplicate
     item "Move &Up" show.up
     item "Move &Down" show.down
@@ -246,6 +255,53 @@ dialog DLG_SH_LAYOUT "Layout" 34 13
   list   ID_SH_LAYOUTS  2  1 28 7
   button IDOK           4  9 10 "OK" default
   button IDCANCEL      18  9 10 "Cancel"
+end
+
+dialog DLG_SH_CHART "Chart" 68 21
+  radio  ID_SH_CH_BAR      2  1 10 "&Bars"
+  radio  ID_SH_CH_LINE    14  1 10 "&Lines"
+  radio  ID_SH_CH_SCATTER 26  1 12 "&Scatter"
+  radio  ID_SH_CH_PIE     40  1 10 "&Pie"
+  label  -                 2  3 12 "&Workbook:"
+  edit   ID_SH_CH_FILE    15  3 49 max=199
+  label  -                 2  4 12 "S&heet:"
+  edit   ID_SH_CH_SHEET   15  4 18 max=199
+  label  -                35  4  9 "&Cells:"
+  edit   ID_SH_CH_RANGE   45  4 19 max=199
+  text   -                15  5 49 1 "Or numbers written here, with ; between them:"
+  label  -                 2  6 12 "Cate&gories:"
+  edit   ID_SH_CH_LABELS  15  6 49 max=199
+  label  -                 2  7 12 "&Names:"
+  edit   ID_SH_CH_NAMES   15  7 49 max=199
+  label  -                 2  8 12 "Series &1:"
+  edit   ID_SH_CH_V1      15  8 18 max=199
+  label  -                 2  9 12 "Series &2:"
+  edit   ID_SH_CH_V2      15  9 18 max=199
+  label  -                 2 10 12 "Series &3:"
+  edit   ID_SH_CH_V3      15 10 18 max=199
+  label  -                35  8  9 "Series &4:"
+  edit   ID_SH_CH_V4      45  8 19 max=199
+  label  -                35  9  9 "Series &5:"
+  edit   ID_SH_CH_V5      45  9 19 max=199
+  label  -                35 10  9 "Series &6:"
+  edit   ID_SH_CH_V6      45 10 19 max=199
+  label  -                 2 11 12 "&X (scatter):"
+  edit   ID_SH_CH_X       15 11 18 max=199
+  label  -                 2 13 12 "&Title:"
+  edit   ID_SH_CH_TITLE   15 13 49 max=199
+  label  -                 2 14 12 "T&itle of x:"
+  edit   ID_SH_CH_XTITLE  15 14 18 max=199
+  label  -                35 14  9 "&and y:"
+  edit   ID_SH_CH_YTITLE  45 14 19 max=199
+  label  -                 2 15 12 "Scale f&rom:"
+  edit   ID_SH_CH_MIN     15 15 10 max=199
+  label  -                27 15  4 "t&o:"
+  edit   ID_SH_CH_MAX     32 15 10 max=199
+  label  -                44 15  5 "b&y:"
+  edit   ID_SH_CH_STEP    50 15 14 max=199
+  check  ID_SH_CH_LEGEND  15 16 30 "L&egend"
+  button IDOK             21 18 10 "OK" default
+  button IDCANCEL         36 18 10 "Cancel"
 end
 
 dialog DLG_SH_SETUP "Deck Setup" 62 14

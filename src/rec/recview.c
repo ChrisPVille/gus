@@ -18,9 +18,10 @@
  * take the place of all words after those of the first field.
  *
  * A filter that looks for a text does not go from record to record. It looks
- * through the chunks, where the lines of the file follow each other, and marks
- * the records that have the text somewhere (Sift). Then only those are tested,
- * if there is more to test, in the order of the rows.
+ * through the chunks and then through the pieces of the file, where the lines
+ * follow each other, and marks the records that have the text somewhere
+ * (Sift). If there is more to test, that is done while the piece is there. So a
+ * piece is read once, whatever the order of the rows.
  *
  * The order a view had before another one is kept in a view without a window,
  * up to date like the others: going back to it takes no sort. The order of the
@@ -39,7 +40,10 @@
 #define KEYS 4U                 /* made at once, */
 #define NEAR 3                  /* columns up to this one are found at once: a
                                  * text in one is looked for in the order of
-                                 * the rows, the first of which come soon */
+                                 * the rows, the first of which come soon, if
+                                 * that is the order of the file, too */
+#define EARLY 24U               /* else so many rows are looked at like that:
+                                 * a screen of them */
 #define KEYBITS 256U            /* looked at, */
 #define LOOK 8U                 /* tested by a filter, */
 #define SCAN 8U                 /* found in the file */
@@ -85,11 +89,16 @@ typedef struct Sift {
     u8 on;
     u8 test;                    /* the test whose text it is */
     u8 exact;                   /* that is all there is to test */
+    u8 over;                    /* all was looked through */
+    u8 early;                   /* rows to look at before it begins */
     u8 keys;                    /* bits are of tests of keys, not of a text */
-    MemH h;                     /* the chunk being looked through, 0: all */
-    u16 at;                     /* were */
-    RecNo no;                   /* its next record: those before it are
-                                 * known */
+    MemH seen;                  /* a text: like bits, for the records that
+                                 * were looked at */
+    MemH h;                     /* the chunk being looked through, 0: all
+                                 * were */
+    u16 piece, at;              /* then the place in the text of the file, */
+    u16 place;                  /* and that of the next record */
+    RecNo no;                   /* keys: records before this one are known */
 } Sift;
 
 struct RecView {
@@ -143,7 +152,16 @@ static int list_room(List *l, u16 n)
 /* Frees what can be made again, when there is no memory. */
 static int give_up(RecSet *s)
 {
-    return rec_views_trim(s) || rec_keys_trim(s);
+    return rec_blocks_trim() || rec_views_trim(s) || rec_keys_trim(s);
+}
+
+#define CHANGE_ROOM 16000U      /* a draft, its operation, how to undo it */
+
+void rec_make_room(const RecSet *s)
+{
+    while (mem_avail() < CHANGE_ROOM && (rec_ix_trim(s->self) ||
+                                         give_up(s->self)))
+        ;
 }
 
 /* list_room() for a list that somebody waits for. */
@@ -578,6 +596,7 @@ static void push_parts(Job *j, const Range *r)
 #define U_TEST 14               /* testing one, and for 8 bytes of it 1 */
 #define U_KEYROW 6              /* a row by its key, eighths */
 #define U_KEYS 100              /* making some keys */
+#define U_PIECE 300U            /* reading a piece of the file again */
 #define U_STEP 100              /* enough for a step */
 
 /* Does some work. Returns how much, 0 at the end. */
@@ -628,9 +647,16 @@ static REC_APART u16 job_step(const RecSet *s, Job *j)
 
 /* ================= reports, filter ================= */
 
+static int quiet;
+
+void rec_views_quiet(int on)
+{
+    quiet = on;
+}
+
 static void tell(RecView *v, int what, u16 row)
 {
-    if (v->fn != NULL)
+    if (v->fn != NULL && !quiet)
         v->fn(v->ctx, v, what, row);
 }
 
@@ -647,45 +673,102 @@ static int passes(const RecView *v, RecNo no)
 #define SIFT 1024U              /* bytes looked through in a step */
 #define WORTH 200U              /* rows for which it pays */
 
+/* From the start: nothing was looked at. */
+static void sift_restart(RecView *v)
+{
+    Sift *f = &v->sift;
+
+    memset(mem_lock(f->bits), 0, f->size);
+    mem_unlock(f->bits);
+    if (f->seen != 0) {
+        memset(mem_lock(f->seen), 0, f->size);
+        mem_unlock(f->seen);
+    }
+    f->h = v->set->chunk;
+    f->piece = 1;
+    f->at = f->place = 0;
+    f->no = 0;
+    f->over = 0;
+}
+
+/* Blocks for the marks. */
+static int sift_room(Sift *f, u16 size)
+{
+    if (f->size < size) {
+        mem_free(f->bits);
+        mem_free(f->seen);
+        f->seen = 0;
+        f->size = (u16)(size + 8);
+        f->bits = mem_alloc(f->size);
+    }
+    if (f->bits != 0 && !f->keys && f->seen == 0)
+        f->seen = mem_alloc(f->size);
+    if (f->keys) {
+        mem_free(f->seen);
+        f->seen = 0;
+    }
+    if (f->bits != 0 && (f->keys || f->seen != 0))
+        return 1;
+    mem_free(f->bits);
+    f->bits = 0;
+    f->size = 0;
+    return 0;
+}
+
+/* Whether the rows are in another order than the records in the file, where
+ * their text is: going from row to row reads a piece for nearly each. */
+static int scattered(const RecView *v)
+{
+    const RecText *t = &v->set->text[v->set->cur];
+
+    return !t->held && t->n > rec_blocks_max && !rec_same_sort(&v->sort,
+                                                               &v->set->sort);
+}
+
 /* Begins to look for the records with a text, if the filter has one. */
 static void sift_begin(RecView *v)
 {
     Sift *f = &v->sift;
-    const RecSet *s = v->set;
-    const u16 size = (u16)(s->top / 8 + 1);
+    RecSet *s = v->set;
+    const int far_off = scattered(v);
+    const u16 left = (u16)(v->end - v->at);
     int i;
 
     f->on = 0;
     f->keys = (u8)(v->keyed == 2);
     for (i = 0; i < v->filter.n && !f->keys; i++)
         if (v->filter.test[i].op == REC_HAS && v->needle[i].n > 0 &&
-            v->filter.test[i].field > NEAR)
+            (far_off || v->filter.test[i].field > NEAR))
             break;
     if (!v->busy || (i == v->filter.n && !f->keys) || s->scan != NULL ||
-        (u16)(v->end - v->at) < WORTH ||
-        (u16)(v->end - v->at) < s->count / 2)
+        left < WORTH || (left < s->count / 2 &&
+                         (f->keys || !far_off ||
+                          left / 3 < s->text[s->cur].n)))
         return;
-    if (f->size < size) {
-        mem_free(f->bits);
-        f->size = (u16)(size + 8);
-        f->bits = mem_alloc(f->size);
-    }
-    if (f->bits == 0) {
-        f->size = 0;
+    /* It has to know in which text a record is. */
+    if (!f->keys && s->switching)
+        rec_text_settle(s);
+    if ((!f->keys && !s->mapped) || !sift_room(f, (u16)(s->top / 8 + 1)))
         return;
-    }
-    memset(mem_lock(f->bits), 0, f->size);
-    mem_unlock(f->bits);
+    sift_restart(v);
     f->test = (u8)i;
     f->exact = (u8)(f->keys || (v->filter.n == 1 &&
                                 v->filter.test[i].field == REC_ANY));
-    f->h = s->chunk;
-    f->at = 0;
-    f->no = 0;
+    f->early = (u8)(!f->keys && far_off ? EARLY : 0);
     f->on = 1;
 }
 
+void rec_views_moved(RecSet *s)
+{
+    RecView *v;
+
+    for (v = s->views; v != NULL; v = v->next)
+        if (v->busy && v->sift.on && !v->sift.keys)
+            sift_restart(v);
+}
+
 #define MARK(bits, no) ((bits)[(no) >> 3] |= (u8)(1U << ((no) & 7)))
+#define MARKED(bits, no) ((bits)[(no) >> 3] >> ((no) & 7) & 1)
 
 /* The text of a needle in a record; NULL if it is not there. */
 static const u8 *text_in(const u8 *p, const u8 *end, const RecNeedle *k)
@@ -700,107 +783,171 @@ static const u8 *text_in(const u8 *p, const u8 *end, const RecNeedle *k)
     return NULL;
 }
 
-/* Changed records are not in the order of their numbers, and few. */
-static void mark_written(const RecChunk *c, const RecNeedle *k, u8 *bits)
+/* Looks through a chunk of changed records. */
+static void sift_chunk(Sift *f, const RecNeedle *k)
 {
-    const u8 *p = (const u8 *)c + c->first, *end = (const u8 *)c + c->used;
+    const MemH h = f->h;
+    const RecChunk *c = (const RecChunk *)mem_lock(h);
+    const u8 *p = (const u8 *)(c + 1), *end = (const u8 *)c + c->used;
+    u8 *bits = (u8 *)mem_lock(f->bits), *seen = (u8 *)mem_lock(f->seen);
     u16 no, n;
 
     while (p < end) {
         no = ((const u16 *)(const void *)p)[0];
         n = ((const u16 *)(const void *)p)[1];
-        if (no != REC_NONE &&
-            text_in(p + REC_HEAD, p + REC_HEAD + n, k) != NULL)
-            MARK(bits, no);
+        if (no != REC_NONE) {
+            MARK(seen, no);
+            if (text_in(p + REC_HEAD, p + REC_HEAD + n, k) != NULL)
+                MARK(bits, no);
+        }
         p += (REC_HEAD + n + 2) & ~1U;
     }
+    f->h = c->next;
+    mem_unlock(f->seen);
+    mem_unlock(f->bits);
+    mem_unlock(h);
 }
 
-/* The record of a chunk whose line ends after `at`, from number no on; hi if
- * there is none. *t is its slot. */
-static REC_APART RecNo line_at(const RecSet *s, MemH h, RecNo no, RecNo hi,
-                               u16 at, RecSlot *t)
+/* The record in a place of the file. */
+static RecNo in_place(const RecSet *s, u16 i)
 {
-    const RecSlot *p;
-    MemH page;
-    u16 n;
+    RecNo no = i;
 
-    while (no < hi) {
-        page = s->page[no >> REC_PAGE_BITS];
-        p = (const RecSlot *)mem_lock(page) + (no & (REC_PAGE - 1));
-        n = (u16)GUS_MIN(REC_PAGE - (no & (REC_PAGE - 1)), (u16)(hi - no));
-        for (; n > 0; n--, no++, p++)
-            if (p->h == h && p->id != 0 && (u16)(p->off + p->len) > at)
-                break;
-        if (n > 0)
-            *t = *p;
-        mem_unlock(page);
-        if (n > 0)
-            break;
+    if (s->map != 0) {
+        no = ((const u16 *)mem_lock(s->map))[i];
+        mem_unlock(s->map);
     }
     return no;
 }
 
-/* Looks through the next piece of a chunk. Returns how much work it was. */
+/* The first record of the piece, from f->place on, that is still there and ends
+ * after f->at. Those before it are done with. Returns its number, and its slot
+ * in *t; REC_NONE: there is none. */
+static REC_APART RecNo line_at(const RecSet *s, Sift *f, u16 end, u8 *seen,
+                               RecSlot *t)
+{
+    const u16 flags = (u16)(REC_FILED | (s->cur ? REC_SECOND : 0));
+    RecNo no;
+
+    for (; f->place < end; f->place++) {
+        no = in_place(s, f->place);
+        if (no >= s->top)
+            continue;
+        rec_slot(s, no, t);
+        if (t->id == 0 || t->h != f->piece ||
+            (t->len & (REC_FILED | REC_SECOND)) != flags)
+            continue;
+        if ((u16)(t->off + REC_LEN(t)) > f->at)
+            return no;
+        MARK(seen, no);
+    }
+    return REC_NONE;
+}
+
+#define PLACES 24               /* with the text, looked at in a step */
+
+/* Looks on in a piece of the file. Returns how many places had the text, and
+ * the records that have it in found[], *n of them. */
+static REC_APART u16 sift_piece(const RecSet *s, Sift *f, const RecNeedle *k,
+                                const u8 *base, RecNo *found, u16 *n)
+{
+    const RecPiece *c = &s->text[s->cur].piece[f->piece];
+    const u16 last = (u16)(c->lo + c->n);
+    const u16 stop = (u16)((u16)(c->len - f->at) > SIFT ? f->at + SIFT
+                                                        : c->len);
+    u8 *seen = (u8 *)mem_lock(f->seen);
+    const u8 *q, *end;
+    u16 looked = 0, tail;
+    RecNo no;
+    RecSlot t;
+
+    *n = 0;
+    while (f->at < stop && looked < PLACES) {
+        end = base + GUS_MIN(c->len, (u16)(stop + k->n - 1));
+        q = rec_find_text(base + f->at, end, k);
+        if (q == end) {
+            f->at = stop;
+            break;
+        }
+        f->at = (u16)(q - base);
+        looked++;
+        no = line_at(s, f, last, seen, &t);
+        if (no == REC_NONE) {
+            f->at = c->len;
+            break;
+        }
+        tail = (u16)(t.off + REC_LEN(&t));
+        if (t.off > f->at) {
+            f->at = t.off;              /* it was in "@id" */
+        } else {
+            if ((q[-1] != '\\' && f->at + k->n <= tail) ||
+                text_in(base + t.off, base + tail, k) != NULL)
+                found[(*n)++] = no;
+            MARK(seen, no);
+            f->at = tail;
+            f->place++;
+        }
+    }
+    (void)line_at(s, f, last, seen, &t);
+    mem_unlock(f->seen);
+    return looked;
+}
+
+/* Marks those of n records that pass. Returns how much work it was. */
+static REC_APART u16 sift_mark(RecView *v, const RecNo *no, u16 n)
+{
+    u16 i, work = 0;
+
+    for (i = 0; i < n; i++) {
+        rec_looked = 0;
+        if (!v->sift.exact) {
+            if (!passes(v, no[i]))
+                continue;
+            work = (u16)(work + rec_looked / 8 + U_TEST);
+        }
+        MARK((u8 *)mem_lock(v->sift.bits), no[i]);
+        mem_unlock(v->sift.bits);
+    }
+    return work;
+}
+
+/* Looks through the next chunk or part of a piece. Returns how much work it
+ * was. */
 static REC_APART u16 sift_step(RecView *v)
 {
     Sift *f = &v->sift;
-    const RecNeedle *k = &v->needle[f->test];
-    const MemH h = f->h;
-    const RecChunk *c = (const RecChunk *)mem_lock(h);
-    const u8 *const base = (const u8 *)c, *p, *q, *end;
-    u8 *bits = (u8 *)mem_lock(f->bits);
-    u16 stop, looked = 0;
-    RecSlot t;
+    const RecSet *s = v->set;
+    const RecText *t = &s->text[s->cur];
+    const u8 *base;
+    RecNo found[PLACES];
+    u16 looked, n;
+    MemH h;
 
-    if (!REC_IS_READ(c)) {
-        mark_written(c, k, bits);
-        f->at = c->used;
-    } else {
-        if (f->at == 0) {
-            f->at = c->first;
-            f->no = c->lo;
-        }
-        stop = (u16)((u16)(c->used - f->at) > SIFT ? f->at + SIFT : c->used);
-        while (f->at < stop && looked < 24) {
-            p = base + f->at;
-            end = base + GUS_MIN(c->used, (u16)(stop + k->n - 1));
-            q = rec_find_text(p, end, k);
-            if (q == end) {
-                f->at = stop;
-                break;
-            }
-            f->at = (u16)(q - base);
-            f->no = line_at(v->set, h, f->no, c->hi, f->at, &t);
-            if (f->no == c->hi) {
-                f->at = c->used;
-            } else if (t.off > f->at) {
-                f->at = t.off;          /* it was in "@id" */
-            } else if ((q[-1] == '\\' || f->at + k->n > t.off + t.len) &&
-                       text_in(base + t.off, base + t.off + t.len, k) ==
-                           NULL) {
-                f->at = (u16)(t.off + t.len);
-                f->no++;
-            } else {
-                MARK(bits, f->no);
-                f->at = (u16)(t.off + t.len);
-                f->no++;
-            }
-            looked++;
-        }
-        f->no = line_at(v->set, h, f->no, c->hi, f->at, &t);
+    if (f->h != 0 && !f->exact)
+        f->h = 0;                       /* these are tested one by one */
+    if (f->h != 0) {
+        sift_chunk(f, &v->needle[f->test]);
+        return 300;
     }
-    if (f->at >= c->used) {
-        if (REC_IS_READ(c))
-            f->no = c->hi;
-        f->h = c->next;
-        f->at = 0;
-        if (f->h == 0)
-            f->no = REC_NONE;
+    if (f->piece >= t->n) {
+        f->over = 1;                    /* the rest one by one, if any */
+        return 1;
     }
-    mem_unlock(f->bits);
+    base = rec_piece_lock(s, s->cur, f->piece, &h);
+    if (base == NULL) {
+        f->over = s->strange;
+        return 1;
+    }
+    if (f->at == 0)
+        f->place = t->piece[f->piece].lo;
+    looked = sift_piece(s, f, &v->needle[f->test], base, found, &n);
     mem_unlock(h);
-    return (u16)(180 + 6 * looked);
+    n = sift_mark(v, found, n);
+    if (f->at >= t->piece[f->piece].len) {
+        f->piece++;
+        f->at = 0;
+    }
+    return (u16)(180 + n + 9 * looked);
 }
 
 /* Begins the filter anew. There is room in hits. */
@@ -816,31 +963,13 @@ static void filter_begin(RecView *v)
 
 #define SKIP 48U                /* rows passed over at once */
 
-/* Goes on to the next row that may pass, over at most SKIP others. Returns
- * how much work it was; 0: it is there already. */
-static REC_APART u16 skip_rows(RecView *v, const List *from)
-{
-    const u8 *bits = (const u8 *)mem_lock(v->sift.bits);
-    const u16 *p = (const u16 *)mem_lock(from->h) + v->at;
-    const u16 left = (u16)GUS_MIN(SKIP, (u16)(v->end - v->at));
-    const RecNo known = v->sift.no;
-    u16 n;
-
-    for (n = left; n > 0; n--, p++)
-        if (*p >= known || (bits[*p >> 3] >> (*p & 7) & 1))
-            break;
-    mem_unlock(from->h);
-    mem_unlock(v->sift.bits);
-    n = (u16)(left - n);
-    v->at = (u16)(v->at + n);
-    return n > 0 ? (u16)(n / 3 + 4) : 0;
-}
-
-/* The same if a record that has the text passes: takes those among the next
- * rows over. Returns how many rows it looked at. */
+/* Takes the records that were found to pass over, among the next SKIP rows; it
+ * ends at one that was not looked at. Returns how many rows it looked at. */
 static REC_APART u16 take_rows(RecView *v, const List *from)
 {
     const u8 *bits = (const u8 *)mem_lock(v->sift.bits);
+    const u8 *seen = v->sift.seen != 0 ? (const u8 *)mem_lock(v->sift.seen)
+        : NULL;
     const u16 *p = (const u16 *)mem_lock(from->h) + v->at;
     const u16 left = (u16)GUS_MIN(SKIP, (u16)(v->end - v->at)),
         was = v->hits.n;
@@ -850,12 +979,14 @@ static REC_APART u16 take_rows(RecView *v, const List *from)
 
     for (n = left; n > 0; n--) {
         no = *p++;
-        if (no >= known)
+        if (seen != NULL ? !MARKED(seen, no) : no >= known)
             break;
-        if (bits[no >> 3] >> (no & 7) & 1)
+        if (MARKED(bits, no))
             found[k++] = no;
     }
     mem_unlock(from->h);
+    if (seen != NULL)
+        mem_unlock(v->sift.seen);
     mem_unlock(v->sift.bits);
     n = (u16)(left - n);
     v->at = (u16)(v->at + n);
@@ -1013,6 +1144,18 @@ static REC_APART u16 key_step(RecView *v, const List *from)
     return (u16)(U_KEYROW * n / 8 + 10);
 }
 
+/* Whether to test this row by itself, and not to look through the file until
+ * it is known. */
+static int by_itself(const RecView *v, RecNo no)
+{
+    RecSlot t;
+
+    if (!v->sift.on || v->sift.over || v->at < v->sift.early)
+        return 1;
+    rec_slot(v->set, no, &t);
+    return !v->sift.exact && !REC_IN_FILE(&t);
+}
+
 /* Looks at the next records. Returns how much work it was. */
 static REC_APART u16 filter_step(RecView *v)
 {
@@ -1033,24 +1176,14 @@ static REC_APART u16 filter_step(RecView *v)
         if (v->keyed == 2)
             return key_step(v, from);
     }
-    if (v->sift.on && v->sift.exact && take_rows(v, from) > 0)
+    if (v->sift.on && v->at >= v->sift.early && take_rows(v, from) > 0)
         return SKIP;
-    if (v->sift.on) {
-        work = v->sift.exact ? 0 : skip_rows(v, from);
-        if (v->at == v->end) {
-            v->busy = 0;
-            tell(v, REC_CH_FROM, was);
-            return work;
-        }
-        if (work > 0)
-            return work;
-        if (list_at(from, v->at) >= v->sift.no)
-            return sift_step(v);
-    }
+    if (!by_itself(v, list_at(from, v->at)))
+        return sift_step(v);
     k = (u16)GUS_MIN(v->sift.on ? 1U : LOOK, (u16)(v->end - v->at));
     memcpy(no, (const u16 *)mem_lock(from->h) + v->at, 2 * k);
     mem_unlock(from->h);
-    while (n < k && work < U_STEP) {
+    while (n < k && work < U_STEP && rec_pieces_read < 1) {
         rec_looked = 0;
         if (passes(v, no[n]))
             no[found++] = no[n];
@@ -1324,6 +1457,14 @@ void rec_views_reset(RecSet *s)
     }
 }
 
+void rec_views_tell(RecSet *s)
+{
+    RecView *v;
+
+    for (v = s->views; v != NULL; v = v->next)
+        tell(v, REC_CH_ALL, 0);
+}
+
 /* ================= views ================= */
 
 const RecView *rec_view_filed(const RecSet *s)
@@ -1374,6 +1515,7 @@ void rec_view_free(RecView *v)
     mem_free(v->all.h);
     mem_free(v->hits.h);
     mem_free(v->sift.bits);
+    mem_free(v->sift.seen);
     mem_pfree(v);
 }
 
@@ -1788,19 +1930,37 @@ int rec_view_slice(RecView *v, u16 ms)
         return 0;
     if (timed)
         t0 = os_ticks();
+    rec_text_hold(1);
+    rec_pieces_read = 0;
     do {
         n = step(v);
-        done += n;
+        done += n + rec_pieces_read * U_PIECE;
+        rec_pieces_read = 0;
     } while (done + n / 2 < most && rec_view_busy(v));
+    rec_text_hold(-1);
     if (timed)
         learn(done, os_ticks() - t0);
     return rec_view_busy(v);
+}
+
+int rec_view_again(const RecView *v)
+{
+    return v->job != NULL && v->job->again;
 }
 
 void rec_view_finish(RecView *v)
 {
     while (rec_view_slice(v, 1000))
         ;
+}
+
+#define WAIT_MS 20
+
+int rec_view_wait(RecView *v, u16 row)
+{
+    while (rec_view_count(v) <= row && rec_view_slice(v, WAIT_MS))
+        ;
+    return rec_view_count(v) > row;
 }
 
 /* ================= rows ================= */

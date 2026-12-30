@@ -18,7 +18,7 @@ CD-2	status=implemented, untested	note=an address book is a file, any number can
 CD-3	status=built	test=t_cards
 CD-4	status=built	test=t_cards_io
 CD-7	status=partly built	test=t_cards_io	note=labels and lists; no envelopes
-CD-9	status=partly built	test=t_links	note=birthdays; the contact form has no anniversary
+CD-9	status=built	test=t_links, t_cards_io
 CL-1	status=built	test=t_cal, t_cal_tty
 CL-2	status=built	test=t_cal, t_cal_io
 CL-3	status=built	test=t_cal, t_cal_dates, t_cal_io
@@ -48,8 +48,8 @@ LT-3	status=implemented, untested	note=the screen goes to video memory; CGA, mou
 LT-6	status=partly built	test=t_form, t_formnum	note=calculates without a coprocessor; no driver for an 8087
 LT-8	status=built	test=t_print
 LT-15	status=built	test=t_print
-NT-1	status=built	test=t_notes, t_notes_index
-NT-2	status=built	test=t_notes
+NT-1	status=built	test=t_notes, t_notes_index, t_notes_save
+NT-2	status=built	test=t_notes, t_notes_save
 NT-3	status=built	test=t_notes
 NT-4	status=built	test=t_notes_index, t_notes
 NT-5	status=built	test=t_notes, t_notes_batch
@@ -87,7 +87,7 @@ SH-5	status=built	test=t_show, t_show_print
 SH-6	status=built	test=t_show_tty
 SH-7	status=built	test=t_show, t_show_tty
 SH-8	status=built	test=t_show, t_show_print
-SH-9	status=partly built	test=t_show_chart	note=charts; no linked tables
+SH-9	status=partly built	test=t_show_chart	note=charts, with a dialog; no linked tables
 SH-13	status=built	test=t_show_print
 SY-1	status=built	test=t_txop, t_txstore
 SY-2	status=built	test=t_doc, t_docrec
@@ -125,4 +125,9 @@ WR-11	status=built	test=t_docrec, t_wr
 WR-12	status=built	test=t_hist, t_wr_note
 WR-13	status=built	test=t_wr_note
 WR-14	status=built	test=t_ed_sug, t_wr_sug
+WR-16	status=partly built	test=t_wr_find, tests/print	note=footnotes side by side merge
+WR-18	status=partly built	test=t_wr_find, t_wr_page	note=no author, cross-reference, table of contents
+WR-19	status=partly built	test=t_wr_find	note=any document as a template; none are supplied
+WR-20	status=built	test=t_wr_find, t_wr_sug
+WR-21	status=built	test=t_wr_find
 WR-22	status=built	test=t_print, tests/print

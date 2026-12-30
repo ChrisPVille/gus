@@ -185,6 +185,10 @@ int rec_type_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
         if (no == REC_NONE)
             return GE_NOTFOUND;
         p = rec_lock(s, no, &len, &h);
+        if (s->err != GE_OK) {
+            mem_unlock(h);              /* it could not be read */
+            return s->err;
+        }
         o.old.p = p;
         o.old.n = len;
         if (o.kind != 'D')
@@ -456,9 +460,11 @@ int rec_type_apply(void *model, const u8 *op, u16 n)
 static int apply_op(Doc *d, const Op *o, int flags)
 {
     u16 cap = (u16)(REC_OP_HEAD + 2 * REC_NAME_MAX + o->new_.n), n;
-    u8 *op = (u8 *)mem_palloc(cap);
+    u8 *op;
     int rc;
 
+    rec_make_room(rec_of(d));
+    op = (u8 *)mem_palloc(cap);
     if (op == NULL)
         return GE_NOMEM;
     rc = put_op(o, op, cap, &n);
@@ -594,11 +600,12 @@ static void count_tabs(RecDraft *r)
 
 int rec_draft_new(RecDraft **out, const RecSet *s, RecNo no)
 {
-    RecDraft *r = (RecDraft *)mem_palloc(sizeof *r);
+    RecDraft *r;
     const u8 *p;
     MemH h;
 
-    *out = r;
+    rec_make_room(s);
+    *out = r = (RecDraft *)mem_palloc(sizeof *r);
     if (r == NULL)
         return GE_NOMEM;
     r->set = s;

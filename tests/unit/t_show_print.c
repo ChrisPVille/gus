@@ -155,6 +155,46 @@ static void test_fit(void)
     CHECK_EQ(mem_used(), 0);
 }
 
+/* What finds no room even in the smallest size is left out, and counted:
+ * slides 2 and 3 of these. */
+static void test_lost(void)
+{
+    static char text[4000];
+    static const char *const out[] = { "x.ps", "x.prn" };
+    u16 first, i;
+
+    gus_strlcpy(text, "%gus show 1\n@slide A\n@li fits\n@slide B\n",
+                sizeof text);
+    add(text, sizeof text, "@li an item\n", 150);
+    gus_strlcat(text, "@slide C\n", sizeof text);
+    add(text, sizeof text, "@li an item\n", 150);
+    gus_strlcat(text, "@slide D\n@li fits\n", sizeof text);
+    wt_write("x.gs", text);
+    /* that is no failure */
+    CHECK_EQ(batch("--export ps -o x.ps x.gs"), 0);
+    CHECK_EQ(count("x.ps", "%%Page: "), 4);
+    CHECK(count("x.ps", "(an item)") < 300);
+    CHECK_EQ(count("x.ps", "(fits)"), 2);
+    CHECK_EQ(sh_print_lost(&first), 0);         /* it has been told */
+    st_open_mem();
+    st_open("x.gs", NULL);
+    for (i = 0; i < 2; i++) {
+        CHECK_EQ(sh_export(st_win(), out[i]), GE_OK);
+        while (wr_printing())
+            (void)wr_print_slice();
+        first = 0;
+        CHECK_EQ(sh_print_lost(&first), 2);
+        CHECK_EQ(first, 2);
+    }
+    /* The window says it. */
+    CHECK_EQ(sh_export(st_win(), "x.ps"), GE_OK);
+    wt_drain();
+    CHECK_EQ(sh_print_lost(&first), 0);
+    CHECK(tk_shows(24, "text was left out"));
+    CHECK_EQ(wt_cmd(CMD_WINDOW_CLOSE, NULL), GE_OK);
+    wt_close();
+}
+
 /* ---- jobs of a window ---- */
 
 static void test_job(void)
@@ -242,6 +282,7 @@ int main(int argc, char **argv)
     GT_RUN(test_convert);
     GT_RUN(test_refused);
     GT_RUN(test_fit);
+    GT_RUN(test_lost);
     GT_RUN(test_job);
     GT_RUN(test_object);
     tk_end();

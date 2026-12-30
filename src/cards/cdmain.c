@@ -129,14 +129,16 @@ static void show_details(CdWin *w)
     if (right)
         tui_win_invalidate(w->win, right, HEAD, tui_win_width(w->win) - right,
                            tui_win_height(w->win) - HEAD);
+    w->sign = (char)rec_book_sign(w->book);
     if (tui_win_active() != w->win)
         return;
     gus_fmt(buf, sizeof buf, tui_str(STR_CD_COUNT),
             (unsigned)rec_view_count(w->view),
             (unsigned)rec_count(w->book->set),
             tui_str(doc_read_only(w->book->doc) ? STR_CD_RO :
-                    doc_modified(w->book->doc) ? STR_CD_CHANGED
-                    : STR_CD_SAVED));
+                    w->sign == '*' ? STR_CD_CHANGED :
+                    w->sign == '+' ? STR_REC_WRITING :
+                    w->sign == '~' ? STR_REC_INDEXING : STR_CD_SAVED));
     tui_status_info(buf);
 }
 
@@ -458,7 +460,7 @@ static void new_window(RecBook *b);
 /* Commands on the highlighted contact. */
 static int on_card(CdWin *w, u16 cmd)
 {
-    RecNo no = rec_list_at(&w->list);
+    RecNo no;
 
     switch (cmd) {
     case CMD_CARDS_EDIT:
@@ -470,6 +472,7 @@ static int on_card(CdWin *w, u16 cmd)
     default:
         return GE_UNSUPPORTED;
     }
+    no = rec_list_wait(&w->list);
     if (no == REC_NONE)
         scr_bell();
     else if (cmd == CMD_CARDS_EDIT)
@@ -671,6 +674,8 @@ static int idle(TuiWin *win)
         put_cursor(w);
         return 1;
     }
+    if (!w->due && w->sign != rec_book_sign(w->book))
+        w->due = PAUSE;                 /* the file is written */
     if (!w->due)
         return 0;
     put_cursor(w);
@@ -800,12 +805,48 @@ int cd_open(const char *path)
     return rc;
 }
 
+int cards_show(u32 id)
+{
+    CdWin *w;
+    int rc = app_module_use(&cards_module);
+
+    if (rc == GE_OK)
+        rc = cd_open(NULL);
+    w = tui_win_active() != NULL &&
+        tui_win_class(tui_win_active()) == &cards_class
+        ? (CdWin *)tui_win_data(tui_win_active()) : NULL;
+    if (rc != GE_OK || w == NULL || id == 0)
+        return rc;
+    /* What hides it goes. */
+    if (w->find[0] || w->tag[0] || w->finding)
+        show_all(w);
+    return rec_list_show(&w->list, id) ? GE_OK : GE_NOTFOUND;
+}
+
 /* ================= the module ================= */
+
+static int global(void *ctx, u16 cmd, const TuiArg *arg)
+{
+    (void)ctx;
+    if (cmd != CMD_CARDS_OPEN)
+        return GE_UNSUPPORTED;
+    return arg != NULL && arg->num > 0 ? cards_show((u32)arg->num)
+        : app_new("cards");
+}
+
+static u8 global_state(void *ctx, u16 cmd)
+{
+    (void)ctx;
+    return cmd == CMD_CARDS_OPEN ? TUI_CS_ENABLED : TUI_CS_UNKNOWN;
+}
 
 static int init(void)
 {
+    int rc;
+
     cd_wins = NULL;
-    return rec_books_init();
+    rc = rec_books_init();
+    return rc == GE_OK ? tui_cmd_handler(global, global_state, NULL) : rc;
 }
 
 static int describe(const char *path, char *buf, u16 size)

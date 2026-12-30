@@ -2,17 +2,17 @@
 
 Tracked here until they are fixed or become a risk-register entry.
 
-- gusdoc: Calc, the record store and Show still save, and write their recovery
-  snapshots, in one go: their DocTypes need `steps` (gusdoc.h says how), and
-  the modules have to call doc_save_begin and doc_idle. Notes has the steps
-  and lacks the calls.
+- gusdoc: Show still saves, and writes its recovery
+  snapshots, in one go: its DocType needs `steps` (gusdoc.h says how), and
+  the modules have to call doc_save_begin and doc_idle.
 - gusdoc (Unix): the rename that ends a save takes 2.5 M cycles in one slice
   for 100 KB, because the system frees the old file's blocks in it. Emptying the old
   file in parts is no way out: another name (a hard link) or a program that
   is reading it would lose the contents. Work for the port.
-- Write, 100 KB: a key typed while the file of a save is written waits 0.23 M
+- Write, 100 KB: a key typed while the file of a save is written waits 0.25 M
   cycles on average and 1.1 M at most (behind 8 KB going to the disk; budget
-  0.2 M). Comparing a version takes 41 M, restoring one 51 M, with progress:
+  0.2 M). 0.22 M of the average is the key's own work: one key in five wraps
+  and paints the rows below it again (0.4 M), the others take 0.15 M. Comparing a version takes 41 M, restoring one 51 M, with progress:
   a fifth is hashing the paragraphs, a quarter the search. A text with many
   typed-in changes could be compared from the journal instead.
 - gusdoc (DOS): the emulator the tests run in keeps written bytes to itself
@@ -86,8 +86,23 @@ Tracked here until they are fixed or become a risk-register entry.
   open 100 KB (above). Typing in the first of 4 full lines takes
   157-167 K of 200 K, averaged over 100 keys; single keys that meet NetBSD's
   housekeeping take more.
-- Print copies the document first (4 s per 100 KB): block-level clone in
-  the text core.
+- Write, Phase 2 rows not built: tables (WR-15), outline (17), sections (23),
+  mail merge (26), live links (27), thesaurus and style checker (28),
+  hyphenation (29), images (30), master documents (31), RTF, TeX and troff
+  (32), an index (33). Built in part: footnotes (16: no separator in the model),
+  fields (18: no author, cross-reference, table of contents), templates (19:
+  none are supplied).
+- Suggestions, 500 in 100 KB: Accept All and its undo take 93 M and 113 M
+  cycles, in slices up to 3.7 M, with progress and Esc; some 0.15 M for each,
+  spread over applying, the table and the journal. Opening takes 21-22 M: the
+  file is 28 KB longer and has 500 more lines to read. In suggest mode a key in
+  the first of 4 lines takes 0.22 M, 0.25 M if it wraps (budget 0.2 M).
+- Notes, 500 notes: going to a note not read before takes 2.9 M cycles without
+  a pause (budget 2.4 M), 0.9 M of it `stat` in a large directory; after a
+  pause 1.9 M, with 1.2 M of idle work before it. Reading a notebook has
+  slices up to 1.2 s, completing a file one of 0.65 s.
+- Search: opening a file or waiting for the disk makes a slice longer than
+  20 ms, about 64 times in 1 MB.
 - About 7% of page-break slices exceed 20 ms (worst 2.2 M cycles).
 - Formula core: 80 KB of code; when Calc links it into GUS.EXE only
   fmeval, fmnum, fmcalc (17 KB) and small hot parts may be resident: add
@@ -102,19 +117,22 @@ Tracked here until they are fixed or become a risk-register entry.
   machdep.fpu in the port would spare os_fpu_probe its SIGBUS handler. No
   driver for an 8087.
 - Calc on the CMMC-68, over budget (tests/bench/b_calc.c, 20x100 cells with
-  1,000 formulas): open 14.4 M cycles (budget 8 M: parsing 5.9 M, the kernel
-  3.2 M, painting the first screen most of the rest), save 49 M (L3: 40 M,
-  with progress and Esc), an entry with 10 dependents and a total 1.5 M until
-  all are shown (0.8 M; the key itself 0.16 M), scroll a row 0.44 M (0.2 M),
-  a page 3.8 M (2.4 M), a column 3.2 M. A cursor step sends 60 bytes: the
-  highlight of two cells; 16 needs a cursor without one. Idle slices take up
-  to 0.38 M.
+  1,000 formulas): open 9.9 M cycles (budget 8 M: the kernel 2.2 M, reading the
+  lines of values 2.8 M, the checksum 0.9 M; less only if the end of the file
+  is read in idle time), a save in one go (Save As, export) 47 M with progress
+  and Esc (Save says so after 0.9 M, the file takes 53 M of idle time), an
+  entry with 10 dependents and a total 1.4 M until all are shown (0.8 M; the
+  key itself 0.16 M), scroll a row 0.26 M (0.2 M), a page 2.5 M (2.4 M). A
+  cursor step sends 60 bytes: 38 are the highlight of two cells, the rest the
+  address and the contents in the entry line. Idle slices aim at 14 ms; the
+  ticks of the kernel and the journal make some longer, the ones that begin
+  and end a file up to 2 M (fsync, rename).
 - Calc: names stand for ranges only.
-- Charts (b_chart, three series of twelve points): from a changed cell to the
-  chart shown 2.2-2.9 M cycles where 2.4 are allowed, the calculation and
-  Calc's own idle work included; a new one with its window 6-9 M. Slices over
-  160 K now and then, to 0.46 M: probably the tick of the journal, and the
-  axis. Neither stacked bars nor areas: CA-13 does not ask for them.
+- Charts (b_chart, three series of twelve points): a new one with its window
+  2.7-5.0 M cycles where 2.4 are allowed: half and more is painting a window
+  of the full screen once. From a changed cell to the chart shown 1.9-2.5 M.
+  Slices of 0.17-0.31 M now and then. Neither stacked bars nor areas: CA-13
+  does not ask for them.
 - NetBSD stalls for 1.4-3.1 M cycles inside a key now and then, when the
   kernel reseeds its entropy pool, and for 0.14-0.18 M once a second for its
   housekeeping: work for the port. Measure typing over 100 keys or more.
@@ -122,72 +140,50 @@ Tracked here until they are fixed or become a risk-register entry.
   user learns nothing. Keep a small reserve for message boxes.
 - GUS.EXE: a dialog opened over a document (find, print) still costs 5-10
   loads of overlays; see dosfit.md.
-- Cards on the CMMC-68 with 2,000 contacts, 224 KB (tests/bench/b_rec.c), over
-  budget: the first open in a session 9.4 M cycles (budget 8 M; again 7.8 M),
-  End at once after it 3.1 M (2.4 M; 1 M of it entering all records), the first
-  form 2.4-2.9 M (0.6 M are pages of the program from the disk), save 25-31 M:
-  rec_type_save is not done in slices yet (DocSteps in gusdoc.h). 1 to 5% of the
-  idle slices take over 160 K, when finding up to a third; 0.2 to 0.55 M at
-  most, a first open 1.1 M. Finding a word of five letters looks through all in
-  76 M (83 M before); the first match shows after 0.9-2.1 M.
-- A record file that has no index yet (gri.md) opens more slowly than without
-  indexes: Cal shows its events after 95 M cycles, Plan works 168 M in idle time.
-  Importing could write the index at once.
-- Record files on DOS with a heap of 218 KB, measured under emu2 with files of
-  tests/bench: 1,200 contacts, 1,200 tasks and 1,400 events open, can be edited
-  and saved, but contacts and events find no memory for a new sort (1,000 do).
-  1,400 contacts, 1,400 tasks and 1,600 events do not open. 1,400 tasks did
-  before Plan had keys and an index: find out what still takes the memory.
-  Of some 130 bytes a contact 112 are its text. For 2,000 and more leave the
-  text in the file: chunks as they were read (REC_IS_READ) never change, so they
-  can be dropped and read again by rec_lock(), which knows the place in the
-  file. Then 20 to 24 bytes a record stay (slot 10, two orders 4, keys 6 or 8)
-  and a cache of four pieces of 8 KB: some 125 KB for 2,000 records with the
-  46 KB a module needs anyway, 5,000 in 218 KB. It needs the file open and
-  locked, a new file read back after each save, and finding text goes through
-  the disk. EMS or XMS for the same pieces would save the reading, no more.
-- Plan with 2,000 tasks on the CMMC-68 (tests/bench/b_plan.c), over budget: the
-  tasks show after 10.9 M cycles, 17.7 M the first time (budget 8 M): reading and
-  summing the file 3.3 M, the window and its first page the rest. To the board
-  2.7 M (2.4 M). Import of 1,336 tasks 347 M (43 s; aim 10 s), of which the file,
-  the journal and its checksums are some 100 M; export 159 M. Scheduling 110 M.
+- Record files on the CMMC-68, 2,000 records (tests/bench/b_rec, b_cal dense,
+  b_plan), over budget since their text stays in the file. An open reads and
+  sums the whole file, about 4 M cycles, as the journal is bound to its
+  checksum. First screen of Cards 11.3 M the first time, 9.0 M again (budget
+  8 M), Plan 16.6 M and 10.8 M, Cal 15.3 M and 7.8 M, with all events of the
+  month after 113 M and 30 M. End at once in Cards 3.0 M, Enter at once in Cal
+  9.3 M, to the board in Plan 2.5-3.1 M, its page down 2.6 M (2.4 M). Finding
+  a letter looks through all in 43 M, the first match shows after 0.8-3.5 M.
+  Idle slices up to 0.7 M, Plan's first open one of 3.8 M. Scheduling 151 M:
+  it writes every task that moves.
+- A record file that has no index yet (gri.md) is indexed in idle time ("being
+  indexed"): Plan works 197 M. Import from the command line writes the index.
+- Record files on DOS, measured under emu2 with a heap cut to size: 2,000
+  contacts or events open, sort, edit, save and open again in 140 KB, 2,000
+  tasks in 166 KB (aim 158 KB: Plan's board keeps five lists of all records).
+  In 218 KB 4,000 contacts or events, 3,000 tasks.
+- Import of 2,001 events 354 M cycles (44 s; aim 15 s), of 1,336 tasks 350 M,
+  export 203 M. The journal with its checksums and the disk is 60 to 68 M of
+  the import, so one bulk operation could not reach the aim; most of the rest
+  is reading the text of the iCalendar file.
+- The sessions of Plan and Cal in the DOS smoke load 368 and 443-446 overlays,
+  limits 370 and 450: the next cold function on their way fails the smoke.
 - Plan: the outline cannot be folded: a RecView has no way to hide rows below
   another. Find looks at titles only.
-- Cal with 2,000 events on the CMMC-68 (tests/bench/b_cal.c dense: one in ten
-  repeats, a month has 437 events), over budget: the empty month stands after
-  6.5 M cycles, all its events after 24 M (8 M); a third of that is the event
-  loop reading the clock between slices. Enter right after opening is answered
-  after 7.1 M (2.4 M). Another month, week or day is answered in 0.4 M, all its
-  events show after 7 to 15 M. Idle slices up to 0.5 M, one of 1 M. Save 24 M.
-  Import of 2,001 events 351 M (44 s; aim 10 s), export 192 M.
 - Cal, not done: time zones other than leaving them out (CL-10: a file with
   zones is read with their offsets, written in local time), sending by Post
-  (CL-11), anniversaries (Cards has no field for them). "This and all later dates" of a series is not offered.
+  (CL-11).
   A rule that Cal does not know is kept, and shown on its first date only.
 - GUS.EXE is 2.4 KB over its aim of 190 KB resident; dosfit.md lists what is
   left to take out. Modules that nobody opens still cost 1.5 to 6.4 KB each,
   mostly string constants.
 - Show on the CMMC-68, over budget (tests/bench/b_show.c, 50 slides, 23.5 KB,
-  400 paragraphs): open 10.7 M cycles (budget 8 M; tx_gw_load 5 M, some 12 K a
-  paragraph, the journal and lock 1.1 M, the theme's style sheet and the first
-  screen the rest). Slide Up and its undo 3.3-3.5 M (2.4 M): the slide is copied
-  and deleted, and all is journaled. The first screen of a presentation 3.4 M,
-  the first slide after a title slide 2.6 M (1 KB for the terminal), leaving a
-  presentation 4.9 M (the outline is laid out at another slide). In the outline
-  Enter 0.42-0.62 M, Tab 0.35 M and scrolling a line 0.36 M (0.2 M).
-  In the list a key that scrolls 1.4 M (0.2 M): two seeks for each title.
-  Idle slices over 160 K: the slide next to the list 1.4 M (draw it in pieces),
-  the notes for the second terminal 1.2 M (once for creating the file), a
-  paragraph being printed 0.25-0.9 M, as it is set whole.
+  400 paragraphs): open 10.5 M cycles (8 M). Slide Up 2.7 M, its undo 3.9 M,
+  leaving a presentation 4.5 M (the outline is painted whole), a theme on a
+  dense slide 3.7 M (2.4 M). In the outline Enter 0.34 M, Tab 0.34 M (a third
+  of it makes all runs of a chunk again for one mark: tx_set_pattr), scrolling
+  a line 0.30 M (0.2 M). Idle slices over 160 K: the slide next to the list up
+  to 0.26 M, the notes for the second terminal 0.8 M once for creating the
+  file, the sheet after a change of theme 4.6 M, a line being printed up to
+  1 M and once 4.3 M in PDF.
 - Show: pictures, and tables linked from Calc (SH-9), wait for a module that
   registers an ShObjType (gusshow.h); until then the slide has a frame with
-  the text of the object. The description of a chart is typed, there is no
-  dialog for it. No TeX or troff export of decks. Text that does
-  not fit on paper at a quarter of its size is left out without a message. The
+  the text of the object. No TeX or troff export of decks. The
   outline shows the start of the second column as a page break.
-- Cal: Enter on a birthday opens Cards, but not at the contact: Cards has no
-  command for that. The tasks and birthdays need 80 KB free, else Cal leaves
-  them out without a word.
 - Desk's home window knows the events and tasks of the next 31 days as of the
   last session that had Cal or Plan open, or an import (`agenda` in the
   configuration directory).
@@ -211,3 +207,8 @@ Tracked here until they are fixed or become a risk-register entry.
   rewrite instead); (4) two real processes during stage 2, and a power cut
   with a real disk's write cache, are untested; (5) real DOS is untested:
   emu2 ignores "commit file".
+- Gate G2 (`make gate-g2`, docs/phase0/g2-report.md): defects G2-1 to G2-14
+  are open for the snapshot 9ff65af. First: keys typed while a progress box
+  is up are dropped (G2-1); on DOS a power cut before the rename leaves no
+  file under the name (G2-2); the viewer shows the old text in the save
+  window (G2-3). Run the gate again on the final tree.

@@ -45,11 +45,19 @@ u16 ch_angle(i16 x, i16 y)
 
 /* ================= shared ================= */
 
+u16 ch_share(u32 i, u16 size, u16 n)
+{
+    const u32 t = i * size;
+
+    /* mostly a division that the 68010 has */
+    return (u16)(t < 0x10000UL ? (u16)t / n : t / n);
+}
+
 int ch_middle(const ChDraw *w, u16 i)
 {
-    const u32 n = w->data->points;
-    const u32 a = (u32)i * (u16)w->pw / n;
-    const u32 b = ((u32)i + 1) * (u16)w->pw / n;
+    const u16 n = w->data->points;
+    const u32 a = ch_share(i, (u16)w->pw, n);
+    const u32 b = ch_share((u32)i + 1, (u16)w->pw, n);
 
     return (int)(b > a ? (a + b - (w->o == NULL)) / 2 : a);
 }
@@ -237,8 +245,12 @@ int ch_step(ChDraw *w, u16 work)
     for (; rc == 1 && work > 0; work = (u16)(work - GUS_MIN(work, cost))) {
         /* An axis and a row of a pie are much work. */
         cost = (u16)(w->phase == CP_SCAN ? 1
-                     : w->phase == CP_LAYOUT && w->i == 0 ? 12
-                     : w->phase == CP_PLOT && w->d->kind == CH_PIE ? 6 : 3);
+                     : w->phase == CP_LAYOUT ? (w->i == 0 ? 18 : 2)
+                     : w->phase == CP_SHARES ? 5
+                     : w->phase != CP_PLOT ? 2
+                     : w->d->kind == CH_PIE ? 9
+                     : w->d->kind == CH_SCATTER ? 6
+                     : w->d->kind == CH_LINES ? 4 : 3);
         rc = one(w);
     }
     return rc;

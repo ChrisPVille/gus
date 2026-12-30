@@ -1,0 +1,138 @@
+# Building, running and testing GUS
+
+One Makefile builds GUS for three systems. Everything it makes lies below
+`build/`, or where `B=` says. The commands here were tried on a fresh clone on
+2026-12-29, on the machine described under [Versions](#versions).
+
+| Target | Command | Makes | Needs |
+|---|---|---|---|
+| this machine, for tests | `make host` | `build/host/gus` | gcc, make, Python 3 |
+| this machine, for use | `make release-host` | `build/release/gus` | the same |
+| NetBSD on the CMMC-68 | `make cmmc` | `build/cmmc/gus` | the NetBSD port, built |
+| DOS | `make dos` | `build/dos/gus.exe` | Open Watcom in `.tools/ow` |
+
+Add `-j8` or so. A build takes some seconds with 16 jobs, 43 s for `host` with one.
+
+## With only this repository
+
+`make host`, `make release-host` and `make test` work with gcc, GNU make and Python (only its
+standard library). `make cmmc` and `make dos`, and all that builds on them (`check`, `smoke-dos`,
+`smoke-cmmc`, the gates, `dist`), stop at once with "No such file": what
+they need is not in this repository and there is no script that fetches it.
+
+## What the other targets need
+
+**CMMC-68.** Two repositories beside this one:
+
+    gus/              this one
+    cmmc-68-netbsd/   the NetBSD port: compiler, libraries, image of the system
+    cmmc-68/          the hardware, with the emulator
+
+Build the port as its `BUILDING.md` says: the tools, the distribution, a kernel and the
+MRAM image (`obj/image/cmmc68-mram.bin`). Then the emulator:
+
+    cd ../cmmc-68/emu/cmmc-68 && make       # makes build/sim
+
+**DOS.** Open Watcom 2.0 for Linux, unpacked in `.tools/ow` so that
+`.tools/ow/binl64/wcc` exists. To run and test: `emu2`, an emulator for DOS programs, from
+<https://github.com/dmsc/emu2>, built in `.tools/emu2` (`make` there). `.tools/` is not in
+git. Where the copy of Open Watcom used here was downloaded was not written down.
+
+**Other places.** Put them into a file `local.mk` (not in git), or into the environment:
+
+    WATCOM = /opt/watcom
+    EMU2 = /usr/local/bin/emu2
+    NBTOOLS = /src/netbsd/tools/bin
+    NBDEST = /src/netbsd/obj/destdir.cmmc68
+    NBIMAGE = /src/netbsd/obj/image/cmmc68-mram.bin
+    SIM = /src/cmmc-68/emu/cmmc-68/build/sim
+
+**Also used:** Ghostscript, qpdf and poppler for `make test-print` and the gates;
+`rsvg-convert` for `make shots`.
+
+### Versions
+
+What was in use here; others may do as well.
+
+| | |
+|---|---|
+| System | Linux 7.3.4, x86_64, 32 threads |
+| gcc, make, Python, git | 16.2.1, 4.4.1, 3.12.10 and 3.14.10, 2.56.1 |
+| Cross compiler | GCC 14.4.0 (NetBSD nb4 20260926), binutils 2.46.0 |
+| NetBSD | 11.99.11, `cmmc-68-netbsd` at df2ec81, `cmmc-68` at cc737bd |
+| Open Watcom | 2.0 beta, Dec 28 2026 |
+| emu2 | commit 9d8698d |
+| Ghostscript, qpdf | 10.08.0, 12.4.2 |
+
+## Running it
+
+**On this machine.** `build/host/gus` is a wrapper: it keeps settings and documents in
+`build/host/home`, away from your own. It has checks that make it slower.
+`build/release/gus` is the plain program and uses `~/.gus` and `~/gus`. It looks
+for help and dictionary in `/usr/share/gus`:
+
+    GUSLIB=$PWD/build/gen build/release/gus samples/report.gw
+
+**DOS.** `GUS.EXE`, `GUS.HLP` and `ENGLISH.GSD` go into one directory of a hard disk;
+the program makes `GUSCFG` and `GUSDATA` there. The last two are in `build/gen`
+in small letters. Under emu2, with that directory as drive C:
+
+    mkdir -p build/try && cp build/dos/gus.exe build/gen/gus.hlp build/gen/english.gsd build/try
+    cd build/try && EMU2_DRIVE_C=$PWD EMU2_DEFAULT_DRIVE=C ../../.tools/emu2/emu2 gus.exe
+
+In DOSBox, `mount c` that directory and run `gus` in it. Neither DOSBox nor a
+real DOS has been tried.
+
+**CMMC-68.** Copy `build/cmmc/gus` to `/usr/bin/gus` of the machine, and `gus.hlp` and
+`english.gsd` from `build/gen` to `/usr/share/gus`. For the emulator, make a disk image of a directory
+and attach it as a SCSI disk:
+
+    mkdir -p build/disk && cp build/cmmc/gus build/gen/gus.hlp build/gen/english.gsd build/disk
+    ../cmmc-68-netbsd/tools/bin/nbmakefs -t ffs -B be -s 16m build/disk.img build/disk
+    ../cmmc-68/emu/cmmc-68/build/sim -log none -scsi0 build/disk.img -fpu 68881 \
+        ../cmmc-68-netbsd/obj/image/cmmc68-mram.bin
+
+The emulator prints the name of a pty, `DUART Channel A PTY`. Open it with a terminal
+program (`screen /dev/pts/N`), log in as root with the password root, then:
+
+    mount /dev/sd0c /mnt
+    GUSLIB=/mnt /mnt/gus
+
+`-fpu none` leaves the FPU card out, `-realtime` slows the emulator to 8 MHz.
+Without it the machine is faster than the real one.
+
+## Testing
+
+| Command | What | Time |
+|---|---|---:|
+| `make test` | unit tests on this machine | 2.5 min |
+| `make test-dos` | the same under emu2 | 3 min |
+| `make test-cmmc` | the same in NetBSD in the emulator | 10 min |
+| `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |
+| `make check` | all four | the sum |
+| `make smoke` | the real program at a terminal, with scripted keys | 42 s |
+| `make smoke-dos` | the same with GUS.EXE | 1 min |
+| `make smoke-cmmc` | the same in NetBSD | 1.6 min |
+| `make test-print` | PostScript and PDF, checked by other programs | 2 s |
+| `make gate-g1` | a 20-page report on all three, and the budgets for speed | 18 s |
+
+Measured with 16 jobs while other work kept the machine busy. Building the tests is part of the time; they
+run one after the other. One test alone:
+
+    make build/host/tests/t_wr && tools/rig/hostrun.sh build/host t_wr
+
+Tests and the wrapper never touch `~/.gus` or `~/gus`. `docs/RELEASE.md` tells how
+the archives of a release are made.
+
+## When it fails
+
+- **`m68010--netbsdelf-gcc: No such file`**, **`wcc: No such file`:** the tools for that
+  target are missing or elsewhere, see above.
+- **Warnings of the cross linker about `putenv`:** expected.
+- **A golden screen differs (`tests/screens`):** the output shows what was wanted and what came.
+- **A test with a time limit fails once and passes alone:** the machine was too busy. `t_tui_loop`
+  on DOS is known for it (`docs/TODO.md`); `t_notes` has failed once here with its dates in another order.
+- **The emulator does not reach `login:`:** the image is missing or was built halfway.
+  Build it again in `cmmc-68-netbsd`.
+- **No help, no spelling marks:** `gus.hlp` and `english.gsd` are not found; set `GUSLIB`.
+- **Strange errors after switching branches:** `make clean`, or another directory with `B=`.

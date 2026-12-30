@@ -1,7 +1,9 @@
 /* plsched.c -- moves tasks behind those they come after. Works in slices:
  *
  *   KEYS    a hash table from the ids of the tasks to their numbers
- *   READ    dates, and a link from each task to those that come after it
+ *   READ    a link from each task to those that come after it. Only tasks
+ *           with a link are looked at from here on, their dates when it is
+ *           their turn; of the others the key says that they have none
  *   ORDER   takes tasks that wait for none that was not taken yet, and moves
  *           them; what is left over at the end waits for itself in a circle
  *   APPLY   changes the plan, all as one undo step
@@ -14,8 +16,8 @@
 enum { KEYS, READ, BEGIN, ORDER, APPLY, READY };
 
 #define KEYS_AT_ONCE 48
-#define READ_AT_ONCE 10
-#define ORDER_AT_ONCE 24
+#define READ_AT_ONCE 24          /* one that has links counts for eight */
+#define ORDER_AT_ONCE 12
 #define LINKS 8000U             /* most dependencies */
 #define NIL 0xFFFFU
 
@@ -178,19 +180,10 @@ static int read_task(PlSched *j, RecNo no)
 {
     const RecSet *s = rec_of(j->d);
     char list[200];
-    i32 a, b;
     int i, rc = GE_OK;
     u32 id;
     RecNo before;
-    PlKey k;
 
-    if (pl_span(s, &j->m, no, &a, &b)) {
-        put(j->a[A_START], no, as_day(a));
-        put(j->a[A_END], no, as_day(b));
-    }
-    pl_key(s, &j->m, no, &k);
-    if (!(k.look & PL_K_AFTER))
-        return GE_OK;
     rec_get(s, no, j->m.f[PF_AFTER], list, sizeof list);
     /* What is done has been done: it waits for nothing. */
     if (list[0] == 0 || pl_status(s, &j->m, no) == PL_DONE)
@@ -203,9 +196,12 @@ static int read_task(PlSched *j, RecNo no)
     return rc;
 }
 
-/* The tasks that wait for none are the first in the queue. */
+/* The tasks that others wait for, and that wait for none, are the first in the
+ * queue. */
 static void begin_order(PlSched *j, RecNo no)
 {
+    if (get(j->a[A_WAITS], no) == 0 && get(j->a[A_FIRST], no) == NIL)
+        return;
     j->live++;
     if (get(j->a[A_WAITS], no) == 0)
         put(j->a[A_QUEUE], j->tail++, no);
@@ -215,9 +211,13 @@ static void begin_order(PlSched *j, RecNo no)
 
 static void take(PlSched *j, RecNo no)
 {
-    u16 a = get(j->a[A_START], no), b = get(j->a[A_END], no), k, to, n;
-    u16 early = get(j->a[A_EARLY], no);
+    u16 a = 0, b = 0, k, to, n, early = get(j->a[A_EARLY], no);
+    i32 from, end;
 
+    if (pl_span(rec_of(j->d), &j->m, no, &from, &end)) {
+        put(j->a[A_START], no, a = as_day(from));
+        put(j->a[A_END], no, b = as_day(end));
+    }
     if (a != 0 && b != 0 && early > a) {
         b = (u16)GUS_MIN((u32)b + (early - a), 65000UL);
         put(j->a[A_END], no, b);
@@ -267,6 +267,7 @@ int pl_sched_slice(PlSched *j)
     RecSet *s = rec_of(j->d);
     int n, rc = GE_OK;
     RecNo no;
+    PlKey k;
 
     if (j->phase == READY)
         return GE_OK;
@@ -284,9 +285,13 @@ int pl_sched_slice(PlSched *j)
             }
             if (j->phase == KEYS)
                 enter_key(j, j->no);
-            else if (j->phase == READ)
-                rc = read_task(j, j->no);
-            else
+            else if (j->phase == READ) {
+                pl_key(s, &j->m, j->no, &k);
+                if (k.look & PL_K_AFTER) {
+                    rc = read_task(j, j->no);
+                    n -= 7;
+                }
+            } else
                 begin_order(j, j->no);
             if (rc != GE_OK)
                 return rc;

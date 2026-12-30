@@ -1,0 +1,24 @@
+%gus write 1
+%title The Garden in Its First Year
+%rev 12
+@h1 The Garden in Its First Year
+@p A report to the members of the Millbrook Community Garden
+@h2 Summary
+@p The garden opened in April with \b{twenty beds} and ended the season with twenty-six. Members gave \sd{2}\del{some 640}\se{2}\si{3}\ins{about 650}\se{3} hours of work, and the shared kitchen received more than 300 kilograms of vegetables. The accounts close with a small surplus.
+@h2 The Beds
+@p All beds were taken by the end of May. The six new ones lie along the north wall, where the soil was \i{poor and full of stones}. It was loosened by hand and mixed with compost before planting.
+@li Twelve beds grow mostly vegetables
+@li Nine beds are mixed, with herbs and flowers
+@li Five beds belong to the school
+@h2 Water
+@p Rain was scarce from June to August. The two tanks held enough for nine days, not for the three weeks we needed. We carried water from the pump \sd{4}\del{by hand, }\se{4}which took about a quarter of all hours worked.
+@ol Repair the gutter of the tool shed
+@ol Add a third tank of 1,000 litres
+@ol Water in the evening only
+@h2 Next Year
+@p We propose to build the \cs{1}third tank before\ce{1} the spring meeting and to keep the number of beds as it is. A bed costs 25 a year; the price stays the same.
+@quote A garden is never finished, and that is the best thing about it.
+@cm 1 0 open 1791884400 tester	Do we have the permit by then?
+@sg 2 0 1791884400 tester	
+@sg 3 2 1791884400 tester	
+@sg 4 0 1791884400 tester	

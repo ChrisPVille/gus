@@ -702,7 +702,7 @@ int cl_cal_open(ClCal **out, const char *path, int ui, int write)
         if (rc == GE_OK)
             c->doc = c->book->doc;
     } else {
-        rc = doc_open(&c->doc, &cl_type, path,
+        rc = rec_doc_open(&c->doc, &cl_type, path,
                       write ? DOC_CREATE : DOC_READONLY, &info);
         if (rc == GE_OK && write && info.read_only) {
             doc_close(c->doc);

@@ -4,6 +4,10 @@
 #include "gusres.h"
 #include <string.h>
 
+/* Rows shown at once: they have what the audience looks at first, and the line
+ * to a terminal is not faster. The others follow in idle time. */
+#define NOW_ROWS 10
+
 typedef struct Pres {
     TuiWin *win;
     ShDoc *d;
@@ -60,7 +64,7 @@ static void refresh(Pres *p)
 {
     if (!p->fresh)
         draw(p);
-    sh_canvas_show(p->win, &p->c, 0);
+    (void)sh_canvas_show(p->win, &p->c, 0, NOW_ROWS);
 }
 
 static void show(Pres *p)
@@ -263,6 +267,8 @@ static int idle(TuiWin *win)
 {
     Pres *p = (Pres *)tui_win_data(win);
 
+    if (sh_canvas_show(win, &p->c, 0, 1))
+        return 1;
     return sh_deck_slice(&p->d->k, 20) || sh_tell_slice();
 }
 

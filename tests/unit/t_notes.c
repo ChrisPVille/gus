@@ -391,12 +391,17 @@ static void test_cannot_save(void)
     };
 
     static const Step ok[] = { { SK_ENTER, 0, 0 } };
+    static DocType whole;
 
     set_up();
     tn_open(0);
     tn_cmd(CMD_NOTES_SELECT, NULL);
     tn_type("My ");
     tn_cmd(CMD_NOTES_OTHER, NULL);
+    /* Not in the journal either: that would be good enough. */
+    whole = *nt_now->doc->type;
+    whole.steps = NULL;
+    nt_now->doc->type = &whole;
     chmod(tn_dir, 0555);
     LEAVING(CMD_EDIT_DOWN, stay);
     CHECK_STR(tn_sel(), "Apple");

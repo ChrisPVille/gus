@@ -261,6 +261,7 @@ struct ClWin {
     u8 stale;                   /* gather again */
     u8 land;                    /* choose a row when all are there */
     u8 due;                     /* the details are of something else */
+    char sign;                  /* on the status line: see cl_sign() */
     u8 fill;                    /* the rows from this one on do not show their
                                  * events yet: idle time brings them */
     u8 wipe;                    /* those from this one on still show what was
@@ -348,6 +349,8 @@ void cl_ask_import(ClWin *w, const char *path);
 int cl_skip_add(ClCal *c, u32 id, i32 day, int flags);
 /* Deletes an event with those that replace dates of it. */
 int cl_delete_all(ClCal *c, u32 id);
+/* The same for the dates of a series from `day` on; it ends before that. */
+int cl_delete_later(ClCal *c, u32 id, i32 day);
 
 /* ================= words (cltext.c) ================= */
 

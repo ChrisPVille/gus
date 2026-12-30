@@ -1,5 +1,6 @@
 /* cabook.c -- a workbook, and what the formula core sees of it. */
 #include "ca_int.h"
+#include "caop.h"
 #include "gusos.h"
 
 void ca_range_set(FmRange *r, u8 sheet, u16 r0, u16 c0, u16 r1, u16 c1)
@@ -108,10 +109,13 @@ static void h_store(void *ctx, const FmCell *c, const FmVal *v)
     CaSheet *s = b->sheet[c->sheet];
     FmRange r;
     FmVal e;
+    CaCell was;
     int rc;
 
     if (!s)
         return;
+    if (b->keep && !b->keep->lost && ca_st_value(&s->st, c->row, c->col, &was))
+        ca_keep_put(b, c, &was.v);
     rc = ca_st_result(&s->st, c->row, c->col, v);
     if (rc == CA_SAME)
         return;                         /* nothing to show */
@@ -216,6 +220,10 @@ void ca_book_free(CaBook *b)
         b->props = p->next;
         mem_pfree(p);
     }
+    ca_keep_end(b);
+    ca_save_end(b);
+    if (ca_room->aside_of == b)
+        ca_aside_clear();
     mem_pfree(b);
     room_leave();
 }
@@ -448,8 +456,10 @@ int ca_look(CaBook *b, const char *text, u16 len)
     for (i = 1; i < b->nlooks; i++) {
         l = &b->look[i >> 6][i & 63];
         if (strncmp(l->text, text, fmt) == 0 && l->text[fmt] == 0 &&
-            strncmp(l->style, tab, rest) == 0 && l->style[rest] == 0)
+            strncmp(l->style, tab, rest) == 0 && l->style[rest] == 0) {
+            l->used = 1;
             return i;
+        }
     }
     if (i == CA_LOOKS)
         return GE_NOMEM;
@@ -468,6 +478,7 @@ int ca_look(CaBook *b, const char *text, u16 len)
         memcpy(l->text + fmt + 1, tab, rest);
     l->text[fmt + 1 + rest] = 0;
     l->style = l->text + fmt + 1;
+    l->used = 1;
     l->bits = style_bits(l->style);
     l->general = (u8)(l->text[0] == 0 ||
                       gus_stricmp(l->text, "General") == 0);

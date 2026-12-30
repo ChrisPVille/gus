@@ -14,7 +14,7 @@ text
 ||* Barley |  [ ] Match case              + Direction -------------+  |         :|
 || 1. Clean|  [ ] Whole words only        | (*) Down               |  |         :|
 || 2. Grind|  [ ] Regular expression      | ( ) Up                 |  |         :|
-||    A mil|                              +------------------------+  |         :|
+||    A mil|  [ ] Also deleted text       +------------------------+  |         :|
 ||run --fas|  Style:      (any)            v  Format: (any)        v  |         :|
 ||Today    |                                                          |         :|
 ||It can be|                 <   OK   >    < Cancel >                 |         :|
@@ -39,7 +39,7 @@ attr
 |c.........c............d.................c...........cccccccccccccc..c.........c|
 |c.........c......d.......................c.....d..................c..c.........c|
 |c.........c...............d..............c.....d..................c..c.........c|
-|c.........c..............................cccccccccccccccccccccccccc..c.........c|
+|c.........c.......d......................cccccccccccccccccccccccccc..c.........c|
 |c.........c..d...........eeeeeeeeeeeeeeeeee..d.......eeeeeeeeeeeeee..c.........c|
 |cddddd....c..........................................................c.........c|
 |c.........c.................dddddddddd...............................c.........c|

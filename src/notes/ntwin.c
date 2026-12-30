@@ -109,6 +109,8 @@ void nt_go(Notes *n, i32 row)
     if (count == 0)
         return;
     row = GUS_MAX(GUS_MIN(row, (i32)count - 1), 0);
+    if (row != was)
+        n->dir = (i8)(row > was ? 1 : -1);
     n->cur = (u16)row;
     if (n->cur < n->top)
         n->top = n->cur;
@@ -501,6 +503,7 @@ static void destroy(TuiWin *win)
     Notes *n = (Notes *)tui_win_data(win);
 
     nt_leave(n);
+    nt_keep_end(n);
     nt_book_close(&n->book);
     gss_free(n->sheet);
     mem_pfree(n);
@@ -514,15 +517,19 @@ static int idle(TuiWin *win)
     int what;
 
     if (n->behind) {
-        nt_show(n, 0);
+        nt_catch_up(n);
         put_cursor(n);
         return 1;
     }
     if (nt_note_idle(n))
         return 1;
+    /* The cache is written once, when the notes saved are complete. */
+    n->book.wait = (u8)(n->nkept > 0 || n->save.on);
     what = nt_book_busy(&n->book) ? nt_book_slice(&n->book, SLICE_MS) : 0;
     if (what & NT_CHANGED)
         nt_list_changed(n);
+    if (what == 0 && n->ahead != 0)
+        return nt_ahead(n);
     return what & NT_MORE;
 }
 
@@ -548,6 +555,7 @@ static int open_window(void)
     if (n == NULL)
         return GE_NOMEM;
     n->sel = n->id = n->bad = NT_NONE;
+    n->dir = 1;
     n->today = day_of(nt_clock());
     rc = nt_book_dir(dir, sizeof dir, NULL);
     if (rc == GE_OK)

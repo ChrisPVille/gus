@@ -154,6 +154,83 @@ static void test_repeat(void)
 }
 
 /* One date of a series, and all of them. */
+static i32 day_of(const char *text)
+{
+    i32 day = 0;
+
+    CHECK_EQ(gus_date_read(text, &day), 10);
+    return day;
+}
+
+static u32 newest(void)
+{
+    const RecSet *s = cl_wins->cal[0]->set;
+    u32 id = 0;
+    RecNo no;
+
+    for (no = REC_NONE; (no = rec_next(s, no)) != REC_NONE; )
+        id = GUS_MAX(id, rec_id(s, no));
+    return id;
+}
+
+/* From one date on a series is another one. n events. */
+static void test_later(u16 n)
+{
+    static const Step later[] = {
+        { 0, "\r", 0 }, { 0, "\033[B\033[B\r", 0 }, { 0, "Later", 0 },
+        { 0, "\033s2026-12-17\r", 0 }
+    };
+    static const Step rest[] = {
+        { 0, "\0338", 0 }, { 0, "\033[B\033[B\r", 0 }
+    };
+    static const Step nine[] = {
+        { 0, "\r", 0 }, { 0, "\033[B\033[B\r", 0 }, { 0, "Later\r", 0 }
+    };
+
+    ca_book("s.grf");
+    ca_tty("s.grf");
+    ca_key('d');
+    CHECK_EQ(cl_skip_add(cl_wins->cal[0], 1, day_of("2027-01-05"), 0), GE_OK);
+    ca_goto("2026-12-08");
+    CHECK_STR(ca_cur(), "Team meeting");
+    RUN(later);
+    ca_drain();
+    CHECK_EQ(count(), n + 1);
+    CHECK_STR(ca_cur(), "Later");
+    CHECK_STR(ca_get(1, CF_REPEAT), "FREQ=WEEKLY;UNTIL=20261207");
+    CHECK_STR(ca_get(1, CF_SKIP), "");
+    CHECK_STR(ca_get(20, CF_TITLE), "Later");
+    CHECK_STR(ca_get(20, CF_START), "2026-12-17 09:00");
+    CHECK_STR(ca_get(20, CF_REPEAT), "FREQ=WEEKLY");
+    CHECK_STR(ca_get(20, CF_SKIP), "2026-12-31,2026-12-24,2027-01-14");
+    CHECK_STR(ca_get(6, CF_SERIES), "20");
+    CHECK_STR(ca_get(6, CF_INSTEAD), "2026-12-24");
+    CHECK(strcmp(ca_get(20, CF_UID), "") != 0);
+    ca_cmd(CMD_EDIT_UNDO);              /* all at once */
+    CHECK_EQ(count(), n);
+    CHECK_STR(ca_get(1, CF_REPEAT), "FREQ=WEEKLY");
+    CHECK_STR(ca_get(6, CF_SERIES), "1");
+    /* A series of so many dates keeps their number. */
+    CHECK_EQ(rec_set(cl_wins->cal[0]->doc, 1,
+                     cl_wins->cal[0]->map.f[CF_REPEAT],
+                     "FREQ=WEEKLY;COUNT=9", 0), GE_OK);
+    ca_goto("2027-01-12");
+    RUN(nine);
+    ca_drain();
+    CHECK_STR(ca_get(1, CF_REPEAT), "FREQ=WEEKLY;UNTIL=20270111");
+    CHECK_STR(ca_get(newest(), CF_REPEAT), "FREQ=WEEKLY;COUNT=3");
+    CHECK_STR(ca_get(6, CF_SERIES), "1");
+    ca_cmd(CMD_EDIT_UNDO);
+    ca_goto("2026-12-08");
+    RUN(rest);
+    ca_drain();
+    CHECK_STR(ca_get(6, CF_TITLE), ""); /* it took the place of a later one */
+    CHECK_EQ(count(), n - 1);
+    ca_cmd(CMD_EDIT_UNDO);
+    CHECK_EQ(count(), n);
+    ca_end();
+}
+
 static void test_series(void)
 {
     static const Step one[] = {
@@ -217,6 +294,7 @@ static void test_series(void)
     ca_cmd(CMD_EDIT_UNDO);
     CHECK_EQ(count(), n);
     ca_end();
+    test_later(n);
 }
 
 /* The user's own calendars: two files, one hidden. */

@@ -50,6 +50,8 @@ static void insert(u16 key)
     line[len++] = (char)key;
 }
 
+static int letter;              /* changes what the window shows */
+
 static void paint(TuiWin *w)
 {
     int y, y1, width = tui_win_width(w);
@@ -60,7 +62,7 @@ static void paint(TuiWin *w)
             tw_putn(w, 0, y, (const u8 *)line, len, a);
             tw_fill(w, len, y, width - len, 1, ' ', a);
         } else {
-            tw_fill(w, 0, y, width, 1, (u8)('a' + y), a);
+            tw_fill(w, 0, y, width, 1, (u8)('a' + (y + letter) % 26), a);
         }
     }
 }
@@ -195,8 +197,29 @@ static u32 measure(const char *what, void (*fn)(void), int times)
     return t;
 }
 
+/* All of a window painted in idle time. */
+static void slices(TuiWin *w)
+{
+    u32 t, all = 0, most = 0;
+    int n = 0;
+
+    letter++;
+    tui_win_later(w, 0, 0, 0, 0);
+    while (tui_win_waiting(w)) {
+        t = os_ticks();
+        tui_paint_slice();
+        t = os_ticks() - t;
+        all += t;
+        most = GUS_MAX(most, t);
+        n++;
+    }
+    printf("  a window later: %d slices, %lu K cycles, the longest %lu K\n", n,
+           (unsigned long)(all * 8), (unsigned long)(most * 8));
+}
+
 int main(int argc, char **argv)
 {
+    int i;
     ScrCaps caps;
     TuiWin *w;
     u32 a, b, c;
@@ -222,6 +245,8 @@ int main(int argc, char **argv)
     measure("the same with a new column number", key_status, 490);
     measure("the same with a new scroll position", key_bar, 490);
     measure("a key that does nothing", key_unbound, 490);
+    for (i = 0; i < 4; i++)
+        slices(w);
     menus(20);
     tui_win_place(w, 0, 1, 60, 15);
     tui_win_open(&editor, "REPORT.GW", 16, 7, 60, 15, TW_DOC, NULL);

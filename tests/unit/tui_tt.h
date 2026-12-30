@@ -20,6 +20,7 @@ static int tk_shows(int y, const char *text);
 static int tk_consistent(void);
 static TuiWin *tk_pane(int i, int x, int y, int w, int h, u16 flags);
 static int tk_open_tty(const char *type, int cols, int rows, u32 baud);
+static int tk_open_mem(int cols, int rows);
 
 /* ---- scripted input ----
  * A step feeds a key (memory driver) or bytes (terminal), or calls a
@@ -170,6 +171,7 @@ static void tk_main(int argc, char **argv)
     (void)tk_consistent;
     (void)tk_pane;
     (void)tk_open_tty;
+    (void)tk_open_mem;
 }
 
 /* Before GT_END(). */
@@ -200,6 +202,7 @@ static int tk_open_tty(const char *type, int cols, int rows, u32 baud)
     tk_wait = 0;
     if (vterm_init(&tt_vt, cols, rows) != GE_OK)
         return 0;
+    vterm_type(&tt_vt, type);
     scr_tty_redirect(tt_sink, tk_source, &caps);
     CHECK_EQ(tui_init(&scr_drv_tty), GE_OK);
     return tui_idle_add(tk_idle, NULL) == GE_OK;

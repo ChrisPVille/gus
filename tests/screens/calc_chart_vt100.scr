@@ -1,6 +1,6 @@
 gus-screen 1
 size 80 24
-cursor 50 21
+cursor 78 23
 text
 |  File  Edit  Chart  Window  Help                                               |
 |+--------------------------------- chart0.gc ----------------------------------+|
@@ -30,7 +30,7 @@ attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc...........ccccccccccccccccccccccccccccccccccc|
 |c.cccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccc|
-|cac...................................ddddd....................................c|
+|cac...................................dddddddddddddddddddddddddddddddddddddddddc|
 |cac............................................................................c|
 |cac...c........................................................................c|
 |cac...c........................................................................c|

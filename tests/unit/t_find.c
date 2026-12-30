@@ -255,6 +255,96 @@ static void test_huge(void)
     CHECK_EQ(os_remove("tr/huge.txt"), GE_OK);
 }
 
+/* ---- against a simple search ---- */
+
+static u16 dice(u16 n)
+{
+    static u32 seed = 7;
+
+    seed = seed * 1103515245UL + 12345;
+    return (u16)(((u16)(seed >> 16) & 0x7FFF) % n);
+}
+
+#define PARAS 260
+
+/* Bits: which words a paragraph has. */
+static u8 has[PARAS];
+
+/* A document of about 10 KB; words with marks inside among them, and in the
+ * first part only few. */
+static void make_mixed(void)
+{
+    static const char *const plain[] = { "apple", "pear", "fig", "plumtree" };
+    static const char *const marked[] = {
+        "ap\\b{pl}e", "\\i{pe}ar", "f\\cs{3}ig\\ce{3}", "plum\\u{t\\b{re}e}"
+    };
+    char line[200];
+    u16 i, k, w, few = dice(3);
+
+    begin("tr/mixed.gw");
+    put("%gus write 1\n%title fig apple\n");
+    for (i = 0; i < PARAS; i++) {
+        has[i] = 0;
+        strcpy(line, dice(4) == 0 ? "@h1 " : "@p ");
+        for (k = dice(9); k > 0; k--) {
+            w = dice(i < 40 * few ? 400 : 12);
+            if (w < 4) {
+                has[i] |= (u8)(1 << w);
+                strcat(line, dice(5) == 0 ? marked[w] : plain[w]);
+            } else {
+                strcat(line, w == 5 ? "\\\\ap" : "nothing");
+            }
+            strcat(line, " ");
+        }
+        strcat(line, "\n");
+        put(line);
+    }
+    os_close(file);
+}
+
+static void check_mixed(const char *text, u16 flags, u8 want)
+{
+    static const char *const roots[] = { "tr" };
+    static FindQuery q;
+    Find *f;
+    FindHit h;
+    u16 i = 0;
+    int rc;
+
+    memset(&q, 0, sizeof q);
+    strcpy(q.text, text);
+    strcpy(q.name, "mixed.gw");
+    q.flags = flags;
+    CHECK_EQ(find_begin(&f, &q, roots, 1), GE_OK);
+    while ((rc = find_next(f, 0, &h)) != GE_EOF) {
+        if (rc != GE_OK)
+            continue;
+        while (i < PARAS && (has[i] & want) != want)
+            i++;
+        CHECK_EQ(h.para, i + 1);
+        i++;
+    }
+    while (i < PARAS && (has[i] & want) != want)
+        i++;
+    CHECK_EQ(i, PARAS);
+    find_end(f);
+}
+
+static void test_mixed(void)
+{
+    u16 i;
+
+    for (i = 0; i < 12; i++) {
+        make_mixed();
+        check_mixed("apple", 0, 1);
+        check_mixed("FIG", 0, 4);
+        check_mixed("fig pear", 0, 6);
+        check_mixed("pear apple plumtree fig", FQ_WORD, 15);
+        check_mixed("plum[t]ree", FQ_REGEX, 8);
+    }
+    os_remove("tr/mixed.gw");
+}
+
 static void test_binary(void)
 {
     static const char bin[] = "fox\0fox";
@@ -493,6 +583,7 @@ int main(int argc, char **argv)
     GT_RUN(test_long);
     GT_RUN(test_borders);
     GT_RUN(test_huge);
+    GT_RUN(test_mixed);
     GT_RUN(test_binary);
     GT_RUN(test_tree);
 #if GUS_UNIX

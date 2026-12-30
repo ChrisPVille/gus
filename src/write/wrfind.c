@@ -16,6 +16,7 @@ static struct {
     u8 attr;                    /* index into attrs, 0: any */
     u8 flags;                   /* TXF_NOCASE | TXF_WORD | TXF_REGEX */
     u8 back;
+    u8 deleted;                 /* also what is suggested to be deleted */
     u8 set;                     /* there is something to look for */
 } q;
 
@@ -51,6 +52,9 @@ static int compile(const WrDoc *d)
         flags = TXF_REGEX;
         text = q.attr ? "." : "^.+";
     }
+    /* A paragraph is found with all that is in it. */
+    if (!q.deleted && (q.text[0] || q.attr))
+        flags |= TXF_NODEL;
     rc = tx_find_init(&find, text, flags);
     if (rc != GE_OK) {
         tui_msgbox(tui_str(STR_WR_FIND), tui_str(rc == GE_TOOBIG ?
@@ -84,6 +88,7 @@ static int next_match(const TxStore *t, u32 from)
 static void widen(const TxStore *t)
 {
     const u16 mask = attrs[q.attr];
+    const u16 look = (u16)(mask | (q.deleted ? 0 : TXA_SUG_DEL));
     u32 end = find.pos + find.len;
     u16 n, a;
     u8 ch;
@@ -91,9 +96,9 @@ static void widen(const TxStore *t)
     if (q.text[0] || mask == 0)
         return;
     while (find.pos > 0 && tx_char(t, find.pos - 1) != '\n' &&
-           (tx_attr(t, find.pos - 1) & mask))
+           (tx_attr(t, find.pos - 1) & look) == mask)
         find.pos--;
-    while (tx_run(t, end, &ch, 1, &a) && ch != '\n' && (a & mask)) {
+    while (tx_run(t, end, &ch, 1, &a) && ch != '\n' && (a & look) == mask) {
         n = tx_run(t, end, NULL, 0x4000, &a);
         end += n;
     }
@@ -159,6 +164,7 @@ int wr_find_text(WrWin *w, const char *text)
     q.attr = 0;
     q.style[0] = 0;
     q.back = 0;
+    q.deleted = 0;
     q.set = 1;
     return show_next(w, 0);
 }
@@ -371,6 +377,7 @@ static void put_query(TuiDlg *d, WrWin *w)
     tui_dlg_set_check(d, ID_WR_CASE, !(q.flags & TXF_NOCASE));
     tui_dlg_set_check(d, ID_WR_WORD, q.flags & TXF_WORD);
     tui_dlg_set_check(d, ID_WR_REGEX, q.flags & TXF_REGEX);
+    tui_dlg_set_check(d, ID_WR_DELETED, q.deleted);
 }
 
 static void get_query(TuiDlg *d, const WrDoc *doc)
@@ -384,6 +391,7 @@ static void get_query(TuiDlg *d, const WrDoc *doc)
     q.flags = (u8)((tui_dlg_get_check(d, ID_WR_CASE) ? 0 : TXF_NOCASE) |
                    (tui_dlg_get_check(d, ID_WR_WORD) ? TXF_WORD : 0) |
                    (tui_dlg_get_check(d, ID_WR_REGEX) ? TXF_REGEX : 0));
+    q.deleted = (u8)(tui_dlg_get_check(d, ID_WR_DELETED) != 0);
     q.set = 1;
 }
 

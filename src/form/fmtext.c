@@ -25,12 +25,36 @@ int fm_col_name(u16 col, char *buf)
     return n;
 }
 
+/* Two digits at a time: a division takes 140 cycles of the 68010. */
+static const char pairs[201] =
+    "00010203040506070809101112131415161718192021222324"
+    "25262728293031323334353637383940414243444546474849"
+    "50515253545556575859606162636465666768697071727374"
+    "75767778798081828384858687888990919293949596979899";
+
+static char *put_pair(char *p, u16 v)
+{
+    const char *s = pairs + v + v;
+
+    *p++ = *s++;
+    *p++ = *s;
+    return p;
+}
+
+/* A number below 10,000, with all four digits. */
+static char *put_four(char *p, u16 v)
+{
+    u32 d = fm_divu(v, 100);
+
+    return put_pair(put_pair(p, (u16)d), (u16)(d >> 16));
+}
+
 int fm_utext(u32 v, char *buf)
 {
     u16 group[2], w;
-    char tmp[5];
+    char *p = buf;
     u32 d;
-    int n = 0, k = 0, len = 0, i;
+    u8 k = 0;
 
     while (v > 0xFFFFUL) {              /* four digits off the end */
         d = fm_divu(v >> 16, 10000);
@@ -40,24 +64,25 @@ int fm_utext(u32 v, char *buf)
         v = (u32)w << 16 | (u16)d;
     }
     w = (u16)v;
-    do {
-        d = fm_divu(w, 10);
-        tmp[n++] = (char)('0' + (u16)(d >> 16));
-        w = (u16)d;
-    } while (w);
-    while (n > 0)
-        buf[len++] = tmp[--n];
-    while (k > 0) {
-        w = group[--k];
-        for (i = 3; i >= 0; i--) {
-            d = fm_divu(w, 10);
-            buf[len + i] = (char)('0' + (u16)(d >> 16));
-            w = (u16)d;
-        }
-        len += 4;
+    if (w < 10) {
+        *p++ = (char)('0' + w);
+    } else if (w < 100) {
+        p = put_pair(p, w);
+    } else if (w >= 10000) {
+        d = fm_divu(w, 10000);
+        *p++ = (char)('0' + (u16)d);
+        p = put_four(p, (u16)(d >> 16));
+    } else if (w >= 1000) {
+        p = put_four(p, w);
+    } else {
+        d = fm_divu(w, 100);
+        *p++ = (char)('0' + (u16)d);
+        p = put_pair(p, (u16)(d >> 16));
     }
-    buf[len] = '\0';
-    return len;
+    while (k > 0)
+        p = put_four(p, group[--k]);
+    *p = '\0';
+    return (int)(p - buf);
 }
 
 typedef struct Text {
@@ -73,6 +98,15 @@ static void insert(Text *t, u16 at, const char *s, u16 len)
         t->full = 1;
         return;
     }
+    if (len == 1) {                     /* mostly: an operator, a bracket */
+        char *p = t->p + t->n;
+
+        for (; at < t->n; at++, p--)
+            *p = p[-1];
+        *p = *s;
+        t->n++;
+        return;
+    }
     if (at < t->n)
         memmove(t->p + at + len, t->p + at, (u16)(t->n - at));
     memcpy(t->p + at, s, len);
@@ -86,8 +120,11 @@ static void add(Text *t, const char *s)
 
 static void add_cell(Text *t, u16 row, u8 col, int row_abs, int col_abs)
 {
-    char b[12], *to;
-    int n = 0, i;
+    char tmp[12], *b;
+    int n = 0;
+
+    /* directly into the text if there is room for the longest one */
+    b = t->n + sizeof tmp < FM_SRC_MAX ? t->p + t->n : tmp;
 
     if (col_abs)
         b[n++] = '$';
@@ -99,8 +136,8 @@ static void add_cell(Text *t, u16 row, u8 col, int row_abs, int col_abs)
         t->full = 1;
         return;
     }
-    for (to = t->p + t->n, i = 0; i < n; i++)
-        *to++ = b[i];
+    if (b == tmp)
+        memcpy(t->p + t->n, tmp, (u16)n);
     t->n = (u16)(t->n + n);
 }
 

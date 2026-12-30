@@ -73,6 +73,14 @@ static u8 free_number(void)
     return no;
 }
 
+/* An operation that counts was applied; ctx is the book. */
+static void on_op(void *ctx, Doc *doc, const u8 *op, u16 n, int origin)
+{
+    (void)doc;
+    (void)origin;
+    ca_op_heard(ctx, op, n);
+}
+
 static int doc_new(CaDoc **out, const DocType *type, const char *path,
                    int flags, DocOpenInfo *info)
 {
@@ -91,6 +99,13 @@ static int doc_new(CaDoc **out, const DocType *type, const char *path,
         return rc;
     }
     d->b = doc_model(d->doc);
+    rc = doc_listen(d->doc, on_op, d->b);
+    if (rc != GE_OK) {
+        doc_close(d->doc);
+        mem_pfree(d);
+        return rc;
+    }
+    d->b->listens = 1;
     d->b->touched = ca_touched;
     d->b->touched_ctx = d;
     if (path == NULL)
@@ -251,8 +266,12 @@ int ca_doc_save(CaDoc *d)
         return ca_doc_save_as(d, NULL);
     say_saving(name);
     tui_progress_begin(tui_str(STR_CA_SAVE), name);
-    rc = doc_save(d->doc);
+    rc = doc_save_begin(d->doc);        /* mostly at once */
     tui_progress_end();
+    /* The file gets the values of now, whatever is calculated until it is
+     * written. */
+    if (rc == GE_OK && doc_saving(d->doc))
+        (void)ca_keep_start(d->b);
     return saved(d, name, rc);
 }
 
@@ -283,6 +302,8 @@ int ca_doc_save_as(CaDoc *d, const char *path)
     tui_progress_begin(tui_str(STR_CA_SAVE), name);
     rc = doc_save_as(d->doc, buf);
     tui_progress_end();
+    if (!doc_saving(d->doc))
+        ca_keep_end(d->b);          /* of a save before, which this replaces */
     if (rc == GE_OK) {
         d->number = 0;
         d->source[0] = 0;

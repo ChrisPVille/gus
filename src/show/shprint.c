@@ -34,7 +34,10 @@ typedef struct Job {
     u8 nx, ny;                  /* places */
     u16 slide, slides, pages;
     u16 row;                    /* of the canvas */
+    u16 from, to;               /* pages wanted, to = 0: all */
+    u16 lost, lost_at;          /* slides that lost text, and the first one */
     ShCanvas c;                 /* fixed pitch */
+    ShDraw draw;
     ShPaper p;
     ShSlide s;
     PrLen x, y, w, h;           /* the frame of the slide */
@@ -132,23 +135,30 @@ static int put_frame(Job *j)
 
 /* ---- fixed pitch ---- */
 
-/* Draws the slide on the canvas. */
+/* Draws the frame of the slide on the canvas and begins with the slide. */
 static void draw_cells(Job *j)
 {
     const int x = (int)(j->x / CELL_W), y = (int)(j->y / CELL_H);
     const int w = (int)(j->w / CELL_W), h = (int)(j->h / CELL_H);
-    int i;
+    static u8 line[32];
+    int i, n;
 
-    for (i = x; i < x + w; i++) {
-        sh_put(&j->c, i, y, i == x || i == x + w - 1 ? '+' : '-', 0);
-        sh_put(&j->c, i, y + h - 1, i == x || i == x + w - 1 ? '+' : '-', 0);
+    memset(line, '-', sizeof line);
+    for (i = x + 1; i < x + w - 1; i += n) {
+        n = GUS_MIN(x + w - 1 - i, (int)sizeof line);
+        sh_putn(&j->c, i, y, line, n, 0);
+        sh_putn(&j->c, i, y + h - 1, line, n, 0);
+    }
+    for (i = x; i < x + w; i += w - 1) {
+        sh_put(&j->c, i, y, '+', 0);
+        sh_put(&j->c, i, y + h - 1, '+', 0);
     }
     for (i = y + 1; i < y + h - 1; i++) {
         sh_put(&j->c, x, i, '|', 0);
         sh_put(&j->c, x + w - 1, i, '|', 0);
     }
-    (void)sh_draw(&j->c, x + 1, y + 1, w - 2, h - 2, &j->k, &j->s,
-                  j->deck, SH_ALL, NULL);
+    sh_draw_begin(&j->draw, &j->c, x + 1, y + 1, w - 2, h - 2, &j->k, &j->s,
+                  j->deck, SH_ALL);
 }
 
 /* What a printer has for a semigraphic character. */
@@ -163,30 +173,43 @@ static u8 plain(u8 ch, u8 look)
     return ch < 32 ? ' ' : ch;
 }
 
+/* Cells from `at` on that need no printing, up to `end`. */
+static const u8 *skip_blanks(const u8 *at, const u8 *end, u16 size)
+{
+    while (at < end && *at == ' ' && !(at[size] & SHL_SOLID))
+        at++;
+    return at;
+}
+
+#define BLANKS 6                /* so many are passed over, not printed */
+
 /* Prints the next row that is not empty; 0 if there is none. */
 static int put_row(Job *j, int *rc)
 {
     PrOut *o = &j->out;
+    const u16 size = (u16)(j->c.rows * j->c.cols);
     u8 buf[64];
-    const u8 *ch, *look;
-    int x, n, bold;
+    const u8 *row, *at, *end;
+    int n, bold, blanks;
 
     for (; j->row < j->c.rows; j->row++) {
-        ch = j->c.ch + (u16)(j->row * j->c.cols);
-        look = j->c.look + (u16)(j->row * j->c.cols);
-        for (x = 0; x < j->c.cols && ch[x] == ' ' && !(look[x] & SHL_SOLID);
-             x++)
-            ;
-        if (x == j->c.cols)
+        row = j->c.ch + (u16)(j->row * j->c.cols);
+        end = row + j->c.cols;
+        at = skip_blanks(row, end, size);
+        if (at == end)
             continue;
-        for (*rc = GE_OK; x < j->c.cols && *rc == GE_OK; x += n) {
-            bold = look[x] & SHL_BOLD;
-            for (n = 0; n < (int)sizeof buf && x + n < j->c.cols &&
-                        (look[x + n] & SHL_BOLD) == bold; n++)
-                buf[n] = plain(ch[x + n], look[x + n]);
-            *rc = o->drv->text(o, x * CELL_W, j->row * CELL_H + CELL_H / 2,
+        for (*rc = GE_OK; at < end && *rc == GE_OK; ) {
+            bold = at[size] & SHL_BOLD;
+            for (n = blanks = 0; n < (int)sizeof buf && at + n < end &&
+                 (at[size + n] & SHL_BOLD) == bold && blanks < BLANKS; n++) {
+                buf[n] = plain(at[n], at[size + n]);
+                blanks = buf[n] == ' ' ? blanks + 1 : 0;
+            }
+            *rc = o->drv->text(o, (PrLen)(at - row) * CELL_W,
+                               j->row * CELL_H + CELL_H / 2,
                                bold ? PR_COURIER + PR_F_BOLD : PR_COURIER,
-                               CELL_H, buf, (u16)n);
+                               CELL_H, buf, (u16)(n - blanks));
+            at = skip_blanks(at + n, end, size);
         }
         j->row++;
         return 1;
@@ -266,6 +289,8 @@ static int job_begin(void **job, const TxDoc *tx, const GssSheet *sheet,
     j->out.drv = drv;
     j->out.page = &j->page;
     j->out.w = w;
+    j->from = o->from;
+    j->to = o->to;
     set_page(j, tx, o->copies);
     rc = GE_OK;
     if (drv->fixed_pitch)
@@ -344,9 +369,34 @@ static int begin_slide(Job *j)
     return frame ? put_frame(j) : GE_OK;
 }
 
+/* The last job that was completed: slides that lost text. */
+u16 sh_lost;
+static u16 lost_at;
+
+u16 sh_print_lost(u16 *first)
+{
+    const u16 n = sh_lost;
+
+    *first = lost_at;
+    sh_lost = 0;
+    return n;
+}
+
+/* Notes a slide of which not all is on the page. */
+static void note_lost(Job *j)
+{
+    if (!(j->out.drv->fixed_pitch ? j->draw.cut || j->draw.f.lost
+                                  : j->p.lost) ||
+        (j->to && (page_no(j) < j->from || page_no(j) > j->to)))
+        return;
+    if (j->lost++ == 0)
+        j->lost_at = (u16)(j->slide + 1);
+}
+
 /* A slide is set: what comes next. */
 static u8 after_slide(Job *j)
 {
+    note_lost(j);
     j->slide++;
     if (j->form == SF_NOTES) {
         j->note_at = j->s.from;
@@ -374,6 +424,8 @@ static int one_step(Job *j)
     case J_SET:
         if (!j->out.drv->fixed_pitch)
             rc = sh_paper_step(&j->p);
+        else if (sh_draw_step(&j->draw))
+            rc = GE_BUSY;
         if (rc == GE_BUSY)
             return rc;
         j->state = after_slide(j);
@@ -400,6 +452,8 @@ static int one_step(Job *j)
             if (rc == GE_OK)
                 rc = j->out.drv->end_doc(&j->out, j->pages);
             j->state = J_DONE;
+            sh_lost = j->lost;
+            lost_at = j->lost_at;
         }
         break;
     default:
@@ -408,13 +462,14 @@ static int one_step(Job *j)
     return rc != GE_OK ? rc : j->state == J_DONE ? GE_OK : GE_BUSY;
 }
 
-/* A step here sets a paragraph, mostly two lines: half as many as the lines
- * asked for. */
+/* A step here sets a line, or prepares something: as many as the lines asked
+ * for, but one if there is no hurry. */
 static int job_step(void *job, u16 units)
 {
     int rc = GE_BUSY;
 
-    units = (u16)((units + 1) / 2);
+    if (units <= 2)
+        units = 1;
     while (units-- > 0 && rc == GE_BUSY)
         rc = one_step((Job *)job);
     return rc;

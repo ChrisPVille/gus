@@ -6,7 +6,7 @@
 static const char *const names[CF_COUNT] = {
     "name", "given", "org", "title", "phone", "home", "mobile", "fax",
     "email", "web", "street", "city", "region", "postcode", "country", "bday",
-    "cat", "note"
+    "cat", "note", "anniv"
 };
 
 void cd_map(CdMap *m, const RecSet *s)

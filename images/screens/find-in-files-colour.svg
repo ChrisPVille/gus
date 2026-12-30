@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="742.4" height="500" viewBox="0 0 742.4 500">
+<title>GUS: Find in Files: all places with the word "tank"</title>
+<rect width="100%" height="100%" fill="#101010"/>
+<g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
+<rect x="10" y="10" width="722.7" height="20.3" fill="#aaaaaa"/>
+<rect x="10" y="30" width="298.29" height="20.3" fill="#0000aa"/>
+<rect x="307.99" y="30" width="117.69" height="20.3" fill="#aaaaaa"/>
+<rect x="425.38" y="30" width="307.32" height="20.3" fill="#0000aa"/>
+<rect x="10" y="50" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="70" width="126.72" height="20.3" fill="#aaaaaa"/>
+<rect x="136.42" y="70" width="596.28" height="20.3" fill="#0000aa"/>
+<rect x="10" y="90" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="110" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="130" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="150" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="170" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="190" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="210" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="230" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="250" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="270" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="290" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="310" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="330" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="350" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="370" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="390" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="410" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="430" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="450" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="470" width="722.7" height="20.3" fill="#aaaaaa"/>
+<text x="28.06" y="24.8" textLength="9.03" fill="#aa0000">F</text>
+<text x="37.09" y="24.8" textLength="27.09" fill="#000000">ile</text>
+<text x="82.24" y="24.8" textLength="9.03" fill="#aa0000">V</text>
+<text x="91.27" y="24.8" textLength="27.09" fill="#000000">iew</text>
+<text x="136.42" y="24.8" textLength="9.03" fill="#aa0000">T</text>
+<text x="145.45" y="24.8" textLength="36.12" fill="#000000">ools</text>
+<text x="199.63" y="24.8" textLength="9.03" fill="#aa0000">W</text>
+<text x="208.66" y="24.8" textLength="45.15" fill="#000000">indow</text>
+<text x="271.87" y="24.8" textLength="9.03" fill="#aa0000">H</text>
+<text x="280.9" y="24.8" textLength="27.09" fill="#000000">elp</text>
+<text x="317.02" y="44.8" textLength="99.33" fill="#000000">Found: tank</text>
+<text x="705.31" y="44.8" textLength="9.03" fill="#ffffff">v</text>
+<path d="M14.52 40H10M14.52 40H307.99" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M429.89 40H425.38M429.89 40H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M718.85 40H714.34M718.85 40H732.4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="64.8" textLength="207.69" fill="#ffff55">12 found, 11 files read</text>
+<text x="723.37" y="64.8" textLength="9.03" fill="#aaaaaa">^</text>
+<text x="10" y="84.8" textLength="63.21" fill="#0000aa">deck.gs</text>
+<text x="181.57" y="84.8" textLength="18.06" fill="#00aaaa">10</text>
+<text x="217.69" y="84.8" textLength="27.09" fill="#aaaaaa">The</text>
+<text x="253.81" y="84.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="289.93" y="84.8" textLength="162.54" fill="#aaaaaa">s lasted nine days</text>
+<text x="723.37" y="84.8" textLength="9.03" fill="#ffffff">#</text>
+<text x="10" y="104.8" textLength="63.21" fill="#aaaaaa">deck.gs</text>
+<text x="181.57" y="104.8" textLength="18.06" fill="#00aaaa">16</text>
+<text x="217.69" y="104.8" textLength="117.39" fill="#aaaaaa">Build a third</text>
+<text x="344.11" y="104.8" textLength="36.12" fill="#ffffff">tank</text>
+<rect x="723.37" y="90" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="124.8" textLength="81.27" fill="#aaaaaa">report.gw</text>
+<text x="181.57" y="124.8" textLength="18.06" fill="#00aaaa">11</text>
+<text x="217.69" y="124.8" textLength="207.69" fill="#aaaaaa">June to August. The two</text>
+<text x="434.41" y="124.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="470.53" y="124.8" textLength="252.84" fill="#aaaaaa">s held enough for nine days&gt;</text>
+<rect x="723.37" y="110" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="144.8" textLength="81.27" fill="#aaaaaa">report.gw</text>
+<text x="181.57" y="144.8" textLength="18.06" fill="#00aaaa">13</text>
+<text x="217.69" y="144.8" textLength="99.33" fill="#aaaaaa">Add a third</text>
+<text x="326.05" y="144.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="371.2" y="144.8" textLength="135.45" fill="#aaaaaa">of 1,000 litres</text>
+<rect x="723.37" y="130" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="164.8" textLength="81.27" fill="#aaaaaa">report.gw</text>
+<text x="181.57" y="164.8" textLength="18.06" fill="#00aaaa">16</text>
+<text x="217.69" y="164.8" textLength="162.54" fill="#aaaaaa">to build the third</text>
+<text x="389.26" y="164.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="434.41" y="164.8" textLength="288.96" fill="#aaaaaa">before the spring meeting and t&gt;</text>
+<rect x="723.37" y="150" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="184.8" textLength="81.27" fill="#aaaaaa">cards.grf</text>
+<text x="190.6" y="184.8" textLength="9.03" fill="#00aaaa">9</text>
+<text x="217.69" y="184.8" textLength="162.54" fill="#aaaaaa">office Permits for</text>
+<text x="389.26" y="184.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="425.38" y="184.8" textLength="108.36" fill="#aaaaaa">s and pumps.</text>
+<rect x="723.37" y="170" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="204.8" textLength="81.27" fill="#aaaaaa">cards.grf</text>
+<text x="181.57" y="204.8" textLength="18.06" fill="#00aaaa">18</text>
+<text x="217.69" y="204.8" textLength="153.51" fill="#aaaaaa">Leopold Ravenscar</text>
+<text x="380.23" y="204.8" textLength="36.12" fill="#ffffff">Tank</text>
+<text x="416.35" y="204.8" textLength="307.02" fill="#aaaaaa">s 555-0118 leopold.ravenscar@exam&gt;</text>
+<rect x="723.37" y="190" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="224.8" textLength="72.24" fill="#aaaaaa">plan.grf</text>
+<text x="190.6" y="224.8" textLength="9.03" fill="#00aaaa">1</text>
+<text x="217.69" y="224.8" textLength="288.96" fill="#aaaaaa">0000004096 Build the third water</text>
+<text x="515.68" y="224.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="560.83" y="224.8" textLength="162.54" fill="#aaaaaa">doing high 2026-1&gt;</text>
+<rect x="723.37" y="210" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="244.8" textLength="72.24" fill="#aaaaaa">plan.grf</text>
+<text x="190.6" y="244.8" textLength="9.03" fill="#00aaaa">2</text>
+<text x="217.69" y="244.8" textLength="207.69" fill="#aaaaaa">Get a quotation for the</text>
+<text x="434.41" y="244.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="479.56" y="244.8" textLength="243.81" fill="#aaaaaa">done normal 2026-10-05 202&gt;</text>
+<rect x="723.37" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="264.8" textLength="72.24" fill="#aaaaaa">plan.grf</text>
+<text x="190.6" y="264.8" textLength="9.03" fill="#00aaaa">5</text>
+<text x="217.69" y="264.8" textLength="207.69" fill="#aaaaaa">0000020480 1 Set up the</text>
+<text x="434.41" y="264.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="479.56" y="264.8" textLength="243.81" fill="#aaaaaa">todo normal 2026-10-23 202&gt;</text>
+<rect x="723.37" y="250" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="284.8" textLength="99.33" fill="#aaaaaa">thirdtan.gw</text>
+<text x="190.6" y="284.8" textLength="9.03" fill="#00aaaa">1</text>
+<text x="217.69" y="284.8" textLength="45.15" fill="#aaaaaa">Third</text>
+<text x="271.87" y="284.8" textLength="36.12" fill="#ffffff">tank</text>
+<rect x="723.37" y="270" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="304.8" textLength="99.33" fill="#aaaaaa">watering.gw</text>
+<text x="190.6" y="304.8" textLength="9.03" fill="#00aaaa">2</text>
+<text x="217.69" y="304.8" textLength="424.41" fill="#aaaaaa">In the evening only, and at the root. The third</text>
+<text x="651.13" y="304.8" textLength="36.12" fill="#ffffff">tank</text>
+<text x="696.28" y="304.8" textLength="27.09" fill="#aaaaaa">sh&gt;</text>
+<rect x="723.37" y="290" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<rect x="723.37" y="310" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<rect x="723.37" y="330" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<rect x="723.37" y="350" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<rect x="723.37" y="370" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<rect x="723.37" y="390" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<rect x="723.37" y="410" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 440H10M14.52 440H723.37" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="464.8" textLength="234.78" fill="#aaaaaa">/tmp/tester/garden/deck.gs</text>
+<text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
+<text x="19.03" y="484.8" textLength="45.15" fill="#aa0000">Enter</text>
+<text x="73.21" y="484.8" textLength="45.15" fill="#000000">opens</text>
+<text x="136.42" y="484.8" textLength="18.06" fill="#aa0000">F3</text>
+<text x="163.51" y="484.8" textLength="36.12" fill="#000000">View</text>
+<text x="217.69" y="484.8" textLength="45.15" fill="#aa0000">Space</text>
+<text x="271.87" y="484.8" textLength="144.48" fill="#000000">Stop or continue</text>
+<text x="434.41" y="484.8" textLength="45.15" fill="#aa0000">Alt+\</text>
+<text x="488.59" y="484.8" textLength="90.3" fill="#000000">New search</text>
+</g>
+</svg>

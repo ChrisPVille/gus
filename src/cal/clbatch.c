@@ -250,7 +250,7 @@ static int import(const Args *a)
         return complain(STR_CL_B_OPEN, path, rc);
     rc = cl_import_file(c, OS_STDIN, cl_format(a->in), 0, &res);
     if (rc == GE_OK && doc_modified(c->doc))
-        rc = doc_save(c->doc);
+        rc = rec_doc_save(c->doc, 1);
     c->drop = (u8)(rc != GE_OK);
     cl_cal_release(c);
     if (rc == GE_OK && cl_is_own(path))

@@ -13,7 +13,7 @@
 enum {
     CF_NAME, CF_GIVEN, CF_ORG, CF_TITLE, CF_PHONE, CF_HOME, CF_MOBILE, CF_FAX,
     CF_EMAIL, CF_WEB, CF_STREET, CF_CITY, CF_REGION, CF_POSTCODE, CF_COUNTRY,
-    CF_BDAY, CF_CAT, CF_NOTE, CF_COUNT
+    CF_BDAY, CF_CAT, CF_NOTE, CF_ANNIV, CF_COUNT
 };
 typedef struct CdMap {
     u8 f[CF_COUNT];             /* their numbers in a file */
@@ -36,6 +36,7 @@ struct CdWin {
     u8 finding;                 /* letters go to `find` */
     u8 due;                     /* the details are of another record */
     u32 due_at;                 /* start of the pause before they change */
+    char sign;                  /* rec_book_sign() on the status line */
 };
 extern CdWin *cd_wins;
 

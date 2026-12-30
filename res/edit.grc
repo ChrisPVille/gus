@@ -45,6 +45,7 @@
 #   show marks                  Alt+*                 Esc *
 #   suggest changes on/off      Alt+#                 Esc #
 #   accept a suggestion         Alt+"                 Esc "
+#   reject a suggestion         Ctrl+G                Ctrl+G
 #
 # Italic is Ctrl+T ("tilted") because Ctrl+I is the Tab key of a terminal.
 # Esc then a key works on a PC as well.
@@ -137,6 +138,7 @@ keymap cua
   KC_EDIT Alt+*           view.marks
   KC_EDIT Alt+#           sug.mode
   KC_EDIT "Alt+\""        sug.accept
+  KC_EDIT Ctrl+G          sug.reject
 end
 
 # The first key of a command is the one menus show: here those a VT100 has.

@@ -154,12 +154,26 @@ static int match_string(u32 pos)
     return memcmp(p, se.str, se.len) == 0;
 }
 
+/* The first character from pos to end-1 that is suggested to be deleted, or
+ * end. */
+static u32 first_deleted(u32 pos, u32 end)
+{
+    u16 n, attr;
+
+    for (; pos < end; pos += n) {
+        n = tx_run(se.t, pos, NULL, (u16)GUS_MIN(end - pos, 0x4000UL), &attr);
+        if (n == 0 || (attr & TXA_SUG_DEL))
+            break;
+    }
+    return GUS_MIN(pos, end);
+}
+
 /* Tries a match at pos, with all conditions. If only the paragraph's style
  * is wrong, *skip is set: nothing else in the paragraph needs a look. */
 static int match_at(u32 pos, int *skip)
 {
     TxFind *f = se.f;
-    u32 len = se.len;
+    u32 len = se.len, stop;
     u16 steps = 0, attr;
     int ok;
 
@@ -175,6 +189,15 @@ static int match_at(u32 pos, int *skip)
     }
     if (!ok)
         return 0;
+    if ((f->flags & TXF_NODEL) && len > 0 &&
+        (stop = first_deleted(pos, pos + len)) != pos + len) {
+        /* An expression may match less than that, too. */
+        if (se.len > 0 || stop == pos ||
+            !tx_re_match(f->prog + TX_RE_CODE, f->flags, pos, stop, &len,
+                         &steps))
+            return 0;
+        spend(steps / 4);
+    }
     if (f->attr_mask != 0) {
         attr = TX_WIN_AT(pos) == '\n' ? 0 : tx_attr(se.t, pos);
         if ((attr & f->attr_mask) != f->attr_value)

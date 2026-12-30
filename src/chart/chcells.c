@@ -9,6 +9,10 @@
  * A line goes from column to column with line-drawing characters. Its
  * points are drawn over all lines, so that they can be told apart without
  * colours. */
+#if defined(__GNUC__) && !defined(__clang__)
+/* The bars of a chart are narrow: a call of memset costs more than a loop. */
+#pragma GCC optimize ("no-tree-loop-distribute-patterns")
+#endif
 #include "ch_int.h"
 #include "gusscr.h"
 #include "guscore.h"
@@ -406,10 +410,10 @@ static int label(ChDraw *w)
 
 static int bar(ChDraw *w, const FmNum *v)
 {
-    const u32 n = w->data->points;
+    const u16 n = w->data->points;
     const int ns = w->series;
-    int x = (int)((u32)w->i * (u16)w->pw / n), at;
-    int slot = (int)(((u32)w->i + 1) * (u16)w->pw / n) - x;
+    int x = (int)ch_share(w->i, (u16)w->pw, n), at;
+    int slot = (int)ch_share((u32)w->i + 1, (u16)w->pw, n) - x;
     int wide = GUS_MAX((slot - 1) / ns, 1), y, end;
 
     if (ns == 1 && wide > 3)
@@ -440,26 +444,28 @@ static void line_cell(ChDraw *w, int x, int r, u8 ch)
 {
     const u16 at = (u16)((u16)r * (u16)w->c.cols + (u16)(w->px + x));
 
-    if (!(w->c.look[at] & CH_L_MARK))
-        put(w, w->px + x, r, ch, (u8)(CH_L_SERIES + w->s));
+    if (r < 0 || r >= w->c.rows || w->px + x >= w->c.cols ||
+        (w->c.look[at] & CH_L_MARK))
+        return;
+    w->c.ch[at] = ch;
+    w->c.look[at] = (u8)(CH_L_SERIES + w->s);
 }
 
-/* d * k / n, rounded. */
-static int between(int d, int k, int n)
-{
-    const i32 t = 2 * (i32)(i16)d * (i16)k;
-
-    return (int)((t < 0 ? t - n : t + n) / (2 * (i32)n));
-}
-
-/* From the point before to (x, r). */
+/* From the point before to (x, r): in column k that is (r - r0) * k / dx,
+ * rounded, which is added up without a division. */
 static void line_to(ChDraw *w, int x, int r)
 {
     const int x0 = w->lastx, r0 = w->lasty;
-    int k, y, p = r0, dx = x - x0;
+    const int up = r < r0, by = 2 * (up ? r0 - r : r - r0);
+    int k, y, p = r0, dx = x - x0, rest = dx, steps = 0;
 
     for (k = dx > 0 ? 1 : 0; k <= dx; k++) {
-        y = dx > 0 ? r0 + between(r - r0, k, dx) : r;
+        y = r;
+        if (dx > 0) {
+            for (rest += by; rest >= 2 * dx; rest -= 2 * dx)
+                steps++;
+            y = up ? r0 - steps : r0 + steps;
+        }
         if (y == p) {
             line_cell(w, x0 + k, y, SG_HLINE);
             continue;

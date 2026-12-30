@@ -24,6 +24,9 @@ typedef struct ShCanvas {
     u8 *look;                   /* SHL_* of each */
     u8 *was;                    /* both as last shown; NULL: unknown */
     u8 shown;                   /* 0: `was` counts for nothing */
+    u8 old[32];                 /* bits of the rows still to be shown,
+                                 * whatever `was` says */
+    u8 next;                    /* the rows before it are as on the screen */
 } ShCanvas;
 
 #define SHL_BOLD 0x01

@@ -469,6 +469,36 @@ static void schedule(void)
     settle();
 }
 
+/* A save: the time until the document is safe on the disk, which the user
+ * waits for, and until its file and the index are written, in idle slices. */
+static void save_it(RecBook *b, const char *name)
+{
+    char line[60];
+    u32 t, most = 0, all = 0;
+    u16 n = 0, many = 0;
+    int more;
+
+    begin();
+    must(rec_book_save(b), "save");
+    tui_update();
+    say(name, end(), 1, 2400);
+    while (doc_saving(b->doc)) {
+        begin();
+        more = doc_idle(b->doc);
+        t = end();
+        if (!more)
+            doc_tick(b->doc, os_ticks());   /* it waits for a pause */
+        all += t;
+        most = GUS_MAX(most, t);
+        many = (u16)(many + (t > 160));
+        n++;
+    }
+    gus_fmt(line, sizeof line, "    its file written, in %u slices", n);
+    say(line, all, 1, 0);
+    say("    longest slice", most, 1, 160);
+    printf("    %u over 160 K\n", many);
+}
+
 static void files(void)
 {
     u32 id;
@@ -477,9 +507,7 @@ static void files(void)
     Doc *d;
     u16 n, unknown;
 
-    begin();
-    must(doc_save(pl_wins->book->doc), "save");
-    say("save", end(), 1, 40000UL);
+    save_it(pl_wins->book, "save");
     settle();
     f = os_open("bench.ics", OS_WR | OS_CREATE | OS_TRUNC);
     begin();

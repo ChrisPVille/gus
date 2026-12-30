@@ -189,9 +189,8 @@ static void follow(EdView *v, const u8 *op, u16 n, const u8 *p, u32 at, u8 ch,
         return;
     }
 
-    if (!tx_op_extent(op, n, &from, &to))
+    if (!tx_op_span(op, n, &from, &to, &delta))
         return;                 /* properties only */
-    delta = tx_op_delta(op, n);
     marks = touches_marks(v, p, op + n);
     v->lines = tx_para_count(v->t);
     sel = v->cur != v->anchor;
@@ -220,6 +219,27 @@ static void follow(EdView *v, const u8 *op, u16 n, const u8 *p, u32 at, u8 ch,
     ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
 }
 
+/* The same during a long change: the lines are laid out when it is over. */
+static void follow_held(EdView *v, const u8 *op, u16 n)
+{
+    const int sel = v->cur != v->anchor;
+
+    v->lines = tx_para_count(v->t);
+    if (v->self) {
+        v->cur = v->anchor = v->target;
+    } else {
+        v->cur = tx_op_map(op, n, v->cur, 0);
+        v->anchor = sel ? tx_op_map(op, n, v->anchor, 0) : v->cur;
+        v->tattr_ok = 0;
+    }
+    if (v->row != NULL) {
+        v->row[0].pos = tx_op_map(op, n, v->row[0].pos, 0);
+        if (!v->stale)
+            ed_go_stale(v);
+    }
+    ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
+}
+
 static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
 {
     EdView *v = (EdView *)ctx;
@@ -231,6 +251,10 @@ static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
 
     (void)d;
     (void)origin;
+    if (v->hold && !v->undoing) {
+        follow_held(v, op, n);
+        return;
+    }
     p = first_change(op, n, &at);
     if (p == NULL)
         return;

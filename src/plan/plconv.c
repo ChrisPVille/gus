@@ -379,7 +379,7 @@ int pl_batch(int argc, char **argv)
     flags = writes || a.plan == NULL ? DOC_CREATE : 0;
     if (!writes)
         flags |= DOC_READONLY;
-    rc = doc_open(&d, &pl_type, path, flags, &info);
+    rc = rec_doc_open(&d, &pl_type, path, flags, &info);
     if (rc == GE_OK && writes && info.read_only) {
         doc_close(d);
         rc = GE_LOCKED;
@@ -389,7 +389,7 @@ int pl_batch(int argc, char **argv)
     if (writes) {
         rc = change(&a, d);
         if (rc == GE_OK && doc_modified(d)) {
-            rc = doc_save(d);
+            rc = rec_doc_save(d, a.in != NULL);
             if (rc == GE_OK && own(path))
                 pl_watch_tell(rec_of(d));
         }

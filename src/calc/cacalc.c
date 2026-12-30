@@ -10,7 +10,8 @@
 /* Work between two looks at the clock, which costs 2 ms on the CMMC-68: as much
  * as was found to take most of a slice. In operations of the formula core;
  * looking for who refers to what is done for a quarter as many formulas. */
-#define STEP_FIRST 30
+#define STEP_FIRST 20
+#define STEP_MIN 5
 #define STEP_MAX 2000             /* without a clock */
 #define STEP_TIMED 45            /* or a slice after cheap work is too long */
 
@@ -48,21 +49,23 @@ static int join(FmRange *p, const FmRange *r)
     return 1;
 }
 
+int ca_area_add(FmRange *a, u8 *n, u8 max, const FmRange *r)
+{
+    if (*n && join(&a[*n - 1], r))
+        return 1;
+    /* The last one is complete; it may be the next row of the others. */
+    while (*n > 1 && join(&a[*n - 2], &a[*n - 1]))
+        --*n;
+    if (*n == max)
+        return 0;
+    a[(*n)++] = *r;
+    return 1;
+}
+
 void ca_pend(CaBook *b, const FmRange *r)
 {
-    if (b->all)
-        return;
-    if (!b->npend || !join(&b->pend[b->npend - 1], r)) {
-        /* The last one is complete; it may be the next row of the others. */
-        while (b->npend > 1 && join(&b->pend[b->npend - 2],
-                                    &b->pend[b->npend - 1]))
-            b->npend--;
-        if (b->npend == CA_PENDING) {
-            b->all = 1;
-            return;
-        }
-        b->pend[b->npend++] = *r;
-    }
+    if (!b->all && !ca_area_add(b->pend, &b->npend, CA_PENDING, r))
+        b->all = 1;
 }
 
 void ca_pend_shift(CaBook *b, const FmAdjust *a)
@@ -301,7 +304,7 @@ static int work(CaBook *b)
     int rc;
 
     if (b->sources) {
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < 3; i++) {
             if (!next_formula(b, &flags)) {
                 b->sources = 0;
                 break;
@@ -420,11 +423,11 @@ int ca_calc_slice(CaBook *b, u32 now, u16 ms)
      * work of a slice becomes less for a while. */
     if (b->since) {
         took = (u16)GUS_MIN(now - b->since_at, 1000);
-        if (took <= ms / 2)
-            b->step = (u16)(b->step + b->step / 2U);
-        else
-            b->step = (u16)((u32)b->step * ms / took);
-        b->step = (u16)GUS_MAX(GUS_MIN(b->step, STEP_TIMED), 10);
+        took = (u16)GUS_MAX(took, ms / 2);      /* twice as many at most */
+        b->step = (u16)((u32)b->step * ms / took);
+        b->step = (u16)GUS_MAX(GUS_MIN(b->step, STEP_TIMED), STEP_MIN);
+    } else {
+        b->step = STEP_FIRST;
     }
     b->since_at = now;
     b->since = (u8)work(b);

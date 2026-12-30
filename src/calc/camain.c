@@ -6,7 +6,8 @@
 #include "gusres.h"
 
 #define TICK_MS 240             /* between looks at a document's journal */
-#define SLICE_MS 18             /* of recalculation between two keys */
+#define BUSY_MS 300             /* a shorter calculation is not told of */
+#define SLICE_MS 14             /* of recalculation between two keys */
 #define BUF 4096U
 
 /* ================= opening ================= */
@@ -130,12 +131,33 @@ int ca_open(const char *path)
 
 /* ================= idle work ================= */
 
-/* Design rule 8: at most one slice. */
+/* Tells the user how a save goes on: the file is written in idle time. */
+static void show_saving(CaDoc *d)
+{
+    const int now = doc_saving(d->doc), err = doc_save_error(d->doc);
+    char name[OS_NAME_MAX];
+
+    if (now != d->saving)
+        ca_status_due(d);
+    d->saving = (u8)now;
+    if (err != GE_OK && err != d->save_err) {
+        ca_doc_name(d, name, sizeof name);
+        tui_status_msgf(tui_str(err == GE_LOCKED ? STR_CA_TAKEN
+                                                 : STR_CA_LATER),
+                        name, ca_reason(err));
+        scr_bell();
+        ca_status_due(d);
+    }
+    d->save_err = (i8)err;
+}
+
+/* Design rule 8: at most one slice. What the user sees comes first, then
+ * writing files. */
 int ca_idle(void *ctx)
 {
     CaDoc *d;
     u32 now;
-    u8 busy;
+    u8 busy, shown;
     int more = 0;
 
     (void)ctx;
@@ -146,13 +168,19 @@ int ca_idle(void *ctx)
         if (now - d->tick_at >= TICK_MS) {
             d->tick_at = now;
             doc_tick(d->doc, now);
+            if (d->busy)
+                more = 1;               /* that was a slice */
         }
         if (more)
             continue;                   /* one after the other */
         busy = (u8)ca_calc_slice(d->b, now, SLICE_MS);
-        if (busy != d->busy ||
+        if (busy && !d->busy)
+            d->busy_at = now;
+        d->busy = busy;
+        shown = (u8)(busy && now - d->busy_at >= BUSY_MS);
+        if (shown != d->busy_shown ||
             (d->stale_shown && !ca_calc_pending(d->b))) {
-            d->busy = busy;
+            d->busy_shown = shown;
             d->stale_shown = 0;
             ca_status_due(d);
         }
@@ -163,6 +191,13 @@ int ca_idle(void *ctx)
         }
         if (!d->b->full)
             d->told = 0;
+    }
+    for (d = ca_docs; d != NULL; d = d->next) {
+        if (!more)
+            more = doc_idle(d->doc);
+        if (doc_saving(d->doc) != d->saving ||
+            doc_save_error(d->doc) != d->save_err)
+            show_saving(d);
     }
     return more;
 }

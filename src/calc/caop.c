@@ -226,26 +226,56 @@ static void take_cell(Rd *r, CaCell *c)
 
 /* ---- cells ---- */
 
-/* Puts a cell into the book, with all that goes with it. */
 int ca_cell_put(CaBook *b, const FmCell *at, const CaCell *c)
+{
+    int rc = ca_st_write(&b->sheet[at->sheet]->st, at->row, at->col, c);
+
+    if (rc == GE_OK && (c->flags & CE_FORMULA))
+        ca_deps_set(b, at, c->code, c->clen);
+    return rc;
+}
+
+/* A cell of an operation. The value of a formula that goes is set aside, and
+ * one that comes back gets its own (cakeep.c). */
+static int put_cell(CaBook *b, const FmCell *at, CaCell *c)
 {
     CaSheet *s = b->sheet[at->sheet];
     CaCell old;
-    int rc;
 
-    old.flags = 0;
-    if (s->st.formulas)
-        (void)ca_st_value(&s->st, at->row, at->col, &old);
-    rc = ca_st_write(&s->st, at->row, at->col, c);
-    if (rc)
-        return rc;
-    if (c->flags & CE_FORMULA)
-        ca_deps_set(b, at, c->code, c->clen);
-    else if (old.flags & CE_FORMULA)
-        ca_deps_set(b, at, NULL, 0);
+    if (b->listens) {
+        old.flags = 0;
+        if (s->st.formulas)
+            (void)ca_st_value(&s->st, at->row, at->col, &old);
+        if (b->quiet && ca_room->nasides && (c->flags & CE_CODE))
+            (void)ca_aside_get(b, at, c);
+        if (old.flags & CE_CODE)
+            ca_aside_put(b, at, &old);
+    }
     if (c->flags & CE_SOURCE)
         ca_source_seen(b, at);
-    return GE_OK;
+    return ca_st_write(&s->st, at->row, at->col, c);
+}
+
+/* The cells of an operation, one after the other. */
+static int next_cell(Rd *r, FmCell *at, CaCell *c)
+{
+    if (r->p >= r->end || r->bad)
+        return 0;
+    at->row = take(r, 2);
+    at->col = (u8)take(r, 1);
+    take_cell(r, &c[0]);
+    take_cell(r, &c[1]);
+    if (at->row >= FM_ROWS)
+        r->bad = 1;
+    return 1;
+}
+
+static void cells_begin(Rd *r, CaBook *b, const u8 *op, u16 n)
+{
+    memset(r, 0, sizeof *r);
+    r->b = b;
+    r->p = op + 4;
+    r->end = op + n;
 }
 
 static int apply_cells(CaBook *b, const u8 *op, u16 n)
@@ -253,38 +283,45 @@ static int apply_cells(CaBook *b, const u8 *op, u16 n)
     Rd r;
     CaCell c[2];
     FmCell at;
-    FmRange area;
-    u16 count = 0, undo = 0, i;
-    int rc = GE_OK, back = 0, which = (op[0] & CO_REV) != 0;
+    u16 i, undo;
+    int rc = GE_OK, which = (op[0] & CO_REV) != 0;
 
     at.sheet = op[1];
     if (n < 4 || !ca_sheet(b, op[1]))
         return GE_FORMAT;
     if (gus_get16(op + 2) != fm_code_version())
         return GE_VERSION;
-again:
-    memset(&r, 0, sizeof r);
-    r.b = b;
-    r.p = op + 4;
-    r.end = op + n;
-    for (i = 0; r.p < r.end && !(back && i == undo); i++) {
-        at.row = take(&r, 2);
-        at.col = (u8)take(&r, 1);
-        take_cell(&r, &c[0]);
-        take_cell(&r, &c[1]);
-        if (r.bad || at.row >= FM_ROWS) {
-            rc = r.bad == 2 ? GE_NOMEM : GE_FORMAT;
-        } else {
-            int e = ca_cell_put(b, &at, &c[which ^ back]);
+    cells_begin(&r, b, op, n);
+    for (undo = 0; next_cell(&r, &at, c); undo++) {
+        rc = r.bad ? (r.bad == 2 ? GE_NOMEM : GE_FORMAT)
+                   : put_cell(b, &at, &c[which]);
+        if (rc)
+            break;
+    }
+    if (rc) {                   /* all or nothing: the first ones go back */
+        cells_begin(&r, b, op, n);
+        for (i = 0; i < undo && next_cell(&r, &at, c); i++)
+            (void)put_cell(b, &at, &c[which ^ 1]);
+    }
+    return rc;
+}
 
-            if (!back)
-                rc = e;
-        }
-        if (rc && !back) {      /* all or nothing: the first i go back */
-            undo = i;
-            back = 1;
-            goto again;
-        }
+static void heard_cells(CaBook *b, const u8 *op, u16 n)
+{
+    Rd r;
+    CaCell c[2];
+    FmCell at;
+    FmRange area;
+    u16 count = 0;
+    int which = (op[0] & CO_REV) != 0;
+
+    at.sheet = op[1];
+    cells_begin(&r, NULL, op, n);
+    while (next_cell(&r, &at, c)) {
+        if (c[which].flags & CE_FORMULA)
+            ca_deps_set(b, &at, c[which].code, c[which].clen);
+        else if (c[which ^ 1].flags & CE_FORMULA)
+            ca_deps_set(b, &at, NULL, 0);
         if (count++ == 0) {
             ca_range_set(&area, at.sheet, at.row, at.col, at.row, at.col);
         } else if (at.row > area.r1 + 1U || at.row < area.r0 ||
@@ -298,7 +335,6 @@ again:
     }
     if (count)
         ca_changed(b, &area, 0);
-    return rc;
 }
 
 /* ---- rows and columns ---- */
@@ -381,10 +417,9 @@ static int apply_shift(CaBook *b, const u8 *op, u16 n)
     /* what is deleted, or falls off the sheet, must be empty */
     if (any_in(s, op[1], cols, (u16)(del ? first : size - count), count))
         return GE_FORMAT;
-    ca_calc_stop(b);
     ca_compile_all(b);
     ca_shift_adjust(&adj, op[1], cols, del, first, count);
-    ca_pend_shift(b, &adj);
+    b->nmoved = 0;
     for (id = 0; id < CA_SHEETS; id++) {
         t = b->sheet[id];
         if (!t || t->st.formulas == 0)
@@ -406,10 +441,10 @@ static int apply_shift(CaBook *b, const u8 *op, u16 n)
                        (fm_code_uses(code, c.clen) & FM_USES_PLACE)) {
                 stale = 1;
             }
-            if (stale) {
-                ca_st_state(&t->st, at.row, at.col, FM_STALE);
+            if (stale && b->nmoved <= CA_MOVED) {
                 ca_range_set(&area, id, to.row, to.col, to.row, to.col);
-                ca_pend(b, &area);
+                if (!ca_area_add(b->moved, &b->nmoved, CA_MOVED, &area))
+                    b->nmoved = CA_MOVED + 1;
             }
             if (at.col < FM_COLS - 1) {
                 at.col++;
@@ -425,11 +460,55 @@ static int apply_shift(CaBook *b, const u8 *op, u16 n)
         ca_st_shift(&s->st, cols, first, (i16)count);
     if (cols)
         (void)shift_cols(s, first, count, del);
+    return GE_OK;
+}
+
+/* Stops calculating after cells have moved. What was being calculated is not
+ * where it was: it is found by its state. */
+static void stop_moved(CaBook *b)
+{
+    const int busy = b->busy;
+    FmRange all;
+    FmCell at;
+    u8 flags, id;
+
+    ca_calc_stop(b);
+    for (id = 0; id < CA_SHEETS && busy; id++) {
+        if (!b->sheet[id] || b->sheet[id]->st.formulas == 0)
+            continue;
+        ca_range_set(&all, id, 0, 0, FM_ROWS - 1, FM_COLS - 1);
+        memset(&at, 0, sizeof at);
+        while (at.row < FM_ROWS && ca_st_next(&b->sheet[id]->st, &all, &at,
+                                              CA_FORMULAS, &flags)) {
+            if ((flags & CE_STATE) == FM_BUSY << CE_STATE_AT)
+                ca_st_state(&b->sheet[id]->st, at.row, at.col, FM_STALE);
+            if (++at.col == 0)
+                at.row++;
+        }
+    }
+}
+
+static void heard_shift(CaBook *b, const u8 *op)
+{
+    FmRange area;
+    FmAdjust adj;
+    const u16 first = gus_get16(op + 4);
+    const int cols = op[2] != 0;
+    u8 i;
+
+    stop_moved(b);
+    ca_shift_adjust(&adj, op[1], cols,
+                    (op[3] != 0) != ((op[0] & CO_REV) != 0), first,
+                    gus_get16(op + 6));
+    ca_pend_shift(b, &adj);
+    if (b->quiet != 1 || b->nmoved > CA_MOVED)
+        b->all = 1;
+    for (i = 0; i < b->nmoved && !b->all; i++)
+        ca_pend(b, &b->moved[i]);
     ca_range_set(&area, op[1], cols ? 0 : first, cols ? first : 0,
                  FM_ROWS - 1, FM_COLS - 1);
     if (b->touched)
         b->touched(b->touched_ctx, &area, 1);
-    return GE_OK;
 }
 
 /* ---- the others ---- */
@@ -438,7 +517,6 @@ static int apply_sheet(CaBook *b, Rd *r, u8 id, int which)
 {
     char name[2][FM_NAME_MAX + 1];
     u8 place[2];
-    FmRange all;
     CaSheet *s;
     int i, rc = GE_OK, is;
 
@@ -457,7 +535,6 @@ static int apply_sheet(CaBook *b, Rd *r, u8 id, int which)
     if (place[which] == 255) {
         if (s->st.cells)
             return GE_FORMAT;
-        ca_calc_stop(b);
         ca_sheet_drop(b, id);
     } else if (!s) {
         rc = ca_sheet_make(b, id, name[which], place[which]);
@@ -470,10 +547,6 @@ static int apply_sheet(CaBook *b, Rd *r, u8 id, int which)
         memmove(b->order + i + 1, b->order + i,
                 (u16)(b->nsheets - i - 1));
         b->order[i] = id;
-    }
-    if (rc == GE_OK && b->touched) {
-        ca_range_set(&all, id, 0, 0, FM_ROWS - 1, FM_COLS - 1);
-        b->touched(b->touched_ctx, &all, 1);
     }
     return rc;
 }
@@ -504,7 +577,6 @@ static int apply_name(CaBook *b, Rd *r, u16 id, int which)
     if (t[which].name[0] == 0)
         strcpy(t[which].name, t[which ^ 1].name);
     *n = t[which];
-    ca_name_changed(b, id);
     return GE_OK;
 }
 
@@ -512,7 +584,6 @@ static int apply_cols(CaBook *b, Rd *r, u8 id, int which)
 {
     CaSheet *s = ca_sheet(b, id);
     CaCol c[2];
-    FmRange area;
     u16 col;
     int i, rc = GE_OK;
 
@@ -529,10 +600,6 @@ static int apply_cols(CaBook *b, Rd *r, u8 id, int which)
         if (r->bad)
             return r->bad == 2 ? GE_NOMEM : GE_FORMAT;
         rc = ca_col_set(s, col, &c[which]);
-    }
-    if (rc == GE_OK && b->touched) {
-        ca_range_set(&area, id, 0, 0, FM_ROWS - 1, FM_COLS - 1);
-        b->touched(b->touched_ctx, &area, 1);
     }
     return rc;
 }
@@ -577,17 +644,27 @@ static int apply_perm(CaBook *b, const u8 *op, u16 n, int which)
     at.row = r.r0;
     at.col = r.c0;
     if (rc == GE_OK) {
-        if (ca_st_next(&s->st, &r, &at, CA_FORMULAS, &flags)) {
-            ca_calc_stop(b);
+        if (ca_st_next(&s->st, &r, &at, CA_FORMULAS, &flags))
             ca_compile_all(b);
-        }
         rc = ca_st_permute(&s->st, &r, perm, count);
     }
     mem_pfree(perm);
-    if (rc)
-        return rc;
+    return rc;
+}
+
+static void heard_perm(CaBook *b, const u8 *op)
+{
+    FmRange r;
+    FmCell at;
+    u8 flags;
+
+    ca_range_set(&r, op[1], gus_get16(op + 2), op[4],
+                 (u16)(gus_get16(op + 2) + gus_get16(op + 6) - 1), op[5]);
+    at.row = r.r0;
+    at.col = r.c0;
+    if (ca_st_next(&b->sheet[op[1]]->st, &r, &at, CA_FORMULAS, &flags))
+        stop_moved(b);
     ca_changed(b, &r, 0);
-    return GE_OK;
 }
 
 static int apply_prop(CaBook *b, Rd *r, u8 sheet, int which)
@@ -595,7 +672,6 @@ static int apply_prop(CaBook *b, Rd *r, u8 sheet, int which)
     char key[32], *value = NULL;
     const char *v[2];
     u16 n[2];
-    FmRange area;
     int i, rc;
 
     take_str(r, key, sizeof key);
@@ -616,18 +692,13 @@ static int apply_prop(CaBook *b, Rd *r, u8 sheet, int which)
     }
     rc = ca_prop_set(b, sheet, key, value);
     mem_pfree(value);
-    if (rc == GE_OK && b->touched) {
-        ca_range_set(&area, sheet, 0, 0, FM_ROWS - 1, FM_COLS - 1);
-        b->touched(b->touched_ctx, &area, 1);
-    }
     return rc;
 }
 
 /* ---- the document type ---- */
 
-static int op_apply(void *model, const u8 *op, u16 n)
+static int change(CaBook *b, const u8 *op, u16 n)
 {
-    CaBook *b = model;
     Rd r;
     int which;
 
@@ -656,6 +727,89 @@ static int op_apply(void *model, const u8 *op, u16 n)
         return apply_prop(b, &r, op[1], which);
     }
     return GE_FORMAT;
+}
+
+/* A number for what an operation does, the negative one for the opposite. */
+static u16 mark_of(const u8 *op, u16 n)
+{
+    u16 i, h = (u16)(op[0] & ~CO_REV);
+
+    for (i = 1; i < n && i < 12; i++)
+        h = (u16)((h << 3) + (h >> 13) + op[i]);
+    h = (u16)(h + n);
+    return op[0] & CO_REV ? (u16)(0U - h) : h;
+}
+
+static int op_apply(void *model, const u8 *op, u16 n)
+{
+    CaBook *b = model;
+    int rc;
+
+    if (!b->listens) {
+        rc = change(b, op, n);
+        b->quiet = 1;
+        if (rc == GE_OK)
+            ca_op_heard(b, op, n);
+        b->quiet = 0;
+        return rc;
+    }
+    if (b->quiet == 0 && ca_room->aside_of)     /* spares loading it on DOS */
+        ca_aside_clear();
+    rc = change(b, op, n);
+    if (rc)
+        return rc;
+    b->away = (u16)(b->away + mark_of(op, n));
+    if (b->quiet < 2)
+        b->quiet++;
+    if (b->quiet == 2 && ca_room->aside_lost && ca_room->aside_of == b &&
+        (op[0] & ~CO_REV) == CO_CELLS)
+        b->all = 1;                 /* values are missing */
+    return GE_OK;
+}
+
+void ca_op_heard(CaBook *b, const u8 *op, u16 n)
+{
+    FmRange all;
+    Rd r;
+    char key[32];
+    const u8 kind = (u8)(op[0] & ~CO_REV);
+
+    if (b->keep)
+        ca_keep_heard(b, kind == CO_SHIFT || kind == CO_PERM);
+    ca_range_set(&all, op[1], 0, 0, FM_ROWS - 1, FM_COLS - 1);
+    switch (kind) {
+    case CO_CELLS:
+        heard_cells(b, op, n);
+        break;
+    case CO_SHIFT:
+        heard_shift(b, op);
+        break;
+    case CO_PERM:
+        heard_perm(b, op);
+        break;
+    case CO_NAME:
+        ca_name_changed(b, gus_get16(op + 1));
+        break;
+    case CO_PROP:
+        /* Only what is frozen is seen in the cells. */
+        r.p = op + 2;
+        r.end = op + n;
+        r.bad = 0;
+        take_str(&r, key, sizeof key);
+        if (b->touched)
+            b->touched(b->touched_ctx, &all, strcmp(key, "freeze") == 0
+                                             ? CA_LAYOUT : CA_PROPERTY);
+        break;
+    case CO_SHEET:
+        if (!b->sheet[op[1]])
+            ca_calc_stop(b);
+        /* fall through */
+    default:
+        if (b->touched)
+            b->touched(b->touched_ctx, &all, CA_LAYOUT);
+    }
+    b->quiet = 0;
+    b->away = 0;
 }
 
 /* Operations are made in full. */
@@ -713,5 +867,5 @@ static u32 op_get_rev(void *model)
 const DocType ca_doctype = {
     "calc", "gc", op_create, ca_gc_load, ca_gc_save, op_destroy,
     op_complete, op_apply, op_invert, op_set_rev, op_get_rev,
-    NULL, NULL
+    NULL, NULL, &ca_gc_steps
 };

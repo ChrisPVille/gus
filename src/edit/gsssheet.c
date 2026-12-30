@@ -185,6 +185,7 @@ GssStyle *gss_add(GssSheet *s, const char *name)
 {
     GssStyle *d;
 
+    s->plain = 0;
     if (s->nuser == GUS_COUNT(s->user))
         return NULL;
     d = (GssStyle *)mem_pcalloc(sizeof(GssStyle));

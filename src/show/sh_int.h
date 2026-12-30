@@ -143,13 +143,71 @@ ScrAttr sh_attr(const ShTheme *t, u8 look);
 int sh_canvas_new(ShCanvas *c, int cols, int rows);     /* blank */
 void sh_canvas_free(ShCanvas *c);
 void sh_canvas_clear(ShCanvas *c);
-/* Marks the rows of the window that the canvas changes, compared with the last
- * time this was called. */
-void sh_canvas_show(TuiWin *w, ShCanvas *c, int x0);
+/* Has up to `rows` rows of the window painted (SH_ALL_ROWS: as many as there
+ * are) that are not as on the canvas. 1 while there are more: they stay on the
+ * screen as they were until this is called again. */
+#define SH_ALL_ROWS 999
+int sh_canvas_show(TuiWin *w, ShCanvas *c, int x0, int rows);
+/* Before the canvas is drawn on again a step at a time: what it has stays on
+ * the screen until sh_canvas_show() brings the new one. */
+void sh_canvas_keep(ShCanvas *c);
+/* The rows on the screen have been moved: all are to be shown again. 0 if
+ * there is no memory to know that. */
+int sh_canvas_moved(ShCanvas *c);
 /* Paints the rows of a window that need it, with the canvas from cell x0
  * on. */
 void sh_canvas_paint(TuiWin *w, const ShCanvas *c, const ShTheme *t,
                      int x0);
+
+#define SH_TITLE_MAX 160
+#define SH_BIG_LINES 3          /* block letters: lines at most */
+#define SH_CELL_COLS 12         /* of a table */
+
+/* Paragraphs being set into a rectangle, or only counted. */
+typedef struct ShFlow {
+    ShCanvas *c;                /* NULL: counts only */
+    ShDeck *k;
+    const char *deck;
+    int x, y, w, h;             /* the rectangle */
+    int line;                   /* lines used */
+    int skip;                   /* so many of them are above it */
+    int gaps;                   /* lines that room between units would take */
+    u16 unit, units;            /* begun, and how many to show */
+    u32 pos, to;                /* the next paragraph, end of the text */
+    u16 num[3];                 /* of the last list items */
+    u8 gap;                     /* leave room between units */
+    u8 obj;                     /* lines for an object */
+    u8 objects;                 /* met */
+    u8 joined;                  /* the next paragraph belongs to the unit */
+    u8 last;                    /* kind of the paragraph before */
+    u8 layout;
+    u8 lost;                    /* a cell or a line of code was cut off */
+    u8 ncols, col[SH_CELL_COLS];        /* of the table */
+} ShFlow;
+
+/* A slide being drawn, a step at a time. */
+typedef struct ShDraw {
+    ShFlow f;
+    ShCanvas *c;
+    const ShTheme *theme;
+    ShSlide s;
+    int x, y, w, h;             /* the rectangle, then that of the text */
+    int lines, gaps;            /* of the first column */
+    u32 split;                  /* where the second one starts */
+    u16 units;                  /* to be shown */
+    u16 has;                    /* units there are; 0 for a title slide */
+    u16 tlen, at[SH_BIG_LINES + 1];     /* starts of the title's lines */
+    u8 big;                     /* so many in block letters */
+    u8 phase, col;
+    u8 cut;                     /* the text needs more room */
+    char title[SH_TITLE_MAX];
+} ShDraw;
+
+/* Arguments as for sh_draw(). A step is a paragraph; 1 while there are
+ * more. The deck must not change until the last one. */
+void sh_draw_begin(ShDraw *d, ShCanvas *c, int x, int y, int w, int h,
+                   ShDeck *k, const ShSlide *s, const char *deck, u16 units);
+int sh_draw_step(ShDraw *d);
 
 /* Draws the first `units` units of a slide into a rectangle. deck: path of
  * the file. Returns the number of units it has; *cut (may be NULL) is set if
@@ -186,6 +244,8 @@ typedef struct ShWin {
     u16 sel;                    /* the slide chosen, but in the outline */
     u16 top;                    /* first one in the list */
     ShCanvas c;                 /* of the slide view */
+    u16 row;                    /* titles being painted again */
+    ShDraw draw;                /* the slide, in idle time */
 } ShWin;
 
 #define SH_DOC(win) ((ShDoc *)(void *)(win)->w.d)
@@ -215,6 +275,15 @@ int sh_duplicate(ShWin *w);
 int sh_move_slide(ShWin *w, int down);
 int sh_notes(ShWin *w);                 /* to the notes of the slide */
 void sh_setup(ShWin *w);
+/* Makes an empty paragraph of a style at the end of a slide; *at is its
+ * place. */
+int sh_append(WrDoc *d, const ShSlide *s, const char *style, u32 *at,
+              int *join);
+/* The end of a command: rc is how it went. */
+int sh_done(ShWin *w, int rc);
+
+/* ---- shchart.c ---- */
+int sh_chart(ShWin *w);                 /* asks for a chart of the slide */
 
 /* ---- shpres.c ---- */
 int sh_present(ShWin *w, u16 first);
@@ -268,12 +337,24 @@ typedef struct ShPaper {
     PrLen left;                 /* height for each object */
     PrLen colw[PR_MAX_COLS];
     u8 ncols;
+    u8 table;                   /* the widths of a table are being found, */
+    u32 rows;                   /* its next row */
+    u8 busy;                    /* a paragraph is being set: */
+    u8 align;
+    u8 lost;                    /* some text did not fit and is left out */
+    u16 lscale;
+    ShPara a;
+    const GssPrint *g;          /* its style */
+    u32 line;                   /* its next line */
+    PrLen lx, ly, lw;           /* where that goes, and its room */
+    PrOut *to;                  /* NULL: it is only measured */
 } ShPaper;
 
 void sh_paper_begin(ShPaper *p, ShDeck *k, const GssSheet *sheet,
                     const char *deck, PrOut *o, const ShSlide *s, PrLen x,
                     PrLen y, PrLen w, PrLen h, PrLen design_w);
-int sh_paper_step(ShPaper *p);  /* GE_BUSY while there is more */
+/* Sets a line or a row of a table. GE_BUSY while there is more. */
+int sh_paper_step(ShPaper *p);
 /* Sets one line of a paragraph from `from` in the width, or only measures it
  * with o NULL. Returns where the next one starts, end + 1 behind the last. */
 u32 sh_paper_line(const TxDoc *tx, PrOut *o, u32 from, u32 end,
@@ -283,6 +364,10 @@ u32 sh_paper_line(const TxDoc *tx, PrOut *o, u32 from, u32 end,
 /* Line number `row` of a string resource. */
 void sh_row(u16 id, u16 row, char *buf, u16 size);
 extern const WrPrinter sh_printer;
+/* How many slides of the last job lost text because there was no room for it,
+ * and the number of the first one. Asked again it says 0. */
+u16 sh_print_lost(u16 *first);
+extern u16 sh_lost;             /* the number, without asking */
 /* Number of the form with this name ("slides", "handout2", "notes" ...), or
  * -1. */
 int sh_form(const char *name);

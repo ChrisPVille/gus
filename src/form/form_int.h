@@ -113,7 +113,6 @@ void fm_dec_set(FmDec *d, u8 neg, u32 v, i16 p);
 int fm_round_dec(FmNum *r, const FmNum *a, i16 places, int mode);
 /* General: up to 15 digits, at most width characters if it is not 0. buf has
  * FM_NUMTEXT bytes. */
-u16 fm_general(const FmNum *a, u16 width, char *buf);
 
 /* ---- dates (fmdate.c) ---- */
 int fm_date_serial(i32 y, i32 m, i32 d, i32 *serial);   /* 0 or FME_NUM */

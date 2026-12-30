@@ -291,7 +291,7 @@ int cd_batch(int argc, char **argv)
     flags = a.in != NULL || a.book == NULL ? DOC_CREATE : 0;
     if (a.in == NULL)
         flags |= DOC_READONLY;
-    rc = doc_open(&d, &cd_type, path, flags, &info);
+    rc = rec_doc_open(&d, &cd_type, path, flags, &info);
     if (rc == GE_OK && a.in != NULL && info.read_only) {
         doc_close(d);
         rc = GE_LOCKED;
@@ -301,7 +301,7 @@ int cd_batch(int argc, char **argv)
     if (a.in != NULL) {
         rc = cd_import(d, OS_STDIN, cd_format(a.in), 0, &added, &unknown);
         if (rc == GE_OK && added > 0)
-            rc = doc_save(d);
+            rc = rec_doc_save(d, 1);
         if (rc != GE_OK)
             doc_discard(d);
         else

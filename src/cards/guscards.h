@@ -10,6 +10,11 @@
  * with another schema is passed on to the module of that name. */
 extern const GusModule cards_module;
 
+/* Shows the user's own book with the highlight on contact `id`, 0: where it
+ * is. Also the command cards.open, with the id as a number. GE_NOTFOUND: there
+ * is no such contact (the book is shown). */
+int cards_show(u32 id);
+
 /* Lets the user choose a contact of his own book: he types a part of
  * anything in it, and picks from the list. Returns 1 with a text in buf:
  *

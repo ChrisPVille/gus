@@ -338,6 +338,7 @@ static void show_details(PlWin *w)
         tui_win_invalidate(w->win, 0, tui_win_height(w->win) - 1, 0, 1);
     if (w->show.mode == PL_BOARD)       /* the counts */
         tui_win_invalidate(w->win, 0, HEAD, 0, 1);
+    w->sign = (char)rec_book_sign(w->book);
     if (tui_win_active() != w->win)
         return;
     for (i = 0; i < PL_VIEWS(w->show.mode); i++)
@@ -345,8 +346,9 @@ static void show_details(PlWin *w)
     gus_fmt(buf, sizeof buf, tui_str(STR_PL_COUNT), (unsigned)n,
             (unsigned)rec_count(w->book->set),
             tui_str(doc_read_only(w->book->doc) ? STR_PL_RO :
-                    doc_modified(w->book->doc) ? STR_PL_CHANGED
-                    : STR_PL_SAVED));
+                    w->sign == '*' ? STR_PL_CHANGED :
+                    w->sign == '+' ? STR_REC_WRITING :
+                    w->sign == '~' ? STR_REC_INDEXING : STR_PL_SAVED));
     tui_status_info(buf);
 }
 
@@ -676,6 +678,8 @@ static int idle(TuiWin *win)
         (void)rec_view_slice(w->tree, 15);
         return 1;
     }
+    if (!w->due && w->sign != rec_book_sign(w->book))
+        w->due = PAUSE;                 /* the file is written */
     if (w->due) {
         if (scr_caps()->baud) {
             if (w->due == MOVED) {      /* the pause begins */

@@ -1,0 +1,63 @@
+GUS(1)                                                                  GUS(1)
+
+NAME
+     gus - office suite for character terminals
+
+SYNOPSIS
+     gus [file | directory] ...
+     gus module [file ...]
+     gus module --option ...
+     gus --help | --version
+
+DESCRIPTION
+     GUS @VERSION@ has the modules desk (files and overview), write (word
+     processor), calc (spreadsheet), show (slides), cards (contacts), cal
+     (calendar), plan (tasks) and notes. This is an alpha: a version for
+     testers. Keep copies of everything that matters to you.
+
+     This archive is for @TARGET@.
+
+TRYING IT WITHOUT INSTALLING
+     ./rungus starts the program from where the archive was unpacked.
+
+INSTALLING
+     As root, for all users, from the directory of this file:
+
+           cp bin/gus /usr/bin/gus
+           mkdir -p /usr/share/gus
+           cp share/gus/* /usr/share/gus
+
+     The program looks for its help and its dictionary in /usr/share/gus. If
+     they lie elsewhere, set the environment variable GUSLIB to that directory.
+     Without them it works, but has no help and does not check spelling.
+
+ENVIRONMENT
+     TERM      type of the terminal: vt100, vt102, vt220, ansi, xterm, screen,
+               tmux, rxvt, linux. Unknown ones are taken for a vt100
+     GUSTERM   the same for GUS alone
+     GUSLIB    directory of gus.hlp and english.gsd
+     GUSMEM    working memory in KB
+     GUSLPR    the command that prints
+     TMPDIR    for temporary files, else /tmp
+
+FILES
+     ~/.gus              settings (gus.ini), recent files, your dictionary
+     ~/gus               cards.grf, cal.grf, plan.grf, notes, trash
+     .NAME.gj            the journal beside each document NAME
+     share/examples/gus  sample documents, and a gus.ini to copy to ~/.gus
+     share/doc/gus       TESTING.md (what to try, what does not work; please
+                         read it), FEEDBACK.md (to fill in and send back), the
+                         release notes and the licences
+
+FIRST STEPS
+     On a VT100: PF1 the menus, PF2 help, PF4 all commands, Esc G the home
+     window, Esc X leave. On an xterm: F10, F1, Alt+F10, Alt+G, Alt+X.
+
+           ./rungus share/examples/gus/report.gw
+
+COPYING
+     Free software under the GNU General Public License, version 3; see the
+     file COPYING. There is ABSOLUTELY NO WARRANTY. share/doc/gus/licenses has
+     the notices of the parts that come from others. The source is in the
+     archive gus-@VERSION@-src.tar.gz, which is given out together with this
+     one. Built from commit @COMMIT@.

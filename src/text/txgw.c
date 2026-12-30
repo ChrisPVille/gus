@@ -925,12 +925,47 @@ static int parse_sug(char *s, TxComment *c)
     return s - c->text <= TXC_TEXT_MAX;
 }
 
+/* Reads the number at *pp, of at most max digits, and the space behind it.
+ * Returns 0 if there is something else, or 2000000000 or more. */
+static int quick_num(const u8 **pp, int max, u32 *v)
+{
+    static const u16 ten[4] = { 1, 10, 100, 1000 };
+    const u8 *p = *pp;
+    u32 x = 0;
+    u16 four, d;
+    int n = 0, k;
+
+    for (;;) {
+        four = 0;
+        for (k = 0; k < 4 && (d = (u16)(*p - '0')) <= 9; k++) {
+            four = (u16)((four << 3) + (four << 1) + d);
+            p++;
+        }
+        n += k;
+        if (k < 4)
+            break;
+        /* At the first four x is 0, at the second it has four digits. */
+        x = n == 4 ? four : (u32)(u16)x * 10000 + four;
+        if (n > 8)
+            return 0;
+    }
+    if (n == 0 || n > max || *p != ' ' || (n == 10 && **pp != '1'))
+        return 0;
+    *v = n < 4 ? four : k == 0 ? x
+        : n < 8 ? (u32)(u16)x * ten[k] + four : x * ten[k] + four;
+    *pp = p + 1;
+    return 1;
+}
+
 /* Reads lines about suggestions that lie in the buffer as a whole and are as
- * they should be. Returns how many. */
+ * they should be. Returns how many. Most have the author and text of one just
+ * before. */
 static int quick_sugs(Loader *l)
 {
     TxComment c;
     const u8 *p, *q, *end = l->r->data + l->r->len;
+    u32 id, link, time;
+    u16 m;
     int n;
 
     for (n = 0; ; n++) {
@@ -938,14 +973,25 @@ static int quick_sugs(Loader *l)
         if (end - p < 5 || p[0] != '@' || p[1] != 's' || p[2] != 'g' ||
             p[3] != ' ')
             return n;
+        q = p + 4;
+        if (end - p > SAME_CAP &&
+            quick_num(&q, 5, &id) && quick_num(&q, 5, &link) &&
+            quick_num(&q, 10, &time) && id - 1 < 0xFFFF && link <= 0xFFFF) {
+            q = tx_cmts_load_same(l->b.d, (u16)id, (u16)link, time, q);
+            if (q != NULL) {
+                l->r->pos = (u16)(q - l->r->data);
+                continue;
+            }
+        }
         q = tx_scan_byte(p, end, '\n');
         if (q == end || q - p >= (int)LINE_CAP)
             return n;
         p += 4;
-        memcpy(line, p, (u16)(q - p));
-        line[q - p] = '\0';
-        if (q > p && line[q - p - 1] == '\r')
-            line[q - p - 1] = '\0';
+        m = (u16)(q - p);
+        memcpy(line, p, m);
+        line[m] = '\0';
+        if (m > 0 && line[m - 1] == '\r')
+            line[--m] = '\0';
         if (!parse_sug((char *)line, &c) ||
             tx_cmts_load(l->b.d, &c) != GE_OK)
             return n;               /* read_cmt will tell why */

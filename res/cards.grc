@@ -1,6 +1,7 @@
 # cards.grc -- Cards, the address book (src/cards).
 
 # ---- commands ----
+command cards.open "Address Book" "Show your contacts"
 command cards.edit "Edit Contact..." "Change the highlighted contact"
 command cards.add "New Contact..." "Add a contact"
 command cards.duplicate "Duplicate Contact..." "Add a contact that begins as a copy of the highlighted one"
@@ -63,7 +64,7 @@ end
 
 # ---- the schema (docs/formats/grf.md). Only ever add fields at the end. The
 # first ones are those of %sort: then a saved book opens without sorting. ----
-string STR_CD_SCHEMA "%schema cards\n%sort name given\n%field name text:18 Last name\n%field given text:14 First name\n%field org text:20 Company\n%field title text Job title\n%field phone text:14 Phone\n%field home text:14 Home phone\n%field mobile text:14 Mobile\n%field fax text:14 Fax\n%field email text:24 E-mail\n%field web text Web page\n%field street text Street\n%field city text:14 City\n%field region text State\n%field postcode text:9 Postcode\n%field country text Country\n%field bday date Birthday\n%field cat tags:14 Categories\n%field note memo Notes"
+string STR_CD_SCHEMA "%schema cards\n%sort name given\n%field name text:18 Last name\n%field given text:14 First name\n%field org text:20 Company\n%field title text Job title\n%field phone text:14 Phone\n%field home text:14 Home phone\n%field mobile text:14 Mobile\n%field fax text:14 Fax\n%field email text:24 E-mail\n%field web text Web page\n%field street text Street\n%field city text:14 City\n%field region text State\n%field postcode text:9 Postcode\n%field country text Country\n%field bday date Birthday\n%field cat tags:14 Categories\n%field note memo Notes\n%field anniv date Anniversary"
 
 # ---- strings ----
 string STR_CD_FILE "cards.grf"

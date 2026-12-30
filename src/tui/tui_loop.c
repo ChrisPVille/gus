@@ -22,6 +22,9 @@ static Idle idles[IDLES];
 static u8 nidles;
 static int idle_pos;            /* next source of idle work */
 static int idle_quiet;          /* sources in a row that had none */
+#ifndef GUS_DOS
+static u8 warm;                 /* the code of dialogs has been read */
+#endif
 static TuiModal *modal;
 static u32 last_tick;
 static u32 clock_ms;            /* os_ticks() when it was read last */
@@ -133,14 +136,28 @@ int tui_idle_add(int (*fn)(void *ctx), void *ctx)
     return GE_OK;
 }
 
-/* Moves on to the next source that may have idle work: a window or an
- * application callback. Returns 0 when all have said they have none. */
-static int idle_find(TuiWin **win, Idle **app)
+/* What tui_win_later() asked for. The last slice does not count as a source
+ * without work: idle_find() would leave out one that was not asked. */
+static int idle_paint(void *ctx)
 {
+    (void)ctx;
+    tui_paint_slice();
+    return 1;
+}
+
+/* Moves on to the next source that may have idle work: a window or an
+ * application callback. Rows that wait to be painted come before all of
+ * them. Returns 0 when all have said they have none. */
+static int idle_find(TuiWin **win, const Idle **app)
+{
+    static const Idle paint = { idle_paint, NULL };
     TuiWin *w;
     int nwin = 0, i;
 
     *win = NULL;
+    *app = &paint;
+    if (tui_nlaters > 0)
+        return 1;
     *app = NULL;
     for (w = tui_wins; w != NULL; w = w->next)
         nwin++;
@@ -269,7 +286,7 @@ int tui_step(u16 timeout_ms)
     TuiModal *mine = modal;
     ScrEvent ev;
     TuiWin *w;
-    Idle *app;
+    const Idle *app;
     u32 start, now;
     int r, stale;
 
@@ -303,6 +320,17 @@ int tui_step(u16 timeout_ms)
                 r = 0;
             }
         } else {
+#ifndef GUS_DOS
+            /* The first dialog would wait 40 to 80 ms for its code to come
+             * from the disk: calls that do nothing, to both ends of it (see
+             * mk/cmmc.hot), have it read now. On DOS they would drive another
+             * overlay out. */
+            if (!warm) {
+                warm = 1;
+                tui_dlg_free(NULL);
+                (void)tui_label_len("");
+            }
+#endif
             r = scr_read(&ev, wait_time(now, start, timeout_ms));
         }
         if (r != 0)

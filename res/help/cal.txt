@@ -33,14 +33,14 @@ Private marks an event that others are not to read. It goes along when you expor
 @topic cal.repeat Repeating Events
 Choose how often under Repeats, or press Change for more: every second week, several days of the week, the last Friday of the month, an end.
 
-When you change or delete a repeating event, Cal asks whether you mean only this date or all of them. A date that you have changed stays as it is when you change the others later, but moves along if the whole series moves to another day. Deleting all dates deletes it, too.
+When you change or delete a repeating event, Cal asks whether you mean only this date, all of them, or this one and all later ones. With the last answer the event ends before this date and another one begins there. A date that you have changed stays as it is when you change the others later, but moves along if the whole series moves to another day. Deleting all dates deletes it, too.
 
 A date can also be left out by deleting it: choose Only.
 
 @topic cal.cals Several Calendars
 All calendars in your directory for personal data are shown together, up to eight. Calendars in the File menu shows a list: there you can hide one, give it another name and mark, or begin a new one. New events go to the first calendar that is shown, unless you choose another one in the dialog.
 
-Tasks and Birthdays are there, too, if you use Plan and Cards: the tasks with a due date, and the birthdays of your contacts. They can be hidden like any other calendar but not changed here; Enter opens Plan or Cards.
+Tasks and Birthdays are there, too, if you use Plan and Cards: the tasks with a due date, and the birthdays and anniversaries of your contacts. They can be hidden like any other calendar but not changed here; Enter shows the task in Plan or the contact in Cards.
 
 A calendar file that lies elsewhere opens in a window of its own.
 

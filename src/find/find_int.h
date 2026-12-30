@@ -26,13 +26,15 @@ typedef struct FnTerm {
 typedef struct FnText {
     u8 flags;                   /* FQ_* */
     u8 nterm;                   /* 0: there is no text */
+    u16 unit;                   /* bytes searched in one step */
     FnTerm term[FN_TERMS];      /* the longest first */
     u8 str[FIND_TEXT];          /* lower case unless FQ_CASE */
-    u8 again;                   /* how far after a look in vain */
+    u8 again[FN_TERMS];         /* how far after a look in vain */
     TxRegex re;                 /* the regular expression. Plain text: only
                                  * first[] is used, how far to go on from a
                                  * byte at the last place of term 0, 0: it
                                  * may be here */
+    u8 step[FN_TERMS - 1][256]; /* the same for the other terms */
 } FnText;
 
 int fn_text_init(FnText *t, const FindQuery *q);
@@ -74,6 +76,8 @@ typedef struct FnScan {
     u32 cut_at;                 /* where the cut line begins */
     u8 *pos, *end;              /* in raw: not searched yet */
     u8 *counted;
+    u8 *body;                   /* the first line, while it is in raw */
+    u8 *mark, *seen;            /* see next_mark() */
     FnMarks marks;              /* of the cut line */
     u16 nplain;                 /* text of it in plain */
     u32 base;                   /* column of its first byte */

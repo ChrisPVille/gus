@@ -23,6 +23,8 @@ const GusModule *const gus_modules[] = {
     &last_module
 };
 
+extern const DocType cd_type;       /* cd_int.h and cal_int.h clash */
+
 #define TODAY 20816L            /* 2026-12-29 */
 
 static void own(char *path, const char *name)
@@ -166,6 +168,16 @@ static void test_home(void)
     end();
 }
 
+/* "Saved" is said at once in all three: their files are written later. */
+static void test_steps(void)
+{
+    static const DocType *const type[] = { &cd_type, &cl_type, &pl_type };
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(type); i++)
+        CHECK(type[i]->steps == &rec_type_steps);
+}
+
 /* Tasks and birthdays in the calendar, not on the disk. */
 static void test_links(void)
 {
@@ -173,10 +185,12 @@ static void test_links(void)
     OsStat st;
     ClWin *w;
     ClItem t;
-    int n;
+    int n, seen = 0;
 
     put_book(
-        "\n@5\tLovelace\tAda" "\t\t\t\t\t\t\t\t\t\t\t\t\t\t1815-12-29\n");
+        "\n@5\tLovelace\tAda" "\t\t\t\t\t\t\t\t\t\t\t\t\t\t1815-12-29\n"
+        "@7\tSomerville\tMary" "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t"
+        "1812-12-29\n");
     begin();
     CHECK_EQ(app_new("cal"), GE_OK);
     drain();
@@ -190,6 +204,7 @@ static void test_links(void)
     drain();
     CHECK(dt_sees("Call Ada"));
     CHECK(dt_sees("Ada Lovelace, birthday"));
+    CHECK(dt_sees("Mary Somerville, anniversary"));
     CHECK(!dt_sees("Paint the fence"));
     /* They cannot be changed here. */
     CHECK(!doc_modified(w->cal[n]->doc));
@@ -207,6 +222,23 @@ static void test_links(void)
     cl_link_open(w, &t);
     drain();
     CHECK_STR(active(), "plan");
+    /* A birthday and an anniversary open Cards at the contact. */
+    for (; seen < 2; seen++) {
+        CHECK_EQ(app_new("cal"), GE_OK);
+        drain();
+        w = cl_wins;
+        CHECK_EQ(w->ncal, n + 2);
+        if (w->ncal != n + 2)
+            break;
+        t.cal = (u8)(n + 1);
+        t.no = rec_next(w->cal[n + 1]->set, REC_NONE);
+        if (seen > 0)
+            t.no = rec_next(w->cal[n + 1]->set, t.no);
+        CHECK(t.no != REC_NONE);
+        cl_link_open(w, &t);
+        drain();
+        CHECK_STR(active(), "cards");
+    }
     end();
     /* Without Cards' file there are only tasks. */
     own(path, "cards.grf");
@@ -251,6 +283,7 @@ int main(int argc, char **argv)
     GT_RUN(test_agenda);
     GT_RUN(test_home);
     GT_RUN(test_links);
+    GT_RUN(test_steps);
     GT_RUN(test_find);
     tk_end();
     return GT_END();

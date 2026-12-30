@@ -84,8 +84,10 @@ static int command(void *ctx, u16 cmd, const TuiArg *arg)
         /* Without a question: notes are always saved. */
         if (nt_now != NULL && !nt_leave(nt_now))
             return GE_OK;
-        if (nt_now != NULL)
+        if (nt_now != NULL) {
+            nt_keep_end(nt_now);
             nt_now->behind = 1; /* another module may stay */
+        }
         return GE_UNSUPPORTED;
     case CMD_NOTES_OPEN:
         return nt_open(NULL);

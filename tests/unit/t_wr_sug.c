@@ -228,6 +228,100 @@ static void test_list(void)
     wt_close();
 }
 
+/* ================= finding and counting ================= */
+
+static const Step enter[] = { { 0, "\r", 0 } };
+
+/* What is suggested to be deleted is not found, unless it is wanted. */
+static void test_find(void)
+{
+    static const Step no[] = { { 0, "n", 0 } };
+    static const Step wanted[] = {
+        { 0, "mill", 0 }, { 0, "\033l", 0 }, { 0, "\r", 0 }
+    };
+    static const Step bold[] = {
+        { 0, "\177", 0 }, { 0, "\033l", 0 }, { 0, "\033f", 0 },
+        { 0, "b", 0 }, { 0, "\r", 0 }
+    };
+
+    wt_open_tty();
+    open_letter();
+    CHECK_EQ(wt_cmd(CMD_SUG_MODE, NULL), GE_OK);
+    ed_select(wt_win()->v, 13, 17);         /* "mill" */
+    CHECK_EQ(wt_cmd(CMD_EDIT_DELETE, NULL), GE_OK);
+    ed_select(wt_win()->v, 24, 26);         /* "by" */
+    CHECK_EQ(wt_cmd(CMD_EDIT_DELETE, NULL), GE_OK);
+    wt_cmd(CMD_EDIT_TOP, NULL);
+    CHECK_EQ(wt_cmd(CMD_EDIT_FIND, "mill"), GE_OK);
+    CHECK_EQ(ed_pos(wt_win()->v), 8);       /* the heading's */
+    ASKING(no, CHECK_EQ(tui_cmd(CMD_EDIT_FINDNEXT, NULL), GE_CANCEL));
+    CHECK_EQ(ed_pos(wt_win()->v), 8);
+    /* Text around a deletion does not match either. */
+    wt_cmd(CMD_EDIT_TOP, NULL);
+    ASKING(enter, CHECK_EQ(wr_find_text(wt_win(), "stood by the"),
+                           GE_NOTFOUND));
+    wt_cmd(CMD_EDIT_TOP, NULL);
+    CHECK_EQ(wt_cmd(CMD_EDIT_FIND, "the river"), GE_OK);
+    ed_goto(wt_win()->v, 9);
+    ASKING(wanted, tui_cmd(CMD_EDIT_FIND, NULL));
+    CHECK_STR(wt_sel(), "mill");
+    CHECK_EQ(ed_pos(wt_win()->v), 17);
+    /* Bold that goes on into a deletion is found up to there. */
+    CHECK_EQ(wt_cmd(CMD_SUG_MODE, NULL), GE_OK);
+    ed_select(wt_win()->v, 18, 35);
+    CHECK_EQ(wt_cmd(CMD_TEXT_BOLD, NULL), GE_OK);
+    ed_goto(wt_win()->v, 0);
+    ASKING(bold, tui_cmd(CMD_EDIT_FIND, NULL));
+    CHECK_STR(wt_sel(), "stood ");
+    wt_close();
+}
+
+/* The key takes back the suggestion at the cursor. */
+static void test_reject_key(void)
+{
+    wt_open_tty();
+    open_letter();
+    CHECK_EQ(wt_cmd(CMD_SUG_MODE, NULL), GE_OK);
+    ed_goto(wt_win()->v, 0);
+    type("Old ");
+    CHECK_EQ(tx_sug_count(tx()), 1);
+    ed_goto(wt_win()->v, 1);
+    type("\007");
+    CHECK_EQ(tx_sug_count(tx()), 0);
+    CHECK_EQ(tx_char(tx()->text, 0), 'T');
+    wt_close();
+}
+
+static char seen[14][81];
+
+static void look_at(void)
+{
+    int y, i;
+
+    y = dt_find("Shown");
+    for (i = 0; i < 14; i++)
+        gus_strlcpy(seen[i], y < 0 ? "" : tk_row(y + i), sizeof seen[0]);
+}
+
+static void test_count(void)
+{
+    static const Step look[] = { { 0, 0, look_at }, { 0, "\033", 0 } };
+
+    wt_open_tty();
+    open_letter();
+    CHECK_EQ(wt_cmd(CMD_SUG_MODE, NULL), GE_OK);
+    ed_select(wt_win()->v, 13, 17);         /* mill -> water mill */
+    type("water mill");
+    ed_goto(wt_win()->v, 0);
+    type("Old. ");
+    ASKING(look, CHECK_EQ(tui_cmd(CMD_DOC_COUNT, NULL), GE_OK));
+    CHECK(strstr(seen[1], "Words ") != NULL);
+    CHECK(strstr(seen[1], "19          19          17") != NULL);
+    CHECK(strstr(seen[4], "4           4           3") != NULL);
+    CHECK(strstr(seen[5], "3           3           3") != NULL);
+    wt_close();
+}
+
 /* ================= other views ================= */
 
 static const char *exported(const char *name, const char *view,
@@ -448,6 +542,9 @@ int main(int argc, char **argv)
     GT_RUN(test_mode);
     GT_RUN(test_replace);
     GT_RUN(test_list);
+    GT_RUN(test_find);
+    GT_RUN(test_reject_key);
+    GT_RUN(test_count);
     GT_RUN(test_views);
     GT_RUN(test_pages);
     GT_RUN(test_crash);

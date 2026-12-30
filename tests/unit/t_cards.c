@@ -260,6 +260,98 @@ static void test_own_book(void)
     ct_end();
 }
 
+/* Keys that come all at once, before any search has begun. */
+static void ada_at_once(void)
+{
+    tk_key('a');
+    tk_key('d');
+    tk_key('a');
+    tk_key(SK_ENTER);
+}
+
+static void nobody_at_once(void)
+{
+    tk_key('q');
+    tk_key('q');
+    tk_key(SK_ENTER);
+}
+
+static const char *ct_name(u32 id)
+{
+    static char buf[60];
+    const RecSet *s = cd_wins->book->set;
+
+    buf[0] = 0;
+    rec_get(s, rec_find(s, id), rec_field(s, "name"), buf, sizeof buf);
+    return buf;
+}
+
+/* Enter is not lost while the search still runs. */
+static void test_hasty(void)
+{
+    static const Step ada[] = { { 0, NULL, ada_at_once } };
+    static const Step nobody[] = {
+        { 0, NULL, nobody_at_once }, { SK_ESC, NULL, 0 }
+    };
+    static const Step change[] = {
+        { SK_END, NULL, 0 }, { 'x', NULL, 0 }, { SK_ENTER, NULL, 0 }
+    };
+    char path[GUS_PATH_MAX], buf[200];
+
+    CHECK_EQ(rec_default_path(path, sizeof path, "cards.grf"), GE_OK);
+    ct_book(path, ct_people);
+    CHECK(tk_open_mem(80, 25));
+    app_apply_look();
+    SCRIPT(ada);
+    CHECK_EQ(cards_pick(CARDS_REF, buf, sizeof buf), 1);
+    CHECK_STR(buf, "3 Ada Lovelace");
+    SCRIPT(nobody);
+    CHECK_EQ(cards_pick(CARDS_REF, buf, sizeof buf), 0);
+    CHECK_EQ(tk_left, 0);
+    ct_end();
+    /* In the window the second Enter opens what is found. */
+    ct_book("h.grf", ct_people);
+    ct_mem("h.grf");
+    CHECK_EQ(tui_cmd(CMD_CARDS_FIND, NULL), GE_OK);
+    ada_at_once();
+    tk_key(SK_ENTER);
+    RUN(change);
+    ct_drain();
+    CHECK(tui_modal() == NULL);
+    CHECK_EQ(rec_count(cd_wins->book->set), 5);
+    CHECK_STR(ct_name(3), "Lovelacex");
+    ct_end();
+}
+
+/* Other modules show a contact, whatever hides it. */
+static void test_show(void)
+{
+    char path[GUS_PATH_MAX];
+    TuiArg arg;
+
+    CHECK_EQ(rec_default_path(path, sizeof path, "cards.grf"), GE_OK);
+    ct_book(path, ct_people);
+    CHECK(tk_open_mem(80, 25));
+    app_apply_look();
+    CHECK_EQ(cards_show(5), GE_OK);
+    ct_drain();
+    CHECK_EQ(rec_id(cd_wins->book->set, rec_list_at(&cd_wins->list)), 5);
+    memset(&arg, 0, sizeof arg);
+    arg.str = "zz";
+    CHECK_EQ(tui_cmd(CMD_CARDS_FIND, &arg), GE_OK);
+    ct_drain();
+    CHECK_EQ(rec_view_count(cd_wins->view), 0);
+    memset(&arg, 0, sizeof arg);
+    arg.num = 3;
+    CHECK_EQ(tui_cmd(CMD_CARDS_OPEN, &arg), GE_OK);
+    ct_drain();
+    CHECK_EQ(rec_view_count(cd_wins->view), 5);
+    CHECK_EQ(rec_id(cd_wins->book->set, rec_list_at(&cd_wins->list)), 3);
+    CHECK(cd_wins->next == NULL);       /* in the same window */
+    CHECK_EQ(cards_show(99), GE_NOTFOUND);
+    ct_end();
+}
+
 static void test_pick(void)
 {
     static const Step ada[] = {
@@ -303,6 +395,8 @@ int main(int argc, char **argv)
     GT_RUN(test_close);
     GT_RUN(test_own_book);
     GT_RUN(test_pick);
+    GT_RUN(test_hasty);
+    GT_RUN(test_show);
     tk_end();
     return GT_END();
 }

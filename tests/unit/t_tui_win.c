@@ -434,8 +434,9 @@ static void test_scroll(void)
     reset_counts();
     tui_win_scroll(w, 0, 20, 1);
     tui_update();
-    CHECK_EQ(panes[0].rows, 20);
-    CHECK(tk_consistent());
+    CHECK_EQ(panes[0].rows, 1);             /* the rest is moved all the same */
+    CHECK(at(5, 21) == 'Z' && at(1, 20) == '9' && at(78, 2) == SG_UP);
+    CHECK(vterm_matches_screen(&tt_vt));
     tk_close();
 }
 

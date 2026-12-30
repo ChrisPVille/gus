@@ -316,5 +316,5 @@ static void destroy(void *m)
 const DocType pl_type = {
     "plan", "grf", create, load, rec_type_save, destroy, rec_type_complete,
     rec_type_apply, rec_type_invert, rec_type_set_rev, rec_type_get_rev,
-    &rec_type_names, NULL
+    &rec_type_names, NULL, &rec_type_steps
 };

@@ -279,6 +279,138 @@ static void test_goto(void)
     wt_close();
 }
 
+/* ================= counting, and through a command ================= */
+
+static char ease[81], grade[81], words[81], chars[81];
+
+static void take_row(char *to, const char *name)
+{
+    int y = dt_find(name);
+
+    CHECK(y >= 0);
+    gus_strlcpy(to, y < 0 ? "" : tk_row(y), 81);
+}
+
+static void look_at(void)
+{
+    take_row(ease, "Reading ease");
+    take_row(grade, "School grade");
+    take_row(words, "Words  ");
+    take_row(chars, "Characters  ");
+}
+
+static void test_count(void)
+{
+    static const Step look[] = { { 0, 0, look_at }, { SK_ESC, 0, 0 } };
+
+    /* 10 words, 3 sentences, 11 syllables: "1.5", "-" and the quotation mark
+     * behind the full stop are looked at, too. */
+    open_text("The cat - it sat on \"1.5 mats.\" Why? It liked\n\n");
+    ASKING(look, CHECK_EQ(tui_cmd(CMD_DOC_COUNT, NULL), GE_OK));
+    CHECK(strstr(words, " 10 ") != NULL);
+    CHECK(strstr(chars, " 45 ") != NULL);
+    CHECK(strstr(ease, " 110.3 ") != NULL);
+    CHECK(strchr(grade, '-') != NULL);
+    /* Only what is selected. */
+    ed_select(wt_win()->v, 4, 12);
+    ASKING(look, CHECK_EQ(tui_cmd(CMD_DOC_COUNT, NULL), GE_OK));
+    CHECK(strstr(words, " 2 ") != NULL);
+    wt_close();
+    /* Nothing at all. */
+    open_text("");
+    ASKING(look, CHECK_EQ(tui_cmd(CMD_DOC_COUNT, NULL), GE_OK));
+    CHECK(strstr(words, " 0 ") != NULL);
+    CHECK(strstr(ease, " - ") != NULL);
+    wt_close();
+}
+
+#ifndef GUS_DOS
+static void test_filter(void)
+{
+    static const Step one[] = { { SK_ENTER, 0, 0 } };
+    const TxDoc *tx;
+
+    open_text("top\npear\nfig\napple\nend");
+    tx = wt_win()->d->tx;
+    CHECK_EQ(wt_cmd(CMD_TEXT_FILTER, "sort"), GE_NOTFOUND);
+    ed_select(wt_win()->v, 4, 19);          /* three whole lines */
+    CHECK_EQ(wt_cmd(CMD_TEXT_FILTER, "sort"), GE_OK);
+    CHECK_STR(wt_text(), "top/apple/fig/pear/end");
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(wt_text(), "top/pear/fig/apple/end");
+    /* A part of a line, in a heading, that becomes two. */
+    ed_goto(wt_win()->v, 5);
+    CHECK_EQ(wt_cmd(CMD_PARA_STYLE, "h1"), GE_OK);
+    ed_select(wt_win()->v, 5, 7);
+    CHECK_EQ(wt_cmd(CMD_TEXT_FILTER, "sed 's/e/E-/;s/a/a+/;p'"), GE_OK);
+    CHECK_STR(wt_text(), "top/pE-a+/E-a+r/fig/apple/end");
+    CHECK_STR(tx_style_name(tx, tx_para_attr(tx->text, 6) & TXP_STYLE), "h1");
+    CHECK_STR(tx_style_name(tx, tx_para_attr(tx->text, 11) & TXP_STYLE),
+              "h1");
+    /* A command that fails changes nothing. */
+    ed_select(wt_win()->v, 0, 3);
+    ASKING(one, CHECK_EQ(wt_cmd(CMD_TEXT_FILTER, "false"), GE_CANCEL));
+    CHECK_EQ(tx_char(tx->text, 0), 't');
+    wt_close();
+}
+#endif
+
+static void test_insert(void)
+{
+    static const Step ask[] = { { 'A', 0, 0 }, { 'b', 0, 0 },
+                                { SK_ENTER, 0, 0 } };
+    const TxDoc *tx;
+
+    open_text("One two\n\nend");
+    tx = wt_win()->d->tx;
+    ed_select(wt_win()->v, 0, 3);
+    CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, "Note."), GE_OK);
+    CHECK_STR(wt_text(), "OneNote. two//end");
+    CHECK_EQ(tx_attr(tx->text, 2), 0);
+    CHECK_EQ(tx_attr(tx->text, 3), TXA_NOTE);
+    CHECK_EQ(tx_attr(tx->text, 7), TXA_NOTE);
+    CHECK_EQ(tx_attr(tx->text, 8), 0);
+    /* Beside it another one would become a part of it. */
+    ed_goto(wt_win()->v, 3);
+    CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, "x"), GE_EXISTS);
+    ed_goto(wt_win()->v, 8);
+    CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, "x"), GE_EXISTS);
+    CHECK_EQ(wt_cmd(CMD_INSERT_FIELD, "page"), GE_OK);
+    CHECK_EQ(tx_attr(tx->text, 8), TXA_FIELD);
+    CHECK_EQ(wt_cmd(CMD_INSERT_FIELD, "toc"), GE_NOTFOUND);
+    /* In an empty paragraph, asked for. */
+    ed_goto(wt_win()->v, 17);
+    ASKING(ask, CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, NULL), GE_OK));
+    CHECK_STR(wt_text(), "OneNote.page two/Ab/end");
+    CHECK_EQ(tx_attr(tx->text, 17), TXA_NOTE);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(wt_text(), "OneNote.page two//end");
+    wt_close();
+}
+
+static void test_template(void)
+{
+    static const Step one[] = { { SK_ENTER, 0, 0 } };
+
+    open_text("Dear \n\nYours");
+    CHECK_EQ(tx_prop_set(wt_win()->d->tx, "page", "letter"), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVEAS, "tmpl.gw"), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_FILE_TEMPLATE, "tmpl.gw"), GE_OK);
+    CHECK_STR(wt_text(), "Dear //Yours");
+    CHECK_STR(tx_prop_get(wt_win()->d->tx, "page"), "letter");
+    CHECK(doc_path(wt_win()->d->doc) == NULL ||
+          doc_path(wt_win()->d->doc)[0] == 0);
+    ed_goto(wt_win()->v, 5);
+    CHECK_EQ(ed_type(wt_win()->v, 'A'), GE_OK);
+    CHECK_STR(wt_text(), "Dear A//Yours");
+    /* The template is as it was. */
+    CHECK_EQ(wt_cmd(CMD_WINDOW_NEXT, NULL), GE_OK);
+    CHECK_STR(wt_text(), "Dear //Yours");
+    ASKING(one, CHECK(wr_template(NULL, "none.gw") != GE_OK));
+    wt_close();
+    (void)os_remove("tmpl.gw");
+}
+
 int main(int argc, char **argv)
 {
     wt_main(argc, argv);
@@ -288,6 +420,12 @@ int main(int argc, char **argv)
     GT_RUN(test_replace);
     GT_RUN(test_cancel);
     GT_RUN(test_goto);
+    GT_RUN(test_count);
+    GT_RUN(test_insert);
+    GT_RUN(test_template);
+#ifndef GUS_DOS
+    GT_RUN(test_filter);
+#endif
     tk_end();
     return GT_END();
 }

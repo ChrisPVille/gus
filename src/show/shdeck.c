@@ -177,10 +177,25 @@ static int style_set(void *model, int i, const char *name)
 
 static const DocNames style_names = { style_get, style_set };
 
+/* Saving in steps: the text may change between two of them. */
+static void steps_begin(void *model, void *state, int crlf)
+{
+    (void)model;
+    ((TxGwStep *)state)->crlf = (u8)crlf;
+}
+
+static int steps_step(void *model, void *state, IoWr *w, u16 bytes)
+{
+    return tx_gw_step((const TxDoc *)model, (TxGwStep *)state, w, bytes,
+                      "show");
+}
+
+static const DocSteps type_steps = { steps_begin, steps_step, NULL };
+
 const DocType sh_doctype = {
     "show", "gs", type_create, type_load, type_save, type_destroy,
     type_complete, type_apply, tx_op_invert, type_set_rev, type_get_rev,
-    &style_names, tx_op_join
+    &style_names, tx_op_join, &type_steps
 };
 
 /* ================= the list of slides ================= */

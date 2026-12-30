@@ -29,6 +29,7 @@ static void press(const char *bytes)
     one[0].bytes = bytes;
     RUN(one);
     wt_drain();
+    st_rest();
 }
 
 static void gold_layout(void)
@@ -76,6 +77,7 @@ static void test_screens(void)
     st_open("pumps.gs", st_deck);
     CHECK_EQ(wt_cmd(CMD_SHOW_PRESENT, NULL), GE_OK);
     wt_cmd_num(CMD_SHOW_GOTO, 3);
+    st_rest();
     dt_gold("show_colour");
     wt_cmd(CMD_SHOW_END, NULL);
     leave();
@@ -166,6 +168,96 @@ static void test_reveal(void)
     press("p");
     CHECK(!dt_sees("item 30") && dt_sees("item 29"));
     press("q");
+    leave();
+}
+
+/* ---- idle work ---- */
+
+/* The first rows of a slide are there at once; keys need not wait for the
+ * others. */
+static void test_pieces(void)
+{
+    char text[900];
+    u16 n;
+    int i;
+
+    n = gus_fmt(text, sizeof text, "%%gus show 1\n%%theme plain\n"
+                "%%reveal all\n");
+    for (i = 1; i <= 34; i++)
+        n = (u16)(n + gus_fmt(text + n, (u16)(sizeof text - n),
+                              i % 17 == 1 ? "@slide S%d\n" : "@li item %d.\n",
+                              i));
+    wt_open_tty();
+    CHECK_EQ(app_module_use(&show_module), GE_OK);
+    st_open("two.gs", text);
+    CHECK_EQ(tui_cmd(CMD_SHOW_PRESENT, NULL), GE_OK);
+    tui_update();
+    CHECK(dt_sees("item 2."));
+    /* A slide only half shown, and the next one over it. */
+    CHECK_EQ(tui_win_class(tui_win_active())->idle(tui_win_active()), 1);
+    tui_update();
+    CHECK_EQ(tui_cmd(CMD_SHOW_NEXTSLIDE, NULL), GE_OK);
+    tui_update();
+    CHECK(dt_sees("item 19."));
+    st_rest();
+    CHECK(dt_sees("item 34.") && !dt_sees("item 17.") && dt_sees("2/2"));
+    CHECK(vterm_matches_screen(&tt_vt));
+    press("q");
+    /* Beside the list: what was there stays until all of the next is. */
+    CHECK_EQ(wt_cmd(CMD_SHOW_LIST, NULL), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UP, NULL), GE_OK);
+    CHECK(dt_sees("item 2.") && !dt_sees("item 19."));
+    CHECK_EQ(tui_cmd(CMD_EDIT_DOWN, NULL), GE_OK);
+    for (i = 0; i < 5; i++) {
+        CHECK_EQ(tui_win_class(wt_win()->win)->idle(wt_win()->win), 1);
+        tui_update();
+        CHECK(dt_sees("item 2.") && !dt_sees("item 19."));
+    }
+    st_rest();
+    CHECK(!dt_sees("item 2.") && dt_sees("item 19."));
+    CHECK(vterm_matches_screen(&tt_vt));
+    leave();
+}
+
+/* The list moves a row at a time, and with it what stands beside it. */
+static void test_list_scroll(void)
+{
+    static char text[2400];
+    u16 n = gus_fmt(text, sizeof text, "%%gus show 1\n");
+    int i;
+
+    for (i = 1; i <= 40; i++)
+        n = (u16)(n + gus_fmt(text + n, (u16)(sizeof text - n),
+                              "@slide Title %d.\n@li text %d.\n", i, i));
+    wt_open_tty();
+    CHECK_EQ(app_module_use(&show_module), GE_OK);
+    st_open("many.gs", text);
+    CHECK_EQ(wt_cmd(CMD_SHOW_LIST, NULL), GE_OK);
+    CHECK_EQ(wt_cmd_num(CMD_EDIT_GOTO, 20), GE_OK);
+    dt_start();
+    CHECK_EQ(tui_cmd(CMD_EDIT_DOWN, NULL), GE_OK);
+    tui_update();
+    CHECK(dt_sees("Title 21."));
+    dt_bytes("a row in the list", 200);
+    for (i = 21; i < 30; i++) {
+        CHECK_EQ(tui_cmd(CMD_EDIT_DOWN, NULL), GE_OK);
+        tui_update();
+        if (i % 3 == 0)
+            st_rest();
+    }
+    wt_pause();
+    CHECK(dt_sees("Title 30.") && dt_sees("text 30.") && !dt_sees("text 29."));
+    dt_gold("show_list_down_vt100");
+    for (i = 30; i > 4; i--) {
+        CHECK_EQ(tui_cmd(CMD_EDIT_UP, NULL), GE_OK);
+        tui_update();
+        if (i % 5 == 0)
+            st_rest();
+    }
+    wt_pause();
+    CHECK(dt_sees("Title 4.") && dt_sees("text 4.") && !dt_sees("text 5."));
+    dt_gold("show_list_up_vt100");
+    CHECK(vterm_matches_screen(&tt_vt));
     leave();
 }
 
@@ -264,6 +356,8 @@ int main(int argc, char **argv)
     GT_RUN(test_screens);
     GT_RUN(test_present);
     GT_RUN(test_reveal);
+    GT_RUN(test_pieces);
+    GT_RUN(test_list_scroll);
     GT_RUN(test_follow);
     GT_RUN(test_bytes);
     tk_end();

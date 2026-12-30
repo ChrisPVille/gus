@@ -51,7 +51,9 @@ Layout... in the Slides menu sets how a slide is laid out:
 Every slide can hold every kind of text; the Format menu has them.
 
 @topic show.charts Charts on Slides
-Give a slide the layout Chart and describe the chart in the outline, in the paragraph below the title:
+Chart... in the Slides menu asks for what a chart shows, and changes the one that is on the slide. Numbers of a series stand with semicolons between them; an empty place is a gap.
+
+A chart is a paragraph of the outline, below the title, and can also be written there:
 
   chart kind=bar labels="Jan;Feb" names="North;South" v1=120;135 v2=80;95
 

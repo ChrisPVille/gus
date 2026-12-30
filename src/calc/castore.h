@@ -123,6 +123,8 @@ u16 ca_st_mark(CaStore *s, const FmRange *r);
 
 /* The area of all cells; 0 if there are none. what as in ca_st_next. */
 int ca_st_used(CaStore *s, int what, FmRange *r);
+/* The last row with a cell of any kind, 0 if there is none. */
+u16 ca_st_last_row(CaStore *s);
 
 /* Moves all cells from row (column) `at` on by n, or back by -n; there are
  * none in the rows (columns) that this deletes or drops off the sheet: the

@@ -286,6 +286,7 @@ struct PlWin {
                                  * the file is read and sorted; 2: and the
                                  * user has not moved the highlight */
     u8 due;                     /* the details are of another task */
+    char sign;                  /* rec_book_sign() on the status line */
     u32 due_at;                 /* start of the pause before they change */
     u8 pane;                    /* their lines that have yet to be painted */
     PlScale scale;

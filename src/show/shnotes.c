@@ -21,9 +21,11 @@ typedef struct Told {           /* what to write next */
     u16 shown, units;
     u32 start;
     OsFile f;                   /* -1: not open */
+    u8 *buf;                    /* the text of the file, or NULL */
+    u16 len;
 } Told;
 
-static Told told = { NULL, { 0 }, 0, 0, 0, -1 };
+static Told told = { NULL, { 0 }, 0, 0, 0, -1, NULL, 0 };
 
 /* ================= telling ================= */
 
@@ -35,8 +37,15 @@ static int file_path(char *buf)
                        : os_path_join(buf, GUS_PATH_MAX, buf, FILE_NAME);
 }
 
+static void forget_text(void)
+{
+    mem_pfree(told.buf);
+    told.buf = NULL;
+}
+
 void sh_tell(ShDeck *k, const ShSlide *s, u16 shown, u16 units, u32 start)
 {
+    forget_text();              /* it is about another step */
     told.k = k;
     told.s = *s;
     told.shown = shown;
@@ -92,39 +101,42 @@ static void put_state(IoWr *w)
 }
 
 /* Writes the state over the last one, in one piece: a reader gets the old one
- * or the new one. The file stays open while somebody presents, and there, but
- * empty, when it is over: creating or removing a file takes as long as
- * showing a slide. A presentation goes on without it. */
-static void write_state(void)
-{
-    static char path[GUS_PATH_MAX];
-    u8 *buf = (u8 *)mem_palloc(STATE_MAX);
-    IoWr w;
-
-    if (buf == NULL)
-        return;
-    if (told.f < 0 && file_path(path) == GE_OK)
-        told.f = os_open(path, OS_RDWR | OS_CREATE);
-    if (told.f >= 0) {
-        io_wr_mem(&w, buf, STATE_MAX);
-        put_state(&w);
-        io_putc(&w, 0);         /* an older one may be longer */
-        if (w.err == GE_OK && os_seek(told.f, 0, OS_SEEK_SET) == 0)
-            (void)os_write(told.f, buf, w.len);
-    }
-    mem_pfree(buf);
-}
-
+ * or the new one. Opening the file, making the text and writing it are a slice
+ * each. The file stays open while somebody presents, and there, but empty,
+ * when it is over: creating or removing a file takes as long as showing a
+ * slide. A presentation goes on without it. */
 int sh_tell_slice(void)
 {
-    if (told.k != NULL)
-        write_state();
+    static char path[GUS_PATH_MAX];
+    IoWr w;
+
+    if (told.k == NULL)
+        return 0;
+    if (told.f < 0) {
+        if (file_path(path) == GE_OK)
+            told.f = os_open(path, OS_RDWR | OS_CREATE);
+        if (told.f >= 0)
+            return 1;
+    } else if (told.buf == NULL) {
+        told.buf = (u8 *)mem_palloc(STATE_MAX);
+        if (told.buf != NULL) {
+            io_wr_mem(&w, told.buf, STATE_MAX);
+            put_state(&w);
+            io_putc(&w, 0);     /* an older one may be longer */
+            told.len = w.err == GE_OK ? w.len : 0;
+            return 1;
+        }
+    } else if (told.len > 0 && os_seek(told.f, 0, OS_SEEK_SET) == 0) {
+        (void)os_write(told.f, told.buf, told.len);
+    }
+    forget_text();
     told.k = NULL;
     return 0;
 }
 
 void sh_tell_end(void)
 {
+    forget_text();
     told.k = NULL;
     if (told.f < 0)
         return;

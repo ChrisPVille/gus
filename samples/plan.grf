@@ -1,0 +1,36 @@
+%gus rec 1
+%schema plan
+%sort pos
+%field pos text:10 Position
+%field level int:3 Level
+%field title text:30 Title
+%field status choice(todo|doing|waiting|done):8 Status
+%field prio choice(high|normal|low):8 Priority
+%field start date:10 Start
+%field due date:10 Due
+%field list text:12 List
+%field tags tags:14 Tags
+%field repeat choice(daily|weekdays|weekly|monthly|yearly):8 Repeats
+%field every int:3 Every
+%field until date:10 Until
+%field remind stamp:16 Remind at
+%field after tags Depends on
+%field done date:10 Done on
+%field anchor date Series from
+%field since stamp Clock since
+%field log memo Time spent
+%field source text Source
+%field note memo Notes
+%next 12
+%rev 4
+@1	0000004096		Build the third water tank	doing	high	2026-10-05	2026-10-30	Garden	water
+@2	0000008192	1	Get a quotation for the tank	done	normal	2026-10-05	2026-10-08	Garden	water,phone											Two came: Ravenscar is cheaper.
+@3	0000012288	1	Ask the county for the permit	doing	high	2026-10-09	2026-10-16	Garden	water,office					2
+@4	0000016384	1	Lay the foundation	todo	normal	2026-10-19	2026-10-22	Garden	water					3
+@5	0000020480	1	Set up the tank	todo	normal	2026-10-23	2026-10-29	Garden	water					4
+@6	0000024576		Repair the gutter of the shed	waiting	high	2026-10-07	2026-10-14	Garden	water											Waiting for the date from Gantry.
+@7	0000028672		Order seeds for spring	todo	low		2026-11-20	Garden	shop
+@8	0000032768		Write the yearly report	doing	normal	2026-10-01	2026-10-20	Board	writing
+@9	0000036864		Close the accounts	todo	high	2026-10-12	2026-10-23	Board	money
+@10	0000040960		Invite members to the meeting	todo	normal	2026-10-13	2026-10-13	Board	writing,phone
+@11	0000045056		Return the rotary hoe	done	normal		2026-10-02	Garden

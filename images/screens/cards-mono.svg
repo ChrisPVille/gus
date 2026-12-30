@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="742.4" height="500" viewBox="0 0 742.4 500">
+<title>GUS: Cards: the list and a card</title>
+<rect width="100%" height="100%" fill="#101010"/>
+<g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
+<rect x="10" y="10" width="18.36" height="20.3" fill="#c0c0c0"/>
+<rect x="28.06" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="37.09" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="82.24" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="91.27" y="10" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="136.42" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="145.45" y="10" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="217.69" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="226.72" y="10" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="298.96" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="307.99" y="10" width="27.39" height="20.3" fill="#c0c0c0"/>
+<rect x="335.08" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="344.11" y="10" width="63.51" height="20.3" fill="#c0c0c0"/>
+<rect x="407.32" y="10" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="416.35" y="10" width="316.35" height="20.3" fill="#c0c0c0"/>
+<rect x="317.02" y="30" width="99.63" height="20.3" fill="#c0c0c0"/>
+<rect x="10" y="130" width="144.78" height="20.3" fill="#c0c0c0"/>
+<rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
+<rect x="19.03" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="73.21" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="127.39" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="181.57" y="470" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="226.72" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="280.9" y="470" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="353.14" y="470" width="63.51" height="20.3" fill="#ffffff"/>
+<rect x="416.35" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="470.53" y="470" width="45.45" height="20.3" fill="#ffffff"/>
+<rect x="515.68" y="470" width="217.02" height="20.3" fill="#c0c0c0"/>
+<text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
+<text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
+<text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">E</text>
+<text x="91.27" y="24.8" textLength="27.09" fill="#101010">dit</text>
+<text x="136.42" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">C</text>
+<text x="145.45" y="24.8" textLength="54.18" fill="#101010">ontact</text>
+<text x="217.69" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">V</text>
+<text x="226.72" y="24.8" textLength="27.09" fill="#101010">iew</text>
+<text x="271.87" y="24.8" textLength="27.09" fill="#101010">Too</text>
+<text x="298.96" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">l</text>
+<text x="307.99" y="24.8" textLength="9.03" fill="#101010">s</text>
+<text x="335.08" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">W</text>
+<text x="344.11" y="24.8" textLength="45.15" fill="#101010">indow</text>
+<text x="407.32" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">H</text>
+<text x="416.35" y="24.8" textLength="27.09" fill="#101010">elp</text>
+<text x="326.05" y="44.8" textLength="81.27" fill="#101010">cards.grf</text>
+<path d="M14.52 40H10M14.52 40H317.02" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M420.86 40H416.35M420.86 40H732.4" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="64.8" textLength="108.36" fill="#c0c0c0">All contacts</text>
+<text x="723.37" y="64.8" textLength="9.03" fill="#c0c0c0">^</text>
+<text x="10" y="84.8" textLength="81.27" fill="#ffffff" font-weight="bold">Last name</text>
+<text x="163.51" y="84.8" textLength="63.21" fill="#ffffff" font-weight="bold">Company</text>
+<text x="317.02" y="84.8" textLength="45.15" fill="#ffffff" font-weight="bold">Phone</text>
+<text x="452.47" y="84.8" textLength="81.27" fill="#c0c0c0">Last name</text>
+<text x="569.86" y="84.8" textLength="90.3" fill="#c0c0c0">Castellane</text>
+<text x="723.37" y="84.8" textLength="9.03" fill="#c0c0c0">#</text>
+<path d="M438.92 80V70M438.92 80V90" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="104.8" textLength="126.42" fill="#c0c0c0">Ambrose, Nella</text>
+<text x="317.02" y="104.8" textLength="72.24" fill="#c0c0c0">555-0101</text>
+<text x="452.47" y="104.8" textLength="90.3" fill="#c0c0c0">First name</text>
+<text x="569.86" y="104.8" textLength="54.18" fill="#c0c0c0">Orsina</text>
+<path d="M438.92 100V90M438.92 100V110" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="90" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="124.8" textLength="135.45" fill="#c0c0c0">Birchall, Tobin</text>
+<text x="317.02" y="124.8" textLength="72.24" fill="#c0c0c0">555-0102</text>
+<text x="452.47" y="124.8" textLength="63.21" fill="#c0c0c0">Company</text>
+<text x="569.86" y="124.8" textLength="144.48" fill="#c0c0c0">Millbrook School</text>
+<path d="M438.92 120V110M438.92 120V130" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="110" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="144.8" textLength="144.48" fill="#101010">Castellane, Ors&gt;</text>
+<text x="163.51" y="144.8" textLength="225.75" fill="#c0c0c0">Millbrook School 555-0103</text>
+<text x="452.47" y="144.8" textLength="45.15" fill="#c0c0c0">Phone</text>
+<text x="569.86" y="144.8" textLength="72.24" fill="#c0c0c0">555-0103</text>
+<path d="M438.92 140V130M438.92 140V150" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="130" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="164.8" textLength="270.9" fill="#c0c0c0">Drummle, Perciv&gt; Drummle Tools</text>
+<text x="317.02" y="164.8" textLength="72.24" fill="#c0c0c0">555-0104</text>
+<text x="452.47" y="164.8" textLength="54.18" fill="#c0c0c0">E-mail</text>
+<text x="569.86" y="164.8" textLength="153.51" fill="#c0c0c0">orsina.castellane</text>
+<path d="M438.92 160V150M438.92 160V170" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="150" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="184.8" textLength="135.45" fill="#c0c0c0">Eskander, Yusra</text>
+<text x="317.02" y="184.8" textLength="72.24" fill="#c0c0c0">555-0105</text>
+<text x="569.86" y="184.8" textLength="108.36" fill="#c0c0c0">@example.org</text>
+<path d="M438.92 180V170M438.92 180V190" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="170" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="204.8" textLength="126.42" fill="#c0c0c0">Fennimore, Gus</text>
+<text x="317.02" y="204.8" textLength="72.24" fill="#c0c0c0">555-0106</text>
+<text x="452.47" y="204.8" textLength="54.18" fill="#c0c0c0">Street</text>
+<text x="569.86" y="204.8" textLength="117.39" fill="#c0c0c0">1 School Hill</text>
+<path d="M438.92 200V190M438.92 200V210" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="190" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="224.8" textLength="126.42" fill="#c0c0c0">Gantry, Hollis</text>
+<text x="163.51" y="224.8" textLength="126.42" fill="#c0c0c0">Gantry Roofing</text>
+<text x="317.02" y="224.8" textLength="72.24" fill="#c0c0c0">555-0107</text>
+<text x="452.47" y="224.8" textLength="36.12" fill="#c0c0c0">City</text>
+<text x="569.86" y="224.8" textLength="81.27" fill="#c0c0c0">Millbrook</text>
+<path d="M438.92 220V210M438.92 220V230" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="210" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="244.8" textLength="135.45" fill="#c0c0c0">Hathersage, Ivo</text>
+<text x="317.02" y="244.8" textLength="72.24" fill="#c0c0c0">555-0108</text>
+<text x="452.47" y="244.8" textLength="72.24" fill="#c0c0c0">Postcode</text>
+<text x="569.86" y="244.8" textLength="45.15" fill="#c0c0c0">00102</text>
+<path d="M438.92 240V230M438.92 240V250" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="230" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="264.8" textLength="379.26" fill="#c0c0c0">Inglewood, Perp&gt; County Water Of&gt; 555-0109</text>
+<text x="452.47" y="264.8" textLength="90.3" fill="#c0c0c0">Categories</text>
+<text x="569.86" y="264.8" textLength="117.39" fill="#c0c0c0">garden,school</text>
+<path d="M438.92 260V250M438.92 260V270" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="250" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="284.8" textLength="144.48" fill="#c0c0c0">Jessamine, Corb&gt;</text>
+<text x="317.02" y="284.8" textLength="72.24" fill="#c0c0c0">555-0110</text>
+<text x="452.47" y="284.8" textLength="45.15" fill="#c0c0c0">Notes</text>
+<text x="569.86" y="284.8" textLength="135.45" fill="#c0c0c0">Looks after the</text>
+<path d="M438.92 280V270M438.92 280V290" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="270" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="304.8" textLength="144.48" fill="#c0c0c0">Kestrelton, Maud</text>
+<text x="317.02" y="304.8" textLength="72.24" fill="#c0c0c0">555-0111</text>
+<text x="569.86" y="304.8" textLength="153.51" fill="#c0c0c0">five school beds.</text>
+<path d="M438.92 300V290M438.92 300V310" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="290" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="324.8" textLength="279.93" fill="#c0c0c0">Larkspur, Emeric Larkspur Seeds</text>
+<text x="317.02" y="324.8" textLength="72.24" fill="#c0c0c0">555-0112</text>
+<path d="M438.92 320V310M438.92 320V330" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="310" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="344.8" textLength="144.48" fill="#c0c0c0">Mossgrove, Adela</text>
+<text x="317.02" y="344.8" textLength="72.24" fill="#c0c0c0">555-0113</text>
+<path d="M438.92 340V330M438.92 340V350" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="330" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="364.8" textLength="279.93" fill="#c0c0c0">Nettlefold, Bram Shared Kitchen</text>
+<text x="317.02" y="364.8" textLength="72.24" fill="#c0c0c0">555-0114</text>
+<path d="M438.92 360V350M438.92 360V370" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="350" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="384.8" textLength="144.48" fill="#c0c0c0">Oakhanger, Sunn&gt;</text>
+<text x="317.02" y="384.8" textLength="72.24" fill="#c0c0c0">555-0115</text>
+<path d="M438.92 380V370M438.92 380V390" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="370" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="404.8" textLength="379.26" fill="#c0c0c0">Pellinore, Dash&gt; The Millbrook L&gt; 555-0116</text>
+<path d="M438.92 400V390M438.92 400V410" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="390" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="424.8" textLength="144.48" fill="#c0c0c0">Quillfeather, R&gt;</text>
+<text x="317.02" y="424.8" textLength="72.24" fill="#c0c0c0">555-0117</text>
+<path d="M438.92 420V410M438.92 420V430" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="410" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="444.8" textLength="288.96" fill="#c0c0c0">Ravenscar, Leop&gt; Ravenscar Tanks</text>
+<text x="317.02" y="444.8" textLength="72.24" fill="#c0c0c0">555-0118</text>
+<path d="M438.92 440V430M438.92 440V450" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="430" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="10" y="464.8" textLength="144.48" fill="#c0c0c0">Starling, Winif&gt;</text>
+<text x="317.02" y="464.8" textLength="72.24" fill="#c0c0c0">555-0119</text>
+<text x="723.37" y="464.8" textLength="9.03" fill="#c0c0c0">v</text>
+<path d="M438.92 460V450M438.92 460V470" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Enter</text>
+<text x="73.21" y="484.8" textLength="36.12" fill="#101010">Edit</text>
+<text x="127.39" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 7</text>
+<text x="181.57" y="484.8" textLength="27.09" fill="#101010">New</text>
+<text x="226.72" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 8</text>
+<text x="280.9" y="484.8" textLength="54.18" fill="#101010">Delete</text>
+<text x="353.14" y="484.8" textLength="54.18" fill="#101010" font-weight="bold">Ctrl+F</text>
+<text x="416.35" y="484.8" textLength="36.12" fill="#101010">Find</text>
+<text x="470.53" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 4</text>
+<text x="524.71" y="484.8" textLength="135.45" fill="#101010">Catego 20 of 20</text>
+<text x="678.22" y="484.8" textLength="45.15" fill="#101010">saved</text>
+<rect x="10" y="147" width="9.03" height="3" fill="#ffffff"/>
+</g>
+</svg>

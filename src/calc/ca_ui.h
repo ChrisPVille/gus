@@ -21,8 +21,12 @@ typedef struct CaDoc {
     u8 views;                   /* windows */
     u8 asked, drop;             /* the user said: do not save */
     u8 busy;                    /* the status line says that it calculates */
+    u8 busy_shown;              /* and the status line says so */
+    u32 busy_at;                /* since then */
     u8 stale_shown;             /* the status line says CALC */
     u8 told;                    /* that it could not calculate all */
+    u8 saving;                  /* the status line says so */
+    i8 save_err;                /* the user knows of it */
     FmRange last;               /* what changed last, to show an undo */
     char source[GUS_PATH_MAX];  /* the file it was imported from */
 } CaDoc;
@@ -66,6 +70,7 @@ const char *ca_format_ext(int fmt);
 typedef struct CaLine {
     u8 d0, d1;                  /* columns to be made again: d0 <= d1 */
     u8 bad;                     /* all of them */
+    u8 marked;                  /* some characters have flags */
     u8 info[CA_VCOLS];          /* CI_* */
     u8 *text;                   /* characters, then their flags */
 } CaLine;

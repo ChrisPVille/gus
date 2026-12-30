@@ -50,6 +50,8 @@ static void cw_drain(void)
                 busy |= tui_win_class(w)->idle(w);
     } while (busy);
     tui_update();
+    while (tui_paint_slice())   /* rows that wait to be painted */
+        ;
 }
 
 static CaWin *cw_win(void)
