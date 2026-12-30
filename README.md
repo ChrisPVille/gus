@@ -22,7 +22,7 @@ Think old school WordPerfect, lotus, SC, etc. but with google docs style collabo
 
 Pre-release, heading for a first alpha (0.2.0-alpha1). The standalone suite runs today on the CMMC-68 under NetBSD, on DOS and on any modern Unix: Desk (file manager and home screen), Write, Calc, Show, Cal, Cards, Plan and Notes. The network parts (the server, live collaborative editing, mail, the database) come in later phases and are not there yet.
 
-![Write on a colour terminal](images/screens/write-colour.png)
+![Write on a colour terminal](images/screens/write-text-colour.png)
 
 ![Calc on a monochrome VT100](images/screens/calc-sheet-mono.png)
 
