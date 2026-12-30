@@ -253,6 +253,52 @@ static void test_batch(void)
     CHECK_EQ(batch("--help"), 0);
 }
 
+/* Rows that are hidden, formats by condition, notes. */
+static void test_hidden(void)
+{
+    void *model = NULL;
+    IoRd r;
+    static const char text[] = "%gus calc 1\n%sheet 0 One\n"
+        "%filter A1:B5\n%hide0 3-4\n%lines notes\n"
+        "%cond1 range=B2:B5 op=ge a=4 style=underline color=red\n"
+        "%note1 range=B2 by=eva on=\"2026-05-01 14:30\" text=\"Why so few?\"\n"
+        "%note2 range=D9 by=eva text=\"far away\"\n"
+        "A1\t\"What\nB1\t\"Much\nA2\t\"aa\nB2\t1\nA3\t\"bb\nB3\t2\n"
+        "A4\t\"cc\nB4\t3\nA5\t\"dd\nB5\t4\nB6\t=SUBTOTAL(9,B2:B5)\n";
+    CaBook *b;
+
+    cw_write("h.gc", text);
+    CHECK_EQ(batch("--export csv -o h.csv h.gc"), 0);
+    CHECK_STR(cw_read("h.csv"), "What,Much\naa,1\ndd,4\n,5\n");
+    CHECK_EQ(batch("--export csv --all-rows -o h.csv h.gc"), 0);
+    CHECK_STR(cw_read("h.csv"),
+              "What,Much\naa,1\nbb,2\ncc,3\ndd,4\n,5\n");
+    CHECK_EQ(batch("--export csv --range A1:B4 -o h.csv h.gc"), 0);
+    CHECK_STR(cw_read("h.csv"), "What,Much\naa,1\n");
+    CHECK_EQ(batch("--export text --date 2026-01-02 -o h.prn h.gc"), 0);
+    CHECK(gus_strstr(cw_read("h.prn"), "aa", 0) != NULL);
+    CHECK(gus_strstr(cw_read("h.prn"), "bb", 0) == NULL);
+    CHECK(gus_strstr(cw_read("h.prn"), "B2  eva  2026-05-01 14:30: Why so",
+                     0) != NULL);
+    CHECK(gus_strstr(cw_read("h.prn"), "far away", 0) == NULL);
+    io_rd_mem(&r, (const u8 *)text, (u16)(sizeof text - 1));
+    CHECK_EQ(ca_gc_load(&model, &r), GE_OK);
+    b = model;
+    while (ca_calc_slice(b, 0, 0))
+        ;
+    CHECK_EQ(pages_of(b, NULL, "dd"), 1);
+    CHECK_EQ(rec.count_of, 1);
+    (void)pages_of(b, NULL, "cc");
+    CHECK_EQ(rec.count_of, 0);
+    (void)pages_of(b, "A3:B4", "bb");   /* all of it is hidden */
+    (void)pages_of(b, NULL, "Why so few?");
+    CHECK_EQ(rec.count_of, 1);
+    ca_book_free(b);
+    os_remove("h.gc");
+    os_remove("h.csv");
+    os_remove("h.prn");
+}
+
 /* Commands with files: export and print. */
 static void test_export(void)
 {
@@ -278,6 +324,7 @@ int main(int argc, char **argv)
     cw_main(argc, argv);
     GT_RUN(test_pages);
     GT_RUN(test_batch);
+    GT_RUN(test_hidden);
     GT_RUN(test_export);
     for (i = 0; i < GUS_COUNT(made); i++)
         os_remove(made[i]);

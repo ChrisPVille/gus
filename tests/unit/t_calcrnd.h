@@ -3,6 +3,8 @@
 #ifndef T_CALCRND_H
 #define T_CALCRND_H
 
+#include "ca_rule.h"
+
 static CaEdit ed;
 
 static void where(FmRange *r, u16 rows, u16 cols)
@@ -11,6 +13,45 @@ static void where(FmRange *r, u16 rows, u16 cols)
 
     ca_range_set(r, tc_b->order[tc_rnd(tc_b->nsheets)], r0, c0,
                  (u16)(r0 + tc_rnd(5)), (u16)(c0 + tc_rnd(3)));
+}
+
+/* A note, a check, a format, a filter, a group; or one of them goes. */
+static void random_rule(const FmRange *r)
+{
+    char text[100], range[24];
+    CaRule *q;
+    FmCell at;
+    int kind = tc_rnd(CR_KINDS);
+
+    at.sheet = r->sheet;
+    at.row = r->r0;
+    at.col = r->c0;
+    if (kind == CR_NOTE) {
+        ca_note_set(&ed, &at, tc_rnd(3) ? "Look \"here\"" : NULL);
+        return;
+    }
+    if (kind == CR_SIFT) {
+        if (tc_rnd(3) == 0) {
+            ca_filter_off(&ed, r->sheet);
+            return;
+        }
+        ca_filter_on(&ed, r);
+        ca_filter_column(&ed, r->sheet, r->c0, "op=gt a=20");
+        ca_filter_apply(&ed, r->sheet);
+        return;
+    }
+    q = ca_rule_at(tc_b, kind, &at);
+    if (q != NULL && tc_rnd(2)) {
+        if (kind == CR_GROUP && tc_rnd(2))
+            (void)ca_fold(&ed, r->sheet, r->r0, -1);
+        else
+            ca_rule_put(&ed, kind, r->sheet, q->no, NULL);
+        return;
+    }
+    ca_range_text(tc_b, r, 0, 0, range, sizeof range);
+    gus_fmt(text, sizeof text, "range=%s op=%s a=\"=B%u+Two!$A$2\" style=bold",
+            range, tc_rnd(2) ? "gt" : "formula", 1 + tc_rnd(20));
+    ca_rule_put(&ed, kind, r->sheet, ca_rule_new(tc_b, kind, r->sheet), text);
 }
 
 static void random_text(char *buf, u16 size)
@@ -51,7 +92,7 @@ static int change(void)
     at.row = r.r0;
     at.col = r.c0;
     ca_begin(&ed, tc_doc);
-    switch (tc_rnd(20)) {
+    switch (tc_rnd(26)) {
     case 0:
         ca_shift(&ed, r.sheet, 0, 0, r.r0, (u16)(1 + tc_rnd(3)));
         break;
@@ -94,6 +135,14 @@ static int change(void)
         break;
     case 10:
         ca_set_name(&ed, 0, "rate", tc_rnd(3) ? &r : NULL);
+        break;
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+    case 15:
+    case 16:
+        random_rule(&r);
         break;
     default:
         for (i = 1 + tc_rnd(4); i > 0; i--) {

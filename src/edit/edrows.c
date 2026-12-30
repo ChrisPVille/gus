@@ -41,6 +41,7 @@ const GssScreen *ed_screen(EdView *v, u16 pattr)
         d = gss_resolve(v->sheet, name);
         v->list[id] = (u8)(d->print.marker == GSS_M_NONE ? 0 :
                            d->print.marker << 4 | d->level);
+        v->tall[id] = ed_tall_kind(v, id, v->screen[id]);
     }
     return v->screen[id];
 }
@@ -85,13 +86,14 @@ typedef struct Para {
     u16 w1, w2;             /* cells for text in the first line, the others */
     u8 known;               /* the attributes of the next one are: */
     u16 next;
+    u8 high;                /* lines of a tall one, 0: not known yet */
 } Para;
 
 static void para_set(EdView *v, Para *p, u32 end, u16 attr)
 {
     p->end = end;
     p->attr = attr;
-    p->known = 0;
+    p->known = p->high = 0;
     p->w1 = (u16)(v->width - ed_text_left(v, attr, 1));
     p->w2 = (u16)(v->width - ed_text_left(v, attr, 0));
 }
@@ -127,6 +129,18 @@ static void set_cells(EdView *v, EdRow *r, u16 cells, int room)
     r->left = (u8)left;
 }
 
+/* The same for a line of a tall paragraph; returns 1 if it is the last. */
+static int tall_line(EdView *v, Para *p, EdRow *r)
+{
+    if (p->high == 0)
+        p->high = (u8)ed_tall_height(v, r->pos, p->end, p->attr);
+    r->sub = (u8)GUS_MIN(r->sub, p->high - 1);
+    r->high = p->high;
+    r->flags = (u8)(ER_TALL | (r->sub == 0 ? ER_START : 0));
+    r->cells = (u8)v->width;
+    return r->sub + 1 == p->high;
+}
+
 /* Completes r, whose pos and kind are set and whose paragraph is p, and
  * sets pos, pattr and kind of the row after it. p follows, unless the next
  * paragraph is known: looking for its end is left to who needs it. */
@@ -141,6 +155,7 @@ static void build(EdView *v, Para *p, EdRow *r, EdRow *next)
     r->pattr = p->attr;
     next->pos = r->pos;
     next->pattr = p->attr;
+    next->sub = 0;
     if (r->flags & ER_NONE) {
         next->flags = ER_NONE;
         return;
@@ -149,9 +164,19 @@ static void build(EdView *v, Para *p, EdRow *r, EdRow *next)
         next->flags = ER_START;
         return;
     }
-    next->pos = wrap(v, p, r->pos, &cells);
-    set_cells(v, r, cells, first ? p->w1 : p->w2);
-    r->flags = (u8)first;
+    if (ed_tall(v, p->attr)) {
+        next->flags = 0;
+        if (!tall_line(v, p, r)) {
+            next->sub = (u8)(r->sub + 1);
+            return;
+        }
+        next->pos = p->end + 1;
+    } else {
+        next->pos = wrap(v, p, r->pos, &cells);
+        set_cells(v, r, cells, first ? p->w1 : p->w2);
+        r->flags = (u8)first;
+        r->sub = 0;
+    }
     next->flags = 0;
     if (next->pos <= p->end)
         return;
@@ -283,7 +308,7 @@ void ed_inval_range(EdView *v, u32 from, u32 to)
     if (v->stale || v->row == NULL || from >= to)
         return;
     for (y = 0; y < v->h && v->row[y].pos < to; y++)
-        if (y0 < 0 && v->row[y + 1].pos > from)
+        if (y0 < 0 && ed_reaches(v, y, from))
             y0 = y;
     if (y0 >= 0)
         ed_inval_rows(v, y0, y);
@@ -302,17 +327,36 @@ static void scroll_screen(EdView *v, int y0, int y1, int n)
 
 /* ================= positions and cells ================= */
 
-int ed_row_at(const EdView *v, u32 pos)
+int ed_reaches(const EdView *v, int y, u32 from)
+{
+    const EdRow *r = &v->row[y];
+
+    return r[1].pos > from ||
+           ((r->flags & ER_TALL) && tx_para_end(v->t, r->pos) >= from);
+}
+
+int ed_row_where(EdView *v, u32 pos)
 {
     const EdRow *r = v->row;
     int y;
 
     if (v->stale || r == NULL || pos < r->pos)
-        return -1;
-    for (y = 0; y < v->h; y++, r++)
-        if (pos < r[1].pos)
+        return ED_AWAY;
+    for (y = 0; y < v->h; y++, r++) {
+        if (pos < r[1].pos && !(r->flags & ER_TALL))
             return y;
-    return -1;
+        if ((r->flags & ER_TALL) && (y == 0 || r->sub == 0) &&
+            pos <= tx_para_end(v->t, r->pos))
+            return y + ed_tall_sub(v, r->pos, r->pattr, pos) - (int)r->sub;
+    }
+    return ED_AWAY;
+}
+
+int ed_row_at(EdView *v, u32 pos)
+{
+    const int y = ed_row_where(v, pos);
+
+    return y >= 0 && y < v->h ? y : -1;
 }
 
 /* Cells before character `to` of a line starting at `from` in `room` cells,
@@ -350,6 +394,8 @@ int ed_col(EdView *v, int y, u32 pos)
 {
     const EdRow *r = &v->row[y];
 
+    if (r->flags & ER_TALL)
+        return ed_tall_col(v, r, pos);
     return r->left + count_cells(v, r->pos, pos, room_of(v, r));
 }
 
@@ -363,6 +409,8 @@ u32 ed_pos_at(EdView *v, int y, int x)
 
     if (r->flags & (ER_BREAK | ER_NONE))
         return GUS_MIN(pos, tx_len(v->t) - 1);
+    if (r->flags & ER_TALL)
+        return ed_tall_pos(v, r, x);
     x -= r->left;
     last = r[1].pos - 1;
     while (pos < last) {
@@ -392,6 +440,11 @@ static u32 line_start(EdView *v, u32 pos, u16 *line)
     if (pos - at > FAR_BACK)
         at = tx_word_start(v->t, pos - NEAR_BACK);
     para_load(v, &p, pos);
+    if (ed_tall(v, p.attr)) {
+        at = tx_para_start(v->t, pos);
+        *line = (u16)ed_tall_sub(v, at, p.attr, pos);
+        return at;
+    }
     for (*line = 0; ; at = next) {
         next = wrap(v, &p, at, &cells);
         if (next > pos)
@@ -404,13 +457,26 @@ static u32 line_start(EdView *v, u32 pos, u16 *line)
 static u32 row_key(const EdRow *r)
 {
     return r->pos | (r->flags & ER_START ? UP_START : 0) |
-           (r->flags & ER_BREAK ? UP_BREAK : 0);
+           (r->flags & ER_BREAK ? UP_BREAK : 0) |
+           (r->flags & ER_TALL ? (u32)r->sub << 24 : 0);
 }
 
 static void set_key(EdRow *r, u32 key)
 {
     r->pos = key & UP_POS;
+    r->sub = UP_SUB(key);
     r->flags = (u8)(key & UP_START ? ER_START : key & UP_BREAK ? ER_BREAK : 0);
+    if (r->sub != 0)
+        r->flags |= ER_TALL;            /* row_key() is to give key again */
+}
+
+/* The lines 0 .. n-1 of a tall paragraph, as far as there is room. */
+static void tall_above(EdView *v, u32 pos, int n)
+{
+    while (n-- > 0 && v->nup < UPS) {
+        v->up_cells[v->nup] = (u8)v->width;
+        v->up[v->nup++] = pos | (n == 0 ? UP_START : (u32)n << 24);
+    }
 }
 
 /* Adds the lines of one more paragraph (or of the rest of one) to v->up, as
@@ -438,8 +504,16 @@ static int more_above(EdView *v)
         at = tx_para_start(v->t, stop - 1);
         para_set(v, &p, stop - 1, tx_attr(v->t, stop - 1));
     } else {
+        if (UP_SUB(key) != 0) {
+            tall_above(v, stop, UP_SUB(key));
+            return 1;
+        }
         at = tx_para_start(v->t, stop);
         para_load(v, &p, stop);
+    }
+    if (ed_tall(v, p.attr)) {
+        tall_above(v, at, ed_tall_height(v, at, p.end, p.attr));
+        return 1;
     }
     next = at;
     if (stop - at > FAR_BACK)
@@ -473,6 +547,8 @@ u16 ed_top_line(EdView *v)
     if (v->top_line == NO_LINE) {
         if (v->row[0].flags & ER_KIND)
             v->top_line = 0;
+        else if (v->row[0].flags & ER_TALL)
+            v->top_line = v->row[0].sub;
         else
             (void)line_start(v, v->row[0].pos, &v->top_line);
     }
@@ -507,7 +583,9 @@ static u32 key_at(EdView *v, u32 pos)
     u16 line;
 
     at = line_start(v, pos, &line);
-    return at == tx_para_start(v->t, pos) ? at | UP_START : at;
+    if (at != tx_para_start(v->t, pos))
+        return at;
+    return line > 0 && line <= ED_SUBS ? at | (u32)line << 24 : at | UP_START;
 }
 
 void ed_rebuild(EdView *v, u32 pos)
@@ -539,6 +617,10 @@ void ed_fix(EdView *v)
         return;
     brk = v->row[0].flags & ER_BREAK;
     key = key_at(v, GUS_MIN(v->row[0].pos, ed_last(v)));
+    if ((v->row[0].flags & ER_TALL) && v->row[0].sub > 0 &&
+        (key & UP_START) && (key & UP_POS) == v->row[0].pos &&
+        ed_tall(v, tx_para_attr(v->t, v->row[0].pos)))
+        key = v->row[0].pos | (u32)v->row[0].sub << 24;
     if (brk && (key & UP_START) &&
         (tx_para_attr(v->t, key & UP_POS) & TXP_BREAK))
         key = (key & UP_POS) | UP_BREAK;
@@ -608,6 +690,14 @@ static void rows_from_above(EdView *v, int n)
         kind = r[1].flags & (ER_START | ER_BREAK);
         if (kind)
             r->pattr = tx_attr(v->t, r[1].pos - 1);
+        if (ed_tall(v, r->pattr)) {
+            r->flags |= ER_TALL;
+            r->cells = (u8)v->width;
+            r->high = (u8)(kind ? r->sub + 1 : r[1].high);
+            if (kind)
+                r->flags |= ER_END;
+            continue;
+        }
         set_cells(v, r, v->up_cells[k], v->width -
                   ed_text_left(v, r->pattr, r->flags & ER_START));
         if (kind)
@@ -747,6 +837,11 @@ void ed_reveal(EdView *v)
                     break;
         }
     }
+    y = ed_row_where(v, v->cur);    /* in a tall paragraph it may be near */
+    if (y < 0)
+        (void)scroll_back(v, -y);
+    else if (y != ED_AWAY && y >= v->h)
+        (void)scroll_on(v, y - v->h + 1);
     y = ed_row_at(v, v->cur);
     if (y < 0) {
         jump(v);
@@ -797,7 +892,7 @@ int ed_rows_insert(EdView *v, u32 pos, u8 ch)
     if (y < 0)
         return 0;
     r = &v->row[y];
-    if (ed_align(v, r->pattr) != TXP_ALIGN_LEFT)
+    if ((r->flags & ER_TALL) || ed_align(v, r->pattr) != TXP_ALIGN_LEFT)
         return 0;
     c = y == v->cy && pos == v->cur ? v->cx - r->left
                                     : ed_col(v, y, pos) - r->left;
@@ -838,6 +933,8 @@ int ed_rows_delete(EdView *v, u32 pos, u8 ch)
     if (y < 0)
         return 0;
     r = &v->row[y];
+    if (r->flags & ER_TALL)
+        return 0;
     /* Backspace: before the cursor, unless that stands at the edge because
      * blanks hang over it. */
     if (y == v->cy && pos + 1 == v->cur && v->cx - r->left < room_of(v, r))
@@ -947,7 +1044,7 @@ static int rewrap(EdView *v, const EdRow *old, int s, u32 to, u32 old_to,
                 o++;
             if (o <= end && o->pos + (u32)delta == r[y].pos &&
                 ((o->flags ^ r[y].flags) & ER_KIND) == 0 &&
-                o->pattr == r[y].pattr) {
+                o->pattr == r[y].pattr && o->sub == r[y].sub) {
                 *j = (int)(o - old);
                 return y;
             }
@@ -980,13 +1077,15 @@ static void inval_changed(EdView *v, int s, int y, u32 from)
         old = v->spare + s;
         if (r->pos == old->pos && r->left == old->left &&
             r->flags == old->flags && r->pattr == old->pattr &&
-            r[1].pos == old[1].pos &&
+            r[1].pos == old[1].pos && r->sub == old->sub &&
+            r->high == old->high &&
             (r[1].pos <= from || same_end(r, old, from))) {
             r->num = old->num;
             r->plain = old->plain;
             continue;
         }
-        if (v->edit_x >= (int)r->left && r->pos == old->pos &&
+        if (!((r->flags | old->flags) & ER_TALL) &&
+            v->edit_x >= (int)r->left && r->pos == old->pos &&
             r->left == old->left && r->pattr == old->pattr &&
             ((r->flags ^ old->flags) & ER_KIND) == 0 && r->pos <= from &&
             from < old[1].pos && r[1].pos >= from) {
@@ -1018,6 +1117,43 @@ static void move_rows(EdView *v, const EdRow *old, int y, int j)
         ed_inval_rows(v, GUS_MIN(y, j), GUS_MAX(end, end + y - j));
 }
 
+int ed_tall_change(EdView *v, u32 pos, u32 to, i32 delta)
+{
+    EdRow *r = v->row;
+    u32 end;
+    int y, high;
+
+    if (v->stale || r == NULL)
+        return 0;
+    for (y = 0; y < v->h; y++, r++) {
+        if (!(r->flags & ER_TALL) || (y > 0 && r->sub != 0) || pos < r->pos ||
+            pos > (end = tx_para_end(v->t, r->pos)))
+            continue;
+        high = ed_tall_height(v, r->pos, end, r->pattr);
+        if (high != (int)r->high || to > end) {
+            ed_go_stale(v);
+            return 1;
+        }
+        v->cy = -1;
+        ed_inval_range(v, r->pos, end + 1);
+        for (pos = r->pos; y <= v->h; y++, r++)
+            if (r->pos != pos)
+                r->pos += (u32)delta;
+        return 1;
+    }
+    return 0;
+}
+
+int ed_any_tall(EdView *v)
+{
+    int y;
+
+    for (y = 0; y < v->h; y++)
+        if (v->row[y].flags & ER_TALL)
+            return 1;
+    return !(v->row[y].flags & ER_NONE) && ed_tall(v, v->row[y].pattr);
+}
+
 void ed_rows_change(EdView *v, u32 from, u32 to, i32 delta, int marks)
 {
     EdRow *r = v->row, *old = v->spare;
@@ -1027,10 +1163,12 @@ void ed_rows_change(EdView *v, u32 from, u32 to, i32 delta, int marks)
     v->cy = -1;
     if (marks || from < r->pos)
         v->nup = 0;
+    if (from >= r->pos && ed_any_tall(v) && ed_tall_change(v, from, to, delta))
+        return;
     if (old_to < r->pos) {
         /* Above the screen: only the positions change, if the line at the
          * top still begins there. */
-        if (!(r->flags & ER_KIND) &&
+        if (!(r->flags & (ER_KIND | ER_TALL)) &&
             tx_para_start(v->t, r->pos + (u32)delta) <= to) {
             r->pos += (u32)delta;
             ed_go_stale(v);
@@ -1080,9 +1218,14 @@ int ed_rows_check(EdView *v)
 
     if (v->stale || r == NULL)
         return 1;
-    if (!(r->flags & ER_KIND) && (r->pos != line_start(v, r->pos, &line) ||
-        r->pos == tx_para_start(v->t, r->pos)))
+    if (r->flags & ER_TALL) {
+        if (r->pos != tx_para_start(v->t, r->pos))
+            return 0;
+    } else if (!(r->flags & ER_KIND) &&
+               (r->pos != line_start(v, r->pos, &line) ||
+                r->pos == tx_para_start(v->t, r->pos))) {
         return 0;
+    }
     memcpy(was, r, (u16)((v->h + 1) * (int)sizeof(EdRow)));
     r->pattr = tx_para_attr(v->t, r->pos);
     build_from(v, 0);
@@ -1095,6 +1238,7 @@ int ed_rows_check(EdView *v)
     for (y = 0; y <= v->h && ok; y++) {
         r = &v->row[y];
         ok = r->pos == was[y].pos && r->pattr == was[y].pattr &&
+             r->sub == was[y].sub &&
              ((r->flags ^ was[y].flags) & ER_KIND) == 0;
         if (y < v->h && ok)
             ok = r->num == was[y].num && r->left == was[y].left &&

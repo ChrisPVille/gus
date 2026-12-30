@@ -43,7 +43,8 @@ GENSRC :=
 -include mk/dict.mk
 SRC_COMMON := $(filter-out %_unix.c %_dos.c,$(ALLSRC))
 SRC_UNIX := $(SRC_COMMON) $(filter %_unix.c,$(ALLSRC))
-SRC_DOS := $(SRC_COMMON) $(filter %_dos.c,$(ALLSRC))
+include mk/full.mk
+SRC_DOS := $(filter-out $(FULLSRC),$(SRC_COMMON) $(filter %_dos.c,$(ALLSRC)))
 MAINSRC := $(wildcard src/main/*.c)
 TESTSRC := $(wildcard tests/unit/t_*.c)
 TESTS := $(patsubst tests/unit/%.c,%,$(TESTSRC))
@@ -98,7 +99,6 @@ test: $(addprefix $(B)/host/tests/,$(TESTS)) $(HOSTBINS)
 MCC := $(NBTOOLS)/m68010--netbsdelf-gcc
 MAR := $(NBTOOLS)/m68010--netbsdelf-ar
 MSIZE := $(NBTOOLS)/m68010--netbsdelf-size
-MOBJCOPY := $(NBTOOLS)/m68010--netbsdelf-objcopy
 MCFLAGS := --sysroot=$(NBDEST) -m68010 -Os -fno-pic -ffunction-sections \
 	-fdata-sections -Wall -Wextra -Wno-unused-parameter $(INCS) -DGUS_UNIX=1
 MLDFLAGS := -static -Wl,--gc-sections
@@ -106,19 +106,11 @@ MOBJ := $(patsubst %.c,$(B)/cmmc/obj/%.o,$(SRC_UNIX) $(GENSRC)) \
 	$(B)/cmmc/obj/src/os/os_fpu_m68k.o
 FP882_H := $(FP882)/fp882asm.h $(FP882)/fp882reg.h
 
-# The linker puts .text.hot.* first: the functions in mk/cmmc.hot lie together.
-# Those with a + follow in .text.sorted.*, by name.
-MHOT := $(B)/cmmc/hot.opt
-$(MHOT): mk/cmmc.hot
+# What start-up needs lies together in the program (mk/cmmc.hot).
+MORDER := $(B)/cmmc/order.ld
+$(MORDER): mk/cmmc.hot mk/order.py
 	@mkdir -p $(dir $@)
-	@sed -n 's/^\([a-z_][A-Za-z0-9_]*\)$$/\1/p' $< | while read f; do \
-	    for x in "" .part.0 .isra.0 .constprop.0; do \
-	        echo "--rename-section .text.$$f$$x=.text.hot.$$f$$x"; \
-	    done; done > $@
-	@sed -n 's/^+\([a-z_][A-Za-z0-9_]*\)$$/\1/p' $< | while read f; do \
-	    for x in "" .part.0 .isra.0 .constprop.0; do \
-	        echo "--rename-section .text.$$f$$x=.text.sorted.$$f$$x"; \
-	    done; done >> $@
+	@python3 mk/order.py $< > $@
 
 $(FP882_H):
 	@echo "$@ is missing: set FP882 to the fp882 directory of" \
@@ -128,14 +120,12 @@ $(B)/cmmc/obj/src/os/os_fpu_m68k.o: src/os/os_fpu_m68k.S $(FP882_H)
 	$(MCC) -m68010 -I$(FP882) -c -o $@ $<
 $(B)/cmmc/obj/src/os/os_fpu_unix.o: MCFLAGS += -I$(FP882)
 $(B)/cmmc/obj/src/os/os_fpu_unix.o: $(FP882_H)
-$(B)/cmmc/obj/%_unix.o: %_unix.c $(HDRS) $(MHOT)
+$(B)/cmmc/obj/%_unix.o: %_unix.c $(HDRS)
 	@mkdir -p $(dir $@)
 	$(MCC) -std=gnu99 $(MCFLAGS) -c -o $@ $<
-	@$(MOBJCOPY) @$(MHOT) $@
-$(B)/cmmc/obj/%.o: %.c $(HDRS) $(MHOT)
+$(B)/cmmc/obj/%.o: %.c $(HDRS)
 	@mkdir -p $(dir $@)
 	$(MCC) -std=c89 $(MCFLAGS) -c -o $@ $<
-	@$(MOBJCOPY) @$(MHOT) $@
 $(B)/cmmc/libgus.a: $(MOBJ)
 	@mkdir -p $(dir $@); rm -f $@
 	$(MAR) rcs $@ $(MOBJ)
@@ -150,8 +140,8 @@ $(B)/cmmc/tests/%: tests/unit/%.c $(B)/cmmc/libgus.a
 $(B)/cmmc/bench/%: tests/bench/%.c $(B)/cmmc/libgus.a
 	@mkdir -p $(dir $@)
 	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $< $(B)/cmmc/libgus.a
-$(B)/cmmc/gus: $(MAINSRC) $(B)/cmmc/libgus.a
-	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $(MAINSRC) $(B)/cmmc/libgus.a
+$(B)/cmmc/gus: $(MAINSRC) $(B)/cmmc/libgus.a $(MORDER)
+	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -Wl,--section-ordering-file=$(MORDER) -o $@ $(MAINSRC) $(B)/cmmc/libgus.a
 
 CMMCBINS := $(if $(MAINSRC),$(B)/cmmc/gus)
 cmmc: $(B)/cmmc/libgus.a $(CMMCBINS)
@@ -166,13 +156,23 @@ test-cmmc-nofpu: $(addprefix $(B)/cmmc/tests/,$(TESTS_FPU))
 WBIN := $(WATCOM)/binl64
 WCC := $(WBIN)/wcc
 WENV := WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h PATH=$(WBIN):$$PATH
+# GUS.EXE needs a linker without a needless limit: a corrected copy of the
+# official one, which stays as it is (DR-20, docs/BUILD.md).
+WLINKFIX := $(TOP)/.tools/ow-gus/wlink
+WLINK ?= $(WLINKFIX)
+$(WLINKFIX): $(WBIN)/wlink tools/wlinkfix.py
+	@python3 tools/wlinkfix.py $< $@
 # -ml large model, -0 8086 only, -os size, -zc constants in code segment,
 # -zt64 data items over 64 bytes into far segments, -fpi emulated/8087 maths
 WCFLAGS := -q -ml -0 -os -zc -zt64 -bt=dos -wx -we -wcd=303 -fpi \
 	$(subst -I,-i=,$(INCS)) -dGUS_DOS=1
 WSTACK ?= 16384
-DOBJ := $(patsubst %.c,$(B)/dos/obj/%.obj,$(SRC_DOS) $(GENSRC))
+DOBJ = $(patsubst %.c,$(B)/dos/obj/%.obj,$(SRC_DOS) $(GENSRC_DOS))
 
+# The driver for the 8087 has the chip's own instructions: it is asked for only
+# if there is one. Its test compiles it for Open Watcom's emulator (-fpi).
+$(B)/dos/obj/src/os/os_fpu_dos.obj: WCFLAGS += -fpi87
+$(B)/dos/gobj/src/os/os_fpu_dos.obj: GFLAGS += -fpi87
 $(B)/dos/obj/%.obj: %.c $(HDRS)
 	@mkdir -p $(dir $@)
 	@$(WENV) $(WCC) $(WCFLAGS) -fo=$@ $<
@@ -200,7 +200,7 @@ $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.lib
 # out, and all files must agree on where an extern constant lies.
 include mk/ovl.mk
 GFLAGS := $(filter-out -zc,$(WCFLAGS)) -s -of
-GOBJ := $(patsubst %.c,$(B)/dos/gobj/%.obj,$(MAINSRC) $(SRC_DOS) $(GENSRC))
+GOBJ := $(patsubst %.c,$(B)/dos/gobj/%.obj,$(MAINSRC) $(SRC_DOS) $(GENSRC_DOS))
 GOVL := $(filter $(addprefix %/,$(addsuffix .obj,$(OVLMODS))),$(GOBJ))
 GROOT := $(filter-out $(GOVL) $(B)/dos/gobj/src/main/%,$(GOBJ))
 $(GOBJ): $(B)/dos/gobj/%.obj: %.c $(HDRS) mk/ovl.py mk/ovl.hot
@@ -209,26 +209,28 @@ $(GOBJ): $(B)/dos/gobj/%.obj: %.c $(HDRS) mk/ovl.py mk/ovl.hot
 $(B)/dos/root.lib: $(GROOT)
 	@rm -f $@; printf '+%s\n' $(GROOT) > $(B)/dos/root.lbc
 	@$(WENV) wlib -q -n -b $@ @$(B)/dos/root.lbc
-$(B)/dos/gus.exe: $(GOBJ) $(B)/dos/root.lib mk/dos.lnk mk/ovl.mk mk/ovl.py
-	@python3 mk/ovl.py link "$(OVL)" "$(RESIDENT)" $(filter-out $(B)/dos/gobj/src/main/%,$(GOBJ)) > $(B)/dos/gus.lnk
-	@$(WENV) wlink option quiet @mk/dos.lnk option map=$(B)/dos/gus.map \
+$(B)/dos/gus.exe: $(GOBJ) $(B)/dos/root.lib mk/dos.lnk mk/ovl.mk mk/ovl.py $(WLINK)
+	@$(WENV) python3 mk/ovl.py link $(B)/dos/gus.lnk "$(OVL)" "$(RESIDENT)" "$(OVL_OPTIONS)" $(GOBJ)
+	@$(WENV) $(WLINK) option quiet @mk/dos.lnk option map=$(B)/dos/gus.map \
 		name $@ $(patsubst src/main/%.c,file $(B)/dos/gobj/src/main/%.obj,$(MAINSRC)) \
 		@$(B)/dos/gus.lnk library $(B)/dos/root.lib
 	@python3 mk/ovl.py check $@ $(B)/dos/gus.map $(GOBJ) || { rm -f $@; exit 1; }
 
 DOSBINS := $(if $(MAINSRC),$(B)/dos/gus.exe)
-dos: $(B)/dos/gus.lib $(DOSBINS)
-test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(TESTS))) $(DOSBINS)
-	@$(WENV) EMU2=$(EMU2) tests/overlay/run.sh $(B)/dos $(WCC) $(GFLAGS)
-	@EMU2=$(EMU2) tools/rig/dosrun.sh $(B)/dos $(TESTS)
+dos: $(B)/dos/gus.lib $(DOSBINS) $(GENDOS)/gus.hlp
+test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(DOSTESTS))) $(DOSBINS) $(GENDOS)/gus.hlp
+	@$(WENV) WLINK=$(WLINK) EMU2=$(EMU2) tests/overlay/run.sh $(B)/dos $(WCC) $(GFLAGS)
+	@EMU2=$(EMU2) tools/rig/dosrun.sh $(B)/dos $(DOSTESTS)
 
 # ----------------------------------------------------------------- smoke
 .PHONY: smoke smoke-cmmc smoke-dos
 smoke: $(B)/host/gus
 	@python3 tools/rig/smoke.py host $(B)/host
+	@python3 tools/rig/term.py host $(B)/host
 smoke-cmmc: $(B)/cmmc/gus
 	@python3 tools/rig/smoke.py cmmc $(B)/cmmc
-smoke-dos: $(B)/dos/gus.exe
+	@python3 tools/rig/term.py cmmc $(B)/cmmc
+smoke-dos: $(B)/dos/gus.exe $(GENDOS)/gus.hlp
 	@python3 mk/ovl.py budget $(B)/dos/gus.exe $(B)/dos/gus.map
 	@EMU2=$(EMU2) python3 tools/rig/smoke.py dos $(B)/dos
 
@@ -249,9 +251,15 @@ gate-g2: $(B)/host/gus $(B)/cmmc/gus $(B)/dos/gus.exe $(DICTS)
 .PHONY: test-print
 $(B)/host/print_sample: tests/print/sample.c $(B)/host/libgus.a
 	$(HCC) $(HSTD) $(HCFLAGS) -o $@ $< $(B)/host/libgus.a
-test-print: $(B)/host/print_sample $(B)/host/gus
+$(B)/host/print_parts: tests/print/parts.c $(B)/host/libgus.a
+	$(HCC) $(HSTD) $(HCFLAGS) -o $@ $< $(B)/host/libgus.a
+test-print: $(B)/host/print_sample $(B)/host/print_parts $(B)/host/gus
 	@tests/print/check.sh $(B)/host/print_sample $(B)/print-check
+	@tests/print/parts.sh $(B)/host/print_parts $(B)/print-parts
 	@tests/print/show.sh $(B)/host/gus $(B)/print-show
+	@tests/print/latin.sh $(B)/host/gus $(B)/print-latin
+	@tests/print/write.sh $(B)/host/gus $(B)/print-write
+	@tests/print/spool.sh $(B)/host/gus $(B)/print-spool
 
 # ----------------------------------------------------------------- bench
 # The benchmarks for the other two targets (cmmc: see above):

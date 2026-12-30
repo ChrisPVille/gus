@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 30 7
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+----------------------------------- t3.gw ------------------------------------+|
+||Prices                                                                        ^|
+||+------------------------+------------------------+-------------------------+ :|
+||| Name                   |                     No | Price                   | :|
+||+----------+------------------- Table Settings -------------------+---------+ :|
+||| Bolt     |                                                      |         | :|
+||+----------|  Column:        column 2  No                   v     |---------+ :|
+||| nut      |  Width:                       25mm, 2* or empty      |         | :|
+||+----------|  Alignment:     right            v                   |---------+ #|
+|||          |                                                      |         | :|
+||+----------|  Lines:         all                  v               |---------+ :|
+||| Cog      |  Header rows:   1             on every page          |         | :|
+||+----------|                                                      |---------+ :|
+||| Sum      |                                                      |   10.75 | :|
+||+----------|               <   OK   >    < Cancel >               |---------+ :|
+||End        |                                                      |           :|
+||           |                                                      |           :|
+||           +------------------------------------------------------+           :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                      Pg    Par   4 Ln 1 Col 48 tr      INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc.dddd...................c.....................dd.c.ddddd...................c.c|
+|cccccccccccccccccccccccccccccccc.dddddddddddddddcccccccccccccccccccccccccccccc.c|
+|cc..........c......................................................c.........c.c|
+|ccccccccccccc..d..............aaaaaaaaaaaaeeeeeeeeeeeeeeeeeeee.....ccccccccccc.c|
+|cc..........c..d..............ffffffffffff.........................c.........c.c|
+|ccccccccccccc..d..............ffffffffffffffffff...................ccccccccccc..|
+|cc..........c......................................................c.........c.c|
+|ccccccccccccc..d..............ffffffffffffffffffffff...............ccccccccccc.c|
+|cc..........c..d..............fffffff..............................c.........c.c|
+|ccccccccccccc......................................................ccccccccccc.c|
+|cc..........c......................................................c.........c.c|
+|ccccccccccccc...............dddddddddddddd.........................ccccccccccc.c|
+|c...........c......................................................c...........c|
+|c...........c......................................................c...........c|
+|c...........cccccccccccccccccccccccccccccccccccccccccccccccccccccccc...........c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

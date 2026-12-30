@@ -515,7 +515,7 @@ static int print_to(const ClPrint *p, const PrDriver *drv, const char *path,
     }
     io_wr_file(&w, f, buf, OUT_BUF);
     rc = cl_print_run(p, drv, &w, 1, pages);
-    rc2 = *path ? os_close(f) : os_spool_close(f);
+    rc2 = *path ? os_close_sync(f) : os_spool_close(f);
     if (rc == GE_OK)
         rc = rc2;
     if (rc != GE_OK && *path)

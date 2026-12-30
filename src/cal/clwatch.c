@@ -115,11 +115,14 @@ static int write_agenda(Watch *w, const ClWin *win)
 /* ================= reminders ================= */
 
 /* Keeps the reminder for a date if it is one of the next. */
-static void keep(Watch *w, RecNo no, const ClEvent *e, i32 day)
+static void keep(Watch *w, const ClCal *c, RecNo no, i32 day)
 {
-    i32 at = day * 1440 + GUS_MAX(e->from, 0) - e->remind;
+    ClEvent e = w->ev;
+    i32 at;
     u16 i;
 
+    (void)cl_here(c, no, &e, day);
+    at = e.day * 1440 + GUS_MAX(e.from, 0) - e.remind;
     if (at < w->now || at > w->now + AHEAD * 1440L)
         return;
     if (w->n == KEEP && at >= w->note[KEEP - 1].at)
@@ -137,7 +140,7 @@ static void keep(Watch *w, RecNo no, const ClEvent *e, i32 day)
 /* First and last day that can have a reminder now. */
 static i32 day_from(const Watch *w)
 {
-    return w->now / 1440 + w->ev.remind / 1440 - 1;
+    return w->now / 1440 + w->ev.remind / 1440 - 2;
 }
 
 static void look_at(Watch *w, const ClCal *c, RecNo no)
@@ -151,7 +154,7 @@ static void look_at(Watch *w, const ClCal *c, RecNo no)
         return;
     cl_key(c, no, &k);
     if (!(k.flag & CLX_RULE)) {
-        keep(w, no, &w->ev, w->ev.day);
+        keep(w, c, no, w->ev.day);
         return;
     }
     if (!(k.flag & CLX_FAR) && cl_dates(&k, &w->frame, mask)) {
@@ -160,7 +163,7 @@ static void look_at(Watch *w, const ClCal *c, RecNo no)
             cl_skips(c, no, w->frame.first, SPAN, out);
         for (i = 0; i < SPAN; i++)
             if ((mask[i >> 3] & ~out[i >> 3]) >> (i & 7) & 1)
-                keep(w, no, &w->ev, w->frame.first + i);
+                keep(w, c, no, w->frame.first + i);
         return;
     }
     if (!cl_rule(c, no, &r))
@@ -177,14 +180,14 @@ static void walk(Watch *w, const ClCal *c)
 
     if (rc < 0)
         return;
-    if (rc == 0 || day > day_from(w) + AHEAD + 3) {
+    if (rc == 0 || day > day_from(w) + AHEAD + 5) {
         w->walking = 0;
         return;
     }
     if (w->ev.skips)
         cl_skips(c, (RecNo)(w->no - 1), day, 1, &out);
     if (!out)
-        keep(w, (RecNo)(w->no - 1), &w->ev, day);
+        keep(w, c, (RecNo)(w->no - 1), day);
 }
 
 /* Writes the lines of the next reminders; gives them to the session and
@@ -203,7 +206,8 @@ static int write_reminders(Watch *w, const ClWin *win)
             continue;
         n = (u16)(n + gus_itoa(w->note[w->next].at, buf + n));
         buf[n++] = ' ';
-        cl_when(&e, w->note[w->next].day, buf + n, 40);
+        (void)cl_here(c, w->note[w->next].no, &e, w->note[w->next].day);
+        cl_when(&e, e.day, buf + n, 40);
         n = (u16)(n + strlen(buf + n));
         (void)cl_get(c, w->note[w->next].no, CF_TITLE, name, sizeof name);
         n = (u16)(n + gus_fmt(buf + n, (u16)(size - n), "  %s\n", name));
@@ -234,7 +238,7 @@ void cl_watch_again(void)
         return;
     text_begin(watch, 0);
     watch->stage = W_WAIT;
-    watch->since = os_ticks();
+    watch->since = tui_clock();
 }
 
 void cl_watch_drop(void)
@@ -361,7 +365,7 @@ int cl_watch_slice(ClWin *win)
         return 0;
     }
     if (w->stage == W_WAIT) {
-        if (os_ticks() - w->since < QUIET_MS)
+        if (tui_clock() - w->since < QUIET_MS)
             return 0;
         begin(w, win);
         return 1;

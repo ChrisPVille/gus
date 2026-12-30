@@ -1,54 +1,54 @@
 gus-screen 1
 size 80 24
-cursor 28 5
+cursor 28 4
 text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
-|+---------------------------------- mill.gw -----------------------------------+|
-||                            THE MILL AT ALDERMOOR                             ^|
-||ITS HISTORY  +--------------------- Print ----------------------+             :|
-||The mill was |                                                  |ver since.   #|
-||Its wheel tur|  Printer:                                        |sold in the  :|
-||villages arou|             (empty: the usual one)               |             :|
-||* Wheat from | + Pages --------------+ + Print as -----------+  |             :|
-||  - mostly in| | (*) All             | | (*) PostScript      |  |             :|
-||* Barley     | | ( ) Some:           | | ( ) PCL (LaserJet)  |  |             :|
-|| 1. Clean the| +---------------------+ | ( ) Plain text      |  |             :|
-|| 2. Grind it |                         +---------------------+  |             :|
-||    A mill ne|                                                  |             :|
-||run --fast   |  From page:           to page:                   |             :|
-||Today        |  Copies:    1        (not of plain text)         |             :|
-||It can be vis|                                                  |             :|
+|+----------------------------- mill.gw - The Mill -----------------------------+|
+||             +--------------------- Print ----------------------+             ^|
+||ITS HISTORY  |                                                  |             :|
+||The mill was |  Printer:                                        |ver since.   #|
+||Its wheel tur|             (empty: the usual one)               |sold in the  :|
+||villages arou| + Pages --------------+ + Print as -----------+  |             :|
+||* Wheat from | | (*) All             | | (*) PostScript      |  |             :|
+||  - mostly in| | ( ) Some:           | | ( ) PCL (LaserJet)  |  |             :|
+||* Barley     | |                     | | ( ) Epson FX        |  |             :|
+|| 1. Clean the| | From page:          | | ( ) Epson LQ        |  |             :|
+|| 2. Grind it | | to page:            | | ( ) Plain text      |  |             :|
+||    A mill ne| +---------------------+ +---------------------+  |             :|
+||run --fast   |                                                  |             :|
+||Today        |  Copies:    1        (PostScript and PCL)        |             :|
+||It can be vis|  [ ] Hyphenate          [ ] Kerning              |             :|
+||             |                                                  |             :|
 ||             |  Suggestions:  marked       v                    |             :|
 ||             |                                                  |             :|
 ||             |             < Print  >    < Cancel >             |             :|
 ||             |                                                  |             :|
-||             +--------------------------------------------------+             :|
-||                                                                              v|
+||             +--------------------------------------------------+             v|
 |+------------------------------------------------------------------------------+|
 | PF1 Menu  PF2 Help                      Pg  1 Par   2 Ln 1 Col 12 h1      INS  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
-|c............................dddddddddddddddddddddddddddddddddddddddddddd.......|
-|cddddddddddd..cccccccccccccccccccccc.ddddddccccccccccccccccccccccc......d......c|
-|c.............c..................................................c..............|
-|c.............c....d........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee...c.............c|
+|cccccccccccccccccccccccccccccc....................cccccccccccccccccccccccccccccc|
+|c.............cccccccccccccccccccccc.ddddddccccccccccccccccccccccc......d.......|
+|cdddddddddddddcd.....ddddddddddddddddddddddddddddddddddddddddddddcd.....d......c|
+|c.............c....d........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee...c..............|
 |c.............c..................................................c.............c|
 |c.............c.c.......ccccccccccccccc.c..........cccccccccccc..c.............c|
 |c.............c.c.....d...............c.c.....d...............c..c.............c|
 |c.............c.c.....d...............c.c......d..............c..c.............c|
-|c.............c.ccccccccccccccccccccccc.c.............d.......c..c.............c|
-|c.............c.........................ccccccccccccccccccccccc..c.............c|
+|c.............c.c.....................c.c.....d...............c..c.............c|
+|c.............c.c.d...........fffffff.c.c............d........c..c.............c|
+|c.............c.c.d...........fffffff.c.c.............d.......c..c.............c|
+|c.............c.ccccccccccccccccccccccc.ccccccccccccccccccccccc..c.............c|
 |c.............c..................................................c.............c|
-|c.............c..d..........fffffff...d........fffffff...........c.............c|
 |cddddd........c...d.........fffffff..............................c.............c|
+|c.............c......d......................d....................c.............c|
 |c.............c..................................................c.............c|
 |c.............c...d..............................................c.............c|
 |c.............c..................................................c.............c|
 |c.............c.............dddddddddd...........................c.............c|
 |c.............c..................................................c.............c|
-|c.............cccccccccccccccccccccccccccccccccccccccccccccccccccc.............c|
-|c...............................................................................|
+|c.............cccccccccccccccccccccccccccccccccccccccccccccccccccc..............|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend

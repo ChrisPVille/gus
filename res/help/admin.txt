@@ -1,0 +1,21 @@
+@topic stats Usage Statistics
+GUS can count what you use: commands, documents opened by module and size, how long opening took, the longest waits, and the most memory in use. That shows which parts are worth making faster.
+
+It is off until you turn it on in the dialog Usage Statistics (Tools menu), and you can turn it off there again.
+
+What is counted stays on this machine, in the file stats.txt in your settings directory. It has no names of documents and nothing of what is in them, and GUS never sends it anywhere. You may of course send it to somebody yourself; read it before, it is plain text.
+
+Reset forgets everything that was counted.
+
+On the command line, gus admin stats prints the same, and takes --on, --off and --reset.
+
+@topic admin Health Checks
+gus admin check looks at your documents, or at those in the directories that you name: damaged journals and journals without a document, files that are older than what was saved because the machine stopped, work that was never saved, locks and indexes that are left over, damaged packets, and disks that are nearly full.
+
+It changes nothing. With --repair it does what loses nothing: it completes files, cuts the unreadable end off a journal after copying the whole journal beside it, moves journals without a document to the trash, and removes leftover locks and indexes, which GUS makes again.
+
+It writes nothing if all is in order. So a line for cron like this one sends a mail only when something is wrong:
+
+  30 4 * * *  gus admin check
+
+The exit status is 0 if all is well, 1 if something was found, and 2 if not everything could be checked. Run it as somebody who may read all the directories, and repair as the owner of the files.

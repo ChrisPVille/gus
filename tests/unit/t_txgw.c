@@ -263,6 +263,14 @@ static void test_marks(void)
          "}}}}}\n");
     body("@p \\b{a}\\b{b}\\b{}\\b{\\b{c}d}\n", "p:<1>abcd\n",
          "@p \\b{abcd}\n");
+    /* Notes and fields side by side stay two. */
+    body("@p x\\fn{a}\\fn{b}\\f{page}\\f{date}\n",
+         "p:x<200>a!b<400>page!date\n",
+         "@p x\\fn{a}\\b{}\\fn{b}\\f{page}\\b{}\\f{date}\n");
+    body("@p x\\fn{a}\\b{}\\fn{b}\n", "p:x<200>a!b\n", NULL);
+    /* One whose look changes, as version 0.1 wrote it, stays one. */
+    body("@p \\fn{a}\\b{\\fn{b}}\\fn{c}\n",
+         "p:<200>a<201>b<200>c\n", NULL);
     /* Escapes, and braces that are only text. */
     body("@p a\\\\b\\{c\\}d\n", "p:a\\b{c}d\n", NULL);
     body("@p {x} \\b{a{b}c}d}\n", "p:{x} <1>a{b}c<0>d}\n",
@@ -662,6 +670,23 @@ static void test_garbage(void)
     CHECK_EQ(mem_check(), GE_OK);
 }
 
+/* Adds text at the end; notes and fields begin as the editor lets them, and
+ * sometimes directly behind another. */
+static void put_end(TxDoc *d, const u8 *s, u16 n, u16 attr)
+{
+    const u32 at = tx_len(d->text) - 1;
+    const u8 c = at > 0 ? tx_char(d->text, at - 1) : (u8)'\n';
+    const u16 was = (u16)(c == '\n' ? 0 : tx_attr(d->text, at - 1));
+    u16 first = (u16)((attr & ~was & (TXA_NOTE | TXA_FIELD)) << 3);
+
+    if (f_rnd(4) == 0)
+        first = (u16)((attr & (TXA_NOTE | TXA_FIELD)) << 3);
+    CHECK_EQ(tx_insert(d->text, at, s, 1, (u16)(attr | first)), GE_OK);
+    if (n > 1)
+        CHECK_EQ(tx_insert(d->text, at + 1, s + 1, (u16)(n - 1), attr),
+                 GE_OK);
+}
+
 /* Random documents made through the store come back the same. Neighbouring
  * raw runs are left out: they are checked above. */
 static void test_random(void)
@@ -688,12 +713,9 @@ static void test_random(void)
                 text[j] = (u8)chars[f_rnd(sizeof chars - 1)];
             attr = (u16)(f_rnd(2) ? 0 : f_rnd(2) ? 1U << f_rnd(11) :
                          f_rnd(0x800));
-            CHECK_EQ(tx_insert(d->text, tx_len(d->text) - 1, text, n, attr),
-                     GE_OK);
+            put_end(d, text, n, attr);
             if (f_rnd(6) == 0)
-                CHECK_EQ(tx_insert(d->text, tx_len(d->text) - 1,
-                                   (const u8 *)"\\new{\\b}", 8,
-                                   (u16)(attr | TXA_RAW)), GE_OK);
+                put_end(d, (const u8 *)"\\new{\\b}", 8, (u16)(attr | TXA_RAW));
             if (f_rnd(3) != 0)
                 continue;
             style = f_rnd(TXS_USER + 3);

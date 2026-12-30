@@ -291,7 +291,8 @@ static void test_pc_keys(void)
         { 0x8400, 4, SK_CTRL | SK_PGUP }, { 0x7600, 4, SK_CTRL | SK_PGDN },
         { 0x5200, 1, SK_SHIFT | SK_INS }, { 0x9200, 4, SK_CTRL | SK_INS },
         { 0x5300, 0, SK_DEL }, { 0x4737, 0, '7' }, { 0x00E0, 0, 0xE0 },
-        { 0x1F13, 4, 0 }, { 0x1011, 4, 0 }, { 0x0300, 4, 0 }
+        { 0x1F13, 4, SK_CTRL | 'S' }, { 0x1011, 4, SK_CTRL | 'Q' },
+        { 0x0300, 4, 0 }
     };
     u16 i;
 

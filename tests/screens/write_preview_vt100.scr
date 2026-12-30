@@ -1,6 +1,6 @@
 gus-screen 1
 size 80 24
-cursor 19 21
+cursor off
 text
 |  File  View  Window  Help                                                      |
 |+------------------------ Preview mill.gw: page 1 of 1 ------------------------+|
@@ -29,8 +29,8 @@ text
 attr
 |aabaaaaabaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccc|
-|c.................................................ddddddddddddddddddddddd.......|
-|c.......................................................................d.......|
+|c.................................................dddddddddddddddd......d.......|
+|c.........................ddddddddddddddddddddddddddddddddddddddddd.....d.......|
 |c..............................................................................c|
 |c..............................................................................c|
 |c..............................................................................c|

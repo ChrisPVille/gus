@@ -29,6 +29,7 @@ typedef struct Job {
 typedef struct Frame {
     FmCell cell;
     MemH parked;                /* the state of its formula, or 0 */
+    u8 array;                   /* the first cell of an array formula */
 } Frame;
 
 #define JOBS 256                /* in a block */
@@ -51,6 +52,9 @@ struct FmCalc {
     u8 begun;                   /* `at` is valid */
     u8 fresh;                   /* the marking pass found something new */
     u8 loaded;                  /* eval holds the formula on top */
+    u8 dynamic;                 /* INDIRECT and the like are not marked yet */
+    u8 spread;                  /* a result is being given to the cells of an */
+    u16 spread_at;              /* array: this one is next */
     u16 depth;                  /* formulas on the stack */
     int failed;                 /* no memory for a job */
     u32 done, found;
@@ -126,24 +130,49 @@ static int push(FmCalc *c, const FmCell *cell)
     f = FRAME(c, c->depth);
     f->cell = *cell;
     f->parked = 0;
+    f->array = 0;
     c->depth++;
     c->loaded = 0;
     return GE_OK;
+}
+
+/* Gives all cells of the formula in a frame a state. */
+static void all_cells(FmCalc *c, const Frame *f, const FmRange *r, int state)
+{
+    FmCell at;
+
+    if (!f->array) {
+        c->host->state(c->host->ctx, &f->cell, state);
+        return;
+    }
+    at.sheet = r->sheet;
+    for (at.row = r->r0; at.row <= r->r1; at.row++)
+        for (at.col = r->c0; ; at.col++) {
+            c->host->state(c->host->ctx, &at, state);
+            if (at.col == r->c1)
+                break;
+        }
 }
 
 /* The formulas that wait are stale again, as if not begun. */
 static void unwind(FmCalc *c)
 {
     Frame *f;
+    FmRange r;
     u16 b;
 
     while (c->depth > 0) {
         c->depth--;
         f = FRAME(c, c->depth);
-        mem_free(f->parked);
-        c->host->state(c->host->ctx, &f->cell, FM_STALE);
+        fm_eval_drop(f->parked);
+        if (f->array &&
+            !fm_array_range(&f->cell, c->eval->code,
+                            c->host->code(c->host->ctx, &f->cell,
+                                          c->eval->code), &r))
+            continue;
+        all_cells(c, f, &r, FM_STALE);
     }
-    c->loaded = 0;
+    c->loaded = c->spread = 0;
     for (b = 1; b < FRAME_BLOCKS && c->frame[b]; b++) {
         mem_pfree(c->frame[b]);
         c->frame[b] = NULL;
@@ -193,6 +222,7 @@ static void begin_again(FmCalc *c)
         c->done = c->found = 0;
     if (c->marked == c->jobs)
         c->begun = 0;           /* the evaluating pass was at work */
+    c->dynamic = (u8)(c->deps != NULL);
 }
 
 int fm_calc_changed(FmCalc *c, const FmRange *r)
@@ -213,6 +243,7 @@ void fm_calc_all(FmCalc *c, u8 sheets)
 
     unwind(c);
     empty_list(c);
+    c->dynamic = 0;
     c->done = c->found = 0;
     r.r0 = 0;
     r.r1 = FM_ROWS - 1;
@@ -359,13 +390,89 @@ static int waits(FmCalc *c)
     FmEval *e = c->eval;
     Frame *f = FRAME(c, c->depth - 1U);
     FmCell need;
+    FmRange r;
 
+    if (f->array)
+        fm_array_range(&f->cell, e->code, e->len, &r);
     if (e->cost >= WORTH_KEEPING)
         f->parked = fm_eval_park(e);
     /* only now can another formula ask for this one */
-    c->host->state(c->host->ctx, &f->cell, FM_BUSY);
+    all_cells(c, f, &r, FM_BUSY);
     fm_eval_need(e, &need);
     return push(c, &need);
+}
+
+/* The code just read into the evaluator is that of a cell inside an array:
+ * the frame is given to the formula. Returns the length of its code, or 0 if
+ * there is none: then the cell has an error. */
+static u16 to_first(FmCalc *c, Frame *f)
+{
+    const FmHost *h = c->host;
+    FmEval *e = c->eval;
+    u16 down = gus_get16(e->code + 1), right = gus_get16(e->code + 3), len;
+    FmCell at = f->cell;
+    FmRange r;
+
+    if (down <= at.row && right <= at.col) {
+        at.row = (u16)(at.row - down);
+        at.col = (u8)(at.col - right);
+        len = h->code(h->ctx, &at, e->code);
+        if (fm_array_range(&at, e->code, len, &r) && f->cell.row <= r.r1 &&
+            f->cell.col <= r.c1) {
+            f->cell = at;
+            f->array = 1;
+            return len;
+        }
+    }
+    e->ret.type = FMV_ERR;
+    e->ret.err = FME_REF;
+    e->ret.len = 0;
+    h->store(h->ctx, &f->cell, &e->ret);
+    return 0;
+}
+
+/* Gives the cells of an array formula their values. Returns 1 when all have
+ * them, 0 for the next slice, or GE_NOMEM. A cell that does not belong to the
+ * formula, against the rules, is left alone. */
+static int spread(FmCalc *c, const Frame *f, u16 *budget)
+{
+    const FmHost *h = c->host;
+    FmEval *e = c->eval;
+    FmAux *aux = fm_aux(e);
+    FmRange r;
+    FmCell at;
+    FmVal v;
+    u16 down, right, x, y, cols, n;
+
+    if (!aux)
+        return GE_NOMEM;
+    if (!c->spread) {
+        c->spread = 1;
+        c->spread_at = 0;
+    }
+    fm_array_range(&f->cell, e->code, e->len, &r);
+    cols = (u16)(r.c1 - r.c0 + 1);
+    n = (u16)((r.r1 - r.r0 + 1) * cols);
+    at.sheet = r.sheet;
+    for (; c->spread_at < n; c->spread_at++) {
+        if (*budget == 0)
+            return 0;
+        --*budget;
+        down = (u16)(c->spread_at / cols);
+        right = (u16)(c->spread_at % cols);
+        at.row = (u16)(r.r0 + down);
+        at.col = (u8)(r.c0 + right);
+        if (c->spread_at) {
+            x = h->code(h->ctx, &at, aux->u.code);
+            if (fm_code_array(aux->u.code, x, &x, &y) != FM_ARR_PART ||
+                x != down || y != right)
+                continue;
+        }
+        fm_arr_result(e, down, right, &v);
+        h->store(h->ctx, &at, &v);
+    }
+    c->spread = 0;
+    return 1;
 }
 
 /* Works on the formula on top of the stack. */
@@ -380,11 +487,19 @@ static int calculate(FmCalc *c, u16 *budget)
     if (!c->loaded) {
         len = h->code(h->ctx, &f->cell, e->code);
         if (len == 0) {                 /* it is no formula any more */
-            mem_free(f->parked);
+            fm_eval_drop(f->parked);
             h->state(h->ctx, &f->cell, FM_CLEAN);
             c->depth--;
             return GE_OK;
         }
+        if (*e->code == OP_PART) {
+            len = to_first(c, f);
+            if (len == 0) {
+                c->depth--;
+                return GE_OK;
+            }
+        }
+        f->array = (u8)(*e->code == OP_MATRIX);
         if (f->parked)
             fm_eval_unpark(e, f->parked, e->code, len);
         else
@@ -392,12 +507,20 @@ static int calculate(FmCalc *c, u16 *budget)
         f->parked = 0;
         c->loaded = 1;
     }
-    rc = fm_eval_run(e, budget);
-    if (rc == FM_MORE)
-        return GE_OK;
-    if (rc == FM_BLOCKED)
-        return waits(c);
-    h->store(h->ctx, &f->cell, fm_eval_result(e));
+    if (!c->spread) {
+        rc = fm_eval_run(e, budget);
+        if (rc == FM_MORE)
+            return GE_OK;
+        if (rc == FM_BLOCKED)
+            return waits(c);
+    }
+    if (f->array) {
+        rc = spread(c, f, budget);
+        if (rc != 1)
+            return rc;
+    } else {
+        h->store(h->ctx, &f->cell, fm_eval_result(e));
+    }
     c->done++;
     c->loaded = 0;
     if (--c->depth == 0)
@@ -413,7 +536,7 @@ static int single(FmCalc *c, u16 *budget)
     FmEval *e = c->eval;
     u16 len = h->code(h->ctx, &c->at, e->code);
 
-    if (len) {
+    if (len && *e->code != OP_MATRIX && *e->code != OP_PART) {
         fm_eval_begin(e, &c->at, e->code, len);
         if (fm_eval_run(e, budget) == FM_DONE) {
             h->store(h->ctx, &c->at, &e->ret);
@@ -436,6 +559,13 @@ int fm_calc_step(FmCalc *c, u16 ops)
     if (c->failed)
         return c->failed;
     while (ops > 0) {
+        if (c->dynamic && c->marked == c->jobs) {
+            c->dynamic = 0;
+            c->begun = 0;
+            fm_deps_dynamic(c->deps, add_readers, c);
+            if (c->failed)
+                return c->failed;
+        }
         if (c->marked < c->jobs) {
             mark_some(c, &ops);
             if (c->failed)

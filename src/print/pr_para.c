@@ -16,12 +16,17 @@
 #include <string.h>
 
 #define TAB_STOP PR_PT(36)
-#define CELL_PAD PR_PT(4)       /* beside the rules between columns */
 #define WORD_MAX 60U            /* 60 * 1042, the widest character */
-#define MIN_WIDTH (2 * PR_CELL_W)
+#define MIN_WIDTH 14400L
 #define RULE_W 500L
 #define NOTE_SIZE_MAX PR_PT(9)
 #define NOTE_SIZE_MIN PR_PT(6)
+#define WIDE_FROM PR_PT(14)     /* in double width, where the printer has it */
+#define HYPHENS 2               /* lines in turn that may end with one */
+#define EPS_W PR_PT(216)        /* frame of a picture that is not there */
+#define EPS_H PR_PT(144)
+#define PULL 512U               /* bytes and runs pulled in one step */
+#define PULL_RUNS 8
 
 /* ---- the grid ---- */
 
@@ -37,12 +42,24 @@ static PrLen snap(const PrJob *j, PrLen v, PrLen cell)
 
 static PrLen snap_x(const PrJob *j, PrLen v)
 {
-    return snap(j, v, PR_CELL_W);
+    return snap(j, v, j->cw);
+}
+
+/* The least width of a line. */
+static PrLen min_width(const PrJob *j)
+{
+    return j->fixed ? 2 * j->cw : MIN_WIDTH;
+}
+
+/* What lines through and under a text go by. */
+static PrLen em_of(const PrJob *j, PrLen size)
+{
+    return j->fixed ? j->ch : size;
 }
 
 /* ---- styles ---- */
 
-static int style_font(const PrJob *j, int font, u16 flags)
+int pr_run_font(int font, u16 flags)
 {
     int face = font < PR_SYMBOL ? font & 3 : 0;
 
@@ -50,7 +67,7 @@ static int style_font(const PrJob *j, int font, u16 flags)
         face |= PR_F_BOLD;
     if (flags & PR_R_ITALIC)
         face |= PR_F_ITALIC;
-    if (j->fixed || (flags & PR_R_MONO))
+    if (flags & PR_R_MONO)
         return PR_COURIER + face;
     return font < PR_SYMBOL ? (font & ~3) + face : font;
 }
@@ -69,7 +86,8 @@ static void make_style(const PrJob *j, PrStyle *s, u16 flags, int font,
                        PrLen size)
 {
     s->flags = flags;
-    s->font = (u8)style_font(j, font, flags);
+    s->font = (u8)pr_run_font(font, j->fixed ? (u16)(flags | PR_R_MONO)
+                                          : flags);
     s->dy = 0;
     if (!j->fixed && (flags & (PR_R_SUPER | PR_R_SUB))) {
         s->dy = (flags & PR_R_SUPER) ? -(size / 3) : size / 6;
@@ -116,7 +134,10 @@ static void forget_styles(PrJob *j)
 static PrLen baseline(const PrJob *j, int font, PrLen size, PrLen leading)
 {
     const PrFont *f = &pr_fonts[j->fixed ? PR_COURIER : font];
-    PrLen up = pr_scale(f->ascent, size);
+    PrLen up;
+
+    size = em_of(j, size);
+    up = pr_scale(f->ascent, size);
 
     return (leading - up - pr_scale(f->descent, size)) / 2 + up;
 }
@@ -129,8 +150,23 @@ static u16 note_text(const PrJob *j, u16 num, char *buf)
     return gus_fmt(buf, 12, j->fixed ? "[%u]" : "%u", (unsigned)num);
 }
 
+/* Destination N of a field "page:N", or 0. */
+static u16 field_ref(const u8 *s, u16 n)
+{
+    u16 i, v = 0;
+
+    if (n < 6 || n > 9 || memcmp(s, "page:", 5) != 0)
+        return 0;
+    for (i = 5; i < n && gus_isdigit(s[i]); i++)
+        v = (u16)(v * 10 + (s[i] - '0'));
+    return i == n ? v : 0;
+}
+
+/* What a field is. */
 static int field_kind(const u8 *s, u16 n)
 {
+    if (field_ref(s, n) != 0)
+        return PR_P_REF;
     if (n == 4 && memcmp(s, "page", 4) == 0)
         return PR_P_PAGE;
     if (n == 5 && memcmp(s, "pages", 5) == 0)
@@ -140,6 +176,18 @@ static int field_kind(const u8 *s, u16 n)
     if (n == 5 && memcmp(s, "title", 5) == 0)
         return PR_P_TITLE;
     return PR_P_TEXT;
+}
+
+/* The number of the page a destination is on. As long as it is not known, two
+ * digits: as wide as most will be. */
+static void put_ref(const PrJob *j, u16 ref, char *buf)
+{
+    const u16 no = pr_dest_page(j, ref);
+
+    if (no != 0)
+        gus_utoa(no - 1, buf);
+    else
+        strcpy(buf, j->quiet ? "00" : "?");
 }
 
 /* Text of a piece that is not PR_P_TEXT; buf has 12 bytes. */
@@ -160,6 +208,9 @@ static const u8 *piece_text(const PrJob *j, const PrPiece *p,
             gus_utoa(j->total_pages, buf);
         else
             strcpy(buf, "?");
+        break;
+    case PR_P_REF:
+        put_ref(j, runs[p->run].num, buf);
         break;
     case PR_P_DATE:
         s = j->out.page->date;
@@ -190,7 +241,7 @@ static u16 scan_word(const u16 *w, const u8 *s, u16 max, u16 *len)
                 break;
             c = ' ';
         } else if (c > 126) {
-            c = ' ';
+            c = (u16)(PR_COL(c) + 32);
         }
         sum = (u16)(sum + w[c - 32]);
     }
@@ -204,13 +255,11 @@ static u16 fit_chars(const PrStyle *st, const u8 *s, u16 n, PrLen room,
 {
     const u16 *w = pr_widths(st->font);
     u16 sum = 0, next, k;
-    u8 i;
     PrLen v;
 
     *width = 0;
     for (k = 0; k < n; k++) {
-        i = (u8)(s[k] - 32);
-        next = (u16)(sum + w[i < PR_NWIDTHS ? i : 0]);
+        next = (u16)(sum + w[PR_COL(s[k])]);
         v = width_of(st, next);
         if (v > room)
             break;
@@ -220,10 +269,89 @@ static u16 fit_chars(const PrStyle *st, const u8 *s, u16 n, PrLen room,
     return k;
 }
 
+/* A letter outside ASCII: part of a word, but unknown to the patterns. */
+static int is_high_letter(u8 c)
+{
+    if (c >= 0xC0)
+        return c != 0xD7 && c != 0xF7;
+    return c == 0x8A || c == 0x8C || c == 0x8E || c == 0x9A || c == 0x9C ||
+        c == 0x9E || c == 0x9F;
+}
+
+static int is_wordly(u8 c)
+{
+    return gus_isalnum(c) || is_high_letter(c);
+}
+
+/* Places in the n characters at s, one word, where a line may end: at[k] of
+ * them stay before it. Behind a hyphen that is there, or else, with *sign = 1,
+ * by the patterns. */
+static int break_places(const u8 *s, u16 n, u8 *at, int *sign)
+{
+    u16 a, b, i;
+    int found = 0;
+
+    *sign = 0;
+    for (i = 2; i + 2 < n; i++)
+        if (s[i] == '-' && is_wordly(s[i - 1]) &&
+            (gus_isalpha(s[i + 1]) || is_high_letter(s[i + 1])))
+            at[found++] = (u8)(i + 1);
+    if (found > 0)
+        return found;
+    *sign = 1;
+    for (i = 0; i < n; i++)
+        if (is_high_letter(s[i]))
+            return 0;
+    for (a = 0; a < n && !gus_isalpha(s[a]); a++)
+        ;
+    for (b = a; b < n && gus_isalpha(s[b]); b++)
+        ;
+    for (i = b; i < n; i++)
+        if (gus_isalnum(s[i]))  /* no plain word */
+            return 0;
+    found = pr_hyph_word(s + a, (u16)(b - a), at);
+    for (i = 0; i < (u16)found; i++)
+        at[i] = (u8)(at[i] + a);
+    return found;
+}
+
+/* Tries to put a part of the word that is piece p, up to more room, on the
+ * line. end is where the text ends. */
+static int hyphenate(PrJob *j, PrPiece *p, const u8 *text, u16 end,
+                     const PrStyle *st, PrLen avail)
+{
+    const PrLen room = avail - p->x;
+    const u8 *s = text + p->off;
+    PrLen least = GUS_MIN(st->size * 3 / 2, avail / 20), w;
+    u16 len;
+    int i, sign;
+
+    if (room < least || j->hyphened >= HYPHENS || p->len < 5 ||
+        (p->off + p->len < end && is_wordly(s[p->len])))
+        return 0;
+    if (!j->hy_open)
+        j->hy_open = (u8)(pr_hyph_open() == GE_OK ? 1 : 2);
+    if (j->hy_open != 1)
+        return 0;
+    for (i = break_places(s, p->len, j->hy_at, &sign) - 1; i >= 0; i--) {
+        len = j->hy_at[i];
+        w = pr_page_text_width(j->first, st->font, st->size, s, len);
+        if (sign)
+            w += width_of(st, pr_char_width(st->font, '-'));
+        if (w > room)
+            continue;
+        p->len = len;
+        p->w = w;
+        p->hyphen = (u8)sign;
+        return 1;
+    }
+    return 0;
+}
+
 /* Ends a line whose piece n does not fit: before the last piece that
  * follows a space or tab, or else within or before piece n. Sets *c to the
  * start of the next line and returns the number of pieces on this one. */
-static u16 cut_line(PrJob *j, PrCur *c, u16 n, const u8 *text,
+static u16 cut_line(PrJob *j, PrCur *c, u16 n, const u8 *text, u16 end,
                     const PrRunRec *runs, PrLen avail)
 {
     PrPiece *p = &j->piece[n];
@@ -231,6 +359,17 @@ static u16 cut_line(PrJob *j, PrCur *c, u16 n, const u8 *text,
     PrLen w;
     u16 i, k;
 
+    if (j->hyphens && p->kind == PR_P_TEXT && n < PR_MAX_PIECES &&
+        (n == 0 || p->spaces > 0 || p->tab)) {
+        st = get_style(j, runs[p->run].flags);
+        if (hyphenate(j, p, text, end, st, avail)) {
+            j->hyphened++;
+            c->run = p->run;
+            c->off = (u16)(p->off + p->len);
+            return (u16)(n + 1);
+        }
+    }
+    j->hyphened = 0;
     for (i = n; i > 0; i--)
         if (j->piece[i].spaces > 0 || j->piece[i].tab)
             break;
@@ -293,11 +432,11 @@ static int break_line(PrJob *j, PrCur *c, u16 end, PrLen origin, PrLen avail,
     const u8 *s;
     PrPiece *p = j->piece;
     PrLen x = 0;
-    u16 n = 0, ri = c->run, off = c->off, rend = 0, len, flags = 0;
+    u16 n = 0, ri = c->run, off = c->off, rend = 0, len, flags = 0, raw;
     char buf[12];
 
     p->spaces = 0;
-    p->tab = 0;
+    p->tab = p->hyphen = 0;
     while (off < end) {
         if (off >= rend) {              /* a new run */
             while (off >= runs[ri + 1].off)
@@ -315,8 +454,12 @@ static int break_line(PrJob *j, PrCur *c, u16 end, PrLen origin, PrLen avail,
             off = skip_blanks(j, st, text, off, rend, origin, p, &x);
             if (off >= rend)
                 continue;
-            p->w = width_of(st, scan_word(pr_widths(st->font), text + off,
-                                          (u16)(rend - off), &p->len));
+            raw = scan_word(pr_widths(st->font), text + off,
+                            (u16)(rend - off), &p->len);
+            if (j->kern)
+                raw = (u16)((i16)raw +
+                            pr_kern_sum(st->font, text + off, p->len));
+            p->w = width_of(st, raw);
         } else {
             p->run = ri;
             s = piece_text(j, p, runs, buf, &len);
@@ -328,7 +471,7 @@ static int break_line(PrJob *j, PrCur *c, u16 end, PrLen origin, PrLen avail,
         p->x = x;
         if (n == PR_MAX_PIECES ||
             (x + p->w > avail && (n > 0 || p->kind == PR_P_TEXT))) {
-            j->npieces = cut_line(j, c, n, text, runs, avail);
+            j->npieces = cut_line(j, c, n, text, end, runs, avail);
             return 0;
         }
         x += p->w;
@@ -341,7 +484,7 @@ static int break_line(PrJob *j, PrCur *c, u16 end, PrLen origin, PrLen avail,
         n++;
         p++;
         p->spaces = 0;
-        p->tab = 0;
+        p->tab = p->hyphen = 0;
     }
     j->npieces = n;
     c->run = ri;
@@ -359,6 +502,7 @@ static int open_rec(PrJob *j)
     int err = pr_buf_room(j, &j->q, sizeof(PrRec));
 
     j->rec_at = j->q.tail;
+    j->op_size = 0;
     j->qp = (u8 *)mem_lock(j->q.h);
     if (err == GE_OK)
         j->q.tail = (u16)(j->q.tail + sizeof(PrRec));
@@ -396,7 +540,10 @@ static int more_room(PrJob *j, u16 n)
 static int add_text(PrJob *j, int kind, PrLen x, PrLen y, int font,
                     PrLen size, const u8 *s, u16 n)
 {
-    u16 bytes = (u16)(PR_OP_TEXT_SIZE + PR_PAD4(n));
+    const int same = kind == PR_OP_TEXT && size == j->op_size &&
+        y == j->op_y && font == j->op_font;
+    u16 head = same ? PR_OP_WORD_SIZE : PR_OP_TEXT_SIZE;
+    u16 bytes = (u16)(head + PR_PAD4(n));
     PrOp *op;
     u8 *d;
 
@@ -406,14 +553,44 @@ static int add_text(PrJob *j, int kind, PrLen x, PrLen y, int font,
         return GE_TOOBIG;
     op = (PrOp *)(void *)(j->qp + j->q.tail);
     j->q.tail = (u16)(j->q.tail + bytes);
-    op->kind = (u8)kind;
+    op->kind = (u8)(same ? PR_OP_WORD : kind);
     op->font = (u8)font;
     op->len = n;
     op->x = x;
-    op->y = y;
-    op->size = size;
-    for (d = (u8 *)op + PR_OP_TEXT_SIZE; n > 0; n--)
+    if (!same) {
+        op->y = y;
+        op->size = size;
+    }
+    if (kind == PR_OP_TEXT) {
+        j->op_size = size;
+        j->op_y = y;
+        j->op_font = (u8)font;
+    }
+    for (d = (u8 *)op + head; n > 0; n--)
         *d++ = *s++;
+    return GE_OK;
+}
+
+/* Adds a text whose spaces are wider by `each`. */
+static int add_spread(PrJob *j, PrLen x, PrLen y, const PrStyle *st,
+                      const u8 *s, u16 n, PrLen each)
+{
+    const u16 bytes = (u16)(PR_OP_RULE_SIZE + PR_PAD4(n));
+    PrOp *op;
+
+    if (j->q.size - j->q.tail < bytes && more_room(j, bytes) != GE_OK)
+        return GE_TOOBIG;
+    op = (PrOp *)(void *)(j->qp + j->q.tail);
+    j->q.tail = (u16)(j->q.tail + bytes);
+    op->kind = PR_OP_SPREAD;
+    op->font = st->font;
+    op->len = n;
+    op->x = x;
+    op->y = y;
+    op->size = st->size;
+    op->x1 = each;
+    op->y1 = 0;
+    memcpy((u8 *)op + PR_OP_RULE_SIZE, s, n);
     return GE_OK;
 }
 
@@ -444,14 +621,15 @@ static int add_rule(PrJob *j, int kind, PrLen x0, PrLen y0, PrLen x1,
 static int add_lines(PrJob *j, u16 flags, const PrStyle *st, PrLen x0,
                      PrLen x1, PrLen y)
 {
+    const PrLen em = em_of(j, st->size);
     int err = GE_OK;
 
     if (flags & PR_R_UNDER)
-        err = add_rule(j, PR_OP_RULE, x0, y + st->size / 10, x1,
-                       y + st->size / 10, st->size / 20);
+        err = add_rule(j, PR_OP_RULE, x0, y + em / 10, x1, y + em / 10,
+                       em / 20);
     if (err == GE_OK && (flags & PR_R_STRIKE))
-        err = add_rule(j, PR_OP_RULE, x0, y - st->size / 4, x1,
-                       y - st->size / 4, st->size / 20);
+        err = add_rule(j, PR_OP_RULE, x0, y - em / 4, x1, y - em / 4,
+                       em / 20);
     return err;
 }
 
@@ -473,7 +651,7 @@ static void plan_fill(PrJob *j, Fill *f, PrLen avail, int align)
     u16 i, gaps = 0;
 
     memset(f, 0, sizeof *f);
-    f->unit = j->fixed ? PR_CELL_W : 1;
+    f->unit = j->fixed ? j->cw : 1;
     if (extra <= 0 || align == PR_ALIGN_LEFT)
         return;
     if (align == PR_ALIGN_RIGHT) {
@@ -529,6 +707,32 @@ static const PrPiece *join(const PrPiece *p, const PrPiece *end)
     return p - 1;
 }
 
+/* The rectangle of a link on a line, as it grows from string to string. */
+typedef struct Area {
+    PrLen x0, x1;
+    u16 link;
+} Area;
+
+/* The next string has this link and runs from x0 to x1; with link 0 that is
+ * the end of the one before. */
+static int add_link(PrJob *j, Area *a, u16 link, PrLen x0, PrLen x1, PrLen y,
+                    PrLen size)
+{
+    int err = GE_OK;
+
+    if (link == a->link) {
+        a->x1 = x1;
+        return GE_OK;
+    }
+    if (a->link != 0)
+        err = add_rule(j, PR_OP_LINK, a->x0, y - size * 3 / 4, a->x1,
+                       y + size / 4, a->link);
+    a->link = link;
+    a->x0 = x0;
+    a->x1 = x1;
+    return err;
+}
+
 /* Writes the pieces of a line at x with baseline y. */
 static int put_line(PrJob *j, PrLen x, PrLen y, PrLen avail, int align,
                     const u8 *text, const PrRunRec *runs)
@@ -539,18 +743,21 @@ static int put_line(PrJob *j, PrLen x, PrLen y, PrLen avail, int align,
     const PrPiece *end = p + j->npieces;
     const u8 *s;
     PrLen at, x1;
-    u16 len, flags = 0, run = 0;
+    u16 len, flags = 0, run = 0, i;
     u8 lines = 0;
     char buf[12];
     int err = GE_OK;
+    Area a;
 
     if (p == end || j->quiet)
         return GE_OK;
+    a.link = 0;
     plan_fill(j, &f, avail, align);
     x += f.shift;               /* and what justification has added */
     at = x + p->x;
     for (; p < end && err == GE_OK; p = q + 1) {
-        q = f.justify ? p : join(p, end);
+        q = f.justify && (!j->spread || p - j->piece + 1 < f.first)
+            ? p : join(p, end);
         if (st == NULL || p->run != run) {
             run = p->run;
             flags = runs[run].flags;
@@ -566,13 +773,24 @@ static int put_line(PrJob *j, PrLen x, PrLen y, PrLen avail, int align,
         } else {
             s = piece_text(j, p, runs, buf, &len);
         }
-        if (p->kind == PR_P_PAGE)       /* known when it is output */
+        for (i = 1; f.justify && p + i <= q; i++)
+            x += fill_before(&f, p + i, (u16)(p + i - j->piece));
+        if (f.justify && q > p)
+            err = add_spread(j, at, y + st->dy, st, s, len, f.each);
+        else if (p->kind == PR_P_PAGE)  /* known when it is output */
             err = add_text(j, PR_OP_PAGE, at, y + st->dy, st->font,
                            st->size, NULL, 0);
         else
             err = add_text(j, PR_OP_TEXT, at, y + st->dy, st->font,
                            st->size, s, len);
         x1 = x + q->x + q->w;
+        if (q->hyphen && err == GE_OK)
+            err = add_text(j, PR_OP_TEXT,
+                           x1 - width_of(st, pr_char_width(st->font, '-')),
+                           y + st->dy, st->font, st->size, (const u8 *)"-",
+                           1);
+        if (j->marks && err == GE_OK)
+            err = add_link(j, &a, runs[run].link, at, x1, y, st->size);
         if (q + 1 < end) {
             if (f.justify && q[1].spaces > 0)
                 x += fill_before(&f, q + 1, (u16)(q + 1 - j->piece));
@@ -587,45 +805,32 @@ static int put_line(PrJob *j, PrLen x, PrLen y, PrLen avail, int align,
         if (q + 1 < end)
             at = x + q[1].x;
     }
+    if (a.link != 0 && err == GE_OK)
+        err = add_link(j, &a, 0, 0, 0, y, st->size);
     return err;
 }
 
 /* ---- pulling a paragraph ---- */
 
-static int grow(MemH *h, u16 *have, u16 need, u16 cap, u16 unit)
-{
-    u16 size = *have;
-    int err;
-
-    if (need <= size)
-        return GE_OK;
-    if (need > cap)
-        return GE_TOOBIG;
-    while (size < need)
-        size = (u16)(size * 2);
-    size = GUS_MIN(size, cap);
-    err = mem_resize(*h, (u16)(size * unit));
-    if (err == GE_OK)
-        *have = size;
-    return err;
-}
-
 /* Starts a run at the end of the text, unless it only continues the one
  * before it. */
-static int store_run(PrJob *j, u16 flags)
+static int store_run(PrJob *j, const PrRun *r)
 {
+    const u16 flags = r->flags;
     PrRunRec *d;
     int err;
 
-    err = grow(&j->runs, &j->runs_size, (u16)(j->nruns + 2), PR_RUNS_CAP,
-               sizeof(PrRunRec));
+    err = pr_grow(&j->runs, &j->runs_size, (u16)(j->nruns + 2), PR_RUNS_CAP,
+                  sizeof(PrRunRec));
     if (err != GE_OK)
         return err;
     d = (PrRunRec *)mem_lock(j->runs) + j->nruns;
-    if (j->nruns == 0 || d[-1].flags != flags || (flags & PR_R_FIELD)) {
+    if (j->nruns == 0 || d[-1].flags != flags || d[-1].link != r->link ||
+        (flags & PR_R_FIELD)) {
         d->off = j->text_len;
         d->flags = flags;
-        d->num = 0;
+        d->num = (flags & PR_R_FIELD) ? field_ref(r->text, r->len) : 0;
+        d->link = r->link;
         if (flags & PR_R_NOTE) {
             j->has_notes = 1;
             if (j->nruns == 0 || !(d[-1].flags & PR_R_NOTE))
@@ -641,8 +846,8 @@ static int store_run(PrJob *j, u16 flags)
 static int store_text(PrJob *j, const PrRun *r)
 {
     u8 *text;
-    int err = grow(&j->text, &j->text_size, (u16)(j->text_len + r->len),
-                   PR_TEXT_CAP, 1);
+    int err = pr_grow(&j->text, &j->text_size, (u16)(j->text_len + r->len),
+                      PR_TEXT_CAP, 1);
 
     if (err != GE_OK)
         return err;
@@ -653,21 +858,24 @@ static int store_text(PrJob *j, const PrRun *r)
     return GE_OK;
 }
 
-/* Reads runs until the paragraph ends or the buffer is full. */
+/* Reads some runs. GE_OK when the paragraph has ended or the buffer is full,
+ * GE_BUSY if there are more. */
 static int pull_runs(PrJob *j)
 {
     PrRun r;
     PrRunRec *end;
-    int err;
+    u16 most = (u16)(j->text_len + PULL);
+    int err, n = PULL_RUNS;
 
-    j->text_len = j->nruns = 0;
-    j->split = j->has_notes = 0;
     for (;;) {
+        if (j->text_len >= most || n-- == 0)
+            return GE_BUSY;
         if (j->text_len > PR_TEXT_CAP - PR_RUN_MAX ||
             j->nruns >= PR_RUNS_CAP - 2) {
             j->split = 1;
             break;
         }
+        r.link = 0;
         err = j->src.next_run(j->src.ctx, &r);
         if (err == GE_EOF)
             break;
@@ -677,7 +885,7 @@ static int pull_runs(PrJob *j)
             return GE_RANGE;
         if (r.len == 0)
             continue;
-        err = store_run(j, r.flags);
+        err = store_run(j, &r);
         if (err == GE_OK)
             err = store_text(j, &r);
         if (err != GE_OK)
@@ -687,6 +895,7 @@ static int pull_runs(PrJob *j)
     end->off = j->text_len;
     end->flags = 0;
     end->num = 0;
+    end->link = 0;
     mem_unlock(j->runs);
     return GE_OK;
 }
@@ -728,41 +937,44 @@ static void split_cells(PrJob *j)
     mem_unlock(j->text);
 }
 
-/* Column positions of a row: given widths, the rest shared equally by the
- * columns without one; shrunk in proportion if they are too wide. */
+/* Column positions of a row: given widths, the rest shared by the columns
+ * without one in the parts they ask for; shrunk in proportion if they are too
+ * wide. */
 static void place_columns(PrJob *j)
 {
     const PrPara *p = &j->para;
     PrLen avail = j->right - j->left - p->indent_left - p->indent_right;
     PrLen sum = 0, share = 0, w, x;
-    PrLen lpad = 0, rpad = CELL_PAD * 2;
-    u8 i, open = 0;
+    PrLen lpad = 0, rpad = PR_CELL_PAD * 2;
+    u16 open = 0;
+    u8 i;
 
-    avail = GUS_MAX(avail, MIN_WIDTH);
+    avail = GUS_MAX(avail, min_width(j));
     for (i = 0; i < j->ncells; i++) {
         if (p->col_width[i] > 0)
             sum += p->col_width[i];
         else
-            open++;
+            open = (u16)(open + GUS_MAX(p->col_part[i], 1));
     }
     if (open > 0) {
         share = (avail - sum) / open;
         share = GUS_MAX(share, TAB_STOP);
         sum += share * open;
     }
-    if (p->rules & 4)
-        lpad = rpad = CELL_PAD;
+    if (p->rules & 12)
+        lpad = rpad = PR_CELL_PAD;
     if (j->fixed) {             /* a rule takes the first column */
-        lpad = (p->rules & 4) ? PR_CELL_W : 0;
-        rpad = (p->rules & 4) ? 0 : PR_CELL_W;
+        lpad = (p->rules & 12) ? j->cw : 0;
+        rpad = (p->rules & 12) ? 0 : j->cw;
     }
     x = j->left + p->indent_left;
     sum = GUS_MAX(sum, avail) / 1000;
     for (i = 0; i < j->ncells; i++) {
-        w = p->col_width[i] > 0 ? p->col_width[i] : share;
+        w = p->col_width[i] > 0 ? p->col_width[i]
+            : share * GUS_MAX(p->col_part[i], 1);
         if (sum > avail / 1000)
             w = (w / 1000) * (avail / 1000) / sum * 1000;
-        w = GUS_MAX(snap_x(j, w), MIN_WIDTH);
+        w = GUS_MAX(snap_x(j, w), min_width(j));
         j->edge[i] = x;
         j->cell[i].x = x + lpad;
         j->cell[i].w = GUS_MAX(w - lpad - rpad, PR_PT(4));
@@ -776,14 +988,15 @@ static void snap_para(PrJob *j)
 {
     PrPara *p = &j->para;
 
-    p->size = p->leading = PR_CELL_H;
+    p->size = j->cw / 6 * (j->wide ? 20 : 10);
+    p->leading = j->ch;
     p->indent_left = snap_x(j, p->indent_left);
     p->indent_right = snap_x(j, p->indent_right);
     p->indent_first = snap_x(j, p->indent_first);
     if (p->kind == PR_PARA_ROW)
         p->space_before = p->space_after = 0;
-    p->space_before = snap(j, p->space_before, PR_CELL_H);
-    p->space_after = snap(j, p->space_after, PR_CELL_H);
+    p->space_before = snap(j, p->space_before, j->ch);
+    p->space_after = snap(j, p->space_after, j->ch);
 }
 
 static void check_para(PrPara *p)
@@ -801,10 +1014,47 @@ static void check_para(PrPara *p)
     p->marker[sizeof p->marker - 1] = 0;
 }
 
+/* Remembers a picture and finds its size. */
+static void take_picture(PrJob *j)
+{
+    PrPara *p = &j->para;
+    PrLen w = p->width, h = p->height, bw = EPS_W, bh = EPS_H;
+    const PrLen most_w = GUS_MAX(j->right - j->left - p->indent_left -
+                                 p->indent_right, MIN_WIDTH);
+    const PrLen most_h = j->bottom - j->top;
+    PrEps *e = &j->pic.at.box;
+
+    memset(e, 0, sizeof *e);
+    gus_strlcpy(j->pic.path, p->eps != NULL ? p->eps : "",
+                sizeof j->pic.path);
+    if (pr_eps_info(j->pic.path, e) == GE_OK) {
+        bw = e->x1 - e->x0;
+        bh = e->y1 - e->y0;
+    }
+    if (w <= 0 && h <= 0) {
+        w = bw;
+        h = bh;
+    } else if (h <= 0) {
+        h = pr_ratio(w, bh, bw);
+    } else if (w <= 0) {
+        w = pr_ratio(h, bw, bh);
+    }
+    if (w > most_w) {
+        h = pr_ratio(h, most_w, w);
+        w = most_w;
+    }
+    if (h > most_h) {
+        w = pr_ratio(w, most_h, h);
+        h = most_h;
+    }
+    p->width = GUS_MAX(w, PR_PT(1));
+    p->height = GUS_MAX(h, PR_PT(1));
+}
+
 int pr_para_next(PrJob *j)
 {
     PrPara *p = &j->para;
-    int err;
+    int err = GE_OK;
 
     if (j->split) {             /* the rest of a long paragraph */
         j->para_base += j->text_len;
@@ -820,20 +1070,43 @@ int pr_para_next(PrJob *j)
         j->para_no++;
         j->para_base = 0;
         check_para(p);
+        /* The path and the section are good until the next call. */
+        if (p->kind == PR_PARA_EPS)
+            take_picture(j);
+        else if (p->kind == PR_PARA_SECTION)
+            err = pr_section_take(j, p->section);
+        if (err != GE_OK)
+            return err;
+        j->wide = j->fixed == 2 && p->size >= WIDE_FROM;
         if (j->fixed)
             snap_para(j);
     }
     j->line_no = 0;
+    j->hyphened = 0;
     j->active = 1;
-    if (p->kind == PR_PARA_BREAK || p->kind == PR_PARA_DRAW) {
+    if (p->kind != PR_PARA_TEXT && p->kind != PR_PARA_ROW) {
         j->text_len = j->nruns = 0;
         j->split = j->has_notes = 0;
         j->ncells = 0;
         return GE_OK;
     }
-    err = pull_runs(j);
+    j->hyphens = (j->type & PR_TYPE_HYPHEN) &&
+        (p->hyphen == PR_HYPHEN_ON ||
+         (p->hyphen == PR_HYPHEN_AUTO && p->align == PR_ALIGN_JUSTIFY));
+    j->text_len = j->nruns = 0;
+    j->split = j->has_notes = 0;
+    j->pulling = 1;
+    return GE_OK;
+}
+
+int pr_para_pull(PrJob *j)
+{
+    const PrPara *p = &j->para;
+    int err = pull_runs(j);
+
     if (err != GE_OK)
-        return err;
+        return err == GE_BUSY ? GE_OK : err;
+    j->pulling = 0;
     forget_styles(j);
     j->base = baseline(j, p->font, p->size, p->leading);
     if (p->kind == PR_PARA_ROW) {
@@ -875,7 +1148,7 @@ static int place_line(PrJob *j)
         }
     }
     c->x = x;
-    c->w = GUS_MAX(j->right - p->indent_right - x, MIN_WIDTH);
+    c->w = GUS_MAX(j->right - p->indent_right - x, min_width(j));
     return err;
 }
 
@@ -889,7 +1162,7 @@ static int fill_cells(PrJob *j, PrLen base, u16 *first, u8 *last)
     PrCell *c;
     PrLen origin;
     int err = GE_OK;
-    u8 i, found = 0;
+    u8 i, align, found = 0;
 
     *first = j->cell[0].cur.off;
     *last = 1;
@@ -908,22 +1181,29 @@ static int fill_cells(PrJob *j, PrLen base, u16 *first, u8 *last)
             found = 1;
             *first = j->piece[0].off;
         }
-        err = put_line(j, c->x, base, c->w,
-                       p->align == PR_ALIGN_JUSTIFY && c->done
-                       ? PR_ALIGN_LEFT : p->align, text, runs);
+        align = p->align;
+        if (p->kind == PR_PARA_ROW && p->cell_align[i] != 0)
+            align = (u8)(p->cell_align[i] - 1);
+        if (align == PR_ALIGN_JUSTIFY && c->done)
+            align = PR_ALIGN_LEFT;
+        err = put_line(j, c->x, base, c->w, align, text, runs);
     }
     mem_unlock(j->runs);
     mem_unlock(j->text);
     return err;
 }
 
-/* Adds the rule above a row. It comes before the text, because the line
- * printer driver works from the top down. */
+static PrLen rule_width(const PrJob *j)
+{
+    return j->para.rule_w > 0 ? j->para.rule_w : RULE_W;
+}
+
+/* Adds the rule above a row. */
 static int rule_above(PrJob *j, PrRec *r)
 {
-    r->up = j->fixed ? PR_CELL_H : 0;
+    r->up = j->fixed ? j->ch : 0;
     return add_rule(j, PR_OP_UP, j->edge[0], -r->up / 2, j->edge[j->ncells],
-                    -r->up / 2, RULE_W);
+                    -r->up / 2, rule_width(j));
 }
 
 /* Adds the rules beside and below line r of a row. */
@@ -934,24 +1214,24 @@ static int row_rules(PrJob *j, PrRec *r, PrLen text_h, u8 last)
     int err = GE_OK;
     u8 i;
 
-    if (rules & 4)
-        for (i = 0; i <= j->ncells && err == GE_OK; i++)
+    for (i = 0; i <= j->ncells && err == GE_OK; i++)
+        if ((rules & 4) || ((rules & 8) && (i == 0 || i == j->ncells)))
             err = add_rule(j, PR_OP_RULE, j->edge[i], 0, j->edge[i], text_h,
-                           RULE_W);
+                           rule_width(j));
     if ((rules & 2) && last && err == GE_OK) {
         r->flags |= PR_F_DOWN;
-        r->height = text_h + (j->fixed ? PR_CELL_H : 0);
+        r->height = text_h + (j->fixed ? j->ch : 0);
         err = add_rule(j, PR_OP_RULE, x0, (text_h + r->height) / 2, x1,
-                       (text_h + r->height) / 2, RULE_W);
+                       (text_h + r->height) / 2, rule_width(j));
     }
     return err;
 }
 
 /* The change bar beside a line, as far from the text as a quarter of an inch
- * or half the margin. */
+ * or half the margin or the space between columns. */
 static int change_bar(PrJob *j, PrLen text_h)
 {
-    const PrLen x = j->left - GUS_MIN(PR_PT(18), j->left / 2);
+    const PrLen x = j->left - j->bar_off;
 
     j->bar = 0;
     return add_rule(j, PR_OP_RULE, snap_x(j, x), 0, snap_x(j, x), text_h,
@@ -962,7 +1242,8 @@ static int change_bar(PrJob *j, PrLen text_h)
  *
  * With widow_ctl the second and the last line of a paragraph stay with the
  * line before them. So a break leaves at least two lines on either side, and
- * a paragraph of two or three lines is never broken. */
+ * a paragraph of two or three lines is never broken. PR_WIDOW_TOP and _FOOT
+ * are one half of that. */
 static u8 glue(const PrJob *j, u8 last)
 {
     const PrPara *p = &j->para;
@@ -970,13 +1251,16 @@ static u8 glue(const PrJob *j, u8 last)
 
     if (j->line_no == 0) {
         if (p->break_before)
-            return PR_F_FORCE;
+            return p->break_before == PR_BREAK_COLUMN ? PR_F_COLUMN
+                                                      : PR_F_FORCE;
         return j->keep_prev ? PR_F_KEEP : 0;
     }
-    if (p->kind == PR_PARA_ROW ||
-        (p->widow_ctl && (j->line_no == 1 || last)))
+    if ((p->kind == PR_PARA_ROW && (!p->row_split || p->header_row)) ||
+        (j->line_no == 1 &&
+         (p->widow_ctl & (PR_WIDOW_ALL | PR_WIDOW_FOOT))) ||
+        (last && (p->widow_ctl & (PR_WIDOW_ALL | PR_WIDOW_TOP))))
         f |= PR_F_HARD;
-    if (p->keep_next || p->header_row)
+    if (p->keep_next || p->header_row || p->keep_lines)
         f |= PR_F_KEEP;
     return f;
 }
@@ -992,16 +1276,70 @@ static int build_draw(PrJob *j, PrRec *r)
     d.ctx = p->draw_ctx;
     d.arg = p->draw_arg;
     d.w = GUS_MAX(j->right - j->left - p->indent_left - p->indent_right,
-                  MIN_WIDTH);
+                  min_width(j));
     d.h = GUS_MIN(GUS_MAX(p->height, p->leading), j->bottom - j->top);
     if (j->fixed)
-        d.h = d.h / PR_CELL_H * PR_CELL_H;
+        d.h = d.h / j->ch * j->ch;
     r->off = 0;
     r->flags = glue(j, 1);
     r->height = d.h;
     r->gap = j->after + p->space_before;
     return add_text(j, PR_OP_DRAW, j->left + p->indent_left, 0, 0, 0,
                     (const u8 *)&d, sizeof d);
+}
+
+/* The record of a picture. */
+static int build_picture(PrJob *j, PrRec *r)
+{
+    const PrPara *p = &j->para;
+    const PrLen left = j->left + p->indent_left;
+    const PrLen spare = j->right - p->indent_right - left - p->width;
+    PrEpsAt *at = &j->pic.at;
+
+    at->w = p->width;
+    at->h = p->height;
+    at->x = left;
+    at->y = 0;
+    if (spare > 0 && p->align == PR_ALIGN_CENTER)
+        at->x += spare / 2;
+    else if (spare > 0 && p->align == PR_ALIGN_RIGHT)
+        at->x += spare;
+    if (j->fixed) {
+        at->x = snap_x(j, at->x);
+        at->w = GUS_MAX(at->w / j->cw * j->cw, min_width(j));
+        at->h = GUS_MAX((at->h + j->ch - 1) / j->ch * j->ch, j->ch);
+        at->h = GUS_MIN(at->h, j->bottom - j->top);
+    }
+    r->off = 0;
+    r->flags = glue(j, 1);
+    r->height = at->h;
+    r->gap = j->after + p->space_before;
+    return add_text(j, PR_OP_EPS, at->x, 0, 0, 0, (const u8 *)&j->pic,
+                    (u16)(sizeof *at + strlen(j->pic.path) + 1));
+}
+
+/* The paragraph's text for the outline, without footnotes and fields. */
+static int add_heading(PrJob *j)
+{
+    static u8 buf[PR_HEAD_MAX];
+    const u8 *text = (const u8 *)mem_lock(j->text);
+    const PrRunRec *runs = (const PrRunRec *)mem_lock(j->runs);
+    u16 i, k, n = 0;
+    u8 c;
+
+    for (i = 0; i < j->nruns; i++) {
+        if (runs[i].flags & (PR_R_NOTE | PR_R_FIELD))
+            continue;
+        for (k = runs[i].off; k < runs[i + 1].off && n < sizeof buf; k++) {
+            c = text[k] == '\t' ? ' ' : text[k];
+            if (c != ' ' || (n > 0 && buf[n - 1] != ' '))
+                buf[n++] = c;
+        }
+    }
+    mem_unlock(j->runs);
+    mem_unlock(j->text);
+    return n == 0 ? GE_OK
+        : add_text(j, PR_OP_HEAD, 0, 0, j->para.outline, 0, buf, n);
 }
 
 /* Builds the record of the next line in *r and in the queue. */
@@ -1012,8 +1350,17 @@ static int build_line(PrJob *j, PrRec *r, u8 *last)
     u16 first = 0;
     int err = GE_OK;
 
+    if (j->line_no == 0 && j->para_base == 0) {
+        r->dest = p->dest;
+        if (p->outline && j->marks)
+            err = add_heading(j);
+        if (err != GE_OK)
+            return err;
+    }
     if (p->kind == PR_PARA_DRAW)
         return build_draw(j, r);
+    if (p->kind == PR_PARA_EPS)
+        return build_picture(j, r);
     if (p->kind == PR_PARA_ROW) {       /* space inside the rules */
         if (j->line_no == 0) {
             base += p->space_before;
@@ -1052,6 +1399,13 @@ static int build_line(PrJob *j, PrRec *r, u8 *last)
     return row_rules(j, r, text_h, *last);
 }
 
+/* The kinds that have no line. */
+static int is_break(u8 kind)
+{
+    return kind == PR_PARA_BREAK || kind == PR_PARA_COLUMN ||
+        kind == PR_PARA_SECTION;
+}
+
 /* The paragraph has no lines left. */
 static void end_para(PrJob *j)
 {
@@ -1059,11 +1413,13 @@ static void end_para(PrJob *j)
 
     j->active = 0;
     j->in_table = p->kind == PR_PARA_ROW;
-    j->after = p->kind == PR_PARA_TEXT || p->kind == PR_PARA_DRAW
-        ? p->space_after : 0;
+    if (p->kind == PR_PARA_SECTION)
+        j->sec_after = j->after;        /* if it goes on on this page */
+    j->after = p->kind == PR_PARA_TEXT || p->kind == PR_PARA_DRAW ||
+        p->kind == PR_PARA_EPS ? p->space_after : 0;
     if (j->in_table && (p->rules & 2) && !j->fixed)
         j->after = p->leading / 2;      /* keeps text off the last rule */
-    j->keep_prev = (u8)(p->kind != PR_PARA_BREAK && !j->split &&
+    j->keep_prev = (u8)(!is_break(p->kind) && !j->split &&
                         (p->keep_next || (j->in_table && p->header_row)));
 }
 
@@ -1087,7 +1443,9 @@ int pr_para_line(PrJob *j)
 
     memset(&r, 0, sizeof r);
     r.para = j->para_no;
-    r.kind = j->para.kind == PR_PARA_BREAK ? PR_REC_BREAK : PR_REC_LINE;
+    r.kind = !is_break(j->para.kind) ? PR_REC_LINE
+        : j->para.kind == PR_PARA_BREAK ? PR_REC_BREAK
+        : j->para.kind == PR_PARA_COLUMN ? PR_REC_COLUMN : PR_REC_SECTION;
     for (i = 0; i < j->ncells; i++) {
         saved[i] = j->cell[i].cur;
         done[i] = j->cell[i].done;
@@ -1108,6 +1466,8 @@ int pr_para_line(PrJob *j)
     j->line_no++;
     if (r.kind == PR_REC_LINE)
         start_notes(j);
+    if (r.kind == PR_REC_SECTION)
+        j->waiting = 1;         /* until it has begun: its width counts */
     if (!(r.flags & (PR_F_HARD | PR_F_KEEP)))
         j->check = 1;
     if (last)
@@ -1162,8 +1522,8 @@ static void note_style(PrJob *j)
                         : PR_TIMES);
     size = (size + 250) / 500 * 500;
     size = GUS_MAX(GUS_MIN(size, NOTE_SIZE_MAX), NOTE_SIZE_MIN);
-    j->note_size = j->fixed ? PR_CELL_H : size;
-    j->note_leading = j->fixed ? PR_CELL_H : size * 6 / 5;
+    j->note_size = j->fixed ? j->cw / 6 * 10 : size;
+    j->note_leading = j->fixed ? j->ch : size * 6 / 5;
     forget_styles(j);
 }
 
@@ -1201,7 +1561,7 @@ int pr_note_line(PrJob *j)
         st = get_style(j, PR_R_SUPER);
         n = note_text(j, j->note_num, buf);
         x = pr_text_width(st->font, st->size, (const u8 *)buf, n) +
-            (j->fixed ? PR_CELL_W : j->note_size / 5);
+            (j->fixed ? j->cw : j->note_size / 5);
         err = add_text(j, PR_OP_TEXT, j->left, base + st->dy, st->font,
                        st->size, (const u8 *)buf, n);
     }

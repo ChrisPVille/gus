@@ -9,23 +9,6 @@
 #endif
 
 #define PIECE 128
-#define MARKS 8                 /* marked ranges in one line */
-
-/* What is needed while one line is painted. */
-typedef struct Line {
-    EdView *v;
-    TuiWin *w;
-    int y;                      /* in the client area */
-    int x;                      /* cell reached, from the left of the view */
-    int from, end;              /* cells that need painting */
-    u8 tabs;                    /* a tab was met */
-    int col;                    /* the same in the line's text */
-    int style;                  /* TUI_TA_* of the paragraph style */
-    u8 upper, table;
-    u32 s0, s1;                 /* selection */
-    EdMark mark[MARKS];
-    const EdMark *next, *last;  /* marks not passed yet */
-} Line;
 
 /* TUI_TA_* flags for character attributes. Superscript, subscript and
  * strike-through have no look of their own on a character screen; the status
@@ -54,7 +37,7 @@ static int look(u16 attr)
 }
 
 /* Paints n cells of one attribute, as far as the view reaches. */
-static void put(Line *l, const u8 *s, int n, ScrAttr a)
+void ed_put(EdLine *l, const u8 *s, int n, ScrAttr a)
 {
     int room = l->end - l->x;
 
@@ -65,7 +48,7 @@ static void put(Line *l, const u8 *s, int n, ScrAttr a)
     l->x += n;
 }
 
-static void fill(Line *l, int n, u8 ch, ScrAttr a)
+void ed_fill(EdLine *l, int n, u8 ch, ScrAttr a)
 {
     int room = l->end - l->x;
 
@@ -77,22 +60,16 @@ static void fill(Line *l, int n, u8 ch, ScrAttr a)
 }
 
 /* A tab up to the next stop. */
-static void put_tab(Line *l, ScrAttr a, int flags)
+static void put_tab(EdLine *l, ScrAttr a, int flags)
 {
     int n = (l->col | 7) + 1 - l->col;
 
     l->col += n;
-    if (l->table) {
-        fill(l, n - 1, ' ', a);
-        fill(l, 1, SG_VLINE,
-             tui_text_attr((flags & TUI_TA_SEL) | TUI_TA_DIM));
-    } else {
-        if (l->v->show_marks) {
-            fill(l, 1, SG_RIGHT, tui_text_attr(flags | TUI_TA_DIM));
-            n--;
-        }
-        fill(l, n, ' ', a);
+    if (l->v->show_marks) {
+        ed_fill(l, 1, SG_RIGHT, tui_text_attr(flags | TUI_TA_DIM));
+        n--;
     }
+    ed_fill(l, n, ' ', a);
 }
 
 /* First character that is not simply shown as it is. There is one: a NUL
@@ -109,7 +86,7 @@ static u8 *plain_end(u8 *p)
 
 /* Paints characters that look alike. Changes buf, which has room for one
  * more. */
-static void put_text(Line *l, u8 *buf, int n, int flags)
+static void put_text(EdLine *l, u8 *buf, int n, int flags)
 {
     ScrAttr a = tui_text_attr(flags);
     u8 *p = buf, *end = buf + n;
@@ -125,7 +102,7 @@ static void put_text(Line *l, u8 *buf, int n, int flags)
             *p++ = '?';
             continue;
         }
-        put(l, buf, (int)(p - buf), a);
+        ed_put(l, buf, (int)(p - buf), a);
         l->col += (int)(p - buf);
         if (p < end) {
             l->tabs = 1;
@@ -135,14 +112,14 @@ static void put_text(Line *l, u8 *buf, int n, int flags)
         buf = p;
     }
     if (p > buf) {
-        put(l, buf, (int)(p - buf), a);
+        ed_put(l, buf, (int)(p - buf), a);
         l->col += (int)(p - buf);
     }
 }
 
 /* How far text from pos, at most to `to`, has the same selection and mark
  * state; *flags gets it. */
-static u32 same_state(Line *l, u32 pos, u32 to, int *flags)
+static u32 same_state(EdLine *l, u32 pos, u32 to, int *flags)
 {
     const EdMark *m = l->next;
 
@@ -190,7 +167,7 @@ static void number_text(char *buf, u16 n, int alpha)
 }
 
 /* The cells before the text: blanks, and on a first line the prefix. */
-static void paint_left(Line *l, const EdRow *r, const GssScreen *s)
+static void paint_left(EdLine *l, const EdRow *r, const GssScreen *s)
 {
     int left = ed_text_left(l->v, r->pattr, r->flags & ER_START), n;
     char num[8];
@@ -206,20 +183,49 @@ static void paint_left(Line *l, const EdRow *r, const GssScreen *s)
     }
     n = (int)strlen(p);
     n = GUS_MIN(n, left);
-    fill(l, left - n, ' ', a);
-    put(l, (const u8 *)p, n, s->flags & GSS_S_DIM ?
+    ed_fill(l, left - n, ' ', a);
+    ed_put(l, (const u8 *)p, n, s->flags & GSS_S_DIM ?
         tui_text_attr(TUI_TA_DIM) : a);
-    fill(l, r->left - l->x, ' ', a);
+    ed_fill(l, r->left - l->x, ' ', a);
+}
+
+void ed_ask_marks(EdLine *l, u32 from, u32 to)
+{
+    const EdHooks *h = &l->v->hooks;
+
+    l->next = l->last = l->mark;
+    if (h->marks != NULL)
+        l->last += h->marks(h->ctx, l->v, from, to, l->mark, ED_MARKS);
+}
+
+u32 ed_paint_range(EdLine *l, u32 pos, u32 end)
+{
+    u8 buf[PIECE + 1];
+    u32 to;
+    u16 attr, n;
+    int flags;
+
+    while (pos < end && l->x < l->end) {
+        flags = 0;
+        to = same_state(l, pos, end, &flags);
+        n = tx_run(l->v->t, pos, buf, (u16)GUS_MIN(to - pos, PIECE), &attr);
+        if (n == 0)
+            break;
+        pos += n;
+        flags |= l->style;
+        if (attr)
+            flags |= look(attr);
+        put_text(l, buf, (int)n, flags);
+    }
+    return pos;
 }
 
 /* Paints the text of a row. Of one without tabs what is left of the cells
  * to be painted is passed over. */
-static void paint_text(Line *l, EdRow *r)
+static void paint_text(EdLine *l, EdRow *r)
 {
     EdView *v = l->v;
-    u8 buf[PIECE + 1];
-    u32 pos = r->pos, end = r[1].pos, to;
-    u16 attr, n;
+    u32 pos = r->pos, end = r[1].pos;
     int flags;
 
     if (r->flags & ER_END)
@@ -230,18 +236,7 @@ static void paint_text(Line *l, EdRow *r)
         pos += (u32)l->col;
     }
     l->tabs = 0;
-    while (pos < end && l->x < l->end) {
-        flags = 0;
-        to = same_state(l, pos, end, &flags);
-        n = tx_run(v->t, pos, buf, (u16)GUS_MIN(to - pos, PIECE), &attr);
-        if (n == 0)
-            break;
-        pos += n;
-        flags |= l->style;
-        if (attr)
-            flags |= look(attr);
-        put_text(l, buf, (int)n, flags);
-    }
+    pos = ed_paint_range(l, pos, end);
     if (l->tabs)
         r->plain = 0;
     else if (pos >= end && (r->plain || l->from <= (int)r->left))
@@ -249,21 +244,21 @@ static void paint_text(Line *l, EdRow *r)
     if (r->flags & ER_END) {
         flags = end >= l->s0 && end < l->s1 ? TUI_TA_SEL : 0;
         if (v->show_marks)
-            fill(l, 1, SG_PARA, tui_text_attr(flags | TUI_TA_DIM));
+            ed_fill(l, 1, SG_PARA, tui_text_attr(flags | TUI_TA_DIM));
         else if (flags)
-            fill(l, 1, ' ', tui_text_attr(flags));
+            ed_fill(l, 1, ' ', tui_text_attr(flags));
     }
 }
 
-static void paint_break(Line *l)
+static void paint_break(EdLine *l)
 {
     const char *s = tui_str(STR_ED_BREAK);
     int n = (int)strlen(s), side = (l->v->cw - n) / 2;
     ScrAttr a = tui_text_attr(TUI_TA_DIM);
 
-    fill(l, side, SG_HLINE, a);
-    put(l, (const u8 *)s, n, a);
-    fill(l, l->v->cw - l->x, SG_HLINE, a);
+    ed_fill(l, side, SG_HLINE, a);
+    ed_put(l, (const u8 *)s, n, a);
+    ed_fill(l, l->v->cw - l->x, SG_HLINE, a);
 }
 
 /* Whether something is suggested about the line. */
@@ -272,10 +267,12 @@ static int suggested(const EdView *v, const EdRow *r)
     u32 a, b;
     int i = 0;
 
-    return tx_sug_near(v->tx, r->pos, r[1].pos, &i, &a, &b) >= 0;
+    return tx_sug_near(v->tx, r->pos, r->flags & ER_TALL
+                       ? tx_para_end(v->t, r->pos) + 1 : r[1].pos, &i, &a,
+                       &b) >= 0;
 }
 
-static void paint_row(Line *l, EdRow *r)
+static void paint_row(EdLine *l, EdRow *r)
 {
     EdView *v = l->v;
     const GssScreen *s;
@@ -291,25 +288,25 @@ static void paint_row(Line *l, EdRow *r)
                    (s->flags & GSS_S_UNDER ? TUI_TA_UNDER : 0) |
                    (s->flags & GSS_S_DIM ? TUI_TA_DIM : 0);
         l->upper = (u8)(s->flags & GSS_S_UPPER);
-        l->table = (u8)(s->flags & GSS_S_ROW);
-        l->next = l->last = l->mark;
-        if (v->hooks.marks != NULL)
-            l->last += v->hooks.marks(v->hooks.ctx, v, r->pos, r[1].pos,
-                                      l->mark, MARKS);
-        paint_left(l, r, s);
-        paint_text(l, r);
+        if (r->flags & ER_TALL) {
+            ed_paint_tall(l, r);
+        } else {
+            ed_ask_marks(l, r->pos, r[1].pos);
+            paint_left(l, r, s);
+            paint_text(l, r);
+        }
         if (l->end == v->cw && tx_sug_count(v->tx) > 0 && l->x < v->cw &&
             suggested(v, r)) {
-            fill(l, v->cw - 1 - l->x, ' ', tui_attr(TR_TEXT));
-            fill(l, 1, SG_VLINE, tui_attr(TR_TEXT));
+            ed_fill(l, v->cw - 1 - l->x, ' ', tui_attr(TR_TEXT));
+            ed_fill(l, 1, SG_VLINE, tui_attr(TR_TEXT));
         }
     }
-    fill(l, v->cw - l->x, ' ', tui_attr(TR_TEXT));
+    ed_fill(l, v->cw - l->x, ' ', tui_attr(TR_TEXT));
 }
 
 void ed_paint(EdView *v)
 {
-    Line l;
+    EdLine l;
     int y, y1, x, x1;
 
     if (v->w == NULL || v->row == NULL)

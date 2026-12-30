@@ -84,6 +84,14 @@ typedef u8 (*TuiCmdStateFn)(void *ctx, u16 cmd);
 int tui_cmd_handler(TuiCmdFn fn, TuiCmdStateFn state, void *ctx);
 /* Runs a command now. arg may be NULL. GE_UNSUPPORTED if nobody took it. */
 int tui_cmd(u16 cmd, const TuiArg *arg);
+/* Usage statistics (AD-8, src/admin): NULL unless the user has turned them on.
+ * Called when input has come, when all it led to is done and on the screen,
+ * for each command of the user, by app_open_in() around opening a file, and at
+ * the end of the session. */
+enum { TUI_W_INPUT, TUI_W_REST, TUI_W_CMD, TUI_W_OPEN, TUI_W_OPENED,
+       TUI_W_END };
+typedef void (*TuiWatch)(int what, u16 cmd, const char *path);
+extern TuiWatch tui_watch;
 /* Queues a command to run from the event loop (safe from anywhere). */
 void tui_cmd_post(u16 cmd, i32 num);
 u8 tui_cmd_state(u16 cmd);
@@ -102,7 +110,7 @@ int tui_cmd_line(const char *line);
  * from the resources (KC_GLOBAL = 0, KC_EDIT, KC_LIST, ...). Look-up tries
  * the focused window's context and then KC_GLOBAL. Built-in maps: "vt100"
  * (PF keys, Esc-prefix; default on tier 0 and 1), "cua" (F-keys, Alt;
- * default on tier 2), and later "wordstar", "lotus". A user map from
+ * default on tier 2), "wordstar" and "lotus" (res/keymaps.grc). A user map from
  * <config>/keys.gk is laid over the built-in one. */
 int tui_keymap_set(const char *name);
 u16 tui_key_cmd(int context, u16 key);      /* 0 if unbound */
@@ -121,7 +129,9 @@ void tui_key_name(u16 key, char *buf, u16 size);
 #define TUI_EV_RESIZE 5         /* the window's size changed */
 #define TUI_EV_TICK 6           /* about once a second, to every window that
                                  * was opened with TW_TICK; on DOS it may have
-                                 * to be loaded for it */
+                                 * to be loaded for it. Some seconds after the
+                                 * last event only once a minute, unless
+                                 * tui_idle_in() is called */
 #define TUI_EV_CHAR 7           /* a key that maps to no command and is a
                                  * printable character: key holds it */
 
@@ -247,6 +257,41 @@ void tw_dirty_rows(TuiWin *w, int *y0, int *y1);
 /* The same for columns. In all rows only these need painting. */
 void tw_dirty_cols(TuiWin *w, int *x0, int *x1);
 
+/* ================= linear mode (TK-15) =================
+ * For screen readers and braille displays the kit writes lines below each other
+ * instead of painting. Classes paint as always, into the virtual screen, which
+ * nobody sees. The window that has the keys is asked with
+ *     ev->type == TUI_EV_LINE, ev->key one of
+ *     TUI_LN_HERE   after each update: call tui_line() with the line the user
+ *                   is on. It must be cheap; nothing is written if it is the
+ *                   same as before.
+ *     TUI_LN_OPEN   once, when the window is new; its title has been told. Call
+ *                   tui_say() for what he should hear first, or nothing.
+ *     TUI_LN_ALL    app.read: tui_say() for each line of what the window shows,
+ *                   then tui_said().
+ * A class that does not answer HERE is read off its painted cells: the row of
+ * the cursor if it shows one, else the first cells painted in TR_LIST_SEL,
+ * TR_TEXT_SEL or TR_BUTTON_FOCUS. For ALL its rows are read. This is enough for
+ * texts and lists; what says something by its place (a cell of a table, a date
+ * of a calendar, a bar of a chart) has to answer. */
+extern u8 tui_linear;           /* set it before tui_init(NULL) to have it */
+#define TUI_EV_LINE 8
+#define TUI_LN_HERE 1
+#define TUI_LN_OPEN 2
+#define TUI_LN_ALL 3
+/* The line, with the cursor before character `cursor` (-1: none, it ends the
+ * line). The same id as the last time: the line has changed, and only the
+ * difference is sent; another: a new line. Label before value: "B3: 42.00". */
+void tui_line(const char *text, int cursor, u32 id);
+/* Adds text of its own, wrapped: a heading, a message. Status messages are told
+ * by the kit. Nothing outside linear mode. */
+void tui_say(const char *text);
+void tui_sayf(const char *fmt, ...);
+void tui_said(void);
+/* Tells rows y0 to y1 - 1 of the client area as they are painted: for texts that
+ * are only looked at, the ones that scrolling has brought. */
+void tui_say_rows(const TuiWin *w, int y0, int y1);
+
 /* ================= the application loop ================= */
 /* Starts the kit on a driver (NULL = choose: scr_drv_pc on DOS,
  * scr_drv_tty elsewhere), loads theme and key map defaults. */
@@ -267,8 +312,27 @@ void tui_quit(int code);
 int tui_step(u16 timeout_ms);
 /* Paints what is invalid and flushes the screen now. */
 void tui_update(void);
-/* Application-wide idle work, called like a window's idle(). At most 12. */
+/* Application-wide idle work, called like a window's idle(). At most 12.
+ * Several users share a CMMC-68 (DR-19): these run only once nobody has typed
+ * for OS_TTY_QUIET ms, or a second has passed while somebody types. A window's
+ * idle() is called after each event, for what the user waits to see; it does
+ * other work only if tui_quiet(). Who has nothing to do returns 0 without a
+ * system call. */
 int tui_idle_add(int (*fn)(void *ctx), void *ctx);
+/* 1 if there was no input for OS_TTY_QUIET ms: what is to be shown when the
+ * user pauses. Until then return 0; the call comes again. */
+int tui_quiet(void);
+/* 1 if a window's idle() may do background work now. */
+int tui_background(void);
+/* os_ticks() for idle functions and events: it is read at most once for each
+ * event and every few slices of idle work, so it may be some slices old. */
+u32 tui_clock(void);
+/* For idle functions that wait for a time: all are called again in ms, and a
+ * tick comes if a second has passed since the last. A
+ * session in which nothing happens gets a tick only once a minute after its
+ * last event and sleeps in between. 0: at once, without waiting for a pause,
+ * for work the user waits for. */
+void tui_idle_in(u16 ms);
 
 /* ================= status line and messages ================= */
 /* Left part: hints for the context, "~F1~ Help  ~F10~ Menu" style: text
@@ -296,12 +360,42 @@ void tui_menu_bar(int hot_letter);
 /* A context menu (MENU_* resource whose first popup is used) at a screen
  * position; returns the command chosen (already executed) or 0. */
 u16 tui_menu_popup(u16 menu, int x, int y);
+/* The command app.context (Shift+F10, the right mouse button) opens the "Edit"
+ * part of the window's menu at the cursor or the mouse. A window that has a
+ * better one takes the command and calls tui_menu_popup() with this place. */
+void tui_menu_place(int *x, int *y);
+
+/* A menu in one line, with a line for what the highlighted item does: the
+ * menus of 1-2-3. It lies on the rows y and y + 1 of the screen. One call is
+ * one level: item() gives item i with its name (at most 15 letters) and
+ * explanation, and returns 0 behind the last. Left, Right, Space, Home and End
+ * move, Enter or the first letter of a name chooses.
+ * Returns the item chosen, TUI_HM_BACK for Esc (to the level before) or
+ * TUI_HM_LEAVE for the menu key or a click elsewhere. sel is the item to be
+ * highlighted first. */
+#define TUI_HM_BACK (-1)
+#define TUI_HM_LEAVE (-2)
+typedef int (*TuiHItemFn)(void *ctx, int i, char *name, u16 nsize, char *help,
+                          u16 hsize);
+int tui_hmenu(int y, TuiHItemFn item, void *ctx, int sel);
+
+/* ---- over any window or dialog ---- */
+/* Types a text where the keys go: into the field of the open dialog, else into
+ * the active window, past the key maps. For accessories, after their own dialog
+ * is closed. */
+void tui_type(const char *text);
+/* 1 while a dialog or menu is open. */
+int tui_in_modal(void);
+/* fn is asked for each key in a dialog that has a command for all windows; it
+ * returns 1 if it ran it. */
+void tui_dlg_command(int (*fn)(u16 cmd));
 
 /* ================= dialogs (TK-2) =================
  * A dialog is a DLG_* resource: a size, a title and controls, each with an
  * id (ID_* constants from the resource file; IDOK = 1, IDCANCEL = 2, IDYES,
  * IDNO, IDHELP are predefined). Controls: label, edit, check, radio, list,
- * combo, button, group (frame), text (multi-line static), progress.
+ * combo, button, group (frame), text (multi-line static), progress, tabs,
+ * tree, grid.
  * Tab / Shift+Tab (or arrow keys) move the focus, Alt+hot letter (Esc then
  * letter) jumps to a control, Enter presses the default button, Esc
  * cancels. */
@@ -317,6 +411,9 @@ typedef struct TuiDlg TuiDlg;
                                  * themselves: call tui_dlg_end) */
 #define TUI_DM_ACTIVATE 4       /* Enter or double click on list `id` */
 #define TUI_DM_TICK 5
+#define TUI_DM_OPEN 6           /* tree: the selected row is to show what is */
+#define TUI_DM_CLOSE 7          /* under it, or no longer: change the rows and
+                                 * call tui_dlg_tree() again */
 typedef int (*TuiDlgProc)(TuiDlg *d, int msg, int id, void *ctx);
 
 /* Creates a dialog from a resource. NULL when out of memory. */
@@ -345,10 +442,84 @@ typedef void (*TuiListFn)(void *ctx, u16 row, char *buf, u16 size);
 void tui_dlg_list(TuiDlg *d, int id, u16 count, TuiListFn fn, void *ctx);
 void tui_dlg_set_sel(TuiDlg *d, int id, u16 row);
 u16 tui_dlg_get_sel(TuiDlg *d, int id);
+/* Tabs: which page is shown is a selection from 0, for the two calls above;
+ * TUI_DM_CHANGE tells of a new one. Controls behind a "page N" line of the
+ * resource are only there while page N is shown. Ctrl+PgUp and Ctrl+PgDn change
+ * the page wherever the focus is.
+ *
+ * A tree is a list whose rows are indented and can be opened: node() gives the
+ * depth of a row (0 to 31), with TUI_TREE_KIDS if there is something under it
+ * and TUI_TREE_OPEN if that is shown, as the rows that follow. Right, + and
+ * Left, - open and close, and go to the first child and to the parent. */
+#define TUI_TREE_OPEN 0x40
+#define TUI_TREE_KIDS 0x80
+typedef u8 (*TuiTreeFn)(void *ctx, u16 row);
+void tui_dlg_tree(TuiDlg *d, int id, u16 count, TuiListFn fn, TuiTreeFn node,
+                  void *ctx);
 /* Progress control: 0..1000. */
 void tui_dlg_set_progress(TuiDlg *d, int id, u16 permille);
 /* Repaints a control (after changing what its list callback returns). */
 void tui_dlg_refresh(TuiDlg *d, int id);
+
+/* ================= grids (TK-2) =================
+ * Rows and columns of cells with a cell cursor, titles above the columns, and
+ * typing into a cell: for tables in dialogs (control `grid`) and in windows.
+ * The cells are the host's; the grid asks for the text of those it paints. */
+#define TUI_GRID_TEXT 128       /* bytes of a cell that is typed into */
+#define TUI_GRID_HEAD 0xFFFF    /* the row of titles, for cell() */
+#define TUI_GRID_RIGHT 0x80     /* added to a width: numbers, at the right */
+
+typedef struct TuiGridHost {
+    /* Text of a cell. */
+    void (*cell)(void *ctx, u16 row, u16 col, char *buf, u16 size);
+    /* Cells a column is wide, 1 to 80, without the blank between columns. */
+    u8 (*width)(void *ctx, u16 col);
+    /* The user has given a cell another text. Not GE_OK: it is not taken, and
+     * he goes on typing. NULL: cells cannot be changed here. */
+    int (*change)(void *ctx, u16 row, u16 col, const char *text);
+} TuiGridHost;
+
+typedef struct TuiGrid {
+    const TuiGridHost *host;    /* must stay */
+    void *ctx;
+    TuiWin *w;                  /* NULL while not shown */
+    i16 x, y, cw, ch;           /* place in the client area, titles included */
+    u16 rows, cols;
+    u16 row, col;               /* the cell cursor */
+    u16 top, left;              /* first row and column shown */
+    u8 focus;                   /* it has the keys */
+    char *edit;                 /* the text being typed, NULL: none is */
+    u8 len, cur, from;          /* its length, cursor and first one shown */
+    u8 whole;                   /* the next character replaces it */
+} TuiGrid;
+
+void tui_grid_init(TuiGrid *g, const TuiGridHost *host, void *ctx, u16 rows,
+                   u16 cols);
+/* Where it is, on which window; w NULL: nowhere. */
+void tui_grid_place(TuiGrid *g, TuiWin *w, int x, int y, int cw, int ch);
+/* The number of rows and columns is another: paints all of it again. */
+void tui_grid_count(TuiGrid *g, u16 rows, u16 cols);
+void tui_grid_focus(TuiGrid *g, int on);
+/* From the window's paint(). */
+void tui_grid_paint(TuiGrid *g);
+/* A key or character: 1 if it was used. Moving: arrows, Tab, Home, End, PgUp,
+ * PgDn, Ctrl with these. Enter and F2 change the text of a cell, a character
+ * replaces it, Del clears it; then Enter, Tab, Up and Down take it, Esc does
+ * not. Without change() Enter is not used. */
+int tui_grid_key(TuiGrid *g, u16 key);
+/* From event(), for a press, a movement or the wheel; 2 for a second press on
+ * the cell cursor. */
+int tui_grid_mouse(TuiGrid *g, const TuiEvent *ev);
+void tui_grid_go(TuiGrid *g, u16 row, u16 col);
+/* A cell shows something else, or a row (col 0xFFFF). */
+void tui_grid_damage(TuiGrid *g, u16 row, u16 col);
+/* Ends typing: 1 if the text was taken or there was none. */
+int tui_grid_done(TuiGrid *g, int accept);
+/* In a dialog: gives the control its cells; the grid, to be asked for its
+ * cursor. TUI_DM_CHANGE: the cursor moved; TUI_DM_ACTIVATE: Enter or a double
+ * click on a cell that cannot be changed. */
+TuiGrid *tui_dlg_grid(TuiDlg *d, int id, const TuiGridHost *host, void *ctx,
+                      u16 rows, u16 cols);
 
 /* ---- standard dialogs ---- */
 #define TUI_MB_OK 0
@@ -370,6 +541,21 @@ int tui_prompt(const char *title, const char *label, char *buf, u16 size);
 #define TUI_FD_OPEN 0
 #define TUI_FD_SAVE 1           /* confirms overwriting */
 #define TUI_FD_DIR 2            /* choose a directory */
+/* DOS: the resources of res/NAME.grc are in a file that is not there: its texts
+ * are "" and its commands have no name from now on. */
+void tui_res_drop(const char *name);
+/* The dialog shows the titles of documents: title(path, buf, size), which
+ * returns 0 if there is none. And it makes a name that DOS takes of any other
+ * that is typed to save: name(path, size, dir, typed, ext), a GE_* code. Set by
+ * the session; NULL: without. */
+void tui_file_names(int (*title)(const char *, char *, u16),
+                    int (*name)(char *, u16, const char *, const char *,
+                                const char *));
+/* The clipboard for the fields of dialogs, set by the session: put() takes n
+ * bytes of text, get() gives up to size - 1 bytes of one line, "" for none.
+ * NULL: the fields have none. */
+void tui_field_clip(void (*put)(const char *s, u16 n),
+                    void (*get)(char *buf, u16 size));
 int tui_file_dialog(const char *title, char *path, u16 size,
                     const char *exts, int mode);
 /* Picks one of n strings, which must stay (tui_str() does not); returns the
@@ -392,7 +578,11 @@ i32 tui_today(void);
  * choose, run. */
 void tui_palette(void);
 /* Progress for foreground tasks (L3): begin shows a box after 300 ms;
- * update returns GE_CANCEL once the user pressed Esc. */
+ * update returns GE_CANCEL once the user pressed Esc. Other keys typed under
+ * the box (up to 64) are kept, and go in order to the window that was active at
+ * the beginning, once the loop runs again. If then a dialog or another window
+ * is there instead, they are dropped and the status line says so: a key must
+ * not land where the user did not mean it to. */
 void tui_progress_begin(const char *title, const char *text);
 int tui_progress_update(u16 permille);
 void tui_progress_end(void);

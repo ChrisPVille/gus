@@ -6,6 +6,7 @@
  * alike in all keys keep their order. */
 #include "ca_int.h"
 #include "ca_ui.h"
+#include "ca_rule.h"
 
 #define ROWS_MAX 4000U          /* fit into one operation */
 #define PER_BLOCK 2048U
@@ -192,6 +193,7 @@ int ca_sort(Doc *doc, const FmRange *range, const CaSort *how)
     FmRange r = *range, used;
     u16 *a = NULL, *t = NULL, i, k, n;
     CaEdit e;
+    const CaRule *group = NULL;
     int rc = GE_OK;
 
     so.s = ca_sheet(b, r.sheet);
@@ -206,6 +208,10 @@ int ca_sort(Doc *doc, const FmRange *range, const CaSort *how)
     n = (u16)(r.r1 - r.r0 + 1);
     if (n > ROWS_MAX)
         return GE_TOOBIG;
+    /* Rows with subtotals would end up anywhere. */
+    while ((group = ca_rule_next(b, CR_GROUP, r.sheet, group)) != NULL)
+        if (group->r.r0 <= r.r1 && group->r.r1 >= r.r0)
+            return GE_EXISTS;
     ca_compile_all(b);
     so.r = &r;
     so.how = how;
@@ -239,6 +245,7 @@ int ca_sort(Doc *doc, const FmRange *range, const CaSort *how)
         if (rc == GE_OK && i < n) {
             ca_begin(&e, doc);
             ca_permute(&e, &r, a, n);
+            ca_filter_apply(&e, r.sheet);
             rc = ca_end(&e);
         }
     }

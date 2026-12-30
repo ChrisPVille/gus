@@ -1,0 +1,58 @@
+gus-screen 1
+size 80 24
+cursor 5 6
+text
+|  File  Edit  Contact  View  Tools  Window  Help                                |
+|------------------------------------ df.grf ------------------------------------|
+|Al+----------------------- The Same Person? (1 of 2) ------------------------+ ^|
+|La|                                                                          | :|
+|An|  * marks what is kept. Enter on a line: the left one, the right, both.   | :|
+|Ba|                                                                          | :|
+|Bo|   Last name   *Lovelace                    LOVELACE                   ^  | :|
+|Ho|   First name  *Ada                         Ada                        #  | :|
+|Lo|   Company     *Engines                    *Engines Ltd                :  | :|
+|LO|   Phone       *020 7946 0002              *+44 20 79460002            :  | :|
+|Tu|   Mobile                                  *07700 900                  :  | :|
+|  |   E-mail      *ada@example.org            *ada@home.example           :  | :|
+|  |   Street      *12 Square                   12 Square                  :  | :|
+|  |   City        *London                      London                     :  | :|
+|  |   Postcode    *SW1                         SW1                        :  | :|
+|  |   Categories  *maths,friends              *friends,poets              :  | :|
+|  |   Notes       *First.                     *Second.                    v  | :|
+|  |                                                                          | :|
+|  |  < Merge  >  < Switch  >  <  Skip  >  <Different People>  < Cancel >     | :|
+|  |                                                                          | :|
+|  |                                                                          | :|
+|  +--------------------------------------------------------------------------+ :|
+|                                               |                               v|
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccc........cccccccccccccccccccccccccccccccccccc|
+|..cccccccccccccccccccccccc.ddddddddddddddddddddddddddccccccccccccccccccccccccc..|
+|ddc..........................................................................c.c|
+|aac..........................................................................c.c|
+|..c..........................................................................c.c|
+|..c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c.c|
+|..c..........................................................................c.c|
+|..c.......................................................................c..c.c|
+|..c.......................................................................c..c.c|
+|..c.......................................................................c..c.c|
+|..c.......................................................................c..c.c|
+|..c.......................................................................c..c.c|
+|..c.......................................................................c..c.c|
+|..c.......................................................................c..c.c|
+|..c.......................................................................c..c.c|
+|..c..........................................................................c.c|
+|..c..........................................................................c.c|
+|..c..dddddddddd.....d............d.........d.................................c.c|
+|..c..........................................................................c.c|
+|..c..........................................................................c.c|
+|..cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|...............................................c................................|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07

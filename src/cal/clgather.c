@@ -101,9 +101,10 @@ static void link_item(ClGather *g)
     g->n++;
 }
 
-/* Adds one date of an event: it lasts from day to last. */
-static void add_long(ClGather *g, RecNo no, i32 day, i32 last, i16 from,
-                     i16 to, int flags)
+/* Adds one date of an event: it lasts from day to last. name: the date that it
+ * has in its own zone. */
+static void add_long(ClGather *g, RecNo no, i32 name, i32 day, i32 last,
+                     i16 from, i16 to, int flags)
 {
     i32 d = GUS_MAX(day, g->first), end = g->first + g->days - 1;
     ClItem *t;
@@ -113,7 +114,7 @@ static void add_long(ClGather *g, RecNo no, i32 day, i32 last, i16 from,
         if (!room(g))
             return;
         t = &g->item[g->n];
-        t->day = day;
+        t->day = name;
         t->no = no;
         t->off = (u8)(d - g->first);
         t->cal = g->c;
@@ -159,20 +160,31 @@ static void add(ClGather *g, RecNo no, i32 day, i32 last, i16 from, i16 to,
     const i32 off = day - g->first;
 
     if (day != last)
-        add_long(g, no, day, last, from, to, flags);
+        add_long(g, no, day, day, last, from, to, flags);
     else if (off >= 0 && off < (i32)g->days)
         add_short(g, no, (int)off, from, to, flags);
+}
+
+/* The date `day` of an event with a zone, where it is for the user. e: its first
+ * date. */
+static void add_zoned(ClGather *g, const ClCal *c, RecNo no, const ClEvent *e,
+                      i32 day, int flags)
+{
+    ClEvent x = *e;
+
+    (void)cl_here(c, no, &x, day);
+    if (x.last >= g->first)
+        add_long(g, no, day, x.day, x.last, x.from, x.to, flags);
 }
 
 /* Begins to walk the dates of g->rule. */
 static void walk_begin(ClGather *g, const ClCal *c)
 {
     const ClRule *r = &g->rule;
-    i32 from = g->first - r->span;
+    const i32 from = g->first - r->span - (r->zoned ? 2 : 0);
 
-    if (r->start > g->first + g->days - 1 ||
-        (r->rep.until != GUS_DAY_NONE &&
-         r->rep.until + (i32)r->span < g->first) ||
+    if (r->start > g->first + g->days - 1 + (r->zoned ? 2 : 0) ||
+        (r->rep.until != GUS_DAY_NONE && r->rep.until < from) ||
         rec_id(c->set, r->no) == 0)
         return;
     memset(g->mask, 0, sizeof g->mask);
@@ -192,22 +204,33 @@ static void walk(ClGather *g, const ClCal *c)
     if (rc < 0)
         return;
     off = day - g->first;
-    if (rc == 0 || off >= g->days) {
+    if (rc == 0 || off >= (i32)g->days + (g->rule.zoned ? 2 : 0)) {
         g->walking = 0;
         return;
     }
     out = 0;
-    if (off >= 0)
+    if (off >= 0 && off < (i32)g->days)
         out = (u8)(g->mask[(int)off >> 3] >> ((int)off & 7) & 1);
     else if (g->rule.skips)
         cl_skips(c, g->rule.no, day, 1, &out);
-    if (!out)
+    if (out)
+        return;
+    if (g->rule.zoned) {
+        ClEvent e;
+
+        e.day = day;
+        e.last = day + g->rule.span;
+        e.from = g->rule.from;
+        e.to = g->rule.to;
+        add_zoned(g, c, g->rule.no, &e, day, CLI_REP);
+    } else {
         add(g, g->rule.no, day, day + g->rule.span, g->rule.from,
             g->rule.to, CLI_REP);
+    }
 }
 
 /* Makes g->rule from the record itself. */
-static int read_rule(ClGather *g, const ClCal *c, RecNo no)
+static int read_rule(ClGather *g, const ClCal *c, RecNo no, u8 zoned)
 {
     ClEvent e;
 
@@ -219,6 +242,7 @@ static int read_rule(ClGather *g, const ClCal *c, RecNo no)
     g->rule.to = e.to;
     g->rule.span = (u16)GUS_MIN(e.last - e.day, 65535L);
     g->rule.skips = e.skips;
+    g->rule.zoned = zoned;
     return 1;
 }
 
@@ -262,13 +286,17 @@ static u16 enter(ClGather *g, const ClCal *c, RecNo no)
     if (k.first > g->frame.hi || k.last < g->frame.lo)
         return 1;
     if (!(k.flag & CLX_RULE)) {
-        if (cl_times(c, no, &e))
+        if (!cl_times(c, no, &e))
+            return READ;
+        if (k.flag & CLX_ZONE)
+            add_zoned(g, c, no, &e, e.day, 0);
+        else
             add(g, no, e.day, e.last, e.from, e.to, 0);
         return READ + DATE;
     }
     if (cl_dates(&k, &g->frame, mask))
         return add_dates(g, c, no, mask, k.flag & CLX_SKIP);
-    if (read_rule(g, c, no))
+    if (read_rule(g, c, no, (u8)((k.flag & CLX_ZONE) != 0)))
         walk_begin(g, c);
     return PARSE;
 }

@@ -13,9 +13,7 @@ const char *pr_font_name(int font)
 
 u16 pr_char_width(int font, u8 ch)
 {
-    u8 i = (u8)(ch - 32);
-
-    return pr_widths(check_font(font))[i < PR_NWIDTHS ? i : 0];
+    return pr_widths(check_font(font))[PR_COL(ch)];
 }
 
 PrLen pr_scale(u32 w, PrLen size)
@@ -29,16 +27,31 @@ PrLen pr_scale(u32 w, PrLen size)
     return (PrLen)v;
 }
 
+PrLen pr_ratio(PrLen a, PrLen b, PrLen c)
+{
+    const PrLen most = PR_INCH(200);
+    PrLen q = b / c, rest = b % c, v;
+
+    if (q > 0 && a > most / q)
+        return most;
+    for (v = a * q; a > 0 && rest > 0; ) {      /* the binary fraction */
+        a >>= 1;
+        rest <<= 1;
+        if (rest >= c) {
+            rest -= c;
+            v += a;
+        }
+    }
+    return v;
+}
+
 PrLen pr_text_width(int font, PrLen size, const u8 *s, u16 n)
 {
     const u16 *w = pr_widths(check_font(font));
     u32 sum = 0;
-    u8 i;
 
-    while (n-- > 0) {
-        i = (u8)(*s++ - 32);
-        sum += w[i < PR_NWIDTHS ? i : 0];
-    }
+    for (; n > 0; n--, s++)
+        sum += w[PR_COL(*s)];
     return pr_scale(sum, size);
 }
 

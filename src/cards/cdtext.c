@@ -6,7 +6,7 @@
 static const char *const names[CF_COUNT] = {
     "name", "given", "org", "title", "phone", "home", "mobile", "fax",
     "email", "web", "street", "city", "region", "postcode", "country", "bday",
-    "cat", "note", "anniv"
+    "cat", "note", "anniv", "kind", "members"
 };
 
 void cd_map(CdMap *m, const RecSet *s)
@@ -85,19 +85,23 @@ int cd_card_line(const RecSet *s, const CdMap *m, RecNo no, int i, char *buf,
     for (k = 0; cd_address(s, m, no, k, buf, size); k++)
         if (i-- == 0)
             return 1;
-    for (f = CF_TITLE; f < CF_COUNT; f++) {
+    for (f = CF_TITLE; ; f++) {
         if (f >= CF_STREET && f <= CF_COUNTRY)
             continue;
-        if (rec_get(s, no, m->f[f], buf, size) == 0 || i-- > 0)
+        /* Fields of the user's own come after those that are known. */
+        k = f < CF_KIND ? m->f[f] : cd_custom(s, m, f - CF_KIND);
+        if (k < 0)
+            break;
+        if (rec_get(s, no, k, buf, size) == 0 || i-- > 0)
             continue;
-        n = gus_fmt(buf, size, "%s: ", rec_field_info(s, m->f[f])->label);
-        rec_get(s, no, m->f[f], buf + n, (u16)(size - n));
+        n = gus_fmt(buf, size, "%s: ", rec_field_info(s, k)->label);
+        rec_get(s, no, k, buf + n, (u16)(size - n));
         for (; *buf; buf++)
             if (*buf == '\n')
                 *buf = ' ';
         return 1;
     }
-    return 0;
+    return cd_member_line(s, m, no, i, buf, size);
 }
 
 int cd_complete(RecDraft *r, const CdMap *m)
@@ -122,6 +126,8 @@ static int print_line(void *ctx, RecNo no, int i, char *buf, u16 size)
 {
     const CdPrint *c = (const CdPrint *)ctx;
 
+    if (c->labels && cd_is_group(c->set, &c->map, no))
+        return 0;
     return (c->labels ? cd_address : cd_card_line)(c->set, &c->map, no, i,
                                                    buf, size);
 }
@@ -137,7 +143,10 @@ void cd_print_setup(RecPrint *p, CdPrint *c, RecView *v, int kind)
     memset(p, 0, sizeof *p);
     c->set = rec_view_set(v);
     cd_map(&c->map, c->set);
-    c->labels = kind == REC_P_LABELS;
+    c->labels = kind >= REC_P_LABELS;
+    if (!cards_me(CARDS_ADDRESS, c->sender, sizeof c->sender))
+        c->sender[0] = 0;
+    p->sender = c->sender;
     p->view = v;
     p->kind = (u8)kind;
     p->title = tui_str(STR_CD_PRINT_TITLE);

@@ -1,0 +1,42 @@
+/* appaccmd.c -- the commands of the accessories and of the manual, for whoever
+ * asks: small, as it is asked about every command that no window knows. */
+#include "gus.h"
+#include "appacc.h"
+#include "appman.h"
+#include "gusres.h"
+
+static int is_acc(u16 cmd)
+{
+    return cmd >= CMD_ACC_MENU && cmd <= CMD_ACC_DATE;
+}
+
+static int is_man(u16 cmd)
+{
+    return cmd == CMD_HELP_PRINT || cmd == CMD_HELP_EXPORT;
+}
+
+static int run(void *ctx, u16 cmd, const TuiArg *arg)
+{
+    (void)ctx;
+    if (is_man(cmd))
+        return app_man_command(cmd, arg);
+    return is_acc(cmd) ? app_acc_run(cmd) : GE_UNSUPPORTED;
+}
+
+static u8 state(void *ctx, u16 cmd)
+{
+    (void)ctx;
+    return (u8)(is_acc(cmd) || is_man(cmd) ? TUI_CS_ENABLED : TUI_CS_UNKNOWN);
+}
+
+/* From a dialog: 1 if the command was one of these. */
+static int from_dialog(u16 cmd)
+{
+    return is_acc(cmd) && app_acc_run(cmd) != GE_UNSUPPORTED;
+}
+
+void app_acc_init(void)
+{
+    tui_cmd_handler(run, state, NULL);
+    tui_dlg_command(from_dialog);
+}

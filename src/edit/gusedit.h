@@ -35,8 +35,8 @@
  * list, numbers may be too low after a jump. Every character takes one cell,
  * as tx_wrap_line() counts them, so nothing can be added around a run:
  * footnotes are shown where they stand, dim and underlined; field codes in
- * the colours of a mark; unknown marks dim. Cells of table rows are
- * separated by a vertical line at the tab stops. A page break is a
+ * the colours of a mark; unknown marks dim. Tables are drawn as a grid, their
+ * cells wrap (edtable.c); Tab goes from cell to cell. A page break is a
  * line of its own, which the cursor passes over. Suggested insertions and
  * deletions have looks of their own, and lines with any suggestion a bar in
  * the last column.
@@ -82,6 +82,18 @@ typedef struct EdHooks {
      * document. After the answer changed call ed_marks_changed(). */
     int (*marks)(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
                  int max);
+    /* Paragraphs of some styles are OBJECTS: their text is not for the user,
+     * who sees lines that the host makes of it. Returns how many (at most 63)
+     * the paragraph at pos has, 0 for a style that is none, and puts number
+     * `line` into buf (SG_* are possible). With buf NULL it only counts; it
+     * is asked once for each style with pos 0, which then may be no paragraph
+     * of that style. Must be quick. */
+    int (*object)(void *ctx, EdView *v, const char *style, u32 pos, int line,
+                  char *buf, u16 size);
+    /* What a cell of a table, from .. to-1, shows whose text begins with '='.
+     * Asked while a line is painted, unless the cursor is in the cell. If this
+     * is NULL the formula is shown. */
+    void (*cell)(void *ctx, EdView *v, u32 from, u32 to, char *buf, u16 size);
 } EdHooks;
 
 /* ================= the view ================= */
@@ -169,6 +181,16 @@ int ed_toggle_attr(EdView *v, u16 bit);
  * the selection. */
 int ed_set_style(EdView *v, int style_id);
 int ed_set_para(EdView *v, u16 mask, u16 value);
+/* ---- tables (WR-15) ----
+ * CMD_TABLE_ABOVE .. CMD_TABLE_DELETE and CMD_PARA_ABOVE of ed_command change
+ * rows and columns. A new table in the place of an empty paragraph or behind
+ * the current one; and other settings for a table of tx_table_at(). */
+int ed_table_new(EdView *v, int rows, int cols);
+int ed_table_set(EdView *v, const TxTable *t);
+/* An object (EdHooks.object) in front of the paragraph of the cursor if that
+ * is at its start, else behind it; and another text for one. */
+int ed_put_object(EdView *v, const char *style, const char *text);
+int ed_set_object(EdView *v, u32 pos, const char *text);
 /* ---- suggest mode (WR-14) ----
  * While it is on, whatever the calls above and the user's typing change is
  * only suggested, by this author: see "suggestions" in gustext.h. What the

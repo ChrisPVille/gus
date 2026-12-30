@@ -24,9 +24,8 @@ string STR_REC_CANNOT_SAVE "save %s"
 string STR_REC_CANNOT_DO "make the change"
 string STR_REC_SAVED "Saved %s"
 string STR_REC_WRITING "being written"
+string STR_REC_UNWRITTEN "file not written"
 string STR_REC_INDEXING "being indexed"
-string STR_REC_LATER "%s is safe, but its file cannot be written yet"
-string STR_REC_TAKEN "%s was taken over by someone else. Use Save As."
 string STR_REC_STRANGE "%s was changed by another program or is damaged:\nnot all of its records can be read any more. It cannot be changed\nor saved. Close it, and open it again."
 string STR_REC_SAVEAS "Save As"
 string STR_REC_CLOSE "Close"
@@ -65,19 +64,21 @@ menu MENU_MEMO
   end
 end
 
-dialog DLG_REC_PRINT "Print" 56 15
-  group  -               2  1 22 5 "What"
+dialog DLG_REC_PRINT "Print" 56 17
+  group  -               2  1 22 7 "What"
   radio  ID_REC_LIST     4  2 18 "&List"
   radio  ID_REC_CARDS    4  3 18 "&Cards"
   radio  ID_REC_LABELS   4  4 18 "La&bels"
-  group  -              28  1 24 5 "Print as"
+  radio  ID_REC_ENVELOPES 4 5 18 "&Envelopes"
+  combo  ID_REC_SIZE     8  6 14
+  group  -              28  1 24 7 "Print as"
   radio  ID_REC_PS      30  2 18 "Po&stScript"
   radio  ID_REC_PCL     30  3 18 "PC&L"
   radio  ID_REC_TEXT    30  4 18 "&Text"
-  label  -               2  7 10 "P&rinter:"
-  edit   ID_REC_PRINTER 13  7 39 max=60
-  label  -               2  9 10 "Or &file:"
-  edit   ID_REC_FILE    13  9 39 max=80
-  button IDOK           15 11 10 "OK" default
-  button IDCANCEL       31 11 10 "Cancel"
+  label  -               2  9 10 "P&rinter:"
+  edit   ID_REC_PRINTER 13  9 39 max=60
+  label  -               2 11 10 "Or &file:"
+  edit   ID_REC_FILE    13 11 39 max=80
+  button IDOK           15 13 10 "OK" default
+  button IDCANCEL       31 13 10 "Cancel"
 end

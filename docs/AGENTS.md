@@ -80,6 +80,21 @@ implement them.
 - The emu2 emulator is headless: text output via DOS/BIOS works, there is
   no real video hardware timing.
 
+## The DOS budget
+
+GUS.EXE may keep 225,280 bytes resident with an overlay area of 64 KB; what the
+area has more (it is 80 KB) counts as resident. `make smoke-dos` checks it.
+Details are in `docs/phase0/dosfit.md`.
+
+- Static data, string literals of code and `static const` tables are resident
+  even if the file is overlaid: texts go to `res/`, buffers to gusmem.
+- A new file needs a place in `mk/ovl.mk`; `make dos` warns, `make dist` fails.
+  Functions that run for a key, in idle time or on the tick go into
+  `mk/ovl.hot`. A key must load no section: `make smoke-dos` counts.
+- What the catalogue marks "Full" is not built for DOS: list the file in
+  `mk/full.mk`, its commands and help topics in `res/full.lst`, and put
+  what uses it in shared files in `#ifdef GUS_FULL`. The link names each use that is left.
+
 ## Things that bite on the 68010
 
 - Big-endian; words and longs must be at even addresses (never cast an odd

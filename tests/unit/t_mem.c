@@ -525,6 +525,260 @@ static void test_lazy(void)
     CHECK_EQ(mem_warm(), 0);
 }
 
+/* ---- the swap file ---- */
+
+#define SWPOOL (100UL * 1024)
+
+#ifdef GUS_HOST
+/* Memory beyond 640 KB as gusos would find it on DOS; t_xmem.c has the real
+ * calls. */
+static u16 beyond;
+static int beyond_open;
+static u8 far_away[1024 * 1024UL];
+static u32 beyond_moves;
+
+u16 os_xmem_open(u16 max_kb)
+{
+    CHECK_EQ(beyond_open, 0);
+    beyond_open = beyond > 0;
+    beyond_moves = 0;
+    return GUS_MIN(beyond, max_kb);
+}
+
+int os_xmem_move(u32 off, void *p, u16 n, int write)
+{
+    CHECK(beyond_open && n > 0 && off + n <= beyond * 1024UL);
+    if (write)
+        memcpy(far_away + off, p, n);
+    else
+        memcpy(p, far_away + off, n);
+    beyond_moves++;
+    return GE_OK;
+}
+
+void os_xmem_close(void)
+{
+    beyond_open = 0;
+}
+#endif
+
+static MemSwapInfo swap_now(void)
+{
+    MemSwapInfo i;
+
+    mem_swap_info(&i);
+    return i;
+}
+
+/* Three times as much as memory holds. */
+static void test_swap(void)
+{
+    static MemH h[140];
+    u8 *p[MEM_MAX_LOCKS];
+    MemH big;
+    void *pin;
+    u16 i, k, n;
+    int ok = 1;
+
+    CHECK_EQ(mem_swap_start(100), GE_BUSY);         /* before mem_init */
+    CHECK_EQ(mem_init(30000, 30000, 256), GE_OK);
+    CHECK_EQ(mem_swap_start(100), GE_NOMEM);
+    mem_shutdown();
+    CHECK_EQ(mem_init(SWPOOL, SWPOOL, 256), GE_OK);
+    CHECK_EQ(mem_swap_start(1024), GE_OK);
+    pin = mem_palloc(300);
+    CHECK(pin != NULL);
+    memset(pin, 0x55, 300);
+    for (i = 0; i < 140; i++) {
+        h[i] = mem_alloc((u16)(1500 + 7 * i));
+        if (h[i] == 0)
+            break;
+        fill(h[i], (u8)i);
+        CHECK(i % 16 || mem_check() == GE_OK);
+    }
+    CHECK_EQ(i, 140);
+    OK();
+    CHECK(swap_now().out > 60 && swap_now().bytes > 150000UL);
+    CHECK_EQ(mem_locks(), 0);
+    for (i = 0; i < 140; i++)
+        ok &= mem_size(h[i]) == 1500 + 7 * i && holds(h[i], mem_size(h[i]), (u8)i);
+    CHECK(ok);
+    OK();
+    /* As many locked as may be, all combinations of neighbours. */
+    for (i = 0; i + 30 < 140; i += 3) {
+        for (k = 0; k < MEM_MAX_LOCKS; k++)
+            p[k] = (u8 *)mem_lock(h[i + 10 * k]);
+        for (k = 0; k < MEM_MAX_LOCKS; k++) {
+            ok &= p[k][0] == (u8)(i + 10 * k) && p[k][1400] == p[k][0];
+            p[k][3] = p[k][0];
+        }
+        for (k = 0; k < MEM_MAX_LOCKS; k++)
+            mem_unlock(h[i + 10 * k]);
+    }
+    CHECK(ok);
+    OK();
+    /* Larger blocks and pointers push others out. */
+    big = mem_alloc(20000);
+    CHECK(big != 0);
+    if (big != 0)
+        fill(big, 200);
+    OK();
+    /* Resizing one that is out, up and down, and past what can go out. */
+    for (i = 0; i < 140; i += 9) {
+        n = mem_size(h[i]);
+        CHECK_EQ(mem_resize(h[i], (u16)(n + 1200)), GE_OK);
+        ok &= holds(h[i], n, (u8)i);
+        CHECK_EQ(mem_resize(h[i], 600), GE_OK);
+        ok &= holds(h[i], 600, (u8)i);
+        CHECK_EQ(mem_resize(h[i], 1500), GE_OK);
+        ok &= holds(h[i], 600, (u8)i);
+        fill(h[i], (u8)i);
+    }
+    CHECK_EQ(mem_resize(h[5], 9000), GE_OK);
+    ok &= holds(h[5], 1535, 5);
+    CHECK(ok);
+    OK();
+    CHECK(holds(big, 20000, 200));
+    for (i = 0; i < 140; i++) {
+        if (i != 5)
+            ok &= ends_hold(h[i], mem_size(h[i]), (u8)i);
+        mem_free(h[i]);
+    }
+    for (i = 0; i < 300; i++)
+        ok &= ((u8 *)pin)[i] == 0x55;
+    CHECK(ok);
+    mem_free(big);
+    mem_pfree(pin);
+    OK();
+    CHECK_EQ(swap_now().bytes, 0);
+    mem_shutdown();
+}
+
+/* The file may not grow for ever, and what is there then is not damaged. */
+static void test_swap_full(void)
+{
+    static MemH h[256];
+    u16 i, n;
+    int ok = 1;
+
+    CHECK_EQ(mem_init(SWPOOL, SWPOOL, 256), GE_OK);
+    CHECK_EQ(mem_swap_start(260), GE_OK);
+    for (n = 0; n < 256 && (h[n] = mem_alloc(2000)) != 0; n++)
+        fill(h[n], (u8)n);
+    CHECK(n > 55 && n < 140);
+    OK();
+    CHECK(mem_alloc(2000) == 0);
+    for (i = 0; i < n; i++)
+        ok &= holds(h[i], 2000, (u8)i);
+    CHECK(ok);
+    CHECK(swap_now().file_kb <= 260);
+    for (i = 0; i < n / 2; i++)
+        mem_free(h[i]);
+    CHECK((h[0] = mem_alloc(2000)) != 0);
+    OK();
+    mem_shutdown();
+}
+
+static void test_swap_random(void)
+{
+    static MemH h[SLOTS];
+    static u8 mark[SLOTS];
+    u16 step, i, n;
+    int ok = 1;
+
+    memset(h, 0, sizeof h);
+    CHECK_EQ(mem_init(SWPOOL, SWPOOL, 512), GE_OK);
+    CHECK_EQ(mem_swap_start(2048), GE_OK);
+    for (step = 0; step < STEPS / 2 && ok; step++) {
+        i = rnd(SLOTS);
+        n = (u16)(1 + rnd(rnd(12) == 0 ? 9000 : 3000));
+        if (h[i] == 0) {
+            h[i] = mem_alloc(n);
+        } else if (rnd(4) == 0) {
+            ok = ends_hold(h[i], mem_size(h[i]), mark[i]);
+            mem_free(h[i]);
+            h[i] = 0;
+        } else {
+            ok = ends_hold(h[i], mem_size(h[i]), mark[i]);
+            if (rnd(2) && mem_resize(h[i], n) == GE_OK)
+                ok &= *(u8 *)mem_lock(h[i]) == mark[i], mem_unlock(h[i]);
+        }
+        if (h[i] != 0) {
+            mark[i] = (u8)rnd(250);
+            fill(h[i], mark[i]);
+        }
+        if (step % 64 == 0)
+            OK();
+    }
+    CHECK(ok);
+    CHECK(swap_now().in > 100);
+    OK();
+    mem_shutdown();
+}
+
+#ifdef GUS_HOST
+/* Without a swap file, and full. */
+static void test_beyond(void)
+{
+    MemH h;
+    u16 n = 0;
+
+    beyond = 300;
+    CHECK_EQ(mem_init(SWPOOL, SWPOOL, 512), GE_OK);
+    CHECK_EQ(mem_swap_start(0), GE_OK);
+    CHECK_EQ(swap_now().xmem_kb, 300);
+    while ((h = mem_alloc(2000)) != 0) {
+        fill(h, (u8)n);
+        n++;
+    }
+    CHECK_EQ(n / 10, 7);
+    CHECK_EQ(swap_now().file_kb, 0);
+    CHECK(swap_now().bytes > 50000UL);
+    OK();
+    mem_shutdown();
+    beyond = 0;
+    CHECK_EQ(mem_init(SWPOOL, SWPOOL, 512), GE_OK);
+    CHECK_EQ(mem_swap_start(0), GE_RANGE);
+    mem_shutdown();
+}
+#endif
+
+static int swaps(void)
+{
+    int r;
+
+    mem_init(SWPOOL, SWPOOL, 256);
+    r = mem_swap_start(100);
+    mem_shutdown();
+    if (r == GE_UNSUPPORTED)            /* the system has one: CMMC-68 */
+        return 0;
+    CHECK_EQ(r, GE_OK);
+    return 1;
+}
+#ifndef GUS_DOS
+/* Of a big reserve only what may be needed soon is made resident. */
+static void test_warm_ahead(void)
+{
+    MemH h[20];
+    u16 i, steps = 0, more = 0;
+
+    CHECK_EQ(mem_init(2000000UL, 1000000UL, 256), GE_OK);
+    while (mem_warm() && steps < 2000)
+        steps++;
+    CHECK(steps < mem_total() / 4096 / 2);
+    for (i = 0; i < 20; i++) {
+        h[i] = mem_alloc(30000);
+        CHECK(h[i] != 0);
+    }
+    while (mem_warm() && more < 2000)
+        more++;
+    CHECK(more > 50);
+    for (i = 0; i < 20; i++)
+        mem_free(h[i]);
+    mem_shutdown();
+}
+#endif
+
 int main(int argc, char **argv)
 {
     CHECK_EQ(os_init(argc, argv), GE_OK);
@@ -542,5 +796,24 @@ int main(int argc, char **argv)
     GT_RUN(test_palloc);
     GT_RUN(test_random);
     GT_RUN(test_lazy);
+    if (swaps()) {
+        GT_RUN(test_swap);
+        GT_RUN(test_swap_full);
+        GT_RUN(test_swap_random);
+#ifdef GUS_HOST
+        beyond = 100;                   /* the rest goes to the file */
+        GT_RUN(test_swap);
+        CHECK(beyond_moves > 50);
+        GT_RUN(test_swap_random);
+        CHECK(beyond_moves > 50);
+        CHECK(!beyond_open);
+        beyond = 1024;                  /* enough: no file */
+        GT_RUN(test_swap);
+        GT_RUN(test_beyond);
+#endif
+    }
+#ifndef GUS_DOS
+    GT_RUN(test_warm_ahead);
+#endif
     return GT_END();
 }

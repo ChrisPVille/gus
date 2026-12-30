@@ -289,8 +289,15 @@ LEAVE = [
 
 # Plan, in a session of its own: tasks in one line, a subtask, the four views,
 # pages, save.
+FULL = 1                        # a step for a requirement marked "Full"
+
+def without(k, steps):
+    """The steps without those marked FULL, which the DOS edition lacks; what
+    follows such a step waits for the text before it."""
+    return [s[:2] for s in steps if len(s) == 2 or k is not PC]
+
 def plan(k):
-    return [
+    return without(k, [
         (("GUS Desk", "Recent documents"), b"\x0e"),
         (("New Document", "Plan"), b"p\r"),
         (("2 Outline", "0 of 0"), k["add"]),
@@ -302,11 +309,11 @@ def plan(k):
         ("  [ ] Buy a brush", b" "),
         ("1 of 2", b"3"),
         (("To do (1)", "Done (1)", "Buy a brush"), b"4"),
-        (("[ ] ! Paint", "Title"), b"\x10"),
-        (("Print", "Chart"), b"\033fPLAN.PS\r"),
+        (("[ ] ! Paint", "Title"), b"\x10", FULL),
+        (("Print", "Chart"), b"\033fPLAN.PS\r", FULL),
         (("1 of 2", Gone("Or file")), b"\x17"),
         ("saved", b"\033x"),
-    ]
+    ])
 
 def printed(d, file):
     """Whether a session has written its pages."""
@@ -406,10 +413,29 @@ def suggesting(k):
         (("Save the changes", "Untitled"), b"n"),
     ]
 
+# A packet for another machine, merging it, and the usage statistics.
+def exchange(k):
+    return without(k, [
+        (("GUS Desk", "Recent documents"), k["files"]),
+        (("File Manager", "notes.txt", "letters"), b"not"),
+        ("entries", k["palette"]),
+        ("Command Palette", b"sync.export\r"),
+        ("For which machine", b"Office\r"),
+        ("office.gsp", b"\r"),
+        (("Summary", "is in the packet"), b"\r"),
+        ("letters", b"off"),
+        ("office.gsp", b"\r"),
+        (("Merge Changes", "New documents go to"), b"\033"),
+        ("letters", k["palette"], FULL),
+        ("Command Palette", b"stats.show\r", FULL),
+        (("Usage Statistics", "Nothing was counted", "it stays here"), b"\033", FULL),
+        ("letters", b"\033x"),
+    ])
+
 # Cal, in a session of its own: two events of today, one of them every week, the
 # views, pages, undo, save.
 def calendar(k):
-    return [
+    return without(k, [
         (("GUS Desk", "Recent documents"), b"\x0e"),
         (("New Document", "Cal"), b"\033[B\033[B\033[B\r"),
         ("0 events", k["add"]),
@@ -421,11 +447,11 @@ def calendar(k):
         ("2 events", b"d"),
         (("Dentist", "Yoga"), b"\033[B"),
         ("every 2 weeks", b"a"),
-        (("Dentist", "Yoga"), b"\x10"),
-        (("Print Calendar", "How many"), b"\033m\033fCAL.PS\r"),
+        (("Dentist", "Yoga"), b"\x10", FULL),
+        (("Print Calendar", "How many"), b"\033m\033fCAL.PS\r", FULL),
         (("Dentist", "changed", Gone("Or file")), b"\x17"),
         (("Dentist", "saved"), b"\033x"),
-    ]
+    ])
 
 # Only on DOS: a session that needs most overlays of GUS.EXE in turn.
 OVERLAYS = [
@@ -442,14 +468,14 @@ OVERLAYS = [
     ("Save the changes", b"n"),
 ]
 # Loads of overlays: more mean that they thrash.
-MOST_LOADS = 100                # OVERLAYS
+MOST_LOADS = 150                # OVERLAYS: 58 sections, most of them once
 # Going to a module that is in use: up to 8 for the old and the new module, and
 # as many again when Write counts its pages in the idle time after an edit.
 # Working on in the module must load nothing.
 MOST_AGAIN = 20
 
-# A whole session in these modules, with print or export.
-MOST_IN = {"plan": 370, "show": 290, "cal": 450, "chart": 430, "sugg": 300}
+# A whole session in these modules, with export where there is one.
+MOST_IN = {"plan": 300, "show": 290, "cal": 300, "chart": 430, "sugg": 300, "exchange": 150}
 
 def logged(d, env):
     """env with a log of the DOS calls, and its name."""
@@ -556,13 +582,14 @@ def host(build, show):
         on_pty([os.path.join(build, "gus")], d, env, 24, suggesting(VT), show, 30) or \
         not printed(d, "sugg.ps") or \
         on_pty([os.path.join(build, "gus")], d, env, 24, calendar(VT), show, 30) or \
-        not printed(d, "cal.ps")
+        not printed(d, "cal.ps") or \
+        on_pty([os.path.join(build, "gus")], d, env, 24, exchange(VT), show, 30)
 
 def dos(build, show):
     d = os.path.join(build, "smoke")
     make_files(d)
     shutil.copy(os.path.join(build, "gus.exe"), os.path.join(d, "GUS.EXE"))
-    shutil.copy(os.path.join(build, "..", "gen", "gus.hlp"), os.path.join(d, "GUS.HLP"))
+    shutil.copy(os.path.join(build, "..", "gendos", "gus.hlp"), os.path.join(d, "GUS.HLP"))
     emu = os.path.abspath(os.environ.get("EMU2", "emu2"))
     env = {"EMU2_DRIVE_C": d, "EMU2_DEFAULT_DRIVE": "C", "EMU2_CWD": "C:\\",
            "TERM": "xterm", "PATH": os.environ["PATH"], "HOME": d}
@@ -574,10 +601,11 @@ def dos(build, show):
         return 1
     bad = 0
     for name, steps in (("plan", plan), ("show", slides), ("chart", charts), ("sugg", suggesting),
-                        ("cal", calendar)):
+                        ("cal", calendar), ("exchange", exchange)):
         logs, log = logged(d, env)
-        if on_pty([emu, "GUS.EXE"], d, logs, 25, steps(PC), show, 60) or not printed(d, name + ".ps"):
-            return 1
+        if on_pty([emu, "GUS.EXE"], d, logs, 25, steps(PC), show, 60) or \
+                name not in ("plan", "cal", "exchange") and not printed(d, name + ".ps"):
+            return 1                    # Plan and Cal do not print on DOS
         n = len(loads(build, d, log, [(name, 0)])[0][1])
         print("overlays: %3d loads, session of %s" % (n, name))
         if not 0 < n <= MOST_IN[name]:
@@ -595,7 +623,7 @@ def cmmc(build, show):
     shutil.copy(os.path.join(build, "gus"), os.path.join(stage, "bin"))
     shutil.copy(os.path.join(build, "..", "gen", "gus.hlp"), os.path.join(stage, "lib"))
     for steps in RUN + scenario(VT), modules(VT) + switching(VT) + LEAVE, plan(VT), slides(VT), \
-            charts(VT), suggesting(VT), calendar(VT):
+            charts(VT), suggesting(VT), calendar(VT), exchange(VT):
         if cmmc_session(stage, steps, show):
             return 1
     return 0

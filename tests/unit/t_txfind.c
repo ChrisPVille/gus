@@ -481,7 +481,7 @@ static void test_bounded(void)
 static const char *in_bytes(const char *pattern, u16 flags, const char *s)
 {
     static char buf[80], out[20];
-    TxRegex re;
+    static TxRegex re;
     const u8 *hit;
     u16 len = 0, n = (u16)strlen(s);
     int rc = tx_regex_init(&re, pattern, flags);

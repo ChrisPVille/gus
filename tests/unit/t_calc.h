@@ -132,6 +132,8 @@ static u32 tc_sum(CaBook *b, int what)
         tc_add(buf);
         tc_add(s->name);
         CHECK_EQ(ca_st_check(&s->st), GE_OK);
+        if (s->hide)
+            tc_crc = gus_crc32(tc_crc, s->hide, 2 * FM_ROWS / 8);
         for (k = 0; k < FM_COLS; k++) {
             ca_col_get(s, k, &col);
             if (col.width || col.look) {

@@ -1,0 +1,128 @@
+# keymaps.grc -- the key maps of WordStar and 1-2-3 (TK-6), for all modules.
+# The usual maps are where the commands are: core.grc, edit.grc and so on.
+#
+# Both begin from vt100, which has all of cua and the keys for terminals
+# besides: what is not here is as in the usual maps.
+
+# ---- WordStar ----
+# The diamond, and the menus behind Ctrl+K (blocks and files), Ctrl+Q (quick),
+# Ctrl+O (on the screen) and Ctrl+P (print looks). A terminal keeps Ctrl+S and
+# Ctrl+Q for itself (flow control): there the cursor keys and Esc Q do.
+#
+# The block is the selection: Ctrl+K B begins it, the diamond extends it,
+# Ctrl+K K ends it, Ctrl+K C copies it to the clipboard, Ctrl+K V puts what is
+# there at the cursor and Ctrl+K Y cuts.
+keymap wordstar inherits vt100
+  *       Ctrl+K S        file.save
+  *       Ctrl+K T        file.saveas
+  *       Ctrl+K D        file.close
+  *       Ctrl+K Q        window.close
+  *       Ctrl+K X        app.quit
+  *       Ctrl+K O        file.open
+  *       Ctrl+K N        file.new
+  *       Ctrl+K P        file.print
+  *       Ctrl+K L        desk.files
+  *       Ctrl+K F        desk.run
+  *       Ctrl+K M        macro.play
+  *       Ctrl+J          app.help
+  KC_EDIT Ctrl+S          edit.left
+  KC_EDIT Ctrl+D          edit.right
+  KC_EDIT Ctrl+E          edit.up
+  KC_EDIT Ctrl+X          edit.down
+  KC_EDIT Ctrl+A          edit.wordleft
+  KC_EDIT Ctrl+F          edit.wordright
+  KC_EDIT Ctrl+R          edit.pageup
+  KC_EDIT Ctrl+C          edit.pagedown
+  KC_EDIT Ctrl+W          edit.paraup
+  KC_EDIT Ctrl+Z          edit.paradown
+  KC_EDIT Ctrl+G          edit.delete
+  KC_EDIT Ctrl+T          edit.delwordright
+  KC_EDIT Ctrl+Y          edit.delline
+  KC_EDIT Ctrl+V          edit.overtype
+  KC_EDIT Ctrl+U          edit.undo
+  KC_EDIT Ctrl+L          edit.findnext
+  KC_EDIT Ctrl+N          edit.newline
+  KC_EDIT Ctrl+B          none
+  KC_EDIT Ctrl+K B        edit.extend
+  KC_EDIT Ctrl+K K        edit.extend
+  KC_EDIT Ctrl+K C        edit.copy
+  KC_EDIT Ctrl+K V        edit.paste
+  KC_EDIT Ctrl+K Y        edit.cut
+  KC_EDIT Ctrl+K U        edit.redo
+  KC_EDIT Ctrl+K A        edit.selectall
+  KC_EDIT Ctrl+K ?        doc.count
+  KC_EDIT Ctrl+K R        file.import
+  KC_EDIT Ctrl+K W        file.export
+  KC_EDIT Ctrl+Q S        edit.home
+  KC_EDIT Ctrl+Q D        edit.end
+  KC_EDIT Ctrl+Q R        edit.top
+  KC_EDIT Ctrl+Q C        edit.bottom
+  KC_EDIT Ctrl+Q F        edit.find
+  KC_EDIT Ctrl+Q A        edit.replace
+  KC_EDIT Ctrl+Q G        edit.goto
+  KC_EDIT Ctrl+Q I        edit.goto
+  KC_EDIT Ctrl+Q L        spell.check
+  KC_EDIT Ctrl+Q Y        edit.deltoend
+  KC_EDIT Ctrl+Q Del      edit.deltostart
+  KC_EDIT Ctrl+Q Bksp     edit.deltostart
+  KC_EDIT Esc Q S         edit.home
+  KC_EDIT Esc Q D         edit.end
+  KC_EDIT Esc Q R         edit.top
+  KC_EDIT Esc Q C         edit.bottom
+  KC_EDIT Esc Q F         edit.find
+  KC_EDIT Esc Q A         edit.replace
+  KC_EDIT Esc Q G         edit.goto
+  KC_EDIT Esc Q I         edit.goto
+  KC_EDIT Esc Q L         spell.check
+  KC_EDIT Esc Q Y         edit.deltoend
+  KC_EDIT Esc Q Del       edit.deltostart
+  KC_EDIT Esc Q Bksp      edit.deltostart
+  KC_EDIT Ctrl+O C        para.center
+  KC_EDIT Ctrl+O L        para.left
+  KC_EDIT Ctrl+O R        para.right
+  KC_EDIT Ctrl+O J        para.align
+  KC_EDIT Ctrl+O S        para.pick
+  KC_EDIT Ctrl+O F        para.pick
+  KC_EDIT Ctrl+O B        para.break
+  KC_EDIT Ctrl+O G        para.demote
+  KC_EDIT Ctrl+O H        para.promote
+  KC_EDIT Ctrl+O D        view.marks
+  KC_EDIT Ctrl+O N        insert.footnote
+  KC_EDIT Ctrl+O A        note.add
+  KC_EDIT Ctrl+O P        file.preview
+  KC_EDIT Ctrl+O Y        file.pagesetup
+  KC_EDIT Ctrl+O K        window.next
+  KC_EDIT Ctrl+O M        window.size
+  KC_EDIT Ctrl+O Z        window.zoom
+  KC_EDIT Ctrl+P B        text.bold
+  KC_EDIT Ctrl+P D        text.bold
+  KC_EDIT Ctrl+P S        text.under
+  KC_EDIT Ctrl+P Y        text.italic
+  KC_EDIT Ctrl+P T        text.super
+  KC_EDIT Ctrl+P V        text.sub
+  KC_EDIT Ctrl+P X        text.strike
+  KC_EDIT Ctrl+P =        text.mono
+  KC_EDIT Ctrl+P N        text.plain
+end
+
+# ---- 1-2-3 ----
+# The function keys, and / for the menu where nothing can be typed. In a sheet
+# / belongs to Calc's own menu tree.
+keymap lotus inherits vt100
+  *        F6             window.next
+  *        F10            app.menu
+  *        Alt+F3         macro.play
+  *        Alt+F5         macro.record
+  *        Alt+F4         edit.undo
+  KC_CALC  F3             calc.names
+  KC_CALC  F10            calc.chart.list
+  KC_HOME  /              app.menu
+  KC_FILES /              app.menu
+  KC_VIEW  /              app.menu
+  KC_CAL   /              app.menu
+  KC_CARDS /              app.menu
+  KC_PLAN  /              app.menu
+  KC_FOUND /              app.menu
+  KC_LIST  /              app.menu
+  KC_GRID  /              app.menu
+end

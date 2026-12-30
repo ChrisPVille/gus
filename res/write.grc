@@ -13,6 +13,8 @@
 #   preview                     Ctrl+F9, Alt+9        Esc 9
 #   list and heading level      Shift+Alt+arrows      Esc ;  Esc '
 #   styles                      Alt+8                 Esc 8
+#   outline                     Shift+F2              Esc V T, the menu: Esc G
+#                                                     is the home window
 #   comment, next comment       Alt+M, Alt+]          Esc M, Esc ]
 
 # ---- commands ----
@@ -69,6 +71,7 @@ keymap cua
   KC_EDIT Ctrl+F9         file.preview
   KC_EDIT Alt+9           file.preview
   KC_EDIT Alt+8           para.pick
+  KC_EDIT Shift+F2        view.outline
   KC_EDIT Shift+Alt+Left  para.promote
   KC_EDIT Alt+;           para.promote
   KC_EDIT Shift+Alt+Right para.demote
@@ -124,8 +127,6 @@ string STR_WR_CANNOT_FIT "open %s"
 string STR_WR_SAVEAS "Save As"
 string STR_WR_SAVING "Saving %s ..."
 string STR_WR_SAVED "Saved %s"
-string STR_WR_LATER "%s is safe, but its file cannot be written yet: %s"
-string STR_WR_TAKEN "%s was taken over by someone else. Use Save As."
 string STR_WR_CANNOT_SAVE "save %s"
 string STR_WR_USE_EXPORT "Documents are saved as .%s files.\nTo write %s use Export in the File menu."
 string STR_WR_CLOSE "Close"
@@ -136,6 +137,7 @@ string STR_WR_NO_JOURNAL "%s can only be read: your changes could not be kept sa
 string STR_WR_RECOVER_TITLE "Recovery"
 string STR_WR_RECOVERED "GUS ended without saving %s.\n%lu changes were restored. They are not saved in the file yet."
 string STR_WR_DROPPED "Changes to %s that were not saved could not be restored:\nthe file has been changed since."
+string STR_WR_KIND_RTF "RTF document"
 string STR_WR_IMPORT "Import"
 string STR_WR_IMPORTED "Made a new document from %s"
 string STR_WR_REFLOW "Join lines into paragraphs?\n\nYes: an empty line ends a paragraph.\nNo: every line becomes a paragraph."
@@ -198,15 +200,6 @@ string STR_WR_LAST_PAGE "This is the last page"
 string STR_WR_PRINT_TITLE "Print"
 string STR_WR_EXPORT "Export"
 string STR_WR_COPYING "Preparing the pages ..."
-string STR_WR_PRINTING "Writing the pages ..."
-string STR_WR_PR_BUSY "Another document is being printed or exported.\nWait until it is finished, or use Cancel Printing in the Tools menu."
-string STR_WR_PR_BEGUN "Printing ..."
-string STR_WR_PR_PAGE "Printing page %u   ~%s~ cancels"
-string STR_WR_PR_DONE "Printed %s (pages: %u)"
-string STR_WR_PR_EXPORTED "Exported %s (pages: %u)"
-string STR_WR_PR_STOPPED "Printing of %s was cancelled"
-string STR_WR_PR_FAILED "Printing of %s failed: %s"
-string STR_WR_PR_QUIT "Printing is not finished.\nFinish it before leaving?"
 string STR_WR_CANNOT_PRINT "print %s"
 string STR_WR_CANNOT_EXPORT "export %s"
 string STR_WR_AS_SHOWN "marked"
@@ -270,6 +263,8 @@ string STR_WR_VER_CHANGES "%u changes: Next Comment goes through them"
 string STR_WR_VER_RESTORED "The document is as it was on %s. Undo takes this back"
 string STR_WR_CANNOT_VERSION "read the version"
 string STR_WR_CANNOT_RESTORE "restore the version"
+string STR_WR_VER_KEEP "%s\nis an earlier version, which cannot be changed itself.\n\nSave it as a file of its own?"
+string STR_WR_VER_KEEP_OR "%s\nis an earlier version, which cannot be changed itself.\n\nYes: make the document as it was then (Undo takes it back)\nNo: save this version as a file of its own"
 string STR_WR_VER_BUSY "%s was saved by someone else just now.\nOpen it again to see its versions."
 string STR_WR_VER_LIMIT "Enter the number of KB to keep, 0 to 9999."
 
@@ -287,7 +282,6 @@ string STR_WR_B_WRITE "gus write: cannot write %s: %s"
 string STR_WR_TEMPLATE "New from Template"
 string STR_WR_FOOTNOTE "Footnote"
 string STR_WR_FOOTNOTE_TEXT "Text:"
-string STR_WR_MARK_NEXT "There is one already: put a space between them"
 string STR_WR_COUNT "Word Count"
 string STR_WR_COUNTING "Counting ..."
 string STR_WR_COUNT_ALL "The whole document"
@@ -307,10 +301,12 @@ menu MENU_WRITE
     item "&Close" file.close
     item "&Save" file.save
     item "Save &As..." file.saveas
+    item "Document Tit&le..." file.title
     item "Ve&rsions..." file.versions
     item "&Import..." file.import
     item "&Export..." file.export
     item "New from &Template..." file.template
+    item "Save as Te&mplate..." file.savetemplate
     separator
     item "Page Set&up..." file.pagesetup
     item "Print Pre&view" file.preview
@@ -323,6 +319,7 @@ menu MENU_WRITE
     separator
     item "Cu&t" edit.cut
     item "&Copy" edit.copy
+    item "Copy Lin&k" link.copy
     item "&Paste" edit.paste
     item "Select &All" edit.selectall
     separator
@@ -333,6 +330,7 @@ menu MENU_WRITE
     item "&Go To..." edit.goto
   end
   popup "&View"
+    item "Ou&tline" view.outline
     item "&Marks" view.marks
     item "&Spelling Marks" view.spelling
     item "As &Accepted" view.accepted
@@ -378,18 +376,50 @@ menu MENU_WRITE
     separator
     item "Page &Break Before" para.break
     item "&Keep with Next" para.keep
+    item "Ob&ject Settings..." object.edit
     separator
+    popup "&Table"
+      item "&New..." insert.table
+      item "Text &to Table" table.fromtext
+      item "Table t&o Text" table.totext
+      separator
+      item "Row &Above" table.above
+      item "Row &Below" table.below
+      item "Column &Left" table.left
+      item "Column &Right" table.right
+      separator
+      item "&Delete Rows" table.delrow
+      item "Delete &Column" table.delcol
+      item "Delete Tabl&e" table.delete
+      separator
+      item "&Header Row" table.header
+      item "&Sort Rows..." table.sort
+      item "Settin&gs..." table.setup
+    end
     popup "&Insert"
+      item "&Section Break..." insert.section
+      item "Pi&cture..." insert.image
+      item "Table &of Contents" insert.toc
+      item "Inde&x" insert.index
+      item "Index &Entry..." insert.entry
+      item "&Bookmark..." insert.bookmark
+      item "C&ross-Reference..." insert.ref
+      separator
       item "&Footnote..." insert.footnote
       separator
       item "&Page Number" insert.field "page"
       item "&Number of Pages" insert.field "pages"
       item "&Date" insert.field "date"
       item "&Title" insert.field "title"
+      item "&Author" insert.field "author"
+      item "&Merge Field..." insert.merge
+      item "&Linked Table or Chart..." insert.link
     end
   end
   popup "Too&ls"
     item "&Spelling..." spell.check
+    item "T&hesaurus..." spell.thesaurus
+    item "St&yle Checker..." doc.style
     item "&Word Count..." doc.count
     item "&Filter Through..." text.filter
     popup "Co&mments"
@@ -409,6 +439,12 @@ menu MENU_WRITE
       item "&List..." note.list
       item "&Next" note.next
       item "&Previous" note.prev
+    end
+    popup "&Document"
+      item "&Mail Merge..." doc.merge
+      item "&Book Chapters..." doc.book
+      item "&Refresh Links" links.refresh
+      item "&Update Contents" doc.update
     end
     item "Cancel Printin&g" file.cancelprint
     separator
@@ -551,7 +587,7 @@ dialog DLG_WR_STYLE "Paragraph Style" 34 18
   button IDCANCEL     18 14 10 "Cancel"
 end
 
-dialog DLG_WR_SETUP "Page Setup" 66 20
+dialog DLG_WR_SETUP "Page Setup" 66 21
   label  -               2  1 10 "Pa&per:"
   combo  ID_WR_PAPER    13  1 14
   radio  ID_WR_PORTRAIT  31 1 14 "P&ortrait"
@@ -581,47 +617,57 @@ dialog DLG_WR_SETUP "Page Setup" 66 20
   edit   ID_WR_TITLE    13 12 49 max=63
   label  -               2 14 24 "&Number of the first page:"
   edit   ID_WR_FIRST    28 14  7 max=5 num
-  button IDOK           20 16 10 "OK" default
-  button IDCANCEL       34 16 10 "Cancel"
+  check  ID_WR_HYPHEN    2 15 24 "H&yphenate"
+  check  ID_WR_KERN     28 15 24 "&Kerning"
+  button IDOK           20 17 10 "OK" default
+  button IDCANCEL       34 17 10 "Cancel"
 end
 
-dialog DLG_WR_PRINT "Print" 52 18
+dialog DLG_WR_PRINT "Print" 52 20
   label  -               2  1 10 "Pr&inter:"
   edit   ID_WR_PRINTER  13  1 34 max=60
   text   -              13  2 34 1 "(empty: the usual one)"
-  group  -               1  3 23 4 "Pages"
+  group  -               1  3 23 7 "Pages"
   radio  ID_WR_ALL       3  4 10 "&All"
   radio  ID_WR_SOME      3  5 10 "&Some:"
-  group  -              25  3 23 5 "Print as"
-  radio  ID_WR_AS_PS    27  4 18 "&PostScript"
-  radio  ID_WR_AS_PCL   27  5 18 "P&CL (LaserJet)"
-  radio  ID_WR_AS_TEXT  27  6 18 "Plain te&xt"
-  label  -               2  9 10 "&From page:"
-  edit   ID_WR_PAGE_FROM 13 9 7 max=5 num
-  label  -              23  9  8 "&to page:"
-  edit   ID_WR_PAGE_TO  32  9  7 max=5 num
-  label  -               2 10 10 "C&opies:"
-  edit   ID_WR_COPIES   13 10  7 max=2 num
-  text   -              22 10 26 1 "(not of plain text)"
-  label  -               2 12 13 "S&uggestions:"
-  combo  ID_WR_VIEW     16 12 14
-  button IDOK           13 14 10 "Print" default
-  button IDCANCEL       27 14 10 "Cancel"
+  label  -               3  7 11 "&From page:"
+  edit   ID_WR_PAGE_FROM 15 7 7 max=5 num
+  label  -               3  8 11 "&to page:"
+  edit   ID_WR_PAGE_TO  15  8  7 max=5 num
+  group  -              25  3 23 7 "Print as"
+  radio  ID_WR_AS_PS    27  4 19 "&PostScript"
+  radio  ID_WR_AS_PCL   27  5 19 "P&CL (LaserJet)"
+  radio  ID_WR_AS_FX    27  6 19 "&Epson FX"
+  radio  ID_WR_AS_LQ    27  7 19 "Epson L&Q"
+  radio  ID_WR_AS_TEXT  27  8 19 "Plain te&xt"
+  label  -               2 11 10 "C&opies:"
+  edit   ID_WR_COPIES   13 11  7 max=2 num
+  text   -              22 11 26 1 "(PostScript and PCL)"
+  check  ID_WR_HYPHEN    2 12 20 "&Hyphenate"
+  check  ID_WR_KERN     25 12 20 "&Kerning"
+  label  -               2 14 13 "S&uggestions:"
+  combo  ID_WR_VIEW     16 14 14
+  button IDOK           13 16 10 "Print" default
+  button IDCANCEL       27 16 10 "Cancel"
 end
 
-dialog DLG_WR_EXPORT "Export" 48 16
+dialog DLG_WR_EXPORT "Export" 48 20
   radio  ID_WR_X_PDF     2  1 40 "&PDF"
   radio  ID_WR_X_PS      2  2 40 "Post&Script"
   radio  ID_WR_X_PCL     2  3 40 "PC&L (LaserJet)"
   radio  ID_WR_X_TEXT    2  4 40 "Pages for a li&ne printer"
   radio  ID_WR_X_MD      2  5 40 "&Markdown"
   radio  ID_WR_X_TXT     2  6 40 "Plain &text"
-  label  -               2  8 27 "&Characters in a text line:"
-  edit   ID_WR_WIDTH    30  8  6 max=3 num
-  label  -               2 10 13 "S&uggestions:"
-  combo  ID_WR_VIEW     16 10 14
-  button IDOK           11 12 10 "OK" default
-  button IDCANCEL       25 12 10 "Cancel"
+  radio  ID_WR_X_RTF     2  7 40 "RTF, for other &word processors"
+  radio  ID_WR_X_TEX     2  8 40 "LaTe&X source"
+  radio  ID_WR_X_TROFF   2  9 40 "tro&ff source"
+  label  -               2 11 27 "&Characters in a text line:"
+  edit   ID_WR_WIDTH    30 11  6 max=3 num
+  check  ID_WR_COMPRESS  2 12 40 "Comp&ress PDF files"
+  label  -               2 14 13 "S&uggestions:"
+  combo  ID_WR_VIEW     16 14 14
+  button IDOK           11 16 10 "OK" default
+  button IDCANCEL       25 16 10 "Cancel"
 end
 
 dialog DLG_WR_NOTES "Comments and Suggestions" 76 19

@@ -205,7 +205,7 @@ flowchart TD
     DISP --> W1[active window<br/>cls.command]
     W1 -->|GE_UNSUPPORTED| G1[handlers registered<br/>by modules and the kit]
 
-    TICK[once a second] --> TK[TUI_EV_TICK to windows]
+    TICK[once a second<br/>while something happens] --> TK[TUI_EV_TICK to windows]
 
     IDLE[no input waiting] --> ID[one idle slice, round robin:<br/>window cls.idle,<br/>then tui_idle_add callbacks]
 
@@ -217,7 +217,9 @@ flowchart TD
 The rules that keep this honest:
 
 - An idle slice does at most about 20 ms of work and returns 1 if it wants
-  another. Input is looked for before every slice.
+  another. Input is looked for after every slice that did something; asking a
+  source that has nothing to do must not cost a system call. When background
+  slices run, and when the loop sleeps, is in section 12.
 - A handler that needs to act after the current event finishes posts a
   command; it does not recurse into the loop. Dialogs are the exception:
   `tui_dlg_run` runs a nested loop and returns the button.
@@ -442,7 +444,7 @@ flowchart TB
     end
     A & B --> SEG[segments of at most 32 KB]
     SEG --> LIVE[in use: first segment at start,<br/>more when room is needed]
-    SEG --> SPARE[reserved, not yet in use:<br/>made resident one page per idle call<br/>mem_warm, DR-15]
+    SEG --> SPARE[reserved, not yet in use:<br/>the next four are made resident in idle time<br/>mem_warm, DR-15, DR-19]
 
     LIVE --> HB[movable blocks behind handles<br/>MemH; address valid only<br/>between mem_lock and mem_unlock]
     LIVE --> PB[fixed small objects<br/>mem_palloc: windows, views]
@@ -461,11 +463,40 @@ refused with a message when it is opened.
 ## 12. Background work
 
 All of it is idle slices on the one thread; nothing here may delay a key by
-more than a slice.
+more than a slice. A CMMC-68 has several users, so nothing here may delay their
+keys either (DR-19). On Unix the loop of a session therefore goes through these
+states:
+
+| State | What runs | Ends with |
+| --- | --- | --- |
+| An event | It is handled. If more keys wait, up to 8 are, and then one screen update and one write shows them all | no more input |
+| The echo is out | `idle()` of the windows once: what the user waits to see. Work for the background is not begun | they have nothing to do |
+| The user may go on typing | nothing: one `read()` that waits 0.3 s | a key, or the pause |
+| Pause | everything: `tui_quiet()` and `tui_background()` are 1, and the application's idle functions are called | all have said that they have nothing to do |
+| At rest | nothing: one sleep until the next tick, or the time that `tui_idle_in()` was given | a key, or that time |
+
+- Ticks come once a second for 6 seconds after the last event or slice of work,
+  then once a minute.
+- Work that is under way goes on between keys if nobody else needs the
+  processor. If others do (they, not this session, had more than a fifth of it
+  in the last second: `os_crowded()`), it gets 8 slices a second between keys,
+  and sleeps 20 ms after every second slice. So it always ends.
+- What the user has asked for, such as printing or new values of formulas, does
+  not wait for the pause: whoever begins it calls `tui_idle_in(0)`.
+- Only the update between two keys for the same place is left out. Entering or
+  leaving a menu or dialog, another active window, or no more keys: the screen
+  is always updated.
+- The clock is read by the loop, once for an event and once for four slices.
+  Idle functions ask `tui_clock()`, not `os_ticks()`.
+- Whoever waits for a time calls `tui_idle_in(ms)` and returns 0. Returning 1
+  to be asked again is a busy loop.
+
+DOS has one user and no sleep: there the loop polls as it always did. The same
+holds for `tui_step()` with a timeout.
 
 | Work | Who | When |
 | --- | --- | --- |
-| Make reserved memory resident | session (`mem_warm`) | after start, until done |
+| Make reserved memory resident | session (`mem_warm`) | after start, for what is in use and 128 KB more |
 | Journal write and sync, recovery snapshot | each document (`doc_tick`) | a few times a second; sync at a pause in typing |
 | Status line position, scroll bar | editor view | after a typing burst |
 | Spelling marks on visible lines | Write | when lines change |
@@ -613,7 +644,7 @@ flowchart TB
     subgraph conv[Conventional memory]
         dos[DOS, drivers]
         res[Resident code and data, about 197 KB<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
-        ovl[Overlay area, 64 KB<br/>167 sections of at most 21 KB, loaded on call]
+        ovl[Overlay area, 80 KB<br/>245 sections of at most 28 KB, loaded on call]
         stack[Stack, 10 KB]
         heap[gusmem heap: the rest, about 340 KB under the emulator<br/>documents, records, resources in use]
     end

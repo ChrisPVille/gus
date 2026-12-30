@@ -1,0 +1,40 @@
+# man.grc -- the printed manual and the key maps from the command line (TK-10,
+# TK-6): src/app/appman.c, appmanb.c, appkeys.c.
+
+command help.print "Print Manual" "Print all of the help as a book, with contents and an index"
+command help.export "Save Manual As..." "Write the help as a book: a .pdf, .ps or .txt file" arg
+
+extend "&Help"
+  item "Print &Manual" help.print
+  item "&Save Manual As..." help.export
+end
+
+string STR_MN_MANUAL "Manual"
+string STR_MN_VERSION "Version %s"
+string STR_MN_ABOUT "Made from the help of the program, which F1 or PF2 opens."
+string STR_MN_CONTENTS "Contents"
+string STR_MN_INDEX "Index"
+string STR_MN_PAGE " (page "
+string STR_MN_ASK "File (.pdf, .ps or .txt):"
+string STR_MN_CANNOT "make the manual"
+string STR_MN_MAKING "Collecting the topics"
+string STR_MN_USAGE "Usage: gus help --print [--printer NAME]\n       gus help --export pdf | ps | pcl | text [-o FILE]\n       gus help TOPIC\n       gus help --topics\n"
+string STR_MN_BAD "gus help: %s: %s\n"
+string STR_MN_OPTION "unknown option or value"
+string STR_MN_NOTOPIC "there is no such topic"
+
+string STR_KY_USAGE "Usage: gus keys --check [FILE]     look for mistakes in a key map of your own\n       gus keys --list [MAP]       print a built-in map in the form of such a file\n       gus keys --maps             the names of the built-in maps\nWithout FILE it is keys.gk in your settings directory.\n"
+string STR_KY_LINE "%s:%u: %s\n"
+string STR_KY_FORM "expected: CONTEXT KEY [SECOND-KEY] COMMAND [ARGUMENT]"
+string STR_KY_KEY "there is no such key"
+string STR_KY_CONTEXT "there is no such context: * or a KC_ name of gus keys --list"
+string STR_KY_COMMAND "there is no such command: the command palette shows their names"
+string STR_KY_TWICE "the same key again; this line counts, line %u does not"
+string STR_KY_FIRST "this key begins a sequence of line %u and cannot have a command, too"
+string STR_KY_FLOW "note: Ctrl+S and Ctrl+Q arrive on a PC only; a terminal keeps them"
+string STR_KY_MANY "only the first %u keys count"
+string STR_KY_LONG "the line is longer than 120 characters: the rest is ignored"
+string STR_KY_GOOD "%s: %u keys, no mistakes\n"
+string STR_KY_OPEN "gus keys: cannot open %s\n"
+string STR_KY_MAP "gus keys: there is no map %s; gus keys --maps lists them\n"
+string STR_KY_OPTION "gus keys: unknown option %s\n"

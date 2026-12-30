@@ -4,9 +4,9 @@
  * segments of at most 32 KB from os_seg_alloc(), and handed out as blocks
  * reached by handle (design rule 4). A block is addressed only between
  * mem_lock() and mem_unlock(); between those the layer is free to move it
- * (compaction) or, in a later DOS back end, page it out to EMS, XMS or a
- * swap file. The plain back end used on the CMMC-68 and in conventional DOS
- * memory never moves a block except inside mem_compact() and mem_resize().
+ * (compaction) or, on DOS, to write it to a swap file (mem_swap_start). A
+ * block moves in mem_compact(), and in every call that allocates or, with
+ * swapping, locks one.
  *
  * Rules for callers:
  *  - at most MEM_MAX_LOCKS blocks are locked at any moment, and locks do
@@ -89,6 +89,38 @@ u16 mem_locks(void);            /* blocks locked right now (for asserts) */
  * blocks move; pointer allocations stay. Called by the layer itself when an
  * allocation would otherwise fail, and by idle-time code. */
 void mem_compact(void);
+
+/* ---- the swap file (LT-9) ----
+ * For documents larger than memory, on DOS: when memory is full, blocks of
+ * 1,000 to 4,096 bytes that were not locked lately are written to a file in the
+ * directory for temporary files, and read back by mem_lock(). So nearly all
+ * calls stay as they are; mem_lock() may then take as long as reading some KB
+ * and writing as many. Larger and smaller blocks and pointer allocations stay
+ * in memory, and mem_avail() and mem_largest() count memory only: whoever sizes
+ * a cache by them does not fill the disk with it.
+ *
+ * Call it once after mem_init(), before the first allocation; it sets aside
+ * 2 bytes for each KB. max_kb: how large the file may get, at most 2,048. The
+ * file is made when it is needed first, and removed by mem_shutdown(); one that
+ * a crash left is removed here. It is as large as all swapped and swappable
+ * blocks together, so that no block fails to find room in it later: when the
+ * disk is full, allocations fail as if there were no swap file. If it cannot be
+ * read (a disk taken out) the program ends with a message; the journals have
+ * the work.
+ * Where there is EMS or XMS memory (LT-2, os_xmem_open) blocks go there first,
+ * without a file and without waiting for a disk; the file takes what finds no
+ * room there. Together at most 2 MB. max_kb 0: only that memory (GE_RANGE if
+ * there is none).
+ * GE_UNSUPPORTED where the system does this itself (the CMMC-68), GE_NOMEM if
+ * there is too little memory for it (about 64 KB). */
+int mem_swap_start(u16 max_kb);
+typedef struct MemSwapInfo {
+    u32 out, in;                /* blocks written and read so far */
+    u32 bytes;                  /* in blocks that are out now */
+    u16 file_kb;                /* size of the file */
+    u16 xmem_kb;                /* memory beyond 640 KB that is used */
+} MemSwapInfo;
+void mem_swap_info(MemSwapInfo *i);
 
 /* Checks the allocator's internal consistency (tests, debug builds).
  * Returns GE_OK or GE_INTERNAL. */

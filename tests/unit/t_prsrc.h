@@ -15,6 +15,7 @@ typedef struct TPara {
     PrPara p;
     const char *text;
     u16 rep;
+    u16 link;                   /* of all its runs */
 } TPara;
 
 typedef struct TSrc {
@@ -62,6 +63,7 @@ static int ts_next_run(void *ctx, PrRun *r)
     if (s->fail_after > 0 && --s->fail_after == 0)
         return GE_IO;
     r->flags = 0;
+    r->link = t->link;
     if (s->at == NULL || *s->at == 0) {
         if (s->rep <= 1 || s->at == NULL)
             return GE_EOF;

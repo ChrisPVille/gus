@@ -8,67 +8,117 @@
 # MODULE_h is the half of a module that mk/ovl.hot lists under that name. The
 # other half goes where MODULE is named here, or lies in the resident part.
 
+#
+# What a loop needs has to fit into the 80 KB of the area together (mk/dos.lnk). Big sections
+# of which a loop needs a part are split for that (the store of record files:
+# 44 KB in two sections took a third of the loads); small ones that are always
+# called together are joined, and modules everybody calls (gusio) are resident.
+# Typing and moving in Calc takes 78 KB: cawin_h, fmdec_h, cacalc_h, caop_h and
+# fmcomp_h with what is beside them. On a machine with an 8087 os_fpu_dos comes to that.
+# Files of FULLONLY (mk/full.mk) may stand here, too: they are passed over.
 OVL := \
-	os_dos \
-	appmain+appset+appfile+apprec+appremind+appmod+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
+	os_dos+os_ser_dos os_prn_dos \
+	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
 	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h txop_h+txstore_h \
-	tui_win+tui_keys+tui_menu tui_keys_h tui_macro \
-	tui_dlg+tui_ctl+tui_std+gr_dialogs+gr_dialogs_m tui_file tui_help+tui_hlp tui_pal tui_date \
-	gusdoc+docjrnl+doclock+doclock_dos gusio docsave dochist txdoc+txdir \
+	tui_win+tui_keys+tui_menu tui_macro \
+	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
+	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appkeys \
+	memswap+os_xmem_dos \
+	gusdoc+docjrnl+doclock+doclock_dos docsave docmend+appdoc appprint dochist txdoc+txdir \
 	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
-	txcmt txjoin+txdiff txsug+txsugv+edsug+edrev+wrsug \
+	txcmt txjoin+txdiff txsug txsugv edsug+edrev+wrsug \
 	gusspell+spdict+splist spsugg \
 	wrwin+wrmain+wrdoc wrspell wrpage wrfind+edclip wrconv+wrbatch \
 	wrprint wrprev wrsetup+wrtool wrnote+wrhist \
-	pr_job+pr_page+pr_out pr_para+pr_cells+pr_metrics+pr_font \
-	pr_ps pr_pdf pr_pcl pr_text \
-	chdesc+chaxis+chdraw+chcells chprint cachart cachwin cashow \
-	dkmain+dkhome dkfiles+dkpane dkops dkset dkview \
-	fnfind+fnwalk+fnscan+dksearch \
+	edtable+txtable edcell wrlay wrstruc+wrsect wrfield wrform wrtable wroutl wrmove \
+	wrbuild+wrchars+wrxcmd wrrtf+wrrtfo+wrtex+wrtroff \
+	wrmdata wrmerge+wrmprint wrmui wrtmpl wrbook spthes+wrthes wrstyle wrstyleu wrchart wrlink+wrlinkc wrlinku \
+	pr_job+pr_fill+pr_page+pr_out+pr_chars pr_para pr_metrics+pr_font pr_kern+pr_hyph \
+	pr_sect+pr_mark pr_table pr_eps pr_hytab \
+	pr_ps pr_pdf+pr_zip pr_pdfx pr_pcl pr_grid+pr_text+pr_escp pr_cells \
+	chdesc+chaxis+chdraw chcells chprint cachart cachwin cashow \
+	dkhome dkfiles+dkpane dkops dkset dkview dkpack \
+	dkqueue dkcmp dkact dkkeep+dklist dkindex appclip+appclipf+appcells caclip systate+symain+syout syrec+syin \
+	fnfind+fnwalk+fnscan+dksearch fnindex fnbuild \
 	ntmain+ntwin+ntindex+ntscan+ntnote+ntkeep ntcmd+ntlink ntfile ntout ntexp \
-	ntbatch \
-	recfile+recload+recidx rechead rectext+recset+recval+recview recop recform+reccsv recprint \
+	ntbatch nttmpl ntcheck ntpub applink \
+	recfile recload recidx rechead rectext recset recval recview recop recform+reccsv recprint \
 	reclist+recbook cdmain cdtext+cdpick cdconv+cdvcard \
+	cdgroup cdfield cddup cdhist \
 	plmain+plshow+plkeys plcmd pltree+pldone plquick pldate pltext+plchart \
-	plsched plical plprint plconv plwatch \
-	clwin+clpaint clgather+clindex+cltext+cldates gusrep clmain clcmd cldlg clfind \
+	plsched plical plprint plconv plwatch plstate \
+	clwin+clpaint clgather+clindex+cltext cldates gusrep clmain clcmd cldlg clfind \
 	clical cliout clprint clbatch clwatch cllink \
+	clwith clzone clzdlg clpeople clfree \
 	shwin+shdeck shedit shchart shcell+shbig+shpres shmain shconv \
 	shpage+shprint shnotes shbatch \
 	cawin caline cacmd cadlg casort camain+cadoc caprint cabatch \
+	caarr camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
+	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \
+	carule+cahide catest+cafunc cahist canote cafilt cavers \
 	cafile casave cacsv caedit caop cabook castore cacalc \
 	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep fmcard \
 	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
-	rechead_h+recload_h+recidx_h+rectext_h+recset_h+recval_h+recview_h reclist_h+cdtext_h+cdmain_h \
+	fmmore+ffsub fmarr ffarr+ffpair ffmany ffmore ffday \
+	rechead_h+recload_h+recidx_h+rectext_h+recset_h recval_h recview_h+reclist_h+cdtext_h cdmain_h+cdgroup_h \
 	plmain_h+plkeys_h+pltext_h+plchart_h \
-	shwin_h+shdeck_h+shedit_h+shtheme \
-	cawin_h+cacmd_h+cadlg_h+caline_h+cabook_h+castore_h+caedit_h \
-	fmdec_h+fmfmt_h+fmnum_h+fmx_h+fmtext_h \
+	shwin_h shdeck_h+shedit_h+shtheme \
+	cawin_h+cacmd_h+cadlg_h+caline_h+cabook_h+castore_h+caedit_h+carule_h+cahide_h+camore_h+caarr_h+canote_h+cafilt_h \
+	fmdec_h+fmfmt_h+fmnum_h+fmx_h+fmtext_h os_fpu_dos \
 	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h+fmfunc_h+ffstat_h \
-	caop_h+fmcomp_h+fmdate_h cakeep \
+	caop_h+fmdate_h fmcomp_h cakeep \
+	mtmain+mtjrnl adcheck adstat+admain os_disk_dos mtdump mtmigr apptitle apptitdo appparts \
+	tmwin+teemu tmconn tmtext+tmdial+tmback tmxfer+tmxfui \
 	scr_tty+scr_key+scr_move tui_slice gr_maps \
 	$(patsubst res/%.grc,gr_%,$(filter-out res/dialogs.grc,$(GRCS))) \
 	$(patsubst res/%.grc,gr_%_m,$(filter-out res/dialogs.grc,$(GRCS)))
 # What stays resident as a whole, on purpose: the paths of a key, a repaint and
 # an idle slice. A module that is in neither list stops the build.
-RESIDENT := guscore guscrc gusdate gussort gusmem gusres os_path os_fpu_dos \
+RESIDENT := main gusio guscore guscrc gusdate gussort gusmem gusres os_path os_irq_dos \
 	edcmd eddoc edmove edpaint edrows edtext edview txop txstore txwrap \
 	scr_core scr_mem scr_pc tui_cmd tui_loop tui_paint tui_res tui_stat \
 	tui_theme vterm
 OVLMODS := $(subst +, ,$(OVL))
 
+# The build joins cold sections of one directory up to OVL_CAP kilobytes where
+# that saves vectors (10 resident bytes each); 0 joins none. A section with a
+# MODULE_h is hot and stays as it is listed, as do those of the modules in OVL_KEEP;
+# OVL_JOIN names hot modules whose sections may be joined. The result
+# is in $(B)/dos/gus.lay. More than 8 costs more loads than it saves memory (measured:
+# docs/phase0/dosfit.md).
+OVL_CAP := 8
+OVL_KEEP :=
+OVL_JOIN :=
+# 1: sections have one vector for all functions that only other sections call
+# (gates); 0: one for each.
+OVL_GATE := 1
+comma := ,
+empty :=
+listed = $(subst $(empty) ,$(comma),$(strip $1))
+OVL_OPTIONS = cap=$(OVL_CAP) gate=$(OVL_GATE) keep=$(call listed,$(OVL_KEEP)) join=$(call listed,$(OVL_JOIN)) \
+	without=$(call listed,$(FULLSRC))
+
 # Tests of all of Desk, Write and Notes together do not fit into 640 KB. They
 # are linked with the objects of GUS.EXE, overlays and all.
-OVLTESTS := t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page \
+OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_ed_edit t_ed_rand t_ed_sug t_ed_table t_ed_tty t_ed_ws t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page \
 	t_wr_note t_wr_find t_spellwr t_wr_sug t_wr_batch t_wr_tty \
+	t_wr_rtf t_wr_merge t_wr_tmpl t_wr_book t_wr_thes t_wr_style t_wr_link t_wr_struc \
 	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_calcpow \
-	t_cal t_cal_tty t_cal_io t_links \
+	t_calc_rules t_calc_hist t_calc_rui t_calc_more t_calc_123 \
+	t_cal t_cal_tty t_cal_io t_cal_zone t_cards_more t_links t_gus_links t_clip_use \
+	t_appdoc t_desk_files t_desk_home t_desk_pack t_desk_more t_desk_pane t_desk_tty t_desk_view \
 	t_plan t_plan_ui t_plan_tty t_plan_io \
+	t_term t_sync t_admin t_maint t_appprint t_title \
 	t_show t_show_tty t_show_print t_show_chart
+# For those without a table of modules: main.c has that of the program.
+$(B)/dos/nomods.lib: tests/unit/nomods.c $(HDRS)
+	@mkdir -p $(dir $@) $(B)/dos/obj/tests; rm -f $@
+	@$(WENV) $(WCC) $(GFLAGS) -fo=$(B)/dos/obj/tests/nomods.obj $<
+	@$(WENV) wlib -q -n -b $@ +$(B)/dos/obj/tests/nomods.obj
 $(addprefix $(B)/dos/tests/,$(addsuffix .exe,$(OVLTESTS))): \
-    $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.exe
+    $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.exe $(B)/dos/nomods.lib
 	@mkdir -p $(dir $@) $(B)/dos/obj/tests
 	@$(WENV) $(WCC) $(filter-out -we,$(GFLAGS)) -wcd=201 -fo=$(B)/dos/obj/tests/$*.obj $<
-	@$(WENV) wlink option quiet @mk/dos.lnk option map=$(B)/dos/tests/$*.map \
+	@$(WENV) $(WLINK) option quiet @mk/dos.lnk option map=$(B)/dos/tests/$*.map \
 		name $@ file $(B)/dos/obj/tests/$*.obj @$(B)/dos/gus.lnk \
-		library $(B)/dos/root.lib
+		library $(B)/dos/root.lib library $(B)/dos/nomods.lib

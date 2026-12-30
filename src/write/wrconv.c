@@ -8,8 +8,9 @@ static const struct {
     const char *name, *ext;
 } formats[] = {
     { "", "" }, { "gw", "gw" }, { "txt", "txt" }, { "md", "md" },
+    { "rtf", "rtf" }, { "tex", "tex" }, { "troff", "tr" },
     { "ps", "ps" }, { "pdf", "pdf" }, { "text", "prn" },
-    { "pcl", "pcl" }
+    { "pcl", "pcl" }, { "fx", "prn" }, { "lq", "prn" }
 };
 
 int wr_format(const char *name)
@@ -48,28 +49,32 @@ int wr_read(TxDoc **out, IoRd *r, int fmt, int reflow)
         return tx_txt_load(out, r, reflow);
     case WF_MD:
         return tx_md_load(out, r);
+#ifndef GUS_DOS
+    case WF_RTF:
+        return wr_rtf_load(out, r);
+#endif
     }
     return GE_UNSUPPORTED;
 }
 
 int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow)
 {
-    OsFile f = os_open(path, OS_RD);
+    OsFile f;
     IoRd r;
     void *model;
     u8 *buf;
     int rc;
 
     *out = NULL;
-    if (f < 0)
-        return f;
     if (fmt == WF_GW) {
-        /* The file may lack what was saved a moment ago. */
-        os_close(f);
+        /* The file may lack what was saved a moment ago, or its name. */
         rc = doc_read(&model, &ed_doctype_write, path);
         *out = (TxDoc *)model;
         return rc;
     }
+    f = os_open(path, OS_RD);
+    if (f < 0)
+        return f;
     buf = (u8 *)mem_palloc(FILE_BUF);
     if (buf == NULL) {
         os_close(f);
@@ -82,9 +87,10 @@ int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow)
     return rc;
 }
 
-int wr_write(const TxDoc *tx, IoWr *w, int fmt, int width)
+static int write_as(const TxDoc *tx, IoWr *w, int fmt, int width)
 {
-    int crlf = os_names_83(), rc;
+    const int crlf = os_names_83();
+    int rc;
 
     switch (fmt) {
     case WF_GW:
@@ -96,9 +102,41 @@ int wr_write(const TxDoc *tx, IoWr *w, int fmt, int width)
     case WF_MD:
         rc = tx_md_save(tx, w, crlf);
         break;
+#ifndef GUS_DOS
+    case WF_RTF:
+        rc = wr_rtf_save(tx, w, crlf);
+        break;
+    case WF_TEX:
+        rc = wr_tex_save(tx, w, crlf);
+        break;
+    case WF_TROFF:
+        rc = wr_troff_save(tx, w, crlf);
+        break;
+#endif
     default:
         return GE_UNSUPPORTED;
     }
+    return rc;
+}
+
+int wr_write(const TxDoc *tx, IoWr *w, int fmt, int width)
+{
+    TxDoc *plain = NULL, *values = NULL;
+    int rc = GE_OK;
+
+    if (fmt != WF_GW) {
+        rc = wr_resolved(&values, tx);
+        if (values != NULL)
+            tx = values;
+        if (rc == GE_OK)
+            rc = wr_plain(&plain, tx);
+    }
+    if (rc == GE_OK)
+        rc = write_as(plain != NULL ? plain : tx, w, fmt, width);
+    if (values != NULL)
+        tx_doc_free(values);
+    if (plain != NULL)
+        tx_doc_free(plain);
     return rc != GE_OK ? rc : io_flush(w);
 }
 
@@ -119,7 +157,7 @@ int wr_write_file(const TxDoc *tx, const char *path, int fmt, int width)
     io_wr_file(&w, f, buf, FILE_BUF);
     rc = wr_write(tx, &w, fmt, width);
     mem_pfree(buf);
-    rc2 = os_close(f);
+    rc2 = os_close_sync(f);
     if (rc == GE_OK)
         rc = rc2;
     if (rc != GE_OK)

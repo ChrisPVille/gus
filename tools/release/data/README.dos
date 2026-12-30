@@ -9,17 +9,29 @@ NEEDS
 
 A PC with an 8088 or better, 640 KB of memory with as much of it free as you
 can manage, DOS 3.3 or later (not tried on any real DOS yet: please tell us),
-and a hard disk: the files take @SIZE@ KB. No coprocessor is needed.
+and a hard disk: the files take @SIZE@ KB. A coprocessor (8087) and EMS or
+XMS memory are used if they are there, but not needed.
 
 INSTALLING
 
-Unpack the archive with its directories; everything is in a directory GUS. Go
+From floppies: insert disk 1, type A: and INSTALL, and answer the questions.
+INSTALL copies what you choose and says when it needs another disk; if that
+is in another drive, type its letter. INSTALL /F makes a floppy of 1.44 MB, or
+two of 720 KB, that Write runs from on a PC without a hard disk: slowly, with
+room for your texts. INSTALL /? lists the rest. If you have images of the
+floppies (.img), write each to a disk of its size with a program for that:
+those with 144 in the name to 1.44 MB, those with 720 to 720 KB.
+
+From the archive: unpack it with its directories; everything is in a directory GUS. Go
 there and type GUS. To use it from other directories, add it to PATH. The disk
 must be writable: settings go to GUSCFG and your own data to GUSDATA, both
 below the directory of GUS.EXE, or below the directory that the environment
 variable GUSHOME names.
 
   SET GUSUSER=ann      your name, for comments and for locks
+  SET GUSXMEM=off      leaves EMS and XMS memory alone; =ems or =xms takes only
+                       that kind
+  SET GUSSWAP=off      no swap file when memory is full, or its limit in KB
   SET GUSHOST=desk1    a name for this PC. PCs that share a network drive
                        need different ones
 
@@ -38,6 +50,7 @@ SAMPLES\GUS.INI shows the settings; copy it to GUSCFG if you want to use it.
 FILES
 
   GUS.EXE        the program
+  *.OVL          its parts, if you used INSTALL: keep them beside GUS.EXE
   GUS.HLP        its help
   ENGLISH.GSD    the dictionary for spelling. Without it Write works, but
                  does not check spelling

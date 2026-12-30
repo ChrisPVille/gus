@@ -32,6 +32,11 @@ u16 fm_op_len(const u8 *p)
         return (u16)(2 + p[1]);
     case OP_BADFUNC:
         return (u16)(3 + p[2]);
+    case OP_MATRIX:
+    case OP_PART:
+        return 5;
+    case OP_LIST:
+        return gus_get16(p + 1);
     default:
         return 1;
     }
@@ -273,15 +278,30 @@ int fm_code_uses_name(const u8 *code, u16 len, u16 id)
     return 0;
 }
 
-int fm_code_volatile(const u8 *code, u16 len)
+/* The flags of all its functions together. */
+u8 fm_code_flags(const u8 *code, u16 len)
 {
     const u8 *p;
+    u8 flags = 0;
 
     for (p = code; p < code + len; p += fm_op_len(p))
-        if (*p == OP_FUNC && p[1] != FN_IF &&
-            (fm_func_def(p[1])->flags & FMF_VOLATILE))
-            return 1;
-    return 0;
+        if (*p == OP_FUNC && p[1] != FN_IF)
+            flags |= fm_func_def(p[1])->flags;
+    return flags;
+}
+
+int fm_code_volatile(const u8 *code, u16 len)
+{
+    return (fm_code_flags(code, len) & FMF_VOLATILE) != 0;
+}
+
+int fm_code_array(const u8 *code, u16 len, u16 *rows, u16 *cols)
+{
+    if (len < 5 || (*code != OP_MATRIX && *code != OP_PART))
+        return FM_ARR_NONE;
+    *rows = gus_get16(code + 1);
+    *cols = gus_get16(code + 3);
+    return *code == OP_MATRIX ? FM_ARR_ANCHOR : FM_ARR_PART;
 }
 
 int fm_range_adjust(FmRange *r, const FmAdjust *a)
@@ -322,7 +342,7 @@ int fm_code_uses(const u8 *code, u16 len)
     return uses;
 }
 
-#define CODE_VERSION 1          /* raised when the operations change */
+#define CODE_VERSION 2          /* raised when the operations change */
 
 /* The numbers of the functions are part of the code: their names go in. */
 u16 fm_code_version(void)

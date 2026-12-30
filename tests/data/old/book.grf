@@ -1,0 +1,25 @@
+%gus rec 1
+%schema cards
+%sort name given
+%field name text:18 Last name
+%field given text:14 First name
+%field org text:20 Company
+%field title text Job title
+%field phone text:14 Phone
+%field home text:14 Home phone
+%field mobile text:14 Mobile
+%field fax text:14 Fax
+%field email text:24 E-mail
+%field web text Web page
+%field street text Street
+%field city text:14 City
+%field region text State
+%field postcode text:9 Postcode
+%field country text Country
+%field bday date Birthday
+%field cat tags:14 Categories
+%field note memo Notes
+%next 3
+%rev 2
+@1	Babbage	Charles			555-0101													Owes me a machine.\nAsk again.
+@2	Lovelace	Ada

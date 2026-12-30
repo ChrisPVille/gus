@@ -1,0 +1,8 @@
+@topic archive Archives and Floppies
+In the File Manager, Pack into Archive, under Pack and Exchange in the File menu, puts the tagged files, or the highlighted one, into one tar archive. Directories go in with all that is in them. A name that ends in .tgz or .tar.gz makes a compressed archive.
+
+Open an archive like any other file: GUS shows the names in it. Extract writes the highlighted file or directory to the directory below the list, Extract All everything. If a file is there already nothing is written, and GUS tells you, unless you mark Replace.
+
+DOS Floppy shows the files on the floppy in the first drive (a:). Copy brings files from it, Copy to Floppy puts the tagged files of the File Manager on it. This works with the programs mtools; which drive a: is, their file mtools.conf tells.
+
+GUS for DOS has neither: DOS reads floppies itself.

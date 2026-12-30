@@ -193,7 +193,7 @@ int pl_watch_idle(void *ctx)
     (void)ctx;
     if (w == NULL)
         return 0;
-    now = os_ticks();
+    now = tui_clock();
     if (w->stale == 2 ||
         (w->stale == 1 && now - w->changed_at >= QUIET_MS)) {
         if (!waits(w))
@@ -218,7 +218,7 @@ static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
     (void)n;
     (void)origin;
     w->stale = w->changed = 1;
-    w->changed_at = os_ticks();
+    w->changed_at = tui_clock();
 }
 
 static int is_own(const RecBook *b)
@@ -236,7 +236,7 @@ void pl_watch_open(RecBook *b)
     watch->book = b;
     pl_map(&watch->map, b->set);
     watch->stale = 1;
-    watch->changed_at = os_ticks();
+    watch->changed_at = tui_clock();
 }
 
 void pl_watch_close(RecBook *b)

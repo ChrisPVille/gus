@@ -40,6 +40,7 @@ static int cells_begin_doc(PrOut *o)
     u16 size = (u16)((u16)c->cols * c->rows);
 
     o->state = mem_pcalloc(sizeof(CellState));
+    o->x = NULL;
     if (o->state == NULL)
         return GE_NOMEM;
     memset(c->ch, ' ', size);
@@ -81,7 +82,7 @@ static int cells_text(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
     s->seen = 1;
     s->x = x;
     s->size = size;
-    s->end = x + pr_text_width(font, size, t, n);
+    s->end = x + pr_page_text_width(o->page, font, size, t, n);
     s->from = col;
     if (font < PR_SYMBOL && (font & PR_F_BOLD))
         attr |= PR_R_BOLD;
@@ -90,8 +91,9 @@ static int cells_text(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
     if (s->row < c->rows) {
         at = (u16)((u16)s->row * c->cols + col);
         for (; n > 0 && col < c->cols; n--, col++, at++, t++) {
-            c->ch[at] = (u8)(*t == PR_BULLET ? '*'
-                             : *t >= 32 && *t < 127 ? *t : ' ');
+            /* The screen has Latin-1. */
+            c->ch[at] = (u8)(*t >= 32 && *t < 127 ? *t
+                             : pr_char_in(PR_CS_LATIN1, *t));
             if (c->attr != NULL)
                 c->attr[at] = attr;
         }

@@ -240,7 +240,6 @@ typedef struct ShWin {
     WrWin w;                    /* first */
     u8 view;                    /* SV_* */
     u8 stale;                   /* the canvas is out of date (shwin.c) */
-    u32 stale_at;               /* since then */
     u16 sel;                    /* the slide chosen, but in the outline */
     u16 top;                    /* first one in the list */
     ShCanvas c;                 /* of the slide view */
@@ -259,6 +258,8 @@ void sh_view(ShWin *w, u8 view);
 /* The slide the user is at, and going to one. */
 u16 sh_current(ShWin *w);
 void sh_go(ShWin *w, u16 no);
+/* To the slide of a link (gusapp.h), in the active window. */
+int sh_go_pos(const char *pos);
 /* After a change of the deck by a command: shows slide no. */
 void sh_changed(ShWin *w, u16 no);
 

@@ -37,6 +37,9 @@ typedef struct Rec {
 #define D_RUN 0x40
 #define D_REF 0x80
 #define D_VOLATILE 0x20
+#define D_DYNAMIC 0x10      /* of a run: reads other cells, too */
+#define D_ARRAY 0x08        /* of a run: the cells of one array formula */
+#define D_KIND (D_VOLATILE | D_DYNAMIC | D_ARRAY)
 #define D_ABS (REF_ROW | REF_COL | REF_ROW2 | REF_COL2)
 
 #define PER_BLOCK 128       /* entries */
@@ -53,6 +56,7 @@ struct FmDeps {
     u16 at_level[8];        /* entries in one column, then in several */
     u8 ordered;             /* so far all came in order: `last` */
     u8 open_sheet;
+    u8 dynamic;             /* there may be formulas with D_DYNAMIC */
     u16 nopen;
     u32 last;               /* the cell of the last formula */
     u16 open[FM_COLS];      /* a run that may grow in this column */
@@ -141,6 +145,7 @@ void fm_deps_reset(FmDeps *d)
     memset(d->at_level, 0, sizeof d->at_level);
     memset(d->open, 0, sizeof d->open);
     d->nopen = 0;
+    d->dynamic = 0;
     d->last = 0;
     d->ordered = 1;
 }
@@ -393,23 +398,35 @@ static u16 run_at(const FmDeps *d, u8 sheet, u16 row, u8 col)
 
 /* ---- formulas come and go ---- */
 
-/* The references of a formula into hand[], each once. Returns its D_VOLATILE
- * flag. */
-static u8 take_in_hand(const FmDeps *d, const FmCell *at, const u8 *code,
+/* The references of a formula into hand[], each once. Returns its D_* flags;
+ * those of an array formula are places, not distances: all its cells depend on
+ * the same. */
+static u8 take_in_hand(FmDeps *d, const FmCell *at, const u8 *code,
                        u16 len)
 {
     const u8 *p, *q;
     FmVal v;
     FmRange g;
     Rec *r;
+    RefAt ref;
     u16 i;
+    u8 kind = (u8)(len && *code == OP_MATRIX ? D_ARRAY : 0), flags;
 
     in_hand = 0;
     for (p = code; p < code + len; p += fm_op_len(p)) {
         if (!(*p & OP_REF) && *p != OP_NAME)
             continue;
         r = &hand[in_hand];
-        if (IS_REF(*p) || IS_AREA(*p)) {
+        if (kind && *p != OP_NAME) {
+            if (!fm_ref_get(p, at, &ref))
+                continue;
+            r->sheet = ref.sheet;
+            r->flags = D_REF | D_ABS;
+            r->r[0] = ref.r[0];
+            r->r[1] = ref.r[1];
+            r->c[0] = ref.c[0];
+            r->c[1] = ref.c[1];
+        } else if (IS_REF(*p) || IS_AREA(*p)) {
             q = p + 1;
             r->sheet = *p & REF_SHEET ? *q++ : at->sheet;
             r->flags = (u8)(D_REF | (*p & (IS_AREA(*p) ? D_ABS
@@ -446,7 +463,14 @@ static u8 take_in_hand(const FmDeps *d, const FmCell *at, const u8 *code,
         if (i == in_hand)
             in_hand++;
     }
-    return (u8)(fm_code_volatile(code, len) ? D_VOLATILE : 0);
+    flags = fm_code_flags(code, len);
+    if (flags & FMF_VOLATILE)
+        kind |= D_VOLATILE;
+    if (flags & FMF_DYNAMIC) {
+        kind |= D_DYNAMIC;
+        d->dynamic = 1;
+    }
+    return kind;
 }
 
 /* Whether a run has the references in hand. */
@@ -455,7 +479,7 @@ static int run_fits(const FmDeps *d, u16 run, u8 flags)
     const Rec *r = REC(d, run), *h = hand;
     u16 i, n = 0;
 
-    if ((r->flags & D_VOLATILE) != flags)
+    if ((r->flags & D_KIND) != flags || (flags & D_ARRAY))
         return 0;
     for (i = r->link; i; i = r->link, h++) {
         r = REC(d, i);
@@ -472,7 +496,7 @@ static int runs_alike(const FmDeps *d, u16 a, u16 b)
 {
     const Rec *x = REC(d, a), *y = REC(d, b);
 
-    if ((x->flags & D_VOLATILE) != (y->flags & D_VOLATILE))
+    if ((x->flags & D_KIND) != (y->flags & D_KIND) || (x->flags & D_ARRAY))
         return 0;
     while (x->link && y->link) {
         x = REC(d, x->link);
@@ -600,6 +624,22 @@ static void order_ends(FmDeps *d)
         ;
 }
 
+/* The references in hand are those of an array formula. */
+static int set_array(FmDeps *d, const FmCell *at, const u8 *code, u16 len,
+                     u8 flags)
+{
+    FmRange g;
+    int rc;
+
+    if (!fm_array_range(at, code, len, &g))
+        return GE_OK;
+    rc = reserve(d, (u16)(in_hand + 1));
+    if (rc)
+        return rc;
+    run_enter(d, run_new(d, &g, flags));
+    return GE_OK;
+}
+
 /* The formula of a cell behind all others so far. */
 static int set_next(FmDeps *d, const FmCell *at, const u8 *code, u16 len)
 {
@@ -609,6 +649,8 @@ static int set_next(FmDeps *d, const FmCell *at, const u8 *code, u16 len)
     Rec *r;
     int rc;
 
+    if (len && *code == OP_PART)
+        return GE_OK;                   /* it is in the run of the first */
     if (at->sheet != d->open_sheet) {
         order_ends(d);
         d->ordered = 1;
@@ -616,6 +658,8 @@ static int set_next(FmDeps *d, const FmCell *at, const u8 *code, u16 len)
         run = 0;
         take_in_hand(d, at, code, len);
     }
+    if (flags & D_ARRAY)
+        return set_array(d, at, code, len, flags);
     if (in_hand == 0 && !flags)
         return GE_OK;                   /* it depends on nothing */
     if (run) {
@@ -648,6 +692,10 @@ void fm_deps_clear(FmDeps *d, const FmCell *at)
     run = run_at(d, at->sheet, at->row, at->col);
     if (!run)
         return;
+    if (REC(d, run)->flags & D_ARRAY) {     /* it goes as a whole */
+        run_delete(d, run);
+        return;
+    }
     area_of(d, REC(d, run), &g);
     if (at->row > g.r0) {
         part[n] = g;
@@ -676,7 +724,7 @@ void fm_deps_clear(FmDeps *d, const FmCell *at)
          * then, never less. */
         if (reserve(d, (u16)((n - 1) * (in_hand + 1))))
             return;
-        flags = (u8)(REC(d, run)->flags & D_VOLATILE);
+        flags = (u8)(REC(d, run)->flags & D_KIND);
         for (i = 1; i < n; i++)
             run_enter(d, run_new(d, &part[i], flags));
     }
@@ -699,8 +747,19 @@ int fm_deps_set(FmDeps *d, const FmCell *at, const u8 *code, u16 len)
         }
         order_ends(d);
     }
-    flags = take_in_hand(d, at, code, len);
     run = run_at(d, at->sheet, at->row, at->col);
+    if (len && *code == OP_PART) {
+        if (run && !(REC(d, run)->flags & D_ARRAY))
+            fm_deps_clear(d, at);
+        return GE_OK;
+    }
+    if (len && *code == OP_MATRIX) {
+        if (run)
+            fm_deps_clear(d, at);
+        flags = take_in_hand(d, at, code, len);
+        return set_array(d, at, code, len, flags);
+    }
+    flags = take_in_hand(d, at, code, len);
     if (run) {
         if (run_fits(d, run, flags))
             return GE_OK;
@@ -839,8 +898,8 @@ void fm_deps_each(FmDeps *d, const FmRange *chg,
     }
 }
 
-void fm_deps_volatile(FmDeps *d, void (*fn)(void *arg, const FmRange *area),
-                      void *arg)
+static void each_of(FmDeps *d, u8 kind,
+                    void (*fn)(void *arg, const FmRange *area), void *arg)
 {
     const Rec *r;
     FmRange g;
@@ -849,11 +908,24 @@ void fm_deps_volatile(FmDeps *d, void (*fn)(void *arg, const FmRange *area),
     for (b = 0; b < d->blocks; b++)
         for (i = 0; i < PER_BLOCK; i++) {
             r = &d->block[b][i];
-            if ((r->flags & (D_RUN | D_VOLATILE)) == (D_RUN | D_VOLATILE)) {
+            if ((r->flags & (D_RUN | D_REF)) == D_RUN && (r->flags & kind)) {
                 area_of(d, r, &g);
                 fn(arg, &g);
             }
         }
+}
+
+void fm_deps_volatile(FmDeps *d, void (*fn)(void *arg, const FmRange *area),
+                      void *arg)
+{
+    each_of(d, D_VOLATILE, fn, arg);
+}
+
+void fm_deps_dynamic(FmDeps *d, void (*fn)(void *arg, const FmRange *area),
+                     void *arg)
+{
+    if (d->dynamic)
+        each_of(d, D_DYNAMIC, fn, arg);
 }
 
 int fm_deps_check(FmDeps *d, u16 *runs, u16 *refs)

@@ -14,6 +14,8 @@
 #define CS_HIDDEN 0x02
 #define CS_ON 0x04          /* check or radio button is set */
 #define CS_SELALL 0x08      /* field: typing replaces the text */
+#define CS_AWAY 0x10        /* on another page of the tabs */
+#define CS_GONE (CS_HIDDEN | CS_AWAY)
 
 /* Rows of a list or of a combo's drop-down. */
 typedef struct ListView {
@@ -33,9 +35,11 @@ typedef struct Ctl {
     u16 max;                /* field: characters allowed */
     u16 len, cur, left;     /* field: length, cursor, first one shown */
     u16 permille;
-    ListView lv;
+    ListView lv;            /* tabs: count and sel are of the pages */
+    u8 page;                /* of the tabs it is on, 0: on all */
     TuiListFn fn;
-    void *ctx;
+    TuiTreeFn node;         /* tree */
+    void *ctx;              /* grid: its TuiGrid */
 } Ctl;
 
 struct TuiDlg {
@@ -85,6 +89,8 @@ void tui_dlg_list_more(TuiDlg *d, int id, u16 count);
 int tui_dlg_show(TuiDlg *d, int passive);
 void tui_dlg_hide(TuiDlg *d);
 void tui_dlg_notify(TuiDlg *d, int msg, int i);     /* control by index */
+/* Shows page n (from 0) of the tabs, which are control i. */
+void tui_dlg_page(TuiDlg *d, int i, int n);
 
 /* ---- tui_ctl.c ---- */
 /* Paints what the clip of the dialog's window asks for. */
@@ -95,6 +101,16 @@ void tui_ctl_damage(TuiDlg *d, int i);
 void tui_ctl_cursor(TuiDlg *d);
 /* 1 if letters typed at the control are its own. */
 int tui_ctl_takes_letters(const Ctl *c);
+/* 1 for a list and a tree. */
+int tui_ctl_is_list(const Ctl *c);
+/* The keys of a tree that open and close: 1 if used. */
+int tui_ctl_tree_key(TuiDlg *d, int i, u16 key);
+/* Name n of tabs: its length, *at where it begins. */
+int tui_ctl_tab(const Ctl *c, int n, const char **at);
+/* The page whose name is at cell x or has a hot letter; -1. */
+int tui_ctl_tab_find(const Ctl *c, int x, int letter);
+/* The grid of a control, put where the control is; NULL for others. */
+TuiGrid *tui_ctl_grid(TuiDlg *d, int i);
 /* 1 if the control is a field to type into. */
 int tui_ctl_is_field(const Ctl *c);
 /* Text of a row of a list or combo; valid until the next call. */
@@ -103,6 +119,8 @@ const char *tui_ctl_row(const Ctl *c, u16 row);
 void tui_ctl_field_reset(TuiDlg *d, int i);
 /* Keys, already translated by the caller. Return 1 if used. */
 int tui_ctl_field_key(TuiDlg *d, int i, u16 key);
+/* Cut, copy and paste, on the keys they have in texts. 1: it was one. */
+int tui_ctl_field_clip(TuiDlg *d, int i, u16 key);
 int tui_ctl_list_key(TuiDlg *d, int i, u16 key);
 /* Selects a row and tells the dialog. */
 void tui_ctl_list_go(TuiDlg *d, int i, u16 row);

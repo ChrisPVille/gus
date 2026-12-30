@@ -1,6 +1,7 @@
 /* clcmd.c -- the commands of a window that do more than move: changing
  * events, files, calendars. */
 #include "cal_int.h"
+#include "gusnotes.h"
 #include "gusres.h"
 #include "tui_dlg.h"
 #include <string.h>
@@ -17,7 +18,8 @@ static int writable(const ClWin *w)
     int i;
 
     for (i = 0; i < cl_files(w); i++)
-        if (!(w->hidden >> i & 1) && !doc_read_only(w->cal[i]->doc))
+        if (!(w->hidden >> i & 1) && !doc_read_only(w->cal[i]->doc) &&
+            !w->cal[i]->holidays)
             return i;
     return -1;
 }
@@ -90,10 +92,15 @@ static void show(ClWin *w, int cal, u32 id, i32 day)
     RecNo no = rec_find(w->cal[cal]->set, id);
 
     if (no != REC_NONE && cl_nearest(w->cal[cal], no, day, &day))
-        cl_goto_event(w, cal, id, day);
+        cl_goto_date(w, cal, id, day);
 }
 
 void cl_new(ClWin *w, int hour)
+{
+    cl_new_at(w, (hour < 0 ? USUAL : hour) * 60, 60);
+}
+
+void cl_new_at(ClWin *w, int from, int len)
 {
     int cal = writable(w), to, rc;
     RecDraft *r;
@@ -108,8 +115,8 @@ void cl_new(ClWin *w, int hour)
     if (rc == GE_OK) {
         memset(&e, 0, sizeof e);
         e.day = e.last = w->day;
-        e.from = (i16)((hour < 0 ? USUAL : hour) * 60);
-        e.to = (i16)(e.from + 60);
+        e.from = (i16)from;
+        e.to = (i16)GUS_MIN(from + len, 1440);
         rc = cl_put_times(r, &w->cal[cal]->map, &e);
         to = rc == GE_OK ? ask(w, r, cal, 1, 0, 1) : -1;
         if (to >= 0) {
@@ -464,11 +471,27 @@ static int take(ClWin *w, ClItem *t)
         scr_bell();
         return 0;
     }
+    if (w->cal[t->cal]->holidays) {
+        tui_status_msgf(tui_str(STR_CL_HOLIDAY_RO), w->cal[t->cal]->title);
+        scr_bell();
+        return 0;
+    }
     if (doc_read_only(w->cal[t->cal]->doc)) {
         (void)did(w->cal[t->cal], GE_PERM);
         return 0;
     }
     return 1;
+}
+
+/* The day on which the user sees a date begin. */
+static i32 shown_day(const ClWin *w, const ClItem *t)
+{
+    ClEvent e;
+
+    if (!cl_times(w->cal[t->cal], t->no, &e))
+        return t->day;
+    (void)cl_here(w->cal[t->cal], t->no, &e, t->day);
+    return e.day;
 }
 
 static void edit(ClWin *w)
@@ -484,7 +507,7 @@ static void edit(ClWin *w)
     if (!take(w, &t))
         return;
     if (t.flags & CLI_REP)
-        what = one_or_all(STR_CL_EDIT_TITLE, t.day);
+        what = one_or_all(STR_CL_EDIT_TITLE, shown_day(w, &t));
     if (what > 0)
         (void)did(w->cal[t.cal], what == 1
                   ? edit_one(w, t.cal, t.no, t.day)
@@ -515,7 +538,7 @@ static void remove_event(ClWin *w)
         return;
     c = w->cal[t.cal];
     if (t.flags & CLI_REP)
-        what = one_or_all(STR_CL_DELETE_TITLE, t.day);
+        what = one_or_all(STR_CL_DELETE_TITLE, shown_day(w, &t));
     if (what == 0)
         return;
     if (cl_get(c, t.no, CF_TITLE, name, sizeof name) == 0)
@@ -607,6 +630,97 @@ static void go_to(ClWin *w, const TuiArg *arg)
     cl_go(w, day);
 }
 
+#ifdef GUS_FULL
+/* Where an event is, for a link: "17@2026-12-29". */
+static void copy_link(ClWin *w)
+{
+    const ClItem *t = cl_chosen(w);
+    char pos[24], date[12], title[APP_LABEL_MAX];
+    const ClCal *c;
+
+    if (t == NULL)
+        return;
+    c = w->cal[t->cal];
+    if (c->link) {
+        tui_status_msgf(tui_str(STR_CL_LINKED), c->title);
+        return;
+    }
+    gus_date_text(date, t->day);
+    gus_fmt(pos, sizeof pos, "%lu@%s", (unsigned long)rec_id(c->set, t->no),
+            date);
+    (void)cl_get(c, t->no, CF_TITLE, title, sizeof title);
+    (void)app_link_copy(doc_path(c->doc), pos, title);
+}
+
+/* The page of Notes on a meeting (CL-15): made from the template "meeting" with
+ * what the event says, or the one there is. */
+static void meeting(ClWin *w)
+{
+    const ClItem *t = cl_chosen(w);
+    char date[12], hours[40], title[60], place[80], pos[24], head[NOTES_TITLE];
+    char link[APP_LINK_MAX], *text, *people;
+    NotesFill f;
+    const ClCal *c;
+    ClEvent e;
+    int rc = GE_NOMEM, i;
+    u16 n;
+
+    if (t == NULL)
+        return;
+    c = w->cal[t->cal];
+    text = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    people = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    if (text != NULL && people != NULL && cl_times(c, t->no, &e)) {
+        gus_date_text(date, t->day);
+        gus_fmt(pos, sizeof pos, "%lu@%s",
+                (unsigned long)rec_id(c->set, t->no), date);
+        (void)cl_here(c, t->no, &e, t->day);
+        gus_date_text(date, e.day);
+        cl_when(&e, e.day, hours, sizeof hours);
+        /* The template has the date on its own. */
+        n = (u16)strlen(date);
+        if (strncmp(hours, date, n) == 0) {
+            while (hours[n] == ' ')
+                n++;
+            memmove(hours, hours + n, strlen(hours + n) + 1);
+        }
+        if (cl_get(c, t->no, CF_TITLE, title, sizeof title) == 0)
+            gus_strlcpy(title, tui_str(STR_CL_NO_TITLE), sizeof title);
+        (void)cl_get(c, t->no, CF_PLACE, place, sizeof place);
+        title[NOTES_TITLE - 14] = 0;
+        gus_fmt(head, sizeof head, "%s, %s", title, date);
+        /* One a line, without what they answered. */
+        (void)rec_get(c->set, t->no, c->map.f[CF_PEOPLE], text,
+                      REC_TEXT_MAX + 1);
+        people[0] = 0;
+        for (i = 0, n = 0; cl_person(text, i, NULL, people + n + (i > 0),
+                                     (u16)(REC_TEXT_MAX - n)); i++) {
+            if (i > 0)
+                people[n] = '\n';
+            n = (u16)strlen(people);
+        }
+        (void)rec_get(c->set, t->no, c->map.f[CF_NOTE], text,
+                      REC_TEXT_MAX + 1);
+        link[0] = 0;
+        if (!c->link)
+            (void)app_link_make(link, sizeof link, doc_path(c->doc), pos,
+                                title, NULL);
+        memset(&f, 0, sizeof f);
+        f.date = date;
+        f.time = hours;
+        f.place = place;
+        f.people = people;
+        f.agenda = text;
+        f.link = link;
+        rc = notes_page(head, "meeting", &f);
+    }
+    mem_pfree(text);
+    mem_pfree(people);
+    if (rc != GE_OK && rc != GE_CANCEL)
+        tui_error(tui_str(STR_CL_NOTES), rc);
+}
+#endif
+
 static void find(ClWin *w, const TuiArg *arg)
 {
     char title[40];
@@ -617,7 +731,7 @@ static void find(ClWin *w, const TuiArg *arg)
     gus_strlcpy(title, tui_str(STR_CL_FIND), sizeof title);
     if (cl_find_run(title, arg != NULL && arg->str != NULL ? arg->str : "",
                     w->cal, w->ncal, w->hidden, &cal, &id, &day))
-        cl_goto_event(w, cal, id, day);
+        cl_goto_date(w, cal, id, day);
 }
 
 /* ================= files ================= */
@@ -626,7 +740,10 @@ int cl_format(const char *ext)
 {
     return gus_stricmp(ext, "ics") == 0 ? CL_F_ICS
         : gus_stricmp(ext, "csv") == 0 ? CL_F_CSV
-        : rec_print_driver(ext) != NULL ? CL_F_PAGES : CL_F_NONE;
+#ifdef GUS_FULL
+        : rec_print_driver(ext) != NULL ? CL_F_PAGES
+#endif
+        : CL_F_NONE;
 }
 
 static int show_step(void *ctx, u16 added)
@@ -697,7 +814,8 @@ static int choose_cal(const ClWin *w, u16 title, int writing)
     int i, n = 0;
 
     for (i = 0; i < cl_files(w); i++) {
-        if (writing && doc_read_only(w->cal[i]->doc))
+        if (writing && (doc_read_only(w->cal[i]->doc) ||
+                        w->cal[i]->holidays))
             continue;
         gus_fmt(name[n], sizeof name[n], "%s %s", w->cal[i]->mark,
                 w->cal[i]->title);
@@ -733,6 +851,11 @@ static void import_from(ClWin *w, const char *path)
     }
     if (rc != GE_OK && rc != GE_CANCEL)
         tui_error(tui_str(STR_CL_CANNOT_IMPORT), rc);
+    else if (res.answers > 0)
+        tui_status_msgf(tui_str(STR_CL_ANSWERED), (unsigned)res.answers);
+    else if (res.older > 0)
+        tui_status_msgf(tui_str(STR_CL_IMPORTED_OLD), (unsigned)res.added,
+                        (unsigned)res.changed, (unsigned)res.older);
     else if (res.odd > 0)
         tui_status_msgf(tui_str(fmt == CL_F_CSV ? STR_CL_IMPORTED_CSV
                                 : STR_CL_IMPORTED_BUT),
@@ -785,7 +908,7 @@ static void export(ClWin *w)
     rc = (int)f;
     if (f >= 0) {
         rc = cl_export_file(w->cal[cal], f, fmt);
-        rc2 = os_close(f);
+        rc2 = os_close_sync(f);
         if (rc == GE_OK)
             rc = rc2;
         if (rc != GE_OK)
@@ -824,6 +947,8 @@ static void new_window(const ClWin *w)
 
 int cl_command(ClWin *w, u16 cmd, const TuiArg *arg)
 {
+    ClItem t;
+
     switch (cmd) {
     case CMD_CAL_EDIT:
         open_it(w);
@@ -870,6 +995,34 @@ int cl_command(ClWin *w, u16 cmd, const TuiArg *arg)
     case CMD_CAL_IMPORT:
         import(w);
         break;
+    case CMD_CAL_INVITE:
+        if (take(w, &t))
+            cl_invite(w, &t);
+        break;
+#ifdef GUS_FULL
+    case CMD_CAL_MEETING:
+        meeting(w);
+        break;
+    case CMD_CAL_JOURNAL:
+        (void)notes_journal(w->day);
+        break;
+    case CMD_CAL_FREE:
+        cl_finish(w);
+        cl_free_run(w);
+        break;
+    case CMD_CAL_HOLIDAYS:
+        cl_holidays_run(w);
+        break;
+    case CMD_CAL_OPTIONS:
+        cl_options_run();
+        break;
+    case CMD_LINK_COPY:
+        copy_link(w);
+        break;
+    case CMD_FILE_PRINT:
+        cl_print_dialog(w);
+        break;
+#endif
     case CMD_CAL_EXPORT:
         export(w);
         break;
@@ -878,9 +1031,6 @@ int cl_command(ClWin *w, u16 cmd, const TuiArg *arg)
         break;
     case CMD_FILE_CLOSE:
         tui_win_close(w->win);
-        break;
-    case CMD_FILE_PRINT:
-        cl_print_dialog(w);
         break;
     case CMD_EDIT_UNDO:
     case CMD_EDIT_REDO:
@@ -914,6 +1064,7 @@ u8 cl_state(const ClWin *w, u16 cmd)
         view = CL_AGENDA;
         break;
     case CMD_CAL_NEW:
+    case CMD_CAL_FREE:
     case CMD_CAL_IMPORT:
         on = writable(w) >= 0;
         break;
@@ -928,10 +1079,21 @@ u8 cl_state(const ClWin *w, u16 cmd)
     case CMD_EDIT_REDO:
         on = doc_can_redo(d);
         break;
+    case CMD_CAL_HOLIDAYS:
+        on = w->own;
+        break;
     case CMD_CAL_EDIT:
     case CMD_CAL_DELETE:
     case CMD_CAL_DUPLICATE:
     case CMD_CAL_NOTES:
+    case CMD_CAL_INVITE:
+#ifdef GUS_FULL
+    case CMD_CAL_MEETING:
+    case CMD_CAL_JOURNAL:
+    case CMD_CAL_OPTIONS:
+    case CMD_LINK_COPY:
+    case CMD_FILE_PRINT:
+#endif
     case CMD_CAL_TODAY:
     case CMD_CAL_GOTO:
     case CMD_CAL_FIND:
@@ -940,7 +1102,6 @@ u8 cl_state(const ClWin *w, u16 cmd)
     case CMD_CAL_CALENDARS:
     case CMD_CAL_EXPORT:
     case CMD_FILE_CLOSE:
-    case CMD_FILE_PRINT:
     case CMD_VIEW_NEWWINDOW:
     case CMD_EDIT_UP:
     case CMD_EDIT_DOWN:

@@ -42,7 +42,7 @@ static void tell(const char *path, const DocOpenInfo *info)
     if (info->no_journal)
         tui_msgboxf(tui_str(STR_REC_OPEN), TUI_MB_OK,
                     tui_str(STR_REC_NO_JOURNAL), name);
-    if (info->recovered)
+    if (!app_doc_completed(name, info) && info->recovered)
         tui_msgboxf(tui_str(STR_REC_RECOVER_TITLE), TUI_MB_OK,
                     tui_str(STR_REC_RECOVERED), name,
                     (unsigned long)info->recovered_ops);
@@ -104,6 +104,40 @@ int rec_book_open(RecBook **out, const DocType *type, const char *path,
     return GE_OK;
 }
 
+int rec_book_peek(RecBook **out, const DocType *type, const char *path)
+{
+    char abs[GUS_PATH_MAX];
+    RecBook *b = rec_book_find(path);
+    int rc;
+
+    *out = b;
+    if (b != NULL) {
+        b->uses++;
+        return GE_OK;
+    }
+    rc = os_path_abs(abs, sizeof abs, path);
+    b = (RecBook *)mem_pcalloc(sizeof *b);
+    if (b == NULL)
+        rc = GE_NOMEM;
+    if (rc == GE_OK) {
+        rec_ix_hint(abs);
+        rc = doc_open(&b->doc, type, abs, DOC_READONLY | DOC_NOJOURNAL, NULL);
+        rec_ix_hint(NULL);
+    }
+    if (rc != GE_OK) {
+        mem_pfree(b);
+        return rc;
+    }
+    b->set = rec_of(b->doc);
+    b->set->doc = b->doc;
+    rec_ix_named(b->set, abs);
+    b->uses = 1;
+    b->next = books;
+    books = b;
+    *out = b;
+    return GE_OK;
+}
+
 /* Whether the user has said that the changes can go. */
 static int dropped(const RecBook *b)
 {
@@ -150,7 +184,6 @@ int rec_default_path(char *buf, u16 size, const char *name)
 
 static int saved(RecBook *b, const char *path, int rc)
 {
-    b->save_err = GE_OK;
     if (rc != GE_OK)
         return fail(STR_REC_CANNOT_SAVE, path, rc);
     tui_status_msgf(tui_str(STR_REC_SAVED), os_path_base(path));
@@ -164,8 +197,18 @@ int rec_book_save(RecBook *b)
 
 int rec_book_sign(const RecBook *b)
 {
-    return doc_modified(b->doc) ? '*' : doc_saving(b->doc) ? '+'
+    return doc_modified(b->doc) ? '*'
+        : doc_saving(b->doc) ? app_doc_sign(b->doc)
         : rec_indexing(b->set) ? '~' : ' ';
+}
+
+void rec_book_caption(const RecBook *b, TuiWin *w)
+{
+    char own[APP_TITLE_MAX], title[100];
+
+    rec_prop(b->set, "title", own, sizeof own);
+    app_caption(title, sizeof title, os_path_base(doc_path(b->doc)), own);
+    tui_win_set_title(w, title);
 }
 
 int rec_book_save_as(RecBook *b)
@@ -190,13 +233,16 @@ static int ask(RecBook *b)
 {
     int id;
 
-    if (!doc_modified(b->doc) || doc_read_only(b->doc) || dropped(b))
+    const char *name = os_path_base(doc_path(b->doc));
+
+    if (dropped(b))
         return 1;
+    if (!doc_modified(b->doc) || doc_read_only(b->doc))
+        return app_doc_leave(b->doc, name);
     id = tui_msgboxf(tui_str(STR_REC_CLOSE), TUI_MB_YESNOCANCEL,
-                     tui_str(STR_REC_ASK_SAVE),
-                     os_path_base(doc_path(b->doc)));
+                     tui_str(STR_REC_ASK_SAVE), name);
     if (id == IDYES)
-        return rec_book_save(b) == GE_OK;
+        return rec_book_save(b) == GE_OK && app_doc_leave(b->doc, name);
     if (id != IDNO)
         return 0;
     b->drop = 1;
@@ -213,12 +259,11 @@ int rec_book_ask(RecBook *b)
 
 int rec_book_did(RecBook *b, int status)
 {
-    (void)b;
     if (status == GE_PERM) {
         tui_status_msg(tui_str(STR_REC_READONLY));
         scr_bell();
     } else if (status != GE_OK) {
-        fail(STR_REC_CANNOT_DO, "", status);
+        app_doc_error(b->doc, tui_str(STR_REC_CANNOT_DO), status);
     }
     return status;
 }
@@ -239,17 +284,8 @@ void rec_book_undo(RecBook *b, int redo)
  * may have changed. */
 static int tell_error(RecBook *b)
 {
-    const int err = doc_save_error(b->doc);
     const char *name = os_path_base(doc_path(b->doc));
 
-    if (err != b->save_err) {
-        b->save_err = (i8)err;
-        if (err != GE_OK) {
-            tui_status_msgf(tui_str(err == GE_LOCKED ? STR_REC_TAKEN
-                                                     : STR_REC_LATER), name);
-            scr_bell();
-        }
-    }
     if (b->set->err == GE_OK || b->set->told)
         return 0;
     b->set->told = 1;
@@ -312,7 +348,7 @@ static int idle(void *ctx)
     for (b = books; b != NULL; b = b->next)
         if (rec_views_busy(b->set) && (++skipped & 7) != 0)
             return 0;
-    now = os_ticks();
+    now = tui_clock();
     if (now - last < TICK_MS)
         return 0;
     last = now;

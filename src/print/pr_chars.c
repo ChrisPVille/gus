@@ -1,0 +1,156 @@
+/* pr_chars.c -- the characters of the suite in the sets of printers (PR-3).
+ *
+ * Text is Latin-1 (ISO 8859-1). The codes 128 to 159, which mean nothing there,
+ * are taken as in Windows code page 1252: quotes, dashes, the bullet, the euro
+ * and some letters. PostScript and PDF have all of these; for the other
+ * drivers a character that the printer's set lacks becomes one that looks
+ * like it (a letter without its accent), or '?', but never a blank.
+ *
+ * On DOS the tables are constants in the code segment of this section: they are
+ * read by index, by the functions of this file only. */
+#include "pr_int.h"
+#include "guscore.h"
+#include "gusos.h"
+
+u8 pr_charset;
+
+/* What stands for the characters from 128 on where there is only ASCII. A sign
+ * whose look-alike would say something else (per mille, fractions, raised
+ * figures, plus-minus) is '?'. */
+static const char PR_CODE like[129] =
+    "E\?,f\".++^\?S<O\?Z\?\?''\"\"*--~Ts>o\?zY"
+    " !cL\?Y|S\"Ca<\?-R-o\?\?\?'u\?.,\?o>\?\?\?\?"
+    "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTs"
+    "aaaaaaaceeeeiiiidnooooo/ouuuuyty";
+
+/* The characters from 160 on in code pages 437 and 850; 0: not there. The
+ * paragraph signs of 437 are control characters for a printer. */
+static const u8 PR_CODE cp437[96] = {
+    0xFF, 0xAD, 0x9B, 0x9C, 0x00, 0x9D, 0x00, 0x00, 0x00, 0x00, 0xA6, 0xAE,
+    0xAA, 0x00, 0x00, 0x00, 0xF8, 0xF1, 0xFD, 0x00, 0x00, 0xE6, 0x00, 0xFA,
+    0x00, 0x00, 0xA7, 0xAF, 0xAC, 0xAB, 0x00, 0xA8, 0x00, 0x00, 0x00, 0x00,
+    0x8E, 0x8F, 0x92, 0x80, 0x00, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0xA5, 0x00, 0x00, 0x00, 0x00, 0x99, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x9A, 0x00, 0x00, 0xE1, 0x85, 0xA0, 0x83, 0x00, 0x84, 0x86, 0x91, 0x87,
+    0x8A, 0x82, 0x88, 0x89, 0x8D, 0xA1, 0x8C, 0x8B, 0x00, 0xA4, 0x95, 0xA2,
+    0x93, 0x00, 0x94, 0xF6, 0x00, 0x97, 0xA3, 0x96, 0x81, 0x00, 0x00, 0x98
+};
+static const u8 PR_CODE cp850[96] = {
+    0xFF, 0xAD, 0xBD, 0x9C, 0xCF, 0xBE, 0xDD, 0xF5, 0xF9, 0xB8, 0xA6, 0xAE,
+    0xAA, 0xF0, 0xA9, 0xEE, 0xF8, 0xF1, 0xFD, 0xFC, 0xEF, 0xE6, 0xF4, 0xFA,
+    0xF7, 0xFB, 0xA7, 0xAF, 0xAC, 0xAB, 0xF3, 0xA8, 0xB7, 0xB5, 0xB6, 0xC7,
+    0x8E, 0x8F, 0x92, 0x80, 0xD4, 0x90, 0xD2, 0xD3, 0xDE, 0xD6, 0xD7, 0xD8,
+    0xD1, 0xA5, 0xE3, 0xE0, 0xE2, 0xE5, 0x99, 0x9E, 0x9D, 0xEB, 0xE9, 0xEA,
+    0x9A, 0xED, 0xE8, 0xE1, 0x85, 0xA0, 0x83, 0xC6, 0x84, 0x86, 0x91, 0x87,
+    0x8A, 0x82, 0x88, 0x89, 0x8D, 0xA1, 0x8C, 0x8B, 0xD0, 0xA4, 0x95, 0xA2,
+    0x93, 0xE4, 0x94, 0xF6, 0x9B, 0x97, 0xA3, 0x96, 0x81, 0xEC, 0xE7, 0x98
+};
+
+/* 128 to 159: as Unicode, and in the encoding of titles in PDF files
+ * (PDFDocEncoding; from 160 on that is Latin-1). */
+static const u16 PR_CODE uni[32] = {
+    0x20AC, 0x003F, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x003F, 0x017D, 0x003F,
+    0x003F, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x003F, 0x017E, 0x0178
+};
+static const u8 PR_CODE pdfdoc[32] = {
+    0xA0, 0x3F, 0x91, 0x86, 0x8C, 0x83, 0x81, 0x82, 0x5E, 0x8B, 0x97, 0x88,
+    0x96, 0x3F, 0x99, 0x3F, 0x3F, 0x8F, 0x90, 0x8D, 0x8E, 0x80, 0x85, 0x84,
+    0x7E, 0x92, 0x9D, 0x89, 0x9C, 0x3F, 0x9E, 0x98
+};
+
+int pr_charset_set(const char *name)
+{
+    static const char *const names[] = {
+        "auto", "ascii", "latin1", "cp437", "cp850", "utf8"
+    };
+    u8 i;
+
+    for (i = 0; i < GUS_COUNT(names); i++)
+        if (gus_stricmp(name, names[i]) == 0) {
+            pr_charset = i;
+            return GE_OK;
+        }
+    pr_charset = PR_CS_AUTO;
+    return GE_NOTFOUND;
+}
+
+u8 pr_text_set(void)
+{
+    if (pr_charset != PR_CS_AUTO)
+        return pr_charset;
+    switch (os_codepage()) {
+    case 0:
+        return PR_CS_UTF8;
+    case 437:
+        return PR_CS_437;
+    case 850:
+    case 858:                   /* the same with a euro */
+        return PR_CS_850;
+    case 1252:
+        return PR_CS_LATIN1;
+    }
+    return PR_CS_ASCII;
+}
+
+u8 pr_char_has(int set, u8 c)
+{
+    if (c < 128)
+        return (u8)(c < 32 || c == 127 ? ' ' : c);
+    if (c == 0xA0)              /* these two do not break a line */
+        return ' ';
+    if (c == 0xAD)
+        return '-';
+    switch (set) {
+    case PR_CS_LATIN1:
+        return (u8)(c >= 160 ? c : 0);
+    case PR_CS_WIN:             /* as of 1992, in the LaserJet 4 */
+        return (u8)(c >= 160 ||
+                    (uni[c - 128] != '?' && c != 0x80 && c != 0x8E &&
+                     c != 0x9E) ? c : 0);
+    case PR_CS_437:
+    case PR_CS_850:
+        if (c < 160)
+            return (u8)(c == 0x83 ? 0x9F : 0);
+        return set == PR_CS_437 ? cp437[c - 160] : cp850[c - 160];
+    }
+    return 0;
+}
+
+u8 pr_char_in(int set, u8 c)
+{
+    const u8 k = pr_char_has(set, c);
+
+    return k != 0 ? k : (u8)like[c - 128];
+}
+
+void pr_put_char(IoWr *w, int set, u8 c)
+{
+    u16 u = c;
+
+    if (set != PR_CS_UTF8 || c < 128 || c == 0xA0 || c == 0xAD) {
+        io_putc(w, pr_char_in(set, c));
+        return;
+    }
+    if (c < 160)
+        u = uni[c - 128];
+    if (u < 0x80) {
+        io_putc(w, (int)u);
+        return;
+    }
+    if (u < 0x800) {
+        io_putc(w, 0xC0 | (int)(u >> 6));
+    } else {
+        io_putc(w, 0xE0 | (int)(u >> 12));
+        io_putc(w, 0x80 | (int)((u >> 6) & 0x3F));
+    }
+    io_putc(w, 0x80 | (int)(u & 0x3F));
+}
+
+u8 pr_char_pdfdoc(u8 c)
+{
+    return c >= 128 && c < 160 ? pdfdoc[c - 128]
+         : c >= 160 ? (u8)(c == 0xA0 ? ' ' : c == 0xAD ? '-' : c)
+         : pr_char_has(PR_CS_ASCII, c);
+}

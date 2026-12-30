@@ -21,6 +21,7 @@
 #define DKF_OPEN 0x04           /* tree: its branch is shown */
 #define DKF_UP 0x08             /* the ".." entry */
 #define DKF_PART 0x10           /* size and time are not known yet */
+#define DKF_SEEN 0x20           /* dk_pane_unseen has given it */
 
 typedef struct DkEnt {
     u32 size, mtime;
@@ -71,6 +72,10 @@ void dk_pane_finish(DkPane *p);
  * is complete now; returns how many are. If the entries were waiting to be
  * sorted by size or time, that is done after the last one. */
 int dk_pane_details(DkPane *p, u16 ms, u16 *first);
+/* The next file on the screen that this has not given before: its place, or -1. */
+int dk_pane_unseen(DkPane *p);
+/* Reads the size and time of this file again. Its row on the screen, or -1. */
+int dk_pane_again(DkPane *p, const char *name);
 /* Reads the same again; the highlight stays, or goes to `want`. */
 int dk_pane_refresh(DkPane *p, const char *want);
 void dk_pane_get(const DkPane *p, u16 i, DkEnt *e);
@@ -114,6 +119,10 @@ int dk_op_rename(DkPane *p, char *name, u16 size);
 int dk_op_mkdir(DkPane *p, char *name, u16 size);
 void dk_op_info(DkPane *p);
 
+/* Archives and DOS floppies (dkpack.c): CMD_PACK_*, and CMD_SYNC_EXPORT. p shows a list. Returns 1
+ * if directories may have changed. */
+int dk_pack_command(u16 cmd, DkPane *p);
+
 /* ================= windows ================= */
 int dk_home_open(void);
 /* The time that gives the date in the home window; for tests. */
@@ -142,5 +151,95 @@ ScrAttr dk_attr(int color_role, int mono_role);
  * ellipsis. Returns the cells the text takes. */
 int dk_cell(TuiWin *w, int x, int y, int width, const char *s, ScrAttr text,
             ScrAttr rest);
+
+/* Runs a dialog with a help topic; the id that ended it. */
+int dk_dialog(u16 res, TuiDlgProc proc, void *ctx, const char *topic);
+
+/* ================= a window with a list (dklist.c) =================
+ * The host's class is DK_LIST_CLASS: its name is the help topic. */
+typedef struct DkList DkList;
+typedef struct DkListHost {
+    const TuiWinClass *cls;
+    u16 hint;                   /* STR_* for the status line, 0: none */
+    const u16 *commands;        /* what command() knows while there are rows, up
+                                 * to a 0: for menus */
+    void (*head)(DkList *l, char *buf, u16 size);
+    /* The text of a row; returns its role (TR_TEXT, ...). Or the row is
+     * painted by the host at y of the window. */
+    int (*row)(DkList *l, u16 i, char *buf, u16 size);
+    void (*paint)(DkList *l, u16 i, int y, int width);
+    int (*command)(DkList *l, u16 cmd);     /* CMD_DESK_SELECT: Enter */
+    /* A slice of work while busy is set: 1 if there is more now. */
+    int (*idle)(DkList *l);
+    void (*destroy)(DkList *l);             /* frees ctx */
+} DkListHost;
+struct DkList {
+    TuiWin *win;
+    const DkListHost *host;
+    void *ctx;
+    u16 count, cur, top;
+    u8 busy;
+};
+/* NULL, and the user knows, if there is no memory. */
+DkList *dk_list_open(const DkListHost *host, void *ctx, const char *title);
+void dk_list_go(DkList *l, i32 i);
+void dk_list_count(DkList *l, u16 n);   /* there are more rows, or fewer */
+void dk_list_refresh(DkList *l);
+void dk_list_head(DkList *l);
+void dk_list_paint(TuiWin *w);
+int dk_list_event(TuiWin *w, const TuiEvent *ev);
+int dk_list_command(TuiWin *w, u16 cmd, const TuiArg *arg);
+u8 dk_list_state(TuiWin *w, u16 cmd);
+void dk_list_destroy(TuiWin *w);
+int dk_list_idle(TuiWin *w);
+#define DK_LIST_CLASS(name, menu) { \
+    name, KC_DKLIST, menu, dk_list_paint, dk_list_event, dk_list_command, \
+    dk_list_state, NULL, dk_list_destroy, dk_list_idle }
+
+/* ================= the print queue, notifications (dkqueue.c) ============ */
+typedef struct DkJob {
+    char rank[8], owner[12];
+    u32 number, size;
+    char file[40];
+} DkJob;
+/* A line of what lpq prints, which it changes. *kind is 0 at first and then
+ * says how the columns lie. 1: a job. */
+int dk_lpq_line(char *line, int *kind, DkJob *j);
+int dk_queue(void);
+int dk_notices(void);
+
+/* ================= who changed what (dkact.c) ================= */
+/* A document, or a directory with all below it; NULL: the user's documents. */
+int dk_activity(const char *path);
+
+/* ================= two documents side by side (dkcmp.c) ================= */
+/* Opens the window. b NULL: asks for the other file. */
+int dk_compare(const char *a, const char *b);
+/* Asks for a version of the file at path and compares them. */
+int dk_compare_version(const char *path);
+
+/* ================= locks, and how long versions stay (dkkeep.c) ========== */
+/* Asks before it takes over the lock of a document. */
+int dk_unlock(const char *path);
+void dk_keep_settings(void);
+/* The policy: whether a version of this time is kept, if the one kept before it
+ * is of the time `kept` (0: there is none). Asked from the oldest on. */
+int dk_keep_version(u32 now, u32 kept, u32 time);
+u32 dk_keep_bytes(void);        /* of a journal, unless its document says */
+void dk_keep_apply(void);       /* tells the document service */
+
+/* ================= the search index (dkindex.c) ================= */
+int dk_index(void);
+#ifdef GUS_FULL
+void dk_index_use(void);        /* the settings, for the searches from now on */
+#endif
+/* Has the modules teach the search their files (dksearch.c). */
+void dk_find_types(void);
+
+/* The commands of res/deskx.grc: from a list with the pane worked in, or with
+ * p NULL from anywhere. GE_UNSUPPORTED: none of them. *changed (may be NULL):
+ * directories may have. */
+int dk_more_command(u16 cmd, const char *arg, DkPane *p, int *changed);
+u8 dk_more_state(u16 cmd, const DkPane *p);
 
 #endif

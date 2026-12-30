@@ -1,6 +1,6 @@
 gus-screen 1
 size 80 24
-cursor 57 23
+cursor off
 text
 |  File  Edit  View  Format  Slides  Tools  Window  Help                         |
 |+---------------------------------- many.gs -----------------------------------+|

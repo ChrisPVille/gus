@@ -13,16 +13,16 @@ text
 ||   a. detail                                                                  :|
 || 2. second, and this one is so long that it needs another line to show all of :|
 ||    it                                                                        :|
-||Name   |Quantity       |Price                                                 :|
-||Bolts  |12     |3.50                                                          :|
+||+------------------------+------------------------+-------------------------+ :|
+||| Name                   | Quantity               | Price                   | :|
+||+------------------------+------------------------+-------------------------+ :|
+||| Bolts                  | 12                     | 3.50                    | :|
+||+------------------------+------------------------+-------------------------+ :|
 ||    Somebody said this.                                                       :|
 ||code()                                                                        :|
 ||                                                                 at the right :|
 ||--------------------------------- page break ---------------------------------:|
 ||a new page                                                                    :|
-||                                                                              :|
-||                                                                              :|
-||                                                                              :|
 ||                                                                              v|
 |+==============================================================================+|
 | F10 Menu  F1 Help                                                              |
@@ -38,15 +38,15 @@ attr
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
-|ceeeeeeeleeeeeeeeeeeeeeeleeeeedddddddddddddddddddddddddddddddddddddddddddddddddf|
-|cdddddddldddddddlddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllldf|
+|cldeeeedddddddddddddddddddldeeeeeeeedddddddddddddddldeeeeedddddddddddddddddddldf|
+|cllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllldf|
+|clddddddddddddddddddddddddlddddddddddddddddddddddddldddddddddddddddddddddddddldf|
+|cllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllldf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cmmmmmmddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |clllllllllllllllllllllllllllllllllmmmmmmmmmmmmlllllllllllllllllllllllllllllllllf|
-|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
-|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
-|cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|

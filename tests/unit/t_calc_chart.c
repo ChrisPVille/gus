@@ -145,6 +145,26 @@ static void test_data(void)
                            buf, sizeof buf), GE_OK);
     CHECK(gus_strstr(buf, "glow=\"a b\"", 0) != NULL);
     CHECK(gus_strstr(buf, "radar", 0) == NULL);
+    /* rows that are hidden have no point, or are no series */
+    {
+        CaEdit e;
+
+        ca_begin(&e, ca_docs->doc);
+        ca_set_prop(&e, 0, "hide0", "3-4");
+        CHECK_EQ(ca_end(&e), GE_OK);
+        cw_drain();
+    }
+    CHECK_EQ(ca_chart_parse(&chart, b, 0, "range=A1:C5 heads=both"), GE_OK);
+    CHECK_EQ(chart.data.points, 2);
+    CHECK_STR(label_of(1), "Apr");
+    CHECK_STR(label_of(0), "Jan");
+    CHECK_EQ(value_of(1, 1), 70);
+    CHECK_EQ(value_of(0, 0), 120);
+    CHECK_EQ(ca_chart_parse(&chart, b, 0,
+                            "range=A1:C5 by=rows heads=both"), GE_OK);
+    CHECK_EQ(chart.data.series, 2);
+    CHECK_STR(name_of(1), "Apr");
+    CHECK_EQ(value_of(1, 0), 160);
     drop();
     cw_close();
 }

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #define RUN_MAX 512U
+#define MEASURE 1024U           /* bytes of a table measured in one slice */
 
 struct GssSource {
     const TxDoc *doc;
@@ -17,7 +18,18 @@ struct GssSource {
     u8 marked;                  /* suggestions are shown */
     u16 count[GSS_LEVELS + 1];  /* list items so far, per level ... */
     u8 marker[GSS_LEVELS + 1];  /* ... and what kind they are */
+    char mark[8];               /* that of the current paragraph */
+    int step;                   /* paragraphs given in front of it */
+    GssParaFn para_fn;
+    GssRunFn run_fn;
+    void *hook;                 /* context of both */
+    PrLen avail, most;          /* gss_source_fit; avail 0: not wanted */
+    u32 fit_at;                 /* text of the table still to be measured */
+    u8 fitting;
+    PrTable fit;
+    PrLen width[PR_MAX_COLS];
     u8 buf[RUN_MAX];            /* text of the last run */
+    u32 comma;                  /* note a comma was put in front of */
 };
 
 static const GssStyle *style_of(const GssSource *g, u16 pattr)
@@ -120,13 +132,81 @@ static void measure_table(GssSource *g, u32 pos)
     g->table_end = pos;
 }
 
+static u16 run_flags(u16 attr);
+
+/* Measures a paragraph of a table from fit_at on; *left bytes at most. The
+ * columns are counted as count_cols() does. */
+static void fit_row(GssSource *g, u16 *left)
+{
+    const TxStore *t = g->doc->text;
+    u32 end = tx_para_end(t, g->fit_at);
+    const GssPrint *s = &style_of(g, tx_attr(t, end))->print;
+    PrTable *f = &g->fit;
+    u16 n, i, k, attr;
+
+    while (g->fit_at < end && *left > 0) {
+        n = tx_run(t, g->fit_at, g->buf, GUS_MIN(RUN_MAX, *left), &attr);
+        if (n == 0)
+            break;
+        g->fit_at += n;
+        *left = (u16)(*left - n);
+        if ((attr & TXA_NOTE) || ((attr & TXA_SUG_DEL) && !g->marked))
+            continue;
+        for (i = 0; i < n; i = (u16)(k + 1)) {
+            for (k = i; k < n && g->buf[k] != '\t'; k++)
+                ;
+            pr_table_text(f, pr_run_font(s->font, run_flags(attr)), s->size,
+                          g->buf + i, (u16)(k - i));
+            if (k < n && f->col + 1 < PR_MAX_COLS) {
+                pr_table_cell(f, f->col + 1);
+                g->ncols = (u8)GUS_MAX(g->ncols, f->col + 1);
+            }
+        }
+    }
+    if (g->fit_at >= end) {
+        g->fit_at = end + 1;
+        pr_table_cell(f, 0);
+    }
+    if (*left > 0)
+        --*left;
+}
+
+/* A slice of the work on the table at g->next. GE_OK: its widths are known. */
+static int fit_table(GssSource *g)
+{
+    const TxStore *t = g->doc->text;
+    const u32 len = tx_len(t);
+    u16 left = MEASURE;
+
+    if (!g->fitting) {
+        g->fitting = 1;
+        g->fit_at = g->next;
+        g->ncols = 1;
+        pr_table_begin(&g->fit, PR_MAX_COLS);
+        pr_table_cell(&g->fit, 0);
+    }
+    while (g->fit_at < len &&
+           style_of(g, tx_para_attr(t, g->fit_at))->print.row) {
+        if (left == 0)
+            return GE_BUSY;
+        fit_row(g, &left);
+    }
+    g->fitting = 0;
+    g->table_end = g->fit_at;
+    g->fit.ncols = g->ncols;
+    pr_table_widths(&g->fit, g->avail, g->most, g->width);
+    return GE_OK;
+}
+
 /* ---- the source ---- */
 
 static int src_rewind(void *ctx)
 {
     GssSource *g = (GssSource *)ctx;
 
-    g->next = g->at = g->end = g->table_end = 0;
+    g->next = g->at = g->end = g->table_end = g->comma = 0;
+    g->step = 0;
+    g->fitting = 0;
     memset(g->marker, GSS_M_NONE, sizeof g->marker);
     return GE_OK;
 }
@@ -137,10 +217,16 @@ static int src_next_para(void *ctx, PrPara *p)
     const TxStore *t = g->doc->text;
     const GssStyle *d;
     const GssPrint *s;
-    u16 attr;
+    u16 attr, id;
+    int rc;
 
+again:
     if (g->next >= tx_len(t))
         return GE_EOF;
+    if (g->avail != 0 && g->next >= g->table_end &&
+        style_of(g, tx_para_attr(t, g->next))->print.row &&
+        fit_table(g) == GE_BUSY)
+        return GE_BUSY;
     g->at = g->next;
     g->end = tx_para_end(t, g->at);
     g->next = g->end + 1;
@@ -173,7 +259,12 @@ static int src_next_para(void *ctx, PrPara *p)
         p->align = PR_ALIGN_RIGHT;
         break;
     }
-    set_marker(g, d, p->marker);
+    if (g->step == 0)
+        set_marker(g, d, g->mark);
+    memcpy(p->marker, g->mark, sizeof p->marker);
+    id = attr & TXP_STYLE;
+    if (id >= TXS_H1 && id <= TXS_H4)
+        p->outline = (u8)(id - TXS_H1 + 1);
     if (s->row) {
         if (g->at >= g->table_end)
             measure_table(g, g->at);
@@ -181,7 +272,23 @@ static int src_next_para(void *ctx, PrPara *p)
         p->header_row = s->header_row;
         p->ncols = g->ncols;
         p->rules = 7;
+        if (g->avail != 0)
+            memcpy(p->col_width, g->width, sizeof p->col_width);
     }
+    if (g->para_fn == NULL)
+        return GE_OK;
+    rc = g->para_fn(g->hook, g->at, attr, g->step, p);
+    g->step++;
+    if (rc != GSS_PARA_BEFORE) {
+        g->step = 0;
+        if (rc == GSS_PARA_SKIP) {
+            g->at = g->end;
+            goto again;
+        }
+        return rc;
+    }
+    g->next = g->at;            /* it comes again */
+    g->at = g->end;
     return GE_OK;
 }
 
@@ -225,15 +332,34 @@ static int is_changed(const GssSource *g, u16 n, u16 attr)
 static int src_next_run(void *ctx, PrRun *r)
 {
     GssSource *g = (GssSource *)ctx;
+    const TxStore *t = g->doc->text;
     u32 left;
-    u16 n, attr;
+    u16 n, attr, more, next;
 
     while (g->at < g->end) {
         left = g->end - g->at;
-        n = tx_run(g->doc->text, g->at, g->buf,
-                   left < RUN_MAX ? (u16)left : RUN_MAX, &attr);
+        n = tx_run(t, g->at, g->buf, left < RUN_MAX ? (u16)left : RUN_MAX,
+                   &attr);
         if (n == 0)
             return GE_INTERNAL;
+        if (attr & TXA_FIRST) {
+            if ((attr & TXA_NOTE_1) && g->at > g->comma &&
+                tx_char(t, g->at - 1) != '\n' &&
+                (tx_attr(t, g->at - 1) & TXA_NOTE)) {
+                /* The numbers of notes side by side: "1,2". */
+                g->comma = g->at;
+                r->text = (const u8 *)",";
+                r->len = 1;
+                r->flags = PR_R_SUPER;
+                return GE_OK;
+            }
+            /* The first character was alone. */
+            attr &= (u16)~TXA_FIRST;
+            more = tx_run(t, g->at + 1, g->buf + 1,
+                          (u16)GUS_MIN(left - 1, RUN_MAX - 1), &next);
+            if (more > 0 && left > 1 && next == attr)
+                n = (u16)(n + more);
+        }
         g->at += n;
         if ((attr & TXA_SUG_DEL) && !g->marked)
             continue;
@@ -245,6 +371,13 @@ static int src_next_run(void *ctx, PrRun *r)
                 r->flags |= PR_R_STRIKE;
             if (is_changed(g, n, attr))
                 r->flags |= PR_R_BAR;
+        }
+        if (g->run_fn != NULL) {
+            more = g->run_fn(g->hook, g->at - n, attr, r);
+            if (more > 0 && more < n)
+                g->at -= (u32)(n - more);
+            if (r->len == 0)
+                continue;
         }
         return GE_OK;
     }
@@ -275,6 +408,19 @@ void gss_source_marked(GssSource *g)
     g->marked = 1;
 }
 
+void gss_source_fit(GssSource *g, PrLen avail, PrLen most)
+{
+    g->avail = avail;
+    g->most = most;
+}
+
+void gss_source_hook(GssSource *g, GssParaFn para, GssRunFn run, void *ctx)
+{
+    g->para_fn = para;
+    g->run_fn = run;
+    g->hook = ctx;
+}
+
 void gss_source_free(GssSource *g)
 {
     mem_pfree(g);
@@ -282,9 +428,7 @@ void gss_source_free(GssSource *g)
 
 /* ---- page setup ---- */
 
-/* Splits "left|centre|right" into its parts, without the blanks around
- * them. A further '|' belongs to the right part. */
-static void split_parts(char part[3][48], const char *s)
+void gss_head_parts(char part[3][48], const char *s)
 {
     const char *end;
     u16 n;
@@ -315,9 +459,9 @@ int gss_page_setup(const TxDoc *doc, PrPage *page, const char *date)
     if ((s = tx_prop_get(doc, "title")) != NULL)
         gus_strlcpy(page->title, s, sizeof page->title);
     if ((s = tx_prop_get(doc, "header")) != NULL)
-        split_parts(page->header, s);
+        gss_head_parts(page->header, s);
     if ((s = tx_prop_get(doc, "footer")) != NULL)
-        split_parts(page->footer, s);
+        gss_head_parts(page->footer, s);
     if (date != NULL)
         gus_strlcpy(page->date, date, sizeof page->date);
     return GE_OK;

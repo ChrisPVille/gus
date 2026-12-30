@@ -180,8 +180,7 @@ static void test_lost(void)
     st_open("x.gs", NULL);
     for (i = 0; i < 2; i++) {
         CHECK_EQ(sh_export(st_win(), out[i]), GE_OK);
-        while (wr_printing())
-            (void)wr_print_slice();
+        CHECK_EQ(app_print_wait(), GE_OK);
         first = 0;
         CHECK_EQ(sh_print_lost(&first), 2);
         CHECK_EQ(first, 2);
@@ -204,15 +203,22 @@ static void test_job(void)
     st_open_mem();
     st_open("p.gs", NULL);
     CHECK_EQ(wt_cmd(CMD_FILE_EXPORT, "j.ps"), GE_OK);
-    CHECK(!wr_printing());
+    CHECK_EQ(app_printing(), 0);
     CHECK_EQ(batch("--export ps -o a.ps p.gs"), 0);
     CHECK(wt_same("a.ps", "j.ps"));
     /* It prints the deck as it was when the job began. */
     CHECK_EQ(sh_export(st_win(), "k.ps"), GE_OK);
-    CHECK(wr_printing());
+    CHECK_EQ(app_printing(), 1);
     CHECK_EQ(wt_cmd(CMD_SHOW_DELETE, NULL), GE_OK);
     CHECK(wt_same("a.ps", "k.ps"));
-    ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    /* Leaving while a short job waits for its turn: it is finished, and the
+     * only question is the one about the deck. */
+    CHECK_EQ(sh_export(st_win(), "l.ps"), GE_OK);
+    CHECK_EQ(app_printing(), 1);
+    ASKING(no, tui_cmd(CMD_APP_QUIT, NULL));
+    CHECK(tui_quitting());
+    CHECK_EQ(app_printing(), 0);
+    CHECK(wt_exists("l.ps"));
     wt_close();
 }
 

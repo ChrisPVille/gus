@@ -33,7 +33,12 @@ static const Paper papers[] = {
     { 26, 595276L, 841890L, { 1704, 1416 } },   /* A4 */
     { 2, 612000L, 792000L, { 1800, 1440 } },    /* letter */
     { 3, 612000L, 1008000L, { 1800, 1440 } },   /* legal */
-    { 25, 419528L, 595276L, { 1704, 1416 } }    /* A5 */
+    { 25, 419528L, 595276L, { 1704, 1416 } },   /* A5 */
+    /* envelopes, as they lie in the printer: upright */
+    { 90, 311811L, 623622L, { 1704, 1416 } },   /* DL */
+    { 91, 459213L, 649134L, { 1704, 1416 } },   /* C5 */
+    { 81, 297000L, 684000L, { 1800, 1440 } },   /* No. 10 */
+    { 80, 279000L, 540000L, { 1800, 1440 } }    /* Monarch */
 };
 #define SAME_PAPER 3000L        /* millipoints: still this paper */
 
@@ -42,6 +47,8 @@ typedef struct PclState {
     int font;                   /* -1: none */
     PrLen left;                 /* of the logical page, millipoints */
     u8 framed;                  /* the picture frame is set on this page */
+    u8 landscape;               /* of the page before, and its paper */
+    const Paper *paper;
 } PclState;
 
 /* v / 1000 to the nearest hundredth: a printer reads no more digits. */
@@ -85,7 +92,10 @@ static int pcl_begin_doc(PrOut *o)
     if (s == NULL)
         return GE_NOMEM;
     o->state = s;
-    s->left = (a != NULL ? a : papers)->left[p->landscape ? 1 : 0] * 10L;
+    o->x = NULL;
+    s->paper = a;
+    s->landscape = (u8)(p->landscape != 0);
+    s->left = (a != NULL ? a : papers)->left[s->landscape] * 10L;
     io_puts(w, ESC "E" ESC "&l");
     if (p->copies > 1)
         io_printf(w, "%ux", (unsigned)p->copies);
@@ -100,16 +110,36 @@ static int pcl_begin_doc(PrOut *o)
 static int pcl_begin_page(PrOut *o, u16 number)
 {
     PclState *s = (PclState *)o->state;
+    const PrPage *p = o->page;
+    const Paper *a = find_paper(p);
 
     (void)number;
     s->font = -1;
     s->y = -1;
     s->framed = 0;
-    return GE_OK;
+    if (a == s->paper && (p->landscape != 0) == s->landscape)
+        return GE_OK;
+    /* A section with its own paper. The page before has been printed: these
+     * commands would do that. */
+    s->paper = a;
+    s->landscape = (u8)(p->landscape != 0);
+    s->left = (a != NULL ? a : papers)->left[s->landscape] * 10L;
+    io_puts(o->w, ESC "&l");
+    if (a != NULL)
+        io_printf(o->w, "%ua", (unsigned)a->code);
+    io_printf(o->w, "%uo0e0L", (unsigned)s->landscape);
+    return io_wr_err(o->w);
 }
 
-/* Symbol set (Windows Latin 1: it has the bullet at 0x95), spacing, height
- * or pitch, style, weight and typeface. */
+/* The set whose characters the printer gets: Windows Latin 1, which has the
+ * bullet and the quotes, or the one of the setting. */
+static int pcl_set(void)
+{
+    return pr_charset >= PR_CS_LATIN1 && pr_charset <= PR_CS_850
+        ? pr_charset : PR_CS_WIN;
+}
+
+/* Symbol set, spacing, height or pitch, style, weight and typeface. */
 static void select_font(PrOut *o, int font, PrLen size)
 {
     static const u16 face[] = { 16901U, 16602U, 4099, 16686U };
@@ -118,7 +148,10 @@ static void select_font(PrOut *o, int font, PrLen size)
     int family = font & ~3;
 
     if (s->font < 0 || (s->font == PR_SYMBOL) != (font == PR_SYMBOL))
-        io_puts(w, font == PR_SYMBOL ? ESC "(19M" : ESC "(19U");
+        io_puts(w, font == PR_SYMBOL ? ESC "(19M"
+                   : pcl_set() == PR_CS_LATIN1 ? ESC "(0N"
+                   : pcl_set() == PR_CS_437 ? ESC "(10U"
+                   : pcl_set() == PR_CS_850 ? ESC "(12U" : ESC "(19U");
     if (family == PR_COURIER) {
         /* Its size is given by the characters in an inch: 0.6 em each. */
         io_puts(w, ESC "(s0p");
@@ -157,13 +190,30 @@ static void move_to(PrOut *o, PrLen x, PrLen y)
 
 static int is_plain(u8 c)
 {
-    return (c >= 32 && c < 127) || c == PR_BULLET;
+    return c >= 32 && c < 127;
+}
+
+static void put_text(IoWr *w, const u8 *t, u16 n)
+{
+    u16 k;
+
+    for (; n > 0; t += k, n = (u16)(n - k)) {
+        for (k = 0; k < n && is_plain(t[k]); k++)
+            ;
+        io_write(w, t, k);
+        if (k < n) {
+            io_putc(w, pr_char_in(pcl_set(), t[k]));
+            k++;
+        }
+    }
 }
 
 static int pcl_text(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
                     const u8 *t, u16 n)
 {
     const PclState *s = (const PclState *)o->state;
+    int kern;
+    i32 d;
     u16 k;
 
     if (n == 0)
@@ -171,16 +221,19 @@ static int pcl_text(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
     if (font != s->font || size != s->size)
         select_font(o, font, size);
     move_to(o, x, y);
-    while (n > 0) {
-        for (k = 0; k < n && is_plain(t[k]); k++)
-            ;
-        io_write(o->w, t, k);
-        if (k < n) {
-            io_putc(o->w, ' ');
-            k++;
-        }
-        t += k;
-        n = (u16)(n - k);
+    if (!(o->page->type & PR_TYPE_KERN)) {
+        put_text(o->w, t, n);
+        return io_wr_err(o->w);
+    }
+    for (; n > 0; t += k, n = (u16)(n - k)) {
+        k = pr_kern_next(font, t, n, &kern);
+        put_text(o->w, t, k);
+        if (kern == 0)
+            continue;
+        /* A place with a sign is one relative to the present one. */
+        d = deci(pr_scale((u32)(kern < 0 ? -kern : kern), size));
+        if (d > 0)
+            io_printf(o->w, ESC "&a%c%ldH", kern < 0 ? '-' : '+', (long)d);
     }
     return io_wr_err(o->w);
 }

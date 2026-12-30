@@ -82,6 +82,8 @@ what must last (PDF, Markdown, CSV, vCard, iCalendar).
 | File | For |
 |---|---|
 | `gus-0.2.0-alpha1-dos.zip` | DOS, a hard disk with 2 MB free; the archive fits on one 1.44 MB floppy |
+| `gus-0.2.0-alpha1-dos-144-diskN.img` | DOS, the floppies to install from, 1.44 MB; they also make a floppy that Write runs from |
+| `gus-0.2.0-alpha1-dos-720-diskN.img` | the same for drives of 720 KB, on more disks |
 | `gus-0.2.0-alpha1-cmmc68-netbsd.tar.gz` | NetBSD on the CMMC-68 |
 | `gus-0.2.0-alpha1-host-linux-x86_64.tar.gz` | Linux on a 64-bit PC |
 | `gus-0.2.0-alpha1-src.tar.gz` | the sources |

@@ -25,85 +25,52 @@
  * starting with the first segment. So the two kinds stay apart until memory
  * is nearly full.
  *
+ * Where blocks can be swapped (mem_int.h, memswap.c) the segment number of a
+ * handle has a bit that says "in memory and used lately". mem_lock() tests only
+ * that. It is taken away by the search for blocks to be written out.
+ *
  * The segment, slot and segment-number tables live at the top of the first
  * segments, outside the chains. Positions are u16 offsets within one segment:
  * on DOS pointers into different segments cannot be compared or subtracted.
  */
-#include "gusmem.h"
-#include "gusos.h"
-#include "guscore.h"
+#include "mem_int.h"
 #include <string.h>
 
-#if ULONG_MAX > 0xFFFFFFFFUL
-#define GRAIN 8U
-#else
-#define GRAIN 4U
-#endif
-
-typedef struct Hdr {
-    u16 size;
-    u16 owner;
-#if ULONG_MAX > 0xFFFFFFFFUL
-    u32 pad;
-#endif
-} Hdr;
-
-typedef struct Seg {
-    u8 *base;
-    u16 size;       /* bytes in the block chain (the tables are cut off) */
-    u16 free;       /* bytes in free blocks, headers included */
-    u16 hint;       /* no free block is larger than this */
-    u16 low;        /* start of a block; no free block is below it */
-} Seg;
-
-typedef union Slot {
-    u8 *p;          /* contents of the block */
-    u16 next;       /* in an unused slot: the next unused handle */
-} Slot;
-
-#define HDR GRAIN
-#define LOW_BITS (GRAIN - 1U)
-#define SIZE_MASK (0xFFFFU & ~LOW_BITS)
-#define OWN_FREE 0U
-#define OWN_PIN 0xFF00U             /* handles are below this */
-#define LOCK_BITS 3U                /* lock count within owner */
-#define SEG_NONE 0xFFU              /* segment number of an unused handle */
-#define MAX_SEGS 255U               /* 8 MB */
-#define SEG_MIN 256U                /* smallest segment worth having */
 #define CHUNK 256U                  /* max_handles is a multiple of this */
 /* The slot table is one object of less than 32 KB. */
 #define MAX_CHUNKS (30720U / (CHUNK * (u16)sizeof(Slot)))
-#define NO_OFF 0xFFFFU
 
-#define HDRP(s, off) ((Hdr *)(void *)((s)->base + (off)))
-#define TOTAL(h) ((u16)((h)->size & SIZE_MASK))
-#define SLACK(h) ((u16)((h)->size & LOW_BITS))
-/* Handles are below 32768: a signed index is the cheaper one on a 68010. */
-#define SLOT(h) (*(Slot *)(void *)((u8 *)slots + (i16)(h)))
-#define SEGNO(h) segno[(h) / (u16)sizeof(Slot)]
-#define BLOCK_HDR(h) ((Hdr *)(void *)SLOT(h).p - 1)
-/* Total size of a block for n bytes; n <= MEM_BLOCK_MAX. */
-#define NEED(n) ((u16)(((n) + HDR + LOW_BITS) & SIZE_MASK))
+#define segs mem_segs
+#define slots mem_slots
+#define segno mem_segno
+#define nsegs mem_nsegs
+#define nall mem_nall
+#define new_handle mem_new_handle
+#define total_bytes mem_total_bytes
 
-static Seg *segs;                   /* NULL when not initialised */
+Seg *mem_segs;                      /* NULL when not initialised */
 #ifdef mem_lock
 u8 *mem_slots_;                     /* the slot table, for the macros */
-#define slots ((Slot *)(void *)mem_slots_)
 #define SET_SLOTS(p) (mem_slots_ = (u8 *)(p))
 #else
-static Slot *slots;
-#define SET_SLOTS(p) (slots = (Slot *)(p))
+Slot *mem_slots;
+#define SET_SLOTS(p) (mem_slots = (Slot *)(p))
 #endif
-static u8 *segno;                   /* segment of each handle's block */
-static u16 nsegs;                  /* segments in use */
-static u16 nall;                   /* segments reserved: >= nsegs */
+u8 *mem_segno;                      /* segment of each handle's block */
+u16 mem_nsegs;                      /* segments in use */
+u16 mem_nall;                       /* segments reserved: >= nsegs */
 static u32 spare_bytes;            /* in segments not yet in use */
 static u16 warm_seg, warm_off;     /* mem_warm() has come this far */
 static u16 end_handle;              /* all handles are below this */
-static u16 new_handle;              /* those from here on were never used, */
+u16 mem_new_handle;                 /* those from here on were never used, */
 static u16 free_slot;               /* first other unused one, 0 = none */
 static u16 rover;                   /* segment of the last handle block made */
-static u32 total_bytes, used_bytes, peak_bytes, free_bytes;
+u32 mem_total_bytes;
+static u32 used_bytes, peak_bytes, free_bytes;
+#ifdef MEM_SWAP
+u16 mem_window = NO_SEG;            /* segment that blocks come back to */
+MemH mem_keep;                      /* not to be written out now */
+#endif
 #ifdef GUS_HOST
 static u16 nlocks;
 #endif
@@ -140,9 +107,15 @@ static u16 block_off(const Seg *s, MemH h)
 
 static void set_block(MemH h, u16 seg, u16 off)
 {
-    SEGNO(h) = (u8)seg;
+    SEGNO(h) = (u8)(seg | SEG_HOT);
     SLOT(h).p = segs[seg].base + off + HDR;
 }
+
+#ifdef MEM_SWAP
+#define IS_OUT(h) (SEGNO(h) == SEG_OUT)
+#else
+#define IS_OUT(h) 0
+#endif
 
 /* ---- blocks within a segment ---- */
 
@@ -259,7 +232,7 @@ static void seg_live(void)
 
 /* Finds room for a block of need bytes in total, compacting one segment
  * after another if there is no other way. Returns 0 if there is none. */
-static int find_room(u16 need, int top, u16 *seg, u16 *off)
+int mem_find_room(u16 need, int top, u16 *seg, u16 *off)
 {
     u16 i;
     Seg *s;
@@ -272,7 +245,7 @@ static int find_room(u16 need, int top, u16 *seg, u16 *off)
         while (pass > 0 && nsegs < nall) {
             seg_live();
             s = &segs[nsegs - 1];
-            if (s->free < need)
+            if (s->free < need || !SEG_FITS(nsegs - 1U, need, top))
                 continue;
             *off = seg_find(s, need, top);
             if (*off != NO_OFF) {
@@ -282,7 +255,8 @@ static int find_room(u16 need, int top, u16 *seg, u16 *off)
         }
         s = top ? segs : segs + (nsegs - 1);
         for (i = 0; i < nsegs; i++, s += top ? 1 : -1) {
-            if (s->free < need || (pass == 0 && s->hint < need))
+            if (s->free < need || (pass == 0 && s->hint < need) ||
+                !SEG_FITS((u16)(s - segs), need, top))
                 continue;
             if (pass > 0)
                 seg_compact(s);
@@ -295,6 +269,16 @@ static int find_room(u16 need, int top, u16 *seg, u16 *off)
     }
     return 0;
 }
+
+#ifdef MEM_SWAP
+static int find_room(u16 need, int top, u16 *seg, u16 *off)
+{
+    return mem_find_room(need, top, seg, off) ||
+           (mem_window != NO_SEG && mem_swap_room(need, top, seg, off));
+}
+#else
+#define find_room mem_find_room
+#endif
 
 static void account_take(Seg *s, u16 n)
 {
@@ -342,6 +326,42 @@ static void release(Seg *s, u16 off)
     account_give(s, size);
     merge(s, off);
 }
+
+#ifdef MEM_SWAP
+void mem_seg_compact(Seg *s)
+{
+    seg_compact(s);
+}
+
+u16 mem_seg_find(Seg *s, u16 need, int top)
+{
+    return seg_find(s, need, top);
+}
+
+void mem_release(Seg *s, u16 off)
+{
+    release(s, off);
+}
+
+/* Makes the free place at off the block of h, for `size` bytes. */
+void mem_put_in(MemH h, u16 seg, u16 off, u16 size)
+{
+    set_block(h, seg, off);
+    take_low(&segs[seg], off, NEED(size), size, h);
+}
+
+/* mem_lock() of a block that is not marked as used. */
+static void look_up(MemH h)
+{
+    if (IS_OUT(h))
+        mem_swap_in(h);
+    else
+        SEGNO(h) |= SEG_HOT;
+}
+#define NEEDED(h) ((void)(SEGNO(h) & SEG_HOT ? 0 : (look_up(h), 0)))
+#else
+#define NEEDED(h) ((void)0)
+#endif
 
 /* ---- start-up ---- */
 
@@ -461,6 +481,10 @@ void mem_shutdown(void)
 
     if (segs == NULL)
         return;
+#ifdef MEM_SWAP
+    if (mem_window != NO_SEG)
+        mem_swap_stop();
+#endif
     base0 = segs[0].base;           /* holds the table: goes last */
     while (nall > 1)
         os_seg_free(segs[--nall].base);
@@ -476,6 +500,10 @@ void mem_shutdown(void)
     total_bytes = used_bytes = peak_bytes = free_bytes = spare_bytes = 0;
 }
 
+/* Segments made resident before they are needed. A page costs 50 K cycles, and
+ * most sessions use a small part of what is reserved. */
+#define WARM_AHEAD 4
+
 int mem_warm(void)
 {
     Seg *s;
@@ -485,7 +513,7 @@ int mem_warm(void)
         return 0;
     if (os_prog_touch())
         return 1;
-    if (warm_seg >= nall)
+    if (warm_seg >= GUS_MIN(nall, nsegs + WARM_AHEAD))
         return 0;
     s = &segs[warm_seg];
     n = (u16)GUS_MIN((u16)(s->size - warm_off), 4096U);
@@ -495,7 +523,7 @@ int mem_warm(void)
         warm_seg++;
         warm_off = 0;
     }
-    return warm_seg < nall;
+    return warm_seg < GUS_MIN(nall, nsegs + WARM_AHEAD);
 }
 
 /* ---- handle blocks ---- */
@@ -510,7 +538,8 @@ MemH mem_alloc(u16 size)
     need = NEED(size);
     /* A growing document fills one segment after the other. */
     seg = rover;
-    off = segs[seg].free >= need ? seg_find(&segs[seg], need, 0) : NO_OFF;
+    off = segs[seg].free >= need && SEG_FITS(seg, need, 0)
+              ? seg_find(&segs[seg], need, 0) : NO_OFF;
     if (off == NO_OFF && !find_room(need, 0, &seg, &off))
         return 0;
     rover = seg;
@@ -542,10 +571,17 @@ void mem_free(MemH h)
         MISUSE("free of a bad handle", h);
         return;
     }
-    if (BLOCK_HDR(h)->owner & LOCK_BITS)
-        MISUSE("free of a locked block", h);
-    s = &segs[SEGNO(h)];
-    release(s, block_off(s, h));
+#ifdef MEM_SWAP
+    if (IS_OUT(h)) {
+        mem_swap_drop(h);
+    } else
+#endif
+    {
+        if (BLOCK_HDR(h)->owner & LOCK_BITS)
+            MISUSE("free of a locked block", h);
+        s = &segs[SEGOF(h)];
+        release(s, block_off(s, h));
+    }
     SEGNO(h) = SEG_NONE;
     SLOT(h).next = free_slot;
     free_slot = h;
@@ -558,6 +594,10 @@ u16 mem_size(MemH h)
 #ifdef GUS_HOST
     if (!valid(h))
         MISUSE("size of a bad handle", h);
+#endif
+#ifdef MEM_SWAP
+    if (IS_OUT(h))
+        return SLOT(h).out.size;
 #endif
     p = BLOCK_HDR(h);
     return (u16)(TOTAL(p) - HDR - SLACK(p));
@@ -588,7 +628,7 @@ static int grow_here(Seg *s, u16 off, u16 old, u16 need, u16 n, u16 owner)
  * Returns 0 if there is not enough. */
 static int open_gap(MemH h, u16 by)
 {
-    Seg *s = &segs[SEGNO(h)];
+    Seg *s = &segs[SEGOF(h)];
     Hdr *p;
     u16 start, off, end;
 
@@ -622,18 +662,20 @@ int mem_resize(MemH h, u16 size)
 {
     Seg *s;
     u16 need, old, off, seg, keep;
+    int here, found;
 
     if (!valid(h)) {
         MISUSE("resize of a bad handle", h);
         return GE_INTERNAL;
     }
+    NEEDED(h);
     if (BLOCK_HDR(h)->owner & LOCK_BITS) {
         MISUSE("resize of a locked block", h);
         return GE_BUSY;
     }
     if (size == 0 || size > MEM_BLOCK_MAX)
         return GE_RANGE;
-    s = &segs[SEGNO(h)];
+    s = &segs[SEGOF(h)];
     off = block_off(s, h);
     old = TOTAL(HDRP(s, off));
     need = NEED(size);
@@ -645,10 +687,18 @@ int mem_resize(MemH h, u16 size)
         }
         return GE_OK;
     }
-    if (grow_here(s, off, old, need, size, h))
+    here = SEG_FITS(SEGOF(h), need, 0);
+    if (here && grow_here(s, off, old, need, size, h))
         return GE_OK;
     keep = mem_size(h);
-    if (find_room(need, 0, &seg, &off)) {
+#ifdef MEM_SWAP
+    mem_keep = h;
+#endif
+    found = find_room(need, 0, &seg, &off);
+#ifdef MEM_SWAP
+    mem_keep = 0;
+#endif
+    if (found) {
         /* The search may have moved the block: its slot is current. */
         take_low(&segs[seg], off, need, size, h);
         memcpy(segs[seg].base + off + HDR, SLOT(h).p, keep);
@@ -656,7 +706,7 @@ int mem_resize(MemH h, u16 size)
         set_block(h, seg, off);
         return GE_OK;
     }
-    if (open_gap(h, (u16)(need - old)) &&
+    if (here && open_gap(h, (u16)(need - old)) &&
         grow_here(s, block_off(s, h), old, need, size, h))
         return GE_OK;
     return GE_NOMEM;
@@ -667,6 +717,7 @@ static void check_lock(MemH h)
 {
     if (!valid(h))
         MISUSE("lock of a bad handle", h);
+    NEEDED(h);
     if (BLOCK_HDR(h)->owner & LOCK_BITS)
         MISUSE("double lock", h);
     if (nlocks >= MEM_MAX_LOCKS)
@@ -676,7 +727,7 @@ static void check_lock(MemH h)
 
 static void check_unlock(MemH h)
 {
-    if (!valid(h) || (BLOCK_HDR(h)->owner & LOCK_BITS) == 0)
+    if (!valid(h) || IS_OUT(h) || (BLOCK_HDR(h)->owner & LOCK_BITS) == 0)
         MISUSE("unlock of an unlocked block", h);
     nlocks--;
 }
@@ -690,6 +741,7 @@ void *(mem_lock)(MemH h)
     u8 *p;
 
     check_lock(h);
+    NEEDED(h);
     p = SLOT(h).p;
     ((Hdr *)(void *)p - 1)->owner++;
     return p;
@@ -780,7 +832,7 @@ u32 mem_avail(void)
 
 /* What an allocation can get, given that it compacts when it has to: the
  * most free bytes in a stretch without locked blocks and pointer
- * allocations. */
+ * allocations. Without the window, and what swapping could make free. */
 u16 mem_largest(void)
 {
     u16 i, off, size, run, best = 0;
@@ -799,7 +851,7 @@ u16 mem_largest(void)
                 run = (u16)(run + size);
             else if (!movable(h))
                 run = 0;
-            if (run > best)
+            if (run > best && SEG_FITS(i, 0xFFFFU, 0))
                 best = run;
         }
     }
@@ -818,7 +870,7 @@ u16 mem_locks(void)
     MemH h;
 
     for (h = (u16)sizeof(Slot); h < new_handle; h = (u16)(h + sizeof(Slot)))
-        if (SEGNO(h) != SEG_NONE && (BLOCK_HDR(h)->owner & LOCK_BITS))
+        if (SEGNO(h) != SEG_NONE && !IS_OUT(h) && (BLOCK_HDR(h)->owner & LOCK_BITS))
             n++;
     return n;
 }
@@ -872,7 +924,7 @@ int mem_check(void)
                 continue;
             }
             h = (u16)(p->owner & ~LOCK_BITS);
-            if (!valid(h) || SEGNO(h) != i || block_off(s, h) != off)
+            if (!valid(h) || SEGOF(h) != i || block_off(s, h) != off)
                 return GE_INTERNAL;
             blocks++;
         }
@@ -886,6 +938,9 @@ int mem_check(void)
     if (mem_locks() != nlocks)
         return GE_INTERNAL;
 #endif
+    for (h = (u16)sizeof(Slot); h < new_handle; h = (u16)(h + sizeof(Slot)))
+        if (IS_OUT(h))
+            blocks++;
     /* Every handle is either in use or on the list of unused ones. */
     for (h = free_slot; h != 0; h = SLOT(h).next) {
         if (h >= new_handle || SEGNO(h) != SEG_NONE ||

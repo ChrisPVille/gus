@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 19 3
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+----+-------------------------- Section Break ---------------------------+----+|
+||    |                                                                    |    ^|
+||Befo|  Begins on: new page       v     Columns:  1                       |    :|
+||WATE|  [ ] Line between columns        Gap:      6.3mm                   |    :|
+||Abou|  [ ] Columns of equal length     [ ] Number pages from   1         |    :|
+||Whee|                                                                    |    :|
+||They|  [ ] Its own paper and margins                                     |    :|
+||Race|  Paper:     a4           v       [ ] Landscape                     |    :|
+||Head|  Top:       25.0mm               Bottom:   25.0mm                  |    :|
+||WIND|  Left:      25.0mm               Right:    25.0mm                  |    :|
+||Abou|                                                                    |    :|
+||Sail|  [ ] Its own header and footer                                     |    :|
+||STEA|              Left              Centre            Right             |    #|
+||The |  Header:                                                           |    :|
+||    |  Footer:                      &p                                   |    :|
+||    |             &p page  &P pages  &d date  &t title  && for &         |    :|
+||    |                                                                    |    :|
+||    |                                                                    |    :|
+||    |                      <   OK   >      < Cancel >                    |    :|
+||    |                                                                    |    :|
+||    |                                                                    |    v|
+|+----+--------------------------------------------------------------------+----+|
+| PF1 Menu  PF2 Help                      Pg    Par  10 Ln 1 Col  1 p       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccc.ddddddddddddddccccccccccccccccccccccccccccccccc|
+|c....c....................................................................c.....|
+|c....c..d..........aaaaaaaaeeeeeeee.....d.........ffffff..................c....c|
+|cddddc......d...........................d.........ffffffffffff............c....c|
+|c....c.................d....................d.............................c....c|
+|cddddc....................................................................c....c|
+|c....c........................d...........................................c....c|
+|cddddc..d.................................................................c....c|
+|ceeeec..d................................d................................c....c|
+|cddddc....d.............................d.................................c....c|
+|c....c....................................................................c....c|
+|cddddc....................................................................c....c|
+|ceeeec....................................................................c.....|
+|c....c..d.................................................................c....c|
+|c....c....................................................................c....c|
+|c....c....................................................................c....c|
+|c....c....................................................................c....c|
+|c....c....................................................................c....c|
+|c....c......................dddddddddd....................................c....c|
+|c....c....................................................................c....c|
+|c....c....................................................................c.....|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

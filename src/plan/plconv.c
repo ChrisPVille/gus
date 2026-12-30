@@ -10,9 +10,12 @@
 int pl_format(const char *name)
 {
     return gus_stricmp(name, "csv") == 0 ? PL_F_CSV
-        : gus_stricmp(name, "ics") == 0 ? PL_F_ICS
         : gus_stricmp(name, "log") == 0 ? PL_F_LOG
-        : rec_print_driver(name) != NULL ? PL_F_PAGES : PL_F_NONE;
+#ifdef GUS_FULL
+        : gus_stricmp(name, "ics") == 0 ? PL_F_ICS
+        : rec_print_driver(name) != NULL ? PL_F_PAGES
+#endif
+        : PL_F_NONE;
 }
 
 static int show_step(void *ctx, u16 added)
@@ -51,8 +54,12 @@ int pl_import(Doc *d, OsFile f, int fmt, int ui, u16 *added, u16 *unknown)
     if (ui)
         tui_progress_begin(tui_str(STR_PL_IMPORT), tui_str(STR_PL_IMPORTING));
     doc_undo_break(d);
-    rc = fmt == PL_F_CSV ? read_csv(d, &r, added, unknown, step)
-        : pl_ical_read(d, &r, added, step, NULL);
+#ifdef GUS_FULL
+    if (fmt != PL_F_CSV)
+        rc = pl_ical_read(d, &r, added, step, NULL);
+    else
+#endif
+    rc = read_csv(d, &r, added, unknown, step);
     if (ui)
         tui_progress_end();
     mem_pfree(buf);
@@ -84,9 +91,11 @@ int pl_export(Doc *d, const PlShow *w, OsFile f, const char *fmt, int ui)
 {
     u8 *buf = (u8 *)mem_palloc(BUF);
     RecSet *s = rec_of(d);
+#ifdef GUS_FULL
     RecView *v[PL_STATES];
     PlMap m;
     u16 pages;
+#endif
     IoWr out;
     int rc;
 
@@ -97,6 +106,7 @@ int pl_export(Doc *d, const PlShow *w, OsFile f, const char *fmt, int ui)
     case PL_F_CSV:
         rc = write_csv(s, w, &out);
         break;
+#ifdef GUS_FULL
     case PL_F_ICS:
         pl_map(&m, s);
         rc = pl_views_new(v, s, &m, w);
@@ -104,11 +114,12 @@ int pl_export(Doc *d, const PlShow *w, OsFile f, const char *fmt, int ui)
             rc = pl_ical_write(d, v, PL_VIEWS(w->mode), &out);
         pl_views_free(v);
         break;
-    case PL_F_LOG:
-        rc = pl_log_write(d, &out, os_names_83());
-        break;
     case PL_F_PAGES:
         rc = pl_print_run(s, w, rec_print_driver(fmt), &out, ui, &pages);
+        break;
+#endif
+    case PL_F_LOG:
+        rc = pl_log_write(d, &out, os_names_83());
         break;
     default:
         rc = GE_UNSUPPORTED;
@@ -309,7 +320,7 @@ static int write_out(const Args *a, Doc *d)
     if (a->print)
         rc2 = os_spool_close(f);
     else if (file)
-        rc2 = os_close(f);
+        rc2 = os_close_sync(f);
     if (rc == GE_OK)
         rc = rc2;
     if (rc != GE_OK && file)

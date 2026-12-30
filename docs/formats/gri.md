@@ -75,9 +75,10 @@ left out when the index is written the next time.
 
 ## Keys in use
 
-`cal1` (8 bytes, `ClKey` in src/cal/cal_int.h): first and last day as days
+`cal2` (8 bytes, `ClKey` in src/cal/cal_int.h): first and last day as days
 since 1970, 0 to 65534 (a repeating event: of all its dates; 65535: none, or
-later), flags, and the rule if it is a simple one.
+later), flags, and the rule if it is a simple one. `cal1` was the same before
+events had zones; an index with it gets the new keys in its place.
 
 `plan1` (6 bytes, `PlKey` in src/plan/pl_int.h): due and start day, status,
 priority and flags (a reminder, comes after others, a date outside of 1970 to

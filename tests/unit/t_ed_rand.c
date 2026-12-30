@@ -102,15 +102,24 @@ static const u16 changes[] = {
     CMD_EDIT_DELWORDLEFT, CMD_EDIT_DELWORDRIGHT, CMD_EDIT_CUT, CMD_EDIT_COPY,
     CMD_EDIT_PASTE, CMD_EDIT_UNDO, CMD_EDIT_REDO, CMD_TEXT_BOLD,
     CMD_PARA_CENTER, CMD_PARA_RIGHT, CMD_PARA_ALIGN, CMD_PARA_BREAK,
-    CMD_EDIT_OVERTYPE, CMD_VIEW_MARKS, CMD_EDIT_EXTEND
+    CMD_EDIT_OVERTYPE, CMD_VIEW_MARKS, CMD_EDIT_EXTEND, CMD_TABLE_ABOVE,
+    CMD_TABLE_BELOW, CMD_TABLE_DELROW, CMD_TABLE_LEFT, CMD_TABLE_RIGHT,
+    CMD_TABLE_DELCOL, CMD_TABLE_HEADER, CMD_PARA_ABOVE
 };
 
 static void one_edit(EdView *v)
 {
     static u8 text[300];
     u16 n;
+    int i;
 
-    switch (rnd(12)) {
+    switch (rnd(13)) {
+    case 12:
+        if (rnd(4) == 0) {
+            i = ed_table_new(v, 1 + (int)rnd(4), 1 + (int)rnd(5));
+            CHECK(i == GE_OK || i == GE_UNSUPPORTED);
+        }
+        break;
     case 0:
     case 1:
         tk_type((u16)(rnd(6) ? 'a' + rnd(26) : ' '));
@@ -137,11 +146,14 @@ static void one_edit(EdView *v)
         break;
     case 9:
         n = random_text(text, sizeof text, 1);
-        if (tx_len(v->t) < 6000)
-            CHECK_EQ(ed_replace_selection(v, text, n, ED_ATTR_KEEP), GE_OK);
+        if (tx_len(v->t) < 6000) {
+            i = ed_replace_selection(v, text, n, ED_ATTR_KEEP);
+            CHECK(i == GE_OK || i == GE_CANCEL);    /* into a definition */
+        }
         break;
     case 10:
-        CHECK_EQ(ed_set_style(v, (int)rnd(17)), GE_OK);
+        i = ed_set_style(v, (int)rnd(17));
+        CHECK(i == GE_OK || i == GE_UNSUPPORTED);   /* no row becomes text */
         break;
     case 11:
         foreign(v);

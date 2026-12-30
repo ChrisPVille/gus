@@ -21,6 +21,7 @@
 typedef struct Kept {
     u8 *ch;                     /* cells, then as many attributes */
     u16 page;                   /* index, NO_PAGE = empty */
+    u16 no;                     /* its number, as printed */
 } Kept;
 
 typedef struct Prev {
@@ -29,6 +30,8 @@ typedef struct Prev {
     WrDoc *d;
     WrLayout l;
     PrCells c;
+    PrDriver drv;               /* pr_drv_cells, told which page is meant */
+    u16 begun, no;              /* pages it began; number of the target */
     u32 of;                     /* `changes` of what is kept */
     u16 page;                   /* index of the page shown */
     u16 target;                 /* the one the job is drawing */
@@ -54,18 +57,41 @@ static Kept *kept(Prev *p, u16 page)
     return NULL;
 }
 
+/* Number of the page shown; sections may count anew. */
+static u16 number(Prev *p)
+{
+    const Kept *k = kept(p, p->page);
+
+    return (u16)(k != NULL ? k->no : p->page + (u16)p->l.page.first_page);
+}
+
+/* The driver looks for a number, which several pages may have. */
+static int begin_page(PrOut *o, u16 no)
+{
+    Prev *p;
+
+    for (p = prevs; p != NULL && &p->c != (PrCells *)o->user; p = p->next)
+        ;
+    if (p != NULL) {
+        p->c.want_page = (u16)(p->begun == p->target ? no : no + 1);
+        if (p->begun == p->target)
+            p->no = no;
+        p->begun++;
+    }
+    return pr_drv_cells.begin_page(o, no);
+}
+
 static void show_title(Prev *p)
 {
     char name[OS_NAME_MAX], title[90];
-    u16 first = (u16)p->l.page.first_page;
 
     wr_doc_name(p->d, name, sizeof name);
     if (p->pages)
         gus_fmt(title, sizeof title, tui_str(STR_WR_PREV_OF), name,
-                (unsigned)(p->page + first), (unsigned)p->pages);
+                (unsigned)number(p), (unsigned)p->pages);
     else
         gus_fmt(title, sizeof title, tui_str(STR_WR_PREV), name,
-                (unsigned)(p->page + first));
+                (unsigned)number(p));
     tui_win_set_title(p->win, title);
 }
 
@@ -155,7 +181,6 @@ static int aim(Prev *p, u16 page)
         return GE_NOMEM;
     k->page = NO_PAGE;
     p->target = page;
-    p->c.want_page = (u16)(page + (u16)p->l.page.first_page);
     p->c.cols = p->cols;
     p->c.rows = p->rows;
     p->c.ch = k->ch;
@@ -172,16 +197,20 @@ static int begin(Prev *p, u16 page)
     int rc, flags;
 
     drop_job(p);
+    p->drv = pr_drv_cells;
+    p->drv.begin_page = begin_page;
+    p->begun = 0;
     rc = wr_layout_begin(&p->l, d->tx, d->sheet, NULL);
     if (rc != GE_OK)
         return rc;
+    wr_layout_path(&p->l, doc_path(d->doc));
     flags = wr_layout_flags(&p->l, d->tx, d);
     p->two_pass = (u8)(flags != 0);
     rc = set_cells(p);
     if (rc == GE_OK)
         rc = aim(p, page);
     if (rc == GE_OK)
-        rc = pr_job_begin(&p->l.job, &p->l.src, &p->l.page, &pr_drv_cells,
+        rc = pr_job_begin(&p->l.job, &p->l.src, &p->l.page, &p->drv,
                           NULL, &p->c, flags);
     return rc;
 }
@@ -201,8 +230,10 @@ static void target_done(Prev *p)
     int i;
 
     for (i = 0; i < KEPT; i++)
-        if (p->kept[i].ch == p->c.ch)
+        if (p->kept[i].ch == p->c.ch) {
             p->kept[i].page = p->target;
+            p->kept[i].no = p->no;
+        }
     if (p->target == p->page) {
         p->ready = 1;
         show_all(p);
@@ -307,20 +338,23 @@ static void go_number(Prev *p, const TuiArg *arg)
 {
     char buf[8];
     i32 no = arg->num;
-    u16 first = (u16)p->l.page.first_page;
+    const i32 first = p->l.page.first_page;
 
     if (!arg->has_num) {
-        gus_utoa((u32)p->page + first, buf);
+        gus_utoa(number(p), buf);
         if (tui_prompt(tui_str(STR_WR_GOTO), tui_str(STR_WR_GOTO_PAGE), buf,
                        sizeof buf) != IDOK)
             return;
         if (gus_atoi(buf, &no) == 0)
             no = -1;
     }
-    if (no < (i32)first || no - (i32)first > 0x7FFF)
+    no = no < 0 || no > 0x7FFF ? -1
+         : wr_pages_valid(p->d) ? wr_page_numbered(p->d, (u16)no)
+         : no - first;
+    if (no < 0)
         tui_status_msg(tui_str(STR_WR_NO_PAGE));
     else
-        go_page(p, (u16)(no - (i32)first));
+        go_page(p, (u16)no);
 }
 
 static void scroll(Prev *p, int dy, int dx)
@@ -498,7 +532,7 @@ static int idle(TuiWin *w)
 
     if (p->of != d->changes) {
         drop_job(p);            /* it must not touch the changed text */
-        if (d->edited || os_ticks() - d->edit_at < QUIET_MS)
+        if (d->edited || tui_clock() - d->edit_at < QUIET_MS)
             return 0;
         p->of = d->changes;
         p->pages = 0;
@@ -538,7 +572,6 @@ int wr_preview(WrDoc *d)
     WrWin *w = wr_win_of(d);
     ScrRect a;
     EdInfo in;
-    u16 no;
 
     for (p = prevs; p != NULL; p = p->next)
         if (p->d == d) {
@@ -554,9 +587,8 @@ int wr_preview(WrDoc *d)
     /* Starts with the page of the cursor. */
     if (w != NULL && wr_pages_valid(d)) {
         ed_info(w->v, &in);
-        no = wr_page_at(d, in.para,
-                        in.pos - tx_para_start(d->tx->text, in.pos));
-        p->page = (u16)(no - (u16)d->first_page);
+        p->page = wr_page_index(d, in.para, in.pos -
+                                tx_para_start(d->tx->text, in.pos));
         p->pages = d->npages;
     }
     p->target = NO_PAGE;

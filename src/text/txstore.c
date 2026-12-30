@@ -977,6 +977,8 @@ u16 tx_run(const TxStore *ct, u32 pos, u8 *buf, u16 max, u16 *attr)
         end = off;
         if (v.r[i].attr == *attr) {
             end = (u16)(at + v.r[i].len);
+            if (*attr & TXA_FIRST)      /* a mark is alone, too */
+                max = GUS_MIN(max, 1);
             if (end - off > max - done)
                 end = (u16)(off + (max - done));
             end = mark_after(&v, off, end);
@@ -994,6 +996,29 @@ u16 tx_run(const TxStore *ct, u32 pos, u8 *buf, u16 max, u16 *attr)
             break;
     }
     return done;
+}
+
+u32 tx_part_end(const TxStore *t, u32 pos, u16 bit)
+{
+    const u16 first = bit == TXA_NOTE ? TXA_NOTE_1 : TXA_FIELD_1;
+    u16 n, attr;
+
+    pos++;
+    while (tx_char(t, pos) != '\n' &&
+           (n = tx_run(t, pos, NULL, 0x4000, &attr)) > 0 && (attr & bit) &&
+           !(attr & first))
+        pos += n;
+    return pos;
+}
+
+u32 tx_part_start(const TxStore *t, u32 pos, u16 bit)
+{
+    const u16 first = bit == TXA_NOTE ? TXA_NOTE_1 : TXA_FIELD_1;
+
+    while (pos > 0 && !(tx_attr(t, pos) & first) &&
+           tx_char(t, pos - 1) != '\n' && (tx_attr(t, pos - 1) & bit))
+        pos--;
+    return pos;
 }
 
 /* ---- paragraphs ---- */

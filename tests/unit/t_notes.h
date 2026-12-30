@@ -5,6 +5,7 @@
 
 #include "tui_dt.h"
 #include "app_int.h"
+#include "appprint.h"
 #include "desk_int.h"
 #include "doc_int.h"
 #include "wr_int.h"
@@ -120,7 +121,8 @@ static void tn_pause(void)
     }
     if (nt_now == NULL)
         return;
-    nt_now->type_at = nt_now->tick_at = os_ticks() - 5000;
+    (void)tui_settled();     /* a pause */
+    nt_now->tick_at = os_ticks() - 5000;
     for (i = 0; i < nt_now->nkept; i++)
         nt_now->kept[i].tick_at -= 5000;
 }
@@ -154,6 +156,7 @@ static void tn_start(int tty)
 {
     CHECK(tty ? tk_open_tty("vt100", 80, 24, 19200) : tk_open_mem(80, 25));
     app_apply_look();
+    app_print_init();
     app_setting_set("user.name", "Ada");
     app_setting_set("notes.book", "general");
     app_setting_set("notes.sort", "title");

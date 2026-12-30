@@ -1,0 +1,8 @@
+@topic maint Looking after Files
+These commands work without a screen; [[index]] lists all others.
+
+gus journal checks the journals beside your documents. Give it a document or a directory. It says which are damaged and which hold work that was not saved; opening such a document brings the work back. With --repair it cuts a damaged end off, which nothing could read any more, and keeps the journal as it was beside it. A document that is open is left alone.
+
+gus migrate finds documents that an older version of GUS wrote. GUS opens those as they are, so there is no need for this. With --write it brings them to the form of this version and keeps the old file as a copy: BUDGET.GC becomes BUDGET.GC1. The versions in the journal of such a document cannot be opened any more afterwards.
+
+gus dump prints a journal, the index of a record file, a dictionary or the help file as text, and any other file as bytes. It changes nothing.

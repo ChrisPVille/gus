@@ -3,7 +3,7 @@ size 80 24
 cursor 3 3
 text
 |  File  Edit  View  Format  Slides  Tools  Window  Help                         |
-|+---------------------------------- pumps.gs ----------------------------------+|
+|+------------------------------ pumps.gs - Pumps ------------------------------+|
 ||# Pumps for all                                                               ^|
 ||The year                                                                      #|
 ||# Sales are up                                                                :|
@@ -19,16 +19,16 @@ text
 ||--------------------------------- page break ---------------------------------:|
 ||  * loud                                                                      :|
 ||# Figures                                                                     :|
-||Region |Pumps  |Valves                                                        :|
-||North  |120    |3400                                                          :|
-||South  |95     |2100                                                          :|
-||# What they say                                                               :|
-||    Best pump ever.                                                           v|
+||+------------------------+------------------------+-------------------------+ :|
+||| Region                 | Pumps                  | Valves                  | :|
+||+------------------------+------------------------+-------------------------+ :|
+||| North                  | 120                    | 3400                    | :|
+||+------------------------+------------------------+-------------------------+ v|
 |+------------------------------------------------------------------------------+|
 | PF1 Menu  PF2 Help                             Slide   1/6    Title       INS  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|cccccccccccccccccccccccccccccccccccaaaaaaaaaaccccccccccccccccccccccccccccccccccc|
+|cccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccc|
 |c..ddddddddddddd................................................................|
 |c...............................................................................|
 |c..dddddddddddd................................................................c|
@@ -44,11 +44,11 @@ attr
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
 |c..............................................................................c|
 |c..ddddddd.....................................................................c|
-|cdddddddcdddddddcdddddd........................................................c|
-|c.......c.......c..............................................................c|
-|c.......c.......c..............................................................c|
-|c..ddddddddddddd...............................................................c|
-|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc.dddddd.................c.ddddd..................c.dddddd..................c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc........................c........................c.........................c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend

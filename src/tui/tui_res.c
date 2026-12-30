@@ -17,6 +17,8 @@
 
 /* ================= items ================= */
 
+static u32 dropped;             /* bit i: gr_files[i] cannot be read */
+
 /* An item by its kind and number; `part` of a command. *len is 0 if there is
  * none. See GrFile.get for the rest. */
 static const u8 *item(int kind, u16 n, int part, u8 *to, u16 *len)
@@ -39,6 +41,8 @@ static const u8 *item(int kind, u16 n, int part, u8 *to, u16 *len)
             else
                 lo = (u16)k;
         }
+        if (dropped >> lo & 1)
+            return NULL;
         last[kind] = (u8)lo;
         f = gr_files + lo;
     }
@@ -54,6 +58,19 @@ static const u8 *item(int kind, u16 n, int part, u8 *to, u16 *len)
     at = (u16)(at + (kind == GR_CMD ? n * GR_CMD_PARTS : n));
     return f->get[1](at, to, len);
 }
+
+#ifdef GUS_DOS
+void tui_res_drop(const char *name)
+{
+    u16 i, k = 0;
+
+    while (*name)
+        k = (u16)(k * 31 + (u8)*name++);
+    for (i = 0; i < gr_nfile; i++)
+        if (gr_files[i].name == k)
+            dropped |= (u32)1 << i;
+}
+#endif
 
 #ifdef COPIES
 
@@ -273,6 +290,11 @@ u16 tui_cmd_count(void)
     return (u16)(gr_files[gr_nfile].first[GR_CMD] - 1);
 }
 
+u16 tui_cmd_named(void)
+{
+    return gr_ncmd;
+}
+
 u16 tui_cmd_by_name(u16 i)
 {
     return gr_cmd_sorted[i];
@@ -280,19 +302,17 @@ u16 tui_cmd_by_name(u16 i)
 
 u16 tui_cmd_find(const char *name)
 {
-    u16 lo = 0, hi = tui_cmd_count(), mid;
-    int d;
+    const u16 n = tui_cmd_count();
+    const char *s;
+    u16 sum = 0, i;
 
-    while (lo < hi) {
-        mid = (u16)((lo + hi) >> 1);
-        d = strcmp(name, tui_cmd_name(gr_cmd_sorted[mid]));
-        if (d == 0)
-            return gr_cmd_sorted[mid];
-        if (d < 0)
-            hi = mid;
-        else
-            lo = (u16)(mid + 1);
-    }
+    for (s = name; *s; s++)
+        sum = (u16)(sum * 31U + (u8)*s);
+    if (s != name)
+        for (i = 0; i < n; i++)
+            if (gr_cmd_sum[i] == sum &&
+                strcmp(name, tui_cmd_name((u16)(i + 1))) == 0)
+                return (u16)(i + 1);
     return 0;
 }
 
@@ -375,7 +395,8 @@ void tui_res_ctl(const ResDlg *d, u16 i, ResCtl *c)
 {
     const u8 *p = d->blob + 6 + 12 * i;
 
-    c->kind = p[0];
+    c->kind = (u8)(p[0] & 15);
+    c->page = (u8)(p[0] >> 4);
     c->flags = p[1];
     c->id = WORD(p, 1);
     c->x = p[4];

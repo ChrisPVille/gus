@@ -6,6 +6,7 @@
 
 /* Tasks as other programs write them: a subtask before its parent, a folded
  * line, times, alarms, rules. */
+#ifdef GUS_FULL
 static const char *const foreign[] = {
     "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Garten\r\n",
     "BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nEND:VTIMEZONE\r\n",
@@ -27,6 +28,7 @@ static const char *const foreign[] = {
     "END:VCALENDAR\n",
     NULL
 };
+#endif
 
 static Doc *plan(const char *path)
 {
@@ -59,6 +61,7 @@ static const char *shape(Doc *d)
     return s;
 }
 
+#ifdef GUS_FULL
 static void test_ical_read(void)
 {
     static const char *const bad[] = { "Dear Sir\n", NULL };
@@ -97,6 +100,7 @@ static void test_ical_read(void)
     CHECK_EQ(import(d, "bad.ics", PL_F_ICS, &added), GE_FORMAT);
     doc_discard(d);
 }
+#endif
 
 /* What Plan writes it reads again. */
 static void round_trip(const char *fmt)
@@ -143,10 +147,21 @@ static void round_trip(const char *fmt)
 
 static void test_round_trips(void)
 {
+#ifdef GUS_UNIX
+    static char east[] = "TZ=NZDT-13", west[] = "TZ=SST11", utc[] = "TZ=UTC";
+
+    /* The day on which a task was done stays the same everywhere. */
+    putenv(east);
     round_trip("ics");
+    putenv(west);
+    round_trip("ics");
+    putenv(utc);
+    round_trip("ics");
+#endif
     round_trip("csv");
 }
 
+#ifdef GUS_FULL
 /* Months that end early, as other programs understand them. */
 static void test_rules(void)
 {
@@ -192,6 +207,7 @@ static void test_rules(void)
         doc_discard(d);
     }
 }
+#endif
 
 /* ================= the command line ================= */
 
@@ -231,6 +247,7 @@ static void test_batch(void)
     CHECK_EQ(pt_batch("--add /today c.grf"), 1);
 }
 
+#ifdef GUS_FULL
 /* The pages of a line printer, line by line. */
 static void test_pages(void)
 {
@@ -241,6 +258,7 @@ static void test_pages(void)
     u16 i, k;
 
     pt_file("q.grf", pt_house);
+    pr_compress = 0;            /* the files are read as strings here */
     for (i = 0; i < GUS_COUNT(views); i++)
         for (k = 0; k < GUS_COUNT(forms); k++) {
             gus_fmt(line, sizeof line,
@@ -261,15 +279,27 @@ static void test_pages(void)
     CHECK(pt_has("q.prn", "  [ ] Sand the boards"));
     CHECK(pt_has("q.prn", "2026-12-31"));
 }
+#endif
 
 int main(int argc, char **argv)
 {
+#ifdef GUS_UNIX
+    static char utc[] = "TZ=UTC";       /* some files have times in UTC */
+
+    putenv(utc);
+#endif
     pt_main(argc, argv);
+#ifdef GUS_FULL
     GT_RUN(test_ical_read);
+#endif
     GT_RUN(test_round_trips);
+#ifdef GUS_FULL
     GT_RUN(test_rules);
+#endif
     GT_RUN(test_batch);
+#ifdef GUS_FULL
     GT_RUN(test_pages);
+#endif
     tk_end();
     return GT_END();
 }

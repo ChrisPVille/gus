@@ -14,6 +14,9 @@ Cal keeps your appointments. Your own calendar is the file cal.grf in the direct
   F3           Esc 3       write notes
   Ctrl+F, /    Ctrl+F, /   find an event
   F4           Esc 4       choose the calendars that are shown
+  f            f           find the [[cal.free|next free time]]
+  F6           Esc 6       [[cal.meeting|notes of a meeting]]
+  j            j           the journal page of the day
   Ctrl+Z       Ctrl+Z      take back the last change
   Ctrl+W       Ctrl+W      save
 
@@ -21,7 +24,7 @@ The month shows the beginning of each event; +2 behind the number of a day means
 
 The agenda lists the events of six weeks. In the day view Enter on an hour without an event begins one there.
 
-See also [[cal.edit|Events]], [[cal.repeat|Repeating Events]], [[cal.cals|Several Calendars]], [[cal.print|Printing]] and [[cal.import|Import and Export]].
+See also [[cal.edit|Events]], [[cal.repeat|Repeating Events]], [[cal.cals|Several Calendars]], [[cal.people|Attendees and Invitations]], [[cal.zones|Time Zones and Working Hours]], [[cal.print|Printing]] and [[cal.import|Import and Export]].
 
 @topic cal.edit Events
 Dates can be typed as 2026-12-29, 12-29, today, tomorrow or +7 (days from today); the button behind the field shows a calendar to choose from. Times are typed as 9:30, 930 or 14. An event without an end time has no length. All day is for birthdays and holidays; such an event can last several days.
@@ -46,6 +49,28 @@ A calendar file that lies elsewhere opens in a window of its own.
 
 Weeks begin on Monday. The line week.begin = 0 in the file of settings makes them begin on Sunday. Weeks are numbered as in ISO 8601.
 
+@topic cal.people Attendees and Invitations
+Attendees in the dialog of an event shows who takes part. Type a name with an address, Ada Lovelace <ada@example.org>, and press Add, or choose from Cards; a group adds all who are in it. Answer changes what is known about the highlighted one: yes, no, maybe, or not yet.
+
+GUS cannot send mail yet. Write Invitation in the File menu writes the event to a file, which you send with your mail program; other calendar programs and telephones understand it. When an answer comes back as such a file, Import it: the event is not added again, but the answer appears behind the name.
+
+An invitation from somebody else is imported in the same way. A later version of it changes the event; an older one, imported again by mistake, does not, and GUS says so.
+
+@topic cal.meeting Notes of a Meeting
+F6 (Esc 6) opens a page of Notes for the highlighted event, in the notebook meetings. It is made the first time, with date, place and attendees, and the notes of the event as the agenda; a link on it leads back to the event. How the page looks says the template meeting, see [[notes.templates|Templates]].
+
+@topic cal.free Free Time and Holidays
+Next Free Time in the Event menu (f) asks for a number of minutes, and goes to the first time from now, or from the day shown, when nothing is in your calendars: within working hours, not at a weekend or on a holiday. The dialog of a new event opens for it; Esc leaves it.
+
+Add Holidays in the Tools menu makes a calendar of holidays from rules, for good: the third Monday of January, the 25th of December. Days that move with Easter are not in it: add them yourself. In the list of calendars (F4) the button Holidays turns the marking as a calendar of holidays off and on; while it is on, its days are shown but not changed.
+
+@topic cal.zones Time Zones and Working Hours
+Hours and Time Zone in the Tools menu says when you work, which is the time that Next Free Time looks at, and where you are. On Unix the time zone is that of the system if you choose none. On DOS choose one, or there is no zone, and all times are taken as they are.
+
+An event can be in a zone of its own, such as a talk in Tokyo: Time Zone in its dialog. Its times are typed and kept as the clocks there show them, and the calendar shows them as yours do, summer time included. Events without a zone stay at the time on your clock wherever you go.
+
+A zone is chosen by name, Europe/Berlin or just berlin, or typed as a distance from Greenwich, such as +2 or -3:30.
+
 @topic cal.print Printing a Calendar
 Print writes pages for days, weeks, months or the agenda, beginning with the one that is shown. How many says for how many days, weeks or months; for the agenda it is weeks. Calendars that are hidden are not printed.
 
@@ -54,6 +79,6 @@ If you give a file, the pages go there and not to the printer. A name that ends 
 @topic cal.import Import and Export
 Cal reads and writes iCalendar files (.ics), as other calendar programs and telephones do, and tables (.csv). Import adds the events to a calendar. An event that is there already, as it came from the same source, is replaced. One Undo takes back the whole import.
 
-Times of other zones are changed to local time if the file describes its zones, as most do. A rule for repeating that Cal does not know is kept in the file, but only the first date is shown.
+Events of other zones keep their zone and are shown in yours; see [[cal.zones|Time Zones]]. A rule for repeating that Cal does not know is kept in the file, but only the first date is shown.
 
 On the command line, gus cal today writes a list of the events of today, for a login script; gus cal --help tells more.

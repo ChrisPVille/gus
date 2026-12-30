@@ -113,7 +113,8 @@ typedef struct ScrDriver {
     int (*open)(ScrCaps *caps);
     void (*close)(void);
     /* Shows cells[0..n) at column x of row y. The engine calls this only
-     * for spans that differ from what the terminal shows. */
+     * for spans that differ from what the terminal shows, from left to right.
+     * cells is in a whole row, of which the terminal shows what is before x. */
     void (*put)(int x, int y, const ScrCell *cells, int n);
     /* Scrolls rows top..bot (inclusive, full width) up by n lines (n < 0:
      * down); vacated rows become blank with attribute `fill`. NULL if the
@@ -138,6 +139,9 @@ typedef struct ScrDriver {
 extern const ScrDriver scr_drv_tty;
 /* The PC text screen and BIOS keyboard (os_vid_*, os_kbd_*). */
 extern const ScrDriver scr_drv_pc;
+/* Linear mode (TK-15): lines of text on either, nothing that has a place on a
+ * screen. tui_init(NULL) takes it when $GUSTERM is "linear". */
+extern const ScrDriver scr_drv_lin;
 /* Keeps the "terminal" in memory; for tests. scr_mem_cell() reads what it
  * shows; scr_mem_feed() queues input events for its read(). Capabilities
  * are those of a 16-colour T2 screen of scr_mem_size (default 80x25). */

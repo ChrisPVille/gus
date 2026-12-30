@@ -20,8 +20,15 @@ ERRORS = [
     ('string FOO "a"', 5, "of the form STR_"),
     ('string STR_A "\u00e9"', 5, "not ASCII"),
     ("context KC_GLOBAL", 5, "already defined"),
-    ("keymap k\n * Ctrl+S a.b\nend", 6, "flow control"),
-    ("keymap k\n * Ctrl+Q a.b\nend", 6, "flow control"),
+    ("keymap k\n * a b a.b\nend", 6, "cannot begin with a character"),
+    ("keymap k\n * F2 a.b\n * F2 x a.b\nend", 7, "begin a sequence, too"),
+    ("keymap k\n * F2 x a.b\n * F2 a.b\nend", 7, "begin a sequence, too"),
+    ("keymap k\n * F2 x a.b\n * F2 Ctrl+X a.b\nend", 7, "already bound"),
+    ("keymap abcdefghij\n * F2 a.b\nend", 5, "more than 9 letters"),
+    ('extend "&Help"\n  item "X" a.c\nend', 6, "unknown command a.c"),
+    ('dialog DLG_A "T" 20 5\n page 1\nend', 6, "tabs control before"),
+    ('dialog DLG_A "T" 20 5\n tabs ID_A 0 0 9 "A|B"\n page 3\nend', 7,
+     "from 0 to 2"),
     ("keymap k\n * Ctrl+M a.b\nend", 6, "arrives as Enter"),
     ("keymap k\n * Shift+a a.b\nend", 6, "write a shifted character"),
     ("keymap k\n * F13 a.b\nend", 6, "unknown key"),
@@ -53,6 +60,10 @@ HELP_ERRORS = [
     ("@topic a T\n\nsee [[b|x]]", 3, "unknown topic 'b'"),
     ("@topic a T\n@topic a U", 2, "already defined"),
     ("@topic a T\n@topic index U", 2, "made by the compiler"),
+    ("@index word", 1, "before the first @topic"),
+    ("@topic a T\n@index t", 2, "in the index already"),
+    ("@topic a T\n@index x, X", 2, "in the index already"),
+    ("@topic a T\n@index x|y", 2, "cannot be in the index"),
 ]
 fails = 0
 
@@ -98,7 +109,7 @@ def main():
     # A command may be used before the file that defines it.
     write("a.grc", 'menu MENU_A\n popup "&X"\n  item "Y" a.b\n end\nend\n')
     write("h.txt", "@topic z.last Last\none\ntwo\n\n  as is\n"
-          "@topic b First\nto [[z.last|the end]]\n")
+          "@topic b First\n@index start, zero\nto [[z.last|the end]]\n")
     files = ["ok.grc", "h.txt", "a.grc"]
     rc, err = grc("-o", "out", *files)
     check(rc == 0 and err == "", "valid files: " + err)
@@ -112,7 +123,8 @@ def main():
         topics[e[:32].rstrip(b"\0")] = h[at:at + n]
     check(topics == {b"b": b"First\nto \1z.last\2the end\3\n",
                      b"index": b"Index\n  \1b\2First\3\n"
-                               b"  \1z.last\2Last\3\n",
+                               b"  \1z.last\2Last\3\n"
+                               b"  \1b\2start\3\n  \1b\2zero\3\n",
                      b"z.last": b"Last\none two\n\n  as is\n"},
           "help topics %r" % topics)
 

@@ -1,9 +1,22 @@
-# dict.mk -- builds the spelling dictionaries (docs/formats/gsd.md):
+# dict.mk -- builds the files that Write reads: its templates, thesaurus and
+# phrases, and the spelling dictionaries (docs/formats/gsd.md):
 # english.gsd from the lists in res/dict, and spelltst.gsd for the unit
 # tests with the words that are in it.
 
 DICTLIST := res/dict/en_US-large.dic
 DICTS := $(addprefix $(GENDIR)/,english.gsd spelltst.gsd spelltst.txt)
+# Templates, the thesaurus and the phrases of the style checker, for Write.
+TMPLS := $(patsubst res/%,$(GENDIR)/%,$(wildcard res/tmpl/*.gw))
+DICTS += $(TMPLS) $(GENDIR)/english.gth $(GENDIR)/english.phr
+$(TMPLS): $(GENDIR)/tmpl/%: res/tmpl/%
+	@mkdir -p $(dir $@)
+	cp $< $@
+$(GENDIR)/english.gth: tools/mkthes.py res/thes/english.txt
+	@mkdir -p $(GENDIR)
+	python3 tools/mkthes.py -o $@ res/thes/english.txt
+$(GENDIR)/english.phr: res/thes/english.phr
+	@mkdir -p $(GENDIR)
+	cp $< $@
 
 $(GENDIR)/english.gsd: tools/mkdict.py $(DICTLIST) $(DICTLIST:.dic=.aff)
 	@mkdir -p $(GENDIR)

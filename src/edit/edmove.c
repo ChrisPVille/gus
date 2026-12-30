@@ -17,11 +17,17 @@ static u32 beside(EdView *v, int right, int extend)
 static u32 line_edge(EdView *v, int end)
 {
     const EdRow *r;
+    u32 from, to;
 
     ed_reveal(v);
     if (v->cy < 0)
         return v->cur;
     r = &v->row[v->cy];
+    if (r->flags & ER_TALL) {
+        if (!ed_cell(v, v->cur, &from, &to))
+            return r->pos;
+        return end ? to : from;
+    }
     return end ? r[1].pos - 1 : r->pos;
 }
 
@@ -60,10 +66,11 @@ static void to_row(EdView *v, int y, int dir, int extend)
 
 static void by_line(EdView *v, int dir, int extend)
 {
+    u32 pos;
     int y;
 
     (void)goal(v);
-    y = v->cy + dir;
+    y = GUS_MAX(v->cy, 0) + dir;
     for (;;) {
         if (y < 0 || y >= v->h) {
             if (ed_scroll(v, dir) == 0)
@@ -72,11 +79,16 @@ static void by_line(EdView *v, int dir, int extend)
         }
         if (v->row[y].flags & ER_NONE)
             return;
-        if (!(v->row[y].flags & ER_BREAK))
-            break;
+        if (!(v->row[y].flags & ER_BREAK)) {
+            pos = ed_pos_at(v, y, v->goal);
+            /* Several lines may be one place: of an object, beside a cell with
+             * less text than its neighbour. */
+            if (pos != v->cur || !(v->row[y].flags & ER_TALL))
+                break;
+        }
         y += dir;
     }
-    ed_move(v, ed_pos_at(v, y, v->goal), extend);
+    ed_move(v, pos, extend);
 }
 
 /* One line stays in sight. At the edge of the document the cursor goes to
@@ -175,7 +187,8 @@ int ed_move_command(EdView *v, u16 cmd)
         return GE_UNSUPPORTED;
     }
     v->goal = -1;
-    ed_move(v, to, extend);
+    ed_move(v, ed_snap(v, to, to > v->cur && cmd != CMD_EDIT_END &&
+                       cmd != CMD_EDIT_BOTTOM), extend);
     return GE_OK;
 }
 

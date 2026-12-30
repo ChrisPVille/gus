@@ -33,9 +33,8 @@ static void gold_files(const char *name)
 /* Until the dates and sizes are there. */
 static void settle(void)
 {
-    while (dk_files_busy())
-        tui_step(0);
-    tui_update();
+    tk_drain();
+    CHECK(!dk_files_busy());
 }
 
 static void begin(void)

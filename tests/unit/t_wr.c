@@ -382,7 +382,9 @@ static void test_status(void)
     wt_pause();
     CHECK(tk_shows(24, "Pg  1 Par   1 Ln 1 Col  6 p       INS*"));
     /* Typing leaves it alone until there is a pause. */
-    wt_type("!");
+    tk_key('!');
+    while (tui_step(0))
+        ;
     CHECK(tk_shows(24, "Col  6"));
     wt_pause();
     CHECK(tk_shows(24, "Col  7"));

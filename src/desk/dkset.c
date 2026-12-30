@@ -17,7 +17,7 @@ static Choice choices[] = {
     { ID_SET_TERM, "term",
       "auto\nvt100\nvt102\nvt220\nansi\nxterm\nlinear" },
     { ID_SET_THEME, "theme", "auto\nmono\nblue\ndark\nplain" },
-    { ID_SET_KEYS, "keymap", "auto\nvt100\ncua" },
+    { ID_SET_KEYS, "keymap", "auto\nvt100\ncua\nwordstar\nlotus" },
     { ID_SET_DRIVER, "print.driver", "ps\npcl\ntext" },
     { ID_SET_PAPER, "paper", "a4\nletter\nlegal\na5" }
 };

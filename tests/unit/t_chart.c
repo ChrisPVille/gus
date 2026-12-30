@@ -526,6 +526,7 @@ static void test_pages(void)
     int k, m;
     u32 is;
 
+    pr_compress = 0;
     for (i = 0; i < GUS_COUNT(pages); i++)
         for (k = 0; k < 4; k++) {
             xs = sx;

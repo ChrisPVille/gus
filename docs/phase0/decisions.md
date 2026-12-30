@@ -239,3 +239,98 @@ rows are not built and 11 are partly built or untested
 work without a later phase's module, and what only real hardware can test
 is built and marked untested.
 
+
+### DR-19: a session is a good neighbour (accepted by the owner, 2026-12-29)
+
+Problem. With four users typing in four programs on one CMMC-68 a key took
+0.12 s (median) and 0.56 s (95%) to show at 5 characters a second, and seconds
+at 11. The account of the processor showed why: a session used 460 K cycles for
+a key that needs 170 K. The rest was the loop asking each of up to 12 sources
+of idle work after each key, with a `poll()` (24 K) and a look at the clock
+(9 K) before each. Sessions at rest did the same three to six times a second:
+12 to 24 M cycles a minute each. NetBSD gives whoever computes 100 ms before
+the next one gets a turn, and once a typist uses a fifth of the processor he
+has no better priority than background work.
+
+Decision.
+- *At rest a session sleeps.* One system call waits until the next thing is
+  due; after 6 seconds without events that is a tick a minute. Who needs an
+  earlier time asks for it.
+- *Background work waits for a pause* of 0.3 s in the typing. When it is under
+  way it goes on between keys, but if others need the processor only with 8
+  slices a second, and with a real sleep of 20 ms after every second slice.
+  Sleeping is the only means: `sched_yield()` does not give way to a process of
+  lower priority, and `nice` cannot be taken back.
+- *What is typed ahead is handled together*: up to 8 waiting keys, then one
+  screen update and one write. No key is dropped; under load the screen moves
+  in steps of some characters.
+
+Consequences.
+- A Save is complete as before while the user pauses. While he goes on typing
+  and the machine is busy, the bound is 8 slices a second.
+- Work with a time of its own may be late by up to a minute at rest: trying
+  again to write a file after an error (after 60 s: up to 120 s), noticing
+  midnight. Reminders ask for their time.
+- Times in the journal come from the last tick: the first entries after a rest
+  can carry a time up to a minute too early.
+- DOS keeps polling: it has one user.
+
+Amendment to DR-15 (accepted by the owner with DR-19: "interactivity is
+absolutely critical"):
+`mem_warm()` makes the segments in use and the next four (128 KB) resident, no
+longer the whole budget. That was 58 to 71 M cycles for each session after its
+start, and memory that most sessions never used; it is 30 to 41 M now. What is
+given up: a document that needs more than 128 KB at once waits 12 ms a page for
+the rest, about 0.3 s for 100 KB of text. `WARM_AHEAD` in gusmem.c set to a
+large number restores the old behaviour.
+
+### DOS install disks (owner, 2026-12-29)
+
+The prime target for the DOS install set is the 1.44 MB disk: most machines of
+the era have been fitted with such a drive. Disks of 720 KB must stay possible,
+in whatever number the suite needs; "two disks" (LT-7) is no longer a limit.
+The release makes both sets from the same packed files. Choosing modules at
+installation, and running with only some of them present, is a stretch goal
+(the first installer already offers it: keep it working, do not let it hold up
+a release).
+
+### Font metrics, kerning pairs and hyphenation patterns (owner, 2026-12-29)
+
+Accepted: the widths and kerning pairs taken from the metric files of the core
+fonts, and the hyphenation patterns and exception list from GNU roff, are in
+GUS under the permissions quoted in docs/LICENSES.md, with their notices.
+
+### DR-20: the DOS overlay link (owner, 2026-12-29)
+
+Problem. wlink refuses an overlay vector whose near call to the loader spans
+more than 32 KB (E2025); the check is needless, since a near call wraps within
+its segment. The stock linker takes 2,306 vectors, the tree needs over 3,000,
+and each vector is 10 resident bytes.
+
+Decision, in this order:
+1. The DOS edition is linked with a corrected wlink: a build step copies the
+   official linker, checks it byte for byte and changes the two bytes of the
+   check. The official file is not altered. BUILD.md says so.
+2. Cold overlay sections of one directory are merged up to about 24 KB by the
+   build tooling; hot sections stay as they are.
+3. Before the alpha: a generated gate per section (one vector for a section's
+   functions called from other sections), in mk/ovl.py, without changes to the
+   C sources.
+Fallback if Phases 3 and 4 still break the resident budget: three or four
+grouped executables (Desk+Write, Calc+Show, Cards+Cal+Plan+Notes, Term+tools).
+Until step 3 the resident set may be over its budget and is recorded as over.
+
+### The DOS edition carries the spec's subset (owner, 2026-12-29)
+
+Requirements that the catalogue marks "Full" (63 of the 203 of Phases 1 and 2)
+are built for Unix only. The DOS edition carries the rows marked "both" and
+"GUS-NU"; a Full row may be offered on DOS later if it fits. Their commands and
+menu items do not appear on DOS.
+
+### Text outside ASCII (owner, 2026-12-29)
+
+The suite stays English and 7-bit ASCII as the specification says. Printing
+of Latin-1 (and the printable characters of code page 1252) was built ahead of
+its phase and is kept: imported names print correctly. Screen and keyboard do
+not convert, and typing accented letters is not supported until Phase 5
+(PR-22, FF-1); the release notes say so.

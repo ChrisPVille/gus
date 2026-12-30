@@ -100,6 +100,11 @@ typedef struct RecField {
     u8 width;                   /* cells in a list, 0 if not given */
 } RecField;
 
+/* A field whose label begins with '-' is kept, exported and searched like any
+ * other, but not shown to the user: lists, details, forms and pages leave it
+ * out. */
+#define rec_hidden(f) ((f)->label[0] == '-')
+
 int rec_field_count(const RecSet *s);
 const RecField *rec_field_info(const RecSet *s, int field);
 /* Number of a field, -1 if there is none of this name. */
@@ -407,7 +412,6 @@ struct RecBook {
     u16 uses;                   /* windows */
     u8 drop;                    /* the user does not want the changes ... */
     u32 drop_rev;               /* ... up to this revision */
-    i8 save_err;                /* the error of a save that was told last */
 };
 
 /* Call it from the module's init. Then journals are written in idle time,
@@ -427,13 +431,18 @@ void rec_book_release(RecBook *b);
  * in idle time, by the books. */
 int rec_book_save(RecBook *b);
 /* For a status line: '*' the document is changed, '+' its file is still being
- * written, '~' it had no index, which is being made, or ' '. */
+ * written, '!' that has failed, '~' it had no index, which is being made, or ' '. */
 int rec_book_sign(const RecBook *b);
 int rec_book_save_as(RecBook *b);       /* asks for the name */
+/* Gives a window of the book the name of the file and the title of the book. */
+void rec_book_caption(const RecBook *b, TuiWin *w);
 /* A change made by the user: says why it failed. */
 int rec_book_did(RecBook *b, int status);
 /* edit.undo and edit.redo. */
 void rec_book_undo(RecBook *b, int redo);
+/* Opens a file that others own for a look-up, or shares it if it is open: it is
+ * read only, takes no lock and tells the user nothing (CD-2). */
+int rec_book_peek(RecBook **out, const DocType *type, const char *path);
 /* The user's file of this name in ~/gus ("cards.grf"). */
 int rec_default_path(char *buf, u16 size, const char *name);
 
@@ -529,7 +538,8 @@ typedef struct RecForm {
     int (*check)(void *ctx, RecDraft *r);
 } RecForm;
 /* Edits a draft. IDOK: the draft has the new values, to be committed.
- * Shows at most 32 fields; the dialog has two columns if it needs them. */
+ * Shows at most 32 fields; the dialog has two columns if it needs them. With
+ * fields NULL those that are hidden are left out. */
 int rec_form_run(const RecForm *f, RecDraft *r);
 /* Edits a text of several lines in a window of its own, modally. IDOK if it
  * was changed. size at most REC_TEXT_MAX + 1. */
@@ -555,6 +565,7 @@ int rec_csv_read(Doc *d, IoRd *r, u16 *added, u16 *unknown, RecStepFn step,
 #define REC_P_LIST 0            /* a table with rules, one row a record */
 #define REC_P_CARDS 1           /* a paragraph a record: head and lines */
 #define REC_P_LABELS 2          /* sheets of labels */
+#define REC_P_ENVELOPES 3       /* an envelope a record (CD-7) */
 
 typedef struct RecPrint {
     RecView *view;              /* must not change while a job runs */
@@ -568,7 +579,13 @@ typedef struct RecPrint {
     void *ctx;
     u8 across, down;            /* labels on a sheet */
     PrLen lw, lh;               /* size of a label */
+    u8 envelope;                /* envelopes: rec_envelope() */
+    const char *sender;         /* lines ended by '\n', may be NULL */
 } RecPrint;
+/* Name and size of envelope i, from 0; NULL after the last. */
+const char *rec_envelope(int i, PrLen *w, PrLen *h);
+/* By its name, in any case and without blanks and dots ("no10"); -1. */
+int rec_envelope_named(const char *name);
 
 typedef struct RecPrinter RecPrinter;
 /* Makes a source for pr_job_begin(). The settings are copied. For labels

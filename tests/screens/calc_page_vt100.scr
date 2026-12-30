@@ -14,15 +14,15 @@ text
 ||    6    |  Title rows:                        (such as A1:A2)      |         :|
 ||    7    |               [ ] Grid lines     [ ] Row and column names|         :|
 ||    8    |               [X] Charts below the cells                 |         :|
-||    9    |  Header:                                                 |         :|
-||   10    |  Footer:                                                 |         :|
-||   11    |               left|centre|right; &p page, &P pages,      |         :|
-||   12    |               &d date, &t name of the sheet              |         :|
-||   13    |                                                          |         :|
-||   14    |                 <   OK   >    < Cancel >                 |         :|
-||   15    |                                                          |         :|
-||   16    +----------------------------------------------------------+         :|
-||   17                                                                         :|
+||    9    |               [ ] Notes at the end                       |         :|
+||   10    |  Header:                                                 |         :|
+||   11    |  Footer:                                                 |         :|
+||   12    |               left|centre|right; &p page, &P pages,      |         :|
+||   13    |               &d date, &t name of the sheet              |         :|
+||   14    |                                                          |         :|
+||   15    |                 <   OK   >    < Cancel >                 |         :|
+||   16    |                                                          |         :|
+||   17    +----------------------------------------------------------+         :|
 ||   18                                                                         v|
 |+------------------------------------------------------------------------------+|
 | Sorted                                              Sheet1              READY* |
@@ -39,6 +39,7 @@ attr
 |caaaaaa...c..d............ffffffffffffffffffff.......................c.........c|
 |caaaaaa...c...................d.............................d........c.........c|
 |caaaaaa...c...................d......................................c.........c|
+|caaaaaa...c...................d......................................c.........c|
 |caaaaaa...c..d............fffffffffffffffffffffffffffffffffffffffff..c.........c|
 |caaaaaa...c..d............fffffffffffffffffffffffffffffffffffffffff..c.........c|
 |caaaaaa...c..........................................................c.........c|
@@ -47,7 +48,6 @@ attr
 |caaaaaa...c.................dddddddddd...............................c.........c|
 |caaaaaa...c..........................................................c.........c|
 |caaaaaa...cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........c|
-|caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |abbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|

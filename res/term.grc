@@ -1,0 +1,186 @@
+# term.grc -- Term, the terminal program (src/term).
+#
+# KEYS. While Term is connected every key goes to the other side but the one
+# for the menu (F10, PF1): so nothing here is bound to a key but what helps
+# before that.
+
+# ---- commands ----
+command term.open "Terminal" "Work on another computer through a serial line"
+command term.call "Dial Number" "Dial a telephone number through the modem" arg
+command term.connect "Connect..." "Choose a connection, or change the list of them"
+command term.disconnect "Disconnect" "Give the line back"
+command term.dial "Dial" "Dial the telephone number of this connection"
+command term.hangup "Hang Up" "Have the modem end the call"
+command term.break "Send Break" "Send the break signal, 0.3 seconds long"
+command term.menukey "Send Menu Key" "Send the key that opens this menu to the other side"
+command term.capture "Capture..." "Write what comes in to a file, or stop that"
+command term.text "Send Text..." "Send a text file as if it were typed, or stop that"
+command term.sendfile "Send File..." "Send a file with a protocol that corrects errors"
+command term.receive "Receive File..." "Receive files with a protocol that corrects errors"
+command term.echo "Local Echo" "Show what you type, for lines that do not"
+command term.back "Look Back" "Show what has scrolled off the screen"
+command term.full "Full Screen" "Use all lines of the screen; the menu key leads back"
+command term.reset "Reset" "Clear the screen and forget modes and colours"
+
+# ---- keys ----
+context KC_TERM
+
+keymap cua
+  KC_TERM Enter        term.connect
+end
+
+# ---- strings ----
+string STR_TM_TITLE "Terminal"
+string STR_TM_WIN "Terminal - %s"
+string STR_TM_CONNECT "connect"
+string STR_TM_OPEN "open %s"
+string STR_TM_OFFLINE "Not connected"
+string STR_TM_ONLINE "Connected"
+string STR_TM_ENDED "Ended"
+string STR_TM_NOCARR "No carrier"
+string STR_TM_LOGGED "Capture"
+string STR_TM_LOST "  Lost %lu"
+string STR_TM_HINT "~%s~ Menu  Other keys are sent"
+string STR_TM_OFF_HINT "~Enter~ Connect  ~%s~ Menu"
+string STR_TM_BACK_HINT "~Up~ ~Down~ ~PgUp~ ~PgDn~ ~Home~ look back  ~Enter~ goes on"
+string STR_TM_GONE "The other side has ended the connection."
+string STR_TM_LEAVE "Term is connected: %s.\nEnd this connection?"
+string STR_TM_UNKNOWN "There is no connection named %s."
+string STR_TM_LINE "Serial line"
+string STR_TM_MODEM "Modem"
+string STR_TM_SHELL "This machine"
+string STR_TM_FLOW0 "None"
+string STR_TM_FLOW1 "XON/XOFF"
+string STR_TM_FLOW2 "RTS/CTS"
+string STR_TM_FLOW3 "Both"
+string STR_TM_NO_NAME "Give the connection a name, without the character ]."
+string STR_TM_NO_LINE "Give the line: COM1 to COM4 on DOS, a device such as\n/dev/tty01 on Unix, or there ! and a command."
+string STR_TM_KEEP "keep the connections"
+string STR_TM_DELETE "Delete the connection %s?"
+string STR_TM_LOG "write the capture file"
+string STR_TM_LOG_FULL "Capture has ended: its file cannot be written."
+string STR_TM_TEXT "Send Text"
+string STR_TM_PAUSE "&Pause after each line, in 1/1000 seconds:"
+string STR_TM_READ "read the file"
+string STR_TM_SENT "Sent."
+string STR_TM_NO_PRINT "The other side wants to print, but the printer does not work."
+string STR_TM_FILES "File Transfer"
+string STR_TM_SEND "send the file"
+string STR_TM_RECV "receive the file"
+string STR_TM_SENDING "Sending. The other side must be receiving.\nEsc stops."
+string STR_TM_RECEIVING "Receiving. The other side must be sending.\nEsc stops."
+string STR_TM_GOT "%d received, the last one as\n%s\n\nParts sent again: %d"
+string STR_TM_DONE "%d sent. Parts sent again: %d"
+string STR_TM_STOPPED "The transfer was stopped."
+string STR_TM_NO_RZ "The programs sz and rz are not installed here.\nUse YMODEM, which GUS knows itself."
+string STR_TM_RZ_BAD "The transfer did not succeed (status %d)."
+string STR_TM_WHAT_SEND "&File:"
+string STR_TM_WHAT_RECV "&Into:"
+string STR_TM_DIAL "Dial"
+string STR_TM_DIALLING "Dialling %s. Esc stops."
+string STR_TM_NO_NUMBER "There is no telephone number."
+string STR_TM_NO_MODEM "The modem does not answer."
+string STR_TM_ANSWER "The modem says:\n%s"
+string STR_TM_IN_USE "Term is connected. Disconnect it first."
+string STR_TM_WHICH "No connection is marked as a modem.\nMark one in the list of the terminal."
+string STR_TM_LIFT "The modem has dialled.\nLift the receiver, then press Enter."
+string STR_TM_HANGING "Hanging up ..."
+
+# ---- menus ----
+menu MENU_TERM
+  popup "&File"
+    item "&Connect..." term.connect
+    item "&Disconnect" term.disconnect
+    separator
+    item "Capt&ure..." term.capture
+    item "Send &Text..." term.text
+    item "&Send File..." term.sendfile
+    item "&Receive File..." term.receive
+    separator
+    item "C&lose" window.close
+    item "E&xit" app.quit
+  end
+  popup "&Line"
+    item "&Dial" term.dial
+    item "&Hang Up" term.hangup
+    item "Send &Break" term.break
+    item "Send &Menu Key" term.menukey
+    separator
+    item "Local &Echo" term.echo
+    item "&Reset" term.reset
+  end
+  popup "&View"
+    item "Look &Back" term.back
+    item "&Full Screen" term.full
+  end
+  popup "&Window"
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
+    item "&Tile" window.tile
+    item "&Cascade" window.cascade
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "keys"
+  end
+end
+
+# ---- dialogs ----
+dialog DLG_TM_LIST "Connections" 66 17
+  list   ID_TM_LIST     1  1 62 10
+  button IDOK           1 13 11 "Connect" default
+  button ID_TM_NEW     14 13 10 "&New..."
+  button ID_TM_EDIT    26 13 13 "&Change..."
+  button ID_TM_DELETE  41 13 10 "&Delete"
+  button IDCANCEL      53 13 10 "Cancel"
+end
+
+dialog DLG_TM_CONN "Connection" 62 17
+  label  -              2  1 12 "&Name:"
+  edit   ID_TM_NAME    16  1 24 max=23
+  label  -              2  2 12 "&Line:"
+  edit   ID_TM_LINE    16  2 42 max=63
+  label  -              2  4 12 "&Speed:"
+  combo  ID_TM_SPEED   16  4 12
+  label  -             32  4 12 "&Format:"
+  combo  ID_TM_FORM    45  4 10
+  label  -              2  5 12 "Flo&w control:"
+  combo  ID_TM_FLOW    16  5 12
+  check  ID_TM_ECHO    32  5 26 "Local &echo"
+  check  ID_TM_BS      16  6 42 "&Backspace key sends Ctrl+H"
+  group  -              1  8 58 5 "Modem"
+  check  ID_TM_ISMODEM  3  9 40 "There is a &modem on this line"
+  label  -              3 10 12 "&Prepare:"
+  edit   ID_TM_INIT    16 10 40 max=39
+  label  -              3 11 12 "N&umber:"
+  edit   ID_TM_PHONE   16 11 40 max=39
+  button IDOK          18 13 10 "OK" default
+  button IDCANCEL      32 13 10 "Cancel"
+end
+
+dialog DLG_TM_LOG "Capture" 60 9
+  label  -              2  1 8 "&File:"
+  edit   ID_TM_LOGFILE 11  1 45 max=199
+  check  ID_TM_LOGADD  11  2 44 "&Add to the file if it is there"
+  check  ID_TM_LOGALL  11  3 44 "With all &control characters"
+  button IDOK          17  5 10 "OK" default
+  button IDCANCEL      31  5 10 "Cancel"
+end
+
+dialog DLG_TM_XFER "File Transfer" 60 13
+  radio  ID_TM_Z        2  1 50 "&ZMODEM (the programs sz and rz of Unix)"
+  radio  ID_TM_Y        2  2 50 "&YMODEM"
+  radio  ID_TM_X        2  3 50 "&XMODEM"
+  radio  ID_TM_XK       2  4 50 "XMODEM, &1 KB at a time"
+  text   ID_TM_WHAT     2  6 8 1 ""
+  edit   ID_TM_PATH    11  6 45 max=199
+  check  ID_TM_RESUME  11  7 45 "&Continue a file sent in part (ZMODEM)"
+  button IDOK          17  9 10 "Begin" default
+  button IDCANCEL      31  9 10 "Cancel"
+end

@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 7 5
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+------------------------------------ t.gw ------------------------------------+|
+||A G+----------------------------- Thesaurus ------------------------------+   ^|
+||Xyz|                                                                      |   :|
+||   |  Meanings of "garden":                     Words:                    |   :|
+||   |   noun plot, yard, allotment                plot                     |   #|
+||   |                                             yard                     |   :|
+||   |                                             allotment                |   :|
+||   |                                                                      |   :|
+||   |                                                                      |   :|
+||   |                                                                      |   :|
+||   |                                                                      |   :|
+||   |                                                                      |   :|
+||   |                                                                      |   :|
+||   |                                                                      |   :|
+||   |                                                                      |   :|
+||   |  Replace with:  Garden                                               |   :|
+||   |                                                                      |   :|
+||   |  < Replace  >  < Look Up  >                            <  Close   >  |   :|
+||   |                                                                      |   :|
+||   +----------------------------------------------------------------------+   :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                      Pg  1 Par   1 Ln 1 Col  1 p       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccccc......ccccccccccccccccccccccccccccccccccccc|
+|c...cccccccccccccccccccccccccccccc.ddddddddddccccccccccccccccccccccccccccccc....|
+|ceeec......................................................................c...c|
+|c...c...............................................d......................c...c|
+|c...c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa....dddd.....................c....|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c..........d......ffffffffffffffffffffffffffffffffffffffff.............c...c|
+|c...c......................................................................c...c|
+|c...c..dddddddddddd....d...................................................c...c|
+|c...c......................................................................c...c|
+|c...cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc...c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

@@ -1,25 +1,25 @@
 gus-screen 1
 size 80 24
-cursor 21 4
+cursor 21 3
 text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
-|+---------------------------------- mill.gw -----------------------------------+|
-||      +-------------------------- Page Setup --------------------------+      ^|
-||ITS HI|                                                                |      :|
-||The mi|  Paper:     a4           v    (*) Portrait   ( ) Landscape     |ce.   #|
-||Its wh|                                                                | the  :|
-||villag| + Margins (mm, in or pt) ------------------------------------+ |      :|
-||* Whea| | Top:     25mm                Bottom:  25mm                 | |      :|
-||  - mo| | Left:    25mm                Right:   25mm                 | |      :|
-||* Barl| +------------------------------------------------------------+ |      :|
-|| 1. Cl|              Left             Centre           Right           |      :|
-|| 2. Gr|  Header:                                                       |      :|
-||    A |  Footer:                     &p                                |      :|
-||run --|             &p page  &P pages  &d date  &t title  && for &     |      :|
-||Today |                                                                |      :|
-||It can|  Title:     The Mill                                           |      :|
-||      |                                                                |      :|
+|+------+-------------------------- Page Setup --------------------------+------+|
+||      |                                                                |      ^|
+||ITS HI|  Paper:     a4           v    (*) Portrait   ( ) Landscape     |      :|
+||The mi|                                                                |ce.   #|
+||Its wh| + Margins (mm, in or pt) ------------------------------------+ | the  :|
+||villag| | Top:     25mm                Bottom:  25mm                 | |      :|
+||* Whea| | Left:    25mm                Right:   25mm                 | |      :|
+||  - mo| +------------------------------------------------------------+ |      :|
+||* Barl|              Left             Centre           Right           |      :|
+|| 1. Cl|  Header:                                                       |      :|
+|| 2. Gr|  Footer:                     &p                                |      :|
+||    A |             &p page  &P pages  &d date  &t title  && for &     |      :|
+||run --|                                                                |      :|
+||Today |  Title:     The Mill                                           |      :|
+||It can|                                                                |      :|
 ||      |  Number of the first page: 1                                   |      :|
+||      |  [ ] Hyphenate             [ ] Kerning                         |      :|
 ||      |                                                                |      :|
 ||      |                    <   OK   >    < Cancel >                    |      :|
 ||      |                                                                |      :|
@@ -28,11 +28,10 @@ text
 | PF1 Menu  PF2 Help                      Pg  1 Par   2 Ln 1 Col 12 h1      INS  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
-|c......ccccccccccccccccccccccccccc.dddddddddddccccccccccccccccccccccccccc.......|
-|cddddddc................................................................c......c|
-|c......c....d........aaeeeeeeeeeeee.........d.............d.............c.......|
-|c......c................................................................c......c|
+|cccccccccccccccccccccccccccccccccc.dddddddddddcccccccccccccccccccccccccccccccccc|
+|c......c................................................................c.......|
+|cddddddc....d........aaeeeeeeeeeeee.........d.............d.............c......c|
+|c......c................................................................c.......|
 |c......c.c........................ccccccccccccccccccccccccccccccccccccc.c......c|
 |c......c.c.d........ffffffffffff........d........ffffffffffff.........c.c......c|
 |c......c.c..d.......ffffffffffff........d........ffffffffffff.........c.c......c|
@@ -41,10 +40,11 @@ attr
 |c......c..d..........fffffffffffffff..fffffffffffffff..fffffffffffffff..c......c|
 |c......c..d..........fffffffffffffff..fffffffffffffff..fffffffffffffff..c......c|
 |c......c................................................................c......c|
-|cddddd.c................................................................c......c|
-|c......c...d.........fffffffffffffffffffffffffffffffffffffffffffffffff..c......c|
+|c......c................................................................c......c|
+|cddddd.c...d.........fffffffffffffffffffffffffffffffffffffffffffffffff..c......c|
 |c......c................................................................c......c|
 |c......c..d.........................fffffff.............................c......c|
+|c......c.......d........................d...............................c......c|
 |c......c................................................................c......c|
 |c......c....................dddddddddd..................................c......c|
 |c......c................................................................c......c|

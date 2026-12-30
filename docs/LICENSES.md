@@ -15,7 +15,10 @@ own files say, and where that leaves a question. It is not legal advice.
 |---|---|---|---|---|
 | GUS itself | yes | yes | yes | yes |
 | The word list, as `english.gsd` | yes | yes | yes | as `res/dict/` |
+| Thesaurus, phrases of the style checker and templates of Write | yes | yes | yes | as `res/thes/` and `res/tmpl/` |
 | Widths of the printer fonts, in the program | yes | yes | yes | as `src/print/pr_metrics.c` |
+| Kerning pairs, in the program | yes | yes | yes | as `src/print/pr_kerns.h` |
+| Hyphenation patterns, in the program | yes | yes | yes | as `res/hyph/` and `src/print/pr_hytab.c` |
 | Open Watcom's runtime library and overlay manager | in GUS.EXE | - | - | - |
 | NetBSD's C library and start-up code | - | in `bin/gus` | - | - |
 | libgcc of GCC | - | in `bin/gus` | perhaps a few routines | - |
@@ -35,10 +38,41 @@ licence for the affix file. They have to go with every copy of the
 dictionary, and do. They ask for nothing that version 3 of the GPL does not
 allow to be asked. `res/dict/README` tells where `common.txt` comes from.
 
+**Thesaurus, phrases, templates.** `res/thes/english.txt`, `res/thes/english.phr` and the files in
+`res/tmpl/` were written for GUS and are under its licence, GPL-3.0-only. Nothing in them was
+taken from another thesaurus or from GNU diction.
+
 **Font widths.** `src/print/pr_metrics.c` holds numbers taken by `tools/afm2c.py`
-from the metrics of the URW base-35 fonts. The metrics name (URW)++ as holder
-of the copyright; under which licence the copy used was given out is not
-recorded in this tree: *not determined*. The fonts themselves are not in GUS.
+from the metrics of the URW base-35 fonts: ASCII, Latin-1 and the further
+characters of Windows code page 1252, without the names of the glyphs. For all
+characters that GUS uses they are the same numbers as in Adobe's metrics of the PDF core fonts, whose
+permission is below (`tools/kern2c.py --check` compares them), so the
+question under which licence the URW copy was given out need not be settled. The
+fonts themselves are not in GUS.
+
+**Kerning pairs.** `src/print/pr_kerns.h` is made by `tools/kern2c.py` from the
+AFM files of the PDF core fonts (Times and Helvetica): Copyright (c) 1985, 1987,
+1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated. All Rights
+Reserved. It has been modified: only the pairs of ASCII characters, packed. The
+AFM files came from the package python-matplotlib 3.11.2 and are not in GUS.
+Their permission:
+
+> This file and the 14 PostScript(R) AFM files it accompanies may be used, copied,
+> and distributed for any purpose and without charge, with or without modification,
+> provided that all copyright notices are retained; that the AFM files are not
+> distributed without this file; that all modifications to this file or any of
+> the AFM files are prominently noted in the modified file(s); and that this
+> paragraph is not modified. Adobe Systems has no responsibility or obligation
+> to support the use of the AFM files.
+
+**Hyphenation.** `src/print/pr_hytab.c` is made by `tools/mkhyph.py` from the two
+files in `res/hyph/`, taken unchanged from GNU roff 1.24.2. The patterns for
+American English (hyph-utf8, version 2005-05-30): Copyright (C) 1990, 2004, 2005
+Gerard D.C. Kuiken. "Copying and distribution of this file, with or without
+modification, are permitted in any medium without royalty provided the
+copyright notice and this notice are preserved." The words of the exception log of
+TUGboat: "Copyright 2008 TeX Users Group. You may freely use, modify and/or
+distribute this file."
 
 **NetBSD.** The program for the CMMC-68 is linked statically. `make dist` reads
 from the linker's map which parts of the C library are in it, and collects
@@ -68,7 +102,10 @@ emulation it brings and the overlay manager of Open Watcom, under the Sybase Ope
 License, version 1.0 (`WATCOM.TXT`). What it says that matters here:
 
 - Section 2.2(c): whoever deploys changed versions of the covered code must make
-  the source of the changes public. GUS changes nothing in it.
+  the source of the changes public. GUS changes nothing in it. The build
+  links GUS.EXE with a changed copy of the linker (two bytes: `tools/wlinkfix.py`, which
+  is public with this repository and says what they do). The copy is made on the
+  builder's machine and is in no archive; what the linker puts into GUS.EXE is unchanged.
 - Section 2.2(d): who gives out covered code only as object code must put a
   prominent notice, in the code and in the documentation, that says that and
   where its source is to be had.

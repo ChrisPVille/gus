@@ -27,9 +27,9 @@ still change before version 1.0.
   again: your work comes back. Do not delete the journal while you need it.
 - When GUS says "Saved" your work is safe in the journal. The document file
   itself is written in the next seconds while you pause; the status line shows `+`
-  until that is done. (`*` means changes that are not saved.) **If you copy a document with other tools, first
-  close it or wait until the `+` is gone.** After a power cut in between open
-  the document in GUS once before you copy it.
+  until that is done, or `!` if it cannot be written. (`*` means changes that are not saved.) **If you copy a document with other tools, first
+  close it or wait until the `+` is gone.** After a power cut in between start
+  GUS once before you copy it: it completes the file within a minute or so.
 - Not every program saves in this way yet; where it does not, a save takes
   longer and the file is complete when it ends.
 
@@ -122,19 +122,102 @@ Speeds are of the simulated CMMC-68 at 8 MHz: 8 million cycles are a second.
   once a minute while the disk is busy.
 - **DOS, memory:** about 1,200 contacts, 1,200 tasks or 1,400 events open in one
   file (measured with 218 KB free for data). From 1,000 on, sorting anew may lack memory.
-- **DOS, never seen working:** CGA, mouse, 43 and 50 lines, the printer
-  port, and the save in two stages on a real disk.
+- **DOS, never seen working:** CGA, mouse, 43 and 50 lines, the printer and
+  serial ports, an 8087, EMS and XMS memory, installing from real floppies, and the save in two stages on a real disk.
 - **DOS, shared drives:** each PC needs its own name (`SET GUSHOST=...`), or it takes
   the locks of the others for old ones. A lock can stay behind after a crash.
 - **Memory full:** a message may fail to appear, which counts as Cancel.
-- **Write:** no tables, outline, sections, mail merge, pictures, hyphenation or
+- **Write:** no tables, outline, sections, pictures, hyphenation or
   index. Two footnotes need a space between them. The spelling is US English.
-- **Calc:** no split windows; names stand for ranges only.
+- **Calc:** pasted and filled cells are not checked against Validation, only marked; names stand for ranges only.
 - **Show:** no pictures and no tables from Calc; a chart is described by typing.
-- **Cards:** no envelopes. **Cal:** no time zones, no "this and all later dates" for a series.
+- **Cards, Cal:** nothing is sent by mail: invitations are files. Holidays that move with Easter
+  are entered by hand.
   **Plan:** the outline cannot be folded, Find looks at titles only.
 - **Unix, links:** saving a document through a symbolic link replaces the link.
 - Documents on NFS and printing through a real spooler are untested.
+
+## Please try, where nothing is lost by it
+
+What an emulator cannot show, on a copy of a document:
+
+- Switch the power off just after "Saved", and once more while the `+` is there.
+  Is the document in Desk again, with what you saved? On DOS, are files such as
+  `REPORT.GWB` or `REPORT.GWT` left beside it?
+- The same just after "Exported": can the file be read?
+- Print a sheet of labels and an envelope with Mail Merge (Tools menu, Document): do the texts sit where
+  they should on your printer's paper?
+- Print a document with a picture (Format, Insert, Picture: an EPS file) on a PostScript
+  printer, and one with two columns and a table over two pages on any printer. Is all of it
+  where Preview shows it?
+- Print to a dot matrix printer with "Epson FX" or "Epson LQ" in the Print dialog.
+- Print a page with accents (typed, or from the table of characters) on a LaserJet, an Epson
+  or a line printer. Are they right? If not, does another `print.charset` in `gus.ini` help
+  (Settings in the help of Desk)?
+- Fill the disk (a floppy will do) and go on typing, then save. Do you learn what is
+  wrong, do no keys get lost, and does it recover when there is room again?
+
+On a real PC with DOS:
+
+- Install from the floppies, 1.44 MB or 720 KB, once all of it and once with Calc alone. Do the
+  disks read, and does everything start that you chose?
+- `INSTALL /F` makes one floppy of 1.44 MB, or two of 720 KB, that Write runs from. Write a page with it. We estimate 11 s of loading to
+  open a document and as much to save it. How long does it take?
+- Print to `LPT1` and `COM1`, plain text and PostScript. Then with the printer switched
+  off or without paper: are you told, can you cancel, does it go on after that?
+- An envelope from Cards (Print, Envelopes), on a printer of any kind and system: does the
+  address stand where it should, and does the printer ask for the right paper?
+- With an 8087: does Settings show it? Are the results of a workbook the same with
+  `fpu=off`? How much faster is it?
+- With EMS or XMS memory: open more and larger documents than fit without it
+  (`SET GUSXMEM=off`). Does anything get lost or mixed up? Which driver is it?
+
+- Terminal with a serial port, to another machine or a modem, at 9,600 bits/s and
+  faster: does anything get lost (the status line counts it), with `xon` and with
+  `rts`? Does a break arrive? Is the port free again after you leave GUS?
+- Send and fetch a file there with XMODEM and YMODEM.
+- On a CGA: is there snow while a page scrolls? With an EGA or VGA in 43 or 50 lines
+  (`MODE CON LINES=50` before GUS): is all of the screen used, and is it put back?
+- Calc: conditional formats with colours on a CGA, EGA or VGA and on a monochrome card,
+  and `=SPARK(A1:A12)`: can you tell the bars apart? On a terminal, do Shift+F2, Alt+Down
+  and F6 arrive (else Esc M, Esc J, Esc 6)?
+- Calc: does Alt+Enter arrive (else use Array Formula in the Data menu)? With
+  `keymap=lotus`, does `/` open the menu, and do your fingers find /WIR, /C and /FS?
+- With a mouse driver: menus, dialogs, scroll bars, dragging a window by its title and
+  its corner. Does the pointer leave traces?
+- Do the keys Ctrl+- (accessories), Ctrl+6 (in linear mode) and Alt+F6 to Alt+F9
+  arrive, and with `keymap=wordstar` Ctrl+S, Ctrl+Q and Ctrl+K S?
+- `gus --linear` with a screen reader for DOS that reads what the BIOS or DOS prints.
+- A text of 1 MB in Write: GUS then swaps to a file, `SET GUSSWAP=off` prevents
+  that. How long do opening and saving take? Is the file gone after you leave?
+
+With a screen reader or a braille display on a terminal, `gus --linear`: is every line
+spoken once, and is the cursor where you are? Which windows tell too little?
+
+On a Unix system with the hardware: call a number from Cards with a modem, and copy
+files to and from a DOS floppy (needs mtools) in the File Manager. In Terminal, send
+a file with `rz` and `sz`.
+
+With two machines: exchange an address book by packets for some days (File Manager,
+File menu, Pack and Exchange, Changes for Another Machine). Work on both between them. Is anything missing or
+there twice?
+
+On a printer of a Unix system: does `lpr` get the pages, also with a queue of
+another name?
+
+With files of your own from 1-2-3 (WK1), Multiplan or another program (SYLK), dBase III or
+`sc`: open them in Calc on a Unix system. Are values, formulas, widths and dates right?
+Does the other program read what Export writes? We had no files of the original programs.
+
+On a Unix system with a spooler: does View, Print Queue show the jobs that `lpq`
+shows, and does Cancel Job remove one of yours? Which spooler is it?
+
+On two DOS machines with a shared disk, or one that was switched off with a document
+open: does Take Over Lock in the File Manager name the right session, and can you
+change the document afterwards?
+
+With many documents: run `gus index` every night for a week. Does Find in Files find
+the same as before you had an index?
 
 ## What we want to know
 

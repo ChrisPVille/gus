@@ -168,6 +168,9 @@ typedef struct DocOpenInfo {
     u8 recovered;           /* a journal was replayed (crash recovery) */
     u8 journal_dropped;     /* a journal did not match the file and was
                              * set aside */
+    u8 completed;           /* the last session ended before the file held what
+                             * it had saved; it has been restored to that, and
+                             * recovered_ops changes came after it */
     u32 recovered_ops;      /* operations replayed */
     DocLockInfo lock;
 } DocOpenInfo;
@@ -185,6 +188,23 @@ typedef struct Doc Doc;
 #define DOC_P_SHRINK 4      /* making the journal smaller */
 typedef int (*DocProgress)(int what, u16 permille);
 void doc_progress_set(DocProgress fn);      /* NULL: none, as in batch */
+
+/* ---- trouble ----
+ * Called when something that the service does by itself has failed, so in the
+ * middle of the user's typing: the function shows a line of text, and never a
+ * box that would take his keys. */
+#define DOC_T_JOURNAL 1     /* the journal cannot be written: what is changed
+                             * now would be lost with the power. Repeated
+                             * every 10 s. Changes are taken as long as the
+                             * buffer has room for them (1 KB), then doc_apply
+                             * fails. GE_OK: it can be written again */
+#define DOC_T_FILE 2        /* the file of a save point cannot be written:
+                             * doc_save_error() */
+typedef void (*DocTrouble)(Doc *d, int what, int status);
+void doc_trouble_set(DocTrouble fn);        /* NULL: none, as in batch */
+/* Why the journal could not be written when that was tried last, or GE_OK: if
+ * doc_apply fails then, the user has been told. */
+int doc_keep_error(const Doc *d);
 
 /* Opens (or with DOC_CREATE and a path that does not exist, creates in
  * memory) a document. path NULL with DOC_CREATE gives an untitled document
@@ -283,11 +303,42 @@ int doc_finish(Doc *d);
 /* The same for all documents that are open: before a command that may read
  * any file. The first error. */
 int doc_finish_all(void);
-/* For who reads or copies the file at path itself: completes it if it is open
- * here. GE_LOCKED: another session has it open and has not completed it;
- * GE_BUSY: the machine stopped before it was complete, and it has to be opened
- * once. An error of doc_finish. GE_OK: the file is what was saved last. */
+
+/* ---- for who reads or copies files himself ----
+ * The file of a document may be older than what was saved: for some seconds
+ * after doc_save_begin(), and after a crash until the document is opened. */
+
+/* The types of the modules, which are in use: the service completes documents
+ * of these types without them. Each at most once; the first 8. */
+void doc_type_add(const DocType *type);
+/* Called when a document has a type not known so far: it calls doc_type_add for
+ * those of all modules. */
+void doc_types_set(void (*fn)(void));
+/* Whether the file at path is what was saved last: GE_OK; GE_LOCKED: another
+ * session has the document open and has not completed the file; GE_BUSY: a
+ * crash left it so. One that is open here counts as complete, since it will be.
+ * Mostly it reads 33 bytes of the journal, and the whole
+ * document only after a crash. */
+int doc_check(const char *path);
+/* Sees to it that it is: completes the file if the document is open here, or
+ * was left by a crash. Unsaved work of that session stays in the journal. DOS:
+ * also puts a file in place that a power failure left without its name.
+ * GE_LOCKED: as above. GE_BUSY: the document's type is not known here.
+ * GE_PERM: the file or its directory cannot be written. Or another error. */
 int doc_settle(const char *path);
+/* The same in slices, for one document at a time. 1: call again when no key
+ * waits; GE_BUSY: call again after some time; GE_UNSUPPORTED: its type is not
+ * known; else as doc_settle. */
+int doc_settle_slice(const char *path);
+/* Gives up what doc_settle_slice has begun; the file is completed. */
+void doc_settle_stop(void);
+/* The name of a file with the contents that were saved last, for reading. 0:
+ * that is path itself, which doc_settle has completed. 1: the document could not
+ * be completed, and buf names a copy that the caller removes. Or an error. */
+int doc_as_saved(const char *path, char *buf, u16 size);
+/* DOS: path was found in a directory. If it is what a power failure left of a
+ * document while that was saved, puts the document in place and returns 1. */
+int doc_mend_beside(const char *path);
 /* Gives the document a (new) path: takes the lock there, saves, starts a
  * fresh journal there and releases the old lock. GE_LOCKED if the target
  * is held by someone else. */
@@ -337,6 +388,13 @@ int doc_save_version(Doc *d, const char *label);
  * By default 64 KB, which hold some ten thousand changes. Not saved anywhere:
  * the module does that, and calls this after opening. */
 void doc_history_limit(Doc *d, u32 bytes);
+/* The limit of documents opened from now on, and which versions stay when a
+ * journal is made smaller: keep(now, kept, time) says whether one saved at
+ * `time` does, if the last that stayed was saved at `kept` (0: none). Those
+ * with a label and the newest stay in any case. NULL: all of them. */
+#define DOC_HISTORY_POLICY 1
+typedef int (*DocKeep)(u32 now, u32 kept, u32 time);
+void doc_history_policy(u32 bytes, DocKeep keep);
 
 /* Lists the versions of a document, also of one opened read-only; none is no
  * error. Saves without changes since the version before are left out. The

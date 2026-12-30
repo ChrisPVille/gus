@@ -1,0 +1,229 @@
+# writex.grc -- Write's tools: mail merge, links to Calc, thesaurus, style
+# checker, books and templates. The rest of Write is in write.grc.
+
+# ---- commands ----
+command doc.merge "Mail Merge..." "Fill in the document for each record of an address book or a CSV file, and print it"
+command doc.book "Chapters..." "Put together a book of the files with its chapters"
+command doc.wholebook "Whole Book" "Show the book with all its chapters as one new document"
+command spell.thesaurus "Thesaurus..." "Look up words that mean the same as the one at the cursor, or the opposite"
+command doc.style "Style Checker..." "Measure how easy the text is to read, and look for wordy and misused phrases"
+command insert.link "Linked Table or Chart..." "Show cells of a workbook, or a chart of them, which follow the workbook"
+command links.refresh "Refresh Links" "Read the workbooks again that tables and charts of this document come from"
+command file.savetemplate "Save as Template..." "Keep the document as a template for new ones" arg
+command insert.merge "Merge Field..." "Put in a field that a mail merge fills in" arg
+
+# ---- strings: without a screen ----
+string STR_WR_USAGE_X "\nOther formats: rtf (to and from), tex and troff (to). Not in GUS for DOS.\n\nMail merge:\n  --merge           fill in FILE for each record of --data\n  --data FILE       an address book or other record file, or a CSV file\n  --where NAME=TEXT only records with TEXT in the field NAME\n  --labels AxD      print labels, A across and D down on a sheet\n  --envelopes SIZE  print envelopes: C6, DL, C5, 10 ...\n  --out FILE        the same as -o\n"
+
+# ---- strings: mail merge ----
+string STR_WR_MERGE "Mail Merge"
+string STR_WR_M_PERSON "person"
+string STR_WR_M_ADDRESS "address"
+string STR_WR_M_GROUP "group"
+string STR_WR_M_FIELD "field %u"
+string STR_WR_M_NONE "(none yet: choose a file)"
+string STR_WR_M_ALL "(all)"
+string STR_WR_M_COUNT "%u of %u records"
+string STR_WR_M_SHOWN "%u of %u records that Cards shows"
+string STR_WR_M_NODATA "Choose the file with the data first:\nan address book of Cards or a CSV file."
+string STR_WR_M_NOROWS "No record is like that."
+string STR_WR_M_NOFIELD "The document has no merge field.\nChoose one in the list and use Insert Field where the text is to come."
+string STR_WR_M_UNKNOWN "The data has no field \"%s\".\nGo on without it?"
+string STR_WR_M_CANNOT "use the data in %s"
+string STR_WR_M_CANNOT_DO "merge the document"
+string STR_WR_M_WORKING "Filling in the texts ..."
+string STR_WR_M_MADE "Made %u texts. Look at them before you print them"
+string STR_WR_M_RECORD "Record %u of %u"
+string STR_WR_M_GRID "Enter how many labels are on a sheet: 1 to 9 across and 1 to 30 down."
+
+# ---- strings: links ----
+string STR_WR_LINK "Linked Table or Chart"
+string STR_WR_L_CHART "Chart"
+string STR_WR_L_BELOW " [Chart: %s]"
+string STR_WR_L_NO_DATA "   (there are no numbers to draw)"
+string STR_WR_L_FIRST "(the first)"
+string STR_WR_L_NOFILE "Choose a workbook of Calc first."
+string STR_WR_L_NORANGE "Enter a range of cells, such as B2:E9, or its name."
+string STR_WR_L_CANNOT "read the cells in %s"
+string STR_WR_L_FAILED "%u of %u links could not be refreshed.\nThe last values stay.\n\n%s: %s"
+string STR_WR_L_DONE "Links: %u, changed: %u"
+string STR_WR_L_NONE "The document has no links"
+
+# ---- strings: templates ----
+string STR_WR_T_OTHER "Another document..."
+string STR_WR_T_SAVE "Save as Template"
+string STR_WR_T_NAME "Name of the template:"
+string STR_WR_T_REPLACE "You have a template \"%s\".\nReplace it?"
+string STR_WR_T_SAVED "\"%s\" is in the list of New from Template"
+
+# ---- strings: books ----
+string STR_WR_BOOK "Chapters"
+string STR_WR_BK_ADD "Add Chapter"
+string STR_WR_BK_MISSING "(the file is missing)"
+string STR_WR_BK_CANNOT "take over the chapter %s"
+string STR_WR_BK_NONE "The document has no chapters: Chapters in the Tools menu adds them"
+string STR_WR_BK_WORKING "Reading the chapters ..."
+string STR_WR_BK_SAVE "The document needs a name first:\nthe chapters are found from the place where it is."
+
+# ---- strings: the thesaurus ----
+string STR_WR_THES "Thesaurus"
+# In the order of TH_NONE .. and TH_OPPOSITE .. (gusthes.h).
+string STR_WR_TH_NONE "    "
+string STR_WR_TH_NOUN "noun"
+string STR_WR_TH_VERB "verb"
+string STR_WR_TH_ADJ "adj."
+string STR_WR_TH_ADV "adv."
+string STR_WR_TH_OPPOSITE "(opposite)"
+string STR_WR_TH_WIDER "(wider)"
+string STR_WR_TH_RELATED "(related)"
+string STR_WR_TH_FOUND "Meanings of \"%s\":"
+string STR_WR_TH_UNKNOWN "\"%s\" is not in the thesaurus."
+string STR_WR_TH_CANNOT "use the thesaurus"
+string STR_WR_TH_NOFILE "The thesaurus (english.gth) is not installed."
+
+# ---- strings: the style checker ----
+string STR_WR_CHECKER "Style Checker"
+string STR_WR_ST_WORKING "Reading the text ..."
+string STR_WR_ST_NOTHING "The document has no text to look at.\nHeadings, tables and code are left out."
+string STR_WR_ST_DONE "There are no more remarks."
+string STR_WR_ST_WRAP "There are no more remarks up to the end.\nGo on from the beginning?"
+string STR_WR_ST_LIMIT "Enter a number of words from 5 to 80."
+string STR_WR_ST_TITLE "Style of %s"
+string STR_WR_ST_TOTALS "%lu words, %lu sentences, %lu paragraphs; sentences of %u to %u words"
+string STR_WR_ST_MEASURE "Measure"
+string STR_WR_ST_VALUE "Value"
+string STR_WR_ST_REMARKS "Remarks"
+string STR_WR_ST_MORE "There are more; these are the first %u."
+string STR_WR_ST_PAGE "Paragraph %lu: "
+# In the order of WR_SV_* (wrext.h).
+string STR_WR_SV_KINCAID "Kincaid (school years)"
+string STR_WR_SV_ARI "ARI (school years)"
+string STR_WR_SV_COLEMAN "Coleman-Liau (school years)"
+string STR_WR_SV_FLESCH "Flesch (100: very easy)"
+string STR_WR_SV_FOG "Fog index"
+string STR_WR_SV_LIX "Lix"
+string STR_WR_SV_SMOG "SMOG grade"
+string STR_WR_SV_WORDLEN "Letters in a word"
+string STR_WR_SV_SOUNDS "Syllables in a word"
+string STR_WR_SV_SENTLEN "Words in a sentence"
+string STR_WR_SV_SHORT "Short sentences"
+string STR_WR_SV_LONG "Long sentences"
+string STR_WR_SV_QUESTIONS "Questions"
+string STR_WR_SV_PASSIVES "Passive sentences"
+string STR_WR_SV_BE "Forms of \"be\""
+string STR_WR_SV_NOUNS "Words in -tion, -ment, -nce"
+# What a remark says.
+string STR_WR_SR_SAY "\"%s\": shorter is \"%s\""
+string STR_WR_SR_OMIT "\"%s\": it can be left out"
+string STR_WR_SR_ADVICE "\"%s\": %s"
+string STR_WR_SR_PASSIVE "\"%s\" is a passive: who does it?"
+string STR_WR_SR_LONG "The sentence has %u words. Make two of it?"
+string STR_WR_SR_DOUBLE "\"%s\": the word is there twice"
+
+# ---- dialogs ----
+dialog DLG_WR_CHECKER "Style Checker" 74 19
+  text   ID_WR_ST_WHAT      2  1 68 1 ""
+  list   ID_WR_ST_VALUES    2  2 38 12
+  group  -                 42  2 28 8 "Look for"
+  check  ID_WR_ST_PHRASE   44  3 24 "&Phrases"
+  check  ID_WR_ST_PASSIVE  44  4 24 "Passi&ves"
+  check  ID_WR_ST_DOUBLE   44  5 24 "&Double words"
+  check  ID_WR_ST_LONG     44  6 24 "&Sentences longer than"
+  edit   ID_WR_ST_WORDS    48  7  6 max=2 num
+  label  -                 55  7 10 "&words"
+  button IDOK               2 15 16 "&Go Through" default
+  button ID_WR_ST_REPORT   20 15 12 "&Report"
+  button IDCANCEL          58 15 12 "Close"
+end
+
+dialog DLG_WR_REMARK "Style Checker" 68 12
+  text   ID_WR_ST_AROUND    2  1 62 1 ""
+  text   ID_WR_ST_SAYS      2  3 62 2 ""
+  label  -                  2  6 14 "Change &to:"
+  edit   ID_WR_ST_TO       16  6 46 max=80
+  button IDOK               2  8 12 "&Next" default
+  button ID_WR_ST_CHANGE   16  8 12 "&Change"
+  button IDCANCEL          52  8 12 "Close"
+end
+
+dialog DLG_WR_THES "Thesaurus" 72 19
+  text   ID_WR_TH_WHAT      2  1 41 1 ""
+  list   ID_WR_TH_SENSES    2  2 40 10
+  label  -                 44  1 24 "Wor&ds:"
+  list   ID_WR_TH_WORDS    44  2 24 10
+  label  -                  2 13 14 "Replace &with:"
+  edit   ID_WR_TH_TO       17 13 40 max=40
+  button IDOK               2 15 12 "&Replace" default
+  button ID_WR_TH_LOOKUP   16 15 12 "&Look Up"
+  button IDCANCEL          56 15 12 "Close"
+end
+
+dialog DLG_WR_LINK "Linked Table or Chart" 66 17
+  label  -                  2  1 10 "Work&book:"
+  edit   ID_WR_L_FILE      13  1 34 max=119
+  button ID_WR_L_BROWSE    49  1 12 "&Files..."
+  label  -                  2  3 10 "&Sheet:"
+  combo  ID_WR_L_SHEET     13  3 24
+  label  -                  2  5 10 "&Range:"
+  edit   ID_WR_L_RANGE     13  5 24 max=79
+  group  -                  1  7 60 5 "Show as"
+  radio  ID_WR_L_TABLE      3  8 12 "&Table"
+  radio  ID_WR_L_CHART      3  9 12 "&Chart:"
+  combo  ID_WR_L_KIND      16  9 16
+  label  -                  6 10  9 "T&itle:"
+  edit   ID_WR_L_TITLE     16 10 42 max=60
+  button IDOK              18 13 12 "OK" default
+  button IDCANCEL          34 13 12 "Cancel"
+end
+
+dialog DLG_WR_BOOK "Chapters" 72 19
+  list   ID_WR_BK_LIST      2  1 66 11
+  button ID_WR_BK_ADD       2 13 12 "&Add..."
+  button ID_WR_BK_REMOVE   16 13 12 "&Remove"
+  button ID_WR_BK_UP       30 13 12 "&Up"
+  button ID_WR_BK_DOWN     44 13 12 "&Down"
+  button IDOK               2 15 12 "&Open" default
+  button ID_WR_BK_WHOLE    16 15 16 "&Whole Book"
+  button IDCANCEL          56 15 12 "Close"
+end
+
+dialog DLG_WR_MERGE "Mail Merge" 72 19
+  text   ID_WR_M_DATA       2  1 52 1 ""
+  button ID_WR_M_FILE      56  1 12 "&Data..."
+  label  -                  2  3 20 "Fie&lds:"
+  list   ID_WR_M_FIELDS     2  4 22 8
+  button ID_WR_M_INSERT     2 12 22 "&Insert Field"
+  label  -                 27  3 18 "O&nly where:"
+  combo  ID_WR_M_WHERE     27  4 18
+  label  -                 46  4  4 "&has"
+  edit   ID_WR_M_TEXT      50  4 18 max=31
+  text   ID_WR_M_COUNT     27  5 41 1 ""
+  group  -                 26  7 42 5 "Print as"
+  radio  ID_WR_M_LETTERS   28  8 12 "Le&tters"
+  radio  ID_WR_M_LABELS    28  9 11 "La&bels:"
+  radio  ID_WR_M_ENVELOPES 28 10 13 "&Envelopes:"
+  edit   ID_WR_M_ACROSS    40  9  4 max=1 num
+  label  -                 45  9  7 "&across"
+  edit   ID_WR_M_DOWN      53  9  5 max=2 num
+  label  -                 59  9  5 "do&wn"
+  combo  ID_WR_M_SIZE      42 10 16
+  button IDOK               2 15 14 "Pre&view" default
+  button ID_WR_M_NEW       17 15 16 "New D&ocument"
+  button ID_WR_M_PRINT     34 15 10 "&Print"
+  button ID_WR_M_TOFILE    45 15 12 "To &File..."
+  button IDCANCEL          58 15 10 "Close"
+end
+
+dialog DLG_WR_MLOOK "Mail Merge" 76 21
+  text   ID_WR_M_RECORD     2  1 70 1 ""
+  list   ID_WR_M_LINES      2  2 70 14
+  button IDOK              18 17 10 "&Next" default
+  button ID_WR_M_BACK      31 17 12 "&Previous"
+  button IDCANCEL          46 17 10 "Close"
+end
+
+dialog DLG_WR_MFIELD "Merge Field" 34 18
+  list   ID_WR_M_FIELDS     2  1 28 12
+  button IDOK               4 14 10 "OK" default
+  button IDCANCEL          18 14 10 "Cancel"
+end

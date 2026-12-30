@@ -383,12 +383,19 @@ typedef struct Frame {
     u8 kind, pc;
 } Frame;
 
-static Frame stack[STACK];
-static u32 reg[REGS];
+/* What `work` holds. */
+typedef struct Work {
+    u32 reg[REGS];
+    Frame stack[STACK];
+} Work;
+/* An array of -1 elements if it does not fit. */
+typedef u8 work_fits[sizeof(Work) <= TX_RE_WORK ? 1 : -1];
 
 int tx_re_match(const u8 *code, u16 flags, u32 pos, u32 limit, u32 *len,
-                u16 *steps)
+                u16 *steps, u32 *work)
 {
+    u32 *const reg = ((Work *)(void *)work)->reg;
+    Frame *const stack = ((Work *)(void *)work)->stack;
     const u32 start = pos;
     const int nocase = flags & TXF_NOCASE;
     const u8 *p = code, *q;
@@ -513,8 +520,8 @@ done:
 
 int tx_re_first(const u8 *code, u16 flags, u8 *set)
 {
-    static u8 seen[256];
-    static u8 todo[256];        /* every place is put here once at most */
+    u8 seen[256];
+    u8 todo[256];               /* every place is put here once at most */
     const u8 *p;
     u16 n = 0, c;
     const int nocase = flags & TXF_NOCASE;
@@ -581,7 +588,7 @@ int tx_regex_init(TxRegex *r, const char *pattern, u16 flags)
     return rc;
 }
 
-const u8 *tx_regex_find(const TxRegex *r, u8 *p, u16 n, u16 *len)
+const u8 *tx_regex_find(TxRegex *r, u8 *p, u16 n, u16 *len)
 {
     const u8 *hit = NULL, *q = p;
     u8 *const end = p + n;
@@ -603,7 +610,8 @@ const u8 *tx_regex_find(const TxRegex *r, u8 *p, u16 n, u16 *len)
         }
         if ((r->flags & TXF_WORD) && q > p && tx_win_word((u32)(q - p) - 1))
             continue;
-        if (tx_re_match(r->code, r->flags, (u32)(q - p), n, &got, &steps) &&
+        if (tx_re_match(r->code, r->flags, (u32)(q - p), n, &got, &steps,
+                        r->work) &&
             got > 0) {
             *len = (u16)got;
             hit = q;

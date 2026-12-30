@@ -22,7 +22,8 @@
  * A DIALOG is a blob of the same kind:
  *   title, width << 8 | height (outer size), number of controls,
  *   then for each control six values:
- *     kind << 8 | flags        RC_*, RCF_* of tui_int.h
+ *     page << 12 | kind << 8 | flags   RC_*, RCF_* of tui_int.h; page 0 is
+ *                              shown with every page of the tabs
  *     id                       0 for "-"
  *     x << 8 | y               in the client area
  *     width << 8 | height
@@ -78,6 +79,7 @@ typedef struct GrFile {
      * On DOS it is copied to `to`; with that NULL only the length is told. */
     const u8 *(*get[2])(u16 item, u8 *to, u16 *len);
     u16 first[GR_KINDS];        /* numbers of its first items */
+    u16 name;                   /* a sum of its name, "calc" */
 } GrFile;
 
 /* One more than gr_nfile: the last one says where the numbers end. */
@@ -85,19 +87,27 @@ extern const GrFile GR_FAR gr_files[];
 extern const u16 gr_nfile;
 /* Command numbers in the order of their names. */
 extern const u16 GR_FAR gr_cmd_sorted[];
+/* A sum of the name of each command, so that looking for one reads one name:
+ * the names of the modules are in overlays on DOS. */
+extern const u16 GR_FAR gr_cmd_sum[];
+extern const u16 gr_ncmd;       /* of them: some are left out on DOS */
 
 /* A key map: bindings with inheritance resolved, sorted by context and key.
  * gr_map() gives all of it, native u16 values (on DOS copied to `to`):
- *   [contexts + 1]     range of bindings of a context: [kc] .. [kc + 1]
+ *   [contexts + np + 1] range of bindings of a context: [kc] .. [kc + 1].
+ *                      Behind the contexts of the resources there is one for
+ *                      each key that begins a sequence, with the second keys
  *   [2 * n]            key code (SK_*), then the command; or 0x8000 | j for a
  *                      command with an argument: gr_key_args[2 * j] is the
  *                      command, [2 * j + 1] the argument's place in
  *                      gr_key_text
  *   [n]                the bindings sorted by command, those to be shown in
- *                      menus first */
+ *                      menus first
+ *   [2 * np]           context and first key of the sequences */
 typedef struct GrMap {
-    char name[8];
+    char name[10];
     u16 n;                      /* bindings */
+    u16 np;                     /* first keys of sequences */
 } GrMap;
 
 extern const GrMap GR_FAR gr_maps[];

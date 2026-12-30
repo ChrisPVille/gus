@@ -2,10 +2,10 @@
  * doc_apply(); the view follows in its listener (edview.c). */
 #include "ed_int.h"
 #include "guscore.h"
+#include "tui_dlg.h"
 #include "gusres.h"
 #include <string.h>
 
-#define OP_BUF 4096             /* bytes of one operation made here */
 #define RUN_SPAN 700U           /* runs one attribute change covers: its
                                  * inverse takes up to 10 bytes for each and
                                  * must fit into TX_OP_MAX */
@@ -13,11 +13,10 @@
 #define BURST_WORDS 20          /* typed characters before a new word starts
                                  * an undo step */
 #define BURST_DELETE 40
-#define NO_CHAR 0xFFFFFFFFUL
 #define CLAIM 400               /* room what is put in needs to become part of
                                  * a suggestion */
 
-static u8 opbuf[OP_BUF];
+u8 ed_op[ED_OP_BUF];
 
 /* ================= the basics ================= */
 
@@ -27,7 +26,7 @@ int ed_error(int rc)
             STR_ED_FAILED;
 
     if (rc != GE_OK)
-        tui_status_msg(tui_str(s));
+        tui_status_msgf(tui_str(s), tui_reason(rc));
     return rc;
 }
 
@@ -39,9 +38,9 @@ int ed_can_edit(EdView *v)
     return 0;
 }
 
-/* Applies the operation of len bytes in opbuf as part of the current step;
+/* Applies the operation of len bytes in ed_op as part of the current step;
  * the cursor goes to target. */
-static int apply(EdView *v, u16 len, u32 target)
+int ed_apply(EdView *v, u16 len, u32 target)
 {
     int rc;
 
@@ -49,7 +48,7 @@ static int apply(EdView *v, u16 len, u32 target)
         return GE_TOOBIG;
     v->self = 1;
     v->target = target;
-    rc = doc_apply(v->doc, opbuf, len, v->joined ? DOC_JOIN : 0);
+    rc = doc_apply(v->doc, ed_op, len, v->joined ? DOC_JOIN : 0);
     v->self = 0;
     if (rc == GE_OK)
         v->joined = 1;
@@ -63,14 +62,14 @@ static int apply_still(EdView *v, u16 len)
 
     if (len == 0)
         return GE_TOOBIG;
-    rc = doc_apply(v->doc, opbuf, len, v->joined ? DOC_JOIN : 0);
+    rc = doc_apply(v->doc, ed_op, len, v->joined ? DOC_JOIN : 0);
     if (rc == GE_OK)
         v->joined = 1;
     return rc;
 }
 
 /* Shows the result of a change and tells the user of an error. */
-static int finish(EdView *v, int rc)
+int ed_finish(EdView *v, int rc)
 {
     const int told = rc == GE_CANCEL;   /* by edsug.c */
 
@@ -92,6 +91,11 @@ static void step_begin(EdView *v, int goes_on)
         v->extend = 0;
         ed_note(v, ED_CH_MODE);
     }
+}
+
+void ed_begin(EdView *v)
+{
+    step_begin(v, 0);
 }
 
 /* 1 if typing of this kind continues where it was. Moving the cursor ends a
@@ -117,24 +121,49 @@ void ed_join_next(EdView *v)
 
 /* Gives the mark of the paragraph that contains pos a new attribute. In
  * suggest mode that goes with what was put in before. */
-static int set_mark(EdView *v, u32 pos, u16 attr)
+int ed_set_mark(EdView *v, u32 pos, u16 attr)
 {
     pos = tx_para_end(v->t, pos);
     if (v->suggest) {
         v->sug_link = v->sug_made;
         return ed_sug_format(v, pos, pos + 1, TXP_MASK, attr, 1);
     }
-    return apply(v, tx_op_pattr(opbuf, OP_BUF, pos, 1, TXP_MASK, attr),
+    return ed_apply(v, tx_op_pattr(ed_op, ED_OP_BUF, pos, 1, TXP_MASK, attr),
                  v->cur);
 }
 
 /* ================= deleting ================= */
 
+/* Bits of TXA_FIRST for the character at `to` if from .. to-1 go: what is left
+ * of a footnote or field is not to join the one before it. */
+static u16 new_first(const TxStore *t, u32 from, u32 to)
+{
+    u16 attr = tx_attr(t, to), bits = 0;
+
+    if (!(attr & (TXA_NOTE | TXA_FIELD)) || tx_char(t, to) == '\n')
+        return 0;
+    if ((attr & TXA_NOTE) && !(attr & TXA_NOTE_1) &&
+        tx_part_start(t, to, TXA_NOTE) >= from)
+        bits = TXA_NOTE_1;
+    if ((attr & TXA_FIELD) && !(attr & TXA_FIELD_1) &&
+        tx_part_start(t, to, TXA_FIELD) >= from)
+        bits |= TXA_FIELD_1;
+    return bits;
+}
+
+/* The operation that deletes n characters at pos. */
+static u16 delete_op(EdView *v, u32 pos, u32 n, u16 bits)
+{
+    const u16 len = tx_op_delete(ed_op, ED_OP_BUF, pos, n);
+
+    return bits == 0 ? len : tx_op_add_attr(ed_op, len, ED_OP_BUF, 1, bits, bits);
+}
+
 /* Removes from .. to-1 within the current step. A paragraph of which
  * something is left keeps its style when the next one joins it. */
-static int remove_range(EdView *v, u32 from, u32 to)
+int ed_remove_plain(EdView *v, u32 from, u32 to)
 {
-    u16 first = 0, last = 0;
+    u16 first = 0, last = 0, bits;
     u32 n;
     int rc = GE_OK;
 
@@ -149,14 +178,15 @@ static int remove_range(EdView *v, u32 from, u32 to)
         first = tx_para_attr(v->t, from);
         last = tx_para_attr(v->t, to);
     }
+    bits = new_first(v->t, from, to);
     /* From the end, so that undo ends with the cursor there. */
     while (rc == GE_OK && to > from) {
         n = GUS_MIN(to - from, TX_OP_SPAN);
         to -= n;
-        rc = apply(v, tx_op_delete(opbuf, OP_BUF, to, n), to);
+        rc = ed_apply(v, delete_op(v, to, n, (u16)(to == from ? bits : 0)), to);
     }
     if (rc == GE_OK && ((first ^ last) & TXP_MASK) != 0)
-        rc = set_mark(v, from, first);
+        rc = ed_set_mark(v, from, first);
     return rc;
 }
 
@@ -165,7 +195,7 @@ int ed_delete_range(EdView *v, u32 from, u32 to)
     if (!ed_can_edit(v))
         return GE_PERM;
     step_begin(v, 0);
-    return finish(v, remove_range(v, from, to));
+    return ed_finish(v, ed_remove_range(v, from, to));
 }
 
 int ed_step(EdView *v)
@@ -173,7 +203,7 @@ int ed_step(EdView *v)
     u32 from, to;
 
     step_begin(v, 0);
-    return ed_get_selection(v, &from, &to) ? remove_range(v, from, to)
+    return ed_get_selection(v, &from, &to) ? ed_remove_range(v, from, to)
                                            : GE_OK;
 }
 
@@ -181,13 +211,32 @@ int ed_step(EdView *v)
 static int delete_char(EdView *v, u32 pos, u8 kind)
 {
     int on = burst_on(v, kind) && v->burst_n < BURST_DELETE, rc;
+    const u8 was = ed_tall(v, tx_para_attr(v->t, v->cur));
+    u32 para, from = 0, to = 0;
 
+    if (was)
+        (void)ed_cell(v, v->cur, &from, &to);
+    rc = ed_delete_edge(v, kind == BU_BACK, &para);
+    if (rc == 2) {
+        step_begin(v, 0);
+        rc = ed_finish(v, ed_remove_para(v, para));
+        if (kind == BU_BACK && rc == GE_OK && para > 0 && !v->suggest &&
+            (was == 0 || was == ED_ROW))
+            ed_move(v, ed_snap(v, para - 1, 0), 0);
+        return rc;
+    }
+    if (rc == 1)
+        return GE_OK;
     step_begin(v, on);
     if (v->suggest) {
         /* What is marked already is passed over. */
         pos = kind == BU_BACK ? ed_sug_skip(v, pos + 1, 1)
                               : ed_sug_skip(v, pos, 0);
-        if (kind == BU_BACK ? pos == 0 : pos >= ed_last(v)) {
+        /* It ends at the edge of a cell. */
+        if (was)
+            pos = kind == BU_BACK ? GUS_MAX(pos, from) : GUS_MIN(pos, to);
+        if (was ? pos == (kind == BU_BACK ? from : to)
+                : kind == BU_BACK ? pos == 0 : pos >= ed_last(v)) {
             v->cur = v->anchor = pos;
             v->cy = -1;
             rc = GE_OK;
@@ -196,11 +245,12 @@ static int delete_char(EdView *v, u32 pos, u8 kind)
             rc = ed_sug_remove(v, pos, pos + 1, kind == BU_BACK);
         }
     } else if (tx_char(v->t, pos) == '\n')
-        rc = remove_range(v, pos, pos + 1);
+        rc = ed_remove_range(v, pos, pos + 1);
     else
-        rc = apply(v, tx_op_delete(opbuf, OP_BUF, pos, 1), pos);
+        rc = ed_apply(v, delete_op(v, pos, 1, new_first(v->t, pos, pos + 1)),
+                   pos);
     burst_note(v, kind, on);
-    return finish(v, rc);
+    return ed_finish(v, rc);
 }
 
 int ed_backspace(EdView *v)
@@ -211,7 +261,7 @@ int ed_backspace(EdView *v)
         return ed_delete_range(v, from, to);
     if (!ed_can_edit(v))
         return GE_PERM;
-    return v->cur > 0 ? delete_char(v, v->cur - 1, BU_BACK) : GE_OK;
+    return delete_char(v, v->cur - 1, BU_BACK);
 }
 
 int ed_delete(EdView *v)
@@ -222,12 +272,12 @@ int ed_delete(EdView *v)
         return ed_delete_range(v, from, to);
     if (!ed_can_edit(v))
         return GE_PERM;
-    return v->cur < ed_last(v) ? delete_char(v, v->cur, BU_DEL) : GE_OK;
+    return delete_char(v, v->cur, BU_DEL);
 }
 
 /* ================= typing ================= */
 
-#define SPECIAL (TXA_NOTE | TXA_FIELD | TXA_RAW | TXA_SUG)
+#define SPECIAL (TXA_NOTE | TXA_FIELD | TXA_FIRST | TXA_RAW | TXA_SUG)
 
 /* Typing goes on with the attribute before the cursor. Footnotes, fields and
  * the like are only typed into from inside, suggested insertions, too. */
@@ -251,21 +301,37 @@ u16 ed_typing_attr(EdView *v)
         (void)tx_run(v->t, pos, &b, 1, &after);
         if (b == '\n')
             after = 0;
+        /* Where the next one begins is not inside. */
+        if (after & TXA_NOTE_1)
+            after &= (u16)~(TXA_NOTE | TXA_FIELD);
+        if (after & TXA_FIELD_1)
+            after &= (u16)~TXA_FIELD;
         if (a == '\n')
             before = (u16)(after & ~SPECIAL);
         else
             before = (u16)(before & (~SPECIAL | after));
     }
-    v->tattr = before = (u16)(before & ~TXA_SUG_DEL);
+    v->tattr = before = (u16)(before & ~(TXA_SUG_DEL | TXA_FIRST));
     v->tattr_ok = 1;
     return before;
+}
+
+/* 1, telling the user, if the cursor is at an object. */
+static int at_object(EdView *v)
+{
+    const u8 kind = ed_tall(v, tx_para_attr(v->t, v->cur));
+
+    if (kind != ED_OBJECT && kind != ED_DEF)
+        return 0;
+    tui_status_msg(tui_str(STR_ED_OBJECT));
+    return 1;
 }
 
 int ed_type(EdView *v, u8 ch)
 {
     u32 from, to;
     u16 attr, n;
-    int on, rc = GE_OK;
+    int on, over = v->overtype, rc = GE_OK;
 
     if (!ed_can_edit(v))
         return GE_PERM;
@@ -273,25 +339,30 @@ int ed_type(EdView *v, u8 ch)
     on = burst_on(v, BU_TYPE) &&
          !(v->burst_n >= BURST_WORDS && v->blank && ch != ' ');
     step_begin(v, on);
-    if (ed_get_selection(v, &from, &to))
-        rc = remove_range(v, from, to);
-    else if (v->overtype && v->suggest)
+    if (ed_get_selection(v, &from, &to)) {
+        rc = ed_remove_range(v, from, to);
+        over = 0;
+    }
+    if (rc == GE_OK && at_object(v))
+        return ed_finish(v, GE_CANCEL);
+    if (over && (ed_cell(v, v->cur, &from, &to)
+                             ? v->cur >= to : tx_char(v->t, v->cur) == '\n'))
+        over = 0;               /* nothing to go over */
+    if (over && v->suggest && rc == GE_OK)
         rc = ed_sug_over(v);
-    else if (v->overtype && tx_char(v->t, v->cur) != '\n')
-        from = to = NO_CHAR;    /* the character here goes */
     if (rc == GE_OK && v->suggest) {
-        n = tx_op_insert(opbuf, OP_BUF, v->cur, &ch, 1,
+        n = tx_op_insert(ed_op, ED_OP_BUF, v->cur, &ch, 1,
                          (u16)((attr & ~TXA_SUG) | TXA_SUG_INS));
-        n = ed_sug_claim(v, opbuf, n, OP_BUF, v->cur, 1);
-        rc = n > 0 ? apply(v, n, v->cur + 1) : GE_CANCEL;
+        n = ed_sug_claim(v, ed_op, n, ED_OP_BUF, v->cur, 1);
+        rc = n > 0 ? ed_apply(v, n, v->cur + 1) : GE_CANCEL;
     } else if (rc == GE_OK) {
-        if (to == NO_CHAR) {
-            n = tx_op_delete(opbuf, OP_BUF, v->cur, 1);
-            n = tx_op_add_insert(opbuf, n, OP_BUF, &ch, 1, attr);
+        if (over) {             /* the character here goes */
+            n = tx_op_delete(ed_op, ED_OP_BUF, v->cur, 1);
+            n = tx_op_add_insert(ed_op, n, ED_OP_BUF, &ch, 1, attr);
         } else {
-            n = tx_op_insert(opbuf, OP_BUF, v->cur, &ch, 1, attr);
+            n = tx_op_insert(ed_op, ED_OP_BUF, v->cur, &ch, 1, attr);
         }
-        rc = apply(v, n, v->cur + 1);
+        rc = ed_apply(v, n, v->cur + 1);
     }
     if (rc == GE_OK) {
         v->tattr = attr;
@@ -299,7 +370,7 @@ int ed_type(EdView *v, u8 ch)
         burst_note(v, BU_TYPE, on);
         v->blank = (u8)(ch == ' ');
     }
-    return finish(v, rc);
+    return ed_finish(v, rc);
 }
 
 static int is_heading(u16 style)
@@ -329,14 +400,18 @@ int ed_newline(EdView *v)
     keep = v->tattr_ok && v->cur == v->anchor;
     attr = v->tattr;
     rc = ed_step(v);
+    if (rc == GE_OK && at_object(v))
+        rc = GE_CANCEL;
     if (rc != GE_OK)
-        return finish(v, rc);
+        return ed_finish(v, rc);
+    if (ed_tall(v, tx_para_attr(v->t, v->cur)) == ED_ROW)
+        return ed_row_enter(v);
     pos = v->cur;
     old = (u16)(tx_para_attr(v->t, pos) & TXP_MASK);
     start = pos == tx_para_start(v->t, pos);
     end = pos == tx_para_end(v->t, pos);
     if (start && end && ed_list_kind(v, old) != 0)
-        return finish(v, set_mark(v, pos, WITH_STYLE(old, TXS_P)));
+        return ed_finish(v, ed_set_mark(v, pos, WITH_STYLE(old, TXS_P)));
     first = old;
     rest = (u16)(old & ~TXP_BREAK);
     if (is_heading((u16)(old & TXP_STYLE))) {
@@ -351,19 +426,19 @@ int ed_newline(EdView *v)
     if (v->suggest || (pos > 0 && is_inserted(v, pos - 1) &&
                        is_inserted(v, pos)))
         first |= TXP_SUG_INS;
-    len = tx_op_insert(opbuf, OP_BUF, pos, (const u8 *)"\n", 1, first);
+    len = tx_op_insert(ed_op, ED_OP_BUF, pos, (const u8 *)"\n", 1, first);
     if (v->suggest)
-        len = ed_sug_claim(v, opbuf, len, OP_BUF, pos, 1);
-    rc = len > 0 ? apply(v, len, pos + 1) : GE_CANCEL;
+        len = ed_sug_claim(v, ed_op, len, ED_OP_BUF, pos, 1);
+    rc = len > 0 ? ed_apply(v, len, pos + 1) : GE_CANCEL;
     if (rc == GE_OK && rest != old)
-        rc = set_mark(v, pos + 1, rest);
+        rc = ed_set_mark(v, pos + 1, rest);
     if (keep) {
         v->tattr = attr;
         v->tattr_ok = 1;
     } else {
         v->tattr_ok = 0;
     }
-    return finish(v, rc);
+    return ed_finish(v, rc);
 }
 
 /* ================= putting in text ================= */
@@ -374,8 +449,11 @@ void ed_ins_begin(EdIns *in, EdView *v)
     in->pos = v->cur;
     in->added = in->len = 0;
     in->brk = (u8)((tx_para_attr(v->t, v->cur) & TXP_BREAK) != 0);
-    in->marks = 0;
-    in->rc = GE_OK;
+    in->marks = in->below = 0;
+    in->cells = (u8)(ed_tall(v, tx_para_attr(v->t, v->cur)) == ED_ROW);
+    if (in->cells)
+        (void)tx_cell_at(v->t, v->cur, &in->col);
+    in->rc = at_object(v) ? GE_CANCEL : GE_OK;
 }
 
 static void ins_flush(EdIns *in)
@@ -383,23 +461,60 @@ static void ins_flush(EdIns *in)
     if (in->rc != GE_OK || in->added == 0)
         return;
     if (in->v->suggest) {
-        in->len = ed_sug_claim(in->v, opbuf, in->len, OP_BUF, in->pos,
+        in->len = ed_sug_claim(in->v, ed_op, in->len, ED_OP_BUF, in->pos,
                                in->added);
         if (in->len == 0) {
             in->rc = GE_CANCEL;
             return;
         }
     }
-    in->rc = apply(in->v, in->len, in->pos + in->added);
+    in->rc = ed_apply(in->v, in->len, in->pos + in->added);
     in->pos += in->added;
     in->added = in->len = 0;
 }
 
+/* The same into cells: the text goes in as it comes, between TABs. */
+static void add_cells(EdIns *in, const u8 *text, u16 n, u16 attr)
+{
+    const u8 *tab;
+    u16 k;
+
+    while (n > 0 && in->rc == GE_OK) {
+        if (in->below || *text == '\t') {
+            ins_flush(in);
+            if (in->rc == GE_OK)
+                ed_ins_cell(in, (u8)(in->below ? '\n' : '\t'));
+            if (in->below) {
+                in->below = 0;
+                continue;
+            }
+            text++;
+            n--;
+            continue;
+        }
+        if (*text == '\n') {
+            in->below = 1;      /* if something follows */
+            return;
+        }
+        tab = (const u8 *)memchr(text, '\t', n);
+        k = tab != NULL ? (u16)(tab - text) : n;
+        in->cells = 0;
+        ed_ins_add(in, text, k, attr);
+        in->cells = 1;
+        text += k;
+        n = (u16)(n - k);
+    }
+}
+
 void ed_ins_add(EdIns *in, const u8 *text, u16 n, u16 attr)
 {
-    const u16 cap = (u16)(in->v->suggest ? OP_BUF - CLAIM : OP_BUF);
+    const u16 cap = (u16)(in->v->suggest ? ED_OP_BUF - CLAIM : ED_OP_BUF);
     u16 k, len;
 
+    if (in->cells) {
+        add_cells(in, text, n, attr);
+        return;
+    }
     if (in->v->suggest)
         attr = *text == '\n' ? (u16)((attr & TXP_MASK) | TXP_SUG_INS)
                              : (u16)((attr & ~TXA_SUG) | TXA_SUG_INS);
@@ -412,8 +527,8 @@ void ed_ins_add(EdIns *in, const u8 *text, u16 n, u16 attr)
         k = (u16)GUS_MIN(n, TX_OP_SPAN);
         len = in->len;
         if (in->added == 0 && in->pos > 0)
-            len = tx_op_add_retain(opbuf, 0, cap, in->pos);
-        len = tx_op_add_insert(opbuf, len, cap, text, k, attr);
+            len = tx_op_add_retain(ed_op, 0, cap, in->pos);
+        len = tx_op_add_insert(ed_op, len, cap, text, k, attr);
         if (len == 0) {
             ins_flush(in);      /* full: again in the next operation */
             continue;
@@ -431,10 +546,10 @@ int ed_ins_end(EdIns *in)
 
     ins_flush(in);
     if (in->rc == GE_OK && in->brk && in->marks)
-        in->rc = set_mark(v, v->cur, (u16)(tx_para_attr(v->t, v->cur) &
+        in->rc = ed_set_mark(v, v->cur, (u16)(tx_para_attr(v->t, v->cur) &
                                            ~TXP_BREAK));
     v->tattr_ok = 0;
-    return finish(v, in->rc);
+    return ed_finish(v, in->rc);
 }
 
 int ed_replace_selection(EdView *v, const u8 *text, u16 n, u16 attr)
@@ -452,7 +567,7 @@ int ed_replace_selection(EdView *v, const u8 *text, u16 n, u16 attr)
         v->hold = 1;
     rc = ed_step(v);
     if (rc != GE_OK)
-        return finish(v, rc);
+        return ed_finish(v, rc);
     pattr = (u16)(tx_para_attr(v->t, v->cur) & TXP_MASK & ~TXP_BREAK);
     ed_ins_begin(&in, v);
     while (n > 0) {
@@ -504,8 +619,8 @@ static int change_attr(EdView *v, u32 from, u32 to, u16 mask, u16 value,
             break;
         if (differs)
             rc = apply_still(v, on_marks ?
-                tx_op_pattr(opbuf, OP_BUF, from, len, mask, value) :
-                tx_op_attr(opbuf, OP_BUF, from, len, mask, value));
+                tx_op_pattr(ed_op, ED_OP_BUF, from, len, mask, value) :
+                tx_op_attr(ed_op, ED_OP_BUF, from, len, mask, value));
         from = pos;
     }
     return rc;
@@ -550,7 +665,7 @@ int ed_toggle_attr(EdView *v, u16 bit)
     }
     value = (u16)(all_have(v, from, to, bit) ? 0 : bit);
     step_begin(v, 0);
-    return finish(v, change_attr(v, from, to, mask, value, 0));
+    return ed_finish(v, change_attr(v, from, to, mask, value, 0));
 }
 
 int ed_plain(EdView *v)
@@ -568,7 +683,23 @@ int ed_plain(EdView *v)
         return GE_OK;
     }
     step_begin(v, 0);
-    return finish(v, change_attr(v, from, to, mask, 0, 0));
+    return ed_finish(v, change_attr(v, from, to, mask, 0, 0));
+}
+
+/* 0 if a paragraph is an object or a row, which another style would make
+ * visible code of. */
+static int styles_fit(EdView *v, u32 from, u32 to, u16 style)
+{
+    int i;
+    u16 a;
+
+    for (i = 0; i < 500 && from <= to; i++) {
+        from = tx_para_end(v->t, from);
+        a = tx_attr(v->t, from++);
+        if (ed_tall(v, a) && !(tx_is_row(a) && tx_is_row(style)))
+            return 0;
+    }
+    return 1;
 }
 
 int ed_set_para(EdView *v, u16 mask, u16 value)
@@ -577,10 +708,20 @@ int ed_set_para(EdView *v, u16 mask, u16 value)
 
     if (!ed_can_edit(v))
         return GE_PERM;
+    if (v->cur == v->anchor && (mask == TXP_ALIGN) &&
+        ed_tall(v, tx_para_attr(v->t, v->cur)) == ED_ROW)
+        return ed_table_command(v, value == TXP_ALIGN_LEFT ? CMD_PARA_LEFT
+                                : value == TXP_ALIGN_CENTER ? CMD_PARA_CENTER
+                                : value == TXP_ALIGN_RIGHT ? CMD_PARA_RIGHT
+                                : CMD_PARA_ALIGN);
     if (ed_get_selection(v, &from, &to))
         to--;                   /* one that only begins there is not meant */
+    if ((mask & TXP_STYLE) && !styles_fit(v, from, to, (u16)(value & mask))) {
+        tui_status_msg(tui_str(STR_ED_NOT_HERE));
+        return GE_UNSUPPORTED;
+    }
     step_begin(v, 0);
-    return finish(v, change_attr(v, tx_para_end(v->t, from),
+    return ed_finish(v, change_attr(v, tx_para_end(v->t, from),
                                  tx_para_end(v->t, to) + 1, mask,
                                  (u16)(value & mask), 1));
 }
@@ -618,7 +759,7 @@ static int undo_redo(EdView *v, int (*fn)(Doc *d), u16 none)
             v->cur = v->anchor = v->undo_at;
     }
     v->cy = -1;
-    return finish(v, rc);
+    return ed_finish(v, rc);
 }
 
 int ed_undo(EdView *v)

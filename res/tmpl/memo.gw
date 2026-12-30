@@ -1,0 +1,20 @@
+%gus write 1
+%template Memo
+%page a4
+%footer |Page &p of &P|
+@title Memo
+@tr \b{To}	[Names]
+@tr \b{From}	[Your name]
+@tr \b{Copy}	[Names]
+@tr \b{Date}	\f{date}
+@tr \b{Subject}	[What it is about]
+@p
+@p [Say first what you want the reader to decide, to do or to know.]
+@h3 Background
+@p [What led to this, in a few sentences.]
+@h3 What is proposed
+@li [First point]
+@li [Second point]
+@h3 Next steps
+@ol [Who does what, and by when]
+@ol [The next one]

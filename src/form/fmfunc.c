@@ -14,10 +14,10 @@ static const FmFuncDef builtin[] = {
     { "ATAN", 1, 1, 0, M_ATAN, ff_math },
     { "ATAN2", 2, 2, 0, M_ATAN2, ff_math },
     { "AVERAGE", 1, 30, A, S_AVERAGE, ff_stat },
-    { "AVERAGEIF", 2, 3, A, C_AVERAGEIF, ff_cond },
+    { "AVERAGEIF", 2, 3, A | FMF_ONE1, C_AVERAGEIF, ff_cond },
     { "CEILING", 2, 2, 0, R_CEILING, ff_round },
     { "CHAR", 1, 1, 0, T_CHAR, ff_text },
-    { "CHOOSE", 2, 30, A | E, F_CHOOSE, ff_flow },
+    { "CHOOSE", 2, 30, A | E | FMF_ONE0, F_CHOOSE, ff_flow },
     { "CODE", 1, 1, 0, T_CODE, ff_text },
     { "COLUMN", 0, 1, A, P_COLUMN, ff_place },
     { "COLUMNS", 1, 1, A, P_COLUMNS, ff_place },
@@ -26,7 +26,7 @@ static const FmFuncDef builtin[] = {
     { "COUNT", 1, 30, A | E, S_COUNT, ff_stat },
     { "COUNTA", 1, 30, A | E, S_COUNTA, ff_stat },
     { "COUNTBLANK", 1, 1, A, C_COUNTBLANK, ff_cond },
-    { "COUNTIF", 2, 2, A, C_COUNTIF, ff_cond },
+    { "COUNTIF", 2, 2, A | FMF_ONE1, C_COUNTIF, ff_cond },
     { "DATE", 3, 3, 0, D_DATE, ff_date },
     { "DATEVALUE", 1, 1, 0, D_DATEVALUE, ff_date },
     { "DAY", 1, 1, 0, D_DAY, ff_date },
@@ -43,11 +43,11 @@ static const FmFuncDef builtin[] = {
     { "FIND", 2, 3, 0, T_FIND, ff_text },
     { "FLOOR", 2, 2, 0, R_FLOOR, ff_round },
     { "FV", 3, 5, 0, Y_FV, ff_money },
-    { "HLOOKUP", 3, 4, A, K_HLOOKUP, ff_look },
+    { "HLOOKUP", 3, 4, A | FMF_ONE0, K_HLOOKUP, ff_look },
     { "HOUR", 1, 1, 0, D_HOUR, ff_date },
     { "IFERROR", 2, 2, E, F_IFERROR, ff_flow },
     { "IFNA", 2, 2, E, F_IFNA, ff_flow },
-    { "INDEX", 2, 3, A, K_INDEX, ff_look },
+    { "INDEX", 2, 3, A | FMF_ONE1 | FMF_ONE2, K_INDEX, ff_look },
     { "INT", 1, 1, 0, R_INT, ff_round },
     { "IPMT", 4, 6, 0, Y_IPMT, ff_money },
     { "IRR", 1, 2, A, Y_IRR, ff_money },
@@ -58,15 +58,15 @@ static const FmFuncDef builtin[] = {
     { "ISNA", 1, 1, E, I_NA, ff_info },
     { "ISNUMBER", 1, 1, E, I_NUMBER, ff_info },
     { "ISTEXT", 1, 1, E, I_TEXT, ff_info },
-    { "LARGE", 2, 2, A, O_LARGE, ff_select },
+    { "LARGE", 2, 2, A | FMF_ONE1, O_LARGE, ff_select },
     { "LEFT", 1, 2, 0, T_LEFT, ff_text },
     { "LEN", 1, 1, 0, T_LEN, ff_text },
     { "LN", 1, 1, 0, M_LN, ff_math },
     { "LOG", 1, 2, 0, M_LOG, ff_math },
     { "LOG10", 1, 1, 0, M_LOG10, ff_math },
-    { "LOOKUP", 2, 3, A, K_LOOKUP, ff_look },
+    { "LOOKUP", 2, 3, A | FMF_ONE0, K_LOOKUP, ff_look },
     { "LOWER", 1, 1, 0, T_LOWER, ff_text },
-    { "MATCH", 2, 3, A, K_MATCH, ff_look },
+    { "MATCH", 2, 3, A | FMF_ONE0, K_MATCH, ff_look },
     { "MAX", 1, 30, A, S_MAX, ff_stat },
     { "MEDIAN", 1, 1, A, O_MEDIAN, ff_select },
     { "MID", 3, 3, 0, T_MID, ff_text },
@@ -91,7 +91,7 @@ static const FmFuncDef builtin[] = {
     { "PV", 3, 5, 0, Y_PV, ff_money },
     { "QUOTIENT", 2, 2, 0, R_QUOTIENT, ff_round },
     { "RADIANS", 1, 1, 0, M_RADIANS, ff_math },
-    { "RANK", 2, 3, A, C_RANK, ff_cond },
+    { "RANK", 2, 3, A | FMF_ONE0, C_RANK, ff_cond },
     { "RATE", 3, 6, 0, Y_RATE, ff_money },
     { "REPLACE", 4, 4, 0, T_REPLACE, ff_edit },
     { "REPT", 2, 2, 0, T_REPT, ff_edit },
@@ -106,14 +106,14 @@ static const FmFuncDef builtin[] = {
     { "SIGN", 1, 1, 0, M_SIGN, ff_math },
     { "SIN", 1, 1, 0, M_SIN, ff_math },
     { "SLN", 3, 3, 0, Y_SLN, ff_money },
-    { "SMALL", 2, 2, A, O_SMALL, ff_select },
+    { "SMALL", 2, 2, A | FMF_ONE1, O_SMALL, ff_select },
     { "SQRT", 1, 1, 0, M_SQRT, ff_math },
     { "STDEV", 1, 30, A, S_STDEV, ff_stat },
     { "STDEVP", 1, 30, A, S_STDEVP, ff_stat },
     { "SUBSTITUTE", 3, 4, 0, T_SUBSTITUTE, ff_edit },
     { "SUM", 1, 30, A, S_SUM, ff_stat },
-    { "SUMIF", 2, 3, A, C_SUMIF, ff_cond },
-    { "SUMPRODUCT", 1, 30, A, 0, ff_product },
+    { "SUMIF", 2, 3, A | FMF_ONE1, C_SUMIF, ff_cond },
+    { "SUMPRODUCT", 1, 30, A | FMF_ARRAY, 0, ff_product },
     { "SUMSQ", 1, 30, A, S_SUMSQ, ff_stat },
     { "SYD", 4, 4, 0, Y_SYD, ff_money },
     { "T", 1, 1, 0, I_T, ff_info },
@@ -129,7 +129,7 @@ static const FmFuncDef builtin[] = {
     { "VALUE", 1, 1, 0, T_VALUE, ff_edit },
     { "VAR", 1, 30, A, S_VAR, ff_stat },
     { "VARP", 1, 30, A, S_VARP, ff_stat },
-    { "VLOOKUP", 3, 4, A, K_VLOOKUP, ff_look },
+    { "VLOOKUP", 3, 4, A | FMF_ONE0, K_VLOOKUP, ff_look },
     { "WEEKDAY", 1, 2, 0, D_WEEKDAY, ff_date },
     { "XOR", 1, 30, A, L_XOR, ff_logic },
     { "YEAR", 1, 1, 0, D_YEAR, ff_date }
@@ -137,7 +137,6 @@ static const FmFuncDef builtin[] = {
 
 /* A variable: mk/ovl.py compiles part of this file without the table. */
 static const int builtins = (int)GUS_COUNT(builtin);
-#define ADDED 160               /* numbers of added functions start here */
 #define TABLES 8
 
 /* Only its name and its arguments are used: IF is made of jumps. */
@@ -160,6 +159,8 @@ const FmFuncDef *fm_func_def(u8 id)
 
     if (id < builtins)
         return &builtin[id];
+    if (id < ADDED)
+        return fm_more_def((u8)(id - MORE_FIRST));
     id = (u8)(id - ADDED);
     for (i = 0; i + 1 < tables && id >= added[i].n; i++)
         id = (u8)(id - added[i].n);
@@ -182,6 +183,9 @@ int fm_func_find(const char *name, u16 len)
         else
             hi = mid - 1;
     }
+    c = fm_more_find(name, len);
+    if (c >= 0)
+        return MORE_FIRST + c;
     for (c = 0; c < total; c++)
         if (same(fm_func_def((u8)(ADDED + c))->name, name, len))
             return ADDED + c;
@@ -205,9 +209,10 @@ int fm_func_add(const FmFuncDef *defs, u8 n)
     return GE_OK;
 }
 
-const FmFuncDef *fm_func_at(u16 i)
+/* Number i of the first table with IF where the alphabet puts it. */
+static const FmFuncDef *first_table(u16 i)
 {
-    static int if_place;        /* IF stands where the alphabet puts it */
+    static int if_place;
 
     if (if_place == 0)
         while (strcmp(builtin[if_place].name, "IF") < 0)
@@ -216,10 +221,34 @@ const FmFuncDef *fm_func_at(u16 i)
         return &fm_if_def;
     if (i > (u16)if_place)
         i--;
-    if (i < builtins)
-        return &builtin[i];
-    i = (u16)(i - builtins);
-    return i < total ? fm_func_def((u8)(ADDED + i)) : NULL;
+    return i < builtins ? &builtin[i] : NULL;
+}
+
+const FmFuncDef *fm_func_at(u16 i)
+{
+    static u16 at, a, b;        /* number `at` is a of one table or b of the */
+    const FmFuncDef *x, *y;     /* other: they are asked for in order */
+    const u16 more = (u16)fm_more_count();
+    int c;
+
+    if (i >= builtins + 1U + more) {
+        i = (u16)(i - (builtins + 1U + more));
+        return i < total ? fm_func_def((u8)(ADDED + i)) : NULL;
+    }
+    if (i < at)
+        at = a = b = 0;
+    for (;;) {
+        x = first_table(a);
+        y = b < more ? fm_more_def((u8)b) : NULL;
+        c = !x ? 1 : !y ? -1 : strcmp(x->name, y->name);
+        if (at == i)
+            return c < 0 ? x : y;
+        at++;
+        if (c < 0)
+            a++;
+        else
+            b++;
+    }
 }
 
 /* ---- logic and types ---- */
@@ -322,19 +351,47 @@ int ff_flow(FmCall *c)
     return 0;
 }
 
+/* The numbers of all rows or columns of a range, as an array. */
+static int numbers(FmCall *c, const FmRange *r, int rows)
+{
+    u16 first = rows ? r->r0 : r->c0, n, i;
+    FmArr *a;
+
+    n = (u16)((rows ? r->r1 : r->c1) - first + 1);
+    a = fm_arr_new(c->eval, rows ? n : 1, rows ? 1 : n);
+    if (!a)
+        return FME_NUM;
+    for (i = 0; i < n; i++) {
+        a->v[i].type = FMV_INT;
+        a->v[i].u.i = (i32)first + i + 1;
+    }
+    fm_arr_val(c->ret, a);
+    return 0;
+}
+
 int ff_place(FmCall *c)
 {
     FmRange r;
     int rc;
 
-    if (c->argc == 0) {
+    if (c->argc && c->arg[0].type == FMV_ARRAY && c->def->what >= P_ROWS) {
+        r.r0 = r.c0 = 0;
+        r.r1 = (u16)(c->arg[0].u.a->rows - 1);
+        r.c1 = (u8)(c->arg[0].u.a->cols - 1);
+    } else if (c->argc == 0) {
         r.r0 = r.r1 = c->eval->at.row;
         r.c0 = r.c1 = c->eval->at.col;
+        if (c->eval->arr)               /* of the cells it fills */
+            (void)fm_array_range(&c->eval->at, c->eval->code, c->eval->len,
+                                 &r);
     } else {
         rc = fm_arg_area(c, 0, &r);
         if (rc)
             return rc;
     }
+    if (c->eval->arr && (c->def->what == P_ROW ? r.r0 != r.r1
+                         : c->def->what == P_COLUMN && r.c0 != r.c1))
+        return numbers(c, &r, c->def->what == P_ROW);
     switch (c->def->what) {
     case P_ROW:
         return fm_ret_int(c, (i32)r.r0 + 1);

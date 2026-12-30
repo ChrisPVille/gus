@@ -56,7 +56,7 @@ class Kind:
         return "%s.%st" % (stem, ext[:2]) if dos else ".%s.gjt" % self.name
 
 
-STATUS = r"(INS|OVR|SUG|READY|RO|saved)( ?\+)?$"
+STATUS = r"(INS|OVR|SUG|READY|RO|saved)( ?[+!])?$"
 
 
 def changed(scr):
@@ -212,7 +212,7 @@ class Power:
         if doc == self.new:
             return 3
         if doc is None and temp == self.new:
-            return 2            # DOS removes the old file, then renames
+            return 2            # DOS renames the old file, then the new one
         need(doc == self.old_on_disk, "the document on the disk is neither the old nor the new one")
         if temp is None:
             return 0            # else it is there, though perhaps still empty
@@ -307,6 +307,8 @@ class Power:
         self.line(place, "1 the file gets current by itself", got[:7] == "current",
                   "%s, %s; status %r" % (got, "after %.1f s of idling" % took if took is not None
                                          else "after %d s of idling" % IDLE, status))
+        left = self.leftovers(files)
+        self.line(place, "1 nothing is left over", not left, "files left: " + (" ".join(left) or "none"))
         self.m.load(again)
         rc, out = self.export()
         self.line(place, "1 batch export in a new session", rc == 0 and out == self.exported,
@@ -337,6 +339,11 @@ class Power:
         s.key("Alt+a")
         s.wait("File Manager", "7 Dir")
         s.settle()
+        # A file without its name gets it when Desk has read the directory.
+        t0 = s.line.clock()
+        while self.kind.name not in s.text().lower() and s.line.clock() - t0 < 10:
+            s.pump(0.05)
+        s.settle()
         if not re.search(r"(?i)\b%s " % re.escape(self.kind.name), s.text()):
             return False
         s.type(self.kind.name[:4])
@@ -344,7 +351,7 @@ class Power:
         return True
 
     def home(self, s):
-        s.wait("Recent documents", "[ Files", secs=120)
+        s.wait("Recent documents", "Tasks due", "Mail", secs=120)
         s.settle(1.0)
 
     def missing(self, place, check, s):
@@ -373,6 +380,12 @@ class Power:
         ok = got[:7] == "current" or (copy is None and bool(said))
         self.line(place, "2 copied with Desk before reopening", ok, "the copy: %s%s" % (
             got, "; Desk said: " + said if said else "" if ok else "; no message\n" + shown))
+
+    def leftovers(self, files):
+        """Files of the replacement that nobody needs any more."""
+        stem = self.kind.name.split(".")[0]
+        return sorted(n for n in files if n.lower().startswith(stem) and re.search(r"\.g[wc][^jl]$", n.lower()) or
+                      n.endswith(".gjt"))
 
     def look_kept(self):
         kept = os.path.join(self.out, "kept")
@@ -429,7 +442,7 @@ class Power:
         self.m.leave()
         got = self.fresh(self.look_now().get(self.kind.name))
         self.line(place, "3 GUS idles a minute and is left, the document not opened",
-                  True if got[:7] == "current" else False if got == "no file" else None,
+                  got[:7] == "current",
                   "there is still no file of this name" if got == "no file" else "the file is " + got)
 
     def tails(self):

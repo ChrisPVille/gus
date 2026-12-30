@@ -23,6 +23,7 @@ command files.view "View" "Look at the file without opening it for editing"
 command files.copy "Copy Files..." "Copy the file or all tagged files"
 command files.move "Move Files..." "Move the file or all tagged files"
 command files.rename "Rename File..." "Give the file or directory another name"
+command files.title "Document Title..." "Give the document another title; the file keeps its name"
 command files.mkdir "Make Directory..." "Create a directory here"
 command files.delete "Delete Files..." "Move the file or all tagged files to the trash"
 command files.info "File Properties..." "Show size, date, kind and permission"
@@ -122,7 +123,7 @@ keymap vt100
 end
 
 # ---- strings: command line ----
-string STR_USAGE "Usage: gus [FILE | DIRECTORY]...    start GUS and open these\n       gus MODULE [FILE]...         start in one module\n       gus MODULE --OPTION...       run without a screen\n       gus --help | --version\nModules:\n"
+string STR_USAGE "Usage: gus [FILE | DIRECTORY]...    start GUS and open these\n       gus MODULE [FILE]...         start in one module\n       gus MODULE --OPTION...       run without a screen\n       gus --linear ...             lines of text, for screen readers\n       gus --help | --version\nModules:\n"
 string STR_BAD_OPTION "gus: unknown option %s (try gus --help)\n"
 string STR_NO_BATCH "gus: %s has no options for use without a screen\n"
 string STR_NO_MEMORY "gus: not enough memory\n"
@@ -193,6 +194,7 @@ string STR_SAME_FILE "%s would be copied to itself."
 string STR_CANNOT_COPY "copy %s"
 string STR_CANNOT_MOVE "move %s"
 string STR_CANNOT_RENAME "rename %s"
+string STR_RETITLE_LABEL "Title of %s:"
 string STR_CANNOT_DELETE "delete %s"
 string STR_CANNOT_MKDIR "make the directory %s"
 string STR_UNFINISHED "Cannot %s:\nthe machine stopped after it was saved and before\nits file was complete. Open and close it once first."
@@ -201,6 +203,17 @@ string STR_DOC_SAVING "Writing the file; Esc: later"
 string STR_DOC_REPLAY "Restoring what was not in the file yet ..."
 string STR_DOC_VERSION "Reading the version ..."
 string STR_DOC_SHRINK "Making the history shorter ..."
+string STR_DOC_NOT_KEPT "%s: %s is not safe. Make room or use Save As."
+string STR_DOC_KEPT_AGAIN "%s: changes are kept safe again."
+string STR_DOC_LATER "%s: %s not written; it is safe in its journal."
+string STR_DOC_TAKEN "%s was taken over by someone else. Use Save As."
+string STR_DOC_LEAVE "%s is saved in its journal, but its file\ncannot be written: %s.\n\nYes: leave; GUS completes the file when it is opened again.\nNo: stay, to make room or to use Save As.\n\nLeave now?"
+string STR_DOC_REFUSED "%s: cannot %s."
+string STR_DOC_RECOVERY "Recovery"
+string STR_DOC_COMPLETED "GUS ended before the file of %s was complete.\nIt was restored to the last save. Nothing was changed after it."
+string STR_DOC_COMPLETED_OPS "GUS ended before the file of %s was complete.\nIt was restored to the last save, and %lu changes made after it\nwere recovered. These are not saved in the file yet."
+string STR_DOC_COMPLETING "Completing %s, which was saved before GUS ended ..."
+string STR_DOC_MENDED "%s was completed: GUS had ended before its file was."
 string STR_IN_USE "Cannot %s:\n%s on %s has it open\nto change it, since %s %s."
 string STR_INFO_TITLE "Properties"
 string STR_INFO_TEXT "%s\n\n%s\n%lu bytes, changed %s %s\n%s"
@@ -231,6 +244,11 @@ menu MENU_DESK
     item "&Calendar" cal.open
     item "&Plan" plan.open
     item "&Notes" notes.open
+    item "&Terminal" term.open
+    separator
+    item "N&otifications..." desk.notices
+    item "Print &Queue..." desk.queue
+    item "&Activity" desk.activity
     separator
     item "&Redraw Screen" app.redraw
   end
@@ -238,6 +256,8 @@ menu MENU_DESK
     item "&Quick Note..." notes.capture
     item "Quick T&ask..." plan.capture
     item "F&ind in Files..." desk.search
+    item "Search Inde&x..." desk.index
+    item "Compar&e..." desk.compare
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools
     item "Command &Palette..." app.palette
@@ -246,7 +266,9 @@ menu MENU_DESK
     item "S&top Recording" macro.stop
     item "P&lay Macro..." macro.play
     separator
+    item "&Usage Statistics..." stats.show
     item "&Settings..." desk.settings
+    item "&History Settings..." desk.keep
   end
   popup "&Window"
     item "&List..." window.list
@@ -276,9 +298,16 @@ menu MENU_FILES
     item "&Copy..." files.copy
     item "&Move..." files.move
     item "&Rename..." files.rename
+    item "Doc&ument Title..." files.title
     item "Ma&ke Directory..." files.mkdir
     item "&Delete..." files.delete
     item "Propert&ies..." files.info
+    item "Take Over &Lock..." files.unlock
+    popup "&Pack and Exchange"
+      item "&Pack into Archive..." pack.archive
+      item "DOS &Floppy..." pack.floppy
+      item "&Changes for Another Machine..." sync.export
+    end
     separator
     item "&Tag" files.tag
     item "Tag &All" files.tagall
@@ -301,6 +330,9 @@ menu MENU_FILES
   end
   popup "&Tools"
     item "&Home" desk.home
+    item "Compar&e..." files.compare
+    item "Compare &Versions..." files.versions
+    item "&Activity" files.activity
     item "F&ind in Files..." desk.search
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools

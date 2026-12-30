@@ -43,6 +43,30 @@ static void lines_right(void)
     CHECK(tk_consistent());
 }
 
+/* Keys typed under the box of a save go into the cell, the first one too. */
+static void test_type_ahead(void)
+{
+    static const char keys[] = "4711\n";
+    u32 t;
+    int i;
+
+    cw_open_mem();
+    new_book();
+    cw_go("J21");
+    tui_progress_begin("Saving", "BUDGET.GC");
+    for (t = os_ticks(); os_ticks() - t < 400; )
+        ;
+    for (i = 0; keys[i]; i++) {
+        tk_key((u16)(keys[i] == '\n' ? SK_ENTER : keys[i]));
+        CHECK_EQ(tui_progress_update((u16)(i * 100)), GE_OK);
+    }
+    tui_progress_end();
+    cw_drain();
+    CHECK_STR(cw_text("J21"), "4711");
+    drop_book();
+    cw_close();
+}
+
 static void test_typing(void)
 {
     CaWin *w;
@@ -855,6 +879,7 @@ static void test_goldens(void)
 int main(int argc, char **argv)
 {
     cw_main(argc, argv);
+    GT_RUN(test_type_ahead);
     GT_RUN(test_typing);
     GT_RUN(test_overflow);
     GT_RUN(test_moving);

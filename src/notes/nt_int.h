@@ -11,6 +11,9 @@
  *   ntlink.c   links between notes
  *   ntout.c    the outline of a note
  *   ntexp.c    export and printing
+ *   nttmpl.c   templates, journal pages, meeting notes
+ *   ntcheck.c  checklists, in step with the tasks of Plan
+ *   ntpub.c    a notebook as HTML pages
  *   ntbatch.c  use from the command line
  */
 #ifndef NT_INT_H
@@ -95,6 +98,8 @@ typedef struct NtBook {
     u8 dir_open;
     u32 dir_time;               /* of the directory when it was read */
     u8 *buf;                    /* NT_BUF bytes, those of f while it is open */
+    NtInfo rec;                 /* the note being read or written */
+    char line[600];             /* one of the cache that is not in buf */
 } NtBook;
 
 int nt_book_open(NtBook *b, const char *dir, int sort);
@@ -220,13 +225,15 @@ typedef struct Notes {
     NtSave save;
     u8 suggest;                 /* changes are only suggested, in all notes */
     u8 typed, pause, due;       /* status line, as in Write */
-    u32 type_at, tick_at;
+    u32 tick_at;
     NtKept kept[NT_KEPT];       /* the oldest first */
     u8 nkept;
     u8 ahead;                   /* next step of nt_ahead(), 0: none */
     i8 dir;                     /* the way the highlight went last */
     char back[100];             /* titles of the notes that link to it */
     u8 back_due;
+    u8 check;                   /* look at the tasks of its checklist */
+    u32 check_at;               /* here */
     TxFind find;                /* edit.find */
     char find_text[64];
     /* the outline (ntout.c) */
@@ -314,6 +321,35 @@ int nt_export_note(const char *from, const char *to, int fmt);
 int nt_export_book(NtBook *b, IoWr *w, int fmt,
                    int (*progress)(u16 permille));
 int nt_print(Notes *n);
+/* Copies a link to the note, and in its text to the heading above the
+ * cursor. */
+int nt_copy_link(Notes *n);
+/* Goes to a position in the note shown (AppGoFn). */
+int nt_go_pos(const char *pos);
+
+/* ---- nttmpl.c ---- */
+/* Makes a note from a template in a notebook directory. */
+int nt_from_template(const char *dir, const char *title, const char *tmpl,
+                     const NotesFill *fill, char *path, u16 size);
+int nt_template_pick(Notes *n);         /* notes.template */
+
+/* ---- ntcheck.c ---- */
+/* Ticks the paragraph with the cursor, or gives it a box. */
+int nt_tick(Notes *n);
+/* Makes the paragraph a task in Plan that the box follows. */
+int nt_make_task(Notes *n);
+/* Looks at some paragraphs more: 1: there is more to do. When all are seen the
+ * boxes show what Plan has. */
+int nt_check_slice(Notes *n);
+/* The paragraphs of a text whose box has a task, and whether that is done:
+ * for pages made of notes that are not shown. */
+u16 nt_boxes(const TxStore *t, u32 *at, u8 *done, u16 max);
+
+/* ---- ntpub.c ---- */
+/* Writes all notes as pages to a directory, which is made if missing. */
+int nt_publish(NtBook *b, const char *dir, int (*progress)(u16 permille),
+               u16 *files);
+int nt_publish_ask(Notes *n, const char *dir);
 
 /* ================= the outline (ntout.c) ================= */
 

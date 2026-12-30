@@ -123,7 +123,7 @@ static int show(const Args *a, int all)
     OsFile f = OS_STDOUT;
     u8 *buf;
     IoWr w;
-    int rc = GE_OK;
+    int rc = GE_OK, rc2;
 
     if (fmt != WF_TXT && fmt != WF_MD && fmt != WF_GW)
         return complain(STR_NT_B_VALUE, a->format, 0);
@@ -152,13 +152,33 @@ static int show(const Args *a, int all)
         }
         if (rc == GE_OK)
             rc = io_flush(&w);
-        if (f != OS_STDOUT && os_close(f) != GE_OK && rc == GE_OK)
-            rc = GE_IO;
+        rc2 = f != OS_STDOUT ? os_close_sync(f) : GE_OK;
+        if (rc == GE_OK)
+            rc = rc2;
     }
     mem_pfree(buf);
     end_book(b);
     return rc == GE_OK ? 0 : complain(STR_NT_B_READ, all ? "" : a->arg, rc);
 }
+
+#ifdef GUS_FULL
+/* The notebook as HTML pages in a directory. */
+static int publish(const Args *a)
+{
+    NtBook *b;
+    u16 files;
+    int rc;
+
+    if (a->arg == NULL)
+        return complain(STR_NT_B_NOVALUE, a->what, 0);
+    b = read_book(a);
+    if (b == NULL)
+        return 1;
+    rc = nt_publish(b, a->arg, NULL, &files);
+    end_book(b);
+    return rc == GE_OK ? 0 : complain(STR_NT_B_PUBLISH, a->arg, rc);
+}
+#endif
 
 /* ================= adding ================= */
 
@@ -235,6 +255,9 @@ static int parse(Args *a, int argc, char **argv)
 {
     static const char *const what[] = {
         "--list", "--cat", "--add", "--export", "--help"
+#ifdef GUS_FULL
+        , "--publish"
+#endif
     };
     static const char *const valued[] = {
         "--book", "--title", "--tags", "-o", "--format"
@@ -289,6 +312,10 @@ int nt_batch(int argc, char **argv)
         return add(&a);
     if (strcmp(a.what, "--cat") == 0)
         return show(&a, 0);
+#ifdef GUS_FULL
+    if (strcmp(a.what, "--publish") == 0)
+        return publish(&a);
+#endif
     if (a.format == NULL)
         a.format = a.arg;       /* --export md */
     return show(&a, 1);

@@ -1,5 +1,5 @@
 /* wrtool.c -- word count and readability (WR-20), the selection sent through
- * a command (WR-21), footnotes, fields and templates (WR-16, 18, 19). */
+ * a command (WR-21), footnotes and fields (WR-16, 18). */
 #include "wr_int.h"
 #include "gusres.h"
 #include <string.h>
@@ -155,7 +155,7 @@ static void readable(const Count *c, i32 *ease, i32 *grade)
     *grade = (39L * len + 1180L * sounds - 155900L) / 1000;
 }
 
-/* ================= footnotes, fields, templates ================= */
+/* ================= footnotes, fields ================= */
 
 static int has_attr(const TxStore *t, u32 pos, u16 bit)
 {
@@ -166,22 +166,21 @@ static int has_attr(const TxStore *t, u32 pos, u16 bit)
 /* What the user is asked for: the text of a footnote, or a path. */
 static char answer[GUS_MAX(256, GUS_PATH_MAX)];
 
-/* Puts text with this one attribute behind the selection. Next to text that
- * has it already it would become a part of that. */
-static int put_marked(WrWin *w, const char *text, u16 bit)
+/* Puts text with this one attribute behind the selection. Within a footnote or
+ * field it goes behind that. */
+int wr_put_marked(WrWin *w, const char *text, u16 bit)
 {
     const TxStore *t = w->d->tx->text;
     u32 a, b, pos = ed_pos(w->v);
 
     if (ed_get_selection(w->v, &a, &b))
         pos = b;
-    if ((pos > 0 && has_attr(t, pos - 1, bit)) || has_attr(t, pos, bit)) {
-        tui_status_msg(tui_str(STR_WR_MARK_NEXT));
-        return GE_EXISTS;
-    }
+    if (pos > 0 && has_attr(t, pos - 1, bit))
+        pos = tx_part_end(t, pos - 1, bit);
     ed_goto(w->v, pos);
     return ed_replace_selection(w->v, (const u8 *)text, (u16)strlen(text),
-                                bit);
+                                (u16)(bit | (bit == TXA_NOTE ? TXA_NOTE_1
+                                                             : TXA_FIELD_1)));
 }
 
 int wr_footnote(WrWin *w, const char *text)
@@ -197,39 +196,22 @@ int wr_footnote(WrWin *w, const char *text)
     }
     if (text[0] == 0 || strchr(text, '\n') != NULL)
         return GE_CANCEL;
-    return put_marked(w, text, TXA_NOTE);
+    return wr_put_marked(w, text, TXA_NOTE);
 }
 
 int wr_field(WrWin *w, const char *code)
 {
-    static const char *const codes[] = { "page", "pages", "date", "title" };
-    int i;
+    const char *arg;
 
     if (!wr_can_edit(w))
         return GE_PERM;
-    for (i = 0; code != NULL && i < 4; i++)
-        if (strcmp(code, codes[i]) == 0)
-            return put_marked(w, code, TXA_FIELD);
+    if (code != NULL && (strcmp(code, "page") == 0 ||
+                         strcmp(code, "pages") == 0 ||
+                         strcmp(code, "date") == 0 ||
+                         strcmp(code, "title") == 0 ||
+                         wr_field_kind(code, &arg) != WF_NONE))
+        return wr_put_marked(w, code, TXA_FIELD);
     return GE_NOTFOUND;             /* print would show the code as text */
-}
-
-int wr_template(WrWin *w, const char *path)
-{
-    WrDoc *d = NULL;
-    TxDoc *tx;
-    int rc;
-
-    if (path == NULL) {
-        wr_doc_path_for(w->d, answer, GUS_PATH_MAX, "gw");
-        if (tui_file_dialog(tui_str(STR_WR_TEMPLATE), answer, GUS_PATH_MAX,
-                            "gw", TUI_FD_OPEN) != IDOK)
-            return GE_CANCEL;
-        path = answer;
-    }
-    rc = wr_read_file(&tx, path, WF_GW, 0);
-    if (rc == GE_OK)
-        rc = wr_doc_adopt(&d, tx, "", 0);
-    return wr_show(d, rc, os_path_base(path), NULL);
 }
 
 /* ================= showing it ================= */
@@ -417,7 +399,8 @@ static int take_back(WrWin *w, u32 from, u32 to, const char *path)
 
 int wr_filter(WrWin *w, const char *cmd)
 {
-    static char last[128], in[GUS_PATH_MAX], out[GUS_PATH_MAX];
+    static char last[128];
+    char in[GUS_PATH_MAX], out[GUS_PATH_MAX];
     u32 a, b;
     int rc;
 

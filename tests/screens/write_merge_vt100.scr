@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 63 4
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+---------------------------------- form2.gw ----------------------------------+|
+||mer+----------------------------- Mail Merge -----------------------------+   ^|
+||mer|                                                                      |   #|
+||Dea|  p.csv                                                 < Data...  >  |   :|
+||   |                                                                      |   :|
+||   |  Fields:                  Only where:                                |   :|
+||   |   Name                    (all)            v has                     |   :|
+||   |   Street                  3 of 3 records                             |   :|
+||   |   Town                                                               |   :|
+||   |   Note                   + Print as ------------------------------+  |   :|
+||   |                          | (*) Letters                            |  |   :|
+||   |                          | ( ) Labels: 3    across  8     down    |  |   :|
+||   |                          | ( ) Envelopes:DL             v         |  |   :|
+||   |                          +----------------------------------------+  |   :|
+||   |  <    Insert Field    >                                              |   :|
+||   |                                                                      |   :|
+||   |                                                                      |   :|
+||   |  <  Preview   > < New Document > < Print  > <To File...> < Close  >  |   :|
+||   |                                                                      |   :|
+||   +----------------------------------------------------------------------+   :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                      Pg  1 Par   1 Ln 1 Col  1 p       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
+|cdddcccccccccccccccccccccccccccccc.eeeeeeeeeeecccccccccccccccccccccccccccccc....|
+|cdddc......................................................................c....|
+|c...c........................................................aaaaaaaaaaaa..c...c|
+|c...c......................................................................c...c|
+|c...c.....e......................e.........................................c...c|
+|c...c...eeee....................ffffffffffffffffff.e...ffffffffffffffffff..c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c..........................c..........ccccccccccccccccccccccccccccccc..c...c|
+|c...c..........................c.......e................................c..c...c|
+|c...c..........................c.......e.....ffff.e.......fffff...e.....c..c...c|
+|c...c..........................c.....e.........ffffffffffffffff.........c..c...c|
+|c...c..........................cccccccccccccccccccccccccccccccccccccccccc..c...c|
+|c...c.......e..............................................................c...c|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c..eeeeeeeeeeeeee........e...........e............e....................c...c|
+|c...c......................................................................c...c|
+|c...cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc...c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=03 color=07
+e mono=01 color=07
+f mono=02 color=07

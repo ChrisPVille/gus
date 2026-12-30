@@ -3,7 +3,7 @@ size 80 25
 cursor 29 2
 text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
-|+================================== mill.gw =================================^=+|
+|+============================= mill.gw - The Mill ===========================^=+|
 ||                            THE MILL AT ALDERMOOR                             ^|
 ||ITS HISTORY                                                                   #|
 ||The mill was built in 1742 by the river, and it has been in use ever since.   :|
@@ -29,7 +29,7 @@ text
 | F10 Menu  F1 Help                       Pg  1 Par   1 Ln 1 Col  1 title   INS  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|cccccccccccccccccccccccccccccccccccaaaaaaaaacccccccccccccccccccccccccccccccccccc|
+|ccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccc|
 |cddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeedddddddddddddddddddddddddddddf|
 |ceeeeeeeeeeedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
 |cddddddddddddddddddddddeeeedddddddddddddddddddddddddddddddggggggdddddddddddddddf|

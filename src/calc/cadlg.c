@@ -1,10 +1,11 @@
 /* cadlg.c -- the dialogs of Calc: find and replace, go to, number formats,
  * column width, sorting, names, sheets, page setup, printing. */
 #include "ca_ui.h"
+#include "ca_rule.h"
 #include "gusres.h"
 
 /* Runs a dialog with its page of help. */
-static int run(TuiDlg *d, const char *topic)
+int ca_dlg_run(TuiDlg *d, const char *topic)
 {
     const char *was = tui_help_context(topic);
     int id = tui_dlg_run(d);
@@ -13,7 +14,7 @@ static int run(TuiDlg *d, const char *topic)
     return id;
 }
 
-static TuiDlg *make(u16 res, TuiDlgProc proc, void *ctx)
+TuiDlg *ca_dlg_make(u16 res, TuiDlgProc proc, void *ctx)
 {
     TuiDlg *d = tui_dlg_create(res, proc, ctx);
 
@@ -22,7 +23,7 @@ static TuiDlg *make(u16 res, TuiDlgProc proc, void *ctx)
     return d;
 }
 
-static void refuse(u16 text)
+void ca_refuse(u16 text)
 {
     tui_msgbox(tui_str(STR_CA_CALCNAME), tui_str(text), TUI_MB_OK);
 }
@@ -72,6 +73,8 @@ static int cell_matches(CaBook *b, const FmCell *at)
     CaSheet *s = ca_sheet(b, at->sheet);
     CaCell c;
 
+    if (ca_hidden(s, at->row))
+        return 0;
     (void)ca_st_read(&s->st, at->row, at->col, &c);
     if (c.v.type == FMV_TEXT && !(c.flags & CE_CODE)) {
         memcpy(buf, c.v.u.t, c.v.len);
@@ -79,7 +82,7 @@ static int cell_matches(CaBook *b, const FmCell *at)
         return match(buf, 0) >= 0;
     }
     ca_edit_text(b, at, &c, buf);
-    if (match(buf, 0) >= 0)
+    if (match(buf, 0) >= 0 && !ca_secret(b, at))
         return 1;
     (void)ca_st_value(&s->st, at->row, at->col, &c);
     (void)ca_show(b, s, at->col, &c, 0, buf, FM_TEXT_MAX + 1, NULL);
@@ -276,7 +279,7 @@ static int replace(CaWin *w, int all)
 
 static int find_dialog(CaWin *w, int with)
 {
-    TuiDlg *d = make((u16)(with ? DLG_CA_REPLACE : DLG_CA_FIND),
+    TuiDlg *d = ca_dlg_make((u16)(with ? DLG_CA_REPLACE : DLG_CA_FIND),
                      button_ends, NULL);
     int id;
 
@@ -287,7 +290,7 @@ static int find_dialog(CaWin *w, int with)
     tui_dlg_set_check(d, ID_CA_WHOLE, look.flags & FL_WHOLE);
     if (with)
         tui_dlg_set_text(d, ID_CA_WITH, look.with);
-    id = run(d, "calc.find");
+    id = ca_dlg_run(d, "calc.find");
     if (id == IDOK || id == ID_CA_ALL) {
         tui_dlg_get_text(d, ID_CA_WHAT, look.what, sizeof look.what);
         if (with)
@@ -323,6 +326,34 @@ static int go_to(CaWin *w, const TuiArg *arg)
     return GE_OK;
 }
 
+#ifdef GUS_FULL
+/* Links to cells (gusapp.h): "Sheet!B7:C9", or a name. */
+int ca_go_pos(const char *pos)
+{
+    CaWin *w = (CaWin *)tui_win_data(tui_win_active());
+    FmRange r;
+
+    if (w->mode != CM_READY && !ca_line_accept(w))
+        return GE_CANCEL;               /* the user has to finish the entry */
+    if (ca_range_parse(w->d->b, pos, w->sheet, &r) != GE_OK)
+        return GE_NOTFOUND;
+    ca_select(w, &r);
+    return GE_OK;
+}
+
+static int copy_link(const CaWin *w)
+{
+    const char *path = doc_path(w->d->doc);
+    char pos[APP_POS_MAX], label[APP_LABEL_MAX];
+    FmRange r;
+
+    ca_sel(w, &r);
+    (void)ca_range_text(w->d->b, &r, 1, 0, pos, sizeof pos);
+    gus_fmt(label, sizeof label, "%s %s", os_path_base(path), pos);
+    return app_link_copy(path, pos, label);
+}
+#endif
+
 static int width_dialog(CaWin *w, const TuiArg *arg)
 {
     char buf[8];
@@ -339,7 +370,7 @@ static int width_dialog(CaWin *w, const TuiArg *arg)
             v = 0;
     }
     if (v < 1 || v > CA_WIDTH_MAX) {
-        refuse(STR_CA_BAD_WIDTH);
+        ca_refuse(STR_CA_BAD_WIDTH);
         return GE_RANGE;
     }
     return ca_set_width(w, (u16)v);
@@ -380,7 +411,7 @@ static int format_proc(TuiDlg *d, int msg, int id, void *ctx)
     if (msg == TUI_DM_BUTTON && id == IDOK) {
         tui_dlg_get_text(d, ID_CA_CODE, code, sizeof code);
         if (!fm_format_ok(code)) {
-            refuse(STR_CA_BAD_FORMAT);
+            ca_refuse(STR_CA_BAD_FORMAT);
             tui_dlg_focus(d, ID_CA_CODE);
             return 1;
         }
@@ -411,7 +442,7 @@ static int format_dialog(CaWin *w)
         (void)fm_num_parse("1234.5", 6, &f.v.u.n);
         f.v.type = FMV_NUM;
     }
-    d = make(DLG_CA_FORMAT, format_proc, &f);
+    d = ca_dlg_make(DLG_CA_FORMAT, format_proc, &f);
     if (d == NULL)
         return GE_NOMEM;
     tui_dlg_list(d, ID_CA_FORMATS, GUS_COUNT(formats), format_row, NULL);
@@ -419,7 +450,7 @@ static int format_dialog(CaWin *w)
         if (strcmp(formats[i], l->general ? formats[0] : l->text) == 0)
             tui_dlg_set_sel(d, ID_CA_FORMATS, i);
     tui_dlg_set_text(d, ID_CA_CODE, l->general ? formats[0] : l->text);
-    id = run(d, "calc.format");
+    id = ca_dlg_run(d, "calc.format");
     tui_dlg_get_text(d, ID_CA_CODE, code, sizeof code);
     tui_dlg_free(d);
     if (id != IDOK)
@@ -432,7 +463,7 @@ static int format_dialog(CaWin *w)
 /* ================= sort ================= */
 
 /* A column by its letters; -1 if it is none. */
-static int column_of(const char *s)
+int ca_column_of(const char *s)
 {
     int c;
 
@@ -465,9 +496,9 @@ static int sort_proc(TuiDlg *d, int msg, int id, void *ctx)
         tui_dlg_get_text(d, key_id[i], buf, sizeof buf);
         if (buf[0] == 0)
             continue;
-        c = column_of(buf);
+        c = ca_column_of(buf);
         if (c < s->r.c0 || c > s->r.c1) {
-            refuse(STR_CA_BAD_KEY);
+            ca_refuse(STR_CA_BAD_KEY);
             tui_dlg_focus(d, key_id[i]);
             return 1;
         }
@@ -490,7 +521,7 @@ static int row_filled(CaStore *st, const FmRange *in, u16 row)
 }
 
 /* The rows around the cursor that have something in them. */
-static void block(CaWin *w, FmRange *r)
+void ca_block(CaWin *w, FmRange *r)
 {
     CaStore *st = &ca_sheet(w->d->b, w->sheet)->st;
     FmRange u;
@@ -507,7 +538,7 @@ static void block(CaWin *w, FmRange *r)
 }
 
 /* 1 if the first row looks like titles: texts over other things. */
-static int has_titles(CaWin *w, const FmRange *r)
+int ca_has_titles(CaWin *w, const FmRange *r)
 {
     CaStore *st = &ca_sheet(w->d->b, w->sheet)->st;
     CaCell a, b;
@@ -533,12 +564,12 @@ static int sort_dialog(CaWin *w)
     int id, rc;
 
     memset(&s, 0, sizeof s);
-    block(w, &s.r);
+    ca_block(w, &s.r);
     if (s.r.r0 == s.r.r1) {
         tui_status_msg(tui_str(STR_CA_SORT_ROWS));
         return GE_RANGE;
     }
-    d = make(DLG_CA_SORT, sort_proc, &s);
+    d = ca_dlg_make(DLG_CA_SORT, sort_proc, &s);
     if (d == NULL)
         return GE_NOMEM;
     (void)ca_range_text(w->d->b, &s.r, 0, 0, text, sizeof text);
@@ -546,8 +577,8 @@ static int sort_dialog(CaWin *w)
     (void)fm_col_name(w->col >= s.r.c0 && w->col <= s.r.c1 ? w->col
                       : s.r.c0, buf);
     tui_dlg_set_text(d, ID_CA_KEY1, buf);
-    tui_dlg_set_check(d, ID_CA_TITLED, has_titles(w, &s.r));
-    id = run(d, "calc.sort");
+    tui_dlg_set_check(d, ID_CA_TITLED, ca_has_titles(w, &s.r));
+    id = ca_dlg_run(d, "calc.sort");
     if (id == IDOK && tui_dlg_get_check(d, ID_CA_TITLED))
         s.r.r0++;
     tui_dlg_free(d);
@@ -562,8 +593,12 @@ static int sort_dialog(CaWin *w)
         tui_status_msg(tui_str(STR_CA_CANCELLED));
         return rc;
     }
+    if (rc == GE_EXISTS) {
+        ca_refuse(STR_CA_SORT_GROUPS);
+        return rc;
+    }
     if (rc == GE_FORMAT) {
-        refuse(STR_CA_SORT_REFS);
+        ca_refuse(STR_CA_SORT_REFS);
         return rc;
     }
     if (rc == GE_OK)
@@ -641,12 +676,12 @@ static int names_proc(TuiDlg *d, int msg, int id, void *ctx)
         return 1;
     if (id == ID_CA_ADD) {
         if (!ca_name_ok(name)) {
-            refuse(STR_CA_BAD_NAME);
+            ca_refuse(STR_CA_BAD_NAME);
             tui_dlg_focus(d, ID_CA_NAME);
             return 1;
         }
         if (ca_range_parse(b, range, l->w->sheet, &r) != GE_OK) {
-            refuse(STR_CA_BAD_RANGE);
+            ca_refuse(STR_CA_BAD_RANGE);
             tui_dlg_focus(d, ID_CA_REFERS);
             return 1;
         }
@@ -670,7 +705,7 @@ static int names_dialog(CaWin *w)
     if (l == NULL)
         return ca_changed_rc(w, GE_NOMEM);
     l->w = w;
-    d = make(DLG_CA_NAMES, names_proc, l);
+    d = ca_dlg_make(DLG_CA_NAMES, names_proc, l);
     if (d == NULL) {
         mem_pfree(l);
         return GE_NOMEM;
@@ -679,7 +714,7 @@ static int names_dialog(CaWin *w)
     ca_sel(w, &r);
     (void)ca_range_text(w->d->b, &r, 1, 0, range, sizeof range);
     tui_dlg_set_text(d, ID_CA_REFERS, range);
-    id = run(d, "calc.names");
+    id = ca_dlg_run(d, "calc.names");
     if (id == ID_CA_GONAME && l->n > 0) {
         r = ca_name(w->d->b, l->id[tui_dlg_get_sel(d, ID_CA_NAMES)])->r;
         ca_select(w, &r);
@@ -729,13 +764,13 @@ static int setup_proc(TuiDlg *d, int msg, int id, void *ctx)
         id = i ? ID_CA_P_TITLES : ID_CA_P_AREA;
         tui_dlg_get_text(d, id, buf, sizeof buf);
         if (buf[0] && ca_range_parse(w->d->b, buf, w->sheet, &r) != GE_OK) {
-            refuse(STR_CA_BAD_RANGE);
+            ca_refuse(STR_CA_BAD_RANGE);
             tui_dlg_focus(d, id);
             return 1;
         }
     }
     if (!tui_dlg_get_num(d, ID_CA_P_MARGIN, &mm)) {
-        refuse(STR_CA_BAD_MARGIN);
+        ca_refuse(STR_CA_BAD_MARGIN);
         tui_dlg_focus(d, ID_CA_P_MARGIN);
         return 1;
     }
@@ -765,12 +800,12 @@ static int page_setup(CaWin *w)
 {
     PrPage *page = mem_palloc(sizeof *page);
     char *const spec = ca_room->page_spec;
-    TuiDlg *d = make(DLG_CA_SETUP, setup_proc, w);
+    TuiDlg *d = ca_dlg_make(DLG_CA_SETUP, setup_proc, w);
     const char *lines = ca_prop(w->d->b, w->sheet, "lines");
     const char *paper;
     CaEdit e;
     i32 mm;
-    char buf[24];
+    char buf[32];
     int id, i, wide;
     u16 k;
 
@@ -800,8 +835,10 @@ static int page_setup(CaWin *w)
                       gus_strstr(lines, "heads", 0) != NULL);
     tui_dlg_set_check(d, ID_CA_P_CHARTS,
                       gus_strstr(lines, "nocharts", 0) == NULL);
+    tui_dlg_set_check(d, ID_CA_P_NOTES,
+                      gus_strstr(lines, "notes", 0) != NULL);
     mem_pfree(page);
-    id = run(d, "calc.print");
+    id = ca_dlg_run(d, "calc.print");
     if (id == IDOK) {
         paper = papers[GUS_MIN(tui_dlg_get_sel(d, ID_CA_P_PAPER),
                                GUS_COUNT(papers) - 1)];
@@ -816,10 +853,11 @@ static int page_setup(CaWin *w)
         prop_from(&e, w, d, ID_CA_P_TITLES, "titles");
         prop_from(&e, w, d, ID_CA_P_HEADER, "header");
         prop_from(&e, w, d, ID_CA_P_FOOTER, "footer");
-        gus_fmt(buf, sizeof buf, "%s%s%s",
+        gus_fmt(buf, sizeof buf, "%s%s%s%s",
                 tui_dlg_get_check(d, ID_CA_P_GRID) ? " grid" : "",
                 tui_dlg_get_check(d, ID_CA_P_HEADS) ? " heads" : "",
-                tui_dlg_get_check(d, ID_CA_P_CHARTS) ? "" : " nocharts");
+                tui_dlg_get_check(d, ID_CA_P_CHARTS) ? "" : " nocharts",
+                tui_dlg_get_check(d, ID_CA_P_NOTES) ? " notes" : "");
         ca_set_prop(&e, w->sheet, "lines", buf[0] ? buf + 1 : NULL);
         (void)ca_changed_rc(w, ca_end(&e));
     }
@@ -830,7 +868,7 @@ static int page_setup(CaWin *w)
 static int print_dialog(CaWin *w)
 {
     static char printer[61];
-    TuiDlg *d = make(DLG_CA_PRINT, NULL, NULL);
+    TuiDlg *d = ca_dlg_make(DLG_CA_PRINT, NULL, NULL);
     i32 copies = 1;
     FmRange r;
     int id, fmt, sel;
@@ -843,7 +881,7 @@ static int print_dialog(CaWin *w)
                       : fmt == CF_PCL ? ID_CA_AS_PCL : ID_CA_AS_PS);
     tui_dlg_set_num(d, ID_CA_COPIES, 1);
     tui_dlg_set_check(d, ID_CA_SELONLY, w->sel);
-    id = run(d, "calc.print");
+    id = ca_dlg_run(d, "calc.print");
     tui_dlg_get_text(d, ID_CA_PRINTER, printer, sizeof printer);
     fmt = tui_dlg_get_radio(d, ID_CA_AS_PS);
     fmt = fmt == ID_CA_AS_TEXT ? CF_TEXT : fmt == ID_CA_AS_PCL ? CF_PCL
@@ -875,6 +913,10 @@ int ca_dialog(CaWin *w, u16 cmd, const TuiArg *arg)
         return find_dialog(w, 1);
     case CMD_EDIT_GOTO:
         return go_to(w, arg);
+#ifdef GUS_FULL
+    case CMD_LINK_COPY:
+        return copy_link(w);
+#endif
     case CMD_CALC_WIDTH:
         return width_dialog(w, arg);
     case CMD_CALC_FORMAT:

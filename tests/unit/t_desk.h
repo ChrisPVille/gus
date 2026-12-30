@@ -32,7 +32,11 @@ static const GusModule last_module = {
     NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 const GusModule *const gus_modules[] = {
-    &desk_module, &toy_module, &view_module, &last_module
+    &desk_module, &toy_module, &view_module,
+#ifdef GUS_FULL
+    &archive_module,
+#endif
+    &last_module
 };
 
 /* ---- files ---- */

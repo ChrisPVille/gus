@@ -8,6 +8,7 @@
  * is a formula. Rows and columns that do not fit are left out, and texts are
  * cut at 255 bytes. */
 #include "ca_int.h"
+#include "ca_rule.h"
 
 #define field (ca_room->csv_field)
 
@@ -237,7 +238,7 @@ static void put_field(IoWr *w, const char *s, u16 n, int sep, int quote)
 }
 
 int ca_csv_save(CaBook *b, u8 sheet, const FmRange *range, IoWr *w, int sep,
-                int crlf)
+                int how)
 {
     CaSheet *s = ca_sheet(b, sheet);
     FmRange r;
@@ -245,6 +246,7 @@ int ca_csv_save(CaBook *b, u8 sheet, const FmRange *range, IoWr *w, int sep,
     CaCell c;
     u16 row, col, n;
     u8 flags, align;
+    const int crlf = how & CA_CSV_CRLF, less = how & CA_CSV_SHOWN;
 
     if (!s)
         return GE_RANGE;
@@ -264,9 +266,16 @@ int ca_csv_save(CaBook *b, u8 sheet, const FmRange *range, IoWr *w, int sep,
     while (at.row <= r.r1 &&
            ca_st_next(&s->st, &r, &at, CA_FILLED, &flags)) {
         for (; row < at.row; row++, col = r.c0) {
+            if (less && ca_hidden(s, row))
+                continue;
             for (; col < r.c1; col++)       /* every row has all columns */
                 io_putc(w, sep);
             io_puts(w, crlf ? "\r\n" : "\n");
+        }
+        if (less && ca_hidden(s, row)) {
+            at.row++;
+            at.col = r.c0;
+            continue;
         }
         for (; col < at.col; col++)
             io_putc(w, sep);
@@ -282,6 +291,8 @@ int ca_csv_save(CaBook *b, u8 sheet, const FmRange *range, IoWr *w, int sep,
         }
     }
     for (; row <= r.r1; row++, col = r.c0) {
+        if (less && ca_hidden(s, row))
+            continue;
         for (; col < r.c1; col++)
             io_putc(w, sep);
         io_puts(w, crlf ? "\r\n" : "\n");

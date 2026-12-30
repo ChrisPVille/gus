@@ -181,9 +181,6 @@ u16 scr_pc_key(u16 bios, u8 shift)
         return SK_ESC;
     case 127:
         return SK_CTRL | SK_BKSP;
-    case 17:
-    case 19:
-        return 0;               /* never reported, as on a serial line */
     }
     return (u16)(c < 32 ? SK_CTRL | (c + 64) : c);
 }

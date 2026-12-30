@@ -39,18 +39,24 @@ static i32 minute(void)
 /* A file as text, to be freed; "" if there is none. NULL: no memory. */
 static char *read_file(const char *name)
 {
-    char path[GUS_PATH_MAX], *s = (char *)mem_palloc(FILE_MAX + 1);
-    OsFile f;
+    char path[GUS_PATH_MAX], *s;
+    OsFile f = -1;
+    i32 size = 0;
     i16 n = 0;
 
-    if (s == NULL)
-        return NULL;
     if (app_config_path(path, sizeof path, name) == GE_OK &&
         (f = os_open(path, OS_RD)) >= 0) {
-        n = os_read(f, s, FILE_MAX);
+        size = os_seek(f, 0, OS_SEEK_END);
+        size = GUS_MIN(GUS_MAX(size, 0), (i32)FILE_MAX);
+        (void)os_seek(f, 0, OS_SEEK_SET);
+    }
+    s = (char *)mem_palloc((u16)(size + 1));
+    if (f >= 0) {
+        n = s != NULL && size > 0 ? os_read(f, s, (u16)size) : (i16)0;
         os_close(f);
     }
-    s[GUS_MAX(n, 0)] = 0;
+    if (s != NULL)
+        s[GUS_MAX(n, 0)] = 0;
     return s;
 }
 
@@ -187,32 +193,71 @@ u16 app_agenda_changes(void)
     return agenda_no;
 }
 
-int app_agenda_each(const char *source, i32 to, AppAgendaFn fn, void *ctx)
+/* The index of the source a line names, whose text begins at s; -1 if it is
+ * none of the n. */
+static int source_of(const char *s, const char *const *sources, int n)
+{
+    int k;
+    u16 len;
+
+    for (k = 0; k < n; k++) {
+        len = (u16)strlen(sources[k]);
+        if (strncmp(s, sources[k], len) == 0 && s[len] == ' ')
+            return k;
+    }
+    return -1;
+}
+
+int app_agenda_all(const char *const *sources, int n, i32 to,
+                   AppAgendaAllFn fn, void *ctx)
 {
     char *all = read_file(AGENDA), *s, *e, *text;
-    const u16 k = (u16)strlen(source);
     i32 day, id;
-    int n;
+    int k, len;
 
     if (all == NULL)
         return GE_NOMEM;
     for (s = all; *s; s = e) {
         e = line_end(s);
         day = line_time(s);
-        text = strchr(s, ' ');
-        if (day > to || text == NULL ||
-            strncmp(text + 1, source, k) != 0 || text[k + 1] != ' ')
+        if (day > to)
+            continue;           /* or no number */
+        text = strchr(s, ' ') + 1;
+        k = source_of(text, sources, n);
+        if (k < 0)
             continue;
-        text += k + 2;
-        n = gus_atoi(text, &id);
-        if (n <= 0 || text[n] != ' ')
+        text += strlen(sources[k]) + 1;
+        len = gus_atoi(text, &id);
+        if (len <= 0 || text[len] != ' ')
             continue;
         if (e[-1] == '\n')
             e[-1] = 0;
-        fn(ctx, day, (u32)id, text + n + 1);
+        fn(ctx, k, day, (u32)id, text + len + 1);
     }
     mem_pfree(all);
     return GE_OK;
+}
+
+typedef struct Each {
+    AppAgendaFn fn;
+    void *ctx;
+} Each;
+
+static void each(void *ctx, int k, i32 day, u32 id, const char *text)
+{
+    const Each *e = (const Each *)ctx;
+
+    (void)k;
+    e->fn(e->ctx, day, id, text);
+}
+
+int app_agenda_each(const char *source, i32 to, AppAgendaFn fn, void *ctx)
+{
+    Each e;
+
+    e.fn = fn;
+    e.ctx = ctx;
+    return app_agenda_all(&source, 1, to, each, &e);
 }
 
 /* ================= the clock ================= */
@@ -260,7 +305,7 @@ static void ring(i32 now)
 
 void app_remind_look(void)
 {
-    u32 t = os_ticks();
+    u32 t = tui_clock();
     char *s;
     i32 now;
 
@@ -280,6 +325,8 @@ void app_remind_look(void)
     now = minute();
     if (next <= now)
         ring(now);
+    else if (next == now + 1)           /* the session may sleep until then */
+        tui_idle_in((u16)((60 - os_time() % 60) * 1000));
 }
 
 void app_remind_reset(void)

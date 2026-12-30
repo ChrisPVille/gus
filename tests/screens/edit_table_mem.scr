@@ -1,0 +1,61 @@
+gus-screen 1
+size 80 24
+cursor 55 5
+text
+|  File  Edit  Window                                                            |
+|A TABLE                                                                         |
+|+-----------+-----------------+-------------------------------------+---------+ |
+|| Name      |      Kind       | What there is to say                |   Price | |
+|+-----------+-----------------+-------------------------------------+---------+ |
+|| Bolts     |       M4        | They hold together what would fall  |    3.50 | |
+||           |                 | apart without them, and more than   |         | |
+||           |                 | that                                |         | |
+|+-----------+-----------------+-------------------------------------+---------+ |
+|| A name    |       M5        |                                     |       5 | |
+|| that is   |                 |                                     |         | |
+|| too long  |                 |                                     |         | |
+|+-----------+-----------------+-------------------------------------+---------+ |
+|| Short     |                 |                                     |         | |
+|+-----------+-----------------+-------------------------------------+---------+ |
+|Text.                                                                           |
+|[line 0]                                                                        |
+|[line 1]                                                                        |
+|[line 2]                                                                        |
+|The end                                                                         |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+| F10 Menu  F1 Help                                                              |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
+|edccccddddddeddddddccccdddddddedccccccccccccccccccccddddddddddddddddedddcccccded|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
+|edddddddddddedddddddddddddddddedddffffffffffffffffffffddddddddddddddeddddddddded|
+|edddddddddddedddddddddddddddddedddddddddddddddddddddddddddddddddddddeddddddddded|
+|edddddddddddedddddddddddddddddedddddddddddddddddddddddddddddddddddddeddddddddded|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
+|edddddddddddedddddddddddddddddedddddddddddddddddddddddddddddddddddddeddddddddded|
+|edddddddddddedddddddddddddddddedddddddddddddddddddddddddddddddddddddeddddddddded|
+|edddddddddddedddddddddddddddddedddddddddddddddddddddddddddddddddddddeddddddddded|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
+|edddddddddddedddddddddddddddddedddddddddddddddddddddddddddddddddddddeddddddddded|
+|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|ggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|ggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|ggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=01 color=1f
+d mono=00 color=17
+e mono=00 color=13 sg
+f mono=04 color=71
+g mono=00 color=13

@@ -1,6 +1,7 @@
 /* t_wr_note.c -- Write: comments and versions, as a user works with them. */
 #include "gtest.h"
 #include "t_wr.h"
+#include "tui_dlg.h"
 
 static const Step enter[] = { { 0, "\r", 0 } };
 
@@ -254,9 +255,21 @@ static const char *changes(void)
     return buf;
 }
 
+static void see_version(void)
+{
+    CHECK(dt_sees("is an earlier version"));
+}
+
 static void test_versions(void)
 {
     static const Step view[] = { { 0, "\033[B", 0 }, { 0, "\r", 0 } };
+    static const Step keep_no[] = {
+        { 0, 0, see_version }, { 0, "\033", 0 }
+    };
+    static const Step keep_as[] = {
+        { 0, "n", 0 }, { 0, "first.gw\r", 0 }
+    };
+    static const Step keep_yes[] = { { 0, "y", 0 } };
     static const Step compare[] = {
         { 0, "\033[B", 0 }, { 0, "\033[B", 0 }, { 0, "\033c", 0 }
     };
@@ -290,8 +303,23 @@ static void test_versions(void)
     CHECK(strncmp(wt_text(), "The Mill/Once The mill stood", 28) == 0);
     type("x");
     CHECK(strncmp(wt_text(), "The Mill/Once", 13) == 0);
-    CHECK(!(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED));
+    CHECK(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED);
     CHECK(!(tui_cmd_state(CMD_FILE_VERSIONS) & TUI_CS_ENABLED));
+    /* Save cannot save it, but offers what can be done. */
+    ASKING(keep_no, tui_cmd(CMD_FILE_SAVE, NULL));
+    CHECK(doc_read_only(wt_win()->d->doc));
+    ASKING(keep_as, tui_cmd(CMD_FILE_SAVE, NULL));
+    CHECK(wt_exists("first.gw"));
+    CHECK(!doc_read_only(wt_win()->d->doc));
+    CHECK_EQ(wt_cmd(CMD_WINDOW_CLOSE, NULL), GE_OK);
+    ASKING(view, tui_cmd(CMD_FILE_VERSIONS, NULL));
+    ASKING(keep_yes, tui_cmd(CMD_FILE_SAVE, NULL));
+    CHECK(!doc_read_only(wt_win()->d->doc));
+    CHECK(strncmp(wt_text(), "The Mill/Once The mill stood", 28) == 0);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK(strncmp(wt_text(), "The Mill/Once The windmill", 26) == 0);
+    CHECK_EQ(wt_cmd(CMD_WINDOW_NEXT, NULL), GE_OK);
+    CHECK(doc_read_only(wt_win()->d->doc));
     CHECK_EQ(wt_cmd(CMD_WINDOW_CLOSE, NULL), GE_OK);
 
     ASKING(compare, tui_cmd(CMD_FILE_VERSIONS, NULL));
@@ -376,10 +404,45 @@ static void test_version_screens(void)
                                                      : ""), GE_OK);
         CHECK_EQ(doc_finish(doc), GE_OK);
     }
+    ed_goto(w->v, 9);                           /* a new status line */
+    wt_pause();
     ASKING(dialog, tui_cmd(CMD_FILE_VERSIONS, NULL));
     ASKING(compare, tui_cmd(CMD_FILE_VERSIONS, NULL));
     tui_status_msg("");
     dt_gold("write_compare_vt100");
+    wt_close();
+}
+
+/* The first command that the palette has found. */
+static void see_first(void)
+{
+    TuiDlg *d = (TuiDlg *)tui_win_data(tui_win_active());
+    int y, at = 0;
+
+    while (d->idle(d->ctx))
+        ;
+    tui_update();
+    for (y = 0; y < scr_rows() && at == 0; y++)
+        if (gus_strstr(tk_row(y), "note.list", 0) != NULL)
+            at = y;
+    CHECK(at > 0 && gus_strstr(tk_row(at), "calc.note.list", 0) == NULL);
+}
+
+/* note.list is part of the name of calc.note.list, which is before it: a name
+ * typed in full is that of its command. */
+static void test_palette(void)
+{
+    static const Step list[] = {
+        { SK_ALT | SK_F10, 0, 0 }, { 'n', 0, 0 }, { 'o', 0, 0 },
+        { 't', 0, 0 }, { 'e', 0, 0 }, { '.', 0, 0 }, { 'l', 0, 0 },
+        { 'i', 0, 0 }, { 's', 0, 0 }, { 't', 0, 0 }, { 0, 0, see_first },
+        { '9', 0, 0 }, { SK_BKSP, 0, 0 }, { 0, 0, see_first },
+        { SK_ESC, 0, 0 }
+    };
+
+    wt_open_mem();
+    open_letter();
+    RUN(list);
     wt_close();
 }
 
@@ -392,6 +455,7 @@ int main(int argc, char **argv)
     GT_RUN(test_marks);
     GT_RUN(test_versions);
     GT_RUN(test_version_screens);
+    GT_RUN(test_palette);
     tk_end();
     return GT_END();
 }

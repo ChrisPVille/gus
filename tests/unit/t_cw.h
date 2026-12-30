@@ -39,19 +39,7 @@ static void cw_close(void)
 /* Handles all input and does all idle work. */
 static void cw_drain(void)
 {
-    TuiWin *w;
-    int busy;
-
     tk_drain();
-    do {
-        busy = ca_idle(NULL);
-        for (w = tui_win_first(); w != NULL; w = tui_win_next(w))
-            if (tui_win_class(w)->idle != NULL)
-                busy |= tui_win_class(w)->idle(w);
-    } while (busy);
-    tui_update();
-    while (tui_paint_slice())   /* rows that wait to be painted */
-        ;
 }
 
 static CaWin *cw_win(void)

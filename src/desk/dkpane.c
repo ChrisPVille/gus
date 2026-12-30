@@ -446,6 +446,46 @@ int dk_pane_details(DkPane *p, u16 ms, u16 *first)
     return n;
 }
 
+int dk_pane_unseen(DkPane *p)
+{
+    const u16 end = (u16)GUS_MIN((u32)p->top + p->rows, (u32)p->count);
+    u16 i;
+
+    if (p->tree || p->reading)
+        return -1;
+    for (i = p->top; i < end; i++)
+        if (!(get_byte(p, i, E_FLAGS) & (DKF_DIR | DKF_SEEN))) {
+            set_flags(p, i, 0, DKF_SEEN);
+            return (int)i;
+        }
+    return -1;
+}
+
+int dk_pane_again(DkPane *p, const char *name)
+{
+    const u16 end = (u16)GUS_MIN((u32)p->top + p->rows, (u32)p->count);
+    char path[GUS_PATH_MAX];
+    OsStat st;
+    DkEnt e;
+    u8 *b;
+    u16 i;
+
+    for (i = p->top; i < end; i++) {
+        dk_pane_get(p, i, &e);
+        if (strcmp(e.name, name) != 0)
+            continue;
+        if (dk_pane_path(p, i, path, sizeof path) != GE_OK ||
+            os_stat(path, &st) != GE_OK)
+            break;
+        b = (u8 *)mem_lock(p->ents) + offset(p, i);
+        gus_put32(b, st.size);
+        gus_put32(b + E_MTIME, st.mtime);
+        mem_unlock(p->ents);
+        return (int)(i - p->top);
+    }
+    return -1;
+}
+
 /* Name of the entry highlighted, "" if there is none. */
 static void current_name(const DkPane *p, char *buf, u16 size)
 {

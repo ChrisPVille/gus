@@ -245,7 +245,7 @@ static int put_out(const Args *a, TxDoc *tx)
     if (a->print)
         rc2 = os_spool_close(f);
     else if (file)
-        rc2 = os_close(f);
+        rc2 = os_close_sync(f);
     mem_pfree(buf);
     if (rc == GE_OK)
         rc = rc2;

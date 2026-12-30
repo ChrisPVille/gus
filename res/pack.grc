@@ -1,0 +1,41 @@
+# pack.grc -- archives and DOS floppies in the file manager (src/desk/dkpack.c).
+
+command pack.archive "Pack into Archive..." "Put the file or all tagged files into a tar archive"
+command pack.floppy "DOS Floppy..." "Copy files from and to a DOS floppy"
+
+string STR_PK_ARCHIVE "Pack into Archive"
+string STR_PK_NAME "Name (.tar, or .tgz to compress):"
+string STR_PK_WAIT "Working ..."
+string STR_PK_MADE "Made %s"
+string STR_PK_TAKEN "Written to %s"
+string STR_PK_MORE "Only the first %u names are shown; Extract All takes all"
+string STR_PK_CANNOT_READ "Read Archive"
+string STR_PK_CANNOT_MAKE "Make Archive"
+string STR_PK_CANNOT_TAKE "Extract"
+string STR_PK_CANNOT_PUT "Copy to Floppy"
+string STR_PK_THERE "%s\nis there already. Nothing was written.\nMark Replace to write over files."
+string STR_PK_FAILED "The program ended with status %d:\n%s"
+string STR_PK_NO_TAR "This needs the programs tar and gzip,\nwhich this system does not have."
+string STR_PK_NO_MTOOLS "GUS reads and writes DOS floppies with the programs\nmtools, which are not installed on this system."
+string STR_PK_NOT_HERE "GUS for DOS has no archives. DOS itself reads the\nfloppies; for archives use a program such as TAR."
+
+dialog DLG_PK_ARCHIVE "Archive" 66 19
+  list   ID_PK_LIST     1  1 62 9
+  label  -              1 11 12 "Extract &to:"
+  edit   ID_PK_DEST    14 11 49 max=127
+  check  ID_PK_REPLACE  1 13 50 "&Replace files that are there"
+  button ID_PK_ONE      1 15 12 "&Extract" default
+  button ID_PK_ALL     15 15 15 "Extract &All"
+  button IDCANCEL      53 15 10 "Close"
+end
+
+dialog DLG_PK_FLOPPY "DOS Floppy" 66 19
+  list   ID_PK_LIST     1  1 62 9
+  label  -              1 11 12 "Copy &to:"
+  edit   ID_PK_DEST    14 11 49 max=127
+  check  ID_PK_REPLACE  1 13 50 "&Replace files that are there"
+  button ID_PK_ONE      1 15 12 "&Copy" default
+  button ID_PK_ALL     15 15 13 "Copy &All"
+  button ID_PK_PUT     30 15 21 "Copy to &Floppy"
+  button IDCANCEL      53 15 10 "Close"
+end

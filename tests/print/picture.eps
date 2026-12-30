@@ -1,0 +1,14 @@
+%!PS-Adobe-3.0 EPSF-3.0
+%%BoundingBox: 100 200 300 300
+%%Title: a picture for tests/print/parts.c
+%%EndComments
+% Draws beyond its box: that has to be clipped. Leaves things on both stacks.
+/Helvetica findfont 14 scalefont setfont
+0.8 setgray 0 0 1000 1000 rectfill 0 setgray
+100 200 moveto 300 300 lineto 100 300 moveto 300 200 lineto stroke
+4 setlinewidth 102 202 196 96 rectstroke
+140 246 moveto (INSIDE THE PICTURE) show
+10 dict begin
+(left on the stack)
+showpage
+%%EOF

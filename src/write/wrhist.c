@@ -37,7 +37,7 @@ static void failed(const WrDoc *d, u16 verb, int rc)
 }
 
 /* Shows a version, or a comparison with one, in a window. v is taken over. */
-static int show(const WrDoc *d, Doc *v, u16 title, u32 time)
+static int show(WrDoc *d, Doc *v, u16 title, u32 time)
 {
     char name[OS_NAME_MAX], when[20], buf[OS_NAME_MAX + 40];
     WrDoc *vd;
@@ -50,6 +50,8 @@ static int show(const WrDoc *d, Doc *v, u16 title, u32 time)
     rc = wr_doc_wrap(&vd, d->kind, v, doc_path(d->doc), buf);
     if (rc != GE_OK)
         return rc;
+    vd->of = d;
+    vd->of_time = title == STR_WR_VER_NAME ? time : 0;
     rc = wr_win_open(vd, &w);
     if (rc != GE_OK)
         wr_doc_release(vd);
@@ -67,7 +69,7 @@ static void comparing(int on)
     tx_diff_progress(on ? tui_progress_update : NULL);
 }
 
-static int compare(const WrDoc *d, Doc *v, u32 time)
+static int compare(WrDoc *d, Doc *v, u32 time)
 {
     u16 n;
     int rc;
@@ -117,7 +119,6 @@ static int restore(WrDoc *d, Doc *v, u32 time)
     rc = doc_restore(d->doc, v, morph);
     comparing(0);
 
-    doc_close(v);
     for (w = wr_wins; w != NULL; w = w->next)
         if (w->d == d)
             ed_marks_changed(w->v, 0, tx_len(d->tx->text));
@@ -127,6 +128,29 @@ static int restore(WrDoc *d, Doc *v, u32 time)
     wr_when(when, sizeof when, time);
     tui_status_msgf(tui_str(STR_WR_VER_RESTORED), when);
     return GE_OK;
+}
+
+int wr_version_keep(WrDoc *d)
+{
+    WrDoc *const of = d->of;
+    int id, rc;
+
+    if (of == NULL || d->of_time == 0 || doc_read_only(of->doc)) {
+        id = tui_msgboxf(tui_str(STR_WR_VERSIONS), TUI_MB_YESNO,
+                         tui_str(STR_WR_VER_KEEP), d->source);
+        return id == IDYES ? wr_doc_save_as(d, NULL) : GE_CANCEL;
+    }
+    id = tui_msgboxf(tui_str(STR_WR_VERSIONS), TUI_MB_YESNOCANCEL,
+                     tui_str(STR_WR_VER_KEEP_OR), d->source);
+    if (id == IDNO)
+        return wr_doc_save_as(d, NULL);
+    if (id != IDYES)
+        return GE_CANCEL;
+    tui_win_activate(wr_win_of(of)->win);
+    rc = restore(of, d->doc, d->of_time);
+    if (rc != GE_OK && rc != GE_CANCEL)
+        failed(of, STR_WR_CANNOT_RESTORE, rc);
+    return rc;
 }
 
 /* Does what the button id says with version i. */
@@ -143,9 +167,10 @@ static void act(WrDoc *d, DocHist *h, u16 i, int id)
         rc = doc_hist_load(h, i, &v);
     if (rc == GE_OK && id == ID_WR_V_COMPARE)
         rc = compare(d, v, ver.time);
-    else if (rc == GE_OK && id == ID_WR_V_RESTORE)
+    else if (rc == GE_OK && id == ID_WR_V_RESTORE) {
         rc = restore(d, v, ver.time);
-    else if (rc == GE_OK)
+        doc_close(v);
+    } else if (rc == GE_OK)
         rc = show(d, v, STR_WR_VER_NAME, ver.time);
     if (rc == GE_CANCEL)
         tui_status_msg("");

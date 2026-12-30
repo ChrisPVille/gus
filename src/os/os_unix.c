@@ -11,6 +11,10 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#ifdef __NetBSD__
+#include <sys/sched.h>
+#include <sys/sysctl.h>
+#endif
 #ifdef __linux__
 #include <sys/sysmacros.h>
 #endif
@@ -74,6 +78,11 @@ static int map_errno(int e)
         return GE_TOOBIG;
     case EINVAL:
         return GE_RANGE;
+    case ENOSPC:
+#ifdef EDQUOT
+    case EDQUOT:
+#endif
+        return GE_FULL;
     default:
         return GE_IO;
     }
@@ -94,12 +103,59 @@ static int env_int(const char *name)
 
 /* ---- start-up ---- */
 
+static char share[GUS_PATH_MAX];    /* the files installed with the program */
+
+/* 1 if dir/../share/gus has the help: a program installed below any prefix finds
+ * its files there (AD-1). dir is the n bytes at p. */
+static int share_beside(const char *p, size_t n)
+{
+    static const char tail[] = "/../share/gus", help[] = "/gus.hlp";
+
+    if (n + sizeof tail + sizeof help > sizeof share)
+        return 0;
+    memcpy(share, p, n);
+    memcpy(share + n, tail, sizeof tail);
+    n += sizeof tail - 1;
+    memcpy(share + n, help, sizeof help);
+    if (access(share, R_OK) != 0)
+        n = 0;
+    share[n] = 0;
+    return n > 0;
+}
+
+/* argv0 has a '/', or the shell has found it in $PATH. */
+static void find_share(const char *argv0)
+{
+    const char *p, *e;
+    char prog[GUS_PATH_MAX];
+
+    share[0] = 0;
+    if (argv0 == NULL)
+        return;
+    e = strrchr(argv0, '/');
+    if (e != NULL) {
+        share_beside(argv0, (size_t)(e - argv0));
+        return;
+    }
+    for (p = getenv("PATH"); p != NULL && *p; p = *e ? e + 1 : e) {
+        e = p + strcspn(p, ":");
+        if (e == p || (size_t)(e - p) + strlen(argv0) + 2 > sizeof prog)
+            continue;
+        memcpy(prog, p, (size_t)(e - p));
+        prog[e - p] = '/';
+        strcpy(prog + (e - p) + 1, argv0);
+        if (access(prog, X_OK) == 0) {
+            share_beside(p, (size_t)(e - p));
+            return;
+        }
+    }
+}
+
 int os_init(int argc, char **argv)
 {
     int i;
 
-    (void)argc;
-    (void)argv;
+    find_share(argc > 0 ? argv[0] : NULL);
     for (i = 0; i < MAX_SPOOL; i++)
         spool[i].fd = -1;
     /* A dead spooler must show as a write error, not end the session. */
@@ -111,6 +167,7 @@ void os_shutdown(void)
 {
     int i;
 
+    os_ser_close();
     os_tty_close();
     for (i = 0; i < MAX_FDS; i++) {
         if (fd_use[i] == FD_FILE)
@@ -128,6 +185,11 @@ void os_exit(int status)
 const char *os_getenv(const char *name)
 {
     return getenv(name);
+}
+
+u16 os_codepage(void)
+{
+    return 0;
 }
 
 /* ---- files ---- */
@@ -192,7 +254,13 @@ i16 os_write(OsFile f, const void *buf, u16 n)
         r = write(f, p, left);
         if (r < 0 && errno == EINTR)
             continue;
-        if (r <= 0)
+        if (r < 0)
+            return errno == ENOSPC
+#ifdef EDQUOT
+                   || errno == EDQUOT
+#endif
+                       ? GE_FULL : GE_IO;
+        if (r == 0)
             return GE_IO;
         p += r;
         left = (u16)(left - r);
@@ -215,6 +283,13 @@ int os_sync(OsFile f)
 {
     /* EINVAL: a pipe or a device, which has nothing to sync. */
     return fsync(f) == 0 || errno == EINVAL ? GE_OK : map_errno(errno);
+}
+
+int os_close_sync(OsFile f)
+{
+    const int rc = os_sync(f), rc2 = os_close(f);
+
+    return rc != GE_OK ? rc : rc2;
 }
 
 int os_truncate(OsFile f, u32 size)
@@ -630,7 +705,16 @@ int os_dir_lib(char *buf, u16 size)
 {
     const char *lib = getenv("GUSLIB");
 
-    return copy_out(buf, size, lib != NULL && *lib ? lib : "/usr/share/gus");
+    return copy_out(buf, size, lib != NULL && *lib ? lib
+                    : share[0] ? share : "/usr/share/gus");
+}
+
+int os_prog_path(char *buf, u16 size, const char *name)
+{
+    (void)buf;
+    (void)size;
+    (void)name;
+    return GE_UNSUPPORTED;
 }
 
 int os_tmp_name(char *buf, u16 size)
@@ -693,6 +777,45 @@ i32 os_tz_offset(u32 t)
     struct tm *tm = localtime(&tt);
 
     return tm != NULL ? (i32)tm->tm_gmtoff : 0;
+}
+
+/* Milliseconds of the processor that this process has used. */
+static u32 own_ms(void)
+{
+    struct timespec ts;
+
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts) != 0)
+        return 0;
+    return (u32)ts.tv_sec * 1000U + (u32)(ts.tv_nsec / 1000000L);
+}
+
+int os_crowded(void)
+{
+#ifdef KERN_CP_TIME
+    static const int name[2] = { CTL_KERN, KERN_CP_TIME };
+    static u32 idle, all, own, tick;
+    uint64_t t[CPUSTATES];
+    size_t n = sizeof t;
+    const u32 mine = own_ms();
+    u32 sum = 0, others;
+    int i, first = all == 0;
+
+    if (tick == 0)
+        tick = 1000U / (u32)sysconf(_SC_CLK_TCK);
+    if (sysctl(name, 2, t, &n, NULL, 0) != 0)
+        return 0;
+    for (i = 0; i < CPUSTATES; i++)
+        sum += (u32)t[i];
+    others = (sum - all) - ((u32)t[CP_IDLE] - idle);
+    i = (i32)others - (i32)((mine - own) / tick) > (i32)((sum - all) / 5);
+    idle = (u32)t[CP_IDLE];
+    all = sum;
+    own = mine;
+    return !first && i;
+#else
+    (void)own_ms;
+    return 0;
+#endif
 }
 
 void os_sleep(u16 ms)
@@ -1061,8 +1184,9 @@ int os_tty_open(void)
     t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
     t.c_cflag &= ~(tcflag_t)(CSIZE | PARENB);
     t.c_cflag |= CS8 | CREAD;
-    t.c_cc[VMIN] = 1;
-    t.c_cc[VTIME] = 0;
+    /* read() itself waits, but not for ever: see os_tty_read(). */
+    t.c_cc[VMIN] = 0;
+    t.c_cc[VTIME] = OS_TTY_QUIET / 100;
     if (tcsetattr(tty_in, TCSADRAIN, &t) != 0)
         goto fail;
 
@@ -1155,6 +1279,9 @@ const char *os_tty_type(void)
     return s != NULL && *s ? s : "vt100";
 }
 
+/* Each system call on the terminal costs a CMMC-68 2 to 3 ms, a tenth of what
+ * a key may. So there is one if possible: FIONREAD is the cheapest way to see
+ * that nothing is there, and read() can wait for OS_TTY_QUIET. */
 i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms)
 {
     struct pollfd pf;
@@ -1163,21 +1290,31 @@ i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms)
 
     if (tty_in < 0)
         return GE_IO;
-    pf.fd = tty_in;
-    pf.events = POLLIN;
-    pf.revents = 0;
-    k = poll(&pf, 1, timeout_ms == 0xFFFF ? -1 : (int)timeout_ms);
-    if (k < 0)
-        /* A signal counts as a timeout, so that a resize is seen at once. */
-        return errno == EINTR ? 0 : GE_IO;
-    if (k == 0)
-        return 0;
+    if (timeout_ms == 0) {
+        /* If this fails the line has hung up, as read() will tell. */
+        if (ioctl(tty_in, FIONREAD, &k) == 0 && k == 0)
+            return 0;
+    } else if (timeout_ms != OS_TTY_QUIET) {
+        pf.fd = tty_in;
+        pf.events = POLLIN;
+        pf.revents = 0;
+        k = poll(&pf, 1, timeout_ms == 0xFFFF ? -1 : (int)timeout_ms);
+        if (k < 0)
+            /* A signal counts as a timeout, so that a resize is seen at
+             * once. */
+            return errno == EINTR ? 0 : GE_IO;
+        if (k == 0)
+            return 0;
+    }
     r = read(tty_in, buf, n > 32767 ? 32767 : n);
     if (r > 0)
         return (i16)r;
     if (r < 0 && (errno == EINTR || errno == EAGAIN))
         return 0;
-    return GE_EOF;
+    /* After OS_TTY_QUIET it is not known whether nobody typed or the line has
+     * hung up: the next call that waits longer finds out. */
+    return r == 0 && (timeout_ms == OS_TTY_QUIET || timeout_ms == 0)
+               ? 0 : GE_EOF;
 }
 
 int os_tty_write(const u8 *buf, u16 n)

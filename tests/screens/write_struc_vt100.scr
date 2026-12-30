@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 1 7
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+---------------------------------- gold.gw -----------------------------------+|
+||                                    MILLS                                     ^|
+||---- Contents ----------------------------------------------------------------:|
+||Water   1                                                                     :|
+||  Wheels  1                                                                   :|
+||WATERBM W                                                                     #|
+||See ref w.                                                                    :|
+||+-----------+-----------------------------------------------------+---------+ :|
+||| Name      | Kind                                                | Price   | :|
+||+-----------+-----------------------------------------------------+---------+ :|
+||| Bolt      | M4                                                  | 2.50    | :|
+||+-----------+-----------------------------------------------------+---------+ :|
+||| Sum       |                                                     |    2.50 | :|
+||+-----------+-----------------------------------------------------+---------+ :|
+||---- Section: same page, 2 columns, a5 landscape -----------------------------:|
+||+----------+                                                                  :|
+|||          |                                                                  :|
+|||pics/mill.|                                                                  :|
+||+----------+                                                                  :|
+||---- Index -------------------------------------------------------------------:|
+||Water, 1                                                                      v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                      Pg    Par   6 Ln 1 Col  1 p       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccaaaaaaaaacccccccccccccccccccccccccccccccccccc|
+|c....................................ddddd......................................|
+|ccccc..........ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|cddddddddd.....................................................................c|
+|c..............................................................................c|
+|ceeeeeeeee......................................................................|
+|c....eeeee.....................................................................c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc.dddd......c.dddd................................................c.ddddd...c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc...........c.....................................................c.........c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc...........c.....................................................c.........c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|ccccc.............................................cccccccccccccccccccccccccccccc|
+|ccccccccccccc..................................................................c|
+|cc..........c..................................................................c|
+|cc..........c..................................................................c|
+|ccccccccccccc..................................................................c|
+|ccccc.......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07

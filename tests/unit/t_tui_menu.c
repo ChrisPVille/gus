@@ -85,7 +85,7 @@ static void edit_on(void)
 
 static void see_check(void)
 {
-    CHECK_EQ(scr_cell(8, 2)->ch, SG_CHECK);
+    CHECK_EQ(scr_cell(7, 2)->ch, SG_CHECK);
 }
 
 static void test_keys(void)
@@ -152,7 +152,7 @@ static void see_vt_file(void)
     CHECK(tk_shows(2, "New"));
     CHECK(tk_shows(11, "Esc X |"));
     CHECK_EQ(tt_vt.cy, 10);
-    CHECK_EQ(tt_vt.cx, 3);
+    CHECK_EQ(tt_vt.cx, 2);
     CHECK(vterm_matches_screen(&tt_vt));
 }
 

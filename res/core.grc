@@ -2,10 +2,13 @@
 
 # ---- application ----
 command app.menu "Menu Bar" "Open the menu bar"
+command app.context "Menu Here" "Open the menu for what the cursor is on"
 command app.quit "Exit" "Leave GUS"
 command app.palette "Command Palette..." "Find a command by part of its name"
 command app.help "Help" "Explain the current window or command"
 command app.redraw "Redraw Screen" "Repaint the whole screen"
+command app.where "Where Am I" "Linear mode: tell the window, the line and the status again"
+command app.read "Read Window" "Linear mode: read all that the window shows"
 
 # ---- windows ----
 command window.next "Next Window" "Switch to the next window"
@@ -57,6 +60,7 @@ command file.open "Open..." "Open a document" arg
 command file.save "Save" "Save the document to its file"
 command file.saveas "Save As..." "Save the document under another name" arg
 command file.close "Close" "Close the document"
+command file.title "Document Title..." "Give the document another title; the file keeps its name"
 command file.print "Print..." "Print the document"
 
 # ---- key maps ----
@@ -72,6 +76,8 @@ context KC_MENU
 keymap cua
   *       F10             app.menu
   *       F1              app.help
+  *       Shift+F10       app.context
+  *       Ctrl+^          app.where
   *       Alt+X           app.quit
   *       Alt+F10         app.palette
   *       Ctrl+L          app.redraw
@@ -145,13 +151,53 @@ keymap vt100 inherits cua
 end
 
 # ---- strings of the kit ----
+string STR_TITLE_TITLE "Document Title"
+string STR_TITLE_LABEL "Title, kept in the document:"
+string STR_TITLE_CANNOT "change the title"
 string STR_HINT "~%s~ Menu  ~%s~ Help"
 string STR_META "~Esc~ - press a letter for ~Alt~+letter, ~Esc~ to cancel"
+string STR_MENU_HERE "&Edit"
+string STR_HMENU_HINT "~Arrows~ or first letter choose  ~Enter~ takes  ~Esc~ goes back"
 string STR_MENU_HINT "~Arrows~ or letter choose  ~Enter~ opens  ~Esc~ leaves"
 string STR_MOVE_HINT "~Arrows~ move the window  ~Enter~ accepts  ~Esc~ restores"
 string STR_SIZE_HINT "~Arrows~ size the window  ~Enter~ accepts  ~Esc~ restores"
+# Linear mode (tui_lin.c): what a screen reader speaks.
+string STR_LN_WINDOW "Window: %s"
+string STR_LN_DIALOG "Dialog: %s"
+string STR_LN_MENU "Menu %d: %s"
+string STR_LN_MENU_HINT "Number, letter or arrows, then Enter. Esc leaves."
+string STR_LN_MENU_MORE ", more"
+string STR_LN_ON ", on"
+string STR_LN_OFF ", not available"
+string STR_LN_YES "yes"
+string STR_LN_NO "no"
+string STR_LN_CHOSEN "chosen"
+string STR_LN_NOT "not chosen"
+string STR_LN_BUTTON ", button"
+string STR_LN_EMPTY "empty"
+string STR_LN_OPEN ", open"
+string STR_LN_CLOSED ", closed"
+string STR_LN_LEVEL ", level %d"
+string STR_LN_OF ", %u of %u"
+string STR_LN_PAGE "Page "
+string STR_LN_CELL "%s, row %u: "
+string STR_LN_LINK "Link: %s"
+string STR_LN_TODAY ", today"
 string STR_UNAVAILABLE "%s is not available here"
 string STR_KEYS_ERROR "keys.gk: error in line %d"
+string STR_AHEAD_LOST "Keys typed meanwhile and lost: %d. Please type them again."
+string STR_AHEAD_FULL "Too much typed ahead: what follows is lost. Please wait."
+string STR_AHEAD_KEPT "What you type is kept until this message is closed."
+
+# ---- the print queue (src/app/appprint.c) ----
+string STR_PRINT_TITLE "Print"
+string STR_PRINT_PAGE "Printing page %u   ~%s~ cancels"
+string STR_PRINT_QUEUED "%s will be printed when the job before it is done"
+string STR_PRINT_DONE "Printed %s (pages: %u)"
+string STR_PRINT_WRITTEN "Exported %s (pages: %u)"
+string STR_PRINT_STOPPED "Printing of %s was cancelled"
+string STR_PRINT_FAILED "Printing of %s failed: %s"
+string STR_PRINT_QUIT "Printing is not finished.\nFinish it before leaving?"
 
 # ---- for the kit's tests ----
 menu MENU_DEMO
@@ -208,3 +254,7 @@ dialog DLG_TEST_EIGHT "Eight controls" 50 12
   button IDOK          12 8 10 "OK" default
   button IDCANCEL      26 8 10 "Cancel"
 end
+
+# The files of overlays, and what needs which (appparts.c): not to be translated.
+string STR_PARTS "CALC NOTES CARDS CAL PLAN SHOW TERM MATH RECORDS TOOLS MORE"
+string STR_NEEDS "calc=ah notes=b cards=ci cal=di plan=ei show=fh term=g sync=ij admin=j dump=j journal=j migrate=j maint=j rec=i"

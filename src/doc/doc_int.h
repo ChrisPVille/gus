@@ -143,9 +143,12 @@ int jr_cut(Journal *j, u32 len);
 void jr_forget(void);
 /* Copies the first size bytes of an open journal to the aside file. */
 int jr_keep_aside(const Journal *j, u32 size, const char *jpath);
+/* Whether a journal of `end` bytes ends with a SNAPSHOT of the state there, as
+ * every cleanly closed one does. */
+int jr_tail(OsFile f, u32 end, JrEntry *e, JrState *st);
 /* Name of a helper file beside a journal: 'o' the journal set aside, 's' the
- * recovery snapshot, 't' the document file being written. On DOS such a name
- * can be that of another file of the user. */
+ * recovery snapshot, 't' the document file being written (on DOS: see
+ * doc_letters). On DOS such a name can be that of another file of the user. */
 int jr_alt_path(char *buf, u16 size, const char *jpath, char which);
 
 typedef struct LkGot LkGot;
@@ -213,6 +216,12 @@ struct Doc {
     u8 shrunk;              /* the journal was looked at for its size */
     int save_err;           /* why the file could not be written */
     u32 err_at;             /* when a tick first saw that, 0: not yet */
+    int keep_err;           /* why the journal could not be written last */
+    u32 told_at;            /* when a tick last told the user of that */
+    char temp, back;        /* DOS: the last letter of the names of the file
+                             * being written and of the old one until the new
+                             * one is in place; 0: not chosen */
+    u8 ticking;             /* doc_tick is called for it */
     struct DocJob *job;     /* the file being written, or NULL */
     struct DocTake *take;   /* what to undo for it, or NULL */
     struct DocShrink *shrink;   /* the smaller journal, or NULL */
@@ -360,12 +369,43 @@ void doc_settle_point(Doc *d, int drop);
  * user, even to the document itself: GE_EXISTS, and there is none. */
 int doc_side_path(const Doc *d, char *buf, u16 size);
 void doc_drop_side(Doc *d);
-/* DOS: a power failure can leave a document without its file but with the
- * complete temporary one. Gives that the name; nonzero if it did. */
-int doc_mend(const char *path, const char *jpath, const char *type);
+/* The last letters that the names of the temporary file and of the old one
+ * can have on DOS: the first whose name is free. */
+#define DOC_TEMPS "T$01234"
+#define DOC_BACKS "B~56789"
+/* Finds such letters for the document at path. *back may be 0: there is none.
+ * GE_EXISTS: the user has files with all of the names. */
+int doc_letters(const char *path, const char *jpath, char *temp, char *back);
+/* Path of the temporary file of an open document, whose letters are chosen if
+ * they are not yet. */
+int doc_temp_path(Doc *d, char *buf, u16 size);
+/* Gives the complete file tmp the document's name. DOS cannot do that in one
+ * step: the old file gets the name with the letter back (0: it is deleted),
+ * the new one its own, and the old one goes. On an error the old file is in
+ * place, and tmp is gone if it is. */
+int doc_replace(const char *tmp, const char *path, const char *jpath,
+                char back);
+/* For tests: called after each of these steps but the last. */
+extern void (*doc_power)(int place);
+/* Tells the user of trouble; see doc_trouble_set. */
+void doc_tell(Doc *d, int what, int status);
+
+/* ---- what a crash or another session leaves (docmend.c) ---- */
+/* DOS: a power failure in doc_replace leaves a document without its file.
+ * Puts it in place, the new one if it is complete, else the old one; nonzero
+ * if it did. strict: only if the old one is there under the name that the
+ * journal gives, so that nobody can have renamed the file by hand. */
+int doc_mend(const char *path, const char *jpath, const char *type,
+             int strict);
+/* DOS: the document is in place, its file is like id: removes the old one if
+ * that is still there. */
+void doc_tidy(const char *path, const char *jpath, const FileId *id);
+/* The document at path is about to be opened: doc_settle_slice gives it up. */
+void doc_settle_yield(const char *path);
 
 /* ---- history (dochist.c) ---- */
 #define HIST_MAX 65536UL
+extern u32 doc_hist_bytes;   /* the limit of new documents */
 #define HIST_OVER 4         /* times the limit: made smaller at closing */
 /* Whether the journal should be made smaller now that nothing else is to do;
  * asked once a session. */

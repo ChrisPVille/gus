@@ -234,6 +234,7 @@ menu MENU_PLAN
     item "&Close" file.close
     item "&Save" file.save
     item "Save &As..." file.saveas
+    item "Document Tit&le..." file.title
     separator
     item "&Import..." plan.import
     item "&Export..." plan.export
@@ -260,6 +261,7 @@ menu MENU_PLAN
     item "N&otes..." plan.notes
     item "De&pends On..." plan.after
     item "&Go to Source" plan.source
+    item "Copy Lin&k" link.copy
     separator
     item "Start or Stop &Clock" plan.clock
     item "&Log Time..." plan.log

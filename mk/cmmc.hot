@@ -1,236 +1,122 @@
-# cmmc.hot -- functions that run before the first screen is there. They are
-# laid out side by side in the program for the CMMC-68: reading 8 KB of it from
-# the disk takes 50 ms, and strewn over all of it they cost 1.2 s. A name that
-# does not exist does no harm, one that is missing costs some milliseconds.
-account_take
-add
-alloc_rows
-app_apply_look
-app_config_path
-app_main
-app_module
-app_module_creates
-app_module_use
-app_new
-app_parse
-app_recent_count
-app_setting
-app_start
-apply_scroll
-blank_cells
-blank_row
-build_sgr
-cut
-cut_table
-damage
-damage_bar
-damage_cols
-damage_shadow
-desk_home_changed
-desk_init
-desk_open
-dk_cell
-dk_hint
-dk_home_open
-dk_line
-find
-find_room
-find_scroll
-find_tail
-flush_row
-fmt_putc
-forget
-free_rows
-gus_civil_from_days
-gus_date_from_time
-gus_days_from_civil
-gus_fmt
-gus_fmt_date
-gus_itoa
-gus_stricmp
-gus_strlcat
-gus_strlcpy
-gus_strnicmp
-gus_tolower
-gus_utoa
-gus_vfmt
-home_event
-home_paint
-home_subdir
-is_pty
-link_top
-load
-map_errno
-mem_init
-mem_palloc
-mem_pcalloc
-mem_pfree
-merge
-move_to
-os_dir_config
-os_dir_home
-os_getenv
-os_init
-os_mem_budget
-os_mkdir
-os_open
-os_path_base
-os_path_join
-os_seg_alloc
-os_ticks
-os_time
-os_tty_baud
-os_tty_open
-os_tty_size
-os_tty_type
-os_tty_write
-os_tz_offset
-os_user_name
-os_vid_open
-out
-out_csi
-out_num
-outs
-p_open
-put_cell
-put_cells
-put_cursor
-put_each
-put_plain
-rotate
-run
-scr_alike
-scr_caps
-scr_clip
-scr_cols
-scr_cursor
-scr_fill
-scr_flush
-scr_get_clip
-scr_hline
-scr_init
-scr_invalidate
-scr_keydec_init
-scr_put
-scr_putn
-scr_puts
-scr_read
-scr_rows
-scr_tty_caps
-seg_find
-seg_live
-send_spans
-set_active
-set_graphics
-set_rect
-set_rendition
-set_size
-skip_same
-start_module
-start_modules
-start_x
-text_of
-today
-touch
-try_label
-tty_clear
-tty_cursor
-tty_flush
-tty_open
-tty_put
-tui_attr
-tui_bar_thumb
-tui_cmd_handler
-tui_cmd_reset
-tui_cmd_run_posted
-tui_damage_all
-tui_damage_frame
-tui_damage_win
-tui_idle_add
-tui_init
-tui_key_label
-tui_key_label_arg
-tui_key_lookup
-tui_key_name
-tui_key_norm
-tui_keymap_set
-tui_keys_free
-tui_keys_load
-tui_label_draw
-tui_menu_paint_bar
-tui_menu_reset
-tui_menu_sync
-tui_rect_cut
-tui_rect_inside
-tui_res_menu_count
-tui_res_menu_popup
-tui_res_text
-tui_run
-tui_set_menu
-tui_status_hint
-tui_status_paint
-tui_status_reset
-tui_status_tick
-tui_step
-tui_str
-tui_theme_default
-tui_theme_set
-tui_update
-tui_win_active
-tui_win_borders
-tui_win_count
-tui_win_create
-tui_win_cursor
-tui_win_data
-tui_win_first
-tui_win_height
-tui_win_invalidate
-tui_win_open
-tui_win_send
-tui_win_width
-tui_work_area
-tw_dirty_rows
-tw_fill
-tw_put
-tw_putn
-tw_puts
-tx_re_first
-tx_txt_load
-visit
-# What the first dialog needs besides, 7 KB: with a + the functions lie side by
-# side behind those above. tui_step() has them read when it first waits.
-+can_focus
-+dlg_event
-+dlg_paint
-+get_ctl
-+init_ctl
-+item
-+paint_ctl
-+paint_label
-+set_focus
-+text_bytes
-+tui_cmd
-+tui_ctl_cursor
-+tui_ctl_damage
-+tui_ctl_drop_close
-+tui_ctl_field_reset
-+tui_ctl_is_field
-+tui_ctl_paint
-+tui_dlg_build
-+tui_dlg_create
-+tui_dlg_focus
-+tui_dlg_free
-+tui_dlg_hide
-+tui_dlg_index
-+tui_dlg_run
-+tui_dlg_set_text
-+tui_dlg_show
-+tui_dlg_title
-+tui_help_context
-+tui_label_hot
-+tui_label_len
-+tui_macro_enter
-+tui_modal_run
-+tui_shadows
-+tui_status_info
-+tui_wrap
+# cmmc.hot -- what runs and what is read or written before the first screen is
+# there: functions, constants and variables. mk/order.py makes a section ordering
+# file of it, and the linker lays them out side by side. A page of 4 KB that is
+# touched for the first time takes 5 ms, and reading 8 KB from the disk 44 ms:
+# strewn over the program they cost 0.3 s and 1.2 s. A name that does not exist
+# does no harm, one that is missing costs some milliseconds.
+#
+# MODULE: names; of the C library (libc, libgcc) the names of its files.
+appfile: app_config_path
+appmain: app_apply_look app_main app_parse app_start
+appmod: app_module app_module_creates app_module_use app_new used
+apprec: app_recent app_recent_count buf forget nrecent recent reload unsaved
+appremind: AGENDA agenda_no app_agenda_all app_agenda_changes line_end
+appremind: line_time loaded merge read_file
+appset: app_setting buf count find good_key lines load load_status loaded
+appset: put_line trim
+camain: calc_module
+cdmain: cards_module
+clmain: cal_module
+dkhome: desk_home_changed dk_home_open dk_now hints home home_class
+dkhome: home_event home_paint nstarted put_cursor read_agenda
+dkhome: slots start_x started text_of titles today
+dkmain: desk_init desk_module desk_open dk_attr dk_cell dk_hint dk_line
+dkview: view_module
+fmunit: finder fm_arith_find fm_unit_wanted
+gr_calc: gr_calc
+gr_desk: data gr_desk start
+gr_desk_m: data gr_desk_m start
+gr_dialogs: gr_dialogs
+gr_dialogs_m: gr_dialogs_m
+gr_maps: data gr_map start
+guscore: fmt_putc gus_atoi gus_fmt gus_get16 gus_get32 gus_isalnum gus_isalpha
+guscore: gus_isspace gus_itoa gus_stricmp gus_strlcat gus_strlcpy gus_strnicmp
+guscore: gus_tolower gus_utoa gus_vfmt
+gusdate: gus_civil_from_days gus_date_from_time gus_days_from_civil
+gusdate: gus_fmt_date
+gusdoc: doc_progress_set doc_say progress
+gusio: io_get_line io_peek io_rd_err io_rd_file rd_fill
+gusmem: account_take cut_table end_handle find_room free_bytes free_slot
+gusmem: mem_init mem_palloc mem_pcalloc mem_pfree mem_slots_ merge
+gusmem: nall new_handle nsegs peak_bytes release rover seg_find seg_live segno
+gusmem: segs spare_bytes total_bytes used_bytes warm_off warm_seg
+gusres: gr_files gr_maps gr_nfile gr_nmap
+libc: __clock_gettime50 __fstat50 __getlogin __gettimeofday50 __isthreaded
+libc: __mmap __sigaction_siginfo __sigaction_sigtramp __stat50 __sysctl
+libc: _env _errno _lwp_setprivate atexit atomic_init_m68k cerror
+libc: cfgetospeed close divdi3 dlfcn_elf errno getenv getlogin initfini ioctl
+libc: isatty localtime lseek membar_ops memchr memcmp memcpy memmove
+libc: memset mkdir mmap moddi3 open rasctl read signal stack_protector
+libc: strchr strcmp strcspn strlen strncmp strnlen tcgetattr
+libc: tcsetattr thread-stub thread-stub-init time tls tmp_lseek udivmoddi4
+libc: write
+libgcc: _divsi3 _modsi3 _mulsi3 _udivsi3 _umodsi3
+main: gus_modules main
+ntmain: notes_module
+os_path: os_path_base os_path_join
+os_unix: CSWTCH arena arena_next arena_segs arena_size env_int fd_use
+os_unix: home_subdir is_pty made map_errno old_hup old_winch os_close
+os_unix: os_dir_config os_dir_home os_getenv os_init os_mem_budget os_mkdir
+os_unix: os_open os_read os_seek os_seg_alloc os_ticks os_time os_tty_baud
+os_unix: os_tty_open os_tty_size os_tty_type os_tty_write os_tz_offset
+os_unix: os_user_name os_vid_open set_like speeds spool tty_in tty_out
+os_unix: tty_saved tty_winch
+plmain: plan_module
+scr_core: alloc_rows apply_scroll away blank_cells caps clip cols cur_shape
+scr_core: cur_x cur_y dhi dlo drv free_rows hold_edge last_diff ncells pend_n
+scr_core: rotate rows run scr_alike scr_caps scr_clip scr_cols scr_cursor
+scr_core: scr_fill scr_flush scr_get_clip scr_hline scr_init scr_insdel
+scr_core: scr_invalidate scr_more scr_nbytes scr_put scr_putn scr_puts
+scr_core: scr_read scr_rows scr_see scr_shift scr_srow scr_vrow
+scr_core: send_spans set_size skip_same told touch touch_rows ymax ymin
+scr_key: scr_keydec_init
+scr_pc: p_open scr_drv_pc
+scr_tty: build_sgr cur_color cur_raw cx cy dec graphics inlen inpos move_to on
+scr_tty: out out_csi outb outn outs put_cell put_cells put_each put_num
+scr_tty: put_plain rbot redirected region room rtop scr_drv_tty scr_tty_caps
+scr_tty: set_graphics set_rendition sg_dec sgrs tc tty_clear
+scr_tty: tty_cursor tty_flush tty_open tty_put types vis
+shmain: show_module
+tui_cmd: handlers nhandlers qtail tui_cmd_handler tui_cmd_reset
+tui_cmd: tui_cmd_run_posted
+tui_keys: find map map_load names nuser try_label tui_key_label
+tui_keys: tui_key_label_arg tui_key_lookup tui_key_name tui_key_norm
+tui_keys: tui_keymap_set tui_keys_free tui_keys_load user
+tui_loop: idle_pos idle_quiet idles last_tick meta modal nidles quit_code
+tui_loop: quitting tui_idle_add tui_init tui_run tui_step
+tui_menu: app_menu bar_menu damage_bar mn tui_menu_paint_bar tui_menu_reset
+tui_menu: tui_menu_sync tui_set_menu
+tui_paint: add cursor_from job job_win marks paint_clip painting
+tui_paint: tui_damage_all tui_damage_frame tui_damage_win tui_rect_cut
+tui_paint: tui_rect_inside tui_stale tui_update tui_win_borders
+tui_paint: tui_win_invalidate tw_dirty_rows tw_fill tw_put tw_putn tw_puts
+tui_paint: visit
+tui_res: item last menu_data p text tui_label_draw tui_res_free
+tui_res: tui_res_menu_count tui_res_menu_popup tui_str
+tui_stat: damage damage_cols hint info is_over over tui_status_hint
+tui_stat: tui_status_new_keys tui_status_paint tui_status_reset
+tui_stat: tui_status_tick usual
+tui_theme: roles theme themes tui_attr tui_theme_default tui_theme_set
+tui_win: active damage_shadow link_top nwins set_active set_rect tui_bar_thumb
+tui_win: tui_win_active tui_win_count tui_win_create tui_win_cursor
+tui_win: tui_win_data tui_win_first tui_win_gen tui_win_height tui_win_open
+tui_win: tui_win_send tui_win_width tui_wins tui_work_area
+wrmain: write_module
+
+# What the first dialog needs besides, 7 KB. tui_step() has the code read when it
+# first waits: tui_label_len() is the first of it, tui_dlg_free() near the end.
+tui_res: tui_label_len
+tui_cmd: tui_cmd
+tui_ctl: paint_ctl paint_label tui_ctl_cursor tui_ctl_damage
+tui_ctl: tui_ctl_drop_close tui_ctl_field_reset tui_ctl_is_field tui_ctl_paint
+tui_dlg: can_focus dlg_event dlg_paint get_ctl set_focus text_bytes
+tui_dlg: tui_dlg_build tui_dlg_create tui_dlg_focus tui_dlg_hide
+tui_dlg: tui_dlg_index tui_dlg_run tui_dlg_set_text tui_dlg_show tui_dlg_title
+tui_help: tui_help_context
+tui_loop: tui_modal_run
+tui_macro: tui_macro_enter
+tui_res: tui_label_hot
+tui_stat: tui_status_info
+tui_std: tui_wrap
+tui_theme: tui_shadows
+tui_dlg: tui_dlg_free

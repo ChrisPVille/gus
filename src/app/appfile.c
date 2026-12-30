@@ -121,7 +121,8 @@ int app_copy_file(const char *from, const char *to, AppProgressFn fn,
         r = out;
     } else {
         r = copy_bytes(in, out, st.size, buf, fn, ctx);
-        k = os_close(out);
+        /* The file it replaces, or a move deletes, may be the only other. */
+        k = os_close_sync(out);
         if (r == GE_OK)
             r = k;
         if (r == GE_OK)
@@ -192,8 +193,8 @@ static int free_name(char *path, u16 size, const char *dir, const char *base)
 /* 1 if nothing is in a directory. */
 static int dir_is_empty(const char *path)
 {
-    static OsDirEnt e;
-    static OsDir d;
+    OsDirEnt e;
+    OsDir d;
     int r;
 
     if (os_opendir(&d, path) != GE_OK)

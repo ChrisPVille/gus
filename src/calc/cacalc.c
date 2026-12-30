@@ -2,6 +2,7 @@
  * text, finding out who refers to what, and calculating what changed. */
 #include "ca_int.h"
 #include "caop.h"
+#include "ca_rule.h"
 #include "gusos.h"
 
 #define code_buf (ca_room->calc_code)
@@ -92,6 +93,8 @@ void ca_pend_shift(CaBook *b, const FmAdjust *a)
 void ca_changed(CaBook *b, const FmRange *r, int layout)
 {
     ca_pend(b, r);
+    if (b->rules && b->rules->wide)
+        ca_rules_values(b);
     if (b->touched)
         b->touched(b->touched_ctx, r, layout);
 }
@@ -255,6 +258,7 @@ void ca_calc_clock(CaBook *b)
     u32 t = os_time();
 
     fm_from_time(t + (u32)os_tz_offset(t), &b->host.now);
+    b->host.seed = b->host.seed * 1103515245UL + t + 1;     /* for RAND */
 }
 
 int ca_calc_pending(const CaBook *b)
@@ -382,7 +386,7 @@ static int work(CaBook *b)
 }
 
 /* 1 if there is something to do. */
-static int needed(CaBook *b)
+int ca_calc_needed(CaBook *b)
 {
     int ready;
 
@@ -409,7 +413,7 @@ int ca_calc_slice(CaBook *b, u32 now, u16 ms)
 
     if (b->step == 0)
         b->step = STEP_FIRST;
-    if (!needed(b))
+    if (!ca_calc_needed(b))
         return 0;
     if (ms == 0) {
         b->step = STEP_MAX;
@@ -421,22 +425,26 @@ int ca_calc_slice(CaBook *b, u32 now, u16 ms)
     /* How long the last slice took is known when the next one begins: that
      * saves a look at the clock. If there was more to do between the two, the
      * work of a slice becomes less for a while. */
-    if (b->since) {
-        took = (u16)GUS_MIN(now - b->since_at, 1000);
+    if (b->since == 0) {
+        b->step = STEP_FIRST;
+        b->since_at = now;
+    } else if (now != b->since_at) {    /* it is read every few slices only */
+        took = (u16)(GUS_MIN(now - b->since_at, 1000) / b->since);
         took = (u16)GUS_MAX(took, ms / 2);      /* twice as many at most */
         b->step = (u16)((u32)b->step * ms / took);
         b->step = (u16)GUS_MAX(GUS_MIN(b->step, STEP_TIMED), STEP_MIN);
-    } else {
-        b->step = STEP_FIRST;
+        b->since = 0;
+        b->since_at = now;
     }
-    b->since_at = now;
-    b->since = (u8)work(b);
-    return b->since;
+    if (!work(b))
+        return b->since = 0;
+    b->since += b->since < 255;
+    return 1;
 }
 
 int ca_calc_some(CaBook *b, u16 steps)
 {
-    if (!needed(b))
+    if (!ca_calc_needed(b))
         return 0;
     b->step = 20;
     while (steps-- > 0)

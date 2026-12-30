@@ -3,6 +3,7 @@
  *
  * Exit status 0, or 1 after a line on standard error. */
 #include "wr_int.h"
+#include "gusrec.h"             /* envelopes */
 #include "gusres.h"
 #include <string.h>
 
@@ -16,6 +17,8 @@ typedef struct Args {
     int from, to;               /* WF_* */
     int width, copies;
     int view;                   /* TXV_* */
+    const char *data, *where;   /* mail merge: a file, "field=text" */
+    WrMergeOut how;
     u8 reflow, print, help;
 } Args;
 
@@ -32,18 +35,25 @@ static int complain(u16 fmt, const char *what, int status)
     return 1;
 }
 
+static void put_help(IoWr *w, const char *s)
+{
+    for (; *s; s++) {
+        if (*s == '\n' && os_names_83())
+            io_putc(w, '\r');
+        io_putc(w, (u8)*s);
+    }
+}
+
 static int show_help(void)
 {
-    const char *s = tui_str(STR_WR_USAGE);
     u8 buf[128];
     IoWr w;
 
     io_wr_file(&w, OS_STDOUT, buf, sizeof buf);
-    for (; *s; s++) {
-        if (*s == '\n' && os_names_83())
-            io_putc(&w, '\r');
-        io_putc(&w, (u8)*s);
-    }
+    put_help(&w, tui_str(STR_WR_USAGE));
+#ifdef GUS_FULL
+    put_help(&w, tui_str(STR_WR_USAGE_X));
+#endif
     return io_flush(&w) == GE_OK ? 0 : 1;
 }
 
@@ -54,6 +64,23 @@ static int is_std(const char *path)
 
 /* ================= the command line ================= */
 
+#ifdef GUS_FULL
+/* "3x8": labels across and down. */
+static int set_labels(Args *a, const char *v)
+{
+    i32 across, down;
+    const int n = gus_atoi(v, &across);
+
+    if (n == 0 || v[n] != 'x' || gus_atoi(v + n + 1, &down) == 0 ||
+        across < 1 || across > 9 || down < 1 || down > 30)
+        return 0;
+    a->how.kind = WR_MP_LABELS;
+    a->how.across = (u8)across;
+    a->how.down = (u8)down;
+    return 1;
+}
+#endif
+
 /* Stores the value of an option. Returns 0 if it makes no sense. */
 static int set_option(Args *a, const char *opt, const char *v)
 {
@@ -61,7 +88,7 @@ static int set_option(Args *a, const char *opt, const char *v)
 
     if (strcmp(opt, "--import") == 0) {
         a->from = wr_format(v);
-        return a->from != WF_NONE && a->from <= WF_MD;
+        return a->from != WF_NONE && a->from <= WF_RTF;
     }
     if (strcmp(opt, "--export") == 0) {
         a->to = wr_format(v);
@@ -80,6 +107,19 @@ static int set_option(Args *a, const char *opt, const char *v)
                   : strcmp(v, "accepted") == 0 ? TXV_ACCEPTED
                   : strcmp(v, "original") == 0 ? TXV_ORIGINAL : -1;
         return a->view >= 0;
+#ifdef GUS_FULL
+    } else if (strcmp(opt, "--data") == 0) {
+        a->data = v;
+    } else if (strcmp(opt, "--where") == 0) {
+        a->where = v;
+        return strchr(v, '=') != NULL;
+    } else if (strcmp(opt, "--labels") == 0) {
+        return set_labels(a, v);
+    } else if (strcmp(opt, "--envelopes") == 0) {
+        a->how.kind = WR_MP_ENVELOPES;
+        a->how.envelope = (u8)rec_envelope_named(v);
+        return rec_envelope_named(v) >= 0;
+#endif
     } else if (strcmp(opt, "--style") == 0) {
         a->style = v;
     } else if (strcmp(opt, "--date") == 0) {
@@ -94,7 +134,11 @@ static int set_option(Args *a, const char *opt, const char *v)
 
 static const char *const valued[] = {
     "--import", "--export", "--width", "--style", "--date", "--printer",
-    "--copies", "--suggestions", "-o"
+    "--copies", "--suggestions",
+#ifdef GUS_FULL
+    "--data", "--where", "--labels", "--envelopes",
+#endif
+    "--out", "-o"
 };
 
 /* Returns 0, or 1 after a message. */
@@ -113,6 +157,10 @@ static int parse(Args *a, int argc, char **argv)
             a->reflow = 1;
             continue;
         }
+#ifdef GUS_FULL
+        if (strcmp(argv[i], "--merge") == 0)
+            continue;           /* --data says it */
+#endif
         if (strcmp(argv[i], "--print") == 0) {
             a->print = 1;
             continue;
@@ -142,7 +190,7 @@ static int complete(Args *a)
 {
     if (a->from == WF_NONE)
         a->from = is_std(a->in) ? WF_GW : wr_format_of(a->in);
-    if (a->from > WF_MD)
+    if (a->from > WF_RTF)
         return complain(STR_WR_B_VALUE, a->in, 0);
     if (a->print) {
         if (a->to == WF_NONE)
@@ -159,13 +207,96 @@ static int complete(Args *a)
 
 /* ================= output ================= */
 
+#ifdef GUS_FULL
+/* The data of a mail merge with the records that are wanted. */
+static int open_data(const Args *a, WrSource **s)
+{
+    char field[64];
+    const char *text;
+    int rc = wr_src_open(s, a->data);
+
+    if (rc != GE_OK || a->where == NULL)
+        return rc;
+    text = strchr(a->where, '=') + 1;
+    gus_strlcpy(field, a->where, (u16)GUS_MIN(sizeof field,
+                                              (u16)(text - a->where)));
+    rc = wr_src_where(*s, field, text);
+    if (rc != GE_OK) {
+        wr_src_close(*s);
+        *s = NULL;
+    }
+    return rc;
+}
+
+/* The chapters of a book in place of their names. */
+static int put_together(const Args *a, TxDoc **tx, char *bad, u16 size)
+{
+    TxDoc *all;
+    int rc;
+
+    if ((a->to == WF_GW && a->data == NULL) || !wr_is_book(*tx))
+        return GE_OK;
+    rc = wr_book_build(&all, *tx, is_std(a->in) ? "" : a->in, TXV_SHOWN, bad,
+                       size);
+    if (rc == GE_OK) {
+        tx_doc_free(*tx);
+        *tx = all;
+    }
+    return rc;
+}
+
+/* A mail merge as pages: a text for each record. */
+static int write_merged(const Args *a, const TxDoc *tx, IoWr *w)
+{
+    WrSource *s;
+    void *job;
+    int rc = open_data(a, &s);
+
+    if (rc == GE_OK)
+        rc = wr_mjob_new(&job, tx, is_std(a->in) ? "" : a->in, s, &a->how);
+    if (rc != GE_OK)
+        return rc;
+    rc = wr_mjob_begin(job, wr_driver(a->to), w);
+    if (rc == GE_OK)
+        do
+            rc = wr_mjob_step(job, STEP_LINES);
+        while (rc == GE_BUSY);
+    wr_mjob_free(job);
+    return rc != GE_OK ? rc : io_flush(w);
+}
+
+/* A mail merge as one document in place of the form. */
+static int merge(const Args *a, TxDoc **tx)
+{
+    WrSource *s;
+    TxDoc *all;
+    int rc = open_data(a, &s);
+
+    if (rc != GE_OK)
+        return rc;
+    rc = s->rows == 0 ? GE_NOTFOUND : wr_merge_all(&all, *tx, s, NULL);
+    wr_src_close(s);
+    if (rc == GE_OK) {
+        tx_doc_free(*tx);
+        *tx = all;
+    }
+    return rc;
+}
+#endif
+
 /* Lays out and writes all pages. */
-static int write_pages(const Args *a, const TxDoc *tx, const GssSheet *sheet,
+static int write_pages(const Args *a, TxDoc *tx, const GssSheet *sheet,
                        IoWr *w)
 {
     WrLayout l;
-    int rc = wr_layout_begin(&l, tx, sheet, a->date);
+    int rc = wr_generate_at(tx, sheet, is_std(a->in) ? "" : a->in);
 
+    if (rc != GE_OK)
+        return rc;
+    rc = wr_layout_begin(&l, tx, sheet, a->date);
+
+    if (rc == GE_OK)
+        wr_layout_path(&l, is_std(a->in) ? "" : a->in);
     l.page.copies = (u16)a->copies;
     if (rc == GE_OK)
         rc = pr_job_begin(&l.job, &l.src, &l.page, wr_driver(a->to), w, NULL,
@@ -188,6 +319,9 @@ static int load_sheet(const Args *a, TxDoc *tx, GssSheet *sheet)
     IoRd r;
     int rc;
 
+    rc = gss_set_defaults(sheet, tui_str(STR_WR_SHEET));
+    if (rc == GE_NOMEM)
+        return rc;
     if (f >= 0) {
         io_rd_file(&r, f, buf, sizeof buf);
         rc = gss_load(sheet, &r, NULL);
@@ -223,7 +357,7 @@ static int save_gw(TxDoc *tx, const char *path)
 }
 
 /* Writes the document to where it should go. */
-static int put_out(const Args *a, const TxDoc *tx, const GssSheet *sheet)
+static int put_out(const Args *a, TxDoc *tx, const GssSheet *sheet)
 {
     const int file = !a->print && !is_std(a->out);
     OsFile f = OS_STDOUT;
@@ -244,12 +378,17 @@ static int put_out(const Args *a, const TxDoc *tx, const GssSheet *sheet)
         return f;
     }
     io_wr_file(&w, f, buf, BUF);
+#ifdef GUS_FULL
+    if (a->to >= WF_PS && a->data != NULL)
+        rc = write_merged(a, tx, &w);
+    else
+#endif
     rc = a->to >= WF_PS ? write_pages(a, tx, sheet, &w)
                         : wr_write(tx, &w, a->to, a->width);
     if (a->print)
         rc2 = os_spool_close(f);
     else if (file)
-        rc2 = os_close(f);
+        rc2 = os_close_sync(f);
     mem_pfree(buf);
     if (rc == GE_OK)
         rc = rc2;
@@ -299,6 +438,10 @@ int wr_batch(int argc, char **argv)
     TxDoc *tx;
     GssSheet *sheet = NULL;
     const char *name;
+    char bad[OS_NAME_MAX];
+#ifdef GUS_FULL
+    WrLinkInfo links;
+#endif
     int rc;
 
     if (parse(&a, argc, argv))
@@ -310,11 +453,27 @@ int wr_batch(int argc, char **argv)
     rc = read_in(&a, &tx);
     if (rc != GE_OK)
         return complain(STR_WR_B_READ, is_std(a.in) ? "-" : a.in, rc);
-    rc = take_view(&a, &tx);
+    bad[0] = 0;
+#ifdef GUS_FULL
+    rc = wr_links_update(NULL, tx, is_std(a.in) ? "" : a.in, &links);
+    if (rc == GE_OK && links.failed)
+        (void)complain(STR_WR_B_READ, links.bad, links.rc);
+    if (rc == GE_OK)
+        rc = put_together(&a, &tx, bad, sizeof bad);
+#endif
+    if (rc == GE_OK)
+        rc = take_view(&a, &tx);
     if (rc != GE_OK) {
         tx_doc_free(tx);
-        return complain(STR_WR_B_READ, is_std(a.in) ? "-" : a.in, rc);
+        return complain(STR_WR_B_READ, bad[0] ? bad
+                                       : is_std(a.in) ? "-" : a.in, rc);
     }
+#ifdef GUS_FULL
+    if (a.data != NULL && a.to < WF_PS && (rc = merge(&a, &tx)) != GE_OK) {
+        tx_doc_free(tx);
+        return complain(STR_WR_B_READ, a.data, rc);
+    }
+#endif
     if (a.to >= WF_PS) {
         rc = gss_new(&sheet);
         if (rc == GE_OK)

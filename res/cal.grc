@@ -18,6 +18,12 @@ command cal.next "Next" "Go to the next day, week or month"
 command cal.prev "Previous" "Go to the day, week or month before"
 command cal.calendars "Calendars..." "Choose which calendars are shown, name them, add one"
 command cal.import "Import Events..." "Add events from an iCalendar or CSV file"
+command cal.invite "Write Invitation..." "Write an invitation to the highlighted event for those who take part"
+command cal.meeting "Meeting Notes" "Open the page of Notes for the highlighted event, with attendees and agenda"
+command cal.journal "Journal Page" "Open the journal page of the highlighted day"
+command cal.free "Next Free Time..." "Find the next free time in working hours, and add an event there"
+command cal.holidays "Add Holidays..." "Make a calendar of public holidays"
+command cal.options "Hours and Time Zone..." "Set your working hours, working days and time zone"
 command cal.export "Export Events..." "Write a calendar as an iCalendar or CSV file"
 
 # ---- keys ----
@@ -46,6 +52,10 @@ keymap cua
   KC_CAL p           cal.prev
   KC_CAL Ctrl+F      cal.find
   KC_CAL /           cal.find
+  KC_CAL F6          cal.meeting
+  KC_CAL Alt+6       cal.meeting
+  KC_CAL f           cal.free
+  KC_CAL j           cal.journal
   KC_CAL F4          cal.calendars
   KC_CAL Alt+4       cal.calendars
   KC_CAL Up          edit.up
@@ -67,6 +77,7 @@ keymap vt100
   KC_CAL Esc 8       cal.delete
   KC_CAL Esc 5       cal.duplicate
   KC_CAL Esc 3       cal.notes
+  KC_CAL Esc 6       cal.meeting
   KC_CAL Esc 4       cal.calendars
   KC_CAL Alt+Up      edit.pageup
   KC_CAL Alt+Down    edit.pagedown
@@ -76,7 +87,7 @@ end
 
 # ---- the schema (docs/formats/cal.md). Only ever add fields at the end: the
 # order is that of the CF_ constants in src/cal/cal_int.h. ----
-string STR_CL_SCHEMA "%schema cal\n%sort start\n%field start stamp:16 Starts\n%field end stamp:16 Ends\n%field repeat text Repeats\n%field skip text Except\n%field remind int Reminder\n%field private bool Private\n%field series int Series\n%field instead date Instead of\n%field title text:30 Title\n%field place text:20 Place\n%field uid text UID\n%field note memo Notes"
+string STR_CL_SCHEMA "%schema cal\n%sort start\n%field start stamp:16 Starts\n%field end stamp:16 Ends\n%field repeat text Repeats\n%field skip text Except\n%field remind int Reminder\n%field private bool Private\n%field series int Series\n%field instead date Instead of\n%field title text:30 Title\n%field place text:20 Place\n%field uid text UID\n%field note memo Notes\n%field zone text Time zone\n%field people memo Attendees\n%field organizer text Organizer\n%field seq int Version\n%field stamp text Sent"
 
 # ---- strings ----
 string STR_CL_FILE "cal.grf"
@@ -163,6 +174,39 @@ string STR_CL_NEW_CAL "New Calendar"
 string STR_CL_CAL_NAME "Name:"
 string STR_CL_NAME_TAKEN "There is a file of this name already.\nChoose a name that begins with other letters."
 
+# ---- strings: zones, hours, holidays, people ----
+string STR_CL_IN_ZONE "in %s"
+string STR_CL_NO_ZONE "(none: this time wherever you are)"
+string STR_CL_BAD_ZONE "Cal does not know this time zone.\nEnter a name such as Europe/Berlin, or an offset such as +5:30."
+string STR_CL_ZONE_SYSTEM "(that of this machine)"
+string STR_CL_ZONE_UNSET "(not set)"
+string STR_CL_BAD_HOURS "Enter two times such as 9:00 and 17:00."
+string STR_CL_FREE "Next Free Time"
+string STR_CL_FREE_LEN "Minutes:"
+string STR_CL_FREE_LOOK "Looking for a free time ..."
+string STR_CL_BAD_LEN "Enter a length in minutes, 1 to 1440."
+string STR_CL_NO_FREE "There is no free time of this length in working hours\nin the next year."
+string STR_CL_IS_HOLIDAYS "  holidays"
+string STR_CL_HOLIDAY_RO "%s has holidays: ~F4~ makes it a usual calendar, to change it"
+string STR_CL_ADD_HOLIDAYS "Add Holidays"
+string STR_CL_HAVE_HOLIDAYS "You have this calendar already."
+string STR_CL_HOLIDAYS_MADE "%s made: check its days, and add what your region has"
+string STR_CL_H_SETS "US federal holidays\nUK holidays, no Easter\nFeiertage ohne Ostern\nHolidays"
+string STR_CL_H_US "01-01 New Year's Day\n1.3.1 Martin Luther King Jr. Day\n2.3.1 Washington's Birthday\n5.5.1 Memorial Day\n06-19 Juneteenth\n07-04 Independence Day\n9.1.1 Labor Day\n10.2.1 Columbus Day\n11-11 Veterans Day\n11.4.4 Thanksgiving Day\n12-25 Christmas Day"
+string STR_CL_H_UK "01-01 New Year's Day\n5.1.1 Early May bank holiday\n5.5.1 Spring bank holiday\n8.5.1 Summer bank holiday\n12-25 Christmas Day\n12-26 Boxing Day"
+string STR_CL_H_DE "01-01 Neujahr\n05-01 Tag der Arbeit\n10-03 Tag der Deutschen Einheit\n12-25 1. Weihnachtstag\n12-26 2. Weihnachtstag"
+string STR_CL_H_OWN "01-01 New Year's Day"
+string STR_CL_WITH "With "
+string STR_CL_P_YES "yes"
+string STR_CL_P_NO "no"
+string STR_CL_P_MAYBE "maybe"
+string STR_CL_INVITE "Write Invitation"
+string STR_CL_INVITE_NAME "invite.ics"
+string STR_CL_INVITED "%s written: send it to those who take part; import their answers"
+string STR_CL_NOBODY "Nobody takes part in this event yet.\nAdd people under Attendees in its form."
+string STR_CL_NO_ORGANIZER "Who invites? Enter an organizer under Attendees in the form\nof the event, or choose This Is Me on your own card in Cards."
+string STR_CL_ANSWERED "The answers to %u events were taken over"
+
 # ---- strings: finding ----
 string STR_CL_FIND "Find Event"
 string STR_CL_PICK "Choose an Event"
@@ -173,11 +217,10 @@ string STR_CL_IMPORT_TO "Import into"
 string STR_CL_IMPORTING "Reading the events ..."
 string STR_CL_ASK_IMPORT "Add the events of %s to your calendar?"
 string STR_CL_IMPORTED "%u events added, %u replaced"
+string STR_CL_IMPORTED_OLD "%u events added, %u replaced; %u left out: those in the calendar are newer"
 string STR_CL_IMPORTED_BUT "%u events read; %u have something that Cal does not know"
 string STR_CL_IMPORTED_CSV "%u events added; %u columns have names that Cal does not know"
 string STR_CL_CANNOT_IMPORT "import the events"
-string STR_CL_ORGANIZER "Organizer"
-string STR_CL_ATTENDEE "Attendee"
 string STR_CL_EXPORT "Export Events"
 string STR_CL_EXPORT_NAME "calendar.ics"
 string STR_CL_EXPORTED "%u events written to %s"
@@ -205,6 +248,7 @@ menu MENU_CAL
     item "&Save" file.save
     separator
     item "&Import..." cal.import
+    item "Write In&vitation..." cal.invite
     item "&Export..." cal.export
     item "&Print..." file.print
     separator
@@ -222,6 +266,10 @@ menu MENU_CAL
     item "N&otes..." cal.notes
     item "&Duplicate..." cal.duplicate
     item "De&lete" cal.delete
+    separator
+    item "Next &Free Time..." cal.free
+    item "&Meeting Notes" cal.meeting
+    item "Copy Lin&k" link.copy
   end
   popup "&View"
     item "&Day" cal.day
@@ -233,6 +281,7 @@ menu MENU_CAL
     item "&Go to Date..." cal.goto
     item "&Next" cal.next
     item "&Previous" cal.prev
+    item "&Journal Page" cal.journal
     separator
     item "&Home" desk.home
     item "File &Manager" desk.files
@@ -242,6 +291,8 @@ menu MENU_CAL
     item "&My Commands..." desk.tools
     item "Command &Palette..." app.palette
     separator
+    item "Add &Holidays..." cal.holidays
+    item "Hours and &Time Zone..." cal.options
     item "S&ettings..." desk.settings
   end
   popup "&Window"
@@ -286,6 +337,9 @@ dialog DLG_CL_EVENT "Event" 66 18
   combo  ID_CL_REMIND 13 10 30
   label  -             2 11 10 "&Calendar:"
   combo  ID_CL_CAL    13 11 30
+  text   ID_CL_ZONE_T 13  6 49 1 ""
+  button ID_CL_PEOPLE 46 10 16 "Atten&dees..."
+  button ID_CL_ZONE   46 11 16 "Time &zone..."
   button ID_CL_NOTE    2 13 12 "&Notes..."
   button IDOK         24 13 10 "OK" default
   button IDCANCEL     38 13 10 "Cancel"
@@ -326,12 +380,54 @@ dialog DLG_CL_FIND "Find Event" 70 18
   button IDCANCEL        37 14 10 "Cancel"
 end
 
-dialog DLG_CL_CALS "Calendars" 62 15
-  list   ID_CL_CALS       2  1 56 8
+dialog DLG_CL_CALS "Calendars" 72 15
+  list   ID_CL_CALS       2  1 66 8
   button ID_CL_CAL_SHOW   2 10 15 "&Show/Hide"
   button ID_CL_CAL_NAME  19 10 13 "&Rename..."
   button ID_CL_CAL_NEW   34 10 10 "&New..."
-  button IDCANCEL        47 10 11 "Close" default
+  button ID_CL_CAL_FREE  46 10 12 "&Holidays"
+  button IDCANCEL        60 10  8 "Close" default
+end
+
+dialog DLG_CL_ZONE "Time Zone" 54 17
+  label  -             2  1 7 "&Find:"
+  edit   ID_CL_Z_FIND 10  1 40 max=60
+  list   ID_CL_Z_LIST  2  3 48 9
+  button IDOK         12 13 10 "OK" default
+  button IDCANCEL     28 13 10 "Cancel"
+end
+
+dialog DLG_CL_OPTIONS "Hours and Time Zone" 60 13
+  label  -             2  1 14 "&Working hours:"
+  edit   ID_CL_O_FROM 18  1  7 max=5
+  label  -            27  1  3 "&to"
+  edit   ID_CL_O_TO   31  1  7 max=5
+  check  ID_CL_O_D0    2  3  8 ""
+  check  ID_CL_O_D1   10  3  8 ""
+  check  ID_CL_O_D2   18  3  8 ""
+  check  ID_CL_O_D3   26  3  8 ""
+  check  ID_CL_O_D4   34  3  8 ""
+  check  ID_CL_O_D5   42  3  8 ""
+  check  ID_CL_O_D6   50  3  8 ""
+  label  -             2  5 11 "Time zone:"
+  text   ID_CL_O_ZONE 14  5 40 1 ""
+  button ID_CL_O_CHANGE 14 6 14 "&Change..."
+  button IDOK         16  9 10 "OK" default
+  button IDCANCEL     32  9 10 "Cancel"
+end
+
+dialog DLG_CL_PEOPLE "Attendees" 66 18
+  label  -              2  1 11 "&Organizer:"
+  edit   ID_CL_P_ORG   14  1 46 max=110
+  list   ID_CL_P_LIST   2  3 58 8
+  label  -              2 11 11 "&Who:"
+  edit   ID_CL_P_WHO   14 11 34 max=110
+  button ID_CL_P_ADD   50 11 10 "&Add"
+  button ID_CL_P_CARDS  2 13 12 "&Cards..."
+  button ID_CL_P_ANSWER 16 13 11 "A&nswer"
+  button ID_CL_P_REMOVE 28 13 11 "&Remove"
+  button IDOK          40 13 9 "OK" default
+  button IDCANCEL      50 13 10 "Cancel"
 end
 
 dialog DLG_CL_NAME "Rename Calendar" 48 8

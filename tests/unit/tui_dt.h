@@ -23,8 +23,10 @@ static void dt_gold(const char *name)
     tui_update();
     if (tt_vt.cells != NULL) {
         CHECK(vterm_matches_screen(&tt_vt));
+        /* A VT100 cannot hide the cursor: it stays where the last slice of
+         * idle work painted, which is no part of the screen. */
         golden_check(name, dt_vt_cell, 80, 24, tt_vt.cx, tt_vt.cy,
-                     tt_vt.cursor_on);
+                     tt_vt.cursor_on && scr_shape != 0);
         return;
     }
     scr_mem_cursor(&x, &y, &shape);

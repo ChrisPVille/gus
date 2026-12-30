@@ -163,6 +163,217 @@ static void test_idle(void)
     tk_close();
 }
 
+/* ---- several users on one machine: tui_run() on Unix ---- */
+
+#ifndef GUS_DOS
+static ScrDriver shared;            /* the memory driver with a script */
+static const char *sh_keys;         /* that have been typed */
+static int sh_flushes, sh_reads, sh_burst;
+static int sh_shown;                /* flushes before the first pause */
+static u16 sh_calls;                /* of the idle work at the first pause */
+static u16 sh_longest;              /* time it was willing to sleep */
+static int sh_naps;                 /* short ones: others need the machine */
+static int sh_quit_at;              /* pauses, then the end */
+
+static void sh_flush(void)
+{
+    sh_flushes++;
+}
+
+static int sh_read(ScrEvent *ev, u16 timeout_ms)
+{
+    scr_more = 0;
+    if (*sh_keys) {
+        memset(ev, 0, sizeof *ev);
+        ev->type = SCR_EV_KEY;
+        ev->key = (u8)*sh_keys++;
+        scr_more = (u8)(sh_burst && *sh_keys != 0);
+        return 1;
+    }
+    if (timeout_ms == 0)
+        return 0;
+    sh_naps += timeout_ms <= 20;
+    if (sh_reads++ == 0) {
+        sh_calls = app_calls;
+        sh_shown = sh_flushes;
+    }
+    sh_longest = GUS_MAX(sh_longest, timeout_ms);
+    if (sh_reads == sh_quit_at || timeout_ms > 2000)
+        tui_quit(0);
+    else
+        os_sleep(timeout_ms);
+    return 0;
+}
+
+static void sh_run(const char *keys, int burst, int pauses)
+{
+    shared = scr_drv_mem;
+    shared.read = sh_read;
+    shared.flush = sh_flush;
+    scr_mem_size(80, 25);
+    CHECK_EQ(tui_init(&shared), GE_OK);
+    CHECK_EQ(tui_idle_add(app_idle, NULL), GE_OK);
+    tui_typing_ms = 1000;
+    tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    app_work = 5;
+    app_calls = 0;
+    tui_update();
+    sh_keys = keys;
+    sh_burst = burst;
+    sh_flushes = sh_reads = sh_naps = 0;
+    sh_longest = 0;
+    sh_quit_at = pauses;
+    CHECK_EQ(tui_run(), 0);
+    tui_typing_ms = 0;
+}
+
+/* Keys that wait are handled together: one picture and one write for all of
+ * them, and the same screen as one by one. Background work waits until the
+ * user pauses, and is finished then. */
+static void test_together(void)
+{
+    u32 one;
+
+    sh_run("hello", 0, 3);
+    CHECK_EQ(panes[0].chars, 5);
+    CHECK(sh_flushes >= 5);
+    CHECK_EQ(sh_calls, 0);
+    CHECK_EQ(app_work, 0);
+    one = tk_hash();
+    tk_close();
+    sh_run("hello", 1, 3);
+    CHECK_EQ(panes[0].chars, 5);
+    CHECK_EQ(sh_flushes, 1);
+    CHECK_EQ(sh_calls, 0);
+    CHECK_EQ(tk_hash(), one);
+    /* All have said that they have nothing to do, and then there is work. */
+    tk_close();
+    CHECK(tk_open_mem(80, 25));
+    CHECK_EQ(tui_idle_add(app_idle, NULL), GE_OK);
+    while (tui_step(0) || !tui_settled())
+        ;
+    app_work = 3;
+    CHECK_EQ(tui_step(0), 0);
+    CHECK_EQ(app_work, 3);
+    tui_idle_in(0);
+    while (tui_step(0) || !tui_settled())
+        ;
+    CHECK_EQ(app_work, 0);
+    tk_close();
+    /* A long burst is shown now and then. */
+    sh_run("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz", 1, 3);
+    CHECK_EQ(panes[0].chars, 52);
+    CHECK_EQ(sh_flushes, 7);
+    tk_close();
+}
+
+/* A key that waits with others opens a box, in which the next ones are not for
+ * its caller: the box is on the screen when the first of them is handled, and
+ * the window again when the first after it is. */
+static int box_seen, back_seen, box_keys;
+static TuiModal box_loop;
+
+static int box_event(TuiModal *m, const ScrEvent *ev)
+{
+    if (ev->type != SCR_EV_KEY)
+        return 0;
+    if (box_keys++ == 0)
+        box_seen = sh_flushes;
+    if (ev->key == 'z')
+        m->done = 1;
+    return 1;
+}
+
+static int opener_event(TuiWin *w, const TuiEvent *ev)
+{
+    if (ev->type != TUI_EV_CHAR)
+        return 0;
+    tui_win_invalidate(w, 0, 0, 0, 0);
+    if (ev->key == '!') {
+        memset(&box_loop, 0, sizeof box_loop);
+        box_loop.event = box_event;
+        tui_modal_run(&box_loop);
+        back_seen = sh_flushes;
+    }
+    return 1;
+}
+
+static const TuiWinClass opener = {
+    "opener", 0, 0, NULL, opener_event, NULL, NULL, NULL, NULL, NULL
+};
+
+static void test_together_box(void)
+{
+    int k;
+
+    /* The user pauses after the box has opened, or types on. */
+    for (k = 0; k < 2; k++) {
+        shared = scr_drv_mem;
+        shared.read = sh_read;
+        shared.flush = sh_flush;
+        scr_mem_size(80, 25);
+        CHECK_EQ(tui_init(&shared), GE_OK);
+        CHECK(tui_win_open(&opener, "Opener", 0, 1, 40, 10, TW_DOC, NULL) !=
+              NULL);
+        tui_update();
+        tui_typing_ms = 1000;
+        sh_keys = k ? "ab!yzcd" : "ab!";
+        sh_burst = 1;
+        sh_flushes = sh_reads = box_keys = box_seen = back_seen = 0;
+        sh_quit_at = 2;
+        CHECK_EQ(tui_run(), 0);
+        CHECK_EQ(box_keys, k ? 2 : 0);
+        if (k) {
+            CHECK_EQ(box_seen, 1);
+            CHECK(sh_flushes > back_seen);
+            CHECK_EQ(sh_flushes, 3);        /* box, window, end of the keys */
+        } else {
+            CHECK_EQ(sh_shown, 1);          /* it does not wait for a key */
+        }
+        tui_typing_ms = 0;
+        tk_close();
+    }
+}
+
+static u16 asked;
+
+static int asks(void *ctx)
+{
+    (void)ctx;
+    if (asked < 3) {
+        asked++;
+        tui_idle_in(100);
+    }
+    return 0;
+}
+
+/* Nothing happens: some ticks, and then it sleeps for as long as it can. What
+ * waits for a time gets it. */
+static void test_rest(void)
+{
+    const u32 t = os_ticks();
+
+    asked = 0;
+    shared = scr_drv_mem;
+    sh_run("", 0, 40);
+    CHECK(sh_longest > 30000);
+    CHECK(sh_reads - sh_naps <= 10 && sh_naps <= 10);
+    CHECK(panes[0].ticks >= 5 && panes[0].ticks <= 7);
+    CHECK(os_ticks() - t < 12000);
+    CHECK_EQ(tui_quitting(), 1);
+    tk_close();
+    sh_keys = "";
+    sh_reads = 0;
+    sh_longest = 0;
+    sh_quit_at = 5;
+    CHECK_EQ(tui_init(&shared), GE_OK);
+    CHECK_EQ(tui_idle_add(asks, NULL), GE_OK);
+    CHECK_EQ(tui_run(), 0);
+    CHECK_EQ(asked, 3);
+    tk_close();
+}
+#endif
+
 /* A window that closes itself when it is told of a tick or a new size. */
 static int fleeting_event(TuiWin *w, const TuiEvent *ev)
 {
@@ -271,6 +482,11 @@ int main(int argc, char **argv)
     GT_RUN(test_route);
     GT_RUN(test_meta);
     GT_RUN(test_idle);
+#ifndef GUS_DOS
+    GT_RUN(test_together);
+    GT_RUN(test_together_box);
+    GT_RUN(test_rest);
+#endif
     GT_RUN(test_fleeting);
     GT_RUN(test_quit);
     GT_RUN(test_status);

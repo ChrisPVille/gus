@@ -730,9 +730,12 @@ static void put_range(u32 from, u32 to, int escape)
     }
 }
 
-/* End of the characters from pos on that have the attribute bit. */
+/* End of the characters from pos on that have the attribute bit; of a note or
+ * field that is its end. */
 static u32 end_of(u32 pos, u16 bit)
 {
+    if (bit != TXA_RAW)
+        return GUS_MIN(tx_part_end(ou.t, pos, bit), ou.to);
     while (pos < ou.to && (tx_attr(ou.t, pos) & bit))
         pos++;
     return pos;

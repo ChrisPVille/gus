@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 36 5
+text
+|  File  Edit  Event  View  Tools  Window  Help                                  |
+|-------------------------------------- i ---------------------------------------|
+|Tuesday, 2026-12-29  (today)                                                   ^|
+| 8     +-------------------------- Attendees ---------------------------+      :|
+| 9 9:00|                                                                |      :|
+|10     |  Organizer:  me@example.org                                    |      :|
+|11     |                                                                |      :|
+|12 12:0|          Ada <ada@example.org>                                 |re    :|
+|13     |   yes    bob@example.org                                       |      :|
+|14 14:3|                                                                |      :|
+|15 |   |                                                                |      :|
+|16     |                                                                |      :|
+|17 17:0|                                                                |      :|
+|18     |                                                                |      :|
+|       |                                                                |      :|
+|       |  Who:                                            <  Add   >    |      :|
+|       |                                                                |      :|
+|       |  < Cards... >  < Answer  > < Remove  > <  OK   > < Cancel >    |      :|
+|       |                                                                |      :|
+|       |                                                                |      :|
+|       +----------------------------------------------------------------+      :|
+|                                               |                               :|
+|                                               |                               v|
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaaabaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccccc...ccccccccccccccccccccccccccccccccccccccc|
+|dddddddddddddddddddddddddddd....................................................|
+|.......ccccccccccccccccccccccccccc.ddddddddddcccccccccccccccccccccccccccc......c|
+|.ddaaaac................................................................c......c|
+|dd.....c..d...........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee....c......c|
+|dd.....c................................................................c......c|
+|ddd....c................................................................c......c|
+|dd.....c...dddddddddddddddddddddd.......................................c......c|
+|ddd....c................................................................c......c|
+|ddd....c................................................................c......c|
+|dd.....c................................................................c......c|
+|.......c................................................................c......c|
+|.......c................................................................c......c|
+|.......c................................................................c......c|
+|.......c..d...........ffffffffffffffffffffffffffffffffff.....d..........c......c|
+|.......c................................................................c......c|
+|.......c....d..............d..........d.........ddddddddd...............c......c|
+|.......c................................................................c......c|
+|.......c................................................................c......c|
+|.......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......c|
+|...............................................c...............................c|
+|...............................................c................................|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

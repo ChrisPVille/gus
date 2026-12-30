@@ -12,6 +12,7 @@
 #include "tx_fmt.h"
 #include "tx_re.h"
 #include "guscore.h"
+#include "gusmem.h"
 #include <string.h>
 
 #define P_KIND 4
@@ -30,7 +31,7 @@ TxWin tx_win;
  * string: how far the place looked at can move on when this byte is found
  * at the string's last place (searching backwards: at its first); 0 if the
  * string may be here. (Horspool's algorithm.) */
-static u8 table[256];
+static u8 *table;           /* 256 bytes */
 static u16 next_step;       /* the same when it turns out not to be here */
 static u8 other_end, other_upper;   /* character at the string's other end */
 
@@ -126,6 +127,7 @@ typedef struct Search {
     u16 len;                /* its length, 0 = regular expression */
     u32 limit;              /* matches end here at the latest */
     u32 left;               /* budget */
+    u32 *work;              /* for tx_re_match */
 } Search;
 
 static Search se;
@@ -184,7 +186,7 @@ static int match_at(u32 pos, int *skip)
              (!(f->flags & TXF_WORD) || !tx_win_word(pos + len));
     } else {
         ok = tx_re_match(f->prog + TX_RE_CODE, f->flags, pos, se.limit,
-                         &len, &steps);
+                         &len, &steps, se.work);
         spend(steps / 4);
     }
     if (!ok)
@@ -194,7 +196,7 @@ static int match_at(u32 pos, int *skip)
         /* An expression may match less than that, too. */
         if (se.len > 0 || stop == pos ||
             !tx_re_match(f->prog + TX_RE_CODE, f->flags, pos, stop, &len,
-                         &steps))
+                         &steps, se.work))
             return 0;
         spend(steps / 4);
     }
@@ -231,7 +233,7 @@ static int make_table(int back)
 
     if (n == 0)
         return tx_re_first(se.f->prog + TX_RE_CODE, se.f->flags, table);
-    memset(table, n, sizeof table);
+    memset(table, n, 256);
     next_step = n;
     for (i = n; i > 0; i--) {
         c = se.str[back ? i - 1 : n - i];
@@ -406,8 +408,26 @@ static int scan_back(void)
     return GE_NOTFOUND;
 }
 
+/* The memory of a slice: expressions need more. */
+static int begin(int is_re)
+{
+    u8 *p = (u8 *)mem_palloc((u16)(is_re ? TX_WIN_ALL + 256 + TX_RE_WORK
+                                         : TX_WIN_ALL + 256));
+
+    if (p == NULL)
+        return 0;
+    win.buf = p;
+    table = p + TX_WIN_ALL;
+    se.work = (u32 *)(void *)(table + 256);
+    return 1;
+}
+
 int tx_find_next(TxFind *f, const TxStore *t, u32 budget)
 {
+    int rc;
+
+    if (!begin(f->prog[P_KIND]))
+        return GE_NOMEM;
     se.f = f;
     se.t = t;
     se.str = f->prog + P_STR;
@@ -417,8 +437,13 @@ int tx_find_next(TxFind *f, const TxStore *t, u32 budget)
     win.t = t;
     win.base = 0;
     win.n = 0;
-    if (!(f->flags & TXF_BACK))
-        return scan_forward();
-    se.limit = GUS_MIN(se.limit, gus_get32(f->prog));
-    return scan_back();
+    if (!(f->flags & TXF_BACK)) {
+        rc = scan_forward();
+    } else {
+        se.limit = GUS_MIN(se.limit, gus_get32(f->prog));
+        rc = scan_back();
+    }
+    mem_pfree(win.buf);
+    win.n = 0;
+    return rc;
 }

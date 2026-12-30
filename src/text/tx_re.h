@@ -9,11 +9,13 @@
 /* Translates a pattern into at most cap bytes of code: GE_OK, GE_FORMAT or
  * GE_TOOBIG. */
 int tx_re_compile(u8 *code, u16 cap, const char *pattern, int nocase);
+#define TX_RE_WORK sizeof ((TxRegex *)0)->work
 /* Matches at pos, up to limit at the farthest; the first alternative that
  * succeeds wins and repetition is greedy. The work is bounded: a match that
- * takes more is not found. *steps receives the work done. */
+ * takes more is not found. *steps receives the work done. work: TX_RE_WORK
+ * bytes of any contents. */
 int tx_re_match(const u8 *code, u16 flags, u32 pos, u32 limit, u32 *len,
-                u16 *steps);
+                u16 *steps, u32 *work);
 /* Marks in set[256] the bytes a match can start with. Returns 0 if there
  * can be matches that start with none (such as empty ones). */
 int tx_re_first(const u8 *code, u16 flags, u8 *set);
@@ -21,13 +23,14 @@ int tx_re_first(const u8 *code, u16 flags, u8 *set);
 /* The search's window: a piece of the text in a buffer. */
 #define TX_WIN 1024U
 #define TX_WIN_PAD 256U
+#define TX_WIN_ALL (TX_WIN_PAD + TX_WIN + TX_WIN_PAD)
 typedef struct TxWin {
     const TxStore *t;
     u32 base;               /* position of its first character */
     u16 n;                  /* number of characters */
     u8 *p;                  /* the characters: in buf */
-    u8 buf[TX_WIN_PAD + TX_WIN + TX_WIN_PAD];   /* scanning passes the
-                             * ends by up to the length of a string */
+    u8 *buf;                /* TX_WIN_ALL bytes: scanning passes the ends
+                             * by up to the length of a string */
 } TxWin;
 extern TxWin tx_win;
 

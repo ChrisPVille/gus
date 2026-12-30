@@ -254,14 +254,20 @@ static int desk_command(void *ctx, u16 cmd, const TuiArg *arg)
         return desk_search(NULL, arg->str);
     case CMD_NOTES_OPEN:
     case CMD_NOTES_CAPTURE:
+    case CMD_NOTES_JOURNAL:
         return first_use("notes", cmd, arg);
     case CMD_PLAN_OPEN:
     case CMD_PLAN_CAPTURE:
         return first_use("plan", cmd, arg);
+    case CMD_TERM_OPEN:
+    case CMD_TERM_CALL:
+        return first_use("term", cmd, arg);
+    case CMD_STATS_SHOW:
+        return first_use("admin", cmd, arg);
     case CMD_CAL_OPEN:
         return app_module("cal") != NULL ? app_new("cal") : GE_UNSUPPORTED;
     }
-    return GE_UNSUPPORTED;
+    return dk_more_command(cmd, arg->str, NULL, NULL);
 }
 
 static u8 desk_state(void *ctx, u16 cmd)
@@ -280,19 +286,26 @@ static u8 desk_state(void *ctx, u16 cmd)
         return TUI_CS_ENABLED;
     case CMD_NOTES_OPEN:
     case CMD_NOTES_CAPTURE:
+    case CMD_NOTES_JOURNAL:
         return app_module("notes") != NULL ? TUI_CS_ENABLED : 0;
     case CMD_PLAN_OPEN:
     case CMD_PLAN_CAPTURE:
         return app_module("plan") != NULL ? TUI_CS_ENABLED : 0;
+    case CMD_TERM_OPEN:
+    case CMD_TERM_CALL:
+        return app_module("term") != NULL ? TUI_CS_ENABLED : 0;
+    case CMD_STATS_SHOW:
+        return app_module("admin") != NULL ? TUI_CS_ENABLED : 0;
     case CMD_CAL_OPEN:
         return app_module("cal") != NULL ? TUI_CS_ENABLED : 0;
     }
-    return TUI_CS_UNKNOWN;
+    return dk_more_state(cmd, NULL);
 }
 
 static int desk_init(void)
 {
     tui_set_menu(MENU_DESK);
+    dk_keep_apply();
     return tui_cmd_handler(desk_command, desk_state, NULL);
 }
 

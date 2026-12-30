@@ -41,10 +41,15 @@ typedef struct WrLayout {
     PrPage page;
     GssSource *g;
     PrJob *job;             /* NULL: none */
+    const TxDoc *tx;
+    struct WrDraws *draws;  /* its charts (wrchart.c), or NULL */
+    struct WrLay *lay;      /* sections, references and the like (wrlay.c) */
 } WrLayout;
 
 typedef struct WrPage {     /* where a page starts */
     u32 para, off;
+    u16 no;                 /* its number, as printed */
+    u16 index;              /* pages before it, empty ones, too */
 } WrPage;
 
 struct WrDoc;
@@ -103,17 +108,22 @@ typedef struct WrDoc {
     u32 changes;            /* operations so far, for what is derived */
     /* the page table (wrpage.c) */
     MemH pages;             /* WrPage[], 0 = there is none */
-    u16 npages;
+    u16 npages;             /* of paper */
+    u16 entries;            /* of the table: pages with text */
     i16 first_page;         /* number of the first one */
     u32 pages_of;           /* `changes` it was made at */
     struct WrMap *map;      /* being made */
     u8 map_failed;          /* not to be tried until the next change */
-    u8 count_field;         /* the text shows the number of pages */
+    u8 count_field;         /* the text shows numbers of pages */
+    u8 refs;                /* and refers to places in it */
+    struct WrForms *forms;  /* values in its tables (wrform.c), or NULL */
     u8 suggest;             /* changes are only suggested */
     u8 saving;              /* doc_saving() when the user was last told, */
     i8 save_err;            /* and doc_save_error() */
     char source[GUS_PATH_MAX];  /* the file it was imported from, or ""; the
                                  * title of a version */
+    struct WrDoc *of;       /* this is an earlier version of that one, */
+    u32 of_time;            /* saved then; 0: it is a comparison */
 } WrDoc;
 
 extern WrDoc *wr_docs;
@@ -123,10 +133,15 @@ extern WrDoc *wr_docs;
 #define WF_GW 1
 #define WF_TXT 2
 #define WF_MD 3
-#define WF_PS 4
-#define WF_PDF 5
-#define WF_TEXT 6           /* for a line printer */
-#define WF_PCL 7
+#define WF_RTF 4            /* up to here: those that can be read */
+#define WF_TEX 5
+#define WF_TROFF 6
+#define WF_PS 7             /* from here on: pages */
+#define WF_PDF 8
+#define WF_TEXT 9           /* for a line printer */
+#define WF_PCL 10
+#define WF_FX 11            /* Epson printers */
+#define WF_LQ 12
 
 /* ---- wrdoc.c ---- */
 /* Opens a .gw file (path) or an empty document (NULL). */
@@ -183,19 +198,20 @@ typedef struct WrWin {
     WrDoc *d;
     EdView *v;
     u8 no;                  /* number among the document's windows */
-    u8 typed;               /* the text changed since type_at was set */
+    u8 typed;               /* the text changed since idle work was done */
     u8 pause;               /* wait for a pause in the typing */
     u8 due;                 /* the status line is out of date */
-    u32 type_at;
     /* spelling */
     WrLine *line;
     u8 lines, hint;
+    u8 place;               /* entries made for the height of the window */
     u8 filled;              /* entries from here on are free */
     u32 beyond;             /* nothing is known about lines from here on */
     u8 unchecked;           /* some line may need checking */
     u8 held;                /* so may the word where the cursor was: */
     u32 held_pos;
     u32 note_at;            /* cursor when a comment was last shown */
+    struct WrOutl *outl;    /* shows the outline (wroutl.c), else NULL */
 } WrWin;
 
 extern WrWin *wr_wins;
@@ -235,9 +251,15 @@ void wr_replace_dialog(WrWin *w);
 int wr_find_text(WrWin *w, const char *text);
 int wr_find_again(WrWin *w, int back);
 int wr_goto(WrWin *w, const TuiArg *arg);
+/* Links to a place (gusapp.h): goes to one in the active window; copies one to
+ * where the cursor is. */
+int wr_go_pos(const char *pos);
+int wr_copy_link(WrWin *w);
 
 /* ---- wrsetup.c ---- */
 void wr_page_setup(WrWin *w);
+/* 1 if a page specification (or NULL) has this word. */
+int wr_page_word(const char *spec, const char *word);
 
 /* ---- wrpage.c ---- */
 int wr_layout_begin(WrLayout *l, const TxDoc *tx, const GssSheet *sheet,
@@ -258,6 +280,10 @@ int wr_pages_wait(WrDoc *d);
 u16 wr_page_at(const WrDoc *d, u32 para, u32 off);
 /* First character of page no; GE_RANGE. */
 int wr_page_start(const WrDoc *d, u16 no, u32 *pos);
+/* Pages in front of the one with this place. */
+u16 wr_page_index(const WrDoc *d, u32 para, u32 off);
+/* The same for the first page with this number, -1: there is none. */
+int wr_page_numbered(const WrDoc *d, u16 no);
 void wr_pages_free(WrDoc *d);
 
 /* ---- wrprev.c ---- */
@@ -275,18 +301,17 @@ typedef struct WrOutput {
     u8 form;                /* for a WrPrinter: what pages to make */
     u8 view;                /* TXV_*: suggestions marked, accepted or left
                              * out */
+    u8 type;                /* 0: as the page setup says, else WR_TYPE_SET and
+                             * PR_TYPE_* */
 } WrOutput;
+#define WR_TYPE_SET 0x80
 const PrDriver *wr_driver(int fmt);
 /* The format the printer of the settings wants. */
 int wr_print_format(void);
 void wr_print_dialog(WrWin *w);
 int wr_export(WrWin *w, const char *path);  /* NULL: asks */
+/* Gives the queue of the session (appprint.h) a copy. */
 int wr_print_start(WrDoc *d, const WrOutput *o);
-int wr_printing(void);
-int wr_print_slice(void);           /* 1 while there is more to do */
-void wr_print_cancel(void);
-/* Finishes the job now, showing progress. */
-int wr_print_wait(void);
 
 /* ---- wrconv.c ---- */
 int wr_format(const char *name);            /* WF_*, WF_NONE if unknown */
@@ -295,7 +320,8 @@ const char *wr_format_ext(int fmt);
 int wr_format_of(const char *path);
 int wr_read(TxDoc **out, IoRd *r, int fmt, int reflow);
 int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow);
-/* WF_GW, WF_TXT (wrapped at width, 0 = not), WF_MD. */
+/* WF_GW, WF_TXT (wrapped at width, 0 = not), WF_MD; not on DOS WF_RTF, WF_TEX
+ * and WF_TROFF: GE_UNSUPPORTED. */
 int wr_write(const TxDoc *tx, IoWr *w, int fmt, int width);
 int wr_write_file(const TxDoc *tx, const char *path, int fmt, int width);
 
@@ -349,10 +375,13 @@ int wr_filter(WrWin *w, const char *cmd);
 int wr_footnote(WrWin *w, const char *text);
 /* The same for a field: "page", "pages", "date" or "title". */
 int wr_field(WrWin *w, const char *code);
-/* A new document, without a name, like the one in a file; NULL: asks. */
-int wr_template(WrWin *w, const char *path);
+/* Puts in a text as a footnote (TXA_NOTE) or a field (TXA_FIELD). */
+int wr_put_marked(WrWin *w, const char *text, u16 bit);
 
 /* ---- wrhist.c ---- */
+/* "Save" in the window of a version, which itself cannot change: asks whether
+ * to restore it or to save it as a file. */
+int wr_version_keep(WrDoc *d);
 int wr_save_version(WrWin *w, const char *label);   /* NULL: asks */
 void wr_versions(WrWin *w);
 
@@ -363,8 +392,13 @@ int wr_open(const char *path);
 int wr_show(WrDoc *d, int rc, const char *name, const DocOpenInfo *info);
 int wr_import(const char *path, int reflow);
 int wr_idle(void *ctx);
+/* The value of a header line ("%title ") of a file, "" if it has none. */
+void wr_file_prop(const char *path, const char *key, char *buf, u16 size);
 
 /* ---- wrbatch.c ---- */
 int wr_batch(int argc, char **argv);
+
+#include "wrext.h"
+#include "wrstruc.h"
 
 #endif

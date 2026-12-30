@@ -112,7 +112,11 @@ static void test_map(void)
 
     open_filled(70);
     d = wt_win()->d;
-    /* Not while the user is busy. */
+    /* Not while the user is busy. (On a slow machine opening the document was a
+     * long enough pause: as if something was typed just now.) */
+    d->changes++;
+    d->edited = 1;
+    (void)wr_idle(NULL);
     CHECK(!wr_pages_valid(d));
     wt_pause();
     CHECK(wr_pages_valid(d));
@@ -230,13 +234,9 @@ static void test_preview(void)
 
 static void finish_job(void)
 {
-    int n = 0;
-
-    CHECK(wr_printing());
-    while (wr_print_slice())
-        n++;
-    CHECK(!wr_printing());
-    CHECK(n > 3);
+    CHECK_EQ(app_printing(), 1);
+    CHECK_EQ(app_print_wait(), GE_OK);
+    CHECK_EQ(app_printing(), 0);
 }
 
 static void test_export(void)
@@ -270,21 +270,21 @@ static void test_export(void)
     /* Cancelled: nothing is left behind. */
     a.str = "gone.ps";
     CHECK_EQ(tui_cmd(CMD_FILE_EXPORT, &a), GE_OK);
-    CHECK_EQ(wr_print_slice(), 1);
     CHECK(tui_cmd_state(CMD_FILE_CANCELPRINT) & TUI_CS_ENABLED);
     CHECK_EQ(tui_cmd(CMD_FILE_CANCELPRINT, NULL), GE_OK);
-    CHECK(!wr_printing());
+    CHECK_EQ(app_printing(), 0);
     CHECK(!wt_exists("gone.ps"));
-    /* One at a time. */
+    /* One after another. */
     CHECK_EQ(tui_cmd(CMD_FILE_EXPORT, &a), GE_OK);
-    ASKING(enter, CHECK_EQ(tui_cmd(CMD_FILE_EXPORT, &a), GE_BUSY));
-    if (wr_printing())
-        CHECK_EQ(wr_print_wait(), GE_OK);
+    CHECK_EQ(tui_cmd(CMD_FILE_EXPORT, &a), GE_OK);
+    CHECK_EQ(app_printing(), 2);
+    CHECK_EQ(app_print_wait(), GE_OK);
     CHECK(!(tui_cmd_state(CMD_FILE_CANCELPRINT) & TUI_CS_ENABLED));
     /* Where there is no directory. */
     a.str = "nodir/x.ps";
-    ASKING(enter, CHECK(tui_cmd(CMD_FILE_EXPORT, &a) != GE_OK));
-    CHECK(!wr_printing());
+    CHECK_EQ(tui_cmd(CMD_FILE_EXPORT, &a), GE_OK);
+    CHECK(app_print_wait() != GE_OK);
+    CHECK_EQ(app_printing(), 0);
     wt_close();
 }
 
@@ -342,15 +342,13 @@ static void test_print(void)
 #endif
     count_pages(&pr_drv_ps, "ref.ps");
     ASKING(all, tui_cmd(CMD_FILE_PRINT, NULL));
-    if (wr_printing())
-        CHECK_EQ(wr_print_wait(), GE_OK);
+    CHECK_EQ(app_printing(), 0);
     CHECK(gus_strstr(app_note(0), "Printed", 0) != NULL);
     CHECK(wt_same("spooled.out", "ref.ps"));
     ASKING(wrong, tui_cmd(CMD_FILE_PRINT, NULL));
-    CHECK(!wr_printing());
+    CHECK_EQ(app_printing(), 0);
     ASKING(second, tui_cmd(CMD_FILE_PRINT, NULL));
-    if (wr_printing())
-        CHECK_EQ(wr_print_wait(), GE_OK);
+    CHECK_EQ(app_printing(), 0);
     text = app_note(0);
     CHECK(gus_strstr(text, "(pages: 1)", 0) != NULL);
     CHECK(!wt_same("spooled.out", "ref.ps"));

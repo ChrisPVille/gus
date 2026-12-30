@@ -595,7 +595,7 @@ void rec_detail_paint(TuiWin *w, const RecSet *s, RecNo no, int x, int y,
     /* Column by column: no look-up for each field. */
     for (f = 0; buf != NULL && f < rec_field_count(s) && y < end; f++) {
         v = rec_col(v, last, f > 0, &len);
-        if (len == 0)
+        if (len == 0 || rec_hidden(rec_field_info(s, f)))
             continue;
         rec_decode(v, len, buf, REC_TEXT_MAX + 1);
         if (rec_field_info(s, f)->type != REC_T_MEMO)

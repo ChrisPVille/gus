@@ -3,6 +3,7 @@
 #include "guscore.h"
 #include "gusos.h"
 #include "app_int.h"
+#include "appparts.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -19,7 +20,7 @@ const GusModule *app_module(const char *name)
 
     for (i = 0; gus_modules[i]->name != NULL; i++)
         if (gus_stricmp(gus_modules[i]->name, name) == 0)
-            return gus_modules[i];
+            return app_module_there(gus_modules[i]) ? gus_modules[i] : NULL;
     return NULL;
 }
 
@@ -43,7 +44,8 @@ const GusModule *app_module_for(const char *path)
     int i;
 
     for (i = 0; *ext && gus_modules[i]->name != NULL; i++)
-        if (in_list(gus_modules[i]->exts, ext))
+        if (in_list(gus_modules[i]->exts, ext) &&
+            app_module_there(gus_modules[i]))
             return gus_modules[i];
     for (i = 0; gus_modules[i]->name != NULL; i++)
         if (in_list(gus_modules[i]->exts, "*"))
@@ -55,6 +57,8 @@ int app_module_use(const GusModule *m)
 {
     int i, r;
 
+    if (!app_module_there(m))
+        return GE_NOTFOUND;
     for (i = 0; gus_modules[i] != m; i++)
         if (gus_modules[i]->name == NULL)
             return GE_NOTFOUND;
@@ -68,7 +72,8 @@ int app_module_use(const GusModule *m)
 
 int app_module_creates(const GusModule *m)
 {
-    return m->exts != NULL && *m->exts != '*' && m->open != NULL;
+    return m->exts != NULL && *m->exts != '*' && *m->exts != ';' &&
+           m->open != NULL && app_module_there(m);
 }
 
 /* A failure that the module did not report itself. */
@@ -90,9 +95,14 @@ int app_open_in(const GusModule *m, const char *path)
         r = app_module_use(m);
     if (r != GE_OK)
         return failed(os_path_base(path), r);
+    if (tui_watch != NULL)
+        tui_watch(TUI_W_OPEN, 0, abs);
     r = m->open(abs);
-    if (r == GE_OK)
+    if (r == GE_OK) {
         app_recent_add(abs);
+        if (tui_watch != NULL)
+            tui_watch(TUI_W_OPENED, 0, abs);
+    }
     return r;
 }
 

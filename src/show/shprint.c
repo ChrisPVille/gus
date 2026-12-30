@@ -533,7 +533,7 @@ static int print_proc(TuiDlg *d, int msg, int id, void *ctx)
 
 void sh_print_dialog(ShWin *w)
 {
-    static char printer[61];
+    char printer[61];
     WrOutput o;
     TuiDlg *d;
     const char *topic;
@@ -550,7 +550,9 @@ void sh_print_dialog(ShWin *w)
     tui_dlg_set_sel(d, ID_SH_FORM, last_form);
     id = wr_print_format();
     tui_dlg_set_radio(d, id == WF_TEXT ? ID_SH_AS_TEXT
-                         : id == WF_PCL ? ID_SH_AS_PCL : ID_SH_AS_PS);
+                         : id == WF_PCL ? ID_SH_AS_PCL
+                         : id == WF_FX ? ID_SH_AS_FX
+                         : id == WF_LQ ? ID_SH_AS_LQ : ID_SH_AS_PS);
     tui_dlg_set_radio(d, ID_SH_ALL);
     tui_dlg_set_num(d, ID_SH_COPIES, 1);
     topic = tui_help_context("show.print");
@@ -560,7 +562,9 @@ void sh_print_dialog(ShWin *w)
     o.printer = printer[0] ? printer : NULL;
     o.fmt = tui_dlg_get_radio(d, ID_SH_AS_PS);
     o.fmt = o.fmt == ID_SH_AS_TEXT ? WF_TEXT
-            : o.fmt == ID_SH_AS_PCL ? WF_PCL : WF_PS;
+            : o.fmt == ID_SH_AS_PCL ? WF_PCL
+            : o.fmt == ID_SH_AS_FX ? WF_FX
+            : o.fmt == ID_SH_AS_LQ ? WF_LQ : WF_PS;
     o.form = (u8)tui_dlg_get_sel(d, ID_SH_FORM);
     tui_dlg_free(d);
     if (id != IDOK)
@@ -600,7 +604,7 @@ int sh_export(ShWin *w, const char *path)
 {
     /* In the order of the radio buttons, whose numbers follow each other. */
     static const u8 fmts[] = { WF_PDF, WF_PS, WF_PCL, WF_TEXT, WF_MD, WF_TXT };
-    static char buf[GUS_PATH_MAX];
+    char buf[GUS_PATH_MAX];
     static u8 last;
     TuiDlg *d;
     const char *topic;

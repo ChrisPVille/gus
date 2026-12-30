@@ -11,8 +11,6 @@
 #include <string.h>
 
 #define TICK_MS 240             /* between looks at the journal */
-#define PAUSE_MS 400            /* without typing, before the status line
-                                 * follows */
 
 /* ================= status line ================= */
 
@@ -109,7 +107,7 @@ static void tell(Notes *n, const DocOpenInfo *info)
                     title, info->lock.user, info->lock.host);
     else if (info->read_only)
         tui_status_msg(tui_str(STR_NT_READONLY));
-    if (info->recovered)
+    if (!app_doc_completed(title, info) && info->recovered)
         tui_msgboxf(tui_str(STR_WR_RECOVER_TITLE), TUI_MB_OK,
                     tui_str(STR_NT_RECOVERED), title,
                     (unsigned long)info->recovered_ops);
@@ -213,8 +211,10 @@ int nt_show(Notes *n, int write)
         ed_goto(n->v, GUS_MIN(pos, tx_len(n->tx->text) - 1));
     n->due = 1;
     n->back_due = (u8)!again;
+    n->check = 1;
+    n->check_at = 0;
     n->ahead = (u8)(!write && !os_names_83());
-    n->tick_at = os_ticks();
+    n->tick_at = tui_clock();
     if (n->outline && nt_out_open(n) != GE_OK) {
         n->outline = 0;
         if (n->focus == NT_OUTLINE)
@@ -291,6 +291,11 @@ static int leave(Notes *n, int *more)
         close_note(n, 0);
         return 1;
     }
+    if (more == NULL) {
+        nt_str(&n->book, n->id, NT_S_TITLE, title, sizeof title);
+        if (!app_doc_leave(n->doc, title))
+            return 0;
+    }
     if (more != NULL)
         *more = 1;
     else
@@ -327,17 +332,19 @@ int nt_note_idle(Notes *n)
     u32 now;
     int rc;
 
-    if (n->nkept > 0 && nt_keep_idle(n))
+    const int back = tui_background();
+
+    if (back && n->nkept > 0 && nt_keep_idle(n))
         return 1;
     if (n->doc == NULL)
         return 0;
     (void)ed_idle(n->v);
-    now = os_ticks();
-    if (n->write && now - n->tick_at >= TICK_MS) {
+    now = tui_clock();
+    if (back && n->write && now - n->tick_at >= TICK_MS) {
         n->tick_at = now;
         doc_tick(n->doc, now);
     }
-    if (n->write) {
+    if (back && n->write) {
         rc = doc_idle(n->doc);
         if (n->save.on != doc_saving(n->doc) ||
             n->save.err != doc_save_error(n->doc))
@@ -347,12 +354,10 @@ int nt_note_idle(Notes *n)
     }
     if (n->typed) {
         n->typed = 0;
-        n->type_at = now;
         return 0;
     }
     if (n->pause) {
-        /* The next tick of the clock comes back to this. */
-        if (now - n->type_at < PAUSE_MS)
+        if (!tui_quiet())
             return 0;
         n->pause = 0;
     }
@@ -362,6 +367,10 @@ int nt_note_idle(Notes *n)
         nt_damage_foot(n);
         return 1;
     }
+#ifdef GUS_FULL
+    if (n->check && back && nt_check_slice(n))
+        return 1;
+#endif
     if (n->due && tui_win_active() == n->win) {
         n->due = 0;
         show_status(n);

@@ -557,6 +557,15 @@ void doc_history_limit(Doc *d, u32 bytes)
     d->hist_max = bytes;
 }
 
+u32 doc_hist_bytes = HIST_MAX;
+static DocKeep keep_fn;
+
+void doc_history_policy(u32 bytes, DocKeep keep)
+{
+    doc_hist_bytes = bytes;
+    keep_fn = keep;
+}
+
 /* Moves the bytes [from, end) of a file down to offset `to`, which becomes
  * the offset behind them. */
 static int move_down(OsFile f, u32 *to, u32 from, u32 end)
@@ -606,16 +615,11 @@ typedef struct DocShrink {
     u8 ops;                 /* there are operations after it */
     u32 who[AUTHORS][2];    /* the AUTHOR entries */
     u16 whos;
+    u32 kept;               /* time of the last version that stays */
+    JrEntry v;              /* a version that goes if an operation follows, */
+    u8 vdata[JR_ID];        /* or else is still the newest */
+    u8 wait;                /* there is one */
 } DocShrink;
-
-static int shrink_path(const Doc *d, char *buf, u16 size)
-{
-    int rc = jr_alt_path(buf, size, d->jpath, 't');
-
-    if (rc == GE_OK && os_names_83() && gus_stricmp(buf, d->path) == 0)
-        rc = GE_EXISTS;
-    return rc;
-}
 
 void doc_shrink_free(Doc *d)
 {
@@ -637,8 +641,9 @@ void doc_shrink_drop(Doc *d)
     if (d->shrink == NULL)
         return;
     doc_shrink_free(d);
-    if (shrink_path(d, path, sizeof path) == GE_OK)
+    if (doc_temp_path(d, path, sizeof path) == GE_OK)
         os_remove(path);
+    d->temp = d->back = 0;
 }
 
 /* Begins a new journal with the header of the old one. to: see
@@ -649,7 +654,7 @@ static int shrink_start(Doc *d, u32 to)
     DocShrink *q;
     JrHead h;
     i16 n;
-    int rc = shrink_path(d, path, sizeof path);
+    int rc = doc_temp_path(d, path, sizeof path);
 
     if (rc != GE_OK)
         return rc;
@@ -721,7 +726,30 @@ static int put_other(DocShrink *q, const JrEntry *e)
         note_cut(q, name != 0 ? name : at);
         q->ops = 0;
     }
+    if (e->kind == JR_SNAPSHOT || e->kind == JR_POINT)
+        q->kept = e->time;
     return rc;
+}
+
+/* Whether a version may go for its age. */
+static int too_many(const DocShrink *q, const JrEntry *e)
+{
+    return keep_fn != NULL && (e->kind == JR_POINT || e->kind == JR_SNAPSHOT)
+           && e->n <= JR_ID && q->name == 0 && q->ops &&
+           !keep_fn(os_time(), q->kept, e->time);
+}
+
+/* Writes the version that waits: nothing was changed after it. */
+static int put_waiting(DocShrink *q)
+{
+    int rc;
+
+    if (!q->wait)
+        return GE_OK;
+    q->wait = 0;
+    rc = put_held(q);
+    q->v.data = q->vdata;
+    return rc == GE_OK ? put_other(q, &q->v) : rc;
 }
 
 /* What lies before damage is of no use: starts again behind it. */
@@ -733,6 +761,8 @@ static int skip_damage(Doc *d, DocShrink *q, u32 off)
     q->n = 0;
     q->name = 0;
     q->cuts = q->whos = 0;
+    q->wait = 0;
+    q->kept = 0;
     q->ops = 1;
     return jr_resync(d->j.f, &q->pos, q->to);
 }
@@ -743,8 +773,10 @@ static int choose_cut(Doc *d, DocShrink *q)
     const u32 most = d->hist_max / 4 * 3;
     u32 rest = q->head;
     u16 i, w = 0;
-    int rc = put_held(q);
+    int rc = put_waiting(q);
 
+    if (rc == GE_OK)
+        rc = put_held(q);
     if (rc == GE_OK)
         rc = jr_write(&q->out);
     q->step = SQ_COPY;
@@ -783,8 +815,21 @@ static int slice_join(Doc *d, DocShrink *q, u16 bytes)
         if (rc != GE_OK)
             return rc;
         q->pos = e.end;
-        if (e.kind == JR_OP)
+        if (e.kind == JR_OP) {
             q->ops = 1;
+            q->wait = 0;
+        } else if (too_many(q, &e)) {
+            q->v = e;               /* one that waits is the same version */
+            memcpy(q->vdata, e.data, e.n);
+            q->wait = 1;
+            continue;
+        } else if (e.kind == JR_SNAPSHOT && e.n > JR_ID) {
+            continue;               /* of a file being written: of no use */
+        } else {
+            rc = put_waiting(q);
+            if (rc != GE_OK)
+                return rc;
+        }
         if (q->n > 0 && e.kind == JR_OP && e.author == q->h.author &&
             q->n <= HOLD_MAX && d->type->join(q->held, &q->n, DOC_OP_MAX,
                                               e.data, e.n)) {
@@ -831,7 +876,7 @@ static int take_over(Doc *d, DocShrink *q)
     char path[GUS_PATH_MAX];
     const int dos = os_names_83();
     u32 size = d->j.size;
-    int rc = shrink_path(d, path, sizeof path);
+    int rc = doc_temp_path(d, path, sizeof path);
 
     if (rc == GE_OK && !dos) {
         rc = os_lock_try(q->out.f, 1);
@@ -864,6 +909,7 @@ static int take_over(Doc *d, DocShrink *q)
     d->j.size = rc == GE_OK ? q->out.size : size;
     if (rc != GE_OK)
         return rc;
+    d->temp = d->back = 0;
     doc_undo_shift(d, q->to, q->new_to);
     /* Between the SNAPSHOT of the file and the session's start there are no
      * operations. */

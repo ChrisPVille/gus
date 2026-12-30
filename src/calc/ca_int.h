@@ -10,13 +10,20 @@
  *     casave.c    writing it, at once or in slices
  *     cakeep.c    values as they were when a save began
  *     cacsv.c     CSV and TSV
+ *     carule.c, catest.c, cahide.c, cafunc.c    what belongs to ranges:
+ *                 notes, checks, formats, filters, subtotals (ca_rule.h)
+ *     cahist.c    who changed a cell, and when; older versions
  *     cadoc.c     open documents: opening, saving, locks, close prompts
  *     cawin.c     the window: grid, cursor, scrolling, idle work
  *     caline.c    the entry line
  *     cacmd.c     commands on cells: clipboard, fill, sort, find, formats
  *     cadlg.c     their dialogs
+ *     canote.c    notes, protection, checks of entries
+ *     cafilt.c    filters, subtotals, conditional formats
+ *     cavers.c    history and versions
  *     caprint.c   printing and export of pages
  *     cabatch.c   gus calc --export ...
+ *     ca_more.h   has the list of others: arrays, crosstabs, other files...
  *     camain.c    the module
  *
  * The files down to cacsv.c know nothing of the screen. */
@@ -59,6 +66,8 @@ typedef struct CaLook {
 
 #define CL_BOLD 0x04
 #define CL_ALIGN 0x03           /* FM_ALIGN_* */
+#define CL_UNLOCKED 0x08        /* may be changed on a protected sheet */
+#define CL_HIDDEN 0x10          /* its formula is not shown on one */
 
 typedef struct CaCol {
     u16 look;
@@ -70,6 +79,8 @@ typedef struct CaSheet {
     char name[FM_NAME_MAX + 1];
     CaStore st;
     MemH cols;                  /* CaCol[FM_COLS], 0: all as they are */
+    u8 *hide;                   /* rows that do not show (ca_rule.h) */
+    u8 prot;                    /* it is protected */
 } CaSheet;
 
 /* A name for a range. Its number stays its own, because formulas have it:
@@ -98,7 +109,8 @@ typedef struct CaKept {
     FmNum n;                    /* as in CaEnt; hi: the block with a text */
     u8 kind;                    /* FMV_* and CE_STATE */
     u8 err;                     /* or the length of the text */
-    u16 next;                   /* with the same SLOT */
+    u16 next;                   /* with the same SLOT; set aside: which
+                                 * formula of the cell it is of */
 } CaKept;
 
 /* The values of formulas that have changed since a save began, as they were
@@ -157,6 +169,7 @@ typedef struct CaBook {
     FmRange moved[CA_MOVED];    /* CA_MOVED: they are everywhere */
     CaKeep *keep;               /* a save is under way; or NULL */
     struct CaOut *out;          /* its buffers (casave.c) */
+    struct CaRules *rules;      /* notes, formats... (ca_rule.h), or NULL */
 } CaBook;
 
 /* Buffers that functions work in, one for each use. They are there while
@@ -190,6 +203,9 @@ typedef struct CaRoom {
     char sort_b[FM_TEXT_MAX + 1];
     u8 sort_code[FM_CODE_MAX];
     char sort_text[FM_TEXT_MAX + 1];
+    char rule_text[FM_TEXT_MAX + 1];
+    char rule_arg[FM_TEXT_MAX + 1];
+    u8 rule_code[FM_CODE_MAX];
     char win_text[FM_TEXT_MAX + 1];
     char cmd_path[GUS_PATH_MAX];
     char export_path[GUS_PATH_MAX];
@@ -261,6 +277,8 @@ u16 ca_range_text(const CaBook *b, const FmRange *r, int sheet, int dollar,
  * `sheet`. Returns GE_OK or GE_FORMAT. */
 int ca_range_parse(const CaBook *b, const char *s, u8 sheet, FmRange *r);
 void ca_range_set(FmRange *r, u8 sheet, u16 r0, u16 c0, u16 r1, u16 c1);
+/* Not memcmp(): an FmRange has a byte that nobody sets. */
+int ca_range_same(const FmRange *a, const FmRange *b);
 
 /* ================= operations (caop.c) ================= */
 /* All are written in full: they have what was before and what is after, and
@@ -290,9 +308,11 @@ void ca_op_heard(CaBook *b, const u8 *op, u16 n);
  *     ca_put(&e, &at, &cell);  ca_shift(...) ...
  *     rc = ca_end(&e);
  *
- * Cells are collected into operations. Once something fails nothing more is
+ * On a protected sheet it fails with GE_PERM, but for cells that are not
+ * locked. Cells are collected into operations. Once something fails nothing more is
  * done, and ca_end takes back what was done. */
 #define CA_OPLOOKS 40           /* looks in one operation */
+#define CA_ARRAYS 8             /* array formulas touched (caarr.c) */
 
 typedef struct CaEdit {
     Doc *doc;                   /* NULL: straight into the book */
@@ -303,8 +323,11 @@ typedef struct CaEdit {
     u8 sheet;                   /* of the operation */
     u8 done;                    /* operations applied: join the next */
     u8 nlooks;
+    u8 force;                   /* protected cells, too */
     u16 looks[CA_OPLOOKS];
     const u8 *data;             /* where the last cell's value begins */
+    u8 narr;                    /* 255: more than fit: look at all */
+    FmRange arr[CA_ARRAYS];
 } CaEdit;
 
 void ca_begin(CaEdit *e, Doc *d);
@@ -361,6 +384,8 @@ int ca_calc_slice(CaBook *b, u32 now, u16 ms);
 int ca_calc_some(CaBook *b, u16 steps);
 /* 1 while values may be wrong. */
 int ca_calc_pending(const CaBook *b);
+/* 1 if ca_calc_slice() has something to do. */
+int ca_calc_needed(CaBook *b);
 /* F9: everything again, with the time of now. */
 void ca_calc_all(CaBook *b);
 /* Compiles all that has not been compiled. */
@@ -388,8 +413,10 @@ int ca_keep_get(CaBook *b, const FmCell *at, FmVal *v, char *text);
 /* cacsv.c. sep: the separator, or 0: found out by looking at the file. */
 int ca_csv_load(CaBook *b, u8 sheet, IoRd *r, int sep);
 /* The cells of r, or NULL: all of the sheet, as they show. */
+#define CA_CSV_CRLF 1
+#define CA_CSV_SHOWN 2          /* without the rows that are hidden */
 int ca_csv_save(CaBook *b, u8 sheet, const FmRange *r, IoWr *w, int sep,
-                int crlf);
+                int flags);
 /* Text from the clipboard: rows of fields parted by tabs. */
 int ca_tsv_paste(CaEdit *e, const FmCell *at, IoRd *r, FmRange *out);
 

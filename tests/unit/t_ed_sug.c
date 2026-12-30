@@ -229,6 +229,34 @@ static void test_clipboard(void)
     eh_close();
 }
 
+/* The last item of a list is one where it is pasted: that is suggested, too. */
+static void test_paste_list(void)
+{
+    int accept;
+
+    for (accept = 0; accept < 2; accept++) {
+        EdView *v = start("one\ntwo\n\nend");
+
+        ed_set_suggest(v, NULL);
+        ed_select(v, 0, 7);
+        CHECK_EQ(eh_style("li"), GE_OK);
+        CHECK_EQ(eh_cmd(CMD_EDIT_COPY), GE_OK);
+        ed_set_suggest(v, "Ann");
+        ed_goto(v, 8);
+        CHECK_EQ(eh_cmd(CMD_EDIT_PASTE), GE_OK);
+        CHECK_EQ(eh_pattr(v, 8) & TXP_STYLE, TXS_LI);
+        CHECK_EQ(eh_pattr(v, 12) & TXP_STYLE, TXS_LI);
+        settle_all(v, accept);
+        CHECK_EQ(tx_sug_count(v->tx), 0);
+        CHECK_EQ(eh_pattr(v, 8), accept ? TXS_LI : TXS_P);
+        CHECK_EQ(tx_len(v->t), accept ? 20 : 13);
+        if (accept)
+            CHECK_EQ(eh_pattr(v, 12), TXS_LI);
+        CHECK(eh_ok());
+        eh_close();
+    }
+}
+
 /* Changes without the mode, around and in what others have suggested. */
 static void test_direct(void)
 {
@@ -379,7 +407,7 @@ static void one_edit(EdView *v, int direct)
             CHECK_EQ(ed_replace_selection(v, text, n, ED_ATTR_KEEP), GE_OK);
         break;
     case 10:
-        CHECK_EQ(ed_set_style(v, (int)rnd(17)), GE_OK);
+        (void)ed_set_style(v, (int)rnd(17));    /* no row becomes text */
         break;
     default:
         if (!direct)
@@ -455,6 +483,7 @@ int main(int argc, char **argv)
     GT_RUN(test_replace);
     GT_RUN(test_paragraphs);
     GT_RUN(test_clipboard);
+    GT_RUN(test_paste_list);
     GT_RUN(test_direct);
     GT_RUN(test_look);
     GT_RUN(test_random);

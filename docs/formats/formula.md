@@ -15,7 +15,7 @@ results.
 formula    = [ "=" ] expr
 expr       = operand { binary operand }
 operand    = { "-" | "+" } primary { "%" }
-primary    = number | string | "TRUE" | "FALSE" | error | reference | name
+primary    = number | string | array | "TRUE" | "FALSE" | error | reference | name
            | [ "@" ] function "(" [ argument { "," argument } ] ")"
            | "(" expr ")"
 argument   = [ expr ]
@@ -23,9 +23,11 @@ binary     = "^" | "*" | "/" | "+" | "-" | "&"
            | "=" | "<>" | "<" | "<=" | ">" | ">="
 number     = digits [ "." digits ] [ "E" [ "+" | "-" ] digits ]
 string     = '"' { character | '""' } '"'
+array      = "{" row { ";" row } "}"      row = constant { "," constant }
 error      = "#DIV/0!" | "#VALUE!" | "#REF!" | "#NAME?" | "#NUM!" | "#N/A"
 reference  = [ sheet "!" ] cell [ ( ":" | ".." ) cell ]
 sheet      = letters, digits, "_", "." | "'" any characters, "'" doubled "'"
+           | "[" file "]" letters, digits, "_", "."
 cell       = [ "$" ] column [ "$" ] row          A..IV, 1..8192
 ```
 
@@ -45,6 +47,10 @@ Precedence, from the strongest. Operators of one level work from the left:
 | `+` `-` | |
 | `&` | |
 | `=` `<>` `<` `<=` `>` `>=` | `1<2=TRUE` is TRUE |
+
+A constant in an array is a number, with a sign or not, a string, TRUE, FALSE
+or an error. All rows have the same length. `[costs.gc]Sheet1!A1` is written
+back as `'[costs.gc]Sheet1'!A1`: to this library it is a sheet with that name.
 
 A word that is no function, no defined name and no cell is kept, and its value
 is `#NAME?`. So is an unknown function. An unknown sheet, a cell off the sheet
@@ -198,7 +204,19 @@ STDEV, SUMIF and AVERAGEIF on it. Results are the same bits as without it:
   an overflow or a result that has to be 0.
 
 `tests/unit/t_fpu.c` compares card and integer code. Without the card nothing
-changes; there is no driver for an 8087.
+changes; the 8087 is the next section.
+
+### The 8087
+
+On DOS an 8087, 80287 or 80387, if fitted (FNINIT, then FNSTSW and FNSTCW must
+change what lies in memory), does the same operations through the same table,
+with its control word set to round to 53 bits. The bits are the same as in
+integers, with the same exceptions for infinite and very small results and for
+sums. SIN, LN, powers and the other functions come from the chip as well, unless
+`fpu.functions=off`; their last digit can then differ from the integer code and
+from the CMMC-68's card. `t_fpu` compares them: on the build host with its own
+coprocessor, under emu2 with the emulator of Open Watcom. No real 8087 has been
+tried.
 
 **What is done where.** All arithmetic and functions the card has were measured
 to be faster there than in integers, and go to it. Cycles per call
@@ -433,7 +451,62 @@ of a period. RATE and IRR approach the result in at most 60 and 50 steps, else
 
 TODAY and NOW take the time from the host and change only when it says so.
 
+**More arithmetic.** MROUND(x, multiple), GCD, LCM of values, COMBIN(n, k),
+PERMUT(n, k), ISEVEN(x), ISODD(x), SINH, COSH, TANH, ASINH, ACOSH, ATANH(x),
+DEC2BIN(x, [digits]), DEC2HEX(x, [digits]), BIN2DEC(t), HEX2DEC(t) (10 digits,
+negative numbers as a complement), RAND(), RANDBETWEEN(from, to).
+
+**More statistics.** SUMIFS(sum range, range, criterion, ...),
+COUNTIFS(range, criterion, ...), AVERAGEIFS (all ranges of one shape),
+SUBTOTAL(function, range, ...), MODE (at most 2,040 numbers), GEOMEAN,
+HARMEAN, AVEDEV, DEVSQ, PERCENTILE(range, 0 to 1), QUARTILE(range, 0 to 4),
+PERCENTRANK(range, x), CORREL, COVAR (x range, y range), SLOPE, INTERCEPT, RSQ
+(y range, x range), FORECAST(x, y range, x range),
+FREQUENCY(numbers, limits): an array with one row more than there are limits.
+SUBTOTAL: 1 AVERAGE, 2 COUNT, 3 COUNTA, 4 MAX, 5 MIN, 6 PRODUCT, 7 STDEV,
+8 STDEVP, 9 SUM, 10 VAR, 11 VARP, without the rows a filter hides; 101 to 111
+leave out rows hidden by hand, too. The host says which rows are hidden
+(`FmHost.hidden`). Cells with a SUBTOTAL of their own are left out.
+
+**Matrices.** TRANSPOSE(a), MMULT(a, b), MINVERSE(a), MDETERM(a) (to 45 x 45;
+pivots are chosen by size). SUMPRODUCT takes arrays, too.
+
+**More dates.** DATEDIF(from, to, unit) (`Y`, `M`, `D`, `YM`, `MD`, `YD`),
+WORKDAY(from, days, [holidays]), NETWORKDAYS(from, to, [holidays]),
+WEEKNUM(d, [type]), ISOWEEKNUM(d), DAYS360(from, to, [European]),
+YEARFRAC(from, to, [basis 0 to 4]).
+
+**More money.** MIRR(range, finance rate, reinvest rate), CUMIPMT and
+CUMPRINC(rate, n, pv, first, last, type), EFFECT(rate, n), NOMINAL(rate, n),
+DB(cost, salvage, life, period, [months]).
+
+**More text, information, places.** TEXTJOIN(between, skip empty, ...),
+CLEAN(t), FIXED(x, [places to 30], [no commas]), TYPE(x), ISREF(x),
+ISNONTEXT(x), ADDRESS(row, column, [kind], [A1 TRUE], [sheet]),
+INDIRECT(text) (A1 style only), OFFSET(ref, down, right, [rows], [columns]).
+
+RAND and RANDBETWEEN are new at each calculation of all. Their numbers come
+from a seed of the host (`FmHost.seed`), the cell and the place in the formula:
+the same seed gives the same numbers on every machine. What INDIRECT and OFFSET
+refer to is known only when they are calculated: such formulas are calculated
+again after every change.
+
 Modules can add up to 64 functions (`fm_func_add`).
+
+## Arrays
+
+An array formula belongs to a rectangle of cells. Its first cell has the text
+`=ARRAY(rows,cols,body)`, the others `=ARRAYPART(down,right)` with their
+distance from it; both are only written by programs. In it, operators and the
+functions of one value work on whole ranges, value by value: `A1:A9*B1:B9`. A
+single row, column or value is repeated; what is missing elsewhere is `#N/A`.
+Outside an array formula a range where one value is wanted is `#VALUE!`, but
+SUMPRODUCT, MMULT and other functions that take arrays calculate their
+arguments in this way everywhere.
+
+An array has at most 2,040 values (`FM_ARRAY_MAX`), else `#NUM!`. IF with
+arrays can be nested six deep. Criteria (COUNTIF...) are single values. An
+array formula that reads its own cells is `#CIRC!`.
 
 ## Byte code
 
@@ -451,6 +524,8 @@ numbers of the operations are in `form_int.h`.
 | operator, parentheses | 1 |
 | function | 3 |
 | IF | two jumps of 3 more |
+| array constant | its rows and columns, then its values |
+| first cell, other cell of an array formula | 5 in front; 5 |
 
 The operation of a reference says which parts are absolute. The others are
 distances from the formula's cell, modulo the size of the sheet, so copies of

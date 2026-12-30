@@ -44,3 +44,39 @@ int tui_hlp_find(OsFile f, const char *name, u32 *offset, u16 *len)
     }
     return GE_NOTFOUND;
 }
+
+/* ---- all of them ---- */
+
+OsFile tui_hlp_open(void)
+{
+    char path[GUS_PATH_MAX], dir[GUS_PATH_MAX];
+    int r = os_dir_lib(dir, sizeof dir);
+
+    if (r == GE_OK)
+        r = os_path_join(path, sizeof path, dir, "gus.hlp");
+    return r == GE_OK ? os_open(path, OS_RD) : r;
+}
+
+int tui_hlp_count(OsFile f)
+{
+    u8 b[HLP_HEAD];
+    int r = read_at(f, 0, b, HLP_HEAD);
+
+    if (r != GE_OK)
+        return r;
+    return memcmp(b, HLP_MAGIC, 8) == 0 ? (int)gus_get16(b + 8) : GE_FORMAT;
+}
+
+int tui_hlp_entry(OsFile f, u16 i, char *name, u32 *offset, u16 *len)
+{
+    u8 b[HLP_ENTRY];
+    int r = read_at(f, HLP_HEAD + (u32)i * HLP_ENTRY, b, HLP_ENTRY);
+
+    if (r != GE_OK)
+        return r;
+    b[HLP_NAME - 1] = 0;
+    memcpy(name, b, HLP_NAME);
+    *offset = gus_get32(b + HLP_NAME);
+    *len = gus_get16(b + HLP_NAME + 4);
+    return GE_OK;
+}

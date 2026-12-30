@@ -338,7 +338,7 @@ static int print_to(RecSet *s, const PlShow *w, const PrDriver *drv,
     }
     io_wr_file(&out, f, buf, OUT_BUF);
     rc = pl_print_run(s, w, drv, &out, 1, pages);
-    rc2 = *path ? os_close(f) : os_spool_close(f);
+    rc2 = *path ? os_close_sync(f) : os_spool_close(f);
     if (rc == GE_OK)
         rc = rc2;
     if (rc != GE_OK && *path)

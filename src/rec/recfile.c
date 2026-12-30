@@ -550,6 +550,9 @@ int rec_file_schema(const char *path, char *buf, u16 size)
     int rc, i;
 
     buf[0] = 0;
+    /* A power failure may have left it without its name. */
+    if (f == GE_NOTFOUND && doc_settle(path) == GE_OK)
+        f = os_open(path, OS_RD);
     if (f < 0)
         return (int)f;
     io = (u8 *)mem_palloc(512);

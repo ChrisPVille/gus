@@ -35,7 +35,8 @@ const char *tui_cmd_help(u16 cmd);
 /* 1 if the palette should ask for an argument. */
 int tui_cmd_takes_arg(u16 cmd);
 /* The i-th command, from 0, in the order of their names. */
-u16 tui_cmd_by_name(u16 i);
+u16 tui_cmd_by_name(u16 i);     /* i < tui_cmd_named() */
+u16 tui_cmd_named(void);
 /* Name of a key context but KC_GLOBAL, "" for one that is unknown. */
 const char *tui_res_context(u16 kc);
 /* Frees what is kept in memory; it is loaded again when needed. */
@@ -67,6 +68,9 @@ void tui_res_popup_item(u16 menu, u16 popup, int i, ResItem *it);
 #define RC_GROUP 8
 #define RC_PROGRESS 9
 #define RC_BUTTON 10
+#define RC_TABS 11          /* the label: "&One|T&wo" */
+#define RC_TREE 12
+#define RC_GRID 13
 /* Control flags. */
 #define RCF_DEFAULT 0x01    /* button pressed by Enter */
 #define RCF_NUM 0x02        /* edit: digits only */
@@ -87,6 +91,7 @@ typedef struct ResCtl {
     u8 x, y, w, h;          /* in the client area */
     u16 max;
     const char *label;      /* with '&' */
+    u8 page;                /* of the tabs, 0: on all */
 } ResCtl;
 
 /* Returns 0 for an unknown dialog, or without memory. */
@@ -104,6 +109,11 @@ void tui_res_ctl(const ResDlg *d, u16 i, ResCtl *c);
 /* Finds a topic (NULL = the contents) in an open help file. Returns GE_OK
  * with the place of its title and text, GE_NOTFOUND, GE_FORMAT or GE_IO. */
 int tui_hlp_find(OsFile f, const char *name, u32 *offset, u16 *len);
+/* For the printed manual (src/app/appman.c): opens the help file; the number of
+ * topics, or an error; topic i of the index, name[HLP_NAME]. */
+OsFile tui_hlp_open(void);
+int tui_hlp_count(OsFile f);
+int tui_hlp_entry(OsFile f, u16 i, char *name, u32 *offset, u16 *len);
 
 /* ================= labels with a hot letter ================= */
 
@@ -133,8 +143,30 @@ u16 tui_key_lookup(int context, u16 key, const char **arg);
 /* tui_key_label for a command with an argument text. */
 void tui_key_label_arg(u16 cmd, const char *arg, int context, char *buf,
                        u16 size);
+/* 1 if the key begins a sequence of two (tui_key_lookup() finds nothing for
+ * it); then the command of the two together. */
+int tui_key_prefix(int context, u16 key);
+u16 tui_key_second(int context, u16 first, u16 key, const char **arg);
 /* Key as compared in key maps: Alt+letter in lower case. */
 u16 tui_key_norm(u16 key);
+/* One line of a key map as in keys.gk, which it changes. GE_OK, or why not:
+ * GE_FORMAT a wrong number of words, GE_NOTFOUND the context, GE_RANGE the
+ * key, GE_UNSUPPORTED the command. With b NULL nothing is said about it. */
+typedef struct TuiKeyLine {
+    u16 context;
+    u16 first, key;         /* first: 0 for a key alone */
+    u16 cmd;                /* 0: the key does nothing */
+    const char *arg;
+} TuiKeyLine;
+int tui_key_line(char *line, TuiKeyLine *b);    /* GE_EOF: an empty one */
+#define TUI_KEYS_MAX 128        /* keys that a user's map can have */
+#define TUI_KEYS_LINE 120       /* bytes of a line of it, with the NUL */
+/* "Ctrl+K S" of a sequence, or a key alone (first 0), as it is typed here. */
+void tui_key_pair_name(u16 first, u16 key, char *buf, u16 size);
+/* The built-in maps: name of map i, "" behind the last; binding k of it, sorted
+ * by context, 0 behind the last. Loads that map. */
+const char *tui_keymap_name(u16 i);
+int tui_keymap_entry(u16 i, u16 k, TuiKeyLine *b);
 /* Loads <config>/keys.gk, if there is one. Returns the number of the first
  * line that is wrong, 0 if all are right. */
 int tui_keys_load(void);
@@ -146,6 +178,8 @@ void tui_keymap_free(void);
 
 #define TW_TITLE_MAX 40
 #define TWI_PASSIVE 0x8000  /* flag: never becomes active (menus) */
+#define TWI_FLAT 0x4000     /* flag: a popup without a shadow */
+#define TWI_SAID 0x2000     /* flag: linear mode has told of it */
 #define TW_MAX 24           /* windows in all; bounds painting recursion */
 
 struct TuiWin {
@@ -183,6 +217,8 @@ int tui_win_send(TuiWin *w, int type, u16 key);
 TuiWin *tui_win_at(int x, int y);
 /* While set, the cursor of this window is shown, not the active one's. */
 void tui_win_cursor_from(TuiWin *w);
+/* That window, or the active one. */
+TuiWin *tui_win_keys(void);
 /* The screen has a new size: fits all windows to it. */
 void tui_win_screen_resized(void);
 /* The built-in window.* commands. */
@@ -259,6 +295,38 @@ int tui_quitting(void);
 /* Sends a key to the active window as if typed. */
 void tui_key(u16 key);
 
+/* For tests: makes as if the user had paused; 1 if nothing is left to paint and
+ * all idle work has said since that it has nothing to do. */
+int tui_settled(void);
+
+/* ---- keys that wait (tui_ahead.c) ---- */
+/* Not 0 while there are any that can be handed out. Ask this
+ * before a call of the others: on DOS they lie in an overlay. */
+extern u8 tui_nahead;
+/* The window that is to get them; NULL once it is closed. */
+extern TuiWin *tui_ahead_win;
+/* A task with a progress box begins: what is typed meanwhile is for the window
+ * that is active now, in the loop that runs now. */
+void tui_ahead_begin(void);
+/* Keeps a key. Of more than 64 the rest is lost, and the user told. */
+void tui_ahead_put(u16 key);
+/* The next one, as an event. Returns 0 if there is none (for now). If another
+ * window or a dialog is there when the first is asked for, all are dropped and
+ * the user is told so. */
+int tui_ahead_next(ScrEvent *ev);
+/* A box m opened by itself, in idle work, while the user was typing: until he
+ * pauses, keys are kept for the window active before in the loop `outer`. They
+ * wait until the box is closed. */
+void tui_ahead_hold(const TuiModal *m, TuiModal *outer, TuiWin *active);
+/* Set until that pause: a key is then offered to tui_ahead_keep(), which
+ * returns 1 if it kept it. */
+extern u8 tui_ahead_guard;
+int tui_ahead_keep(u16 key);
+void tui_ahead_closed(const TuiModal *m);
+/* So long after the last key the user counts as typing (ms); 0 in tests whose
+ * keys are for the box. */
+extern u16 tui_typing_ms;
+
 /* ================= help and macros ================= */
 
 /* Handles app.help: the topic set by tui_help_context, or dflt, or with
@@ -281,6 +349,27 @@ void tui_macro_key(u16 key);
  * day it is. */
 extern i32 tui_day_fixed;
 
+/* ================= linear mode (tui_lin.c, TK-15) ================= */
+/* All of this only while tui_linear is set: on DOS it lies in an overlay. */
+/* At the end of tui_update(): tells what is new. */
+void tui_lin_update(void);
+/* The commands app.where and app.read; the second from any loop: 1 if the key
+ * is one of theirs. app.where twice is app.read. */
+void tui_lin_where(void);
+void tui_lin_read(void);
+int tui_lin_key(u16 key);
+void tui_lin_end(void);
+/* TUI_EV_LINE for a dialog and an open drop-down list. */
+struct TuiDlg;
+void tui_lin_dlg(struct TuiDlg *d, u16 what);
+void tui_lin_drop(struct TuiDlg *d, u16 what);
+/* The menu bar with no popup open: 1 if the user is there. */
+#define TUI_LN_NONE 0           /* only asks */
+int tui_menu_line(u16 what);
+/* Adds the cell of the cursor to a line that has a label: "Column, row 3: text".
+ * Returns the cursor in it while text is typed, else -1. */
+int tui_grid_line(const TuiGrid *g, char *buf, u16 size);
+
 /* ================= status line and menu bar ================= */
 
 /* Text in place of the hint while it is not NULL (menus, modes). The text
@@ -290,6 +379,8 @@ void tui_status_paint(void);
 /* A key was pressed: removes a message. */
 void tui_status_key(void);
 void tui_status_tick(void);
+/* 1 while a message is shown that ticks take away. */
+int tui_status_timed(void);
 void tui_status_reset(void);
 /* The keys that the hint names may be others now. */
 void tui_status_new_keys(void);
@@ -301,6 +392,11 @@ void tui_menu_sync(void);
 /* 1 if a title in the menu bar has this hot letter. */
 int tui_menu_has_hot(int letter);
 void tui_menu_click(const ScrEvent *ev);    /* on row 0 */
+/* The right button was pressed there and the window made nothing of it: runs
+ * app.context. */
+void tui_menu_context(int x, int y);
+/* What app.context does unless the window or its module does it. */
+void tui_menu_here(void);
 /* Lets the user choose a window (window.list). */
 void tui_menu_windows(void);
 void tui_menu_reset(void);

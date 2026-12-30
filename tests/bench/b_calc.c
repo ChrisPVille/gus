@@ -217,14 +217,29 @@ static void open_file(const char *path)
            (unsigned long)(most * 8000UL));
 }
 
+/* The same without a look at the clock around each slice, which would cost
+ * more than what surrounds the slice in the program. */
+static void finish(void)
+{
+    int k = 0;
+
+    /* the last of them do nothing */
+    while (k < 8) {
+        (void)tui_step(0);
+        k = ca_calc_pending(win->d->b) ? 0 : k + 1;
+    }
+}
+
 static void recalc(const char *what)
 {
     u32 most;
 
     ca_calc_all(win->d->b);
     start();
-    most = settle();
+    finish();
     stop(what, 1);
+    ca_calc_all(win->d->b);
+    most = settle();
     printf("  %-44s %9lu cycles\n", "    its longest slice",
            (unsigned long)(most * 8000UL));
 }
@@ -275,11 +290,21 @@ static void entry(void)
     put(&e, 10, 1, "=SUM(B1:B10)");
     ca_end(&e);
     settle();
-    ca_goto(win, 0, 0, 0);
-    settle();
-    start();
-    press('1');
-    stop("first key of an entry", 1);
+    press(SK_DOWN);                 /* takes the last message away */
+    key = 0;
+    for (i = 0; i < 20; i++) {
+        ca_line_cancel(win);
+        ca_goto(win, 0, 0, 0);
+        settle();
+        b0 = scr_bytes_out();
+        since = os_ticks();
+        press('1');
+        key += os_ticks() - since;
+        kb += scr_bytes_out() - b0;
+    }
+    printf("  %-44s %9lu cycles %5lu bytes\n", "first key of an entry",
+           (unsigned long)(key * 400UL), (unsigned long)(kb / 20));
+    key = kb = 0;
     start();
     for (i = 0; i < 20; i++)
         press((u16)('0' + i % 10));
@@ -390,7 +415,7 @@ static void large(void)
     put(&e, 0, 11, "=SUM(A1:A2000)");
     ca_end(&e);
     start();
-    settle();
+    finish();
     stop("SUM over a column of 2,000 in 20,000 cells", 1);
     close_all();
 }

@@ -1,0 +1,21 @@
+%gus write 1
+%template Article
+%page a4 left=30mm right=30mm
+%header ||&p
+@title [Title of the Article]
+@p:c [Author]
+@p:c \i{[Institution or address]}
+@p
+@quote \b{Abstract.} [What the article is about, what is new in it and what follows, in at most 150 words.]
+@h1 Introduction
+@p [What the question is and why it matters.]
+@h1 [Main Part]
+@p [The argument, or how the work was done.\fn{Notes go to the foot of the page.}]
+@h2 [Section]
+@p [One matter to a section.]
+@quote [A passage quoted from somebody else, with its source.]
+@h1 Conclusion
+@p [What was shown and what remains open.]
+@h1 References
+@ol [Author. \i{Title}. Place, publisher, year.]
+@ol [Author. "Title." \i{Journal}, volume, year, pages.]

@@ -274,18 +274,21 @@ static void test_error(void)
     int i, told = 0;
 
     set_up();
+    app_docs_start();           /* which tells the user */
     change_and_leave("Red ");
     chmod(tn_dir, 0555);
     for (i = 0; i < 20; i++) {
         (void)step();
         tui_update();
-        if (dt_sees("Red Apple is safe, but")) {
+        if (dt_sees("it is safe in its journal")) {
             told++;
             tui_status_msg("other");
             tui_update();
         }
     }
-    CHECK_EQ(told, 1);
+    app_docs_end();
+    CHECK(told >= 1);           /* again when it is tried again, */
+    CHECK(app_note(0) != NULL && app_note(1) == NULL);  /* noted once */
     CHECK_EQ(nt_now->nkept, 1);
     CHECK(!tn_has("a.gw", "Red"));
     CHECK(saved_with(tn_path("a.gw"), "Red Apple"));
@@ -313,6 +316,7 @@ static void test_taken(void)
     int i, told = 0;
 
     set_up();
+    app_docs_start();
     change_and_leave("Red ");
     CHECK_EQ(os_path_sidecar(journal, sizeof journal, tn_path("a.gw"), 'j'),
              GE_OK);
@@ -327,6 +331,7 @@ static void test_taken(void)
             tui_update();
         }
     }
+    app_docs_end();
     CHECK_EQ(told, 1);
     CHECK_EQ(nt_now->nkept, 0);
     tn_settle();
@@ -396,7 +401,7 @@ static void stopped(const char *text)
     DocOpenInfo info;
     Doc *d;
     const char *p;
-    static char buf[100];
+    static char buf[GUS_PATH_MAX];
     u16 n;
 
     gus_strlcpy(from, tn_path("a.gw"), sizeof from);

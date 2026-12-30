@@ -1034,12 +1034,16 @@ static void write_status(Out *o, RecNo no)
     i32 day = k == PL_DONE && o->n[PF_DONE] > 0
         ? pl_date(o->s, &o->m, no, PF_DONE) : PLAN_NO_DATE;
     char buf[20];
+    u32 t;
 
     put_line(o, "STATUS:", status[k]);
     if (k == PL_WAITING)
         io_puts(o->w, "X-GUS-STATUS:WAITING\r\n");
     if (day != PLAN_NO_DATE && day > 0) {
-        utc_text(buf, sizeof buf, (u32)day * 86400UL + 43200UL);
+        /* Noon here: noon in Greenwich is tomorrow in Auckland. */
+        t = (u32)day * 86400UL + 43200UL;
+        t -= (u32)os_tz_offset(t);
+        utc_text(buf, sizeof buf, t);
         put_line(o, "COMPLETED:", buf);
     }
     k = pl_prio(o->s, &o->m, no);

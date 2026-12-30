@@ -127,7 +127,7 @@ static void test_names(void)
         u16 key;
     } good[] = {
         { "F10", SK_F10 }, { "PF1", SK_PF1 }, { "PF4", SK_PF4 },
-        { "Ctrl+B", SK_CTRL | 'B' }, { "Alt+X", SK_ALT | 'x' },
+        { "Ctrl+B", SK_CTRL | 'B' }, { "Ctrl+S", SK_CTRL | 'S' }, { "Alt+X", SK_ALT | 'x' },
         { "Shift+Left", SK_SHIFT | SK_LEFT }, { "Space", ' ' },
         { "Shift+Ctrl+F6", SK_SHIFT | SK_CTRL | (SK_F1 + 5) },
         { "Shift+Ctrl+Alt+PgDn", SK_SHIFT | SK_CTRL | SK_ALT | SK_PGDN },
@@ -137,7 +137,7 @@ static void test_names(void)
         { "Enter", SK_ENTER }, { "F1", SK_F1 }, { "P", 'P' }, { "F", 'F' }
     };
     static const char *const bad[] = {
-        "", "Ctrl+", "Ctrl+S", "ctrl+q", "Ctrl+I", "Ctrl+M", "Ctrl+[",
+        "", "Ctrl+", "Ctrl+I", "Ctrl+M", "Ctrl+[",
         "Ctrl+H", "Ctrl+1", "Shift+a", "F13", "F0", "PF5", "F1x", "Foo",
         "Ctrl+Space"
     };
@@ -239,7 +239,8 @@ static void write_keys(const char *text)
 static void test_user_map(void)
 {
     const char *arg;
-    char buf[24], big[1200];
+    char buf[24];
+    static char big[3000];
     int i;
 
     write_keys("# mine\n"
@@ -265,7 +266,7 @@ static void test_user_map(void)
     CHECK_STR(buf, "Alt+Y");
     tk_close();
 
-    write_keys("* Ctrl+G file.save\n* Ctrl+S file.save\n"
+    write_keys("* Ctrl+G file.save\n* Ctrl+I file.save\n"
                "* Ctrl+E file.close\n");
     CHECK(tk_open_mem(80, 25));
     tui_update();
@@ -275,18 +276,148 @@ static void test_user_map(void)
 
     /* More than fit: the rest is refused, the first ones work. */
     big[0] = 0;
-    for (i = 0; i < 70; i++) {
-        gus_fmt(buf, sizeof buf, "* %c app.menu\n", '0' + i);
+    for (i = 0; i < 140; i++) {
+        gus_fmt(buf, sizeof buf, "%s %c app.menu\n", i < 70 ? "*" : "KC_EDIT",
+                '0' + i % 70);
         gus_strlcat(big, buf, sizeof big);
     }
     write_keys(big);
-    CHECK_EQ(tui_keys_load(), 65);
+    CHECK_EQ(tui_keys_load(), 129);
     CHECK_EQ(tui_key_cmd(KC_GLOBAL, '0'), CMD_APP_MENU);
     CHECK_EQ(tui_key_cmd(KC_GLOBAL, '0' + 63), CMD_APP_MENU);
-    CHECK_EQ(tui_key_cmd(KC_GLOBAL, '0' + 65), 0);
+    CHECK_EQ(tui_key_cmd(KC_EDIT, '0' + 57), CMD_APP_MENU);
+    CHECK_EQ(tui_key_cmd(KC_EDIT, '0' + 69), CMD_APP_MENU);
+    CHECK_EQ(tui_key_cmd(KC_LIST, '0' + 70), 0);
     write_keys(NULL);
     CHECK_EQ(tui_keys_load(), 0);
     CHECK_EQ(tui_key_cmd(KC_GLOBAL, '0'), 0);
+}
+
+/* ---- sequences of two keys ---- */
+
+static u16 second_cmd(int context, u16 first, u16 key, const char *want)
+{
+    const char *arg;
+    u16 cmd = tui_key_second(context, first, key, &arg);
+
+    CHECK_STR(arg, want);
+    return cmd;
+}
+
+static void test_sequences(void)
+{
+    const u16 ck = SK_CTRL | 'K', cp = SK_CTRL | 'P', cq = SK_CTRL | 'Q';
+    TuiKeyLine b;
+    u16 i, n = 0;
+
+    CHECK(tk_open_mem(80, 25));
+    CHECK_EQ(tui_keymap_set("testseq"), GE_OK);
+    CHECK(tui_key_prefix(KC_EDIT, ck) && tui_key_prefix(KC_LIST, ck));
+    CHECK(tui_key_prefix(KC_EDIT, cp) && !tui_key_prefix(KC_LIST, cp));
+    CHECK(!tui_key_prefix(KC_EDIT, 'k'));
+    CHECK_EQ(tui_key_cmd(KC_EDIT, cp), 0);
+    CHECK_EQ(tui_key_cmd(KC_LIST, cp), CMD_FILE_PRINT);
+    CHECK_EQ(tui_key_cmd(KC_EDIT, SK_F1 + 7), 0);       /* cua's, hidden */
+    CHECK_EQ(tui_key_cmd(KC_EDIT, SK_CTRL | 'C'), CMD_EDIT_PAGEDOWN);
+    /* The context first; a letter in any case, with Ctrl or without. */
+    CHECK_EQ(second_cmd(KC_EDIT, ck, 's', ""), CMD_EDIT_UNDO);
+    CHECK_EQ(second_cmd(KC_LIST, ck, 'S', ""), CMD_FILE_SAVE);
+    CHECK_EQ(second_cmd(KC_EDIT, ck, SK_CTRL | 'Q', ""), CMD_WINDOW_CLOSE);
+    CHECK_EQ(second_cmd(KC_EDIT, ck, 'l', "letter"), CMD_FILE_OPEN);
+    CHECK_EQ(second_cmd(KC_EDIT, ck, SK_RIGHT, ""), CMD_EDIT_RIGHT);
+    CHECK_EQ(second_cmd(KC_EDIT, ck, 'z', ""), 0);
+    CHECK_EQ(second_cmd(KC_LIST, cp, 'b', ""), 0);
+    CHECK_STR(label(CMD_FILE_SAVE, KC_LIST), "Ctrl+K S");
+    CHECK_STR(label(CMD_FILE_SAVE, KC_EDIT), "Ctrl+W");
+    CHECK_STR(label(CMD_EDIT_TOP, KC_EDIT), "Ctrl+Q F");
+    CHECK_STR(label(CMD_EDIT_RIGHT, KC_EDIT), "Ctrl+K Right");
+    CHECK_STR(label(CMD_EDIT_COPY, KC_EDIT), "Ctrl+K C");
+    for (i = 0; *tui_keymap_name(i); i++)
+        ;
+    CHECK_EQ(i, 3);
+    CHECK_STR(tui_keymap_name(2), "testseq");
+    for (i = 0; tui_keymap_entry(2, i, &b); i++)
+        n = (u16)(n + (b.first != 0));
+    CHECK_EQ(n, 10);
+    CHECK_EQ(tui_key_cmd(KC_EDIT, cq), 0);
+    tk_close();
+
+    CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
+    CHECK_EQ(tui_keymap_set("testseq"), GE_OK);
+    CHECK_STR(label(CMD_EDIT_TOP, KC_EDIT), "Esc Q F");
+    tk_close();
+}
+
+/* The user's own sequences, and what they and his single keys hide. */
+static void test_user_sequences(void)
+{
+    write_keys("* Ctrl+K s file.saveas\n"
+               "* F9 Esc x file.close\n"
+               "* F9 F9 app.palette \n"
+               "KC_EDIT Ctrl+P file.new\n"
+               "* F5 x file.open me\n");
+    CHECK(tk_open_mem(80, 25));
+    CHECK(!tk_shows(24, "line"));
+    CHECK(tui_key_prefix(KC_EDIT, SK_CTRL | 'K'));
+    CHECK(tui_key_prefix(KC_LIST, SK_F1 + 8));
+    CHECK_EQ(second_cmd(KC_LIST, SK_CTRL | 'K', 'S', ""), CMD_FILE_SAVEAS);
+    CHECK_EQ(second_cmd(KC_LIST, SK_F1 + 8, SK_ALT | 'x', ""), CMD_FILE_CLOSE);
+    CHECK_EQ(second_cmd(KC_LIST, SK_F1 + 8, SK_F1 + 8, ""), CMD_APP_PALETTE);
+    CHECK_EQ(second_cmd(KC_LIST, SK_F1 + 4, 'x', "me"), CMD_FILE_OPEN);
+    CHECK_STR(label(CMD_FILE_CLOSE, KC_LIST), "F9 Alt+X");
+    CHECK_EQ(tui_keymap_set("testseq"), GE_OK);
+    CHECK_EQ(second_cmd(KC_LIST, SK_CTRL | 'K', 'S', ""), CMD_FILE_SAVEAS);
+    CHECK_EQ(second_cmd(KC_LIST, SK_CTRL | 'K', 'q', ""), CMD_WINDOW_CLOSE);
+    CHECK_EQ(tui_key_cmd(KC_EDIT, SK_CTRL | 'P'), CMD_FILE_NEW);
+    CHECK(!tui_key_prefix(KC_EDIT, SK_CTRL | 'P'));
+    write_keys(NULL);
+    tk_close();
+}
+
+/* Typed: the first key waits, and is forgotten when something else happens. */
+static void pend(void)
+{
+    CHECK(tk_shows(24, "Ctrl+K"));
+    CHECK_EQ(panes[0].chars, 0);
+}
+
+static void no_pend(void)
+{
+    CHECK(!tk_shows(24, "Ctrl+K"));
+}
+
+static void test_typed_sequence(void)
+{
+    static const Step s[] = {
+        { SK_CTRL | 'K', NULL, NULL }, { 0, NULL, pend }, { 'c', NULL, NULL }, { 0, NULL, no_pend }
+    };
+    static const Step esc[] = {
+        { SK_CTRL | 'K', NULL, NULL }, { SK_ESC, NULL, NULL }, { 0, NULL, no_pend }, { 'c', NULL, NULL }
+    };
+    static const Step wrong[] = { { SK_CTRL | 'K', NULL, NULL }, { '9', NULL, NULL } };
+    Pane *p = &panes[0];
+
+    CHECK(tk_open_mem(80, 25));
+    CHECK_EQ(tui_keymap_set("testseq"), GE_OK);
+    tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    RUN(s);
+    CHECK_EQ(p->cmd, CMD_EDIT_COPY);
+    CHECK_EQ(p->chars, 0);
+    p->cmd = 0;
+    RUN(esc);
+    CHECK_EQ(p->cmd, 0);
+    CHECK_EQ(p->chars, 1);
+    RUN(wrong);
+    CHECK_EQ(p->cmd, 0);
+    CHECK_EQ(p->chars, 1);
+    /* Another window: the key is its own. */
+    tk_type(SK_CTRL | 'K');
+    tk_pane(1, 0, 1, 40, 10, TW_DOC);
+    tk_type('c');
+    CHECK_EQ(p->cmd, 0);
+    CHECK_EQ(panes[1].cmd, 0);
+    CHECK_EQ(panes[1].chars, 1);
+    tk_close();
 }
 
 /* ---- commands ---- */
@@ -427,6 +558,9 @@ int main(int argc, char **argv)
     GT_RUN(test_names);
     GT_RUN(test_maps);
     GT_RUN(test_user_map);
+    GT_RUN(test_sequences);
+    GT_RUN(test_user_sequences);
+    GT_RUN(test_typed_sequence);
     GT_RUN(test_commands);
     GT_RUN(test_themes);
     tk_end();

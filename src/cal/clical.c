@@ -1,11 +1,13 @@
 /* clical.c -- reading iCalendar files (RFC 5545).
  *
- * Times are kept in local time. Those in UTC are converted, and so are those
- * of a time zone that the file describes; a zone it only names is taken for
- * the local one. An event replaces the one there is with its UID. Changed
+ * An event keeps the zone its start has: from the zone database if it knows the
+ * name, or else made of what the file says about it. A single event in UTC is
+ * put into the user's local time, for nobody means UTC. The other times of an
+ * event are put into its zone at its end, when all is known. An event replaces
+ * the one there is with its UID, unless it is an older version of it. Changed
  * dates of a series may come before the series itself: they are tied to it at
- * the end. What Cal has no field for (organizer, attendees, web page) goes to
- * the notes. */
+ * the end. What Cal has no field for (a web page) goes to the notes. A file with
+ * METHOD:REPLY changes nothing but what the attendees have answered. */
 #include "cal_int.h"
 #include "gusres.h"
 #include <string.h>
@@ -13,7 +15,9 @@
 #define VALUE REC_TEXT_MAX      /* longest value read */
 #define LINE_BYTES (VALUE + 128U)
 #define TEXT_CUT 120            /* titles and places, as the dialog has them */
-#define ZONES 6
+#define ZONES 12
+#define Z_NONE (-1)             /* When.z: the clock on the wall */
+#define Z_UTC (-2)
 #define CHANGES 8               /* of a zone */
 #define HASHES 2048U
 #define NEXT_BITS 9             /* numbers in a block of Ical.next */
@@ -23,11 +27,14 @@ typedef struct Change {         /* from when on a zone has an offset */
     i32 day;
     i16 min;
     i32 offset;                 /* seconds east of UTC */
+    u8 summer;
     GusRep rep;
 } Change;
 
 typedef struct Zone {
     char name[48];
+    char text[CL_ZONE_MAX];     /* as events keep it; "": it cannot be said */
+    u8 asked;                   /* text is what it is */
     u8 n;
     Change c[CHANGES];
 } Zone;
@@ -35,6 +42,7 @@ typedef struct Zone {
 typedef struct When {
     i32 day;
     i16 min;                    /* -1: a date */
+    i8 z;                       /* number of a Zone, or Z_ */
 } When;
 
 typedef struct Ical {
@@ -49,7 +57,8 @@ typedef struct Ical {
     char *params, *value;       /* in it */
     char *val;                  /* VALUE + 1: a value, decoded */
     char *note;                 /* the same: the notes so far */
-    char *skip;                 /* the same: dates left out */
+    char *skip;                 /* the same: dates left out, as in the file */
+    char *people;               /* the same: who takes part */
     Zone *zone;                 /* ZONES */
     int nzones;
     /* Records by a hash of their UID: the first number + 1 for each value, and
@@ -63,6 +72,7 @@ typedef struct Ical {
     u32 first;                  /* id of the first one in bulk */
     u8 parts;                   /* there are changed dates of a series */
     u8 cut;                     /* the line did not fit */
+    u8 reply, call_off;         /* METHOD */
     /* the event being read */
     u8 odd, has_start, has_end, cancelled, moved;
     When start, end, instead;
@@ -73,6 +83,10 @@ typedef struct Ical {
     i32 remind;
     i32 length;                 /* minutes, from DURATION; -1: none */
     u8 shifted;                 /* its date is another one in local time */
+    char tz[CL_ZONE_MAX];       /* its zone, "": none */
+    char organizer[120];
+    i32 seq;
+    char stamp[20];             /* DTSTAMP: 20261229T100000Z, or "" */
 } Ical;
 
 /* ================= lines ================= */
@@ -296,19 +310,6 @@ static void add_note(Ical *x, const char *label, const char *s)
 
 /* ================= times ================= */
 
-/* Puts minutes that are too many or below 0 into the day. */
-static void carry_min(i32 *day, i32 *min)
-{
-    while (*min < 0) {
-        *min += 1440;
-        --*day;
-    }
-    while (*min >= 1440) {
-        *min -= 1440;
-        ++*day;
-    }
-}
-
 /* Offset of a zone at a time of its own clock, in seconds. */
 static i32 zone_offset(const Zone *z, i32 day, int min)
 {
@@ -343,18 +344,6 @@ static i32 zone_offset(const Zone *z, i32 day, int min)
         }
     }
     return offset;
-}
-
-/* From UTC to local time. */
-static void to_local(When *w)
-{
-    i32 min = w->min;
-
-    if (w->day < 0 || w->day > 49000L)
-        return;                         /* beyond what the system knows */
-    min += os_tz_offset((u32)w->day * 86400UL + (u32)w->min * 60U) / 60;
-    carry_min(&w->day, &min);
-    w->min = (i16)min;
 }
 
 /* gus_date_read() for one after the other: many have the month of the one
@@ -393,6 +382,7 @@ static int read_when(const char *s, When *w, int *utc)
 
     *utc = 0;
     w->min = -1;
+    w->z = Z_NONE;
     if (n == 0)
         return 0;
     s += n;
@@ -409,32 +399,100 @@ static int read_when(const char *s, When *w, int *utc)
     return w->min < 1440;
 }
 
-/* A time of the property read last, as local time. */
-static int local_when(Ical *x, const char *s, When *w)
+/* Makes the text of a zone of what the file says about it: the last change to
+ * summer time and the last one back. */
+static void own_zone(Zone *z)
 {
-    char zone[48];
-    int utc, i;
-    i32 min, day;
+    const Change *on = NULL, *off = NULL, *c;
+    int i;
+
+    for (i = 0; i < (int)z->n; i++) {
+        c = &z->c[i];
+        if (c->summer)
+            on = c;
+        else
+            off = c;
+    }
+    if (off == NULL)
+        off = on, on = NULL;
+    if (on != NULL && on->rep.freq == GUS_REP_NONE)
+        on = NULL;                      /* it has none any more */
+    if (off == NULL ||
+        !cl_zone_compose(z->name, (int)(off->offset / 60),
+                         on != NULL ? (int)(on->offset / 60) : 0,
+                         on != NULL ? &on->rep : NULL,
+                         on != NULL ? (int)on->min : 0, &off->rep,
+                         (int)off->min, z->text, sizeof z->text))
+        z->text[0] = 0;
+}
+
+/* The number of the zone the property read last names, Z_NONE: none, or nobody
+ * knows it. */
+static int zone_of(Ical *x)
+{
+    char name[48];
+    const char *p;
+    Zone *z;
+    int i;
+
+    param(x, "TZID", name, sizeof name);
+    if (name[0] == 0)
+        return Z_NONE;
+    for (i = 0; i < x->nzones && !is(name, x->zone[i].name); i++)
+        ;
+    if (i == x->nzones) {
+        if (i == ZONES)
+            return Z_NONE;
+        x->nzones++;
+        memset(&x->zone[i], 0, sizeof x->zone[i]);
+        gus_strlcpy(x->zone[i].name, name, sizeof x->zone[i].name);
+    }
+    z = &x->zone[i];
+    if (!z->asked) {
+        z->asked = 1;
+        /* Some put their own name before it, "/example.org/Europe/Berlin". */
+        for (p = z->name; p != NULL; p = strchr(p, '/')) {
+            p += *p == '/';
+            if (cl_zone_make(p, z->text, sizeof z->text) == GE_OK)
+                break;
+            z->text[0] = 0;
+        }
+        if (z->text[0] == 0)
+            own_zone(z);
+    }
+    return z->text[0] || z->n > 0 ? i : Z_NONE;
+}
+
+/* A time of the property read last, as it stands there. */
+static int own_when(Ical *x, const char *s, When *w)
+{
+    int utc;
 
     if (!read_when(s, w, &utc))
         return 0;
-    day = w->day;
-    if (w->min < 0)
-        return 1;
-    if (!utc) {
-        param(x, "TZID", zone, sizeof zone);
-        for (i = 0; i < x->nzones && !is(zone, x->zone[i].name); i++)
-            ;
-        if (zone[0] == 0 || i == x->nzones)
-            return 1;
-        min = w->min - zone_offset(&x->zone[i], w->day, w->min) / 60;
-        carry_min(&w->day, &min);
-        w->min = (i16)min;
-    }
-    to_local(w);
-    if (w->day != day)
-        x->shifted = 1;
+    if (w->min >= 0)
+        w->z = (i8)(utc ? Z_UTC : zone_of(x));
     return 1;
+}
+
+/* Puts a time into zone tz, "": that of the user. */
+static void convert(const Ical *x, When *w, const char *tz)
+{
+    const Zone *z = w->z >= 0 ? &x->zone[w->z] : NULL;
+    i32 at = w->day * 1440 + w->min;
+
+    if (w->min < 0 || w->z == Z_NONE ||
+        (z != NULL && tz[0] && strcmp(z->text, tz) == 0))
+        return;
+    if (z != NULL)
+        at = z->text[0] ? cl_zone_utc(cl_zone(z->text), at)
+            : at - zone_offset(z, w->day, w->min) / 60;
+    at = cl_zone_wall(tz[0] ? cl_zone(tz) : cl_zone_here(), at);
+    w->day = at / 1440;
+    if (w->day * 1440 > at)
+        w->day--;
+    w->min = (i16)(at - w->day * 1440);
+    w->z = Z_NONE;
 }
 
 /* A duration such as -P1DT2H30M in minutes. */
@@ -520,6 +578,7 @@ static void read_zone(Ical *x)
             }
             c = &z->c[z->n++];
             memset(c, 0, sizeof *c);
+            c->summer = (u8)is(x->value, "DAYLIGHT");
         } else if (c != NULL && is(x->line, "DTSTART")) {
             if (read_when(x->value, &w, &utc)) {
                 c->day = w.day;
@@ -537,33 +596,22 @@ static void read_zone(Ical *x)
 
 /* ================= an event ================= */
 
-/* Dates left out, in local time. */
+/* Dates left out: they are put into the zone of the event at its end. */
 static void take_skips(Ical *x)
 {
-    char *s = x->value;
-    char buf[12];
-    When w;
-    u16 n;
+    const u16 n = (u16)strlen(x->skip);
 
-    while (*s) {
-        if (local_when(x, s, &w)) {
-            n = (u16)strlen(x->skip);
-            if (n + 12U < VALUE) {
-                gus_date_text(buf, w.day);
-                if (n > 0)
-                    x->skip[n++] = ',';
-                gus_strlcpy(x->skip + n, buf, 12);
-            }
-        }
-        while (*s && *s != ',')
-            s++;
-        if (*s)
-            s++;
+    if (n + strlen(x->value) + 2 > VALUE) {
+        x->odd = 1;
+        return;
     }
+    if (n > 0)
+        gus_strlcat(x->skip, ",", VALUE + 1);
+    gus_strlcat(x->skip, x->value, VALUE + 1);
 }
 
-/* The mail address or name of a person. */
-static void take_person(Ical *x, const char *label)
+/* The mail address and name of a person. */
+static void read_person(Ical *x, char *buf, u16 size)
 {
     char name[60];
     const char *s = x->value;
@@ -573,10 +621,21 @@ static void take_person(Ical *x, const char *label)
     if (gus_strnicmp(s, "mailto:", 7) == 0)
         s += 7;
     if (name[0] && !is(name, s))
-        gus_fmt(x->val, 200, "%s <%s>", name, s);
+        gus_fmt(buf, size, "%s <%s>", name, s);
     else
-        gus_strlcpy(x->val, s, 200);
-    add_note(x, label, x->val);
+        gus_strlcpy(buf, s, size);
+}
+
+static void take_attendee(Ical *x)
+{
+    char who[150], state[16];
+
+    param(x, "PARTSTAT", state, sizeof state);
+    read_person(x, who, sizeof who);
+    if (!cl_person_add(x->people, VALUE + 1, is(state, "ACCEPTED")
+                       ? CLP_YES : is(state, "DECLINED") ? CLP_NO
+                       : is(state, "TENTATIVE") ? CLP_MAYBE : CLP_ASKED, who))
+        x->odd = 1;
 }
 
 static void take_alarm(Ical *x)
@@ -604,19 +663,19 @@ static int put(Ical *x, int f, const char *s)
 static int take_prop(Ical *x)
 {
     const char *name = x->line;
-    char label[24];
 
     if (is(name, "DTSTAMP")) {
-        return GE_OK;
+        if (strlen(x->value) == 16 && x->value[15] == 'Z')
+            gus_strlcpy(x->stamp, x->value, sizeof x->stamp);
     } else if (is(name, "DTSTART")) {
-        x->has_start = (u8)local_when(x, x->value, &x->start);
+        x->has_start = (u8)own_when(x, x->value, &x->start);
     } else if (is(name, "DTEND")) {
-        x->has_end = (u8)local_when(x, x->value, &x->end);
+        x->has_end = (u8)own_when(x, x->value, &x->end);
     } else if (is(name, "DURATION")) {
         if (!read_duration(x->value, &x->length) || x->length < 0)
             x->length = -1;
     } else if (is(name, "RECURRENCE-ID")) {
-        x->moved = (u8)local_when(x, x->value, &x->instead);
+        x->moved = (u8)own_when(x, x->value, &x->instead);
     } else if (is(name, "EXDATE")) {
         take_skips(x);
     } else if (is(name, "RRULE")) {
@@ -639,11 +698,12 @@ static int take_prop(Ical *x)
         x->secret = (u8)!is(x->value, "PUBLIC");
     } else if (is(name, "STATUS")) {
         x->cancelled = (u8)is(x->value, "CANCELLED");
-    } else if (is(name, "ORGANIZER") || is(name, "ATTENDEE")) {
-        gus_strlcpy(label, tui_str(*name == 'O' || *name == 'o'
-                                   ? STR_CL_ORGANIZER : STR_CL_ATTENDEE),
-                    sizeof label);
-        take_person(x, label);
+    } else if (is(name, "ORGANIZER")) {
+        read_person(x, x->organizer, sizeof x->organizer);
+    } else if (is(name, "ATTENDEE")) {
+        take_attendee(x);
+    } else if (is(name, "SEQUENCE")) {
+        (void)gus_atoi(x->value, &x->seq);
     } else if (is(name, "RDATE")) {
         x->odd = 1;                     /* dates added one by one */
     }
@@ -663,8 +723,10 @@ static void put_rule(Ical *x)
         return;
     }
     if (until != NULL && read_when(until + 6, &w, &utc)) {
-        if (utc)
-            to_local(&w);
+        if (utc) {
+            w.z = Z_UTC;
+            convert(x, &w, x->tz);
+        }
         r.until = w.day;
         if (w.min >= 0 && x->start.min > w.min)
             r.until--;
@@ -858,8 +920,69 @@ static void event_begin(Ical *x)
     x->shifted = x->secret = 0;
     x->title[0] = x->place[0] = 0;
     x->uid[0] = x->rule[0] = x->note[0] = x->skip[0] = 0;
+    x->people[0] = x->organizer[0] = x->tz[0] = 0;
+    x->seq = 0;
+    x->stamp[0] = 0;
     x->remind = CL_SILENT;
     x->length = -1;
+    x->start.z = x->end.z = x->instead.z = Z_NONE;
+    x->start.min = -1;
+}
+
+/* Which zone the event is kept in, and all its times in that. */
+static void settle(Ical *x)
+{
+    const i8 z = x->start.z;
+    const i32 day = x->start.day;
+    char other[CL_ZONE_MAX];
+    RecNo no;
+
+    if (x->start.min >= 0 && z >= 0)
+        gus_strlcpy(x->tz, x->zone[z].text, sizeof x->tz);
+    else if (x->start.min >= 0 && z == Z_UTC &&
+             (x->rule[0] || !cl_here_known()))
+        (void)cl_zone_make("UTC", x->tz, sizeof x->tz);
+    convert(x, &x->start, x->tz);
+    if (x->has_end)
+        convert(x, &x->end, x->tz);
+    x->shifted = (u8)(x->tz[0] == 0 && x->start.day != day);
+    if (!x->moved || x->instead.z == Z_NONE)
+        return;
+    /* The date is that of the series, which most files have before it. */
+    gus_strlcpy(other, x->tz, sizeof other);
+    if (x->uid[0] && (x->nwaiting == 0 || flush(x) == GE_OK)) {
+        no = look_up(x, x->uid, 0, 0);
+        if (no != REC_NONE &&
+            !cl_event_zone(x->c, no, other, sizeof other))
+            other[0] = 0;
+    }
+    convert(x, &x->instead, other);
+}
+
+/* The dates left out as Cal keeps them. */
+static void settle_skips(Ical *x)
+{
+    const char *s;
+    char *q = x->val;
+    When w;
+    int utc;
+
+    for (s = x->skip; *s; s += *s == ',') {
+        if (read_when(s, &w, &utc) && q - x->val < (long)VALUE - 12) {
+            if (utc) {
+                w.z = Z_UTC;
+                convert(x, &w, x->tz);
+            }
+            if (q > x->val)
+                *q++ = ',';
+            gus_date_text(q, w.day);
+            q += strlen(q);
+        }
+        while (*s && *s != ',')
+            s++;
+    }
+    *q = 0;
+    gus_strlcpy(x->skip, x->val, VALUE + 1);
 }
 
 /* The values of the event into the draft, which is empty: in the order of the
@@ -868,15 +991,20 @@ static int fill(Ical *x)
 {
     static const u8 field[] = {
         CF_REPEAT, CF_SKIP, CF_REMIND, CF_PRIVATE, CF_INSTEAD, CF_TITLE,
-        CF_PLACE, CF_UID, CF_NOTE
+        CF_PLACE, CF_UID, CF_NOTE, CF_ZONE, CF_PEOPLE, CF_ORGANIZER, CF_SEQ,
+        CF_STAMP
     };
     const char *val[GUS_COUNT(field)];
-    char remind[16], instead[16];
+    char remind[16], instead[16], seq[14];
     ClEvent e;
     int rc;
     u16 i;
 
-    remind[0] = instead[0] = 0;
+    settle(x);
+    settle_skips(x);
+    remind[0] = instead[0] = seq[0] = 0;
+    if (x->seq > 0)
+        gus_itoa(x->seq, seq);
     if (x->remind != CL_SILENT)
         gus_itoa(x->remind, remind);
     if (x->moved)
@@ -893,6 +1021,11 @@ static int fill(Ical *x)
     val[6] = x->place;
     val[7] = x->uid;
     val[8] = x->note;
+    val[9] = x->tz;
+    val[10] = x->people;
+    val[11] = x->organizer;
+    val[12] = seq;
+    val[13] = x->people[0] || x->organizer[0] ? x->stamp : "";
     rc = cl_put_times(x->draft, &x->c->map, &e);
     for (i = 0; i < GUS_COUNT(field) && rc == GE_OK; i++)
         if (val[i][0])
@@ -951,6 +1084,53 @@ static int cancel(Ical *x, RecNo no)
     return rc;
 }
 
+/* What the attendees of a reply say goes to the event that they are asked to:
+ * one date if they answer for that. */
+static int answer(Ical *x)
+{
+    ClCal *c = x->c;
+    char *buf = x->skip;
+    RecNo no;
+    int rc;
+
+    settle(x);
+    rc = find_same(x, &no);
+    if (rc != GE_OK)
+        return rc;
+    if (no == REC_NONE && x->moved)
+        no = look_up(x, x->uid, 0, 0);
+    if (no == REC_NONE) {
+        x->res->odd++;
+        return GE_OK;
+    }
+    (void)rec_get(c->set, no, c->map.f[CF_PEOPLE], buf, VALUE + 1);
+    if (cl_people_answer(buf, VALUE + 1, x->people) == 0) {
+        x->res->odd++;
+        return GE_OK;
+    }
+    rc = rec_set(c->doc, rec_id(c->set, no), c->map.f[CF_PEOPLE], buf,
+                 joined(x));
+    if (rc == GE_OK)
+        x->res->answers++;
+    return rc;
+}
+
+/* An event of the file against the one there is: 1 if it was sent before it, as
+ * an invitation that is found again after the change of it (RFC 5546, 2.1.5). */
+static int is_older(const Ical *x, RecNo no)
+{
+    const RecSet *s = x->c->set;
+    const u8 *f = x->c->map.f;
+    char had[20];
+    i32 seq = 0;
+
+    (void)rec_get_num(s, no, f[CF_SEQ], &seq);
+    if (x->seq != seq)
+        return x->seq < seq;
+    return x->stamp[0] && rec_get(s, no, f[CF_STAMP], had, sizeof had) > 0 &&
+           strcmp(x->stamp, had) < 0;
+}
+
 /* Adds the draft, or puts it in the place of the event with its UID. */
 static int commit(Ical *x)
 {
@@ -960,7 +1140,11 @@ static int commit(Ical *x)
 
     if (rc != GE_OK)
         return rc;
-    if (x->cancelled)
+    if (no != REC_NONE && is_older(x, no)) {
+        x->res->older++;
+        return GE_OK;
+    }
+    if (x->cancelled || x->call_off)
         return cancel(x, no);
     x->parts |= x->moved;
     if (no == REC_NONE) {
@@ -1005,6 +1189,8 @@ static int read_event(Ical *x)
             take_alarm(x);
         }
     }
+    if (rc == GE_OK && x->reply)
+        return x->uid[0] ? answer(x) : rc;
     if (rc == GE_OK && x->has_start) {
         rc = fill(x);
         if (rc == GE_OK)
@@ -1021,6 +1207,7 @@ static void ical_free(Ical *x)
     mem_pfree(x->val);
     mem_pfree(x->note);
     mem_pfree(x->skip);
+    mem_pfree(x->people);
     mem_pfree(x->zone);
     mem_pfree(x->hash);
     for (i = 0; i < GUS_COUNT(x->next); i++)
@@ -1043,10 +1230,12 @@ static int ical_begin(Ical *x)
     x->val = (char *)mem_palloc(VALUE + 1);
     x->note = (char *)mem_palloc(VALUE + 1);
     x->skip = (char *)mem_palloc(VALUE + 1);
+    x->people = (char *)mem_palloc(VALUE + 1);
     x->zone = (Zone *)mem_palloc(ZONES * sizeof(Zone));
     x->hash = (u16 *)mem_pcalloc((u16)(HASHES * sizeof(u16)));
     if (x->room == NULL || x->val == NULL || x->note == NULL ||
-        x->skip == NULL || x->zone == NULL || x->hash == NULL)
+        x->skip == NULL || x->people == NULL || x->zone == NULL ||
+        x->hash == NULL)
         rc = GE_NOMEM;
     if (rc == GE_OK)
         rc = rec_draft_new(&x->draft, c->set, REC_NONE);
@@ -1072,6 +1261,10 @@ int cl_ical_read(ClCal *c, IoRd *r, ClImport *res, RecStepFn step, void *ctx)
     x->res = res;
     rc = ical_begin(x);
     while (rc == GE_OK && next_prop(x)) {
+        if (is(x->line, "METHOD")) {
+            x->reply = (u8)is(x->value, "REPLY");
+            x->call_off = (u8)is(x->value, "CANCEL");
+        }
         if (!is(x->line, "BEGIN"))
             continue;
         if (is(x->value, "VCALENDAR")) {

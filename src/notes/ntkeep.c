@@ -31,7 +31,6 @@ void nt_save_watch(Notes *n, const Doc *d, NtSave *s)
 {
     const int now = doc_saving(d), err = doc_save_error(d);
     const char *name = name_in_book(n, d);
-    char title[NT_TITLE];
 
     if (s->on != now)
         n->due = 1;
@@ -43,17 +42,6 @@ void nt_save_watch(Notes *n, const Doc *d, NtSave *s)
         nt_list_changed(n);
     }
     s->on = (u8)now;
-    if (err != GE_OK && err != s->err) {
-        title[0] = 0;
-        if (name != NULL)
-            nt_str(&n->book, nt_id_of(&n->book, name), NT_S_TITLE, title,
-                   sizeof title);
-        tui_status_msgf(tui_str(err == GE_LOCKED ? STR_WR_TAKEN
-                                                 : STR_WR_LATER),
-                        title[0] ? title : os_path_base(doc_path(d)),
-                        nt_reason(err));
-        scr_bell();
-    }
     s->err = (i8)err;
 }
 
@@ -92,7 +80,7 @@ void nt_keep(Notes *n, Doc *d)
     k = &n->kept[n->nkept++];
     k->doc = d;
     k->save = n->save;
-    k->tick_at = os_ticks();
+    k->tick_at = tui_clock();
 }
 
 Doc *nt_keep_take(Notes *n, const char *path, NtSave *save)
@@ -121,7 +109,7 @@ void nt_keep_end(Notes *n)
 
 int nt_keep_idle(Notes *n)
 {
-    const u32 now = os_ticks();
+    const u32 now = tui_clock();
     NtKept *k;
     int i;
 

@@ -7,6 +7,15 @@
 #define VALUE REC_TEXT_MAX      /* longest value read */
 #define FOLD_AT 75              /* bytes of a line written */
 
+/* The UIDs of the cards read, to find the members of groups, which may come
+ * after them. */
+typedef struct Known {
+    u32 uid, id;
+} Known;
+#define KNOWN 1000              /* in a block */
+#define KNOWN_BLOCKS 8
+#define GROUPS_MAX 500
+
 typedef struct Card {
     IoRd *r;
     RecDraft *draft;
@@ -15,6 +24,12 @@ typedef struct Card {
     char *val;                  /* VALUE + 1 bytes: a value, decoded */
     char *note;                 /* the same: the notes so far */
     u8 cut;                     /* the line did not fit */
+    u32 uid;                    /* uid_hash() of the card's UID, 0: none */
+    u8 group;                   /* it is one, and has members */
+    Known *known[KNOWN_BLOCKS];
+    u16 nknown;
+    u32 *gid;                   /* the groups of the file, GROUPS_MAX */
+    u16 ngroups;
 } Card;
 #define LINE_BYTES (VALUE + 128U)
 
@@ -260,6 +275,75 @@ static int is(const char *name, const char *want)
     return gus_stricmp(name, want) == 0;
 }
 
+/* 31 bits, so that they can be kept as an id for a while. */
+static u32 uid_hash(const char *s)
+{
+    u32 h;
+
+    if (gus_strnicmp(s, "urn:uuid:", 9) == 0)
+        s += 9;
+    h = gus_crc32(0, (const u8 *)s, (u16)strlen(s)) >> 1;
+    return h ? h : 1;
+}
+
+/* A member of a group: at first the hash of its UID. */
+static int put_member(Card *c, const char *value)
+{
+    const int f = c->map->f[CF_MEMBERS];
+    const u32 h = uid_hash(part(c, value, 0, 0));
+    u16 n = rec_draft_get(c->draft, f, c->val, VALUE + 1);
+
+    if (n + 12U > VALUE)
+        return GE_TOOBIG;
+    if (n > 0)
+        c->val[n++] = ',';
+    gus_utoa(h, c->val + n);
+    c->group = 1;
+    return rec_draft_set(c->draft, f, c->val);
+}
+
+/* A field of the user's own, X-GUS-SHOE-SIZE;X-LABEL="Shoe size": into the
+ * field if this book has it, else into the notes. */
+static int put_custom(Card *c, const char *name, char *params,
+                      const char *value)
+{
+    char field[REC_NAME_MAX], label[40], text[24];
+    const char *p = gus_strstr(params, "X-LABEL=", 1);
+    const RecField *r;
+    u16 n;
+    int f;
+    i32 v;
+
+    /* "Fields..." makes names that begin with x_, which is not written. */
+    gus_strlcpy(field, "x_", sizeof field);
+    for (n = 2; *name && n < sizeof field - 1; name++)
+        field[n++] = (char)(*name == '-' ? '_' : gus_tolower((u8)*name));
+    field[n] = 0;
+    label[0] = 0;
+    if (p != NULL) {
+        p += 8;
+        p += *p == '"';
+        for (n = 0; p[n] && p[n] != '"' && p[n] != ';' &&
+             n < sizeof label - 1; n++)
+            label[n] = p[n];
+        label[n] = 0;
+        from_utf8(label);
+    }
+    f = rec_field(c->draft->set, field);
+    if (f < 0)
+        f = rec_field(c->draft->set, field + 2);
+    part(c, value, 0, 0);
+    if (f < 0)
+        return add_note(c, label[0] ? label : field + 2, c->val);
+    r = rec_field_info(c->draft->set, f);
+    if (r->type != REC_T_TEXT && r->type != REC_T_MEMO &&
+        r->type != REC_T_TAGS && r->type != REC_T_REF &&
+        (strlen(c->val) >= sizeof text ||
+         !rec_num_parse(r->type, r->args, c->val, &v)))
+        return add_note(c, r->label, c->val);
+    return rec_draft_set(c->draft, f, c->val);
+}
+
 /* One property. full gets the value of FN. */
 static int take_prop(Card *c, char *full, u16 size)
 {
@@ -317,6 +401,15 @@ static int take_prop(Card *c, char *full, u16 size)
         rc = put_day(c, CF_ANNIV, value);
     } else if (is(name, "CATEGORIES")) {
         rc = put(c, CF_CAT, part(c, value, 0, 0));
+    } else if (is(name, "UID")) {
+        c->uid = uid_hash(part(c, value, 0, 0));
+    } else if (is(name, "KIND") || is(name, "X-ADDRESSBOOKSERVER-KIND")) {
+        if (is(value, "group"))
+            rc = rec_draft_set(c->draft, c->map->f[CF_KIND], "group");
+    } else if (is(name, "MEMBER") || is(name, "X-ADDRESSBOOKSERVER-MEMBER")) {
+        rc = put_member(c, value);
+    } else if (gus_strnicmp(name, "X-GUS-", 6) == 0) {
+        rc = put_custom(c, name + 6, params, value);
     } else if (is(name, "NOTE")) {
         rc = add_note(c, "", part(c, value, 0, 0));
     } else {
@@ -333,13 +426,75 @@ static int read_card(Card *c)
 
     full[0] = 0;
     c->note[0] = 0;
+    c->uid = 0;
+    c->group = 0;
     while (rc == GE_OK && next_prop(c) &&
            gus_strnicmp(c->line, "END:VCARD", 9) != 0)
         rc = take_prop(c, full, sizeof full);
+    /* A group has its name in one piece. */
+    if (rc == GE_OK && full[0] &&
+        rec_draft_get(c->draft, c->map->f[CF_KIND], NULL, 0) > 0)
+        rc = rec_draft_set(c->draft, c->map->f[CF_NAME], full);
     if (rc == GE_OK)
         rc = put_full_name(c, full);
     if (rc == GE_OK && c->note[0])
         rc = rec_draft_set(c->draft, c->map->f[CF_NOTE], c->note);
+    return rc;
+}
+
+/* Remembers who the card with a UID is. Without memory groups lose members, not
+ * the import its contacts. */
+static void remember(Card *c, u32 id)
+{
+    const u16 b = c->nknown / KNOWN;
+
+    if (c->group) {
+        if (c->gid == NULL)
+            c->gid = (u32 *)mem_palloc(GROUPS_MAX * sizeof(u32));
+        if (c->gid != NULL && c->ngroups < GROUPS_MAX)
+            c->gid[c->ngroups++] = id;
+    }
+    if (c->uid == 0 || b >= KNOWN_BLOCKS)
+        return;
+    if (c->known[b] == NULL)
+        c->known[b] = (Known *)mem_palloc(KNOWN * sizeof(Known));
+    if (c->known[b] == NULL)
+        return;
+    c->known[b][c->nknown % KNOWN].uid = c->uid;
+    c->known[b][c->nknown % KNOWN].id = id;
+    c->nknown++;
+}
+
+static u32 who(const Card *c, u32 uid)
+{
+    u16 i;
+
+    for (i = 0; i < c->nknown; i++)
+        if (c->known[i / KNOWN][i % KNOWN].uid == uid)
+            return c->known[i / KNOWN][i % KNOWN].id;
+    return 0;
+}
+
+/* All cards are there: the members of groups are ids from now on. */
+static int fill_groups(Doc *d, Card *c)
+{
+    const RecSet *s = rec_of(d);
+    const int f = c->map->f[CF_MEMBERS];
+    u32 *id = (u32 *)mem_palloc(CD_MEMBERS * sizeof(u32));
+    u16 g, n, i, k;
+    int rc = id != NULL ? GE_OK : GE_NOMEM;
+
+    for (g = 0; rc == GE_OK && g < c->ngroups; g++) {
+        rec_get(s, rec_find(s, c->gid[g]), f, c->val, VALUE + 1);
+        n = cd_ids(c->val, id, CD_MEMBERS);
+        for (i = k = 0; i < n; i++) {
+            id[k] = who(c, id[i]);
+            k = (u16)(k + (id[k] != 0));
+        }
+        cd_ids_text(id, k, c->val, VALUE + 1);
+        rc = rec_set(d, c->gid[g], f, c->val, DOC_JOIN);
+    }
+    mem_pfree(id);
     return rc;
 }
 
@@ -373,8 +528,10 @@ int cd_vcard_read(Doc *d, IoRd *r, u16 *added, RecStepFn step, void *ctx)
         rc = read_card(&c);
         if (rc == GE_OK && cd_complete(c.draft, &map)) {
             rc = rec_bulk_add(bulk, c.draft, 0, &id);
-            if (rc == GE_OK)
+            if (rc == GE_OK) {
                 ++*added;
+                remember(&c, id);
+            }
         }
         if (rc == GE_OK && step != NULL)
             rc = step(ctx, *added);
@@ -385,8 +542,15 @@ int cd_vcard_read(Doc *d, IoRd *r, u16 *added, RecStepFn step, void *ctx)
         end = rec_bulk_flush(bulk);
         rc = rc == GE_OK ? end : rc;
     }
+    if (c.ngroups > 0) {
+        end = fill_groups(d, &c);
+        rc = rc == GE_OK ? end : rc;
+    }
     rec_bulk_free(bulk);
     rec_draft_free(c.draft);
+    for (end = 0; end < KNOWN_BLOCKS; end++)
+        mem_pfree(c.known[end]);
+    mem_pfree(c.gid);
     mem_pfree(c.line);
     mem_pfree(c.val);
     mem_pfree(c.note);
@@ -436,9 +600,84 @@ static void begin(Out *o, const char *name)
     o->col = (u16)strlen(name);
 }
 
+/* ;X-LABEL="Shoe size": */
+static void begin_param(Out *o, const char *label)
+{
+    const char *p;
+
+    for (p = ";X-LABEL=\""; *p; p++)
+        put_byte(o, *p);
+    for (; *label; label++)
+        if (*label != '"') {
+            if ((u8)*label >= 0x80) {
+                put_byte(o, 0xC0 | (u8)*label >> 6);
+                put_byte(o, 0x80 | ((u8)*label & 0x3F));
+            } else {
+                put_byte(o, *label);
+            }
+        }
+    put_byte(o, '"');
+    put_byte(o, ':');
+}
+
 static void end(Out *o)
 {
     io_puts(o->w, "\r\n");
+}
+
+/* The UID of a card: the same each time, and another in another book. */
+static void put_uid(Out *o, const RecSet *s, const CdMap *m, RecNo no)
+{
+    char buf[80];
+
+    cd_name(s, m, no, buf, sizeof buf);
+    gus_fmt(buf, sizeof buf, "gus-%lu-%08lx", (unsigned long)rec_id(s, no),
+            (unsigned long)gus_crc32(0, (const u8 *)buf, (u16)strlen(buf)));
+    put_text(o, buf, 0);
+}
+
+/* The members of a group, and the fields of the user's own. */
+static void write_more(Out *o, const RecSet *s, const CdMap *m, RecNo no,
+                       char *buf)
+{
+    const char *p;
+    char name[REC_NAME_MAX + 8];
+    u32 *id;
+    u16 n, i, k;
+    RecNo at;
+    int f, c;
+
+    begin(o, "UID:");
+    put_uid(o, s, m, no);
+    end(o);
+    if (cd_is_group(s, m, no)) {
+        io_puts(o->w, "X-ADDRESSBOOKSERVER-KIND:group\r\n");
+        rec_get(s, no, m->f[CF_MEMBERS], buf, REC_TEXT_MAX + 1);
+        id = (u32 *)mem_palloc(CD_MEMBERS * sizeof(u32));
+        n = id != NULL ? cd_ids(buf, id, CD_MEMBERS) : 0;
+        for (i = 0; i < n; i++) {
+            at = rec_find(s, id[i]);
+            if (at == REC_NONE)
+                continue;
+            begin(o, "X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:");
+            put_uid(o, s, m, at);
+            end(o);
+        }
+        mem_pfree(id);
+    }
+    for (c = 0; (f = cd_custom(s, m, c)) >= 0; c++) {
+        if (rec_get(s, no, f, buf, REC_TEXT_MAX + 1) == 0)
+            continue;
+        gus_strlcpy(name, "X-GUS-", sizeof name);
+        p = rec_field_info(s, f)->name;
+        gus_strlcat(name, strncmp(p, "x_", 2) == 0 ? p + 2 : p, sizeof name);
+        for (k = 6; name[k]; k++)
+            name[k] = (char)(name[k] == '_' ? '-' : gus_toupper((u8)name[k]));
+        begin(o, name);
+        begin_param(o, rec_field_info(s, f)->label);
+        put_text(o, buf, 0);
+        end(o);
+    }
 }
 
 static void write_card(Out *o, const RecSet *s, const CdMap *m, RecNo no,
@@ -489,6 +728,7 @@ static void write_card(Out *o, const RecSet *s, const CdMap *m, RecNo no,
         }
         end(o);
     }
+    write_more(o, s, m, no, buf);
     io_puts(o->w, "END:VCARD\r\n");
 }
 
@@ -508,6 +748,22 @@ int cd_vcard_write(RecView *v, IoWr *w)
     o.col = 0;
     for (row = 0; row < rec_view_count(v) && w->err == GE_OK; row++)
         write_card(&o, s, &map, rec_view_at(v, row), buf);
+    mem_pfree(buf);
+    return io_wr_err(w);
+}
+
+int cd_vcard_one(const RecSet *s, RecNo no, IoWr *w)
+{
+    char *buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
+    CdMap map;
+    Out o;
+
+    if (buf == NULL)
+        return GE_NOMEM;
+    cd_map(&map, s);
+    o.w = w;
+    o.col = 0;
+    write_card(&o, s, &map, no, buf);
     mem_pfree(buf);
     return io_wr_err(w);
 }

@@ -1627,12 +1627,12 @@ static void new_order(RecView *v, const List *l, const RecSort *o)
     ordered(v);
 }
 
-/* A list like that of another view, or NULL: like the file. */
+/* A list like that of another view, or NULL: like the file. l may have a block
+ * already. */
 static int list_like(List *l, RecSet *s, const RecView *from)
 {
     int rc;
 
-    memset(l, 0, sizeof *l);
     rc = list_need(s, l, (u16)(s->count + 1));
     if (rc != GE_OK)
         return rc;
@@ -1694,7 +1694,15 @@ int rec_view_sort(RecView *v, const RecSort *sort)
         memset(&other->all, 0, sizeof other->all);
         rec_view_free(other);
     } else {
+        /* A new view has its list, which with a large file is 16 KB. */
+        memset(&l, 0, sizeof l);
+        if (!v->valid && v->job == NULL) {
+            l = v->all;
+            memset(&v->all, 0, sizeof v->all);
+        }
         rc = list_like(&l, s, other);
+        if (rc != GE_OK)
+            mem_free(l.h);
     }
     if (rc == GE_OK)
         new_order(v, &l, &o);

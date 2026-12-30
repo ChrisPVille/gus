@@ -387,6 +387,8 @@ TuiWin *tui_win_create(const TuiWinClass *cls, const char *title, int x,
             (top->flags & TW_ZOOMED))
             n->flags |= TW_ZOOMED;
     }
+    if (tui_linear && normal(n) && (n->flags & TW_SIZABLE))
+        n->flags |= TW_ZOOMED;  /* one at a time, all the width */
     if (n->flags & TW_ZOOMED) {
         n->rx = (i16)x;
         n->ry = (i16)y;
@@ -419,6 +421,8 @@ void tui_win_destroy(TuiWin *w)
 
     if (w->cls->destroy != NULL)
         w->cls->destroy(w);
+    if (tui_ahead_win == w)
+        tui_ahead_win = NULL;
     damage_shadow(w, 0);
     unlink_win(w);
     tui_damage_drop(w);
@@ -852,9 +856,10 @@ void tui_win_mouse(const ScrEvent *ev)
         at.y0 = ev->y;
         at.x1 = (i16)(at.x0 + 1);
         at.y1 = (i16)(at.y0 + 1);
-        if (tui_rect_cut(&c, &at, &w->client))
-            send_mouse(w, ev);
-        else if (ev->button == 1)
+        if (tui_rect_cut(&c, &at, &w->client)) {
+            if (!send_mouse(w, ev) && ev->button == 2)
+                tui_menu_context(ev->x, ev->y);
+        } else if (ev->button == 1)
             click_border(w, ev);
         return;
     }

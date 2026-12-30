@@ -18,9 +18,6 @@
 
 #define IS_NUMERIC(v) ((u8)((v)->type - FMV_INT) <= FMV_NUM - FMV_INT)
 
-/* Results of the steps below besides 0. */
-#define EV_STOP 1               /* need, budget, or circular: leave the loop */
-
 void fm_val_num(const FmVal *v, FmNum *n)
 {
     if (v->type == FMV_NUM)
@@ -55,7 +52,7 @@ int fm_val_to_num(const FmHost *h, const FmVal *v, FmNum *n)
 
     if (v->type == FMV_ERR)
         return v->err;
-    if (v->type == FMV_AREA)
+    if (v->type == FMV_AREA || v->type == FMV_ARRAY)
         return FME_VALUE;
     if (v->type == FMV_TEXT) {
         if (!fm_text_num(v->u.t, v->len, h->dmy, &h->now, &t, &fmt))
@@ -88,6 +85,7 @@ int fm_val_text(const FmVal *v, char *buf, const char **t, u16 *len)
     case FMV_ERR:
         return v->err;
     case FMV_AREA:
+    case FMV_ARRAY:
         return FME_VALUE;
     default:
         *len = 0;
@@ -150,6 +148,10 @@ FmEval *fm_eval_new(const FmHost *h)
 
 void fm_eval_free(FmEval *e)
 {
+    if (!e)
+        return;
+    fm_arr_clear(e->arrs);
+    mem_pfree(e->aux);
     mem_pfree(e);
 }
 
@@ -165,6 +167,11 @@ int fm_eval_begin(FmEval *e, const FmCell *at, const u8 *code, u16 len)
     e->sp = 0;
     e->run = e->blocked = e->circ = 0;
     e->used = e->cost = 0;
+    e->arr = e->ifs = 0;
+    if (e->arrs) {
+        fm_arr_clear(e->arrs);
+        e->arrs = e->loop = NULL;
+    }
     return GE_OK;
 }
 
@@ -178,8 +185,8 @@ void fm_eval_need(const FmEval *e, FmCell *c)
     *c = e->need;
 }
 
-/* The three parts that say how far a formula is. */
-MemH fm_eval_park(const FmEval *e)
+/* The three parts that say how far a formula is. Its arrays go with them. */
+MemH fm_eval_park(FmEval *e)
 {
     u16 head = (u16)offsetof(FmEval, stack);
     u16 vals = (u16)(e->sp * sizeof(FmVal)), bases = (u16)(e->sp * 2);
@@ -194,7 +201,26 @@ MemH fm_eval_park(const FmEval *e)
     memcpy(p + head + vals, e->base, bases);
     memcpy(p + head + vals + bases, e->text, e->used);
     mem_unlock(h);
+    e->arrs = e->loop = NULL;
+    e->aux = NULL;
     return h;
+}
+
+void fm_eval_drop(MemH h)
+{
+    FmArr *arrs;
+    FmAux *aux;
+    const u8 *p;
+
+    if (!h)
+        return;
+    p = mem_lock(h);
+    memcpy(&arrs, p + offsetof(FmEval, arrs), sizeof arrs);
+    memcpy(&aux, p + offsetof(FmEval, aux), sizeof aux);
+    mem_unlock(h);
+    mem_free(h);
+    fm_arr_clear(arrs);
+    mem_pfree(aux);
 }
 
 void fm_eval_unpark(FmEval *e, MemH h, const u8 *code, u16 len)
@@ -202,6 +228,8 @@ void fm_eval_unpark(FmEval *e, MemH h, const u8 *code, u16 len)
     u16 head = (u16)offsetof(FmEval, stack), vals, bases;
     const u8 *p = mem_lock(h);
 
+    fm_arr_clear(e->arrs);
+    mem_pfree(e->aux);
     memcpy(e, p, head);
     vals = (u16)(e->sp * sizeof(FmVal));
     bases = (u16)(e->sp * 2);
@@ -242,7 +270,7 @@ static FmVal *push(FmEval *e, u8 type)
 
 /* Gives value v of the stack this text, which may lie anywhere. It goes to
  * offset `to` of e->text, and all text after it is dropped. */
-static void set_text(FmEval *e, FmVal *v, const char *t, u16 len, u16 to)
+void fm_ev_text(FmEval *e, FmVal *v, const char *t, u16 len, u16 to)
 {
     if (len > FM_TEXT_MAX || to + len > EV_TEXT) {
         set_err(v, FME_VALUE);
@@ -257,7 +285,7 @@ static void set_text(FmEval *e, FmVal *v, const char *t, u16 len, u16 to)
 }
 
 /* What came back from the host for a cell: 0 if the value can be used. */
-static int usable(FmEval *e, const FmCell *c, int state, const FmVal *v)
+int fm_ev_usable(FmEval *e, const FmCell *c, int state, const FmVal *v)
 {
     if (state == FM_CLEAN) {
         if (v->type != FMV_ERR || v->err != FME_CIRC)
@@ -289,11 +317,11 @@ static int deref(FmEval *e, FmVal *v)
         return 0;
     }
     e->ret.type = FMV_EMPTY;
-    rc = usable(e, &c, e->host->get(e->host->ctx, &c, &e->ret), &e->ret);
+    rc = fm_ev_usable(e, &c, e->host->get(e->host->ctx, &c, &e->ret), &e->ret);
     if (rc)
         return rc;
     if (e->ret.type == FMV_TEXT) {
-        set_text(e, v, e->ret.u.t, e->ret.len, e->used);
+        fm_ev_text(e, v, e->ret.u.t, e->ret.len, e->used);
     } else {
         fm_val_copy(v, &e->ret);
         v->len = 0;
@@ -461,41 +489,46 @@ static void concat(FmEval *e, FmVal *a, const FmVal *b)
     }
     memcpy(e->out, ta, la);
     memcpy(e->out + la, tb, lb);
-    set_text(e, a, e->out, (u16)(la + lb), e->base[e->sp - 2]);
+    fm_ev_text(e, a, e->out, (u16)(la + lb),
+               e->loop ? e->loop_used : e->base[e->sp - 2]);
 }
 
-static int binary(FmEval *e, u8 op)
+void fm_ev_op(FmEval *e, u8 op, FmVal *a, const FmVal *b)
 {
-    FmVal *a = &e->stack[e->sp - 2], *b = a + 1;
-
-    if ((a->type == FMV_AREA && deref(e, a)) ||
-        (b->type == FMV_AREA && deref(e, b)))
-        return EV_STOP;
     if (op <= OP_POW)
         arithmetic(e, op, a, b);
     else if (op == OP_CAT)
         concat(e, a, b);
     else
         compare(op, a, b);
+}
+
+static int binary(FmEval *e, u8 op)
+{
+    FmVal *a = &e->stack[e->sp - 2], *b = a + 1;
+
+    if (fm_many(e, a) || fm_many(e, b))
+        return fm_arr_binary(e, op);
+    if ((a->type == FMV_AREA && deref(e, a)) ||
+        (b->type == FMV_AREA && deref(e, b)))
+        return EV_STOP;
+    fm_ev_op(e, op, a, b);
     e->sp--;
     if (a->type != FMV_TEXT)
         e->used = e->base[e->sp - 1];
     return 0;
 }
 
-static int unary(FmEval *e, u8 op)
+void fm_ev_unary(FmEval *e, u8 op, FmVal *a)
 {
-    FmVal *a = &e->stack[e->sp - 1];
     FmNum x, y;
     int rc;
 
-    if (a->type == FMV_AREA && op != OP_PAREN && deref(e, a))
-        return EV_STOP;
     if (op == OP_PLUS || op == OP_PAREN)
-        return 0;
+        return;
     if (a->type == FMV_INT && op == OP_NEG && (u32)a->u.i != SIGN) {
         a->u.i = -a->u.i;
-        return 0;
+        return;
     }
     rc = fm_val_to_num(e->host, a, &x);
     if (!rc) {
@@ -506,7 +539,6 @@ static int unary(FmEval *e, u8 op)
             rc = fm_div(&x, &x, &y);
         }
     }
-    e->used = e->base[e->sp - 1];
     if (rc) {
         set_err(a, rc);
     } else {
@@ -514,6 +546,66 @@ static int unary(FmEval *e, u8 op)
         a->err = 0;
         a->u.n = x;
     }
+}
+
+static int unary(FmEval *e, u8 op)
+{
+    FmVal *a = &e->stack[e->sp - 1];
+
+    if (op == OP_PAREN)
+        return 0;
+    if (fm_many(e, a))
+        return fm_arr_unary(e, op);
+    if (a->type == FMV_AREA && deref(e, a))
+        return EV_STOP;
+    fm_ev_unary(e, op, a);
+    if (a->type != FMV_TEXT)
+        e->used = e->base[e->sp - 1];
+    return 0;
+}
+
+int fm_ev_truth(FmEval *e, const FmVal *a, int *truth)
+{
+    FmNum x;
+    int rc;
+
+    if (a->type == FMV_TEXT) {
+        *truth = a->len == 4 && gus_strnicmp(a->u.t, "TRUE", 4) == 0;
+        return *truth || (a->len == 5 &&
+                          gus_strnicmp(a->u.t, "FALSE", 5) == 0)
+            ? 0 : FME_VALUE;
+    }
+    rc = fm_val_to_num(e->host, a, &x);
+    *truth = rc == 0 && x.hi != 0;
+    return rc;
+}
+
+/* An IF whose test is an array calculates both branches, one after the other,
+ * with the test below them on the stack: it is marked with err, and len is the
+ * place of the JMP between the branches. */
+static int waiting_test(const FmEval *e, u8 below, u16 jmp)
+{
+    const FmVal *a = &e->stack[e->sp - below];
+
+    return e->ifs && e->sp >= below &&
+        (a->type == FMV_ARRAY || a->type == FMV_AREA) && a->err &&
+        a->len == jmp;
+}
+
+/* The end of an IF: the same with all three on the stack. */
+static int if_ends(FmEval *e)
+{
+    u16 jmp;
+
+    if (!e->ifs || e->sp < 3)
+        return 0;
+    jmp = e->stack[e->sp - 3].len;
+    if (!waiting_test(e, 3, jmp) ||
+        (u16)(jmp + 3 + gus_get16(e->code + jmp + 1)) != e->pc)
+        return 0;
+    if (fm_arr_if(e))
+        return EV_STOP;
+    e->ifs--;
     return 0;
 }
 
@@ -522,20 +614,19 @@ static int unary(FmEval *e, u8 op)
 static int branch(FmEval *e, u16 distance)
 {
     FmVal *a = &e->stack[e->sp - 1];
-    FmNum x;
     int rc, truth;
     u16 to = (u16)(e->pc + 3 + distance);
 
+    if (fm_many(e, a) && e->ifs < EV_IFS) {
+        a->err = 1;
+        a->len = (u16)(to - 3);
+        e->ifs++;
+        e->pc = (u16)(e->pc + 3);
+        return 0;
+    }
     if (a->type == FMV_AREA && deref(e, a))
         return EV_STOP;
-    if (a->type == FMV_TEXT) {
-        truth = a->len == 4 && gus_strnicmp(a->u.t, "TRUE", 4) == 0;
-        rc = truth || (a->len == 5 &&
-                       gus_strnicmp(a->u.t, "FALSE", 5) == 0) ? 0 : FME_VALUE;
-    } else {
-        rc = fm_val_to_num(e->host, a, &x);
-        truth = rc == 0 && x.hi != 0;
-    }
+    rc = fm_ev_truth(e, a, &truth);
     if (rc) {
         /* the JMP before the second branch knows where IF ends */
         set_err(a, rc);
@@ -573,10 +664,13 @@ static int arguments(FmEval *e, const FmFuncDef *d, FmVal *arg, u8 argc)
 static int call(FmEval *e, u8 id, u8 argc)
 {
     const FmFuncDef *d = fm_func_def(id);
+    const u8 flags = d->flags;          /* d may be gone after the call */
     FmCall *c = &e->call;
     FmVal *arg = &e->stack[e->sp - argc];
     int rc = 0;
 
+    if ((e->arr || e->arrs) && fm_arr_lifts(e, d, arg, argc))
+        return fm_arr_call(e, d, argc);
     if (!e->run) {
         rc = arguments(e, d, arg, argc);
         if (rc == EV_STOP)
@@ -591,6 +685,7 @@ static int call(FmEval *e, u8 id, u8 argc)
         memset(&e->ret, 0, sizeof e->ret);
         e->run = 1;
     }
+    c->def = d;                 /* may have moved: see fm_more_def */
     if (rc == 0) {
         rc = d->fn(c);
         if (e->circ || rc == FM_YIELD)
@@ -599,6 +694,10 @@ static int call(FmEval *e, u8 id, u8 argc)
         rc = -rc;
     }
     e->run = 0;
+    if (flags & FMF_ARRAY)
+        e->arr--;
+    if (e->arrs)
+        fm_arr_done(e, arg, argc);
     if (argc == 0)
         push(e, FMV_EMPTY);
     else
@@ -606,7 +705,7 @@ static int call(FmEval *e, u8 id, u8 argc)
     if (rc)
         set_err(arg, rc);
     else if (e->ret.type == FMV_TEXT)
-        set_text(e, arg, e->ret.u.t, e->ret.len, e->base[e->sp - 1]);
+        fm_ev_text(e, arg, e->ret.u.t, e->ret.len, e->base[e->sp - 1]);
     else
         fm_val_copy(arg, &e->ret);
     if (arg->type != FMV_TEXT)
@@ -668,7 +767,7 @@ static void name_value(FmEval *e, u16 id)
         v->type = FMV_AREA;
         v->u.r = r;
     } else if (t.type == FMV_TEXT) {
-        set_text(e, v, t.u.t, t.len, e->used);
+        fm_ev_text(e, v, t.u.t, t.len, e->used);
     } else {
         fm_val_copy(v, &t);
     }
@@ -712,10 +811,10 @@ static int cell_value(FmEval *e, const u8 *p)
         v->type = FMV_EMPTY;
         state = e->host->get(e->host->ctx, &c, v);
         if ((state != FM_CLEAN || v->type == FMV_ERR) &&
-            usable(e, &c, state, v))
+            fm_ev_usable(e, &c, state, v))
             return EV_STOP;
         if (v->type == FMV_TEXT)
-            set_text(e, v, v->u.t, v->len, used);
+            fm_ev_text(e, v, v->u.t, v->len, used);
         e->base[e->sp++] = used;
     }
     e->pc = (u16)(e->pc + (op & REF_SHEET ? 5 : 4));
@@ -729,6 +828,18 @@ static int finish(FmEval *e)
 
     if (e->sp == 0)
         push(e, FMV_EMPTY);
+    if (fm_many(e, v)) {
+        if (v->type == FMV_AREA && fm_arr_finish(e))
+            return EV_STOP;
+        if (v->type == FMV_ARRAY) {     /* its first element, for all others */
+            FmArr *a = v->u.a;          /* see fm_arr_result */
+
+            fm_val_copy(&e->ret, &a->v[0]);
+            if (*e->code == OP_MATRIX)
+                return 0;
+            fm_val_copy(v, &e->ret);
+        }
+    }
     if (v->type == FMV_AREA && deref(e, v))
         return EV_STOP;
     if (v->type == FMV_NUM) {
@@ -784,8 +895,7 @@ static int step(FmEval *e)
             rc = unary(e, op);
             break;
         case OP_FUNC:
-            if (p[1] != FN_IF)
-                rc = call(e, p[1], p[2]);
+            rc = p[1] == FN_IF ? if_ends(e) : call(e, p[1], p[2]);
             break;
         case OP_BADFUNC:
             e->sp = (u8)(e->sp - p[1]);
@@ -796,8 +906,19 @@ static int step(FmEval *e)
         case OP_JF:
             return branch(e, gus_get16(p + 1));
         case OP_JMP:
-            e->pc = (u16)(e->pc + 3 + gus_get16(p + 1));
+            e->pc = (u16)(e->pc + 3 +
+                          (waiting_test(e, 2, e->pc) ? 0 : gus_get16(p + 1)));
             return 0;
+        case OP_MATRIX:
+        case OP_ARRAY:
+            e->arr++;
+            break;
+        case OP_LIST:
+            fm_arr_list(e, p, push(e, FMV_EMPTY));
+            break;
+        case OP_PART:           /* the host asked for the wrong cell */
+            push(e, FMV_ERR)->err = FME_REF;
+            break;
         case OP_NAME:
             name_value(e, gus_get16(p + 1));
             break;
@@ -847,12 +968,12 @@ static int quick(FmEval *e)
             left--;
             if (state != FM_CLEAN || top->type >= FMV_TEXT) {
                 if ((state != FM_CLEAN || top->type == FMV_ERR) &&
-                    usable(e, &at, state, top)) {
+                    fm_ev_usable(e, &at, state, top)) {
                     rc = EV_STOP;
                     break;
                 }
                 if (top->type == FMV_TEXT) {
-                    set_text(e, top, top->u.t, top->len, used);
+                    fm_ev_text(e, top, top->u.t, top->len, used);
                     *base = used;
                     used = e->used;
                     base++;
@@ -928,11 +1049,13 @@ static int quick(FmEval *e)
             top[-1].err = (u8)c;
             continue;
         case OP_JMP:
+            if (e->ifs)
+                goto other;
             p += 3 + gus_get16(p + 1);
             left--;
             continue;
         case OP_FUNC:
-            if (p[1] == FN_IF) {            /* only there for the text */
+            if (p[1] == FN_IF && !e->ifs) { /* only there for the text */
                 p += 3;
                 left--;
                 continue;
@@ -986,7 +1109,7 @@ int fm_eval_run(FmEval *e, u16 *budget)
         }
         if (e->left == 0)
             break;
-        if (!e->run) {          /* a function that goes on counts its own */
+        if (!e->run && !e->loop) {  /* what goes on counts its own */
             rc = quick(e);
             if (rc != EV_OTHER)
                 continue;
@@ -1034,7 +1157,7 @@ int fm_fetch(FmCall *c, const FmCell *at, FmVal *v)
     v->type = FMV_EMPTY;
     if (!e->host->get)
         return FME_REF;
-    return usable(e, at, e->host->get(e->host->ctx, at, v), v) ? FM_YIELD : 0;
+    return fm_ev_usable(e, at, e->host->get(e->host->ctx, at, v), v) ? FM_YIELD : 0;
 }
 
 /* at_on: 0 not begun, 1 before argument at_arg, 2 inside its area. */
@@ -1043,18 +1166,49 @@ int fm_scan(FmCall *c, u8 first, u8 last, FmVal *v)
     FmEval *e = c->eval;
     const FmHost *h = e->host;
     const FmVal *a;
-    int state;
+    int state, skip;
 
     for (;;) {
         a = &c->arg[c->at_arg];
+        if (c->at_on == 2 && a->type == FMV_ARRAY) {
+            if (e->left == 0)
+                return FM_YIELD;
+            e->left--;
+            if (c->next.row < a->u.a->rows) {
+                c->at = c->next;
+                fm_val_copy(v, &a->u.a->v[c->at.row * a->u.a->cols +
+                                          c->at.col]);
+                if (c->next.col + 1U < a->u.a->cols) {
+                    c->next.col++;
+                } else {
+                    c->next.col = 0;
+                    c->next.row++;
+                }
+                if (v->type == FMV_EMPTY || v->type == FMV_NONE)
+                    continue;
+                return 0;
+            }
+            c->at_on = 1;
+            c->at_arg++;
+            continue;
+        }
         if (c->at_on == 2) {
             if (e->left == 0)
                 return FM_YIELD;
             e->left--;
             if (c->next.row <= a->u.r.r1 && h->next &&
                 (state = h->next(h->ctx, &a->u.r, &c->next, v)) != FM_END) {
+                if (c->skip && (skip = fm_sub_skips(c, &c->next)) != 0) {
+                    if (skip == FM_SKIP_CELL && c->next.col < a->u.r.c1) {
+                        c->next.col++;
+                    } else {
+                        c->next.col = a->u.r.c0;
+                        c->next.row++;
+                    }
+                    continue;
+                }
                 if ((state != FM_CLEAN || v->type == FMV_ERR) &&
-                    usable(e, &c->next, state, v))
+                    fm_ev_usable(e, &c->next, state, v))
                     return FM_YIELD;
                 c->at = c->next;
                 if (c->next.col < a->u.r.c1) {
@@ -1078,7 +1232,13 @@ int fm_scan(FmCall *c, u8 first, u8 last, FmVal *v)
             c->at_on = 0;
             return FM_LAST;
         }
-        if (a->type != FMV_AREA) {
+        c->next.sheet = c->next.col = 0;
+        c->next.row = 0;
+        if (a->type == FMV_AREA) {
+            c->next.sheet = a->u.r.sheet;
+            c->next.row = a->u.r.r0;
+            c->next.col = a->u.r.c0;
+        } else if (a->type != FMV_ARRAY) {
             c->at_arg++;
             c->direct = 1;
             fm_val_copy(v, a);
@@ -1088,9 +1248,6 @@ int fm_scan(FmCall *c, u8 first, u8 last, FmVal *v)
             }
             return 0;
         }
-        c->next.sheet = a->u.r.sheet;
-        c->next.row = a->u.r.r0;
-        c->next.col = a->u.r.c0;
         c->at_on = 2;
         c->direct = 0;
     }
@@ -1103,6 +1260,10 @@ int fm_arg_value(FmCall *c, u8 i)
     FmCell at;
     int rc;
 
+    if (a->type == FMV_ARRAY && a->u.a->n == 1)
+        fm_val_copy(a, &a->u.a->v[0]);
+    if (a->type == FMV_ARRAY)
+        return FME_VALUE;
     if (a->type != FMV_AREA)
         return a->type == FMV_ERR ? a->err : 0;
     if (a->u.r.r0 != a->u.r.r1 || a->u.r.c0 != a->u.r.c1)
@@ -1114,7 +1275,7 @@ int fm_arg_value(FmCall *c, u8 i)
     if (rc)
         return rc;
     if (v.type == FMV_TEXT)             /* the host's copy may move */
-        set_text(e, a, v.u.t, v.len, e->used);
+        fm_ev_text(e, a, v.u.t, v.len, e->used);
     else
         fm_val_copy(a, &v);
     return a->type == FMV_ERR ? a->err : 0;

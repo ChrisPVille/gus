@@ -93,6 +93,43 @@ static void test_category(void)
     ct_end();
 }
 
+/* The number that Term is asked to dial. */
+static char dialled[40];
+
+static int telephone(void *ctx, u16 cmd, const TuiArg *arg)
+{
+    (void)ctx;
+    if (cmd != CMD_TERM_CALL)
+        return GE_UNSUPPORTED;
+    gus_strlcpy(dialled, arg->str, sizeof dialled);
+    return GE_OK;
+}
+
+static void test_dial(void)
+{
+    static const Step second[] = { { SK_DOWN, NULL, 0 },
+                                   { SK_ENTER, NULL, 0 } };
+    static const Step none[] = { { SK_ESC, NULL, 0 } };
+
+    ct_book("p.grf", ct_people);
+    ct_mem("p.grf");
+    CHECK_EQ(tui_cmd_handler(telephone, NULL, NULL), GE_OK);
+    ct_cmd(CMD_CARDS_DIAL);             /* one number: at once */
+    CHECK_STR(dialled, "020 7946 0001");
+    ct_key(SK_DOWN);
+    ASKING(second, tui_cmd(CMD_CARDS_DIAL, NULL));
+    CHECK_STR(dialled, "555 0101");
+    dialled[0] = 0;
+    ASKING(none, tui_cmd(CMD_CARDS_DIAL, NULL));
+    CHECK_STR(dialled, "");
+    rec_set(cd_wins->book->doc, 1, cd_wins->map.f[CF_PHONE], "", 0);
+    ct_key(SK_HOME);
+    ct_cmd(CMD_CARDS_DIAL);
+    CHECK_STR(dialled, "");
+    CHECK(dt_sees("There is no telephone number"));
+    ct_end();
+}
+
 /* A new contact through the form, and what the form refuses. */
 static void test_form(void)
 {
@@ -389,6 +426,7 @@ int main(int argc, char **argv)
     GT_RUN(test_find);
     GT_RUN(test_category);
     GT_RUN(test_form);
+    GT_RUN(test_dial);
     GT_RUN(test_delete);
     GT_RUN(test_two_windows);
     GT_RUN(test_crash);

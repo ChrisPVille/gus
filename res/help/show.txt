@@ -44,26 +44,32 @@ Layout... in the Slides menu sets how a slide is laid out:
   Title         the title in the middle, for the beginning and for parts
   Two columns   Second Column in the Format menu says where the second one starts; else Show divides the text
   Table         rows with Tab between the cells
-  Chart         room for an object
+  Chart         room for a chart, see [[show.charts|Charts on Slides]]
   Quotation     and below it who said it
   Code          lines as they are, never wrapped
 
-Every slide can hold every kind of text; the Format menu has them.
+The layout can be chosen at any time. Text that is there already changes with it: bullets become lines of code, rows of a table or a quotation, and back. Only what you have given another format stays as it is. Every slide can hold every kind of text; the Format menu has them.
 
 @topic show.charts Charts on Slides
+@full
 Chart... in the Slides menu asks for what a chart shows, and changes the one that is on the slide. Numbers of a series stand with semicolons between them; an empty place is a gap.
 
-A chart is a paragraph of the outline, below the title, and can also be written there:
+The quickest way to a slide with a chart: New Slide, type the title, then Chart... in the Slides menu. The layout Chart is for a slide with nothing else on it; a chart can also stand below bullets.
+
+@all
+A chart is a paragraph of the outline, below the title, and can also be written there. Choose the layout Chart, press Enter after the title and type its words, or type them first and choose the layout then:
 
   chart kind=bar labels="Jan;Feb" names="North;South" v1=120;135 v2=80;95
 
 kind is bar, line, scatter or pie; v1 to v6 are the numbers of each series, separated by semicolons; title, min and max may follow.
 
+@full
   chart file=sales.gc range=A1:C5 kind=line
   chart file=sales.gc chart=1
 
 take the numbers, or a whole chart, from a workbook of Calc (not on DOS). It is read again when it has been saved; Refresh Links in the File menu does it at once.
 
+@all
 See also [[calc.charts|Charts]].
 
 @topic show.themes Deck Setup

@@ -1,0 +1,90 @@
+# full.lst -- what the DOS edition leaves out: the requirements of Phases 1 and
+# 2 that docs/phase0/catalogue.md marks "Full" (docs/phase0/decisions.md, "The
+# DOS edition carries the spec's subset"). Read by tools/grc.py --edition dos;
+# FULLONLY in mk/ovl.mk has the source files. docs/phase0/dosfit.md says more.
+#
+#   command NAME...      nowhere: no name, no title, no key, no menu item, and
+#                        no word of the menu of 1-2-3
+#   item MENU COMMAND... only the items of that menu
+#   topic NAME...        of the help; links to it become plain text
+#   control DIALOG ID    a control of a dialog
+#   cut STR "TEXT"...    the lines of a string that have TEXT in them
+#   change STR "A" "B"   A to B in a string
+#
+# A line of the help with nothing but links to such topics goes too; other text is
+# left out between "@full" and "@all". Strings and dialogs stay: they are on the
+# disk only.
+
+# Desk: DK-11 compare, DK-15 activity, DK-16 archives, DK-17 search index
+command desk.compare files.compare files.versions list.next list.prev list.only
+command desk.activity files.activity
+command pack.archive pack.floppy
+command desk.index
+topic compare activity archive searchindex
+
+# Write: WR-23 sections, WR-30 pictures, WR-26 mail merge, WR-27 links to Calc,
+# WR-28 thesaurus and style, WR-31 books
+command insert.section insert.image
+command doc.merge insert.merge
+command insert.link links.refresh
+command spell.thesaurus doc.style
+command doc.book doc.wholebook
+topic write.sections write.images write.merge write.links write.thesaurus
+topic write.style write.book
+
+# Calc: CA-15 history, CA-23 crosstabs, CA-24 goal seek and what-if tables,
+# CA-25 links to workbooks, CA-26 array formulas, CA-19 other formats
+command calc.history
+item MENU_CALC file.versions
+command calc.cross calc.cross.again
+command calc.goal calc.whatif calc.whatif.again
+command calc.links
+command calc.array
+topic calc.history calc.versions calc.arrays calc.crosstab calc.goal
+topic calc.whatif calc.links calc.formats
+change STR_CA_USAGE "gc csv tsv wk1 slk dbf ps" "gc csv tsv ps"
+change STR_CA_USAGE "gc csv tsv wk1 slk dbf sc." "gc csv tsv."
+cut STR_CA_USAGE "(DOS has no"
+
+# Show: SH-9 charts linked from Calc; those of a layout stay (SH-7)
+command show.chart
+
+# Cal: CL-7 printing, CL-14 free time, hours and holidays, CL-15 meeting notes
+item MENU_CAL file.print
+command cal.free cal.holidays cal.options cal.meeting
+topic cal.print cal.free cal.zones cal.meeting
+control DLG_CL_EVENT ID_CL_ZONE
+cut STR_CL_USAGE "--print"
+cut STR_CL_USAGE_2 "--print" "--view" "--count"
+change STR_CL_USAGE_2 "ics (iCalendar), csv, or pages: ps, pdf, pcl or prn" "ics (iCalendar) or csv"
+change STR_CL_USAGE "lists and pages show" "lists show"
+cut STR_CL_FORMATS "Print"
+
+# Cards: CD-6 duplicates, CD-11 history
+command cards.merge cards.history
+topic cards.merge cards.history
+
+# Plan: PL-8 iCalendar, PL-12 printing
+item MENU_PLAN file.print
+topic plan.print
+cut STR_PL_USAGE "--print"
+cut STR_PL_USAGE2 "--print" "pages:"
+change STR_PL_USAGE2 "csv, ics (iCalendar), log (the time spent, as CSV), or" "csv or log (the time spent, as CSV)"
+change STR_PL_USAGE2 "csv or ics" "csv"
+cut STR_PL_USAGE3 "--printer"
+change STR_PL_FORMATS ".ics, .csv, .ps, .pdf, .pcl or .prn." ".csv."
+change STR_PL_EXPORT_NAME "tasks.ics" "tasks.csv"
+
+# Notes: NT-6 journal, NT-7 templates, NT-12 checklists, NT-13 web pages; NT-8
+# links to any object
+command notes.journal cal.journal
+command notes.template
+command notes.check notes.task
+command notes.publish
+command link.copy
+topic notes.templates notes.check notes.publish
+cut STR_NT_USAGE "--publish"
+
+# Looking after files: AD-2, AD-3, AD-7, AD-8
+command stats.show
+topic stats admin

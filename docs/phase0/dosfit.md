@@ -137,12 +137,142 @@ exported a deck of 11 slides with 41 loads in all (49 with the new work); before
 each slide took about 40.
 
 Every module has to be in `OVL` or in `RESIDENT` (`mk/ovl.mk`). One that is
-in neither stops the build: a snapshot with six new files had grown to
+in neither stopped the build then (now a warning, and `make dist` fails): a snapshot with six new files had grown to
 239,442 bytes without a word.
 
 The overlay table and the vectors (10 bytes each, 1,900 of them) share 64 KB
 with the last packed segment of code, which is 32 KB at most now
 (`mk/dos.lnk`); with 48 KB five tests did not link.
+
+## Fourth pass: Phase 2 whole, gates, the edition for DOS (DR-20)
+
+Measured on 2026-12-30 with the tree in which all of Phase 2 was built. "Before"
+is that tree with the build tools as they were; wlink refused to link it.
+
+| | Before | Merged, gates | Without the Full rows | Now |
+|---|---:|---:|---:|---:|
+| Resident code and data, without the stack | 233,154 | 215,474 | 205,442 | 207,362 |
+| Overlay area | 65,536 | 65,536 | 65,536 | 81,920 |
+| Both | 298,690 | 281,010 | 270,978 | 289,282 |
+| Sections | 310 | 286 | 244 | 245 |
+| Vectors | 3,129 | 1,363 | 1,173 | 1,190 |
+| Bytes in overlays | - | 1,702,992 | 1,464,944 | 1,467,328 |
+
+"Now" has more resident functions and a larger area than the third column: see
+Loads. The limit for both is what it was, 225,280 + 65,536 = 290,816 bytes
+(`ovl.py budget`); 1,534 of them are free. With an area of 64 KB 17,918 were.
+Without gates the resident part would be 222,882.
+
+### The linker
+
+wlink 2.0 gives up with E2025 at 2,400 vectors, a leftover of a smaller table;
+the overlay manager itself goes on to 64 KB, 6,500 vectors. `tools/wlinkfix.py`
+makes a copy with the limit raised in `.tools/ow-gus` (`docs/BUILD.md`). It
+knows the official file by its sum and changes nothing else. `tests/overlay`
+links and runs a program with more vectors than that. E2083 is another
+limit, a true one: the vectors, the table and the last packed segment have to
+lie in 64 KB.
+
+### Merging
+
+`ovl.py link` joins cold sections of one directory that call each other, as long as a
+section stays under `OVL_CAP` kilobytes. Hot ones (those with a `MODULE_h`)
+stay as they are listed. What came out is in `gus.lay` beside GUS.EXE: a bar stands
+between what was listed apart. The result depends on nothing but the objects.
+
+The cap is 8 KB, not the 24 of the decision. Loads and kilobytes read in the
+sessions of `make smoke-dos`, with the gates:
+
+| Cap | Resident | Write, find, print | Charts | Show | Cal |
+|---:|---:|---:|---:|---:|---:|
+| none | 216,050 | 195 / 1,631 | 490 | 351 | 377 |
+| 8 | 215,474 | 174 / 1,524 | 468 | 358 | 385 |
+| 12 | 214,562 | 165 / 1,640 | 517 | 373 | 431 |
+| 24 | 213,250 | 207 / 3,057 | 687 | 560 | 590 |
+
+### Gates
+
+Without them each function that another section calls has a vector of 10
+resident bytes. With them a section has one vector for all of these:
+
+- the caller's section gets a stub of 12 bytes for each function it calls, which
+  puts the number of the function into ES and jumps to the gate of the section;
+- the gate, 19 bytes and 5 for each function, is in the section that is called and
+  jumps on.
+
+Arguments, the return address and all other registers stay as they are, so a
+function behind a gate returns straight to the manager as before. ES is free: none of the
+calling conventions passes anything in it or keeps it over a call, and a scan of
+all objects found no function that reads it before setting it. Functions
+whose address is taken, and those that resident code calls, keep their
+vectors. `mk/ovl.py` does this to copies of the objects (`dos/gus.gat`), so the
+C sources know nothing of it. `OVL_GATE := 0` in `mk/ovl.mk` turns it off;
+`tests/overlay` tests it.
+
+### The rows marked Full
+
+`mk/full.mk` lists the files that are not compiled for DOS (`FULLONLY`), 59 of
+them, and their tests. In files that both editions share, code within
+`#ifdef GUS_FULL` is absent on DOS. `res/full.lst` lists the commands, menu items,
+controls and help topics that `tools/grc.py --leave-out` drops; the numbers
+in gusres.h stay the same. A command that is dropped has no name: menus, palette, keys, the
+slash menu and macros cannot reach it. If a DOS file uses something of a file that is
+left out, the link stops and names both.
+
+| Left out | Files | Code in overlays | Resident | Vectors |
+|---|---:|---:|---:|---:|
+| Desk: index, comparison | 5 | 30,631 | 621 | 28 |
+| Migration, statistics, `gus admin` | 3 | 8,477 | 682 | 19 |
+| Write: merge | 4 | 13,543 | 359 | 38 |
+| Write: links | 4 | 12,323 | 381 | 8 |
+| Write: thesaurus, style check | 4 | 14,824 | 369 | 19 |
+| Write: books | 1 | 4,235 | 49 | 3 |
+| Calc: history | 2 | 9,439 | 94 | 16 |
+| Calc: cross tables, goals, links | 5 | 23,408 | 226 | 41 |
+| Calc: more functions | 6 | 21,086 | 51 | 7 |
+| Show: links, notes on a second line | 2 | 2,861 | 296 | 12 |
+| Cal: printing, zones, meetings, tasks | 4 | 10,826 | 423 | 30 |
+| Cards: duplicates, history | 2 | 8,190 | 207 | 19 |
+| Plan: iCalendar, printing | 3 | 16,537 | 1,260 | 20 |
+| Notes: templates, checks, publishing | 3 | 13,216 | 974 | 6 |
+
+The other files of the list (RTF, TeX, troff, WK1, SYLK, dBase, sc) were not in
+GUS.EXE before. The rest of the saving is code in shared files, vectors and
+stubs. A workbook with functions that DOS lacks shows #NAME? there and keeps its
+formulas when it is saved.
+
+### Loads
+
+Moving, typing and calculating in Calc needs five hot sections, 78 KB, since its
+hot functions grew in Phase 2. With an area of 64 KB each Enter made 8 to 15
+loads; hence the 80 KB. The palette looked for the exact name with a
+binary search over texts in the overlays of all modules; a table of sums
+(1.1 KB) saved up to 300 loads in a session. Functions that are asked about every
+command (`dk_more_command`, `ca_note_command` and others) are hot now.
+
+| Session | Merged, gates | Now | Limit |
+|---|---:|---:|---:|
+| Write: type, find, print, file manager, leave | 174 | 134 | 150 (was 100) |
+| Going to Calc again | 28 to 51 | 10, 11 | 20 |
+| Going to Cards again | - | 18 | 20 |
+| More work in Write, Calc, Cards | 0, 28, 0 | 0, 0, 0 | 0 |
+| Plan (without printing now) | 351 | 234 | 300 (was 370) |
+| Show | 358 | 270 | 290 |
+| Charts | 468 | 355 | 430 |
+| Suggestions | - | 272 | 300 |
+| Cal (without printing now) | 385 | 224 | 300 (was 450) |
+| Change packets | 216 | 115 | 150 (new) |
+
+Keys in Plan, Cal and Show load 2 to 5 sections the first time, then none or one.
+
+### A new file
+
+Put its name into `OVL` in `mk/ovl.mk`: alone, or with `+` beside the modules it
+always works with. If a key, an idle slice or the tick needs some of its
+functions, name these in `mk/ovl.hot`; if all of it, put it into
+`RESIDENT`. A file of a Full row goes into `mk/full.mk` instead, its commands into
+`res/full.lst`. A file with no place gets a section and a warning; `make dist` fails.
+Then `make smoke-dos` counts the loads.
 
 ## Where the bytes were
 
@@ -257,6 +387,24 @@ Time on a PC is not measured. With the figures of profiles.md, all loads of
 the session would take an estimated 9 s on an XT hard disk and 30 s on a floppy; printing
 is the slowest step.
 
+## A part of GUS (LT-7)
+
+The release links the same objects a second time with the overlays of each module
+in a file of its own (`ovl.py split`, wlink's `section into`): GUS.EXE with Desk and Write,
+and CALC, NOTES, CARDS, CAL, PLAN, SHOW, TERM, MATH, RECORDS, TOOLS and MORE.OVL. INSTALL
+copies what the user chose. The overlay manager ends the program when it needs a file
+that is not there, so `src/app/appparts.c` looks for them at the start and hides their
+modules and commands; `ovl.py split` fails if a call goes from one file into another
+without being listed. One EXE for each selection was the other way: 2^7 of them,
+or a few fixed sets. The files are packed and spread over disks of 1.44 MB or 720 KB, as many as
+needed.
+
+Write from floppies (one of 1.44 MB with help, dictionary, PDF files and hyphenation, or
+two of 720 KB without the last two), estimated at 30 KB a second from loads counted in emu2:
+opening a document 11 s after the program itself is loaded, a save 12 s, a menu 1 s,
+undo from the command list 6 s, starting the speller 4 s. Typing loads a little in the
+pauses.
+
 ## Rules for authors
 
 1. Function pointers may go anywhere, also to static functions. The linker
@@ -273,7 +421,7 @@ is the slowest step.
    tick belongs in a resident module or in `mk/ovl.hot`, with the functions it
    calls. Its file keeps its name in `mk/ovl.mk`.
 6. What an interrupt or DOS calls (`crit_error`) must be resident.
-7. A new module needs a place in `mk/ovl.mk`, or the build stops. Give it a
+7. A new module needs a place in `mk/ovl.mk` (see "A new file"). Give it a
    section unless rule 5 or 6 applies. Join modules that always work together.
 8. Static data is always resident, also that of overlaid modules. Take large
    buffers from gusmem while they are needed.
@@ -294,12 +442,12 @@ is the slowest step.
 
 ## If the budget breaks
 
-28 KB of the budget are free, of the aim nothing. In this order:
+1.5 KB of the budget are free, see the fourth pass. In this order:
 
 | Measure | Saves (estimates) |
 |---|---:|
 | Static buffers of txregex (2.5 KB), txfind, ntindex, shedit, gssload and wrsetup (1 KB each) from gusmem while they are used | up to 8 KB |
-| Overlay area of 48 KB: Calc's four sections no longer fit | 16 KB, not advised |
+| Overlay area of 64 KB again: Calc loads on every Enter | 16 KB, not advised |
 | Large static buffers of the kit and the text core (6 and 9 KB) | up to 8 KB |
 
 A separate GUSPRINT.EXE would save little: the print code is overlaid. Dropping PDF (LT-15) saves

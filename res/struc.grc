@@ -1,0 +1,167 @@
+# struc.grc -- what gives a text of Write its structure: tables, sections,
+# pictures, contents, references, the index and the outline view.
+
+# ---- commands ----
+# From insert.table to table.totext in this order: src/write/wrstruc.c.
+command insert.table "Table..." "Put in a table with so many rows and columns" arg
+command table.setup "Table Settings..." "Widths and alignment of the columns, header rows and lines"
+command table.sort "Sort Rows..." "Sort the rows of the table by a column"
+command table.fromtext "Text to Table" "Make a table of the selected lines: TABs or commas part the cells"
+command table.totext "Table to Text" "Make lines of text of the table, with TABs between the cells"
+command insert.section "Section Break..." "From here on other columns, margins, headers or page numbers"
+command insert.image "Picture..." "Put in a picture from an EPS file, which PostScript printers print"
+command insert.toc "Table of Contents" "Put in the headings with the numbers of their pages"
+command insert.index "Index" "Put in the entries for the index, sorted, with the numbers of their pages"
+command insert.entry "Index Entry..." "Mark this place for the index; TERM:PART makes an entry below TERM" arg
+command insert.bookmark "Bookmark..." "Give this place a name for references" arg
+command insert.ref "Cross-Reference..." "Refer to a heading, a footnote or a bookmark by its text or its page"
+command doc.update "Update Contents and Index" "Make contents and index again from the text as it is now"
+command object.edit "Object Settings..." "Change the section, picture or table at the cursor"
+command view.outline "Outline" "Show the headings only, to fold, move and change parts of the text"
+
+# ---- strings ----
+string STR_WR_SECTION "Section Break"
+string STR_WR_SECT_PAGE "new page"
+string STR_WR_SECT_HERE "same page"
+string STR_WR_SECT_ODD "odd page"
+string STR_WR_SECT_EVEN "even page"
+string STR_WR_SECT_LINE "Section: %s"
+string STR_WR_SECT_COLS ", %u columns"
+string STR_WR_SECT_WIDE "landscape"
+string STR_WR_BAD_COLS "Enter a number of columns from 1 to 6."
+string STR_WR_IMAGE "Picture"
+string STR_WR_NO_IMAGE "Choose the file with the picture first."
+string STR_WR_BAD_IMAGE "This file is not there, or it is no EPS file.\nPut the picture in all the same?"
+string STR_WR_TOC_LINE "Contents"
+string STR_WR_INDEX_LINE "Index"
+string STR_WR_INDEX_END "End of the index"
+string STR_WR_NO_OBJECT "There is no object at the cursor"
+string STR_WR_NOTHING_MADE "There are no contents and no index"
+string STR_WR_MADE "Contents and index are up to date"
+string STR_WR_CANNOT_MAKE "make contents, index or references%s"
+string STR_WR_REF "Cross-Reference"
+string STR_WR_REF_MARK "[bookmark] %s"
+string STR_WR_REF_NOTE "[footnote %u] %s"
+string STR_WR_REF_ON " on page "
+string STR_WR_NO_PLACES "There is nothing to refer to: the document has no heading,\ncaption, footnote or bookmark."
+string STR_WR_BOOKMARK "Bookmark"
+string STR_WR_BM_NAME "Name of this place:"
+string STR_WR_BM_TWICE "There is a bookmark \"%s\" already."
+string STR_WR_ENTRY "Index Entry"
+string STR_WR_ENTRY_TERM "Entry (TERM or TERM:PART):"
+string STR_WR_SHEET "%gus style 1\n@toc1 base=p before=4 after=2 screen=bold\n@toc2 base=p left=14 after=1 screen=indent=2\n@toc3 base=p left=28 after=1 screen=indent=4\n@toc4 base=p left=42 after=1 screen=indent=6\n@ix1 base=p align=left left=12 first=-12 after=1\n@ix2 base=p align=left left=24 first=-12 after=1 screen=indent=2\n"
+string STR_WR_O_NONE "(the document has no headings)"
+string STR_WR_O_KEYS "Outline: Tab, arrows, 1-4; Enter: text"
+string STR_WR_O_FIRST "It is the first one of its part"
+string STR_WR_O_LAST "It is the last one of its part"
+string STR_WR_O_CANNOT "show or change the outline%s"
+string STR_WR_TABLE "Table"
+string STR_WR_T_SIZE "Enter 1 to 500 rows and 1 to 12 columns."
+string STR_WR_T_COL "column %u  %s"
+string STR_WR_T_WIDTH "Enter a width such as 25mm, 1.5in or 60pt; or 2* for a share\nof two parts; or nothing for a share of one."
+string STR_WR_T_HEAD "There cannot be more header rows than rows."
+string STR_WR_T_SORT "Sort Rows"
+string STR_WR_T_SORTED "Sorted %u rows"
+string STR_WR_T_NOTEXT "Select the lines for the table first"
+string STR_WR_T_LONG "The table has too many rows for that."
+string STR_WR_T_CANNOT "change the table%s"
+string STR_WR_T_ALIGNS "as the row\nleft\ncentred\nright"
+string STR_WR_T_RULES "all\nbetween rows\naround the table\nnone"
+
+# ---- dialogs ----
+dialog DLG_WR_SECTION "Section Break" 70 22
+  label  -               2  1 10 "&Begins on:"
+  combo  ID_WR_S_START  13  1 16
+  label  -              34  1  9 "&Columns:"
+  edit   ID_WR_S_COLS   44  1  6 max=1 num
+  label  -              34  2  9 "&Gap:"
+  edit   ID_WR_S_GUTTER 44  2 12 max=12
+  check  ID_WR_S_LINE    2  2 30 "&Line between columns"
+  check  ID_WR_S_BALANCE 2  3 30 "Columns of &equal length"
+  check  ID_WR_S_RESTART 34 3 22 "&Number pages from"
+  edit   ID_WR_S_FIRST  58  3  7 max=4 num
+  check  ID_WR_S_PAGE    2  5 28 "Its own paper and &margins"
+  label  -               2  6 10 "&Paper:"
+  combo  ID_WR_S_PAPER  13  6 14
+  check  ID_WR_S_WIDE   34  6 14 "Lan&dscape"
+  label  -               2  7 10 "&Top:"
+  edit   ID_WR_S_TOP    13  7 12 max=12
+  label  -              34  7  9 "B&ottom:"
+  edit   ID_WR_S_BOTTOM 44  7 12 max=12
+  label  -               2  8 10 "Le&ft:"
+  edit   ID_WR_S_LEFT   13  8 12 max=12
+  label  -              34  8  9 "&Right:"
+  edit   ID_WR_S_RIGHT  44  8 12 max=12
+  check  ID_WR_S_HEAD    2 10 34 "Its own header and footer"
+  label  -              14 11 10 "Left"
+  label  -              32 11 10 "Centre"
+  label  -              50 11 10 "Right"
+  label  -               2 12 10 "&Header:"
+  edit   ID_WR_SH_LEFT  13 12 16 max=47
+  edit   ID_WR_SH_MID   31 12 16 max=47
+  edit   ID_WR_SH_RIGHT 49 12 16 max=47
+  label  -               2 13 10 "Footer:"
+  edit   ID_WR_SF_LEFT  13 13 16 max=47
+  edit   ID_WR_SF_MID   31 13 16 max=47
+  edit   ID_WR_SF_RIGHT 49 13 16 max=47
+  text   -              13 14 50 1 "&p page  &P pages  &d date  &t title  && for &"
+  button IDOK           22 17 10 "OK" default
+  button IDCANCEL       38 17 10 "Cancel"
+end
+
+dialog DLG_WR_TABLE_NEW "Table" 40 9
+  label  -               2  1 10 "&Rows:"
+  edit   ID_WR_T_ROWS   13  1  7 max=3 num
+  label  -               2  2 10 "&Columns:"
+  edit   ID_WR_T_COLS   13  2  7 max=2 num
+  button IDOK            7  5 10 "OK" default
+  button IDCANCEL       21  5 10 "Cancel"
+end
+
+dialog DLG_WR_TABLE "Table Settings" 56 14
+  label  -               2  1 14 "&Column:"
+  combo  ID_WR_T_COL    17  1 32
+  label  -               2  2 14 "&Width:"
+  edit   ID_WR_T_WIDTH  17  2 12 max=11
+  text   -              31  2 20 1 "25mm, 2* or empty"
+  label  -               2  3 14 "&Alignment:"
+  combo  ID_WR_T_ALIGN  17  3 18
+  label  -               2  5 14 "&Lines:"
+  combo  ID_WR_T_RULES  17  5 22
+  label  -               2  6 14 "&Header rows:"
+  edit   ID_WR_T_HEAD   17  6  7 max=3 num
+  text   -              31  6 20 1 "on every page"
+  button IDOK           15  9 10 "OK" default
+  button IDCANCEL       29  9 10 "Cancel"
+end
+
+dialog DLG_WR_TABLE_SORT "Sort Rows" 56 9
+  label  -               2  1 14 "&Column:"
+  combo  ID_WR_T_COL    17  1 32
+  check  ID_WR_T_DOWN    2  3 32 "Largest &first, Z before A"
+  button IDOK           15  5 10 "Sort" default
+  button IDCANCEL       29  5 10 "Cancel"
+end
+
+dialog DLG_WR_IMAGE "Picture" 64 12
+  label  -               2  1 10 "&File:"
+  edit   ID_WR_I_FILE   13  1 34 max=120
+  button ID_WR_I_BROWSE 49  1 11 "&Browse"
+  label  -               2  3 10 "&Width:"
+  edit   ID_WR_I_WIDTH  13  3 12 max=12
+  label  -              30  3  8 "&Height:"
+  edit   ID_WR_I_HEIGHT 39  3 12 max=12
+  text   -               2  5 58 2 "In mm, in or pt. One of both may be empty: the other follows from the file. Only PostScript and PDF show it."
+  button IDOK           18  8 10 "OK" default
+  button IDCANCEL       34  8 10 "Cancel"
+end
+
+dialog DLG_WR_REF "Cross-Reference" 66 19
+  label  -               2  1 20 "&Refer to:"
+  list   ID_WR_REFS      2  2 60 9
+  radio  ID_WR_REF_TEXT  2 12 18 "Its &text"
+  radio  ID_WR_REF_PAGE 22 12 18 "Its &page"
+  radio  ID_WR_REF_BOTH 42 12 18 "&Both"
+  button IDOK           20 15 10 "OK" default
+  button IDCANCEL       36 15 10 "Cancel"
+end

@@ -3,12 +3,28 @@ Calc is the spreadsheet. Go to a cell with the arrow keys and type: a number, a 
 
   [[calc.keys|Keys]]
   [[calc.formulas|Formulas]]
+  [[calc.functions|All functions]]
+  [[calc.arrays|Array formulas]]
+  [[calc.links|Links to other workbooks]]
   [[calc.format|Formats and widths]]
   [[calc.sort|Sorting]]
+  [[calc.filter|Filters]]
+  [[calc.subtotals|Subtotals and groups]]
+  [[calc.crosstab|Crosstabs]]
+  [[calc.goal|Goal seek]]
+  [[calc.whatif|What-if tables]]
   [[calc.names|Names]]
+  [[calc.notes|Notes on cells]]
+  [[calc.validation|What can be entered]]
+  [[calc.protection|Protecting a sheet]]
+  [[calc.conditional|Conditional formats]]
+  [[calc.history|Who changed a cell]]
+  [[calc.versions|Versions]]
   [[calc.find|Find and replace]]
   [[calc.print|Printing]]
   [[calc.export|Export and import]]
+  [[calc.formats|Files of other programs]]
+  [[calc.slash|The menu of 1-2-3]]
   [[calc.batch|Use without a screen]]
 
 THE WINDOW
@@ -19,6 +35,8 @@ SHEETS
 
 A workbook has up to 64 sheets of 8,192 rows and 256 columns. The Sheet menu adds, renames, moves and deletes them. Freeze Titles keeps the rows above the cursor and the columns left of it in view.
 
+Split Window shows the sheet twice or four times, parted at the cursor, each part with a place of its own; from the first cell, in two halves. F6 (Esc 6) or a click goes to another part. Split Window again makes one of it. While the window is split, titles are not frozen.
+
 SAFETY
 
 What you change is kept in a hidden file beside the workbook until you save, and comes back if the machine stops. Undo goes back to when the workbook was opened.
@@ -28,7 +46,10 @@ What you change is kept in a hidden file beside the workbook until you save, and
   F2                  Esc 2         edit the cell
   F4                  Esc 4         A1, $A$1, A$1, $A1 while typing
   F5                  Esc :         go to a cell or name
+  F6                  Esc 6         next part of a split window
   F9                  Esc 9         calculate all again
+  Shift+F2, Alt+M     Esc M         note on the cell
+  Alt+Down, Alt+J     Esc J         choose from the list of the cell
   Ctrl+arrows         Esc arrow     to the end of a block; pages
   Ctrl+Home, End      Esc <, Esc >  first and last cell
   Ctrl+PgDn, PgUp     Esc N, Esc P  next and previous sheet
@@ -40,6 +61,7 @@ What you change is kept in a hidden file beside the workbook until you save, and
   Ctrl+D, Ctrl+R      the same      fill down, fill right
   Alt+I, Alt+K        Esc I, Esc K  insert, delete rows or columns
   Alt+A               Esc A         sum of the numbers above
+  Alt+Enter           Esc Enter     enter as an array formula
   F11                 Esc H         new chart
   Alt+1               Esc 1         number format
   Ctrl+B              Ctrl+B        bold
@@ -63,9 +85,12 @@ FUNCTIONS
   ROUND(number, digits)  INT ABS SQRT
   VLOOKUP HLOOKUP INDEX MATCH   find in a table
   TODAY() NOW() DATE YEAR MONTH DAY
+  SUBTOTAL(9, range)            the sum without hidden rows;
+                                1 average, 2 count, 4 max, 5 min
+  SPARK(range, width)           a small chart in one cell
   LEFT RIGHT MID LEN UPPER TRIM TEXT
 
-There are many more; an unknown name gives #NAME?.
+There are [[calc.functions|many more]]; an unknown name gives #NAME?.
 
 ERRORS
 
@@ -98,6 +123,56 @@ Charts are saved with the sheet and printed below its cells, unless Page Setup s
 
 Slides show charts, too: see [[show.charts|Charts on Slides]].
 
+@topic calc.filter Filters
+A filter shows some rows of a list and hides the others. The list is what is around the cursor, up to an empty row and an empty column; its first row has the titles. Go to a cell in the column that decides and choose Filter, By This Column in the Data menu: equal to, contains, greater than, between, of the largest, empty and so on. More columns can have conditions; a row shows if it passes all of them. All Rows takes the condition of the column away, Filter that of all.
+
+The numbers of the rows have gaps where some are hidden. Hidden rows keep their values and stay in the file. Copying, printing, charts, Find and the export to CSV leave them out, and so does SUBTOTAL, but not SUM. Cut and Delete take all of the selection.
+
+After changes choose Filter Again. Sorting does that by itself.
+
+@topic calc.subtotals Subtotals and Groups
+Sort a list by a column first. Subtotals in the Data menu then puts a row below each run of rows that are alike in that column, with a sum, an average or something else of the columns you name, and a grand total at the end. Remove takes these rows out again.
+
+Before the number of a row with a total stands a minus sign. Fold or Unfold, or a click there, hides the rows above it, and a plus sign shows that some are hidden. Fold All leaves the totals only.
+
+Rows with subtotals cannot be sorted: remove them first.
+
+@topic calc.notes Notes on Cells
+Shift+F2 (Esc M) writes a note on the cell, up to 255 characters, or shows the one that is there, with who wrote it and when. A cell with a note has a dot at its right end, or its last character is underlined. On the cell the note stands in the status line.
+
+All Notes in the Edit menu lists those of the workbook; Enter goes to one. Page Setup can print them behind the cells. Notes go along when cells are moved, sorted or deleted, not when they are copied.
+
+@topic calc.validation What Can Be Entered
+Validation in the Data menu says what the selected cells can have: one of a list, a whole number, a number, a date or time, a text of some length, or whatever makes a formula true. The formula is written for the first of the cells, such as =COUNTIF(A$2:A$99,A2)=1 for values that must differ.
+
+A list is written with semicolons, such as open;paid;late, or as cells, such as =F2:F9. Alt+Down (Esc J) shows it and enters what you choose.
+
+The hint is shown when you come to such a cell, the message when an entry is refused. Values that were there before, and those that paste or fill bring in, are not checked: Mark Invalid Cells shows them.
+
+@topic calc.protection Protecting a Sheet
+Protect Sheet in the Sheet menu keeps the cells of a sheet from being changed by mistake. First go to the cells that shall stay open and turn off Locked Cells, in the same menu. Hide Formulas makes a protected sheet show only the results of cells.
+
+You can give a password for the way back. It is no secret keeper: everyone who can read the file can read all that is in it, and change it with another program.
+
+Undo, filters and column widths: Undo works as always, filters and widths are locked with the cells.
+
+@topic calc.conditional Conditional Formats
+Conditional Formats in the Format menu gives cells another look as long as they pass a condition: bold, underlined, dim, reverse, or a colour of the text or behind it. On a screen without colours, and on paper, a colour of the text is bold, and one behind it is reverse on the screen and bold on paper.
+
+The list shows what this sheet has. Add makes a new one of the fields below, Change puts them in place of the one that is highlighted. If a cell passes several, all count, and of two colours the first.
+
+A value to compare with can be a formula, written for the first cell of the range: =$E$1, or =AVERAGE(B$2:B$20).
+
+@topic calc.history Who Changed a Cell
+Who Changed It in the Edit menu lists what was in the cell, when it was changed and by whom, the last change first. < marks one that was undone. The cell is followed to where it was before rows were inserted, deleted or sorted.
+
+This comes from the history of the workbook, which begins when it is first saved. [[calc.versions|Versions]] says how long it is.
+
+@topic calc.versions Versions
+Each time you save, the workbook as it was is kept in the history beside it. Versions in the File menu lists them. View opens one in a window that can only be read. Compare lists the cells that differ from now, and goes to one. Restore makes the workbook as it was; Undo takes that back. Save New saves now, with a comment.
+
+The history is as long as its limit in KB; 0 keeps none.
+
 @topic calc.names Names
 A name stands for a range: with Prices for Sheet1!B2:B40 a formula can say =SUM(Prices). Select the range, choose Names in the Data menu, type the name and press Define. Go To takes names, too.
 
@@ -109,15 +184,20 @@ A sheet that is too wide is printed in strips, one after the other. Page Setup c
 
 Print Area in the File menu sets the range to what is selected.
 
+Rows that are hidden are not printed. Notes at the end, in Page Setup, prints the notes behind the cells.
+
 @topic calc.export Export and Import
-Workbooks are kept in .gc files. Export writes this sheet as CSV or TSV for other programs, with the values as they show, or its pages as PDF, PostScript, PCL or plain text.
+Workbooks are kept in .gc files. Export writes this sheet as CSV or TSV for other programs, with the values as they show, or its pages as PDF, PostScript, PCL or plain text. Rows that are hidden are left out; an option of the dialog puts them into CSV and TSV.
 
 Import, or just opening it, makes a new workbook from a CSV or TSV file. The separator (comma, semicolon or tab) is found out. A field in quotation marks is never a formula, and stays a text if it is a number that begins with a zero, such as "007".
+
+Calc also knows [[calc.formats|files of 1-2-3, Multiplan, dBase and sc]].
 
 @topic calc.batch Calc without a Screen
   gus calc --export csv -o out.csv book.gc
   gus calc --export pdf -o out.pdf --sheet Costs book.gc
   gus calc --import csv --export gc -o book.gc data.csv
+  gus calc --export csv --all-rows -o all.csv book.gc
   gus calc --print book.gc
   gus calc --export pdf --chart 1 -o chart.pdf book.gc
 

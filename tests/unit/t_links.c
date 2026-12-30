@@ -27,6 +27,12 @@ extern const DocType cd_type;       /* cd_int.h and cal_int.h clash */
 
 #define TODAY 20816L            /* 2026-12-29 */
 
+/* Noon of that day, for Desk. */
+static u32 noon(void)
+{
+    return (u32)TODAY * 86400UL + 43200UL;
+}
+
 static void own(char *path, const char *name)
 {
     CHECK_EQ(rec_default_path(path, GUS_PATH_MAX, name), GE_OK);
@@ -69,6 +75,7 @@ static void begin(void)
 {
     CHECK(tk_open_mem(80, 25));
     tui_day_fixed = TODAY;
+    dk_now = pl_clock = noon;
     app_apply_look();
     CHECK_EQ(app_module_use(&desk_module), GE_OK);
     CHECK_EQ(app_new("desk"), GE_OK);
@@ -279,6 +286,11 @@ static void test_find(void)
 
 int main(int argc, char **argv)
 {
+#ifdef GUS_UNIX
+    static char tz[] = "TZ=UTC";
+
+    putenv(tz);
+#endif
     dt_main(argc, argv);
     GT_RUN(test_agenda);
     GT_RUN(test_home);

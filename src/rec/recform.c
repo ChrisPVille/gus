@@ -111,13 +111,6 @@ static void read_ctl(TuiDlg *d, Form *m, int i, char *buf)
     }
 }
 
-static i32 today(void)
-{
-    u32 t = os_time();
-
-    return (i32)((t + (u32)os_tz_offset(t)) / 86400UL);
-}
-
 static int refuse(TuiDlg *d, const Form *m, int i, int type)
 {
     u16 why = (u16)(type < 0 ? STR_REC_TOO_LONG
@@ -153,7 +146,7 @@ static int take(TuiDlg *d, Form *m)
              rec_num_parse(REC_T_CHOICE, f->args, m->now, &v) &&
              rec_num_parse(REC_T_CHOICE, f->args, m->buf, &w) && v == w))
             continue;
-        if (rec_check(f, m->buf, today(), m->buf, sizeof m->buf) != GE_OK)
+        if (rec_check(f, m->buf, tui_today(), m->buf, sizeof m->buf) != GE_OK)
             return refuse(d, m, i, f->type);
         if (rec_draft_set(m->r, m->field[i], m->buf) != GE_OK)
             return refuse(d, m, i, -1);
@@ -253,13 +246,18 @@ int rec_form_run(const RecForm *f, RecDraft *r)
 
     if (f->fields != NULL)
         most = f->nfields;
+    else
+        for (most = i = 0; i < rec_field_count(r->set); i++)
+            most += !rec_hidden(rec_field_info(r->set, i));
     ctl = (ResCtl *)mem_pcalloc((u16)((2 * MOST + 2) * sizeof *ctl));
     if (m != NULL && ctl != NULL) {
         m->f = f;
         m->r = r;
         m->n = GUS_MIN(most, MOST);
-        for (i = 0; i < m->n; i++) {
-            m->field[i] = (u8)(f->fields != NULL ? f->fields[i] : i);
+        for (i = w = 0; i < m->n; i++, w++) {
+            while (f->fields == NULL && rec_hidden(rec_field_info(r->set, w)))
+                w++;
+            m->field[i] = (u8)(f->fields != NULL ? f->fields[i] : w);
             m->info[i] = info(m, i);
         }
         cols = m->n > scr_rows() - 9 ? 2 : 1;

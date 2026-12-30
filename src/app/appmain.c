@@ -5,6 +5,10 @@
 #include "gusdoc.h"
 #include "gusos.h"
 #include "app_int.h"
+#include "appclip.h"
+#include "appprint.h"
+#include "appacc.h"
+#include "appparts.h"
 #include "gusform.h"
 #include "gusres.h"
 #include <string.h>
@@ -81,6 +85,9 @@ void app_parse(AppArgs *a, int argc, char **argv)
         }
     if (a->mod != NULL && a->first < argc && lists(a->mod, argv[a->first]))
         batch = 1;
+    /* A command, not a program with windows: gus dump. */
+    if (a->mod != NULL && a->mod->open == NULL)
+        batch = 1;
     if (!batch)
         return;
     a->mode = a->mod == NULL ? APP_BAD :
@@ -122,6 +129,8 @@ static int show_help(void)
 
     say(OS_STDOUT, tui_str(STR_USAGE));
     for (i = 0; gus_modules[i]->name != NULL; i++) {
+        if (!app_module_there(gus_modules[i]))
+            continue;
         gus_fmt(line, sizeof line, "  %-8s %s\n", gus_modules[i]->name,
                 gus_modules[i]->title);
         say(OS_STDOUT, line);
@@ -137,11 +146,33 @@ static int show_version(void)
 
 /* ================= the session ================= */
 
+static u32 note_time[APP_NOTES], note_count;
 static char *notes[APP_NOTES];  /* newest first */
 
 const char *app_note(int i)
 {
     return i >= 0 && i < APP_NOTES ? notes[i] : NULL;
+}
+
+u32 app_note_time(int i)
+{
+    return note_time[i];
+}
+
+u32 app_note_count(void)
+{
+    return note_count;
+}
+
+void app_notes_clear(void)
+{
+    int i;
+
+    for (i = 0; i < APP_NOTES; i++) {
+        mem_pfree(notes[i]);
+        notes[i] = NULL;
+    }
+    note_count++;
 }
 
 void app_notify(const char *text)
@@ -156,16 +187,16 @@ void app_notify(const char *text)
     mem_pfree(notes[APP_NOTES - 1]);
     memmove(notes + 1, notes, (APP_NOTES - 1) * sizeof notes[0]);
     notes[0] = s;
+    memmove(note_time + 1, note_time, (APP_NOTES - 1) * sizeof note_time[0]);
+    note_time[0] = os_time();
+    note_count++;
 }
 
 void app_reset(void)
 {
-    int i;
-
-    for (i = 0; i < APP_NOTES; i++) {
-        mem_pfree(notes[i]);
-        notes[i] = NULL;
-    }
+    app_notes_clear();
+    app_clip_forget();
+    app_acc_forget();
     app_settings_free();
     app_recent_free();
     app_remind_reset();
@@ -180,6 +211,8 @@ static void set_term(void)
     const char *term = app_setting("term", "auto"), *now;
 
     now = os_getenv("GUSTERM");
+    if (gus_stricmp(term, "linear") == 0 && (now == NULL || *now == 0))
+        tui_linear = 1;         /* on DOS there is no variable to set */
     if (gus_stricmp(term, "auto") == 0 || (now != NULL && *now) ||
         strlen(term) > sizeof env - 9)
         return;
@@ -201,8 +234,13 @@ void app_apply_look(void)
  * on a CMMC-68 and is done here, a page at a time (DR-15). */
 static int warm_idle(void *ctx)
 {
+    int n = 3;                  /* the way round the loop costs as much */
+
     (void)ctx;
-    return mem_warm();
+    while (mem_warm())
+        if (--n == 0)
+            return 1;
+    return 0;
 }
 
 static int recent_idle(void *ctx)
@@ -214,7 +252,7 @@ static int recent_idle(void *ctx)
 }
 
 /* A box for what the document service does in the foreground. */
-static int doc_progress(int what, u16 permille)
+int app_doc_progress(int what, u16 permille)
 {
     static u8 open;
 
@@ -244,15 +282,21 @@ int app_start(const ScrDriver *drv)
     if (r != GE_OK)
         return r;
     app_apply_look();
+    tui_file_names(app_title, app_make_name);
     r = desk != NULL ? app_new("desk") : GE_OK;
     if (r != GE_OK) {
         tui_shutdown();
         return r;
     }
     tui_update();
-    doc_progress_set(doc_progress);
     tui_idle_add(recent_idle, NULL);
     tui_idle_add(warm_idle, NULL);
+    app_clip_open();
+    tui_field_clip(app_clip_line_put, app_clip_line_get);
+    tui_idle_add(app_clip_idle, NULL);
+    app_docs_start();
+    app_print_init();
+    app_acc_init();
     return GE_OK;
 }
 
@@ -262,7 +306,7 @@ void app_find_fpu(void)
     const FmArith *card;
 
     if (gus_stricmp(app_setting("fpu", "auto"), "off") == 0)
-        return;
+        return;     /* called only when a formula is first evaluated */
     card = os_fpu_arith();
     if (card == NULL)
         return;
@@ -293,8 +337,15 @@ static int run_session(const AppArgs *a, int argc, char **argv)
     }
     /* Leaving goes through the command app.quit, which asks every window
      * first. A negative code means that the terminal is gone. */
+    if (gus_stricmp(app_setting("stats", "off"), "on") == 0 &&
+        app_module("admin") != NULL)
+        app_module_use(app_module("admin"));    /* counts from now on */
     r = tui_run();
-    doc_progress_set(NULL);
+    if (tui_watch != NULL)
+        tui_watch(TUI_W_END, 0, NULL);
+    app_print_drop();
+    app_docs_end();
+    app_clip_close();
     tui_shutdown();
     return r < 0 ? 1 : r;
 }
@@ -311,7 +362,32 @@ static int run_batch(const AppArgs *a, int argc, char **argv)
     /* argv[first - 1] is the program or the module name. */
     gus_strlcpy(name, a->mod->name, sizeof name);
     argv[a->first - 1] = name;
+    app_docs_types();
     return a->mod->batch(argc - a->first + 1, argv + a->first - 1);
+}
+
+static u16 swap_limit(void)
+{
+    const char *s = os_getenv("GUSSWAP");
+    i32 n = 2048;
+
+    if (s != NULL && *s && gus_atoi(s, &n) <= 0)
+        n = 0;
+    return (u16)GUS_MIN(GUS_MAX(n, 0), 2048);
+}
+
+/* "gus --linear ...": linear mode (TK-15) for this session. */
+static int take_linear(int argc, char **argv)
+{
+    int i;
+
+    if (argc < 2 || strcmp(argv[1], "--linear") != 0)
+        return argc;
+    tui_linear = 1;
+    for (i = 1; i + 1 < argc; i++)
+        argv[i] = argv[i + 1];
+    argv[argc - 1] = NULL;
+    return argc - 1;
 }
 
 int app_main(int argc, char **argv)
@@ -319,6 +395,7 @@ int app_main(int argc, char **argv)
     AppArgs a;
     int r;
 
+    argc = take_linear(argc, argv);
     app_parse(&a, argc, argv);
     switch (a.mode) {
     case APP_HELP:
@@ -337,7 +414,11 @@ int app_main(int argc, char **argv)
         mem_shutdown();
         return 1;
     }
+    /* LT-9. GUSSWAP=off: none; else the most it may take, in KB. */
+    if (os_names_83())
+        mem_swap_start(swap_limit());
     fm_arith_find(app_find_fpu);
+    (void)pr_charset_set(app_setting("print.charset", "auto"));
     r = a.mode == APP_BATCH ? run_batch(&a, argc, argv)
                             : run_session(&a, argc, argv);
     app_reset();

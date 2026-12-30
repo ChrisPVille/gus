@@ -21,6 +21,7 @@ typedef struct Setup {
     char old[SPEC_MAX];         /* canonical specification before */
     char spec[SPEC_MAX];
     u8 custom;                  /* the paper has no name */
+    PrPage test;                /* for the check of a margin */
 } Setup;
 
 /* Value of key in a specification as pr_page_format writes it. Returns 0
@@ -39,6 +40,22 @@ static int value_of(const char *spec, const char *key, char *buf, u16 size)
             buf[k] = 0;
             return 1;
         }
+    }
+    return 0;
+}
+
+int wr_page_word(const char *spec, const char *word)
+{
+    const u16 n = (u16)strlen(word);
+
+    while (spec != NULL && *spec) {
+        while (*spec == ' ')
+            spec++;
+        if (gus_strnicmp(spec, word, n) == 0 &&
+            (spec[n] == ' ' || spec[n] == 0))
+            return 1;
+        while (*spec && *spec != ' ')
+            spec++;
     }
     return 0;
 }
@@ -73,6 +90,8 @@ static void put_page(TuiDlg *d, Setup *s)
         tui_dlg_set_text(d, margin_id[i], v);
     }
     tui_dlg_set_num(d, ID_WR_FIRST, s->page.first_page);
+    tui_dlg_set_check(d, ID_WR_HYPHEN, s->page.type & PR_TYPE_HYPHEN);
+    tui_dlg_set_check(d, ID_WR_KERN, s->page.type & PR_TYPE_KERN);
     for (i = 0; i < 3; i++) {
         tui_dlg_set_text(d, head_id[i], s->page.header[i]);
         tui_dlg_set_text(d, foot_id[i], s->page.footer[i]);
@@ -101,7 +120,7 @@ static int wrong(TuiDlg *d, int id, u16 msg)
  * user, if something is wrong. */
 static int get_page(TuiDlg *d, Setup *s)
 {
-    static PrPage test;
+    PrPage *test = &s->test;
     char v[24];
     i32 first;
     u16 i, n, sel = tui_dlg_get_sel(d, ID_WR_PAPER);
@@ -123,7 +142,7 @@ static int get_page(TuiDlg *d, Setup *s)
         n = (u16)strlen(s->spec);
         gus_fmt(s->spec + n, (u16)(SPEC_MAX - n), " %s=%s", margin_key[i], v);
         if (strchr(v, ' ') != NULL ||
-            pr_page_parse(&test, s->spec + n) != 0)
+            pr_page_parse(test, s->spec + n) != 0)
             return wrong(d, margin_id[i], STR_WR_BAD_MARGIN);
     }
     if (!tui_dlg_get_num(d, ID_WR_FIRST, &first) || first < 0 ||
@@ -131,6 +150,12 @@ static int get_page(TuiDlg *d, Setup *s)
         return wrong(d, ID_WR_FIRST, STR_WR_BAD_FIRST);
     keep_key(s, "header");
     keep_key(s, "footer");
+    keep_key(s, "cpi");
+    keep_key(s, "lpi");
+    if (tui_dlg_get_check(d, ID_WR_HYPHEN))
+        gus_strlcat(s->spec, " hyphen", SPEC_MAX);
+    if (tui_dlg_get_check(d, ID_WR_KERN))
+        gus_strlcat(s->spec, " kern", SPEC_MAX);
     n = (u16)strlen(s->spec);
     gus_fmt(s->spec + n, (u16)(SPEC_MAX - n), " first=%d", (int)first);
     (void)pr_page_parse(&s->page, s->spec);
@@ -174,7 +199,7 @@ static int set_prop(WrDoc *d, const char *key, const char *value, int *join)
 static int set_parts(WrDoc *d, const char *key, char part[3][48],
                      const char *dflt, int *join)
 {
-    static char v[150];
+    char v[150];
 
     gus_fmt(v, sizeof v, "%s|%s|%s", part[0], part[1], part[2]);
     if (tx_prop_get(d->tx, key) == NULL && strcmp(v, dflt) == 0)
@@ -201,7 +226,7 @@ static int store(WrDoc *d, Setup *s, const char *title)
 
 void wr_page_setup(WrWin *w)
 {
-    static char title[256];
+    char title[256];
     Setup *s;
     TuiDlg *d;
     const char *topic, *old;

@@ -1,0 +1,43 @@
+# admin.grc -- gus admin: health checks and usage statistics (src/admin).
+
+command stats.show "Usage Statistics" "What you use and how long it takes, if you want that counted"
+
+string STR_AD_TAIL "damaged journal: the end cannot be read"
+string STR_AD_HEAD "damaged journal: nothing can be read; it is set aside when the document is opened"
+string STR_AD_NO_DOC "journal without its document"
+string STR_AD_PENDING "the file is older than what was saved"
+string STR_AD_WORK "has unsaved work of a session that was cut off; open the document to get it back"
+string STR_AD_INDEX "index of another version of the file"
+string STR_AD_INDEX_ALONE "index without its file"
+string STR_AD_PACKET "damaged packet"
+string STR_AD_LOCK "lock of a session that was cut off"
+string STR_AD_NEWER "made by a newer version of GUS"
+string STR_AD_FIXED "  repaired"
+string STR_AD_NOT_FIXED "  not repaired: %s"
+string STR_AD_CANNOT "not checked: %s"
+string STR_AD_ROOM "only %lu KB are free on this disk (%u%%)"
+string STR_AD_SUM "%u files looked at, %u things found, %u repaired, %u not checked\n"
+string STR_AD_USAGE "Usage: gus admin check [OPTION]... [PATH]...\n       gus admin stats [--on | --off | --reset]\ncheck looks at the documents below each PATH, or at yours, and writes a line\nfor each thing that is not in order; nothing if all is.\n  --repair     repair what can be repaired without losing anything\n  --percent N  room that the disk should have, in percent (5)\n  --room N     the same in KB\n  --all        say how many files there were in any case\nExit status: 0 all is well, 1 something was found, 2 not everything could be\nchecked.\nstats prints the usage statistics, which are off until you turn them on.\n"
+
+string STR_AD_TITLE "Usage Statistics"
+string STR_AD_ASK "Forget everything that was counted?"
+string STR_AD_NOTHING "Nothing was counted yet.\n"
+string STR_AD_SINCE "Since %s: %u sessions, %lu h %02u min\n"
+string STR_AD_MEMORY "Most memory in use: %lu KB\n"
+string STR_AD_OPENED "Documents opened: number, time to open (mean / longest)\n"
+string STR_AD_WAITS "Longest waits after a key\n"
+string STR_AD_TYPING "(no command)"
+string STR_AD_COMMANDS "Commands\n"
+string STR_AD_SIZE0 "below 4 KB"
+string STR_AD_SIZE1 "4 to 32 KB"
+string STR_AD_SIZE2 "32 to 128 KB"
+string STR_AD_SIZE3 "128 KB to 1 MB"
+string STR_AD_SIZE4 "1 MB and more"
+
+dialog DLG_AD_STATS "Usage Statistics" 72 19
+  list   ID_AD_LIST     1  1 68 11
+  check  ID_AD_ON       2 13 60 "&Count on this machine what I use (it stays here)"
+  button ID_AD_RESET   16 15 12 "&Reset..."
+  button IDOK          32 15 10 "OK" default
+  button IDCANCEL      46 15 10 "Cancel"
+end

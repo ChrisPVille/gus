@@ -99,8 +99,7 @@ int nt_export_book(NtBook *b, IoWr *w, int fmt, int (*progress)(u16 permille))
             break;
         if (fmt == WF_GW) {
             rc = doc_settle(path);
-            rc = rc == GE_LOCKED || rc == GE_BUSY ? save_body(path, w)
-                                                  : copy_body(path, w);
+            rc = rc == GE_OK ? copy_body(path, w) : save_body(path, w);
             continue;
         }
         rc = wr_read_file(&tx, path, WF_GW, 0);
@@ -119,7 +118,7 @@ static int book_to_file(Notes *n, const char *path, int fmt)
     u8 *buf = (u8 *)mem_palloc(BUF);
     OsFile f;
     IoWr w;
-    int rc;
+    int rc, rc2;
 
     if (buf == NULL)
         return GE_NOMEM;
@@ -134,8 +133,9 @@ static int book_to_file(Notes *n, const char *path, int fmt)
     tui_progress_end();
     if (rc == GE_OK)
         rc = io_flush(&w);
-    if (os_close(f) != GE_OK && rc == GE_OK)
-        rc = GE_IO;
+    rc2 = os_close_sync(f);
+    if (rc == GE_OK)
+        rc = rc2;
     if (rc != GE_OK)
         os_remove(path);
     mem_pfree(buf);

@@ -455,6 +455,18 @@ static int own_command(Notes *n, u16 cmd, const TuiArg *arg)
         return nt_follow(n);
     case CMD_NOTES_LINKS:
         return nt_backlinks(n);
+#ifdef GUS_FULL
+    case CMD_LINK_COPY:
+        return nt_copy_link(n);
+    case CMD_NOTES_CHECK:
+        return nt_tick(n);
+    case CMD_NOTES_TASK:
+        return nt_make_task(n);
+    case CMD_NOTES_TEMPLATE:
+        return nt_template_pick(n);
+    case CMD_NOTES_PUBLISH:
+        return nt_publish_ask(n, arg->str);
+#endif
     case CMD_NOTES_SEARCH:
         return desk_search(n->book.dir, arg->str);
     case CMD_FILE_SAVE:
@@ -527,6 +539,12 @@ u8 nt_cmd_state(Notes *n, u16 cmd)
     case CMD_NOTES_TAGS:
     case CMD_NOTES_FOLLOW:
     case CMD_NOTES_LINKS:
+#ifdef GUS_FULL
+    case CMD_LINK_COPY:
+    case CMD_NOTES_CHECK:
+    case CMD_NOTES_TASK:
+    case CMD_NOTES_PUBLISH:
+#endif
     case CMD_FILE_EXPORT:
     case CMD_NOTES_EXPORT:
     case CMD_NOTES_EXPORTALL:
@@ -569,6 +587,7 @@ u8 nt_cmd_state(Notes *n, u16 cmd)
     case CMD_FILE_NEW:
     case CMD_FILE_CLOSE:
     case CMD_NOTES_NEW:
+    case CMD_NOTES_TEMPLATE:
     case CMD_NOTES_BOOK:
     case CMD_NOTES_REFRESH:
     case CMD_NOTES_OTHER:

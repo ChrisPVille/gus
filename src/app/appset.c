@@ -143,7 +143,7 @@ static int take_line(char *text)
 static void load(void)
 {
     char path[GUS_PATH_MAX], text[TEXT_MAX];
-    static u8 buf[256];
+    u8 buf[256];
     IoRd r;
     OsFile f;
     int more, st;

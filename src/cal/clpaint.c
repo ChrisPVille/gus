@@ -287,7 +287,8 @@ static void week_day(const ClWin *w, int off, int y0, int y1)
             if (w->g.first + off == w->today)
                 gus_strlcat(buf, "*", sizeof buf);
             put(w, x, y, DATE_W, buf, here && w->pick < 0 ? sel
-                : tui_attr(TR_HEADING));
+                : tui_attr(cl_work_day(w->g.first + off) &&
+                           !cl_holiday(w, off) ? TR_HEADING : TR_TEXT_DIM));
             put(w, x + DATE_W, y, cw - DATE_W, "", a);
             continue;
         }
@@ -330,6 +331,19 @@ static int goes_on(const ClWin *w, int hour)
     return 0;
 }
 
+/* 1 if one works in an hour of the day shown. */
+static int working(const ClWin *w, int hour)
+{
+    i16 from, to;
+
+    if (hour == CL_NOHOUR)
+        return 1;
+    if (!cl_work_day(w->day) || cl_holiday(w, (int)(w->day - w->g.first)))
+        return 0;
+    cl_work_hours(&from, &to);
+    return hour * 60 + 59 >= from && hour * 60 < to;
+}
+
 static void row_line(const ClWin *w, int row, int y, int width)
 {
     const ClRow *r;
@@ -359,7 +373,8 @@ static void row_line(const ClWin *w, int row, int y, int width)
         memmove(buf + 4, buf + 9, 6);
     }
     put(w, 0, y, x, buf, sel && t == NULL ? tui_attr(TR_TEXT_SEL)
-        : tui_attr(TR_HEADING));
+        : tui_attr(w->view == CL_DAY && !working(w, (int)r->hour)
+                   ? TR_TEXT_DIM : TR_HEADING));
     if (t == NULL) {
         buf[0] = 0;
         put(w, x, y, width - x, goes_on(w, (int)r->hour) ? "|" : "", a);

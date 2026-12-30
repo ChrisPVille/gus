@@ -1,0 +1,86 @@
+# acc.grc -- the accessories (TK-14, src/app/appacc.c): small windows that open
+# over every module and every dialog, and give what they have to it.
+
+command acc.menu "Accessories..." "Choose an accessory"
+command acc.calculator "Calculator..." "Calculate, and insert the result where the cursor is"
+command acc.characters "Characters..." "Choose a character that is not on the keyboard"
+command acc.clipboard "Clipboard History..." "Paste something that was copied earlier"
+command acc.date "Insert Date..." "Choose a day from a calendar and insert it"
+
+# Ctrl+_ is Ctrl and the key with - _ on a PC, Ctrl+/ on many terminals and Ctrl+?
+# on a VT100. Alt+F6 to Alt+F9 are for keyboards with function keys.
+keymap cua
+  *       Ctrl+_          acc.menu
+  *       Alt+F6          acc.date
+  *       Alt+F7          acc.calculator
+  *       Alt+F8          acc.characters
+  *       Alt+F9          acc.clipboard
+end
+
+menu MENU_ACC
+  popup "&Accessories"
+    item "&Calculator..." acc.calculator
+    item "C&haracters..." acc.characters
+    item "Clip&board History..." acc.clipboard
+    item "Insert &Date..." acc.date
+    separator
+    item "Quick &Note..." notes.capture
+  end
+end
+
+# Every module's menu has them.
+extend "&Help"
+  separator
+  popup "&Accessories"
+    item "&Calculator..." acc.calculator
+    item "C&haracters..." acc.characters
+    item "Clip&board History..." acc.clipboard
+    item "Insert &Date..." acc.date
+    item "Quick &Note..." notes.capture
+  end
+end
+
+dialog DLG_ACC_CALC "Calculator" 54 17
+  list   ID_AC_LIST    2  1 48 8
+  label  -             2 10 11 "&Formula:"
+  edit   ID_AC_EXPR   13 10 37 max=120
+  label  ID_AC_NOTE    2 11 48 ""
+  button IDOK          2 13 11 "&=" default
+  button ID_AC_INSERT 15 13 11 "&Insert"
+  button ID_AC_COPY   28 13 11 "Cop&y"
+  button IDCANCEL     41 13 9 "Close"
+end
+
+dialog DLG_ACC_CHARS "Characters" 58 17
+  tabs   ID_AH_TABS    2  1 50 "&Letters and Signs|&Accents and Symbols"
+  grid   ID_AH_GRID    2  3 52 8
+  label  ID_AH_NAME    2 12 52 ""
+  button IDOK         16 13 11 "Insert" default
+  button IDCANCEL     30 13 11 "Close"
+end
+
+dialog DLG_ACC_CLIP "Clipboard History" 70 15
+  label  -             2  1 30 "&Copied, the latest first:"
+  list   ID_AB_LIST    2  2 64 8
+  button IDOK          8 11 11 "Paste" default
+  button ID_AB_DROP   21 11 11 "&Forget"
+  button ID_AB_ALL    34 11 14 "Forget &All"
+  button IDCANCEL     50 11 11 "Close"
+end
+
+string STR_AC_TITLE "Calculator"
+string STR_AC_WRONG "This is not a formula: look near character %u"
+string STR_AC_HINT "Like in Calc, ANS is the last result: 12*(3+4), ANS*1.19"
+string STR_AC_NOMATH "The calculator needs MATH.OVL, which is not installed."
+string STR_AC_NOTHING "There is no result yet"
+string STR_AH_CODE "%c   %d (hexadecimal %X)"
+string STR_AH_NAMED "%c   %d (hexadecimal %X), %s"
+string STR_AB_ROW "%-7s %s"
+string STR_AB_NOTEXT "(%lu bytes, no text)"
+string STR_AB_NONE "Nothing has been copied yet."
+string STR_AB_CANNOT "use that part of the clipboard"
+string STR_AB_FORGET "Forget everything that was copied?"
+# Names of the characters from 160 on, in the order of their codes.
+string STR_AH_A0 "no-break space|inverted exclamation mark|cent|pound|currency|yen|broken bar|section|diaeresis|copyright|feminine ordinal|left guillemet|not|soft hyphen|registered|macron|degree|plus or minus|superscript two|superscript three|acute|micro|paragraph|middle dot|cedilla|superscript one|masculine ordinal|right guillemet|one quarter|one half|three quarters|inverted question mark"
+string STR_AH_C0 "A grave|A acute|A circumflex|A tilde|A diaeresis|A ring|AE|C cedilla|E grave|E acute|E circumflex|E diaeresis|I grave|I acute|I circumflex|I diaeresis|Eth|N tilde|O grave|O acute|O circumflex|O tilde|O diaeresis|multiplication sign|O stroke|U grave|U acute|U circumflex|U diaeresis|Y acute|Thorn|sharp s"
+string STR_AH_E0 "a grave|a acute|a circumflex|a tilde|a diaeresis|a ring|ae|c cedilla|e grave|e acute|e circumflex|e diaeresis|i grave|i acute|i circumflex|i diaeresis|eth|n tilde|o grave|o acute|o circumflex|o tilde|o diaeresis|division sign|o stroke|u grave|u acute|u circumflex|u diaeresis|y acute|thorn|y diaeresis"

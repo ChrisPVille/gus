@@ -64,7 +64,8 @@ int cd_export(RecView *v, OsFile f, const char *fmt, int kind, int ui)
         rc = cd_vcard_write(v, &w);
         break;
     case CD_PAGES:
-        cd_print_setup(&p, &c, v, kind);
+        cd_print_setup(&p, &c, v, kind & 15);
+        p.envelope = (u8)(kind >> 4);
         rc = rec_print_run(&p, rec_print_driver(fmt), &w, ui, &pages);
         break;
     default:
@@ -83,9 +84,9 @@ typedef struct Args {
     const char *book;           /* NULL: the user's own */
     const char *in, *to;        /* formats */
     const char *out, *find, *tag, *sort;
-    const char *printer;
+    const char *printer, *envelope;
     u8 list, print, help;
-    u8 kind;                    /* REC_P_* */
+    u8 kind;                    /* REC_P_*, and the envelope << 4 */
 } Args;
 
 /* One line on standard error; returns the exit status. */
@@ -108,6 +109,7 @@ static const char **value_of(Args *a, const char *opt)
         : strcmp(opt, "--category") == 0 ? &a->tag
         : strcmp(opt, "--sort") == 0 ? &a->sort
         : strcmp(opt, "--printer") == 0 ? &a->printer
+        : strcmp(opt, "--envelopes") == 0 ? &a->envelope
         : strcmp(opt, "-o") == 0 ? &a->out : NULL;
 }
 
@@ -151,21 +153,29 @@ static int parse(Args *a, int argc, char **argv)
         return complain(STR_CD_B_VALUE, a->in, 0);
     if (a->to != NULL && cd_format(a->to) == CD_NONE)
         return complain(STR_CD_B_VALUE, a->to, 0);
+    if (a->envelope != NULL) {
+        i = rec_envelope_named(a->envelope);
+        if (i < 0)
+            return complain(STR_CD_B_VALUE, a->envelope, 0);
+        a->kind = (u8)(REC_P_ENVELOPES | i << 4);
+    }
     return 0;
 }
 
 static int show_help(void)
 {
-    const char *s = tui_str(STR_CD_USAGE);
+    const char *s;
     u8 buf[128];
     IoWr w;
+    int i;
 
     io_wr_file(&w, OS_STDOUT, buf, sizeof buf);
-    for (; *s; s++) {
-        if (*s == '\n' && os_names_83())
-            io_putc(&w, '\r');
-        io_putc(&w, (u8)*s);
-    }
+    for (i = 0; i < 2; i++)
+        for (s = tui_str(i ? STR_CD_USAGE_2 : STR_CD_USAGE); *s; s++) {
+            if (*s == '\n' && os_names_83())
+                io_putc(&w, '\r');
+            io_putc(&w, (u8)*s);
+        }
     return io_flush(&w) == GE_OK ? 0 : 1;
 }
 
@@ -193,7 +203,7 @@ static int make_view(const Args *a, RecSet *s, RecView **v)
         return rc;
     memset(&f, 0, sizeof f);
     if (a->find != NULL)
-        rec_filter_add(&f, REC_HAS, REC_ANY, a->find);
+        cd_find_test(&f, s, a->find);
     if (a->tag != NULL)
         rec_filter_add(&f, REC_TAGGED, map.f[CF_CAT], a->tag);
     rc = rec_view_filter(*v, &f);
@@ -261,7 +271,7 @@ static int write_out(const Args *a, RecSet *s)
         if (a->print)
             rc2 = os_spool_close(f);
         else if (file)
-            rc2 = os_close(f);
+            rc2 = os_close_sync(f);
         if (rc == GE_OK)
             rc = rc2;
         if (rc != GE_OK && file)

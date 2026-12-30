@@ -38,9 +38,23 @@ static u16 text_bytes(const ResCtl *r)
         return (u16)((u16)r->w * r->h + 1);
     case RC_LIST:
     case RC_PROGRESS:
+    case RC_TREE:
+    case RC_GRID:
         return 0;
+    case RC_TABS:
+        return (u16)(strlen(r->label) + 1);
     }
     return (u16)(r->w + 3);     /* a label with '&' */
+}
+
+/* Names in the label of tabs. */
+static u16 pages(const char *s)
+{
+    u16 n = 1;
+
+    for (; *s; s++)
+        n = (u16)(n + (*s == '|'));
+    return n;
 }
 
 static void init_ctl(Ctl *c, const ResCtl *r, char *buf)
@@ -60,8 +74,13 @@ static void init_ctl(Ctl *c, const ResCtl *r, char *buf)
         if (tui_ctl_is_field(c))
             c->text = buf;
     }
-    if (r->kind != RC_TEXT)
+    if (r->kind != RC_TEXT && r->kind != RC_TABS)
         c->hot = (u8)tui_label_hot(r->label);
+    c->page = r->page;
+    if (r->page > 1)
+        c->st = CS_AWAY;
+    if (r->kind == RC_TABS)
+        c->lv.count = pages(r->label);
 }
 
 /* Control i of a table, or if that is NULL of a resource. */
@@ -135,9 +154,16 @@ TuiDlg *tui_dlg_create(u16 res, TuiDlgProc proc, void *ctx)
 
 void tui_dlg_free(TuiDlg *d)
 {
+    int i;
+
     if (d == NULL)
         return;
     tui_dlg_hide(d);
+    for (i = 0; i < d->n; i++)
+        if (d->ctl[i].kind == RC_GRID && d->ctl[i].ctx != NULL) {
+            tui_grid_place((TuiGrid *)d->ctl[i].ctx, NULL, 0, 0, 0, 0);
+            mem_pfree(d->ctl[i].ctx);
+        }
     mem_pfree(d->res);
     mem_pfree(d);
 }
@@ -206,7 +232,7 @@ void tui_dlg_get_text(TuiDlg *d, int id, char *buf, u16 size)
     buf[0] = 0;
     if (c == NULL)
         return;
-    if (c->kind == RC_LIST || (c->kind == RC_COMBO && !tui_ctl_is_field(c)))
+    if (tui_ctl_is_list(c) || (c->kind == RC_COMBO && !tui_ctl_is_field(c)))
         gus_strlcpy(buf, tui_ctl_row(c, c->lv.sel), size);
     else
         gus_strlcpy(buf, c->text, size);
@@ -296,7 +322,7 @@ void tui_dlg_list(TuiDlg *d, int id, u16 count, TuiListFn fn, void *ctx)
     int i;
     Ctl *c = ctl_of(d, id, &i);
 
-    if (c == NULL || (c->kind != RC_LIST && c->kind != RC_COMBO))
+    if (c == NULL || (!tui_ctl_is_list(c) && c->kind != RC_COMBO))
         return;
     if (i == d->focus)
         tui_ctl_drop_close(d, 0);
@@ -308,6 +334,35 @@ void tui_dlg_list(TuiDlg *d, int id, u16 count, TuiListFn fn, void *ctx)
     tui_ctl_list_fit(&c->lv);
     tui_ctl_damage(d, i);
     tui_ctl_cursor(d);
+}
+
+void tui_dlg_tree(TuiDlg *d, int id, u16 count, TuiListFn fn, TuiTreeFn node,
+                  void *ctx)
+{
+    int i = tui_dlg_index(d, id);
+
+    if (i < 0 || d->ctl[i].kind != RC_TREE)
+        return;
+    d->ctl[i].node = node;
+    tui_dlg_list(d, id, count, fn, ctx);
+}
+
+TuiGrid *tui_dlg_grid(TuiDlg *d, int id, const TuiGridHost *host, void *ctx,
+                      u16 rows, u16 cols)
+{
+    int i;
+    Ctl *c = ctl_of(d, id, &i);
+
+    if (c == NULL || c->kind != RC_GRID)
+        return NULL;
+    if (c->ctx == NULL)
+        c->ctx = mem_pcalloc(sizeof(TuiGrid));
+    else
+        (void)tui_grid_done((TuiGrid *)c->ctx, 0);
+    if (c->ctx != NULL)
+        tui_grid_init((TuiGrid *)c->ctx, host, ctx, rows, cols);
+    tui_ctl_damage(d, i);
+    return tui_ctl_grid(d, i);
 }
 
 void tui_dlg_list_from(TuiDlg *d, int id, u16 count, u16 from)
@@ -357,10 +412,14 @@ void tui_dlg_set_sel(TuiDlg *d, int id, u16 row)
     Ctl *c = ctl_of(d, id, &i);
     TuiDlgProc proc = d->proc;
 
-    if (c == NULL || (c->kind != RC_LIST && c->kind != RC_COMBO))
+    if (c == NULL || (!tui_ctl_is_list(c) && c->kind != RC_COMBO &&
+                      c->kind != RC_TABS))
         return;
     d->proc = NULL;             /* only the user's changes are reported */
-    tui_ctl_list_go(d, i, row);
+    if (c->kind == RC_TABS)
+        tui_dlg_page(d, i, row);
+    else
+        tui_ctl_list_go(d, i, row);
     d->proc = proc;
 }
 
@@ -429,9 +488,8 @@ void tui_dlg_link(TuiDlg *d, int list_id)
 /* 1 if the control can have the focus. */
 static int can_focus(const Ctl *c)
 {
-    return !(c->st & (CS_OFF | CS_HIDDEN)) &&
-        (c->kind == RC_EDIT || c->kind == RC_CHECK || c->kind == RC_RADIO ||
-         c->kind == RC_LIST || c->kind == RC_COMBO || c->kind == RC_BUTTON);
+    return !(c->st & (CS_OFF | CS_GONE)) && c->kind != RC_LABEL &&
+        c->kind != RC_TEXT && c->kind != RC_GROUP && c->kind != RC_PROGRESS;
 }
 
 /* 1 if Tab stops here: of radio buttons only at the one that is set, or
@@ -473,10 +531,18 @@ static int next_stop(const TuiDlg *d, int i, int dir)
 static void set_focus(TuiDlg *d, int i)
 {
     int old = d->focus;
+    TuiGrid *g;
 
     if (i == old)
         return;
     tui_ctl_drop_close(d, 0);
+    if (old >= 0 && (g = tui_ctl_grid(d, old)) != NULL) {
+        if (!tui_grid_done(g, 1))
+            (void)tui_grid_done(g, 0);
+        tui_grid_focus(g, 0);
+    }
+    if (i >= 0 && (g = tui_ctl_grid(d, i)) != NULL)
+        tui_grid_focus(g, 1);
     d->focus = (i16)i;
     if (old >= 0 && d->ctl[old].kind != RC_CHECK &&
         d->ctl[old].kind != RC_RADIO)
@@ -514,6 +580,40 @@ void tui_dlg_enable(TuiDlg *d, int id, int on)
         set_focus(d, next_stop(d, i, 1));
 }
 
+void tui_dlg_page(TuiDlg *d, int i, int n)
+{
+    Ctl *t = &d->ctl[i], *c;
+    int k;
+
+    n = GUS_MAX(0, GUS_MIN(n, (int)t->lv.count - 1));
+    if (n == (int)t->lv.sel)
+        return;
+    tui_ctl_drop_close(d, 0);
+    t->lv.sel = (u16)n;
+    for (k = 0, c = d->ctl; k < d->n; k++, c++)
+        if (c->page)
+            c->st = (u8)(c->page == n + 1 ? c->st & ~CS_AWAY :
+                         c->st | CS_AWAY);
+    if (d->focus >= 0 && !can_focus(&d->ctl[d->focus]))
+        set_focus(d, i);
+    if (d->win != NULL)
+        tui_win_invalidate(d->win, 0, 0, 0, 0);
+    tui_ctl_cursor(d);
+    tui_dlg_notify(d, TUI_DM_CHANGE, i);
+}
+
+/* Goes a page on or back from wherever the focus is. */
+static void turn_page(TuiDlg *d, int by)
+{
+    int i, n;
+
+    for (i = 0; i < d->n; i++)
+        if (d->ctl[i].kind == RC_TABS) {
+            n = (int)d->ctl[i].lv.count;
+            tui_dlg_page(d, i, (d->ctl[i].lv.sel + n + by) % n);
+        }
+}
+
 /* ================= actions ================= */
 
 void tui_dlg_end(TuiDlg *d, int id)
@@ -526,7 +626,11 @@ void tui_dlg_end(TuiDlg *d, int id)
 static void press(TuiDlg *d, int i)
 {
     int id = d->ctl[i].id;
+    TuiGrid *g = d->focus >= 0 ? tui_ctl_grid(d, d->focus) : NULL;
 
+    /* What is being typed into a cell belongs to what is confirmed. */
+    if (g != NULL && !tui_grid_done(g, id != IDCANCEL))
+        return;
     if (!can_focus(&d->ctl[i])) {
         scr_bell();
         return;
@@ -592,14 +696,24 @@ static void activate(TuiDlg *d, int i)
  * has it. */
 static int hot_key(TuiDlg *d, int letter)
 {
-    int i, n;
+    int i, k, n;
 
     letter = gus_tolower(letter);
     /* Starts after the focus, so that a letter used twice reaches both. */
     for (n = 0, i = GUS_MAX(d->focus, 0) + 1; n < d->n; n++, i++) {
         if (i >= d->n)
             i = 0;
-        if (d->ctl[i].hot != letter || (d->ctl[i].st & (CS_OFF | CS_HIDDEN)))
+        if (d->ctl[i].st & (CS_OFF | CS_GONE))
+            continue;
+        if (d->ctl[i].kind == RC_TABS) {
+            k = tui_ctl_tab_find(&d->ctl[i], -1, letter);
+            if (k < 0)
+                continue;
+            set_focus(d, i);
+            tui_dlg_page(d, i, k);
+            return 1;
+        }
+        if (d->ctl[i].hot != letter)
             continue;
         switch (d->ctl[i].kind) {
         case RC_BUTTON:
@@ -625,7 +739,7 @@ static int hot_key(TuiDlg *d, int letter)
 
 /* Key for moving that a key stands for in the active key map, or the key
  * itself. */
-static u16 translate(u16 key)
+static u16 translate(const TuiDlg *d, u16 key)
 {
     static const struct {
         u16 cmd, key;
@@ -647,8 +761,43 @@ static u16 translate(u16 key)
     cmd = tui_key_cmd(KC_EDIT, key);
     for (i = 0; cmd && i < GUS_COUNT(moves); i++)
         if (moves[i].cmd == cmd)
-            return moves[i].key;
+            /* In a grid Home and End stay in the row. */
+            return (u16)((cmd == CMD_EDIT_TOP || cmd == CMD_EDIT_BOTTOM) &&
+                         d->focus >= 0 && d->ctl[d->focus].kind == RC_GRID ?
+                         SK_CTRL | moves[i].key : moves[i].key);
     return key;
+}
+
+/* Tells the dialog if the cell cursor went from (row, col). */
+static void grid_moved(TuiDlg *d, int i, const TuiGrid *g, u16 row, u16 col)
+{
+    tui_ctl_cursor(d);
+    if (g->row != row || g->col != col)
+        tui_dlg_notify(d, TUI_DM_CHANGE, i);
+}
+
+static int grid_key(TuiDlg *d, int i, u16 key)
+{
+    TuiGrid *g = tui_ctl_grid(d, i);
+    u16 row, col;
+
+    if (g == NULL)
+        return 0;
+    /* Tab leaves the grid unless something is being typed. */
+    if (g->edit == NULL && (key & SK_BASE) == SK_TAB)
+        return 0;
+    row = g->row;
+    col = g->col;
+    if (!tui_grid_key(g, key)) {
+        if (key != SK_ENTER)
+            return 0;
+        if (d->proc == NULL || !d->proc(d, TUI_DM_ACTIVATE, d->ctl[i].id,
+                                        d->ctx))
+            press_default(d);
+        return 1;
+    }
+    grid_moved(d, i, g, row, col);
+    return 1;
 }
 
 /* Keys particular to the control with the focus. Returns 1 if used. */
@@ -657,7 +806,8 @@ static int ctl_key(TuiDlg *d, int i, u16 key)
     const Ctl *c = &d->ctl[i];
     int a, b, k, dir;
 
-    if (tui_ctl_is_field(c) && tui_ctl_field_key(d, i, key))
+    if (tui_ctl_is_field(c) &&
+        (tui_ctl_field_clip(d, i, key) || tui_ctl_field_key(d, i, key)))
         return 1;
     switch (c->kind) {
     case RC_EDIT:
@@ -671,6 +821,19 @@ static int ctl_key(TuiDlg *d, int i, u16 key)
             return 1;
         }
         return tui_ctl_list_key(d, i, key);
+    case RC_TREE:
+        if (key == SK_ENTER) {
+            activate(d, i);
+            return 1;
+        }
+        return tui_ctl_tree_key(d, i, key) || tui_ctl_list_key(d, i, key);
+    case RC_TABS:
+        if (key != SK_LEFT && key != SK_RIGHT)
+            return 0;
+        turn_page(d, key == SK_LEFT ? -1 : 1);
+        return 1;
+    case RC_GRID:
+        return grid_key(d, i, key);
     case RC_COMBO:
         if (key == SK_DOWN || key == SK_UP || key == ' ') {
             tui_ctl_drop_open(d, i);
@@ -724,19 +887,27 @@ static void dlg_key(TuiDlg *d, u16 key)
     if ((key & SK_ALT) && (key & SK_BASE) < 0x100 &&
         hot_key(d, key & SK_BASE))
         return;
-    key = translate(key);
+    key = translate(d, key);
     if (d->drop != NULL) {
         tui_ctl_drop_key(d, (u16)(key == SK_TAB ? SK_ENTER : key));
         if (key != SK_TAB)
             return;
     }
-    if (key == SK_ESC) {
+    if (key == SK_ESC && !(d->focus >= 0 &&
+                           d->ctl[d->focus].kind == RC_GRID)) {
         cancel(d);
         return;
     }
     if (d->focus >= 0 && ctl_key(d, d->focus, key))
         return;
     switch (key) {
+    case SK_ESC:                /* the grid had nothing to give up */
+        cancel(d);
+        break;
+    case SK_CTRL | SK_PGUP:
+    case SK_CTRL | SK_PGDN:
+        turn_page(d, key == (SK_CTRL | SK_PGUP) ? -1 : 1);
+        break;
     case SK_ENTER:
         press_default(d);
         break;
@@ -752,8 +923,9 @@ static void dlg_key(TuiDlg *d, u16 key)
         break;
     default:
         if (key > ' ' && key < 0x100 &&
-            (d->focus < 0 || !tui_ctl_takes_letters(&d->ctl[d->focus])))
-            hot_key(d, key);
+            (d->focus < 0 || !tui_ctl_takes_letters(&d->ctl[d->focus])) &&
+            !hot_key(d, key))
+            scr_bell();         /* it was typed for something else */
         break;
     }
 }
@@ -774,8 +946,31 @@ static int ctl_at(const TuiDlg *d, int x, int y)
     return -1;
 }
 
+/* A press, movement or the wheel in grid i. */
+static void grid_mouse(TuiDlg *d, int i, const ScrEvent *ev)
+{
+    TuiGrid *g = tui_ctl_grid(d, i);
+    TuiEvent e;
+    u16 row, col;
+
+    if (g == NULL)
+        return;
+    memset(&e, 0, sizeof e);
+    e.type = TUI_EV_MOUSE;
+    e.mouse = ev->mouse;
+    e.button = ev->button;
+    e.x = (i16)(ev->x - d->win->client.x0);
+    e.y = (i16)(ev->y - d->win->client.y0);
+    row = g->row;
+    col = g->col;
+    if (tui_grid_mouse(g, &e) == 2 && g->host->change == NULL)
+        (void)grid_key(d, i, SK_ENTER);
+    else
+        grid_moved(d, i, g, row, col);
+}
+
 /* The left button went down on control i. */
-static void click(TuiDlg *d, int i, int x, int y)
+static void click(TuiDlg *d, int i, int x, int y, const ScrEvent *ev)
 {
     const Ctl *c = &d->ctl[i];
     u32 now;
@@ -803,7 +998,16 @@ static void click(TuiDlg *d, int i, int x, int y)
         else
             tui_ctl_drop_open(d, i);
         break;
+    case RC_TABS:
+        i = tui_ctl_tab_find(c, x, 0);
+        if (i >= 0)
+            tui_dlg_page(d, (int)(c - d->ctl), i);
+        break;
+    case RC_GRID:
+        grid_mouse(d, i, ev);
+        break;
     case RC_LIST:
+    case RC_TREE:
         if (!tui_ctl_list_click(d, i, x, y)) {
             d->click_at = 0;
             break;
@@ -843,10 +1047,10 @@ static int dlg_mouse(TuiDlg *d, const ScrEvent *ev)
         if (inside && !tui_rect_cut(&in, &at, &d->win->client))
             return 0;
         if (i >= 0 && ev->button == 1)
-            click(d, i, x, y);
+            click(d, i, x, y, ev);
         break;
     case SM_MOVE:
-        if (armed >= 0 && armed == i && d->ctl[i].kind == RC_LIST &&
+        if (armed >= 0 && armed == i && tui_ctl_is_list(&d->ctl[i]) &&
             x < d->ctl[i].x + d->ctl[i].w - 1)
             tui_ctl_list_click(d, i, x - d->ctl[i].x, y - d->ctl[i].y);
         break;
@@ -857,7 +1061,9 @@ static int dlg_mouse(TuiDlg *d, const ScrEvent *ev)
         break;
     case SM_WHEEL_UP:
     case SM_WHEEL_DOWN:
-        if (i >= 0 && d->ctl[i].kind == RC_LIST)
+        if (i >= 0 && d->ctl[i].kind == RC_GRID)
+            grid_mouse(d, i, ev);
+        else if (i >= 0 && tui_ctl_is_list(&d->ctl[i]))
             tui_ctl_list_key(d, i, (u16)(ev->mouse == SM_WHEEL_UP ? SK_UP :
                                          SK_DOWN));
         break;
@@ -876,6 +1082,8 @@ static int dlg_event(TuiWin *w, const TuiEvent *ev)
 {
     TuiDlg *d = (TuiDlg *)tui_win_data(w);
 
+    if (ev->type == TUI_EV_LINE)
+        tui_lin_dlg(d, ev->key);
     if (ev->type == TUI_EV_TICK && d->proc != NULL)
         d->proc(d, TUI_DM_TICK, 0, d->ctx);
     return 0;
@@ -893,11 +1101,31 @@ static const TuiWinClass dlg_class = {
     dlg_idle
 };
 
+static int (*anywhere)(u16 cmd);
+
+void tui_dlg_command(int (*fn)(u16 cmd))
+{
+    anywhere = fn;
+}
+
+/* 1 if the key was for a command that works over dialogs, too. */
+static int over_all(u16 key)
+{
+    u16 cmd;
+
+    if (anywhere == NULL || (key >= ' ' && key <= 0xFF))
+        return 0;
+    cmd = tui_key_cmd(KC_GLOBAL, key);
+    return cmd != 0 && anywhere(cmd);
+}
+
 static int dlg_modal(TuiModal *m, const ScrEvent *ev)
 {
     TuiDlg *d = (TuiDlg *)m;
 
-    if (ev->type == SCR_EV_KEY)
+    if (ev->type == SCR_EV_KEY && d->drop == NULL && over_all(ev->key))
+        ;
+    else if (ev->type == SCR_EV_KEY)
         dlg_key(d, ev->key);
     else if (ev->type == SCR_EV_MOUSE)
         return dlg_mouse(d, ev);
@@ -931,7 +1159,12 @@ int tui_dlg_show(TuiDlg *d, int passive)
 
 void tui_dlg_hide(TuiDlg *d)
 {
+    int i;
+
     tui_ctl_drop_close(d, 0);
+    for (i = 0; i < d->n; i++)
+        if (d->ctl[i].kind == RC_GRID && d->ctl[i].ctx != NULL)
+            tui_grid_place((TuiGrid *)d->ctl[i].ctx, NULL, 0, 0, 0, 0);
     if (d->win != NULL)
         tui_win_destroy(d->win);
     d->win = NULL;

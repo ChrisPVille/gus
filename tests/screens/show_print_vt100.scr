@@ -1,54 +1,54 @@
 gus-screen 1
 size 80 24
-cursor 24 5
+cursor 24 4
 text
 |  File  Edit  View  Format  Slides  Tools  Window  Help                         |
-|+---------------------------------- pumps.gs ----------------------------------+|
-||# Pumps for all                                                               ^|
-||The year +------------------------- Print --------------------------+         #|
-||# Sales a|                                                          |         :|
-||  * Reven|  Printer:                                                |         :|
-||  * The n|             (empty: the usual one)                       |         :|
-||    - pum|                                                          |         :|
-||    - val|  What:      Slides                       v               |         :|
-||    1. Co|                                                          |         :|
-||Note: Men| + Pages --------------+ + Print as -----------+          |         :|
-||# For and| | (*) All             | | (*) PostScript      |          |         :|
-||  * cheap| | ( ) Some:           | | ( ) PCL (LaserJet)  |          |         :|
-||  * quick| +---------------------+ | ( ) Plain text      |          |         :|
-||---------|                         +---------------------+          |---------:|
-||  * loud |  From page:           to page:                           |         :|
-||# Figures|  Copies:    1                                            |         :|
-||Region |P|                                                          |         :|
-||North  |1|                 < Print  >    < Cancel >                 |         :|
-||South  |9|                                                          |         :|
-||# What th+----------------------------------------------------------+         :|
-||    Best pump ever.                                                           v|
+|+------------------------------ pumps.gs - Pumps ------------------------------+|
+||# Pumps f+------------------------- Print --------------------------+         ^|
+||The year |                                                          |         #|
+||# Sales a|  Printer:                                                |         :|
+||  * Reven|             (empty: the usual one)                       |         :|
+||  * The n|                                                          |         :|
+||    - pum|  What:      Slides                       v               |         :|
+||    - val|                                                          |         :|
+||    1. Co| + Pages --------------+ + Print as -----------+          |         :|
+||Note: Men| | (*) All             | | (*) PostScript      |          |         :|
+||# For and| | ( ) Some:           | | ( ) PCL (LaserJet)  |          |         :|
+||  * cheap| +---------------------+ | ( ) Epson FX        |          |         :|
+||  * quick|                         | ( ) Epson LQ        |          |         :|
+||---------|                         | ( ) Plain text      |          |---------:|
+||  * loud |                         +---------------------+          |         :|
+||# Figures|  From page:           to page:                           |         :|
+||+--------|  Copies:    1                                            |-------+ :|
+||| Region |                                                          |       | :|
+||+--------|                 < Print  >    < Cancel >                 |-------+ :|
+||| North  |                                                          |       | :|
+||+--------+----------------------------------------------------------+-------+ v|
 |+------------------------------------------------------------------------------+|
 | PF1 Menu  PF2 Help                             Slide   1/6    Title       INS  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
-|c..ddddddddddddd................................................................|
-|c.........cccccccccccccccccccccccccc.ddddddccccccccccccccccccccccccccc..........|
-|c..dddddddc..........................................................c.........c|
-|c.........c....d........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddcd........c|
-|c.........c..........................................................c.........c|
+|cccccccccccccccccccccccccccccccd.................ccccccccccccccccccccccccccccccc|
+|c..dddddddcccccccccccccccccccccccccc.ddddddccccccccccccccccccccccccccc..........|
+|c.........c..........................................................c..........|
+|c..dddddddc....d........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee...c.........c|
+|c.........c...................................dddddddddddddddddddddddcd........c|
 |c.........c..........................................................c.........c|
 |c.........c..d..........ffffffffffffffffffffffffffffff...............c.........c|
 |c.........c..........................................................c.........c|
 |c.........c.c.......ccccccccccccccc.c..........cccccccccccc..........c.........c|
-|c..dddddddc.c.....d..dddddddddddddc.c.....d...............c..........cd........c|
-|c.........c.c.....d...............c.c......d..............c..........c.........c|
-|c.........c.ccccccccccccccccccccccc.c.............d.......c..........c.........c|
-|ccccccccccc.........................ccccccccccccccccccccccc..........ccccccccccc|
-|c.........c..d..........fffffff...d........fffffff...................c.........c|
-|c..dddddddc...d.........fffffffddddddddddddddddddddd.................cd........c|
-|cdddddddcdc..........................................................cd........c|
-|c.......c.c.................dddddddddd...............................c.........c|
-|c.......c.c..........................................................c.........c|
-|c..dddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........c|
-|c...............................................................................|
+|c.........c.c.....d...............c.c.....d...............c..........c.........c|
+|c..dddddddc.c.....d....dddddddddddc.c......d..............c..........cd........c|
+|c.........c.ccccccccccccccccccccccc.c.....d...............c..........c.........c|
+|c.........c.........................c............d........c..........c.........c|
+|ccccccccccc.........................c.............d.......c..........ccccccccccc|
+|c.........c.........................ccccccccccccccccccccccc..........c.........c|
+|c..dddddddc..d..........fffffffdddd........fffffffdd.................cd........c|
+|ccccccccccc...d.........fffffff......................................ccccccccc.c|
+|cc.dddddd.c......................dddddddddddddddddd........ddddddddddcd......c.c|
+|ccccccccccc.................dddddddddddddd...........................ccccccccc.c|
+|cc........c..........................................................c.......c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend

@@ -28,6 +28,12 @@ Known properties: `title`, `author`, `style`, `page`, `lang`, `header`,
 `footer`, `rev` (the revision this snapshot represents, written by the
 document service).
 
+`page` is a paper (`a4`, `a5`, `letter`, `legal`) and words after it:
+`landscape`, `margins=`, `top=`, `bottom=`, `left=`, `right=` with `mm`, `in` or
+`pt`; `kern` (kerning pairs), `hyphen` (justified paragraphs are hyphenated);
+for printers with characters only `cpi=` (10, 12, 15 or 17) and `lpi=` (6 or
+8). Unknown words are ignored in print.
+
 ## Paragraphs
 
 ```
@@ -56,7 +62,7 @@ warning count (they cannot be represented in the 16-bit paragraph
 attribute).
 
 Table rows (`tr`, `th`) separate cells with TAB characters. TAB elsewhere is
-a tab.
+a tab. See "Tables, sections and other objects" below.
 
 An empty document is the header and one `@p` line. A file whose last
 paragraph line is missing is still one (empty) paragraph.
@@ -76,7 +82,7 @@ Inside paragraph text a backslash introduces a mark or an escape:
 | `\s{...}` | strike-through | `TXA_STRIKE` |
 | `\ins{...}` `\del{...}` | suggested insertion, deletion | `TXA_SUG_INS`, `TXA_SUG_DEL` |
 | `\fn{...}` | footnote with this text | `TXA_NOTE` |
-| `\f{...}` | field, the text is its code (`page`, `pages`, `date`, `title`, `author`, `ref name`, `toc`) | `TXA_FIELD` |
+| `\f{...}` | field, the text is its code (`page`, `pages`, `date`, `title`, `author`, `ref NAME` ..., see below) | `TXA_FIELD` |
 | `\n` | a line break inside a paragraph is not supported in version 1; kept raw | `TXA_RAW` |
 
 Marks nest (`\b{bold \i{and italic}}`); the attributes combine. Braces
@@ -93,6 +99,88 @@ paragraph whose text begins with a space is written as it is (the single
 separator space is not part of the text). Reading a file and writing it
 back yields the same bytes when the file was written by this rule; any
 readable file reaches that fixed point after one round trip.
+
+Two footnotes, or two fields, side by side are two: `\fn{a}\fn{b}`. A writer puts
+an empty mark `\b{}` between them, as writers always did for a reader that joins
+them. Pieces of ONE note that differ in their look (`\fn{a}\b{\fn{b}}`), or that have
+the mark of a comment, a suggestion or the like between them, belong together: files
+were written so before each note had its own beginning. In a document that is open
+the first character of each note and field has the attribute `TXA_FIRST`.
+
+## Tables, sections and other objects
+
+A table is a run of `@tr` and `@th` lines. In front of it there may be a line with
+its settings; without one every column has the same share of the width:
+
+```
+@table cols=30mm,2*,* align=l,-,r rules=all
+@th Name	Kind	Price
+@tr Bolt	M4	2.50
+@tr Sum		=SUM(ABOVE)
+```
+
+- `cols=` has for each column a length, `N*` for a share of what is left, or `*` or `auto`
+  for one share.
+- `align=` has `l`, `c`, `r` or `-`, which is the alignment of the row. A formula with
+  `-` stands at the right.
+- `rules=` is `all`, `rows` (between rows), `box` (around the table) or `none`.
+- `link=`, `range=` and `sheet=` are explained below. Unknown words are kept.
+- `@th` rows at the front are repeated on each page. A row with fewer cells than others
+  has empty ones at its end.
+- A cell that begins with `=` is a formula ([formula.md](formula.md)) with the cells of
+  the same table as A1, B2, ...; every row counts, also `@th`. `ABOVE` and `LEFT` are the
+  cells above in the column, without those of `@th` rows at the front, and to the left in
+  the row. Only the formula is in the file. In Markdown, plain text, RTF and so on there
+  is its value.
+
+A length is a number with `mm`, `in` or `pt`; without one it is in mm.
+
+A section break is a paragraph of its own. It counts up to the next one:
+
+```
+@section start=page cols=2 gutter=8mm line=0.5mm balance=1 restart=1<TAB>a5 landscape<TAB>left|centre|right<TAB>|&p|
+```
+
+- Words: `start=` is `page`, `here`, `odd` or `even`; `cols=` 1 to 6; `gutter=` the gap
+  between columns; `line=` the thickness of a line in it; `balance=1` makes the last
+  columns equally long; `restart=N` gives the first page the number N.
+- Then, each after a TAB, the page as in `%page`, the header and the footer. What is
+  empty or missing is as before the break.
+
+Other objects:
+
+- `@image w=60mm h=40mm<TAB>FILE` is a picture, an EPS file. FILE counts from the place of
+  the document. Without `w` and `h` its own size counts; one of them gives the other.
+- `@toc levels=3` stands in front of the table of contents: the lines `@toc1` to `@toc4`
+  after it, `Heading<TAB>page`, which are made anew by the program.
+- `@index cols=2` is the same for the index: lines `@ix1` and `@ix2` (entries below an
+  entry) up to the line `@index end`.
+- Codes of fields: `ref NAME` (text of the paragraph, or of the footnote, where the
+  bookmark NAME is), `pageref NAME` (its page), `noteref NAME` (the number of the footnote
+  in front of it), `bm NAME` (a bookmark: prints nothing), `xe TERM` or `xe TERM:PART`
+  (entry for the index: prints nothing). Names that begin with `_` are made by the program.
+
+These are ordinary paragraphs with styles of their own, and ordinary fields: a program
+that does not know them keeps them, in the file as in the journal.
+
+## Fields, files and tools
+
+- The field `merge NAME` stands for the field NAME of a record in a mail merge
+  (WR-26). NAME is without regard to capitals; `person` and `address` are made of the
+  fields of an address book.
+- `%data FILE` is the file with the records, from the place of the document.
+- `%template NAME` makes a file in `<lib>/tmpl` or `<config>/tmpl` a template, and is its
+  name in the list (WR-19). A new document made of it does not have the line.
+- A paragraph `@chapter FILE` stands for the text of another document (WR-31).
+  FILE counts from the place of the book. In files of this kind it is not looked into.
+- `@table link=FILE range=RANGE sheet=SHEET` in front of the rows of a table: they
+  are cells of a workbook (WR-27). A blank in a value is `%20` and a `%` is `%25`.
+  Without a sheet the first one counts. Other words are those of the table.
+- `@object chart link=FILE sheet=SHEET range=RANGE kind=KIND title=TITLE labels=...
+  names=... x=... v1=... v6=...` is a chart, with the words of one on a slide
+  ([gs.md](gs.md)) but for `link`, `sheet` and `range`. The numbers are those last read,
+  so that it can be shown without the workbook. At most 3,000 bytes; an `@object` with
+  another first word is kept as it is.
 
 ## Comments
 

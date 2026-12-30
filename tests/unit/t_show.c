@@ -237,6 +237,45 @@ static void test_slides(void)
     wt_close();
 }
 
+/* A layout chosen when the slide has its text already. */
+static void test_convert(void)
+{
+    st_open_mem();
+    st_open("c.gs", "%gus show 1\n@slide A\n@li a1\n@li2 a2\n@li a3\n");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LAYOUT, "code"), GE_OK);
+    CHECK_STR(st_styles(), "slide-code code li2 code ");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LAYOUT, "table"), GE_OK);
+    CHECK_STR(st_styles(), "slide-table th li2 tr ");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LAYOUT, "slide"), GE_OK);
+    CHECK_STR(st_styles(), "slide li li2 li ");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LAYOUT, "chart"), GE_OK);
+    CHECK_STR(st_styles(), "slide-chart li li2 li ");
+    CHECK(dt_sees("Slides menu puts the chart"));
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);       /* in one step each */
+    CHECK_STR(st_styles(), "slide-table th li2 tr ");
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(st_styles(), "slide li li2 li ");
+
+    /* A title, Enter, and only then the layout. */
+    CHECK_EQ(wt_cmd(CMD_SHOW_NEW, NULL), GE_OK);
+    wt_type("Sales\n");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LAYOUT, "chart"), GE_OK);
+    CHECK_STR(st_styles(), "slide li li2 li slide-chart object ");
+    wt_type("chart kind=bar v1=1;2");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LAYOUT, "slide"), GE_OK);
+    CHECK_STR(st_styles(), "slide li li2 li slide object ");
+    /* The words before the layout. */
+    CHECK_EQ(wt_cmd(CMD_SHOW_NEW, NULL), GE_OK);
+    wt_type("Costs\nchart kind=bar v1=1;2");
+    CHECK_STR(st_styles(), "slide li li2 li slide object slide li ");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LAYOUT, "chart"), GE_OK);
+    CHECK_STR(st_styles(), "slide li li2 li slide object slide-chart object ");
+    ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    wt_close();
+}
+
 static u32 text_sum(const TxStore *t)
 {
     u32 pos, sum = 0;
@@ -437,7 +476,7 @@ static void test_recovered(void)
     ASKING(enter, CHECK_EQ(app_open("r2.gs"), GE_OK));
     CHECK_STR(wt_text(), text);
     CHECK_STR(st_styles(), styles);
-    CHECK_STR(st_styles(), "slide-quote li note slide li ");
+    CHECK_STR(st_styles(), "slide-quote quote note slide li ");
     ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
     wt_close();
 }
@@ -511,9 +550,11 @@ static void test_views(void)
     sh_view(w, SV_SLIDE);
     sh_go(w, 1);
     st_at("Sales");
-    wt_type("New ");
+    wt_type("New");
+    tk_key(' ');
+    while (tui_step(0))
+        ;
     CHECK(w->stale != 0);
-    w->stale_at = os_ticks() - 60000UL;
     wt_drain();
     CHECK_EQ(w->stale, 0);
     ASKING(no, tui_cmd(CMD_APP_QUIT, NULL));
@@ -603,6 +644,7 @@ int main(int argc, char **argv)
     GT_RUN(test_follow);
     GT_RUN(test_outline);
     GT_RUN(test_slides);
+    GT_RUN(test_convert);
     GT_RUN(test_long);
     GT_RUN(test_move_notes);
     GT_RUN(test_save);

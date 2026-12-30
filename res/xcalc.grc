@@ -1,0 +1,147 @@
+# xcalc.grc -- Calc: array formulas, crosstabs, goal seek and what-if tables,
+# links to other workbooks, and the menu of 1-2-3. The rest is in calc.grc.
+# (The name comes after keymaps.grc, whose map "lotus" gets a key here.)
+
+command calc.array "Array Formula" "Enter one formula for all selected cells, which share its result"
+command calc.cross "Crosstab..." "Count or sum a list by the values of two of its columns"
+command calc.cross.again "Crosstabs Again" "Make the crosstabs of this sheet again from their lists"
+command calc.goal "Goal Seek..." "Find the input for which a formula gives a certain result" arg
+command calc.whatif "What-If Table..." "Show the results of formulas for a row or column of inputs" arg
+command calc.whatif.again "What-If Tables Again" "Calculate the what-if tables of this sheet again"
+command calc.links "Refresh Links" "Read the cells of other workbooks and the results of queries again"
+command calc.slash "1-2-3 Menu" "Open the menu of 1-2-3" arg
+
+keymap vt100
+  KC_CALC Esc Enter       calc.array
+end
+
+keymap cua
+  KC_CALC Alt+Enter       calc.array
+end
+
+keymap lotus
+  KC_CALC /               calc.slash
+end
+
+# ---- strings ----
+string STR_CX_ARRAY_PART "These cells are part of an array formula. Change or delete all of its cells together."
+string STR_CX_ARRAY_FIRST "An array formula begins with an equals sign: type it, then press these keys"
+string STR_CX_LINK_MISSING "The other workbook, or its sheet, was not found"
+string STR_CX_LINK_READING "Reading other workbooks..."
+string STR_CX_LINK_NONE "This workbook has no links"
+string STR_CX_LINK_READ "Links are up to date (%u read)"
+string STR_CX_LINK_SOME "%u read, %u not found: their cells stay as they were"
+string STR_CX_LEFT "%s: %lu formulas have no counterpart here and came as values, the first in %s"
+
+string STR_CX_B_VALUED "gus calc: formulas without a counterpart came as values: %s"
+
+string STR_CX_CROSS "Crosstab"
+string STR_CX_SHEET "Crosstab%u"
+string STR_CX_BLANK "(blank)"
+string STR_CX_TOTAL "Total"
+string STR_CX_NO_COLUMN "(none)"
+string STR_CX_F_SUM "Sum"
+string STR_CX_F_COUNT "Count"
+string STR_CX_F_AVERAGE "Average"
+string STR_CX_F_MIN "Smallest"
+string STR_CX_F_MAX "Largest"
+string STR_CX_NO_DATA "The list has no rows below its titles."
+string STR_CX_IN_WAY "Other cells are where the result would go. Choose another place, or leave it empty for a new sheet."
+string STR_CX_TOO_MANY "There are too many different values for a table: at most 4,000 rows and 250 columns, and the result has to fit on the sheet."
+string STR_CX_NO_CROSS "There is no crosstab on this sheet"
+string STR_CX_AGAIN "%u crosstabs made again"
+string STR_CX_BAD_CELL "This is not a cell. Write it like B7, or Sheet2!B7."
+string STR_CX_BAD_RANGE "This is not a range. Write it like B7:D20, or its name."
+
+string STR_CX_GOAL "Goal Seek"
+string STR_CX_SEEKING "Trying values..."
+string STR_CX_NO_FORMULA "The first cell must have a formula."
+string STR_CX_INPUT "The input must be a cell without a formula."
+string STR_CX_NUMBER "The goal must be a number."
+string STR_CX_NO_NUMBER "The formula does not give a number."
+string STR_CX_FOUND "With %s the result is %s.\n\nPut it into the cell?"
+string STR_CX_NEAREST "The goal was not reached. The nearest is %s, with the result %s.\n\nPut it into the cell?"
+
+string STR_CX_TABLE_WORK "The what-if table is being calculated"
+string STR_CX_TABLE_AT "What-if table: %u%%"
+string STR_CX_TABLE_DONE "The what-if table is ready"
+string STR_CX_NO_TABLE "There is no what-if table on this sheet"
+string STR_CX_ONE_INPUT "Name at least one input cell."
+string STR_CX_SELECT "Select the table first: inputs in its first column or row, formulas in the other"
+
+string STR_CX_FROM "Copy or move FROM this range:"
+string STR_CX_TO "TO this place:"
+string STR_CX_ASK_RANGE "For this range:"
+string STR_CX_CELL "At this cell:"
+
+# ---- the menu of 1-2-3: see src/calc/ca123.c ----
+# The letters behind > are the last letter of the menu's name.
+string STR_SL_A "Worksheet|Insert, Delete, Column, Erase, Titles, Window, Global, Status, Book|>B\nRange|Format, Label, Erase, Name, Protect, Unprotect, Value, Search|>C\nCopy|Copy a cell or range|=copy\nMove|Move a cell or range|=move\nFile|Retrieve, Save, New, Import, Xtract, List, Update|>D\nPrint|Printer, File, Range, Options|>E\nGraph|Create, View|>F\nData|Fill, Table, Sort, Query, Crosstab, Goal, Add|>G\nQuit|Leave GUS|>H"
+string STR_SL_B "Global|Recalculation, Protection|>I\nInsert|Insert blank columns or rows|>J\nDelete|Delete columns or rows|>K\nColumn|Set the width of columns|>L\nErase|Clear the sheet|>M\nTitles|Rows above and columns left of the cursor stay in view, or not|calc.freeze\nWindow|Split the window at the cursor, or make it one again|calc.split\nStatus|The sheets of the workbook|calc.sheet.list\nBook|New sheet, Rename, Delete|>N"
+string STR_SL_C "Format|Fixed, Scientific, Currency, Comma, General, Percent, Date, Time, Other|>O\nLabel|Align at the left, right or centre|>P\nErase|Erase a cell or range|?r edit.delete\nName|Create, change or delete names|calc.names\nProtect|Cells cannot be changed on a protected sheet, or can|?r calc.locked\nValue|Paste results in place of formulas|calc.pastevalues\nSearch|Find or replace|>Q\nInput|What may be typed into a range|?r calc.validation"
+string STR_SL_D "Retrieve|Open a workbook|file.open\nSave|Save this workbook|file.save\nAs|Save it under another name|file.saveas\nNew|A new workbook|file.new\nImport|Read a table, or a file of another program|file.import\nXtract|Write the sheet in another format|file.export\nList|The file manager|desk.files\nUpdate|Read the cells of other workbooks again|calc.links"
+string STR_SL_E "Printer|Print the sheet|file.print\nFile|Write it into a file|file.export\nRange|What is printed|?r calc.printarea\nOptions|Paper, margins, header, footer, title rows|file.pagesetup"
+string STR_SL_F "Create|A chart of a range|?r calc.chart.new\nView|Show a chart|calc.chart.list"
+string STR_SL_G "Fill|Go on with the first two numbers of a range|?r calc.fill.series\nTable|What-if: results of formulas for a row or column of inputs|>R\nSort|Sort a range|?r calc.sort\nQuery|Filter a list|>S\nCrosstab|Count or sum a list by two of its columns|>T\nGoal|Find the input for a result|calc.goal\nAdd|Put subtotals into a sorted list|?r calc.subtotals"
+string STR_SL_H "No|Go back to the sheet|!\nYes|Leave GUS|app.quit"
+string STR_SL_I "Recalculation|Automatic, or only on command|calc.manual\nProtection|Protect the sheet, or not any more|calc.protect"
+string STR_SL_J "Column|Insert blank columns at the left of the cell|?r calc.insert.cols\nRow|Insert blank rows above the cell|?r calc.insert.rows"
+string STR_SL_K "Column|Delete all columns of a range|?r calc.delete.cols\nRow|Delete all rows of a range|?r calc.delete.rows"
+string STR_SL_L "Set-Width|Say how wide|calc.width\nBest|As wide as what is in them|calc.bestwidth"
+string STR_SL_M "No|Go back to the sheet|!\nYes|Clear all cells of this sheet (Undo brings them back)|=erase"
+string STR_SL_N "New|A new sheet|calc.sheet.new\nRename|Another name for the sheet|calc.sheet.rename\nDelete|Delete the sheet|calc.sheet.delete"
+string STR_SL_O "Fixed|1234.50|?r calc.useformat 0.00\nScientific|1.23E+03|?r calc.useformat 0.00E+00\nCurrency|$1,234.50|?r calc.useformat $#,##0.00\n, Comma|1,234.50|?r calc.useformat #,##0.00\nGeneral|As many digits as it needs|?r calc.useformat General\nPercent|12.50%|?r calc.useformat 0.00%\nDate|2026-12-29|?r calc.useformat yyyy-mm-dd\nTime|14:30|?r calc.useformat hh:mm\nOther|Choose from all formats|?r calc.format"
+string STR_SL_P "Left|At the left|?r para.left\nRight|At the right|?r para.right\nCenter|In the middle|?r para.center"
+string STR_SL_Q "Find|Find a text or number|edit.find\nReplace|Replace one text by another|edit.replace"
+string STR_SL_R "Create|Make a table for one or two inputs|?r calc.whatif\nAgain|Calculate the tables of this sheet again|calc.whatif.again"
+string STR_SL_S "Filter|Turn the filter on or off|calc.filter\nColumn|What this column has to be|calc.filter.column\nAgain|Look at all rows again|calc.filter.again"
+string STR_SL_T "Create|Make a crosstab of a list|?r calc.cross\nAgain|Make the crosstabs of this sheet again|calc.cross.again"
+
+# ---- dialogs ----
+dialog DLG_CX_CROSS "Crosstab" 56 14
+  label  -               2 1 10 "List:"
+  text   ID_CX_RANGE    20 1 32 1 ""
+  label  -               2 2 17 "&Rows from:"
+  combo  ID_CX_ROWS     20 2 30
+  label  -               2 3 17 "&Columns from:"
+  combo  ID_CX_COLS     20 3 30
+  label  -               2 4 17 "&Values from:"
+  combo  ID_CX_VALUES   20 4 30
+  label  -               2 5 17 "&Show their:"
+  combo  ID_CX_FUNC     20 5 14
+  label  -               2 7 17 "&Put it at cell:"
+  edit   ID_CX_TO       20 7 18 max=50
+  text   -              39 7 14 1 "(empty: new)"
+  button IDOK           15 10 10 "OK" default
+  button IDCANCEL       29 10 10 "Cancel"
+end
+
+dialog DLG_CX_GOAL "Goal Seek" 50 10
+  label  -               2 1 26 "&Formula in cell:"
+  edit   ID_CX_TARGET   29 1 16 max=50
+  label  -               2 2 26 "Its &result shall be:"
+  edit   ID_CX_GOAL     29 2 16 max=30
+  label  -               2 3 26 "By &changing cell:"
+  edit   ID_CX_INPUT    29 3 16 max=50
+  button IDOK           12 6 10 "OK" default
+  button IDCANCEL       26 6 10 "Cancel"
+end
+
+dialog DLG_CX_WHAT "What-If Table" 60 12
+  label  -               2 1 12 "Table:"
+  text   ID_CX_RANGE    15 1 40 1 ""
+  text   -               2 2 56 2 "The values of its first column, or first row, are put\ninto these cells one after the other:"
+  label  -               2 5 34 "First &column goes into cell:"
+  edit   ID_CX_DOWN     37 5 16 max=50
+  label  -               2 6 34 "First &row goes into cell:"
+  edit   ID_CX_RIGHT    37 6 16 max=50
+  button IDOK           17 8 10 "OK" default
+  button IDCANCEL       31 8 10 "Cancel"
+end
+
+dialog DLG_CX_ASK "1-2-3" 50 7
+  text   ID_CX_WHAT      2 1 44 1 ""
+  edit   ID_CX_RANGE     2 2 44 max=50
+  button IDOK           12 4 10 "OK" default
+  button IDCANCEL       26 4 10 "Cancel"
+end

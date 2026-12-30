@@ -28,9 +28,7 @@ static void test_screens(void)
     dt_gold("cd_find_vt100");
     dt_start();
     RUN(more);
-    while (rec_list_idle(&cd_wins->list))
-        ;
-    tui_update();
+    ct_drain();
     dt_bytes("a letter that leaves one row of two", 160);
     CHECK_EQ(rec_view_count(cd_wins->view), 1);
     ct_drain();

@@ -12,6 +12,10 @@ into compact tables of bytes and words, read through `src/tui/tui_res.c`:
 | `gr_NAME.c` | strings and contexts of `NAME.grc` |
 | `gr_NAME_m.c` | commands, menus and dialogs of `NAME.grc` |
 
+`--leave-out res/full.lst` makes the resources of the DOS edition: the commands,
+menu items, controls and help topics of that list are missing, and in help sources what
+stands between the lines `@full` and `@all`. The numbers in gusres.h do not change.
+
 In GUS.EXE each `gr_` file is an overlay (`mk/ovl.mk`), and `tui_res.c` copies
 out of it: text into a ring of 2 KB, the open menus and the key map into
 gusmem. So the pointer that `tui_str` returns is good only until about 1,000
@@ -63,8 +67,23 @@ end
 map. Key names: a printable character (`a`, `/`), `Space`, or `Enter Tab Esc
 Bksp Up Down Left Right Home End PgUp PgDn Ins Del F1..F12 PF1..PF4`, with
 prefixes `Shift+ Ctrl+ Alt+` in that order; `Esc x` is accepted as another
-spelling of `Alt+x`. `Ctrl+S` and `Ctrl+Q` are rejected by the compiler
-(rule 10). The compiled map is sorted for binary search.
+spelling of `Alt+x`. The compiled map is sorted for binary search. The name of a
+map has at most 9 characters.
+
+A binding may have two keys, `KC_EDIT Ctrl+K S file.save`: the first one waits
+for the second, which counts with and without Ctrl, in either case. The status
+line shows the first; Esc takes it back. The first key cannot be a character
+that is typed, nor have a command of its own in the same context. A key that
+begins a sequence but is not followed by one of its second keys is never lost
+silently: the bell rings.
+
+`Ctrl+S` and `Ctrl+Q` may be bound, because the WordStar map needs them and a PC
+delivers them. On a terminal they stop and start the line (rule 10) and never
+arrive, so a map that uses them must have another key for the same command:
+`wordstar` has the arrow keys, and `Esc Q` for `Ctrl+Q`.
+
+The built-in maps are `cua` and `vt100` (`core.grc` and the modules' files) and
+`wordstar` and `lotus` (`keymaps.grc`), which inherit `vt100`.
 
 A second `keymap NAME` block for a map that is already defined, in the same
 or a later file, adds its bindings to that map; it cannot have an `inherits`
@@ -74,9 +93,13 @@ blocks the two are in. Inheritance is resolved when all files are read: what
 itself binds that context and key. In menus the key bound first is shown, so
 bindings added later come after those of the first block.
 
-The same binding lines, without the block, form a user's `keys.gk` file,
-which is parsed at start-up and laid over the built-in map; a binding to
-the command `none` removes a key.
+The same binding lines, without the block, form a user's `keys.gk` file in the
+settings directory, which is parsed at start-up and laid over the built-in map; a
+binding to the command `none` removes a key. It has at most 128 bindings with 256
+bytes of arguments, and lines of at most 119 characters; of two lines for one key
+the last one counts. `gus keys --check [FILE]` tells what is wrong with such a
+file, line by line (status 1), `gus keys --list MAP` prints a built-in map in its
+form, and `gus keys --maps` the names of the maps.
 
 ## Strings
 
@@ -110,6 +133,10 @@ popups (one level of nesting). An item names a command; the kit shows that
 command's key from the active key map at the right edge, greys the item
 when `tui_cmd_state` lacks `TUI_CS_ENABLED`, and shows a check mark with
 `TUI_CS_CHECKED`. `item "Label" command "argument"` passes an argument.
+
+`extend "&Help"`, items, `end` at the top level adds items to the popup of this
+label in every menu bar that has it, behind a separator: this is how the
+accessories come into the menus of all modules.
 
 ## Dialogs
 
@@ -150,6 +177,9 @@ the predefined `IDOK 1 IDCANCEL 2 IDYES 3 IDNO 4 IDHELP 5`.
 | `group` | given | a frame with a title |
 | `progress` | 1 | bar, 0..1000 |
 | `button` | 1 | `< Label >`; option `default` (Enter presses it) |
+| `tabs` | 1 | a row of tabs from the text `"&One|&Two"`; the controls behind it with the option `page N` (from 1) show only with that tab |
+| `tree` | given | a list whose rows can be opened and closed; rows from `tui_dlg_tree` |
+| `grid` | given | cells in rows and columns with a heading, a cell cursor and scrolling both ways; its cells from `tui_dlg_grid` |
 
 Tab order is file order. Controls with a hot letter are reached with
 Alt+letter, or with the letter alone unless the focus is on a control that
@@ -164,5 +194,7 @@ and for a label or group moves to the next control that takes the focus.
 Help text lives in `res/help/*.txt`, compiled by `grc.py` into one
 `gus.hlp` data file installed in the library directory: `@topic name
 Title` starts a topic; text follows as paragraphs; `[[name|shown text]]`
-is a link. The compiler adds a topic `index` with links to all others,
-sorted by title. The same sources produce the printed manual.
+is a link. `@index word, other word` lines within a topic name further words
+under which it is to be found. The compiler adds a topic `index` with a link to
+each topic under its title and its words, sorted. The same sources produce the
+printed manual, `gus help --print` or `--export` (`src/app/appman.c`).

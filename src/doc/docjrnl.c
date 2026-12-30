@@ -365,6 +365,26 @@ int jr_get_state(const JrEntry *e, JrState *s)
     return 1;
 }
 
+int jr_tail(OsFile f, u32 end, JrEntry *e, JrState *st)
+{
+    /* Bytes of a SNAPSHOT entry: 18 and three varints. */
+    enum { SHORTEST = 18 + 3 };
+    u8 tail[SNAP_MAX];
+    JrReader jr;
+    u16 n;
+
+    if (end < SNAP_MAX || os_seek(f, (i32)(end - SNAP_MAX), OS_SEEK_SET) < 0 ||
+        os_read(f, tail, SNAP_MAX) != SNAP_MAX)
+        return 0;
+    for (n = SHORTEST; n <= SNAP_MAX; n++) {
+        jr_rd_mem(&jr, tail + SNAP_MAX - n, n, end - n);
+        if (jr_next(&jr, doc_opbuf, e) == GE_OK && e->end == end &&
+            e->kind == JR_SNAPSHOT && e->n == JR_ID)
+            return jr_get_state(e, st);
+    }
+    return 0;
+}
+
 int jr_resync(OsFile f, u32 *off, u32 end)
 {
     JrReader jr;
@@ -435,11 +455,38 @@ int jr_copy(OsFile src, u32 off, u32 end, OsFile dst)
     return GE_OK;
 }
 
+/* Where a journal goes that is set aside: over the last one that was. A file
+ * that is no journal belongs to the user, which can only be on DOS. */
+static int aside_path(char *buf, u16 size, const char *jpath)
+{
+    const char *which = os_names_83() ? "O6789" : "o";
+    u8 b[4];
+    OsFile f;
+    i16 n;
+    int rc = GE_EXISTS;
+
+    for (; *which; which++) {
+        rc = jr_alt_path(buf, size, jpath, *which);
+        if (rc != GE_OK || !os_names_83())
+            return rc;
+        f = os_open(buf, OS_RD);
+        if (f == GE_NOTFOUND)
+            return GE_OK;
+        n = f >= 0 ? os_read(f, b, 4) : 0;
+        if (f >= 0)
+            os_close(f);
+        if (n == 4 && memcmp(b, magic, 4) == 0)
+            return GE_OK;
+        rc = GE_EXISTS;
+    }
+    return rc;
+}
+
 int jr_keep_aside(const Journal *j, u32 size, const char *jpath)
 {
     char old[GUS_PATH_MAX];
     OsFile out;
-    int rc = jr_alt_path(old, sizeof old, jpath, 'o'), rc2;
+    int rc = aside_path(old, sizeof old, jpath), rc2;
 
     if (rc != GE_OK)
         return rc;

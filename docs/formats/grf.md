@@ -50,6 +50,10 @@ of the line. At most 48 fields.
 | `tags` | Words separated by commas, without blanks around them |
 | `ref(SCHEMA)` | A record of another file: its id, a blank and a text to show, `17 Ada Lovelace` |
 
+A field whose LABEL begins with `-` is hidden: kept, exported and searched, but
+lists, details, forms and pages leave it out. A version of GUS that does not know
+this shows it, with the `-`.
+
 ## Records
 
 A record is a line `@ID`, a tab, and the values separated by tabs, in the order
@@ -106,3 +110,19 @@ of the fields; labels are accepted too. vCards are read in versions 2.1 to
 and keys are left out. `anniv` is the last field, as books from before
 2026-12-29 lack it; it is written as X-ANNIVERSARY, which 3.0 does not know,
 and read under that name and ANNIVERSARY (4.0).
+
+`kind` and `members` (both hidden) came later as well. A record with kind `group`
+is a group: `name` has its name, `members` the ids of the records in it,
+`3,17,20`, groups among them. An id that is not in the book is passed over. Older
+versions of GUS show a group as a contact with nothing but a name. In vCards it
+has X-ADDRESSBOOKSERVER-KIND and -MEMBER, as 3.0 has no word for it; KIND and
+MEMBER (4.0) are read as well.
+
+A `%field` that is not in the schema is one of the user: Fields in the Tools
+menu adds it at the end, with a name made from its label (`x_shoesize`). In
+vCards it is `X-GUS-SHOESIZE;X-LABEL="Shoe size":`. In CSV it is a column like
+all others.
+
+`%different 3-17 4-9` says which pairs the user has declared not to be the same
+person, so that Find Duplicates does not ask again. When the line is full the
+oldest go.

@@ -21,6 +21,7 @@
  * With CO_REV "before" is what the operation makes. */
 #include "ca_int.h"
 #include "caop.h"
+#include "ca_rule.h"
 
 /* ---- writing ---- */
 
@@ -246,6 +247,8 @@ static int put_cell(CaBook *b, const FmCell *at, CaCell *c)
         old.flags = 0;
         if (s->st.formulas)
             (void)ca_st_value(&s->st, at->row, at->col, &old);
+        if (old.flags & CE_CODE)
+            (void)ca_st_read(&s->st, at->row, at->col, &old);
         if (b->quiet && ca_room->nasides && (c->flags & CE_CODE))
             (void)ca_aside_get(b, at, c);
         if (old.flags & CE_CODE)
@@ -276,6 +279,25 @@ static void cells_begin(Rd *r, CaBook *b, const u8 *op, u16 n)
     r->b = b;
     r->p = op + 4;
     r->end = op + n;
+}
+
+int ca_op_each(const u8 *op, u16 n,
+               int (*fn)(void *ctx, const FmCell *at, CaCell *c), void *ctx)
+{
+    Rd r;
+    CaCell c[2];
+    FmCell at;
+    int rc = GE_OK;
+
+    if (n < 4)
+        return GE_FORMAT;
+    if (gus_get16(op + 2) != fm_code_version())
+        return GE_VERSION;
+    at.sheet = op[1];
+    cells_begin(&r, NULL, op, n);
+    while (rc == GE_OK && next_cell(&r, &at, c) && !r.bad)
+        rc = fn(ctx, &at, c);
+    return rc;
 }
 
 static int apply_cells(CaBook *b, const u8 *op, u16 n)
@@ -753,6 +775,8 @@ static int op_apply(void *model, const u8 *op, u16 n)
         b->quiet = 0;
         return rc;
     }
+    if (b->away == 0)           /* a slice of a save put all back */
+        b->quiet = 0;
     if (b->quiet == 0 && ca_room->aside_of)     /* spares loading it on DOS */
         ca_aside_clear();
     rc = change(b, op, n);
@@ -788,19 +812,26 @@ void ca_op_heard(CaBook *b, const u8 *op, u16 n)
         heard_perm(b, op);
         break;
     case CO_NAME:
+        if (b->rules != NULL)
+            b->rules->good = 0;
         ca_name_changed(b, gus_get16(op + 1));
         break;
     case CO_PROP:
-        /* Only what is frozen is seen in the cells. */
+        /* What is seen in the cells: the frozen ones, and what ca_rule.h
+         * has. */
         r.p = op + 2;
         r.end = op + n;
         r.bad = 0;
         take_str(&r, key, sizeof key);
+        if (op[1] != CA_BOOK && ca_prop_rows(key, &all))
+            ca_pend(b, &all);           /* for SUBTOTAL */
         if (b->touched)
-            b->touched(b->touched_ctx, &all, strcmp(key, "freeze") == 0
+            b->touched(b->touched_ctx, &all, ca_prop_shows(key)
                                              ? CA_LAYOUT : CA_PROPERTY);
         break;
     case CO_SHEET:
+        if (b->rules != NULL)
+            b->rules->good = 0;
         if (!b->sheet[op[1]])
             ca_calc_stop(b);
         /* fall through */

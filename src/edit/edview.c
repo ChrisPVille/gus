@@ -77,6 +77,7 @@ static int one_step(EdView *v, u32 at, u8 ch, int inserted)
 
     if (inserted ? !ed_rows_insert(v, at, ch) : !ed_rows_delete(v, at, ch))
         return 0;
+    ed_tab_shift(v, at, inserted ? 1 : -1);
     if (v->self) {
         v->cur = v->anchor = v->target;
         if (inserted && v->cy >= 0)
@@ -154,7 +155,7 @@ static void bar(EdView *v, u32 from, u32 to)
     if (v->stale || v->hold || v->row == NULL || v->w == NULL)
         return;
     for (y = 0; y < v->h && v->row[y].pos <= to; y++)
-        if (v->row[y + 1].pos > from)
+        if (ed_reaches(v, y, from))
             tui_win_invalidate(v->w, v->x + v->cw - 1, v->y + y, 1, 1);
 }
 
@@ -176,7 +177,7 @@ static void follow(EdView *v, const u8 *op, u16 n, const u8 *p, u32 at, u8 ch,
 {
     u32 from, to;
     i32 delta;
-    int marks, sel;
+    int marks, sel, tab, def;   /* def: a table may look different */
 
     if ((kinds & ~RANGES) == 1U << TXO_ATTR) {
         /* No line changes: that is most of what suggesting to delete is. */
@@ -199,12 +200,23 @@ static void follow(EdView *v, const u8 *op, u16 n, const u8 *p, u32 at, u8 ch,
                        GUS_MAX(v->cur, v->anchor));
     if (v->undoing == 1)
         v->undo_at = from;
+    tab = memchr(p, '\t', (u16)(op + n - p)) != NULL;
+    if (marks) {
+        def = v->row != NULL && !v->stale && ed_any_tall(v);
+    } else {
+        def = ed_tall(v, tx_para_attr(v->t, from));
+        def = def == ED_DEF || (def == ED_ROW && tab);
+    }
+    if (marks || def || tab)
+        ed_tab_drop(v);         /* the columns may be others now */
+    else
+        ed_tab_shift(v, from, delta);
     v->edit_x = (i16)cell_of(v, at, (u8)(*p == TXO_INSERT ? 0 : ch));
     map_cursor(v, op, n, to, *p == TXO_INSERT || *p == TXO_DELETE_F);
     if (!v->self)
         v->tattr_ok = 0;
     if (v->row != NULL) {
-        if (v->hold || (!v->stale && v->ops >= MANY_OPS)) {
+        if (v->hold || (!v->stale && (def || v->ops >= MANY_OPS))) {
             v->row[0].pos = tx_op_map(op, n, v->row[0].pos, 0);
             ed_go_stale(v);
         } else if (v->stale) {
@@ -225,6 +237,7 @@ static void follow_held(EdView *v, const u8 *op, u16 n)
     const int sel = v->cur != v->anchor;
 
     v->lines = tx_para_count(v->t);
+    ed_tab_drop(v);
     if (v->self) {
         v->cur = v->anchor = v->target;
     } else {
@@ -306,12 +319,14 @@ void ed_free(EdView *v)
         return;
     doc_unlisten(v->doc, on_op, v);
     mem_pfree(v->row);
+    mem_pfree(v->tab);
     mem_pfree(v);
 }
 
 void ed_set_hooks(EdView *v, const EdHooks *hooks)
 {
     v->hooks = *hooks;
+    memset(v->screen, 0, sizeof v->screen);     /* some may be objects */
     ed_inval_rows(v, 0, v->h);
 }
 
@@ -358,6 +373,7 @@ void ed_set_sheet(EdView *v, const GssSheet *sheet)
 
     v->sheet = sheet;
     memset(v->screen, 0, sizeof v->screen);
+    ed_tab_drop(v);
     if (v->row == NULL)
         return;
     ed_go_stale(v);
@@ -414,8 +430,10 @@ static void set_selection(EdView *v, u32 cur, u32 anchor)
     if (was != was_anchor || v->cur != v->anchor)
         inval_selection(v, was, was_anchor);
     v->burst = BU_NONE;
-    if (v->cur != was)
+    if (v->cur != was) {
         v->tattr_ok = 0;
+        ed_cell_moved(v, was);
+    }
     ed_reveal(v);
     ed_note(v, ED_CH_CURSOR);
 }

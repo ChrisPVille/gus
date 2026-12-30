@@ -1,9 +1,9 @@
 gus-screen 1
 size 80 24
-cursor 42 21
+cursor off
 text
 |  File  Edit  View  Format  Slides  Tools  Window  Help                         |
-|+---------------------------------- pumps.gs ----------------------------------+|
+|+------------------------------ pumps.gs - Pumps ------------------------------+|
 ||  No  Title                    |                                              ^|
 ||   1  Pumps for all            |  Sales are up                                :|
 ||   2  Sales are up             |  ------------------------------------------  :|
@@ -28,8 +28,8 @@ text
 | PF1 Menu  PF2 Help                             Slide   2/6    Bullets     INS  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|cccccccccccccccccccccccccccccccccccaaaaaaaaaaccccccccccccccccccccccccccccccccccc|
-|c..ddddddddd....................c...............................................|
+|cccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccc|
+|c..ddddddddd....ddddddddddddddddcddddddddddddddddddddddddddddddddddddd..........|
 |c...............................c..dddddddddddddddddddddddddd.....dddddddddddddc|
 |caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac..cccccccccccccccccccccccccccccccccccccccccc..c|
 |c...............................c....d......................ddddd..............c|
@@ -39,15 +39,15 @@ attr
 |c...............................c..............................................c|
 |c...............................c..............................................c|
 |cddddddddddddddddd.dddddddddddddcddddddddd................d....d.....dd........c|
-|c..dddd.........................c.ddddd........................d.....d.........c|
+|c..dddd.........................cdddddd........................d.....d.........c|
 |c................dddddddddddddddcddd..d.................ddd....d.....d.........c|
 |c...............................c..............................................c|
 |c...............................c..............................................c|
 |c...............................c.....................................d........c|
-|c...............................c..............................d.....dd........c|
+|c...............................c..............................................c|
+|c...............................cdddddddddddddddddd........dddddddddddd........c|
 |c...............................c..............................................c|
 |c...............................c..............................................c|
-|c...............ddddddddddddddddcdd.....dddddddddddddddddddddddddddddd.........c|
 |c...............................c...............................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|

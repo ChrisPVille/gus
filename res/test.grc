@@ -25,3 +25,34 @@ dialog DLG_TEST_ALL "Every control" 60 18
   button ID_TEST_APPLY 30 14 10 "&Apply"
   button IDHELP        42 14 10 "&Help"
 end
+
+# Sequences of two keys: F8 and Ctrl+C of cua give way, Ctrl+P only while the
+# window is a text.
+keymap testseq inherits cua
+  *       Ctrl+K S     file.save
+  *       Ctrl+K Q     window.close
+  *       Ctrl+K L     file.open "letter"
+  KC_EDIT Ctrl+K C     edit.copy
+  KC_EDIT Ctrl+K S     edit.undo
+  KC_EDIT Ctrl+K Right edit.right
+  KC_EDIT Ctrl+C       edit.pagedown
+  KC_EDIT Ctrl+P B     edit.redo
+  KC_EDIT Ctrl+Q F     edit.top
+  KC_EDIT Esc Q F      edit.top
+  KC_EDIT F8 1         edit.paste
+end
+
+dialog DLG_TEST_TABS "Pages" 56 16
+  tabs   ID_TEST_TABS   1 1 40 "&General|&Rows|&Tree"
+  page 1
+  label  -              2 3 8 "&Name:"
+  edit   ID_TEST_NAME  11 3 20 max=30
+  check  ID_TEST_FLAG   2 5 20 "&Flag"
+  page 2
+  grid   ID_TEST_GRID   2 3 40 8
+  page 3
+  tree   ID_TEST_TREE   2 3 40 8
+  page 0
+  button IDOK          14 12 10 "OK" default
+  button IDCANCEL      28 12 10 "Cancel"
+end

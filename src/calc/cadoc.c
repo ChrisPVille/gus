@@ -1,6 +1,7 @@
 /* cadoc.c -- the open workbooks. Each is one Doc of the document service,
  * shown by any number of windows. */
 #include "ca_ui.h"
+#include "ca_more.h"
 #include "gusres.h"
 
 CaDoc *ca_docs;
@@ -10,7 +11,7 @@ CaDoc *ca_docs;
 const char *ca_reason(int status)
 {
     /* The strings are in the order of the codes. */
-    if (status < GE_OK && status >= GE_BUSY)
+    if (status < GE_OK && status >= GE_FULL)
         return tui_str((u16)(STR_GE_NOMEM - 1 - status));
     return tui_str(STR_GE_OTHER);
 }
@@ -26,7 +27,13 @@ void ca_error(u16 verb, const char *name, int status)
 /* ================= formats ================= */
 
 static const char *const ext[] = {
-    "", "gc", "csv", "tsv", "ps", "pdf", "pcl", "text"
+    "", "gc", "csv", "tsv",
+#ifdef GUS_DOS
+    "", "", "", "",
+#else
+    "wk1", "slk", "dbf", "sc",
+#endif
+    "ps", "pdf", "pcl", "text"
 };
 
 int ca_format_name(const char *word)
@@ -34,7 +41,7 @@ int ca_format_name(const char *word)
     int i;
 
     for (i = CF_GC; i <= CF_TEXT; i++)
-        if (gus_stricmp(word, ext[i]) == 0)
+        if (*ext[i] && gus_stricmp(word, ext[i]) == 0)
             return i;
     return CF_NONE;
 }
@@ -81,27 +88,30 @@ static void on_op(void *ctx, Doc *doc, const u8 *op, u16 n, int origin)
     ca_op_heard(ctx, op, n);
 }
 
-static int doc_new(CaDoc **out, const DocType *type, const char *path,
-                   int flags, DocOpenInfo *info)
+/* How much history to keep is a property of the workbook, in KB. */
+i32 ca_doc_history(const CaDoc *d)
 {
-    CaDoc *d;
-    int rc;
+    const char *s = ca_prop(d->b, CA_BOOK, "history");
+    i32 kb;
+
+    return s != NULL && gus_atoi(s, &kb) != 0 && kb >= 0 && kb <= 9999 ? kb
+                                                                       : 64;
+}
+
+/* doc is closed on an error. */
+static int doc_wrap(CaDoc **out, Doc *doc, const char *path)
+{
+    CaDoc *d = mem_pcalloc(sizeof *d);
+    int rc = GE_NOMEM;
 
     *out = NULL;
-    if (path == NULL)
-        flags |= DOC_CREATE;
-    d = mem_pcalloc(sizeof *d);
-    if (d == NULL)
-        return GE_NOMEM;
-    rc = doc_open(&d->doc, type, path, flags, info);
-    if (rc != GE_OK) {
-        mem_pfree(d);
-        return rc;
+    if (d != NULL) {
+        d->doc = doc;
+        d->b = doc_model(doc);
+        rc = doc_listen(doc, on_op, d->b);
     }
-    d->b = doc_model(d->doc);
-    rc = doc_listen(d->doc, on_op, d->b);
     if (rc != GE_OK) {
-        doc_close(d->doc);
+        doc_close(doc);
         mem_pfree(d);
         return rc;
     }
@@ -115,6 +125,34 @@ static int doc_new(CaDoc **out, const DocType *type, const char *path,
     ca_docs = d;
     *out = d;
     return GE_OK;
+}
+
+static int doc_new(CaDoc **out, const DocType *type, const char *path,
+                   int flags, DocOpenInfo *info)
+{
+    Doc *doc;
+    int rc;
+
+    *out = NULL;
+    if (path == NULL)
+        flags |= DOC_CREATE;
+    rc = doc_open(&doc, type, path, flags, info);
+    if (rc == GE_OK)
+        rc = doc_wrap(out, doc, path);
+    if (rc == GE_OK && ca_prop((*out)->b, CA_BOOK, "history") != NULL)
+        doc_history_limit(doc, (u32)ca_doc_history(*out) * 1024);
+    return rc;
+}
+
+int ca_doc_wrap(CaDoc **out, Doc *v, const char *name)
+{
+    int rc = doc_wrap(out, v, NULL);
+
+    if (rc == GE_OK) {
+        (*out)->old = 1;
+        gus_strlcpy((*out)->source, name, sizeof (*out)->source);
+    }
+    return rc;
 }
 
 int ca_doc_open(CaDoc **out, const char *path, int flags, DocOpenInfo *info)
@@ -183,6 +221,7 @@ void ca_doc_release(CaDoc *d)
         ;
     *p = d->next;
     ca_clip_closed(d);
+    ca_more_closed(d);
     d->b->touched = NULL;
     if (d->asked && d->drop && d->asked_rev == doc_revision(d->doc))
         doc_discard(d->doc);
@@ -209,7 +248,9 @@ CaDoc *ca_doc_find(const char *path)
 
 void ca_doc_name(const CaDoc *d, char *buf, u16 size)
 {
-    if (d->number)
+    if (d->old)
+        gus_strlcpy(buf, d->source, size);
+    else if (d->number)
         gus_fmt(buf, size, tui_str(STR_CA_UNTITLED), (unsigned)d->number);
     else
         gus_strlcpy(buf, os_path_base(doc_path(d->doc)), size);
@@ -219,11 +260,14 @@ void ca_doc_name(const CaDoc *d, char *buf, u16 size)
 
 void ca_doc_path_for(const CaDoc *d, char *buf, u16 size, const char *e)
 {
-    const char *from = d->number ? d->source : doc_path(d->doc);
-    char *p;
+    const char *from = d->old ? "" : d->number ? d->source : doc_path(d->doc);
+    char *p, title[APP_TITLE_MAX];
 
     if (*from == 0) {
-        gus_strlcpy(buf, app_setting("home.dir", "."), size);
+        app_doc_title(d->doc, title, sizeof title);
+        if (*title == 0 || app_name_83(buf, size, app_setting("home.dir", "."),
+                                       title, e) != GE_OK)
+            gus_strlcpy(buf, app_setting("home.dir", "."), size);
         return;
     }
     gus_strlcpy(buf, from, size);
@@ -275,9 +319,28 @@ int ca_doc_save(CaDoc *d)
     return saved(d, name, rc);
 }
 
+int ca_doc_save_version(CaDoc *d, const char *label)
+{
+    const char *name;
+    int rc = GE_OK;
+
+    if (d->number)
+        rc = ca_doc_save_as(d, NULL);
+    if (rc != GE_OK)
+        return rc;
+    name = os_path_base(doc_path(d->doc));
+    say_saving(name);
+    tui_progress_begin(tui_str(STR_CA_SAVE), name);
+    rc = doc_save_version(d->doc, label);
+    tui_progress_end();
+    if (!doc_saving(d->doc))
+        ca_keep_end(d->b);
+    return saved(d, name, rc);
+}
+
 int ca_doc_save_as(CaDoc *d, const char *path)
 {
-    static char buf[GUS_PATH_MAX];
+    char buf[GUS_PATH_MAX];
     const char *name;
     int rc;
 
@@ -305,7 +368,7 @@ int ca_doc_save_as(CaDoc *d, const char *path)
     if (!doc_saving(d->doc))
         ca_keep_end(d->b);          /* of a save before, which this replaces */
     if (rc == GE_OK) {
-        d->number = 0;
+        d->number = d->old = 0;
         d->source[0] = 0;
         ca_titles(d);
         app_recent_add(buf);
@@ -323,15 +386,15 @@ int ca_doc_ask(CaDoc *d)
 
     if (d->asked && d->asked_rev == doc_revision(d->doc))
         return 1;
+    ca_doc_name(d, name, sizeof name);
     if (!doc_modified(d->doc) || doc_read_only(d->doc))
-        return 1;
+        return app_doc_leave(d->doc, name);
     if (w != NULL && tui_win_active() != w->win)
         tui_win_activate(w->win);
-    ca_doc_name(d, name, sizeof name);
     id = tui_msgboxf(tui_str(STR_CA_CLOSE), TUI_MB_YESNOCANCEL,
                      tui_str(STR_CA_ASK_SAVE), name);
     if (id == IDYES)
-        return ca_doc_save(d) == GE_OK;
+        return ca_doc_save(d) == GE_OK && app_doc_leave(d->doc, name);
     if (id != IDNO)
         return 0;
     d->asked = d->drop = 1;

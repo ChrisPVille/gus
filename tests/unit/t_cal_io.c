@@ -46,6 +46,8 @@ static const char *field(const ClCal *c, u32 id, int f)
     return buf;
 }
 
+static int zones;               /* there is a zone database */
+
 static ClCal *open_cal(const char *path)
 {
     ClCal *c = NULL;
@@ -65,25 +67,9 @@ static int import(ClCal *c, const char *path, ClImport *res)
     return rc;
 }
 
-/* Local time of an instant, as fields hold it. */
-static void local(char *buf, const char *day, int hour)
-{
-    i32 d = 0;
-    u32 t;
-    long m;
-
-    gus_date_read(day, &d);
-    t = (u32)d * 86400UL + (u32)hour * 3600UL;
-    m = (long)(t / 60) + os_tz_offset(t) / 60;
-    gus_date_text(buf, (i32)(m / 1440));
-    gus_fmt(buf + 10, 8, " %02d:%02d", (int)(m % 1440 / 60),
-            (int)(m % 60));
-}
-
 static void test_ical_read(void)
 {
     ClImport res;
-    char want[20];
     ClCal *c;
 
     ca_write("in.ics", foreign, NULL);
@@ -97,10 +83,14 @@ static void test_ical_read(void)
     CHECK_STR(field(c, 1, CF_NOTE), "one\ntwo words");
     CHECK_STR(field(c, 1, CF_REMIND), "10");
     CHECK_STR(field(c, 1, CF_UID), "a@x");
-    local(want, "2026-07-01", 8);
-    CHECK_STR(field(c, 1, CF_START), want);
-    local(want, "2026-01-15", 8);
-    CHECK_STR(field(c, 2, CF_START), want);
+    /* It keeps its zone; so does one in UTC that repeats. */
+    CHECK_STR(field(c, 1, CF_START), "2026-07-01 10:00");
+    CHECK_STR(field(c, 1, CF_ZONE), zones
+              ? "Europe/Berlin CET-1CEST,M3.5.0,M10.5.0/3"
+              : "Europe/Berlin <+0100>-1:00<+0200>-2:00,M3.5.0/2:00,"
+                "M10.5.0/3:00");         /* from the file alone */
+    CHECK_STR(field(c, 2, CF_START), "2026-01-15 08:00");
+    CHECK_STR(field(c, 2, CF_ZONE), "UTC UTC0");
     CHECK_STR(field(c, 2, CF_REPEAT), "FREQ=DAILY;COUNT=5");
     CHECK_STR(field(c, 2, CF_SKIP), "2026-01-17,2026-01-18");
     CHECK_STR(field(c, 2, CF_PRIVATE), "1");
@@ -223,6 +213,7 @@ static void test_batch(void)
     CHECK_EQ(ca_batch("--list --print p.grf"), 1);
 }
 
+#ifdef GUS_FULL
 static void test_print(void)
 {
     ca_book("p.grf");
@@ -242,6 +233,7 @@ static void test_print(void)
     CHECK_EQ(ca_batch("--export pcl --view agenda -o a.pcl p.grf"), 0);
     CHECK(ca_file("a.pcl")[0] == 27);
 }
+#endif
 
 /* Reminders reach the session's list, and its notes when they are due. */
 static void test_remind(void)
@@ -312,11 +304,14 @@ static void test_remind(void)
 int main(int argc, char **argv)
 {
     ca_main(argc, argv);
+    zones = ca_zones();
     GT_RUN(test_ical_read);
     GT_RUN(test_round_trip);
     GT_RUN(test_large);
     GT_RUN(test_batch);
+#ifdef GUS_FULL
     GT_RUN(test_print);
+#endif
     GT_RUN(test_remind);
     tk_end();
     return GT_END();

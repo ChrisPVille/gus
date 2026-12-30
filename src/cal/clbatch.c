@@ -71,8 +71,10 @@ static int parse(Args *a, int argc, char **argv)
             a->help = 1;
         } else if (strcmp(argv[i], "--list") == 0) {
             a->list = 1;
+#ifdef GUS_FULL
         } else if (strcmp(argv[i], "--print") == 0) {
             a->print = 1;
+#endif
         } else if (argv[i][0] != '-') {
             if (i == 1 && word(a, argv[i]))
                 continue;
@@ -172,10 +174,12 @@ static int write_to(const Args *a, ClCal *const *cal, int n, int hidden,
                     OsFile f, const char *to)
 {
     u8 *io;
-    ClPrint p;
     IoWr w;
-    u16 pages;
     int rc;
+#ifdef GUS_FULL
+    ClPrint p;
+    u16 pages;
+#endif
 
     if (!a->list && !a->print && cl_format(to) != CL_F_PAGES)
         return n > 0 ? cl_export_file(cal[0], f, cl_format(to))
@@ -184,9 +188,8 @@ static int write_to(const Args *a, ClCal *const *cal, int n, int hidden,
     if (io == NULL)
         return GE_NOMEM;
     io_wr_file(&w, f, io, BUF);
-    if (a->list) {
-        rc = write_list(a, cal, n, hidden, &w);
-    } else {
+#ifdef GUS_FULL
+    if (!a->list) {
         memset(&p, 0, sizeof p);
         p.cal = cal;
         p.ncal = (u8)n;
@@ -195,7 +198,9 @@ static int write_to(const Args *a, ClCal *const *cal, int n, int hidden,
         p.day = a->day;
         p.count = (u16)GUS_MAX(a->count, 1);
         rc = cl_print_run(&p, rec_print_driver(to), &w, 0, &pages);
-    }
+    } else
+#endif
+    rc = write_list(a, cal, n, hidden, &w);
     if (rc == GE_OK)
         rc = io_flush(&w);
     mem_pfree(io);
@@ -224,7 +229,7 @@ static int write_out(const Args *a, ClCal *const *cal, int n, int hidden)
     if (a->print)
         rc2 = os_spool_close(f);
     else if (file)
-        rc2 = os_close(f);
+        rc2 = os_close_sync(f);
     if (rc == GE_OK)
         rc = rc2;
     if (rc != GE_OK && file)

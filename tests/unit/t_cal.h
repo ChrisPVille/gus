@@ -104,6 +104,60 @@ static void ca_big(const char *path)
     os_close(f);
 }
 
+/* A zone database of our own, whatever the system has: Europe/Berlin with the
+ * changes of a few years, as zic writes it (TZif 2). 0: this system has none. */
+static int ca_zones(void)
+{
+#ifdef GUS_UNIX
+    static const struct {
+        u32 at;
+        u8 kind;
+    } turn[] = {
+        { 323830800UL, 1 }, { 338950800UL, 0 },     /* 1980 */
+        { 796179600UL, 1 }, { 811904400UL, 0 },     /* 1995: in September */
+        { 828234000UL, 1 }, { 846378000UL, 0 }      /* 1996: in October */
+    };
+    static const u8 kinds[] = {
+        0, 0, 0x0E, 0x10, 0, 0, 0, 0, 0x1C, 0x20, 1, 4,
+        'C', 'E', 'T', 0, 'C', 'E', 'S', 'T', 0
+    };
+    static const char rule[] = "\nCET-1CEST,M3.5.0,M10.5.0/3\n";
+    static char env[GUS_PATH_MAX + 8];
+    u8 b[44 + 8];
+    OsFile f;
+    u16 i, part;
+
+    (void)os_mkdir("zones");
+    (void)os_mkdir("zones/Europe");
+    f = os_open("zones/Europe/Berlin", OS_WR | OS_CREATE | OS_TRUNC);
+    CHECK(f >= 0);
+    for (part = 0; part < 2; part++) {      /* the first is for old readers */
+        memset(b, 0, sizeof b);
+        memcpy(b, "TZif2", 5);
+        gus_put32(b + 32, part ? GUS_COUNT(turn) : 0);
+        gus_put32(b + 36, 2);
+        gus_put32(b + 40, 9);
+        os_write(f, b, 44);
+        for (i = 0; part && i < GUS_COUNT(turn); i++) {
+            gus_put32(b + 44, 0);
+            gus_put32(b + 48, turn[i].at);
+            os_write(f, b + 44, 8);
+        }
+        for (i = 0; part && i < GUS_COUNT(turn); i++)
+            os_write(f, &turn[i].kind, 1);
+        os_write(f, kinds, sizeof kinds);
+    }
+    os_write(f, rule, sizeof rule - 1);
+    os_close(f);
+    gus_strlcpy(env, "TZDIR=", sizeof env);
+    CHECK_EQ(os_path_abs(env + 6, GUS_PATH_MAX, "zones"), GE_OK);
+    CHECK_EQ(putenv(env), 0);
+    return 1;
+#else
+    return 0;
+#endif
+}
+
 /* The start of a file, up to 6000 bytes. */
 static const char *ca_file(const char *path)
 {
@@ -127,18 +181,7 @@ static int ca_has(const char *path, const char *text)
 /* Handles all input and does all idle work that is due now. */
 static void ca_drain(void)
 {
-    TuiWin *w;
-    u32 from = os_ticks();
-    int busy;
-
     tk_drain();
-    do {
-        busy = 0;
-        for (w = tui_win_first(); w != NULL; w = tui_win_next(w))
-            if (tui_win_class(w)->idle != NULL)
-                busy |= tui_win_class(w)->idle(w);
-    } while (busy && os_ticks() - from < 20000UL);
-    tui_update();
 }
 
 static void ca_begin(const char *path)
@@ -278,7 +321,13 @@ static int ca_batch(const char *line)
 
 static void ca_main(int argc, char **argv)
 {
+#ifdef GUS_UNIX
+    static char tz[] = "TZ=UTC";
+
+    putenv(tz);
+#endif
     dt_main(argc, argv);
+    (void)ca_zones;
     (void)ca_book;
     (void)ca_big;
     (void)ca_has;

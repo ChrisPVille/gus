@@ -14,6 +14,8 @@
 #define LEADING PR_PT(12)
 #define LABEL_PAD PR_MM(5)      /* free at each side of a label */
 #define OUT_BUF 4096U
+#define ENV_SIZE PR_PT(12)      /* of the address on an envelope */
+#define ENV_LEADING PR_PT(15)
 
 struct RecPrinter {
     RecPrint p;
@@ -23,6 +25,8 @@ struct RecPrinter {
     u16 line;                   /* next line of it */
     u8 state;                   /* 0 title, 1 head of the table, 2 rows */
     u16 lines;                  /* on a label */
+    u16 nsender;                /* lines of the sender on an envelope */
+    PrLen top;                  /* margin of an envelope */
     u16 at, len;                /* the paragraph's text not yet given */
     u16 bold;                   /* its flags */
     char text[TEXT_MAX];
@@ -33,7 +37,7 @@ static int rewind_source(void *ctx)
     RecPrinter *r = (RecPrinter *)ctx;
 
     r->row = r->line = 0;
-    r->state = (u8)(r->p.kind == REC_P_LABELS || r->p.title == NULL ||
+    r->state = (u8)(r->p.kind >= REC_P_LABELS || r->p.title == NULL ||
                     r->p.title[0] == 0);
     r->at = r->len = 0;
     return GE_OK;
@@ -82,7 +86,8 @@ static int get_line(const RecPrinter *r, RecNo no, int i, char *buf, u16 size)
     if (r->p.line != NULL)
         return r->p.line(r->p.ctx, no, i, buf, size);
     for (f = 0; f < rec_field_count(s); f++)
-        if (rec_get(s, no, f, buf, size) > 0 && i-- == 0) {
+        if (!rec_hidden(rec_field_info(s, f)) &&
+            rec_get(s, no, f, buf, size) > 0 && i-- == 0) {
             n = gus_fmt(buf, size, "%s: ", rec_field_info(s, f)->label);
             if (n + 1U < size)
                 field_text(r, no, f, buf + n, (u16)(size - n));
@@ -212,6 +217,115 @@ static int label_line(RecPrinter *r, PrPara *p)
     return GE_OK;
 }
 
+/* ================= envelopes ================= */
+
+static const struct {
+    const char *name;
+    PrLen w, h;
+} envelopes[] = {
+    { "DL", PR_MM(220), PR_MM(110) }, { "C6", PR_MM(162), PR_MM(114) },
+    { "C5", PR_MM(229), PR_MM(162) }, { "C4", PR_MM(324), PR_MM(229) },
+    { "B5", PR_MM(250), PR_MM(176) },
+    { "No. 10", PR_INCH(1) * 19 / 2, PR_INCH(1) * 33 / 8 },
+    { "No. 6 3/4", PR_INCH(1) * 13 / 2, PR_INCH(1) * 29 / 8 },
+    { "Monarch", PR_INCH(1) * 15 / 2, PR_INCH(1) * 31 / 8 }
+};
+
+const char *rec_envelope(int i, PrLen *w, PrLen *h)
+{
+    if (i < 0 || i >= (int)GUS_COUNT(envelopes))
+        return NULL;
+    *w = envelopes[i].w;
+    *h = envelopes[i].h;
+    return envelopes[i].name;
+}
+
+int rec_envelope_named(const char *name)
+{
+    const char *a, *b;
+    int i;
+
+    for (i = 0; i < (int)GUS_COUNT(envelopes); i++)
+        for (a = envelopes[i].name, b = name; ; a++, b++) {
+            a += strspn(a, " ./");
+            b += strspn(b, " ./");
+            if (*a == 0 && *b == 0)
+                return i;
+            if (gus_tolower((u8)*a) != gus_tolower((u8)*b))
+                break;
+        }
+    return -1;
+}
+
+/* Cuts a line that would go over the edge. */
+static void cut(char *buf, PrLen size, PrLen room)
+{
+    u16 n = (u16)strlen(buf);
+
+    while (n > 0 && pr_text_width(PR_HELV, size, (const u8 *)buf, n) > room)
+        buf[--n] = 0;
+}
+
+/* The sender is small in the corner, the address in the part of the envelope
+ * that the post office reads. r->state: 1 the sender, 2 the address. A line of
+ * the sender, blank if there is none, is always there: what space comes before
+ * the address counts only below something. */
+static int envelope_line(RecPrinter *r, PrPara *p)
+{
+    PrLen w, h, above;
+    char buf[CELL_MAX];
+    const char *s = r->p.sender != NULL ? r->p.sender : "";
+    u16 i, n;
+    RecNo no;
+
+    (void)rec_envelope(r->p.envelope, &w, &h);
+    for (;;) {
+        no = rec_view_at(r->p.view, r->row);
+        if (no == REC_NONE)
+            return GE_EOF;
+        if (r->state == 2) {
+            if (get_line(r, no, (int)r->line, buf, sizeof buf))
+                break;
+            r->row++;
+            r->line = 0;
+            r->state = 1;
+            continue;
+        }
+        if (r->line == 0 && !get_line(r, no, 0, buf, sizeof buf)) {
+            r->row++;                   /* nobody to send it to */
+            continue;
+        }
+        for (i = r->line; i > 0 && *s; i--) {
+            s += strcspn(s, "\n");
+            s += *s != 0;
+        }
+        if (r->line > 0 && *s == 0) {
+            r->state = 2;
+            r->line = 0;
+            continue;
+        }
+        n = (u16)GUS_MIN(strcspn(s, "\n"), sizeof buf - 1);
+        memcpy(buf, s, n);
+        buf[n] = 0;
+        cut(buf, SIZE, w * 2 / 5);
+        add_cell(r, 1, *buf ? buf : " ");
+        p->break_before = (u8)(r->line == 0 && r->row > 0 ? PR_BREAK_PAGE : 0);
+        r->line++;
+        return GE_OK;
+    }
+    p->size = ENV_SIZE;
+    p->leading = ENV_LEADING;
+    p->indent_left = w * 9 / 20;
+    if (r->line == 0) {
+        above = h * 9 / 20 - r->top - (PrLen)r->nsender * LEADING;
+        p->space_before = GUS_MAX(above, LEADING);
+    }
+    cut(buf, ENV_SIZE, w - r->top - p->indent_left - r->top);
+    add_cell(r, 1, buf);
+    r->line++;
+    return GE_OK;
+}
+
 static int next_para(void *ctx, PrPara *p)
 {
     RecPrinter *r = (RecPrinter *)ctx;
@@ -230,7 +344,8 @@ static int next_para(void *ctx, PrPara *p)
         return GE_OK;
     }
     return r->p.kind == REC_P_LIST ? table_row(r, p)
-        : r->p.kind == REC_P_CARDS ? card_line(r, p) : label_line(r, p);
+        : r->p.kind == REC_P_CARDS ? card_line(r, p)
+        : r->p.kind == REC_P_LABELS ? label_line(r, p) : envelope_line(r, p);
 }
 
 static int next_run(void *ctx, PrRun *run)
@@ -270,6 +385,24 @@ static void label_sheet(RecPrint *p, PrPage *page)
     memset(page->footer, 0, sizeof page->footer);
 }
 
+/* The page of an envelope: it lies crosswise. */
+static void envelope_page(RecPrinter *r, PrPage *page)
+{
+    const char *s = r->p.sender;
+
+    if (rec_envelope(r->p.envelope, &page->width, &page->height) == NULL) {
+        r->p.envelope = 0;
+        (void)rec_envelope(0, &page->width, &page->height);
+    }
+    page->landscape = 1;
+    r->top = PR_MM(10);
+    page->left = page->right = page->top = page->bottom = r->top;
+    memset(page->header, 0, sizeof page->header);
+    memset(page->footer, 0, sizeof page->footer);
+    for (r->nsender = 1; s != NULL && *s; s++)
+        r->nsender = (u16)(r->nsender + (*s == '\n' && s[1]));
+}
+
 int rec_print_new(RecPrinter **out, const RecPrint *p, PrPage *page,
                   PrSource *src)
 {
@@ -281,6 +414,8 @@ int rec_print_new(RecPrinter **out, const RecPrint *p, PrPage *page,
     r->p = *p;
     if (p->kind == REC_P_LABELS)
         label_sheet(&r->p, page);
+    if (p->kind == REC_P_ENVELOPES)
+        envelope_page(r, page);
     r->width = page->width - page->left - page->right;
     r->lines = (u16)GUS_MAX(r->p.lh / PR_PT(11), 1);
     src->ctx = r;
@@ -368,7 +503,7 @@ static int print_to(const RecPrint *p, const PrDriver *drv, const char *path,
     }
     io_wr_file(&w, f, buf, OUT_BUF);
     rc = rec_print_run(p, drv, &w, 1, pages);
-    rc2 = *path ? os_close(f) : os_spool_close(f);
+    rc2 = *path ? os_close_sync(f) : os_spool_close(f);
     if (rc == GE_OK)
         rc = rc2;
     if (rc != GE_OK && *path)
@@ -377,9 +512,19 @@ static int print_to(const RecPrint *p, const PrDriver *drv, const char *path,
     return rc;
 }
 
+static void size_row(void *ctx, u16 row, char *buf, u16 size)
+{
+    PrLen w, h;
+    const char *name = rec_envelope((int)row, &w, &h);
+
+    (void)ctx;
+    gus_strlcpy(buf, name != NULL ? name : "", size);
+}
+
 void rec_print_dialog(RecPrint *p, int kinds)
 {
-    static const u16 kind_id[] = { ID_REC_LIST, ID_REC_CARDS, ID_REC_LABELS };
+    static const u16 kind_id[] = { ID_REC_LIST, ID_REC_CARDS, ID_REC_LABELS,
+                                   ID_REC_ENVELOPES };
     const char *s = app_setting("print.driver", "ps");
     TuiDlg *d = tui_dlg_create(DLG_REC_PRINT, NULL, NULL);
     const PrDriver *drv, *by_name;
@@ -397,10 +542,14 @@ void rec_print_dialog(RecPrint *p, int kinds)
     tui_dlg_set_radio(d, gus_stricmp(s, "text") == 0 ? ID_REC_TEXT
                       : gus_stricmp(s, "pcl") == 0 ? ID_REC_PCL : ID_REC_PS);
     tui_dlg_set_text(d, ID_REC_PRINTER, app_setting("printer", ""));
+    tui_dlg_enable(d, ID_REC_SIZE, kinds >> REC_P_ENVELOPES & 1);
+    tui_dlg_list(d, ID_REC_SIZE, (u16)GUS_COUNT(envelopes), size_row, NULL);
+    tui_dlg_set_sel(d, ID_REC_SIZE, p->envelope);
     id = tui_dlg_run(d);
     for (i = 0; i < (int)GUS_COUNT(kind_id); i++)
         if (tui_dlg_get_radio(d, ID_REC_LIST) == (int)kind_id[i])
             p->kind = (u8)i;
+    p->envelope = (u8)tui_dlg_get_sel(d, ID_REC_SIZE);
     i = tui_dlg_get_radio(d, ID_REC_PS);
     drv = i == ID_REC_TEXT ? &pr_drv_text : i == ID_REC_PCL ? &pr_drv_pcl
         : &pr_drv_ps;

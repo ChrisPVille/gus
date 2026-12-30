@@ -23,13 +23,17 @@ TRYING IT WITHOUT INSTALLING
 INSTALLING
      As root, for all users, from the directory of this file:
 
-           cp bin/gus /usr/bin/gus
-           mkdir -p /usr/share/gus
-           cp share/gus/* /usr/share/gus
+           ./install.sh                  into /usr
+           ./install.sh -p /usr/local    elsewhere; it can be your own
+                                         directory, too
+           ./install.sh -d /mnt          into the root of another disk
+           ./install.sh -u               removes it; -p and -d as before
 
-     The program looks for its help and its dictionary in /usr/share/gus. If
-     they lie elsewhere, set the environment variable GUSLIB to that directory.
-     Without them it works, but has no help and does not check spelling.
+     It makes the links guswrite, guscalc, gusshow, gusnotes, guscards, guscal,
+     gusplan and gusterm, each of which starts one module. Nothing is setuid.
+     The program finds its help and dictionary in share/gus beside its own bin,
+     else in /usr/share/gus, or where GUSLIB says. Without them it works, but
+     has no help and does not check spelling.
 
 ENVIRONMENT
      TERM      type of the terminal: vt100, vt102, vt220, ansi, xterm, screen,

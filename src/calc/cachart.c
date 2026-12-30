@@ -6,6 +6,7 @@
  * its text and moves along with rows and columns (ca_charts_adjust). */
 #include "ca_int.h"
 #include "ca_chart.h"
+#include "ca_rule.h"
 #include "gusmem.h"
 
 void ca_chart_key(char *key, u16 no)
@@ -193,18 +194,31 @@ void ca_charts_adjust(CaEdit *e, const FmAdjust *a)
 
 /* Column (series) and row (point) as places on the sheet. -1 stands for the
  * labels or the names. */
-static void place(const CaChart *c, int s, int i, u16 *row, u16 *col)
+static void place(CaChart *c, int s, int i, u16 *row, u16 *col)
 {
+    const CaSheet *sheet = ca_sheet(c->b, c->r.sheet);
+    int n = c->by_rows ? s : i;
+    u16 base;
+
     const u16 down = (u16)((c->by_rows ? s : i) + (c->by_rows ? c->front
                                                               : c->names));
     const u16 across = (u16)((c->by_rows ? i : s) + (c->by_rows ? c->names
                                                                 : c->front));
 
     *row = (u16)(c->r.r0 + down);
+    if (sheet->hide != NULL && n >= 0) {        /* row n of those that show */
+        base = (u16)(c->r.r0 + (c->by_rows ? c->front : c->names));
+        if (c->last_row >= base && c->last_n <= (u16)n)
+            *row = ca_row_step(sheet, c->last_row, (i16)(n - (int)c->last_n));
+        else
+            *row = ca_row_step(sheet, ca_row_shown(sheet, base, 0), (i16)n);
+        c->last_n = (u16)n;
+        c->last_row = *row;
+    }
     *col = (u16)(c->r.c0 + across);
 }
 
-static int read_value(const CaChart *c, u8 s, u16 i, FmNum *v)
+static int read_value(CaChart *c, u8 s, u16 i, FmNum *v)
 {
     u16 row, col;
     CaCell cell;
@@ -235,7 +249,7 @@ static int value(void *ctx, u8 s, u16 i, FmNum *v)
 }
 
 /* What the cell shows; "" for none. */
-static void shown(const CaChart *c, int s, int i, char *buf, u16 size)
+static void shown(CaChart *c, int s, int i, char *buf, u16 size)
 {
     CaSheet *sheet = ca_sheet(c->b, c->r.sheet);
     u16 row, col;
@@ -250,7 +264,7 @@ static void shown(const CaChart *c, int s, int i, char *buf, u16 size)
 
 static void label(void *ctx, u16 i, char *buf, u16 size)
 {
-    const CaChart *c = ctx;
+    CaChart *c = ctx;
 
     if (c->labels)
         shown(c, -1, (int)i, buf, size);
@@ -260,7 +274,7 @@ static void label(void *ctx, u16 i, char *buf, u16 size)
 
 static void name(void *ctx, u8 s, char *buf, u16 size)
 {
-    const CaChart *c = ctx;
+    CaChart *c = ctx;
     char at[12];
     u16 row, col;
 
@@ -308,8 +322,10 @@ static u16 last_of(const CaChart *c, const FmRange *all, int cols)
 
 void ca_chart_data(CaChart *c)
 {
+    const CaSheet *sheet = ca_sheet(c->b, c->r.sheet);
     FmRange r = c->r;
     int across, down, series, points;
+    u16 head;
 
     /* Whole columns and rows end where their cells do. */
     if (r.r1 == FM_ROWS - 1)
@@ -318,6 +334,13 @@ void ca_chart_data(CaChart *c)
         r.c1 = (u8)last_of(c, &r, 1);
     across = r.c1 - r.c0 + 1;
     down = r.r1 - r.r0 + 1;
+    if (sheet != NULL && sheet->hide != NULL) {
+        head = (u16)(!c->by_rows ? c->names             /* stays */
+                     : c->labels || c->d.kind == CH_SCATTER);
+        down = head;
+        if (r.r0 + (u32)head <= r.r1)
+            down += ca_rows_shown(sheet, (u16)(r.r0 + head), r.r1);
+    }
     series = c->by_rows ? down : across;
     points = (c->by_rows ? across : down) - c->names;
     /* The first column of a scatter chart is x. */
@@ -330,6 +353,7 @@ void ca_chart_data(CaChart *c)
     c->data.label = label;
     c->data.name = name;
     memset(c->has, 0, sizeof c->has);
+    c->last_n = c->last_row = 0;
 }
 
 int ca_chart_uses(const CaChart *c, const FmRange *r)
@@ -348,7 +372,7 @@ static u8 type_at(const CaChart *c, u16 row, u16 col, CaCell *cell)
 }
 
 /* The format of a cell if it says something. */
-static void format_at(const CaChart *c, int s, char *buf, u16 size)
+static void format_at(CaChart *c, int s, char *buf, u16 size)
 {
     CaSheet *sheet = ca_sheet(c->b, c->r.sheet);
     const CaLook *look;

@@ -1,17 +1,17 @@
 gus-screen 1
 size 80 24
-cursor 9 4
+cursor 8 4
 text
 |  File  Edit  Window                                                            |
-|+------+---------------+-- PANE0 --------------------------+                    |
-||0aaaaa| Undo   Ctrl+Z |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^                    |
-||1aaaaa+---------------+::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
-||2aaaaa| Cut    Ctrl+X |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
-||3aaaaa| Copy   Ctrl+C |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
-||4aaaaa| Paste  Ctrl+V |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
-||5aaaaa| Select       >|::---------------- PANE1 --------------------------+    |
-||6aaaaa+---------------+::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^    |
-||7aaaaaaa:::::::::::::::::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|+-----+---------------+--- PANE0 --------------------------+                    |
+||0aaaa| Undo   Ctrl+Z |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^                    |
+||1aaaa+---------------+::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||2aaaa| Cut    Ctrl+X |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||3aaaa| Copy   Ctrl+C |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||4aaaa| Paste  Ctrl+V |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||5aaaa| Select       >|::----------------- PANE1 --------------------------+    |
+||6aaaa+---------------+::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^    |
+||7aaaaaa:::::::::::::::::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
 ||8aaaaaaaaaaaaaa|2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
 ||9aaaaaaaaaaaaaa|3bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
 ||0aaaaaaaaaaaaaa|4bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#    |
@@ -29,14 +29,14 @@ text
 attr
 |aabaaaa......abaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccc.......ccccccccccccccccccccccccccc....................|
-|c......c.d.............ccc......................................................|
-|c......ccccccccccccccccccc.................................c....................|
-|c......caaaaaaaaaaaaaaaccc.................................c....................|
-|c......c.d.............ccc.................................c....................|
-|c......c.d.............ccc.................................c....................|
-|c......c.d.............cccccccccccccccccccaaaaaaaccccccccccccccccccccccccccc....|
-|c......ccccccccccccccccccc......................................................|
-|c........ccccccccccccccccc.................................................c....|
+|c.....c.d.............ccc.......................................................|
+|c.....ccccccccccccccccccc..................................c....................|
+|c.....caaaaaaaaaaaaaaaccc..................................c....................|
+|c.....c.d.............ccc..................................c....................|
+|c.....c.d.............ccc..................................c....................|
+|c.....c.d.............ccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccc....|
+|c.....ccccccccccccccccccc.......................................................|
+|c.......ccccccccccccccccc..................................................c....|
 |c...............c..........................................................c....|
 |c...............c..........................................................c....|
 |c...............c...............................................................|

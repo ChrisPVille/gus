@@ -17,6 +17,9 @@
 #   next, previous sheet        Ctrl+PgDn, Ctrl+PgUp  Esc N, Esc P
 #   sum                         Alt+A                 Esc A
 #   new chart                   F11                   Esc H
+#   note                        Shift+F2, Alt+M       Esc M
+#   choose from the list        Alt+Down, Alt+J       Esc J
+#   next part of the window     F6                    Esc 6
 
 # ---- commands ----
 command calc.edit "Edit Cell" "Change what is in the cell"
@@ -63,6 +66,27 @@ command calc.sheet.prev "Previous Sheet" "Show the sheet before"
 command calc.sheet.left "Move Sheet Left" "Move the sheet towards the first"
 command calc.sheet.right "Move Sheet Right" "Move the sheet towards the last"
 command calc.sheet.list "Sheets..." "Choose a sheet from a list"
+command calc.split "Split Window" "Show two parts of the sheet, parted at the cursor; or one again"
+command calc.pane "Next Part" "Go to the next part of a split window"
+command calc.note "Note..." "Read or write the note on this cell" arg
+command calc.note.delete "Delete Note" "Remove the note on this cell"
+command calc.note.list "All Notes..." "Show the notes of the workbook, and go to one"
+command calc.history "Who Changed This Cell..." "Show who changed the cell, when, and what was in it"
+command calc.locked "Locked Cells" "Whether these cells can be changed while the sheet is protected"
+command calc.hideformula "Hide Formulas" "Show only results of these cells while the sheet is protected"
+command calc.protect "Protect Sheet..." "Allow no changes to locked cells, or allow them again" arg
+command calc.validation "Validation..." "Say what can be entered into the cells"
+command calc.choose "Choose from List..." "Enter one of the values that are allowed here"
+command calc.marks "Mark Invalid Cells" "Show which cells have a value that is not allowed"
+command calc.conditional "Conditional Formats..." "Give cells another look if they pass a condition"
+command calc.filter "Filter" "Show only some rows of the list at the cursor; or all again"
+command calc.filter.column "Filter by This Column..." "Choose which rows show by what is in this column"
+command calc.filter.again "Filter Again" "Look at all rows again after changes"
+command calc.subtotals "Subtotals..." "Put a row with a total below each group of rows"
+command calc.subtotals.remove "Remove Subtotals" "Take the rows with subtotals out again"
+command calc.fold "Fold or Unfold" "Hide the rows of the group at the cursor, or show them again"
+command calc.fold.all "Fold All" "Show only the totals"
+command calc.fold.none "Unfold All" "Show the rows of all groups"
 
 # ---- keys ----
 context KC_CALC
@@ -140,6 +164,12 @@ keymap cua
   KC_CALC Ctrl+PgUp       calc.sheet.prev
   KC_CALC Alt+p           calc.sheet.prev
   KC_CALC F11             calc.chart.new
+  KC_CALC Shift+F2        calc.note
+  KC_CALC Alt+m           calc.note
+  KC_CALC Alt+Down        calc.choose
+  KC_CALC Alt+j           calc.choose
+  KC_CALC F6              calc.pane
+  KC_CALC Alt+6           calc.pane
   KC_CHART Ctrl+Z         edit.undo
   KC_CHART Alt+Bksp       edit.undo
   KC_CHART Ctrl+Y         edit.redo
@@ -163,6 +193,9 @@ keymap vt100
   KC_CALC Esc n           calc.sheet.next
   KC_CALC Esc p           calc.sheet.prev
   KC_CALC Esc h           calc.chart.new
+  KC_CALC Esc m           calc.note
+  KC_CALC Esc j           calc.choose
+  KC_CALC Esc 6           calc.pane
   KC_CHART Esc 2          calc.chart.edit
   KC_CHART Esc 9          calc.now
   KC_CALC Alt+Left        edit.wordleft
@@ -192,8 +225,6 @@ string STR_CA_SAVEAS "Save As"
 string STR_CA_SAVING "Saving %s ..."
 string STR_CA_SAVED "Saved %s"
 string STR_CA_CANNOT_SAVE "save %s"
-string STR_CA_LATER "%s is safe, but its file cannot be written yet: %s"
-string STR_CA_TAKEN "%s was taken over by someone else. Use Save As."
 string STR_CA_USE_EXPORT "Workbooks are saved as .gc files.\nTo write %s use Export in the File menu."
 string STR_CA_CLOSE "Close"
 string STR_CA_ASK_SAVE "Save the changes to %s?"
@@ -276,6 +307,106 @@ string STR_CA_BAD_NAME "A name begins with a letter, goes on with letters, digit
 string STR_CA_BAD_RANGE "Enter a range such as B2:D20."
 string STR_CA_BAD_MARGIN "Enter the margins in millimetres."
 
+# ---- strings: notes, checks, protection ----
+string STR_CA_NO_SPLIT "The window is too small to be split"
+string STR_CA_NOT_SPLIT "The window is not split"
+string STR_CA_NOTE_SAYS "%s: %s"
+string STR_CA_NOTE_NONE "There are no notes in this workbook"
+string STR_CA_NOTE_HERE "There is no note on this cell"
+string STR_CA_NOTES "Notes"
+string STR_CA_PROTECTED "This cell is locked, and the sheet is protected.\nProtect Sheet in the Sheet menu ends that."
+string STR_CA_PROT_ON "The sheet is protected: only cells that are not locked can be changed"
+string STR_CA_PROT_OFF "The sheet is not protected any more"
+string STR_CA_WRONG_PASS "This is not the password."
+string STR_CA_INVALID "This value is not allowed here."
+string STR_CA_INVALID_ASK "%s\n\nEnter it all the same?"
+string STR_CA_NO_LIST "There is no list of values for this cell"
+string STR_CA_CHOOSE "Choose"
+string STR_CA_BAD_TEST "Enter a value, a date or a formula that is correct."
+string STR_CA_BAD_LIST "Enter values parted by semicolons, or = and a range."
+string STR_CA_V_ITEMS "values parted by ; or =range"
+string STR_CA_V_TRUE "a formula that is true for a value allowed"
+# In the order of CV_* in ca_rule.h.
+string STR_CA_V_ANY "anything"
+string STR_CA_V_LIST "one of a list"
+string STR_CA_V_WHOLE "a whole number"
+string STR_CA_V_NUMBER "a number"
+string STR_CA_V_DATE "a date or time"
+string STR_CA_V_LENGTH "a text, its length"
+string STR_CA_V_FORMULA "by a formula"
+# In the order of CT_* in ca_rule.h.
+string STR_CA_OP_ANY "anything"
+string STR_CA_OP_EQ "equal to"
+string STR_CA_OP_NE "not equal to"
+string STR_CA_OP_LT "less than"
+string STR_CA_OP_LE "at most"
+string STR_CA_OP_GT "greater than"
+string STR_CA_OP_GE "at least"
+string STR_CA_OP_BETWEEN "between"
+string STR_CA_OP_OUTSIDE "not between"
+string STR_CA_OP_HAS "contains"
+string STR_CA_OP_HASNOT "contains not"
+string STR_CA_OP_BEGINS "begins with"
+string STR_CA_OP_BLANK "empty"
+string STR_CA_OP_FILLED "not empty"
+string STR_CA_OP_TOP "of the largest"
+string STR_CA_OP_BOTTOM "of the smallest"
+string STR_CA_OP_ERROR "an error"
+string STR_CA_OP_FORMULA "a true formula"
+
+# ---- strings: filters, subtotals, formats by condition ----
+string STR_CA_FILTER "Filter"
+string STR_CA_FILTERED "Rows shown: %u of %u"
+string STR_CA_FILTER_ON "The list can be filtered now: go to a column and choose Filter by This Column"
+string STR_CA_FILTER_OFF "All rows are shown"
+string STR_CA_NO_FILTER "There is no filter on this sheet"
+string STR_CA_NO_ROWS "There is no list with titles and rows here"
+string STR_CA_SUBTOTALS "Subtotals"
+# The functions of SUBTOTAL, 1 to 11.
+string STR_CA_FUNCS "AVERAGE COUNT COUNTA MAX MIN PRODUCT STDEV STDEVP SUM VAR VARP"
+string STR_CA_BAD_COLS "Enter letters of columns in the range, such as C,D.\nNot the column of the groups."
+string STR_CA_TOTAL "%s Total"
+string STR_CA_GRAND "Grand Total"
+string STR_CA_SUB_GONE "Rows taken out: %u"
+string STR_CA_NO_GROUP "There is no group of rows here"
+string STR_CA_SORT_GROUPS "These rows have subtotals.\nRemove them, sort, and make them again."
+string STR_CA_NO_STYLE "Choose how the cells look."
+# In the order of the colours in catest.c: of the text, then behind it.
+string STR_CA_COLOR_NONE "as it is"
+string STR_CA_COLOR_1 "red"
+string STR_CA_COLOR_2 "green"
+string STR_CA_COLOR_3 "yellow"
+string STR_CA_COLOR_4 "blue"
+string STR_CA_COLOR_5 "magenta"
+string STR_CA_COLOR_6 "cyan"
+string STR_CA_COLOR_7 "white"
+string STR_CA_COLOR_8 "on red"
+string STR_CA_COLOR_9 "on green"
+string STR_CA_COLOR_10 "on yellow"
+string STR_CA_COLOR_11 "on blue"
+string STR_CA_COLOR_12 "on magenta"
+string STR_CA_COLOR_13 "on cyan"
+string STR_CA_COLOR_14 "on white"
+
+# ---- strings: the past ----
+string STR_CA_VERSIONS "Versions"
+string STR_CA_READING "Reading the history ..."
+string STR_CA_NO_PAST "Nothing is known about earlier contents of this cell.\nThe history begins when the workbook is first saved."
+string STR_CA_PAST_MORE "Older changes are not shown."
+string STR_CA_VER_BUSY "%s was saved by someone else just now.\nOpen it again to see its versions."
+string STR_CA_VER_NONE "%s has no earlier versions here.\nOne is kept each time you save changes."
+string STR_CA_VER_DAMAGED "A part of the history is damaged: older versions are lost"
+string STR_CA_VER_SAME "The cells are the same as in this version."
+string STR_CA_VER_NAME "%s of %s"
+string STR_CA_VER_RESTORED "The workbook is as it was on %s. Undo takes this back"
+string STR_CA_VER_LIMIT "Enter the number of KB to keep, 0 to 9999."
+string STR_CA_VER_SAVE "Save Version"
+string STR_CA_VER_LABEL "&Comment:"
+string STR_CA_CANNOT_VERSION "read the version"
+string STR_CA_CANNOT_RESTORE "restore the version"
+string STR_CA_DIFF_ALL "Cells that changed: %u, since %s"
+string STR_CA_DIFF_MORE "The first %u cells that changed since %s"
+
 # ---- strings: charts ----
 string STR_CA_CHART "Chart"
 string STR_CA_CH_WINDOW "Chart %u of %s - %s"
@@ -306,7 +437,7 @@ string STR_CA_AREA_SET "Only this range is printed from now on"
 string STR_CA_AREA_ALL "All of the sheet is printed"
 
 # ---- strings: command line ----
-string STR_CA_USAGE "Usage: gus calc [FILE]...\n       gus calc [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus calc --print FILE [--printer NAME] [--copies N]\n\nFormats: gc csv tsv ps pdf pcl text. Reads gc, csv and tsv.\n  --import FORMAT  the format of FILE, if its name does not tell\n  --sheet NAME     the sheet to write (the first one)\n  --range B2:D20   only these cells\n  --chart N        only the chart with this number\n  --recalc         calculate all formulas again\n  --date DATE      for the field &d in headers\n"
+string STR_CA_USAGE "Usage: gus calc [FILE]...\n       gus calc [OPTION]... --export FORMAT [-o FILE] [FILE]\n       gus calc --print FILE [--printer NAME] [--copies N]\n\nFormats: gc csv tsv wk1 slk dbf ps pdf pcl text. Reads gc csv tsv wk1 slk dbf sc.\n(DOS has no wk1, slk, dbf and sc.)\n  --import FORMAT  the format of FILE, if its name does not tell\n  --sheet NAME     the sheet to write (the first one)\n  --range B2:D20   only these cells\n  --chart N        only the chart with this number\n  --recalc         calculate all formulas again\n  --all-rows       csv, tsv: also rows that a filter or a group hides\n  --date DATE      for the field &d in headers\n"
 string STR_CA_B_OPTION "gus calc: unknown option %s (try gus calc --help)"
 string STR_CA_B_NOVALUE "gus calc: %s needs a value (try gus calc --help)"
 string STR_CA_B_VALUE "gus calc: %s is not possible here (try gus calc --help)"
@@ -325,6 +456,8 @@ menu MENU_CALC
     item "&Close" file.close
     item "&Save" file.save
     item "Save &As..." file.saveas
+    item "&Versions..." file.versions
+    item "Document Tit&le..." file.title
     item "&Import..." file.import
     item "&Export..." file.export
     separator
@@ -340,6 +473,7 @@ menu MENU_CALC
     separator
     item "Cu&t" edit.cut
     item "&Copy" edit.copy
+    item "Copy Lin&k" link.copy
     item "&Paste" edit.paste
     item "Paste &Values" calc.pastevalues
     item "C&lear" edit.delete
@@ -350,6 +484,10 @@ menu MENU_CALC
     item "Find &Next" edit.findnext
     item "R&eplace..." edit.replace
     item "&Go To..." edit.goto
+    separator
+    item "N&ote..." calc.note
+    item "All Note&s..." calc.note.list
+    item "W&ho Changed It..." calc.history
   end
   popup "&Sheet"
     item "Insert &Rows" calc.insert.rows
@@ -367,6 +505,14 @@ menu MENU_CALC
     item "&Sheets..." calc.sheet.list
     separator
     item "Free&ze Titles" calc.freeze
+    item "Spl&it Window" calc.split
+    item "Next Par&t" calc.pane
+    separator
+    popup "Pr&otection"
+      item "&Protect Sheet..." calc.protect
+      item "&Locked Cells" calc.locked
+      item "&Hide Formulas" calc.hideformula
+    end
   end
   popup "Forma&t"
     item "&Number..." calc.format
@@ -380,10 +526,28 @@ menu MENU_CALC
     item "Column &Width..." calc.width
     item "Best W&idth" calc.bestwidth
     separator
+    item "Con&ditional Formats..." calc.conditional
     item "Clear &Formats" calc.clear.format
   end
   popup "&Data"
     item "&Sort..." calc.sort
+    popup "&Filter"
+      item "&Filter" calc.filter
+      item "By This &Column..." calc.filter.column
+      item "Filter &Again" calc.filter.again
+    end
+    popup "Subt&otals"
+      item "&Subtotals..." calc.subtotals
+      item "&Remove Subtotals" calc.subtotals.remove
+      separator
+      item "&Fold or Unfold" calc.fold
+      item "Fold &All" calc.fold.all
+      item "&Unfold All" calc.fold.none
+    end
+    separator
+    item "&Validation..." calc.validation
+    item "&Choose from List..." calc.choose
+    item "&Mark Invalid Cells" calc.marks
     separator
     item "Fill &Down" calc.fill.down
     item "Fill &Right" calc.fill.right
@@ -394,6 +558,15 @@ menu MENU_CALC
     separator
     item "S&um" calc.sum
     item "&Names..." calc.names
+    item "&Array Formula" calc.array
+    popup "Crosstab and What-&If"
+      item "&Crosstab..." calc.cross
+      item "Crosstabs &Again" calc.cross.again
+      item "&What-If Table..." calc.whatif
+      item "What-If &Tables Again" calc.whatif.again
+      item "&Goal Seek..." calc.goal
+      item "&Refresh Links" calc.links
+    end
   end
   popup "Too&ls"
     item "&Calculate Now" calc.now
@@ -566,6 +739,135 @@ dialog DLG_CA_SORT "Sort" 46 13
   button IDCANCEL      24 8 10 "Cancel"
 end
 
+dialog DLG_CA_NOTE "Note" 64 14
+  text   ID_CA_NT_WHERE  2 1 58 1 ""
+  text   ID_CA_NT_SHOWN  2 3 58 5 ""
+  edit   ID_CA_NT_TEXT   2 8 58 max=255
+  button IDOK            9 10 10 "OK" default
+  button ID_CA_NT_DROP  24 10 12 "&Delete"
+  button IDCANCEL       41 10 10 "Cancel"
+end
+
+dialog DLG_CA_NOTES "Notes" 76 17
+  list   ID_CA_NT_LIST   2 1 70 10
+  button IDOK           15 13 10 "&Go To" default
+  button ID_CA_NT_EDIT  30 13 10 "&Read"
+  button IDCANCEL       45 13 10 "Close"
+end
+
+dialog DLG_CA_VALID "Validation" 66 16
+  label  -               2 1 15 "What can be in"
+  text   ID_CA_V_RANGE  18 1 30 1 ""
+  label  -               2 3 15 "&Allowed is"
+  combo  ID_CA_V_KIND   18 3 20
+  label  -               2 4 15 "&that is"
+  combo  ID_CA_V_OP     18 4 20
+  label  -               2 5 15 "&value(s)"
+  edit   ID_CA_V_A      18 5 21 max=119
+  edit   ID_CA_V_B      41 5 21 max=119
+  text   ID_CA_V_WHAT   18 6 44 1 ""
+  label  -               2 7 15 "&Hint"
+  edit   ID_CA_V_PROMPT 18 7 44 max=79
+  label  -               2 8 15 "&Message"
+  edit   ID_CA_V_ERROR  18 8 44 max=119
+  check  ID_CA_V_WARN   18 9 44 "Only &warn: it can be entered all the same"
+  check  ID_CA_V_FILLED 18 10 44 "The cell cannot be made &empty"
+  button IDOK           19 12 10 "OK" default
+  button IDCANCEL       35 12 10 "Cancel"
+end
+
+dialog DLG_CA_PROTECT "Protect Sheet" 60 13
+  text   -               2 1 54 4 "Locked cells cannot be changed any more, by mistake.\nCells are locked until Locked Cells is turned off for\nthem. This is no secret: the file can be read by\neveryone, and changed with other programs."
+  label  -               2 6 26 "&Password (may be empty):"
+  edit   ID_CA_PASSWORD 29 6 27 max=40 password
+  button IDOK           16 9 10 "Protect" default
+  button IDCANCEL       32 9 10 "Cancel"
+end
+
+dialog DLG_CA_UNPROTECT "Protect Sheet" 56 9
+  label  -               2 1 50 "Changes are allowed again with the password:"
+  edit   ID_CA_PASSWORD  2 3 50 max=40 password
+  button IDOK           15 5 10 "OK" default
+  button IDCANCEL       29 5 10 "Cancel"
+end
+
+dialog DLG_CA_FILTER "Filter" 66 11
+  label  -               2 1 18 "Show rows with"
+  text   ID_CA_F_WHAT   21 1 41 1 ""
+  combo  ID_CA_F_OP      2 3 18
+  edit   ID_CA_F_A      21 3 20 max=119
+  edit   ID_CA_F_B      42 3 20 max=119
+  text   -              21 4 41 1 "(largest, smallest: how many)"
+  button IDOK           12 7 10 "OK" default
+  button ID_CA_F_ALL    26 7 12 "&All Rows"
+  button IDCANCEL       42 7 10 "Cancel"
+end
+
+dialog DLG_CA_SUBTOTALS "Subtotals" 58 13
+  label  -               2 1 24 "Rows, below their titles:"
+  text   ID_CA_S_RANGE  29 1 25 1 ""
+  label  -               2 3 26 "At each &change in column"
+  edit   ID_CA_S_KEY    29 3 4 max=2
+  label  -               2 4 26 "&function"
+  combo  ID_CA_S_FUNC   29 4 14
+  label  -               2 5 26 "of the &numbers in columns"
+  edit   ID_CA_S_COLS   29 5 25 max=59
+  text   -               2 7 52 1 "Sort by the column first: a total follows each run."
+  button IDOK           10 9 10 "OK" default
+  button ID_CA_S_DROP   24 9 11 "&Remove"
+  button IDCANCEL       39 9 10 "Cancel"
+end
+
+dialog DLG_CA_COND "Conditional Formats" 72 20
+  list   ID_CA_C_LIST    2 1 66 6
+  label  -               2 8 8 "&Cells"
+  edit   ID_CA_C_RANGE  11 8 16 max=30
+  label  -               2 9 8 "&that are"
+  combo  ID_CA_C_OP     11 9 18
+  edit   ID_CA_C_A      31 9 18 max=119
+  edit   ID_CA_C_B      50 9 18 max=119
+  text   -              31 10 37 1 "(largest, smallest: how many)"
+  check  ID_CA_C_BOLD   11 12 12 "&bold"
+  check  ID_CA_C_UNDER  24 12 14 "&underlined"
+  check  ID_CA_C_DIM    39 12 10 "di&m"
+  check  ID_CA_C_REVERSE 50 12 14 "&reverse"
+  label  -               2 13 8 "C&olour"
+  combo  ID_CA_C_COLOR  11 13 18
+  text   -              31 13 37 2 "without colours: bold, and reverse\nfor a colour behind the text"
+  button ID_CA_C_ADD     6 16 11 "&Add" default
+  button ID_CA_C_CHANGE 20 16 12 "C&hange"
+  button ID_CA_C_DROP   35 16 12 "&Delete"
+  button IDCANCEL       50 16 12 "Close"
+end
+
+dialog DLG_CA_PAST "Who Changed It" 76 19
+  text   ID_CA_H_WHERE   2 1 70 1 ""
+  label  -               3 2 68 "When             Who        Before               After"
+  list   ID_CA_H_LIST    2 3 70 10
+  text   ID_CA_H_MORE    2 13 70 1 ""
+  button IDCANCEL       32 15 10 "Close" default
+end
+
+dialog DLG_CA_DIFF "Changes" 76 19
+  text   ID_CA_H_WHERE   2 1 70 1 ""
+  label  -               3 2 68 "Cell           Then                     Now"
+  list   ID_CA_H_LIST    2 3 70 11
+  button IDOK           22 15 10 "&Go To" default
+  button IDCANCEL       40 15 10 "Close"
+end
+
+dialog DLG_CA_VERSIONS "Versions" 76 20
+  label  -               3  1 68 "Saved             By         Changes  Comment"
+  list   ID_CA_H_LIST    2  2 70 10
+  label  -               2 13 27 "&Keep on disk at most (KB):"
+  edit   ID_CA_H_LIMIT  30 13  7 max=4 num
+  button IDOK            2 15 10 "&View" default
+  button ID_CA_H_COMPARE 14 15 13 "&Compare"
+  button ID_CA_H_RESTORE 29 15 13 "&Restore"
+  button ID_CA_H_SAVE   44 15 13 "&Save New..."
+  button IDCANCEL       59 15 13 "Close"
+end
+
 dialog DLG_CA_NAMES "Names" 56 16
   list   ID_CA_NAMES    2 1 50 7
   label  -              2 9 10 "&Name:"
@@ -578,7 +880,7 @@ dialog DLG_CA_NAMES "Names" 56 16
   button IDCANCEL      41 12 10 "Close"
 end
 
-dialog DLG_CA_SETUP "Page Setup" 60 17
+dialog DLG_CA_SETUP "Page Setup" 60 18
   label  -               2  1 12 "Pa&per:"
   combo  ID_CA_P_PAPER  15  1 12
   radio  ID_CA_P_TALL   30  1 13 "P&ortrait"
@@ -594,13 +896,14 @@ dialog DLG_CA_SETUP "Page Setup" 60 17
   check  ID_CA_P_GRID   15  6 18 "&Grid lines"
   check  ID_CA_P_HEADS  34  6 22 "Row and col&umn names"
   check  ID_CA_P_CHARTS 15  7 30 "&Charts below the cells"
-  label  -               2  8 12 "&Header:"
-  edit   ID_CA_P_HEADER 15  8 41 max=140
-  label  -               2  9 12 "&Footer:"
-  edit   ID_CA_P_FOOTER 15  9 41 max=140
-  text   -              15 10 41 2 "left|centre|right; &p page, &P pages,\n&d date, &t name of the sheet"
-  button IDOK           17 13 10 "OK" default
-  button IDCANCEL       31 13 10 "Cancel"
+  check  ID_CA_P_NOTES  15  8 30 "&Notes at the end"
+  label  -               2  9 12 "&Header:"
+  edit   ID_CA_P_HEADER 15  9 41 max=140
+  label  -               2 10 12 "&Footer:"
+  edit   ID_CA_P_FOOTER 15 10 41 max=140
+  text   -              15 11 41 2 "left|centre|right; &p page, &P pages,\n&d date, &t name of the sheet"
+  button IDOK           17 14 10 "OK" default
+  button IDCANCEL       31 14 10 "Cancel"
 end
 
 dialog DLG_CA_PRINT "Print" 50 13
@@ -617,14 +920,18 @@ dialog DLG_CA_PRINT "Print" 50 13
   button IDCANCEL       26 9 10 "Cancel"
 end
 
-dialog DLG_CA_EXPORT "Export" 48 13
+dialog DLG_CA_EXPORT "Export" 48 17
   radio  ID_CA_X_CSV     2 1 42 "&CSV: values parted by commas"
   radio  ID_CA_X_TSV     2 2 42 "&TSV: values parted by tabs"
   radio  ID_CA_X_PDF     2 3 42 "&PDF"
   radio  ID_CA_X_PS      2 4 42 "Post&Script"
   radio  ID_CA_X_PCL     2 5 42 "PC&L (LaserJet)"
   radio  ID_CA_X_TEXT    2 6 42 "Pages for a li&ne printer"
-  text   -               2 7 42 1 "This sheet is written, not the others."
-  button IDOK           11 9 10 "OK" default
-  button IDCANCEL       25 9 10 "Cancel"
+  check  ID_CA_X_HIDDEN  2 7 42 "CSV and TSV: &hidden rows, too"
+  radio  ID_CA_X_WK1     2 8 42 "&1-2-3 (WK1)"
+  radio  ID_CA_X_SLK     2 9 42 "S&YLK"
+  radio  ID_CA_X_DBF     2 10 42 "&dBase III"
+  text   -               2 11 42 1 "This sheet is written, not the others."
+  button IDOK           11 13 10 "OK" default
+  button IDCANCEL       25 13 10 "Cancel"
 end

@@ -13,13 +13,16 @@
 
 #include "gus.h"
 #include "gustui.h"
+#include "gusdoc.h"
 
 /* ---- modules ---- */
 typedef struct GusModule {
     const char *name;       /* "write": the batch word and command prefix */
     const char *title;      /* "Write" */
     const char *exts;       /* extensions it opens, "gw;txt;md"; the first
-                             * is its native one. NULL if it opens no files */
+                             * is its native one, none if it begins with
+                             * ';' (it makes no documents). NULL if it opens
+                             * no files */
     /* Called once, the first time the module is used in a session (rule
      * 14: nothing before that). Registers command handlers. */
     int (*init)(void);
@@ -52,24 +55,73 @@ int app_new(const char *module);
  * status. */
 int app_main(int argc, char **argv);
 
+/* ---- documents (appdoc.c) ----
+ * What all modules tell the user in the same words. That a file or a journal
+ * cannot be written is told by the session itself (doc_trouble_set). */
+/* A change was refused (what as for tui_error). If that is because the journal
+ * cannot be written the user knows, and what he types meanwhile must not end up
+ * in a box: a line of text and the bell. */
+void app_doc_error(const Doc *d, const char *what, int status);
+/* For the status line: '+' while the file of a save is still to be written,
+ * '!' if that has failed, else a space. */
+int app_doc_sign(const Doc *d);
+/* Before a document is closed whose file cannot be written though it was
+ * saved: tries once more, then explains and asks. 0: stay. */
+int app_doc_leave(Doc *d, const char *name);
+/* After opening: says that the last session ended while it wrote the file and
+ * what was restored. 0: that was not so. */
+int app_doc_completed(const char *name, const DocOpenInfo *info);
+
 /* ---- settings (DK-5) ----
  * Text file <config>/gus.ini: "key=value" lines, '#' comments, unknown
  * keys kept. Known keys: term (auto, vt100, vt102, vt220, ansi, xterm,
- * linear), theme, keymap, printer (spool queue or device), print.driver
+ * linear: lines of text for screen readers), theme, keymap (auto, cua, vt100,
+ * wordstar, lotus), printer (spool queue or device), print.driver
  * (ps, pcl, text), paper, user.name, user.initials, autosave (seconds),
  * marks (show paragraph marks), home.dir (start directory of file
- * dialogs), fpu (auto, off: whether formulas use the FPU card),
+ * dialogs), print.compress (on, off: PDF files are compressed), print.charset
+ * (auto, ascii, latin1, cp437, cp850, utf8: see PR_CS_* in gusprint.h), fpu (auto, off: whether formulas use the FPU card or 8087),
  * fpu.functions (on, off: the card also does SIN, LN, ^ ..., whose last
- * digits then depend on the machine; see formula.md). Loaded at start; saved when changed. */
+ * digits then depend on the machine; see formula.md), date.insert (iso, long:
+ * how the calendar of the accessories writes a date), cards.book1 to 4 (address
+ * books of others), cards.me (id of the user's own contact), cal.zone,
+ * cal.hours (9:00-17:00), cal.workdays (12345, 0 is Sunday). Loaded at start;
+ * saved when changed. */
 const char *app_setting(const char *key, const char *fallback);
 i32 app_setting_num(const char *key, i32 fallback);
 int app_setting_set(const char *key, const char *value);    /* and saves */
 
 /* ---- recent documents (DK-1) ----
- * <config>/recent: one path per line, newest first, at most 16. */
+ * <config>/recent: one path per line, newest first, at most 16; behind a tab
+ * the title that the document had. */
 int app_recent_count(void);
 const char *app_recent(int i);
+const char *app_recent_title(int i);        /* "" if there is none */
 void app_recent_add(const char *path);
+
+/* ---- titles (FF-5, LT-4) ----
+ * File names may have eight letters only; the title of a document is a line in
+ * its header, "%title The Garden in Its First Year", and goes wherever the file
+ * goes. */
+#define APP_TITLE_MAX 120
+/* The title in a file of GUS, read from its first lines. Returns 0, and "" in
+ * buf, if it has none. */
+int app_title(const char *path, char *buf, u16 size);
+/* "REPORT.GW - The Garden in Its First Year"; title may be NULL or "". */
+void app_caption(char *buf, u16 size, const char *name, const char *title);
+/* A path in dir for a document of this title: at most eight letters of it, and
+ * a number if a file has that name. Small letters on Unix. */
+int app_name_83(char *path, u16 size, const char *dir, const char *title,
+                const char *ext);
+/* Nonzero if DOS takes this as the name of a file. */
+int app_is_83(const char *name);
+/* The title of an open document; changing it is an operation (undo). */
+void app_doc_title(Doc *d, char *buf, u16 size);
+int app_doc_title_set(Doc *d, const char *title);
+int app_doc_title_ask(Doc *d);              /* with a dialog */
+/* The same for a file that is not open: GE_LOCKED if it is, GE_BUSY if it has
+ * work that was not saved, GE_UNSUPPORTED if it can have no title. */
+int app_title_set(const char *path, const char *title);
 
 /* ---- notifications (DK-10, minimal in Phase 1) ----
  * A line shown on the status line and kept in the session's list (the
@@ -91,6 +143,58 @@ int app_agenda_set(const char *source, const char *lines);
 /* Calls fn for each line of `source` up to day `to`. */
 typedef void (*AppAgendaFn)(void *ctx, i32 day, u32 id, const char *text);
 int app_agenda_each(const char *source, i32 to, AppAgendaFn fn, void *ctx);
+
+/* ==== links to any object (NT-8, applink.c) ==== begin
+ * docs/formats/links.md. A link is text like any other, so it works in every
+ * document, in a note, and in the source field of a task:
+ *
+ *     [[gus:report.gw#Third Quarter]]             a heading in a document
+ *     [[gus:budget.gc#Sheet1!B3:D9|the budget]]   cells, and a text to show
+ *     [[gus:cards.grf#17|Ada Lovelace]]           the record with this id
+ *
+ * PATH is relative to the directory of the document with the link, else to
+ * that of the user's data (~/gus), or absolute. POSITION, which may be missing,
+ * is made and understood by the module alone. '%', '#', '|', '[' and ']' in
+ * either are written %25 and so on. */
+#define APP_POS_MAX 80          /* bytes with the NUL */
+#define APP_LABEL_MAX 64
+#define APP_LINK_MAX 360        /* of a whole link with its brackets */
+typedef struct AppLink {
+    char path[GUS_PATH_MAX];
+    char pos[APP_POS_MAX];
+    char label[APP_LABEL_MAX];
+} AppLink;
+/* Takes n bytes "gus:PATH#POSITION|LABEL", with or without [[ ]], apart.
+ * Returns 0 if they are no such link. */
+int app_link_parse(AppLink *l, const char *text, u16 n);
+/* Writes [[gus:...]]. from: the document it will stand in, NULL if that is not
+ * known. pos and label may be NULL. GE_TOOBIG. */
+int app_link_make(char *buf, u16 size, const char *path, const char *pos,
+                  const char *label, const char *from);
+/* The link in a line of n bytes that `at` is in, or the next one after it.
+ * Returns its length with the brackets, 0: there is none. */
+u16 app_link_find(const char *line, u16 n, u16 at, u16 *start);
+/* Where it leads: the absolute path. from: the document it stands in or NULL.
+ * GE_NOTFOUND: there is no such file; path has where it was expected. */
+int app_link_path(const AppLink *l, const char *from, char *path, u16 size);
+/* Follows it; tells the user what fails. */
+int app_link_go(const AppLink *l, const char *from);
+/* Opens a document in its module, at a position ("" or NULL: anywhere). */
+int app_open_at(const char *path, const char *pos);
+/* A module's way to a position. Called after app_open() with the window of the
+ * document active; GE_NOTFOUND if there is no such place (the document stays
+ * open, the user is told by the caller). Call app_go_set() from the module's
+ * init, with the module's name, which is also that of its window class. */
+typedef int (*AppGoFn)(const char *pos);
+#ifdef GUS_FULL
+int app_go_set(const char *module, AppGoFn go);
+#else
+#define app_go_set(module, go) ((void)(go))
+#endif
+/* For the command link.copy, which every module handles for what is selected or
+ * highlighted in its window: a link to it goes to the clipboard. */
+int app_link_copy(const char *path, const char *pos, const char *label);
+/* ==== links ==== end */
 
 /* ---- trash (DK-3) ----
  * Moves a file or an empty directory into <data>/trash/ under a unique

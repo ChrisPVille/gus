@@ -11,6 +11,8 @@
 #   outline                     F9, Alt+%             Esc %
 #   rename                      F2, Alt+&             Esc &
 #   tags                        Alt+`                 Esc `
+#   journal page of today       F11                   the menu
+#   tick a box in the text      Shift+F9              the menu
 
 command notes.open "Notes" "Show the notes"
 command notes.capture "Quick Note..." "Write down a note without leaving what you do" arg
@@ -26,6 +28,11 @@ command notes.links "Linked From..." "Choose one of the notes with a link to thi
 command notes.outline "Outline" "Show the note as an outline, or as text again"
 command notes.export "Export Note..." "Write the note as Markdown, plain text or a document" arg
 command notes.exportall "Export Notebook..." "Write all notes into one file" arg
+command notes.template "New from Template..." "Make a new note from one of the notes in the notebook template"
+command notes.journal "Journal Page" "Open the journal page of today"
+command notes.check "Tick" "Tick the box of this paragraph, or give it one"
+command notes.task "Make a Task" "Make this paragraph a task in Plan: its box and the task are ticked together"
+command notes.publish "Publish Notebook..." "Write the notebook as HTML pages for a web server" arg
 command notes.book "Notebook..." "Go to another notebook, or make a new one" arg
 command notes.sort "Sort by Title" "Sort the list by title, or by the time of the last change"
 command notes.refresh "Read Again" "Read the directory of the notebook again"
@@ -38,6 +45,7 @@ context KC_NOTES
 keymap cua
   *        Alt+!           notes.capture
   *        Alt+@           notes.open
+  *        F11             notes.journal
   KC_NOTES Enter           notes.select
   KC_NOTES Tab             notes.other
   KC_NOTES F6              notes.other
@@ -70,6 +78,7 @@ keymap cua
   KC_NOTES Ctrl+U          notes.unfilter
   KC_NOTES Ctrl+R          notes.refresh
   KC_NOTES Ctrl+F          notes.search
+  KC_EDIT  Shift+F9        notes.check
   KC_EDIT  F6              notes.other
   KC_EDIT  Alt+|           notes.other
   KC_EDIT  F2              notes.rename
@@ -153,12 +162,31 @@ string STR_NT_OUTLINE "the outline"
 string STR_NT_NO_MOVE "There is nothing on this level to change places with"
 string STR_NT_CANNOT_MOVE "move this part"
 
+# ---- strings: templates and checklists ----
+string STR_NT_TEMPLATE "New from Template"
+string STR_NT_NO_BOX "The cursor has to be in the text"
+string STR_NT_NO_TASK "make the task"
+string STR_NT_IS_TASK "This is a task in Plan already"
+string STR_NT_TASK_LINK "task"
+string STR_NT_TASK_MADE "Added to Plan: %s"
+string STR_NT_T_MEETING "# {title}\n{date}, {time}, {place}\n{link}\n## Attendees\n- {people}\n## Agenda\n- {agenda}\n## Notes\n\n## To Do\n[ ] "
+string STR_NT_T_JOURNAL "# {title}\n## Today\n\n## To Do\n[ ] "
+string STR_NT_T_PROJECT "# {title}\nBegun on {date} by {user}\n## Goal\n\n## Next Steps\n[ ] \n## Log\n\n"
+
+# ---- strings: publishing ----
+string STR_NT_PUBLISH "Publish Notebook"
+string STR_NT_PUBLISH_DIR "&Directory:"
+string STR_NT_PUBLISHED "%u files written to %s"
+string STR_NT_CANNOT_PUBLISH "publish the notebook to %s"
+string STR_NT_H_INDEX "All notes"
+string STR_NT_H_BACK "Linked from"
+
 # ---- strings: export ----
 string STR_NT_EXPORT "Export"
 string STR_NT_EXPORTED "Written to %s"
 
 # ---- strings: command line ----
-string STR_NT_USAGE "Usage: gus notes\n       gus notes OPTION... [TEXT]\n\n  --list [WORDS]    list the notes: file, date, title, tags\n  --cat TITLE       write a note to standard output\n  --add [TEXT]      keep TEXT, or standard input, as a new note\n  --export FORMAT   write all notes: md, txt or gw\n\n  --book NAME       this notebook, not the one in use\n  --title TEXT      add: the title (default: the first line)\n  --tags \"A B\"      add: its tags\n  --format FORMAT   cat: md, txt (default) or gw\n  -o FILE           cat, export: write to FILE\n"
+string STR_NT_USAGE "Usage: gus notes\n       gus notes OPTION... [TEXT]\n\n  --list [WORDS]    list the notes: file, date, title, tags\n  --cat TITLE       write a note to standard output\n  --add [TEXT]      keep TEXT, or standard input, as a new note\n  --export FORMAT   write all notes: md, txt or gw\n  --publish DIR     write all notes as HTML pages to DIR\n\n  --book NAME       this notebook, not the one in use\n  --title TEXT      add: the title (default: the first line)\n  --tags \"A B\"      add: its tags\n  --format FORMAT   cat: md, txt (default) or gw\n  -o FILE           cat, export: write to FILE\n"
 string STR_NT_B_OPTION "gus notes: unknown option %s (try gus notes --help)"
 string STR_NT_B_NOVALUE "gus notes: %s needs a value (try gus notes --help)"
 string STR_NT_B_VALUE "gus notes: %s is not possible here (try gus notes --help)"
@@ -166,18 +194,22 @@ string STR_NT_B_MANY "gus notes: put quotes around the text: %s"
 string STR_NT_B_WHAT "gus notes: say what to do (try gus notes --help)"
 string STR_NT_B_BOOK "gus notes: cannot open the notebook %s: %s"
 string STR_NT_B_READ "gus notes: cannot write the note %s: %s"
+string STR_NT_B_PUBLISH "gus notes: cannot publish to %s: %s"
 string STR_NT_B_ADD "gus notes: cannot add the note%s: %s"
 
 menu MENU_NOTES
   popup "&File"
     item "&New Note..." notes.new
+    item "New from &Template..." notes.template
     item "&Quick Note..." notes.capture
+    item "&Journal Page" notes.journal
     item "Open &File..." file.open
     item "&Save" file.save
     item "Note&book..." notes.book
     separator
     item "&Export Note..." notes.export
     item "Export N&otebook..." notes.exportall
+    item "P&ublish Notebook..." notes.publish
     item "&Print..." file.print
     separator
     item "&Close" file.close
@@ -206,6 +238,10 @@ menu MENU_NOTES
     separator
     item "&Follow Link" notes.follow
     item "&Linked From..." notes.links
+    item "Cop&y Link" link.copy
+    separator
+    item "Tic&k" notes.check
+    item "&Make a Task" notes.task
     separator
     item "S&uggest Changes" sug.mode
     item "&Accept Suggestion" sug.accept

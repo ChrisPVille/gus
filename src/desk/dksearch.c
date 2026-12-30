@@ -43,6 +43,7 @@ typedef struct Found {
     u16 path;                   /* place of the path added last */
     u16 count, cur, top;
     u16 rec[HITS];              /* places */
+    char of[GUS_PATH_MAX], title[APP_TITLE_MAX];    /* of the last row */
 } Found;
 
 static Found *found;            /* NULL if there is no window */
@@ -220,8 +221,11 @@ static void paint_state(Found *f, int width)
         n = (u16)(n + gus_fmt(buf + n, (u16)(sizeof buf - n),
                               tui_str(STR_FI_FAILED), f->st.failed));
     if (f->st.skipped)
-        gus_fmt(buf + n, (u16)(sizeof buf - n), tui_str(STR_FI_SKIPPED),
-                f->st.skipped);
+        n = (u16)(n + gus_fmt(buf + n, (u16)(sizeof buf - n),
+                              tui_str(STR_FI_SKIPPED), f->st.skipped));
+    if (f->st.spared)
+        gus_fmt(buf + n, (u16)(sizeof buf - n), tui_str(STR_FI_INDEX),
+                (unsigned long)f->st.spared);
     dk_cell(f->win, 0, 0, width, buf, tui_attr(TR_HEADING),
             tui_attr(TR_TEXT));
 }
@@ -274,6 +278,11 @@ static void found_paint(TuiWin *w)
         } else if (y == last && f->count > 0) {
             get_rec(f, f->cur, &r);
             get_path(f, r.path, path);
+            if (strcmp(f->of, path) != 0) {     /* its title, read once */
+                gus_strlcpy(f->of, path, sizeof f->of);
+                (void)app_title(path, f->title, sizeof f->title);
+            }
+            app_caption(path, sizeof path, f->of, f->title);
             dk_cell(w, 0, y, width, path, tui_attr(TR_TEXT),
                     tui_attr(TR_TEXT));
         } else {
@@ -623,21 +632,34 @@ static int begin(Find **out, const FindQuery *q)
     return find_begin(out, q, roots, n);
 }
 
+void dk_find_types(void)
+{
+    int i;
+
+    (void)find_type_add(&records);
+    for (i = 0; gus_modules[i]->name != NULL; i++)
+        if (app_module_creates(gus_modules[i]))
+            app_module_use(gus_modules[i]);
+}
+
 static int start(const FindQuery *q)
 {
     Found *f = found;
     Find *find;
     char title[FIND_TEXT + 20];
-    int i, rc;
+    int rc;
 
     /* The modules teach the search their files when they are initialised. */
-    (void)find_type_add(&records);
-    for (i = 0; gus_modules[i]->name != NULL; i++)
-        if (app_module_creates(gus_modules[i]))
-            app_module_use(gus_modules[i]);
+    dk_find_types();
+#ifdef GUS_FULL
+    dk_index_use();
+#endif
     if (f != NULL)
         clear(f);               /* its memory may be needed */
     rc = begin(&find, q);
+#ifdef GUS_FULL
+    find_index_set(NULL, NULL); /* it has been opened */
+#endif
     if (rc != GE_OK) {
         if (rc == GE_FORMAT)
             tui_msgbox(tui_str(STR_FI_TITLE), tui_str(STR_FI_BAD_RE),

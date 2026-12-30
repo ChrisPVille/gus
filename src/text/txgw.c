@@ -26,9 +26,10 @@ static const char mark_name[MARKS][NAME_CAP] = {
 };
 #define MARK_BITS 0x07FFU
 
-/* Attributes of the marks named by one letter, 'a' to 'z'. */
+/* Attributes of the marks named by one letter, 'a' to 'z', but for the field:
+ * where one begins matters. */
 static const u16 letter_mark[26] = {
-    0, TXA_BOLD, 0, 0, 0, TXA_FIELD, 0, 0, TXA_ITALIC, 0, 0, 0, TXA_MONO, 0,
+    0, TXA_BOLD, 0, 0, 0, 0, 0, 0, TXA_ITALIC, 0, 0, 0, TXA_MONO, 0,
     0, 0, 0, 0, TXA_STRIKE, 0, TXA_UNDER, 0, 0, 0, 0, 0
 };
 
@@ -117,6 +118,11 @@ typedef struct Loader {
     u8 id[5];
     u16 nins, ndel;         /* ranges of suggestions open here */
     u16 sugs;               /* for them, TXP_SUG_INS and _DEL */
+    u16 tail;               /* attribute of the text before, 0 behind a mark
+                             * around nothing */
+    u16 first;              /* TXA_FIRST for the next character */
+    u8 split;               /* the start or end of a range came since */
+    u8 empty;               /* the mark opened last has no text yet */
 } Loader;
 
 static Loader ld;
@@ -190,17 +196,45 @@ static int read_prop(Loader *l)
 
 /* ---- inline marks ---- */
 
+static void put_as(Loader *l, const u8 *s, u16 n, u16 attr)
+{
+    if (l->first && n > 0) {
+        tx_bld_text(&l->b, s++, 1, (u16)(attr | l->first));
+        l->first = 0;
+        n--;
+    }
+    l->tail = attr;
+    l->empty = l->split = 0;
+    if (n > 0)
+        tx_bld_text(&l->b, s, n, attr);
+}
+
 static void put_raw(Loader *l, const void *s, u16 n)
 {
-    tx_bld_text(&l->b, (const u8 *)s, n, (u16)(l->attr | TXA_RAW));
+    put_as(l, (const u8 *)s, n, (u16)(l->attr | TXA_RAW));
+}
+
+/* The end of a mark, whose attribute is taken off. Notes side by side have a
+ * mark around nothing between them: a second one that looks another way goes
+ * on with the first without it. */
+static void close_mark(Loader *l)
+{
+    l->attr = l->stack[l->depth];
+    if (l->empty)
+        l->tail = 0;
+    l->empty = 0;
+    if (!(l->attr & TXA_NOTE))
+        l->first &= (u16)~TXA_NOTE_1;
+    if (!(l->attr & TXA_FIELD))
+        l->first &= (u16)~TXA_FIELD_1;
 }
 
 /* The name that was kept, with its backslash. */
 static void put_name(Loader *l, int raw)
 {
     l->name[0] = '\\';
-    tx_bld_text(&l->b, l->name, (u16)(l->nname + 1),
-                (u16)(l->attr | (raw ? TXA_RAW : 0)));
+    put_as(l, l->name, (u16)(l->nname + 1),
+           (u16)(l->attr | (raw ? TXA_RAW : 0)));
 }
 
 /* A brace in the text. Outside of marks it need not balance. */
@@ -218,11 +252,11 @@ static void put_brace(Loader *l, u8 c)
     } else if (l->over > 0) {
         l->over--;
     } else if (l->depth > 0 && l->stack[--l->depth] != LITERAL) {
-        l->attr = l->stack[l->depth];
+        close_mark(l);
         show = 0;
     }
     if (show)
-        tx_bld_text(&l->b, &c, 1, l->attr);
+        put_as(l, &c, 1, l->attr);
 }
 
 /* An end of the range of a suggestion; kind 0: the second. */
@@ -270,6 +304,7 @@ static void feed_anchor(Loader *l, u8 c)
     (void)gus_atoi(num, &id);
     if (c == '}' && id > 0 && id <= 0xFFFFL) {
         l->state = S_TEXT;
+        l->split = 1;
         if (l->sug != 0xFF)
             sug_end(l, (u16)id, l->sug);
         else if (l->b.rc == GE_OK)
@@ -282,6 +317,14 @@ static void feed_anchor(Loader *l, u8 c)
     put_raw(l, l->id, l->nid);
     l->rawdepth = 1;
     l->state = S_RAW;
+}
+
+/* 1 if a mark that opens goes on with the one closed just before: they differ
+ * in their look, or a range starts or ends between them. */
+static int goes_on(const Loader *l, u16 bit)
+{
+    return (l->tail & bit) &&
+           (l->split || ((l->tail ^ l->attr) & ~TXA_FIRST) != 0);
 }
 
 /* The brace after a name. */
@@ -309,6 +352,11 @@ static void open_mark(Loader *l)
     } else if (l->depth < DEPTH_MAX) {
         l->stack[l->depth++] = l->attr;
         l->attr |= bit;
+        l->empty = 1;
+        if (bit == TXA_NOTE && !goes_on(l, bit))
+            l->first |= TXA_NOTE_1;
+        if (bit == TXA_FIELD && !goes_on(l, bit))
+            l->first |= TXA_FIELD_1;
     } else {
         put_name(l, 0);        /* too deep: it stays text, and loses nothing */
         put_brace(l, '{');
@@ -331,7 +379,7 @@ static void feed(Loader *l, u8 c)
             l->nname = 1;
             l->state = S_NAME;
         } else if (c == '\\' || c == '{' || c == '}') {
-            tx_bld_text(&l->b, &c, 1, l->attr);
+            put_as(l, &c, 1, l->attr);
         } else {
             put_raw(l, "\\", 1);
             put_raw(l, &c, 1);
@@ -378,7 +426,7 @@ static void feed(Loader *l, u8 c)
     else if (c == '{' || c == '}')
         put_brace(l, c);
     else
-        tx_bld_text(&l->b, &c, 1, l->attr);
+        put_as(l, &c, 1, l->attr);
 }
 
 /* Takes text from p up to the end of the line or of the bytes at hand;
@@ -410,7 +458,7 @@ static const u8 *take_text(Loader *l, const u8 *p, const u8 *end, int *eol)
             if ((*q != '{' && *q != '}') || l->depth > 0)
                 break;
         if (q > p)
-            tx_bld_text(&l->b, p, (u16)(q - p), l->attr);
+            put_as(l, p, (u16)(q - p), l->attr);
         if (q == end)
             return end;
         c = *q;
@@ -429,11 +477,13 @@ static const u8 *take_text(Loader *l, const u8 *p, const u8 *end, int *eol)
                 gus_islower(*p) && (bit = letter_mark[*p - 'a']) != 0) {
                 l->stack[l->depth++] = l->attr;
                 l->attr |= bit;
+                l->empty = 1;
                 p += 2;
                 continue;
             }
             if (c == '}' && l->stack[l->depth - 1] != LITERAL) {
-                l->attr = l->stack[--l->depth];
+                l->depth--;
+                close_mark(l);
                 continue;
             }
         }
@@ -452,7 +502,7 @@ static void end_text(Loader *l)
         feed(l, '\r');
     switch (l->state) {
     case S_SLASH:
-        tx_bld_text(&l->b, (const u8 *)"\\", 1, l->attr);
+        put_as(l, (const u8 *)"\\", 1, l->attr);
         break;
     case S_NAME:
         put_name(l, 1);
@@ -1054,6 +1104,8 @@ static int read_paras(Loader *l)
     u16 pattr;
     int eol = 0, within = quick_paras(l, &pattr, &eol);
 
+    l->tail = l->first = 0;     /* there was neither a note nor a field */
+    l->empty = 0;
     if (within) {
         attr = pattr;
     } else if (!MORE(l->r)) {
@@ -1066,7 +1118,7 @@ static int read_paras(Loader *l)
             attr = read_prefix(l);
         if (attr == GE_FORMAT) {
             /* Not a tag: lenient, the line is text. */
-            tx_bld_text(&l->b, l->prefix, l->nprefix, 0);
+            put_as(l, l->prefix, l->nprefix, 0);
             attr = TXS_P;
         } else if (attr >= CMT_LINE) {
             return read_cmt(l, attr == SUG_LINE);
@@ -1126,6 +1178,7 @@ typedef struct Saver {
     IoWr *w;
     Prefix prefix[PREFIXES];    /* by the low bits of the style */
     u16 open;               /* marks open now */
+    u16 before;             /* attribute of the text before, 0: none here */
     u32 checked;            /* raw text is checked up to here, */
     u8 verbatim;            /* and may be written as it is */
     u8 named;               /* the last mark has a name and no braces */
@@ -1302,13 +1355,14 @@ static void check_raw(void)
     static u8 buf[64];
     const TxStore *t = sv.k.t;
     u32 pos = sv.k.pos, depth = 0;
-    u16 i, n, attr, first = sv.k.attr;
+    u16 i, n, attr, first = (u16)(sv.k.attr & ~TXA_FIRST);
     u8 name[NAME_CAP], nname = 0, c;
     int state = S_TEXT, ok = 1;
 
     tx_walk_drop(&sv.k);
     while ((n = tx_run(t, pos, buf, sizeof buf, &attr)) > 0 &&
-           attr == first && buf[0] != '\n') {
+           (pos == sv.k.pos ? (u16)(attr & ~TXA_FIRST) : attr) == first &&
+           buf[0] != '\n') {
         for (i = 0; i < n && ok; i++) {
             c = buf[i];
             switch (state) {
@@ -1364,6 +1418,7 @@ static void check_raw(void)
 static void put_text(void)
 {
     const u8 *p, *q, *end;
+    u16 n;
     int named = 0;
 
     if (sv.k.attr & TXA_RAW) {
@@ -1373,9 +1428,18 @@ static void put_text(void)
         }
         named = sv.verbatim;
     }
+    if (sv.k.attr & TXA_FIRST) {
+        n = (u16)((sv.k.attr & TXA_NOTE_1 ? TXA_NOTE | TXA_FIELD : 0) |
+                  (sv.k.attr & TXA_FIELD_1 ? TXA_FIELD : 0));
+        set_marks((u16)(sv.open & ~n));
+        if (((sv.before & TXA_NOTE) && (sv.k.attr & TXA_NOTE_1)) ||
+            ((sv.before & TXA_FIELD) && (sv.k.attr & TXA_FIELD_1)))
+            put_nothing();
+    }
+    sv.before = sv.k.attr;
     set_marks((u16)(sv.k.attr & MARK_BITS));
     p = sv.k.p;
-    end = p + sv.k.n;
+    end = p + (sv.k.attr & TXA_FIRST ? 1 : sv.k.n);
     if (named) {
         q = tx_scan_byte(p, end, '\n');
         tx_put(sv.w, p, (u16)(q - p));
@@ -1385,7 +1449,7 @@ static void put_text(void)
         tx_walk_take(&sv.k, (u16)(q - p));
         return;
     }
-    if (sv.next - sv.k.pos < sv.k.n)
+    if (sv.next - sv.k.pos < (u32)(end - p))
         end = p + (u16)(sv.next - sv.k.pos);
     if (sv.named && gus_isalpha(*p))
         put_nothing();
@@ -1495,6 +1559,7 @@ static void put_para(const TxDoc *d, int crlf)
     (void)tx_walk_fill(&sv.k);
     put_prefix(d, pattr);
     sv.last = 0;
+    sv.before = 0;
     if (*sv.k.p != '\n' || sv.next <= sv.k.pos)
         io_putc(sv.w, ' ');
     for (;;) {

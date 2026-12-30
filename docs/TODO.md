@@ -41,8 +41,9 @@ Tracked here until they are fixed or become a risk-register entry.
   read, checked and joined to the one after it. A key frame in the journal now
   and then would bound it, at 100 KB each.
 - gusdoc (DOS): companion names keep two letters of the extension, so those
-  of `A.XLW` can be files of the user (`A.XLT`, `A.XLO`, ...). Only the
-  recovery snapshot checks for that.
+  of `A.XLW` can be files of the user. Checked for the recovery snapshot, the
+  temporary, old and set-aside files, but not for the journal (`J`) and the lock
+  (`L`).
 - gusos (DOS): PCs that share a drive need different `GUSHOST` settings, or
   each treats the others' locks as stale. Say so in the manual; the default
   is "dos" everywhere.
@@ -73,10 +74,11 @@ Tracked here until they are fixed or become a risk-register entry.
   timing): make the test clock-independent.
 - Text model: adjacent footnotes or fields merge into one run (no
   separator in the model); Markdown export drops several attributes.
-- Start-up on the CMMC-68, from exec to the first screen: 1.1 s when the
-  program is in memory (target 1.5 s), 2.8 s when it must come from the disk.
-  Reading 8 KB of it takes 50 ms; mk/cmmc.hot keeps what start-up runs side
-  by side. The C library and the constants are still strewn.
+- Start-up on the CMMC-68, from the command to the first screen, as gate G2
+  measures it: 1.3 s when the program is in memory (target 1.5 s), 2.5 s when it
+  must come from the disk. Three quarters of the former is the kernel: starting
+  the process and sending the screen. mk/cmmc.hot keeps what start-up runs side
+  by side.
 - NetBSD libc memset on the 68010: about 7 cycles a byte.
 - Spelling: a 20 ms slice checks 4-5 new words (31-35 K cycles a word in
   running text): check the clock after each word. Suggestions take
@@ -86,12 +88,9 @@ Tracked here until they are fixed or become a risk-register entry.
   open 100 KB (above). Typing in the first of 4 full lines takes
   157-167 K of 200 K, averaged over 100 keys; single keys that meet NetBSD's
   housekeeping take more.
-- Write, Phase 2 rows not built: tables (WR-15), outline (17), sections (23),
-  mail merge (26), live links (27), thesaurus and style checker (28),
-  hyphenation (29), images (30), master documents (31), RTF, TeX and troff
-  (32), an index (33). Built in part: footnotes (16: no separator in the model),
-  fields (18: no author, cross-reference, table of contents), templates (19:
-  none are supplied).
+- Write, Phase 2: what is left of 26 to 28 and 32: see the catalogue. Tables have no joined or nested cells, and a column "auto" is a share
+  of the width, not the width of its text. Letters of a mail merge (wrmprint.c) do
+  not make contents and do not find pictures by the directory of the document.
 - Suggestions, 500 in 100 KB: Accept All and its undo take 93 M and 113 M
   cycles, in slices up to 3.7 M, with progress and Esc; some 0.15 M for each,
   spread over applying, the table and the journal. Opening takes 21-22 M: the
@@ -114,8 +113,15 @@ Tracked here until they are fixed or become a risk-register entry.
   emulator takes them from the PC's C library). The budget of 1 s for 1,000
   cells with the card is missed (1.7 s for =A1*B1, 2.6 s for IF+ROUND): the
   walk over the cells and the evaluator are most of it. A sysctl such as
-  machdep.fpu in the port would spare os_fpu_probe its SIGBUS handler. No
-  driver for an 8087.
+  machdep.fpu in the port would spare os_fpu_probe its SIGBUS handler.
+- Never seen on hardware: the 8087 driver, EMS and XMS, printing to LPT and COM on
+  DOS, the floppies. docs/TESTING.md asks testers for each.
+- Formats (docs/formats/versions.md): the first format to get a second major
+  version needs its steps run in memory when a file is opened; src/doc has no call
+  for that. gus migrate --write ends the history in the journal.
+- Write from two floppies of 720 KB: 23 KB are free on the program disk. When GUS.EXE
+  grows past that, dist says "too much" and only the 1.44 MB disk remains; INSTALL
+  then says that there is not enough room.
 - Calc on the CMMC-68, over budget (tests/bench/b_calc.c, 20x100 cells with
   1,000 formulas): open 9.9 M cycles (budget 8 M: the kernel 2.2 M, reading the
   lines of values 2.8 M, the checksum 0.9 M; less only if the end of the file
@@ -124,7 +130,7 @@ Tracked here until they are fixed or become a risk-register entry.
   entry with 10 dependents and a total 1.4 M until all are shown (0.8 M; the
   key itself 0.16 M), scroll a row 0.26 M (0.2 M), a page 2.5 M (2.4 M). A
   cursor step sends 60 bytes: 38 are the highlight of two cells, the rest the
-  address and the contents in the entry line. Idle slices aim at 14 ms; the
+  address and the contents in the entry line. Idle slices aim at 18 ms; the
   ticks of the kernel and the journal make some longer, the ones that begin
   and end a file up to 2 M (fsync, rename).
 - Calc: names stand for ranges only.
@@ -160,14 +166,18 @@ Tracked here until they are fixed or become a risk-register entry.
   export 203 M. The journal with its checksums and the disk is 60 to 68 M of
   the import, so one bulk operation could not reach the aim; most of the rest
   is reading the text of the iCalendar file.
-- The sessions of Plan and Cal in the DOS smoke load 368 and 443-446 overlays,
-  limits 370 and 450: the next cold function on their way fails the smoke.
+- DOS smoke: the sessions of Plan, Show, Calc, Cal and suggesting are 13 to 26 per cent
+  below their limits of overlay loads, but "write, find, print and leave"
+  loads 100 of 100, and going to a module again up to 20 of 20.
 - Plan: the outline cannot be folded: a RecView has no way to hide rows below
   another. Find looks at titles only.
-- Cal, not done: time zones other than leaving them out (CL-10: a file with
-  zones is read with their offsets, written in local time), sending by Post
-  (CL-11).
+- Cal, not done: sending invitations and answers by Post (CL-11).
   A rule that Cal does not know is kept, and shown on its first date only.
+- GUS.EXE runs out of overlay vectors: each calls the loader, and the linker allows
+  32 KB between them (E2025 "long vector out of range", whatever packcode is).
+  That is about 2,350 vectors; there were 2,334 before the work on Phase 2.
+  Linking wovl.lib(novlldr) before the rest gives about 250 more, joining
+  sections saves some.
 - GUS.EXE is 2.4 KB over its aim of 190 KB resident; dosfit.md lists what is
   left to take out. Modules that nobody opens still cost 1.5 to 6.4 KB each,
   mostly string constants.
@@ -195,20 +205,44 @@ Tracked here until they are fixed or become a risk-register entry.
   addressing it in a separate task: nothing to do here. When that lands,
   measure again everything that reported stalls of 1.4-3.1 M inside a key
   and the idle slices listed as "partly the system".
-- Two-stage save (DR-18), the window between "Saved" and the finished file,
-  owner's concern: a crash or power loss in it. To verify or build:
-  (1) the next opening of the document, by any module, in any mode, yields
-  the saved state and then finishes the rewrite by itself in idle time,
-  without the user saving again; (2) the next start of GUS finishes
-  rewrites left pending by a crash for the documents it knows of (recent
-  list) in idle time, so that a file copied later with other tools is
-  current even if the user never reopens it; (3) Desk and batch commands
-  never hand out the stale file (Desk refuses today; it should finish the
-  rewrite instead); (4) two real processes during stage 2, and a power cut
-  with a real disk's write cache, are untested; (5) real DOS is untested:
-  emu2 ignores "commit file".
+- Two-stage save (DR-18), crashes between "Saved" and the finished file: built and
+  tested with cuts at every step (t_docmend, t_docpow, t_appdoc, t_docpair with two
+  processes; docs/formats/gj.md). Cannot be tested here: a power cut with the write
+  cache of a real disk; "commit file" and the order of directory writes on a real
+  DOS (emu2 ignores the call; INT 21h has none to force a directory). Known rest:
+  a temporary file can stay behind after a cut during Save As or while the
+  history is made shorter; the list of notes shows the old title of a note until
+  its file was completed. Completing a file at the start
+  begins with an opening that cannot be split: 1.9 s for 50 KB on the 68010;
+  keys typed meanwhile wait.
 - Gate G2 (`make gate-g2`, docs/phase0/g2-report.md): defects G2-1 to G2-14
-  are open for the snapshot 9ff65af. First: keys typed while a progress box
-  is up are dropped (G2-1); on DOS a power cut before the rename leaves no
-  file under the name (G2-2); the viewer shows the old text in the save
-  window (G2-3). Run the gate again on the final tree.
+  are open for the snapshot 9ff65af. All but G2-5 have been fixed since. Run the gate again on the final tree.
+- Print: a job that is cancelled has given its first pages to the spooler, which
+  prints them; os_spool would need a way to say that the rest will not come.
+- Print: with small steps 97 per cent of the slices of a print job stay below
+  160,000 cycles; the end of a compressed PDF piece and the head of a page
+  take up to 0.3 M.
+- Print: Write has a queue of its own (wrprint.c) beside that of the session
+  (src/app/appprint.h) and should take the latter; Calc, Show, Plan, Cal and the
+  record modules print in the foreground and could, too.
+- Print: the FX and LQ drivers (pr_driver("fx"), "lq") are in no dialog, and have
+  not been tried on a printer.
+- Term (DOS): the driver for the UART was tested against a model of it only, as emu2
+  has none. No FOSSIL driver, no INT 14h.
+- Term (Unix, CMMC-68): NetBSD's terminal input takes about 1.5 ms for each byte
+  that comes in at the serial port, so 9,600 bits/s need flow control there; Term
+  itself shows 3,300 bytes a second. Work for the port.
+- Swap file (DOS): two sessions in one directory without SHARE could remove each
+  other's.
+- Packets (gsp.md): operations are not merged; that needs SY-9.
+- gus admin check stops at a directory that it may not read, and does not look
+  into the documents themselves, only at what is beside them.
+- mt_journal() calls a journal with unsaved work good (MT_J_GOOD) unless a save
+  was cut off as well; ad_unsaved() finds the rest.
+
+## Deferred by the owner (2026-12-29)
+
+- A larger thesaurus (MyThes or WordNet data, licence to check). The alpha
+  ships the small list written for GUS; `tools/mkthes.py` reads MyThes files.
+- RTF, LaTeX and troff in the DOS edition. To look at again when the gate of
+  DR-20 has freed resident memory.

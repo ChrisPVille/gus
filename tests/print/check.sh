@@ -84,5 +84,18 @@ for f in "$D/report.pdf" "$D/report.gs.pdf"; do
 		bad "text of $f"
 done
 
+# Characters outside ASCII: what both files show is what the document says. Each
+# glyph must be there: what a font lacks has no width in the page of gs.
+R=$n
+print_both "$D/latin" 1 "$(dirname "$REPORT")/latin.gw"
+for f in "$D/latin.pdf" "$D/latin.gs.pdf"; do
+	pdftotext -raw -enc UTF-8 "$f" "$f.txt" || bad "pdftotext $f"
+	python3 "$(dirname "$0")/latin.py" "$(dirname "$REPORT")/latin.gw" "$f.txt" ||
+		bad "text of $f"
+done
+pdfinfo "$D/latin.pdf" | grep -q "^Title: *Grüße aus Köln – €\$" ||
+	bad "title: $(pdfinfo "$D/latin.pdf" | head -1)"
+n=$R
+
 [ $fail -eq 0 ] && echo "print: $(cat "$D/sample.n"), $(cat "$D/samplelandscape.n") and $n pages, all checks passed"
 exit $fail

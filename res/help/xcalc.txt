@@ -1,0 +1,186 @@
+@topic calc.functions All Functions
+@index functions, statistics, matrices
+Give the name of a function in capital or small letters. Arguments stand between commas; those in square brackets can be left out. A range can stand wherever numbers are wanted.
+
+NUMBERS
+
+  ABS SIGN INT ROUND ROUNDUP ROUNDDOWN TRUNC MROUND(x, multiple)
+  CEILING FLOOR EVEN ODD PRODUCT QUOTIENT SUMSQ FACT
+  SQRT POWER EXP LN LOG LOG10 PI SIN COS TAN ASIN ACOS ATAN ATAN2
+  SINH COSH TANH ASINH ACOSH ATANH DEGREES RADIANS
+  MOD GCD LCM COMBIN(n, k) PERMUT(n, k) ISEVEN ISODD
+  RAND() RANDBETWEEN(from, to)    new numbers at each calculation
+  DEC2BIN DEC2HEX BIN2DEC HEX2DEC
+
+COUNTING AND STATISTICS
+
+  SUM AVERAGE MIN MAX COUNT COUNTA COUNTBLANK MEDIAN
+  STDEV STDEVP VAR VARP LARGE SMALL RANK
+  SUMIF(range, criterion, [sum])   COUNTIF  AVERAGEIF
+  SUMIFS(sum, range, criterion, ...)  COUNTIFS  AVERAGEIFS
+  SUBTOTAL(function, range)        without rows a filter hides;
+                                   101-111 also without others
+  MODE GEOMEAN HARMEAN AVEDEV DEVSQ
+  PERCENTILE(range, 0-1) QUARTILE(range, 0-4) PERCENTRANK
+  CORREL COVAR SLOPE INTERCEPT RSQ FORECAST(x, ys, xs)
+  FREQUENCY(numbers, limits)       an array
+
+CHOOSING AND FINDING
+
+  IF AND OR NOT XOR TRUE FALSE IFERROR IFNA NA CHOOSE
+  VLOOKUP HLOOKUP LOOKUP INDEX MATCH ROW ROWS COLUMN COLUMNS
+  ISBLANK ISERR ISERROR ISLOGICAL ISNA ISNUMBER ISTEXT N T
+
+MATRICES (see [[calc.arrays|Array Formulas]])
+
+  TRANSPOSE MMULT MDETERM MINVERSE SUMPRODUCT
+
+DATES
+
+  TODAY NOW DATE YEAR MONTH DAY TIME HOUR MINUTE SECOND DAYS
+  DATEVALUE TIMEVALUE WEEKDAY EDATE EOMONTH
+  DATEDIF(from, to, "Y")           also "M", "D", "YM", "MD", "YD"
+  WORKDAY(from, days, [holidays])  NETWORKDAYS(from, to, [holidays])
+  WEEKNUM ISOWEEKNUM DAYS360 YEARFRAC
+
+MONEY
+
+  PMT PV FV NPER RATE IPMT PPMT NPV IRR
+  MIRR(range, finance, reinvest)   CUMIPMT CUMPRINC
+  EFFECT NOMINAL SLN SYD DDB DB(cost, salvage, life, period)
+
+TEXTS AND PLACES
+
+  LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM TEXT VALUE REPT
+  FIND SEARCH REPLACE SUBSTITUTE CONCATENATE EXACT CHAR CODE
+  TEXTJOIN(between, skip empty, texts...)  CLEAN  FIXED(x, digits)
+  INDIRECT("B" & 3)                the cell a text names
+  OFFSET(cell, down, right, [rows, columns])
+  ADDRESS(row, column)  TYPE ISREF ISNONTEXT
+
+The results are the same to the last digit on every machine.
+
+@topic calc.arrays Array Formulas
+@index braces
+An array formula calculates with whole ranges and gives several results. Select the cells for the results, type the formula, and press Alt+Enter (VT100: Esc Enter) in place of Enter, or choose Array Formula in the Data menu. It is shown in braces:
+
+  {=B2:B9*C2:C9}      in D2:D9: each product
+  {=TRANSPOSE(A1:C2)} in three rows and two columns
+  {=SUM(B2:B9*C2:C9)} in one cell: the sum of the products
+
+Typing {= and the formula does the same. If the result is smaller than the cells, the rest shows #N/A; one row, one column or one value is repeated.
+
+An array can also be written down: {1,2;3,4} has two rows, of numbers, texts, TRUE and FALSE.
+
+The cells of an array formula belong together. To change the formula, go to one of them, change it and press Alt+Enter. To delete it, select all of its cells. Rows and columns cannot be inserted or deleted in the middle of it.
+
+An array has at most 2,040 values.
+
+@topic calc.crosstab Crosstabs
+@index crosstab, pivot table
+A crosstab counts or sums a list by the values of two of its columns: sales by region down and by month across. Go into the list, whose first row has titles, and choose Crosstab, under Crosstab and What-If in the Data menu.
+
+  Rows from      each different value gets a row
+  Columns from   each gets a column, or (none)
+  Values from    the column with the numbers
+  Show their     sum, count, average, smallest, largest
+
+The table goes on a new sheet, or where you say. It has totals of the rows and columns, and is made of plain values: it does not change by itself. Crosstabs Again in the same menu makes all crosstabs of the sheet again from their lists.
+
+Capital and small letters count as the same. If other cells are where the table has to go, nothing is changed. At most 4,000 rows and 250 columns.
+
+@topic calc.goal Goal Seek
+@index solve for an input
+Goal Seek in the same menu finds the number you have to put into one cell for a formula in another to give a certain result: which interest rate leads to a payment of 1,000?
+
+  Formula in cell      the cell with the result
+  Its result shall be  the number you want
+  By changing cell     a cell with a number, no formula
+
+GUS tries up to 200 numbers; Esc stops it. Nothing changes until you say yes, and Undo brings the old number back. If the goal cannot be reached you see the nearest result. Of several solutions you get one that is near the number the cell has now: put another there to find another.
+
+@topic calc.whatif What-If Tables
+@index what-if table, data table
+A what-if table shows what formulas give for many inputs side by side.
+
+ONE INPUT
+
+Write the inputs one below the other, and the formulas in the row above them, beginning one column further right:
+
+          =B5      =B6
+  4%
+  5%
+  6%
+
+Select all of it, choose What-If Table, under Crosstab and What-If in the Data menu, and name the cell that the formulas take their input from. The inputs can also stand in a row, with the formulas in the column at the left, one row lower.
+
+TWO INPUTS
+
+The formula stands in the corner, one row of inputs above and one column at the left. Name the cell for each.
+
+The table is filled while you go on working; the status line shows how far it is. Its results are plain values. What-If Tables Again calculates all tables of the sheet anew.
+
+@topic calc.links Links to Other Workbooks
+@index links between workbooks, other workbook
+A formula can use a cell of another workbook:
+
+  =[costs.gc]Sheet1!B7
+  =SUM('[../2026/costs.gc]Year Total'!B2:B9)
+
+A name without a folder is looked for beside this workbook. Sheet names with blanks need the apostrophes. The name of file and sheet together has at most 31 characters.
+
+GUS reads the other workbook as it was saved last, and keeps the cells in a sheet of this one, called [costs.gc]Sheet1, which cannot be changed. Links are read again when the workbook is opened, if the other file is newer, and by Refresh Links, under Crosstab and What-If in the Data menu.
+
+If the other file is missing, its cells stay as they were read last. If it has never been read, formulas show #REF!.
+
+@topic calc.formats Files of Other Programs
+@index WK1, SYLK, dBase, sc files, Lotus files
+On Unix machines Calc reads these files with Import, or by just opening them, and all but the last are also written by Export. A small DOS machine does not have them: use CSV there.
+
+  .wk1   Lotus 1-2-3 release 2
+  .slk   SYLK: Multiplan and others
+  .dbf   dBase III tables
+  .sc    the spreadsheet calculator sc (only read)
+
+WK1, SYLK and sc bring formulas, number formats and column widths. A formula that has no counterpart in GUS, or in the other program, comes as its value; GUS says how many there were and where the first is. Formulas of sc have no values in the file: those are shown as their text.
+
+A WK1 file has one sheet. It holds texts up to 240 characters, and knows few formats of dates.
+
+For a dBase table the first row has the names of the fields, up to 10 characters. The kind of a field is found out from its column: numbers, dates, TRUE or FALSE, or text. Deleted records and memo fields are left out. Characters that are not in the table's code page become question marks.
+
+  gus calc --import wk1 --export gc -o book.gc budget.wk1
+  gus calc --export dbf -o list.dbf list.gc
+
+@topic calc.slash The Menu of 1-2-3
+@index / menu in Calc
+With the key map lotus (see [[keys.lotus|Keys of 1-2-3]]) the key / opens a line of words at the top. Go along it with the arrow keys and Enter, or press the first letter: /WIR inserts a row. Esc goes back one step. Where a range is asked for, type it or press Enter for the one that is selected.
+
+  /W  Worksheet
+      G  Global       R Recalculation, P Protection
+      I  Insert       C Column, R Row
+      D  Delete       C Column, R Row
+      C  Column       S Set-Width, B Best
+      E  Erase        N No, Y Yes
+      T  Titles       W  Window       S  Status
+      B  Book         N New, R Rename, D Delete a sheet
+  /R  Range
+      F  Format       F Fixed, S Scientific, C Currency, comma,
+                      G General, P Percent, D Date, T Time, O Other
+      L  Label        L Left, R Right, C Center
+      E  Erase        N  Name         P  Protect
+      V  Value        I  Input        S  Search: F Find, R Replace
+  /C  Copy            /M  Move
+  /F  File
+      R  Retrieve     S  Save         A  As           N  New
+      I  Import       X  Xtract       L  List         U  Update links
+  /P  Print
+      P  Printer      F  File         R  Range        O  Options
+  /G  Graph           C Create, V View
+  /D  Data
+      F  Fill         S  Sort         G  Goal         A  Add subtotals
+      T  Table        C Create, A Again
+      Q  Query        F Filter, C Column, A Again
+      C  Crosstab     C Create, A Again
+  /Q  Quit            N No, Y Yes
+
+Unlike 1-2-3, a command that cannot be undone there can be undone here.

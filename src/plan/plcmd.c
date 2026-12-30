@@ -554,16 +554,44 @@ static void move(PlWin *w, RecNo no, u16 cmd)
 
 static void go_source(PlWin *w, RecNo no)
 {
-    char path[GUS_PATH_MAX];
+    char path[APP_LINK_MAX];
+#ifdef GUS_FULL
+    AppLink *l;
+#endif
     OsStat st;
+    const u16 n = rec_get(w->book->set, no, w->map.f[PF_SOURCE], path,
+                          sizeof path);
 
-    if (rec_get(w->book->set, no, w->map.f[PF_SOURCE], path, sizeof path) == 0)
+    if (n == 0) {
         tui_status_msg(tui_str(STR_PL_NO_SOURCE));
-    else if (os_stat(path, &st) != GE_OK)
+        return;
+    }
+#ifdef GUS_FULL
+    l = (AppLink *)mem_palloc(sizeof *l);
+    if (l != NULL && app_link_parse(l, path, (u16)strlen(path))) {
+        (void)app_link_go(l, doc_path(w->book->doc));
+        mem_pfree(l);
+        return;
+    }
+    mem_pfree(l);
+#endif
+    if (os_stat(path, &st) != GE_OK)
         tui_msgbox(tui_str(STR_PL_TASK), path, TUI_MB_OK);
     else
         (void)app_open(path);
 }
+
+#ifdef GUS_FULL
+/* The position of a task in a link is its id. */
+static void copy_link(const PlWin *w, RecNo no)
+{
+    char id[12], title[APP_LABEL_MAX];
+
+    gus_utoa(rec_id(w->book->set, no), id);
+    rec_get(w->book->set, no, w->map.f[PF_TITLE], title, sizeof title);
+    (void)app_link_copy(doc_path(w->book->doc), id, title);
+}
+#endif
 
 /* ================= time ================= */
 
@@ -852,7 +880,7 @@ static void import(PlWin *w)
 /* Closes a file just written, and removes it if that went wrong. */
 static int close_file(OsFile f, const char *path, int rc)
 {
-    int rc2 = os_close(f);
+    int rc2 = os_close_sync(f);
 
     if (rc == GE_OK)
         rc = rc2;
@@ -1027,6 +1055,7 @@ static int about_task(u16 cmd)
     case CMD_PLAN_LOG:
         return 2;
     case CMD_PLAN_SOURCE:
+    case CMD_LINK_COPY:
         return 1;
     }
     return 0;
@@ -1089,6 +1118,11 @@ static int on_task(PlWin *w, u16 cmd, const TuiArg *arg)
     case CMD_PLAN_SOURCE:
         go_source(w, no);
         break;
+#ifdef GUS_FULL
+    case CMD_LINK_COPY:
+        copy_link(w, no);
+        break;
+#endif
     default:
         move(w, no, cmd);
         break;
@@ -1193,18 +1227,24 @@ static int on_file(PlWin *w, u16 cmd, const TuiArg *arg)
         (void)rec_book_save(w->book);
         w->due = 1;
         break;
+    case CMD_FILE_TITLE:
+        if (app_doc_title_ask(w->book->doc) == GE_OK)
+            rec_book_caption(w->book, w->win);
+        break;
     case CMD_FILE_SAVEAS:
         (void)rec_book_save_as(w->book);
-        tui_win_set_title(w->win, os_path_base(doc_path(w->book->doc)));
+        rec_book_caption(w->book, w->win);
         w->due = 1;
         break;
     case CMD_FILE_CLOSE:
         tui_win_close(w->win);
         break;
+#ifdef GUS_FULL
     case CMD_FILE_PRINT:
         if (pl_ready(w))
             pl_print_dialog(w->book->set, &w->show);
         break;
+#endif
     case CMD_EDIT_UNDO:
     case CMD_EDIT_REDO:
         rec_book_undo(w->book, cmd == CMD_EDIT_REDO);
@@ -1296,8 +1336,11 @@ u8 pl_state(PlWin *w, u16 cmd)
     case CMD_PLAN_TIMELOG:
     case CMD_FILE_NEW:
     case CMD_FILE_SAVEAS:
+    case CMD_FILE_TITLE:
     case CMD_FILE_CLOSE:
+#ifdef GUS_FULL
     case CMD_FILE_PRINT:
+#endif
     case CMD_VIEW_NEWWINDOW:
     case CMD_EDIT_UP:
     case CMD_EDIT_DOWN:

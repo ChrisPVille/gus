@@ -167,7 +167,8 @@ static int make(int k, const char *path, ClCal **out)
         return GE_NOMEM;
     t.n = gus_fmt(t.s, TEXT, "%%gus rec 1\n%s\n%%title %s\n",
                   tui_str(STR_CL_SCHEMA), tui_str(titles[k]));
-    rc = k == CL_TASKS
+    rc = k == CL_TASKS && app_module("plan") == NULL ? GE_OK
+        : k == CL_TASKS
         ? plan_each_due(PLAN_NO_DATE + 1, -PLAN_NO_DATE, add_task, &t)
         : read_cards(&t, path);
     if (rc == GE_OK && t.records > 0) {
@@ -283,7 +284,9 @@ void cl_link_open(ClWin *w, const ClItem *t)
     const u32 id = rec_id(w->cal[t->cal]->set, t->no);
 
     cl_link_drop(w);
-    if (k == CL_TASKS)
+    if (app_module(k == CL_TASKS ? "plan" : "cards") == NULL)
+        scr_bell();
+    else if (k == CL_TASKS)
         (void)plan_show(id);
     else
         (void)cards_show(id >= ANNIVERSARY ? id - ANNIVERSARY : id);

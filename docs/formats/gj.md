@@ -13,9 +13,16 @@ Helper files are named after the journal:
 |---|---|---|
 | journal | `.name.ext.gj` | `REPORT.GWJ` |
 | recovery snapshot | `.name.ext.gs` | `REPORT.GWS` |
-| journal set aside | `.name.ext.gjo` | `REPORT.GWO` |
+| journal set aside | `.name.ext.gjo` | `REPORT.GWO`, or `6` to `9` for the `O` |
 | lock file | none | `REPORT.GWL` |
-| file being written, journal being upgraded | `.name.ext.gjt` | `REPORT.GWT` (`REPORT.GW$` if that is the document's own name) |
+| file being written, journal being upgraded | `.name.ext.gjt` | `REPORT.GWT`, or `$`, `0` to `4` for the `T` |
+| old file while it is replaced | none | `REPORT.GWB`, or `~`, `5` to `9` for the `B` |
+
+On DOS these names keep two letters of the extension, so they can be names of
+the user's files. For a temporary file and for the old file GUS therefore takes
+the first letter that no file has, and notes both in the POINT entry; for a
+journal set aside, the first name that is free or holds a journal. If none is
+left for the old file, a file is replaced by deleting it first, as below.
 
 On DOS another file of the user can have the snapshot's name, even the
 document itself (`X.GWS`): then no recovery snapshot is written, and the file
@@ -121,7 +128,7 @@ at a fixed offset behind it.
 | 4 | NAME | label length, label: the comment of the version that the next entry, a POINT or SNAPSHOT, makes |
 | 5 | RECOVER | file size (4 bytes), checksum (8 bytes): the recovery snapshot holds `rev`; or longer, see below |
 | 6 | WORD | number, name length, name: the OP entries that follow use this number for this name |
-| 7 | POINT | none: the save point. The document as of here is saved, whatever the file holds |
+| 7 | POINT | the save point. The document as of here is saved, whatever the file holds. Unix: nothing. DOS: two letters, those of the temporary file and of the old file (0: none) while the file is replaced. Readers ignore a payload they do not know |
 
 **A state further back.** A file is written while the user works on, so
 SNAPSHOT and RECOVER can come after operations that the file does not have.
@@ -215,9 +222,28 @@ bit 3 NOUNDO.
   file, replacing an older one, and started anew (`journal_dropped`).
 - Damage before the last SNAPSHOT that matches only costs versions. Damage
   behind it ends what is replayed.
-- On DOS a rename over a file is a deletion and a rename. If a crash between
-  them leaves no document but the temporary file, and the journal's last
-  SNAPSHOT describes that, `doc_open` completes the rename.
+- DOS cannot rename over a file. The old file gets the name with the second
+  letter of the POINT, the temporary file gets the document's name, then the old
+  file is deleted. What a power failure leaves, all behind POINT and SNAPSHOT:
+
+  | Files | What is done |
+  |---|---|
+  | document (old), temporary | nothing: the file is written anew, as above |
+  | old file, temporary; no document | the temporary file gets the name, the old one is deleted |
+  | the same, but the temporary file is damaged or missing | the old file gets its name back; the journal has the rest |
+  | document (new), old file | the old file is deleted at the next opening for changing |
+
+  A file counts as the temporary or the old one only if its size and checksum are
+  those of the last SNAPSHOT or the one before. Opening and reading a document do
+  this, and `doc_settle`; Desk does it for a file it finds in a directory
+  (`doc_mend_beside`). These last two act only if the old file is there under the
+  noted letter: a document that the user has renamed or deleted stays so. An
+  opening by name also completes what earlier versions left, a temporary file
+  alone, by trying all letters. Nothing is done while another session has the lock.
+- "Save As" over a file on DOS goes the same way, but the journal of the file that
+  is replaced does not name the letters. After a power failure an opening by name
+  puts the old document back if it had a journal; if it had none, its contents
+  are in the file with the `B`.
 - An opening that is read-only, in batch or because someone else has the lock,
   replays the journal up to the last POINT, in memory, and not further.
 - `doc_close` completes the file if it is not. A clean one of an unmodified
@@ -226,13 +252,47 @@ bit 3 NOUNDO.
   saved state. If a SNAPSHOT lies behind operations that go, a new one for the
   same file is written over the first of them and forced to disk before that.
 
+**Writing the file waits for a pause.** Forcing the file to disk and renaming
+cannot be split and take up to 0.25 s on the 68010. All steps but the writing of
+the temporary file therefore wait until no open document has changed for 500 ms,
+or until the save is 30 s old.
+
+**What the user is told.** An opening that finds a save point without its file
+sets `completed`: the message says that the document was restored to the last
+save, and how many changes made after it were recovered.
+
+**A disk that is full or fails.** Work that the service does by itself never opens
+a box, which would swallow what is typed. It calls the function given to
+`doc_trouble_set`, and the session shows a line with the file's name and the cause,
+rings the bell and keeps the line among the messages of the home window.
+
+- The file of a save point cannot be written: the save point stays valid. It is
+  tried again after 60 s, and with the next save at once. The status line shows `!`
+  instead of `+`. Closing tries once more, then asks whether to leave (the
+  journal has everything, the next opening or start of GUS completes the file) or
+  to stay, to make room or to use Save As.
+- The journal cannot be written: from then on changes are not safe. The user is
+  told at the first attempt that fails, a second after the change at the latest,
+  and again every 10 s. Changes are taken while the buffer in memory has room for
+  them (1 KB); after that `doc_apply` refuses each one with the cause, always after
+  the user was told. Every pause tries again; when it works the buffer is written,
+  nothing that was taken is missing, and the user is told that, too.
+
 **Other programs** that read the document's file between the two stages find
 its old contents: some seconds after a save normally, longer while the user
-does not pause, and after a crash until the document is opened for changing
-the next time. The journal has to go where the file goes until then. Desk
-completes the file before it copies or renames it (`doc_settle`), and before
-it runs a command; if another session is about to write the file, or it was
-left incomplete by a crash, Desk says so instead.
+does not pause, and after a crash until GUS has completed it. The journal has to
+go where the file goes until then. GUS completes such files
+
+- at its start, in idle time and without a window: those of the recent list, of the
+  data directory and of the current notebook (one look at the end of each
+  journal, the whole document only if that ends with a save point);
+- when Desk shows them in a directory, one by one;
+- before Desk copies, moves or renames them, and before it runs a command
+  (`doc_settle`). Only if another live session has the document does it refuse.
+
+The viewer, Find in Files and an export of notes read what was saved: the file,
+completed if need be, or a temporary copy if it cannot be written or
+belongs to another session (`doc_as_saved`).
 
 ### Versions
 
@@ -267,15 +327,19 @@ old journal is in place, and the work starts again. If a session has made the
 journal longer than four times the limit, closing does this at once, with
 progress.
 
-1. Operations that follow each other and were made by one author are joined
+1. Versions without a label go if there are too many for their age: Desk's
+   History Settings say after how many days one an hour and one a day stay
+   (`doc_history_policy`; 7 and 30). The first of each hour or day stays, and
+   always the newest. Only the entry goes, not the operations before it.
+2. Operations that follow each other and were made by one author are joined
    where the document type can do that (`DocType.join`): text typed or deleted
    character by character, and characters typed and deleted again. RECOVER
    entries are left out, and all before a damaged place.
-2. If it still has more than three quarters of the limit, the oldest versions
+3. If it still has more than three quarters of the limit, the oldest versions
    go, with or without a label, up to the first SNAPSHOT (and its NAME) from
    which on it has less; at least the last one stays. AUTHOR entries are kept.
 
-A limit of 0 removes the journal. There is no thinning by age.
+A limit of 0 removes the journal. A journal below the limit is not thinned.
 
 If the file was changed by another program, its journal is set aside
 (above) and the history starts anew.

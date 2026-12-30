@@ -1,5 +1,6 @@
 /* edcmd.c -- commands and events of a view. */
 #include "ed_int.h"
+#include "appclip.h"
 #include "gusres.h"
 
 #define QUIET_TICKS 5           /* seconds without typing that end an undo
@@ -78,10 +79,20 @@ static int style_command(EdView *v, const TuiArg *arg)
  * paragraph: at its edge the mark goes. */
 static int delete_word(EdView *v, int right)
 {
-    u32 to;
+    u32 from, to;
 
     if (v->cur != v->anchor)
         return ed_delete(v);
+    if (ed_tall(v, tx_para_attr(v->t, v->cur))) {
+        if (!ed_cell(v, v->cur, &from, &to) || v->cur == (right ? to : from))
+            return right ? ed_delete(v) : ed_backspace(v);
+        if (right)
+            return ed_delete_range(v, v->cur,
+                                   GUS_MIN(to, tx_word_next(v->t, v->cur)));
+        return ed_delete_range(v, GUS_MAX(from, tx_word_start(v->t,
+                                                              v->cur - 1)),
+                               v->cur);
+    }
     if (right) {
         to = tx_para_end(v->t, v->cur);
         if (to == v->cur)
@@ -94,6 +105,33 @@ static int delete_word(EdView *v, int right)
         return ed_backspace(v);
     return ed_delete_range(v, GUS_MAX(to, tx_word_start(v->t, v->cur - 1)),
                            v->cur);
+}
+
+/* Deletes the line on the screen, or what is before or behind the cursor in
+ * it, but no paragraph mark then. */
+static int delete_line(EdView *v, u16 cmd)
+{
+    const EdRow *r;
+    u32 from, to;
+
+    ed_reveal(v);
+    if (v->row == NULL || v->cy < 0)
+        return GE_OK;
+    r = &v->row[v->cy];
+    if (r->flags & ER_TALL) {
+        if (cmd == CMD_EDIT_DELLINE || !ed_cell(v, v->cur, &from, &to))
+            return ed_tall(v, r->pattr) == ED_ROW
+                ? ed_table_command(v, CMD_TABLE_DELROW) : ed_delete(v);
+        return ed_delete_range(v, cmd == CMD_EDIT_DELTOEND ? v->cur : from,
+                               cmd == CMD_EDIT_DELTOEND ? to : v->cur);
+    }
+    from = cmd == CMD_EDIT_DELTOEND ? v->cur : r->pos;
+    to = GUS_MIN(r[1].pos, ed_last(v));
+    if (cmd == CMD_EDIT_DELTOSTART)
+        to = v->cur;
+    else if (cmd == CMD_EDIT_DELTOEND && (r->flags & ER_END))
+        to = r[1].pos - 1;
+    return from < to ? ed_delete_range(v, from, to) : GE_OK;
 }
 
 static void set_mode(EdView *v, u8 *mode)
@@ -111,6 +149,9 @@ int ed_command(EdView *v, u16 cmd, const TuiArg *arg)
         return ed_toggle_attr(v, bits);
     bits = pattr_of(cmd, &mask);
     if (mask != 0) {
+        if (mask == TXP_ALIGN &&
+            ed_tall(v, tx_para_attr(v->t, v->cur)) == ED_ROW)
+            return ed_table_command(v, cmd);
         if (mask != TXP_ALIGN && (first_pattr(v) & mask))
             bits = 0;           /* a switch */
         return ed_set_para(v, mask, bits);
@@ -119,7 +160,10 @@ int ed_command(EdView *v, u16 cmd, const TuiArg *arg)
     case CMD_EDIT_NEWLINE:
         return ed_newline(v);
     case CMD_EDIT_TAB:
-        return ed_type(v, '\t');
+        return ed_tall(v, tx_para_attr(v->t, v->cur)) == ED_ROW
+            ? ed_tab_cell(v, 1) : ed_type(v, '\t');
+    case CMD_PARA_PROMOTE:      /* Shift+Tab */
+        return ed_tab_cell(v, 0);
     case CMD_EDIT_BACKSPACE:
         return ed_backspace(v);
     case CMD_EDIT_DELETE:
@@ -128,6 +172,10 @@ int ed_command(EdView *v, u16 cmd, const TuiArg *arg)
         return delete_word(v, 0);
     case CMD_EDIT_DELWORDRIGHT:
         return delete_word(v, 1);
+    case CMD_EDIT_DELLINE:
+    case CMD_EDIT_DELTOSTART:
+    case CMD_EDIT_DELTOEND:
+        return delete_line(v, cmd);
     case CMD_EDIT_UNDO:
         return ed_undo(v);
     case CMD_EDIT_REDO:
@@ -162,14 +210,21 @@ int ed_command(EdView *v, u16 cmd, const TuiArg *arg)
     case CMD_SUG_REJECTALL:
         return ed_review(v, cmd, arg->str);
     }
+    if (cmd >= CMD_TABLE_ABOVE && cmd <= CMD_PARA_ABOVE)
+        return ed_table_command(v, cmd);
     return ed_move_command(v, cmd);
 }
 
 /* 1 if the editor has the command and it changes the document. */
 static int is_edit(u16 cmd)
 {
-    return (cmd >= CMD_EDIT_NEWLINE && cmd <= CMD_EDIT_DELWORDRIGHT) ||
+    return (cmd >= CMD_EDIT_NEWLINE && cmd <= CMD_EDIT_DELTOEND) ||
            (cmd >= CMD_TEXT_BOLD && cmd <= CMD_PARA_KEEP);
+}
+
+static int is_table(u16 cmd)
+{
+    return cmd >= CMD_TABLE_ABOVE && cmd <= CMD_TABLE_DELETE;
 }
 
 static int is_move(u16 cmd)
@@ -200,6 +255,12 @@ u8 ed_cmd_state(EdView *v, u16 cmd)
         return state(edit, 0);
     if (is_move(cmd))
         return state(1, 0);
+    if (is_table(cmd))
+        return state(edit && tx_is_row(tx_para_attr(v->t, v->cur)),
+                     cmd == CMD_TABLE_HEADER &&
+                     (tx_para_attr(v->t, v->cur) & TXP_STYLE) == TXS_TH);
+    if (cmd == CMD_PARA_ABOVE)
+        return state(edit, 0);
     switch (cmd) {
     case CMD_EDIT_UNDO:
         return state(edit && doc_can_undo(v->doc), 0);
@@ -210,7 +271,8 @@ u8 ed_cmd_state(EdView *v, u16 cmd)
     case CMD_EDIT_COPY:
         return state(sel, 0);
     case CMD_EDIT_PASTE:
-        return state(edit && ed_clip_len() > 0, 0);
+        return state(edit && (app_clip_can(CLIP_TEXT) ||
+                              app_clip_can(CLIP_RICH)), 0);
     case CMD_EDIT_SELECTALL:
         return state(1, 0);
     case CMD_EDIT_EXTEND:

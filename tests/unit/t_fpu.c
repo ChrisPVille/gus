@@ -1,7 +1,8 @@
 /* t_fpu.c -- the formula core with an arithmetic unit gives the same bits as
  * without one. The unit is the CMMC-68's FPU card if there is one; on the
  * host the compiler's doubles, which treat overflow and tiny results as a card
- * does; else the library itself, which at least takes the same ways.
+ * does, and then the driver for the 8087 on the chip of this PC; on DOS that
+ * driver, by Open Watcom's emulator of the chip if there is none.
  *
  *     t_fpu [n]        n random pairs instead of 3,000
  *
@@ -23,6 +24,16 @@ static const GusModule no_module = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 const GusModule *const gus_modules[] = { &no_module };
 
 static const FmArith *unit;     /* the one under test */
+#ifdef GUS_DOS
+#include "os_fpu_dos.c"
+#elif defined(__x86_64__) || defined(__i386__)
+#define X87_HERE
+#include "t_x87.h"
+#endif
+/* The emulator always rounds to 64 bits first and then to double, and its
+ * F2XM1 and FPATAN have some 55 good bits. So results may be one unit off, sums of 40 numbers some more, and
+ * the functions less exact than those of a chip. */
+static int emulated;
 static u32 rounds = 3000;
 static u32 seed = 1;
 
@@ -210,9 +221,21 @@ static u16 shown;
 static void compare(const char *what, const FmNum *a, const FmNum *b,
                     int rc, const FmNum *r, int rc2, const FmNum *r2)
 {
+    FmNum d;
+
     gt_checks++;
     if (rc == rc2 && (rc || (r->hi == r2->hi && r->lo == r2->lo)))
         return;
+    if (emulated && rc2 == FME_NUM && (r->hi & 0x7FFFFFFFUL) == 0x7FEFFFFFUL)
+        return;
+    if (emulated && rc == rc2) {
+        fm_arith_set(NULL);
+        fm_sub(&d, r, r2);
+        fm_arith_set(unit);
+        if (d.hi == 0 || (d.hi >> 20 & 0x7FF) + (*what == 's' ? 48 : 52) <=
+            (r->hi >> 20 & 0x7FF))
+            return;
+    }
     gt_fails++;
     if (shown++ < 20)
         printf("FAIL %s %08lx:%08lx %08lx:%08lx: %d %08lx:%08lx, "
@@ -515,7 +538,10 @@ static void test_formulas(void)
             } while (rc == FM_MORE);
             CHECK_EQ(rc, FM_DONE);
             t_show(fm_eval_result(t_eval), text);
-            CHECK_STR(text, want);
+            if (emulated && strlen(want) > 15)
+                CHECK(strncmp(text, want, 14) == 0);
+            else
+                CHECK_STR(text, want);
         }
     }
     if (unit == &soft)
@@ -602,7 +628,7 @@ static int close_to(const FmX *a, const FmX *b)
 
     fm_arith_set(NULL);
     fx_sub(&d, a, b);
-    return d.hi == 0 || d.e < b->e - 58;
+    return d.hi == 0 || d.e < b->e - (emulated ? 51 : 58);
 }
 
 /* The steps of 64 bits, and what is made of them. */
@@ -646,6 +672,18 @@ static void test_wide(void)
     fm_arith_set(NULL);
 }
 
+static void all(void)
+{
+    GT_RUN(test_edges);
+    GT_RUN(test_random);
+    GT_RUN(test_sum_range);
+    GT_RUN(test_sums);
+    GT_RUN(test_formulas);
+    GT_RUN(test_functions);
+    GT_RUN(test_round);
+    GT_RUN(test_wide);
+}
+
 int main(int argc, char **argv)
 {
     static char env[] = "HOME=.";
@@ -664,19 +702,24 @@ int main(int argc, char **argv)
     t_host.get = grid_get;
     t_host.next = grid_next;
     fm_arith_set(NULL);
-    unit = os_fpu_arith();
-    if (!unit)
-        unit = &soft;
     GT_RUN(test_probe);
     GT_RUN(test_settings);
-    GT_RUN(test_edges);
-    GT_RUN(test_random);
-    GT_RUN(test_sum_range);
-    GT_RUN(test_sums);
-    GT_RUN(test_formulas);
-    GT_RUN(test_functions);
-    GT_RUN(test_round);
-    GT_RUN(test_wide);
+    unit = os_fpu_arith();
+#ifdef GUS_DOS
+    if (!unit) {
+        unit = begin_x87();
+        emulated = 1;
+    }
+#endif
+    if (!unit)
+        unit = &soft;
+    all();
+#ifdef X87_HERE
+    precision(0);
+    unit = &x87;
+    all();
+    CHECK_EQ(x87_depth() <= summing, 1);
+#endif
     t_close();
     CHECK_EQ(mem_used(), 0);
     mem_shutdown();

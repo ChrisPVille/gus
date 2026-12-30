@@ -8,10 +8,27 @@
 #include <string.h>
 
 #define TICK_MS 1000
+#define REST_MS 60000U          /* the same once nothing has happened for a */
+#define LIVELY 6                /* number of ticks: then the session sleeps */
 #define FOREVER 0xFFFF
 #define IDLES 12
 #define UNREAD 16               /* events that may go by without the clock */
-#define UNREAD_SLOW 1           /* the same if no more input is waiting */
+#define UNREAD_SLOW 3           /* the same if no more input is waiting */
+#define TOGETHER 8              /* keys that wait are shown together */
+#define OWED 8                  /* slices a second of background work that is
+                                 * under way, while the user goes on typing */
+#define SLICES 4                /* slices of idle work between two looks at */
+                                /* the clock */
+#define NAP_MS 20               /* after two slices when others need the */
+                                /* processor */
+
+/* DR-19. On a machine with one user and no system calls none of it pays. */
+#define QUIET_MS OS_TTY_QUIET
+#ifdef GUS_DOS
+#define SHARED(timeout_ms) 0
+#else
+#define SHARED(timeout_ms) ((timeout_ms) == FOREVER)
+#endif
 
 typedef struct Idle {
     int (*fn)(void *ctx);
@@ -28,16 +45,44 @@ static u8 warm;                 /* the code of dialogs has been read */
 static TuiModal *modal;
 static u32 last_tick;
 static u32 clock_ms;            /* os_ticks() when it was read last */
+static u8 clock_old;            /* time has passed since */
 static u8 unread;               /* events handled since */
+static u8 lively;               /* ticks until the session sleeps */
+static u8 sharing;              /* 0: no step runs, 1: one does, 2: and it is
+                                 * SHARED() */
+static u8 calm;                 /* no input for QUIET_MS */
+static u8 turn;                 /* background work may run: calm, or a second
+                                 * has passed while the user types */
+static u8 together;             /* keys handled since the last update */
+static u8 show;                 /* another place has the keys now: the user
+                                 * must see it, even if more keys wait */
+static u8 slices;               /* of idle work in a row */
+static u8 crowded;              /* others need the processor, too */
+static u32 crowd_at;            /* when that was found out */
+static u8 owed;                 /* slices of OWED that are left */
+static u8 pending;              /* background work is under way */
+static u32 due_at;              /* what tui_idle_in() asked for */
+static u8 due;                  /* it has */
 static u8 running;
 static u8 quitting;
 static int quit_code;
 static u8 meta;                 /* Esc was pressed: Alt for the next key */
+static u16 first;               /* the first key of a sequence came, */
+static TuiWin *first_win;       /* in this window; and its name */
+static char first_name[16];
+static u8 typed;                /* a key came since the clock was read, */
+static u32 typed_ms;            /* or then the last one did */
+static u8 idling;               /* a tick or idle work is being done, */
+static TuiWin *idle_win;        /* and this window was active before */
+static u8 watched;
+u16 tui_typing_ms = 1000;
+TuiWatch tui_watch;
 
 /* ---- starting and stopping ---- */
 
 int tui_init(const ScrDriver *drv)
 {
+    const char *name;
     int r;
 
     if (running)
@@ -46,12 +91,16 @@ int tui_init(const ScrDriver *drv)
         r = scr_init(drv);
     } else {
         /* The PC driver opens on DOS only. */
-        r = scr_init(&scr_drv_pc);
-        if (r != GE_OK)
+        name = os_getenv("GUSTERM");
+        if (tui_linear || (name != NULL && gus_stricmp(name, "linear") == 0))
+            drv = &scr_drv_lin;
+        r = scr_init(drv != NULL ? drv : &scr_drv_pc);
+        if (r != GE_OK && drv == NULL)
             r = scr_init(&scr_drv_tty);
     }
     if (r != GE_OK)
         return r;
+    tui_linear = (u8)(drv == &scr_drv_lin);
     running = 1;
     quitting = 0;
     quit_code = 0;
@@ -59,7 +108,12 @@ int tui_init(const ScrDriver *drv)
     idle_pos = idle_quiet = 0;
     modal = NULL;
     meta = 0;
-    last_tick = os_ticks();
+    first = 0;
+    last_tick = clock_ms = os_ticks();
+    crowd_at = clock_ms - TICK_MS;
+    clock_old = calm = due = together = owed = pending = show = 0;
+    turn = 1;
+    lively = LIVELY;
     tui_cmd_reset();
     tui_status_reset();
     tui_menu_reset();
@@ -69,6 +123,8 @@ int tui_init(const ScrDriver *drv)
     if (r)
         tui_status_msgf(tui_str(STR_KEYS_ERROR), r);
     tui_damage_all();
+    typed_ms = last_tick - tui_typing_ms;
+    typed = tui_nahead = idling = 0;
     return GE_OK;
 }
 
@@ -81,7 +137,10 @@ void tui_shutdown(void)
     tui_keys_free();
     tui_keymap_free();
     tui_res_free();
+    if (tui_linear)
+        tui_lin_end();
     scr_shutdown();
+    tui_linear = 0;
     running = 0;
 }
 
@@ -101,7 +160,8 @@ int tui_resume(void)
     if (resized)
         tui_win_screen_resized();
     tui_damage_all();
-    last_tick = os_ticks();
+    last_tick = clock_ms = os_ticks();
+    clock_old = 0;
     return GE_OK;
 }
 
@@ -145,14 +205,22 @@ static int idle_paint(void *ctx)
     return 1;
 }
 
-/* Moves on to the next source that may have idle work: a window or an
- * application callback. Rows that wait to be painted come before all of
- * them. Returns 0 when all have said they have none. */
+/* Nobody has anything to do for now. */
+static int none(void)
+{
+    if (turn)
+        pending = 0;
+    return 0;
+}
+
+/* Moves on to the next source that may have idle work: a window or, if it is
+ * their turn, an application callback. Rows that wait to be painted come
+ * before all of them. Returns 0 when all have said they have none. */
 static int idle_find(TuiWin **win, const Idle **app)
 {
     static const Idle paint = { idle_paint, NULL };
     TuiWin *w;
-    int nwin = 0, i;
+    int nwin = 0, n, i;
 
     *win = NULL;
     *app = &paint;
@@ -161,8 +229,9 @@ static int idle_find(TuiWin **win, const Idle **app)
     *app = NULL;
     for (w = tui_wins; w != NULL; w = w->next)
         nwin++;
-    while (idle_quiet < nwin + nidles) {
-        if (idle_pos >= nwin + nidles)
+    n = nwin + (turn ? nidles : 0);
+    while (idle_quiet < n) {
+        if (idle_pos >= n)
             idle_pos = 0;
         if (idle_pos >= nwin) {
             *app = &idles[idle_pos - nwin];
@@ -177,19 +246,144 @@ static int idle_find(TuiWin **win, const Idle **app)
         idle_pos++;
         idle_quiet++;
     }
-    return 0;
+    return none();
+}
+
+u32 tui_clock(void)
+{
+    if (clock_old || !sharing) {
+        clock_ms = os_ticks();
+        clock_old = 0;
+        if (typed)
+            typed_ms = clock_ms;
+        typed = 0;
+    }
+    return clock_ms;
+}
+
+int tui_background(void)
+{
+    return turn;
+}
+
+int tui_quiet(void)
+{
+    return calm || (sharing < 2 && tui_clock() - typed_ms >= QUIET_MS);
+}
+
+/* All sources of idle work are asked again. */
+static void ask_again(void)
+{
+    turn = 1;
+    idle_quiet = 0;
+}
+
+int tui_settled(void)
+{
+    TuiWin *w;
+    const Idle *app;
+
+    if (!calm) {
+        calm = 1;               /* the pause that background work waits for */
+        ask_again();
+    }
+    return !tui_nahead && !tui_stale && !idle_find(&w, &app);
+}
+
+void tui_idle_in(u16 ms)
+{
+    const u32 at = ms > 0 ? tui_clock() + ms : 0;
+
+    if (ms == 0) {
+        if (!turn || !idling)   /* an idle function says it by returning 1 */
+            ask_again();
+    } else if (!due || (i32)(at - due_at) < 0) {
+        due_at = at;
+        due = 1;
+    }
+}
+
+/* One slice. Returns 1 if there is more to do. */
+static int idle_slice(TuiWin *w, const Idle *app)
+{
+    int more;
+
+    idle_win = tui_win_active();
+    idling = 1;
+    more = (w != NULL ? w->cls->idle(w) : app->fn(app->ctx)) > 0;
+    idling = 0;
+    idle_quiet = more ? 0 : idle_quiet + 1;
+    idle_pos++;
+    if (more) {
+        if (w == NULL && app->fn != idle_paint) {
+            pending = 1;
+            owed -= owed > 0;
+        }
+        lively = LIVELY;
+        if (++slices % SLICES == 0)
+            clock_old = 1;
+    }
+    return more;
+}
+
+/* How long to look for input between two slices. When other users need the
+ * processor the session sleeps after every second slice of background work:
+ * the system gives each process 100 ms before it asks the next one. */
+static u16 pause_time(const Idle *app)
+{
+    if (!turn || tui_nlaters > 0 || (app != NULL && app->fn == idle_paint) ||
+        (slices & 1) != 0)
+        return 0;
+    if (tui_clock() - crowd_at >= TICK_MS) {
+        crowd_at = clock_ms;
+        crowded = (u8)os_crowded();
+    }
+    return (u16)(crowded ? NAP_MS : 0);
 }
 
 /* ---- keys ---- */
+
+/* A sequence that was begun is not to be waited for any more. */
+static void forget_first(void)
+{
+    if (first) {
+        first = 0;
+        tui_status_over(NULL);
+    }
+}
+
+/* The second key of a sequence. Esc gives it up. */
+static void route_second(TuiWin *w, u16 key)
+{
+    const u16 was = first;
+    const char *arg;
+    u16 cmd;
+
+    forget_first();
+    if (key == SK_ESC)
+        return;
+    cmd = tui_key_second(w != NULL ? w->cls->key_context : KC_GLOBAL, was,
+                         key, &arg);
+    if (cmd)
+        tui_cmd_user(cmd, arg);
+    else
+        scr_bell();
+}
 
 static void route_key(u16 key)
 {
     TuiWin *w = tui_win_active();
     const char *arg;
     u16 cmd;
+    int context;
 
     if (key == SK_KP_ENTER)
         key = SK_ENTER;
+    if (first && w == first_win) {
+        route_second(w, key);
+        return;
+    }
+    forget_first();
     if (meta) {
         meta = 0;
         tui_status_over(NULL);
@@ -202,10 +396,15 @@ static void route_key(u16 key)
         return;
     }
     w = tui_win_active();
-    cmd = tui_key_lookup(w != NULL ? w->cls->key_context : KC_GLOBAL, key,
-                         &arg);
+    context = w != NULL ? w->cls->key_context : KC_GLOBAL;
+    cmd = tui_key_lookup(context, key, &arg);
     if (cmd) {
         tui_cmd_user(cmd, arg);
+    } else if ((key < ' ' || key > 0xFF) && tui_key_prefix(context, key)) {
+        first = key;
+        first_win = w;
+        tui_key_pair_name(0, key, first_name, sizeof first_name);
+        tui_status_over(first_name);
     } else if (key == SK_ESC && modal == NULL) {
         meta = 1;
         tui_status_over(tui_str(STR_META));
@@ -233,6 +432,8 @@ static void tick(void)
     TuiWin *w;
     u16 gen = tui_win_gen;
 
+    idle_win = tui_win_active();
+    idling = 1;
     tui_status_tick();
     for (w = tui_wins; w != NULL; w = w->next) {
         if (w->flags & TW_TICK)
@@ -240,15 +441,39 @@ static void tick(void)
         if (gen != tui_win_gen)
             break;              /* w may be gone */
     }
-    idle_quiet = 0;
+    idling = 0;
+    if (lively)
+        lively--;
+    owed = OWED;
+    ask_again();
+}
+
+/* Ticks come once a second while something goes on, and then rarely: whoever
+ * waits for a time says so with tui_idle_in(). */
+static u32 tick_time(u16 timeout_ms)
+{
+    return lively || tui_status_timed() || !SHARED(timeout_ms) ? TICK_MS
+                                                              : (u32)REST_MS;
+}
+
+/* The next event: keys that wait come before those of the terminal. */
+static int next_event(ScrEvent *ev, u16 timeout_ms)
+{
+    if (tui_nahead && tui_ahead_next(ev))
+        return 1;
+    return scr_read(ev, timeout_ms);
 }
 
 static void route(const ScrEvent *ev)
 {
     if (ev->type == SCR_EV_KEY)
         tui_status_key();
+    else
+        forget_first();
     if (ev->type == SCR_EV_RESIZE)
         tui_win_screen_resized();
+    if (tui_linear && ev->type == SCR_EV_KEY && tui_lin_key(ev->key))
+        return;
     if (modal != NULL) {
         if (ev->type == SCR_EV_KEY &&
             tui_key_cmd(KC_GLOBAL, ev->key) == CMD_APP_REDRAW) {
@@ -267,12 +492,17 @@ static void route(const ScrEvent *ev)
         tui_win_mouse(ev);
 }
 
-/* Time that may be spent waiting: until the next tick or the end of the
- * caller's timeout. */
+/* Time that may be spent waiting: until the next tick, the time somebody asked
+ * for or the end of the caller's timeout. */
 static u16 wait_time(u32 now, u32 start, u16 timeout_ms)
 {
-    u32 t = now - last_tick, wait = t >= TICK_MS ? 0 : TICK_MS - t;
+    const u32 every = tick_time(timeout_ms);
+    u32 t = now - last_tick, wait = t >= every ? 0 : every - t;
 
+    if (due) {
+        t = (i32)(due_at - now) > 0 ? due_at - now : 0;
+        wait = GUS_MIN(wait, t);
+    }
     if (timeout_ms != FOREVER) {
         t = now - start;
         t = t >= timeout_ms ? 0 : timeout_ms - t;
@@ -281,65 +511,142 @@ static u16 wait_time(u32 now, u32 start, u16 timeout_ms)
     return (u16)wait;
 }
 
-int tui_step(u16 timeout_ms)
+/* Lets everything react to an event. What the user types ahead is shown
+ * together: painting and sending take longer than the key itself. */
+static void handle(const ScrEvent *ev, int shared)
 {
+    const TuiWin *had = tui_win_active();
+
+    clock_old = 1;
+    calm = 0;
+    /* Background work that is under way goes on between keys: as much as
+     * there is time for, or a little if others need the processor. */
+    turn = tui_typing_ms == 0 || (pending && (!crowded || owed > 0));
+    lively = LIVELY;
+    idle_quiet = slices = 0;
+    if (shared)
+        idle_pos = 0;           /* what is on the screen first */
+    /* What is typed on when a box opens by itself is not for the box. */
+    if (ev->type != SCR_EV_KEY || !tui_ahead_guard || !tui_ahead_keep(ev->key))
+        route(ev);
+    if (ev->type == SCR_EV_KEY)
+        typed = 1;
+    tui_cmd_run_posted();
+    if (tui_win_active() != had)
+        show = 1;
+    if (shared && !show && (scr_more || tui_nahead) && ++together < TOGETHER)
+        return;
+    together = show = 0;
+    tui_update();
+}
+
+/* Nothing to do: sleeps until there is input or a time has come. Returns what
+ * next_event() does. */
+static int rest(ScrEvent *ev, u32 start, u16 timeout_ms, int shared)
+{
+    int r;
+
+    if (shared && !calm) {
+        /* The other users first: background work waits for a pause. */
+        r = next_event(ev, QUIET_MS);
+        if (r == 0) {
+            clock_old = calm = 1;
+            ask_again();
+        }
+        return r;
+    }
+#ifndef GUS_DOS
+    /* The first dialog would wait 40 to 80 ms for its code to come from the
+     * disk: calls that do nothing, to both ends of it (see mk/cmmc.hot), have
+     * it read now. On DOS they would drive another overlay out. */
+    if (!warm) {
+        warm = 1;
+        tui_dlg_free(NULL);
+        (void)tui_label_len("");
+    }
+#endif
+    r = next_event(ev, wait_time(tui_clock(), start, timeout_ms));
+    clock_old = 1;
+    if (r == 0 && due && (i32)(tui_clock() - due_at) >= 0) {
+        due = 0;
+        lively = GUS_MAX(lively, 1);
+        ask_again();
+    }
+    return r;
+}
+
+static int step(u16 timeout_ms)
+{
+    const int shared = SHARED(timeout_ms);
     TuiModal *mine = modal;
     ScrEvent ev;
     TuiWin *w;
     const Idle *app;
     u32 start, now;
-    int r, stale;
+    int r, stale, look = !shared || scr_more || tui_nahead || turn;
 
     /* Reading the clock takes a tenth of what a key may. Unless there is a
-     * timeout only the tick needs it, which may be a key late, or a few
-     * while more are waiting (pasting, typing ahead). */
+     * timeout only the tick needs it, which may be some keys late. */
     stale = scr_more ? unread < UNREAD : unread < UNREAD_SLOW &&
             (timeout_ms == 0 || timeout_ms == FOREVER);
     unread = (u8)(stale ? unread + 1 : 0);
     if (!stale)
-        clock_ms = os_ticks();
-    start = now = clock_ms;
+        clock_old = 1;
+    start = now = stale ? clock_ms : tui_clock();
+    if (!shared)
+        turn = 1;
 
     for (;;) {
-        if (now - last_tick >= TICK_MS) {
+        if (now - last_tick >= tick_time(timeout_ms)) {
             last_tick = now;
             tick();
         }
         tui_cmd_run_posted();
         if (quitting || (mine != NULL && mine->done))
             return 0;
-        if (tui_stale)
+        /* Only another key that is there already may put this off. */
+        if (tui_stale && (show ||
+                          !(shared && together && (scr_more || tui_nahead)))) {
+            together = show = 0;
             tui_update();
+        }
+        if (watched) {          /* all that the last input led to is done */
+            watched = 0;
+            if (tui_watch != NULL)
+                tui_watch(TUI_W_REST, 0, NULL);
+        }
         if (idle_find(&w, &app)) {
-            r = scr_read(&ev, 0);
+            /* Who has nothing to do says so at once: no need to look for
+             * input before the next one is asked. */
+            r = look || tui_nlaters > 0 ? next_event(&ev, pause_time(app)) : 0;
             if (r == 0) {
-                /* One slice, then look for input again. */
-                r = w != NULL ? w->cls->idle(w) : app->fn(app->ctx);
-                idle_quiet = r > 0 ? 0 : idle_quiet + 1;
-                idle_pos++;
-                r = 0;
+                look = idle_slice(w, app) || !shared;
+                together = 0;
             }
+            /* The clock is read now and then only. */
+            if (r == 0 && shared && (!look || slices % SLICES != 0))
+                continue;
         } else {
-#ifndef GUS_DOS
-            /* The first dialog would wait 40 to 80 ms for its code to come
-             * from the disk: calls that do nothing, to both ends of it (see
-             * mk/cmmc.hot), have it read now. On DOS they would drive another
-             * overlay out. */
-            if (!warm) {
-                warm = 1;
-                tui_dlg_free(NULL);
-                (void)tui_label_len("");
-            }
-#endif
-            r = scr_read(&ev, wait_time(now, start, timeout_ms));
+            r = rest(&ev, start, timeout_ms, shared);
+            look = !shared;
+            if (r == 0)
+                together = 0;
         }
         if (r != 0)
             break;
-        now = clock_ms = os_ticks();
+        if (timeout_ms == 0 && !tui_nahead) {
+            if (tui_stale)
+                tui_update();
+            return 0;
+        }
+        if (!shared)
+            clock_old = 1;
+        now = tui_clock();
         if (stale)
             start = now;
         stale = 0;
-        if (timeout_ms != FOREVER && now - start >= timeout_ms) {
+        if (timeout_ms != FOREVER && now - start >= timeout_ms &&
+            !tui_nahead) {
             if (tui_stale)
                 tui_update();
             return 0;
@@ -349,11 +656,23 @@ int tui_step(u16 timeout_ms)
         tui_quit(GE_EOF);       /* the terminal is gone */
         return 0;
     }
-    route(&ev);
-    idle_quiet = 0;
-    tui_cmd_run_posted();
-    tui_update();
+    if (tui_watch != NULL) {
+        tui_watch(TUI_W_INPUT, 0, NULL);
+        watched = 1;
+    }
+    handle(&ev, shared);
     return 1;
+}
+
+int tui_step(u16 timeout_ms)
+{
+    const u8 was = sharing;
+    int r;
+
+    sharing = (u8)(1 + SHARED(timeout_ms));
+    r = step(timeout_ms);
+    sharing = was;
+    return r;
 }
 
 /* ---- modal loops ---- */
@@ -363,12 +682,25 @@ TuiModal *tui_modal(void)
     return modal;
 }
 
+/* A box that nobody asked for must not take keys that were typed before the
+ * user has seen it. */
 void tui_modal_run(TuiModal *m)
 {
+    const u8 was = idling;
+
     m->done = 0;
     m->outer = modal;
     modal = m;
+    forget_first();
+    together = 0;               /* it is seen before it gets a key */
+    if (was && tui_typing_ms && (typed || clock_ms - typed_ms < tui_typing_ms))
+        tui_ahead_hold(m, m->outer, idle_win);
+    idling = 0;
     while (!m->done && !quitting)
         tui_step(FOREVER);
+    idling = was;
     modal = m->outer;
+    show = 1;
+    if (was)
+        tui_ahead_closed(m);
 }

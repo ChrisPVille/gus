@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 6 5
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+------------------------------------ s.gw ------------------------------------+|
+||TH+---------------------------- Style Checker -----------------------------+  ^|
+||Th|                                                                        |  #|
+||it|  40 words, 5 sentences, 3 paragraphs; sentences of 2 to 15 words       |  :|
+||is|   Kincaid (school years)           3.6^  + Look for ----------------+  |  :|
+||In|   ARI (school years)              -0.8#  | [X] Phrases              |  |  :|
+||Ut|   Coleman-Liau (school years)      1.3:  | [X] Passives             |  |  :|
+||  |   Flesch (100: very easy)         82.8:  | [X] Double words         |  |  :|
+||  |   Fog index                        7.2:  | [X] Sentences longer than|  |  :|
+||  |   Lix                             18.0:  |     30     words         |  |  :|
+||  |   SMOG grade                       7.8:  |                          |  |  :|
+||  |   Letters in a word                3.5:  +--------------------------+  |  :|
+||  |   Syllables in a word              1.3:                                |  :|
+||  |   Words in a sentence              8.0:                                |  :|
+||  |   Short sentences               20.0 %:                                |  :|
+||  |   Long sentences                 0.0 %v                                |  :|
+||  |                                                                        |  :|
+||  |  <  Go Through  >  <  Report  >                          <  Close   >  |  :|
+||  |                                                                        |  :|
+||  +------------------------------------------------------------------------+  :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                      Pg  1 Par   1 Ln 1 Col  1 h1      INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccccc......ccccccccccccccccccccccccccccccccccccc|
+|cddccccccccccccccccccccccccccccc.ddddddddddddddcccccccccccccccccccccccccccccc...|
+|c..c........................................................................c...|
+|c..c........................................................................c..c|
+|c..c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c..........ccccccccccccccccc..c..c|
+|c..c..........................................c.....d....................c..c..c|
+|c..c.......................................c..c..........d...............c..c..c|
+|c..c.......................................c..c.....d....................c..c..c|
+|c..c.......................................c..c.....d....................c..c..c|
+|c..c.......................................c..c.....eeeeee.d.............c..c..c|
+|c..c.......................................c..c..........................c..c..c|
+|c..c.......................................c..cccccccccccccccccccccccccccc..c..c|
+|c..c.......................................c................................c..c|
+|c..c.......................................c................................c..c|
+|c..c.......................................c................................c..c|
+|c..c........................................................................c..c|
+|c..c........................................................................c..c|
+|c..c..dddddddddddddddd.....d................................................c..c|
+|c..c........................................................................c..c|
+|c..cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=02 color=07

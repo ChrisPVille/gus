@@ -7,10 +7,14 @@ system dos
 option stack=10240
 # "option eliminate" would throw out the overlay manager.
 option dynamic
-option area=64k
+# Moving, typing and calculating in Calc needs 78 KB at once, and must not load.
+# What is over 64 KB here has to be saved in the resident part (ovl.py budget).
+option area=80k
 # Of an overlaid module only this class is overlaid. Functions that mk/ovl.hot
 # names are in the class HOTCODE and stay resident.
 overlay CODE
 # The overlay table and the vectors share a 64 KB frame with the last packed
-# segment of code: 1,700 vectors take 20 KB, so 32 KB for the code.
+# segment of code. This is also the limit of a section: wlink puts a larger one
+# into two segments, and its vectors then lead to wrong places (ovl.py check
+# looks for that).
 option packcode=32k

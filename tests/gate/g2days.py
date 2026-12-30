@@ -15,7 +15,7 @@ from g2week import (KINDS, when, Skip, differ, grf_read, gw_read, pdf_pages, pdf
 @step(1, "home window", "DK-1 TK-3")
 def _(w):
     s = w.s
-    s.wait("Monday, 2027-01-04", "Recent documents", "(none)", "Tasks due", "[ Write ]", "[ Plan ]")
+    s.wait("Monday, 2027-01-04", "Recent documents", "(none)", "Tasks due", "[Write]", "[Plan]")
 
 
 @step(1, "settings", "DK-5")

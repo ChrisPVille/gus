@@ -43,7 +43,24 @@ typedef struct Edit {
     u8 odd;                     /* a rule that Cal does not know is kept */
     u8 allday;
     u8 filling;                 /* the fields are being set from here */
+    char *people;               /* as note */
+    char organizer[120];
+    char zone[CL_ZONE_MAX];
 } Edit;
+
+/* The days and times a draft has. */
+static void draft_times(const ClEdit *e, ClEvent *ev)
+{
+    char a[20], b[20];
+
+    (void)rec_draft_get(e->draft, e->map->f[CF_START], a, sizeof a);
+    (void)rec_draft_get(e->draft, e->map->f[CF_END], b, sizeof b);
+    if (!cl_read_times(a, b, ev)) {
+        ev->day = ev->last = tui_today();
+        ev->from = CL_ALLDAY;
+        ev->to = 1440;
+    }
+}
 
 static const i32 *reminders(const Edit *x, u16 *n)
 {
@@ -282,6 +299,31 @@ static int check_times(Edit *x)
     return 0;
 }
 
+/* Those who are invited see by the number that it is not the same any more. An
+ * event that came from another organizer keeps his number, or his next change
+ * would seem to be older than ours. */
+static int next_seq(Edit *x)
+{
+    const u8 *f = x->e->map->f;
+    char buf[16];
+    ClEvent old;
+    i32 seq = 0;
+
+    if (rec_draft_get(x->e->draft, f[CF_PEOPLE], NULL, 0) == 0)
+        return GE_OK;
+    draft_times(x->e, &old);
+    if (old.day == x->ev.day && old.last == x->ev.last &&
+        old.from == x->ev.from && old.to == x->ev.to)
+        return GE_OK;
+    if (rec_draft_get(x->e->draft, f[CF_STAMP], NULL, 0) > 0 &&
+        !cl_is_me(x->organizer))
+        return GE_OK;
+    (void)rec_draft_get(x->e->draft, f[CF_SEQ], buf, sizeof buf);
+    (void)rec_num_parse(REC_T_INT, "", buf, &seq);
+    gus_itoa(seq + 1, buf);
+    return rec_draft_set(x->e->draft, f[CF_SEQ], buf);
+}
+
 /* Puts all values into the draft. */
 static int store(Edit *x)
 {
@@ -289,8 +331,16 @@ static int store(Edit *x)
     const u8 *f = x->e->map->f;
     char buf[160];
     i32 remind = remind_get(x);
-    int rc = cl_put_times(r, x->e->map, &x->ev);
+    int rc = next_seq(x);
 
+    if (rc == GE_OK)
+        rc = cl_put_times(r, x->e->map, &x->ev);
+    if (rc == GE_OK)
+        rc = rec_draft_set(r, f[CF_ZONE], x->allday ? "" : x->zone);
+    if (rc == GE_OK && x->people != NULL)
+        rc = rec_draft_set(r, f[CF_PEOPLE], x->people);
+    if (rc == GE_OK && x->people != NULL)
+        rc = rec_draft_set(r, f[CF_ORGANIZER], x->organizer);
     tui_dlg_get_text(x->d, ID_CL_TITLE, buf, sizeof buf);
     if (rc == GE_OK)
         rc = rec_draft_set(r, f[CF_TITLE], buf);
@@ -331,6 +381,33 @@ static void edit_note(Edit *x)
     }
     gus_strlcpy(head, tui_str(STR_CL_NOTES), sizeof head);
     (void)rec_memo_edit(head, x->note, REC_TEXT_MAX + 1);
+}
+
+static void edit_people(Edit *x)
+{
+    if (x->people == NULL) {
+        x->people = (char *)mem_palloc(REC_TEXT_MAX + 1);
+        if (x->people == NULL) {
+            tui_error(tui_str(STR_CL_EVENT), GE_NOMEM);
+            return;
+        }
+        (void)rec_draft_get(x->e->draft, x->e->map->f[CF_PEOPLE], x->people,
+                            REC_TEXT_MAX + 1);
+        (void)rec_draft_get(x->e->draft, x->e->map->f[CF_ORGANIZER],
+                            x->organizer, sizeof x->organizer);
+    }
+    (void)cl_people_run(x->people, x->organizer, sizeof x->organizer);
+}
+
+static void show_zone(const Edit *x)
+{
+    char name[CL_ZONE_MAX], buf[CL_ZONE_MAX + 40];
+
+    buf[0] = 0;
+    cl_zone_name(x->zone, name, sizeof name);
+    if (name[0])
+        gus_fmt(buf, sizeof buf, tui_str(STR_CL_IN_ZONE), name);
+    tui_dlg_set_text(x->d, ID_CL_ZONE_T, buf);
 }
 
 /* A date from the month window. */
@@ -380,6 +457,8 @@ static void fill(Edit *x)
     remind_set(x, remind);
     show_times(x, 1, 1);
     show_rule(x);
+    (void)rec_draft_get(e->draft, f[CF_ZONE], x->zone, sizeof x->zone);
+    show_zone(x);
 }
 
 static void changed(Edit *x, int id)
@@ -426,6 +505,15 @@ static int pressed(Edit *x, int id)
     case ID_CL_NOTE:
         edit_note(x);
         return 1;
+    case ID_CL_PEOPLE:
+        edit_people(x);
+        return 1;
+#ifdef GUS_FULL
+    case ID_CL_ZONE:
+        if (cl_zone_run(x->zone, sizeof x->zone) == IDOK)
+            show_zone(x);
+        return 1;
+#endif
     case ID_CL_RULE:
         if (cl_repeat_run(&x->rep, x->ev.day) == IDOK) {
             x->odd = 0;
@@ -459,20 +547,6 @@ static int edit_proc(TuiDlg *d, int msg, int id, void *ctx)
     return 0;
 }
 
-/* The days and times a draft has. */
-static void draft_times(const ClEdit *e, ClEvent *ev)
-{
-    char a[20], b[20];
-
-    (void)rec_draft_get(e->draft, e->map->f[CF_START], a, sizeof a);
-    (void)rec_draft_get(e->draft, e->map->f[CF_END], b, sizeof b);
-    if (!cl_read_times(a, b, ev)) {
-        ev->day = ev->last = tui_today();
-        ev->from = CL_ALLDAY;
-        ev->to = 1440;
-    }
-}
-
 int cl_edit_run(ClEdit *e)
 {
     const char *topic;
@@ -493,6 +567,7 @@ int cl_edit_run(ClEdit *e)
         tui_help_context(topic);
         tui_dlg_free(d);
         mem_pfree(x->note);
+        mem_pfree(x->people);
     }
     mem_pfree(x);
     return id;
@@ -752,8 +827,9 @@ static void cals_row(void *ctx, u16 row, char *buf, u16 size)
     const ClWin *w = ((const Cals *)ctx)->w;
     const ClCal *c = w->cal[row];
 
-    gus_fmt(buf, size, "[%c] %s %-28s %s", w->hidden >> row & 1 ? ' ' : 'x',
-            c->mark, c->title, os_path_base(doc_path(c->doc)));
+    gus_fmt(buf, size, "[%c] %s %-28s %s%s", w->hidden >> row & 1 ? ' ' : 'x',
+            c->mark, c->title, os_path_base(doc_path(c->doc)),
+            c->holidays ? tui_str(STR_CL_IS_HOLIDAYS) : "");
 }
 
 static void cals_refresh(Cals *x)
@@ -823,6 +899,7 @@ static void new_cal(ClWin *w)
 static int cals_proc(TuiDlg *d, int msg, int id, void *ctx)
 {
     Cals *x = (Cals *)ctx;
+    ClCal *c;
     u16 row;
 
     if (msg == TUI_DM_INIT) {
@@ -835,6 +912,16 @@ static int cals_proc(TuiDlg *d, int msg, int id, void *ctx)
     if (msg == TUI_DM_ACTIVATE ||
         (msg == TUI_DM_BUTTON && id == ID_CL_CAL_SHOW)) {
         x->w->hidden = (u8)(x->w->hidden ^ (1 << row));
+        x->changed = 1;
+        cals_refresh(x);
+        return 1;
+    }
+    if (msg == TUI_DM_BUTTON && id == ID_CL_CAL_FREE) {
+        c = x->w->cal[row];
+        if (!c->link)
+            (void)rec_book_did(c->book,
+                               rec_prop_set(c->doc, "holidays",
+                                            c->holidays ? "" : "1", 0));
         x->changed = 1;
         cals_refresh(x);
         return 1;

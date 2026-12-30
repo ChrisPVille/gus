@@ -5,11 +5,6 @@
 #include "gusres.h"
 #include <string.h>
 
-#define PIECE 128U              /* characters copied at a time */
-/* The operation that moves a slide: the document service adds what it deletes,
- * which is as much again. */
-#define MOVE_MAX (TX_OP_MAX / 2 - 64)
-
 /* ================= operations ================= */
 
 static u8 op[1024];             /* on DOS it always takes memory */
@@ -25,60 +20,6 @@ static int set_style(WrDoc *d, u32 mark, u16 style, int *join)
 {
     return wr_apply(d, op, tx_op_pattr(op, sizeof op, mark, 1, TXP_STYLE,
                                        style), join);
-}
-
-/* Copies the characters from .. to-1 to `at`, which is not behind them. */
-static int copy_before(WrDoc *d, u32 at, u32 from, u32 to, int *join)
-{
-    static u8 buf[PIECE];
-    const TxStore *t = d->tx->text;
-    u32 done = 0;
-    u16 n, k, attr, len;
-    int rc = GE_OK;
-
-    while (from + done < to && rc == GE_OK) {
-        len = tx_op_add_retain(op, 0, sizeof op, at + done);
-        for (k = 0; ; k = (u16)(k + n)) {
-            /* The original has moved by what was inserted. */
-            n = (u16)GUS_MIN(to - from - done - k, (u32)PIECE);
-            if (n == 0)
-                break;
-            n = tx_run(t, from + 2 * done + k, buf, n, &attr);
-            if (len + n + 12 > (int)sizeof op)
-                break;
-            len = tx_op_add_insert(op, len, sizeof op, buf, n, attr);
-        }
-        rc = wr_apply(d, op, len, join);
-        done += k;
-    }
-    return rc;
-}
-
-/* Deletes whole paragraphs from .. to-1. The final mark of the text cannot
- * go: at the end the mark in front of them goes, and the final one takes
- * its place. */
-static int remove_paras(WrDoc *d, u32 from, u32 to, int *join)
-{
-    const TxStore *t = d->tx->text;
-    u16 attr = 0, n;
-    int last = to == tx_len(t), rc = GE_OK;
-
-    if (last) {
-        to--;
-        if (from > 0)
-            attr = tx_attr(t, --from);
-        else
-            attr = (u16)style_id(d, sh_layout_style(SL_TITLE));
-    }
-    while (to > from && rc == GE_OK) {
-        n = (u16)GUS_MIN(to - from, TX_OP_SPAN);
-        to -= n;
-        rc = wr_apply(d, op, tx_op_delete(op, sizeof op, to, n), join);
-    }
-    if (rc == GE_OK && last)
-        rc = wr_apply(d, op, tx_op_pattr(op, sizeof op, tx_len(t) - 1, 1,
-                                         0xFFFF, attr), join);
-    return rc;
 }
 
 int sh_append(WrDoc *d, const ShSlide *s, const char *name, u32 *at,
@@ -123,6 +64,57 @@ static u16 body_style(const WrDoc *d, int layout)
     };
 
     return (u16)(layout == SL_CHART ? style_id(d, "object") : body[layout]);
+}
+
+/* What the paragraphs after that one are. */
+static const u8 rest_style[SL_COUNT] = {
+    TXS_LI, TXS_P, TXS_LI, TXS_TR, TXS_LI, TXS_P, TXS_CODE
+};
+
+/* The words of a chart, or a place for them. */
+static int is_chart(const TxStore *t, const ShPara *p)
+{
+    static const char word[] = "chart ";
+    char buf[sizeof word];
+    u16 n;
+
+    if (p->from == p->end)
+        return 1;
+    n = tx_read(t, p->from, (u8 *)buf, sizeof word - 1);
+    buf[n] = 0;
+    return p->end - p->from >= sizeof word - 1 && gus_stricmp(buf, word) == 0;
+}
+
+/* The slide s gets another layout: those of its paragraphs that are as the old
+ * one makes them become what the new one makes. Whatever else is there stays.
+ * Returns 1 in *chart if there is one, or the place for one. */
+static int convert(ShWin *w, const ShSlide *s, int to, int *join, int *chart)
+{
+    WrDoc *d = w->w.d;
+    const TxStore *t = d->tx->text;
+    const u16 object = (u16)style_id(d, "object");
+    const u16 was = body_style(d, s->layout);
+    u32 pos = s->body;
+    ShPara p;
+    u16 now, style;
+    int rc = GE_OK, first = 1;
+
+    *chart = 0;
+    while (rc == GE_OK && sh_para(sh_deck(w), &pos, s->to, &p)) {
+        now = style = (u16)(p.attr & TXP_STYLE);
+        if (now == was || now == rest_style[s->layout]) {
+            if (to == SL_CHART)
+                style = is_chart(t, &p) ? object : now;
+            else if (to != s->layout && (now != object || p.from == p.end))
+                style = first ? body_style(d, to) : rest_style[to];
+        }
+        if (style == object)
+            *chart = 1;
+        first = 0;
+        if (style != now)
+            rc = set_style(d, p.end, style, join);
+    }
+    return rc;
 }
 
 int sh_newline(ShWin *w)
@@ -278,7 +270,9 @@ int sh_delete_slide(ShWin *w)
     if (!wr_can_edit(&w->w))
         return GE_PERM;
     sh_slide(sh_deck(w), sh_current(w), &s);
-    rc = remove_paras(w->w.d, s.from, s.to, &join);
+    rc = wr_remove_paras(w->w.d, s.from, s.to,
+                         (u16)style_id(w->w.d, sh_layout_style(SL_TITLE)),
+                         &join);
     if (rc == GE_OK) {
         sh_go(w, s.no);
         tui_status_msgf(tui_str(STR_SH_DELETED), (unsigned)s.no + 1);
@@ -306,7 +300,7 @@ int sh_duplicate(ShWin *w)
     if (!can_move(w))
         return GE_PERM;
     sh_slide(sh_deck(w), sh_current(w), &s);
-    rc = copy_before(w->w.d, s.from, s.from, s.to, &join);
+    rc = wr_copy_paras(w->w.d, s.from, s.from, s.to, &join);
     if (rc == GE_OK)
         sh_go(w, (u16)(s.no + 1));
     return sh_done(w, rc);
@@ -314,109 +308,13 @@ int sh_duplicate(ShWin *w)
 
 /* ---- moving ---- */
 
-/* Adds the text from .. to-1 to an operation as an insertion. 0 if it does not
- * fit. */
-static u16 add_copy(const TxDoc *tx, u8 *buf, u16 len, u32 from, u32 to)
-{
-    static u8 text[PIECE];
-    u16 n, attr;
-
-    for (; from < to; from += n) {
-        n = tx_run(tx->text, from, text, (u16)GUS_MIN(to - from, PIECE),
-                   &attr);
-        if (n > 0)
-            len = tx_op_add_insert(buf, len, MOVE_MAX, text, n, attr);
-        if (n == 0 || len == 0)
-            return 0;
-    }
-    return len;
-}
-
-/* The comments on the text from .. to-1 go with it: it is `by` characters
- * further on. */
-static u16 add_comments(const TxDoc *tx, u8 *buf, u16 len, u32 from, u32 to,
-                        i32 by)
-{
-    TxComment c;
-    int i;
-
-    for (i = tx_cmt_count(tx) - 1; i >= 0 && len > 0; i--)
-        if (tx_cmt_get(tx, i, &c) == GE_OK && c.parent == 0 &&
-            c.from >= from && c.to <= to && c.from < to)
-            len = tx_op_add_anchor(buf, len, MOVE_MAX, c.id,
-                                   (u32)((i32)c.from + by),
-                                   (u32)((i32)c.to + by));
-    return len;
-}
-
-/* Makes the operation by which the neighbours a and b change places: the
- * shorter one is put in on the other side and taken out where it was. The
- * final mark of the text stays: it ends another paragraph then. Returns its
- * length, 0 if it is too long. */
-static u16 move_op(const TxDoc *tx, u8 *buf, const ShSlide *a,
-                   const ShSlide *b)
-{
-    const u32 la = a->to - a->from, lb = b->to - b->from;
-    const u16 last = tx_attr(tx->text, a->to - 1);
-    const u16 mark = tx_attr(tx->text, b->to - 1);
-    const u16 at_end = (u16)(b->to == tx_len(tx->text));
-    u16 len = 0;
-
-    if (a->from > 0)
-        len = tx_op_add_retain(buf, 0, MOVE_MAX, a->from);
-    if (lb <= la) {
-        len = add_copy(tx, buf, len, b->from, b->to);
-        if (len > 0 && la > at_end)
-            len = tx_op_add_retain(buf, len, MOVE_MAX, la - at_end);
-        if (len > 0)
-            len = tx_op_add_delete(buf, len, MOVE_MAX, lb);
-    } else {
-        len = tx_op_add_delete(buf, len, MOVE_MAX, la);
-        if (len > 0 && lb > at_end)
-            len = tx_op_add_retain(buf, len, MOVE_MAX, lb - at_end);
-        if (len > 0 && at_end)
-            len = tx_op_add_insert(buf, len, MOVE_MAX, (const u8 *)"\n", 1,
-                                   mark);
-        if (len > 0 && la > at_end)
-            len = add_copy(tx, buf, len, a->from, a->to - at_end);
-    }
-    if (len > 0 && at_end && last != mark)
-        len = tx_op_add_pattr(buf, len, MOVE_MAX, 1, 0xFFFF, last);
-    if (len > 0)
-        len = lb <= la ? add_comments(tx, buf, len, b->from, b->to, -(i32)la)
-                       : add_comments(tx, buf, len, a->from, a->to, (i32)lb);
-    return len;
-}
-
-/* Changes places as one operation; GE_TOOBIG if that is not possible. */
-static int swap(WrDoc *d, const ShSlide *a, const ShSlide *b, int *join)
-{
-    u8 *buf;
-    u16 len = 0;
-    int rc = GE_TOOBIG;
-
-    if (GUS_MIN(a->to - a->from, b->to - b->from) >= MOVE_MAX)
-        return GE_TOOBIG;
-    buf = (u8 *)mem_palloc(MOVE_MAX);
-    if (buf == NULL)
-        return GE_TOOBIG;       /* pieces need less */
-    len = move_op(d->tx, buf, a, b);
-    if (len > 0)
-        rc = wr_apply(d, buf, len, join);
-    mem_pfree(buf);
-    return rc;
-}
-
-/* Changes places with a neighbour. Slides too long for one operation: the
- * later one of both is copied in front of the other in pieces and then deleted
- * where it was. */
+/* Changes places with a neighbour. */
 int sh_move_slide(ShWin *w, int down)
 {
     WrDoc *d = w->w.d;
     ShDeck *k = sh_deck(w);
     const u16 no = sh_current(w);
     ShSlide a, b;
-    u32 len;
     int rc, join = 0;
 
     if (!can_move(w))
@@ -427,13 +325,7 @@ int sh_move_slide(ShWin *w, int down)
     }
     sh_slide(k, (u16)(down ? no : no - 1), &a);
     sh_slide(k, (u16)(a.no + 1), &b);
-    rc = swap(d, &a, &b, &join);
-    if (rc == GE_TOOBIG) {
-        len = b.to - b.from;
-        rc = copy_before(d, a.from, b.from, b.to, &join);
-        if (rc == GE_OK)
-            rc = remove_paras(d, b.from + len, b.to + len, &join);
-    }
+    rc = wr_swap_paras(d, a.from, b.from, b.to, &join);
     if (rc == GE_OK)
         sh_go(w, (u16)(down ? no + 1 : no - 1));
     return sh_done(w, rc);
@@ -481,7 +373,7 @@ int sh_layout(ShWin *w, const char *name)
 {
     WrDoc *d = w->w.d;
     ShSlide s;
-    int rc, join = 0, i;
+    int rc, join = 0, i, chart = 1;
     u16 style;
 
     if (!wr_can_edit(&w->w))
@@ -503,9 +395,13 @@ int sh_layout(ShWin *w, const char *name)
         }
     }
     style = (u16)style_id(d, sh_layout_style(i));
-    if (s.titled)
-        rc = set_style(d, s.body - 1, style, &join);
-    else                        /* text before the first title gets one */
+    if (s.titled) {
+        rc = convert(w, &s, i, &join, &chart);
+        if (rc == GE_OK)
+            rc = set_style(d, s.body - 1, style, &join);
+        if (rc == GE_OK && i == SL_CHART && !chart && s.body < s.to)
+            tui_status_msg(tui_str(STR_SH_CH_HOW));
+    } else                      /* text before the first title gets one */
         rc = wr_apply(d, op, tx_op_insert(op, sizeof op, s.from,
                                           (const u8 *)"\n", 1, style), &join);
     if (rc == GE_OK)
@@ -534,7 +430,7 @@ static int set_prop(WrDoc *d, const char *key, const char *value, int *join)
 
 void sh_setup(ShWin *w)
 {
-    static char title[101], style[61];
+    char title[101], style[61];
     WrDoc *d = w->w.d;
     const ShTheme *now = sh_theme(d->tx);
     const char *v, *topic, *theme;

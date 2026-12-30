@@ -1,6 +1,7 @@
-/* guscards.h -- Cards, the address book (CD-1 to CD-4, CD-7), for the rest
+/* guscards.h -- Cards, the address book (CD-1 to CD-8, CD-11), for the rest
  * of the session. A book is a record file (gusrec.h) with the schema
- * "cards"; the user's own is ~/gus/cards.grf. */
+ * "cards"; the user's own is ~/gus/cards.grf. A link to a contact has its id as
+ * the position (gusapp.h): [[gus:cards.grf#17]]. */
 #ifndef GUSCARDS_H
 #define GUSCARDS_H
 
@@ -31,5 +32,19 @@ int cards_show(u32 id);
 #define CARDS_EMAIL 2
 #define CARDS_ADDRESS 3
 int cards_pick(int what, char *buf, u16 size);
+
+/* The own book is asked, and those of others that the settings cards.book1 to
+ * cards.book4 name (CD-2); CARDS_REF offers only the own one, whose ids it
+ * gives. A group (CD-5) gives its name, and for CARDS_EMAIL all its people,
+ * separated by ", ", as many as fit. */
+
+/* The same, but fn gets each person of a group, one at a time. Returns how many
+ * there were. Not CARDS_REF. */
+typedef void (*CardsFn)(void *ctx, const char *text);
+int cards_pick_each(int what, CardsFn fn, void *ctx);
+
+/* The user himself: the contact he has marked with "This Is Me". Returns 0 if
+ * he has not. */
+int cards_me(int what, char *buf, u16 size);
 
 #endif

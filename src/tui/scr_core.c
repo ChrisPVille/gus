@@ -29,6 +29,7 @@
 #define ONE_BY_ONE 8    /* equal cells looked at before comparing CHUNK */
 #define CHUNK 16
 #define FIND_MIN 4      /* touched rows worth looking for a scroll */
+#define TOGETHER 8      /* rows in one block of memory */
 #define CLEAN_LO 255
 #define ROTATE_MAX 32   /* rows taken out of a band at once */
 
@@ -50,33 +51,44 @@ static ScrRect clip;
 static int pend_top, pend_bot, pend_n;  /* scroll not yet sent */
 static u8 repaint;              /* nothing is known of the terminal */
 static u8 away;                 /* scr_suspend: the driver is closed */
-static int cur_x, cur_y, cur_shape;
+static int cur_x, cur_y;
+int scr_shape;
+#define cur_shape scr_shape
 static u32 ncells;
 static u8 told;                 /* scr_move() or scr_scroll() said what moved */
 ScrShift scr_shift;             /* the last move sideways since the flush */
 
 /* ---- buffers ---- */
 
+/* The rows come in blocks of TOGETHER, which are listed behind them: scrolling
+ * changes the order of the rows. */
 static void free_rows(ScrCell **r, int n)
 {
-    int y;
+    int i;
 
     if (r == NULL)
         return;
-    for (y = 0; y < n; y++)
-        mem_pfree(r[y]);
+    for (i = 0; i * TOGETHER < n; i++)
+        mem_pfree(r[n + i]);
     mem_pfree(r);
 }
 
 static ScrCell **alloc_rows(int w, int h)
 {
-    ScrCell **r = (ScrCell **)mem_pcalloc((u16)(h * sizeof(ScrCell *)));
-    int y;
+    ScrCell **r = (ScrCell **)mem_pcalloc(
+        (u16)((h + h / TOGETHER + 1) * sizeof(ScrCell *)));
+    int y, n;
 
     if (r == NULL)
         return NULL;
     for (y = 0; y < h; y++) {
-        r[y] = (ScrCell *)mem_palloc((u16)(w * sizeof(ScrCell)));
+        if (y % TOGETHER != 0) {
+            r[y] = r[y - 1] + w;
+            continue;
+        }
+        n = GUS_MIN(h - y, TOGETHER);
+        r[y] = (ScrCell *)mem_palloc((u16)(n * w * (int)sizeof(ScrCell)));
+        r[h + y / TOGETHER] = r[y];
         if (r[y] == NULL) {
             free_rows(r, h);
             return NULL;
@@ -153,7 +165,7 @@ static int set_size(int w, int h)
     caps.rows = (u8)h;
     for (y = 0; y < h; y++) {
         blank_row(v[y], SCR_ATTR_DEF);
-        blank_row(s[y], SCR_ATTR_DEF);
+        /* scr_flush() blanks the others when it clears the terminal. */
     }
     clean_all();
     scr_clip(NULL);

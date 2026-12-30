@@ -29,6 +29,8 @@ typedef struct Pal {
     u8 fresh;                   /* nothing of this search is shown yet */
     u8 again;                   /* searching list[], not all */
     u8 as_line;                 /* the text is a command line */
+    u16 exact;                  /* the command with this very name, or 0: it is
+                                 * first, not one that has the text within */
     u16 list[1];
 } Pal;
 
@@ -57,6 +59,8 @@ static int search(Pal *p)
         return 0;
     for (; p->next < end; p->next++) {
         cmd = p->again ? p->list[p->next] : tui_cmd_by_name(p->next);
+        if (*tui_cmd_title(cmd) == 0 || cmd == p->exact)
+            continue;           /* of a module that is not installed */
         if (contains(tui_cmd_title(cmd), p->text) ||
             contains(tui_cmd_name(cmd), p->text)) {
             if (p->found == p->next && p->again)
@@ -86,10 +90,16 @@ static void filter(Pal *p)
     memcpy(old, p->text, sizeof old);
     tui_dlg_get_text(p->d, ID_PAL_TEXT, p->text, sizeof p->text);
     n = (u16)strlen(old);
-    p->again = (u8)(p->next == p->count &&
+    p->again = (u8)(p->next == p->count && p->exact == 0 &&
                     strncmp(old, p->text, n) == 0);
-    p->count = p->again ? p->found : tui_cmd_count();
+    p->exact = tui_cmd_find(p->text);
+    if (p->exact && *tui_cmd_title(p->exact) == 0)
+        p->exact = 0;
+    p->again = (u8)(p->again && p->exact == 0);
+    p->count = p->again ? p->found : tui_cmd_named();
     p->next = p->found = p->same = 0;
+    if (p->exact)
+        p->list[p->found++] = p->exact;
     p->fresh = 1;
     if (p->count == 0)
         return;
@@ -170,7 +180,7 @@ static void run(u16 cmd)
 void tui_palette(void)
 {
     static u8 open;             /* idle work or a macro may ask for it */
-    u16 n = tui_cmd_count(), cmd = 0, i;
+    u16 n = tui_cmd_named(), cmd = 0, i;
     TuiWin *w = tui_win_active();
     const char *topic;
     Pal *p;

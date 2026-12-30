@@ -124,12 +124,14 @@ static DocLockInfo holder;      /* whom in_use() found */
  * says which. */
 static int in_use(const char *path)
 {
+    doc_settle_stop();          /* idle work would count as such a session */
     return doc_lock_query(path, &holder) == GE_OK && !holder.stale
         ? GE_LOCKED : GE_OK;
 }
 
 /* The file of a document may not be complete yet though it is saved: it has
- * to be before its bytes are copied or its journal is left behind. */
+ * to be before its bytes are copied or its journal is left behind. GE_LOCKED
+ * if another session is at it. */
 static int complete(const char *path)
 {
     int r = doc_settle(path);
@@ -199,6 +201,7 @@ typedef struct Copy {
     int to_dir;                 /* dest is a directory */
     char from[GUS_PATH_MAX];
     char to[GUS_PATH_MAX];
+    char saved[GUS_PATH_MAX];   /* copied instead of from, if not "" */
 } Copy;
 
 static int progress(void *ctx, u16 permille)
@@ -293,16 +296,30 @@ static int copy_one(Copy *c, const DkEnt *e)
         r = in_use(c->to);
     if (r == GE_OK && !is_dir && c->move)
         r = in_use(c->from);
+    c->saved[0] = 0;
     if (r == GE_OK && !is_dir)
         r = complete(c->from);
+    if (r == GE_PERM && !is_dir && !c->move) {
+        /* It cannot be written, but what was saved can be copied. */
+        r = doc_as_saved(c->from, c->saved, sizeof c->saved);
+        if (r != 1)
+            c->saved[0] = 0;
+        r = GUS_MIN(r, GE_OK);
+    }
     if (r == GE_OK) {
         r = may_replace(c, e);
-        if (r != IDYES)
+        if (r != IDYES) {
+            if (c->saved[0])
+                os_remove(c->saved);
             return r == IDNO;
+        }
         tui_progress_begin(tui_str(c->title), e->name);
         r = c->move ? move_file(c, is_dir)
-                    : app_copy_file(c->from, c->to, progress, c);
+                    : app_copy_file(c->saved[0] ? c->saved : c->from, c->to,
+                                    progress, c);
         tui_progress_end();
+        if (c->saved[0])
+            os_remove(c->saved);
         if (r == GE_OK && c->move && !is_dir)
             move_journal(c->from, c->to);
     }
@@ -492,6 +509,8 @@ void dk_op_info(DkPane *p)
     OsStat st;
     int r = dk_pane_path(p, p->cur, path, sizeof path);
 
+    if (r == GE_OK)
+        (void)doc_settle(path);         /* so that its size is right */
     if (r == GE_OK)
         r = os_stat(path, &st);
     if (r != GE_OK) {

@@ -103,18 +103,7 @@ static int ct_has(const char *path, const char *text)
 /* Handles all input and does all idle work that is due now. */
 static void ct_drain(void)
 {
-    TuiWin *w;
-    u32 from = os_ticks();
-    int busy;
-
     tk_drain();
-    do {
-        busy = 0;
-        for (w = tui_win_first(); w != NULL; w = tui_win_next(w))
-            if (tui_win_class(w)->idle != NULL)
-                busy |= tui_win_class(w)->idle(w);
-    } while (busy && os_ticks() - from < 20000UL);
-    tui_update();
 }
 
 static void ct_begin(const char *path)

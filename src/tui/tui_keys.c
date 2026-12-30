@@ -72,8 +72,9 @@ int tui_key_parse(const char *name, u16 *key)
             return GE_FORMAT;
         if (mods & SK_CTRL) {
             k = (u16)gus_toupper(k);
-            /* Flow control, and the letters that are Bksp, Tab, Enter. */
-            if (k < 'A' || k > '_' || strchr("SQHIM[", k) != NULL)
+            /* The letters that are Bksp, Tab, Enter. Ctrl+S and Ctrl+Q reach
+             * GUS on a PC only: elsewhere they are flow control. */
+            if (k < 'A' || k > '_' || strchr("HIM[", k) != NULL)
                 return GE_FORMAT;
         }
     }
@@ -88,6 +89,16 @@ u16 tui_key_norm(u16 key)
     if ((key & (SK_ALT | SK_CTRL)) == SK_ALT && base >= 'A' && base <= 'Z')
         return (u16)(key + ('a' - 'A'));
     return key;
+}
+
+/* The second key of a sequence: a letter whatever Shift and Ctrl say. */
+static u16 second(u16 key)
+{
+    u16 base = (u16)(key & SK_BASE);
+
+    if (base < 0x100)
+        key &= (u16)~SK_CTRL;
+    return (u16)(base >= 'A' && base <= 'Z' ? key + ('a' - 'A') : key);
 }
 
 void tui_key_name(u16 key, char *buf, u16 size)
@@ -118,53 +129,62 @@ void tui_key_name(u16 key, char *buf, u16 size)
 
 /* ---- the user's map ---- */
 
-#define USER_MAX 64             /* bindings */
+#define USER_MAX TUI_KEYS_MAX            /* bindings */
 #define USER_TEXT 256           /* bytes of arguments */
 
 typedef struct UserKey {
-    u16 context, key;
+    u16 context;
+    u16 first, key;             /* first: of a sequence, else 0 */
     u16 cmd;                    /* 0 removes the built-in binding */
     u16 arg;                    /* offset in user_text */
 } UserKey;
 
-static UserKey *user;           /* sorted by context and key, or NULL */
+static UserKey *user;           /* sorted by context, first, key; or NULL */
 static u16 nuser;
 static char *user_text;         /* behind the bindings; starts with "" */
 static u16 text_len;
 
 /* Index of a binding, or where it would go. */
-static u16 user_find(u16 context, u16 key, int *found)
+static u16 user_find(u16 context, u16 first, u16 key, int *found)
 {
+    const UserKey *u = user;
     u16 i;
 
-    for (i = 0; i < nuser; i++)
-        if (user[i].context > context ||
-            (user[i].context == context && user[i].key >= key))
+    *found = 0;
+    for (i = 0; i < nuser; i++, u++) {
+        if (u->context < context)
+            continue;
+        if (u->context > context || u->first > first)
             break;
-    *found = i < nuser && user[i].context == context && user[i].key == key;
+        if (u->first == first && u->key >= key) {
+            *found = u->key == key;
+            break;
+        }
+    }
     return i;
 }
 
-static int user_add(u16 context, u16 key, u16 cmd, const char *arg)
+static int user_add(const TuiKeyLine *b)
 {
-    u16 len = (u16)(strlen(arg) + 1), i;
+    u16 len = (u16)(strlen(b->arg) + 1), i;
     int found;
 
-    i = user_find(context, key, &found);
+    i = user_find(b->context, b->first, b->key, &found);
     if ((!found && nuser == USER_MAX) ||
-        (*arg && len > USER_TEXT - text_len))
+        (*b->arg && len > USER_TEXT - text_len))
         return GE_TOOBIG;
     if (!found) {
         memmove(user + i + 1, user + i, (nuser - i) * sizeof *user);
         nuser++;
     }
-    user[i].context = context;
-    user[i].key = key;
-    user[i].cmd = cmd;
+    user[i].context = b->context;
+    user[i].first = b->first;
+    user[i].key = b->key;
+    user[i].cmd = b->cmd;
     user[i].arg = 0;
-    if (*arg) {
+    if (*b->arg) {
         user[i].arg = text_len;
-        memcpy(user_text + text_len, arg, len);
+        memcpy(user_text + text_len, b->arg, len);
         text_len = (u16)(text_len + len);
     }
     return GE_OK;
@@ -204,40 +224,76 @@ static u16 contexts(void)
     return gr_files[gr_nfile].first[GR_CONTEXT];
 }
 
-/* One line of a key map: CONTEXT KEY COMMAND [ARGUMENT]. */
-static int user_line(char *line)
+/* "Esc x" at w[i] becomes one word, "Alt+x", in `to`. Returns the words. */
+static int join_esc(char **w, int i, int n, char *to, u16 size)
 {
-    char *w[5];
-    char alt[6];
-    u16 context, key, cmd;
-    int n;
+    if (i + 1 >= n || gus_stricmp(w[i], "Esc") != 0 || w[i + 1][0] == 0 ||
+        w[i + 1][1] != 0)
+        return n;
+    gus_fmt(to, size, "Alt+%s", w[i + 1]);
+    w[i] = to;
+    for (i++; i < n - 1; i++)
+        w[i] = w[i + 1];
+    return n - 1;
+}
 
-    for (n = 0; n < 5; n++)
+/* CONTEXT KEY [KEY] COMMAND [ARGUMENT] */
+int tui_key_line(char *line, TuiKeyLine *b)
+{
+    char *w[7], alt[2][6];
+    u16 context, key2;
+    int n, at = 2;
+
+    for (n = 0; n < 7; n++)
         if ((w[n] = next_word(&line)) == NULL)
             break;
     if (n == 0)
-        return GE_OK;
-    if (n >= 4 && gus_stricmp(w[1], "Esc") == 0 && w[2][1] == 0) {
-        gus_fmt(alt, sizeof alt, "Alt+%s", w[2]);
-        w[1] = alt;
-        w[2] = w[3];
-        w[3] = w[4];
-        n--;
+        return GE_EOF;
+    n = join_esc(w, 1, n, alt[0], sizeof alt[0]);
+    if (n >= 3 && gus_stricmp(w[2], "Esc") == 0)
+        n = join_esc(w, 2, n, alt[1], sizeof alt[1]);
+    if (n < 3)
+        return GE_FORMAT;
+    if (tui_key_parse(w[1], &b->key) != GE_OK)
+        return GE_RANGE;
+    b->first = 0;
+    if (n >= 4 && tui_cmd_find(w[2]) == 0 && strcmp(w[2], "none") != 0 &&
+        tui_key_parse(w[2], &key2) == GE_OK) {
+        if (b->key >= ' ' && b->key < 0x100)
+            return GE_RANGE;    /* a character begins no sequence */
+        b->first = b->key;
+        b->key = second(key2);
+        at = 3;
     }
-    if (n < 3 || n > 4 || tui_key_parse(w[1], &key) != GE_OK)
+    if (n > at + 2)
         return GE_FORMAT;
     for (context = 0; context < contexts(); context++)
         if (strcmp(w[0], context ? tui_res_context(context) : "*") == 0)
             break;
-    cmd = tui_cmd_find(w[2]);
-    if (context == contexts() || (cmd == 0 && strcmp(w[2], "none") != 0))
-        return GE_FORMAT;
-    return user_add(context, key, cmd, n == 4 ? w[3] : "");
+    if (context == contexts())
+        return GE_NOTFOUND;
+    b->context = context;
+    b->cmd = tui_cmd_find(w[at]);
+    if (b->cmd == 0 && strcmp(w[at], "none") != 0)
+        return GE_UNSUPPORTED;
+    b->arg = n == at + 2 ? w[at + 1] : "";
+    return GE_OK;
+}
+
+/* One line of the user's map. */
+static int user_line(char *line)
+{
+    TuiKeyLine b;
+    int rc = tui_key_line(line, &b);
+
+    if (rc == GE_EOF)
+        return GE_OK;
+    return rc == GE_OK ? user_add(&b) : rc;
 }
 
 int tui_keys_load(void)
 {
-    char path[GUS_PATH_MAX], line[120];
+    char path[GUS_PATH_MAX], line[TUI_KEYS_LINE];
     u8 buf[128];
     IoRd r;
     OsFile f;
@@ -277,18 +333,19 @@ int tui_keys_load(void)
 /* The map in use, as gr_map() tells it. */
 static struct {
     const u16 *ctx;             /* NULL: not loaded yet */
-    const u16 *ents, *pref;
+    const u16 *ents, *pref, *pre;
     u16 *mem;
-    u16 no, n;                  /* its number, its bindings */
+    u16 no, n, np;              /* its number, its bindings, its first keys */
 } map;
 
 static int map_load(u16 no)
 {
-    const u16 n = gr_maps[no].n, head = (u16)(contexts() + 1);
+    const u16 n = gr_maps[no].n, np = gr_maps[no].np;
+    const u16 head = (u16)(contexts() + np + 1);
     u16 *to = NULL;
 
 #ifdef GUS_DOS
-    to = (u16 *)mem_palloc((u16)((head + 3 * n) * sizeof(u16)));
+    to = (u16 *)mem_palloc((u16)((head + 3 * n + 2 * np) * sizeof(u16)));
     if (to == NULL)
         return GE_NOMEM;
 #endif
@@ -297,6 +354,8 @@ static int map_load(u16 no)
     map.ctx = gr_map(no, to);
     map.ents = map.ctx + head;
     map.pref = map.ents + 2 * n;
+    map.pre = map.pref + n;
+    map.np = np;
     map.no = no;
     map.n = n;
     return GE_OK;
@@ -351,22 +410,54 @@ static u16 command_of(u16 value)
     return value & 0x8000 ? gr_key_args[2 * (value & 0x7FFF)] : value;
 }
 
-/* Looks in one context. Returns 1 if there is an entry, which may say that
- * the key does nothing. */
-static int find(u16 context, u16 key, u16 *cmd, const char **arg)
+/* 1 if the user's map has a sequence that begins with the key. */
+static int user_first(u16 context, u16 key)
+{
+    u16 i;
+
+    for (i = 0; i < nuser; i++)
+        if (user[i].context == context && user[i].first == key)
+            return 1;
+    return 0;
+}
+
+/* Context of the second keys behind `first` in the compiled map, 0 if there is
+ * none. */
+static u16 behind(u16 context, u16 first)
+{
+    u16 i;
+
+    for (i = 0; i < map.np; i++)
+        if (map.pre[2 * i] == context && map.pre[2 * i + 1] == first)
+            return (u16)(contexts() + i);
+    return 0;
+}
+
+#define SEQUENCE 2              /* the key begins one */
+
+/* Looks in one context, for a key alone (first 0) or the second of a sequence.
+ * Returns 1 if there is an entry, which may say that the key does nothing, 0,
+ * or SEQUENCE. */
+static int find(u16 context, u16 first, u16 key, u16 *cmd, const char **arg)
 {
     u16 lo, hi, mid, i;
-    int found;
+    int found, special = !first && (key < ' ' || key > 0xFF);
 
     if (nuser > 0) {
-        i = user_find(context, key, &found);
+        i = user_find(context, first, key, &found);
         if (found) {
             *cmd = user[i].cmd;
             *arg = user_text + user[i].arg;
             return 1;
         }
+        if (special && user_first(context, key))
+            return SEQUENCE;
     }
     if (map.ctx == NULL && map_load(map.no) != GE_OK)
+        return 0;
+    if (special && map.np > 0 && behind(context, key))
+        return SEQUENCE;
+    if (first && (context = behind(context, first)) == 0)
         return 0;
     lo = map.ctx[context];
     hi = map.ctx[context + 1];
@@ -388,16 +479,39 @@ static int find(u16 context, u16 key, u16 *cmd, const char **arg)
     return 0;
 }
 
+/* The same in a context and then in the global one. */
+static int seek(int context, u16 first, u16 key, u16 *cmd, const char **arg)
+{
+    int r = 0;
+
+    *cmd = 0;
+    *arg = "";
+    if (context > KC_GLOBAL && context < contexts())
+        r = find((u16)context, first, key, cmd, arg);
+    return r ? r : find(KC_GLOBAL, first, key, cmd, arg);
+}
+
 u16 tui_key_lookup(int context, u16 key, const char **arg)
 {
-    u16 cmd = 0;
+    u16 cmd;
 
-    *arg = "";
-    key = tui_key_norm(key);
-    if (context > KC_GLOBAL && context < contexts() &&
-        find((u16)context, key, &cmd, arg))
-        return cmd;
-    find(KC_GLOBAL, key, &cmd, arg);
+    seek(context, 0, tui_key_norm(key), &cmd, arg);
+    return cmd;
+}
+
+int tui_key_prefix(int context, u16 key)
+{
+    const char *arg;
+    u16 cmd;
+
+    return seek(context, 0, tui_key_norm(key), &cmd, &arg) == SEQUENCE;
+}
+
+u16 tui_key_second(int context, u16 first, u16 key, const char **arg)
+{
+    u16 cmd;
+
+    seek(context, tui_key_norm(first), second(key), &cmd, arg);
     return cmd;
 }
 
@@ -418,6 +532,8 @@ static int can_type(u16 key)
 
     if (c->pc_keys)
         return base < SK_PF1;
+    if (key == (SK_CTRL | 'S') || key == (SK_CTRL | 'Q'))
+        return 0;               /* flow control */
     if (base < 0x100 || base <= SK_BKSP || base >= SK_PF1)
         return !(key & (SK_SHIFT | SK_CTRL)) || base < 0x100;
     if (key & (SK_SHIFT | SK_CTRL))
@@ -425,19 +541,60 @@ static int can_type(u16 key)
     return base <= SK_RIGHT || c->tier > 0;
 }
 
-/* Writes the label if this key works for the command in the context. */
-static int try_label(u16 key, u16 cmd, const char *arg, int context,
-                     char *buf, u16 size)
+/* The name of a key as this keyboard has it: Esc for Alt on a terminal. */
+static void own_name(u16 key, char *buf, u16 size)
 {
-    const char *a;
-
-    if (!can_type(key) || tui_key_lookup(context, key, &a) != cmd ||
-        strcmp(a, arg) != 0)
-        return 0;
     tui_key_name(key, buf, size);
     if (!scr_caps()->pc_keys && strncmp(buf, "Alt+", 4) == 0)
         memcpy(buf, "Esc ", 4);
+}
+
+void tui_key_pair_name(u16 first, u16 key, char *buf, u16 size)
+{
+    char *to = buf;
+
+    if (first) {
+        own_name(first, buf, size);
+        gus_strlcat(buf, " ", size);
+        to += strlen(buf);
+        if (key > ' ' && key < 0x100)
+            key = (u16)gus_toupper(key);
+    }
+    own_name(key, to, (u16)(size - (to - buf)));
+}
+
+/* Writes the label if this key works for the command in the context. */
+static int try_label(u16 first, u16 key, u16 cmd, const char *arg,
+                     int context, char *buf, u16 size)
+{
+    const char *a;
+    u16 is;
+
+    if ((first && !can_type(first)) || !can_type(key))
+        return 0;
+    is = first ? tui_key_second(context, first, key, &a) :
+        tui_key_lookup(context, key, &a);
+    if (is != cmd || strcmp(a, arg) != 0)
+        return 0;
+    if (first)
+        tui_key_pair_name(first, key, buf, size);   /* overlaid, and rare */
+    else
+        own_name(key, buf, size);
     return 1;
+}
+
+/* The same for binding i of the compiled map. */
+static int try_entry(u16 i, u16 cmd, const char *arg, int context, char *buf,
+                     u16 size)
+{
+    u16 k, first = 0;
+
+    for (k = map.np; k > 0; k--)
+        if (i >= map.ctx[contexts() + k - 1]) {
+            first = map.pre[2 * k - 1];
+            break;
+        }
+    return try_label(first, map.ents[2 * i], cmd, arg, context, buf, size);
 }
 
 void tui_key_label_arg(u16 cmd, const char *arg, int context, char *buf,
@@ -451,7 +608,8 @@ void tui_key_label_arg(u16 cmd, const char *arg, int context, char *buf,
     hi = map.n;
     for (i = 0; i < nuser; i++)
         if (user[i].cmd == cmd &&
-            try_label(user[i].key, cmd, arg, context, buf, size))
+            try_label(user[i].first, user[i].key, cmd, arg, context, buf,
+                      size))
             return;
     while (lo < hi) {           /* the first binding of the command */
         mid = (u16)((lo + hi) >> 1);
@@ -463,7 +621,7 @@ void tui_key_label_arg(u16 cmd, const char *arg, int context, char *buf,
     for (; lo < map.n; lo++) {
         i = map.pref[lo];
         if (command_of(map.ents[2 * i + 1]) != cmd ||
-            try_label(map.ents[2 * i], cmd, arg, context, buf, size))
+            try_entry(i, cmd, arg, context, buf, size))
             return;
     }
 }
@@ -471,4 +629,39 @@ void tui_key_label_arg(u16 cmd, const char *arg, int context, char *buf,
 void tui_key_label(u16 cmd, int context, char *buf, u16 size)
 {
     tui_key_label_arg(cmd, "", context, buf, size);
+}
+
+/* ---- lists of the built-in maps ---- */
+
+const char *tui_keymap_name(u16 i)
+{
+    static char buf[sizeof gr_maps[0].name];
+
+    if (i >= gr_nmap)
+        return "";
+    gus_strlcpy(buf, gr_maps[i].name, sizeof buf);
+    return buf;
+}
+
+int tui_keymap_entry(u16 i, u16 k, TuiKeyLine *b)
+{
+    u16 c = 0;
+
+    if (map.ctx == NULL || map.no != i)
+        if (map_load(i) != GE_OK)
+            return 0;
+    if (k >= map.n)
+        return 0;
+    while (k >= map.ctx[c + 1])
+        c++;
+    b->first = 0;
+    b->context = c;
+    if (c >= contexts()) {
+        c = (u16)(c - contexts());
+        b->context = map.pre[2 * c];
+        b->first = map.pre[2 * c + 1];
+    }
+    b->key = map.ents[2 * k];
+    b->cmd = binding(map.ents[2 * k + 1], &b->arg);
+    return 1;
 }

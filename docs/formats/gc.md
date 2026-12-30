@@ -34,7 +34,7 @@ Before the first `%sheet` they are of the workbook, behind it of that sheet.
 |---|---|
 | `%rev N` | revision of the document service |
 | `%code N` | version of the byte code in this file (`fm_code_version`) |
-| `%look N FORMAT<TAB>STYLE` | a look, N from 1; numbers may be left out. FORMAT is a number format code, empty for General. STYLE is words: `left`, `right`, `center`, `bold` |
+| `%look N FORMAT<TAB>STYLE` | a look, N from 1; numbers may be left out. FORMAT is a number format code, empty for General. STYLE is words: `left`, `right`, `center`, `bold`, `unlocked` (can be changed on a protected sheet), `hidden` (a protected sheet does not show the formula) |
 | `%name N NAME [SHEET RANGE]` | a name; without a range it is not defined, but a formula uses it |
 | `%sheet N NAME` | begins a sheet. N, 0-63, is its number in `%name`; the sheets stand in the order of their tabs |
 | `%col LETTERS WIDTH LOOK` | a column; 0: the usual width or look |
@@ -44,7 +44,7 @@ Of a sheet, all optional: `%freeze ROWS COLUMNS`, `%print RANGE` (the print
 area), `%titles RANGE` (rows repeated on each page), `%lines grid heads` (one
 word or both), `%page` (as in `.gw`), `%header` and `%footer`
 (`left|centre|right`). `%lines` may also have `nocharts`: the charts are not
-printed below the cells.
+printed below the cells; and `notes`: they are printed at the end.
 
 `%chartN` (N from 1 to 9999) is a chart of cells of the sheet:
 
@@ -69,6 +69,71 @@ of Calc keep the line and do not move its range.
 | `min`, `max`, `step` | of the scale of y; without them they are chosen |
 | `format`, `xformat` | number formats of the scales |
 
+`%noteN`, `%validN`, `%condN`, `%siftN` and `%groupN` belong to ranges of
+cells, and are written with words in the same way. `range` is needed in all of
+them. It moves along with rows, columns and cells, and the line goes when its
+cells do. Older versions of Calc keep these lines and do not move them.
+
+| Line | Words |
+|---|---|
+| `%noteN` | a note on one cell: `text`, up to 255 characters; `by` (the user's name) and `on` (`2026-05-01 14:30`) |
+| `%validN` | what can be typed into the cells. `kind`: `any`, `list`, `whole`, `number`, `date`, `length` (of the text), `formula`; with `list` the word `list`: texts parted by `;`, or `=` and a range; with the others a condition. `prompt`: shown on the cell; `error`: shown when an entry is refused; `warn=yes`: it can be entered all the same; `blank=no`: the cell cannot be emptied. Of two lines about a cell the one with the higher number counts |
+| `%condN` | another look for cells that pass a condition: `style` (words of `bold underline dim reverse`), `color` (`red green yellow blue magenta cyan white`, or `on-red` ... for the background). All lines a cell passes add up; of two colours that of the lower number counts |
+| `%siftN` | a condition for one column of the filter; `range` is that column below the titles, or with them |
+| `%groupN` | rows that belong together; the last of them has their subtotal |
+
+A condition has the word `op`, and `a` and `b` for what it compares with: a
+value as it is typed into a cell, or a formula, whose relative references are
+those for the first cell of the range.
+
+| `op` | |
+|---|---|
+| `any` | always |
+| `eq ne lt le gt ge` | compared with `a`; texts without regard to case |
+| `between outside` | from `a` to `b`, both included |
+| `has hasnot begins` | the text the cell shows |
+| `blank filled error` | |
+| `top bottom` | one of the `a` largest or smallest numbers of the range, `a` up to 100 |
+| `formula` | the formula `a` gives TRUE or a number that is not 0 |
+
+`%crossN`, `%whatifN` and `%queryN` say how a block of values was made, so that
+it can be made again. They stand with the sheet that has the result, and hold
+words in the same way. A place without a sheet is on this one. Places move
+along; the line goes when a cell it needs does.
+
+| Line | Words |
+|---|---|
+| `%crossN` | a crosstab. `list`: the range with its titles; `down`, `across`, `of`: the columns, as letters counted from the first of the list (`A`), for rows, columns (left out: none) and values; `func`: `sum count average min max`; `to`: the first cell; `was`: what it covers now, cleared when it is made again |
+| `%whatifN` | a what-if table. `range`; `in1`, `in2`: the input cells, `in2` only for a table with two (then the first column goes into `in1`, the first row into `in2`); `values=across`: the inputs of a table with one stand in the first row |
+| `%queryN` | the result of a query. `source`: who answers; `text`: the query; `to`, `was` |
+
+A sheet called `[FILE]SHEET` holds cells of another workbook, those that were
+read last, as values. It has `%link path=FILE read=N file=M`
+(N: when it was read, M: the time of the file, both in seconds) and is protected. It goes when no formula
+needs it. The name has at most 31 characters, like that of every sheet.
+
+Three more lines are about rows:
+
+| Line | |
+|---|---|
+| `%filter RANGE` | the list that is filtered; its first row has titles |
+| `%hideK ROWS` | rows that the filter hides, such as `3-17 20 25-512`. K, 0 to 15: rows 512 K + 1 to 512 K + 512 |
+| `%foldK ROWS` | rows of groups that are folded, in the same way |
+
+What the filter hides is stored, not found out again when the file is opened.
+
+`%protect on [hash=H]`: cells of this sheet that are not `unlocked` cannot be
+changed in Calc. H, 16 hexadecimal digits, stands for a password. This keeps
+from mistakes only: whoever takes the line out of the file has no protection.
+
+`%history N`, before the first `%sheet`: the KB of history to keep (gj.md).
+
+The function `SPARK(range, width)` belongs to Calc, not to `gusform`. Its value
+is a text with a character from 1 (lowest) to 8 (highest) for each number, or
+for the average of neighbours if there are more than `width` (at most 48), and
+9 where there is none. The screen shows them as blocks if it has them, or as
+`_.-:=+*#`; so do printers and exports.
+
 A line that is not understood is kept with the workbook or the sheet it
 stands in and written back unchanged (FF-3), in front of the cells of the
 sheet.
@@ -78,6 +143,9 @@ sheet.
 ```
 ADDRESS <TAB> content <TAB> look <TAB> value
 ```
+
+The cells of an array formula (formula.md) hold `=ARRAY(rows,cols,body)` in the
+first and `=ARRAYPART(down,right)` in the others; Calc shows `{=body}` in all.
 
 Empty fields at the end are left out. The cells of a sheet stand in rows,
 from left to right; a reader takes any order.

@@ -19,7 +19,7 @@
 
 /* ================= the query ================= */
 
-static int is_word(u8 c)
+int fn_is_word(u8 c)
 {
     return gus_isalnum(c) || c == '_' || c >= 128;
 }
@@ -112,6 +112,18 @@ int fn_text_init(FnText *t, const FindQuery *q)
     return GE_OK;
 }
 
+/* As for a regular expression every line is taken by itself. */
+void fn_text_sink(FnText *t, void (*fn)(void *ctx, const u8 *p, u16 n),
+                  void *ctx)
+{
+    memset(t, 0, sizeof *t);
+    t->flags = FQ_REGEX;
+    t->nterm = 1;
+    t->unit = UNIT;
+    t->sink = fn;
+    t->sink_ctx = ctx;
+}
+
 /* ================= matching ================= */
 
 /* 1 if term k is at p, whose neighbours can be read. */
@@ -132,8 +144,8 @@ static int term_at(const FnText *t, u8 k, const u8 *p)
     }
     if (!(t->flags & FQ_WORD))
         return 1;
-    return !(is_word(s[0]) && is_word(p[-1])) &&
-           !(is_word(s[n - 1]) && is_word(p[n]));
+    return !(fn_is_word(s[0]) && fn_is_word(p[-1])) &&
+           !(fn_is_word(s[n - 1]) && fn_is_word(p[n]));
 }
 
 /* First term no in [p, end), or NULL. (Horspool's algorithm.) */
@@ -180,14 +192,28 @@ static int others(const FnText *t, const u8 *p, const u8 *end)
     return 1;
 }
 
-const u8 *fn_text_find(const FnText *t, u8 *p, u16 n, u16 *len)
+const u8 *fn_text_find(FnText *t, u8 *p, u16 n, u16 *len)
 {
     const u8 *q;
+    u8 before, after;
 
+    if (t->sink != NULL) {
+        t->sink(t->sink_ctx, p, n);
+        return NULL;
+    }
     if (t->flags & FQ_REGEX)
         return tx_regex_find(&t->re, p, n, len);
+    /* What lies there in a copied line is left from the one before: for
+     * FQ_WORD a text has no neighbours. */
+    before = p[-1];
+    after = p[n];
+    p[-1] = p[n] = '\n';
     q = hunt(t, 0, p, p + n);
-    if (q == NULL || !others(t, p, p + n))
+    if (q != NULL && !others(t, p, p + n))
+        q = NULL;
+    p[-1] = before;
+    p[n] = after;
+    if (q == NULL)
         return NULL;
     *len = t->term[0].len;
     return q;
@@ -590,16 +616,16 @@ static int cut_step(FnScan *s, FindHit *hit)
 
 /* ================= the file ================= */
 
-void fn_scan_init(FnScan *s, const FnText *t)
+void fn_scan_init(FnScan *s, FnText *t)
 {
     memset(s, 0, sizeof *s);
     s->text = t;
     s->f = -1;
 }
 
-int fn_scan_open(FnScan *s, const char *path)
+int fn_scan_open(FnScan *s, const char *read, const char *path)
 {
-    s->f = os_open(path, OS_RD | OS_PLAIN);
+    s->f = os_open(read, OS_RD | OS_PLAIN);
     if (s->f < 0)
         return s->f;
     s->type = find_type_of(path);

@@ -5,6 +5,7 @@
 
 #include "tui_dt.h"
 #include "app_int.h"
+#include "appprint.h"
 #include "ed_int.h"
 #include "doc_int.h"
 #include "wr_int.h"
@@ -23,6 +24,7 @@ static void wt_open_mem(void)
 {
     CHECK(tk_open_mem(80, 25));
     app_apply_look();
+    app_print_init();
     CHECK_EQ(app_module_use(&write_module), GE_OK);
 }
 
@@ -30,13 +32,13 @@ static void wt_open_tty(void)
 {
     CHECK(tk_open_tty("vt100", 80, 24, 19200));
     app_apply_look();
+    app_print_init();
     CHECK_EQ(app_module_use(&write_module), GE_OK);
 }
 
 static void wt_close(void)
 {
-    if (wr_printing())
-        wr_print_cancel();
+    app_print_drop();
     tk_close();
     CHECK(wr_docs == NULL && wr_wins == NULL);
     ed_clip_clear();
@@ -63,15 +65,12 @@ static void wt_drain(void)
 static void wt_pause(void)
 {
     WrDoc *d;
-    WrWin *w;
 
     wt_drain();
     for (d = wr_docs; d != NULL; d = d->next) {
         d->edited = 0;
         d->edit_at = os_ticks() - 60000UL;
     }
-    for (w = wr_wins; w != NULL; w = w->next)
-        w->type_at = os_ticks() - 60000UL;
     wt_drain();
 }
 

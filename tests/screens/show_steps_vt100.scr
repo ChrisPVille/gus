@@ -1,6 +1,6 @@
 gus-screen 1
 size 80 24
-cursor 25 14
+cursor off
 text
 |                                                                                |
 |                                                                                |

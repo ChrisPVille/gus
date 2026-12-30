@@ -8,6 +8,11 @@
  *   clpaint.c   the views
  *   clcmd.c     commands that change something, files, calendars
  *   cldlg.c     the dialogs for an event and for how it repeats
+ *   clzone.c    time zones
+ *   clpeople.c  who takes part, invitations and replies
+ *   clfree.c    working hours, holidays, the next free slot
+ *   clwith.c    the events with a person
+ *   clzdlg.c    the dialog for zones
  *   cltext.c    times, rules and events in words
  *   clfind.c    finding and choosing an event
  *   clical.c    iCalendar: reading      cliout.c  writing
@@ -31,7 +36,8 @@
  * order, and more. */
 enum {
     CF_START, CF_END, CF_REPEAT, CF_SKIP, CF_REMIND, CF_PRIVATE, CF_SERIES,
-    CF_INSTEAD, CF_TITLE, CF_PLACE, CF_UID, CF_NOTE, CF_COUNT
+    CF_INSTEAD, CF_TITLE, CF_PLACE, CF_UID, CF_NOTE, CF_ZONE, CF_PEOPLE,
+    CF_ORGANIZER, CF_SEQ, CF_STAMP, CF_COUNT
 };
 #define CL_INDEXED CF_TITLE     /* those before it are read for the index */
 
@@ -63,6 +69,8 @@ typedef struct ClEvent {
  * the index beside the file (docs/formats/gri.md) and follow every change. */
 
 #define CLX_RULE 0x01
+#define CLX_ZONE 0x02           /* it has a zone of its own: first and last are
+                                 * wide enough for any other */
 #define CLX_REMIND 0x04
 #define CLX_PART 0x08           /* has a series */
 #define CLX_SKIP 0x10           /* dates are left out */
@@ -120,6 +128,8 @@ struct ClCal {
     u8 ready;
     u8 again;                   /* begin again: fields have changed */
     u8 drop;                    /* batch mode: throw the changes away */
+    u8 holidays;                /* its days are free, and Cal does not change
+                                 * it: property "holidays" */
     u8 link;                    /* 1 + CL_TASKS ...: made of what another
                                  * module has (cllink.c); no book, no path */
     char mark[2];
@@ -169,6 +179,54 @@ void cl_skips(const ClCal *c, RecNo no, i32 first, int n, u8 *mask);
  * `from`, or else the last one. 0 if it has none. */
 int cl_nearest(const ClCal *c, RecNo no, i32 from, i32 *day);
 
+/* ================= time zones (clzone.c) =================
+ * An event has its times in its own zone, field `zone`: "Europe/Berlin
+ * CET-1CEST,M3.5.0,M10.5.0/3", a name and the rule as POSIX has it; without one
+ * its times are those of the wall wherever one is. Times that count from 1970
+ * are minutes. */
+#define CL_ZONE_MAX 110
+typedef struct ClZone ClZone;
+/* NULL: not understood. Valid until three others were asked for. */
+const ClZone *cl_zone(const char *text);
+/* The user's, from the setting cal.zone; NULL: that of the system. */
+const ClZone *cl_zone_here(void);
+/* 0: DOS knows no zone, and the user has not said which one: then all times are
+ * shown as they are in the event. */
+int cl_here_known(void);
+/* From UTC to the clock on the wall and back; NULL: the system's zone. */
+i32 cl_zone_wall(const ClZone *z, i32 utc);
+i32 cl_zone_utc(const ClZone *z, i32 wall);
+/* A day and minute of one zone in another. */
+void cl_shift(i32 *day, i16 *min, const ClZone *from, const ClZone *to);
+/* The field; 0: it has none. */
+int cl_event_zone(const ClCal *c, RecNo no, char *text, u16 size);
+/* Makes of the first date of an event, as cl_event() gives it, the one on `day`,
+ * and gives its days and minutes as the user's clock has them. 1: that is
+ * another clock than the event's. */
+int cl_here(const ClCal *c, RecNo no, ClEvent *e, i32 day);
+/* What a user typed or a file names, "Europe/Berlin", "+5:30" or a rule, as it
+ * is kept. GE_NOTFOUND. */
+int cl_zone_make(const char *typed, char *text, u16 size);
+void cl_zone_name(const char *text, char *buf, u16 size);
+/* The names of the zone database with `want` in them, a line each. */
+int cl_zone_list(char *buf, u16 size, const char *want);
+void cl_zone_forget(void);
+/* The parts of a VTIMEZONE: 0 the normal time, 1 the summer time if there is
+ * one. */
+typedef struct ClZonePart {
+    u8 summer;
+    int from, to;               /* offsets before and after, minutes east */
+    i32 day;                    /* a first date, and the minute it changes */
+    int min;
+    char rule[60];              /* behind FREQ=YEARLY; "": no change */
+} ClZonePart;
+int cl_zone_part(const char *text, int i, ClZonePart *p);
+/* The inverse: a text from two offsets and the rules for summer time (on, NULL:
+ * none) and normal time. 0: they cannot be said as one. */
+int cl_zone_compose(const char *name, int std, int dst, const GusRep *on,
+                    int on_min, const GusRep *off, int off_min, char *text,
+                    u16 size);
+
 /* ================= the events of some days (clgather.c) ================= */
 
 #define CL_DAYS 42
@@ -179,7 +237,8 @@ int cl_nearest(const ClCal *c, RecNo no, i32 from, i32 *day);
 #define CLI_REP 0x08
 
 typedef struct ClItem {         /* an event on one of its days */
-    i32 day;                    /* on which this date of it begins */
+    i32 day;                    /* on which this date of it begins, in the zone
+                                 * of the event: it names the date */
     RecNo no;
     u16 next;                   /* on the same day, CL_NONE: the last */
     u16 from, to;               /* minutes of this day */
@@ -193,7 +252,7 @@ typedef struct ClRule {          /* one whose dates are walked */
     u16 span;                   /* days it goes on after the first */
     i32 start;
     i16 from, to;               /* as in ClEvent */
-    u8 skips;
+    u8 skips, zoned;
     GusRep rep;
 } ClRule;
 
@@ -257,6 +316,7 @@ struct ClWin {
     u8 hidden;                  /* bit i: calendar i is not shown */
     u8 last;                    /* the calendar changed last */
     u8 relink;                  /* look for tasks and birthdays */
+    u8 opened;                  /* the calendar opened by name last */
     u8 view;
     u8 stale;                   /* gather again */
     u8 land;                    /* choose a row when all are there */
@@ -266,7 +326,6 @@ struct ClWin {
                                  * events yet: idle time brings them */
     u8 wipe;                    /* those from this one on still show what was
                                  * there before: this goes first */
-    u32 due_at;
     i32 day, today;
     i32 base;                   /* of the agenda: its first day */
     int pick;                   /* number of the highlighted event on its day
@@ -320,6 +379,8 @@ const ClItem *cl_chosen(ClWin *w);
 const ClItem *cl_marked(const ClWin *w);
 /* Highlights an event on a day. */
 void cl_goto_event(ClWin *w, int cal, u32 id, i32 day);
+/* The same for a date as its zone names it (ClItem.day). */
+void cl_goto_date(ClWin *w, int cal, u32 id, i32 day);
 void cl_status(ClWin *w);
 /* Finishes the gathering now. */
 void cl_finish(ClWin *w);
@@ -344,6 +405,8 @@ int cl_command(ClWin *w, u16 cmd, const TuiArg *arg);
 u8 cl_state(const ClWin *w, u16 cmd);
 /* A new event on w->day; hour -1: at a usual time. */
 void cl_new(ClWin *w, int hour);
+/* The same from a minute on for len minutes. */
+void cl_new_at(ClWin *w, int from, int len);
 void cl_ask_import(ClWin *w, const char *path);
 /* Leaves out one date of a repeating event. */
 int cl_skip_add(ClCal *c, u32 id, i32 day, int flags);
@@ -394,6 +457,56 @@ int cl_typed(int type, const char *text, i32 *v);
 /* Which calendars are shown, their names, a new one. */
 void cl_cals_run(ClWin *w);
 
+/* ================= people (clpeople.c) =================
+ * Who takes part is the field `people`: a line for each, a character for what
+ * he has answered, a blank, and "Ada Lovelace <ada@example.org>". */
+#define CLP_ASKED '?'
+#define CLP_YES '+'
+#define CLP_NO '-'
+#define CLP_MAYBE '~'
+/* Adds one, or changes the answer of the one with the same address. 0: no
+ * room. */
+int cl_person_add(char *text, u16 size, int state, const char *who);
+/* Line i: 0: there is none. *state may be NULL. */
+int cl_person(const char *text, int i, int *state, char *who, u16 size);
+/* It is the address of the user himself, as Cards knows it. */
+int cl_is_me(const char *organizer);
+/* Name and address of a person; name may be "". */
+void cl_person_split(const char *who, char *name, u16 nsize, char *mail,
+                     u16 msize);
+/* Takes over what the people in `reply` have answered. Returns how many of them
+ * are known. */
+int cl_people_answer(char *text, u16 size, const char *reply);
+/* "Ada (yes), Ben, Carl (no)". */
+void cl_people_words(const char *text, char *buf, u16 size);
+/* Lets the user change the two fields; text has REC_TEXT_MAX + 1 bytes. */
+int cl_people_run(char *text, char *organizer, u16 size);
+/* The command: writes an invitation to the chosen event. */
+void cl_invite(ClWin *w, const ClItem *t);
+
+/* ================= zones and places in the dialogs (clzdlg.c) ========= */
+/* Lets the user choose a zone, "" for none. IDOK. */
+int cl_zone_run(char *text, u16 size);
+/* The user's zone and working hours. */
+void cl_options_run(void);
+
+/* ================= working hours and holidays (clfree.c) ================= */
+
+/* The settings cal.hours, "9:00-17:00", and cal.workdays, "12345" from Monday to
+ * Friday. */
+void cl_work_hours(i16 *from, i16 *to);
+int cl_work_day(i32 day);
+/* A holiday among the events gathered. */
+int cl_holiday(const ClWin *w, int off);
+/* The next time of `len` minutes in which there is nothing, on or after a time.
+ * GE_NOTFOUND: not in the next year. Can be cancelled. */
+int cl_free_find(ClCal *const *cal, int ncal, int hidden, int len, i32 *day,
+                 int *from);
+void cl_free_run(ClWin *w);
+/* Makes a calendar of holidays from one of the lists of rules. */
+void cl_holidays_run(ClWin *w);
+int cl_holidays_make(ClCal *c, const char *rules);
+
 /* ================= finding (clfind.c) ================= */
 /* Lets the user find an event of the calendars shown. 1: *cal, *id, *day. */
 int cl_find_run(const char *title, const char *text, ClCal *const *cal,
@@ -403,13 +516,18 @@ int cl_find_run(const char *title, const char *text, ClCal *const *cal,
 
 typedef struct ClImport {
     u16 added, changed;
+    u16 answers;                /* events whose attendees have replied */
     u16 odd;                    /* events with something that was not
                                  * understood, such as a rule */
+    u16 older;                  /* left out: what is there is newer */
 } ClImport;
 /* Adds the events of a file as one undo step. Those with the UID of one that
- * is there replace it. c must be indexed. */
+ * is there replace it, unless they are older. c must be indexed. */
 int cl_ical_read(ClCal *c, IoRd *r, ClImport *res, RecStepFn step, void *ctx);
 int cl_ical_write(ClCal *c, IoWr *w);
+/* One event with what replaces dates of it, as an invitation (RFC 5546,
+ * METHOD:REQUEST). Post is to send it; until then it is a file. */
+int cl_invite_write(ClCal *c, RecNo no, IoWr *w);
 /* The UID of an event; that of one that replaces a date of a series is the
  * UID of the series. */
 void cl_uid(const ClCal *c, RecNo no, char *buf, u16 size);
@@ -456,10 +574,16 @@ void cl_watch_tell(void);
 
 /* ================= tasks and birthdays (cllink.c) ================= */
 /* Brings the window up to date if w->relink is set. 1: it did something. */
+#ifdef GUS_FULL
 int cl_link_slice(ClWin *w);
 /* Takes them out until the next look. */
 void cl_link_drop(ClWin *w);
 /* Shows one where it is from. */
 void cl_link_open(ClWin *w, const ClItem *t);
+#else
+#define cl_link_slice(w) 0
+#define cl_link_drop(w) ((void)0)
+#define cl_link_open(w, t) ((void)0)
+#endif
 
 #endif

@@ -1,5 +1,6 @@
 /* fnfind.c -- a search: one file of the source after the other. */
 #include "find_int.h"
+#include "gusdoc.h"
 #include <string.h>
 
 struct Find {
@@ -12,6 +13,7 @@ struct Find {
     u32 bytes;                  /* read, below 1 KB */
     u16 hits;                   /* in this file */
     char path[GUS_PATH_MAX];
+    char tmp[GUS_PATH_MAX];     /* what is read instead of it, or "" */
 };
 
 static const FindType *types[FIND_TYPES];
@@ -86,6 +88,9 @@ static void close_file(Find *f)
     f->stats.kb += f->bytes >> 10;
     f->bytes &= 1023;
     fn_scan_close(&f->scan);
+    if (f->tmp[0])
+        os_remove(f->tmp);
+    f->tmp[0] = 0;
 }
 
 /* 1 if the file's date is in the range. */
@@ -97,6 +102,25 @@ static int in_time(const Find *f)
         return 1;
     return os_stat(f->path, &st) == GE_OK && st.mtime >= f->q.from &&
            (f->q.to == 0 || st.mtime < f->q.to);
+}
+
+/* The file of a document may be older than what was saved, after a crash or
+ * while another session writes it. */
+static int open_file(Find *f)
+{
+    const char *read = f->path;
+    int rc;
+
+    f->tmp[0] = 0;
+    if (find_type_of(f->path) != NULL ||
+        fn_in_list("gw;gs", os_path_ext(f->path))) {
+        rc = doc_as_saved(f->path, f->tmp, sizeof f->tmp);
+        if (rc == 1)
+            read = f->tmp;
+        else
+            f->tmp[0] = 0;              /* better the old text than none */
+    }
+    return fn_scan_open(&f->scan, read, f->path);
 }
 
 /* Takes the next file. GE_OK: it is a hit itself. */
@@ -115,8 +139,11 @@ static int next_file(Find *f, FindHit *hit)
         memset(hit, 0, sizeof *hit);
         return GE_OK;
     }
-    if (fn_scan_open(&f->scan, f->path) != GE_OK)
+    if (open_file(f) != GE_OK) {
+        f->scan.done = 0;
+        close_file(f);
         f->stats.failed++;
+    }
     return GE_BUSY;
 }
 
@@ -151,7 +178,7 @@ void find_end(Find *f)
 {
     if (f == NULL)
         return;
-    fn_scan_close(&f->scan);
+    close_file(f);
     f->source->end(f->state);
     mem_pfree(f);
 }

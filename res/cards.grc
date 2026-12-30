@@ -7,12 +7,20 @@ command cards.add "New Contact..." "Add a contact"
 command cards.duplicate "Duplicate Contact..." "Add a contact that begins as a copy of the highlighted one"
 command cards.delete "Delete Contact" "Delete the highlighted contact"
 command cards.notes "Notes..." "Write notes on the highlighted contact"
+command cards.dial "Dial..." "Have a modem dial a number of the highlighted contact"
 command cards.find "Find" "Show the contacts that contain what you type" arg
 command cards.category "Show Category..." "Show the contacts of one category"
 command cards.all "Show All" "Show all contacts again"
 command cards.sort "Sort..." "Choose what the list is sorted by"
 command cards.import "Import Contacts..." "Add contacts from a vCard or CSV file"
 command cards.export "Export Contacts..." "Write the contacts shown as vCard, CSV, PostScript or PDF"
+command cards.addgroup "New Group..." "Add a group of contacts, which is a distribution list, too"
+command cards.togroup "Add to Group..." "Put the highlighted contact into a group"
+command cards.history "History..." "Show the events, notes and documents about the highlighted contact"
+command cards.me "This Is Me" "The highlighted contact is you: the sender on envelopes and of invitations"
+command cards.fields "Fields..." "Add fields of your own to this address book, or change them"
+command cards.merge "Find Duplicates..." "Find contacts that are here twice, and make one of two"
+command cards.books "Shared Address Books..." "Choose the address books of others in which contacts are looked up, too"
 
 # ---- keys ----
 context KC_CARDS
@@ -29,10 +37,13 @@ keymap cua
   KC_CARDS Alt+5       cards.duplicate
   KC_CARDS F3          cards.notes
   KC_CARDS Alt+3       cards.notes
+  KC_CARDS Ctrl+T      cards.dial
   KC_CARDS Ctrl+F      cards.find
   KC_CARDS F4          cards.category
   KC_CARDS Alt+4       cards.category
   KC_CARDS Ctrl+A      cards.all
+  KC_CARDS F6          cards.history
+  KC_CARDS Alt+6       cards.history
   KC_CARDS F9          cards.sort
   KC_CARDS Alt+9       cards.sort
   KC_CARDS Up          edit.up
@@ -46,6 +57,8 @@ keymap cua
   KC_CARDS Ctrl+Y      edit.redo
   KC_CARDS Ctrl+C      edit.copy
   KC_CARDS Ctrl+Ins    edit.copy
+  KC_CARDS Ctrl+V      edit.paste
+  KC_CARDS Shift+Ins   edit.paste
 end
 
 # Menus show the first key of a command: here those a VT100 has.
@@ -56,6 +69,7 @@ keymap vt100
   KC_CARDS Esc 3       cards.notes
   KC_CARDS Esc 4       cards.category
   KC_CARDS Esc 9       cards.sort
+  KC_CARDS Esc 6       cards.history
   KC_CARDS Alt+Up      edit.pageup
   KC_CARDS Alt+Down    edit.pagedown
   KC_CARDS Esc <       edit.top
@@ -64,7 +78,7 @@ end
 
 # ---- the schema (docs/formats/grf.md). Only ever add fields at the end. The
 # first ones are those of %sort: then a saved book opens without sorting. ----
-string STR_CD_SCHEMA "%schema cards\n%sort name given\n%field name text:18 Last name\n%field given text:14 First name\n%field org text:20 Company\n%field title text Job title\n%field phone text:14 Phone\n%field home text:14 Home phone\n%field mobile text:14 Mobile\n%field fax text:14 Fax\n%field email text:24 E-mail\n%field web text Web page\n%field street text Street\n%field city text:14 City\n%field region text State\n%field postcode text:9 Postcode\n%field country text Country\n%field bday date Birthday\n%field cat tags:14 Categories\n%field note memo Notes\n%field anniv date Anniversary"
+string STR_CD_SCHEMA "%schema cards\n%sort name given\n%field name text:18 Last name\n%field given text:14 First name\n%field org text:20 Company\n%field title text Job title\n%field phone text:14 Phone\n%field home text:14 Home phone\n%field mobile text:14 Mobile\n%field fax text:14 Fax\n%field email text:24 E-mail\n%field web text Web page\n%field street text Street\n%field city text:14 City\n%field region text State\n%field postcode text:9 Postcode\n%field country text Country\n%field bday date Birthday\n%field cat tags:14 Categories\n%field note memo Notes\n%field anniv date Anniversary\n%field kind choice(person|group) -Kind\n%field members text -Members"
 
 # ---- strings ----
 string STR_CD_FILE "cards.grf"
@@ -85,7 +99,11 @@ string STR_CD_CARD "Contact"
 string STR_CD_NEW_CARD "New Contact"
 string STR_CD_NO_NAME "Enter a name or a company."
 string STR_CD_DELETED "Deleted %s   ~%s~ takes it back"
+string STR_CD_DIAL "Dial"
+string STR_CD_NO_PHONE "There is no telephone number on this card"
 string STR_CD_COPIED "The address is on the clipboard"
+string STR_CD_NO_CARDS "There are no contacts on the clipboard"
+string STR_CD_PASTED "Contacts pasted: %d"
 string STR_CD_PRINT_TITLE "Contacts"
 string STR_CD_DESCRIBE "Record file (%s), %lu KB"
 string STR_CD_IMPORT "Import Contacts"
@@ -98,9 +116,37 @@ string STR_CD_EXPORT_NAME "contacts.vcf"
 string STR_CD_EXPORTED "%u contacts written to %s"
 string STR_CD_CANNOT_EXPORT "export the contacts"
 string STR_CD_FORMATS "The name of the file must end in\n.vcf, .csv, .ps, .pdf, .pcl or .prn."
+string STR_CD_GROUP "Group"
+string STR_CD_GROUP_OF "Group, members: %u"
+string STR_CD_IS_GROUP "(group)"
+string STR_CD_NO_GROUPS "There is no group yet: New Group is in the menu Contact"
+string STR_CD_NO_GROUP_NAME "Enter a name for the group."
+string STR_CD_IN_GROUP "The contact is in the group %s"
+string STR_CD_FIELDS "Fields of Your Own"
+string STR_CD_NEW_FIELD "New Field..."
+string STR_CD_KINDS "Text, one line|Text, several lines|Whole number|Date|Yes or no|One of these words"
+string STR_CD_NO_LABEL "Enter the name of the field."
+string STR_CD_NO_WORDS "Enter the words to choose from, separated by commas."
+string STR_CD_NO_SHARED "%s cannot be read now: %s"
+string STR_CD_BOOKS "Shared Address Books"
+string STR_CD_BOOK_NEW "Add a Book..."
+string STR_CD_BOOK_OPEN "Open It"
+string STR_CD_BOOK_DROP "Take It off the List"
+string STR_CD_DUPS "Find Duplicates"
+string STR_CD_COMPARING "Comparing the contacts ..."
+string STR_CD_MERGE "The Same Person? (%u of %u)"
+string STR_CD_NO_DUPS "No contact seems to be here twice"
+string STR_CD_MERGED "Contacts merged: %u"
+string STR_CD_HISTORY "History: %s"
+string STR_CD_HIST_LOOK "Looking in Cal, notes and documents ..."
+string STR_CD_HIST_ALL "Enter opens the event, the note or the document."
+string STR_CD_HIST_NONE "There is nothing about this contact."
+string STR_CD_ME "%s is the sender on envelopes and of invitations from now on"
+string STR_CD_ME_WHERE "Your own card must be in your own address book"
 
 # ---- strings: command line ----
-string STR_CD_USAGE "Usage: gus cards [BOOK]...\n       gus cards --list [OPTION]... [BOOK]\n       gus cards --export FORMAT [-o FILE] [OPTION]... [BOOK]\n       gus cards --import FORMAT [BOOK] < FILE\n       gus cards --print [OPTION]... [BOOK]\n\nWorks on an address book without a screen. BOOK is a .grf file, by default\ncards.grf in your directory for personal data.\n\n  --list            write name, company, telephones and e-mail, with tabs\n  --export FORMAT   csv, vcf (vCard), or pages: ps, pdf, pcl or prn\n  --import FORMAT   add contacts from standard input: csv or vcf\n  --print           print the list\n  -o FILE           write to FILE, not to standard output\n  --find TEXT       only contacts that contain TEXT\n  --category NAME   only contacts of this category\n  --sort FIELD      by a field such as org, city or bday\n  --cards           pages: all there is on each contact\n  --labels          pages: address labels, 3 across\n  --printer NAME    on this printer, not that of the settings\n"
+string STR_CD_USAGE "Usage: gus cards [BOOK]...\n       gus cards --list [OPTION]... [BOOK]\n       gus cards --export FORMAT [-o FILE] [OPTION]... [BOOK]\n       gus cards --import FORMAT [BOOK] < FILE\n       gus cards --print [OPTION]... [BOOK]\n\nWorks on an address book without a screen. BOOK is a .grf file, by default\ncards.grf in your directory for personal data.\n\n  --list            write name, company, telephones and e-mail, with tabs\n  --export FORMAT   csv, vcf (vCard), or pages: ps, pdf, pcl or prn\n  --import FORMAT   add contacts from standard input: csv or vcf\n  --print           print the list\n"
+string STR_CD_USAGE_2 "  -o FILE           write to FILE, not to standard output\n  --find TEXT       only contacts that contain TEXT\n  --category NAME   only contacts of this category\n  --sort FIELD      by a field such as org, city or bday\n  --cards           pages: all there is on each contact\n  --labels          pages: address labels, 3 across\n  --envelopes SIZE  pages: an envelope each, dl, c6, c5, c4, b5, no10, no634 or monarch\n  --printer NAME    on this printer, not that of the settings\n"
 string STR_CD_B_OPTION "gus cards: unknown option %s (try gus cards --help)"
 string STR_CD_B_NOVALUE "gus cards: %s needs a value (try gus cards --help)"
 string STR_CD_B_VALUE "gus cards: %s is not possible here (try gus cards --help)"
@@ -118,6 +164,7 @@ menu MENU_CARDS
     item "&Close" file.close
     item "&Save" file.save
     item "Save &As..." file.saveas
+    item "Document Tit&le..." file.title
     separator
     item "&Import..." cards.import
     item "&Export..." cards.export
@@ -130,13 +177,21 @@ menu MENU_CARDS
     item "&Redo" edit.redo
     separator
     item "&Copy Address" edit.copy
+    item "&Paste Contacts" edit.paste
   end
   popup "&Contact"
     item "&New..." cards.add
     item "&Edit..." cards.edit
     item "N&otes..." cards.notes
     item "&Duplicate..." cards.duplicate
+    item "D&ial..." cards.dial
     item "De&lete" cards.delete
+    separator
+    item "New &Group..." cards.addgroup
+    item "&Add to Group..." cards.togroup
+    item "&History..." cards.history
+    item "This Is &Me" cards.me
+    item "Copy Lin&k" link.copy
   end
   popup "&View"
     item "&Find" cards.find
@@ -148,6 +203,10 @@ menu MENU_CARDS
     item "File &Manager" desk.files
   end
   popup "Too&ls"
+    item "&Fields..." cards.fields
+    item "Find &Duplicates..." cards.merge
+    item "&Shared Address Books..." cards.books
+    separator
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools
     item "Command &Palette..." app.palette
@@ -179,4 +238,43 @@ dialog DLG_CD_PICK "Choose a Contact" 64 18
   list   ID_CD_PICK_LIST  2  3 58 10
   button IDOK            18 14 10 "OK" default
   button IDCANCEL        34 14 10 "Cancel"
+end
+
+dialog DLG_CD_GROUP "Group" 58 18
+  label  -                2  1 7 "&Name:"
+  edit   ID_CD_GRP_NAME  10  1 44 max=60
+  list   ID_CD_GRP_LIST   2  3 52 9
+  button ID_CD_GRP_ADD    2 13 12 "&Add..."
+  button ID_CD_GRP_REMOVE 16 13 12 "&Remove"
+  button IDOK            32 13 10 "OK" default
+  button IDCANCEL        44 13 10 "Cancel"
+end
+
+dialog DLG_CD_FIELD "Field" 58 12
+  label  -                2  1 8 "&Name:"
+  edit   ID_CD_FLD_LABEL 12  1 32 max=30
+  label  -                2  3 8 "&Kind:"
+  combo  ID_CD_FLD_KIND  12  3 32
+  label  -                2  5 8 "&Words:"
+  edit   ID_CD_FLD_WORDS 12  5 42 max=110
+  button ID_CD_FLD_REMOVE 4  8 12 "&Remove"
+  button IDOK            22  8 10 "OK" default
+  button IDCANCEL        36  8 10 "Cancel"
+end
+
+dialog DLG_CD_MERGE "The Same Person?" 76 20
+  label  -                2  1 70 "* marks what is kept. Enter on a line: the left one, the right, both."
+  list   ID_CD_MRG_LIST   2  3 70 11
+  button IDOK             2 15 10 "&Merge" default
+  button ID_CD_MRG_SWITCH 14 15 11 "S&witch"
+  button ID_CD_MRG_SKIP  27 15 10 "&Skip"
+  button ID_CD_MRG_DIFFER 39 15 18 "&Different People"
+  button IDCANCEL        59 15 10 "Cancel"
+end
+
+dialog DLG_CD_HISTORY "History" 72 19
+  list   ID_CD_HIST_LIST  2  1 66 12
+  label  ID_CD_HIST_STATE 2 13 66 ""
+  button IDOK            22 15 10 "Open" default
+  button IDCANCEL        38 15 10 "Close"
 end

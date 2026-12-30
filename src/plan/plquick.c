@@ -197,7 +197,7 @@ int plan_add(const PlanTask *t, u32 *id)
 
 int pl_ask(PlQuick *q, const char *text, u16 title)
 {
-    static char buf[202];
+    char buf[202];
     const char *topic;
     TuiDlg *d;
     int id = IDOK;

@@ -52,14 +52,14 @@ int wr_spell_place(WrWin *w)
     u16 n = (u16)GUS_MIN(tui_win_height(w->win) + SPARE_LINES, 120);
     WrLine *l;
 
-    if (n == w->lines)
+    if (n == w->place)
         return GE_OK;
     l = (WrLine *)mem_pcalloc((u16)(n * sizeof *l));
     if (l == NULL)
         return GE_NOMEM;
     mem_pfree(w->line);
     w->line = l;
-    w->lines = (u8)n;
+    w->lines = w->place = (u8)n;
     w->hint = w->filled = 0;
     w->beyond = 0;
     return GE_OK;
@@ -69,7 +69,7 @@ void wr_spell_free(WrWin *w)
 {
     mem_pfree(w->line);
     w->line = NULL;
-    w->lines = 0;
+    w->lines = w->place = 0;
 }
 
 /* Everything must be checked again. */
@@ -182,15 +182,34 @@ void wr_spell_op(WrWin *w, const u8 *op, u16 n)
         w->held_pos = map_pos(&c, w->held_pos, 0);
 }
 
+/* The cells of tables are lines here: a screen can have many of them. */
+static void more_lines(WrWin *w)
+{
+    const u16 n = (u16)GUS_MIN(w->lines + 40, 250);
+    WrLine *l = n > w->lines ? (WrLine *)mem_pcalloc((u16)(n * sizeof *l))
+                             : NULL;
+
+    if (l == NULL)
+        return;
+    memcpy(l, w->line, (u16)(w->lines * sizeof *l));
+    mem_pfree(w->line);
+    w->line = l;
+    w->lines = (u8)n;
+}
+
 /* An entry for a line not known yet: a free one, else the one farthest
  * away. It starts with the marks others have on this text. */
 static WrLine *new_line(WrWin *w, u32 from, u8 len)
 {
-    WrLine *e, *best = w->line, was;
+    WrLine *e, *best, was;
     const u32 to = from + len;
     u32 away = 0, dist, p;
     u16 i, k;
 
+    if (w->filled == w->lines &&
+        tx_is_row(tx_para_attr(w->d->tx->text, from)))
+        more_lines(w);
+    best = w->line;
     was.n = 0;
     was.from = from;
     /* The usual case after opening. */

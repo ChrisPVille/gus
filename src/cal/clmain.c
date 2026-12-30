@@ -179,9 +179,11 @@ int cl_add_cal(ClWin *w, const char *path)
         return rc;
     for (i = 0; i < w->ncal; i++)
         if (w->cal[i] == c) {
+            w->opened = (u8)i;
             cl_cal_release(c);
             return GE_OK;
         }
+    w->opened = w->ncal;
     w->cal[w->ncal++] = c;
     w->stale = 1;
     cl_reload(w);
@@ -234,6 +236,8 @@ int cl_open(const char *path)
     if (!cl_is_own(path) || strlen(os_path_base(path)) >= NAME)
         return open_alone(path);
     w = cl_own();
+    if (w != NULL)
+        w->opened = 0;
     return w != NULL ? cl_add_cal(w, path) : GE_CANCEL;
 }
 
@@ -251,6 +255,32 @@ int cal_show(i32 day)
     return GE_OK;
 }
 
+/* Goes to an event, "17@2026-12-29", or a day (AppGoFn): the window is there. */
+static int go(const char *pos)
+{
+    ClWin *w = (ClWin *)tui_win_data(tui_win_active());
+    const char *at = strchr(pos, '@');
+    RecNo no;
+    i32 id, day;
+    int i;
+
+    if (gus_date_read(pos, &day) == 10 && at == NULL) {
+        cl_go(w, day);
+        return GE_OK;
+    }
+    if (gus_atoi(pos, &id) == 0)
+        return GE_RANGE;
+    if (at == NULL || gus_date_read(at + 1, &day) != 10)
+        day = tui_today();
+    /* The calendar opened last is the one the link names. */
+    i = w->opened < cl_files(w) ? (int)w->opened : 0;
+    no = rec_find(w->cal[i]->set, (u32)id);
+    if (no == REC_NONE || !cl_nearest(w->cal[i], no, day, &day))
+        return GE_NOTFOUND;
+    cl_goto_date(w, i, (u32)id, day);
+    return GE_OK;
+}
+
 /* ================= the module ================= */
 
 static int init(void)
@@ -262,6 +292,8 @@ static int init(void)
     cl_cals = NULL;
     cl_watch_reset();
     tui_week_set(gus_isdigit((u8)*s) ? *s - '0' : 1);
+    doc_type_add(&cl_type);
+    app_go_set("cal", go);
     rc = rec_books_init();
     return rc;
 }

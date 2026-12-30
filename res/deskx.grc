@@ -1,0 +1,200 @@
+# deskx.grc -- Desk's tools: the print queue, notifications, comparing,
+# activity, locks, history settings and the search index. A file of its own
+# because on DOS desk.grc is in memory while the home window is painted.
+
+command desk.queue "Print Queue..." "Show and cancel the jobs that wait for the printer"
+command desk.notices "Notifications..." "Show the reminders and finished jobs of this session"
+command desk.compare "Compare..." "Show the differences between two documents side by side"
+command desk.activity "Activity" "Show who changed what in the documents of a directory" arg
+command desk.keep "History Settings..." "Choose how long old versions are kept"
+command desk.index "Search Index..." "Make or update the index that speeds up Find in Files"
+command files.compare "Compare..." "Compare the two tagged files, or this one with another"
+command files.versions "Compare Versions..." "Compare the file with one of its versions"
+command files.activity "Activity" "Show who changed this document, or those of this directory"
+command files.unlock "Take Over Lock..." "Remove the lock that a session left behind"
+command list.next "Next Difference" "Go to the next difference"
+command list.prev "Previous Difference" "Go to the one before"
+command list.only "Differences Only" "Leave out what is the same in both"
+
+context KC_DKLIST
+
+keymap cua
+  KC_DKLIST Enter       desk.select
+  KC_DKLIST Up          edit.up
+  KC_DKLIST Down        edit.down
+  KC_DKLIST Left        edit.left
+  KC_DKLIST Right       edit.right
+  KC_DKLIST PgUp        edit.pageup
+  KC_DKLIST PgDn        edit.pagedown
+  KC_DKLIST Space       edit.pagedown
+  KC_DKLIST Home        edit.top
+  KC_DKLIST End         edit.bottom
+  KC_DKLIST n           list.next
+  KC_DKLIST p           list.prev
+  KC_DKLIST d           list.only
+  KC_DKLIST F3          found.view
+  KC_DKLIST Alt+3       found.view
+  KC_DKLIST q           window.close
+end
+
+keymap vt100
+  KC_DKLIST Alt+Up      edit.pageup
+  KC_DKLIST Alt+Down    edit.pagedown
+  KC_DKLIST Esc <       edit.top
+  KC_DKLIST Esc >       edit.bottom
+end
+
+string STR_CANNOT_SHOW "show this"
+
+# ---- print queue ----
+string STR_PQ_TITLE "Print Queue"
+string STR_PQ_NOW "active"
+string STR_PQ_WAITS "waits"
+string STR_PQ_HERE "(here)"
+string STR_PQ_DOS "Jobs of this session. DOS has no print spooler."
+string STR_PQ_NONE "There is no print spooler on this machine (lpq not found)."
+string STR_PQ_EMPTY "No jobs in the spooler."
+string STR_PQ_SOME "Jobs of this session and of the spooler:"
+string STR_PQ_FAILED "The spooler cannot be asked: %s"
+string STR_PQ_OTHER "This job belongs to %s.\nYou can cancel your own jobs only."
+string STR_PQ_ASK "Cancel job %lu, %s?"
+string STR_PQ_KEPT "The job was not cancelled:\n%s"
+
+dialog DLG_QUEUE "Print Queue" 74 18
+  text   ID_PQ_STATE   2  0 70 1 "                                                                      "
+  label  -             3  2 69 "Rank    Owner         Job File                              Bytes"
+  list   ID_PQ_LIST    2  3 70 10
+  button ID_PQ_CANCEL 14 14 14 "&Cancel Job"
+  button ID_PQ_READ   30 14 14 "&Read Again"
+  button IDCANCEL     46 14 12 "Close" default
+end
+
+# ---- notifications ----
+string STR_NC_EMPTY "Nothing has happened in this session yet."
+
+dialog DLG_NOTICES "Notifications" 74 18
+  list   ID_NC_LIST    2  0 70 10
+  text   ID_NC_TEXT    2 11 70 2 "                                                                                                                                            "
+  button ID_NC_QUEUE  12 14 16 "&Print Queue..."
+  button ID_NC_CLEAR  30 14 12 "&Clear"
+  button IDCANCEL     44 14 12 "Close" default
+end
+
+# ---- comparing ----
+string STR_DC_TITLE "Compare"
+string STR_DC_WINDOW "Compare %s and %s"
+string STR_DC_OTHER "Compare With"
+string STR_DC_FIRST "Compare: First Document"
+string STR_DC_WORKING "Comparing ..."
+string STR_DC_HEAD "%s  |  %s   %u differences"
+string STR_DC_HEAD_ONE "%s  |  %s   %u difference"
+string STR_DC_HEAD_MORE "%s  |  %s   more than %u differences; not all shown"
+string STR_DC_HINT "~N~ next  ~P~ previous  ~D~ differences only  ~Enter~ open  ~Q~ close"
+string STR_DC_NO_MORE "No more differences that way."
+string STR_DC_SAME "No differences between\n%s and\n%s."
+string STR_DC_KINDS "These two cannot be compared.\nBoth must be texts, workbooks, or record files of the same kind."
+string STR_DC_CANNOT "compare the documents"
+string STR_DC_NO_VERSIONS "There is no earlier version of this document."
+
+dialog DLG_DC_VERSIONS "Compare with a Version" 64 16
+  label  -            3  0 59 "Changed          By         Changes  Comment"
+  list   ID_DC_LIST   2  1 60 11
+  button IDOK        18 12 12 "&Compare" default
+  button IDCANCEL    34 12 10 "Cancel"
+end
+
+# ---- activity ----
+string STR_DA_ONE "The last changes first: %s"
+string STR_DA_TITLE "Activity %s"
+string STR_DA_READING "Reading ... %u documents below %s"
+string STR_DA_DONE "%u documents below %s"
+string STR_DA_FULL "%u documents, the oldest changes not shown, below %s"
+string STR_DA_NONE "%u documents below %s"
+string STR_DA_HINT "~Enter~ one document  ~F3~ view  ~Q~ close"
+string STR_DA_FILE "file written; no history"
+string STR_DA_OPEN "%u changes, not saved"
+string STR_DA_SAVE "saved, %u changes  %s"
+string STR_DA_SAVES "%u changes, saved %u times"
+
+# ---- locks ----
+string STR_DL_TITLE "Lock"
+string STR_DL_CANNOT "take over the lock"
+string STR_DL_FREE "Nobody has %s open for changing."
+string STR_DL_MINE "%s is open for changing in this session."
+string STR_DL_ALIVE "%s is open for changing by\n%s on %s\nsince %s %s (process %lu).\n\nThat session is running, so its lock cannot be taken over.\nAsk its user to close the document."
+string STR_DL_STALE "%s was opened for changing by\n%s on %s, %s %s.\nThat session has ended without closing it.\n\nTake over the lock?"
+string STR_DL_ASK "%s is locked by\n%s on %s\nsince %s %s.\n\nTake over the lock only if you know that this session is gone.\nIf it still runs, what one of you writes will be lost.\nTake it over?"
+string STR_DL_DONE "The lock of %s was removed."
+
+# ---- how long versions stay ----
+string STR_DK_TITLE "History Settings"
+string STR_DK_RANGE "Please type a number from 0 to %ld."
+
+dialog DLG_KEEP "History Settings" 62 12
+  text   -             2  0 57 2 "Of older versions only the first of each hour, then of each\nday is kept. Versions with a comment always stay."
+  label  -             2  3 40 "One an &hour after so many days:"
+  edit   ID_DK_HOURLY 44  3 8 max=4 num
+  label  -             2  4 40 "One a &day after so many days:"
+  edit   ID_DK_DAILY  44  4 8 max=4 num
+  label  -             2  5 40 "&KB of history for a document:"
+  edit   ID_DK_KB     44  5 8 max=4 num
+  label  -             2  6 57 "0 days: never thinned. 0 KB: no history is kept."
+  button IDOK         18  8 10 "OK" default
+  button IDCANCEL     32  8 10 "Cancel"
+end
+
+# ---- the index ----
+string STR_FI_INDEX ", %lu left out by the index"
+string STR_DI_TITLE "Search Index"
+string STR_DI_USE "Usage: gus index [--all] [--quiet] [DIRECTORY]...\nMakes the index that speeds up Find in Files, or brings it up to date.\n  --all     read all files again\n  --quiet   print nothing unless something is wrong\n"
+string STR_DI_DONE "%lu files, %lu of them read, %lu words, %lu KB"
+string STR_DI_FULL "The index is full with %lu files; the search reads the others."
+string STR_DI_FAILED "gus index: %s\n"
+string STR_DI_LOCKED "Another session is making the index."
+string STR_DI_IS "The index is of %s %s and has %lu files."
+string STR_DI_ISNT "There is no index yet: Find in Files reads every file."
+string STR_DI_ASK "%s\n\nBring it up to date now?"
+string STR_DI_OTHER "%s\n\nIt was made elsewhere (index.file in the settings)."
+string STR_DI_WORKING "Reading the documents ..."
+string STR_DI_CANNOT "make the index"
+
+# ---- keys of the lists, commands from everywhere ----
+string STR_DX_FILES "Tag two files, or highlight one, that are not directories."
+
+menu MENU_DKLIST
+  popup "&File"
+    item "&Open..." file.open
+    item "Open &Selection" desk.select
+    item "&View" found.view
+    item "&Close" window.close
+    separator
+    item "E&xit" app.quit
+  end
+  popup "&View"
+    item "&Next Difference" list.next
+    item "&Previous Difference" list.prev
+    item "&Differences Only" list.only
+    separator
+    item "&Top" edit.top
+    item "&Bottom" edit.bottom
+  end
+  popup "&Tools"
+    item "&Home" desk.home
+    item "&File Manager" desk.files
+    item "C&ompare..." desk.compare
+    item "&Activity" desk.activity
+    item "Command &Palette..." app.palette
+  end
+  popup "&Window"
+    item "&List..." window.list
+    item "&Next" window.next
+    item "&Previous" window.prev
+    item "&Zoom" window.zoom
+    item "Cl&ose" window.close
+  end
+  popup "&Help"
+    item "&This Window" app.help
+    item "&Contents" app.help "contents"
+    item "&Keys" app.help "keys"
+  end
+end

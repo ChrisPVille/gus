@@ -22,6 +22,18 @@ $(GENDIR)/stamp: tools/grc.py $(GRC) res res/help
 $(GENSRC) $(GENHDR) $(GENDIR)/gus.hlp: $(GENDIR)/stamp
 	@test -f $@ || python3 tools/grc.py -o $(GENDIR) $(GRC)
 
+# The DOS edition: the same without what res/full.lst names. gusres.h is the
+# same file for all.
+GENDOS := $(B)/gendos
+GENSRC_DOS := $(patsubst $(GENDIR)/%,$(GENDOS)/%,$(GENSRC))
+$(GENDOS)/stamp: $(GENDIR)/stamp res/full.lst
+	@mkdir -p $(GENDOS)
+	python3 tools/grc.py --leave-out res/full.lst -o $(GENDOS) $(GRC)
+	@cmp $(GENDIR)/gusres.h $(GENDOS)/gusres.h
+	@touch $@
+$(GENSRC_DOS) $(GENDOS)/gus.hlp: $(GENDOS)/stamp
+	@test -f $@ || python3 tools/grc.py --leave-out res/full.lst -o $(GENDOS) $(GRC)
+
 KITDIR := $(B)/kit
 KITGRC := res/core.grc res/dialogs.grc res/test.grc
 KITSRC := $(patsubst %,$(KITDIR)/%.c,gusres gr_maps gr_core gr_core_m \

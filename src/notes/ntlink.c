@@ -72,18 +72,134 @@ int nt_go_titled(Notes *n, const char *title)
     return nt_show_new(n, path);
 }
 
+#ifdef GUS_FULL
+/* A link to something else than a note by its title, at the cursor or behind
+ * it. 1: it was followed. */
+static int follow_gus(Notes *n)
+{
+    const TxStore *t = n->tx->text;
+    const u32 pos = ed_pos(n->v);
+    u32 from = tx_para_start(t, pos);
+    const u16 room = APP_LINK_MAX * 2;
+    char *buf = (char *)mem_palloc(room), title[NT_TITLE];
+    AppLink *l = (AppLink *)mem_palloc(sizeof *l);
+    u16 k, len, start, other;
+    int ok = 0;
+
+    if (buf != NULL && l != NULL) {
+        if (pos - from > APP_LINK_MAX)
+            from = pos - APP_LINK_MAX;
+        len = tx_read(t, from, (u8 *)buf,
+                      (u16)GUS_MIN((u32)room, tx_para_end(t, pos) - from));
+        k = app_link_find(buf, len, (u16)(pos - from), &start);
+        /* One with a title may come first. */
+        if (k > 0 && from + start > pos &&
+            nt_link_at(t, pos, title, sizeof title) &&
+            gus_strnicmp(title, "gus:", 4) != 0) {
+            for (other = (u16)(pos - from); other < start &&
+                 buf[other] != '['; other++)
+                ;
+            if (other < start)
+                k = 0;
+        }
+        ok = k > 0 && app_link_parse(l, buf + start, k);
+    }
+    mem_pfree(buf);
+    if (ok)
+        (void)app_link_go(l, doc_path(n->doc));
+    mem_pfree(l);
+    return ok;
+}
+#endif
+
 int nt_follow(Notes *n)
 {
     char title[NT_TITLE];
 
     if (n->sel == NT_NONE || !nt_show(n, 0))
         return GE_NOTFOUND;
+#ifdef GUS_FULL
+    if (follow_gus(n))
+        return GE_OK;
+#endif
     if (!nt_link_at(n->tx->text, ed_pos(n->v), title, sizeof title)) {
         tui_status_msg(tui_str(STR_NT_NO_LINK));
         return GE_NOTFOUND;
     }
     return nt_go_titled(n, title);
 }
+
+/* ================= positions ================= */
+
+static int is_heading(u16 attr)
+{
+    const u16 style = attr & TXP_STYLE;
+
+    return style == TXS_TITLE || (style >= TXS_H1 && style <= TXS_H4);
+}
+
+int nt_go_pos(const char *pos)
+{
+    Notes *n = nt_now;
+    char buf[APP_POS_MAX + 1];
+    const TxStore *t;
+    u32 at, end;
+    u16 k;
+    i32 no;
+
+    if (n == NULL || n->doc == NULL)
+        return GE_NOTFOUND;
+    t = n->tx->text;
+    if (gus_strnicmp(pos, "par ", 4) == 0 && gus_atoi(pos + 4, &no) > 0 &&
+        no > 0) {
+        ed_goto(n->v, tx_para_pos(t, (u32)no - 1));
+        return GE_OK;
+    }
+    for (at = 0; at < tx_len(t); at = end + 1) {
+        end = tx_para_end(t, at);
+        if (!is_heading(tx_attr(t, end)))
+            continue;
+        k = tx_read(t, at, (u8 *)buf, (u16)GUS_MIN(end - at, APP_POS_MAX - 1));
+        buf[k] = 0;
+        if (gus_stricmp(buf, pos) == 0) {
+            ed_goto(n->v, at);
+            return GE_OK;
+        }
+    }
+    return GE_NOTFOUND;
+}
+
+#ifdef GUS_FULL
+int nt_copy_link(Notes *n)
+{
+    char title[NT_TITLE], path[GUS_PATH_MAX], pos[APP_POS_MAX];
+    const TxStore *t;
+    u32 at, end;
+    u16 k;
+    int rc = nt_path(&n->book, n->sel, path, sizeof path);
+
+    if (rc != GE_OK || nt_str(&n->book, n->sel, NT_S_TITLE, title,
+                              sizeof title) != GE_OK) {
+        tui_status_msg(tui_str(STR_NT_NO_NOTE));
+        return GE_NOTFOUND;
+    }
+    pos[0] = 0;
+    if (n->focus == NT_EDIT && n->doc != NULL) {
+        t = n->tx->text;
+        for (at = tx_para_start(t, ed_pos(n->v)); at > 0;
+             at = tx_para_start(t, at - 1)) {
+            end = tx_para_end(t, at);
+            if (end > at && is_heading(tx_attr(t, end))) {
+                k = tx_read(t, at, (u8 *)pos,
+                            (u16)GUS_MIN(end - at, APP_POS_MAX - 1));
+                pos[k] = 0;
+                break;
+            }
+        }
+    }
+    return app_link_copy(path, pos, pos[0] ? pos : title);
+}
+#endif
 
 /* ================= links to this note ================= */
 

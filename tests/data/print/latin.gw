@@ -1,0 +1,15 @@
+%gus write 1
+%title Grüße aus Köln – €
+%style report.gss
+%page a4
+@h1 Jürgen “quotes” café
+@p Jürgen Müller, Renée François, Åsa Sørensen, Muñoz, Straße, Ærø, «naïve» – yes — “no”, 5 €, Škoda, œuvre, ena.
+@p Row8 x€ x‚ xƒ x„ x… x† x‡ xˆ x‰ xŠ x‹ xŒ x
+@p Row9 x‘ x’ x“ x” x• x– x— x˜ x™ xš x› xœ x xŸ
+@p RowA x¡ x¢ x£ x¤ x¥ x¦ x§ x¨ x© xª x« x¬ x® x¯
+@p RowB x° x± x² x³ x´ xµ x¶ x· x¸ x¹ xº x» x¼ x½ x¾ x¿
+@p RowC xÀ xÁ xÂ xÃ xÄ xÅ xÆ xÇ xÈ xÉ xÊ xË xÌ xÍ xÎ xÏ
+@p RowD xĞ xÑ xÒ xÓ xÔ xÕ xÖ x× xØ xÙ xÚ xÛ xÜ xİ xŞ xß
+@p RowE xà xá xâ xã xä xå xæ xç xè xé xê xë xì xí xî xï
+@p RowF xğ xñ xò xó xô xõ xö x÷ xø xù xú xû xü xı xş xÿ
+@p Jürgen und Renée können über große Straßen gehen, außerdem überwältigend schöne Gärten sehen. Jürgen und Renée können über große Straßen gehen, außerdem überwältigend schöne Gärten sehen. Jürgen und Renée können über große Straßen gehen, außerdem überwältigend schöne Gärten sehen. Jürgen und Renée können über große Straßen gehen, außerdem überwältigend schöne Gärten sehen. Jürgen und Renée können über große Straßen gehen, außerdem überwältigend schöne Gärten sehen. Jürgen und Renée können über große Straßen gehen, außerdem überwältigend schöne Gärten sehen.

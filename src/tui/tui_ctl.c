@@ -16,7 +16,25 @@ int tui_ctl_is_field(const Ctl *c)
 
 int tui_ctl_takes_letters(const Ctl *c)
 {
-    return c->kind == RC_EDIT || c->kind == RC_COMBO || c->kind == RC_LIST;
+    return c->kind == RC_EDIT || c->kind == RC_COMBO ||
+        tui_ctl_is_list(c) || c->kind == RC_GRID;
+}
+
+int tui_ctl_is_list(const Ctl *c)
+{
+    return c->kind == RC_LIST || c->kind == RC_TREE;
+}
+
+TuiGrid *tui_ctl_grid(TuiDlg *d, int i)
+{
+    const Ctl *c = &d->ctl[i];
+    TuiGrid *g = (TuiGrid *)c->ctx;
+
+    if (c->kind != RC_GRID || g == NULL)
+        return NULL;
+    if (g->w != d->win || g->cw != c->w)
+        tui_grid_place(g, d->win, c->x, c->y, c->w, c->h);
+    return g;
 }
 
 const char *tui_ctl_row(const Ctl *c, u16 row)
@@ -177,13 +195,80 @@ static void paint_progress(TuiDlg *d, const Ctl *c)
     tw_puts(d->win, c->x + all, c->y, buf, a);
 }
 
+int tui_ctl_tab(const Ctl *c, int n, const char **at)
+{
+    const char *s = c->text, *e;
+
+    for (; n > 0 && *s; s++)
+        n -= *s == '|';
+    for (e = s; *e && *e != '|'; e++)
+        ;
+    *at = s;
+    return (int)(e - s);
+}
+
+/* Copies name n of tabs; returns the cells it takes. */
+static int tab_name(const Ctl *c, int n, char *buf, u16 size)
+{
+    const char *s;
+    int len = tui_ctl_tab(c, n, &s);
+
+    gus_strlcpy(buf, s, (u16)GUS_MIN(len + 1, (int)size));
+    return tui_label_len(buf);
+}
+
+int tui_ctl_tab_find(const Ctl *c, int x, int letter)
+{
+    char name[32];
+    int i, at = 0, n;
+
+    for (i = 0; i < (int)c->lv.count; i++) {
+        n = tab_name(c, i, name, sizeof name) + 2;
+        if (letter ? tui_label_hot(name) == letter : x >= at && x < at + n)
+            return i;
+        at += n + 1;
+    }
+    return -1;
+}
+
+/* " One | Two | Three ", the page that is shown highlighted. */
+static void paint_tabs(TuiDlg *d, const Ctl *c, int focus)
+{
+    ScrAttr a = base(d, TR_LABEL), hot = base(d, TR_LABEL_HOT), use;
+    char name[32];
+    int i, n, x = c->x, on;
+
+    for (i = 0; i < (int)c->lv.count; i++) {
+        n = tab_name(c, i, name, sizeof name);
+        on = i == (int)c->lv.sel;
+        use = !on ? a : tui_attr(focus ? TR_LIST_SEL : TR_LIST_SEL_BLUR);
+        tw_put(d->win, x, c->y, (u8)(on ? '[' : ' '), use);
+        tui_label_draw(d->win, x + 1, c->y, name, use, on ? use : hot);
+        tw_put(d->win, x + 1 + n, c->y, (u8)(on ? ']' : ' '), use);
+        x += n + 2;
+        if (i + 1 < (int)c->lv.count)
+            tw_put(d->win, x++, c->y, SG_VLINE, a);
+    }
+}
+
+/* What is before the text of a row of a tree: its depth, and + or -. */
+static int tree_lead(const Ctl *c, u16 row, char *mark)
+{
+    const u8 node = c->node != NULL ? c->node(c->ctx, row) : 0;
+
+    *mark = (char)(!(node & TUI_TREE_KIDS) ? ' ' :
+                   node & TUI_TREE_OPEN ? '-' : '+');
+    return 2 * (node & 31);
+}
+
 /* Rows of a list with its corner at (x, y) in w. */
 static void paint_rows(TuiWin *w, const Ctl *c, const ListView *v, int x,
                        int y, int focus)
 {
     ScrAttr a = tui_attr(TR_LIST), sel, use;
-    int i, y0, y1, bar = v->count > v->h, width = v->w - 1, thumb = -1;
+    int i, y0, y1, bar = v->count > v->h, width = v->w - 1, thumb = -1, in;
     const char *s;
+    char mark;
     u16 row;
 
     if (bar)
@@ -199,7 +284,14 @@ static void paint_rows(TuiWin *w, const Ctl *c, const ListView *v, int x,
             use = row == v->sel ? sel : a;
             s = tui_ctl_row(c, row);
             tw_put(w, x, y + i, ' ', use);
-            put_padded(w, x + 1, y + i, s, (int)strlen(s), width - 1, use,
+            in = 1;
+            if (c->kind == RC_TREE) {
+                in += GUS_MIN(tree_lead(c, row, &mark), width - 4);
+                tw_fill(w, x + 1, y + i, in - 1, 1, ' ', use);
+                tw_put(w, x + in++, y + i, (u8)mark, use);
+                tw_put(w, x + in++, y + i, ' ', use);
+            }
+            put_padded(w, x + in, y + i, s, (int)strlen(s), width - in, use,
                        use);
         } else {
             tw_fill(w, x, y + i, width, 1, ' ', a);
@@ -232,7 +324,15 @@ static void paint_ctl(TuiDlg *d, int i)
     case RC_RADIO:
         paint_mark(d, c);
         break;
+    case RC_TABS:
+        paint_tabs(d, c, focus);
+        break;
+    case RC_GRID:
+        if (c->ctx != NULL)
+            tui_grid_paint(tui_ctl_grid(d, i));
+        break;
     case RC_LIST:
+    case RC_TREE:
         paint_rows(d->win, c, &c->lv, c->x, c->y,
                    focus || (i == d->link && d->focus >= 0 &&
                              d->ctl[d->focus].kind == RC_EDIT));
@@ -252,8 +352,8 @@ static void paint_ctl(TuiDlg *d, int i)
 /* 1 if the control draws every cell of its place. */
 static int opaque(const Ctl *c)
 {
-    return c->kind == RC_EDIT || c->kind == RC_COMBO || c->kind == RC_LIST ||
-        c->kind == RC_BUTTON || c->kind == RC_PROGRESS;
+    return c->kind == RC_EDIT || c->kind == RC_COMBO || tui_ctl_is_list(c) ||
+        (c->kind == RC_GRID && c->ctx != NULL) || c->kind == RC_BUTTON || c->kind == RC_PROGRESS;
 }
 
 void tui_ctl_paint(TuiDlg *d)
@@ -273,7 +373,7 @@ void tui_ctl_paint(TuiDlg *d)
             tw_fill(d->win, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, ' ',
                     base(d, TR_DIALOG));
         for (i = 0, c = d->ctl; i < d->n; i++, c++) {
-            if ((c->st & CS_HIDDEN) || c->y >= r.y1 || c->y + c->h <= r.y0 ||
+            if ((c->st & CS_GONE) || c->y >= r.y1 || c->y + c->h <= r.y0 ||
                 c->x >= r.x1 || c->x + c->w <= r.x0)
                 continue;
             if (pass == 1) {
@@ -294,14 +394,15 @@ void tui_ctl_damage(TuiDlg *d, int i)
     if (d->win == NULL || i < 0)
         return;
     c = &d->ctl[i];
-    if (!(c->st & CS_HIDDEN))
+    if (!(c->st & CS_GONE))
         tui_win_invalidate(d->win, c->x, c->y, c->w, c->h);
 }
 
 void tui_ctl_cursor(TuiDlg *d)
 {
     const Ctl *c;
-    int x, y, shape = 1;
+    char name[32];
+    int x, y, shape = 1, i;
 
     if (d->win == NULL)
         return;
@@ -312,6 +413,8 @@ void tui_ctl_cursor(TuiDlg *d)
     c = &d->ctl[d->focus];
     x = c->x;
     y = c->y;
+    if (c->kind == RC_GRID)
+        return;                 /* it knows better */
     if (tui_ctl_is_field(c)) {
         x += c->cur - c->left;
     } else if (c->kind == RC_CHECK || c->kind == RC_RADIO) {
@@ -319,8 +422,11 @@ void tui_ctl_cursor(TuiDlg *d)
     } else {
         /* These are highlighted: the cursor shows only where it must. */
         shape = !scr_caps()->hide_cursor;
-        if (c->kind == RC_LIST)
+        if (tui_ctl_is_list(c))
             y += c->lv.sel - c->lv.top;
+        else if (c->kind == RC_TABS)
+            for (x++, i = 0; i < (int)c->lv.sel; i++)
+                x += tab_name(c, i, name, sizeof name) + 3;
         else if (c->kind == RC_BUTTON)
             x += GUS_MAX(1, (c->w - tui_label_len(c->text)) / 2);
     }
@@ -502,6 +608,48 @@ int tui_ctl_field_key(TuiDlg *d, int i, u16 key)
     return 1;
 }
 
+static void (*clip_put)(const char *, u16);
+static void (*clip_get)(char *, u16);
+
+void tui_field_clip(void (*put)(const char *, u16),
+                    void (*get)(char *, u16))
+{
+    clip_put = put;
+    clip_get = get;
+}
+
+/* A field has no selection but all of it, which is what is cut and copied. */
+int tui_ctl_field_clip(TuiDlg *d, int i, u16 key)
+{
+    Ctl *c = &d->ctl[i];
+    char buf[ROW_MAX];
+    u16 cmd, k;
+
+    if (clip_put == NULL || !(key & (u16)~SK_BASE))
+        return 0;
+    cmd = tui_key_cmd(KC_EDIT, key);
+    if (cmd == CMD_EDIT_PASTE) {
+        clip_get(buf, sizeof buf);
+        for (k = 0; buf[k]; k++)
+            if ((u8)buf[k] >= ' ')
+                field_insert(d, i, buf[k]);
+        return 1;
+    }
+    if (cmd != CMD_EDIT_CUT && cmd != CMD_EDIT_COPY)
+        return 0;
+    if (c->len == 0 || (c->flags & RCF_PASSWORD)) {
+        scr_bell();
+        return 1;
+    }
+    clip_put(c->buf, c->len);
+    if (cmd == CMD_EDIT_CUT) {
+        c->left = 0;
+        field_unselect(d, c);
+        field_cut(d, i, 0, c->len);
+    }
+    return 1;
+}
+
 void tui_ctl_field_click(TuiDlg *d, int i, int x)
 {
     field_move(d, &d->ctl[i], d->ctl[i].left + x);
@@ -638,7 +786,7 @@ void tui_ctl_list_go(TuiDlg *d, int i, u16 row)
         (row == c->lv.sel &&
          (c->buf == NULL || strcmp(c->buf, tui_ctl_row(c, row)) == 0)))
         return;
-    if (c->kind == RC_LIST) {
+    if (tui_ctl_is_list(c)) {
         rows_select(d->win, &c->lv, c->x, c->y, row);
     } else {
         c->lv.sel = row;
@@ -661,12 +809,61 @@ int tui_ctl_list_key(TuiDlg *d, int i, u16 key)
     return used;
 }
 
+/* Asks the dialog to open or close the selected row. */
+static void tree_turn(TuiDlg *d, int i, int open)
+{
+    tui_dlg_notify(d, open ? TUI_DM_OPEN : TUI_DM_CLOSE, i);
+}
+
+int tui_ctl_tree_key(TuiDlg *d, int i, u16 key)
+{
+    const Ctl *c = &d->ctl[i];
+    u16 row = c->lv.sel;
+    u8 node;
+
+    if (c->node == NULL || row >= c->lv.count)
+        return 0;
+    node = c->node(c->ctx, row);
+    if (key == '+' || key == '-' || key == ' ') {
+        if ((node & TUI_TREE_KIDS) &&
+            (key == ' ' || (key == '-') == ((node & TUI_TREE_OPEN) != 0)))
+            tree_turn(d, i, !(node & TUI_TREE_OPEN));
+        return 1;
+    }
+    if (key == SK_RIGHT) {
+        if (!(node & TUI_TREE_KIDS))
+            return 1;
+        if (!(node & TUI_TREE_OPEN))
+            tree_turn(d, i, 1);
+        else
+            tui_ctl_list_go(d, i, (u16)(row + 1));
+        return 1;
+    }
+    if (key != SK_LEFT)
+        return 0;
+    if (node & TUI_TREE_OPEN) {
+        tree_turn(d, i, 0);
+        return 1;
+    }
+    while (row > 0 && (c->node(c->ctx, row) & 31) >= (node & 31))
+        row--;
+    if ((c->node(c->ctx, row) & 31) < (node & 31))
+        tui_ctl_list_go(d, i, row);
+    return 1;
+}
+
 int tui_ctl_list_click(TuiDlg *d, int i, int x, int y)
 {
+    const Ctl *c = &d->ctl[i];
     int hit;
-    u16 row = rows_click(&d->ctl[i].lv, x, y, &hit);
+    char mark;
+    u16 row = rows_click(&c->lv, x, y, &hit);
 
     tui_ctl_list_go(d, i, row);
+    if (hit && c->kind == RC_TREE && x == 1 + tree_lead(c, row, &mark)) {
+        (void)tui_ctl_tree_key(d, i, ' ');
+        return 0;               /* not one half of a double click */
+    }
     return hit;
 }
 
@@ -679,8 +876,15 @@ static void drop_paint(TuiWin *w)
     paint_rows(w, &d->ctl[d->focus], &d->dlv, 0, 0, 1);
 }
 
+static int drop_event(TuiWin *w, const TuiEvent *ev)
+{
+    if (ev->type == TUI_EV_LINE)
+        tui_lin_drop((TuiDlg *)tui_win_data(w), ev->key);
+    return 0;
+}
+
 static const TuiWinClass drop_class = {
-    "list", KC_LIST, 0, drop_paint, NULL, NULL, NULL, NULL, NULL, NULL
+    "list", KC_LIST, 0, drop_paint, drop_event, NULL, NULL, NULL, NULL, NULL
 };
 
 /* Selects a row of the open list. */

@@ -25,6 +25,7 @@ string STR_HELP_BAR "&Contents   &Index   &Back   C&lose"
 # ---- file dialog ----
 string STR_REPLACE "%s exists already.\nReplace it?"
 string STR_FD_MANY "There are more: type the name"
+string STR_FD_SHORT "A name that DOS takes; Save again to use it"
 string STR_FD_DIR "In %s"
 
 # ---- dates ----
@@ -50,6 +51,8 @@ string STR_GE_CANCEL "it was cancelled"
 string STR_GE_INTERNAL "of an error in the program"
 string STR_GE_EOF "the file ends too early"
 string STR_GE_BUSY "it is in use"
+string STR_GE_FULL "the disk is full"
+string STR_GE_NOTREADY "the printer is not ready: is it on, is there paper?"
 string STR_GE_OTHER "of an unknown error"
 
 # ---- dialogs ----

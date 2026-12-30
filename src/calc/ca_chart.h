@@ -21,6 +21,7 @@ typedef struct CaChart {        /* 900 bytes: not on the stack */
      * for them, and then the picture. */
     u8 has[CA_CH_KEPT];         /* 1 + what value() returned; 0: not read */
     FmNum kept[CA_CH_KEPT];
+    u16 last_n, last_row;       /* where row n of those that show was */
 } CaChart;
 
 #define CA_CHART_KEY 12

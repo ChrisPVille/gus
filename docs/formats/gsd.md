@@ -3,7 +3,7 @@
 A sorted, compressed word list that can be searched on the disk, reading one
 block of 1 KB for a lookup. `tools/mkdict.py` writes it from word lists on the
 build host, `src/spell/spdict.c` reads it. `mkdict.py --dump FILE.gsd` checks
-a file and prints it as text.
+a file and prints it as text; so does `gus dump`.
 
 All integers are big-endian. The file has four parts:
 

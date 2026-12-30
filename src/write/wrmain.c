@@ -29,7 +29,7 @@ static void tell(const WrDoc *d, const DocOpenInfo *info)
     if (info->no_journal)
         tui_msgboxf(tui_str(STR_WR_OPEN), TUI_MB_OK,
                     tui_str(STR_WR_NO_JOURNAL), name);
-    if (info->recovered)
+    if (!app_doc_completed(name, info) && info->recovered)
         tui_msgboxf(tui_str(STR_WR_RECOVER_TITLE), TUI_MB_OK,
                     tui_str(STR_WR_RECOVERED), name,
                     (unsigned long)info->recovered_ops);
@@ -57,11 +57,14 @@ int wr_show(WrDoc *d, int rc, const char *name, const DocOpenInfo *info)
 
 int wr_import(const char *path, int reflow)
 {
-    static char abs[GUS_PATH_MAX];
+    char abs[GUS_PATH_MAX];
     WrDoc *d = NULL;
     TxDoc *tx;
     int rc = os_path_abs(abs, sizeof abs, path);
-    int fmt = wr_format_of(path) == WF_MD ? WF_MD : WF_TXT;
+    int fmt = wr_format_of(path);
+
+    if (fmt != WF_MD && fmt != WF_RTF)
+        fmt = WF_TXT;
 
     if (rc == GE_OK)
         rc = wr_read_file(&tx, abs, fmt, reflow);
@@ -101,7 +104,7 @@ int wr_open(const char *path)
         tui_win_activate(wr_win_of(d)->win);
         return GE_OK;
     }
-    if (wr_format_of(path) != WF_MD && wr_format_of(path) != WF_TXT)
+    if (wr_format_of(path) < WF_TXT || wr_format_of(path) > WF_RTF)
         rc = wr_doc_open(&d, path, 0, &info);
     else if ((rc = os_stat(path, &st)) != GE_NOTFOUND)
         return wr_import(path, 1);
@@ -111,34 +114,26 @@ int wr_open(const char *path)
             return GE_CANCEL;
         rc = wr_doc_open(&d, path, DOC_CREATE, &info);
     }
-    return wr_show(d, rc, name, &info);
+    rc = wr_show(d, rc, name, &info);
+    if (rc == GE_OK)
+        wr_links_opened(d);
+    return rc;
 }
 
 /* ================= idle work ================= */
 
+/* The sign in the status line shows how a save goes on: the file is written in
+ * idle time. The session tells the user if that fails. */
+static void show_saving(WrDoc *d)
+{
+    d->saving = (u8)doc_saving(d->doc);
+    d->save_err = (i8)doc_save_error(d->doc);
+    wr_status_due(d);
+}
+
 /* Design rule 8: at most one slice. Between ticks of the kit's clock, which
  * come once a second, it is called when a key was handled, so a pause in
  * the typing never leaves the journal waiting for longer than that. */
-/* Tells the user how a save goes on: the file is written in idle time. */
-static void show_saving(WrDoc *d)
-{
-    const int now = doc_saving(d->doc), err = doc_save_error(d->doc);
-    char name[OS_NAME_MAX];
-
-    if (now != d->saving)
-        wr_status_due(d);
-    d->saving = (u8)now;
-    if (err != GE_OK && err != d->save_err) {
-        wr_doc_name(d, name, sizeof name);
-        tui_status_msgf(tui_str(err == GE_LOCKED ? STR_WR_TAKEN
-                                                 : STR_WR_LATER),
-                        name, wr_reason(err));
-        scr_bell();
-        wr_status_due(d);
-    }
-    d->save_err = (i8)err;
-}
-
 int wr_idle(void *ctx)
 {
     WrDoc *d;
@@ -147,8 +142,8 @@ int wr_idle(void *ctx)
 
     (void)ctx;
     if (wr_docs == NULL)
-        return wr_print_slice();
-    now = os_ticks();
+        return 0;
+    now = tui_clock();
     for (d = wr_docs; d != NULL; d = d->next) {
         if (now - d->tick_at >= TICK_MS) {
             d->tick_at = now;
@@ -167,8 +162,6 @@ int wr_idle(void *ctx)
         if (rc)
             return 1;
     }
-    if (wr_print_slice())
-        return 1;
     for (d = wr_docs; d != NULL; d = d->next)
         if (d->kind->pages && now - d->edit_at >= PAGES_MS &&
             wr_pages_slice(d))
@@ -179,24 +172,16 @@ int wr_idle(void *ctx)
 /* ================= commands that work everywhere ================= */
 
 /* Before leaving: asks about each document once, though it may have several
- * windows, and about a job that is not finished. 0: stay. */
+ * windows. 0: stay. */
 static int may_quit(void)
 {
     WrDoc *d;
-    int id;
 
     for (d = wr_docs; d != NULL; d = d->next)
         d->asked = 0;
     for (d = wr_docs; d != NULL; d = d->next)
         if (!wr_doc_ask(d))
             return 0;
-    if (wr_printing()) {
-        id = tui_msgbox(tui_str(STR_WR_PRINT_TITLE),
-                        tui_str(STR_WR_PR_QUIT), TUI_MB_YESNOCANCEL);
-        if (id == IDCANCEL || (id == IDYES && wr_print_wait() != GE_OK))
-            return 0;
-        wr_print_cancel();
-    }
     return 1;
 }
 
@@ -207,9 +192,6 @@ static int command(void *ctx, u16 cmd, const TuiArg *arg)
     switch (cmd) {
     case CMD_APP_QUIT:
         return may_quit() ? GE_UNSUPPORTED : GE_OK;
-    case CMD_FILE_CANCELPRINT:
-        wr_print_cancel();
-        return GE_OK;
     case CMD_VIEW_SPELLING:
         wr_spell_toggle();
         return GE_OK;
@@ -220,13 +202,9 @@ static int command(void *ctx, u16 cmd, const TuiArg *arg)
 static u8 cmd_state(void *ctx, u16 cmd)
 {
     (void)ctx;
-    switch (cmd) {
-    case CMD_FILE_CANCELPRINT:
-        return (u8)(wr_printing() ? TUI_CS_ENABLED : 0);
-    case CMD_VIEW_SPELLING:
+    if (cmd == CMD_VIEW_SPELLING)
         return (u8)(TUI_CS_ENABLED |
                     (wr_spell_marks_on() ? TUI_CS_CHECKED : 0));
-    }
     return TUI_CS_UNKNOWN;
 }
 
@@ -236,17 +214,21 @@ static int init(void)
 {
     int rc;
 
+    doc_type_add(&ed_doctype_write);
+#ifdef GUS_FULL
+    (void)app_go_set("write", wr_go_pos);
+#endif
     wr_spell_reset();
     wr_find_reset();
     rc = tui_cmd_handler(command, cmd_state, NULL);
     return rc != GE_OK ? rc : tui_idle_add(wr_idle, NULL);
 }
 
-/* The title a .gw file has in its header lines, or "". */
-static void read_title(const char *path, char *buf, u16 size)
+void wr_file_prop(const char *path, const char *key, char *buf, u16 size)
 {
-    static u8 b[256];
-    static char line[100];
+    u8 b[256];
+    char line[100];
+    const u16 n = (u16)strlen(key);
     OsFile f = os_open(path, OS_RD);
     IoRd r;
     int more;
@@ -258,8 +240,8 @@ static void read_title(const char *path, char *buf, u16 size)
     do {
         if (io_get_line(&r, line, sizeof line, &more) < 0 || line[0] != '%')
             break;
-        if (strncmp(line, "%title ", 7) == 0)
-            gus_strlcpy(buf, line + 7, size);
+        if (strncmp(line, key, n) == 0)
+            gus_strlcpy(buf, line + n, size);
     } while (buf[0] == 0);
     os_close(f);
 }
@@ -275,16 +257,17 @@ static int describe(const char *path, char *buf, u16 size)
     large = st.size >= 10240;
     title[0] = 0;
     if (fmt == WF_GW)
-        read_title(path, title, sizeof title);
+        wr_file_prop(path, "%title ", title, sizeof title);
     gus_fmt(buf, size, tui_str(title[0] ? STR_WR_DESCRIBE_T
                                         : STR_WR_DESCRIBE),
-            tui_str(fmt == WF_MD ? STR_WR_KIND_MD : fmt == WF_TXT ?
-                    STR_WR_KIND_TXT : STR_WR_KIND_GW),
+            tui_str(fmt == WF_MD ? STR_WR_KIND_MD :
+                    fmt == WF_RTF ? STR_WR_KIND_RTF :
+                    fmt == WF_TXT ? STR_WR_KIND_TXT : STR_WR_KIND_GW),
             (unsigned long)(large ? (st.size + 1023) / 1024 : st.size),
             tui_str(large ? STR_WR_KB : STR_WR_BYTES), title);
     return GE_OK;
 }
 
 const GusModule write_module = {
-    "write", "Write", "gw;txt;md", init, wr_open, wr_batch, describe
+    "write", "Write", "gw;txt;md;rtf", init, wr_open, wr_batch, describe
 };

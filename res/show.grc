@@ -95,6 +95,7 @@ string STR_SH_EXPORT "Export"
 string STR_SH_FORMS "Slides\nHandouts, 2 on a page\nHandouts, 4 on a page\nHandouts, 6 on a page\nNotes pages"
 string STR_SH_NO_SLIDE "There is no slide with this number"
 string STR_SH_NO_LAYOUT "There is no layout \"%s\""
+string STR_SH_CH_HOW "Chart... in the Slides menu puts the chart on this slide"
 string STR_SH_FIRST "This is the first slide"
 string STR_SH_LAST "This is the last slide"
 string STR_SH_END "End of the presentation: Space leaves, Backspace goes back"
@@ -149,6 +150,7 @@ menu MENU_SHOW
     item "&Close" file.close
     item "&Save" file.save
     item "Save &As..." file.saveas
+    item "Document Tit&le..." file.title
     item "Ve&rsions..." file.versions
     item "&Import..." file.import
     item "&Export..." file.export
@@ -165,6 +167,7 @@ menu MENU_SHOW
     separator
     item "Cu&t" edit.cut
     item "&Copy" edit.copy
+    item "Copy Lin&k" link.copy
     item "&Paste" edit.paste
     item "Select &All" edit.selectall
     separator
@@ -317,7 +320,7 @@ dialog DLG_SH_SETUP "Deck Setup" 62 14
   button IDCANCEL       32 10 10 "Cancel"
 end
 
-dialog DLG_SH_PRINT "Print" 60 18
+dialog DLG_SH_PRINT "Print" 60 20
   label  -               2  1 10 "Pr&inter:"
   edit   ID_SH_PRINTER  13  1 42 max=60
   text   -              13  2 42 1 "(empty: the usual one)"
@@ -326,18 +329,20 @@ dialog DLG_SH_PRINT "Print" 60 18
   group  -               1  6 23 4 "Pages"
   radio  ID_SH_ALL       3  7 10 "&All"
   radio  ID_SH_SOME      3  8 10 "&Some:"
-  group  -              25  6 23 5 "Print as"
+  group  -              25  6 23 7 "Print as"
   radio  ID_SH_AS_PS    27  7 18 "&PostScript"
   radio  ID_SH_AS_PCL   27  8 18 "P&CL (LaserJet)"
-  radio  ID_SH_AS_TEXT  27  9 18 "Plain te&xt"
-  label  -               2 11 10 "&From page:"
-  edit   ID_SH_FROM     13 11  7 max=5 num
-  label  -              23 11  8 "&to page:"
-  edit   ID_SH_TO       32 11  7 max=5 num
-  label  -               2 12 10 "C&opies:"
-  edit   ID_SH_COPIES   13 12  7 max=2 num
-  button IDOK           17 14 10 "Print" default
-  button IDCANCEL       31 14 10 "Cancel"
+  radio  ID_SH_AS_FX    27  9 18 "&Epson FX"
+  radio  ID_SH_AS_LQ    27 10 18 "Epson L&Q"
+  radio  ID_SH_AS_TEXT  27 11 18 "Plain te&xt"
+  label  -               2 13 10 "&From page:"
+  edit   ID_SH_FROM     13 13  7 max=5 num
+  label  -              23 13  8 "&to page:"
+  edit   ID_SH_TO       32 13  7 max=5 num
+  label  -               2 14 10 "C&opies:"
+  edit   ID_SH_COPIES   13 14  7 max=2 num
+  button IDOK           17 16 10 "Print" default
+  button IDCANCEL       31 16 10 "Cancel"
 end
 
 dialog DLG_SH_EXPORT "Export" 48 15

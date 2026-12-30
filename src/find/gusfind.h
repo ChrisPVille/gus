@@ -32,6 +32,7 @@
 
 #include "gus.h"
 #include "gusos.h"
+#include "gusio.h"
 
 /* ================= what to look for ================= */
 
@@ -103,6 +104,7 @@ typedef struct FindStats {
     u32 kb;                     /* read */
     u16 failed;                 /* files and directories not readable */
     u16 skipped;                /* directories too deep or too many */
+    u32 spared;                 /* files an index has shown not to have it */
 } FindStats;
 void find_stats(const Find *f, FindStats *s);
 
@@ -143,15 +145,15 @@ u16 find_gw_line(const u8 *line, u16 n, u8 *out, u8 *exact);
  * the id of the record. */
 u16 find_grf_line(void *state, const u8 *line, u16 n, u8 *out, u32 *para);
 
-/* ================= an index (DK-17, not built) =================
+/* ================= an index (DK-17) =================
  * The files to be read come from a FindSource. The one built in walks the
  * directories. An index is another one: from the words of the query it names
  * the files that may hold them. These are read all the same, so an index may
  * name too many, and what it gives need not be up to date but for files it
  * leaves out: those changed since it was made must be among its answers. */
 typedef struct FindSource {
-    /* GE_UNSUPPORTED: cannot answer this query (a regular expression,
-     * directories it does not cover); then the directories are walked. */
+    /* GE_UNSUPPORTED: cannot answer this query (a regular expression, no
+     * words); then the directories are walked. */
     int (*begin)(void **state, const FindQuery *q, const char *const *roots,
                  int n);
     /* The next file. GE_OK, GE_BUSY after about 10 ms of work, GE_EOF. */
@@ -161,5 +163,43 @@ typedef struct FindSource {
 
 /* Asks *s first in all searches that begin from now on; NULL: none. */
 void find_set_source(const FindSource *s);
+
+/* The index in a file (docs/formats/gfi.md). It has the words of the files
+ * below up to four directories. The search still walks the directories, looks at
+ * the date and size of each file, and reads those that have the words or are
+ * not in the index as they are now: it finds the same with and without. An
+ * index that is damaged or missing is not used. */
+extern const FindSource find_index_source;
+/* The file it is in; NULL: there is none. dirs: where the directories of an
+ * index made on another machine are here, in its order, separated by ';';
+ * NULL: it was made here. */
+void find_index_set(const char *path, const char *dirs);    /* NULL: none,
+                                 * and its memory is free */
+/* When the index was made, 0: there is none that can be used. files may be
+ * NULL. */
+u32 find_index_time(u32 *files);
+
+typedef struct FindIndexer FindIndexer;
+typedef struct FindIndexStats {
+    u32 files, read;            /* in the index; read for it now */
+    u32 words, bytes;           /* different ones; size of the index */
+    u16 failed;
+    u8 full;                    /* there are more files than it can hold */
+} FindIndexStats;
+/* Makes the index of these directories in the file at path, from the one there
+ * if all is 0: then only files that have changed are read. Its directory
+ * must exist; there it also has temporary files and a lock. GE_LOCKED: another
+ * session is at it. The old index stays until the new one is complete. */
+int find_index_begin(FindIndexer **out, const char *path,
+                     const char *const *roots, int n, int all);
+int find_index_step(FindIndexer *x);    /* GE_BUSY, GE_EOF: done, or an error */
+void find_index_stats(const FindIndexer *x, FindIndexStats *s);
+void find_index_end(FindIndexer *x);    /* before it is done: nothing changes */
+int find_index_dump(const char *path, IoWr *w);
+
+/* Finds the files with a link to an object (gusapp.h): that at pos ("17", ""
+ * for any) in the document at path. As find_begin(); an index makes it fast. */
+int find_begin_links(Find **out, const char *path, const char *pos,
+                     const char *const *roots, int n);
 
 #endif

@@ -1,0 +1,343 @@
+# english.txt -- a small thesaurus for Write, made by hand for GUS.
+# Copyright (C) 2026 the authors of GUS. GPL-3.0-only, like the program.
+#
+# kind: words that mean about the same | words that mean the opposite
+# tools/mkthes.py makes english.gth of it. A word can be in several lines.
+
+adj: big, large, great, huge, considerable, substantial | small, little, tiny
+adj: huge, enormous, immense, vast, gigantic | tiny, minute, minuscule
+adj: small, little, slight, minor, modest | big, large
+adj: important, significant, essential, vital, major, crucial | unimportant, trivial, minor
+adj: good, fine, excellent, sound, satisfactory | bad, poor
+adj: good, kind, generous, decent | wicked, cruel
+adj: bad, poor, inferior, unsatisfactory, faulty | good, excellent
+adj: bad, wicked, evil, immoral | good, virtuous
+adj: new, recent, modern, fresh, novel, current | old, dated
+adj: old, aged, ancient, elderly | young
+adj: old, former, previous, past, earlier | current, present
+adj: young, youthful, juvenile | old, aged
+adj: quick, fast, rapid, swift, speedy, prompt | slow
+adj: slow, gradual, leisurely, unhurried, sluggish | quick, fast
+adj: easy, simple, effortless, straightforward | difficult, hard
+adj: difficult, hard, demanding, challenging, tricky, awkward | easy, simple
+adj: hard, solid, firm, rigid, stiff | soft
+adj: soft, tender, supple, yielding | hard, firm
+adj: simple, plain, basic, elementary, uncomplicated | complex, complicated
+adj: complex, complicated, intricate, involved | simple
+adj: clear, plain, obvious, evident, apparent, unmistakable | unclear, obscure
+adj: clear, transparent, limpid | cloudy, opaque
+adj: unclear, vague, obscure, ambiguous, uncertain | clear
+adj: true, correct, right, accurate, exact, precise | false, wrong
+adj: true, real, genuine, authentic | false, fake
+adj: false, untrue, wrong, incorrect, mistaken | true, correct
+adj: different, distinct, unlike, dissimilar | same, similar
+adj: similar, alike, comparable, akin | different
+adj: same, identical, equal, equivalent | different
+adj: certain, sure, definite, positive, convinced | uncertain, doubtful
+adj: doubtful, uncertain, questionable, dubious, unsure | certain, sure
+adj: possible, feasible, conceivable, practicable | impossible
+adj: probable, likely, presumable | improbable, unlikely
+adj: necessary, needed, required, essential, indispensable | unnecessary, superfluous
+adj: useful, helpful, handy, practical, beneficial | useless
+adj: useless, worthless, futile, pointless, vain | useful
+adj: strong, powerful, sturdy, robust, mighty | weak
+adj: weak, feeble, frail, delicate | strong, powerful
+adj: happy, glad, pleased, delighted, cheerful, content | unhappy, sad
+adj: sad, unhappy, sorrowful, gloomy, miserable, dejected | happy, cheerful
+adj: angry, furious, irate, annoyed, cross, indignant | calm
+adj: calm, peaceful, quiet, serene, tranquil, composed | agitated, excited
+adj: quiet, silent, still, hushed, noiseless | loud, noisy
+adj: loud, noisy, deafening, blaring | quiet, silent
+adj: brave, courageous, bold, daring, valiant, fearless | cowardly, timid
+adj: afraid, frightened, scared, fearful, anxious | unafraid, fearless
+adj: clever, intelligent, bright, smart, able, gifted | stupid, dull
+adj: stupid, foolish, silly, unwise, senseless | clever, wise
+adj: careful, cautious, prudent, attentive, thorough | careless
+adj: careless, negligent, heedless, thoughtless, sloppy | careful
+adj: beautiful, lovely, pretty, handsome, attractive | ugly
+adj: ugly, unsightly, unattractive, hideous | beautiful
+adj: rich, wealthy, prosperous, affluent | poor
+adj: poor, needy, impoverished, destitute | rich, wealthy
+adj: cheap, inexpensive, economical, affordable | expensive, dear
+adj: expensive, dear, costly, high-priced | cheap
+adj: hot, boiling, burning, scorching, torrid | cold
+adj: warm, mild, tepid, lukewarm | cool
+adj: cold, chilly, cool, frosty, icy, freezing | hot, warm
+adj: wet, damp, moist, soaked, humid | dry
+adj: dry, arid, parched | wet
+adj: clean, spotless, pure, washed | dirty
+adj: dirty, filthy, soiled, grimy, unclean | clean
+adj: full, filled, packed, crowded | empty
+adj: empty, vacant, blank, void, unoccupied | full
+adj: whole, entire, complete, total, full | partial, incomplete
+adj: wide, broad, extensive, spacious | narrow
+adj: narrow, thin, slender, tight | wide, broad
+adj: long, lengthy, extended, prolonged | short, brief
+adj: short, brief, concise, succinct | long, lengthy
+adj: high, tall, lofty, towering | low
+adj: low, short, shallow | high, tall
+adj: heavy, weighty, massive, ponderous | light
+adj: light, weightless, airy | heavy
+adj: bright, brilliant, shining, luminous, radiant | dark, dim
+adj: dark, dim, gloomy, unlit, dusky | light, bright
+adj: strange, odd, peculiar, curious, unusual, queer | ordinary, normal
+adj: usual, normal, ordinary, common, customary, regular | unusual, rare
+adj: rare, scarce, infrequent, uncommon | common, frequent
+adj: famous, well-known, celebrated, renowned, noted | unknown, obscure
+adj: interesting, absorbing, fascinating, engaging, gripping | boring, dull
+adj: boring, dull, tedious, dreary, monotonous | interesting
+adj: tired, weary, exhausted, fatigued | fresh, rested
+adj: ill, sick, unwell, ailing | well, healthy
+adj: healthy, well, fit, sound | ill, sick
+adj: polite, courteous, civil, well-mannered | rude, impolite
+adj: rude, impolite, discourteous, insolent | polite
+adj: honest, truthful, sincere, frank, candid | dishonest
+adj: safe, secure, protected, unharmed | dangerous, unsafe
+adj: dangerous, risky, hazardous, perilous, unsafe | safe
+adj: enough, sufficient, adequate, ample | insufficient, inadequate
+adj: suitable, appropriate, fitting, proper, apt | unsuitable, inappropriate
+adj: main, chief, principal, primary, leading | secondary, minor
+adj: final, last, closing, ultimate, concluding | first, initial
+adj: first, initial, original, earliest, opening | last, final
+adj: sharp, keen, pointed, cutting | blunt
+adj: sudden, abrupt, unexpected, hasty | gradual, expected
+adj: busy, occupied, engaged, active | idle
+adj: idle, lazy, inactive, unemployed | busy, industrious
+adj: free, independent, liberated, unrestricted | bound, captive
+adj: free, complimentary, gratis
+adj: broken, damaged, shattered, defective | intact, whole
+
+noun: house, home, dwelling, residence, building
+noun: garden, plot, yard, allotment
+noun: road, street, way, lane, route, path
+noun: journey, trip, voyage, tour, travel, expedition
+noun: work, labour, toil, effort, exertion | rest, leisure
+noun: job, occupation, profession, trade, employment, post
+noun: job, task, duty, assignment, chore
+noun: money, cash, currency, funds, capital
+noun: price, cost, charge, expense, fee
+noun: profit, gain, return, earnings, benefit | loss
+noun: loss, deficit, damage, deprivation | profit, gain
+noun: business, company, firm, enterprise, concern
+noun: business, trade, commerce, dealings
+noun: customer, client, buyer, purchaser, patron | seller
+noun: worker, employee, labourer, hand | employer
+noun: employer, boss, manager, superior | employee
+noun: friend, companion, comrade, pal, ally | enemy
+noun: enemy, foe, opponent, adversary, rival | friend, ally
+noun: child, infant, youngster, minor | adult
+noun: man, fellow, gentleman, chap | woman
+noun: woman, lady | man
+noun: person, individual, human being
+noun: people, persons, population, public, folk
+noun: group, set, collection, cluster, band
+noun: meeting, conference, assembly, gathering, session
+noun: talk, conversation, discussion, chat, dialogue
+noun: speech, address, lecture, oration, talk
+noun: argument, dispute, quarrel, disagreement, controversy | agreement
+noun: argument, reason, case, proof, evidence
+noun: agreement, contract, treaty, settlement, pact, deal
+noun: agreement, accord, harmony, consent | disagreement
+noun: idea, thought, notion, concept, conception
+noun: opinion, view, belief, judgement, conviction
+noun: plan, scheme, project, design, programme
+noun: aim, goal, purpose, objective, target, intention
+noun: result, outcome, consequence, effect | cause
+noun: cause, reason, origin, source, motive | result, effect
+noun: problem, difficulty, trouble, complication | solution
+noun: answer, reply, response, retort | question
+noun: answer, solution, key, explanation | problem
+noun: question, query, inquiry | answer, reply
+noun: mistake, error, fault, slip, blunder, oversight
+noun: fault, defect, flaw, failing, imperfection | merit, strength
+noun: advantage, benefit, asset, merit, plus | disadvantage, drawback
+noun: disadvantage, drawback, handicap, shortcoming | advantage
+noun: change, alteration, modification, variation, shift
+noun: improvement, progress, advance, enhancement, betterment | decline, deterioration
+noun: growth, increase, expansion, rise, development | decrease, decline
+noun: decrease, decline, drop, fall, reduction, cut | increase, rise
+noun: beginning, start, opening, outset, origin | end, finish
+noun: end, finish, conclusion, close, ending | beginning, start
+noun: part, piece, portion, section, segment, share | whole
+noun: whole, total, entirety, sum, all | part
+noun: number, figure, numeral, digit
+noun: number, amount, quantity, count
+noun: kind, sort, type, class, variety, category
+noun: example, instance, case, sample, specimen, illustration
+noun: way, manner, method, means, mode, fashion
+noun: place, spot, site, location, position
+noun: area, region, district, zone, territory
+noun: time, period, age, era, epoch
+noun: moment, instant, second, flash
+noun: book, volume, work, publication
+noun: letter, note, message, epistle
+noun: list, register, catalogue, inventory, index
+noun: report, account, statement, record, description
+noun: story, tale, narrative, account, anecdote
+noun: rule, regulation, law, principle, guideline
+noun: right, privilege, claim, title, entitlement
+noun: help, aid, assistance, support | hindrance
+noun: danger, risk, peril, hazard, threat | safety
+noun: safety, security, protection | danger
+noun: fear, dread, terror, fright, alarm, anxiety | courage
+noun: courage, bravery, valour, daring, boldness | cowardice, fear
+noun: joy, delight, pleasure, happiness, gladness | sorrow, grief
+noun: sorrow, grief, sadness, distress, misery | joy, happiness
+noun: anger, rage, fury, wrath, indignation | calm
+noun: love, affection, fondness, devotion | hate, hatred
+noun: hate, hatred, loathing, detestation | love
+noun: skill, ability, talent, expertise, proficiency
+noun: strength, power, force, might, vigour | weakness
+noun: knowledge, learning, understanding, information | ignorance
+noun: news, tidings, information, report
+noun: machine, engine, device, apparatus, appliance
+noun: tool, instrument, implement, utensil
+noun: picture, image, drawing, painting, illustration
+noun: noise, din, racket, uproar, clamour | silence
+noun: silence, quiet, stillness, hush | noise
+noun: food, nourishment, fare, provisions
+noun: illness, sickness, disease, ailment, complaint | health
+noun: doctor, physician, surgeon
+noun: death, decease, demise, end | birth, life
+noun: war, conflict, fighting, hostilities, combat | peace
+noun: peace, calm, quiet, tranquillity | war
+noun: village, hamlet, settlement
+noun: town, city, municipality
+noun: sea, ocean, main
+noun: wood, forest, woodland, grove
+noun: hill, mount, rise, elevation | valley
+
+verb: begin, start, commence, open, initiate | end, finish, stop
+verb: end, finish, conclude, close, terminate, complete | begin, start
+verb: stop, halt, cease, discontinue, quit | start, continue
+verb: continue, carry on, go on, proceed, persist | stop, cease
+verb: make, create, produce, build, construct, form
+verb: build, erect, construct, put up, raise | demolish
+verb: destroy, demolish, wreck, ruin, annihilate | build, create
+verb: break, smash, shatter, fracture, crack | mend, repair
+verb: repair, mend, fix, restore, renovate | break, damage
+verb: change, alter, modify, vary, convert, transform
+verb: improve, better, enhance, refine, upgrade | worsen, deteriorate
+verb: increase, grow, rise, expand, enlarge, multiply | decrease, reduce
+verb: decrease, reduce, lessen, diminish, lower, cut | increase, raise
+verb: say, state, remark, declare, mention, utter
+verb: say, tell, inform, relate, report
+verb: speak, talk, converse, chat
+verb: shout, yell, cry, scream, bellow | whisper
+verb: ask, inquire, question, query | answer, reply
+verb: ask, request, beg, implore, appeal
+verb: answer, reply, respond, retort | ask
+verb: explain, clarify, interpret, account for, make clear
+verb: describe, depict, portray, characterise
+verb: show, display, exhibit, demonstrate, present, reveal | hide, conceal
+verb: hide, conceal, cover, mask, disguise | show, reveal
+verb: see, observe, notice, perceive, spot
+verb: look, gaze, glance, stare, peer
+verb: hear, listen, overhear
+verb: think, consider, reflect, ponder, contemplate
+verb: think, believe, suppose, assume, reckon
+verb: know, understand, comprehend, grasp, realise
+verb: learn, discover, find out, ascertain
+verb: teach, instruct, educate, train, coach | learn
+verb: remember, recall, recollect, bring to mind | forget
+verb: forget, overlook, neglect, omit | remember
+verb: want, wish, desire, crave, long for
+verb: need, require, call for, demand
+verb: like, enjoy, appreciate, be fond of | dislike
+verb: love, adore, cherish, treasure | hate, detest
+verb: hate, detest, loathe, abhor, despise | love
+verb: help, aid, assist, support, back | hinder, obstruct
+verb: hinder, hamper, impede, obstruct, prevent | help
+verb: prevent, avert, stop, forestall | allow, permit
+verb: allow, permit, let, authorise, enable | forbid, prevent
+verb: forbid, prohibit, ban, bar | allow, permit
+verb: agree, consent, concur, assent | disagree
+verb: disagree, differ, dissent, quarrel | agree
+verb: accept, take, receive, approve | refuse, reject
+verb: refuse, reject, decline, turn down | accept
+verb: give, donate, present, grant, hand over | take
+verb: take, seize, grab, grasp, capture | give
+verb: get, obtain, acquire, gain, receive, procure | lose
+verb: keep, retain, hold, preserve, save | lose, discard
+verb: lose, mislay, misplace | find
+verb: find, discover, locate, come across, detect | lose
+verb: look for, search, seek, hunt
+verb: buy, purchase, acquire | sell
+verb: sell, vend, market, trade | buy
+verb: pay, settle, spend, remit
+verb: send, dispatch, transmit, forward, post | receive
+verb: go, travel, move, proceed, journey | stay
+verb: leave, depart, go away, withdraw | arrive, stay
+verb: arrive, come, reach, get there | leave, depart
+verb: stay, remain, wait, linger | leave, go
+verb: walk, stroll, stride, march, wander
+verb: run, race, dash, sprint, rush
+verb: hurry, rush, hasten, speed up | dawdle
+verb: fall, drop, tumble, plunge, collapse | rise
+verb: rise, climb, ascend, go up, mount | fall, descend
+verb: carry, bear, transport, convey, bring
+verb: put, place, set, lay, position
+verb: throw, hurl, toss, fling, cast | catch
+verb: pull, drag, draw, tug, haul | push
+verb: push, shove, thrust, press | pull
+verb: cut, carve, slice, chop, trim
+verb: join, connect, link, unite, combine | separate
+verb: separate, divide, split, part, detach | join, unite
+verb: collect, gather, assemble, accumulate, amass | scatter
+verb: choose, select, pick, decide on, opt for | reject
+verb: decide, resolve, determine, settle
+verb: try, attempt, endeavour, strive, seek
+verb: succeed, prosper, manage, flourish | fail
+verb: fail, founder, miss, fall short | succeed
+verb: use, employ, apply, utilise, make use of
+verb: work, labour, toil, slave | rest
+verb: work, function, operate, run, perform
+verb: rest, relax, repose, unwind | work
+verb: eat, consume, devour, dine
+verb: win, triumph, prevail, conquer | lose
+verb: fight, battle, struggle, contend, combat
+verb: attack, assault, assail, storm | defend
+verb: defend, protect, guard, shield | attack
+verb: control, manage, direct, govern, regulate
+verb: order, command, instruct, direct | obey
+verb: arrange, organise, sort, classify, order
+verb: check, examine, inspect, test, verify
+verb: measure, gauge, assess, calculate
+verb: mean, signify, denote, imply, indicate
+verb: cause, bring about, produce, provoke, induce
+verb: happen, occur, take place, come about
+verb: seem, appear, look
+verb: include, contain, comprise, incorporate | exclude
+verb: exclude, omit, leave out, bar | include
+verb: praise, commend, applaud, compliment | criticise, blame
+verb: criticise, censure, condemn, find fault with | praise
+verb: laugh, giggle, chuckle | cry, weep
+verb: cry, weep, sob | laugh
+
+adv: quickly, fast, rapidly, swiftly, promptly | slowly
+adv: slowly, gradually, leisurely | quickly
+adv: often, frequently, regularly, repeatedly | seldom, rarely
+adv: seldom, rarely, hardly ever, infrequently | often
+adv: always, constantly, continually, invariably, forever | never
+adv: never, at no time, not ever | always
+adv: now, at present, currently, at once, immediately | then, later
+adv: soon, shortly, presently, before long
+adv: later, afterwards, subsequently, thereafter | earlier, before
+adv: very, extremely, highly, exceedingly, greatly
+adv: almost, nearly, practically, virtually, about
+adv: about, approximately, roughly, around | exactly
+adv: exactly, precisely, just, accurately | about, roughly
+adv: perhaps, maybe, possibly | certainly
+adv: certainly, surely, definitely, undoubtedly, of course | perhaps
+adv: also, too, besides, moreover, in addition, as well
+adv: however, nevertheless, still, yet, though
+adv: therefore, thus, consequently, hence, accordingly, so
+adv: only, merely, simply, just, solely
+adv: mainly, mostly, chiefly, largely, principally
+adv: completely, entirely, totally, wholly, fully | partly
+adv: partly, partially, in part, somewhat | completely
+adv: really, truly, actually, indeed, in fact
+adv: especially, particularly, notably, above all
+adv: well, properly, thoroughly, satisfactorily | badly
+adv: badly, poorly, inadequately, wrongly | well
+adv: suddenly, abruptly, unexpectedly, all at once | gradually

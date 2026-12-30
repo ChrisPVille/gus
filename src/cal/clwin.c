@@ -11,11 +11,8 @@
 #define WAIT_MS 20
 #define WIPE 1                  /* rows of a slice */
 #define SLICE_MS 8
-#define PAUSE_MS 250
 #define LOOK_MS 20000UL         /* between looks at the date */
 #define CLICK_MS 500
-#define MOVED 1                 /* values of ClWin.due */
-#define PAUSE 2
 #define NO_FILL 255             /* ClWin.fill: all rows are as they should be */
 #define DAY_FROM 8              /* hours a day shows at least */
 #define DAY_TO 18
@@ -128,7 +125,7 @@ static void damage_all(ClWin *w)
 /* The details and the status line are of something else now. */
 static void moved(ClWin *w)
 {
-    w->due = MOVED;
+    w->due = 1;
     put_cursor(w);
 }
 
@@ -599,6 +596,18 @@ void cl_goto_event(ClWin *w, int cal, u32 id, i32 day)
     gather(w, 1);
 }
 
+void cl_goto_date(ClWin *w, int cal, u32 id, i32 day)
+{
+    const RecNo no = rec_find(w->cal[cal]->set, id);
+    ClEvent e;
+
+    if (no != REC_NONE && cl_times(w->cal[cal], no, &e)) {
+        (void)cl_here(w->cal[cal], no, &e, day);
+        day = e.day;
+    }
+    cl_goto_event(w, cal, id, day);
+}
+
 void cl_turn(ClWin *w, int by)
 {
     if (w->view == CL_MONTH) {
@@ -733,7 +742,7 @@ static u8 state(TuiWin *win, u16 cmd)
 
 static void click(ClWin *w, const TuiEvent *ev)
 {
-    int off, pick = -1, again = os_ticks() - w->click_at < CLICK_MS;
+    int off, pick = -1, again = tui_clock() - w->click_at < CLICK_MS;
 
     if (ev->mouse == SM_WHEEL_UP || ev->mouse == SM_WHEEL_DOWN) {
         line(w, ev->mouse == SM_WHEEL_UP ? -1 : 1);
@@ -741,7 +750,7 @@ static void click(ClWin *w, const TuiEvent *ev)
     }
     if (ev->mouse != SM_PRESS || ev->button != 1 || ev->y < CL_HEAD)
         return;
-    w->click_at = os_ticks();
+    w->click_at = tui_clock();
     if (listed(w)) {
         off = (int)w->top + ev->y - CL_HEAD;
         if (off >= (int)w->nrows)
@@ -824,7 +833,7 @@ static char cl_sign(const ClWin *w)
         one = rec_book_sign(w->cal[i]->book);
         if (one == '*')
             return '*';
-        if (one != ' ')
+        if (one != ' ' && sign != '!')
             sign = (char)one;
     }
     return sign;
@@ -847,6 +856,7 @@ void cl_status(ClWin *w)
             tui_str(n == 1 ? STR_CL_COUNT_1 : STR_CL_COUNT), n);
     gus_strlcat(buf, tui_str(w->sign == '*' ? STR_CL_CHANGED :
                              w->sign == '+' ? STR_REC_WRITING :
+                             w->sign == '!' ? STR_REC_UNWRITTEN :
                              w->sign == '~' ? STR_REC_INDEXING :
                              doc_read_only(d) ? STR_CL_RO : STR_CL_SAVED),
                 sizeof buf);
@@ -858,9 +868,9 @@ static void look_at_date(ClWin *w)
 {
     i32 today;
 
-    if (os_ticks() - w->looked < LOOK_MS)
+    if (tui_clock() - w->looked < LOOK_MS)
         return;
-    w->looked = os_ticks();
+    w->looked = tui_clock();
     today = tui_today();
     if (today == w->today)
         return;
@@ -884,16 +894,10 @@ static int idle(TuiWin *win)
     if (fill_row(w))
         return 1;
     if (!w->due && w->sign != cl_sign(w))
-        w->due = PAUSE;                 /* a file is written */
+        w->due = 1;                 /* a file is written */
     if (w->due) {
-        if (scr_caps()->baud) {
-            if (w->due == MOVED) {      /* the pause begins */
-                w->due = PAUSE;
-                w->due_at = os_ticks();
-            }
-            if (os_ticks() - w->due_at < PAUSE_MS)
-                return 1;
-        }
+        if (scr_caps()->baud && !tui_quiet())
+            return 0;
         w->due = 0;
         x = cl_right(w);
         if (x)
@@ -902,7 +906,8 @@ static int idle(TuiWin *win)
         return 1;
     }
     look_at_date(w);
-    return w->own && (cl_watch_slice(w) || (w->relink && cl_link_slice(w)));
+    return w->own && tui_background() &&
+           (cl_watch_slice(w) || (w->relink && cl_link_slice(w)));
 }
 
 /* ================= the window ================= */
@@ -963,7 +968,7 @@ ClWin *cl_window(ClCal *const *cal, int n, int own)
         if (w->view >= CL_VIEWS)
             w->view = CL_MONTH;
         w->today = w->day = w->base = tui_today();
-        w->looked = os_ticks();
+        w->looked = tui_clock();
         w->pick = -1;
         title = own ? tui_str(STR_CL_TITLE) : cal[0]->title;
         win = tui_win_open(&cl_class, title, 0, 0, 0, 0,

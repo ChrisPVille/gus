@@ -7,6 +7,7 @@
 #include "app_int.h"
 #include "desk_int.h"
 #include "gusres.h"
+#include "appparts.h"
 #include <string.h>
 
 /* Groups of entries, in the order of Tab. */
@@ -47,25 +48,20 @@ static const DeskHomeProvider *slots[DESK_HOME_SLOTS];
 
 static const char *const sources[2] = { "cal", "plan" };
 
-typedef struct Take {
-    Home *h;
-    int k;                      /* the section */
-} Take;
-
-static void take_entry(void *ctx, i32 day, u32 id, const char *text)
+static void take_entry(void *ctx, int k, i32 day, u32 id, const char *text)
 {
-    const Take *t = (const Take *)ctx;
-    Home *h = t->h;
+    Home *h = (Home *)ctx;
     Entry *e;
 
     /* Events are those of today, tasks also those that are late. */
-    if (h->entries[t->k] == ENTRIES || (t->k == 0 && day != h->day))
+    if (h->entries[k] == ENTRIES || (k == 0 && day != h->day) ||
+        app_module(sources[k]) == NULL)
         return;
     if (h->entry == NULL)
         h->entry = (Entry *)mem_palloc(2 * ENTRIES * sizeof *h->entry);
     if (h->entry == NULL)
         return;
-    e = h->entry + t->k * ENTRIES + h->entries[t->k]++;
+    e = h->entry + k * ENTRIES + h->entries[k]++;
     e->id = id;
     e->day = day;
     gus_strlcpy(e->text, text, sizeof e->text);
@@ -74,16 +70,11 @@ static void take_entry(void *ctx, i32 day, u32 id, const char *text)
 /* Reads what there is for the day. */
 static void read_agenda(Home *h)
 {
-    Take t;
-
     mem_pfree(h->entry);
     h->entry = NULL;
     h->entries[0] = h->entries[1] = 0;
     h->seen = app_agenda_changes();
-    t.h = h;
-    for (t.k = 0; t.k < 2; t.k++)
-        if (app_module(sources[t.k]) != NULL)
-            (void)app_agenda_each(sources[t.k], h->day, take_entry, &t);
+    (void)app_agenda_all(sources, 2, h->day, take_entry, h);
 }
 
 static void entry_text(const Home *h, int k, int i, char *buf, u16 size)
@@ -122,27 +113,29 @@ static void open_agenda(const Home *h, int k, int i)
 static int starts(const GusModule *m)
 {
     return app_module_creates(m) ||
-           (m->exts == NULL && m->open != NULL && m != &desk_module);
+           (m->exts == NULL && m->open != NULL && m != &desk_module &&
+            app_module_there(m));
+}
+
+#define STARTS 16
+static u8 started[STARTS];      /* indexes in gus_modules of such modules */
+static u8 nstarted;
+
+/* Looks through the table once: painting asks for each name several times. */
+static void find_starts(void)
+{
+    u8 k;
+
+    nstarted = 0;
+    for (k = 0; gus_modules[k]->name != NULL && nstarted < STARTS; k++)
+        if (starts(gus_modules[k]))
+            started[nstarted++] = k;
 }
 
 /* Things to start: such modules, then two of Desk. */
 static const GusModule *start_module(int i)
 {
-    int k;
-
-    for (k = 0; gus_modules[k]->name != NULL; k++)
-        if (starts(gus_modules[k]) && i-- == 0)
-            return gus_modules[k];
-    return NULL;
-}
-
-static int start_modules(void)
-{
-    int n = 0;
-
-    while (start_module(n) != NULL)
-        n++;
-    return n;
+    return i < nstarted ? gus_modules[started[i]] : NULL;
 }
 
 static int count_of(int g)
@@ -152,7 +145,7 @@ static int count_of(int g)
     if (g == G_RECENT)
         return app_recent_count();
     if (g == G_START)
-        return start_modules() + 2;
+        return nstarted + 2;
     p = slots[g - G_TODAY];
     if (p != NULL)
         return p->count(p->ctx);
@@ -170,6 +163,9 @@ static void text_of(int g, int i, char *buf, u16 size)
         path = app_recent(i);
         base = os_path_base(path);
         n = gus_fmt(buf, size, "%-14s ", base);
+        if (*app_recent_title(i))
+            n = (u16)GUS_MIN(n + gus_fmt(buf + n, (u16)(size - n), "%s  ",
+                                         app_recent_title(i)), size);
         if (n < size) {
             gus_strlcpy(buf + n, path, (u16)(size - n));
             /* Without the '/' at the end, unless it is the root. */
@@ -180,7 +176,7 @@ static void text_of(int g, int i, char *buf, u16 size)
         }
     } else if (g == G_START) {
         m = start_module(i);
-        i -= start_modules();
+        i -= nstarted;
         gus_strlcpy(buf, m != NULL ? m->title :
                     tui_str((u16)(i == 0 ? STR_HOME_FILES :
                                   STR_HOME_SETTINGS)), size);
@@ -207,7 +203,7 @@ static void open_entry(int g, int i)
         m = start_module(i);
         if (m != NULL)
             app_new(m->name);
-        else if (i == start_modules())
+        else if (i == nstarted)
             dk_files_open(NULL);
         else
             dk_settings();
@@ -231,6 +227,11 @@ static void place(Group *g, int x, int y, int w, int rows, int n)
     g->n = (i16)GUS_MIN(n, g->rows);
 }
 
+/* "[ Write ]", or "[Write]" where the row would not hold them all. */
+static u8 start_pad = 4;
+
+static int start_x(const Home *h, int i, int *width);
+
 /* Counts the entries and places them: recent documents on the left, three
  * sections on the right, the things to start in the last row. */
 static void layout(Home *h)
@@ -244,6 +245,9 @@ static void layout(Home *h)
               third - 2, count_of(i));
     place(&h->g[G_START], 1, tui_win_height(h->win) - 1, w - 2, 1, 1);
     h->g[G_START].n = (i16)count_of(G_START);
+    start_pad = 4;
+    i = start_x(h, h->g[G_START].n - 1, &third);
+    start_pad = (u8)(i + third > w ? 2 : 4);
     if (h->item >= h->g[h->group].n) {
         if (h->g[h->group].n == 0)
             h->group = G_START;
@@ -259,10 +263,10 @@ static int start_x(const Home *h, int i, int *width)
 
     for (k = 0; ; k++) {
         text_of(G_START, k, buf, sizeof buf);
-        *width = (int)strlen(buf) + 4;
+        *width = (int)strlen(buf) + start_pad;
         if (k == i)
             return x;
-        x += *width + 2;
+        x += *width + start_pad / 2;
     }
 }
 
@@ -282,7 +286,7 @@ static void put_cursor(Home *h)
     int x = h->g[h->group].x, y = h->g[h->group].y + 1 + h->item, w;
 
     if (h->group == G_START) {
-        x = start_x(h, h->item, &w) + 2;
+        x = start_x(h, h->item, &w) + start_pad / 2;
         y--;
     }
     tui_win_cursor(h->win, x, y, !scr_caps()->hide_cursor);
@@ -339,10 +343,9 @@ static void paint_start(Home *h, int y)
         x = start_x(h, i, &w);
         a = tui_attr(h->group == G_START && h->item == i ? TR_TEXT_SEL
                                                          : TR_TEXT);
+        tw_fill(h->win, x, y, w, 1, ' ', a);
         tw_put(h->win, x, y, '[', a);
-        tw_put(h->win, x + 1, y, ' ', a);
-        tw_puts(h->win, x + 2, y, buf, a);
-        tw_put(h->win, x + w - 2, y, ' ', a);
+        tw_puts(h->win, x + start_pad / 2, y, buf, a);
         tw_put(h->win, x + w - 1, y, ']', a);
     }
 }
@@ -582,6 +585,7 @@ int dk_home_open(void)
     h = (Home *)mem_pcalloc(sizeof *h);
     if (h == NULL)
         return GE_NOMEM;
+    find_starts();
     h->day = today();
     h->win = tui_win_open(&home_class, tui_str(STR_HOME_TITLE), 0, 0, 0, 0,
                           TW_FRAME | TW_MOVABLE | TW_SIZABLE | TW_ZOOMED |

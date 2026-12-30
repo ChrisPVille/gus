@@ -1,0 +1,31 @@
+%gus write 1
+%template Letter
+%page a4 left=25mm right=25mm top=25mm
+@p:r [Your name]
+@p:r [Street]
+@p:r [Postcode and town]
+@p:r [Telephone, e-mail]
+@p
+@p [Name]
+@p [Company]
+@p [Street]
+@p [Postcode and town]
+@p
+@p:r \f{date}
+@p
+@p \b{[What the letter is about]}
+@p
+@p Dear [Name],
+@p
+@p [The first paragraph says why you write.]
+@p
+@p [The next ones give what the reader needs to know, one matter to a paragraph.]
+@p
+@p [The last one says what you would like to happen, and by when.]
+@p
+@p:kn Yours sincerely,
+@p:kn
+@p:kn
+@p [Your name]
+@p
+@p Enclosures: [none]

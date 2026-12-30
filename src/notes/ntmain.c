@@ -93,6 +93,10 @@ static int command(void *ctx, u16 cmd, const TuiArg *arg)
         return nt_open(NULL);
     case CMD_NOTES_CAPTURE:
         return nt_capture(arg->str);
+#ifdef GUS_FULL
+    case CMD_NOTES_JOURNAL:
+        return notes_journal(tui_today());
+#endif
     }
     return GE_UNSUPPORTED;
 }
@@ -100,6 +104,10 @@ static int command(void *ctx, u16 cmd, const TuiArg *arg)
 static u8 state(void *ctx, u16 cmd)
 {
     (void)ctx;
+#ifdef GUS_FULL
+    if (cmd == CMD_NOTES_JOURNAL)
+        return TUI_CS_ENABLED;
+#endif
     return (u8)(cmd == CMD_NOTES_OPEN || cmd == CMD_NOTES_CAPTURE
                 ? TUI_CS_ENABLED : TUI_CS_UNKNOWN);
 }
@@ -107,6 +115,7 @@ static u8 state(void *ctx, u16 cmd)
 static int init(void)
 {
     nt_now = NULL;
+    app_go_set("notes", nt_go_pos);
     return tui_cmd_handler(command, state, NULL);
 }
 

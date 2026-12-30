@@ -1,0 +1,20 @@
+@topic sync Changes for Another Machine
+Two machines without a link can work on the same documents: GUS writes what has changed into a packet, a file ending in .gsp, which goes to the other machine on a floppy, by mail or through [[term|Terminal]].
+
+  1.  In the File Manager, tag the documents and choose Changes for Another Machine, under Pack and Exchange in the File menu. Give the other machine a name, always the same one.
+  2.  On the other machine, open the packet from its File Manager. A summary tells what was merged.
+  3.  Send a packet back the same way. The other machine's packets are then shorter, as it knows what you have.
+
+Each packet has what is new since the last one that came back. If one is lost, the next one makes up for it.
+
+ADDRESS BOOKS, CALENDARS AND TASKS
+
+These are merged record by record. A contact that was changed on one machine only is changed on the other one; new ones are added on both. If the same contact was changed on both, yours stays, and theirs goes to a new file beside the book, such as cards-1.grf, for you to look at. A deletion wins over a change; what was changed goes to that file, too. Undo is not needed: nothing is lost.
+
+OTHER DOCUMENTS
+
+Texts, sheets and slides are exchanged as a whole. If only the other machine has changed one, theirs takes its place, and yours goes to the trash with its history. If both have, yours stays and theirs is put beside it, as report-1.gw. To make one of the two, copy between them in two windows and save yours; your next packet settles it on both machines.
+
+Close the documents before you merge. A document that is open is left out; open the packet again for it.
+
+On the command line, gus sync --help tells how to do the same from scripts.

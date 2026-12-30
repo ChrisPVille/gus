@@ -1,6 +1,8 @@
 /* cabook.c -- a workbook, and what the formula core sees of it. */
 #include "ca_int.h"
+#include "ca_more.h"
 #include "caop.h"
+#include "ca_rule.h"
 #include "gusos.h"
 
 void ca_range_set(FmRange *r, u8 sheet, u16 r0, u16 c0, u16 r1, u16 c1)
@@ -12,6 +14,12 @@ void ca_range_set(FmRange *r, u8 sheet, u16 r0, u16 c0, u16 r1, u16 c1)
     r->c1 = (u8)GUS_MAX(c0, c1);
 }
 
+int ca_range_same(const FmRange *a, const FmRange *b)
+{
+    return a->sheet == b->sheet && a->r0 == b->r0 && a->r1 == b->r1 &&
+        a->c0 == b->c0 && a->c1 == b->c1;
+}
+
 /* ---- the host of the formulas ---- */
 
 static int h_get(void *ctx, const FmCell *c, FmVal *v)
@@ -21,6 +29,11 @@ static int h_get(void *ctx, const FmCell *c, FmVal *v)
 
     if (!s) {
         v->type = FMV_EMPTY;
+        return FM_CLEAN;
+    }
+    if (b->rules != NULL && b->rules->as != NULL &&
+        memcmp(c, &b->rules->as_at, sizeof *c) == 0) {
+        *v = *b->rules->as;
         return FM_CLEAN;
     }
     return ca_st_get(&s->st, c->row, c->col, v);
@@ -50,8 +63,24 @@ static int h_next(void *ctx, const FmRange *r, FmCell *at, FmVal *v)
 {
     CaBook *b = ctx;
     CaSheet *s = b->sheet[r->sheet];
+    const CaRules *t = b->rules;
+    const FmCell from = *at;
+    int rc = s ? ca_st_fetch(&s->st, r, at, v) : FM_END;
 
-    return s ? ca_st_fetch(&s->st, r, at, v) : FM_END;
+    /* A value that is only tried stands before the one that was found, or in
+     * its place. */
+    if (t != NULL && t->as != NULL && t->as_at.sheet == r->sheet &&
+        t->as_at.row >= r->r0 && t->as_at.row <= r->r1 &&
+        t->as_at.col >= r->c0 && t->as_at.col <= r->c1 &&
+        (t->as_at.row > from.row ||
+         (t->as_at.row == from.row && t->as_at.col >= from.col)) &&
+        (rc == FM_END || t->as_at.row < at->row ||
+         (t->as_at.row == at->row && t->as_at.col <= at->col))) {
+        *at = t->as_at;
+        *v = *t->as;
+        rc = FM_CLEAN;
+    }
+    return rc;
 }
 
 static int h_sheet_find(void *ctx, const char *name, u16 len)
@@ -119,6 +148,8 @@ static void h_store(void *ctx, const FmCell *c, const FmVal *v)
     rc = ca_st_result(&s->st, c->row, c->col, v);
     if (rc == CA_SAME)
         return;                         /* nothing to show */
+    if (b->rules != NULL && b->rules->wide)
+        ca_rules_values(b);
     if (rc) {
         b->full = 1;
         memset(&e, 0, sizeof e);
@@ -145,6 +176,14 @@ static u16 h_mark(void *ctx, const FmRange *r)
     CaBook *b = ctx;
 
     return b->sheet[r->sheet] ? ca_st_mark(&b->sheet[r->sheet]->st, r) : 0;
+}
+
+static int h_hidden(void *ctx, u8 sheet, u16 row)
+{
+    const CaSheet *s = ca_sheet(ctx, sheet);
+
+    return s == NULL ? 0 : ca_filtered(s, row) ? FM_HID_FILTER
+        : ca_folded(s, row) ? FM_HID_USER : 0;
 }
 
 /* ---- life ---- */
@@ -189,6 +228,10 @@ int ca_book_new(CaBook **out)
     h->store = h_store;
     h->state = h_state;
     h->mark = h_mark;
+    h->hidden = h_hidden;
+#ifdef GUS_FULL
+    ca_func_add();
+#endif
     ca_calc_clock(b);
     b->nlooks = 1;
     return GE_OK;
@@ -202,12 +245,14 @@ void ca_book_free(CaBook *b)
     if (!b)
         return;
     b->touched = NULL;
+    ca_rules_free(b);
     fm_calc_free(b->calc);
     fm_deps_free(b->deps);
     for (i = 0; i < CA_SHEETS; i++)
         if (b->sheet[i]) {
             ca_st_free(&b->sheet[i]->st);
             mem_free(b->sheet[i]->cols);
+            mem_pfree(b->sheet[i]->hide);
             mem_pfree(b->sheet[i]);
         }
     for (i = 1; i < b->nlooks; i++)
@@ -296,11 +341,19 @@ void ca_sheet_drop(CaBook *b, u8 id)
         return;
     ca_st_free(&s->st);
     mem_free(s->cols);
+    mem_pfree(s->hide);
     mem_pfree(s);
     b->sheet[id] = NULL;
     b->nsheets--;
     memmove(b->order + place, b->order + place + 1,
             (u16)(b->nsheets - place));
+}
+
+int ca_link_is(const char *name)
+{
+    const char *p = strchr(name, ']');
+
+    return name[0] == '[' && p != NULL && p > name + 1 && p[1] != 0;
 }
 
 int ca_sheet_name_ok(const char *name)
@@ -310,7 +363,12 @@ int ca_sheet_name_ok(const char *name)
     if (n == 0 || n > FM_NAME_MAX || name[0] == '\'' ||
         name[n - 1] == '\'' || name[0] == ' ' || name[n - 1] == ' ')
         return 0;
-    for (i = 0; i < n; i++)
+    i = 0;
+    if (ca_link_is(name))       /* [file.gc]Sheet: of another workbook */
+        while (name[i++] != ']')
+            if ((u8)name[i] < 32 || strchr("[*?!'\"", name[i]))
+                return 0;
+    for (; i < n; i++)
         if ((u8)name[i] < 32 || strchr("[]*?/\\", name[i]))
             return 0;
     return 1;
@@ -370,17 +428,18 @@ u16 ca_look_at(CaSheet *s, u16 col, u16 own)
 /* ---- looks ---- */
 
 static const char *const style_words[] = {
-    "left", "right", "center", "bold"
+    "left", "right", "center", "bold", "unlocked", "hidden"
 };
+#define WORDS 6
 
 /* The bit of a word of a style, or 0. */
 static u8 style_bit(const char *s, u16 n)
 {
     u16 i;
 
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < WORDS; i++)
         if (strlen(style_words[i]) == n && memcmp(style_words[i], s, n) == 0)
-            return (u8)(i < 3 ? i + 1 : CL_BOLD);
+            return (u8)(i < 3 ? i + 1 : CL_BOLD << (i - 3));
     return 0;
 }
 
@@ -497,11 +556,12 @@ int ca_look_with(CaBook *b, u16 look, const char *fmt, u8 mask, u8 bits)
 
     bits = (u8)((l->bits & ~mask) | (bits & mask));
     n = gus_strlcpy(buf, fmt ? fmt : l->text ? l->text : "", CA_LOOK_MAX);
-    if (n + strlen(s) + 24 >= CA_LOOK_MAX)
+    if (n + strlen(s) + 40 >= CA_LOOK_MAX)
         return GE_TOOBIG;
     buf[n++] = '\t';
-    for (i = 0; i < 4; i++)
-        if (i < 3 ? (bits & CL_ALIGN) == i + 1 : (bits & CL_BOLD) != 0) {
+    for (i = 0; i < WORDS; i++)
+        if (i < 3 ? (bits & CL_ALIGN) == i + 1
+                  : (bits & CL_BOLD << (i - 3)) != 0) {
             if (any)
                 buf[n++] = ' ';
             any = 1;
@@ -605,10 +665,16 @@ int ca_prop_set(CaBook *b, u8 sheet, const char *key, const char *value)
 {
     CaProp **at = prop_at(b, sheet, key), *p = NULL;
     u16 k = (u16)strlen(key), v;
+    int rc;
 
     while (value && k == 0 && *at)      /* raw lines: one more */
         at = &(*at)->next;
 
+    if (sheet != CA_BOOK) {
+        rc = ca_hide_set(b, sheet, key, value);
+        if (rc != GE_OK)
+            return rc;
+    }
     if (value) {
         v = (u16)strlen(value);
         p = mem_palloc((u16)(sizeof(CaProp) + k + v + 1));
@@ -630,6 +696,8 @@ int ca_prop_set(CaBook *b, u8 sheet, const char *key, const char *value)
     }
     if (sheet == CA_BOOK && strcmp(key, "calc") == 0)
         b->manual = (u8)(value && strcmp(value, "manual") == 0);
+    if (sheet != CA_BOOK)
+        ca_rules_set(b, sheet, key, value);
     return GE_OK;
 }
 
@@ -650,6 +718,8 @@ int ca_misread(CaBook *b, const char *s)
     const char *f;
     FmVal v;
 
+    if (s[0] == '{' && s[1] == '=')
+        return 1;               /* an array formula */
     while (gus_isalpha((u8)*t) || *t == ' ')
         t++;
     if (*t == 0 && gus_isalpha((u8)*s) && gus_stricmp(s, "true") != 0 &&
@@ -674,6 +744,7 @@ void ca_edit_text(CaBook *b, const FmCell *at, const CaCell *c, char *buf)
     if (c->flags & CE_FORMULA) {
         if (fm_source(&b->host, at, c->code, c->clen, buf))
             buf[0] = 0;
+        ca_array_show(b, at, buf);
         return;
     }
     if (c->v.type == FMV_TEXT) {
@@ -742,6 +813,10 @@ u16 ca_show(CaBook *b, CaSheet *s, u16 col, const CaCell *c, u16 width,
         n = GUS_MIN(c->v.len, (u16)(size - 1));
         memcpy(buf, c->v.u.t, n);
         buf[n] = 0;
+#ifdef GUS_FULL
+        if ((c->flags & CE_FORMULA) && n > 0 && (u8)buf[0] <= CA_SPARK_NONE)
+            ca_spark_plain(buf, n);
+#endif
     } else if (c->v.type == FMV_INT && l->general) {    /* most cells */
         n = (u16)(c->v.u.i >= 0 ? fm_utext((u32)c->v.u.i, buf)
                   : gus_itoa(c->v.u.i, buf));

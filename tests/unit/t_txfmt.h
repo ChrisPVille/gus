@@ -28,6 +28,7 @@ static u16 f_rnd(u16 n)
 /* The document as text: for each paragraph its style's name, the other
  * paragraph bits in hex if there are any, a colon and the characters, with
  * <hex> where their attributes change. A tab shows as "~t". */
+/* A '!' where a note or field begins directly behind another. */
 static const char *f_show(const TxDoc *d)
 {
     char *q = f_dump, *stop = f_dump + sizeof f_dump - 40;
@@ -44,6 +45,9 @@ static const char *f_show(const TxDoc *d)
         *q++ = ':';
         for (was = 0; pos < end && q < stop; pos++) {
             a = tx_attr(d->text, pos);
+            if (a & (was << 3) & TXA_FIRST)
+                *q++ = '!';
+            a &= (u16)~TXA_FIRST;
             if (a != was)
                 q += gus_fmt(q, 10, "<%x>", (unsigned)a);
             was = a;

@@ -99,11 +99,113 @@ static void test_dialogs(void)
     ca_end();
 }
 
+static void gold_people(void)
+{
+    gold("cal_people_vt100");
+}
+
+#ifdef GUS_FULL
+static void gold_options(void)
+{
+    gold("cal_options_vt100");
+}
+#endif
+
+/* A new event with people and a zone; the invitation to it. */
+static void test_people(void)
+{
+    static const Step event[] = {
+        { 0, "Demo", 0 }, { 0, "\033d", 0 }, { 0, "\033w", 0 },
+        { 0, "Ada <ada@example.org>", 0 }, { 0, "\r", 0 },
+        { 0, "bob@example.org", 0 }, { 0, "\033a", 0 },
+        { 0, "\033n", 0 }, { 0, "\033o", 0 }, { 0, "me@example.org", 0 },
+        { 0, NULL, gold_people }, { 0, "\r", 0 },
+#ifdef GUS_FULL
+        { 0, "\033z", 0 }, { 0, "+2", 0 }, { 0, "\r", 0 },
+#endif
+        { 0, "\r", 0 }
+    };
+    static const Step invite[] = { { 0, "\025", 0 }, { 0, "inv.ics", 0 },
+                                   { 0, "\r", 0 } };
+    const ClItem *t;
+
+    ca_book("i.grf");
+    ca_tty("i.grf");
+    ca_cmd(CMD_CAL_DAY);
+    ASKING(event, tui_cmd(CMD_CAL_NEW, NULL));
+    CHECK_STR(ca_get(20, CF_TITLE), "Demo");
+    CHECK_STR(ca_get(20, CF_PEOPLE), "? Ada <ada@example.org>\n"
+              "+ bob@example.org");
+    CHECK_STR(ca_get(20, CF_ORGANIZER), "me@example.org");
+#ifdef GUS_FULL
+    CHECK_STR(ca_get(20, CF_ZONE), "UTC+02:00 <+0200>-2:00");
+#endif
+    cl_goto_event(cl_wins, 0, 20, TODAY);
+    ca_drain();
+    t = cl_marked(cl_wins);
+    CHECK(t != NULL);
+    CHECK_STR(ca_cur(), "Demo");
+    ASKING(invite, tui_cmd(CMD_CAL_INVITE, NULL));
+    CHECK(ca_has("inv.ics", "METHOD:REQUEST"));
+    CHECK(ca_has("inv.ics", "SUMMARY:Demo"));
+    CHECK(ca_has("inv.ics", "ORGANIZER"));
+    ca_end();
+}
+
+#ifdef GUS_FULL
+/* Working hours; holidays, which are only looked at; the next free time. */
+static void test_hours(void)
+{
+    static const Step hours[] = {
+        { 0, "10:00", 0 }, { 0, "\t", 0 }, { 0, "16:00", 0 },
+        { 0, "\033c", 0 }, { 0, "utc", 0 }, { 0, "\r", 0 },
+        { 0, NULL, gold_options }, { 0, "\r", 0 }
+    };
+    static const Step holidays[] = { { 0, "\r", 0 } };
+    static const Step free_time[] = {
+        { 0, "\025", 0 }, { 0, "90", 0 }, { 0, "\r", 0 },
+        { 0, "Long talk", 0 }, { 0, "\r", 0 }
+    };
+    char path[GUS_PATH_MAX];
+
+    CHECK_EQ(rec_default_path(path, sizeof path, "cal.grf"), GE_OK);
+    ca_write(path, ca_head, ca_events);
+    CHECK(tk_open_tty("vt100", 80, 24, 19200));
+    tui_day_fixed = TODAY;
+    app_apply_look();
+    CHECK_EQ(app_module_use(&cal_module), GE_OK);
+    CHECK_EQ(cal_show(TODAY), GE_OK);
+    ca_drain();
+    ASKING(hours, tui_cmd(CMD_CAL_OPTIONS, NULL));
+    CHECK_STR(app_setting("cal.hours", ""), "10:00-16:00");
+    CHECK_STR(app_setting("cal.zone", ""), "UTC UTC0");
+    ASKING(holidays, tui_cmd(CMD_CAL_HOLIDAYS, NULL));
+    CHECK_EQ(rec_default_path(path, sizeof path, "hol-us.grf"), GE_OK);
+    CHECK(ca_has(path, "%holidays 1\n"));
+    CHECK(ca_has(path, "Thanksgiving Day"));
+    CHECK_EQ(cl_wins->cal[1]->holidays, 1);
+    /* Night train on the 30th begins late; the day has room at ten. */
+    ca_goto("2026-12-30");
+    ASKING(free_time, tui_cmd(CMD_CAL_FREE, NULL));
+    CHECK_STR(ca_get(20, CF_TITLE), "Long talk");
+    CHECK_STR(ca_get(20, CF_START), "2026-12-30 10:00");
+    CHECK_STR(ca_get(20, CF_END), "2026-12-30 11:30");
+    ca_goto("2027-01-01");
+    ca_cmd(CMD_CAL_WEEK);
+    gold("cal_hours_vt100");
+    ca_end();
+}
+#endif
+
 int main(int argc, char **argv)
 {
     ca_main(argc, argv);
     GT_RUN(test_views);
     GT_RUN(test_dialogs);
+    GT_RUN(test_people);
+#ifdef GUS_FULL
+    GT_RUN(test_hours);
+#endif
     tk_end();
     return GT_END();
 }

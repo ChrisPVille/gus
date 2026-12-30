@@ -11,7 +11,7 @@ WrDoc *wr_docs;
 const char *wr_reason(int status)
 {
     /* The strings are in the order of the codes. */
-    if (status < GE_OK && status >= GE_BUSY)
+    if (status < GE_OK && status >= GE_FULL)
         return tui_str((u16)(STR_GE_NOMEM - 1 - status));
     return tui_str(STR_GE_OTHER);
 }
@@ -37,11 +37,16 @@ static void on_op(void *ctx, Doc *doc, const u8 *op, u16 n, int origin)
     d->changes++;
     d->edited = 1;
     d->map_failed = 0;
+    if (d->forms != NULL)
+        wr_forms_op(d->forms, op, n);
     if (d->kind->changed != NULL)
         d->kind->changed(d, op, n);
     for (w = wr_wins; w != NULL; w = w->next)
-        if (w->d == d)
+        if (w->d == d) {
             wr_spell_op(w, op, n);
+            if (w->outl != NULL)
+                wr_outline_op(w, op, n);
+        }
 }
 
 /* The smallest number no untitled document has. */
@@ -207,10 +212,14 @@ void wr_doc_release(WrDoc *d)
     if (d->kind->pages) {
         wr_preview_close(d);
         wr_pages_free(d);
+    wr_forms_free(d->forms);
     }
     for (p = &wr_docs; *p != d; p = &(*p)->next)
         ;
     *p = d->next;
+    for (p = &wr_docs; *p != NULL; p = &(*p)->next)
+        if ((*p)->of == d)
+            (*p)->of = NULL;
     keep_history(d);
     if (d->asked && d->drop && d->asked_rev == doc_revision(d->doc))
         doc_discard(d->doc);
@@ -249,10 +258,13 @@ void wr_doc_name(const WrDoc *d, char *buf, u16 size)
 void wr_doc_path_for(const WrDoc *d, char *buf, u16 size, const char *ext)
 {
     const char *from = d->number ? d->source : doc_path(d->doc);
-    char *p;
+    char *p, title[APP_TITLE_MAX];
 
     if (*from == 0) {
-        gus_strlcpy(buf, app_setting("home.dir", "."), size);
+        app_doc_title(d->doc, title, sizeof title);
+        if (*title == 0 || app_name_83(buf, size, app_setting("home.dir", "."),
+                                       title, ext) != GE_OK)
+            gus_strlcpy(buf, app_setting("home.dir", "."), size);
         return;
     }
     gus_strlcpy(buf, from, size);
@@ -289,6 +301,8 @@ int wr_doc_save(WrDoc *d)
 
     if (d->number)
         return wr_doc_save_as(d, NULL);
+    if (*name == 0)
+        return wr_version_keep(d);
     say_saving(name);
     return saved(d, name, doc_save_begin(d->doc));
 }
@@ -321,7 +335,7 @@ static int foreign(const WrDoc *d, const char *path)
 
 int wr_doc_save_as(WrDoc *d, const char *path)
 {
-    static char buf[GUS_PATH_MAX];
+    char buf[GUS_PATH_MAX];
     const char *ext = d->kind->type->ext;
     const char *name;
     WrWin *w;
@@ -349,6 +363,7 @@ int wr_doc_save_as(WrDoc *d, const char *path)
     if (rc == GE_OK) {
         d->number = 0;
         d->source[0] = 0;
+        d->of = NULL;
         for (w = wr_wins; w != NULL; w = w->next)
             if (w->d == d)
                 ed_set_read_only(w->v, 0);
@@ -368,15 +383,15 @@ int wr_doc_ask(WrDoc *d)
 
     if (d->asked && d->asked_rev == doc_revision(d->doc))
         return 1;
+    wr_doc_name(d, name, sizeof name);
     if (!doc_modified(d->doc) || doc_read_only(d->doc))
-        return 1;
+        return app_doc_leave(d->doc, name);
     if (w != NULL && tui_win_active() != w->win)
         tui_win_activate(w->win);
-    wr_doc_name(d, name, sizeof name);
     id = tui_msgboxf(tui_str(STR_WR_CLOSE), TUI_MB_YESNOCANCEL,
                      tui_str(STR_WR_ASK_SAVE), name);
     if (id == IDYES)
-        return wr_doc_save(d) == GE_OK;
+        return wr_doc_save(d) == GE_OK && app_doc_leave(d->doc, name);
     if (id != IDNO)
         return 0;
     d->asked = d->drop = 1;

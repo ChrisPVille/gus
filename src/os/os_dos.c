@@ -3,6 +3,7 @@
  * from the INT 21h return codes, not from errno. */
 #include "gusos.h"
 #include "guscore.h"
+#include "os_prn_dos.h"
 
 #include <conio.h>
 #include <direct.h>
@@ -60,6 +61,9 @@ static int map_dos(unsigned e)
         return GE_LOCKED;
     case 80:
         return GE_EXISTS;
+    case 39:                /* no space to finish */
+    case 82:                /* the root directory is full */
+        return GE_FULL;
     default:
         return GE_IO;
     }
@@ -144,6 +148,8 @@ void os_shutdown(void)
 {
     int i;
 
+    os_ser_close();
+    os_xmem_close();
     os_vid_close();
     for (i = 0; i < MAX_FDS; i++)
         if (fd_flags[i] & FD_OPEN)
@@ -159,6 +165,17 @@ void os_exit(int status)
 const char *os_getenv(const char *name)
 {
     return getenv(name);
+}
+
+/* DOS 3.3 and later can tell; the older ones have the one of the card. */
+u16 os_codepage(void)
+{
+    union REGS r;
+
+    r.w.ax = 0x6601;
+    r.w.bx = 0;
+    intdos(&r, &r);
+    return (u16)(r.w.cflag || r.w.bx == 0 ? 437 : r.w.bx);
 }
 
 /* The session sets only $GUSTERM, for a serial terminal, which there is none
@@ -225,12 +242,14 @@ i16 os_write(OsFile f, const void *buf, u16 n)
         return GE_RANGE;
     if (n == 0)
         return 0;               /* DOS would truncate the file here */
+    if (f == OS_PRN)
+        return os_prn_write(buf, n);
     if (f >= 0 && f < MAX_FDS && (fd_flags[f] & FD_APPEND))
         os_seek(f, 0, OS_SEEK_END);
     e = _dos_write(f, buf, n, &put);
     if (e)
         return (i16)map_dos(e);
-    return put == n ? (i16)n : GE_IO;
+    return put == n ? (i16)n : GE_FULL;
 }
 
 /* INT 21h AH=42h. */
@@ -275,6 +294,13 @@ i32 os_seek(OsFile f, i32 off, int whence)
     if (rc != GE_OK)
         return rc;
     return pos < 0 ? GE_RANGE : pos;
+}
+
+int os_close_sync(OsFile f)
+{
+    const int rc = os_sync(f), rc2 = os_close(f);
+
+    return rc != GE_OK ? rc : rc2;
 }
 
 int os_truncate(OsFile f, u32 size)
@@ -685,7 +711,14 @@ int os_dir_data(char *buf, u16 size)
 
 int os_dir_lib(char *buf, u16 size)
 {
-    return copy_out(buf, size, prog_dir);
+    const char *lib = os_getenv("GUSLIB");
+
+    return copy_out(buf, size, lib != NULL && *lib ? lib : prog_dir);
+}
+
+int os_prog_path(char *buf, u16 size, const char *name)
+{
+    return os_path_join(buf, size, prog_dir, name);
 }
 
 int os_tmp_name(char *buf, u16 size)
@@ -856,6 +889,9 @@ OsFile os_spool_open(const char *name)
     union REGS r;
     OsFile f;
 
+    f = os_prn_open(name);
+    if (f != GE_NOTFOUND)
+        return f;
     /* A name that is no device becomes a file: printing to disk. */
     f = os_open(name != NULL ? name : "PRN", OS_WR | OS_CREATE);
     if (f < 0)
@@ -875,7 +911,7 @@ OsFile os_spool_open(const char *name)
 
 int os_spool_close(OsFile f)
 {
-    return os_close(f);
+    return f == OS_PRN ? os_prn_close() : os_close(f);
 }
 
 /* ---- memory ---- */

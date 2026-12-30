@@ -10,7 +10,8 @@ Cards is an address book: people and companies with their telephone numbers, add
   Del, F8      Esc 8       delete the contact
   F3           Esc 3       write notes
   Ctrl+F       Ctrl+F      [[cards.find|find]]
-  F4           Esc 4       show one category
+  F4           Esc 4       show one category or group
+  F6           Esc 6       [[cards.history|history]]: events, notes and documents
   Ctrl+A       Ctrl+A      show all contacts again
   F9           Esc 9       sort the list
   Ctrl+C       Ctrl+C      copy the address, to paste it into a letter
@@ -19,7 +20,7 @@ Cards is an address book: people and companies with their telephone numbers, add
 
 A deleted contact comes back with Undo. Changes are kept safe from the moment you make them, but they are in the file for others only after you save.
 
-See also [[cards.print|Printing Contacts]] and [[cards.import|Import and Export]].
+See also [[cards.groups|Groups]], [[cards.fields|Fields of Your Own]], [[cards.merge|Duplicates]], [[cards.shared|Shared Address Books]], [[cards.print|Printing Contacts]] and [[cards.import|Import and Export]].
 
 @topic cards.edit Editing a Contact
 Tab goes from field to field, Enter keeps the contact and Esc leaves it as it was. Only a name or a company is needed. A company without a person is sorted by the name of the company.
@@ -28,10 +29,12 @@ A birthday or an anniversary is a date such as 1990-05-17; Cal shows them every 
 
 Notes opens a window for text of any length. In it Ctrl+W keeps the text.
 
-@topic cards.find Finding Contacts
-Press Ctrl+F and type a part of anything on the card: a name, a town, some digits of a telephone number. With each letter the list becomes shorter. Capitals make no difference. Enter or an arrow key goes back to the list, where Enter opens the highlighted contact.
+Dial (Ctrl+T) has a modem call the highlighted contact. If there are several numbers, you choose one. The modem is that of a connection in Terminal; see [[termconn|Connections]]. When it has dialled, lift the receiver.
 
-Show Category in the View menu shows the contacts of one category. Both work together. Ctrl+A shows all contacts again.
+@topic cards.find Finding Contacts
+Press Ctrl+F and type a part of anything on the card: a name, a town, some digits of a telephone number. With each letter the list becomes shorter. Capitals make no difference. A name of a field with a colon looks in that field only: city: york. Enter or an arrow key goes back to the list, where Enter opens the highlighted contact.
+
+Category in the View menu shows the contacts of one category, or those in a group. Both work together. Ctrl+A shows all contacts again.
 
 Export and Print use the contacts that are shown, in the order that is shown.
 
@@ -41,8 +44,43 @@ Print writes the contacts that are shown:
   List      a table with names, companies and numbers
   Cards     everything there is on each contact
   Labels    addresses on sheets of labels, three across: 24 of 70 by 37 mm on A4 paper, 30 of 2 5/8 by 1 inch on letter
+  Envelopes one for each contact, in the size you choose
+
+The address of the sender on envelopes is that of the contact which you have marked with This Is Me in the Contact menu.
 
 If you give a file, the pages go there and not to the printer. A name that ends in .ps, .pdf, .pcl or .prn chooses the format.
+
+@topic cards.groups Groups
+A group is a list of contacts: the members of a club, or all who get an invitation. New Group in the Contact menu makes one, Add to Group puts the highlighted contact into one. Enter on a group shows who is in it. A contact can be in several groups, and a group in another group.
+
+Where another tool asks for a contact, such as the attendees of an event, a group stands for all people in it, each of them once. Deleting a group does not delete its contacts.
+
+@topic cards.fields Fields of Your Own
+Fields in the Tools menu adds a field to this address book: a line of text, a text of any length, a number, a date, yes or no, or one of several words that you give. It appears in the form of each contact, and you can sort by it. Find looks into it, too: member: 1998 finds this field only, and member: alone all contacts that have something in it.
+
+Such fields go along in vCards and tables. Removing a field removes what is in it from all contacts; Undo brings it back.
+
+@topic cards.merge Finding Duplicates
+Find Duplicates in the Tools menu looks for contacts with the same name, e-mail address or telephone number, and shows two at a time side by side.
+
+  *            marks what is kept
+  Enter        on a line: take the left one, the right one, or both
+  Merge        makes one contact of the two
+  Switch       the other contact is the one that stays
+  Skip         leaves both as they are, for now
+  Different People   does not ask about these two again
+
+What was merged is replaced in all groups. One Undo takes a merge back.
+
+@topic cards.history History with a Contact
+History (F6, Esc 6) lists the events with the highlighted contact, the latest first, then notes and documents that name him or have a link to his card. They are looked for while the list is shown. Enter opens one of them. Mail will be there when GUS has mail.
+
+Copy Link in the Contact menu copies a link to the contact, to paste it into a note, a document or the source of a task.
+
+@topic cards.shared Shared Address Books
+Up to four address books of others, such as that of an office on a shared drive, can be searched wherever a contact is asked for. Shared Address Books in the Tools menu says which files they are. They are only read: nobody who works in them is disturbed, and nothing in them can be changed from there.
+
+Your own book comes first in the list. A large book takes a while to be read; type meanwhile, and what is found appears by and by. If there is not enough memory for a book, the bottom line says so.
 
 @topic cards.import Import and Export
 Import adds the contacts of a file to the book. It reads vCards (.vcf), as telephones and mail programs write them, and tables (.csv), as spreadsheets do. The first line of a table must have the names of the columns: Last name, First name, Company, Phone and so on. One Undo takes back the whole import.

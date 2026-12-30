@@ -21,6 +21,8 @@
 #define SNAP_LEN 33U        /* at most: with an operation there would be more */
 #define OVERDUE_MS 30000U   /* a save point waits so long for pauses */
 #define RETRY_MS 60000U     /* until a file is tried again after an error */
+#define TELL_MS 10000U      /* until the user is told again of a journal that
+                             * cannot be written */
 #define RING 64             /* operations of a step collected without a block */
 
 Doc *doc_list;
@@ -53,6 +55,21 @@ void doc_say_end(void)
     if (said != 0 && progress != NULL)
         (void)progress(said, 1000);
     said = 0;
+}
+
+/* ---- trouble ---- */
+
+static DocTrouble trouble;
+
+void doc_trouble_set(DocTrouble fn)
+{
+    trouble = fn;
+}
+
+void doc_tell(Doc *d, int what, int status)
+{
+    if (trouble != NULL && d->path[0] != '\0')
+        trouble(d, what, status);
 }
 
 /* ---- undo index ---- */
@@ -251,6 +268,7 @@ typedef struct Scan {
     u32 match_end;      /* end of that SNAPSHOT */
     u32 point;          /* end of the last POINT, 0: none */
     u32 point_all, point_rev;
+    char temp, back;    /* the letters it names, see doc_letters */
     u32 side;           /* the state of the last RECOVER entry after the last
                          * SNAPSHOT of any file, 0: none */
     u32 side_all, side_rev;
@@ -283,29 +301,14 @@ static void scan_author(Scan *s, const JrEntry *e, const char *user)
  * every cleanly closed one does. */
 static int tail_matches(OsFile f, u32 end, const FileId *id, Scan *s)
 {
-    /* Bytes of a SNAPSHOT entry: 18 and three varints. */
-    enum { SHORTEST = 18 + 3, LONGEST = 18 + 15 };
-    u8 tail[LONGEST];
-    JrReader jr;
     JrEntry e;
     JrState st;
-    u16 n;
 
-    if (end < LONGEST || os_seek(f, (i32)(end - LONGEST), OS_SEEK_SET) < 0 ||
-        os_read(f, tail, LONGEST) != LONGEST)
+    if (!jr_tail(f, end, &e, &st) || !doc_same_file(&st.id, id))
         return 0;
-    for (n = SHORTEST; n <= LONGEST; n++) {
-        jr_rd_mem(&jr, tail + LONGEST - n, n, end - n);
-        if (jr_next(&jr, doc_opbuf, &e) == GE_OK && e.end == end &&
-            e.kind == JR_SNAPSHOT && e.n == JR_ID) {
-            if (!jr_get_state(&e, &st) || !doc_same_file(&st.id, id))
-                return 0;
-            s->good = s->match = s->match_end = end;
-            s->rev = s->match_rev = e.rev;
-            return 1;
-        }
-    }
-    return 0;
+    s->good = s->match = s->match_end = end;
+    s->rev = s->match_rev = e.rev;
+    return 1;
 }
 
 /* CRC-32 of a document's file, for journals of version 1. */
@@ -377,6 +380,11 @@ static int scan_entries(const Doc *d, OsFile f, u32 off, u32 end,
             s->point = e.end;
             s->point_all = s->all;
             s->point_rev = e.rev;
+            s->temp = s->back = 0;
+            if (e.n >= 2 && os_names_83()) {
+                s->temp = (char)e.data[0];
+                s->back = (char)e.data[1];
+            }
         } else if (e.kind == JR_RECOVER && jr_get_state(&e, &st)) {
             s->side = st.at;
             s->side_all = s->all - st.ops;
@@ -679,7 +687,10 @@ static int resume_journal(Doc *d, const Scan *s, u32 filesize, int norecover,
         d->point = save;
         d->point_ops = save_all - s->match_all;
         d->point_rev = s->point_rev;
+        d->temp = s->temp;
+        d->back = s->back;
         d->work = 1;
+        info->completed = 1;
     } else {
         save_all = s->match_all;
     }
@@ -853,7 +864,7 @@ Doc *doc_alloc(const DocType *type)
     d->type = type;
     d->j.f = -1;
     d->brk = 1;
-    d->hist_max = HIST_MAX;
+    d->hist_max = doc_hist_bytes;
     return d;
 }
 
@@ -941,9 +952,12 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
         rc = jr_alt_path(alt, sizeof alt, d->jpath, 't');
     if (rc != GE_OK)
         return rc;
+    doc_settle_yield(path);
     rc = os_stat(path, &st);
-    if (rc == GE_NOTFOUND && doc_mend(path, d->jpath, d->type->name))
+    if (rc == GE_NOTFOUND && doc_mend(path, d->jpath, d->type->name, 0)) {
+        info->completed = 1;
         rc = os_stat(path, &st);
+    }
     if (rc == GE_NOTFOUND && (flags & DOC_CREATE))
         d->nofile = 1;
     else if (rc != GE_OK)
@@ -974,6 +988,8 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
     }
     if (rc != GE_OK || !d->locked)
         return rc;
+    if (os_names_83() && !d->nofile)
+        doc_tidy(path, d->jpath, &d->file);
     rc = attach_journal(d, flags, info);
     if (rc == GE_PERM && !info->recovered) {
         /* The journal, or the directory, is someone else's: changes could
@@ -1187,6 +1203,19 @@ static int put_names(Doc *d)
     return rc;
 }
 
+/* The journal cannot be written, or can again (GE_OK). The user is told once,
+ * and again from time to time. */
+static void keep_state(Doc *d, int rc, u32 now)
+{
+    const int was = d->keep_err;
+
+    d->keep_err = rc;
+    if (rc == was && (rc == GE_OK || now - d->told_at < TELL_MS))
+        return;
+    d->told_at = now;
+    doc_tell(d, DOC_T_JOURNAL, rc);
+}
+
 /* Applies a full operation, journals it and tells the listeners. spare
  * (DOC_OP_MAX bytes) is overwritten. */
 static int perform(Doc *d, const u8 *op, u16 n, u8 *spare, int jflags,
@@ -1209,6 +1238,9 @@ static int perform(Doc *d, const u8 *op, u16 n, u8 *spare, int jflags,
             (d->type->invert(op, n, spare, DOC_OP_MAX, &len) != GE_OK ||
              d->type->apply(d->model, spare, len) != GE_OK))
             doc_undo_clear(d);
+        /* No change is refused before the user knows why. */
+        if (rc != GE_OK && d->keep_err == GE_OK)
+            keep_state(d, rc, os_ticks());
     }
     if (rc == GE_OK) {
         d->rev++;
@@ -1476,9 +1508,10 @@ int doc_redo(Doc *d)
 
 /* Writes the journal and forces it to disk as the policy above says. Returns
  * nonzero while the user pauses. */
-static int tick_journal(Journal *j, u32 now)
+static int tick_journal(Doc *d, u32 now)
 {
-    int paused, rc = GE_OK;
+    Journal *j = &d->j;
+    int paused, rc = GE_OK, tried = 1;
 
     if (j->fresh)
         j->last = now;
@@ -1498,9 +1531,13 @@ static int tick_journal(Journal *j, u32 now)
         rc = jr_sync(j);
     else if (j->len > 0 && now - j->wr_since >= WRITE_MS)
         rc = jr_write(j);
+    else
+        tried = 0;
+    if (tried)
+        keep_state(d, rc, now);
     if (rc != GE_OK) {
         /* The entries stay buffered for another try, but not at once; when
-         * the buffer is full doc_apply reports it. */
+         * the buffer is full doc_apply takes no more. */
         j->last = j->wr_since = j->sy_since = now;
         return 0;
     }
@@ -1534,7 +1571,8 @@ void doc_tick(Doc *d, u32 now)
     }
     if (doc_busy || (d->j.f < 0 && !d->later) || d->path[0] == '\0')
         return;
-    d->paused = (u8)tick_journal(&d->j, now);
+    d->ticking = 1;
+    d->paused = (u8)tick_journal(d, now);
     if (d->point != 0)
         tick_point(d, now);
     /* One thing at a time; the last two are what opening leaves on DOS. */
@@ -1561,6 +1599,11 @@ int doc_idle(Doc *d)
 {
     d->ticked = 0;
     return d->work ? doc_slice(d) : 0;
+}
+
+int doc_keep_error(const Doc *d)
+{
+    return d->keep_err;
 }
 
 int doc_flush(Doc *d)

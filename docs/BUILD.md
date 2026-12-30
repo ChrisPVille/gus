@@ -38,6 +38,14 @@ MRAM image (`obj/image/cmmc68-mram.bin`). Then the emulator:
 <https://github.com/dmsc/emu2>, built in `.tools/emu2` (`make` there). `.tools/` is not in
 git. Where the copy of Open Watcom used here was downloaded was not written down.
 
+GUS.EXE is linked with a corrected copy of the linker. The official `wlink` refuses more
+than about 2,300 functions with an overlay vector ("long vector ... is out of range",
+E2025) for a limit that an 8086 does not have; GUS has more. `tools/wlinkfix.py` copies
+`wlink` to `.tools/ow-gus/wlink` on the first `make dos`, compares it byte for byte (SHA-256)
+with the release named below, and takes out the two bytes of that check. The official
+files are only read. With another release it stops and says what to do; `WLINK` names a linker to
+use instead.
+
 **Other places.** Put them into a file `local.mk` (not in git), or into the environment:
 
     WATCOM = /opt/watcom
@@ -83,8 +91,20 @@ in small letters. Under emu2, with that directory as drive C:
 In DOSBox, `mount c` that directory and run `gus` in it. Neither DOSBox nor a
 real DOS has been tried.
 
-**CMMC-68.** Copy `build/cmmc/gus` to `/usr/bin/gus` of the machine, and `gus.hlp` and
-`english.gsd` from `build/gen` to `/usr/share/gus`. For the emulator, make a disk image of a directory
+**Installing.** `make install` puts the program for this machine with its links, help,
+dictionary and samples below `/usr/local`; `PREFIX=` and `DESTDIR=` change that, and
+`make uninstall` with the same values removes it. For the root of a CMMC-68 disk:
+
+    make install TARGET=cmmc DESTDIR=/path/of/the/root
+
+`make dist` also makes the floppies for DOS, `build/dist/gus-V-dos-144-diskN.img` for
+1.44 MB and `...-720-diskN.img` for 720 KB. Both sets hold the same packed files on as many
+disks as these need; `INSTALL.LST` on the first disk is the list that INSTALL.EXE goes
+by. `make dist` prints the number of disks and what is free on each. `python3
+tools/release/distcheck.py --version V --only floppy build` installs from both under emu2.
+
+**CMMC-68.** Without that, copy `build/cmmc/gus` to `/usr/bin/gus` of the machine, and
+`gus.hlp` and `english.gsd` from `build/gen` to `/usr/share/gus`. For the emulator, make a disk image of a directory
 and attach it as a SCSI disk:
 
     mkdir -p build/disk && cp build/cmmc/gus build/gen/gus.hlp build/gen/english.gsd build/disk

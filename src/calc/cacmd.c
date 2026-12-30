@@ -1,16 +1,24 @@
 /* cacmd.c -- the commands on cells, sheets and files; the clipboard. */
 #include "ca_ui.h"
 #include "gusedit.h"
+#include "appclip.h"
+#include "ca_rule.h"
+#include "ca_more.h"
 #include "gusres.h"
 
 int ca_changed_rc(CaWin *w, int rc)
 {
     doc_undo_break(w->d->doc);
+    if (ca_array_told(rc))
+        return rc;
     if (rc == GE_TOOBIG)
         tui_msgbox(tui_str(STR_CA_CALCNAME), tui_str(STR_CA_NO_ROOM),
                    TUI_MB_OK | TUI_MB_ERROR);
+    else if (rc == GE_PERM && !doc_read_only(w->d->doc))
+        tui_msgbox(tui_str(STR_CA_CALCNAME), tui_str(STR_CA_PROTECTED),
+                   TUI_MB_OK);
     else if (rc != GE_OK)
-        tui_error(tui_str(STR_CA_CANNOT_CHANGE), rc);
+        app_doc_error(w->d->doc, tui_str(STR_CA_CANNOT_CHANGE), rc);
     return rc;
 }
 
@@ -30,43 +38,34 @@ static int trim(CaWin *w, FmRange *r)
 }
 
 /* ================= the clipboard =================
- * The cells as they were, for Calc; and as text for everybody else, made
- * when the window is left, because showing 1,000 numbers takes some seconds.
- * If that text is not the one on the clipboard any more, somebody has put
- * another there, and it is that which is pasted. */
+ * The cells as they were, for Calc; everybody else gets them from the clipboard
+ * of the session as text or as cells, written when that is wanted. If
+ * the clip there is another one, it is that which is pasted. */
 
 static struct {
     CaStore st;
     FmRange r;
     CaDoc *d;                   /* NULL: closed since */
     u32 rev;                    /* of the document, for a cut */
-    u8 on, cut, text_due;
-    u32 len;                    /* of the text on the clipboard */
-    u16 hash;
+    u32 serial;                 /* of the clip */
+    u8 on, cut;
 } clip;
-
-static void text_sign(u32 *len, u16 *hash)
-{
-    u8 buf[64];
-    u16 n, i;
-
-    *len = ed_clip_len();
-    n = ed_clip_text(0, buf, sizeof buf);
-    for (i = 0, *hash = 0; i < n; i++)
-        *hash = (u16)(*hash * 31U + buf[i]);
-}
 
 static int ours(void)
 {
-    u32 len;
-    u16 hash;
+    return clip.on && clip.serial == app_clip_serial();
+}
 
-    text_sign(&len, &hash);
-    return clip.on && len == clip.len && hash == clip.hash;
+static int give(void *ctx, int form, u16 row)
+{
+    return clip.d == NULL ? GE_NOTFOUND
+                          : ca_clip_give(clip.d->b, &clip.st, &clip.r, form,
+                                         row);
 }
 
 void ca_clip_free(void)
 {
+    app_clip_settle(&clip);
     if (clip.on)
         ca_st_free(&clip.st);
     memset(&clip, 0, sizeof clip);
@@ -75,49 +74,10 @@ void ca_clip_free(void)
 void ca_clip_closed(const CaDoc *d)
 {
     if (clip.d == d) {
-        ca_clip_text();
+        app_clip_settle(&clip);
         clip.d = NULL;
         clip.cut = 0;
     }
-}
-
-void ca_clip_text(void)
-{
-    const u16 size = 16000;
-    char *const cell = ca_room->clip_cell;
-    FmRange r;
-    CaCell c;
-    IoWr w;
-    u8 *buf;
-    u16 row, col, n, i;
-    int rc;
-
-    if (!clip.text_due || clip.d == NULL)
-        return;
-    clip.text_due = 0;
-    if (!ours() || (buf = mem_palloc(size)) == NULL)
-        return;
-    r = clip.r;
-    io_wr_mem(&w, buf, size);
-    for (row = 0; row <= r.r1 - r.r0 && io_wr_err(&w) == GE_OK; row++) {
-        for (col = 0; col <= r.c1 - r.c0; col++) {
-            if (col)
-                io_putc(&w, '\t');
-            if (!ca_st_value(&clip.st, row, col, &c))
-                continue;
-            n = ca_show(clip.d->b, ca_sheet(clip.d->b, r.sheet),
-                        (u16)(r.c0 + col), &c, 0, cell, FM_TEXT_MAX + 1, NULL);
-            for (i = 0; i < n; i++)
-                io_putc(&w, (u8)cell[i] < ' ' ? ' ' : cell[i]);
-        }
-        io_putc(&w, '\n');
-    }
-    /* Too long: better nothing than a part. */
-    rc = io_wr_err(&w);
-    if (rc != GE_OK || ed_clip_set_text(buf, (u16)io_wr_tell(&w)) != GE_OK)
-        ed_clip_clear();
-    mem_pfree(buf);
-    text_sign(&clip.len, &clip.hash);
 }
 
 static int copy(CaWin *w, int cut)
@@ -125,9 +85,11 @@ static int copy(CaWin *w, int cut)
     CaBook *b = w->d->b;
     CaStore *s = &ca_sheet(b, w->sheet)->st;
     FmRange r;
+    const CaSheet *sheet = ca_sheet(b, w->sheet);
     FmCell at;
     CaCell c;
     int rc = GE_OK;
+    u16 gone = 0, row;
     u8 flags;
 
     ca_compile_all(b);
@@ -140,12 +102,26 @@ static int copy(CaWin *w, int cut)
     ca_st_init(&clip.st);
     clip.on = 1;
     at.sheet = r.sheet;
-    at.row = r.r0;
+    at.row = row = r.r0;
     at.col = r.c0;
     while (rc == GE_OK && at.row <= r.r1 &&
            ca_st_next(s, &r, &at, CA_ANY, &flags)) {
+        /* Rows that are hidden are left out, unless all is to move. */
+        for (; !cut && row < at.row; row++)
+            gone = (u16)(gone + ca_hidden(sheet, row));
+        if (!cut && ca_hidden(sheet, at.row)) {
+            if (at.row == r.r1)
+                break;
+            at.row++;
+            at.col = r.c0;
+            continue;
+        }
         (void)ca_st_read(s, at.row, at.col, &c);
-        rc = ca_st_write(&clip.st, (u16)(at.row - r.r0),
+        if (ca_secret(b, &at)) {
+            c.flags = 0;
+            c.clen = 0;
+        }
+        rc = ca_st_write(&clip.st, (u16)(at.row - r.r0 - gone),
                          (u16)(at.col - r.c0), &c);
         if (at.col < r.c1) {
             at.col++;
@@ -159,14 +135,33 @@ static int copy(CaWin *w, int cut)
         tui_error(tui_str(STR_CA_CANNOT_COPY), rc);
         return rc;
     }
+    if (!cut)
+        r.r1 = (u16)(r.r0 + GUS_MAX(ca_rows_shown(sheet, r.r0, r.r1), 1) - 1);
     clip.r = r;
     clip.d = w->d;
     clip.rev = doc_revision(w->d->doc);
     clip.cut = (u8)cut;
-    clip.text_due = 1;
-    text_sign(&clip.len, &clip.hash);
+    clip.serial = app_clip_offer("calc", CLIP_CELLS | CLIP_TEXT, give, &clip);
     tui_status_msg(tui_str(cut ? STR_CA_CUT : STR_CA_COPIED));
     return GE_OK;
+}
+
+/* Cells of another session, or of earlier. */
+static int paste_cells(CaWin *w, int values)
+{
+    FmRange out;
+    FmCell at;
+    CaEdit e;
+    int rc;
+
+    ca_cell_at(w, &at);
+    ca_range_set(&out, w->sheet, at.row, at.col, at.row, at.col);
+    ca_begin(&e, w->d->doc);
+    (void)ca_clip_take(&e, &at, values, &out);
+    rc = ca_end(&e);
+    if (rc == GE_OK)
+        ca_select(w, &out);
+    return ca_changed_rc(w, rc);
 }
 
 /* Text from elsewhere. */
@@ -259,7 +254,8 @@ static int paste(CaWin *w, int values)
     if (!ca_can_edit(w))
         return GE_PERM;
     if (!ours())
-        return paste_text(w);
+        return app_clip_want(CLIP_CELLS) == GE_OK ? paste_cells(w, values)
+                                                  : paste_text(w);
     ca_sel(w, &to);
     rows = (u16)(clip.r.r1 - clip.r.r0 + 1);
     cols = (u16)(clip.r.c1 - clip.r.c0 + 1);
@@ -694,7 +690,7 @@ static int file_command(CaWin *w, u16 cmd, const TuiArg *arg)
             return app_open(arg->str);
         ca_doc_path_for(w->d, path, GUS_PATH_MAX, "gc");
         if (tui_file_dialog(tui_str(STR_CA_OPEN), path, GUS_PATH_MAX,
-                            "gc;csv;tsv", TUI_FD_OPEN) != IDOK)
+                            CA_OPENS, TUI_FD_OPEN) != IDOK)
             return GE_CANCEL;
         return app_open(path);
     case CMD_FILE_CLOSE:
@@ -703,12 +699,16 @@ static int file_command(CaWin *w, u16 cmd, const TuiArg *arg)
         return ca_doc_save(w->d);
     case CMD_FILE_SAVEAS:
         return ca_doc_save_as(w->d, arg->str);
+    case CMD_FILE_TITLE:
+        if (app_doc_title_ask(w->d->doc) == GE_OK)
+            ca_titles(w->d);
+        return GE_OK;
     case CMD_FILE_IMPORT:
         if (arg->str != NULL)
             return ca_import(arg->str);
         ca_doc_path_for(w->d, path, GUS_PATH_MAX, "csv");
         if (tui_file_dialog(tui_str(STR_CA_IMPORT), path, GUS_PATH_MAX,
-                            "csv;tsv;txt", TUI_FD_OPEN) != IDOK)
+                            CA_IMPORTS, TUI_FD_OPEN) != IDOK)
             return GE_CANCEL;
         return ca_import(path);
     case CMD_FILE_EXPORT:
@@ -735,7 +735,13 @@ static int edits(u16 cmd)
         CMD_CALC_BESTWIDTH, CMD_CALC_SHEET_NEW, CMD_CALC_SHEET_RENAME,
         CMD_CALC_SHEET_DELETE, CMD_CALC_SHEET_LEFT, CMD_CALC_SHEET_RIGHT,
         CMD_CALC_SORT, CMD_CALC_NAMES, CMD_CALC_MANUAL, CMD_CALC_FREEZE,
-        CMD_CALC_PRINTAREA, CMD_FILE_PAGESETUP, CMD_CALC_CHART_NEW
+        CMD_CALC_PRINTAREA, CMD_FILE_PAGESETUP, CMD_CALC_CHART_NEW,
+        CMD_CALC_NOTE_DELETE, CMD_CALC_VALIDATION, CMD_CALC_CHOOSE,
+        CMD_CALC_LOCKED, CMD_CALC_HIDEFORMULA, CMD_CALC_PROTECT,
+        CMD_CALC_FILTER, CMD_CALC_FILTER_COLUMN, CMD_CALC_FILTER_AGAIN,
+        CMD_CALC_SUBTOTALS, CMD_CALC_SUBTOTALS_REMOVE, CMD_CALC_FOLD,
+        CMD_CALC_FOLD_ALL, CMD_CALC_FOLD_NONE, CMD_CALC_CONDITIONAL,
+        CMD_FILE_SAVEVERSION
     };
     u16 i;
 
@@ -760,7 +766,6 @@ static int while_typing(CaWin *w, u16 cmd)
         ca_line_abs(w);
         return 1;
     case CMD_EDIT_PASTE:
-        ca_clip_text();
         n = ed_clip_text(0, buf, sizeof buf);
         for (i = 0; i < n && buf[i] != '\n'; i++)
             if (buf[i] < ' ')
@@ -777,8 +782,10 @@ int ca_command(CaWin *w, u16 cmd, const TuiArg *arg)
     CaWin *n;
     FmRange r;
     CaEdit e;
-    int rc;
+    int rc = ca_more_command(w, cmd, arg);
 
+    if (rc != GE_UNSUPPORTED)
+        return rc;
     if (w->mode != CM_READY) {
         if (while_typing(w, cmd))
             return GE_OK;
@@ -794,6 +801,14 @@ int ca_command(CaWin *w, u16 cmd, const TuiArg *arg)
     rc = file_command(w, cmd, arg);
     if (rc == GE_UNSUPPORTED)
         rc = ca_dialog(w, cmd, arg);
+    if (rc == GE_UNSUPPORTED)
+        rc = ca_note_command(w, cmd, arg);
+    if (rc == GE_UNSUPPORTED)
+        rc = ca_filt_command(w, cmd, arg);
+#ifdef GUS_FULL
+    if (rc == GE_UNSUPPORTED)
+        rc = ca_vers_command(w, cmd, arg);
+#endif
     if (rc != GE_UNSUPPORTED)
         return rc;
     switch (cmd) {
@@ -914,6 +929,16 @@ int ca_command(CaWin *w, u16 cmd, const TuiArg *arg)
         return sheet_move(w, 1);
     case CMD_CALC_FREEZE:
         return freeze(w);
+    case CMD_CALC_SPLIT:
+        return ca_split(w);
+    case CMD_CALC_PANE:
+        return ca_pane_next(w);
+    case CMD_CALC_LOCKED:
+        return format(w, NULL, CL_UNLOCKED,
+                      bits_here(w) & CL_UNLOCKED ? 0 : CL_UNLOCKED);
+    case CMD_CALC_HIDEFORMULA:
+        return format(w, NULL, CL_HIDDEN,
+                      bits_here(w) & CL_HIDDEN ? 0 : CL_HIDDEN);
     case CMD_CALC_PRINTAREA:
         return print_area(w);
     case CMD_CALC_CHART_NEW:
@@ -930,7 +955,10 @@ u8 ca_cmd_state(CaWin *w, u16 cmd)
     const Doc *doc = w->d->doc;
     const int edit = !doc_read_only(doc);
     int on = 1, check = 0;
+    const int more = ca_more_state(w, cmd);
 
+    if (more >= 0)
+        return (u8)(edit ? more : 0);
     switch (cmd) {
     case CMD_EDIT_UNDO:
         on = doc_can_undo(doc);
@@ -950,6 +978,27 @@ u8 ca_cmd_state(CaWin *w, u16 cmd)
     case CMD_TEXT_BOLD:
         check = bits_here(w) & CL_BOLD;
         break;
+    case CMD_CALC_LOCKED:
+        check = !(bits_here(w) & CL_UNLOCKED);
+        break;
+    case CMD_CALC_HIDEFORMULA:
+        check = bits_here(w) & CL_HIDDEN;
+        break;
+    case CMD_CALC_PROTECT:
+        check = ca_prop(b, w->sheet, "protect") != NULL;
+        break;
+    case CMD_CALC_FILTER:
+        check = ca_prop(b, w->sheet, "filter") != NULL;
+        break;
+    case CMD_CALC_MARKS:
+        check = w->marks;
+        break;
+    case CMD_CALC_SPLIT:
+        check = w->split;
+        break;
+    case CMD_CALC_PANE:
+        on = w->split;
+        break;
     case CMD_CALC_SHEET_DELETE:
         on = b->nsheets > 1;
         break;
@@ -960,6 +1009,7 @@ u8 ca_cmd_state(CaWin *w, u16 cmd)
     case CMD_FILE_OPEN:
     case CMD_FILE_CLOSE:
     case CMD_FILE_SAVEAS:
+    case CMD_FILE_TITLE:
     case CMD_FILE_IMPORT:
     case CMD_FILE_EXPORT:
     case CMD_FILE_PRINT:
@@ -971,6 +1021,9 @@ u8 ca_cmd_state(CaWin *w, u16 cmd)
     case CMD_EDIT_FINDNEXT:
     case CMD_EDIT_FINDPREV:
     case CMD_EDIT_GOTO:
+#ifdef GUS_FULL
+    case CMD_LINK_COPY:
+#endif
     case CMD_CALC_SELECT_ROW:
     case CMD_CALC_SELECT_COL:
     case CMD_CALC_NOW:
@@ -978,6 +1031,10 @@ u8 ca_cmd_state(CaWin *w, u16 cmd)
     case CMD_CALC_SHEET_PREV:
     case CMD_CALC_SHEET_LIST:
     case CMD_CALC_CHART_LIST:
+    case CMD_CALC_NOTE:
+    case CMD_CALC_NOTE_LIST:
+    case CMD_CALC_HISTORY:
+    case CMD_FILE_VERSIONS:
         break;
     default:
         if (!edits(cmd))

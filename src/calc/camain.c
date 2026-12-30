@@ -3,11 +3,12 @@
 #include "ca_ui.h"
 #include "gusfind.h"
 #include "gusshow.h"
+#include "ca_more.h"
 #include "gusres.h"
 
 #define TICK_MS 240             /* between looks at a document's journal */
 #define BUSY_MS 300             /* a shorter calculation is not told of */
-#define SLICE_MS 14             /* of recalculation between two keys */
+#define SLICE_MS 18             /* of recalculation between two keys */
 #define BUF 4096U
 
 /* ================= opening ================= */
@@ -32,7 +33,7 @@ static void tell(const CaDoc *d, const DocOpenInfo *info)
     if (info->no_journal)
         tui_msgboxf(tui_str(STR_CA_OPEN), TUI_MB_OK,
                     tui_str(STR_CA_NO_JOURNAL), name);
-    if (info->recovered)
+    if (!app_doc_completed(name, info) && info->recovered)
         tui_msgboxf(tui_str(STR_CA_RECOVER_TITLE), TUI_MB_OK,
                     tui_str(STR_CA_RECOVERED), name,
                     (unsigned long)info->recovered_ops);
@@ -58,7 +59,7 @@ static int show(CaDoc *d, int rc, const char *name)
 
 int ca_import(const char *path)
 {
-    static char abs[GUS_PATH_MAX];
+    char abs[GUS_PATH_MAX];
     const char *name = os_path_base(path);
     CaDoc *d = NULL;
     CaBook *b;
@@ -66,15 +67,24 @@ int ca_import(const char *path)
     OsFile f;
     u8 *buf;
     int rc = os_path_abs(abs, sizeof abs, path), left_out = 0;
+    const int fmt = ca_format_of(path);
+#ifndef GUS_DOS
+    CaImp im;
 
+    im.valued = 0;
+#endif
     if (rc == GE_OK) {
         buf = mem_palloc(BUF);
         f = buf != NULL ? os_open(abs, OS_RD) : GE_NOMEM;
         rc = f < 0 ? f : GE_OK;
         if (rc == GE_OK) {
             io_rd_file(&r, f, buf, BUF);
-            rc = ca_import_book(&b, &r, ca_format_of(path) == CF_TSV ? '\t'
-                                                                     : 0);
+#ifndef GUS_DOS
+            if (fmt >= CF_WK1 && fmt <= CF_SC)
+                rc = ca_other_book(&b, &r, fmt, &im);
+            else
+#endif
+            rc = ca_import_book(&b, &r, fmt == CF_TSV ? '\t' : 0);
             os_close(f);
         }
         mem_pfree(buf);
@@ -91,6 +101,11 @@ int ca_import(const char *path)
                     tui_str(STR_CA_LEFT_OUT), name);
     else if (rc == GE_OK)
         tui_status_msgf(tui_str(STR_CA_IMPORTED), name);
+#ifndef GUS_DOS
+    if (rc == GE_OK && im.valued)
+        tui_msgboxf(tui_str(STR_CA_IMPORT), TUI_MB_OK, tui_str(STR_CX_LEFT),
+                    name, (unsigned long)im.valued, im.first);
+#endif
     return rc;
 }
 
@@ -111,7 +126,7 @@ int ca_open(const char *path)
         tui_win_activate(ca_win_of(d)->win);
         return GE_OK;
     }
-    if (ca_format_of(path) == CF_CSV || ca_format_of(path) == CF_TSV) {
+    if (ca_format_of(path) >= CF_CSV && ca_format_of(path) <= CF_SC) {
         rc = os_stat(path, &st);
         if (rc != GE_NOTFOUND)
             return ca_import(path);
@@ -124,31 +139,22 @@ int ca_open(const char *path)
         rc = ca_doc_open(&d, path, DOC_CREATE, &info);
     }
     rc = show(d, rc, name);
-    if (rc == GE_OK)
+    if (rc == GE_OK) {
         tell(d, &info);
+        ca_more_opened(d);
+    }
     return rc;
 }
 
 /* ================= idle work ================= */
 
-/* Tells the user how a save goes on: the file is written in idle time. */
+/* The sign in the status line shows how a save goes on: the file is written in
+ * idle time. The session tells the user if that fails. */
 static void show_saving(CaDoc *d)
 {
-    const int now = doc_saving(d->doc), err = doc_save_error(d->doc);
-    char name[OS_NAME_MAX];
-
-    if (now != d->saving)
-        ca_status_due(d);
-    d->saving = (u8)now;
-    if (err != GE_OK && err != d->save_err) {
-        ca_doc_name(d, name, sizeof name);
-        tui_status_msgf(tui_str(err == GE_LOCKED ? STR_CA_TAKEN
-                                                 : STR_CA_LATER),
-                        name, ca_reason(err));
-        scr_bell();
-        ca_status_due(d);
-    }
-    d->save_err = (i8)err;
+    d->saving = (u8)doc_saving(d->doc);
+    d->save_err = (i8)doc_save_error(d->doc);
+    ca_status_due(d);
 }
 
 /* Design rule 8: at most one slice. What the user sees comes first, then
@@ -163,7 +169,7 @@ int ca_idle(void *ctx)
     (void)ctx;
     if (ca_docs == NULL)
         return 0;
-    now = os_ticks();
+    now = tui_clock();
     for (d = ca_docs; d != NULL; d = d->next) {
         if (now - d->tick_at >= TICK_MS) {
             d->tick_at = now;
@@ -183,6 +189,7 @@ int ca_idle(void *ctx)
             d->busy_shown = shown;
             d->stale_shown = 0;
             ca_status_due(d);
+            busy = 1;                   /* the window shows it at once */
         }
         more = busy;
         if (d->b->full && !d->told) {
@@ -199,6 +206,8 @@ int ca_idle(void *ctx)
             doc_save_error(d->doc) != d->save_err)
             show_saving(d);
     }
+    if (!more)
+        more = ca_more_idle();
     return more;
 }
 
@@ -327,7 +336,12 @@ static int init(void)
     ca_find_reset();
     ca_clip_free();
     (void)find_type_add(&find_type);
-    (void)show_object_type(&ca_show_type);
+    doc_type_add(&ca_doctype);
+#ifdef GUS_FULL
+    (void)app_go_set("calc", ca_go_pos);
+#endif
+    if (app_module("show") != NULL)
+        (void)show_object_type(&ca_show_type);
     rc = tui_cmd_handler(command, cmd_state, NULL);
     return rc != GE_OK ? rc : tui_idle_add(ca_idle, NULL);
 }
@@ -349,5 +363,5 @@ static int describe(const char *path, char *buf, u16 size)
 }
 
 const GusModule calc_module = {
-    "calc", "Calc", "gc;csv;tsv", init, ca_open, ca_batch, describe
+    "calc", "Calc", CA_OPENS, init, ca_open, ca_batch, describe
 };

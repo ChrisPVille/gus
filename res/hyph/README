@@ -1,0 +1,15 @@
+Hyphenation of American English (PR-15).
+
+patterns.txt  Patterns for Liang's algorithm: the file hyph-en-us.tex of the
+              hyph-utf8 package, version 2005-05-30, unchanged, as GNU roff
+              1.24.2 ships it (tmac/hyphen.en). It holds the patterns of
+              D. E. Knuth's hyphen.tex and those that G. D. C. Kuiken added.
+              Its own notice is at its beginning: copying and distribution,
+              with or without modification, are permitted if the copyright
+              notice and the notice are preserved.
+except.txt    Words that the patterns get wrong: the exception log of TUGboat,
+              as stripped down by the GNU roff project (tmac/hyphenex.en),
+              unchanged. Its notice: "You may freely use, modify and/or
+              distribute this file."
+
+tools/mkhyph.py makes src/print/pr_hytab.c from both.

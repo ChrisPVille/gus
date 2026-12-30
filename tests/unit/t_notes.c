@@ -560,8 +560,7 @@ static void test_print(void)
     app_setting_set("printer", "spooled.out");
 #endif
     ASKING(ok, tn_cmd(CMD_FILE_PRINT, NULL));
-    if (wr_printing())
-        CHECK_EQ(wr_print_wait(), GE_OK);
+    CHECK_EQ(app_printing(), 0);
     CHECK(strstr(tn_read("spooled.out"), "%!PS") != NULL);
     app_setting_set("printer", "");
     tn_close();

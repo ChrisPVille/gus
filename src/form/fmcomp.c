@@ -338,6 +338,79 @@ static int error_value(void)
     return fail(FMP_SYNTAX, P.i);
 }
 
+/* {1,2;3,4}: values, those of a row with commas between them. */
+static int list(void)
+{
+    u16 start = P.i, at = P.n, n = 0;
+    u8 rows = 1, cols = 0, col = 0, depth, *p;
+    int c, minus;
+
+    if (!operand(OP_LIST, 4))
+        return -1;
+    depth = P.depth;
+    do {
+        do
+            P.i++;
+        while (ch(P.i) == ' ');
+        c = ch(P.i);
+        minus = c == '-' || c == '+';
+        if (minus)
+            P.i++;
+        P.depth = 0;
+        if (P.i >= P.len)
+            return fail(FMP_PAREN, start);
+        if (gus_isdigit(ch(P.i)) || ch(P.i) == '.') {
+            if (number())
+                return -1;
+            if (c == '-')
+                fold_minus();
+        } else if (minus) {
+            return fail(FMP_SYNTAX, P.i);
+        } else if (c == '"') {
+            if (text())
+                return -1;
+        } else if (c == '#') {
+            if (error_value())
+                return -1;
+        } else {
+            n = (u16)(gus_strnicmp(P.s + P.i, "TRUE", 4) == 0 ? 4
+                      : gus_strnicmp(P.s + P.i, "FALSE", 5) == 0 ? 5 : 0);
+            if (n == 0)
+                return fail(FMP_SYNTAX, P.i);
+            p = emit(OP_BOOL, 1);
+            if (!p)
+                return -1;
+            p[1] = (u8)(n == 4);
+            P.i = (u16)(P.i + n);
+        }
+        col++;
+        while (ch(P.i) == ' ')
+            P.i++;
+        c = ch(P.i);
+        if (P.i >= P.len)
+            return fail(FMP_PAREN, start);
+        if (c != ',') {                 /* the row ends */
+            if (cols == 0)
+                cols = col;
+            if (col != cols)
+                return fail(FMP_SYNTAX, P.i);
+            col = 0;
+            if (c == ';')
+                rows++;
+            else if (c != '}')
+                return fail(FMP_SYNTAX, P.i);
+        }
+    } while (c != '}');
+    P.i++;
+    P.depth = depth;
+    P.last = at;
+    p = P.code + at;
+    gus_put16(p + 1, (u16)(P.n - at));
+    p[3] = rows;
+    p[4] = cols;
+    return 0;
+}
+
 /* The reference after the name of a sheet, which ended before '!'. */
 static int on_sheet(const char *name, u16 len, u16 start)
 {
@@ -389,6 +462,9 @@ static int word(int *func)
             : fm_func_find(s, n);
         w = wait_for(W_FUNC);
         if (!w)
+            return -1;
+        if (id >= 0 && id != FN_IF &&
+            (fm_func_def((u8)id)->flags & FMF_ARRAY) && !emit(OP_ARRAY, 0))
             return -1;
         w->id = (u8)id;
         w->known = (u8)(id >= 0);
@@ -566,6 +642,8 @@ static int want_operand(void)
         return text() ? -1 : 1;
     if (c == '#')
         return error_value() ? -1 : 1;
+    if (c == '{')
+        return list() ? -1 : 1;
     if (c == '\'') {
         char name[FM_NAME_MAX];
         u16 start = P.i;
@@ -576,6 +654,15 @@ static int want_operand(void)
         if (ch(P.i) != '!')
             return fail(FMP_SYNTAX, P.i);
         return on_sheet(name, (u16)n, start) ? -1 : 1;
+    }
+    if (c == '[') {                     /* [file.gc]Sheet!A1 */
+        u16 start = P.i;
+
+        while (ch(P.i) && ch(P.i) != '!')
+            P.i++;
+        if (ch(P.i) != '!' || P.i - start > FM_NAME_MAX)
+            return fail(FMP_SHEET, start);
+        return on_sheet(P.s + start, (u16)(P.i - start), start) ? -1 : 1;
     }
     if (gus_isalpha(c) || c == '$' || c == '_') {
         rc = reference(-1);
@@ -638,6 +725,46 @@ static int want_operator(void)
     return 1;
 }
 
+/* The beginning of ARRAY(rows,cols,formula), or all of ARRAYPART(down,right).
+ * Returns 0 if it is neither, 1 if the formula follows, 2, or -1. */
+static int of_array(void)
+{
+    u16 v[2], n, start = P.i;
+    u32 x;
+    u8 part, k, *p;
+
+    part = gus_strnicmp(P.s + P.i, "ARRAYPART(", 10) == 0;
+    if (!part && gus_strnicmp(P.s + P.i, "ARRAY(", 6))
+        return 0;
+    P.i = (u16)(P.i + (part ? 10 : 6));
+    for (k = 0; k < 2; k++) {
+        x = 0;
+        for (n = 0; gus_isdigit(ch(P.i)) && n < 5; n++, P.i++)
+            x = x * 10 + (u32)(ch(P.i) - '0');
+        if (n == 0 || x > FM_ROWS || ch(P.i) != (part && k ? ')' : ','))
+            return fail(FMP_ARGS, start);
+        v[k] = (u16)x;
+        P.i++;
+    }
+    if (part ? v[0] > P.at->row || v[1] > P.at->col
+        : v[0] == 0 || v[1] == 0 || (u32)v[0] * v[1] > FM_ARRAY_MAX ||
+          P.at->row + v[0] > FM_ROWS || P.at->col + v[1] > FM_COLS)
+        return fail(FMP_ARGS, start);
+    p = emit((u8)(part ? OP_PART : OP_MATRIX), 4);
+    if (!p)
+        return -1;
+    gus_put16(p + 1, v[0]);
+    gus_put16(p + 3, v[1]);
+    while (P.len > P.i && ch((u16)(P.len - 1)) == ' ')
+        P.len--;
+    if (part)
+        return P.i < P.len ? fail(FMP_SYNTAX, P.i) : 2;
+    if (P.len <= P.i || ch((u16)(P.len - 1)) != ')')
+        return fail(FMP_PAREN, start);
+    P.len--;
+    return 1;
+}
+
 int fm_compile(const FmHost *h, const FmCell *at, const char *src, u8 *code,
                u16 *len, FmError *err)
 {
@@ -653,8 +780,15 @@ int fm_compile(const FmHost *h, const FmCell *at, const char *src, u8 *code,
         P.i++;
     if (ch(P.i) == '=')
         P.i++;
+    while (ch(P.i) == ' ')
+        P.i++;
     if (P.len >= FM_SRC_MAX)
         rc = fail(FMP_LONG, FM_SRC_MAX - 1);
+    else if ((ch(P.i) | 0x20) == 'a') {
+        rc = of_array();
+        if (rc == 2)
+            operand_next = 0;
+    }
     while (rc >= 0) {
         while (ch(P.i) == ' ')
             P.i++;
@@ -680,6 +814,28 @@ int fm_compile(const FmHost *h, const FmCell *at, const char *src, u8 *code,
     }
     *len = P.n;
     return P.why ? GE_FORMAT : GE_OK;
+}
+
+int fm_ref_text(const FmHost *h, const FmCell *at, const char *s, u16 len,
+                u8 *room, FmRange *r)
+{
+    char t[112];
+    u16 n, pos = 0;
+
+    while (len && *s == ' ') {
+        s++;
+        len--;
+    }
+    while (len && s[len - 1] == ' ')
+        len--;
+    if (len == 0 || len >= sizeof t || *s == '=')
+        return 0;
+    memcpy(t, s, len);
+    t[len] = '\0';
+    if (fm_compile(h, at, t, room, &n, NULL) || n == 0 ||
+        !((*room & OP_REF) || *room == OP_NAME) || fm_op_len(room) != n)
+        return 0;
+    return fm_code_refs(h, at, room, n, &pos, r);
 }
 
 int fm_cell_parse(const char *s, u16 len, FmCell *c)

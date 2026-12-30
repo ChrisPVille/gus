@@ -269,7 +269,8 @@ void cl_remind_words(i32 m, int allday, char *buf, u16 size)
 int cl_line(const ClCal *c, RecNo no, i32 day, int marks, int i, char *buf,
             u16 size)
 {
-    ClEvent e;
+    char zone[CL_ZONE_MAX];
+    ClEvent e, own;
     GusRep r;
     u16 n;
 
@@ -281,10 +282,27 @@ int cl_line(const ClCal *c, RecNo no, i32 day, int marks, int i, char *buf,
         return 1;
     }
     if (i == 1) {
-        cl_when(&e, day, buf, size);
+        (void)cl_here(c, no, &e, day);
+        cl_when(&e, e.day, buf, size);
         return 1;
     }
     i -= 2;
+    if (e.from >= 0 && cl_event_zone(c, no, zone, sizeof zone) && i-- == 0) {
+        /* What it is on the clock there, if that is another one. */
+        own = e;
+        n = 0;
+        if (cl_here(c, no, &own, day) &&
+            (own.from != e.from || own.day != day)) {
+            cl_when(&e, day, buf, size);
+            n = (u16)strlen(buf);
+        }
+        if (n + 3U < size) {
+            if (n > 0)
+                buf[n++] = ' ';
+            cl_zone_name(zone, buf + n, (u16)(size - n));
+        }
+        return 1;
+    }
     if (cl_get(c, no, CF_PLACE, buf, size) > 0 && i-- == 0)
         return 1;
     if (e.rule && i-- == 0) {
@@ -292,6 +310,19 @@ int cl_line(const ClCal *c, RecNo no, i32 day, int marks, int i, char *buf,
             cl_rule_words(&r, e.day, buf, size);
         else
             gus_strlcpy(buf, tui_str(STR_CL_ODD_RULE), size);
+        return 1;
+    }
+    if (rec_get(c->set, no, (int)c->map.f[CF_PEOPLE], NULL, 0) > 0 &&
+        i-- == 0) {
+        char *text = (char *)mem_palloc(REC_TEXT_MAX + 1);
+
+        buf[0] = 0;
+        if (text != NULL) {
+            (void)rec_get(c->set, no, (int)c->map.f[CF_PEOPLE], text,
+                          REC_TEXT_MAX + 1);
+            cl_people_words(text, buf, size);
+        }
+        mem_pfree(text);
         return 1;
     }
     if (e.remind != CL_SILENT && i-- == 0) {

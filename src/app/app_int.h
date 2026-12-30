@@ -12,6 +12,10 @@
 
 /* ---- files of the session (appfile.c) ---- */
 
+/* For tui_file_names(): GE_UNSUPPORTED if `typed` can stay as it is. */
+int app_make_name(char *path, u16 size, const char *dir, const char *typed,
+                  const char *ext);
+
 /* Path of a file in the settings directory. */
 int app_config_path(char *buf, u16 size, const char *name);
 
@@ -42,20 +46,44 @@ int app_trash_dir(char *buf, u16 size);
 
 /* Calls a module's init the first time. */
 int app_module_use(const GusModule *m);
+/* The type of a document by its extension and, for record files, its schema;
+ * NULL: no document of GUS (apptitdo.c). Its module must be in use. */
+const DocType *app_doc_type(const char *path);
 /* 1 if the module has files of its own and so can create documents. */
 int app_module_creates(const GusModule *m);
 /* Opens a file in this module and adds it to the recent list. */
 int app_open_in(const GusModule *m, const char *path);
 
+/* ---- documents (appdoc.c) ---- */
+/* What the document service has to say to the user and asks of the session;
+ * begins to complete what the last session left. */
+void app_docs_start(void);
+void app_docs_end(void);
+/* In batch mode this is enough: it finds the types of all modules. */
+void app_docs_types(void);
+/* Completes the file of a document in idle time (doc_settle_slice), and tells
+ * the user. GE_BUSY: not now, it is at another. With NULL it only tells that. */
+int app_doc_complete(const char *path);
+int app_doc_progress(int what, u16 permille);       /* appmain.c */
+
 /* ---- notifications (appmain.c) ---- */
-#define APP_NOTES 8
+#define APP_NOTES 24
 /* The i-th latest line given to app_notify, NULL if there is none. */
 const char *app_note(int i);
+u32 app_note_time(int i);           /* when that was, UTC */
+u32 app_note_count(void);           /* changes with every line, and by clearing */
+void app_notes_clear(void);
 
 /* ---- reminders (appremind.c) ---- */
 /* Idle work: shows what is due. The first call reads the file. */
 void app_remind_look(void);
 void app_remind_reset(void);
+/* app_agenda_each() for n sources at once, k being the index of the one a line
+ * is of: the file is read only once. */
+typedef void (*AppAgendaAllFn)(void *ctx, int k, i32 day, u32 id,
+                               const char *text);
+int app_agenda_all(const char *const *sources, int n, i32 to,
+                   AppAgendaAllFn fn, void *ctx);
 /* A number that changes with every app_agenda_set() that changed something. */
 u16 app_agenda_changes(void);
 

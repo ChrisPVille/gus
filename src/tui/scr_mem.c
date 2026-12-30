@@ -124,6 +124,7 @@ static int m_read(ScrEvent *ev, u16 timeout_ms)
     if (qhead == qtail)
         return timeout_ms == 0xFFFF ? GE_EOF : 0;
     *ev = queue[qtail++ & (QUEUE - 1)];
+    scr_more = qhead != qtail;
     if (ev->type == SCR_EV_RESIZE && get_cells(ev->x, ev->y) != GE_OK) {
         ev->x = (i16)cols;
         ev->y = (i16)rows;
@@ -149,6 +150,7 @@ void scr_mem_feed(const ScrEvent *ev)
         queue = (ScrEvent *)mem_palloc((u16)(QUEUE * sizeof(ScrEvent)));
     if (queue != NULL && (u16)(qhead - qtail) < QUEUE)
         queue[qhead++ & (QUEUE - 1)] = *ev;
+    scr_more = 1;
 }
 
 u32 scr_mem_puts(void)

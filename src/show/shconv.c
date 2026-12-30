@@ -333,22 +333,22 @@ int sh_read(TxDoc **out, IoRd *r, int fmt)
 
 int sh_read_file(TxDoc **out, const char *path, int fmt)
 {
-    OsFile f = os_open(path, OS_RD);
+    OsFile f;
     IoRd r;
     void *model;
     u8 *buf;
     int rc = GE_NOMEM;
 
     *out = NULL;
-    if (f < 0)
-        return f;
     if (fmt == WF_DECK) {
-        /* The file may lack what was saved a moment ago. */
-        os_close(f);
+        /* The file may lack what was saved a moment ago, or its name. */
         rc = doc_read(&model, &sh_doctype, path);
         *out = (TxDoc *)model;
         return rc;
     }
+    f = os_open(path, OS_RD);
+    if (f < 0)
+        return f;
     buf = (u8 *)mem_palloc(FILE_BUF);
     if (buf != NULL) {
         io_rd_file(&r, f, buf, FILE_BUF);

@@ -78,8 +78,11 @@ static void test_links(void)
     CHECK(titled("Help: Contents"));
     tk_type('i');
     CHECK(titled("Help: Index"));
-    CHECK(dt_find("  Choosing Files") < dt_find("  Contents"));
-    CHECK(dt_find("  Contents") < dt_find("  Dialogs"));
+    for (i = 0; i < 30 && !dt_sees("  Dialogs"); i++)
+        tk_type(SK_PGDN);                   /* by title, over some pages */
+    CHECK(dt_sees("  Dialogs"));
+    CHECK(!dt_sees("  Contents") ||
+          dt_find("  Contents") < dt_find("  Dialogs"));
     /* The history keeps the last 16 pages. */
     for (i = 0; i < 20; i++)
         tk_type(i & 1 ? 'i' : 'c');

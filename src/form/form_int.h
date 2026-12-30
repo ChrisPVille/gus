@@ -156,6 +156,11 @@ enum {
     OP_NEG, OP_PLUS, OP_PCT,
     OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_POW, OP_CAT,     /* binary: in the */
     OP_EQ, OP_NE, OP_LT, OP_LE, OP_GT, OP_GE,           /* order of fmtext.c */
+    OP_MATRIX = 0x20,   /* rows (2), columns (2): of an array formula; first */
+    OP_PART,            /* down (2), right (2): a cell of one; alone */
+    OP_ARRAY,           /* arguments for a function with FMF_ARRAY begin */
+    OP_LIST,            /* length of all (2), rows, columns, then elements:
+                         * OP_INT8 to OP_ERR */
     OP_REF = 0x40,      /* [sheet], row, column; bits below */
     OP_AREA = 0x60      /* [sheet], row, column, row, column */
 };
@@ -182,6 +187,7 @@ typedef struct RefAt {
 int fm_ref_get(const u8 *p, const FmCell *at, RefAt *r);
 void fm_ref_put(u8 *p, const FmCell *at, const RefAt *r);
 void fm_ref_range(const RefAt *r, FmRange *g);  /* corners put in order */
+u8 fm_code_flags(const u8 *code, u16 len);      /* FMF_* of its functions */
 
 /* ---- functions (fmfunc.c) ---- */
 #define FN_IF 0xFF              /* IF is not in the tables: it has jumps */
@@ -204,9 +210,27 @@ int ff_look(FmCall *c);
 int ff_place(FmCall *c);
 int ff_money(FmCall *c);
 int ff_flow(FmCall *c);
+int ff_arr(FmCall *c);          /* ffarr.c: matrices */
+int ff_pair(FmCall *c);         /* ffpair.c: two series */
+int ff_more(FmCall *c);         /* ffmore.c: one value, text, places */
+int ff_many(FmCall *c);         /* ffmany.c: many values, criteria */
+int ff_sub(FmCall *c);
+int ff_day(FmCall *c);          /* ffday.c */
+int ff_fund(FmCall *c);         /* ffmoney.c */
+
+/* The functions of the second table (fmmore.c), which lies in its overlay: they
+ * are copied out. A definition is good until MORE_KEPT others have been asked
+ * for; a formula that goes on asks again. */
+#define MORE_FIRST 126          /* the number of the first */
+#define MORE_KEPT 4
+#define ADDED 190               /* numbers of added functions start here */
+int fm_more_find(const char *name, u16 len);    /* its number, or -1 */
+const FmFuncDef *fm_more_def(u8 id);
+int fm_more_count(void);
 
 /* ---- evaluation (fmeval.c) ---- */
 #define EV_TEXT 1024            /* text of the waiting values */
+#define EV_IFS 6                /* IFs with arrays inside each other */
 
 struct FmEval {
     const FmHost *host;
@@ -222,8 +246,16 @@ struct FmEval {
     FmCell need;
     FmCall call;
     FmVal ret;
-    FmVal stack[FM_STACK_MAX];
-    u16 base[FM_STACK_MAX];     /* `used` before the value came */
+    /* arrays (fmarr.c) */
+    u8 arr;                     /* ranges are arrays here: depth */
+    u8 ifs;                     /* IFs with an array as the test, under way */
+    u16 loop_at;                /* the element of `loop` that is next */
+    u16 loop_used;              /* text before it was begun */
+    struct FmArr *loop;         /* the result under way */
+    struct FmArr *arrs;         /* all there are */
+    struct FmAux *aux;          /* or NULL */
+    FmVal stack[FM_STACK_MAX + 2 * EV_IFS];
+    u16 base[FM_STACK_MAX + 2 * EV_IFS];     /* `used` before the value came */
     char text[EV_TEXT];
     char out[FM_TEXT_MAX + 1];  /* text results of functions */
     u8 code[FM_CODE_MAX];
@@ -233,13 +265,87 @@ struct FmEval {
 void fm_charge(FmEval *e, u16 n);
 /* Puts a formula that is FM_BLOCKED or FM_MORE away, into a block of
  * gusmem, and takes it back (the code is fetched again by the caller). */
-MemH fm_eval_park(const FmEval *e);
+MemH fm_eval_park(FmEval *e);
 void fm_eval_unpark(FmEval *e, MemH h, const u8 *code, u16 len);
+void fm_eval_drop(MemH h);              /* one that is not wanted any more */
+
+/* For fmarr.c. An operator on two values that are no areas; text goes to
+ * e->text at `used`. */
+#define EV_STOP 1               /* need, budget, or circular: leave the loop */
+int fm_ev_usable(FmEval *e, const FmCell *c, int state, const FmVal *v);
+void fm_ev_text(FmEval *e, FmVal *v, const char *t, u16 len, u16 to);
+void fm_ev_op(FmEval *e, u8 op, FmVal *a, const FmVal *b);
+void fm_ev_unary(FmEval *e, u8 op, FmVal *a);
+int fm_ev_truth(FmEval *e, const FmVal *v, int *truth);     /* 0 or FME_* */
+
+/* ---- arrays (fmarr.c) ----
+ * u.a of an FMV_ARRAY is an FmArr, a block of pointer memory; texts lie in
+ * blocks of their own behind it. Arrays belong to the evaluation that made
+ * them, which lists them in e->arrs. */
+typedef struct FmArrText {
+    struct FmArrText *next;
+    u16 used, size;
+    char t[2];
+} FmArrText;
+
+typedef struct FmArr {
+    struct FmArr *next;
+    FmArrText *text;
+    u16 rows, cols, n;
+    FmVal v[1];                 /* row by row */
+} FmArr;
+
+typedef struct FmAux {
+    FmVal arg[FM_ARGS_MAX];     /* of the call for one element */
+    union {                     /* room for functions to work in: it stays */
+        u8 code[FM_CODE_MAX];   /* while they wait */
+        char text[FM_CODE_MAX];
+        FmX x[8];
+    } u;
+} FmAux;
+
+/* An array of empty values; NULL: too large, or no memory. */
+FmArr *fm_arr_new(FmEval *e, u32 rows, u32 cols);
+void fm_arr_free(FmEval *e, FmArr *a);
+void fm_arr_clear(FmArr *list);         /* with all behind it */
+/* An array that is nowhere on the stack, or one too many, as a value. */
+void fm_arr_val(FmVal *v, FmArr *a);
+void fm_arr_set(FmArr *a, u16 i, const FmVal *v);
+FmAux *fm_aux(FmEval *e);               /* NULL: no memory */
+/* Whether a value is more than one here. */
+#define fm_many(e, v) ((v)->type == FMV_ARRAY || ((v)->type == FMV_AREA && \
+    (e)->arr && ((v)->u.r.r0 != (v)->u.r.r1 || (v)->u.r.c0 != (v)->u.r.c1)))
+void fm_shape(const FmVal *v, u16 *rows, u16 *cols);
+/* The value in a row and a column, single ones repeated. 0 or EV_STOP. Text of
+ * a cell is good until the next callback. */
+int fm_elem(FmEval *e, const FmVal *v, u16 row, u16 col, FmVal *r);
+/* Argument i as an FMV_ARRAY. 0, FME_* or FM_YIELD; only for functions with
+ * FMF_ARRAY. */
+int fm_arg_array(FmCall *c, u8 i);
+/* What the evaluator does with arrays: each does a part of the work, returns
+ * EV_STOP if it is not ready, and else 0 with the stack as the operation leaves
+ * it. */
+int fm_arr_binary(FmEval *e, u8 op);
+int fm_arr_unary(FmEval *e, u8 op);
+int fm_arr_if(FmEval *e);
+int fm_arr_call(FmEval *e, const FmFuncDef *d, u8 argc);
+int fm_arr_finish(FmEval *e);
+int fm_arr_lifts(const FmEval *e, const FmFuncDef *d, const FmVal *arg,
+                 u8 argc);
+/* After a function: its arrays go, but not the one it returns. */
+void fm_arr_done(FmEval *e, const FmVal *arg, u8 argc);
+void fm_arr_list(FmEval *e, const u8 *p, FmVal *v);     /* OP_LIST */
+/* The cell (row, col) of the rectangle of an array formula that is done. */
+void fm_arr_result(FmEval *e, u16 row, u16 col, FmVal *v);
 
 /* ---- dependencies (fmdep.c) ---- */
 /* The formulas with volatile functions, as fm_deps_each. */
 void fm_deps_volatile(FmDeps *d, void (*fn)(void *arg, const FmRange *area),
                       void *arg);
+/* The same for functions that read other cells than their code says; and
+ * whether there are any. */
+void fm_deps_dynamic(FmDeps *d, void (*fn)(void *arg, const FmRange *area),
+                     void *arg);
 /* Its consistency, for tests: GE_OK or GE_INTERNAL. *runs and *refs are how
  * many entries there are. */
 int fm_deps_check(FmDeps *d, u16 *runs, u16 *refs);
@@ -250,5 +356,16 @@ int fm_val_text(const FmVal *v, char *buf, const char **t, u16 *len);
 int fm_val_to_num(const FmHost *h, const FmVal *v, FmNum *n);
 /* Order of two values: <0, 0, >0. */
 int fm_val_cmp(const FmVal *a, const FmVal *b);
+/* Whether a value meets a criterion of COUNTIF (ffstat.c). */
+int fm_meets(FmCall *c, const FmVal *crit, const FmVal *v);
+/* The next number, as SUM takes it (ffstat.c). */
+int fm_next_number(FmCall *c, u8 first, u8 last, FmVal *v);
+/* Whether SUBTOTAL leaves out this cell, or all of its row (ffsub.c). */
+#define FM_SKIP_ROW 1
+#define FM_SKIP_CELL 2
+int fm_sub_skips(FmCall *c, const FmCell *at);
+/* A reference or the name of a range in a text: 1, or 0 (fmcomp.c). */
+int fm_ref_text(const FmHost *h, const FmCell *at, const char *s, u16 len,
+                u8 *room, FmRange *r);      /* room: FM_CODE_MAX */
 
 #endif

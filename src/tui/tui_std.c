@@ -142,7 +142,7 @@ int tui_msgboxf(const char *title, int flags, const char *fmt, ...)
 const char *tui_reason(int status)
 {
     /* STR_GE_* are in the order of the codes. */
-    if (status < GE_OK && status >= GE_BUSY)
+    if (status < GE_OK && status >= GE_NOTREADY)
         return tui_str((u16)(STR_GE_NOMEM - 1 - status));
     return tui_str(STR_GE_OTHER);
 }
@@ -227,6 +227,7 @@ void tui_progress_begin(const char *title, const char *text)
 {
     if (prog.depth++ > 0)
         return;
+    tui_ahead_begin();
     prog.d = NULL;
     gus_strlcpy(prog.title, title, sizeof prog.title);
     gus_strlcpy(prog.text, text, sizeof prog.text);
@@ -252,27 +253,18 @@ static void show_progress(void)
     prog.percent = 255;
 }
 
-/* Some tasks call this after every slice of 20 ms: it only touches the box
- * when the number in it changes.
- * Reads the input itself instead of running the event loop, so that it can
- * be used in commands, dialogs and idle work alike. Until the box is there
- * nothing is read: what the user types ahead during short tasks is kept.
- * Afterwards all keys but Esc are dropped. */
-int tui_progress_update(u16 permille)
+/* Reads what has been typed under the box: Esc is for it, other keys wait for
+ * the end of the task. */
+static void read_keys(void)
 {
     ScrEvent ev;
     int r;
 
-    if (prog.depth == 0)
-        return GE_OK;
-    if (prog.d == NULL && !prog.failed) {
-        if (os_ticks() - prog.start < PROGRESS_MS)
-            return GE_OK;
-        show_progress();
-    }
     while ((r = scr_read(&ev, 0)) > 0) {
         if (ev.type == SCR_EV_KEY && ev.key == SK_ESC)
             prog.cancelled = 1;
+        else if (ev.type == SCR_EV_KEY)
+            tui_ahead_put(ev.key);
         else if (ev.type == SCR_EV_RESIZE)
             tui_win_screen_resized();
     }
@@ -280,7 +272,27 @@ int tui_progress_update(u16 permille)
         tui_quit(GE_EOF);       /* the terminal is gone */
         prog.cancelled = 1;
     }
+}
+
+/* Some tasks call this after every slice of 20 ms: it only touches the box
+ * when the number in it changes.
+ * Reads the input itself instead of running the event loop, so that it can
+ * be used in commands, dialogs and idle work alike. Until the box is there
+ * nothing is read: the terminal keeps what the user types ahead during short
+ * tasks. */
+int tui_progress_update(u16 permille)
+{
+    if (prog.depth == 0)
+        return GE_OK;
+    if (prog.d == NULL && !prog.failed) {
+        if (os_ticks() - prog.start < PROGRESS_MS)
+            return GE_OK;
+        show_progress();
+    }
+    read_keys();
     if (prog.d != NULL && permille / 10 != prog.percent) {
+        if (tui_linear && permille / 250 != prog.percent / 25 && permille > 0)
+            tui_sayf("%s %u %%", prog.text, permille / 250 * 25);
         prog.percent = (u8)(permille / 10);
         tui_dlg_set_progress(prog.d, ID_PROG_BAR, permille);
     }
@@ -293,6 +305,8 @@ void tui_progress_end(void)
 {
     if (prog.depth == 0 || --prog.depth > 0)
         return;
+    if (prog.d != NULL)
+        read_keys();            /* the last ones typed under the box */
     tui_dlg_free(prog.d);
     prog.d = NULL;
 }

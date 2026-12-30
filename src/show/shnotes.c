@@ -272,6 +272,7 @@ static int event(TuiWin *win, const TuiEvent *ev)
         tui_win_invalidate(win, 0, 0, 0, 0);
     if (ev->type != TUI_EV_TICK)
         return 0;
+    tui_idle_in(1000);          /* another session goes on, not this one */
     old = checksum(f);
     read_state(f);
     if (checksum(f) != old)

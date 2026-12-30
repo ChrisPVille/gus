@@ -5,7 +5,7 @@
 
 /* The next number: text and booleans in cells are skipped, given directly
  * they are converted. Returns as fm_scan. */
-static int next_number(FmCall *c, u8 first, u8 last, FmVal *v)
+int fm_next_number(FmCall *c, u8 first, u8 last, FmVal *v)
 {
     FmNum n;
     int rc;
@@ -81,7 +81,7 @@ static int variance(FmCall *c)
     u8 held = 0;
 
     if (c->phase < 2) {                 /* the mean */
-        while ((rc = next_number(c, 0, FM_ARGS_MAX, &v)) == 0) {
+        while ((rc = fm_next_number(c, 0, FM_ARGS_MAX, &v)) == 0) {
             c->s.i[1]++;
             rc = add_to_sum(c, &v, &held);
             if (rc)
@@ -98,7 +98,7 @@ static int variance(FmCall *c)
         c->s.n[2] = fm_zero;
         c->phase = 2;
     }
-    while ((rc = next_number(c, 0, FM_ARGS_MAX, &v)) == 0) {
+    while ((rc = fm_next_number(c, 0, FM_ARGS_MAX, &v)) == 0) {
         fm_val_num(&v, &d);
         rc = fm_sub(&d, &d, &c->s.n[1]);
         if (!rc)
@@ -168,7 +168,7 @@ int ff_stat(FmCall *c)
         return count(c);
     if (what == S_PRODUCT && c->s.i[1] == 0)
         c->s.n[1] = fm_one;
-    while ((rc = next_number(c, 0, FM_ARGS_MAX, &v)) == 0) {
+    while ((rc = fm_next_number(c, 0, FM_ARGS_MAX, &v)) == 0) {
         c->s.i[1]++;
         switch (what) {
         case S_MIN:
@@ -335,6 +335,14 @@ static int meets(const Crit *k, const FmVal *v)
     }
 }
 
+int fm_meets(FmCall *c, const FmVal *crit, const FmVal *v)
+{
+    Crit k;
+
+    criterion(c, crit, &k);
+    return meets(&k, v);
+}
+
 /* RANK(x, area, [ascending]): one more than there are better ones. */
 static int rank_of(FmCall *c)
 {
@@ -346,7 +354,7 @@ static int rank_of(FmCall *c)
     rc = fm_arg_num(c, 0, &x);
     if (!rc && c->argc > 2)
         rc = fm_arg_int(c, 2, &up);
-    while (!rc && (rc = next_number(c, 1, 1, &v)) == 0) {
+    while (!rc && (rc = fm_next_number(c, 1, 1, &v)) == 0) {
         fm_val_num(&v, &n);
         r = fm_cmp15(&n, &x);
         if (r == 0)
@@ -471,6 +479,50 @@ int ff_cond(FmCall *c)
     return fm_ret_num(c, &c->s.n[0]);
 }
 
+/* SUMPRODUCT when not all arguments are ranges. s.i[1] is the element, s.i[0]
+ * the factor that is next. */
+static int product_of_arrays(FmCall *c)
+{
+    FmEval *e = c->eval;
+    FmVal v;
+    FmNum n;
+    u16 rows, cols, r, q;
+    u8 i;
+    int rc;
+
+    fm_shape(&c->arg[0], &rows, &cols);
+    for (i = 1; i < c->argc; i++) {
+        fm_shape(&c->arg[i], &r, &q);
+        if (r != rows || q != cols)
+            return FME_VALUE;
+    }
+    for (; c->s.i[1] < (i32)rows * cols; c->s.i[1]++) {
+        for (; c->s.i[0] < c->argc; c->s.i[0]++) {
+            if (e->left == 0)
+                return FM_YIELD;
+            e->left--;
+            if (fm_elem(e, &c->arg[c->s.i[0]], (u16)(c->s.i[1] / cols),
+                        (u16)(c->s.i[1] % cols), &v))
+                return FM_YIELD;
+            if (v.type == FMV_ERR)
+                return v.err;
+            n = fm_zero;
+            if (is_number(&v))
+                fm_val_num(&v, &n);
+            rc = c->s.i[0] ? fm_mul(&c->s.n[1], &c->s.n[1], &n) : 0;
+            if (rc)
+                return rc;
+            if (c->s.i[0] == 0)
+                c->s.n[1] = n;
+        }
+        rc = fm_add(&c->s.n[0], &c->s.n[0], &c->s.n[1]);
+        if (rc)
+            return rc;
+        c->s.i[0] = 0;
+    }
+    return fm_ret_num(c, &c->s.n[0]);
+}
+
 /* SUMPRODUCT(a, b, ...): cells of the first area lead; cells without a number
  * are 0. s.n[1] is the product, s.i[0] the next factor. */
 int ff_product(FmCall *c)
@@ -482,6 +534,9 @@ int ff_product(FmCall *c)
     u8 i;
     int rc;
 
+    for (i = 0; i < c->argc; i++)
+        if (c->arg[i].type != FMV_AREA)
+            return product_of_arrays(c);
     rc = fm_arg_area(c, 0, &r);
     if (rc)
         return rc;
@@ -494,7 +549,7 @@ int ff_product(FmCall *c)
     }
     for (;;) {
         if (c->s.i[0] == 0) {
-            rc = next_number(c, 0, 0, &v);
+            rc = fm_next_number(c, 0, 0, &v);
             if (rc == FM_LAST)
                 return fm_ret_num(c, &c->s.n[0]);
             if (rc)
@@ -556,7 +611,7 @@ static int one_pass(FmCall *c)
     FmNum n;
     int rc, r;
 
-    while ((rc = next_number(c, 0, 0, &v)) == 0) {
+    while ((rc = fm_next_number(c, 0, 0, &v)) == 0) {
         fm_val_num(&v, &n);
         if (((c->phase & HAVE_LO) && fm_cmp(&n, &c->s.n[LO]) <= 0) ||
             ((c->phase & HAVE_HI) && fm_cmp(&n, &c->s.n[HI]) >= 0))
@@ -572,6 +627,33 @@ static int one_pass(FmCall *c)
         }
     }
     return rc;
+}
+
+/* PERCENTILE(a, p) and QUARTILE(a, q): the place among n numbers, from 1. The
+ * fraction, what is to be taken of the number above, takes the place of p. */
+static int place_of(FmCall *c, i32 n, i32 *k)
+{
+    FmNum p, m;
+    int rc = fm_arg_num(c, 1, &p);
+
+    if (rc)
+        return rc;
+    if (c->def->what == O_QUARTILE) {
+        fm_from_i32(&m, 4);
+        fm_floor(&p, &p);
+        fm_div(&p, &p, &m);
+    }
+    if (p.hi >> 31 || fm_cmp(&p, &fm_one) > 0)
+        return FME_NUM;
+    fm_from_i32(&m, n - 1);
+    fm_mul(&p, &p, &m);
+    fm_to_i32(&p, k);
+    fm_from_i32(&m, *k);
+    fm_sub(&p, &p, &m);
+    ++*k;
+    c->arg[1].type = FMV_NUM;
+    c->arg[1].u.n = p;
+    return 0;
 }
 
 int ff_select(FmCall *c)
@@ -596,6 +678,10 @@ int ff_select(FmCall *c)
                 return FME_NUM;
             if (what == O_MEDIAN) {
                 k = (total + 1) / 2;
+            } else if (what >= O_PERCENTILE) {
+                rc = place_of(c, total, &k);
+                if (rc)
+                    return rc;
             } else {
                 rc = fm_arg_int(c, 1, &k);
                 if (rc)
@@ -607,8 +693,10 @@ int ff_select(FmCall *c)
             }
             c->s.i[0] = k;
             c->s.n[PIVOT] = c->s.n[OVER];
-            c->phase = (u8)(Q_COUNT | (what == O_MEDIAN && !(total & 1)
-                                       ? 0x40 : 0));
+            c->phase = (u8)(Q_COUNT |
+                            ((what == O_MEDIAN && !(total & 1)) ||
+                             (what >= O_PERCENTILE && c->arg[1].u.n.hi)
+                             ? 0x40 : 0));
         } else if (c->s.i[0] <= c->s.i[1]) {
             c->s.n[HI] = c->s.n[PIVOT];
             c->phase |= HAVE_HI;
@@ -630,7 +718,7 @@ int ff_select(FmCall *c)
         c->s.i[1] = c->s.i[2] = c->s.i[3] = 0;
     }
     /* the median of an even count: the smallest number above, too */
-    while ((rc = next_number(c, 0, 0, &v)) == 0) {
+    while ((rc = fm_next_number(c, 0, 0, &v)) == 0) {
         fm_val_num(&v, &n);
         if (fm_cmp(&n, &c->s.n[PIVOT]) > 0 &&
             (c->s.i[3] == 0 || fm_cmp(&n, &c->s.n[FOUND]) < 0)) {
@@ -640,6 +728,14 @@ int ff_select(FmCall *c)
     }
     if (rc != FM_LAST)
         return rc;
+    if (what >= O_PERCENTILE) {
+        rc = fm_sub(&n, &c->s.n[FOUND], &c->s.n[PIVOT]);
+        if (!rc)
+            rc = fm_mul(&n, &n, &c->arg[1].u.n);
+        if (!rc)
+            rc = fm_add(&n, &n, &c->s.n[PIVOT]);
+        return rc ? rc : fm_ret_num(c, &n);
+    }
     rc = fm_add(&n, &c->s.n[PIVOT], &c->s.n[FOUND]);
     if (rc)
         return rc;

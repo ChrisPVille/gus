@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 10 5
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+---------------------------------- outl2.gw ----------------------------------+|
+||      +----------------------- Cross-Reference ------------------------+      ^|
+||Before|                                                                |      :|
+||WATER |  Refer to:                                                     |      :|
+||About |   Water                                                        |      :|
+||Wheels|     Wheels                                                     |      :|
+||They t|     Races                                                      |      :|
+||Races |       Head                                                     |      :|
+||Head  |   Wind                                                         |      :|
+||WIND  |     Sails                                                      |      :|
+||About |   [footnote 1] Not a mill.                                     |      :|
+||Sails |   Steam                                                        |      :|
+||STEAMN|                                                                |      #|
+||The en|                                                                |      :|
+||      |  (*) Its text        ( ) Its page        ( ) Both              |      :|
+||      |                                                                |      :|
+||      |                                                                |      :|
+||      |                    <   OK   >      < Cancel >                  |      :|
+||      |                                                                |      :|
+||      +----------------------------------------------------------------+      :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                      Pg    Par  10 Ln 1 Col  1 p       INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
+|c......cccccccccccccccccccccccc.ddddddddddddddddccccccccccccccccccccccccc.d.....|
+|c......c................................................................c......c|
+|cddddd.c..d........ddddddddddddd........dddd......dddddddddddd..........c.d....c|
+|c......c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c......c|
+|cddddddc................................................................c.d....c|
+|c....d.c................................................................c......c|
+|cddddd.cdddddd.....dd...........d.......ddddddddddddd...................c.d....c|
+|ceeeeddc...........dddddd...............dddddddddddddddd................c.d....c|
+|cddddddcddddd......dddddd...............dddddddddddddddd................c.d....c|
+|c......c................................................................c......c|
+|cddddd.c........ddddddddddddddddddddd...................................c.d....c|
+|ceeeeeec................................................................c.......|
+|c......c................................................................c......c|
+|c......c..........d...................d...............d.................c......c|
+|c......c................................................................c......c|
+|c......c................................................................c......c|
+|c......c....................dddddddddd..................................c......c|
+|c......c................................................................c......c|
+|c......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07

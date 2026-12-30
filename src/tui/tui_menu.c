@@ -27,6 +27,9 @@ typedef struct Level {
  * they are needed for the width and whenever an item is painted. */
 static char keys[2][KEYS][KEY_MAX];
 
+static void seek(struct Level *lv, int i, int d);
+static void go_title(int i, int open);
+
 static u16 app_menu;            /* the application's default */
 static u16 bar_menu;            /* shown in the bar */
 
@@ -293,8 +296,114 @@ static void menu_paint(TuiWin *w)
     }
 }
 
+/* ---- linear mode ---- */
+
+/* "3 Copy  Ctrl+C" for item i, "" for a separator. */
+static void item_line(const Level *lv, int i, char *buf, u16 size)
+{
+    char key[KEY_MAX], name[48];
+    ResItem it;
+    u8 st;
+    int n = 0;
+    const char *s;
+
+    get_item(lv, i, &it);
+    buf[0] = 0;
+    if (it.label[0] == 0 && !mn.list)
+        return;
+    st = item_state(&it);
+    for (s = it.label; *s && n < (int)sizeof name - 1; s++)
+        if (*s != '&' || mn.list || *++s)
+            name[n++] = *s;
+    name[n] = 0;
+    item_key(&it, key);
+    gus_fmt(buf, size, "%d %s%s%s%s%s", i + 1, name, key[0] ? "  " : "", key,
+            it.is_sub ? tui_str(STR_LN_MENU_MORE) : "",
+            !(st & TUI_CS_ENABLED) ? tui_str(STR_LN_OFF)
+            : st & TUI_CS_CHECKED ? tui_str(STR_LN_ON) : "");
+}
+
+/* Numbered lines, then the item that is highlighted. */
+static int popup_line(TuiWin *w, const TuiEvent *ev)
+{
+    const Level *lv = (const Level *)tui_win_data(w);
+    char buf[80];
+    int i;
+
+    if (ev->type != TUI_EV_LINE)
+        return 0;
+    if (ev->key == TUI_LN_HERE) {
+        buf[0] = 0;
+        if (lv->sel >= 0)
+            item_line(lv, lv->sel, buf, sizeof buf);
+        tui_line(buf, -1, (u32)lv->sel);
+        return 0;
+    }
+    for (i = 0; i < lv->count; i++) {
+        item_line(lv, i, buf, sizeof buf);
+        tui_say(buf);
+    }
+    tui_say(tui_str(STR_LN_MENU_HINT));
+    tui_said();
+    return 0;
+}
+
+int tui_menu_line(u16 what)
+{
+    char buf[60], name[40];
+    const char *s;
+    int i, n, k;
+
+    if (!mn.open || !mn.bar || mn.depth > 0)
+        return 0;
+    n = tui_res_menu_count(bar_menu);
+    for (i = 0; i < n && what != TUI_LN_NONE; i++) {
+        if (what == TUI_LN_HERE && i != mn.title)
+            continue;
+        tui_res_menu_popup(bar_menu, i, &s);
+        for (k = 0; *s && k < (int)sizeof name - 1; s++)
+            if (*s != '&' || *++s)
+                name[k++] = *s;
+        name[k] = 0;
+        if (what == TUI_LN_HERE) {
+            gus_fmt(buf, sizeof buf, tui_str(STR_LN_MENU), i + 1, name);
+            tui_line(buf, -1, (u32)i);
+        } else {
+            tui_sayf("%d %s", i + 1, name);
+        }
+    }
+    if (what != TUI_LN_NONE)
+        tui_said();
+    return 1;
+}
+
+/* A digit: the number of an item, of two digits if there are so many. */
+static int number_key(u16 key)
+{
+    static u8 before;
+    const int n = mn.depth > 0 ? mn.lv[mn.depth - 1].count
+        : tui_res_menu_count(bar_menu);
+    int v;
+
+    if (!tui_linear || key < '0' || key > '9') {
+        before = 0;
+        return 0;
+    }
+    v = before * 10 + key - '0';
+    if (v > n)
+        v = key - '0';
+    before = (u8)v;
+    if (v < 1 || v > n)
+        scr_bell();
+    else if (mn.depth > 0)
+        seek(&mn.lv[mn.depth - 1], v - 1, 1);
+    else
+        go_title(v - 1, 0);
+    return 1;
+}
+
 static const TuiWinClass menu_class = {
-    "menu", KC_MENU, 0, menu_paint, NULL, NULL, NULL, NULL, NULL, NULL
+    "menu", KC_MENU, 0, menu_paint, popup_line, NULL, NULL, NULL, NULL, NULL
 };
 
 /* ---- levels ---- */
@@ -427,8 +536,10 @@ static void go_title(int i, int open)
     damage_bar();
     show_help();
     if (open)
+        /* The labels under that of the title. The frame of the first popup is
+         * on that of a zoomed window then, which saves bytes, too. */
         open_level(tui_res_menu_popup(bar_menu, mn.title, &s),
-                   title_x(mn.title), 1);
+                   title_x(mn.title) - 1, 1);
 }
 
 /* Takes the highlighted item. */
@@ -528,6 +639,8 @@ static void menu_key(u16 key)
 {
     Level *lv = cur();
 
+    if (number_key(key))
+        return;
     if (tui_key_cmd(KC_MENU, key) == CMD_APP_HELP) {
         menu_help();
         return;
@@ -712,14 +825,63 @@ void tui_menu_click(const ScrEvent *ev)
         run_bar(i, 1);
 }
 
-u16 tui_menu_popup(u16 menu, int x, int y)
+/* Popup i of a menu at a place on the screen. */
+static u16 run_popup(u16 menu, int i, int x, int y)
 {
     const char *s;
 
-    if (tui_res_menu_count(menu) == 0 || !begin(0, menu))
+    if (tui_res_menu_count(menu) <= i || !begin(0, menu))
         return 0;
-    open_level(tui_res_menu_popup(menu, 0, &s), x, y);
+    open_level(tui_res_menu_popup(menu, i, &s), x, y);
     return finish();
+}
+
+u16 tui_menu_popup(u16 menu, int x, int y)
+{
+    return run_popup(menu, 0, x, y);
+}
+
+static i16 mouse_x = -1, mouse_y;       /* while app.context is run for it */
+
+void tui_menu_place(int *x, int *y)
+{
+    const TuiWin *w = tui_win_active();
+
+    *x = mouse_x;
+    *y = mouse_y;
+    if (mouse_x >= 0)
+        return;
+    *x = *y = 1;
+    if (w != NULL) {
+        *x = w->client.x0 + w->cx + 1;
+        *y = w->client.y0 + w->cy + 1;
+    }
+}
+
+void tui_menu_context(int x, int y)
+{
+    mouse_x = (i16)x;
+    mouse_y = (i16)y;
+    tui_cmd_user(CMD_APP_CONTEXT, "");
+    mouse_x = -1;
+}
+
+void tui_menu_here(void)
+{
+    char want[16];
+    const char *s;
+    const u16 menu = current_menu();
+    int i, x, y;
+
+    gus_strlcpy(want, tui_str(STR_MENU_HERE), sizeof want);
+    for (i = tui_res_menu_count(menu) - 1; i > 0; i--) {
+        tui_res_menu_popup(menu, i, &s);
+        if (strcmp(s, want) == 0)
+            break;
+    }
+    tui_menu_place(&x, &y);
+    if (i < 0 || (run_popup(menu, i, x, y) == 0 && mn.open))
+        scr_bell();
 }
 
 void tui_menu_windows(void)

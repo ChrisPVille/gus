@@ -1,0 +1,311 @@
+# english.phr -- phrases that the style checker of Write remarks on, made by
+# hand for GUS. Copyright (C) 2026 the authors of GUS. GPL-3.0-only.
+#
+# phrase<TAB>what to say instead. A suggestion that begins with "?" is advice,
+# not a text that could take its place; an empty one: leave the phrase out.
+a great deal of	much
+a large number of	many
+a majority of	most
+a number of	several
+absolutely essential	essential
+accounted for by the fact that	because
+accompanied by	with
+actual fact	fact
+added bonus	bonus
+advance planning	planning
+advance warning	warning
+affect	?To affect is to influence. An effect is a result.
+aggravate	?To aggravate is to make worse, not to annoy.
+all of the	all the
+along the lines of	like
+alright	all right
+alternate	?Alternate is every other one. A choice between two is an alternative.
+and/or	?Say "or", or "a or b or both".
+any and all	all
+arrive at a decision	decide
+as a matter of fact	in fact
+as a means of	to
+as a result of	because of
+as being	as
+as of this date	today
+as per	according to
+as regards	about
+as to	about
+as to whether	whether
+as well as	and
+ascertain	find out
+at a later date	later
+at all times	always
+at an early date	soon
+at present	now
+at the end of the day	
+at the present time	now
+at this moment in time	now
+at this point in time	now
+attached hereto	attached
+basic fundamentals	fundamentals
+basically	
+be able to	can
+be in possession of	have
+because of the fact that	because
+bimonthly	?Every two months or twice a month? Say which.
+brief summary	summary
+by means of	by
+by virtue of	by
+came to a realisation	realised
+capability of	can
+circle around	circle
+close proximity	near
+commence	begin
+completely finished	finished
+completely full	full
+completely unique	unique
+comprised of	?A whole comprises its parts: "composed of" or "comprises".
+conduct an investigation of	investigate
+connect together	connect
+consensus of opinion	consensus
+continual	?Continual is again and again, continuous is without a break.
+continue on	continue
+cooperate together	cooperate
+could of	could have
+currently	?Is it needed? The present tense often says it.
+data is	data are
+definitely	?Is it needed?
+demonstrate	show
+despite the fact that	although
+different than	different from
+disinterested	?Disinterested is impartial. One who does not care is uninterested.
+due to the fact that	because
+during the course of	during
+during the time that	while
+each and every	each
+effect a change	change
+effectuate	bring about
+eliminate completely	eliminate
+end result	result
+endeavour	try
+entirely	?Is it needed?
+equally as	equally
+etc.	?Name the rest, or begin the list with "such as".
+exact same	same
+expedite	hasten
+facilitate	help
+factor	?Often a filler: say what it is.
+few in number	few
+filled to capacity	full
+final outcome	outcome
+finalise	finish
+first and foremost	first
+first of all	first
+firstly	first
+for the period of	for
+for the purpose of	to
+for the reason that	because
+forward planning	planning
+free gift	gift
+future plans	plans
+gather together	gather
+general consensus	consensus
+give an indication of	show
+give consideration to	consider
+give rise to	cause
+has the ability to	can
+have a tendency to	tend to
+have an effect on	affect
+have got to	must
+have the ability to	can
+hopefully	?It means "full of hope". Who hopes?
+impact on	affect
+implement	carry out
+in a hasty manner	hastily
+in a timely manner	in time
+in accordance with	by
+in actual fact	in fact
+in addition to	besides
+in all likelihood	probably
+in an effort to	to
+in as much as	since
+in close proximity to	near
+in connection with	about
+in excess of	more than
+in lieu of	instead of
+in light of the fact that	because
+in many cases	often
+in my opinion	?Who else's would it be?
+in order for	for
+in order that	so that
+in order to	to
+in reference to	about
+in regard to	about
+in regards to	about
+in relation to	about
+in short supply	scarce
+in some cases	sometimes
+in spite of the fact that	although
+in such a manner as to	so as to
+in terms of	?Say it without: "in" or "by" may do.
+in the absence of	without
+in the amount of	for
+in the course of	during
+in the event of	if there is
+in the event that	if
+in the final analysis	finally
+in the majority of cases	usually
+in the near future	soon
+in the neighbourhood of	about
+in the process of	
+in the vicinity of	near
+in view of the fact that	because
+in view of the foregoing	therefore
+inasmuch as	since
+initiate	begin
+input	?As a noun: "advice", "data", "opinions"?
+interestingly	?If it is, the reader will see it.
+interface with	meet
+irregardless	regardless
+is able to	can
+is dependent on	depends on
+is indicative of	indicates
+is of the opinion that	thinks that
+it can be seen that	
+it goes without saying that	
+it has been shown that	?By whom?
+it is clear that	
+it is essential that	must
+it is important to note that	
+it is interesting to note that	
+it is obvious that	
+it is possible that	perhaps
+it is worth noting that	
+it should be noted that	
+it would appear that	apparently
+its a	it's a
+join together	join
+kind of	?In writing: "rather", or leave it out.
+large in size	large
+last but not least	finally
+less people	fewer people
+liaise with	talk to
+literally	?Only if it really happened that way.
+made a statement saying	said
+make a decision	decide
+make an assumption	assume
+make mention of	mention
+make reference to	refer to
+make use of	use
+methodology	method
+might of	might have
+more preferable	preferable
+more unique	?Unique has no degrees.
+most unique	?Unique has no degrees.
+mutual cooperation	cooperation
+necessitate	need
+needless to say	
+new innovation	innovation
+notwithstanding the fact that	although
+obviously	?If it is, it need not be said.
+off of	off
+on a daily basis	daily
+on a monthly basis	monthly
+on a regular basis	regularly
+on account of	because of
+on behalf of	for
+on numerous occasions	often
+on the basis of	by
+on the grounds that	because
+on the occasion of	when
+on the part of	by
+one of the	?Which one? Or is it "a"?
+optimise	improve
+outside of	outside
+over and over again	repeatedly
+owing to the fact that	because
+past experience	experience
+past history	history
+perform an analysis of	analyse
+period of time	time
+personal opinion	opinion
+personally	
+plan ahead	plan
+possess	have
+previous to	before
+prior to	before
+prioritise	rank
+proceed	go
+provide assistance to	help
+provided that	if
+purchase	buy
+quite	?Quite good: rather good, or altogether good?
+reason is because	reason is that
+reason why	reason
+refer back	refer
+regarding	about
+render assistance to	help
+repeat again	repeat
+return back	return
+revert back	revert
+round in shape	round
+should of	should have
+since the time when	since
+small in size	small
+so as to	to
+sort of	?In writing: "rather", or leave it out.
+still remain	remain
+subsequent to	after
+subsequently	later
+sufficient number of	enough
+sum total	total
+take action	act
+take into consideration	consider
+terminate	end
+that being said	but
+the fact that	?Try to do without it.
+the field of	
+the majority of	most
+the month of	
+the question as to whether	whether
+the reason why is that	because
+the year of	
+there can be no doubt that	
+there is no doubt that	
+through the use of	with
+time and time again	repeatedly
+to all intents and purposes	in effect
+to be honest	
+to summarise	
+to the extent that	as far as
+to the fullest extent possible	as far as possible
+total number of	number of
+transpire	happen
+true facts	facts
+under the circumstances	?Which are they?
+until such time as	until
+unexpected surprise	surprise
+unless and until	until
+upon	on
+usage	use
+utilisation	use
+utilization	use
+utilise	use
+utilize	use
+various different	various
+very	?A stronger word may say it better.
+very unique	unique
+viable	?Workable, or able to live?
+visible to the eye	visible
+was of the opinion that	thought that
+we would like to	
+when and if	if
+whether or not	whether
+while at the same time	while
+with a view to	to
+with reference to	about
+with regard to	about
+with respect to	about
+with the exception of	except
+with the possible exception of	except perhaps
+with the result that	so that
+within the realm of possibility	possible
+without further delay	at once
+would of	would have
+would seem	seems

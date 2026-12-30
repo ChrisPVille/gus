@@ -13,7 +13,6 @@
 #include "nt_int.h"
 #include <string.h>
 
-#define LINE 600
 #define HEAD "%gus notes-index 1 "
 
 typedef struct NtId {
@@ -32,8 +31,6 @@ typedef struct NtRec {
 } NtRec;
 
 #define HEAD_SIZE offsetof(NtRec, s)
-
-static NtInfo rec;              /* the note being read or written */
 
 /* Work to be done, in this order. */
 enum { S_CACHE, S_OPEN, S_DIR, S_GONE, S_DONE };
@@ -299,7 +296,7 @@ void nt_sort(NtBook *b, int sort)
 /* 1 if the cache would hold the same. */
 static int same_rec(const NtBook *b, u16 id, const NtInfo *info)
 {
-    static NtInfo old;
+    NtInfo old;
 
     return nt_get(b, id, &old) == GE_OK && old.size == info->size &&
            old.mtime == info->mtime && old.flags == info->flags &&
@@ -565,7 +562,6 @@ static int parse(char *line, NtInfo *info)
  * end. Most are taken where they lie in the buffer. */
 static char *next_line(NtBook *b)
 {
-    static char line[LINE];
     IoRd *r = &b->r;
     char *p = (char *)b->buf + r->pos, *lf;
 
@@ -575,7 +571,7 @@ static char *next_line(NtBook *b)
         r->pos = (u16)(r->pos + (lf - p) + 1);
         return p;
     }
-    return io_get_line(r, line, sizeof line, NULL) >= 0 ? line : NULL;
+    return io_get_line(r, b->line, sizeof b->line, NULL) >= 0 ? b->line : NULL;
 }
 
 /* Reads a line. Returns 0 at the end, or where the file is damaged. */
@@ -601,9 +597,9 @@ static int read_line(NtBook *b)
         b->other = line[sizeof HEAD - 1] != '0' + b->sort;
         return 1;
     }
-    if (!parse(line, &rec))
+    if (!parse(line, &b->rec))
         return 0;
-    id = nt_put(b, &rec);
+    id = nt_put(b, &b->rec);
     if (id == NT_NONE)
         return 0;
     e = get_id(b, id);
@@ -647,18 +643,18 @@ static int write_line(NtBook *b)
     if (b->at == b->n)
         return 0;
     i = 0;
-    if (nt_get(b, ((const u16 *)mem_lock(b->order))[b->at], &rec) == GE_OK) {
-        io_puts(w, rec.name);
-        put_number(w, rec.size);
-        put_number(w, rec.mtime);
-        put_number(w, rec.flags);
+    if (nt_get(b, ((const u16 *)mem_lock(b->order))[b->at], &b->rec) == GE_OK) {
+        io_puts(w, b->rec.name);
+        put_number(w, b->rec.size);
+        put_number(w, b->rec.mtime);
+        put_number(w, b->rec.flags);
         io_putc(w, '\t');
-        io_puts(w, rec.title);
+        io_puts(w, b->rec.title);
         io_putc(w, '\t');
-        io_puts(w, rec.tags);
+        io_puts(w, b->rec.tags);
         io_putc(w, '\t');
-        for (; i < rec.nlink; i++)
-            io_printf(w, "%08lx", (unsigned long)rec.link[i]);
+        for (; i < b->rec.nlink; i++)
+            io_printf(w, "%08lx", (unsigned long)b->rec.link[i]);
         io_putc(w, '\n');
     }
     mem_unlock(b->order);
@@ -765,11 +761,11 @@ static int next_entry(NtBook *b)
     }
     if (os_path_join(path, sizeof path, b->dir, e.name) != GE_OK)
         return 1;
-    gus_strlcpy(rec.name, e.name, sizeof rec.name);
-    rec.size = st.size;
-    rec.mtime = st.mtime;
-    if (nt_scan(path, &rec, b->buf) == GE_OK)
-        nt_put(b, &rec);
+    gus_strlcpy(b->rec.name, e.name, sizeof b->rec.name);
+    b->rec.size = st.size;
+    b->rec.mtime = st.mtime;
+    if (nt_scan(path, &b->rec, b->buf) == GE_OK)
+        nt_put(b, &b->rec);
     b->more = 1;                /* something to be shown */
     return 1;
 }
@@ -824,16 +820,16 @@ u16 nt_reread(NtBook *b, const char *name)
         rc = os_stat(path, &st);
     if (rc != GE_OK)
         return NT_NONE;
-    gus_strlcpy(rec.name, name, sizeof rec.name);
-    rec.size = st.size;
-    rec.mtime = st.mtime;
+    gus_strlcpy(b->rec.name, name, sizeof b->rec.name);
+    b->rec.size = st.size;
+    b->rec.mtime = st.mtime;
     /* The buffer may be in use for the cache. */
     buf = (u8 *)mem_palloc(NT_BUF);
     if (buf == NULL)
         return nt_id_of(b, name);
-    rc = nt_scan(path, &rec, buf);
+    rc = nt_scan(path, &b->rec, buf);
     mem_pfree(buf);
-    return rc == GE_OK ? nt_put(b, &rec) : NT_NONE;
+    return rc == GE_OK ? nt_put(b, &b->rec) : NT_NONE;
 }
 
 static void set_hold(NtBook *b, u16 id, int on)
@@ -851,12 +847,12 @@ u16 nt_pending(NtBook *b, const char *name, const TxDoc *d)
 {
     u16 id;
 
-    nt_scan_text(d, &rec);
-    gus_strlcpy(rec.name, name, sizeof rec.name);
-    rec.size = 0;               /* no note has that: if the cache gets it the
+    nt_scan_text(d, &b->rec);
+    gus_strlcpy(b->rec.name, name, sizeof b->rec.name);
+    b->rec.size = 0;            /* no note has that: if the cache gets it the
                                  * file is read again */
-    rec.mtime = os_time();
-    id = nt_put(b, &rec);
+    b->rec.mtime = os_time();
+    id = nt_put(b, &b->rec);
     set_hold(b, id, 1);
     return id;
 }
@@ -869,15 +865,15 @@ void nt_complete(NtBook *b, const char *name, int done)
 
     set_hold(b, id, 0);
     if (!done || os_path_join(path, sizeof path, b->dir, name) != GE_OK ||
-        os_stat(path, &st) != GE_OK || nt_get(b, id, &rec) != GE_OK)
+        os_stat(path, &st) != GE_OK || nt_get(b, id, &b->rec) != GE_OK)
         return;
-    if (rec.size != 0) {        /* another session has read the old file */
+    if (b->rec.size != 0) {        /* another session has read the old file */
         nt_reread(b, name);
         return;
     }
-    rec.size = st.size;
-    rec.mtime = st.mtime;
-    nt_put(b, &rec);
+    b->rec.size = st.size;
+    b->rec.mtime = st.mtime;
+    nt_put(b, &b->rec);
 }
 
 /* ================= opening, idle work ================= */

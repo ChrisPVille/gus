@@ -42,7 +42,7 @@ int sh_open(const char *path)
  * "". */
 static int make_from(const char *path, int fmt, int remember)
 {
-    static char abs[GUS_PATH_MAX];
+    char abs[GUS_PATH_MAX];
     WrDoc *d = NULL;
     TxDoc *tx;
     int rc = os_path_abs(abs, sizeof abs, path);
@@ -89,6 +89,10 @@ static int init(void)
 {
     int rc = app_module_use(&write_module);
 
+    doc_type_add(&sh_doctype);
+#ifdef GUS_FULL
+    (void)app_go_set("show", sh_go_pos);
+#endif
 #ifndef GUS_DOS
     if (rc == GE_OK)
         rc = tui_cmd_handler(command, cmd_state, NULL);
@@ -99,8 +103,8 @@ static int init(void)
 /* The title in the header lines of a deck, or "". */
 static void read_title(const char *path, char *buf, u16 size)
 {
-    static u8 b[256];
-    static char line[100];
+    u8 b[256];
+    char line[100];
     OsFile f = os_open(path, OS_RD);
     IoRd r;
     int more;

@@ -4,6 +4,8 @@
     grc.py -o DIR FILE...       writes DIR/gusres.h, gusres.c, gus.hlp and
                                 gr_NAME.c and gr_NAME_m.c for each NAME.grc
     grc.py --check FILE...      only reports errors
+    grc.py --leave-out LIST ... the same without what LIST names (res/full.lst);
+                                all numbers in gusres.h stay the same
 
 FILE is a .grc resource file or a .txt help source. The files of the kit are
 compiled first (KIT), then the others in alphabetical order, so that the kit's
@@ -41,12 +43,23 @@ CONTROLS = {
     "group": (8, True, True, ()),
     "progress": (9, False, False, ()),
     "button": (10, False, True, ("default",)),
+    "tabs": (11, False, True, ()),
+    "tree": (12, True, False, ()),
+    "grid": (13, True, False, ()),
 }
+PAGES = 9                   # of a tabs control
 OPTION_BITS = {"default": 1, "num": 2, "password": 4, "edit": 8}
 
 NAME = re.compile(r"[A-Z][A-Z0-9_]*$")
 COMMAND = re.compile(r"[a-z0-9]+(\.[a-z0-9]+)*$")
 
+
+def name_sum(name):
+    """As tui_res_drop() in tui_res.c computes it."""
+    k = 0
+    for c in name.encode():
+        k = (k * 31 + c) & 0xFFFF
+    return k
 
 class Error(Exception):
     pass
@@ -109,9 +122,6 @@ def parse_key(name):
         raise Error("key '%s': write a shifted character as itself" % name)
     if mods & CTRL:
         c = chr(key).upper()
-        if c in "SQ":
-            raise Error("key '%s' is flow control on a serial line and "
-                        "cannot be bound" % name)
         if c in "HIM[":
             raise Error("key '%s' arrives as %s" % (name, {
                 "H": "Bksp", "I": "Tab", "M": "Enter", "[": "Esc"}[c]))
@@ -121,6 +131,24 @@ def parse_key(name):
     elif mods & ALT:
         key = ord(chr(key).lower())
     return key | mods
+
+
+def second_key(key):
+    """The second key of a sequence: a letter whatever Shift and Ctrl say."""
+    if key & CTRL and key & 0xFFF < 0x100:
+        key &= ~CTRL
+    base = key & 0xFFF
+    return key + 32 if ord("A") <= base <= ord("Z") else key
+
+
+def is_key(tok):
+    if isinstance(tok, Str):
+        return False
+    try:
+        parse_key(tok)
+    except Error:
+        return tok.startswith("Ctrl+")      # let it be reported
+    return True
 
 
 class Blob:
@@ -158,11 +186,134 @@ class Compiler:
         self.strings = []       # (name, text)
         self.maps = []          # dict name, parent, binds, where
         self.menus = []         # (name, popups)
+        self.extends = []       # (label of a popup, lines to add, where)
         self.dialogs = []       # (name, title, w, h, controls)
         self.ids = dict(PREDEFINED_IDS)
         self.topics = []        # dict name, title, lines, where
         self.where = ("?", 0)
         self.block = None       # handler of lines inside a block
+        self.out_cmds, self.out_items = {}, {}      # left out: name -> where,
+        self.out_topics = {}                        # (menu, command) -> where
+        self.out_text = []      # (cut or change, string, words, where)
+
+    # ---- what an edition leaves out ----
+    def read_list(self, path):
+        with open(path) as f:
+            for n, line in enumerate(f, 1):
+                self.where = (path, n)
+                try:
+                    t = tokens(line.rstrip("\n"))
+                except Error as e:
+                    self.error(str(e))
+                    continue
+                if not t:
+                    continue
+                if t[0] == "command":
+                    self.out_cmds.update((x, self.where) for x in t[1:])
+                elif t[0] == "topic":
+                    self.out_topics.update((x, self.where) for x in t[1:])
+                elif t[0] == "item" and len(t) > 2:
+                    self.out_items.update(((t[1], x), self.where) for x in t[2:])
+                elif t[0] == "control" and len(t) == 3:
+                    self.out_text.append((t[0], t[1], t[2:], self.where))
+                elif t[0] in ("cut", "change") and len(t) > 2 and (t[0] == "cut" or len(t) == 4):
+                    self.out_text.append((t[0], t[1], t[2:], self.where))
+                else:
+                    self.error("expected: command, item, topic, control, cut or change, and names")
+
+    def leave_out(self):
+        """Called when all files are read. A command keeps its number, but has
+        no name and no title: it cannot be found, and the palette passes it
+        over. Its keys, menu items and words of the menu of 1-2-3 go."""
+        if not (self.out_cmds or self.out_items or self.out_topics):
+            return
+        for name, where in self.out_cmds.items():
+            if name not in self.cmd_no:
+                self.error("unknown command %s" % name, where)
+        self.commands = [("", "", "", arg) if name in self.out_cmds else (name, title, text, arg)
+                         for name, title, text, arg in self.commands]
+        for m in self.maps:
+            m["binds"] = [b for b in m["binds"] if not b[3] or b[3][0] not in self.out_cmds]
+        found = set()
+
+        def lines(menu, items):
+            out = []
+            for it in items:
+                if it[0] == "popup":
+                    it = ("popup", it[1], lines(menu, it[2]))
+                    if not it[2]:
+                        continue
+                elif it[0] == "item":
+                    if (menu, it[2][0]) in self.out_items:
+                        found.add((menu, it[2][0]))
+                        continue
+                    if it[2][0] in self.out_cmds:
+                        continue
+                elif not out or out[-1][0] == "separator":
+                    continue
+                out.append(it)
+            while out and out[-1][0] == "separator":
+                out.pop()
+            return out
+        self.menus = [(name, lines(name, popups)) for name, popups in self.menus]
+        # What is added to a popup may begin with a separator.
+        self.extends = [(label, items[:1] * (items[0][0] == "separator" and len(rest) > 0) + rest)
+                        for label, items in self.extends for rest in [lines(None, items)]]
+        for key, where in self.out_items.items():
+            if key not in found:
+                self.error("no item %s in %s" % (key[1], key[0]), where)
+        self.slash()
+        at = {name: i for i, (name, _) in enumerate(self.strings)}
+        for do, name, words, where in self.out_text:
+            if do == "control":
+                for d in self.dialogs:
+                    if d[0] == name:
+                        n = len(d[4])
+                        d[4][:] = [c for c in d[4] if c[1] != self.ids.get(words[0])]
+                        if len(d[4]) < n:
+                            break
+                else:
+                    self.error("no %s in %s" % (words[0], name), where)
+                continue
+            text = self.strings[at[name]][1] if name in at else ""
+            if any(w not in text for w in words[:1 if do == "change" else None]):
+                self.error("%s has no such text" % name, where)
+            elif do == "cut":
+                text = "\n".join(x for x in text.split("\n") if not any(w in x for w in words))
+            else:
+                text = text.replace(*words)
+            if name in at:
+                self.strings[at[name]] = (name, text)
+        names = set(t["name"] for t in self.topics)
+        for name, where in self.out_topics.items():
+            if name not in names:
+                self.error("unknown topic %s" % name, where)
+        self.topics = [t for t in self.topics if t["name"] not in self.out_topics]
+
+    def slash(self):
+        """The strings STR_SL_* are the menu of 1-2-3: see src/calc/ca123.c."""
+        gone = set()
+        while True:
+            again = False
+            for i, (name, text) in enumerate(self.strings):
+                if not name.startswith("STR_SL_") or name in gone:
+                    continue
+                keep = []
+                for line in text.split("\n"):
+                    do = line.split("|")[-1].split() if line.count("|") >= 2 else []
+                    if do and do[0][0] == "?":
+                        do = do[1:]
+                    if do and (do[0] in self.out_cmds or
+                               (do[0][0] == ">" and "STR_SL_" + do[0][1] in gone)):
+                        continue
+                    keep.append(line)
+                if keep != text.split("\n"):
+                    again = True
+                    self.strings[i] = (name, "\n".join(keep))
+                    if not any(keep):
+                        gone.add(name)
+            if not again:
+                return
 
     # ---- errors and names ----
     def error(self, msg, where=None):
@@ -317,38 +468,57 @@ class Compiler:
         t = list(t)
         if len(t) >= 4 and t[1] == "Esc" and len(t[2]) == 1:
             t[1:3] = ["Alt+" + t[2]]
-        self.count(t, 3, 4, "CONTEXT KEY COMMAND [ARGUMENT]")
-        key = parse_key(t[1])
+        pre = 0
+        if len(t) >= 4 and is_key(t[2]):
+            pre = parse_key(t.pop(1))
+            if pre < 0x100:
+                raise Error("a sequence cannot begin with a character")
+        self.count(t, 3, 4, "CONTEXT KEY [KEY] COMMAND [ARGUMENT]")
+        key = second_key(parse_key(t[1])) if pre else parse_key(t[1])
         ctx = "KC_GLOBAL" if t[0] == "*" else str(t[0])
         binds = self.map["binds"]
         for b in binds:
-            if b[0] == ctx and b[1] == key:
+            if b[0] == ctx and b[1:3] == (pre, key):
                 raise Error("%s is already bound in key map %s (%s:%d)"
-                            % ((t[1], self.map["name"]) + b[4]))
+                            % ((t[1], self.map["name"]) + b[5]))
+            if b[0] == ctx and ((pre and b[1:3] == (0, pre)) or
+                                (not pre and b[1] == key)):
+                raise Error("a key cannot be bound and begin a sequence, too "
+                            "(%s:%d)" % b[5])
         cmd = None if t[2] == "none" else self.command(t[2])
-        binds.append((ctx, key, cmd, str(t[3]) if len(t) == 4 else "",
+        binds.append((ctx, pre, key, cmd, str(t[3]) if len(t) == 4 else "",
                       self.where))
 
     def finish_map(self, m):
         """Called when all files are read, so that a map inherits what later
         blocks add to its parent. Table rows (context, key, command value, argument) of a map in
-        order of preference for labels: its own, then the inherited ones."""
-        rows, seen, chain = [], set(), []
+        order of preference for labels: its own, then the inherited ones; and
+        the first keys of sequences, (context, key). The second keys are bound
+        in contexts behind the real ones, one for each first key."""
+        rows, seen, chain, pres = [], set(), [], []
         while m:
             if m["name"] in chain:
                 self.error("key map %s inherits itself" % m["name"],
                            m["where"])
                 break
             chain.append(m["name"])
-            for ctx, key, cmd, arg, where in m["binds"]:
+            for ctx, pre, key, cmd, arg, where in m["binds"]:
                 if ctx not in self.contexts:
                     if len(chain) == 1:
                         self.error("unknown context %s" % ctx, where)
                     continue
                 c = self.contexts.index(ctx)
-                if (c, key) in seen:
+                # What a map binds hides an inherited sequence, and the other
+                # way round.
+                if (c, pre, key) in seen or \
+                        (pre and (c, 0, pre) in seen) or \
+                        (not pre and (c, key) in pres):
                     continue
-                seen.add((c, key))
+                seen.add((c, pre, key))
+                if pre:
+                    if (c, pre) not in pres:
+                        pres.append((c, pre))
+                    c = len(self.contexts) + pres.index((c, pre))
                 if cmd:
                     n = self.resolve(cmd) if len(chain) == 1 else \
                         self.cmd_no.get(cmd[0], 0)
@@ -358,7 +528,7 @@ class Compiler:
             if parent and not nxt:
                 self.error("unknown key map %s" % parent, m["where"])
             m = nxt[0] if nxt else None
-        return rows
+        return rows, pres
 
     # ---- menus ----
     def top_menu(self, t):
@@ -368,6 +538,19 @@ class Compiler:
         self.block = self.in_menu
         self.menu_errors = len(self.errors)
         self.define(self.want_name(t[1], "MENU_"))
+
+    def top_extend(self, t):
+        """Lines for every popup with this label, whatever file it is in."""
+        self.count(t, 2, 2, 'extend "Label"')
+        self.extends.append((self.want_str(t[1], "the label"), []))
+        self.stack = [[], self.extends[-1][1]]
+        self.block = self.in_extend
+        self.menu_errors = len(self.errors)
+
+    def in_extend(self, t):
+        self.in_menu(t)
+        if len(self.stack) == 1:
+            self.block = None
 
     def in_menu(self, t):
         here = self.stack[-1]
@@ -421,8 +604,10 @@ class Compiler:
         blob = Blob()
         blob.words = [len(popups)] + 2 * len(popups) * [0]
         for i, p in enumerate(popups):
+            more = [line for label, lines in self.extends if label == p[1]
+                    for line in lines]
             blob.words[1 + 2 * i] = blob.ref(p[1])
-            blob.words[2 + 2 * i] = self.popup_words(blob, p[2])
+            blob.words[2 + 2 * i] = self.popup_words(blob, p[2] + more)
         return blob.data()
 
     # ---- dialogs ----
@@ -430,6 +615,7 @@ class Compiler:
         self.count(t, 5, 5, 'dialog DLG_NAME "Title" WIDTH HEIGHT')
         self.block = self.in_dialog
         self.dlg = [t[1], str(t[2]), 82, 26, []]
+        self.page = 0
         self.dialogs.append(self.dlg)
         self.define(self.want_name(t[1], "DLG_"))
         self.want_str(t[2], "the title")
@@ -439,6 +625,14 @@ class Compiler:
     def in_dialog(self, t):
         if t == ["end"]:
             self.block = None
+            return
+        if t[0] == "page" and not isinstance(t[0], Str):
+            self.count(t, 2, 2, "page NUMBER")
+            tabs = [c for c in self.dlg[4] if c[0] == CONTROLS["tabs"][0]]
+            if not tabs:
+                raise Error("a page needs a tabs control before it")
+            self.page = self.want_int(t[1], "the page", 0,
+                                      tabs[0][8].count("|") + 1)
             return
         if isinstance(t[0], Str) or t[0] not in CONTROLS:
             raise Error("unknown control '%s'" % t[0])
@@ -483,19 +677,37 @@ class Compiler:
             no = self.ids[name]
             if any(c[1] == no for c in self.dlg[4]):
                 raise Error("%s is used twice in this dialog" % name)
-        self.dlg[4].append((kind, no, x, y, w, h, flags, limit, label))
+        if t[0] == "tabs":
+            if self.page or any(c[0] == kind for c in self.dlg[4]):
+                raise Error("a dialog has one tabs control, before its pages")
+            if label.count("|") >= PAGES:
+                raise Error("more than %d pages" % PAGES)
+        self.dlg[4].append((kind | self.page << 4, no, x, y, w, h, flags, limit,
+                            label))
 
     # ---- help ----
     def read_help(self, path):
         with open(path, "rb") as f:
             lines = f.read().split(b"\n")
-        topic = None
+        topic, full = None, False
         for n, raw in enumerate(lines, 1):
             self.where = (path, n)
+            if raw.strip() in (b"@full", b"@all"):
+                full = raw.strip() == b"@full"
+                continue
+            if full and self.out_topics:
+                continue
             try:
                 line = raw.rstrip().decode("ascii")
             except UnicodeDecodeError:
                 self.error("not ASCII")
+                continue
+            if line.startswith("@index "):
+                if not topic:
+                    self.error("@index before the first @topic")
+                    continue
+                topic["words"] += [(w.strip(), self.where) for w in
+                                   line[7:].split(",") if w.strip()]
                 continue
             if line.startswith("@"):
                 m = re.match(r"@topic\s+([a-z0-9.]+)\s+(\S.*)$", line)
@@ -509,6 +721,7 @@ class Compiler:
                 if any(x["name"] == name for x in self.topics):
                     self.error("topic %s is already defined" % name)
                 topic = {"name": name, "title": m.group(2), "lines": [],
+                         "words": [],
                          "where": self.where}
                 self.topics.append(topic)
             elif topic:
@@ -522,6 +735,11 @@ class Compiler:
         are, links as \\1 name \\2 text \\3."""
         out, para = [], []
         known = set(t["name"] for t in self.topics)
+        only = re.compile(r"\s+(\[\[[^]]*\]\][,;.\s]*)+$")
+
+        def gone(line):
+            return only.match(line) and all(x.strip() in self.out_topics for x in
+                                            re.findall(r"\[\[([^]|]*)", line))
 
         def flush():
             if para:
@@ -533,11 +751,15 @@ class Compiler:
 
         def link(m):
             name = m.group(1).strip()
+            if name in self.out_topics:
+                return m.group(2) or name
             if name not in known:
                 self.error("link to unknown topic '%s'" % name)
             return "\1%s\2%s\3" % (name, m.group(2) or name)
 
         for line, where in topic["lines"]:
+            if gone(line):
+                continue
             if line == "" or line[0] == " ":
                 flush()
                 if line:
@@ -553,18 +775,30 @@ class Compiler:
         return "".join(p + "\n" for p in out)
 
     def add_index(self):
-        """The topic "index": links to all others, sorted by title."""
+        """The topic "index": a link to each of the others under its title and
+        under the words of its @index lines, sorted. The printed manual makes
+        its index of it, too (src/app/appman.c)."""
         if not self.topics:
             return
         for t in self.topics:
             if t["name"] == "index":
                 self.error("topic index is made by the compiler", t["where"])
                 return
+        entries = [(t["title"], t["name"], t["where"]) for t in self.topics]
+        for t in self.topics:
+            entries += [(w, t["name"], where) for w, where in t["words"]]
+        seen = set()
+        for word, name, where in entries:
+            if (word.lower(), name) in seen:
+                self.error("'%s' is in the index already" % word, where)
+            if "|" in word or "]" in word or len(word) > 60:
+                self.error("'%s' cannot be in the index" % word, where)
+            seen.add((word.lower(), name))
         self.topics.append({
             "name": "index", "title": "Index", "where": self.where,
-            "lines": [("  [[%s|%s]]" % (t["name"], t["title"]), self.where)
-                      for t in sorted(self.topics,
-                                      key=lambda t: t["title"].lower())]})
+            "lines": [("  [[%s|%s]]" % (name, word), where) for
+                      word, name, where in
+                      sorted(entries, key=lambda e: (e[0].lower(), e[1]))]})
 
     def help_file(self):
         self.add_index()
@@ -618,6 +852,8 @@ class Compiler:
     def tables(self):
         """All of the output that needs checking."""
         self.last = self.firsts()
+        for _, lines in self.extends:
+            self.popup_words(Blob(), lines)     # errors, if no menu has it
         ends = [f[1] for f in self.files[1:]] + [self.last]
         self.data = []          # (file name, items)
         for (name, lo), hi in zip(self.files, ends):
@@ -628,11 +864,11 @@ class Compiler:
                 self.data.append((name + end, its))
         self.key_maps, self.key_args = [], []
         for m in self.maps:
-            rows = self.finish_map(m)
+            rows, pres = self.finish_map(m)
             order = sorted(range(len(rows)), key=lambda r: rows[r][:2])
             ents = []
             ctx = [sum(1 for r in rows if r[0] < c)
-                   for c in range(len(self.contexts) + 1)]
+                   for c in range(len(self.contexts) + len(pres) + 1)]
             for r in order:
                 _, key, cmd, arg = rows[r]
                 if arg:
@@ -643,9 +879,10 @@ class Compiler:
             pos = dict((r, k) for k, r in enumerate(order))
             pref = [pos[r] for r in
                     sorted(range(len(rows)), key=lambda r: (rows[r][2], r))]
-            if len(m["name"]) > 7:
-                self.error("the name of a key map has more than 7 letters", m["where"])
-            self.key_maps.append((m["name"], len(rows), ctx + ents + pref))
+            if len(m["name"]) > 9:
+                self.error("the name of a key map has more than 9 letters", m["where"])
+            self.key_maps.append((m["name"], len(rows), len(pres),
+                                  ctx + ents + pref + [v for p in pres for v in p]))
 
     def header(self):
         out = ["/* gusres.h -- generated by tools/grc.py from res/. */",
@@ -657,8 +894,8 @@ class Compiler:
             out.extend("#define %s %d" % r for r in rows)
             out.append("")
 
-        group("commands", [("CMD_" + c[0].upper().replace(".", "_"), i)
-                           for i, c in enumerate(self.commands, 1)])
+        group("commands", [("CMD_" + name.upper().replace(".", "_"), i)
+                           for name, i in self.cmd_no.items()])
         group("key contexts", [(c, i) for i, c in enumerate(self.contexts)])
         group("strings", [(s[0], i) for i, s in enumerate(self.strings, 1)])
         group("menus", [(m[0], i) for i, m in enumerate(self.menus, 1)])
@@ -681,17 +918,28 @@ class Compiler:
                '#include "gus.h"', '#include "tui_grc.h"', ""]
         for name, _ in self.data:
             out.append("extern const u8 *gr_%s(u16 item, u8 *to, u16 *len);" % name)
+        if len({name_sum(name) for name, _ in self.files}) < len(self.files):
+            raise Error("two files of res/ have one sum of their names; change name_sum()")
         out += ["", "const GrFile GR_FAR gr_files[] = {"]
         for name, first in self.files:
-            out.append("    { { gr_%s, gr_%s_m }, { %s } }," % (
-                name, name, ", ".join(map(str, first))))
-        out += ["    { { 0, 0 }, { %s } }" % ", ".join(map(str, self.last)), "};",
+            out.append("    { { gr_%s, gr_%s_m }, { %s }, %uU }," % (
+                name, name, ", ".join(map(str, first)), name_sum(name)))
+        out += ["    { { 0, 0 }, { %s }, 0 }" % ", ".join(map(str, self.last)), "};",
                 "const u16 gr_nfile = %d;" % len(self.files)]
-        byname = sorted(range(len(self.commands)), key=lambda i: self.commands[i][0])
+        byname = sorted((i for i, c in enumerate(self.commands) if c[0]),
+                        key=lambda i: self.commands[i][0])
         out += self.array("const u16 GR_FAR", "gr_cmd_sorted", [i + 1 for i in byname] or [0])
+        out.append("const u16 gr_ncmd = %d;" % len(byname))
+        sums = []
+        for name in [c[0] for c in self.commands] or [""]:
+            h = 0
+            for x in name.encode("ascii"):
+                h = (h * 31 + x) & 0xFFFF
+            sums.append(h)
+        out += self.array("const u16 GR_FAR", "gr_cmd_sum", sums)
         out += ["", "const GrMap GR_FAR gr_maps[] = {"]
-        out += ['    { "%s", %d }%s' % (name, n, "," if i + 1 < len(self.key_maps) else "")
-                for i, (name, n, _) in enumerate(self.key_maps)]
+        out += ['    { "%s", %d, %d }%s' % (name, n, k, "," if i + 1 < len(self.key_maps) else "")
+                for i, (name, n, k, _) in enumerate(self.key_maps)]
         out += ["};", "const u16 gr_nmap = %d;" % len(self.key_maps)]
         args, text = [], b"\0"
         for cmd, arg in self.key_args or [(0, "")]:
@@ -704,7 +952,7 @@ class Compiler:
     def maps_source(self):
         """gr_maps.c: the key maps, one after the other."""
         words, at = [], []
-        for _, _, w in self.key_maps:
+        for _, _, _, w in self.key_maps:
             at.append(len(words))
             words += w
         at.append(len(words))
@@ -750,12 +998,15 @@ def main():
     ap.add_argument("--check", action="store_true",
                     help="report errors, write nothing")
     ap.add_argument("-o", dest="out", help="output directory")
+    ap.add_argument("--leave-out", metavar="LIST", help="what an edition does not have")
     ap.add_argument("files", nargs="+")
     a = ap.parse_args()
     if not a.check and not a.out:
         ap.error("-o DIR or --check is needed")
 
     c = Compiler()
+    if a.leave_out:
+        c.read_list(a.leave_out)
     for path in sorted(a.files, key=lambda p: (
             KIT.index(os.path.basename(p)) if os.path.basename(p) in KIT else len(KIT),
             os.path.basename(p), p)):
@@ -770,6 +1021,7 @@ def main():
             c.error(e.strerror, (path, 0))
     if not c.maps and not c.errors:
         c.error("no key map is defined", (a.files[0], 0))
+    c.leave_out()
     try:
         c.tables()
         hlp = c.help_file()

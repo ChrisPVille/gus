@@ -564,6 +564,111 @@ static void test_pages(void)
     tx_doc_free(d);
 }
 
+/* ---- what a module adds ---- */
+
+static int before(void *ctx, u32 at, u16 pattr, int step, PrPara *p)
+{
+    static PrSection sect;
+
+    (void)ctx;
+    CHECK(at == 0 || at > 0);
+    if ((pattr & TXP_STYLE) == TXS_H2 && step < 2) {
+        CHECK_EQ(p->outline, 2);
+        memset(p, 0, sizeof *p);
+        p->kind = step == 0 ? PR_PARA_SECTION : PR_PARA_COLUMN;
+        p->section = &sect;
+        return GSS_PARA_BEFORE;
+    }
+    if ((pattr & TXP_STYLE) == TXS_H2)
+        p->dest = 5;
+    return GSS_PARA_DONE;
+}
+
+static u16 linked(void *ctx, u32 at, u16 attr, PrRun *r)
+{
+    ++*(int *)ctx;
+    (void)at;
+    if (attr & TXA_BOLD)
+        r->link = 5;
+    return 0;
+}
+
+static void test_hook(void)
+{
+    static const u8 kind[] = { PR_PARA_TEXT, PR_PARA_TEXT, PR_PARA_SECTION,
+                               PR_PARA_COLUMN, PR_PARA_TEXT, PR_PARA_TEXT };
+    TxDoc *d = load("@ol One\n@ol Two \\b{b}\n@h2 Head\nEnd\n");
+    GssSource *g;
+    PrSource src;
+    PrPara p;
+    PrRun r;
+    int i, rc, runs = 0, links = 0, pass;
+
+    CHECK_EQ(gss_source_new(&g, d, sheet, &src), GE_OK);
+    gss_source_hook(g, before, linked, &runs);
+    for (pass = 0; pass < 2; pass++) {
+        CHECK_EQ(src.rewind(src.ctx), GE_OK);
+        for (i = 0; (rc = src.next_para(src.ctx, &p)) == GE_OK; i++) {
+            CHECK(i < 6 && p.kind == kind[i]);
+            if (i == 1)
+                CHECK_STR(p.marker, "2.");
+            if (i == 4)
+                CHECK(p.dest == 5 && p.outline == 2);
+            r.link = 0;
+            while (src.next_run(src.ctx, &r) == GE_OK) {
+                CHECK(p.kind == PR_PARA_TEXT);
+                links += r.link == 5;
+                r.link = 0;
+            }
+        }
+        CHECK_EQ(rc, GE_EOF);
+        CHECK_EQ(i, 6);
+    }
+    CHECK_EQ(runs, 10);
+    CHECK_EQ(links, 2);
+    gss_source_free(g);
+    tx_doc_free(d);
+}
+
+static void test_fit(void)
+{
+    static char text[3500];
+    char *q = text;
+    TxDoc *d;
+    GssSource *g;
+    PrSource src;
+    PrPara p;
+    int i, rc, busy = 0, rows = 0;
+
+    q += gus_fmt(q, 60, "@th No\tName of the thing\tK\n");
+    for (i = 0; i < 60; i++)
+        q += gus_fmt(q, 60, "@tr %d\ta rather long text in a cell\tx\n", i);
+    gus_fmt(q, 20, "End\n");
+    d = load(text);
+    CHECK_EQ(gss_source_new(&g, d, sheet, &src), GE_OK);
+    gss_source_fit(g, PR_PT(400), 0);
+    CHECK_EQ(src.rewind(src.ctx), GE_OK);
+    while ((rc = src.next_para(src.ctx, &p)) == GE_OK || rc == GE_BUSY) {
+        if (rc == GE_BUSY) {
+            busy++;
+            continue;
+        }
+        if (p.kind != PR_PARA_ROW)
+            continue;
+        rows++;
+        CHECK_EQ(p.ncols, 3);
+        CHECK(p.col_width[1] > 4 * p.col_width[0]);
+        CHECK(p.col_width[2] <= p.col_width[0]);
+        CHECK(p.col_width[0] > 0 && p.col_width[2] > 0);
+        CHECK(p.col_width[0] + p.col_width[1] + p.col_width[2] <= PR_PT(400));
+    }
+    CHECK_EQ(rc, GE_EOF);
+    CHECK_EQ(rows, 61);
+    CHECK(busy > 0);
+    gss_source_free(g);
+    tx_doc_free(d);
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -580,6 +685,8 @@ int main(int argc, char **argv)
     GT_RUN(test_page);
     GT_RUN(test_layout);
     GT_RUN(test_pages);
+    GT_RUN(test_hook);
+    GT_RUN(test_fit);
     gss_free(sheet);
     CHECK_EQ(mem_used(), 0);
     CHECK_EQ(mem_check(), GE_OK);

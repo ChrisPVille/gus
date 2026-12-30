@@ -5,9 +5,12 @@
  * Courier. Without a grid a row is one piece of text with blanks, so that a
  * long text can run over empty cells as on the screen; with a grid each cell
  * is a column of the table, twelve on a page at most. The charts of the
- * sheet follow the cells. */
+ * sheet follow the cells, then its notes. Rows that are hidden are not
+ * printed. */
 #include "ca_ui.h"
 #include "ca_chart.h"
+#include "ca_rule.h"
+#include "ca_more.h"
 #include "gusres.h"
 
 #define OUT_BUF 4096U
@@ -17,7 +20,8 @@
 #define PITCH_FIXED 7200L       /* of a line printer */
 #define PAD PR_PT(8)            /* what the print core leaves in a cell */
 
-enum { CP_BREAK, CP_HEADS, CP_TITLES, CP_ROWS, CP_CHARTS, CP_END };
+enum { CP_BREAK, CP_HEADS, CP_TITLES, CP_ROWS, CP_CHARTS, CP_NOTES,
+       CP_END };
 
 const PrDriver *ca_driver(int fmt)
 {
@@ -68,8 +72,24 @@ static int rewind_(void *ctx)
     else
         p->chart = 0;
     p->row = 0;
+    p->note = 0;
     p->given = 0;
     return GE_OK;
+}
+
+/* The next note of a cell that is printed: sets note, 0 at the end. */
+static void next_note(CaPages *p)
+{
+    const CaRule *q = NULL;
+    u16 was = p->note;
+
+    p->note = 0;
+    while (p->notes && (q = ca_rule_next(p->b, CR_NOTE, p->sheet, q)) != NULL)
+        if (q->no > was && q->r.r0 >= p->r.r0 && q->r.r0 <= p->r.r1 &&
+            q->r.c0 >= p->r.c0 && q->r.c0 <= p->r.c1) {
+            p->note = q->no;
+            break;
+        }
 }
 
 /* What comes next: sets part and row. */
@@ -82,7 +102,15 @@ static void advance(CaPages *p)
             return;
         case CP_CHARTS:
             p->chart = p->alone ? 0 : ca_chart_next(p->b, p->sheet, p->chart);
-            if (p->chart == 0)
+            if (p->chart)
+                return;
+            p->part = CP_NOTES;         /* fall through */
+        case CP_NOTES:
+            if (p->alone)
+                p->note = 0;
+            else
+                next_note(p);
+            if (p->note == 0)
                 p->part = CP_END;
             return;
         case CP_HEADS:
@@ -106,7 +134,13 @@ static void advance(CaPages *p)
                 if (p->c1 == p->r.c1) {
                     if (p->charts)
                         p->chart = ca_chart_next(p->b, p->sheet, 0);
-                    p->part = p->chart ? CP_CHARTS : CP_END;
+                    p->part = CP_CHARTS;
+                    if (p->chart)
+                        return;
+                    p->part = CP_NOTES;
+                    next_note(p);
+                    if (p->note == 0)
+                        p->part = CP_END;
                     return;
                 }
                 strip(p, (u16)(p->c1 + 1));
@@ -116,7 +150,9 @@ static void advance(CaPages *p)
             p->row++;
         }
         /* a row of the body, unless it is one of the titles */
-        while (p->row >= p->t0 && p->row <= p->t1 && p->row < p->r.r1)
+        while (p->row < p->r.r1 &&
+               ((p->row >= p->t0 && p->row <= p->t1) ||
+                ca_hidden(ca_sheet(p->b, p->sheet), p->row)))
             p->row++;
         if (p->row < p->t0 || p->row > p->t1)
             return;
@@ -131,6 +167,23 @@ static void put(CaPages *p, u16 x, const char *s, u16 n, u8 flag)
         p->text[x] = (char)((u8)s[i] < ' ' ? ' ' : s[i]);
         p->text[CHARS_MAX + x] = (char)flag;
     }
+}
+
+/* The flags of print runs for those on the screen: a colour or reverse is
+ * bold on paper. */
+static u8 cond_flags(CaPages *p, u16 k)
+{
+    FmCell at;
+    u8 f;
+
+    if (p->b->rules == NULL)
+        return 0;
+    at.sheet = p->sheet;
+    at.row = p->row;
+    at.col = (u8)k;
+    f = ca_cond_flags(p->b, &at);
+    return (u8)((f & (CF_BOLD | CF_COLOR | CF_REVERSE) ? PR_R_BOLD : 0) |
+                (f & CF_UNDER ? PR_R_UNDER : 0));
 }
 
 /* The characters of a row (or of the letters above) in p->text, tabs between
@@ -171,7 +224,8 @@ static u16 make_row(CaPages *p)
                 n = ca_show(p->b, s, k, &c, room, buf, FM_TEXT_MAX + 1,
                             &align);
                 look = ca_look_get(p->b, ca_look_at(s, k, c.look));
-                flag = (u8)(look->bits & CL_BOLD ? 1 : 0);
+                flag = (u8)((look->bits & CL_BOLD ? PR_R_BOLD : 0) |
+                            cond_flags(p, k));
                 if (n <= room)
                     at = (u16)(x + (align == FM_ALIGN_RIGHT ? room - n
                                     : align == FM_ALIGN_CENTER
@@ -225,6 +279,33 @@ static int draw(void *ctx, u16 no, PrOut *o, PrLen x, PrLen y, PrLen w,
 
 static u16 row_len, row_at;     /* of p->text: what next_run has given */
 
+/* A note as a paragraph: "B12  who  when: what". */
+static void put_note(CaPages *p)
+{
+    char *const s = p->text;
+    const CaRule *q = NULL;
+    FmRange r;
+    u16 n;
+
+    while ((q = ca_rule_next(p->b, CR_NOTE, p->sheet, q)) != NULL)
+        if (q->no == p->note)
+            break;
+    if (q == NULL)
+        return;
+    r = q->r;
+    (void)ca_range_text(p->b, &r, 0, 0, s, 24);
+    gus_strlcat(s, "  ", 30);
+    n = (u16)strlen(s);
+    (void)ca_word(q->text, "by", s + n, 40);
+    gus_strlcat(s, "  ", 80);
+    n = (u16)strlen(s);
+    (void)ca_word(q->text, "on", s + n, 24);
+    gus_strlcat(s, ": ", 120);
+    n = (u16)strlen(s);
+    (void)ca_word(q->text, "text", s + n, CA_NOTE_MAX);
+    row_len = (u16)strlen(s);
+}
+
 static int next_para(void *ctx, PrPara *q)
 {
     CaPages *p = ctx;
@@ -259,6 +340,14 @@ static int next_para(void *ctx, PrPara *q)
         q->draw_arg = p->chart;
         return GE_OK;
     }
+    if (p->part == CP_NOTES) {
+        q->kind = PR_PARA_TEXT;
+        q->indent_left = 4 * cw;
+        q->indent_first = -4 * cw;
+        q->space_before = p->fixed ? 0 : PR_PT(6);
+        put_note(p);
+        return GE_OK;
+    }
     q->kind = PR_PARA_ROW;
     q->ncols = 1;
     if (p->grid) {
@@ -284,11 +373,17 @@ static int next_run(void *ctx, PrRun *r)
 
     if (i >= row_len)
         return GE_EOF;
+    if (p->part == CP_NOTES) {
+        r->text = (const u8 *)p->text;
+        r->len = row_at = row_len;
+        r->flags = 0;
+        return GE_OK;
+    }
     while (i < row_len && fl[i] == fl[row_at])
         i++;
     r->text = (const u8 *)p->text + row_at;
     r->len = (u16)(i - row_at);
-    r->flags = (u16)(fl[row_at] ? PR_R_BOLD : 0);
+    r->flags = (u8)fl[row_at];
     row_at = i;
     return GE_OK;
 }
@@ -330,6 +425,7 @@ int ca_pages_begin(CaPages *p, CaBook *b, u8 sheet, const FmRange *r,
     FmRange t;
     PrLen avail;
     u32 now;
+    u16 k;
 
     memset(p, 0, sizeof *p);
     if (ca_sheet(b, sheet) == NULL)
@@ -347,6 +443,9 @@ int ca_pages_begin(CaPages *p, CaBook *b, u8 sheet, const FmRange *r,
         ca_range_set(&t, sheet, 0, 0, 0, 0);
     p->r.r1 = GUS_MAX(GUS_MIN(p->r.r1, t.r1), p->r.r0);
     p->r.c1 = GUS_MAX(GUS_MIN(p->r.c1, t.c1), p->r.c0);
+    /* The last one must show, as it ends each strip. */
+    k = ca_row_shown(ca_sheet(b, sheet), p->r.r1, 1);
+    p->r.r1 = k >= FM_ROWS ? p->r.r0 : GUS_MAX(k, p->r.r0);
     p->t0 = 1;
     s = ca_prop(b, sheet, "titles");
     if (s != NULL && ca_range_parse(b, s, sheet, &t) == GE_OK) {
@@ -358,6 +457,7 @@ int ca_pages_begin(CaPages *p, CaBook *b, u8 sheet, const FmRange *r,
     p->heads = s != NULL && gus_strstr(s, "heads", 0) != NULL;
     p->charts = r == NULL && (s == NULL ||
                               gus_strstr(s, "nocharts", 0) == NULL);
+    p->notes = s != NULL && gus_strstr(s, "notes", 0) != NULL;
     ca_page_setup(b, sheet, &p->page);
     if (date == NULL) {
         now = os_time();
@@ -406,7 +506,7 @@ int ca_pages_flags(const CaPages *p)
 /* ================= output ================= */
 
 /* Before anything goes out all values must be right. */
-static int calculate(CaBook *b)
+int ca_calculate(CaBook *b)
 {
     int rc = GE_OK;
 
@@ -455,7 +555,7 @@ int ca_print(CaDoc *d, u8 sheet, const FmRange *r, u16 chart,
 
     if (p == NULL)
         return ca_changed_rc(ca_win_of(d), GE_NOMEM);
-    rc = calculate(d->b);
+    rc = ca_calculate(d->b);
     if (rc == GE_OK)
         rc = ca_pages_begin(p, d->b, sheet, r, NULL, drv->fixed_pitch);
     else
@@ -484,7 +584,7 @@ int ca_print(CaDoc *d, u8 sheet, const FmRange *r, u16 chart,
         pr_job_end(j);
     }
     if (f >= 0) {
-        rc2 = path != NULL ? os_close(f) : os_spool_close(f);
+        rc2 = path != NULL ? os_close_sync(f) : os_spool_close(f);
         if (rc == GE_OK)
             rc = rc2;
         if (rc != GE_OK && path != NULL)
@@ -509,7 +609,7 @@ int ca_print(CaDoc *d, u8 sheet, const FmRange *r, u16 chart,
 
 /* A CSV or TSV file of one sheet. */
 int ca_write_sheet(CaBook *b, u8 sheet, const FmRange *r, const char *path,
-                   int fmt)
+                   int fmt, int all)
 {
     OsFile f;
     IoWr io;
@@ -524,11 +624,17 @@ int ca_write_sheet(CaBook *b, u8 sheet, const FmRange *r, const char *path,
         return f;
     }
     io_wr_file(&io, f, buf, OUT_BUF);
+#ifndef GUS_DOS
+    if (fmt > CF_TSV)
+        rc = ca_other_save(b, sheet, r, &io, fmt);
+    else
+#endif
     rc = ca_csv_save(b, sheet, r, &io, fmt == CF_TSV ? '\t' : ',',
-                     os_names_83());
+                     (os_names_83() ? CA_CSV_CRLF : 0) |
+                     (all ? 0 : CA_CSV_SHOWN));
     if (rc == GE_OK)
         rc = io_flush(&io);
-    rc2 = os_close(f);
+    rc2 = os_close_sync(f);
     if (rc == GE_OK)
         rc = rc2;
     if (rc != GE_OK)
@@ -537,15 +643,15 @@ int ca_write_sheet(CaBook *b, u8 sheet, const FmRange *r, const char *path,
     return rc;
 }
 
-static int export_to(CaWin *w, const char *path, int fmt)
+static int export_to(CaWin *w, const char *path, int fmt, int all)
 {
     int rc;
 
     if (fmt >= CF_PS)
         return ca_print(w->d, w->sheet, NULL, 0, path, fmt, NULL, 1);
-    rc = calculate(w->d->b);
+    rc = ca_calculate(w->d->b);
     if (rc == GE_OK)
-        rc = ca_write_sheet(w->d->b, w->sheet, NULL, path, fmt);
+        rc = ca_write_sheet(w->d->b, w->sheet, NULL, path, fmt, all);
     if (rc != GE_OK)
         ca_error(STR_CA_CANNOT_EXPORT, os_path_base(path), rc);
     else
@@ -559,18 +665,18 @@ int ca_export(CaWin *w, const char *path)
     static int last = ID_CA_X_CSV;
     const char *topic;
     TuiDlg *d;
-    int id, fmt, rc;
+    int id, fmt, rc, all;
 
     if (path != NULL) {         /* from a macro: the extension decides */
         fmt = ca_format_of(path);
         rc = os_path_abs(buf, GUS_PATH_MAX, path);
-        if (fmt == CF_GC)       /* Save As writes these */
+        if (fmt == CF_GC || fmt == CF_SC)       /* Save As writes these */
             rc = GE_UNSUPPORTED;
         if (rc != GE_OK) {
             ca_error(STR_CA_CANNOT_EXPORT, os_path_base(path), rc);
             return rc;
         }
-        return export_to(w, buf, fmt);
+        return export_to(w, buf, fmt, 0);
     }
     d = tui_dlg_create(DLG_CA_EXPORT, NULL, NULL);
     if (d == NULL) {
@@ -582,8 +688,11 @@ int ca_export(CaWin *w, const char *path)
     id = tui_dlg_run(d);
     if (id == IDOK)
         last = tui_dlg_get_radio(d, ID_CA_X_CSV);
+    all = tui_dlg_get_check(d, ID_CA_X_HIDDEN);
     tui_dlg_free(d);
     fmt = last == ID_CA_X_CSV ? CF_CSV : last == ID_CA_X_TSV ? CF_TSV
+        : last == ID_CA_X_WK1 ? CF_WK1 : last == ID_CA_X_SLK ? CF_SLK
+        : last == ID_CA_X_DBF ? CF_DBF
         : last == ID_CA_X_PDF ? CF_PDF : last == ID_CA_X_PS ? CF_PS
         : last == ID_CA_X_PCL ? CF_PCL : CF_TEXT;
     if (id == IDOK) {
@@ -592,5 +701,5 @@ int ca_export(CaWin *w, const char *path)
                              ca_format_ext(fmt), TUI_FD_SAVE);
     }
     tui_help_context(topic);
-    return id == IDOK ? export_to(w, buf, fmt) : GE_CANCEL;
+    return id == IDOK ? export_to(w, buf, fmt, all) : GE_CANCEL;
 }

@@ -18,7 +18,24 @@
 #define SIZE_MAX_PT PR_PT(500)
 #define LEN_MAX PR_PT(2000)
 
-static char line[LINE_CAP];
+static char *line;              /* LINE_CAP bytes while something is read */
+
+/* Returns 1 if the caller has to give it back, or GE_NOMEM. */
+static int take_line(void)
+{
+    if (line != NULL)
+        return 0;
+    line = (char *)mem_palloc(LINE_CAP);
+    return line != NULL ? 1 : GE_NOMEM;
+}
+
+static void give_line(int mine)
+{
+    if (mine) {
+        mem_pfree(line);
+        line = NULL;
+    }
+}
 
 /* ---- values ---- */
 
@@ -335,7 +352,7 @@ static int read_line(IoRd *r, u16 *bad)
 {
     char rest[32];
     int more = 0;
-    i16 n = io_get_line(r, line, sizeof line, &more);
+    i16 n = io_get_line(r, line, LINE_CAP, &more);
 
     if (n != GE_TOOBIG)
         return n < 0 ? n : GE_OK;
@@ -391,16 +408,20 @@ static int restart(GssSheet *s)
 {
     IoRd r;
     u16 bad = 0;
-    int rc = GE_OK;
+    int rc = GE_OK, mine;
 
     if (s->plain)
         return GE_OK;
     gss_reset(s);
     if (s->base != NULL) {
+        mine = take_line();
+        if (mine < 0)
+            return mine;
         io_rd_mem(&r, (const u8 *)s->base, (u16)strlen(s->base));
         rc = check_header(&r, &bad);
         if (rc == GE_OK)
             rc = read_body(s, &r, &bad);
+        give_line(mine);
     }
     s->plain = (u8)(rc == GE_OK);
     return rc;
@@ -425,18 +446,23 @@ int gss_set_defaults(GssSheet *s, const char *text)
 int gss_load(GssSheet *s, IoRd *r, u16 *unknown)
 {
     u16 bad = 0;
-    int rc;
+    int rc, mine = take_line();
 
     if (unknown != NULL)
         *unknown = 0;
+    if (mine < 0)
+        return mine;
     rc = check_header(r, &bad);
-    if (rc != GE_OK)
+    if (rc != GE_OK) {
+        give_line(mine);
         return rc;
+    }
     rc = restart(s);
     if (rc == GE_OK) {
         s->plain = 0;
         rc = read_body(s, r, &bad);
     }
+    give_line(mine);
     if (rc != GE_OK)
         (void)restart(s);
     if (unknown != NULL)
@@ -448,15 +474,19 @@ int gss_load(GssSheet *s, IoRd *r, u16 *unknown)
 
 static int load_file(GssSheet *s, const char *path)
 {
-    static u8 buf[512];
+    u8 *buf;
     IoRd r;
     OsFile f = os_open(path, OS_RD);
-    int rc;
+    int rc = GE_NOMEM;
 
     if (f < 0)
         return f;
-    io_rd_file(&r, f, buf, sizeof buf);
-    rc = gss_load(s, &r, NULL);
+    buf = (u8 *)mem_palloc(512);
+    if (buf != NULL) {
+        io_rd_file(&r, f, buf, 512);
+        rc = gss_load(s, &r, NULL);
+    }
+    mem_pfree(buf);
     os_close(f);
     return rc;
 }
@@ -466,7 +496,7 @@ static int load_shared(GssSheet *s, int (*get_dir)(char *, u16),
                        const char *name)
 {
     char dir[GUS_PATH_MAX];
-    static char path[GUS_PATH_MAX];
+    char path[GUS_PATH_MAX];
 
     if (get_dir(dir, sizeof dir) != GE_OK ||
         os_path_join(path, sizeof path, dir, "styles") != GE_OK ||

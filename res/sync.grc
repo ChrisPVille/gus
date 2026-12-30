@@ -1,0 +1,30 @@
+# sync.grc -- packets of changes for another machine (src/sync).
+
+command sync.export "Changes for Another Machine..." "Write what has changed in the files into a packet"
+
+string STR_SY_EXPORT "Changes for Another Machine"
+string STR_SY_IMPORT "Merge Changes"
+string STR_SY_FOR "For which machine (a name of your choice)?"
+string STR_SY_INTO "From %s, %s. New documents go to:"
+string STR_SY_WORKING "Working ..."
+string STR_SY_PACKED "%s is in the packet"
+string STR_SY_ADDED "%s: %u records added"
+string STR_SY_CHANGED "%s: %u records changed"
+string STR_SY_DELETED "%s: %u records deleted"
+string STR_SY_LOST "%s: %u records that were changed on both machines"
+string STR_SY_NOTHING "%s: nothing new"
+string STR_SY_NEW "%s is new"
+string STR_SY_REPLACED "%s was replaced by their version; yours is in the trash"
+string STR_SY_BOTH "Changed on both machines: their version is %s"
+string STR_SY_OLD "%s: this packet was merged before"
+string STR_SY_LOCKED "%s is open; close it and merge again"
+string STR_SY_UNSAVED "%s has unsaved work; open and save it, then merge again"
+string STR_SY_GONE "%s is gone here; ask for a complete packet (gus sync --all)"
+string STR_SY_FAILED "%s FAILED"
+string STR_SY_CANNOT "gus sync: %s: %s"
+string STR_SY_USAGE "Usage: gus sync --export PACKET --to MACHINE [--all] FILE...\n       gus sync --import PACKET [--dir DIRECTORY]\nExchanges changes with another machine by files.\n  --to MACHINE    a name for the other machine, always the same one\n  --all           everything, not only what has changed\n  --dir DIRECTORY where documents go that are new here\nThe exit status is 1 if something was not merged.\n"
+
+dialog DLG_SY_SUMMARY "Summary" 70 15
+  list   ID_SY_LIST     1  1 66 9
+  button IDOK          29 11 10 "OK" default
+end

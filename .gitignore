@@ -3,3 +3,4 @@ build/
 local.mk
 *.pyc
 __pycache__/
+/*.err

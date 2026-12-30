@@ -367,22 +367,31 @@ static void test_insert(void)
     CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, "Note."), GE_OK);
     CHECK_STR(wt_text(), "OneNote. two//end");
     CHECK_EQ(tx_attr(tx->text, 2), 0);
-    CHECK_EQ(tx_attr(tx->text, 3), TXA_NOTE);
+    CHECK_EQ(tx_attr(tx->text, 3), TXA_NOTE | TXA_NOTE_1);
     CHECK_EQ(tx_attr(tx->text, 7), TXA_NOTE);
     CHECK_EQ(tx_attr(tx->text, 8), 0);
-    /* Beside it another one would become a part of it. */
+    /* Beside it another one stays one of its own; in it, it goes behind. */
     ed_goto(wt_win()->v, 3);
-    CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, "x"), GE_EXISTS);
+    CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, "x"), GE_OK);
+    CHECK_STR(wt_text(), "OnexNote. two//end");
+    CHECK_EQ(tx_part_end(tx->text, 3, TXA_NOTE), 4);
+    CHECK_EQ(tx_part_end(tx->text, 4, TXA_NOTE), 9);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    ed_goto(wt_win()->v, 6);
+    CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, "x"), GE_OK);
+    CHECK_STR(wt_text(), "OneNote.x two//end");
+    CHECK_EQ(tx_part_end(tx->text, 3, TXA_NOTE), 8);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(wt_text(), "OneNote. two//end");
     ed_goto(wt_win()->v, 8);
-    CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, "x"), GE_EXISTS);
     CHECK_EQ(wt_cmd(CMD_INSERT_FIELD, "page"), GE_OK);
-    CHECK_EQ(tx_attr(tx->text, 8), TXA_FIELD);
+    CHECK_EQ(tx_attr(tx->text, 8), TXA_FIELD | TXA_FIELD_1);
     CHECK_EQ(wt_cmd(CMD_INSERT_FIELD, "toc"), GE_NOTFOUND);
     /* In an empty paragraph, asked for. */
     ed_goto(wt_win()->v, 17);
     ASKING(ask, CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, NULL), GE_OK));
     CHECK_STR(wt_text(), "OneNote.page two/Ab/end");
-    CHECK_EQ(tx_attr(tx->text, 17), TXA_NOTE);
+    CHECK_EQ(tx_attr(tx->text, 17), TXA_NOTE | TXA_NOTE_1);
     CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
     CHECK_STR(wt_text(), "OneNote.page two//end");
     wt_close();
@@ -406,7 +415,7 @@ static void test_template(void)
     /* The template is as it was. */
     CHECK_EQ(wt_cmd(CMD_WINDOW_NEXT, NULL), GE_OK);
     CHECK_STR(wt_text(), "Dear //Yours");
-    ASKING(one, CHECK(wr_template(NULL, "none.gw") != GE_OK));
+    ASKING(one, CHECK(wr_template("none.gw") != GE_OK));
     wt_close();
     (void)os_remove("tmpl.gw");
 }

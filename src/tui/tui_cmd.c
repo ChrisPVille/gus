@@ -72,6 +72,9 @@ static int builtin(u16 cmd, const TuiArg *arg)
     case CMD_APP_MENU:
         tui_menu_bar(0);
         return GE_OK;
+    case CMD_APP_CONTEXT:
+        tui_menu_here();
+        return GE_OK;
     case CMD_APP_QUIT:
         quit();
         return GE_OK;
@@ -81,6 +84,15 @@ static int builtin(u16 cmd, const TuiArg *arg)
         return GE_OK;
     case CMD_APP_PALETTE:
         tui_palette();
+        return GE_OK;
+    case CMD_APP_WHERE:
+    case CMD_APP_READ:
+        if (!tui_linear)
+            return GE_UNSUPPORTED;
+        if (cmd == CMD_APP_WHERE)
+            tui_lin_where();
+        else
+            tui_lin_read();
         return GE_OK;
     case CMD_APP_HELP:
         if (arg->str != NULL)
@@ -97,10 +109,12 @@ static u8 builtin_state(u16 cmd)
 {
     u8 s;
 
-    if (cmd == CMD_APP_MENU || cmd == CMD_APP_QUIT ||
+    if (cmd == CMD_APP_MENU || cmd == CMD_APP_QUIT || cmd == CMD_APP_CONTEXT ||
         cmd == CMD_APP_REDRAW || cmd == CMD_APP_PALETTE ||
         cmd == CMD_APP_HELP)
         return TUI_CS_ENABLED;
+    if (cmd == CMD_APP_WHERE || cmd == CMD_APP_READ)
+        return (u8)(tui_linear ? TUI_CS_ENABLED : 0);
     s = tui_macro_cmd_state(cmd);
     return s ? s : tui_win_cmd_state(cmd);
 }
@@ -181,6 +195,8 @@ int tui_cmd_text(u16 cmd, const char *text)
 
 void tui_cmd_user(u16 cmd, const char *text)
 {
+    if (tui_watch != NULL)
+        tui_watch(TUI_W_CMD, cmd, NULL);
     if (tui_cmd_text(cmd, text) == GE_UNSUPPORTED) {
         tui_status_msgf(tui_str(STR_UNAVAILABLE), tui_cmd_title(cmd));
         scr_bell();

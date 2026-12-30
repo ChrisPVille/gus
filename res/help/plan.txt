@@ -60,7 +60,7 @@ A task that repeats does not stay done: when you mark it as done, it gets its ne
 
 Remind at is a date and a time: 2027-01-31 9:00. GUS tells you then, on the last line of the screen, whatever you are doing. If GUS does not run at that time, it tells you when you start it within two days.
 
-Source is what the task is about: a document, which Go to Source opens, or any text.
+Source is what the task is about: a document or a link, which Go to Source opens, or any text. Copy Link copies a link to the highlighted task, to paste it into a note; see [[notes.links|Links]] and [[notes.check|Checklists]].
 
 When all of a task is done, its subtasks are done too.
 

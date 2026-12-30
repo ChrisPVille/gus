@@ -40,6 +40,7 @@
 #define FM_ARGS_MAX 30          /* arguments of a function */
 #define FM_FMT_MAX 48           /* a number format, with its NUL */
 #define FM_NAME_MAX 31          /* a name or a function name */
+#define FM_ARRAY_MAX 2040       /* elements of an array */
 
 /* ---- numbers ----
  * An IEEE 754 double as two 32-bit words; hi holds the sign, the exponent
@@ -203,6 +204,7 @@ typedef struct FmVal {
         FmNum n;
         const char *t;
         FmRange r;      /* FMV_AREA, inside functions only */
+        struct FmArr *a;        /* FMV_ARRAY, the same */
     } u;
 } FmVal;
 
@@ -229,6 +231,8 @@ enum {
     FM_BUSY             /* its calculation has begun */
 };
 #define FM_END (-1)     /* from next(): no more cells */
+#define FM_HID_FILTER 1
+#define FM_HID_USER 2
 
 /* What a name stands for. */
 #define FM_NAME_VALUE 0         /* a value (a field of a record) */
@@ -277,8 +281,15 @@ typedef struct FmHost {
      * after looking at some hundred cells, *at being the cell where to go
      * on. Without it next() is asked for every cell. */
     int (*stale)(void *ctx, const FmRange *r, FmCell *at);
+    /* May be NULL: all rows show. Whether a row is hidden, for SUBTOTAL: 0, or
+     * FM_HID_FILTER if a filter hides it (no SUBTOTAL counts it), or
+     * FM_HID_USER if the user does (SUBTOTAL(101..111) leaves it out). The host
+     * says fm_calc_changed for the filtered area after its filter changed. */
+    int (*hidden)(void *ctx, u8 sheet, u16 row);
 
     /* Settings, not callbacks. */
+    u32 seed;                   /* RAND() gives the same numbers for the same
+                                 * seed; change it before fm_calc_volatile */
     FmNum now;                  /* TODAY() and NOW(): a serial, local time */
     u8 dmy;                     /* 3/4/2026 is 3 April (0: March 4) */
 } FmHost;
@@ -375,6 +386,25 @@ int fm_code_uses(const u8 *code, u16 len);
 u16 fm_code_version(void);
 /* Whether it holds NOW, TODAY or another function that changes by itself. */
 int fm_code_volatile(const u8 *code, u16 len);
+
+/* ---- array formulas ----
+ * One formula whose result fills a rectangle of cells. The first cell, the
+ * anchor, has the code of the formula with the size of the rectangle before it;
+ * every other one has a short code that says how far from the anchor it is.
+ * In a file they are =ARRAY(rows,columns,formula) and =ARRAYPART(down,right),
+ * which fm_compile and fm_source know. The host puts all of them in with one
+ * change, takes all of them out with one, and moves them together only:
+ * fm_code_array tells what a cell belongs to. FmCalc calculates the formula
+ * once and stores every cell of the rectangle. */
+#define FM_ARR_NONE 0
+#define FM_ARR_ANCHOR 1         /* *rows, *cols are the size */
+#define FM_ARR_PART 2           /* the distance from the anchor */
+int fm_code_array(const u8 *code, u16 len, u16 *rows, u16 *cols);
+/* The code of the cell (down, right) from the anchor; 8 bytes at most. Returns
+ * its length. */
+u16 fm_code_part(u8 *code, u16 down, u16 right);
+/* The rectangle of the array that the formula in *at belongs to; 0: none. */
+int fm_array_range(const FmCell *at, const u8 *code, u16 len, FmRange *r);
 
 /* ---- evaluation ---- */
 typedef struct FmEval FmEval;
@@ -524,12 +554,16 @@ typedef struct FmCall {
     } s;
     /* The rest belongs to fm_scan. */
     u8 at_arg, at_on, direct;
+    u8 skip;                    /* 1, 2: SUBTOTAL is at work (ffsub.c) */
     FmCell at, next;
 } FmCall;
 
 /* Types of arguments besides the values. */
 #define FMV_AREA 8              /* a cell or range: fm_arg_area */
 #define FMV_NONE 9              /* left out, as in F(1,,2) */
+#define FMV_ARRAY 10            /* values without cells, or a result with more
+                                 * than one: fm_scan reads them as a range; the
+                                 * rest is private to the library */
 
 struct FmFuncDef {
     const char *name;           /* upper case letters and digits */
@@ -544,6 +578,13 @@ struct FmFuncDef {
 #define FMF_ERRORS 0x02         /* wants to see error values; else fn is not
                                  * called and the first error is the result */
 #define FMF_VOLATILE 0x04
+#define FMF_DYNAMIC 0x08        /* reads cells that are not in its arguments,
+                                 * and is calculated after every change */
+#define FMF_ARRAY 0x10          /* its arguments are calculated as in an array
+                                 * formula */
+#define FMF_ONE0 0x20           /* with FMF_AREA: argument 0, 1 or 2 is one */
+#define FMF_ONE1 0x40           /* value, and an array there gives an array of */
+#define FMF_ONE2 0x80           /* results */
 
 /* Adds a table of n functions; it must stay where it is. In all at most 64
  * functions can be added. GE_EXISTS: a name is taken. */

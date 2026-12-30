@@ -287,7 +287,6 @@ struct PlWin {
                                  * user has not moved the highlight */
     u8 due;                     /* the details are of another task */
     char sign;                  /* rec_book_sign() on the status line */
-    u32 due_at;                 /* start of the pause before they change */
     u8 pane;                    /* their lines that have yet to be painted */
     PlScale scale;
     PlSched *job;

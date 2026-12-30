@@ -14,6 +14,11 @@ u8 *ca_op_cell(CaEdit *e, u8 *p, const CaCell *c);
 u8 *ca_op_col(CaEdit *e, u8 *p, const CaCol *c);
 /* Puts a compiled formula, or what is there instead, into a cell. */
 int ca_cell_put(CaBook *b, const FmCell *at, const CaCell *c);
+/* Calls fn for the cells of a CO_CELLS operation, c[0] after and c[1] before
+ * it (the reverse with CO_REV), without their looks, until it does not return
+ * GE_OK. GE_VERSION: the formulas are of another version of GUS. */
+int ca_op_each(const u8 *op, u16 n,
+               int (*fn)(void *ctx, const FmCell *at, CaCell *c), void *ctx);
 void ca_shift_adjust(FmAdjust *a, u8 sheet, int cols, int del, u16 at, u16 n);
 
 /* ---- cakeep.c ---- */

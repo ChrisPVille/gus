@@ -164,10 +164,7 @@ int ed_settle_all(EdView *v, const char *author, int selected, int accept,
 
 static int tell(int rc)
 {
-    if (rc != GE_OK && rc != GE_CANCEL && rc != GE_PERM)
-        tui_status_msg(tui_str(rc == GE_NOMEM ? STR_ED_NOMEM
-                                              : STR_ED_FAILED));
-    return rc;
+    return rc != GE_CANCEL && rc != GE_PERM ? ed_error(rc) : rc;
 }
 
 static int settle_many(EdView *v, const char *author, int selected,

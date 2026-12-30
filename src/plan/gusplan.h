@@ -22,7 +22,8 @@ typedef struct PlanTask {
     const char *list, *tags;    /* tags separated by commas */
     const char *note;           /* may have several lines */
     const char *source;         /* what the task is about: the path of a
-                                 * document, which "Go to Source" opens, or
+                                 * document or a link to a place in one
+                                 * (gusapp.h), which "Go to Source" opens, or
                                  * any text */
     i32 due;                    /* days since 1970, or PLAN_NO_DATE */
     u8 prio;                    /* PLAN_NORMAL ... */
@@ -40,6 +41,16 @@ int plan_add(const PlanTask *t, u32 *id);
  * 3,000 cycles a task: keep what it gives. No file is no error. */
 typedef void (*PlanDueFn)(void *ctx, u32 id, const char *title, i32 due);
 int plan_each_due(i32 from, i32 to, PlanDueFn fn, void *ctx);
+
+/* Whether tasks of the user's own plan are done: state[i] for id[i]. */
+#define PLAN_GONE 0             /* there is no such task */
+#define PLAN_TODO 1
+#define PLAN_DONE 2
+int plan_states(const u32 *id, u8 *state, u16 n);
+/* Marks one as done, as the user would do it, or as to be done again. Returns
+ * its state now: a repeating one is to be done again at once. Else GE_, as
+ * plan_add() has it. */
+int plan_set_done(u32 id, int done);
 
 /* Shows the user's own plan with this task highlighted; 0: any. */
 int plan_show(u32 id);

@@ -65,7 +65,7 @@ static int check(EdView *v, int rc)
 }
 
 /* Puts the cursor somewhere after a change; what ends the change shows it. */
-static void put(EdView *v, u32 pos)
+void ed_put_at(EdView *v, u32 pos)
 {
     if (v->cur != v->anchor)
         ed_inval_range(v, GUS_MIN(v->cur, v->anchor),
@@ -85,7 +85,7 @@ int ed_sug_remove(EdView *v, u32 from, u32 to, int front)
     ed_sug_begin(v, &s);
     rc = tx_sug_delete(&s, from, to, &end);
     v->sug_link = s.made;
-    put(v, front ? GUS_MIN(from, end) : end);
+    ed_put_at(v, front ? GUS_MIN(from, end) : end);
     v->tattr_ok = 0;
     return check(v, rc);
 }
@@ -188,23 +188,25 @@ int ed_change_text(EdView *v, u32 from, u32 to, const u8 *text, u16 n,
     return check(v, rc);
 }
 
-int ed_change_para(EdView *v, u32 pos, u16 mask, u16 value)
+int ed_para_set(EdView *v, u32 pos, u16 mask, u16 value)
 {
     u8 op[32];
-    u32 end = tx_para_end(v->t, pos);
-    int rc;
+    const u32 end = tx_para_end(v->t, pos);
 
+    if (v->suggest) {
+        v->sug_link = 0;
+        return ed_sug_format(v, end, end + 1, mask, value, 1);
+    }
+    return emit(v, op, tx_op_pattr(op, sizeof op, end, 1, mask, value));
+}
+
+int ed_change_para(EdView *v, u32 pos, u16 mask, u16 value)
+{
     if (!ed_can_edit(v))
         return GE_PERM;
     v->joined = v->join_next;
     v->join_next = 0;
-    if (v->suggest) {
-        v->sug_link = 0;
-        rc = ed_sug_format(v, end, end + 1, mask, value, 1);
-    } else {
-        rc = emit(v, op, tx_op_pattr(op, sizeof op, end, 1, mask, value));
-    }
-    return rc;
+    return ed_para_set(v, pos, mask, value);
 }
 
 /* ================= pasting what has suggestions ================= */

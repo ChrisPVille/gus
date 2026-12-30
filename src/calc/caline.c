@@ -4,6 +4,8 @@
  * the arrow keys finish it and move on, but behind an operator of a formula
  * they point at a cell (POINT). EDIT, with F2: they move in the text. */
 #include "ca_ui.h"
+#include "ca_rule.h"
+#include "ca_more.h"
 #include "gusres.h"
 
 #define TEXT_X 9                /* where the text begins */
@@ -21,7 +23,8 @@ void ca_line_fill(CaWin *w)
 
     w->text[0] = 0;
     ca_cell_at(w, &at);
-    if (s != NULL && ca_st_read(&s->st, at.row, at.col, &c))
+    if (s != NULL && ca_st_read(&s->st, at.row, at.col, &c) &&
+        !((c.flags & CE_CODE) && ca_secret(w->d->b, &at)))
         ca_edit_text(w->d->b, &at, &c, w->text);
     w->len = w->cur = (u16)strlen(w->text);
     w->off = 0;
@@ -92,8 +95,15 @@ static void mode_is(CaWin *w, int mode)
 
 void ca_line_begin(CaWin *w, int mode, u16 ch)
 {
+    FmCell at;
+
     if (!ca_can_edit(w))
         return;
+    ca_cell_at(w, &at);
+    if (ca_locked(w->d->b, &at)) {      /* before anything is typed in vain */
+        (void)ca_changed_rc(w, GE_PERM);
+        return;
+    }
     if (ch) {
         w->text[0] = (char)ch;
         w->text[1] = 0;
@@ -136,9 +146,15 @@ int ca_line_accept(CaWin *w)
         ca_line_cancel(w);
         return 1;
     }
+    if (w->d->b->rules != NULL && !ca_entry_ok(w)) {
+        w->cur = w->len;
+        mode_is(w, CM_EDIT);
+        show(w, 0xFFFF);
+        return 0;
+    }
     ca_cell_at(w, &at);
     ca_begin(&e, w->d->doc);
-    rc = ca_type(&e, &at, w->text, &err);
+    rc = ca_type_in(w, &e, &at, w->text, &err);
     rc2 = ca_end(&e);
     if (rc == GE_FORMAT) {
         w->cur = GUS_MIN(err.pos, w->len);
@@ -149,7 +165,9 @@ int ca_line_accept(CaWin *w)
         return 0;
     }
     if (rc2 != GE_OK) {
-        tui_error(tui_str(STR_CA_CANNOT_CHANGE), rc2);
+        if (ca_array_told(rc2))
+            return 0;
+        app_doc_error(w->d->doc, tui_str(STR_CA_CANNOT_CHANGE), rc2);
         return 0;
     }
     ready(w);
@@ -237,6 +255,7 @@ static void point_text(CaWin *w)
 static int point(CaWin *w, u16 key)
 {
     const int more = (key & SK_SHIFT) != 0;
+    const CaSheet *s = ca_sheet(w->d->b, w->sheet);
 
     if (w->mode != CM_POINT) {
         if (w->mode != CM_ENTER || !wants_ref(w))
@@ -249,10 +268,10 @@ static int point(CaWin *w, u16 key)
     point_paint(w);
     switch (key & ~SK_SHIFT) {
     case SK_UP:
-        w->prow = (u16)(w->prow ? w->prow - 1 : 0);
+        w->prow = ca_row_step(s, w->prow, -1);
         break;
     case SK_DOWN:
-        w->prow = (u16)GUS_MIN(w->prow + 1, FM_ROWS - 1);
+        w->prow = ca_row_step(s, w->prow, 1);
         break;
     case SK_LEFT:
         w->pcol = (u16)(w->pcol ? w->pcol - 1 : 0);
@@ -391,9 +410,11 @@ int ca_line_key(CaWin *w, u16 key)
         if (key == ends[i][0]) {
             if (!ca_line_accept(w))
                 return 1;
-            row = (u16)(w->row + ends[i][1]);
+            row = ca_row_step(ca_sheet(w->d->b, w->sheet), w->row,
+                              (i16)(ends[i][1] == 0xFFFF ? -1
+                                                         : (int)ends[i][1]));
             col = (u16)(w->col + ends[i][2]);
-            ca_goto(w, row == 0xFFFF ? 0 : row, col == 0xFFFF ? 0 : col, 0);
+            ca_goto(w, row, col == 0xFFFF ? 0 : col, 0);
             return 1;
         }
     return 0;

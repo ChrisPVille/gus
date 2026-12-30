@@ -4,8 +4,6 @@
 #include "gusres.h"
 #include <string.h>
 
-#define PAUSE_MS 400            /* without typing, before the status line and
-                                 * the spelling follow */
 
 WrWin *wr_wins;
 
@@ -22,7 +20,7 @@ WrWin *wr_win_of(const WrDoc *d)
 
 void wr_titles(const WrDoc *d)
 {
-    char name[OS_NAME_MAX], title[100];
+    char name[OS_NAME_MAX], title[100], own[APP_TITLE_MAX];
     WrWin *w;
     u16 n;
 
@@ -30,7 +28,9 @@ void wr_titles(const WrDoc *d)
     for (w = wr_wins; w != NULL; w = w->next) {
         if (w->d != d)
             continue;
-        n = gus_strlcpy(title, name, sizeof title);
+        app_doc_title(d->doc, own, sizeof own);
+        app_caption(title, sizeof title - 24, name, own);
+        n = (u16)strlen(title);
         if (d->views > 1)
             gus_fmt(title + n, (u16)(sizeof title - n), ":%u",
                     (unsigned)w->no);
@@ -70,7 +70,7 @@ static void show_status(WrWin *w)
             tui_str(in.read_only ? STR_WR_RO
                     : in.suggest ? (in.overtype ? STR_WR_SOV : STR_WR_SUG)
                     : in.overtype ? STR_WR_OVR : STR_WR_INS),
-            doc_modified(d->doc) ? '*' : doc_saving(d->doc) ? '+' : ' ');
+            doc_modified(d->doc) ? '*' : app_doc_sign(d->doc));
     tui_status_info(buf);
 }
 
@@ -90,17 +90,17 @@ static void changed(void *ctx, EdView *v, int what)
 
 int wr_win_idle(TuiWin *win)
 {
-    WrWin *w = (WrWin *)tui_win_data(win);
+    WrWin *w = (WrWin *)tui_win_data(win), *o;
+    u32 a = 0, b = 0;
+    int rc;
 
     (void)ed_idle(w->v);
     if (w->typed) {
         w->typed = 0;
-        w->type_at = os_ticks();
         return 0;
     }
     if (w->pause) {
-        /* The next tick of the clock comes back to this. */
-        if (os_ticks() - w->type_at < PAUSE_MS)
+        if (!tui_quiet())
             return 0;
         w->pause = 0;
     }
@@ -109,6 +109,17 @@ int wr_win_idle(TuiWin *win)
         w->d->kind->status(w);
         if (tx_cmt_count(w->d->tx) > 0)
             wr_note_show(w);
+    }
+    if (w->outl != NULL)
+        return wr_outline_idle(w);
+    if (w->d->forms != NULL) {
+        rc = wr_forms_slice(w->d->forms, &a, &b);
+        if (rc == 2)
+            for (o = wr_wins; o != NULL; o = o->next)
+                if (o->d == w->d)
+                    ed_marks_changed(o->v, a, b);
+        if (rc != 0)
+            return 1;
     }
     return wr_spell_slice(w);
 }
@@ -242,6 +253,10 @@ static int pick_style(WrWin *w)
 
 void wr_win_paint(TuiWin *win)
 {
+    if (((WrWin *)tui_win_data(win))->outl != NULL) {
+        wr_outline_paint((WrWin *)tui_win_data(win));
+        return;
+    }
     ed_paint(((WrWin *)tui_win_data(win))->v);
 }
 
@@ -275,6 +290,8 @@ int wr_win_event(TuiWin *win, const TuiEvent *ev)
         if (wr_win_place(w) != GE_OK)
             tui_status_msg(tui_str(STR_ED_NOMEM));
         w->due = 1;
+        if (w->outl != NULL)
+            tui_win_invalidate(win, 0, 0, 0, 0);
         return 1;
     case TUI_EV_FOCUS:
         w->due = 1;
@@ -288,13 +305,13 @@ int wr_win_event(TuiWin *win, const TuiEvent *ev)
         w->d->asked = 0;
         break;
     }
-    return ed_event(w->v, ev);
+    return w->outl != NULL ? wr_outline_event(w, ev) : ed_event(w->v, ev);
 }
 
 /* Commands that open a file and those of the whole document. */
 static int file_command(WrWin *w, u16 cmd, const TuiArg *arg)
 {
-    static char path[GUS_PATH_MAX];
+    char path[GUS_PATH_MAX];
     int reflow, rc;
 
     switch (cmd) {
@@ -314,6 +331,10 @@ static int file_command(WrWin *w, u16 cmd, const TuiArg *arg)
         return wr_doc_save(w->d);
     case CMD_FILE_SAVEAS:
         return wr_doc_save_as(w->d, arg->str);
+    case CMD_FILE_TITLE:
+        if (app_doc_title_ask(w->d->doc) == GE_OK)
+            wr_titles(w->d);
+        return GE_OK;
     case CMD_FILE_SAVEVERSION:
         return wr_save_version(w, arg->str);
     case CMD_FILE_VERSIONS:
@@ -325,9 +346,9 @@ static int file_command(WrWin *w, u16 cmd, const TuiArg *arg)
             return wr_import(arg->str, reflow);
         wr_doc_path_for(w->d, path, sizeof path, "txt");
         if (tui_file_dialog(tui_str(STR_WR_IMPORT), path, sizeof path,
-                            "txt;md", TUI_FD_OPEN) != IDOK)
+                            "txt;md;rtf", TUI_FD_OPEN) != IDOK)
             return GE_CANCEL;
-        if (wr_format_of(path) != WF_MD) {
+        if (wr_format_of(path) == WF_TXT) {
             rc = tui_msgbox(tui_str(STR_WR_IMPORT), tui_str(STR_WR_REFLOW),
                             TUI_MB_YESNOCANCEL);
             if (rc == IDCANCEL)
@@ -358,6 +379,13 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
     int rc;
 
     w->d->asked = 0;            /* the user goes on working */
+    if (w->outl != NULL) {
+        rc = wr_outline_command(w, cmd, arg);
+        if (rc != GE_UNSUPPORTED)
+            return rc;
+    }
+    if (cmd == CMD_EDIT_NEWLINE && wr_object_edit(w))
+        return GE_OK;
     rc = ed_command(w->v, cmd, arg);
     if (rc == GE_UNSUPPORTED)
         rc = file_command(w, cmd, arg);
@@ -385,6 +413,10 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
         return GE_OK;
     case CMD_EDIT_GOTO:
         return wr_goto(w, arg);
+#ifdef GUS_FULL
+    case CMD_LINK_COPY:
+        return wr_copy_link(w);
+#endif
     case CMD_PARA_PICK:
         return pick_style(w);
     case CMD_PARA_DEMOTE:
@@ -401,7 +433,7 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
     case CMD_INSERT_FIELD:
         return wr_field(w, arg->str);
     case CMD_FILE_TEMPLATE:
-        return wr_template(w, arg->str);
+        return wr_template(arg->str);
 #ifndef GUS_DOS
     case CMD_TEXT_FILTER:
         return wr_filter(w, arg->str);
@@ -413,7 +445,10 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
     case CMD_VIEW_ORIGINAL:
         return wr_view_as(w, TXV_ORIGINAL);
     }
-    return wr_note_command(w, cmd, arg);
+    rc = wr_struc_command(w, cmd, arg);
+    if (rc == GE_UNSUPPORTED)
+        rc = wr_ext_command(w, cmd, arg);
+    return rc != GE_UNSUPPORTED ? rc : wr_note_command(w, cmd, arg);
 }
 
 u8 wr_win_state(TuiWin *win, u16 cmd)
@@ -427,7 +462,9 @@ u8 wr_win_state(TuiWin *win, u16 cmd)
         return s;
     switch (cmd) {
     case CMD_FILE_SAVE:
-        on = edit && (d->number || doc_modified(d->doc));
+        /* In a version it asks what the user wants. */
+        on = edit ? d->number || doc_modified(d->doc)
+             : *doc_path(d->doc) == 0;
         break;
     case CMD_FILE_PAGESETUP:
     case CMD_EDIT_REPLACE:
@@ -442,14 +479,19 @@ u8 wr_win_state(TuiWin *win, u16 cmd)
     case CMD_FILE_OPEN:
     case CMD_FILE_CLOSE:
     case CMD_FILE_SAVEAS:
+    case CMD_FILE_TITLE:
     case CMD_FILE_IMPORT:
     case CMD_FILE_EXPORT:
     case CMD_FILE_PREVIEW:
+    case CMD_FILE_PRINT:
     case CMD_VIEW_NEWWINDOW:
     case CMD_EDIT_FIND:
     case CMD_EDIT_FINDNEXT:
     case CMD_EDIT_FINDPREV:
     case CMD_EDIT_GOTO:
+#ifdef GUS_FULL
+    case CMD_LINK_COPY:
+#endif
     case CMD_SPELL_CHECK:
     case CMD_DOC_COUNT:
     case CMD_FILE_TEMPLATE:
@@ -481,11 +523,9 @@ u8 wr_win_state(TuiWin *win, u16 cmd)
     case CMD_FILE_VERSIONS:
         on = *doc_path(d->doc) != 0;
         break;
-    case CMD_FILE_PRINT:
-        on = !wr_printing();
-        break;
     default:
-        return TUI_CS_UNKNOWN;
+        s = wr_struc_state(w, cmd);
+        return s & TUI_CS_UNKNOWN ? wr_ext_state(w, cmd) : s;
     }
     return (u8)((on ? TUI_CS_ENABLED : 0) | (check ? TUI_CS_CHECKED : 0));
 }
@@ -509,13 +549,16 @@ static void win_free(WrWin *w)
             break;
         }
     ed_free(w->v);
+    wr_outline_free(w);
     wr_spell_free(w);
     mem_pfree(w);
     d->views--;
     wr_titles(d);
     wr_doc_release(d);
-    if (wr_wins == NULL)
+    if (wr_wins == NULL) {
         wr_spell_end();
+        wr_chart_end();
+    }
 }
 
 void wr_win_destroy(TuiWin *win)
@@ -566,9 +609,12 @@ int wr_win_make(WrDoc *d, const TuiWinClass *cls, u16 size, WrWin **out)
     w->no = free_number(d);
     w->due = 1;
     d->views++;
+    memset(&hooks, 0, sizeof hooks);
     hooks.ctx = w;
     hooks.changed = changed;
     hooks.marks = wr_marks;
+    hooks.object = wr_object_line;
+    hooks.cell = wr_cell_value;
     ed_set_hooks(w->v, &hooks);
     w->win = tui_win_open(cls, "", 0, 0, 0, 0, TW_DOC | TW_TICK, w);
     if (w->win == NULL) {
@@ -609,7 +655,15 @@ static int open_window(WrDoc *d, WrWin **out)
 
 static DocType adopts;
 
+/* Contents and index: built-in styles of the sheet library are those that
+ * every document has. */
+static const char *sheet(const TxDoc *tx)
+{
+    (void)tx;
+    return tui_str(STR_WR_SHEET);
+}
+
 const WrKind wr_kind = {
     &ed_doctype_write, &adopts, sizeof(WrDoc), 1, open_window, show_status,
-    NULL, NULL, NULL, NULL
+    sheet, NULL, NULL, NULL
 };

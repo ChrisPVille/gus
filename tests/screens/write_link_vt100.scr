@@ -1,0 +1,58 @@
+gus-screen 1
+size 80 24
+cursor 1 2
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+--------------------------------- doc.gw - D ---------------------------------+|
+||Before.                                                                       ^|
+||+-------------------------------------+-------------------------------------+ #|
+||| Part                                | Price                               | :|
+||+-------------------------------------+-------------------------------------+ :|
+||| Bolt                                | 1.50                                | :|
+||+-------------------------------------+-------------------------------------+ :|
+||| Nut                                 | 0.25                                | :|
+||+-------------------------------------+-------------------------------------+ :|
+||| Washer                              | 3.00                                | :|
+||+-------------------------------------+-------------------------------------+ :|
+||Between.                                                                      :|
+||                            Prices                                            :|
+|| 1.5+   ####################                                                  :|
+||    |   ####################                                                  :|
+||    |   ####################                                                  :|
+|| 1.0+   ####################                                                  :|
+||    |   ####################                                                  :|
+||    |   ####################                                                  :|
+|| 0.5+   ####################                                                  :|
+||    |   ####################       #####################                      v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                      Pg  1 Par   1 Ln 1 Col  1 p       INS* |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccaaaaaaaaaaaacccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
+|cc.dddd................................c.ddddd...............................c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc.dddd................................c.....................................c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc.....................................c.....................................c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc.....................................c.....................................c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c....c.........................................................................c|
+|c....c.........................................................................c|
+|c....c.........................................................................c|
+|c....c.........................................................................c|
+|c....c.........................................................................c|
+|c....c.........................................................................c|
+|c....c.........................................................................c|
+|c....c..........................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07

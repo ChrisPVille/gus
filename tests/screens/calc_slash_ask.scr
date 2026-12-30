@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 20 11
+text
+|  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
+|+------------------------------------ s.gc ------------------------------------+|
+||A2       2                                                                    ^|
+||          A         B         C         D         E         F         G       #|
+||    1         1                                                               :|
+||    2         2                                                               :|
+||    3      0.25                                                               :|
+||    4                                                                         :|
+||    5         +-------------------- 1-2-3 ---------------------+              :|
+||    6         |                                                |              :|
+||    7         |  For this range:                               |              :|
+||    8         |  A2                                            |              :|
+||    9         |                                                |              :|
+||   10         |            <   OK   >    < Cancel >            |              :|
+||   11         +------------------------------------------------+              :|
+||   12                                                                         :|
+||   13                                                                         :|
+||   14                                                                         :|
+||   15                                                                         :|
+||   16                                                                         :|
+||   17                                                                         :|
+||   18                                                                         v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                                  Sheet1              READY  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccccc......ccccccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
+|caaaaaa........................................................................c|
+|caaaaaaaaaaaaaaaa..............................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........ccccccccccccccccccccc.ddddddcccccccccccccccccccccc..............c|
+|caaaaaa........c................................................c..............c|
+|caaaaaa........c................................................c..............c|
+|caaaaaa........c..aaeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c..............c|
+|caaaaaa........c................................................c..............c|
+|caaaaaa........c............dddddddddd..........................c..............c|
+|caaaaaa........cccccccccccccccccccccccccccccccccccccccccccccccccc..............c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa.........................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaba|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07

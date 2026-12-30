@@ -542,6 +542,46 @@ static void test_clip(void)
     eh_close();
 }
 
+/* Both ends of what is pasted, in an empty paragraph and in one with text. */
+static void test_clip_list(void)
+{
+    EdView *v = start("one\ntwo\nthree\n\nend");
+
+    ed_select(v, 4, 13);
+    CHECK_EQ(eh_style("li"), GE_OK);
+    CHECK_EQ(eh_cmd(CMD_EDIT_COPY), GE_OK);     /* two, three: no mark */
+    ed_goto(v, 14);
+    CHECK_EQ(ed_paste(v), GE_OK);
+    CHECK_STR(eh_text(v), "one/two/three/two/three|/end");
+    CHECK_EQ(eh_pattr(v, 14), TXS_LI);
+    CHECK_EQ(eh_pattr(v, 18), TXS_LI);
+    CHECK_EQ(eh_pattr(v, 24), TXS_P);
+    CHECK(eh_ok());
+    CHECK_EQ(ed_undo(v), GE_OK);                /* in one step */
+    CHECK_STR(eh_text(v), "one/two/three/|/end");
+    CHECK_EQ(eh_pattr(v, 14), TXS_P);
+    ed_goto(v, 15);
+    CHECK_EQ(ed_paste(v), GE_OK);               /* in front of "end" */
+    CHECK_EQ(eh_pattr(v, 15), TXS_LI);
+    CHECK_EQ(eh_pattr(v, 19), TXS_P);
+    CHECK_EQ(ed_undo(v), GE_OK);
+    ed_select(v, 4, 7);                         /* only words of one */
+    CHECK_EQ(eh_cmd(CMD_EDIT_COPY), GE_OK);
+    ed_goto(v, 14);
+    CHECK_EQ(ed_paste(v), GE_OK);
+    CHECK_EQ(eh_pattr(v, 14), TXS_P);
+    CHECK_EQ(ed_undo(v), GE_OK);
+    ed_select(v, 4, 14);                        /* with both marks */
+    CHECK_EQ(eh_cmd(CMD_EDIT_COPY), GE_OK);
+    ed_goto(v, 14);
+    CHECK_EQ(ed_paste(v), GE_OK);
+    CHECK_STR(eh_text(v), "one/two/three/two/three/|/end");
+    CHECK_EQ(eh_pattr(v, 18), TXS_LI);
+    CHECK_EQ(eh_pattr(v, 24), TXS_P);
+    CHECK(eh_ok());
+    eh_close();
+}
+
 static void test_fragment(void)
 {
     EdView *v = start("xy");
@@ -672,6 +712,7 @@ static void test_hooks(void)
     EdInfo info;
     int what = 0;
 
+    memset(&h, 0, sizeof h);
     h.ctx = &what;
     h.changed = on_change;
     h.marks = two_marks;
@@ -741,6 +782,7 @@ int main(int argc, char **argv)
     GT_RUN(test_undo_nothing);
     GT_RUN(test_large);
     GT_RUN(test_clip);
+    GT_RUN(test_clip_list);
     GT_RUN(test_fragment);
     GT_RUN(test_two_views);
     GT_RUN(test_before_tab);

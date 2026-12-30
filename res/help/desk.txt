@@ -9,6 +9,8 @@ The last line starts a module with a new document, the [[fileman|file manager]] 
 
 From anywhere, Alt+G (Esc G on a VT100) brings this window back, and Alt+0 (Esc 0) lists all open windows.
 
+The View menu has the [[notices|notifications]] of this session, the [[queue|print queue]] and the [[activity|activity]] in your documents. The Tools menu can [[compare|compare]] two documents, make a [[searchindex|search index]] and set [[keep|how long old versions stay]].
+
 @topic fileman The File Manager
 Two directories are shown side by side. Commands work on the pane with the highlighted entry; what you copy or move goes to the other one, unless you type another place.
 
@@ -34,6 +36,12 @@ Type the first letters of a name to jump to it. The View menu changes the order 
 TAGGED FILES
 
 If files are tagged, copy, move and delete work on all of them, otherwise on the highlighted one. Before a file is replaced you are asked. Directories can be moved and renamed but not copied.
+
+The File menu also packs files into [[archive|archives and copies them to DOS floppies]]. The Tools menu can [[compare|compare]] two tagged files, or a file with one of its versions, and show the [[activity|activity]] in a document or directory.
+
+LOCKS
+
+Only one session can change a document at a time. If a session ended without closing it, as after a power failure, Take Over Lock in the File menu removes the lock it left. It shows who has the document and since when, and asks. On Unix the lock of a session that still runs cannot be taken over. DOS cannot tell whether the other session still runs: ask its user first, or the work of one of you is lost.
 
 THE TRASH
 
@@ -61,13 +69,23 @@ The settings are kept in the file gus.ini in your settings directory: .gus in yo
   Terminal type   auto takes it from the system
   Theme           mono, blue, dark, or plain without shadows
   Key map         cua for PC keyboards, vt100 for terminals
-  Printer         the queue, or on DOS the device, such as LPT1
+  Printer         the queue, or on DOS the port: LPT1, COM1, or COM2:9600,N,8,1
   Driver          the language the printer understands
   Paper           the size for new documents
 
 Theme and key map change at once, the terminal type at the next start.
 
-Two lines have no place in the dialog. They matter on a CMMC-68 with an FPU card, which formulas use by themselves. The dialog shows whether the card was found and what it does:
+Letters with accents, quotes and dashes print as they are with PostScript and PDF. Other printers have sets of characters, and a line in gus.ini chooses one; it counts from the next start:
+
+  print.charset=auto    PCL: Windows Latin 1. Epson LQ: code page 437.
+                        Epson FX: its national sets. Plain text: UTF-8, on DOS
+                        the code page of the system
+  print.charset=cp850   or cp437, latin1 (not for Epson printers), and for
+                        plain text also ascii and utf8
+
+What the printer lacks is printed without its accent, or as a question mark.
+
+Two lines have no place in the dialog. They matter on a CMMC-68 with an FPU card or a PC with an 8087, which formulas use by themselves. The dialog shows whether it was found and what it does:
 
   fpu=off            calculates without the card
   fpu.functions=off  keeps SIN, LN, powers and the like off the card: much slower, but the last digits are the same on every machine
@@ -87,3 +105,64 @@ Commands you need often can have a place under My Commands in the Tools menu. Wr
 A key can start one of them. In the file keys.gk, F9 for the first would be:
 
   * F9 desk.tool 1
+
+@topic queue Print Queue
+The jobs of this session come first, then those of the system's print spooler. Cancel Job removes the highlighted one; only your own jobs can be cancelled. Read Again asks the spooler anew.
+
+GUS runs lpq and lprm. For another spooler, name its commands in the file gus.ini; %p stands for the queue and %j for the number of the job:
+
+  print.list=lpstat -o %p
+  print.cancel=cancel %j
+
+What the first one prints must look like the list of lpq.
+
+DOS has no spooler: only the jobs of this session are shown.
+
+@topic notices Notifications
+Reminders, finished print jobs, and documents that were completed after GUS had ended too early, the newest first. The full text of the highlighted one is below the list. Clear empties the list; it is also empty when GUS starts.
+
+@topic compare Comparing Documents
+Two documents, or two versions of one, side by side. Both must be texts, workbooks, or record files of the same kind.
+
+  |   the same on both sides
+  *   changed
+  <   only on the left
+  >   only on the right
+
+Of workbooks only the cells that differ are shown, by sheet. Records are compared by their number and field by field, so sorting makes no difference.
+
+  N, P    next and previous difference
+  D       differences only, or everything
+  Enter   open the document
+  Q       close the window
+
+To begin, tag two files in the [[fileman|file manager]] and choose Compare in the Tools menu; with one file you are asked for the other. Compare Versions offers the versions of a document.
+
+@topic activity Activity
+Who changed what, the last changes first. For a directory there is a line for each document, day and person; for one document a line for each time it was saved, with the comment it was given.
+
+  Enter   the changes of this document; there: open it
+  F3      look at the document (Esc 3)
+  Q       close the window
+
+It is read from the history that GUS keeps beside a document. Files changed by other programs show only when they were written. [[keep|History Settings]] say how much history there is.
+
+@topic searchindex Search Index
+Find in Files is faster with an index of the words in your documents. It is not needed: without it every file is read, and files that were changed since the index was made are always read. The search says how many files the index spared it.
+
+Search Index in the Tools menu makes the index or brings it up to date. To do that every night on Unix, have cron run
+
+  gus index --quiet
+
+Without names it takes your home directory, or the one set as home.dir. Name others behind the command, or in the file gus.ini, with semicolons between them:
+
+  index.dirs=/home/ann/gus;/home/shared/plans
+
+On DOS the index has room for 2000 files. An index made on another machine for the same directories can be used with
+
+  index.file=C:\GUS\WORDS.GFI
+
+@topic keep History Settings
+GUS keeps earlier versions of a document in a file beside it. When that file gets larger than the size given here, it is made smaller: first old versions are thinned out, so that one an hour and later one a day stays, then the oldest go. Versions with a comment and the newest are not thinned out.
+
+0 days: versions are not thinned out. 0 KB: no history is kept.

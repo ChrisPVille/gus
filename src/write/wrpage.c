@@ -30,6 +30,9 @@ int wr_layout_begin(WrLayout *l, const TxDoc *tx, const GssSheet *sheet,
 
     l->job = NULL;
     l->g = NULL;
+    l->tx = tx;
+    l->draws = NULL;
+    l->lay = NULL;
     if (date == NULL) {
         wr_today(today);
         date = today;
@@ -37,8 +40,16 @@ int wr_layout_begin(WrLayout *l, const TxDoc *tx, const GssSheet *sheet,
     rc = gss_page_setup(tx, &l->page, date);
     if (rc == GE_OK)
         rc = gss_source_new(&l->g, tx, sheet, &l->src);
+#ifdef GUS_FULL
     if (rc == GE_OK)
+        rc = wr_draws_new(&l->draws, tx);
+#endif
+    if (rc == GE_OK)
+        rc = wr_lay_new(&l->lay, l);
+    if (rc == GE_OK) {
         gss_source_marked(l->g);
+        gss_source_hook(l->g, wr_lay_para, wr_lay_run, l);
+    }
     return rc;
 }
 
@@ -46,6 +57,12 @@ void wr_layout_end(WrLayout *l)
 {
     pr_job_end(l->job);
     gss_source_free(l->g);
+#ifdef GUS_FULL
+    wr_draws_free(l->draws);
+#endif
+    wr_lay_free(l->lay);
+    l->draws = NULL;
+    l->lay = NULL;
     l->job = NULL;
     l->g = NULL;
 }
@@ -79,32 +96,6 @@ static int counts(char *part, u16 count)
     return 0;
 }
 
-/* 1 if this is the text of the field for the number of pages. */
-static int is_pages(const u8 *s, u16 n)
-{
-    return n == 5 && memcmp(s, "pages", 5) == 0;
-}
-
-/* 1 if a field of the text shows the number of pages. Looks at the whole
- * text, 70 cycles for each character. */
-static int has_pages_field(const TxDoc *tx)
-{
-    const u32 len = tx_len(tx->text);
-    u32 pos;
-    u16 n, attr;
-    u8 b[6];
-
-    for (pos = 0; pos < len; pos += n) {
-        n = tx_run(tx->text, pos, NULL, 0x4000, &attr);
-        if (n == 0)
-            break;
-        if (n == 5 && (attr & TXA_FIELD) &&
-            tx_read(tx->text, pos, b, 5) == 5 && is_pages(b, 5))
-            return 1;
-    }
-    return 0;
-}
-
 int wr_layout_flags(WrLayout *l, const TxDoc *tx, const WrDoc *known)
 {
     const int valid = known != NULL && wr_pages_valid(known);
@@ -115,8 +106,10 @@ int wr_layout_flags(WrLayout *l, const TxDoc *tx, const WrDoc *known)
         two |= counts(l->page.header[i], count);
         two |= counts(l->page.footer[i], count);
     }
-    if (!two)
-        two = valid ? known->count_field : has_pages_field(tx);
+    (void)tx;
+    /* References need the places they lead to before the job begins. */
+    if (!valid || known->refs || known->count_field)
+        two |= wr_lay_scan(l) > 0;
     return two ? PR_JOB_TWO_PASS : 0;
 }
 
@@ -127,36 +120,34 @@ struct WrMap {
     WrDoc *d;
     MemH tab;
     u16 n, cap;
-    PrSource src;               /* l.src, watched */
-    u8 count_field;
+    u16 seen;                   /* pages noted so far */
+    u32 para, src_para, pos;    /* a paragraph of the text, its number as the
+                                 * job counts, and where it starts */
+    u8 skips;                   /* some are not given to the job */
     u32 of;                     /* `changes` of the document */
 };
 typedef struct WrMap WrMap;
 
-/* The job reads the document through these, which notice a field with the
- * number of pages. */
-static int map_rewind(void *ctx)
+/* The paragraph of the text that is number n of those the job has got: some
+ * objects are not printed. */
+static u32 text_para(WrMap *m, u32 n)
 {
-    PrSource *s = &((WrMap *)ctx)->l.src;
+    const TxDoc *tx = m->l.tx;
 
-    return s->rewind(s->ctx);
-}
-
-static int map_next_para(void *ctx, PrPara *p)
-{
-    PrSource *s = &((WrMap *)ctx)->l.src;
-
-    return s->next_para(s->ctx, p);
-}
-
-static int map_next_run(void *ctx, PrRun *r)
-{
-    WrMap *m = (WrMap *)ctx;
-    int rc = m->l.src.next_run(m->l.src.ctx, r);
-
-    if (rc == GE_OK && (r->flags & PR_R_FIELD) && is_pages(r->text, r->len))
-        m->count_field = 1;
-    return rc;
+    if (!m->skips)
+        return n;
+    for (;;) {
+        while (m->pos < tx_len(tx->text) &&
+               wr_lay_skipped(tx, tx_para_attr(tx->text, m->pos))) {
+            m->pos = tx_para_end(tx->text, m->pos) + 1;
+            m->para++;
+        }
+        if (m->src_para >= n || m->pos >= tx_len(tx->text))
+            return m->para;
+        m->pos = tx_para_end(tx->text, m->pos) + 1;
+        m->para++;
+        m->src_para++;
+    }
 }
 
 /* Notes where a page starts. */
@@ -166,8 +157,10 @@ static int on_line(void *ctx, u16 page, u32 para, u32 off)
     WrPage *p;
     u16 cap;
 
-    if ((u16)(page - (u16)m->l.page.first_page) < m->n)
+    /* Numbers may begin again, and pages may be empty. */
+    if (pr_job_pages(m->l.job) < m->seen)
         return 0;
+    m->seen = (u16)(pr_job_pages(m->l.job) + 1);
     if (m->n == m->cap) {
         cap = (u16)GUS_MIN((u32)m->cap * 2, MAX_PAGES);
         if (cap == m->cap ||
@@ -175,9 +168,12 @@ static int on_line(void *ctx, u16 page, u32 para, u32 off)
             return 1;
         m->cap = cap;
     }
+    para = text_para(m, para);
     p = (WrPage *)mem_lock(m->tab) + m->n;
     p->para = para;
     p->off = off;
+    p->no = page;
+    p->index = (u16)(m->seen - 1);
     mem_unlock(m->tab);
     m->n++;
     return 0;
@@ -198,7 +194,7 @@ static void map_free(WrDoc *d)
 static int map_begin(WrDoc *d)
 {
     WrMap *m = (WrMap *)mem_pcalloc(sizeof *m);
-    int rc;
+    int rc, id;
 
     if (m == NULL)
         return GE_NOMEM;
@@ -206,15 +202,17 @@ static int map_begin(WrDoc *d)
     m->d = d;
     m->of = d->changes;
     m->cap = FIRST_PAGES;
-    m->src.ctx = m;
-    m->src.rewind = map_rewind;
-    m->src.next_para = map_next_para;
-    m->src.next_run = map_next_run;
+    for (id = TXS_USER; id < TXS_MAX; id++)
+        m->skips |= (u8)wr_lay_skipped(d->tx, (u16)id);
     m->tab = mem_alloc(FIRST_PAGES * sizeof(WrPage));
     rc = m->tab != 0 ? wr_layout_begin(&m->l, d->tx, d->sheet, NULL)
                      : GE_NOMEM;
+    if (rc == GE_OK && d->doc != NULL)
+        wr_layout_path(&m->l, doc_path(d->doc));
+    else if (rc == GE_OK)
+        wr_layout_path(&m->l, d->source);   /* a copy: wr_generate() */
     if (rc == GE_OK)
-        rc = pr_map_begin(&m->l.job, &m->src, &m->l.page, on_line, m);
+        rc = pr_map_begin(&m->l.job, &m->l.src, &m->l.page, on_line, m);
     if (rc != GE_OK)
         map_free(d);
     return rc;
@@ -227,10 +225,12 @@ static void map_done(WrDoc *d)
 
     mem_free(d->pages);
     d->pages = m->tab;
-    d->npages = m->n;
+    d->entries = m->n;
+    d->npages = pr_job_pages(m->l.job);
     d->first_page = m->l.page.first_page;
     d->pages_of = m->of;
-    d->count_field = m->count_field;
+    d->count_field = (u8)wr_lay_numbers(&m->l);
+    d->refs = (u8)wr_lay_refs(&m->l);
     m->tab = 0;
     map_free(d);
     wr_status_due(d);
@@ -278,6 +278,11 @@ int wr_pages_wait(WrDoc *d)
 
     if (wr_pages_valid(d))
         return GE_OK;
+    if (wr_wins == NULL) {              /* from the command line */
+        while (rc == GE_BUSY)
+            rc = map_step(d, WAIT_LINES);
+        return rc;
+    }
     tui_progress_begin(tui_str(STR_WR_PAGES_TITLE), tui_str(STR_WR_PAGES));
     all = tx_para_count(d->tx->text) / 1000 + 1;
     while (rc == GE_BUSY) {
@@ -306,10 +311,11 @@ void wr_pages_free(WrDoc *d)
 
 /* ================= using it ================= */
 
-u16 wr_page_at(const WrDoc *d, u32 para, u32 off)
+/* The entry for the page with a place; 0 if there is none. */
+static int find_page(const WrDoc *d, u32 para, u32 off, WrPage *p)
 {
     const WrPage *t;
-    u16 lo = 0, hi = d->npages, mid;
+    u16 lo = 0, hi = d->entries, mid;
 
     if (d->pages == 0 || hi == 0)
         return 0;
@@ -321,21 +327,57 @@ u16 wr_page_at(const WrDoc *d, u32 para, u32 off)
         else
             hi = mid;
     }
+    *p = t[lo];
     mem_unlock(d->pages);
-    return (u16)(d->first_page + lo);
+    return 1;
+}
+
+u16 wr_page_at(const WrDoc *d, u32 para, u32 off)
+{
+    WrPage p;
+
+    return (u16)(find_page(d, para, off, &p) ? p.no : 0);
+}
+
+u16 wr_page_index(const WrDoc *d, u32 para, u32 off)
+{
+    WrPage p;
+
+    return (u16)(find_page(d, para, off, &p) ? p.index : 0);
+}
+
+/* The entry for the first page with this number. */
+static int find_number(const WrDoc *d, u16 no, WrPage *p)
+{
+    const WrPage *tab;
+    u16 i;
+
+    if (d->pages == 0)
+        return 0;
+    tab = (const WrPage *)mem_lock(d->pages);
+    for (i = 0; i < d->entries && tab[i].no != no; i++)
+        ;
+    if (i < d->entries)
+        *p = tab[i];
+    mem_unlock(d->pages);
+    return i < d->entries;
+}
+
+int wr_page_numbered(const WrDoc *d, u16 no)
+{
+    WrPage p;
+
+    return find_number(d, no, &p) ? (int)p.index : -1;
 }
 
 int wr_page_start(const WrDoc *d, u16 no, u32 *pos)
 {
     const TxStore *t = d->tx->text;
-    u16 i = (u16)(no - (u16)d->first_page);
     WrPage p;
     u32 start;
 
-    if (d->pages == 0 || no < (u16)d->first_page || i >= d->npages)
+    if (!find_number(d, no, &p))
         return GE_RANGE;
-    p = ((const WrPage *)mem_lock(d->pages))[i];
-    mem_unlock(d->pages);
     start = tx_para_pos(t, p.para);
     *pos = GUS_MIN(start + p.off, tx_para_end(t, start));
     return GE_OK;

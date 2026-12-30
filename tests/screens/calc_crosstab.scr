@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 33 8
+text
+|  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
+|+--------------------------------- Workbook 1 ---------------------------------+|
+||A1       Region                                                               ^|
+||          A         B         C         D         E         F         G       #|
+||    1 Region    Amount                                                        :|
+||    2 north+---------------------- Crosstab ----------------------+           :|
+||    3 south|                                                      |           :|
+||    4 north|  List:             A1:B4                             |           :|
+||    5      |  Rows from:        A  Region                    v    |           :|
+||    6      |  Columns from:     (none)                       v    |           :|
+||    7      |  Values from:      B  Amount                    v    |           :|
+||    8      |  Show their:       Sum          v                    |           :|
+||    9      |                                                      |           :|
+||   10      |  Put it at cell:                      (empty: new)   |           :|
+||   11      |                                                      |           :|
+||   12      |                                                      |           :|
+||   13      |               <   OK   >    < Cancel >               |           :|
+||   14      |                                                      |           :|
+||   15      +------------------------------------------------------+           :|
+||   16                                                                         :|
+||   17                                                                         :|
+||   18                                                                         v|
+|+------------------------------------------------------------------------------+|
+| PF1 Menu  PF2 Help                                  Sheet1              READY* |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
+|caaaaaaaaaaaaaaaaaaaaaaaaaa....................................................c|
+|caaaaaaaaaaaccccccccccccccccccccccc.dddddddddccccccccccccccccccccccc...........c|
+|caaaaaaaaaaac......................................................c...........c|
+|caaaaaaaaaaac......................................................c...........c|
+|caaaaaa.....c..d.................aaaaaaaaaeeeeeeeeeeeeeeeeeeeee....c...........c|
+|caaaaaa.....c..d.................ffffffffffffffffffffffffffffff....c...........c|
+|caaaaaa.....c..d.................ffffffffffffffffffffffffffffff....c...........c|
+|caaaaaa.....c..d.................ffffffffffffff....................c...........c|
+|caaaaaa.....c......................................................c...........c|
+|caaaaaa.....c..d.................ffffffffffffffffff................c...........c|
+|caaaaaa.....c......................................................c...........c|
+|caaaaaa.....c......................................................c...........c|
+|caaaaaa.....c...............dddddddddd.............................c...........c|
+|caaaaaa.....c......................................................c...........c|
+|caaaaaa.....cccccccccccccccccccccccccccccccccccccccccccccccccccccccc...........c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa.........................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

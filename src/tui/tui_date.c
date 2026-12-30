@@ -214,8 +214,26 @@ static int pick_modal(TuiModal *m, const ScrEvent *ev)
     return 1;
 }
 
+/* Linear mode: "Friday 13 February 2026". */
+static int line(TuiWin *w, const TuiEvent *ev)
+{
+    const Pick *p = (const Pick *)tui_win_data(w);
+    char wday[16], month[16], buf[60];
+    int year, m, d;
+
+    if (ev->type != TUI_EV_LINE || ev->key == TUI_LN_OPEN)
+        return 0;
+    gus_civil_from_days(p->day, &year, &m, &d);
+    tui_wday_name(gus_date_wday(p->day), wday, sizeof wday);
+    tui_month_name(m, month, sizeof month);
+    gus_fmt(buf, sizeof buf, "%s %d %s %d%s", wday, d, month, year,
+            p->day == p->today ? tui_str(STR_LN_TODAY) : "");
+    tui_line(buf, -1, (u32)p->day);
+    return 0;
+}
+
 static const TuiWinClass pick_class = {
-    "dialogs", KC_DIALOG, 0, paint, NULL, NULL, NULL, NULL, NULL, NULL
+    "dialogs", KC_DIALOG, 0, paint, line, NULL, NULL, NULL, NULL, NULL
 };
 
 int tui_date_pick(const char *title, i32 *day)

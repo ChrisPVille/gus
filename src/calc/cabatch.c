@@ -4,6 +4,7 @@
  * Exit status 0, or 1 after a line on standard error. */
 #include "ca_ui.h"
 #include "ca_chart.h"
+#include "ca_more.h"
 #include "gusres.h"
 
 #define BUF 4096U
@@ -15,7 +16,7 @@ typedef struct Args {
     int from, to;               /* CF_* */
     int copies;
     u16 chart;                  /* only this one; 0: the sheet */
-    u8 print, help, recalc;
+    u8 print, help, recalc, all_rows;
 } Args;
 
 /* One line on standard error; returns the exit status. */
@@ -62,7 +63,7 @@ static int set_option(Args *a, u16 opt, const char *v)
     switch (opt) {
     case 0:
         a->from = ca_format_name(v);
-        return a->from != CF_NONE && a->from <= CF_TSV;
+        return a->from != CF_NONE && a->from <= CF_SC;
     case 1:
         a->to = ca_format_name(v);
         return a->to != CF_NONE;
@@ -114,6 +115,10 @@ static int parse(Args *a, int argc, char **argv)
             a->recalc = 1;
             continue;
         }
+        if (strcmp(argv[i], "--all-rows") == 0) {
+            a->all_rows = 1;
+            continue;
+        }
         if (argv[i][0] != '-' || argv[i][1] == 0) {
             if (a->in != NULL)
                 return complain(STR_CA_B_FILES, argv[i], 0);
@@ -134,7 +139,7 @@ static int parse(Args *a, int argc, char **argv)
     /* What was not said. */
     if (a->from == CF_NONE)
         a->from = is_std(a->in) ? CF_GC : ca_format_of(a->in);
-    if (a->from > CF_TSV)
+    if (a->from > CF_SC || a->to == CF_SC)
         return complain(STR_CA_B_VALUE, a->in, 0);
     if (a->print) {
         if (a->to == CF_NONE)
@@ -177,6 +182,19 @@ static int read_in(const Args *a, CaBook **b)
     if (a->from == CF_GC) {
         rc = ca_gc_load(&model, &r);
         *b = model;
+#ifndef GUS_DOS
+    } else if (a->from > CF_TSV) {
+        CaImp im;
+
+        rc = ca_other_book(b, &r, a->from, &im);
+        if (rc == GE_OK && im.valued) {
+            char note[80];
+
+            gus_fmt(note, sizeof note, "%lu (%s)", (unsigned long)im.valued,
+                    im.first);
+            (void)complain(STR_CX_B_VALUED, note, 0);
+        }
+#endif
     } else {
         rc = ca_import_book(b, &r, a->from == CF_TSV ? '\t' : 0);
     }
@@ -231,9 +249,14 @@ static int put_out(const Args *a, CaBook *b, u8 sheet, const FmRange *r)
     io_wr_file(&w, f, buf, BUF);
     if (a->to == CF_GC) {
         rc = ca_gc_save(b, &w, os_names_83());
+#ifndef GUS_DOS
+    } else if (a->to > CF_TSV && a->to < CF_PS) {
+        rc = ca_other_save(b, sheet, r, &w, a->to);
+#endif
     } else if (a->to < CF_PS) {
         rc = ca_csv_save(b, sheet, r, &w, a->to == CF_TSV ? '\t' : ',',
-                         os_names_83());
+                         (os_names_83() ? CA_CSV_CRLF : 0) |
+                         (a->all_rows ? 0 : CA_CSV_SHOWN));
     } else {
         p = mem_palloc(sizeof *p);
         rc = p != NULL ? ca_pages_begin(p, b, sheet, r, a->date,
@@ -254,7 +277,7 @@ static int put_out(const Args *a, CaBook *b, u8 sheet, const FmRange *r)
     if (a->print)
         rc2 = os_spool_close(f);
     else if (file)
-        rc2 = os_close(f);
+        rc2 = os_close_sync(f);
     mem_pfree(buf);
     if (rc == GE_OK)
         rc = rc2;

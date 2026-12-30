@@ -11,6 +11,7 @@
 #include "gusscr.h"
 #include "scr_int.h"
 #include "app_int.h"
+#include "appprint.h"
 #include "wr_int.h"
 #include "gusres.h"
 #include <stdio.h>
@@ -319,16 +320,22 @@ static u32 body(u32 *n)
 }
 
 /* Types `times` characters into each of `places` paragraphs from n on: `at`
- * characters behind its beginning or, if below 0, before its end + 1. A
- * journal write and the housekeeping of NetBSD, each 100-200 K cycles once a
- * second, count as they come: with 10 keys the mean is off by up to 20 K, so
- * a row needs 100 or more. */
+ * characters behind its beginning or, if below 0, before its end + 1.
+ * The housekeeping of NetBSD counts as it comes: 100-200 K cycles once a
+ * second and, about once a minute, 2.6 M for new random numbers, which puts
+ * 26 K on the mean of 100 keys. So the row is the median of batches of 10 keys;
+ * the mean and the worst batch are shown below it, and how many are over the
+ * budget: a cost of our own that comes now and then must show, too. */
+#define BATCH 10
+#define BATCHES 40
+#define KEY_BUDGET 200000UL
 static void type_in(const char *what, u32 n, int at, int times, int places)
 {
     const TxStore *t = win->d->tx->text;
     u32 t0, pos, idle = 0, all = 0, sent = 0;
     const u32 keys = (u32)times * (u32)places;
-    int i;
+    u32 batch[BATCHES], b, over = 0;
+    int i, k, n_b = 0;
 
     for (; places > 0; places--, n++) {
         pos = body(&n);
@@ -338,6 +345,10 @@ static void type_in(const char *what, u32 n, int at, int times, int places)
         press('x');
         start(what);
         for (i = 0; i < times; i++) {
+            if (i % BATCH == 0) {
+                all += os_ticks() - since;
+                since = os_ticks();
+            }
             press((u16)(i % 6 == 5 ? ' ' : 'a' + i % 26));
             /* The idle calls that follow a key are counted apart. */
             if (profiled)
@@ -350,13 +361,25 @@ static void type_in(const char *what, u32 n, int at, int times, int places)
                 sim_on();
             idle += t0;
             since += t0;
+            if (i % BATCH == BATCH - 1 && n_b < BATCHES) {
+                b = os_ticks() - since;
+                for (k = n_b++; k > 0 && batch[k - 1] > b; k--)
+                    batch[k] = batch[k - 1];
+                batch[k] = b;
+                over += b * (8000UL / BATCH) > KEY_BUDGET;
+            }
         }
         all += os_ticks() - since;
         profile_end();
         sent += scr_bytes_out() - bytes;
     }
     printf("  %-42s %9lu cycles %5lu bytes\n", what,
-           (unsigned long)(all * 8000UL / keys), (unsigned long)(sent / keys));
+           (unsigned long)((batch[(n_b - 1) / 2] + batch[n_b / 2]) *
+                           (4000UL / BATCH)), (unsigned long)(sent / keys));
+    printf("  %-42s %9lu cycles, worst batch %lu, %lu of %d over budget\n",
+           "    mean", (unsigned long)(all * 8000UL / keys),
+           (unsigned long)(batch[n_b - 1] * (8000UL / BATCH)),
+           (unsigned long)over, n_b);
     printf("  %-42s %9lu cycles\n", "    idle calls after it",
            (unsigned long)(idle * 8000UL / keys));
     fflush(stdout);
@@ -424,8 +447,9 @@ static void pages(void)
         if (wr_print_start(win->d, &o) != GE_OK)
             return;
         stop(fmt == WF_PS ? "start PostScript" : "start PDF", 1);
-        slices(fmt == WF_PS ? "all pages, one written"
-                            : "the same as PDF", wr_print_slice);
+        start("all pages, one written");
+        (void)app_print_wait();
+        stop(fmt == WF_PS ? "all pages, one written" : "the same as PDF", 1);
     }
 }
 
@@ -447,8 +471,7 @@ static void one_page(void)
         start(i ? "export one page as PDF" : "export one page as PostScript");
         if (wr_print_start(d, &o) != GE_OK)
             return;
-        while (wr_print_slice())
-            ;
+        (void)app_print_wait();
         stop(i ? "export one page as PDF" : "export one page as PostScript",
              1);
     }

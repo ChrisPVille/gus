@@ -58,7 +58,11 @@ static void test_navigate(void)
     CHECK(sees("mum.txt"));
     td_type(SK_ENTER);                  /* ".." */
     CHECK(sees("alpha.txt"));
-    pick(4);
+    /* A letter that does not go on with the word begins another; after one that
+     * nothing starts with the next begins anew. */
+    letters("lg");
+    CHECK(sees("gamma.c  "));
+    letters("qbe");
     td_type(SK_ENTER);
     CHECK_EQ(toy_opens, 1);
     CHECK_STR(toy_path, td_abs(os_names_83() ? "work/BETA.TOY" :
@@ -163,7 +167,7 @@ static void see_unfinished(void)
 }
 
 /* A document that was saved, but whose file is still being written: Desk
- * copies what was saved, or says why it cannot. */
+ * completes it and copies that, or says why it cannot. */
 static void test_unfinished(void)
 {
     static const Step refused[] = {
@@ -204,12 +208,14 @@ static void test_unfinished(void)
             os_remove(side);
         } else {
             doc_abandon(d);             /* the machine stops */
+            CHECK_EQ(doc_check(path), GE_BUSY);
             ASKING(refused, td_cmd(CMD_FILES_COPY, NULL));
             CHECK(!td_exists("other/aa.gw"));
-            CHECK_EQ(doc_open(&d, &ed_doctype_write, path, 0, NULL), GE_OK);
-            doc_close(d);               /* which completes it */
+            doc_type_add(&ed_doctype_write);    /* now it is known */
             ASKING(enter, td_cmd(CMD_FILES_COPY, NULL));
             CHECK(td_exists("other/aa.gw"));
+            CHECK(td_size("other/aa.gw") == td_size("work/aa.gw"));
+            CHECK_EQ(doc_check(path), GE_OK);
             os_remove("other/aa.gw");
             os_remove(path);
             os_remove(side);
@@ -333,7 +339,9 @@ static void test_tree(void)
     CHECK(sees("+ old"));
     CHECK(tk_consistent());
     td_cmd(CMD_EDIT_LEFT, NULL);
-    CHECK(!sees("+ old"));
+    /* Not "+ old": other directories of this machine can be named so. */
+    CHECK(sees("+ letters"));
+    CHECK(!sees("- letters"));
     td_type(SK_ENTER);                          /* a list again */
     CHECK(sees("mum.txt"));
     CHECK(tk_consistent());

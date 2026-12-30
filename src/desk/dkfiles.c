@@ -7,6 +7,7 @@
  */
 #include "gus.h"
 #include "guscore.h"
+#include "gusdoc.h"
 #include "app_int.h"
 #include "desk_int.h"
 #include "gusres.h"
@@ -28,6 +29,9 @@ typedef struct Files {
     u8 ntyped;
     u32 typed_at;
     u32 click_at;
+    char mending[OS_NAME_MAX];  /* being completed, or "" */
+    char of[OS_NAME_MAX];       /* the entry that title is of */
+    char title[APP_TITLE_MAX];
 } Files;
 
 /* ================= places and painting ================= */
@@ -193,10 +197,32 @@ static void paint_titles(Files *f, int k, int x, int width)
         tw_puts(f->win, end - 4, 1, tui_str(STR_COL_SIZE), a);
 }
 
+/* In idle time: the title of the document that is highlighted, for the last
+ * row. Going through a directory does not wait for it. */
+static void look_for_title(Files *f)
+{
+    static DkEnt e;
+    const DkPane *p = &f->pane[f->act];
+    char path[GUS_PATH_MAX];
+    int had = f->title[0];
+
+    dk_pane_get(p, p->cur, &e);
+    if (p->tree || strcmp(e.name, f->of) == 0)
+        return;
+    gus_strlcpy(f->of, e.name, sizeof f->of);
+    f->title[0] = 0;
+    if (p->count > 0 && !(e.flags & (DKF_DIR | DKF_UP)) &&
+        dk_pane_path(p, p->cur, path, sizeof path) == GE_OK)
+        (void)app_title(path, f->title, sizeof f->title);
+    if (had || f->title[0])
+        damage(f, f->act, tui_win_height(f->win) - 1, 1);
+}
+
 static void paint_foot(Files *f, int k, int x, int y, int width)
 {
     const DkPane *p = &f->pane[k];
     char buf[60];
+    static DkEnt e;
     u16 n = p->count, id = STR_ENTRIES;
     ScrAttr a = tui_attr(TR_TEXT_DIM);
 
@@ -211,6 +237,13 @@ static void paint_foot(Files *f, int k, int x, int y, int width)
         id = STR_MORE;
     }
     gus_fmt(buf, sizeof buf, tui_str(id), (unsigned)n);
+    if (k == f->act && f->title[0] && id != STR_READING) {
+        dk_pane_get(p, p->cur, &e);
+        if (strcmp(e.name, f->of) == 0) {
+            gus_strlcat(buf, "  ", sizeof buf);
+            gus_strlcat(buf, f->title, sizeof buf);
+        }
+    }
     tw_put(f->win, x, y, ' ', a);
     dk_cell(f->win, x + 1, y, width - 1, buf, a, a);
 }
@@ -421,25 +454,38 @@ static void go_to(Files *f, const char *typed)
         tui_error(tui_str(STR_CANNOT_DIR), r);
 }
 
-/* A letter: jumps to the next name that starts with what was typed. */
+/* The next name that starts with what was typed, -1 if there is none. The first
+ * letter again goes on to the next such name. */
+static int find_typed(Files *f)
+{
+    const DkPane *p = &f->pane[f->act];
+
+    f->typed[f->ntyped] = 0;
+    return dk_pane_find(p, f->typed, (u16)(p->cur + (f->ntyped == 1)));
+}
+
+/* A letter: jumps to that name. A letter that does not go on with the word
+ * begins another one; only if no name starts with it, either, it is refused. */
 static void type_letter(Files *f, int c)
 {
-    DkPane *p = &f->pane[f->act];
-    u32 now = os_ticks();
+    const u32 now = os_ticks();
     int i;
 
     if (now - f->typed_at > TYPE_MS || f->ntyped == sizeof f->typed - 1)
         f->ntyped = 0;
-    f->typed_at = now;
     f->typed[f->ntyped++] = (char)c;
-    f->typed[f->ntyped] = 0;
-    /* The first letter again goes on to the next such name. */
-    i = dk_pane_find(p, f->typed, (u16)(p->cur + (f->ntyped == 1)));
+    i = find_typed(f);
+    if (i < 0 && f->ntyped > 1) {
+        f->typed[0] = (char)c;
+        f->ntyped = 1;
+        i = find_typed(f);
+    }
     if (i < 0) {
-        f->ntyped--;
+        f->ntyped = 0;
         scr_bell();
         return;
     }
+    f->typed_at = now;
     go(f, i);
 }
 
@@ -492,6 +538,34 @@ static void reread(Files *f, const char *want)
     }
 }
 
+/* Desk's own way to a title: the document is not open. */
+static void retitle(Files *f)
+{
+    static DkEnt e;
+    DkPane *p = &f->pane[f->act];
+    char path[GUS_PATH_MAX], title[APP_TITLE_MAX], label[100];
+    int r;
+
+    dk_pane_finish(p);
+    dk_pane_get(p, p->cur, &e);
+    if (p->count == 0 || (e.flags & (DKF_DIR | DKF_UP)) ||
+        dk_pane_path(p, p->cur, path, sizeof path) != GE_OK) {
+        scr_bell();
+        return;
+    }
+    (void)app_title(path, title, sizeof title);
+    gus_fmt(label, sizeof label, tui_str(STR_RETITLE_LABEL), e.name);
+    if (tui_prompt(tui_str(STR_TITLE_TITLE), label, title, sizeof title) !=
+        IDOK)
+        return;
+    doc_settle_stop();
+    r = app_title_set(path, title);
+    if (r != GE_OK)
+        tui_error(tui_str(STR_TITLE_CANNOT), r);
+    f->of[0] = 0;
+    reread(f, e.name);
+}
+
 static void operate(Files *f, u16 cmd)
 {
     DkPane *p = &f->pane[f->act];
@@ -528,6 +602,7 @@ static int files_command(TuiWin *w, u16 cmd, const TuiArg *arg)
 {
     Files *f = (Files *)tui_win_data(w);
     DkPane *p = &f->pane[f->act];
+    int k, rc;
 
     if (cmd >= CMD_FILES_SORT_NAME && cmd <= CMD_FILES_SORT_DATE) {
         dk_pane_sort(p, cmd - CMD_FILES_SORT_NAME);
@@ -535,6 +610,9 @@ static int files_command(TuiWin *w, u16 cmd, const TuiArg *arg)
         return GE_OK;
     }
     switch (cmd) {
+    case CMD_FILES_TITLE:
+        retitle(f);
+        break;
     case CMD_EDIT_UP:
         go(f, (i32)p->cur - 1);
         break;
@@ -598,8 +676,18 @@ static int files_command(TuiWin *w, u16 cmd, const TuiArg *arg)
         p->hidden = !p->hidden;
         reread(f, NULL);
         break;
+    case CMD_PACK_ARCHIVE:
+    case CMD_PACK_FLOPPY:
+    case CMD_SYNC_EXPORT:
+        if (dk_pack_command(cmd, p))
+            reread(f, NULL);
+        break;
     default:
-        return GE_UNSUPPORTED;
+        k = 0;
+        rc = dk_more_command(cmd, arg->str, p, &k);
+        if (k)
+            reread(f, NULL);
+        return rc;
     }
     return GE_OK;
 }
@@ -610,8 +698,11 @@ static u8 files_state(TuiWin *w, u16 cmd)
     const DkPane *p = &f->pane[f->act];
     int on = 0;
 
+    if (cmd == CMD_PACK_ARCHIVE || cmd == CMD_PACK_FLOPPY ||
+        cmd == CMD_SYNC_EXPORT)
+        return (u8)(p->tree ? 0 : TUI_CS_ENABLED);
     if (cmd < CMD_FILES_OPEN || cmd > CMD_FILES_SORT_DATE)
-        return TUI_CS_UNKNOWN;
+        return dk_more_state(cmd, p);
     if (cmd >= CMD_FILES_SORT_NAME) {
         if (p->tree)
             return 0;
@@ -706,6 +797,45 @@ static int files_event(TuiWin *w, const TuiEvent *ev)
     return 0;
 }
 
+/* At last, documents whose files a crash left behind what was saved: those
+ * shown are looked at one by one, and completed. */
+static int look_at_files(Files *f)
+{
+    static DkEnt e;
+    char path[GUS_PATH_MAX];
+    const GusModule *m;
+    DkPane *p;
+    int k, i;
+
+    if (app_doc_complete(NULL) != GE_OK)
+        return 0;
+    if (f->mending[0]) {                /* that is done */
+        for (k = 0; k < 2; k++)
+            if ((i = dk_pane_again(&f->pane[k], f->mending)) >= 0)
+                damage(f, k, HEAD + i, 1);
+        f->mending[0] = 0;
+    }
+    for (k = 0; k < 2; k++) {
+        p = &f->pane[k ^ f->act];
+        i = dk_pane_unseen(p);
+        if (i < 0)
+            continue;
+        dk_pane_get(p, (u16)i, &e);
+        if (dk_pane_path(p, (u16)i, path, sizeof path) != GE_OK)
+            return 1;
+        m = app_module_for(e.name);
+        if (m == NULL || !app_module_creates(m)) {
+            if (doc_mend_beside(path))
+                reread(f, NULL);
+        } else if (doc_check(path) == GE_BUSY &&
+                   app_doc_complete(path) == GE_OK) {
+            gus_strlcpy(f->mending, e.name, sizeof f->mending);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 static int files_idle(TuiWin *w)
 {
     Files *f = (Files *)tui_win_data(w);
@@ -733,7 +863,8 @@ static int files_idle(TuiWin *w)
             damage(f, k ^ f->act, HEAD + (int)row, n);
         return 1;
     }
-    return 0;
+    look_for_title(f);
+    return look_at_files(f);
 }
 
 static void files_destroy(TuiWin *w)

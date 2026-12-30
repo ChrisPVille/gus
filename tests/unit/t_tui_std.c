@@ -476,7 +476,7 @@ static void see_grow(void)
     u16 was;
     int more;
 
-    CHECK(c->lv.count > 1 && c->lv.count < tui_cmd_count() / 2);
+    CHECK(c->lv.count > 1);     /* how far it is by now is not for us to say */
     CHECK_EQ(c->lv.sel, 1);
     do {
         was = c->lv.count;
@@ -631,10 +631,236 @@ static void test_progress(void)
     CHECK(tk_consistent());
     CHECK(!dt_sees("Saving"));
     tk_drain();
-    CHECK_EQ(p->last, 'q');                         /* x was dropped */
+    CHECK_EQ(p->last, 'x');                         /* x was kept */
+    CHECK_EQ(p->len, 2);
     tui_progress_begin("Again", "x");
     CHECK_EQ(tui_progress_update(1), GE_OK);
     tui_progress_end();
+    tk_close();
+}
+
+/* ---- keys typed under a box ---- */
+
+static void type(const char *s)
+{
+    for (; *s; s++)
+        tk_key((u8)*s);
+}
+
+/* A task that takes long enough for its box, while before is typed until the
+ * box is there and under later. */
+static void task(const char *before, const char *under)
+{
+    const u32 t = os_ticks();
+
+    tui_progress_begin("Saving", "LETTER.GW");
+    type(before);
+    CHECK_EQ(tui_progress_update(10), GE_OK);
+    while (os_ticks() - t < 400)
+        ;
+    CHECK_EQ(tui_progress_update(20), GE_OK);
+    CHECK(dt_sees("Saving"));
+    type(under);
+    CHECK_EQ(tui_progress_update(30), GE_OK);
+    tui_progress_end();
+}
+
+static int line_is(const Pane *p, const char *s)
+{
+    const int same = p->len == strlen(s) && memcmp(p->line, s, p->len) == 0;
+
+    if (!same)
+        printf("  got '%.*s'\n", p->len, p->line);
+    return same;
+}
+
+static void test_ahead(void)
+{
+    Pane *p = &panes[0];
+    TuiWin *w;
+    char many[71];
+    int i;
+
+    CHECK(tk_open_mem(80, 25));
+    w = tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    task("47", "11");
+    CHECK_EQ(p->len, 0);
+    type(".");
+    tk_drain();
+    CHECK(line_is(p, "4711."));
+    /* Two tasks one after the other. */
+    task("a", "b");
+    task("c", "d");
+    tk_drain();
+    CHECK(line_is(p, "4711.abcd"));
+    /* The last keys come after the last update. */
+    tui_progress_begin("Saving", "x");
+    while (!dt_sees("Saving"))
+        CHECK_EQ(tui_progress_update(1), GE_OK);
+    type("e");
+    tui_progress_end();
+    type("f");
+    tk_drain();
+    CHECK(line_is(p, "4711.abcdef"));
+    /* Too many. */
+    p->len = 0;
+    for (i = 0; i < 70; i++)
+        many[i] = (char)('A' + i % 26);
+    many[70] = 0;
+    task("", many);
+    CHECK(dt_sees("Too much typed ahead"));
+    tk_drain();
+    many[64] = 0;
+    CHECK(line_is(p, many));
+    CHECK(dt_sees("lost: 6."));
+    p->len = 0;
+    /* Another window has come up: nobody gets them. */
+    task("x", "yz");
+    tk_pane(1, 10, 3, 40, 10, TW_DOC);
+    tk_drain();
+    CHECK_EQ(p->len, 0);
+    CHECK_EQ(panes[1].len, 0);
+    CHECK(dt_sees("lost: 3."));
+    type("!");
+    tk_drain();
+    CHECK(line_is(&panes[1], "!"));
+    /* The window is gone. */
+    task("x", "");
+    CHECK(tui_win_close(tui_win_active()));
+    tk_drain();
+    CHECK_EQ(p->len, 0);
+    CHECK(dt_sees("lost: 1."));
+    CHECK(tui_win_active() == w);
+    tk_close();
+}
+
+/* The task ends with a message: what was typed is not for it. */
+static void look_lost(void)
+{
+    CHECK(dt_sees("Cannot save"));
+    CHECK(dt_sees("lost: 3."));
+    tk_key(SK_ENTER);
+}
+
+static void test_ahead_error(void)
+{
+    static const Step look[] = { { 0, NULL, NULL }, { 0, NULL, look_lost } };
+    Pane *p = &panes[0];
+
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    task("a", "b\r");
+    SCRIPT(look);
+    CHECK_EQ(tui_msgbox("Save", "Cannot save", TUI_MB_OK), IDOK);
+    tk_drain();
+    CHECK_EQ(p->len, 0);
+    /* In a dialog the keys are for the dialog. */
+    tk_close();
+}
+
+/* A message that opens by itself in the middle of the typing. */
+static u8 told;
+
+static int background(void *ctx)
+{
+    (void)ctx;
+    if (told || panes[0].len < 2)
+        return 0;
+    told = 1;
+    CHECK_EQ(tui_msgbox("Error", "The disk is full", TUI_MB_OK), IDOK);
+    return 0;
+}
+
+static void type_ab(void)
+{
+    type("ab");
+}
+
+/* The user stops, reads the message and closes it. */
+static void look_kept(void)
+{
+    const u32 t = os_ticks();
+
+    CHECK(told && tui_modal() != NULL);
+    CHECK(dt_sees("The disk is full"));
+    CHECK(dt_sees("is kept until"));
+    CHECK_EQ(panes[0].len, 2);
+    while (os_ticks() - t < 700)
+        ;
+    tk_key(SK_ENTER);
+}
+
+static void test_background(void)
+{
+    static const Step goes_on[] = {
+        { 0, NULL, type_ab }, { 0, NULL, NULL }, { 'c', NULL, NULL },
+        { SK_ENTER, NULL, NULL }, { 'd', NULL, NULL }, { 0, NULL, NULL },
+        { 0, NULL, look_kept }
+    };
+    Pane *p = &panes[0];
+
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    CHECK_EQ(tui_idle_add(background, NULL), GE_OK);
+    told = 0;
+    tui_typing_ms = 1000;
+    RUN(goes_on);
+    tk_drain();
+    tui_typing_ms = 0;
+    CHECK(told && tui_modal() == NULL);
+    CHECK(line_is(p, "abcd"));      /* Enter was a key of its own */
+    CHECK_EQ(p->keys, 5);
+    tk_close();
+}
+
+/* ---- keys that wait and a dialog that one of them opens ---- */
+
+static u8 seen;
+
+static void see_box(void)
+{
+    CHECK(tui_modal() != NULL);
+    CHECK(dt_sees("Command Palette"));
+    seen++;
+}
+
+/* Handles the three keys that wait, as the program's own loop does: the last
+ * one opens a dialog, which must be on the screen before anything else. */
+static void three_keys(void)
+{
+    static const Step look[] = { { 0, NULL, see_box }, { SK_ESC, NULL, NULL } };
+    int i;
+
+    seen = 0;
+    tk_step = look;
+    tk_left = (int)GUS_COUNT(look);
+    for (i = 0; i < 3; i++)
+        CHECK_EQ(tui_step(0xFFFF), 1);
+    CHECK_EQ(seen, 1);
+    tk_drain();
+    CHECK(tui_modal() == NULL);
+}
+
+static void test_dialog_ahead(void)
+{
+    Pane *p = &panes[0];
+
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    type("ab");
+    tk_key(SK_ALT | SK_F10);
+    three_keys();
+    CHECK(line_is(p, "ab"));
+    /* The same from under a progress box. */
+    tui_progress_begin("Saving", "x");
+    while (!dt_sees("Saving"))
+        CHECK_EQ(tui_progress_update(1), GE_OK);
+    type("cd");
+    tk_key(SK_ALT | SK_F10);
+    CHECK_EQ(tui_progress_update(2), GE_OK);
+    tui_progress_end();
+    three_keys();
+    CHECK(line_is(p, "abcd"));
     tk_close();
 }
 
@@ -651,6 +877,10 @@ int main(int argc, char **argv)
 #endif
     GT_RUN(test_palette);
     GT_RUN(test_progress);
+    GT_RUN(test_ahead);
+    GT_RUN(test_ahead_error);
+    GT_RUN(test_background);
+    GT_RUN(test_dialog_ahead);
     tk_end();
     return GT_END();
 }

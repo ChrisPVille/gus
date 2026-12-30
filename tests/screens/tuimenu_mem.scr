@@ -3,16 +3,16 @@ size 80 25
 cursor off
 text
 |  File  Edit  Window                                                            |
-|+------+---------------+-- PANE0 ------------------------^-+                    |
-||0aaaaa| Undo   Ctrl+Z |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^                    |
-||1aaaaa+---------------+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
-||2aaaaa| Cut    Ctrl+X |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
-||3aaaaa| Copy   Ctrl+C |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
-||4aaaaa| Paste  Ctrl+V |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
-||5aaaaa| Select       >+-------------+==== PANE1 ========================^=+    |
-||6aaaaa+---------------| All  Ctrl+A |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^    |
-||7aaaaaaaaaaaaaa|1bbbbb| Report      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
-||8aaaaaaaaaaaaaa|2bbbbb+-------------+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|+-----+---------------+--- PANE0 ------------------------^-+                    |
+||0aaaa| Undo   Ctrl+Z |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^                    |
+||1aaaa+---------------+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||2aaaa| Cut    Ctrl+X |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||3aaaa| Copy   Ctrl+C |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||4aaaa| Paste  Ctrl+V |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||5aaaa| Select       >+-------------+===== PANE1 ========================^=+    |
+||6aaaa+---------------| All  Ctrl+A |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^    |
+||7aaaaaaaaaaaaaa|1bbbb| Report      |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||8aaaaaaaaaaaaaa|2bbbb+-------------+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
 ||9aaaaaaaaaaaaaa|3bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
 ||0aaaaaaaaaaaaaa|4bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#    |
 ||1aaaaaaaaaaaaaa|5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
@@ -29,17 +29,17 @@ text
 | Arrows or letter choose  Enter opens  Esc leaves                    Ln 1 Col 1 |
 attr
 |aabaaaaccccccabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|dddddddeeeeeeeeeeeeeeeeeddfffffffdddddddddddddddddddddddddddgggggggggggggggggggg|
-|dffffffehihhhhhhhhhhhhhejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
-|dffffffeeeeeeeeeeeeeeeeejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
-|dffffffehhhihhhhhhhhhhhejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
-|dffffffehihhhhhhhhhhhhhejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
-|dffffffehihhhhhhhhhhhhhejjfffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
-|dffffffekkkkkkkkkkkkkkleeeeeeeeeeeeeeemmmmaaaaaaammmmmmmmmmmmmmmmmmmmmmmmmmmgggg|
-|dffffffeeeeeeeeeeeeeeeeennnnnnnnnnnnnejjfffffffffffffffffffffffffffffffffffdgggg|
-|dffffffffjjjjjjjojjjjjjennnnnnnnnnnnnejjfffffffffffffffffffffffffffffffffffdgggg|
-|dfffffffffffffffmffffffeeeeeeeeeeeeeeejjfffffffffffffffffffffffffffffffffffdgggg|
-|dfffffffffffffffmffffffffjjjjjjjjjjjjjjjfffffffffffffffffffffffffffffffffffdgggg|
+|ddddddeeeeeeeeeeeeeeeeedddfffffffdddddddddddddddddddddddddddgggggggggggggggggggg|
+|dfffffehihhhhhhhhhhhhhejjffffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dfffffeeeeeeeeeeeeeeeeejjffffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dfffffehhhihhhhhhhhhhhejjffffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dfffffehihhhhhhhhhhhhhejjffffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dfffffehihhhhhhhhhhhhhejjffffffffffffffffffffffffffffffffffdgggggggggggggggggggg|
+|dfffffekkkkkkkkkkkkkkleeeeeeeeeeeeeeemmmmmaaaaaaammmmmmmmmmmmmmmmmmmmmmmmmmmgggg|
+|dfffffeeeeeeeeeeeeeeeeennnnnnnnnnnnnejjffffffffffffffffffffffffffffffffffffdgggg|
+|dfffffffjjjjjjjjojjjjjennnnnnnnnnnnnejjffffffffffffffffffffffffffffffffffffdgggg|
+|dfffffffffffffffmfffffeeeeeeeeeeeeeeejjffffffffffffffffffffffffffffffffffffdgggg|
+|dfffffffffffffffmfffffffjjjjjjjjjjjjjjjffffffffffffffffffffffffffffffffffffdgggg|
 |dfffffffffffffffmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffmgggg|
 |dfffffffffffffffmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|
 |dfffffffffffffffmffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdgggg|

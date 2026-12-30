@@ -44,7 +44,14 @@
 #define TXA_FIELD 0x0400    /* a field code such as "page", "date" */
 #define TXA_RAW 0x0800      /* unknown inline mark kept verbatim (FF-3) */
 #define TXA_SUG (TXA_SUG_INS | TXA_SUG_DEL)
-#define TXA_CHARMASK 0x0FFF
+/* The first character of a footnote or of a field has one of these as well,
+ * so that two side by side stay two whatever goes between them. A run
+ * (tx_run) that has one is a single character. Where there is none, one begins
+ * behind a character that is not of its kind. */
+#define TXA_NOTE_1 0x1000
+#define TXA_FIELD_1 0x2000
+#define TXA_FIRST (TXA_NOTE_1 | TXA_FIELD_1)
+#define TXA_CHARMASK 0x3FFF
 
 /* ---- paragraph attributes (on '\n' only) ---- */
 #define TXP_STYLE 0x00FF    /* style id, index into the document's styles */
@@ -117,8 +124,13 @@ u16 tx_attr(const TxStore *t, u32 pos);
 /* The run starting at pos: copies up to max characters that share one
  * attribute word and contain no paragraph mark into buf (buf may be NULL to
  * only measure), stores the attribute and returns the count. A paragraph
- * mark is returned alone as a run of length 1. Returns 0 at pos >= len. */
+ * mark is returned alone as a run of length 1, and so is a character with a
+ * bit of TXA_FIRST. Returns 0 at pos >= len. */
 u16 tx_run(const TxStore *t, u32 pos, u8 *buf, u16 max, u16 *attr);
+/* The end and the start of the footnote or field (bit: TXA_NOTE, TXA_FIELD)
+ * that the character at pos is part of. */
+u32 tx_part_end(const TxStore *t, u32 pos, u16 bit);
+u32 tx_part_start(const TxStore *t, u32 pos, u16 bit);
 
 /* Paragraphs. All positions are character positions in the text. */
 u32 tx_para_count(const TxStore *t);
@@ -132,6 +144,52 @@ u32 tx_para_index(const TxStore *t, u32 pos);
 u32 tx_para_pos(const TxStore *t, u32 index);
 /* Paragraph attribute of the paragraph containing pos. */
 u16 tx_para_attr(const TxStore *t, u32 pos);
+
+/* ---- tables (WR-15): txtable.c ----
+ * Paragraphs of the styles tr and th that follow each other are the rows of a
+ * table; '\t' separates their cells. A paragraph of the style "table" in front
+ * of them holds words "key=value" about the table: what this reader does not
+ * know stays there. */
+#define TX_COLS 12              /* columns that can have settings, and print */
+#define TXR_ALL 0               /* rules: all, between rows only, around the */
+#define TXR_ROWS 1              /* table only, none */
+#define TXR_BOX 2
+#define TXR_NONE 3
+typedef struct TxTable {
+    u32 def;                    /* its "table" paragraph, or as from */
+    u32 from, to;               /* the first row; behind the last one */
+    u16 rows, head;             /* head: header rows (th) at its beginning */
+    u8 cols;                    /* cells of its longest row */
+    u8 rules;                   /* TXR_* */
+    u16 width[TX_COLS];         /* in 1/10 mm, 0: */
+    u8 part[TX_COLS];           /* share of what is left; 0: by its contents */
+    u8 align[TX_COLS];          /* 0 as the row, 1 left, 2 centred, 3 right */
+} TxTable;
+struct TxDoc;
+int tx_is_row(u16 pattr);
+int tx_is_table_def(const struct TxDoc *d, u16 pattr);
+/* The table that the paragraph at pos is a row or the definition of; 0: none.
+ * Walks the table. */
+int tx_table_at(const struct TxDoc *d, u32 pos, TxTable *t);
+/* What the words of a definition say; and the words for t->cols columns, put in
+ * place of those in def. */
+/* A length "12mm", "1.5in", "9pt" in tenths of a millimetre; -1: none. */
+i32 tx_length(const char *s);
+void tx_table_parse(const char *def, TxTable *t);
+void tx_table_format(const TxTable *t, char *def, u16 size);
+/* Cells of the row at pos; end of the cell that pos is in; its start and
+ * number; cell col of the row at `row` (0: the row is shorter, and it is the
+ * last one). */
+u16 tx_row_cells(const TxStore *t, u32 pos);
+u32 tx_cell_end(const TxStore *t, u32 pos);
+u32 tx_cell_at(const TxStore *t, u32 pos, u16 *col);
+int tx_cell_pos(const TxStore *t, u32 row, u16 col, u32 *from, u32 *to);
+/* The text of the paragraph at pos, cut to size - 1 bytes. */
+u16 tx_def_text(const struct TxDoc *d, u32 pos, char *buf, u16 size);
+/* Words "key=value" with blanks between them. Setting puts it at the end; value
+ * NULL takes it out; 0: no room. */
+int tx_word_get(const char *s, const char *key, char *buf, u16 size);
+int tx_word_set(char *s, u16 size, const char *key, const char *value);
 
 /* CRC-32 over every character and attribute word (attributes big-endian,
  * after each character), for divergence checks and tests. Walks the whole
@@ -203,7 +261,8 @@ struct TxDoc;
 
 /* Builders for the common one-site operations. Each writes a bare
  * operation into buf (cap bytes) and returns its length, or 0 if it does
- * not fit. */
+ * not fit. Of text to insert with a bit of TXA_FIRST only the first character
+ * gets that. */
 u16 tx_op_insert(u8 *buf, u16 cap, u32 pos, const u8 *text, u16 n, u16 attr);
 u16 tx_op_delete(u8 *buf, u16 cap, u32 pos, u32 n);
 u16 tx_op_attr(u8 *buf, u16 cap, u32 pos, u32 n, u16 mask, u16 value);
@@ -511,11 +570,12 @@ typedef struct TxRegex {
     u8 any;                 /* a match can start with any byte */
     u8 flags;
     u8 first[256];          /* else: 1 for those it can start with */
+    u32 work[608];          /* for the matching */
 } TxRegex;
 int tx_regex_init(TxRegex *r, const char *pattern, u16 flags);
 /* The first match of at least one byte in p[0..n), or NULL. p[n] must be
  * writable: a paragraph mark stands there meanwhile. */
-const u8 *tx_regex_find(const TxRegex *r, u8 *p, u16 n, u16 *len);
+const u8 *tx_regex_find(TxRegex *r, u8 *p, u16 n, u16 *len);
 
 /* ================= comparing (SY-6) =================
  * A difference: the characters [a, a + an) of one text stand where the other

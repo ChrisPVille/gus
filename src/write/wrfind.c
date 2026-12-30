@@ -1,6 +1,8 @@
 /* wrfind.c -- find, replace and go to (WR-4). Searching runs in slices with
  * a progress box that Esc cancels. */
 #include "wr_int.h"
+#include "wrstruc.h"
+#include "gusapp.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -567,3 +569,121 @@ int wr_goto(WrWin *w, const TuiArg *arg)
     ed_goto(w->v, what == ID_WR_TO_START ? 0 : tx_len(w->d->tx->text) - 1);
     return GE_OK;
 }
+
+/* ================= links to a place in a document ================= */
+
+#ifdef GUS_FULL
+/* The name of a target: the text of a heading, or that of a bookmark. */
+static void place_name(const TxDoc *tx, const WrTarget *t, char *buf)
+{
+    char code[FIELD_MAX];
+    const char *arg;
+
+    if (t->mark) {
+        (void)wr_field_code(tx, t->pos, code, sizeof code);
+        (void)wr_field_kind(code, &arg);
+        gus_strlcpy(buf, arg, APP_POS_MAX);
+    } else {
+        (void)wr_plain_text(tx, t->pos, buf, APP_POS_MAX);
+    }
+}
+
+/* The first heading with this text, else the bookmark of this name. */
+static int find_place(const TxDoc *tx, const char *pos, u32 *at)
+{
+    char buf[APP_POS_MAX];
+    WrTargets all;
+    WrTarget t;
+    int rc = wr_targets_find(&all, tx), mark;
+    u16 i;
+
+    if (rc < 0)
+        return rc;
+    rc = GE_NOTFOUND;
+    for (mark = 0; mark < 2 && rc != GE_OK; mark++)
+        for (i = 0; rc != GE_OK && wr_target_get(&all, i, &t); i++) {
+            if (mark ? !t.mark : t.level == 0)
+                continue;
+            place_name(tx, &t, buf);
+            if (gus_stricmp(buf, pos) == 0) {
+                *at = t.pos;
+                rc = GE_OK;
+            }
+        }
+    wr_targets_free(&all);
+    return rc;
+}
+
+int wr_go_pos(const char *pos)
+{
+    WrWin *w = (WrWin *)tui_win_data(tui_win_active());
+    TuiArg a;
+    i32 n = 0;
+    u32 at;
+    int rc;
+
+    if (gus_strnicmp(pos, "par ", 4) == 0 && gus_atoi(pos + 4, &n) > 0 &&
+        n > 0 && (u32)n <= tx_para_count(w->d->tx->text)) {
+        at = tx_para_pos(w->d->tx->text, (u32)n - 1);
+    } else {
+        rc = find_place(w->d->tx, pos, &at);
+        if (rc != GE_OK)
+            return rc;
+    }
+    if (w->outl != NULL) {              /* the text, not the outline */
+        memset(&a, 0, sizeof a);
+        (void)wr_outline_command(w, CMD_VIEW_OUTLINE, &a);
+    }
+    ed_goto(w->v, at);
+    return GE_OK;
+}
+
+/* A link to the bookmark in the paragraph of the cursor, else to the heading it
+ * is under, else to the paragraph. */
+int wr_copy_link(WrWin *w)
+{
+    const TxDoc *tx = w->d->tx;
+    const u32 from = tx_para_start(tx->text, ed_pos(w->v)),
+              end = tx_para_end(tx->text, from);
+    char pos[APP_POS_MAX], label[APP_LABEL_MAX];
+    WrTargets all;
+    WrTarget t, best;
+    u32 at;
+    u16 i;
+    int rc = wr_targets_find(&all, tx);
+
+    if (rc < 0) {
+        tui_error(tui_str(STR_LINK_CANNOT), rc);
+        return rc;
+    }
+    memset(&best, 0, sizeof best);
+    for (i = 0; wr_target_get(&all, i, &t); i++) {
+        if (t.pos > end)
+            continue;
+        if (t.mark && t.pos >= from) {
+            place_name(tx, &t, pos);
+            if (pos[0] != '_') {        /* not one the program made */
+                best = t;
+                break;
+            }
+        } else if (t.level != 0 && (best.level == 0 || t.pos > best.pos)) {
+            best = t;
+        }
+    }
+    wr_targets_free(&all);
+    pos[0] = 0;
+    if (best.mark || best.level)
+        place_name(tx, &best, pos);
+    gus_strlcpy(label, pos, sizeof label);
+    if (pos[0] ? find_place(tx, pos, &at) != GE_OK || at != best.pos
+        : from > 0) {
+        /* Another heading has the same text, or there is none. */
+        at = pos[0] ? best.pos : from;
+        gus_fmt(pos, sizeof pos, "par %lu",
+                (unsigned long)tx_para_index(tx->text, at) + 1);
+    }
+    if (label[0] == 0)
+        gus_strlcpy(label, os_path_base(doc_path(w->d->doc)), sizeof label);
+    return app_link_copy(doc_path(w->d->doc), pos, label);
+}
+#endif

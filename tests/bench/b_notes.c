@@ -310,6 +310,17 @@ static void idle(void)
     tui_update();
 }
 
+/* The same without looking at the clock before and after each slice: over the
+ * 550 of a notebook that would be 10 M cycles. */
+static void idle_all(void)
+{
+    const TuiWinClass *c = tui_win_class(nt_now->win);
+
+    while (c->idle(nt_now->win) & NT_MORE)
+        ;
+    tui_update();
+}
+
 static void idle_row(const char *what)
 {
     printf("    %s: %lu ms of idle work, slowest slice %lu ms\n", what,
@@ -354,10 +365,8 @@ static void notes(void)
     nt_open(NULL);
     tui_update();
     stop("opening the window, first notes shown", 1);
-    idle();
+    idle_all();
     stop("    until all is done", 1);
-    idle();
-    idle_row("reading the notebook");
     /* The highlight alone, then the note beside it. */
     start("highlight one note down");
     for (i = 0; i < 10; i++) {

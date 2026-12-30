@@ -59,9 +59,12 @@ typedef struct RecSlot {
 #define REC_IN_FILE(t) (((t)->len & REC_FILED) != 0)
 #define REC_WHICH(t) (((t)->len & REC_SECOND) != 0)
 #define REC_ID_NEW 0xFFFFFFFFUL /* gets an id when all are known */
-#define REC_PAGE_BITS 9
+/* A page of slots has 3 KB: only blocks of up to 4 KB are written to the swap
+ * file or go to expanded memory (gusmem.h), and those of a large address book
+ * are what has to. */
+#define REC_PAGE_BITS 8
 #define REC_PAGE (1U << REC_PAGE_BITS)
-#define REC_PAGES 16            /* enough for REC_MAX */
+#define REC_PAGES 32            /* enough for REC_MAX */
 
 typedef struct RecChunk {
     MemH next;

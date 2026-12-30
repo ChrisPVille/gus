@@ -234,19 +234,11 @@ int tui_macro_play(const char *path)
 
 /* Sends text to the active window as if typed, but not through the key
  * map. */
-static int type_text(const TuiArg *arg)
+static void type_all(const char *s)
 {
-    char num[12];
-    const char *s = arg->str;
     TuiWin *w;
     u16 key;
 
-    if (s == NULL) {
-        gus_itoa(arg->num, num);
-        s = arg->has_num ? num : "";
-    }
-    if (tui_win_active() == NULL)
-        return GE_UNSUPPORTED;
     for (; *s; s++) {
         w = tui_win_active();
         if (w == NULL)
@@ -255,7 +247,47 @@ static int type_text(const TuiArg *arg)
         if (!tui_win_send(w, TUI_EV_KEY, key) && key < 0x100)
             tui_win_send(w, TUI_EV_CHAR, key);
     }
+}
+
+static int type_text(const TuiArg *arg)
+{
+    char num[12];
+    const char *s = arg->str;
+
+    if (s == NULL) {
+        gus_itoa(arg->num, num);
+        s = arg->has_num ? num : "";
+    }
+    if (tui_win_active() == NULL)
+        return GE_UNSUPPORTED;
+    type_all(s);
     return GE_OK;
+}
+
+int tui_in_modal(void)
+{
+    return tui_modal() != NULL;
+}
+
+/* A macro that is being recorded gets it as typed. */
+void tui_type(const char *text)
+{
+    TuiModal *m = tui_modal();
+    const char *s;
+    ScrEvent ev;
+
+    if (m == NULL) {
+        type_all(text);
+        for (s = text; *s; s++)
+            tui_macro_key((u16)(*s == '\n' ? SK_ENTER : (u8)*s));
+        return;
+    }
+    memset(&ev, 0, sizeof ev);
+    ev.type = SCR_EV_KEY;
+    for (; *text && !m->done; text++) {
+        ev.key = (u16)((u8)*text < ' ' ? ' ' : (u8)*text);
+        m->event(m, &ev);
+    }
 }
 
 static int press_key(const TuiArg *arg)

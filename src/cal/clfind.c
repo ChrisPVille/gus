@@ -133,7 +133,8 @@ static void row_text(void *ctx, u16 row, char *buf, u16 size)
     buf[0] = 0;
     if (row >= x->n || size < 24 || !cl_times(c, h->no, &e))
         return;
-    gus_date_text(buf, h->day);
+    (void)cl_here(c, h->no, &e, h->day);
+    gus_date_text(buf, e.day);
     at[0] = 0;
     if (e.from >= 0)
         cl_time(e.from, at);
@@ -239,7 +240,9 @@ int cal_pick(const char *title, CalChoice *out)
                     (unsigned long)out->id, name);
             gus_strlcpy(out->file, os_path_base(doc_path(c->doc)),
                         sizeof out->file);
-            out->last = out->day + (e.last - e.day);
+            (void)cl_here(c, no, &e, out->day);
+            out->day = e.day;
+            out->last = e.last;
             out->from = e.from;
             out->to = e.to;
         }

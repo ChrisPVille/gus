@@ -34,6 +34,21 @@ typedef struct CalChoice {
  * cancelled, or a message was shown. */
 int cal_pick(const char *title, CalChoice *out);
 
+/* The events that a person takes part in, or that name him, in the user's own
+ * calendars: for the history of a contact (CD-11). Each call of
+ * cal_with_next() looks at some: GE_OK: *hit; GE_BUSY: call again; GE_EOF: that
+ * was all. The first may be NULL without memory. */
+typedef struct CalWith CalWith;
+typedef struct CalHit {
+    char path[GUS_PATH_MAX];    /* for app_open_at() */
+    char pos[24];
+    i32 day;                    /* the next date, or the last one */
+    char title[60];
+} CalHit;
+CalWith *cal_with(const char *name, const char *mail);
+int cal_with_next(CalWith *w, CalHit *hit);
+void cal_with_end(CalWith *w);          /* NULL is ignored */
+
 /* Shows the user's own calendars on a day, in the view used last. */
 int cal_show(i32 day);
 

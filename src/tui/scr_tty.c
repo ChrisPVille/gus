@@ -136,6 +136,7 @@ static ScrCaps redir_caps;
 static ScrSink sink;            /* redirection, or NULL */
 static ScrSource source;
 static u8 redirected;
+u8 scr_tty_mute;
 static u8 linear;               /* absolute cursor moves only */
 static u8 region;               /* SQ_REGION */
 
@@ -168,6 +169,12 @@ static void out(u8 c)
     if (outn == sizeof outb)
         tty_flush();
     outb[outn++] = c;
+}
+
+void scr_tty_raw(const u8 *s, u16 n)
+{
+    while (n-- > 0)
+        out(*s++);
 }
 
 static void outs(const char *s)
@@ -582,6 +589,38 @@ static void put_cells(const ScrCell *c, int n)
         put_each(c, n);
 }
 
+/* 1 if a cell takes one byte as things are: nothing has to change for it. Not
+ * a blank: the terminal may show it with other attributes that look the same. */
+static int one_byte(const ScrCell *c)
+{
+    if (c->ch == ' ' || (tc.colors ? c->color : c->mono) != cur_raw)
+        return 0;
+    if (c->ch < ' ')
+        return graphics && sg_dec[c->ch];
+    return c->ch < (graphics ? '_' : 127);
+}
+
+/* Moves to column x, which is at most two from the cursor or from the edge, by
+ * sending again what stands on the way: as a rule the frame of a window. Three
+ * bytes for the usual sequence are many when each row of a box needs it. */
+static void move_over(const ScrCell *c, int x, int y)
+{
+    const int from = y == cy && cx < x ? cx : 0;
+    int k = x - from;
+
+    if (cx < 0 || linear || k < 1 || k > 2 || y < cy || y > cy + 1 ||
+        (from == 0 && cx > 0 && cx - x <= 1 + k))
+        return;
+    for (c -= k; k > 0; k--)
+        if (!one_byte(c + k - 1))
+            return;
+    move_to(from, y);
+    put_each(c, x - from);
+    cx = x;
+}
+
+/* CONTRACT NOTE: the cells left of x are those of the same row, and the
+ * terminal shows them already. */
 static void tty_put(int x, int y, const ScrCell *c, int n)
 {
     const int tail = x + n == scr_cols();
@@ -594,6 +633,7 @@ static void tty_put(int x, int y, const ScrCell *c, int n)
         k = 0;
     n -= k;
     if (n > 0) {
+        move_over(c, x, y);
         move_to(x, y);
         put_cells(c, n);
     }
@@ -791,7 +831,8 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
         /* The clock is read only where it matters: that takes as long as
          * painting some fifty cells. */
         wait = timeout_ms;
-        if (timeout_ms != 0xFFFF && timeout_ms != 0) {
+        esc = dec.len > 0;      /* an unfinished sequence */
+        if (timed || (esc && timeout_ms != 0xFFFF && timeout_ms != 0)) {
             t = os_ticks();
             if (!timed)
                 start = t;
@@ -799,7 +840,6 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
             t -= start;
             wait = (u16)(t >= timeout_ms ? 0 : timeout_ms - t);
         }
-        esc = dec.len > 0;      /* an unfinished sequence */
         if (esc) {
             if (fresh)
                 in_time = os_ticks();
@@ -819,9 +859,10 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
         if (esc && os_ticks() - in_time >= SCR_ESC_MS) {
             if (scr_keydec_timeout(&dec, ev))
                 return 1;
-        } else if (timeout_ms == 0 || (timeout_ms != 0xFFFF &&
-                                       os_ticks() - start >= timeout_ms)) {
-            return 0;
+        } else if (timeout_ms == 0 ||
+                   (timeout_ms != 0xFFFF &&
+                    (!timed || os_ticks() - start >= timeout_ms))) {
+            return 0;           /* or a signal came: no harm is done */
         }
     }
 }
@@ -850,7 +891,7 @@ static int tty_open(ScrCaps *caps)
         r = os_tty_open();
         if (r != GE_OK)
             return r;
-        name = os_getenv("GUSTERM");
+        name = scr_tty_mute ? NULL : os_getenv("GUSTERM");
         if (name == NULL || !scr_tty_caps(name, &tc))
             scr_tty_caps(os_tty_type(), &tc);
         os_tty_size(&w, &h);
@@ -870,6 +911,8 @@ static int tty_open(ScrCaps *caps)
     inpos = inlen = 0;
     outn = 0;
     cx = -1;
+    if (scr_tty_mute)
+        return GE_OK;
     if (tc.tier == 2)
         outs("\033[?1049h");
     if (tc.mouse)
@@ -880,6 +923,12 @@ static int tty_open(ScrCaps *caps)
 
 static void tty_close(void)
 {
+    if (scr_tty_mute) {
+        tty_flush();
+        if (!redirected)
+            os_tty_close();
+        return;
+    }
     if (tc.mouse)
         outs("\033[?1006l\033[?1002l");
     if (tc.line_draw)

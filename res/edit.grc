@@ -51,7 +51,7 @@
 # Esc then a key works on a PC as well.
 
 # ---- commands ----
-# Keep the order: edcmd.c takes newline .. delwordright and text.bold ..
+# Keep the order: edcmd.c takes newline .. deltoend and text.bold ..
 # para.keep as the commands that change the text, paraup .. select.paradown as
 # movements.
 command edit.newline "New Paragraph" "End the paragraph here"
@@ -60,6 +60,9 @@ command edit.backspace "Delete Left" "Delete the character before the cursor"
 command edit.delete "Delete" "Delete the selection or the character at the cursor"
 command edit.delwordleft "Delete Word Left" "Delete back to the start of the word"
 command edit.delwordright "Delete Word Right" "Delete up to the next word"
+command edit.delline "Delete Line" "Delete the line on the screen that the cursor is in"
+command edit.deltostart "Delete to Start of Line" "Delete what is left of the cursor in its line"
+command edit.deltoend "Delete to End of Line" "Delete the rest of the line"
 command edit.overtype "Overtype" "Switch between inserting and overtyping"
 command edit.paraup "Paragraph Up" "Move to the start of the paragraph"
 command edit.paradown "Paragraph Down" "Move to the next paragraph"
@@ -82,6 +85,17 @@ command para.right "Align Right" "Align the paragraphs at the right"
 command para.align "Alignment of the Style" "Align the paragraphs as their style says"
 command para.break "Page Break Before" "Start a page with this paragraph, or no longer"
 command para.keep "Keep with Next" "Keep the paragraph on the page of the next, or no longer"
+
+# Keep the order: table.above .. table.delete want the cursor in a row.
+command table.above "Row Above" "Put a row in above this one"
+command table.below "Row Below" "Put a row in below this one"
+command table.delrow "Delete Rows" "Delete the rows that the selection touches"
+command table.left "Column Left" "Put a column in to the left"
+command table.right "Column Right" "Put a column in to the right"
+command table.delcol "Delete Column" "Delete the column of the cursor"
+command table.header "Header Row" "Repeat the rows down to this one on every page, or no longer"
+command table.delete "Delete Table" "Delete the whole table"
+command para.above "Paragraph Above" "Begin a paragraph above this one, or above the table"
 
 command view.marks "Show Marks" "Show or hide paragraph marks and tabs"
 
@@ -157,7 +171,7 @@ end
 # ---- strings ----
 string STR_ED_READONLY "This document is open for reading only"
 string STR_ED_NOMEM "Not enough memory: the change was not made"
-string STR_ED_FAILED "The change could not be made"
+string STR_ED_FAILED "Not changed: %s"
 string STR_ED_SUG_FULL "There are too many comments and suggestions"
 string STR_ED_NO_SUG "There is no suggestion here"
 string STR_ED_NO_REVIEW "There are no comments or suggestions"
@@ -176,6 +190,11 @@ string STR_ED_NO_REDO "There is nothing to redo"
 string STR_ED_NO_STYLE "There is no style \"%s\""
 string STR_ED_EXTEND "Move the cursor to extend the selection"
 string STR_ED_BREAK " page break "
+string STR_ED_TABLE "(settings of a table that is gone; Del removes them)"
+string STR_ED_OBJECT "This is not text: Enter changes it, Del removes it"
+string STR_ED_NOT_HERE "That is not possible here"
+string STR_ED_NO_SUGGEST "Not while you are suggesting changes: turn that off first"
+string STR_ED_COLS "A table has at most 12 columns"
 
 # ---- dialogs ----
 dialog DLG_ED_WHOSE "Suggestions" 44 14

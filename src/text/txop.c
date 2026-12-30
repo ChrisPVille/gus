@@ -157,9 +157,6 @@ static int next_slowly(TxScan *s, TxComp *c)
     return ok ? 1 : GE_FORMAT;
 }
 
-/* On DOS this file stays in memory, and what follows costs more of that than
- * its speed is worth there. */
-#ifndef GUS_DOS
 /* Bytes that the head of any component fits into. */
 #define AHEAD 24
 
@@ -187,17 +184,13 @@ static const u8 *long_num(const u8 *p, u32 *v)
         if ((v) >= 0x80) \
             (p) = long_num(p, &(v)); \
     } while (0)
-#endif
 
 /* Operations are gone through again and again, and those that settle many
  * suggestions are long. What is wrong or rare is left to next_slowly(). */
 int tx_comp_next(TxScan *s, TxComp *c)
 {
     const u8 *p = s->p, *const end = s->end;
-#ifndef GUS_DOS
-    u32 v;
-#endif
-    u32 k;
+    u32 v, k;
     u16 n;
 
     if (p >= end)
@@ -221,7 +214,7 @@ int tx_comp_next(TxScan *s, TxComp *c)
             return 1;
         }
     }
-#ifndef GUS_DOS
+    /* The operation of a typed character begins with it. */
     if (*p == TXO_RETAIN && end - p > 3) {
         p++;
         NUM(p, v);
@@ -233,6 +226,9 @@ int tx_comp_next(TxScan *s, TxComp *c)
         }
         return next_slowly(s, c);
     }
+#ifndef GUS_DOS
+    /* There this file stays in memory, and what follows, which is for long
+     * operations with suggestions, costs more than its speed is worth. */
     if (end - p < AHEAD)
         return next_slowly(s, c);
     c->tag = *p++;
@@ -406,12 +402,23 @@ static void site_begin(Out *o, u8 *buf, u16 cap, u32 pos)
         out_head(o, TXO_RETAIN, pos);
 }
 
+/* Only the first character of text has bits of TXA_FIRST. */
+static void out_first(Out *o, const u8 *text, u16 n, u16 attr)
+{
+    if ((attr & TXA_FIRST) && n > 1 && *text != '\n') {
+        out_insert(o, attr, text++, 1);
+        n--;
+        attr &= (u16)~TXA_FIRST;
+    }
+    out_insert(o, attr, text, n);
+}
+
 u16 tx_op_insert(u8 *buf, u16 cap, u32 pos, const u8 *text, u16 n, u16 attr)
 {
     Out o;
 
     site_begin(&o, buf, cap, pos);
-    out_insert(&o, attr, text, n);
+    out_first(&o, text, n, attr);
     return out_end(&o);
 }
 
@@ -519,7 +526,7 @@ u16 tx_op_add_insert(u8 *buf, u16 len, u16 cap, const u8 *text, u16 n,
     Out o;
 
     out_begin(&o, buf, len, cap);
-    out_insert(&o, attr, text, n);
+    out_first(&o, text, n, attr);
     return out_end(&o);
 }
 

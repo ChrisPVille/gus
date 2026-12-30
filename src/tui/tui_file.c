@@ -30,6 +30,18 @@ typedef struct FileDlg {
     char name[GUS_PATH_MAX];    /* scratch: the name field */
 } FileDlg;
 
+static int (*title_of)(const char *, char *, u16);
+static int (*make_name)(char *, u16, const char *, const char *,
+                        const char *);
+
+void tui_file_names(int (*title)(const char *, char *, u16),
+                    int (*name)(char *, u16, const char *, const char *,
+                                const char *))
+{
+    title_of = title;
+    make_name = name;
+}
+
 /* ================= paths ================= */
 
 static int is_sep(int c)
@@ -314,6 +326,27 @@ static int cannot_open(FileDlg *f, int status)
     return 1;
 }
 
+/* DOS: a name to save under that is too long, or has blanks, becomes one that
+ * DOS takes. It is shown first: returns 1. */
+static int new_name(FileDlg *f)
+{
+    char ext[5];
+    const char *s = f->exts;
+    u16 n;
+
+    if (f->mode != TUI_FD_SAVE || make_name == NULL || s == NULL)
+        return 0;
+    for (n = 0; s[n] && s[n] != ';' && n < sizeof ext - 1; n++)
+        ext[n] = s[n];
+    ext[n] = 0;
+    if (os_path_base(f->name) != f->name ||
+        make_name(f->path, sizeof f->path, f->dir, f->name, ext) != GE_OK)
+        return 0;
+    tui_dlg_set_text(f->d, ID_FILE_NAME, os_path_base(f->path));
+    tui_dlg_set_text(f->d, ID_FILE_NOTE, tui_str(STR_FD_SHORT));
+    return 1;
+}
+
 /* Takes what is in the name field. Returns 1 to keep the dialog open. */
 static int accept(FileDlg *f)
 {
@@ -326,6 +359,8 @@ static int accept(FileDlg *f)
             scr_bell();
         return 1;
     }
+    if (new_name(f))
+        return 1;
     r = full_path(f->path, f->dir, f->name);
     if (r != GE_OK)
         return cannot_open(f, r);
@@ -353,6 +388,20 @@ static int accept(FileDlg *f)
     return r != GE_OK || st.is_dir ? cannot_open(f, r ? r : GE_NOTFOUND) : 0;
 }
 
+/* The title of the selected document in the line for notes. */
+static void show_title(FileDlg *f, int is_dir)
+{
+    char title[56];
+
+    if (title_of == NULL)
+        return;
+    title[0] = 0;
+    if (!is_dir && full_path(f->path, f->dir, f->name) == GE_OK)
+        (void)title_of(f->path, title, sizeof title);
+    tui_dlg_set_text(f->d, ID_FILE_NOTE,
+                     title[0] ? title : f->cut ? tui_str(STR_FD_MANY) : "");
+}
+
 static int file_proc(TuiDlg *d, int msg, int id, void *ctx)
 {
     FileDlg *f = (FileDlg *)ctx;
@@ -362,6 +411,7 @@ static int file_proc(TuiDlg *d, int msg, int id, void *ctx)
         entry(f, tui_dlg_get_sel(d, id), f->name, sizeof f->name, &is_dir);
         if (!is_dir)
             tui_dlg_set_text(d, ID_FILE_NAME, f->name);
+        show_title(f, is_dir);
     } else if (msg == TUI_DM_ACTIVATE) {
         if (enter_row(f))
             return 1;

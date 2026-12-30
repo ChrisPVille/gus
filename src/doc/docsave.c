@@ -185,18 +185,40 @@ void doc_drop_side(Doc *d)
     d->side = 0;
 }
 
-/* Path of the temporary file in which a document gets written. like: the file
- * whose permissions it gets. */
-static int temp_path(char *buf, u16 size, const char *path, const char *jpath,
-                     const char *like)
+/* The first letter of set whose name beside the document is not in use, or 0.
+ * That of the document itself is, even if it has no file yet: the temporary
+ * file of NOTES.TXT must not be NOTES.TXT. */
+static char free_letter(const char *path, const char *jpath, const char *set)
 {
-    int rc = jr_alt_path(buf, size, jpath, 't');
+    char buf[GUS_PATH_MAX];
+    OsStat st;
 
-    /* On DOS the temporary file of NOTES.TXT would be NOTES.TXT. */
-    if (rc == GE_OK && os_names_83() &&
-        (gus_stricmp(buf, path) == 0 || gus_stricmp(buf, like) == 0))
-        rc = jr_alt_path(buf, size, jpath, '$');
-    return rc;
+    for (; *set; set++)
+        if (jr_alt_path(buf, sizeof buf, jpath, *set) == GE_OK &&
+            gus_stricmp(buf, path) != 0 &&
+            os_stat(buf, &st) == GE_NOTFOUND)
+            return *set;
+    return 0;
+}
+
+int doc_letters(const char *path, const char *jpath, char *temp, char *back)
+{
+    *temp = 't';
+    *back = 0;
+    if (os_names_83()) {
+        *temp = free_letter(path, jpath, DOC_TEMPS);
+        *back = free_letter(path, jpath, DOC_BACKS);
+    }
+    return *temp ? GE_OK : GE_EXISTS;
+}
+
+int doc_temp_path(Doc *d, char *buf, u16 size)
+{
+    int rc = GE_OK;
+
+    if (d->temp == 0)
+        rc = doc_letters(d->path, d->jpath, &d->temp, &d->back);
+    return rc == GE_OK ? jr_alt_path(buf, size, d->jpath, d->temp) : rc;
 }
 
 /* The file gets the permissions before its first byte: the document may be
@@ -261,17 +283,46 @@ static int write_temp(Doc *d, const char *tmp, const char *like, FileId *id)
     return rc;
 }
 
-/* Gives the temporary file the document's name. */
-static int rename_temp(const char *tmp, const char *path)
-{
-    OsStat st;
-    int rc = os_rename(tmp, path);
+void (*doc_power)(int place);
 
-    /* On DOS the old file may be gone already: then the temporary file is the
-     * only copy. */
+/* DOS: the same with the old file kept under another name until the new one
+ * has its own. */
+static int swap_files(const char *tmp, const char *path, const char *old)
+{
+    int rc = os_rename(path, old);
+
+    if (rc != GE_OK)
+        return rc;
+    if (doc_power != NULL)
+        doc_power(1);
+    rc = os_rename(tmp, path);
+    if (rc != GE_OK) {
+        (void)os_rename(old, path);
+        return rc;
+    }
+    if (doc_power != NULL)
+        doc_power(2);
+    (void)os_remove(old);           /* else the next opening does it */
+    return GE_OK;
+}
+
+int doc_replace(const char *tmp, const char *path, const char *jpath,
+                char back)
+{
+    char old[GUS_PATH_MAX];
+    OsStat st;
+    int rc;
+
+    if (back != 0 && jr_alt_path(old, sizeof old, jpath, back) == GE_OK &&
+        os_stat(path, &st) == GE_OK && os_stat(old, &st) == GE_NOTFOUND)
+        rc = swap_files(tmp, path, old);
+    else
+        rc = os_rename(tmp, path);
+    /* If the old file is gone the temporary one is the only copy. */
     if (rc != GE_OK && os_stat(path, &st) != GE_NOTFOUND)
         os_remove(tmp);
-    return rc;
+    /* DOS: someone reads the file just now. That is not another owner. */
+    return rc == GE_LOCKED ? GE_PERM : rc;
 }
 
 /* ---- jobs ---- */
@@ -291,7 +342,7 @@ void doc_job_drop(Doc *d)
     if (job->kind == JOB_SIDE) {
         doc_drop_side(d);
     } else if (job->step > JS_OPEN) {
-        rc = temp_path(path, sizeof path, d->path, d->jpath, d->path);
+        rc = doc_temp_path(d, path, sizeof path);
         if (rc == GE_OK)
             os_remove(path);
     }
@@ -341,7 +392,7 @@ static int job_open(Doc *d, DocJob *job)
     char path[GUS_PATH_MAX];
     int rc = job->kind == JOB_SIDE
                  ? doc_side_path(d, path, sizeof path)
-                 : temp_path(path, sizeof path, d->path, d->jpath, d->path);
+                 : doc_temp_path(d, path, sizeof path);
 
     if (rc != GE_OK)
         return rc;
@@ -395,6 +446,10 @@ static int job_step(Doc *d, DocJob *job, u16 bytes, int all, u8 *buf)
     }
     if (own && !take_again(d, 0, buf))
         return GE_NOMEM;
+    /* All is written: the model is not needed any more, and changes in many
+     * places need not wait for the disk. */
+    if (d->job != NULL && job->step == JS_SYNC)
+        take_free(d);
     return d->job == NULL ? GE_NOMEM : rc;
 }
 
@@ -461,19 +516,21 @@ static void now_on_disk(Doc *d, const FileId *id, u32 at, u32 ops, int apart)
     d->again = d->overdue = d->stuck = d->point_timed = 0;
     d->save_err = GE_OK;
     d->nofile = 0;
+    d->temp = d->back = 0;          /* the names are free again */
     doc_drop_side(d);
 }
 
 static int job_rename(Doc *d, DocJob *job)
 {
     char tmp[GUS_PATH_MAX];
-    int rc = temp_path(tmp, sizeof tmp, d->path, d->jpath, d->path);
+    int rc = doc_temp_path(d, tmp, sizeof tmp);
 
     if (rc == GE_OK)
-        rc = rename_temp(tmp, d->path);
+        rc = doc_replace(tmp, d->path, d->jpath, d->back);
+    /* There is no temporary file any more, or it has to stay. */
+    job->step = JS_OPEN;
     if (rc != GE_OK)
         return rc;
-    job->step = JS_OPEN;            /* there is no temporary file any more */
     now_on_disk(d, &job->id, job->mark, job->mark_ops, job->apart);
     return GE_OK;
 }
@@ -535,6 +592,7 @@ static int file_done(Doc *d, int rc)
         return rc;
     d->save_err = rc;
     d->err_at = 0;
+    doc_tell(d, DOC_T_FILE, rc);
     if (rc == GE_LOCKED) {
         /* The file is no longer ours to write. */
         d->point = 0;
@@ -700,11 +758,28 @@ static int shrink_slice(Doc *d)
     return rc == GE_BUSY;
 }
 
+/* Whether the user types in none of the documents. */
+static int all_paused(const Doc *d)
+{
+    const Doc *x;
+
+    if (!d->paused)
+        return 0;
+    for (x = doc_list; x != NULL; x = x->next)
+        if (x->j.f >= 0 && (x->j.fresh || (x->ticking && !x->paused)))
+            return 0;
+    return 1;
+}
+
 int doc_slice(Doc *d)
 {
-    int paused = d->paused && !d->j.fresh, rc;
+    int paused = all_paused(d), rc;
 
     if (doc_busy || d->lists)
+        return 0;
+    /* What cannot be split (creating, forcing to disk, renaming) takes up to
+     * a quarter of a second: not between two keys, unless it is overdue. */
+    if (!paused && !d->overdue && d->job != NULL && d->job->step != JS_STEP)
         return 0;
     /* The user has to leave some time in the end, and if he goes on in many
      * places it gets worse with every one. */
@@ -859,6 +934,22 @@ static int move_journal(Doc *d, const char *jpath, LkGot *got,
     return GE_OK;
 }
 
+/* Appends an entry without contents, but that a POINT on DOS tells the names
+ * of the two files of the save that it begins: they were free, so what bears
+ * them later is not the user's. */
+static int put_entry(Doc *d, int kind)
+{
+    u8 b[2];
+    u16 n = 0;
+
+    if (kind == JR_POINT && os_names_83() && d->temp != 0) {
+        b[0] = (u8)d->temp;
+        b[1] = (u8)d->back;
+        n = 2;
+    }
+    return jr_append(&d->j, kind, 0, d->rev, d->clock, d->author, b, n);
+}
+
 /* Whether the document may be written to its file. */
 static int may_save(const Doc *d)
 {
@@ -868,12 +959,6 @@ static int may_save(const Doc *d)
         return GE_PERM;
     return d->path[0] == '\0' ? GE_NOTFOUND     /* untitled: doc_save_as */
                               : GE_OK;
-}
-
-/* Appends an entry without contents. */
-static int put_entry(Doc *d, int kind)
-{
-    return jr_append(&d->j, kind, 0, d->rev, d->clock, d->author, NULL, 0);
 }
 
 int doc_save(Doc *d)
@@ -897,7 +982,7 @@ int doc_save(Doc *d)
             return rc;
     }
     marked = !again && d->j.f >= 0 && !d->later;
-    rc = temp_path(tmp, sizeof tmp, d->path, d->jpath, d->path);
+    rc = doc_temp_path(d, tmp, sizeof tmp);
     if (rc == GE_OK)
         rc = write_temp(d, tmp, d->path, &id);
     if (rc == GE_OK && marked) {
@@ -912,7 +997,7 @@ int doc_save(Doc *d)
             jrc = jr_sync(&d->j);
     }
     if (rc == GE_OK)
-        rc = rename_temp(tmp, d->path);
+        rc = doc_replace(tmp, d->path, d->jpath, d->back);
     if (rc != GE_OK) {
         if (again)
             lk_undo(d->path, d->jpath, &got);
@@ -976,6 +1061,8 @@ static int put_point(Doc *d, const char *label)
     DocJob *job = d->job;
     int rc = label != NULL ? put_label(d, label) : GE_OK;
 
+    if (rc == GE_OK && d->temp == 0)
+        rc = doc_letters(d->path, d->jpath, &d->temp, &d->back);
     if (rc == GE_OK)
         rc = put_entry(d, JR_POINT);
     if (rc == GE_OK)
@@ -1037,7 +1124,7 @@ int doc_save_version(Doc *d, const char *label)
 int doc_save_as(Doc *d, const char *path)
 {
     static LkGot got;
-    char jpath[GUS_PATH_MAX], tmp[GUS_PATH_MAX];
+    char jpath[GUS_PATH_MAX], tmp[GUS_PATH_MAX], temp, back;
     OsStat st;
     FileId id;
     int rc;
@@ -1063,11 +1150,13 @@ int doc_save_as(Doc *d, const char *path)
      * point until it is opened again. */
     (void)doc_finish(d);
     doc_stop_slices(d);
-    rc = temp_path(tmp, sizeof tmp, path, jpath, path);
+    rc = doc_letters(path, jpath, &temp, &back);
+    if (rc == GE_OK)
+        rc = jr_alt_path(tmp, sizeof tmp, jpath, temp);
     if (rc == GE_OK)
         rc = write_temp(d, tmp, path, &id);
     if (rc == GE_OK)
-        rc = rename_temp(tmp, path);
+        rc = doc_replace(tmp, path, jpath, back);
     if (rc == GE_OK && !d->batch)
         rc = move_journal(d, jpath, &got, &id);
     if (rc != GE_OK) {
@@ -1078,6 +1167,7 @@ int doc_save_as(Doc *d, const char *path)
     doc_unlock(d);
     gus_strlcpy(d->path, path, sizeof d->path);
     gus_strlcpy(d->jpath, jpath, sizeof d->jpath);
+    d->temp = d->back = 0;
     if (!d->batch) {
         doc_set_locked(d, &got);
         d->file = id;
@@ -1143,87 +1233,4 @@ void doc_settle_point(Doc *d, int drop)
         (void)doc_finish(d);
     else if (rc == GE_OK && doc_save(d) == GE_OK)
         jr_drop(&d->j, d->jpath);   /* its history would bring them back */
-}
-
-/* ---- files of others ---- */
-
-/* Reads the SNAPSHOTs and POINTs of the journal at jpath. *last: the file it
- * described last. *pending: a file like id is not complete. id may be NULL.
- * GE_NOTFOUND: there is no journal, or no such entry. */
-static int read_points(const char *jpath, const char *type, const FileId *id,
-                       FileId *last, int *pending)
-{
-    OsFile f = os_open(jpath, OS_RD);
-    JrReader jr;
-    JrEntry e;
-    JrHead head;
-    JrState st;
-    i32 end;
-    int rc, found = 0;
-
-    *pending = 0;
-    if (f < 0)
-        return f;
-    end = os_seek(f, 0, OS_SEEK_END);
-    rc = end < 0 ? (int)end : jr_rd_open(&jr, f, 0, (u32)end);
-    if (rc == GE_OK)
-        rc = jr_rd_header(&jr, &head);
-    if (rc == GE_OK && type != NULL && strcmp(type, head.type) != 0)
-        rc = GE_FORMAT;
-    while (rc == GE_OK && (rc = jr_skim(&jr, doc_opbuf, &e)) == GE_OK) {
-        if (e.kind == JR_POINT) {
-            *pending = 1;
-        } else if (e.kind == JR_SNAPSHOT && jr_get_state(&e, &st)) {
-            *last = st.id;
-            found = 1;
-            if (id != NULL && doc_same_file(id, &st.id))
-                *pending = 0;
-        }
-    }
-    os_close(f);
-    if (rc == GE_IO || rc == GE_NOMEM)
-        return rc;
-    return found ? GE_OK : GE_NOTFOUND;
-}
-
-int doc_mend(const char *path, const char *jpath, const char *type)
-{
-    char tmp[GUS_PATH_MAX];
-    FileId last, id;
-    OsStat st;
-    int pending;
-
-    return temp_path(tmp, sizeof tmp, path, jpath, path) == GE_OK &&
-           os_stat(tmp, &st) == GE_OK &&
-           read_points(jpath, type, NULL, &last, &pending) == GE_OK &&
-           doc_file_id(tmp, &id) == GE_OK && doc_same_file(&id, &last) &&
-           os_rename(tmp, path) == GE_OK;
-}
-
-int doc_settle(const char *path)
-{
-    char jpath[GUS_PATH_MAX];
-    DocLockInfo info;
-    FileId id, last;
-    OsStat st;
-    Doc *d;
-    int rc = os_path_sidecar(jpath, sizeof jpath, path, 'j'), pending;
-
-    if (rc != GE_OK)
-        return GE_OK;               /* then it has no journal either */
-    for (d = doc_list; d != NULL; d = d->next)
-        if (d->locked && lk_held(d, path, jpath))
-            return doc_finish(d);
-    if (os_stat(jpath, &st) != GE_OK || os_stat(path, &st) != GE_OK)
-        return GE_OK;
-    rc = doc_bufs_get();
-    if (rc != GE_OK)
-        return rc;
-    rc = doc_file_id(path, &id);
-    if (rc == GE_OK && read_points(jpath, NULL, &id, &last, &pending) ==
-                           GE_OK && pending)
-        rc = doc_lock_query(path, &info) == GE_OK && !info.stale
-                 ? GE_LOCKED : GE_BUSY;
-    doc_bufs_put();
-    return rc;
 }

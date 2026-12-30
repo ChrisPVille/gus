@@ -7,7 +7,17 @@ Write is the word processor. Type, and press Enter only at the end of a paragrap
   [[write.goto|Go to a page or paragraph]]
   [[write.spelling|Spelling]]
   [[write.count|Word count]]
+  [[write.outline|Outline]]
   [[write.insert|Footnotes, fields and templates]]
+  [[write.tables|Tables]]
+  [[write.refs|Contents and index, references]]
+  [[write.sections|Sections and columns]]
+  [[write.images|Pictures]]
+  [[write.merge|Mail merge]]
+  [[write.links|Tables and charts from Calc]]
+  [[write.thesaurus|Thesaurus]]
+  [[write.style|Style checker]]
+  [[write.book|Books of several files]]
   [[write.filter|Filter through a command]]
   [[write.page|Page setup]]
   [[write.preview|Preview]]
@@ -49,6 +59,8 @@ New Window in the Window menu shows the same document once more, for instance to
   Shift+Alt+Right     Esc '         one level lower
   Shift+Alt+Left      Esc ;         one level higher
   Alt+8               Esc 8         choose a [[write.styles|style]]
+  Shift+F2            Esc V T       [[write.outline|outline]], or back to the text
+  Tab, Shift+Tab      Tab           next and previous cell of a [[write.tables|table]]
   Ctrl+E, Ctrl+R      the same      centre, align right
   Alt+M, Alt+]        Esc M, Esc ]  [[write.comments|comment]], next comment
   Alt+#               Esc #         [[write.suggest|suggest]] changes, or not
@@ -115,12 +127,145 @@ Insert in the Format menu puts these behind the selected text or at the cursor:
   Footnote          asks for the text; it is printed at the bottom of the page
                     and numbered there. In the document it stands in its place,
                     dim and underlined, and can be changed there.
-  Page Number, Number of Pages, Date, Title
+  Page Number, Number of Pages, Date, Title, Author
                     are filled in when the document is printed
 
-Two footnotes side by side need a space between them.
+The author is that of the document, or the name in the [[settings|settings]]. There, too, are [[write.sections|section breaks]], [[write.images|pictures]] and [[write.refs|contents, index and cross-references]].
 
-New from Template in the File menu makes a new document without a name that is like the one you choose, with its text, page and styles. Any Write document will do as a template; it stays as it is.
+New from Template in the File menu makes a new document without a name that is like the one you choose, with its text, page and styles. Letter, memo, report, article and fax cover come with GUS; replace what stands in them. Your name and today's date are filled in. Another Document takes any Write document as a template; it stays as it is.
+
+Save as Template in the File menu keeps the document under a name in the list. A template of yours with the name of one that came with GUS is used in its place. Yours are files in the directory tmpl of your settings.
+
+@topic write.outline Outline
+Outline in the View menu (Shift+F2; on a VT100 Esc V and T) shows only the headings of the document, each level further to the right. Here whole parts are moved: a heading with all that stands under it. The same command, or Enter, goes back to the text.
+
+  Up, Down, PgUp, PgDn   from heading to heading
+  Home, End              the first and the last one
+  Left, Right or - and + hide what is under the heading, show it
+  1 to 4, *              show headings down to this level, or all
+  Tab, Shift+Tab         one level lower or higher, with all under it
+  Ctrl+Up, Ctrl+Down     move the part before the one above it, or
+  (Esc { and Esc })      behind the one below it, of the same level
+  Enter                  to this place in the text
+
+A + before a heading says that something is hidden under it. Every change is one step for Undo.
+
+@topic write.tables Tables
+New, under Table in the Format menu, asks how many rows and columns a table is to have. Tab goes to the next cell and Shift+Tab back; Tab in the last cell makes a new row. A long text goes on in the next line of its cell. A cell holds one paragraph: Enter goes on to the row below.
+
+The commands under Table add and delete rows and columns, and:
+
+  Header Row     makes the row a heading. Header rows at the top come
+                 again on every page the table goes on to
+  Sort Rows      by the column of the cursor, numbers by their value.
+                 Header rows stay on top, empty cells go to the end
+  Settings       width and alignment of a column, the lines, and how many
+                 header rows there are. A width is a length such as 25mm,
+                 or a share of what is left such as 2*. Without one the
+                 columns share the room equally
+  Text to Table  makes rows of the paragraphs selected: a tab or else a
+                 comma separates the cells
+  Table to Text  the other way round, with tabs
+
+FORMULAS
+
+A cell that begins with = is calculated, as in [[calc|Calc]]: A1 is the first cell of the first row, B2 the second one of the second row, and header rows count.
+
+  =B2*C2         a price for a number of things
+  =SUM(B2:B9)    the sum of these cells
+  =SUM(ABOVE)    of all cells above in the column, without the header
+  =SUM(LEFT)     of all to the left in the row
+
+The cell shows the result, and the formula while the cursor is in it. Results follow when you pause after a change. They are printed and exported.
+
+There are no tables within a cell, and cells cannot be joined.
+
+@topic write.refs Contents and Index, References
+CONTENTS
+
+Table of Contents (Format menu, Insert) puts a list of the headings with their pages at the cursor. Update Contents (Tools menu, Document) brings it, and the index, up to date; one Undo takes that back. When you print or export, both are made anew for the paper in any case. In a PDF file each line is a link.
+
+How many levels it has you change with Object Settings in the Format menu, or Enter, on its first line. What you type into the lines is lost with the next update.
+
+INDEX
+
+Index Entry marks a word for the index: select it, or type another one. A colon makes an entry below another: Mill:Water. Index puts the index itself at the cursor, sorted, in two columns; pages that follow each other become a range, 4-6.
+
+CROSS-REFERENCES
+
+Cross-Reference lists the headings, tables, footnotes and [[write.refs|bookmarks]] of the document. Choose one, and whether to put in its text, its page, or both. What is printed is always the text and the page of that time; in a PDF file it is a link. If the place is gone a ? is printed.
+
+Bookmark gives the place at the cursor a name, for references to a place that has none of these.
+
+@topic write.sections Sections and Columns
+Section Break, under Insert in the Format menu, begins a part of the document that is printed differently: in columns, on other paper, with another header, or with page numbers that begin anew. It goes on to the next section break.
+
+  Begins on     a new page, the same page, or the next odd or even one
+  Columns       how many, with the gap between them, a line in the gap,
+                and whether the last ones are to end at the same height
+  Number pages from
+                the number of its first page
+  Its own paper and margins, its own header and footer
+                else they are those before the break
+
+To go back to one column put in another break. Object Settings in the Format menu, or Enter on the line of the break, changes it; delete the line and the text belongs to the section before.
+
+On the screen the break is a line, and the text below it goes over the whole width. [[write.preview|Preview]] shows the columns.
+
+LINES THAT STAY TOGETHER
+
+Keep with Next in the Format menu keeps a paragraph on the page of the one after it; headings are kept so without it. A page does not begin or end with a single line of a paragraph.
+
+@topic write.images Pictures
+Picture, under Insert in the Format menu, puts a file with a picture into the document. It has to be an EPS file (Encapsulated PostScript), which most drawing programs write. The document has only the name of the file, counted from its own directory: keep them together.
+
+Width and height are in mm, in or pt. Give one and the other follows; without both the picture has the size its file says.
+
+On the screen stands a box with the name of the file. Printing on PostScript printers, and export to PostScript, have the picture; other printers and PDF have a frame of that size with the name.
+
+@topic write.merge Mail Merge
+Prints a letter, labels or envelopes for each record of an address book. The document has merge fields where the text of the record is to come.
+
+Mail Merge, under Document in the Tools menu, asks for the file with the data: an address book or other record file, or a CSV file whose first line has the names of the columns. The list shows its fields; Insert Field puts the chosen one at the cursor. Merge Field, under Insert in the Format menu, does the same.
+
+  person     the whole name, of an address book
+  address    name and address on several lines
+
+A line on which only empty fields stand is left out. If Cards has the book open, the records are those it shows, in that order. Otherwise choose a group, or a field and the text it must have.
+
+Preview shows the text for one record after the other. New Document makes one of all texts, To File writes them to a file. Labels are printed several on a sheet: enter how many across and down. For envelopes choose the size.
+
+Data from a database and sending by mail will come with later versions.
+
+@topic write.links Tables and Charts from Calc
+Linked Table or Chart, under Insert in the Format menu, shows cells of a [[calc|Calc]] workbook in the document. Choose the workbook, the sheet, and the range or its name. As a chart, the first row and column give the names if they are texts.
+
+When you open the document, print or export it, the workbook is read again as it was saved last. Refresh Links, under Document in the Tools menu, does so at once. One Undo brings the old values back. If the workbook is missing or the range is gone, GUS says so and the last values stay.
+
+A cell of the table keeps its look, bold for example; what you type into it is replaced the next time. To change a link put the cursor on it and choose the command again. A chart can be deleted like a line. If the document can only be read, nothing is refreshed.
+
+In Markdown, plain text, RTF, LaTeX and troff a chart becomes a line with its title.
+
+@topic write.thesaurus Thesaurus
+Thesaurus in the Tools menu looks up the word at the cursor, or the one selected: other words for it, and its opposites. Choose one and Replace puts it in the place of the word. Look Up goes on from a word in the list, or one that you type.
+
+Words are found with common endings, too: "walked" as walk. What is put in is the basic form. The thesaurus of this version is a small one of about 1,500 English words.
+
+@topic write.style Style Checker
+Style Checker in the Tools menu measures the text and looks for phrases that could be better. It is for English. Headings, tables and code are left out.
+
+The list has the usual measures. Kincaid, ARI, Coleman-Liau and SMOG are years at school that a reader needs; Flesch is 100 for very easy and 0 for very hard text. Below them are the lengths of words and sentences, and how many sentences are passive.
+
+Go Through stops at each remark: a wordy or misused phrase, a passive, a word that is there twice, a long sentence. Change puts the suggestion in its place, Next leaves the text. Report writes all of it into a new document.
+
+Phrases of your own go into the file personal.phr in your settings directory: a phrase, a tab, and what to say instead. An empty text means to leave it out, and one that begins with ? is advice.
+
+@topic write.book Books of Several Files
+A book is a document that names the files with its chapters. Book Chapters, under Document in the Tools menu, lists them: add and remove files, move them up and down, or open one. What else stands in the document, a title page for example, stays where it is.
+
+Printing and export put all chapters together: each begins on a new page, page numbers go on, and page setup, style, contents and index are those of the book. Whole Book makes a new document of it, for the preview for instance. The files are not changed. A chapter that is itself a book is not looked into.
+
+A file that is missing is named, and nothing is printed.
 
 @topic write.count Word Count
 Word Count in the Tools menu counts words, characters, sentences and paragraphs in the selected text or, if nothing is selected, in the document. If the document has [[write.suggest|suggestions]] there are three columns: with all that is shown, as if everything were accepted, and as it was.
@@ -191,6 +336,8 @@ Header and footer have three parts, at the left, in the centre and at the right.
   &t   the title
   &&   the character &
 
+Hyphenate divides words at the ends of lines when the document is printed. Kerning moves pairs of letters such as AV closer together. Both are for PostScript and PDF.
+
 The settings belong to the document and are saved with it. Undo takes them back. The paper of new documents is one of the [[settings|settings]].
 
 @topic write.preview Preview
@@ -205,9 +352,9 @@ Shows page by page how the document will be printed: which lines are on which pa
   Q              close the preview
 
 @topic write.print Printing
-Printer is the name of a print queue, or on DOS of a device such as LPT1. If it is empty the usual printer is used. Choose the default in the [[settings|settings]].
+Printer is the name of a print queue, or on DOS of a port such as LPT1 or COM1. If it is empty the usual printer is used. Choose the default in the [[settings|settings]].
 
-PostScript is for laser printers and sets the text in its real fonts. PCL is for printers of the LaserJet family (LaserJet 4 and later) and uses the fonts in the printer. Plain text is for line printers and works with every printer.
+PostScript is for laser printers and sets the text in its real fonts. PCL is for printers of the LaserJet family (LaserJet 4 and later) and uses the fonts in the printer. Epson FX and Epson LQ are for dot matrix printers with 9 and 24 pins, and those that work like them. Plain text is for line printers and works with every printer. If letters with accents come out wrong there, set print.charset as the [[settings|settings]] tell.
 
 If the document has [[write.suggest|suggestions]], choose how to print it: with the suggestions marked and a bar beside them, as if they were accepted, or as it was.
 
@@ -223,6 +370,10 @@ Writes the document to a file for others; your document stays as it is.
   Markdown            text with simple marks
   Plain text          only the text; lines are broken at the width
                       you give, or not at all with 0
+  RTF                 for other word processors
+  LaTeX, troff        source for these typesetters
+
+RTF, LaTeX and troff are not in GUS for DOS.
 
 A document with [[write.suggest|suggestions]] is written as you choose: with them, as if they were accepted, or as it was. In plain text and Markdown {++this++} is then new and {--this--} is to go.
 
@@ -231,7 +382,7 @@ Documents are saved as .gw files, which are readable text. New documents get a n
 
 IMPORT
 
-Import makes a new document from plain text or Markdown; opening such a file does the same. The file itself is not changed: Save asks for the name of a .gw file. To write Markdown again use [[write.export|Export]].
+Import makes a new document from plain text, Markdown or RTF (not on DOS); opening such a file does the same. The file itself is not changed: Save asks for the name of a .gw file. To write Markdown again use [[write.export|Export]].
 
 SAFETY
 
@@ -250,7 +401,7 @@ The command gus write converts and prints documents from the command line or a s
   gus write --import md --export ps < notes.md > notes.ps
   gus write --print report.gw --printer office
 
-Formats to read are gw, txt and md; to write also ps, pdf, pcl and text, pages for a line printer. Without a file name it reads standard input, and without -o it writes to standard output. These options change the result:
+Formats to read are gw, txt, md and rtf; to write also tex, troff, ps, pdf, pcl and text, pages for a line printer. rtf, tex and troff are not in GUS for DOS. Without a file name it reads standard input, and without -o it writes to standard output. These options change the result:
 
   --style SHEET    another style sheet
   --reflow         txt: an empty line ends a paragraph, not every line
@@ -258,5 +409,13 @@ Formats to read are gw, txt and md; to write also ps, pdf, pcl and text, pages f
   --suggestions X  shown, accepted or original
   --date TEXT      print this as the date, not today's
   --copies N       ps and pcl: the printer makes N copies
+
+MAIL MERGE
+
+  gus write --merge --data people.grf --out letters.ps letter.gw
+  gus write --merge --data list.csv --labels 3x8 --out l.pdf label.gw
+
+  --where NAME=TEXT  only records with TEXT in the field NAME
+  --envelopes SIZE   C6, DL, C5, 10 ...
 
 gus write --help lists all of them. The exit status is 0, or 1 after a message.

@@ -20,6 +20,9 @@ void os_shutdown(void);
 void os_exit(int status);
 /* Value of an environment variable, or NULL. */
 const char *os_getenv(const char *name);
+/* DOS: the active code page (437, 850 ...). 0 elsewhere: text goes out as
+ * UTF-8. */
+u16 os_codepage(void);
 
 /* ---- files ---- */
 typedef int OsFile;         /* >= 0 when open */
@@ -56,6 +59,9 @@ i16 os_write(OsFile f, const void *buf, u16 n);
 i32 os_seek(OsFile f, i32 off, int whence);
 /* Forces written data to the disk (fsync; DOS: commit/dup-close). */
 int os_sync(OsFile f);
+/* Both of them for a file the user is about to be told of: what was written
+ * is on the disk, or the first error. */
+int os_close_sync(OsFile f);
 /* Cuts an open file to this size. The file position afterwards is
  * unspecified. */
 int os_truncate(OsFile f, u32 size);
@@ -127,9 +133,13 @@ int os_dir_config(char *buf, u16 size);
  * first request. */
 int os_dir_data(char *buf, u16 size);
 /* Read-only shared files of the installation (help, dictionaries,
- * templates): $GUSLIB, else /usr/share/gus on Unix; the program's directory
+ * templates): $GUSLIB, else on Unix ../share/gus beside the directory of the
+ * program if gus.hlp is there, else /usr/share/gus; on DOS the program's directory
  * on DOS. */
 int os_dir_lib(char *buf, u16 size);
+/* DOS: a file beside GUS.EXE, where os_dir_lib() may be elsewhere: %GUSLIB% can
+ * name another disk (LT-7). GE_UNSUPPORTED on Unix. */
+int os_prog_path(char *buf, u16 size, const char *name);
 /* A fresh temporary file name in the temp directory (file not created). */
 int os_tmp_name(char *buf, u16 size);
 /* The companion ("sidecar") file of a document: kind is 'j' for its journal
@@ -168,9 +178,22 @@ int os_run(const char *cmdline, const char *in_path, const char *out_path);
 /* Opens a write-only stream to a printer. name is a spooler queue on Unix
  * (NULL = default; the data is piped to "lpr [-P name]") and a device on
  * DOS (NULL = "PRN"). Use os_write and then os_spool_close, which waits for
- * the spooler and returns its status. */
+ * the spooler and returns its status.
+ * DOS: "LPT1" to "LPT3", "COM1" to "COM4" as MODE has set them, or with the
+ * settings: "COM2:9600,N,8,1", and ",X" at the end if the cable has no lines for
+ * DSR and CTS, so that only XOFF stops us. Any other name is a file. A printer
+ * that takes nothing for 10 s because it is off or has no paper, or for 60 s for
+ * no reason it tells, gives GE_NOTREADY; Esc ends the waiting with
+ * GE_CANCEL. */
 OsFile os_spool_open(const char *name);
 int os_spool_close(OsFile f);
+/* For printing in the background, on DOS: os_write() puts what is for a port
+ * into buf, and os_spool_idle() sends it, for some 25 ms and without waiting.
+ * It returns 1 while there is more, 0 when all is sent, an error, or
+ * GE_UNSUPPORTED if f needs none of this (a spooler or a file). buf NULL: what
+ * waits there is forgotten, which is how a job is cancelled. */
+int os_spool_idle(OsFile f);
+void os_spool_buffer(OsFile f, u8 *buf, u16 size);
 
 /* ---- memory ---- */
 /* Obtains a segment of raw memory for gusmem: at most 32768 bytes. Unix:
@@ -193,9 +216,9 @@ int os_prog_touch(void);
 u32 os_mem_budget(void);
 
 /* ---- floating-point unit ----
- * 1 if the CMMC-68's FPU card (MC68881 or MC68882) is there and works, else 0,
- * also on DOS and the build host. The first call tries it (about 10 ms);
- * without the card the address is never touched again. */
+ * 1 if the CMMC-68's FPU card (MC68881 or MC68882), or on DOS an 8087, is there
+ * and works, else 0, also on the build host. The first call tries it (about 10
+ * ms); without the card the address is never touched again. */
 int os_fpu_probe(void);
 /* Its arithmetic for the formula core (fm_arith_set, gusform.h), or NULL. */
 struct FmArith;
@@ -217,6 +240,16 @@ const char *os_tty_type(void);
  * 0xFFFF = wait for ever). Returns the count, 0 on timeout, GE_EOF when
  * the line hung up. */
 i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms);
+/* The time a session waits for the next key before it begins background work
+ * (DR-19): os_tty_read() does it in one system call on Unix. */
+#define OS_TTY_QUIET 300
+/* 1 if others have used more than a fifth of the processor since the last
+ * call. Always 0 where nobody shares it. */
+#ifdef GUS_DOS
+#define os_crowded() 0
+#else
+int os_crowded(void);
+#endif
 /* Writes n bytes, blocking until all are accepted. */
 int os_tty_write(const u8 *buf, u16 n);
 /* Nonzero once after the terminal was resized (SIGWINCH). */
@@ -274,5 +307,78 @@ int os_is_file(OsFile f, const char *path);
 /* Closes f and removes path if it names that file. A lock on f is held until
  * the file is gone (DOS has to close it first). */
 int os_close_remove(OsFile f, const char *path);
+
+/* ---- added: memory beyond 640 KB, DOS (os_xmem_dos.c) ----
+ * Expanded memory (EMS 3.2 or later, through its page frame) if there is any,
+ * else extended memory (XMS). Used by gusmem only. The environment can say
+ * GUSXMEM=off, =ems or =xms. */
+/* Takes up to max_kb and returns how many KB it got: 0 if there is none, and
+ * always on Unix. */
+u16 os_xmem_open(u16 max_kb);
+/* Copies n bytes from p to the place `off` (write), or back. */
+int os_xmem_move(u32 off, void *p, u16 n, int write);
+/* Gives it back. os_shutdown() does that, too: nobody else would, and the
+ * memory would be gone until the machine is started again. */
+void os_xmem_close(void);
+
+/* ---- added: a serial line (os_ser_unix.c, os_ser_dos.c) ----
+ * One at a time, for Term: a modem or a cable to another machine; on Unix also
+ * a command that runs on a pseudo-terminal instead. No call waits for the line.
+ * On DOS bytes come and go by interrupt, through the UART itself. */
+#define OS_SER_XON 0x01     /* flow control by XON and XOFF */
+#define OS_SER_RTS 0x02     /* by the lines RTS and CTS */
+typedef struct OsSerSet {
+    u32 baud;               /* 300 to 115,200 */
+    u8 bits;                /* 7 or 8 */
+    u8 parity;              /* 'N', 'E' or 'O' */
+    u8 stop;                /* 1 or 2 */
+    u8 flow;                /* OS_SER_* */
+} OsSerSet;
+/* name: a device ("/dev/tty01"; DOS: "COM1" to "COM4", or "COM3/3E8/5" with
+ * the address and the interrupt of the port). buf is room for what comes in and
+ * goes out until it is fetched, `size` bytes that stay where they are until
+ * os_ser_close(): only DOS uses it, where 9,600 bits/s fill 1 KB a second.
+ * GE_NOTFOUND: there is no such port; GE_LOCKED: it is in use; GE_BUSY: a line
+ * is open; GE_RANGE: the port cannot do that. */
+int os_ser_open(const char *name, const OsSerSet *set, u8 *buf, u16 size);
+/* Runs a command (NULL: the user's shell) on a pseudo-terminal of this size.
+ * GE_UNSUPPORTED on DOS. */
+int os_ser_run(const char *cmd, int cols, int rows);
+/* The pseudo-terminal has another size now; its command is told. */
+void os_ser_size(int cols, int rows);
+/* Gives the port back as it was, or hangs up on the command. Without an open
+ * line it does nothing. os_shutdown() calls it. */
+void os_ser_close(void);
+/* Another speed and so on for the open line. */
+int os_ser_set(const OsSerSet *set);
+/* Fetches up to n bytes that have come in: their number, 0 for none, GE_EOF
+ * when the command has ended or the device is gone. */
+i16 os_ser_read(u8 *buf, u16 n);
+/* Gives up to n bytes to the line. Returns how many it took, 0 if it cannot
+ * take any now. */
+i16 os_ser_write(const u8 *buf, u16 n);
+/* A break: 0.3 s of zero. Hanging up: DTR off for 1 s. Both wait so long. */
+void os_ser_break(void);
+void os_ser_hangup(void);
+typedef struct OsSerInfo {
+    u8 open;                /* 0 no, 1 a line, 2 a command */
+    u8 carrier, cts;        /* what the modem says; 1 where that is not known */
+    u16 uart;               /* DOS: 8250, 16450 or 16550 */
+    u32 lost;               /* times that bytes were lost since it was opened */
+    u16 waiting;            /* bytes that have not been sent yet */
+} OsSerInfo;
+void os_ser_info(OsSerInfo *i);
+/* Unix: starts a shell command that has the line as its standard input and
+ * output (rz, sz) and writes its messages to a file. GE_UNSUPPORTED on DOS.
+ * Do not read or write the line until os_ser_helped() says that it has ended:
+ * 0 it runs, 1 it has, with *status, or a GE_* code. With stop it is asked to
+ * end. */
+int os_ser_help(const char *cmd, const char *messages);
+int os_ser_helped(int *status, int stop);
+
+/* ---- added: room on a disk (os_disk_unix.c, os_disk_dos.c) ----
+ * How much of the disk with this file or directory the calling user can still
+ * fill, in KB and in thousandths of the disk. */
+int os_disk_free(const char *path, u32 *kb, u16 *permille);
 
 #endif

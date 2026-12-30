@@ -13,6 +13,19 @@
 #endif
 #endif
 
+/* What docs/phase0/catalogue.md marks "Full" is not in the DOS edition: whole
+ * files are in FULLONLY of mk/ovl.mk, commands in res/full.lst, and code in
+ * files that DOS needs is within this. */
+#ifdef GUS_UNIX
+#define GUS_FULL 1
+#endif
+
+#ifdef __NetBSD__
+/* Strict C89 hides it in <stdlib.h>, which gives it this name: under its own it
+ * is one for old programs, and the linker complains. */
+extern int putenv(char *) __asm__("__putenv50");
+#endif
+
 typedef unsigned char u8;
 typedef signed char i8;
 typedef unsigned short u16;
@@ -52,6 +65,8 @@ typedef long i32;
 #define GE_INTERNAL (-13)
 #define GE_EOF (-14)
 #define GE_BUSY (-15)
+#define GE_FULL (-16)       /* the disk is full */
+#define GE_NOTREADY (-17)   /* a printer that is off or has no paper */
 
 #define GUS_MIN(a, b) ((a) < (b) ? (a) : (b))
 #define GUS_MAX(a, b) ((a) > (b) ? (a) : (b))

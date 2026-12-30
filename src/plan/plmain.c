@@ -14,9 +14,6 @@
 #include "tui_dlg.h"
 #include <string.h>
 
-#define PAUSE_MS 250
-#define MOVED 1                 /* values of PlWin.due */
-#define PAUSE 2
 #define WIDE 64                 /* a narrower window has no details */
 #define HEAD 1
 #define PANE 4                  /* lines of the details painted at once */
@@ -323,7 +320,7 @@ static int role(void *ctx, RecNo no)
 
 static void moved(void *ctx)
 {
-    ((PlWin *)ctx)->due = MOVED;
+    ((PlWin *)ctx)->due = 1;
 }
 
 static void show_details(PlWin *w)
@@ -348,6 +345,7 @@ static void show_details(PlWin *w)
             tui_str(doc_read_only(w->book->doc) ? STR_PL_RO :
                     w->sign == '*' ? STR_PL_CHANGED :
                     w->sign == '+' ? STR_REC_WRITING :
+                    w->sign == '!' ? STR_REC_UNWRITTEN :
                     w->sign == '~' ? STR_REC_INDEXING : STR_PL_SAVED));
     tui_status_info(buf);
 }
@@ -435,7 +433,7 @@ void pl_show(PlWin *w)
     }
     pl_seek(w, id);
     pl_layout(w);
-    w->due = MOVED;
+    w->due = 1;
 }
 
 /* Only the text to be found has changed: the lists repaint what differs. */
@@ -457,7 +455,7 @@ static void refilter(PlWin *w)
     (void)rec_book_did(w->book, rc);
     pl_damage_head(w);
     pl_put_cursor(w);
-    w->due = MOVED;
+    w->due = 1;
 }
 
 void pl_seek(PlWin *w, u32 id)
@@ -475,7 +473,7 @@ void pl_seek(PlWin *w, u32 id)
     l->cur_id = id;
     l->stale = 1;                       /* the list looks for its row */
     l->shown = 0;
-    w->due = MOVED;
+    w->due = 1;
 }
 
 /* ================= the window ================= */
@@ -572,7 +570,7 @@ static int click(PlWin *w, const TuiEvent *ev)
             if (ev->x < x || ev->x >= x + n || i == (int)w->col)
                 continue;
             pl_set_col(w, i);
-            w->due = MOVED;
+            w->due = 1;
         }
     return 0;
 }
@@ -612,7 +610,7 @@ static int event(TuiWin *win, const TuiEvent *ev)
         hint();
         if (pl_today() != w->show.today)
             pl_show(w);                 /* another day: it is late */
-        w->due = MOVED;
+        w->due = 1;
         return 0;
     case TUI_EV_BLUR:
         find_mode(w, 0);
@@ -679,16 +677,10 @@ static int idle(TuiWin *win)
         return 1;
     }
     if (!w->due && w->sign != rec_book_sign(w->book))
-        w->due = PAUSE;                 /* the file is written */
+        w->due = 1;                 /* the file is written */
     if (w->due) {
-        if (scr_caps()->baud) {
-            if (w->due == MOVED) {      /* the pause begins */
-                w->due = PAUSE;
-                w->due_at = os_ticks();
-            }
-            if (os_ticks() - w->due_at < PAUSE_MS)
-                return 1;
-        }
+        if (scr_caps()->baud && !tui_quiet())
+            return 0;
         pl_put_cursor(w);
         show_details(w);
         return 1;
@@ -754,6 +746,8 @@ int pl_new_window(RecBook *b, const PlShow *show)
                                   TW_DOC | TW_ZOOMED, w);
         if (rc == GE_OK && w->win == NULL)
             rc = GE_NOMEM;
+        if (rc == GE_OK)
+            rec_book_caption(b, w->win);
     }
     if (rc != GE_OK) {
         (void)rec_book_did(b, rc);
@@ -816,19 +810,17 @@ int pl_open(const char *path)
     return rc;
 }
 
-int plan_show(u32 id)
+/* Highlights a task in the active window of Plan. */
+static int seek(u32 id)
 {
     PlWin *w;
     RecNo no;
-    int rc = app_module_use(&plan_module);
 
-    if (rc == GE_OK)
-        rc = pl_open(NULL);
     w = tui_win_active() != NULL &&
         tui_win_class(tui_win_active()) == &plan_class
         ? (PlWin *)tui_win_data(tui_win_active()) : NULL;
-    if (rc != GE_OK || w == NULL || id == 0)
-        return rc;
+    if (w == NULL || id == 0)
+        return GE_OK;
     if (!pl_ready(w))
         return GE_CANCEL;
     no = pl_find(w->book->set, id);
@@ -842,6 +834,23 @@ int plan_show(u32 id)
     pl_show(w);
     pl_seek(w, id);
     return GE_OK;
+}
+
+int plan_show(u32 id)
+{
+    int rc = app_module_use(&plan_module);
+
+    if (rc == GE_OK)
+        rc = pl_open(NULL);
+    return rc == GE_OK ? seek(id) : rc;
+}
+
+/* AppGoFn: the position in a link is the id of a task. */
+static int go(const char *pos)
+{
+    i32 id;
+
+    return gus_atoi(pos, &id) > 0 && id > 0 ? seek((u32)id) : GE_RANGE;
 }
 
 /* ================= the module ================= */
@@ -871,6 +880,8 @@ static int init(void)
     int rc;
 
     pl_wins = NULL;
+    doc_type_add(&pl_type);
+    app_go_set("plan", go);
     /* Cards has the same work done for its books. Doing it twice would only
      * take places in the tables of the kit. */
     rc = app_module("cards") != NULL ? app_module_use(app_module("cards"))

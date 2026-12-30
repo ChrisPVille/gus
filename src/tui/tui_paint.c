@@ -239,6 +239,8 @@ int tui_shadow_rect(const TuiWin *w, int strip, ScrRect *r)
 {
     ScrRect s;
 
+    if (w->flags & TWI_FLAT)
+        return 0;
     screen_rect(&s);
     r->x0 = (i16)(w->x + (strip ? 2 : w->w));
     r->x1 = (i16)(w->x + w->w + 2);
@@ -475,9 +477,14 @@ void tui_win_cursor_from(TuiWin *w)
     tui_stale = 1;
 }
 
+TuiWin *tui_win_keys(void)
+{
+    return cursor_from != NULL ? cursor_from : tui_win_active();
+}
+
 static void place_cursor(void)
 {
-    TuiWin *w = cursor_from != NULL ? cursor_from : tui_win_active();
+    TuiWin *w = tui_win_keys();
     TuiWin *u;
     int x = 0, y = 0, shape = 0;
 
@@ -510,6 +517,8 @@ void tui_update(void)
     }
     scr_clip(NULL);
     place_cursor();
+    if (tui_linear)
+        tui_lin_update();
     scr_flush();
 }
 

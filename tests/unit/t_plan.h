@@ -187,18 +187,7 @@ static const char *pt_shape(RecView *tree)
 /* Handles all input and does all idle work that is due now. */
 static void pt_drain(void)
 {
-    TuiWin *w;
-    u32 from = os_ticks();
-    int busy;
-
     tk_drain();
-    do {
-        busy = 0;
-        for (w = tui_win_first(); w != NULL; w = tui_win_next(w))
-            if (tui_win_class(w)->idle != NULL)
-                busy |= tui_win_class(w)->idle(w);
-    } while (busy && os_ticks() - from < 20000UL);
-    tui_update();
 }
 
 static void pt_begin(const char *path)
@@ -310,6 +299,7 @@ static void pt_main(int argc, char **argv)
 {
     dt_main(argc, argv);
     pl_clock = pt_clock;
+    tui_day_fixed = (i32)(pt_clock() / 86400UL);      /* for its forms */
     (void)pt_day;
     (void)pt_has;
     (void)pt_open;

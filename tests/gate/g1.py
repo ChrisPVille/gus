@@ -175,6 +175,17 @@ class Gate:
         ok = None if budget is None else cycles <= budget and (most is None or nbytes <= most)
         self.table.append((what, cycles, budget, nbytes, most, ok))
 
+    def batches(self, what, budget, rest):
+        """The rows of typing are medians of batches of 10 keys: a stall of the
+        system in one batch does not decide, but it is shown, and more than one
+        batch in five over the budget is a cost of our own."""
+        m = re.match(r"\s+mean +(\d+) cycles, worst batch (\d+), (\d+) of (\d+) over budget", rest)
+        if m is None:
+            return
+        mean, worst, over, n = map(int, m.groups())
+        self.table.append(("  its mean; %d of %d batches over, worst %d K" % (over, n, worst // 1000),
+                           mean, None, None, None, over * 5 <= n))
+
     def budgets(self, out):
         """Rows of the table from what b_write printed."""
         for line, what, budget, most in (
@@ -189,6 +200,7 @@ class Gate:
             m = re.search(re.escape(line) + r" +(\d+) cycles +(\d+) bytes", out)
             need(m, "b_write does not say: " + line)
             self.row(what, int(m.group(1)), budget, int(m.group(2)), most)
+            self.batches(what, budget, out[m.end():])
         m = re.search(r"background page breaks .*mean +(\d+)", out)
         need(m, "b_write does not say: background page breaks")
         self.row("a slice of page breaks, mean", int(m.group(1)), 160e3)

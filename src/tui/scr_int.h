@@ -19,6 +19,9 @@ extern void (*scr_insdel)(int x, int y, const ScrCell *ins, int n);
 /* Set by a driver that has more input at hand: the next read will most
  * likely not wait. */
 extern u8 scr_more;
+/* The cursor's shape as scr_cursor() set it; 0: hidden, where the terminal
+ * can. */
+extern int scr_shape;
 extern u32 scr_nbytes;      /* bytes sent, counted by the driver */
 
 /* On a serial terminal: 1 if the cell looks like one just erased. */
@@ -63,6 +66,15 @@ u8 scr_tty_shows(u8 ch, const ScrCaps *caps);
 /* Capabilities for a terminal type name (80x24, baud 0); 0 if the name is
  * not known (then those of a vt100). */
 int scr_tty_caps(const char *name, ScrCaps *caps);
+
+/* ---- linear mode: between scr_tty.c, scr_lin.c and tui_lin.c ---- */
+/* While set, scr_drv_tty only reads, and writes what scr_tty_raw() is given. */
+extern u8 scr_tty_mute;
+void scr_tty_raw(const u8 *s, u16 n);
+/* Adds text, goes back n characters, begins a new line. */
+void scr_lin_text(const char *s, int n);
+void scr_lin_back(int n);
+void scr_lin_newline(void);
 
 /* Where the memory driver's cursor is. */
 void scr_mem_cursor(int *x, int *y, int *shape);

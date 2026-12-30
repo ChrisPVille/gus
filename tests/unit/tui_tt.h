@@ -83,6 +83,8 @@ static i16 tk_source(u8 *buf, u16 n, u16 timeout_ms)
     return (i16)n;
 }
 
+static u8 tk_bored;             /* times it had nothing to do in a dialog */
+
 static int tk_idle(void *ctx)
 {
     const Step *s = tk_step;
@@ -95,11 +97,17 @@ static int tk_idle(void *ctx)
         tk_wait = 0;
     }
     if (tk_left == 0) {
+        /* Idle work may be asked once before each event that waits, such as
+         * those of a drag with the mouse. */
+        if (tui_modal() != NULL && tk_bored++ < 40)
+            return 1;
         CHECK(tui_modal() == NULL);
         if (tui_modal() != NULL)
             tui_quit(99);
+        tk_bored = 0;
         return 0;
     }
+    tk_bored = 0;
     tk_left--;
     tk_step++;
     if (s->key)
@@ -125,18 +133,27 @@ static void tk_run(const Step *s, int n)
 
     tk_step = s;
     tk_left = n;
+    tui_idle_in(0);             /* or the script begins with the next tick */
     do {
         more = tk_left || tk_wait;
     } while ((tui_step(0) || more) && !tui_quitting());
 }
 #define RUN(steps) tk_run(steps, (int)GUS_COUNT(steps))
 
-/* Handles all input waiting in the memory driver. */
+/* Handles all input waiting and does all idle work, so that what is on the
+ * screen does not depend on the order or the length of its slices. This is the
+ * only place that says when a test may look: the drains of the modules' tests
+ * call it, and nobody calls the idle functions one by one. */
 static void tk_drain(void)
 {
+    const u32 from = os_ticks();
+    int late = 0;
+
     tk_left = 0;
-    while (tui_step(0))
-        ;
+    tui_idle_in(0);             /* a command without a key may have come */
+    while (tui_step(0) || (!tui_settled() && !tui_quitting() && !late))
+        late = os_ticks() - from > 300000UL;
+    CHECK(!late);               /* idle work that never ends */
 }
 
 static void tk_type(u16 key)
@@ -157,6 +174,7 @@ static void tk_main(int argc, char **argv)
     putenv(env);
 #endif
     os_init(argc, argv);
+    tui_typing_ms = 0;              /* nobody types: the keys are for boxes */
     /* 25 KB of it are the buffers of gusdoc while a document is open, 12 KB
      * the dictionary, if there is one. */
     CHECK_EQ(mem_init(170000UL, 60000UL, 0), GE_OK);

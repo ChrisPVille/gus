@@ -1,6 +1,6 @@
 # What code and tests show, by requirement; read by tools/catalogue.py.
 # status: planned, partly built, implemented, untested; built; verified. note: what is missing.
-AD-3	status=partly built	test=t_docrec	note=damage is found and repaired on opening; no command
+AD-3	status=built	test=t_maint, t_admin, t_docrec	note=gus journal, also from gus admin check; not in the DOS edition
 CA-1	status=built	test=t_calc_ui, t_calc_ops
 CA-2	status=built	test=t_form, t_calc_ops
 CA-3	status=built	test=t_form
@@ -8,26 +8,48 @@ CA-4	status=built	test=t_formcalc, t_calc_ops
 CA-5	status=built	test=t_formnum, t_calc_ui
 CA-6	status=built	test=t_calc_ui
 CA-7	status=built	test=t_calc_ui
-CA-8	status=partly built	test=t_calc_ui	note=frozen titles; no split windows
+CA-8	status=built	test=t_calc_ui, t_calc_rui	note=frozen titles, or a window split in two or four parts; not both at once
 CA-9	status=built	test=t_calc_print
 CA-10	status=built	test=t_calc_file, t_calc_ui
-CA-11	status=partly built	test=t_docrec	note=the lock is of the document layer; no test with Calc
+CA-11	status=built	test=t_calc_hist, t_docrec	note=a second session opens the workbook to read, with what was saved
+CA-12	status=built	test=t_calc_rules, t_calc_rui, t_calc_print, t_calc_chart
 CA-13	status=built	test=t_chart, t_calc_chart
+CA-14	status=built	test=t_calc_rules, t_calc_rui, t_calc_print
+CA-15	status=built	test=t_calc_hist, t_calc_rui	note=as far back as the history kept with the workbook goes; not in the DOS edition
+CA-16	status=built	test=t_calc_rules, t_calc_rui	note=against mistakes; the file is not encrypted
+CA-17	status=built	test=t_calc_rules, t_calc_rui	note=typed entries are checked; pasted and filled ones are only marked on request
+CA-18	status=built	test=t_calc_rules, t_calc_rui	note=printed as bold and underlined; no test of the printed look
+CA-19	status=built	test=t_calc_imp, t_calc_123	note=not on DOS, as in the specification; no file written by 1-2-3, Multiplan or dBase was at hand
+CA-20	status=built	test=t_calc_123	note=with keymap=lotus; needs its try on a real terminal
+CA-21	status=built	test=t_form, t_formmore, t_formcalc	note=64 more functions, about 190 in all; not in the DOS edition
+CA-23	status=built	test=t_calc_more, t_calc_123	note=made of plain values, again on command; not in the DOS edition
+CA-24	status=built	test=t_calc_more, t_calc_123	note=not in the DOS edition
+CA-25	status=partly built	test=t_calc_more	note=links to workbooks are built; results of Base queries: the place for them is there (ca_query_add), Base comes in phase 4; not in the DOS edition
+CA-26	status=built	test=t_formmore, t_calc_more, t_calc_123	note=at most 2,040 values; DOS calculates them, but cannot enter them
+CA-27	status=built	test=t_calc_rules, t_calc_rui	note=not in the DOS edition
 CD-1	status=built	test=t_cards, t_cards_io
-CD-2	status=implemented, untested	note=an address book is a file, any number can be open; only the own one is tested
+CD-2	status=built	test=t_cards_more	note=books of others are read-only and shared; 5,000 records in the test
 CD-3	status=built	test=t_cards
 CD-4	status=built	test=t_cards_io
-CD-7	status=partly built	test=t_cards_io	note=labels and lists; no envelopes
-CD-9	status=built	test=t_links, t_cards_io
+CD-5	status=built	test=t_cards_more
+CD-6	status=built	test=t_cards_more	note=not in the DOS edition
+CD-7	status=built	test=t_cards_io, t_cards_more	note=envelopes were not tried on a printer
+CD-8	status=built	test=t_cards_more
+CD-9	status=built	test=t_links, t_cards_io	note=not in the DOS edition
+CD-11	status=partly built	test=t_gus_links	note=events, notes and documents; mail waits for Post; not in the DOS edition
 CL-1	status=built	test=t_cal, t_cal_tty
 CL-2	status=built	test=t_cal, t_cal_io
 CL-3	status=built	test=t_cal, t_cal_dates, t_cal_io
 CL-4	status=built	test=t_cal_io, t_links
 CL-5	status=built	test=t_cal
 CL-6	status=built	test=t_cal_io
-CL-7	status=built	test=t_cal_io
+CL-7	status=built	test=t_cal_io	note=not in the DOS edition
 CL-8	status=built	test=t_cal_io
-CL-9	status=built	test=t_links
+CL-9	status=built	test=t_links	note=not in the DOS edition
+CL-10	status=built	test=t_cal_zone, t_cal_io	note=not in the DOS edition
+CL-11	status=partly built	test=t_cal_zone, t_cal_tty	note=invitations are written to a file and answers read from one; sending, and answering those of others, wait for Post
+CL-14	status=built	test=t_cal_zone, t_cal_tty	note=holidays that move with Easter are entered by hand; DOS shades the hours, but has no dialogs
+CL-15	status=built	test=t_gus_links	note=not in the DOS edition
 DK-1	status=partly built	test=t_desk_home, t_links	note=unread mail waits for Post
 DK-2	status=built	test=t_desk_home
 DK-3	status=built	test=t_desk_files, t_desk_pane
@@ -35,8 +57,8 @@ DK-4	status=built	test=t_desk_view
 DK-5	status=built	test=t_desk_home
 DK-6	status=built	test=t_desk_home, smoke
 DK-7	status=built	test=t_find, t_find_desk, t_links
-DK-10	status=partly built	test=t_cal_io, t_plan_ui, t_links	note=reminders; no list of finished jobs or of mail
-DK-12	status=partly built	test=t_docrec	note=the holder is shown; no command to take over a lock
+DK-10	status=partly built	test=t_cal_io, t_plan_ui, t_links, t_desk_more	note=reminders, print jobs and documents completed at the start; imports do not report there; mail comes with Post
+DK-12	status=built	test=t_docrec, t_desk_more
 FF-1	status=built	test=t_txgw, t_recfile
 FF-2	status=built	test=t_txgw
 FF-3	status=built	test=t_txgw, t_recfile, t_calc_file
@@ -44,8 +66,8 @@ FF-4	status=built	test=t_txgw, t_recfile, t_gss
 FF-6	status=built	test=t_calc_file
 FF-7	status=built	test=t_wr_batch, t_cards_io, t_cal_io, t_plan_io, t_notes_batch, t_calc_print, t_show_print
 LT-1	status=built	test=test-dos, smoke-dos
-LT-3	status=implemented, untested	note=the screen goes to video memory; CGA, mouse and 43 and 50 lines were never seen by a test
-LT-6	status=partly built	test=t_form, t_formnum	note=calculates without a coprocessor; no driver for an 8087
+LT-3	status=implemented, untested	test=t_tui_pc	note=the screen goes to video memory; CGA snow, mouse and 43 and 50 lines on a simulated machine only
+LT-6	status=implemented, untested	test=t_fpu	note=tested with the build host's coprocessor and an emulator; no real 8087 tried
 LT-8	status=built	test=t_print
 LT-15	status=built	test=t_print
 NT-1	status=built	test=t_notes, t_notes_index, t_notes_save
@@ -53,8 +75,13 @@ NT-2	status=built	test=t_notes, t_notes_save
 NT-3	status=built	test=t_notes
 NT-4	status=built	test=t_notes_index, t_notes
 NT-5	status=built	test=t_notes, t_notes_batch
+NT-6	status=built	test=t_gus_links	note=not in the DOS edition
+NT-7	status=built	test=t_gus_links	note=not in the DOS edition
+NT-8	status=partly built	test=t_gus_links	note=positions in notes, contacts, events, tasks, documents of Write (heading, bookmark, paragraph), workbooks (cells) and decks (slide); messages wait for Post; not in the DOS edition
 NT-9	status=built	test=t_notes, t_find
 NT-10	status=built	test=t_notes, t_notes_batch
+NT-12	status=built	test=t_gus_links	note=not in the DOS edition
+NT-13	status=built	test=t_gus_links	note=not in the DOS edition
 PL-1	status=built	test=t_plan, t_plan_ui
 PL-2	status=built	test=t_plan, t_plan_ui
 PL-3	status=built	test=t_plan_ui
@@ -62,23 +89,31 @@ PL-4	status=built	test=t_plan_ui, t_links
 PL-5	status=built	test=t_plan_ui
 PL-6	status=built	test=t_plan
 PL-7	status=built	test=t_plan_ui
-PL-8	status=built	test=t_plan_io
+PL-8	status=built	test=t_plan_io	note=not in the DOS edition
 PL-9	status=partly built	test=t_plan_ui	note=from other modules, with the source; mail waits for Post
 PL-11	status=built	test=t_plan, t_plan_ui
-PL-12	status=built	test=t_plan_io
+PL-12	status=built	test=t_plan_io	note=not in the DOS edition
 PL-13	status=built	test=t_plan, t_plan_io
 PR-1	status=built	test=t_print_layout
 PR-2	status=built	test=t_print_layout
-PR-3	status=built	test=t_print
-PR-4	status=partly built	test=t_print, test-print	note=spooler and printer port are untested
+PR-3	status=built	test=t_print, t_pr_chars, test-print
+PR-4	status=implemented, untested	test=t_print, test-print, t_appprint, t_prn	note=sent through a fake spooler and a simulated printer port; no real printer tried
 PR-5	status=built	test=t_print, test-print
 PR-6	status=built	test=t_print
 PR-7	status=built	test=t_print, t_wr_page
 PR-8	status=built	test=t_print_layout
 PR-9	status=built	test=t_print, tests/print
 PR-10	status=built	test=t_chart, test-print
-PR-11	status=partly built	test=t_print_layout	note=page count; no cross-references or table of contents
-PR-12	status=partly built	test=t_show_print, t_cards_io	note=handouts and labels; no envelopes
+PR-11	status=built	test=t_print_layout, t_print_sect, tests/print/write.sh
+PR-12	status=built	test=t_show_print, t_cards_io, t_cards_more
+PR-13	status=built	test=t_print_sect, t_gsssrc, tests/print/write.sh
+PR-14	status=partly built	test=t_appprint, t_wr_page	note=queue of the session; others than Write print at once
+PR-15	status=built	test=t_pr_type, t_print_sect, test-print	note=box in the dialogs of Write
+PR-16	status=built	test=t_pr_type, test-print	note=box in the dialogs of Write
+PR-17	status=partly built	test=t_print_sect, tests/print/write.sh	note=PDF and PCL show a frame with the name
+PR-18	status=built	test=t_pr_file, test-print
+PR-19	status=built	test=t_print_sect, t_gsssrc, tests/print/write.sh
+PR-20	status=partly built	test=t_pr_file, test-print	note=drivers fx and lq, accents in t_pr_chars; in the print dialogs of Write and Show; no real printer tried
 SH-1	status=built	test=t_show
 SH-2	status=built	test=t_show, t_show_tty
 SH-3	status=built	test=t_show_tty
@@ -87,7 +122,7 @@ SH-5	status=built	test=t_show, t_show_print
 SH-6	status=built	test=t_show_tty
 SH-7	status=built	test=t_show, t_show_tty
 SH-8	status=built	test=t_show, t_show_print
-SH-9	status=partly built	test=t_show_chart	note=charts, with a dialog; no linked tables
+SH-9	status=partly built	test=t_show_chart	note=charts, with a dialog; no linked tables; not in the DOS edition, but for charts typed into a slide
 SH-13	status=built	test=t_show_print
 SY-1	status=built	test=t_txop, t_txstore
 SY-2	status=built	test=t_doc, t_docrec
@@ -97,19 +132,20 @@ SY-5	status=built	test=t_calc_ops, t_recop
 SY-6	status=partly built	test=t_hist	note=no authorship of single passages
 SY-7	status=built	test=t_wr_note
 TK-1	status=built	test=t_scr_core, t_scr_tty, t_scr_gold
-TK-2	status=partly built	test=t_tui_dlg, t_tui_menu, t_tui_std	note=no tabs, and no grid as a widget
+TK-2	status=built	test=t_tui_dlg, t_tui_menu, t_tui_std, t_tui_wid
 TK-3	status=built	test=t_tui_win
 TK-4	status=built	test=t_scr_key, t_tui_keys
 TK-5	status=built	test=t_scr_core
-TK-6	status=partly built	test=t_tui_keys	note=the user's map is there; no WordStar or 1-2-3 map
+TK-6	status=partly built	test=t_tui_keys, t_ed_ws, t_man	note=WordStar and 1-2-3 maps, two-key sequences, gus keys --check and --list; the / menu tree of 1-2-3 is Calc's
 TK-7	status=built	test=t_tui_std
 TK-8	status=built	test=t_scr_tty
-TK-9	status=partly built	test=t_scr_key, t_scr_core, t_tui_win	note=the driver of a PC mouse is untested
-TK-10	status=partly built	test=t_tui_help	note=no printed manual from the same sources
+TK-9	status=implemented, untested	test=t_scr_key, t_scr_core, t_tui_win, t_tui_wid, t_tui_pc	note=xterm and a simulated INT 33h; no real PC mouse
+TK-10	status=built	test=t_tui_help, t_man
 TK-11	status=built	test=t_tui_keys
 TK-12	status=built	test=t_tui_keys
 TK-13	status=built	test=t_tui_help
-TK-14	status=partly built	test=t_tui_date, t_notes	note=date picker and quick note; no calculator, character table or clipboard history
+TK-14	status=built	test=t_tui_date, t_notes, t_acc
+TK-15	status=partly built	test=t_tui_lin, t_lin_ed	note=kit, editor and lists; cells, dates, charts and slides have no lines of their own yet; no screen reader tried
 TK-16	status=built	test=t_scr_gold, tests/screens
 WR-1	status=partly built	test=t_ed_edit, t_wr, gate-g1	note=undo is limited by memory
 WR-2	status=built	test=t_ed_edit, t_ed_tty
@@ -125,9 +161,45 @@ WR-11	status=built	test=t_docrec, t_wr
 WR-12	status=built	test=t_hist, t_wr_note
 WR-13	status=built	test=t_wr_note
 WR-14	status=built	test=t_ed_sug, t_wr_sug
-WR-16	status=partly built	test=t_wr_find, tests/print	note=footnotes side by side merge
-WR-18	status=partly built	test=t_wr_find, t_wr_page	note=no author, cross-reference, table of contents
-WR-19	status=partly built	test=t_wr_find	note=any document as a template; none are supplied
+WR-15	status=built	test=t_txtable, t_ed_table, t_wr_struc, tests/print/write.sh	note=no nested tables or joined cells; a cell is one paragraph
+WR-16	status=built	test=t_txgw, t_wr_find, tests/print
+WR-17	status=built	test=t_wr_struc, t_show
+WR-18	status=built	test=t_wr_find, t_wr_struc, tests/print/write.sh
+WR-19	status=built	test=t_wr_tmpl, t_wr_find
 WR-20	status=built	test=t_wr_find, t_wr_sug
 WR-21	status=built	test=t_wr_find
 WR-22	status=built	test=t_print, tests/print
+WR-23	status=built	test=t_wr_struc, tests/print/write.sh	note=DOS reads and prints them, but cannot edit them
+WR-26	status=partly built	test=t_wr_merge	note=from Cards, record files and CSV to print; Base (Phase 4) and Post (Phase 3) are seams; not in the DOS edition
+WR-27	status=partly built	test=t_wr_link	note=tables and charts from Calc; queries need Base (Phase 4); DOS shows the title of a chart
+WR-28	status=partly built	test=t_wr_thes, t_wr_style	note=the thesaurus is a hand-made list of 1,467 words; English only; not in the DOS edition
+WR-29	status=built	test=tests/print/write.sh, t_print_sect
+WR-30	status=built	test=t_wr_struc, tests/print/write.sh	note=PDF and PCL print a frame with the name; DOS prints them, but cannot insert them
+WR-31	status=built	test=t_wr_book	note=not in the DOS edition
+WR-32	status=partly built	test=t_wr_rtf	note=not in GUS for DOS
+WR-33	status=built	test=t_wr_struc, tests/print/write.sh
+LT-9	status=built	test=t_mem	note=run on DOS under emu2; time of a page-in on a real disk not measured
+LT-10	status=partly built	test=t_sync, smoke	note=packets merge records and whole documents; no merge of operations, which needs SY-9 (Phase 3)
+LT-11	status=partly built	test=t_term, t_teemu, t_ser, t_uart, tools/rig/term.py	note=the serial driver for DOS is untested on hardware; no TCP (LT-12)
+LT-16	status=planned	note=needs the server of Phase 3
+SY-8	status=partly built	test=t_sync, smoke	note=by packet file: records are merged, other documents exchanged whole; operations need SY-9 (Phase 3)
+SY-18	status=planned	note=the spec has it under co-editing, which needs the server of Phase 3 (SY-14)
+SY-19	status=partly built	test=t_desk_more, t_dockeep	note=settings and rule are there; src/doc does not apply them yet
+SY-20	status=planned	note=design objects come with Base in Phase 4
+DK-16	status=partly built	test=t_desk_pack, t_tmxfer, tools/rig/term.py	note=Unix: tar and mtools of the system, rz and sz if installed; DOS: XMODEM and YMODEM only; untested with real floppies; DOS: no archives
+DK-8	status=built	test=t_clip, t_clip_use	note=Write, Notes, Calc, Cards and dialog fields; Plan and Cal have no command to copy
+DK-9	status=implemented, untested	test=t_desk_more	note=tested with small scripts in place of lpq and lprm; no real spooler tried. DOS shows the jobs of the session
+DK-11	status=built	test=t_desk_more	note=not in the DOS edition
+DK-15	status=built	test=t_desk_more	note=not in the DOS edition
+DK-17	status=built	test=t_findix, t_desk_more	note=not in the DOS edition
+CD-12	status=implemented, untested	test=t_cards, t_term, tools/rig/term.py	note=against a simulated modem; no real one was tried
+AD-7	status=built	test=t_admin	note=gus admin check; not in the DOS edition
+AD-8	status=built	test=t_admin, smoke	note=off until the user turns it on; not in the DOS edition
+FF-5	status=built	test=t_title, t_desk_files, t_tui_std	note=long title in the document; Desk, recent list, windows and file dialogs show it
+FF-8	status=built	test=t_maint	note=gus dump; .gsx states of packets are dumped as bytes
+AD-1	status=built	test=dist-check host	note=make install and install.sh in the Unix archives
+AD-2	status=partly built	test=t_maint	note=gus migrate with steps for .gc and .grf; no format has a second major version yet, so nothing upgrades on opening, and there is no export to an older version; not in the DOS edition
+LT-2	status=implemented, untested	test=t_xmem, t_mem	note=tested with simulated EMS and XMS managers only; no real driver tried
+LT-4	status=built	test=t_title	note=titles kept in the document, 8.3 names made from them
+LT-5	status=implemented, untested	test=t_prn, t_appprint	note=tested with a simulated printer BIOS only; no real port or printer tried
+LT-7	status=implemented, untested	test=dist-check floppy, t_unlz	note=sets of 1.44 MB and 720 KB disks, as many as needed; Write runs from one or two; tried under emu2 only, on no real floppy; choosing modules is a stretch goal that works

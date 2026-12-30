@@ -40,6 +40,8 @@ typedef struct Help {
     u16 start;                  /* of the body, after the title */
     u16 nlines, nlinks;
     Place here;                 /* sel: link chosen or NO_LINK */
+    MemH told;                  /* linear mode: this text, */
+    u16 told_top;               /* from here on, was told */
     u8 nback;
     Place back[HISTORY];
 } Help;
@@ -340,19 +342,9 @@ static void step(Help *h, int d)
 
 /* ================= topics ================= */
 
-static OsFile open_file(void)
-{
-    char path[GUS_PATH_MAX], dir[GUS_PATH_MAX];
-    int r = os_dir_lib(dir, sizeof dir);
-
-    if (r == GE_OK)
-        r = os_path_join(path, sizeof path, dir, "gus.hlp");
-    return r == GE_OK ? os_open(path, OS_RD) : r;
-}
-
 int tui_help_has(const char *topic)
 {
-    OsFile f = open_file();
+    OsFile f = tui_hlp_open();
     u32 at;
     u16 len;
     int r;
@@ -367,7 +359,7 @@ int tui_help_has(const char *topic)
 /* Reads a topic into a new block. */
 static int load(const char *name, MemH *m, u16 *len)
 {
-    OsFile f = open_file();
+    OsFile f = tui_hlp_open();
     u32 at;
     int r;
 
@@ -641,12 +633,65 @@ static int mouse(Help *h, const TuiEvent *ev)
     return 1;
 }
 
+/* The shown text of a link. */
+static void link_name(const Help *h, u16 link, char *buf, u16 size)
+{
+    const u8 *t = (const u8 *)mem_lock(h->text);
+    u16 at, n = 0;
+
+    for (at = h->start; at < h->len; at++)
+        if (t[at] == HLP_LINK && link-- == 0)
+            break;
+    for (at = skip_name(t, at, h->len);
+         at < h->len && t[at] != HLP_ENDLINK && n + 1 < size; at++)
+        buf[n++] = (char)(t[at] == '\n' ? ' ' : t[at]);
+    buf[n] = 0;
+    mem_unlock(h->text);
+}
+
+/* Linear mode: a page of a new topic, the rows that scrolling brings, and the
+ * link that is chosen. */
+static void help_line(Help *h, u16 what)
+{
+    const int height = text_height(h);
+    char buf[80];
+    int from = 0, to = height, by;
+
+    if (what != TUI_LN_HERE || tui_nlaters)
+        return;
+    if (h->told == h->text) {
+        by = (int)h->here.top - (int)h->told_top;
+        if (by > 0 && by < height)
+            from = height - by;
+        else if (by <= 0 && -by < height)
+            to = -by;
+    } else if (h->told != 0) {
+        tui_sayf(tui_str(STR_LN_WINDOW), h->win->title);
+    }
+    if (from < to)
+        tui_say_rows(h->win, BAR + from, BAR + to);
+    h->told = h->text;
+    h->told_top = h->here.top;
+    if (h->here.sel != NO_LINK) {
+        gus_strlcpy(buf, tui_str(STR_LN_LINK), sizeof buf);
+        buf[strlen(buf) - 2] = 0;       /* its "%s" */
+        link_name(h, h->here.sel, buf + strlen(buf),
+                  (u16)(sizeof buf - strlen(buf)));
+        tui_line(buf, -1, h->here.sel);
+    }
+    tui_said();
+}
+
 static int help_event(TuiWin *w, const TuiEvent *ev)
 {
     Help *h = (Help *)tui_win_data(w);
     u16 gen = tui_win_gen;
     int r = 0;
 
+    if (ev->type == TUI_EV_LINE) {
+        help_line(h, ev->key);
+        return 0;
+    }
     if (ev->type == TUI_EV_KEY)
         r = move_key(h, ev->key);
     else if (ev->type == TUI_EV_CHAR)

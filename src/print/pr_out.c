@@ -1,6 +1,8 @@
-/* pr_out.c -- numbers and strings in PostScript and PDF syntax. */
+/* pr_out.c -- numbers and strings in PostScript and PDF syntax; arrays that
+ * grow. */
 #include "pr_int.h"
 #include "guscore.h"
+#include <string.h>
 
 /* Three digits of v < 1000. Counting is faster than dividing on the 68010
  * and the 8086. */
@@ -87,10 +89,38 @@ u16 pr_short_string(char *buf, const u8 *s, u16 n)
     return (u16)(d - buf);
 }
 
+int pr_grow(MemH *h, u16 *have, u16 need, u16 cap, u16 unit)
+{
+    u16 size = GUS_MAX(*have, 16);
+    u8 *p;
+    int err;
+
+    if (need <= *have)
+        return GE_OK;
+    if (need > cap)
+        return GE_TOOBIG;
+    while (size < need)
+        size = (u16)(size * 2);
+    size = GUS_MIN(size, cap);
+    if (*h == 0) {
+        *h = mem_alloc((u16)(size * unit));
+        err = *h != 0 ? GE_OK : GE_NOMEM;
+    } else {
+        err = mem_resize(*h, (u16)(size * unit));
+    }
+    if (err != GE_OK)
+        return err;
+    p = (u8 *)mem_lock(*h) + (u16)(*have * unit);
+    memset(p, 0, (u16)((u16)(size - *have) * unit));
+    mem_unlock(*h);
+    *have = size;
+    return GE_OK;
+}
+
 /* Longest piece of a string on one line; the DSC allow 255 characters. */
 #define PIECE 180
 
-void pr_put_string(IoWr *w, const u8 *s, u16 n)
+static void put_string(IoWr *w, const u8 *s, u16 n, int doc)
 {
     u16 k, col = 0;
     u8 c;
@@ -107,14 +137,23 @@ void pr_put_string(IoWr *w, const u8 *s, u16 n)
             io_write(w, s, k);
         } else {
             k = 1;
-            c = *s;
-            if (c == PR_BULLET) {
-                io_write(w, "\\225", 4);
-            } else if (c < 32 || c > 126) {
-                io_putc(w, ' ');
-            } else {
+            c = doc ? pr_char_pdfdoc(*s) : *s;
+            if (c == '(' || c == ')' || c == '\\') {
                 io_putc(w, '\\');
                 io_putc(w, c);
+            } else if (is_plain(c)) {
+                io_putc(w, c);
+            } else if (c < 128) {
+                io_putc(w, ' ');
+            } else if (!doc && (c == 0x81 || c == 0x8D || c == 0x8F ||
+                                c == 0x90 || c == 0x9D)) {
+                io_putc(w, '?');
+            } else {
+                io_putc(w, '\\');
+                io_putc(w, '0' + (c >> 6));
+                io_putc(w, '0' + ((c >> 3) & 7));
+                io_putc(w, '0' + (c & 7));
+                col = (u16)(col + 3);
             }
         }
         s += k;
@@ -122,4 +161,14 @@ void pr_put_string(IoWr *w, const u8 *s, u16 n)
         col = (u16)(col + k);
     }
     io_putc(w, ')');
+}
+
+void pr_put_string(IoWr *w, const u8 *s, u16 n)
+{
+    put_string(w, s, n, 0);
+}
+
+void pr_put_doc_string(IoWr *w, const u8 *s, u16 n)
+{
+    put_string(w, s, n, 1);
 }

@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 29 8
+text
+|  File  Edit  Contact  View  Tools  Window  Help                                |
+|------------------------------------ ff.grf ------------------------------------|
+|All contacts                                                                   ^|
+|Last name        Company          Phone        | Analysts                      :|
+|Analysts                                       | Group, members: 3             :|
+|Babbage, Charles                               |                               :|
+|Board      +------------------------ Field -------------------------+          :|
+|Hopper, Gra|                                                        |          :|
+|Lovelace, A|  Name:     Shirt                                       |          :|
+|LOVELACE, A|                                                        |          :|
+|Turing, Ala|  Kind:     Text, one line                 v            |          :|
+|           |                                                        |          :|
+|           |  Words:                                                |          :|
+|           |                                                        |          :|
+|           |                                                        |          :|
+|           |       Remove         <   OK   >    < Cancel >          |          :|
+|           |                                                        |          :|
+|           +--------------------------------------------------------+          :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               :|
+|                                               |                               v|
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccc........cccccccccccccccccccccccccccccccccccc|
+|................................................................................|
+|ddddddddd........ddddddd..........ddddd........c...............................c|
+|aaaaaaaa.......................................c...............................c|
+|...............................................c...............................c|
+|...........ccccccccccccccccccccccccc.ddddddcccccccccccccccccccccccccc..........c|
+|...........c........................................................c..........c|
+|...........c..d.........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee............c..........c|
+|...........c........................................................c..........c|
+|...........c..d.........ffffffffffffffffffffffffffffffff............c..........c|
+|...........c........................................................c..........c|
+|...........c..d.....................................................c..........c|
+|...........c........................................................c..........c|
+|...........c........................................................c..........c|
+|...........c......................dddddddddd...d....................c..........c|
+|...........c........................................................c..........c|
+|...........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..........c|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c...............................c|
+|...............................................c................................|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

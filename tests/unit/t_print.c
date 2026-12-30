@@ -23,7 +23,7 @@ static void test_metrics(void)
     CHECK_EQ(pr_char_width(PR_TIMES, 39), 180);
     CHECK_EQ(pr_char_width(PR_TIMES, 96), 333);
     CHECK_EQ(pr_char_width(PR_TIMES, '~'), 541);
-    CHECK_EQ(pr_char_width(PR_TIMES, 200), 250);
+    CHECK_EQ(pr_char_width(PR_TIMES, 200), 611);
     CHECK_EQ(pr_char_width(PR_TIMES, 9), 250);
     CHECK_EQ(pr_char_width(PR_HELV, 'A'), 667);
     CHECK_EQ(pr_char_width(PR_HELV, 39), 191);
@@ -226,6 +226,7 @@ static void test_pdf(void)
     u32 off, len;
 
     sample();
+    pr_compress = 0;            /* t_pr_file.c has it with 1 */
     n = print(&pr_drv_pdf, 0);
     CHECK_EQ(pages, 3);
     CHECK(strncmp(s, "%PDF-1.4\n", 9) == 0);
@@ -487,6 +488,7 @@ static void test_direct(void)
     u32 used = mem_used();
     u16 i;
 
+    pr_compress = 0;
     pr_page_default(&page, "a4");
     strcpy(page.title, "Deck");
     strcpy(page.header[0], "&t");

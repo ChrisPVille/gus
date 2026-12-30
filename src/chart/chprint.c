@@ -480,7 +480,7 @@ int ch_print_phase(ChDraw *w)
 static int print_text(ChDraw *w, const ChDesc *d, const ChData *data,
                       PrOut *o, PrLen x, PrLen y, PrLen width, PrLen height)
 {
-    const PrLen cw = 7200L, ch = 12000L;
+    const PrLen cw = pr_cell_w(o->page), ch = pr_cell_h(o->page);
     PrLen cols = width / cw, rows = height / ch;
     ChCanvas c;
     u16 i, n;

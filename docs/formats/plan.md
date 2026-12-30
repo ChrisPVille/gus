@@ -38,7 +38,7 @@ another order: they are found by name. A field that is missing counts as empty.
 | `anchor` | date | Day the repeating series began with |
 | `since` | stamp | The clock of the time log runs since then |
 | `log` | memo | Time spent: lines `2026-12-29 45 What was done`, the minutes in the middle, the text may be missing. Other lines are ignored and kept |
-| `source` | text | What the task is about: a path, or any text |
+| `source` | text | What the task is about: a path, a [link](links.md), or any text |
 | `note` | memo | |
 
 ### Repeating tasks

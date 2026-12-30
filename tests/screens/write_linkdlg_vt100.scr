@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 32 5
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+--------------------------------- doc.gw - D ---------------------------------+|
+||Before.                                                                       ^|
+||+-----+-------------------- Linked Table or Chart ---------------------+----+ :|
+||| Part|                                                                |    | :|
+||+-----|  Workbook:  my costs.gc                         < Files... >   |----+ :|
+||| Bolt|                                                                |    | :|
+||+-----|  Sheet:     (the first)            v                           |----+ :|
+||| Nut |                                                                |    | :|
+||+-----|  Range:     A1:B3                                              |----+ :|
+||| Wash|                                                                |    | :|
+||+-----| + Show as -------------------------------------------------+   |----+ #|
+||Betwee| | ( ) Table                                                |   |      :|
+||      | | (*) Chart:   bar            v                            |   |      :|
+|| 1.5+ | |    Title:    Prices                                      |   |      :|
+||    | | +----------------------------------------------------------+   |      :|
+||    | |                                                                |      :|
+|| 1.0+ |                  <    OK    >    <  Cancel  >                  |      :|
+||    | |                                                                |      :|
+||    | +----------------------------------------------------------------+      :|
+|| 0.5+   ####################                                                  :|
+||    |   ####################       #####################                      v|
+|+------------------------------------------------------------------------------+|
+| Links: 2, changed: 2                    Pg  1 Par   3 Ln 1 Col 41 th      INS* |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|cccccccccccccccccccccccccccc.ddddddddddddddddddddddccccccccccccccccccccccccccc.c|
+|cc.ddddc................................................................c....c.c|
+|cccccccc......d......aaaaaaaaaaaeeeeeeeeeeeeeeeeeeeeeee....d............cccccc.c|
+|cc.ddddc................................................................c....c.c|
+|cccccccc..d..........ffffffffffffffffffffffff...........................cccccc.c|
+|cc.....c................................................................c....c.c|
+|cccccccc..d..........ffffffffffffffffffffffff...........................cccccc.c|
+|cc.....c................................................................c....c.c|
+|cccccccc.c.........cccccccccccccccccccccccccccccccccccccccccccccccccc...cccccc..|
+|c......c.c.....d....................................................c...c......c|
+|c......c.c.....d........ffffffffffffffff............................c...c......c|
+|c....c.c.c.....d........ffffffffffffffffffffffffffffffffffffffffff..c...c......c|
+|c....c.c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc...c......c|
+|c....c.c................................................................c......c|
+|c....c.c..................dddddddddddd..................................c......c|
+|c....c.c................................................................c......c|
+|c....c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......c|
+|c....c.........................................................................c|
+|c....c..........................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=03 color=07
+f mono=02 color=07

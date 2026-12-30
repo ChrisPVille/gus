@@ -1,0 +1,57 @@
+gus-screen 1
+size 80 24
+cursor 12 1
+text
+|  File  Edit  Window                                                            |
+| Worksheet  Range  Copy  Move  File  Print  Graph  Data  System  Quit           |
+| What Range does                                                                |
+|| truth universally acknowledged, that a single man in possession of a good for:|
+||universally acknowledged, that a single man in possession of a good fortune, m:|
+||ally acknowledged, that a single man in possession of a good fortune, must be :|
+||knowledged, that a single man in possession of a good fortune, must be in want:|
+||ged, that a single man in possession of a good fortune, must be in want of a w:|
+|| is a truth universally acknowledged, that a single man in possession of a goo:|
+||ruth universally acknowledged, that a single man in possession of a good fortu:|
+||iversally acknowledged, that a single man in possession of a good fortune, mus:|
+||ly acknowledged, that a single man in possession of a good fortune, must be in:|
+||owledged, that a single man in possession of a good fortune, must be in want o:|
+||d, that a single man in possession of a good fortune, must be in want of a wif:|
+||s a truth universally acknowledged, that a single man in possession of a good :|
+||th universally acknowledged, that a single man in possession of a good fortune:|
+||ersally acknowledged, that a single man in possession of a good fortune, must :|
+|| acknowledged, that a single man in possession of a good fortune, must be in w:|
+||ledged, that a single man in possession of a good fortune, must be in want of :|
+|| that a single man in possession of a good fortune, must be in want of a wife.:|
+||a truth universally acknowledged, that a single man in possession of a good fo:|
+|| universally acknowledged, that a single man in possession of a good fortune, v|
+|+------------------------------------------------------------------------------+|
+| Arrows or first letter choose  Enter takes  Esc goes back                      |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|...........aaaaaaa..............................................................|
+|................................................................................|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbbbbaaaaaaaaaaaaaaaaaaaaaaaabbbbbaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg

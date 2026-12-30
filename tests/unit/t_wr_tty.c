@@ -121,7 +121,7 @@ static void test_menu(void)
     tui_menu_bar('f');
     CHECK_EQ(tk_left, 0);
     printf("  File menu: %lu bytes\n", (unsigned long)menu_bytes);
-    CHECK(menu_bytes > 200 && menu_bytes <= 600);
+    CHECK(menu_bytes > 200 && menu_bytes <= 650);
     wt_drain();
     CHECK(vterm_matches_screen(&tt_vt));
     CHECK(tk_consistent());

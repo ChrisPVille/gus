@@ -1,0 +1,17 @@
+%gus write 1
+%template Fax cover sheet
+%page a4
+@title Fax
+@tr \b{To}	[Name]
+@tr \b{Company}	[Company]
+@tr \b{Fax number}	[Number]
+@tr \b{From}	[Your name]
+@tr \b{Telephone}	[Number]
+@tr \b{Fax number}	[Your number]
+@tr \b{Date}	\f{date}
+@tr \b{Pages}	\f{pages}, with this one [change it if more follow]
+@tr \b{About}	[What it is about]
+@p
+@p [Message]
+@p
+@p If a page is missing or cannot be read, please call the number above.

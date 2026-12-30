@@ -67,6 +67,8 @@ void tui_status_msg(const char *text)
 {
     gus_strlcpy(msg, text, sizeof msg);
     msg_left = MSG_TICKS;
+    if (tui_linear)
+        tui_say(text);
     damage(0);
 }
 
@@ -102,6 +104,11 @@ void tui_status_tick(void)
 {
     if (msg_left && --msg_left == 0)
         damage(0);
+}
+
+int tui_status_timed(void)
+{
+    return msg_left > 0;
 }
 
 void tui_status_reset(void)

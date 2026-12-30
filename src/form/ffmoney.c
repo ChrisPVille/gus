@@ -463,3 +463,217 @@ int ff_money(FmCall *c)
     }
     return rc ? rc : ret_x(c, &r);
 }
+
+/* ---- the second table ---- */
+
+/* CUMIPMT and CUMPRINC(rate, n, pv, first, last, type): what the payments
+ * first..last pay of interest, or back. s.i[0] is the payment that is next;
+ * the rest of the loan and the sum are in the room of the evaluator. */
+static int cumulated(FmCall *c, const FmX *x)
+{
+    FmAux *aux = fm_aux(c->eval);
+    FmX *s, i;
+    i32 n, first, last, type;
+    int rc = fm_arg_int(c, 1, &n);
+
+    if (!rc)
+        rc = fm_arg_int(c, 3, &first);
+    if (!rc)
+        rc = fm_arg_int(c, 4, &last);
+    if (!rc)
+        rc = fm_arg_int(c, 5, &type);
+    if (rc)
+        return rc;
+    if (!aux || x[0].hi == 0 || x[0].neg || n < 1 || x[2].hi == 0 ||
+        x[2].neg || first < 1 || last < first || last > n || type < 0 ||
+        type > 1)
+        return FME_NUM;
+    s = aux->u.x;                       /* rest, sum, payment */
+    if (c->phase == 0) {
+        fx_int(&i, 0);
+        s[0] = x[2];
+        s[1] = i;
+        rc = payment(&s[2], &x[0], &x[1], &x[2], &i, (int)type);
+        if (rc)
+            return rc;
+        c->s.i[0] = 1;
+        c->phase = 1;
+    }
+    for (; c->s.i[0] <= last; c->s.i[0]++) {
+        if (c->eval->left == 0)
+            return FM_YIELD;
+        c->eval->left--;
+        fm_charge(c->eval, 3);
+        fx_mul(&i, &s[0], &x[0]);       /* the interest of a period */
+        negate(&i);
+        if (type && c->s.i[0] == 1)
+            fx_int(&i, 0);
+        if (c->s.i[0] >= first && c->def->what == V_CUMIPMT)
+            fx_add(&s[1], &s[1], &i);
+        fx_sub(&i, &s[2], &i);          /* and what is paid back */
+        if (c->s.i[0] >= first && c->def->what == V_CUMPRINC)
+            fx_add(&s[1], &s[1], &i);
+        fx_add(&s[0], &s[0], &i);
+    }
+    return ret_x(c, &s[1]);
+}
+
+/* DB(cost, salvage, life, period, months in the first year): the rate has
+ * three digits. */
+static int declining(FmCall *c, const FmX *x)
+{
+    FmX r, t, total, d, twelve;
+    FmNum n;
+    i32 life, period, months = 12, i;
+    int rc = fm_arg_int(c, 2, &life);
+
+    if (!rc)
+        rc = fm_arg_int(c, 3, &period);
+    if (!rc && c->argc > 4)
+        rc = fm_arg_int(c, 4, &months);
+    if (rc)
+        return rc;
+    if (life < 1 || life > 1000 || period < 1 || months < 1 || months > 12 ||
+        x[0].neg || x[1].neg || period > life + (months < 12))
+        return FME_NUM;
+    if (x[0].hi == 0)
+        return fm_ret_int(c, 0);
+    fx_div(&r, &x[1], &x[0]);
+    fx_int(&t, life);
+    fx_div(&t, &fx_one, &t);
+    if (r.hi) {
+        rc = fx_pow(&r, &r, &t);
+        if (rc)
+            return rc;
+    }
+    fx_sub(&r, &fx_one, &r);
+    rc = fx_to(&n, &r);
+    if (!rc)
+        rc = fm_round_dec(&n, &n, 3, 0);
+    if (rc)
+        return rc;
+    fx_from(&r, &n);
+    fx_int(&twelve, 12);
+    fx_int(&total, 0);
+    fx_int(&d, 0);
+    fm_charge(c->eval, (u16)(4 * period));
+    for (i = 1; i <= period; i++) {
+        fx_sub(&d, &x[0], &total);
+        fx_mul(&d, &d, &r);
+        if (i == 1 || i > life) {
+            fx_int(&t, i == 1 ? months : 12 - months);
+            fx_mul(&d, &d, &t);
+            fx_div(&d, &d, &twelve);
+        }
+        fx_add(&total, &total, &d);
+    }
+    return ret_x(c, &d);
+}
+
+/* MIRR(values, rate paid, rate earned): s.i[0] values; in the room: what the
+ * income grows to, what the payments were worth at first, 1 / (1 + rate)^i. */
+static int modified_irr(FmCall *c)
+{
+    FmAux *aux = fm_aux(c->eval);
+    FmX *s, x, y;
+    FmVal v;
+    FmNum n, a, b;
+    int rc;
+
+    if (!aux)
+        return FME_NUM;
+    s = aux->u.x;
+    if (c->phase == 0) {
+        rc = fm_arg_value(c, 1);
+        if (!rc)
+            rc = fm_arg_value(c, 2);
+        if (rc)
+            return rc;
+        fx_int(&s[0], 0);
+        fx_int(&s[1], 0);
+        s[2] = fx_one;
+        c->phase = 1;
+    }
+    rc = fm_arg_num(c, 1, &a);
+    if (!rc)
+        rc = fm_arg_num(c, 2, &b);
+    if (rc)
+        return rc;
+    while ((rc = fm_next_number(c, 0, 0, &v)) == 0) {
+        fm_charge(c->eval, 3);
+        fx_from(&x, &b);
+        fx_add(&x, &x, &fx_one);
+        fx_mul(&s[0], &s[0], &x);
+        fm_val_num(&v, &n);
+        fx_from(&y, &n);
+        if (y.neg) {
+            fx_mul(&y, &y, &s[2]);
+            fx_sub(&s[1], &s[1], &y);
+        } else {
+            fx_add(&s[0], &s[0], &y);
+        }
+        fx_from(&x, &a);
+        fx_add(&x, &x, &fx_one);
+        rc = fx_div(&s[2], &s[2], &x);
+        if (rc)
+            return rc;
+        c->s.i[0]++;
+    }
+    if (rc != FM_LAST)
+        return rc;
+    if (c->s.i[0] < 2 || s[0].hi == 0 || s[0].neg)
+        return FME_DIV0;
+    rc = fx_div(&x, &s[0], &s[1]);
+    if (rc)
+        return rc;
+    fx_int(&y, c->s.i[0] - 1);
+    fx_div(&y, &fx_one, &y);
+    rc = fx_pow(&x, &x, &y);
+    if (rc)
+        return rc;
+    fx_sub(&x, &x, &fx_one);
+    return ret_x(c, &x);
+}
+
+int ff_fund(FmCall *c)
+{
+    const int what = c->def->what;
+    FmX x[6], g, a;
+    i32 n;
+    u8 i;
+    int rc;
+
+    if (what == V_MIRR)
+        return modified_irr(c);
+    for (i = 0; i < 6; i++) {
+        rc = arg_x(c, i, &x[i]);
+        if (rc)
+            return rc;
+    }
+    if (what == V_CUMIPMT || what == V_CUMPRINC)
+        return cumulated(c, x);
+    fm_charge(c->eval, (u16)(fm_wide ? 20 : 150));
+    if (what == V_DB)
+        return declining(c, x);
+    /* EFFECT(rate, times a year) and NOMINAL */
+    rc = fm_arg_int(c, 1, &n);
+    if (rc)
+        return rc;
+    if (x[0].hi == 0 || x[0].neg || n < 1)
+        return FME_NUM;
+    fx_int(&x[1], n);
+    if (what == V_EFFECT) {             /* what a payment of 1 grows to, */
+        fx_div(&x[0], &x[0], &x[1]);    /* times the rate */
+        rc = growth(&x[0], &x[1], 0, &g, &a);
+        fx_mul(&a, &a, &x[0]);
+        return rc ? rc : ret_x(c, &a);
+    }
+    fx_add(&a, &fx_one, &x[0]);
+    fx_div(&g, &fx_one, &x[1]);
+    rc = fx_pow(&a, &a, &g);
+    if (rc)
+        return rc;
+    fx_sub(&a, &a, &fx_one);
+    fx_mul(&a, &a, &x[1]);
+    return ret_x(c, &a);
+}

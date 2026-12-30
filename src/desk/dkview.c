@@ -8,6 +8,7 @@
  */
 #include "gus.h"
 #include "guscore.h"
+#include "gusdoc.h"
 #include "app_int.h"
 #include "desk_int.h"
 #include "gusres.h"
@@ -24,7 +25,9 @@
 
 typedef struct View {
     TuiWin *win;
-    char path[GUS_PATH_MAX];
+    char path[GUS_PATH_MAX];    /* what is read: the file or, if it is older
+                                 * than what was saved, a copy */
+    u8 copy;                    /* to be removed */
     char info[100];
     u32 size;
     MemH pages;
@@ -438,12 +441,19 @@ static int view_event(TuiWin *w, const TuiEvent *ev)
     return 0;
 }
 
+static void view_free(View *v)
+{
+    if (v->copy)
+        os_remove(v->path);
+    mem_free(v->pages);
+    mem_pfree(v);
+}
+
 static void view_destroy(TuiWin *w)
 {
     View *v = (View *)tui_win_data(w);
 
-    mem_free(v->pages);
-    mem_pfree(v);
+    view_free(v);
 }
 
 static const TuiWinClass view_class = {
@@ -481,7 +491,7 @@ static void describe_as(char *buf, u16 size, int binary, const OsStat *st)
 
 static int view_describe(const char *path, char *buf, u16 size)
 {
-    static u8 b[256];
+    u8 b[256];
     OsStat st;
     OsFile f;
     i16 n;
@@ -505,15 +515,20 @@ static int view_describe(const char *path, char *buf, u16 size)
 /* Fills v; the first page is read. */
 static int load(View *v, const char *path)
 {
+    char abs[GUS_PATH_MAX];
     const GusModule *m;
     OsStat st;
     OsFile f;
     u16 n;
     int r, k;
 
-    r = os_path_abs(v->path, sizeof v->path, path);
-    if (r == GE_OK)
+    r = os_path_abs(abs, sizeof abs, path);
+    if (r == GE_OK) {
+        v->copy = doc_as_saved(abs, v->path, sizeof v->path) == 1;
+        if (!v->copy)
+            gus_strlcpy(v->path, abs, sizeof v->path);
         r = os_stat(v->path, &st);
+    }
     if (r != GE_OK)
         return r;
     if (st.is_dir)
@@ -534,7 +549,7 @@ static int load(View *v, const char *path)
     v->hex = (u8)is_binary(chunk, n);
     v->wrap = 1;
     describe_as(v->info, sizeof v->info, v->hex, &st);
-    m = app_module_for(v->path);
+    m = app_module_for(abs);
     if (m != NULL && m != &view_module && m->describe != NULL &&
         app_module_use(m) == GE_OK)
         m->describe(v->path, v->info, sizeof v->info);
@@ -558,10 +573,8 @@ int desk_view(const char *path)
         }
         r = GE_NOMEM;
     }
-    if (v != NULL) {
-        mem_free(v->pages);
-        mem_pfree(v);
-    }
+    if (v != NULL)
+        view_free(v);
     gus_fmt(buf, sizeof buf, tui_str(STR_CANNOT_OPEN), os_path_base(path));
     tui_error(buf, r);
     return r;

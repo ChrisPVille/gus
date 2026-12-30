@@ -240,6 +240,23 @@ static void add_operand(Text *t, const FmHost *h, const u8 *p)
     add(t, b);
 }
 
+/* An array constant. */
+static void add_list(Text *t, const FmHost *h, const u8 *p)
+{
+    const u8 *end = p + fm_op_len(p);
+    u8 cols = p[4], i = 0;
+
+    add(t, "{");
+    for (p += 5; p < end; p += fm_op_len(p)) {
+        add_operand(t, h, p);
+        if (++i == cols)
+            i = 0;
+        if (p + fm_op_len(p) < end)
+            add(t, i ? "," : ";");
+    }
+    add(t, "}");
+}
+
 int fm_source(const FmHost *h, const FmCell *at, const u8 *code, u16 len,
               char *buf)
 {
@@ -259,6 +276,13 @@ int fm_source(const FmHost *h, const FmCell *at, const u8 *code, u16 len,
     t.n = 1;
     t.full = 0;
     buf[0] = '=';
+    if (len >= 5 && (*code == OP_MATRIX || *code == OP_PART)) {
+        add(&t, *code == OP_MATRIX ? "ARRAY(" : "ARRAYPART(");
+        t.n = (u16)(t.n + fm_utext(gus_get16(code + 1), buf + t.n));
+        add(&t, ",");
+        t.n = (u16)(t.n + fm_utext(gus_get16(code + 3), buf + t.n));
+        add(&t, *code == OP_MATRIX ? "," : ")");
+    }
     for (p = code; p < code + len; p += fm_op_len(p)) {
         u8 op = *p;
 
@@ -303,11 +327,17 @@ int fm_source(const FmHost *h, const FmCell *at, const u8 *code, u16 len,
             add(&t, ")");
             sp = (u8)(sp - argc);
             start[sp++] = first;
-        } else if (op != OP_JF && op != OP_JMP) {
+        } else if (op == OP_LIST) {
+            start[sp++] = t.n;
+            add_list(&t, h, p);
+        } else if (op != OP_JF && op != OP_JMP && op != OP_MATRIX &&
+                   op != OP_PART && op != OP_ARRAY) {
             start[sp++] = t.n;
             add_operand(&t, h, p);
         }
     }
+    if (len && *code == OP_MATRIX)
+        add(&t, ")");
     buf[t.n] = '\0';
     return t.full ? GE_TOOBIG : GE_OK;
 }

@@ -445,8 +445,11 @@ static int event(TuiWin *win, const TuiEvent *ev)
         n->due = 1;
         n->pause = 0;
         hint(n);
-        if (n->away)
+        if (n->away) {
             nt_book_refresh(&n->book, 0);
+            n->check = 1;       /* tasks may have been ticked in Plan */
+            n->check_at = 0;
+        }
         n->away = 0;
         return 1;
     case TUI_EV_BLUR:
@@ -523,6 +526,9 @@ static int idle(TuiWin *win)
     }
     if (nt_note_idle(n))
         return 1;
+    /* The user waits for the list, but not for what follows. */
+    if (!tui_background() && !nt_book_loading(&n->book))
+        return 0;
     /* The cache is written once, when the notes saved are complete. */
     n->book.wait = (u8)(n->nkept > 0 || n->save.on);
     what = nt_book_busy(&n->book) ? nt_book_slice(&n->book, SLICE_MS) : 0;

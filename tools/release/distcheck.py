@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""distcheck.py --version V BUILDDIR [--only dos|cmmc|host|src] -- uses the archives.
+"""distcheck.py --version V BUILDDIR [--only dos|floppy|cmmc|host|src] -- uses the archives.
 
 Unpacks each archive of BUILDDIR/dist (make dist) into a directory of its own
 below BUILDDIR/dist-check and works with what is in it and nothing else:
 
     host   the program, on a pty here
     dos    GUS.EXE under emu2 ($EMU2), the unpacked directory being drive C
+    floppy INSTALL.EXE under emu2 from the files in the disk images: all of GUS
+           from each set, with one drive in which the disks are changed; GUS with
+           Calc alone; and the floppies that Write runs from. How many disks a
+           set has does not matter
     cmmc   the program in NetBSD on the CMMC-68 emulator ($SIM, $NBIMAGE,
            $NBTOOLS as for the other rigs), started by "rungus"
     src    is built (make host) and asked for its version
@@ -15,8 +19,9 @@ so that the dictionary is there, and leaves with the terminal in order. The
 version must be V, SHA256SUMS must be right, and no path of the machine it was
 built on may be in a program.
 """
-import argparse, hashlib, os, re, select, shutil, subprocess, sys, tarfile, zipfile
+import argparse, hashlib, os, re, select, shutil, subprocess, sys, tarfile, time, zipfile
 
+import floppy
 from session import Failed, HERE, Pty, Session, TOP
 
 sys.path.insert(1, os.path.join(TOP, "tools", "rig"))
@@ -104,6 +109,20 @@ def session(line, term, rows, where, upper, **more):
         line.close()
 
 
+def part_of_it(s):
+    """GUS without most of its modules: nothing may call what is not there."""
+    s.wait("GUS Desk", "Recent documents").settle()
+    for name, text in (("report.gw", "The Garden in Its First Year"), ("budget.gc", "Garden budget 2026"),
+                       ("plan.grf", "%gus rec"), ("deck.gs", "%gus show")):
+        s.run("file.open", "SAMPLES\\" + name.upper()).wait(text).settle()
+    s.run("desk.home").wait("Recent documents").settle()
+    s.run("file.new").wait("New Document").key("Esc").settle()
+    if "Slides" in s.screen.text() or "Calendar" in s.screen.text():
+        raise Failed("the home window offers modules that are not there")
+    s.line.write(b"\033x")
+    s.ended()
+
+
 class Check:
     def __init__(self, a):
         self.v, self.build = a.version, os.path.abspath(a.build)
@@ -153,6 +172,29 @@ class Check:
         session(Pty([run], d, env), "xterm", 24, "share/examples/gus/", False)
         self.says(subprocess.run([run, "--version"], env=env, capture_output=True, text=True).stdout)
 
+        # install.sh (AD-1): into a root of its own; started by a link, found in PATH.
+        root = os.path.join(d, "root")
+        script = [os.path.join(d, "install.sh"), "-p", "/opt/gus", "-d", root]
+        subprocess.run(script, check=True, capture_output=True)
+        subprocess.run(script, check=True, capture_output=True)     # over an older one
+        own = os.path.join(root, "opt/gus/bin/guscalc.keep")
+        open(own, "w").close()
+        env["PATH"] = os.path.join(root, "opt/gus/bin") + ":" + env["PATH"]
+        for p, _, l in os.walk(root):
+            for n in l:
+                if os.lstat(os.path.join(p, n)).st_mode & 0o6000:
+                    raise Failed("%s is setuid or setgid" % n)
+        s = Session(Pty(["guswrite", "share/examples/gus/report.gw"], d, env), "xterm", 80, 24)
+        try:
+            s.wait("The Garden in Its First Year").settle().key("Help").wait("Help: ")
+            s.run("window.close").leave()
+        finally:
+            s.line.close()
+        subprocess.run(script + ["-u"], check=True, capture_output=True)
+        left = [n for _, _, l in os.walk(root) for n in l]
+        if left != ["guscalc.keep"]:
+            raise Failed("install.sh -u leaves %s" % left)
+
     def dos(self):
         d = os.path.join(self.unpack("dos", "gus-%s-dos.zip" % self.v), "GUS")
         self.program(os.path.join(d, "GUS.EXE"))
@@ -162,6 +204,186 @@ class Check:
         session(Pty([emu, "GUS.EXE"], d, env, 80, 25), "dos", 25, "SAMPLES\\", True)
         self.says(subprocess.run([emu, "GUS.EXE", "--version"], cwd=d, env=env, capture_output=True,
                                  stdin=subprocess.DEVNULL, text=True).stdout)
+
+    def disks(self, size):
+        """The disks of a set, as {name: bytes} each."""
+        out = []
+        while True:
+            name = os.path.join(self.dist, "gus-%s-dos-%s-disk%d.img" % (self.v, size, len(out) + 1))
+            if not os.path.exists(name):
+                break
+            with open(name, "rb") as f:
+                out.append(floppy.read_image(f.read()))
+        if not out or ("GUSDISKS %d\r\n" % len(out)).encode() not in out[0]["INSTALL.LST"]:
+            raise Failed("the set of %s has other disks than INSTALL.LST says" % size)
+        return out
+
+    def small(self, disks):
+        """The same files on disks of 360 KB, so that some go over several."""
+        items, parts, plain = [], [], {n: disks[0][n] for n in ("INSTALL.EXE", "README.TXT")}
+        for line in disks[0]["INSTALL.LST"].decode().split("\r\n")[1:]:
+            if line.startswith("*"):
+                parts.append(tuple(line[1:].split(" ", 1)))
+            elif line:
+                disk, name, to, size, part, uses = line.split()
+                data = disks[int(disk) - 1][name]
+                if disk[0] == "+":
+                    last = items.pop()
+                    data, size = last.data.bytes + data, last.data.size
+                items.append(floppy.Item(to, floppy.Packed(data, int(size)), part, uses))
+        d = floppy.DISKS["360"]
+        made = floppy.install_set(items, parts, plain, "360")
+        if b"\r\n+" not in made[0]["INSTALL.LST"]:
+            raise Failed("no file goes over two disks of 360 KB: this is no test any more")
+        return [floppy.read_image(d.image(files, "TEST %d" % k, 1000000000)) for k, files in enumerate(made)]
+
+    def floppy(self):
+        """LT-7. A and B are drives, C is the hard disk."""
+        top = os.path.join(self.build, "dist-check", "floppy")
+        shutil.rmtree(top, ignore_errors=True)
+        emu = os.path.abspath(os.environ.get("EMU2") or os.path.join(TOP, ".tools/emu2/emu2"))
+        drive = {k: os.path.join(top, k) for k in "abcde"}
+        env = {"TERM": "xterm", "PATH": os.environ["PATH"], "HOME": top, "EMU2_DEFAULT_DRIVE": "C",
+               "EMU2_CWD": "C:\\"}
+        env.update({"EMU2_DRIVE_" + k.upper(): d for k, d in drive.items()})
+        with zipfile.ZipFile(os.path.join(self.dist, "gus-%s-dos.zip" % self.v)) as z:
+            whole = {n[4:]: z.read(n) for n in z.namelist()}
+        built = os.path.join(self.build, "release", "dos")
+        overlays = [n for n in os.listdir(built) if n.endswith(".OVL")]
+        for n in ["GUS.EXE"] + overlays:
+            with open(os.path.join(built, n), "rb") as f:
+                whole[n] = f.read()
+
+        def insert(k, files):
+            shutil.rmtree(drive[k], ignore_errors=True)
+            os.makedirs(drive[k])
+            for name, data in files.items():
+                with open(os.path.join(drive[k], name), "wb") as f:
+                    f.write(data)
+
+        def files(d):
+            # emu2 makes files with names in small letters.
+            return sorted(os.path.relpath(os.path.join(p, n), d).upper() for p, _, l in os.walk(d) for n in l)
+
+        def at(d, n):
+            return next(p for p in (os.path.join(d, n), os.path.join(d, n.lower())) if os.path.exists(p))
+
+        def same(d, names):
+            """These files and no others, as they were before they were packed."""
+            if files(d) != sorted(names):
+                raise Failed("there are other files: %s" % sorted(set(files(d)) ^ set(names)))
+            for n in names:
+                with open(at(d, n), "rb") as f:
+                    if f.read() != whole[n]:
+                        raise Failed("%s is not what it was before it was packed" % n)
+
+        def install(disks, *args):
+            """INSTALL from drive A. Returns how often a disk was asked for."""
+            insert("a", disks[0])
+            line, text, asked = Pty([emu, os.path.join(drive["a"], "INSTALL.EXE")] + list(args),
+                                    drive["c"], env, 80, 25), "", 0
+            try:
+                end = time.time() + 600
+                while True:
+                    data = line.read(1)
+                    if data is None:
+                        break
+                    text += data.decode("latin-1")
+                    m = re.findall(r"Insert GUS disk (\d+) of (\d+) and press Enter[^\]]*\] ", text)
+                    if len(m) > asked:
+                        asked = len(m)
+                        if int(m[-1][1]) != len(disks) or asked > 3 * len(disks):
+                            raise Failed("INSTALL asks for disk %s of %s" % m[-1])
+                        insert("a", disks[int(m[-1][0]) - 1])
+                        line.write(b"\r")
+                    if time.time() > end:
+                        raise Failed("INSTALL does not end: %s" % text[-600:])
+                if line.status():
+                    raise Failed("INSTALL %s: %s" % (" ".join(args), text[-600:]))
+            finally:
+                line.close()
+            return asked
+
+        def gus(d, cwd, *args, **more):
+            return Pty([emu, at(d, "GUS.EXE")] + list(args), d, dict(env, EMU2_CWD=cwd, **more), 80, 25)
+
+        insert("b", {})
+        os.makedirs(drive["c"])
+        sets = {size: self.disks(size) for size in ("144", "720")}
+        for size, disks in sets.items():
+            d = floppy.DISKS[size]
+            print("  %s: %d disks, free %s" % (size, len(disks), ", ".join(
+                str(d.room - sum(d.used(len(x)) for x in k.values())) for k in disks)))
+        sets["360"] = self.small(sets["720"])
+
+        # Everything from each set, with one drive.
+        for size, disks in sets.items():
+            name = "GUS" + size
+            asked = install(disks, "/Y", "C:\\" + name)
+            same(at(drive["c"], name), whole)
+            print("  %s: all of it installed, disks changed %d times" % (size, asked), flush=True)
+            if asked != len(disks) - 1:
+                raise Failed("a disk was asked for more than once")
+        d = at(drive["c"], "GUS144")
+        got = subprocess.run((emu, at(d, "GUS.EXE"), "--version"), cwd=d, env=env, capture_output=True,
+                             stdin=subprocess.DEVNULL, timeout=300, text=True)
+        self.says(got.stdout)
+        session(gus(d, "C:\\GUS144"), "dos", 25, "SAMPLES\\", True)
+
+        # Two drives, and Calc alone: the others are not to be seen, and their files are texts.
+        insert("b", {n: x for k in sets["720"][1:] for n, x in k.items()})
+        if install(sets["720"][:1], "/M:CALC,SAMPLES", "/2:B:", "C:\\SMALL"):
+            raise Failed("INSTALL /2:B: does not look in drive B")
+        d = at(drive["c"], "SMALL")
+        if "CALC.OVL" not in files(d) or "PLAN.OVL" in files(d):
+            raise Failed("INSTALL /M:CALC has copied %s" % files(d))
+        got = subprocess.run((emu, at(d, "GUS.EXE"), "--help"), cwd=d, env=env, capture_output=True,
+                             stdin=subprocess.DEVNULL, timeout=300, text=True).stdout
+        if "  calc " not in got or "  plan " in got or "  dump " in got:
+            raise Failed("gus --help with Calc alone: %s" % got)
+        s = Session(gus(d, "C:\\SMALL"), "dos", 80, 25)
+        try:
+            part_of_it(s)
+        finally:
+            s.line.close()
+
+        # Write from floppies: one of 1.44 MB; two of 720 KB, if the program still fits.
+        bat = {}
+        for n in "WRITE.BAT", "WRITE1.BAT":
+            with open(os.path.join(HERE, "data", n), "rb") as f:
+                bat[n] = f.read().replace(b"\n", b"\r\n")
+        one = {"GUS.EXE", "GUS.HLP", "ENGLISH.GSD", "MORE.OVL"} & set(whole)
+        for size, dirs, names in (("144", "d", (one,)), ("720", "de", ({"GUS.EXE"}, {"GUS.HLP", "ENGLISH.GSD"}))):
+            disk = floppy.DISKS[size]
+            for k in "de":
+                insert(k, {})
+            whole["WRITE.BAT"] = bat["WRITE1.BAT" if len(dirs) == 1 else "WRITE.BAT"]
+            names = [set(n) for n in names]
+            names[0].add("WRITE.BAT")
+            left = [disk.room - sum(disk.used(len(whole[f])) for f in n) for n in names]
+            if min(left) < 0:
+                print("  Write from floppies of %s: does not fit (%d bytes too much)" % (size, -min(left)))
+                continue
+            install(sets[size], "/F:" + ",".join(k.upper() + ":" for k in dirs))
+            for k, n in zip(dirs, names):
+                same(drive[k], n)
+            data = drive[dirs[-1]]
+            shutil.copy(os.path.join(TOP, "samples", "report.gw"), os.path.join(data, "REPORT.GW"))
+            letter = "AB"[len(dirs) - 1]
+            two = {"EMU2_DRIVE_A": drive["d"], "EMU2_DRIVE_B": drive["e"], "EMU2_DEFAULT_DRIVE": letter}
+            args = ["write", "REPORT.GW"] + (["--", "GUSLIB=B:\\", "GUSHOME=B:\\"] if len(dirs) > 1 else [])
+            s = Session(gus(drive["d"], letter + ":\\", *args, **two), "dos", 80, 25)
+            try:
+                s.wait("The Garden in Its First Year").settle()
+                s.key("Help").wait("Help: ").run("window.close").wait("The Garden", gone="Help: ")
+                s.run("edit.bottom").type("A wrod is wrong.").run("file.save").wait("Saved")
+                s.run("spell.check").wait("Go on from the beginning").key("Enter").wait("Millbrook", "Ignore")
+                s.key("Esc")
+                s.line.write(b"\033x")
+                s.ended()
+            finally:
+                s.line.close()
+            print("  Write from floppies of %s: free %s" % (size, " and ".join(map(str, left))), flush=True)
 
     def cmmc(self):
         name = "gus-%s-cmmc68-netbsd" % self.v
@@ -195,11 +417,11 @@ class Check:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
-    ap.add_argument("--only", choices=("host", "dos", "cmmc", "src"))
+    ap.add_argument("--only", choices=("host", "dos", "floppy", "cmmc", "src"))
     ap.add_argument("build")
     a = ap.parse_args()
     c, bad = Check(a), 0
-    for leg in (a.only,) if a.only else ("sums", "src", "host", "dos", "cmmc"):
+    for leg in (a.only,) if a.only else ("sums", "src", "host", "dos", "floppy", "cmmc"):
         try:
             getattr(c, leg)()
             print("dist-check %-5s ok" % leg, flush=True)

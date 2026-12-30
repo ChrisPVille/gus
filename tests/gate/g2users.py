@@ -246,6 +246,11 @@ class Users:
         self.r["echo"]["Calc, without a pause"] = c
         self.until(go + 370)
         ann.settle(1.0)
+        # One user types, three have a document open and do nothing; what their
+        # sessions do in the background has long been finished.
+        self.until(go + 400)
+        ann.line.typist = 0.09
+        self.r["echo"]["Write, three sessions idle for minutes"] = self.phase(ann, bob, text[200:475], 0)[0]
         self.verdict()
 
     def phase(self, ann, bob, text, pause):
@@ -460,13 +465,15 @@ class Users:
             s.settle(3.0)
             t = s.line.clock()
             s.key("Ctrl+W")
-            while s.line.clock() - t < secs and not s.sees("OK   >"):
+            told = lambda: re.search(r"(?i)the disk is full.*|cannot .*", s.screen.row(s.screen.rows - 1))
+            while s.line.clock() - t < secs and not s.sees("OK   >") and not told():
                 s.pump(0.05)
             row = s.screen.row(s.screen.rows - 1)
-            said = "no message, status line: " + row[-6:].strip()
+            s.settle(1.5)               # a Save that fails opens a box after the line
+            said = "the status line: " + row.strip() if re.search("(?i)the disk is full|cannot ", row) else "no message, status line: " + row[-6:].strip()
             if s.sees("OK   >"):
                 m2 = re.search(r"Cannot [^#|]*", s.text())
-                said = "a message: " + (m2.group(0).strip() if m2 else "?")
+                said += "; a message: " + (m2.group(0).strip() if m2 else "?")
                 for _ in range(4):
                     if s.sees("OK   >"):
                         s.key("Enter")
@@ -475,14 +482,14 @@ class Users:
         self.shell(line, "dd if=/dev/zero of=/tmp/s/fill bs=1024 count=310 2>/dev/null; df -k /tmp/s")
         said = save("Secondword", 60)
         n = self.shell(line, look % "Secondword")
-        self.check("disk with room for the journal and not for the file", None, "%s; the word is %s the file; there are %s"
+        self.check("disk with room for the journal and not for the file", "disk is full" in said, "%s; the word is %s the file; there are %s"
                    % (said, "in" if n.split()[0] != "0" else "not in", " ".join(n.split()[1:])))
         self.shell(line, "dd if=/dev/zero of=/tmp/s/fill2 bs=512 2>/dev/null; df -k /tmp/s")
         for i in range(14):             # the last block of the journal has some room left
             said = save("Thirdword " * 30, 6)
-            if "Cannot" in said:
+            if "is not safe" in said or "is not saf" in said or "annot" in said:
                 break
-        self.check("disk is full when saving: the user is told", "Cannot" in said, said)
+        self.check("disk is full when saving: the user is told", "disk is full" in said, said)
         self.check("disk is full when saving: the file is still whole",
                    self.shell(line, "grep -c '^@p' /tmp/s/big.gw").split()[0] == whole, whole + " paragraphs are in it")
         self.shell(line, "rm /tmp/s/fill /tmp/s/fill2")

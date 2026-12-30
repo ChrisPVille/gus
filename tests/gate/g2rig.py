@@ -505,7 +505,7 @@ class Dos(Machine):
         self.emu = os.environ.get("EMU2") or os.path.join(TOP, ".tools", "emu2", "emu2")
 
     def put(self, files):
-        for f, to in (("dos/gus.exe", "GUS.EXE"), ("gen/gus.hlp", "GUS.HLP"),
+        for f, to in (("dos/gus.exe", "GUS.EXE"), ("gendos/gus.hlp", "GUS.HLP"),
                       ("gen/english.gsd", "ENGLISH.GSD")):
             shutil.copy(os.path.join(self.build, f), os.path.join(self.home, to))
         Machine.put(self, {n.upper(): d for n, d in files.items()})
@@ -796,12 +796,16 @@ class Cmmc(Machine):
         if self.sim is None:
             self.boot(when)
         self.con.pump(0.02)
-        self.sh("a=`stty -g`; cd /mnt/home")    # not in the time to start
+        # The shell takes 2.4 s to read and echo a line as long as this one: it
+        # is a function before the clock starts, and the user types its name.
+        self.sh("a=`stty -g`; cd /mnt/home; g() { TERM=%s GUSLIB=/mnt/lib HOME=/mnt/home LOGNAME=chris "
+                "TZ=UTC GUSLPR='cat > lp.out' /mnt/bin/gus %s; r=$?; [ \"$a\" = \"`stty -g`\" ] || r=99; "
+                "echo G2-$((41+2))-$r; }" % (self.term, " ".join(args)))
         line = SimLine(self.sim, 0)
+        line.send(b"g")
+        line.pump(0.2)
         self.t_start = line.clock()
-        line.send(b"(TERM=%s GUSLIB=/mnt/lib HOME=/mnt/home LOGNAME=chris "
-                  b"TZ=UTC GUSLPR='cat > lp.out' /mnt/bin/gus %s; r=$?; [ \"$a\" = \"`stty -g`\" ] || r=99; "
-                  b"echo G2-$((41+2))-$r)\r" % (self.term.encode(), " ".join(args).encode()))
+        line.send(b"\r")
         line.ended = b"G2-43-"
         self.line = line
         return Session(line, self.term, self.rows, log)

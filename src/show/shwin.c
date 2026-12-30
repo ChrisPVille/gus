@@ -7,10 +7,10 @@
  * next to the list, the slide follows in idle time: it is drawn a paragraph
  * at a time and shown by rows. */
 #include "sh_int.h"
+#include "appprint.h"
 #include "gusres.h"
 #include <string.h>
 
-#define PAUSE_MS 400
 #define LIST_MIN 28             /* cells for the list ... */
 #define SHOW_MIN 36             /* ... and at least so many for the slide */
 #define SCROLL_MAX 3            /* rows it is moved by, not painted again */
@@ -308,7 +308,7 @@ static void status(WrWin *ww)
             (unsigned)sh_count(k), layout,
             tui_str(in.read_only ? STR_WR_RO : in.overtype ? STR_WR_OVR
                                                            : STR_WR_INS),
-            doc_modified(d->doc) ? '*' : doc_saving(d->doc) ? '+' : ' ');
+            doc_modified(d->doc) ? '*' : app_doc_sign(d->doc));
     tui_status_info(buf);
 }
 
@@ -386,12 +386,8 @@ static void begin_slide(ShWin *w)
 /* Work of the slide view and the list. */
 static int idle_view(ShWin *w)
 {
-    const u32 now = os_ticks();
-
-    if (w->stale == ST_NEW) {
+    if (w->stale == ST_NEW)
         w->stale = ST_WAIT;
-        w->stale_at = now;
-    }
     if (w->w.due && tui_win_active() == w->w.win) {
         w->w.due = 0;
         status(&w->w);
@@ -399,7 +395,7 @@ static int idle_view(ShWin *w)
     }
     switch (w->stale) {
     case ST_WAIT:
-        if (now - w->stale_at < PAUSE_MS)
+        if (!tui_quiet())
             return 0;
         (void)sh_current(w);    /* there may be fewer slides now */
         show_row(w);
@@ -448,7 +444,7 @@ static int idle(TuiWin *win)
 {
     ShWin *w = (ShWin *)tui_win_data(win);
 
-    if (sh_lost && !wr_printing()) {
+    if (sh_lost && app_printing() == 0) {
         tell_lost();
         return 1;
     }
@@ -567,6 +563,64 @@ static int go_to(ShWin *w, const TuiArg *arg)
     return GE_OK;
 }
 
+#ifdef GUS_FULL
+/* A slide is named by its title; if that is not enough, by the number of its
+ * first paragraph. */
+int sh_go_pos(const char *pos)
+{
+    ShWin *w = data(tui_win_active());
+    ShDeck *k = sh_deck(w);
+    const u16 count = sh_count(k);
+    char buf[APP_POS_MAX];
+    i32 n = 0;
+    u16 no;
+    ShSlide s;
+
+    if (gus_strnicmp(pos, "par ", 4) == 0 && gus_atoi(pos + 4, &n) > 0 &&
+        n > 0 && (u32)n <= tx_para_count(k->tx->text)) {
+        for (no = count - 1; no > 0; no--) {
+            sh_slide(k, no, &s);
+            if (s.para < (u32)n)
+                break;
+        }
+        sh_go(w, no);
+        if (w->view == SV_OUTLINE)
+            ed_goto(w->w.v, tx_para_pos(k->tx->text, (u32)n - 1));
+        return GE_OK;
+    }
+    for (no = 0; no < count; no++)
+        if (sh_title_no(k, no, buf, sizeof buf) > 0 &&
+            gus_stricmp(buf, pos) == 0) {
+            sh_go(w, no);
+            return GE_OK;
+        }
+    return GE_NOTFOUND;
+}
+
+static int copy_link(ShWin *w)
+{
+    ShDeck *k = sh_deck(w);
+    const u16 at = sh_current(w);
+    const char *path = doc_path(w->w.d->doc);
+    char pos[APP_POS_MAX], buf[APP_POS_MAX], label[APP_LABEL_MAX];
+    u16 no;
+    ShSlide s;
+
+    (void)sh_title_no(k, at, pos, sizeof pos);
+    gus_strlcpy(label, pos[0] ? pos : os_path_base(path), sizeof label);
+    for (no = 0; no < at; no++) {
+        (void)sh_title_no(k, no, buf, sizeof buf);
+        if (gus_stricmp(buf, pos) == 0)
+            break;
+    }
+    if (no < at || (pos[0] == 0 && at > 0)) {
+        sh_slide(k, at, &s);
+        gus_fmt(pos, sizeof pos, "par %lu", (unsigned long)s.para + 1);
+    }
+    return app_link_copy(path, pos, label);
+}
+#endif
+
 static int show_command(ShWin *w, u16 cmd, const TuiArg *arg)
 {
     switch (cmd) {
@@ -606,14 +660,20 @@ static int show_command(ShWin *w, u16 cmd, const TuiArg *arg)
     case CMD_SHOW_SETUP:
         sh_setup(w);
         return GE_OK;
+#ifdef GUS_FULL
     case CMD_SHOW_CHART:
         return sh_chart(w);
+#endif
     case CMD_SHOW_REFRESH:
         sh_objects_refresh();
         sh_changed(w, sh_current(w));
         return GE_OK;
     case CMD_EDIT_GOTO:
         return go_to(w, arg);
+#ifdef GUS_FULL
+    case CMD_LINK_COPY:
+        return copy_link(w);
+#endif
     case CMD_PARA_DEMOTE:
     case CMD_PARA_PROMOTE:
         sh_view(w, SV_OUTLINE);

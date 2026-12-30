@@ -7,6 +7,8 @@
  *   margins=L top=L bottom=L left=L right=L
  *   header=L footer=L             baseline distances from the page edges
  *   first=N                       number of the first page
+ *   kern hyphen                   PR_TYPE_*
+ *   cpi=N lpi=N                   characters and lines per inch
  * where L is a number with up to three decimals and mm, in or pt.
  */
 #include "pr_int.h"
@@ -122,13 +124,48 @@ static PrLen *len_field(PrPage *p, const char *key)
     return NULL;
 }
 
+PrLen pr_cell_w(const PrPage *p)
+{
+    return p->cpi == 12 ? 6000 : p->cpi == 15 ? 4800
+           : p->cpi == 17 ? 4200 : PR_CELL_W;
+}
+
+PrLen pr_cell_h(const PrPage *p)
+{
+    return p->lpi == 8 ? 9000 : PR_CELL_H;
+}
+
+/* "first=", "cpi=" and "lpi=". Returns 0 if the value is not a possible one,
+ * and -1 if it is another word. */
+static int number_word(PrPage *p, const char *key, const char *val)
+{
+    const int first = gus_stricmp(key, "first") == 0;
+    const int cpi = gus_stricmp(key, "cpi") == 0;
+    i32 n;
+
+    if (!first && !cpi && gus_stricmp(key, "lpi") != 0)
+        return -1;
+    if (*val == 0 || gus_atoi(val, &n) != (int)strlen(val) || n < 0 ||
+        n > 32767)
+        return 0;
+    if (first)
+        p->first_page = (i16)n;
+    else if (cpi && (n == 10 || n == 12 || n == 15 || n == 17))
+        p->cpi = (u8)n;
+    else if (!cpi && (n == 6 || n == 8))
+        p->lpi = (u8)n;
+    else
+        return 0;
+    return 1;
+}
+
 /* Applies one word. Returns 0 if it means nothing. */
 static int parse_word(PrPage *p, char *word)
 {
     const Paper *a = find_paper(word);
     char *val = strchr(word, '=');
     PrLen v, *f;
-    i32 n;
+    int n;
 
     if (a != NULL) {
         p->width = a->width;
@@ -143,15 +180,20 @@ static int parse_word(PrPage *p, char *word)
         p->landscape = 1;
         return 1;
     }
+    if (gus_stricmp(word, "kern") == 0) {
+        p->type |= PR_TYPE_KERN;
+        return 1;
+    }
+    if (gus_stricmp(word, "hyphen") == 0) {
+        p->type |= PR_TYPE_HYPHEN;
+        return 1;
+    }
     if (val == NULL)
         return 0;
     *val++ = 0;
-    if (gus_stricmp(word, "first") == 0) {
-        if (gus_atoi(val, &n) != (int)strlen(val) || n < 0 || n > 32767)
-            return 0;
-        p->first_page = (i16)n;
-        return *val != 0;
-    }
+    n = number_word(p, word, val);
+    if (n >= 0)
+        return n;
     if (!parse_len(val, &v))
         return 0;
     if (gus_stricmp(word, "margins") == 0) {
@@ -225,11 +267,19 @@ static void add_len(char *buf, u16 size, const char *key, PrLen v)
     gus_strlcat(buf, num, size);
 }
 
+static void add_num(char *buf, u16 size, const char *key, int v)
+{
+    char num[12];
+
+    gus_strlcat(buf, key, size);
+    gus_itoa(v, num);
+    gus_strlcat(buf, num, size);
+}
+
 void pr_page_format(const PrPage *p, char *buf, u16 size)
 {
     PrLen w = p->landscape ? p->height : p->width;
     PrLen h = p->landscape ? p->width : p->height;
-    char num[12];
     u16 i;
 
     if (size == 0)
@@ -259,9 +309,14 @@ void pr_page_format(const PrPage *p, char *buf, u16 size)
         add_len(buf, size, "header", p->header_y);
     if (p->footer_y != PR_MM(25) / 2)
         add_len(buf, size, "footer", p->footer_y);
-    if (p->first_page != 1) {
-        gus_strlcat(buf, " first=", size);
-        gus_itoa(p->first_page, num);
-        gus_strlcat(buf, num, size);
-    }
+    if (p->first_page != 1)
+        add_num(buf, size, " first=", p->first_page);
+    if (p->type & PR_TYPE_KERN)
+        gus_strlcat(buf, " kern", size);
+    if (p->type & PR_TYPE_HYPHEN)
+        gus_strlcat(buf, " hyphen", size);
+    if (p->cpi != 0 && p->cpi != 10)
+        add_num(buf, size, " cpi=", p->cpi);
+    if (p->lpi != 0 && p->lpi != 6)
+        add_num(buf, size, " lpi=", p->lpi);
 }

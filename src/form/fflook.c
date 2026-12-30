@@ -25,7 +25,7 @@ static int kind_of(const FmVal *v)
 static int search(FmCall *c, u8 i, i32 mode)
 {
     const FmVal *key = &c->arg[0];
-    const FmRange *r = &c->arg[i].u.r;
+    const FmVal *a = &c->arg[i];
     FmVal v;
     i32 at;
     int rc, k, kind;
@@ -41,8 +41,13 @@ static int search(FmCall *c, u8 i, i32 mode)
             return rc;
         if (kind_of(&v) != kind)
             continue;
+        at = (i32)c->at.row + c->at.col + 1;
+        if (a->type != FMV_ARRAY)
+            at -= (i32)a->u.r.r0 + a->u.r.c0;
+        else if (c->def->what == K_VLOOKUP ? c->at.col != 0
+                 : c->def->what == K_HLOOKUP && c->at.row != 0)
+            continue;
         k = fm_val_cmp(&v, key);
-        at = (i32)(c->at.row - r->r0) + (c->at.col - r->c0) + 1;
         if (mode == 0) {
             if (k == 0) {
                 c->s.i[0] = at;
@@ -61,12 +66,31 @@ static int search(FmCall *c, u8 i, i32 mode)
     return 0;
 }
 
-/* The value of a cell as the result. */
-static int result(FmCall *c, const FmCell *at)
+/* An argument that is a range, or an array: then as if it lay in A1. */
+static int table_of(FmCall *c, u8 i, FmRange *r)
+{
+    u16 rows, cols;
+
+    if (c->arg[i].type != FMV_ARRAY)
+        return fm_arg_area(c, i, r);
+    fm_shape(&c->arg[i], &rows, &cols);
+    r->sheet = r->c0 = 0;
+    r->r0 = 0;
+    r->r1 = (u16)(rows - 1);
+    r->c1 = (u8)(cols - 1);
+    return 0;
+}
+
+/* The value of a cell in table i as the result. */
+static int result(FmCall *c, u8 i, const FmCell *at)
 {
     FmVal v;
-    int rc = fm_fetch(c, at, &v);
+    int rc = 0;
 
+    if (c->arg[i].type == FMV_ARRAY)
+        fm_elem(c->eval, &c->arg[i], at->row, at->col, &v);
+    else
+        rc = fm_fetch(c, at, &v);
     if (rc)
         return rc;
     if (v.type == FMV_ERR)
@@ -79,11 +103,31 @@ static int result(FmCall *c, const FmCell *at)
     return 0;
 }
 
+/* A row or a column of an array, or all of it. */
+static int part_of(FmCall *c, const FmRange *r, i32 row, i32 col)
+{
+    FmEval *e = c->eval;
+    const FmArr *from = c->arg[0].u.a;
+    FmArr *a = fm_arr_new(e, row ? 1 : from->rows, col ? 1 : from->cols);
+    u16 i, j, n = 0;
+
+    if (!a)
+        return FME_NUM;
+    for (i = 0; i < a->rows; i++)
+        for (j = 0; j < a->cols; j++)
+            fm_arr_set(a, n++, &from->v[(row ? row - 1 : i) * (r->c1 + 1) +
+                                        (col ? col - 1 : j)]);
+    fm_charge(e, (u16)(n / 8));
+    fm_arr_val(c->ret, a);
+    return 0;
+}
+
 static int index_of(FmCall *c, i32 row, i32 col)
 {
-    FmRange r = c->arg[0].u.r;
+    FmRange r;
     FmCell at;
 
+    table_of(c, 0, &r);
     if (c->argc == 2 && r.r0 == r.r1) {     /* one row: the column */
         col = row;
         row = 1;
@@ -93,6 +137,8 @@ static int index_of(FmCall *c, i32 row, i32 col)
     if (row > (i32)r.r1 - r.r0 + 1 || col > (i32)r.c1 - r.c0 + 1)
         return FME_REF;
     if (row == 0 || col == 0) {             /* all of a column or a row */
+        if (c->arg[0].type == FMV_ARRAY)
+            return part_of(c, &r, row, col);
         c->ret->type = FMV_AREA;
         c->ret->u.r = r;
         if (row)
@@ -104,7 +150,7 @@ static int index_of(FmCall *c, i32 row, i32 col)
     at.sheet = r.sheet;
     at.row = (u16)(r.r0 + row - 1);
     at.col = (u8)(r.c0 + col - 1);
-    return result(c, &at);
+    return result(c, 0, &at);
 }
 
 /* The number of argument i, `none` if it is left out. */
@@ -141,7 +187,7 @@ int ff_look(FmCall *c)
         for (i = table; i < c->argc; i++) {
             if (i != table && !(what == K_LOOKUP && i == 2))
                 continue;
-            rc = fm_arg_area(c, i, &r);
+            rc = table_of(c, i, &r);
             if (rc)
                 return rc;
             if ((what == K_MATCH || what == K_LOOKUP) &&
@@ -150,7 +196,6 @@ int ff_look(FmCall *c)
         }
         if (what == K_VLOOKUP || what == K_HLOOKUP) {
             /* search the first column; the rest is found by its number */
-            r = c->arg[1].u.r;
             rc = fm_arg_int(c, 2, &n);
             if (rc)
                 return rc;
@@ -160,7 +205,9 @@ int ff_look(FmCall *c)
                                        : (i32)r.r1 - r.r0) + 1)
                 return FME_REF;
             c->s.i[1] = n - 1;
-            if (what == K_VLOOKUP)
+            if (c->arg[1].type == FMV_ARRAY)
+                ;                       /* search() looks only there */
+            else if (what == K_VLOOKUP)
                 c->arg[1].u.r.c1 = r.c0;
             else
                 c->arg[1].u.r.r1 = r.r0;
@@ -193,7 +240,8 @@ int ff_look(FmCall *c)
         c->phase = 2;
     }
     k = c->s.i[0];
-    r = c->arg[what == K_LOOKUP && c->argc > 2 ? 2 : 1].u.r;
+    table = (u8)(what == K_LOOKUP && c->argc > 2 ? 2 : 1);
+    table_of(c, table, &r);
     at.sheet = r.sheet;
     at.row = r.r0;
     at.col = r.c0;
@@ -212,5 +260,5 @@ int ff_look(FmCall *c)
             return FME_NA;
         at.col = (u8)(at.col + k);
     }
-    return result(c, &at);
+    return result(c, table, &at);
 }

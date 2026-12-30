@@ -1,6 +1,6 @@
 gus-screen 1
 size 80 24
-cursor 78 23
+cursor off
 text
 |  File  Edit  Chart  Window  Help                                               |
 |+--------------------------------- chart0.gc ----------------------------------+|

@@ -20,22 +20,36 @@ static void forget(void)
     loaded = 0;
 }
 
-/* Appends a path if there is room. */
-static void append(const char *path)
+/* An entry: the path with its NUL, then the title with its NUL. */
+static char *make(const char *path, const char *title)
 {
-    u16 n = (u16)(strlen(path) + 1);
-    char *s;
+    u16 n = (u16)(strlen(path) + 1), k = (u16)(strlen(title) + 1);
+    char *s = (char *)mem_palloc((u16)(n + k));
 
-    if (nrecent == APP_RECENT_MAX || (s = (char *)mem_palloc(n)) == NULL)
+    if (s != NULL) {
+        memcpy(s, path, n);
+        memcpy(s + n, title, k);
+    }
+    return s;
+}
+
+/* Appends a line of the file if there is room. */
+static void append(char *line)
+{
+    char *tab = strchr(line, '\t'), *s;
+
+    if (tab != NULL)
+        *tab++ = 0;
+    if (nrecent == APP_RECENT_MAX ||
+        (s = make(line, tab != NULL ? tab : "")) == NULL)
         return;
-    memcpy(s, path, n);
     recent[nrecent++] = s;
 }
 
 static void load(void)
 {
-    char path[GUS_PATH_MAX];
-    static u8 buf[256];
+    char path[GUS_PATH_MAX + APP_TITLE_MAX];
+    u8 buf[256];
     IoRd r;
     OsFile f;
     int more;
@@ -108,6 +122,13 @@ const char *app_recent(int i)
     return i >= 0 && i < app_recent_count() ? recent[i] : NULL;
 }
 
+const char *app_recent_title(int i)
+{
+    const char *s = app_recent(i);
+
+    return s != NULL ? s + strlen(s) + 1 : "";
+}
+
 /* Changes the list in memory only, without even reading the file: writing it
  * takes half a second on the 68010, and whoever opens a document is waiting
  * for it. */
@@ -115,18 +136,15 @@ void app_recent_add(const char *path)
 {
     char abs[GUS_PATH_MAX], *s;
     int i;
-    u16 n;
 
     if (os_path_abs(abs, sizeof abs, path) != GE_OK ||
         strchr(abs, '\n') != NULL)
         return;
     if (nrecent > 0 && same(recent[0], abs))
         return;
-    n = (u16)(strlen(abs) + 1);
-    s = (char *)mem_palloc(n);
+    s = make(abs, "");
     if (s == NULL)
         return;
-    memcpy(s, abs, n);
     for (i = 0; i < unsaved && !same(recent[i], abs); i++)
         ;
     if (i == unsaved && unsaved < APP_RECENT_MAX)
@@ -134,8 +152,9 @@ void app_recent_add(const char *path)
     put_first(s);
 }
 
-/* Writes over the old file, without a sync: that is ten times cheaper than
- * replacing it safely, and what a power failure can cost is this list. */
+/* Writes over the old file, which is cheaper than replacing it safely: what a
+ * power failure can cost is this list. It is forced to disk, as the next start
+ * finds by it the documents whose files were not complete (appdoc.c). */
 static void write_list(void)
 {
     char path[GUS_PATH_MAX];
@@ -152,12 +171,16 @@ static void write_list(void)
         io_wr_file(&w, f, buf, WRITE_BUF);
         for (i = 0; i < nrecent; i++) {
             io_puts(&w, recent[i]);
+            if (*app_recent_title(i)) {
+                io_putc(&w, '\t');
+                io_puts(&w, app_recent_title(i));
+            }
             io_puts(&w, os_names_83() ? "\r\n" : "\n");
         }
         r = io_flush(&w);
         if (r == GE_OK)
             (void)os_truncate(f, io_wr_tell(&w));
-        os_close(f);
+        (void)os_close_sync(f);
     }
     mem_pfree(buf);
 }
@@ -166,9 +189,19 @@ static void write_list(void)
  * it. That the list cannot be saved is no reason to bother the user. */
 void app_recent_flush(void)
 {
+    char title[APP_TITLE_MAX], *s;
+    int i;
+
     if (unsaved == 0)
         return;
     reload();
+    /* Only now: nobody waits. */
+    for (i = 0; i < unsaved; i++)
+        if (app_title(recent[i], title, sizeof title) &&
+            (s = make(recent[i], title)) != NULL) {
+            mem_pfree(recent[i]);
+            recent[i] = s;
+        }
     unsaved = 0;
     write_list();
 }

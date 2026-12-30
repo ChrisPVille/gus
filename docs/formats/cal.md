@@ -20,15 +20,23 @@ used.
     %field place text:20 Place
     %field uid text UID
     %field note memo Notes
+    %field zone text Time zone
+    %field people memo Attendees
+    %field organizer text Organizer
+    %field seq int Version
+    %field stamp text Sent
     %title Family
     %mark F
 
 `%title` and `%mark` are the name and the one letter that the user gave the
-calendar; without them they are made from the name of the file.
+calendar; without them they are made from the name of the file. `%holidays 1`
+marks a calendar of holidays: its all-day events are days without work, and Cal
+does not change them while the mark is there. `zone` and the fields after it came
+later than the others; older files lack them.
 
 | Field | Meaning |
 |---|---|
-| `start` | `2026-12-29 09:30`, local time; only the date: all day |
+| `start` | `2026-12-29 09:30`, local time or that of `zone`; only the date: all day |
 | `end` | The same. Empty: no length, or the one day. For an all-day event it is its **last** day (iCalendar has the day after). An end before the start counts as empty |
 | `repeat` | How it repeats, see below; empty: it does not |
 | `skip` | Dates of the rule that are left out: `2026-12-22,2027-01-05`, in any order |
@@ -37,11 +45,30 @@ calendar; without them they are made from the name of the file.
 | `series` | Id of the repeating event of which this one replaces a date |
 | `instead` | That date |
 | `title`, `place`, `note` | Text |
-| `uid` | The UID of iCalendar. Without one the event is exported as `ID-FILE@gus` |
+| `uid` | The UID of iCalendar. Without one the event is exported as `ID-FILE@gus`; that is written down when an invitation is made |
+| `zone` | The zone of `start` and `end`: its name, a blank and its rule, `Europe/Berlin CET-1CEST,M3.5.0,M10.5.0/3`. Empty: the clock of the user, wherever he is |
+| `people` | Who takes part, a line for each: `?`, `+`, `-` or `~` (not answered, yes, no, maybe), a blank, and `Ada Lovelace <ada@example.org>`, or only an address or a name |
+| `organizer` | Who invites, without the sign |
+| `seq` | SEQUENCE of iCalendar; empty for 0 |
+| `stamp` | Of an event that came with attendees or an organizer: its DTSTAMP, `20261229T100000Z` |
 
-Times are those on the clock at the place of the user, without a zone. An
+Without `zone`, times are those on the clock at the place of the user. An
 appointment at 9:00 stays at 9:00 when daylight saving time begins, and no
-arithmetic with zones is needed to show a calendar.
+arithmetic with zones is needed to show it.
+
+## Zones
+
+The rule in `zone` is that of the variable TZ in POSIX. It says what holds from
+now on, and lets a calendar be read where there is no database of zones, as on
+DOS. Where there is one (`TZDIR`, or `/usr/share/zoneinfo` on Unix; TZif, RFC
+8536) the file of the name is read too, and counts more: it knows the changes of
+the past. `src/cal/clzone.c` has its own reader. The database is not part of GUS.
+
+The zone of the user is the setting `cal.zone`, written in the same way. Without
+it, it is that of the system; on DOS there is none then, and times of all zones
+are shown as they are written. A time that is left out in spring is counted from
+the offset before the change; of a time that comes twice in autumn the first one
+is meant (RFC 5545).
 
 ## Repeating events
 
@@ -76,12 +103,21 @@ one, and the new one, with a UID of its own, the dates that are left of COUNT.
 
 ## iCalendar
 
-Export writes times without a zone ("floating"), a date in `skip` that has no
-record as EXDATE and the others as VEVENT with RECURRENCE-ID. Import puts
-times in UTC, and those of a zone the file describes in VTIMEZONE, into local
-time; those of a zone it does not describe are taken as they are. RDATE is not
-kept. Attendees and the organizer are added to the notes. An event replaces the
-one with the same UID (and RECURRENCE-ID).
+Export writes the times of an event without `zone` as "floating", the others with
+TZID and a VTIMEZONE made from the rule. A date in `skip` that has no record is
+EXDATE, the others are VEVENT with RECURRENCE-ID. Import keeps the zone of an
+event if the database or the VTIMEZONE of the file says what it is; times in UTC
+become local time, and those of a zone that nothing describes are taken as they
+are. RDATE is not kept. An event replaces the one with the same UID (and
+RECURRENCE-ID), or cancels it, unless it is older: its SEQUENCE is lower, or the
+same with an earlier DTSTAMP. Then it is left out, and the user is told. Nothing
+is kept of an event that was cancelled, so its old invitation, imported again,
+brings it back. Changes of the user's own raise `seq` only if he is the organizer.
+
+`people` and `organizer` are ATTENDEE (PARTSTAT, CN) and ORGANIZER. An invitation
+is a file with METHOD:REQUEST (RFC 5546) and one event. A file with METHOD:REPLY
+changes only the answers in `people` of the event with its UID. Cal does not
+write replies and sends nothing: that will be Post's work.
 
 ## Reminders
 

@@ -77,6 +77,15 @@ void ca_aside_clear(void)
     ca_room->aside_lost = 0;
 }
 
+/* Tells apart the formulas that a cell had one after the other. 0: a text not
+ * compiled yet, which may be any. */
+static u16 formula_id(const CaCell *c)
+{
+    const u16 id = (u16)gus_crc32(0, c->code, c->clen);
+
+    return c->flags & CE_SOURCE ? 0 : id ? id : 1;
+}
+
 void ca_aside_put(CaBook *b, const FmCell *at, const CaCell *c)
 {
     if (ca_room->aside_of != b) {
@@ -88,19 +97,21 @@ void ca_aside_put(CaBook *b, const FmCell *at, const CaCell *c)
                (u8)(c->flags & CE_STATE)))
         ca_room->aside_lost = 1;
     else
-        ca_room->nasides++;
+        ca_room->aside[ca_room->nasides++].next = formula_id(c);
 }
 
 int ca_aside_get(CaBook *b, const FmCell *at, CaCell *c)
 {
     CaKept *k;
-    u16 i;
+    u16 i, id;
 
     if (ca_room->aside_of != b)
         return 0;
+    id = formula_id(c);
     for (i = ca_room->nasides; i > 0; i--) {    /* the last one counts */
         k = &ca_room->aside[i - 1];
-        if (!SAME_CELL(&k->at, at))
+        if (!SAME_CELL(&k->at, at) ||
+            (id != 0 && k->next != 0 && k->next != id))
             continue;
         val_out(k, &c->v, ca_room->aside_text);
         c->flags = (u8)((c->flags & ~CE_STATE) | (k->kind & CE_STATE));

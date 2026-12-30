@@ -1,10 +1,22 @@
 /* caedit.c -- making changes to a workbook: from what the user wants to
  * operations. */
 #include "ca_int.h"
+#include "ca_more.h"
 #include "ca_chart.h"
+#include "ca_rule.h"
 #include "caop.h"
 
 #define code_buf (ca_room->edit_code)
+
+/* 1, and e->rc is set, if the sheet is protected. */
+static int guarded(CaEdit *e, u8 sheet)
+{
+    const CaSheet *s = ca_sheet(e->b, sheet);
+
+    if (e->rc == GE_OK && s != NULL && s->prot && !e->force)
+        e->rc = GE_PERM;
+    return e->rc != GE_OK;
+}
 
 /* ---- collecting ---- */
 
@@ -51,6 +63,7 @@ void ca_flush(CaEdit *e)
 int ca_end(CaEdit *e)
 {
     ca_flush(e);
+    ca_array_check(e);
     mem_pfree(e->buf);
     e->buf = NULL;
     if (e->rc && e->done && e->doc)
@@ -73,12 +86,18 @@ void ca_put(CaEdit *e, const FmCell *at, const CaCell *c)
         e->rc = GE_RANGE;
         return;
     }
+    if (s->prot && !e->force && ca_locked(e->b, at)) {
+        e->rc = GE_PERM;
+        return;
+    }
     if (e->n && (e->sheet != at->sheet || (e->buf[0] & ~CO_REV) != CO_CELLS ||
                  e->cap - e->n < 2 * O_CELL_MAX + 8 ||
                  e->nlooks + 2 > CA_OPLOOKS))
         ca_flush(e);
     if (e->rc)
         return;
+    if (c->flags & CE_CODE)
+        ca_array_note(e, at, c);
     if (e->n == 0) {
         e->buf[0] = CO_CELLS;
         e->buf[1] = e->sheet = at->sheet;
@@ -93,6 +112,8 @@ void ca_put(CaEdit *e, const FmCell *at, const CaCell *c)
     after = e->data;                    /* of the store */
     tag = p[3];
     (void)ca_st_read(&s->st, at->row, at->col, &old);
+    if (old.flags & CE_CODE)
+        ca_array_note(e, at, &old);
     before = q;
     q = ca_op_cell(e, q, &old);
     if (look == old.look && tag == *before &&
@@ -115,6 +136,8 @@ int ca_type(CaEdit *e, const FmCell *at, const char *text, FmError *err)
 
     if (e->rc || !s)
         return e->rc;
+    if (text[0] == '{' && text[1] == '=')
+        return ca_array_type(e, at, NULL, text, err);
     (void)ca_st_value(&s->st, at->row, at->col, &c);
     c.flags = 0;
     c.clen = 0;
@@ -194,7 +217,7 @@ void ca_col(CaEdit *e, u8 sheet, u16 col, const CaCol *c)
     if (e->rc || !s)
         return;
     ca_col_get(s, col, &old);
-    if (old.width == c->width && old.look == c->look)
+    if ((old.width == c->width && old.look == c->look) || guarded(e, sheet))
         return;
     if (e->n && ((e->buf[0] & ~CO_REV) != CO_COLS || e->sheet != sheet ||
                  e->cap - e->n < 2 * CA_LOOK_MAX + 16 ||
@@ -235,11 +258,16 @@ void ca_set_prop(CaEdit *e, u8 sheet, const char *key, const char *value)
 {
     const char *old = ca_prop(e->b, sheet, key);
     u8 *p;
+    u16 no;
 
     if (value && !*key)
         old = NULL;
     if (e->rc || (!old && !value) ||
         (old && value && strcmp(old, value) == 0))
+        return;
+    /* How it is looked at and printed can change; not what it says. */
+    if ((ca_rule_kind(key, &no) >= 0 || strcmp(key, "filter") == 0 ||
+         strncmp(key, "chart", 5) == 0) && guarded(e, sheet))
         return;
     ca_flush(e);
     if (e->rc)
@@ -279,8 +307,10 @@ static void learn_names(CaEdit *e)
     CaCell c;
     u16 len;
     u8 flags, i;
+    const u8 force = e->force;
 
     ca_flush(e);
+    e->force = 1;
     for (i = 0; i < CA_SHEETS && !e->rc; i++) {
         whole(i, &all);
         start(&all, &at);
@@ -299,6 +329,8 @@ static void learn_names(CaEdit *e)
             step(&all, &at);
         }
     }
+    ca_flush(e);
+    e->force = force;
 }
 
 void ca_set_name(CaEdit *e, u16 id, const char *name, const FmRange *r)
@@ -315,7 +347,7 @@ void ca_set_name(CaEdit *e, u16 id, const char *name, const FmRange *r)
     if (!name)
         name = old.name;
     if (r ? old.set && strcmp(old.name, name) == 0 &&
-            memcmp(&old.r, r, sizeof *r) == 0 : !old.set)
+            ca_range_same(&old.r, r) : !old.set)
         return;
     e->buf[0] = CO_NAME;
     gus_put16(e->buf + 1, id);
@@ -489,7 +521,9 @@ static void adjust_all(CaEdit *e, const FmAdjust *a, const FmAdjust *inv,
     FmCell at, to;
     CaCell c;
     u8 flags, i;
+    const u8 force = e->force;
 
+    e->force = 1;
     for (i = 0; i < CA_SHEETS && !e->rc; i++) {
         whole(i, &all);
         start(&all, &at);
@@ -506,7 +540,7 @@ static void adjust_all(CaEdit *e, const FmAdjust *a, const FmAdjust *inv,
                         c.code = code;
                         ca_put(e, &at, &c);
                         if (e->rc)
-                            return;
+                            break;
                     }
                 }
             }
@@ -514,6 +548,7 @@ static void adjust_all(CaEdit *e, const FmAdjust *a, const FmAdjust *inv,
         }
     }
     ca_flush(e);
+    e->force = force;
 }
 
 static void adjust_names(CaEdit *e, const FmAdjust *a)
@@ -534,16 +569,16 @@ static void adjust_names(CaEdit *e, const FmAdjust *a)
     }
 }
 
-/* Properties that hold a range ("print", "titles") move along. */
+/* Properties that are a range move along. */
 static void adjust_props(CaEdit *e, const FmAdjust *a)
 {
-    static const char *const keys[2] = { "print", "titles" };
+    static const char *const keys[3] = { "print", "titles", "filter" };
     const char *v;
     char buf[40];
     FmRange r;
     int i, rc;
 
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < 3; i++) {
         v = ca_prop(e->b, a->area.sheet, keys[i]);
         if (!v || ca_range_parse(e->b, v, a->area.sheet, &r))
             continue;
@@ -556,7 +591,7 @@ static void adjust_props(CaEdit *e, const FmAdjust *a)
     }
 }
 
-void ca_shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
+static void shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
 {
     CaSheet *s = ca_sheet(e->b, sheet);
     u16 size = (u16)(cols ? FM_COLS : FM_ROWS), i, from;
@@ -589,6 +624,11 @@ void ca_shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
         return;
     }
     ca_compile_all(e->b);
+    if (ca_array_cut(e->b, sheet, cols, at) ||
+        (del && ca_array_cut(e->b, sheet, cols, (u16)(at + n)))) {
+        e->rc = GE_UNSUPPORTED;
+        return;
+    }
     ca_clear(e, &r, CA_CONTENT | CA_LOOKS_TOO);
     memset(&col, 0, sizeof col);
     for (i = r.c0; cols && i <= r.c1; i++)
@@ -610,6 +650,21 @@ void ca_shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
     adjust_names(e, &a);
     adjust_props(e, &a);
     ca_charts_adjust(e, &a);
+    ca_rules_adjust(e, &a);
+    ca_tools_adjust(e, &a);
+    if (!cols)
+        ca_hide_shift(e, sheet, del, at, n);
+}
+
+void ca_shift(CaEdit *e, u8 sheet, int cols, int del, u16 at, u16 n)
+{
+    const u8 force = e->force;
+
+    if (guarded(e, sheet))
+        return;
+    e->force = 1;
+    shift(e, sheet, cols, del, at, n);
+    e->force = force;
 }
 
 void ca_permute(CaEdit *e, const FmRange *r, const u16 *perm, u16 n)
@@ -617,8 +672,12 @@ void ca_permute(CaEdit *e, const FmRange *r, const u16 *perm, u16 n)
     u16 i;
 
     ca_flush(e);
-    if (e->rc)
+    if (guarded(e, r->sheet))
         return;
+    if (ca_array_in(e->b, r)) {
+        e->rc = GE_UNSUPPORTED;
+        return;
+    }
     if (8 + 2 * (u32)n > e->cap) {
         e->rc = GE_TOOBIG;
         return;
@@ -633,6 +692,7 @@ void ca_permute(CaEdit *e, const FmRange *r, const u16 *perm, u16 n)
         gus_put16(e->buf + 8 + 2 * i, perm[i]);
     e->n = (u16)(8 + 2 * n);
     ca_flush(e);
+    ca_notes_permute(e, r, perm, n);
 }
 
 void ca_set_sheet(CaEdit *e, u8 id, const char *name, int place)
@@ -642,13 +702,16 @@ void ca_set_sheet(CaEdit *e, u8 id, const char *name, int place)
     const CaProp *q;
     FmAdjust a;
     FmRange r;
+    char old[FM_NAME_MAX + 1];
     u8 *p;
 
     ca_flush(e);
     if (!name)
         name = s ? s->name : "";
+    if (s)
+        strcpy(old, s->name);
     if (place < 0) {
-        if (!s)
+        if (!s || guarded(e, id))
             return;
         ca_compile_all(e->b);
         whole(id, &r);
@@ -658,6 +721,8 @@ void ca_set_sheet(CaEdit *e, u8 id, const char *name, int place)
         a.area.sheet = id;
         adjust_all(e, &a, NULL, NULL, NULL);
         adjust_names(e, &a);
+        ca_rules_adjust(e, &a);
+        ca_tools_adjust(e, &a);
         for (was = 0; was < FM_COLS; was++) {
             CaCol col;
 
@@ -684,6 +749,10 @@ void ca_set_sheet(CaEdit *e, u8 id, const char *name, int place)
     p = put_str(p, s ? s->name : "");
     e->n = (u16)(p - e->buf);
     ca_flush(e);
+    if (s && place >= 0) {
+        ca_rules_renamed(e, id, old);
+        ca_tools_renamed(e, id, old);
+    }
 }
 
 void ca_move(CaEdit *e, const FmRange *from, const FmCell *to)
@@ -728,6 +797,8 @@ void ca_move(CaEdit *e, const FmRange *from, const FmCell *to)
         adjust_all(e, &a, NULL, from, &dest);
         adjust_names(e, &a);
         ca_charts_adjust(e, &a);
+        ca_rules_adjust(e, &a);
+        ca_tools_adjust(e, &a);
     }
     start(from, &at);
     while (!e->rc && next(e->b, from, &at, CA_ANY, &flags)) {
@@ -770,4 +841,6 @@ void ca_move(CaEdit *e, const FmRange *from, const FmCell *to)
         }
     }
     ca_st_free(&t);
+    ca_flush(e);
+    ca_notes_move(e, from, to);
 }

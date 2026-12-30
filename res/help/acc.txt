@@ -1,0 +1,36 @@
+@topic accessories Accessories
+@index small tools, pop-up windows
+Four small tools open over every window and every dialog. What they give goes to where you were: into the document, or into the field of the dialog.
+
+  Ctrl+_        all of them, to choose from
+  Alt+F7        [[accessories.calc|calculator]]
+  Alt+F8        [[accessories.chars|characters]]
+  Alt+F9        [[accessories.clip|clipboard history]]
+  Alt+F6        a date from a calendar
+
+Ctrl+_ is Ctrl with the key - _ on a PC. On a VT100 it is Ctrl+?, and on many other terminals Ctrl+/. The menu Help has them, too, together with the quick note.
+
+A date is inserted as 2026-02-13. With the line date.insert=long in your settings file it is 13 February 2026.
+
+@topic accessories.calc Calculator
+@index calculate, ANS
+Type a formula as in Calc, with or without =, and press Enter. The result is added to the list, and the field is empty for the next one.
+
+  12*(3+4)      84
+  *2            168: goes on with the last result
+  ANS/7         24: ANS is the last result
+  SQRT(2)       functions of Calc work as well
+
+Insert puts the result where you were and closes the calculator. Copy puts it on the clipboard. Enter on a line of the list brings its formula back, to be changed. The list is kept until you leave GUS.
+
+@topic accessories.chars Characters
+@index special characters, accents, umlauts, symbols
+The table has all characters of GUS. Choose one with the arrow keys and press Enter: it is typed where you were. Ctrl+PgUp and Ctrl+PgDn change between letters and signs and the accents and symbols.
+
+Below the table is the name of the character. A terminal that does not have it shows a question mark, but the character is right in your document.
+
+@topic accessories.clip Clipboard History
+@index paste, copy
+What you cut or copy is kept, the last nine times, also when it came from another session of yours. Choose one and press Enter: it is pasted, and is the first of the list from then on.
+
+Forget takes one out of the list, Forget All takes all of them, also from the disk.

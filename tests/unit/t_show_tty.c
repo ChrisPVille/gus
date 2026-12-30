@@ -281,7 +281,9 @@ static void test_follow(void)
     memset(&tick, 0, sizeof tick);
     tick.type = TUI_EV_TICK;
     tui_win_class(view)->event(view, &tick);
-    wt_cmd(CMD_SHOW_END, NULL);
+    /* Not wt_cmd(): in its idle time the view may get a tick of the clock and
+     * find out that all is over. */
+    CHECK_EQ(tui_cmd(CMD_SHOW_END, NULL), GE_OK);
     tui_win_activate(view);
     tui_update();
     CHECK(dt_sees("Slide 2 of 6"));

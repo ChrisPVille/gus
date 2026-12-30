@@ -8,6 +8,8 @@ GUS is an office suite for the terminal. Choose a page:
   [[files|Choosing files]]
   [[windows|Windows]]
   [[macros|Macros]]
+  [[accessories|Accessories]]
+  [[linear|Lines for screen readers]]
   [[help|Using help]]
   [[index|Index]]
 
@@ -29,12 +31,78 @@ GUS works on a PC keyboard and on a VT100 with its few keys. Menus always show t
 
 Where a terminal has no Alt key, press Esc and then the other key. There is no hurry: the last line of the screen reminds you, and a second Esc takes it back. Only in [[dialogs]] does Esc alone mean Cancel.
 
-Ctrl+S and Ctrl+Q belong to the terminal line and are never used. Ctrl+L repaints a screen that was garbled.
+Ctrl+S and Ctrl+Q belong to a terminal line, which stops and goes on with them. Only [[keys.wordstar]] uses them, on a PC. Ctrl+L repaints a screen that was garbled.
 
-Your own keys go into the file keys.gk in your settings directory. Each line names a context (* for everywhere), a key and a command:
+More: [[keys.maps|other key maps]], [[keys.own|your own keys]], [[linear|lines for screen readers]].
+
+@topic keys.maps Key Maps
+@index vt100 keys, cua keys
+The setting Keys in the settings chooses among four maps:
+
+  cua           the keys of a PC
+  vt100         the same, and Esc for what a terminal cannot send
+  wordstar      [[keys.wordstar|the diamond and the Ctrl+K menus]]
+  lotus         [[keys.lotus|the function keys of 1-2-3]]
+
+With auto it is cua on a PC and vt100 on a terminal. Menus show the keys of the map you use.
+
+@topic keys.wordstar WordStar Keys
+@index Ctrl+K, Ctrl+Q, diamond
+Press Ctrl+K, let go, and press a letter, with or without Ctrl. The last line of the screen shows that GUS waits for it; Esc takes it back.
+
+  Ctrl+E X S D  up, down, left, right
+  Ctrl+A F      a word left or right
+  Ctrl+R C      a screen up or down
+  Ctrl+G T Y    delete a character, a word, a line
+  Ctrl+K B K    begin and end a block
+  Ctrl+K C V Y  copy the block, insert it, delete it
+  Ctrl+K S D X  save, close, leave GUS
+  Ctrl+Q S D    to the start or end of the line
+  Ctrl+Q R C    to the beginning or end of the text
+  Ctrl+Q F A    find, replace
+  Ctrl+Q Y      delete to the end of the line
+  Ctrl+O C J    center, change the alignment
+  Ctrl+P B S Y  bold, underlined, italic
+
+A block is what is selected: Ctrl+K C copies it to the clipboard, and Ctrl+K V inserts what is there. On a terminal Ctrl+S and Ctrl+Q do not arrive: use the arrow keys, and Esc Q instead of Ctrl+Q.
+
+@topic keys.lotus Keys of 1-2-3
+@index 1-2-3, slash menu
+In Calc / opens the menu, as F10 does everywhere.
+
+  F1            help
+  F2            change a cell
+  F4            absolute reference while typing
+  F5            go to
+  F9            calculate
+  F10           menu
+
+@topic keys.own Your Own Keys
+@index keys.gk, key map of your own
+Your own keys go into the file keys.gk in your settings directory. They go before those of the map. Each line names a context, a key and a command:
 
   * F5 window.zoom
+  KC_EDIT Ctrl+K X app.quit
   * F9 macro.play letter
+
+The context * is everywhere, KC_EDIT in texts, KC_CALC in sheets. Two keys are a sequence: the first one waits for the second. The command none takes a key away. Commands have the names that the [[palette|command palette]] shows.
+
+  gus keys --check          looks for mistakes in the file
+  gus keys --list cua       prints a map in this form, to copy from
+  gus keys --maps           names the maps
+
+@topic linear Lines for Screen Readers
+@index screen reader, braille, blind, accessibility, speech
+Start GUS with gus --linear, or set Terminal to linear in the settings. It then paints no windows: it writes lines of text, one below the other, that a screen reader speaks and a braille display shows. Nothing is written twice, and the cursor is always where you are.
+
+  Ctrl+^        where am I: the window, the line and the status
+  Ctrl+^ again  read all of the window
+
+Ctrl+^ is Ctrl+6 on many keyboards, and Ctrl+~ on a VT100.
+
+A menu is a list of numbered lines. Type a number, a letter or use the arrow keys; Enter takes the line, Esc leaves. A dialog tells its texts and then one field at a time, its name before what is in it. Tab goes to the next field and Space changes yes to no. In a list the line says how many there are: Plum, 3 of 12.
+
+There is one window at a time. Ctrl+F6 or Esc Tab goes to the next one.
 
 @topic windows Windows
 Each document has a window. Windows may overlap; the active one shows its title highlighted and gets the keys.

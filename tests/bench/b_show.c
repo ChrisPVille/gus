@@ -165,7 +165,7 @@ static void rest(void)
 
     slowest = 0;
     if (wr_wins != NULL)
-        wr_wins->type_at = os_ticks() - 60000UL;
+        (void)tui_settled();     /* a pause */
     do {
         t = os_ticks();
         busy = wr_idle(NULL);

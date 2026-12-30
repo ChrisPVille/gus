@@ -27,7 +27,8 @@ const DocType cl_type = { "cal", "grf", create, load, REC_TYPE_REST };
 
 static const char *const names[CF_COUNT] = {
     "start", "end", "repeat", "skip", "remind", "private", "series",
-    "instead", "title", "place", "uid", "note"
+    "instead", "title", "place", "uid", "note", "zone", "people",
+    "organizer", "seq", "stamp"
 };
 
 void cl_map(ClMap *m, const RecSet *s)
@@ -501,6 +502,10 @@ static void make_key(void *ctx, RecNo no, void *key)
     if (c->map.plain) {
         p = rec_lock(c->set, no, &len, &h);
         ok = quick(p, len, k);
+        if (ok) {
+            (void)rec_col(p, p + len, (int)c->map.f[CF_ZONE], &len);
+            ok = len == 0;
+        }
         mem_unlock(h);
     }
     if (ok)
@@ -509,6 +514,15 @@ static void make_key(void *ctx, RecNo no, void *key)
     k->first = CL_NEVER;
     if (read_event(c, no, &e, text))
         cl_key_event(k, &e, text);
+    if (k->first != CL_NEVER && e.from >= 0 &&
+        rec_get(c->set, no, c->map.f[CF_ZONE], NULL, 0) > 0) {
+        /* Elsewhere it can be two days earlier or later. That it is always
+         * looked at keeps the key right whatever zone the user is in. */
+        k->flag |= CLX_ZONE;
+        k->rule = 0;
+        k->first = (u16)(k->first > 2 ? k->first - 2 : 0);
+        k->last = (u16)(k->last < CL_SHORT_MAX - 2 ? k->last + 2 : k->last);
+    }
 }
 
 void cl_key(const ClCal *c, RecNo no, ClKey *k)
@@ -591,6 +605,8 @@ static void read_names(ClCal *c)
                         : gus_stricmp(base, tui_str(STR_CL_FILE)) == 0 ? '*'
                         : gus_tolower((u8)c->title[0]));
     c->mark[1] = 0;
+    rec_prop(c->set, "holidays", mark, sizeof mark);
+    c->holidays = (u8)(mark[0] == '1');
 }
 
 static void listener(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
@@ -653,7 +669,7 @@ static int begin(ClCal **out, ClCal *c)
     c->uses = 1;
     cl_map(&c->map, c->set);
     read_names(c);
-    rc = rec_keys_new(&c->keys, c->set, "cal1", sizeof(ClKey), make_key, c);
+    rc = rec_keys_new(&c->keys, c->set, "cal2", sizeof(ClKey), make_key, c);
     if (rc == GE_OK)
         rc = doc_listen(c->doc, listener, c);
     c->next = cl_cals;
@@ -729,6 +745,8 @@ void cl_cal_release(ClCal *c)
         ;
     if (*p != NULL)
         *p = c->next;
+    if (cl_cals == NULL)
+        cl_zone_forget();
     doc_unlisten(c->doc, listener, c);
     rec_view_free(c->view);
     rec_keys_free(c->keys);

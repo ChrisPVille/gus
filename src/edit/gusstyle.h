@@ -88,7 +88,35 @@ int gss_source_new(GssSource **out, const TxDoc *doc, const GssSheet *sheet,
  * PR_R_BAR on every run with a change, formats included if the document has
  * the records of these (see gustext.h). */
 void gss_source_marked(GssSource *g);
+/* Table columns as wide as their contents want, at most `most` (0: any), where
+ * the text is avail wide: pr_table_widths(). Without it all columns are
+ * equal. The source then goes over a table before its first row, in slices:
+ * next_para returns GE_BUSY meanwhile, which a print job knows and other
+ * callers must repeat. A fixed-pitch driver is best left without it. */
+void gss_source_fit(GssSource *g, PrLen avail, PrLen most);
+
+/* What a module knows of a paragraph and the sheet does not: sections, column
+ * widths, destinations. p is complete; at is where the paragraph starts and
+ * pattr its attributes. step is 0 at first. GSS_PARA_DONE: p, changed or not,
+ * is printed with the runs of the paragraph. GSS_PARA_BEFORE: p is printed in
+ * front of it, without runs (a PR_PARA_SECTION, say; memset it first), and the
+ * function is called again for the same paragraph with step + 1. Below 0: an
+ * error, which ends the job. The outline level of h1 to h4 is already set. */
+#define GSS_PARA_DONE 0
+#define GSS_PARA_BEFORE 1
+#define GSS_PARA_SKIP 2         /* the paragraph is not printed at all */
+typedef int (*GssParaFn)(void *ctx, u32 at, u16 pattr, int step, PrPara *p);
+/* The same for a run, for links and field codes: r may get other flags, a link,
+ * other text that stays valid until the next call; a run of length 0 is left
+ * out. attr are its TXA_*. Returns 0, or how many of its characters this was
+ * about: the rest makes another run. */
+typedef u16 (*GssRunFn)(void *ctx, u32 at, u16 attr, PrRun *r);
+/* Each may be NULL. */
+void gss_source_hook(GssSource *g, GssParaFn para, GssRunFn run, void *ctx);
 void gss_source_free(GssSource *g);
+/* Splits a header "left|centre|right" into its parts, without the blanks
+ * around them. A further '|' belongs to the right part. */
+void gss_head_parts(char part[3][48], const char *s);
 /* Page setup from the document's properties ("page", "title", "header",
  * "footer": "left|centre|right" with the & fields of gusprint.h). date is
  * the text for &d. */

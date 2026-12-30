@@ -1,0 +1,31 @@
+%gus write 1
+%template Report
+%page a4 left=30mm right=25mm
+%header &t||&d
+%footer |Page &p of &P|
+@title [Title of the Report]
+@p:c [Your name]
+@p:c [Department or company]
+@p:c \f{date}
+@h1:pb Summary
+@p [The whole report in half a page: the question, the answer and what should be done. Write it last.]
+@h1 Introduction
+@p [What the report is about, who asked for it and what it leaves out.]
+@h2 Background
+@p [What the reader has to know to follow the rest.]
+@h2 Method
+@p [How the facts were found.\fn{A footnote says where something comes from.}]
+@h1 Findings
+@p [What was found, the most important first.]
+@caption Table 1. [What the table shows]
+@th Item	Last year	This year
+@tr [First]	[0]	[0]
+@tr [Second]	[0]	[0]
+@p
+@h1 Conclusions
+@p [What follows from the findings.]
+@h1 Recommendations
+@ol [What should be done first]
+@ol [What should be done next]
+@h1:pb Sources
+@li [Author, title, year]
