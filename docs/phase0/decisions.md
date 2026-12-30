@@ -229,3 +229,13 @@ a cache stays; opening speed is improved within that design.
 
 GNU General Public License, version 3 only (GPL-3.0-only).
 
+### Scope of the alpha, corrected (owner, 2026-12-30)
+
+"P1 and P2" in the owner's answer meant Phase 1 and Phase 2, not the
+priorities: the alpha is to hold all or nearly all requirements of both
+phases, of every priority. That reopens Phase 1: at this date 9 of its 63
+rows are not built and 11 are partly built or untested
+(docs/phase0/catalogue.md). The exceptions stay as above: rows that cannot
+work without a later phase's module, and what only real hardware can test
+is built and marked untested.
+
