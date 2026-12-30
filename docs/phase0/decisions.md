@@ -346,3 +346,19 @@ WR-1 asks for unlimited undo. Accepted as built: undo goes back to the opening o
 - **Charts on colour terminals.** They get solid blocks, as on the VT100.
 - **fp882.** The FPU library is the owner's work; he will add its licence notice himself.
 - **Static linking of NetBSD's start-up code.** Accepted by the owner: static linking is common practice there and he sees no licence problem in it.
+
+## Open decisions for the next phase (recorded 2026-12-30, at 0.2.0-alpha1)
+
+None of these is decided. Each needs the owner's word before work on it begins.
+
+1. **Journal written in place.** Create the journal at its full size, open it with synchronous data writes and write records in place: about 0.5 M cycles a sync on the CMMC-68 instead of 1.04 M (measured by the NetBSD port). It changes the journal's form on disk and the code that guards against power loss; old journals must still be read once. The architect recommends it as the first change after feedback on the alpha, proved by the power-loss leg of gate G2.
+2. **Leaving right after a large save.** On the CMMC-68, leaving GUS at once after saving a very large workbook shows a blank screen for about 13 s while the file is completed. Proposal: a line "Finishing the save of <name>" with the progress, instead of a blank screen.
+3. **Response with four users.** Still over the budget of 100 ms at the 95th percentile (121 to 130 ms at 5 characters a second, 443 to 664 ms at full speed, after the kernel work). Choices: accept and change the budget's wording to what one 8 MHz processor can do; spend Phase 3 time on the cost of screen output per session and on the journal (item 1); or both.
+4. **Opening 100 KB.** 8.8 to 8.9 M cycles against 8 M. Recorded as over (DR-17). Decide whether to spend more on it or to set the budget where the format's guarantees put it.
+5. **Start time and pages a second.** Start after boot 3.1 s against 1.5 s; a page as PDF 2.9 s and as PostScript 2.1 s against 2 s. As item 4.
+6. **Time zone database on the CMMC-68.** The system image has no /usr/share/zoneinfo, so Cal offers only UTC offsets there. Ship zone files in the image (NetBSD side), ship a small set with GUS, or leave it.
+7. **Gate coverage of the DOS edition on a second machine.** In the vignette "Two machines" the other machine is always the build host, and YMODEM is not exercised on DOS because the emulator has no serial port. Decide whether a DOS emulator with a serial port is worth adding to the rigs.
+8. **Real hardware.** Nothing has run on a real CMMC-68, PC, floppy, printer, modem or mouse. Who tries what, and which results block a beta.
+9. **A graphical front end.** Asked about on 2026-12-30: menus, dialogs and commands are data and could be shown natively; each module's main view paints character cells and would need a new view layer. If it may come, keep cell assumptions inside the view files from now on, and have the line measured module by module. No decision.
+10. **Deferred by the owner earlier and still open:** a larger thesaurus; RTF, LaTeX and troff export in the DOS edition; choosing modules at installation as more than a stretch goal; reporting the wlink range-check fault to Open Watcom; the licence notice on the fp882 headers (the owner adds it).
+11. **Phase 3 itself.** The server (gusd), Post, co-editing and change operations are next in the specification; rows of Phases 1 and 2 that wait for them are listed in the catalogue. Decide the order inside Phase 3 after the alpha's feedback.

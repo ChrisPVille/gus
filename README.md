@@ -24,9 +24,19 @@ First alpha for testers: 0.2.0-alpha1. The programs that work without a network 
 
 The unit tests pass on the three targets, and so do the larger checks: a week of scripted office work on each, fifteen shorter pieces of work with the features the week does not need, four users on one CMMC-68, and power cuts. That was in emulators and on Linux; no real CMMC-68, PC, floppy or printer has been tried yet. Some things are slower than they should be, and the release notes say which.
 
+These pictures are made from the program of this release (`make shots`).
+
+![Desk, the home screen](images/screens/desk-home-colour.png)
+
 ![Write on a colour terminal](images/screens/write-text-colour.png)
 
 ![Calc on a monochrome VT100](images/screens/calc-sheet-mono.png)
+
+![A chart in Calc](images/screens/calc-chart-colour.png)
+
+![A month in Cal](images/screens/cal-month-colour.png)
+
+![A project chart in Plan](images/screens/plan-chart-colour.png)
 
 More screens: [docs/SCREENS.md](docs/SCREENS.md).
 
