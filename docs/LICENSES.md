@@ -3,8 +3,8 @@
 GUS is free software under the GNU General Public License, version 3. The
 text is in the file `COPYING`.
 
-**Open, for the owner:** version 3 only (`GPL-3.0-only`, which this file and
-the packages assume) or "version 3 or any later version"?
+Version 3 only (`GPL-3.0-only`), by the owner's decision of 2026-12-30: not
+"or any later version".
 
 What follows lists the parts of the release that come from others, what their
 own files say, and where that leaves a question. It is not legal advice.

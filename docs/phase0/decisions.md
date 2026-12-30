@@ -210,3 +210,22 @@ Accepted: other programs may see the old file for a few seconds after Save,
 The owner's concern is a crash or power loss inside that window; the checks
 this calls for are listed in docs/TODO.md and are part of gate G2.
 
+### Scope of the alpha 0.2.0-alpha1 (owner, 2026-12-30)
+
+Gate G2's audit found 63 Phase 2 requirements not built. The owner wants
+"all or nearly all of the P1 and P2" of them in the alpha. So the alpha
+waits for them; the exceptions are rows that cannot work without a later
+phase's module (Post, Base, the server), which are listed in the release
+notes with the reason. Budget: DOS resident code has about 22 KB left, so
+each feature lives in overlays.
+
+### Record store: capacity before opening speed (owner, 2026-12-30)
+
+"Slower opening or lazy loading on DOS is fine if it means having more
+records or a larger global address book." Text read from the file through
+a cache stays; opening speed is improved within that design.
+
+### Licence (owner, 2026-12-30)
+
+GNU General Public License, version 3 only (GPL-3.0-only).
+
