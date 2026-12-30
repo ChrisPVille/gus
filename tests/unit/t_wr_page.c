@@ -154,6 +154,57 @@ static void test_map(void)
     wt_close();
 }
 
+/* Pages are counted for the document in front only. */
+static void test_behind(void)
+{
+    WrDoc *d;
+    TuiWin *w;
+    u32 pos;
+
+    open_filled(70);
+    d = wt_win()->d;
+    w = tui_win_active();
+    /* The user leaves in the middle of the count. */
+    d->changes++;
+    d->edited = 0;
+    CHECK_EQ(wr_pages_slice(d), 1);
+    CHECK(d->map != NULL && !wr_pages_valid(d));
+    CHECK_EQ(app_new("write"), GE_OK);
+    CHECK(wt_win()->d != d);
+    wt_pause();
+    CHECK(!wr_pages_valid(d));
+    CHECK(wr_pages_valid(wt_win()->d));
+    /* Who needs the pages gets them all the same. */
+    CHECK_EQ(wr_pages_wait(d), GE_OK);
+    CHECK(wr_pages_valid(d));
+    CHECK(d->npages > 2);
+    d->changes++;
+    wt_pause();
+    CHECK(!wr_pages_valid(d));
+    /* It goes on when the window is in front again, and the status line has
+     * the number of the page. */
+    tui_win_activate(w);
+    wt_pause();
+    CHECK(wr_pages_valid(d));
+    CHECK_EQ(d->npages, count_pages(&pr_drv_ps, "ref.ps"));
+    CHECK(d->npages > 2);
+    CHECK_EQ(wr_page_start(d, 2, &pos), GE_OK);
+    ed_goto(wt_win()->v, pos);
+    wt_drain();
+    CHECK(tk_shows(24, "Pg  2"));
+    /* The preview shows the document, too. */
+    CHECK(d->preview == NULL);
+    CHECK_EQ(wt_cmd(CMD_FILE_PREVIEW, NULL), GE_OK);
+    CHECK(tui_win_active() == d->preview && d->preview != NULL);
+    d->changes++;
+    wt_pause();
+    CHECK(wr_pages_valid(d));
+    wt_cmd(CMD_WINDOW_CLOSE, NULL);
+    CHECK(d->preview == NULL);
+    CHECK_EQ(mem_locks(), 0);
+    wt_close();
+}
+
 /* ---- preview ---- */
 
 /* The first words of the text on a page as the page table has it. */
@@ -361,6 +412,7 @@ int main(int argc, char **argv)
     wt_main(argc, argv);
     GT_RUN(test_setup);
     GT_RUN(test_map);
+    GT_RUN(test_behind);
     GT_RUN(test_preview);
     GT_RUN(test_export);
     GT_RUN(test_count);

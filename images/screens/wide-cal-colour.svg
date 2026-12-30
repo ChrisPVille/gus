@@ -103,6 +103,7 @@
 <text x="822.7" y="244.8" textLength="18.06" fill="#ffff55">10</text>
 <text x="985.24" y="244.8" textLength="18.06" fill="#ffff55">11</text>
 <rect x="1192.93" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="264.8" textLength="144.48" fill="#aaaaaa">*18:00 Seed swap</text>
 <text x="660.16" y="264.8" textLength="153.51" fill="#aaaaaa">*16:00 Garden wor</text>
 <rect x="1192.93" y="250" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="1192.93" y="270" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
@@ -126,7 +127,6 @@
 <text x="172.54" y="424.8" textLength="316.05" fill="#aaaaaa">*19:00 Board meet *8:30 Roofer look</text>
 <text x="660.16" y="424.8" textLength="144.48" fill="#aaaaaa">b Nella Ambrose,</text>
 <rect x="1192.93" y="410" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="660.16" y="444.8" textLength="153.51" fill="#aaaaaa">*16:00 Garden wor</text>
 <rect x="1192.93" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="1192.93" y="450" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="1192.93" y="470" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
@@ -157,7 +157,7 @@
 <rect x="1192.93" y="650" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="335.08" y="684.8" textLength="478.59" fill="#aaaaaa">*19:00 Yearly mee t Set up the tank t Build the third</text>
 <rect x="1192.93" y="670" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="497.62" y="704.8" textLength="316.05" fill="#aaaaaa">b Yusra Eskander, *16:00 Garden wor</text>
+<text x="497.62" y="704.8" textLength="316.05" fill="#aaaaaa">b Yusra Eskander, *15:00 Garden wor</text>
 <rect x="1192.93" y="690" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="1192.93" y="710" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="1192.93" y="730" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>

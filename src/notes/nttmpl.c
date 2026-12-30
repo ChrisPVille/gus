@@ -164,6 +164,26 @@ static void copy_para(Make *m, const TxStore *t, u32 at, u32 end)
     }
 }
 
+/* The {names} of a paragraph: 0: it has none, 1: all of them stand for
+ * nothing, 2: there is something to fill in. */
+static int names_in(const Make *m, const TxStore *t, u32 at, u32 end)
+{
+    char ahead[12];
+    const Fill *f;
+    int got = 0;
+
+    for (; at < end; at++) {
+        if (tx_char(t, at) != '{')
+            continue;
+        f = name_at(m, ahead, tx_read(t, at, (u8 *)ahead, sizeof ahead));
+        if (f != NULL && f->text != NULL && f->text[0])
+            return 2;
+        if (f != NULL)
+            got = 1;
+    }
+    return got;
+}
+
 static void copy_all(Make *m, const TxStore *t)
 {
     u32 at, end;
@@ -172,6 +192,8 @@ static void copy_all(Make *m, const TxStore *t)
 
     for (at = 0; at < len && m->rc == GE_OK; at = end + 1) {
         end = tx_para_end(t, at);
+        if (names_in(m, t, at, end) == 1)
+            continue;
         attr = tx_attr(t, end);
         m->line = 0;
         do {
@@ -326,6 +348,9 @@ int nt_from_template(const char *dir, const char *title, const char *tmpl,
     set_fill(m, 7, "agenda", fill->agenda, 1);
     copy_all(m, tx->text);
     rc = m->rc;
+    /* A heading of plain words is the name of the template. */
+    if (rc == GE_OK && !names_in(m, tx->text, 0, tx_para_end(tx->text, 0)))
+        rc = nt_set_title(m->d, title);
     tags = tx_prop_get(tx, "tags");
     if (rc == GE_OK && tags != NULL && *tags)
         rc = nt_set_prop(m->d, "tags", tags);

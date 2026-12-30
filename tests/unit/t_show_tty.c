@@ -143,6 +143,18 @@ static void test_present(void)
     leave();
 }
 
+/* Both columns begin in the same row, though the steps go on through both. */
+static void test_columns(void)
+{
+    open_deck();
+    wt_cmd_num(CMD_EDIT_GOTO, 3);
+    press("\033|");
+    CHECK(dt_find("cheap") > 0);
+    CHECK_EQ(dt_find("loud"), dt_find("cheap"));
+    CHECK_EQ(dt_find("quick"), dt_find("cheap") + 2);
+    leave();
+}
+
 /* All at once if the deck says so; a slide that is too long goes on. */
 static void test_reveal(void)
 {
@@ -357,6 +369,7 @@ int main(int argc, char **argv)
     st_main(argc, argv);
     GT_RUN(test_screens);
     GT_RUN(test_present);
+    GT_RUN(test_columns);
     GT_RUN(test_reveal);
     GT_RUN(test_pieces);
     GT_RUN(test_list_scroll);

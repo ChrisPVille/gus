@@ -127,5 +127,6 @@ line, for the session, which shows them whether Cal is used or not
 
     29710155 cal 2026-12-29 9:30-10:00  Dentist
 
-the minute since 1970 in local time, the module, the text. Cal writes those of
-the next 31 days, at most 60, when its events have changed and once a day.
+the minute since 1970 by the clock of the system, whatever `cal.zone` says, the
+module, the text. Cal writes those of the next 31 days, at most 60, when its
+events have changed and once a day.

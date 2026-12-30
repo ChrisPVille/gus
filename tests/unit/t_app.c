@@ -96,6 +96,8 @@ static int exists(const char *path)
 
 static void test_settings(void)
 {
+    char name[32];
+
     CHECK_STR(app_setting("theme", "auto"), "auto");
     CHECK_EQ(app_setting_num("autosave", 30), 30);
     CHECK_EQ(app_setting_set("theme", "mono"), GE_OK);
@@ -109,6 +111,13 @@ static void test_settings(void)
     CHECK_EQ(app_setting_set("theme", NULL), GE_OK);
     CHECK_STR(app_setting("theme", "auto"), "auto");
     CHECK_EQ(app_setting_set("bad key", "x"), GE_RANGE);
+    /* On DOS that is the user's name everywhere: versions, locks. */
+    CHECK_EQ(app_setting_set("user.name", "Ann Miller"), GE_OK);
+    CHECK_EQ(os_user_name(name, sizeof name), GE_OK);
+    CHECK(!os_names_83() || strcmp(name, "Ann Miller") == 0);
+    CHECK_EQ(app_setting_set("user.name", ""), GE_OK);
+    CHECK_EQ(os_user_name(name, sizeof name), GE_OK);
+    CHECK(!os_names_83() || strcmp(name, "user") == 0);
     CHECK_EQ(app_setting_set("a=b", "x"), GE_RANGE);
     CHECK_EQ(app_setting_set("k", "two\nlines"), GE_RANGE);
     CHECK(!exists(config("gus.tmp")));

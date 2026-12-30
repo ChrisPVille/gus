@@ -367,6 +367,9 @@ int sync_import(const char *file, const char *dir, IoWr *sum)
         if (rc != GE_FORMAT && rc != GE_NOMEM)
             rc = GE_OK;
     }
+    /* The packet back must have this name, not one of the user's choice. */
+    if (rc == GE_OK && in.docs > 0)
+        (void)app_setting_set("sync.peer", in.from);
     mem_pfree(line);
     mem_pfree(io);
     os_close(f);

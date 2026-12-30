@@ -555,6 +555,7 @@ static void destroy(TuiWin *w)
     for (q = &prevs; *q != p; q = &(*q)->next)
         ;
     *q = p->next;
+    p->d->preview = NULL;
     drop_job(p);
     for (i = 0; i < KEPT; i++)
         mem_pfree(p->kept[i].ch);
@@ -602,6 +603,7 @@ int wr_preview(WrDoc *d)
     }
     p->next = prevs;
     prevs = p;
+    d->preview = p->win;
     show_all(p);
     return GE_OK;
 }

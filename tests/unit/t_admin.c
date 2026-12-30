@@ -335,7 +335,12 @@ static void test_stats(void)
     CHECK_EQ(report(), GE_OK);
     CHECK(says("2 sessions"));
     CHECK(says("    4  file.save"));
+    /* gus admin itself is no session. */
+    CHECK_EQ(ad_stats_start(), GE_OK);
     CHECK_EQ(run("stats", NULL, NULL, NULL), 0);
+    CHECK(tui_watch == NULL);
+    CHECK_EQ(report(), GE_OK);
+    CHECK(says("2 sessions"));
 
     CHECK_EQ(ad_stats_reset(), GE_OK);
     CHECK_EQ(report(), GE_OK);

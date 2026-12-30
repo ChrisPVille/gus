@@ -79,7 +79,6 @@
 <text x="479.56" y="244.8" textLength="225.75" fill="#c0c0c0">b Nella Ambrose, birthday</text>
 <path d="M366.68 240V230M366.68 240V250" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="230" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="371.2" y="264.8" textLength="325.08" fill="#c0c0c0">16:00-18:00 * Garden work, Tool shed</text>
 <path d="M366.68 260V250M366.68 260V270" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="250" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <path d="M366.68 280V270M366.68 280V290" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
@@ -87,7 +86,7 @@
 <path d="M366.68 300V290M366.68 300V310" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="290" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="10" y="324.8" textLength="81.27" fill="#ffffff" font-weight="bold">Wed 10-14</text>
-<text x="371.2" y="324.8" textLength="81.27" fill="#ffffff" font-weight="bold">Sat 10-17</text>
+<text x="371.2" y="324.8" textLength="81.27" fill="#c0c0c0">Sat 10-17</text>
 <path d="M366.68 320V310M366.68 320V330" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="310" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="10" y="344.8" textLength="63.21" fill="#c0c0c0">all day</text>
@@ -102,7 +101,7 @@
 <rect x="723.37" y="350" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <path d="M366.68 380V370M366.68 380V390" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="370" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="371.2" y="404.8" textLength="81.27" fill="#ffffff" font-weight="bold">Sun 10-18</text>
+<text x="371.2" y="404.8" textLength="81.27" fill="#c0c0c0">Sun 10-18</text>
 <path d="M366.68 400V390M366.68 400V410" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="390" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="371.2" y="424.8" textLength="63.21" fill="#c0c0c0">all day</text>

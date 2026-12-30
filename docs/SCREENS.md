@@ -25,6 +25,14 @@ theme blue. The same pictures as SVG lie beside them in `images/screens/`.
 
 <img src="../images/screens/write-preview-mono.png" width="49%" alt="Write: the pages as they will be printed, mono"> <img src="../images/screens/write-preview-colour.png" width="49%" alt="Write: the pages as they will be printed, colour">
 
+## Write: putting in a table
+
+<img src="../images/screens/write-newtable-mono.png" width="49%" alt="Write: putting in a table, mono"> <img src="../images/screens/write-newtable-colour.png" width="49%" alt="Write: putting in a table, colour">
+
+## Write: a table with a sum, and one linked to a workbook
+
+<img src="../images/screens/write-table-mono.png" width="49%" alt="Write: a table with a sum, and one linked to a workbook, mono"> <img src="../images/screens/write-table-colour.png" width="49%" alt="Write: a table with a sum, and one linked to a workbook, colour">
+
 ## Calc: a budget with formulas
 
 <img src="../images/screens/calc-sheet-mono.png" width="49%" alt="Calc: a budget with formulas, mono"> <img src="../images/screens/calc-sheet-colour.png" width="49%" alt="Calc: a budget with formulas, colour">
@@ -32,6 +40,10 @@ theme blue. The same pictures as SVG lie beside them in `images/screens/`.
 ## Calc: a chart of the sheet
 
 <img src="../images/screens/calc-chart-mono.png" width="49%" alt="Calc: a chart of the sheet, mono"> <img src="../images/screens/calc-chart-colour.png" width="49%" alt="Calc: a chart of the sheet, colour">
+
+## Calc in linear mode, line by line for a screen reader
+
+<img src="../images/screens/calc-linear-mono.png" width="49%" alt="Calc in linear mode, line by line for a screen reader, mono"> <img src="../images/screens/calc-linear-colour.png" width="49%" alt="Calc in linear mode, line by line for a screen reader, colour">
 
 ## Show: a deck as an outline
 
@@ -52,6 +64,10 @@ theme blue. The same pictures as SVG lie beside them in `images/screens/`.
 ## Show: presenting, a slide with a chart
 
 <img src="../images/screens/show-chart-mono.png" width="49%" alt="Show: presenting, a slide with a chart, mono"> <img src="../images/screens/show-chart-colour.png" width="49%" alt="Show: presenting, a slide with a chart, colour">
+
+## Show: presenting, a slide with a table from a workbook
+
+<img src="../images/screens/show-table-mono.png" width="49%" alt="Show: presenting, a slide with a table from a workbook, mono"> <img src="../images/screens/show-table-colour.png" width="49%" alt="Show: presenting, a slide with a table from a workbook, colour">
 
 ## Cal: a month
 
@@ -108,6 +124,18 @@ theme blue. The same pictures as SVG lie beside them in `images/screens/`.
 ## Find in Files: all places with the word "tank"
 
 <img src="../images/screens/find-in-files-mono.png" width="49%" alt="Find in Files: all places with the word &quot;tank&quot;, mono"> <img src="../images/screens/find-in-files-colour.png" width="49%" alt="Find in Files: all places with the word &quot;tank&quot;, colour">
+
+## Desk: the print queue; what the spooler says is made up
+
+<img src="../images/screens/print-queue-mono.png" width="49%" alt="Desk: the print queue; what the spooler says is made up, mono"> <img src="../images/screens/print-queue-colour.png" width="49%" alt="Desk: the print queue; what the spooler says is made up, colour">
+
+## Desk: what has been finished in this session
+
+<img src="../images/screens/notifications-mono.png" width="49%" alt="Desk: what has been finished in this session, mono"> <img src="../images/screens/notifications-colour.png" width="49%" alt="Desk: what has been finished in this session, colour">
+
+## Write: compared with an earlier version, with who changed it and when
+
+<img src="../images/screens/write-compare-mono.png" width="49%" alt="Write: compared with an earlier version, with who changed it and when, mono"> <img src="../images/screens/write-compare-colour.png" width="49%" alt="Write: compared with an earlier version, with who changed it and when, colour">
 
 ## Cal on a terminal of 132 columns and 43 lines
 

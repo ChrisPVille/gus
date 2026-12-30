@@ -219,6 +219,30 @@ static void test_filter(void)
     tn_settle();
     CHECK_STR(tn_titles(&nt_now->book), "Apple/Banana/Cherry");
     CHECK_STR(tn_sel(), "Banana");
+    /* Enter comes before the filter has looked at the notes. */
+    nt_filter(&nt_now->book, "ch");
+    CHECK_EQ(nt_command(nt_now, CMD_NOTES_SELECT, NULL), GE_OK);
+    CHECK(strncmp(tn_text(), "Cherry/", 7) == 0);   /* typing goes there */
+    tn_settle();
+    CHECK_STR(tn_sel(), "Cherry");
+    CHECK_EQ(nt_now->focus, NT_EDIT);
+    CHECK(strncmp(tn_text(), "Cherry/", 7) == 0);
+    CHECK(tk_consistent());
+    tn_close();
+}
+
+/* A new note is for writing: the outline of the last one is left. */
+static void test_new_outline(void)
+{
+    set_up();
+    tn_open(0);
+    tn_cmd(CMD_NOTES_OUTLINE, NULL);
+    CHECK_EQ(nt_now->focus, NT_OUTLINE);
+    tn_cmd(CMD_NOTES_NEW, "Damson");
+    CHECK_EQ(nt_now->focus, NT_EDIT);
+    tn_type("dark blue");
+    CHECK_STR(tn_text(), "Damson/dark blue/");
+    CHECK(dt_sees("dark blue"));
     CHECK(tk_consistent());
     tn_close();
 }
@@ -595,6 +619,7 @@ int main(int argc, char **argv)
     GT_RUN(test_new);
     GT_RUN(test_props);
     GT_RUN(test_filter);
+    GT_RUN(test_new_outline);
     GT_RUN(test_links);
     GT_RUN(test_capture);
     GT_RUN(test_crash);

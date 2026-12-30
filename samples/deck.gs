@@ -1,6 +1,6 @@
 %gus show 1
 %title The Garden Next Year
-%rev 76
+%rev 78
 @slide-title The Garden Next Year
 @slide A good first year
 @li Twenty-six beds, all of them taken
@@ -12,8 +12,10 @@
 @li Rain was scarce from June to August
 @li The tanks lasted nine days
 @li We needed three weeks
-@slide-chart The harvest by month
+@slide-chart The harvest
 @object chart kind=bar labels="Jun;Jul;Aug;Sep" names="Kilograms" v1=35;80;110;78
+@slide The accounts
+@object table file=budget.gc range=A3:F10
 @slide What we propose
 @ol Repair the gutter of the tool shed
 @ol Build a third tank

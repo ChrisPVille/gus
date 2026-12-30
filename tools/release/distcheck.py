@@ -14,10 +14,10 @@ below BUILDDIR/dist-check and works with what is in it and nothing else:
            $NBTOOLS as for the other rigs), started by "rungus"
     src    is built (make host) and asked for its version
 
-A session opens the sample documents and the help, sees a misspelt word marked,
-so that the dictionary is there, and leaves with the terminal in order. The
-version must be V, SHA256SUMS must be right, and no path of the machine it was
-built on may be in a program.
+A session opens the sample documents, which must not cause a message, and the
+help, sees a misspelt word marked, so that the dictionary is there, and leaves
+with the terminal in order. The version must be V, SHA256SUMS must be right, and
+no path of the machine it was built on may be in a program.
 """
 import argparse, hashlib, os, re, select, shutil, subprocess, sys, tarfile, time, zipfile
 
@@ -30,7 +30,8 @@ import simrun
 # What to open, and what must be on the screen then.
 DOCS = (("report.gw", "The Garden in Its First Year"), ("budget.gc", "Garden budget 2026"),
         ("deck.gs", "The Garden Next Year"), ("contacts.grf", "Castellane"),
-        ("calendar.grf", "Mon        Tue"), ("plan.grf", "Set up the tank"))
+        ("calendar.grf", "Mon        Tue"), ("plan.grf", "Set up the tank"),
+        ("notes/watering.gw", "In the evening only"))
 
 
 class Guest:
@@ -88,8 +89,10 @@ def use(s, where, upper):
     """Opens the documents one after the other in one session."""
     s.wait("GUS Desk", "Recent documents").settle()
     for name, text in DOCS:
-        s.run("file.open", where + (name.upper() if upper else name)).wait(text)
+        s.run("file.open", where + (name.upper().replace("/", "\\") if upper else name)).wait(text)
         s.settle()
+        if re.search(r"<\s*OK\s*>", s.screen.text()):
+            s.fail("%s does not open without a message" % name)
     s.run("desk.home").wait("Recent documents")
     s.key("Help").wait("The Home Window")       # gus.hlp
     s.run("window.close").wait("Recent documents", gone="Help: ")

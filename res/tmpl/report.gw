@@ -4,7 +4,7 @@
 %header &t||&d
 %footer |Page &p of &P|
 @title [Title of the Report]
-@p:c [Your name]
+@p:c \f{author}
 @p:c [Department or company]
 @p:c \f{date}
 @h1:pb Summary

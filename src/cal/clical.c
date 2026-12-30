@@ -1249,6 +1249,49 @@ static int ical_begin(Ical *x)
     return rc;
 }
 
+/* The UID of the first event of a file, "" if there is none. */
+static void first_uid(IoRd *r, char *uid, u16 size)
+{
+    char line[130];
+    int more = 0, start, event = 0, got = 0;
+    i16 n;
+
+    uid[0] = 0;
+    for (;;) {
+        start = !more;                  /* not the rest of a long line */
+        n = io_get_line(r, line, sizeof line, &more);
+        if (n < 0 && n != GE_TOOBIG)
+            return;
+        if (got) {                      /* a long one goes on after a blank */
+            if (!start || line[0] == ' ' || line[0] == '\t')
+                gus_strlcat(uid, line + start, size);
+            else
+                return;
+        } else if (start && gus_stricmp(line, "BEGIN:VEVENT") == 0) {
+            event = 1;
+        } else if (start && event && gus_strnicmp(line, "UID:", 4) == 0) {
+            gus_strlcpy(uid, line + 4, size);
+            got = 1;
+        }
+    }
+}
+
+int cl_ical_home(ClCal *const *cal, int n, IoRd *r)
+{
+    char uid[120], other[120];
+    RecNo no;
+    int i;
+
+    first_uid(r, uid, sizeof uid);
+    for (i = 0; i < n && uid[0]; i++)
+        for (no = REC_NONE; (no = rec_next(cal[i]->set, no)) != REC_NONE; ) {
+            cl_uid(cal[i], no, other, sizeof other);
+            if (strcmp(uid, other) == 0)
+                return i;
+        }
+    return 0;
+}
+
 int cl_ical_read(ClCal *c, IoRd *r, ClImport *res, RecStepFn step, void *ctx)
 {
     Ical *x = (Ical *)mem_pcalloc(sizeof *x);

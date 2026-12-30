@@ -1,7 +1,7 @@
 %gus write 1
 %template Letter
 %page a4 left=25mm right=25mm top=25mm
-@p:r [Your name]
+@p:r \f{author}
 @p:r [Street]
 @p:r [Postcode and town]
 @p:r [Telephone, e-mail]
@@ -26,6 +26,6 @@
 @p:kn Yours sincerely,
 @p:kn
 @p:kn
-@p [Your name]
+@p \f{author}
 @p
 @p Enclosures: [none]

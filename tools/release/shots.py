@@ -53,6 +53,49 @@ def write(s, snap):
     snap("write-preview", "Write: the pages as they will be printed")
 
 
+def table(s, snap):
+    s.wait("The Garden in Its First Year", "INS").settle(1)
+    s.run("edit.find", "quarter of all hours").run("edit.end")
+    s.key("Alt+t", "t", "n").wait("Rows:")
+    snap("write-newtable", "Write: putting in a table")
+    s.key("Esc").run("edit.find", "Together").settle(1)
+    snap("write-table", "Write: a table with a sum, and one linked to a workbook")
+
+
+def printing(s, snap):
+    s.wait("The Garden in Its First Year", "INS").settle(1)
+    s.run("file.print").wait("Print as").key("Enter").settle(1.5)
+    s.run("file.export", "report.pdf").settle(1.5)
+    s.run("desk.queue").wait("Print Queue", "thesis").settle()
+    snap("print-queue", "Desk: the print queue; what the spooler says is made up")
+    s.key("Esc").run("desk.notices").wait("Notifications").settle()
+    snap("notifications", "Desk: what has been finished in this session")
+    s.key("Esc")
+
+
+def change_one(s, snap):
+    s.wait("The Garden in Its First Year", "INS").settle(1)
+    s.run("edit.find", "Five beds belong").run("edit.end").type(" and its three classes")
+    s.key("Ctrl+W").settle(1.5)
+
+
+def change_two(s, snap):
+    s.wait("The Garden in Its First Year", "INS").settle(1)
+    s.run("edit.find", "Nine beds are mixed").type("Eight beds are mixed")
+    s.key("Ctrl+W").settle(1.5)
+    s.run("file.versions").wait("Versions", "nella").key("Down", "Down")
+    s.key("Alt+c").settle(1.5)
+    s.run("edit.find", "three classes").settle(1)
+    snap("write-compare", "Write: compared with an earlier version, with who changed it and when")
+
+
+def linear(s, snap):
+    s.wait("A1: Garden budget").settle(1)
+    s.key(*["Down"] * 9).key("Right", "Right", "Right", "Right", "Right")
+    s.key("\x1e").settle(1)
+    snap("calc-linear", "Calc in linear mode, line by line for a screen reader")
+
+
 def calc(s, snap):
     s.wait("READY", "Garden budget").run("edit.goto", "F10").settle()
     snap("calc-sheet", "Calc: a budget with formulas")
@@ -75,6 +118,8 @@ def show(s, snap):
     snap("show-slide", "Show: presenting, a slide with bullets")
     s.key("4", "Enter", " ").settle(1)
     snap("show-chart", "Show: presenting, a slide with a chart")
+    s.key("5", "Enter", " ").settle(1)
+    snap("show-table", "Show: presenting, a slide with a table from a workbook")
     s.key("Esc")
 
 
@@ -109,14 +154,23 @@ def notes(s, snap):
 # (function, arguments of gus, columns, rows)
 SESSIONS = (
     (write, ("write", "report.gw"), 80, 24),
+    (table, ("write", "report.gw"), 80, 24),
     (calc, ("calc", "budget.gc"), 80, 24),
+    (linear, ("--linear", "calc", "budget.gc"), 80, 24),
     (show, ("show", "deck.gs"), 80, 24),
     (cal, ("cal",), 80, 24),
     (cards, ("cards",), 80, 24),
     (plan, ("plan",), 80, 24),
     (notes, ("notes",), 80, 24),
     (desk, (), 80, 24),         # after the others: it shows what they opened
+    (printing, ("write", "report.gw"), 80, 24),
+    (change_one, ("write", "report.gw"), 80, 24),
+    (change_two, ("write", "report.gw"), 80, 24),
 )
+# Who works in a session and when, if not the one of env.sh: the day before, and
+# that morning.
+USERS = {change_one: {"REL_USER": "nella", "REL_TIME": "1791825600"},
+         change_two: {"REL_USER": "corbin", "REL_TIME": "1791878700"}}
 
 
 def wide(s, snap):
@@ -140,6 +194,14 @@ def make_home():
         shutil.copy(os.path.join(samples, f), os.path.join(HOME, "garden", f))
     for f, to in (("contacts", "cards"), ("calendar", "cal"), ("plan", "plan")):
         shutil.copy(os.path.join(samples, f + ".grf"), os.path.join(HOME, "gus", to + ".grf"))
+    # What the spooler would say: printing goes nowhere.
+    os.mkdir(os.path.join(HOME, ".gus"))
+    with open(os.path.join(HOME, "tmp", "jobs"), "w") as f:
+        f.write("Rank   Owner      Job  Files          Total Size\n"
+                "active corbin     41   thesis.ps      1234567 bytes\n"
+                "1st    tester     42   report.gw      25114 bytes\n")
+    with open(os.path.join(HOME, ".gus", "gus.ini"), "w") as f:
+        f.write("print.list=echo laser is ready; cat %s/tmp/jobs\n" % HOME)
     shutil.copytree(os.path.join(samples, "notes"), os.path.join(HOME, "gus", "notes", "general"))
 
 
@@ -149,6 +211,7 @@ def environment(build):
                            build], env={"PATH": os.environ["PATH"], "H": HOME},
                           capture_output=True, text=True, check=True).stdout
     env = dict(l.split("=", 1) for l in text.splitlines() if "=" in l)
+    env["GUSLPR"] = "cat > /dev/null; :"
     env["LD_PRELOAD"] = os.path.join(build, "release", "relshim.so")
     return env
 
@@ -157,7 +220,8 @@ def take(build, env, look, sessions, only, shots, missing):
     """Runs the sessions on one terminal. Adds (name, title, size) to shots."""
     for run, args, cols, rows in sessions:
         line = Pty([os.path.join(build, "release", "gus")] + list(args),
-                   os.path.join(HOME, "garden"), dict(env, TERM=LOOKS[look]), cols, rows)
+                   os.path.join(HOME, "garden"),
+                   dict(env, TERM=LOOKS[look], **USERS.get(run, {})), cols, rows)
         s = Session(line, LOOKS[look], cols, rows, quiet=0.25)
         s.term = LOOKS[look]
 

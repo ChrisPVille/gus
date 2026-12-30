@@ -449,6 +449,15 @@ static void test_next(NtBook *b)
     }
 }
 
+int nt_filter_finish(NtBook *b)
+{
+    if (!b->filter[0] || b->tested >= b->n)
+        return 0;
+    while (b->tested < b->n)
+        test_next(b);
+    return 1;
+}
+
 u16 nt_linking(const NtBook *b, u32 hash, u16 from, u16 *id)
 {
     const u16 *o = (const u16 *)mem_lock(b->order);

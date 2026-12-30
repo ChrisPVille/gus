@@ -10,7 +10,7 @@ Cards is an address book: people and companies with their telephone numbers, add
   Del, F8      Esc 8       delete the contact
   F3           Esc 3       write notes
   Ctrl+F       Ctrl+F      [[cards.find|find]]
-  F4           Esc 4       show one category or group
+  F4           Esc 4       show one category
   F6           Esc 6       [[cards.history|history]]: events, notes and documents
   Ctrl+A       Ctrl+A      show all contacts again
   F9           Esc 9       sort the list
@@ -38,7 +38,7 @@ Dial (Ctrl+T) has a modem call the highlighted contact. If there are several num
 @topic cards.find Finding Contacts
 Press Ctrl+F and type a part of anything on the card: a name, a town, some digits of a telephone number. With each letter the list becomes shorter. Capitals make no difference. A name of a field with a colon looks in that field only: city: york. Enter or an arrow key goes back to the list, where Enter opens the highlighted contact.
 
-Category in the View menu shows the contacts of one category, or those in a group. Both work together. Ctrl+A shows all contacts again.
+Category in the View menu shows the contacts of one category. It works together with Find. Ctrl+A shows all contacts again.
 
 Export and Print use the contacts that are shown, in the order that is shown.
 

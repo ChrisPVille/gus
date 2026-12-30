@@ -25,7 +25,7 @@ text
 ||   17                                                                         :|
 ||   18                                                                         v|
 |+------------------------------------------------------------------------------+|
-| chris: Ask Eva whether this has the tax in it       Sheet1              READY* |
+| Ada Lovelace: Ask Eva whether this has the tax in i Sheet1              READY* |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

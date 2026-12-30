@@ -396,6 +396,7 @@ static void test_identity(void)
     CHECK_EQ(os_user_name(b, sizeof b), GE_OK);
     CHECK(b[0] != '\0');
     CHECK_EQ(os_host_name(b, sizeof b), GE_OK);
+    CHECK(b[0] != '\0');                /* also where the system has none */
     if (os_names_83())
         CHECK_STR(b, os_getenv("GUSHOST") ? os_getenv("GUSHOST") : "dos");
     CHECK(os_pid() > 0);

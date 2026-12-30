@@ -931,10 +931,10 @@ dialog DLG_CA_EXPORT "Export" 48 17
   radio  ID_CA_X_PS      2 4 42 "Post&Script"
   radio  ID_CA_X_PCL     2 5 42 "PC&L (LaserJet)"
   radio  ID_CA_X_TEXT    2 6 42 "Pages for a li&ne printer"
-  check  ID_CA_X_HIDDEN  2 7 42 "CSV and TSV: &hidden rows, too"
   radio  ID_CA_X_WK1     2 8 42 "&1-2-3 (WK1)"
   radio  ID_CA_X_SLK     2 9 42 "S&YLK"
   radio  ID_CA_X_DBF     2 10 42 "&dBase III"
+  check  ID_CA_X_HIDDEN  2 7 42 "CSV and TSV: &hidden rows, too"
   text   -               2 11 42 1 "This sheet is written, not the others."
   button IDOK           11 13 10 "OK" default
   button IDCANCEL       25 13 10 "Cancel"

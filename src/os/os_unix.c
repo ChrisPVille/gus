@@ -856,6 +856,11 @@ int os_user_name(char *buf, u16 size)
     return copy_out(buf, size, s);
 }
 
+void os_user_given(const char *name)
+{
+    (void)name;
+}
+
 int os_host_name(char *buf, u16 size)
 {
     char name[256];
@@ -863,7 +868,8 @@ int os_host_name(char *buf, u16 size)
     if (gethostname(name, sizeof name) != 0)
         return map_errno(errno);
     name[sizeof name - 1] = '\0';
-    return copy_out(buf, size, name);
+    /* A system may have none until somebody gives it one. */
+    return copy_out(buf, size, name[0] ? name : "localhost");
 }
 
 u32 os_pid(void)

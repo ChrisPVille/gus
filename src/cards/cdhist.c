@@ -242,7 +242,9 @@ void cd_history(CdWin *w, RecNo no)
         gus_fmt(h->link, sizeof h->link, "%s#%lu", tui_str(STR_CD_FILE),
                 (unsigned long)rec_id(s, no));
     (void)os_dir_data(h->data, sizeof h->data);
-    gus_strlcpy(h->home, app_setting("home.dir", ""), sizeof h->home);
+    if (os_dir_home(own, sizeof own) != GE_OK)
+        own[0] = 0;
+    gus_strlcpy(h->home, app_setting("home.dir", own), sizeof h->home);
     h->cal = cal_with(h->name, mail);
     h->d = tui_dlg_create(DLG_CD_HISTORY, hist_proc, h);
     if (h->d != NULL) {

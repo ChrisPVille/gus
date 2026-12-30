@@ -478,6 +478,32 @@ i32 cl_zone_utc(const ClZone *z, i32 wall)
     return wall - b;
 }
 
+/* ================= now ================= */
+
+#ifndef GUS_DOS
+i32 cl_from_system(i32 at)
+{
+    const ClZone *here = cl_zone_here();
+
+    return here == NULL ? at : cl_zone_wall(here, cl_zone_utc(NULL, at));
+}
+
+i32 cl_to_system(i32 at)
+{
+    const ClZone *here = cl_zone_here();
+
+    return here == NULL ? at : cl_zone_wall(NULL, cl_zone_utc(here, at));
+}
+
+i32 cl_today(void)
+{
+    u32 now = os_time();
+
+    now = (now + (u32)os_tz_offset(now)) % 86400UL;
+    return cl_from_system(tui_today() * 1440 + (i32)(now / 60)) / 1440;
+}
+#endif
+
 /* ================= events ================= */
 
 void cl_shift(i32 *day, i16 *min, const ClZone *from, const ClZone *to)
@@ -714,7 +740,7 @@ int cl_zone_compose(const char *name, int std, int dst, const GusRep *on,
 
 int cl_zone_list(char *buf, u16 size, const char *want)
 {
-    char path[GUS_PATH_MAX], line[160], *p, *q;
+    char path[GUS_PATH_MAX], line[160], name[60], *p, *q;
     const char *dir = os_getenv("TZDIR");
     u8 *io = NULL;
     IoRd r;
@@ -723,6 +749,11 @@ int cl_zone_list(char *buf, u16 size, const char *want)
     int count = 0;
 
     buf[0] = 0;
+    /* People write New York, the database New_York. */
+    gus_strlcpy(name, want, sizeof name);
+    for (p = name; *p; p++)
+        if (*p == ' ')
+            *p = '_';
     if ((os_names_83() && dir == NULL) ||
         os_path_join(path, sizeof path, dir != NULL ? dir : LIB, "zone.tab") !=
         GE_OK || (f = os_open(path, OS_RD)) < 0)
@@ -738,7 +769,7 @@ int cl_zone_list(char *buf, u16 size, const char *want)
             q = strchr(++p, '\t');
             if (q != NULL)
                 *q = 0;
-            if (gus_strstr(p, want, 1) == NULL)
+            if (gus_strstr(p, name, 1) == NULL)
                 continue;
             k = (u16)strlen(p);
             if (n + k + 2U > size)

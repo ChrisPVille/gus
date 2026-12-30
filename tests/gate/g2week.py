@@ -214,8 +214,9 @@ class Week:
                 if s.sees("Save the changes"):
                     self.note("day %d: GUS asked to save when leaving: %s" % (
                         self.day, re.sub(r"\W+", " ", s.screen.row(s.screen.find("Save the changes")))))
-                    s.key("y")
-                    s.wait(Gone("Save the changes"))
+                    asked = s.screen.row(s.screen.find("Save the changes")).strip()
+                    s.key(self.keeps(asked))
+                    s.wait(Gone(asked))         # the next document may ask the same
                 elif s.sees("OK   >"):
                     s.key("Enter")
             raise Bad("the program does not end with Alt+X:\n%s" % s.screen)
@@ -225,6 +226,10 @@ class Week:
         rc = self.m.leave()
         self.s = None
         need(rc == 0, "the exit status is %s" % rc)
+
+    def keeps(self, question):
+        """The answer to "Save the changes to ...?" when leaving."""
+        return "y"
 
     def closed(self):
         s = self.s

@@ -12,8 +12,8 @@ SYNOPSIS
 DESCRIPTION
      GUS @VERSION@ has the modules desk (files and overview), write (word
      processor), calc (spreadsheet), show (slides), cards (contacts), cal
-     (calendar), plan (tasks) and notes. This is an alpha: a version for
-     testers. Keep copies of everything that matters to you.
+     (calendar), plan (tasks), notes and term (terminal). This is an alpha: a
+     version for testers. Keep copies of everything that matters to you.
 
      This archive is for @TARGET@.
 

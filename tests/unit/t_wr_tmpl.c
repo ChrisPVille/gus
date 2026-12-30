@@ -105,7 +105,7 @@ static void test_ui(void)
     CHECK(tx_prop_get(d->tx, "author") != NULL);
     CHECK_STR(tx_prop_get(d->tx, "page"),
               "letter left=25mm right=25mm top=25mm");
-    CHECK(strncmp(wt_text(), "[Your name]/[Street]/", 21) == 0);
+    CHECK(strncmp(wt_text(), "Ada Lovelace/[Street]/", 22) == 0);
     /* The date of today, as text. */
     wr_today(day);
     CHECK(gus_strstr(wt_text(), day, 0) != NULL);
@@ -120,7 +120,7 @@ static void test_ui(void)
     CHECK(gus_strstr(wt_read(path), "%rev", 0) == NULL);
     put("again ");
     ASKING(again, tui_cmd(CMD_FILE_SAVETEMPLATE, NULL));
-    CHECK(gus_strstr(wt_read(path), "Dear all again [Your", 0) != NULL);
+    CHECK(gus_strstr(wt_read(path), "Dear all again Ada Lovelace", 0) != NULL);
     path[strlen(path) - 1] = '~';
     CHECK(!wt_exists(path));
     ASKING(own, tui_cmd(CMD_FILE_TEMPLATE, NULL));

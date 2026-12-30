@@ -102,22 +102,26 @@
 <text x="723.37" y="144.8" textLength="9.03" fill="#555555">3</text>
 <path d="M23.55 140V130M23.55 140V150" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 140V130M718.85 140V150" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="55.15" y="164.8" textLength="135.45" fill="#000000">Cancel Printing</text>
-<text x="344.11" y="164.8" textLength="144.48" fill="#000000">file.cancelprint</text>
+<text x="55.15" y="164.8" textLength="126.42" fill="#000000">Print Queue...</text>
+<text x="344.11" y="164.8" textLength="90.3" fill="#000000">desk.queue</text>
 <text x="723.37" y="164.8" textLength="9.03" fill="#555555">3</text>
 <path d="M23.55 160V150M23.55 160V170" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 160V150M718.85 160V170" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="55.15" y="184.8" textLength="117.39" fill="#000000">Print Preview</text>
-<text x="344.11" y="184.8" textLength="108.36" fill="#000000">file.preview</text>
+<text x="55.15" y="184.8" textLength="135.45" fill="#000000">Cancel Printing</text>
+<text x="344.11" y="184.8" textLength="144.48" fill="#000000">file.cancelprint</text>
 <path d="M23.55 180V170M23.55 180V190" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 180V170M718.85 180V190" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="55.15" y="204.8" textLength="72.24" fill="#000000">Print...</text>
-<text x="344.11" y="204.8" textLength="90.3" fill="#000000">file.print</text>
-<text x="551.8" y="204.8" textLength="54.18" fill="#000000">Ctrl+P</text>
+<text x="55.15" y="204.8" textLength="117.39" fill="#000000">Print Preview</text>
+<text x="344.11" y="204.8" textLength="108.36" fill="#000000">file.preview</text>
 <path d="M23.55 200V190M23.55 200V210" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 200V190M718.85 200V210" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="55.15" y="224.8" textLength="72.24" fill="#000000">Print...</text>
+<text x="344.11" y="224.8" textLength="90.3" fill="#000000">file.print</text>
+<text x="551.8" y="224.8" textLength="54.18" fill="#000000">Ctrl+P</text>
 <path d="M23.55 220V210M23.55 220V230" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 220V210M718.85 220V230" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="55.15" y="244.8" textLength="108.36" fill="#000000">Print Manual</text>
+<text x="344.11" y="244.8" textLength="90.3" fill="#000000">help.print</text>
 <path d="M23.55 240V230M23.55 240V250" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 240V230M718.85 240V250" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M23.55 260V250M23.55 260V270" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>

@@ -69,6 +69,8 @@ static int put_line(Line **at, const char *key, const char *value)
         mem_pfree(*at);
     }
     *at = l;
+    if (k == 10 && gus_strnicmp(l->text, "user.name=", 10) == 0)
+        os_user_given(l->text + 10);
     return GE_OK;
 }
 

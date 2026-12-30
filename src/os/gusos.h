@@ -161,8 +161,10 @@ i32 os_tz_offset(u32 t);
 void os_sleep(u16 ms);
 
 /* ---- identity and processes ---- */
-/* Login name (DOS: %GUSUSER% or "user"). */
+/* Login name (DOS: %GUSUSER%, or what os_user_given() has, or "user"). */
 int os_user_name(char *buf, u16 size);
+/* The name typed in the settings, "" for none. Unix knows its users itself. */
+void os_user_given(const char *name);
 /* Name of this machine (DOS: %GUSHOST% or "dos"; PCs that share a drive need
  * different names, or each takes the others' locks for stale ones). */
 int os_host_name(char *buf, u16 size);

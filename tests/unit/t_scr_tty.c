@@ -360,6 +360,48 @@ static void test_tiers(void)
     }
 }
 
+/* With colours a solid block is a blank in reverse, and what follows it is not
+ * reversed. Without them it is a '#'; programs that can use a blank in reverse
+ * send that themselves. */
+static void test_solid(void)
+{
+    static const char *const types[] = { "ansi", "xterm", "vt100" };
+    const ScrCell *c;
+    u16 i;
+    int colors;
+
+    for (i = 0; i < GUS_COUNT(types); i++) {
+        tier = types[i];
+        if (!tt_open(tier, 80, 24)) {
+            CHECK(0);
+            continue;
+        }
+        colors = scr_caps()->colors;
+        scr_puts(0, 3, "ab", HOT);
+        scr_fill(2, 3, 12, 1, SG_BLOCK, HOT);
+        scr_puts(14, 3, " c", HOT);
+        scr_fill(16, 3, 3, 1, SG_BLOCK, DEF);
+        scr_fill(19, 3, 3, 1, SG_BLOCK, LINK);
+        scr_puts(22, 3, "d", LINK);
+        show("solid");
+        c = vterm_cell(&tt_vt, 2, 3);
+        CHECK_EQ(c->ch, colors ? ' ' : '#');
+        CHECK_EQ(c->mono & SCR_REVERSE, colors ? SCR_REVERSE : 0);
+        if (colors)
+            CHECK_EQ(c->color & 0x77, SC_PAIR(SC_BROWN, SC_BLUE));
+        CHECK_EQ(c[12].mono & SCR_REVERSE, 0);
+        CHECK_EQ(c[13].ch, 'c');
+        CHECK_EQ(c[13].mono & SCR_REVERSE, 0);
+        /* Another colour only, and a blank in place of a block. */
+        scr_recolor(3, 3, 2, 1, LINK);
+        scr_put(8, 3, ' ', HOT);
+        scr_fill(15, 3, 65, 1, ' ', DEF);
+        show("solid, changed");
+        CHECK_EQ(vterm_cell(&tt_vt, 8, 3)->mono & SCR_REVERSE, 0);
+        tt_close();
+    }
+}
+
 /* Bytes the next flush takes. */
 static long cost(void)
 {
@@ -525,6 +567,7 @@ int main(int argc, char **argv)
     GT_RUN(test_types);
     GT_RUN(test_tiers);
     GT_RUN(test_tall);
+    GT_RUN(test_solid);
     GT_RUN(test_budgets);
     GT_RUN(test_read);
     CHECK_EQ(mem_used(), 0);

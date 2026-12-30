@@ -13,11 +13,18 @@
 %field place text:20 Place
 %field uid text UID
 %field note memo Notes
-%next 7
-%rev 1
-@1	2026-10-02 16:00	2026-10-02 18:00	FREQ=WEEKLY;COUNT=12;BYDAY=FR						Garden work	Tool shed	sample-1@example.org	Bring gloves. The kitchen collects at 5.
-@2	2026-10-13 19:00	2026-10-13 20:30							Board meeting	School library	sample-2@example.org
-@3	2026-10-14 08:30	2026-10-14 10:00							Roofer looks at the gutter	Tool shed	sample-3@example.org
-@4	2026-10-15 13:00	2026-10-15 14:00							County office: permit	Eastwick	sample-4@example.org
-@5	2026-10-17	2026-10-18							Harvest fair	Market Square	sample-5@example.org
-@6	2026-10-28 19:00	2026-10-28 21:00							Yearly meeting of members	School hall	sample-6@example.org
+%field zone text Time zone
+%field people memo Attendees
+%field organizer text Organizer
+%field seq int Version
+%field stamp text Sent
+%next 9
+%rev 4
+@1	2026-10-02 16:00	2026-10-02 18:00	FREQ=WEEKLY;COUNT=12;BYDAY=FR	2026-10-16,2026-10-30					Garden work	Tool shed	sample-1@example.org	Bring gloves. The kitchen collects at 5.
+@7	2026-10-05 18:00	2026-10-05 19:00	FREQ=MONTHLY;UNTIL=20270405;BYDAY=1MO						Seed swap	School library	sample-7@example.org
+@3	2026-10-13 19:00	2026-10-13 20:30							Board meeting	School library	sample-2@example.org
+@4	2026-10-14 08:30	2026-10-14 10:00							Roofer looks at the gutter	Tool shed	sample-3@example.org
+@5	2026-10-15 13:00	2026-10-15 14:00							County office: permit	Eastwick	sample-4@example.org
+@6	2026-10-17	2026-10-18							Harvest fair	Market Square	sample-5@example.org
+@8	2026-10-28 19:00	2026-10-28 21:00							Yearly meeting of members	School hall	sample-6@example.org
+@2	2026-10-30 15:00	2026-10-30 17:00					1	2026-10-30	Garden work, an hour earlier	Tool shed	sample-1@example.org

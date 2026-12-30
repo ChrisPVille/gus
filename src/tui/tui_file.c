@@ -319,7 +319,7 @@ static void add_ext(FileDlg *f)
 
 static int cannot_open(FileDlg *f, int status)
 {
-    char what[80];
+    char what[GUS_PATH_MAX + 20];
 
     gus_fmt(what, sizeof what, tui_str(STR_CANNOT_OPEN), f->name);
     tui_error(what, status);

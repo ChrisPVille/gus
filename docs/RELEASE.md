@@ -4,9 +4,8 @@ The version is in the file `VERSION`; `gus --version` has to say the same.
 Everything below is run from the top of the tree. How long the tests take is in
 `docs/BUILD.md`.
 
-1. **Settle what is open.** `docs/LICENSES.md` (marked questions, above all where
-   Open Watcom's source can be had), the line in `docs/TESTING.md` that says how
-   feedback is returned (`grep -n '\[OWNER' docs/*.md` finds what is left).
+1. **Settle what is open.** `docs/LICENSES.md` (marked questions), the line in
+   `docs/TESTING.md` that says how feedback is returned.
 2. **Version.** Set `VERSION` and the number in the program. Rename
    `docs/RELEASE-<version>.md`, whose name `make dist` takes from `VERSION`, and
    the version in the headings of `docs/TESTING.md` and `docs/FEEDBACK.md`.
@@ -14,19 +13,21 @@ Everything below is run from the top of the tree. How long the tests take is in
 
    ```sh
    make -j8 check
-   make smoke smoke-dos smoke-cmmc
+   make smoke smoke-cmmc smoke-dos     # smoke-dos: see docs/BUILD.md if it fails
    make test-print
    make gate-g1
-   make gate-g2        # when it is there
+   make gate-g2        # 22 minutes
    ```
 
 4. **Samples and pictures**, if the programs look different or write
    different files: `make samples shots`, then look at `docs/SCREENS.md`. `git diff --stat
    samples` shows whether a file format changed.
 5. **Notes.** Fill in the tables of `docs/RELEASE-<version>.md` from the output of the
-   gates; a table between its two comments can be left out. Bring the known problems in
-   `docs/TESTING.md` in line with `docs/TODO.md`. Remove the line "DRAFT".
-6. **Commit** everything: the archives are made from a commit.
+   gates (`make gate-g1`, `docs/phase0/g2-report.md`). Bring the known problems in
+   `docs/TESTING.md` in line with `docs/TODO.md`, and the numbers of floppies with what
+   `make dist` prints.
+6. **Commit** everything: the archive of the sources is made from the commit (`git archive`), so
+   what is not committed is missing in it.
 7. **Pack and try the packages:**
 
    ```sh
@@ -36,7 +37,8 @@ Everything below is run from the top of the tree. How long the tests take is in
    The archives and `SHA256SUMS` are in `build/dist/`. `dist-check` unpacks each
    one, opens the samples with it and compares the version.
 8. **Tag** the commit `v<version>`, for this one `git tag -a v0.2.0-alpha1`.
-9. **Give out** the four archives, `SHA256SUMS`, and the release notes. The
+9. **Give out** the four archives, the images of the floppies, `SHA256SUMS`, and the
+   release notes. The
    archive of the sources has to be offered wherever the others are: the licence
    asks for that.
 10. **Keep** `build/dist/` and the output of the gates with the tag's name.

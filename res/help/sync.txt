@@ -3,7 +3,7 @@ Two machines without a link can work on the same documents: GUS writes what has 
 
   1.  In the File Manager, tag the documents and choose Changes for Another Machine, under Pack and Exchange in the File menu. Give the other machine a name, always the same one.
   2.  On the other machine, open the packet from its File Manager. A summary tells what was merged.
-  3.  Send a packet back the same way. The other machine's packets are then shorter, as it knows what you have.
+  3.  Send a packet back the same way. The name of the other machine is there already: leave it as it is. Its packets are then shorter, as it knows what you have.
 
 Each packet has what is new since the last one that came back. If one is lost, the next one makes up for it.
 

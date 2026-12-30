@@ -399,8 +399,8 @@ without being listed. One EXE for each selection was the other way: 2^7 of them,
 or a few fixed sets. The files are packed and spread over disks of 1.44 MB or 720 KB, as many as
 needed.
 
-Write from floppies (one of 1.44 MB with help, dictionary, PDF files and hyphenation, or
-two of 720 KB without the last two), estimated at 30 KB a second from loads counted in emu2:
+Write from floppies (one of 1.44 MB with help, dictionary, PDF files and hyphenation; the variant of
+two disks of 720 KB does not fit any more since Phase 2 is whole), estimated at 30 KB a second from loads counted in emu2:
 opening a document 11 s after the program itself is loaded, a save 12 s, a menu 1 s,
 undo from the command list 6 s, starting the speller 4 s. Typing loads a little in the
 pauses.

@@ -150,6 +150,8 @@ u16 nt_row_of(const NtBook *b, u16 id); /* NT_NONE if it is not shown */
 /* Words that must be in title or tags; one with # must be a tag. Takes
  * effect in the next slices. */
 void nt_filter(NtBook *b, const char *text);
+/* What is left of that at once. 1: the rows may have changed. */
+int nt_filter_finish(NtBook *b);
 void nt_sort(NtBook *b, int sort);
 /* Row from `from` on that links to the title with this hash; NT_NONE. Goes
  * by the order without the filter; *id is the note. */

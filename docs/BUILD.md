@@ -1,8 +1,8 @@
 # Building, running and testing GUS
 
 One Makefile builds GUS for three systems. Everything it makes lies below
-`build/`, or where `B=` says. The commands here were tried on a fresh clone on
-2026-12-29, on the machine described under [Versions](#versions).
+`build/`, or where `B=` says. The commands for the host were tried with an empty
+build directory on 2026-12-30, on the machine described under [Versions](#versions).
 
 | Target | Command | Makes | Needs |
 |---|---|---|---|
@@ -11,7 +11,7 @@ One Makefile builds GUS for three systems. Everything it makes lies below
 | NetBSD on the CMMC-68 | `make cmmc` | `build/cmmc/gus` | the NetBSD port, built |
 | DOS | `make dos` | `build/dos/gus.exe` | Open Watcom in `.tools/ow` |
 
-Add `-j8` or so. A build takes some seconds with 16 jobs, 43 s for `host` with one.
+Add `-j8` or so. `host` takes 5 s with 16 jobs, about a minute with one.
 
 ## With only this repository
 
@@ -36,7 +36,10 @@ MRAM image (`obj/image/cmmc68-mram.bin`). Then the emulator:
 **DOS.** Open Watcom 2.0 for Linux, unpacked in `.tools/ow` so that
 `.tools/ow/binl64/wcc` exists. To run and test: `emu2`, an emulator for DOS programs, from
 <https://github.com/dmsc/emu2>, built in `.tools/emu2` (`make` there). `.tools/` is not in
-git. Where the copy of Open Watcom used here was downloaded was not written down.
+git. The copy of Open Watcom used here is an official release of the project,
+<https://github.com/open-watcom/open-watcom-v2>, Releases (the build named under
+[Versions](#versions)). It is a tool for building; no archive of GUS contains it, only the
+parts of its runtime library that are linked into GUS.EXE (`docs/LICENSES.md`).
 
 GUS.EXE is linked with a corrected copy of the linker. The official `wlink` refuses more
 than about 2,300 functions with an overlay vector ("long vector ... is out of range",
@@ -82,10 +85,11 @@ for help and dictionary in `/usr/share/gus`:
     GUSLIB=$PWD/build/gen build/release/gus samples/report.gw
 
 **DOS.** `GUS.EXE`, `GUS.HLP` and `ENGLISH.GSD` go into one directory of a hard disk;
-the program makes `GUSCFG` and `GUSDATA` there. The last two are in `build/gen`
-in small letters. Under emu2, with that directory as drive C:
+the program makes `GUSCFG` and `GUSDATA` there. The DOS edition has a help file of its own,
+`build/gendos/gus.hlp`, without what is not in it (`mk/full.mk`, `res/full.lst`); the
+dictionary is `build/gen/english.gsd`. Under emu2, with that directory as drive C:
 
-    mkdir -p build/try && cp build/dos/gus.exe build/gen/gus.hlp build/gen/english.gsd build/try
+    mkdir -p build/try && cp build/dos/gus.exe build/gendos/gus.hlp build/gen/english.gsd build/try
     cd build/try && EMU2_DRIVE_C=$PWD EMU2_DEFAULT_DRIVE=C ../../.tools/emu2/emu2 gus.exe
 
 In DOSBox, `mount c` that directory and run `gus` in it. Neither DOSBox nor a
@@ -98,10 +102,12 @@ dictionary and samples below `/usr/local`; `PREFIX=` and `DESTDIR=` change that,
     make install TARGET=cmmc DESTDIR=/path/of/the/root
 
 `make dist` also makes the floppies for DOS, `build/dist/gus-V-dos-144-diskN.img` for
-1.44 MB and `...-720-diskN.img` for 720 KB. Both sets hold the same packed files on as many
-disks as these need; `INSTALL.LST` on the first disk is the list that INSTALL.EXE goes
+1.44 MB (two disks) and `...-720-diskN.img` for 720 KB (three). Both sets hold the same packed files
+on as many disks as these need; `INSTALL.LST` on the first disk is the list that INSTALL.EXE goes
 by. `make dist` prints the number of disks and what is free on each. `python3
-tools/release/distcheck.py --version V --only floppy build` installs from both under emu2.
+tools/release/distcheck.py --version V --only floppy build` installs from both under emu2. On a PC
+insert disk 1 and type `A:` and `INSTALL`; `INSTALL /F` makes a floppy of 1.44 MB that Write runs
+from (the program no longer fits on one of 720 KB).
 
 **CMMC-68.** Without that, copy `build/cmmc/gus` to `/usr/bin/gus` of the machine, and
 `gus.hlp` and `english.gsd` from `build/gen` to `/usr/share/gus`. For the emulator, make a disk image of a directory
@@ -125,24 +131,28 @@ Without it the machine is faster than the real one.
 
 | Command | What | Time |
 |---|---|---:|
-| `make test` | unit tests on this machine | 2.5 min |
+| `make test` | unit tests on this machine | 3 to 6 min |
 | `make test-dos` | the same under emu2 | 3 min |
 | `make test-cmmc` | the same in NetBSD in the emulator | 10 min |
 | `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |
 | `make check` | all four | the sum |
-| `make smoke` | the real program at a terminal, with scripted keys | 42 s |
+| `make smoke` | the real program at a terminal, with scripted keys | 1 min |
 | `make smoke-dos` | the same with GUS.EXE | 1 min |
 | `make smoke-cmmc` | the same in NetBSD | 1.6 min |
 | `make test-print` | PostScript and PDF, checked by other programs | 2 s |
-| `make gate-g1` | a 20-page report on all three, and the budgets for speed | 18 s |
+| `make gate-g1` | a 20-page report on all three, and the budgets for speed | 20 s |
+| `make gate-g2` | a week of work on all three, four users on one CMMC-68, power cuts | 22 min |
 
 Measured with 16 jobs while other work kept the machine busy. Building the tests is part of the time; they
 run one after the other. One test alone:
 
     make build/host/tests/t_wr && tools/rig/hostrun.sh build/host t_wr
 
+`make smoke-dos` counts the loads of overlays, and fails about every third time with "160 loads to
+write, find, print and leave" (`docs/TODO.md` says why). 137 is the other number, and passes: run it again.
+
 Tests and the wrapper never touch `~/.gus` or `~/gus`. `docs/RELEASE.md` tells how
-the archives of a release are made.
+the archives of a release are made (`make dist`, `make dist-check`), and the samples and pictures.
 
 ## When it fails
 
@@ -154,5 +164,6 @@ the archives of a release are made.
   on DOS is known for it (`docs/TODO.md`); `t_notes` has failed once here with its dates in another order.
 - **The emulator does not reach `login:`:** the image is missing or was built halfway.
   Build it again in `cmmc-68-netbsd`.
-- **No help, no spelling marks:** `gus.hlp` and `english.gsd` are not found; set `GUSLIB`.
+- **No help, no spelling marks:** `gus.hlp` and `english.gsd` are not found; set `GUSLIB`
+  (on DOS they lie beside GUS.EXE).
 - **Strange errors after switching branches:** `make clean`, or another directory with `B=`.

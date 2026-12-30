@@ -130,8 +130,8 @@ void cl_free_run(ClWin *w)
     }
     if (day == w->today) {
         now = os_time();
-        now = (now + (u32)os_tz_offset(now)) % 86400UL;
-        from = (int)(now / 60);
+        now = (now + (u32)os_tz_offset(now)) / 60;
+        from = (int)(cl_from_system((i32)now) % 1440);
     }
     tui_progress_begin(title, tui_str(STR_CL_FREE_LOOK));
     rc = cl_free_find(w->cal, w->ncal, w->hidden, (int)len, &day, &from);

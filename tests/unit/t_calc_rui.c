@@ -412,6 +412,7 @@ static void test_notes(void)
     putenv(who);
 #endif
     cw_open_tty();
+    CHECK_EQ(app_setting_set("user.name", "Ada Lovelace"), GE_OK);
     new_book();
     w = cw_win();
     cw_go("B3");
@@ -425,8 +426,10 @@ static void test_notes(void)
     ca_cell_at(w, &at);
     q = ca_rule_at(w->d->b, CR_NOTE, &at);
     CHECK(q != NULL);
-    if (q != NULL)
-        CHECK(ca_word(q->text, "by", by, sizeof by) && by[0]);
+    if (q != NULL) {
+        CHECK(ca_word(q->text, "by", by, sizeof by));
+        CHECK_STR(by, "Ada Lovelace");  /* the name of the settings */
+    }
     /* with a fixed author and date for the picture */
     prop("note1", "range=B3 by=eva on=\"2026-05-01 14:30\" "
          "text=\"Ask Eva whether this has the tax in it\"");
@@ -646,6 +649,10 @@ static void test_past(void)
     new_book();
     w = cw_win();
     ASKING(none, CHECK_EQ(tui_cmd(CMD_CALC_HISTORY, NULL), GE_NOTFOUND));
+    CHECK_EQ(app_setting_set("history.kb", "37"), GE_OK);
+    CHECK_EQ(ca_doc_history(w->d), 37);         /* that of History Settings */
+    CHECK_EQ(app_setting_set("history.kb", ""), GE_OK);
+    CHECK_EQ(ca_doc_history(w->d), 64);
     send("5\r");
     CHECK_EQ(cw_cmd(CMD_FILE_SAVEAS, "past.gc"), GE_OK);
     send("=A1*2\r");

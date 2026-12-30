@@ -261,8 +261,16 @@ static void see_version(void)
     CHECK(dt_sees("is an earlier version"));
 }
 
+static int limit_seen;
+
+static void see_limit(void)
+{
+    limit_seen = dt_sees("(KB):  37 ");
+}
+
 static void test_versions(void)
 {
+    static const Step usual[] = { { 0, 0, see_limit }, { 0, "\033", 0 } };
     static const Step view[] = { { 0, "\033[B", 0 }, { 0, "\r", 0 } };
     static const Step keep_no[] = {
         { 0, 0, see_version }, { 0, "\033", 0 }
@@ -356,6 +364,11 @@ static void test_versions(void)
     CHECK_STR(tx_prop_get(tx(), "history"), "99");
     CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
     CHECK(tx_prop_get(tx(), "history") == NULL);
+    /* Without one of its own the document has that of History Settings. */
+    CHECK_EQ(app_setting_set("history.kb", "37"), GE_OK);
+    ASKING(usual, tui_cmd(CMD_FILE_VERSIONS, NULL));
+    CHECK(limit_seen);
+    CHECK_EQ(app_setting_set("history.kb", ""), GE_OK);
     wt_close();
 }
 

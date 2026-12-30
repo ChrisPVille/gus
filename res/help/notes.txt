@@ -61,7 +61,7 @@ A link looks like this, with [ and ] twice: gus:cards.grf#17|Ada Lovelace. Behin
 In Write the link leads to the bookmark in the paragraph of the cursor, else to the heading above it; in Calc to the cells that are selected, in Show to the slide. A document that was never saved has no name to lead to: save it first.
 
 @topic notes.templates Templates
-New from Template in the File menu makes a note from one of the notes in the notebook template. Three come with GUS: meeting, journal and project. Change them as you like, or write others.
+New from Template in the File menu makes a note from one of the notes in the notebook template. Three come with GUS: meeting, journal and project. Change them as you like, or write others: a template is chosen by its title, and the note gets the one that you type.
 
   {title}    the title that you type
   {date}     today, or the day of the meeting

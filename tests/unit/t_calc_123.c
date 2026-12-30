@@ -293,6 +293,13 @@ static void see_valued(void)
 static void test_files(void)
 {
 #ifndef GUS_DOS
+    /* The dialog: the kinds are one group, whichever is chosen counts. */
+    static const Step as_wk1[] = {
+        { SK_ALT | '1', 0, 0 }, { SK_ENTER, 0, 0 },
+        { SK_CTRL | 'A', 0, 0 }, { SK_DEL, 0, 0 }, { 'u', 0, 0 },
+        { 'i', 0, 0 }, { '.', 0, 0 }, { 'w', 0, 0 }, { 'k', 0, 0 },
+        { '1', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
     static const char *const kinds[] = { "wk1", "slk", "dbf" };
     static const Step told[] = {
         { 0, 0, see_valued }, { SK_ENTER, 0, 0 }
@@ -326,6 +333,8 @@ static void test_files(void)
     cw_drain();
     CHECK_STR(cw_show("A3"), "nut");
     CHECK_STR(cw_show("B2"), "12");
+    ASKING(as_wk1, tui_cmd(CMD_FILE_EXPORT, NULL));
+    CHECK(memcmp(cw_read("ui.wk1"), "\0\0\2\0", 4) == 0);
     drop_book();
     ASKING(told, CHECK_EQ(ca_open("t.sc"), GE_OK));
     CHECK_STR(cw_show("B1"), "12");

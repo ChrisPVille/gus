@@ -25,7 +25,7 @@ CalWith *cal_with(const char *name, const char *mail)
     gus_strlcpy(w->name, name, sizeof w->name);
     gus_strlcpy(w->mail, mail, sizeof w->mail);
     w->no = REC_NONE;
-    w->today = tui_today();
+    w->today = cl_today();
     (void)cl_own_cals(w->cal, &w->n, 0);
     return w;
 }

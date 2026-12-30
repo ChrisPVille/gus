@@ -33,6 +33,8 @@ int ad_stats_on(void);
 int ad_stats_set(int on);
 /* Counts from now on; GE_NOMEM. */
 int ad_stats_start(void);
+/* Forgets what was counted since it was last added to the file, and stops. */
+void ad_stats_drop(void);
 /* Adds what was counted to the file. */
 int ad_stats_save(void);
 /* The report, as shown by the command stats.show and gus admin stats. */

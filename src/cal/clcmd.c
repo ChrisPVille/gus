@@ -805,13 +805,14 @@ int cl_export_file(ClCal *c, OsFile f, int fmt)
     return rc;
 }
 
-/* Lets the user choose one of the calendars; -1: cancelled. */
-static int choose_cal(const ClWin *w, u16 title, int writing)
+/* Lets the user choose one of the calendars, beginning at one of them; -1:
+ * cancelled. */
+static int choose_cal(const ClWin *w, u16 title, int writing, int first)
 {
     const char *item[CL_CALS];
     char name[CL_CALS][32], head[40];
     u8 which[CL_CALS];
-    int i, n = 0;
+    int i, n = 0, at = 0;
 
     for (i = 0; i < cl_files(w); i++) {
         if (writing && (doc_read_only(w->cal[i]->doc) ||
@@ -820,6 +821,8 @@ static int choose_cal(const ClWin *w, u16 title, int writing)
         gus_fmt(name[n], sizeof name[n], "%s %s", w->cal[i]->mark,
                 w->cal[i]->title);
         item[n] = name[n];
+        if (i == first)
+            at = n;
         which[n++] = (u8)i;
     }
     if (n == 0) {
@@ -827,20 +830,40 @@ static int choose_cal(const ClWin *w, u16 title, int writing)
         return -1;
     }
     gus_strlcpy(head, tui_str(title), sizeof head);
-    i = n == 1 ? 0 : tui_pick(head, item, n, 0);
+    i = n == 1 ? 0 : tui_pick(head, item, n, at);
     return i < 0 ? -1 : (int)which[i];
+}
+
+/* The calendar that an answer or a new version of an event belongs to. */
+static int home_of(const ClWin *w, const char *path)
+{
+    u8 *buf = (u8 *)mem_palloc(BUF);
+    OsFile f = os_open(path, OS_RD);
+    IoRd r;
+    int i = 0;
+
+    if (buf != NULL && f >= 0) {
+        io_rd_file(&r, f, buf, BUF);
+        i = cl_ical_home(w->cal, cl_files(w), &r);
+    }
+    if (f >= 0)
+        os_close(f);
+    mem_pfree(buf);
+    return i;
 }
 
 static void import_from(ClWin *w, const char *path)
 {
-    int cal = choose_cal(w, STR_CL_IMPORT_TO, 1), fmt, rc;
+    const int fmt = cl_format(os_path_ext(path));
+    const int cal = choose_cal(w, STR_CL_IMPORT_TO, 1, fmt == CL_F_ICS &&
+                               cl_files(w) > 1 ? home_of(w, path) : 0);
     ClImport res;
     OsFile f;
+    int rc;
 
     if (cal < 0)
         return;
     memset(&res, 0, sizeof res);
-    fmt = cl_format(os_path_ext(path));
     f = os_open(path, OS_RD);
     if (f < 0) {
         rc = (int)f;
@@ -887,7 +910,7 @@ static void import(ClWin *w)
 static void export(ClWin *w)
 {
     static char path[GUS_PATH_MAX];
-    int cal = choose_cal(w, STR_CL_EXPORT, 0), fmt, rc, rc2;
+    int cal = choose_cal(w, STR_CL_EXPORT, 0, 0), fmt, rc, rc2;
     OsFile f;
 
     if (cal < 0)
@@ -976,7 +999,7 @@ int cl_command(ClWin *w, u16 cmd, const TuiArg *arg)
                 ? CL_WEEK : cmd == CMD_CAL_MONTH ? CL_MONTH : CL_AGENDA);
         break;
     case CMD_CAL_TODAY:
-        w->today = tui_today();
+        w->today = cl_today();
         cl_go(w, w->today);
         break;
     case CMD_CAL_GOTO:

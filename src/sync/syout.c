@@ -133,6 +133,19 @@ static int put_whole(Out *o, SyState *s, const char *path, u16 *count)
     return rc == GE_OK && (sum2 != sum || size2 != size) ? GE_BUSY : rc;
 }
 
+/* The name of a document. On DOS it has capitals or not as it comes, on Unix
+ * the address book is cards.grf and nothing else: so in small letters. */
+static void put_name(IoWr *w, const char *path)
+{
+    char name[OS_NAME_MAX];
+    u16 i;
+
+    gus_strlcpy(name, os_path_base(path), sizeof name);
+    for (i = 0; os_names_83() && name[i]; i++)
+        name[i] = (char)gus_tolower((u8)name[i]);
+    sy_put_text(w, name);
+}
+
 static int put_doc(Out *o, SyState *s, const char *path)
 {
     char schema[REC_NAME_MAX], tmp[GUS_PATH_MAX];
@@ -149,7 +162,7 @@ static int put_doc(Out *o, SyState *s, const char *path)
     if (copy)
         from = tmp;
     io_putc(&o->w, records ? 'R' : 'F');
-    sy_put_text(&o->w, os_path_base(path));
+    put_name(&o->w, path);
     sy_put_text(&o->w, schema);
     sy_put32(&o->w, s->id);
     io_put_varint(&o->w, ++s->out);

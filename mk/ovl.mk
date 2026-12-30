@@ -43,7 +43,7 @@ OVL := \
 	ntmain+ntwin+ntindex+ntscan+ntnote+ntkeep ntcmd+ntlink ntfile ntout ntexp \
 	ntbatch nttmpl ntcheck ntpub applink \
 	recfile recload recidx rechead rectext recset recval recview recop recform+reccsv recprint \
-	reclist+recbook recsay+cdsay cdmain cdtext+cdpick cdconv+cdvcard \
+	reclist+recbook recsay cdsay cdmain cdtext+cdpick cdconv+cdvcard \
 	cdgroup cdfield cddup cdhist \
 	plmain+plshow+plkeys plcmd pltree+pldone plquick pldate pltext+plchart plsay \
 	plsched plical plprint plconv plwatch plstate \

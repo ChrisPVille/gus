@@ -59,6 +59,8 @@ typedef struct Blocks {
     u8 open;
     u8 filled;              /* it has text */
     u8 in_list;             /* a list item came last, blank lines aside */
+    u8 level;               /* of that item, 0 to 2 */
+    u16 at[3];              /* columns of the items it is in, and its own */
     u8 rows;                /* rows of the table so far: 0, 1, 2 = more */
     u16 fence;              /* backticks that opened a code block, or 0 */
 } Blocks;
@@ -279,6 +281,27 @@ static void table_line(u16 i)
     take_row((u16)(i + 1));
 }
 
+/* The level of a list item that begins in this column. How far a level is
+ * indented differs from writer to writer: what counts is the item before. */
+static u16 list_level(u16 col)
+{
+    u16 l = 0;
+
+    if (!bk.in_list) {
+        l = (u16)GUS_MIN(col / 2, 2);
+        bk.at[0] = 0;
+        bk.at[1] = 2;
+    } else {
+        while (l < bk.level && col > bk.at[l] + 1)
+            l++;
+        if (l < 2 && col > bk.at[l] + 1)
+            l++;
+    }
+    bk.at[l] = col;
+    bk.level = (u8)l;
+    return l;
+}
+
 /* Takes in one line, whose first piece has been read. */
 static void any_line(void)
 {
@@ -339,8 +362,8 @@ static void any_line(void)
     }
     k = list_marker(i, &ordered);
     if (k > 0) {
-        spaces = (u16)(tabs + spaces / 2);
-        open_para((u16)((ordered ? TXS_OL : TXS_LI) + GUS_MIN(spaces, 2)));
+        open_para((u16)((ordered ? TXS_OL : TXS_LI) +
+                        list_level((u16)(4 * tabs + spaces))));
         take_text((u16)(i + k));
         bk.in_list = 1;
         return;

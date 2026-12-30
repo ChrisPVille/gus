@@ -4,7 +4,7 @@
 %footer |Page &p of &P|
 @title Memo
 @tr \b{To}	[Names]
-@tr \b{From}	[Your name]
+@tr \b{From}	\f{author}
 @tr \b{Copy}	[Names]
 @tr \b{Date}	\f{date}
 @tr \b{Subject}	[What it is about]

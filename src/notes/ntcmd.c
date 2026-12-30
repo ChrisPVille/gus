@@ -21,6 +21,11 @@ int nt_show_new(Notes *n, const char *path)
 {
     int rc = nt_select(n, os_path_base(path));
 
+    if (n->outline) {                   /* it is empty: for writing */
+        nt_out_close(n);
+        n->outline = 0;
+        nt_damage_note(n);
+    }
     if (rc != GE_OK || !nt_show(n, 1))
         return rc;
     nt_focus(n, NT_EDIT);
@@ -506,6 +511,9 @@ int nt_command(Notes *n, u16 cmd, const TuiArg *arg)
     int rc = GE_UNSUPPORTED;
 
     if (n->focus == NT_LIST) {
+        /* What was typed counts, also when the key comes at once. */
+        if (nt_filter_finish(&n->book))
+            nt_list_changed(n);
         rc = list_command(n, cmd);
     } else if (n->doc != NULL && n->focus == NT_OUTLINE) {
         rc = nt_out_command(n, cmd);

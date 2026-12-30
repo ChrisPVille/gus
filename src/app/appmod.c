@@ -79,7 +79,7 @@ int app_module_creates(const GusModule *m)
 /* A failure that the module did not report itself. */
 static int failed(const char *name, int r)
 {
-    char what[80];
+    char what[GUS_PATH_MAX + 20];
 
     gus_fmt(what, sizeof what, tui_str(STR_CANNOT_OPEN), name);
     tui_error(what, r);

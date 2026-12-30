@@ -442,6 +442,64 @@ static void test_tty(void)
     cw_close();
 }
 
+/* Cells of the terminal that are solid; *colors: a bit for each colour. */
+static int solid_cells(u16 *colors)
+{
+    const ScrCell *c;
+    int x, y, n = 0;
+
+    *colors = 0;
+    for (y = 0; y < 24; y++)
+        for (x = 0; x < 80; x++) {
+            c = vterm_cell(&tt_vt, x, y);
+            if (scr_cell(x, y)->ch != SG_BLOCK || c->ch != ' ' ||
+                !(c->mono & SCR_REVERSE))
+                continue;
+            *colors |= (u16)(1 << (c->color & 15));
+            n++;
+        }
+    return n;
+}
+
+/* Bars are solid on terminals with colours, too; the second series has its
+ * pattern and its colour. */
+static void test_colour(void)
+{
+    static const char *const types[] = { "ansi", "xterm" };
+    u16 i, colors;
+    int x, y, solid, shade;
+
+    for (i = 0; i < GUS_COUNT(types); i++) {
+        CHECK(tk_open_tty(types[i], 80, 24, 19200));
+        app_apply_look();
+        app_print_init();
+        CHECK_EQ(app_module_use(&calc_module), GE_OK);
+        book();
+        CHECK_EQ(cw_cmd(CMD_CALC_CHART_NEW, "title=Sales"), GE_OK);
+        tui_update();
+        CHECK(vterm_matches_screen(&tt_vt));
+        solid = shade = 0;
+        for (y = 4; y < 20; y++)        /* the plot, without scroll bars */
+            for (x = 8; x < 76; x++) {
+                solid += scr_cell(x, y)->ch == SG_BLOCK;
+                shade += scr_cell(x, y)->ch == SG_SHADE;
+                if (scr_cell(x, y)->ch == SG_BLOCK &&
+                    scr_cell(x + 1, y)->ch == SG_SHADE)
+                    CHECK(scr_cell(x, y)->color != scr_cell(x + 1, y)->color);
+            }
+        CHECK(solid > 50 && shade > 50);
+        CHECK(solid_cells(&colors) >= solid);
+        CHECK(colors != 0);
+        for (y = 0; y < 24; y++)
+            for (x = 0; x < 80; x++)
+                CHECK(vterm_cell(&tt_vt, x, y)->ch != '#');
+        CHECK(tk_consistent());
+        to_sheet();
+        drop();
+        cw_close();
+    }
+}
+
 int main(int argc, char **argv)
 {
     cw_main(argc, argv);
@@ -452,6 +510,7 @@ int main(int argc, char **argv)
     GT_RUN(test_file);
     GT_RUN(test_print);
     GT_RUN(test_tty);
+    GT_RUN(test_colour);
     tk_end();
     return GT_END();
 }

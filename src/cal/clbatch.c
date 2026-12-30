@@ -65,7 +65,7 @@ static int parse(Args *a, int argc, char **argv)
     int i, fmt;
 
     memset(a, 0, sizeof *a);
-    a->day = tui_today();
+    a->day = cl_today();
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0) {
             a->help = 1;

@@ -202,4 +202,4 @@ AD-2	status=implemented, untested	test=t_maint	note=gus migrate brings older for
 LT-2	status=implemented, untested	test=t_xmem, t_mem	note=tested with simulated EMS and XMS managers only; no real driver tried
 LT-4	status=built	test=t_title	note=titles kept in the document, 8.3 names made from them
 LT-5	status=implemented, untested	test=t_prn, t_appprint	note=tested with a simulated printer BIOS only; no real port or printer tried
-LT-7	status=implemented, untested	test=dist-check floppy, t_unlz	note=sets of 1.44 MB and 720 KB disks, as many as needed; Write runs from one or two; tried under emu2 only, on no real floppy; choosing modules is a stretch goal that works
+LT-7	status=implemented, untested	test=dist-check floppy, t_unlz	note=sets of 1.44 MB and 720 KB disks, as many as needed; three of 720 KB, not the two of the row; Write runs from one of 1.44 MB, no longer from two of 720 KB; tried under emu2 only, on no real floppy; choosing modules is a stretch goal that works

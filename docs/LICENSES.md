@@ -15,11 +15,12 @@ own files say, and where that leaves a question. It is not legal advice.
 |---|---|---|---|---|
 | GUS itself | yes | yes | yes | yes |
 | The word list, as `english.gsd` | yes | yes | yes | as `res/dict/` |
-| Thesaurus, phrases of the style checker and templates of Write | yes | yes | yes | as `res/thes/` and `res/tmpl/` |
+| Templates of Write | yes | yes | yes | as `res/tmpl/` |
+| Thesaurus and phrases of the style checker | - | yes | yes | as `res/thes/` |
 | Widths of the printer fonts, in the program | yes | yes | yes | as `src/print/pr_metrics.c` |
 | Kerning pairs, in the program | yes | yes | yes | as `src/print/pr_kerns.h` |
 | Hyphenation patterns, in the program | yes | yes | yes | as `res/hyph/` and `src/print/pr_hytab.c` |
-| Open Watcom's runtime library and overlay manager | in GUS.EXE | - | - | - |
+| Open Watcom's runtime library; its overlay manager in GUS.EXE only | in GUS.EXE and INSTALL.EXE | - | - | - |
 | NetBSD's C library and start-up code | - | in `bin/gus` | - | - |
 | libgcc of GCC | - | in `bin/gus` | perhaps a few routines | - |
 | The programming interface of the FPU library (`fp882`) | - | in `bin/gus` | - | - |
@@ -133,5 +134,8 @@ considered and not pursued.
 
 ## Not in any archive
 
-emu2 (its `LICENSE` is version 2 of the GPL), the CMMC-68 emulator, Ghostscript, qpdf and
-poppler are used for tests only.
+Open Watcom (compiler, linker, also the changed copy of the linker) is a tool for building; only
+the parts of its runtime library named above go out, inside GUS.EXE and INSTALL.EXE. emu2 (its
+`LICENSE` is version 2 of the GPL), the CMMC-68 emulator, Ghostscript, qpdf and
+poppler are used for tests only. The tests, tools and pictures in the archive of the
+sources are GUS's own.

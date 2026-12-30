@@ -3,19 +3,21 @@
 GUS is an office suite in text mode. This is an alpha: the programs work on
 their own and are ready to be tried, not to be relied on.
 
-- **In it:** Desk (home window, file manager), Write, Calc, Show, Cards, Cal, Plan and
-  Notes; printing to PostScript, PCL and plain text, and PDF files.
+- **In it:** Desk (home window, file manager), Write, Calc, Show, Cards, Cal, Plan, Notes
+  and Term (a terminal); printing to PostScript, PCL, Epson and plain text, and PDF files.
 - **Not in it:** anything over a network, Mail, Base and Talk. "Mail" in the
   home window stays empty.
+- **The DOS edition has less** than the one for Unix. The release notes list what.
+  What says "Unix" below is not in it.
 
 ## What it was tested on
 
-- the CMMC-68 **simulator** with NetBSD, not a real CMMC-68, disk or FPU card
+- the CMMC-68 **emulator** with NetBSD, not a real CMMC-68, disk or FPU card
 - **emu2**, an emulator for DOS programs, not a real DOS or a real PC
 - Linux on a PC (the development machine)
 
 If you have a real CMMC-68, a real disk, a real DOS machine or a real terminal,
-that is what we ask you to use. All speeds given here come from the simulator.
+that is what we ask you to use. All speeds given here come from the emulator.
 
 ## Keep copies
 
@@ -27,16 +29,16 @@ still change before version 1.0.
   again: your work comes back. Do not delete the journal while you need it.
 - When GUS says "Saved" your work is safe in the journal. The document file
   itself is written in the next seconds while you pause; the status line shows `+`
-  until that is done, or `!` if it cannot be written. (`*` means changes that are not saved.) **If you copy a document with other tools, first
-  close it or wait until the `+` is gone.** After a power cut in between start
-  GUS once before you copy it: it completes the file within a minute or so.
-- Not every program saves in this way yet; where it does not, a save takes
-  longer and the file is complete when it ends.
+  until that is done, or `!` if it cannot be written. (`*` means changes that are not saved.)
+  **If you copy a document with other tools, first close it or wait until the `+` is
+  gone.** After a power cut in between start GUS once before you copy it: it completes the
+  file within a minute or so.
 
 ## Start
 
-DOS: unpack, go to `GUS`, type `GUS`. Unix: unpack, `./rungus`. The README in
-each archive says how to install it.
+DOS, from floppies (2 of 1.44 MB, or 3 of 720 KB): insert disk 1, type `A:` and `INSTALL`.
+DOS, from the archive: unpack, go to `GUS`, type `GUS`. Unix: unpack, `./rungus`. The
+README in each archive says how to install it.
 
 | | PC, xterm | VT100 |
 |---|---|---|
@@ -55,6 +57,9 @@ screen, tmux, rxvt, linux. If the screen looks wrong, set it yourself:
 `GUSTERM=vt100 gus`, or Terminal type in Settings (Desk, Alt+C), which counts from
 the next start. Ctrl+L paints a garbled screen anew.
 
+**Screen reader or braille display:** `gus --linear` writes lines instead of windows. Ctrl+6
+(Ctrl and `^`) says again where you are; the help has more ("Lines for Screen Readers").
+
 ## Fifteen minutes for each program
 
 The sample documents are in `SAMPLES` (DOS) or `share/examples/gus` (Unix).
@@ -63,27 +68,35 @@ Work on copies.
 **Desk.** Open the file manager from the last line of the home window. Copy the
 samples to a directory of your own (Space tags, F5 copies). Look at a file (F3), show the tree
 (F9), delete a file and find it in `gus/trash`. Search all documents for "tank"
-(Alt and `\`). Change the theme in Settings.
+(Alt and `\`). Change the theme in Settings. After printing or exporting something look at
+Notifications and Print Queue (View). Unix: pack the copies into an archive (File, Pack and
+Exchange), compare two documents (Tools, Compare).
 
-**Write.** Open `report.gw`. Type a paragraph, make a heading (Alt+1), something bold
+**Write.** Open `report.gw`. It has a table with a sum, a table linked to `budget.gc`, two
+suggestions and a comment. Type a paragraph, make a heading (Alt+1), something bold
 (Ctrl+B). Check the spelling (F7). Go to the suggestions (Alt+]), accept one
-(Alt+") and reject one (Ctrl+G). Look at the preview (Ctrl+F9), export a PDF.
+(Alt+") and reject one (Ctrl+G). Make a table (Format, Table, New; Tab goes to the next
+cell), type `=SUM(ABOVE)` in a cell of the last row. Look at the outline (View, Outline, or
+Alt+V T; Esc V T on a VT100), move a section with it. Look at the preview (Ctrl+F9), export a PDF.
 Save, change something, then compare with the version before (File, Document, Versions).
+Unix: change a number in `budget.gc`, save it, then Tools, Document, Refresh Links.
 
 **Calc.** Open `budget.gc`. Change a number and watch the totals. Type
 `=SUM(` and choose the cells with the arrow keys. Copy a formula down (Ctrl+D). Sort the
 table (Data). Look at the chart (Data), make one of your own (F11).
 
-**Show.** Open `deck.gs`. Add a slide (Alt+I) with a few bullets, look at it (F6),
+**Show.** Open `deck.gs`. It has a chart and, linked to `budget.gc`, a table (on DOS a frame with
+its description). Add a slide (Alt+I) with a few bullets, look at it (F6),
 change the order in the list (F9). Present (Alt+S; Space goes on, Esc
 ends). Print handouts to a file.
 
 **Cards.** Open `contacts.grf`. Type the first letters of a name, change a contact, add
-one (F7), undo it. Find by a part of a number (Ctrl+F). Print labels to a file. Import your
-own contacts (.vcf).
+one (F7), undo it. Find by a part of a number (Ctrl+F). Look at the group "Garden board".
+Print labels to a file. Import your own contacts (.vcf).
 
 **Cal.** Open `calendar.grf` and go to October 2026 (g). Switch between day, week,
-month and agenda (d w m a). Add an event that repeats every second week, then change
+month and agenda (d w m a). "Garden work" is a series with one date left out and one at another
+time. Add an event that repeats every second week, then change
 only one of its dates. Set a reminder two minutes ahead and go on working in Write.
 
 **Plan.** Open `plan.grf`. Switch between list, outline, board and chart
@@ -92,7 +105,10 @@ done (Space). Say what must come first (Ctrl+D), then Schedule (Chart).
 
 **Notes.** Write a few notes, with a link to another in double brackets. Take a
 quick note from Write (Alt+!). Find by typing. The sample notes go into `gus/notes/general`
-(DOS: `GUSDATA\NOTES\GENERAL`).
+(DOS: `GUSDATA\NOTES\GENERAL`); some of them link to each other.
+
+**Term.** Open it from the last line of the home window and make a connection: a serial port, on
+Unix also a command such as a shell. F10 opens the menu, all other keys go to the other side.
 
 ## Settings, and starting over
 
@@ -112,28 +128,36 @@ and without the card differ, that is a finding we want.
 
 ## Known problems and limits
 
-Speeds are of the simulated CMMC-68 at 8 MHz: 8 million cycles are a second.
+Speeds are of the emulated CMMC-68 at 8 MHz.
 
-- **Slow on the CMMC-68:** opening 100 KB in Write takes a little over 1 s;
-  a workbook with 1,000 formulas 1.8 s, saving it 6 s; 2,000 contacts 1.2 s,
-  2,000 events 3 s, 2,000 tasks 1.4 s (2.2 s the first time), 50 slides 1.3 s.
-  Importing 2,000 events takes 44 s, 1,336 tasks 43 s.
+- **Slow on the CMMC-68:** GUS starts in 1.7 s, in 3.5 s just after the machine did. Opening
+  100 KB in Write takes a little over 1 s; a workbook with 1,000 formulas 1.2 s, saving it to
+  a new file 6 s; 2,000 contacts 1.4 s, 2,000 events or tasks 2 s the first time, 50 slides 1.3 s.
+  Importing 2,000 events takes 44 s, 1,336 tasks 44 s. A page of a PDF takes 3 s, in the background.
+- **Several users:** with four people typing at full speed at the same time a letter can take over a
+  second to appear, and a menu one to two.
 - **Short stalls:** NetBSD stops everything for up to 0.3 s now and then, about
   once a minute while the disk is busy.
-- **DOS, memory:** about 1,200 contacts, 1,200 tasks or 1,400 events open in one
-  file (measured with 218 KB free for data). From 1,000 on, sorting anew may lack memory.
+- **DOS, memory:** about 4,000 contacts or events, or 3,000 tasks, open in one
+  file (measured under emu2 with 218 KB free for data); a shared address book was tried with 5,000.
 - **DOS, never seen working:** CGA, mouse, 43 and 50 lines, the printer and
   serial ports, an 8087, EMS and XMS memory, installing from real floppies, and the save in two stages on a real disk.
 - **DOS, shared drives:** each PC needs its own name (`SET GUSHOST=...`), or it takes
   the locks of the others for old ones. A lock can stay behind after a crash.
 - **Memory full:** a message may fail to appear, which counts as Cancel.
-- **Write:** no tables, outline, sections, pictures, hyphenation or
-  index. Two footnotes need a space between them. The spelling is US English.
+- **Accents:** letters with accents cannot be typed yet, except from the table of characters
+  (accessories, Ctrl+-). Those in imported files are kept, and printed (Latin-1).
+- **Write:** tables have no joined or nested cells. Tables, links and pictures cannot be made or
+  changed while suggesting changes. A picture is a frame with its name but for PostScript.
+  Two footnotes need a space between them. The spelling is US English, the thesaurus small.
+  Letters of a mail merge make no contents or index. Undo keeps the last 4,000 to 8,000 steps
+  since the document was opened.
 - **Calc:** pasted and filled cells are not checked against Validation, only marked; names stand for ranges only.
-- **Show:** no pictures and no tables from Calc; a chart is described by typing.
-- **Cards, Cal:** nothing is sent by mail: invitations are files. Holidays that move with Easter
-  are entered by hand.
-  **Plan:** the outline cannot be folded, Find looks at titles only.
+- **Show:** the outline marks parts of file names in `@object` lines as misspelled.
+- **Cards, Cal:** nothing is sent by mail: invitations are files. An old invitation imported after its
+  cancellation brings the event back. Holidays that move with Easter are entered by hand.
+- **Plan:** the outline cannot be folded, Find looks at titles only.
+- **Linear mode:** a page preview is read row by row, as painted.
 - **Unix, links:** saving a document through a symbolic link replaces the link.
 - Documents on NFS and printing through a real spooler are untested.
 
@@ -145,13 +169,13 @@ What an emulator cannot show, on a copy of a document:
   Is the document in Desk again, with what you saved? On DOS, are files such as
   `REPORT.GWB` or `REPORT.GWT` left beside it?
 - The same just after "Exported": can the file be read?
-- Print a sheet of labels and an envelope with Mail Merge (Tools menu, Document): do the texts sit where
+- Unix: print a sheet of labels and an envelope with Mail Merge (Tools menu, Document): do the texts sit where
   they should on your printer's paper?
-- Print a document with a picture (Format, Insert, Picture: an EPS file) on a PostScript
+- Unix: print a document with a picture (Format, Insert, Picture: an EPS file) on a PostScript
   printer, and one with two columns and a table over two pages on any printer. Is all of it
   where Preview shows it?
 - Print to a dot matrix printer with "Epson FX" or "Epson LQ" in the Print dialog.
-- Print a page with accents (typed, or from the table of characters) on a LaserJet, an Epson
+- Print a page with accents (from the table of characters, or an imported file) on a LaserJet, an Epson
   or a line printer. Are they right? If not, does another `print.charset` in `gus.ini` help
   (Settings in the help of Desk)?
 - Fill the disk (a floppy will do) and go on typing, then save. Do you learn what is
@@ -161,8 +185,9 @@ On a real PC with DOS:
 
 - Install from the floppies, 1.44 MB or 720 KB, once all of it and once with Calc alone. Do the
   disks read, and does everything start that you chose?
-- `INSTALL /F` makes one floppy of 1.44 MB, or two of 720 KB, that Write runs from. Write a page with it. We estimate 11 s of loading to
-  open a document and as much to save it. How long does it take?
+- `INSTALL /F` makes a floppy of 1.44 MB that Write runs from (720 KB is too small for it).
+  Write a page with it. We estimate 11 s of loading to open a document and as much to
+  save it. How long does it take?
 - Print to `LPT1` and `COM1`, plain text and PostScript. Then with the printer switched
   off or without paper: are you told, can you cancel, does it go on after that?
 - An envelope from Cards (Print, Envelopes), on a printer of any kind and system: does the
@@ -174,16 +199,16 @@ On a real PC with DOS:
 - With EMS or XMS memory: open more and larger documents than fit without it
   (`SET GUSXMEM=off`). Does anything get lost or mixed up? Which driver is it?
 
-- Terminal with a serial port, to another machine or a modem, at 9,600 bits/s and
+- Term with a serial port, to another machine or a modem, at 9,600 bits/s and
   faster: does anything get lost (the status line counts it), with `xon` and with
   `rts`? Does a break arrive? Is the port free again after you leave GUS?
 - Send and fetch a file there with XMODEM and YMODEM.
 - On a CGA: is there snow while a page scrolls? With an EGA or VGA in 43 or 50 lines
   (`MODE CON LINES=50` before GUS): is all of the screen used, and is it put back?
-- Calc: conditional formats with colours on a CGA, EGA or VGA and on a monochrome card,
-  and `=SPARK(A1:A12)`: can you tell the bars apart? On a terminal, do Shift+F2, Alt+Down
-  and F6 arrive (else Esc M, Esc J, Esc 6)?
-- Calc: does Alt+Enter arrive (else use Array Formula in the Data menu)? With
+- Calc: conditional formats with colours on a CGA, EGA or VGA and on a monochrome card:
+  can you tell them apart? On a Unix terminal, `=SPARK(A1:A12)`: can you tell the bars
+  apart, and do Shift+F2, Alt+Down and F6 arrive (else Esc M, Esc J, Esc 6)?
+- Calc: does Alt+Enter arrive on a Unix terminal (else use Array Formula in the Data menu)? With
   `keymap=lotus`, does `/` open the menu, and do your fingers find /WIR, /C and /FS?
 - With a mouse driver: menus, dialogs, scroll bars, dragging a window by its title and
   its corner. Does the pointer leave traces?
@@ -198,7 +223,7 @@ spoken once, and is the cursor where you are? Which windows tell too little? In 
 Cal, Plan and while presenting in Show: is it too much at a time?
 
 On a Unix system with the hardware: call a number from Cards with a modem, and copy
-files to and from a DOS floppy (needs mtools) in the File Manager. In Terminal, send
+files to and from a DOS floppy (needs mtools) in the File Manager (File, Pack and Exchange). In Term, send
 a file with `rz` and `sz`.
 
 With two machines: exchange an address book by packets for some days (File Manager,

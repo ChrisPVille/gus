@@ -14,7 +14,7 @@ int cl_typed(int type, const char *text, i32 *v)
     memset(&f, 0, sizeof f);
     f.name = f.label = f.args = "";
     f.type = (u8)type;
-    return rec_check(&f, text, tui_today(), buf, sizeof buf) == GE_OK &&
+    return rec_check(&f, text, cl_today(), buf, sizeof buf) == GE_OK &&
         buf[0] != 0 && rec_num_parse(type, "", buf, v);
 }
 
@@ -56,7 +56,7 @@ static void draft_times(const ClEdit *e, ClEvent *ev)
     (void)rec_draft_get(e->draft, e->map->f[CF_START], a, sizeof a);
     (void)rec_draft_get(e->draft, e->map->f[CF_END], b, sizeof b);
     if (!cl_read_times(a, b, ev)) {
-        ev->day = ev->last = tui_today();
+        ev->day = ev->last = cl_today();
         ev->from = CL_ALLDAY;
         ev->to = 1440;
     }

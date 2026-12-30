@@ -232,6 +232,7 @@ void cl_options_run(void)
     cl_zone_forget();
     for (w = cl_wins; w != NULL; w = w->next) {
         w->stale = 1;
+        w->today = cl_today();
         cl_reload(w);
         tui_win_invalidate(w->win, 0, 0, 0, 0);
     }

@@ -131,7 +131,7 @@ string STR_DK_TITLE "History Settings"
 string STR_DK_RANGE "Please type a number from 0 to %ld."
 
 dialog DLG_KEEP "History Settings" 62 12
-  text   -             2  0 57 2 "Of older versions only the first of each hour, then of each\nday is kept. Versions with a comment always stay."
+  text   -             2  0 57 2 "Of older versions only the first of each hour, then of\neach day is kept. Versions with a comment always stay."
   label  -             2  3 40 "One an &hour after so many days:"
   edit   ID_DK_HOURLY 44  3 8 max=4 num
   label  -             2  4 40 "One a &day after so many days:"

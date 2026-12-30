@@ -35,7 +35,7 @@ length and that many bytes.
 Nothing of a packet is merged before this checksum was compared. A document:
 
     byte        'R' a record file, 'F' any other
-    text        file name, without a directory
+    text        file name, without a directory; from DOS in small letters
     text        for 'R' the schema ("cards"), else empty
     u32         id of the document, the same on both machines, given by the one
                 that sent it first

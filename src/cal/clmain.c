@@ -271,7 +271,7 @@ static int go(const char *pos)
     if (gus_atoi(pos, &id) == 0)
         return GE_RANGE;
     if (at == NULL || gus_date_read(at + 1, &day) != 10)
-        day = tui_today();
+        day = cl_today();
     /* The calendar opened last is the one the link names. */
     i = w->opened < cl_files(w) ? (int)w->opened : 0;
     no = rec_find(w->cal[i]->set, (u32)id);

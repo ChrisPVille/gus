@@ -334,3 +334,15 @@ of Latin-1 (and the printable characters of code page 1252) was built ahead of
 its phase and is kept: imported names print correctly. Screen and keyboard do
 not convert, and typing accented letters is not supported until Phase 5
 (PR-22, FF-1); the release notes say so.
+
+## Undo depth (owner, 2026-12-30)
+
+WR-1 asks for unlimited undo. Accepted as built: undo goes back to the opening of the document, at least 4,000 steps if memory allows and 8,000 at most, a run of typing being one step. "Unlimited" cannot be had on these machines.
+
+## Release questions (owner, 2026-12-30)
+
+- **720 KB floppies (LT-7).** A set of three disks that installs to a hard disk is accepted. Running Write directly from 720 KB floppies is a nice-to-have, not a requirement; it is not possible at the present size of the program.
+- **Page counting in Write.** It waits while the window of the document is not in front.
+- **Charts on colour terminals.** They get solid blocks, as on the VT100.
+- **fp882.** The FPU library is the owner's work; he will add its licence notice himself.
+- **Static linking of NetBSD's start-up code.** Accepted by the owner: static linking is common practice there and he sees no licence problem in it.

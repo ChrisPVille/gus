@@ -851,11 +851,20 @@ void os_sleep(u16 ms)
 
 /* ---- identity and processes ---- */
 
+static char given[32];
+
+void os_user_given(const char *name)
+{
+    strncpy(given, name, sizeof given - 1);
+}
+
 int os_user_name(char *buf, u16 size)
 {
     const char *s = getenv("GUSUSER");
 
-    return copy_out(buf, size, s != NULL && *s ? s : "user");
+    if (s == NULL || !*s)
+        s = given[0] ? given : "user";
+    return copy_out(buf, size, s);
 }
 
 int os_host_name(char *buf, u16 size)

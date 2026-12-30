@@ -35,6 +35,7 @@ static int load(void **m, IoRd *r)
 static const DocType type = { "plan", "grf", create, load, REC_TYPE_REST };
 
 static char said[3000];
+static char alpha[SY_NAME];     /* what b's state calls a: this machine */
 
 static void put(const char *path, const char *text)
 {
@@ -113,6 +114,7 @@ static void test_whole(void)
     CHECK_EQ(send("beta", "a/rep.gw", 0), GE_OK);
     CHECK_EQ(merge("b"), GE_OK);
     CHECK(says("rep.gw is new"));
+    CHECK_STR(app_setting("sync.peer", ""), alpha);    /* for the way back */
     CHECK_STR(get("b/rep.gw"), A1);
     CHECK_EQ(merge("b"), GE_OK);                /* the same packet again */
     CHECK(says("merged before"));
@@ -133,9 +135,6 @@ static void test_whole(void)
     CHECK_EQ(send("gamma", "b/rep.gw", 0), GE_OK);
     CHECK_EQ(sy_beside(copy, sizeof copy, "b/rep.gw"), GE_OK);
 }
-
-/* a answers to the name that b's state has for it. */
-static char alpha[SY_NAME];
 
 static void test_both(void)
 {
@@ -522,10 +521,13 @@ static void test_dump(void)
     IoWr w;
     static u8 buf[8000];
 
-    CHECK_EQ(send("beta", "a/plan.grf", 1), GE_OK);
+    /* Capitals of DOS do not go to the other machine. */
+    CHECK_EQ(send("beta", os_names_83() ? "a/PLAN.GRF" : "a/plan.grf", 1),
+             GE_OK);
     io_wr_mem(&w, buf, sizeof buf - 1);
     CHECK_EQ(sync_dump("p.gsp", &w), GE_OK);
     buf[w.len] = 0;
+    CHECK(gus_strstr((char *)buf, "\nplan.grf plan id ", 0) != NULL);
     CHECK(gus_strstr((char *)buf, "to beta", 0) != NULL);
     CHECK(gus_strstr((char *)buf, "from b | from b", 0) != NULL);
     CHECK(gus_strstr((char *)buf, "\ncomplete\n", 0) != NULL);

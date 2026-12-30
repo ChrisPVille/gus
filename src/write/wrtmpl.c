@@ -88,29 +88,33 @@ static u16 find_all(Tmpl *all)
 
 /* ================= a new document ================= */
 
-/* A letter keeps the day it was begun: the fields for the date become
- * text. */
-static int fix_dates(TxDoc *tx)
+/* A letter keeps the day it was begun, and who wrote it: the fields for both
+ * become text. */
+static int fix_fields(TxDoc *tx)
 {
     TxStore *t = tx->text;
-    char code[8], day[12];
+    char code[8], day[12], me[TXC_AUTHOR_MAX + 1];
+    const char *s;
     u32 pos;
     u16 n, attr;
     int rc = GE_OK;
 
     wr_today(day);
+    wr_me(me, sizeof me);
     for (pos = 0; pos < tx_len(t) && rc == GE_OK; pos += n) {
         n = tx_run(t, pos, NULL, 0x4000, &attr);
         if (!(attr & TXA_FIELD) || tx_char(t, pos) == '\n')
             continue;
         n = wr_part(t, pos, tx_len(t), TXA_FIELD);
         code[tx_read(t, pos, (u8 *)code, (u16)GUS_MIN(n, 7))] = 0;
-        if (n != 4 || strcmp(code, "date") != 0)
+        s = n == 4 && strcmp(code, "date") == 0 ? day
+            : n == 6 && strcmp(code, "author") == 0 && me[0] ? me : NULL;
+        if (s == NULL)
             continue;
         rc = tx_delete(t, pos, n);
-        n = (u16)strlen(day);
+        n = (u16)strlen(s);
         if (rc == GE_OK)
-            rc = tx_insert(t, pos, (const u8 *)day, n,
+            rc = tx_insert(t, pos, (const u8 *)s, n,
                            (u16)(attr & ~(TXA_FIELD | TXA_FIELD_1)));
     }
     return rc;
@@ -144,7 +148,7 @@ static int make_new(TxDoc *tx)
         if (rc == GE_OK)
             rc = fix_paper(tx);
         if (rc == GE_OK)
-            rc = fix_dates(tx);
+            rc = fix_fields(tx);
         if (rc == GE_OK && tx_prop_get(tx, "author") == NULL) {
             wr_me(me, sizeof me);
             rc = tx_prop_set(tx, "author", me);

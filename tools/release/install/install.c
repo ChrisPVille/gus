@@ -4,9 +4,10 @@
  *   INSTALL                    asks for everything
  *   INSTALL /Y [DIR]           all of it, without questions (C:\GUS)
  *   INSTALL /M:CALC,CAL [DIR]  Desk and Write and these, without questions
- *   INSTALL /F                 floppies for Write, in drives it asks for
+ *   INSTALL /F                 a floppy for Write, in the drive it asks for
  *   INSTALL /F:B:              one disk of 1.44 MB with all that Write needs
- *   INSTALL /F:A:,B:           two disks of 720 KB: program and data
+ *   INSTALL /F:A:,B:           two disks of 720 KB, program and data, if the
+ *                              program fits on one (0.2.0-alpha1 does not)
  *           /2:B:              the next disks are in this drive
  *
  * There may be any number of disks. INSTALL.LST on the first one begins with a line
@@ -328,23 +329,31 @@ static void to_hard_disk(char *dir)
     printf("Start INSTALL again to add parts. To remove GUS delete the directory.\n");
 }
 
+#define SMALL_DISK 730112UL     /* room on a floppy of 720 KB */
+
 /* `drives` is "", or one drive for all, or two for program and data. */
 static void to_floppies(char *drives)
 {
     char first[8], other[8] = "", usual[4], *s;
+    const int two = size_of('P') <= SMALL_DISK;
 
     if (drives[0] == 0) {
-        printf("This makes floppies that Write runs from: one disk of 1.44 MB with all it needs,\n"
-               "or two of 720 KB for a PC with two drives, program and data. They must be\n"
-               "empty and formatted, and in another drive than the GUS disks. With one drive\n"
-               "copy the GUS disks into a directory of a hard disk first and start\n"
+        if (two)
+            printf("This makes floppies that Write runs from: one disk of 1.44 MB with all it needs,\n"
+                   "or two of 720 KB for a PC with two drives, program and data. They must be\n"
+                   "empty and formatted, and in another drive than the GUS disks. With one drive\n");
+        else
+            printf("This makes a floppy of 1.44 MB that Write runs from. The program is too large\n"
+                   "for disks of 720 KB. The disk must be empty and formatted, and in another\n"
+                   "drive than the GUS disks. With one drive\n");
+        printf("copy the GUS disks into a directory of a hard disk first and start\n"
                "INSTALL there.\n\n");
         /* The other drive, if INSTALL runs from a floppy. */
         strcpy(usual, toupper((unsigned char)here[0]) == 'A' ? "B:" : "A:");
         first[0] = 0;
         strncat(first, ask("Drive to make the disk in", usual), 2);
         ask("Insert the empty disk there and press Enter", "Enter");
-        if (room(first) < size_of('W')) {
+        if (two && room(first) < size_of('W')) {
             printf("This will be the program disk.\n");
             strcpy(other, first);
         }
@@ -406,9 +415,9 @@ int main(int argc, char **argv)
             printf("INSTALL                     asks for everything\n"
                    "INSTALL /Y [DIR]            installs all of GUS, in C:\\GUS\n"
                    "INSTALL /M:CALC,CAL [DIR]   Desk and Write with these parts\n"
-                   "INSTALL /F                  makes floppies that Write runs from\n"
-                   "INSTALL /F:B:               one of 1.44 MB, or\n"
-                   "INSTALL /F:A:,B:            two of 720 KB, in these drives\n"
+                   "INSTALL /F                  makes a floppy that Write runs from\n"
+                   "INSTALL /F:B:               the same: one of 1.44 MB, in this drive\n"
+                   "INSTALL /F:A:,B:            two of 720 KB, if the program fits on one\n"
                    "        /2:B:               the next GUS disks are in this drive\n");
             return a[1] != '?';
         }

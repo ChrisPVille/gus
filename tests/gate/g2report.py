@@ -1,13 +1,17 @@
 """g2report.py -- the tables of docs/phase0/g2-report.md, made from what the last
 run of the gate left in BUILDDIR/gate2 (g2.py BUILDDIR --report)."""
-import json, os, re
+import glob, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(os.path.dirname(HERE))
 WEEK = ("host", "cmmc", "dos")
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 
-# What the week leaves out of a requirement that it exercises.
+# What the week leaves out of a requirement that it exercises. A vignette that
+# exercises the row closes the gap, except where STILL says what remains.
+STILL = {
+    "CA-3": "47 of 191 functions, here and in the week",
+}
 PART = {
     "CA-2": "no names and no references across sheets",
     "CA-3": "of about 100 functions only the ten of the budget and the proofs",
@@ -65,6 +69,12 @@ def write(build, out):
     days = {t: {d: load(os.path.join(gate, t, "result%d.json" % d)) for d in range(1, 6)} for t in WEEK}
     steps = [(t, r) for t in WEEK for d in range(1, 6) if days[t][d] for r in days[t][d]["results"]]
 
+    vigs = {}       # number -> target -> what g2vig.py saved
+    for t in WEEK:
+        for f in glob.glob(os.path.join(gate, t, "vig*.json")):
+            vigs.setdefault(int(re.search(r"(\d+)\.json$", f).group(1)), {})[t] = load(f)
+    played = [(t, r) for n in sorted(vigs) for t in WEEK if t in vigs[n] for r in vigs[n][t]["results"]]
+
     out.write("### The week: steps passed / failed / not exercised\n\n")
     body = []
     for t in WEEK:
@@ -91,6 +101,33 @@ def write(build, out):
         if r["ok"] is None:
             out.write("- %s, %s: %s\n" % (t, r["step"], r["text"].replace("not exercised: ", "")))
     out.write("\n")
+
+    if vigs:
+        out.write("### Vignettes: steps passed / failed / not exercised, and seconds\n\n")
+        body = []
+        for n in sorted(vigs):
+            line = [n, next(iter(vigs[n].values()))["title"]]
+            for t in WEEK:
+                x = vigs[n].get(t)
+                line.append("%d / %d / %d, %.0f s" % (tuple(sum(1 for r in x["results"] if r["ok"] is k)
+                                                            for k in (True, False, None)) + (x["secs"],))
+                            if x else "not run")
+            ids = {i for x in vigs[n].values() for r in x["results"] if r["ok"] for i in r["reqs"]}
+            body.append(line + [" ".join(sorted(ids, key=lambda i: (i[:3], int(i[3:]))))])
+        table(out, ("No", "Vignette") + WEEK + ("Rows",), body)
+        for mark, title in ((False, "Failed"), (None, "Not exercised")):
+            lines = {}
+            for n in sorted(vigs):
+                for t in WEEK:
+                    for r in vigs[n].get(t, {"results": []})["results"]:
+                        if r["ok"] is mark:
+                            what = r["text"].split("\n")[0][:300].replace("not exercised: ", "")
+                            lines.setdefault((n, r["step"], what), []).append(t)
+            if lines:
+                out.write(title + ":\n\n")
+                for (n, step, what), on in lines.items():
+                    out.write("- %d, %s (%s): %s\n" % (n, step, ", ".join(on), what))
+                out.write("\n")
 
     out.write("### Measurements of the week\n\n")
     names = []
@@ -158,7 +195,7 @@ def write(build, out):
             verdict, why = "not built", ""
             unbuilt.append(i)
         else:
-            mine = [(t, r) for t, r in steps if i in r["reqs"] and not (full and t == "dos")]
+            mine = [(t, r) for t, r in steps + played if i in r["reqs"] and not (full and t == "dos")]
             u_ = [c for c in (u or {"checks": []})["checks"] if i in OTHER and c["check"].startswith(OTHER[i])]
             wrong = sorted({t for t, r in mine if r["ok"] is False} | {"cmmc" for c in u_ if c["ok"] is False})
             right = sorted({t for t, r in mine if r["ok"]} | {"cmmc" for c in u_ if c["ok"]})
@@ -166,9 +203,11 @@ def write(build, out):
             if wrong:
                 verdict = "exercised and failed (%s)" % ", ".join(wrong)
             elif right:
-                verdict = "verified by gate" if i not in PART and not status.startswith("partly") else \
+                part = dict(PART, **{x: "" for _, r in played if r["ok"] for x in r["reqs"]})
+                part.update(STILL)
+                verdict = "verified by gate" if not part.get(i) and not status.startswith("partly") else \
                     "verified in part"
-                lacks = [PART[i]] if i in PART else []
+                lacks = [part[i]] if part.get(i) else []
                 if status.startswith("partly"):
                     lacks.append("catalogue: " + status.split(":", 1)[-1].strip())
                 why += (". Limits: " + "; ".join(lacks)) if lacks else ""

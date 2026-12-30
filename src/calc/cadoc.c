@@ -94,8 +94,8 @@ i32 ca_doc_history(const CaDoc *d)
     const char *s = ca_prop(d->b, CA_BOOK, "history");
     i32 kb;
 
-    return s != NULL && gus_atoi(s, &kb) != 0 && kb >= 0 && kb <= 9999 ? kb
-                                                                       : 64;
+    return s != NULL && gus_atoi(s, &kb) != 0 && kb >= 0 && kb <= 9999
+        ? kb : app_setting_num("history.kb", 64);
 }
 
 /* doc is closed on an error. */

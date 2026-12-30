@@ -62,7 +62,7 @@ static i32 minute(void)
     u32 t = os_time();
 
     t = (t + (u32)os_tz_offset(t)) % 86400UL;
-    return tui_today() * 1440 + (i32)(t / 60);
+    return cl_from_system(tui_today() * 1440 + (i32)(t / 60));
 }
 
 /* ================= the agenda ================= */
@@ -204,7 +204,8 @@ static int write_reminders(Watch *w, const ClWin *win)
         c = win->cal[w->note[w->next].cal];
         if (!cl_times(c, w->note[w->next].no, &e))
             continue;
-        n = (u16)(n + gus_itoa(w->note[w->next].at, buf + n));
+        n = (u16)(n + gus_itoa(cl_to_system(w->note[w->next].at),
+                               buf + n));
         buf[n++] = ' ';
         (void)cl_here(c, w->note[w->next].no, &e, w->note[w->next].day);
         cl_when(&e, e.day, buf + n, 40);

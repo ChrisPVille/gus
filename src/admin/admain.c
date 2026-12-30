@@ -182,6 +182,7 @@ static int admin_batch(int argc, char **argv)
     IoWr w;
     int r;
 
+    ad_stats_drop();                    /* this is no session of a user */
     io_wr_file(&w, OS_STDOUT, buf, sizeof buf);
     if (argc >= 2 && strcmp(argv[1], "check") == 0) {
         r = check(argc, argv, &w);

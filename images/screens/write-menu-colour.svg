@@ -5,80 +5,87 @@
 <rect x="10" y="10" width="171.87" height="20.3" fill="#aaaaaa"/>
 <rect x="181.57" y="10" width="72.54" height="20.3" fill="#000000"/>
 <rect x="253.81" y="10" width="478.89" height="20.3" fill="#aaaaaa"/>
-<rect x="10" y="30" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="30" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="30" width="253.14" height="20.3" fill="#0000aa"/>
-<rect x="10" y="50" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="50" width="9.33" height="20.3" fill="#aaaaaa"/>
-<rect x="190.6" y="50" width="280.23" height="20.3" fill="#000000"/>
-<rect x="470.53" y="50" width="9.33" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="50" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="50" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="70" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="70" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="70" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="70" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="90" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="90" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="90" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="90" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="110" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="110" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="110" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="110" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="130" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="130" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="130" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="130" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="150" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="150" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="150" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="150" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="170" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="170" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="170" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="170" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="190" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="190" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="190" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="190" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="210" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="210" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="210" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="210" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="230" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="230" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="230" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="230" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="250" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="250" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="250" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="250" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="270" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="270" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="270" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="270" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="290" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="290" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="290" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="290" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="310" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="310" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="310" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="310" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="330" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="330" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="330" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="330" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="350" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="350" width="298.29" height="20.3" fill="#aaaaaa"/>
-<rect x="479.56" y="350" width="18.36" height="20.3" fill="#000000"/>
-<rect x="497.62" y="350" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="370" width="189.93" height="20.3" fill="#0000aa"/>
-<rect x="199.63" y="370" width="298.29" height="20.3" fill="#000000"/>
-<rect x="497.62" y="370" width="235.08" height="20.3" fill="#0000aa"/>
-<rect x="10" y="390" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="410" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="30" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="30" width="379.56" height="20.3" fill="#aaaaaa"/>
+<rect x="551.8" y="30" width="180.9" height="20.3" fill="#0000aa"/>
+<rect x="10" y="50" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="50" width="9.33" height="20.3" fill="#aaaaaa"/>
+<rect x="181.57" y="50" width="280.23" height="20.3" fill="#000000"/>
+<rect x="461.5" y="50" width="9.33" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="50" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="50" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="70" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="70" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="70" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="70" width="235.08" height="20.3" fill="#0000aa"/>
+<rect x="723.37" y="70" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="10" y="90" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="90" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="90" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="90" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="110" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="110" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="110" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="110" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="130" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="130" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="130" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="130" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="150" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="150" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="150" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="150" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="170" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="170" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="170" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="170" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="190" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="190" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="190" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="190" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="210" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="210" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="210" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="210" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="230" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="230" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="230" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="230" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="250" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="250" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="250" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="250" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="270" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="270" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="270" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="270" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="290" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="290" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="290" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="290" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="310" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="310" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="310" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="310" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="330" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="330" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="330" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="330" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="350" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="350" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="350" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="350" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="370" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="370" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="370" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="370" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="390" width="162.84" height="20.3" fill="#0000aa"/>
+<rect x="172.54" y="390" width="298.29" height="20.3" fill="#aaaaaa"/>
+<rect x="470.53" y="390" width="18.36" height="20.3" fill="#000000"/>
+<rect x="488.59" y="390" width="244.11" height="20.3" fill="#0000aa"/>
+<rect x="10" y="410" width="180.9" height="20.3" fill="#0000aa"/>
+<rect x="190.6" y="410" width="298.29" height="20.3" fill="#000000"/>
+<rect x="488.59" y="410" width="244.11" height="20.3" fill="#0000aa"/>
 <rect x="10" y="430" width="271.2" height="20.3" fill="#0000aa"/>
 <rect x="280.9" y="430" width="54.48" height="20.3" fill="#aa0000"/>
 <rect x="335.08" y="430" width="397.62" height="20.3" fill="#0000aa"/>
@@ -98,144 +105,153 @@
 <text x="335.08" y="24.8" textLength="45.15" fill="#000000">indow</text>
 <text x="398.29" y="24.8" textLength="9.03" fill="#aa0000">H</text>
 <text x="407.32" y="24.8" textLength="27.09" fill="#000000">elp</text>
+<text x="470.53" y="44.8" textLength="72.24" fill="#000000">irst Yea</text>
 <text x="705.31" y="44.8" textLength="9.03" fill="#ffffff">v</text>
-<path d="M14.52 40H10M14.52 40H181.57" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M186.08 40V50M186.08 40H190.6" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M195.11 40H190.6M195.11 40H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 40V50M475.04 40H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M484.07 40H479.56M484.07 40H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M14.52 40H10M14.52 40H172.54" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M177.05 40V50M177.05 40H181.57" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M186.08 40H181.57M186.08 40H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 40V50M466.01 40H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M556.31 40H551.8M556.31 40H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 40H714.34M718.85 40H732.4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="10" y="64.8" textLength="171.57" fill="#ffffff">THE GARDEN IN ITS F</text>
-<text x="199.63" y="64.8" textLength="81.27" fill="#ffffff">Character</text>
-<text x="461.5" y="64.8" textLength="9.03" fill="#ffffff">&gt;</text>
+<text x="10" y="64.8" textLength="153.51" fill="#ffffff">THE GARDEN IN ITS</text>
+<text x="190.6" y="64.8" textLength="81.27" fill="#ffffff">Character</text>
+<text x="452.47" y="64.8" textLength="9.03" fill="#ffffff">&gt;</text>
 <text x="723.37" y="64.8" textLength="9.03" fill="#aaaaaa">^</text>
-<path d="M186.08 60V50M186.08 60V70" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 60V50M475.04 60V70" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="10" y="84.8" textLength="171.57" fill="#aaaaaa">A report to the mem</text>
-<text x="199.63" y="84.8" textLength="9.03" fill="#aa0000">P</text>
-<text x="208.66" y="84.8" textLength="72.24" fill="#000000">aragraph</text>
-<text x="461.5" y="84.8" textLength="9.03" fill="#000000">&gt;</text>
-<text x="479.56" y="84.8" textLength="18.06" fill="#555555">ar</text>
-<text x="497.62" y="84.8" textLength="27.09" fill="#aaaaaa">den</text>
-<text x="723.37" y="84.8" textLength="9.03" fill="#ffffff">#</text>
-<path d="M186.08 80V70M186.08 80V90" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 80V70M475.04 80V90" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M177.05 60V50M177.05 60V70" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 60V50M466.01 60V70" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="84.8" textLength="162.54" fill="#aaaaaa">A report to the me</text>
+<text x="190.6" y="84.8" textLength="9.03" fill="#aa0000">P</text>
+<text x="199.63" y="84.8" textLength="72.24" fill="#000000">aragraph</text>
+<text x="452.47" y="84.8" textLength="9.03" fill="#000000">&gt;</text>
+<text x="470.53" y="84.8" textLength="18.06" fill="#555555">Ga</text>
+<text x="488.59" y="84.8" textLength="36.12" fill="#aaaaaa">rden</text>
+<path d="M177.05 80V70M177.05 80V90" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 80V70M466.01 80V90" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <text x="10" y="104.8" textLength="63.21" fill="#ffffff">Summary</text>
-<text x="199.63" y="104.8" textLength="9.03" fill="#aa0000">S</text>
-<text x="208.66" y="104.8" textLength="63.21" fill="#000000">tyle...</text>
-<text x="416.35" y="104.8" textLength="45.15" fill="#000000">Alt+8</text>
-<path d="M186.08 100V90M186.08 100V110" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 100V90M475.04 100V110" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="190.6" y="104.8" textLength="9.03" fill="#aa0000">S</text>
+<text x="199.63" y="104.8" textLength="63.21" fill="#000000">tyle...</text>
+<text x="407.32" y="104.8" textLength="45.15" fill="#000000">Alt+8</text>
+<path d="M177.05 100V90M177.05 100V110" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 100V90M466.01 100V110" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="90" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="124.8" textLength="171.57" fill="#aaaaaa">The garden opened i</text>
-<text x="479.56" y="124.8" textLength="9.03" fill="#555555">d</text>
+<text x="10" y="124.8" textLength="153.51" fill="#aaaaaa">The garden opened</text>
+<text x="470.53" y="124.8" textLength="18.06" fill="#555555">ed</text>
 <text x="497.62" y="124.8" textLength="135.45" fill="#aaaaaa">the season with</text>
-<path d="M186.08 120V110M186.08 120V130M186.08 120H190.6" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M195.11 120H190.6M195.11 120H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 120V110M475.04 120V130M475.04 120H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M177.05 120V110M177.05 120V130M177.05 120H181.57" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M186.08 120H181.57M186.08 120H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 120V110M466.01 120V130M466.01 120H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="110" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="144.8" textLength="171.57" fill="#aaaaaa">twenty-six. Members</text>
-<text x="199.63" y="144.8" textLength="9.03" fill="#000000">R</text>
-<text x="208.66" y="144.8" textLength="9.03" fill="#aa0000">a</text>
-<text x="217.69" y="144.8" textLength="81.27" fill="#000000">ise Level</text>
-<text x="335.08" y="144.8" textLength="126.42" fill="#000000">Shift+Alt+Left</text>
-<text x="479.56" y="144.8" textLength="18.06" fill="#555555">wo</text>
-<text x="497.62" y="144.8" textLength="162.54" fill="#aaaaaa">rk, and the shared</text>
-<path d="M186.08 140V130M186.08 140V150" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 140V130M475.04 140V150" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="144.8" textLength="162.54" fill="#aaaaaa">twenty-six. Member</text>
+<text x="190.6" y="144.8" textLength="9.03" fill="#000000">R</text>
+<text x="199.63" y="144.8" textLength="9.03" fill="#aa0000">a</text>
+<text x="208.66" y="144.8" textLength="81.27" fill="#000000">ise Level</text>
+<text x="326.05" y="144.8" textLength="126.42" fill="#000000">Shift+Alt+Left</text>
+<text x="479.56" y="144.8" textLength="9.03" fill="#555555">w</text>
+<text x="488.59" y="144.8" textLength="171.57" fill="#aaaaaa">ork, and the shared</text>
+<path d="M177.05 140V130M177.05 140V150" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 140V130M466.01 140V150" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 140V130M718.85 140V150" stroke="#aaaaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="130" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="164.8" textLength="171.57" fill="#aaaaaa">kitchen received mo</text>
-<text x="199.63" y="164.8" textLength="9.03" fill="#000000">L</text>
-<text x="208.66" y="164.8" textLength="9.03" fill="#aa0000">o</text>
-<text x="217.69" y="164.8" textLength="81.27" fill="#000000">wer Level</text>
-<text x="326.05" y="164.8" textLength="135.45" fill="#000000">Shift+Alt+Right</text>
-<text x="479.56" y="164.8" textLength="18.06" fill="#555555">es</text>
-<text x="497.62" y="164.8" textLength="180.6" fill="#aaaaaa">. The accounts close</text>
-<path d="M186.08 160V150M186.08 160V170" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 160V150M475.04 160V170" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="164.8" textLength="162.54" fill="#aaaaaa">kitchen received m</text>
+<text x="190.6" y="164.8" textLength="9.03" fill="#000000">L</text>
+<text x="199.63" y="164.8" textLength="9.03" fill="#aa0000">o</text>
+<text x="208.66" y="164.8" textLength="81.27" fill="#000000">wer Level</text>
+<text x="317.02" y="164.8" textLength="135.45" fill="#000000">Shift+Alt+Right</text>
+<text x="470.53" y="164.8" textLength="18.06" fill="#555555">le</text>
+<text x="488.59" y="164.8" textLength="189.63" fill="#aaaaaa">s. The accounts close</text>
+<path d="M177.05 160V150M177.05 160V170" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 160V150M466.01 160V170" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="150" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="184.8" textLength="171.57" fill="#aaaaaa">with a small surplu</text>
-<path d="M186.08 180V170M186.08 180V190M186.08 180H190.6" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M195.11 180H190.6M195.11 180H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 180V170M475.04 180V190M475.04 180H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="184.8" textLength="162.54" fill="#aaaaaa">with a small surpl</text>
+<path d="M177.05 180V170M177.05 180V190M177.05 180H181.57" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M186.08 180H181.57M186.08 180H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 180V170M466.01 180V190M466.01 180H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="170" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="204.8" textLength="72.24" fill="#ffffff">The Beds</text>
-<text x="199.63" y="204.8" textLength="45.15" fill="#000000">Align</text>
-<text x="253.81" y="204.8" textLength="9.03" fill="#aa0000">L</text>
-<text x="262.84" y="204.8" textLength="27.09" fill="#000000">eft</text>
-<text x="416.35" y="204.8" textLength="45.15" fill="#000000">Alt+,</text>
-<path d="M186.08 200V190M186.08 200V210" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 200V190M475.04 200V210" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="190.6" y="204.8" textLength="45.15" fill="#000000">Align</text>
+<text x="244.78" y="204.8" textLength="9.03" fill="#aa0000">L</text>
+<text x="253.81" y="204.8" textLength="27.09" fill="#000000">eft</text>
+<text x="407.32" y="204.8" textLength="45.15" fill="#000000">Alt+,</text>
+<path d="M177.05 200V190M177.05 200V210" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 200V190M466.01 200V210" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="190" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="224.8" textLength="171.57" fill="#aaaaaa">All beds were taken</text>
-<text x="199.63" y="224.8" textLength="9.03" fill="#000000">C</text>
-<text x="208.66" y="224.8" textLength="9.03" fill="#aa0000">e</text>
-<text x="217.69" y="224.8" textLength="36.12" fill="#000000">ntre</text>
-<text x="407.32" y="224.8" textLength="54.18" fill="#000000">Ctrl+E</text>
-<text x="479.56" y="224.8" textLength="18.06" fill="#555555">ne</text>
-<text x="497.62" y="224.8" textLength="189.63" fill="#aaaaaa">s lie along the north</text>
-<path d="M186.08 220V210M186.08 220V230" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 220V210M475.04 220V230" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="224.8" textLength="162.54" fill="#aaaaaa">All beds were take</text>
+<text x="190.6" y="224.8" textLength="9.03" fill="#000000">C</text>
+<text x="199.63" y="224.8" textLength="9.03" fill="#aa0000">e</text>
+<text x="208.66" y="224.8" textLength="36.12" fill="#000000">ntre</text>
+<text x="398.29" y="224.8" textLength="54.18" fill="#000000">Ctrl+E</text>
+<text x="470.53" y="224.8" textLength="18.06" fill="#555555">on</text>
+<text x="488.59" y="224.8" textLength="198.66" fill="#aaaaaa">es lie along the north</text>
+<path d="M177.05 220V210M177.05 220V230" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 220V210M466.01 220V230" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="210" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="244.8" textLength="171.57" fill="#aaaaaa">wall, where the soi</text>
-<text x="199.63" y="244.8" textLength="45.15" fill="#000000">Align</text>
-<text x="253.81" y="244.8" textLength="9.03" fill="#aa0000">R</text>
-<text x="262.84" y="244.8" textLength="36.12" fill="#000000">ight</text>
-<text x="407.32" y="244.8" textLength="54.18" fill="#000000">Ctrl+R</text>
-<text x="488.59" y="244.8" textLength="9.03" fill="#555555">w</text>
-<text x="497.62" y="244.8" textLength="207.69" fill="#aaaaaa">as loosened by hand and</text>
-<path d="M186.08 240V230M186.08 240V250" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 240V230M475.04 240V250" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="244.8" textLength="162.54" fill="#aaaaaa">wall, where the so</text>
+<text x="190.6" y="244.8" textLength="45.15" fill="#000000">Align</text>
+<text x="244.78" y="244.8" textLength="9.03" fill="#aa0000">R</text>
+<text x="253.81" y="244.8" textLength="36.12" fill="#000000">ight</text>
+<text x="398.29" y="244.8" textLength="54.18" fill="#000000">Ctrl+R</text>
+<text x="470.53" y="244.8" textLength="9.03" fill="#555555">t</text>
+<text x="488.59" y="244.8" textLength="216.72" fill="#aaaaaa">was loosened by hand and</text>
+<path d="M177.05 240V230M177.05 240V250" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 240V230M466.01 240V250" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="264.8" textLength="162.54" fill="#aaaaaa">mixed with compost</text>
-<path d="M186.08 260V250M186.08 260V270M186.08 260H190.6" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M195.11 260H190.6M195.11 260H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 260V250M475.04 260V270M475.04 260H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M177.05 260V250M177.05 260V270M177.05 260H181.57" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M186.08 260H181.57M186.08 260H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 260V250M466.01 260V270M466.01 260H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="250" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="284.8" textLength="162.54" fill="#aaaaaa">* Twelve beds grow</text>
-<text x="199.63" y="284.8" textLength="36.12" fill="#000000">Page</text>
-<text x="244.78" y="284.8" textLength="9.03" fill="#aa0000">B</text>
-<text x="253.81" y="284.8" textLength="99.33" fill="#000000">reak Before</text>
-<text x="371.2" y="284.8" textLength="90.3" fill="#000000">Ctrl+Enter</text>
-<path d="M186.08 280V270M186.08 280V290" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 280V270M475.04 280V290" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="190.6" y="284.8" textLength="36.12" fill="#000000">Page</text>
+<text x="235.75" y="284.8" textLength="9.03" fill="#aa0000">B</text>
+<text x="244.78" y="284.8" textLength="99.33" fill="#000000">reak Before</text>
+<text x="362.17" y="284.8" textLength="90.3" fill="#000000">Ctrl+Enter</text>
+<path d="M177.05 280V270M177.05 280V290" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 280V270M466.01 280V290" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="270" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="304.8" textLength="171.57" fill="#aaaaaa">* Nine beds are mix</text>
-<text x="199.63" y="304.8" textLength="9.03" fill="#aa0000">K</text>
-<text x="208.66" y="304.8" textLength="117.39" fill="#000000">eep with Next</text>
-<text x="416.35" y="304.8" textLength="45.15" fill="#000000">Alt+J</text>
-<path d="M186.08 300V290M186.08 300V310" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 300V290M475.04 300V310" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="304.8" textLength="162.54" fill="#aaaaaa">* Nine beds are mi</text>
+<text x="190.6" y="304.8" textLength="9.03" fill="#aa0000">K</text>
+<text x="199.63" y="304.8" textLength="117.39" fill="#000000">eep with Next</text>
+<text x="407.32" y="304.8" textLength="45.15" fill="#000000">Alt+J</text>
+<path d="M177.05 300V290M177.05 300V310" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 300V290M466.01 300V310" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="290" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="324.8" textLength="162.54" fill="#aaaaaa">* Five beds belong</text>
-<path d="M186.08 320V310M186.08 320V330M186.08 320H190.6" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M195.11 320H190.6M195.11 320H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 320V310M475.04 320V330M475.04 320H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="190.6" y="324.8" textLength="162.54" fill="#555555">Object Settings...</text>
+<path d="M177.05 320V310M177.05 320V330" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 320V310M466.01 320V330" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="310" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="344.8" textLength="45.15" fill="#ffffff">Water</text>
-<text x="199.63" y="344.8" textLength="9.03" fill="#aa0000">I</text>
-<text x="208.66" y="344.8" textLength="45.15" fill="#000000">nsert</text>
-<text x="461.5" y="344.8" textLength="9.03" fill="#000000">&gt;</text>
-<path d="M186.08 340V330M186.08 340V350" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 340V330M475.04 340V350" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M177.05 340V330M177.05 340V350M177.05 340H181.57" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M186.08 340H181.57M186.08 340H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 340V330M466.01 340V350M466.01 340H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="330" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="364.8" textLength="171.57" fill="#aaaaaa">Rain was scarce fro</text>
-<text x="479.56" y="364.8" textLength="18.06" fill="#555555">el</text>
-<text x="497.62" y="364.8" textLength="207.69" fill="#aaaaaa">d enough for nine days,</text>
-<path d="M186.08 360V350M186.08 360H190.6" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M195.11 360H190.6M195.11 360H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M475.04 360V350M475.04 360H470.53" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="10" y="364.8" textLength="162.54" fill="#aaaaaa">Rain was scarce fr</text>
+<text x="190.6" y="364.8" textLength="9.03" fill="#aa0000">T</text>
+<text x="199.63" y="364.8" textLength="36.12" fill="#000000">able</text>
+<text x="452.47" y="364.8" textLength="9.03" fill="#000000">&gt;</text>
+<text x="470.53" y="364.8" textLength="18.06" fill="#555555">he</text>
+<text x="488.59" y="364.8" textLength="216.72" fill="#aaaaaa">ld enough for nine days,</text>
+<path d="M177.05 360V350M177.05 360V370" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 360V350M466.01 360V370" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="350" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="384.8" textLength="189.63" fill="#aaaaaa">not for the three wee</text>
-<text x="199.63" y="384.8" textLength="297.99" fill="#555555">ks we needed. We carried water fr</text>
-<text x="497.62" y="384.8" textLength="99.33" fill="#aaaaaa">om the pump</text>
+<text x="10" y="384.8" textLength="153.51" fill="#aaaaaa">not for the three</text>
+<text x="190.6" y="384.8" textLength="9.03" fill="#aa0000">I</text>
+<text x="199.63" y="384.8" textLength="45.15" fill="#000000">nsert</text>
+<text x="452.47" y="384.8" textLength="9.03" fill="#000000">&gt;</text>
+<text x="479.56" y="384.8" textLength="9.03" fill="#555555">f</text>
+<text x="488.59" y="384.8" textLength="108.36" fill="#aaaaaa">rom the pump</text>
 <text x="605.98" y="384.8" textLength="72.24" fill="#ff5555">by hand,</text>
+<path d="M177.05 380V370M177.05 380V390" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 380V370M466.01 380V390" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 380V370M718.85 380V390" stroke="#aaaaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="370" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="404.8" textLength="424.41" fill="#aaaaaa">which took about a quarter of all hours worked.</text>
+<text x="10" y="404.8" textLength="162.54" fill="#aaaaaa">which took about a</text>
+<path d="M177.05 400V390M177.05 400H181.57" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M186.08 400H181.57M186.08 400H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M466.01 400V390M466.01 400H461.5" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="390" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="19.03" y="424.8" textLength="334.11" fill="#aaaaaa">1. Repair the gutter of the tool shed</text>
+<text x="19.03" y="424.8" textLength="171.57" fill="#aaaaaa">1. Repair the gutte</text>
+<text x="190.6" y="424.8" textLength="162.54" fill="#555555">r of the tool shed</text>
 <rect x="723.37" y="410" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="19.03" y="444.8" textLength="252.84" fill="#aaaaaa">2. Add a third tank of 1,000</text>
 <text x="280.9" y="444.8" textLength="54.18" fill="#ffffff">litres</text>

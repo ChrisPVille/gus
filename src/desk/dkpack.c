@@ -75,14 +75,17 @@ static void begin(Pack *k, const char *dir)
     add(k, " && ", 0);
 }
 
-/* Runs k->cmd; what it writes goes to k->list. Returns its status. */
+/* Runs k->cmd; what it writes goes to k->list, also the complaints of each
+ * program in it. Returns its status. */
 static int run(Pack *k)
 {
+    static const char all[] = "exec 2>&1; ";
     int r;
 
     tui_status_msg(tui_str(STR_PK_WAIT));
     tui_update();
-    add(k, " 2>&1", 0);
+    memmove(k->cmd + sizeof all - 1, k->cmd, strlen(k->cmd) + 1);
+    memcpy(k->cmd, all, sizeof all - 1);
     r = os_run(k->cmd, NULL, k->list);
     tui_status_msg("");
     return r;
@@ -353,7 +356,7 @@ static Pack *new_pack(void)
     if (k == NULL)
         return NULL;
     k->f = -1;
-    k->cmd = (char *)mem_palloc(CMD_MAX);
+    k->cmd = (char *)mem_palloc(CMD_MAX + 16);   /* see run() */
     if (k->cmd == NULL || os_tmp_name(k->list, sizeof k->list) != GE_OK) {
         mem_pfree(k->cmd);
         mem_pfree(k);

@@ -376,15 +376,23 @@ static void test_template(void)
 
     start(0);
     put(book("template", "aletter.gw"), "%gus write 1\n%tags letter\n"
-        "@h1 {title}\n\\b{Dear} {people},\n@li {agenda}\nby {user} {foo}\n");
+        "@h1 {title}\n\\b{Dear} {title},\nWith {people}\n"
+        "@li {agenda}\nby {user} {foo}\n");
     CHECK_EQ(app_new("notes"), GE_OK);
     settle();
     ASKING(mine, tui_cmd(CMD_NOTES_TEMPLATE, NULL));
-    CHECK_STR(text(), "New/Dear ,//by Ada {foo}/");
+    /* The lines with nobody and without an agenda are left out. */
+    CHECK_STR(text(), "New/Dear New,/by Ada {foo}/");
     t = nt_now->tx->text;
     CHECK(tx_attr(t, 4) & TXA_BOLD);
     CHECK(!(tx_attr(t, 9) & TXA_BOLD));
     CHECK(has(doc_path(nt_now->doc), "%tags letter"));
+    /* One with a name of its own: the note has the title that was typed. */
+    put(book("template", "aletter.gw"), "%gus write 1\n"
+        "@h1 A visit\n@p {title}, seen by {user}\n");
+    ASKING(mine, tui_cmd(CMD_NOTES_TEMPLATE, NULL));
+    CHECK_STR(text(), "New/New, seen by Ada/");
+    CHECK_EQ(tx_attr(nt_now->tx->text, 3) & TXP_STYLE, TXS_H1);
     finish();
 }
 
@@ -548,11 +556,27 @@ static void gold_history(void)
     dt_gold("cards_history_vt100");
 }
 
+/* Documents lie in the home directory, not in that of the suite. */
+static void see_letter(void)
+{
+    TuiWin *w = tui_win_active();
+    int i;
+
+    for (i = 0; i < 9000 && tui_win_class(w)->idle(w); i++)
+        ;
+    tui_update();
+    CHECK(dt_sees("Offer  offer.gw"));
+}
+
 static void test_history(void)
 {
     static const Step look[] = {
         { 0, NULL, gold_history }, { 0, "\r", 0 }
     };
+    static const Step again[] = {
+        { 0, NULL, see_letter }, { 0, "\033", 0 }
+    };
+    char path[GUS_PATH_MAX];
 
     start(1);
     put(book("general", "about.gw"), "%gus write 1\n@h1 Engines\n"
@@ -562,6 +586,13 @@ static void test_history(void)
     settle();
     ASKING(look, tui_cmd(CMD_CARDS_HISTORY, NULL));
     CHECK_STR(front(), "cal");
+    CHECK_EQ(os_dir_home(path, sizeof path), GE_OK);
+    CHECK_EQ(os_path_join(path, sizeof path, path, "offer.gw"), GE_OK);
+    put(path, "%gus write 1\n%title Offer\n@p Dear Ada Lovelace,\n");
+    CHECK_EQ(cards_show(3), GE_OK);
+    settle();
+    ASKING(again, tui_cmd(CMD_CARDS_HISTORY, NULL));
+    (void)os_remove(path);
     finish();
 }
 

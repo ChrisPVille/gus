@@ -132,6 +132,22 @@ static void show_saving(WrDoc *d)
     wr_status_due(d);
 }
 
+/* 1 if the active window shows the document: an editor window or the preview.
+ * Pages are counted for this one only. While the user is somewhere else the
+ * count would load overlays that the work there has to load again. */
+static int in_front(const WrDoc *d)
+{
+    const TuiWin *a = tui_win_active();
+    const WrWin *w;
+
+    if (a == NULL || a == d->preview)
+        return a != NULL;
+    for (w = wr_wins; w != NULL; w = w->next)
+        if (w->win == a)
+            return w->d == d;
+    return 0;
+}
+
 /* Design rule 8: at most one slice. Between ticks of the kit's clock, which
  * come once a second, it is called when a key was handled, so a pause in
  * the typing never leaves the journal waiting for longer than that. */
@@ -167,7 +183,7 @@ int wr_idle(void *ctx)
         return 0;
     for (d = wr_docs; d != NULL; d = d->next)
         if (d->kind->pages && now - d->edit_at >= PAGES_MS &&
-            wr_pages_slice(d))
+            in_front(d) && wr_pages_slice(d))
             return 1;
     return 0;
 }

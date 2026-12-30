@@ -266,6 +266,8 @@ static int desk_command(void *ctx, u16 cmd, const TuiArg *arg)
         return first_use("term", cmd, arg);
     case CMD_STATS_SHOW:
         return first_use("admin", cmd, arg);
+    case CMD_CARDS_OPEN:
+        return first_use("cards", cmd, arg);
     case CMD_CAL_OPEN:
         return app_module("cal") != NULL ? app_new("cal") : GE_UNSUPPORTED;
     }
@@ -298,6 +300,8 @@ static u8 desk_state(void *ctx, u16 cmd)
         return app_module("term") != NULL ? TUI_CS_ENABLED : 0;
     case CMD_STATS_SHOW:
         return app_module("admin") != NULL ? TUI_CS_ENABLED : 0;
+    case CMD_CARDS_OPEN:
+        return app_module("cards") != NULL ? TUI_CS_ENABLED : 0;
     case CMD_CAL_OPEN:
         return app_module("cal") != NULL ? TUI_CS_ENABLED : 0;
     }

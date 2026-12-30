@@ -196,6 +196,18 @@ int cl_here_known(void);
 /* From UTC to the clock on the wall and back; NULL: the system's zone. */
 i32 cl_zone_wall(const ClZone *z, i32 utc);
 i32 cl_zone_utc(const ClZone *z, i32 wall);
+/* The clock of the machine, in minutes since 1970, as that of the user, who may
+ * have said that he is in another zone, and back. What Cal calls today goes by
+ * his. The clock of a PC is the user's. */
+#ifdef GUS_DOS
+#define cl_from_system(at) (at)
+#define cl_to_system(at) (at)
+#define cl_today() tui_today()
+#else
+i32 cl_from_system(i32 at);
+i32 cl_to_system(i32 at);
+i32 cl_today(void);
+#endif
 /* A day and minute of one zone in another. */
 void cl_shift(i32 *day, i16 *min, const ClZone *from, const ClZone *to);
 /* The field; 0: it has none. */
@@ -528,6 +540,8 @@ typedef struct ClImport {
 /* Adds the events of a file as one undo step. Those with the UID of one that
  * is there replace it, unless they are older. c must be indexed. */
 int cl_ical_read(ClCal *c, IoRd *r, ClImport *res, RecStepFn step, void *ctx);
+/* Which of n calendars has the first event of a file; 0 also if none has. */
+int cl_ical_home(ClCal *const *cal, int n, IoRd *r);
 int cl_ical_write(ClCal *c, IoWr *w);
 /* One event with what replaces dates of it, as an invitation (RFC 5546,
  * METHOD:REQUEST). Post is to send it; until then it is a file. */

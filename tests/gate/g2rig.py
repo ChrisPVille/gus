@@ -107,11 +107,28 @@ def encode(key, term):
 
 # ---------------------------------------------------------------- the screen
 
+class Cell(str):
+    """A character on the screen that knows how it was drawn."""
+    attr = ""
+
+
 class Screen(smoke.Screen):
     """The terminal of smoke.py, with what an xterm knows in addition."""
+    attr = ""
+
+    def drawn(self, c):
+        c = Cell(c)
+        c.attr = self.attr
+        return c
+
+    def look(self, x, y):
+        """The attributes of a character, such as ;7 for a reverse one."""
+        return getattr(self.cell[y][x], "attr", "")
 
     def escape(self, m):
         private, args, final = m.group(1), m.group(2), m.group(3)
+        if final == "m":
+            self.attr = "" if args in ("", "0") else args if args[0] in "0;" else self.attr + ";" + args
         n = max(int(args.split(";")[0] or 0), 1) if final and args is not None else 1
         if final and not private and final in "@PXLMGd":
             row = self.cell[self.y]
@@ -422,6 +439,7 @@ class Machine:
         self.home = os.path.join(work, "home")
         self.line = None
         self.die = None         # where the power fails: G2_DIE of g2shim.c
+        self.envs = {}          # more of the environment (Unix)
 
     def make(self, files):
         """An empty machine, with files (name -> bytes) for the user."""
@@ -435,6 +453,8 @@ class Machine:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as f:
                 f.write(data)
+            if name.startswith("bin/"):
+                os.chmod(path, 0o755)
 
     def save(self, to):
         rmtree(to)
@@ -479,10 +499,10 @@ class Host(Machine):
     docs = "gus/"
 
     def env(self, when):
-        return {"HOME": self.home, "TERM": {"dos": "xterm"}.get(self.term, self.term), "TZ": "UTC",
+        return dict({"HOME": self.home, "TERM": {"dos": "xterm"}.get(self.term, self.term), "TZ": "UTC",
                 "GUSLIB": os.path.join(self.build, "gen"), "PATH": os.environ["PATH"],
                 "TMPDIR": self.work, "G2_TIME": str(when), "LD_PRELOAD": shim(self.build),
-                "GUSLPR": "cat > '%s/lp.out'" % self.home, "G2_DIE": self.die or "", "ASAN_OPTIONS": "verify_asan_link_order=0:detect_leaks=0", "LOGNAME": "chris"}
+                "GUSLPR": "cat > '%s/lp.out'" % self.home, "G2_DIE": self.die or "", "ASAN_OPTIONS": "verify_asan_link_order=0:detect_leaks=0", "LOGNAME": "chris"}, **self.envs)
 
     def login(self, when, args=(), log=None):
         self.line = PtyLine([os.path.join(self.build, "host", "bin", "gus")] + list(args),
@@ -508,6 +528,9 @@ class Dos(Machine):
         for f, to in (("dos/gus.exe", "GUS.EXE"), ("gendos/gus.hlp", "GUS.HLP"),
                       ("gen/english.gsd", "ENGLISH.GSD")):
             shutil.copy(os.path.join(self.build, f), os.path.join(self.home, to))
+        os.makedirs(os.path.join(self.home, "TMPL"), exist_ok=True)
+        for f in os.listdir(os.path.join(self.build, "gen", "tmpl")):
+            shutil.copy(os.path.join(self.build, "gen", "tmpl", f), os.path.join(self.home, "TMPL", f.upper()))
 
     def load(self, frm):
         """What a day left, with the program of this build."""
@@ -732,8 +755,9 @@ class Cmmc(Machine):
         for d in ("bin", "lib", "home"):
             os.makedirs(os.path.join(stage, d))
         shutil.copy(os.path.join(self.build, "cmmc", "gus"), os.path.join(stage, "bin"))
-        for f in ("gus.hlp", "english.gsd"):
+        for f in ("gus.hlp", "english.gsd", "english.gth", "english.phr"):
             shutil.copy(os.path.join(self.build, "gen", f), os.path.join(stage, "lib"))
+        shutil.copytree(os.path.join(self.build, "gen", "tmpl"), os.path.join(stage, "lib", "tmpl"))
         self.home = os.path.join(stage, "home")
         Machine.put(self, files)
         need(simrun.pack(stage, self.image, self.size), "cannot make the disk image")
@@ -807,8 +831,8 @@ class Cmmc(Machine):
         # The shell takes 2.4 s to read and echo a line as long as this one: it
         # is a function before the clock starts, and the user types its name.
         self.sh("a=`stty -g`; cd /mnt/home; g() { TERM=%s GUSLIB=/mnt/lib HOME=/mnt/home LOGNAME=chris "
-                "TZ=UTC GUSLPR='cat > lp.out' /mnt/bin/gus %s; r=$?; [ \"$a\" = \"`stty -g`\" ] || r=99; "
-                "echo G2-$((41+2))-$r; }" % (self.term, " ".join(args)))
+                "TZ=UTC GUSLPR='cat > lp.out' %s /mnt/bin/gus %s; r=$?; [ \"$a\" = \"`stty -g`\" ] || r=99; "
+                "echo G2-$((41+2))-$r; }" % (self.term, " ".join("%s=%s" % x for x in self.envs.items()), " ".join(args)))
         line = SimLine(self.sim, 0)
         line.send(b"g")
         line.pump(0.2)

@@ -548,6 +548,14 @@ static void make_rows(Cmp *c, int width)
         }
         for (k = 0; k < 2; k++)
             to[k] = whole ? end[k] : tx_para_end(c->s[k].text, end[k]) + 1;
+        /* What was added at the end begins with the mark of the paragraph
+         * before, which is the same in both. */
+        if (at[0] == tx_para_end(c->s[0].text, at[0]) &&
+            at[1] == tx_para_end(c->s[1].text, at[1]) &&
+            to[0] == end[0] + 1 && to[1] == end[1] + 1 && !whole) {
+            from[0] = at[0] + 1;
+            from[1] = at[1] + 1;
+        }
         /* Others in the same lines belong to it. */
         while (left > 0 && (h->a < to[0] || h->b < to[1])) {
             to[0] = GUS_MAX(to[0], tx_para_end(c->s[0].text,

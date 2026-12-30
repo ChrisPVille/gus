@@ -516,8 +516,9 @@ static int flow_para(Flow *f, const ShPara *p)
     if (sh_begins(f, p)) {
         if (f->unit == f->units)
             return 0;
-        /* The lines of a table stand together. */
-        if (f->unit > 0 && !(what == SK_TR && f->last == SK_TR)) {
+        /* The lines of a table stand together, and above the first unit of
+         * a column there is no gap. */
+        if (f->last != NONE && !(what == SK_TR && f->last == SK_TR)) {
             f->gaps++;
             f->line += f->gap;
         }

@@ -3,6 +3,7 @@
 #include "ca_rule.h"
 #include "ca_chart.h"
 #include "gusos.h"
+#include "gusapp.h"
 
 /* ================= the words of a property ================= */
 
@@ -518,7 +519,9 @@ void ca_note_set(CaEdit *e, const FmCell *at, const char *text)
     }
     ca_range_set(&r, at->sheet, at->row, at->col, at->row, at->col);
     (void)ca_range_text(e->b, &r, 0, 0, range, sizeof range);
-    if (os_user_name(who, sizeof who) != GE_OK)
+    /* As comments in Write are signed. */
+    gus_strlcpy(who, app_setting("user.name", ""), sizeof who);
+    if (who[0] == 0 && os_user_name(who, sizeof who) != GE_OK)
         who[0] = 0;
     gus_date_from_time(now + (u32)os_tz_offset(now), &d);
     gus_fmt_date(day, &d);

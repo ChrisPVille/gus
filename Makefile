@@ -240,8 +240,9 @@ smoke-dos: $(B)/dos/gus.exe $(GENDOS)/gus.hlp
 gate-g1: $(B)/host/gus $(B)/cmmc/gus $(B)/cmmc/bench/b_write $(B)/dos/gus.exe $(DICTS)
 	@EMU2=$(EMU2) tests/gate/g1.sh $(B)
 
-# Gate G2: a week of work on all targets, four users on one CMMC-68, power cuts
-# (tests/gate/g2.py; ARGS="--target cmmc --day 3" for a part of it).
+# Gate G2: a week of work on all targets, vignettes, four users on one CMMC-68,
+# power cuts (tests/gate/g2.py; ARGS="--target cmmc --day 3" or
+# ARGS="--vignette 4 --target host" for a part of it). G2_JOBS legs at a time.
 .PHONY: gate-g2
 gate-g2: $(B)/host/gus $(B)/cmmc/gus $(B)/dos/gus.exe $(DICTS)
 	@EMU2=$(EMU2) NBDEST=$(NBDEST) tests/gate/g2.sh $(B) $(ARGS)

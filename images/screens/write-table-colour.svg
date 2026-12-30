@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="742.4" height="500" viewBox="0 0 742.4 500">
+<title>GUS: Write: a table with a sum, and one linked to a workbook</title>
+<rect width="100%" height="100%" fill="#101010"/>
+<g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
+<rect x="10" y="10" width="722.7" height="20.3" fill="#aaaaaa"/>
+<rect x="10" y="30" width="171.87" height="20.3" fill="#0000aa"/>
+<rect x="181.57" y="30" width="370.53" height="20.3" fill="#aaaaaa"/>
+<rect x="551.8" y="30" width="180.9" height="20.3" fill="#0000aa"/>
+<rect x="10" y="50" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="70" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="90" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="110" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="130" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="150" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="170" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="190" width="18.36" height="20.3" fill="#0000aa"/>
+<rect x="28.06" y="190" width="72.54" height="20.3" fill="#aaaaaa"/>
+<rect x="100.3" y="190" width="632.4" height="20.3" fill="#0000aa"/>
+<rect x="10" y="210" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="230" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="250" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="270" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="290" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="310" width="713.67" height="20.3" fill="#0000aa"/>
+<rect x="723.37" y="310" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="10" y="330" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="350" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="370" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="390" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="410" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="430" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="450" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="470" width="722.7" height="20.3" fill="#aaaaaa"/>
+<text x="28.06" y="24.8" textLength="9.03" fill="#aa0000">F</text>
+<text x="37.09" y="24.8" textLength="27.09" fill="#000000">ile</text>
+<text x="82.24" y="24.8" textLength="9.03" fill="#aa0000">E</text>
+<text x="91.27" y="24.8" textLength="27.09" fill="#000000">dit</text>
+<text x="136.42" y="24.8" textLength="9.03" fill="#aa0000">V</text>
+<text x="145.45" y="24.8" textLength="27.09" fill="#000000">iew</text>
+<text x="190.6" y="24.8" textLength="45.15" fill="#000000">Forma</text>
+<text x="235.75" y="24.8" textLength="9.03" fill="#aa0000">t</text>
+<text x="262.84" y="24.8" textLength="27.09" fill="#000000">Too</text>
+<text x="289.93" y="24.8" textLength="9.03" fill="#aa0000">l</text>
+<text x="298.96" y="24.8" textLength="9.03" fill="#000000">s</text>
+<text x="326.05" y="24.8" textLength="9.03" fill="#aa0000">W</text>
+<text x="335.08" y="24.8" textLength="45.15" fill="#000000">indow</text>
+<text x="398.29" y="24.8" textLength="9.03" fill="#aa0000">H</text>
+<text x="407.32" y="24.8" textLength="27.09" fill="#000000">elp</text>
+<text x="190.6" y="44.8" textLength="352.17" fill="#000000">report.gw - The Garden in Its First Yea</text>
+<text x="705.31" y="44.8" textLength="9.03" fill="#ffffff">v</text>
+<path d="M14.52 40H10M14.52 40H181.57" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M556.31 40H551.8M556.31 40H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M718.85 40H714.34M718.85 40H732.4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="723.37" y="64.8" textLength="9.03" fill="#aaaaaa">^</text>
+<path d="M14.52 60V50M14.52 60V70M14.52 60H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 60H19.03M23.55 60H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 60V50M240.26 60V70M240.26 60H235.75M240.26 60H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 60H244.78M249.29 60H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 60V50M475.04 60V70M475.04 60H470.53M475.04 60H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 60H479.56M484.07 60H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 60V50M709.82 60V70M709.82 60H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="28.06" y="84.8" textLength="54.18" fill="#aaaaaa">Spring</text>
+<text x="253.81" y="84.8" textLength="18.06" fill="#aaaaaa">31</text>
+<text x="488.59" y="84.8" textLength="27.09" fill="#aaaaaa">240</text>
+<path d="M14.52 80V70M14.52 80V90" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 80V70M240.26 80V90" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 80V70M475.04 80V90" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 80V70M709.82 80V90" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="70" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 100V90M14.52 100V110M14.52 100H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 100H19.03M23.55 100H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 100V90M240.26 100V110M240.26 100H235.75M240.26 100H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 100H244.78M249.29 100H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 100V90M475.04 100V110M475.04 100H470.53M475.04 100H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 100H479.56M484.07 100H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 100V90M709.82 100V110M709.82 100H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="90" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="28.06" y="124.8" textLength="54.18" fill="#aaaaaa">Summer</text>
+<text x="253.81" y="124.8" textLength="18.06" fill="#aaaaaa">38</text>
+<text x="488.59" y="124.8" textLength="27.09" fill="#aaaaaa">290</text>
+<path d="M14.52 120V110M14.52 120V130" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 120V110M240.26 120V130" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 120V110M475.04 120V130" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 120V110M709.82 120V130" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="110" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 140V130M14.52 140V150M14.52 140H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 140H19.03M23.55 140H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 140V130M240.26 140V150M240.26 140H235.75M240.26 140H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 140H244.78M249.29 140H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 140V130M475.04 140V150M475.04 140H470.53M475.04 140H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 140H479.56M484.07 140H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 140V130M709.82 140V150M709.82 140H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="130" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="28.06" y="164.8" textLength="54.18" fill="#aaaaaa">Autumn</text>
+<text x="253.81" y="164.8" textLength="18.06" fill="#aaaaaa">27</text>
+<text x="488.59" y="164.8" textLength="27.09" fill="#aaaaaa">110</text>
+<path d="M14.52 160V150M14.52 160V170" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 160V150M240.26 160V170" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 160V150M475.04 160V170" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 160V150M709.82 160V170" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="150" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 180V170M14.52 180V190M14.52 180H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 180H19.03M23.55 180H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 180V170M240.26 180V190M240.26 180H235.75M240.26 180H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 180H244.78M249.29 180H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 180V170M475.04 180V190M475.04 180H470.53M475.04 180H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 180H479.56M484.07 180H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 180V170M709.82 180V190M709.82 180H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="170" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="28.06" y="204.8" textLength="72.24" fill="#0000aa">Together</text>
+<text x="669.19" y="204.8" textLength="27.09" fill="#aaaaaa">640</text>
+<path d="M14.52 200V190M14.52 200V210" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 200V190M240.26 200V210" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 200V190M475.04 200V210" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 200V190M709.82 200V210" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="190" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 220V210M14.52 220H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 220H19.03M23.55 220H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 220V210M240.26 220H235.75M240.26 220H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 220H244.78M249.29 220H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 220V210M475.04 220H470.53M475.04 220H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 220H479.56M484.07 220H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 220V210M709.82 220H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="210" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="244.8" textLength="108.36" fill="#ffffff">The Accounts</text>
+<rect x="723.37" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="10" y="264.8" textLength="523.74" fill="#aaaaaa">The season in figures, from the workbook of the treasurer:</text>
+<rect x="723.37" y="250" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 280V290M14.52 280H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 280H19.03M23.55 280H118.36" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 280V290M122.87 280H118.36M122.87 280H127.39" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M131.9 280H127.39M131.9 280H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 280V290M240.26 280H235.75M240.26 280H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 280H244.78M249.29 280H353.14" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 280V290M357.65 280H353.14M357.65 280H362.17" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 280H362.17M366.68 280H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 280V290M475.04 280H470.53M475.04 280H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 280H479.56M484.07 280H587.92" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 280V290M592.43 280H587.92M592.43 280H596.95" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M601.46 280H596.95M601.46 280H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 280V290M709.82 280H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="270" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="28.06" y="304.8" textLength="45.15" fill="#ffffff">Month</text>
+<text x="136.42" y="304.8" textLength="36.12" fill="#ffffff">Fees</text>
+<text x="253.81" y="304.8" textLength="45.15" fill="#ffffff">Sales</text>
+<text x="371.2" y="304.8" textLength="45.15" fill="#ffffff">Water</text>
+<text x="488.59" y="304.8" textLength="45.15" fill="#ffffff">Tools</text>
+<text x="605.98" y="304.8" textLength="63.21" fill="#ffffff">Balance</text>
+<path d="M14.52 300V290M14.52 300V310" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 300V290M122.87 300V310" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 300V290M240.26 300V310" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 300V290M357.65 300V310" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 300V290M475.04 300V310" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 300V290M592.43 300V310" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 300V290M709.82 300V310" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="290" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 320V310M14.52 320V330M14.52 320H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 320H19.03M23.55 320H118.36" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 320V310M122.87 320V330M122.87 320H118.36M122.87 320H127.39" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M131.9 320H127.39M131.9 320H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 320V310M240.26 320V330M240.26 320H235.75M240.26 320H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 320H244.78M249.29 320H353.14" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 320V310M357.65 320V330M357.65 320H353.14M357.65 320H362.17" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 320H362.17M366.68 320H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 320V310M475.04 320V330M475.04 320H470.53M475.04 320H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 320H479.56M484.07 320H587.92" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 320V310M592.43 320V330M592.43 320H587.92M592.43 320H596.95" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M601.46 320H596.95M601.46 320H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 320V310M709.82 320V330M709.82 320H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="28.06" y="344.8" textLength="27.09" fill="#aaaaaa">Apr</text>
+<text x="136.42" y="344.8" textLength="27.09" fill="#aaaaaa">500</text>
+<text x="253.81" y="344.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="371.2" y="344.8" textLength="27.09" fill="#aaaaaa">310</text>
+<text x="488.59" y="344.8" textLength="27.09" fill="#aaaaaa">120</text>
+<text x="605.98" y="344.8" textLength="18.06" fill="#aaaaaa">70</text>
+<path d="M14.52 340V330M14.52 340V350" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 340V330M122.87 340V350" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 340V330M240.26 340V350" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 340V330M357.65 340V350" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 340V330M475.04 340V350" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 340V330M592.43 340V350" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 340V330M709.82 340V350" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="330" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 360V350M14.52 360V370M14.52 360H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 360H19.03M23.55 360H118.36" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 360V350M122.87 360V370M122.87 360H118.36M122.87 360H127.39" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M131.9 360H127.39M131.9 360H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 360V350M240.26 360V370M240.26 360H235.75M240.26 360H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 360H244.78M249.29 360H353.14" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 360V350M357.65 360V370M357.65 360H353.14M357.65 360H362.17" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 360H362.17M366.68 360H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 360V350M475.04 360V370M475.04 360H470.53M475.04 360H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 360H479.56M484.07 360H587.92" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 360V350M592.43 360V370M592.43 360H587.92M592.43 360H596.95" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M601.46 360H596.95M601.46 360H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 360V350M709.82 360V370M709.82 360H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="350" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="28.06" y="384.8" textLength="27.09" fill="#aaaaaa">May</text>
+<text x="136.42" y="384.8" textLength="27.09" fill="#aaaaaa">150</text>
+<text x="253.81" y="384.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="371.2" y="384.8" textLength="18.06" fill="#aaaaaa">95</text>
+<text x="488.59" y="384.8" textLength="18.06" fill="#aaaaaa">60</text>
+<text x="605.98" y="384.8" textLength="18.06" fill="#aaaaaa">-5</text>
+<path d="M14.52 380V370M14.52 380V390" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 380V370M122.87 380V390" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 380V370M240.26 380V390" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 380V370M357.65 380V390" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 380V370M475.04 380V390" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 380V370M592.43 380V390" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 380V370M709.82 380V390" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="370" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 400V390M14.52 400V410M14.52 400H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 400H19.03M23.55 400H118.36" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 400V390M122.87 400V410M122.87 400H118.36M122.87 400H127.39" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M131.9 400H127.39M131.9 400H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 400V390M240.26 400V410M240.26 400H235.75M240.26 400H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 400H244.78M249.29 400H353.14" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 400V390M357.65 400V410M357.65 400H353.14M357.65 400H362.17" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 400H362.17M366.68 400H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 400V390M475.04 400V410M475.04 400H470.53M475.04 400H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 400H479.56M484.07 400H587.92" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 400V390M592.43 400V410M592.43 400H587.92M592.43 400H596.95" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M601.46 400H596.95M601.46 400H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 400V390M709.82 400V410M709.82 400H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="390" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="28.06" y="424.8" textLength="27.09" fill="#aaaaaa">Jun</text>
+<text x="136.42" y="424.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="253.81" y="424.8" textLength="18.06" fill="#aaaaaa">80</text>
+<text x="371.2" y="424.8" textLength="18.06" fill="#aaaaaa">40</text>
+<text x="488.59" y="424.8" textLength="18.06" fill="#aaaaaa">25</text>
+<text x="605.98" y="424.8" textLength="18.06" fill="#aaaaaa">15</text>
+<path d="M14.52 420V410M14.52 420V430" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 420V410M122.87 420V430" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 420V410M240.26 420V430" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 420V410M357.65 420V430" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 420V410M475.04 420V430" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 420V410M592.43 420V430" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 420V410M709.82 420V430" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="410" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<path d="M14.52 440V430M14.52 440V450M14.52 440H19.03" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M23.55 440H19.03M23.55 440H118.36" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 440V430M122.87 440V450M122.87 440H118.36M122.87 440H127.39" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M131.9 440H127.39M131.9 440H235.75" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 440V430M240.26 440V450M240.26 440H235.75M240.26 440H244.78" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M249.29 440H244.78M249.29 440H353.14" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 440V430M357.65 440V450M357.65 440H353.14M357.65 440H362.17" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M366.68 440H362.17M366.68 440H470.53" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 440V430M475.04 440V450M475.04 440H470.53M475.04 440H479.56" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M484.07 440H479.56M484.07 440H587.92" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 440V430M592.43 440V450M592.43 440H587.92M592.43 440H596.95" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M601.46 440H596.95M601.46 440H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 440V430M709.82 440V450M709.82 440H705.31" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<rect x="723.37" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="28.06" y="464.8" textLength="27.09" fill="#aaaaaa">Jul</text>
+<text x="136.42" y="464.8" textLength="9.03" fill="#aaaaaa">0</text>
+<text x="253.81" y="464.8" textLength="27.09" fill="#aaaaaa">120</text>
+<text x="371.2" y="464.8" textLength="18.06" fill="#aaaaaa">65</text>
+<text x="488.59" y="464.8" textLength="18.06" fill="#aaaaaa">10</text>
+<text x="605.98" y="464.8" textLength="18.06" fill="#aaaaaa">45</text>
+<text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
+<path d="M14.52 460V450M14.52 460V470" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M122.87 460V450M122.87 460V470" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M240.26 460V450M240.26 460V470" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M357.65 460V450M357.65 460V470" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M475.04 460V450M475.04 460V470" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M592.43 460V450M592.43 460V470" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M709.82 460V450M709.82 460V470" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<text x="19.03" y="484.8" textLength="27.09" fill="#aa0000">F10</text>
+<text x="55.15" y="484.8" textLength="36.12" fill="#000000">Menu</text>
+<text x="109.33" y="484.8" textLength="18.06" fill="#aa0000">F1</text>
+<text x="136.42" y="484.8" textLength="36.12" fill="#000000">Help</text>
+<text x="380.23" y="484.8" textLength="18.06" fill="#000000">Pg</text>
+<text x="416.35" y="484.8" textLength="45.15" fill="#000000">1 Par</text>
+<text x="479.56" y="484.8" textLength="153.51" fill="#000000">21 Ln 1 Col 11 tr</text>
+<text x="687.25" y="484.8" textLength="27.09" fill="#000000">INS</text>
+<rect x="100.3" y="207" width="9.03" height="3" fill="#ffffff"/>
+</g>
+</svg>

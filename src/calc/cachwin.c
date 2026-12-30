@@ -260,7 +260,8 @@ static void paint(TuiWin *win)
 {
     CaChWin *w = tui_win_data(win);
     const int wide = tui_win_width(win);
-    const int block = scr_caps()->tier < 2 && scr_caps()->line_draw;
+    const int block = scr_caps()->tier < 2 && !scr_caps()->colors &&
+        scr_caps()->line_draw;
     const u8 *ch, *look;
     ScrAttr attr[CH_L_SERIES + CH_WEDGES], a;
     u8 blank[32];
@@ -275,7 +276,8 @@ static void paint(TuiWin *win)
             ch = plane(w, 0) + (u16)y * (u16)w->cols;
             look = plane(w, 1) + (u16)y * (u16)w->cols;
             for (; x < w->cols; x = x1) {
-                /* A VT100 has no block: a blank in reverse. */
+                /* A VT100 has no block: a blank in reverse. With colours
+                 * the driver does that. */
                 const int solid = block && ch[x] == SG_BLOCK;
 
                 a = attr[look[x] & CH_L_MASK];

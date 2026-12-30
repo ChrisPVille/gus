@@ -415,7 +415,9 @@ static void set_rendition(u8 flags, u8 color)
     cur_color = color;
 }
 
-/* Sets the rendition of a cell. A blank only needs what shows on it. */
+/* Sets the rendition of a cell. A blank only needs what shows on it. With
+ * colours a solid block is a blank in reverse, which has the colour of the
+ * character; what follows it needs a rendition of its own. */
 static void set_attr(const ScrCell *c)
 {
     u8 flags = 0, color = 7;
@@ -428,12 +430,17 @@ static void set_attr(const ScrCell *c)
         cur_raw = c->mono;
     } else {
         color = (u8)(c->color & 0x7F);
-        if (c->ch == ' ' && !((color ^ cur_color) & 0x70))
+        if (c->ch == ' ' && !(cur_flags & SCR_REVERSE) &&
+            !((color ^ cur_color) & 0x70))
             return;
         cur_raw = c->color;
         if (tc.colors == 8 && (color & 8)) {
             flags = SCR_BOLD;
             color &= 0x77;
+        }
+        if (c->ch == SG_BLOCK) {
+            flags |= SCR_REVERSE;
+            cur_raw = 0xFFFF;
         }
     }
     set_rendition(flags, color);
@@ -464,9 +471,13 @@ static void put_cell(const ScrCell *c)
 {
     u8 ch = c->ch;
 
-    if ((tc.colors ? c->color : c->mono) != cur_raw)
+    if ((tc.colors ? c->color : c->mono) != cur_raw || ch == SG_BLOCK)
         set_attr(c);
     if (ch < 32) {
+        if (ch == SG_BLOCK && tc.colors) {
+            out(' ');
+            return;
+        }
         if (tc.line_draw && sg_dec[ch]) {
             set_graphics(1);
             out((u8)sg_dec[ch]);

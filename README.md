@@ -20,7 +20,9 @@ Think old school WordPerfect, lotus, SC, etc. but with google docs style collabo
 
 ## Status
 
-Pre-release, heading for a first alpha (0.2.0-alpha1). The standalone suite runs today on the CMMC-68 under NetBSD, on DOS and on any modern Unix: Desk (file manager and home screen), Write, Calc, Show, Cal, Cards, Plan and Notes. The network parts (the server, live collaborative editing, mail, the database) come in later phases and are not there yet.
+First alpha for testers: 0.2.0-alpha1. The programs that work without a network are there: Desk (home screen and file manager), Write, Calc, Show, Cards, Cal, Plan, Notes and Term. They run on NetBSD on the CMMC-68, on DOS (with fewer features) and on Unix. The network parts come in later phases: the server, live collaborative editing, mail and the database.
+
+The unit tests pass on the three targets, and so do two larger checks: a week of scripted office work on each, and four users on one CMMC-68. That was in emulators and on Linux; no real CMMC-68, PC, floppy or printer has been tried yet. Some things are slower than they should be, and the release notes say which.
 
 ![Write on a colour terminal](images/screens/write-text-colour.png)
 
@@ -30,9 +32,9 @@ More screens: [docs/SCREENS.md](docs/SCREENS.md).
 
 ## Trying it
 
-- [Building it](docs/BUILD.md) for the host, DOS and the CMMC-68
+- [Release notes](docs/RELEASE-0.2.0-alpha1.md): what is in it, what DOS lacks, what is known to be wrong
 - [Tester's guide](docs/TESTING.md) and the [feedback form](docs/FEEDBACK.md)
-- [Release notes](docs/RELEASE-0.2.0-alpha1.md): what works, what is known to be wrong
+- [Building it](docs/BUILD.md) for the host, DOS and the CMMC-68
 - [Architecture](docs/architecture.md) and the [specification](spec.md)
 
 Licence: GPL-3.0-only, see [COPYING](COPYING) and [docs/LICENSES.md](docs/LICENSES.md).

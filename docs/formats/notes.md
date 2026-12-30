@@ -26,7 +26,9 @@ to 60 such boxes of a note are looked at.
 `{title}`, `{date}`, `{time}`, `{place}`, `{people}`, `{agenda}`, `{link}` and
 `{user}` are replaced; styles and marks around them stay. A paragraph with
 `{people}` or `{agenda}` is repeated for each line of it, and one in which nothing
-was filled in is left out. Other words in braces stay as they are.
+was filled in is left out. If the first paragraph has no such name, it is the name
+of the template, and the note gets the title that was typed. Other words in braces
+stay as they are.
 
 ## Published notebooks
 

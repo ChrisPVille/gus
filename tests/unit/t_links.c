@@ -173,6 +173,12 @@ static void test_home(void)
     drain();
     CHECK_STR(active(), "cal");
     end();
+    begin();                            /* and Cards, which has no window yet */
+    CHECK(tui_cmd_state(CMD_CARDS_OPEN) & TUI_CS_ENABLED);
+    CHECK_EQ(tui_cmd(CMD_CARDS_OPEN, NULL), GE_OK);
+    drain();
+    CHECK_STR(active(), "cards");
+    end();
 }
 
 /* "Saved" is said at once in all three: their files are written later. */

@@ -52,7 +52,8 @@ typedef u16 ScrAttr;
 /* Semigraphic characters, codes 1..31. Drivers map them: DEC special
  * graphics on a VT100, code page 437 on a PC, ASCII (+ - | # etc.) on a
  * terminal without line drawing or in plain mode. Double-line codes fall
- * back to single lines where the terminal has none. */
+ * back to single lines where the terminal has none. SG_BLOCK is a blank in
+ * reverse on a serial terminal with colours. */
 #define SG_HLINE 1
 #define SG_VLINE 2
 #define SG_ULCORNER 3

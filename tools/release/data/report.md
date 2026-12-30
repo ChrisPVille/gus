@@ -22,6 +22,14 @@ Rain was scarce from June to August. The two tanks held enough for nine days, no
 2. Add a third tank of 1,000 litres
 3. Water in the evening only
 
+## Hours of Work
+
+The book in the tool shed has the hours of each season:
+
+## The Accounts
+
+The season in figures, from the workbook of the treasurer:
+
 ## Next Year
 
 We propose to build the third tank before the spring meeting and to keep the number of beds as it is. A bed costs 25 a year; the price stays the same.

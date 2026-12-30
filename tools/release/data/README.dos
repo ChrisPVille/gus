@@ -2,8 +2,9 @@ GUS @VERSION@ for DOS
 
 GUS is an office suite in text mode: Desk (files and overview), Write (word
 processor), Calc (spreadsheet), Show (slides), Cards (contacts), Cal
-(calendar), Plan (tasks) and Notes. This is an alpha: a version for testers.
-Keep copies of everything that matters to you.
+(calendar), Plan (tasks), Notes and Term (terminal). This is an alpha: a version
+for testers. Keep copies of everything that matters to you. The edition for DOS
+lacks some features of the one for Unix; RELNOTES.TXT lists them.
 
 NEEDS
 
@@ -16,9 +17,10 @@ INSTALLING
 
 From floppies: insert disk 1, type A: and INSTALL, and answer the questions.
 INSTALL copies what you choose and says when it needs another disk; if that
-is in another drive, type its letter. INSTALL /F makes a floppy of 1.44 MB, or
-two of 720 KB, that Write runs from on a PC without a hard disk: slowly, with
-room for your texts. INSTALL /? lists the rest. If you have images of the
+is in another drive, type its letter. INSTALL /F makes a floppy of 1.44 MB that
+Write runs from on a PC without a hard disk: slowly, with little room for your
+texts. The program is too large for a floppy of 720 KB. INSTALL /? lists the
+rest. If you have images of the
 floppies (.img), write each to a disk of its size with a program for that:
 those with 144 in the name to 1.44 MB, those with 720 to 720 KB.
 

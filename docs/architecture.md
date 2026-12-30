@@ -1,7 +1,8 @@
 # GUS architecture in diagrams
 
-A picture book of the code as it stands at the end of Phase 1 (Desk, Write,
-printing, spelling, on the CMMC-68, DOS and the host). The contracts are the
+A picture book of the code as it stands in 0.2.0-alpha1, at the end of Phases 1 and 2
+(Desk, Write, Calc, Show, Cards, Cal, Plan, Notes and Term on the CMMC-68, DOS and
+the host). The contracts are the
 public headers `src/*/gus*.h`; this file only shows how they fit together.
 Parts drawn with dashed lines are in the specification but not built yet.
 
@@ -17,7 +18,14 @@ Contents: [system context](#1-system-context) ·
 [printing](#10-printing) ·
 [memory](#11-memory) ·
 [background work](#12-background-work) ·
-[build and test](#13-build-targets-and-test-rigs)
+[build and test](#13-build-targets-and-test-rigs) ·
+[two-stage save](#14-saving-in-two-stages-dr-18) ·
+[record store](#15-the-record-store) ·
+[formulas](#16-formulas-and-the-fpu-card) ·
+[modules calling modules](#17-modules-calling-modules) ·
+[GUS.EXE](#18-memory-of-gusexe-on-a-640-kb-pc) ·
+[session services](#19-services-of-the-session) ·
+[linear mode](#20-linear-mode)
 
 ## 1. System context
 
@@ -30,6 +38,7 @@ flowchart LR
     subgraph users[People]
         T1[VT100-class terminal<br/>serial line]
         T2[PC console<br/>video memory and BIOS keys]
+        T3[screen reader, braille display<br/>gus --linear]
     end
 
     subgraph machine[CMMC-68 under NetBSD, or a PC under DOS]
@@ -38,28 +47,32 @@ flowchart LR
         subgraph fs[File system]
             D[(documents<br/>report.gw)]
             J[(journal beside each document,<br/>locked while it is open)]
-            C[(settings, recent list,<br/>personal dictionary, trash)]
-            L[(library files<br/>gus.hlp, english.gsd, style sheets)]
+            C[(settings, recent list, clips, reminders,<br/>personal dictionary, trash)]
+            L[(library files<br/>gus.hlp, english.gsd, thesaurus, templates)]
+            K[(packets of changes .gsp<br/>for another machine)]
         end
         SP[print spooler<br/>lpr, or PRN on DOS]
-        SH[shell commands<br/>run from Desk]
+        SH[shell commands: Run Command,<br/>Filter Through, tar, mtools, sz]
     end
 
+    FAR[another computer<br/>serial port or modem]
+
     GD[gusd workgroup server<br/>Phase 3]:::planned
-    JH[job helper process<br/>long prints and imports]:::planned
 
     T1 <-->|bytes: keys in,<br/>escape sequences out| S1
     T2 <-->|cells and scan codes| S1
+    T3 <-->|keys in, lines of text out| S1
     S1 <-->|read whole, write whole| D
     S1 <-->|append operations,<br/>take and release lock| J
     S1 <--> C
     S1 -->|read through small caches| L
     S1 -->|PostScript, PDF, PCL or text| SP
     S1 -->|start and wait| SH
+    S1 <-->|Term: bytes, XMODEM, YMODEM| FAR
+    S1 <-->|write, merge| K
     B <--> D
     B --> SP
     S1 -.->|operations, presence,<br/>messages| GD
-    S1 -.->|start, progress| JH
 
     classDef planned stroke-dasharray: 5 5
 ```
@@ -83,10 +96,12 @@ flowchart TB
         cards[src/cards<br/>Cards]
         cal[src/cal<br/>Cal]
         plan[src/plan<br/>Plan]
+        term[src/term<br/>Term, dialling]
+        tools[src/sync, src/maint, src/admin<br/>packets, dump, journal, migrate, admin]
         later[Base, Post, Talk]:::planned
     end
 
-    app[src/app gusapp<br/>session, settings, recent, trash,<br/>reminders, FPU choice]
+    app[src/app gusapp<br/>session, settings, recent, trash, reminders,<br/>clipboard, links, notifications, print queue]
 
     subgraph shared[Shared services]
         edit[src/edit gusedit + gusstyle<br/>editor view, review marks,<br/>style sheets, text-to-print bridge]
@@ -95,16 +110,16 @@ flowchart TB
         chart[src/chart guschart<br/>cells and vectors]
         rec[src/rec gusrec<br/>records, views, index,<br/>lists, generated forms]
         form[src/form gusform<br/>formulas, own doubles]
-        tui[src/tui gustui + gusscr<br/>windows, menus, dialogs, commands,<br/>date picker, screen engine, terminals]
+        tui[src/tui gustui + gusscr<br/>windows, menus, dialogs, commands,<br/>date picker, linear mode, screen engine, terminals]
         doc[src/doc gusdoc<br/>open, apply, journal, undo, locks,<br/>two-stage save, history]
-        print[src/print gusprint<br/>layout, PostScript, PDF, PCL, text]
+        print[src/print gusprint<br/>layout, PostScript, PDF, PCL, Epson, text,<br/>hyphenation, kerning]
         text[src/text gustext<br/>text store, operations, formats,<br/>search, comments, suggestions, diff]
     end
 
     subgraph base[Base]
         io[src/io gusio]
         mem[src/mem gusmem<br/>handles to blocks of 32 KB or less]
-        os[src/os gusos<br/>files, locks, time, terminal,<br/>spooler, FPU card driver]
+        os[src/os gusos<br/>files, locks, time, terminal, serial ports,<br/>spooler, FPU card driver, EMS and XMS]
         core[src/core guscore<br/>strings, civil dates, recurrence,<br/>sort, checksums]
     end
 
@@ -113,12 +128,15 @@ flowchart TB
     write & show & notes --> edit & spell & doc & print & text
     show --> write
     show -.object types.-> chart
+    write -->|linked ranges and charts| calc
+    write --> chart
     calc --> form & chart & doc & print
     cards & cal & plan --> rec
     rec --> doc & form & print
     desk --> find & doc
+    tools --> rec & find & doc
     modules --> app & tui
-    app --> tui & form
+    app --> tui & form & print
     edit --> tui & doc & text & print
     chart --> print & form
     find --> text
@@ -166,8 +184,10 @@ flowchart TD
 
     subgraph table[gus_modules in src/main/main.c]
         M1[desk]
-        M2[view: any file]
-        M3[write: gw, txt, md]
+        M3[write, calc, notes, cards, cal, show, plan:<br/>gw txt md rtf, gc csv wk1 ..., grf vcf ics, gs]
+        M4[term, sync: gsp]
+        M5[batch only: dump, journal, migrate, admin, index]
+        M2[view: any other file]
     end
     OF -.-> table
     MB -.-> table
@@ -182,6 +202,9 @@ A session is one thread. Everything that happens is one of four things
 delivered by `tui_step()`: an input event, a posted command, a tick, or an
 idle slice. Only windows opened with `TW_TICK` get ticks. Windows never call each other; they are called by the loop
 through their `TuiWinClass`.
+
+Keys typed while a progress box is up, or just as a message opens by itself, are not
+lost and do not answer the box: `tui_ahead.c` keeps up to 64 of them and hands them out where they were meant to go.
 
 ```mermaid
 flowchart TD
@@ -230,7 +253,7 @@ The rules that keep this honest:
 
 Typing a letter at the end of a line in Write, on a VT100: the budget is
 200,000 processor cycles and 16 bytes to the terminal; measured about
-125,000 and 1 byte.
+119,000 (gate G1) and 1 byte.
 
 ```mermaid
 sequenceDiagram
@@ -421,10 +444,11 @@ flowchart LR
     DRV --> PS[PostScript]
     DRV --> PCL[PCL 5]
     DRV --> PDF[PDF with cross-reference table]
+    DRV --> ESC[Epson FX and LQ]
     DRV --> TXT[printer text]
     DRV --> CELLS[character cells:<br/>page preview window]
     DRV --> MAP[page map only:<br/>background page breaks]
-    PS & PDF & PCL & TXT --> OUT[IoWr 4 KB buffer]
+    PS & PDF & PCL & ESC & TXT --> OUT[IoWr 4 KB buffer]
     OUT --> FILE[(file)]
     OUT --> SPOOL[os_spool_open: lpr or PRN]
 ```
@@ -433,6 +457,24 @@ The same job code runs interactively (in idle slices, with a progress
 indicator) and in batch (`gus write --export pdf`). It is integer-only, so
 the CMMC-68, DOS and the host produce identical bytes; the G1 gate checks
 that.
+
+In a session a job goes to the print queue (`src/app/appprint.c`, PR-14), and the
+user goes on at once, even closing the document. So the queue never reads what he is changing:
+
+```mermaid
+flowchart LR
+    W[Write, Show] -->|tx_doc_copy: a private copy<br/>of the text store| Q
+    M[Calc, Cards, Cal, Plan] -->|app_print_copy| T[apptake.c: paragraphs, runs and<br/>drawings into a temporary file]
+    T --> Q[print queue of the session<br/>app_print_start]
+    Q -->|one job after another,<br/>a line in each idle slice| J[PrJob]
+    J --> O[spooler or file]
+    Q -->|page on the status line| ST[status line]
+    Q -->|done, or failed| N[app_notify]
+    DK[Desk: Print Queue] -->|jobs of the session,<br/>app_print_cancel_at| Q
+    DK -->|lpq, lprm: Unix only| SP[jobs of the spooler]
+```
+
+A source that cannot be copied, and every job of a batch command, prints at once.
 
 ## 11. Memory
 
@@ -500,8 +542,12 @@ holds for `tui_step()` with a timeout.
 | Journal write and sync, recovery snapshot | each document (`doc_tick`) | a few times a second; sync at a pause in typing |
 | Status line position, scroll bar | editor view | after a typing burst |
 | Spelling marks on visible lines | Write | when lines change |
-| Page breaks for the status line | Write (a page-map print job) | 2 s after the last edit |
-| Print and export | Write (a print job) | from the Print command until finished |
+| Page breaks for the status line | Write (a page-map print job) | 2 s after the last edit, while the document is in front |
+| Print and export | the print queue of the session | from the Print command until finished; does not wait for the pause |
+| Clips offered but not written, clips of other sessions | clipboard | at a pause |
+| Reminders | session | on the tick |
+| Links to workbooks | Write, Show, Calc | on opening, and when the workbook was saved |
+| Completing files that a crash left behind | session | after start |
 | Reading a directory | Desk file manager | when a pane enters a directory |
 
 ## 13. Build targets and test rigs
@@ -516,10 +562,16 @@ flowchart LR
     M --> SIM[CMMC-68 emulator booting the NetBSD image,<br/>tests and benchmarks on a staged disk image<br/>tools/rig/simrun.py]
     X --> EMU[emu2 8086 and DOS emulator<br/>tools/rig/dosrun.sh]
 
+    X -.- LNK[tools/wlinkfix.py: corrected copy of the linker<br/>mk/ovl.py: hot halves, merged sections, gates<br/>mk/full.mk, res/full.lst: what DOS does not have]
     HT & SIM & EMU --> CHK[make check]
     H & M & X --> SMK[smoke: the real program on a pty,<br/>scripted keys, VT100 model]
     SMK & CHK --> G1[make gate-g1: 20-page report,<br/>PostScript and PDF, byte-identical on all three,<br/>budget table from the emulator]
+    SMK & CHK --> G2[make gate-g2: a week of work on all three,<br/>four users on one CMMC-68,<br/>power cuts between Saved and the finished file]
+    G1 & G2 --> REL[make dist, make dist-check:<br/>archives, floppies, installing and opening the samples]
 ```
+
+What gate G2 found is in `docs/phase0/g2-report.md`, how a release is made in
+`docs/RELEASE.md`.
 
 Cycle figures come from the guest's own clock in the CMMC-68 emulator
 (8 cycles per microsecond). The DOS emulator is not cycle-exact, so PC speed
@@ -633,9 +685,17 @@ flowchart LR
     app -->|rings without loading the module| user((user))
     anyone[any module] -->|notes_add, plan_add| notes[Notes] & plan
     anyone -->|cards_pick, cal_pick, tui_date_pick| cards & cal
-    show[Show] -->|ShObjType chart, link to a .gc range| calc[Calc and guschart]
+    show[Show] -->|ShObjType chart and table, linked to a .gc range| calc[Calc and guschart]
+    write -->|linked table or chart| calc
+    cards -->|history: events| cal
+    cards -->|command term.call: dials| term[Term]
+    cal -->|meeting notes| notes
+    notes -->|checklists| plan
     show -->|WrKind: documents and windows| write[Write]
 ```
+
+Cards finds the notes and documents of its history with `gusfind`, and the mail merge of Write
+reads address books with `gusrec`; neither needs the other module.
 
 ## 18. Memory of GUS.EXE on a 640 KB PC
 
@@ -643,16 +703,81 @@ flowchart LR
 flowchart TB
     subgraph conv[Conventional memory]
         dos[DOS, drivers]
-        res[Resident code and data, about 197 KB<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
-        ovl[Overlay area, 80 KB<br/>245 sections of at most 28 KB, loaded on call]
+        res[Resident code and data, 204 KB of at most 209<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
+        ovl[Overlay area, 80 KB<br/>252 sections of at most 29 KB, loaded on call]
         stack[Stack, 10 KB]
-        heap[gusmem heap: the rest, about 340 KB under the emulator<br/>documents, records, resources in use]
+        heap[gusmem heap: the rest, about 330 KB under the emulator<br/>documents, records, resources in use]
     end
-    exe[(GUS.EXE on disk<br/>overlay sections, resources)]
+    exe[(GUS.EXE on disk<br/>overlay sections, resources;<br/>installed: a file for each module, CALC.OVL ...)]
     exe -.loads.-> ovl
 ```
+
+How it is linked (DR-20):
+
+- The official `wlink` refuses more than about 2,300 overlay vectors.
+  `tools/wlinkfix.py` makes a copy with that check taken out, in `.tools/ow-gus`; the official
+  files stay as they are.
+- `mk/ovl.py` compiles the hot functions of a module apart from the cold ones, joins small
+  cold sections of a directory, and gives each section one gate in place of a vector for each of its
+  functions.
+- What the specification marks "Full" is not compiled for DOS: the files in `mk/full.mk`, the
+  commands and help topics in `res/full.lst`, code within `#ifdef GUS_FULL`.
+- For the release the same objects are linked with the sections of each module in a file of
+  its own; `src/app/appparts.c` hides the modules whose file is not installed.
 
 Rules that keep it so (`docs/phase0/dosfit.md`): code a key, an idle slice or
 a tick runs is resident or listed in `mk/ovl.hot`; every source file is
 placed in `mk/ovl.mk` or the link stops; the smoke run counts overlay loads
 per scenario and fails above its limits.
+
+## 19. Services of the session
+
+`src/app` holds what all modules share and none owns.
+
+```mermaid
+flowchart LR
+    subgraph modules[Modules]
+        A[who copies]
+        B[who pastes]
+        C[who follows a link]
+        D[who has finished something]
+    end
+    subgraph app[gusapp]
+        CL[clipboard, appclip.c<br/>forms: text, rich text, cells, records]
+        LK[links, applink.c<br/>gus:PATH#35;POSITION and a label]
+        NT[notifications<br/>app_notify]
+        RM[reminders, appremind.c]
+    end
+    CF[(clip files in the settings directory<br/>the last 9, shared by the sessions of a user)]
+    A -->|app_clip_begin, or app_clip_offer:<br/>written when somebody wants it| CL
+    CL -->|best form that both know| B
+    CL <--> CF
+    C --> LK -->|app_open_at: app_open, then the<br/>module's app_go_set function| M[the module of the document]
+    D --> NT
+    RM -->|a line of the file remind is due| NT
+    NT --> SL[status line] & NC[Desk: Notifications]
+```
+
+The formats are in `docs/formats/gcb.md` and `docs/formats/links.md`. Links to other objects are
+not in the DOS edition; there clips go to files at the end of the session, or when memory
+is short.
+
+## 20. Linear mode
+
+`gus --linear` serves screen readers and braille displays (TK-15). Nothing is painted over and nothing is
+sent twice.
+
+```mermaid
+flowchart LR
+    P[cls.paint as always] --> VS[virtual screen<br/>that nobody sees]
+    EV[after each update:<br/>TUI_EV_LINE to the window with the keys] --> Q{does it answer<br/>with tui_line?}
+    Q -->|yes: Calc, Cal, Cards, Plan, Notes,<br/>Show, charts, Desk| L[tui_lin.c: the line the user is on;<br/>only what differs is sent]
+    Q -->|no: texts, lists, previews| R[read off the virtual screen:<br/>the cursor's row, or what is highlighted]
+    VS --> R --> L
+    ML[menus and dialogs, tui_lindl.c<br/>numbered lines, one field at a time] --> L
+    L --> DR[scr_lin.c: text, CR, LF, BS, BEL] --> T[terminal, or DOS output]
+```
+
+Ctrl+^ asks with `TUI_LN_WHERE` for the place, a second time with `TUI_LN_ALL` for the whole
+window. The words are in the module's `*say.c` (`casay.c`, `clsay.c`, `cdsay.c`, `plsay.c`, `shsay.c`,
+`recsay.c`, `chsay.c`).

@@ -131,6 +131,35 @@ static void test_tar(void)
     td_end();
 }
 
+static void see_gzip(void)
+{
+    seen = sees("gzip has a cold");
+}
+
+/* What any of the programs says is in the message, not on the screen. */
+static void test_says(void)
+{
+    static const Step made[] = {
+        { 0, 0, type_name }, { SK_ENTER, 0, 0 }, { 0, 0, see_gzip },
+        { SK_ENTER, 0, 0 }
+    };
+    static char path[GUS_PATH_MAX + 80];
+
+    begin();
+    os_mkdir("bin");
+    td_write("bin/gzip", "#!/bin/sh\necho gzip has a cold >&2\nexit 1\n");
+    CHECK_EQ(os_run("chmod +x bin/gzip", NULL, NULL), 0);
+    gus_fmt(path, sizeof path, "PATH=%s:/bin:/usr/bin", td_abs("bin"));
+    putenv(path);
+    pick(3);
+    name = "cold.tgz";
+    KEYS(made, tui_cmd(CMD_PACK_ARCHIVE, NULL));
+    CHECK_EQ(seen, 1);
+    CHECK(!td_exists("work/cold.tgz"));
+    os_remove("bin/gzip");
+    td_end();
+}
+
 static void see_floppy(void)
 {
     seen = sees("a:/READ.ME") && sees("a:/two words");
@@ -185,6 +214,7 @@ int main(int argc, char **argv)
     GT_RUN(test_dos);
 #ifdef GUS_UNIX
     GT_RUN(test_tar);
+    GT_RUN(test_says);
     GT_RUN(test_floppy);
 #endif
     (void)keys;

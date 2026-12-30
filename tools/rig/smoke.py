@@ -84,9 +84,13 @@ class Screen:
                     self.x = 0
                     self.down()
                 self.x = min(self.x, self.cols - 1)
-                self.cell[self.y][self.x] = "#" if self.graphics and c >= "_" else c
+                self.cell[self.y][self.x] = self.drawn("#" if self.graphics and c >= "_" else c)
                 self.x += 1
         self.rest = s[i:]
+
+    def drawn(self, c):
+        """What a cell keeps of a character; the gates note its attributes, too."""
+        return c
 
     def down(self):
         if self.y == self.bot:

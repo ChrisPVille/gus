@@ -4,8 +4,6 @@
 #include "gusres.h"
 #include <string.h>
 
-#define DEFAULT_KB 64
-
 int wr_save_version(WrWin *w, const char *label)
 {
     char buf[DOC_LABEL_MAX];
@@ -263,7 +261,8 @@ static i32 limit_of(const TxDoc *tx)
     const char *s = tx_prop_get(tx, "history");
     i32 kb;
 
-    return s != NULL && gus_atoi(s, &kb) != 0 ? kb : DEFAULT_KB;
+    return s != NULL && gus_atoi(s, &kb) != 0 ? kb
+                                              : app_setting_num("history.kb", 64);
 }
 
 static int check_limit(TuiDlg *dlg, i32 *kb)

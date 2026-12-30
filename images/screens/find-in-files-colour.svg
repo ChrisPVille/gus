@@ -8,7 +8,8 @@
 <rect x="425.38" y="30" width="307.32" height="20.3" fill="#0000aa"/>
 <rect x="10" y="50" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="70" width="126.72" height="20.3" fill="#aaaaaa"/>
-<rect x="136.42" y="70" width="596.28" height="20.3" fill="#0000aa"/>
+<rect x="136.42" y="70" width="587.25" height="20.3" fill="#0000aa"/>
+<rect x="723.37" y="70" width="9.33" height="20.3" fill="#ffffff"/>
 <rect x="10" y="90" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="110" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="130" width="722.7" height="20.3" fill="#0000aa"/>
@@ -51,9 +52,8 @@
 <text x="217.69" y="84.8" textLength="27.09" fill="#aaaaaa">The</text>
 <text x="253.81" y="84.8" textLength="36.12" fill="#ffffff">tank</text>
 <text x="289.93" y="84.8" textLength="162.54" fill="#aaaaaa">s lasted nine days</text>
-<text x="723.37" y="84.8" textLength="9.03" fill="#ffffff">#</text>
 <text x="10" y="104.8" textLength="63.21" fill="#aaaaaa">deck.gs</text>
-<text x="181.57" y="104.8" textLength="18.06" fill="#00aaaa">16</text>
+<text x="181.57" y="104.8" textLength="18.06" fill="#00aaaa">18</text>
 <text x="217.69" y="104.8" textLength="117.39" fill="#aaaaaa">Build a third</text>
 <text x="344.11" y="104.8" textLength="36.12" fill="#ffffff">tank</text>
 <rect x="723.37" y="90" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
@@ -70,7 +70,7 @@
 <text x="371.2" y="144.8" textLength="135.45" fill="#aaaaaa">of 1,000 litres</text>
 <rect x="723.37" y="130" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="164.8" textLength="81.27" fill="#aaaaaa">report.gw</text>
-<text x="181.57" y="164.8" textLength="18.06" fill="#00aaaa">16</text>
+<text x="181.57" y="164.8" textLength="18.06" fill="#00aaaa">34</text>
 <text x="217.69" y="164.8" textLength="162.54" fill="#aaaaaa">to build the third</text>
 <text x="389.26" y="164.8" textLength="36.12" fill="#ffffff">tank</text>
 <text x="434.41" y="164.8" textLength="288.96" fill="#aaaaaa">before the spring meeting and t&gt;</text>
@@ -124,7 +124,7 @@
 <rect x="723.37" y="410" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <path d="M14.52 440H10M14.52 440H723.37" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="464.8" textLength="234.78" fill="#aaaaaa">/tmp/tester/garden/deck.gs</text>
+<text x="10" y="464.8" textLength="442.47" fill="#aaaaaa">/tmp/tester/garden/deck.gs - The Garden Next Year</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
 <text x="19.03" y="484.8" textLength="45.15" fill="#aa0000">Enter</text>
 <text x="73.21" y="484.8" textLength="45.15" fill="#000000">opens</text>

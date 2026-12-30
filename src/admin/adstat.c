@@ -154,9 +154,7 @@ static void watch(int what, u16 cmd, const char *path)
         break;
     case TUI_W_END:
         (void)ad_stats_save();
-        mem_pfree(st);
-        st = NULL;
-        tui_watch = NULL;
+        ad_stats_drop();
         break;
     }
 }
@@ -319,6 +317,13 @@ int ad_stats_start(void)
     input_at = saved_at = second_at = os_ticks();
     tui_watch = watch;
     return GE_OK;
+}
+
+void ad_stats_drop(void)
+{
+    mem_pfree(st);
+    st = NULL;
+    tui_watch = NULL;
 }
 
 int ad_stats_set(int on)

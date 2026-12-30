@@ -86,6 +86,25 @@ static void test_walls(void)
     CHECK_EQ(min, 5 * 60);
 }
 
+/* A name is found as people write it. */
+static void test_names(void)
+{
+    static const char *const tab[] = {
+        "# places\n", "US\t+404251-0740023\tAmerica/New_York\tEastern\n",
+        "JP\t+353916+1394441\tAsia/Tokyo\n", NULL
+    };
+    char buf[200];
+
+    if (!ca_zones())
+        return;
+    ca_write("zones/zone.tab", tab, NULL);
+    CHECK_EQ(cl_zone_list(buf, sizeof buf, "new_york"), 1);
+    CHECK_STR(buf, "America/New_York\n");
+    CHECK_EQ(cl_zone_list(buf, sizeof buf, "new york"), 1);
+    CHECK_STR(buf, "America/New_York\n");
+    CHECK_EQ(cl_zone_list(buf, sizeof buf, "a"), 2);
+}
+
 static void test_typed(void)
 {
     char text[CL_ZONE_MAX], name[CL_ZONE_MAX];
@@ -228,6 +247,34 @@ static void test_events(void)
     cl_cal_release(c);
 }
 
+/* The machine keeps the time of London, say, and the user is elsewhere: his day
+ * begins when his clock says so. DOS has only his clock. */
+static void test_now(void)
+{
+#ifndef GUS_DOS
+    const i32 t = (i32)((os_time() + (u32)os_tz_offset(os_time())) / 60);
+    static const char *const far[] = { "UTC+13", "UTC-11" };
+    char text[CL_ZONE_MAX];
+    i32 utc;
+    int i;
+
+    CHECK_EQ(app_setting_set("cal.zone", ""), GE_OK);
+    CHECK_EQ(cl_from_system(t), t);
+    CHECK_EQ(cl_to_system(t), t);
+    CHECK_EQ(cl_today(), tui_today());
+    for (i = 0; i < 2; i++) {
+        CHECK_EQ(cl_zone_make(far[i], text, sizeof text), GE_OK);
+        CHECK_EQ(app_setting_set("cal.zone", text), GE_OK);
+        utc = cl_zone_utc(NULL, t);
+        CHECK_EQ(cl_from_system(t), utc + (i ? -11 : 13) * 60);
+        CHECK_EQ(cl_to_system(cl_from_system(t)), t);
+        CHECK(cl_today() == cl_from_system(t) / 1440 ||
+              cl_today() == cl_from_system(t + 1) / 1440);
+    }
+    CHECK_EQ(app_setting_set("cal.zone", ""), GE_OK);
+#endif
+}
+
 /* ---- iCalendar ---- */
 
 static int import(ClCal *c, const char *path, ClImport *res)
@@ -315,6 +362,19 @@ static void test_ics(void)
 }
 
 /* An invitation goes out, answers come back. */
+static int home(ClCal *const *cal, const char *path)
+{
+    u8 buf[64];
+    OsFile f = os_open(path, OS_RD);
+    IoRd r;
+    int i;
+
+    io_rd_file(&r, f, buf, sizeof buf);
+    i = cl_ical_home(cal, 2, &r);
+    os_close(f);
+    return i;
+}
+
 static void test_invite(void)
 {
     static const char *const reply[] = {
@@ -327,8 +387,12 @@ static void test_invite(void)
         "END:VEVENT\r\nEND:VCALENDAR\r\n",
         NULL
     };
+    static const char *const folded[] = {
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n", "UID:u\r\n 3\r\nEND:VEVENT\r\n",
+        NULL
+    };
     ClImport res;
-    ClCal *c;
+    ClCal *c, *two[2];
     u8 buf[256];
     IoWr w;
     OsFile f;
@@ -360,6 +424,16 @@ static void test_invite(void)
     CHECK_EQ(doc_undo(c->doc), GE_OK);
     CHECK_STR(get(c, 3, CF_PEOPLE),
               "? Ada Lovelace <ada@example.org>\n+ bob@example.org");
+    /* Of several calendars it goes to the one with the event. */
+    two[0] = open_all("v9.grf");
+    two[1] = c;
+    CHECK_EQ(home(two, "reply.ics"), 1);
+    ca_write("reply.ics", folded, NULL);
+    CHECK_EQ(home(two, "reply.ics"), 1);
+    ca_write("reply.ics", folded + 1, NULL);
+    CHECK_EQ(home(two, "reply.ics"), 0);
+    two[0]->drop = 1;
+    cl_cal_release(two[0]);
     c->drop = 1;
     cl_cal_release(c);
 }
@@ -515,7 +589,9 @@ int main(int argc, char **argv)
     GT_RUN(test_rules);
     GT_RUN(test_walls);
     GT_RUN(test_typed);
+    GT_RUN(test_names);
     GT_RUN(test_events);
+    GT_RUN(test_now);
     GT_RUN(test_ics);
     GT_RUN(test_invite);
     GT_RUN(test_versions);

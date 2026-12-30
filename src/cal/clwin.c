@@ -874,7 +874,7 @@ static void look_at_date(ClWin *w)
     if (tui_clock() - w->looked < LOOK_MS)
         return;
     w->looked = tui_clock();
-    today = tui_today();
+    today = cl_today();
     if (today == w->today)
         return;
     w->today = today;
@@ -970,7 +970,7 @@ ClWin *cl_window(ClCal *const *cal, int n, int own)
         w->view = (u8)app_setting_num("cal.view", CL_MONTH);
         if (w->view >= CL_VIEWS)
             w->view = CL_MONTH;
-        w->today = w->day = w->base = tui_today();
+        w->today = w->day = w->base = cl_today();
         w->looked = tui_clock();
         w->pick = -1;
         title = own ? tui_str(STR_CL_TITLE) : cal[0]->title;

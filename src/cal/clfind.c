@@ -190,7 +190,7 @@ int cl_find_run(const char *title, const char *text, ClCal *const *cal,
         x->hidden = (u8)hidden;
         x->hit = hit;
         x->text = text;
-        x->today = tui_today();
+        x->today = cl_today();
         d = tui_dlg_create(DLG_CL_FIND, find_proc, x);
     }
     if (d == NULL) {

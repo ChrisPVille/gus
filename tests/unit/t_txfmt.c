@@ -167,8 +167,15 @@ static void test_md_lists(void)
        "- a\n  - b\n    - c\n    - d\n");
     md("1. a\n2. b\n  1. c\n  2. d\n3. e\n",
        "ol:a\nol:b\nol2:c\nol2:d\nol:e\n", NULL);
-    md("7) a\n    1. b\n- c\n1. d\n", "ol:a\nol3:b\nli:c\nol:d\n",
-       "1. a\n    1. b\n- c\n1. d\n");
+    md("7) a\n    1. b\n- c\n1. d\n", "ol:a\nol2:b\nli:c\nol:d\n",
+       "1. a\n  1. b\n- c\n1. d\n");
+    /* A level is two, three, four blanks or a tab: as the writer likes. */
+    md("- a\n    - b\n        - c\n            - d\n    - e\n- f\n",
+       "li:a\nli2:b\nli3:c\nli3:d\nli2:e\nli:f\n",
+       "- a\n  - b\n    - c\n    - d\n  - e\n- f\n");
+    md("1. a\n   - b\n      - c\n   - d\n",
+       "ol:a\nli2:b\nli3:c\nli2:d\n",
+       "1. a\n  - b\n    - c\n  - d\n");
     /* Lines that continue an item; an item's second paragraph. */
     md("- a\n  b\nc\n\n    d\n\ne\n", "li:a b c\np:d\np:e\n",
        "- a b c\n\nd\n\ne\n");

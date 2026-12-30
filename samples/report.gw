@@ -1,6 +1,6 @@
 %gus write 1
 %title The Garden in Its First Year
-%rev 12
+%rev 106
 @h1 The Garden in Its First Year
 @p A report to the members of the Millbrook Community Garden
 @h2 Summary
@@ -15,6 +15,24 @@
 @ol Repair the gutter of the tool shed
 @ol Add a third tank of 1,000 litres
 @ol Water in the evening only
+@h2 Hours of Work
+@p The book in the tool shed has the hours of each season:
+@th Season	Members	Hours
+@tr Spring	31	240
+@tr Summer	38	290
+@tr Autumn	27	110
+@tr Together		=SUM(ABOVE)
+@h2 The Accounts
+@p The season in figures, from the workbook of the treasurer:
+@table link=budget.gc range=A3:F10
+@th Month	Fees	Sales	Water	Tools	Balance
+@tr Apr	500	0	310	120	70
+@tr May	150	0	95	60	-5
+@tr Jun	0	80	40	25	15
+@tr Jul	0	120	65	10	45
+@tr Aug	0	140	70	15	55
+@tr Sep	0	210	30	180	0
+@tr Total	650	550	610	410	180
 @h2 Next Year
 @p We propose to build the \cs{1}third tank before\ce{1} the spring meeting and to keep the number of beds as it is. A bed costs 25 a year; the price stays the same.
 @quote A garden is never finished, and that is the best thing about it.

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="742.4" height="500" viewBox="0 0 742.4 500">
+<title>GUS: Calc in linear mode, line by line for a screen reader</title>
+<rect width="100%" height="100%" fill="#101010"/>
+<g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
+<text x="10" y="24.8" textLength="81.27" fill="#c0c0c0">budget.gc</text>
+<text x="109.33" y="24.8" textLength="234.78" fill="#c0c0c0">/tmp/tester/garden, 1 of 2</text>
+<text x="10" y="44.8" textLength="153.51" fill="#c0c0c0">Window: budget.gc</text>
+<text x="10" y="64.8" textLength="108.36" fill="#c0c0c0">Sheet Budget</text>
+<text x="10" y="84.8" textLength="198.66" fill="#c0c0c0">A1: Garden budget 2026</text>
+<text x="10" y="104.8" textLength="81.27" fill="#c0c0c0">A2: empty</text>
+<text x="10" y="124.8" textLength="81.27" fill="#c0c0c0">A3: Month</text>
+<text x="10" y="144.8" textLength="63.21" fill="#c0c0c0">A4: Apr</text>
+<text x="10" y="164.8" textLength="63.21" fill="#c0c0c0">A5: May</text>
+<text x="10" y="184.8" textLength="63.21" fill="#c0c0c0">A6: Jun</text>
+<text x="10" y="204.8" textLength="63.21" fill="#c0c0c0">A7: Jul</text>
+<text x="10" y="224.8" textLength="63.21" fill="#c0c0c0">A8: Aug</text>
+<text x="10" y="244.8" textLength="63.21" fill="#c0c0c0">A9: Sep</text>
+<text x="10" y="264.8" textLength="90.3" fill="#c0c0c0">A10: Total</text>
+<text x="10" y="284.8" textLength="261.87" fill="#c0c0c0">B10: 650, formula =SUM(B4:B9)</text>
+<text x="10" y="304.8" textLength="261.87" fill="#c0c0c0">C10: 550, formula =SUM(C4:C9)</text>
+<text x="10" y="324.8" textLength="261.87" fill="#c0c0c0">D10: 610, formula =SUM(D4:D9)</text>
+<text x="10" y="344.8" textLength="261.87" fill="#c0c0c0">E10: 410, formula =SUM(E4:E9)</text>
+<text x="10" y="364.8" textLength="261.87" fill="#c0c0c0">F10: 180, formula =SUM(F4:F9)</text>
+<text x="10" y="384.8" textLength="153.51" fill="#c0c0c0">Window: budget.gc</text>
+<text x="10" y="404.8" textLength="108.36" fill="#c0c0c0">Sheet Budget</text>
+<text x="10" y="424.8" textLength="153.51" fill="#c0c0c0">Column F: Balance</text>
+<text x="10" y="444.8" textLength="117.39" fill="#c0c0c0">Row 10: Total</text>
+<text x="10" y="464.8" textLength="72.24" fill="#c0c0c0">F10 Menu</text>
+<text x="100.3" y="464.8" textLength="63.21" fill="#c0c0c0">F1 Help</text>
+<text x="181.57" y="464.8" textLength="54.18" fill="#c0c0c0">Budget</text>
+<text x="253.81" y="464.8" textLength="45.15" fill="#c0c0c0">READY</text>
+<text x="10" y="484.8" textLength="261.87" fill="#c0c0c0">F10: 180, formula =SUM(F4:F9)</text>
+<rect x="271.87" y="487" width="9.03" height="3" fill="#ffffff"/>
+</g>
+</svg>

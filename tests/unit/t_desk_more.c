@@ -336,6 +336,24 @@ static void test_compare(void)
     cmd(CMD_WINDOW_CLOSE, NULL);
     CHECK(tui_win_active() != w);
     end();
+    /* A line more at the end: the one before is the same. */
+    put_file("c.txt", "The garden in spring\nLast line\n");
+    put_file("d.txt", "The garden in spring\nLast line\nOne more\nAnd one\n");
+    begin(1);
+    CHECK_EQ(dk_compare("c.txt", "d.txt"), GE_OK);
+    settle();
+    CHECK(dt_sees("1 difference"));
+    CHECK(dt_sees("| Last line"));
+    CHECK(dt_sees("> One more"));
+    CHECK(dt_sees("> And one"));
+    cmd(CMD_WINDOW_CLOSE, NULL);
+    CHECK_EQ(dk_compare("d.txt", "c.txt"), GE_OK);
+    settle();
+    cmd(CMD_LIST_ONLY, NULL);
+    CHECK(!dt_sees("Last line"));
+    CHECK(dt_sees("One more"));
+    cmd(CMD_WINDOW_CLOSE, NULL);
+    end();
     begin(0);
     looked = "No differences between";
     seen = 0;

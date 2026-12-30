@@ -113,6 +113,7 @@ typedef struct WrDoc {
     i16 first_page;         /* number of the first one */
     u32 pages_of;           /* `changes` it was made at */
     struct WrMap *map;      /* being made */
+    TuiWin *preview;        /* its window (wrprev.c), or NULL */
     u8 map_failed;          /* not to be tried until the next change */
     u8 count_field;         /* the text shows numbers of pages */
     u8 refs;                /* and refers to places in it */

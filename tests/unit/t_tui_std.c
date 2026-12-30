@@ -269,6 +269,11 @@ static void see_missing(void)
     CHECK(dt_sees("Cannot open nope: it was not found."));
 }
 
+static void see_whole(void)
+{
+    CHECK(dt_sees("nosuchfile.gw: it was not found."));
+}
+
 static void gold_file(void)
 {
     /* The real place depends on where the test runs. */
@@ -283,7 +288,7 @@ static int file(const char *start, const char *exts, int mode)
 }
 
 /* Steps that type a text. */
-static Step typed[80];
+static Step typed[120];
 
 static void type_in(const char *text)
 {
@@ -339,6 +344,13 @@ static void test_open(void)
     type_in("letters/\n../notes.txt\n");
     CHECK_EQ(file("fd", "gw", TUI_FD_OPEN), IDOK);
     CHECK(chose("/fd/notes.txt"));
+    /* The message has the whole of a long name. */
+    type_in("letters/../letters/../letters/../letters/../letters/../letters/"
+            "../letters/../letters/../nosuchfile.gw\n");
+    typed[tk_left++].fn = see_whole;
+    typed[tk_left++].key = SK_ENTER;
+    typed[tk_left++].key = SK_ESC;
+    CHECK_EQ(file("fd", "gw", TUI_FD_OPEN), IDCANCEL);
     CHECK_EQ(os_path_abs(full, sizeof full, "fd/pic.pcx"), GE_OK);
     gus_strlcat(full, "\n", sizeof full);
     if (strlen(full) < GUS_COUNT(typed)) {
