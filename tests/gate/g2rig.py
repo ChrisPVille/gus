@@ -560,7 +560,7 @@ class Dos(Machine):
 
     def loads(self):
         """Overlay sections loaded in the session."""
-        sys.path.insert(0, os.path.join(TOP, "mk"))
+        sys.path.insert(0, os.path.join(TOP, "tools", "mk"))
         import ovl
         image = ovl.Image(os.path.join(self.home, "GUS.EXE"), os.path.join(self.build, "dos", "gus.map"))
         try:

@@ -336,7 +336,7 @@ static int work(Found *f)
     return 0;
 }
 
-/* This and found_event stay resident (mk/ovl.hot): they are called while
+/* This and found_event stay resident (tools/mk/ovl.hot): they are called while
  * the window is open and nothing happens. */
 static int found_idle(TuiWin *w)
 {

@@ -11,7 +11,7 @@
  *
  * GUS.EXE alone has Desk and Write. A call into a file that is not there ends
  * the program, so what is missing is found out at the start: its modules are not
- * in the list then, nor its commands. mk/ovl.py has the same names. */
+ * in the list then, nor its commands. tools/mk/ovl.py has the same names. */
 #ifndef APPPARTS_H
 #define APPPARTS_H
 

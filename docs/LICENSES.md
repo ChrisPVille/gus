@@ -14,12 +14,12 @@ own files say, and where that leaves a question. It is not legal advice.
 | Part | dos | cmmc68-netbsd | host | src |
 |---|---|---|---|---|
 | GUS itself | yes | yes | yes | yes |
-| The word list, as `english.gsd` | yes | yes | yes | as `res/dict/` |
-| Templates of Write | yes | yes | yes | as `res/tmpl/` |
-| Thesaurus and phrases of the style checker | - | yes | yes | as `res/thes/` |
+| The word list, as `english.gsd` | yes | yes | yes | as `src/res/dict/` |
+| Templates of Write | yes | yes | yes | as `src/res/tmpl/` |
+| Thesaurus and phrases of the style checker | - | yes | yes | as `src/res/thes/` |
 | Widths of the printer fonts, in the program | yes | yes | yes | as `src/print/pr_metrics.c` |
 | Kerning pairs, in the program | yes | yes | yes | as `src/print/pr_kerns.h` |
-| Hyphenation patterns, in the program | yes | yes | yes | as `res/hyph/` and `src/print/pr_hytab.c` |
+| Hyphenation patterns, in the program | yes | yes | yes | as `src/res/hyph/` and `src/print/pr_hytab.c` |
 | Open Watcom's runtime library; its overlay manager in GUS.EXE only | in GUS.EXE and INSTALL.EXE | - | - | - |
 | NetBSD's C library and start-up code | - | in `bin/gus` | - | - |
 | libgcc of GCC | - | in `bin/gus` | perhaps a few routines | - |
@@ -33,14 +33,14 @@ not in the archive. Where the notices are: in the DOS archive `COPYING.TXT`,
 ## The parts
 
 **Word list.** `english.gsd` is made from the word list en_US-large of SCOWL
-(with its hunspell affix file). `res/dict/COPYRIGHT` has the notices: permission
+(with its hunspell affix file). `src/res/dict/COPYRIGHT` has the notices: permission
 to use, copy, change, distribute and sell if the notices go along, and a BSD
 licence for the affix file. They have to go with every copy of the
 dictionary, and do. They ask for nothing that version 3 of the GPL does not
-allow to be asked. `res/dict/README` tells where `common.txt` comes from.
+allow to be asked. `src/res/dict/README` tells where `common.txt` comes from.
 
-**Thesaurus, phrases, templates.** `res/thes/english.txt`, `res/thes/english.phr` and the files in
-`res/tmpl/` were written for GUS and are under its licence, GPL-3.0-only. Nothing in them was
+**Thesaurus, phrases, templates.** `src/res/thes/english.txt`, `src/res/thes/english.phr` and the files in
+`src/res/tmpl/` were written for GUS and are under its licence, GPL-3.0-only. Nothing in them was
 taken from another thesaurus or from GNU diction.
 
 **Font widths.** `src/print/pr_metrics.c` holds numbers taken by `tools/afm2c.py`
@@ -67,7 +67,7 @@ Their permission:
 > to support the use of the AFM files.
 
 **Hyphenation.** `src/print/pr_hytab.c` is made by `tools/mkhyph.py` from the two
-files in `res/hyph/`, taken unchanged from GNU roff 1.24.2. The patterns for
+files in `src/res/hyph/`, taken unchanged from GNU roff 1.24.2. The patterns for
 American English (hyph-utf8, version 2005-05-30): Copyright (C) 1990, 2004, 2005
 Gerard D.C. Kuiken. "Copying and distribution of this file, with or without
 modification, are permitted in any medium without royalty provided the

@@ -23,7 +23,7 @@ typedef struct More {
     u8 min, max, flags, what, fn;
 } More;
 
-/* In alphabetical order. Not in mk/ovl.hot: the table and what reads it stay
+/* In alphabetical order. Not in tools/mk/ovl.hot: the table and what reads it stay
  * in one module. */
 static const More MORE_CODE more[] = {
 #ifdef GUS_FULL

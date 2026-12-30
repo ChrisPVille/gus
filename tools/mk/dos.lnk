@@ -1,6 +1,6 @@
 # dos.lnk -- wlink directives of GUS.EXE that do not depend on the build
-# directory; the Makefile adds names, objects and the library, mk/ovl.py the
-# sections of mk/ovl.mk. See docs/phase0/dosfit.md.
+# directory; the Makefile adds names, objects and the library, tools/mk/ovl.py the
+# sections of tools/mk/ovl.mk. See docs/phase0/dosfit.md.
 system dos
 # 2.6 KB are the most a session used, and the unit tests, which check it, pass
 # with 6 KB (docs/phase0/dosfit.md).
@@ -10,7 +10,7 @@ option dynamic
 # Moving, typing and calculating in Calc needs 78 KB at once, and must not load.
 # What is over 64 KB here has to be saved in the resident part (ovl.py budget).
 option area=80k
-# Of an overlaid module only this class is overlaid. Functions that mk/ovl.hot
+# Of an overlaid module only this class is overlaid. Functions that tools/mk/ovl.hot
 # names are in the class HOTCODE and stay resident.
 overlay CODE
 # The overlay table and the vectors share a 64 KB frame with the last packed

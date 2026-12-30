@@ -35,7 +35,7 @@ int wr_object_line(void *ctx, EdView *v, const char *style, u32 pos, int line,
                    char *buf, u16 size);
 /* Enter on an object: its dialog. Returns 0 if the cursor is at none. */
 int wr_object_edit(WrWin *w);
-/* The commands of res/struc.grc; GE_UNSUPPORTED, TUI_CS_UNKNOWN: another. */
+/* The commands of src/res/struc.grc; GE_UNSUPPORTED, TUI_CS_UNKNOWN: another. */
 int wr_struc_command(WrWin *w, u16 cmd, const TuiArg *arg);
 u8 wr_struc_state(WrWin *w, u16 cmd);
 

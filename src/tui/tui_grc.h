@@ -1,7 +1,7 @@
 /* tui_grc.h -- the compiled resources: between the C files written by
  * tools/grc.py and src/tui/tui_res.c and tui_keys.c, for nobody else.
  *
- * Every res/NAME.grc becomes two C files. gr_NAME.c has the strings, then the
+ * Every src/res/NAME.grc becomes two C files. gr_NAME.c has the strings, then the
  * names of key contexts. gr_NAME_m.c has what is needed when the user chooses
  * something: of each command the name, title, help line and "1" if it takes
  * an argument; then menus; then dialogs. Texts end with a NUL. A function of

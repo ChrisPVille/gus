@@ -156,13 +156,13 @@ def main():
 
     # The constants of the kit do not depend on what the modules define: its
     # tests are linked with other resources than the library was compiled for.
-    res = [os.path.join(TOP, "res", f) for f in os.listdir(os.path.join(TOP, "res"))
+    res = [os.path.join(TOP, "src", "res", f) for f in os.listdir(os.path.join(TOP, "src", "res"))
            if f.endswith(".grc") and f != "test.grc"]
-    kit = [os.path.join(TOP, "res", f) for f in ("core.grc", "dialogs.grc")]
+    kit = [os.path.join(TOP, "src", "res", f) for f in ("core.grc", "dialogs.grc")]
     const = []
     for name, some in (("kit", kit), ("all", res)):
         rc, err = grc("-o", name, *some)
-        check(rc == 0, "compiling res/: " + err)
+        check(rc == 0, "compiling src/res/: " + err)
         with open(name + "/gusres.h") as f:
             const.append(dict(re.findall(r"^#define (\w+) (\d+)$", f.read(), re.M)))
     check(len(const[0]) > 100 and const[0].items() <= const[1].items(),

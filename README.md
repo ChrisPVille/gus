@@ -26,17 +26,17 @@ The unit tests pass on the three targets, and so do the larger checks: a week of
 
 These pictures are made from the program of this release (`make shots`).
 
-![Desk, the home screen](images/screens/desk-home-colour.png)
+![Desk, the home screen](docs/images/screens/desk-home-colour.png)
 
-![Write on a colour terminal](images/screens/write-text-colour.png)
+![Write on a colour terminal](docs/images/screens/write-text-colour.png)
 
-![Calc on a monochrome VT100](images/screens/calc-sheet-mono.png)
+![Calc on a monochrome VT100](docs/images/screens/calc-sheet-mono.png)
 
-![A chart in Calc](images/screens/calc-chart-colour.png)
+![A chart in Calc](docs/images/screens/calc-chart-colour.png)
 
-![A month in Cal](images/screens/cal-month-colour.png)
+![A month in Cal](docs/images/screens/cal-month-colour.png)
 
-![A project chart in Plan](images/screens/plan-chart-colour.png)
+![A project chart in Plan](docs/images/screens/plan-chart-colour.png)
 
 More screens: [docs/SCREENS.md](docs/SCREENS.md).
 
@@ -45,6 +45,6 @@ More screens: [docs/SCREENS.md](docs/SCREENS.md).
 - [Release notes](docs/RELEASE-0.2.0-alpha1.md): what is in it, what DOS lacks, what is known to be wrong
 - [Tester's guide](docs/TESTING.md) and the [feedback form](docs/FEEDBACK.md)
 - [Building it](docs/BUILD.md) for the host, DOS and the CMMC-68
-- [Architecture](docs/architecture.md) and the [specification](spec.md)
+- [Architecture](docs/architecture.md) and the [specification](docs/spec.md)
 
 Licence: GPL-3.0-only, see [COPYING](COPYING) and [docs/LICENSES.md](docs/LICENSES.md).

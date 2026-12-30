@@ -8,6 +8,7 @@ the deck, and a group to the contacts. samples.sh sets the environment.
 """
 import os, sys
 
+sys.dont_write_bytecode = True          # nothing beside the sources
 from session import Pty, Session
 
 # Months of the garden: income and costs, in whole units of money.

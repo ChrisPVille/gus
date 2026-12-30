@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""dist.py --version V --arch A --strip TOOL --watcom DIR --netbsd DIR BUILDDIR
+"""dist.py --version V --arch A --strip TOOL --watcom DIR --netbsd DIR --out DIR BUILDDIR
 
-Makes the archives of a release in BUILDDIR/dist (make dist):
+Makes the archives of a release from BUILDDIR in the directory --out (make dist),
+which has to end in /V and is emptied first:
 
     gus-V-dos.zip                  GUS.EXE and what it needs, names in 8.3
     gus-V-dos-144-diskN.img        floppies of 1.44 MB with INSTALL.EXE, as many
@@ -14,15 +15,16 @@ Makes the archives of a release in BUILDDIR/dist (make dist):
 The same files give the same bytes: times are those of the commit, owners and
 order are fixed.
 """
-import argparse, gzip, hashlib, io, os, re, subprocess, sys, tarfile, time, zipfile
+import argparse, gzip, hashlib, io, os, re, shutil, subprocess, sys, tarfile, time, zipfile
 
+sys.dont_write_bytecode = True          # nothing beside the sources
 import floppy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(os.path.dirname(HERE))
 SAMPLES = ("report.gw", "budget.gc", "deck.gs", "contacts.grf", "calendar.grf", "plan.grf")
 # The parts that INSTALL.EXE asks for: overlay files with a question. Which others a
-# module needs is in res/core.grc (overlays()).
+# module needs is in src/res/core.grc (overlays()).
 PARTS = (("CALC", "Calc, the spreadsheet?"), ("SHOW", "Show, slides?"),
          ("NOTES", "Notes?"), ("CARDS", "Cards, contacts?"), ("CAL", "Cal, the calendar?"),
          ("PLAN", "Plan, tasks?"), ("TERM", "Term, the terminal?"),
@@ -46,13 +48,13 @@ def git(*args):
 
 def templates():
     """The templates of Write."""
-    return sorted(n for n in os.listdir(os.path.join(TOP, "res", "tmpl")) if n.endswith(".gw"))
+    return sorted(n for n in os.listdir(os.path.join(TOP, "src", "res", "tmpl")) if n.endswith(".gw"))
 
 class Maker:
     def __init__(self, a):
         self.v, self.b = a.version, os.path.abspath(a.build)
         self.a = a
-        self.out = os.path.join(self.b, "dist")
+        self.out = a.out and os.path.abspath(a.out)
         if not os.path.exists(os.path.join(TOP, ".git")):
             if not a.tree:
                 sys.exit("dist: a release is made from a git repository")
@@ -83,7 +85,7 @@ class Maker:
              "ENGLISH.GSD": self.built("gen", "english.gsd"),
              "COPYING.TXT": crlf(read("COPYING")), "LICENSES.TXT": crlf(read("docs/LICENSES.md")),
              "WATCOM.TXT": crlf(read(self.a.watcom, "license.txt")),
-             "SCOWL.TXT": crlf(read("res/dict/COPYRIGHT")),
+             "SCOWL.TXT": crlf(read("src/res/dict/COPYRIGHT")),
              "TESTING.TXT": crlf(read("docs/TESTING.md")), "FEEDBACK.TXT": crlf(read("docs/FEEDBACK.md")),
              "RELNOTES.TXT": crlf(read("docs/RELEASE-%s.md" % self.v)),
              "SAMPLES/GUS.INI": crlf(read(HERE, "data", "gus.ini"))}
@@ -113,12 +115,12 @@ class Maker:
         """The overlay files of the build, and for each the part it comes with. A
         file without a question comes with all parts whose modules need it by
         STR_PARTS and STR_NEEDS (src/app/appparts.c), or else always."""
-        text = read("res/core.grc").decode()
+        text = read("src/res/core.grc").decode()
         files, needs = (re.search(r'^string %s "(.*)"' % n, text, re.M).group(1).split()
                         for n in ("STR_PARTS", "STR_NEEDS"))
         needs = [{files[ord(c) - ord("a")] for c in n.split("=")[1]} for n in needs]
         asked, out = [p for p, _ in PARTS], {}
-        for n in sorted(os.listdir(os.path.join(self.b, "release", "dos"))):
+        for n in sorted(os.listdir(os.path.join(self.b, "pkg", "dos"))):
             if n.endswith(".OVL"):
                 o = n[:-4]
                 out[n] = o if o in asked else \
@@ -130,7 +132,7 @@ class Maker:
     def floppies(self):
         """The disks with INSTALL.EXE and everything packed (LT-7), in both sizes."""
         def split(name):
-            return self.built("release", "dos", name)
+            return self.built("pkg", "dos", name)
         f = dict(self.dosfiles)
         f["GUS.EXE"] = split("GUS.EXE")
         parts = {n: "SAMPLES" if n.startswith("SAMPLES/") else "base" for n in f}
@@ -186,7 +188,7 @@ class Maker:
         doc = "share/doc/gus/"
         for n in ("TESTING.md", "FEEDBACK.md", "LICENSES.md", "RELEASE-%s.md" % self.v):
             f[doc + n] = read("docs", n)
-        f[doc + "licenses/scowl.txt"] = read("res/dict/COPYRIGHT")
+        f[doc + "licenses/scowl.txt"] = read("src/res/dict/COPYRIGHT")
         for n, data in licences.items():
             f[doc + "licenses/" + n] = data
         for n in templates():
@@ -223,7 +225,7 @@ class Maker:
         return gzip.GzipFile(name, "wb", 9, mtime=self.when)
 
     def cmmc(self):
-        gus = os.path.join(self.b, "release", "cmmc", "gus")
+        gus = os.path.join(self.b, "pkg", "cmmc", "gus")
         subprocess.run([self.a.strip, "-o", gus + ".stripped", gus], check=True)
         notices = subprocess.run([sys.executable, os.path.join(HERE, "notices.py"), gus + ".map",
                                   self.a.netbsd], capture_output=True, check=True).stdout
@@ -249,23 +251,40 @@ class Maker:
         return name, len(tar)
 
 
+def not_ours(out, version):
+    """Why OUT may not be emptied for VERSION, or None: it has to be a directory
+    .../VERSION, or not to be there yet. Only looks."""
+    if not re.fullmatch(r"[0-9][0-9A-Za-z.+-]*", version):
+        return "%r is no version" % version
+    if os.path.basename(out) != version:
+        return "%r does not end in /%s" % (out, version)
+    if os.path.islink(out) or os.path.exists(out) and not os.path.isdir(out):
+        return "%r is not a directory" % out
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     for o in ("version", "arch", "strip", "watcom", "netbsd"):
         ap.add_argument("--" + o, required=True)
+    ap.add_argument("--out", help="where the archives go: dist/V")
     ap.add_argument("--tree", help="only the files of one archive, below this directory")
     ap.add_argument("--only", choices=("host", "cmmc", "dos"), default=None,
                     help="with --tree: which one; dos: only what is for DOS")
     ap.add_argument("build")
     a = ap.parse_args()
+    if not a.out and not a.tree:
+        ap.error("--out or --tree is needed")
     m = Maker(a)
     if a.tree:
         getattr(m, a.only or "host")()
         return
-    os.makedirs(m.out, exist_ok=True)
-    for n in os.listdir(m.out):
-        if n.startswith("gus-") or n == "SHA256SUMS":
-            os.remove(os.path.join(m.out, n))
+    wrong = not_ours(a.out, a.version)
+    if wrong:
+        sys.exit("dist: %s: nothing removed" % wrong)
+    if os.path.isdir(m.out):
+        shutil.rmtree(m.out)
+    os.makedirs(m.out)
     sums = ""
     made = [m.dos()] + m.floppies()
     if a.only != "dos":

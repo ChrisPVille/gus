@@ -45,7 +45,7 @@ def _dialogs():
     got = {}
     line = re.compile(r'\s+(label|text|edit|button|check|radio|combo|list|group|tabs|grid|progress)'
                       r'\s+(\S+)\s+(\d+)\s+(\d+)\s+(\d+)(?:\s+(\d+))?(?:\s+"([^"]*)")?')
-    for name in glob.glob(os.path.join(TOP, "res", "*.grc")):
+    for name in glob.glob(os.path.join(TOP, "src", "res", "*.grc")):
         cur = None
         with open(name) as f:
             for l in f:

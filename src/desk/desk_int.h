@@ -236,7 +236,7 @@ void dk_index_use(void);        /* the settings, for the searches from now on */
 /* Has the modules teach the search their files (dksearch.c). */
 void dk_find_types(void);
 
-/* The commands of res/deskx.grc: from a list with the pane worked in, or with
+/* The commands of src/res/deskx.grc: from a list with the pane worked in, or with
  * p NULL from anywhere. GE_UNSUPPORTED: none of them. *changed (may be NULL):
  * directories may have. */
 int dk_more_command(u16 cmd, const char *arg, DkPane *p, int *changed);

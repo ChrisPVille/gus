@@ -13,7 +13,7 @@
  *   wrbook.c    books of chapter files (WR-31)
  *   wrtmpl.c    templates (WR-19)
  *
- *   wrxcmd.c    their commands (res/writex.grc)
+ *   wrxcmd.c    their commands (src/res/writex.grc)
  *
  * Included by wr_int.h. */
 #ifndef WREXT_H
@@ -93,7 +93,7 @@ void wr_latin(u32 code, char *buf);
 void wr_cp_latin(int cp, u8 c, char *buf);
 
 /* ================= formats (WR-32) =================
- * Not on DOS, whose program has no room for their texts (spec.md: the filters
+ * Not on DOS, whose program has no room for their texts (docs/spec.md: the filters
  * for RTF, TeX and troff are the CMMC-68's). */
 int wr_rtf_load(TxDoc **out, IoRd *r);
 int wr_rtf_save(const TxDoc *tx, IoWr *w, int crlf);

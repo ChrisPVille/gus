@@ -20,7 +20,7 @@ static int install(void)
 
     /* On a target they are where the rig has put them for the program. */
     if (top != NULL && *top)
-        gus_fmt(dir, sizeof dir, "%s/res/tmpl", top);
+        gus_fmt(dir, sizeof dir, "%s/src/res/tmpl", top);
     else if (os_dir_lib(dir, sizeof dir) != GE_OK ||
              gus_strlcat(dir, "/tmpl", sizeof dir) >= sizeof dir ||
              os_stat(dir, &st) != GE_OK) {

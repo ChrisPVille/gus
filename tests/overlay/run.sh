@@ -8,7 +8,7 @@ rm -rf "$O"; mkdir -p "$O"
 # build MODULE... -- compiles them.
 build() {
 	for m in "$@"; do
-		OVL_HOT=$HERE/ovltest.hot python3 mk/ovl.py build "$O/$m.obj" "$HERE/$m.c" \
+		OVL_HOT=$HERE/ovltest.hot python3 tools/mk/ovl.py build "$O/$m.obj" "$HERE/$m.c" \
 		    "$O/copy/$m.c" $CC -i="$HERE" || exit 1
 	done
 }
@@ -19,11 +19,11 @@ run() {
 	t=$1; area=$2; main=$3; shift 3; objs=
 	for m in "$@"; do objs="$objs $O/$m.obj"; done
 	build "$main" "$@"
-	python3 mk/ovl.py link "$O/$t.lnk" "$*" "$main" "gate=1" "$O/$main.obj" $objs || exit 1
-	sed "s/^option area=.*/option area=$area/" mk/dos.lnk > "$O/$t-dos.lnk"
+	python3 tools/mk/ovl.py link "$O/$t.lnk" "$*" "$main" "gate=1" "$O/$main.obj" $objs || exit 1
+	sed "s/^option area=.*/option area=$area/" tools/mk/dos.lnk > "$O/$t-dos.lnk"
 	"$WLINK" option quiet @"$O/$t-dos.lnk" option map="$O/$t.map" name "$O/$t.EXE" \
 		file "$O/$main.obj" @"$O/$t.lnk" || exit 1
-	python3 mk/ovl.py check "$O/$t.EXE" "$O/$t.map" "$O/$main.obj" $objs > "$O/$t.txt" ||
+	python3 tools/mk/ovl.py check "$O/$t.EXE" "$O/$t.map" "$O/$main.obj" $objs > "$O/$t.txt" ||
 		{ cat "$O/$t.txt"; exit 1; }
 	(cd "$O" && EMU2_DEBUG=dos EMU2_DEBUG_NAME=$t timeout 120 "$EMU2" "$t.EXE" \
 		< /dev/null 2> "$t.err" | tr -d '\r' > "$t.out")

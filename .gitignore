@@ -1,6 +1,6 @@
 .tools/
 build/
+/dist/
 local.mk
 *.pyc
 __pycache__/
-/*.err

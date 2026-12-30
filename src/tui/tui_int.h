@@ -2,7 +2,7 @@
  * resource access, window internals, modal loops, label drawing.
  *
  * ================= compiled resources =================
- * tools/grc.py compiles res/ into tables (tui_grc.h) and gusres.h with their
+ * tools/grc.py compiles src/res/ into tables (tui_grc.h) and gusres.h with their
  * constants. Numbers of commands, strings, menus and dialogs start at 1; 0
  * means none.
  *

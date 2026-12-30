@@ -3,9 +3,9 @@
 
     smoke.py host|cmmc|dos BUILDDIR
 
-BUILDDIR is build/host, build/cmmc or build/dos. The program runs on a
-terminal (host: a pty; cmmc: the console of NetBSD in the emulator; dos: a
-pty under emu2). Keys are sent when a text has appeared, and what the program
+BUILDDIR is what B= says (build); the session works in BUILDDIR/smoke. The
+program runs on a terminal (host: a pty; cmmc: the console of NetBSD in the
+emulator; dos: a pty under emu2). Keys are sent when a text has appeared, and what the program
 sends is shown on a small terminal model. It must open the file manager, view
 a file and leave with status 0 and the terminal as it was. On DOS another
 session goes through Write, Find, Print and the file manager, for the overlays.
@@ -14,6 +14,7 @@ session goes through Write, Find, Print and the file manager, for the overlays.
 import argparse, codecs, fcntl, os, pty, re, select, shutil, struct, subprocess
 import sys, termios, time
 
+sys.dont_write_bytecode = True          # nothing beside the sources
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import simrun
@@ -488,9 +489,9 @@ def logged(d, env):
 
 def loads(build, d, log, parts):
     """The names of the sections loaded in each part of a session."""
-    sys.path.insert(0, os.path.join(HERE, "..", "..", "mk"))
+    sys.path.insert(0, os.path.join(HERE, "..", "mk"))
     import ovl
-    image = ovl.Image(os.path.join(d, "GUS.EXE"), os.path.join(build, "gus.map"))
+    image = ovl.Image(os.path.join(d, "GUS.EXE"), os.path.join(build, "dos", "gus.map"))
     with open(log, "rb") as f:
         data = f.read()
     ends = [at for _, at in parts[1:]] + [len(data)]
@@ -571,29 +572,29 @@ def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=Non
     return bad
 
 def host(build, show):
-    d = os.path.join(build, "smoke")
+    d = os.path.join(build, "smoke", "host")
     make_files(d)
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
-           "GUSLIB": os.path.join(build, "..", "gen")}
-    return on_pty([os.path.join(build, "gus")], d, env, 24, RUN + scenario(VT), show, 30) or \
-        on_pty([os.path.join(build, "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60) or \
-        on_pty([os.path.join(build, "gus")], d, env, 24, plan(VT), show, 30) or \
+           "GUSLIB": os.path.join(build, "gen")}
+    return on_pty([os.path.join(build, "host", "gus")], d, env, 24, RUN + scenario(VT), show, 30) or \
+        on_pty([os.path.join(build, "host", "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60) or \
+        on_pty([os.path.join(build, "host", "gus")], d, env, 24, plan(VT), show, 30) or \
         not printed(d, "plan.ps") or \
-        on_pty([os.path.join(build, "gus")], d, env, 24, slides(VT), show, 30) or \
+        on_pty([os.path.join(build, "host", "gus")], d, env, 24, slides(VT), show, 30) or \
         not printed(d, "show.ps") or \
-        on_pty([os.path.join(build, "gus")], d, env, 24, charts(VT), show, 30) or \
+        on_pty([os.path.join(build, "host", "gus")], d, env, 24, charts(VT), show, 30) or \
         not printed(d, "chart.ps") or \
-        on_pty([os.path.join(build, "gus")], d, env, 24, suggesting(VT), show, 30) or \
+        on_pty([os.path.join(build, "host", "gus")], d, env, 24, suggesting(VT), show, 30) or \
         not printed(d, "sugg.ps") or \
-        on_pty([os.path.join(build, "gus")], d, env, 24, calendar(VT), show, 30) or \
+        on_pty([os.path.join(build, "host", "gus")], d, env, 24, calendar(VT), show, 30) or \
         not printed(d, "cal.ps") or \
-        on_pty([os.path.join(build, "gus")], d, env, 24, exchange(VT), show, 30)
+        on_pty([os.path.join(build, "host", "gus")], d, env, 24, exchange(VT), show, 30)
 
 def dos(build, show):
-    d = os.path.join(build, "smoke")
+    d = os.path.join(build, "smoke", "dos")
     make_files(d)
-    shutil.copy(os.path.join(build, "gus.exe"), os.path.join(d, "GUS.EXE"))
-    shutil.copy(os.path.join(build, "..", "gendos", "gus.hlp"), os.path.join(d, "GUS.HLP"))
+    shutil.copy(os.path.join(build, "dos", "gus.exe"), os.path.join(d, "GUS.EXE"))
+    shutil.copy(os.path.join(build, "gendos", "gus.hlp"), os.path.join(d, "GUS.HLP"))
     emu = os.path.abspath(os.environ.get("EMU2", "emu2"))
     env = {"EMU2_DRIVE_C": d, "EMU2_DEFAULT_DRIVE": "C", "EMU2_CWD": "C:\\",
            "TERM": "xterm", "PATH": os.environ["PATH"], "HOME": d}
@@ -619,13 +620,13 @@ def dos(build, show):
     return overlays(build, d, [emu, "GUS.EXE"], env, show) or bad
 
 def cmmc(build, show):
-    stage = os.path.join(build, "smoke")
+    stage = os.path.join(build, "smoke", "cmmc")
     shutil.rmtree(stage, ignore_errors=True)
     for d in ("bin", "lib"):
         os.makedirs(os.path.join(stage, d))
     make_files(os.path.join(stage, "home"))
-    shutil.copy(os.path.join(build, "gus"), os.path.join(stage, "bin"))
-    shutil.copy(os.path.join(build, "..", "gen", "gus.hlp"), os.path.join(stage, "lib"))
+    shutil.copy(os.path.join(build, "cmmc", "gus"), os.path.join(stage, "bin"))
+    shutil.copy(os.path.join(build, "gen", "gus.hlp"), os.path.join(stage, "lib"))
     for steps in RUN + scenario(VT), modules(VT) + switching(VT) + LEAVE, plan(VT), slides(VT), \
             charts(VT), suggesting(VT), calendar(VT), exchange(VT):
         if cmmc_session(stage, steps, show):

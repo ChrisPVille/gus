@@ -557,7 +557,7 @@ static int rest(ScrEvent *ev, u32 start, u16 timeout_ms, int shared)
     }
 #ifndef GUS_DOS
     /* The first dialog would wait 40 to 80 ms for its code to come from the
-     * disk: calls that do nothing, to both ends of it (see mk/cmmc.hot), have
+     * disk: calls that do nothing, to both ends of it (see tools/mk/cmmc.hot), have
      * it read now. On DOS they would drive another overlay out. */
     if (!warm) {
         warm = 1;

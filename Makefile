@@ -14,12 +14,16 @@
 #   make gate-g2     the checks of gate G2: a week of work on all targets
 #   make sizes       text/data sizes per library for cmmc and dos
 #
+# Everything a build or a test writes goes into $(B), release files into
+# $(DIST)/<version> (docs/BUILD.md, "Where things go").
+#
 # Sources: every src/<dir>/*.c belongs to the library, except src/main (the
-# programs). Files named *_unix.c build for host and cmmc only, *_dos.c for
+# programs); src/res has the resources. Files named *_unix.c build for host and cmmc only, *_dos.c for
 # DOS only. Every tests/unit/t_*.c is one test program.
 
 TOP := $(abspath .)
 B := build
+DIST ?= dist
 
 # ---- tool locations (override in the environment or local.mk) ----
 -include local.mk
@@ -34,21 +38,26 @@ EMU2 ?= $(TOP)/.tools/emu2/emu2
 FP882 ?= $(abspath ../cmmc-68-netbsd/src/sys/arch/cmmc68/fp882)
 export WATCOM
 export SIM NBIMAGE NBTOOLS
+# Python would keep compiled modules beside the sources.
+export PYTHONDONTWRITEBYTECODE := 1
+# Compilers, Ghostscript and the gates have their temporary files here, too.
+$(shell mkdir -p $(B)/tmp)
+export TMPDIR := $(abspath $(B))/tmp
 
-LIBDIRS := $(filter-out src/main src/include,$(wildcard src/*))
+LIBDIRS := $(filter-out src/main src/include src/res,$(wildcard src/*))
 INCS := -Isrc/include $(addprefix -I,$(LIBDIRS)) -Itests/unit -I$(B)/gen
 ALLSRC := $(wildcard $(addsuffix /*.c,$(LIBDIRS)))
 GENSRC :=
--include mk/gen.mk
--include mk/dict.mk
+-include tools/mk/gen.mk
+-include tools/mk/dict.mk
 SRC_COMMON := $(filter-out %_unix.c %_dos.c,$(ALLSRC))
 SRC_UNIX := $(SRC_COMMON) $(filter %_unix.c,$(ALLSRC))
-include mk/full.mk
+include tools/mk/full.mk
 SRC_DOS := $(filter-out $(FULLSRC),$(SRC_COMMON) $(filter %_dos.c,$(ALLSRC)))
 MAINSRC := $(wildcard src/main/*.c)
 TESTSRC := $(wildcard tests/unit/t_*.c)
 TESTS := $(patsubst tests/unit/%.c,%,$(TESTSRC))
-# The tests of the kit have resources of their own (mk/gen.mk): their objects
+# The tests of the kit have resources of their own (tools/mk/gen.mk): their objects
 # come before the library.
 KITTESTS := $(filter t_tui_%,$(TESTS))
 HDRS := $(wildcard src/*/*.h) $(wildcard tests/unit/*.h) $(GENHDR) $(B)/kit/gusres.h
@@ -106,11 +115,11 @@ MOBJ := $(patsubst %.c,$(B)/cmmc/obj/%.o,$(SRC_UNIX) $(GENSRC)) \
 	$(B)/cmmc/obj/src/os/os_fpu_m68k.o
 FP882_H := $(FP882)/fp882asm.h $(FP882)/fp882reg.h
 
-# What start-up needs lies together in the program (mk/cmmc.hot).
+# What start-up needs lies together in the program (tools/mk/cmmc.hot).
 MORDER := $(B)/cmmc/order.ld
-$(MORDER): mk/cmmc.hot mk/order.py
+$(MORDER): tools/mk/cmmc.hot tools/mk/order.py
 	@mkdir -p $(dir $@)
-	@python3 mk/order.py $< > $@
+	@python3 tools/mk/order.py $< > $@
 
 $(FP882_H):
 	@echo "$@ is missing: set FP882 to the fp882 directory of" \
@@ -167,6 +176,9 @@ $(WLINKFIX): $(WBIN)/wlink tools/wlinkfix.py
 WCFLAGS := -q -ml -0 -os -zc -zt64 -bt=dos -wx -we -wcd=303 -fpi \
 	$(subst -I,-i=,$(INCS)) -dGUS_DOS=1
 WSTACK ?= 16384
+# What the compiler makes: the object, and beside it a file with its messages
+# if there are any. Without -fr that one goes into the current directory.
+WOUT = -fo=$1.obj -fr=$1.err
 DOBJ = $(patsubst %.c,$(B)/dos/obj/%.obj,$(SRC_DOS) $(GENSRC_DOS))
 
 # The driver for the 8087 has the chip's own instructions: it is asked for only
@@ -175,7 +187,7 @@ $(B)/dos/obj/src/os/os_fpu_dos.obj: WCFLAGS += -fpi87
 $(B)/dos/gobj/src/os/os_fpu_dos.obj: GFLAGS += -fpi87
 $(B)/dos/obj/%.obj: %.c $(HDRS)
 	@mkdir -p $(dir $@)
-	@$(WENV) $(WCC) $(WCFLAGS) -fo=$@ $<
+	@$(WENV) $(WCC) $(WCFLAGS) $(call WOUT,$(basename $@)) $<
 $(B)/dos/gus.lib: $(DOBJ)
 	@mkdir -p $(dir $@); rm -f $@ $(B)/dos/gus.lbc
 	@for o in $(DOBJ); do echo "+$$o"; done > $(B)/dos/gus.lbc
@@ -184,13 +196,13 @@ KITD := $(patsubst %.c,$(B)/dos/obj/%.obj,$(KITSRC))
 $(KITTESTS:%=$(B)/dos/tests/%.exe): $(B)/dos/tests/%.exe: tests/unit/%.c $(KITD) $(B)/dos/gus.lib
 	@mkdir -p $(dir $@) $(B)/dos/obj/tests
 	@$(WENV) $(WCC) -i=$(B)/kit $(filter-out -we,$(WCFLAGS)) -wcd=201 \
-		-fo=$(B)/dos/obj/tests/$*.obj $<
+		$(call WOUT,$(B)/dos/obj/tests/$*) $<
 	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) \
 		option map=$(B)/dos/tests/$*.map name $@ \
 		file $(B)/dos/obj/tests/$*.obj $(addprefix file ,$(KITD)) library $(B)/dos/gus.lib
 $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.lib
 	@mkdir -p $(dir $@) $(B)/dos/obj/tests
-	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 -fo=$(B)/dos/obj/tests/$*.obj $<
+	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 $(call WOUT,$(B)/dos/obj/tests/$*) $<
 	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) \
 		option map=$(B)/dos/tests/$*.map name $@ \
 		file $(B)/dos/obj/tests/$*.obj library $(B)/dos/gus.lib
@@ -198,23 +210,23 @@ $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.lib
 # stack frames the overlay manager needs (-of), and constants in data segments
 # (no -zc): a pointer to a constant must stay good when a section is thrown
 # out, and all files must agree on where an extern constant lies.
-include mk/ovl.mk
+include tools/mk/ovl.mk
 GFLAGS := $(filter-out -zc,$(WCFLAGS)) -s -of
 GOBJ := $(patsubst %.c,$(B)/dos/gobj/%.obj,$(MAINSRC) $(SRC_DOS) $(GENSRC_DOS))
 GOVL := $(filter $(addprefix %/,$(addsuffix .obj,$(OVLMODS))),$(GOBJ))
 GROOT := $(filter-out $(GOVL) $(B)/dos/gobj/src/main/%,$(GOBJ))
-$(GOBJ): $(B)/dos/gobj/%.obj: %.c $(HDRS) mk/ovl.py mk/ovl.hot
+$(GOBJ): $(B)/dos/gobj/%.obj: %.c $(HDRS) tools/mk/ovl.py tools/mk/ovl.hot
 	@mkdir -p $(dir $@)
-	@$(WENV) python3 mk/ovl.py build $@ $< $(B)/dos/hot/$(notdir $<) $(WCC) $(GFLAGS)
+	@$(WENV) python3 tools/mk/ovl.py build $@ $< $(B)/dos/hot/$(notdir $<) $(WCC) $(GFLAGS)
 $(B)/dos/root.lib: $(GROOT)
 	@rm -f $@; printf '+%s\n' $(GROOT) > $(B)/dos/root.lbc
 	@$(WENV) wlib -q -n -b $@ @$(B)/dos/root.lbc
-$(B)/dos/gus.exe: $(GOBJ) $(B)/dos/root.lib mk/dos.lnk mk/ovl.mk mk/ovl.py $(WLINK)
-	@$(WENV) python3 mk/ovl.py link $(B)/dos/gus.lnk "$(OVL)" "$(RESIDENT)" "$(OVL_OPTIONS)" $(GOBJ)
-	@$(WENV) $(WLINK) option quiet @mk/dos.lnk option map=$(B)/dos/gus.map \
+$(B)/dos/gus.exe: $(GOBJ) $(B)/dos/root.lib tools/mk/dos.lnk tools/mk/ovl.mk tools/mk/ovl.py $(WLINK)
+	@$(WENV) python3 tools/mk/ovl.py link $(B)/dos/gus.lnk "$(OVL)" "$(RESIDENT)" "$(OVL_OPTIONS)" $(GOBJ)
+	@$(WENV) $(WLINK) option quiet @tools/mk/dos.lnk option map=$(B)/dos/gus.map \
 		name $@ $(patsubst src/main/%.c,file $(B)/dos/gobj/src/main/%.obj,$(MAINSRC)) \
 		@$(B)/dos/gus.lnk library $(B)/dos/root.lib
-	@python3 mk/ovl.py check $@ $(B)/dos/gus.map $(GOBJ) || { rm -f $@; exit 1; }
+	@python3 tools/mk/ovl.py check $@ $(B)/dos/gus.map $(GOBJ) || { rm -f $@; exit 1; }
 
 DOSBINS := $(if $(MAINSRC),$(B)/dos/gus.exe)
 dos: $(B)/dos/gus.lib $(DOSBINS) $(GENDOS)/gus.hlp
@@ -225,14 +237,14 @@ test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(DOSTESTS))) $(DOSBINS) 
 # ----------------------------------------------------------------- smoke
 .PHONY: smoke smoke-cmmc smoke-dos
 smoke: $(B)/host/gus
-	@python3 tools/rig/smoke.py host $(B)/host
-	@python3 tools/rig/term.py host $(B)/host
+	@python3 tools/rig/smoke.py host $(B)
+	@python3 tools/rig/term.py host $(B)
 smoke-cmmc: $(B)/cmmc/gus
-	@python3 tools/rig/smoke.py cmmc $(B)/cmmc
-	@python3 tools/rig/term.py cmmc $(B)/cmmc
+	@python3 tools/rig/smoke.py cmmc $(B)
+	@python3 tools/rig/term.py cmmc $(B)
 smoke-dos: $(B)/dos/gus.exe $(GENDOS)/gus.hlp
-	@python3 mk/ovl.py budget $(B)/dos/gus.exe $(B)/dos/gus.map
-	@EMU2=$(EMU2) python3 tools/rig/smoke.py dos $(B)/dos
+	@python3 tools/mk/ovl.py budget $(B)/dos/gus.exe $(B)/dos/gus.map
+	@EMU2=$(EMU2) python3 tools/rig/smoke.py dos $(B)
 
 # ------------------------------------------------------------------ gate
 # Gate G1: Write from the editor to paper on all targets (tests/gate/g1.py).
@@ -270,12 +282,12 @@ $(B)/host/bench/%: tests/bench/%.c $(B)/host/libgus.a
 	$(HCC) $(HSTD) $(HCFLAGS) -Wno-missing-prototypes -o $@ $< $(B)/host/libgus.a
 $(B)/dos/bench/%.exe: tests/bench/%.c $(B)/dos/gus.lib
 	@mkdir -p $(dir $@) $(B)/dos/obj/bench
-	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 -fo=$(B)/dos/obj/bench/$*.obj $<
+	@$(WENV) $(WCC) $(filter-out -we,$(WCFLAGS)) -wcd=201 $(call WOUT,$(B)/dos/obj/bench/$*) $<
 	@$(WENV) wlink option quiet system dos option stack=$(WSTACK) name $@ \
 		file $(B)/dos/obj/bench/$*.obj library $(B)/dos/gus.lib
 
 # --------------------------------------------------------------- release
-include mk/dist.mk
+include tools/mk/dist.mk
 
 # ----------------------------------------------------------------- sizes
 sizes: cmmc dos

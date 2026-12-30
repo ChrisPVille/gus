@@ -5,17 +5,17 @@
 # directory) that is not named here lies in the resident part. The compiled
 # resources (gr_*.c) are sections, too: src/tui/tui_grc.h.
 #
-# MODULE_h is the half of a module that mk/ovl.hot lists under that name. The
+# MODULE_h is the half of a module that tools/mk/ovl.hot lists under that name. The
 # other half goes where MODULE is named here, or lies in the resident part.
 
 #
-# What a loop needs has to fit into the 80 KB of the area together (mk/dos.lnk). Big sections
+# What a loop needs has to fit into the 80 KB of the area together (tools/mk/dos.lnk). Big sections
 # of which a loop needs a part are split for that (the store of record files:
 # 44 KB in two sections took a third of the loads); small ones that are always
 # called together are joined, and modules everybody calls (gusio) are resident.
 # Typing and moving in Calc takes 78 KB: cawin_h, fmdec_h, cacalc_h, caop_h and
 # fmcomp_h with what is beside them. On a machine with an 8087 os_fpu_dos comes to that.
-# Files of FULLONLY (mk/full.mk) may stand here, too: they are passed over.
+# Files of FULLONLY (tools/mk/full.mk) may stand here, too: they are passed over.
 OVL := \
 	os_dos+os_ser_dos os_prn_dos \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
@@ -70,8 +70,8 @@ OVL := \
 	mtmain+mtjrnl adcheck adstat+admain os_disk_dos mtdump mtmigr apptitle apptitdo appparts \
 	tmwin+teemu tmconn tmtext+tmdial+tmback tmxfer+tmxfui \
 	scr_tty+scr_key+scr_move tui_slice gr_maps \
-	$(patsubst res/%.grc,gr_%,$(filter-out res/dialogs.grc,$(GRCS))) \
-	$(patsubst res/%.grc,gr_%_m,$(filter-out res/dialogs.grc,$(GRCS)))
+	$(patsubst src/res/%.grc,gr_%,$(filter-out src/res/dialogs.grc,$(GRCS))) \
+	$(patsubst src/res/%.grc,gr_%_m,$(filter-out src/res/dialogs.grc,$(GRCS)))
 # What stays resident as a whole, on purpose: the paths of a key, a repaint and
 # an idle slice. A module that is in neither list stops the build.
 RESIDENT := main gusio guscore guscrc gusdate gussort gusmem gusres os_path os_irq_dos \
@@ -113,12 +113,12 @@ OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_l
 # For those without a table of modules: main.c has that of the program.
 $(B)/dos/nomods.lib: tests/unit/nomods.c $(HDRS)
 	@mkdir -p $(dir $@) $(B)/dos/obj/tests; rm -f $@
-	@$(WENV) $(WCC) $(GFLAGS) -fo=$(B)/dos/obj/tests/nomods.obj $<
+	@$(WENV) $(WCC) $(GFLAGS) $(call WOUT,$(B)/dos/obj/tests/nomods) $<
 	@$(WENV) wlib -q -n -b $@ +$(B)/dos/obj/tests/nomods.obj
 $(addprefix $(B)/dos/tests/,$(addsuffix .exe,$(OVLTESTS))): \
     $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.exe $(B)/dos/nomods.lib
 	@mkdir -p $(dir $@) $(B)/dos/obj/tests
-	@$(WENV) $(WCC) $(filter-out -we,$(GFLAGS)) -wcd=201 -fo=$(B)/dos/obj/tests/$*.obj $<
-	@$(WENV) $(WLINK) option quiet @mk/dos.lnk option map=$(B)/dos/tests/$*.map \
+	@$(WENV) $(WCC) $(filter-out -we,$(GFLAGS)) -wcd=201 $(call WOUT,$(B)/dos/obj/tests/$*) $<
+	@$(WENV) $(WLINK) option quiet @tools/mk/dos.lnk option map=$(B)/dos/tests/$*.map \
 		name $@ file $(B)/dos/obj/tests/$*.obj @$(B)/dos/gus.lnk \
 		library $(B)/dos/root.lib library $(B)/dos/nomods.lib

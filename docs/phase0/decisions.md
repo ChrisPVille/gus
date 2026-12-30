@@ -314,7 +314,7 @@ Decision, in this order:
 2. Cold overlay sections of one directory are merged up to about 24 KB by the
    build tooling; hot sections stay as they are.
 3. Before the alpha: a generated gate per section (one vector for a section's
-   functions called from other sections), in mk/ovl.py, without changes to the
+   functions called from other sections), in tools/mk/ovl.py, without changes to the
    C sources.
 Fallback if Phases 3 and 4 still break the resident budget: three or four
 grouped executables (Desk+Write, Calc+Show, Cards+Cal+Plan+Notes, Term+tools).

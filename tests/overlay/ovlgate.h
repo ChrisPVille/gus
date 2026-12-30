@@ -1,4 +1,4 @@
-/* ovlgate.h -- functions that sections call through gates (mk/ovl.py, STUB):
+/* ovlgate.h -- functions that sections call through gates (tools/mk/ovl.py, STUB):
  * each way of passing arguments and results. */
 #ifndef OVLGATE_H
 #define OVLGATE_H

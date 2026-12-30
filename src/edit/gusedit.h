@@ -16,7 +16,7 @@
  *     destroy    ed_free, then doc_close
  *
  * and calls ed_place() for TUI_EV_RESIZE. Use KC_EDIT as the key context.
- * The commands are listed in res/edit.grc and res/core.grc.
+ * The commands are listed in src/res/edit.grc and src/res/core.grc.
  *
  * Every change of the text is an operation given to doc_apply(). The view
  * listens to its document: whoever changes it (this view, another one, undo,

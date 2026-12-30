@@ -1,5 +1,5 @@
 /* ca123.c -- the menu of 1-2-3 (CA-20): "/" opens a line of words, chosen by
- * their first letters. The tree is data, STR_SL_* in res/xcalc.grc:
+ * their first letters. The tree is data, STR_SL_* in src/res/xcalc.grc:
  *
  *     Name|what it does|action      one line for each item
  *

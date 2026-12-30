@@ -48,9 +48,9 @@ their own; only the pattern compiler, the commands of a dialog and nested macros
 
 ### Halves
 
-`mk/ovl.hot` can name the functions of a module twice. Those after `caop:`
+`tools/mk/ovl.hot` can name the functions of a module twice. Those after `caop:`
 are resident. Those after `caop_h:` go into a second object, `caop_h.obj`,
-which `mk/ovl.mk` treats as a module of its own. `mk/ovl.py` makes both from
+which `tools/mk/ovl.mk` treats as a module of its own. `tools/mk/ovl.py` makes both from
 the one source: static functions and data that both need get global names,
 and the link fails if both define the same thing.
 
@@ -97,11 +97,11 @@ of DOS below the program, a PC up to 70 KB.
 
 What helped:
 
-- Cold halves of resident modules. `MODULE_h:` in `mk/ovl.hot` also works for a
+- Cold halves of resident modules. `MODULE_h:` in `tools/mk/ovl.hot` also works for a
   module that is resident: list what no key, repaint or idle slice needs, and
-  name `MODULE_h` in `mk/ovl.mk`. The editor, the text store and the start and
+  name `MODULE_h` in `tools/mk/ovl.mk`. The editor, the text store and the start and
   end of a session gave 15 KB.
-- `mk/ovl.py` made only the first of several definitions of a hot function
+- `tools/mk/ovl.py` made only the first of several definitions of a hot function
   resident (`#if` variants), at times the one that is not compiled.
 - Big sections split where a trace showed that half of one is dead weight in
   a loop: clwin and gusrep, the record store and the lists of Cards.
@@ -136,13 +136,13 @@ Traced on a3a94a6, Cal's session went from 477 loads to 226. Show
 exported a deck of 11 slides with 41 loads in all (49 with the new work); before,
 each slide took about 40.
 
-Every module has to be in `OVL` or in `RESIDENT` (`mk/ovl.mk`). One that is
+Every module has to be in `OVL` or in `RESIDENT` (`tools/mk/ovl.mk`). One that is
 in neither stopped the build then (now a warning, and `make dist` fails): a snapshot with six new files had grown to
 239,442 bytes without a word.
 
 The overlay table and the vectors (10 bytes each, 1,900 of them) share 64 KB
 with the last packed segment of code, which is 32 KB at most now
-(`mk/dos.lnk`); with 48 KB five tests did not link.
+(`tools/mk/dos.lnk`); with 48 KB five tests did not link.
 
 ## Fourth pass: Phase 2 whole, gates, the edition for DOS (DR-20)
 
@@ -205,15 +205,15 @@ function behind a gate returns straight to the manager as before. ES is free: no
 calling conventions passes anything in it or keeps it over a call, and a scan of
 all objects found no function that reads it before setting it. Functions
 whose address is taken, and those that resident code calls, keep their
-vectors. `mk/ovl.py` does this to copies of the objects (`dos/gus.gat`), so the
-C sources know nothing of it. `OVL_GATE := 0` in `mk/ovl.mk` turns it off;
+vectors. `tools/mk/ovl.py` does this to copies of the objects (`dos/gus.gat`), so the
+C sources know nothing of it. `OVL_GATE := 0` in `tools/mk/ovl.mk` turns it off;
 `tests/overlay` tests it.
 
 ### The rows marked Full
 
-`mk/full.mk` lists the files that are not compiled for DOS (`FULLONLY`), 59 of
+`tools/mk/full.mk` lists the files that are not compiled for DOS (`FULLONLY`), 59 of
 them, and their tests. In files that both editions share, code within
-`#ifdef GUS_FULL` is absent on DOS. `res/full.lst` lists the commands, menu items,
+`#ifdef GUS_FULL` is absent on DOS. `src/res/full.lst` lists the commands, menu items,
 controls and help topics that `tools/grc.py --leave-out` drops; the numbers
 in gusres.h stay the same. A command that is dropped has no name: menus, palette, keys, the
 slash menu and macros cannot reach it. If a DOS file uses something of a file that is
@@ -267,11 +267,11 @@ Keys in Plan, Cal and Show load 2 to 5 sections the first time, then none or one
 
 ### A new file
 
-Put its name into `OVL` in `mk/ovl.mk`: alone, or with `+` beside the modules it
+Put its name into `OVL` in `tools/mk/ovl.mk`: alone, or with `+` beside the modules it
 always works with. If a key, an idle slice or the tick needs some of its
-functions, name these in `mk/ovl.hot`; if all of it, put it into
-`RESIDENT`. A file of a Full row goes into `mk/full.mk` instead, its commands into
-`res/full.lst`. A file with no place gets a section and a warning; `make dist` fails.
+functions, name these in `tools/mk/ovl.hot`; if all of it, put it into
+`RESIDENT`. A file of a Full row goes into `tools/mk/full.mk` instead, its commands into
+`src/res/full.lst`. A file with no place gets a section and a warning; `make dist` fails.
 Then `make smoke-dos` counts the loads.
 
 ## Where the bytes were
@@ -348,10 +348,10 @@ in the meantime, in other work.
 | Stack | 16,384 |
 | Overlay area, 37 sections of 210,096 bytes in all | 65,536 |
 
-- `mk/ovl.mk` lists the sections and the modules that are resident.
-- `mk/ovl.hot` lists functions of overlaid modules that stay resident.
-- `mk/dos.lnk` holds the fixed options of the linker.
-- `mk/ovl.py` compiles (`build`), writes the sections for the linker
+- `tools/mk/ovl.mk` lists the sections and the modules that are resident.
+- `tools/mk/ovl.hot` lists functions of overlaid modules that stay resident.
+- `tools/mk/dos.lnk` holds the fixed options of the linker.
+- `tools/mk/ovl.py` compiles (`build`), writes the sections for the linker
   (`link`), checks the result (`check`, on each link), compares it with the
   budget (`budget`, in `make smoke-dos`) and counts loads (`loads`).
 - `tests/overlay/` tests function pointers (`make test-dos`).
@@ -410,18 +410,18 @@ pauses.
 1. Function pointers may go anywhere, also to static functions. The linker
    leads each through a resident vector. `tests/overlay` proves it.
 2. The compiler loads the segment only once when two functions of one file are
-   used together; the linker then misses the second. `mk/ovl.py` finds these
+   used together; the linker then misses the second. `tools/mk/ovl.py` finds these
    functions and compiles the file again with a table that names them. Nothing
-   to do, but compile files of GUS.EXE only through `mk/ovl.py`.
+   to do, but compile files of GUS.EXE only through `tools/mk/ovl.py`.
 3. No constants in code (`-zc`) in GUS.EXE: a pointer to one goes bad when its
    section moves. This departs from DR-13; unit tests still use `-zc`.
 4. Declare an extern constant in a header that its own file includes, so that
    all files agree on where it lies. The check reports a file that does not.
-5. (Calc and Cards: `MODULE_h` in `mk/ovl.hot`, see Halves.) A function that runs for a key, in an idle slice of normal typing or on the
-   tick belongs in a resident module or in `mk/ovl.hot`, with the functions it
-   calls. Its file keeps its name in `mk/ovl.mk`.
+5. (Calc and Cards: `MODULE_h` in `tools/mk/ovl.hot`, see Halves.) A function that runs for a key, in an idle slice of normal typing or on the
+   tick belongs in a resident module or in `tools/mk/ovl.hot`, with the functions it
+   calls. Its file keeps its name in `tools/mk/ovl.mk`.
 6. What an interrupt or DOS calls (`crit_error`) must be resident.
-7. A new module needs a place in `mk/ovl.mk` (see "A new file"). Give it a
+7. A new module needs a place in `tools/mk/ovl.mk` (see "A new file"). Give it a
    section unless rule 5 or 6 applies. Join modules that always work together.
 8. Static data is always resident, also that of overlaid modules. Take large
    buffers from gusmem while they are needed.

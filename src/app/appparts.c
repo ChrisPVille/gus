@@ -42,7 +42,7 @@ static const char *word(const char *p, char *to)
 }
 
 /* STR_PARTS has the names of the files: a, b, c ... STR_NEEDS has the modules and
- * the parts of res/, and which files each needs: "calc=ah". */
+ * the parts of src/res/, and which files each needs: "calc=ah". */
 void app_parts_look(void)
 {
     char path[GUS_PATH_MAX], name[16], text[200], *e;

@@ -12,7 +12,7 @@
 #   notes of the slide          Alt+U                 Esc u
 #   level of a paragraph        Tab, Shift+Tab        Tab, Esc ;
 #
-# F6 and F9 belong to commands of Notes that mean the same (res/notes.grc);
+# F6 and F9 belong to commands of Notes that mean the same (src/res/notes.grc);
 # Show answers to them.
 
 # ---- commands ----

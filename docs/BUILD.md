@@ -1,7 +1,7 @@
 # Building, running and testing GUS
 
 One Makefile builds GUS for three systems. Everything it makes lies below
-`build/`, or where `B=` says. The commands for the host were tried with an empty
+`build/`, or where `B=` says; only the files of a release go to `dist/`. The commands for the host were tried with an empty
 build directory on 2026-12-30, on the machine described under [Versions](#versions).
 
 | Target | Command | Makes | Needs |
@@ -12,6 +12,33 @@ build directory on 2026-12-30, on the machine described under [Versions](#versio
 | DOS | `make dos` | `build/dos/gus.exe` | Open Watcom in `.tools/ow` |
 
 Add `-j8` or so. `host` takes 5 s with 16 jobs, about a minute with one.
+
+## Where things go
+
+Nothing is written beside the sources: a build, a test or a rig writes into its build
+directory, and `make dist` into `dist/`. Git ignores both. There is one
+directory for each build, `make B=build/<name> ...`; without `B=` it is `build/` itself.
+
+| In the build directory | What |
+|---|---|
+| `gen/`, `gendos/`, `kit/` | compiled resources, help and dictionaries: all targets, DOS, tests of the kit |
+| `host/`, `cmmc/`, `dos/` | objects, programs and tests of a target; `run/` or `stage/` in it is where its tests ran. The messages of Open Watcom (`.err`) lie beside the objects |
+| `release/` | the program for use on this machine (`make release-host`) |
+| `smoke/` | the sessions of `make smoke`, `smoke-dos` and `smoke-cmmc` |
+| `gate/`, `gate2/` | gates G1 and G2 |
+| `print-*/`, `dict-test/`, `grc-test/`, `shots/`, `samples/` | the other checks, and work on pictures and samples |
+| `pkg/` | packaging: what `make dist` and `make install` put together, and `check/`, where `make dist-check` unpacks |
+| `log/` | logs of the rigs; put the output of your own runs here, too |
+| `tmp/` | temporary files (`TMPDIR` of all that make runs) |
+
+`dist/<version>/` has the archives, the images of the floppies and `SHA256SUMS`. `make dist`
+empties the directory of its version first, whatever is in it, and leaves those of other
+versions alone: for a trial add `DIST=build/<name>/dist`.
+`make clean` removes the build directory, never `dist/`.
+
+Exceptions: `make samples` and `make shots` renew `samples/`, `docs/images/screens/` and
+`docs/SCREENS.md`, which are in git; `make shots` uses `/tmp/tester` as the home directory while
+it runs, because the pictures show that path; the first `make dos` makes `.tools/ow-gus/`.
 
 ## With only this repository
 
@@ -86,7 +113,7 @@ for help and dictionary in `/usr/share/gus`:
 
 **DOS.** `GUS.EXE`, `GUS.HLP` and `ENGLISH.GSD` go into one directory of a hard disk;
 the program makes `GUSCFG` and `GUSDATA` there. The DOS edition has a help file of its own,
-`build/gendos/gus.hlp`, without what is not in it (`mk/full.mk`, `res/full.lst`); the
+`build/gendos/gus.hlp`, without what is not in it (`tools/mk/full.mk`, `src/res/full.lst`); the
 dictionary is `build/gen/english.gsd`. Under emu2, with that directory as drive C:
 
     mkdir -p build/try && cp build/dos/gus.exe build/gendos/gus.hlp build/gen/english.gsd build/try
@@ -101,11 +128,11 @@ dictionary and samples below `/usr/local`; `PREFIX=` and `DESTDIR=` change that,
 
     make install TARGET=cmmc DESTDIR=/path/of/the/root
 
-`make dist` also makes the floppies for DOS, `build/dist/gus-V-dos-144-diskN.img` for
+`make dist` also makes the floppies for DOS, `dist/V/gus-V-dos-144-diskN.img` for
 1.44 MB (two disks) and `...-720-diskN.img` for 720 KB (three). Both sets hold the same packed files
 on as many disks as these need; `INSTALL.LST` on the first disk is the list that INSTALL.EXE goes
 by. `make dist` prints the number of disks and what is free on each. `python3
-tools/release/distcheck.py --version V --only floppy build` installs from both under emu2. On a PC
+tools/release/distcheck.py --version V --dist dist/V --only floppy build` installs from both under emu2. On a PC
 insert disk 1 and type `A:` and `INSTALL`; `INSTALL /F` makes a floppy of 1.44 MB that Write runs
 from (the program no longer fits on one of 720 KB).
 

@@ -1,5 +1,5 @@
 # cmmc.hot -- what runs and what is read or written before the first screen is
-# there: functions, constants and variables. mk/order.py makes a section ordering
+# there: functions, constants and variables. tools/mk/order.py makes a section ordering
 # file of it, and the linker lays them out side by side. A page of 4 KB that is
 # touched for the first time takes 5 ms, and reading 8 KB from the disk 44 ms:
 # strewn over the program they cost 0.3 s and 1.2 s. A name that does not exist

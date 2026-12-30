@@ -14,7 +14,7 @@
 #endif
 
 /* What docs/phase0/catalogue.md marks "Full" is not in the DOS edition: whole
- * files are in FULLONLY of mk/ovl.mk, commands in res/full.lst, and code in
+ * files are in FULLONLY of tools/mk/ovl.mk, commands in src/res/full.lst, and code in
  * files that DOS needs is within this. */
 #ifdef GUS_UNIX
 #define GUS_FULL 1
@@ -40,7 +40,7 @@ typedef long i32;
 
 #define GUS_VERSION_MAJOR 0
 #define GUS_VERSION_MINOR 2
-#define GUS_VERSION_STR "0.2.0-alpha1"   /* as the file VERSION */
+#define GUS_VERSION_STR "0.2.0-alpha2-dev"   /* as the file VERSION */
 
 /* No object, block or buffer is larger than this (design rule 4). */
 #define GUS_BLOCK_MAX 32768UL

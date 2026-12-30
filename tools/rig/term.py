@@ -12,6 +12,7 @@ has no line here: emu2 knows no serial port.
 """
 import argparse, os, pty, re, select, shutil, struct, sys, threading, time, tty
 
+sys.dont_write_bytecode = True          # nothing beside the sources
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import smoke
@@ -311,15 +312,15 @@ def read(path):
         return f.read()
 
 def host(build, show):
-    d = os.path.join(build, "term")
+    d = os.path.join(build, "smoke", "term-host")
     fd, slave = pty.openpty()
     tty.setraw(slave)
     prepare(d, os.ttyname(slave))
     far = Far(PtyLine(fd))
     far.start()
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
-           "GUSLIB": os.path.join(build, "..", "gen")}
-    bad = smoke.on_pty([os.path.join(build, "gus")], d, env, 24, steps(smoke.VT), show, 90)
+           "GUSLIB": os.path.join(build, "gen")}
+    bad = smoke.on_pty([os.path.join(build, "host", "gus")], d, env, 24, steps(smoke.VT), show, 90)
     far.stop = True
     far.join(5)
     bad = judge(far, read(os.path.join(d, "gus", "far.bin")), read(os.path.join(d, "gus", "term.txt"))) or bad
@@ -330,10 +331,10 @@ def host(build, show):
 def cmmc(build, show):
     sys.path.insert(0, os.path.join(HERE, "..", "..", "tests", "gate"))
     import g2rig
-    work = os.path.join(build, "term")
+    work = os.path.join(build, "smoke", "term-cmmc")
     prepare(work + ".home", "/dev/ttyd1")
     files = {".gus/term.ini": read(os.path.join(work + ".home", ".gus", "term.ini")), "near.bin": NEAR}
-    m = g2rig.Cmmc(os.path.dirname(build), os.path.join(work, "machine"))
+    m = g2rig.Cmmc(build, os.path.join(work, "machine"))
     m.make(files)
     try:
         m.boot(int(time.time()))

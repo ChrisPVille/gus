@@ -297,10 +297,10 @@ palette and macros are four ways of producing the same command id.
 ```mermaid
 flowchart LR
     subgraph res[Resources, compiled by tools/grc.py]
-        R1[res/core.grc, dialogs.grc]
-        R2[res/edit.grc]
-        R3[res/desk.grc, write.grc]
-        HLP[res/help/*.txt]
+        R1[src/res/core.grc, dialogs.grc]
+        R2[src/res/edit.grc]
+        R3[src/res/desk.grc, write.grc]
+        HLP[src/res/help/*.txt]
     end
     R1 & R2 & R3 --> GEN[gusres.c / gusres.h<br/>command ids, strings, menus,<br/>dialogs, key maps cua and vt100]
     HLP --> GH[gus.hlp<br/>read on demand]
@@ -554,7 +554,7 @@ holds for `tui_step()` with a timeout.
 
 ```mermaid
 flowchart LR
-    SRC[one C89 source tree<br/>src/, res/, tests/] --> H[host: gcc, ASan + UBSan, -Werror]
+    SRC[one C89 source tree<br/>src/ with src/res/, tests/] --> H[host: gcc, ASan + UBSan, -Werror]
     SRC --> M[CMMC-68: m68010--netbsdelf-gcc,<br/>static, NetBSD sysroot]
     SRC --> X[DOS: Open Watcom, large model, 8086 code]
 
@@ -562,7 +562,7 @@ flowchart LR
     M --> SIM[CMMC-68 emulator booting the NetBSD image,<br/>tests and benchmarks on a staged disk image<br/>tools/rig/simrun.py]
     X --> EMU[emu2 8086 and DOS emulator<br/>tools/rig/dosrun.sh]
 
-    X -.- LNK[tools/wlinkfix.py: corrected copy of the linker<br/>mk/ovl.py: hot halves, merged sections, gates<br/>mk/full.mk, res/full.lst: what DOS does not have]
+    X -.- LNK[tools/wlinkfix.py: corrected copy of the linker<br/>tools/mk/ovl.py: hot halves, merged sections, gates<br/>tools/mk/full.mk, src/res/full.lst: what DOS does not have]
     HT & SIM & EMU --> CHK[make check]
     H & M & X --> SMK[smoke: the real program on a pty,<br/>scripted keys, VT100 model]
     SMK & CHK --> G1[make gate-g1: 20-page report,<br/>PostScript and PDF, byte-identical on all three,<br/>budget table from the emulator]
@@ -723,17 +723,17 @@ How it is linked (DR-20):
 - The official `wlink` refuses more than about 2,300 overlay vectors.
   `tools/wlinkfix.py` makes a copy with that check taken out, in `.tools/ow-gus`; the official
   files stay as they are.
-- `mk/ovl.py` compiles the hot functions of a module apart from the cold ones, joins small
+- `tools/mk/ovl.py` compiles the hot functions of a module apart from the cold ones, joins small
   cold sections of a directory, and gives each section one gate in place of a vector for each of its
   functions.
-- What the specification marks "Full" is not compiled for DOS: the files in `mk/full.mk`, the
-  commands and help topics in `res/full.lst`, code within `#ifdef GUS_FULL`.
+- What the specification marks "Full" is not compiled for DOS: the files in `tools/mk/full.mk`, the
+  commands and help topics in `src/res/full.lst`, code within `#ifdef GUS_FULL`.
 - For the release the same objects are linked with the sections of each module in a file of
   its own; `src/app/appparts.c` hides the modules whose file is not installed.
 
 Rules that keep it so (`docs/phase0/dosfit.md`): code a key, an idle slice or
-a tick runs is resident or listed in `mk/ovl.hot`; every source file is
-placed in `mk/ovl.mk` or the link stops; the smoke run counts overlay loads
+a tick runs is resident or listed in `tools/mk/ovl.hot`; every source file is
+placed in `tools/mk/ovl.mk` or the link stops; the smoke run counts overlay loads
 per scenario and fails above its limits.
 
 ## 19. Services of the session

@@ -3,7 +3,7 @@
 GUS is a TUI office and groupware suite in portable C89 for three targets:
 the Linux build host (tests, sanitizers), NetBSD on the CMMC-68 (a 68010 at
 8 MHz; big-endian, 32-bit int) and 16-bit real-mode DOS (Open Watcom, large
-model, 8086; 16-bit int). `spec.md` is the product specification. The
+model, 8086; 16-bit int). `docs/spec.md` is the product specification. The
 architect owns the public headers ("contracts") in `src/*/gus*.h`; you
 implement them.
 
@@ -37,6 +37,11 @@ implement them.
   retry; if it stays broken for more than ~5 minutes, build only your own
   tests (`make B=... build/<yourname>/host/tests/t_xxx`, or temporarily work
   with `TESTS=`-style direct invocations) and mention it in your report.
+- **Write nothing outside `build/` and `dist/`**, and in `build/` only below your own
+  directory (`docs/BUILD.md`, "Where things go"). `dist/` has the files of releases: for a
+  trial of `make dist` add `DIST=build/<you>/dist`. Run tests through the rigs, from the root of
+  the repository: a test writes into its current directory, and one that was started
+  directly left 55 files in the root. `git status --short --ignored` shows what is left.
 - One test: `make B=build/<you> build/<you>/host/tests/t_foo &&
   tools/rig/hostrun.sh build/<you>/host t_foo`. Tests run in a scratch
   current directory (`build/<you>/host/run/t_foo`) and may create files there.
@@ -87,12 +92,12 @@ area has more (it is 80 KB) counts as resident. `make smoke-dos` checks it.
 Details are in `docs/phase0/dosfit.md`.
 
 - Static data, string literals of code and `static const` tables are resident
-  even if the file is overlaid: texts go to `res/`, buffers to gusmem.
-- A new file needs a place in `mk/ovl.mk`; `make dos` warns, `make dist` fails.
+  even if the file is overlaid: texts go to `src/res/`, buffers to gusmem.
+- A new file needs a place in `tools/mk/ovl.mk`; `make dos` warns, `make dist` fails.
   Functions that run for a key, in idle time or on the tick go into
-  `mk/ovl.hot`. A key must load no section: `make smoke-dos` counts.
+  `tools/mk/ovl.hot`. A key must load no section: `make smoke-dos` counts.
 - What the catalogue marks "Full" is not built for DOS: list the file in
-  `mk/full.mk`, its commands and help topics in `res/full.lst`, and put
+  `tools/mk/full.mk`, its commands and help topics in `src/res/full.lst`, and put
   what uses it in shared files in `#ifdef GUS_FULL`. The link names each use that is left.
 
 ## Things that bite on the 68010

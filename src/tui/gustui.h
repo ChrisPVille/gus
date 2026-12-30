@@ -10,7 +10,7 @@
  * One thread, one event loop (design rule 8). Every action is a named
  * command (rule 9) reachable from a menu, a key and the command palette
  * (rule 10). Menus, dialogs, strings and key maps are resources compiled by
- * tools/grc.py from res/ *.grc into build/gen/gusres.[ch] (TK-11).
+ * tools/grc.py from src/res/ *.grc into build/gen/gusres.[ch] (TK-11).
  */
 #ifndef GUSTUI_H
 #define GUSTUI_H
@@ -59,7 +59,7 @@ const char *tui_theme_name(void);
 int tui_shadows(void);
 
 /* ================= commands (ICD-4) =================
- * Commands are listed in res/ *.grc ("command" lines); grc.py numbers them
+ * Commands are listed in src/res/ *.grc ("command" lines); grc.py numbers them
  * and generates CMD_* constants in gusres.h. A command has a dotted name
  * ("file.save"), a title for the palette and help, and takes at most one
  * string or number argument (for macros and the command line). */
@@ -110,7 +110,7 @@ int tui_cmd_line(const char *line);
  * from the resources (KC_GLOBAL = 0, KC_EDIT, KC_LIST, ...). Look-up tries
  * the focused window's context and then KC_GLOBAL. Built-in maps: "vt100"
  * (PF keys, Esc-prefix; default on tier 0 and 1), "cua" (F-keys, Alt;
- * default on tier 2), "wordstar" and "lotus" (res/keymaps.grc). A user map from
+ * default on tier 2), "wordstar" and "lotus" (src/res/keymaps.grc). A user map from
  * <config>/keys.gk is laid over the built-in one. */
 int tui_keymap_set(const char *name);
 u16 tui_key_cmd(int context, u16 key);      /* 0 if unbound */
@@ -558,7 +558,7 @@ int tui_prompt(const char *title, const char *label, char *buf, u16 size);
 #define TUI_FD_OPEN 0
 #define TUI_FD_SAVE 1           /* confirms overwriting */
 #define TUI_FD_DIR 2            /* choose a directory */
-/* DOS: the resources of res/NAME.grc are in a file that is not there: its texts
+/* DOS: the resources of src/res/NAME.grc are in a file that is not there: its texts
  * are "" and its commands have no name from now on. */
 void tui_res_drop(const char *name);
 /* The dialog shows the titles of documents: title(path, buf, size), which

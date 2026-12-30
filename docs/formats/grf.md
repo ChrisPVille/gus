@@ -102,7 +102,7 @@ the file. It is made anew when it does not belong to the file's bytes.
 
 ## Cards
 
-`~/gus/cards.grf` has the schema `cards`; its fields are in `res/cards.grc`
+`~/gus/cards.grf` has the schema `cards`; its fields are in `src/res/cards.grc`
 (STR_CD_SCHEMA). `gus cards --export csv` and `--export vcf` write other
 formats, `--import` reads them. In CSV (RFC 4180) the first line has the names
 of the fields; labels are accepted too. vCards are read in versions 2.1 to

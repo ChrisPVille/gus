@@ -22,6 +22,7 @@ table, but does not fail the gate: the budgets are a matter for a decision.
 """
 import os, re, shutil, subprocess, sys, tarfile
 
+sys.dont_write_bytecode = True          # nothing beside the sources
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(os.path.dirname(HERE))
 RIG = os.path.join(TOP, "tools", "rig")

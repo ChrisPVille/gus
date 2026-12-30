@@ -1398,7 +1398,7 @@ def _(w):
     s.wait("Pump facts")
 
 
-# Rows that the catalogue marks Full (mk/full.mk, res/full.lst).
+# Rows that the catalogue marks Full (tools/mk/full.mk, src/res/full.lst).
 NO_PRINT = "the DOS edition does not print Cal and Plan (CL-7, PL-12 are Full)"
 
 

@@ -77,9 +77,9 @@ Found by the vignettes, by the run on 8ff5b39 and by reading; all are fixed in 9
 
 | What the user saw | Where |
 | --- | --- |
-| The menus Contact and Chart had the letter C, but Alt+C is Settings; Event had the same letter as View. Contact is now Alt+N, Chart Alt+T, Task Alt+K (T went to Chart) and Event Alt+N; the resource compiler refuses such a clash from now on | res/*.grc, tools/grc.py |
+| The menus Contact and Chart had the letter C, but Alt+C is Settings; Event had the same letter as View. Contact is now Alt+N, Chart Alt+T, Task Alt+K (T went to Chart) and Event Alt+N; the resource compiler refuses such a clash from now on | src/res/*.grc, tools/grc.py |
 | Calc: dates from a CSV or dBase file, typed or pasted did not fit in the column | src/calc/cacsv.c, caedit.c, caimpdb.c |
-| "1 files", "1 events" in about 60 messages: they have a singular now | src/core/guscore.c, res/*.grc |
+| "1 files", "1 events" in about 60 messages: they have a singular now | src/core/guscore.c, src/res/*.grc |
 | Saving a document that is open in another session did not say who has it; now with name, machine and time (Write, Calc, Cards, Cal, Plan) | src/app/appdoc.c |
 | Mail Merge: the number of records did not follow the choice of source and filter | src/write/wrmui.c, wrmdata.c |
 | Calc: the history of a cell had the login name, not the name in the settings | src/doc/gusdoc.c, src/os/os_unix.c |
@@ -101,15 +101,15 @@ All are fixed, with a unit test where the fix is in the program.
 
 | What the user saw | Where |
 | --- | --- |
-| Calc: Export could not write 1-2-3, SYLK or dBase files; with one of them chosen it wrote CSV | res/calc.grc |
+| Calc: Export could not write 1-2-3, SYLK or dBase files; with one of them chosen it wrote CSV | src/res/calc.grc |
 | Calc: notes on cells were signed with the login name, not the name in the settings | src/calc/carule.c |
-| Write: a new document from a template kept "[Your name]" | src/write/wrtmpl.c, res/tmpl |
-| Help of Cards: Show Category was said to show groups, too | res/help/cards.txt |
+| Write: a new document from a template kept "[Your name]" | src/write/wrtmpl.c, src/res/tmpl |
+| Help of Cards: Show Category was said to show groups, too | src/res/help/cards.txt |
 | Show: Markdown lists indented by four came one level too deep; the second column of a slide began a line lower | src/text/txmd.c, src/show/shcell.c |
 | Cal: with a time zone chosen, today, free time and reminders still went by the zone of the machine; "new york" was not found; the answer to an invitation was looked for in the first calendar only | src/cal |
 | Cards: History found no documents unless home.dir was set | src/cards/cdhist.c |
 | Notes: Enter right after typed letters opened the wrong note; empty bullets and the title of the template stayed in notes from templates; a new note did not show what was typed while the outline was on | src/notes |
-| Desk: Address Book was not available before Cards had been used; messages of tar and gzip went over the screen; Compare showed an unchanged line as changed; the text of History Settings was cut | src/desk, res/deskx.grc |
+| Desk: Address Book was not available before Cards had been used; messages of tar and gzip went over the screen; Compare showed an unchanged line as changed; the text of History Settings was cut | src/desk, src/res/deskx.grc |
 | Sync: a packet back under another name made copies of all documents; names from DOS came in capitals; a machine without a host name sent packets that could not be answered | src/sync, src/os/os_unix.c |
 | DOS: versions and locks were by "user" | src/os/os_dos.c |
 | Write and Calc: Versions showed 64 KB whatever History Settings said | src/write/wrhist.c, src/calc/cadoc.c |

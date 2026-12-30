@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""distcheck.py --version V BUILDDIR [--only dos|floppy|cmmc|host|src] -- uses the archives.
+"""distcheck.py --version V --dist DIR BUILDDIR [--only dos|floppy|cmmc|host|src] -- uses the archives.
 
-Unpacks each archive of BUILDDIR/dist (make dist) into a directory of its own
-below BUILDDIR/dist-check and works with what is in it and nothing else:
+Unpacks each archive of DIR (make dist) into a directory of its own below
+BUILDDIR/pkg/check and works with what is in it and nothing else:
 
     host   the program, on a pty here
     dos    GUS.EXE under emu2 ($EMU2), the unpacked directory being drive C
@@ -21,6 +21,7 @@ no path of the machine it was built on may be in a program.
 """
 import argparse, hashlib, os, re, select, shutil, subprocess, sys, tarfile, time, zipfile
 
+sys.dont_write_bytecode = True          # nothing beside the sources
 import floppy
 from session import Failed, HERE, Pty, Session, TOP
 
@@ -129,11 +130,11 @@ def part_of_it(s):
 class Check:
     def __init__(self, a):
         self.v, self.build = a.version, os.path.abspath(a.build)
-        self.dist = os.path.join(self.build, "dist")
+        self.dist = os.path.abspath(a.dist)
 
     def unpack(self, kind, name):
         """An empty directory with the archive in it."""
-        d = os.path.join(self.build, "dist-check", kind)
+        d = os.path.join(self.build, "pkg", "check", kind)
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
         name = os.path.join(self.dist, name)
@@ -242,7 +243,7 @@ class Check:
 
     def floppy(self):
         """LT-7. A and B are drives, C is the hard disk."""
-        top = os.path.join(self.build, "dist-check", "floppy")
+        top = os.path.join(self.build, "pkg", "check", "floppy")
         shutil.rmtree(top, ignore_errors=True)
         emu = os.path.abspath(os.environ.get("EMU2") or os.path.join(TOP, ".tools/emu2/emu2"))
         drive = {k: os.path.join(top, k) for k in "abcde"}
@@ -251,7 +252,7 @@ class Check:
         env.update({"EMU2_DRIVE_" + k.upper(): d for k, d in drive.items()})
         with zipfile.ZipFile(os.path.join(self.dist, "gus-%s-dos.zip" % self.v)) as z:
             whole = {n[4:]: z.read(n) for n in z.namelist()}
-        built = os.path.join(self.build, "release", "dos")
+        built = os.path.join(self.build, "pkg", "dos")
         overlays = [n for n in os.listdir(built) if n.endswith(".OVL")]
         for n in ["GUS.EXE"] + overlays:
             with open(os.path.join(built, n), "rb") as f:
@@ -420,6 +421,7 @@ class Check:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
+    ap.add_argument("--dist", required=True, help="where the archives are: dist/V")
     ap.add_argument("--only", choices=("host", "dos", "floppy", "cmmc", "src"))
     ap.add_argument("build")
     a = ap.parse_args()

@@ -1,6 +1,6 @@
 # The help file: `gus.hlp` (version 1)
 
-`tools/grc.py` writes it from `res/help/*.txt` when GUS is built;
+`tools/grc.py` writes it from `src/res/help/*.txt` when GUS is built;
 `src/tui/tui_hlp.c` reads one topic at a time. `gus dump gus.hlp` prints it. It is the
 only file that the resource compiler makes for the running program: its other
 output is C source that becomes a part of it (grc.md).

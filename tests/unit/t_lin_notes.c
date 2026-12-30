@@ -13,6 +13,9 @@ static void test_notes(void)
     tn_note("a.gw", "%gus write 1\n@p A title that is longer than the list "
             "is wide\n@p Second line\n");
     tn_note("b.gw", "%gus write 1\n@p Shopping\n@p Milk\n");
+    /* As tn_open() has it. By date, the second one would come first if the
+     * clock went on to the next second between them. */
+    app_setting_set("notes.sort", "title");
     CHECK_EQ(app_new("notes"), GE_OK);
     tn_settle();
     CHECK(tl_heard("Window: Notes\n"

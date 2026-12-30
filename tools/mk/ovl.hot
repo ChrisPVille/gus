@@ -1,4 +1,4 @@
-# ovl.hot -- functions of overlaid modules (mk/ovl.mk) that stay resident.
+# ovl.hot -- functions of overlaid modules (tools/mk/ovl.mk) that stay resident.
 #
 # These run for a typed character, a cursor movement or an idle slice while
 # nothing else happens, or once a second (the tick, for windows with TW_TICK).
@@ -6,7 +6,7 @@
 # they are called from everywhere, and each call would load their section.
 #
 # MODULE_h: these functions of a module form a second module of that name for
-# mk/ovl.mk, "half" of it: what a key, Enter or a repaint needs in the windows
+# tools/mk/ovl.mk, "half" of it: what a key, Enter or a repaint needs in the windows
 # of Calc and Cards. It stays loaded while the user works there.
 
 gusdoc: perform doc_apply put_names doc_tick undo_push doc_need_journal doc_notify \
@@ -97,7 +97,7 @@ os_dos: dos_path_call os_open os_stat dos_time \
 	os_names_83 os_seg_touch os_prog_touch
 
 # MODULE_h: functions that are a module of their own for the sections of
-# mk/ovl.mk. These, too, run for a typed character, a cursor movement or an
+# tools/mk/ovl.mk. These, too, run for a typed character, a cursor movement or an
 # idle slice, but only while a window of their module is active: together they
 # stay in the overlay area for that time.
 #

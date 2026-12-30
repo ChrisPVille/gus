@@ -2,7 +2,7 @@
 
 ## `.gth`
 
-`tools/mkthes.py` writes it on the build host from `res/thes/english.txt`, or from
+`tools/mkthes.py` writes it on the build host from `src/res/thes/english.txt`, or from
 the `.dat` file of a thesaurus in the format of MyThes; `src/spell/spthes.c`
 reads it, a few bytes at a time. Integers are big-endian.
 
@@ -31,7 +31,7 @@ two for the length of the items in bytes, and the items. An item is a number wit
 bits in a byte, the lowest first, bit 7 set if more follow: the number of a word times 4,
 plus 0 (means about the same), 1 (the opposite), 2 (a wider term) or 3 (related).
 
-## `res/thes/english.txt`
+## `src/res/thes/english.txt`
 
 One group in a line: `noun`, `verb`, `adj` or `adv`, a colon, words with commas between
 them that mean about the same, and after `|` those that mean the opposite. `#`

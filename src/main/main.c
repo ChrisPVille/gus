@@ -54,7 +54,7 @@ int main(int argc, char **argv)
 {
     if (os_init(argc, argv) != GE_OK)
         return 1;
-#ifdef GUS_SPLIT                /* mk/dist.mk */
+#ifdef GUS_SPLIT                /* tools/mk/dist.mk */
     app_parts_look();
 #endif
     os_exit(app_main(argc, argv));

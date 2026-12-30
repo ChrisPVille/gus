@@ -62,7 +62,7 @@ int ca_import_book(CaBook **out, IoRd *r, int sep);
 enum { CF_NONE, CF_GC, CF_CSV, CF_TSV, CF_WK1, CF_SLK, CF_DBF, CF_SC, CF_PS,
        CF_PDF, CF_PCL, CF_TEXT };
 /* What the module opens; the other formats are read where there is room for the
- * filters (spec.md, Interchange: not on DOS). */
+ * filters (docs/spec.md, Interchange: not on DOS). */
 #ifdef GUS_DOS
 #define CA_OPENS "gc;csv;tsv"
 #define CA_IMPORTS "csv;tsv;txt"

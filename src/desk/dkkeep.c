@@ -168,7 +168,7 @@ void dk_keep_settings(void)
     (void)dk_dialog(DLG_KEEP, keep_proc, NULL, "keep");
 }
 
-/* ================= the commands of res/deskx.grc ================= */
+/* ================= the commands of src/res/deskx.grc ================= */
 
 /* The tagged files, two at most, else the highlighted one. Their number. */
 static int targets(const DkPane *p, char path[2][GUS_PATH_MAX])

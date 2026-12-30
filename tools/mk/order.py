@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """order.py HOTFILE -- writes the section ordering file for the linker (ld
---section-ordering-file) from mk/cmmc.hot: what is named there is laid out side
+--section-ordering-file) from tools/mk/cmmc.hot: what is named there is laid out side
 by side, at the beginning of the code, the constants and the variables of the
 program for the CMMC-68."""
 import re, sys

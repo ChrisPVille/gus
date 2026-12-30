@@ -10,6 +10,7 @@ STEPS: the numbers of steps to do first, such as 0,1,3 (0 is the first), "all" o
 files in build/x/gate2/try-*. An exception prints the screen.
 """
 import os, sys, traceback
+sys.dont_write_bytecode = True          # nothing beside the sources
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import g2vig
 from g2vig import *

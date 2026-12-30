@@ -1,7 +1,7 @@
 # full.lst -- what the DOS edition leaves out: the requirements of Phases 1 and
 # 2 that docs/phase0/catalogue.md marks "Full" (docs/phase0/decisions.md, "The
 # DOS edition carries the spec's subset"). Read by tools/grc.py --edition dos;
-# FULLONLY in mk/ovl.mk has the source files. docs/phase0/dosfit.md says more.
+# FULLONLY in tools/mk/ovl.mk has the source files. docs/phase0/dosfit.md says more.
 #
 #   command NAME...      nowhere: no name, no title, no key, no menu item, and
 #                        no word of the menu of 1-2-3

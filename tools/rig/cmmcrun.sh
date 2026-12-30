@@ -15,6 +15,7 @@ if [ -z "$CMMC_SHARD" ] && [ $# -gt 3 ]; then
 	[ "$n" -gt 8 ] && n=8
 	[ "$n" -gt $# ] && n=$#
 	if [ "$n" -gt 1 ]; then
+		L=${B%/*}/log; mkdir -p "$L" || exit 2
 		i=0; pids=
 		while [ $i -lt $n ]; do
 			set_i=; k=0
@@ -23,14 +24,14 @@ if [ -z "$CMMC_SHARD" ] && [ $# -gt 3 ]; then
 				k=$((k + 1))
 			done
 			# shellcheck disable=SC2086
-			CMMC_SHARD=$i sh "$0" "$B" $set_i > "$B/shard-$FPU-$i.log" 2>&1 &
+			CMMC_SHARD=$i sh "$0" "$B" $set_i > "$L/cmmc-$FPU-$i.log" 2>&1 &
 			pids="$pids $!"; i=$((i + 1))
 		done
 		fail=0
 		for p in $pids; do wait "$p" || fail=1; done
 		i=0
 		while [ $i -lt $n ]; do
-			grep -v '^cmmc: all ' "$B/shard-$FPU-$i.log"; i=$((i + 1))
+			grep -v '^cmmc: all ' "$L/cmmc-$FPU-$i.log"; i=$((i + 1))
 		done
 		[ $fail -eq 0 ] || { echo "FAILED: tests (cmmc)"; exit 1; }
 		echo "cmmc: all $# tests passed (FPU card: $FPU)"

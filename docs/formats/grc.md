@@ -1,7 +1,7 @@
 # TUI resources: `.grc` (version 1)
 
 Menus, dialogs, strings, commands, key maps and key contexts are defined in
-text files under `res/` and compiled on the build host by `tools/grc.py`
+text files under `src/res/` and compiled on the build host by `tools/grc.py`
 into compact tables of bytes and words, read through `src/tui/tui_res.c`:
 
 | File in `build/gen` | Contents |
@@ -12,11 +12,11 @@ into compact tables of bytes and words, read through `src/tui/tui_res.c`:
 | `gr_NAME.c` | strings and contexts of `NAME.grc` |
 | `gr_NAME_m.c` | commands, menus and dialogs of `NAME.grc` |
 
-`--leave-out res/full.lst` makes the resources of the DOS edition: the commands,
+`--leave-out src/res/full.lst` makes the resources of the DOS edition: the commands,
 menu items, controls and help topics of that list are missing, and in help sources what
 stands between the lines `@full` and `@all`. The numbers in gusres.h do not change.
 
-In GUS.EXE each `gr_` file is an overlay (`mk/ovl.mk`), and `tui_res.c` copies
+In GUS.EXE each `gr_` file is an overlay (`tools/mk/ovl.mk`), and `tui_res.c` copies
 out of it: text into a ring of 2 KB, the open menus and the key map into
 gusmem. So the pointer that `tui_str` returns is good only until about 1,000
 more characters of text were fetched: use it at once or copy it. The build
@@ -24,11 +24,11 @@ host does the same and overwrites old text with `#`, so that the tests find
 pointers that are kept too long. The CMMC-68 reads the tables in place.
 Nothing is parsed at run time except a user's own key map.
 
-`res/test.grc` is not part of GUS. The tests of the kit (`t_tui_*`) are linked
+`src/res/test.grc` is not part of GUS. The tests of the kit (`t_tui_*`) are linked
 with `core.grc` and it alone, in `build/kit`: they do not depend on what the
 modules define.
 
-All `res/*.grc` files are compiled together, `core.grc` first and the others
+All `src/res/*.grc` files are compiled together, `core.grc` first and the others
 in alphabetical order; a name may be defined once. Lines are ASCII; `#` starts a comment; blank lines
 are ignored; strings are in double quotes with `\"`, `\\`, `\n` escapes. In
 a label, `&` marks the hot letter (`&&` is a literal ampersand).
@@ -89,7 +89,7 @@ A second `keymap NAME` block for a map that is already defined, in the same
 or a later file, adds its bindings to that map; it cannot have an `inherits`
 clause. Binding a context and key twice in one map is an error, whichever
 blocks the two are in. Inheritance is resolved when all files are read: what
-`res/edit.grc` adds to `cua` also reaches `vt100`, unless a block of `vt100`
+`src/res/edit.grc` adds to `cua` also reaches `vt100`, unless a block of `vt100`
 itself binds that context and key. In menus the key bound first is shown, so
 bindings added later come after those of the first block.
 
@@ -196,7 +196,7 @@ and for a label or group moves to the next control that takes the focus.
 
 ## Help topics
 
-Help text lives in `res/help/*.txt`, compiled by `grc.py` into one
+Help text lives in `src/res/help/*.txt`, compiled by `grc.py` into one
 `gus.hlp` data file installed in the library directory: `@topic name
 Title` starts a topic; text follows as paragraphs; `[[name|shown text]]`
 is a link. `@index word, other word` lines within a topic name further words

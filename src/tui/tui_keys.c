@@ -16,7 +16,7 @@ typedef struct KeyName {
     u16 key;
 } KeyName;
 
-/* The sizes are here for the half of this file with the labels (mk/ovl.hot). */
+/* The sizes are here for the half of this file with the labels (tools/mk/ovl.hot). */
 static const KeyName names[15] = {
     { "Enter", SK_ENTER }, { "Tab", SK_TAB }, { "Esc", SK_ESC },
     { "Bksp", SK_BKSP }, { "Up", SK_UP }, { "Down", SK_DOWN },

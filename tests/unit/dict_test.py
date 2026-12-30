@@ -8,7 +8,7 @@ import os, re, subprocess, sys
 sys.dont_write_bytecode = True
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MKDICT = os.path.join(TOP, "tools", "mkdict.py")
-LISTS = os.path.join(TOP, "res", "dict")
+LISTS = os.path.join(TOP, "src", "res", "dict")
 gen, tmp = sys.argv[1:3]
 os.makedirs(tmp, exist_ok=True)
 checks = fails = 0

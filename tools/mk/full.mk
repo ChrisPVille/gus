@@ -1,7 +1,7 @@
 # full.mk -- source files that are not in the DOS edition: what the catalogue
 # (docs/phase0/catalogue.md) marks "Full" and nothing else needs. Commands, menu
-# items and help topics are in res/full.lst; code in files that DOS needs, too, is
-# within #ifdef GUS_FULL (gus.h). mk/ovl.py stops the build if code for DOS uses
+# items and help topics are in src/res/full.lst; code in files that DOS needs, too, is
+# within #ifdef GUS_FULL (gus.h). tools/mk/ovl.py stops the build if code for DOS uses
 # something of these files. The rows are in docs/phase0/dosfit.md.
 FULLONLY := \
 	dkcmp dkact dkindex fnbuild fnindex \

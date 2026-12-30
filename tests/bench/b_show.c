@@ -1,5 +1,5 @@
 /* b_show.c -- Show on the CMMC-68 (8 cycles per microsecond) against the
- * budgets of spec.md: what the user waits for. The whole program below the
+ * budgets of docs/spec.md: what the user waits for. The whole program below the
  * terminal line, whose bytes are counted and thrown away.
  *
  *     make build/cmmc/bench/b_show, then run it with tools/rig/simrun.py in a

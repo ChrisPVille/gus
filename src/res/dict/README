@@ -19,7 +19,7 @@ common.txt
     the fortune files). Only the words were taken, no text. It is
     used to choose the words of a short dictionary, for a DOS floppy:
         tools/mkdict.py -o english.gsd --max-words 40000 \
-            --common res/dict/common.txt res/dict/en_US-large.dic
+            --common src/res/dict/common.txt src/res/dict/en_US-large.dic
 
 test.txt
     About 3,400 words from the list above for the unit tests.

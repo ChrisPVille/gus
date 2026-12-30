@@ -8,16 +8,16 @@
     ovl.py budget EXE MAP
     ovl.py loads EXE MAP LOG
 
-build    Compiles SOURCE. If mk/ovl.hot names functions of it, the compiler
+build    Compiles SOURCE. If tools/mk/ovl.hot names functions of it, the compiler
          gets a COPY in which these are in a segment that stays resident.
          The linker gives a function in a section a vector when it sees its
          segment being taken. The compiler loads the segment only once when
          two functions of a file are passed together, and the other function
          then gets a wild address. Such a file is compiled again, with a
          table of those functions: a pointer in data always makes a vector.
-         Functions that mk/ovl.hot lists for MODULE_h are compiled into an
+         Functions that tools/mk/ovl.hot lists for MODULE_h are compiled into an
          object of their own, OBJ with _h, which is another module for the
-         sections of mk/ovl.mk.
+         sections of tools/mk/ovl.mk.
 link     Writes the wlink directives of the sections to LNK, and the layout to
          the file beside it that ends in .lay. An OBJ that is in no section and
          not among the RESIDENT ones gets a section, with a warning.
@@ -172,7 +172,7 @@ def publics(path):
     return read(path).publics
 
 def hot_list(module):
-    """The resident functions of an overlaid module: see mk/ovl.hot."""
+    """The resident functions of an overlaid module: see tools/mk/ovl.hot."""
     here = os.path.dirname(os.path.abspath(__file__))
     text = open(os.environ.get("OVL_HOT", os.path.join(here, "ovl.hot"))).read()
     for m, names in re.findall(r"^(\w+):((?:.*\\\n)*.*)", re.sub("#.*", "", text), re.M):
@@ -181,15 +181,15 @@ def hot_list(module):
     return set()
 
 def stale(source, left):
-    """Names in mk/ovl.hot that are no longer there: whatever took their place
+    """Names in tools/mk/ovl.hot that are no longer there: whatever took their place
     is in a section now."""
     if left:
-        print("ovl: warning: mk/ovl.hot: %s has no function %s; was it renamed or moved?" % (
+        print("ovl: warning: tools/mk/ovl.hot: %s has no function %s; was it renamed or moved?" % (
             source, ", ".join(sorted(left))), file=sys.stderr)
 
 def split(text, source, module, hot):
     """The source with its hot functions in a segment of the class HOTCODE,
-    which the link leaves out of the overlays (mk/dos.lnk). Static ones
+    which the link leaves out of the overlays (tools/mk/dos.lnk). Static ones
     become public under a name of their own, because link() must name them."""
     lines, i, left = text.split("\n"), 0, set(hot)
     out = []
@@ -309,7 +309,7 @@ def compile(obj, copy, text, module, cc):
         os.makedirs(os.path.dirname(copy), exist_ok=True)
         with open(copy, "w") as f:
             f.write(text)
-        return subprocess.call(cc + ["-fo=" + obj, copy])
+        return subprocess.call(cc + ["-fo=" + obj, "-fr=" + obj[:-4] + ".err", copy])
 
     rc = run()
     if rc:
@@ -352,7 +352,7 @@ def options(text):
     return dict(w.split("=", 1) for w in text.split())
 
 def place(sections, resident, where):
-    """The sections of mk/ovl.mk as lists of modules, and the modules that are
+    """The sections of tools/mk/ovl.mk as lists of modules, and the modules that are
     not in it: each gets a section of its own."""
     sections = [s.split("+") for s in sections.split()]
     placed, resident = [m for s in sections for m in s], resident.split()
@@ -361,10 +361,10 @@ def place(sections, resident, where):
     wrong += ["%s is listed twice" % m for m in sorted(set(placed + resident))
               if (placed + resident).count(m) > 1]
     if wrong:
-        sys.exit("\n".join("ovl: mk/ovl.mk: " + w for w in wrong))
+        sys.exit("\n".join("ovl: tools/mk/ovl.mk: " + w for w in wrong))
     new = sorted(set(where) - set(placed) - set(resident))
     for m in new:
-        print("ovl: warning: mk/ovl.mk: %s has no place and gets a section of its own: put it into "
+        print("ovl: warning: tools/mk/ovl.mk: %s has no place and gets a section of its own: put it into "
               "OVL, or into RESIDENT if a key, a repaint or an idle slice always needs it" % m,
               file=sys.stderr)
     return sections + [[m] for m in new], new
@@ -522,7 +522,8 @@ def write_new(path, data):
 def assemble(path, text):
     """Makes PATH.obj."""
     if write_new(path + ".asm", text.encode()) or not os.path.exists(path + ".obj"):
-        if subprocess.call(["wasm", "-q", "-0", "-ml", "-fo=" + path + ".obj", path + ".asm"]):
+        if subprocess.call(["wasm", "-q", "-0", "-ml", "-fo=" + path + ".obj", "-fr=" + path + ".err",
+                            path + ".asm"]):
             os.remove(path + ".asm")
             sys.exit("ovl: %s.asm: no object" % path)
 
@@ -562,7 +563,7 @@ def make_gates(layout, objs, calls, where):
     return paths, len(users) - len(inside), sum(len(v) for v in users.values()), len(users)
 
 def uses_full(objs, without):
-    """Calls of files that this edition does not have (FULLONLY in mk/full.mk)."""
+    """Calls of files that this edition does not have (FULLONLY in tools/mk/full.mk)."""
     has = {s for o in objs for s, _ in o.publics}
     texts = [(f, open(f, errors="replace").read()) for f in without]
     for o in objs:
@@ -570,7 +571,7 @@ def uses_full(objs, without):
             for f, text in texts:
                 if re.search(r"^(?!static|extern)\w[^;{}#=\n]*\b%s\b\s*[(\[=]" % re.escape(symbol.strip("_")),
                              text, re.M):
-                    yield "%s uses %s of %s, which mk/full.mk leaves out: put the use in " \
+                    yield "%s uses %s of %s, which tools/mk/full.mk leaves out: put the use in " \
                         "#ifdef GUS_FULL" % (o.module, symbol.strip("_"), f)
 
 def link(out, sections, resident, opts, objs):
@@ -589,7 +590,7 @@ def link(out, sections, resident, opts, objs):
     calls = Calls(list(objs.values()))
     names = {k: [m for m in opts.get(k, "").split(",") if m] for k in ("keep", "join")}
     for m in sorted(set(names["keep"] + names["join"]) - {m for s in listed for m in s}):
-        print("ovl: warning: mk/ovl.mk: %s in OVL_KEEP or OVL_JOIN is not in a section" % m,
+        print("ovl: warning: tools/mk/ovl.mk: %s in OVL_KEEP or OVL_JOIN is not in a section" % m,
               file=sys.stderr)
     cap = int(opts.get("cap", 0)) << 10
     done = merge(listed, objs, calls, cap, names["keep"], names["join"]) if cap else listed
@@ -607,7 +608,7 @@ def link(out, sections, resident, opts, objs):
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
     with open(os.path.splitext(out)[0] + ".lay", "w") as f:
-        for title, layout in ("as linked", done), ("as listed in mk/ovl.mk", listed):
+        for title, layout in ("as linked", done), ("as listed in tools/mk/ovl.mk", listed):
             of = {m: k for k, s in enumerate(layout) for m in s}
             f.write("%s: %d sections, %d vectors\n" % (title, len(layout), calls.vectors(of)))
             if layout is done:
@@ -671,7 +672,7 @@ def check_split(lnk, more):
 def split_files(lnk, more):
     new = re.findall(r"^# unplaced: (\w+)", open(lnk).read(), re.M)
     for m in new:
-        print("ovl.py split: %s has no place in mk/ovl.mk" % m, file=sys.stderr)
+        print("ovl.py split: %s has no place in tools/mk/ovl.mk" % m, file=sys.stderr)
     if new or check_split(lnk, more):
         return 1
     for line in open(lnk).read().splitlines():
@@ -771,7 +772,7 @@ class Image:
         for t, name in zip(self.text.split("\nOverlay section ")[1:], self.names):
             t = t[:t.find("Memory Map")]
             if len(set(re.findall(r"^\w+ +CODE +AUTO +([0-9a-f]+):", t, re.M))) > 1:
-                yield "section %s is larger than option packcode in mk/dos.lnk" % name
+                yield "section %s is larger than option packcode in tools/mk/dos.lnk" % name
 
     def wrong_near(self, objs):
         """Near references to data that is not in DGROUP."""

@@ -71,6 +71,10 @@ calling anything done.
   unless guarded with `#ifdef GT_HOST_ONLY_BIG`.
 - Screen behaviour is tested with golden screens on the virtual terminal
   (`tests/screens/`).
+- Tests, rigs and tools write nothing outside `build/` and `dist/`: a test into its current
+  directory, which the rig makes; a rig or a make target into the build directory it is given
+  (`docs/BUILD.md`, "Where things go"). Tests are run through the rigs
+  (`tools/rig/`, or `make test` and the like) from the root of the repository, never directly.
 - A bug fix comes with a test that fails without it.
 
 ## Layout
@@ -83,9 +87,12 @@ src/mem/              gusmem
 src/text/ doc/ tui/ print/ form/     libraries
 src/desk/ write/ ...  modules
 src/main/             gus main program, module table
+src/res/              resources, help, templates, dictionaries (docs/formats/grc.md)
 tests/unit/           unit tests (all targets)
 tests/screens/        golden screens
 tests/bench/          cycle-count scenarios for the CMMC-68 emulator
 tools/                host tools: rig runners, resource compiler, generators
-docs/                 specifications, contracts, Phase 0 book
+tools/mk/             parts of the Makefile, what is overlaid on DOS, link files
+samples/              sample documents (make samples)
+docs/                 specification (spec.md), contracts, Phase 0 book
 ```

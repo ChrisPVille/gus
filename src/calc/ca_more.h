@@ -46,7 +46,7 @@ int ca_type_in(struct CaWin *w, CaEdit *e, const FmCell *at, const char *text,
                FmError *err);
 
 /* ================= files of other programs =================
- * Not on DOS (spec.md, Interchange: those filters are the CMMC-68's). */
+ * Not on DOS (docs/spec.md, Interchange: those filters are the CMMC-68's). */
 #ifndef GUS_DOS
 
 typedef struct CaImp {          /* what happened */

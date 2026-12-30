@@ -112,7 +112,7 @@ void find_stats(const Find *f, FindStats *s);
 int find_name_fits(const char *name, const char *want);
 
 /* ================= more kinds of files =================
- * The native formats have one logical unit a line (spec.md, "Native
+ * The native formats have one logical unit a line (docs/spec.md, "Native
  * formats"), so a module teaches the search its files with a function that
  * turns a line into the text a user sees in it: the value of a cell, the
  * fields of a record. It registers the type in its init(); who starts a

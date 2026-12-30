@@ -4,7 +4,7 @@
 Runs BUILDDIR/release/gus on a terminal of its own with the documents of
 samples/, goes to the screens listed in SESSIONS and keeps what the terminal
 shows then: BUILDDIR/shots/NAME-LOOK.scr has the characters and attributes
-(tests/screens/README.md), images/screens/NAME-LOOK.svg and, if rsvg-convert is
+(tests/screens/README.md), docs/images/screens/NAME-LOOK.svg and, if rsvg-convert is
 installed, .png the picture. docs/SCREENS.md is the list of them. Every picture
 is a screen the program painted; a screen that cannot be reached is an error,
 left out and said at the end.
@@ -15,10 +15,11 @@ of the samples (env.sh).
 """
 import argparse, os, shutil, subprocess, sys
 
+sys.dont_write_bytecode = True          # nothing beside the sources
 from session import Failed, Pty, Session, TOP
 
 HOME = "/tmp/tester"            # it is in the pictures, so it has to be the same everywhere
-OUT = os.path.join(TOP, "images", "screens")
+OUT = os.path.join(TOP, "docs", "images", "screens")
 LOOKS = {"mono": "vt100", "colour": "xterm"}
 
 
@@ -249,12 +250,12 @@ def index(shots, version, png):
          "Made by `make shots` (tools/release/shots.py); do not edit. Each picture is what the program",
          "sent to a terminal, taken from a running session of the build for the host with the documents",
          "of `samples/`. On the left a VT100 with the theme mono, on the right an xterm with the",
-         "theme blue. The same pictures as SVG lie beside them in `images/screens/`.", ""]
+         "theme blue. The same pictures as SVG lie beside them in `docs/images/screens/`.", ""]
     for name, (title, cols, rows, looks) in shots.items():
         o += ["## " + title, ""]
         if cols > 80:
             o += ["%d columns, %d lines." % (cols, rows), ""]
-        o += [" ".join('<img src="../images/screens/%s-%s.%s" width="%s" alt="%s">' % (
+        o += [" ".join('<img src="images/screens/%s-%s.%s" width="%s" alt="%s">' % (
             name, look, ext, "49%" if len(looks) > 1 else "100%", title.replace('"', "&quot;") + ", " + look)
             for look in looks), ""]
     with open(os.path.join(TOP, "docs", "SCREENS.md"), "w") as f:

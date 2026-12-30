@@ -3,7 +3,7 @@
 
   mkthes.py -o english.gth FILE...
 
-FILE is either a list in the form of res/thes/english.txt, or the .dat file of
+FILE is either a list in the form of src/res/thes/english.txt, or the .dat file of
 a thesaurus in the format of MyThes, which many languages have.
 """
 import argparse, collections, re, struct, sys

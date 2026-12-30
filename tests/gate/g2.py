@@ -26,6 +26,7 @@ the gate.
 import faulthandler, signal
 import argparse, json, os, subprocess, sys, time
 
+sys.dont_write_bytecode = True          # nothing beside the sources
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import g2data, g2rig, g2week

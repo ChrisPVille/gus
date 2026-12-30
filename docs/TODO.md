@@ -17,7 +17,7 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
   Tried and dropped, as they gain next to nothing: fast paths for rows that are all new in the
   screen engine and the terminal driver, cheaper entries in the chunk directory.
 - Start of the program (gate G2): 3.1 s just after the boot (target 1.5 s); 1.3 s when it is in memory,
-  which is inside. mk/cmmc.hot keeps what start-up runs side by side.
+  which is inside. tools/mk/cmmc.hot keeps what start-up runs side by side.
 - Four users typing (gate G2, G2-5; two runs): 95th percentile 121 to 130 ms at 5 characters a second, 443 to
   664 ms at full speed (budget 100 ms); a menu meanwhile 0.32 to 0.43 s, at most 0.79 s. The processor is full.
 - Candidate after the alpha, not decided by the owner: write the journal in place. An `fsync` of a small journal
@@ -124,7 +124,7 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
 - gus admin check stops at a directory that it may not read, and does not look into the documents themselves,
   only at what is beside them. mt_journal() calls a journal with unsaved work good (MT_J_GOOD) unless a save was
   cut off as well; ad_unsaved() finds the rest.
-- spec.md: the sentence about power loss predates the flush policy in gj.md.
+- docs/spec.md: the sentence about power loss predates the flush policy in gj.md.
 - When memory is full a message box cannot open and counts as Cancel, so the user learns nothing. Keep a small
   reserve for message boxes.
 - Buffers for `os_read`, `os_write` and big `memcpy` calls should start at an even address: a static `u8` array may

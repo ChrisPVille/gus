@@ -135,7 +135,7 @@ static const FmFuncDef builtin[] = {
     { "YEAR", 1, 1, 0, D_YEAR, ff_date }
 };
 
-/* A variable: mk/ovl.py compiles part of this file without the table. */
+/* A variable: tools/mk/ovl.py compiles part of this file without the table. */
 static const int builtins = (int)GUS_COUNT(builtin);
 #define TABLES 8
 
