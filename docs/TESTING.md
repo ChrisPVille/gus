@@ -145,4 +145,4 @@ your machine, and what you looked for and did not find.
 Fill in a copy of `FEEDBACK.md` (DOS: `FEEDBACK.TXT`), one entry for each finding,
 and return it:
 
-**[OWNER: say here how testers return the file]**
+Send the filled-in file by e-mail to the person who gave you this release.
