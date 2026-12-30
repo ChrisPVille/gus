@@ -323,7 +323,7 @@ static void put_code(Flow *f, const ShPara *p)
 /* ---- lists ---- */
 
 /* Writes the number of the next item of this level, "3." or "c.". */
-static u16 number(Flow *f, int level, char *buf)
+u16 sh_number(Flow *f, int level, char *buf)
 {
     const u16 no = ++f->num[level];
     int i;
@@ -345,7 +345,7 @@ static void put_item(Flow *f, const ShPara *p)
     u16 n = 0;
 
     if ((p->kind & SK_WHAT) == SK_OL)
-        n = number(f, level, no);
+        n = sh_number(f, level, no);
     else
         f->num[level] = 0;
     if (f->c != NULL && row >= 0 && row < f->h) {
@@ -489,7 +489,7 @@ static void put_object(Flow *f, const ShPara *p)
 /* ================= units ================= */
 
 /* Whether a paragraph begins a unit. */
-static int begins(const Flow *f, const ShPara *p)
+int sh_begins(const Flow *f, const ShPara *p)
 {
     const u8 what = (u8)(p->kind & SK_WHAT);
 
@@ -513,7 +513,7 @@ static int flow_para(Flow *f, const ShPara *p)
 
     if (p->kind == SK_NOTE)
         return 1;
-    if (begins(f, p)) {
+    if (sh_begins(f, p)) {
         if (f->unit == f->units)
             return 0;
         /* The lines of a table stand together. */
@@ -590,7 +590,7 @@ u32 sh_split(ShDeck *k, const ShSlide *s)
                 continue;
             if ((p.attr & TXP_BREAK) && f.unit > 0)
                 return p.from;
-            if (begins(&f, &p) && ++f.unit > (all + 1) / 2 && pass)
+            if (sh_begins(&f, &p) && ++f.unit > (all + 1) / 2 && pass)
                 return p.from;
             f.joined = (u8)(SH_TOGETHER(p.attr) != 0);
             f.last = p.kind;

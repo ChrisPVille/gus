@@ -293,6 +293,7 @@ void wr_chart_title(const TxDoc *tx, u32 pos, char *buf, u16 size);
 int wr_plain(TxDoc **out, const TxDoc *tx);
 /* For the hook `object` of the editor; and when no window is left. */
 int wr_chart_line(WrWin *w, u32 pos, int line, char *buf, u16 size);
+int wr_chart_ln(WrWin *w, u16 what);     /* TUI_LN_*; not on DOS */
 /* The charts of a print job; NULL if the text has none. */
 struct WrDraws;
 #ifdef GUS_FULL

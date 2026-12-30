@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_notes.h"
+#include "t_noted.h"
 
 static void set_up(void)
 {
@@ -518,6 +519,7 @@ static void test_export(void)
     set_up();
     tn_open(0);
     CHECK_EQ(tn_cmd(CMD_NOTES_EXPORT, "one.md"), GE_OK);
+    CHECK(noted("Written to one.md"));
     CHECK(strstr(tn_read("one.md"), "# Apple") != NULL);
     CHECK_EQ(tn_cmd(CMD_NOTES_EXPORT, "one.txt"), GE_OK);
     CHECK(strstr(tn_read("one.txt"), "Apple") != NULL);

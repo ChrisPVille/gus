@@ -6,6 +6,7 @@
 #include "app_int.h"
 #include "desk_int.h"
 #include "wr_int.h"
+#include "t_noted.h"
 
 static const GusModule last_module = {
     NULL, NULL, NULL, NULL, NULL, NULL, NULL
@@ -87,6 +88,7 @@ static void test_flow(void)
     settle();
     CHECK(dt_sees("Found: fox"));
     CHECK(dt_sees("5 found, 3 files read"));
+    CHECK(noted(": 5 found"));
     CHECK(tk_shows(3, "2  a fox"));
     CHECK(tk_shows(7, "just a fox"));
     CHECK(tk_consistent());

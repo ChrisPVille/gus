@@ -121,8 +121,7 @@ int tx_sug_spell(TxDoc *d, const char *const mark[4])
 
 typedef struct Adopt {
     TxDoc *d;
-    const char *author;
-    u32 time;
+    TxWho who;
     u16 last;                   /* the deletion made last, */
     u32 end;                    /* and where it ends */
 } Adopt;
@@ -138,10 +137,10 @@ static int adopt_one(Adopt *a, u8 kind, u32 from, u32 to)
     c.id = tx_cmt_new_id(a->d);
     c.parent = kind == TXC_INS && a->last != 0 && a->end == from ? a->last : 0;
     c.flags = kind;
-    c.time = a->time;
+    c.time = a->who.time;
     c.from = from;
     c.to = to;
-    c.author = a->author;
+    c.author = a->who.author;
     c.text = "";
     rc = tx_op_apply(a->d, op, tx_op_cmt(op, sizeof op, &c));
     a->last = kind == TXC_DEL ? c.id : 0;
@@ -149,8 +148,25 @@ static int adopt_one(Adopt *a, u8 kind, u32 from, u32 to)
     return rc;
 }
 
+static u16 the_same(void *ctx, u32 pos, u16 n, const TxWho **who)
+{
+    (void)pos;
+    *who = (const TxWho *)ctx;
+    return n;
+}
+
 int tx_sug_adopt(TxDoc *d, const char *author, u32 time)
 {
+    TxWho who;
+
+    who.author = author;
+    who.time = time;
+    return tx_sug_adopt_by(d, the_same, &who);
+}
+
+int tx_sug_adopt_by(TxDoc *d, TxWhoFn who, void *ctx)
+{
+    const TxWho *w = NULL;
     const TxStore *t = d->text;
     Adopt a;
     u32 pos = 0, from = 0;
@@ -159,8 +175,7 @@ int tx_sug_adopt(TxDoc *d, const char *author, u32 time)
     int mark, has, rc = GE_OK;
 
     a.d = d;
-    a.author = author;
-    a.time = time;
+    memset(&a.who, 0, sizeof a.who);
     a.last = 0;
     a.end = 0;
     for (; rc == GE_OK && pos <= tx_len(t); pos += n) {
@@ -174,12 +189,18 @@ int tx_sug_adopt(TxDoc *d, const char *author, u32 time)
             if (kind != 0 && tx_sug_at(d, pos, kind) >= 0)
                 kind = 0;
         }
-        if (kind == open)
+        if (kind != 0)
+            n = who(ctx, pos, n, &w);
+        if (kind == open &&
+            (kind == 0 || (w->time == a.who.time &&
+                           strcmp(w->author, a.who.author) == 0)))
             continue;
         if (open != 0)
             rc = adopt_one(&a, open, from, pos);
         open = kind;
         from = pos;
+        if (kind != 0)
+            a.who = *w;
     }
     return rc;
 }

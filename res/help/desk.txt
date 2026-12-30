@@ -119,7 +119,7 @@ What the first one prints must look like the list of lpq.
 DOS has no spooler: only the jobs of this session are shown.
 
 @topic notices Notifications
-Reminders, finished print jobs, and documents that were completed after GUS had ended too early, the newest first. The full text of the highlighted one is below the list. Clear empties the list; it is also empty when GUS starts.
+Reminders, finished work - printing, import and export, copying, long searches, transfers in Term - and documents that were completed after GUS had ended too early, the newest first. The full text of the highlighted one is below the list. Clear empties the list; it is also empty when GUS starts.
 
 @topic compare Comparing Documents
 Two documents, or two versions of one, side by side. Both must be texts, workbooks, or record files of the same kind.

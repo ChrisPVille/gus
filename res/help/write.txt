@@ -134,7 +134,7 @@ The author is that of the document, or the name in the [[settings|settings]]. Th
 
 New from Template in the File menu makes a new document without a name that is like the one you choose, with its text, page and styles. Letter, memo, report, article and fax cover come with GUS; replace what stands in them. Your name and today's date are filled in. Another Document takes any Write document as a template; it stays as it is.
 
-Save as Template in the File menu keeps the document under a name in the list. A template of yours with the name of one that came with GUS is used in its place. Yours are files in the directory tmpl of your settings.
+Save as Template, under Document in the File menu, keeps the document under a name in the list. A template of yours with the name of one that came with GUS is used in its place. Yours are files in the directory tmpl of your settings.
 
 @topic write.outline Outline
 Outline in the View menu (Shift+F2; on a VT100 Esc V and T) shows only the headings of the document, each level further to the right. Here whole parts are moved: a heading with all that stands under it. The same command, or Enter, goes back to the text.
@@ -313,13 +313,14 @@ Your name is in the [[settings|settings]].
 
 
 @topic write.versions Versions
-Each time you save changes, the document as it is then stays available as a version. Versions in the File menu lists them, the newest first, with who saved it and how many changes were made. Save New saves the document and gives the version a comment, so that you find it again.
+Each time you save changes, the document as it is then stays available as a version. Versions, under Document in the File menu, lists them, the newest first, with who saved it and how many changes were made. Save New saves the document and gives the version a comment, so that you find it again.
 
   View       shows the version in a window of its own. It can only be
              read, but Save As makes a document of it
   Compare    shows the version with all changes since: what is new is
              underlined, what is gone is struck through. Alt+] (Esc ])
-             goes to the next change. The changes are suggestions there:
+             goes to the next change; the status line says who made it
+             and when that was saved. The changes are suggestions there:
              save it as a document to accept or reject them
   Restore    makes the document what it was. One Undo takes it back
 

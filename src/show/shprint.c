@@ -596,7 +596,7 @@ static int export_to(ShWin *w, const char *path, int fmt, u16 form)
     if (rc != GE_OK)
         wr_error(STR_WR_CANNOT_EXPORT, os_path_base(path), rc);
     else
-        tui_status_msgf(tui_str(STR_WR_SAVED), os_path_base(path));
+        app_notifyf(tui_str(STR_WR_SAVED), os_path_base(path));
     return rc;
 }
 

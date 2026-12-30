@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_desk.h"
+#include "t_noted.h"
 
 /* ---- home ---- */
 
@@ -128,6 +129,7 @@ static void test_run(void)
     CHECK_EQ(td_cmd(CMD_DESK_RUN, "echo one > ran.txt"), GE_OK);
     CHECK_EQ(keys_waited, 1);
     CHECK(td_has("ran.txt", "one\n"));
+    CHECK(noted("Command ended: echo one > ran.txt (exit status 0)"));
     CHECK(tk_consistent());
     ASKING(typed, td_cmd(CMD_DESK_RUN, NULL));
     CHECK_EQ(keys_waited, 2);

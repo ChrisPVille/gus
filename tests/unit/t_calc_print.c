@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_cw.h"
+#include "t_noted.h"
 
 static char name[] = "calc";
 
@@ -302,13 +303,27 @@ static void test_hidden(void)
 /* Commands with files: export and print. */
 static void test_export(void)
 {
+    TuiArg a;
+
     cw_open_mem();
     CHECK_EQ(ca_open("f.gc"), GE_OK);
     cw_drain();
     CHECK_EQ(cw_cmd(CMD_FILE_EXPORT, "g.csv"), GE_OK);
     CHECK_STR(cw_read("g.csv"), "4\n17\n");
+    memset(&a, 0, sizeof a);
+    a.str = "g.txt";
+    CHECK_EQ(tui_cmd(CMD_FILE_EXPORT, &a), GE_OK);
+    /* The user goes on; what is printed is what there was. */
+    CHECK_EQ(app_printing(), 1);
+    cw_go("A1");
+    cw_type("999\n");
+    CHECK(strstr(cw_read("g.txt"), "17") != NULL);
+    CHECK(strstr(cw_read("g.txt"), "999") == NULL);
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
     CHECK_EQ(cw_cmd(CMD_FILE_EXPORT, "g.pdf"), GE_OK);
     CHECK(memcmp(cw_read("g.pdf"), "%PDF-1.4", 8) == 0);
+    CHECK(noted("Saved g.csv"));
+    CHECK(noted("Exported g.pdf"));
     cw_cmd(CMD_WINDOW_CLOSE, NULL);
     cw_close();
 }
@@ -317,7 +332,7 @@ int main(int argc, char **argv)
 {
     static const char *const made[] = {
         "t.csv", "t.gc", "u.csv", "u.tsv", "u.prn", "u.pdf", "u.ps", "f.gc",
-        "f.csv", "g.csv", "g.pdf"
+        "f.csv", "g.csv", "g.pdf", "g.txt"
     };
     u16 i;
 

@@ -517,6 +517,8 @@ void rec_list_cursor(RecList *l);       /* puts the window's cursor on it */
  * memos wrapped, in a rectangle of a window. no REC_NONE: blank. */
 void rec_detail_paint(TuiWin *w, const RecSet *s, RecNo no, int x, int y,
                       int width, int height);
+/* The same in linear mode, "label: value" (recsay.c). */
+void rec_say(const RecSet *s, RecNo no);
 
 /* ================= forms =================
  * A dialog made from the schema: fields for text, numbers and dates, boxes
@@ -599,6 +601,11 @@ int rec_print_run(const RecPrint *p, const PrDriver *drv, IoWr *w, int ui,
                   u16 *pages);
 /* Asks how (kinds: bits 1 << REC_P_*) and where to, and prints. */
 void rec_print_dialog(RecPrint *p, int kinds);
+/* Puts a job of a module with records into the print queue of the session, to a
+ * file or, with path "", to a printer, "" being the usual one. The source is
+ * one that app_print_copy() can take. */
+struct AppPrint;
+int rec_print_queue(struct AppPrint *a, const char *path, const char *printer);
 /* The printed form of a file by its extension, NULL: none (ps, pdf, pcl,
  * prn). */
 const PrDriver *rec_print_driver(const char *ext);

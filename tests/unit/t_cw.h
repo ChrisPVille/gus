@@ -7,6 +7,7 @@
 #include "app_int.h"
 #include "doc_int.h"
 #include "gusedit.h"
+#include "appprint.h"
 #include "ca_ui.h"
 
 static const GusModule last_module = {
@@ -19,6 +20,7 @@ static void cw_open_mem(void)
     CHECK(tk_open_mem(80, 25));
     app_apply_look();
     CHECK_EQ(app_module_use(&calc_module), GE_OK);
+    app_print_init();
 }
 
 static void cw_open_tty(void)
@@ -26,6 +28,7 @@ static void cw_open_tty(void)
     CHECK(tk_open_tty("vt100", 80, 24, 19200));
     app_apply_look();
     CHECK_EQ(app_module_use(&calc_module), GE_OK);
+    app_print_init();
 }
 
 static void cw_close(void)

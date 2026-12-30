@@ -102,6 +102,20 @@ Ctrl+^ is Ctrl+6 on many keyboards, and Ctrl+~ on a VT100.
 
 A menu is a list of numbered lines. Type a number, a letter or use the arrow keys; Enter takes the line, Esc leaves. A dialog tells its texts and then one field at a time, its name before what is in it. Tab goes to the next field and Space changes yes to no. In a list the line says how many there are: Plum, 3 of 12.
 
+What other screens draw is told in words:
+
+  Calc     the cell, its value and formula; Ctrl+^ tells the titles of the
+           row and the column
+  Charts   the numbers, a line for each category
+  Cal      the day with its events, or the event
+  Plan     the task, its state, when it is due and its level; in the chart
+           how long it takes and what it comes after
+  Cards    Ctrl+^ twice reads the card, a line for each field
+  Show     the text of the slide and its number; when presenting, what has
+           just appeared
+  Desk     the section or directory when it changes, then the entry
+  Term     what the other side writes, line by line
+
 There is one window at a time. Ctrl+F6 or Esc Tab goes to the next one.
 
 @topic windows Windows

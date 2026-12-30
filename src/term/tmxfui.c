@@ -147,11 +147,13 @@ static void run_own(Job *j, int flags)
     tui_progress_end();
     if (r != GE_OK && r != GE_CANCEL)
         tui_error(tui_str(flags & XM_SEND ? STR_TM_SEND : STR_TM_RECV), r);
-    else if (r == GE_OK && j->x.files > 0 && !(flags & XM_SEND))
+    else if (r == GE_OK && j->x.files > 0 && !(flags & XM_SEND)) {
+        app_notifyf(tui_str(STR_TM_GOT_N), (int)j->x.files);
         tui_msgboxf(tui_str(STR_TM_FILES), TUI_MB_OK, tui_str(STR_TM_GOT),
                     (int)j->x.files, j->path, (int)j->x.errors);
+    }
     else if (r == GE_OK)
-        tui_status_msgf(tui_str(STR_TM_DONE), (int)j->x.files,
+        app_notifyf(tui_str(STR_TM_DONE), (int)j->x.files,
                         (int)j->x.errors);
     else
         tm_say(STR_TM_STOPPED);
@@ -240,7 +242,7 @@ static void run_zmodem(Job *j, int send, int resume)
     tui_progress_end();
     os_remove(tmp);
     if (r == 1 && st == 0)
-        tm_say(STR_TM_SENT);
+        app_notify(tui_str(send ? STR_TM_RZ_SENT : STR_TM_RECEIVED));
     else
         tui_msgboxf(tui_str(STR_TM_FILES), TUI_MB_OK, tui_str(STR_TM_RZ_BAD),
                     st);

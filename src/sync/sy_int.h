@@ -6,6 +6,7 @@
 #include "gusmem.h"
 #include "gusos.h"
 #include "guscore.h"
+#include "app_int.h"
 
 #define SY_NAME 32              /* name of a machine with its NUL */
 #define SY_LINE 8000U           /* a record as a line */

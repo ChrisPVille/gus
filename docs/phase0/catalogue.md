@@ -7,8 +7,8 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 
 | Phase | planned | partly built | implemented, untested | built | verified |
 |---|---:|---:|---:|---:|---:|
-| 1 | 0 | 5 | 7 | 51 | 0 |
-| 2 | 3 | 20 | 2 | 115 | 0 |
+| 1 | 0 | 1 | 8 | 54 | 0 |
+| 2 | 3 | 11 | 4 | 122 | 0 |
 | 3 | 43 | 0 | 0 | 0 | 0 |
 | 4 | 40 | 0 | 0 | 0 | 0 |
 | 5 | 19 | 0 | 0 | 0 | 0 |
@@ -20,7 +20,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | TK-3 | Windows: Tiled or overlapping document windows from any mix of modules, with move, size, zoom and next-window commands. | P0 | both | Standalone | 1 |  | t_tui_win | built |
 | TK-4 | Keys on a VT100: PF1 opens the menu bar, PF2 is help, PF3 extends the selection and PF4 opens the command palette. Esc then a letter stands in for Alt. | P0 | both | Standalone | 1 |  | t_scr_key, t_tui_keys | built |
 | TK-5 | Keys on a PC keyboard: The CUA set: F10 for the menu, F1 for help, Alt+letter, Shift+arrows, Ctrl+Ins and Shift+Ins. | P0 | both | Standalone | 1 |  | t_scr_core | built |
-| TK-6 | Key maps as data: WordStar and 1-2-3 slash-menu maps ship as alternatives, and users can edit their own. | P0 | both | Standalone | 1 |  | t_tui_keys, t_ed_ws, t_man | partly built: WordStar and 1-2-3 maps, two-key sequences, gus keys --check and --list; the / menu tree of 1-2-3 is Calc's |
+| TK-6 | Key maps as data: WordStar and 1-2-3 slash-menu maps ship as alternatives, and users can edit their own. | P0 | both | Standalone | 1 |  | t_tui_keys, t_ed_ws, t_man | built: WordStar and 1-2-3 maps, two-key sequences, gus keys --check and --list; the / menu tree of 1-2-3 is Calc's |
 | TK-7 | Command palette: Typing part of any command name finds and runs it. | P0 | both | Standalone | 1 |  | t_tui_std | built |
 | TK-8 | Line speed: Full frames and shadows at 38,400 baud and plain frames at 19,200. Slower lines are not supported. | P0 | both | Standalone | 1 |  | t_scr_tty | built |
 | TK-9 | Mouse: Used on a PC and where a terminal reports it, and never required. | P0 | both | Standalone | 1 |  | t_scr_key, t_scr_core, t_tui_win, t_tui_wid, t_tui_pc | implemented, untested: xterm and a simulated INT 33h; no real PC mouse |
@@ -29,7 +29,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | TK-12 | Themes: Monochrome for the VT100, and 8-colour and 16-colour themes with a blue default. | P0 | both | Standalone | 1 |  | t_tui_keys | built |
 | TK-13 | Macro recorder: Records and replays command sequences, stored as text. | P0 | both | Standalone | 1 |  | t_tui_help | built |
 | TK-14 | Accessories: A pop-up calculator, character table, date picker, clipboard history and quick note in every module. | P0 | both | Standalone | 1 |  | t_tui_date, t_notes, t_acc | built |
-| TK-15 | Linear mode: A layout without boxes or overlapping windows, for screen readers and braille displays. | P0 | both | Standalone | 1 |  | t_tui_lin, t_lin_ed | partly built: kit, editor and lists; cells, dates, charts and slides have no lines of their own yet; no screen reader tried |
+| TK-15 | Linear mode: A layout without boxes or overlapping windows, for screen readers and braille displays. | P0 | both | Standalone | 1 |  | t_tui_lin, t_lin_ed, t_lin_calc, t_lin_cal, t_lin_plan, t_lin_cards, t_lin_show, t_lin_desk, t_lin_notes, t_lin_term | built: not tried with a screen reader or a braille display; the preview of pages is read as painted; on DOS a chart in a document of Write is told by its title only |
 | TK-16 | Screen test harness: A virtual terminal that records screens and byte counts for golden tests. | P0 | both | Standalone | 1 |  | t_scr_gold, tests/screens | built |
 | DK-1 | Home screen: today’s events, tasks due, unread mail, recent documents. | P0 | both | Standalone | 1 |  | t_desk_home, t_links | partly built: unread mail waits for Post |
 | DK-2 | Launcher: open any module or document, and run a configured command. | P0 | both | Standalone | 1 |  | t_desk_home | built |
@@ -40,7 +40,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | DK-7 | Search: find documents by name and content under chosen folders, by scanning. | P1 | both | Standalone | 2 |  | t_find, t_find_desk, t_links | built |
 | DK-8 | Clipboard: cut and paste between modules as plain text, rich text or a cell range, with a history of recent clips. | P1 | both | Standalone | 2 |  | t_clip, t_clip_use | built: Write, Notes, Calc, Cards and dialog fields; Plan and Cal have no command to copy |
 | DK-9 | Print queue: view and cancel jobs in the system spooler. | P1 | Full | Standalone | 2 |  | t_desk_more | implemented, untested: tested with small scripts in place of lpq and lprm; no real spooler tried. DOS shows the jobs of the session |
-| DK-10 | Notification centre: reminders, finished jobs and new mail. With the server it adds mentions, assignments, invitations and replies. | P1 | both | Standalone | 2 |  | t_cal_io, t_plan_ui, t_links, t_desk_more | partly built: reminders, print jobs and documents completed at the start; imports do not report there; mail comes with Post |
+| DK-10 | Notification centre: reminders, finished jobs and new mail. With the server it adds mentions, assignments, invitations and replies. | P1 | both | Standalone | 2 |  | t_cal_io, t_plan_ui, t_links, t_desk_more, t_desk_files, t_find_desk, t_wr_merge, t_cards | built: reminders, print jobs, documents completed at the start, and the end of imports, exports, copying, long searches and transfers; new mail comes with Post (Phase 3), by the same call |
 | DK-11 | Compare: differences between two documents or two versions, side by side. | P1 | Full | Standalone | 2 |  | t_desk_more | built: not in the DOS edition |
 | DK-12 | Locks: show who holds a shared file, and take over a stale lock. | P1 | Full | Standalone | 2 |  | t_docrec, t_desk_more | built |
 | DK-13 | Shared library browser: shared folders, documents shared with me, recent, favourites, trash. Workgroup. | P2 | Full | Workgroup | 3 |  |  | planned |
@@ -50,7 +50,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | DK-17 | A search index over the user’s documents, rebuilt overnight. | P2 | Full | Standalone | 2 |  | t_findix, t_desk_more | built: not in the DOS edition |
 | DK-18 | Session resume after a dropped line, and GUS as the login shell. | P3 | Full | Standalone | 5 |  |  | planned |
 | DK-19 | Server administration panel. Workgroup. | P3 | Full | Workgroup | 5 |  |  | planned |
-| WR-1 | Editing: insert and overtype, selection, cut, copy, paste, unlimited undo and redo, word wrap. | P0 | both | Standalone | 1 |  | t_ed_edit, t_wr, gate-g1 | partly built: undo is limited by memory |
+| WR-1 | Editing: insert and overtype, selection, cut, copy, paste, unlimited undo and redo, word wrap. | P0 | both | Standalone | 1 |  | t_ed_edit, t_wr, gate-g1 | built: undo goes back to the opening of the document, for the last 4,000 steps at least if memory allows (8,000 at most); a run of typing is one step |
 | WR-2 | Character attributes: bold, italic, underline, superscript, subscript and monospace, shown with terminal attributes. | P0 | both | Standalone | 1 |  | t_ed_edit, t_ed_tty | built |
 | WR-3 | Paragraph styles: body, four heading levels, bulleted and numbered lists with nesting, quotation, code, caption, title. Styles live in a style sheet file. | P0 | both | Standalone | 1 |  | t_gsssrc, t_wr | built |
 | WR-4 | Find and replace: plain text and regular expressions, by style or attribute. | P0 | both | Standalone | 1 |  | t_wr_find, t_txfind | built |
@@ -81,7 +81,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | WR-29 | Hyphenation in print. | P2 | Full | Standalone | 2 |  | tests/print/write.sh, t_print_sect | built |
 | WR-30 | Images: a placeholder on screen, an EPS file included in PostScript output. | P2 | Full | Standalone | 2 |  | t_wr_struc, tests/print/write.sh | built: PDF and PCL print a frame with the name; DOS prints them, but cannot insert them |
 | WR-31 | Master documents: a book built from chapter files. | P2 | Full | Standalone | 2 |  | t_wr_book | built: not in the DOS edition |
-| WR-32 | RTF import and export, and export as TeX and troff source. | P2 | Full | Standalone | 2 |  | t_wr_rtf | partly built: not in GUS for DOS |
+| WR-32 | RTF import and export, and export as TeX and troff source. | P2 | Full | Standalone | 2 |  | t_wr_rtf | built: not in the DOS edition, as in the specification |
 | WR-33 | Index entries and a generated index. | P2 | Full | Standalone | 2 |  | t_wr_struc, tests/print/write.sh | built |
 | WR-34 | Equations: typed as TeX mathematics and set in print by a small formula layout. | P3 | Full | Standalone | 5 |  |  | planned |
 | WR-35 | Bibliography from a BibTeX file. | P3 | Full | Standalone | 5 |  |  | planned |
@@ -146,7 +146,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | SH-6 | Presenter view on a second terminal line: notes, next slide, elapsed time. | P1 | Full | Standalone | 2 |  | t_show_tty | built |
 | SH-7 | Layouts: title, bullets, two columns, table, chart, quotation, code. | P1 | both | Standalone | 2 |  | t_show, t_show_tty | built |
 | SH-8 | Themes for the screen and for print. | P1 | both | Standalone | 2 |  | t_show, t_show_print | built |
-| SH-9 | Tables and charts linked from Calc. | P1 | Full | Standalone | 2 |  | t_show_chart | partly built: charts, with a dialog; no linked tables; not in the DOS edition, but for charts typed into a slide |
+| SH-9 | Tables and charts linked from Calc. | P1 | Full | Standalone | 2 |  | t_show_chart | built: charts and tables from a workbook, each with a dialog; not in the DOS edition, but for charts typed into a slide |
 | SH-10 | Follow mode: every attendee’s screen follows the presenter’s slide. Attendees can break away and rejoin. Workgroup. | P1 | both | Workgroup | 3 |  |  | planned |
 | SH-11 | Co-editing and comments, as in Write. Workgroup. | P1 | Full | Workgroup | 3 |  |  | planned |
 | SH-12 | Meeting mode: agenda, timer, a shared notes page and chat around a presentation. Workgroup. | P2 | Full | Workgroup | 3 |  |  | planned |
@@ -245,7 +245,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | SY-3 | Lock files with holder and age. | P0 | both | Standalone | 1 |  | t_docrec | built |
 | SY-4 | Undo and redo from the journal. | P0 | both | Standalone | 1 |  | t_doc | built |
 | SY-5 | The grid type and the record-set type. | P1 | both | Standalone | 2 |  | t_calc_ops, t_recop | built |
-| SY-6 | The history interface: timeline, named versions, restore, compare, authorship. | P1 | both | Standalone | 2 |  | t_hist | partly built: no authorship of single passages |
+| SY-6 | The history interface: timeline, named versions, restore, compare, authorship. | P1 | both | Standalone | 2 |  | t_hist, t_wr_note, t_diff | built: who changed each passage, and when, in the comparison of texts and decks; for a workbook the history of a cell says it (CA-15) |
 | SY-7 | Comment anchors that move with edits. | P1 | both | Standalone | 2 |  | t_wr_note | built |
 | SY-8 | Packets of changes exported and merged, with a merge summary. | P1 | both | Standalone | 2 |  | t_sync, smoke | partly built: by packet file: records are merged, other documents exchanged whole; operations need SY-9 (Phase 3) |
 | SY-9 | Transform for all three types, with a randomised convergence fuzzer and a conformance suite of recorded sessions. | P1 | both | Workgroup | 3 |  |  | planned |
@@ -258,7 +258,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | SY-16 | Offline journals merged on reconnection. | P1 | both | Workgroup | 3 |  |  | planned |
 | SY-17 | Messages, notifications and shared record stores. | P1 | both | Workgroup | 3 |  |  | planned |
 | SY-18 | Follow mode. | P2 | both | Standalone | 2 |  |  | planned: the spec has it under co-editing, which needs the server of Phase 3 (SY-14) |
-| SY-19 | History thinning and retention settings. | P2 | both | Standalone | 2 |  | t_desk_more, t_dockeep | partly built: settings and rule are there; src/doc does not apply them yet |
+| SY-19 | History thinning and retention settings. | P2 | both | Standalone | 2 |  | t_desk_more, t_dockeep | built: age rules and size are applied when a session closes a document; batch commands keep all versions within 64 KB |
 | SY-20 | Check-out locks for design objects. | P2 | both | Standalone | 2 |  |  | planned: design objects come with Base in Phase 4 |
 | SY-21 | Partial copies: a client subscribes to part of a large workbook. | P3 | both | Standalone | 5 |  |  | planned |
 | SY-22 | Links between two servers. | P3 | both | Standalone | 5 |  |  | planned |
@@ -284,13 +284,13 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | PR-11 | Fields resolved in two passes: page count, cross-references, table of contents. | P1 | both | Standalone | 2 |  | t_print_layout, t_print_sect, tests/print/write.sh | built |
 | PR-12 | Several pages to a sheet for handouts, and label and envelope layouts. | P1 | both | Standalone | 2 |  | t_show_print, t_cards_io, t_cards_more | built |
 | PR-13 | Columns, and sections with their own page setup. | P1 | both | Standalone | 2 |  | t_print_sect, t_gsssrc, tests/print/write.sh | built |
-| PR-14 | Printing as background work, with a notification when the job reaches the spooler. | P1 | both | Standalone | 2 |  | t_appprint, t_wr_page | partly built: queue of the session; others than Write print at once |
+| PR-14 | Printing as background work, with a notification when the job reaches the spooler. | P1 | both | Standalone | 2 |  | t_appprint, t_wr_page, t_calc_print, t_cards, t_plan_ui, t_cal_io | built: queue of the session for all modules, from a copy; batch commands print at once |
 | PR-15 | Hyphenation for English. | P2 | both | Standalone | 2 |  | t_pr_type, t_print_sect, test-print | built: box in the dialogs of Write |
 | PR-16 | Kerning pairs. | P2 | both | Standalone | 2 |  | t_pr_type, test-print | built: box in the dialogs of Write |
-| PR-17 | EPS files placed in PostScript output. | P2 | both | Standalone | 2 |  | t_print_sect, tests/print/write.sh | partly built: PDF and PCL show a frame with the name |
+| PR-17 | EPS files placed in PostScript output. | P2 | both | Standalone | 2 |  | t_pr_file, t_wr_struc, test-print | built: PDF and PCL show a frame with the name |
 | PR-18 | Compressed PDF streams. | P2 | both | Standalone | 2 |  | t_pr_file, test-print | built |
 | PR-19 | PDF outlines and links from headings and cross-references. | P2 | both | Standalone | 2 |  | t_print_sect, t_gsssrc, tests/print/write.sh | built |
-| PR-20 | A dot-matrix driver using the printer’s own fonts. | P2 | both | Standalone | 2 |  | t_pr_file, test-print | partly built: drivers fx and lq, accents in t_pr_chars; in the print dialogs of Write and Show; no real printer tried |
+| PR-20 | A dot-matrix driver using the printer’s own fonts. | P2 | both | Standalone | 2 |  | t_pr_file, test-print | implemented, untested: drivers fx and lq, accents in t_pr_chars; in the print dialogs of Write and Show; no real printer tried |
 | PR-21 | Formula layout for equations. | P3 | both | Standalone | 5 |  |  | planned |
 | PR-22 | Text outside ASCII, with downloaded fonts. | P3 | both | Standalone | 5 |  |  | planned |
 | PR-23 | A job that hands exported TeX or troff source to a typesetter installed on the machine. | P3 | both | Standalone | 5 |  |  | planned |
@@ -304,7 +304,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | LT-8 | PCL printing. | P1 | GUS-NU | Standalone | 2 |  | t_print | built |
 | LT-9 | A swap file for documents larger than memory. | P1 | GUS-NU | Standalone | 2 |  | t_mem | built: run on DOS under emu2; time of a page-in on a real disk not measured |
 | LT-10 | Exchange of changes with another machine by packet file on floppy. | P1 | GUS-NU | Standalone | 2 |  | t_sync, smoke | partly built: packets merge records and whole documents; no merge of operations, which needs SY-9 (Phase 3) |
-| LT-11 | The Term module. | P1 | GUS-NU | Standalone | 2 |  | t_term, t_teemu, t_ser, t_uart, tools/rig/term.py | partly built: the serial driver for DOS is untested on hardware; no TCP (LT-12) |
+| LT-11 | The Term module. | P1 | GUS-NU | Standalone | 2 |  | t_term, t_teemu, t_ser, t_uart, tools/rig/term.py | implemented, untested: the serial driver for DOS is untested on hardware; no TCP (LT-12) |
 | LT-12 | The remote back end over packet-driver TCP/IP with mTCP, or over a serial line with GUS framing. | P1 | GUS-NU | Workgroup | 3 |  |  | planned |
 | LT-13 | One connection shared by all open documents. | P1 | GUS-NU | Workgroup | 3 |  |  | planned |
 | LT-14 | Co-editing of documents up to the standalone size limit. | P1 | GUS-NU | Workgroup | 3 |  |  | planned |
@@ -313,7 +313,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | LT-17 | A graphical page preview on the PC’s graphics adapter. | P3 | GUS-NU | Standalone | 5 |  |  | planned |
 | LT-18 | A 32-bit build for 386 machines, made only if the 16-bit budgets fail at the gate. | P3 | GUS-NU | Standalone | 5 |  |  | planned |
 | AD-1 | An installer for the disk root that adds the crunched binary, its links and its data files. | P0 | Full | Standalone | 1 |  | dist-check host | built: make install and install.sh in the Unix archives |
-| AD-2 | Migration between format versions. | P0 | Full | Standalone | 1 |  | t_maint | partly built: gus migrate with steps for .gc and .grf; no format has a second major version yet, so nothing upgrades on opening, and there is no export to an older version; not in the DOS edition |
+| AD-2 | Migration between format versions. | P0 | Full | Standalone | 1 |  | t_maint | implemented, untested: gus migrate brings older forms of .gc and .grf up; no format has a second major version yet, so a step between two of them could not be tried; not in the DOS edition |
 | AD-3 | A journal check and repair command. | P0 | Full | Standalone | 1 |  | t_maint, t_admin, t_docrec | built: gus journal, also from gus admin check; not in the DOS edition |
 | AD-4 | Server set-up: users, groups, store location, listening addresses. | P1 | Full | Workgroup | 3 |  |  | planned |
 | AD-5 | A status command: sessions, open documents, memory in use. | P1 | Full | Workgroup | 3 |  |  | planned |

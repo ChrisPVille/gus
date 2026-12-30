@@ -157,4 +157,12 @@ int ch_step(ChDraw *w, u16 work);
 int ch_print(const ChDesc *d, const ChData *data, PrOut *o, PrLen x, PrLen y,
              PrLen width, PrLen height);
 
+/* ---- without a picture ---- */
+/* The chart as text for linear mode, chsay.c: "Bar chart: Sales", and lines
+ * "Jan: North 12, South 8" for at most `most` points. words is the string
+ * STR_LN_CHART: the kinds and what is said of points left out. size is at
+ * least 400. Returns GE_OK, or what value() said. */
+int ch_text(const ChDesc *d, const ChData *data, const char *words, u16 most,
+            char *buf, u16 size);
+
 #endif

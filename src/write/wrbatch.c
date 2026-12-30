@@ -27,9 +27,9 @@ typedef struct Args {
 /* One line on standard error; returns the exit status. */
 static int complain(u16 fmt, const char *what, int status)
 {
-    static char buf[GUS_PATH_MAX + 100];
+    char buf[256];
 
-    gus_fmt(buf, sizeof buf, tui_str(fmt), what, wr_reason(status));
+    gus_fmt(buf, sizeof buf - 2, tui_str(fmt), what, wr_reason(status));
     gus_strlcat(buf, os_names_83() ? "\r\n" : "\n", sizeof buf);
     (void)os_write(OS_STDERR, buf, (u16)strlen(buf));
     return 1;
@@ -313,7 +313,7 @@ static int write_pages(const Args *a, TxDoc *tx, const GssSheet *sheet,
  * would have. */
 static int load_sheet(const Args *a, TxDoc *tx, GssSheet *sheet)
 {
-    static u8 buf[512];
+    u8 buf[256];
     const char *path = is_std(a->in) ? "" : a->in;
     OsFile f = a->style != NULL ? os_open(a->style, OS_RD) : -1;
     IoRd r;
@@ -340,7 +340,7 @@ static int load_sheet(const Args *a, TxDoc *tx, GssSheet *sheet)
  * file. */
 static int save_gw(TxDoc *tx, const char *path)
 {
-    static char abs[GUS_PATH_MAX];
+    char abs[GUS_PATH_MAX];
     WrDoc *d;
     int rc = os_path_abs(abs, sizeof abs, path);
 

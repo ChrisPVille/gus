@@ -1012,7 +1012,7 @@ def _(w):
     what it was, and one Undo takes that back."""
     s = w.s
     w.open("report.gw", "Mill Road Pumping Station")
-    s.menu("f", "r")
+    s.menu("f", "d", "v")
     s.wait("Versions", "Compare", "Restore")
     s.settle()
     s.key("End")
@@ -1048,7 +1048,7 @@ def _(w):
     s.settle(1.0)
     w.want["pasted"] = ["p", D.paragraph(1)]
     w.save(what="report.gw")
-    s.menu("f", "r")
+    s.menu("f", "d", "v")
     s.wait("Versions", "Compare", "Restore")
     s.settle()
     s.key("End")
@@ -1432,12 +1432,13 @@ def _(w):
             t = s.line.clock()
             while (s.screen.x, s.screen.y) == at and s.line.clock() - t < 5:
                 s.pump(0.05)
+            s.settle()                  # what moved may be a window behind that is painted
         s.type(name)
+        s.wait(lambda scr: name in scr.row(scr.find("Or file:")), what=False)
         s.key("Enter")
         s.wait(Gone("Or file:"), secs=120, what="print " + name)
-        s.settle(2.0)
-        if s.sees("OK   >"):
-            w.ok()
+        s.wait("Exported " + name, what=False, secs=900)    # it is made in the background
+        s.settle()
 
     def check(files):
         want = {"week.pdf": ["Rota day", "Team call 1"], "tasks.pdf": ["Phase 3", "Trial step 10"],

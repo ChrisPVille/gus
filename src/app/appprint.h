@@ -2,7 +2,7 @@
  * session.
  *
  * A module gives a job a source of its own -- a copy of the document, made with
- * tx_doc_copy() or by other means -- and may let the user go on at once. From
+ * tx_doc_copy(), or of its pages, with app_print_copy() -- and may let the user go on at once. From
  * then on the copy belongs to the queue: release(ctx) is called exactly once,
  * when the job has ended in whatever way, also if app_print_start() fails. It
  * must not depend on the document or its window, which may be closed by then.
@@ -47,6 +47,13 @@ typedef struct AppPrint {
  * queue (with `now`: printed). An error of a later step is told to the user by
  * the queue, one returned here is only told if `now` is set. */
 int app_print_start(const AppPrint *p);
+/* For a source that reads what the user goes on changing: takes all it gives
+ * into a temporary file, drawings too, and has that printed (apptake.c); p is
+ * as above, with src and page. release(ctx) is called before this returns, but
+ * if there is no room for the file: then it prints at once, as with `now`. Not
+ * for sections and pictures (PR_PARA_SECTION, _EPS). The user is told of every
+ * error, also of one returned here. GE_CANCEL: he stopped it. */
+int app_print_copy(const AppPrint *p);
 /* Number of jobs that are not finished. */
 int app_printing(void);
 /* The name of job i, 0 being the one that is printed; "" if there is none. And

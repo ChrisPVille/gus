@@ -62,6 +62,7 @@ string STR_WR_BK_ADD "Add Chapter"
 string STR_WR_BK_MISSING "(the file is missing)"
 string STR_WR_BK_CANNOT "take over the chapter %s"
 string STR_WR_BK_NONE "The document has no chapters: Chapters in the Tools menu adds them"
+string STR_WR_BK_MADE "The whole book of %s is ready"
 string STR_WR_BK_WORKING "Reading the chapters ..."
 string STR_WR_BK_SAVE "The document needs a name first:\nthe chapters are found from the place where it is."
 

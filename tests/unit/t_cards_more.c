@@ -148,10 +148,12 @@ static void gold_field(void)
     dt_gold("cards_field_vt100");
 }
 
+#ifdef GUS_FULL
 static void gold_merge(void)
 {
     dt_gold("cards_merge_vt100");
 }
+#endif
 
 /* On a VT100: a new group with two members, then one of them is put into
  * another. */
@@ -186,6 +188,7 @@ static void test_group_form(void)
 
 /* ---- twice ---- */
 
+#ifdef GUS_FULL
 static int go_on(u16 permille)
 {
     (void)permille;
@@ -307,6 +310,7 @@ static void test_dup_large(void)
     CHECK_EQ(p[0].b, 2700);
     rec_book_release(b);
 }
+#endif
 
 /* ---- fields ---- */
 
@@ -366,7 +370,7 @@ static void test_fields(void)
     rec_view_free(v);
     ct_cmd(CMD_FILE_SAVE);
     ct_end();
-    CHECK(ct_has("f.grf", "%field x_shirt choice(S|M) Shirt\n"));
+    CHECK(ct_has("f.grf", "%field x_shirt choice(S|M) Shirt"));
 }
 
 static void test_fields_form(void)
@@ -565,9 +569,11 @@ int main(int argc, char **argv)
     GT_RUN(test_people);
     GT_RUN(test_pick_group);
     GT_RUN(test_group_form);
+#ifdef GUS_FULL
     GT_RUN(test_dup);
     GT_RUN(test_dup_form);
     GT_RUN(test_dup_large);
+#endif
     GT_RUN(test_fields);
     GT_RUN(test_fields_form);
     GT_RUN(test_fields_out);

@@ -70,6 +70,8 @@ int app_doc_progress(int what, u16 permille);       /* appmain.c */
 #define APP_NOTES 24
 /* The i-th latest line given to app_notify, NULL if there is none. */
 const char *app_note(int i);
+/* Into the list only: for what the user is looking at anyway. */
+void app_note_keep(const char *text);
 u32 app_note_time(int i);           /* when that was, UTC */
 u32 app_note_count(void);           /* changes with every line, and by clearing */
 void app_notes_clear(void);

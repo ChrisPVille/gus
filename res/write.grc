@@ -301,12 +301,14 @@ menu MENU_WRITE
     item "&Close" file.close
     item "&Save" file.save
     item "Save &As..." file.saveas
-    item "Document Tit&le..." file.title
-    item "Ve&rsions..." file.versions
+    popup "&Document"
+      item "&Title..." file.title
+      item "&Versions..." file.versions
+      item "Save as Te&mplate..." file.savetemplate
+    end
     item "&Import..." file.import
     item "&Export..." file.export
     item "New from &Template..." file.template
-    item "Save as Te&mplate..." file.savetemplate
     separator
     item "Page Set&up..." file.pagesetup
     item "Print Pre&view" file.preview

@@ -185,6 +185,7 @@ static void test_steps(void)
         CHECK(type[i]->steps == &rec_type_steps);
 }
 
+#ifdef GUS_FULL
 /* Tasks and birthdays in the calendar, not on the disk. */
 static void test_links(void)
 {
@@ -257,6 +258,7 @@ static void test_links(void)
     end();
     CHECK(os_stat(path, &st) != GE_OK);
 }
+#endif
 
 /* Find in Files knows records; what it finds opens in the module that has
  * them, although all have the same extension. */
@@ -294,7 +296,9 @@ int main(int argc, char **argv)
     dt_main(argc, argv);
     GT_RUN(test_agenda);
     GT_RUN(test_home);
+#ifdef GUS_FULL
     GT_RUN(test_links);
+#endif
     GT_RUN(test_steps);
     GT_RUN(test_find);
     tk_end();

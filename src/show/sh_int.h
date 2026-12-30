@@ -7,6 +7,8 @@
  *   shtheme.c  themes
  *   shwin.c    the window: outline, slide view, list of slides
  *   shedit.c   commands that change slides
+ *   shchart.c  the dialog for a chart, and what objects share
+ *   shtable.c  tables linked from a workbook (not on DOS)
  *   shpres.c   presenting
  *   shnotes.c  the presenter's view on a second terminal (not on DOS)
  *   shpage.c   a slide on paper
@@ -203,6 +205,10 @@ typedef struct ShDraw {
     char title[SH_TITLE_MAX];
 } ShDraw;
 
+/* Whether a paragraph begins a unit; the text of the next number of a list. */
+int sh_begins(const ShFlow *f, const ShPara *p);
+u16 sh_number(ShFlow *f, int level, char *buf);
+
 /* Arguments as for sh_draw(). A step is a paragraph; 1 while there are
  * more. The deck must not change until the last one. */
 void sh_draw_begin(ShDraw *d, ShCanvas *c, int x, int y, int w, int h,
@@ -245,6 +251,7 @@ typedef struct ShWin {
     ShCanvas c;                 /* of the slide view */
     u16 row;                    /* titles being painted again */
     ShDraw draw;                /* the slide, in idle time */
+    u16 told;                   /* linear mode: 1 + the slide it was told */
 } ShWin;
 
 #define SH_DOC(win) ((ShDoc *)(void *)(win)->w.d)
@@ -262,6 +269,15 @@ void sh_go(ShWin *w, u16 no);
 int sh_go_pos(const char *pos);
 /* After a change of the deck by a command: shows slide no. */
 void sh_changed(ShWin *w, u16 no);
+
+/* ---- shsay.c: linear mode, TUI_LN_* ---- */
+void sh_ln(ShWin *w, u16 what);
+typedef struct ShTold {
+    u16 no, shown;              /* 1 + the slide, and its units told */
+} ShTold;
+/* Of a slide that is presented: what has appeared since the last time. */
+void sh_ln_shown(ShDeck *k, const ShSlide *s, const char *deck, u16 shown,
+                 u16 units, ShTold *t, u16 what);
 
 /* ---- shedit.c ---- */
 /* Enter and Tab in the outline: GE_UNSUPPORTED if the editor should do what
@@ -285,6 +301,18 @@ int sh_done(ShWin *w, int rc);
 
 /* ---- shchart.c ---- */
 int sh_chart(ShWin *w);                 /* asks for a chart of the slide */
+/* The object of a type that the user means: the paragraph with the cursor, or
+ * the first one of the slide. 1: its words are in old[SH_OBJ_TEXT]. */
+int sh_obj_find(ShWin *w, const ShSlide *s, const char *type, ShPara *p,
+                char *old);
+/* Gives the paragraph that text, or makes a new one if it is not there: the
+ * end of a command. */
+int sh_obj_put(ShWin *w, const ShSlide *s, int there, ShPara *p,
+               const char *now);
+
+/* ---- shtable.c (not on DOS) ---- */
+extern const ShObjType sh_table_type;   /* cells of a workbook */
+int sh_table(ShWin *w);                 /* asks for one */
 
 /* ---- shpres.c ---- */
 int sh_present(ShWin *w, u16 first);

@@ -10,13 +10,13 @@ FULLONLY := \
 	cahist cavers caxtab caxtabui cagoal cagoalui calink cafunc \
 	caimp caimpwk caexpwk caimpsy caexpsy caimpdb caimpsc \
 	ffmore ffmany ffarr ffpair ffday \
-	shchart shnotes \
+	shchart shtable shnotes \
 	clprint clzdlg cllink clwith cddup cdhist plical plprint plstate \
 	nttmpl ntcheck ntpub applink \
 	mtmigr admain adstat
 FULLSRC := $(filter $(addprefix %/,$(addsuffix .c,$(FULLONLY))),$(ALLSRC))
-# Tests that are mostly about them do not run on DOS.
-FULLTESTS := t_findix t_formmore t_wr_merge t_wr_link t_wr_book t_wr_thes t_wr_style t_wr_rtf \
-	t_calc_hist t_calc_more t_calc_imp t_cards_more t_cal_zone t_links t_gus_links \
-	t_desk_more t_desk_pack t_admin t_maint t_show_chart
+# Tests that are only about them do not run on DOS. In the others what needs them is
+# within #ifdef GUS_FULL.
+FULLTESTS := t_findix t_wr_merge t_wr_link t_wr_book t_wr_thes t_wr_style t_calc_imp \
+	t_gus_links t_desk_pack t_admin
 DOSTESTS = $(filter-out $(FULLTESTS),$(TESTS))

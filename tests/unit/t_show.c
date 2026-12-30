@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_show.h"
+#include "t_noted.h"
 
 static const Step no[] = { { 'n', 0, 0 } };
 static const Step enter[] = { { SK_ENTER, 0, 0 } };
@@ -608,6 +609,7 @@ static void test_import(void)
               "slide-title p slide li li2 note li ol2 slide-table th tr ");
     CHECK_STR(tx_prop_get(wt_win()->d->tx, "title"), "Report");
     CHECK_EQ(wt_cmd(CMD_FILE_EXPORT, "o.md"), GE_OK);
+    CHECK(noted("Saved o.md"));
     CHECK(gus_strstr(wt_read("o.md"), "# Report\n", 0) != NULL);
     CHECK(gus_strstr(wt_read("o.md"), "\n## Sales\n\n- up\n  - more\n", 0) !=
           NULL);

@@ -123,10 +123,16 @@ int app_doc_title_ask(Doc *d);              /* with a dialog */
  * work that was not saved, GE_UNSUPPORTED if it can have no title. */
 int app_title_set(const char *path, const char *title);
 
-/* ---- notifications (DK-10, minimal in Phase 1) ----
- * A line shown on the status line and kept in the session's list (the
- * notification centre arrives in Phase 2). */
+/* ---- notifications (DK-10) ----
+ * A line shown on the status line and kept in the session's list, which the
+ * notification centre of Desk shows: reminders, and every job that has ended
+ * -- printing, importing and exporting, searching, packing, sending files, a
+ * command of the system -- whether the user waited for it or not. A job that
+ * failed while he waited has told him with a box. New mail is for Post (Phase
+ * 3) to report here, with the same call. */
 void app_notify(const char *text);
+/* The same with a format, as gus_fmt(); at most 159 characters. */
+void app_notifyf(const char *fmt, ...);
 /* Reminders to come, for modules that need not be in use then: each line of
  * `lines` is "MINUTE TEXT", the minute counted since 1970 in local time. They
  * replace all that `source`, the name of the module, gave before, and are kept

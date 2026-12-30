@@ -32,6 +32,7 @@ typedef struct Files {
     char mending[OS_NAME_MAX];  /* being completed, or "" */
     char of[OS_NAME_MAX];       /* the entry that title is of */
     char title[APP_TITLE_MAX];
+    u32 told;                   /* linear mode: the directory it was told */
 } Files;
 
 /* ================= places and painting ================= */
@@ -272,6 +273,86 @@ static void files_paint(TuiWin *w)
                             (u16)(f->pane[k].top + y - HEAD));
         }
     }
+}
+
+/* ================= linear mode ================= */
+
+/* "alpha.txt, 10 bytes, 2026-03-05, tagged"; the tree: "plans, level 2,
+ * open". */
+static void entry_text(DkPane *p, u16 i, char *buf, u16 size)
+{
+    static DkEnt e;
+    char part[30], date[11];
+    GusDate d;
+
+    dk_pane_get(p, i, &e);
+    gus_strlcpy(buf, e.name, size);
+    if (p->tree) {
+        gus_fmt(part, sizeof part, tui_str(STR_LN_LEVEL), (int)e.depth + 1);
+        gus_strlcat(buf, part, size);
+        gus_strlcat(buf, tui_str(e.flags & DKF_OPEN ? STR_LN_OPEN
+                                                    : STR_LN_CLOSED), size);
+        return;
+    }
+    if (e.flags & DKF_DIR) {
+        gus_strlcat(buf, tui_str(STR_FILES_LN_DIR), size);
+    } else if (!(e.flags & DKF_PART)) {
+        gus_fmt(part, sizeof part, tui_str(STR_FILES_LN_SIZE),
+                (unsigned long)e.size);
+        gus_strlcat(buf, part, size);
+    }
+    if (!(e.flags & (DKF_UP | DKF_PART))) {
+        dk_pane_date(p, i, &d);
+        gus_fmt_date(date, &d);
+        gus_strlcat(buf, ", ", size);
+        gus_strlcat(buf, date, size);
+    }
+    if (e.flags & DKF_TAG)
+        gus_strlcat(buf, tui_str(STR_FILES_LN_TAG), size);
+}
+
+/* The directory when it or the pane is another, then the entry; or all that
+ * the pane shows. */
+static void files_line(Files *f, u16 what)
+{
+    DkPane *p = &f->pane[f->act];
+    const u32 dir = gus_crc32(f->act, (const u8 *)p->dir,
+                              (u16)strlen(p->dir));
+    char buf[OS_NAME_MAX + 60 + APP_TITLE_MAX];
+    u16 i, n;
+
+    if (what == TUI_LN_OPEN)
+        return;
+    if (what != TUI_LN_HERE || f->told != dir)
+        tui_say(p->dir);
+    f->told = dir;
+    if (what == TUI_LN_WHERE)
+        return;
+    if (what == TUI_LN_ALL) {
+        for (i = p->top; i < p->count && i < p->top + p->rows; i++) {
+            entry_text(p, i, buf, sizeof buf);
+            tui_say(buf);
+        }
+        tui_said();
+        return;
+    }
+    if (p->cur >= p->count) {
+        if (p->reading)
+            tui_said();
+        else
+            tui_line(tui_str(STR_LN_EMPTY), -1, dir);
+        return;
+    }
+    entry_text(p, p->cur, buf, sizeof buf);
+    n = (u16)strlen(buf);
+    gus_fmt(buf + n, (u16)(sizeof buf - n), tui_str(STR_LN_OF),
+            (unsigned)p->cur + 1, (unsigned)p->count);
+    if (f->title[0] && !p->tree &&
+        strncmp(buf, f->of, strlen(f->of)) == 0) {
+        gus_strlcat(buf, ", ", sizeof buf);
+        gus_strlcat(buf, f->title, sizeof buf);
+    }
+    tui_line(buf, -1, dir + p->cur);
 }
 
 /* ================= moving about ================= */
@@ -793,6 +874,8 @@ static int files_event(TuiWin *w, const TuiEvent *ev)
     case TUI_EV_MOUSE:
         mouse(f, ev);
         return 1;
+    case TUI_EV_LINE:
+        files_line(f, ev->key);
     }
     return 0;
 }

@@ -15,6 +15,7 @@
 #include "guscalc.h"
 #include "guscards.h"
 #include "t_lockhelp.h"
+#include "t_noted.h"
 
 #ifdef GUS_UNIX
 extern int putenv(char *);
@@ -305,6 +306,7 @@ static void test_notices(void)
 
 /* ================= comparing ================= */
 
+#ifdef GUS_FULL
 static void test_compare(void)
 {
     static const Step ok[] = { { 0, 0, look }, { SK_ENTER, 0, 0 } };
@@ -377,9 +379,11 @@ static void test_compare(void)
     CHECK_EQ(seen, 1);
     end();
 }
+#endif
 
 /* ================= versions, activity ================= */
 
+#ifdef GUS_FULL
 /* A document with some history. */
 static void history(const char *path)
 {
@@ -457,6 +461,7 @@ static void test_activity(void)
     CHECK_STR(tui_win_class(tui_win_active())->name, "write");
     end();
 }
+#endif
 
 /* ================= locks ================= */
 
@@ -525,6 +530,7 @@ static void test_keep(void)
 
 /* ================= the index ================= */
 
+#ifdef GUS_FULL
 static void test_index(void)
 {
     static const Step make[] = {
@@ -544,6 +550,7 @@ static void test_index(void)
     seen = 0;
     ASKING(make, cmd(CMD_DESK_INDEX, NULL));
     CHECK_EQ(seen, 1);
+    CHECK(noted("Search index made: 3 files"));
     dk_index_use();
     CHECK(find_index_time(&files) != 0);
     CHECK_EQ(files, 3);
@@ -557,17 +564,22 @@ static void test_index(void)
     CHECK_EQ(n, 1);
     end();
 }
+#endif
 
 /* The menu of the file manager. */
 static void test_files(void)
 {
+    (void)os_mkdir("act");
+    put_file("act/menu.txt", "a\n");
     begin(0);
     CHECK_EQ(cmd(CMD_DESK_FILES, NULL), GE_OK);
     CHECK_EQ(cmd(CMD_FILES_GOTO, abs_of("act")), GE_OK);
     cmd(CMD_EDIT_BOTTOM, NULL);
     CHECK(tui_cmd_state(CMD_FILES_COMPARE) & TUI_CS_ENABLED);
+#ifdef GUS_FULL
     CHECK_EQ(cmd(CMD_FILES_ACTIVITY, NULL), GE_OK);
     CHECK_STR(tui_win_class(tui_win_active())->name, "activity");
+#endif
     end();
 }
 
@@ -584,12 +596,16 @@ int main(int argc, char **argv)
     GT_RUN(test_lpq);
     GT_RUN(test_queue);
     GT_RUN(test_notices);
+#ifdef GUS_FULL
     GT_RUN(test_compare);
     GT_RUN(test_versions);
     GT_RUN(test_activity);
+#endif
     GT_RUN(test_lock);
     GT_RUN(test_keep);
+#ifdef GUS_FULL
     GT_RUN(test_index);
+#endif
     GT_RUN(test_files);
     tk_end();
     return GT_END();

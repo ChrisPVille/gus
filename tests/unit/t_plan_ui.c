@@ -4,6 +4,8 @@
 #include "gtest.h"
 #include "t_plan.h"
 #include "gusdesk.h"
+#include "t_noted.h"
+#include "appprint.h"
 
 #define W pl_wins
 
@@ -494,6 +496,67 @@ static void test_reminders(void)
     CHECK(!remind_has("Read a book"));
 }
 
+/* A job that has ended is in the notification centre (DK-10). */
+#ifdef GUS_FULL
+#define OUT_FILE "x.ics"
+#else
+#define OUT_FILE "x.csv"        /* DOS does not have iCalendar for Plan */
+#endif
+
+static void type_name(void)
+{
+    const char *s = OUT_FILE;
+
+    for (; *s; s++)
+        tk_key((u8)*s);
+}
+
+static void test_files(void)
+{
+    static const Step file[] = { { 0, NULL, type_name }, { SK_ENTER, NULL, 0 } };
+
+    pt_file("n.grf", pt_house);
+    pt_mem("n.grf");
+    ASKING(file, tui_cmd(CMD_PLAN_EXPORT, NULL));
+    CHECK(noted("The tasks are in " OUT_FILE));
+    ASKING(file, tui_cmd(CMD_PLAN_IMPORT, NULL));
+    CHECK(noted("tasks added"));
+    pt_end();
+}
+
+#ifdef GUS_FULL
+/* The job is in the queue with the tasks as they were (PR-14). */
+static void type_prn(void)
+{
+    const char *s = "x.prn";
+
+    for (; *s; s++)
+        tk_key((u8)*s);
+}
+
+static void test_print(void)
+{
+    static const Step list[] = {
+        { SK_ALT | 'f', NULL, 0 }, { 0, NULL, type_prn }, { SK_ENTER, NULL, 0 }
+    };
+
+    pt_file("n.grf", pt_house);
+    pt_mem("n.grf");
+    app_print_init();
+    pt_go(9);
+    SCRIPT(list);
+    tui_cmd(CMD_FILE_PRINT, NULL);
+    CHECK_EQ(tk_left, 0);
+    CHECK_EQ(app_printing(), 1);
+    CHECK_EQ(rec_delete(pl_wins->book->doc, 9, 0), GE_OK);
+    tk_drain();
+    CHECK(noted("Exported x.prn (pages: 1)"));
+    CHECK(strstr(pt_read("x.prn"), "Call Ada") != NULL);
+    pt_end();
+    os_remove("x.prn");
+}
+#endif
+
 int main(int argc, char **argv)
 {
     pt_main(argc, argv);
@@ -509,6 +572,10 @@ int main(int argc, char **argv)
     GT_RUN(test_early);
     GT_RUN(test_add);
     GT_RUN(test_reminders);
+    GT_RUN(test_files);
+#ifdef GUS_FULL
+    GT_RUN(test_print);
+#endif
     tk_end();
     return GT_END();
 }

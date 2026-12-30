@@ -46,8 +46,9 @@ change STR_CA_USAGE "gc csv tsv wk1 slk dbf ps" "gc csv tsv ps"
 change STR_CA_USAGE "gc csv tsv wk1 slk dbf sc." "gc csv tsv."
 cut STR_CA_USAGE "(DOS has no"
 
-# Show: SH-9 charts linked from Calc; those of a layout stay (SH-7)
-command show.chart
+# Show: SH-9 charts and tables linked from Calc; charts of a layout stay (SH-7)
+command show.chart show.table
+topic show.tables
 
 # Cal: CL-7 printing, CL-14 free time, hours and holidays, CL-15 meeting notes
 item MENU_CAL file.print

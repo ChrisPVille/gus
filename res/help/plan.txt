@@ -79,6 +79,8 @@ Print writes the tasks that are shown as a list, an outline, a board or a chart.
 
 If you give a file, the pages go there and not to the printer. A name that ends in .ps, .pdf, .pcl or .prn chooses the format.
 
+Printing goes on in the background while you work, with what there was when you started; a notification tells when it is done.
+
 @topic plan.import Import and Export
 Import adds the tasks of a file to the plan. It reads iCalendar (.ics), as calendars and telephones write it, and tables (.csv), as spreadsheets do. The first line of a table must have the names of the columns: Title, Due, List and so on. One Undo takes back the whole import.
 

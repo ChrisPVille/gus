@@ -213,8 +213,11 @@ void tui_palette(void)
     if (cmd) {
         run(cmd);
     } else if (r == IDOK) {
+        tui_status_key();
         r = tui_cmd_line(p->text);
-        if (r < GE_OK && r != GE_CANCEL)
+        if (r == GE_UNSUPPORTED && tui_status_timed())  /* it said why */
+            tui_msgbox(tui_str(STR_ERROR_TITLE), tui_stat_msg, TUI_MB_ERROR);
+        else if (r < GE_OK && r != GE_CANCEL)
             tui_error(p->text, r);
     }
     mem_pfree(p);

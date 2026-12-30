@@ -171,6 +171,7 @@ static const char *sh_keys;         /* that have been typed */
 static int sh_flushes, sh_reads, sh_burst;
 static int sh_shown;                /* flushes before the first pause */
 static u16 sh_calls;                /* of the idle work at the first pause */
+static u16 sh_ticks;                /* seconds that had passed by then */
 static u16 sh_longest;              /* time it was willing to sleep */
 static int sh_naps;                 /* short ones: others need the machine */
 static int sh_quit_at;              /* pauses, then the end */
@@ -195,6 +196,7 @@ static int sh_read(ScrEvent *ev, u16 timeout_ms)
     sh_naps += timeout_ms <= 20;
     if (sh_reads++ == 0) {
         sh_calls = app_calls;
+        sh_ticks = panes[0].ticks;
         sh_shown = sh_flushes;
     }
     sh_longest = GUS_MAX(sh_longest, timeout_ms);
@@ -227,6 +229,23 @@ static void sh_run(const char *keys, int burst, int pauses)
     tui_typing_ms = 0;
 }
 
+/* The same within a second. Each second gives background work a turn, also
+ * while the user types; on the CMMC-68 a round takes 0.2 s, but NetBSD can stop
+ * a program for longer than one second when it has to find memory. */
+static void sh_run_fast(const char *keys, int burst, int pauses)
+{
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        if (i > 0)
+            tk_close();
+        sh_run(keys, burst, pauses);
+        if (sh_ticks == 0)
+            return;
+    }
+    CHECK_EQ(sh_ticks, 0);
+}
+
 /* Keys that wait are handled together: one picture and one write for all of
  * them, and the same screen as one by one. Background work waits until the
  * user pauses, and is finished then. */
@@ -234,14 +253,14 @@ static void test_together(void)
 {
     u32 one;
 
-    sh_run("hello", 0, 3);
+    sh_run_fast("hello", 0, 3);
     CHECK_EQ(panes[0].chars, 5);
     CHECK(sh_flushes >= 5);
     CHECK_EQ(sh_calls, 0);
     CHECK_EQ(app_work, 0);
     one = tk_hash();
     tk_close();
-    sh_run("hello", 1, 3);
+    sh_run_fast("hello", 1, 3);
     CHECK_EQ(panes[0].chars, 5);
     CHECK_EQ(sh_flushes, 1);
     CHECK_EQ(sh_calls, 0);

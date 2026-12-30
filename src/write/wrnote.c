@@ -73,7 +73,7 @@ static void one_line(char *buf, u16 size, const char *s)
 void wr_note_show(WrWin *w)
 {
     const TxDoc *tx = w->d->tx;
-    char text[60], who[TXC_AUTHOR_MAX + 1];
+    char text[60], who[TXC_AUTHOR_MAX + 24], when[20];
     TxComment c;
     u32 pos = ed_pos(w->v), a, b, best = 0;
     int i = 0, k, at = -1, more = 0;
@@ -85,6 +85,12 @@ void wr_note_show(WrWin *w)
         w->note_at = pos;
         (void)tx_cmt_get(tx, tx_cmt_find(tx, (u16)k), &c);
         gus_strlcpy(who, c.author, sizeof who);
+        /* In a comparison with a version: also when that was saved. */
+        if (w->d->of != NULL && w->d->of_time == 0) {
+            wr_when(when, sizeof when, c.time);
+            gus_strlcat(who, ", ", sizeof who);
+            gus_strlcat(who, when, sizeof who);
+        }
         wr_sug_words(text, sizeof text, w->d->tx, &c);
         tui_status_msgf(tui_str(STR_WR_NOTE_SHOW), who, text);
         return;

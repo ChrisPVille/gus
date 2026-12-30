@@ -160,7 +160,12 @@ int wr_book_show(WrWin *w)
     tui_progress_end();
     if (rc == GE_OK)
         rc = wr_doc_adopt(&d, tx, "", 0);
-    return rc == GE_CANCEL ? rc : wr_show(d, rc, tui_str(STR_WR_BOOK), NULL);
+    if (rc == GE_CANCEL)
+        return rc;
+    rc = wr_show(d, rc, tui_str(STR_WR_BOOK), NULL);
+    if (rc == GE_OK)
+        app_notifyf(tui_str(STR_WR_BK_MADE), os_path_base(doc_path(w->d->doc)));
+    return rc;
 }
 
 /* ================= the chapters ================= */

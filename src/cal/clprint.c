@@ -4,6 +4,7 @@
  * a fixed number of lines for each day; week, day and agenda have all there
  * is. */
 #include "cal_int.h"
+#include "appprint.h"
 #include "gusres.h"
 #include "tui_dlg.h"
 #include <string.h>
@@ -14,7 +15,6 @@
 #define SMALL PR_PT(8)
 #define LEADING PR_PT(11)
 #define HEAD_LEADING PR_PT(20)
-#define OUT_BUF 4096U
 #define DAY_FROM 8
 #define DAY_TO 18
 
@@ -450,27 +450,45 @@ static void set_page(Printer *r, PrPage *page, const PrDriver *drv)
     r->lines = GUS_MAX(r->lines, 2);
 }
 
+static int set_up(Printer **out, const ClPrint *p, PrPage *page,
+                  const PrDriver *drv, PrSource *src)
+{
+    Printer *r = (Printer *)mem_pcalloc(sizeof *r);
+
+    *out = r;
+    if (r == NULL)
+        return GE_NOMEM;
+    r->p = *p;
+    r->p.count = GUS_MAX(p->count, 1);
+    set_page(r, page, drv);
+    src->ctx = r;
+    src->rewind = rewind_source;
+    src->next_para = next_para;
+    src->next_run = next_run;
+    return rewind_source(r);
+}
+
+static void release(void *ctx)
+{
+    if (ctx != NULL)
+        cl_gather_free(&((Printer *)ctx)->g);
+    mem_pfree(ctx);
+}
+
 int cl_print_run(const ClPrint *p, const PrDriver *drv, IoWr *w, int ui,
                  u16 *pages)
 {
     PrPage *page = (PrPage *)mem_palloc(sizeof *page);
-    Printer *r = (Printer *)mem_pcalloc(sizeof *r);
+    Printer *r = NULL;
     PrJob *job = NULL;
     PrSource src;
-    int rc = page != NULL && r != NULL ? GE_OK : GE_NOMEM;
+    int rc = GE_NOMEM;
 
     *pages = 0;
-    if (rc == GE_OK) {
-        r->p = *p;
-        r->p.count = GUS_MAX(p->count, 1);
-        set_page(r, page, drv);
-        src.ctx = r;
-        src.rewind = rewind_source;
-        src.next_para = next_para;
-        src.next_run = next_run;
-        (void)rewind_source(r);
+    if (page != NULL)
+        rc = set_up(&r, p, page, drv, &src);
+    if (rc == GE_OK)
         rc = pr_job_begin(&job, &src, page, drv, w, NULL, 0);
-    }
     if (rc == GE_OK) {
         if (ui)
             tui_progress_begin(tui_str(STR_REC_PRINT),
@@ -489,39 +507,37 @@ int cl_print_run(const ClPrint *p, const PrDriver *drv, IoWr *w, int ui,
     if (rc == GE_OK)
         rc = io_flush(w);
     pr_job_end(job);
-    if (r != NULL)
-        cl_gather_free(&r->g);
-    mem_pfree(r);
+    release(r);
     mem_pfree(page);
     return rc;
 }
 
-/* Prints to a file, or with path "" on a printer. */
-static int print_to(const ClPrint *p, const PrDriver *drv, const char *path,
-                    const char *printer, u16 *pages)
+/* To a file, or with path "" to a printer, in the background. */
+static void print_to(const ClPrint *p, const PrDriver *drv, const char *path,
+                     const char *printer)
 {
-    u8 *buf = (u8 *)mem_palloc(OUT_BUF);
-    OsFile f;
-    IoWr w;
-    int rc, rc2;
+    PrPage *page = (PrPage *)mem_palloc(sizeof *page);
+    char name[60];
+    Printer *r = NULL;
+    AppPrint a;
+    int rc = GE_NOMEM;
 
-    if (buf == NULL)
-        return GE_NOMEM;
-    f = *path ? os_open(path, OS_WR | OS_CREATE | OS_TRUNC)
-              : os_spool_open(*printer ? printer : NULL);
-    if (f < 0) {
-        mem_pfree(buf);
-        return (int)f;
+    memset(&a, 0, sizeof a);
+    if (page != NULL)
+        rc = set_up(&r, p, page, drv, &a.src);
+    if (rc == GE_OK) {
+        gus_strlcpy(name, tui_str(STR_CL_TITLE), sizeof name);
+        a.name = name;
+        a.drv = drv;
+        a.page = page;
+        a.release = release;
+        a.ctx = r;
+        (void)rec_print_queue(&a, path, printer);
+    } else {
+        release(r);
+        tui_error(tui_str(STR_REC_CANNOT_PRINT), rc);
     }
-    io_wr_file(&w, f, buf, OUT_BUF);
-    rc = cl_print_run(p, drv, &w, 1, pages);
-    rc2 = *path ? os_close_sync(f) : os_spool_close(f);
-    if (rc == GE_OK)
-        rc = rc2;
-    if (rc != GE_OK && *path)
-        os_remove(path);
-    mem_pfree(buf);
-    return rc;
+    mem_pfree(page);
 }
 
 void cl_print_dialog(ClWin *w)
@@ -535,8 +551,7 @@ void cl_print_dialog(ClWin *w)
     char printer[62], path[82];
     ClPrint p;
     i32 count = 1;
-    u16 pages;
-    int i, id, rc;
+    int i, id;
 
     if (d == NULL) {
         tui_error(tui_str(STR_REC_CANNOT_PRINT), GE_NOMEM);
@@ -570,9 +585,5 @@ void cl_print_dialog(ClWin *w)
     if (id != IDOK)
         return;
     by_name = rec_print_driver(os_path_ext(path));
-    rc = print_to(&p, by_name != NULL ? by_name : drv, path, printer, &pages);
-    if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_REC_PRINTED), (unsigned)pages);
-    else if (rc != GE_CANCEL)
-        tui_error(tui_str(STR_REC_CANNOT_PRINT), rc);
+    print_to(&p, by_name != NULL ? by_name : drv, path, printer);
 }

@@ -3,8 +3,7 @@
  * and what it looks like. */
 #include "gus.h"
 #include "gtest.h"
-#include "tui_tt.h"
-#include "scr_golden.h"
+#include "tui_dt.h"
 #include "t_ed.h"
 
 static void is(EdView *v, const char *want)
@@ -130,6 +129,39 @@ static void test_rows(void)
     ed_goto(v, 5);
     CHECK_EQ(eh_cmd(CMD_TABLE_DELETE), GE_OK);
     is(v, "Up//|/Down");
+    end();
+}
+
+static void see_why(void)
+{
+    CHECK(tui_modal() != NULL);
+    CHECK(dt_sees("A table row cannot take this style: use Table to"));
+    CHECK(dt_sees("Text (Table menu) first"));
+    CHECK(!dt_sees("Cannot para.style"));
+}
+
+/* A style of text is refused in a row, with the reason and the way out: on the
+ * status line and in the box of the palette. */
+static void test_row_style(void)
+{
+    static const char why[] =
+        "A table row cannot take this style: use Table to Text (Table menu)"
+        " first";
+    static const Step pal[] = {
+        { SK_ALT | SK_F10, 0, 0 }, { 'p', 0, 0 }, { 'a', 0, 0 },
+        { 'r', 0, 0 }, { 'a', 0, 0 }, { '.', 0, 0 }, { 's', 0, 0 },
+        { 't', 0, 0 }, { 'y', 0, 0 }, { 'l', 0, 0 }, { 'e', 0, 0 },
+        { ' ', 0, 0 }, { 'p', 0, 0 }, { SK_ENTER, 0, 0 },
+        { 0, 0, see_why }, { SK_ENTER, 0, 0 }
+    };
+    EdView *v = start();
+
+    ed_goto(v, 5);
+    CHECK_EQ(ed_set_style(v, TXS_H1), GE_UNSUPPORTED);
+    CHECK_STR(tui_stat_msg, why);
+    tk_drain();
+    RUN(pal);
+    CHECK_EQ(eh_pattr(v, 5) & TXP_STYLE, TXS_TH);
     end();
 }
 
@@ -287,11 +319,12 @@ static void test_golden(void)
 
 int main(int argc, char **argv)
 {
-    tk_main(argc, argv);
+    dt_main(argc, argv);
     eh_unused();
     GT_RUN(test_move);
     GT_RUN(test_delete);
     GT_RUN(test_rows);
+    GT_RUN(test_row_style);
     GT_RUN(test_columns);
     GT_RUN(test_paste);
     GT_RUN(test_new);

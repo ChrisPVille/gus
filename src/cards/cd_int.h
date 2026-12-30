@@ -61,7 +61,8 @@ int cd_complete(RecDraft *r, const CdMap *m);
 typedef struct CdPrint {
     const RecSet *set;
     CdMap map;
-    u8 labels;
+    const RecPrint *print;      /* its kind may be changed by the dialog */
+    char title[40];
     char sender[200];
 } CdPrint;
 void cd_print_setup(RecPrint *p, CdPrint *c, RecView *v, int kind);
@@ -107,6 +108,8 @@ int cd_member_line(const RecSet *s, const CdMap *m, RecNo no, int i, char *buf,
 u32 cd_group_edit(CdWin *w, RecNo no);
 void cd_group_add(CdWin *w, RecNo no);  /* puts a contact into one */
 void cd_group_paint(CdWin *w, RecNo no, int x, int y, int width, int height);
+/* Linear mode (cdsay.c): TUI_LN_*. */
+void cd_ln(CdWin *w, u16 what);
 
 /* ---- fields of the user's own (cdfield.c; CD-8) ----
  * A field of the file that is not in STR_CD_SCHEMA. */

@@ -535,6 +535,30 @@ int doc_hist_load(DocHist *h, u16 i, Doc **out)
     return GE_OK;
 }
 
+int doc_hist_ops(DocHist *h, u16 i, DocHistFn fn, void *ctx)
+{
+    const char *who;
+    JrReader jr;
+    JrEntry e;
+    u32 end = h->d->j.f >= 0 ? h->j.size : h->file[0].at;
+    int rc;
+
+    if (i >= h->n)
+        return GE_RANGE;
+    if (end < h->rec[h->n - 1 - i].end)
+        return GE_BUSY;
+    rc = jr_rd_open(&jr, h->j.f, h->rec[h->n - 1 - i].end, end);
+    jr.r.cap = sizeof doc_iobuf;
+    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
+        who = e.author < AUTHORS ? h->author[e.author] : NULL;
+        if (e.kind == JR_OP)
+            rc = fn(ctx, e.data, e.n, who != NULL ? who : "?", e.time);
+        else if (e.kind == JR_POINT || e.kind == JR_SNAPSHOT)
+            rc = fn(ctx, NULL, 0, "", e.time);
+    }
+    return rc == GE_EOF ? GE_OK : rc;
+}
+
 int doc_restore(Doc *d, Doc *version, DocMorph morph)
 {
     u32 rev = d->rev;

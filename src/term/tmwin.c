@@ -193,6 +193,7 @@ void tm_status(void)
 static void off(void *ctx, const ScrCell *row, u16 cols)
 {
     (void)ctx;
+    tm->gone++;
     tm_back_add(&tm->back, row, cols);
     /* Who looks at old lines goes on seeing the same. */
     if (tm->sb > 0)
@@ -494,9 +495,77 @@ static int on_key(u16 key)
     return 1;
 }
 
+/* Line `no` of all that came, as text; buf has TE_COLS + 1 bytes. */
+static int line_text(u32 no, ScrCell *old, char *buf)
+{
+    const int cols = tm->emu.cols;
+    const u32 back = tm->gone - no;     /* above the screen */
+
+    buf[0] = 0;
+    if (no >= tm->gone)
+        return tui_ln_cells(te_emu_row(&tm->emu, (int)(no - tm->gone)), cols,
+                            buf);
+    if (back > tm->back.total)
+        return 0;
+    tm_back_get(&tm->back, (u16)(tm->back.total - back), old, (u16)cols);
+    return tui_ln_cells(old, cols, buf);
+}
+
+/* Linear mode: what the other side writes goes through, line by line; of a
+ * program that draws on the screen the line with the cursor is told. */
+static void pass_on(void)
+{
+    const u32 now = tm->gone + tm->emu.cy;
+    ScrCell *old = (ScrCell *)mem_palloc(TE_COLS * sizeof *old);
+    char buf[TE_COLS + 1];
+    int n;
+    u32 no;
+
+    if (old == NULL)
+        return;
+    if (tm->told != 0 && now > tm->told - 1) {
+        no = tm->told - 1;
+        (void)line_text(no, old, buf);
+        tui_line(buf, -1, no);          /* the rest of it */
+        if (now - no > (u32)tm->back.total + tm->emu.cy)
+            no = now - tm->back.total - tm->emu.cy;
+        while (++no < now) {
+            (void)line_text(no, old, buf);
+            tui_say(buf);
+        }
+    }
+    n = line_text(now, old, buf);
+    for (; n < (int)tm->emu.cx && n < TE_COLS; n++)
+        buf[n] = ' ';
+    buf[n] = 0;
+    tui_line(buf, tm->emu.cx, now);
+    tm->told = now + 1;
+    mem_pfree(old);
+}
+
+static void line(TuiWin *w)
+{
+    const int h = tui_win_height(w), up = (int)tm->sb - (int)tm->told_sb;
+
+    if (tm->sb == 0 && !tm->dirty)
+        pass_on();
+    else if (tm->sb == 0)
+        ;                               /* when it is shown */
+    else if (up > 0)                    /* looking back: what appears */
+        tui_say_rows(w, 0, GUS_MIN(up, h));
+    else if (up < 0)
+        tui_say_rows(w, GUS_MAX(h + up, 0), h);
+    tm->told_sb = tm->sb;
+    tui_said();
+}
+
 static int event(TuiWin *w, const TuiEvent *ev)
 {
     switch (ev->type) {
+    case TUI_EV_LINE:
+        if (ev->key == TUI_LN_HERE)
+            line(w);
+        break;
     case TUI_EV_KEY:
         return on_key(ev->key);
     case TUI_EV_FOCUS:

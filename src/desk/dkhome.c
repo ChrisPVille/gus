@@ -33,6 +33,7 @@ typedef struct Home {
     TuiWin *win;
     Group g[GROUPS];
     i16 group, item;            /* highlighted */
+    u8 told;                    /* linear mode: 1 + the group it was told */
     i32 day;                    /* the date shown */
     Entry *entry;               /* ENTRIES of today, then so many tasks; NULL
                                  * if there are none */
@@ -350,18 +351,63 @@ static void paint_start(Home *h, int y)
     }
 }
 
+static u16 title_of(int g)
+{
+    static const u16 titles[] = {
+        STR_HOME_RECENT, STR_HOME_TODAY, STR_HOME_TASKS, STR_HOME_MAIL,
+        STR_HOME_LN_START
+    };
+
+    return titles[g];
+}
+
+/* Linear mode: "Today", when it is another section, and "9:00-10:00 Team
+ * meeting, 1 of 4"; or all of them. */
+static void home_line(Home *h, u16 what)
+{
+    char buf[140];
+    u16 n;
+    int g, i;
+
+    if (what == TUI_LN_HERE) {
+        if (h->g[h->group].n == 0)
+            return;
+        if (h->told != h->group + 1)
+            tui_say(tui_str(title_of(h->group)));
+        h->told = (u8)(h->group + 1);
+        text_of(h->group, h->item, buf, 120);
+        tui_ln_squeeze(buf);
+        n = (u16)strlen(buf);
+        gus_fmt(buf + n, (u16)(sizeof buf - n), tui_str(STR_LN_OF),
+                (unsigned)h->item + 1, (unsigned)h->g[h->group].n);
+        tui_line(buf, -1, (u32)h->group << 8 | (u16)h->item);
+        return;
+    }
+    if (what == TUI_LN_OPEN)
+        return;
+    tui_say_rows(h->win, 0, 1);
+    for (g = 0; g < GROUPS && what == TUI_LN_ALL; g++) {
+        tui_sayf("%s: %s", tui_str(title_of(g)),
+                 h->g[g].n == 0 ? tui_str(STR_HOME_NONE) : "");
+        for (i = 0; i < h->g[g].n; i++) {
+            text_of(g, i, buf, 120);
+            tui_ln_squeeze(buf);
+            tui_say(buf);
+        }
+    }
+    if (what == TUI_LN_ALL)
+        tui_said();
+}
+
 /* The part of a group in row y. */
 static void paint_group(Home *h, int k, int y)
 {
-    static const u16 titles[] = {
-        STR_HOME_RECENT, STR_HOME_TODAY, STR_HOME_TASKS, STR_HOME_MAIL
-    };
     const Group *g = &h->g[k];
     int i = y - g->y - 1, on;
     char buf[120];
 
     if (i == -1) {
-        dk_cell(h->win, g->x, y, g->w, tui_str(titles[k]),
+        dk_cell(h->win, g->x, y, g->w, tui_str(title_of(k)),
                 tui_attr(TR_HEADING), tui_attr(TR_TEXT));
     } else if (i == 0 && g->n == 0 && g->rows > 0) {
         dk_cell(h->win, g->x, y, g->w, tui_str(STR_HOME_NONE),
@@ -548,6 +594,8 @@ static int home_event(TuiWin *w, const TuiEvent *ev)
         if (ev->mouse == SM_PRESS && ev->button == 1)
             click(h, ev->x, ev->y);
         return 1;
+    case TUI_EV_LINE:
+        home_line(h, ev->key);
     }
     return 0;
 }

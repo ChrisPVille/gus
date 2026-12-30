@@ -7,7 +7,7 @@
 
 /* ================= operations ================= */
 
-static u8 op[1024];             /* on DOS it always takes memory */
+#define OP_SMALL 40             /* bytes of an operation with a mark at most */
 
 static int style_id(const WrDoc *d, const char *name)
 {
@@ -18,6 +18,8 @@ static int style_id(const WrDoc *d, const char *name)
 
 static int set_style(WrDoc *d, u32 mark, u16 style, int *join)
 {
+    u8 op[OP_SMALL];
+
     return wr_apply(d, op, tx_op_pattr(op, sizeof op, mark, 1, TXP_STYLE,
                                        style), join);
 }
@@ -28,6 +30,7 @@ int sh_append(WrDoc *d, const ShSlide *s, const char *name, u32 *at,
     const TxStore *t = d->tx->text;
     const u16 style = (u16)style_id(d, name);
     const u32 end = tx_len(t);
+    u8 op[OP_SMALL];
     int rc;
 
     if (s->to < end) {
@@ -125,6 +128,7 @@ int sh_newline(ShWin *w)
     u32 a, b, pos = ed_pos(v);
     u16 attr = tx_para_attr(t, pos), to, len;
     const u8 kind = sh_kind(sh_deck(w), attr);
+    u8 op[OP_SMALL];
     int rc, empty, join = 0;
 
     if (ed_get_selection(v, &a, &b) || doc_read_only(d->doc) ||
@@ -375,6 +379,7 @@ int sh_layout(ShWin *w, const char *name)
     ShSlide s;
     int rc, join = 0, i, chart = 1;
     u16 style;
+    u8 op[OP_SMALL];
 
     if (!wr_can_edit(&w->w))
         return GE_PERM;
@@ -419,15 +424,6 @@ static void theme_row(void *ctx, u16 row, char *buf, u16 size)
     gus_strlcpy(buf, t != NULL ? t->name : "", size);
 }
 
-static int set_prop(WrDoc *d, const char *key, const char *value, int *join)
-{
-    const char *old = tx_prop_get(d->tx, key);
-
-    if (strcmp(old != NULL ? old : "", value) == 0)
-        return GE_OK;
-    return wr_apply(d, op, tx_op_prop(op, sizeof op, key, value), join);
-}
-
 void sh_setup(ShWin *w)
 {
     char title[101], style[61];
@@ -468,13 +464,13 @@ void sh_setup(ShWin *w)
         return;
     theme = n == 0 && tx_prop_get(d->tx, "theme") == NULL ? ""
                                                 : sh_theme_no(n)->name;
-    rc = set_prop(d, "title", title, &join);
+    rc = wr_set_prop(d, "title", title, &join);
     if (rc == GE_OK && (n != sel || *theme))
-        rc = set_prop(d, "theme", theme, &join);
+        rc = wr_set_prop(d, "theme", theme, &join);
     if (rc == GE_OK)
-        rc = set_prop(d, "style", style, &join);
+        rc = wr_set_prop(d, "style", style, &join);
     if (rc == GE_OK)
-        rc = set_prop(d, "reveal", steps ? "" : "all", &join);
+        rc = wr_set_prop(d, "reveal", steps ? "" : "all", &join);
     sh_changed(w, sh_current(w));
     (void)sh_done(w, rc);
 }

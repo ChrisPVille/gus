@@ -43,7 +43,6 @@ string STR_REC_NO_REDO "Nothing to redo"
 # ---- strings: printing ----
 string STR_REC_PRINT "Print"
 string STR_REC_PRINTING "Writing the pages ..."
-string STR_REC_PRINTED "Printed (pages: %u)"
 string STR_REC_CANNOT_PRINT "print"
 
 

@@ -135,6 +135,26 @@ Chart... in the Slides menu asks for these words. It writes those it has fields
 for first and keeps all others behind them; with `chart=N` it writes `kind` and
 `legend` only if the user has changed them.
 
+### table
+
+Cells of a workbook, drawn by Show (src/show/shtable.c; not on DOS, where
+there is a frame with the text):
+
+```
+@object table file=sales.gc sheet=May range=A1:C5
+```
+
+| Word | |
+|---|---|
+| `file` | the workbook, relative to the deck |
+| `sheet` | its sheet; without it the first one |
+| `range` | the cells or the name of a range, as in gc.md: at most 12 columns and 60 rows |
+| `heads=no` | the first row is no heading |
+
+Linked Table... in the Slides menu asks for them.
+
+### files
+
 The saved file is read when the slide is shown or printed, and again when its
 size or time has changed or the user asks for it (Refresh Links).
 

@@ -10,8 +10,8 @@
 static char usual[48];          /* default_hint(), "" if not made yet */
 static char hint[100];
 static char info[50];
-static char msg[100];
-static u8 msg_left;             /* ticks until msg goes, 0 = none */
+char tui_stat_msg[100];
+static u8 msg_left;             /* ticks until tui_stat_msg goes, 0 = none */
 static char over[100];
 static u8 is_over;
 
@@ -65,7 +65,7 @@ void tui_status_info(const char *text)
 
 void tui_status_msg(const char *text)
 {
-    gus_strlcpy(msg, text, sizeof msg);
+    gus_strlcpy(tui_stat_msg, text, sizeof tui_stat_msg);
     msg_left = MSG_TICKS;
     if (tui_linear)
         tui_say(text);
@@ -74,7 +74,7 @@ void tui_status_msg(const char *text)
 
 void tui_status_msgf(const char *fmt, ...)
 {
-    char buf[sizeof msg];
+    char buf[sizeof tui_stat_msg];
     va_list ap;
 
     va_start(ap, fmt);
@@ -157,7 +157,7 @@ void tui_status_paint(void)
     if (is_over) {
         s = over;
     } else if (msg_left) {
-        s = msg;
+        s = tui_stat_msg;
         a = tui_attr(TR_STATUS_MSG);
         plain = 1;
     } else if (*s == 0) {

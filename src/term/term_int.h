@@ -91,6 +91,10 @@ typedef struct Term {
     u8 echo;
     u8 voff;                    /* the first row of it in the window */
     u16 sb;                     /* lines scrolled back */
+    /* linear mode: lines that have gone off the top; 1 + the number of the
+     * last line told, counted with them; what sb was */
+    u32 gone, told;
+    u16 told_sb;
     u32 dirty_at;               /* since when there is something to show, */
     u8 dirty;                   /* if there is */
     u32 in_at;                  /* when something came or was typed last */

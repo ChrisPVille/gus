@@ -407,6 +407,13 @@ string STR_CA_CANNOT_RESTORE "restore the version"
 string STR_CA_DIFF_ALL "Cells that changed: %u, since %s"
 string STR_CA_DIFF_MORE "The first %u cells that changed since %s"
 
+# ---- strings: linear mode ----
+string STR_CA_LN_SHEET "Sheet %s"
+string STR_CA_LN_FORMULA ", formula %s"
+string STR_CA_LN_SEL "%s selected; "
+string STR_CA_LN_ROW "Row %s: %s"
+string STR_CA_LN_COL "Column %s: %s"
+
 # ---- strings: charts ----
 string STR_CA_CHART "Chart"
 string STR_CA_CH_WINDOW "Chart %u of %s - %s"
@@ -427,10 +434,7 @@ string STR_CA_CH_EXPORT "A chart can be exported as .pdf, .ps, .pcl or .txt."
 # ---- strings: pages ----
 string STR_CA_PRINT "Print"
 string STR_CA_EXPORT "Export"
-string STR_CA_PRINTING "Writing the pages ..."
 string STR_CA_CALCULATING "Calculating ..."
-string STR_CA_PRINTED "Printed %s (pages: %u)"
-string STR_CA_EXPORTED "Exported %s (pages: %u)"
 string STR_CA_CANNOT_PRINT "print %s"
 string STR_CA_CANNOT_EXPORT "export %s"
 string STR_CA_AREA_SET "Only this range is printed from now on"

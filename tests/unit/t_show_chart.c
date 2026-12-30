@@ -53,7 +53,7 @@ static void test_static(void)
     wt_close();
 }
 
-#ifndef GUS_DOS
+#ifdef GUS_FULL
 static const char book[] =
     "%gus calc 1\n%sheet 0 Other\nA1\t7\n%sheet 1 Orders\n"
     "%chart3 range=A1:C3 heads=both kind=line title=Kept\n"
@@ -96,6 +96,130 @@ static void test_link(void)
     sh_objects_refresh();
     wt_close();
 }
+
+/* The object of slide `no` as Show has it drawn, h lines high. */
+static int draws(u16 no, int h, int paper)
+{
+    ShCanvas c;
+    PrOut o;
+    PrPage page;
+    ShObject ob;
+    ShSlide s;
+    ShPara p;
+    u32 pos;
+    char buf[SH_OBJ_TEXT];
+    const ShObjType *t;
+    int rc = GE_NOTFOUND;
+
+    sh_slide(sh_deck(st_win()), no, &s);
+    ob.deck = doc_path(wt_win()->d->doc);
+    for (pos = s.body; sh_para(sh_deck(st_win()), &pos, s.to, &p); )
+        if (p.kind == SK_OBJECT &&
+            (t = sh_object(wt_win()->d->tx, &p, buf, sizeof buf, &ob)) !=
+            NULL) {
+            if (paper) {
+                memset(&o, 0, sizeof o);
+                (void)pr_page_default(&page, "a4");
+                o.page = &page;
+                o.drv = &pr_drv_ps;
+                return t->print(&ob, &o, 0, 0, PR_PT(40), PR_PT(h));
+            }
+            CHECK_EQ(sh_canvas_new(&c, 40, 20), GE_OK);
+            rc = t->cells(&ob, &c, 0, 0, 40, h);
+            CHECK_EQ(c.ch[h * 40], ' ');        /* nothing below its room */
+            sh_canvas_free(&c);
+        }
+    return rc;
+}
+
+/* Tables from a workbook (SH-9). */
+static void test_table(void)
+{
+    char out[400];
+    ShObject ob;
+
+    st_open_mem();
+    wt_write("orders.gc", book);
+    st_open("t.gs", "%gus show 1\n@slide A\n"
+            "@object table file=orders.gc sheet=Orders range=A1:C3\n"
+            "@slide B\n@object table file=orders.gc range=A1:A1 heads=no\n"
+            "@slide C\n@object table file=orders.gc range=Nowhere\n"
+            "@slide D\n@object table file=missing.gc range=A1:B2\n"
+            "@slide E\n@object table file=orders.gc range=A1:C61\n"
+            "@slide F\n@object table range=\"A1\n");
+    sh_view(st_win(), SV_SLIDE);
+    wt_drain();
+    CHECK(dt_sees("Pumps  Valves") && dt_sees("May") && dt_sees("135"));
+    dt_gold("show_table");
+    at_slide(1);
+    CHECK(dt_sees("7") && !dt_sees("table"));
+    at_slide(2);
+    CHECK(dt_sees("table file=orders.gc range=Nowhere"));
+    at_slide(3);
+    CHECK(dt_sees("table file=missing.gc"));
+    at_slide(4);
+    CHECK(dt_sees("table file=orders.gc range=A1:C61"));
+    at_slide(5);
+    CHECK(dt_sees("table range="));
+    /* less room than rows */
+    CHECK_EQ(draws(0, 3, 0), GE_OK);
+    CHECK_EQ(draws(0, 1, 0), GE_OK);
+    CHECK_EQ(draws(0, 5, 1), GE_TOOBIG);
+    /* linear mode */
+    ob.args = "file=orders.gc sheet=Orders range=A1:C3";
+    ob.deck = doc_path(wt_win()->d->doc);
+    CHECK_EQ(sh_table_type.text(&ob, out, sizeof out), GE_OK);
+    CHECK_STR(out, "; Pumps; Valves\nMay; 120; 80\nJun; 135; 95");
+    /* a change of the file */
+    wt_write("orders.gc", "%gus calc 1\n%sheet 0 Orders\nA1\t\"Wells\n"
+             "A2\t1\nA3\t2\nB1\t\"Taps\nB2\t5\nB3\t2000\n");
+    at_slide(0);
+    CHECK_EQ(wt_cmd(CMD_SHOW_REFRESH, NULL), GE_OK);
+    CHECK(dt_sees("Taps") && dt_sees("2000") && !dt_sees("Valves"));
+    /* on paper */
+    (void)wt_cmd(CMD_FILE_EXPORT, "t.prn");
+    wt_drain();
+    tk_drain();
+    CHECK(gus_strstr(wt_read("t.prn"), "Taps", 0) != NULL);
+    drop();
+    sh_objects_refresh();
+    wt_close();
+}
+
+static int chart_is(const char *want);
+static void gold_table(void) { dt_gold("show_table_dlg_vt100"); }
+
+static void test_table_dialog(void)
+{
+    /* No file, one that is not there, no such cells: each is refused. */
+    static const Step make[] = {
+        { 0, "\r", 0 }, { 0, "\r", 0 }, { 0, "no.gc\r", 0 }, { 0, "\r", 0 },
+        { 0, "\010\010\010\010\010orders.gc", 0 }, { 0, "\033c", 0 }, { 0, "A0\r", 0 },
+        { 0, "\r", 0 }, { 0, "\033c", 0 }, { 0, "A1:C61\r", 0 },
+        { 0, "\r", 0 }, { 0, "\033sOrders", 0 }, { 0, "\033c", 0 },
+        { 0, "A1:C3", 0 }, { 0, NULL, gold_table }, { 0, "\r", 0 }
+    };
+    static const Step change[] = {
+        { 0, "\033c", 0 }, { 0, "A1:B3", 0 }, { 0, "\033f", 0 }, { 0, "\r", 0 }
+    };
+
+    wt_open_tty();
+    CHECK_EQ(app_module_use(&show_module), GE_OK);
+    wt_write("orders.gc", book);
+    st_open("m.gs", "%gus show 1\n@slide Sales\n@slide Next\n");
+    ASKING(make, CHECK_EQ(wt_cmd(CMD_SHOW_TABLE, NULL), GE_OK));
+    CHECK(chart_is("table file=orders.gc sheet=Orders range=A1:C3"));
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(wt_text(), "Sales/Next");
+    drop();
+    st_open("q.gs", "%gus show 1\n@slide Sales\n"
+            "@object table colour=blue file=orders.gc range=A1:C3\n");
+    ASKING(change, CHECK_EQ(wt_cmd(CMD_SHOW_TABLE, NULL), GE_OK));
+    CHECK(chart_is("table file=orders.gc range=A1:B3 heads=no colour=blue"));
+    drop();
+    sh_objects_refresh();
+    wt_close();
+}
 #endif
 
 static void test_tty(void)
@@ -132,6 +256,7 @@ static void gold_dialog(void)
     dt_gold("show_chart_dlg_vt100");
 }
 
+#ifdef GUS_FULL
 static void test_dialog(void)
 {
     /* A letter among the numbers is refused; the cursor is in the field then.
@@ -203,16 +328,21 @@ static void test_dialog(void)
     drop();
     wt_close();
 }
+#endif
 
 int main(int argc, char **argv)
 {
     st_main(argc, argv);
     GT_RUN(test_static);
-#ifndef GUS_DOS
+#ifdef GUS_FULL
     GT_RUN(test_link);
+    GT_RUN(test_table);
+    GT_RUN(test_table_dialog);
 #endif
     GT_RUN(test_tty);
+#ifdef GUS_FULL
     GT_RUN(test_dialog);
+#endif
     tk_end();
     return GT_END();
 }

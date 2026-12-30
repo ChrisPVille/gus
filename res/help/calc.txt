@@ -186,6 +186,8 @@ Print Area in the File menu sets the range to what is selected.
 
 Rows that are hidden are not printed. Notes at the end, in Page Setup, prints the notes behind the cells.
 
+Printing goes on in the background while you work, with what there was when you started; a notification tells when it is done.
+
 @topic calc.export Export and Import
 Workbooks are kept in .gc files. Export writes this sheet as CSV or TSV for other programs, with the values as they show, or its pages as PDF, PostScript, PCL or plain text. Rows that are hidden are left out; an option of the dialog puts them into CSV and TSV.
 

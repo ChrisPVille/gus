@@ -139,6 +139,7 @@ typedef struct CaWin {
     char text[FM_SRC_MAX + 1];
     u8 line_due;                /* text is not that of the cell */
     u8 due;                     /* the status line, too */
+    u8 told;                    /* linear mode: 1 + the sheet it was told */
 } CaWin;
 
 #define CP_UP 1                 /* the upper part, or the divider below it */
@@ -192,6 +193,10 @@ int ca_line_key(CaWin *w, u16 key);             /* 1: it was for the line */
 void ca_line_char(CaWin *w, u16 ch);
 void ca_line_insert(CaWin *w, const char *s, u16 n);
 void ca_line_abs(CaWin *w);                     /* A1, $A$1, A$1, $A1 */
+
+/* ================= linear mode (casay.c) ================= */
+
+void ca_ln(CaWin *w, u16 what);                 /* TUI_LN_* */
 
 /* ================= commands (cacmd.c, casort.c, cadlg.c) ================= */
 
@@ -305,9 +310,9 @@ const PrDriver *ca_driver(int fmt);
 int ca_calculate(CaBook *b);
 int ca_print_format(void);
 
-/* Printing in idle time is not possible while the user changes cells: a job
- * runs at once, with a progress box. r: these cells, or NULL. chart: only
- * this one, or 0. path NULL: to the printer. */
+/* Into the print queue of the session, with the cells as they are now. r: these
+ * cells, or NULL. chart: only this one, or 0. path NULL: to the printer. The
+ * user is told of errors. */
 int ca_print(CaDoc *d, u8 sheet, const FmRange *r, u16 chart,
              const char *path, int fmt, const char *printer, int copies);
 int ca_export(CaWin *w, const char *path);

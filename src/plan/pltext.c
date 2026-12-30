@@ -178,6 +178,10 @@ static void put(Pane *p, const char *label, const char *text)
     int n, wide = GUS_MAX(p->width - LABEL_W, 1), k;
     ScrAttr a = tui_attr(TR_TEXT);
 
+    if (p->w == NULL) {
+        tui_say_field(label, text);
+        return;
+    }
     for (; text != NULL && p->y < p->end; text = next, p->y++) {
         n = tui_wrap(text, wide, &next);
         if (p->y >= p->y0 && p->y < p->y1) {
@@ -208,22 +212,31 @@ static void put_field(Pane *p, int f)
         put(p, label_of(p, f), buf);
 }
 
-/* "2026-12-31 (in 2 days)" */
-static void put_due(Pane *p, i32 today)
+void pl_due_text(const RecSet *s, const PlMap *m, RecNo no, i32 today,
+                 char *buf, u16 size)
 {
-    char buf[60], day[12];
-    i32 due = pl_date(p->s, p->m, p->no, PF_DUE), n = due - today;
+    char day[12];
+    i32 due = pl_date(s, m, no, PF_DUE), n = due - today;
 
-    if (p->y >= p->y1)
-        return;
+    buf[0] = 0;
     if (due == PLAN_NO_DATE)
         return;
     rec_num_text(REC_T_DATE, "", due, day, sizeof day);
-    gus_fmt(buf, sizeof buf,
-            tui_str(pl_status(p->s, p->m, p->no) == PL_DONE ? STR_PL_DUE_DONE
+    gus_fmt(buf, size,
+            tui_str(pl_status(s, m, no) == PL_DONE ? STR_PL_DUE_DONE
                     : n == 0 ? STR_PL_DUE_TODAY : n < 0 ? STR_PL_DUE_LATE
                     : STR_PL_DUE_IN), day, (long)(n < 0 ? -n : n));
-    put(p, label_of(p, PF_DUE), buf);
+}
+
+static void put_due(Pane *p, i32 today)
+{
+    char buf[60];
+
+    if (p->y >= p->y1)
+        return;
+    pl_due_text(p->s, p->m, p->no, today, buf, sizeof buf);
+    if (buf[0])
+        put(p, label_of(p, PF_DUE), buf);
 }
 
 /* "weekly, every 2, until 2027-06-30" */
@@ -304,7 +317,10 @@ void pl_details(TuiWin *w, const RecSet *s, const PlMap *m, RecNo no,
     p.y = y;
     p.width = width;
     p.end = y + height;
-    tw_dirty_rows(w, &p.y0, &p.y1);
+    p.y0 = y;
+    p.y1 = p.end;
+    if (w != NULL)
+        tw_dirty_rows(w, &p.y0, &p.y1);
     if (text != NULL) {
         put_field(&p, PF_TITLE);
         put_field(&p, PF_STATUS);
@@ -325,6 +341,6 @@ void pl_details(TuiWin *w, const RecSet *s, const PlMap *m, RecNo no,
             put(&p, label_of(&p, PF_NOTE), text);
         mem_pfree(text);
     }
-    if (p.y < GUS_MIN(p.end, p.y1))
+    if (w != NULL && p.y < GUS_MIN(p.end, p.y1))
         tw_fill(w, x, p.y, width, p.end - p.y, ' ', tui_attr(TR_TEXT));
 }

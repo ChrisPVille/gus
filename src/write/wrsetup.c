@@ -183,17 +183,6 @@ static int setup_proc(TuiDlg *d, int msg, int id, void *ctx)
 
 /* ================= into the document ================= */
 
-/* Sets a property unless it has this value; "" removes it. */
-static int set_prop(WrDoc *d, const char *key, const char *value, int *join)
-{
-    static u8 op[300];
-    const char *old = tx_prop_get(d->tx, key);
-
-    if (strcmp(old != NULL ? old : "", value) == 0)
-        return GE_OK;
-    return wr_apply(d, op, tx_op_prop(op, sizeof op, key, value), join);
-}
-
 /* A header or footer as "left|centre|right". What a document without the
  * property has anyway is not written into it. */
 static int set_parts(WrDoc *d, const char *key, char part[3][48],
@@ -204,7 +193,7 @@ static int set_parts(WrDoc *d, const char *key, char part[3][48],
     gus_fmt(v, sizeof v, "%s|%s|%s", part[0], part[1], part[2]);
     if (tx_prop_get(d->tx, key) == NULL && strcmp(v, dflt) == 0)
         return GE_OK;
-    return set_prop(d, key, v, join);
+    return wr_set_prop(d, key, v, join);
 }
 
 static int store(WrDoc *d, Setup *s, const char *title)
@@ -213,13 +202,13 @@ static int store(WrDoc *d, Setup *s, const char *title)
 
     pr_page_format(&s->page, s->spec, SPEC_MAX);
     if (strcmp(s->spec, s->old) != 0)
-        rc = set_prop(d, "page", s->spec, &join);
+        rc = wr_set_prop(d, "page", s->spec, &join);
     if (rc == GE_OK)
         rc = set_parts(d, "header", s->page.header, "||", &join);
     if (rc == GE_OK)
         rc = set_parts(d, "footer", s->page.footer, "|&p|", &join);
     if (rc == GE_OK)
-        rc = set_prop(d, "title", title, &join);
+        rc = wr_set_prop(d, "title", title, &join);
     doc_undo_break(d->doc);
     return rc;
 }

@@ -145,6 +145,8 @@ int dk_run(const char *cmd)
     }
     if (tui_resume() != GE_OK)
         return GE_EOF;
+    if (r >= 0)
+        app_notifyf(tui_str(STR_RUN_ENDED), cmd, r);
     if (r < 0)
         tui_error(tui_str(STR_CANNOT_RUN), r);
     return GE_OK;

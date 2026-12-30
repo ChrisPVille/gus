@@ -69,8 +69,23 @@ kind is bar, line, scatter or pie; v1 to v6 are the numbers of each series, sepa
 
 take the numbers, or a whole chart, from a workbook of Calc (not on DOS). It is read again when it has been saved; Refresh Links in the File menu does it at once.
 
+[[show.tables|Tables from a Workbook]] can stand on a slide, too.
+
 @all
 See also [[calc.charts|Charts]].
+
+@topic show.tables Tables from a Workbook
+Linked Table... in the Slides menu shows cells of a workbook of Calc on the slide, and changes the table that is there. Sheet can stay empty: then it is the first one. Cells are written as A1:C5, or as the name of a range; at most 12 columns and 60 rows.
+
+A table is a paragraph of the outline and can also be written there; heads=no if the first row is no heading:
+
+  table file=sales.gc sheet=May range=A1:C5
+
+It shows the workbook as it was saved last. It is read again when it has been saved; Refresh Links in the File menu does it at once. If it cannot be read, the slide shows a frame with these words.
+
+If there is not enough room for all rows, the screen shows the first ones. On paper the letters get smaller.
+
+See also [[show.charts|Charts on Slides]].
 
 @topic show.themes Deck Setup
   Title         of the deck, at the foot of each slide

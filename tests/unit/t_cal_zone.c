@@ -464,6 +464,7 @@ static void test_hours(void)
     CHECK_EQ(app_setting_set("cal.workdays", "12345"), GE_OK);
 }
 
+#ifdef GUS_FULL
 static void test_free(void)
 {
     ClCal *c[2];
@@ -506,6 +507,7 @@ static void test_free(void)
     cl_cal_release(c[0]);
     cl_cal_release(c[1]);
 }
+#endif
 
 int main(int argc, char **argv)
 {
@@ -519,7 +521,9 @@ int main(int argc, char **argv)
     GT_RUN(test_versions);
     GT_RUN(test_people);
     GT_RUN(test_hours);
+#ifdef GUS_FULL
     GT_RUN(test_free);
+#endif
     app_reset();
     tk_end();
     return GT_END();

@@ -411,6 +411,14 @@ int doc_hist_damaged(const DocHist *h);
  * a journal; doc_save_as() gives it a file. The document itself is not
  * touched. GE_BUSY: its file is not the one the list was made for. */
 int doc_hist_load(DocHist *h, u16 i, Doc **out);
+/* Gives fn() every operation from version number i to the document as it is
+ * now, in full form and in their order, with who made it ("?" if that is not
+ * known) and when; and, with op NULL, the time of each version where it was
+ * saved. Ends with the first error of fn. For a document opened read-only it
+ * goes to the last state its file had. */
+typedef int (*DocHistFn)(void *ctx, const u8 *op, u16 n, const char *author,
+                         u32 time);
+int doc_hist_ops(DocHist *h, u16 i, DocHistFn fn, void *ctx);
 
 /* Changes `live` into `old` by operations, all applied with DOC_JOIN. */
 typedef int (*DocMorph)(Doc *live, Doc *old);

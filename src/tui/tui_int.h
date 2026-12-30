@@ -381,6 +381,7 @@ void tui_status_key(void);
 void tui_status_tick(void);
 /* 1 while a message is shown that ticks take away. */
 int tui_status_timed(void);
+extern char tui_stat_msg[];    /* that message */
 void tui_status_reset(void);
 /* The keys that the hint names may be others now. */
 void tui_status_new_keys(void);

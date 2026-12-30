@@ -476,6 +476,15 @@ int tx_sug_settle_some(TxSug *s, const TxSugSel *sel, int accept, u32 *pos,
 /* Makes suggestions of characters that have such an attribute and belong to
  * none. For a model that is not yet a document. */
 int tx_sug_adopt(TxDoc *d, const char *author, u32 time);
+/* The same with authors: who() says who made the change at pos, and returns how
+ * many of the n characters from there on are his. pos goes from the front to
+ * the end; the names must stay until this returns. */
+typedef struct TxWho {
+    const char *author;
+    u32 time;
+} TxWho;
+typedef u16 (*TxWhoFn)(void *ctx, u32 pos, u16 n, const TxWho **who);
+int tx_sug_adopt_by(TxDoc *d, TxWhoFn who, void *ctx);
 
 /* A document as it looks: with the suggestions, as if all of them were
  * accepted, or as if there were none. */
@@ -598,6 +607,24 @@ void tx_diff_progress(int (*fn)(u16 permille));
  * what only d has as suggested deletions. *n: how many differences there
  * are. For a model that is only looked at. */
 int tx_diff_mark(TxDoc *d, const TxDoc *b, u16 *n);
+/* The same; *out has the differences (mem_pfree), NULL after an error. */
+int tx_diff_mark_all(TxDoc *d, const TxDoc *b, TxHunk **out, u16 *n);
+
+/* ================= who wrote what (txblame.c) =================
+ * For a comparison of an earlier version with the text as it is: make one for
+ * the length of the old text, give it all operations since then, each with the
+ * number of who made it, and it makes suggestions with their authors of what
+ * tx_diff_mark_all() has marked. GE_TOOBIG: too many pieces. */
+typedef struct TxBlame TxBlame;
+int tx_blame_new(TxBlame **out, u32 len);   /* free *out after an error, too */
+void tx_blame_free(TxBlame *b);
+int tx_blame_op(TxBlame *b, const u8 *op, u16 n, u16 who);
+/* Characters of the text as it is now: another number than it has says that
+ * operations are missing. */
+u32 tx_blame_len(const TxBlame *b);
+/* who[0 .. whos-1]; `other` for changes of which nothing is known. */
+int tx_blame_adopt(TxBlame *b, TxDoc *marked, const TxHunk *h, u16 n,
+                   const TxWho *who, u16 whos, const TxWho *other);
 
 /* Applies a bare operation to the document being changed. */
 typedef int (*TxEmit)(void *ctx, const u8 *op, u16 n);

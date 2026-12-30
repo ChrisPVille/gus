@@ -37,6 +37,8 @@ typedef struct View {
     u16 rows;
     u16 left;                   /* columns off the left border */
     u8 wrap, hex;
+    u8 told;                    /* linear mode: 1 + wrap and hex, and what */
+    u32 told_from, told_to;     /* of the file it was told */
 } View;
 
 /* ================= the bytes ================= */
@@ -413,6 +415,25 @@ static u8 view_state(TuiWin *w, u16 cmd)
     return TUI_CS_UNKNOWN;
 }
 
+/* Linear mode: the rows that have come into view. */
+static void view_line(View *v, u16 what)
+{
+    const u8 how = (u8)(1 + v->wrap + 2 * v->hex);
+    int i;
+
+    if (what != TUI_LN_HERE)
+        return;
+    if (v->told != how)
+        v->told_from = v->told_to = 0;
+    for (i = 0; i < (int)v->rows; i++)
+        if (v->at[i] < v->told_from || v->at[i] >= v->told_to)
+            tui_say_rows(v->win, HEAD + i, HEAD + i + 1);
+    v->told = how;
+    v->told_from = v->at[0];
+    v->told_to = v->at[v->rows];
+    tui_said();
+}
+
 static int view_event(TuiWin *w, const TuiEvent *ev)
 {
     static const u16 hints[] = {
@@ -437,6 +458,8 @@ static int view_event(TuiWin *w, const TuiEvent *ev)
         else if (ev->mouse == SM_WHEEL_DOWN)
             scroll_down(v, GUS_MIN(3, (int)v->rows));
         return 1;
+    case TUI_EV_LINE:
+        view_line(v, ev->key);
     }
     return 0;
 }

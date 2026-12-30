@@ -248,3 +248,7 @@ Tracked here until they are fixed or become a risk-register entry.
   ships the small list written for GUS; `tools/mkthes.py` reads MyThes files.
 - RTF, LaTeX and troff in the DOS edition. To look at again when the gate of
   DR-20 has freed resident memory.
+
+## DOS smoke: overlay load count varies (2026-12-30)
+
+`make smoke-dos` counts overlay loads for "write, find, print and leave" against a limit of 150. Three runs alone gave 137 each; one run at the end of a full verification gave 160 and failed. The count depends on wall-clock time under emu2 (idle work runs or does not). Find which idle work loads the extra sections and make the count independent of timing, or measure it another way.

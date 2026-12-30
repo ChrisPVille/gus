@@ -127,7 +127,7 @@ void pl_layout(PlWin *w)
 /* ================= row 0 ================= */
 
 /* Line i of a string. */
-static void line_of(u16 str, int i, char *buf, u16 size)
+void pl_line_of(u16 str, int i, char *buf, u16 size)
 {
     const char *p = tui_str(str), *end;
 
@@ -158,7 +158,7 @@ static void head_text(const PlWin *w, char *buf, u16 size)
 
     if (s->mode == PL_BOARD && scope == PL_OPEN)
         scope = PL_ALL;
-    line_of(STR_PL_SCOPES, scope, buf, size);
+    pl_line_of(STR_PL_SCOPES, scope, buf, size);
     if (s->list[0])
         add(buf, size, STR_PL_SHOWN_LIST, s->list);
     if (s->tag[0])
@@ -185,7 +185,7 @@ static void paint_head(PlWin *w)
     tw_putn(w->win, 0, 0, (const u8 *)buf, n, a);
     tw_fill(w->win, n, 0, end - n, 1, ' ', a);
     for (i = 0, x = end; i < PL_MODES; i++) {
-        line_of(STR_PL_MODES, i, buf, sizeof buf);
+        pl_line_of(STR_PL_MODES, i, buf, sizeof buf);
         n = (int)strlen(buf);
         tw_put(w->win, x, 0, ' ', a);
         tw_putn(w->win, x + 1, 0, (const u8 *)buf, n,
@@ -249,7 +249,7 @@ static void paint_board(PlWin *w, int titles)
                     tui_attr(TR_TEXT_DIM));
         if (!titles)
             continue;
-        line_of(STR_PL_STATES, i, buf, 20);
+        pl_line_of(STR_PL_STATES, i, buf, 20);
         n = (int)strlen(buf);
         gus_fmt(buf + n, (u16)(sizeof buf - n), " (%u)",
                 (unsigned)rec_view_count(w->view[i]));
@@ -556,7 +556,7 @@ static int click(PlWin *w, const TuiEvent *ev)
         return 0;
     if (ev->y == 0) {
         for (i = 0, x = modes_at(w); i < PL_MODES; i++) {
-            line_of(STR_PL_MODES, i, buf, sizeof buf);
+            pl_line_of(STR_PL_MODES, i, buf, sizeof buf);
             n = (int)strlen(buf) + 1;
             if (ev->x > x && ev->x < x + n)
                 return letter(w, (u16)('1' + i));
@@ -630,6 +630,9 @@ static int event(TuiWin *win, const TuiEvent *ev)
         if (click(w, ev))
             return 1;
         break;
+    case TUI_EV_LINE:
+        pl_ln(w, ev->key);
+        return 0;
     }
     r = rec_list_event(pl_list(w), ev);
     if (r != 0)

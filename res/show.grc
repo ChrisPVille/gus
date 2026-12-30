@@ -28,8 +28,9 @@ command show.up "Slide Up" "Move the slide before the previous one"
 command show.down "Slide Down" "Move the slide behind the next one"
 command show.layout "Layout..." "Choose how the slide is laid out" arg
 command show.chart "Chart..." "Describe a chart on the slide, or change the one that is there"
+command show.table "Linked Table..." "Show cells of a workbook on the slide, or change which"
 command show.notes "Speaker Notes" "Go to the notes of the slide, or begin some"
-command show.refresh "Refresh Links" "Read the files again that charts of the slides come from"
+command show.refresh "Refresh Links" "Read the files again that charts and tables of the slides come from"
 command show.setup "Deck Setup..." "Title, theme and style sheet of the deck, and how slides appear"
 command show.template "New from Template..." "Make a new deck like a template" arg
 command show.follow "Presenter View" "Show notes, next slide and time of the presentation on this terminal"
@@ -102,11 +103,15 @@ string STR_SH_END "End of the presentation: Space leaves, Backspace goes back"
 string STR_SH_TOO_LONG "The text is too long for the slide"
 string STR_SH_DELETED "Slide %u is deleted: Undo brings it back"
 string STR_SH_CHART "Chart"
+string STR_SH_TABLE "Linked Table"
+string STR_SH_TB_FILE "Which workbook of Calc has the table?"
+string STR_SH_TB_RANGE "There are no such cells in the workbook.\nWrite them as A1:C5, or give the name of a range."
+string STR_SH_TB_LARGE "A slide takes at most 12 columns and 60 rows"
 string STR_SH_CH_NUMBERS "This has to be numbers, with a point for decimals.\nBetween those of a series stands a semicolon; an empty place is a gap."
 string STR_SH_CH_NOTHING "A chart needs numbers: a workbook, or at least Series 1"
 string STR_SH_CH_LONG "This is too long, or not possible"
 string STR_SH_CH_SCALE "The scale has to end above its beginning"
-string STR_SH_CH_BAD "The words of this chart cannot be read, probably because of a quotation mark.\nCorrect them in the outline first."
+string STR_SH_CH_BAD "The words of this object cannot be read, probably because of a quotation mark.\nCorrect them in the outline first."
 string STR_SH_GOTO "Go to Slide"
 string STR_SH_NUMBER "&Number of the slide:"
 string STR_SH_EMPTY "(no title)"
@@ -217,6 +222,7 @@ menu MENU_SHOW
     item "&Layout..." show.layout
     item "&Speaker Notes" show.notes
     item "&Chart..." show.chart
+    item "Linked &Table..." show.table
     item "D&uplicate" show.duplicate
     item "Move &Up" show.up
     item "Move &Down" show.down
@@ -258,6 +264,18 @@ dialog DLG_SH_LAYOUT "Layout" 34 13
   list   ID_SH_LAYOUTS  2  1 28 7
   button IDOK           4  9 10 "OK" default
   button IDCANCEL      18  9 10 "Cancel"
+end
+
+dialog DLG_SH_TABLE "Linked Table" 60 11
+  label  -                 2  1 12 "&Workbook:"
+  edit   ID_SH_TB_FILE    15  1 41 max=199
+  label  -                 2  3 12 "&Sheet:"
+  edit   ID_SH_TB_SHEET   15  3 24 max=39
+  label  -                 2  5 12 "&Cells:"
+  edit   ID_SH_TB_RANGE   15  5 24 max=79
+  check  ID_SH_TB_HEADS   15  6 40 "The &first row is a heading"
+  button IDOK             15  8 10 "OK" default
+  button IDCANCEL         29  8 10 "Cancel"
 end
 
 dialog DLG_SH_CHART "Chart" 68 21

@@ -1,6 +1,7 @@
 /* t_wr_note.c -- Write: comments and versions, as a user works with them. */
 #include "gtest.h"
 #include "t_wr.h"
+#include "doc_int.h"
 #include "tui_dlg.h"
 
 static const Step enter[] = { { 0, "\r", 0 } };
@@ -359,6 +360,88 @@ static void test_versions(void)
 }
 
 /* The dialog and a comparison, with times and names that stay the same. */
+/* The next changes of this document are by somebody else, as if he had opened
+ * it on his machine. */
+static void as_user(u16 index, const char *name)
+{
+    Doc *d = wt_win()->d->doc;
+    u8 b[40];
+    u16 n = gus_vput(b, index);
+
+    n = (u16)(n + gus_vput(b + n, strlen(name)));
+    memcpy(b + n, name, strlen(name));
+    CHECK_EQ(jr_append(&d->j, JR_AUTHOR, 0, d->rev, d->clock, 0, b,
+                       (u16)(n + strlen(name))), GE_OK);
+    d->author = index;
+}
+
+/* "INS Bob 12:00 Once /DEL Ann ..." of the active window. */
+static const char *makers(void)
+{
+    static char buf[300];
+    char one[40];
+    TxComment c;
+    int i;
+    u16 k, n;
+
+    buf[0] = 0;
+    for (i = 0; tx_cmt_get(tx(), i, &c) == GE_OK; i++) {
+        gus_fmt(one, sizeof one, "%s %s ", c.flags & TXC_DEL ? "-" : "+",
+                c.author);
+        gus_strlcat(buf, one, sizeof buf);
+        n = (u16)strlen(buf);
+        k = (u16)GUS_MIN(c.to - c.from, 20);
+        k = tx_read(tx()->text, c.from, (u8 *)buf + n, k);
+        buf[n + k] = 0;
+        gus_strlcat(buf, "/", sizeof buf);
+    }
+    return buf;
+}
+
+/* A comparison says of each passage who changed it, and when that was saved
+ * (SY-6). */
+static void test_authorship(void)
+{
+    static const Step compare[] = {
+        { 0, "\033[B", 0 }, { 0, "\033[B", 0 }, { 0, "\033c", 0 }
+    };
+    TxComment c;
+    Doc *d;
+    char when[20], line[80];
+    u32 bob, cy;
+
+    wt_open_tty();
+    open_letter();
+    d = wt_win()->d->doc;
+    ed_goto(wt_win()->v, 9);
+    type("O");                          /* the journal begins */
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    as_user(8, "Bob");
+    type("Once ");
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    bob = d->clock;
+    d->clock += 3600;
+    as_user(9, "Cy");
+    ed_goto(wt_win()->v, 11);           /* in what Bob has written */
+    type("--");
+    ed_goto(wt_win()->v, 24);
+    type("!");
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    cy = d->clock;
+    ASKING(compare, tui_cmd(CMD_FILE_VERSIONS, NULL));
+    CHECK_STR(makers(), "+ Bob On/+ Cy --/+ Bob ce /+ Cy !/");
+    CHECK_EQ(tx_cmt_get(tx(), 0, &c), GE_OK);
+    CHECK_EQ(c.time, bob);
+    CHECK_EQ(tx_cmt_get(tx(), 1, &c), GE_OK);
+    CHECK_EQ(c.time, cy);
+    CHECK_EQ(wt_cmd(CMD_NOTE_NEXT, NULL), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_NOTE_NEXT, NULL), GE_OK);
+    wr_when(when, sizeof when, cy);
+    gus_fmt(line, sizeof line, "Cy, %s: Insert \"--\"", when);
+    CHECK(dt_sees(line));
+    wt_close();
+}
+
 static void test_version_screens(void)
 {
     static const Step dialog[] = { { 0, 0, gold_versions }, { 0, "\033", 0 }
@@ -454,6 +537,7 @@ int main(int argc, char **argv)
     GT_RUN(test_screens);
     GT_RUN(test_marks);
     GT_RUN(test_versions);
+    GT_RUN(test_authorship);
     GT_RUN(test_version_screens);
     GT_RUN(test_palette);
     tk_end();

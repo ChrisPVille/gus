@@ -193,6 +193,7 @@ string STR_ED_BREAK " page break "
 string STR_ED_TABLE "(settings of a table that is gone; Del removes them)"
 string STR_ED_OBJECT "This is not text: Enter changes it, Del removes it"
 string STR_ED_NOT_HERE "That is not possible here"
+string STR_ED_ROW_STYLE "A table row cannot take this style: use Table to Text (Table menu) first"
 string STR_ED_NO_SUGGEST "Not while you are suggesting changes: turn that off first"
 string STR_ED_COLS "A table has at most 12 columns"
 

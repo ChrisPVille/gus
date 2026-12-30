@@ -197,6 +197,7 @@ typedef struct Copy {
     int move;
     u16 title;
     u16 n, done;                /* files in all and finished */
+    u16 ok;                     /* that were copied or moved */
     char dest[GUS_PATH_MAX];
     int to_dir;                 /* dest is a directory */
     char from[GUS_PATH_MAX];
@@ -327,6 +328,8 @@ static int copy_one(Copy *c, const DkEnt *e)
         return 0;
     if (r != GE_OK)
         failed(what, e->name, r);
+    else
+        c->ok++;
     return 1;
 }
 
@@ -361,6 +364,9 @@ int dk_op_copy(DkPane *from, const DkPane *to, int move)
                 break;
             c->done++;
         }
+        if (c->ok > 0)
+            app_notifyf(tui_str((u16)(move ? STR_MOVED : STR_COPIED)),
+                        c->ok, c->dest);
     }
     mem_pfree(c);
     return changed;

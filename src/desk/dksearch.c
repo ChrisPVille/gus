@@ -302,6 +302,7 @@ static void state_changed(Found *f)
 static int work(Found *f)
 {
     TuiWin *const w = f->win;
+    char buf[160];
     FindHit hit;
     int rc, y;
 
@@ -325,6 +326,12 @@ static int work(Found *f)
     state_changed(f);
     find_end(f->find);
     f->find = NULL;
+    gus_fmt(buf, sizeof buf, tui_str(STR_FI_ENDED),
+            f->q.text[0] ? f->q.text : f->q.name, f->count);
+    if (w == tui_win_active())
+        app_note_keep(buf);
+    else
+        app_notify(buf);
     show_cursor(f);
     return 0;
 }

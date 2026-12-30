@@ -63,8 +63,10 @@ static void t_arrays(void)
     CHECK_STR(tc_src("D1"), "{=A1:A3*B1:B3}");
     CHECK_STR(tc_src("D3"), "{=A1:A3*B1:B3}");
     array("F1:H2", "{=TRANSPOSE(A1:B3)}", GE_OK);
+#ifdef GUS_FULL                         /* DOS does not have the function */
     CHECK_STR(tc_val("H1"), "3");
     CHECK_STR(tc_val("G2"), "20");
+#endif
     array("F5", "=SUM(A1:A3*B1:B3)", GE_OK);
     CHECK_STR(tc_val("F5"), "140");
     array("A9:B9", "=A1+", GE_FORMAT);
@@ -158,6 +160,7 @@ static void t_arrays(void)
 
 /* ================= crosstabs ================= */
 
+#ifdef GUS_FULL
 static void t_cross(void)
 {
     static const char *const list[] = {
@@ -258,6 +261,7 @@ static void t_cross(void)
     CHECK_EQ(ca_end(&e), GE_RANGE);
     tc_close();
 }
+#endif
 
 /* Definitions move with their cells and know sheets by their new names. */
 static void t_moving(void)
@@ -295,6 +299,7 @@ static void t_moving(void)
 
 /* ================= goal seek ================= */
 
+#ifdef GUS_FULL
 static int goal(const char *target, const char *value, const char *input,
                 CaGoal *g)
 {
@@ -370,9 +375,11 @@ static void t_goal(void)
     CHECK_EQ(ca_goal_run(tc_b, &g, no_more), GE_CANCEL);
     tc_close();
 }
+#endif
 
 /* ================= what-if ================= */
 
+#ifdef GUS_FULL
 static void what(const char *text)
 {
     CaWhat w;
@@ -441,9 +448,11 @@ static void t_what(void)
     CHECK_EQ(ca_what_parse(tc_b, 0, "range=C7:E8", &w), GE_FORMAT);
     tc_close();
 }
+#endif
 
 /* ================= links ================= */
 
+#ifdef GUS_FULL
 static void save_other(const char *path, const char *a1, const char *b2)
 {
     Doc *d;
@@ -560,11 +569,13 @@ static void t_links(void)
     tc_close();
     os_remove("other.gc");
 }
+#endif
 
 /* ================= queries ================= */
 
 static int q_rows, q_left, q_opened;
 
+#ifdef GUS_FULL
 static int q_open(void **state, const char *text, u16 *columns)
 {
     if (strcmp(text, "bad") == 0)
@@ -648,6 +659,7 @@ static void t_query(void)
     CHECK_EQ(q_opened, 0);
     tc_close();
 }
+#endif
 
 /* ================= the power fails ================= */
 
@@ -665,6 +677,7 @@ static void copy_file(const char *from, const char *to)
     os_close(g);
 }
 
+#ifdef GUS_FULL
 /* The file and its journal as they are now, opened: the workbook of now. */
 static void lost_now(void)
 {
@@ -753,18 +766,23 @@ static void t_lost(void)
     os_remove("lost.gc");
     os_remove("other.gc");
 }
+#endif
 
 int main(void)
 {
     CHECK_EQ(mem_init(260000UL, 160000UL, 0), GE_OK);
     GT_RUN(t_arrays);
+#ifdef GUS_FULL
     GT_RUN(t_cross);
+#endif
     GT_RUN(t_moving);
+#ifdef GUS_FULL
     GT_RUN(t_goal);
     GT_RUN(t_what);
     GT_RUN(t_links);
     GT_RUN(t_query);
     GT_RUN(t_lost);
+#endif
     CHECK_EQ(mem_check(), GE_OK);
     CHECK_EQ((long)mem_used(), 0L);
     mem_shutdown();

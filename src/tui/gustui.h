@@ -269,6 +269,9 @@ void tw_dirty_cols(TuiWin *w, int *x0, int *x1);
  *                   tui_say() for what he should hear first, or nothing.
  *     TUI_LN_ALL    app.read: tui_say() for each line of what the window shows,
  *                   then tui_said().
+ *     TUI_LN_WHERE  app.where, not for popups: tui_say() for what the line does
+ *                   not say of the place: the titles of row and column, the
+ *                   month shown. The title comes before, the status line after.
  * A class that does not answer HERE is read off its painted cells: the row of
  * the cursor if it shows one, else the first cells painted in TR_LIST_SEL,
  * TR_TEXT_SEL or TR_BUTTON_FOCUS. For ALL its rows are read. This is enough for
@@ -279,9 +282,13 @@ extern u8 tui_linear;           /* set it before tui_init(NULL) to have it */
 #define TUI_LN_HERE 1
 #define TUI_LN_OPEN 2
 #define TUI_LN_ALL 3
+#define TUI_LN_WHERE 4
 /* The line, with the cursor before character `cursor` (-1: none, it ends the
  * line). The same id as the last time: the line has changed, and only the
- * difference is sent; another: a new line. Label before value: "B3: 42.00". */
+ * difference is sent; another: a new line. Label before value: "B3: 42.00".
+ * What is too long for a line, or has several (not ending in '\n'), is wrapped
+ * if it has no cursor, and told whole whenever it changes; else the part with
+ * the cursor is shown. */
 void tui_line(const char *text, int cursor, u32 id);
 /* Adds text of its own, wrapped: a heading, a message. Status messages are told
  * by the kit. Nothing outside linear mode. */
@@ -291,6 +298,16 @@ void tui_said(void);
 /* Tells rows y0 to y1 - 1 of the client area as they are painted: for texts that
  * are only looked at, the ones that scrolling has brought. */
 void tui_say_rows(const TuiWin *w, int y0, int y1);
+/* The same for a part of them: columns x0 to x1 - 1. */
+void tui_say_cells(const TuiWin *w, int x0, int y0, int x1, int y1);
+/* "label: value", also of several lines; nothing if there is no value. */
+void tui_say_field(const char *label, const char *value);
+/* The text of n cells without the blanks at its end; buf has n + 1 bytes. */
+int tui_ln_cells(const ScrCell *c, int n, char *buf);
+/* Takes out what only lines up columns: more than two blanks in a row. */
+void tui_ln_squeeze(char *s);
+/* "Friday 13 February 2026, today", for a line. */
+void tui_ln_date(i32 day, char *buf, u16 size);
 
 /* ================= the application loop ================= */
 /* Starts the kit on a driver (NULL = choose: scr_drv_pc on DOS,

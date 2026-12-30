@@ -3,6 +3,7 @@
 #include "gtest.h"
 #include "t_wr.h"
 #include "t_lockhelp.h"
+#include "t_noted.h"
 
 static const Step esc[] = { { SK_ESC, 0, 0 } };
 static const Step enter[] = { { SK_ENTER, 0, 0 } };
@@ -236,6 +237,7 @@ static void test_import(void)
     CHECK(wt_exists("n.gw"));
     CHECK(gus_strstr(wt_read("n.md"), "# Title", 0) != NULL);
     CHECK_EQ(wt_cmd(CMD_FILE_EXPORT, "out.md"), GE_OK);
+    CHECK(noted("Saved out.md"));
     CHECK(gus_strstr(wt_read("out.md"), "# Title", 0) != NULL);
     CHECK_EQ(wt_cmd(CMD_FILE_EXPORT, "out.txt"), GE_OK);
     CHECK(gus_strstr(wt_read("out.txt"), "Some slanted text here", 0)

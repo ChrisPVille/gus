@@ -147,6 +147,7 @@ end
 string STR_FI_INDEX ", %lu left out by the index"
 string STR_DI_TITLE "Search Index"
 string STR_DI_USE "Usage: gus index [--all] [--quiet] [DIRECTORY]...\nMakes the index that speeds up Find in Files, or brings it up to date.\n  --all     read all files again\n  --quiet   print nothing unless something is wrong\n"
+string STR_DI_ENDED "Search index made: %lu files"
 string STR_DI_DONE "%lu files, %lu of them read, %lu words, %lu KB"
 string STR_DI_FULL "The index is full with %lu files; the search reads the others."
 string STR_DI_FAILED "gus index: %s\n"

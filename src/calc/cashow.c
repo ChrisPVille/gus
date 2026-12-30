@@ -6,6 +6,7 @@
 #include "ca_ui.h"
 #include "ca_chart.h"
 #include "gusshow.h"
+#include "gusres.h"
 
 #define ITEM 64                 /* of a label or a name */
 
@@ -512,4 +513,17 @@ static int print(const ShObject *ob, PrOut *o, PrLen x, PrLen y, PrLen w,
     return rc;
 }
 
-const ShObjType ca_show_type = { "chart", cells, print, refresh };
+static int text(const ShObject *ob, char *buf, u16 size)
+{
+    Lists *l;
+    const ChDesc *d;
+    const ChData *data;
+    int rc = source(&l, ob, &d, &data);
+
+    if (rc == GE_OK)
+        rc = ch_text(d, data, tui_str(STR_LN_CHART), 0xFFFF, buf, size);
+    source_end(l);
+    return rc;
+}
+
+const ShObjType ca_show_type = { "chart", cells, print, refresh, text };

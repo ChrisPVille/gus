@@ -69,20 +69,82 @@ static void comparing(int on)
     tx_diff_progress(on ? tui_progress_update : NULL);
 }
 
-static int compare(WrDoc *d, Doc *v, u32 time)
+#define WHOS 1000               /* passages by another, or saved apart */
+
+/* Who made the changes since a version, from the journal. */
+typedef struct Makers {
+    TxBlame *b;
+    TxWho *who;
+    u16 n;
+    u16 saved;                  /* those before are of versions */
+} Makers;
+
+/* A change, or a version that has those before it: they get its time. */
+static int made(void *ctx, const u8 *op, u16 n, const char *author, u32 time)
 {
+    Makers *m = (Makers *)ctx;
+
+    if (op == NULL) {
+        for (; m->saved < m->n; m->saved++)
+            m->who[m->saved].time = time;
+        return GE_OK;
+    }
+    if (m->saved == m->n ||
+        strcmp(m->who[m->n - 1].author, author) != 0) {
+        if (m->n == WHOS)
+            return GE_TOOBIG;
+        m->who[m->n++].author = author;     /* stays as long as the list */
+    }
+    m->who[m->n - 1].time = time;
+    return tx_blame_op(m->b, op, n, (u16)(m->n - 1));
+}
+
+/* Makes suggestions of the n differences h marked in v, with who made them
+ * and the time of the version that brought them. If the journal does not
+ * tell, they are all of the comparison. */
+static int adopt(const WrDoc *d, DocHist *hist, u16 i, TxDoc *v, u32 was,
+                 const TxHunk *h, u16 n)
+{
+    char name[40];
+    Makers m;
+    TxWho other;
+    int rc;
+
+    gus_strlcpy(name, tui_str(STR_WR_VER_AUTHOR), sizeof name);
+    other.author = name;
+    other.time = os_time();
+    memset(&m, 0, sizeof m);
+    m.who = (TxWho *)mem_palloc(WHOS * sizeof *m.who);
+    rc = m.who != NULL ? tx_blame_new(&m.b, was) : GE_NOMEM;
+    if (rc == GE_OK)
+        rc = doc_hist_ops(hist, i, made, &m);
+    if (rc == GE_OK && tx_blame_len(m.b) == tx_len(d->tx->text))
+        rc = tx_blame_adopt(m.b, v, h, n, m.who, m.n, &other);
+    else
+        rc = tx_sug_adopt(v, name, other.time);
+    tx_blame_free(m.b);
+    mem_pfree(m.who);
+    return rc;
+}
+
+/* Shows v, version i of the list, with what has changed since. */
+static int compare(WrDoc *d, DocHist *hist, u16 i, Doc *v, u32 time)
+{
+    TxDoc *const old = (TxDoc *)doc_model(v);
+    const u32 was = tx_len(old->text);
+    TxHunk *h;
     u16 n;
     int rc;
 
     comparing(1);
-    rc = tx_diff_mark((TxDoc *)doc_model(v), d->tx, &n);
+    rc = tx_diff_mark_all(old, d->tx, &h, &n);
     comparing(0);
 
     /* The changes are suggestions, which a copy saved under another name
      * lets the user accept or reject. With too many only their looks show. */
     if (rc == GE_OK && n > 0)
-        rc = tx_sug_adopt((TxDoc *)doc_model(v), tui_str(STR_WR_VER_AUTHOR),
-                          os_time());
+        rc = adopt(d, hist, i, old, was, h, n);
+    mem_pfree(h);
     if (rc == GE_TOOBIG)
         rc = GE_OK;
     if (rc != GE_OK || n == 0) {
@@ -166,7 +228,7 @@ static void act(WrDoc *d, DocHist *h, u16 i, int id)
     if (rc == GE_OK)
         rc = doc_hist_load(h, i, &v);
     if (rc == GE_OK && id == ID_WR_V_COMPARE)
-        rc = compare(d, v, ver.time);
+        rc = compare(d, h, i, v, ver.time);
     else if (rc == GE_OK && id == ID_WR_V_RESTORE) {
         rc = restore(d, v, ver.time);
         doc_close(v);

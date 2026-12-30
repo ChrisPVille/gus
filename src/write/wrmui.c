@@ -275,7 +275,7 @@ static int make_document(const WrDoc *form)
     }
     rc = wr_show(d, rc, tui_str(STR_WR_NEW), NULL);
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_WR_M_MADE), (unsigned)n);
+        app_notifyf(tui_str(STR_WR_M_MADE), (unsigned)n);
     return rc;
 }
 

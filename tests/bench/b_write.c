@@ -33,15 +33,16 @@ static void sink(const u8 *bytes, u16 n)
 static ScrDriver drv;
 static u16 next_key;
 static int menu_open;           /* 2: menu() is measuring, 1: one more Esc */
+static u32 menu_ms, menu_bytes; /* until it waits for a key */
 
-static void stop(const char *what, int times);
+static void menu_shown(void);
 
 static int read_key(ScrEvent *ev, u16 timeout_ms)
 {
     (void)timeout_ms;
     if (menu_open) {
         if (menu_open == 2)
-            stop("open the File menu", 1);
+            menu_shown();
         menu_open--;
         next_key = SK_ESC;
     }
@@ -418,12 +419,48 @@ static void status(void)
     }
 }
 
-/* Until the menu is painted and waits for a key: see read_key(). */
-static void menu(void)
+static void menu_shown(void)
 {
-    menu_open = 2;
-    start("open the File menu");
-    tui_menu_bar('f');
+    menu_ms = os_ticks() - since;
+    menu_bytes = scr_bytes_out() - bytes;
+    profile_end();
+}
+
+/* Until the menu is painted and waits for a key: see read_key(). The row is
+ * the median of some openings with the bytes of the first, for the reason
+ * given at type_in(): one opening may have a stall of the system in it, up to
+ * 2.6 M cycles, and which one that is changes with every build. The first,
+ * whose code comes from the disk, and the worst are shown below. */
+#define MENUS 7
+#define MENU_BUDGET 1200000UL
+static void menus(void)
+{
+    u32 ms[MENUS], first_ms = 0, sent = 0, all = 0, over = 0;
+    int i, k;
+
+    for (i = 0; i < MENUS; i++) {
+        menu_open = 2;
+        start("open the File menu");
+        tui_menu_bar('f');
+        if (i == 0) {
+            first_ms = menu_ms;
+            sent = menu_bytes;
+        }
+        all += menu_ms;
+        over += menu_ms * 8000UL > MENU_BUDGET;
+        for (k = i; k > 0 && ms[k - 1] > menu_ms; k--)
+            ms[k] = ms[k - 1];
+        ms[k] = menu_ms;
+    }
+    printf("  %-42s %9lu cycles %5lu bytes\n", "open the File menu",
+           (unsigned long)(ms[MENUS / 2] * 8000UL), (unsigned long)sent);
+    printf("  %-42s %9lu cycles, worst batch %lu, %lu of %d over budget\n",
+           "    mean", (unsigned long)(all * 8000UL / MENUS),
+           (unsigned long)(ms[MENUS - 1] * 8000UL), (unsigned long)over,
+           MENUS);
+    printf("  %-42s %9lu cycles\n", "    the first time",
+           (unsigned long)(first_ms * 8000UL));
+    fflush(stdout);
 }
 
 static void pages(void)
@@ -786,8 +823,7 @@ int main(int argc, char **argv)
     cmd(CMD_VIEW_SPELLING, NULL);
     keys("without");
     status();
-    menu();
-    menu();
+    menus();
     pages();
     one_page();
     find();

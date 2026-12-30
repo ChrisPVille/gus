@@ -11,6 +11,7 @@
 #include "ca_chart.h"
 #include "ca_rule.h"
 #include "ca_more.h"
+#include "appprint.h"
 #include "gusres.h"
 
 #define OUT_BUF 4096U
@@ -519,25 +520,10 @@ int ca_calculate(CaBook *b)
     return rc;
 }
 
-static int run_job(CaPages *p, PrJob *j)
+static void release(void *ctx)
 {
-    const u32 all = (u32)(p->r.r1 - p->r.r0 + 1) * (p->r.c1 - p->r.c0 + 1U);
-    u32 done;
-    int rc;
-
-    tui_progress_begin(tui_str(STR_CA_PRINT), tui_str(STR_CA_PRINTING));
-    do {
-        rc = pr_job_step(j, 20);
-        /* columns that are done, and rows of this strip */
-        done = (u32)(p->r.r1 - p->r.r0 + 1) * (p->c0 - p->r.c0);
-        if (p->part == CP_ROWS)
-            done += (u32)(p->row - p->r.r0) * (p->c1 - p->c0 + 1U);
-        if (rc == GE_BUSY &&
-            tui_progress_update((u16)(done / (all / 1000 + 1))) != GE_OK)
-            rc = GE_CANCEL;
-    } while (rc == GE_BUSY);
-    tui_progress_end();
-    return rc;
+    ca_pages_end((CaPages *)ctx);
+    mem_pfree(ctx);
 }
 
 int ca_print(CaDoc *d, u8 sheet, const FmRange *r, u16 chart,
@@ -545,66 +531,40 @@ int ca_print(CaDoc *d, u8 sheet, const FmRange *r, u16 chart,
 {
     CaPages *p = mem_palloc(sizeof *p);
     char name[OS_NAME_MAX];
-    const PrDriver *drv = ca_driver(fmt);
-    PrJob *j = NULL;
-    OsFile f = -1;
-    IoWr io;
-    u8 *buf = NULL;
-    u16 pages = 0;
-    int rc, rc2;
+    AppPrint a;
+    int rc;
 
     if (p == NULL)
         return ca_changed_rc(ca_win_of(d), GE_NOMEM);
+    memset(&a, 0, sizeof a);
+    a.drv = ca_driver(fmt);
     rc = ca_calculate(d->b);
     if (rc == GE_OK)
-        rc = ca_pages_begin(p, d->b, sheet, r, NULL, drv->fixed_pitch);
+        rc = ca_pages_begin(p, d->b, sheet, r, NULL, a.drv->fixed_pitch);
     else
         p->text = NULL;
-    if (rc == GE_OK && chart)
-        ca_pages_chart(p, chart);
-    if (rc == GE_OK && (buf = mem_palloc(OUT_BUF)) == NULL)
-        rc = GE_NOMEM;
-    if (rc == GE_OK) {
-        f = path != NULL ? os_open(path, OS_WR | OS_CREATE | OS_TRUNC)
-            : os_spool_open(printer);
-        if (f < 0)
-            rc = f;
-    }
-    if (rc == GE_OK) {
-        io_wr_file(&io, f, buf, OUT_BUF);
-        p->page.copies = (u16)copies;
-        rc = pr_job_begin(&j, &p->src, &p->page, drv, &io, NULL,
-                          ca_pages_flags(p));
-        if (rc == GE_OK)
-            rc = run_job(p, j);
-        if (rc == GE_OK) {
-            pages = pr_job_pages(j);
-            rc = io_flush(&io);
-        }
-        pr_job_end(j);
-    }
-    if (f >= 0) {
-        rc2 = path != NULL ? os_close_sync(f) : os_spool_close(f);
-        if (rc == GE_OK)
-            rc = rc2;
-        if (rc != GE_OK && path != NULL)
-            os_remove(path);
-    }
-    mem_pfree(buf);
-    ca_pages_end(p);
-    mem_pfree(p);
     ca_doc_name(d, name, sizeof name);
-    if (rc == GE_OK && path != NULL)
-        tui_status_msgf(tui_str(STR_CA_EXPORTED), os_path_base(path),
-                        (unsigned)pages);
-    else if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_CA_PRINTED), name, (unsigned)pages);
-    else if (rc == GE_CANCEL)
-        tui_status_msg(tui_str(STR_CA_CANCELLED));
-    else
-        ca_error(path != NULL ? STR_CA_CANNOT_EXPORT : STR_CA_CANNOT_PRINT,
-                 path != NULL ? os_path_base(path) : name, rc);
-    return rc;
+    if (rc != GE_OK) {
+        release(p);
+        if (rc == GE_CANCEL)
+            tui_status_msg(tui_str(STR_CA_CANCELLED));
+        else
+            ca_error(path != NULL ? STR_CA_CANNOT_EXPORT : STR_CA_CANNOT_PRINT,
+                     path != NULL ? os_path_base(path) : name, rc);
+        return rc;
+    }
+    if (chart)
+        ca_pages_chart(p, chart);
+    p->page.copies = (u16)copies;
+    a.name = name;
+    a.path = path;
+    a.printer = printer;
+    a.src = p->src;
+    a.page = &p->page;
+    a.flags = ca_pages_flags(p);
+    a.release = release;
+    a.ctx = p;
+    return app_print_copy(&a);
 }
 
 /* A CSV or TSV file of one sheet. */
@@ -655,7 +615,7 @@ static int export_to(CaWin *w, const char *path, int fmt, int all)
     if (rc != GE_OK)
         ca_error(STR_CA_CANNOT_EXPORT, os_path_base(path), rc);
     else
-        tui_status_msgf(tui_str(STR_CA_SAVED), os_path_base(path));
+        app_notifyf(tui_str(STR_CA_SAVED), os_path_base(path));
     return rc;
 }
 

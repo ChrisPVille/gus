@@ -53,7 +53,7 @@ static int make_from(const char *path, int fmt, int remember)
         rc = wr_doc_adopt_as(&d, &sh_kind_deck, tx, remember ? abs : "", 0);
     rc = wr_show(d, rc, os_path_base(path), NULL);
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_SH_IMPORTED), os_path_base(path));
+        app_notifyf(tui_str(STR_SH_IMPORTED), os_path_base(path));
     return rc;
 }
 
@@ -92,6 +92,7 @@ static int init(void)
     doc_type_add(&sh_doctype);
 #ifdef GUS_FULL
     (void)app_go_set("show", sh_go_pos);
+    (void)show_object_type(&sh_table_type);
 #endif
 #ifndef GUS_DOS
     if (rc == GE_OK)

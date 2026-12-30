@@ -130,6 +130,131 @@ static int noted(int i, const char *text)
     return app_note(i) != NULL && strstr(app_note(i), text) != NULL;
 }
 
+/* ---- a source that is changed while the job waits ---- */
+
+static int drawn;
+
+static int c_draw(void *ctx, u16 arg, PrOut *o, PrLen x, PrLen y, PrLen w,
+                  PrLen h)
+{
+    PrLen xy[6];
+    char t[12];
+    int rc;
+
+    (void)ctx;
+    drawn++;
+    gus_fmt(t, sizeof t, "Drawing%u", (unsigned)arg);
+    rc = o->drv->text(o, x, y + PR_PT(12), PR_HELV, PR_PT(10), (u8 *)t,
+                      (u16)strlen(t));
+    xy[0] = x;
+    xy[1] = y;
+    xy[2] = x + w;
+    xy[3] = y;
+    xy[4] = x;
+    xy[5] = y + h;
+    if (rc == GE_OK && o->drv->area != NULL)
+        rc = o->drv->area(o, xy, 3, 40, PR_PT(1));
+    return rc != GE_OK ? rc : o->drv->rule(o, x, y, x + w, y + h, PR_PT(1));
+}
+
+/* Every fifth paragraph is a drawing, every seventh a page break. */
+static int m_para(void *ctx, PrPara *p)
+{
+    Copy *c = (Copy *)ctx;
+    int rc = c_para(ctx, p);
+
+    if (rc == GE_OK && c->at % 5 == 0) {
+        p->kind = PR_PARA_DRAW;
+        p->height = PR_PT(60);
+        p->draw = c_draw;
+        p->draw_ctx = c;
+        p->draw_arg = c->at;
+    } else if (rc == GE_OK && c->at % 7 == 0) {
+        p->kind = PR_PARA_BREAK;
+    } else if (rc == GE_OK) {
+        p->outline = 1;
+        p->space_after = PR_PT(c->at % 3);
+    }
+    return rc;
+}
+
+static int same_files(const char *a, const char *b)
+{
+    static u8 x[256], y[256];
+    OsFile f = os_open(a, OS_RD), g = os_open(b, OS_RD);
+    i16 n = 0, k = 0;
+    u32 all = 0;
+
+    if (f >= 0 && g >= 0)
+        do {
+            n = os_read(f, x, sizeof x);
+            k = os_read(g, y, sizeof y);
+            all += (u32)GUS_MAX(n, 0);
+        } while (n > 0 && n == k && memcmp(x, y, (size_t)n) == 0);
+    if (f >= 0)
+        os_close(f);
+    if (g >= 0)
+        os_close(g);
+    return n == 0 && k == 0 && all > 0;
+}
+
+/* The pages are those of the source as it was, whatever happens to it. */
+static void one_copy(const PrDriver *drv, u16 paras)
+{
+    AppPrint p;
+
+    begin();
+    fill(&p, "live", "live.out", paras);
+    p.src.next_para = m_para;
+    p.drv = drv;
+    p.flags = PR_JOB_TWO_PASS;
+    CHECK_EQ(app_print_start(&p), GE_OK);
+    tk_drain();
+    fill(&p, "copy", "copy.out", paras);
+    p.src.next_para = m_para;
+    p.drv = drv;
+    p.flags = PR_JOB_TWO_PASS;
+    drawn = 0;
+    CHECK_EQ(app_print_copy(&p), GE_OK);
+    CHECK_EQ(released, made);           /* before a page is made */
+    CHECK_EQ(drawn, paras / 5);
+    CHECK_EQ(app_printing(), 1);
+    tk_drain();
+    CHECK_EQ(drawn, paras / 5);
+    CHECK(noted(0, "Exported copy.out"));
+    CHECK(same_files("live.out", "copy.out"));
+    end();
+    os_remove("live.out");
+    os_remove("copy.out");
+}
+
+static void test_copy(void)
+{
+    AppPrint p;
+
+    pr_compress = 0;
+    one_copy(&pr_drv_text, 90);
+    one_copy(&pr_drv_ps, 90);
+    one_copy(&pr_drv_pcl, 30);
+    /* More drawings than it takes: at once, and none is missing. */
+    begin();
+    fill(&p, "many", "many.txt", 300);
+    p.src.next_para = m_para;
+    CHECK_EQ(app_print_copy(&p), GE_OK);
+    CHECK_EQ(app_printing(), 0);
+    CHECK_EQ(released, made);
+    CHECK(noted(0, "Exported many.txt"));
+    CHECK(lines_of("many.txt") > 200);
+    /* A source that fails. */
+    fill(&p, "bad", "bad.txt", 20);
+    ((Copy *)p.ctx)->fail_at = 10;
+    CHECK_EQ(app_print_copy(&p), GE_IO);
+    CHECK(noted(0, "Printing of bad failed"));
+    CHECK_EQ(lines_of("bad.txt"), -1);
+    end();
+    os_remove("many.txt");
+}
+
 /* ---- the tests ---- */
 
 static void test_queue(void)
@@ -328,6 +453,7 @@ int main(int argc, char **argv)
     dt_main(argc, argv);
     GT_RUN(test_queue);
     GT_RUN(test_range);
+    GT_RUN(test_copy);
     GT_RUN(test_errors);
     GT_RUN(test_cancel);
     GT_RUN(test_now);

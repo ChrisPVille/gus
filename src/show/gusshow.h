@@ -72,6 +72,9 @@ typedef struct ShObjType {
     /* Forgets what it has kept of files; NULL: it keeps nothing. For the
      * command Refresh Links. */
     void (*refresh)(void);
+    /* As text of several lines, for linear mode: GE_OK, or an error; NULL:
+     * then the text of the paragraph is told. size is at least 400. */
+    int (*text)(const ShObject *ob, char *buf, u16 size);
 } ShObjType;
 
 #define SH_OBJ_TYPES 4

@@ -236,7 +236,7 @@ static void finish(CaWin *w)
     }
     stop();
     if (w != NULL && ca_changed_rc(w, rc) == GE_OK)
-        tui_status_msg(tui_str(STR_CX_TABLE_DONE));
+        app_notify(tui_str(STR_CX_TABLE_DONE));
 }
 
 int ca_what_idle(void)

@@ -11,6 +11,7 @@
 #include "appparts.h"
 #include "gusform.h"
 #include "gusres.h"
+#include <stdarg.h>
 #include <string.h>
 
 #define MEM_LEAST 98304UL       /* less is not worth starting with */
@@ -175,12 +176,11 @@ void app_notes_clear(void)
     note_count++;
 }
 
-void app_notify(const char *text)
+void app_note_keep(const char *text)
 {
     u16 n = (u16)(strlen(text) + 1);
     char *s = (char *)mem_palloc(n);
 
-    tui_status_msg(text);
     if (s == NULL)
         return;
     memcpy(s, text, n);
@@ -190,6 +190,23 @@ void app_notify(const char *text)
     memmove(note_time + 1, note_time, (APP_NOTES - 1) * sizeof note_time[0]);
     note_time[0] = os_time();
     note_count++;
+}
+
+void app_notify(const char *text)
+{
+    tui_status_msg(text);
+    app_note_keep(text);
+}
+
+void app_notifyf(const char *fmt, ...)
+{
+    char buf[160];
+    va_list ap;
+
+    va_start(ap, fmt);
+    gus_vfmt(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    app_notify(buf);
 }
 
 void app_reset(void)

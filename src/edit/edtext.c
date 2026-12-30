@@ -691,9 +691,9 @@ int ed_plain(EdView *v)
     return ed_finish(v, change_attr(v, from, to, mask, 0, 0));
 }
 
-/* 0 if a paragraph is an object or a row, which another style would make
- * visible code of. */
-static int styles_fit(EdView *v, u32 from, u32 to, u16 style)
+/* ED_OBJECT or ED_ROW if a paragraph is one, which another style would make
+ * visible code of; else 0. */
+static int no_style(EdView *v, u32 from, u32 to, u16 style)
 {
     int i;
     u16 a;
@@ -702,14 +702,15 @@ static int styles_fit(EdView *v, u32 from, u32 to, u16 style)
         from = tx_para_end(v->t, from);
         a = tx_attr(v->t, from++);
         if (ed_tall(v, a) && !(tx_is_row(a) && tx_is_row(style)))
-            return 0;
+            return ed_tall(v, a);
     }
-    return 1;
+    return 0;
 }
 
 int ed_set_para(EdView *v, u16 mask, u16 value)
 {
     u32 from, to;
+    int no;
 
     if (!ed_can_edit(v))
         return GE_PERM;
@@ -721,8 +722,10 @@ int ed_set_para(EdView *v, u16 mask, u16 value)
                                 : CMD_PARA_ALIGN);
     if (ed_get_selection(v, &from, &to))
         to--;                   /* one that only begins there is not meant */
-    if ((mask & TXP_STYLE) && !styles_fit(v, from, to, (u16)(value & mask))) {
-        tui_status_msg(tui_str(STR_ED_NOT_HERE));
+    no = mask & TXP_STYLE ? no_style(v, from, to, (u16)(value & mask)) : 0;
+    if (no) {
+        tui_status_msg(tui_str(no == ED_ROW ? STR_ED_ROW_STYLE
+                                            : STR_ED_NOT_HERE));
         return GE_UNSUPPORTED;
     }
     step_begin(v, 0);

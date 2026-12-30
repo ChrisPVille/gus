@@ -271,6 +271,6 @@ void cl_holidays_run(ClWin *w)
         rc = rec_book_did(c->book, doc_save(c->doc));
     mem_pfree(text);
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_CL_HOLIDAYS_MADE), os_path_base(path));
+        app_notifyf(tui_str(STR_CL_HOLIDAYS_MADE), os_path_base(path));
 }
 #endif

@@ -36,6 +36,7 @@ static const Vector vectors[] = {
 #define T_MORE_CRC 2766829712UL
 #include "t_formvec.h"
 
+#ifdef GUS_FULL
 static void test_vectors(void)
 {
     const FmArith *card = os_fpu_arith();
@@ -63,6 +64,7 @@ static void test_vectors(void)
     fm_arith_set(card);
     t_wipe();
 }
+#endif
 
 /* ---- text ---- */
 
@@ -132,6 +134,12 @@ static void test_source(void)
     CHECK(!fm_array_range(&at, code, len, &r));
 }
 
+#ifdef GUS_DOS
+#define NOISE 2000              /* an emulated 8086 takes its time */
+#else
+#define NOISE 40000L
+#endif
+
 /* Texts that are nearly formulas: refused or accepted, but nothing breaks. */
 static void test_noise(void)
 {
@@ -142,12 +150,13 @@ static void test_noise(void)
     };
     static const FmCell at = { 0, 5, 5 };
     u32 seed = 7;
-    int i, k, n, good = 0;
+    long i, good = 0;
+    int k, n;
     u16 len, len2;
 
     t_type("A1", "3");
     t_type("B2", "x");
-    for (i = 0; i < 40000; i++) {
+    for (i = 0; i < NOISE; i++) {
         strcpy(other, "=");
         for (n = 0; n < 10; n++) {
             seed = seed * 1103515245UL + 12345;
@@ -162,7 +171,7 @@ static void test_noise(void)
             CHECK(len == len2 && memcmp(code, code2, len) == 0);
         }
     }
-    CHECK(good > 2000);
+    CHECK(good > NOISE / 20);
     t_wipe();
 }
 
@@ -258,6 +267,12 @@ static void is(const char *cell, const char *want)
     gt_checks++;
 }
 
+#ifdef GUS_FULL
+#define AT_E1 6                 /* cells of the array at E1 */
+#else
+#define AT_E1 0
+#endif
+
 static void test_array_formulas(void)
 {
     static const u16 slices[] = { 1, 3, 1000 };
@@ -273,7 +288,9 @@ static void test_array_formulas(void)
         put("B2", "20");
         put("B3", "30");
         put_array("D1", 3, 1, "A1:A3*B1:B3");
+#ifdef GUS_FULL
         put_array("E1", 2, 3, "TRANSPOSE(A1:B3)");
+#endif
         put_array("H1", 4, 2, "A1:A3");         /* repeated, and too long */
         put("D5", "=SUM(D1:D3)");
         put("D6", "=D2+1");
@@ -281,16 +298,21 @@ static void test_array_formulas(void)
         put_array("C10", 1, 2, "\"text\"&A1:B1");
         put_array("A13", 3, 1, "ROW()");
         put_array("B13", 1, 2, "IF(A1:B1>5,\"big\",A1:B1)");
+#ifdef GUS_FULL
         put_array("E13", 2, 1, "MMULT({1,1;2,2},A1:A2)");
+#endif
         run_calc(s);
         is("D1", "10");
         is("D2", "40");
         is("D3", "90");
         is("D5", "140");
         is("D6", "41");
+#ifdef GUS_FULL
         is("E1", "1");
         is("G1", "3");
         is("F2", "20");
+        is("E14", "6");
+#endif
         is("H3", "3");
         is("I3", "3");
         is("H4", "#N/A");
@@ -299,7 +321,6 @@ static void test_array_formulas(void)
         is("A14", "14");
         is("B13", "1");
         is("C13", "\"big\"");
-        is("E14", "6");
         CHECK_EQ(fm_deps_check(t_deps, &runs, &refs), GE_OK);
         /* only what depends on a change */
         t_stores = 0;
@@ -308,14 +329,18 @@ static void test_array_formulas(void)
         is("D2", "100");
         is("D5", "200");
         is("D6", "101");
+#ifdef GUS_FULL
         is("F2", "50");
+#endif
         is("H2", "2");
-        CHECK_EQ(t_stores, 3 + 6 + 2);
+        CHECK_EQ(t_stores, 3 + 2 + AT_E1);
         t_stores = 0;
         put("A2", "5");                 /* A3, too */
         run_calc(s);
         is("D3", "180");
+#ifdef GUS_FULL
         is("E14", "12");
+#endif
         is("H3", "6");
         /* one takes the place of another, and goes */
         put_array("D1", 3, 1, "A1:A3");
@@ -330,12 +355,16 @@ static void test_array_formulas(void)
         put("A1", "2");
         run_calc(s);
         is("D5", "4");
+#ifdef GUS_FULL
         is("E1", "2");
+#endif
         CHECK_EQ(fm_deps_check(t_deps, &runs, &refs), GE_OK);
         fm_calc_all(calc, T_SHEETS);
         run_calc(s);
+#ifdef GUS_FULL
         is("E1", "2");
         is("G2", "30");
+#endif
         close_calc();
     }
 }
@@ -404,6 +433,7 @@ static void test_damaged(void)
     close_calc();
 }
 
+#ifdef GUS_FULL
 /* INDIRECT and OFFSET follow changes that their code does not name. */
 static void test_dynamic(void)
 {
@@ -436,6 +466,7 @@ static void test_dynamic(void)
     is("C2", "6");
     close_calc();
 }
+#endif
 
 static int hidden_rows(void *ctx, u8 sheet, u16 row)
 {
@@ -473,6 +504,7 @@ static void test_subtotal(void)
     close_calc();
 }
 
+#ifdef GUS_FULL
 /* The same seed gives the same numbers, in any order of calculation; another
  * one others. The numbers spread evenly. */
 static void test_random(void)
@@ -512,6 +544,7 @@ static void test_random(void)
     t_host.seed = 0;
     close_calc();
 }
+#endif
 
 /* The largest array, and one more. */
 static void test_limits(void)
@@ -537,6 +570,7 @@ static void test_limits(void)
     CHECK_STR(text, "#NUM!");
 }
 
+#ifdef GUS_FULL
 static void test_registry(void)
 {
     const FmFuncDef *d;
@@ -559,6 +593,7 @@ static void test_registry(void)
     }
     CHECK_EQ(n, MORE_FIRST + 1 + fm_more_count());
 }
+#endif
 
 int main(int argc, char **argv)
 {
@@ -568,16 +603,24 @@ int main(int argc, char **argv)
         return 1;
     }
     t_open();
+#ifdef GUS_FULL
     GT_RUN(test_vectors);
+#endif
     GT_RUN(test_source);
     GT_RUN(test_noise);
+#ifdef GUS_FULL
     GT_RUN(test_registry);
+#endif
     GT_RUN(test_array_formulas);
     GT_RUN(test_waiting);
     GT_RUN(test_damaged);
+#ifdef GUS_FULL
     GT_RUN(test_dynamic);
+#endif
     GT_RUN(test_subtotal);
+#ifdef GUS_FULL
     GT_RUN(test_random);
+#endif
     GT_RUN(test_limits);
     t_close();
     CHECK_EQ(mem_check(), GE_OK);

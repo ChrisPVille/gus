@@ -57,7 +57,7 @@ DK-4	status=built	test=t_desk_view
 DK-5	status=built	test=t_desk_home
 DK-6	status=built	test=t_desk_home, smoke
 DK-7	status=built	test=t_find, t_find_desk, t_links
-DK-10	status=partly built	test=t_cal_io, t_plan_ui, t_links, t_desk_more	note=reminders, print jobs and documents completed at the start; imports do not report there; mail comes with Post
+DK-10	status=built	test=t_cal_io, t_plan_ui, t_links, t_desk_more, t_desk_files, t_find_desk, t_wr_merge, t_cards	note=reminders, print jobs, documents completed at the start, and the end of imports, exports, copying, long searches and transfers; new mail comes with Post (Phase 3), by the same call
 DK-12	status=built	test=t_docrec, t_desk_more
 FF-1	status=built	test=t_txgw, t_recfile
 FF-2	status=built	test=t_txgw
@@ -107,13 +107,13 @@ PR-10	status=built	test=t_chart, test-print
 PR-11	status=built	test=t_print_layout, t_print_sect, tests/print/write.sh
 PR-12	status=built	test=t_show_print, t_cards_io, t_cards_more
 PR-13	status=built	test=t_print_sect, t_gsssrc, tests/print/write.sh
-PR-14	status=partly built	test=t_appprint, t_wr_page	note=queue of the session; others than Write print at once
+PR-14	status=built	test=t_appprint, t_wr_page, t_calc_print, t_cards, t_plan_ui, t_cal_io	note=queue of the session for all modules, from a copy; batch commands print at once
 PR-15	status=built	test=t_pr_type, t_print_sect, test-print	note=box in the dialogs of Write
 PR-16	status=built	test=t_pr_type, test-print	note=box in the dialogs of Write
-PR-17	status=partly built	test=t_print_sect, tests/print/write.sh	note=PDF and PCL show a frame with the name
+PR-17	status=built	test=t_pr_file, t_wr_struc, test-print	note=PDF and PCL show a frame with the name
 PR-18	status=built	test=t_pr_file, test-print
 PR-19	status=built	test=t_print_sect, t_gsssrc, tests/print/write.sh
-PR-20	status=partly built	test=t_pr_file, test-print	note=drivers fx and lq, accents in t_pr_chars; in the print dialogs of Write and Show; no real printer tried
+PR-20	status=implemented, untested	test=t_pr_file, test-print	note=drivers fx and lq, accents in t_pr_chars; in the print dialogs of Write and Show; no real printer tried
 SH-1	status=built	test=t_show
 SH-2	status=built	test=t_show, t_show_tty
 SH-3	status=built	test=t_show_tty
@@ -122,21 +122,21 @@ SH-5	status=built	test=t_show, t_show_print
 SH-6	status=built	test=t_show_tty
 SH-7	status=built	test=t_show, t_show_tty
 SH-8	status=built	test=t_show, t_show_print
-SH-9	status=partly built	test=t_show_chart	note=charts, with a dialog; no linked tables; not in the DOS edition, but for charts typed into a slide
+SH-9	status=built	test=t_show_chart	note=charts and tables from a workbook, each with a dialog; not in the DOS edition, but for charts typed into a slide
 SH-13	status=built	test=t_show_print
 SY-1	status=built	test=t_txop, t_txstore
 SY-2	status=built	test=t_doc, t_docrec
 SY-3	status=built	test=t_docrec
 SY-4	status=built	test=t_doc
 SY-5	status=built	test=t_calc_ops, t_recop
-SY-6	status=partly built	test=t_hist	note=no authorship of single passages
+SY-6	status=built	test=t_hist, t_wr_note, t_diff	note=who changed each passage, and when, in the comparison of texts and decks; for a workbook the history of a cell says it (CA-15)
 SY-7	status=built	test=t_wr_note
 TK-1	status=built	test=t_scr_core, t_scr_tty, t_scr_gold
 TK-2	status=built	test=t_tui_dlg, t_tui_menu, t_tui_std, t_tui_wid
 TK-3	status=built	test=t_tui_win
 TK-4	status=built	test=t_scr_key, t_tui_keys
 TK-5	status=built	test=t_scr_core
-TK-6	status=partly built	test=t_tui_keys, t_ed_ws, t_man	note=WordStar and 1-2-3 maps, two-key sequences, gus keys --check and --list; the / menu tree of 1-2-3 is Calc's
+TK-6	status=built	test=t_tui_keys, t_ed_ws, t_man	note=WordStar and 1-2-3 maps, two-key sequences, gus keys --check and --list; the / menu tree of 1-2-3 is Calc's
 TK-7	status=built	test=t_tui_std
 TK-8	status=built	test=t_scr_tty
 TK-9	status=implemented, untested	test=t_scr_key, t_scr_core, t_tui_win, t_tui_wid, t_tui_pc	note=xterm and a simulated INT 33h; no real PC mouse
@@ -145,9 +145,9 @@ TK-11	status=built	test=t_tui_keys
 TK-12	status=built	test=t_tui_keys
 TK-13	status=built	test=t_tui_help
 TK-14	status=built	test=t_tui_date, t_notes, t_acc
-TK-15	status=partly built	test=t_tui_lin, t_lin_ed	note=kit, editor and lists; cells, dates, charts and slides have no lines of their own yet; no screen reader tried
+TK-15	status=built	test=t_tui_lin, t_lin_ed, t_lin_calc, t_lin_cal, t_lin_plan, t_lin_cards, t_lin_show, t_lin_desk, t_lin_notes, t_lin_term	note=not tried with a screen reader or a braille display; the preview of pages is read as painted; on DOS a chart in a document of Write is told by its title only
 TK-16	status=built	test=t_scr_gold, tests/screens
-WR-1	status=partly built	test=t_ed_edit, t_wr, gate-g1	note=undo is limited by memory
+WR-1	status=built	test=t_ed_edit, t_wr, gate-g1	note=undo goes back to the opening of the document, for the last 4,000 steps at least if memory allows (8,000 at most); a run of typing is one step
 WR-2	status=built	test=t_ed_edit, t_ed_tty
 WR-3	status=built	test=t_gsssrc, t_wr
 WR-4	status=built	test=t_wr_find, t_txfind
@@ -176,15 +176,15 @@ WR-28	status=partly built	test=t_wr_thes, t_wr_style	note=the thesaurus is a han
 WR-29	status=built	test=tests/print/write.sh, t_print_sect
 WR-30	status=built	test=t_wr_struc, tests/print/write.sh	note=PDF and PCL print a frame with the name; DOS prints them, but cannot insert them
 WR-31	status=built	test=t_wr_book	note=not in the DOS edition
-WR-32	status=partly built	test=t_wr_rtf	note=not in GUS for DOS
+WR-32	status=built	test=t_wr_rtf	note=not in the DOS edition, as in the specification
 WR-33	status=built	test=t_wr_struc, tests/print/write.sh
 LT-9	status=built	test=t_mem	note=run on DOS under emu2; time of a page-in on a real disk not measured
 LT-10	status=partly built	test=t_sync, smoke	note=packets merge records and whole documents; no merge of operations, which needs SY-9 (Phase 3)
-LT-11	status=partly built	test=t_term, t_teemu, t_ser, t_uart, tools/rig/term.py	note=the serial driver for DOS is untested on hardware; no TCP (LT-12)
+LT-11	status=implemented, untested	test=t_term, t_teemu, t_ser, t_uart, tools/rig/term.py	note=the serial driver for DOS is untested on hardware; no TCP (LT-12)
 LT-16	status=planned	note=needs the server of Phase 3
 SY-8	status=partly built	test=t_sync, smoke	note=by packet file: records are merged, other documents exchanged whole; operations need SY-9 (Phase 3)
 SY-18	status=planned	note=the spec has it under co-editing, which needs the server of Phase 3 (SY-14)
-SY-19	status=partly built	test=t_desk_more, t_dockeep	note=settings and rule are there; src/doc does not apply them yet
+SY-19	status=built	test=t_desk_more, t_dockeep	note=age rules and size are applied when a session closes a document; batch commands keep all versions within 64 KB
 SY-20	status=planned	note=design objects come with Base in Phase 4
 DK-16	status=partly built	test=t_desk_pack, t_tmxfer, tools/rig/term.py	note=Unix: tar and mtools of the system, rz and sz if installed; DOS: XMODEM and YMODEM only; untested with real floppies; DOS: no archives
 DK-8	status=built	test=t_clip, t_clip_use	note=Write, Notes, Calc, Cards and dialog fields; Plan and Cal have no command to copy
@@ -198,7 +198,7 @@ AD-8	status=built	test=t_admin, smoke	note=off until the user turns it on; not i
 FF-5	status=built	test=t_title, t_desk_files, t_tui_std	note=long title in the document; Desk, recent list, windows and file dialogs show it
 FF-8	status=built	test=t_maint	note=gus dump; .gsx states of packets are dumped as bytes
 AD-1	status=built	test=dist-check host	note=make install and install.sh in the Unix archives
-AD-2	status=partly built	test=t_maint	note=gus migrate with steps for .gc and .grf; no format has a second major version yet, so nothing upgrades on opening, and there is no export to an older version; not in the DOS edition
+AD-2	status=implemented, untested	test=t_maint	note=gus migrate brings older forms of .gc and .grf up; no format has a second major version yet, so a step between two of them could not be tried; not in the DOS edition
 LT-2	status=implemented, untested	test=t_xmem, t_mem	note=tested with simulated EMS and XMS managers only; no real driver tried
 LT-4	status=built	test=t_title	note=titles kept in the document, 8.3 names made from them
 LT-5	status=implemented, untested	test=t_prn, t_appprint	note=tested with a simulated printer BIOS only; no real port or printer tried

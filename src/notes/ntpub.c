@@ -554,7 +554,7 @@ int nt_publish_ask(Notes *n, const char *dir)
     n->book.low = 0;
     nt_list_changed(n);
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_NT_PUBLISHED), (unsigned)files, path);
+        app_notifyf(tui_str(STR_NT_PUBLISHED), (unsigned)files, path);
     else if (rc != GE_CANCEL)
         nt_error(STR_NT_CANNOT_PUBLISH, path, rc);
     return rc;

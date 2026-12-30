@@ -178,7 +178,8 @@ class Gate:
     def batches(self, what, budget, rest):
         """The rows of typing are medians of batches of 10 keys: a stall of the
         system in one batch does not decide, but it is shown, and more than one
-        batch in five over the budget is a cost of our own."""
+        batch in five over the budget is a cost of our own. The File menu is
+        opened seven times: there a batch is one opening."""
         m = re.match(r"\s+mean +(\d+) cycles, worst batch (\d+), (\d+) of (\d+) over budget", rest)
         if m is None:
             return

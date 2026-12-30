@@ -4,6 +4,8 @@
 #include "gtest.h"
 #include "t_cards.h"
 #include "doc_int.h"
+#include "t_noted.h"
+#include "appprint.h"
 
 static const RecSet *set(void)
 {
@@ -419,6 +421,77 @@ static void test_pick(void)
     ct_end();
 }
 
+/* A job that has ended is in the notification centre (DK-10). */
+static void type_name(void)
+{
+    const char *s = "x.vcf";
+
+    for (; *s; s++)
+        tk_key((u8)*s);
+}
+
+static void test_files(void)
+{
+    static const Step file[] = { { 0, NULL, type_name }, { SK_ENTER, NULL, 0 } };
+
+    ct_book("n.grf", ct_people);
+    ct_mem("n.grf");
+    ASKING(file, tui_cmd(CMD_CARDS_EXPORT, NULL));
+    CHECK(noted("5 contacts written to x.vcf"));
+    ASKING(file, tui_cmd(CMD_CARDS_IMPORT, NULL));
+    CHECK(noted("5 contacts added"));
+    ct_end();
+}
+
+/* The list, and labels, which nobody has chosen before, to a file: the job is
+ * in the queue and the user goes on (PR-14). */
+static void type_prn(void)
+{
+    const char *s = "x.prn";
+
+    for (; *s; s++)
+        tk_key((u8)*s);
+}
+
+static void test_print(void)
+{
+    static const Step list[] = {
+        { SK_ALT | 'f', NULL, 0 }, { 0, NULL, type_prn }, { SK_ENTER, NULL, 0 }
+    };
+    static const Step labels[] = {
+        { SK_ALT | 'b', NULL, 0 }, { SK_ALT | 'f', NULL, 0 },
+        { 0, NULL, type_prn }, { SK_ENTER, NULL, 0 }
+    };
+    char street[40], name[40];
+    RecNo no;
+
+    ct_book("n.grf", ct_people);
+    ct_mem("n.grf");
+    app_print_init();
+    no = rec_list_at(&cd_wins->list);
+    cd_address(set(), &cd_wins->map, no, 1, street, sizeof street);
+    CHECK(street[0] != 0);
+    gus_strlcpy(name, cur(CF_NAME), sizeof name);
+    SCRIPT(list);
+    tui_cmd(CMD_FILE_PRINT, NULL);
+    CHECK_EQ(tk_left, 0);
+    CHECK_EQ(app_printing(), 1);
+    CHECK_EQ(rec_delete(cd_wins->book->doc, rec_id(set(), no), 0), GE_OK);
+    tk_drain();
+    CHECK(ct_has("x.prn", name));
+    CHECK(noted("Exported x.prn (pages: 1)"));
+    CHECK(ct_has("x.prn", "Contacts"));
+    CHECK(!ct_has("x.prn", street));
+    ct_cmd(CMD_EDIT_UNDO);
+    SCRIPT(labels);
+    tui_cmd(CMD_FILE_PRINT, NULL);
+    CHECK_EQ(tk_left, 0);
+    tk_drain();
+    CHECK(ct_has("x.prn", street));
+    ct_end();
+    os_remove("x.prn");
+}
+
 int main(int argc, char **argv)
 {
     ct_main(argc, argv);
@@ -435,6 +508,8 @@ int main(int argc, char **argv)
     GT_RUN(test_pick);
     GT_RUN(test_hasty);
     GT_RUN(test_show);
+    GT_RUN(test_files);
+    GT_RUN(test_print);
     tk_end();
     return GT_END();
 }

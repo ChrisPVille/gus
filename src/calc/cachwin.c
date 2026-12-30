@@ -619,6 +619,31 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
     return (u8)((on ? TUI_CS_ENABLED : 0) | (check ? TUI_CS_CHECKED : 0));
 }
 
+/* Linear mode: its name; the numbers when it opens or is read. */
+static void line(CaChWin *w, u16 what)
+{
+    const u16 size = 4000;
+    char *buf = mem_palloc(size);
+
+    if (buf == NULL || w->cells == NULL || what == TUI_LN_WHERE) {
+        mem_pfree(buf);
+        return;
+    }
+    if (w->state == CS_DUE)
+        begin(w);
+    if (w->err != GE_OK ||
+        ch_text(&w->c.d, &w->c.data, tui_str(STR_LN_CHART),
+                (u16)(what == TUI_LN_HERE ? 0 : 0xFFFF), buf, size) != GE_OK)
+        gus_strlcpy(buf, tui_str(reason(w)), size);
+    if (what == TUI_LN_HERE) {
+        tui_line(buf, -1, w->no);
+    } else {
+        tui_say(buf);
+        tui_said();
+    }
+    mem_pfree(buf);
+}
+
 static int event(TuiWin *win, const TuiEvent *ev)
 {
     CaChWin *w = tui_win_data(win);
@@ -636,6 +661,9 @@ static int event(TuiWin *win, const TuiEvent *ev)
             (void)tui_cmd(CMD_CALC_CHART_EDIT, NULL);
             return 1;
         }
+        break;
+    case TUI_EV_LINE:
+        line(w, ev->key);
     }
     return 0;
 }

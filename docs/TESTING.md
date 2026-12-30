@@ -68,7 +68,7 @@ samples to a directory of your own (Space tags, F5 copies). Look at a file (F3),
 **Write.** Open `report.gw`. Type a paragraph, make a heading (Alt+1), something bold
 (Ctrl+B). Check the spelling (F7). Go to the suggestions (Alt+]), accept one
 (Alt+") and reject one (Ctrl+G). Look at the preview (Ctrl+F9), export a PDF.
-Save, change something, then compare with the version before (File, Versions).
+Save, change something, then compare with the version before (File, Document, Versions).
 
 **Calc.** Open `budget.gc`. Change a number and watch the totals. Type
 `=SUM(` and choose the cells with the arrow keys. Copy a formula down (Ctrl+D). Sort the
@@ -167,6 +167,8 @@ On a real PC with DOS:
   off or without paper: are you told, can you cancel, does it go on after that?
 - An envelope from Cards (Print, Envelopes), on a printer of any kind and system: does the
   address stand where it should, and does the printer ask for the right paper?
+- Change and save a workbook, and at once open the same file in a second window, which can only
+  read: does it show what was saved? (The emulator cannot show this.)
 - With an 8087: does Settings show it? Are the results of a workbook the same with
   `fpu=off`? How much faster is it?
 - With EMS or XMS memory: open more and larger documents than fit without it
@@ -192,7 +194,8 @@ On a real PC with DOS:
   that. How long do opening and saving take? Is the file gone after you leave?
 
 With a screen reader or a braille display on a terminal, `gus --linear`: is every line
-spoken once, and is the cursor where you are? Which windows tell too little?
+spoken once, and is the cursor where you are? Which windows tell too little? In Calc,
+Cal, Plan and while presenting in Show: is it too much at a time?
 
 On a Unix system with the hardware: call a number from Cards with a modem, and copy
 files to and from a DOS floppy (needs mtools) in the File Manager. In Terminal, send

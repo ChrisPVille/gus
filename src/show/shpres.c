@@ -24,6 +24,7 @@ typedef struct Pres {
     u8 dark;                    /* the last thing shown was no slide */
     u8 moving;                  /* closed only to be opened again */
     u32 start;                  /* os_time() */
+    ShTold told;                /* linear mode */
 } Pres;
 
 static Pres *pres;
@@ -231,11 +232,31 @@ static void paint(TuiWin *win)
 
 static int open_window(Pres *p);
 
+/* Linear mode. */
+static void line(Pres *p, u16 what)
+{
+    const char *deck = doc_path(p->d->w.doc);
+    char no[8];
+
+    if (p->over || p->blank || p->typed) {
+        gus_utoa(p->typed, no);
+        if (what == TUI_LN_HERE)
+            tui_line(p->over ? tui_str(STR_SH_END) : p->typed ? no : "", -1,
+                     0xFFFFFFUL);
+        return;
+    }
+    sh_ln_shown(&p->d->k, &p->s, deck != NULL ? deck : "", p->shown, p->units,
+                &p->told, what);
+}
+
 static int event(TuiWin *win, const TuiEvent *ev)
 {
     Pres *p = (Pres *)tui_win_data(win);
 
     switch (ev->type) {
+    case TUI_EV_LINE:
+        line(p, ev->key);
+        return 0;
     case TUI_EV_CHAR:
         if (gus_isdigit(ev->key) && p->typed < 1000 && !p->blank) {
             p->typed = (u16)(p->typed * 10 + (ev->key - '0'));

@@ -2,13 +2,13 @@
  * printed is what the view shows; a chart has the time of all its tasks. */
 #include "pl_int.h"
 #include "gusdate.h"
+#include "appprint.h"
 #include "gusres.h"
 #include "tui_dlg.h"
 #include <string.h>
 
 #define TEXT_MAX 900            /* of a paragraph */
 #define RUN_MAX 500
-#define OUT_BUF 4096U
 #define SIZE PR_PT(9)
 #define LEADING PR_PT(12)
 #define SMALL PR_PT(8)          /* the letters of a chart */
@@ -238,7 +238,7 @@ static void fit_scale(Print *p)
     p->scale.unit = pl_units[i];
 }
 
-static void set_up(Print *p, PrPage *page, const PrDriver *drv)
+static void set_page(Print *p, PrPage *page, const PrDriver *drv)
 {
     PrLen swap;
     u32 t = pl_clock();
@@ -269,31 +269,50 @@ static void set_up(Print *p, PrPage *page, const PrDriver *drv)
     }
 }
 
+static int set_up(Print **out, RecSet *s, const PlShow *w, PrPage *page,
+                  const PrDriver *drv, PrSource *src)
+{
+    Print *p = (Print *)mem_pcalloc(sizeof *p);
+    int rc;
+
+    *out = p;
+    if (p == NULL)
+        return GE_NOMEM;
+    p->s = s;
+    p->show = *w;
+    pl_map(&p->m, s);
+    rc = pl_views_new(p->v, s, &p->m, w);
+    if (rc != GE_OK)
+        return rc;
+    set_page(p, page, drv);
+    src->ctx = p;
+    src->rewind = rewind_source;
+    src->next_para = next_para;
+    src->next_run = next_run;
+    return rewind_source(p);
+}
+
+static void release(void *ctx)
+{
+    if (ctx != NULL)
+        pl_views_free(((Print *)ctx)->v);
+    mem_pfree(ctx);
+}
+
 int pl_print_run(RecSet *s, const PlShow *w, const PrDriver *drv, IoWr *out,
                  int ui, u16 *pages)
 {
     PrPage *page = (PrPage *)mem_palloc(sizeof *page);
-    Print *p = (Print *)mem_pcalloc(sizeof *p);
+    Print *p = NULL;
     PrJob *job = NULL;
     PrSource src;
     int rc = GE_NOMEM;
 
     *pages = 0;
-    if (page != NULL && p != NULL) {
-        p->s = s;
-        p->show = *w;
-        pl_map(&p->m, s);
-        rc = pl_views_new(p->v, s, &p->m, w);
-    }
-    if (rc == GE_OK) {
-        set_up(p, page, drv);
-        src.ctx = p;
-        src.rewind = rewind_source;
-        src.next_para = next_para;
-        src.next_run = next_run;
-        (void)rewind_source(p);
+    if (page != NULL)
+        rc = set_up(&p, s, w, page, drv, &src);
+    if (rc == GE_OK)
         rc = pr_job_begin(&job, &src, page, drv, out, NULL, 0);
-    }
     if (rc == GE_OK) {
         if (ui)
             tui_progress_begin(tui_str(STR_PL_PRINT),
@@ -312,39 +331,37 @@ int pl_print_run(RecSet *s, const PlShow *w, const PrDriver *drv, IoWr *out,
     if (rc == GE_OK)
         rc = io_flush(out);
     pr_job_end(job);
-    if (p != NULL)
-        pl_views_free(p->v);
-    mem_pfree(p);
+    release(p);
     mem_pfree(page);
     return rc;
 }
 
-/* Prints to a file, or with path "" on a printer. */
-static int print_to(RecSet *s, const PlShow *w, const PrDriver *drv,
-                    const char *path, const char *printer, u16 *pages)
+/* To a file, or with path "" to a printer, in the background. */
+static void print_to(RecSet *s, const PlShow *w, const PrDriver *drv,
+                     const char *path, const char *printer)
 {
-    u8 *buf = (u8 *)mem_palloc(OUT_BUF);
-    OsFile f;
-    IoWr out;
-    int rc, rc2;
+    PrPage *page = (PrPage *)mem_palloc(sizeof *page);
+    char name[60];
+    Print *p = NULL;
+    AppPrint a;
+    int rc = GE_NOMEM;
 
-    if (buf == NULL)
-        return GE_NOMEM;
-    f = *path ? os_open(path, OS_WR | OS_CREATE | OS_TRUNC)
-              : os_spool_open(*printer ? printer : NULL);
-    if (f < 0) {
-        mem_pfree(buf);
-        return (int)f;
+    memset(&a, 0, sizeof a);
+    if (page != NULL)
+        rc = set_up(&p, s, w, page, drv, &a.src);
+    if (rc == GE_OK) {
+        gus_strlcpy(name, tui_str(STR_PL_PRINT_TITLE), sizeof name);
+        a.name = name;
+        a.drv = drv;
+        a.page = page;
+        a.release = release;
+        a.ctx = p;
+        (void)rec_print_queue(&a, path, printer);
+    } else {
+        release(p);
+        tui_error(tui_str(STR_PL_CANNOT_PRINT), rc);
     }
-    io_wr_file(&out, f, buf, OUT_BUF);
-    rc = pl_print_run(s, w, drv, &out, 1, pages);
-    rc2 = *path ? os_close_sync(f) : os_spool_close(f);
-    if (rc == GE_OK)
-        rc = rc2;
-    if (rc != GE_OK && *path)
-        os_remove(path);
-    mem_pfree(buf);
-    return rc;
+    mem_pfree(page);
 }
 
 void pl_print_dialog(RecSet *s, const PlShow *w)
@@ -357,8 +374,7 @@ void pl_print_dialog(RecSet *s, const PlShow *w)
     const PrDriver *drv, *by_name;
     char printer[62], path[82];
     PlShow show = *w;
-    u16 pages;
-    int i, id, rc;
+    int i, id;
 
     if (d == NULL) {
         tui_error(tui_str(STR_PL_CANNOT_PRINT), GE_NOMEM);
@@ -384,10 +400,5 @@ void pl_print_dialog(RecSet *s, const PlShow *w)
     if (id != IDOK)
         return;
     by_name = rec_print_driver(os_path_ext(path));
-    rc = print_to(s, &show, by_name != NULL ? by_name : drv, path, printer,
-                  &pages);
-    if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_PL_PRINTED), (unsigned)pages);
-    else if (rc != GE_CANCEL)
-        tui_error(tui_str(STR_PL_CANNOT_PRINT), rc);
+    print_to(s, &show, by_name != NULL ? by_name : drv, path, printer);
 }

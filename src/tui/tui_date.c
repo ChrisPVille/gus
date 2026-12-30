@@ -218,16 +218,11 @@ static int pick_modal(TuiModal *m, const ScrEvent *ev)
 static int line(TuiWin *w, const TuiEvent *ev)
 {
     const Pick *p = (const Pick *)tui_win_data(w);
-    char wday[16], month[16], buf[60];
-    int year, m, d;
+    char buf[60];
 
     if (ev->type != TUI_EV_LINE || ev->key == TUI_LN_OPEN)
         return 0;
-    gus_civil_from_days(p->day, &year, &m, &d);
-    tui_wday_name(gus_date_wday(p->day), wday, sizeof wday);
-    tui_month_name(m, month, sizeof month);
-    gus_fmt(buf, sizeof buf, "%s %d %s %d%s", wday, d, month, year,
-            p->day == p->today ? tui_str(STR_LN_TODAY) : "");
+    tui_ln_date(p->day, buf, sizeof buf);
     tui_line(buf, -1, (u32)p->day);
     return 0;
 }

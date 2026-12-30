@@ -9,6 +9,7 @@
 #include "wr_int.h"
 #ifdef GUS_FULL
 #include "guschart.h"
+#include "tui_dlg.h"
 #endif
 #include "gusres.h"
 #include <string.h>
@@ -317,6 +318,25 @@ void wr_chart_end(void)
     memset(shelf, 0, sizeof shelf);
 }
 
+/* The numbers in the rows of the picture. */
+static int text_cells(u8 *ch, const Lists *l)
+{
+    char *buf = (char *)mem_palloc(1200);
+    const char *s = buf, *next;
+    int rc = GE_NOMEM, row, n;
+
+    memset(ch, ' ', COLS * ROWS);
+    if (buf != NULL)
+        rc = ch_text(&l->d, &l->data, tui_str(STR_LN_CHART), ROWS - 2, buf,
+                     1200);
+    for (row = 0; rc == GE_OK && s != NULL && row < ROWS; row++, s = next) {
+        n = tui_wrap(s, COLS, &next);
+        memcpy(ch + row * COLS, s, (u16)n);
+    }
+    mem_pfree(buf);
+    return rc;
+}
+
 static int draw_cells(u8 *ch, const char *words)
 {
     Lists *l;
@@ -324,13 +344,15 @@ static int draw_cells(u8 *ch, const char *words)
     ChCanvas c;
     int rc = read_lists(&l, words);
 
+    if (tui_linear)             /* only read aloud, row by row */
+        rc = rc == GE_OK ? text_cells(ch, l) : rc;
     c.cols = COLS;
     c.rows = ROWS;
     c.ch = ch;
     c.look = (u8 *)mem_palloc(COLS * ROWS);
     if (rc == GE_OK && (w == NULL || c.look == NULL))
         rc = GE_NOMEM;
-    if (rc == GE_OK) {
+    if (rc == GE_OK && !tui_linear) {
         ch_cells_begin(w, &l->d, &l->data, &c);
         do
             rc = ch_step(w, 200);
@@ -340,6 +362,33 @@ static int draw_cells(u8 *ch, const char *words)
     mem_pfree(w);
     mem_pfree(l);
     return rc;
+}
+
+/* Linear mode: on a chart, its name and numbers in place of a row of the
+ * picture. 1 if the cursor is on one. */
+int wr_chart_ln(WrWin *w, u16 what)
+{
+    const TxDoc *tx = w->d->tx;
+    const u32 pos = tx_para_start(tx->text, ed_pos(w->v));
+    const u16 size = 2000;
+    char *s, *buf;
+    Lists *l = NULL;
+
+    if (what != TUI_LN_HERE || w->d->kind != &wr_kind || !wr_is_chart(tx, pos))
+        return 0;
+    s = words_at(tx, pos);
+    buf = (char *)mem_palloc(size);
+    if (s != NULL && buf != NULL) {
+        if (read_lists(&l, s + 6) != GE_OK ||
+            ch_text(&l->d, &l->data, tui_str(STR_LN_CHART), 40, buf, size) !=
+            GE_OK)
+            wr_chart_title(tx, pos, buf, size);
+        tui_line(buf, -1, 0x60000000UL + pos);
+    }
+    mem_pfree(l);
+    mem_pfree(buf);
+    mem_pfree(s);
+    return 1;
 }
 
 /* The picture for the chart at pos, drawn if there is none; NULL. */

@@ -24,9 +24,9 @@ OVL := \
 	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appkeys \
 	memswap+os_xmem_dos \
-	gusdoc+docjrnl+doclock+doclock_dos docsave docmend+appdoc appprint dochist txdoc+txdir \
+	gusdoc+docjrnl+doclock+doclock_dos docsave docmend+appdoc appprint apptake dochist txdoc+txdir \
 	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
-	txcmt txjoin+txdiff txsug txsugv edsug+edrev+wrsug \
+	txcmt txjoin+txdiff+txblame txsug txsugv edsug+edrev+wrsug \
 	gusspell+spdict+splist spsugg \
 	wrwin+wrmain+wrdoc wrspell wrpage wrfind+edclip wrconv+wrbatch \
 	wrprint wrprev wrsetup+wrtool wrnote+wrhist \
@@ -36,23 +36,23 @@ OVL := \
 	pr_job+pr_fill+pr_page+pr_out+pr_chars pr_para pr_metrics+pr_font pr_kern+pr_hyph \
 	pr_sect+pr_mark pr_table pr_eps pr_hytab \
 	pr_ps pr_pdf+pr_zip pr_pdfx pr_pcl pr_grid+pr_text+pr_escp pr_cells \
-	chdesc+chaxis+chdraw chcells chprint cachart cachwin cashow \
+	chdesc+chaxis+chdraw chcells chprint chsay cachart cachwin cashow \
 	dkhome dkfiles+dkpane dkops dkset dkview dkpack \
 	dkqueue dkcmp dkact dkkeep+dklist dkindex appclip+appclipf+appcells caclip systate+symain+syout syrec+syin \
 	fnfind+fnwalk+fnscan+dksearch fnindex fnbuild \
 	ntmain+ntwin+ntindex+ntscan+ntnote+ntkeep ntcmd+ntlink ntfile ntout ntexp \
 	ntbatch nttmpl ntcheck ntpub applink \
 	recfile recload recidx rechead rectext recset recval recview recop recform+reccsv recprint \
-	reclist+recbook cdmain cdtext+cdpick cdconv+cdvcard \
+	reclist+recbook recsay+cdsay cdmain cdtext+cdpick cdconv+cdvcard \
 	cdgroup cdfield cddup cdhist \
-	plmain+plshow+plkeys plcmd pltree+pldone plquick pldate pltext+plchart \
+	plmain+plshow+plkeys plcmd pltree+pldone plquick pldate pltext+plchart plsay \
 	plsched plical plprint plconv plwatch plstate \
-	clwin+clpaint clgather+clindex+cltext cldates gusrep clmain clcmd cldlg clfind \
+	clwin+clpaint clsay clgather+clindex+cltext cldates gusrep clmain clcmd cldlg clfind \
 	clical cliout clprint clbatch clwatch cllink \
 	clwith clzone clzdlg clpeople clfree \
-	shwin+shdeck shedit shchart shcell+shbig+shpres shmain shconv \
+	shwin+shdeck shedit shchart+shtable shcell+shbig+shpres+shsay shmain shconv \
 	shpage+shprint shnotes shbatch \
-	cawin caline cacmd cadlg casort camain+cadoc caprint cabatch \
+	cawin casay caline cacmd cadlg casort camain+cadoc caprint cabatch \
 	caarr camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
 	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \
 	carule+cahide catest+cafunc cahist canote cafilt cavers \
@@ -100,7 +100,7 @@ OVL_OPTIONS = cap=$(OVL_CAP) gate=$(OVL_GATE) keep=$(call listed,$(OVL_KEEP)) jo
 
 # Tests of all of Desk, Write and Notes together do not fit into 640 KB. They
 # are linked with the objects of GUS.EXE, overlays and all.
-OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_ed_edit t_ed_rand t_ed_sug t_ed_table t_ed_tty t_ed_ws t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page \
+OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_lin_cards t_lin_show t_lin_desk t_lin_notes t_lin_term t_ed_edit t_ed_rand t_ed_sug t_ed_table t_ed_tty t_ed_ws t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page \
 	t_wr_note t_wr_find t_spellwr t_wr_sug t_wr_batch t_wr_tty \
 	t_wr_rtf t_wr_merge t_wr_tmpl t_wr_book t_wr_thes t_wr_style t_wr_link t_wr_struc \
 	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_calcpow \

@@ -218,29 +218,29 @@ static int ask(Ask *a)
     return id == IDOK ? GE_OK : GE_CANCEL;
 }
 
-/* 1 if a paragraph is a chart, or an object with nothing in it; its words are
- * in a->old then. */
-static int is_chart(const TxStore *t, const ShPara *p, Ask *a)
+/* 1 if a paragraph is an object of the type, or one with nothing in it; its
+ * words are in old then, which has room for SH_OBJ_TEXT. */
+static int is_type(const TxStore *t, const ShPara *p, const char *want,
+                   char *old)
 {
-    const u16 type = sizeof TYPE - 1;
+    const u16 type = (u16)strlen(want);
     u16 n;
 
-    if (p->kind != SK_OBJECT || p->end - p->from >= sizeof a->old)
+    if (p->kind != SK_OBJECT || p->end - p->from >= SH_OBJ_TEXT)
         return 0;
-    n = tx_read(t, p->from, (u8 *)a->old, (u16)(p->end - p->from));
-    a->old[n] = 0;
+    n = tx_read(t, p->from, (u8 *)old, (u16)(p->end - p->from));
+    old[n] = 0;
     if (n == 0)
         return 1;
-    if (strncmp(a->old, TYPE, type) != 0 ||
-        (a->old[type] != ' ' && a->old[type] != 0))
+    if (strncmp(old, want, type) != 0 ||
+        (old[type] != ' ' && old[type] != 0))
         return 0;
-    memmove(a->old, a->old + type, (u16)(n - type + 1));
+    memmove(old, old + type, (u16)(n - type + 1));
     return 1;
 }
 
-/* The chart the user means: the paragraph with the cursor, or the first one
- * of the slide. */
-static int find_chart(ShWin *w, const ShSlide *s, ShPara *p, Ask *a)
+int sh_obj_find(ShWin *w, const ShSlide *s, const char *type, ShPara *p,
+                char *old)
 {
     const TxStore *t = w->w.d->tx->text;
     const u32 at = ed_pos(w->w.v);
@@ -250,19 +250,19 @@ static int find_chart(ShWin *w, const ShSlide *s, ShPara *p, Ask *a)
 
     if (w->view == SV_OUTLINE)
         for (pos = s->from; sh_para(sh_deck(w), &pos, s->to, &q); )
-            if (q.from <= at && at <= q.end && is_chart(t, &q, a)) {
+            if (q.from <= at && at <= q.end && is_type(t, &q, type, old)) {
                 *p = q;
                 return 1;
             }
     for (pos = s->from; !found && sh_para(sh_deck(w), &pos, s->to, p); )
-        found = is_chart(t, p, a);
+        found = is_type(t, p, type, old);
     return found;
 }
 
-/* Puts a->now in the place of the paragraph's text. */
-static int replace(WrDoc *d, const ShPara *p, const Ask *a, int *join)
+/* Puts words in the place of the paragraph's text. */
+static int replace(WrDoc *d, const ShPara *p, const char *now, int *join)
 {
-    const u16 n = (u16)strlen(a->now), size = SH_OBJ_TEXT + 64;
+    const u16 n = (u16)strlen(now), size = SH_OBJ_TEXT + 64;
     const u32 old = p->end - p->from;
     u8 *buf = (u8 *)mem_palloc(size);
     u16 len = 0;
@@ -272,7 +272,7 @@ static int replace(WrDoc *d, const ShPara *p, const Ask *a, int *join)
         return GE_NOMEM;
     if (p->from > 0)
         len = tx_op_add_retain(buf, 0, size, p->from);
-    len = tx_op_add_insert(buf, len, size, (const u8 *)a->now, n, 0);
+    len = tx_op_add_insert(buf, len, size, (const u8 *)now, n, 0);
     if (old > 0)
         len = tx_op_add_delete(buf, len, size, old);
     rc = wr_apply(d, buf, len, join);
@@ -280,13 +280,28 @@ static int replace(WrDoc *d, const ShPara *p, const Ask *a, int *join)
     return rc;
 }
 
-int sh_chart(ShWin *w)
+int sh_obj_put(ShWin *w, const ShSlide *s, int there, ShPara *p,
+               const char *now)
 {
     WrDoc *d = w->w.d;
+    int join = 0, rc = GE_OK;
+
+    if (!there) {
+        rc = sh_append(d, s, "object", &p->end, &join);
+        p->from = p->end;
+    }
+    if (rc == GE_OK)
+        rc = replace(d, p, now, &join);
+    sh_changed(w, s->no);
+    return sh_done(w, rc);
+}
+
+int sh_chart(ShWin *w)
+{
     ShSlide s;
     ShPara p;
     Ask *a;
-    int rc, there, join = 0;
+    int rc, there;
 
     if (!wr_can_edit(&w->w))
         return GE_PERM;
@@ -296,7 +311,7 @@ int sh_chart(ShWin *w)
         return GE_NOMEM;
     }
     sh_slide(sh_deck(w), sh_current(w), &s);
-    there = find_chart(w, &s, &p, a);
+    there = sh_obj_find(w, &s, TYPE, &p, a->old);
     if (!there)
         a->old[0] = 0;
     if (!readable(a)) {
@@ -307,16 +322,8 @@ int sh_chart(ShWin *w)
     rc = ask(a);
     if (rc == GE_NOMEM)
         tui_error(tui_str(STR_WR_CANNOT_ASK), rc);
-    if (rc == GE_OK) {
-        if (!there) {
-            rc = sh_append(d, &s, "object", &p.end, &join);
-            p.from = p.end;
-        }
-        if (rc == GE_OK)
-            rc = replace(d, &p, a, &join);
-        sh_changed(w, s.no);
-        rc = sh_done(w, rc);
-    }
+    if (rc == GE_OK)
+        rc = sh_obj_put(w, &s, there, &p, a->now);
     mem_pfree(a);
     return rc;
 }

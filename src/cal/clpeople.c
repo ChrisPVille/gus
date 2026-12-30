@@ -400,7 +400,7 @@ void cl_invite(ClWin *w, const ClItem *t)
             os_remove(path);
     }
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_CL_INVITED), os_path_base(path));
+        app_notifyf(tui_str(STR_CL_INVITED), os_path_base(path));
     else
         tui_error(tui_str(STR_CL_CANNOT_EXPORT), rc);
 }

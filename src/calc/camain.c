@@ -100,7 +100,7 @@ int ca_import(const char *path)
         tui_msgboxf(tui_str(STR_CA_IMPORT), TUI_MB_OK,
                     tui_str(STR_CA_LEFT_OUT), name);
     else if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_CA_IMPORTED), name);
+        app_notifyf(tui_str(STR_CA_IMPORTED), name);
 #ifndef GUS_DOS
     if (rc == GE_OK && im.valued)
         tui_msgboxf(tui_str(STR_CA_IMPORT), TUI_MB_OK, tui_str(STR_CX_LEFT),

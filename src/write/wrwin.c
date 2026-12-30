@@ -304,6 +304,11 @@ int wr_win_event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_MOUSE:
         w->d->asked = 0;
         break;
+#ifdef GUS_FULL
+    case TUI_EV_LINE:
+        if (w->outl == NULL && wr_chart_ln(w, ev->key))
+            return 0;
+#endif
     }
     return w->outl != NULL ? wr_outline_event(w, ev) : ed_event(w->v, ev);
 }

@@ -4,6 +4,7 @@
 #include "gusapp.h"
 #include "gusos.h"
 #include "tui_dlg.h"
+#include "appprint.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -13,7 +14,6 @@
 #define SIZE PR_PT(9)
 #define LEADING PR_PT(12)
 #define LABEL_PAD PR_MM(5)      /* free at each side of a label */
-#define OUT_BUF 4096U
 #define ENV_SIZE PR_PT(12)      /* of the address on an envelope */
 #define ENV_LEADING PR_PT(15)
 
@@ -440,6 +440,20 @@ const PrDriver *rec_print_driver(const char *ext)
 
 /* ================= jobs ================= */
 
+/* The source and the page of a job; rec_print_free(), also after an error. */
+static int set_up(RecPrinter **r, const RecPrint *p, PrPage *page,
+                  PrSource *src)
+{
+    GusDate d;
+    u32 t = os_time();
+
+    (void)pr_page_default(page, app_setting("paper", "a4"));
+    gus_date_from_time(t + (u32)os_tz_offset(t), &d);
+    gus_fmt_date(page->date, &d);
+    rec_view_finish(p->view);
+    return rec_print_new(r, p, page, src);
+}
+
 int rec_print_run(const RecPrint *p, const PrDriver *drv, IoWr *w, int ui,
                   u16 *pages)
 {
@@ -447,18 +461,11 @@ int rec_print_run(const RecPrint *p, const PrDriver *drv, IoWr *w, int ui,
     RecPrinter *r = NULL;
     PrJob *job = NULL;
     PrSource src;
-    GusDate d;
-    u32 t = os_time();
     int rc = GE_NOMEM;
 
     *pages = 0;
-    if (page != NULL) {
-        (void)pr_page_default(page, app_setting("paper", "a4"));
-        gus_date_from_time(t + (u32)os_tz_offset(t), &d);
-        gus_fmt_date(page->date, &d);
-        rec_view_finish(p->view);
-        rc = rec_print_new(&r, p, page, &src);
-    }
+    if (page != NULL)
+        rc = set_up(&r, p, page, &src);
     if (rc == GE_OK)
         rc = pr_job_begin(&job, &src, page, drv, w, NULL, 0);
     if (rc == GE_OK) {
@@ -484,32 +491,49 @@ int rec_print_run(const RecPrint *p, const PrDriver *drv, IoWr *w, int ui,
     return rc;
 }
 
-/* Prints to a file, or with path "" on a printer. */
-static int print_to(const RecPrint *p, const PrDriver *drv, const char *path,
-                    const char *printer, u16 *pages)
+static void release(void *ctx)
 {
-    u8 *buf = (u8 *)mem_palloc(OUT_BUF);
-    OsFile f;
-    IoWr w;
-    int rc, rc2;
+    rec_print_free((RecPrinter *)ctx);
+}
 
-    if (buf == NULL)
-        return GE_NOMEM;
-    f = *path ? os_open(path, OS_WR | OS_CREATE | OS_TRUNC)
-              : os_spool_open(*printer ? printer : NULL);
-    if (f < 0) {
-        mem_pfree(buf);
-        return (int)f;
+int rec_print_queue(AppPrint *a, const char *path, const char *printer)
+{
+    char full[GUS_PATH_MAX];
+
+    a->path = a->printer = NULL;
+    if (*path && os_path_abs(full, sizeof full, path) == GE_OK)
+        a->path = full;
+    else if (*path)
+        a->path = path;
+    if (*printer)
+        a->printer = printer;
+    return app_print_copy(a);
+}
+
+/* To a file, or with path "" to a printer, in the background. */
+static void print_to(const RecPrint *p, const PrDriver *drv, const char *path,
+                     const char *printer)
+{
+    PrPage *page = (PrPage *)mem_palloc(sizeof *page);
+    RecPrinter *r = NULL;
+    AppPrint a;
+    int rc = GE_NOMEM;
+
+    memset(&a, 0, sizeof a);
+    if (page != NULL)
+        rc = set_up(&r, p, page, &a.src);
+    if (rc == GE_OK) {
+        a.name = p->title != NULL ? p->title : "";
+        a.drv = drv;
+        a.page = page;
+        a.release = release;
+        a.ctx = r;
+        (void)rec_print_queue(&a, path, printer);
+    } else {
+        rec_print_free(r);
+        tui_error(tui_str(STR_REC_CANNOT_PRINT), rc);
     }
-    io_wr_file(&w, f, buf, OUT_BUF);
-    rc = rec_print_run(p, drv, &w, 1, pages);
-    rc2 = *path ? os_close_sync(f) : os_spool_close(f);
-    if (rc == GE_OK)
-        rc = rc2;
-    if (rc != GE_OK && *path)
-        os_remove(path);
-    mem_pfree(buf);
-    return rc;
+    mem_pfree(page);
 }
 
 static void size_row(void *ctx, u16 row, char *buf, u16 size)
@@ -529,8 +553,7 @@ void rec_print_dialog(RecPrint *p, int kinds)
     TuiDlg *d = tui_dlg_create(DLG_REC_PRINT, NULL, NULL);
     const PrDriver *drv, *by_name;
     char printer[62], path[82];
-    u16 pages;
-    int i, id, rc;
+    int i, id;
 
     if (d == NULL) {
         tui_error(tui_str(STR_REC_CANNOT_PRINT), GE_NOMEM);
@@ -559,9 +582,5 @@ void rec_print_dialog(RecPrint *p, int kinds)
     if (id != IDOK)
         return;
     by_name = rec_print_driver(os_path_ext(path));
-    rc = print_to(p, by_name != NULL ? by_name : drv, path, printer, &pages);
-    if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_REC_PRINTED), (unsigned)pages);
-    else if (rc != GE_CANCEL)
-        tui_error(tui_str(STR_REC_CANNOT_PRINT), rc);
+    print_to(p, by_name != NULL ? by_name : drv, path, printer);
 }

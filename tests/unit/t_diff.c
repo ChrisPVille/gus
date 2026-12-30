@@ -105,6 +105,112 @@ static const char *shown(const char *was, const char *is)
     return out;
 }
 
+/* ---- who made the changes (SY-6) ---- */
+
+#define BLAME_MAX 400
+#define PEOPLE 5
+
+/* Each change is by one of several; an array by characters is the reference. */
+static void one_blame(void)
+{
+    static const char *const names[PEOPLE] = { "Ann", "Bob", "Cy", "Di", "Ed" };
+    static u8 by[BLAME_MAX], gone[BLAME_MAX];   /* 0: nobody */
+    static u16 from[BLAME_MAX];         /* 0xFFFF: not of the old text */
+    TxDoc *old = text("one two three four five six seven eight nine ten"),
+          *d = text("one two three four five six seven eight nine ten");
+    TxWho who[PEOPLE], other;
+    TxBlame *b;
+    TxHunk *h;
+    TxComment c;
+    u32 pos, len = tx_len(d->text), p, q;
+    u16 i, k, n, at, w, attr, kind, bad = 0;
+    int s;
+
+    for (i = 0; i < BLAME_MAX; i++) {
+        from[i] = i;
+        by[i] = gone[i] = 0;
+    }
+    for (i = 0; i < PEOPLE; i++) {
+        who[i].author = names[i];
+        who[i].time = 100UL + i;
+    }
+    other.author = "?";
+    other.time = 7;
+    CHECK_EQ(tx_blame_new(&b, len), GE_OK);
+    for (k = rnd(25); k > 0; k--) {
+        w = rnd(PEOPLE);
+        n = (u16)(rnd(6) + 1);
+        at = rnd((u16)len);             /* never behind the last mark */
+        if (rnd(2) && len + n < BLAME_MAX) {
+            n = tx_op_insert(opa, TX_OP_MAX, at, (const u8 *)"xy zyx", n, 0);
+            CHECK_EQ(tx_op_apply(d, opa, n), GE_OK);
+            CHECK_EQ(tx_blame_op(b, opa, n, w), GE_OK);
+            n = (u16)(tx_len(d->text) - len);
+            memmove(by + at + n, by + at, (u16)(len - at));
+            memmove(from + at + n, from + at, (u16)((len - at) * 2));
+            for (i = at; i < at + n; i++) {
+                by[i] = (u8)(w + 1);
+                from[i] = 0xFFFF;
+            }
+        } else if (at + n < len) {
+            for (i = at; i < at + n; i++)
+                if (from[i] != 0xFFFF)
+                    gone[from[i]] = (u8)(w + 1);
+            memmove(by + at, by + at + n, (u16)(len - at - n));
+            memmove(from + at, from + at + n, (u16)((len - at - n) * 2));
+            n = tx_op_delete(opa, TX_OP_MAX, at, n);
+            CHECK_EQ(tx_op_apply(d, opa, n), GE_OK);
+            CHECK_EQ(tx_blame_op(b, opa, n, w), GE_OK);
+        }
+        len = tx_len(d->text);
+        CHECK_EQ(tx_blame_len(b), len);
+    }
+    CHECK_EQ(tx_diff_mark_all(old, d, &h, &n), GE_OK);
+    CHECK_EQ(tx_blame_adopt(b, old, h, n, who, PEOPLE, &other), GE_OK);
+    mem_pfree(h);
+    for (pos = p = q = 0; pos < tx_len(old->text); pos++) {
+        attr = tx_attr(old->text, pos);
+        kind = attr & TXA_SUG_DEL ? TXC_DEL : attr & TXA_SUG_INS ? TXC_INS : 0;
+        w = kind == TXC_DEL ? gone[p] : kind == TXC_INS ? by[q] : 0;
+        s = kind ? tx_sug_at(old, pos, (u8)kind) : -1;
+        if (kind) {
+            /* What is a change by the comparison only is somebody's, too. */
+            if (s < 0 || tx_cmt_get(old, s, &c) != GE_OK ||
+                strcmp(c.author, "?") == 0 ||
+                (w && (strcmp(c.author, names[w - 1]) != 0 ||
+                       c.time != 99UL + w)))
+                bad++;
+        }
+        p += kind != TXC_INS;
+        q += kind != TXC_DEL;
+    }
+    CHECK_EQ(bad, 0);
+    CHECK_EQ(q, len);
+    CHECK_EQ(tx_check(old->text), GE_OK);
+    tx_blame_free(b);
+    tx_doc_free(old);
+    tx_doc_free(d);
+}
+
+static void test_blame(void)
+{
+    TxBlame *b;
+    u16 i;
+
+    for (i = 0; i < ROUNDS; i++)
+        one_blame();
+    /* Operations of another text are refused, not followed. */
+    CHECK_EQ(tx_blame_new(&b, 5), GE_OK);
+    CHECK_EQ(tx_blame_op(b, opa, tx_op_delete(opa, TX_OP_MAX, 3, 9), 0),
+             GE_RANGE);
+    tx_blame_free(b);
+    CHECK_EQ(tx_blame_new(&b, 5), GE_OK);
+    CHECK_EQ(tx_blame_op(b, opa, tx_op_insert(opa, TX_OP_MAX, 9,
+                                              (const u8 *)"x", 1, 0), 0),
+             GE_RANGE);
+    tx_blame_free(b);
+}
+
 static void test_shown(void)
 {
     CHECK_STR(shown("same", "same"), "same");
@@ -436,6 +542,7 @@ int main(int argc, char **argv)
     os_init(argc, argv);
     CHECK_EQ(mem_init(260000UL, 60000UL, 0), GE_OK);
     GT_RUN(test_shown);
+    GT_RUN(test_blame);
     GT_RUN(test_fewest);
     GT_RUN(test_morph);
     GT_RUN(test_large);

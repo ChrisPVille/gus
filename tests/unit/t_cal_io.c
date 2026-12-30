@@ -4,6 +4,8 @@
 #include "gtest.h"
 #include "t_cal.h"
 #include "gusdesk.h"
+#include "t_noted.h"
+#include "appprint.h"
 
 /* As other programs write them. */
 static const char *const foreign[] = {
@@ -233,6 +235,54 @@ static void test_print(void)
     CHECK_EQ(ca_batch("--export pcl --view agenda -o a.pcl p.grf"), 0);
     CHECK(ca_file("a.pcl")[0] == 27);
 }
+
+static void type_prn(void)
+{
+    const char *s = "x.prn";
+
+    for (; *s; s++)
+        tk_key((u8)*s);
+}
+
+/* The job is in the queue with the events as they were (PR-14). */
+static void test_queue(void)
+{
+    static const Step day[] = {
+        { SK_ALT | 'd', NULL, 0 }, { SK_ALT | 'f', NULL, 0 },
+        { 0, NULL, type_prn }, { SK_ENTER, NULL, 0 }
+    };
+
+    ca_book("p.grf");
+    ca_mem("p.grf");
+    app_print_init();
+    SCRIPT(day);
+    tui_cmd(CMD_FILE_PRINT, NULL);
+    CHECK_EQ(tk_left, 0);
+    CHECK_EQ(app_printing(), 1);
+    CHECK_EQ(rec_delete(cl_wins->cal[0]->doc, 1, 0), GE_OK);
+    tk_drain();
+    CHECK(noted("Exported x.prn (pages: 1)"));
+    CHECK(ca_has("x.prn", "Dentist"));
+    ca_end();
+    os_remove("x.prn");
+
+    /* Who leaves at once has the whole file, too, and is not asked. */
+    ca_book("p.grf");
+    ca_mem("p.grf");
+    app_print_init();
+    SCRIPT(day);
+    tui_cmd(CMD_FILE_PRINT, NULL);
+    CHECK_EQ(app_printing(), 1);
+    CHECK(!noted("Exported x.prn"));    /* not before it is there */
+    CHECK_EQ(tui_cmd(CMD_APP_QUIT, NULL), GE_OK);
+    CHECK_EQ(tk_left, 0);
+    CHECK(tui_quitting());
+    CHECK_EQ(app_printing(), 0);
+    CHECK(noted("Exported x.prn (pages: 1)"));
+    CHECK(ca_has("x.prn", "Dentist"));
+    ca_end();
+    os_remove("x.prn");
+}
 #endif
 
 /* Reminders reach the session's list, and its notes when they are due. */
@@ -311,6 +361,7 @@ int main(int argc, char **argv)
     GT_RUN(test_batch);
 #ifdef GUS_FULL
     GT_RUN(test_print);
+    GT_RUN(test_queue);
 #endif
     GT_RUN(test_remind);
     tk_end();

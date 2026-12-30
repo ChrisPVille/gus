@@ -213,6 +213,8 @@ int sync_export_ask(const char *dir, const char *const *doc, int n)
     rc = sync_export(path, peer, doc, n, 0, &w);
     if (rc != GE_OK)
         tui_error(tui_str(STR_SY_EXPORT), rc);
+    else
+        app_notifyf(tui_str(STR_SY_MADE), peer, os_path_base(path));
     show_summary(text, &w);
     mem_pfree(text);
     rc = 1;
@@ -249,6 +251,8 @@ static int import_ask(const char *path)
         rc = sync_import(path, dir, &w);
         if (rc != GE_OK && w.len == 0)
             tui_error(tui_str(STR_SY_IMPORT), rc);
+        else if (rc == GE_OK)
+            app_notifyf(tui_str(STR_SY_MERGED), in.from);
         show_summary(text, &w);
     }
     mem_pfree(text);

@@ -871,10 +871,10 @@ static void import(PlWin *w)
     if (rc != GE_OK && rc != GE_CANCEL)
         tui_error(tui_str(STR_PL_CANNOT_IMPORT), rc);
     if (unknown > 0)
-        tui_status_msgf(tui_str(STR_PL_IMPORTED_BUT), (unsigned)added,
+        app_notifyf(tui_str(STR_PL_IMPORTED_BUT), (unsigned)added,
                         (unsigned)unknown);
     else if (added > 0)
-        tui_status_msgf(tui_str(STR_PL_IMPORTED), (unsigned)added);
+        app_notifyf(tui_str(STR_PL_IMPORTED), (unsigned)added);
 }
 
 /* Closes a file just written, and removes it if that went wrong. */
@@ -914,7 +914,7 @@ static void export(PlWin *w)
                         pl_export(w->book->doc, &w->show, f,
                                   os_path_ext(path), 1));
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_PL_EXPORTED), os_path_base(path));
+        app_notifyf(tui_str(STR_PL_EXPORTED), os_path_base(path));
     else if (rc != GE_CANCEL)
         tui_error(tui_str(STR_PL_CANNOT_EXPORT), rc);
 }

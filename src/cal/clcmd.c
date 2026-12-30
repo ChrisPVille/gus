@@ -852,17 +852,17 @@ static void import_from(ClWin *w, const char *path)
     if (rc != GE_OK && rc != GE_CANCEL)
         tui_error(tui_str(STR_CL_CANNOT_IMPORT), rc);
     else if (res.answers > 0)
-        tui_status_msgf(tui_str(STR_CL_ANSWERED), (unsigned)res.answers);
+        app_notifyf(tui_str(STR_CL_ANSWERED), (unsigned)res.answers);
     else if (res.older > 0)
-        tui_status_msgf(tui_str(STR_CL_IMPORTED_OLD), (unsigned)res.added,
+        app_notifyf(tui_str(STR_CL_IMPORTED_OLD), (unsigned)res.added,
                         (unsigned)res.changed, (unsigned)res.older);
     else if (res.odd > 0)
-        tui_status_msgf(tui_str(fmt == CL_F_CSV ? STR_CL_IMPORTED_CSV
+        app_notifyf(tui_str(fmt == CL_F_CSV ? STR_CL_IMPORTED_CSV
                                 : STR_CL_IMPORTED_BUT),
                         (unsigned)(res.added + res.changed),
                         (unsigned)res.odd);
     else
-        tui_status_msgf(tui_str(STR_CL_IMPORTED), (unsigned)res.added,
+        app_notifyf(tui_str(STR_CL_IMPORTED), (unsigned)res.added,
                         (unsigned)res.changed);
 }
 
@@ -915,7 +915,7 @@ static void export(ClWin *w)
             os_remove(path);
     }
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_CL_EXPORTED),
+        app_notifyf(tui_str(STR_CL_EXPORTED),
                         (unsigned)rec_count(w->cal[cal]->set),
                         os_path_base(path));
     else

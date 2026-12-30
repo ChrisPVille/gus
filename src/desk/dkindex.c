@@ -238,12 +238,14 @@ int dk_index(void)
         tui_msgbox(tui_str(STR_DI_TITLE), tui_str(STR_DI_LOCKED), TUI_MB_OK);
     else if (rc != GE_OK)
         tui_error(tui_str(STR_DI_CANNOT), rc);
-    else
+    else {
+        app_notifyf(tui_str(STR_DI_ENDED), (unsigned long)st.files);
         tui_msgboxf(tui_str(STR_DI_TITLE), TUI_MB_OK,
                     tui_str((u16)(st.full ? STR_DI_FULL : STR_DI_DONE)),
                     (unsigned long)st.files, (unsigned long)st.read,
                     (unsigned long)st.words,
                     (unsigned long)(st.bytes + 1023) / 1024);
+    }
     return rc;
 }
 

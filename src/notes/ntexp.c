@@ -176,7 +176,7 @@ int nt_export(Notes *n, const char *path, int all)
         nt_list_changed(n);
     }
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_NT_EXPORTED), os_path_base(path));
+        app_notifyf(tui_str(STR_NT_EXPORTED), os_path_base(path));
     else if (rc != GE_CANCEL)
         nt_error(STR_WR_CANNOT_EXPORT, os_path_base(path), rc);
     return rc;

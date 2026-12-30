@@ -8,7 +8,8 @@
  * deletes, which is as much again. */
 #define MOVE_MAX (TX_OP_MAX / 2 - 64)
 
-static u8 op[1024];             /* on DOS it always takes memory */
+#define OP_SMALL 40             /* of one that has no text */
+#define COPY_OP 1024            /* bytes of an operation that copies */
 
 /* Copies the characters from .. to-1 to `at`, which is not behind them. */
 int wr_copy_paras(WrDoc *d, u32 at, u32 from, u32 to, int *join)
@@ -17,23 +18,25 @@ int wr_copy_paras(WrDoc *d, u32 at, u32 from, u32 to, int *join)
     const TxStore *t = d->tx->text;
     u32 done = 0;
     u16 n, k, attr, len;
-    int rc = GE_OK;
+    u8 *op = (u8 *)mem_palloc(COPY_OP);
+    int rc = op != NULL ? GE_OK : GE_NOMEM;
 
     while (from + done < to && rc == GE_OK) {
-        len = tx_op_add_retain(op, 0, sizeof op, at + done);
+        len = tx_op_add_retain(op, 0, COPY_OP, at + done);
         for (k = 0; ; k = (u16)(k + n)) {
             /* The original has moved by what was inserted. */
             n = (u16)GUS_MIN(to - from - done - k, (u32)PIECE);
             if (n == 0)
                 break;
             n = tx_run(t, from + 2 * done + k, buf, n, &attr);
-            if (len + n + 12 > (int)sizeof op)
+            if (len + n + 12 > COPY_OP)
                 break;
-            len = tx_op_add_insert(op, len, sizeof op, buf, n, attr);
+            len = tx_op_add_insert(op, len, COPY_OP, buf, n, attr);
         }
         rc = wr_apply(d, op, len, join);
         done += k;
     }
+    mem_pfree(op);
     return rc;
 }
 
@@ -43,6 +46,7 @@ int wr_copy_paras(WrDoc *d, u32 at, u32 from, u32 to, int *join)
 int wr_remove_paras(WrDoc *d, u32 from, u32 to, u16 rest, int *join)
 {
     const TxStore *t = d->tx->text;
+    u8 op[OP_SMALL];
     u16 attr = 0, n;
     int last = to == tx_len(t), rc = GE_OK;
 
@@ -160,6 +164,7 @@ int wr_take_comments(WrDoc *d, u32 from, u32 to, i32 by, int *join)
 {
     const TxDoc *tx = d->tx;
     TxComment c;
+    u8 op[OP_SMALL];
     int i, rc = GE_OK;
 
     for (i = tx_cmt_count(tx) - 1; i >= 0 && rc == GE_OK; i--)

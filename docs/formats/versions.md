@@ -60,7 +60,7 @@ it:
 
 Desk shows the title of the file under the cursor and in the list of recent documents;
 file dialogs show it, too, and windows have both, `REPORT.GW - Third-quarter
-report`. Document Title in the File menu changes it, and Title in the File menu of
+report`. Title, under Document in the File menu, changes it, and Title in the File menu of
 the file manager does so for a document that is not open; neither renames the
 file. A new document that has a title is offered a name made of it, on
 DOS in 8.3: `The Garden, 2nd Year` becomes `THEGARDE.GW`, and

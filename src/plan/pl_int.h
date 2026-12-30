@@ -134,6 +134,10 @@ void pl_card(const RecSet *s, const PlMap *m, RecNo no, i32 today, int width,
 /* The task in a line: title, dates, list, what it comes after. */
 void pl_foot(const RecSet *s, const PlMap *m, RecNo no, char *buf, u16 size);
 int pl_role(const RecSet *s, const PlMap *m, RecNo no, i32 today);
+/* "2026-12-31 (in 2 days)"; "" without a date. */
+void pl_due_text(const RecSet *s, const PlMap *m, RecNo no, i32 today,
+                 char *buf, u16 size);
+/* All that is known of a task; w NULL: said in linear mode, not painted. */
 void pl_details(TuiWin *w, const RecSet *s, const PlMap *m, RecNo no,
                 i32 today, int x, int y, int width, int height);
 
@@ -282,6 +286,7 @@ struct PlWin {
     RecList list[PL_STATES];
     u8 col;                     /* column of the board */
     u8 finding;                 /* letters go to show.find */
+    u8 told;                    /* linear mode: 1 + the view it was told */
     u8 early;                   /* the list has the order of the file until
                                  * the file is read and sorted; 2: and the
                                  * user has not moved the highlight */
@@ -295,6 +300,10 @@ extern PlWin *pl_wins;
 
 int pl_open(const char *path);
 RecList *pl_list(PlWin *w);             /* the one with the highlight */
+/* Line i of a resource text. */
+void pl_line_of(u16 str, int i, char *buf, u16 size);
+/* Linear mode (plsay.c): TUI_LN_*. */
+void pl_ln(PlWin *w, u16 what);
 /* The highlight goes to another column of the board. */
 void pl_set_col(PlWin *w, int col);
 void pl_layout(PlWin *w);

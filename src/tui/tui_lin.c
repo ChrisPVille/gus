@@ -11,6 +11,7 @@
  */
 #include "gus.h"
 #include "guscore.h"
+#include "gusdate.h"
 #include "gusmem.h"
 #include "scr_int.h"
 #include "tui_dlg.h"
@@ -27,6 +28,7 @@ typedef struct Lin {
     u8 answered;                /* tui_line() was called */
     u8 keep;                    /* it must not write now */
     u32 id;
+    u32 crc;                    /* of a text of several lines; 0: it is one */
     i16 row;                    /* read off the screen: this row; -1 */
     u32 fresh;                  /* numbers of lines read off the screen */
     char text[LINE];
@@ -90,6 +92,30 @@ void tui_sayf(const char *fmt, ...)
     tui_say(buf);
 }
 
+void tui_say_field(const char *label, const char *value)
+{
+    const u16 size = (u16)(strlen(label) + strlen(value) + 3);
+    char *buf;
+
+    if (*value == 0 || (buf = (char *)mem_palloc(size)) == NULL)
+        return;
+    gus_fmt(buf, size, *label ? "%s: %s" : "%s%s", label, value);
+    tui_say(buf);
+    mem_pfree(buf);
+}
+
+void tui_ln_date(i32 day, char *buf, u16 size)
+{
+    char wday[16], month[16];
+    int year, m, d;
+
+    gus_civil_from_days(day, &year, &m, &d);
+    tui_wday_name(gus_date_wday(day), wday, sizeof wday);
+    tui_month_name(m, month, sizeof month);
+    gus_fmt(buf, size, "%s %d %s %d%s", wday, d, month, year,
+            day == tui_today() ? tui_str(STR_LN_TODAY) : "");
+}
+
 /* Puts the cursor before character `to` of the line. */
 static void go(int to)
 {
@@ -130,19 +156,36 @@ static void change(const char *s, int n)
 
 void tui_line(const char *text, int cursor, u32 id)
 {
+    const char *next;
+    u32 crc = 0;
     int n, from = 0;
 
     if (!have())
         return;
     lin->answered = 1;
     n = (int)strlen(text);
+    /* A longer one that is only read: all of it, whenever it is another. */
+    if (cursor < 0 && (n > width() || strchr(text, '\n') != NULL)) {
+        crc = gus_crc32(0, (const u8 *)text, (u16)n);
+        if (lin->on && id == lin->id && crc == lin->crc)
+            return;
+        leave_line();
+        for (;; text = next) {
+            n = tui_wrap(text, width(), &next);
+            if (next == NULL)
+                break;
+            scr_lin_text(text, n);
+            scr_lin_newline();
+        }
+    }
     /* Of a longer line, the part with the cursor. */
     if (cursor > width() - 1)
         from = (cursor - width() / 2) / 20 * 20;
     text += from;
     n = GUS_MIN(n - from, width());
-    if (!lin->on || id != lin->id) {
+    if (!lin->on || id != lin->id || crc != lin->crc) {
         leave_line();
+        lin->crc = crc;
         if (n == 0)
             return;
         lin->on = 1;
@@ -161,22 +204,27 @@ static char plain(u8 c)
     return (char)(c < 32 ? scr_sg_ascii[c] : c);
 }
 
-/* Copies cells x0 to x1 - 1 of a row without the blanks at its end. */
-static int row_text(int y, int x0, int x1, char *buf)
+int tui_ln_cells(const ScrCell *c, int n, char *buf)
 {
-    int n = 0, last = 0;
+    int i, last = 0;
 
-    for (; x0 < x1 && n < LINE - 1; x0++) {
-        buf[n] = plain(scr_cell(x0, y)->ch);
-        if (buf[n++] != ' ')
-            last = n;
+    for (i = 0; i < n; i++) {
+        buf[i] = plain(c[i].ch);
+        if (buf[i] != ' ')
+            last = i + 1;
     }
     buf[last] = 0;
     return last;
 }
 
+/* Copies cells x0 to x1 - 1 of a row without the blanks at its end. */
+static int row_text(int y, int x0, int x1, char *buf)
+{
+    return tui_ln_cells(scr_cell(x0, y), GUS_MIN(x1 - x0, LINE - 1), buf);
+}
+
 /* Takes out what only lines up columns: more than two blanks in a row. */
-static void squeeze(char *s)
+void tui_ln_squeeze(char *s)
 {
     char *to = s;
     int blanks = 2;
@@ -219,7 +267,7 @@ static void read_chosen(const TuiWin *w)
             for (x1 = x; x1 < r.x1 && chosen(scr_cell(x1, y)); x1++)
                 ;
             row_text(y, x, x1, buf);
-            squeeze(buf);
+            tui_ln_squeeze(buf);
             if (lin->on && strcmp(buf, lin->text) == 0 && lin->row == y)
                 return;
             lin->row = (i16)y;
@@ -280,16 +328,23 @@ static void read_line(const TuiWin *w)
 
 void tui_say_rows(const TuiWin *w, int y0, int y1)
 {
+    tui_say_cells(w, 0, y0, 0x4000, y1);
+}
+
+void tui_say_cells(const TuiWin *w, int x0, int y0, int x1, int y1)
+{
     char buf[LINE];
     ScrRect r;
     int y;
 
     if (!have() || !tui_rect_cut(&r, &w->client, &w->vis))
         return;
+    x0 = GUS_MAX(x0 + w->client.x0, r.x0);
+    x1 = GUS_MIN(x1 + w->client.x0, r.x1);
     y1 = GUS_MIN(y1 + w->client.y0, r.y1);
     for (y = GUS_MAX(y0 + w->client.y0, r.y0); y < y1; y++) {
-        row_text(y, r.x0, r.x1, buf);
-        squeeze(buf);
+        row_text(y, x0, x1, buf);
+        tui_ln_squeeze(buf);
         tui_say(buf);
     }
 }
@@ -355,8 +410,10 @@ void tui_lin_where(void)
     leave_line();
     if (w != NULL)
         say_title(w);
+    if (w != NULL && !(w->flags & TW_POPUP))
+        (void)ask(w, TUI_LN_WHERE);
     row_text(scr_rows() - 1, 0, scr_cols(), buf);
-    squeeze(buf);
+    tui_ln_squeeze(buf);
     tui_say(buf);
     tui_stale = 1;              /* and the line is written again */
 }

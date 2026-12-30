@@ -517,10 +517,10 @@ static void import(CdWin *w)
     if (rc != GE_OK && rc != GE_CANCEL)
         tui_error(tui_str(STR_CD_CANNOT_IMPORT), rc);
     if (unknown > 0)
-        tui_status_msgf(tui_str(STR_CD_IMPORTED_BUT), (unsigned)added,
+        app_notifyf(tui_str(STR_CD_IMPORTED_BUT), (unsigned)added,
                         (unsigned)unknown);
     else if (added > 0)
-        tui_status_msgf(tui_str(STR_CD_IMPORTED), (unsigned)added);
+        app_notifyf(tui_str(STR_CD_IMPORTED), (unsigned)added);
 }
 
 /* Writes what is shown. The name of the file gives the format. */
@@ -552,7 +552,7 @@ static void export(CdWin *w)
             os_remove(path);
     }
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_CD_EXPORTED),
+        app_notifyf(tui_str(STR_CD_EXPORTED),
                         (unsigned)rec_view_count(w->view),
                         os_path_base(path));
     else if (rc != GE_CANCEL)
@@ -844,6 +844,9 @@ static int event(TuiWin *win, const TuiEvent *ev)
         if (w->finding)
             return find_key(w, ev->key);
         break;
+    case TUI_EV_LINE:
+        cd_ln(w, ev->key);
+        return 0;
     }
     r = rec_list_event(&w->list, ev);
     if (r == REC_L_OPEN)

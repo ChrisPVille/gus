@@ -339,6 +339,7 @@ struct ClWin {
     u8 want_cal;
     u32 looked;                 /* when it last asked what day it is */
     u32 click_at;
+    i32 told;                   /* linear mode: the day (* 4 + view) told */
     u32 link_stamp[CL_LINKS];   /* what the last ones were made of */
 };
 extern ClWin *cl_wins;
@@ -416,6 +417,9 @@ int cl_delete_all(ClCal *c, u32 id);
 int cl_delete_later(ClCal *c, u32 id, i32 day);
 
 /* ================= words (cltext.c) ================= */
+
+/* Linear mode (clsay.c): TUI_LN_*. */
+void cl_ln(ClWin *w, u16 what);
 
 /* "9:05"; buf 6 bytes. */
 void cl_time(int min, char *buf);

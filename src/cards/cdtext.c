@@ -125,10 +125,11 @@ int cd_complete(RecDraft *r, const CdMap *m)
 static int print_line(void *ctx, RecNo no, int i, char *buf, u16 size)
 {
     const CdPrint *c = (const CdPrint *)ctx;
+    const int labels = c->print->kind >= REC_P_LABELS;
 
-    if (c->labels && cd_is_group(c->set, &c->map, no))
+    if (labels && cd_is_group(c->set, &c->map, no))
         return 0;
-    return (c->labels ? cd_address : cd_card_line)(c->set, &c->map, no, i,
+    return (labels ? cd_address : cd_card_line)(c->set, &c->map, no, i,
                                                    buf, size);
 }
 
@@ -143,13 +144,14 @@ void cd_print_setup(RecPrint *p, CdPrint *c, RecView *v, int kind)
     memset(p, 0, sizeof *p);
     c->set = rec_view_set(v);
     cd_map(&c->map, c->set);
-    c->labels = kind >= REC_P_LABELS;
+    c->print = p;
     if (!cards_me(CARDS_ADDRESS, c->sender, sizeof c->sender))
         c->sender[0] = 0;
     p->sender = c->sender;
     p->view = v;
     p->kind = (u8)kind;
-    p->title = tui_str(STR_CD_PRINT_TITLE);
+    gus_strlcpy(c->title, tui_str(STR_CD_PRINT_TITLE), sizeof c->title);
+    p->title = c->title;
     p->line = print_line;
     p->ctx = c;
     p->ncols = GUS_COUNT(cols);

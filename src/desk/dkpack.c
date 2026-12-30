@@ -265,7 +265,7 @@ static void take_out(Pack *k, int sel, int replace)
     if (r != 0)
         complain(k, STR_PK_CANNOT_TAKE, r);
     else
-        tui_status_msgf(tui_str(STR_PK_TAKEN), k->dest);
+        app_notifyf(tui_str(STR_PK_TAKEN), k->dest);
     if (strcmp(k->list, name) != 0)
         os_remove(k->list);
     gus_strlcpy(k->list, name, sizeof k->list);
@@ -457,7 +457,7 @@ static int make_archive(Pack *k)
         complain(k, STR_PK_CANNOT_MAKE, r);
         return 0;
     }
-    tui_status_msgf(tui_str(STR_PK_MADE), name);
+    app_notifyf(tui_str(STR_PK_MADE), name);
     return 1;
 }
 

@@ -567,12 +567,22 @@ static int insert_marked(TxDoc *d, u32 pos, const TxDoc *b, u32 from, u32 n,
 
 int tx_diff_mark(TxDoc *d, const TxDoc *b, u16 *n)
 {
-    u8 map[TXS_MAX];
     TxHunk *h;
+    int rc = tx_diff_mark_all(d, b, &h, n);
+
+    mem_pfree(h);
+    return rc;
+}
+
+int tx_diff_mark_all(TxDoc *d, const TxDoc *b, TxHunk **out, u16 *n)
+{
+    u8 map[TXS_MAX];
+    TxHunk *h = NULL;
     u16 i;
     int rc = style_map(d, b, map);
 
     *n = 0;
+    *out = NULL;
     if (rc == GE_OK)
         rc = tx_diff(d->text, b->text, &h, n);
     if (rc != GE_OK)
@@ -588,7 +598,10 @@ int tx_diff_mark(TxDoc *d, const TxDoc *b, u16 *n)
         if (rc == GE_OK)
             rc = insert_marked(d, x->a + x->an, b, x->b, x->bn, map);
     }
-    mem_pfree(h);
+    if (rc == GE_OK)
+        *out = h;
+    else
+        mem_pfree(h);
     return rc;
 }
 

@@ -816,6 +816,9 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_MOUSE:
         click(w, ev);
         return 1;
+    case TUI_EV_LINE:
+        cl_ln(w, ev->key);
+        return 0;
     default:
         return 0;
     }

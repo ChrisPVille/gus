@@ -1,0 +1,65 @@
+gus-screen 1
+size 80 25
+cursor off
+text
+|  File  Edit  View  Format  Slides  Tools  Window  Help                         |
+|+==================================== t.gs ==================================^=+|
+||                                                                              ^|
+||     ##                                                                       #|
+||    #  #                                                                      :|
+||    ####                                                                      :|
+||    #  #                                                                      :|
+||    #  #                                                                      :|
+||    ----------------------------------------------------------------------    :|
+||                                                                              :|
+||         Pumps  Valves                                                        :|
+||    ------------------                                                        :|
+||    May    120      80                                                        :|
+||    Jun    135      95                                                        :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                       1/6    v|
+|+==============================================================================+|
+| F10 Menu  F1 Help                              Slide   1/6    Bullets     INS  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabaabaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccccaaaaaaccccccccccccccccccccccccccccccccccccc|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddffdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
+|cddddfddfdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cddddffffdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cddddfddfdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cddddfddfdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cddddggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggdddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddhhhhhddhhhhhhdddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cddddggggggggggggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddiiidddde|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=1f sg
+d mono=00 color=1f
+e mono=00 color=17 sg
+f mono=00 color=1e sg
+g mono=00 color=1b sg
+h mono=01 color=1f
+i mono=00 color=17

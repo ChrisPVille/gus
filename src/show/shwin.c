@@ -482,6 +482,8 @@ static int event(TuiWin *win, const TuiEvent *ev)
 {
     ShWin *w = (ShWin *)tui_win_data(win);
 
+    if (ev->type == TUI_EV_LINE)
+        sh_ln(w, ev->key);
     if (w->view == SV_OUTLINE)
         return wr_win_event(win, ev);
     switch (ev->type) {
@@ -663,6 +665,8 @@ static int show_command(ShWin *w, u16 cmd, const TuiArg *arg)
 #ifdef GUS_FULL
     case CMD_SHOW_CHART:
         return sh_chart(w);
+    case CMD_SHOW_TABLE:
+        return sh_table(w);
 #endif
     case CMD_SHOW_REFRESH:
         sh_objects_refresh();
@@ -818,7 +822,10 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
     case CMD_SHOW_UP:
     case CMD_SHOW_DOWN:
     case CMD_SHOW_LAYOUT:
+#ifdef GUS_FULL
     case CMD_SHOW_CHART:
+    case CMD_SHOW_TABLE:
+#endif
     case CMD_SHOW_SETUP:
         on = !doc_read_only(w->w.d->doc);
         break;

@@ -432,6 +432,69 @@ static void click(Notes *n, const TuiEvent *ev)
     }
 }
 
+/* ================= linear mode ================= */
+
+/* "Shopping, pinned, 12-29, home, 2 of 9"; buf has 200 bytes. */
+static void item_text(const Notes *n, u16 row, char *buf)
+{
+    const u16 id = nt_row(&n->book, row);
+    char part[NT_TAGS];
+    u32 mtime = 0;
+    const int flags = nt_flags(&n->book, id, &mtime);
+
+    nt_str(&n->book, id, NT_S_TITLE, buf, 120);
+    if (flags > 0 && (flags & NTF_PIN))
+        gus_strlcat(buf, tui_str(STR_NT_LN_PIN), 200);
+    date_text(n, mtime, part);
+    gus_strlcat(buf, ", ", 200);
+    gus_strlcat(buf, part + (part[0] == ' '), 200);
+    if (nt_str(&n->book, id, NT_S_TAGS, part, sizeof part) == GE_OK &&
+        part[0]) {
+        gus_strlcat(buf, ", ", 200);
+        gus_strlcat(buf, part, 200);
+    }
+    gus_fmt(part, 24, tui_str(STR_LN_OF), (unsigned)row + 1,
+            (unsigned)nt_rows(&n->book));
+    gus_strlcat(buf, part, 200);
+}
+
+/* The list has a line for each note; what is written in one is told by the
+ * editor and the outline. */
+static void line(Notes *n, u16 what)
+{
+    const int h = tui_win_height(n->win), w = nt_list_width(n);
+    const u16 rows = nt_rows(&n->book);
+    char buf[200];
+    u16 i;
+
+    if (what == TUI_LN_OPEN || (what == TUI_LN_HERE && n->focus != NT_LIST))
+        return;
+    if (what == TUI_LN_HERE) {
+        if (n->cur < rows) {
+            item_text(n, n->cur, buf);
+            tui_line(buf, -1, nt_row(&n->book, n->cur));
+        } else if (nt_book_loading(&n->book) ||
+                   n->book.tested < n->book.n) {
+            tui_said();         /* when they are there */
+        } else {
+            tui_line(tui_str(n->book.filter[0] ? STR_NT_NO_MATCH
+                                               : STR_NT_NONE), -1, 0x10000UL);
+        }
+        return;
+    }
+    if (w > 0)
+        tui_say_cells(n->win, 0, 0, w, 1);  /* the notebook, or the filter */
+    if (what == TUI_LN_WHERE)
+        return;
+    if (n->focus == NT_LIST)
+        for (i = n->top; i < rows && i < n->top + h - TOP; i++) {
+            item_text(n, i, buf);
+            tui_say(buf);
+        }
+    tui_say_cells(n->win, text_x(n), 0, tui_win_width(n->win), h);
+    tui_said();
+}
+
 static int event(TuiWin *win, const TuiEvent *ev)
 {
     Notes *n = (Notes *)tui_win_data(win);
@@ -469,6 +532,9 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_MOUSE:
         click(n, ev);
         return 1;
+    case TUI_EV_LINE:
+        line(n, ev->key);
+        return 0;
     case TUI_EV_KEY:
         if (n->focus == NT_LIST && ev->key == SK_BKSP) {
             type_filter(n, ev->key);

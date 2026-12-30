@@ -78,6 +78,7 @@ static void batter(const char *path, u16 step)
 
 /* ================= journals ================= */
 
+#ifdef GUS_FULL
 /* A journal with three entries, made by hand from gj.md. */
 static u16 make_journal(u8 *b)
 {
@@ -149,6 +150,7 @@ static void test_journal(void)
     CHECK(memcmp(after, b, n) == 0);
     os_remove(path);
 }
+#endif
 
 /* ================= dumps ================= */
 
@@ -317,6 +319,7 @@ static const char *const old_cards[] = {
     NULL
 };
 
+#ifdef GUS_FULL
 static void fetch(const char *name, const char *const *lines)
 {
     static char b[4000], real[4000];
@@ -439,17 +442,22 @@ static void test_tree(void)
     CHECK_EQ(run(&dump_module, "--help", NULL, NULL), 0);
     CHECK_EQ(run(&dump_module, "a.hlp", NULL, NULL), 1);
 }
+#endif
 
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
     CHECK_EQ(mem_init(150000UL, 100000UL, 0), GE_OK);
+#ifdef GUS_FULL
     GT_RUN(test_journal);
+#endif
     GT_RUN(test_help);
     GT_RUN(test_dict);
     GT_RUN(test_index);
+#ifdef GUS_FULL
     GT_RUN(test_migrate);
     GT_RUN(test_tree);
+#endif
     CHECK_EQ(mem_locks(), 0);
     mem_shutdown();
     return GT_END();

@@ -73,7 +73,7 @@ int wr_import(const char *path, int reflow)
         rc = wr_doc_adopt(&d, tx, abs, 0);
     rc = wr_show(d, rc, os_path_base(path), NULL);
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_WR_IMPORTED), os_path_base(path));
+        app_notifyf(tui_str(STR_WR_IMPORTED), os_path_base(path));
     return rc;
 }
 

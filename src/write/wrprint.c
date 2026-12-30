@@ -329,7 +329,7 @@ static int export_to(WrWin *w, const char *path, int fmt, int width, int view)
     if (rc != GE_OK)
         wr_error(STR_WR_CANNOT_EXPORT, os_path_base(path), rc);
     else
-        tui_status_msgf(tui_str(STR_WR_SAVED), os_path_base(path));
+        app_notifyf(tui_str(STR_WR_SAVED), os_path_base(path));
     return rc;
 }
 

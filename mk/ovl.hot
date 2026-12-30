@@ -137,10 +137,10 @@ shwin_h: command paint changed sets_prop sh_current sh_go move wants_text \
 shedit_h: sh_newline sh_tab body_style
 plkeys_h: pl_key pl_status pl_prio pl_level pl_date number
 pltext_h: pl_near_date pl_find pl_after pl_mark \
-	pl_head pl_short_date pl_card pl_role add pl_foot put label_of put_field \
+	pl_head pl_short_date pl_card pl_role add pl_foot pl_due_text put label_of put_field \
 	put_due put_repeat put_after put_time pl_details
 plchart_h: pl_span cell_of fill lead pl_bar
-plmain_h: pl_list details_at foot column line_of add head_text modes_at \
+plmain_h: pl_list details_at foot column pl_line_of add head_text modes_at \
 	paint_head pl_damage_head pl_put_cursor paint_foot paint_board paint cell \
 	role moved show_details paint_pane damage_mark pl_set_col pl_seek event letter find_key find_mode command \
 	cmd_state
@@ -226,7 +226,7 @@ edview_h: bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
 edcmd_h: delete_line delete_word pattr_of first_pattr style_command set_mode ed_cmd_state
 edtext_h: ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
 	change_attr all_have ed_toggle_attr ed_plain ed_set_para undo_redo \
-	ed_newline ed_remove_plain add_cells new_first styles_fit at_object
+	ed_newline ed_remove_plain add_cells new_first no_style at_object
 edpaint_h: look put_tab paint_break ed_paint_range
 edmove_h: line_edge para_up para_down ed_mouse
 edrows_h: ed_rows_check jump ed_tall_change tall_line tall_above
