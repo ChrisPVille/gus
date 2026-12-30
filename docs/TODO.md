@@ -172,3 +172,10 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
 - RTF, LaTeX and troff in the DOS edition, to look at again after the overlay gates of
   DR-20. These are in now; 4 KB of resident memory are free.
 - Typing accented letters: Phase 5 (PR-22, FF-1).
+
+## Noted while the tree was put in order (2026-12-31)
+
+- The version stands in two places, `VERSION` and `GUS_VERSION_STR` in `src/include/gus.h`; `make dist` refuses when they differ. Generate the one from the other.
+- A new version needs a file `docs/RELEASE-<version>.md` before `make dist` works.
+- `t_notes_save` (host only), `test_error`: with more than a second between writing a note and its journal a recovery dialog appears; the product allows one second (`src/notes/ntnote.c`). The test takes milliseconds there, so it passes; it would not on a very slow host.
+- `compile_flags.txt` reads generated headers from `build/gen`, which exists only after a plain `make`.
