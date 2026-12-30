@@ -123,15 +123,15 @@ string STR_CL_IN " in"
 string STR_CL_DAY_N "day %d"
 string STR_CL_NTH_DAY "the %s day"
 string STR_CL_UNTIL " until "
-string STR_CL_TIMES ", %u times"
+string STR_CL_TIMES ", %u time%{|s}"
 string STR_CL_ODD_RULE "in a way that Cal does not know"
 
 # ---- strings: reminders ----
 string STR_CL_REMINDER "Reminder "
 string STR_CL_NO_REMINDER "none"
 string STR_CL_R_START "at the start"
-string STR_CL_R_AFTER "%ld minutes after the start"
-string STR_CL_R_MIN "%ld minutes before"
+string STR_CL_R_AFTER "%ld minute%{|s} after the start"
+string STR_CL_R_MIN "%ld minute%{|s} before"
 string STR_CL_R_HOUR "%ld hour before"
 string STR_CL_R_HOURS "%ld hours before"
 string STR_CL_R_DAY "%ld day before"
@@ -205,7 +205,7 @@ string STR_CL_INVITE_NAME "invite.ics"
 string STR_CL_INVITED "%s written: send it to those who take part; import their answers"
 string STR_CL_NOBODY "Nobody takes part in this event yet.\nAdd people under Attendees in its form."
 string STR_CL_NO_ORGANIZER "Who invites? Enter an organizer under Attendees in the form\nof the event, or choose This Is Me on your own card in Cards."
-string STR_CL_ANSWERED "The answers to %u events were taken over"
+string STR_CL_ANSWERED "The answers to %u event%{|s} were taken over"
 
 # ---- strings: finding ----
 string STR_CL_FIND "Find Event"
@@ -216,14 +216,14 @@ string STR_CL_IMPORT "Import Events"
 string STR_CL_IMPORT_TO "Import into"
 string STR_CL_IMPORTING "Reading the events ..."
 string STR_CL_ASK_IMPORT "Add the events of %s to your calendar?"
-string STR_CL_IMPORTED "%u events added, %u replaced"
-string STR_CL_IMPORTED_OLD "%u events added, %u replaced; %u left out: those in the calendar are newer"
-string STR_CL_IMPORTED_BUT "%u events read; %u have something that Cal does not know"
-string STR_CL_IMPORTED_CSV "%u events added; %u columns have names that Cal does not know"
+string STR_CL_IMPORTED "%u event%{|s} added, %u replaced"
+string STR_CL_IMPORTED_OLD "%u event%{|s} added, %u replaced; %u left out: those in the calendar are newer"
+string STR_CL_IMPORTED_BUT "%u event%{|s} read; %u %{has|have} something that Cal does not know"
+string STR_CL_IMPORTED_CSV "%u event%{|s} added; %u column%{|s} %{has a name|have names} that Cal does not know"
 string STR_CL_CANNOT_IMPORT "import the events"
 string STR_CL_EXPORT "Export Events"
 string STR_CL_EXPORT_NAME "calendar.ics"
-string STR_CL_EXPORTED "%u events written to %s"
+string STR_CL_EXPORTED "%u event%{|s} written to %s"
 string STR_CL_CANNOT_EXPORT "export the events"
 string STR_CL_FORMATS "The name of the file must end in .ics or .csv.\nFor pages use Print."
 
@@ -260,7 +260,7 @@ menu MENU_CAL
     separator
     item "&Find..." cal.find
   end
-  popup "E&vent"
+  popup "Eve&nt"
     item "&New..." cal.new
     item "&Open..." cal.edit
     item "N&otes..." cal.notes

@@ -291,7 +291,7 @@ static void test_records(void)
     CHECK_EQ(send("beta", "a/plan.grf", 0), GE_OK);
     CHECK_EQ(merge("b"), GE_OK);
     CHECK(says("2 records added"));
-    CHECK(says("1 records changed"));
+    CHECK(says("1 record changed"));
     b = book("b/plan.grf");
     CHECK_EQ(rec_count(rec_of(b)), 5);
     CHECK_STR(note(b, "one", 3), "changed\nby a");
@@ -302,8 +302,8 @@ static void test_records(void)
     doc_close(b);
     CHECK_EQ(send(alpha, "b/plan.grf", 0), GE_OK);
     CHECK_EQ(merge("a"), GE_OK);
-    CHECK(says("1 records added"));
-    CHECK(says("1 records changed"));
+    CHECK(says("1 record added"));
+    CHECK(says("1 record changed"));
     a = book("a/plan.grf");
     CHECK_EQ(rec_count(rec_of(a)), 5);
     CHECK_STR(note(a, "two", 3), "changed by b");
@@ -319,7 +319,7 @@ static void test_records(void)
     done(b);
     CHECK_EQ(send("beta", "a/plan.grf", 0), GE_OK);
     CHECK_EQ(merge("b"), GE_OK);
-    CHECK(says("1 records deleted"));
+    CHECK(says("1 record deleted"));
     CHECK(says("plan-1.grf: 2 records that"));
     b = book("b/plan.grf");
     CHECK_STR(note(b, "one", 3), "b's");
@@ -372,7 +372,7 @@ static void test_kin(void)
     CHECK(!there("b/kin-1.grf"));
     CHECK_EQ(send(alpha, "b/kin.grf", 0), GE_OK);
     CHECK_EQ(merge("a"), GE_OK);
-    CHECK(says("1 records added"));
+    CHECK(says("1 record added"));
     /* And here not. */
     d = book("a/not.grf");
     add(d, "one", "");

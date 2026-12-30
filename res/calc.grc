@@ -232,7 +232,7 @@ string STR_CA_LOCK_TITLE "In Use"
 string STR_CA_LOCKED "%s is being changed by\n%s on %s, since %s %s.\n\nYou can read it, or save it under another name."
 string STR_CA_NO_JOURNAL "%s can only be read: your changes could not be kept safe.\nThe hidden file beside it for that cannot be written.\n\nYou can save it under another name in another directory."
 string STR_CA_RECOVER_TITLE "Recovery"
-string STR_CA_RECOVERED "GUS ended without saving %s.\n%lu changes were restored. They are not saved in the file yet."
+string STR_CA_RECOVERED "GUS ended without saving %s.\n%lu change%{|s} %{was|were} restored. %{It is|They are} not saved in the file yet."
 string STR_CA_DROPPED "Changes to %s that were not saved could not be restored:\nthe file has been changed since."
 string STR_CA_IMPORT "Import"
 string STR_CA_IMPORTED "Made a new workbook from %s"
@@ -626,7 +626,7 @@ menu MENU_CHART
     separator
     item "&Delete Chart" calc.chart.delete
   end
-  popup "&Chart"
+  popup "Char&t"
     item "&Bars" calc.chart.bar
     item "&Lines" calc.chart.line
     item "&Scatter" calc.chart.scatter

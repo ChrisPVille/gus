@@ -50,7 +50,7 @@ static void test_files(void)
     CHECK(tl_heard(", directory, 1 of 7"));
     tl_none();
     tl_key(SK_END);
-    CHECK(tl_heard(", 1 bytes, 20"));
+    CHECK(tl_heard(", 1 byte, 20"));
     CHECK(tl_heard(", 7 of 7"));
     tl_none();
     tl_key(SK_INS);                     /* the rest of the line changes */

@@ -35,9 +35,13 @@ static int exempt(const TxStore *t, u32 pos)
     return (tx_attr(t, pos) & (TXA_FIELD | TXA_RAW | TXA_SUG_DEL)) != 0;
 }
 
-static int code_para(const TxStore *t, u32 pos)
+/* Code, or an object: a chart, a section, a picture. */
+static int code_para(const TxDoc *tx, u32 pos)
 {
-    return (tx_para_attr(t, pos) & TXP_STYLE) == TXS_CODE;
+    const u16 style = tx_para_attr(tx->text, pos) & TXP_STYLE;
+
+    return style == TXS_CODE ||
+           (style >= TXS_USER && wr_object(tx, style) != WO_NONE);
 }
 
 static int in_word(u8 c)
@@ -337,7 +341,7 @@ static void check_line(WrWin *w, WrLine *e)
     int bad;
 
     n = e->from + e->len <= tx_len(t) ? tx_read(t, e->from, text, e->len) : 0;
-    if (n == 0 || code_para(t, e->from)) {
+    if (n == 0 || code_para(w->d->tx, e->from)) {
         set_marks(w, e, 0, CHECK_MAX + 1, 0, 0);
         e->next = e->len;
         return;
@@ -492,8 +496,9 @@ static u16 read_chunk(const TxStore *t, u32 pos, u8 *buf)
 
 /* Finds the next misspelled word from c.pos up to stop. GE_OK, GE_NOTFOUND
  * or GE_CANCEL. */
-static int find_wrong(const TxStore *t, u32 stop)
+static int find_wrong(const TxDoc *tx, u32 stop)
 {
+    const TxStore *t = tx->text;
     static u8 buf[CHUNK];
     const u32 per = tx_len(t) / 1000 + 1;
     u16 n, from, at, len;
@@ -501,7 +506,7 @@ static int find_wrong(const TxStore *t, u32 stop)
     while (c.pos < stop) {
         if (tui_progress_update((u16)GUS_MIN(c.pos / per, 1000)) != GE_OK)
             return GE_CANCEL;
-        if (code_para(t, c.pos)) {
+        if (code_para(tx, c.pos)) {
             c.pos = tx_para_end(t, c.pos) + 1;
             continue;
         }
@@ -684,7 +689,7 @@ void wr_spell_dialog(WrWin *w)
     stop = tx_len(t);
     for (;;) {
         tui_progress_begin(tui_str(STR_WR_SPELL), tui_str(STR_WR_CHECKING));
-        rc = find_wrong(t, stop);
+        rc = find_wrong(w->d->tx, stop);
         tui_progress_end();
         if (rc == GE_OK) {
             if (!treat(w, &stop))

@@ -367,6 +367,8 @@ typedef struct PrCell {
     u8 done;
 } PrCell;
 
+#define PR_BAR_W 1000L          /* thickness of change bars; no table has rules
+                                 * like that, see pr_cells.c */
 /* A laid-out line in the queue: this header and then its operations. The
  * operations have absolute x and y relative to the top of the line. */
 #define PR_REC_LINE 0

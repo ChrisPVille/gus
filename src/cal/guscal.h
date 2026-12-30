@@ -49,6 +49,14 @@ CalWith *cal_with(const char *name, const char *mail);
 int cal_with_next(CalWith *w, CalHit *hit);
 void cal_with_end(CalWith *w);          /* NULL is ignored */
 
+/* The day it is for the user at a time in UTC: by the setting cal.zone, else by
+ * the clock of the system. */
+#ifdef GUS_DOS                  /* the clock of a PC is the user's */
+#define cal_day_at(utc) ((i32)(((utc) + (u32)os_tz_offset(utc)) / 86400UL))
+#else
+i32 cal_day_at(u32 utc);
+#endif
+
 /* Shows the user's own calendars on a day, in the view used last. */
 int cal_show(i32 day);
 

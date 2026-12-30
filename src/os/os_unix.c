@@ -856,9 +856,16 @@ int os_user_name(char *buf, u16 size)
     return copy_out(buf, size, s);
 }
 
+static char given[32];
+
 void os_user_given(const char *name)
 {
-    (void)name;
+    strncpy(given, name, sizeof given - 1);
+}
+
+int os_author_name(char *buf, u16 size)
+{
+    return given[0] ? copy_out(buf, size, given) : os_user_name(buf, size);
 }
 
 int os_host_name(char *buf, u16 size)

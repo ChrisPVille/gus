@@ -128,6 +128,29 @@ static const Fill *name_at(const Make *m, const char *s, u16 n)
     return NULL;
 }
 
+/* The bytes of a name at `at` that stands for nothing, 0: there is no such. In a
+ * list like "{date}, {time}, {place}" the comma in front goes with it, or that
+ * behind it if it is the first. */
+static u16 nothing_at(const Make *m, const TxStore *t, u32 at, int first)
+{
+    char s[14];
+    const u16 n = tx_read(t, at, (u8 *)s, sizeof s);
+    u16 skip = 0, k;
+    const Fill *f;
+
+    if (n > 2 && s[0] == ',' && s[1] == ' ')
+        skip = 2;
+    if (n <= skip || s[skip] != '{')
+        return 0;
+    f = name_at(m, s + skip, (u16)(n - skip));
+    if (f == NULL || f->lines || (f->text != NULL && f->text[0]))
+        return 0;
+    k = (u16)(skip + strlen(f->name) + 2);
+    if (first && n >= k + 2 && s[k] == ',' && s[k + 1] == ' ')
+        k += 2;
+    return k;
+}
+
 /* Copies a paragraph of the template once. */
 static void copy_para(Make *m, const TxStore *t, u32 at, u32 end)
 {
@@ -135,8 +158,14 @@ static void copy_para(Make *m, const TxStore *t, u32 at, u32 end)
     const Fill *f;
     const char *s;
     u16 attr, n;
+    int first = 1;
 
     while (at < end && m->rc == GE_OK) {
+        n = nothing_at(m, t, at, first);
+        at += n;
+        if (n > 0)
+            continue;
+        first = 0;
         attr = tx_attr(t, at);
         ahead[0] = (char)tx_char(t, at);
         if (ahead[0] == '{') {

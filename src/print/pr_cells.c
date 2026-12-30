@@ -223,6 +223,14 @@ static int cells_rule(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1,
         return GE_OK;
     }
     if (x0 == x1) {
+        /* A change bar comes behind the text of its line, and stands in the row
+         * of that. A line may begin and end in others. */
+        if (width == PR_BAR_W && s->seen && s->y >= y0 && s->y < y1 &&
+            y1 - y0 < 2 * (o->page->height / c->rows)) {
+            vertical(c, scale(x0, o->page->width, c->cols), s->row,
+                     (u8)GUS_MIN(s->row + 1, c->rows));
+            return GE_OK;
+        }
         i = scale(y1 - 1, o->page->height, c->rows);
         vertical(c, scale(x0, o->page->width, c->cols), row,
                  (u8)GUS_MIN(i + 1, c->rows));

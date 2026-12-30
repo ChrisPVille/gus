@@ -314,6 +314,34 @@ static void test_trouble(void)
     check_clean("k.ty");
 }
 
+/* A long path loses directories in its middle, never letters of its name. */
+static void test_path_fit(void)
+{
+    static const char deep[] = "/home/ann/papers/2026/spring/drafts/for the "
+                               "printer/second round/out/report of may.gw";
+    char buf[100], text[100];
+
+    CHECK(tk_open_mem(80, 25));
+    CHECK_STR(app_path_fit(buf, sizeof buf, "/home/ann/a.gw", "%s"),
+              "/home/ann/a.gw");
+    CHECK_STR(app_path_fit(buf, sizeof buf, deep, "Files copied: %u, to %s"),
+              "/home/.../second round/out/report of may.gw");
+    gus_fmt(text, sizeof text, "Files copied: %u, to %s", 1, buf);
+    CHECK(strlen(text) < 78);
+    /* No room for the beginning, or for anything but the name. */
+    CHECK_STR(app_path_fit(buf, 30, deep, ""), "/home/.../report of may.gw");
+    CHECK_STR(app_path_fit(buf, 25, deep, ""), ".../out/report of may.gw");
+    CHECK_STR(app_path_fit(buf, 21, deep, ""), ".../report of may.gw");
+    CHECK_STR(app_path_fit(buf, 30, "C:\\GUS\\WORK\\LETTERS\\MAY\\"
+                           "FIRST.GW", ""), "C:\\...\\LETTERS\\MAY\\FIRST.GW");
+    /* A directory with a separator at its end; nothing to leave out. */
+    CHECK_STR(app_path_fit(buf, 20, "/home/ann/papers/2026/", ""),
+              "/home/.../2026/");
+    CHECK_STR(app_path_fit(buf, 12, "a-long-name-alone.gw", ""),
+              "a-long-name");
+    tk_close();
+}
+
 int main(int argc, char **argv)
 {
     (void)held;
@@ -327,6 +355,7 @@ int main(int argc, char **argv)
     GT_RUN(test_listing);
     GT_RUN(test_view);
     GT_RUN(test_trouble);
+    GT_RUN(test_path_fit);
     tk_end();
     return GT_END();
 }

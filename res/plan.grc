@@ -158,8 +158,8 @@ string STR_PL_TOO_MUCH "Too many conditions at once: tasks of any date are shown
 string STR_PL_FOOT_AFTER ", after "
 string STR_PL_DUE_DONE "%s"
 string STR_PL_DUE_TODAY "%s (today)"
-string STR_PL_DUE_LATE "%s (%ld days late)"
-string STR_PL_DUE_IN "%s (in %ld days)"
+string STR_PL_DUE_LATE "%s (%ld day%{|s} late)"
+string STR_PL_DUE_IN "%s (in %ld day%{|s})"
 string STR_PL_LN_DAY ", %ld day"
 string STR_PL_LN_DAYS ", %ld days"
 string STR_PL_LN_CHOSEN "The highlighted task:"
@@ -175,10 +175,10 @@ string STR_PL_NO_TITLE "Enter a title."
 string STR_PL_BAD_SPAN "The task is due before it starts."
 string STR_PL_DUE "Due Date"
 string STR_PL_DELETED "Deleted %s   ~%s~ takes it back"
-string STR_PL_DELETED_N "Deleted %s and %u subtasks   ~%s~ takes it back"
+string STR_PL_DELETED_N "Deleted %s and %u subtask%{|s}   ~%s~ takes it back"
 string STR_PL_ADDED "Added to your tasks: %s"
 string STR_PL_CANNOT_ADD "add the task"
-string STR_PL_DONE_ALL "Done, with %u subtasks"
+string STR_PL_DONE_ALL "Done, with %u subtask%{|s}"
 string STR_PL_AGAIN "Done. The next one is due %s"
 string STR_PL_NOWHERE "The task cannot go further there"
 string STR_PL_NOT_SORTED "Only the outline and the chart have an order of your own"
@@ -196,8 +196,8 @@ string STR_PL_REMIND_DUE "Reminder: %s, due %s"
 # ---- strings: import and export ----
 string STR_PL_IMPORT "Import Tasks"
 string STR_PL_IMPORTING "Reading the tasks ..."
-string STR_PL_IMPORTED "%u tasks added"
-string STR_PL_IMPORTED_BUT "%u tasks added; %u columns have names that Plan does not know"
+string STR_PL_IMPORTED "%u task%{|s} added"
+string STR_PL_IMPORTED_BUT "%u task%{|s} added; %u column%{|s} %{has a name|have names} that Plan does not know"
 string STR_PL_CANNOT_IMPORT "import the tasks"
 string STR_PL_EXPORT "Export Tasks"
 string STR_PL_EXPORT_NAME "tasks.ics"
@@ -254,7 +254,7 @@ menu MENU_PLAN
     item "Move &Left" plan.left
     item "Move Ri&ght" plan.right
   end
-  popup "&Task"
+  popup "Tas&k"
     item "&New..." plan.new
     item "New &Subtask..." plan.sub
     item "&Edit..." plan.edit
@@ -287,7 +287,7 @@ menu MENU_PLAN
     separator
     item "&Home" desk.home
   end
-  popup "&Chart"
+  popup "Char&t"
     item "Go to &Today" plan.today
     item "&Larger Scale" plan.zoomin
     item "&Smaller Scale" plan.zoomout

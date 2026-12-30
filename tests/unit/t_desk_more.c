@@ -468,12 +468,12 @@ static void test_activity(void)
     CHECK(dt_sees("sub/idea.gw"));
     CHECK(dt_sees("notes.txt"));
     CHECK(dt_sees("file written; no history"));
-    CHECK_EQ(os_user_name(me, sizeof me), GE_OK);
+    CHECK_EQ(os_author_name(me, sizeof me), GE_OK);
     CHECK(dt_sees(me));
     /* One document: a row for each save. */
     CHECK_EQ(dk_activity("act/plan.gw"), GE_OK);
     settle();
-    CHECK(dt_sees("saved, 1 changes  for Bob"));
+    CHECK(dt_sees("saved, 1 change  for Bob"));
     cmd(CMD_EDIT_BOTTOM, NULL);
     CHECK_EQ(cmd(CMD_DESK_SELECT, NULL), GE_OK);
     CHECK_STR(tui_win_class(tui_win_active())->name, "write");

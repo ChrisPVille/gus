@@ -21,10 +21,16 @@ typedef struct Pub {
     IoWr w;
     u8 *buf;
     char from[GUS_PATH_MAX];    /* the note being written */
+    char name[GUS_PATH_MAX];    /* of a copy */
     AppLink link;
     u16 files;
-    u32 copied[COPIES];         /* nt_hash of the paths */
+    struct {                    /* files copied */
+        u32 path, name;         /* checksums: of where it was, and of its name
+                                 * in "files", in small letters */
+        u16 nth;                /* 2: the second of its name, "report-2.gw" */
+    } copied[COPIES];
     u16 ncopied;
+    u16 lost;                   /* files that could not be copied */
     int rc;                     /* of a copy */
     /* the list that is open */
     u8 depth;
@@ -116,11 +122,34 @@ static int close_file(Pub *p, OsFile f, int rc)
     return rc == GE_OK ? rc2 : rc;
 }
 
-/* Copies a file to "files". 0: it is not published. */
-static int copy(Pub *p, const char *path)
+/* The name of a copy: that of the file, or "report-2.gw" for the second file of
+ * this name. Returns its checksum. */
+static u32 copy_name(char *buf, u16 size, const char *path, u16 nth)
+{
+    const char *base = os_path_base(path), *ext = os_path_ext(path);
+    u32 crc = 0;
+    u8 c;
+
+    gus_strlcpy(buf, base, size);
+    if (nth > 1)
+        gus_fmt(buf + strlen(base) - strlen(ext) - (*ext != 0),
+                (u16)(size - strlen(base)), "-%u%s%s", (unsigned)nth,
+                *ext ? "." : "", ext);
+    for (base = buf; *base; base++) {
+        c = (u8)gus_tolower((u8)*base);
+        crc = gus_crc32(crc, &c, 1);
+    }
+    return crc;
+}
+
+/* Copies a file to "files", and puts its name there into name. 0: it is not
+ * published. */
+static int copy(Pub *p, const char *path, char *name, u16 size)
 {
     char dir[GUS_PATH_MAX], to[GUS_PATH_MAX];
-    const u32 hash = nt_hash(path);
+    const u32 hash = gus_crc32(0, (const u8 *)path, (u16)strlen(path));
+    u16 nth = 1;
+    u32 as;
     OsFile in, out;
     OsStat st;
     u8 *buf;
@@ -132,12 +161,22 @@ static int copy(Pub *p, const char *path)
         os_stat(path, &st) != GE_OK || st.is_dir)
         return 0;
     for (i = 0; i < p->ncopied; i++)
-        if (p->copied[i] == hash)
+        if (p->copied[i].path == hash) {
+            (void)copy_name(name, size, path, p->copied[i].nth);
             return 1;
+        }
+    /* Another file may have this name. */
+    do {
+        as = copy_name(name, size, path, nth);
+        for (i = 0; i < p->ncopied && p->copied[i].name != as; i++)
+            ;
+    } while (i < p->ncopied && nth++ < COPIES);
     if (p->ncopied == COPIES ||
         os_path_join(dir, sizeof dir, p->dir, "files") != GE_OK ||
-        os_path_join(to, sizeof to, dir, os_path_base(path)) != GE_OK)
+        os_path_join(to, sizeof to, dir, name) != GE_OK) {
+        p->lost++;
         return 0;
+    }
     rc = os_mkdir(dir);
     if (rc != GE_OK && rc != GE_EXISTS) {
         p->rc = rc;
@@ -147,6 +186,7 @@ static int copy(Pub *p, const char *path)
     in = buf != NULL ? os_open(path, OS_RD) : (OsFile)GE_NOMEM;
     if (in < 0) {
         mem_pfree(buf);
+        p->lost++;
         return 0;
     }
     out = os_open(to, OS_WR | OS_CREATE | OS_TRUNC);
@@ -162,7 +202,9 @@ static int copy(Pub *p, const char *path)
         p->rc = rc;
         return 0;
     }
-    p->copied[p->ncopied++] = hash;
+    p->copied[p->ncopied].path = hash;
+    p->copied[p->ncopied].name = as;
+    p->copied[p->ncopied++].nth = nth;
     p->files++;
     return 1;
 }
@@ -198,6 +240,7 @@ static void put_link(Pub *p, const char *s, u16 n)
     char title[NT_TITLE], path[GUS_PATH_MAX];
     const char *label;
     u16 id;
+    int rc;
 
     if (!app_link_parse(&p->link, s, n)) {
         gus_strlcpy(title, s + 2, (u16)GUS_MIN(n - 3U, sizeof title));
@@ -209,16 +252,18 @@ static void put_link(Pub *p, const char *s, u16 n)
         return;
     }
     label = p->link.label[0] ? p->link.label : os_path_base(p->link.path);
-    if (app_link_path(&p->link, p->from, path, sizeof path) != GE_OK) {
+    rc = app_link_path(&p->link, p->from, path, sizeof path);
+    if (rc != GE_OK) {
+        p->lost += rc == GE_TOOBIG;
         put_text(&p->w, label);
         return;
     }
     id = note_of(p, path);
     if (id != NT_NONE) {
         put_page_link(p, id, label);
-    } else if (copy(p, path)) {
+    } else if (copy(p, path, p->name, sizeof p->name)) {
         io_puts(&p->w, "<a href=\"files/");
-        put_url(&p->w, os_path_base(path));
+        put_url(&p->w, p->name);
         io_puts(&p->w, "\">");
         put_text(&p->w, label);
         io_puts(&p->w, "</a>");
@@ -494,13 +539,13 @@ static int index_page(Pub *p)
 }
 
 int nt_publish(NtBook *b, const char *dir, int (*progress)(u16 permille),
-               u16 *files)
+               u16 *files, u16 *lost)
 {
     Pub *p = (Pub *)mem_pcalloc(sizeof *p);
     int rc = GE_NOMEM;
     u16 i;
 
-    *files = 0;
+    *files = *lost = 0;
     if (p != NULL)
         p->buf = (u8 *)mem_palloc(BUF);
     if (p != NULL && p->buf != NULL) {
@@ -521,6 +566,7 @@ int nt_publish(NtBook *b, const char *dir, int (*progress)(u16 permille),
         if (rc == GE_OK)
             rc = index_page(p);
         *files = p->files;
+        *lost = p->lost;
         mem_pfree(p->buf);
     }
     mem_pfree(p);
@@ -529,8 +575,8 @@ int nt_publish(NtBook *b, const char *dir, int (*progress)(u16 permille),
 
 int nt_publish_ask(Notes *n, const char *dir)
 {
-    char path[GUS_PATH_MAX], title[40], label[40];
-    u16 files;
+    char path[GUS_PATH_MAX], title[40], label[40], shown[100];
+    u16 files, lost;
     int rc;
 
     if (nt_save(n) != GE_OK)
@@ -549,13 +595,18 @@ int nt_publish_ask(Notes *n, const char *dir)
     /* What is waiting to be written has to be in the files. */
     nt_keep_end(n);
     tui_progress_begin(tui_str(STR_NT_PUBLISH), path);
-    rc = nt_publish(&n->book, path, tui_progress_update, &files);
+    rc = nt_publish(&n->book, path, tui_progress_update, &files, &lost);
     tui_progress_end();
     n->book.low = 0;
     nt_list_changed(n);
     if (rc == GE_OK)
-        app_notifyf(tui_str(STR_NT_PUBLISHED), (unsigned)files, path);
+        app_notifyf(tui_str(STR_NT_PUBLISHED), (unsigned)files,
+                    app_path_fit(shown, sizeof shown, path,
+                                 tui_str(STR_NT_PUBLISHED)));
     else if (rc != GE_CANCEL)
         nt_error(STR_NT_CANNOT_PUBLISH, path, rc);
+    if (rc == GE_OK && lost > 0)
+        tui_msgboxf(tui_str(STR_NT_PUBLISH), TUI_MB_OK,
+                    tui_str(STR_NT_PUB_LOST), (unsigned)lost);
     return rc;
 }

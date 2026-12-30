@@ -258,7 +258,7 @@ u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap)
     char num[16];
     const char *s;
     const char *spec;
-    int left, zero, width, is_long, len, i;
+    int left, zero, width, is_long, len, i, one = 0;
     u32 u;
     i32 v;
 
@@ -271,6 +271,16 @@ u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap)
             continue;
         }
         spec = fmt++;
+        if (*fmt == '{') {
+            for (i = one; *++fmt && *fmt != '}';)
+                if (*fmt == '|')
+                    i = !one;
+                else if (i)
+                    fmt_putc(&o, *fmt);
+            if (!*fmt)
+                fmt--;
+            continue;
+        }
         left = zero = width = is_long = 0;
         for (; *fmt == '-' || *fmt == '0'; fmt++) {
             if (*fmt == '-')
@@ -298,6 +308,7 @@ u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap)
         switch (*fmt) {
         case 'd':
             v = is_long ? (i32)va_arg(ap, long) : (i32)va_arg(ap, int);
+            one = v == 1;
             len = gus_itoa(v, num);
             break;
         case 'u':
@@ -305,6 +316,7 @@ u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap)
         case 'X':
             u = is_long ? (u32)va_arg(ap, unsigned long)
                         : (u32)va_arg(ap, unsigned int);
+            one = u == 1;
             len = *fmt == 'u' ? gus_utoa(u, num)
                               : fmt_hex(u, num, *fmt == 'X');
             break;

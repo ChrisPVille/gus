@@ -258,7 +258,7 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | SY-16 | Offline journals merged on reconnection. | P1 | both | Workgroup | 3 |  |  | planned |
 | SY-17 | Messages, notifications and shared record stores. | P1 | both | Workgroup | 3 |  |  | planned |
 | SY-18 | Follow mode. | P2 | both | Standalone | 2 |  |  | planned: the spec has it under co-editing, which needs the server of Phase 3 (SY-14) |
-| SY-19 | History thinning and retention settings. | P2 | both | Standalone | 2 |  | t_desk_more, t_dockeep | built: age rules and size are applied when a session closes a document; batch commands keep all versions within 64 KB |
+| SY-19 | History thinning and retention settings. | P2 | both | Standalone | 2 |  | t_desk_more, t_dockeep | built: age rules and size are applied in a pause while a document is open, soon after it was opened, and when a session closes it; batch commands keep all versions within 64 KB |
 | SY-20 | Check-out locks for design objects. | P2 | both | Standalone | 2 |  |  | planned: design objects come with Base in Phase 4 |
 | SY-21 | Partial copies: a client subscribes to part of a large workbook. | P3 | both | Standalone | 5 |  |  | planned |
 | SY-22 | Links between two servers. | P3 | both | Standalone | 5 |  |  | planned |

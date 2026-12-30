@@ -50,10 +50,10 @@ static int ts_next_para(void *ctx, PrPara *p)
 
 static int ts_next_run(void *ctx, PrRun *r)
 {
-    static const char keys[] = "bimushlnf";
+    static const char keys[] = "bimushlnfc";
     static const u16 bits[] = {
         PR_R_BOLD, PR_R_ITALIC, PR_R_MONO, PR_R_UNDER, PR_R_STRIKE,
-        PR_R_SUPER, PR_R_SUB, PR_R_NOTE, PR_R_FIELD
+        PR_R_SUPER, PR_R_SUB, PR_R_NOTE, PR_R_FIELD, PR_R_BAR
     };
     TSrc *s = (TSrc *)ctx;
     const TPara *t = s->para + s->next - 1;

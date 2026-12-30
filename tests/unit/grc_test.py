@@ -46,6 +46,11 @@ ERRORS = [
     ('menu MENU_A\n popup "X"\n popup "Y"\n popup "Z"\n  separator\n'
      ' end\n end\n end\nend', 8, "one level"),
     ('menu MENU_A\n popup "X"\n  separator\n end', 5, "no 'end'"),
+    # The marked letters of a menu bar: each once, and none that is a key everywhere.
+    ('menu MENU_A\n popup "&X"\n  separator\n end\n popup "Y&x"\n  separator\n end\nend', 9,
+     '"&X" and "Y&x" have the same marked letter'),
+    ('menu MENU_A\n popup "&X"\n  separator\n end\n popup "A&&&b"\n  separator\n end\nend\n'
+     'keymap k\n * Alt+b a.b\nend', 9, 'Alt+B cannot open "A&&&b": it is a.b everywhere (e.grc:14)'),
     ('dialog DLG_A "T" 20 5\n label - 0 0 19 "x"\nend', 6, "client area"),
     ('dialog DLG_A "T" 20 5\n edit - 0 0 9 max=300\nend', 6, "from 1 to 255"),
     ('dialog DLG_A "T" 20 5\n check - 0 0 9 "x" max=3\nend', 6,

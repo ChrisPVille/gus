@@ -265,6 +265,41 @@ static void test_sheet(void)
 }
 
 /* Runs longer than the buffer and across the store's chunks. */
+static void load_sheet(GssSheet *s, const char *text)
+{
+    IoRd r;
+
+    io_rd_mem(&r, (const u8 *)text, (u16)strlen(text));
+    CHECK_EQ(gss_load(s, &r, NULL), GE_OK);
+}
+
+/* Header and footer follow the body unless the sheet has styles for them. */
+static void test_heads(void)
+{
+    GssSheet *s;
+    PrPage p;
+
+    CHECK_EQ(gss_new(&s), GE_OK);
+    CHECK_EQ(pr_page_default(&p, "a4"), GE_OK);
+    gss_page_fonts(&p, s);
+    CHECK_EQ(p.header_font, PR_TIMES);
+    CHECK_EQ(p.footer_font, PR_TIMES);
+    CHECK_EQ(p.footer_size, PR_PT(10));
+    load_sheet(s, "%gus style 1\n@p font=helv-italic size=12\n");
+    gss_page_fonts(&p, s);
+    CHECK_EQ(p.header_font, PR_HELV);
+    CHECK_EQ(p.footer_font, PR_HELV);
+    CHECK_EQ(p.footer_size, PR_PT(10));
+    load_sheet(s, "%gus style 1\n@p font=helv\n"
+               "@footer font=courier-bold size=8\n");
+    gss_page_fonts(&p, s);
+    CHECK_EQ(p.header_font, PR_HELV);
+    CHECK_EQ(p.header_size, PR_PT(10));
+    CHECK_EQ(p.footer_font, PR_COURIER + PR_F_BOLD);
+    CHECK_EQ(p.footer_size, PR_PT(8));
+    gss_free(s);
+}
+
 static void test_long_runs(void)
 {
     static u8 part[1000];
@@ -681,6 +716,7 @@ int main(int argc, char **argv)
     GT_RUN(test_long_lists);
     GT_RUN(test_tables);
     GT_RUN(test_sheet);
+    GT_RUN(test_heads);
     GT_RUN(test_long_runs);
     GT_RUN(test_page);
     GT_RUN(test_layout);

@@ -220,6 +220,7 @@ static void set_pages(WrMergeJob *m)
     PrPage *p = &m->page;
 
     (void)gss_page_setup(m->form, p, NULL);
+    gss_page_fonts(p, m->sheet);
     if (m->how.kind == WR_MP_LABELS) {
         m->paper = *p;
         p->width /= m->how.across;

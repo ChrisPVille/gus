@@ -128,6 +128,8 @@ struct WrSource {
     u16 nfields, used;          /* bytes of names[] */
     u16 all, rows;              /* rows there are, and wanted */
     MemH pick;                  /* u16[]: the rows that are wanted, 0: all */
+    const char *text;           /* looked for: rows is not all yet */
+    u16 field, next;            /* where, and in which row */
     u8 shown;                   /* only what a window of Cards shows is there */
     char path[GUS_PATH_MAX];
 };
@@ -142,6 +144,11 @@ void wr_src_get(WrSource *s, u16 row, u16 field, char *buf, u16 size);
  * Cards the field "group" picks the people of a group (CD-5). GE_NOTFOUND: no
  * such field. */
 int wr_src_where(WrSource *s, const char *field, const char *text);
+/* The same in idle time: pick begins, then more() works for ms milliseconds
+ * (0: to the end) and returns 1 while there is more to do. text has to stay
+ * where it is until then. */
+int wr_src_pick(WrSource *s, const char *field, const char *text);
+int wr_src_more(WrSource *s, u16 ms);
 
 /* ================= mail merge: the texts (wrmerge.c) ================= */
 /* The field code "merge NAME" stands for a field of the data. */

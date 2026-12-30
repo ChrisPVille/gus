@@ -107,7 +107,7 @@ static int own_book(RecBook **b)
  * the status line only: the others are still of use. */
 static void add_shared(Pick *p)
 {
-    char path[GUS_PATH_MAX], name[14], *dot;
+    char path[GUS_PATH_MAX], name[14], rest[80], shown[100], *dot;
     RecBook *b;
     int i, rc;
 
@@ -122,8 +122,13 @@ static void add_shared(Pick *p)
         rc = rec_book_peek(&b, &cd_type, path);
         if (rc == GE_OK)
             rc = add_source(p, b, name);
-        if (rc != GE_OK)
-            tui_status_msgf(tui_str(STR_CD_NO_SHARED), path, tui_reason(rc));
+        if (rc != GE_OK) {
+            gus_fmt(rest, sizeof rest, tui_str(STR_CD_NO_SHARED), "",
+                    tui_reason(rc));
+            tui_status_msgf(tui_str(STR_CD_NO_SHARED),
+                            app_path_fit(shown, sizeof shown, path, rest),
+                            tui_reason(rc));
+        }
     }
 }
 

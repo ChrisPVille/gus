@@ -107,7 +107,8 @@ form, and `gus keys --maps` the names of the maps.
 string STR_SAVED "Saved %s"
 ```
 
-Available as `tui_str(STR_SAVED)`.
+Available as `tui_str(STR_SAVED)`. Behind a number, `%{one|many}` is the first text
+if that was 1 and the second if not: `"%u file%{|s} %{was|were} copied"`.
 
 ## Menus
 
@@ -133,6 +134,10 @@ popups (one level of nesting). An item names a command; the kit shows that
 command's key from the active key map at the right edge, greys the item
 when `tui_cmd_state` lacks `TUI_CS_ENABLED`, and shows a check mark with
 `TUI_CS_CHECKED`. `item "Label" command "argument"` passes an argument.
+
+The marked letter of a popup in the bar opens it with Alt. It has to be there once
+in the bar, and must not be an Alt key that a map binds everywhere (`*`), which
+would come first: the compiler refuses both. A menu with one popup has no bar.
 
 `extend "&Help"`, items, `end` at the top level adds items to the popup of this
 label in every menu bar that has it, behind a separator: this is how the

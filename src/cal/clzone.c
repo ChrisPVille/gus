@@ -481,6 +481,16 @@ i32 cl_zone_utc(const ClZone *z, i32 wall)
 /* ================= now ================= */
 
 #ifndef GUS_DOS
+/* Desk asks each second: with a zone the system's is not needed. */
+i32 cal_day_at(u32 utc)
+{
+    const ClZone *here = cl_zone_here();
+
+    if (here != NULL)
+        return cl_zone_wall(here, (i32)(utc / 60)) / 1440;
+    return (i32)((utc + (u32)os_tz_offset(utc)) / 86400UL);
+}
+
 i32 cl_from_system(i32 at)
 {
     const ClZone *here = cl_zone_here();

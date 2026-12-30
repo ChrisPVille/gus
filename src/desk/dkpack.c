@@ -23,6 +23,7 @@ typedef struct Pack {
     OsFile f;                   /* the list, open for reading */
     u32 *at;                    /* where each row begins */
     u16 n;
+    u8 over;                    /* the command line did not fit */
     u8 more;                    /* there are more than ROWS_MAX */
     DkPane *pane;               /* what can be put on the floppy, or NULL */
     u16 ntag;
@@ -39,8 +40,10 @@ static int add(Pack *k, const char *s, int quote)
     if (quote && n < CMD_MAX - 8)
         k->cmd[n++] = '\'';
     for (; *s; s++) {
-        if (n > CMD_MAX - 8)
+        if (n > CMD_MAX - 8) {
+            k->over = 1;
             return 0;
+        }
         if (quote && *s == '\'') {
             memcpy(k->cmd + n, "'\\'", 3);
             n = (u16)(n + 3);
@@ -50,7 +53,8 @@ static int add(Pack *k, const char *s, int quote)
     if (quote)
         k->cmd[n++] = '\'';
     k->cmd[n] = 0;
-    return n <= CMD_MAX - 8;
+    k->over |= n > CMD_MAX - 8;
+    return !k->over;
 }
 
 /* The name of a file as an argument: never an option. */
@@ -70,6 +74,7 @@ static int packed(const char *path)
 static void begin(Pack *k, const char *dir)
 {
     k->cmd[0] = 0;
+    k->over = 0;
     add(k, "cd ", 0);
     add(k, dir, 1);
     add(k, " && ", 0);
@@ -82,6 +87,8 @@ static int run(Pack *k)
     static const char all[] = "exec 2>&1; ";
     int r;
 
+    if (k->over)                /* nothing is run by halves */
+        return GE_TOOBIG;
     tui_status_msg(tui_str(STR_PK_WAIT));
     tui_update();
     memmove(k->cmd + sizeof all - 1, k->cmd, strlen(k->cmd) + 1);
@@ -147,6 +154,7 @@ static int read_list(Pack *k)
     close_list(k);
     k->more = 0;
     k->cmd[0] = 0;
+    k->over = 0;
     if (k->from[0] == 0) {
         add(k, "mdir -b a:", 0);
     } else if (packed(k->from)) {
@@ -268,7 +276,9 @@ static void take_out(Pack *k, int sel, int replace)
     if (r != 0)
         complain(k, STR_PK_CANNOT_TAKE, r);
     else
-        app_notifyf(tui_str(STR_PK_TAKEN), k->dest);
+        app_notifyf(tui_str(STR_PK_TAKEN),
+                    app_path_fit(k->cmd, GUS_PATH_MAX, k->dest,
+                                 tui_str(STR_PK_TAKEN)));
     if (strcmp(k->list, name) != 0)
         os_remove(k->list);
     gus_strlcpy(k->list, name, sizeof k->list);
@@ -478,14 +488,20 @@ static int for_another(DkPane *p)
     names = r == GE_OK ? (char *)mem_palloc(SYNC_DOCS * GUS_PATH_MAX) : NULL;
     if (names == NULL)
         return 0;
-    for (i = 0; i < p->count && n < SYNC_DOCS; i++) {
+    for (i = 0; i < p->count; i++) {
         dk_pane_get(p, i, &e);
         if ((p->ntag > 0 ? !(e.flags & DKF_TAG) : i != p->cur) ||
             (e.flags & DKF_DIR))
             continue;
         at = names + n * GUS_PATH_MAX;
-        if (os_path_join(at, GUS_PATH_MAX, dir, e.name) == GE_OK)
-            doc[n++] = at;
+        /* All of them or none: nobody would miss one here. */
+        if (n == SYNC_DOCS ||
+            os_path_join(at, GUS_PATH_MAX, dir, e.name) != GE_OK) {
+            tui_error(tui_str(STR_SY_EXPORT), GE_TOOBIG);
+            mem_pfree(names);
+            return 0;
+        }
+        doc[n++] = at;
     }
     r = n > 0 && app_module("sync") != NULL ? sync_export_ask(dir, doc, n) : 0;
     if (n == 0)

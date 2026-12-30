@@ -31,7 +31,7 @@ string STR_CX_LINK_READING "Reading other workbooks..."
 string STR_CX_LINK_NONE "This workbook has no links"
 string STR_CX_LINK_READ "Links are up to date (%u read)"
 string STR_CX_LINK_SOME "%u read, %u not found: their cells stay as they were"
-string STR_CX_LEFT "%s: %lu formulas have no counterpart here and came as values, the first in %s"
+string STR_CX_LEFT "%s: %lu formula%{|s} %{has|have} no counterpart here and came as %{a value|values}, the first in %s"
 
 string STR_CX_B_VALUED "gus calc: formulas without a counterpart came as values: %s"
 
@@ -49,7 +49,7 @@ string STR_CX_NO_DATA "The list has no rows below its titles."
 string STR_CX_IN_WAY "Other cells are where the result would go. Choose another place, or leave it empty for a new sheet."
 string STR_CX_TOO_MANY "There are too many different values for a table: at most 4,000 rows and 250 columns, and the result has to fit on the sheet."
 string STR_CX_NO_CROSS "There is no crosstab on this sheet"
-string STR_CX_AGAIN "%u crosstabs made again"
+string STR_CX_AGAIN "%u crosstab%{|s} made again"
 string STR_CX_BAD_CELL "This is not a cell. Write it like B7, or Sheet2!B7."
 string STR_CX_BAD_RANGE "This is not a range. Write it like B7:D20, or its name."
 

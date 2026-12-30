@@ -282,6 +282,15 @@ static void head_part(Out *o, const char *name, const char *s)
     nl(o);
 }
 
+/* The name of a font for .ft, which wants it without the parenthesis. */
+static void font_string(Out *o, const char *string, int font)
+{
+    const char *s = font_name(font);
+
+    io_printf(o->w, ".ds %s %s", string, *s == '(' ? s + 1 : s);
+    nl(o);
+}
+
 /* The page macros are those of Ossanna's troff tutorial: hd at the top, fo at
  * the place of the footnotes, which moves up as they come; fn and ef around
  * the text of one. pa begins a paragraph. */
@@ -292,6 +301,7 @@ static const char *const macros[] = {
     ".ps 10",
     ".vs 12p",
     ".lt \\\\n(lwu",
+    ".ft \\\\*(Hf",
     ".tl '\\\\*(H1'\\\\*(H2'\\\\*(H3'",
     ".ev",
     "'sp |\\\\n(tmu",
@@ -316,6 +326,7 @@ static const char *const macros[] = {
     ".ps 10",
     ".vs 12p",
     ".lt \\\\n(lwu",
+    ".ft \\\\*(Ff",
     ".tl '\\\\*(F1'\\\\*(F2'\\\\*(F3'",
     ".ev",
     "'bp",
@@ -397,6 +408,8 @@ static void begin(Out *o)
     wr_today(date);
     io_printf(o->w, ".ds DT \"%s", date);
     nl(o);
+    font_string(o, "Hf", p->header_font);
+    font_string(o, "Ff", p->footer_font);
     line(o, ".\\\" the number of pages: fill it in after the first run");
     line(o, ".ds NP \"?");
     for (i = 0; i < 3; i++) {
@@ -571,6 +584,7 @@ int wr_troff_save(const TxDoc *tx, IoWr *w, int crlf)
     rc = wr_sheet_new(&o->sheet, &wr_kind, tx, "");
     if (rc == GE_OK) {
         (void)gss_page_setup(tx, &o->page, NULL);
+        gss_page_fonts(&o->page, o->sheet);
         begin(o);
         for (pos = 0; pos < tx_len(o->t) && io_wr_err(w) == GE_OK; ) {
             end = tx_para_end(o->t, pos);

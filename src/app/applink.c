@@ -191,7 +191,7 @@ static int there(const char *dir, const char *name, char *path, u16 size)
 int app_link_path(const AppLink *l, const char *from, char *path, u16 size)
 {
     char dir[GUS_PATH_MAX];
-    int rc = GE_NOTFOUND;
+    int rc = GE_NOTFOUND, big;
 
     if (is_abs(l->path))
         return there("", l->path, path, size);
@@ -199,9 +199,12 @@ int app_link_path(const AppLink *l, const char *from, char *path, u16 size)
     if (dir[0])
         rc = there(dir, l->path, path, size);
     if (rc != GE_OK) {
+        big = rc == GE_TOOBIG;
         rc = data_dir(dir, sizeof dir);
         if (rc == GE_OK)
             rc = there(dir, l->path, path, size);
+        if (rc == GE_NOTFOUND && big)
+            rc = GE_TOOBIG;
     }
     return rc;
 }

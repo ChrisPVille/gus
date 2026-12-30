@@ -244,6 +244,14 @@ static void test_fmt(void)
     FMT("", (fb, sizeof fb, "%s", (const char *)NULL));
     FMT("%q", (fb, sizeof fb, "%q"));
     FMT("end%", (fb, sizeof fb, "end%"));
+    /* the words that go with a number */
+    FMT("1 change was made", (fb, sizeof fb, "%lu change%{|s} %{was|were} made", 1UL));
+    FMT("2 changes were made", (fb, sizeof fb, "%lu change%{|s} %{was|were} made", 2UL));
+    FMT("0 entries in a", (fb, sizeof fb, "%d entr%{y|ies} in %s", 0, "a"));
+    FMT("11 of 1 file, 1 byte", (fb, sizeof fb, "%u of %u file%{|s}, %d byte%{|s}", 11U, 1U, 1));
+    FMT("65537 days", (fb, sizeof fb, "%ld day%{|s}", 65537L));
+    FMT("s", (fb, sizeof fb, "%{|s}"));
+    FMT("x", (fb, sizeof fb, "x%{one"));
 
     CHECK_EQ(gus_fmt(fb, 5, "%s", "truncated"), 9);
     CHECK_STR(fb, "trun");

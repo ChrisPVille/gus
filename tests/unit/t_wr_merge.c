@@ -247,6 +247,22 @@ static void see_second(void)
     CHECK(dt_sees("Record 2 of 3") && dt_sees("Dear Bob"));
 }
 
+/* The number follows what is typed, and the field that is chosen. */
+static void see_zero(void)
+{
+    CHECK(dt_sees("0 of 3 records"));
+}
+
+static void see_one(void)
+{
+    CHECK(dt_sees("1 of 3 records"));
+}
+
+static void see_all(void)
+{
+    CHECK(dt_sees("3 of 3 records"));
+}
+
 static void see_none(void)
 {
     CHECK(dt_sees("No record is like that"));
@@ -265,8 +281,16 @@ static void test_ui(void)
     };
     static const Step none[] = {
         { 0, "\033n", 0 }, { 0, "\033[B", 0 }, { 0, "\033[B", 0 },
-        { 0, "\tzz", 0 }, { 0, "\033v", 0 }, { 0, 0, see_none },
+        { 0, "\tzz", 0 }, { 0, 0, see_zero }, { 0, "\033v", 0 }, { 0, 0, see_none },
         { 0, "\r", 0 }, { 0, "\033", 0 }
+    };
+    static const Step counts[] = {
+        { 0, 0, see_all }, { 0, "\033n", 0 }, { 0, "\033[B", 0 }, { 0, "\033[B", 0 },
+        { 0, "\t", 0 }, { 0, "b", 0 }, { 0, "o", 0 }, { 0, "b", 0 }, { 0, 0, see_one },
+        { 0, "x", 0 }, { 0, 0, see_zero }, { 0, "\177", 0 }, { 0, 0, see_one },
+        { 0, "\033n", 0 }, { 0, "\033[B", 0 }, { 0, "\033[A", 0 }, { 0, "\t", 0 },
+        { 0, 0, see_all },
+        { 0, "\033", 0 }
     };
     WrDoc *form;
 
@@ -280,6 +304,7 @@ static void test_ui(void)
     form = wt_win()->d;
     ASKING(look, tui_cmd(CMD_DOC_MERGE, NULL));
     ASKING(none, tui_cmd(CMD_DOC_MERGE, NULL));
+    ASKING(counts, tui_cmd(CMD_DOC_MERGE, NULL));
     CHECK(!doc_modified(form->doc));
     ASKING(make, tui_cmd(CMD_DOC_MERGE, NULL));
     CHECK(wt_win()->d != form);

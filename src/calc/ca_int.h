@@ -338,6 +338,11 @@ void ca_put(CaEdit *e, const FmCell *at, const CaCell *c);
 /* What the user typed. A formula that is wrong gives GE_FORMAT and *err; the
  * change goes on as if nothing had been asked. */
 int ca_type(CaEdit *e, const FmCell *at, const char *text, FmError *err);
+/* The width a column needs to show the number *c in its look, 0 for a plain
+ * one: that is cut to fit. For a date it is enough for the other days, too. */
+u16 ca_need_width(CaBook *b, CaSheet *s, u16 col, const CaCell *c);
+/* After ca_put: a column whose width nobody has set becomes wide enough. */
+void ca_widen(CaEdit *e, const FmCell *at, const CaCell *c);
 void ca_flush(CaEdit *e);           /* what was put is applied */
 void ca_col(CaEdit *e, u8 sheet, u16 col, const CaCol *c);
 void ca_set_prop(CaEdit *e, u8 sheet, const char *key, const char *value);

@@ -85,6 +85,8 @@ int gus_atoi(const char *s, i32 *v);
  * A small printf: %s %c %d %u %x %X %ld %lu %lx %%, with optional '-' and
  * '0' flags and a decimal width (or '*'). %d/%u/%x take int/unsigned,
  * %ld/%lu/%lx take i32/u32 ARGUMENTS CAST TO long/unsigned long.
+ * %{one|many} is the first text if the number before it was 1, else the
+ * second: "%u record%{|s} %{was|were} read".
  * Always terminates; returns the length that would have been written. */
 u16 gus_fmt(char *buf, u16 size, const char *fmt, ...);
 u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap);

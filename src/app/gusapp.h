@@ -65,6 +65,11 @@ void app_doc_error(const Doc *d, const char *what, int status);
 /* For the status line: '+' while the file of a save is still to be written,
  * '!' if that has failed, else a space. */
 int app_doc_sign(const Doc *d);
+/* A box: "Cannot <what>:" and who has the document open, since when. */
+void app_doc_in_use(const char *what, const DocLockInfo *who);
+/* Before saving: 1, and that box, if the document is only to be read because
+ * another session has it. verb: "save %s". */
+int app_doc_held(const Doc *d, u16 verb);
 /* Before a document is closed whose file cannot be written though it was
  * saved: tries once more, then explains and asks. 0: stay. */
 int app_doc_leave(Doc *d, const char *name);
@@ -109,6 +114,12 @@ void app_recent_add(const char *path);
 int app_title(const char *path, char *buf, u16 size);
 /* "REPORT.GW - The Garden in Its First Year"; title may be NULL or "". */
 void app_caption(char *buf, u16 size, const char *name, const char *title);
+/* Makes buf the path, or, if a message `fmt` with it is wider than the status
+ * line, "/home/.../2026/report.gw": without some of its directories. Its first
+ * one stays and as many of the last ones as there is room for, and always all
+ * of its last part. Returns buf. */
+const char *app_path_fit(char *buf, u16 size, const char *path,
+                         const char *fmt);
 /* A path in dir for a document of this title: at most eight letters of it, and
  * a number if a file has that name. Small letters on Unix. */
 int app_name_83(char *path, u16 size, const char *dir, const char *title,

@@ -119,6 +119,9 @@ typedef u16 (*GssRunFn)(void *ctx, u32 at, u16 attr, PrRun *r);
 /* Each may be NULL. */
 void gss_source_hook(GssSource *g, GssParaFn para, GssRunFn run, void *ctx);
 void gss_source_free(GssSource *g);
+/* Sets header and footer in the family of the body text, `p`, as large as they
+ * are, or as the styles "header" and "footer" of the sheet say. */
+void gss_page_fonts(PrPage *page, const GssSheet *sheet);
 /* Splits a header "left|centre|right" into its parts, without the blanks
  * around them. A further '|' belongs to the right part. */
 void gss_head_parts(char part[3][48], const char *s);

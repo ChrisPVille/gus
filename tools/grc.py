@@ -186,6 +186,7 @@ class Compiler:
         self.strings = []       # (name, text)
         self.maps = []          # dict name, parent, binds, where
         self.menus = []         # (name, popups)
+        self.marks = []         # (menu, letter, label, where) of the menu bars
         self.extends = []       # (label of a popup, lines to add, where)
         self.dialogs = []       # (name, title, w, h, controls)
         self.ids = dict(PREDEFINED_IDS)
@@ -570,6 +571,9 @@ class Compiler:
                 raise Error("popups nest only one level deep")
             items = []
             here.append(("popup", self.want_str(t[1], "the label"), items))
+            hot = re.search("&([^&])", t[1].replace("&&", ""))
+            if depth == 0 and hot:
+                self.mark(hot.group(1).lower(), t[1])
             self.stack.append(items)
         elif t[0] == "item":
             if depth == 0:
@@ -585,6 +589,29 @@ class Compiler:
             here.append(("separator",))
         else:
             raise Error("unknown menu line '%s'" % t[0])
+
+    def mark(self, letter, label):
+        """Notes the marked letter of a menu in the bar."""
+        menu = self.menus[-1][0]
+        for m, c, other, _ in self.marks:
+            if m == menu and c == letter:
+                self.error('"%s" and "%s" have the same marked letter' % (other, label))
+        self.marks.append((menu, letter, label, self.where))
+
+    def check_marks(self):
+        """A key that is bound everywhere comes before the menus: Alt+letter
+        would never open one that has this letter. A menu with one popup has no
+        bar, it comes up at the cursor."""
+        bound = {}
+        for m in self.maps:
+            for ctx, pre, key, cmd, _, where in m["binds"]:
+                if ctx == "KC_GLOBAL" and cmd and (pre or key) & 0xF000 == ALT:
+                    bound.setdefault((pre or key) & 0xFFF, (cmd[0],) + where)
+        bars = [name for name, popups in self.menus if len(popups) > 1]
+        for menu, letter, label, where in self.marks:
+            if menu in bars and ord(letter) in bound:
+                self.error('Alt+%s cannot open "%s": it is %s everywhere (%s:%d)'
+                           % ((letter.upper(), label) + bound[ord(letter)]), where)
 
     def popup_words(self, blob, popup):
         """Appends a popup to the blob and returns its place."""
@@ -1021,6 +1048,7 @@ def main():
             c.error(e.strerror, (path, 0))
     if not c.maps and not c.errors:
         c.error("no key map is defined", (a.files[0], 0))
+    c.check_marks()
     c.leave_out()
     try:
         c.tables()

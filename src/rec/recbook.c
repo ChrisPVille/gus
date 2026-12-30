@@ -192,6 +192,8 @@ static int saved(RecBook *b, const char *path, int rc)
 
 int rec_book_save(RecBook *b)
 {
+    if (app_doc_held(b->doc, STR_REC_CANNOT_SAVE))
+        return GE_PERM;
     return saved(b, doc_path(b->doc), doc_save_begin(b->doc));
 }
 

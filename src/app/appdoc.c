@@ -50,6 +50,35 @@ static void trouble(Doc *d, int what, int status)
         scr_bell();
 }
 
+const char *app_path_fit(char *buf, u16 size, const char *path,
+                         const char *fmt)
+{
+    const int width = scr_cols() - 3 - (int)strlen(fmt);
+    const int room = GUS_MIN(width, (int)size - 1), len = (int)strlen(path);
+    int head, tail, at;
+
+    /* The separators: one that ends the path belongs to its last part. */
+    for (tail = len - 1; tail > 0 && path[tail - 1] != '/' &&
+         path[tail - 1] != '\\'; tail--)
+        ;
+    for (head = 1; head < tail && path[head - 1] != '\\' &&
+         (head == 1 || path[head - 1] != '/'); head++)
+        ;
+    if (len <= room || head >= tail) {
+        gus_strlcpy(buf, path, size);
+        return buf;
+    }
+    if (head + 4 + len - tail > room)
+        head = 0;
+    for (at = tail - 1; at > head && head + 3 + len - at + 1 <= room; at--)
+        if (path[at - 1] == '/' || path[at - 1] == '\\')
+            tail = at;
+    gus_strlcpy(buf, path, (u16)GUS_MIN(head + 1, (int)size));
+    gus_strlcat(buf, "...", size);
+    gus_strlcat(buf, path + tail - 1, size);
+    return buf;
+}
+
 void app_doc_error(const Doc *d, const char *what, int status)
 {
     char buf[120];
@@ -61,6 +90,31 @@ void app_doc_error(const Doc *d, const char *what, int status)
     line(buf, sizeof buf, STR_DOC_REFUSED, status, what);
     tui_status_msg(buf);
     scr_bell();
+}
+
+void app_doc_in_use(const char *what, const DocLockInfo *who)
+{
+    char day[11], hm[6];
+    GusDate t;
+
+    gus_date_from_time(who->time + (u32)os_tz_offset(who->time), &t);
+    gus_fmt_date(day, &t);
+    gus_fmt_hm(hm, &t);
+    tui_msgboxf(tui_str(STR_ERROR_TITLE), TUI_MB_ERROR, tui_str(STR_IN_USE),
+                what, who->user, who->host, day, hm);
+}
+
+int app_doc_held(const Doc *d, u16 verb)
+{
+    DocLockInfo who;
+    char what[100];
+
+    if (!doc_read_only(d) || doc_lock_query(doc_path(d), &who) != GE_OK ||
+        who.stale)
+        return 0;
+    gus_fmt(what, sizeof what, tui_str(verb), os_path_base(doc_path(d)));
+    app_doc_in_use(what, &who);
+    return 1;
 }
 
 int app_doc_sign(const Doc *d)

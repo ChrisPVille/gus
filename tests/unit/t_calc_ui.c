@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_cw.h"
+#include "t_lockhelp.h"
 
 static void new_book(void)
 {
@@ -876,6 +877,33 @@ static void test_goldens(void)
     cw_close();
 }
 
+static void sees_holder(void)
+{
+    CHECK(dt_sees("Cannot save lock.gc:"));
+    CHECK(dt_sees("someone on elsewhere has it open"));
+}
+
+/* Saving what another session has open tells who that is. */
+static void test_locked(void)
+{
+    static const Step enter[] = { { SK_ENTER, 0, 0 } };
+    static const Step holder[] = { { 0, 0, sees_holder }, { SK_ENTER, 0, 0 } };
+
+    cw_open_mem();
+    new_book();
+    cw_type("12\n");
+    CHECK_EQ(cw_cmd(CMD_FILE_SAVEAS, "lock.gc"), GE_OK);
+    drop_book();
+    CHECK(!held("lock.gc"));
+    other_lock("lock.gc");
+    ASKING(enter, CHECK_EQ(app_open("lock.gc"), GE_OK));
+    CHECK(doc_read_only(cw_win()->d->doc));
+    ASKING(holder, CHECK_EQ(cw_cmd(CMD_FILE_SAVE, NULL), GE_PERM));
+    drop_book();
+    other_unlock("lock.gc");
+    cw_close();
+}
+
 int main(int argc, char **argv)
 {
     cw_main(argc, argv);
@@ -893,6 +921,7 @@ int main(int argc, char **argv)
     GT_RUN(test_keys);
     GT_RUN(test_dialogs);
     GT_RUN(test_save_cancelled);
+    GT_RUN(test_locked);
     GT_RUN(test_goldens);
     tk_end();
     return GT_END();

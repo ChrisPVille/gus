@@ -565,46 +565,67 @@ void wr_src_get(WrSource *s, u16 row, u16 field, char *buf, u16 size)
     s->kind->get(s, row, field, buf, size);
 }
 
-/* The rows with the text in a field, without regard to capitals. */
-static u16 pick_rows(WrSource *s, u16 field, const char *text, u16 *row)
+int wr_src_more(WrSource *s, u16 ms)
 {
-    char *buf = (char *)mem_palloc(1000);
-    u16 i, n = 0;
+    const u32 from = os_ticks();
+    char *buf;
+    u16 *row;
 
-    for (i = 0; buf != NULL && i < s->all; i++) {
-        s->kind->get(s, i, field, buf, 1000);
-        if (gus_strstr(buf, text, 1) != NULL)
-            row[n++] = i;
+    if (s->text == NULL)
+        return 0;
+    buf = (char *)mem_palloc(1000);
+    row = (u16 *)mem_lock(s->pick);
+    while (buf != NULL && s->next < s->all) {
+        s->kind->get(s, s->next, s->field, buf, 1000);
+        if (gus_strstr(buf, s->text, 1) != NULL)    /* small letters, too */
+            row[s->rows++] = s->next;
+        s->next++;
+        if (ms && os_ticks() - from >= ms)
+            break;
     }
+    mem_unlock(s->pick);
+    if (buf == NULL || s->next == s->all)
+        s->text = NULL;
     mem_pfree(buf);
-    return n;
+    return s->text != NULL;
 }
 
-int wr_src_where(WrSource *s, const char *field, const char *text)
+int wr_src_pick(WrSource *s, const char *field, const char *text)
 {
     const int f = wr_src_field(s, field);
-    u16 *row;
     i16 n = -1;
 
     mem_free(s->pick);
     s->pick = 0;
+    s->text = NULL;
     s->rows = s->all;
     if (*text == 0 || s->all == 0)
         return GE_OK;
     s->pick = mem_alloc((u16)(s->all * sizeof(u16)));
     if (s->pick == 0)
         return GE_NOMEM;
-    row = (u16 *)mem_lock(s->pick);
-    if (s->kind->pick != NULL)
-        n = s->kind->pick(s, field, text, row);
-    if (n < 0 && f >= 0)
-        n = (i16)pick_rows(s, (u16)f, text, row);
-    mem_unlock(s->pick);
+    if (s->kind->pick != NULL) {
+        n = s->kind->pick(s, field, text, (u16 *)mem_lock(s->pick));
+        mem_unlock(s->pick);
+    }
     if (n >= 0) {
         s->rows = (u16)n;
-        return GE_OK;
+    } else if (f >= 0) {
+        s->rows = s->next = 0;
+        s->field = (u16)f;
+        s->text = text;
+    } else {
+        mem_free(s->pick);
+        s->pick = 0;
+        return GE_NOTFOUND;
     }
-    mem_free(s->pick);
-    s->pick = 0;
-    return GE_NOTFOUND;
+    return GE_OK;
+}
+
+int wr_src_where(WrSource *s, const char *field, const char *text)
+{
+    const int rc = wr_src_pick(s, field, text);
+
+    (void)wr_src_more(s, 0);
+    return rc;
 }

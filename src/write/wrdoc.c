@@ -306,6 +306,8 @@ int wr_doc_save(WrDoc *d)
         return wr_doc_save_as(d, NULL);
     if (*name == 0)
         return wr_version_keep(d);
+    if (app_doc_held(d->doc, STR_WR_CANNOT_SAVE))
+        return GE_PERM;
     say_saving(name);
     return saved(d, name, doc_save_begin(d->doc));
 }

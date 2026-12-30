@@ -38,6 +38,7 @@ int wr_layout_begin(WrLayout *l, const TxDoc *tx, const GssSheet *sheet,
         date = today;
     }
     rc = gss_page_setup(tx, &l->page, date);
+    gss_page_fonts(&l->page, sheet);
     if (rc == GE_OK)
         rc = gss_source_new(&l->g, tx, sheet, &l->src);
 #ifdef GUS_FULL

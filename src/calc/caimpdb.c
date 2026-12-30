@@ -153,7 +153,9 @@ int ca_dbf_load(CaBook *b, u8 sheet, IoRd *r, CaImp *im)
         memset(&c, 0, sizeof c);
         ca_imp_text(&c, d->f[i].name, (u16)strlen(d->f[i].name));
         rc = ca_imp_cell(b, sheet, im, 0, i, &c);
-        ca_imp_width(b, sheet, i, (u32)GUS_MIN(GUS_MAX(d->f[i].len,
+        /* A date has 8 digits there and 10 characters here. */
+        ca_imp_width(b, sheet, i, (u32)GUS_MIN(GUS_MAX(
+                     d->f[i].type == 'D' ? 10 : d->f[i].len,
                      strlen(d->f[i].name)), 40) + 1);
     }
     for (k = 0; k < records && rc == GE_OK; k++) {

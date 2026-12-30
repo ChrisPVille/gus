@@ -163,8 +163,11 @@ void os_sleep(u16 ms);
 /* ---- identity and processes ---- */
 /* Login name (DOS: %GUSUSER%, or what os_user_given() has, or "user"). */
 int os_user_name(char *buf, u16 size);
-/* The name typed in the settings, "" for none. Unix knows its users itself. */
+/* The name typed in the settings, "" for none. */
 void os_user_given(const char *name);
+/* Who signs what he changes, as in the history of a document: that name, or
+ * else the login name. Locks and the print queue have the login name. */
+int os_author_name(char *buf, u16 size);
 /* Name of this machine (DOS: %GUSHOST% or "dos"; PCs that share a drive need
  * different names, or each takes the others' locks for stale ones). */
 int os_host_name(char *buf, u16 size);

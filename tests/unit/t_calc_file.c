@@ -440,6 +440,36 @@ static void t_csv(void)
     CHECK_STR(csv("", 0, ','), "");
 }
 
+/* The width of column col after reading the file. */
+static u16 csv_width(const char *in, u16 col)
+{
+    CaBook *b;
+    IoRd r;
+    u16 n;
+
+    CHECK_EQ(ca_book_new(&b), GE_OK);
+    CHECK_EQ(ca_sheet_make(b, 0, "S", 0), GE_OK);
+    io_rd_mem(&r, (const u8 *)in, (u16)strlen(in));
+    CHECK_EQ(ca_csv_load(b, 0, &r, ','), GE_OK);
+    n = ca_col_width(ca_sheet(b, 0), col);
+    ca_book_free(b);
+    return n;
+}
+
+/* Dates and amounts from a file can be read without touching a column. */
+static void t_csv_width(void)
+{
+    static const char f[] = "Day,N,Sum\n2027-01-20,12,\"$1,250.50\"\n"
+        "2027-01-21,5,\"$1,234,567.00\"\n";
+
+    CHECK_EQ(csv_width(f, 0), 11);
+    CHECK_EQ(csv_width(f, 1), CA_WIDTH);
+    CHECK_EQ(csv_width(f, 2), 14);
+    CHECK_EQ(csv_width("1 Jan 2027\n12 Jan 2027\n", 0), 12);
+    CHECK_EQ(csv_width("1/2/2027\n12/12/2027\n", 0), 11);
+    CHECK_EQ(csv_width("9:30\nA long text that goes on\n", 0), CA_WIDTH);
+}
+
 int main(void)
 {
     CHECK_EQ(mem_init(200000UL, 100000UL, 0), GE_OK);
@@ -452,6 +482,7 @@ int main(void)
     GT_RUN(t_bad);
     GT_RUN(t_long);
     GT_RUN(t_csv);
+    GT_RUN(t_csv_width);
     CHECK_EQ(mem_check(), GE_OK);
     CHECK_EQ((long)mem_used(), 0L);
     mem_shutdown();

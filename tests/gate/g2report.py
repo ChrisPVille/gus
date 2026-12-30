@@ -10,7 +10,6 @@ DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 # What the week leaves out of a requirement that it exercises. A vignette that
 # exercises the row closes the gap, except where STILL says what remains.
 STILL = {
-    "CA-3": "47 of 191 functions, here and in the week",
 }
 PART = {
     "CA-2": "no names and no references across sheets",

@@ -446,6 +446,7 @@ int wr_rtf_save(const TxDoc *tx, IoWr *w, int crlf)
     rc = wr_sheet_new(&o->sheet, &wr_kind, tx, "");
     if (rc == GE_OK) {
         (void)gss_page_setup(tx, &o->page, NULL);
+        gss_page_fonts(&o->page, o->sheet);
         begin(o);
         for (pos = 0; pos < tx_len(o->t) && io_wr_err(w) == GE_OK;
              pos = end + 1) {

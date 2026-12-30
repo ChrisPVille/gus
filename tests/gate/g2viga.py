@@ -283,8 +283,11 @@ def letter(w):
 @V2.step("New from Template: a letter", "WR-19")
 def _(w):
     s = w.s
-    w.new("Write", "INS")
-    s.menu("f", "t")
+    w.home()
+    s.palette("file.template")          # Write has not been used yet
+    s.wait("Argument:")
+    s.settle()
+    s.key("Enter")
     w.pick("New from Template", "Letter")
     s.wait("Ann Miller", "2027-01-04", "Dear [Name],")      # filled in, as the help says
     for old, new in (("[Street]", "The Club House"),
@@ -414,6 +417,7 @@ def _(w):
     d = w.dlg("DLG_WR_MERGE")
     d.choose("ID_WR_M_WHERE", "City", 6)
     d.fill("ID_WR_M_TEXT", "Ashford")
+    s.wait("3 of 7 records")
     d.press("IDOK", "Record 1 of 3", "Alice Abbott")
     p = w.dlg("DLG_WR_MLOOK")
     p.press("IDOK", "Record 2 of 3", "Dear Clara,")

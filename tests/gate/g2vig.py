@@ -114,7 +114,16 @@ class Dialog:
     def item(self, i):
         return next(x for x in self.d["items"] if x["id"] == i)
 
+    def lit(self, it):
+        """On DOS: whether a button is drawn as the one with the focus, on black. The
+        cursor is hidden then, and may lie anywhere, such as behind the button."""
+        look = self.s.screen.look(self.x + it["x"], self.y + it["y"])
+        ground = [a for a in look.split(";") if len(a) == 2 and a[0] == "4"]
+        return it["kind"] == "button" and ground[-1:] == ["40"]
+
     def on(self, it):
+        if self.s.term == "dos" and (it["kind"] == "button" or any(self.lit(b) for b in self.d["items"])):
+            return self.lit(it)
         x, y = self.s.screen.x - self.x, self.s.screen.y - self.y
         return it["y"] <= y < it["y"] + it["h"] and it["x"] - 1 <= x <= it["x"] + it["w"]
 
@@ -597,7 +606,7 @@ def save(w, build, target, t0):
 
 
 BROKEN = {}     # file of vignettes that cannot be loaded -> why; g2.py fails for it
-for _name in ("g2viga", "g2vigb", "g2vigc", "g2vigd", "g2vige"):
+for _name in ("g2viga", "g2vigb", "g2vigc", "g2vigd", "g2vige", "g2vigf"):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), _name + ".py")):
         try:
             importlib.import_module(_name)

@@ -136,6 +136,32 @@ static u16 count(Doc *d)
     return n;
 }
 
+/* Versions are signed as comments are: with the name in the settings. */
+static void test_signed(void)
+{
+    DocVersion v;
+    DocHist *h;
+    Doc *d;
+
+    if (os_getenv("GUSUSER") != NULL)
+        return;                             /* DOS: that comes first */
+    d = start("signed.gw");
+    CHECK_EQ(doc_save(d), GE_OK);
+    doc_close(d);
+    os_user_given("Ann Miller");
+    d = reopen("signed.gw");
+    insert(d, 0, "1", 0);
+    CHECK_EQ(doc_save(d), GE_OK);
+    CHECK_EQ(doc_hist_open(&h, d), GE_OK);
+    CHECK_EQ(doc_hist_get(h, 0, &v), GE_OK);
+    CHECK_STR(v.author, "Ann Miller");
+    CHECK_EQ(doc_hist_get(h, 1, &v), GE_OK);
+    CHECK(strcmp(v.author, "Ann Miller") != 0);
+    doc_hist_close(h);
+    doc_discard(d);
+    os_user_given("");
+}
+
 static void test_list(void)
 {
     char me[32], name[DOC_LABEL_MAX + 20];
@@ -657,6 +683,7 @@ int main(int argc, char **argv)
     os_init(argc, argv);
     CHECK_EQ(mem_init(300000UL, 100000UL, 0), GE_OK);
     GT_RUN(test_list);
+    GT_RUN(test_signed);
     GT_RUN(test_save_version_as);
     GT_RUN(test_round_trip);
     GT_RUN(test_limit);

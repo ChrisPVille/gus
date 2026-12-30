@@ -69,7 +69,7 @@ New from Template in the File menu makes a note from one of the notes in the not
   {user}     your name
   {place} {people} {agenda} {link}   from the event of a meeting
 
-A list item with {people} becomes one for each of them. A line whose names all stand for nothing is left out.
+A list item with {people} becomes one for each of them. A line whose names all stand for nothing is left out, and so is the comma before a name that does.
 
 @topic notes.check Checklists
 A paragraph that begins with [ ] and a blank has a box. Shift+F9, or Tick in the Note menu, ticks it, [x], or takes the tick away; a paragraph without a box gets one.

@@ -67,7 +67,7 @@ Next Free Time in the Event menu (f) asks for a number of minutes, and goes to t
 Add Holidays in the Tools menu makes a calendar of holidays from rules, for good: the third Monday of January, the 25th of December. Days that move with Easter are not in it: add them yourself. In the list of calendars (F4) the button Holidays turns the marking as a calendar of holidays off and on; while it is on, its days are shown but not changed.
 
 @topic cal.zones Time Zones and Working Hours
-Hours and Time Zone in the Tools menu says when you work, which is the time that Next Free Time looks at, and where you are. On Unix the time zone is that of the system if you choose none. On DOS choose one, or there is no zone, and all times are taken as they are.
+Hours and Time Zone in the Tools menu says when you work, which is the time that Next Free Time looks at, and where you are. On Unix the time zone is that of the system if you choose none. On DOS choose one, or there is no zone, and all times are taken as they are. The day that Desk shows goes by it, too.
 
 An event can be in a zone of its own, such as a talk in Tokyo: Time Zone in its dialog. Its times are typed and kept as the clocks there show them, and the calendar shows them as yours do, summer time included. Events without a zone stay at the time on your clock wherever you go.
 

@@ -178,7 +178,7 @@ int doc_put_author(Doc *d, u32 index)
     u16 n, len;
     int rc;
 
-    if (os_user_name(name, sizeof name) == GE_TOOBIG)
+    if (os_author_name(name, sizeof name) == GE_TOOBIG)
         name[sizeof name - 1] = '\0';
     len = (u16)strlen(name);
     n = (u16)gus_vput(b, index);
@@ -410,7 +410,7 @@ static int scan_journal(const Doc *d, OsFile f, u32 end, const FileId *id,
 
     memset(s, 0, sizeof *s);
     s->next_author = 1;
-    if (os_user_name(user, sizeof user) == GE_TOOBIG)
+    if (os_author_name(user, sizeof user) == GE_TOOBIG)
         user[sizeof user - 1] = '\0';
     rc = jr_rd_open(&jr, f, 0, end);
     if (rc == GE_OK)

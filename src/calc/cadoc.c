@@ -308,6 +308,8 @@ int ca_doc_save(CaDoc *d)
 
     if (d->number)
         return ca_doc_save_as(d, NULL);
+    if (app_doc_held(d->doc, STR_CA_CANNOT_SAVE))
+        return GE_PERM;
     say_saving(name);
     tui_progress_begin(tui_str(STR_CA_SAVE), name);
     rc = doc_save_begin(d->doc);        /* mostly at once */

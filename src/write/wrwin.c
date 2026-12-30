@@ -437,8 +437,6 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
         return wr_footnote(w, arg->str);
     case CMD_INSERT_FIELD:
         return wr_field(w, arg->str);
-    case CMD_FILE_TEMPLATE:
-        return wr_template(arg->str);
 #ifndef GUS_DOS
     case CMD_TEXT_FILTER:
         return wr_filter(w, arg->str);
@@ -499,7 +497,6 @@ u8 wr_win_state(TuiWin *win, u16 cmd)
 #endif
     case CMD_SPELL_CHECK:
     case CMD_DOC_COUNT:
-    case CMD_FILE_TEMPLATE:
     case CMD_NOTE_NEXT:
     case CMD_NOTE_PREV:
         break;

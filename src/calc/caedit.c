@@ -127,6 +127,37 @@ void ca_put(CaEdit *e, const FmCell *at, const CaCell *c)
     e->n = (u16)(q - e->buf);
 }
 
+u16 ca_need_width(CaBook *b, CaSheet *s, u16 col, const CaCell *c)
+{
+    const CaLook *l = ca_look_get(b, ca_look_at(s, col, c->look));
+    CaCell day = *c;
+    char buf[64];
+
+    if (l->general || (c->v.type != FMV_INT && c->v.type != FMV_NUM))
+        return 0;
+    if (strchr(l->text, 'y') != NULL) {
+        memset(&day.v, 0, sizeof day.v);
+        day.v.type = FMV_INT;
+        day.v.u.i = gus_days_from_civil(2028, 12, 28) + FM_DAY_1970;
+    }
+    return (u16)(ca_show(b, s, col, &day, 0, buf, sizeof buf, NULL) + 1);
+}
+
+void ca_widen(CaEdit *e, const FmCell *at, const CaCell *c)
+{
+    CaSheet *s = ca_sheet(e->b, at->sheet);
+    CaCol col;
+    u16 n;
+
+    if (e->rc || !s || (s->prot && !e->force))
+        return;
+    ca_col_get(s, at->col, &col);
+    if (col.width || (n = ca_need_width(e->b, s, at->col, c)) <= CA_WIDTH)
+        return;
+    col.width = (u8)GUS_MIN(n, CA_WIDTH_MAX);
+    ca_col(e, at->sheet, at->col, &col);
+}
+
 int ca_type(CaEdit *e, const FmCell *at, const char *text, FmError *err)
 {
     CaSheet *s = ca_sheet(e->b, at->sheet);
@@ -165,6 +196,8 @@ int ca_type(CaEdit *e, const FmCell *at, const char *text, FmError *err)
             c.look = (u16)look;
     }
     ca_put(e, at, &c);
+    if (kind == FM_ENT_VALUE && fmt)
+        ca_widen(e, at, &c);
     return e->rc;
 }
 

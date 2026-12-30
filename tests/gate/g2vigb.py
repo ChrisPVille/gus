@@ -348,8 +348,8 @@ def _(w):
     s.menu("e", "h")
     d = w.dlg("DLG_CA_PAST")
     rows = [r.split() for r in d.shown("ID_CA_H_LIST") if r]
-    need(rows and rows[0][0] == "2027-01-04" and rows[0][1].startswith("09:2") and rows[0][2] == ("root" if w.m.name == "cmmc" else "chris") and
-         rows[0][3:] == [was, "101"], "the last change of D3 (it was %s) is %r" % (was, rows))
+    need(rows and rows[0][0] == "2027-01-04" and rows[0][1].startswith("09:2") and rows[0][2:4] == ["Ann", "Miller"] and
+         rows[0][4:] == [was, "101"], "the last change of D3 (it was %s) is %r" % (was, rows))
     d.close()
     s.key("Ctrl+Z", "Ctrl+Z")
     s.settle()
@@ -835,6 +835,10 @@ def _(w):
         cell(w, "D4")
         b.type("5")
         b.wait("open for reading only", what=False)
+        b.settle()
+        b.key("Ctrl+W")
+        b.wait(" Error ", "Cannot save ledger.gc:", "has it open", "since 2027-01-04 08:0")
+        w.ok()
         b.settle()
         b.menu("f", "a")
         b.wait("Save As", "File name")

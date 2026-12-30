@@ -348,9 +348,11 @@ int nt_check_slice(Notes *n);
 u16 nt_boxes(const TxStore *t, u32 *at, u8 *done, u16 max);
 
 /* ---- ntpub.c ---- */
-/* Writes all notes as pages to a directory, which is made if missing. */
+/* Writes all notes as pages to a directory, which is made if missing. *lost:
+ * links to files that could not be copied, for want of room in a path or among
+ * the copies, or as they cannot be read; the pages only have their text. */
 int nt_publish(NtBook *b, const char *dir, int (*progress)(u16 permille),
-               u16 *files);
+               u16 *files, u16 *lost);
 int nt_publish_ask(Notes *n, const char *dir);
 
 /* ================= the outline (ntout.c) ================= */

@@ -395,6 +395,15 @@ static void test_identity(void)
 
     CHECK_EQ(os_user_name(b, sizeof b), GE_OK);
     CHECK(b[0] != '\0');
+    os_user_given("Ann Miller");
+    CHECK_EQ(os_author_name(b, sizeof b), GE_OK);
+    if (os_getenv("GUSUSER") == NULL)
+        CHECK_STR(b, "Ann Miller");
+    CHECK_EQ(os_author_name(b, 4), GE_TOOBIG);
+    os_user_given("");
+    CHECK_EQ(os_user_name(b, sizeof b), GE_OK);
+    CHECK_EQ(os_author_name(b + 32, 32), GE_OK);
+    CHECK_STR(b + 32, b);
     CHECK_EQ(os_host_name(b, sizeof b), GE_OK);
     CHECK(b[0] != '\0');                /* also where the system has none */
     if (os_names_83())

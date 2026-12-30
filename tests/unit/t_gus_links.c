@@ -272,6 +272,64 @@ static void follow(const char *link)
     settle();
 }
 
+static void see_templates(void)
+{
+    CHECK(dt_sees("New from Template"));
+    CHECK(dt_sees("Letter"));
+}
+
+#ifndef GUS_DOS
+/* A second goes by. */
+static void tick(void)
+{
+    TuiEvent ev;
+    TuiWin *w = tui_win_active();
+
+    memset(&ev, 0, sizeof ev);
+    ev.type = TUI_EV_TICK;
+    tui_win_class(w)->event(w, &ev);
+    tui_update();
+}
+#endif
+
+/* Desk's day is that of Cal, which goes by the zone in its settings. */
+static void test_home_day(void)
+{
+#ifndef GUS_DOS
+    char s[80];
+
+    start(0);
+    gus_fmt(s, sizeof s, "%ld 1 9:00  Before\n%ld 2 9:00  After\n", TODAY,
+            TODAY + 1);
+    CHECK_EQ(app_agenda_set("cal", s), GE_OK);
+    CHECK_EQ(app_setting_set("cal.zone", "UTC-11:00 <-11>11"), GE_OK);
+    desk_home_changed();
+    tick();
+    CHECK(dt_sees("Tuesday, 2026-12-29"));
+    CHECK(dt_sees("Before") && !dt_sees("After"));
+    CHECK_EQ(app_setting_set("cal.zone", "UTC+13:00 <+13>-13"), GE_OK);
+    tick();
+    CHECK(dt_sees("Wednesday, 2026-12-30"));
+    CHECK(!dt_sees("Before") && dt_sees("After"));
+    CHECK_EQ(app_setting_set("cal.zone", ""), GE_OK);
+    cl_zone_forget();
+    finish();
+#endif
+}
+
+/* At the Desk, before anything of Write was used. */
+static void test_desk_template(void)
+{
+    static const Step first[] = { { 0, 0, see_templates }, { SK_ENTER, 0, 0 } };
+
+    start(0);
+    CHECK(tui_cmd_state(CMD_FILE_TEMPLATE) & TUI_CS_ENABLED);
+    ASKING(first, CHECK_EQ(tui_cmd(CMD_FILE_TEMPLATE, NULL), GE_OK));
+    CHECK_STR(front(), "write");
+    CHECK_STR(tui_win_title(tui_win_active()), "Untitled 1");
+    finish();
+}
+
 static void test_modules(void)
 {
     char link[APP_LINK_MAX];
@@ -398,6 +456,8 @@ static void test_template(void)
 
 static void test_meeting(void)
 {
+    NotesFill f;
+
     start(0);
     CHECK_EQ(cal_show(TODAY), GE_OK);
     settle();
@@ -418,6 +478,25 @@ static void test_meeting(void)
     cmd(CMD_CAL_MEETING, NULL);
     CHECK_STR(front(), "notes");
     CHECK_EQ(nt_now->book.n, 1);
+    /* Without a place, and without a time either: no commas for them. */
+    memset(&f, 0, sizeof f);
+    f.date = "2027-02-03";
+    f.time = "9:00-9:30";
+    f.place = "";
+    CHECK_EQ(notes_page("One", "meeting", &f), GE_OK);
+    settle();
+    CHECK(strncmp(text(), "One/2027-02-03, 9:00-9:30/Attend", 32) == 0);
+    f.time = NULL;
+    f.place = "Hall";
+    CHECK_EQ(notes_page("Two", "meeting", &f), GE_OK);
+    settle();
+    CHECK(strncmp(text(), "Two/2027-02-03, Hall/Attend", 27) == 0);
+    /* The first of a list takes the comma behind it along. */
+    put(book("template", "meeting.gw"), "%gus write 1\n@h1 {title}\n"
+        "{time}, {place}, {date}\nAt {place}, {time}.\n");
+    CHECK_EQ(notes_page("Three", "meeting", &f), GE_OK);
+    settle();
+    CHECK_STR(text(), "Three/Hall, 2027-02-03/At Hall./");
     finish();
 }
 
@@ -566,6 +645,77 @@ static void see_letter(void)
         ;
     tui_update();
     CHECK(dt_sees("Offer  offer.gw"));
+}
+
+/* A directory made as deep as a path of n bytes; its path in buf. */
+static void dig(char *buf, u16 n)
+{
+    u16 k;
+
+    CHECK_EQ(os_path_abs(buf, GUS_PATH_MAX, own("deep")), GE_OK);
+    (void)os_mkdir(buf);
+    while ((k = (u16)strlen(buf)) + 1U < n) {
+        k = (u16)GUS_MIN(n - k - 1U, 30);
+        gus_strlcat(buf, "/", GUS_PATH_MAX);
+        buf[strlen(buf) + k] = 0;
+        memset(buf + strlen(buf), 'd', k);
+        k = (u16)os_mkdir(buf);
+        CHECK(k == (u16)GE_OK || k == (u16)GE_EXISTS);
+    }
+}
+
+/* Files whose paths begin alike, files with one name, and paths as long as the
+ * system takes, and longer. */
+static void test_publish_long(void)
+{
+    static char deep[GUS_PATH_MAX], path[GUS_PATH_MAX], text[1200];
+    static const char tail[] = "/a-document-with-a-long-name.gw";
+    NtBook *b;
+    u16 files, lost;
+
+    data();
+    dig(deep, (u16)(GUS_PATH_MAX - 1 - sizeof tail));
+    gus_fmt(path, sizeof path, "%s/first.gw", deep);
+    put(path, "%gus write 1\nThe first\n");
+    gus_fmt(path, sizeof path, "%s/second.gw", deep);
+    put(path, "%gus write 1\nThe second\n");
+    gus_fmt(path, sizeof path, "%s/report.gw", deep);
+    put(path, "%gus write 1\nAnother report\n");
+    gus_fmt(path, sizeof path, "%s%s", deep, tail);
+    CHECK_EQ(strlen(path), GUS_PATH_MAX - 2);
+    put(path, "%gus write 1\nThe longest\n");
+    gus_fmt(text, sizeof text, "%%gus write 1\n@h1 Files\n"
+            "[[gus:%s/first.gw|1st]] [[gus:%s/second.gw|2nd]]\n"
+            "[[gus:report.gw|ours]] [[gus:%s/report.gw|theirs]]\n"
+            "[[gus:report.gw|again]] [[gus:%s%s|longest]]\n", deep, deep,
+            deep, deep, tail);
+    put(book("long", "files.gw"), text);
+    b = (NtBook *)mem_palloc(sizeof *b);
+    CHECK_EQ(nt_book_dir(path, sizeof path, "long"), GE_OK);
+    CHECK_EQ(nt_book_open(b, path, NT_BY_DATE), GE_OK);
+    CHECK_EQ(nt_publish(b, "site2", NULL, &files, &lost), GE_OK);
+    CHECK_EQ(lost, 0);
+    CHECK_EQ(files, 7);
+    CHECK(has("site2/files.html", "files/first.gw\">1st"));
+    CHECK(has("site2/files.html", "files/second.gw\">2nd"));
+    CHECK(has("site2/files.html", "files/report.gw\">ours"));
+    CHECK(has("site2/files.html", "files/report-2.gw\">theirs"));
+    CHECK(has("site2/files.html", "files/report.gw\">again"));
+    CHECK(has("site2/files/first.gw", "The first"));
+    CHECK(has("site2/files/second.gw", "The second"));
+    CHECK(has("site2/files/report.gw", "Third Quarter"));
+    CHECK(has("site2/files/report-2.gw", "Another report"));
+    CHECK(has("site2/files/a-document-with-a-long-name.gw", "longest"));
+    /* No room for "/files/" and the longest name: no link, and it is said. */
+    CHECK_EQ(nt_publish(b, deep, NULL, &files, &lost), GE_OK);
+    CHECK_EQ(lost, 1);
+    gus_fmt(path, sizeof path, "%s/files.html", deep);
+    CHECK(has(path, "files/first.gw\">1st"));
+    CHECK(has(path, "</a> longest"));
+    nt_book_close(b);
+    mem_pfree(b);
+    app_reset();
+    CHECK_EQ(mem_used(), 0);
 }
 
 static void test_history(void)
@@ -753,6 +903,8 @@ int main(int argc, char **argv)
     dk_now = clock_now;
     tui_day_fixed = TODAY;
     GT_RUN(test_text);
+    GT_RUN(test_desk_template);
+    GT_RUN(test_home_day);
     GT_RUN(test_modules);
     GT_RUN(test_note_link);
     GT_RUN(test_write_link);
@@ -763,6 +915,7 @@ int main(int argc, char **argv)
     GT_RUN(test_meeting);
     GT_RUN(test_check);
     GT_RUN(test_publish);
+    GT_RUN(test_publish_long);
     GT_RUN(test_history);
     tk_end();
     return GT_END();

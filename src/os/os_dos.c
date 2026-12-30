@@ -867,6 +867,11 @@ int os_user_name(char *buf, u16 size)
     return copy_out(buf, size, s);
 }
 
+int os_author_name(char *buf, u16 size)
+{
+    return os_user_name(buf, size);
+}
+
 int os_host_name(char *buf, u16 size)
 {
     const char *s = getenv("GUSHOST");

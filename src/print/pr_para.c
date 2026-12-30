@@ -1235,7 +1235,7 @@ static int change_bar(PrJob *j, PrLen text_h)
 
     j->bar = 0;
     return add_rule(j, PR_OP_RULE, snap_x(j, x), 0, snap_x(j, x), text_h,
-                    2 * RULE_W);
+                    PR_BAR_W);
 }
 
 /* Flags for page breaking of the line just laid out.

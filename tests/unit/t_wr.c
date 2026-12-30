@@ -119,8 +119,16 @@ static void test_close(void)
     wt_close();
 }
 
+static void sees_holder(void)
+{
+    CHECK(dt_sees("Cannot save l.gw:"));
+    CHECK(dt_sees("someone on elsewhere has it open"));
+}
+
 static void test_locked(void)
 {
+    static const Step holder[] = { { 0, 0, sees_holder }, { SK_ENTER, 0, 0 } };
+
     wt_open_mem();
     wt_write("l.gw", "%gus write 1\n@p text\n");
     other_lock("l.gw");
@@ -136,6 +144,7 @@ static void test_locked(void)
     CHECK(tk_shows(24, "RO"));
     CHECK(!(tui_cmd_state(CMD_EDIT_REPLACE) & TUI_CS_ENABLED));
     CHECK(!(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED));
+    ASKING(holder, CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_PERM));
     CHECK(held("l.gw"));
     /* A copy of one's own can be changed. */
     CHECK_EQ(wt_cmd(CMD_FILE_SAVEAS, "mine.gw"), GE_OK);

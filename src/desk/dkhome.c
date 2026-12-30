@@ -5,6 +5,7 @@
 #include "guscore.h"
 #include "gusdate.h"
 #include "app_int.h"
+#include "guscal.h"
 #include "desk_int.h"
 #include "gusres.h"
 #include "appparts.h"
@@ -306,11 +307,12 @@ static void go(Home *h, int g, int i)
 
 /* ================= painting ================= */
 
+/* The day of Cal: its events are written for the user's zone. */
 static i32 today(void)
 {
-    u32 t = dk_now();
+    const u32 now = dk_now();
 
-    return (i32)((t + (u32)os_tz_offset(t)) / 86400UL);
+    return cal_day_at(now);
 }
 
 /* "Tuesday, 2026-12-29" and the user's name at the right. */

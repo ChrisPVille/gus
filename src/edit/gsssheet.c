@@ -169,6 +169,32 @@ const char *gss_style_name(const GssSheet *s, u16 i)
     return NULL;
 }
 
+/* The style with this name if the sheet has it, else NULL. Without
+ * gss_read_more(): what a module adds has no such styles. */
+static const GssPrint *own_style(const GssSheet *s, const char *name)
+{
+    u16 i;
+
+    for (i = 0; i < s->nuser; i++)
+        if (s->user[i]->defined && strcmp(s->user[i]->name, name) == 0)
+            return &s->user[i]->print;
+    return NULL;
+}
+
+void gss_page_fonts(PrPage *page, const GssSheet *sheet)
+{
+    const u8 body = (u8)(sheet->builtin[TXS_P].print.font & ~3);
+    const GssPrint *p = own_style(sheet, "header");
+
+    page->header_font = p != NULL ? p->font : body;
+    if (p != NULL)
+        page->header_size = p->size;
+    p = own_style(sheet, "footer");
+    page->footer_font = p != NULL ? p->font : body;
+    if (p != NULL)
+        page->footer_size = p->size;
+}
+
 GssStyle *gss_find(const GssSheet *s, const char *name)
 {
     int id = gss_builtin(name);

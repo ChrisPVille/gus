@@ -207,13 +207,14 @@ static int may_quit(void)
 static int command(void *ctx, u16 cmd, const TuiArg *arg)
 {
     (void)ctx;
-    (void)arg;
     switch (cmd) {
     case CMD_APP_QUIT:
         return may_quit() ? GE_UNSUPPORTED : GE_OK;
     case CMD_VIEW_SPELLING:
         wr_spell_toggle();
         return GE_OK;
+    case CMD_FILE_TEMPLATE:
+        return wr_template(arg->str);
     }
     return GE_UNSUPPORTED;
 }
@@ -224,6 +225,8 @@ static u8 cmd_state(void *ctx, u16 cmd)
     if (cmd == CMD_VIEW_SPELLING)
         return (u8)(TUI_CS_ENABLED |
                     (wr_spell_marks_on() ? TUI_CS_CHECKED : 0));
+    if (cmd == CMD_FILE_TEMPLATE)
+        return TUI_CS_ENABLED;
     return TUI_CS_UNKNOWN;
 }
 

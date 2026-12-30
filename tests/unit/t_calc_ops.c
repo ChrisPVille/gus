@@ -63,6 +63,53 @@ static void t_entry(void)
     tc_close();
 }
 
+/* A date that is typed or pasted shows: a column that nobody has set becomes
+ * wide enough, in the same step of undo. */
+static void t_widen(void)
+{
+    static const char paste[] = "2027-01-20\t$1,234,567.00\n";
+    CaSheet *s;
+    CaEdit e;
+    FmCell at;
+    FmRange out;
+    IoRd r;
+
+    tc_new();
+    s = ca_sheet(tc_b, 0);
+    tc_type("A1", "2027-01-20");
+    CHECK_EQ(ca_col_width(s, 0), 11);
+    CHECK_EQ(doc_undo(tc_doc), GE_OK);
+    CHECK_EQ(ca_col_width(s, 0), CA_WIDTH);
+    CHECK_STR(tc_val("A1"), "");
+    tc_type("A1", "1 Jan 2027");
+    CHECK_EQ(ca_col_width(s, 0), 12);
+    tc_type("B1", "123456789012");
+    tc_type("B2", "=DATE(2027,1,20)");
+    CHECK_EQ(ca_col_width(s, 1), CA_WIDTH);
+    tc_at("C1", &at);
+    ca_begin(&e, tc_doc);
+    io_rd_mem(&r, (const u8 *)paste, (u16)strlen(paste));
+    CHECK_EQ(ca_tsv_paste(&e, &at, &r, &out), GE_OK);
+    CHECK_EQ(ca_end(&e), GE_OK);
+    CHECK_EQ(ca_col_width(s, 2), 11);
+    CHECK_EQ(ca_col_width(s, 3), 14);
+    CHECK_EQ(doc_undo(tc_doc), GE_OK);
+    CHECK_EQ(ca_col_width(s, 3), CA_WIDTH);
+    /* one that the user has set stays */
+    ca_begin(&e, tc_doc);
+    {
+        CaCol col;
+
+        ca_col_get(s, 4, &col);
+        col.width = 6;
+        ca_col(&e, 0, 4, &col);
+    }
+    CHECK_EQ(ca_end(&e), GE_OK);
+    tc_type("E1", "2027-01-20");
+    CHECK_EQ(ca_col_width(s, 4), 6);
+    tc_close();
+}
+
 static void shift(const char *where, int cols, int del, u16 n)
 {
     FmCell at;
@@ -503,6 +550,7 @@ int main(void)
 {
     CHECK_EQ(mem_init(260000UL, 160000UL, 0), GE_OK);
     GT_RUN(t_entry);
+    GT_RUN(t_widen);
     GT_RUN(t_rows);
     GT_RUN(t_copies);
     GT_RUN(t_sheets);

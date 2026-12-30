@@ -2,7 +2,6 @@
 looking after it all."""
 import contextlib, types
 from g2vig import *
-from g2rig import shim
 
 
 # ---------------------------------------------------------------- another machine
@@ -409,7 +408,7 @@ def _(w):
     s.wait(Gone("READY"))
     s.settle()
     got = merge(w, path)
-    says(got, "cards.grf: 1 records added", "cards.grf: 1 records changed", "cards-1.grf: 1 records that were changed on both",
+    says(got, "cards.grf: 1 record added", "cards.grf: 1 record changed", "cards-1.grf: 1 record that was changed on both",
          "offer.gw: this packet was merged before", "their version is prices-1.gc")
 
     def check(files):
@@ -544,23 +543,13 @@ def versions(w):
 
 
 def someone(w, name, secs):
-    """Another person sits down. GUS takes the name of the login, on DOS the one typed
-    in the settings. The image of NetBSD has root alone: there it stays the same."""
-    if w.m.name == "host":
-        lib = os.path.join(w.m.build, "g2who.so")
-        if not os.path.exists(lib):
-            src = "#include <stdlib.h>\nchar *getlogin(void) { return getenv(\"LOGNAME\"); }\n"
-            subprocess.run(["gcc", "-shared", "-fPIC", "-xc", "-", "-o", "%s.%d" % (lib, os.getpid())],
-                           input=src.encode(), check=True)
-            os.replace("%s.%d" % (lib, os.getpid()), lib)
-        w.m.envs.update(LOGNAME=name, LD_PRELOAD=shim(w.m.build) + " " + lib)
+    """Another person sits down: changes are signed with the name in the settings."""
     w.later_on(secs)
-    w.other, w.who = getattr(w, "who", ""), "root" if w.m.name == "cmmc" else name
-    if w.m.name == "dos":
-        w.s.palette("desk.settings")
-        d = w.dlg("DLG_SETTINGS")
-        d.fill("ID_SET_NAME", name)
-        d.press("IDOK")
+    w.other, w.who = getattr(w, "who", ""), name
+    w.s.palette("desk.settings")
+    d = w.dlg("DLG_SETTINGS")
+    d.fill("ID_SET_NAME", name)
+    d.press("IDOK")
 
 
 @V12.step("written and saved four times; the draft gets a name", "WR-12")
@@ -687,7 +676,7 @@ def _(w):
     s.wait("Activity", "documents below", Gone("Reading"), secs=120)
     s.settle()
     row = next((r for r in s.text().split("\n") if "2027-01-05" in r), "")
-    need(w.other in row and "rules.gw" in row and "saved 1 times" in row, "the day of %s is not there:\n%s" % (w.other, s.screen))
+    need(w.other in row and "rules.gw" in row and "saved 1 time" in row and "times" not in row, "the day of %s is not there:\n%s" % (w.other, s.screen))
     while "2027-01-05" not in s.screen.row(s.screen.y):
         y = s.screen.y
         s.key("Down")
@@ -773,7 +762,7 @@ def search(w, word):
     s.settle()
     s.type(word)
     s.key("Enter")
-    s.wait("Found: ", " files read", Gone("Searching"), secs=300, what="find in files")
+    s.wait("Found: ", lambda scr: re.search(r" files? read", screen_text(scr)), Gone("Searching"), secs=300, what="find in files")
     s.settle(1.0)
 
 
@@ -811,7 +800,7 @@ def shell(w, cmd):
 
 
 def found(w, count, read, spared, name=""):
-    head = "%d found, %d files read" % (count, read) + (", %d left out by the index" % spared if spared else "")
+    head = "%d found, %d file%s read" % (count, read, "s" * (read != 1)) + (", %d left out by the index" % spared if spared else "")
     need(w.s.sees(head, *([name] if name else [])), "not %r with %s:\n%s" % (head, name, w.s.screen))
 
 
@@ -887,7 +876,7 @@ def _(w):
     w.open(own(w, "sums.gc"), "Coffee")
     s.key("Ctrl+F4")
     rc, out = job(w, "admin", "stats")
-    need(rc == 0 and re.search(r"Since 2027-01-04: 1 sessions", out) and re.search(r"write +below 4 KB +2 ", out) and
+    need(rc == 0 and re.search(r"Since 2027-01-04: 1 session,", out) and re.search(r"write +below 4 KB +2 ", out) and
          re.search(r"calc +below 4 KB +1 ", out) and re.search(r" 3  file\.open", out), "gus admin stats: %d\n%s" % (rc, out))
     back(w)
     s = w.s

@@ -108,12 +108,12 @@ string STR_CD_PRINT_TITLE "Contacts"
 string STR_CD_DESCRIBE "Record file (%s), %lu KB"
 string STR_CD_IMPORT "Import Contacts"
 string STR_CD_IMPORTING "Reading the contacts ..."
-string STR_CD_IMPORTED "%u contacts added"
-string STR_CD_IMPORTED_BUT "%u contacts added; %u columns have names that Cards does not know"
+string STR_CD_IMPORTED "%u contact%{|s} added"
+string STR_CD_IMPORTED_BUT "%u contact%{|s} added; %u column%{|s} %{has a name|have names} that Cards does not know"
 string STR_CD_CANNOT_IMPORT "import the contacts"
 string STR_CD_EXPORT "Export Contacts"
 string STR_CD_EXPORT_NAME "contacts.vcf"
-string STR_CD_EXPORTED "%u contacts written to %s"
+string STR_CD_EXPORTED "%u contact%{|s} written to %s"
 string STR_CD_CANNOT_EXPORT "export the contacts"
 string STR_CD_FORMATS "The name of the file must end in\n.vcf, .csv, .ps, .pdf, .pcl or .prn."
 string STR_CD_GROUP "Group"
@@ -180,7 +180,7 @@ menu MENU_CARDS
     item "&Copy Address" edit.copy
     item "&Paste Contacts" edit.paste
   end
-  popup "&Contact"
+  popup "Co&ntact"
     item "&New..." cards.add
     item "&Edit..." cards.edit
     item "N&otes..." cards.notes

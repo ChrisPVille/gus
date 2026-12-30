@@ -229,7 +229,7 @@ def _(w):
     for day in ("2027-01-07", "2027-01-08"):
         s.palette("plan.right", "Dig the holes: " + day)
     s.palette("plan.all")
-    w.bar("c", "c")
+    s.menu("t", "c")
     s.wait("Tasks moved: 1")
     keep(w)
 
@@ -272,7 +272,7 @@ def _(w):
     s.key("Enter")
     s.wait(Gone("Cancel >"), "offer.gw")
     s.settle()
-    s.menu("t", "g")
+    s.menu("k", "g")
     s.wait(w.titled("offer.gw"), "Oak posts, 12 each.")
     s.settle()
     s.key("Ctrl+F4")
@@ -311,7 +311,7 @@ def _(w):
     plan(w)
     task(w, "Screws")
     s.wait("Source", "Shopping")
-    s.menu("t", "g")
+    s.menu("k", "g")
     s.wait("Notes", "[ ] Screws, 200")
     s.settle()
 
@@ -370,7 +370,7 @@ def _(w):
     s.key("Ctrl+K")
     s.wait(lambda scr: re.search(r"Time logged: 1:[23]\d", scr.row(scr.rows - 1)))
     task(w, "Order the wood")
-    s.menu("t", "l")
+    s.menu("k", "l")
     d = w.dlg("DLG_PL_LOG")
     d.fill("ID_PL_LOG_TIME", "0:45")
     d.fill("ID_PL_LOG_WHAT", "Three calls, one visit")

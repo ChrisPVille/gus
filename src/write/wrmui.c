@@ -2,6 +2,7 @@
 #include "wr_int.h"
 #include "gusrec.h"             /* envelopes, where the user's book is */
 #include "appprint.h"
+#include "tui_dlg.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -22,6 +23,10 @@ static struct {                 /* kept while the program runs */
 } last = { WR_MP_LETTERS, 3, 8, 0 };
 
 static WrSource *data;          /* of the dialog that is open */
+static struct {
+    TuiDlg *d;                  /* its records are being counted, or NULL */
+    char text[32];
+} counting;
 
 /* ================= the data ================= */
 
@@ -323,12 +328,44 @@ static int print(const WrDoc *form, int to_file)
 
 /* ================= the dialog ================= */
 
+#define SLICE_MS 18
+
+static int count_idle(void *ctx)
+{
+    (void)ctx;
+    if (counting.d == NULL || data == NULL)
+        return 0;
+    if (wr_src_more(data, SLICE_MS))
+        return 1;
+    show_count(counting.d);
+    counting.d = NULL;
+    return 0;
+}
+
+/* The number of records, after another choice of them. */
+static void count(TuiDlg *d)
+{
+    char field[64];
+    const u16 row = tui_dlg_get_sel(d, ID_WR_M_WHERE);
+
+    if (data == NULL)
+        return;
+    where_row(NULL, row, field, sizeof field);
+    tui_dlg_get_text(d, ID_WR_M_TEXT, counting.text, sizeof counting.text);
+    (void)wr_src_pick(data, field, row > 0 ? counting.text : "");
+    counting.d = d;
+    if (count_idle(NULL))
+        tui_dlg_set_text(d, ID_WR_M_COUNT, "");
+}
+
 /* Takes over which records are wanted. 0: a message was shown. */
 static int take_where(TuiDlg *d)
 {
     char field[64], text[32];
     const u16 row = tui_dlg_get_sel(d, ID_WR_M_WHERE);
     int rc;
+
+    counting.d = NULL;
 
     if (data == NULL) {
         refuse(STR_WR_M_NODATA);
@@ -390,14 +427,18 @@ static int merge_proc(TuiDlg *d, int msg, int id, void *ctx)
         tui_dlg_set_radio(d, ID_WR_M_LABELS);
     if (msg == TUI_DM_CHANGE && id == ID_WR_M_SIZE)
         tui_dlg_set_radio(d, ID_WR_M_ENVELOPES);
+    if (msg == TUI_DM_CHANGE && (id == ID_WR_M_WHERE || id == ID_WR_M_TEXT))
+        count(d);
     if (msg == TUI_DM_ACTIVATE && id == ID_WR_M_FIELDS)
         id = ID_WR_M_INSERT;
     else if (msg != TUI_DM_BUTTON || id == IDCANCEL)
         return 0;
     switch (id) {
     case ID_WR_M_FILE:
-        if (choose_data(w->d))
+        if (choose_data(w->d)) {
             show_data(d);
+            count(d);
+        }
         return 1;
     case ID_WR_M_INSERT:
         if (data == NULL)
@@ -441,7 +482,9 @@ int wr_merge_dialog(WrWin *w)
                       : last.kind == WR_MP_ENVELOPES ? ID_WR_M_ENVELOPES
                                                      : ID_WR_M_LETTERS);
     topic = tui_help_context("write.merge");
+    d->idle = count_idle;
     id = tui_dlg_run(d);
+    counting.d = NULL;
     tui_help_context(topic);
     tui_dlg_free(d);
     if (id == ID_WR_M_NEW)

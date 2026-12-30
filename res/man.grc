@@ -34,7 +34,7 @@ string STR_KY_FIRST "this key begins a sequence of line %u and cannot have a com
 string STR_KY_FLOW "note: Ctrl+S and Ctrl+Q arrive on a PC only; a terminal keeps them"
 string STR_KY_MANY "only the first %u keys count"
 string STR_KY_LONG "the line is longer than 120 characters: the rest is ignored"
-string STR_KY_GOOD "%s: %u keys, no mistakes\n"
+string STR_KY_GOOD "%s: %u key%{|s}, no mistakes\n"
 string STR_KY_OPEN "gus keys: cannot open %s\n"
 string STR_KY_MAP "gus keys: there is no map %s; gus keys --maps lists them\n"
 string STR_KY_OPTION "gus keys: unknown option %s\n"

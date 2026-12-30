@@ -479,6 +479,41 @@ static void test_cells(void)
     CHECK(memchr(ch, '|', sizeof ch) != NULL);
 }
 
+/* A change bar stands beside the text of its line and nowhere else, wherever
+ * on the page the line is. */
+static void test_cell_bars(void)
+{
+    static u8 ch[80 * 80];
+    PrCells c;
+    PrSource src;
+    TSrc ts;
+    u16 row, bars;
+    int i, k;
+
+    for (i = 0; i < 24; i++) {
+        npara = 0;
+        pr_page_default(&page, "a4");
+        page.top += PR_PT(i);
+        page.footer[1][0] = 0;
+        for (k = 0; k < 8; k++)
+            add(k % 3 ? "c:XXXX" : "XXXX", 1);
+        memset(&c, 0, sizeof c);
+        c.want_page = 1;
+        c.cols = 80;
+        c.rows = 80;
+        c.ch = ch;
+        ts_init(&src, &ts, para, npara);
+        CHECK_EQ(pr_print(&src, &page, &pr_drv_cells, NULL, &c, 0, &pages),
+                 GE_OK);
+        for (row = bars = 0; row < c.rows; row++)
+            if (memchr(ch + row * 80, '|', 80) != NULL) {
+                bars++;
+                CHECK(memchr(ch + row * 80, 'X', 80) != NULL);
+            }
+        CHECK_EQ(bars, 5);
+    }
+}
+
 /* A module that calls the driver itself. */
 static void test_direct(void)
 {
@@ -525,6 +560,7 @@ int main(int argc, char **argv)
     GT_RUN(test_pcl);
     GT_RUN(test_text);
     GT_RUN(test_cells);
+    GT_RUN(test_cell_bars);
     GT_RUN(test_direct);
     CHECK_EQ(mem_check(), GE_OK);
     mem_shutdown();

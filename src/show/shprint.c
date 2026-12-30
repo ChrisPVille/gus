@@ -76,6 +76,7 @@ static void set_page(Job *j, const TxDoc *tx, u16 copies)
 
     wr_today(today);
     (void)gss_page_setup(tx, p, today);
+    gss_page_fonts(p, j->sheet);
     p->copies = copies;
     if (across != (p->width > p->height)) {
         v = p->width;

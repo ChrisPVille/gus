@@ -166,7 +166,7 @@ static int show(const Args *a, int all)
 static int publish(const Args *a)
 {
     NtBook *b;
-    u16 files;
+    u16 files, lost;
     int rc;
 
     if (a->arg == NULL)
@@ -174,8 +174,16 @@ static int publish(const Args *a)
     b = read_book(a);
     if (b == NULL)
         return 1;
-    rc = nt_publish(b, a->arg, NULL, &files);
+    rc = nt_publish(b, a->arg, NULL, &files, &lost);
     end_book(b);
+    if (rc == GE_OK && lost > 0) {
+        char buf[160];
+
+        gus_fmt(buf, sizeof buf, tui_str(STR_NT_PUB_LOST), (unsigned)lost);
+        gus_strlcat(buf, "\n", sizeof buf);
+        os_write(OS_STDERR, buf, (u16)strlen(buf));
+        return 1;
+    }
     return rc == GE_OK ? 0 : complain(STR_NT_B_PUBLISH, a->arg, rc);
 }
 #endif

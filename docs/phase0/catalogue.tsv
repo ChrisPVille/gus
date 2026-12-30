@@ -184,7 +184,7 @@ LT-11	status=implemented, untested	test=t_term, t_teemu, t_ser, t_uart, tools/ri
 LT-16	status=planned	note=needs the server of Phase 3
 SY-8	status=partly built	test=t_sync, smoke	note=by packet file: records are merged, other documents exchanged whole; operations need SY-9 (Phase 3)
 SY-18	status=planned	note=the spec has it under co-editing, which needs the server of Phase 3 (SY-14)
-SY-19	status=built	test=t_desk_more, t_dockeep	note=age rules and size are applied when a session closes a document; batch commands keep all versions within 64 KB
+SY-19	status=built	test=t_desk_more, t_dockeep	note=age rules and size are applied in a pause while a document is open, soon after it was opened, and when a session closes it; batch commands keep all versions within 64 KB
 SY-20	status=planned	note=design objects come with Base in Phase 4
 DK-16	status=partly built	test=t_desk_pack, t_tmxfer, tools/rig/term.py	note=Unix: tar and mtools of the system, rz and sz if installed; DOS: XMODEM and YMODEM only; untested with real floppies; DOS: no archives
 DK-8	status=built	test=t_clip, t_clip_use	note=Write, Notes, Calc, Cards and dialog fields; Plan and Cal have no command to copy

@@ -89,6 +89,11 @@ static void test_marks(void)
     CHECK_EQ(wt_cmd(CMD_VIEW_SPELLING, NULL), GE_OK);
     wt_pause();
     CHECK_STR(all_marks(), "14-20 21-25 32-35");
+    /* Nor is an object: its words are for the program. */
+    CHECK(tx_style_id(w->d->tx, "object", 1) >= TXS_USER);
+    CHECK_EQ(wt_cmd(CMD_PARA_STYLE, "object"), GE_OK);
+    wt_pause();
+    CHECK_STR(all_marks(), "");
     wt_close();
 }
 

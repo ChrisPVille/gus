@@ -26,7 +26,8 @@ to 60 such boxes of a note are looked at.
 `{title}`, `{date}`, `{time}`, `{place}`, `{people}`, `{agenda}`, `{link}` and
 `{user}` are replaced; styles and marks around them stay. A paragraph with
 `{people}` or `{agenda}` is repeated for each line of it, and one in which nothing
-was filled in is left out. If the first paragraph has no such name, it is the name
+was filled in is left out. So is a comma and blank in front of a name that stands
+for nothing, as in `{date}, {time}, {place}`. If the first paragraph has no such name, it is the name
 of the template, and the note gets the title that was typed. Other words in braces
 stay as they are.
 
@@ -34,4 +35,6 @@ stay as they are.
 
 `gus notes --publish DIR` writes HTML 4.01 in ASCII: `index.html`, a page for each
 note, named like its file, and in `files` copies of the documents that notes link
-to. Calendars, address books and plans are never copied. (`.htm` on DOS.)
+to; the second one of the same name is `report-2.gw`. Files that cannot be copied
+(too many, or a path with more than 199 characters) have only the text of the link
+on the pages, and GUS says how many there are. Calendars, address books and plans are never copied. (`.htm` on DOS.)

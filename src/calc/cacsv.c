@@ -129,6 +129,22 @@ static void to_cell(CaBook *b, const FmCell *at, const Csv *c, CaCell *cell)
     }
 }
 
+/* A column of a new sheet becomes wide enough for the number *c. */
+static void fit(CaBook *b, CaSheet *s, u16 col, const CaCell *c, u16 typed)
+{
+    CaCol k;
+    u16 n;
+
+    ca_col_get(s, col, &k);
+    if (k.width && typed < k.width)
+        return;                         /* as most are: another date, say */
+    n = ca_need_width(b, s, col, c);
+    if (n > (k.width ? k.width : CA_WIDTH)) {
+        k.width = (u8)GUS_MIN(n, CA_WIDTH_MAX);
+        (void)ca_col_set(s, col, &k);   /* no memory: it stays as it is */
+    }
+}
+
 int ca_csv_load(CaBook *b, u8 sheet, IoRd *r, int sep)
 {
     CaSheet *s = ca_sheet(b, sheet);
@@ -156,6 +172,8 @@ int ca_csv_load(CaBook *b, u8 sheet, IoRd *r, int sep)
                 to_cell(b, &at, &c, &cell);
                 if (cell.v.type != FMV_EMPTY || cell.flags)
                     rc = ca_st_write(&s->st, at.row, col, &cell);
+                if (cell.look)
+                    fit(b, s, col, &cell, c.n);
             } else if (c.n) {
                 lost++;
             }
@@ -192,16 +210,21 @@ int ca_tsv_paste(CaEdit *e, const FmCell *to, IoRd *r, FmRange *out)
             return e->rc = GE_TOOBIG;
         col = to->col;
         do {
+            int own;
+
             end = read_field(&c);
             if (col >= FM_COLS)
                 return e->rc = GE_TOOBIG;
             at.col = (u8)col;
             to_cell(e->b, &at, &c, &cell);
-            if (cell.look == 0) {       /* the cell keeps its look */
+            own = cell.look;
+            if (own == 0) {             /* the cell keeps its look */
                 (void)ca_st_value(&s->st, at.row, at.col, &old);
                 cell.look = old.look;
             }
             ca_put(e, &at, &cell);
+            if (own)
+                ca_widen(e, &at, &cell);
             col++;
             wide = GUS_MAX(wide, col);
         } while (end == '\t' && e->rc == GE_OK);

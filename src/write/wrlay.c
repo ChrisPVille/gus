@@ -235,6 +235,10 @@ static void section(WrLayout *l, u32 at, PrPara *p)
             memcpy(now->footer, was->footer, sizeof now->footer);
             memcpy(now->title, was->title, sizeof now->title);
             memcpy(now->date, was->date, sizeof now->date);
+            now->header_font = was->header_font;
+            now->footer_font = was->footer_font;
+            now->header_size = was->header_size;
+            now->footer_size = was->footer_size;
             now->copies = was->copies;
             now->type = was->type;
             *was = *now;

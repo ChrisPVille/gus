@@ -161,8 +161,7 @@ static int next_target(const DkPane *p, u16 i, u16 ntag, DkEnt *e)
 /* "Cannot <copy NAME>: <why>." */
 static void failed(u16 what, const char *name, int status)
 {
-    char buf[100], day[11], hm[6];
-    GusDate t;
+    char buf[100];
 
     gus_fmt(buf, sizeof buf, tui_str(what), name);
     if (status == GE_BUSY) {
@@ -174,11 +173,7 @@ static void failed(u16 what, const char *name, int status)
         tui_error(buf, status);
         return;
     }
-    gus_date_from_time(holder.time + (u32)os_tz_offset(holder.time), &t);
-    gus_fmt_date(day, &t);
-    gus_fmt_hm(hm, &t);
-    tui_msgboxf(tui_str(STR_ERROR_TITLE), TUI_MB_ERROR, tui_str(STR_IN_USE),
-                buf, holder.user, holder.host, day, hm);
+    app_doc_in_use(buf, &holder);
 }
 
 /* Question or prompt text for one file or several. */
@@ -366,7 +361,8 @@ int dk_op_copy(DkPane *from, const DkPane *to, int move)
         }
         if (c->ok > 0)
             app_notifyf(tui_str((u16)(move ? STR_MOVED : STR_COPIED)),
-                        c->ok, c->dest);
+                        c->ok, app_path_fit(c->from, sizeof c->from, c->dest,
+                                            tui_str(STR_COPIED)));
     }
     mem_pfree(c);
     return changed;

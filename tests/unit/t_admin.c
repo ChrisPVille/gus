@@ -314,7 +314,7 @@ static void test_stats(void)
     put("secret.gw", "%gus write 1\n");
     CHECK_EQ(app_open("secret.gw"), GE_OK);
     CHECK_EQ(report(), GE_OK);
-    CHECK(says("1 sessions"));
+    CHECK(says("1 session"));
     CHECK(says("    3  file.save"));
     CHECK(says("write     below 4 KB          1  0."));
     CHECK(gus_strstr(said, "secret", 0) == NULL);
@@ -328,7 +328,7 @@ static void test_stats(void)
     CHECK_EQ(report(), GE_OK);          /* saving adds, once */
     CHECK(says("    4  file.save"));
     CHECK(says("s  app.redraw"));
-    CHECK(says("1 sessions"));
+    CHECK(says("1 session"));
     tui_watch(TUI_W_END, 0, NULL);
     CHECK(tui_watch == NULL);
     CHECK_EQ(ad_stats_start(), GE_OK);

@@ -54,6 +54,10 @@ Built-in defaults:
 | `th` | Times-Bold 10/12, rules all, repeats at page tops | bold cells |
 | unknown | as `p` | dim, prefix `@name ` |
 
+A page header and footer are set in the font family of `p`, upright, 10 points.
+A sheet that defines styles of the names `header` and `footer` says otherwise;
+of these only `font` and `size` count.
+
 ## Clarifications (from the implementation)
 
 - `tr` and `th` have 2 pt of space before and after, as padding inside the
