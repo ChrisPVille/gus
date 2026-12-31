@@ -1157,10 +1157,11 @@ The boxes here are for the decision what to do, since the owner raised the items
 - [ ] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
-### OWN-06 · General · observation · medium
-**What:** Esc in a tree of menus goes back one level at a time.
+### OWN-06 · General · complaint · medium
+**What:** Esc in a tree of menus goes back one level at a time; it should close all of it.
 **Owner saw:** "ESC backs out of submenus one at a time instead of backing out of the whole menu tree."
-**Expected:** Not stated: the note can be read as a complaint (Esc should leave the whole tree) or as the wish. **Owner: which is wanted?** The reviewer found Esc inconsistent in general (UX-007), so whatever is chosen should be one rule everywhere.
+**Expected:** Decided by the owner on 2026-12-31: this is a complaint. By tradition Left closes one level and Esc closes the whole menu.
+**Note:** The reviewer found Esc inconsistent in general (UX-007); this rule is one part of settling it.
 **Related:** UX-007, UX-004
 - [ ] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
