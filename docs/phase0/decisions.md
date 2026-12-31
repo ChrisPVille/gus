@@ -362,3 +362,7 @@ None of these is decided. Each needs the owner's word before work on it begins.
 9. **A graphical front end.** Asked about on 2026-12-30: menus, dialogs and commands are data and could be shown natively; each module's main view paints character cells and would need a new view layer. If it may come, keep cell assumptions inside the view files from now on, and have the line measured module by module. No decision.
 10. **Deferred by the owner earlier and still open:** a larger thesaurus; RTF, LaTeX and troff export in the DOS edition; choosing modules at installation as more than a stretch goal; reporting the wlink range-check fault to Open Watcom; the licence notice on the fp882 headers (the owner adds it).
 11. **Phase 3 itself.** The server (gusd), Post, co-editing and change operations are next in the specification; rows of Phases 1 and 2 that wait for them are listed in the catalogue. Decide the order inside Phase 3 after the alpha's feedback.
+
+## The DOS edition's name (owner, 2026-12-31)
+
+The owner wants the DOS edition renamed from GUS-NU ("Groupware for Unix Systems, Not Unix") to **GUS-Lite**. Recorded only; not carried out yet. The old name stands in the specification, the catalogue (the edition column and the LT rows), the documents, the release notes of 0.2.0-alpha1 and the source. To settle when it is done: whether the specification's own text changes, whether the row prefix LT and file names stay, and that the notes of the released alpha keep the name they were published with.
