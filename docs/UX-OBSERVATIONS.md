@@ -1135,7 +1135,6 @@ The boxes here are for the decision what to do, since the owner raised the items
 **What:** One click on a document type in New does not start it.
 **Owner saw:** When making a new document, clicking on the document type does not start it; it takes a double click or Enter.
 **Expected:** One click chooses and starts, or the dialog makes plain that a click only selects.
-**Note:** The owner's sentence after this one breaks off: "Also, there should be". **To be completed by the owner** (see OWN-05).
 **Related:** UX-022
 - [ ] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
@@ -1148,14 +1147,8 @@ The boxes here are for the decision what to do, since the owner raised the items
 - [ ] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
-### OWN-05 · Desk · observation · low
-**What:** Unfinished note about making a new document.
-**Owner saw:** The owner's file says, after the note on clicking a document type: "Also, there should be" and stops.
-**Expected:** -
-**Note:** Nothing can be done with it as it stands. **Owner: please finish the sentence here.**
-**Related:** none in the review
-- [ ] Do now  - [ ] Later  - [ ] Drop
-**Owner's notes:**
+### OWN-05 · withdrawn
+The owner's unfinished sentence was going to ask for hotkeys in the dialog for a new document. That is OWN-13; nothing separate to track here.
 
 ### OWN-06 · General · complaint · medium
 **What:** Esc in a tree of menus goes back one level at a time; it should close all of it.
@@ -1224,6 +1217,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Owner saw:** Dialog boxes do not have hotkeys in most cases.
 **Expected:** Every field and button of a dialog has a marked letter, and the letter works on every terminal.
 **Note:** Related finding of the review: on VT100-type terminals Esc cancels a dialog, so Alt+letter (sent as Esc, letter) cannot work there at all; the dialogs were read in UX-060.
+**Owner added on 2026-12-31:** the dialog for a new document is one of them (this was the unfinished note OWN-05).
 **Related:** UX-060, UX-007, UX-038
 - [ ] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
