@@ -96,6 +96,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Either nothing, or something that reads as "zoomed".
 **Suggestion:** Explain it in the help page "Windows" at least; consider `[^]`/`[v]` or dropping it where there is no mouse.
 **Confidence:** medium (I did not use the mouse; it may be a click target)
+**Also raised by the owner:** OWN-10 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -105,6 +106,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** F10 opens the first menu, and Right moves from open menu to open menu.
 **Suggestion:** Drop the File menu on F10; let one Esc from a top-level menu return to the document.
 **Confidence:** medium; needs a human to confirm how it feels
+**Also raised by the owner:** OWN-06 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -123,6 +125,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A hint is shown whole while it is shown; the position can wait.
 **Suggestion:** While a hint or message is up, give it the whole line (or shorten these texts to the space that is left at 80 columns).
 **Confidence:** high (xterm and VT100, 80 columns)
+**Also raised by the owner:** OWN-09, OWN-14 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -132,6 +135,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Esc backs out of what I am in; at least the same thing in every program.
 **Suggestion:** On terminals that have Alt (xterm, DOS) do not make a lone Esc a prefix; let it drop the selection, clear a Find line and close Help. Keep the prefix for VT100.
 **Confidence:** high for what happened; needs a human to confirm how often it bites
+**Also raised by the owner:** OWN-06, OWN-13 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -141,6 +145,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Ctrl+S saves, or at least does no harm and says "Save is Ctrl+W".
 **Suggestion:** Switch off XON/XOFF on output for terminals that do not need it (xterm and the like) and make Ctrl+S save; where flow control must stay (a real VT100), nothing can be done but a line in the Keys help.
 **Confidence:** high in the pty of the driver, reproduced on two terminal types; needs a human to confirm on a real terminal emulator
+**Also raised by the owner:** OWN-15 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -213,6 +218,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Shift+Tab goes back; the highlight starts in the same place each time, or at least Home and End are predictable.
 **Suggestion:** Make Shift+Tab work here as in dialogs and in help.
 **Confidence:** high for Shift+Tab; whether remembering the section is good needs a human
+**Also raised by the owner:** OWN-04 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -240,6 +246,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** The window list with digits, and the clean redraw at any size.
 **Confidence:** high
+**Also raised by the owner:** OWN-10, OWN-16 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -249,6 +256,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** C closes; or one would not open the menu for it at all.
 **Suggestion:** Give Close the letter C and Cascade another; consider zooming all windows together.
 **Confidence:** high for what happened; low on whether a person would make the same slip
+**Also raised by the owner:** OWN-16, OWN-20 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -267,6 +275,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** One key for "a new one of what I am looking at".
 **Suggestion:** Let Ins and Ctrl+N both make a new item in Notes, Cards, Cal and Plan, and move "new file" to the File menu without a key.
 **Confidence:** high
+**Also raised by the owner:** OWN-03, OWN-15 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -276,6 +285,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Lists of small things save themselves, as the notes do; or all of them ask.
 **Suggestion:** Save Cards, Cal and Plan after each change (undo and versions are there to go back).
 **Confidence:** high for what happened; the intent needs the owner
+**Also raised by the owner:** OWN-15 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -285,6 +295,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The same small confirmation in both.
 **Suggestion:** Say `Copied` in Write (and wherever Ctrl+C works).
 **Confidence:** high
+**Also raised by the owner:** OWN-15 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -303,6 +314,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Nothing else from a program that also runs on a VT100; but a first-day user will stumble.
 **Suggestion:** If the `cua` map gives Ctrl+S and Ctrl+I, say so on the Keys help page; see also UX-008.
 **Confidence:** medium (key maps not tested)
+**Also raised by the owner:** OWN-15, OWN-20 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -357,6 +369,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Documents go where GUS keeps the rest, unless I say otherwise.
 **Suggestion:** Start Save As in the documents directory of GUS when the program was started without a file argument.
 **Confidence:** medium (the intent may be "the current directory, as Unix does")
+**Also raised by the owner:** OWN-17 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -375,6 +388,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The version somewhere on the screen; testers must name it in every report.
 **Suggestion:** Add "About GUS" to the Help menu, or put the version on the Desk's first line.
 **Confidence:** high (I looked through every menu of the Desk)
+**Also raised by the owner:** OWN-23 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -393,6 +407,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** Few settings, applied at once.
 **Confidence:** high; how the themes look needs a human
+**Also raised by the owner:** OWN-04, OWN-12 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -402,6 +417,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Only what I can act on, in words I know.
 **Suggestion:** Show the FPU line only on the machines where it means something; write "PostScript" for `ps`.
 **Confidence:** high
+**Also raised by the owner:** OWN-04 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -411,6 +427,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Less.
 **Keep:** Showing the keys this terminal has, everywhere.
 **Confidence:** high; legibility on a real VT100 needs a human
+**Also raised by the owner:** OWN-13 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -420,6 +437,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Help on the same key if the keyboard has it.
 **Suggestion:** None for a real VT100. For emulators that announce vt100 but send F-keys, a note in the Keys help.
 **Confidence:** medium; needs a human with such a set-up
+**Also raised by the owner:** OWN-15, OWN-20 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -577,6 +595,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** Both.
 **Confidence:** high
+**Also raised by the owner:** OWN-11 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -586,6 +605,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Words, or a legend one key away.
 **Suggestion:** Write the style's name ("Body", "Heading 2", "Table"); explain `*` and `+` on the Write help page or show "changed".
 **Confidence:** high; I never learned what `+` means
+**Also raised by the owner:** OWN-08, OWN-09, OWN-14 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -613,6 +633,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** These choices only when the document has suggestions; "Replace with:".
 **Suggestion:** Hide or grey both when there are no suggestions.
 **Confidence:** high
+**Also raised by the owner:** OWN-13 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -622,6 +643,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This, once found.
 **Keep:** PDF as the first choice and the message with the page count.
 **Confidence:** high
+**Also raised by the owner:** OWN-17, OWN-23 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -631,6 +653,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** PDF, or a pointer to Export.
 **Suggestion:** A line in the Print dialog: "For a PDF file use File > Export".
 **Confidence:** high
+**Also raised by the owner:** OWN-17 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -676,6 +699,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This, but for Esc.
 **Suggestion:** See UX-007.
 **Confidence:** high
+**Also raised by the owner:** OWN-07, OWN-09 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -714,6 +738,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The range, e.g. `A1:C3`, where the cell's name is.
 **Suggestion:** Show the range and its size while a selection is extended.
 **Confidence:** medium (the cells themselves are highlighted in colour, I take it; needs a human)
+**Also raised by the owner:** OWN-07 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -732,6 +757,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Either is fine once known.
 **Suggestion:** None, or a hint in the chart window's last line: `Esc Back to the sheet`.
 **Confidence:** medium
+**Also raised by the owner:** OWN-17 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -750,6 +776,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The check box below the list; the same File menu in both programs.
 **Suggestion:** Move the check box to the end; make the two File menus alike.
 **Confidence:** high
+**Also raised by the owner:** OWN-17 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -891,6 +918,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "other..." for the last entry; a legend for `*` and `t`.
 **Suggestion:** Rename `as below` to `other...` and open the Change dialog from it; drop the minutes `:00` in the month to gain room.
 **Confidence:** medium (I did not open Change...)
+**Also raised by the owner:** OWN-18 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -958,6 +986,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A line I can read, such as `[Chart: Kilograms, Jun to Sep]`, with Enter opening its dialog.
 **Suggestion:** Show objects as one readable line in the outline and keep the source for a "source" view.
 **Confidence:** high for what is shown; I did not try Slides > Chart... to see what it writes
+**Also raised by the owner:** OWN-11 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -987,6 +1016,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** On a PC of today, a shell at once; the serial lines are for another kind of machine.
 **Suggestion:** Put "This machine" first where there is one, and hide lines that do not exist on this computer.
 **Confidence:** medium (I did not try the serial entries)
+**Also raised by the owner:** OWN-19 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -996,6 +1026,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** The five words "Other keys are sent".
 **Confidence:** high
+**Also raised by the owner:** OWN-19 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1077,7 +1108,217 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 
 ---
 
-## 5. Appendix
+## 5. The owner's own observations
+
+Taken over on 2026-12-31 from the owner's file of loose notes ("noted where seen, not necessarily the only place"), one item for each note, in the owner's words as far as possible. Where a note meets something the scripted review found, both are named, and the review's item points back here. These were not covered by the scripted review at all: everything about the mouse, legibility of colours, and speed as felt.
+
+The boxes here are for the decision what to do, since the owner raised the items himself.
+
+### OWN-01 · General · mouse · complaint · medium
+**What:** Clicking a menu name that is already open should close it.
+**Owner saw:** On xterm, clicking a menu name opens the menu, which is good. Clicking the same name again does not close it, as it does by convention.
+**Expected:** A second click on the open menu's name closes it.
+**Related:** none in the review
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-02 · Write · mouse · defect · medium
+**What:** Submenus blink closed and open again.
+**Owner saw:** In Write, with the mouse, submenus close for a moment and open again.
+**Expected:** A submenu stays open while the pointer or the click is on it.
+**Note:** Not seen by the scripted review, which sent no mouse events. To be reproduced on xterm and Konsole.
+**Related:** none in the review
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-03 · Desk · mouse · complaint · medium
+**What:** One click on a document type in New does not start it.
+**Owner saw:** When making a new document, clicking on the document type does not start it; it takes a double click or Enter.
+**Expected:** One click chooses and starts, or the dialog makes plain that a click only selects.
+**Note:** The owner's sentence after this one breaks off: "Also, there should be". **To be completed by the owner** (see OWN-05).
+**Related:** UX-022
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-04 · Desk · complaint · medium
+**What:** Down in Settings opens the settings menu instead of moving to the next item.
+**Owner saw:** The Desk has unconventional keyboard controls. Pressing Down in Settings opens the settings menu instead of moving to the next item.
+**Expected:** Arrows move between items; Enter goes into an item, as is convention.
+**Related:** UX-016, UX-036, UX-037
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-05 · Desk · observation · low
+**What:** Unfinished note about making a new document.
+**Owner saw:** The owner's file says, after the note on clicking a document type: "Also, there should be" and stops.
+**Expected:** -
+**Note:** Nothing can be done with it as it stands. **Owner: please finish the sentence here.**
+**Related:** none in the review
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-06 · General · observation · medium
+**What:** Esc in a tree of menus goes back one level at a time.
+**Owner saw:** "ESC backs out of submenus one at a time instead of backing out of the whole menu tree."
+**Expected:** Not stated: the note can be read as a complaint (Esc should leave the whole tree) or as the wish. **Owner: which is wanted?** The reviewer found Esc inconsistent in general (UX-007), so whatever is chosen should be one rule everywhere.
+**Related:** UX-007, UX-004
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-07 · Write · complaint · medium
+**What:** The end of a selection cannot be seen: the cursor's letter does not blink.
+**Owner saw:** On xterm, the current letter of a highlighted block does not blink, so it is unclear where the selection ends. This may be the terminal; ANSI and VT100 have a blink attribute.
+**Expected:** The cursor's place stands out inside or at the end of a selection on every terminal.
+**Note:** The reviewer noted the same uncertainty about where a selection ends (UX-067, and UX-071 for Calc).
+**Related:** UX-067, UX-071
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-08 · Write · observation · medium
+**What:** Bold, italic and the like seem to have no effect on xterm.
+**Owner saw:** Bold, italic and so on seemed to have no effect in the owner's xterm session. Perhaps not a defect: the palette there was non-standard, and with a better palette some of it shows. Bold certainly exists on VT100 and ANSI terminals.
+**Expected:** Bold shows as bold where the terminal has it; other styles are told apart without depending on a palette (see OWN-14).
+**Note:** To be checked: whether GUS sends the bold attribute on xterm or only a colour.
+**Related:** UX-057
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-09 · Write · observation · low
+**What:** With several characters selected only the head's position is shown.
+**Owner saw:** Selecting several characters shows the character number of the head of the selection only. May be all right, may need tweaking.
+**Expected:** Perhaps the length of the selection as well, e.g. "Col 12 (+8)".
+**Related:** UX-057, UX-067, UX-006
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-10 · General · observation · medium
+**What:** A new window on a document shows the same content, without saying why.
+**Owner saw:** "Making a new window on a document creates a window but it has the same content?"
+**Expected:** It is meant as a second view of the same document; that should be plain, e.g. "report.gw:2" in the title and a line in the hint, or the command named "Second View".
+**Note:** The reviewer used two windows and counted it a win (UX-019) but also had to work out the title line (UX-003).
+**Related:** UX-019, UX-003
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-11 · Write · complaint · low
+**What:** The style guide shows spelling errors in its generated table.
+**Owner saw:** The style guide is a document and shows spelling errors for the generated table. Not ideal; since it is a document it is hard to say whether exceptions are right.
+**Expected:** Generated text (tables of styles, contents, index, fields) is not spell-checked.
+**Note:** Object lines in Show were excepted from spelling in 922b10e for the same reason; this is the same rule applied to generated parts.
+**Related:** UX-056, UX-097
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-12 · General · colour · complaint · medium
+**What:** Some colours and menu items are hard to read; OK is white on light grey.
+**Owner saw:** On xterm some colours and menu items are hard to read. For example the OK button in many dialogs is white on light grey, nearly impossible to see. Perhaps not a defect (palette).
+**Expected:** Every pair of colours in the default theme has clear contrast on the usual xterm, Konsole and VT100 palettes; the default button is told by more than colour.
+**Note:** Needs a person: the scripted review could read attributes but not judge legibility. It did try the theme setting (UX-036) and did not try the themes mono and plain.
+**Related:** UX-036
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-13 · General · complaint · medium
+**What:** Most dialog boxes have no hotkeys.
+**Owner saw:** Dialog boxes do not have hotkeys in most cases.
+**Expected:** Every field and button of a dialog has a marked letter, and the letter works on every terminal.
+**Note:** Related finding of the review: on VT100-type terminals Esc cancels a dialog, so Alt+letter (sent as Esc, letter) cannot work there at all; the dialogs were read in UX-060.
+**Related:** UX-060, UX-007, UX-038
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-14 · Write · complaint · medium
+**What:** Formatting shown only by colour should be named somewhere.
+**Owner saw:** Scrolling through formatted text (which is coloured) should absolutely indicate somewhere what that formatting is, maybe just b, i, su, ss and so on: anything to be clear without memorising the colours.
+**Expected:** The status line names the formatting at the cursor in short letters (b i u su ss), and the style.
+**Note:** The reviewer found the right half of Write's last line hard to read as it is (UX-057) and hints overwritten by it (UX-006): the fields there need one design.
+**Related:** UX-057, UX-006
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-15 · General · complaint · high
+**What:** Hotkeys differ between the programs.
+**Owner saw:** Hotkeys seem different between the different apps. There should absolutely be one unified, conventional and expected set for common operations.
+**Expected:** One table of keys for new, open, save, close, find, copy, cut, paste, undo, print, help and leaving, the same in every program and the conventional ones where the terminal lets them through.
+**Note:** The review found the same from several sides: New differs between programs (UX-022), saving differs (UX-023), copying differs between Write and Calc (UX-024), familiar keys do something else (UX-026), and Ctrl+S freezes the terminal (UX-008). These six should be settled together.
+**Related:** UX-022, UX-023, UX-024, UX-026, UX-008, UX-039
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-16 · General · complaint · medium
+**What:** Not clear how windows are moved without a mouse.
+**Owner saw:** It is not clear how windows are moved without a mouse.
+**Expected:** The Window menu offers Move and Size with the keys shown, as is convention.
+**Note:** The reviewer arranged two documents on the screen (UX-019) and used the Window menu (UX-020) without finding a move command either.
+**Related:** UX-019, UX-020
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-17 · Calc · Show · complaint · medium
+**What:** Charts cannot be exported as pictures; export gives no guidance on types.
+**Owner saw:** It should be possible to export charts as images, and there should be some guidance on that export without having to try and fail with an extension or read the help. Maybe a type field? Unix does not use extensions anyway. Probably good general advice.
+**Expected:** Export dialogs have a field of types to choose from, everywhere; charts can be written as a picture (which formats is to be decided: EPS and PostScript exist in the print path).
+**Note:** The reviewer looked for PDF in the wrong dialog first (UX-062), read Calc's Export (UX-075) and found saving the first letter harder than it should be (UX-032).
+**Related:** UX-075, UX-062, UX-061, UX-032, UX-073
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-18 · Cal · defect · low
+**What:** The selected day is highlighted on its first digit only.
+**Owner saw:** The calendar view highlights the first digit of the date. The whole selected line should be uniform.
+**Expected:** The whole cell of the selected day is highlighted.
+**Note:** Visible in the release's own picture docs/images/screens/cal-month-colour.png, where "13*" is highlighted unevenly.
+**Related:** UX-090
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-19 · Term · defect · high
+**What:** Term is very slow, above all on Enter.
+**Owner saw:** Term is very slow, even native on a very fast host, especially when pressing Enter. Be exceptionally careful with remote features that in any way involve a terminal.
+**Expected:** Typing and output in Term are as fast as in the terminal it runs in.
+**Note:** The reviewer worked in the shell in Term (UX-101) and, driving it by script, could not feel speed. To be measured before anything else is built on it.
+**Related:** UX-101, UX-100
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-20 · Write · defect · medium
+**What:** Ctrl+F4 does not close the window on Konsole.
+**Owner saw:** Close with Ctrl+F4 does nothing in an open Write window on Konsole.
+**Expected:** It closes, or the menu shows a key that this terminal can send.
+**Note:** Probably Konsole sends another sequence for Ctrl+F4 than xterm, or keeps it for itself; to be checked with the key shown by the menu there. The reviewer closed windows through the Window menu (UX-020).
+**Related:** UX-020, UX-026, UX-039
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-21 · Desk · defect · medium
+**What:** History lists "file written; no history" for folders that were only browsed.
+**Owner saw:** Desk History shows a huge number of "file written; no history" on folders the owner browsed, perhaps because browsing touches their access time. Browsing files without explicit interaction should not appear there.
+**Expected:** The activity view lists what the user or a program did to documents, not directories that changed or were looked at.
+**Note:** Cause not established.
+**Related:** none in the review
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-22 · Desk · complaint · medium
+**What:** Closing the activity page is slow.
+**Owner saw:** Closing the activity page is slow, even native on a fast machine.
+**Expected:** It closes at once.
+**Note:** Cause not established; perhaps the same scan as in OWN-21.
+**Related:** none in the review
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-23 · Printing · complaint · low
+**What:** A PDF names only "GUS" as its generator.
+**Owner saw:** The PDF export gives just "GUS" as the generator (said on 2026-12-31, after the notes file).
+**Expected:** The version as well, e.g. "GUS 0.2.0-alpha1", in the PDF's Producer or Creator entry; the same in the header comments of PostScript output.
+**Related:** UX-061, UX-034
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+---
+
+## 6. Appendix
 
 ### Questions I could not answer from the screen
 
