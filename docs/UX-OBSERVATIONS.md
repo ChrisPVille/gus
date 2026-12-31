@@ -78,7 +78,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** The first screen that needs no explanation, and the four hints on the last line.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-002 · Desk · observation · medium
@@ -87,7 +87,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A few words about the highlighted entry, as the menus give for every line.
 **Suggestion:** Show a description of the highlighted launcher entry on the last line, e.g. "Cards: names and addresses".
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-003 · General · observation · low
@@ -97,7 +97,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Explain it in the help page "Windows" at least; consider `[^]`/`[v]` or dropping it where there is no mouse.
 **Confidence:** medium (I did not use the mouse; it may be a click target)
 **Also raised by the owner:** OWN-10 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-004 · General · complaint · low
@@ -107,7 +107,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Drop the File menu on F10; let one Esc from a top-level menu return to the document.
 **Confidence:** medium; needs a human to confirm how it feels
 **Also raised by the owner:** OWN-06 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-005 · General · win · high
@@ -116,7 +116,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** The one-line explanation for every menu line.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-006 · General · complaint · medium
@@ -126,7 +126,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** While a hint or message is up, give it the whole line (or shorten these texts to the space that is left at 80 columns).
 **Confidence:** high (xterm and VT100, 80 columns)
 **Also raised by the owner:** OWN-09, OWN-14 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-007 · General · complaint · medium
@@ -136,7 +136,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** On terminals that have Alt (xterm, DOS) do not make a lone Esc a prefix; let it drop the selection, clear a Find line and close Help. Keep the prefix for VT100.
 **Confidence:** high for what happened; needs a human to confirm how often it bites
 **Also raised by the owner:** OWN-06, OWN-13 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-008 · General · defect · high
@@ -711,6 +711,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** Refusing a broken formula with a sentence, and keeping what I typed.
 **Confidence:** high
+**Also raised by the owner:** OWN-25 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -720,6 +721,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The cursor where the parenthesis is missing (the end), or where it was.
 **Suggestion:** For this message leave the cursor at the end of the entry.
 **Confidence:** high
+**Also raised by the owner:** OWN-25 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -767,6 +769,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** The example line.
 **Confidence:** high (Sort only opened, not run)
+**Also raised by the owner:** OWN-24 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -862,6 +865,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** `12 March 1980` or `12.3.1980` understood; examples that fit a birthday.
 **Suggestion:** Take a few more date forms; for birthdays give `1980-03-12` as the example.
 **Confidence:** high
+**Also raised by the owner:** OWN-24 (section 5).
 - [ ] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1308,6 +1312,22 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Owner saw:** The PDF export gives just "GUS" as the generator (said on 2026-12-31, after the notes file).
 **Expected:** The version as well, e.g. "GUS 0.2.0-alpha1", in the PDF's Producer or Creator entry; the same in the header comments of PostScript output.
 **Related:** UX-061, UX-034
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-24 · Calc · complaint · medium
+**What:** A formula that adds to a date shows a day number, not a date.
+**Owner saw:** One cell has `=TODAY()` formatted as a date. The next cell is that cell + 1. The result is shown as the day number instead of taking on the format of the cell it refers to.
+**Expected:** A cell without a format of its own takes the format of what its formula refers to where that makes sense: date + number shows as a date (and date - date as a number of days), as other spreadsheets do.
+**Related:** UX-074, UX-084
+- [ ] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:**
+
+### OWN-25 · Calc · suggestion · medium
+**What:** A formula helper that pops up while typing.
+**Owner saw:** Suggestion: some sort of popup formula helper.
+**Expected:** While a formula is typed, a small window offers the functions that match what has been typed, and for the function at the cursor shows its arguments in order with the present one marked, and a line on what it does.
+**Related:** UX-068, UX-069
 - [ ] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
