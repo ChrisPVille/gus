@@ -375,7 +375,7 @@ dialog DLG_CL_REPEAT "Repeat" 60 17
   group  -             2  7 54 5 "Until"
   radio  ID_CL_NEVER   4  8 14 "No en&d"
   radio  ID_CL_UNTIL   4  9 18 "&Last date:"
-  radio  ID_CL_TIMES   4 10 18 "Num&ber of dates:"
+  radio  ID_CL_TIMES   4 10 20 "Num&ber of dates:"
   edit   ID_CL_UNTIL_D 26 9 12 max=12 with
   edit   ID_CL_TIMES_N 26 10 6 max=4 num with
   button IDOK         16 13 10 "OK" default

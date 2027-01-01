@@ -80,7 +80,7 @@ dialog DLG_WR_SECTION "Section Break" 70 22
   check  ID_WR_S_BALANCE 2  3 30 "Columns of &equal length"
   check  ID_WR_S_RESTART 34 3 22 "&Number pages from"
   edit   ID_WR_S_FIRST  58  3  7 max=4 num with
-  check  ID_WR_S_PAGE    2  5 28 "Its own paper and &margins"
+  check  ID_WR_S_PAGE    2  5 29 "Its own paper and &margins"
   label  -               2  6 10 "&Paper:"
   combo  ID_WR_S_PAPER  13  6 14
   check  ID_WR_S_WIDE   34  6 14 "Lan&dscape"
@@ -114,7 +114,7 @@ dialog DLG_WR_TABLE_NEW "Table" 40 11
   edit   ID_WR_T_ROWS   13  1  7 max=3 num
   label  -               2  2 10 "Co&lumns:"
   edit   ID_WR_T_COLS   13  2  7 max=2 num
-  text   -               2  4 34 2 "Tab goes to the next cell, Enter to\nthe one below."
+  text   -               2  4 34 2 "Tab goes to the next cell, Enter\nto the one below."
   button IDOK            7  7 10 "OK" default
   button IDCANCEL       21  7 10 "Cancel"
 end

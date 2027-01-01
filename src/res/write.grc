@@ -631,7 +631,7 @@ dialog DLG_WR_SETUP "Page Setup" 66 21
   text   -              13 10 50 1 "&p page  &P pages  &d date  &t title  && for &"
   label  -               2 12 10 "T&itle:"
   edit   ID_WR_TITLE    13 12 49 max=63
-  label  -               2 14 24 "&Number of the first page:"
+  label  -               2 14 25 "&Number of the first page:"
   edit   ID_WR_FIRST    28 14  7 max=5 num
   check  ID_WR_HYPHEN    2 15 24 "H&yphenate"
   check  ID_WR_KERN     28 15 24 "&Kerning"

@@ -70,6 +70,14 @@ ERRORS = [
     ('dialog DLG_A "T" 20 5\n edit ID_A 0 0 9\n edit ID_A 0 1 9\nend', 7,
      "used twice"),
     ('dialog DLG_A "T" 20 5\n knob ID_A 0 0 9\nend', 6, "unknown control"),
+    # What is written in a control has to fit into it.
+    ('dialog DLG_A "T" 20 6\n text - 0 0 9 2 "One two to\\nthree"\nend', 6,
+     "takes 3 lines of 7, the field has 2 of 9: One two / to / three"),
+    ('dialog DLG_A "T" 20 5\n text - 0 0 4 2 "wordy"\nend', 6, "takes 1 lines of 5"),
+    ('dialog DLG_A "T" 20 5\n label - 0 0 4 "&Word:"\nend', 6, 'the label "&Word:" needs a width of 5, not 4'),
+    ('dialog DLG_A "T" 20 5\n check ID_A 0 0 7 "&Word"\nend', 6, "needs a width of 8, not 7"),
+    ('dialog DLG_A "T" 20 5\n button ID_A 0 0 5 "&Word"\nend', 6, "needs a width of 6, not 5"),
+    ('dialog DLG_A "T" 20 5\n tabs ID_A 0 0 8 "&A|B&&C"\nend', 6, "needs a width of 9, not 8"),
     # Every field and button has a marked letter of its own, and O and C are free.
     ('dialog DLG_A "T" 20 5\n label - 0 0 9 "x"\n edit ID_A 0 1 9\nend', 5,
      "a edit at 0,1 has no label with a marked letter"),
@@ -261,6 +269,26 @@ def main():
                     check(have == ["&Window"] * any(p.startswith("&Window") for p in popups)
                           or menu.startswith("MENU_DEMO"),
                           "%s is in %r of %s" % (cmd, have, menu.split()[0]))
+
+    # The help calls things as the program shows them: a setting by its words in the
+    # dialog, not by those of gus.ini, and the palette does not show names (UX-028;
+    # see_zoom() in t_tui_std.c).
+    page, pages = None, {}
+    src = os.path.join(TOP, "src", "res")
+    for path in sorted(os.listdir(os.path.join(src, "help"))):
+        with open(os.path.join(src, "help", path)) as f:
+            for line in f:
+                if line.startswith("@topic "):
+                    page = line.split()[1]
+                pages[page] = pages.get(page, "") + line
+    with open(os.path.join(src, "desk.grc")) as f:
+        desk = f.read()
+    for name in ("STR_SET_ESCS", "STR_SET_FLOWS"):
+        for word in re.search('^string %s "(.*)"$' % name, desk, re.M).group(1).split("\\n"):
+            check(word in pages["settings"], "the page Settings does not say %r" % word)
+    check("prefix" not in pages["settings"], "the page Settings says prefix: the dialog has Before a key")
+    check("shows the title, the name" not in pages["palette"] and
+          "palette]] shows" not in pages["keys.own"], "the palette shows no names")
 
     os.utime("out/gusres.h", (1, 1))
     grc("-o", "out", *files)

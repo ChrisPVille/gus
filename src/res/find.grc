@@ -68,7 +68,7 @@ dialog DLG_SEARCH "Find in Files" 64 17
   check  ID_FI_WORD   39  3 20 "W&hole words"
   label  -             2  6 10 "&Name:"
   edit   ID_FI_NAME   13  6 20 max=39
-  label  -            34  6 26 "part of it, or with * and ?"
+  label  -            34  6 27 "part of it, or with * and ?"
   label  -             2  7 10 "Kin&ds:"
   edit   ID_FI_EXTS   13  7 20 max=39
   label  -            34  7 26 "gw;txt or *, empty: usual"

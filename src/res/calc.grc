@@ -716,10 +716,10 @@ dialog DLG_CA_CHART "Chart" 62 20
   radio  ID_CA_CH_PIE     40  1 10 "&Pie"
   label  -                 2  3 12 "C&ells:"
   edit   ID_CA_CH_RANGE   15  3 20 max=30
-  radio  ID_CA_CH_COLS    15  4 20 "Series in col&umns"
+  radio  ID_CA_CH_COLS    15  4 21 "Series in col&umns"
   radio  ID_CA_CH_ROWS    37  4 18 "Series in ro&ws"
   check  ID_CA_CH_FROW    15  5 20 "&First row: names"
-  check  ID_CA_CH_FCOL    37  5 22 "F&irst column: names"
+  check  ID_CA_CH_FCOL    37  5 23 "F&irst column: names"
   label  -                 2  7 12 "&Title:"
   edit   ID_CA_CH_TITLE   15  7 43 max=63
   label  -                 2  8 12 "Title of &x:"
@@ -831,7 +831,7 @@ dialog DLG_CA_VALID "Validation" 66 16
   edit   ID_CA_V_PROMPT 18 7 44 max=79
   label  -               2 8 15 "&Message"
   edit   ID_CA_V_ERROR  18 8 44 max=119
-  check  ID_CA_V_WARN   18 9 44 "Only &warn: it can be entered all the same"
+  check  ID_CA_V_WARN   18 9 44 "Only &warn: it can be entered anyway"
   check  ID_CA_V_FILLED 18 10 44 "The cell cannot be made &empty"
   button IDOK           19 12 10 "OK" default
   button IDCANCEL       35 12 10 "Cancel"
@@ -865,7 +865,7 @@ dialog DLG_CA_FILTER "Filter" 66 11
 end
 
 dialog DLG_CA_SUBTOTALS "Subtotals" 58 13
-  label  -               2 1 24 "Rows, below their titles:"
+  label  -               2 1 25 "Rows, below their titles:"
   text   ID_CA_S_RANGE  29 1 25 1 ""
   label  -               2 3 26 "At each ch&ange in column"
   edit   ID_CA_S_KEY    29 3 4 max=2
@@ -935,7 +935,7 @@ dialog DLG_CA_NAMES "Names" 56 16
   list   ID_CA_NAMES    2 1 50 7
   label  -              2 9 10 "&Name:"
   edit   ID_CA_NAME    13 9 39 max=31
-  label  -              2 10 10 "&Stands for:"
+  label  -              2 10 11 "&Stands for:"
   edit   ID_CA_REFERS  14 10 38 max=60
   button ID_CA_ADD      3 12 11 "&Define"
   button ID_CA_DROP    16 12 11 "D&elete"
@@ -957,7 +957,7 @@ dialog DLG_CA_SETUP "Page Setup" 60 18
   edit   ID_CA_P_TITLES 15  5 20 max=30
   text   -              37  5 19 1 "(such as A1:A2)"
   check  ID_CA_P_GRID   15  6 18 "&Grid lines"
-  check  ID_CA_P_HEADS  34  6 22 "Row and col&umn names"
+  check  ID_CA_P_HEADS  34  6 24 "Row and col&umn names"
   check  ID_CA_P_CHARTS 15  7 30 "Charts &below the cells"
   check  ID_CA_P_NOTES  15  8 30 "&Notes at the end"
   label  -               2  9 12 "&Header:"

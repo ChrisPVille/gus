@@ -153,6 +153,28 @@ def key_name(key):
                    if key & bit) + (name.upper() if len(name) == 1 and key & ALT else name)
 
 
+def shown(label):
+    """The cells that a label takes: without the marks of its letters."""
+    return len(re.sub("&(.)", r"\1", label))
+
+
+def wrapped(text, width):
+    """The lines of a text, broken as tui_wrap() in tui_std.c does; a word that is
+    longer than a line stays whole."""
+    rows = []
+    for line in text.split("\n"):
+        while len(line) > width:
+            cut = line.rfind(" ", 1, width + 1)
+            if cut < 0:
+                cut = line.find(" ", width)
+            if cut < 0:
+                break
+            rows.append(line[:cut].rstrip())
+            line = line[cut:].lstrip()
+        rows.append(line.rstrip())
+    return rows
+
+
 def marked(label):
     """The marked letter of a label, "" if it has none."""
     m = re.search("&([^&])", label.replace("&&", ""))
@@ -832,6 +854,7 @@ class Compiler:
         if x + w > self.dlg[2] - 2 or y + h > self.dlg[3] - 2:
             raise Error("the control reaches outside the client area "
                         "(%d x %d)" % (self.dlg[2] - 2, self.dlg[3] - 2))
+        self.check_fits(t[0], label, w, h)
         no = 0
         if name != "-":
             if name not in self.ids:
@@ -846,6 +869,23 @@ class Compiler:
                 raise Error("more than %d pages" % PAGES)
         self.dlg[4].append((kind | self.page << 4, no, x, y, w, h, flags, limit,
                             label))
+
+    def check_fits(self, kind, label, w, h):
+        """The text of a control has to be inside of it, as tui_ctl.c paints it. What
+        the program puts there is not known here."""
+        if kind == "text":
+            rows = wrapped(label, w)
+            if len(rows) > h or any(len(r) > w for r in rows):
+                self.error("the text takes %d lines of %d, the field has %d of %d: %s" % (
+                    len(rows), max(map(len, rows)), h, w, " / ".join(rows)))
+            return
+        need = shown(label)
+        if kind == "tabs":
+            need = sum(shown(x) + 3 for x in label.split("|")) - 1
+        elif need:
+            need += {"check": 4, "radio": 4, "button": 2, "group": 4}.get(kind, 0)
+        if need > w:
+            self.error('the %s "%s" needs a width of %d, not %d' % (kind, label, need, w))
 
     def check_letters(self, dlg):
         """Every field, list, box and button has a marked letter, and none stands

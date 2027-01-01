@@ -158,7 +158,7 @@ dialog DLG_TM_CONN "Connection" 62 17
   combo  ID_TM_SPEED   16  4 12
   label  -             32  4 12 "&Format:"
   combo  ID_TM_FORM    45  4 10
-  label  -              2  5 12 "Flo&w control:"
+  label  -              2  5 13 "Flo&w control:"
   combo  ID_TM_FLOW    16  5 12
   check  ID_TM_ECHO    32  5 26 "Local &echo"
   check  ID_TM_BS      16  6 42 "&Backspace key sends Ctrl+H"

@@ -207,6 +207,10 @@ the predefined `IDOK 1 IDCANCEL 2 IDYES 3 IDNO 4 IDHELP 5`.
 | `tree` | given | a list whose rows can be opened and closed; rows from `tui_dlg_tree` |
 | `grid` | given | cells in rows and columns with a heading, a cell cursor and scrolling both ways; its cells from `tui_dlg_grid` |
 
+The compiler refuses a text that does not fit: a `text` is broken into lines as the program
+does it, and a check box takes 4 cells more than its label, a button 2. Texts that the
+program sets (`tui_dlg_set_text`) it cannot see.
+
 Tab order is file order. Controls with a hot letter are reached with
 Alt+letter, with F10 (PF1 on a VT100) and then the letter, or with the letter alone
 unless the focus is on a control that takes letters itself (edit, list, combo).

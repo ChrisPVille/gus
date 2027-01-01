@@ -130,7 +130,7 @@ dialog DLG_WR_CHECKER "Style Checker" 74 19
   check  ID_WR_ST_PHRASE   44  3 24 "&Phrases"
   check  ID_WR_ST_PASSIVE  44  4 24 "Passi&ves"
   check  ID_WR_ST_DOUBLE   44  5 24 "&Double words"
-  check  ID_WR_ST_LONG     44  6 24 "&Sentences longer than"
+  check  ID_WR_ST_LONG     44  6 25 "&Sentences longer than"
   label  -                 55  7 10 "&words"
   edit   ID_WR_ST_WORDS    48  7  6 max=2 num
   button IDOK               2 15 16 "&Go Through" default
@@ -205,7 +205,7 @@ dialog DLG_WR_MERGE "Mail Merge" 72 19
   group  -                 26  7 42 5 "Print as"
   radio  ID_WR_M_LETTERS   28  8 12 "Le&tters"
   radio  ID_WR_M_LABELS    28  9 11 "La&bels:"
-  radio  ID_WR_M_ENVELOPES 28 10 13 "&Envelopes:"
+  radio  ID_WR_M_ENVELOPES 28 10 14 "&Envelopes:"
   label  -                 45  9  7 "&across"
   edit   ID_WR_M_ACROSS    40  9  4 max=1 num
   label  -                 59  9  5 "do&wn"

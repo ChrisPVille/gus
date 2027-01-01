@@ -16,7 +16,7 @@ text
 ||    8 |                                                                |      :|
 ||    9 |  Hint            From 1 to 9                                   |      :|
 ||   10 |  Message         Not that                                      |      :|
-||   11 |                  [ ] Only warn: it can be entered all the same |      :|
+||   11 |                  [ ] Only warn: it can be entered anyway       |      :|
 ||   12 |                  [ ] The cell cannot be made empty             |      :|
 ||   13 |                                                                |      :|
 ||   14 |                   <<  OK  >>      < Cancel >                   |      :|
@@ -27,7 +27,7 @@ text
 |+------------------------------------------------------------------------------+|
 | Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
-|aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaaaaaaaabaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
 |c...............................................................................|
 |caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac|
@@ -35,12 +35,12 @@ attr
 |caaaaaac................................................................c......c|
 |caaaaaac................................................................c......c|
 |caaaaaac................................................................c......c|
-|caaaaaac..d...............eeeeeeeeeeeeeefffffe..........................c......c|
-|caaaaaac..d...............eeeeeeeefffffffffffe..........................c......c|
+|caaaaaac..d...............eeeeeeeeeeeeeeeeeeee..........................c......c|
+|caaaaaac..d...............eeeeeeeeeeeeeeeeeeee..........................c......c|
 |caaaaaac..d...............eeeeeeeeeeeeeeeeeeeee..eeeeeeeeeeeeeeeeeeeee..c......c|
 |caaaaaac................................................................c......c|
 |caaaaaac..d...............eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c......c|
-|caaaaaac..d...............ffffffffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c......c|
+|caaaaaac..d...............ffffffffffffffffffffffffffffffffffffffffffff..c......c|
 |caaaaaac...........................d....................................c......c|
 |caaaaaac..............................................d.................c......c|
 |caaaaaac................................................................c......c|
@@ -50,7 +50,7 @@ attr
 |caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07
