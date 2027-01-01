@@ -190,6 +190,19 @@ drives, a screen reader. New in this release, and also never tried there:
 - long file names on a real DOS that has them: only a simulated one was at hand
 - national keyboards on a real PC
 
+**Found by a scripted review of this build, and not put right yet**
+
+A second review without documentation went through every program on a colour xterm, a monochrome VT100 and
+DOS, with the mouse. Its 164 observations are in `docs/UX-OBSERVATIONS-2.md`, with boxes to tick. What changed or
+lost text without saying so has been put right in this release. Still as the review found it:
+
+- Alt and a letter opens different menus in different programs (Format is Alt+T; Tools is Alt+L in some and Alt+T in others).
+- On the home window a letter such as `c` goes round the programs that begin with it.
+- The wheel of the mouse does nothing in Calc and moves the cursor in Write.
+- Home and End change a closed list in a dialog.
+- A burst of typed characters that GUS cannot hold is taken for pasted text and kept as tags such as `{u+0141}`.
+- After a slide was moved and the move undone, the highlight in the list may be on the slide beside it.
+
 **Accents are not finished**
 
 - Sorting and searching do not know them yet: a name that begins with an accented letter comes after Z, and Find
