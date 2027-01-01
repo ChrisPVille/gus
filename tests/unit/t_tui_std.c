@@ -473,6 +473,20 @@ static void see_own(void) { sees_x("a.dat", 4, ID_X_ALL); }
 static void see_printer(void) { sees_x("a.txt", 2, 0); }
 static void see_wide(void) { sees_x("a.txt", 1, ID_X_WIDTH); }
 
+static void see_out(void) { sees_x("out.bmp", 5, ID_X_DOT); }
+
+static void m_type(const char *name)
+{
+    const int y = dt_find(name);
+
+    tk_mouse(SM_PRESS, 1, (int)(strstr(tk_row(y), name) - tk_row(y)), y);
+    tk_mouse(SM_RELEASE, 1, (int)(strstr(tk_row(y), name) - tk_row(y)), y);
+}
+
+static void m_md(void) { m_type("Markdown"); }
+static void m_ps(void) { m_type("PostScript"); }
+static void see_md(void) { sees_x("out.md", 3, 0); }
+
 static void gold_x(void)
 {
     tui_dlg_set_text(top(), ID_FILE_DIR, "In /home/smith/fd");
@@ -516,6 +530,18 @@ static void test_export(void)
         { SK_ENTER, 0, 0 },                 /* refused: 20 to 250 */
         { '0', 0, 0 }, { SK_ENTER, 0, 0 }
     };
+    /* A drop-down of the options: Space opens it, Enter takes the line, and on
+     * the closed one it is OK. */
+    static const Step size[] = {
+        { SK_ALT | 'z', 0, 0 }, { ' ', 0, 0 }, { SK_HOME, 0, 0 },
+        { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 }, { 0, 0, see_out },
+        { SK_ENTER, 0, 0 }
+    };
+    /* A click chooses a type, a double click is OK. */
+    static const Step mouse[] = {
+        { 0, 0, m_md }, { 0, 0, see_md }, { 0, 0, m_ps }, { 0, 0, see_ps },
+        { 0, 0, m_ps }
+    };
     static const Step gold[] = { { 0, 0, gold_x }, { 0, "\033", 0 } };
 
     CHECK(tk_open_mem(80, 25));
@@ -539,6 +565,15 @@ static void test_export(void)
     CHECK_EQ(xp.all, 0);
     SCRIPT(printer);
     CHECK_EQ(xport("fd/out"), IDCANCEL);
+    xp.type = 5;
+    SCRIPT(size);
+    CHECK_EQ(xport("fd/out"), IDOK);
+    CHECK(chose("/fd/out.bmp"));
+    CHECK_EQ(xp.dots, 1);
+    xp.type = 0;
+    SCRIPT(mouse);
+    CHECK_EQ(xport("fd/out"), IDOK);
+    CHECK(chose("/fd/out.ps"));
     xp.types = STR_TEST_TEXTS;
     xp.type = 1;
     xp.width = 72;

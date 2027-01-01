@@ -397,18 +397,20 @@ static void test_lists(void)
         { SK_DOWN, 0, 0 }, { 0, 0, see_shut }, { 0, 0, see_ID_TEST_FONT },
         { SK_UP, 0, 0 }, { 0, 0, see_ID_TEST_STYLE },
         { SK_ALT | SK_DOWN, 0, 0 }, { 0, 0, see_open },
-        { SK_ESC, 0, 0 }, { SK_ENTER, 0, 0 }, { 0, 0, see_open },
         { SK_DOWN, 0, 0 }, { SK_ESC, 0, 0 }, { 0, 0, see_shut },
         { ' ', 0, 0 }, { 0, 0, see_open }, { SK_END, 0, 0 },
         { SK_UP, 0, 0 }, { SK_ENTER, 0, 0 }, { 0, 0, see_shut },
         { SK_TAB, 0, 0 }, { 0, 0, see_ID_TEST_FONT }, { 'x', 0, 0 },
         { 'y', 0, 0 }, { SK_ENTER, 0, 0 }
     };
+    /* On a closed one Enter is OK, as everywhere (the owner's rule). */
+    static const Step shut[] = {
+        { SK_ALT | 's', 0, 0 }, { 0, 0, see_ID_TEST_STYLE }, { SK_ENTER, 0, 0 }
+    };
     static const Step pick[] = {
         { SK_ALT | 'f', 0, 0 }, { SK_ALT | SK_DOWN, 0, 0 }, { SK_PGDN, 0, 0 },
         { SK_TAB, 0, 0 }, { 0, 0, see_IDOK },
-        { SK_ALT | 's', 0, 0 }, { 'b', 0, 0 }, { SK_TAB, 0, 0 },
-        { SK_ENTER, 0, 0 }
+        { SK_ALT | 's', 0, 0 }, { 'b', 0, 0 }, { SK_ENTER, 0, 0 }
     };
 
     CHECK(tk_open_mem(80, 25));
@@ -427,6 +429,7 @@ static void test_lists(void)
     CHECK_STR(text_of(ID_TEST_STYLE), "Blackberry");
     CHECK_STR(text_of(ID_TEST_FONT), "xy");
     CHECK_EQ(changes, 3);
+    TRY(shut, IDOK);
     TRY(pick, IDOK);
     CHECK_STR(text_of(ID_TEST_FONT), "Grape");      /* 7 rows below */
     CHECK_STR(text_of(ID_TEST_STYLE), "Banana");
@@ -706,7 +709,7 @@ static void test_golden(void)
 {
     static const Step vt[] = { { 0, 0, gold_vt }, { 0, "\033", 0 } };
     static const Step mem[] = {
-        { 0, 0, gold_mem }, { SK_ALT | 's', 0, 0 }, { SK_ENTER, 0, 0 },
+        { 0, 0, gold_mem }, { SK_ALT | 's', 0, 0 }, { ' ', 0, 0 },
         { 0, 0, gold_drop }, { SK_ESC, 0, 0 }, { SK_ESC, 0, 0 }
     };
 

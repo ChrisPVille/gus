@@ -835,7 +835,7 @@ static int ctl_key(TuiDlg *d, int i, u16 key)
     case RC_GRID:
         return grid_key(d, i, key);
     case RC_COMBO:
-        if (key == ' ' || (key == SK_ENTER && !tui_ctl_is_field(c))) {
+        if (key == ' ') {       /* Enter is OK, as everywhere */
             tui_ctl_drop_open(d, i);
             return 1;
         }

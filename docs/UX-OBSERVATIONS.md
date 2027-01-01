@@ -1184,7 +1184,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Owner saw:** The Desk has unconventional keyboard controls. Pressing Down in Settings opens the settings menu instead of moving to the next item.
 **Expected:** Arrows move between items; Enter goes into an item, as is convention.
 **Related:** UX-016, UX-036, UX-037
-**Done (Phase 2A):** In every dialog the arrows go past a drop-down to the next item, and Enter, Space or Alt+Down opens it (t_tui_dlg: test_lists; t_desk_home: test_settings).
+**Done (Phase 2A):** In every dialog the arrows go past a drop-down to the next item, and Space or Alt+Down opens it; Enter means OK there, too (t_tui_dlg: test_lists; t_desk_home: test_settings).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 

@@ -265,7 +265,7 @@ static void gold_subtotals(void) { dt_gold("calc_subtotals_vt100"); }
 static void test_filter(void)
 {
     static const Step ask[] = {
-        { 0, 0, gold_filter }, { 0, "\t\r", 0 }
+        { 0, 0, gold_filter }, { 0, "\r", 0 }
     };
     static const Step all[] = { { 0, "\033a", 0 } };
     static const Step sort[] = {

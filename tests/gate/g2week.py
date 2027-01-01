@@ -367,8 +367,7 @@ class Week:
         s.settle()
 
     def choose(self, n):
-        """Line n of the list of a combo box. Enter opens it again afterwards:
-        leave it before you press Enter for OK."""
+        """Line n of the list of a combo box."""
         self.s.key("Space")
         self.s.settle(0.2)
         for _ in range(n):

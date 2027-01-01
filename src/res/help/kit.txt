@@ -61,7 +61,7 @@ LISTS
   Home, End         the first and the last line
   a letter          the next line starting with it
 
-A field with an arrow at its end opens a list with Enter, Space or Alt+Down; if you can type into it, with Alt+Down only. The arrow keys go past it to the next field. In the list Enter takes the highlighted line, Esc leaves the field as it was.
+A field with an arrow at its end opens a list with Space or Alt+Down; if you can type into it, with Alt+Down only. The arrow keys go past it to the next field, and Enter means OK as everywhere in a dialog. In the open list Enter takes the highlighted line, Esc leaves the field as it was.
 
 With the mouse, a click selects a line and a double click opens it. Where a list is there only to choose from, as in New Document, one click is enough.
 

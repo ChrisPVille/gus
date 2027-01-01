@@ -588,10 +588,9 @@ static void test_views(void)
 static void test_setup(void)
 {
     static const Step theme[] = {
-        { SK_TAB, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_TAB, 0, 0 }, { ' ', 0, 0 }, { SK_DOWN, 0, 0 },
         { SK_DOWN, 0, 0 },
-        { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_TAB, 0, 0 },
-        { SK_ENTER, 0, 0 }
+        { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 }
     };
     const char *v;
 

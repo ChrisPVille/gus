@@ -4,6 +4,8 @@
 #include "gtest.h"
 #include "t_wr.h"
 
+static const Step enter[] = { { SK_ENTER, 0, 0 } };
+
 static void open_filled(int n)
 {
     wt_open_mem();
@@ -25,9 +27,6 @@ static void test_setup(void)
 {
     /* Letter, landscape, a top margin, a header, a title. The first field
      * is the paper; margins are reached with their letters. */
-    static const Step enter_ok[] = {        /* to Cancel, to OK */
-        { SK_UP, 0, 0 }, { SK_UP, 0, 0 }, { SK_ENTER, 0, 0 }
-    };
     static const Step steps[] = {
         { 'l', 0, 0 }, { SK_ALT | 'l', 0, 0 },
         { SK_ALT | 't', 0, 0 }, { '1', 0, 0 }, { 'i', 0, 0 }, { 'n', 0, 0 },
@@ -46,7 +45,7 @@ static void test_setup(void)
 
     open_filled(2);
     /* Only looking changes nothing. */
-    ASKING(enter_ok, tui_cmd(CMD_FILE_PAGESETUP, NULL));
+    ASKING(enter, tui_cmd(CMD_FILE_PAGESETUP, NULL));
     CHECK_STR(prop("page"), "(none)");
     CHECK_STR(prop("footer"), "(none)");
     ASKING(steps, tui_cmd(CMD_FILE_PAGESETUP, NULL));
@@ -62,7 +61,7 @@ static void test_setup(void)
     CHECK_STR(prop("footer"), "(none)");
     gus_strlcpy(spec, prop("page"), sizeof spec);
     /* The dialog shows what it stored, so OK alone keeps it. */
-    ASKING(enter_ok, tui_cmd(CMD_FILE_PAGESETUP, NULL));
+    ASKING(enter, tui_cmd(CMD_FILE_PAGESETUP, NULL));
     CHECK_STR(prop("page"), spec);
     /* One undo step. */
     wt_cmd(CMD_EDIT_UNDO, NULL);

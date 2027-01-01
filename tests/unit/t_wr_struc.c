@@ -135,9 +135,7 @@ static void test_table_new(void)
 
 static void test_sort(void)
 {
-    static const Step number[] = {      /* to Cancel, to OK */
-        { SK_UP, 0, 0 }, { SK_UP, 0, 0 }, { SK_ENTER, 0, 0 }
-    };
+    static const Step number[] = { { SK_ENTER, 0, 0 } };
     static const Step down[] = { { SK_TAB, 0, 0 }, { ' ', 0, 0 },
                                  { SK_ENTER, 0, 0 } };
     u32 was;
@@ -264,10 +262,7 @@ static void test_section(void)
         { SK_TAB, 0, 0 }, { SK_BKSP, 0, 0 }, { '9', 0, 0 }, { SK_ENTER, 0, 0 },
         { SK_ENTER, 0, 0 }, { SK_ESC, 0, 0 }
     };
-    static const Step same[] = {            /* to Cancel, to OK */
-        { SK_ENTER, 0, 0 }, { SK_UP, 0, 0 }, { SK_UP, 0, 0 },
-        { SK_ENTER, 0, 0 }
-    };
+    static const Step twice[] = { { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 } };
     WrSect s;
     u32 was;
 
@@ -284,7 +279,7 @@ static void test_section(void)
     CHECK(!s.has_page && !s.has_head);
     /* Enter on it changes it: here nothing. */
     ed_goto(wt_win()->v, 4);
-    tk_run(same, GUS_COUNT(same));
+    tk_run(twice, GUS_COUNT(twice));
     CHECK(tui_modal() == NULL);
     wt_drain();
     CHECK_STR(wt_text(), "One/start=page cols=2 gutter=6.3mm/Two");
@@ -630,9 +625,6 @@ static void test_crash(void)
 #endif
     const char *all = os_names_83() ? "all.gwj" : ".all.gw.gj";
     const char *part = os_names_83() ? "part.gwj" : ".part.gw.gj";
-    static const Step sort[] = {
-        { SK_UP, 0, 0 }, { SK_UP, 0, 0 }, { SK_ENTER, 0, 0 }
-    };
 #ifdef GUS_FULL
     static const Step sect[] = {
         { SK_TAB, 0, 0 }, { SK_BKSP, 0, 0 }, { '2', 0, 0 }, { SK_ENTER, 0, 0 }
@@ -654,7 +646,7 @@ static void test_crash(void)
     go("About water");
     CHECK_EQ(wt_cmd(CMD_INSERT_TABLE, "3x2"), GE_OK);
     type("b\t2\ta\t1\t=1\t");
-    ASKING(sort, CHECK_EQ(wt_cmd(CMD_TABLE_SORT, NULL), GE_OK));
+    ASKING(enter, CHECK_EQ(wt_cmd(CMD_TABLE_SORT, NULL), GE_OK));
     go("They");
 #ifdef GUS_FULL
     ASKING(sect, CHECK_EQ(wt_cmd(CMD_INSERT_SECTION, NULL), GE_OK));
