@@ -470,7 +470,7 @@ def _(w):
     s.settle()
     s.type(arch)
     s.key("Enter")
-    s.wait("Made " + arch, secs=120, what="archive")
+    s.wait("Exported " + arch, secs=120, what="archive")
     s.settle()
     on(w, arch)
     s.key("Enter")
@@ -504,7 +504,7 @@ def _(w):
     w.open(full(w, "manual.gw"), "Point 1.")
     add = "This is the end of a long book."
     s.key("Ctrl+End")
-    s.wait("Par1600", secs=120)
+    s.wait("Par 1600", secs=120)
     s.settle()
     s.key("Enter")
     s.type(add)
@@ -604,6 +604,10 @@ def _(w):
     s.settle()
     for change in ('Delete "ten"', "Dogs"):
         s.palette("note.next")
+        try:                    # it comes once the keys have paused
+            s.wait(lambda scr: change in scr.row(scr.rows - 1), secs=20, what=False)
+        except Stuck:
+            pass
         row = s.screen.row(s.screen.rows - 1)
         need(change in row and w.other in row and "2027-01-05" in row, "it does not say %s, who and when: %s" % (change, row))
     s.key("Ctrl+F4")
@@ -964,7 +968,7 @@ def _(w):
     s.settle()
     s.type("backup.tar")
     s.key("Enter")
-    s.wait("Made backup.tar", secs=300, what="backup")
+    s.wait("Exported backup.tar", secs=300, what="backup")
     w.end()
     lost = shell(w, "cat gus/letter07.gw gus/.sums.gc.gj | cksum")
     shell(w, "rm -r gus; mkdir gus")

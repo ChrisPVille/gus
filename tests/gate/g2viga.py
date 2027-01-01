@@ -32,7 +32,7 @@ def _(w):
     w.new("Cards", "0 of 0")
     w.s.menu("f", "i")
     w.file_dialog("members.csv", "7 of 7")
-    if w.s.sees("OK  >>"):
+    if w.s.sees(boxed):
         w.ok()
 
 
@@ -108,9 +108,9 @@ def _(w):
     find_card(w, "Frank", "1 of")
     s.palette("cards.togroup")
     s.settle(1.0)
-    if s.sees("OK  >>"):
+    if s.sees(boxed):
         s.key("Enter")
-    s.wait("in the group Committee")
+    s.wait("Added to the group Committee")
     s.palette("cards.all")
     find_card(w, "Committee", "1 of")
     s.wait("members: 3", "Baker, Bruno", "Ellis, Emma", "Foster, Frank")
@@ -319,7 +319,7 @@ def _(w):
     s.settle()
     s.type("Club letter")
     s.key("Enter")
-    s.wait('"Club letter" is in the list')
+    s.wait('Added to New from Template: Club letter')
     s.settle()
     s.menu("f", "t")
     w.pick("New from Template", "Club letter")

@@ -721,7 +721,7 @@ def _(w):
         else:
             s.key(*there)
             s.settle(1.0)
-        s.palette("link.copy", "The link is on the")
+        s.palette("link.copy", "Copied")
         if label in ("Mend the valve", "Station visit"):
             keep(w)
         if label == "B3":

@@ -8,7 +8,7 @@ import collections, csv, datetime, io, json, os, re, subprocess, sys, tempfile, 
 from decimal import Decimal, ROUND_HALF_UP
 
 import g2data as D
-from g2rig import Bad, Died, Gone, NoKey, Session, Stuck, need, rmtree
+from g2rig import Bad, Died, Gone, NoKey, Session, Stuck, boxed, need, rmtree
 
 STEPS = collections.OrderedDict((d, []) for d in range(1, 6))
 KINDS = "Write Calc Cards Cal Show Plan".split()
@@ -217,7 +217,7 @@ class Week:
                     asked = s.screen.row(s.screen.find("Save the changes")).strip()
                     s.key(self.keeps(asked))
                     s.wait(Gone(asked))         # the next document may ask the same
-                elif s.sees("OK  >>"):
+                elif s.sees(boxed):
                     s.key("Enter")
             raise Bad("the program does not end with Alt+X:\n%s" % s.screen)
         except Died:
@@ -277,14 +277,14 @@ class Week:
                     self.s.settle()
                     return
                 except Stuck:
-                    if self.s.sees("OK  >>"):
+                    if self.s.sees(boxed):
                         self.s.key("Enter")
                         self.s.settle()
             raise Died("the home window cannot be reached")
         except (Died, Stuck):
             self.cut()
             self.first()
-            while self.s.sees("OK  >>"):
+            while self.s.sees(boxed):
                 self.s.key("Enter")
                 self.s.settle()
 
@@ -331,7 +331,7 @@ class Week:
         s.key("Enter")
         s.wait(Gone("File name"), self.titled(name), secs=120, what="open after a failure")
         s.settle(1.0)
-        if s.sees("OK  >>"):
+        if s.sees(boxed):
             self.note("day %d: %s" % (self.day, message(s.screen)))
             self.ok()
 
@@ -391,7 +391,7 @@ class Week:
     def ok(self):
         """Answers a message box. It may be one with an error that the step has
         seen: of that only the upper rows need be there by then."""
-        self.s.wait("OK  >>", error=True)
+        self.s.wait(boxed, error=True)
         self.s.key("Enter")
         self.s.settle()
 

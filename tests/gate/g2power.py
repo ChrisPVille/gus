@@ -12,7 +12,7 @@ the delays are halved until each place was hit or six more cuts did not hit it.
 import json, os, re, time
 
 import g2data as D
-from g2rig import Bad, Cmmc, Died, Dos, Gone, Host, Stuck, need
+from g2rig import Bad, Cmmc, Died, Dos, Gone, Host, Stuck, boxed, need
 from g2week import message, tool, when
 
 SAVED, TAIL = "Savedwords", "Tailwords"
@@ -119,10 +119,10 @@ class Power:
         returns that."""
         said = ""
         s.wait(lambda scr: self.kind.name in scr.row(1).lower() and re.search(
-            STATUS + r"|Changed$", scr.row(scr.rows - 1)) or scr.shows("OK  >>"), secs=120, what="open")
+            STATUS + r"|Changed$", scr.row(scr.rows - 1)) or boxed(scr), secs=120, what="open")
         self.shown = s.line.clock()
         s.settle(1.0)
-        while s.sees("OK  >>"):
+        while s.sees(boxed):
             said += message(s.screen) or " ".join(s.text().split())
             s.key("Enter")
             s.settle(1.0)
@@ -371,8 +371,13 @@ class Power:
         s.settle()
         s.type("copied" + self.kind.name[4:])
         s.key("Enter")
+        # The document is completed and written in silence: 4 s for a workbook.
+        ask = "Copy %s to" % self.kind.name
+        s.wait(lambda scr: not scr.shows(ask), secs=60)
+        s.settle()              # until its button is gone, too
+        s.wait(lambda scr: scr.shows("Copied: ") or boxed(scr) or scr.shows("Yes"), secs=60, error=True)
         s.settle(3.0)
-        said = message(s.screen) if s.sees("OK  >>") or s.sees("Yes") else ""
+        said = message(s.screen) if s.sees(boxed) or s.sees("Yes") else ""
         shown = s.text()
         self.m.cut_power()
         files = self.look_now() if self.target != "cmmc" else self.look_kept()

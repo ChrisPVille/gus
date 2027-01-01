@@ -5,7 +5,7 @@ import csv, datetime, io, re
 from decimal import Decimal, ROUND_HALF_UP
 
 import g2data as D
-from g2rig import Bad, Died, Gone, NoKey, Stuck, need, saved
+from g2rig import Bad, Died, Gone, NoKey, Stuck, boxed, need, refused, saved
 from g2week import (KINDS, when, Skip, differ, grf_read, gw_read, pdf_pages, pdf_text, ps_pages, step,
                     tool, with_file, words)
 
@@ -278,7 +278,7 @@ def _(w):
     for i, f in enumerate(("people.vcf", "people.csv")):
         s.menu("f", "i")
         w.file_dialog(f, "%d of %d" % (100 * (i + 1), 100 * (i + 1)), secs=300)
-        if s.sees("OK  >>"):
+        if s.sees(boxed):
             w.ok()
     s.key("Save")
     s.wait(saved, secs=120, what="save cards.grf")
@@ -384,7 +384,7 @@ def _(w):
     w.new("Plan", "0 of 0")
     s.menu("f", "i")
     w.file_dialog("project.csv", "40 of 40")
-    if s.sees("OK  >>"):
+    if s.sees(boxed):
         w.ok()
     s.key("2")
     s.settle()
@@ -877,11 +877,11 @@ def _(w):
     w.esc()
     s.palette("cal.open", "Calendar")
     s.menu("f", "i")
-    w.file_dialog("team.ics", "13 events added")
+    w.file_dialog("team.ics", "Added: 13, replaced: 0")
     s.menu("f", "e")
     w.file_dialog("mine.ics", Gone("File name"))
     s.settle(1.0)
-    if s.sees("OK  >>"):
+    if s.sees(boxed):
         w.ok()
     s.key("Save")
     s.wait(saved, secs=60)
@@ -987,7 +987,7 @@ def _(w):
     if s.sees("Argument"):
         s.key("Enter")
     s.settle(1.0)
-    if s.sees("OK  >>"):
+    if s.sees(boxed):
         w.ok()
     s.palette("sug.mode")
     s.wait("INS")
@@ -1275,7 +1275,7 @@ def _(w):
     w.file_dialog("budget.csv", "budget.csv", secs=120)
     w.save(what="budget.gc")
     s.menu("f", "i")
-    w.file_dialog("budget.csv", "Made a new workbook", "5,011.05")
+    w.file_dialog("budget.csv", "New document from budget.csv", "5,011.05")
     s.menu("f", "p")
     s.wait("Print", "Copies:")
     s.settle()
@@ -1283,7 +1283,7 @@ def _(w):
     s.key("Enter")
     s.wait(Gone("Copies:"))
     s.settle(3.0)
-    if s.sees("OK  >>"):
+    if s.sees(boxed):
         w.ok()
     s.key("Ctrl+F4")
     s.settle(1.0)
@@ -1448,7 +1448,7 @@ def _(w):
     row = next(r for r in s.text().split("\n") if "Added: " in r)
     m = re.search(r"Added: (\d+), replaced: (\d+)", row)
     s.settle()
-    w.esc() if s.sees("OK  >>") else None
+    w.esc() if s.sees(boxed) else None
     s.key("Save")
     s.wait(saved, secs=60)
     need(m and m.group(1) == "0", "GUS says: %s" % row.strip())
@@ -1480,7 +1480,7 @@ def _(w):
         b.key("Enter")
         b.wait(Gone("is being changed by"), "(read only)")
         b.type("x")
-        b.wait("open for reading only")
+        b.wait(refused)
         b.settle()
     finally:
         b.line.kill()

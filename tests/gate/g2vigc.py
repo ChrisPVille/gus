@@ -90,7 +90,8 @@ def _(w):
     s = w.s
     w.new("Show", "Slide")
     s.menu("f", "i")
-    w.file_dialog("outline.gw", "New document from", "A New Pump for the Village", "What It Must Do", "1/4")
+    w.file_dialog("outline.gw", "New document from outline.gw", "A New Pump for the Village", "What It Must Do")
+    s.wait("1/4", what=False)   # the message had the whole line
     w.save("talk.gs")
 
     def check(files):
@@ -110,7 +111,8 @@ def _(w):
     s = w.s
     w.new("Show", "Slide")
     s.menu("f", "i")
-    w.file_dialog("field.md", "New document from", "From the Field", "1/5")
+    w.file_dialog("field.md", "New document from field.md", "From the Field")
+    s.wait("1/5", what=False)
     w.save("field.gs")
 
     def check(files):
@@ -199,7 +201,7 @@ def _(w):
         if s.term == "dos":
             y = s.screen.find("The old pump")
             look = s.screen.look(s.screen.row(y).index("The old"), y)
-            need({"board": "42", "plain": "40", "paper": "47"}[theme] in look or theme == "plain",
+            need({"board": "40", "plain": "40", "paper": "47"}[theme] in look or theme == "plain",
                  "%s has the colours %r" % (theme, look))
         s.key("Esc")
         s.wait("Window", "Slide")
@@ -329,7 +331,9 @@ def second(w):
 def _(w):
     a = w.s
     deck(w, "talk.gs")
-    slides = re.search(r"/(\d+)", w.last_row()).group(1)
+    number = lambda scr: re.search(r"/(\d+)", scr.row(scr.rows - 1))
+    a.wait(number, what=False)          # "Saved ..." may have the line
+    slides = number(a.screen).group(1)
     b = second(w)
     try:
         b.wait("GUS Desk", "Files", secs=120)
@@ -485,7 +489,7 @@ def new_event(w, title, day, start=None, end=None, allday=False, place=None, to=
     if to:
         d.choose("ID_CL_CAL", to, 1)
     if notes:
-        d.press("ID_CL_NOTE", "keeps the text")
+        d.press("ID_CL_NOTE", " OK  ", " Close  ")
         for i, t in enumerate(notes):
             if i:
                 s.key("Enter")
@@ -687,7 +691,7 @@ def _(w):
     p.press("ID_CL_P_ADD", lambda scr: any("Kenji" in r for r in p.shown("ID_CL_P_LIST")))
     need("ann@office.example" in p.shown("ID_CL_P_ORG"), "it is not Ann who invites:\n%s" % s.screen)
     p.press("IDOK")
-    d.press("ID_CL_NOTE", "keeps the text")
+    d.press("ID_CL_NOTE", " OK  ", " Close  ")
     s.type("The two offers")
     s.key("Enter")
     s.type("Who digs the trench")
@@ -698,7 +702,7 @@ def _(w):
     d.press("IDOK")
     on_event(w, "2027-01-20", "Pump meeting")
     s.menu("f", "v")
-    w.file_dialog("pump.ics", "pump.ics written")
+    w.file_dialog("pump.ics", "Exported pump.ics")
     # They answer with programs of their own.
     ics = fetch(w, "pump.ics").replace("\n ", "")
     uid = re.search(r"^UID:(.*)$", ics, re.M).group(1)

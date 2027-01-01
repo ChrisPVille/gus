@@ -179,6 +179,19 @@ class Gone(str):
     """In the place of a text: one that must not be on the screen (any more)."""
 
 
+def boxed(scr):
+    """A box with the button OK. In a dialog the button of Enter has two marks at
+    each side; in a message box, where Enter presses the one with the cursor, each
+    button has one."""
+    return any(re.search(r"OK  [ >]>", scr.row(y)) for y in range(scr.rows))
+
+
+def refused(scr):
+    """The message for a key that would change a document open for reading only. It
+    has the whole line; the state of such a document is at its end."""
+    return scr.row(scr.rows - 1).strip() == "Read only"
+
+
 def saved(scr):
     """For wait(): the message "Saved ..." or, when it has gone, the state at the
     end of the last line. "Not saved" is neither."""
