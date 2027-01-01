@@ -431,7 +431,7 @@ static void show_help(void)
         get_item(lv, lv->sel, &it);
         s = tui_cmd_help(it.cmd);
     }
-    tui_status_over(*s ? s : tui_str(STR_MENU_HINT));
+    tui_status_menu(*s ? s : tui_str(STR_MENU_HINT));
 }
 
 static void damage_item(const Level *lv, int i)

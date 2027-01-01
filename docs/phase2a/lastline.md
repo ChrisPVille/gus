@@ -286,7 +286,9 @@ The line above the sheet already shows the cell and all of its contents. The con
 | Desk | no fields. On the left what the highlighted entry is, on the right the keys (UX-002) | the description |
 | Files, Help | keys only | Help's own keys (UX-045) |
 | Dialog | `Tab Next  Enter OK  Esc Cancel  F1 Help` | instead of `F10 Menu`, which does nothing there |
-| Menu | the help text of the highlighted command, as now | nothing |
+| Menu | the help text of the highlighted command, as now | nothing but what the line had far from the text already (see below) |
+
+Changed on 2027-01-01: when a menu opens, fields that are behind a wide gap (5 blanks) and not near the help text stay, in Write the style, the mode and the state. To wipe them was 24 of the 612 bytes of the File menu. A longer help text takes them away, until the menu is closed. On a PC, where bytes cost nothing, the text has the whole line as before.
 
 Descriptions for the Desk, one line each, all shorter than 45 characters:
 

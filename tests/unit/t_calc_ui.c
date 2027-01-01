@@ -724,7 +724,9 @@ static void test_bytes(void)
     dt_gold("calc_sheet_vt100");
     dt_start();
     send("\033[B");
-    dt_bytes("move down a cell", 75);       /* 16 are the last line */
+    /* 13 are the one digit of the last line that changes, where the cell is, and
+     * the way there. The other fields are not sent. */
+    dt_bytes("move down a cell", 75);
     dt_start();
     send("\033[C");
     dt_bytes("move right a cell", 75);

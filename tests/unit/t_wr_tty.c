@@ -134,23 +134,75 @@ static void menu_open(void)
 {
     tui_update();
     menu_bytes = tt_vt.bytes - dt_mark;
+    CHECK(tk_shows(23, "Create a new document "));
+    CHECK(!tk_shows(23, "Par "));
+#ifndef GUS_DOS
+    CHECK(tk_shows(23, " INS Saved"));
+#endif
+}
+
+#ifndef GUS_DOS
+static char fields[81];         /* of the last line, as Write gives them */
+
+static void take_fields(void)
+{
+    const char *row = tk_row(23), *at = strstr(row, "Pg ");
+    const int x = at == NULL ? 0 : (int)(at - row);
+
+    CHECK(at != NULL);
+    memset(fields, ' ', sizeof fields);
+    memcpy(fields, row + x, strlen(row + x));
+    fields[79 - x] = 0;
+}
+
+/* A field changes while the menu is open. */
+static void menu_field(void)
+{
+    memcpy(strstr(fields, "INS"), "OVR", 3);
+    tui_status_info(fields);
+    tui_update();
+    CHECK(tk_shows(23, " Create a new document "));
+    CHECK(tk_shows(23, " OVR Saved"));
+    CHECK(!tk_shows(23, "Par "));
+}
+#endif
+
+/* A hint that comes near them has the line for itself, and so have those after
+ * it. */
+static void menu_long(void)
+{
+    tui_status_menu("This one is as long as all the fields together, or nearly so");
+    tui_update();
+    CHECK(tk_shows(23, "nearly so"));
+    CHECK(!tk_shows(23, "Saved"));
+    tui_status_menu("Short");
+    tui_update();
+    CHECK(tk_shows(23, " Short"));
+    CHECK(!tk_shows(23, "nearly so"));
+    CHECK(!tk_shows(23, "Saved"));
 }
 
 static void test_menu(void)
 {
     static const Step steps[] = {
-        { 0, 0, menu_open }, { 0, "\033", 0 }
+        { 0, 0, menu_open },
+#ifndef GUS_DOS
+        { 0, 0, menu_field },
+#endif
+        { 0, 0, menu_long }, { 0, "\033", 0 }
     };
 
     wt_open_tty();
     open_letter();
+#ifndef GUS_DOS
+    take_fields();
+#endif
     dt_start();
     SCRIPT(steps);
     tui_menu_bar('f');
     CHECK_EQ(tk_left, 0);
     printf("  File menu: %lu bytes\n", (unsigned long)menu_bytes);
-    /* About 40 of them wipe the fields of the last line for the help. */
-    CHECK(menu_bytes > 200 && menu_bytes <= 640);
+    CHECK(menu_bytes > 200 && menu_bytes <= 600);
     wt_drain();
     CHECK(vterm_matches_screen(&tt_vt));
     CHECK(tk_consistent());

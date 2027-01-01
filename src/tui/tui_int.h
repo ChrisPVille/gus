@@ -416,6 +416,12 @@ int tui_grid_line(const TuiGrid *g, char *buf, u16 size);
 /* Text in place of the hint while it is not NULL (menus, modes). The text
  * is not copied. */
 void tui_status_over(const char *text);
+/* The same for the help of a menu item: fields far from it stay. */
+#ifdef GUS_DOS
+#define tui_status_menu(text) tui_status_over(text)
+#else
+void tui_status_menu(const char *text);
+#endif
 /* What is shown so, NULL if nothing; good until the next call. */
 const char *tui_status_is_over(void);
 /* The same for a text with what the user typed: tildes are shown. */

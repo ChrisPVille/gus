@@ -7,8 +7,10 @@
  *      of the character there (tui_status_name)
  *   4. the keys of a dialog, or the fields at the right (tui_status_info) and
  *      as many keys as there is room for at the left (tui_status_hint)
- * All but the last have the whole line. Painting the fields again after a
- * message is 110 bytes: that waits for a pause in the typing. */
+ * All but the last have the whole line, but beside the hint of a menu the fields
+ * stay that are far from it. Painting the fields again after a message is 110
+ * bytes: that waits for a pause in the typing. (On DOS, where bytes cost nothing,
+ * the hint of a menu has the whole line, too.) */
 #include "gus.h"
 #include "guscore.h"
 #include "tui_int.h"
@@ -18,6 +20,7 @@
 #define MSG_TICKS 5             /* seconds a message stays */
 #define MSG_KEY 255             /* it stays until a key */
 #define MARK '\1'               /* around a key in a message */
+#define FAR 5                   /* blanks: a wide gap */
 #define NAME 2                  /* a note: the name of the character */
 
 static char usual[64];          /* usual_hint(), "" if not made yet */
@@ -31,6 +34,9 @@ static u8 going;                /* a key came: it goes in the next pause */
 static u8 hold;                 /* but not for so many ticks */
 static char over[100];
 static char is_over;            /* what is around a key in over, 0: not shown */
+#ifndef GUS_DOS
+static u8 kept;                 /* cells of the fields that stay beside over */
+#endif
 static u8 dialogs;              /* open */
 
 /* Marks columns x0 .. x1-1 for painting. */
@@ -131,6 +137,12 @@ void tui_status_info(const char *text)
         if (*s == 0)
             return;
     a = (int)(s - buf);
+#ifndef GUS_DOS
+    if (is_over && kept) {
+        kept = (u8)(len == info_len ? kept : 0);
+        damage();
+    } else
+#endif
     if (is_over || has_msg() || dialogs) {
         ;                       /* they cannot be seen now */
     } else if (len == info_len) {       /* only what differs */
@@ -238,11 +250,33 @@ int tui_status_named(void)
     return is_note == NAME;
 }
 
+#ifndef GUS_DOS
+/* How many cells of the fields, `most` or fewer, are behind a wide gap and not
+ * near a hint. */
+static u8 keep(const char *text, int most)
+{
+    const int x = scr_cols() - 1 - info_len;
+    int end = 1 + FAR, gap = 0, i;
+
+    for (; *text; text++)
+        end += *text != '~';
+    for (i = 0; i < info_len; i++)
+        if (info[i] != ' ')
+            gap = 0;
+        else if (++gap >= FAR && x + i >= end && info_len - i <= most)
+            return (u8)(info_len - i);
+    return 0;
+}
+#endif
+
 /* A hint with this mark around its keys. */
 static void hint_over(const char *text, char mark)
 {
     if (text == NULL ? !is_over : is_over == mark && strcmp(over, text) == 0)
         return;
+#ifndef GUS_DOS
+    kept = 0;
+#endif
     is_over = text != NULL ? mark : 0;
     gus_strlcpy(over, is_over ? text : "", sizeof over);
     damage();
@@ -257,6 +291,25 @@ void tui_status_ask(const char *text)
 {
     hint_over(text, MARK);
 }
+
+#ifndef GUS_DOS
+/* To wipe all the fields would be 40 bytes, and a menu has to be there at once.
+ * What is gone stays so until the menu is closed. */
+void tui_status_menu(const char *text)
+{
+    const int most = is_over ? kept : has_msg() || dialogs ? 0 : info_len;
+    const u8 n = keep(text, most);
+
+    if (n == 0) {
+        tui_status_over(text);
+        return;
+    }
+    kept = n;
+    is_over = '~';
+    gus_strlcpy(over, text, sizeof over);
+    damage_cols(0, scr_cols() - 1 - n);
+}
+#endif
 
 const char *tui_status_is_over(void)
 {
@@ -385,7 +438,14 @@ void tui_status_paint(void)
     int end = cols;
 
     if (is_over) {
-        paint_text(over, is_over, cols - 1, cols, a);
+#ifndef GUS_DOS
+        if (kept) {
+            end = cols - 1 - kept;
+            scr_puts(end, y, info + len - kept, a);
+            scr_put(cols - 1, y, ' ', a);
+        }
+#endif
+        paint_text(over, is_over, GUS_MIN(end, cols - 1), end, a);
     } else if (has_msg()) {
         paint_text(tui_stat_msg, MARK, cols - 1, cols,
                    tui_attr(TR_STATUS_MSG));
