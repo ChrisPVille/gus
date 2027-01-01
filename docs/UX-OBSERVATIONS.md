@@ -1266,6 +1266,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** It is meant as a second view of the same document; that should be plain, e.g. "report.gw:2" in the title and a line in the hint, or the command named "Second View".
 **Note:** The reviewer used two windows and counted it a win (UX-019) but also had to work out the title line (UX-003).
 **Related:** UX-019, UX-003
+**Done (Phase 2A):** The command is New View, a message says "New view of report.gw: a change shows in both", and the titles are numbered `:1` and `:2` (`t_wr`: test_windows).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 

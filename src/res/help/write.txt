@@ -51,7 +51,7 @@ Where the screen is narrow, what matters least is left out. The page is known so
 SEVERAL WINDOWS
 
 @for view.newwindow
-New Window in the Window menu shows the same document once more, for instance to see its beginning while you write its end. Changes appear in both.
+New View in the Window menu shows the same document once more, for instance to see its beginning while you write its end. It is not a copy: a change shows in both, and the titles say :1 and :2 behind the name of the file.
 
 @topic write.keys Keys of Write
   PC                  VT100

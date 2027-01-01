@@ -758,6 +758,7 @@ static int new_window(ShWin *w)
         tui_error(tui_str(STR_WR_CANNOT_WINDOW), rc);
     else
         ed_goto(n->v, ed_pos(w->w.v));
+    app_view_msg(w->w.d->doc, w->w.win);
     return rc;
 }
 

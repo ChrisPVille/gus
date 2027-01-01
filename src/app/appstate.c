@@ -28,6 +28,21 @@ const char *app_state(const Doc *d, int sign)
     return tui_str(s);
 }
 
+void app_view_msg(const Doc *d, const TuiWin *was)
+{
+    const TuiWin *w = tui_win_active();
+    char buf[100], name[APP_TITLE_MAX], *p;
+
+    if (w == NULL || w == was)
+        return;
+    gus_strlcpy(name, *doc_path(d) ? os_path_base(doc_path(d))
+                                   : tui_win_title(w), sizeof name);
+    if (*doc_path(d) == 0 && (p = strrchr(name, ':')) != NULL)
+        *p = 0;                         /* "Untitled 1:2" */
+    gus_fmt(buf, sizeof buf, tui_str(STR_NEW_VIEW), name);
+    tui_status_msg(buf);
+}
+
 void app_undo_msgf(const char *fmt, ...)
 {
     const TuiWin *w = tui_win_active();

@@ -673,6 +673,7 @@ static void test_files(void)
     CHECK_STR(cw_show("A2"), "18");
     /* a second window follows */
     CHECK_EQ(cw_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
+    CHECK(strstr(tui_stat_msg, "New view of ") == tui_stat_msg);
     cw_go("A1");
     cw_type("7\n");
     cw_cmd(CMD_WINDOW_NEXT, NULL);

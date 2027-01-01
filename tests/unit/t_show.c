@@ -570,6 +570,7 @@ static void test_views(void)
 
     /* Two windows: the slide follows the typing after a pause. */
     CHECK_EQ(wt_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
+    CHECK(strstr(tui_stat_msg, "New view of ") == tui_stat_msg);
     CHECK_EQ(tui_win_count(), 2);
     sh_view(w, SV_SLIDE);
     sh_go(w, 1);

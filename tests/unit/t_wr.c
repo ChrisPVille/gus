@@ -328,6 +328,7 @@ static void test_windows(void)
     CHECK_EQ(wt_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
     b = wt_win();
     CHECK(a != b && a->d == b->d);
+    CHECK(tk_shows(24, "New view of Untitled 1: a change shows in both"));
     CHECK_STR(tui_win_title(a->win), "Untitled 1:1");
     CHECK_STR(tui_win_title(b->win), "Untitled 1:2");
     CHECK_EQ(ed_pos(b->v), 6);

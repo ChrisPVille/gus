@@ -411,6 +411,7 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
             tui_error(tui_str(STR_WR_CANNOT_WINDOW), rc);
         else
             ed_goto(n->v, ed_pos(w->v));
+        app_view_msg(w->d->doc, w->win);
         return rc;
     case CMD_EDIT_FIND:
         if (arg->str != NULL)

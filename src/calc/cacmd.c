@@ -870,6 +870,7 @@ int ca_command(CaWin *w, u16 cmd, const TuiArg *arg)
         }
         ca_sheet_to(n, w->sheet);
         ca_goto(n, w->row, w->col, 0);
+        app_view_msg(w->d->doc, w->win);
         return rc;
     case CMD_CALC_EDIT:
         ca_line_begin(w, CM_EDIT, 0);

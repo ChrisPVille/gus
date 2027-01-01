@@ -760,6 +760,7 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
     case CMD_VIEW_NEWWINDOW:
         w->book->uses++;
         new_window(w->book);
+        app_view_msg(w->book->doc, w->win);
         break;
     default:
         return GE_UNSUPPORTED;

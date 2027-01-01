@@ -1194,6 +1194,7 @@ static int on_view_cmd(PlWin *w, u16 cmd, const TuiArg *arg)
     case CMD_VIEW_NEWWINDOW:
         w->book->uses++;
         (void)pl_new_window(w->book, &w->show);
+        app_view_msg(w->book->doc, w->win);
         break;
     default:
         return GE_UNSUPPORTED;

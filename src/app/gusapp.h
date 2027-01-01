@@ -172,6 +172,9 @@ void app_notifyf(const char *fmt, ...);
 /* Says that something was done which Undo takes back in the active window:
  * "Deleted Anna Berg   Ctrl+Z Undo". A text that is too long for that is cut. */
 void app_undo_msgf(const char *fmt, ...);
+/* After view.newwindow: that the window in front is another view of the
+ * document, unless it is still `was`. */
+void app_view_msg(const Doc *d, const TuiWin *was);
 /* A hint made of a STR_* and the keys of up to 6 commands, ended by 0. */
 void app_hint(u16 fmt, int context, const u16 *cmds);
 /* Reminders to come, for modules that need not be in use then: each line of

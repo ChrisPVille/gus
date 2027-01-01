@@ -477,7 +477,7 @@ The remaining messages are about one thing in one program, such as `A workbook n
 | --- | --- |
 | Find Next comes back to where it began (UX-059) | `No other place found` |
 | A word of a new task looks like a date and is none (UX-094) | `No date: /someday is not a day` |
-| A second window opens on a document (OWN-10) | `Second view of report.gw: a change shows in both` |
+| A second window opens on a document (OWN-10) | `New view of report.gw: a change shows in both` |
 | Copy in Write, Notes and Show (UX-024) | `Copied`, as in Calc |
 | Space on a task in Plan (UX-095) | `Done: Call Anna   Ctrl+Z Undo` |
 
@@ -508,7 +508,7 @@ The remaining messages are about one thing in one program, such as `A workbook n
 2. The number is there as soon as a document has two windows, `:1` and `:2`, in all programs that can have them. If one is closed the number goes.
 3. The title has the room that there is, and a cut is marked with `>`, as in the Desk. Nothing is cut if it fits.
 4. The mark is `[v]` when the window fills the screen and `[^]` when it does not. In brackets it reads as something to click. The help page "Windows" explains it in one sentence. Where there is no mouse there is none, as now.
-5. The command "New Window" is renamed **"Second View"**, and its help line is "Show this document in one more window". The message above says it once more when the window opens.
+5. The command "New Window" is renamed **"New View"** (the owner's answer to point 9), and its help line is "Show this document in one more window". The message above says it once more when the window opens.
 
 ## 8. The end of a selection on every terminal (OWN-07)
 

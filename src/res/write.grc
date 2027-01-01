@@ -33,7 +33,7 @@ command edit.goto "Go To..." "Move to a page or a paragraph" arg
 command para.pick "Style..." "Choose the paragraph style from a list"
 command para.promote "Raise Level" "Make headings and list items one level higher"
 command para.demote "Lower Level" "Make headings and list items one level lower"
-command view.newwindow "New Window" "Show the document in one more window"
+command view.newwindow "New View" "Show this document in one more window"
 command view.spelling "Spelling Marks" "Mark words that are not in the dictionary, or no longer"
 command spell.check "Spelling..." "Go through the words that are not in the dictionary"
 command insert.footnote "Footnote..." "Put a footnote at the cursor, printed at the bottom of its page" arg
@@ -468,7 +468,7 @@ menu MENU_WRITE KC_EDIT
     item "S&ettings..." desk.settings
   end
   popup "&Window"
-    item "N&ew Window" view.newwindow
+    item "N&ew View" view.newwindow
     item "&List..." window.list
     item "&Next" window.next
     item "&Previous" window.prev

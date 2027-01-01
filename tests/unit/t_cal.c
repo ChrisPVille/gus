@@ -60,6 +60,7 @@ static void test_moving(void)
     CHECK(dt_sees("1899-12-31"));
     /* Two windows have numbers. */
     CHECK_EQ(tui_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
+    CHECK(strstr(tui_stat_msg, "New view of ") == tui_stat_msg);
     CHECK_STR(tui_win_title(cl_wins->win) +
               strlen(tui_win_title(cl_wins->win)) - 2, ":2");
     CHECK_STR(tui_win_title(cl_wins->next->win) +

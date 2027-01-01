@@ -336,6 +336,7 @@ static void test_two_windows(void)
     pt_mem("h.grf");
     a = W;
     pt_cmd(CMD_VIEW_NEWWINDOW);
+    CHECK(strstr(tui_stat_msg, "New view of ") == tui_stat_msg);
     b = W;
     CHECK(a != b && a->book == b->book && a->book->uses == 2);
     CHECK(gus_stricmp(tui_win_title(a->win), "h.grf:1") == 0);

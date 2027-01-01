@@ -273,7 +273,7 @@ menu MENU_SHOW KC_SHOW
     item "S&ettings..." desk.settings
   end
   popup "&Window"
-    item "N&ew Window" view.newwindow
+    item "N&ew View" view.newwindow
     item "&List..." window.list
     item "&Next" window.next
     item "&Previous" window.prev

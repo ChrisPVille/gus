@@ -1068,6 +1068,7 @@ int cl_command(ClWin *w, u16 cmd, const TuiArg *arg)
         break;
     case CMD_VIEW_NEWWINDOW:
         new_window(w);
+        app_view_msg(w->cal[w->last]->doc, w->win);
         break;
     default:
         return GE_UNSUPPORTED;
