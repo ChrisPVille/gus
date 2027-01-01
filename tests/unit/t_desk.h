@@ -26,7 +26,7 @@ static int toy_describe(const char *path, char *buf, u16 size)
 }
 
 static const GusModule toy_module = {
-    "toy", "Toy", "toy", NULL, toy_open, NULL, toy_describe
+    "toy", "Toy", "toy;gc", NULL, toy_open, NULL, toy_describe
 };
 static const GusModule last_module = {
     NULL, NULL, NULL, NULL, NULL, NULL, NULL

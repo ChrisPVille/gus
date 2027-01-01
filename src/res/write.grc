@@ -113,7 +113,6 @@ end
 
 # ---- strings: documents ----
 string STR_WR_UNTITLED "Untitled %u"
-string STR_WR_READONLY " (read only)"
 string STR_WR_INFO "Pg%3s Par%4lu Ln%2u Col%3u %-7s %s%c"
 string STR_WR_INS "INS"
 string STR_WR_OVR "OVR"

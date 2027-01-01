@@ -1,5 +1,5 @@
 @topic desk The Home Window
-This is where GUS starts. It shows the date, the documents you used last and, once the modules for them are installed, the events of the day, the tasks that are due and your new mail.
+This is where GUS starts. It shows the date, the documents you used last and, once the modules for them are installed, the events of the day, the tasks that are due and your new mail. Files that were only looked at are not among the documents.
 
   arrows     choose an entry
   Tab        go to the next section
@@ -7,9 +7,22 @@ This is where GUS starts. It shows the date, the documents you used last and, on
 
 The last line starts a module with a new document, the [[fileman|file manager]] or the [[settings|settings]].
 
+If GUS ended before you had saved a new document, a line under the date says so. Enter on it shows the [[unsaved|unsaved documents]].
+
 From anywhere, Alt+G (Esc G on a VT100) brings this window back, and Alt+0 (Esc 0) lists all open windows.
 
 The View menu has the [[notices|notifications]] of this session, the [[queue|print queue]] and the [[activity|activity]] in your documents. The Tools menu can [[compare|compare]] two documents, make a [[searchindex|search index]] and set [[keep|how long old versions stay]].
+
+@topic unsaved Unsaved Documents
+A new document has no file until you save it. If GUS ends before that, as after a power failure or when the connection to the terminal is lost, what you typed is not gone: the home window then says how many such documents there are. Enter on that line, or Unsaved Documents in the File menu, lists them with the program, the time of the last change and the number of changes. The list comes by itself if you start one program, as with gus write, and it has some there.
+
+  Open       shows the document again, still without a name: save it now
+  Discard    removes it for good, after a question
+  Close      leaves all as they are, for the next time
+
+A document leaves the list when you save it under a name, or close it and answer No to the question whether to save it. Documents that another session of yours has open are not listed.
+
+GUS keeps 16 at most, those you have open included. When a new one finds no room, the one that was changed longest ago is removed. They are kept in your settings directory.
 
 @topic fileman The File Manager
 Two directories are shown side by side. Commands work on the pane with the highlighted entry; what you copy or move goes to the other one, unless you type another place.
@@ -139,13 +152,14 @@ Of workbooks only the cells that differ are shown, by sheet. Records are compare
 To begin, tag two files in the [[fileman|file manager]] and choose Compare in the Tools menu; with one file you are asked for the other. Compare Versions offers the versions of a document.
 
 @topic activity Activity
-Who changed what, the last changes first. For a directory there is a line for each document, day and person; for one document a line for each time it was saved, with the comment it was given.
+Who changed what, the last changes first. For a directory there is a line for each document that was changed, day and person; for one document a line for each time it was saved, with the comment it was given. Files that were only listed or looked at are not here.
 
   Enter   the changes of this document; there: open it
   F3      look at the document (Esc 3)
+  Esc     stop reading: what was found stays
   Q       close the window
 
-It is read from the history that GUS keeps beside a document. Files changed by other programs show only when they were written. [[keep|History Settings]] say how much history there is.
+It is read from the history that GUS keeps beside a document. A file without a history is not listed in a directory; asked for by itself it shows when it was written. [[keep|History Settings]] say how much history there is.
 
 @topic searchindex Search Index
 Find in Files is faster with an index of the words in your documents. It is not needed: without it every file is read, and files that were changed since the index was made are always read. The search says how many files the index spared it.

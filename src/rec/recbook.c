@@ -206,11 +206,11 @@ int rec_book_sign(const RecBook *b)
 
 void rec_book_caption(const RecBook *b, TuiWin *w)
 {
-    char own[APP_TITLE_MAX], title[100];
+    char own[APP_TITLE_MAX];
 
     rec_prop(b->set, "title", own, sizeof own);
-    app_caption(title, sizeof title, os_path_base(doc_path(b->doc)), own);
-    tui_win_set_title(w, title);
+    tui_win_caption(w, b->doc, os_path_base(doc_path(b->doc)),
+                    doc_read_only(b->doc), own);
 }
 
 int rec_book_save_as(RecBook *b)

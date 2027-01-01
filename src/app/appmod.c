@@ -76,6 +76,13 @@ int app_module_creates(const GusModule *m)
            m->open != NULL && app_module_there(m);
 }
 
+/* 1 if documents are worked on in it. Others show a file ("*") or do something
+ * with it (";"). */
+int app_module_works(const GusModule *m)
+{
+    return m->exts == NULL || (*m->exts != '*' && *m->exts != ';');
+}
+
 /* A failure that the module did not report itself. */
 static int failed(const char *name, int r)
 {
@@ -99,7 +106,8 @@ int app_open_in(const GusModule *m, const char *path)
         tui_watch(TUI_W_OPEN, 0, abs);
     r = m->open(abs);
     if (r == GE_OK) {
-        app_recent_add(abs);
+        if (app_module_works(m))
+            app_recent_add(abs);
         if (tui_watch != NULL)
             tui_watch(TUI_W_OPENED, 0, abs);
     }

@@ -13,6 +13,7 @@
 #include "app_int.h"
 #include "appprint.h"
 #include "wr_int.h"
+#include "ed_int.h"
 #include "gusres.h"
 #include <stdio.h>
 #include <string.h>
@@ -419,6 +420,117 @@ static void status(void)
     }
 }
 
+/* ---- the fields of the last line ----
+ * Reading the clock costs as much as what is measured here, so each row is a
+ * loop less the same loop without the call. The cursor goes back through
+ * some paragraphs, and with `away` text at the top of the document is read
+ * before, as the spelling and the list of pages do in idle time. */
+#ifdef GUS_HOST
+#define FIELD_TIMES 2000000L
+#define FIELD_UNITS 1000000L
+#define FIELD_UNIT "ns"
+#else
+#define FIELD_TIMES 60
+#define FIELD_UNITS 8000L
+#define FIELD_UNIT "cycles"
+#endif
+
+static u32 sunk;                /* or a compiler may leave calls out */
+
+static void field_call(int what, EdView *v)
+{
+    EdInfo in;
+
+    switch (what) {
+    case 1:
+        ed_info(v, &in);
+        sunk += in.para + in.col;
+        break;
+    case 2:
+        sunk += tx_para_index(v->t, v->cur);
+        break;
+    case 3:
+        sunk += tx_para_attr(v->t, v->cur);
+        break;
+    case 4:
+        sunk += ed_typing_attr(v);
+        break;
+    case 5:
+        sunk += (u32)ed_row_at(v, v->cur);
+        break;
+    case 6:
+        sunk += (u32)ed_col(v, ed_row_at(v, v->cur), v->cur);
+        break;
+    case 7:
+        sunk += tx_para_start(v->t, v->cur);
+        break;
+    }
+}
+
+static u32 field_loop(int what, int away, u32 from)
+{
+    EdView *v = win->v;
+    u32 t0;
+    long i;
+
+    ed_goto(v, from);
+    tui_update();
+    t0 = os_ticks();
+    for (i = 0; i < FIELD_TIMES; i++) {
+        ed_goto(v, from - (u32)(i % 60) * 7);
+        if (away)
+            sunk += tx_char(v->t, 0);
+        field_call(what, v);
+    }
+    return os_ticks() - t0;
+}
+
+static void fields(void)
+{
+    static const char *const names[] = {
+        "", "ed_info", "  tx_para_index", "  tx_para_attr",
+        "  ed_typing_attr", "  ed_row_at", "  that and ed_col",
+        "  tx_para_start (for the page)"
+    };
+    const TxStore *t = win->d->tx->text;
+    const u32 from = tx_para_end(t, tx_len(t) / 2);
+    u32 none, all;
+    int away, i;
+
+    for (away = 0; away < 2; away++) {
+        printf(" the fields of the last line%s\n",
+               away ? ", after other text was read" : "");
+        none = field_loop(0, away, from);
+        for (i = 1; i < (int)GUS_COUNT(names); i++) {
+            all = field_loop(i, away, from);
+            printf("  %-42s %9ld %s\n", names[i],
+                   ((long)all - (long)none) * FIELD_UNITS / FIELD_TIMES,
+                   FIELD_UNIT);
+        }
+    }
+    ed_goto(win->v, from);
+    tui_update();
+    start("a cursor key");
+    for (i = 0; i < 40; i++)
+        press(SK_LEFT);
+    stop("a cursor key", 40);
+    start("a cursor key with its fields, and idle work");
+    for (i = 0; i < 40; i++) {
+        press(SK_LEFT);
+        win->typed = win->pause = 0;
+        (void)tui_win_class(win->win)->idle(win->win);
+        tui_update();
+    }
+    stop("a cursor key with its fields, and idle work", 40);
+    start("a cursor key with its fields alone");
+    for (i = 0; i < 40; i++) {
+        press(SK_LEFT);
+        win->d->kind->status(win);
+        tui_update();
+    }
+    stop("a cursor key with its fields alone", 40);
+}
+
 static void menu_shown(void)
 {
     menu_ms = os_ticks() - since;
@@ -760,7 +872,8 @@ static int recent_idle(void *ctx)
  * b_write quick: the same with resident memory. b_write notes: typing in a
  * text with comments. b_write suggest: opening one with 500 suggestions,
  * typing there, accepting; b_write suggest quick: only opening it.
- * b_write save: saving, the recovery snapshot, and typing meanwhile. */
+ * b_write save: saving, the recovery snapshot, and typing meanwhile.
+ * b_write fields: only what the fields of the last line cost. */
 int main(int argc, char **argv)
 {
     ScrCaps caps;
@@ -768,7 +881,8 @@ int main(int argc, char **argv)
     int notes = argc > 1 && strcmp(argv[1], "notes") == 0;
     int sugg = argc > 1 && strcmp(argv[1], "suggest") == 0;
     int save = argc > 1 && strcmp(argv[1], "save") == 0;
-    int only = (argc > 1 && !notes && !sugg && !save) || argc > 2;
+    int place = argc > 1 && strcmp(argv[1], "fields") == 0;
+    int only = (argc > 1 && !notes && !sugg && !save && !place) || argc > 2;
 
     os_init(argc, argv);
     if (mem_init(2500000UL, 1000000UL, 0) != GE_OK)
@@ -800,6 +914,13 @@ int main(int argc, char **argv)
         mem_shutdown();
         return 0;
     }
+    if (place) {
+        status();
+        fields();
+        tui_shutdown();
+        mem_shutdown();
+        return 0;
+    }
     if (only) {
         if (warm)
             (void)doc_save(win->d->doc);
@@ -823,6 +944,7 @@ int main(int argc, char **argv)
     cmd(CMD_VIEW_SPELLING, NULL);
     keys("without");
     status();
+    fields();
     menus();
     pages();
     one_page();

@@ -222,14 +222,15 @@ cachwin: idle
 # Halves of resident modules, the other way round: what no key, idle slice or
 # repaint of the usual kind needs. Editor: a new view, attributes, undo, the
 # mouse. Text: checking, attributes and properties, inverting.
-edview_h: bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
+edview_h: info_away bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
 edcmd_h: delete_line delete_word pattr_of first_pattr style_command set_mode ed_cmd_state
 edtext_h: ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
 	change_attr all_have ed_toggle_attr ed_plain ed_set_para undo_redo \
 	ed_newline ed_remove_plain add_cells new_first no_style at_object
 edpaint_h: look put_tab paint_break ed_paint_range
 edmove_h: line_edge para_up para_down ed_mouse
-edrows_h: ed_rows_check jump ed_tall_change tall_line tall_above
+edrows_h: ed_rows_check jump ed_tall_change tall_line tall_above \
+	ed_rebuild para_row top_line_find place_away find_place ed_selection_ends
 txop_h: add_attr tx_op_add_attr tx_op_add_pattr tx_op_add_cmt \
 	tx_op_add_anchor out_text tx_op_attr tx_op_prop out_cmt_value tx_op_cmt \
 	tx_op_add_retain tx_op_add_insert tx_op_add_delete value_ok record_attr \

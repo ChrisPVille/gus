@@ -282,6 +282,8 @@ static void paint_title(const TuiWin *w, ScrAttr a, int active, int dbl)
 {
     int popup = w->flags & TW_POPUP, len = (int)strlen(w->title);
     int x, max = w->w - 6;
+    char buf[TW_CAPTION_MAX];
+    const char *s = w->title;
     ScrAttr t;
 
     if (w->flags & TW_ZOOMED) {
@@ -302,12 +304,15 @@ static void paint_title(const TuiWin *w, ScrAttr a, int active, int dbl)
         return;
     t = tui_attr(popup ? TR_DIALOG_TITLE :
                  active ? TR_TITLE_ACTIVE : TR_TITLE);
-    x = w->x + (w->w - GUS_MIN(len, max)) / 2;
+    if (len > max) {
+        tui_title_fit(w, max, buf);
+        s = buf;
+        len = max;
+    }
+    x = w->x + (w->w - len) / 2;
     scr_put(x - 1, w->y, ' ', t);
-    scr_putn(x, w->y, (const u8 *)w->title, GUS_MIN(len, max), t);
-    if (len > max)
-        scr_put(x + max - 1, w->y, SG_ELLIPSIS, t);
-    scr_put(x + GUS_MIN(len, max), w->y, ' ', t);
+    scr_putn(x, w->y, (const u8 *)s, len, t);
+    scr_put(x + len, w->y, ' ', t);
 }
 
 /* Paints the part of the borders inside r, which is the clip. */

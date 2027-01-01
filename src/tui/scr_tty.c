@@ -867,6 +867,9 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
             return GE_EOF;
         if (r > 0)
             continue;
+        if (os_woke())
+            return 0;           /* an unfinished sequence is kept, its time
+                                 * runs on */
         if (esc && os_ticks() - in_time >= SCR_ESC_MS) {
             if (scr_keydec_timeout(&dec, ev))
                 return 1;

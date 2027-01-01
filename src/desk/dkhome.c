@@ -12,9 +12,10 @@
 #include <string.h>
 
 /* Groups of entries, in the order of Tab. */
-enum { G_RECENT, G_TODAY, G_TASKS, G_MAIL, G_START, GROUPS };
+enum { G_UNSAVED, G_RECENT, G_TODAY, G_TASKS, G_MAIL, G_START, GROUPS };
 
-#define TOP 2                   /* row of the first titles */
+#define TOP 2                   /* row of the first titles; the one above is for
+                                 * documents that were never saved */
 
 typedef struct Group {
     i16 x, y, w;                /* title; the entries begin below */
@@ -39,6 +40,7 @@ typedef struct Home {
     Entry *entry;               /* ENTRIES of today, then so many tasks; NULL
                                  * if there are none */
     u8 entries[2];
+    u8 unsaved;                 /* app_unsaved_n when that was shown */
     u16 seen;                   /* app_agenda_changes() of them */
 } Home;
 
@@ -144,6 +146,8 @@ static int count_of(int g)
 {
     const DeskHomeProvider *p;
 
+    if (g == G_UNSAVED)
+        return app_unsaved_n > 0;       /* one line for all */
     if (g == G_RECENT)
         return app_recent_count();
     if (g == G_START)
@@ -161,7 +165,9 @@ static void text_of(int g, int i, char *buf, u16 size)
     const char *path, *base;
     u16 n;
 
-    if (g == G_RECENT) {
+    if (g == G_UNSAVED) {
+        gus_fmt(buf, size, tui_str(STR_HOME_UNSAVED), (unsigned)app_unsaved_n);
+    } else if (g == G_RECENT) {
         path = app_recent(i);
         base = os_path_base(path);
         n = gus_fmt(buf, size, "%-14s ", base);
@@ -197,7 +203,10 @@ static void open_entry(int g, int i)
     const GusModule *m;
     char path[GUS_PATH_MAX];
 
-    if (g == G_RECENT) {
+    if (g == G_UNSAVED) {
+        (void)app_unsaved();
+        desk_home_changed();
+    } else if (g == G_RECENT) {
         /* The list changes while the file is opened. */
         gus_strlcpy(path, app_recent(i), sizeof path);
         app_open(path);
@@ -241,6 +250,9 @@ static void layout(Home *h)
     int w = tui_win_width(h->win), rows = tui_win_height(h->win) - 2 - TOP;
     int half = w / 2, third = GUS_MAX(rows / 3, 1), i;
 
+    h->unsaved = app_unsaved_n;
+    i = count_of(G_UNSAVED);
+    place(&h->g[G_UNSAVED], 1, 0, w - 2, i, i);     /* under the date */
     place(&h->g[G_RECENT], 1, TOP, half - 2, rows - 1, count_of(G_RECENT));
     for (i = G_TODAY; i <= G_MAIL; i++)
         place(&h->g[i], half + 1, TOP + (i - G_TODAY) * third, w - half - 2,
@@ -356,8 +368,8 @@ static void paint_start(Home *h, int y)
 static u16 title_of(int g)
 {
     static const u16 titles[] = {
-        STR_HOME_RECENT, STR_HOME_TODAY, STR_HOME_TASKS, STR_HOME_MAIL,
-        STR_HOME_LN_START
+        STR_HOME_LN_UNSAVED, STR_HOME_RECENT, STR_HOME_TODAY, STR_HOME_TASKS,
+        STR_HOME_MAIL, STR_HOME_LN_START
     };
 
     return titles[g];
@@ -389,6 +401,8 @@ static void home_line(Home *h, u16 what)
         return;
     tui_say_rows(h->win, 0, 1);
     for (g = 0; g < GROUPS && what == TUI_LN_ALL; g++) {
+        if (g == G_UNSAVED && h->g[g].n == 0)
+            continue;
         tui_sayf("%s: %s", tui_str(title_of(g)),
                  h->g[g].n == 0 ? tui_str(STR_HOME_NONE) : "");
         for (i = 0; i < h->g[g].n; i++) {
@@ -439,7 +453,7 @@ static void home_paint(TuiWin *w)
         else if (y == 0)
             paint_date(h, width);
         else
-            for (k = G_RECENT; k <= G_MAIL; k++)
+            for (k = G_UNSAVED; k <= G_MAIL; k++)
                 paint_group(h, k, y);
     }
 }
@@ -590,6 +604,8 @@ static int home_event(TuiWin *w, const TuiEvent *ev)
             h->day = today();
             read_agenda(h);
             desk_home_changed();
+        } else if (h->unsaved != app_unsaved_n) {
+            desk_home_changed();
         }
         break;
     case TUI_EV_MOUSE:
@@ -636,6 +652,7 @@ int dk_home_open(void)
     if (h == NULL)
         return GE_NOMEM;
     find_starts();
+    h->group = G_RECENT;
     h->day = today();
     h->win = tui_win_open(&home_class, tui_str(STR_HOME_TITLE), 0, 0, 0, 0,
                           TW_FRAME | TW_MOVABLE | TW_SIZABLE | TW_ZOOMED |

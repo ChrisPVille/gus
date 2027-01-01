@@ -10,15 +10,15 @@ static void test_home(void)
     td_tree();
     tl_begin();
     app_apply_look();
-    app_recent_add("work/alpha.txt");
-    app_recent_add("work/zeta");
+    app_recent_add("work/alpha.toy");
+    app_recent_add("work/zeta.toy");
     td_begin();
     td_settle();
-    CHECK(tl_heard("Window: GUS Desk\nRecent documents\nzeta  "));
+    CHECK(tl_heard("Window: GUS Desk\nRecent documents\nzeta.toy  "));
     CHECK(tl_heard("work, 1 of 2"));
     tl_none();
     tl_key(SK_DOWN);
-    CHECK(tl_heard("\nalpha.txt  "));
+    CHECK(tl_heard("\nalpha.toy  "));
     CHECK(!tl_heard("Recent"));
     tl_none();
     tl_key(SK_TAB);                     /* the others have nothing */

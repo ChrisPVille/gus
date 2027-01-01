@@ -208,7 +208,6 @@ end
 string STR_CA_CALCNAME "Calc"
 string STR_CA_UNTITLED "Workbook %u"
 string STR_CA_SHEET "Sheet%u"
-string STR_CA_READONLY " (read only)"
 string STR_CA_READY "READY"
 string STR_CA_ENTER "ENTER"
 string STR_CA_EDIT "EDIT"

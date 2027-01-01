@@ -198,7 +198,6 @@ typedef struct WrWin {
     TuiWin *win;
     WrDoc *d;
     EdView *v;
-    u8 no;                  /* number among the document's windows */
     u8 typed;               /* the text changed since idle work was done */
     u8 pause;               /* wait for a pause in the typing */
     u8 due;                 /* the status line is out of date */

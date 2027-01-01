@@ -58,7 +58,8 @@ static void test_recent(void)
     events.row = row_of;
     events.open = open_row;
     events.ctx = &n;
-    app_recent_add("work/alpha.txt");
+    td_write("work/old.toy", "old");
+    app_recent_add("work/old.toy");
     app_recent_add("work/beta.toy");
     td_mem();
     CHECK(dt_sees("beta.toy") || dt_sees("BETA.TOY"));
@@ -68,9 +69,10 @@ static void test_recent(void)
     /* The other one comes to the top when it is opened. */
     tk_type(SK_DOWN);
     tk_type(SK_ENTER);
-    CHECK_STR(tui_win_class(tui_win_active())->name, "view");
-    CHECK(gus_stricmp(os_path_base(app_recent(0)), "alpha.txt") == 0);
-    td_cmd(CMD_WINDOW_CLOSE, NULL);
+    CHECK_EQ(toy_opens, 3);
+    CHECK(gus_stricmp(os_path_base(app_recent(0)), "old.toy") == 0);
+    desk_home_changed();        /* it has opened no window */
+    tui_update();
     CHECK(tk_consistent());
     /* Cal comes and goes. */
     desk_home_provider(DESK_HOME_TODAY, &events);
@@ -91,6 +93,33 @@ static void test_recent(void)
     tk_resize(20, 6);
     tk_drain();
     CHECK(tk_consistent());
+    td_end();
+}
+
+/* Files that were looked at are not recent documents (UX-106), nor are those
+ * that an older version has noted. */
+static void test_viewed(void)
+{
+    char path[GUS_PATH_MAX];
+
+    app_recent_free();
+    CHECK_EQ(app_config_path(path, sizeof path, "recent"), GE_OK);
+    td_write(path, "/home/ann/letter.pdf\n/home/ann/plan.toy\tA Plan\n"
+                   "/home/ann/readme\n");
+    td_mem();
+    CHECK_EQ(app_recent_count(), 1);
+    CHECK(dt_sees("plan.toy"));
+    CHECK(!dt_sees("letter.pdf"));
+    CHECK_EQ(app_open("work/gamma.c"), GE_OK);
+    CHECK_STR(tui_win_class(tui_win_active())->name, "view");
+    td_cmd(CMD_WINDOW_CLOSE, NULL);
+    app_recent_add("work/gamma.c");     /* a name for the viewer */
+    CHECK_EQ(app_recent_count(), 1);
+    CHECK(!dt_sees("gamma.c"));
+    CHECK_EQ(app_open("work/beta.toy"), GE_OK);
+    CHECK_EQ(app_recent_count(), 2);
+    app_recent_flush();
+    CHECK(!td_has(path, "letter.pdf"));
     td_end();
 }
 
@@ -298,6 +327,7 @@ int main(int argc, char **argv)
     td_tree();
     GT_RUN(test_empty);
     GT_RUN(test_recent);
+    GT_RUN(test_viewed);
     GT_RUN(test_run);
     GT_RUN(test_open_new);
     GT_RUN(test_settings);

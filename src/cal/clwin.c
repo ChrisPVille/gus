@@ -985,6 +985,8 @@ ClWin *cl_window(ClCal *const *cal, int n, int own)
         return NULL;
     }
     w->win = win;
+    tui_win_caption(win, own ? (const void *)&cl_class : cal[0], title, 0,
+                    NULL);
     w->next = cl_wins;
     cl_wins = w;
     w->land = 1;

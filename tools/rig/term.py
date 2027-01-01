@@ -258,7 +258,7 @@ def steps(k):
         ("% send", MENU),
         (("Receive File", "Disconnect"), b"r"),
         (("YMODEM", "Into:"), b"\r"),
-        (("1 received", "far.bin"), b"\r"),
+        ("1 received", b"\r"),         # its path may be broken into two lines; judge() has the file
         (smoke.Gone("1 received"), b"recv\r"),
         ("% recv", MENU),
         (("Send File", "Disconnect"), b"s"),

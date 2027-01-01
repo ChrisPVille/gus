@@ -559,6 +559,42 @@ static void test_cancel(void)
     find_end(NULL);
 }
 
+/* Directories without a file that is wanted: the walk comes back all the same,
+ * as somebody may have pressed a key (OWN-22). */
+static void test_empty_dirs(void)
+{
+#ifdef GUS_HOST
+    const u16 dirs = 1500;
+#else
+    const u16 dirs = 40;
+#endif
+    const char *root = here;
+    FindQuery q;
+    FindHit hit;
+    Find *f;
+    char path[40];
+    u32 t0, t;
+    u16 i, busy = 0;
+    int rc;
+
+    os_mkdir("empty");
+    for (i = 0; i < dirs; i++) {
+        gus_fmt(path, sizeof path, "empty/d%u", (unsigned)i);
+        os_mkdir(path);
+    }
+    CHECK_EQ(os_path_abs(here, sizeof here, "empty"), GE_OK);
+    memset(&q, 0, sizeof q);
+    gus_strlcpy(q.exts, "gw", sizeof q.exts);
+    CHECK_EQ(find_begin(&f, &q, &root, 1), GE_OK);
+    t0 = os_ticks();
+    while ((rc = find_next(f, FIND_SLICE_MS, &hit)) == GE_BUSY)
+        busy++;
+    t = os_ticks() - t0;
+    CHECK_EQ(rc, GE_EOF);
+    CHECK(t < 200 || busy >= t / 100);
+    find_end(f);
+}
+
 static void test_names(void)
 {
     CHECK(find_name_fits("Report.gw", "port"));
@@ -592,6 +628,7 @@ int main(int argc, char **argv)
     GT_RUN(test_extend);
     GT_RUN(test_cancel);
     GT_RUN(test_names);
+    GT_RUN(test_empty_dirs);
     CHECK_EQ(mem_check(), GE_OK);
     CHECK_EQ(mem_locks(), 0);
     mem_shutdown();

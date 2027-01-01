@@ -135,10 +135,10 @@ static int doc_new(CaDoc **out, const DocType *type, const char *path,
 
     *out = NULL;
     if (path == NULL)
-        flags |= DOC_CREATE;
+        flags |= DOC_CREATE | DOC_KEEP | (type != &ca_doctype ? DOC_MADE : 0);
     rc = doc_open(&doc, type, path, flags, info);
     if (rc == GE_OK)
-        rc = doc_wrap(out, doc, path);
+        rc = doc_wrap(out, doc, *doc_path(doc) ? path : NULL);
     if (rc == GE_OK && ca_prop((*out)->b, CA_BOOK, "history") != NULL)
         doc_history_limit(doc, (u32)ca_doc_history(*out) * 1024);
     return rc;

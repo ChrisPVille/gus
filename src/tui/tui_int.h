@@ -176,7 +176,8 @@ void tui_keymap_free(void);
 
 /* ================= windows ================= */
 
-#define TW_TITLE_MAX 40
+#define TW_TITLE_MAX 40         /* of a box */
+#define TW_CAPTION_MAX 128      /* of a window: a screen may be that wide */
 #define TWI_PASSIVE 0x8000  /* flag: never becomes active (menus) */
 #define TWI_FLAT 0x4000     /* flag: a popup without a shadow */
 #define TWI_SAID 0x2000     /* flag: linear mode has told of it */
@@ -195,7 +196,12 @@ struct TuiWin {
     i16 vthumb, hthumb;     /* offset in the track, -1 = none */
     i16 cx, cy;             /* cursor in the client area */
     u8 cshape;
-    char title[TW_TITLE_MAX];
+    /* The windows of a document are numbered: see tui_win_caption(). */
+    const void *doc;        /* which it shows, NULL: none */
+    u8 no;                  /* number among its windows */
+    u8 name_n, no_n, ro_n;  /* characters of title: the name, the number if it
+                             * is shown, "(read only)"; the rest may be cut */
+    char title[TW_CAPTION_MAX];
 };
 
 /* Top of the z-order, popups included. */
@@ -204,6 +210,10 @@ extern TuiWin *tui_wins;
  * z-order: whoever walks the list while calling windows must stop then. */
 extern u16 tui_win_gen;
 
+/* The title, or what of it fits into max cells: first the end is cut, then the
+ * name, each with '>' at the place, the marks between them never if there is
+ * room for any. buf: TW_CAPTION_MAX bytes. */
+void tui_title_fit(const TuiWin *w, int max, char *buf);
 /* tui_win_open without making the window active. */
 TuiWin *tui_win_create(const TuiWinClass *cls, const char *title, int x,
                        int y, int w, int h, u16 flags, void *data);

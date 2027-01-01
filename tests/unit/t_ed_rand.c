@@ -195,6 +195,94 @@ static void test_random(void)
     }
 }
 
+/* A long text with long paragraphs and tables in a small window: where the
+ * cursor and the ends of the selection are, found the quick way, is what
+ * counting from the beginning gives. */
+static void test_places(void)
+{
+    static u8 text[300];
+    EdView *v;
+    u32 pos;
+    int round, i, bad = 0;
+
+    for (round = 0; round < ROUNDS / 3 && !bad; round++) {
+        seed = 4000UL + (u32)round;
+        CHECK(tk_open_mem(80, 25));
+        eh_open("");
+        memset(eh, 0, sizeof eh);
+        v = eh_view(0, 0, 1, 20 + (int)rnd(60), 5 + (int)rnd(18), 0);
+        while (tx_len(v->t) < 24000) {
+            CHECK_EQ(ed_replace_selection(v, text, random_text(text, 290,
+                                          tx_len(v->t) > 10000), 0), GE_OK);
+            if (tx_len(v->t) > 10000 && rnd(8) == 0) {
+                i = ed_table_new(v, 3, 3);
+                CHECK(i == GE_OK || i == GE_UNSUPPORTED);   /* in another */
+            }
+            if (rnd(4) == 0 && tx_len(v->t) > 10000)
+                ed_goto(v, 10000 + rnd(tx_len(v->t) - 10000));
+        }
+        for (i = 0; i < EDITS && !bad; i++) {
+            switch (rnd(8)) {
+            case 0:
+                ed_goto(v, rnd(tx_len(v->t)));
+                break;
+            case 1:
+                pos = rnd(tx_len(v->t));
+                ed_select(v, pos, rnd(3) ? random_pos(v)
+                                         : rnd(tx_len(v->t)));
+                break;
+            case 2:
+                (void)ed_scroll(v, (int)rnd(9) - 4);
+                break;
+            case 3:
+                tk_type((u16)((rnd(2) ? SK_PGUP : SK_PGDN) |
+                              (rnd(3) ? 0 : SK_SHIFT)));
+                break;
+            case 4:             /* line by line over the edge */
+                for (bad = (int)rnd(20); bad > 0; bad--)
+                    tk_type((u16)(rnd(8) ? SK_UP : SK_SHIFT | SK_UP));
+                break;
+            default:
+                one_edit(v);
+            }
+            if (rnd(4) != 0 && !eh_info_ok(v)) {
+                printf("round %d, edit %d\n", round, i);
+                bad = 1;
+            }
+        }
+        CHECK(!bad);
+        eh_close();
+    }
+}
+
+/* Known once, the place of the top line stays known while the user types,
+ * moves and scrolls: only jumps and changes above it cost more. */
+static void test_known(void)
+{
+    static u8 text[300];
+    EdView *v;
+    EdInfo in;
+    int i;
+
+    seed = 5;
+    CHECK(tk_open_mem(80, 25));
+    eh_open("");
+    memset(eh, 0, sizeof eh);
+    v = eh_view(0, 0, 1, 80, 23, 0);
+    for (i = 0; i < 40; i++)
+        CHECK_EQ(ed_replace_selection(v, text, random_text(text, 290, 1), 0),
+                 GE_OK);
+    ed_goto(v, tx_len(v->t) / 2);
+    ed_info(v, &in);
+    for (i = 0; i < 60; i++) {
+        tk_type((u16)(i % 5 == 0 ? SK_ENTER : i % 5 == 1 ? 'x' :
+                      i < 30 ? SK_PGDN : SK_PGUP));
+        CHECK(v->top_ok || v->stale);
+        CHECK(eh_info_ok(v));
+    }
+    eh_close();
+}
+
 /* The lines are those tx_wrap_line gives for widths of all kinds. */
 static void test_wrap(void)
 {
@@ -250,6 +338,8 @@ int main(int argc, char **argv)
     tk_main(argc, argv);
     eh_unused();
     GT_RUN(test_random);
+    GT_RUN(test_places);
+    GT_RUN(test_known);
     GT_RUN(test_wrap);
     GT_RUN(test_no_memory);
     tk_end();

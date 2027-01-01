@@ -33,6 +33,15 @@ static char *make(const char *path, const char *title)
     return s;
 }
 
+/* 1 if opening the file from the list would be more than looking at it. Up to
+ * 0.2.0-alpha1 others were noted, too: they are left out. */
+static int for_work(const char *path)
+{
+    const GusModule *m = app_module_for(path);
+
+    return m == NULL || app_module_works(m);
+}
+
 /* Appends a line of the file if there is room. */
 static void append(char *line)
 {
@@ -40,7 +49,7 @@ static void append(char *line)
 
     if (tab != NULL)
         *tab++ = 0;
-    if (nrecent == APP_RECENT_MAX ||
+    if (nrecent == APP_RECENT_MAX || !for_work(line) ||
         (s = make(line, tab != NULL ? tab : "")) == NULL)
         return;
     recent[nrecent++] = s;
@@ -138,7 +147,7 @@ void app_recent_add(const char *path)
     int i;
 
     if (os_path_abs(abs, sizeof abs, path) != GE_OK ||
-        strchr(abs, '\n') != NULL)
+        strchr(abs, '\n') != NULL || !for_work(abs))
         return;
     if (nrecent > 0 && same(recent[0], abs))
         return;

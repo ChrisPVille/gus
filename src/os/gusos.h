@@ -248,6 +248,26 @@ i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms);
 /* The time a session waits for the next key before it begins background work
  * (DR-19): os_tty_read() does it in one system call on Unix. */
 #define OS_TTY_QUIET 300
+/* What else ends the wait of os_tty_read(): a descriptor on which something
+ * comes in that the user is to see soon, such as the line of Term or a
+ * connection to another machine. The owner, a file os_*_unix.c, adds it, and
+ * removes it before it closes it, when it has come to its end and while
+ * somebody else reads from it. As long as it is there the idle() of some window
+ * must fetch what comes: the wait ends at once while anything is left.
+ * A call that waits for ever (0xFFFF) or not at all is not affected, nor is any
+ * call while nothing is added.
+ * On DOS there is nothing to add: who expects something looks by itself, with
+ * tui_idle_in(). */
+#ifdef GUS_DOS
+#define os_woke() 0
+#else
+#define OS_WAKES 4
+int os_wake_add(int fd);        /* GE_TOOBIG if there are OS_WAKES already */
+void os_wake_remove(int fd);    /* nothing happens if it was not added */
+/* 1 if the last os_tty_read() returned 0 because of one of them: neither a key
+ * nor a pause in typing. */
+int os_woke(void);
+#endif
 /* 1 if others have used more than a fifth of the processor since the last
  * call. Always 0 where nobody shares it. */
 #ifdef GUS_DOS
@@ -373,6 +393,15 @@ typedef struct OsSerInfo {
     u16 waiting;            /* bytes that have not been sent yet */
 } OsSerInfo;
 void os_ser_info(OsSerInfo *i);
+/* For who fetches what comes in as soon as the event loop asks: until the line
+ * is closed it ends the wait of os_tty_read() (os_wake_add()), but not while
+ * a helper has it. Returns 0 if it does not, as on DOS: then the caller has to
+ * look by itself. */
+#ifdef GUS_DOS
+#define os_ser_wakes() 0
+#else
+int os_ser_wakes(void);
+#endif
 /* Unix: starts a shell command that has the line as its standard input and
  * output (rz, sz) and writes its messages to a file. GE_UNSUPPORTED on DOS.
  * Do not read or write the line until os_ser_helped() says that it has ended:

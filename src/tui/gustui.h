@@ -187,6 +187,13 @@ int tui_win_close(TuiWin *w);
 void *tui_win_data(const TuiWin *w);
 const TuiWinClass *tui_win_class(const TuiWin *w);
 void tui_win_set_title(TuiWin *w, const char *title);
+/* The same for a window that shows a document, and for all others that show it:
+ * "REPORT.GW:2 (read only) - Survey of the Small Bridges". doc is any pointer
+ * that only the windows of this document give. While there are several they
+ * are numbered, each keeps its number until it is closed, and number and
+ * "(read only)" are never cut. title may be NULL, "" or the name. */
+void tui_win_caption(TuiWin *w, const void *doc, const char *name,
+                     int read_only, const char *title);
 const char *tui_win_title(const TuiWin *w);
 /* Client size in cells. */
 int tui_win_width(const TuiWin *w);

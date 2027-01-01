@@ -203,15 +203,15 @@ static void test_recent(void)
     app_recent_add("mine1.txt");
     app_recent_add("mine2.txt");
     app_recent_add("mine1.txt");
-    write_file(config("recent"), "/x/theirs\n/x/older\n");
+    write_file(config("recent"), "/x/theirs.toy\n/x/older.toy\n");
     app_recent_flush();
     CHECK_EQ(app_recent_count(), 4);
     app_reset();
     CHECK_EQ(app_recent_count(), 4);
     CHECK_STR(os_path_base(app_recent(0)), "mine1.txt");
     CHECK_STR(os_path_base(app_recent(1)), "mine2.txt");
-    CHECK_STR(app_recent(2), "/x/theirs");
-    CHECK_STR(app_recent(3), "/x/older");
+    CHECK_STR(app_recent(2), "/x/theirs.toy");
+    CHECK_STR(app_recent(3), "/x/older.toy");
     app_reset();
     /* Added before the file was ever read: both are in the list. */
     app_recent_add("early.txt");

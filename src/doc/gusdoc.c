@@ -68,7 +68,7 @@ void doc_trouble_set(DocTrouble fn)
 
 void doc_tell(Doc *d, int what, int status)
 {
-    if (trouble != NULL && d->path[0] != '\0')
+    if (trouble != NULL && *doc_path(d) != '\0')
         trouble(d, what, status);
 }
 
@@ -227,6 +227,9 @@ static int begin_journal(Doc *d)
 
     if (rc == GE_OK)
         rc = doc_put_snapshot(d, &d->file);
+    /* What the user did not type is written at the first pause. */
+    if (d->made)
+        d->side_ops = 0 - (u32)doc_side_ops;
     if (rc == GE_OK) {
         d->later = 0;
         d->sess_start = doc_journal_end(d);
@@ -589,7 +592,7 @@ static int load_side(Doc *d, const Scan *s, int *used)
         return GE_OK;
     }
     doc_drop_model(d);
-    return load_file(d, NULL);
+    return d->made ? GE_FORMAT : load_file(d, NULL);
 }
 
 /* The journal does not belong to the file: keeps a copy under another name
@@ -654,6 +657,8 @@ static int resume_journal(Doc *d, const Scan *s, u32 filesize, int norecover,
     d->side = s->side != 0 || (s->all > base && !os_names_83());
     if (s->side > s->match && s->side <= cut) {
         rc = load_side(d, s, &used);
+        if (rc != GE_OK)
+            return rc;
         if (used) {
             from = s->side;
             base = s->side_all;
@@ -775,6 +780,12 @@ static int attach_journal(Doc *d, int flags, DocOpenInfo *info)
         return GE_OK;
     }
     rc = scan_journal(d, d->j.f, (u32)end, &d->file, &s);
+    if (rc == GE_OK && d->stray && s.match == 0) {
+        d->made = 1;
+        d->file.size = MADE_SIZE;
+        rc = scan_journal(d, d->j.f, (u32)end, &d->file, &s);
+        d->made = s.match != 0;
+    }
     if (rc != GE_OK)
         return rc;
     if (s.head == (u32)end ||
@@ -785,6 +796,9 @@ static int attach_journal(Doc *d, int flags, DocOpenInfo *info)
         d->later = 1;
         return jr_restart(&d->j, d->type->name, &info->lock);
     }
+    /* It is worth nothing without its file, or what stands for that. */
+    if (d->stray && (s.match == 0 || (d->made && s.side == 0)))
+        return GE_FORMAT;
     if (s.match != 0)
         return resume_journal(d, &s, (u32)end, flags & DOC_NORECOVER, info);
     d->side = s.side != 0;
@@ -952,13 +966,14 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
         rc = jr_alt_path(alt, sizeof alt, d->jpath, 't');
     if (rc != GE_OK)
         return rc;
+    d->stray = (u8)doc_is_stray(path);
     doc_settle_yield(path);
-    rc = os_stat(path, &st);
-    if (rc == GE_NOTFOUND && doc_mend(path, d->jpath, d->type->name, 0)) {
+    rc = os_stat(d->stray ? d->jpath : path, &st);
+    if (rc == GE_NOTFOUND && !d->stray && doc_mend(path, d->jpath, d->type->name, 0)) {
         info->completed = 1;
         rc = os_stat(path, &st);
     }
-    if (rc == GE_NOTFOUND && (flags & DOC_CREATE))
+    if (d->stray ? rc == GE_OK : rc == GE_NOTFOUND && (flags & DOC_CREATE))
         d->nofile = 1;
     else if (rc != GE_OK)
         return rc;
@@ -967,6 +982,8 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
     d->read_only = (flags & DOC_READONLY) || (!d->nofile && st.read_only);
     if (!d->read_only && !d->batch) {
         rc = lock_for_open(d, &st, info);
+        if (rc == GE_OK && d->stray && !d->locked)
+            rc = info->locked_by_other ? GE_LOCKED : GE_PERM;
         if (rc != GE_OK)
             return rc;
         /* Someone may have saved it before we had the lock. */
@@ -1016,6 +1033,9 @@ static int open_untitled(Doc *d)
         d->rev = d->type->get_rev(d->model);
     if (d->batch)
         return GE_OK;
+    if (d->stray && doc_stray_begin(d) == GE_OK)
+        return GE_OK;
+    d->stray = d->made = 0;
     /* Undo needs a journal, even if nothing can be recovered from it. A
      * system without a usable temporary directory only loses undo. */
     if (os_tmp_name(d->jpath, sizeof d->jpath) != GE_OK)
@@ -1048,6 +1068,8 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
         return GE_NOMEM;
     d->batch = (flags & DOC_NOJOURNAL) != 0;
     d->read_only = path == NULL && (flags & DOC_READONLY);
+    d->stray = path == NULL && (flags & DOC_KEEP);
+    d->made = d->stray && (flags & DOC_MADE);
     d->clock = os_time();
     d->tick = os_ticks() - TICK_MS;
     rc = path != NULL ? open_named(d, path, flags, info) : open_untitled(d);
@@ -1124,7 +1146,7 @@ const DocType *doc_type(const Doc *d)
 
 const char *doc_path(const Doc *d)
 {
-    return d->path;
+    return d->stray ? "" : d->path;
 }
 
 int doc_read_only(const Doc *d)

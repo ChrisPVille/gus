@@ -326,6 +326,8 @@ static void test_two_windows(void)
     pt_cmd(CMD_VIEW_NEWWINDOW);
     b = W;
     CHECK(a != b && a->book == b->book && a->book->uses == 2);
+    CHECK(gus_stricmp(tui_win_title(a->win), "h.grf:1") == 0);
+    CHECK(gus_stricmp(tui_win_title(b->win), "h.grf:2") == 0);
     pt_type("3");
     CHECK_EQ(a->show.mode, PL_LIST);
     pt_go(5);
@@ -334,6 +336,7 @@ static void test_two_windows(void)
     CHECK_EQ(rec_view_count(b->view[PL_DONE]), 2);
     tui_win_destroy(b->win);
     CHECK(W == a && a->book->uses == 1);
+    CHECK(gus_stricmp(tui_win_title(a->win), "h.grf") == 0);
     pt_cmd(CMD_EDIT_UNDO);
     CHECK_STR(rows(0), "5 9 6 3 8 4 1 7");
     pt_end();

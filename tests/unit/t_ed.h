@@ -206,8 +206,81 @@ static void eh_show_diff(void)
         }
 }
 
+/* A place as it should be: the paragraph is wrapped from its beginning. A
+ * view wraps a paragraph that begins more than 8192 characters before from a
+ * place nearer by, so lines and columns are not compared there. */
+static int eh_place_ok(EdView *v, const char *what, const EdPlace *p)
+{
+    u32 start = tx_para_start(v->t, p->pos), at = start, next, i;
+    u16 pattr = tx_para_attr(v->t, p->pos), cells;
+    int line = 0, col = 0, w1, w2, room;
+    EdRow r;
+
+    if (ed_tall(v, pattr)) {
+        memset(&r, 0, sizeof r);
+        r.pos = start;
+        r.pattr = pattr;
+        line = ed_tall_sub(v, start, pattr, p->pos);
+        col = ed_tall_col(v, &r, p->pos);
+    } else if (p->pos - start <= 8192) {
+        w1 = v->width - ed_text_left(v, pattr, 1);
+        w2 = v->width - ed_text_left(v, pattr, 0);
+        while ((next = tx_wrap_line(v->t, at, (u16)w1, (u16)w2, &cells)) <=
+               p->pos) {
+            at = next;
+            line++;
+        }
+        for (i = at; i < p->pos; i++)
+            col = tx_char(v->t, i) == '\t' ? (col | 7) + 1 : col + 1;
+        room = at == start ? w1 : w2;
+        col = GUS_MIN(col, room);
+    } else {
+        line = p->line;
+        col = p->col;
+    }
+    if (p->para == tx_para_index(v->t, p->pos) && p->para_pos == start &&
+        (int)p->line == line && (int)p->col == col)
+        return 1;
+    printf("%s, at %lu: paragraph %lu from %lu line %u col %u, should be "
+           "%lu from %lu line %d col %d\n", what, (unsigned long)p->pos,
+           (unsigned long)p->para, (unsigned long)p->para_pos,
+           (unsigned)p->line, (unsigned)p->col,
+           (unsigned long)tx_para_index(v->t, p->pos), (unsigned long)start,
+           line, col);
+    return 0;
+}
+
+/* What ed_info() and ed_selection_ends() say is right. */
+static int eh_info_ok(EdView *v)
+{
+    EdInfo in;
+    EdPlace a, b;
+    u32 from, to;
+    int ok;
+
+    ed_info(v, &in);
+    a.pos = in.pos;
+    a.para = in.para;
+    a.para_pos = in.para_pos;
+    a.line = in.line;
+    a.col = in.col;
+    ok = in.pos == v->cur && in.len == tx_len(v->t) &&
+         in.pattr == tx_para_attr(v->t, v->cur);
+    if (!ok)
+        printf("ed_info: wrong style %x\n", (unsigned)in.pattr);
+    if (ed_row_at(v, v->cur) >= 0)
+        ok &= eh_place_ok(v, "ed_info", &a);
+    else
+        ok &= in.para == tx_para_index(v->t, v->cur);
+    if (!ed_get_selection(v, &from, &to))
+        return ok && !ed_selection_ends(v, &a, &b);
+    return ok && ed_selection_ends(v, &a, &b) && a.pos == from &&
+           b.pos == to - 1 && eh_place_ok(v, "first", &a) &&
+           eh_place_ok(v, "last", &b);
+}
+
 /* Everything agrees: rows with a new layout, screen with a new painting,
- * the cursor cell with the cursor. */
+ * the cursor cell with the cursor, and what the view says of the places. */
 static int eh_ok(void)
 {
     int i, y, ok = 1;
@@ -228,6 +301,8 @@ static int eh_ok(void)
             printf("view %d: cursor cell %d,%d wrong\n", i, v->cx, v->cy);
             ok = 0;
         }
+        if (!eh_info_ok(v))
+            ok = 0;
     }
     eh_save_screen();
     if (!tk_consistent()) {

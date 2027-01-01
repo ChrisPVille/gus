@@ -1,5 +1,6 @@
 /* t_tui_loop.c -- the event loop: routing of keys, Esc for Alt, ticks,
  * idle work, posted commands, quitting; and the status line. */
+#include "user_tty.h"
 #include "gus.h"
 #include "gtest.h"
 #include "tui_tt.h"
@@ -393,6 +394,211 @@ static void test_rest(void)
 }
 #endif
 
+/* ---- what waits for a pause comes with the pause (UX-043) ----
+ * tui_step() with a timeout takes the same way as the loop on DOS. */
+
+static ScrDriver sleeper;           /* sleeps when there is no input */
+static u32 key_at, pause_at;
+static int pauses_due, sleeps;
+
+static int sleep_read(ScrEvent *ev, u16 timeout_ms)
+{
+    if (pauses_due == 2) {
+        pauses_due = 1;
+        memset(ev, 0, sizeof *ev);
+        ev->type = SCR_EV_KEY;
+        ev->key = 'x';
+        key_at = os_ticks();
+        return 1;
+    }
+    if (timeout_ms > 0) {
+        sleeps++;
+        os_sleep(timeout_ms);
+    }
+    return 0;
+}
+
+static int pause_idle(TuiWin *w)
+{
+    (void)w;
+    if (pauses_due == 1 && tui_quiet()) {
+        pauses_due = 0;
+        pause_at = os_ticks();
+    }
+    return 0;
+}
+
+static const TuiWinClass pausing = {
+    "pausing", 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, pause_idle
+};
+
+static void test_pause(void)
+{
+    int i;
+
+    sleeper = scr_drv_mem;
+    sleeper.read = sleep_read;
+    scr_mem_size(80, 25);
+    CHECK_EQ(tui_init(&sleeper), GE_OK);
+    CHECK(tui_win_open(&pausing, "Pause", 0, 1, 40, 10, TW_DOC, NULL) != NULL);
+    pauses_due = 0;
+    tui_step(1100);                 /* just after a tick */
+    for (i = 0; i < 3; i++) {
+        pauses_due = 2;
+        CHECK_EQ(tui_step(50), 1);
+        sleeps = 0;
+        CHECK_EQ(tui_step(700), 0);
+        CHECK_EQ(pauses_due, 0);
+        CHECK(pause_at - key_at >= OS_TTY_QUIET - 60);
+        CHECK(pause_at - key_at <= OS_TTY_QUIET + 120);
+        CHECK(sleeps <= 4);         /* and it sleeps in between */
+    }
+    tk_close();
+}
+
+/* ---- what wakes the loop is no pause (os_wake_add()) ---- */
+
+#ifdef GUS_UNIX
+#define BUSY_MS 1000
+
+static int feed[2];                 /* a pipe: "another machine" */
+static int fed, fetched;
+static u32 quiet_after, work_after;
+
+/* Something comes every 40 ms, for BUSY_MS. Then a key ends the step. */
+static i16 busy_read(u8 *buf, u16 n, u16 ms)
+{
+    if (ms > 0) {
+        if (os_ticks() - key_at < BUSY_MS) {
+            os_sleep(40);
+            CHECK_EQ(write(feed[1], "x", 1), 1);
+            fed++;
+        } else {
+            CHECK(ut_type("q"));
+        }
+    }
+    return os_tty_read(buf, n, ms);
+}
+
+static int fetch_idle(TuiWin *w)
+{
+    char c[8];
+    int n;
+
+    (void)w;
+    if (tui_quiet() && quiet_after == 0)
+        quiet_after = os_ticks() - key_at;
+    if (fed == fetched)
+        return 0;
+    n = (int)read(feed[0], c, sizeof c);
+    fetched += GUS_MAX(n, 0);
+    return 1;
+}
+
+static int work(void *ctx)
+{
+    (void)ctx;
+    if (work_after == 0)
+        work_after = os_ticks() - key_at;
+    return 0;
+}
+
+static const TuiWinClass fetching = {
+    "fetching", 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, fetch_idle
+};
+
+/* The window gets what comes at once, but background work and what waits for a
+ * pause begin when nobody has typed for OS_TTY_QUIET: neither earlier, because
+ * something has come, nor later, because it does not stop. */
+static void test_woken(void)
+{
+    ScrCaps caps;
+
+    CHECK(tk_open_tty("vt100", 80, 24, 0));
+    CHECK_EQ(ut_open(), GE_OK);
+    CHECK_EQ(pipe(feed), 0);
+    CHECK_EQ(os_wake_add(feed[0]), GE_OK);
+    CHECK(tui_win_open(&fetching, "Fetch", 0, 1, 40, 10, TW_DOC, NULL) != NULL);
+    CHECK_EQ(tui_idle_add(work, NULL), GE_OK);
+    caps = *scr_caps();
+    scr_tty_redirect(tt_sink, busy_read, &caps);
+    tui_typing_ms = 1000;
+    fed = fetched = 0;
+    key_at = os_ticks();
+    CHECK(ut_type("a"));
+    CHECK_EQ(tui_step(0xFFFF), 1);
+    key_at = os_ticks();
+    quiet_after = work_after = 0;
+    CHECK_EQ(tui_step(0xFFFF), 1);
+    CHECK(fed >= 5);
+    CHECK_EQ(fetched, fed);
+    CHECK(quiet_after >= OS_TTY_QUIET - 20);
+    CHECK(quiet_after <= OS_TTY_QUIET + 200);
+    CHECK(work_after >= OS_TTY_QUIET - 20);
+    CHECK(work_after <= OS_TTY_QUIET + 200);
+    tui_typing_ms = 0;
+    os_wake_remove(feed[0]);
+    close(feed[0]);
+    close(feed[1]);
+    ut_close();
+    tk_close();
+}
+
+static i16 plain_read(u8 *buf, u16 n, u16 ms)
+{
+    return os_tty_read(buf, n, ms);
+}
+
+/* The sequence of a key is neither cut nor decided early by it. */
+static void test_woken_esc(void)
+{
+    ScrCaps caps;
+    ScrEvent ev;
+    u32 t;
+    int i, r;
+
+    CHECK(tk_open_tty("vt100", 80, 24, 0));
+    CHECK_EQ(ut_open(), GE_OK);
+    CHECK_EQ(pipe(feed), 0);
+    caps = *scr_caps();
+    scr_tty_redirect(tt_sink, plain_read, &caps);
+    for (i = 0; i < OS_WAKES; i++)
+        CHECK_EQ(os_wake_add(feed[0]), GE_OK);
+    CHECK_EQ(os_wake_add(feed[0]), GE_TOOBIG);
+    for (i = 0; i < OS_WAKES; i++)
+        os_wake_remove(feed[0]);
+    CHECK_EQ(os_wake_add(feed[0]), GE_OK);
+    t = os_ticks();
+    CHECK_EQ(scr_read(&ev, 100), 0);
+    CHECK(!os_woke());
+    CHECK(os_ticks() - t >= 90);
+    CHECK_EQ(write(feed[1], "x", 1), 1);
+    CHECK_EQ(scr_read(&ev, 5000), 0);
+    CHECK(os_woke());
+    CHECK_EQ(scr_read(&ev, 0), 0);          /* who does not wait is not woken */
+    CHECK(!os_woke());
+    CHECK(ut_type("\033"));
+    CHECK_EQ(scr_read(&ev, OS_TTY_QUIET), 0);
+    CHECK(os_woke());
+    CHECK(ut_type("[A"));
+    CHECK_EQ(scr_read(&ev, OS_TTY_QUIET), 1);
+    CHECK(ev.type == SCR_EV_KEY && ev.key == SK_UP);
+    t = os_ticks();
+    CHECK(ut_type("\033"));
+    while ((r = scr_read(&ev, OS_TTY_QUIET)) == 0 && os_ticks() - t < 2000)
+        ;
+    CHECK_EQ(r, 1);
+    CHECK(ev.type == SCR_EV_KEY && ev.key == SK_ESC);
+    t = os_ticks() - t;
+    CHECK(t >= SCR_ESC_MS - 10 && t <= SCR_ESC_MS + 100);
+    os_wake_remove(feed[0]);
+    close(feed[0]);
+    close(feed[1]);
+    ut_close();
+    tk_close();
+}
+#endif
+
 /* A window that closes itself when it is told of a tick or a new size. */
 static int fleeting_event(TuiWin *w, const TuiEvent *ev)
 {
@@ -505,6 +711,11 @@ int main(int argc, char **argv)
     GT_RUN(test_together);
     GT_RUN(test_together_box);
     GT_RUN(test_rest);
+#endif
+    GT_RUN(test_pause);
+#ifdef GUS_UNIX
+    GT_RUN(test_woken);
+    GT_RUN(test_woken_esc);
 #endif
     GT_RUN(test_fleeting);
     GT_RUN(test_quit);

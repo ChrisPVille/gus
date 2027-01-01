@@ -398,7 +398,7 @@ static int job_open(Doc *d, DocJob *job)
         return rc;
     /* The recovery snapshot is written over the last one, which spares the
      * disk the work of finding blocks. */
-    job->f = open_out(path, d->path, job->kind == JOB_SIDE ? 0 : OS_TRUNC);
+    job->f = open_out(path, d->stray ? d->jpath : d->path, job->kind == JOB_SIDE ? 0 : OS_TRUNC);
     if (job->f < 0)
         return job->f;
     if (job->kind == JOB_SIDE)
@@ -454,7 +454,8 @@ static int job_step(Doc *d, DocJob *job, u16 bytes, int all, u8 *buf)
 }
 
 /* The recovery snapshot is not forced to disk: if a crash leaves it
- * incomplete its checksum tells, and the operations are all in the journal. */
+ * incomplete its checksum tells, and the operations are all in the journal. But
+ * that of a document with Doc.made is the only copy of what it began with. */
 static int side_done(Doc *d, DocJob *job, int rc)
 {
     if (rc == GE_OK)
@@ -470,8 +471,10 @@ static int side_done(Doc *d, DocJob *job, int rc)
 static int job_sync(Doc *d, DocJob *job)
 {
     int rc = job->kind == JOB_SIDE ? os_truncate(job->f, job->id.size)
-                                   : os_sync(job->f), rc2;
+                                   : GE_OK, rc2;
 
+    if (rc == GE_OK && (job->kind != JOB_SIDE || d->made))
+        rc = os_sync(job->f);
     rc2 = os_close(job->f);
     job->f = -1;
     if (rc == GE_OK)
@@ -693,7 +696,8 @@ void doc_take_room(Doc *d, u16 n, u8 *buf)
         (void)file_done(d, job_run(d, buf));
     } else if (d->job != NULL) {
         doc_job_drop(d);
-        d->side_ops = d->ops_since + SIDE_AGAIN - doc_side_ops;
+        d->side_ops = d->ops_since + (d->made ? 0 : SIDE_AGAIN) -
+                      doc_side_ops;
     }
     /* If that failed the file is completed when the document is unmodified
      * again, saved or closed. */
@@ -720,6 +724,9 @@ void doc_side_begin(Doc *d)
     int rc, rc2;
 
     d->side_ops = d->ops_since;         /* on an error: not at every tick */
+    /* Never written over: see side_done. */
+    if (d->made && d->side)
+        return;
     if (d->type->steps != NULL && take_start(d) == GE_OK) {
         if (job_start(d, JOB_SIDE, doc_journal_end(d), d->ops_since,
                       d->rev) == GE_OK) {
@@ -731,13 +738,15 @@ void doc_side_begin(Doc *d)
     if (doc_side_path(d, path, sizeof path) != GE_OK)
         return;
     set_rev(d, d->model, d->rev);
-    f = open_out(path, d->path, 0);
+    f = open_out(path, d->stray ? d->jpath : d->path, 0);
     if (f < 0)
         return;
     d->side = 1;
     rc = write_model(d, f, &id);
     if (rc == GE_OK)
         rc = os_truncate(f, id.size);
+    if (rc == GE_OK && d->made)
+        rc = os_sync(f);
     rc2 = os_close(f);
     if (rc != GE_OK || rc2 != GE_OK)
         doc_drop_side(d);
@@ -957,7 +966,7 @@ static int may_save(const Doc *d)
         return GE_BUSY;
     if (d->read_only)
         return GE_PERM;
-    return d->path[0] == '\0' ? GE_NOTFOUND     /* untitled: doc_save_as */
+    return *doc_path(d) == '\0' ? GE_NOTFOUND     /* untitled: doc_save_as */
                               : GE_OK;
 }
 
@@ -1167,6 +1176,7 @@ int doc_save_as(Doc *d, const char *path)
     doc_unlock(d);
     gus_strlcpy(d->path, path, sizeof d->path);
     gus_strlcpy(d->jpath, jpath, sizeof d->jpath);
+    d->stray = d->made = 0;
     d->temp = d->back = 0;
     if (!d->batch) {
         doc_set_locked(d, &got);

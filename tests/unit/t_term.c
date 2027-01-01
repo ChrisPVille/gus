@@ -1,6 +1,7 @@
 /* t_term.c -- Term on a test screen: the window, looking back, the list of
  * connections, capture and sending text; on Unix with a command of this machine
  * as the other side. Modems and files over a line: tools/rig/term.py. */
+#include "user_tty.h"
 #include "gus.h"
 #include "gtest.h"
 #include "tui_dt.h"
@@ -320,6 +321,122 @@ static void test_line(void)
     end();
 }
 
+/* ================= how soon ================= */
+
+#ifdef GUS_UNIX
+#ifdef GUS_HOST
+#define SOON_MS 100
+#else
+#define SOON_MS 250             /* the shell takes its time, too */
+#endif
+
+/* A user who types `keys` whenever the loop is ready to wait, and who has seen
+ * enough when the answer is there. */
+static const char *keys_left, *answer;
+static u32 waited, longest;
+static u8 answered;
+
+static i16 patient(u8 *buf, u16 n, u16 ms)
+{
+    char key[2];
+    u32 t;
+    i16 r;
+
+    if (*keys_left) {
+        key[0] = *keys_left++;
+        key[1] = 0;
+        CHECK(ut_type(key));
+    } else if (!answered && dt_sees(answer)) {
+        answered = 1;
+        CHECK(ut_type("\025"));         /* Ctrl+U: a key ends the step */
+    }
+    t = os_ticks();
+    r = os_tty_read(buf, n, ms);
+    if (!*keys_left && !answered) {
+        t = os_ticks() - t;
+        waited += t;
+        longest = GUS_MAX(longest, t);
+    }
+    return r;
+}
+
+static void type_and_wait(const char *keys, const char *text)
+{
+    const u32 t0 = os_ticks();
+
+    keys_left = keys;
+    answer = text;
+    waited = longest = 0;
+    answered = 0;
+    while (!answered && !tui_quitting() && os_ticks() - t0 < 20000)
+        tui_step(0xFFFF);
+    CHECK(answered);
+}
+#endif
+
+/* OWN-19: the line wakes the loop, which otherwise sleeps for a pause in typing
+ * (0.3 s) while the answer to a key is on its way, and for much longer then. */
+static void test_soon(void)
+{
+#ifdef GUS_UNIX
+    ScrCaps caps;
+    TmConn c;
+    int i;
+    char line[32], want[24];
+
+    CHECK(tk_open_tty("vt100", 80, 24, 0));
+    CHECK_EQ(ut_open(), GE_OK);
+    begin();
+    tm_conn_default(&c);
+    gus_strlcpy(c.name, "me", sizeof c.name);
+    gus_strlcpy(c.line, "!PS1='ready> ' sh -i", sizeof c.line);
+    CHECK_EQ(tm_connect(&c, 0), GE_OK);
+    CHECK(tm->wakes);
+    CHECK(wait_for("ready>", 5000));
+    caps = *scr_caps();
+    scr_tty_redirect(tt_sink, patient, &caps);
+    type_and_wait("", "ready>");
+    for (i = 0; i < 3; i++) {
+        gus_fmt(line, sizeof line, "echo $((%d+1))x\r", 100 * i);
+        gus_fmt(want, sizeof want, "%dx", 100 * i + 1);
+        type_and_wait(line, want);
+        CHECK(waited < SOON_MS);
+    }
+    /* Long after the key, and no look at the line in between. */
+    type_and_wait("sleep 2; echo $((6*7))y\r", "42y");
+    CHECK(longest > 500);
+    CHECK(waited < 2000 + 2 * SOON_MS);
+    /* The end of the command is seen as well, and then nothing wakes. */
+    type_and_wait("exit\r", "has ended");
+    CHECK(waited < 2 * SOON_MS);
+    CHECK_EQ(os_tty_read((u8 *)line, sizeof line, 50), 0);
+    CHECK(!os_woke());
+    ut_close();
+#endif
+    end();
+}
+
+/* What pours in is shown now and then, the beginning and the end at once. */
+static void test_due(void)
+{
+    CHECK(tk_open_mem(80, 25));
+    begin();
+    CHECK(!tm_show_due(0, 1000));
+    take("a");
+    tm->dirty_at = 1000;
+    CHECK(tm_show_due(1, 1000));
+    tm_show();
+    take("bcd");
+    tm->dirty_at = 1005;
+    CHECK(!tm_show_due(3, 1005));
+    CHECK(!tm_show_due(3, 1005 + TM_SHOW_MS - 1));
+    CHECK(tm_show_due(3, 1005 + TM_SHOW_MS));
+    CHECK(tm_show_due(0, 1006));
+    CHECK(tm_show_due(5, 1007));        /* after a pause */
+    CHECK(!tm_show_due(TM_SLICE, 1008));
+    end();
+}
+
 int main(int argc, char **argv)
 {
     dt_main(argc, argv);
@@ -330,6 +447,8 @@ int main(int argc, char **argv)
     GT_RUN(test_back);
     GT_RUN(test_capture);
     GT_RUN(test_line);
+    GT_RUN(test_due);
+    GT_RUN(test_soon);
     tk_end();
     return GT_END();
 }

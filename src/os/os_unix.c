@@ -1301,32 +1301,77 @@ const char *os_tty_type(void)
     return s != NULL && *s ? s : "vt100";
 }
 
+static int wakes[OS_WAKES];     /* descriptors that end a wait, too */
+static u8 nwakes;
+static u8 woke;                 /* the last one ended so */
+
+int os_wake_add(int fd)
+{
+    if (nwakes == OS_WAKES)
+        return GE_TOOBIG;
+    wakes[nwakes++] = fd;
+    return GE_OK;
+}
+
+void os_wake_remove(int fd)
+{
+    int i;
+
+    for (i = 0; i < nwakes; i++)
+        if (wakes[i] == fd) {
+            wakes[i] = wakes[--nwakes];
+            return;
+        }
+}
+
+int os_woke(void)
+{
+    return woke;
+}
+
+/* Waits until the terminal has something: 1, or 0 if it has not. */
+static int tty_wait(u16 timeout_ms)
+{
+    struct pollfd pf[1 + OS_WAKES];
+    int i, k, n = 1;
+
+    pf[0].fd = tty_in;
+    if (timeout_ms != 0xFFFF)
+        for (; n <= nwakes; n++)
+            pf[n].fd = wakes[n - 1];
+    for (i = 0; i < n; i++) {
+        pf[i].events = POLLIN;
+        pf[i].revents = 0;
+    }
+    k = poll(pf, (nfds_t)n, timeout_ms == 0xFFFF ? -1 : (int)timeout_ms);
+    if (k < 0)
+        /* A signal counts as a timeout, so that a resize is seen at once. */
+        return errno == EINTR ? 0 : GE_IO;
+    if (k > 0 && pf[0].revents == 0)
+        woke = 1;
+    return k > 0 && !woke;
+}
+
 /* Each system call on the terminal costs a CMMC-68 2 to 3 ms, a tenth of what
  * a key may. So there is one if possible: FIONREAD is the cheapest way to see
- * that nothing is there, and read() can wait for OS_TTY_QUIET. */
+ * that nothing is there, and read() can wait for OS_TTY_QUIET, unless something
+ * else may end the wait. */
 i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms)
 {
-    struct pollfd pf;
     ssize_t r;
     int k;
 
+    woke = 0;
     if (tty_in < 0)
         return GE_IO;
     if (timeout_ms == 0) {
         /* If this fails the line has hung up, as read() will tell. */
         if (ioctl(tty_in, FIONREAD, &k) == 0 && k == 0)
             return 0;
-    } else if (timeout_ms != OS_TTY_QUIET) {
-        pf.fd = tty_in;
-        pf.events = POLLIN;
-        pf.revents = 0;
-        k = poll(&pf, 1, timeout_ms == 0xFFFF ? -1 : (int)timeout_ms);
-        if (k < 0)
-            /* A signal counts as a timeout, so that a resize is seen at
-             * once. */
-            return errno == EINTR ? 0 : GE_IO;
-        if (k == 0)
-            return 0;
+    } else if (timeout_ms != OS_TTY_QUIET || nwakes > 0) {
+        k = tty_wait(timeout_ms);
+        if (k <= 0)
+            return (i16)k;
     }
     r = read(tty_in, buf, n > 32767 ? 32767 : n);
     if (r > 0)

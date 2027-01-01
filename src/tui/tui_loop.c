@@ -540,22 +540,47 @@ static void handle(const ScrEvent *ev, int shared)
     tui_update();
 }
 
+#ifndef GUS_DOS
+/* 1 if something other than a key has ended the wait (os_wake_add()). The
+ * windows are asked, for what the user waits to see; this is no pause in
+ * typing, so background work is not begun. */
+static int woken(void)
+{
+    if (!os_woke())
+        return 0;
+    clock_old = 1;
+    idle_quiet = idle_pos = 0;
+    return 1;
+}
+#endif
+
 /* Nothing to do: sleeps until there is input or a time has come. Returns what
  * next_event() does. */
 static int rest(ScrEvent *ev, u32 start, u16 timeout_ms, int shared)
 {
+    u32 t;
     int r;
+#ifndef GUS_DOS
+    static u8 cut;              /* the last wait for a pause was woken() */
 
     if (shared && !calm) {
-        /* The other users first: background work waits for a pause. */
-        r = next_event(ev, QUIET_MS);
-        if (r == 0) {
+        /* The other users first: background work waits for a pause. What is
+         * left of one that was cut short, or it would never come while a line
+         * is busy. */
+        t = QUIET_MS;
+        if (cut) {
+            clock_old = 1;
+            t = tui_clock() - typed_ms;
+            t = t < QUIET_MS ? QUIET_MS - t : 0;
+        }
+        r = next_event(ev, (u16)t);
+        cut = (u8)(r == 0 && woken());
+        if (r == 0 && !cut) {
             clock_old = calm = 1;
             ask_again();
         }
         return r;
     }
-#ifndef GUS_DOS
     /* The first dialog would wait 40 to 80 ms for its code to come from the
      * disk: calls that do nothing, to both ends of it (see tools/mk/cmmc.hot), have
      * it read now. On DOS they would drive another overlay out. */
@@ -565,10 +590,21 @@ static int rest(ScrEvent *ev, u32 start, u16 timeout_ms, int shared)
         (void)tui_label_len("");
     }
 #endif
+    if (!calm) {
+        /* Who waits for a pause is asked again when it has come, not with the
+         * next tick (UX-043). */
+        t = tui_clock() - typed_ms;
+        tui_idle_in((u16)(t < QUIET_MS ? QUIET_MS - t : 1));
+    }
     r = next_event(ev, wait_time(tui_clock(), start, timeout_ms));
     clock_old = 1;
+#ifndef GUS_DOS
+    if (r == 0 && woken())
+        return 0;
+#endif
     if (r == 0 && due && (i32)(tui_clock() - due_at) >= 0) {
         due = 0;
+        calm = (u8)tui_quiet();
         lively = GUS_MAX(lively, 1);
         ask_again();
     }

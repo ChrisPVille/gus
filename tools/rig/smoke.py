@@ -38,7 +38,12 @@ class Screen:
         return "".join(self.cell[y]).rstrip()
 
     def shows(self, s):
-        return any(s.lower() in self.row(y).lower() for y in range(self.rows))
+        """Whether a text is on the screen, letter for letter unless it is a Name."""
+        if isinstance(s, State):
+            return re.search(r"(^|  )%s$" % re.escape(s), self.row(self.rows - 1)) is not None
+        if isinstance(s, Name):
+            return any(s.lower() in self.row(y).lower() for y in range(self.rows))
+        return any(s in self.row(y) for y in range(self.rows))
 
     def __str__(self):
         return "\n".join("|%-*s|" % (self.cols, self.row(y)) for y in range(self.rows))
@@ -146,6 +151,13 @@ class Screen:
         elif final not in "hl":
             self.unknown.add(m.group(0)[1:])
 
+class Name(str):
+    """A file name: DOS has it in capitals, and so has the viewer everywhere."""
+
+class State(str):
+    """The state of the document at the end of the last line: "saved" there is
+    neither the message "Saved ..." nor "Not saved"."""
+
 class Gone(str):
     """In the place of a text: one that must not be on the screen (any more).
     What a dialog or a box shows, for its end is what a step has to wait for,
@@ -206,11 +218,11 @@ def scenario(k):
     """Home, file manager, viewer, File menu, Exit."""
     return [
         (("GUS Desk", "Recent documents", "(none)"), k["files"]),
-        (("File Manager", "notes.txt", "letters"), b"not"),
+        (("File Manager", Name("notes.txt"), Name("letters")), b"not"),
         ("entries", k["view"]),
-        (("View NOTES.TXT", "second line of the notes", "bytes"), b"h"),
+        ((Name("View NOTES.TXT"), "second line of the notes", "bytes"), b"h"),
         (("4E 6F 74 65 73", "00000010"), b"q"),
-        ("letters", k["menu"]),
+        (Name("letters"), k["menu"]),
         ("File", k["down"]),
         (("Open Entry", "Exit"), b"x"),
     ]
@@ -258,7 +270,7 @@ def modules(k):
         "search and viewer",
         ("a stamp.", b"\033\\"),
         ("Find in Files", b"second line\r"),
-        ("notes.txt", k["view"]),
+        (Name("notes.txt"), k["view"]),
     ]
 # From window to window: the list numbers them, the one used last first.
 def switching(k):
@@ -317,8 +329,45 @@ def plan(k):
         (("[ ] ! Paint", "Title"), b"\x10", FULL),
         (("Print", "Chart"), b"\033fPLAN.PS\r", FULL),
         (("1 of 2", Gone("Or file")), b"\x17"),
-        ("saved", b"\033x"),
+        (State("saved"), b"\033x"),
     ])
+
+# A document that was never saved, in a session that is killed: the home window
+# has it again. The same in Calc when the line is lost: gus calc offers it itself.
+LOST = [
+    (("GUS Desk", "Recent documents"), b"\x0e"),
+    (("New Document", "Write"), b"\r"),
+    ("INS", b"Nearly lost."),
+    ("Nearly lost.", b""),
+]
+
+def found(k):
+    return [
+        ("1 unsaved document from last time", k["palette"]),
+        ("Command Palette", b"desk.unsaved\r"),
+        (("GUS ended before", "Write"), b"\r"),
+        (("GUS ended without saving Untitled 1", "restored"), b"\r"),
+        (("Nearly lost.", Gone("restored")), b"\033x"),
+        (("Save the changes", "Untitled 1"), b"n"),
+    ]
+
+LOST_CALC = [
+    (("GUS Desk", "Recent documents"), b"\x0e"),
+    (("New Document", "Calc"), b"\033[B\r"),
+    ("READY", b"4711\r"),
+    ("4711", b""),
+]
+
+FOUND_CALC = [
+    (("GUS ended before", "Calc"), b"\r"),
+    (("GUS ended without saving Workbook 1", "restored"), b"\r"),
+    (("4711", Gone("restored")), b"\033x"),
+    (("Save the changes", "Workbook 1"), b"n"),
+]
+
+NONE_LEFT = [
+    (("GUS Desk", "Recent documents", Gone("from last time")), b"\033x"),
+]
 
 def printed(d, file):
     """Whether a session has written its pages."""
@@ -422,19 +471,19 @@ def suggesting(k):
 def exchange(k):
     return without(k, [
         (("GUS Desk", "Recent documents"), k["files"]),
-        (("File Manager", "notes.txt", "letters"), b"not"),
+        (("File Manager", Name("notes.txt"), Name("letters")), b"not"),
         ("entries", k["palette"]),
         ("Command Palette", b"sync.export\r"),
         ("For which machine", b"Office\r"),
-        ("office.gsp", b"\r"),
+        (Name("office.gsp"), b"\r"),
         (("Summary", "is in the packet"), b"\r"),
-        ("letters", b"off"),
-        ("office.gsp", b"\r"),
+        (Name("letters"), b"off"),
+        (Name("office.gsp"), b"\r"),
         (("Merge Changes", "New documents go to"), b"\033"),
-        ("letters", k["palette"], FULL),
+        (Name("letters"), k["palette"], FULL),
         ("Command Palette", b"stats.show\r", FULL),
         (("Usage Statistics", "Nothing was counted", "it stays here"), b"\033", FULL),
-        ("letters", b"\033x"),
+        (Name("letters"), b"\033x"),
     ])
 
 # Cal, in a session of its own: two events of today, one of them every week, the
@@ -455,7 +504,7 @@ def calendar(k):
         (("Dentist", "Yoga"), b"\x10", FULL),
         (("Print Calendar", "How many"), b"\033m\033fCAL.PS\r", FULL),
         (("Dentist", "changed", Gone("Or file")), b"\x17"),
-        (("Dentist", "saved"), b"\033x"),
+        (("Dentist", State("saved")), b"\033x"),
     ])
 
 # Only on DOS: a session that needs most overlays of GUS.EXE in turn.
@@ -540,9 +589,10 @@ def make_files(d):
     with open(os.path.join(d, "notes.txt"), "w") as f:
         f.write(NOTES)
 
-def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=None):
+def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=None, end=None):
     """Runs a program on a pty of its own. Returns 1 if the test failed. For
-    tell and parts see Smoke."""
+    tell and parts see Smoke. end: "kill" or "hangup" ends it two seconds after
+    the last step, as a crash or a lost line does."""
     # The slave stays open here, so that its modes can be read in the end.
     fd, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 80, 0, 0))
@@ -559,6 +609,20 @@ def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=Non
         t.output(os.read(fd, 65536) if ready else b"")
         if not ready:
             status = p.poll()
+        if end is not None and not t.steps and status is None:
+            time.sleep(2)               # the user pauses; the journal is written
+            if end == "kill":
+                p.kill()
+            os.close(slave)
+            os.close(fd)
+            try:
+                p.wait(20)
+                return 0
+            except subprocess.TimeoutExpired:
+                print("smoke: the program did not notice that the line was gone")
+                p.kill()
+                p.wait()
+                return 1
     if status is None:
         print("smoke: the program did not end")
         p.kill()
@@ -588,7 +652,15 @@ def host(build, show):
         not printed(d, "sugg.ps") or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, calendar(VT), show, 30) or \
         not printed(d, "cal.ps") or \
-        on_pty([os.path.join(build, "host", "gus")], d, env, 24, exchange(VT), show, 30)
+        on_pty([os.path.join(build, "host", "gus")], d, env, 24, exchange(VT), show, 30) or \
+        recovery([os.path.join(build, "host", "gus")], d, env, show)
+
+def recovery(gus, d, env, show):
+    return on_pty(gus, d, env, 24, LOST, show, 30, end="kill") or \
+        on_pty(gus, d, env, 24, found(VT), show, 30) or \
+        on_pty(gus, d, env, 24, LOST_CALC, show, 30, end="hangup") or \
+        on_pty(gus + ["calc"], d, env, 24, FOUND_CALC, show, 30) or \
+        on_pty(gus, d, env, 24, NONE_LEFT, show, 30)
 
 def dos(build, show):
     d = os.path.join(build, "smoke", "dos")

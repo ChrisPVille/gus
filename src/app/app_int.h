@@ -51,7 +51,10 @@ int app_module_use(const GusModule *m);
 const DocType *app_doc_type(const char *path);
 /* 1 if the module has files of its own and so can create documents. */
 int app_module_creates(const GusModule *m);
-/* Opens a file in this module and adds it to the recent list. */
+/* 1 if documents are worked on in it: not the viewer, not the archives. */
+int app_module_works(const GusModule *m);
+/* Opens a file in this module. If documents are worked on in it, the file enters
+ * the recent list. */
 int app_open_in(const GusModule *m, const char *path);
 
 /* ---- documents (appdoc.c) ---- */
@@ -65,6 +68,17 @@ void app_docs_types(void);
  * the user. GE_BUSY: not now, it is at another. With NULL it only tells that. */
 int app_doc_complete(const char *path);
 int app_doc_progress(int what, u16 permille);       /* appmain.c */
+
+/* ---- documents that were never saved (appunsav.c) ---- */
+/* How many a crash has left, as far as is known. */
+extern u8 app_unsaved_n;
+void app_unsaved_look(void);        /* counts them again */
+/* At the start: the same, and a line for who does not see the home window. */
+void app_unsaved_say(void);
+/* The list of them. 1: the user has opened one. */
+int app_unsaved(void);
+/* The same if there are some of this module. */
+int app_unsaved_offer(const GusModule *m);
 
 /* ---- notifications (appmain.c) ---- */
 #define APP_NOTES 24

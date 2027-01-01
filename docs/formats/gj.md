@@ -28,6 +28,31 @@ On DOS another file of the user can have the snapshot's name, even the
 document itself (`X.GWS`): then no recovery snapshot is written, and the file
 is left alone.
 
+### Documents that were never saved
+
+A new document that was not saved yet has its journal in the settings
+directory, as if it were the file `unsavNN.ext` there: NN is 01 to 16, `ext` the
+extension of its type (`.unsav01.gw.gj`; `UNSAV01.GWJ` on DOS). That file never
+exists. The lock, the recovery snapshot, the times at which entries reach the
+disk and the recovery are those of any document. What differs:
+
+- A session takes the first number that has no files and that it can lock. If all
+  are taken, the one changed longest ago that no session holds is removed for
+  it. If all are in use, or the directory cannot be written, the journal is a
+  temporary file: there is undo, but nothing after a crash.
+- The files are for the user alone (0600 on Unix).
+- The first SNAPSHOT says size 0, as for a new document: the operations begin
+  with an empty model. Size 0xFFFFFFFF says that they begin with another one,
+  which the journal does not have (an imported file, a template). Then a recovery
+  snapshot is written at the first pause after the first change, forced to disk and
+  never written over, and the document can only be had again with it: without a
+  valid one opening fails (`GE_FORMAT`).
+- Opening the path (`doc_unsaved_path`) gives a document without a name that has
+  unsaved changes, or `GE_LOCKED`; it is never opened read-only.
+- Saving it under a name, discarding it and closing it without changes remove the
+  files. Listing (`doc_unsaved_list`) removes those of which nothing can be had
+  again. A journal of a later version is left alone.
+
 ## Locks
 
 Whoever has a document open for changing holds its lock; every other opening,

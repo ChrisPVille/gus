@@ -211,7 +211,7 @@ static int find_journal(DocHist *h)
     i32 end;
     int rc;
 
-    if (d->path[0] == '\0' || d->later)
+    if (*doc_path(d) == '\0' || d->later)
         return GE_NOTFOUND;
     if (d->j.f >= 0) {
         rc = jr_write(&d->j);

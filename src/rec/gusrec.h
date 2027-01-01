@@ -434,7 +434,8 @@ int rec_book_save(RecBook *b);
  * written, '!' that has failed, '~' it had no index, which is being made, or ' '. */
 int rec_book_sign(const RecBook *b);
 int rec_book_save_as(RecBook *b);       /* asks for the name */
-/* Gives a window of the book the name of the file and the title of the book. */
+/* Gives the windows of the book the name of the file and the title of the
+ * book; w is one of them, or a new one. */
 void rec_book_caption(const RecBook *b, TuiWin *w);
 /* A change made by the user: says why it failed. */
 int rec_book_did(RecBook *b, int status);

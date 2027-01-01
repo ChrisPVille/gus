@@ -24,6 +24,7 @@ static pid_t child;             /* what runs on the pseudo-terminal, 0: none */
 static pid_t helper;
 static struct termios saved;    /* of a device */
 static int hung_up;
+static int wakes;               /* it ends the wait for a key */
 
 static const struct { u32 bps; speed_t code; } speeds[] = {
     { 300, B300 }, { 600, B600 }, { 1200, B1200 }, { 2400, B2400 },
@@ -209,6 +210,19 @@ int os_ser_run(const char *cmd, int cols, int rows)
     return GE_OK;
 }
 
+int os_ser_wakes(void)
+{
+    if (line >= 0 && !wakes && !hung_up)
+        wakes = os_wake_add(line) == GE_OK;
+    return wakes;
+}
+
+static void wake_nobody(void)
+{
+    os_wake_remove(line);
+    wakes = 0;
+}
+
 void os_ser_size(int cols, int rows)
 {
     struct winsize ws;
@@ -227,6 +241,7 @@ void os_ser_close(void)
 
     if (line < 0)
         return;
+    wake_nobody();
     if (helper > 0) {
         kill(helper, SIGTERM);
         waitpid(helper, NULL, 0);
@@ -265,6 +280,7 @@ i16 os_ser_read(u8 *buf, u16 n)
         return 0;
     /* A pseudo-terminal whose command has ended gives EIO or nothing. */
     hung_up = 1;
+    wake_nobody();              /* or it would do so for ever */
     return GE_EOF;
 }
 
@@ -341,6 +357,8 @@ int os_ser_help(const char *cmd, const char *messages)
         return GE_NOMEM;
     }
     setpgid(helper, helper);
+    if (wakes)
+        os_wake_remove(line);   /* what comes now is for the helper */
     return GE_OK;
 }
 
@@ -359,8 +377,11 @@ int os_ser_helped(int *status, int stop)
     if (r == 0)
         return 0;
     helper = 0;
-    if (line >= 0)
+    if (line >= 0) {
         blocking(0);
+        if (wakes)
+            wakes = os_wake_add(line) == GE_OK;
+    }
     if (r < 0)
         return GE_IO;
     *status = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);

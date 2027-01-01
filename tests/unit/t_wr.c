@@ -174,6 +174,37 @@ static void test_recovered(void)
     wt_close();
 }
 
+/* Documents that were never saved; the second begins with a property that its
+ * journal does not know. */
+static void test_never_saved(void)
+{
+    static const char *const papers[] = { "a4", "letter" };
+    char was[20];
+    int i;
+
+    wt_open_mem();
+    gus_strlcpy(was, app_setting("paper", ""), sizeof was);
+    for (i = 0; i < 2; i++) {
+        app_setting_set("paper", papers[i]);
+        CHECK_EQ(app_new("write"), GE_OK);
+        wt_type("not yet\nsaved");
+        wt_lost();
+        CHECK_STR(wt_text(), "not yet/saved");
+        CHECK_STR(i ? tx_prop_get(wt_win()->d->tx, "page") : "letter",
+                  "letter");
+        wt_type("!");
+        CHECK_EQ(wt_cmd(CMD_FILE_SAVEAS, "named.gw"), GE_OK);
+        CHECK(!doc_modified(wt_win()->d->doc));
+        CHECK(strstr(wt_read("named.gw"), "not yet") != NULL);
+        wt_cmd(CMD_WINDOW_CLOSE, NULL);
+        ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+        CHECK_EQ(doc_unsaved_list(NULL, 0), 0);
+        os_remove("named.gw");
+    }
+    app_setting_set("paper", was);
+    wt_close();
+}
+
 static void style_para(u32 para, const char *name)
 {
     WrWin *w = wt_win();
@@ -436,6 +467,7 @@ int main(int argc, char **argv)
     GT_RUN(test_close);
     GT_RUN(test_locked);
     GT_RUN(test_recovered);
+    GT_RUN(test_never_saved);
     GT_RUN(test_recovered_styles);
     GT_RUN(test_import);
     GT_RUN(test_nomem);

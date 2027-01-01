@@ -7,6 +7,9 @@
 #include "app_int.h"
 #include "desk_int.h"
 #include <setjmp.h>
+#ifdef GUS_UNIX
+#include <utime.h>
+#endif
 
 static int inits;
 
@@ -17,10 +20,17 @@ static int toy_init(void)
     return GE_OK;
 }
 
+static Doc *shown;             /* the last one that was opened */
+
 static int toy_open(const char *path)
 {
-    (void)path;
-    return GE_OK;
+    DocOpenInfo info;
+    int rc = doc_open(&shown, &toy_type, path, path == NULL
+                      ? DOC_CREATE | DOC_KEEP : 0, &info);
+
+    if (rc == GE_OK && path != NULL)
+        CHECK(info.recovered);
+    return rc;
 }
 
 static const GusModule toy_module = {
@@ -342,6 +352,166 @@ static void test_path_fit(void)
     tk_close();
 }
 
+/* ---- documents that were never saved ---- */
+
+static void leave_unsaved(const char *s)
+{
+    static u32 t = 90000UL;
+    Doc *d = NULL;
+
+    CHECK_EQ(doc_open(&d, &toy_type, NULL, DOC_CREATE | DOC_KEEP, NULL),
+             GE_OK);
+    CHECK_EQ(ins(d, 0, s, 0), GE_OK);
+    CHECK_EQ(ins(d, 0, s, 0), GE_OK);
+    doc_tick(d, t += 10);
+    doc_tick(d, t += 600);
+    doc_abandon(d);
+}
+
+#ifdef GUS_UNIX
+/* 2026-03-05 11:55 and 11:50, so that the stored screen is always the same. */
+static void set_times(void)
+{
+    DocUnsaved u[2];
+    struct utimbuf t;
+    char path[GUS_PATH_MAX];
+    int i;
+
+    CHECK_EQ(doc_unsaved_list(u, 2), 2);
+    for (i = 0; i < 2; i++) {
+        t.actime = t.modtime = 1772711700L - 300 * i;
+        CHECK_EQ(doc_unsaved_path(path, sizeof path, u[i].name), GE_OK);
+        CHECK_EQ(utime(side(path, 'j'), &t), 0);
+    }
+}
+
+static u32 noon(void)
+{
+    return 1772712000UL;
+}
+
+static void gold_dialog(void)
+{
+    dt_gold("unsaved_list_vt100");
+}
+
+static void test_unsaved_gold(void)
+{
+    static const Step close[] = { { 0, 0, gold_dialog }, { 0, "\033", 0 } };
+    static char tz[] = "TZ=UTC", term[] = "GUSTERM=vt100";
+    char path[GUS_PATH_MAX];
+    DocUnsaved u;
+
+    putenv(tz);
+    putenv(term);
+    dk_now = noon;
+    app_setting_set("user.name", "Ann Example");
+    CHECK_EQ(app_config_path(path, sizeof path, "recent"), GE_OK);
+    os_remove(path);
+    app_recent_free();
+    CHECK(tk_open_tty("vt100", 80, 24, 19200));
+    app_apply_look();
+    leave_unsaved("ab");
+    leave_unsaved("xy");
+    set_times();
+    app_unsaved_look();
+    CHECK_EQ(app_new("desk"), GE_OK);
+    tk_drain();
+    dt_gold("unsaved_home_vt100");
+    SCRIPT(close);
+    CHECK_EQ(app_unsaved(), 0);
+    CHECK_EQ(tk_left, 0);
+    while (doc_unsaved_list(&u, 1) > 0)
+        CHECK_EQ(doc_unsaved_drop(u.name), GE_OK);
+    tk_close();
+    app_reset();
+}
+#endif
+
+static void gold_list(void)
+{
+    /* The time is that of the files. */
+    CHECK(dt_sees("GUS ended before these documents"));
+    CHECK(dt_sees("2 changes"));
+    CHECK(dt_sees("Discard"));
+}
+
+static void see_ask(void)
+{
+    CHECK(dt_sees("Discard this document for good?"));
+    CHECK(dt_sees("2 changes"));
+}
+
+static void see_none(void)
+{
+    CHECK(dt_sees("There are none."));
+}
+
+static void test_unsaved(void)
+{
+    static const Step close[] = { { 0, 0, gold_list }, { SK_ALT | 'c', 0, 0 } };
+    static const Step discard[] = {
+        { 0, 0, gold_list }, { SK_ALT | 'd', 0, 0 }, { 0, 0, see_ask }, { SK_ALT | 'n', 0, 0 },
+        { 0, 0, gold_list }, { SK_ALT | 'd', 0, 0 }, { SK_ALT | 'y', 0, 0 },
+        { 0, 0, gold_list }, { SK_ESC, 0, 0 }
+    };
+    static const Step open[] = { { 0, 0, gold_list }, { SK_ENTER, 0, 0 } };
+    static const Step none[] = { { 0, 0, see_none }, { SK_ENTER, 0, 0 } };
+    const GusModule *toy = app_module("toy");
+    int i;
+
+    CHECK(tk_open_mem(80, 25));
+    leave_unsaved("ab");
+    leave_unsaved("xy");
+    tk_close();
+    begin();
+    CHECK_EQ(app_new("desk"), GE_OK);
+    /* Counted in idle time, and shown with the next tick. */
+    for (i = 0; i < 100 && !dt_sees("unsaved"); i++) {
+        os_sleep(50);
+        tk_drain();
+        tui_update();
+    }
+    CHECK_EQ(app_unsaved_n, 2);
+    CHECK(dt_sees("2 unsaved documents from last time"));
+    /* It is the first line: Up goes there, and Enter shows the list. */
+    for (i = 0; i < 20; i++)
+        CHECK_EQ(tui_cmd(CMD_EDIT_UP, NULL), GE_OK);
+    SCRIPT(close);
+    CHECK_EQ(tui_cmd(CMD_DESK_SELECT, NULL), GE_OK);
+    CHECK_EQ(tk_left, 0);
+    CHECK_EQ(app_unsaved_n, 2);
+    SCRIPT(discard);
+    CHECK_EQ(tui_cmd(CMD_DESK_SELECT, NULL), GE_OK);
+    CHECK_EQ(tk_left, 0);
+    CHECK_EQ(app_unsaved_n, 1);
+    tui_update();
+    CHECK(dt_sees("1 unsaved document from last time"));
+    CHECK(tk_consistent());
+    /* gus toy: the list comes by itself. */
+    shown = NULL;
+    CHECK_EQ(app_unsaved_offer(app_module("view")), 0);
+    SCRIPT(open);
+    CHECK_EQ(app_unsaved_offer(toy), 1);
+    CHECK_EQ(tk_left, 0);
+    CHECK(shown != NULL);
+    if (shown != NULL) {
+        CHECK_EQ(strlen(text(shown)), 4);
+        CHECK(doc_modified(shown));
+        doc_discard(shown);
+    }
+    CHECK_EQ(app_unsaved_n, 0);
+    desk_home_changed();
+    tui_update();
+    CHECK(!dt_sees("from last time"));
+    SCRIPT(none);
+    CHECK_EQ(tui_cmd(CMD_DESK_UNSAVED, NULL), GE_OK);
+    CHECK_EQ(tk_left, 0);
+    CHECK_EQ(app_unsaved_offer(toy), 0);
+    end();
+    CHECK(doc_list == NULL);
+}
+
 int main(int argc, char **argv)
 {
     (void)held;
@@ -356,6 +526,10 @@ int main(int argc, char **argv)
     GT_RUN(test_view);
     GT_RUN(test_trouble);
     GT_RUN(test_path_fit);
+    GT_RUN(test_unsaved);
+#ifdef GUS_UNIX
+    GT_RUN(test_unsaved_gold);
+#endif
     tk_end();
     return GT_END();
 }

@@ -149,6 +149,7 @@ Nothing is built here until the owner has accepted the proposal.
 | UX-090, OWN-18 | Cal | "as below" becomes "other..." and opens the dialog. The whole cell of the selected day is highlighted |
 | UX-097, UX-098 | Show | Objects are one readable line in the outline. PgDn shows the next slide complete |
 | OWN-19 | Term | Measure typing and Enter in Term on the host and on the CMMC-68, find the cause, and set a budget for it. This comes before any remote feature is built on Term |
+| OWN-19, budget | Term | With a shell of the same host in it (`tools/rig/termspeed.py BUILDDIR --check`, medians): the echo of a letter within 20 ms, Enter to the next prompt within 30 ms, 2,000 lines of output within 1 s, the menu within 150 ms while text pours in, at most 60 bytes to the outer terminal for a line of 27 characters that scrolls the window. What pours in is painted at most every 150 ms. Not yet measured on the CMMC-68 |
 
 ### I. Two notes on items already known
 

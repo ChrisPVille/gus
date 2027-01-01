@@ -1,0 +1,58 @@
+gus-screen 1
+size 80 24
+cursor 12 8
+text
+|  File  View  Tools  Window  Help                                               |
+|----------------------------------- GUS Desk -----------------------------------|
+| Thursday, 2026-03-05                                               Ann Example |
+| 2 unsaved documents from last time                                             |
+| Recent d+-------------------- Unsaved Documents ---------------------+         |
+| (none)  |                                                            |         |
+|         |  GUS ended before these documents were given a name.       |         |
+|         |                                                            |         |
+|         |   Toy        2026-03-05 11:55       2 changes              |         |
+|         |   Toy        2026-03-05 11:50       2 changes              |         |
+|         |                                                            |         |
+|         |                                                            |         |
+|         |                                                            |         |
+|         |                                                            |         |
+|         |                                                            |         |
+|         |                                                            |         |
+|         |                                                            |         |
+|         |        <   Open   >    < Discard  >    <  Close   >        |         |
+|         |                                                            |         |
+|         +------------------------------------------------------------+         |
+|                                                                                |
+|--------------------------------------------------------------------------------|
+| [ Toy ]  [ Files ]  [ Settings ]                                               |
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
+|.dddddddddddddddddddd...........................................................|
+|................................................................................|
+|.ddddddddccccccccccccccccccccc.ddddddddddddddddddcccccccccccccccccccccc.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c............................................................c.........|
+|.........c........dddddddddddd......d................d................c.........|
+|.........c............................................................c.........|
+|.........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........|
+|................................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|.aaaaaaa........................................................................|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07

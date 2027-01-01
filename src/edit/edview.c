@@ -266,6 +266,7 @@ static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
 
     (void)d;
     (void)origin;
+    v->away_ok = 0;
     if (v->hold && !v->undoing) {
         follow_held(v, op, n);
         return;
@@ -329,6 +330,7 @@ void ed_set_hooks(EdView *v, const EdHooks *hooks)
 {
     v->hooks = *hooks;
     memset(v->screen, 0, sizeof v->screen);     /* some may be objects */
+    v->away_ok = 0;
     ed_inval_rows(v, 0, v->h);
 }
 
@@ -361,6 +363,7 @@ int ed_place(EdView *v, TuiWin *w, int x, int y, int width, int height)
     v->cw = (i16)width;
     v->width = (i16)GUS_MAX(width - 1, 1);
     v->bar = 1;
+    v->away_ok = 0;
     ed_rebuild(v, top);
     if (seen)
         ed_reveal(v);
@@ -374,6 +377,7 @@ void ed_set_sheet(EdView *v, const GssSheet *sheet)
     int seen = v->cy >= 0;
 
     v->sheet = sheet;
+    v->away_ok = 0;
     memset(v->screen, 0, sizeof v->screen);
     ed_tab_drop(v);
     if (v->row == NULL)
@@ -471,30 +475,41 @@ int ed_changes(EdView *v)
     return c;
 }
 
+/* The cursor is not on the screen: its line is not looked for. */
+static void info_away(EdView *v, EdInfo *info)
+{
+    info->para = tx_para_index(v->t, v->cur);
+    info->para_pos = tx_para_start(v->t, v->cur);
+    info->pattr = tx_para_attr(v->t, v->cur);
+}
+
 void ed_info(EdView *v, EdInfo *info)
 {
-    int y;
+    EdPlace p;
+    int y = -1;
 
     memset(info, 0, sizeof *info);
     info->pos = v->cur;
     info->len = tx_len(v->t);
-    info->para = tx_para_index(v->t, v->cur);
-    info->pattr = tx_para_attr(v->t, v->cur);
-    info->attr = ed_typing_attr(v);
     info->overtype = v->overtype;
     info->extend = v->extend;
     info->read_only = v->read_only;
     info->suggest = v->suggest;
     (void)ed_get_selection(v, &info->sel_from, &info->sel_to);
-    if (v->row == NULL)
-        return;
-    ed_fix(v);
-    y = ed_row_at(v, v->cur);
-    if (y < 0)
-        return;
-    info->col = (u16)(ed_col(v, y, v->cur) - v->row[y].left);
-    for (; y >= 0 && !(v->row[y].flags & ER_START); y--)
-        info->line++;
-    if (y < 0)
-        info->line = (u16)(info->line - 1 + ed_top_line(v));
+    if (v->row != NULL) {
+        ed_fix(v);
+        y = v->cy >= 0 ? v->cy : ed_row_at(v, v->cur);
+    }
+    if (y < 0) {
+        info_away(v, info);
+    } else {
+        ed_row_place(v, y, &p);
+        info->para = p.para;
+        info->para_pos = p.para_pos;
+        info->line = p.line;
+        info->col = (u16)((v->cy >= 0 ? v->cx : ed_col(v, y, v->cur)) -
+                          v->row[y].left);
+        info->pattr = v->row[y].pattr;
+    }
+    info->attr = ed_typing_attr(v);
 }

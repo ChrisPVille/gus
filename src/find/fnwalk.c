@@ -144,10 +144,10 @@ static void see_dir(Walk *w, const OsDirEnt *e, FindStats *st)
         gus_strlcpy(w->sub, e->name, sizeof w->sub);
 }
 
-/* Goes on reading the directory. GE_BUSY if there is more. */
-static int read_dir(Walk *w, FindStats *st)
+/* Goes on reading the directory. GE_BUSY if there is more; t0 is when the call
+ * of walk_next began. */
+static int read_dir(Walk *w, FindStats *st, u32 t0)
 {
-    const u32 t0 = os_ticks();
     OsDirEnt e;
     u8 n = 0;
 
@@ -286,6 +286,7 @@ static int walk_begin(void **state, const FindQuery *q,
 
 static int walk_next(void *state, char *path, u16 size, FindStats *st)
 {
+    const u32 t0 = os_ticks();
     Walk *w = (Walk *)state;
     const char *name;
 
@@ -299,7 +300,9 @@ static int walk_next(void *state, char *path, u16 size, FindStats *st)
             enter(w);
             break;
         case W_READ:
-            if (read_dir(w, st) == GE_BUSY)
+            /* Many small directories without a file that is wanted take as
+             * long as a large one. */
+            if (read_dir(w, st, t0) == GE_BUSY || os_ticks() - t0 >= WALK_MS)
                 return GE_BUSY;
             break;
         case W_FILES:

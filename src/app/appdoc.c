@@ -152,9 +152,10 @@ int app_doc_completed(const char *name, const DocOpenInfo *info)
 /* ================= files the last session left =================
  * After a crash between the two stages of a save (DR-18) a file is older than
  * its document. Those the user will most likely ask for are completed without
- * him: the recent ones, those of the suite, the notes of his notebook. */
+ * him: the recent ones, those of the suite, the notes of his notebook. Before
+ * that those are counted that have no file at all. */
 
-enum { L_RECENT, L_DATA, L_BOOK, L_END };
+enum { L_UNSAVED, L_RECENT, L_DATA, L_BOOK, L_END };
 
 typedef struct Left {
     u8 stage;
@@ -193,6 +194,11 @@ static int next_file(Left *l)
 
     if (l->stage == L_END)
         return -1;
+    if (l->stage == L_UNSAVED) {
+        app_unsaved_say();
+        l->stage++;
+        return 0;
+    }
     if (l->stage == L_RECENT) {
         if (l->i < app_recent_count()) {
             gus_strlcpy(l->path, app_recent(l->i++), sizeof l->path);

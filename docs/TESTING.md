@@ -27,6 +27,8 @@ still change before version 1.0.
 - Everything you do is noted in a journal beside the document within seconds:
   `.NAME.gj`, on DOS a file such as `REPORT.GWJ`. After a crash open the document
   again: your work comes back. Do not delete the journal while you need it.
+- A document that you never saved comes back, too: after a crash the home window says
+  "1 unsaved document from last time". Enter on that line shows the list.
 - When GUS says "Saved" your work is safe in the journal. The document file
   itself is written in the next seconds while you pause; the status line shows `+`
   until that is done, or `!` if it cannot be written. (`*` means changes that are not saved.)

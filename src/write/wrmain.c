@@ -77,14 +77,16 @@ int wr_import(const char *path, int reflow)
     return rc;
 }
 
-/* The paper of a new document is the one of the settings. */
+/* The paper of a new document is the one of the settings; its journal does not
+ * know of it, hence DOC_MADE. */
 static int open_new(void)
 {
     const char *paper = app_setting("paper", "a4");
     WrDoc *d = NULL;
-    int rc = wr_doc_open(&d, NULL, 0, NULL);
+    const int other = gus_stricmp(paper, "a4") != 0;
+    int rc = wr_doc_open(&d, NULL, other ? DOC_MADE : 0, NULL);
 
-    if (rc == GE_OK && gus_stricmp(paper, "a4") != 0)
+    if (rc == GE_OK && other)
         rc = tx_prop_set(d->tx, "page", paper);
     return wr_show(d, rc, tui_str(STR_WR_NEW), NULL);
 }

@@ -8,6 +8,7 @@
 #include "app_int.h"
 #include "appprint.h"
 #include "desk_int.h"
+#include "doc_int.h"
 #include "gusdesk.h"
 #include "gusedit.h"
 #include "gusfind.h"
@@ -462,14 +463,20 @@ static void test_activity(void)
     put_file("act/notes.txt", "x\n");
     CHECK_EQ(dk_activity("act"), GE_OK);
     settle();
-    CHECK(dt_sees("3 documents"));
+    CHECK(dt_sees("2 changed documents below"));
     CHECK(dt_sees("3 changes, saved 3 times"));
     CHECK(dt_sees("plan.gw"));
     CHECK(dt_sees("sub/idea.gw"));
-    CHECK(dt_sees("notes.txt"));
-    CHECK(dt_sees("file written; no history"));
+    /* That a file is there is nothing that anyone did to it. */
+    CHECK(!dt_sees("notes.txt"));
+    CHECK(!dt_sees("file written"));
     CHECK_EQ(os_author_name(me, sizeof me), GE_OK);
     CHECK(dt_sees(me));
+    /* One that was asked for has at least a date. */
+    CHECK_EQ(dk_activity("act/notes.txt"), GE_OK);
+    settle();
+    CHECK(dt_sees("file written; not in history"));
+    cmd(CMD_WINDOW_CLOSE, NULL);
     /* One document: a row for each save. */
     CHECK_EQ(dk_activity("act/plan.gw"), GE_OK);
     settle();
@@ -477,6 +484,103 @@ static void test_activity(void)
     cmd(CMD_EDIT_BOTTOM, NULL);
     CHECK_EQ(cmd(CMD_DESK_SELECT, NULL), GE_OK);
     CHECK_STR(tui_win_class(tui_win_active())->name, "write");
+    end();
+}
+
+/* What was listed, looked at, or opened and left alone is no activity (OWN-21).
+ * Nor is a journal without a change, as other versions may have left. */
+static void test_browsing(void)
+{
+    static const Step pick[] = {
+        { SK_DOWN, 0, 0 }, { SK_UP, 0, 0 }, { SK_ESC, 0, 0 }
+    };
+    char side[GUS_PATH_MAX];
+    OsFile f;
+    u8 buf[JR_HEAD_MAX];
+    u16 n;
+
+    os_mkdir("seen");
+    os_mkdir("seen/deep");
+    os_mkdir("seen/deep/er");
+    put_file("seen/readme.md", "x\n");
+    put_file("seen/deep/a.txt", "x\n");
+    put_file("seen/deep/er/b.gw", "%gus write 1\n@p \n");
+    put_file("seen/old.gw", "%gus write 1\n@p \n");
+
+    begin(0);
+    CHECK_EQ(dk_files_open("seen"), GE_OK);
+    settle();
+    CHECK_EQ(dk_files_open("deep"), GE_OK);
+    settle();
+    ASKING(pick, cmd(CMD_FILE_OPEN, NULL));
+    CHECK_EQ(desk_view("seen/readme.md"), GE_OK);
+    settle();
+    cmd(CMD_WINDOW_CLOSE, NULL);
+    CHECK_EQ(app_open("seen/deep/er/b.gw"), GE_OK);
+    settle();
+    CHECK_STR(tui_win_class(tui_win_active())->name, "write");
+    cmd(CMD_WINDOW_CLOSE, NULL);
+    n = jr_head_put(buf, "write", NULL);
+    CHECK_EQ(os_path_sidecar(side, sizeof side, "seen/old.gw", 'j'), GE_OK);
+    f = os_open(side, OS_WR | OS_CREATE | OS_TRUNC);
+    CHECK(f >= 0);
+    CHECK_EQ(os_write(f, buf, n), n);
+    os_close(f);
+    CHECK_EQ(dk_activity("seen"), GE_OK);
+    settle();
+    CHECK(dt_sees("No document with a history below"));
+    CHECK(!dt_sees("readme.md"));
+    CHECK(!dt_sees("deep"));
+    CHECK(!dt_sees("old.gw"));
+    end();
+}
+
+/* Closing does not wait for the reading (OWN-22), and Esc ends it. */
+static void test_activity_stop(void)
+{
+    TuiWin *w;
+
+    begin(0);
+    CHECK_EQ(dk_activity("act"), GE_OK);
+    w = tui_win_active();
+    CHECK_EQ(tui_win_class(w)->idle(w), 1);
+    tui_update();
+    CHECK(dt_sees("Reading, Esc stops"));
+    tk_type(SK_ESC);
+    CHECK(dt_sees("Stopped:"));
+    CHECK_EQ(tui_win_class(w)->idle(w), 0);
+    tk_type('q');
+    CHECK_STR(tui_win_class(tui_win_active())->name, "desk");
+    CHECK_EQ(dk_activity("act"), GE_OK);
+    w = tui_win_active();
+    CHECK_EQ(tui_win_class(w)->idle(w), 1);
+    tk_type('q');
+    CHECK_STR(tui_win_class(tui_win_active())->name, "desk");
+    end();
+}
+
+/* Behind damage the reading goes on with the next save, in pieces. */
+static void test_activity_damage(void)
+{
+    char side[GUS_PATH_MAX];
+    OsFile f;
+    JrHead h;
+    u8 buf[JR_HEAD_MAX];
+    i16 n;
+
+    begin(0);
+    history("seen/hurt.gw");
+    CHECK_EQ(os_path_sidecar(side, sizeof side, "seen/hurt.gw", 'j'), GE_OK);
+    f = os_open(side, OS_RDWR);
+    CHECK(f >= 0);
+    n = os_read(f, buf, sizeof buf);
+    CHECK_EQ(jr_head_get(buf, (u16)GUS_MAX(n, 0), &h), GE_OK);
+    CHECK(os_seek(f, (i32)h.len + 2, OS_SEEK_SET) >= 0);
+    CHECK_EQ(os_write(f, "\377\377\377", 3), 3);
+    os_close(f);
+    CHECK_EQ(dk_activity("seen/hurt.gw"), GE_OK);
+    settle();
+    CHECK(dt_sees("saved, 1 change"));
     end();
 }
 #endif
@@ -618,6 +722,9 @@ int main(int argc, char **argv)
     GT_RUN(test_compare);
     GT_RUN(test_versions);
     GT_RUN(test_activity);
+    GT_RUN(test_browsing);
+    GT_RUN(test_activity_stop);
+    GT_RUN(test_activity_damage);
 #endif
     GT_RUN(test_lock);
     GT_RUN(test_keep);

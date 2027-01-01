@@ -1,6 +1,9 @@
 /* dkact.c -- who changed what (DK-15): the save points of a document, or the
  * documents of a directory by day, from their journals (docs/formats/gj.md).
- * A document without a journal has only the date of its file.
+ * Nothing is recorded for this view. In a directory only documents whose journal
+ * has a change are shown: that a file is there, or has a date, is nothing that
+ * anyone did to it. For one document without a journal the date of its file is
+ * shown, as somebody asked for it.
  *
  * CONTRACT NOTE: gusdoc.h lists versions of a document that is open, which
  * takes reading it. For a directory of them only the journals are read here,
@@ -19,6 +22,9 @@
 #define NAMES 600               /* documents */
 #define WHO 40                  /* different people */
 #define ENTRIES 150             /* of a journal, read in a slice */
+#define READ_MS 15              /* the same */
+#define RESYNC 16384            /* bytes looked through behind damage in one */
+#define SHOW_MS 250             /* between two paintings while it reads */
 #define LATER 7200              /* seconds after which another program must
                                  * have written the file */
 
@@ -41,6 +47,10 @@ typedef struct Activity {
     char root[GUS_PATH_MAX];
     u8 single;                  /* one document: a row for each save */
     u8 full, bufs;
+    u8 stopped;                 /* by the user */
+    u16 n;                      /* rows; the window knows of them later */
+    u32 shown;                  /* when it was told, os_ticks() */
+    u32 files;                  /* looked at */
     Find *find;                 /* the documents of a directory; NULL: done */
     Act *act;                   /* the latest first */
     char *name[NAMES];          /* paths below root */
@@ -50,6 +60,8 @@ typedef struct Activity {
     /* the journal being read */
     Journal j;                  /* only f and size count */
     u32 pos, mtime, last;
+    u8 lost;                    /* behind damage: looks for the next save */
+    u8 changed;                 /* it has a row */
     u8 author[32];              /* its numbers of people, in who */
     char note[32];
     Act now;
@@ -67,14 +79,24 @@ static i32 day_of(u32 t)
     return (i32)((t + (u32)os_tz_offset(t)) / 86400UL);
 }
 
-static void add(DkList *l, const Act *a, const char *label)
+/* Tells the window of the rows: each time would be a painting for each. */
+static void show(DkList *l)
 {
     Activity *v = act_of(l);
-    u16 i, lo = 0, hi = l->count, mid;
+
+    v->shown = os_ticks();
+    dk_list_count(l, v->n);
+    dk_list_refresh(l);
+}
+
+static void add(Activity *v, const Act *a, const char *label)
+{
+    u16 i, lo = 0, hi = v->n, mid;
     Act *p;
 
+    v->changed = 1;
     if (!v->single)                     /* the same person, day and file */
-        for (i = 0; i < l->count; i++) {
+        for (i = 0; i < v->n; i++) {
             p = &v->act[i];
             if (p->name == a->name && p->who == a->who &&
                 p->what == a->what && day_of(p->to) == day_of(a->to)) {
@@ -92,22 +114,21 @@ static void add(DkList *l, const Act *a, const char *label)
         else
             hi = mid;
     }
-    if (l->count == RECS) {
+    if (v->n == RECS) {
         v->full = 1;                    /* the oldest goes */
         if (lo == RECS)
             return;
-        l->count--;
+        v->n--;
     }
     memmove(v->act + lo + 1, v->act + lo,
-            (u16)((l->count - lo) * sizeof *v->act));
+            (u16)((v->n - lo) * sizeof *v->act));
     v->act[lo] = *a;
     if (v->label != NULL) {
         memmove(v->label + lo + 1, v->label + lo,
-                (u16)((l->count - lo) * sizeof *v->label));
+                (u16)((v->n - lo) * sizeof *v->label));
         gus_strlcpy(v->label[lo], label, sizeof *v->label);
     }
-    dk_list_count(l, (u16)(l->count + 1));
-    dk_list_refresh(l);
+    v->n++;
 }
 
 /* The number of a string in a table, added if it is new; -1: no room. */
@@ -144,9 +165,8 @@ static void take_name(const JrEntry *e, u32 *no, char *buf, u16 size)
     buf[n] = 0;
 }
 
-static void take_entry(DkList *l, const JrEntry *e)
+static void take_entry(Activity *v, const JrEntry *e)
 {
-    Activity *v = act_of(l);
     char name[32];
     u32 no;
     int i;
@@ -181,7 +201,7 @@ static void take_entry(DkList *l, const JrEntry *e)
             v->now.to = e->time;
             v->now.saves = 1;
             v->now.what = A_SAVED;
-            add(l, &v->now, v->note);
+            add(v, &v->now, v->note);
         }
         v->now.ops = v->now.saves = 0;
         v->note[0] = 0;
@@ -190,12 +210,16 @@ static void take_entry(DkList *l, const JrEntry *e)
     v->last = GUS_MAX(v->last, e->time);
 }
 
-/* The file: when it was changed, if that is not what the journal says. */
-static void file_date(DkList *l)
+/* The end of a document: when its file was changed, if that is not what the
+ * journal says. In a directory one that has no changes is forgotten. */
+static void end_doc(Activity *v)
 {
-    Activity *v = act_of(l);
     Act a;
 
+    if (!v->single && !v->changed) {
+        mem_pfree(v->name[--v->nname]);
+        return;
+    }
     if (v->last != 0 && v->mtime <= v->last + LATER)
         return;
     memset(&a, 0, sizeof a);
@@ -203,13 +227,12 @@ static void file_date(DkList *l)
     a.name = v->now.name;
     a.who = 0xFF;
     a.what = A_FILE;
-    add(l, &a, "");
+    add(v, &a, "");
 }
 
 /* Opens the journal of the document at path. */
-static void begin_doc(DkList *l, const char *path)
+static void begin_doc(Activity *v, const char *path)
 {
-    Activity *v = act_of(l);
     const char *name = path;
     char jpath[GUS_PATH_MAX];
     u16 n = (u16)strlen(v->root);
@@ -235,6 +258,7 @@ static void begin_doc(DkList *l, const char *path)
     v->note[0] = 0;
     v->mtime = st.mtime;
     v->last = 0;
+    v->lost = v->changed = 0;
     v->j.f = -1;
     if (os_path_sidecar(jpath, sizeof jpath, path, 'j') == GE_OK)
         v->j.f = os_open(jpath, OS_RD);
@@ -249,29 +273,47 @@ static void begin_doc(DkList *l, const char *path)
         os_close(v->j.f);
         v->j.f = -1;
     }
-    file_date(l);
+    end_doc(v);
+}
+
+/* Behind damage it goes on with the next save. GE_OK: there may be one. */
+static int find_save(Activity *v)
+{
+    const u32 end = GUS_MIN(v->pos + RESYNC, v->j.size);
+    const int rc = jr_resync(v->j.f, &v->pos, end);
+
+    if (rc == GE_OK)
+        v->lost = 0;
+    else if (rc == GE_NOTFOUND && v->pos >= end && end < v->j.size)
+        return GE_OK;
+    return rc;
 }
 
 /* Reads on in the journal. */
-static void read_journal(DkList *l)
+static void read_journal(Activity *v)
 {
-    Activity *v = act_of(l);
+    const u32 t0 = os_ticks();
     JrReader jr;
     JrEntry e;
-    int n, rc = jr_rd_open(&jr, v->j.f, v->pos, v->j.size);
+    int n, rc;
 
+    rc = v->lost ? find_save(v) : GE_OK;
+    if (rc == GE_OK && v->lost)
+        return;
+    if (rc == GE_OK)
+        rc = jr_rd_open(&jr, v->j.f, v->pos, v->j.size);
     for (n = 0; n < ENTRIES && rc == GE_OK; n++) {
         rc = jr_next(&jr, doc_opbuf, &e);
         if (rc == GE_OK) {
-            take_entry(l, &e);
+            take_entry(v, &e);
             v->pos = e.end;
+            if ((n & 7) == 7 && os_ticks() - t0 >= READ_MS)
+                return;
         } else if (rc == GE_FORMAT) {
-            /* Behind damage it goes on with the next save. */
             v->pos++;
             v->now.ops = 0;
-            rc = jr_resync(v->j.f, &v->pos, v->j.size);
-            if (rc == GE_OK)
-                return;
+            v->lost = 1;
+            return;
         }
     }
     if (rc == GE_OK)
@@ -280,33 +322,52 @@ static void read_journal(DkList *l)
     v->j.f = -1;
     if (v->now.ops > 0) {
         v->now.what = A_OPEN;
-        add(l, &v->now, "");
+        add(v, &v->now, "");
     }
-    file_date(l);
+    end_doc(v);
+}
+
+/* The end of the work, or the user has had enough of it. */
+static void stop(DkList *l)
+{
+    Activity *v = act_of(l);
+
+    find_end(v->find);
+    v->find = NULL;
+    if (v->j.f >= 0) {
+        os_close(v->j.f);
+        v->j.f = -1;
+        if (!v->single && !v->changed)
+            mem_pfree(v->name[--v->nname]);
+    }
+    l->busy = 0;
+    show(l);
 }
 
 /* A slice of work. */
 static int act_idle(DkList *l)
 {
     Activity *v = act_of(l);
+    FindStats st;
     FindHit hit;
     int rc;
 
+    if (os_ticks() - v->shown >= SHOW_MS)
+        show(l);
     if (v->j.f >= 0) {
-        read_journal(l);
+        read_journal(v);
         if (v->j.f >= 0 || v->find != NULL)
             return 1;
     } else if (v->find != NULL) {
         rc = find_next(v->find, FIND_SLICE_MS, &hit);
         if (rc == GE_OK)
-            begin_doc(l, find_path(v->find));
+            begin_doc(v, find_path(v->find));
+        find_stats(v->find, &st);
+        v->files = st.files;
         if (rc == GE_OK || rc == GE_BUSY)
             return 1;
-        find_end(v->find);
-        v->find = NULL;
     }
-    l->busy = 0;
-    dk_list_refresh(l);
+    stop(l);
     return 0;
 }
 
@@ -316,15 +377,18 @@ static void act_head(DkList *l, char *buf, u16 size)
 {
     const Activity *v = act_of(l);
 
-    if (v->single) {
+    if (v->single)
         gus_fmt(buf, size, tui_str(STR_DA_ONE), v->root);
-        return;
-    }
-    gus_fmt(buf, size, tui_str((u16)(l->busy ? STR_DA_READING :
-                                     v->full ? STR_DA_FULL :
-                                     l->count == 0 ? STR_DA_NONE
-                                                   : STR_DA_DONE)),
-            (unsigned)v->nname, v->root);
+    else if (l->busy || v->stopped)
+        gus_fmt(buf, size,
+                tui_str((u16)(l->busy ? STR_DA_READING : STR_DA_STOPPED)),
+                (unsigned)v->nname, (unsigned long)v->files, v->root);
+    else if (v->n == 0)
+        gus_fmt(buf, size, tui_str(STR_DA_NONE), v->root);
+    else
+        gus_fmt(buf, size, tui_str((u16)(v->full ? STR_DA_FULL
+                                                 : STR_DA_DONE)),
+                (unsigned)v->nname, v->root);
 }
 
 static int act_row(DkList *l, u16 i, char *buf, u16 size)
@@ -407,7 +471,23 @@ static void act_destroy(DkList *l)
     act_free(act_of(l));
 }
 
-static const TuiWinClass act_class = DK_LIST_CLASS("activity", MENU_DKLIST);
+/* Esc ends the reading. */
+static int act_event(TuiWin *w, const TuiEvent *ev)
+{
+    DkList *l = (DkList *)tui_win_data(w);
+
+    if (ev->type == TUI_EV_KEY && ev->key == SK_ESC && l->busy) {
+        act_of(l)->stopped = 1;
+        stop(l);
+        return 1;
+    }
+    return dk_list_event(w, ev);
+}
+
+static const TuiWinClass act_class = {
+    "activity", KC_DKLIST, MENU_DKLIST, dk_list_paint, act_event,
+    dk_list_command, dk_list_state, NULL, dk_list_destroy, dk_list_idle
+};
 static const u16 act_commands[] = { CMD_DESK_SELECT, CMD_FOUND_VIEW, 0 };
 static const DkListHost act_host = {
     &act_class, STR_DA_HINT, act_commands, act_head, act_row, NULL,
@@ -465,7 +545,8 @@ int dk_activity(const char *path)
         return GE_NOMEM;
     }
     if (v->single)
-        begin_doc(l, v->root);
+        begin_doc(v, v->root);
+    show(l);
     l->busy = (u8)(v->find != NULL || v->j.f >= 0);
     return GE_OK;
 }

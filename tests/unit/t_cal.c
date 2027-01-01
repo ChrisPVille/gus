@@ -58,6 +58,14 @@ static void test_moving(void)
     /* The time a year begins. */
     ca_goto("1899-12-31");
     CHECK(dt_sees("1899-12-31"));
+    /* Two windows have numbers. */
+    CHECK_EQ(tui_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
+    CHECK_STR(tui_win_title(cl_wins->win) +
+              strlen(tui_win_title(cl_wins->win)) - 2, ":2");
+    CHECK_STR(tui_win_title(cl_wins->next->win) +
+              strlen(tui_win_title(cl_wins->next->win)) - 2, ":1");
+    tui_win_close(cl_wins->win);
+    CHECK(strchr(tui_win_title(cl_wins->win), ':') == NULL);
     ca_end();
 }
 

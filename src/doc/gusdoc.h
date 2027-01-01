@@ -157,6 +157,9 @@ int doc_lock_break(const char *path);
 #define DOC_CREATE 0x02     /* the file need not exist: start empty */
 #define DOC_NOJOURNAL 0x04  /* batch conversions: no lock, no journal */
 #define DOC_NORECOVER 0x08  /* ignore (and discard) a journal left behind */
+#define DOC_KEEP 0x10       /* untitled: a crash leaves it for doc_unsaved_list */
+#define DOC_MADE 0x20       /* with that: DocType.create gives it contents that
+                             * it does not give every time */
 
 typedef struct DocOpenInfo {
     u8 read_only;           /* opened read-only: asked for, the file is not
@@ -207,8 +210,10 @@ void doc_trouble_set(DocTrouble fn);        /* NULL: none, as in batch */
 int doc_keep_error(const Doc *d);
 
 /* Opens (or with DOC_CREATE and a path that does not exist, creates in
- * memory) a document. path NULL with DOC_CREATE gives an untitled document
- * that has no lock and no journal until doc_save_as(). info may be NULL.
+ * memory) a document. path NULL with DOC_CREATE gives an untitled document,
+ * which doc_save_as() gives a name; with DOC_KEEP its journal is kept in the
+ * settings directory until then, else there is one for undo only. info may be
+ * NULL.
  * Errors: GE_NOTFOUND, GE_FORMAT, GE_VERSION, GE_NOMEM (does not fit: the
  * document is refused), GE_IO, GE_PERM. A document that is locked, by
  * another session or by another Doc of this process, opens read-only
@@ -222,6 +227,27 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
  * entries only if the document is unmodified (otherwise they stay for
  * recovery, as after a crash -- use doc_discard to drop them). */
 void doc_close(Doc *d);
+/* ---- documents that were never saved ----
+ * What a crash left of documents opened with DOC_KEEP. doc_open() with the path
+ * of one gives it back, untitled and modified; GE_LOCKED if another session has
+ * it. It is gone when it is saved under a name, discarded, or dropped here.
+ * There are at most DOC_UNSAVED_MAX, those in use included: if a new document
+ * finds no place the oldest that was left goes. */
+#define DOC_UNSAVED_MAX 16
+#define DOC_UNSAVED_NAME 16
+typedef struct DocUnsaved {
+    char name[DOC_UNSAVED_NAME];    /* its extension is that of the type */
+    u32 time;                       /* of the last change, as OsStat.mtime */
+    u32 ops;                        /* changes */
+} DocUnsaved;
+/* Lists at most max of them, the newest first, and returns how many; list NULL:
+ * only counts them, which is quicker. Those of living sessions are left out. */
+int doc_unsaved_list(DocUnsaved *list, int max);
+/* The path for doc_open(). */
+int doc_unsaved_path(char *buf, u16 size, const char *name);
+/* Removes one for good. GE_LOCKED: a session has it. */
+int doc_unsaved_drop(const char *name);
+
 /* Reads a document as it was saved last, without a Doc: the model is the
  * caller's. For export and the like; DocType.load would read the file alone,
  * which may not be complete yet. */

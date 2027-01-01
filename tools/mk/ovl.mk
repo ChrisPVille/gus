@@ -24,7 +24,7 @@ OVL := \
 	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appkeys \
 	memswap+os_xmem_dos \
-	gusdoc+docjrnl+doclock+doclock_dos docsave docmend+appdoc appprint apptake dochist txdoc+txdir \
+	gusdoc+docjrnl+doclock+doclock_dos docsave docmend+appdoc docstray appunsav appprint apptake dochist txdoc+txdir \
 	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
 	txcmt txjoin+txdiff+txblame txsug txsugv edsug+edrev+wrsug \
 	gusspell+spdict+splist spsugg \

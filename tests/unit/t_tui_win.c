@@ -23,7 +23,7 @@ static void reset_counts(void)
 static void test_order(void)
 {
     TuiWin *a, *b, *c, *p;
-    char title[60];
+    char title[TW_CAPTION_MAX + 20];
 
     CHECK(tk_open_mem(80, 25));
     CHECK(tui_win_first() == NULL && tui_win_active() == NULL);
@@ -56,10 +56,10 @@ static void test_order(void)
     CHECK(tk_consistent());
     CHECK_EQ(at(12, 7), 'a');
 
-    gus_strlcpy(title, "A title that is much longer than a window has room "
-                "for", sizeof title);
+    memset(title, 'T', sizeof title - 1);
+    title[sizeof title - 1] = 0;
     tui_win_set_title(a, title);
-    CHECK_EQ((int)strlen(tui_win_title(a)), TW_TITLE_MAX - 1);
+    CHECK_EQ((int)strlen(tui_win_title(a)), TW_CAPTION_MAX - 1);
     CHECK(tk_consistent());
 
     panes[0].refuse = 1;
@@ -580,11 +580,104 @@ static void test_mouse(void)
     tk_close();
 }
 
+/* ---- what the titles say (UX-066, OWN-10) ---- */
+
+static const char *fit(const TuiWin *w, int max)
+{
+    static char buf[TW_CAPTION_MAX];
+
+    tui_title_fit(w, max, buf);
+    CHECK((int)strlen(buf) <= max);
+    return buf;
+}
+
+static void test_caption(void)
+{
+    static const char garden[] =
+        "The Garden in Its First Year, with a Long Title and a Second Part";
+    static const int doc = 0, other = 0;
+    char name[200];
+    TuiWin *a, *b, *c, *d;
+    int i;
+
+    CHECK(tk_open_mem(80, 25));
+    a = tk_pane(0, 0, 1, 80, 20, TW_DOC);
+    tui_win_caption(a, &doc, "garden.gw", 0, garden);
+    CHECK_STR(tui_win_title(a), "garden.gw - The Garden in Its First Year, "
+              "with a Long Title and a Second Part");
+    tui_update();
+    CHECK(tk_shows(1, " garden.gw - The Garden in Its First Year, with a Long "
+                   "Title and a Secon> "));
+    /* One more window: both have a number, in front of what may be cut. */
+    b = tk_pane(1, 0, 3, 40, 10, TW_DOC);
+    tui_win_caption(b, &doc, "garden.gw", 0, garden);
+    CHECK(strncmp(tui_win_title(a), "garden.gw:1 - The", 17) == 0);
+    CHECK(strncmp(tui_win_title(b), "garden.gw:2 - The", 17) == 0);
+    tui_update();
+    CHECK(tk_shows(3, " garden.gw:2 - The Garden in Its> "));
+    CHECK(tk_consistent());
+    /* Windows of others are not counted. */
+    c = tk_pane(2, 0, 5, 40, 10, TW_DOC);
+    tui_win_caption(c, &other, "garden.gw", 1, "GARDEN.GW");
+    CHECK_STR(tui_win_title(c), "garden.gw (read only)");
+    /* A new name, or that it may not be written, goes to all of them. */
+    tui_win_caption(a, &doc, "a.gw", 1, "");
+    CHECK_STR(tui_win_title(a), "a.gw:1 (read only)");
+    CHECK_STR(tui_win_title(b), "a.gw:2 (read only)");
+    /* A number stays until its window is closed, and is given again. */
+    d = tk_pane(3, 0, 7, 40, 10, TW_DOC);
+    tui_win_caption(d, &doc, "a.gw", 0, NULL);
+    CHECK_STR(tui_win_title(d), "a.gw:3");
+    tui_win_close(a);
+    CHECK_STR(tui_win_title(b), "a.gw:2");
+    CHECK_STR(tui_win_title(d), "a.gw:3");
+    tui_win_close(d);
+    CHECK_STR(tui_win_title(b), "a.gw");
+    tui_update();
+    CHECK(tk_consistent());
+    d = tk_pane(3, 0, 7, 40, 10, TW_DOC);
+    tui_win_caption(d, &doc, "a.gw", 0, NULL);
+    CHECK_STR(tui_win_title(d), "a.gw:1");
+    CHECK_STR(tui_win_title(b), "a.gw:2");
+
+    /* What is cut first. */
+    tui_win_caption(b, &doc, "averylongname.gw", 1, "Title");
+    CHECK_STR(tui_win_title(b), "averylongname.gw:2 (read only) - Title");
+    CHECK_STR(fit(b, 80), "averylongname.gw:2 (read only) - Title");
+    CHECK_STR(fit(b, 38), "averylongname.gw:2 (read only) - Title");
+    CHECK_STR(fit(b, 37), "averylongname.gw:2 (read only) - Tit>");
+    CHECK_STR(fit(b, 31), "averylongname.gw:2 (read only)>");
+    CHECK_STR(fit(b, 30), "averylongname.g>:2 (read only)");
+    CHECK_STR(fit(b, 16), "a>:2 (read only)");
+    CHECK_STR(fit(b, 15), "averylongnam>:2");
+    CHECK_STR(fit(b, 6), "ave>:2");
+    CHECK_STR(fit(b, 4), "a>:2");
+    CHECK_STR(fit(b, 3), "av>");
+    CHECK_STR(fit(b, 1), ">");
+    /* Nor are the marks lost where the title is kept. */
+    for (i = 0; i < 199; i++)
+        name[i] = 'n';
+    name[199] = 0;
+    tui_win_caption(b, &doc, name, 1, garden);
+    CHECK_EQ((int)strlen(tui_win_title(b)), TW_CAPTION_MAX - 2);
+    CHECK_STR(tui_win_title(b) + TW_CAPTION_MAX - 18, "n>:2 (read only)");
+    tui_win_caption(b, &doc, "a.gw", 1, name);
+    CHECK_STR(tui_win_title(b) + TW_CAPTION_MAX - 4, "n>");
+    /* A title of another kind has no marks. */
+    tui_win_set_title(b, "Plain title");
+    CHECK_STR(tui_win_title(b), "Plain title");
+    CHECK_STR(fit(b, 8), "Plain t>");
+    tui_update();
+    CHECK(tk_consistent());
+    tk_close();
+}
+
 int main(int argc, char **argv)
 {
     tk_main(argc, argv);
     GT_RUN(test_order);
     GT_RUN(test_many);
+    GT_RUN(test_caption);
     GT_RUN(test_damage);
     GT_RUN(test_random);
     GT_RUN(test_arrange);

@@ -357,6 +357,121 @@ void tui_win_screen_resized(void)
     tui_damage_all();
 }
 
+/* ---- titles ---- */
+
+/* Shows the number of w behind the name, or not. */
+static void put_number(TuiWin *w, int on)
+{
+    char no[6], *at = w->title + w->name_n;
+    u8 n = 0;
+
+    no[0] = 0;
+    if (on)
+        n = (u8)gus_fmt(no, sizeof no, ":%u", (unsigned)w->no);
+    if (n == w->no_n)
+        return;                 /* it keeps its number */
+    memmove(at + n, at + w->no_n, strlen(at + w->no_n) + 1);
+    memcpy(at, no, n);
+    w->no_n = n;
+    tui_damage_frame(w, TF_TITLE);
+}
+
+/* The windows of a document show their numbers if there are several. */
+static void number_all(const void *doc)
+{
+    TuiWin *w;
+    int n = 0;
+
+    for (w = tui_wins; w != NULL; w = w->next)
+        n += w->doc == doc;
+    for (w = tui_wins; w != NULL; w = w->next)
+        if (w->doc == doc)
+            put_number(w, n > 1);
+}
+
+/* The smallest number no other window of the document has. */
+static u8 free_number(const void *doc)
+{
+    const TuiWin *w;
+    u8 no = 1;
+
+    for (w = tui_wins; w != NULL; ) {
+        if (w->doc == doc && w->no == no) {
+            no++;
+            w = tui_wins;
+        } else {
+            w = w->next;
+        }
+    }
+    return no;
+}
+
+/* Ends a text that did not fit. */
+static void mark_cut(char *buf, const char *s, u16 size)
+{
+    if (strlen(s) >= size)
+        buf[size - 2] = '>';
+}
+
+#define NUMBER 3                /* room for ":24" */
+
+void tui_win_caption(TuiWin *w, const void *doc, const char *name,
+                     int read_only, const char *title)
+{
+    const char *ro = read_only ? tui_str(STR_READONLY) : "";
+    const u16 size = (u16)(TW_CAPTION_MAX - NUMBER);
+    const u16 room = (u16)(size - strlen(ro));
+    u16 n, all;
+
+    if (w->doc != doc) {
+        w->doc = NULL;
+        w->no = free_number(doc);
+        w->doc = doc;
+    }
+    for (w = tui_wins; w != NULL; w = w->next) {
+        if (w->doc != doc)
+            continue;
+        gus_strlcpy(w->title, name, room);
+        mark_cut(w->title, name, room);
+        w->name_n = (u8)strlen(w->title);
+        w->no_n = 0;
+        w->ro_n = (u8)strlen(ro);
+        gus_strlcat(w->title, ro, size);
+        if (title != NULL && *title && gus_stricmp(title, name) != 0) {
+            gus_strlcat(w->title, " - ", size);
+            n = (u16)strlen(w->title);
+            all = (u16)(size - n);
+            gus_strlcat(w->title, title, size);
+            if (all > 1)
+                mark_cut(w->title + n, title, all);
+        }
+        tui_damage_frame(w, TF_TITLE);
+    }
+    number_all(doc);
+}
+
+void tui_title_fit(const TuiWin *w, int max, char *buf)
+{
+    const int len = (int)strlen(w->title);
+    int marks = w->no_n + w->ro_n;
+
+    gus_strlcpy(buf, w->title, TW_CAPTION_MAX);
+    if (len <= max)
+        return;
+    buf[max] = 0;
+    buf[max - 1] = '>';
+    if (w->name_n + marks < max)
+        return;
+    /* The name is too long: what follows it stays if there is a letter of the
+     * name left, or at least the number. */
+    if (marks + 2 > max)
+        marks = w->no_n;
+    if (marks == 0 || marks + 2 > max)
+        return;
+    buf[max - marks - 1] = '>';
+    memcpy(buf + max - marks, w->title + w->name_n, (u16)marks);
+}
+
 /* ---- opening and closing ---- */
 
 TuiWin *tui_win_create(const TuiWinClass *cls, const char *title, int x,
@@ -374,7 +489,7 @@ TuiWin *tui_win_create(const TuiWinClass *cls, const char *title, int x,
     n->cls = cls;
     n->data = data;
     n->flags = flags;
-    gus_strlcpy(n->title, title != NULL ? title : "", TW_TITLE_MAX);
+    gus_strlcpy(n->title, title != NULL ? title : "", TW_CAPTION_MAX);
     tui_work_area(&a);
     if (w == 0) {
         k = tui_win_count() % STEPS;
@@ -428,6 +543,8 @@ void tui_win_destroy(TuiWin *w)
     tui_damage_drop(w);
     tui_damage(&w->vis);
     nwins--;
+    if (w->doc != NULL)
+        number_all(w->doc);     /* the last one needs no number */
     if (active == w) {
         active = NULL;
         for (u = tui_wins; u != NULL && (u->flags & TWI_PASSIVE); )
@@ -472,9 +589,11 @@ const char *tui_win_title(const TuiWin *w)
 
 void tui_win_set_title(TuiWin *w, const char *title)
 {
-    if (strncmp(w->title, title, TW_TITLE_MAX - 1) == 0)
+    if (strncmp(w->title, title, TW_CAPTION_MAX - 1) == 0)
         return;
-    gus_strlcpy(w->title, title, TW_TITLE_MAX);
+    gus_strlcpy(w->title, title, TW_CAPTION_MAX);
+    w->doc = NULL;
+    w->name_n = w->no_n = w->ro_n = 0;
     tui_damage_frame(w, TF_TITLE);
 }
 

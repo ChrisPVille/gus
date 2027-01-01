@@ -542,17 +542,120 @@ static int above(EdView *v, int n)
     return GUS_MIN(n, (int)v->nup);
 }
 
+/* After scrolling back the lines above are often known, or the paragraph is
+ * wrapped. */
+static u16 top_line_find(EdView *v)
+{
+    u16 line;
+    u8 i;
+
+    for (i = 0; i < v->nup; i++)
+        if (v->up[i] & UP_START)
+            return (u16)(i + 1);
+    (void)line_start(v, v->row[0].pos, &line);
+    return line;
+}
+
 u16 ed_top_line(EdView *v)
 {
-    if (v->top_line == NO_LINE) {
-        if (v->row[0].flags & ER_KIND)
-            v->top_line = 0;
-        else if (v->row[0].flags & ER_TALL)
-            v->top_line = v->row[0].sub;
-        else
-            (void)line_start(v, v->row[0].pos, &v->top_line);
-    }
+    if (v->top_line == NO_LINE)
+        v->top_line = v->row[0].flags & ER_KIND ? (u16)0 :
+                      v->row[0].flags & ER_TALL ? (u16)v->row[0].sub :
+                      top_line_find(v);
     return v->top_line;
+}
+
+/* Nothing is known of the top line's place any more. */
+static void top_forget(EdView *v)
+{
+    v->top_line = NO_LINE;
+    v->top_ok = 0;
+}
+
+/* How many paragraphs begin in the rows 1 .. n. */
+static u16 starts(const EdView *v, int n)
+{
+    const EdRow *r = v->row;
+    u16 k = 0;
+
+    for (; n > 0; n--, r++)
+        if ((r[1].flags & ER_BREAK) ||
+            ((r[1].flags & ER_START) && !(r->flags & ER_BREAK)))
+            k++;
+    return k;
+}
+
+void ed_row_place(EdView *v, int y, EdPlace *p)
+{
+    const EdRow *r = &v->row[y];
+    u16 line = 0;
+
+    if (!v->top_ok) {
+        v->top_para = tx_para_index(v->t, v->row[0].pos);
+        v->top_ok = 1;
+    }
+    p->para = v->top_para + starts(v, y);
+    while (y > 0 && !(r->flags & ER_START)) {
+        y--;
+        r--;
+        line++;
+    }
+    p->para_pos = r->pos;
+    if (!(r->flags & ER_START)) {
+        line = (u16)(line + ed_top_line(v));
+        p->para_pos = tx_para_start(v->t, r->pos);
+    }
+    p->line = line;
+}
+
+/* A place that is not on the screen. */
+static void place_away(EdView *v, u32 pos, EdPlace *p)
+{
+    EdRow r;
+
+    memset(&r, 0, sizeof r);
+    r.pos = line_start(v, pos, &p->line);
+    r.pattr = tx_para_attr(v->t, pos);
+    p->para = tx_para_index(v->t, pos);
+    p->para_pos = tx_para_start(v->t, pos);
+    if (r.pos == p->para_pos)
+        r.flags = ER_START;
+    p->col = (u16)(ed_tall(v, r.pattr) ? ed_tall_col(v, &r, pos)
+                   : count_cells(v, r.pos, pos, room_of(v, &r)));
+}
+
+/* A place on the screen or not. */
+static void find_place(EdView *v, u32 pos, EdPlace *p)
+{
+    const int y = ed_row_at(v, pos);
+
+    p->pos = pos;
+    if (y < 0) {
+        place_away(v, pos, p);
+    } else {
+        ed_row_place(v, y, p);
+        p->col = (u16)(ed_col(v, y, pos) - v->row[y].left);
+    }
+}
+
+int ed_selection_ends(EdView *v, EdPlace *first, EdPlace *last)
+{
+    u32 from, to, other;
+
+    if (!ed_get_selection(v, &from, &to))
+        return 0;
+    to--;
+    ed_fix(v);
+    other = v->cur == from ? to : from;
+    if (!v->away_ok || v->away.pos != other) {
+        find_place(v, other, &v->away);
+        v->away_ok = 1;
+    }
+    *first = *last = v->away;
+    if (from != to)
+        find_place(v, v->cur == from ? from : to,
+                   v->cur == from ? first : last);
+    return 1;
 }
 
 /* ================= laying out ================= */
@@ -564,7 +667,7 @@ static void set_top(EdView *v, u32 key)
 
     if (key != row_key(v->row)) {
         v->nup = 0;
-        v->top_line = NO_LINE;
+        top_forget(v);
     }
     set_key(v->row, key);
     para_load(v, &p, v->row[0].pos);
@@ -593,7 +696,7 @@ void ed_rebuild(EdView *v, u32 pos)
     if (v->row == NULL)
         return;
     v->nup = 0;
-    v->top_line = NO_LINE;
+    top_forget(v);
     set_top(v, key_at(v, pos));
 }
 
@@ -605,7 +708,7 @@ void ed_go_stale(EdView *v)
     v->stale = 1;
     v->nup = 0;
     v->cy = -1;
-    v->top_line = NO_LINE;
+    top_forget(v);
 }
 
 void ed_fix(EdView *v)
@@ -644,6 +747,7 @@ static int scroll_on(EdView *v, int n)
         else if (v->top_line != NO_LINE)
             v->top_line++;
     }
+    v->top_para += starts(v, n);
     v->nup = 0;
     memmove(v->row, v->row + n, (u16)((h + 1 - n) * (int)sizeof(EdRow)));
     build_from(v, h - n);
@@ -708,12 +812,10 @@ static void rows_from_above(EdView *v, int n)
 static int scroll_back(EdView *v, int n)
 {
     int h = v->h, y;
-    u32 key;
 
     n = above(v, GUS_MIN(n, h));
     if (n == 0)
         return 0;
-    key = v->up[n - 1];
     memmove(v->row + n, v->row, (u16)((h + 1 - n) * (int)sizeof(EdRow)));
     rows_from_above(v, n);
     v->nup = (u8)(v->nup - n);
@@ -729,7 +831,8 @@ static int scroll_back(EdView *v, int n)
             if (is_numbered(v, &v->row[y]) && v->row[y].num == 0)
                 v->row[y].num = number_of(v, y);
     }
-    v->top_line = (u16)(key & (UP_START | UP_BREAK) ? 0 : NO_LINE);
+    v->top_para -= starts(v, n);
+    v->top_line = NO_LINE;
     scroll_screen(v, 0, h, -n);
     ed_inval_rows(v, 0, n);
     return n;
@@ -791,7 +894,7 @@ static void jump(EdView *v)
     int n;
 
     v->nup = 0;
-    v->top_line = NO_LINE;
+    top_forget(v);
     set_key(v->row, key_at(v, v->cur));
     n = above(v, v->h / 3);
     v->stale = 0;
@@ -1176,8 +1279,10 @@ void ed_rows_change(EdView *v, u32 from, u32 to, i32 delta, int marks)
         }
         for (i = 0; i <= h; i++)
             r[i].pos += (u32)delta;
-        if (marks)
+        if (marks) {
+            v->top_ok = 0;
             renumber(v, 0);
+        }
         return;
     }
     if (from < r->pos)

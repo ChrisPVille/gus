@@ -98,6 +98,8 @@ typedef struct Term {
     u32 dirty_at;               /* since when there is something to show, */
     u8 dirty;                   /* if there is */
     u32 in_at;                  /* when something came or was typed last */
+    u8 pours;                   /* the last look at the line found some */
+    u8 wakes;                   /* the line wakes the event loop */
     u32 lost;
     u8 *ring;
     u8 out[128];                /* typed, not yet taken by the line */
@@ -133,6 +135,8 @@ void tm_send(const u8 *s, u16 n);
 void tm_take(const u8 *s, u16 n);
 /* Fetches a slice of what has come. Returns its length. */
 i16 tm_fetch(void);
+/* After n bytes were fetched: 1 if what has changed is to be shown now. */
+int tm_show_due(i16 n, u32 now);
 /* Has what changed painted. */
 void tm_show(void);
 void tm_status(void);

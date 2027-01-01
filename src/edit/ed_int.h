@@ -93,6 +93,10 @@ struct EdView {
                              * text, -1 = not known */
     i16 goal;               /* column vertical movement aims at, -1 = cx */
     u16 top_line;           /* line of row 0 in its paragraph, or NO_LINE */
+    u32 top_para;           /* number of that paragraph */
+    u8 top_ok;              /* it is known */
+    EdPlace away;            /* the end of the selection without the cursor */
+    u8 away_ok;              /* it is known */
     u32 up[UPS];            /* lines above row 0, the nearest first */
     u8 up_cells[UPS];       /* EdRow.cells of these */
     u8 nup;
@@ -197,6 +201,8 @@ void ed_reveal(EdView *v);
 void ed_locate(EdView *v);
 void ed_put_cursor(EdView *v);
 u16 ed_top_line(EdView *v);
+/* Number, start and line of a place in row y, which is visible. */
+void ed_row_place(EdView *v, int y, EdPlace *p);
 /* Follow a change of the document: a character put in or taken out (0: not
  * possible the quick way), or from .. to-1 (new positions) changed with the
  * length growing by delta; marks: paragraph marks are concerned. */

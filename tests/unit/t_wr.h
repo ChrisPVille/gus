@@ -115,6 +115,53 @@ static void wt_type(const char *s)
         tk_type((u16)(*s == '\n' ? SK_ENTER : (u8)*s));
 }
 
+/* As a crash and the next start: the active document has no name; what is on the
+ * disk of it is copied to another place for such documents and opened there. */
+static void wt_lost(void)
+{
+    static const Step ok[] = { { SK_ENTER, 0, 0 } };
+    static u8 buf[512];
+    static u32 t = 100000UL;
+    const Doc *d = wt_win()->d->doc;
+    char from[GUS_PATH_MAX], to[GUS_PATH_MAX], name[DOC_UNSAVED_NAME];
+    char path[GUS_PATH_MAX], journal[GUS_PATH_MAX];
+    OsFile f, g;
+    int i;
+    i16 n;
+
+    CHECK(d->stray);
+    for (i = 0; i < 2; i++)
+        doc_tick(wt_win()->d->doc, os_ticks() + (t += 1000));
+    while (doc_idle(wt_win()->d->doc) > 0)
+        ;
+    /* emu2 has no call that commits a file (os_sync), and shows others what was
+     * written only when the file is cut or closed. */
+    if (os_names_83())
+        CHECK_EQ(os_truncate(d->j.f, d->j.size), GE_OK);
+    gus_fmt(name, sizeof name, "unsav15.%s", d->type->ext);
+    CHECK_EQ(doc_unsaved_path(path, sizeof path, name), GE_OK);
+    CHECK_EQ(os_path_sidecar(journal, sizeof journal, path, 'j'), GE_OK);
+    for (i = 0; i < 2; i++) {           /* the journal, the snapshot */
+        gus_strlcpy(from, d->jpath, sizeof from);
+        gus_strlcpy(to, journal, sizeof to);
+        if (i == 1) {
+            CHECK_EQ(jr_alt_path(from, sizeof from, d->jpath, 's'), GE_OK);
+            CHECK_EQ(jr_alt_path(to, sizeof to, journal, 's'), GE_OK);
+        }
+        f = os_open(from, OS_RD);
+        if (f < 0)
+            continue;
+        g = os_open(to, OS_WR | OS_CREATE | OS_TRUNC);
+        while ((n = os_read(f, buf, sizeof buf)) > 0)
+            CHECK_EQ(os_write(g, buf, (u16)n), n);
+        os_close(f);
+        os_close(g);
+    }
+    ASKING(ok, CHECK_EQ(app_open(path), GE_OK));
+    CHECK(doc_modified(wt_win()->d->doc));
+    CHECK_STR(doc_path(wt_win()->d->doc), "");
+}
+
 /* ---- text ---- */
 
 /* The text of the active document, '/' for paragraph marks. */
@@ -268,6 +315,7 @@ static void wt_main(int argc, char **argv)
     (void)wt_cmd;
     (void)wt_cmd_num;
     (void)wt_type;
+    (void)wt_lost;
     (void)wt_text;
     (void)wt_sel;
     (void)wt_fill;

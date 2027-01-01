@@ -208,6 +208,8 @@ static void test_two_windows(void)
     ct_cmd(CMD_VIEW_NEWWINDOW);
     b = cd_wins;
     CHECK(a != b && a->book == b->book && a->book->uses == 2);
+    CHECK(gus_stricmp(tui_win_title(a->win), "f.grf:1") == 0);
+    CHECK(gus_stricmp(tui_win_title(b->win), "f.grf:2") == 0);
     CHECK_EQ(cd_open("f.grf"), GE_OK);  /* no third one */
     CHECK_EQ(a->book->uses, 2);
     tui_win_activate(b->win);

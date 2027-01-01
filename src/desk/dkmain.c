@@ -254,6 +254,10 @@ static int desk_command(void *ctx, u16 cmd, const TuiArg *arg)
         return GE_OK;
     case CMD_DESK_SEARCH:
         return desk_search(NULL, arg->str);
+    case CMD_DESK_UNSAVED:
+        (void)app_unsaved();
+        desk_home_changed();
+        return GE_OK;
     case CMD_NOTES_OPEN:
     case CMD_NOTES_CAPTURE:
     case CMD_NOTES_JOURNAL:
@@ -289,6 +293,7 @@ static u8 desk_state(void *ctx, u16 cmd)
     case CMD_DESK_TOOL:
     case CMD_DESK_SETTINGS:
     case CMD_DESK_SEARCH:
+    case CMD_DESK_UNSAVED:
         return TUI_CS_ENABLED;
     case CMD_NOTES_OPEN:
     case CMD_NOTES_CAPTURE:

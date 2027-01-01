@@ -588,8 +588,7 @@ int wr_preview(WrDoc *d)
     /* Starts with the page of the cursor. */
     if (w != NULL && wr_pages_valid(d)) {
         ed_info(w->v, &in);
-        p->page = wr_page_index(d, in.para, in.pos -
-                                tx_para_start(d->tx->text, in.pos));
+        p->page = wr_page_index(d, in.para, in.pos - in.para_pos);
         p->pages = d->npages;
     }
     p->target = NO_PAGE;

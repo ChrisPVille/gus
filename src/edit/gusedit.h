@@ -128,6 +128,7 @@ typedef struct EdInfo {
     u32 pos;                    /* character offset of the cursor */
     u32 len;                    /* length of the text */
     u32 para;                   /* paragraph number, from 0 */
+    u32 para_pos;               /* first character of the paragraph */
     u16 line;                   /* screen line in the paragraph, from 0 */
     u16 col;                    /* cell in the line's text, from 0 */
     u16 pattr;                  /* paragraph attribute: style id and flags */
@@ -136,9 +137,21 @@ typedef struct EdInfo {
     u8 suggest;                 /* suggest mode is on */
     u32 sel_from, sel_to;       /* equal: nothing selected */
 } EdInfo;
-/* A few thousand cycles, but meant for idle time. The first call after the
- * screen moved may wrap the part of the cursor's paragraph above it. */
+/* About 12,000 cycles, and meant for idle time: it looks at the lines on the
+ * screen, not at the text. The first call after a jump or a change above the
+ * screen counts paragraph marks (up to 60,000 more) and may wrap the part of
+ * the top line's paragraph above it. */
 void ed_info(EdView *v, EdInfo *info);
+/* The place of a character, counted as in EdInfo. */
+typedef struct EdPlace {
+    u32 pos, para, para_pos;
+    u16 line, col;
+} EdPlace;
+/* The first and the last character of the selection, whichever end the cursor
+ * is at; returns 0 if nothing is selected. The end away from the cursor is
+ * remembered until the text or the layout changes. If it was never on the
+ * screen when asked for, its paragraph is wrapped up to it once. */
+int ed_selection_ends(EdView *v, EdPlace *first, EdPlace *last);
 /* The ED_CH_* bits collected since the last call: an alternative to the
  * `changed` hook for hosts that update a status line in idle(). */
 int ed_changes(EdView *v);

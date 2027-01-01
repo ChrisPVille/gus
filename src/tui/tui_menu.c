@@ -240,11 +240,13 @@ static void paint_item(TuiWin *w, const Level *lv, int i, int y)
     int on = i == lv->sel;
     ScrAttr f = tui_attr(TR_MENU_FRAME), a = tui_attr(TR_MENU), hot;
     char key[KEY_MAX];
+    char title[TW_CAPTION_MAX];
     const char *k;
+    const TuiWin *of;
     ResItem it;
     u8 st;
 
-    get_item(lv, i, &it);
+    of = get_item(lv, i, &it);
     if (!mn.list && it.label[0] == 0) {
         tw_put(w, 0, y, SG_LTEE, f);
         tw_fill(w, 1, y, width - 2, 1, SG_HLINE, f);
@@ -262,7 +264,10 @@ static void paint_item(TuiWin *w, const Level *lv, int i, int y)
         tw_put(w, width - 1, y, SG_VLINE, f);
         tw_put(w, 1, y, (u8)(i < 9 ? '1' + i : ' '), i < 9 ? hot : a);
         tw_put(w, 2, y, ' ', a);
-        len = 3 + tw_puts(w, 3, y, it.label, a);
+        title[0] = 0;
+        if (of != NULL)
+            tui_title_fit(of, width - 5, title);
+        len = 3 + tw_puts(w, 3, y, title, a);
         tw_fill(w, len, y, width - 1 - len, 1, ' ', a);
         return;
     }
@@ -490,7 +495,7 @@ static void open_level(u16 popup, int x, int y)
     for (i = 0; i < lv->count; i++) {
         get_item(lv, i, &it);
         if (mn.list) {
-            n = (int)strlen(it.label) + 1;
+            n = GUS_MIN((int)strlen(it.label) + 1, scr_cols() - 4);
         } else {
             key = i < KEYS ? keys[mn.depth][i] : last;
             item_key(&it, key);

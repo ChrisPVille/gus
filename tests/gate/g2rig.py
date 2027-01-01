@@ -156,6 +156,12 @@ class Screen(smoke.Screen):
     def text(self):
         return "\n".join(self.row(y) for y in range(self.rows))
 
+    def shows(self, s):
+        """Without regard to case: a heading is in capitals where there are no
+        other letters for it, and so are the names of files on DOS. What needs
+        the letters as they are looks at the rows itself."""
+        return self.find(s) >= 0
+
     def find(self, s):
         """The row that shows s, or -1."""
         return next((y for y in range(self.rows) if s.lower() in self.row(y).lower()), -1)

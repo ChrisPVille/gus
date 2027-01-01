@@ -3,7 +3,11 @@
  *
  * What pours in is shown at most every TM_SHOW_MS: at 9,600 bits/s a line of
  * text takes less time to come than to paint, and what has scrolled off by
- * then was not worth painting. A lone character is shown at once. */
+ * then was not worth painting. What comes after a pause is shown at once, and
+ * so is the end of it, as soon as nothing more is there.
+ *
+ * On Unix the line wakes the event loop (os_ser_wakes()); on DOS the loop does
+ * not sleep, and Term looks by itself. */
 #include "term_int.h"
 #include "gusres.h"
 #include <string.h>
@@ -11,6 +15,7 @@
 #define POLL_MS 20              /* while something comes or is typed */
 #define REST_MS 150             /* later */
 #define LIVELY_MS 3000
+#define LOOK_MS 1000            /* for a device that wakes the loop */
 
 Term *tm;
 
@@ -342,6 +347,7 @@ int tm_connect(const TmConn *c, int ask)
     tui_win_set_title(tm->win, what);
     te_emu_reset(&tm->emu);
     tm->in_at = tui_clock();
+    tm->wakes = (u8)os_ser_wakes();
     tm_show();
     tm_status();
     tui_idle_in(0);
@@ -379,10 +385,33 @@ static void look(void)
     }
 }
 
+int tm_show_due(i16 n, u32 now)
+{
+    const u8 poured = tm->pours;
+
+    tm->pours = (u8)(n > 0);
+    if (!tm->dirty)
+        return 0;
+    return n == 0 || (n < 16 && !poured) || now - tm->dirty_at >= TM_SHOW_MS;
+}
+
+/* Nothing to do for now: when the next look at the line is due. */
+static void look_later(u32 now)
+{
+    if (!tm->wakes)
+        tui_idle_in(now - tm->in_at < LIVELY_MS ? POLL_MS : REST_MS);
+    else if (tm->nout > 0 || tm->text >= 0)
+        tui_idle_in(POLL_MS);
+    else if (tm->log_dirty)
+        tui_idle_in(REST_MS);
+    else if (tm->conn.line[0] != '!')
+        tui_idle_in(LOOK_MS);           /* the tick looks at the carrier */
+}
+
 static int idle(TuiWin *w)
 {
     const u32 now = tui_clock();
-    int more = 0;
+    int more = 0, showed = 0;
     i16 n;
 
     if (w != shown() || tm->online != TM_ON)
@@ -392,8 +421,10 @@ static int idle(TuiWin *w)
         return 0;
     if (n > 0)
         tm->in_at = now;
-    if (tm->dirty && (n < 16 || now - tm->dirty_at >= TM_SHOW_MS))
+    if (tm_show_due(n, now)) {
         tm_show();
+        showed = 1;
+    }
     if (n > 0) {
         more = 1;
     } else if (tm->log_dirty && now - tm->in_at > REST_MS) {
@@ -401,17 +432,10 @@ static int idle(TuiWin *w)
     }
     if (tm->text >= 0)
         more |= tm_text_slice();
-    if (!more) {
-        if (now - tm->in_at < LIVELY_MS) {
-            /* Not after a pause: the echo of the key is on its way. */
-            if (!tui_quiet())
-                tui_idle_in(0);
-            tui_idle_in(POLL_MS);
-        } else {
-            tui_idle_in(REST_MS);
-        }
-    }
-    return more;
+    if (more || showed)
+        return 1;                       /* what is shown is painted first */
+    look_later(now);
+    return 0;
 }
 
 /* ================= keys and commands ================= */
@@ -490,7 +514,8 @@ static int on_key(u16 key)
             tm_show();
         }
         tm->in_at = tui_clock();
-        tui_idle_in(POLL_MS);
+        if (!tm->wakes)
+            tui_idle_in(POLL_MS);
     }
     return 1;
 }

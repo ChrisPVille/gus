@@ -136,10 +136,12 @@ static int doc_new(WrDoc **out, const WrKind *kind, const DocType *type,
 
     *out = NULL;
     if (path == NULL)
-        flags |= DOC_CREATE;
+        flags |= DOC_CREATE | DOC_KEEP | (type == kind->adopts ? DOC_MADE : 0);
     rc = doc_open(&doc, type, path, flags, info);
     if (rc != GE_OK)
         return rc;
+    if (*doc_path(doc) == 0)
+        path = NULL;            /* also one that was never saved */
     no = free_number();
     rc = make(out, kind, doc, path);
     if (rc == GE_OK && path == NULL)

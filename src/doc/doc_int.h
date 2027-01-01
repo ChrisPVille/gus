@@ -172,6 +172,10 @@ struct Doc {
     u8 read_only;
     u8 batch;               /* DOC_NOJOURNAL */
     u8 nofile;              /* the document's file does not exist yet */
+    u8 stray;               /* it was never saved: path is one in the settings
+                             * directory, which the user does not see */
+    u8 made;                /* and it began with what the type's create() gave
+                             * it then: only a recovery snapshot has that */
     u8 locked;              /* we hold the lock of path */
     u8 brk;                 /* the next operation starts an undo step */
     u32 lock_time;          /* when we took the lock */
@@ -423,6 +427,15 @@ void doc_prune(Doc *d);
 /* Forgets a document as a crash would: memory and handles are released, the
  * journal buffer is lost, no file is touched. For tests. */
 void doc_abandon(Doc *d);
+
+/* ---- documents that were never saved (docstray.c) ---- */
+/* The size of the file in the first SNAPSHOT of a document with Doc.made. */
+#define MADE_SIZE 0xFFFFFFFFUL
+/* Gives a new document without a name its place in the settings directory. On an
+ * error it has none. */
+int doc_stray_begin(Doc *d);
+/* Whether path is such a place. */
+int doc_is_stray(const char *path);
 
 /* ---- locks ----
  * doclock.c has what both systems share. On Unix (doclock_unix.c) the lock is

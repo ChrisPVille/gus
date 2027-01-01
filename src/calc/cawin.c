@@ -1392,26 +1392,18 @@ int ca_move_command(CaWin *w, u16 cmd)
 
 void ca_titles(const CaDoc *d)
 {
-    char name[OS_NAME_MAX], title[100], own[APP_TITLE_MAX];
+    char name[OS_NAME_MAX], own[APP_TITLE_MAX];
     CaWin *w;
-    u16 n;
 
     if (ca_chart_windows)
         ca_chart_titles(d);
+    for (w = ca_wins; w != NULL && w->d != d; w = w->next)
+        ;
+    if (w == NULL)
+        return;
     ca_doc_name(d, name, sizeof name);
-    for (w = ca_wins; w != NULL; w = w->next) {
-        if (w->d != d)
-            continue;
-        app_doc_title(d->doc, own, sizeof own);
-        app_caption(title, sizeof title - 24, name, own);
-        n = (u16)strlen(title);
-        if (d->views > 1)
-            gus_fmt(title + n, (u16)(sizeof title - n), ":%u",
-                    (unsigned)w->no);
-        if (doc_read_only(d->doc))
-            gus_strlcat(title, tui_str(STR_CA_READONLY), sizeof title);
-        tui_win_set_title(w->win, title);
-    }
+    app_doc_title(d->doc, own, sizeof own);
+    tui_win_caption(w->win, d, name, doc_read_only(d->doc), own);
 }
 
 void ca_status_due(const CaDoc *d)
@@ -1670,7 +1662,6 @@ static void destroy(TuiWin *win)
     lines_free(w);
     mem_pfree(w);
     d->views--;
-    ca_titles(d);
     ca_doc_release(d);
 }
 
@@ -1678,23 +1669,6 @@ static const TuiWinClass calc_class = {
     "calc", KC_CALC, MENU_CALC, paint, event, command, cmd_state,
     can_close, destroy, idle
 };
-
-/* The smallest number no other window of the workbook has. */
-static u8 free_number(const CaDoc *d)
-{
-    const CaWin *w;
-    u8 no = 1;
-
-    for (w = ca_wins; w != NULL; ) {
-        if (w->d == d && w->no == no) {
-            no++;
-            w = ca_wins;
-        } else {
-            w = w->next;
-        }
-    }
-    return no;
-}
 
 int ca_win_open(CaDoc *d, CaWin **out)
 {
@@ -1705,7 +1679,6 @@ int ca_win_open(CaDoc *d, CaWin **out)
     if (w == NULL)
         return GE_NOMEM;
     w->d = d;
-    w->no = free_number(d);
     w->sheet = d->b->order[0];
     w->due = w->line_due = 1;
     w->win = tui_win_open(&calc_class, "", 0, 0, 0, 0, TW_DOC, w);

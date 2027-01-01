@@ -346,7 +346,7 @@ static int run_session(const AppArgs *a, int argc, char **argv)
         return 1;
     }
     if (a->mod != NULL && a->first >= argc &&
-        gus_stricmp(a->mod->name, "desk") != 0)
+        gus_stricmp(a->mod->name, "desk") != 0 && !app_unsaved_offer(a->mod))
         app_new(a->mod->name);
     for (i = a->first; i < argc; i++) {
         if (a->mod != NULL && a->mod != app_module("desk"))

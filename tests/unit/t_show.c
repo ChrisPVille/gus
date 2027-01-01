@@ -454,6 +454,21 @@ static void test_files(void)
     wt_close();
 }
 
+static void test_never_saved(void)
+{
+    st_open_mem();
+    CHECK_EQ(app_new("show"), GE_OK);
+    wt_drain();
+    wt_type("Pumps\nfor all");
+    wt_lost();
+    CHECK_STR(wt_text(), "Pumps/for all");
+    CHECK_STR(st_styles(), "slide-title p ");
+    ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    CHECK_EQ(doc_unsaved_list(NULL, 0), 0);
+    wt_close();
+}
+
 /* What was typed and moved before the machine stopped comes back. */
 static void test_recovered(void)
 {
@@ -652,6 +667,7 @@ int main(int argc, char **argv)
     GT_RUN(test_save);
     GT_RUN(test_files);
     GT_RUN(test_recovered);
+    GT_RUN(test_never_saved);
     GT_RUN(test_views);
     GT_RUN(test_setup);
     GT_RUN(test_import);

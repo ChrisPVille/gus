@@ -245,11 +245,21 @@ static void see_list(void)
     CHECK(tk_shows(5, "2 PANE0"));
 }
 
+static void see_long(void)
+{
+    CHECK(tk_shows(4, "1 A letter to the people of the town who h>:2 "
+                   "(read only)"));
+    CHECK(tui_wins->w == 60 && tui_wins->x == 0);
+}
+
 static void test_list(void)
 {
     static const Step s[] = {
         { SK_ALT | '0', 0, 0 }, { 0, 0, see_list }, { SK_DOWN, 0, 0 },
         { SK_ENTER, 0, 0 }
+    };
+    static const Step list[] = {
+        { SK_ALT | '0', 0, 0 }, { 0, 0, see_long }, { SK_ESC, 0, 0 }
     };
     static const Step digit[] = { { SK_ALT | '0', 0, 0 }, { '2', 0, 0 } };
     static const Step end[] = {
@@ -268,6 +278,17 @@ static void test_list(void)
         tk_pane(2 + i % 10, 0, 0, 0, 0, TW_DOC);
     RUN(end);
     CHECK_STR(tui_win_title(tui_win_active()), "PANE0");
+    CHECK(tk_consistent());
+    tk_close();
+
+    /* A title that is wider than the screen keeps its marks here as well. */
+    CHECK(tk_open_mem(60, 14));
+    open_two();
+    for (i = 0; i < 2; i++)
+        tui_win_caption(i ? tui_win_active() : tui_win_next(tui_win_active()),
+                        &popped, "A letter to the people of the town who have "
+                        "no bridge yet", 1, "");
+    RUN(list);
     CHECK(tk_consistent());
     tk_close();
 }

@@ -673,7 +673,7 @@ def _(w):
     s = w.s
     w.home()
     s.menu("v", "a")
-    s.wait("Activity", "documents below", Gone("Reading"), secs=120)
+    s.wait("Activity", "1 changed document below", Gone("Reading"), secs=120)
     s.settle()
     row = next((r for r in s.text().split("\n") if "2027-01-05" in r), "")
     need(w.other in row and "rules.gw" in row and "saved 1 time" in row and "times" not in row, "the day of %s is not there:\n%s" % (w.other, s.screen))

@@ -20,24 +20,14 @@ WrWin *wr_win_of(const WrDoc *d)
 
 void wr_titles(const WrDoc *d)
 {
-    char name[OS_NAME_MAX], title[100], own[APP_TITLE_MAX];
-    WrWin *w;
-    u16 n;
+    char name[OS_NAME_MAX], own[APP_TITLE_MAX];
+    WrWin *w = wr_win_of(d);
 
+    if (w == NULL)
+        return;
     wr_doc_name(d, name, sizeof name);
-    for (w = wr_wins; w != NULL; w = w->next) {
-        if (w->d != d)
-            continue;
-        app_doc_title(d->doc, own, sizeof own);
-        app_caption(title, sizeof title - 24, name, own);
-        n = (u16)strlen(title);
-        if (d->views > 1)
-            gus_fmt(title + n, (u16)(sizeof title - n), ":%u",
-                    (unsigned)w->no);
-        if (doc_read_only(d->doc))
-            gus_strlcat(title, tui_str(STR_WR_READONLY), sizeof title);
-        tui_win_set_title(w->win, title);
-    }
+    app_doc_title(d->doc, own, sizeof own);
+    tui_win_caption(w->win, d, name, doc_read_only(d->doc), own);
 }
 
 void wr_status_due(const WrDoc *d)
@@ -59,7 +49,7 @@ static void show_status(WrWin *w)
     u16 no;
 
     ed_info(w->v, &in);
-    no = wr_page_at(d, in.para, in.pos - tx_para_start(d->tx->text, in.pos));
+    no = wr_page_at(d, in.para, in.pos - in.para_pos);
     page[0] = 0;
     if (no)
         gus_utoa(no, page);
@@ -555,7 +545,6 @@ static void win_free(WrWin *w)
     wr_spell_free(w);
     mem_pfree(w);
     d->views--;
-    wr_titles(d);
     wr_doc_release(d);
     if (wr_wins == NULL) {
         wr_spell_end();
@@ -575,23 +564,6 @@ static const TuiWinClass write_class = {
     wr_win_state, wr_win_can_close, wr_win_destroy, wr_win_idle
 };
 
-/* The smallest number no other window of the document has. */
-static u8 free_number(const WrDoc *d)
-{
-    const WrWin *w;
-    u8 no = 1;
-
-    for (w = wr_wins; w != NULL; ) {
-        if (w->d == d && w->no == no) {
-            no++;
-            w = wr_wins;
-        } else {
-            w = w->next;
-        }
-    }
-    return no;
-}
-
 int wr_win_make(WrDoc *d, const TuiWinClass *cls, u16 size, WrWin **out)
 {
     WrWin *w = (WrWin *)mem_pcalloc(size);
@@ -608,7 +580,6 @@ int wr_win_make(WrDoc *d, const TuiWinClass *cls, u16 size, WrWin **out)
         return rc;
     }
     w->d = d;
-    w->no = free_number(d);
     w->due = 1;
     d->views++;
     memset(&hooks, 0, sizeof hooks);

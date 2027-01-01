@@ -101,7 +101,6 @@ typedef struct CaWin {
     struct CaWin *next;
     TuiWin *win;
     CaDoc *d;
-    u8 no;
     u8 sheet;
     /* the cursor and the selection */
     u16 row, col;

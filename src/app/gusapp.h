@@ -46,7 +46,8 @@ const GusModule *app_module(const char *name);          /* NULL if none */
 const GusModule *app_module_for(const char *path);      /* by extension */
 /* Opens a file in the module for its extension (initialising it first);
  * unknown extensions open in the first module that lists "*" or, if none,
- * give GE_UNSUPPORTED. Adds the file to the recent list on success. */
+ * give GE_UNSUPPORTED. On success the file enters the recent list, unless
+ * it is only looked at. */
 int app_open(const char *path);
 /* A new untitled document in the named module. */
 int app_new(const char *module);

@@ -14,6 +14,7 @@ command desk.tool "Run My Command" "Run your command with this number" arg
 command desk.settings "Settings..." "Terminal, colours, keys, printer and your name"
 command desk.select "Open Selection" "Open the highlighted entry"
 command desk.group "Next Section" "Move to the next section of the home window"
+command desk.unsaved "Unsaved Documents..." "Open or discard documents that were never saved when GUS ended"
 
 # ---- commands: file manager. dkfiles.c relies on this order. ----
 command files.open "Open Entry" "Open the file or enter the directory"
@@ -133,6 +134,8 @@ string STR_NO_SCREEN "gus: cannot use this terminal\n"
 string STR_HOME_TITLE "GUS Desk"
 string STR_WEEKDAYS "Sunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday"
 string STR_WELCOME "%s, %s"
+string STR_HOME_UNSAVED "%u unsaved document%{|s} from last time"
+string STR_HOME_LN_UNSAVED "Unsaved documents"
 string STR_HOME_RECENT "Recent documents"
 string STR_HOME_TODAY "Today"
 string STR_HOME_TASKS "Tasks due"
@@ -221,6 +224,13 @@ string STR_DOC_COMPLETED "GUS ended before the file of %s was complete.\nIt was 
 string STR_DOC_COMPLETED_OPS "GUS ended before the file of %s was complete.\nIt was restored to the last save, and %lu change%{|s} made after it\n%{was|were} recovered. %{It is|These are} not saved in the file yet."
 string STR_DOC_COMPLETING "Completing %s, which was saved before GUS ended ..."
 string STR_DOC_MENDED "%s was completed: GUS had ended before its file was."
+string STR_UNSAVED_TITLE "Unsaved Documents"
+string STR_UNSAVED_ROW "%-10s %s %s  %6lu change%{|s}"
+string STR_UNSAVED_ASK "Discard this document for good?\n\n%s"
+string STR_UNSAVED_NONE "There are none. Documents without a name are\nlisted here if GUS ends before they are saved."
+string STR_UNSAVED_NOTE "%u unsaved document%{|s} from last time: see the home window"
+string STR_UNSAVED_CANNOT "discard the document"
+string STR_UNSAVED_SHOW "show the unsaved documents"
 string STR_IN_USE "Cannot %s:\n%s on %s has it open\nto change it, since %s %s."
 string STR_INFO_TITLE "Properties"
 string STR_INFO_TEXT "%s\n\n%s\n%lu byte%{|s}, changed %s %s\n%s"
@@ -241,6 +251,7 @@ menu MENU_DESK
     item "&New..." file.new
     item "&Open..." file.open
     item "Open &Selection" desk.select
+    item "&Unsaved Documents..." desk.unsaved
     separator
     item "E&xit" app.quit
   end
@@ -413,6 +424,14 @@ menu MENU_VIEW
 end
 
 # ---- dialogs ----
+dialog DLG_UNSAVED "Unsaved Documents" 62 16
+  text   -                2  1 56 1 "GUS ended before these documents were given a name."
+  list   ID_UNSAVED_LIST  2  3 56 8
+  button IDOK             8 12 12 "&Open" default
+  button ID_UNSAVED_DROP 24 12 12 "&Discard"
+  button IDCANCEL        40 12 12 "&Close"
+end
+
 dialog DLG_SETTINGS "Settings" 62 18
   group  -              1  0 58 5 "Screen and keys"
   label  -              3  1 16 "&Terminal type:"
