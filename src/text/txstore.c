@@ -1118,7 +1118,7 @@ u16 tx_para_attr(const TxStore *t, u32 pos)
 
 u32 tx_checksum(const TxStore *ct)
 {
-    static u8 buf[192];
+    u8 buf[192];
     TxStore *t = ct->self;
     View v;
     u32 pos, crc = 0;

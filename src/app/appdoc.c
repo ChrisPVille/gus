@@ -237,7 +237,7 @@ static int open_dir(Left *l)
  * -1: that was all. */
 static int next_file(Left *l)
 {
-    static OsDirEnt e;
+    OsDirEnt e;
     const GusModule *m;
 
     if (l->stage == L_END)

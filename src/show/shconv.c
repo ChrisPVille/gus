@@ -45,7 +45,7 @@ static void put_bytes(Out *o, const u8 *s, u16 n, u16 attr)
 static void put_para(Out *o, const TxDoc *from, const ShPara *p, u16 pattr,
                      const char *before)
 {
-    static u8 buf[RUN];
+    u8 buf[RUN];
     u32 pos = p->from;
     u16 n, attr;
 
@@ -240,7 +240,7 @@ static void name_deck(Import *im)
 {
     ShDeck k;
     ShSlide s;
-    static char buf[100];
+    char buf[100];
 
     if (im->o.rc != GE_OK || tx_prop_get(im->o.tx, "title") != NULL)
         return;

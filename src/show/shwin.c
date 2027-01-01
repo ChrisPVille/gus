@@ -515,7 +515,7 @@ static int ask_path(ShWin *w, u16 title, const char *ext, const char *exts,
 /* Commands of Write that mean something else here. */
 static int own_file(ShWin *w, u16 cmd, const char *str)
 {
-    static char path[GUS_PATH_MAX];
+    char path[GUS_PATH_MAX];
 
     switch (cmd) {
     case CMD_FILE_NEW:

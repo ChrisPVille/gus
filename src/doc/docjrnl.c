@@ -263,7 +263,7 @@ static int short_read(const JrReader *jr)
 
 int jr_rd_header(JrReader *jr, JrHead *h)
 {
-    static u8 b[JR_HEAD_MAX];
+    u8 b[JR_HEAD_MAX];
     u16 n;
 
     if (io_read(&jr->r, b, 6) != GE_OK)

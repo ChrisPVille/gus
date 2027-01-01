@@ -218,7 +218,7 @@ int wr_find_again(WrWin *w, int back)
 static int replace_match(WrWin *w, int *join, u32 *next)
 {
     WrDoc *d = w->d;
-    static u8 op[256];
+    u8 op[256];
     const TxStore *t = d->tx->text;
     const u16 attr = (u16)(tx_attr(t, find.pos) & ~TXA_SUG_DEL);
     const u16 len = (u16)strlen(q.with);

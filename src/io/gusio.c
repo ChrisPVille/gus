@@ -312,7 +312,7 @@ void io_put_i32(IoWr *w, i32 v)
 
 void io_printf(IoWr *w, const char *fmt, ...)
 {
-    static char tmp[256];
+    char tmp[256];
     va_list ap;
     u16 n;
 

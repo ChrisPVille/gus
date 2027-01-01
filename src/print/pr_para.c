@@ -1321,7 +1321,7 @@ static int build_picture(PrJob *j, PrRec *r)
 /* The paragraph's text for the outline, without footnotes and fields. */
 static int add_heading(PrJob *j)
 {
-    static u8 buf[PR_HEAD_MAX];
+    u8 buf[PR_HEAD_MAX];
     const u8 *text = (const u8 *)mem_lock(j->text);
     const PrRunRec *runs = (const PrRunRec *)mem_lock(j->runs);
     u16 i, k, n = 0;

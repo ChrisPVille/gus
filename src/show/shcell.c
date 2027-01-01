@@ -384,11 +384,12 @@ static int is_number(const u8 *s, u16 n)
     return digits;
 }
 
-static u8 rowbuf[256];
+#define ROW_MAX 256            /* bytes of a row that are looked at */
 
 /* Widths of the columns of the table that starts here. */
 static void columns(Flow *f, u32 pos)
 {
+    u8 rowbuf[ROW_MAX];
     ShPara p;
     u16 n, at, len, i;
     int all;
@@ -421,6 +422,7 @@ static void columns(Flow *f, u32 pos)
 static void put_row(Flow *f, const ShPara *p)
 {
     const u8 look = (u8)(p->kind == SK_TH ? SHL_BOLD : 0);
+    u8 rowbuf[ROW_MAX];
     u16 n, at, from, len, i;
     int x, y, w;
 

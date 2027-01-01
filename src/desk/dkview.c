@@ -39,6 +39,7 @@ typedef struct View {
     u8 wrap, hex;
     u8 told;                    /* linear mode: 1 + wrap and hex, and what */
     u32 told_from, told_to;     /* of the file it was told */
+    u8 chunk[CHUNK + 4];        /* read from the pages, for a moment */
 } View;
 
 /* ================= the bytes ================= */
@@ -110,8 +111,6 @@ static u16 fetch(View *v, u32 off, u8 *buf, u16 n)
 
 /* ================= lines ================= */
 
-static u8 chunk[CHUNK + 4];
-
 /* Column after character c at column x. */
 static int advance(int x, u8 c)
 {
@@ -129,9 +128,9 @@ static u32 next_line(View *v, u32 off)
     if (v->hex)
         return off + HEX;
     if (v->wrap) {
-        n = fetch(v, off, chunk, CHUNK);
+        n = fetch(v, off, v->chunk, CHUNK);
         for (i = 0; i < n; i++) {
-            c = chunk[i];
+            c = v->chunk[i];
             if (c > ' ') {
                 x++;
             } else {
@@ -147,9 +146,9 @@ static u32 next_line(View *v, u32 off)
         return off + n;
     }
     while (off - from < LINE_BYTES &&
-           (n = fetch(v, off, chunk, CHUNK)) > 0) {
+           (n = fetch(v, off, v->chunk, CHUNK)) > 0) {
         for (i = 0; i < n; i++)
-            if (chunk[i] == '\n')
+            if (v->chunk[i] == '\n')
                 return off + i + 1;
         off += n;
     }
@@ -171,8 +170,8 @@ static u32 prev_line(View *v, u32 off)
     at = low;
     while (end > low) {
         n = (u16)GUS_MIN(end - low, CHUNK);
-        n = fetch(v, end - n, chunk, n);
-        for (i = n; i > 0 && chunk[i - 1] != '\n'; i--)
+        n = fetch(v, end - n, v->chunk, n);
+        for (i = n; i > 0 && v->chunk[i - 1] != '\n'; i--)
             ;
         if (i > 0) {
             at = end - n + i;
@@ -289,11 +288,11 @@ static int text_row(View *v, u32 off, u32 end, u8 *out, int width)
     u8 c;
 
     while (off < end && x < skip + width) {
-        n = fetch(v, off, chunk, (u16)GUS_MIN(end - off, CHUNK));
+        n = fetch(v, off, v->chunk, (u16)GUS_MIN(end - off, CHUNK));
         if (n == 0)
             break;
         for (i = 0; i < n && x < skip + width; i++) {
-            c = chunk[i];
+            c = v->chunk[i];
             if (c >= ' ' && c != 127) {     /* most are */
                 if (x++ >= skip)
                     out[len++] = c;
@@ -315,7 +314,7 @@ static int text_row(View *v, u32 off, u32 end, u8 *out, int width)
 static void view_paint(TuiWin *w)
 {
     View *v = (View *)tui_win_data(w);
-    static u8 out[260];
+    u8 out[260];
     int y, y1, i, n, width = GUS_MIN(tui_win_width(w), 255);
     ScrAttr a = tui_attr(TR_TEXT);
 
@@ -572,8 +571,8 @@ static int load(View *v, const char *path)
         v->page[k] = NO_PAGE;
     v->size = st.size;
     read_page(v, 0, 0, f);
-    n = fetch(v, 0, chunk, CHUNK);
-    v->hex = (u8)is_binary(chunk, n);
+    n = fetch(v, 0, v->chunk, CHUNK);
+    v->hex = (u8)is_binary(v->chunk, n);
     v->wrap = 1;
     describe_as(v->info, sizeof v->info, v->hex, &st);
     m = app_module_for(abs);
