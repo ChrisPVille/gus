@@ -173,14 +173,16 @@ Nothing is built here until the owner has accepted the proposal.
 - **The gates must follow.** G1, G2 and the smoke tests type the present keys and read the present last line. They are changed with packages A to C, and must pass on the three targets when the phase ends.
 - **The pictures and the testers' documents** are made again at the end.
 
-## Questions for the owner
+## Decided by the owner (2027-01-01)
 
-1. **Ctrl+I, Ctrl+H and Ctrl+M on terminals.** A plain terminal sends the same byte for Ctrl+I and Tab, for Ctrl+H and Backspace (on many), and for Ctrl+M and Enter. DOS can tell them apart, and so can xterm and its relatives when asked. On a VT100 or VT220 they cannot be told apart at all. Proposed: ask the terminal where it can; elsewhere italic and replace keep a second key that the menu shows.
-2. **Ctrl+S on a real VT100.** Such a terminal may need flow control at speed, and then Ctrl+S cannot be a key. Proposed: GUS leaves flow control on only for terminal types that need it, shows the second key for Save there, and says once why. A request goes to the NetBSD session for a way to learn that output was stopped from the terminal, so GUS can say "Output stopped: press Ctrl+Q" on the last line.
-3. **What Ctrl+W does** in the modern map: in browsers and LibreOffice it closes the window. Proposed: Ctrl+W closes, as Ctrl+F4 does, which also settles OWN-20.
-4. **A Desk the user can arrange** (UX-018): proposed as a later item, not in this phase.
-5. **The format for chart pictures** (OWN-17): EPS and PDF come free from the print path. A bitmap (PBM, PCX or BMP) needs a small rasteriser. Which are wanted?
-6. **The name of this phase's release**: proposed 0.2.0-alpha2.
+The six questions of the first draft of this plan were answered; the owner agreed with each proposal.
+
+1. **Ctrl+I, Ctrl+H and Ctrl+M on terminals.** A plain terminal sends the same byte for Ctrl+I and Tab, for Ctrl+H and Backspace (on many), and for Ctrl+M and Enter. GUS asks the terminal to tell them apart where it can (DOS always can; xterm and its relatives can when asked). Elsewhere, and on a VT100 or VT220 always, italic and replace keep a second key that the menu shows.
+2. **Ctrl+S on a real VT100.** Flow control stays on only for terminal types that need it. There GUS shows the second key for Save and says once why. A request goes to the NetBSD session for a way to learn that output was stopped from the terminal, so that GUS can say "Output stopped: press Ctrl+Q" on the last line.
+3. **Ctrl+W closes the window** in the modern map, as Ctrl+F4 does.
+4. **A Desk the user can arrange** is a later item, not in this phase.
+5. **Chart pictures.** EPS and PDF from the print path, and a bitmap from the simplest rasteriser that can be had or written. Unix may offer more formats than DOS.
+6. **The release of this phase is 0.2.0-alpha2.**
 
 ## Not in this phase
 
