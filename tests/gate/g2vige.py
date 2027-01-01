@@ -866,11 +866,11 @@ def _(w):
     w.home()
     s.menu("t", "u")
     d = w.dlg("DLG_AD_STATS")
-    need(d.shown("ID_AD_ON").startswith("[x]"), "it is not on by itself:\n%s" % s.screen)
+    need(d.shown("ID_AD_ON").startswith("[X]"), "it is not on by itself:\n%s" % s.screen)
     d.press("ID_AD_RESET", "Forget everything")
     s.key("y")
     s.wait("1 session", Gone("Forget everything"))
-    d.ok()
+    d.press("IDOK")                     # Enter is for Reset, which has the focus
     for n in ("letter03.gw", "letter04.gw"):
         w.open(own(w, n))
         s.key("Ctrl+F4")
@@ -887,6 +887,24 @@ def _(w):
     need(any("Since 2027-01-04" in r for r in d.shown("ID_AD_LIST")), "the dialog does not show them:\n%s" % s.screen)
     d.mark("ID_AD_ON", False)
     d.ok()
+    # From now on nothing is counted, in this session and in the next one.
+    w.open(own(w, "letter05.gw"))
+    s.key("Ctrl+F4")
+    rc, off = job(w, "admin", "stats")
+    need(rc == 0 and re.search(r"Since 2027-01-04: 2 sessions,", off) and re.search(r"write +below 4 KB +2 ", off) and
+         re.search(r" 3  file\.open", off), "after it was turned off: %d\n%s" % (rc, off))
+    back(w)
+    s = w.s
+    w.open(own(w, "letter05.gw"))
+    s.key("Ctrl+F4")
+    w.home()
+    s.menu("t", "u")
+    d = w.dlg("DLG_AD_STATS")
+    need(d.shown("ID_AD_ON").startswith("[ ]"), "it is on again:\n%s" % s.screen)
+    d.close()
+    rc, out = job(w, "admin", "stats")
+    need(rc == 0 and out == off, "something was written while it is off: %d\n%s\nbefore:\n%s" % (rc, out, off))
+    back(w)
 
     def check(files):
         got = files[".gus/stats.txt"]
