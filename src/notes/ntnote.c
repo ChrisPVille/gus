@@ -20,7 +20,9 @@ static void changed(void *ctx, EdView *v, int what)
 
     (void)v;
     n->due = 1;
-    if (what & ED_CH_TEXT)
+    if (what & ED_CH_UNDO)
+        n->typed = n->pause = 0;        /* no typing: that shows at once, too */
+    else if (what & ED_CH_TEXT)
         n->typed = n->pause = 1;
     else if (!n->typed)
         n->pause = 0;           /* a movement shows at once */

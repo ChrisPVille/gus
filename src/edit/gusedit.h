@@ -62,6 +62,8 @@ typedef struct EdView EdView;
 #define ED_CH_TEXT 0x01         /* the document, by whomever */
 #define ED_CH_CURSOR 0x02       /* cursor or selection */
 #define ED_CH_MODE 0x04         /* overtype, extend, typing attribute */
+#define ED_CH_UNDO 0x08         /* undo or redo is done: what there is to show
+                                 * of it does not wait for a pause */
 
 typedef struct EdMark {         /* characters from .. to-1 */
     u32 from, to;

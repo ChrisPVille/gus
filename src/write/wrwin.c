@@ -75,7 +75,9 @@ static void changed(void *ctx, EdView *v, int what)
 
     (void)v;
     w->due = 1;
-    if (what & ED_CH_TEXT) {
+    if (what & ED_CH_UNDO) {
+        w->typed = w->pause = 0;        /* no typing: that shows at once, too */
+    } else if (what & ED_CH_TEXT) {
         w->typed = w->pause = 1;
         w->note_due = 2;
     } else if (!w->typed) {

@@ -856,7 +856,9 @@ static int undo_redo(EdView *v, int (*fn)(Doc *d), u16 none)
             v->cur = v->anchor = v->undo_at;
     }
     v->cy = -1;
-    return ed_finish(v, rc);
+    rc = ed_finish(v, rc);
+    ed_note(v, ED_CH_UNDO);
+    return rc;
 }
 
 int ed_undo(EdView *v)
