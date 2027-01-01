@@ -389,8 +389,9 @@ class Week:
         s.settle()
 
     def ok(self):
-        """Answers a message box."""
-        self.s.wait("OK   >")
+        """Answers a message box. It may be one with an error that the step has
+        seen: of that only the upper rows need be there by then."""
+        self.s.wait("OK   >", error=True)
         self.s.key("Enter")
         self.s.settle()
 

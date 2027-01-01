@@ -228,8 +228,9 @@ class Session:
 
     limit = 1e9                 # no wait takes longer (for debugging)
 
-    def wait(self, *want, secs=60, what=None):
-        """Waits until all texts are on the screen, and those in Gone() are not."""
+    def wait(self, *want, secs=60, what=None, error=False):
+        """Waits until all texts are on the screen, and those in Gone() are not.
+        error: a box with an error may be there."""
         t0 = self.line.clock()
         secs = min(secs, self.limit)
         while not self.sees(*want):
@@ -240,7 +241,7 @@ class Session:
                         ("the end of %r" if isinstance(t, Gone) else "%r") % str(t) for t in want
                         if not self.sees(t))))
             self.pump(self.line.step)
-            if self.screen.shows(" Error ") and not any("Error" in str(t) for t in want):
+            if not error and self.screen.shows(" Error ") and not any("Error" in str(t) for t in want):
                 self.settle()
                 raise Stuck("%san error box:\n%s" % (self.doing and self.doing + ": ", self.text()))
         if self.last_key is not None and what is not False:
