@@ -634,7 +634,7 @@ class Sim:
         at = re.search(r"^([0-9a-f]+) \w g_cycles_done$", out, re.M)
         need(at, "%s has no counter g_cycles_done" % sim)
         env = dict(os.environ, LD_PRELOAD=shim(build), G2_SHM=path, G2_CYCLES=at.group(1))
-        self.p = subprocess.Popen([sim, "-log", "none"] + simrun.lane_args(sim) + list(args) + [boot], env=env,
+        self.p = subprocess.Popen([sim, "-log", "none"] + list(args) + [boot], env=env,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, preexec_fn=orphan)
         buf = b""
