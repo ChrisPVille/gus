@@ -1,4 +1,4 @@
-# Screens of GUS 0.2.0-alpha1
+# Screens of GUS 0.2.0-alpha2-dev
 
 Made by `make shots` (tools/release/shots.py); do not edit. Each picture is what the program
 sent to a terminal, taken from a running session of the build for the host with the documents
@@ -12,6 +12,18 @@ theme blue. The same pictures as SVG lie beside them in `docs/images/screens/`.
 ## Write: a menu
 
 <img src="images/screens/write-menu-mono.png" width="49%" alt="Write: a menu, mono"> <img src="images/screens/write-menu-colour.png" width="49%" alt="Write: a menu, colour">
+
+## Write: the last line names the formatting of the selected words, b for bold
+
+<img src="images/screens/write-letters-mono.png" width="49%" alt="Write: the last line names the formatting of the selected words, b for bold, mono"> <img src="images/screens/write-letters-colour.png" width="49%" alt="Write: the last line names the formatting of the selected words, b for bold, colour">
+
+## Write: Show Marks, with the formatting as tags in the text
+
+<img src="images/screens/write-marks-mono.png" width="49%" alt="Write: Show Marks, with the formatting as tags in the text, mono"> <img src="images/screens/write-marks-colour.png" width="49%" alt="Write: Show Marks, with the formatting as tags in the text, colour">
+
+## Write: the export dialog
+
+<img src="images/screens/write-export-mono.png" width="49%" alt="Write: the export dialog, mono"> <img src="images/screens/write-export-colour.png" width="49%" alt="Write: the export dialog, colour">
 
 ## Write: comments and suggestions
 
@@ -40,6 +52,14 @@ theme blue. The same pictures as SVG lie beside them in `docs/images/screens/`.
 ## Calc: a chart of the sheet
 
 <img src="images/screens/calc-chart-mono.png" width="49%" alt="Calc: a chart of the sheet, mono"> <img src="images/screens/calc-chart-colour.png" width="49%" alt="Calc: a chart of the sheet, colour">
+
+## Calc: exporting a chart as a picture
+
+<img src="images/screens/calc-export-mono.png" width="49%" alt="Calc: exporting a chart as a picture, mono"> <img src="images/screens/calc-export-colour.png" width="49%" alt="Calc: exporting a chart as a picture, colour">
+
+## Calc: the helper lists functions while a formula is typed
+
+<img src="images/screens/calc-helper-mono.png" width="49%" alt="Calc: the helper lists functions while a formula is typed, mono"> <img src="images/screens/calc-helper-colour.png" width="49%" alt="Calc: the helper lists functions while a formula is typed, colour">
 
 ## Calc in linear mode, line by line for a screen reader
 
@@ -113,6 +133,10 @@ theme blue. The same pictures as SVG lie beside them in `docs/images/screens/`.
 
 <img src="images/screens/desk-settings-mono.png" width="49%" alt="Settings, mono"> <img src="images/screens/desk-settings-colour.png" width="49%" alt="Settings, colour">
 
+## Settings: the key maps to choose from
+
+<img src="images/screens/settings-keys-mono.png" width="49%" alt="Settings: the key maps to choose from, mono"> <img src="images/screens/settings-keys-colour.png" width="49%" alt="Settings: the key maps to choose from, colour">
+
 ## The command palette, after typing "print"
 
 <img src="images/screens/palette-mono.png" width="49%" alt="The command palette, after typing &quot;print&quot;, mono"> <img src="images/screens/palette-colour.png" width="49%" alt="The command palette, after typing &quot;print&quot;, colour">
@@ -136,6 +160,18 @@ theme blue. The same pictures as SVG lie beside them in `docs/images/screens/`.
 ## Write: compared with an earlier version, with who changed it and when
 
 <img src="images/screens/write-compare-mono.png" width="49%" alt="Write: compared with an earlier version, with who changed it and when, mono"> <img src="images/screens/write-compare-colour.png" width="49%" alt="Write: compared with an earlier version, with who changed it and when, colour">
+
+## Write: accents typed with Compose; what the terminal lacks is underlined and named on the last line
+
+<img src="images/screens/write-accents-mono.png" width="49%" alt="Write: accents typed with Compose; what the terminal lacks is underlined and named on the last line, mono"> <img src="images/screens/write-accents-colour.png" width="49%" alt="Write: accents typed with Compose; what the terminal lacks is underlined and named on the last line, colour">
+
+## Desk: after a crash, with a document that was never saved
+
+<img src="images/screens/desk-unsaved-mono.png" width="49%" alt="Desk: after a crash, with a document that was never saved, mono"> <img src="images/screens/desk-unsaved-colour.png" width="49%" alt="Desk: after a crash, with a document that was never saved, colour">
+
+## Desk: the unsaved documents, to open or discard
+
+<img src="images/screens/unsaved-list-mono.png" width="49%" alt="Desk: the unsaved documents, to open or discard, mono"> <img src="images/screens/unsaved-list-colour.png" width="49%" alt="Desk: the unsaved documents, to open or discard, colour">
 
 ## Cal on a terminal of 132 columns and 43 lines
 

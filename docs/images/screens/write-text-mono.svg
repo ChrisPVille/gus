@@ -17,14 +17,12 @@
 <rect x="335.08" y="10" width="63.51" height="20.3" fill="#c0c0c0"/>
 <rect x="398.29" y="10" width="9.33" height="20.3" fill="#ffffff"/>
 <rect x="407.32" y="10" width="325.38" height="20.3" fill="#c0c0c0"/>
-<rect x="181.57" y="30" width="370.53" height="20.3" fill="#c0c0c0"/>
+<rect x="181.57" y="30" width="379.56" height="20.3" fill="#c0c0c0"/>
 <rect x="235.75" y="130" width="72.54" height="20.3" fill="#c0c0c0"/>
 <rect x="605.98" y="370" width="81.57" height="20.3" fill="#c0c0c0"/>
 <rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
 <rect x="19.03" y="470" width="36.42" height="20.3" fill="#ffffff"/>
-<rect x="55.15" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
-<rect x="109.33" y="470" width="36.42" height="20.3" fill="#ffffff"/>
-<rect x="145.45" y="470" width="587.25" height="20.3" fill="#c0c0c0"/>
+<rect x="55.15" y="470" width="677.55" height="20.3" fill="#c0c0c0"/>
 <text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
 <text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">E</text>
@@ -40,9 +38,9 @@
 <text x="335.08" y="24.8" textLength="45.15" fill="#101010">indow</text>
 <text x="398.29" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">H</text>
 <text x="407.32" y="24.8" textLength="27.09" fill="#101010">elp</text>
-<text x="190.6" y="44.8" textLength="352.17" fill="#101010">report.gw - The Garden in Its First Yea</text>
+<text x="190.6" y="44.8" textLength="361.2" fill="#101010">report.gw - The Garden in Its First Year</text>
 <path d="M14.52 40H10M14.52 40H181.57" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M556.31 40H551.8M556.31 40H732.4" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M565.34 40H560.83M565.34 40H732.4" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <text x="10" y="64.8" textLength="252.84" fill="#ffffff" font-weight="bold">THE GARDEN IN ITS FIRST YEAR</text>
 <text x="723.37" y="64.8" textLength="9.03" fill="#c0c0c0">^</text>
 <text x="10" y="84.8" textLength="270.9" fill="#c0c0c0">A report to the members of the</text>
@@ -104,15 +102,14 @@
 <rect x="723.37" y="430" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="19.03" y="464.8" textLength="252.84" fill="#c0c0c0">3. Water in the evening only</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#c0c0c0">v</text>
-<text x="19.03" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF1</text>
-<text x="55.15" y="484.8" textLength="36.12" fill="#101010">Menu</text>
-<text x="109.33" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF2</text>
-<text x="145.45" y="484.8" textLength="36.12" fill="#101010">Help</text>
-<text x="380.23" y="484.8" textLength="18.06" fill="#101010">Pg</text>
-<text x="416.35" y="484.8" textLength="45.15" fill="#101010">1 Par</text>
-<text x="488.59" y="484.8" textLength="90.3" fill="#101010">1 Ln 1 Col</text>
-<text x="596.95" y="484.8" textLength="36.12" fill="#101010">1 h1</text>
-<text x="687.25" y="484.8" textLength="27.09" fill="#101010">INS</text>
+<text x="19.03" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF2</text>
+<text x="55.15" y="484.8" textLength="36.12" fill="#101010">Help</text>
+<text x="109.33" y="484.8" textLength="18.06" fill="#101010">Pg</text>
+<text x="154.48" y="484.8" textLength="45.15" fill="#101010">1 Par</text>
+<text x="226.72" y="484.8" textLength="36.12" fill="#101010">1 Ln</text>
+<text x="280.9" y="484.8" textLength="63.21" fill="#101010">1 Col 1</text>
+<text x="416.35" y="484.8" textLength="81.27" fill="#101010">Heading 1</text>
+<text x="605.98" y="484.8" textLength="81.27" fill="#101010">INS Saved</text>
 <rect x="10" y="67" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

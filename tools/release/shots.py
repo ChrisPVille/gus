@@ -30,7 +30,9 @@ def desk(s, snap):
     snap("desk-files", "Desk: the file manager")
     s.run("desk.settings").wait("Settings", "Theme")
     snap("desk-settings", "Settings")
-    s.key("Esc").key("Palette").wait("Command Palette").type("print")
+    s.key(*["Tab"] * 4).key(" ").wait("WordStar")
+    snap("settings-keys", "Settings: the key maps to choose from")
+    s.key("Esc", "Esc").key("Palette").wait("Command Palette").type("print")
     snap("palette", "The command palette, after typing \"print\"")
     s.key("Esc")
     s.run("desk.home").key("Help").settle()
@@ -45,7 +47,15 @@ def write(s, snap):
     snap("write-text", "Write: a report with two suggestions and a comment")
     s.key("Alt+t").settle()
     snap("write-menu", "Write: a menu")
-    s.key("Esc", "Esc")
+    s.key("Esc")
+    s.run("edit.find", "twenty beds").settle(1)
+    snap("write-letters", "Write: the last line names the formatting of the selected words, b for bold")
+    s.run("view.marks").settle(1)
+    snap("write-marks", "Write: Show Marks, with the formatting as tags in the text")
+    s.run("view.marks").run("edit.top").settle(1)
+    s.key("Alt+f", "e").wait("Export")
+    snap("write-export", "Write: the export dialog")
+    s.key("Esc")
     s.run("note.list").wait("Comments and Suggestions")
     snap("write-comments", "Write: comments and suggestions")
     s.key("Esc").run("file.print").wait("Print as")
@@ -66,7 +76,7 @@ def table(s, snap):
 def printing(s, snap):
     s.wait("The Garden in Its First Year", "INS").settle(1)
     s.run("file.print").wait("Print as").key("Enter").settle(1.5)
-    s.run("file.export", "report.pdf").settle(1.5)
+    s.run("file.export", "report.pdf").settle(1.5).key("Down").settle(1).key("Ctrl+L")
     s.run("desk.queue").wait("Print Queue", "thesis").settle()
     snap("print-queue", "Desk: the print queue; what the spooler says is made up")
     s.key("Esc").run("desk.notices").wait("Notifications").settle()
@@ -86,7 +96,7 @@ def change_two(s, snap):
     s.key("Save").settle(1.5)
     s.run("file.versions").wait("Versions", "nella").key("Down", "Down")
     s.key("Alt+m").settle(1.5)
-    s.run("edit.find", "three classes").settle(1)
+    s.run("edit.find", "three classes").settle(1).key("Ctrl+L").settle(1)
     snap("write-compare", "Write: compared with an earlier version, with who changed it and when")
 
 
@@ -106,6 +116,39 @@ def calc(s, snap):
     if s.screen.shows("Close"):         # the list; Enter shows the first one
         s.key("Enter").settle(1)
     snap("calc-chart", "Calc: a chart of the sheet")
+    s.key("Alt+f", "e").wait("Export").key("Down", "Down").wait("budget.bmp")
+    snap("calc-export", "Calc: exporting a chart as a picture")
+    s.key("Esc")
+
+
+def helper(s, snap):
+    s.wait("READY", "Garden budget").run("edit.goto", "H10").type("=SU").settle(1)
+    snap("calc-helper", "Calc: the helper lists functions while a formula is typed")
+    # One Esc closes the box and one drops the entry; on a VT100 each is typed twice.
+    s.key(*["Esc"] * (4 if s.term == "vt100" else 2)).settle(1)
+
+
+def accents(s, snap):
+    s.wait("Create it?").key("Enter").wait("INS")
+    for text, signs in (("The caf", "e'"), (" of Zo", 'e"'), (" and ", "A*"), ("se opens in May. Cr", "e`"),
+                        ("me br", "u^"), ("l", "e'"), ("e is on the menu, at 4 ", "e=")):
+        s.type(text).key("Ctrl+]").type(signs)
+    s.type(" a piece.").run("edit.top").key(*["Right"] * 7).settle(1).key("Ctrl+L").settle(1)
+    snap("write-accents", "Write: accents typed with Compose; what the terminal lacks is underlined and named on the last line")
+    s.key("Save").settle(1.5)
+
+
+def lost(s, snap):
+    s.wait("INS").type("Minutes of the meeting in the tool shed, not saved yet.").settle(4)
+    return True                 # the session is killed
+
+
+def unsaved(s, snap):
+    s.wait("GUS Desk", "unsaved").settle(1)
+    snap("desk-unsaved", "Desk: after a crash, with a document that was never saved")
+    s.run("desk.unsaved").settle(1)
+    snap("unsaved-list", "Desk: the unsaved documents, to open or discard")
+    s.key("Esc")
 
 
 def show(s, snap):
@@ -125,7 +168,7 @@ def show(s, snap):
 
 
 def cal(s, snap):
-    s.wait("October", "16:00 Gar").settle(1)
+    s.wait("October", "*16 Garden").settle(1)
     snap("cal-month", "Cal: a month")
     s.key("w").settle(1)
     snap("cal-week", "Cal: a week")
@@ -157,6 +200,7 @@ SESSIONS = (
     (write, ("write", "report.gw"), 80, 24),
     (table, ("write", "report.gw"), 80, 24),
     (calc, ("calc", "budget.gc"), 80, 24),
+    (helper, ("calc", "budget.gc"), 80, 24),
     (linear, ("--linear", "calc", "budget.gc"), 80, 24),
     (show, ("show", "deck.gs"), 80, 24),
     (cal, ("cal",), 80, 24),
@@ -167,6 +211,7 @@ SESSIONS = (
     (printing, ("write", "report.gw"), 80, 24),
     (change_one, ("write", "report.gw"), 80, 24),
     (change_two, ("write", "report.gw"), 80, 24),
+    (accents, ("write", "cafe.gw"), 80, 24),
 )
 # Who works in a session and when, if not the one of env.sh: the day before, and
 # that morning.
@@ -180,6 +225,8 @@ def wide(s, snap):
 
 
 WIDE = ((wide, ("cal",), 132, 43),)
+# At the end: every program tells of the document that the first one leaves.
+CRASH = ((lost, ("write",), 80, 24), (unsaved, (), 80, 24))
 
 
 def make_home():
@@ -236,8 +283,8 @@ def take(build, env, look, sessions, only, shots, missing):
                 f.write(s.screen.svg("GUS: " + title))
             shots.setdefault(name, (title, cols, rows, []))[3].append(look)
         try:
-            run(s, snap)
-            s.leave()
+            if not run(s, snap):
+                s.leave()
         except Failed as e:
             missing.append("%s, %s: %s" % (run.__name__, look, e))
         finally:
@@ -280,6 +327,7 @@ def main():
             take(build, env, look, SESSIONS, a.only, shots, missing)
             if look == "colour":
                 take(build, env, look, WIDE, a.only, shots, missing)
+            take(build, env, look, CRASH, a.only, shots, missing)
         finally:
             shutil.rmtree(HOME)
     png = shutil.which("rsvg-convert")

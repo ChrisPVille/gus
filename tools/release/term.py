@@ -13,7 +13,8 @@ BOLD, UNDER, REVERSE, BLINK = 1, 2, 4, 8        # as SCR_* in gusscr.h
 SEQ = re.compile(rb"\033(?:\[([?<=>]?)([\d;]*)([@-~])|([()*.])(.)|([0-9A-Z=>}]))", re.S)
 BLANK = (" ", 0, 7, False)
 # DEC special graphics: what they look like in ASCII, as in scr_sg_ascii.
-ASCII = {"q": "-", "x": "|", "a": ":", "~": "*", "`": "*", "f": "o", "_": " "}
+ASCII = {"q": "-", "x": "|", "a": ":", "~": "*", "`": "*", "f": "o", "_": " ",
+         "d": "$", "g": "?", "}": "?"}
 # The arms of each line-drawing character: up, down, left, right.
 ARMS = {"q": "lr", "x": "ud", "l": "dr", "k": "dl", "m": "ur", "j": "ul", "t": "udr",
         "u": "udl", "w": "dlr", "v": "ulr", "n": "udlr"}
@@ -358,5 +359,6 @@ class Svg:
             else:
                 o.append('<text x="%s" y="%g" fill="%s">%s</text>' % (
                     self.px(x), PAD + y * CH + BASE, fg,
-                    {"~": "\u2022", "`": "\u25c6", "f": "\u00b0"}.get(c, "?")))
+                    {"~": "\u2022", "`": "\u25c6", "f": "\u00b0", "d": "\u240d",
+                     "g": "\u00b1", "}": "\u00a3"}.get(c, "?")))
             x += n

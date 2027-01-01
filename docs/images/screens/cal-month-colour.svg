@@ -7,9 +7,17 @@
 <rect x="326.05" y="30" width="90.6" height="20.3" fill="#aaaaaa"/>
 <rect x="416.35" y="30" width="316.35" height="20.3" fill="#0000aa"/>
 <rect x="10" y="50" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="70" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="90" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="110" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="70" width="713.67" height="20.3" fill="#000000"/>
+<rect x="723.37" y="70" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="10" y="90" width="90.6" height="20.3" fill="#000000"/>
+<rect x="100.3" y="90" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="109.33" y="90" width="90.6" height="20.3" fill="#000000"/>
+<rect x="199.63" y="90" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="208.66" y="90" width="90.6" height="20.3" fill="#000000"/>
+<rect x="298.96" y="90" width="433.74" height="20.3" fill="#0000aa"/>
+<rect x="100.3" y="110" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="199.63" y="110" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="298.96" y="110" width="433.74" height="20.3" fill="#0000aa"/>
 <rect x="10" y="130" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="150" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="170" width="722.7" height="20.3" fill="#0000aa"/>
@@ -17,14 +25,22 @@
 <rect x="10" y="210" width="99.63" height="20.3" fill="#0000aa"/>
 <rect x="109.33" y="210" width="90.6" height="20.3" fill="#aaaaaa"/>
 <rect x="199.63" y="210" width="533.07" height="20.3" fill="#0000aa"/>
-<rect x="10" y="230" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="250" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="230" width="99.63" height="20.3" fill="#0000aa"/>
+<rect x="109.33" y="230" width="90.6" height="20.3" fill="#aaaaaa"/>
+<rect x="199.63" y="230" width="533.07" height="20.3" fill="#0000aa"/>
+<rect x="10" y="250" width="99.63" height="20.3" fill="#0000aa"/>
+<rect x="109.33" y="250" width="90.6" height="20.3" fill="#aaaaaa"/>
+<rect x="199.63" y="250" width="533.07" height="20.3" fill="#0000aa"/>
 <rect x="10" y="270" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="290" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="310" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="330" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="350" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="370" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="330" width="596.28" height="20.3" fill="#0000aa"/>
+<rect x="605.98" y="330" width="90.6" height="20.3" fill="#000000"/>
+<rect x="696.28" y="330" width="36.42" height="20.3" fill="#0000aa"/>
+<rect x="10" y="350" width="596.28" height="20.3" fill="#0000aa"/>
+<rect x="696.28" y="350" width="36.42" height="20.3" fill="#0000aa"/>
+<rect x="10" y="370" width="596.28" height="20.3" fill="#0000aa"/>
+<rect x="696.28" y="370" width="36.42" height="20.3" fill="#0000aa"/>
 <rect x="10" y="390" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="410" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="430" width="722.7" height="20.3" fill="#0000aa"/>
@@ -69,7 +85,7 @@
 <text x="515.68" y="104.8" textLength="9.03" fill="#ffff55">3</text>
 <text x="615.01" y="104.8" textLength="9.03" fill="#ffff55">4</text>
 <rect x="723.37" y="90" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="407.32" y="124.8" textLength="90.3" fill="#aaaaaa">*16:00 Gar</text>
+<text x="407.32" y="124.8" textLength="90.3" fill="#aaaaaa">*16 Garden</text>
 <rect x="723.37" y="110" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="723.37" y="130" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="19.03" y="164.8" textLength="9.03" fill="#ffff55">5</text>
@@ -80,8 +96,8 @@
 <text x="506.65" y="164.8" textLength="18.06" fill="#ffff55">10</text>
 <text x="605.98" y="164.8" textLength="18.06" fill="#ffff55">11</text>
 <rect x="723.37" y="150" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="184.8" textLength="90.3" fill="#aaaaaa">*18:00 See</text>
-<text x="407.32" y="184.8" textLength="90.3" fill="#aaaaaa">*16:00 Gar</text>
+<text x="10" y="184.8" textLength="90.3" fill="#aaaaaa">*18 Seed s</text>
+<text x="407.32" y="184.8" textLength="90.3" fill="#aaaaaa">*16 Garden</text>
 <rect x="723.37" y="170" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="723.37" y="190" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="224.8" textLength="18.06" fill="#ffff55">12</text>
@@ -92,11 +108,13 @@
 <text x="506.65" y="224.8" textLength="18.06" fill="#ffff55">17</text>
 <text x="605.98" y="224.8" textLength="18.06" fill="#ffff55">18</text>
 <rect x="723.37" y="210" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="109.33" y="244.8" textLength="379.26" fill="#aaaaaa">t Invite m t Repair t *13:00 Cou t Ask the</text>
+<text x="109.33" y="244.8" textLength="90.3" fill="#0000aa">t Invite m</text>
+<text x="208.66" y="244.8" textLength="279.93" fill="#aaaaaa">t Repair t *13 County t Ask the</text>
 <text x="506.65" y="244.8" textLength="81.27" fill="#aaaaaa">* Harvest</text>
 <text x="605.98" y="244.8" textLength="90.3" fill="#aaaaaa">*..Harvest</text>
 <rect x="723.37" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="109.33" y="264.8" textLength="189.63" fill="#aaaaaa">*19:00 Boa *8:30 Roof</text>
+<text x="109.33" y="264.8" textLength="81.27" fill="#0000aa">*19 Board</text>
+<text x="208.66" y="264.8" textLength="90.3" fill="#aaaaaa">*8:30 Roof</text>
 <text x="407.32" y="264.8" textLength="90.3" fill="#aaaaaa">b Nella Am</text>
 <rect x="723.37" y="250" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="284.8" textLength="18.06" fill="#ffff55">19</text>
@@ -110,7 +128,7 @@
 <text x="109.33" y="304.8" textLength="279.93" fill="#aaaaaa">t Write th b Corbin J t Lay the</text>
 <text x="407.32" y="304.8" textLength="90.3" fill="#aaaaaa">t Close th</text>
 <rect x="723.37" y="290" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="407.32" y="324.8" textLength="90.3" fill="#aaaaaa">*16:00 Gar</text>
+<text x="407.32" y="324.8" textLength="90.3" fill="#aaaaaa">*16 Garden</text>
 <rect x="723.37" y="310" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="344.8" textLength="18.06" fill="#ffff55">26</text>
 <text x="109.33" y="344.8" textLength="18.06" fill="#ffff55">27</text>
@@ -120,9 +138,9 @@
 <text x="506.65" y="344.8" textLength="18.06" fill="#ffff55">31</text>
 <text x="615.01" y="344.8" textLength="9.03" fill="#00aaaa">1</text>
 <rect x="723.37" y="330" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="208.66" y="364.8" textLength="288.96" fill="#aaaaaa">*19:00 Yea t Set up t t Build th</text>
+<text x="208.66" y="364.8" textLength="288.96" fill="#aaaaaa">*19 Yearly t Set up t t Build th</text>
 <rect x="723.37" y="350" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="307.99" y="384.8" textLength="189.63" fill="#aaaaaa">b Yusra Es *15:00 Gar</text>
+<text x="307.99" y="384.8" textLength="189.63" fill="#aaaaaa">b Yusra Es *15 Garden</text>
 <rect x="723.37" y="370" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="723.37" y="390" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <rect x="723.37" y="410" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
@@ -130,15 +148,14 @@
 <text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
 <text x="19.03" y="484.8" textLength="45.15" fill="#aa0000">Enter</text>
 <text x="73.21" y="484.8" textLength="36.12" fill="#000000">Open</text>
-<text x="127.39" y="484.8" textLength="27.09" fill="#aa0000">Ins</text>
-<text x="163.51" y="484.8" textLength="27.09" fill="#000000">New</text>
-<text x="208.66" y="484.8" textLength="27.09" fill="#aa0000">Del</text>
-<text x="244.78" y="484.8" textLength="54.18" fill="#000000">Delete</text>
-<text x="317.02" y="484.8" textLength="63.21" fill="#aa0000">d w m a</text>
-<text x="389.26" y="484.8" textLength="36.12" fill="#000000">View</text>
-<text x="479.56" y="484.8" textLength="90.3" fill="#000000">2026-10-13</text>
-<text x="587.92" y="484.8" textLength="72.24" fill="#000000">2 events</text>
-<text x="678.22" y="484.8" textLength="45.15" fill="#000000">saved</text>
-<rect x="109.33" y="227" width="9.03" height="3" fill="#ffffff"/>
+<text x="127.39" y="484.8" textLength="54.18" fill="#aa0000">Ctrl+N</text>
+<text x="190.6" y="484.8" textLength="27.09" fill="#000000">New</text>
+<text x="235.75" y="484.8" textLength="63.21" fill="#aa0000">d w m a</text>
+<text x="307.99" y="484.8" textLength="36.12" fill="#000000">View</text>
+<text x="362.17" y="484.8" textLength="9.03" fill="#aa0000">t</text>
+<text x="380.23" y="484.8" textLength="45.15" fill="#000000">Today</text>
+<text x="443.44" y="484.8" textLength="90.3" fill="#000000">2026-10-13</text>
+<text x="551.8" y="484.8" textLength="72.24" fill="#000000">2 events</text>
+<text x="642.1" y="484.8" textLength="45.15" fill="#000000">Saved</text>
 </g>
 </svg>

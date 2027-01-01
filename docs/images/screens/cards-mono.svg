@@ -22,14 +22,12 @@
 <rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
 <rect x="19.03" y="470" width="54.48" height="20.3" fill="#ffffff"/>
 <rect x="73.21" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
-<rect x="127.39" y="470" width="54.48" height="20.3" fill="#ffffff"/>
-<rect x="181.57" y="470" width="45.45" height="20.3" fill="#c0c0c0"/>
-<rect x="226.72" y="470" width="54.48" height="20.3" fill="#ffffff"/>
-<rect x="280.9" y="470" width="72.54" height="20.3" fill="#c0c0c0"/>
-<rect x="353.14" y="470" width="63.51" height="20.3" fill="#ffffff"/>
-<rect x="416.35" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
-<rect x="470.53" y="470" width="45.45" height="20.3" fill="#ffffff"/>
-<rect x="515.68" y="470" width="217.02" height="20.3" fill="#c0c0c0"/>
+<rect x="127.39" y="470" width="63.51" height="20.3" fill="#ffffff"/>
+<rect x="190.6" y="470" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="235.75" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="289.93" y="470" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="362.17" y="470" width="63.51" height="20.3" fill="#ffffff"/>
+<rect x="425.38" y="470" width="307.32" height="20.3" fill="#c0c0c0"/>
 <text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
 <text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">E</text>
@@ -154,15 +152,14 @@
 <path d="M438.92 460V450M438.92 460V470" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <text x="19.03" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Enter</text>
 <text x="73.21" y="484.8" textLength="36.12" fill="#101010">Edit</text>
-<text x="127.39" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 7</text>
-<text x="181.57" y="484.8" textLength="27.09" fill="#101010">New</text>
-<text x="226.72" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 8</text>
-<text x="280.9" y="484.8" textLength="54.18" fill="#101010">Delete</text>
-<text x="353.14" y="484.8" textLength="54.18" fill="#101010" font-weight="bold">Ctrl+F</text>
-<text x="416.35" y="484.8" textLength="36.12" fill="#101010">Find</text>
-<text x="470.53" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 4</text>
-<text x="524.71" y="484.8" textLength="135.45" fill="#101010">Catego 21 of 21</text>
-<text x="678.22" y="484.8" textLength="45.15" fill="#101010">saved</text>
+<text x="127.39" y="484.8" textLength="54.18" fill="#101010" font-weight="bold">Ctrl+N</text>
+<text x="190.6" y="484.8" textLength="27.09" fill="#101010">New</text>
+<text x="235.75" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 8</text>
+<text x="289.93" y="484.8" textLength="54.18" fill="#101010">Delete</text>
+<text x="362.17" y="484.8" textLength="54.18" fill="#101010" font-weight="bold">Ctrl+F</text>
+<text x="425.38" y="484.8" textLength="36.12" fill="#101010">Find</text>
+<text x="524.71" y="484.8" textLength="72.24" fill="#101010">21 of 21</text>
+<text x="642.1" y="484.8" textLength="45.15" fill="#101010">Saved</text>
 <rect x="10" y="147" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

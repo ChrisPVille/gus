@@ -6,30 +6,82 @@
 <rect x="10" y="30" width="325.38" height="20.3" fill="#0000aa"/>
 <rect x="335.08" y="30" width="63.51" height="20.3" fill="#aaaaaa"/>
 <rect x="398.29" y="30" width="334.41" height="20.3" fill="#0000aa"/>
-<rect x="10" y="50" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="50" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="50" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="50" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="280.9" y="50" width="162.84" height="20.3" fill="#000000"/>
+<rect x="443.44" y="50" width="289.26" height="20.3" fill="#0000aa"/>
 <rect x="10" y="70" width="9.33" height="20.3" fill="#0000aa"/>
 <rect x="19.03" y="70" width="90.6" height="20.3" fill="#000000"/>
-<rect x="109.33" y="70" width="614.34" height="20.3" fill="#0000aa"/>
+<rect x="109.33" y="70" width="99.63" height="20.3" fill="#0000aa"/>
+<rect x="208.66" y="70" width="45.45" height="20.3" fill="#000000"/>
+<rect x="253.81" y="70" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="70" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="70" width="451.8" height="20.3" fill="#0000aa"/>
 <rect x="723.37" y="70" width="9.33" height="20.3" fill="#ffffff"/>
-<rect x="10" y="90" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="110" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="130" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="150" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="170" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="190" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="210" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="230" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="250" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="270" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="290" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="310" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="330" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="350" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="370" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="390" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="410" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="430" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="450" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="90" width="198.96" height="20.3" fill="#0000aa"/>
+<rect x="208.66" y="90" width="45.45" height="20.3" fill="#000000"/>
+<rect x="253.81" y="90" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="90" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="90" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="110" width="198.96" height="20.3" fill="#0000aa"/>
+<rect x="208.66" y="110" width="45.45" height="20.3" fill="#000000"/>
+<rect x="253.81" y="110" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="110" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="110" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="130" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="130" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="130" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="150" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="150" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="150" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="170" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="170" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="170" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="190" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="190" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="190" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="210" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="210" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="210" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="230" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="230" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="230" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="250" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="250" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="250" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="270" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="270" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="270" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="290" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="290" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="290" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="310" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="310" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="310" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="330" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="330" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="330" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="350" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="350" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="350" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="370" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="370" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="370" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="390" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="390" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="390" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="410" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="410" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="410" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="430" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="430" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="430" width="460.83" height="20.3" fill="#0000aa"/>
+<rect x="10" y="450" width="253.14" height="20.3" fill="#0000aa"/>
+<rect x="262.84" y="450" width="9.33" height="20.3" fill="#000000"/>
+<rect x="271.87" y="450" width="9.33" height="20.3" fill="#0000aa"/>
+<rect x="280.9" y="450" width="189.93" height="20.3" fill="#000000"/>
+<rect x="470.53" y="450" width="262.17" height="20.3" fill="#0000aa"/>
 <rect x="10" y="470" width="722.7" height="20.3" fill="#aaaaaa"/>
 <text x="28.06" y="24.8" textLength="9.03" fill="#aa0000">F</text>
 <text x="37.09" y="24.8" textLength="27.09" fill="#000000">ile</text>
@@ -63,6 +115,8 @@
 <text x="280.9" y="104.8" textLength="415.38" fill="#aaaaaa">1,000 litres, from Ravenscar. Needs the permit</text>
 <path d="M267.35 100V90M267.35 100V110" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="90" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
+<text x="19.03" y="124.8" textLength="63.21" fill="#aaaaaa">Compost</text>
+<text x="208.66" y="124.8" textLength="45.15" fill="#00aaaa">09:40</text>
 <text x="280.9" y="124.8" textLength="406.35" fill="#aaaaaa">of the county and a flat foundation of 2 by 2</text>
 <path d="M267.35 120V110M267.35 120V130" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="110" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
@@ -102,14 +156,11 @@
 <text x="280.9" y="464.8" textLength="189.63" fill="#00aaaa">Linked from: Watering</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
 <path d="M267.35 460V450M267.35 460V470" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="19.03" y="484.8" textLength="108.36" fill="#000000">Type to find</text>
-<text x="145.45" y="484.8" textLength="45.15" fill="#aa0000">Enter</text>
-<text x="199.63" y="484.8" textLength="36.12" fill="#000000">Edit</text>
-<text x="253.81" y="484.8" textLength="54.18" fill="#aa0000">Ctrl+N</text>
-<text x="317.02" y="484.8" textLength="27.09" fill="#000000">New</text>
-<text x="362.17" y="484.8" textLength="27.09" fill="#aa0000">Del</text>
-<text x="398.29" y="484.8" textLength="54.18" fill="#000000">Delete</text>
-<text x="470.53" y="484.8" textLength="45.15" fill="#aa0000">Alt+`</text>
-<text x="524.71" y="484.8" textLength="36.12" fill="#000000">Tags</text>
+<text x="19.03" y="484.8" textLength="36.12" fill="#aa0000">Bksp</text>
+<text x="64.18" y="484.8" textLength="144.48" fill="#000000">Last letter back</text>
+<text x="226.72" y="484.8" textLength="45.15" fill="#aa0000">Enter</text>
+<text x="280.9" y="484.8" textLength="36.12" fill="#000000">Edit</text>
+<text x="335.08" y="484.8" textLength="54.18" fill="#aa0000">Ctrl+A</text>
+<text x="398.29" y="484.8" textLength="72.24" fill="#000000">Show all</text>
 </g>
 </svg>

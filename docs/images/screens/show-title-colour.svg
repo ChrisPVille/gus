@@ -274,5 +274,8 @@
 <rect x="10" y="430" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="450" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="470" width="722.7" height="20.3" fill="#0000aa"/>
+<text x="19.03" y="484.8" textLength="90.3" fill="#aaaaaa">Space next</text>
+<text x="127.39" y="484.8" textLength="135.45" fill="#aaaaaa">PgDn next slide</text>
+<text x="280.9" y="484.8" textLength="45.15" fill="#aaaaaa">q end</text>
 </g>
 </svg>

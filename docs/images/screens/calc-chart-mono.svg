@@ -37,10 +37,12 @@
 <rect x="154.48" y="390" width="54.48" height="20.3" fill="#c0c0c0"/>
 <rect x="289.93" y="450" width="18.36" height="20.3" fill="#c0c0c0"/>
 <rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
-<rect x="19.03" y="470" width="36.42" height="20.3" fill="#ffffff"/>
-<rect x="55.15" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
-<rect x="109.33" y="470" width="36.42" height="20.3" fill="#ffffff"/>
-<rect x="145.45" y="470" width="587.25" height="20.3" fill="#c0c0c0"/>
+<rect x="19.03" y="470" width="72.54" height="20.3" fill="#ffffff"/>
+<rect x="91.27" y="470" width="171.87" height="20.3" fill="#c0c0c0"/>
+<rect x="262.84" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="317.02" y="470" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="389.26" y="470" width="27.39" height="20.3" fill="#ffffff"/>
+<rect x="416.35" y="470" width="316.35" height="20.3" fill="#c0c0c0"/>
 <text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
 <text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">E</text>
@@ -106,10 +108,12 @@
 <text x="317.02" y="464.8" textLength="36.12" fill="#c0c0c0">Fees</text>
 <text x="398.29" y="464.8" textLength="45.15" fill="#c0c0c0">Sales</text>
 <rect x="371.2" y="450" width="18.06" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF1</text>
-<text x="55.15" y="484.8" textLength="36.12" fill="#101010">Menu</text>
-<text x="109.33" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF2</text>
-<text x="145.45" y="484.8" textLength="36.12" fill="#101010">Help</text>
-<rect x="714.34" y="487" width="9.03" height="3" fill="#ffffff"/>
+<text x="19.03" y="484.8" textLength="63.21" fill="#101010" font-weight="bold">Esc Esc</text>
+<text x="91.27" y="484.8" textLength="153.51" fill="#101010">Back to the sheet</text>
+<text x="262.84" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Enter</text>
+<text x="317.02" y="484.8" textLength="54.18" fill="#101010">Change</text>
+<text x="389.26" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">Del</text>
+<text x="425.38" y="484.8" textLength="54.18" fill="#101010">Delete</text>
+<rect x="479.56" y="487" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

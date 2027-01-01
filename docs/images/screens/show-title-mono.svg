@@ -126,6 +126,9 @@
 <rect x="515.68" y="330" width="9.33" height="20.3" fill="#c0c0c0"/>
 <rect x="533.74" y="330" width="9.33" height="20.3" fill="#c0c0c0"/>
 <rect x="560.83" y="330" width="9.33" height="20.3" fill="#c0c0c0"/>
-<rect x="10" y="487" width="9.03" height="3" fill="#ffffff"/>
+<text x="19.03" y="484.8" textLength="90.3" fill="#c0c0c0">Space next</text>
+<text x="127.39" y="484.8" textLength="108.36" fill="#c0c0c0">+ next slide</text>
+<text x="253.81" y="484.8" textLength="45.15" fill="#c0c0c0">q end</text>
+<rect x="298.96" y="487" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

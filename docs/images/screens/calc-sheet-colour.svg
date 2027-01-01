@@ -173,12 +173,12 @@
 <rect x="723.37" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="37.09" y="464.8" textLength="18.06" fill="#000000">19</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
-<text x="19.03" y="484.8" textLength="27.09" fill="#aa0000">F10</text>
-<text x="55.15" y="484.8" textLength="36.12" fill="#000000">Menu</text>
-<text x="109.33" y="484.8" textLength="18.06" fill="#aa0000">F1</text>
-<text x="136.42" y="484.8" textLength="36.12" fill="#000000">Help</text>
+<text x="19.03" y="484.8" textLength="18.06" fill="#aa0000">F1</text>
+<text x="46.12" y="484.8" textLength="36.12" fill="#000000">Help</text>
+<text x="109.33" y="484.8" textLength="27.09" fill="#000000">F10</text>
 <text x="488.59" y="484.8" textLength="54.18" fill="#000000">Budget</text>
-<text x="669.19" y="484.8" textLength="45.15" fill="#000000">READY</text>
+<text x="578.89" y="484.8" textLength="45.15" fill="#000000">READY</text>
+<text x="642.1" y="484.8" textLength="45.15" fill="#000000">Saved</text>
 <rect x="515.68" y="287" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

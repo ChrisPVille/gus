@@ -216,15 +216,14 @@
 <rect x="10" y="430" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="450" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="470" width="722.7" height="20.3" fill="#0000aa"/>
-<path d="M50.63 260H46.12M50.63 260H696.28" stroke="#55ffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M50.63 260H46.12M50.63 260H696.28" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <text x="82.24" y="304.8" textLength="307.02" fill="#ffffff">Twenty-six beds, all of them taken</text>
-<text x="64.18" y="304.8" fill="#55ffff">•</text>
+<text x="64.18" y="304.8" fill="#ffffff">•</text>
 <text x="82.24" y="344.8" textLength="288.96" fill="#ffffff">640 hours of work by the members</text>
-<text x="64.18" y="344.8" fill="#55ffff">•</text>
+<text x="64.18" y="344.8" fill="#ffffff">•</text>
 <text x="82.24" y="384.8" textLength="325.08" fill="#ffffff">300 kilograms for the shared kitchen</text>
-<text x="64.18" y="384.8" fill="#55ffff">•</text>
-<text x="91.27" y="404.8" textLength="9.03" fill="#55ffff">-</text>
-<text x="109.33" y="404.8" textLength="243.81" fill="#ffffff">most of it beans and squash</text>
+<text x="64.18" y="384.8" fill="#ffffff">•</text>
+<text x="91.27" y="404.8" textLength="261.87" fill="#ffffff">- most of it beans and squash</text>
 <text x="46.12" y="484.8" textLength="180.6" fill="#aaaaaa">The Garden Next Year</text>
 <text x="669.19" y="484.8" textLength="27.09" fill="#aaaaaa">2/7</text>
 </g>

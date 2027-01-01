@@ -26,8 +26,16 @@
 <rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
 <rect x="19.03" y="470" width="36.42" height="20.3" fill="#ffffff"/>
 <rect x="55.15" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
-<rect x="109.33" y="470" width="36.42" height="20.3" fill="#ffffff"/>
-<rect x="145.45" y="470" width="587.25" height="20.3" fill="#c0c0c0"/>
+<rect x="109.33" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="163.51" y="470" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="235.75" y="470" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="244.78" y="470" width="63.51" height="20.3" fill="#c0c0c0"/>
+<rect x="307.99" y="470" width="18.36" height="20.3" fill="#ffffff"/>
+<rect x="326.05" y="470" width="90.6" height="20.3" fill="#c0c0c0"/>
+<rect x="416.35" y="470" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="425.38" y="470" width="72.54" height="20.3" fill="#c0c0c0"/>
+<rect x="497.62" y="470" width="9.33" height="20.3" fill="#ffffff"/>
+<rect x="506.65" y="470" width="226.05" height="20.3" fill="#c0c0c0"/>
 <text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
 <text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">V</text>
@@ -51,67 +59,67 @@
 <text x="262.84" y="64.8" textLength="9.03" fill="#101010" font-weight="bold">l</text>
 <text x="271.87" y="64.8" textLength="27.09" fill="#101010">ose</text>
 <text x="723.37" y="64.8" textLength="9.03" fill="#c0c0c0">^</text>
-<text x="19.03" y="84.8" textLength="695.31" fill="#c0c0c0">This is where GUS starts. It shows the date, the documents you used last and,</text>
-<rect x="723.37" y="70" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="104.8" textLength="659.19" fill="#c0c0c0">once the modules for them are installed, the events of the day, the tasks</text>
+<text x="19.03" y="84.8" textLength="713.37" fill="#c0c0c0">This is where GUS starts. It shows the date, the documents you used last, the #</text>
+<text x="19.03" y="104.8" textLength="686.28" fill="#c0c0c0">events of today and the tasks that are due soon, late ones first. Files that</text>
 <rect x="723.37" y="90" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="124.8" textLength="279.93" fill="#c0c0c0">that are due and your new mail.</text>
+<text x="19.03" y="124.8" textLength="433.44" fill="#c0c0c0">were only looked at are not among the documents.</text>
 <rect x="723.37" y="110" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <rect x="723.37" y="130" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="37.09" y="164.8" textLength="54.18" fill="#c0c0c0">arrows</text>
 <text x="136.42" y="164.8" textLength="135.45" fill="#c0c0c0">choose an entry</text>
 <rect x="723.37" y="150" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="37.09" y="184.8" textLength="27.09" fill="#c0c0c0">Tab</text>
-<text x="136.42" y="184.8" textLength="198.66" fill="#c0c0c0">go to the next section</text>
+<text x="136.42" y="184.8" textLength="460.53" fill="#c0c0c0">go to the next section, Shift+Tab to the one before</text>
 <rect x="723.37" y="170" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="37.09" y="204.8" textLength="45.15" fill="#c0c0c0">Enter</text>
-<text x="136.42" y="204.8" textLength="63.21" fill="#c0c0c0">open it</text>
+<text x="37.09" y="204.8" textLength="72.24" fill="#c0c0c0">a letter</text>
+<text x="136.42" y="204.8" textLength="379.26" fill="#c0c0c0">go to what begins with it in the last line</text>
 <rect x="723.37" y="190" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="37.09" y="224.8" textLength="45.15" fill="#c0c0c0">Enter</text>
+<text x="136.42" y="224.8" textLength="63.21" fill="#c0c0c0">open it</text>
 <rect x="723.37" y="210" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="244.8" textLength="487.62" fill="#c0c0c0">The last line starts a module with a new document, the</text>
-<path d="M515.68 247.5 h108.36" stroke="#c0c0c0"/>
-<text x="515.68" y="244.8" textLength="108.36" fill="#c0c0c0">file manager</text>
-<text x="633.07" y="244.8" textLength="54.18" fill="#c0c0c0">or the</text>
 <rect x="723.37" y="230" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<path d="M19.03 267.5 h72.24" stroke="#c0c0c0"/>
-<text x="19.03" y="264.8" textLength="72.24" fill="#c0c0c0">settings</text>
-<text x="91.27" y="264.8" textLength="9.03" fill="#c0c0c0">.</text>
+<text x="19.03" y="264.8" textLength="451.5" fill="#c0c0c0">Due Soon goes a week ahead, or as many days as the</text>
+<path d="M479.56 267.5 h72.24" stroke="#c0c0c0"/>
+<text x="479.56" y="264.8" textLength="72.24" fill="#c0c0c0">settings</text>
+<text x="560.83" y="264.8" textLength="36.12" fill="#c0c0c0">say.</text>
 <rect x="723.37" y="250" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <rect x="723.37" y="270" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="304.8" textLength="668.22" fill="#c0c0c0">From anywhere, Alt+G (Esc G on a VT100) brings this window back, and Alt+0</text>
+<text x="19.03" y="304.8" textLength="568.89" fill="#c0c0c0">The row at the bottom starts a program with a new document, the</text>
+<path d="M596.95 307.5 h108.36" stroke="#c0c0c0"/>
+<text x="596.95" y="304.8" textLength="108.36" fill="#c0c0c0">file manager</text>
 <rect x="723.37" y="290" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="324.8" textLength="279.93" fill="#c0c0c0">(Esc 0) lists all open windows.</text>
+<text x="19.03" y="324.8" textLength="54.18" fill="#c0c0c0">or the</text>
+<path d="M82.24 327.5 h72.24" stroke="#c0c0c0"/>
+<text x="82.24" y="324.8" textLength="72.24" fill="#c0c0c0">settings</text>
+<text x="154.48" y="324.8" textLength="559.86" fill="#c0c0c0">. The last line of the screen says what the highlighted one is</text>
 <rect x="723.37" y="310" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="19.03" y="344.8" textLength="36.12" fill="#c0c0c0">for.</text>
 <rect x="723.37" y="330" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="19.03" y="364.8" textLength="189.63" fill="#c0c0c0">The View menu has the</text>
-<path d="M217.69 367.5 h117.39" stroke="#c0c0c0"/>
-<text x="217.69" y="364.8" textLength="117.39" fill="#c0c0c0">notifications</text>
-<text x="344.11" y="364.8" textLength="180.6" fill="#c0c0c0">of this session, the</text>
-<path d="M533.74 367.5 h99.33" stroke="#c0c0c0"/>
-<text x="533.74" y="364.8" textLength="99.33" fill="#c0c0c0">print queue</text>
-<text x="642.1" y="364.8" textLength="63.21" fill="#c0c0c0">and the</text>
 <rect x="723.37" y="350" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<path d="M19.03 387.5 h72.24" stroke="#c0c0c0"/>
-<text x="19.03" y="384.8" textLength="72.24" fill="#c0c0c0">activity</text>
-<text x="100.3" y="384.8" textLength="334.11" fill="#c0c0c0">in your documents. The Tools menu can</text>
-<path d="M443.44 387.5 h63.21" stroke="#c0c0c0"/>
-<text x="443.44" y="384.8" textLength="63.21" fill="#c0c0c0">compare</text>
-<text x="515.68" y="384.8" textLength="189.63" fill="#c0c0c0">two documents, make a</text>
+<text x="19.03" y="384.8" textLength="686.28" fill="#c0c0c0">If GUS ended before you had saved a new document, a line under the date says</text>
 <rect x="723.37" y="370" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<path d="M19.03 407.5 h108.36" stroke="#c0c0c0"/>
-<text x="19.03" y="404.8" textLength="108.36" fill="#c0c0c0">search index</text>
-<text x="136.42" y="404.8" textLength="63.21" fill="#c0c0c0">and set</text>
-<path d="M208.66 407.5 h234.78" stroke="#c0c0c0"/>
-<text x="208.66" y="404.8" textLength="234.78" fill="#c0c0c0">how long old versions stay</text>
-<text x="443.44" y="404.8" textLength="9.03" fill="#c0c0c0">.</text>
+<text x="19.03" y="404.8" textLength="225.75" fill="#c0c0c0">so. Enter on it shows the</text>
+<path d="M253.81 407.5 h153.51" stroke="#c0c0c0"/>
+<text x="253.81" y="404.8" textLength="153.51" fill="#c0c0c0">unsaved documents</text>
+<text x="407.32" y="404.8" textLength="9.03" fill="#c0c0c0">.</text>
 <rect x="723.37" y="390" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <rect x="723.37" y="410" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="19.03" y="444.8" textLength="668.22" fill="#c0c0c0">From anywhere, Alt+G (Esc G on a VT100) brings this window back, and Alt+0</text>
 <rect x="723.37" y="430" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="19.03" y="464.8" textLength="279.93" fill="#c0c0c0">(Esc 0) lists all open windows.</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#c0c0c0">v</text>
-<text x="19.03" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF1</text>
-<text x="55.15" y="484.8" textLength="36.12" fill="#101010">Menu</text>
-<text x="109.33" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">PF2</text>
-<text x="145.45" y="484.8" textLength="36.12" fill="#101010">Help</text>
+<text x="19.03" y="484.8" textLength="27.09" fill="#101010" font-weight="bold">Tab</text>
+<text x="55.15" y="484.8" textLength="36.12" fill="#101010">Link</text>
+<text x="109.33" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Enter</text>
+<text x="163.51" y="484.8" textLength="54.18" fill="#101010">Follow</text>
+<text x="235.75" y="484.8" textLength="9.03" fill="#101010" font-weight="bold">B</text>
+<text x="253.81" y="484.8" textLength="36.12" fill="#101010">Back</text>
+<text x="307.99" y="484.8" textLength="9.03" fill="#101010" font-weight="bold">C</text>
+<text x="326.05" y="484.8" textLength="72.24" fill="#101010">Contents</text>
+<text x="416.35" y="484.8" textLength="9.03" fill="#101010" font-weight="bold">I</text>
+<text x="434.41" y="484.8" textLength="45.15" fill="#101010">Index</text>
+<text x="497.62" y="484.8" textLength="9.03" fill="#101010" font-weight="bold">L</text>
+<text x="515.68" y="484.8" textLength="45.15" fill="#101010">Close</text>
 <rect x="10" y="67" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

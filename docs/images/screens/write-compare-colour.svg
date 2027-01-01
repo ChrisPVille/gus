@@ -3,16 +3,19 @@
 <rect width="100%" height="100%" fill="#101010"/>
 <g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
 <rect x="10" y="10" width="722.7" height="20.3" fill="#aaaaaa"/>
-<rect x="10" y="30" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="30" width="370.53" height="20.3" fill="#aaaaaa"/>
-<rect x="551.8" y="30" width="180.9" height="20.3" fill="#0000aa"/>
+<rect x="10" y="30" width="27.39" height="20.3" fill="#0000aa"/>
+<rect x="37.09" y="30" width="668.52" height="20.3" fill="#aaaaaa"/>
+<rect x="705.31" y="30" width="27.39" height="20.3" fill="#0000aa"/>
 <rect x="10" y="50" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="70" width="280.23" height="20.3" fill="#0000aa"/>
 <rect x="289.93" y="70" width="81.57" height="20.3" fill="#aa0000"/>
 <rect x="371.2" y="70" width="361.5" height="20.3" fill="#0000aa"/>
 <rect x="10" y="90" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="110" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="130" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="130" width="226.05" height="20.3" fill="#0000aa"/>
+<rect x="235.75" y="130" width="72.54" height="20.3" fill="#aa0000"/>
+<rect x="307.99" y="130" width="81.57" height="20.3" fill="#000000"/>
+<rect x="389.26" y="130" width="343.44" height="20.3" fill="#0000aa"/>
 <rect x="10" y="150" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="170" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="190" width="722.7" height="20.3" fill="#0000aa"/>
@@ -21,13 +24,20 @@
 <rect x="10" y="230" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="250" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="270" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="290" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="310" width="370.53" height="20.3" fill="#0000aa"/>
+<rect x="10" y="290" width="18.36" height="20.3" fill="#0000aa"/>
+<rect x="28.06" y="290" width="36.42" height="20.3" fill="#aa0000"/>
+<rect x="64.18" y="290" width="45.45" height="20.3" fill="#000000"/>
+<rect x="109.33" y="290" width="623.37" height="20.3" fill="#0000aa"/>
+<rect x="10" y="310" width="289.26" height="20.3" fill="#0000aa"/>
+<rect x="307.99" y="310" width="72.54" height="20.3" fill="#000000"/>
 <rect x="380.23" y="310" width="117.69" height="20.3" fill="#aaaaaa"/>
-<rect x="497.62" y="310" width="235.08" height="20.3" fill="#0000aa"/>
+<rect x="497.62" y="310" width="9.33" height="20.3" fill="#aa5500"/>
+<rect x="506.65" y="310" width="226.05" height="20.3" fill="#0000aa"/>
 <rect x="10" y="330" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="350" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="370" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="370" width="596.28" height="20.3" fill="#0000aa"/>
+<rect x="605.98" y="370" width="81.57" height="20.3" fill="#aa0000"/>
+<rect x="687.25" y="370" width="45.45" height="20.3" fill="#0000aa"/>
 <rect x="10" y="390" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="410" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="430" width="271.2" height="20.3" fill="#0000aa"/>
@@ -50,15 +60,13 @@
 <text x="335.08" y="24.8" textLength="45.15" fill="#000000">indow</text>
 <text x="398.29" y="24.8" textLength="9.03" fill="#aa0000">H</text>
 <text x="407.32" y="24.8" textLength="27.09" fill="#000000">elp</text>
-<text x="190.6" y="44.8" textLength="343.14" fill="#000000">report.gw since 2026-10-12 17:20 - The</text>
+<text x="46.12" y="44.8" textLength="650.16" fill="#000000">report.gw since 2026-10-12 17:20 (read only) - The Garden in Its First &gt;</text>
 <text x="705.31" y="44.8" textLength="9.03" fill="#ffffff">v</text>
-<path d="M14.52 40H10M14.52 40H181.57" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M556.31 40H551.8M556.31 40H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M14.52 40H10M14.52 40H37.09" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 40H714.34M718.85 40H732.4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <text x="10" y="64.8" textLength="252.84" fill="#ffffff">THE GARDEN IN ITS FIRST YEAR</text>
 <text x="723.37" y="64.8" textLength="9.03" fill="#aaaaaa">^</text>
-<text x="10" y="84.8" textLength="9.03" fill="#aaaaaa">A</text>
-<text x="28.06" y="84.8" textLength="252.84" fill="#aaaaaa">report to the members of the</text>
+<text x="10" y="84.8" textLength="270.9" fill="#aaaaaa">A report to the members of the</text>
 <text x="289.93" y="84.8" textLength="81.27" fill="#ffffff">Millbrook</text>
 <text x="380.23" y="84.8" textLength="144.48" fill="#aaaaaa">Community Garden</text>
 <rect x="723.37" y="70" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
@@ -68,30 +76,27 @@
 <text x="298.96" y="124.8" textLength="99.33" fill="#ffffff">twenty beds</text>
 <text x="407.32" y="124.8" textLength="225.75" fill="#aaaaaa">and ended the season with</text>
 <rect x="723.37" y="110" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="144.8" textLength="216.72" fill="#aaaaaa">twenty-six. Members gave</text>
-<text x="235.75" y="144.8" textLength="72.24" fill="#ff5555">some 640</text>
+<text x="10" y="144.8" textLength="297.99" fill="#aaaaaa">twenty-six. Members gave some 640</text>
 <text x="307.99" y="144.8" textLength="81.27" fill="#55ff55">about 650</text>
 <text x="398.29" y="144.8" textLength="261.87" fill="#aaaaaa">hours of work, and the shared</text>
 <path d="M718.85 140V130M718.85 140V150" stroke="#aaaaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="130" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="164.8" textLength="668.22" fill="#aaaaaa">kitchen received more than 300 kilograms of vegetables. The accounts close</text>
 <rect x="723.37" y="150" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="184.8" textLength="108.36" fill="#aaaaaa">with a small</text>
-<text x="127.39" y="184.8" textLength="72.24" fill="#aaaaaa">surplus.</text>
+<text x="10" y="184.8" textLength="189.63" fill="#aaaaaa">with a small surplus.</text>
 <rect x="723.37" y="170" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="204.8" textLength="72.24" fill="#ffffff">The Beds</text>
 <rect x="723.37" y="190" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="224.8" textLength="677.25" fill="#aaaaaa">All beds were taken by the end of May. The six new ones lie along the north</text>
 <text x="10" y="244.8" textLength="216.72" fill="#aaaaaa">wall, where the soil was</text>
-<text x="235.75" y="244.8" textLength="207.69" fill="#55ffff">poor and full of stones</text>
+<text x="235.75" y="244.8" textLength="207.69" fill="#ffff55">poor and full of stones</text>
 <text x="443.44" y="244.8" textLength="261.87" fill="#aaaaaa">. It was loosened by hand and</text>
 <rect x="723.37" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="264.8" textLength="316.05" fill="#aaaaaa">mixed with compost before planting.</text>
 <rect x="723.37" y="250" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="284.8" textLength="325.08" fill="#aaaaaa">* Twelve beds grow mostly vegetables</text>
 <rect x="723.37" y="270" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="304.8" textLength="9.03" fill="#aaaaaa">*</text>
-<text x="28.06" y="304.8" textLength="36.12" fill="#ff5555">Nine</text>
+<text x="10" y="304.8" textLength="54.18" fill="#aaaaaa">* Nine</text>
 <text x="64.18" y="304.8" textLength="45.15" fill="#55ff55">Eight</text>
 <text x="118.36" y="304.8" textLength="343.14" fill="#aaaaaa">beds are mixed, with herbs and flowers</text>
 <path d="M718.85 300V290M718.85 300V310" stroke="#aaaaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
@@ -105,8 +110,7 @@
 <rect x="723.37" y="330" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="364.8" textLength="695.31" fill="#aaaaaa">Rain was scarce from June to August. The two tanks held enough for nine days,</text>
 <rect x="723.37" y="350" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="384.8" textLength="586.95" fill="#aaaaaa">not for the three weeks we needed. We carried water from the pump</text>
-<text x="605.98" y="384.8" textLength="72.24" fill="#ff5555">by hand,</text>
+<text x="10" y="384.8" textLength="668.22" fill="#aaaaaa">not for the three weeks we needed. We carried water from the pump by hand,</text>
 <path d="M718.85 380V370M718.85 380V390" stroke="#aaaaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="370" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="404.8" textLength="424.41" fill="#aaaaaa">which took about a quarter of all hours worked.</text>
@@ -118,11 +122,7 @@
 <rect x="723.37" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="19.03" y="464.8" textLength="252.84" fill="#aaaaaa">3. Water in the evening only</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
-<text x="19.03" y="484.8" textLength="352.17" fill="#0000aa">nella, 2026-10-12 17:20: Insert " and i</text>
-<text x="380.23" y="484.8" textLength="18.06" fill="#000000">Pg</text>
-<text x="434.41" y="484.8" textLength="27.09" fill="#000000">Par</text>
-<text x="488.59" y="484.8" textLength="144.48" fill="#000000">9 Ln 1 Col 53 li</text>
-<text x="687.25" y="484.8" textLength="18.06" fill="#000000">RO</text>
+<text x="19.03" y="484.8" textLength="505.68" fill="#0000aa">nella, 2026-10-12 17:20: Insert " and its three classes"</text>
 <rect x="497.62" y="327" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

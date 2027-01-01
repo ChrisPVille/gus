@@ -18,16 +18,18 @@
 <rect x="389.26" y="10" width="9.33" height="20.3" fill="#ffffff"/>
 <rect x="398.29" y="10" width="334.41" height="20.3" fill="#c0c0c0"/>
 <rect x="326.05" y="30" width="90.6" height="20.3" fill="#c0c0c0"/>
-<rect x="109.33" y="210" width="27.39" height="20.3" fill="#c0c0c0"/>
+<rect x="109.33" y="210" width="90.6" height="20.3" fill="#c0c0c0"/>
+<rect x="109.33" y="230" width="90.6" height="20.3" fill="#c0c0c0"/>
+<rect x="109.33" y="250" width="90.6" height="20.3" fill="#c0c0c0"/>
 <rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
 <rect x="19.03" y="470" width="54.48" height="20.3" fill="#ffffff"/>
 <rect x="73.21" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
-<rect x="127.39" y="470" width="54.48" height="20.3" fill="#ffffff"/>
-<rect x="181.57" y="470" width="45.45" height="20.3" fill="#c0c0c0"/>
-<rect x="226.72" y="470" width="54.48" height="20.3" fill="#ffffff"/>
-<rect x="280.9" y="470" width="72.54" height="20.3" fill="#c0c0c0"/>
-<rect x="353.14" y="470" width="72.54" height="20.3" fill="#ffffff"/>
-<rect x="425.38" y="470" width="307.32" height="20.3" fill="#c0c0c0"/>
+<rect x="127.39" y="470" width="63.51" height="20.3" fill="#ffffff"/>
+<rect x="190.6" y="470" width="45.45" height="20.3" fill="#c0c0c0"/>
+<rect x="235.75" y="470" width="72.54" height="20.3" fill="#ffffff"/>
+<rect x="307.99" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="362.17" y="470" width="18.36" height="20.3" fill="#ffffff"/>
+<rect x="380.23" y="470" width="352.47" height="20.3" fill="#c0c0c0"/>
 <text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
 <text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">E</text>
@@ -65,7 +67,7 @@
 <text x="515.68" y="104.8" textLength="9.03" fill="#ffffff" font-weight="bold">3</text>
 <text x="615.01" y="104.8" textLength="9.03" fill="#ffffff" font-weight="bold">4</text>
 <rect x="723.37" y="90" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="407.32" y="124.8" textLength="90.3" fill="#c0c0c0">*16:00 Gar</text>
+<text x="407.32" y="124.8" textLength="90.3" fill="#c0c0c0">*16 Garden</text>
 <rect x="723.37" y="110" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <rect x="723.37" y="130" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="19.03" y="164.8" textLength="9.03" fill="#ffffff" font-weight="bold">5</text>
@@ -76,8 +78,8 @@
 <text x="506.65" y="164.8" textLength="18.06" fill="#ffffff" font-weight="bold">10</text>
 <text x="605.98" y="164.8" textLength="18.06" fill="#ffffff" font-weight="bold">11</text>
 <rect x="723.37" y="150" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="10" y="184.8" textLength="90.3" fill="#c0c0c0">*18:00 See</text>
-<text x="407.32" y="184.8" textLength="90.3" fill="#c0c0c0">*16:00 Gar</text>
+<text x="10" y="184.8" textLength="90.3" fill="#c0c0c0">*18 Seed s</text>
+<text x="407.32" y="184.8" textLength="90.3" fill="#c0c0c0">*16 Garden</text>
 <rect x="723.37" y="170" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <rect x="723.37" y="190" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="10" y="224.8" textLength="18.06" fill="#ffffff" font-weight="bold">12</text>
@@ -88,11 +90,13 @@
 <text x="506.65" y="224.8" textLength="18.06" fill="#ffffff" font-weight="bold">17</text>
 <text x="605.98" y="224.8" textLength="18.06" fill="#ffffff" font-weight="bold">18</text>
 <rect x="723.37" y="210" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="109.33" y="244.8" textLength="379.26" fill="#c0c0c0">t Invite m t Repair t *13:00 Cou t Ask the</text>
+<text x="109.33" y="244.8" textLength="90.3" fill="#101010">t Invite m</text>
+<text x="208.66" y="244.8" textLength="279.93" fill="#c0c0c0">t Repair t *13 County t Ask the</text>
 <text x="506.65" y="244.8" textLength="81.27" fill="#c0c0c0">* Harvest</text>
 <text x="605.98" y="244.8" textLength="90.3" fill="#c0c0c0">*..Harvest</text>
 <rect x="723.37" y="230" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="109.33" y="264.8" textLength="189.63" fill="#c0c0c0">*19:00 Boa *8:30 Roof</text>
+<text x="109.33" y="264.8" textLength="81.27" fill="#101010">*19 Board</text>
+<text x="208.66" y="264.8" textLength="90.3" fill="#c0c0c0">*8:30 Roof</text>
 <text x="407.32" y="264.8" textLength="90.3" fill="#c0c0c0">b Nella Am</text>
 <rect x="723.37" y="250" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="10" y="284.8" textLength="18.06" fill="#ffffff" font-weight="bold">19</text>
@@ -106,7 +110,7 @@
 <text x="109.33" y="304.8" textLength="279.93" fill="#c0c0c0">t Write th b Corbin J t Lay the</text>
 <text x="407.32" y="304.8" textLength="90.3" fill="#c0c0c0">t Close th</text>
 <rect x="723.37" y="290" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="407.32" y="324.8" textLength="90.3" fill="#c0c0c0">*16:00 Gar</text>
+<text x="407.32" y="324.8" textLength="90.3" fill="#c0c0c0">*16 Garden</text>
 <rect x="723.37" y="310" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <text x="10" y="344.8" textLength="18.06" fill="#ffffff" font-weight="bold">26</text>
 <text x="109.33" y="344.8" textLength="18.06" fill="#ffffff" font-weight="bold">27</text>
@@ -116,9 +120,9 @@
 <text x="506.65" y="344.8" textLength="18.06" fill="#ffffff" font-weight="bold">31</text>
 <text x="615.01" y="344.8" textLength="9.03" fill="#c0c0c0">1</text>
 <rect x="723.37" y="330" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="208.66" y="364.8" textLength="288.96" fill="#c0c0c0">*19:00 Yea t Set up t t Build th</text>
+<text x="208.66" y="364.8" textLength="288.96" fill="#c0c0c0">*19 Yearly t Set up t t Build th</text>
 <rect x="723.37" y="350" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
-<text x="307.99" y="384.8" textLength="189.63" fill="#c0c0c0">b Yusra Es *15:00 Gar</text>
+<text x="307.99" y="384.8" textLength="189.63" fill="#c0c0c0">b Yusra Es *15 Garden</text>
 <rect x="723.37" y="370" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <rect x="723.37" y="390" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
 <rect x="723.37" y="410" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
@@ -126,15 +130,15 @@
 <text x="723.37" y="464.8" textLength="9.03" fill="#c0c0c0">v</text>
 <text x="19.03" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Enter</text>
 <text x="73.21" y="484.8" textLength="36.12" fill="#101010">Open</text>
-<text x="127.39" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 7</text>
-<text x="181.57" y="484.8" textLength="27.09" fill="#101010">New</text>
-<text x="226.72" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc 8</text>
-<text x="280.9" y="484.8" textLength="54.18" fill="#101010">Delete</text>
-<text x="353.14" y="484.8" textLength="63.21" fill="#101010" font-weight="bold">d w m a</text>
-<text x="425.38" y="484.8" textLength="36.12" fill="#101010">View</text>
-<text x="479.56" y="484.8" textLength="90.3" fill="#101010">2026-10-13</text>
-<text x="587.92" y="484.8" textLength="72.24" fill="#101010">2 events</text>
-<text x="678.22" y="484.8" textLength="45.15" fill="#101010">saved</text>
+<text x="127.39" y="484.8" textLength="54.18" fill="#101010" font-weight="bold">Ctrl+N</text>
+<text x="190.6" y="484.8" textLength="27.09" fill="#101010">New</text>
+<text x="235.75" y="484.8" textLength="63.21" fill="#101010" font-weight="bold">d w m a</text>
+<text x="307.99" y="484.8" textLength="36.12" fill="#101010">View</text>
+<text x="362.17" y="484.8" textLength="9.03" fill="#101010" font-weight="bold">t</text>
+<text x="380.23" y="484.8" textLength="45.15" fill="#101010">Today</text>
+<text x="443.44" y="484.8" textLength="90.3" fill="#101010">2026-10-13</text>
+<text x="551.8" y="484.8" textLength="72.24" fill="#101010">2 events</text>
+<text x="642.1" y="484.8" textLength="45.15" fill="#101010">Saved</text>
 <rect x="109.33" y="227" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

@@ -17,15 +17,13 @@
 <rect x="398.29" y="10" width="334.41" height="20.3" fill="#c0c0c0"/>
 <rect x="335.08" y="30" width="63.51" height="20.3" fill="#c0c0c0"/>
 <rect x="19.03" y="70" width="90.6" height="20.3" fill="#c0c0c0"/>
-<rect x="10" y="470" width="135.75" height="20.3" fill="#c0c0c0"/>
-<rect x="145.45" y="470" width="45.45" height="20.3" fill="#ffffff"/>
-<rect x="190.6" y="470" width="63.51" height="20.3" fill="#c0c0c0"/>
-<rect x="253.81" y="470" width="63.51" height="20.3" fill="#ffffff"/>
-<rect x="317.02" y="470" width="45.45" height="20.3" fill="#c0c0c0"/>
-<rect x="362.17" y="470" width="63.51" height="20.3" fill="#ffffff"/>
-<rect x="425.38" y="470" width="72.54" height="20.3" fill="#c0c0c0"/>
-<rect x="497.62" y="470" width="45.45" height="20.3" fill="#ffffff"/>
-<rect x="542.77" y="470" width="189.93" height="20.3" fill="#c0c0c0"/>
+<rect x="10" y="470" width="9.33" height="20.3" fill="#c0c0c0"/>
+<rect x="19.03" y="470" width="36.42" height="20.3" fill="#ffffff"/>
+<rect x="55.15" y="470" width="171.87" height="20.3" fill="#c0c0c0"/>
+<rect x="226.72" y="470" width="54.48" height="20.3" fill="#ffffff"/>
+<rect x="280.9" y="470" width="54.48" height="20.3" fill="#c0c0c0"/>
+<rect x="335.08" y="470" width="63.51" height="20.3" fill="#ffffff"/>
+<rect x="398.29" y="470" width="334.41" height="20.3" fill="#c0c0c0"/>
 <text x="28.06" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">F</text>
 <text x="37.09" y="24.8" textLength="27.09" fill="#101010">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#101010" font-weight="bold">E</text>
@@ -57,6 +55,8 @@
 <text x="280.9" y="104.8" textLength="415.38" fill="#c0c0c0">1,000 litres, from Ravenscar. Needs the permit</text>
 <path d="M267.35 100V90M267.35 100V110" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="90" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
+<text x="19.03" y="124.8" textLength="63.21" fill="#c0c0c0">Compost</text>
+<text x="208.66" y="124.8" textLength="45.15" fill="#c0c0c0">09:40</text>
 <text x="280.9" y="124.8" textLength="406.35" fill="#c0c0c0">of the county and a flat foundation of 2 by 2</text>
 <path d="M267.35 120V110M267.35 120V130" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="110" width="9.03" height="20" fill="#c0c0c0" fill-opacity="0.45"/>
@@ -96,15 +96,12 @@
 <text x="280.9" y="464.8" textLength="189.63" fill="#c0c0c0">Linked from: Watering</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#c0c0c0">v</text>
 <path d="M267.35 460V450M267.35 460V470" stroke="#c0c0c0" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="19.03" y="484.8" textLength="108.36" fill="#101010">Type to find</text>
-<text x="145.45" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Enter</text>
-<text x="199.63" y="484.8" textLength="36.12" fill="#101010">Edit</text>
-<text x="253.81" y="484.8" textLength="54.18" fill="#101010" font-weight="bold">Ctrl+N</text>
-<text x="317.02" y="484.8" textLength="27.09" fill="#101010">New</text>
-<text x="362.17" y="484.8" textLength="54.18" fill="#101010" font-weight="bold">Ctrl+D</text>
-<text x="425.38" y="484.8" textLength="54.18" fill="#101010">Delete</text>
-<text x="497.62" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Esc `</text>
-<text x="551.8" y="484.8" textLength="36.12" fill="#101010">Tags</text>
+<text x="19.03" y="484.8" textLength="36.12" fill="#101010" font-weight="bold">Bksp</text>
+<text x="64.18" y="484.8" textLength="144.48" fill="#101010">Last letter back</text>
+<text x="226.72" y="484.8" textLength="45.15" fill="#101010" font-weight="bold">Enter</text>
+<text x="280.9" y="484.8" textLength="36.12" fill="#101010">Edit</text>
+<text x="335.08" y="484.8" textLength="54.18" fill="#101010" font-weight="bold">Ctrl+A</text>
+<text x="398.29" y="484.8" textLength="72.24" fill="#101010">Show all</text>
 <rect x="10" y="87" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>

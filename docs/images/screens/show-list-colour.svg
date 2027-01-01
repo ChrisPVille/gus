@@ -86,7 +86,7 @@
 <text x="37.09" y="104.8" textLength="9.03" fill="#ffffff">2</text>
 <text x="64.18" y="104.8" textLength="153.51" fill="#ffffff">A good first year</text>
 <path d="M294.44 100V90M294.44 100V110" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M321.53 100H317.02M321.53 100H705.31" stroke="#55ffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M321.53 100H317.02M321.53 100H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="90" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="37.09" y="124.8" textLength="9.03" fill="#000000">3</text>
 <text x="64.18" y="124.8" textLength="135.45" fill="#000000">Water was short</text>
@@ -96,7 +96,7 @@
 <text x="64.18" y="144.8" textLength="99.33" fill="#000000">The harvest</text>
 <text x="353.14" y="144.8" textLength="307.02" fill="#ffffff">Twenty-six beds, all of them taken</text>
 <path d="M294.44 140V130M294.44 140V150" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="335.08" y="144.8" fill="#55ffff">•</text>
+<text x="335.08" y="144.8" fill="#ffffff">•</text>
 <text x="37.09" y="164.8" textLength="9.03" fill="#000000">5</text>
 <text x="64.18" y="164.8" textLength="108.36" fill="#000000">The accounts</text>
 <path d="M294.44 160V150M294.44 160V170" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
@@ -105,7 +105,7 @@
 <text x="64.18" y="184.8" textLength="135.45" fill="#000000">What we propose</text>
 <text x="353.14" y="184.8" textLength="288.96" fill="#ffffff">640 hours of work by the members</text>
 <path d="M294.44 180V170M294.44 180V190" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="335.08" y="184.8" fill="#55ffff">•</text>
+<text x="335.08" y="184.8" fill="#ffffff">•</text>
 <rect x="723.37" y="170" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="37.09" y="204.8" textLength="9.03" fill="#000000">7</text>
 <text x="64.18" y="204.8" textLength="144.48" fill="#000000">Come and join us</text>
@@ -113,10 +113,9 @@
 <rect x="723.37" y="190" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="353.14" y="224.8" textLength="325.08" fill="#ffffff">300 kilograms for the shared kitchen</text>
 <path d="M294.44 220V210M294.44 220V230" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="335.08" y="224.8" fill="#55ffff">•</text>
+<text x="335.08" y="224.8" fill="#ffffff">•</text>
 <rect x="723.37" y="210" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="362.17" y="244.8" textLength="9.03" fill="#55ffff">-</text>
-<text x="380.23" y="244.8" textLength="243.81" fill="#ffffff">most of it beans and squash</text>
+<text x="362.17" y="244.8" textLength="261.87" fill="#ffffff">- most of it beans and squash</text>
 <path d="M294.44 240V230M294.44 240V250" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <path d="M294.44 260V250M294.44 260V270" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
@@ -143,13 +142,14 @@
 <rect x="723.37" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
 <path d="M294.44 460V450M294.44 460V470" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="19.03" y="484.8" textLength="27.09" fill="#aa0000">F10</text>
-<text x="55.15" y="484.8" textLength="36.12" fill="#000000">Menu</text>
-<text x="109.33" y="484.8" textLength="18.06" fill="#aa0000">F1</text>
-<text x="136.42" y="484.8" textLength="36.12" fill="#000000">Help</text>
-<text x="443.44" y="484.8" textLength="45.15" fill="#000000">Slide</text>
-<text x="515.68" y="484.8" textLength="27.09" fill="#000000">2/7</text>
-<text x="578.89" y="484.8" textLength="63.21" fill="#000000">Bullets</text>
-<text x="687.25" y="484.8" textLength="27.09" fill="#000000">INS</text>
+<text x="19.03" y="484.8" textLength="18.06" fill="#aa0000">F1</text>
+<text x="46.12" y="484.8" textLength="36.12" fill="#000000">Help</text>
+<text x="100.3" y="484.8" textLength="18.06" fill="#aa0000">F6</text>
+<text x="127.39" y="484.8" textLength="45.15" fill="#000000">Slide</text>
+<text x="190.6" y="484.8" textLength="18.06" fill="#aa0000">F9</text>
+<text x="217.69" y="484.8" textLength="36.12" fill="#000000">List</text>
+<text x="271.87" y="484.8" textLength="81.27" fill="#000000">Slide 2/7</text>
+<text x="398.29" y="484.8" textLength="63.21" fill="#000000">Bullets</text>
+<text x="605.98" y="484.8" textLength="81.27" fill="#000000">INS Saved</text>
 </g>
 </svg>

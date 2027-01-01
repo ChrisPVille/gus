@@ -4,8 +4,8 @@
 <g font-family="'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,monospace" font-size="15" xml:space="preserve">
 <rect x="10" y="10" width="722.7" height="20.3" fill="#aaaaaa"/>
 <rect x="10" y="30" width="171.87" height="20.3" fill="#0000aa"/>
-<rect x="181.57" y="30" width="370.53" height="20.3" fill="#aaaaaa"/>
-<rect x="551.8" y="30" width="180.9" height="20.3" fill="#0000aa"/>
+<rect x="181.57" y="30" width="379.56" height="20.3" fill="#aaaaaa"/>
+<rect x="560.83" y="30" width="171.87" height="20.3" fill="#0000aa"/>
 <rect x="10" y="50" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="70" width="280.23" height="20.3" fill="#0000aa"/>
 <rect x="289.93" y="70" width="81.57" height="20.3" fill="#aa0000"/>
@@ -13,7 +13,10 @@
 <rect x="723.37" y="70" width="9.33" height="20.3" fill="#ffffff"/>
 <rect x="10" y="90" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="110" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="130" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="130" width="226.05" height="20.3" fill="#0000aa"/>
+<rect x="235.75" y="130" width="72.54" height="20.3" fill="#aa0000"/>
+<rect x="307.99" y="130" width="81.57" height="20.3" fill="#000000"/>
+<rect x="389.26" y="130" width="343.44" height="20.3" fill="#0000aa"/>
 <rect x="10" y="150" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="170" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="190" width="722.7" height="20.3" fill="#0000aa"/>
@@ -25,7 +28,9 @@
 <rect x="10" y="310" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="330" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="350" width="722.7" height="20.3" fill="#0000aa"/>
-<rect x="10" y="370" width="722.7" height="20.3" fill="#0000aa"/>
+<rect x="10" y="370" width="596.28" height="20.3" fill="#0000aa"/>
+<rect x="605.98" y="370" width="81.57" height="20.3" fill="#aa0000"/>
+<rect x="687.25" y="370" width="45.45" height="20.3" fill="#0000aa"/>
 <rect x="10" y="390" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="410" width="722.7" height="20.3" fill="#0000aa"/>
 <rect x="10" y="430" width="271.2" height="20.3" fill="#0000aa"/>
@@ -48,10 +53,10 @@
 <text x="335.08" y="24.8" textLength="45.15" fill="#000000">indow</text>
 <text x="398.29" y="24.8" textLength="9.03" fill="#aa0000">H</text>
 <text x="407.32" y="24.8" textLength="27.09" fill="#000000">elp</text>
-<text x="190.6" y="44.8" textLength="352.17" fill="#000000">report.gw - The Garden in Its First Yea</text>
+<text x="190.6" y="44.8" textLength="361.2" fill="#000000">report.gw - The Garden in Its First Year</text>
 <text x="705.31" y="44.8" textLength="9.03" fill="#ffffff">v</text>
 <path d="M14.52 40H10M14.52 40H181.57" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<path d="M556.31 40H551.8M556.31 40H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
+<path d="M565.34 40H560.83M565.34 40H705.31" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M718.85 40H714.34M718.85 40H732.4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <text x="10" y="64.8" textLength="252.84" fill="#ffffff">THE GARDEN IN ITS FIRST YEAR</text>
 <text x="723.37" y="64.8" textLength="9.03" fill="#aaaaaa">^</text>
@@ -64,8 +69,7 @@
 <text x="298.96" y="124.8" textLength="99.33" fill="#ffffff">twenty beds</text>
 <text x="407.32" y="124.8" textLength="225.75" fill="#aaaaaa">and ended the season with</text>
 <rect x="723.37" y="110" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="144.8" textLength="216.72" fill="#aaaaaa">twenty-six. Members gave</text>
-<text x="235.75" y="144.8" textLength="72.24" fill="#ff5555">some 640</text>
+<text x="10" y="144.8" textLength="297.99" fill="#aaaaaa">twenty-six. Members gave some 640</text>
 <text x="307.99" y="144.8" textLength="81.27" fill="#55ff55">about 650</text>
 <text x="398.29" y="144.8" textLength="261.87" fill="#aaaaaa">hours of work, and the shared</text>
 <path d="M718.85 140V130M718.85 140V150" stroke="#aaaaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
@@ -79,7 +83,7 @@
 <text x="10" y="224.8" textLength="677.25" fill="#aaaaaa">All beds were taken by the end of May. The six new ones lie along the north</text>
 <rect x="723.37" y="210" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="244.8" textLength="216.72" fill="#aaaaaa">wall, where the soil was</text>
-<text x="235.75" y="244.8" textLength="207.69" fill="#55ffff">poor and full of stones</text>
+<text x="235.75" y="244.8" textLength="207.69" fill="#ffff55">poor and full of stones</text>
 <text x="443.44" y="244.8" textLength="261.87" fill="#aaaaaa">. It was loosened by hand and</text>
 <rect x="723.37" y="230" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="264.8" textLength="316.05" fill="#aaaaaa">mixed with compost before planting.</text>
@@ -94,8 +98,7 @@
 <rect x="723.37" y="330" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="364.8" textLength="695.31" fill="#aaaaaa">Rain was scarce from June to August. The two tanks held enough for nine days,</text>
 <rect x="723.37" y="350" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="384.8" textLength="586.95" fill="#aaaaaa">not for the three weeks we needed. We carried water from the pump</text>
-<text x="605.98" y="384.8" textLength="72.24" fill="#ff5555">by hand,</text>
+<text x="10" y="384.8" textLength="668.22" fill="#aaaaaa">not for the three weeks we needed. We carried water from the pump by hand,</text>
 <path d="M718.85 380V370M718.85 380V390" stroke="#aaaaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <rect x="723.37" y="370" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="404.8" textLength="424.41" fill="#aaaaaa">which took about a quarter of all hours worked.</text>
@@ -107,15 +110,14 @@
 <rect x="723.37" y="430" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="19.03" y="464.8" textLength="252.84" fill="#aaaaaa">3. Water in the evening only</text>
 <text x="723.37" y="464.8" textLength="9.03" fill="#aaaaaa">v</text>
-<text x="19.03" y="484.8" textLength="27.09" fill="#aa0000">F10</text>
-<text x="55.15" y="484.8" textLength="36.12" fill="#000000">Menu</text>
-<text x="109.33" y="484.8" textLength="18.06" fill="#aa0000">F1</text>
-<text x="136.42" y="484.8" textLength="36.12" fill="#000000">Help</text>
-<text x="380.23" y="484.8" textLength="18.06" fill="#000000">Pg</text>
-<text x="416.35" y="484.8" textLength="45.15" fill="#000000">1 Par</text>
-<text x="488.59" y="484.8" textLength="90.3" fill="#000000">1 Ln 1 Col</text>
-<text x="596.95" y="484.8" textLength="36.12" fill="#000000">1 h1</text>
-<text x="687.25" y="484.8" textLength="27.09" fill="#000000">INS</text>
+<text x="19.03" y="484.8" textLength="18.06" fill="#aa0000">F1</text>
+<text x="46.12" y="484.8" textLength="36.12" fill="#000000">Help</text>
+<text x="109.33" y="484.8" textLength="18.06" fill="#000000">Pg</text>
+<text x="154.48" y="484.8" textLength="45.15" fill="#000000">1 Par</text>
+<text x="226.72" y="484.8" textLength="36.12" fill="#000000">1 Ln</text>
+<text x="280.9" y="484.8" textLength="63.21" fill="#000000">1 Col 1</text>
+<text x="416.35" y="484.8" textLength="81.27" fill="#000000">Heading 1</text>
+<text x="605.98" y="484.8" textLength="81.27" fill="#000000">INS Saved</text>
 <rect x="10" y="67" width="9.03" height="3" fill="#ffffff"/>
 </g>
 </svg>
