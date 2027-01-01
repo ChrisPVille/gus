@@ -379,7 +379,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Start Save As in the documents directory of GUS when the program was started without a file argument.
 **Confidence:** medium (the intent may be "the current directory, as Unix does")
 **Also raised by the owner:** OWN-17 (section 5).
-**Done (Phase 2A):** File dialogs begin in GUS's documents directory if GUS was started without a file (the setting `home.dir` goes before it), and then in the directory used last in the session (`t_app`).
+**Done (Phase 2A):** File dialogs begin in GUS's documents directory if GUS was started in the home directory without a file; started in another directory they begin there, as a Unix user expects. The setting `home.dir` goes before both. Later they begin in the directory used last in the session (`t_app`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 

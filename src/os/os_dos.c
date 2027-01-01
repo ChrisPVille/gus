@@ -863,6 +863,15 @@ int os_dir_home(char *buf, u16 size)
     return copy_out(buf, size, prog_dir);
 }
 
+int os_in_home(void)
+{
+    char home[GUS_PATH_MAX], cwd[GUS_PATH_MAX];
+
+    return os_getcwd(cwd, sizeof cwd) != GE_OK ||
+           (os_dir_home(home, sizeof home) == GE_OK &&
+            gus_stricmp(home, cwd) == 0);
+}
+
 static int home_subdir(char *buf, u16 size, const char *name)
 {
     char home[GUS_PATH_MAX];

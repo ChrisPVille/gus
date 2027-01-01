@@ -668,6 +668,19 @@ int os_dir_home(char *buf, u16 size)
     return copy_out(buf, size, home != NULL && *home ? home : "/");
 }
 
+int os_in_home(void)
+{
+    char home[GUS_PATH_MAX];
+    struct stat a, b;
+
+    if (getcwd(home, sizeof home) == NULL || stat(".", &a) != 0 ||
+        access(".", R_OK | X_OK) != 0)
+        return 1;                       /* removed, or not for this user */
+    /* Not by name: a link may lead to it. */
+    return os_dir_home(home, sizeof home) == GE_OK && stat(home, &b) == 0 &&
+           a.st_ino == b.st_ino && a.st_dev == b.st_dev;
+}
+
 /* made: the directory known to exist, which spares the system call. */
 static int home_subdir(char *buf, u16 size, const char *name, char *made)
 {

@@ -105,9 +105,9 @@ i32 app_setting_num(const char *key, i32 fallback);
 int app_setting_set(const char *key, const char *value);    /* and saves */
 /* Where a file dialog begins for a document that has no place yet: in the
  * directory used last in this session; else in that of the setting home.dir;
- * else in that of the user's data (~/gus, GUSDATA), but if the program was
- * started with the name of a file, in the current one. Good until the next
- * call. */
+ * else in the current one; but if GUS was started in the user's home directory
+ * and without the name of a file, in that of his data (~/gus, GUSDATA). Good until
+ * the next call. */
 const char *app_start_dir(void);
 
 /* ---- recent documents (DK-1) ----

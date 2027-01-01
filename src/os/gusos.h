@@ -133,6 +133,8 @@ int os_chdir(const char *path);
 /* The user's home directory ($HOME; DOS: %GUSHOME% or the program's
  * directory). */
 int os_dir_home(char *buf, u16 size);
+/* Nonzero if that is the current directory, or if there is none that can be used. */
+int os_in_home(void);
 /* Settings directory: ~/.gus on Unix, <home>/GUSCFG on DOS. Created on
  * first request. */
 int os_dir_config(char *buf, u16 size);

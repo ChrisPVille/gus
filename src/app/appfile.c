@@ -66,7 +66,7 @@ const char *app_start_dir(void)
         set = app_setting("home.dir", "");
         if (*set)
             return set;
-        if (app_no_file && os_dir_data(dir, sizeof dir) == GE_OK)
+        if (app_no_file && os_in_home() && os_dir_data(dir, sizeof dir) == GE_OK)
             tui_file_at(dir);
     }
     return tui_file_last != NULL ? tui_file_last : ".";

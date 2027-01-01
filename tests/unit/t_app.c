@@ -312,9 +312,35 @@ static void test_start_dir(void)
 {
     char data[GUS_PATH_MAX];
 
+    char cwd[GUS_PATH_MAX], home[GUS_PATH_MAX];
+#ifndef GUS_DOS
+    static char var[GUS_PATH_MAX + 8], back[] = "HOME=.";
+
+    CHECK_EQ(os_getcwd(cwd, sizeof cwd), GE_OK);
+    gus_fmt(var, sizeof var, "HOME=%s", cwd);
+    putenv(var);                        /* it is "." here */
+#endif
+    CHECK_EQ(os_getcwd(cwd, sizeof cwd), GE_OK);
+    CHECK_EQ(os_dir_home(home, sizeof home), GE_OK);
+    CHECK_EQ(os_mkdir("elsewher"), GE_OK);
+    CHECK_EQ(os_chdir(home), GE_OK);
     app_reset();
     CHECK_STR(app_start_dir(), ".");    /* started with a file */
     app_no_file = 1;
+    CHECK_EQ(os_chdir(cwd), GE_OK);
+    CHECK_EQ(os_chdir("elsewher"), GE_OK);
+    CHECK_STR(app_start_dir(), ".");    /* from a shell, in another directory */
+    CHECK_EQ(app_setting_set("home.dir", "/my/letters"), GE_OK);
+    CHECK_STR(app_start_dir(), "/my/letters");
+    CHECK_EQ(app_setting_set("home.dir", ""), GE_OK);
+#ifndef GUS_DOS
+    CHECK_EQ(os_rmdir("../elsewher"), GE_OK);
+    CHECK_EQ(os_dir_data(data, sizeof data), GE_OK);
+    CHECK_STR(app_start_dir(), data);   /* the directory has gone */
+    app_reset();
+    app_no_file = 1;
+#endif
+    CHECK_EQ(os_chdir(home), GE_OK);
     CHECK_EQ(os_dir_data(data, sizeof data), GE_OK);
     CHECK_STR(app_start_dir(), data);
     CHECK_STR(app_start_dir(), data);
@@ -328,6 +354,10 @@ static void test_start_dir(void)
     CHECK_STR(app_start_dir(), "/used/last");
     app_reset();
     CHECK_STR(app_start_dir(), ".");
+    CHECK_EQ(os_chdir(cwd), GE_OK);
+#ifndef GUS_DOS
+    putenv(back);
+#endif
 }
 
 /* ---- modules ---- */

@@ -73,10 +73,12 @@ See also [[files|choosing files]].
 @for DLG_FILE
 The list shows directories first, with a / after the name, and then the files of the kinds the command can use. Enter on a directory opens it; the line .. leads to the directory above.
 
+The first time the list shows the directory that GUS was started in. If that was your home directory and no file was named, it shows the one where GUS keeps your documents (gus in it; GUSDATA on DOS). Later it shows the directory of the file you chose last. The setting home.dir names another one to begin in.
+
 You can type into File name as well:
 
   a name            a file in the directory shown
-  a path            such as letters/smith.gw or ../notes.txt
+  a path            from there, such as letters/smith.gw or ../notes.txt
   a full path       starting with / (or a drive, such as C:/, on DOS)
   a directory       to look into it
 
