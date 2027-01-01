@@ -72,14 +72,14 @@ string STR_WR_T_RULES "all\nbetween rows\naround the table\nnone"
 dialog DLG_WR_SECTION "Section Break" 70 22
   label  -               2  1 10 "&Begins on:"
   combo  ID_WR_S_START  13  1 16
-  label  -              34  1  9 "&Columns:"
+  label  -              34  1  9 "Col&umns:"
   edit   ID_WR_S_COLS   44  1  6 max=1 num
   label  -              34  2  9 "&Gap:"
   edit   ID_WR_S_GUTTER 44  2 12 max=12
-  check  ID_WR_S_LINE    2  2 30 "&Line between columns"
+  check  ID_WR_S_LINE    2  2 30 "L&ine between columns"
   check  ID_WR_S_BALANCE 2  3 30 "Columns of &equal length"
   check  ID_WR_S_RESTART 34 3 22 "&Number pages from"
-  edit   ID_WR_S_FIRST  58  3  7 max=4 num
+  edit   ID_WR_S_FIRST  58  3  7 max=4 num with
   check  ID_WR_S_PAGE    2  5 28 "Its own paper and &margins"
   label  -               2  6 10 "&Paper:"
   combo  ID_WR_S_PAPER  13  6 14
@@ -88,22 +88,22 @@ dialog DLG_WR_SECTION "Section Break" 70 22
   edit   ID_WR_S_TOP    13  7 12 max=12
   label  -              34  7  9 "B&ottom:"
   edit   ID_WR_S_BOTTOM 44  7 12 max=12
-  label  -               2  8 10 "Le&ft:"
+  label  -               2  8 10 "&Left:"
   edit   ID_WR_S_LEFT   13  8 12 max=12
   label  -              34  8  9 "&Right:"
   edit   ID_WR_S_RIGHT  44  8 12 max=12
-  check  ID_WR_S_HEAD    2 10 34 "Its own header and footer"
+  check  ID_WR_S_HEAD    2 10 34 "Its o&wn header and footer"
   label  -              14 11 10 "Left"
   label  -              32 11 10 "Centre"
   label  -              50 11 10 "Right"
   label  -               2 12 10 "&Header:"
   edit   ID_WR_SH_LEFT  13 12 16 max=47
-  edit   ID_WR_SH_MID   31 12 16 max=47
-  edit   ID_WR_SH_RIGHT 49 12 16 max=47
-  label  -               2 13 10 "Footer:"
+  edit   ID_WR_SH_MID   31 12 16 max=47 with
+  edit   ID_WR_SH_RIGHT 49 12 16 max=47 with
+  label  -               2 13 10 "&Footer:"
   edit   ID_WR_SF_LEFT  13 13 16 max=47
-  edit   ID_WR_SF_MID   31 13 16 max=47
-  edit   ID_WR_SF_RIGHT 49 13 16 max=47
+  edit   ID_WR_SF_MID   31 13 16 max=47 with
+  edit   ID_WR_SF_RIGHT 49 13 16 max=47 with
   text   -              13 14 50 1 "&p page  &P pages  &d date  &t title  && for &"
   button IDOK           22 17 10 "OK" default
   button IDCANCEL       38 17 10 "Cancel"
@@ -112,7 +112,7 @@ end
 dialog DLG_WR_TABLE_NEW "Table" 40 11
   label  -               2  1 10 "&Rows:"
   edit   ID_WR_T_ROWS   13  1  7 max=3 num
-  label  -               2  2 10 "&Columns:"
+  label  -               2  2 10 "Co&lumns:"
   edit   ID_WR_T_COLS   13  2  7 max=2 num
   text   -               2  4 34 2 "Tab goes to the next cell, Enter to\nthe one below."
   button IDOK            7  7 10 "OK" default
@@ -120,7 +120,7 @@ dialog DLG_WR_TABLE_NEW "Table" 40 11
 end
 
 dialog DLG_WR_TABLE "Table Settings" 56 14
-  label  -               2  1 14 "&Column:"
+  label  -               2  1 14 "Col&umn:"
   combo  ID_WR_T_COL    17  1 32
   label  -               2  2 14 "&Width:"
   edit   ID_WR_T_WIDTH  17  2 12 max=11
@@ -137,7 +137,7 @@ dialog DLG_WR_TABLE "Table Settings" 56 14
 end
 
 dialog DLG_WR_TABLE_SORT "Sort Rows" 56 9
-  label  -               2  1 14 "&Column:"
+  label  -               2  1 14 "Co&lumn:"
   combo  ID_WR_T_COL    17  1 32
   check  ID_WR_T_DOWN    2  3 32 "Largest &first, Z before A"
   button IDOK           15  5 10 "Sort" default

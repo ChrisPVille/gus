@@ -9,7 +9,7 @@ command acc.date "Insert Date..." "Choose a day from a calendar and insert it"
 
 # Ctrl+_ is Ctrl and the key with - _ on a PC, Ctrl+/ on many terminals and Ctrl+?
 # on a VT100. Alt+F6 to Alt+F9 are for keyboards with function keys.
-keymap cua
+keymap classic
   *       Ctrl+_          acc.menu
   *       Alt+F6          acc.date
   *       Alt+F7          acc.calculator
@@ -41,6 +41,7 @@ extend "&Help"
 end
 
 dialog DLG_ACC_CALC "Calculator" 54 17
+  label  -             2  0 20 "&Results:"
   list   ID_AC_LIST    2  1 48 8
   label  -             2 10 11 "&Formula:"
   edit   ID_AC_EXPR   13 10 37 max=120
@@ -53,6 +54,7 @@ end
 
 dialog DLG_ACC_CHARS "Characters" 58 17
   tabs   ID_AH_TABS    2  1 50 "&Letters and Signs|&Accents and Symbols"
+  label  -             2  2 20 "C&haracters:"
   grid   ID_AH_GRID    2  3 52 8
   label  ID_AH_NAME    2 12 52 ""
   button IDOK         16 13 11 "Insert" default
@@ -60,7 +62,7 @@ dialog DLG_ACC_CHARS "Characters" 58 17
 end
 
 dialog DLG_ACC_CLIP "Clipboard History" 70 15
-  label  -             2  1 30 "&Copied, the latest first:"
+  label  -             2  1 30 "Co&pied, the latest first:"
   list   ID_AB_LIST    2  2 64 8
   button IDOK          8 11 11 "Paste" default
   button ID_AB_DROP   21 11 11 "&Forget"

@@ -112,6 +112,12 @@ static void test_scroll(void)
     eh_close();
 }
 
+#ifdef GUS_DOS                  /* without the map for a VT100: F8 */
+#define EXTEND "\033[19~"
+#else
+#define EXTEND "\033OR"         /* PF3 */
+#endif
+
 /* What only a terminal needs: Esc sequences for everything. */
 static void test_keys(void)
 {
@@ -122,7 +128,7 @@ static void test_keys(void)
     CHECK_STR(eh_text(v), "|one two");
     keys("\033)");
     CHECK_STR(eh_text(v), "one two|");
-    keys("\033b");
+    keys("\033\177");         /* Esc, Bksp */
     CHECK_STR(eh_text(v), "one |");
     keys("\002bold\002");       /* Ctrl+B */
     CHECK_EQ(tx_attr(v->t, 5), TXA_BOLD);
@@ -144,7 +150,7 @@ static void test_keys(void)
     CHECK_EQ(eh_pattr(v, 0), TXP_ALIGN_CENTER);
     keys("\033,");
     CHECK_EQ(eh_pattr(v, 0), TXP_ALIGN_LEFT);
-    keys("\033.");
+    keys("\012");               /* Ctrl+J */
     CHECK_EQ(eh_pattr(v, 0), 0);
     keys("\033\r");
     CHECK_EQ(eh_pattr(v, 0), TXP_BREAK);
@@ -152,7 +158,7 @@ static void test_keys(void)
     keys("\r\t");
     CHECK_STR(eh_text(v), "Xy/>|d");
     keys("\033<");
-    keys("\033OR");             /* PF3, extend */
+    keys(EXTEND);
     keys("\033>");
     CHECK_STR(eh_text(v), "{Xy/>d|");
     keys("\003");
@@ -161,6 +167,11 @@ static void test_keys(void)
     CHECK_STR(eh_text(v), "Xy/>dXy/>d|");
     keys("\032");               /* Ctrl+Z */
     CHECK_STR(eh_text(v), "Xy/>d|");
+    keys(EXTEND "\033(");       /* select to the start of the line */
+    CHECK_STR(eh_text(v), "Xy/|>d{");
+    keys("\033\033");           /* Esc Esc drops it */
+    CHECK_STR(eh_text(v), "Xy/|>d");
+    keys("\033)");
     CHECK(eh_ok());
     eh_close();
 }

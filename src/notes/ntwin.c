@@ -79,7 +79,7 @@ static void put_cursor(Notes *n)
 static void hint(Notes *n)
 {
     static const u16 cmds[4][4] = {
-        { CMD_NOTES_SELECT, CMD_FILE_NEW, CMD_NOTES_DELETE,
+        { CMD_NOTES_SELECT, CMD_NOTES_NEW, CMD_NOTES_DELETE,
           CMD_NOTES_TAGS },
         { CMD_NOTES_OTHER, CMD_NOTES_FOLLOW, CMD_NOTES_OUTLINE,
           CMD_NOTES_TAGS },
@@ -92,7 +92,7 @@ static void hint(Notes *n)
         STR_NT_HINT_LIST, STR_NT_HINT_EDIT, STR_NT_HINT_OUT, STR_NT_HINT_FIND
     };
     const int what = n->focus == NT_LIST && n->book.filter[0] ? 3 : n->focus;
-    const int context = n->focus == NT_EDIT ? KC_EDIT : KC_NOTES;
+    const int context = n->focus == NT_EDIT ? KC_NOTE : KC_NOTES;
     char key[4][12], buf[100];
     int i;
 
@@ -578,6 +578,10 @@ static int event(TuiWin *win, const TuiEvent *ev)
             type_filter(n, ev->key);
             return 1;
         }
+        if (n->focus == NT_LIST && ev->key == SK_ESC && n->book.filter[0]) {
+            (void)nt_command(n, CMD_NOTES_UNFILTER, NULL);
+            return 1;
+        }
         break;
     case TUI_EV_CHAR:
         if (n->focus == NT_LIST) {
@@ -654,7 +658,7 @@ static TuiWinClass notes_class = {
 
 static void class_context(int focus)
 {
-    notes_class.key_context = (u8)(focus == NT_EDIT ? KC_EDIT : KC_NOTES);
+    notes_class.key_context = (u8)(focus == NT_EDIT ? KC_NOTE : KC_NOTES);
 }
 
 /* ================= opening ================= */

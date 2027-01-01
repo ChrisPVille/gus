@@ -8,7 +8,7 @@ text
 |Title   +------------------------- Depends On -------------------------+       :|
 |[>] ! Pa|                                                              |       :|
 |  [ ] Sa|  Find:                                                       | (in 2 :|
-|  [ ] Ap|                                                              |       :|
+|  [ ] Ap|  Tasks:                                                      |       :|
 |[ ] Buy |     [>] ! Paint the fence                                    |       :|
 |[?] Post|       [x] Buy paint                                          |       :|
 |[ ] Week|       [ ] Sand the boards                                    |       :|
@@ -33,7 +33,7 @@ attr
 |ddddd...ccccccccccccccccccccccccccddddddddddddcccccccccccccccccccccccccc.......c|
 |........c...............dddddd.........................................c.......c|
 |dd......c..d.......eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c.......c|
-|dd......c...............dddddd.........................................c.......c|
+|dd......c..d............dddddd.........................................c.......c|
 |aaaaaaaac..............................................................c.......c|
 |ddddddddc..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c.......c|
 |........c..............................................................c.......c|

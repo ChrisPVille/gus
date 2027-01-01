@@ -5,7 +5,7 @@ text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
 |+---------------------------------- mill.gw -----------------------------------+|
 ||T+------------------------ Comments and Suggestions ------------------------+ ^|
-||T|                                                                          ||:|
+||T|  Comments:                                                               ||:|
 ||N|   AL, 2025-12-29 09:21: Delete "mill"                                    | :|
 || |      AL, 2025-12-29 09:22: Insert " stood"                               | #|
 || |   Bob, 2025-12-29 09:23: Is this right?                                  | :|
@@ -30,7 +30,7 @@ attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
 |cdccccccccccccccccccccccccc.dddddddddddddddddddddddddccccccccccccccccccccccccc..|
-|c.c..........................................................................ccc|
+|c.c....d.....................................................................ccc|
 |c.c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c.c|
 |c.c..........................................................................c..|
 |c.c..........................................................................c.c|
@@ -44,7 +44,7 @@ attr
 |c.c.....d..............d.....................................................c.c|
 |c.c..........................................................................c.c|
 |c.c..........................................................................c.c|
-|c.c..dddddddddd..d...........d...............d.........d.....................c.c|
+|c.c..dddddddddd..d............d..............d.........d.....................c.c|
 |c.c..........................................................................c.c|
 |c.c..........................................................................c.c|
 |c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|

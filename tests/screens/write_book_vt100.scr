@@ -5,7 +5,7 @@ text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
 |+----------------------------- book.gw - The Book -----------------------------+|
 ||   +------------------------------ Chapters ------------------------------+   ^|
-||@ch|                                                                      |   #|
+||@ch|  Chapters:                                                           |   #|
 ||@ch|    1  one.gw               First                                     |   :|
 ||The|    2  parts/two.gw         Second                                    |   :|
 ||   |                                                                      |   :|
@@ -30,7 +30,7 @@ attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccc....................cccccccccccccccccccccccccccccc|
 |c...ccccccccccccccccccccccccccccccc.dddddddddccccccccccccccccccccccccccccccc....|
-|c...c......................................................................c....|
+|c...c...d..................................................................c....|
 |c...c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c...c|
 |c...c......................................................................c...c|
 |c...c......................................................................c...c|

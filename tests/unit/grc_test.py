@@ -29,7 +29,19 @@ ERRORS = [
     ('dialog DLG_A "T" 20 5\n page 1\nend', 6, "tabs control before"),
     ('dialog DLG_A "T" 20 5\n tabs ID_A 0 0 9 "A|B"\n page 3\nend', 7,
      "from 0 to 2"),
-    ("keymap k\n * Ctrl+M a.b\nend", 6, "arrives as Enter"),
+    ("keymap k\n * Ctrl+[ a.b\nend", 6, "arrives as Esc"),
+    ("keymap k\n * Ctrl+M a.b\nend", 6, "a.b needs a second key"),
+    ("keymap k\n * Esc Enter a.b\nend", 6, "cannot begin with Esc"),
+    # What a program does to the keys that are the same everywhere.
+    ('context KC_E\ncommand c.d "U"\nkeymap m\n KC_E F1 c.d\nend', 8,
+     "F1 is a.b elsewhere (e.grc:3)"),
+    ('context KC_E\ncontext KC_F in KC_E\ncommand c.d "U"\nkeymap m\n KC_E F2 c.d\n'
+     " KC_F F2 a.b\nend", 10, "F2 is c.d elsewhere (e.grc:9)"),
+    ("context KC_E\nown KC_E F2", 6, "F2 in KC_E hides nothing"),
+    ("context KC_E in KC_F", 5, "no context defined before"),
+    ('context KC_E\ncommand c.d "U"\nkeymap m\n KC_E Alt+X c.d\nend\nmenu MENU_A KC_E\n'
+     ' popup "&X"\n  separator\n end\n popup "&Y"\n  separator\n end\nend', 11,
+     'Alt+X cannot open "&X" in KC_E: it is c.d (e.grc:8)'),
     ("keymap k\n * Shift+a a.b\nend", 6, "write a shifted character"),
     ("keymap k\n * F13 a.b\nend", 6, "unknown key"),
     ("keymap k\n * F2 a.c\nend", 6, "unknown command a.c"),
@@ -58,6 +70,16 @@ ERRORS = [
     ('dialog DLG_A "T" 20 5\n edit ID_A 0 0 9\n edit ID_A 0 1 9\nend', 7,
      "used twice"),
     ('dialog DLG_A "T" 20 5\n knob ID_A 0 0 9\nend', 6, "unknown control"),
+    # Every field and button has a marked letter of its own, and O and C are free.
+    ('dialog DLG_A "T" 20 5\n label - 0 0 9 "x"\n edit ID_A 0 1 9\nend', 5,
+     "a edit at 0,1 has no label with a marked letter"),
+    ('dialog DLG_A "T" 20 5\n button ID_A 0 0 9 "x"\nend', 5, '"x" has no marked letter'),
+    ('dialog DLG_A "T" 20 5\n check ID_A 0 0 9 "&x"\n check ID_B 0 1 9 "a&x"\nend', 5,
+     '"&x" and "a&x" have the same marked letter'),
+    ('dialog DLG_A "T" 20 5\n check ID_A 0 0 9 "&oat"\n button IDOK 0 1 9 "OK"\nend', 5,
+     'Alt+O is OK in a dialog; "&oat" can have A'),
+    ('dialog DLG_A "T" 20 5\n label - 0 0 9 "&x"\n edit ID_A 0 0 9\n edit ID_B 0 1 9 with\nend',
+     5, "nothing with a marked letter is before the edit at 0,1"),
 ]
 HELP_ERRORS = [
     ("stray", 1, "before the first @topic"),
@@ -200,6 +222,21 @@ def main():
         check(got == want, "bindings %r" % got)
     os.replace("k0.grc", "ok.grc")
 
+    # O and C where nothing else is free: told, but no mistake. A test's dialog is
+    # not looked at, and the DOS edition has no twins of the key maps.
+    write("d.grc", BASE + 'dialog DLG_A "T" 20 5\n check ID_A 0 0 9 "&o"\n'
+          ' check ID_B 0 1 9 "&x"\n edit ID_C 9 1 5 with\n button IDOK 0 2 9 "OK"\nend\n'
+          'dialog DLG_B "T" 20 5 test\n check - 0 0 9 "o"\nend\n'
+          "keymap mvt inherits m\n  * F2 a.b\nend\nkeymap k inherits mvt\nend\n")
+    write("out.lst", "keymap mvt\n")
+    r = subprocess.run([sys.executable, GRC, "--notes", "--leave-out", "out.lst", "-o", "dos",
+                        "d.grc"], capture_output=True, text=True)
+    check(r.returncode == 0 and r.stdout == 'DLG_A: Alt+O is not OK but "&o"\n',
+          "letters of a dialog: %r %r" % (r.stdout, r.stderr))
+    with open("dos/gusres.c") as f:
+        c = f.read()
+    check('"k"' in c and '"mvt"' not in c, "a key map left out")
+
     # The constants of the kit do not depend on what the modules define: its
     # tests are linked with other resources than the library was compiled for.
     res = [os.path.join(TOP, "src", "res", f) for f in os.listdir(os.path.join(TOP, "src", "res"))
@@ -230,7 +267,7 @@ def main():
     check(os.stat("out/gusres.h").st_mtime == 1, "unchanged file rewritten")
     print("%s grc_test.py (%d cases)" % ("FAIL" if fails else "PASS",
                                          len(ERRORS) + len(HELP_ERRORS) +
-                                         len(HELP_FITS) + 12))
+                                         len(HELP_FITS) + 14))
     return 1 if fails else 0
 
 

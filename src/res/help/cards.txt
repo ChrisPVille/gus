@@ -7,7 +7,7 @@ Cards is an address book: people and companies with their telephone numbers, add
   letters      letters     jump to a name
   Enter        Enter       [[cards.edit|edit the contact]]
 @for cards.add
-  Ins, F7      Esc 7       a new contact
+  Ctrl+N, Ins  Ctrl+N      a new contact
 @for cards.duplicate
   F5           Esc 5       a new contact that begins as a copy
 @for cards.delete
@@ -17,13 +17,14 @@ Cards is an address book: people and companies with their telephone numbers, add
   Ctrl+F       Ctrl+F      [[cards.find|find]]
   F4           Esc 4       show one category
   F6           Esc 6       [[cards.history|history]]: events, notes and documents
-  Ctrl+A       Ctrl+A      show all contacts again
+  Ctrl+A, Esc  Ctrl+A      show all contacts again
 @for cards.sort
   F9           Esc 9       sort the list
 @for edit.copy
   Ctrl+C       Ctrl+C      copy the address, to paste it into a letter
   Ctrl+Z       Ctrl+Z      take back the last change
-  Ctrl+W       Ctrl+W      save
+  Ctrl+S       Esc -       save
+  Ctrl+W       Ctrl+W      close the window
 
 A deleted contact comes back with Undo. What you change is saved by itself as soon as you pause, and Save does it at once. Undo goes back over that, as far as to when the file was opened. At the right of the last line you see when all is saved; "file not written" means that there is no room, or that the file cannot be written: your changes are kept beside it, and GUS goes on trying.
 
@@ -39,7 +40,7 @@ A birthday or an anniversary is a date such as 1990-05-17 or 17 May 1990. Catego
 Cal shows birthdays and anniversaries every year.
 
 @all
-Notes opens a window for text of any length. In it Ctrl+W keeps the text.
+Notes opens a window for text of any length. In it Save (Ctrl+S, Esc - on a VT100) keeps the text.
 
 @for cards.dial
 Dial (Ctrl+T) has a modem call the highlighted contact. If there are several numbers, you choose one. The modem is that of a connection in Terminal; see [[termconn|Connections]]. When it has dialled, lift the receiver.
@@ -49,7 +50,7 @@ Dial (Ctrl+T) has a modem call the highlighted contact. If there are several num
 Press Ctrl+F and type a part of anything on the card: a name, a town, some digits of a telephone number. With each letter the list becomes shorter. Capitals make no difference. A name of a field with a colon looks in that field only: city: york. Enter or an arrow key goes back to the list, where Enter opens the highlighted contact. While not all contacts are shown the line above the list says so; Ctrl+A, or Ctrl+F and Enter without a text, shows all again.
 
 @for cards.category cards.all
-Category in the View menu shows the contacts of one category. It works together with Find. Ctrl+A shows all contacts again.
+Category in the View menu shows the contacts of one category. It works together with Find. Ctrl+A or Esc shows all contacts again.
 
 Export and Print use the contacts that are shown, in the order that is shown.
 

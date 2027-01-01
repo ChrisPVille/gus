@@ -484,7 +484,7 @@ static void test_validation(void)
     cw_go("A1");
     KEYS("pink\r", ok);
     CHECK_EQ(w->mode, CM_EDIT);         /* and he goes on typing */
-    send("\033");
+    send("\033\033");
     CHECK_STR(cw_show("A1"), "");
     send("Red\r");
     CHECK_STR(cw_show("A1"), "Red");
@@ -495,9 +495,9 @@ static void test_validation(void)
     send("9\r");
     KEYS("10\r", ok);
     CHECK(w->mode == CM_EDIT);
-    send("\033");
+    send("\033\033");
     KEYS("=B1*2\r", ok);        /* its result is too large */
-    send("\033");
+    send("\033\033");
     send("=B1-2\r");
     CHECK_STR(cw_show("B2"), "7");
     /* A value that becomes wrong is marked. */
@@ -635,7 +635,7 @@ static void test_past(void)
 {
     static const Step who[] = { { 0, 0, see_past }, { 0, "\r", 0 } };
     static const Step cmp[] = {
-        { 0, "\033[B", 0 }, { 0, "\033c", 0 }, { 0, 0, see_diff },
+        { 0, "\033[B", 0 }, { 0, "\033m", 0 }, { 0, 0, see_diff },
         { 0, "\r", 0 }
     };
     static const Step restore[] = { { 0, "\033[B", 0 }, { 0, "\033r", 0 } };

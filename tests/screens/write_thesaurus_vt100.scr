@@ -5,7 +5,7 @@ text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
 |+------------------------------------ t.gw ------------------------------------+|
 ||A G+----------------------------- Thesaurus ------------------------------+   ^|
-||Xyz|                                                                      |   :|
+||Xyz|  Meanings:                                                           |   :|
 ||   |  Meanings of "garden":                     Words:                    |   :|
 ||   |   noun plot, yard, allotment                plot                     |   #|
 ||   |                                             yard                     |   :|
@@ -30,7 +30,7 @@ attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccc......ccccccccccccccccccccccccccccccccccccc|
 |c...cccccccccccccccccccccccccccccc.ddddddddddccccccccccccccccccccccccccccccc....|
-|ceeec......................................................................c...c|
+|ceeec..d...................................................................c...c|
 |c...c...............................................d......................c...c|
 |c...c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa....dddd.....................c....|
 |c...c......................................................................c...c|

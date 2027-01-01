@@ -218,12 +218,12 @@ static void test_dialog(void)
 
 static void pick_said(void)
 {
-    SAID("Dialog: Fruit\nPear, 2 of 3");
+    SAID("Dialog: Fruit\nChoose one: Pear, 2 of 3");
 }
 
 static void plum_said(void)
 {
-    SAID("\nPlum, 3 of 3");
+    SAID("\nChoose one: Plum, 3 of 3");
 }
 
 static void test_list(void)

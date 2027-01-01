@@ -18,7 +18,7 @@ On the page Index type the first letters of what you look for: the highlight goe
 
 F1 on a highlighted line of a menu opens the page where that command is described, at the place, and F1 in a dialog the page about the dialog.
 
-Help is a window like any other: move to your work with Next Window and come back later. Opened from a dialog or a menu it stays in front until you close it with Esc or L.
+Help is a window like any other: move to your work with Next Window and come back later. Opened from a dialog or a menu it stays in front until you close it. Esc closes it as well, on a VT100 pressed twice.
 
 @topic menus Menus
 F10 (PF1 on a VT100) opens the first menu, and closes it again. Alt and the marked letter of a title opens that menu at once; where there is no Alt key, press Esc and then the letter.
@@ -43,12 +43,13 @@ A dialog asks for what a command needs to know.
   Enter             press the button drawn bold, usually OK, or the button you are on
   Space             press a button, switch a check box
   Esc               leave without doing anything
+  Ctrl+PgDn, PgUp   the next page, the page before
 
 MARKED LETTERS
 
-Alt and a marked letter goes straight to a field or presses a button. Outside of fields you type into and of lists, the letter alone is enough: Y answers Yes.
+Alt and a marked letter goes straight to a field or presses a button. Where no field has the letter, Alt+O is OK and Alt+C is Cancel. Fields that stand side by side can share a letter: press it again for the next one. Outside of fields you type into and of lists, the letter alone is enough: Y answers Yes.
 
-A VT100 has no Alt key, and here Esc does not stand in for it: Esc cancels the dialog. To use a marked letter while in a text field or list, leave it with Tab first, then press the letter.
+A VT100 has no Alt key, and here Esc does not stand in for it: Esc cancels the dialog. Press PF1 and then the letter. PF1 and then Tab is Shift+Tab. On other keyboards F10 does the same.
 
 FIELDS
 

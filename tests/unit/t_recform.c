@@ -153,7 +153,7 @@ static void close_it(void)
 static void test_memo(void)
 {
     static const Step keep[] = {
-        KEY(SK_END), KEY('!'), KEY(SK_ENTER), KEY('+'), KEY(SK_CTRL | 'W')
+        KEY(SK_END), KEY('!'), KEY(SK_ENTER), KEY('+'), KEY(SK_CTRL | 'S')
     };
     static const Step drop[] = {
         KEY('?'), { 0, NULL, close_it }, KEY(SK_ALT | 'n')
@@ -176,7 +176,7 @@ static void test_memo(void)
         text[i] = (char)(i == 3000 ? '\n' : 'a' + i % 26);
     text[REC_TEXT_MAX] = 0;
     {
-        static const Step save[] = { KEY(SK_CTRL | 'W') };
+        static const Step save[] = { KEY(SK_CTRL | 'S') };
 
         SCRIPT(save);
         CHECK_EQ(rec_memo_edit("Notes", text, sizeof text), IDOK);

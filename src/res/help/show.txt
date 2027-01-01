@@ -5,14 +5,14 @@ Slides and presentations. A deck is written as an outline: a line for each title
   Enter      the next bullet; on an empty one a level up, and then a new slide
   Tab, Shift+Tab   a level lower or higher (Esc ; on a VT100)
 @for show.new
-  Alt+I      new slide (Esc i)
+  Ctrl+M     new slide (Esc I)
 @for show.notes
-  Alt+U      notes for the speaker (Esc u)
+  Alt+U      notes for the speaker (Esc U)
 @for show.slide show.outline notes.other
   F6         the slide as the audience sees it, and back (Esc |)
 @for show.list
   F9         the list of slides, and back (Esc %)
-  Alt+S      present (Esc s)
+  F5         present (Esc 5)
 
 Files, undo, versions, comments, find and spelling work as in [[write|Write]].
 
@@ -25,7 +25,7 @@ See also [[show.present|Presenting]], [[show.layouts|Layouts]], [[show.themes|De
 
 @topic show.present Presenting
 @for show.present show.here
-Alt+S (Esc s) shows the slides on the whole screen, from the first one. Present from Here in the Slides menu begins with the slide you are at.
+F5 (Esc 5) shows the slides on the whole screen, from the first one. Present from Here (Shift+F5) in the Slides menu begins with the slide you are at.
 
   Space, Right, n    next step, then the next slide
   Bksp, Left, p      a step back
@@ -140,15 +140,16 @@ New from Template... makes a new deck like another one. To make a template, save
 @topic show.keys Keys of Show
 In the outline the keys of Write work as well: see [[write.keys|Keys of Write]].
 
-  Alt+S, Shift+F5   present
-  Alt+I          new slide
+  F5, Alt+5      present
+  Shift+F5       present from here
+  Ctrl+M, Alt+I  new slide
   Alt+U          speaker notes
   F6, Alt+|      slide or outline
   F9, Alt+%      list or outline
   Tab            a level lower
   Shift+Tab      a level higher
 @for edit.goto
-  F5, Alt+:      go to a slide
+  Ctrl+G         go to a slide
 
 On a VT100 press Esc, then the other key, instead of Alt.
 

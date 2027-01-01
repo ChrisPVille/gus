@@ -60,6 +60,7 @@ static int l_open(ScrCaps *caps)
         caps->cols = 80;
         caps->rows = 25;
         caps->pc_keys = 1;
+        caps->keys = SCR_K_LONG;
     } else if (r != GE_OK) {
         scr_tty_mute = 0;
         return r;

@@ -263,7 +263,7 @@ static int xfer_proc(TuiDlg *d, int msg, int id, void *ctx)
         tui_dlg_enable(d, ID_TM_Z, 0);
     tui_dlg_set_radio(d, ID_TM_Y);
     tui_dlg_enable(d, ID_TM_XK, send);
-    tui_dlg_set_text(d, ID_TM_WHAT, tui_str(send ? STR_TM_WHAT_SEND
+    tui_dlg_mark(d, ID_TM_WHAT, tui_str(send ? STR_TM_WHAT_SEND
                                                  : STR_TM_WHAT_RECV));
     if (!send && os_dir_data(dir, sizeof dir) == GE_OK)
         tui_dlg_set_text(d, ID_TM_PATH, dir);

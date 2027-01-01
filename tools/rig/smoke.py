@@ -63,7 +63,7 @@ class Screen:
         while i < len(s):
             c = s[i]
             if c == "\033":
-                m = re.compile(r"\033(?:\[([?>]?)([\d;]*)([@-~])|([()])(.)|([0-9A-Z=>]))").match(s, i)
+                m = re.compile(r"\033(?:\[([?><]?)([\d;]*)([@-~])|([()])(.)|([0-9A-Z=>]))").match(s, i)
                 if not m:
                     if len(s) - i < 24:
                         break       # the end is still to come
@@ -148,6 +148,9 @@ class Screen:
             end = min(self.x + one, self.cols)
             self.cell[self.y][self.x:end] = [self.cell[self.y][self.x - 1]] * (end - self.x)
             self.x = end
+        elif final == "X":                  # erases, the cursor stays
+            end = min(self.x + one, self.cols)
+            self.cell[self.y][self.x:end] = [" "] * (end - self.x)
         elif final not in "hl":
             self.unknown.add(m.group(0)[1:])
 
@@ -233,11 +236,11 @@ RUN = [
     (("smoke-42", "Press any key"), b" "),
 ]
 
-VT = {"files": b"\033a", "view": b"\0333", "menu": b"\033OP", "add": b"\0337",
-      "palette": b"\033OS", "list": b"\0330", "chart": b"\033h", "sug": b"\033#"}
+VT = {"files": b"\033a", "view": b"\0333", "menu": b"\033OP", "add": b"\x0e",
+      "palette": b"\033OS", "list": b"\0330", "chart": b"\033b", "sug": b"\033#", "save": b"\033-"}
 PC = {"files": b"\033a", "view": b"\033OR", "menu": b"\033[21~",
-      "add": b"\033[18~", "palette": b"\033[21;3~",
-      "list": b"\033[21~\033wl", "chart": b"\033[23~",
+      "add": b"\x0e", "save": b"\x13", "palette": b"\033[21;3~",
+      "list": b"\033[21~\033wl", "chart": b"\033b",
       "sug": b"\033[21~\033lus"}      # emu2 cannot send Alt+Shift+3
 
 # Every module is opened and used a little, on all targets.
@@ -326,7 +329,7 @@ def plan(k):
         (("To do (1)", "Done (1)", "Buy a brush"), b"4"),
         (("[ ] ! Paint", "Title"), b"\x10", FULL),
         (("Print", "Chart"), b"\033fPLAN.PS\r", FULL),
-        (("1 of 2", Gone("Or file")), b"\x17"),
+        (("1 of 2", Gone("Or file")), k["save"]),
         (State("saved"), b"\033x"),
     ])
 
@@ -402,7 +405,7 @@ def slides(k):
         ("3  Outlook", k["palette"]),
         ("Command Palette", b"file.export\r"),
         ("Argument", b"SHOW.PS\r"),
-        (("Good", Gone("Argument")), b"\x17"),
+        (("Good", Gone("Argument")), k["save"]),
         ("Save", b"TALK.GS\r"),
         (("TALK.GS", "Good", Gone("File name")), b"\033x"),
     ]
@@ -494,16 +497,81 @@ def calendar(k):
         ("New Event", b"Dentist\r"),
         (("Dent", "1 event"), k["add"]),
         ("New Event", b"Yoga\033h"),
-        ("Repeat", b"\033e2\r"),
+        ("Repeat", b"\033v2\r"),
         ("every 2 weeks", b"\r"),
         ("2 events", b"d"),
         (("Dentist", "Yoga"), b"\033[B"),
         ("every 2 weeks", b"a"),
         (("Dentist", "Yoga"), b"\x10", FULL),
         (("Print Calendar", "How many"), b"\033m\033fCAL.PS\r", FULL),
-        (("Dentist", Gone("Or file")), b"\x17"),   # it may be saved already
+        (("Dentist", Gone("Or file")), k["save"]),   # it may be saved already
         (("Dentist", State("saved")), b"\033x"),
     ])
+
+# Only on the host: the key maps and the line.
+def saving(save, close, leave, note="Recent documents"):
+    """Writes, saves, closes and leaves by these keys."""
+    return [
+        (("GUS Desk", "Recent documents"), b"\x0e"),
+        (("New Document", "Write"), b"\r"),
+        ("INS", b"Dear Ada,"),
+        ("Dear Ada,", save),
+        ("File name", b"ADA.GW\r"),
+        ((Name("ada.gw"), "Dear Ada,", Gone("File name")), close),
+        (("Recent documents", Name("ada.gw"), note, Gone("Dear Ada,")), leave),
+    ]
+
+# The first session on a terminal without Alt says so, for some seconds: the
+# emulator of the CMMC-68 is too fast to look at it.
+TOLD = [(RUN[0][0] + ("press Esc, then the key",), RUN[0][1])] + RUN[1:]
+
+# A terminal with Alt and the long key codes, without flow control: Ctrl+H is
+# Replace and not Backspace, and a lone Esc is never a prefix.
+XTERM = [
+    (("GUS Desk", "Recent documents"), b"\x0e"),
+    (("New Document", "Write"), b"\r"),
+    ("INS", b"one two\033[104;5u"),
+    (("Replace", "Replace with"), b"\033"),
+    (("one two", Gone("Replace with")), b"\033"),
+    (("one two", Gone("now a key")), b"f"),
+    ("one twof", b"\033f"),
+    (("Save As", "Ctrl+Q"), b"\033[21~"),
+    (("one twof", Gone("Save As")), b"\x11"),
+    (("Save the changes", "Untitled"), b"n"),
+]
+
+# The line has flow control: Ctrl+S, meant as Save, stops the output. When it
+# goes on, the last line says what happened.
+HELD = [
+    (("GUS Desk", "Recent documents"), b"\x0e"),
+    (("New Document", "Write"), b"\r"),
+    ("INS", b"word"),
+    ("word", b"\x13"),
+    ("word", b" and more"),
+] + [("word", b"")] * 8 + [
+    (("word", Gone("and more")), b"\x11"),
+    (("word and more", "Ctrl+S stopped the screen. Save: Esc -"), b"\033x"),
+    (("Save the changes", "Untitled"), b"n"),
+]
+
+def host_keys(gus, d, env, show):
+    """A short session under each of these settings."""
+    def run(term, settings, steps):
+        ini = os.path.join(d, ".gus", "gus.ini")
+        os.makedirs(os.path.dirname(ini), exist_ok=True)
+        with open(ini, "w") as f:
+            f.write("home.dir=.\n" + settings)     # file dialogs begin here
+        for name in "ada.gw", "ADA.GW":
+            if os.path.exists(os.path.join(d, name)):
+                os.remove(os.path.join(d, name))
+        bad = on_pty(gus, d, dict(env, TERM=term), 24, steps, show, 30)
+        os.remove(ini)
+        return bad
+
+    return run("xterm", "", saving(b"\x13", b"\x17", b"\x11", "Ctrl+W closes now. Save is Ctrl+S")) or run("xterm", "", XTERM) or \
+        run("vt100", "keymap=classic\n", saving(b"\x17", b"\033-", b"\033x")) or \
+        run("vt100", "flow=on\n", saving(b"\033-", b"\x17", b"\033x")) or \
+        run("vt100", "flow=on\n", HELD)
 
 # Only on DOS: a session that needs most overlays of GUS.EXE in turn.
 OVERLAYS = [
@@ -638,7 +706,7 @@ def host(build, show):
     make_files(d)
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
            "GUSLIB": os.path.join(build, "gen")}
-    return on_pty([os.path.join(build, "host", "gus")], d, env, 24, RUN + scenario(VT), show, 30) or \
+    return on_pty([os.path.join(build, "host", "gus")], d, env, 24, TOLD + scenario(VT), show, 30) or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60) or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, plan(VT), show, 30) or \
         not printed(d, "plan.ps") or \
@@ -651,6 +719,7 @@ def host(build, show):
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, calendar(VT), show, 30) or \
         not printed(d, "cal.ps") or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, exchange(VT), show, 30) or \
+        host_keys([os.path.join(build, "host", "gus")], d, env, show) or \
         recovery([os.path.join(build, "host", "gus")], d, env, show)
 
 def recovery(gus, d, env, show):

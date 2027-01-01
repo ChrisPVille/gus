@@ -399,6 +399,26 @@ static int set_view(PlWin *w, int i, const RecSort *o)
     return GE_OK;
 }
 
+void pl_hint(const PlWin *w)
+{
+    static const u16 cmds[] = {
+        CMD_PLAN_NEW, CMD_PLAN_EDIT, CMD_PLAN_FIND
+    };
+    char key[GUS_COUNT(cmds)][12], buf[120];
+    u16 i;
+
+    if (tui_win_active() != w->win)
+        return;
+    for (i = 0; i < GUS_COUNT(cmds); i++)
+        tui_key_label(cmds[i], KC_PLAN, key[i], sizeof key[i]);
+    if (w->finding || w->show.find[0])
+        gus_fmt(buf, sizeof buf, tui_str(STR_PL_HINT_FIND), key[1],
+                tui_esc_name());
+    else
+        gus_fmt(buf, sizeof buf, tui_str(STR_PL_HINT), key[0], key[1], key[2]);
+    tui_status_hint(buf);
+}
+
 void pl_show(PlWin *w)
 {
     RecFilter *f = (RecFilter *)mem_palloc(sizeof *f);
@@ -434,6 +454,7 @@ void pl_show(PlWin *w)
     pl_seek(w, id);
     pl_layout(w);
     w->due = 1;
+    pl_hint(w);
 }
 
 /* Only the text to be found has changed: the lists repaint what differs. */
@@ -478,25 +499,12 @@ void pl_seek(PlWin *w, u32 id)
 
 /* ================= the window ================= */
 
-static void hint(void)
-{
-    static const u16 cmds[] = {
-        CMD_PLAN_NEW, CMD_PLAN_EDIT, CMD_PLAN_FIND
-    };
-    char key[GUS_COUNT(cmds)][12], buf[120];
-    u16 i;
-
-    for (i = 0; i < GUS_COUNT(cmds); i++)
-        tui_key_label(cmds[i], KC_PLAN, key[i], sizeof key[i]);
-    gus_fmt(buf, sizeof buf, tui_str(STR_PL_HINT), key[0], key[1], key[2]);
-    tui_status_hint(buf);
-}
-
 static void find_mode(PlWin *w, int on)
 {
     if (w->finding == on)
         return;
     w->finding = (u8)on;
+    pl_hint(w);
     pl_damage_head(w);
     pl_put_cursor(w);
 }
@@ -539,6 +547,7 @@ static int letter(PlWin *w, u16 key)
                          NULL);
     else if (gus_isalpha(key) || key >= 0xC0) {
         w->finding = 1;
+        pl_hint(w);
         w->show.find[0] = 0;
         return find_key(w, key);
     } else
@@ -607,7 +616,7 @@ static int event(TuiWin *win, const TuiEvent *ev)
         return 0;                       /* the window is just opening */
     switch (ev->type) {
     case TUI_EV_FOCUS:
-        hint();
+        pl_hint(w);
         if (pl_today() != w->show.today)
             pl_show(w);                 /* another day: it is late */
         w->due = 1;
@@ -621,6 +630,13 @@ static int event(TuiWin *win, const TuiEvent *ev)
         pl_layout(w);
         return 0;
     case TUI_EV_KEY:
+        if (ev->key == SK_ESC && (w->finding || w->show.find[0])) {
+            w->finding = 0;
+            w->show.find[0] = 0;
+            pl_show(w);
+            pl_put_cursor(w);
+            return 1;
+        }
         if (ev->key == SK_BKSP && w->show.find[0])
             find_mode(w, 1);
         return w->finding && find_key(w, ev->key);
@@ -764,7 +780,7 @@ int pl_new_window(RecBook *b, const PlShow *show)
     pl_wins = w;
     pl_show(w);
     rec_list_begin(&w->list[0]);
-    hint();
+    pl_hint(w);
     return GE_OK;
 }
 

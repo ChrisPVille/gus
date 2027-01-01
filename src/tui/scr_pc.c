@@ -169,14 +169,17 @@ u16 scr_pc_key(u16 bios, u8 shift)
         return (u16)(k ? SK_ALT | k : 0);
     }
     switch (c) {
+    /* Ctrl+H, Ctrl+I and Ctrl+M have the scan codes of their letters. */
     case 8:
-        return SK_BKSP;
+        return scan == 0x23 ? SK_CTRL | 'H' : SK_BKSP;
     case 9:
-        return SK_TAB;
+        return scan == 0x17 ? SK_CTRL | 'I' : SK_TAB;
     case 10:                    /* Ctrl+Enter, unless it is Ctrl+J */
         return scan == 0x24 ? SK_CTRL | 'J' : SK_CTRL | SK_ENTER;
     case 13:
-        return SK_ENTER;
+        return scan == 0x32 ? SK_CTRL | 'M' : SK_ENTER;
+    case ' ':
+        return shift & 4 && !(shift & 8) ? SK_CTRL | ' ' : ' ';
     case 27:
         return SK_ESC;
     case 127:
@@ -271,6 +274,7 @@ static int p_open(ScrCaps *caps)
     caps->hide_cursor = 1;
     caps->mouse = vid.has_mouse;
     caps->pc_keys = 1;
+    caps->keys = SCR_K_LONG;
     memset(&mouse, 0, sizeof mouse);
     if (vid.has_mouse)
         os_mouse_get(&mouse.x, &mouse.y, &mouse.buttons);

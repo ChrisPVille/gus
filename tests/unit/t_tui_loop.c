@@ -42,7 +42,7 @@ static void test_route(void)
 
 static void see_meta(void)
 {
-    CHECK(tk_shows(23, "press a letter"));
+    CHECK(tk_shows(23, "now a key"));
 }
 
 static void see_menu(void)
@@ -53,7 +53,7 @@ static void see_menu(void)
 
 static void see_no_meta(void)
 {
-    CHECK(!tk_shows(23, "press a letter"));
+    CHECK(!tk_shows(23, "now a key"));
 }
 
 static void test_meta(void)
@@ -82,8 +82,10 @@ static void test_meta(void)
     CHECK(p->chars == 0 && tui_modal() == NULL);
     RUN(fast);
     CHECK_EQ(p->chars, 0);
+    p->keys = 0;
     RUN(twice);
     CHECK(p->chars == 1 && p->last == 'e');
+    CHECK_EQ(p->keys, 2);                   /* Esc Esc is Esc itself */
     RUN(none);
     CHECK(p->chars == 1 && p->last == (SK_ALT | 'k'));
     RUN(tab);                               /* bound: window.next */
@@ -91,9 +93,29 @@ static void test_meta(void)
     /* A window that wants Esc for itself gets it. */
     panes[0].eat = TUI_EV_KEY;
     RUN(twice);
-    CHECK_EQ(panes[0].keys, 3);
+    CHECK_EQ(panes[0].keys, 2);
     CHECK_EQ(panes[0].last, 'e');
     CHECK(vterm_matches_screen(&tt_vt));
+    tk_close();
+
+    /* A terminal with Alt: a lone Esc is never a prefix, unless the setting
+     * says so. */
+    CHECK(tk_open_tty("xterm", 80, 24, 0));
+    tk_pane(1, 0, 1, 40, 10, TW_DOC);
+    CHECK(!tui_esc_first());
+    RUN(none);
+    CHECK(p->chars == 1 && p->last == 'k' && p->keys == 2);
+    tui_esc_set(TUI_ESC_FIRST);
+    RUN(none);
+    CHECK(p->last == (SK_ALT | 'k'));
+    tui_esc_set(TUI_ESC_AUTO);
+    tk_close();
+    CHECK(tk_open_tty("vt100", 80, 24, 0));
+    tui_esc_set(TUI_ESC_PLAIN);
+    tk_pane(1, 0, 1, 40, 10, TW_DOC);
+    RUN(none);
+    CHECK(p->chars == 1 && p->last == 'k');
+    tui_esc_set(TUI_ESC_AUTO);
     tk_close();
 }
 

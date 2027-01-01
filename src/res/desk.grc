@@ -48,7 +48,7 @@ context KC_HOME
 context KC_FILES
 context KC_VIEW
 
-keymap cua
+keymap classic
   *        Alt+G         desk.home
   *        Alt+A         desk.files
   *        Alt+R         desk.run
@@ -112,7 +112,7 @@ keymap cua
   KC_VIEW  F3            window.close
 end
 
-keymap vt100
+keymap classicvt
   KC_FILES Alt+Up        edit.pageup
   KC_FILES Alt+Down      edit.pagedown
   KC_FILES Esc <         edit.top
@@ -121,6 +121,33 @@ keymap vt100
   KC_VIEW  Alt+Down      edit.pagedown
   KC_VIEW  Esc <         edit.top
   KC_VIEW  Esc >         edit.bottom
+end
+
+keymap modern
+  KC_HOME Home            edit.top
+  KC_HOME Alt+<           edit.top
+  KC_HOME End             edit.bottom
+  KC_HOME Alt+>           edit.bottom
+  KC_FILES *               files.tagall
+  KC_FILES Ctrl+A          files.tagall
+  KC_FILES PgUp            edit.pageup
+  KC_FILES Alt+Up          edit.pageup
+  KC_FILES PgDn            edit.pagedown
+  KC_FILES Alt+Down        edit.pagedown
+  KC_FILES Home            edit.top
+  KC_FILES Alt+<           edit.top
+  KC_FILES End             edit.bottom
+  KC_FILES Alt+>           edit.bottom
+  KC_VIEW PgUp            edit.pageup
+  KC_VIEW -               edit.pageup
+  KC_VIEW Alt+Up          edit.pageup
+  KC_VIEW PgDn            edit.pagedown
+  KC_VIEW Space           edit.pagedown
+  KC_VIEW Alt+Down        edit.pagedown
+  KC_VIEW Home            edit.top
+  KC_VIEW Alt+<           edit.top
+  KC_VIEW End             edit.bottom
+  KC_VIEW Alt+>           edit.bottom
 end
 
 # ---- strings: command line ----
@@ -152,7 +179,9 @@ string STR_HOME_KEYS "~Enter~ Open  ~%s~ Menu  ~%s~ Help"
 # The values of the settings as they are shown, in the order of src/desk/dkset.c.
 string STR_SET_TERMS "Automatic\nVT100\nVT102\nVT220\nANSI\nxterm\nLines only"
 string STR_SET_THEMES "Automatic\nMonochrome\nBlue\nDark\nPlain"
-string STR_SET_KEYS "Automatic\nVT100\nPC\nWordStar\n1-2-3"
+string STR_SET_KEYS "Automatic\nModern\nClassic\nWordStar\n1-2-3"
+string STR_SET_ESCS "Automatic\nBefore a key\nOnly Esc"
+string STR_SET_FLOWS "Auto\nOn\nOff"
 string STR_SET_DRIVERS "PostScript\nPCL\nPlain text"
 string STR_SET_PAPERS "A4\nLetter\nLegal\nA5"
 string STR_SET_DATES "month/day/year\nday/month/year"
@@ -266,7 +295,7 @@ string STR_VIEW_BINARY "Binary file, %lu byte%{|s}, %s"
 string STR_VIEW_HINT "~%s~ Wrap  ~%s~ Hexadecimal  ~%s~ Close"
 
 # ---- menus ----
-menu MENU_DESK
+menu MENU_DESK KC_HOME KC_FOUND
   popup "&File"
     item "&New..." file.new
     item "&Open..." file.open
@@ -329,7 +358,7 @@ menu MENU_DESK
   end
 end
 
-menu MENU_FILES
+menu MENU_FILES KC_FILES
   popup "&File"
     item "&New..." file.new
     item "&Open..." file.open
@@ -404,7 +433,7 @@ menu MENU_FILES
   end
 end
 
-menu MENU_VIEW
+menu MENU_VIEW KC_VIEW
   popup "&File"
     item "&New..." file.new
     item "&Open..." file.open
@@ -449,15 +478,15 @@ end
 
 # ---- dialogs ----
 dialog DLG_UNSAVED "Unsaved Documents" 62 16
-  text   -                2  1 56 1 "GUS ended before these documents were given a name."
+  label  -                2  1 56   "GUS ended before these documents were &given a name."
   list   ID_UNSAVED_LIST  2  3 56 8
   button IDOK             8 12 12 "&Open" default
   button ID_UNSAVED_DROP 24 12 12 "&Discard"
   button IDCANCEL        40 12 12 "&Close"
 end
 
-dialog DLG_SETTINGS "Settings" 62 19
-  group  -              1  0 58 5 "Screen and keys"
+dialog DLG_SETTINGS "Settings" 62 20
+  group  -              1  0 58 6 "Screen and keys"
   label  -              3  1 16 "&Terminal type:"
   combo  ID_SET_TERM   20  1 14
   label  -             36  1 21 "(from the next start)"
@@ -466,24 +495,28 @@ dialog DLG_SETTINGS "Settings" 62 19
   label  -              3  3 16 "&Key map:"
   combo  ID_SET_KEYS   20  3 14
   text   ID_SET_FPU    36  2 21 2 "                                           "
-  group  -              1  5 58 5 "Printing"
-  label  -              3  6 16 "&Printer:"
-  edit   ID_SET_QUEUE  20  6 36 max=60
-  label  -              3  7 16 "Printer &driver:"
-  combo  ID_SET_DRIVER 20  7 14
-  label  -              3  8 16 "P&aper:"
-  combo  ID_SET_PAPER  20  8 14
-  group  -              1 10 58 5 "You"
-  label  -              3 11 16 "&Name:"
-  edit   ID_SET_NAME   20 11 36 max=40
-  label  -              3 12 16 "&Initials:"
-  edit   ID_SET_INIT   20 12 8 max=6
-  label  -             31 12 21 "Tasks d&ue, for days:"
-  edit   ID_SET_DAYS   53 12 4 max=2 num
-  label  -              3 13 16 "Date o&rder:"
-  combo  ID_SET_DATES  20 13 17
-  check  ID_SET_HELPER 38 13 19 "&Formula helper"
-  button IDOK          10 15 10 "OK" default
-  button IDCANCEL      24 15 10 "Cancel"
-  button ID_SET_KEEP   38 15 14 "Hi&story..."
+  label  -              3  4 16 "&Esc key:"
+  combo  ID_SET_ESC    20  4 14
+  label  -             36  4 14 "&Flow control:"
+  combo  ID_SET_FLOW   50  4  8
+  group  -              1  6 58 5 "Printing"
+  label  -              3  7 16 "&Printer:"
+  edit   ID_SET_QUEUE  20  7 36 max=60
+  label  -              3  8 16 "Printer &driver:"
+  combo  ID_SET_DRIVER 20  8 14
+  label  -              3  9 16 "P&aper:"
+  combo  ID_SET_PAPER  20  9 14
+  group  -              1 11 58 5 "You"
+  label  -              3 12 16 "&Name:"
+  edit   ID_SET_NAME   20 12 36 max=40
+  label  -              3 13 16 "&Initials:"
+  edit   ID_SET_INIT   20 13 8 max=6
+  label  -             31 13 21 "Tasks d&ue, for days:"
+  edit   ID_SET_DAYS   53 13 4 max=2 num
+  label  -              3 14 16 "Date o&rder:"
+  combo  ID_SET_DATES  20 14 17
+  check  ID_SET_HELPER 38 14 19 "For&mula helper"
+  button IDOK          10 16 10 "OK" default
+  button IDCANCEL      24 16 10 "Cancel"
+  button ID_SET_KEEP   38 16 14 "Hi&story..."
 end

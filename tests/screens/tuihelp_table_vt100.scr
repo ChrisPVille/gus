@@ -14,15 +14,15 @@ text
 ||7aa|                     button you are on                                :::  |
 ||8aa|   Space             press a button, switch a check box               :::  |
 ||9aa|   Esc               leave without doing anything                     :::  |
-||0aa|                                                                      :::  |
-||1aa| MARKED LETTERS                                                       :::  |
-||2aa|                                                                      :::  |
-|+---| Alt and a marked letter goes straight to a field or presses a        :::  |
-|    | button. Outside of fields you type into and of lists, the letter     :::  |
-|    | alone is enough: Y answers Yes.                                      :::  |
-|    |                                                                      :::  |
-|    | A VT100 has no Alt key, and here Esc does not stand in for it: Esc   :::  |
-|    | cancels the dialog. To use a marked letter while in a text field or  v::  |
+||0aa|   Ctrl+PgDn, PgUp   the next page, the page before                   :::  |
+||1aa|                                                                      :::  |
+||2aa| MARKED LETTERS                                                       :::  |
+|+---|                                                                      :::  |
+|    | Alt and a marked letter goes straight to a field or presses a        :::  |
+|    | button. Where no field has the letter, Alt+O is OK and Alt+C is      :::  |
+|    | Cancel. Fields that stand side by side can share a letter: press it  :::  |
+|    | again for the next one. Outside of fields you type into and of       :::  |
+|    | lists, the letter alone is enough: Y answers Yes.                    v::  |
 |    +----------------------------------------------------------------------+::  |
 |      ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::  |
 | Tab Link  Enter Follow  B Back  C Contents  I Index  Esc Close                 |

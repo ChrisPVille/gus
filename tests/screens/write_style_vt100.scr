@@ -5,7 +5,7 @@ text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
 |+------------------------------------ s.gw ------------------------------------+|
 ||TH+---------------------------- Style Checker -----------------------------+  ^|
-||Th|                                                                        |  #|
+||Th|  Figures:                                                              |  #|
 ||it|  40 words, 5 sentences, 3 paragraphs; sentences of 2 to 15 words       |  :|
 ||is|   Kincaid (school years)           3.6^  + Look for ----------------+  |  :|
 ||In|   ARI (school years)              -0.8#  | [X] Phrases              |  |  :|
@@ -30,7 +30,7 @@ attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccc......ccccccccccccccccccccccccccccccccccccc|
 |cddccccccccccccccccccccccccccccc.ddddddddddddddcccccccccccccccccccccccccccccc...|
-|c..c........................................................................c...|
+|c..c..d.....................................................................c...|
 |c..c........................................................................c..c|
 |c..c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c..........ccccccccccccccccc..c..c|
 |c..c..........................................c.....d....................c..c..c|

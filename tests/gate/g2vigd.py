@@ -60,7 +60,7 @@ def choice(w, label, value):
 
 
 def keep(w):
-    w.s.key("Ctrl+W")
+    w.s.key("Save")
     w.s.wait(lambda scr: scr.row(scr.rows - 1).endswith(" saved"), secs=120, what="save plan.grf")
     w.s.settle()
 
@@ -306,7 +306,7 @@ def _(w):
     s.type("Ask Bruno for his drill")
     s.wait("drill")
     s.palette("notes.check", "[ ] Ask Bruno")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.settle()
     plan(w)
     task(w, "Screws")
@@ -343,7 +343,7 @@ def _(w):
     s.wait("0 of")
     s.palette("plan.all")
     s.palette("notes.open", "[x] Screws, 200", "[x] Wood stain", "[ ] Ask Bruno")
-    s.key("Ctrl+W")
+    s.key("Save")
     plan(w)
     keep(w)
 
@@ -662,7 +662,7 @@ def _(w):
     s.palette("notes.other")
     s.palette("cal.open", "January 2027")
     event(w, "Station meeting", "2027-01-05", "9:00", "10:00", "Town hall")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait(lambda scr: scr.row(scr.rows - 1).endswith(" saved"))
     s.settle()
     s.palette("cal.meeting", "STATION MEETING", "2027-01-05, 9:00-10:00, Town hall", "To Do")

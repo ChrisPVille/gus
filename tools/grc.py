@@ -39,20 +39,25 @@ PREDEFINED_IDS = {"IDOK": 1, "IDCANCEL": 2, "IDYES": 3, "IDNO": 4,
 CONTROLS = {
     "label": (1, False, True, ()),
     "text": (2, True, None, ()),
-    "edit": (3, False, False, ("max", "num", "password")),
+    "edit": (3, False, False, ("max", "num", "password", "with")),
     "check": (4, False, True, ()),
     "radio": (5, False, True, ()),
     "list": (6, True, False, ()),
-    "combo": (7, False, False, ("edit", "max")),
+    "combo": (7, False, False, ("edit", "max", "with")),
     "group": (8, True, True, ()),
     "progress": (9, False, False, ()),
-    "button": (10, False, True, ("default",)),
+    "button": (10, False, True, ("default", "with")),
     "tabs": (11, False, True, ()),
     "tree": (12, True, False, ()),
     "grid": (13, True, False, ()),
 }
 PAGES = 9                   # of a tabs control
-OPTION_BITS = {"default": 1, "num": 2, "password": 4, "edit": 8}
+OPTION_BITS = {"default": 1, "num": 2, "password": 4, "edit": 8, "with": 16}
+# Key maps from before Phase 2A, kept for who knows them: their keys may hide a
+# menu or a key that is the same everywhere (docs/phase2a/keys.md).
+OLD_MAPS = ("classic", "classicvt", "wordstar", "lotus", "testseq")
+# Keys that not every terminal can tell from Tab, Enter, Bksp and byte 0.
+UNSURE = [CTRL | 0x49, CTRL | 0x4D, CTRL | 0x48, CTRL | 0x20]
 
 NAME = re.compile(r"[A-Z][A-Z0-9_]*$")
 COMMAND = re.compile(r"[a-z0-9]+(\.[a-z0-9]+)*$")
@@ -130,15 +135,28 @@ def parse_key(name):
         raise Error("key '%s': write a shifted character as itself" % name)
     if mods & CTRL:
         c = chr(key).upper()
-        if c in "HIM[":
-            raise Error("key '%s' arrives as %s" % (name, {
-                "H": "Bksp", "I": "Tab", "M": "Enter", "[": "Esc"}[c]))
-        if not ("A" <= c <= "Z" or c in "\\]^_"):
+        if c == "[":
+            raise Error("key '%s' arrives as Esc" % name)
+        if not ("A" <= c <= "Z" or c in "\\]^_ "):
             raise Error("key '%s' cannot be sent by a terminal" % name)
         key = ord(c)
     elif mods & ALT:
         key = ord(chr(key).lower())
     return key | mods
+
+
+def key_name(key):
+    """The name of a key code, as a map writes it."""
+    base = key & 0xFFF
+    name = next((n for n, k in SPECIAL.items() if k == base), chr(base & 0xFF))
+    return "".join(p for p, bit in (("Shift+", SHIFT), ("Ctrl+", CTRL), ("Alt+", ALT))
+                   if key & bit) + (name.upper() if len(name) == 1 and key & ALT else name)
+
+
+def marked(label):
+    """The marked letter of a label, "" if it has none."""
+    m = re.search("&([^&])", label.replace("&&", ""))
+    return m.group(1).lower() if m else ""
 
 
 def second_key(key):
@@ -193,10 +211,14 @@ class Compiler:
         self.commands = []      # (name, title, help, arg)
         self.cmd_no = {}
         self.contexts = ["KC_GLOBAL"]
+        self.inside = {}        # context -> the one that has the rest of its keys
+        self.own = []           # (context, key, where): hides another on purpose
+        self.notes = []         # what the author should know, no errors
         self.strings = []       # (name, text)
         self.maps = []          # dict name, parent, binds, where
         self.menus = []         # (name, popups)
         self.marks = []         # (menu, letter, label, where) of the menu bars
+        self.menu_of = {}       # menu -> contexts of the windows that show it
         self.extends = []       # (label of a popup, lines to add, where)
         self.dialogs = []       # (name, title, w, h, controls)
         self.ids = dict(PREDEFINED_IDS)
@@ -207,6 +229,7 @@ class Compiler:
         self.out_funcs = set()
         self.out_topics = {}                        # (menu, command) -> where
         self.out_text = []      # (cut or change, string, words, where)
+        self.out_maps = {}      # key map -> where
 
     # ---- what an edition leaves out ----
     def read_list(self, path):
@@ -226,6 +249,8 @@ class Compiler:
                     self.out_topics.update((x, self.where) for x in t[1:])
                 elif t[0] == "function":
                     self.out_funcs.update(t[1:])
+                elif t[0] == "keymap":
+                    self.out_maps.update((x, self.where) for x in t[1:])
                 elif t[0] == "item" and len(t) > 2:
                     self.out_items.update(((t[1], x), self.where) for x in t[2:])
                 elif t[0] == "control" and len(t) == 3:
@@ -233,12 +258,15 @@ class Compiler:
                 elif t[0] in ("cut", "change") and len(t) > 2 and (t[0] == "cut" or len(t) == 4):
                     self.out_text.append((t[0], t[1], t[2:], self.where))
                 else:
-                    self.error("expected: command, item, topic, function, control, cut or change, and names")
+                    self.error("expected: command, item, topic, function, keymap, control, cut or change, and names")
 
     def leave_out(self):
         """Called when all files are read. A command keeps its number, but has
         no name and no title: it cannot be found, and the palette passes it
         over. Its keys, menu items and words of the menu of 1-2-3 go."""
+        for name, where in self.out_maps.items():
+            if not any(m["name"] == name for m in self.maps):
+                self.error("unknown key map %s" % name, where)
         if not (self.out_cmds or self.out_items or self.out_topics):
             return
         for name, where in self.out_cmds.items():
@@ -282,10 +310,17 @@ class Compiler:
             if do == "control":
                 for d in self.dialogs:
                     if d[0] == name:
-                        n = len(d[4])
-                        d[4][:] = [c for c in d[4] if c[1] != self.ids.get(words[0])]
-                        if len(d[4]) < n:
-                            break
+                        i = next((i for i, c in enumerate(d[4])
+                                  if c[1] == self.ids.get(words[0])), -1)
+                        if i < 0:
+                            continue
+                        # With the label in front of a field.
+                        label = CONTROLS["label"][0]
+                        fields = [CONTROLS[k][0] for k in ("edit", "combo", "list")]
+                        alone = not (i and d[4][i][0] & 15 in fields and
+                                     d[4][i - 1][0] & 15 == label and d[4][i - 1][1] == 0)
+                        del d[4][i - (not alone):i + 1]
+                        break
                 else:
                     self.error("no %s in %s" % (words[0], name), where)
                 continue
@@ -444,9 +479,21 @@ class Compiler:
         self.cmd_no[name] = len(self.commands)
 
     def top_context(self, t):
-        self.count(t, 2, 2, "context KC_NAME")
+        self.count(t, 2, 4, "context KC_NAME [in KC_OTHER]")
+        if len(t) == 3 or (len(t) == 4 and t[2] != "in"):
+            raise Error("expected: context KC_NAME [in KC_OTHER]")
         self.define(self.want_name(t[1], "KC_"))
         self.contexts.append(t[1])
+        if len(t) == 4:
+            if t[3] not in self.contexts[1:-1] or t[3] in self.inside:
+                raise Error("%s is no context defined before, or itself in another" % t[3])
+            self.inside[t[1]] = t[3]
+
+    def top_own(self, t):
+        """own KC_NAME KEY...: here these keys of everywhere, or of the context
+        around it, mean something else, and docs/phase2a/keys.md says so."""
+        self.count(t, 3, 99, "own KC_NAME KEY...")
+        self.own += [(t[1], parse_key(k), self.where) for k in t[2:]]
 
     def top_string(self, t):
         self.count(t, 3, 3, 'string STR_NAME "text"')
@@ -484,6 +531,8 @@ class Compiler:
             t[1:3] = ["Alt+" + t[2]]
         pre = 0
         if len(t) >= 4 and is_key(t[2]):
+            if t[1] == "Esc":
+                raise Error("a sequence cannot begin with Esc; write Alt+%s" % t[2])
             pre = parse_key(t.pop(1))
             if pre < 0x100:
                 raise Error("a sequence cannot begin with a character")
@@ -546,12 +595,13 @@ class Compiler:
 
     # ---- menus ----
     def top_menu(self, t):
-        self.count(t, 2, 2, "menu MENU_NAME")
+        self.count(t, 2, 9, "menu MENU_NAME [KC_NAME...]")
         self.menus.append((t[1], []))
         self.stack = [self.menus[-1][1]]
         self.block = self.in_menu
         self.menu_errors = len(self.errors)
         self.define(self.want_name(t[1], "MENU_"))
+        self.menu_of[t[1]] = [(c, self.where) for c in t[2:]]
 
     def top_extend(self, t):
         """Lines for every popup with this label, whatever file it is in."""
@@ -626,6 +676,71 @@ class Compiler:
                 self.error('Alt+%s cannot open "%s": it is %s everywhere (%s:%d)'
                            % ((letter.upper(), label) + bound[ord(letter)]), where)
 
+    def in_force(self, m):
+        """(context, key) -> (command, argument, where) of a map, with what it
+        inherits. None: the map says "none". First keys of sequences count."""
+        out, seen = {}, set()
+        while m and m["name"] not in seen:
+            seen.add(m["name"])
+            for ctx, pre, key, cmd, arg, where in m["binds"]:
+                out.setdefault((ctx, pre or key), (cmd and cmd[0], arg, where))
+            m = next((x for x in self.maps if x["name"] == m["parent"]), None)
+        return out
+
+    def around(self, ctx):
+        """The contexts that are asked for a key, one after the other."""
+        out = [ctx] + ([self.inside[ctx]] if ctx in self.inside else [])
+        return out + ["KC_GLOBAL"] * (ctx != "KC_GLOBAL")
+
+    def check_keys(self):
+        """What the maps of today promise (docs/phase2a/keys.md, a and f.3): no key
+        of a program hides one of its menus; none hides a key that means the same
+        everywhere unless a line "own" says that it shall; a key that some
+        terminals cannot tell from another is not the only one of its command."""
+        for menu, ctxs in self.menu_of.items():
+            for ctx, where in ctxs:
+                if ctx not in self.contexts:
+                    self.error("unknown context %s" % ctx, where)
+        own = {}
+        for ctx, key, where in self.own:
+            if ctx not in self.contexts:
+                self.error("unknown context %s" % ctx, where)
+            own[ctx, key] = where
+        used = set()
+        for m in self.maps:
+            force = self.in_force(m)
+            force = {k: v for k, v in force.items() if v[0]}
+            for (ctx, key), (cmd, arg, where) in force.items():
+                if m["name"] in OLD_MAPS:
+                    continue
+                for outer in self.around(ctx)[1:]:
+                    other = force.get((outer, key))
+                    if other and other[:2] != (cmd, arg):
+                        used.add((ctx, key))
+                        if (ctx, key) not in own:
+                            self.error("%s is %s elsewhere (%s:%d); if it shall be %s in %s, say "
+                                       "'own'" % ((key_name(key), other[0]) + other[2] + (cmd, ctx)),
+                                       where)
+                if key in UNSURE and not any(
+                        v[:2] == (cmd, arg) and k[0] == ctx and k[1] not in UNSURE
+                        for k, v in force.items()):
+                    self.error("%s cannot be told apart on every terminal: %s needs a second key"
+                               % (key_name(key), cmd), where)
+            if m["name"] in OLD_MAPS:
+                continue
+            for menu, letter, label, where in self.marks:
+                for ctx, _ in self.menu_of.get(menu, ()):
+                    for c in self.around(ctx):
+                        hit = force.get((c, ALT | ord(letter)))
+                        if hit:
+                            self.error('Alt+%s cannot open "%s" in %s: it is %s (%s:%d)' % (
+                                (letter.upper(), label, ctx, hit[0]) + hit[2]), where)
+                            break
+        if any(m["name"] not in OLD_MAPS for m in self.maps):
+            for (ctx, key), where in own.items():
+                if (ctx, key) not in used and ctx in self.contexts:
+                    self.error("%s in %s hides nothing" % (key_name(key), ctx), where)
+
     def popup_words(self, blob, popup):
         """Appends a popup to the blob and returns its place."""
         rows = []
@@ -652,7 +767,12 @@ class Compiler:
 
     # ---- dialogs ----
     def top_dialog(self, t):
-        self.count(t, 5, 5, 'dialog DLG_NAME "Title" WIDTH HEIGHT')
+        self.count(t, 5, 6, 'dialog DLG_NAME "Title" WIDTH HEIGHT [test]')
+        if len(t) == 6 and t[5] != "test":
+            raise Error("unknown option '%s'" % t[5])
+        self.letters = len(t) == 5
+        self.dlg_where = self.where
+        self.dlg_errors = len(self.errors)
         self.block = self.in_dialog
         self.dlg = [t[1], str(t[2]), 82, 26, []]
         self.page = 0
@@ -665,6 +785,8 @@ class Compiler:
     def in_dialog(self, t):
         if t == ["end"]:
             self.block = None
+            if self.letters and len(self.errors) == self.dlg_errors:
+                self.check_letters(self.dlg)
             return
         if t[0] == "page" and not isinstance(t[0], Str):
             self.count(t, 2, 2, "page NUMBER")
@@ -724,6 +846,70 @@ class Compiler:
                 raise Error("more than %d pages" % PAGES)
         self.dlg[4].append((kind | self.page << 4, no, x, y, w, h, flags, limit,
                             label))
+
+    def check_letters(self, dlg):
+        """Every field, list, box and button has a marked letter, and none stands
+        twice on a page (OWN-13). O and C are OK and Cancel, unless a label has no
+        other letter. Whose label is set by the program has to see to it."""
+        kinds = {v[0]: k for k, v in CONTROLS.items()}
+        name, where = dlg[0], self.dlg_where
+        found, label = [], ""           # (page, letter, label)
+        rows = set()                    # (page, y) where "with" has its letter
+
+        for c in dlg[4]:
+            kind, page, text = kinds[c[0] & 15], c[0] >> 4, c[8]
+            if kind in ("text", "progress"):
+                continue
+            if kind == "tabs":
+                found += [(0, marked(x), x) for x in text.split("|")]
+                label = ""
+                continue
+            if kind in ("label", "group"):
+                if marked(text):
+                    found.append((page, marked(text), text))
+                if marked(text) or (kind == "label" and c[1]):
+                    label = text or "set by the program"
+                continue
+            if c[6] & OPTION_BITS["with"]:
+                if (page, c[3]) not in rows:
+                    self.error("%s: nothing with a marked letter is before the %s at %d,%d" % (
+                        name, kind, c[2], c[3]), where)
+                label = ""
+                continue
+            if kind in ("edit", "combo", "list", "tree", "grid"):
+                if not label:
+                    self.error("%s: a %s at %d,%d has no label with a marked letter" % (
+                        name, kind, c[2], c[3]), where)
+                rows.add((page, c[3]))
+                label = ""
+                continue
+            rows.add((page, c[3]))
+            if kind == "check" and c[1] and not text:
+                continue                # the program does it with tui_dlg_mark()
+            if c[1] in (PREDEFINED_IDS["IDOK"], PREDEFINED_IDS["IDCANCEL"]) and not marked(text):
+                continue
+            if marked(text) != {1: "o", 2: "c"}.get(c[1], "-"):
+                found.append((page, marked(text), text))
+            label = ""
+        taken = [x for _, x, _ in found]
+        for i, (page, x, text) in enumerate(found):
+            if not x:
+                self.error('%s: "%s" has no marked letter' % (name, text), where)
+                continue
+            for page2, y, other in found[:i]:
+                if x == y and (page == page2 or 0 in (page, page2)):
+                    self.error('%s: "%s" and "%s" have the same marked letter' % (
+                        name, other, text), where)
+            if x in "oc" and any(c[1] == (1 if x == "o" else 2) for c in dlg[4]):
+                free = [y for y in text.replace("&", "").lower()
+                        if y.isalpha() and y not in taken and y not in "oc"]
+                if free:
+                    self.error('%s: Alt+%s is %s in a dialog; "%s" can have %s' % (
+                        name, x.upper(), "OK" if x == "o" else "Cancel", text, free[0].upper()),
+                        where)
+                else:
+                    self.notes.append('%s: Alt+%s is not %s but "%s"' % (
+                        name, x.upper(), "OK" if x == "o" else "Cancel", text))
 
     # ---- help ----
     def read_help(self, path):
@@ -1016,6 +1202,8 @@ class Compiler:
         self.key_maps, self.key_args = [], []
         for m in self.maps:
             rows, pres = self.finish_map(m)
+            if m["name"] in self.out_maps:
+                continue
             order = sorted(range(len(rows)), key=lambda r: rows[r][:2])
             ents = []
             ctx = [sum(1 for r in rows if r[0] < c)
@@ -1092,6 +1280,8 @@ class Compiler:
         out += ['    { "%s", %d, %d }%s' % (name, n, k, "," if i + 1 < len(self.key_maps) else "")
                 for i, (name, n, k, _) in enumerate(self.key_maps)]
         out += ["};", "const u16 gr_nmap = %d;" % len(self.key_maps)]
+        out += self.array("const u8 GR_FAR", "gr_inside",
+                          [self.contexts.index(self.inside.get(c, "KC_GLOBAL")) for c in self.contexts])
         args, text = [], b"\0"
         for cmd, arg in self.key_args or [(0, "")]:
             args += [cmd, len(text)]
@@ -1152,6 +1342,8 @@ def main():
     ap.add_argument("--anchors", action="store_true",
                     help="list what F1 has no place for, write nothing")
     ap.add_argument("--leave-out", metavar="LIST", help="what an edition does not have")
+    ap.add_argument("--notes", action="store_true",
+                    help="also tell where Alt+O and Alt+C are not OK and Cancel")
     ap.add_argument("files", nargs="+")
     a = ap.parse_args()
     if not (a.check or a.anchors or a.out):
@@ -1175,6 +1367,7 @@ def main():
     if not c.maps and not c.errors:
         c.error("no key map is defined", (a.files[0], 0))
     c.check_marks()
+    c.check_keys()
     c.leave_out()
     try:
         c.tables()
@@ -1185,6 +1378,9 @@ def main():
         for e in c.errors:
             sys.stderr.write(e + "\n")
         return 1
+    if a.notes:
+        for note in c.notes:
+            print(note)
     if a.anchors:
         cmds, dlgs = c.without_anchor()
         print("help: no @for line for %d commands of menus and %d dialogs" %

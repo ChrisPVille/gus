@@ -168,7 +168,7 @@ static void see_floppy(void)
 static void test_floppy(void)
 {
     static const Step get[] = {
-        { 0, 0, see_floppy }, { SK_ALT | 'c', 0, 0 }, { SK_ESC, 0, 0 }
+        { 0, 0, see_floppy }, { SK_ALT | 'p', 0, 0 }, { SK_ESC, 0, 0 }
     };
     static const Step put[] = { { SK_ALT | 'f', 0, 0 }, { SK_ESC, 0, 0 } };
     static const Step sorry[] = { { SK_ENTER, 0, 0 } };

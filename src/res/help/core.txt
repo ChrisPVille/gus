@@ -35,29 +35,49 @@ GUS works on a PC keyboard and on a VT100 with its few keys. Menus always show t
   F8            PF3           select with the arrow keys
   Alt+F10       PF4           [[palette|command palette]]
   Alt+letter    Esc, letter   menus and commands
+  Ctrl+S        Esc, -        save
+  Ctrl+Q        Esc, X        leave GUS
+  Ctrl+W        Ctrl+W        close the window
   Ctrl+F6       Esc, Tab      next window
-  Ctrl+F4       Esc, -        close the window
-  Ctrl+F10      Esc, =        zoom the window
+  F2 to F9      Esc, digit    where a menu shows such a key
   PgUp, PgDn    Esc, arrow    a screen up or down
   Ctrl+Home     Esc, <        to the beginning
   Ctrl+End      Esc, >        to the end
 
-Where a terminal has no Alt key, press Esc and then the other key. There is no hurry: the last line of the screen reminds you, and a second Esc takes it back. Only in [[dialogs]] does Esc alone mean Cancel.
+Save, Print, Copy, Find and the like have the keys of other office programs. Esc leaves what is going on: it drops a selection, shows a filtered list in full, closes help, a menu or a dialog. Ctrl+L repaints a screen that was garbled.
 
-Ctrl+S and Ctrl+Q belong to a terminal line, which stops and goes on with them. Only [[keys.wordstar]] uses them, on a PC. Ctrl+L repaints a screen that was garbled.
+More: [[keys.vt|keys of a VT100 or VT220]], [[keys.maps|other key maps]], [[keys.own|your own keys]], [[linear|lines for screen readers]].
 
-More: [[keys.maps|other key maps]], [[keys.own|your own keys]], [[linear|lines for screen readers]].
+@topic keys.vt Keys of a VT100 or VT220
+@index flow control, Ctrl+S, Ctrl+Q, screen stands still, PF keys, Esc key
+These terminals have no Alt key. Press Esc and then the other key: Esc, then F opens the File menu as Alt+F does. There is no hurry: the last line of the screen reminds you. Esc pressed twice is Esc itself. In a menu or a dialog one Esc is enough: it leaves.
+
+  PF1           the menu; in a dialog PF1, then a marked letter
+  PF2           help
+  PF3           begin to select, then move the cursor
+  PF4           the [[palette|command palette]]
+  Esc, 2 to 9   F2 to F9; in a text 1 to 6 are headings and styles
+  Ctrl+T        italic, for Ctrl+I, which is the same as Tab here
+  Ctrl+\        replace, for Ctrl+H, which is the same as Backspace
+
+A VT220 has F6 to F12, too. Its F11 sends Esc, as it does everywhere on a VT220. Help and Do are F1 and F10; Find and Select are Home and End; Insert Here, Remove, Prev and Next are Ins, Del, PgUp and PgDn.
+
+CTRL+S AND CTRL+Q
+
+The line between such a terminal and the computer uses these two keys: Ctrl+S stops the output and Ctrl+Q lets it go on. The terminal sends them by itself when text comes faster than it can write. GUS never sees them there. Save is Esc - and Exit is Esc X, and the menus show it so.
+
+If the screen stands still, press Ctrl+Q. What you typed is not lost. Where the terminal does not need to stop the line, set [[settings|Flow control]] to off: Ctrl+S is Save then.
 
 @topic keys.maps Key Maps
-@index vt100 keys, cua keys
-Key map in the [[settings|settings]] chooses among four maps, named PC, VT100, WordStar and 1-2-3 there:
+@index vt100 keys, cua keys, modern keys, classic keys
+Key map in the [[settings|settings]] chooses among four maps, named Modern, Classic, WordStar and 1-2-3 there:
 
-  cua           the keys of a PC
-  vt100         the same, and Esc for what a terminal cannot send
+  modern        the keys of the office programs of today
+  classic       the keys GUS had before: Ctrl+W is Save, Alt+X is Exit
   wordstar      [[keys.wordstar|the diamond and the Ctrl+K menus]]
   lotus         [[keys.lotus|the function keys of 1-2-3]]
 
-With Automatic it is cua on a PC and vt100 on a terminal. Menus show the keys of the map you use.
+With Automatic it is modern. On a terminal without Alt keys GUS adds the keys that it can send. Menus show the keys of the map you use. The maps cua and vt100 of earlier versions are classic now.
 
 @topic keys.wordstar WordStar Keys
 @index Ctrl+K, Ctrl+Q, diamond
@@ -77,7 +97,7 @@ Press Ctrl+K, let go, and press a letter, with or without Ctrl. The last line of
   Ctrl+O C J    center, change the alignment
   Ctrl+P B S Y  bold, underlined, italic
 
-A block is what is selected: Ctrl+K C copies it to the clipboard, and Ctrl+K V inserts what is there. On a terminal Ctrl+S and Ctrl+Q do not arrive: use the arrow keys, and Esc Q instead of Ctrl+Q.
+A block is what is selected: Ctrl+K C copies it to the clipboard, and Ctrl+K V inserts what is there. On a VT100 Ctrl+S and Ctrl+Q do not arrive: use the arrow keys, and Esc Q instead of Ctrl+Q.
 
 @topic keys.lotus Keys of 1-2-3
 @index 1-2-3, slash menu
@@ -98,10 +118,10 @@ Your own keys go into the file keys.gk in your settings directory. They go befor
   KC_EDIT Ctrl+K X app.quit
   * F9 macro.play letter
 
-The context * is everywhere, KC_EDIT in texts, KC_CALC in sheets. Two keys are a sequence: the first one waits for the second. The command none takes a key away. Commands have the names that the [[palette|command palette]] shows.
+The context * is everywhere, KC_EDIT in texts, KC_CALC in sheets. Two keys are a sequence: the first one waits for the second; it cannot be Esc. The command none takes a key away. Commands have the names that the [[palette|command palette]] shows.
 
   gus keys --check          looks for mistakes in the file
-  gus keys --list cua       prints a map in this form, to copy from
+  gus keys --list modern    prints a map in this form, to copy from
   gus keys --maps           names the maps
 
 @topic linear Lines for Screen Readers

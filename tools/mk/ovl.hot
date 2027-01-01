@@ -223,7 +223,8 @@ cachwin: idle
 # repaint of the usual kind needs. Editor: a new view, attributes, undo, the
 # mouse. Text: checking, attributes and properties, inverting.
 edview_h: info_away bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
-edcmd_h: delete_line delete_word pattr_of first_pattr style_command set_mode ed_cmd_state
+edcmd_h: delete_line delete_word pattr_of first_pattr style_command set_mode ed_cmd_state \
+	drop_selection
 edtext_h: ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
 	change_attr all_have ed_toggle_attr ed_plain ed_set_para undo_redo \
 	ed_newline ed_remove_plain add_cells new_first no_style at_object

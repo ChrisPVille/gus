@@ -472,7 +472,10 @@ static int take(ClWin *w, ClItem *t)
         return 0;
     }
     if (w->cal[t->cal]->holidays) {
-        tui_status_msgf(tui_str(STR_CL_HOLIDAY_RO), w->cal[t->cal]->title);
+        char key[12];
+
+        tui_key_label(CMD_CAL_CALENDARS, KC_CAL, key, sizeof key);
+        tui_status_msgf(tui_str(STR_CL_HOLIDAY_RO), w->cal[t->cal]->title, key);
         scr_bell();
         return 0;
     }

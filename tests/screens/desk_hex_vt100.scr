@@ -25,7 +25,7 @@ text
 |                                                                               :|
 |                                                                               :|
 |                                                                               v|
-| w Wrap  h Hexadecimal  Esc - Close                                             |
+| w Wrap  h Hexadecimal  Ctrl+W Close                                            |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |...............................................................................c|
 |...............................................................................c|
 |................................................................................|
-|abbaaaaaabaaaaaaaaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaabaaaaaaaaaaaaaabbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

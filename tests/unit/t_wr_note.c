@@ -115,7 +115,7 @@ static void test_list(void)
         { 0, "\033r", 0 }, { 0, "The old one\r", 0 }, { 0, "\033", 0 }
     };
     static const Step change[] = {
-        { 0, "\033c", 0 }, { 0, "! ", 0 }, { 0, "\r", 0 }, { 0, "\033", 0 }
+        { 0, "\033h", 0 }, { 0, "! ", 0 }, { 0, "\r", 0 }, { 0, "\033", 0 }
     };
     static const Step resolve[] = { { 0, "\033s", 0 }, { 0, "\033", 0 } };
     static const Step go[] = { { 0, "\033[B", 0 }, { 0, "\033[B", 0 },
@@ -280,9 +280,9 @@ static void test_versions(void)
     };
     static const Step keep_yes[] = { { 0, "y", 0 } };
     static const Step compare[] = {
-        { 0, "\033[B", 0 }, { 0, "\033[B", 0 }, { 0, "\033c", 0 }
+        { 0, "\033[B", 0 }, { 0, "\033[B", 0 }, { 0, "\033m", 0 }
     };
-    static const Step first[] = { { 0, "\033c", 0 }, { 0, "\r", 0 } };
+    static const Step first[] = { { 0, "\033m", 0 }, { 0, "\r", 0 } };
     static const Step restore[] = {
         { 0, "\033[B", 0 }, { 0, "\033[B", 0 }, { 0, "\033r", 0 }
     };
@@ -416,7 +416,7 @@ static const char *makers(void)
 static void test_authorship(void)
 {
     static const Step compare[] = {
-        { 0, "\033[B", 0 }, { 0, "\033[B", 0 }, { 0, "\033c", 0 }
+        { 0, "\033[B", 0 }, { 0, "\033[B", 0 }, { 0, "\033m", 0 }
     };
     TxComment c;
     Doc *d;
@@ -460,7 +460,7 @@ static void test_version_screens(void)
     static const Step dialog[] = { { 0, 0, gold_versions }, { 0, "\033", 0 }
     };
     static const Step compare[] = {
-        { 0, "\033[B", 0 }, { 0, "\033c", 0 }
+        { 0, "\033[B", 0 }, { 0, "\033m", 0 }
     };
     char path[GUS_PATH_MAX];
     WrWin *w;

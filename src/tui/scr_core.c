@@ -252,6 +252,13 @@ int scr_resume(int *resized)
     return GE_OK;
 }
 
+#ifndef GUS_DOS
+void scr_keys_are(u8 clear, u8 set)
+{
+    caps.keys = (u8)((caps.keys & ~clear) | set);
+}
+#endif
+
 const ScrCaps *scr_caps(void)
 {
     return &caps;

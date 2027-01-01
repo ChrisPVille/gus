@@ -40,42 +40,47 @@ New Window in the Window menu shows the same document once more, for instance to
 
 @topic write.keys Keys of Write
   PC                  VT100
-  Ctrl+W              Ctrl+W        save
+  Ctrl+S              Esc -         save
+  Ctrl+W              Ctrl+W        close the window
   Ctrl+O, Ctrl+N      the same      open, new
   Ctrl+Z, Ctrl+Y      the same      undo, redo
   Ctrl+X, C, V        the same      cut, copy, paste
   Shift+arrows        PF3, move     select
   Ctrl+F              Ctrl+F        [[write.find|find]]
-  F3                  Esc +         find next
+  F3                  Esc /         find next
   Shift+F3            Esc ?         find previous
-  Alt+/               Esc /         replace
-  F5                  Esc :         [[write.goto|go to]]
+  Ctrl+H              Ctrl+\        replace
+  Ctrl+G, F5          Ctrl+G        [[write.goto|go to]]
   F7                  Esc 7         [[write.spelling|spelling]]
-  Ctrl+F9             Esc 9         [[write.preview|preview]]
+  Ctrl+F2             Esc 9         [[write.preview|preview]]
   Ctrl+P              Ctrl+P        [[write.print|print]]
-  Ctrl+B, T, U, K     the same      bold, italic, underline, mono
+  Ctrl+B, Ctrl+U      the same      bold, underline
+  Ctrl+I              Ctrl+T        italic
+  Alt+=               Esc =         mono
+  Ctrl+Space          Esc Space     plain characters
   Alt+1 to Alt+4      Esc 1 to 4    headings
   Alt+P               Esc P         body text
-  Alt+L, Alt+N        Esc L, Esc N  bullets, numbers
+  Alt+B, Alt+.        Esc B, Esc .  bullets, numbers
   Shift+Alt+Right     Esc '         one level lower
   Shift+Alt+Left      Esc ;         one level higher
   Alt+8               Esc 8         choose a [[write.styles|style]]
-  Shift+F2            Esc V T       [[write.outline|outline]], or back to the text
+  Shift+F2, Alt+%     Esc %         [[write.outline|outline]], or back to the text
   Tab, Shift+Tab      Tab           next, previous cell of a [[write.tables|table]];
                                     before the text of a list item:
                                     one level lower or higher
   Ctrl+E, Ctrl+R      the same      centre, align right
+  Ctrl+J              the same      alignment of the style
   Alt+M, Alt+]        Esc M, Esc ]  [[write.comments|comment]], next comment
   Alt+#               Esc #         [[write.suggest|suggest]] changes, or not
   Alt+"               Esc "         accept a suggestion
-  Ctrl+G              the same      reject a suggestion
+  Alt+:               Esc :         reject a suggestion
   Alt+Enter           Esc Enter     start a page here
   Home, End           Esc ( )       ends of the line
   PgUp, PgDn          Esc Up, Down  one screen
   Ctrl+Home, End      Esc < >       ends of the document
   Ins                 Esc Y         insert or overtype
 
-Esc and a key works on a PC too.
+Esc drops a selection. On a VT100 press it twice for that: there Esc and a key is Alt and the key.
 
 @topic write.styles Styles and Characters
 Every paragraph has a style: body text, a heading, a list item, a quotation. The style says how it looks on paper, so a document is the same throughout, and the same text can be printed in another way with another style sheet.
@@ -155,7 +160,7 @@ Save as Template, under Document in the File menu, keeps the document under a na
 
 @topic write.outline Outline
 @for view.outline
-Outline in the View menu (Shift+F2; on a VT100 Esc V and T) shows only the headings of the document, each level further to the right. Here whole parts are moved: a heading with all that stands under it. The same command, or Enter, goes back to the text.
+Outline in the View menu (Shift+F2; on a VT100 Esc %) shows only the headings of the document, each level further to the right. Here whole parts are moved: a heading with all that stands under it. The same command, or Enter, goes back to the text.
 
   Up, Down, PgUp, PgDn   from heading to heading
   Home, End              the first and the last one
@@ -349,7 +354,7 @@ ACCEPT AND REJECT
   Accept (Alt+", Esc ")   the suggestion at the cursor, or all that
                           the selection touches
 @for sug.reject
-  Reject (Ctrl+G)         the same: the text becomes what it was
+  Reject (Alt+:, Esc :)   the same: the text becomes what it was
 @for sug.acceptall sug.rejectall DLG_ED_WHOSE
   Accept All, Reject All  those of one author, or of everyone
 

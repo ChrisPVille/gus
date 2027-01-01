@@ -7,6 +7,12 @@ extern const struct GusModule calc_module;
 #include "t_show.h"
 #include "t_lin.h"
 
+#ifdef GUS_DOS                  /* DOS has no keys of a VT100 to prefer */
+#define NEXT_KEY "PgDn"
+#else
+#define NEXT_KEY "+"
+#endif
+
 static void start(const char *path, const char *text)
 {
     tl_begin();
@@ -65,7 +71,7 @@ static void test_slides(void)
     go(0);
     tl_none();
     CHECK_EQ(tui_cmd(CMD_SHOW_PRESENT, NULL), GE_OK);
-    SAID("\nSpace next  + next slide  q end\nPumps for all\nThe year\n"
+    SAID("\nSpace next  " NEXT_KEY " next slide  q end\nPumps for all\nThe year\n"
          "Slide 1 of 7");
     tl_key(' ');
     SAID("\nSales are up\nSlide 2 of 7, step 0 of 3");

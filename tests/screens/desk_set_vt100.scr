@@ -9,6 +9,7 @@ text
 | Recent d| | Terminal type:   Automatic    v  (from the next start) | |         |
 | plan.toy| | Theme:           Automatic    v                        | |         |
 | budget.g| | Key map:         Automatic    v                        | |         |
+|         | | Esc key:         Automatic    v  Flow control: Auto   v| |         |
 |         | +--------------------------------------------------------+ |         |
 |         | + Printing ----------------------------------------------+ |         |
 |         | | Printer:                                               | |         |
@@ -22,8 +23,7 @@ text
 |         | +--------------------------------------------------------+ |         |
 |         |          <   OK   >    < Cancel >    < History... >        |         |
 |         |                                                            |         |
-|         +------------------------------------------------------------+         |
-|--------------------------------------------------------------------------------|
+|---------+------------------------------------------------------------+---------|
 | [ Toy ]  [ Files ]  [ Settings ]                                               |
 | PF1 Menu  PF2 Help                                                             |
 attr
@@ -34,20 +34,20 @@ attr
 |.ddddddddc.c.d................aaaaaaaaaeeeee........................c.c.........|
 |.........c.c..d...............ffffffffffffff........................c.c.........|
 |.aaaaaaaac.c.d................ffffffffffffff........................c.c.........|
+|.........c.c.d................ffffffffffffff..d.............ffffffffc.c.........|
 |.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c..........ccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c.d................ffffffffffffffffffffffffffffffffffff..c.c.........|
 |.........c.c.........d........ffffffffffffff........................c.c.........|
-|.........c.c..d...............ffffffffffffff........................c.c.........|
+|.........c.c..d...............ffffffffffffffd.......................c.c.........|
 |.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c.....cccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c.d................ffffffffffffffffffffffffffffffffffff..c.c.........|
 |.........c.c.d................ffffffff..........d..............ffff.c.c.........|
-|.........c.c.......d..........fffffffffffffffff.....d...............c.c.........|
+|.........c.c.......d..........fffffffffffffffff........d............c.c.........|
 |.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c..........dddddddddd......................d.................c.........|
 |.........c............................................................c.........|
-|.........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |................................................................................|
 |abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|

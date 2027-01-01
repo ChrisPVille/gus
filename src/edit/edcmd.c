@@ -289,9 +289,24 @@ u8 ed_cmd_state(EdView *v, u16 cmd)
     return TUI_CS_UNKNOWN;
 }
 
+/* Esc: nothing is selected any more. Returns 0 if nothing was. */
+static int drop_selection(EdView *v)
+{
+    u32 from, to;
+
+    if (!ed_get_selection(v, &from, &to) && !v->extend)
+        return 0;
+    if (v->extend)
+        set_mode(v, &v->extend);
+    ed_goto(v, v->cur);
+    return 1;
+}
+
 int ed_event(EdView *v, const TuiEvent *ev)
 {
     switch (ev->type) {
+    case TUI_EV_KEY:
+        return ev->key == SK_ESC && drop_selection(v);
     case TUI_EV_CHAR:
         (void)ed_type(v, (u8)ev->key);
         return 1;

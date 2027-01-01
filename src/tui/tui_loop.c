@@ -66,7 +66,12 @@ static u8 due;                  /* it has */
 static u8 running;
 static u8 quitting;
 static int quit_code;
+#ifndef GUS_PC_ONLY
 static u8 meta;                 /* Esc was pressed: Alt for the next key */
+#endif
+#ifndef GUS_DOS
+static u8 keys_were;            /* SCR_K_* when the keys were last shown */
+#endif
 static u16 first;               /* the first key of a sequence came, */
 static TuiWin *first_win;       /* in this window; and its name */
 static char first_name[16];
@@ -76,6 +81,7 @@ static u8 idling;               /* a tick or idle work is being done, */
 static TuiWin *idle_win;        /* and this window was active before */
 static u8 watched;
 u16 tui_typing_ms = 1000;
+u8 tui_ctrl_w;
 TuiWatch tui_watch;
 
 /* ---- starting and stopping ---- */
@@ -107,7 +113,9 @@ int tui_init(const ScrDriver *drv)
     nidles = 0;
     idle_pos = idle_quiet = 0;
     modal = NULL;
+#ifndef GUS_PC_ONLY
     meta = 0;
+#endif
     first = 0;
     last_tick = clock_ms = os_ticks();
     crowd_at = clock_ms - TICK_MS;
@@ -118,7 +126,10 @@ int tui_init(const ScrDriver *drv)
     tui_status_reset();
     tui_menu_reset();
     tui_theme_default();
-    tui_keymap_set(scr_caps()->tier == 2 ? "cua" : "vt100");
+    tui_keymap_set("modern");
+#ifndef GUS_DOS
+    keys_were = scr_caps()->keys;
+#endif
     r = tui_keys_load();
     if (r)
         tui_status_msgf(tui_str(STR_KEYS_ERROR), r);
@@ -370,11 +381,44 @@ static void route_second(TuiWin *w, u16 key)
         scr_bell();
 }
 
-static void route_key(u16 key)
+/* What a key is where it has no meaning of its own: Ctrl+I is Tab, Ctrl+M and
+ * Shift+Enter are Enter, as on a terminal that cannot tell them apart. */
+static u16 common_key(u16 key)
+{
+    const u16 base = (u16)(key & SK_BASE);
+
+    switch (key) {
+    case SK_CTRL | 'I':
+        return SK_TAB;
+    case SK_CTRL | 'M':
+        return SK_ENTER;
+    case SK_CTRL | 'H':
+        return SK_BKSP;
+    case SK_CTRL | ' ':
+        return ' ';
+    }
+    if (base == SK_ENTER || base == SK_BKSP || (base == SK_TAB && key & SK_CTRL))
+        key &= (u16)~(SK_SHIFT | SK_CTRL);
+    return key;
+}
+
+#ifndef GUS_PC_ONLY
+/* 1 if Esc is to wait for the next key. Not in a presentation or the like,
+ * which has Esc in its key map, nor where what is typed goes to another
+ * machine. */
+static int esc_waits(TuiWin *w)
+{
+    return modal == NULL && tui_esc_first() &&
+        (w == NULL || (!tui_key_cmd(w->cls->key_context, SK_ESC) &&
+                       !tui_win_send(w, TUI_EV_ESC, 0)));
+}
+#endif
+
+static void route_key(u16 key, int pressed)
 {
     TuiWin *w = tui_win_active();
     const char *arg;
-    u16 cmd;
+    u16 cmd, other;
     int context;
 
     if (key == SK_KP_ENTER)
@@ -384,13 +428,20 @@ static void route_key(u16 key)
         return;
     }
     forget_first();
-    if (meta) {
+#ifdef GUS_PC_ONLY
+    (void)pressed;
+#else
+    if (meta) {                 /* Esc Esc is Esc itself */
         meta = 0;
         tui_status_over(NULL);
-        if (key == SK_ESC)
-            return;
-        key |= SK_ALT;
+        if (key != SK_ESC)
+            key |= SK_ALT;
+    } else if (key == SK_ESC && pressed && esc_waits(w)) {
+        meta = 1;
+        tui_status_over(tui_str(STR_META));
+        return;
     }
+#endif
     if (w != NULL && tui_win_send(w, TUI_EV_KEY, key)) {
         tui_macro_key(key);
         return;
@@ -399,15 +450,16 @@ static void route_key(u16 key)
     context = w != NULL ? w->cls->key_context : KC_GLOBAL;
     cmd = tui_key_lookup(context, key, &arg);
     if (cmd) {
+        if (cmd == CMD_WINDOW_CLOSE && key == (SK_CTRL | 'W'))
+            tui_ctrl_w = 1;
         tui_cmd_user(cmd, arg);
     } else if ((key < ' ' || key > 0xFF) && tui_key_prefix(context, key)) {
         first = key;
         first_win = w;
         tui_key_pair_name(0, key, first_name, sizeof first_name);
         tui_status_over(first_name);
-    } else if (key == SK_ESC && modal == NULL) {
-        meta = 1;
-        tui_status_over(tui_str(STR_META));
+    } else if ((other = common_key(key)) != key) {
+        route_key(other, 0);
     } else if (key >= ' ' && key < 0x100 && key != 127) {
         if (w != NULL) {
             tui_win_send(w, TUI_EV_CHAR, key);
@@ -421,10 +473,32 @@ static void route_key(u16 key)
 
 void tui_key(u16 key)
 {
-    route_key(key);
+    route_key(key, 0);
 }
 
 /* ---- events ---- */
+
+#ifndef GUS_DOS
+/* Who stopped the screen with Ctrl+S, thinking of Save, is told so when it goes
+ * on: nothing can be shown before (UX-008). First comes what he typed
+ * meanwhile, for a key takes a message away. */
+static void look_stopped(void)
+{
+    static u8 told = 1;
+    const int r = os_tty_stopped();
+    char key[16];
+
+    if (r == OS_TTY_RESUMED)
+        told = 0;
+    if (r == 1 || !told)
+        lively = LIVELY;        /* look again soon */
+    if (!told && r != 1 && tui_quiet()) {
+        told = 1;
+        tui_key_label(CMD_FILE_SAVE, KC_GLOBAL, key, sizeof key);
+        tui_status_msgf(tui_str(STR_STOPPED), key);
+    }
+}
+#endif
 
 /* About once a second: tells the windows that want it. */
 static void tick(void)
@@ -435,6 +509,9 @@ static void tick(void)
     idle_win = tui_win_active();
     idling = 1;
     tui_status_tick();
+#ifndef GUS_DOS
+    look_stopped();
+#endif
     for (w = tui_wins; w != NULL; w = w->next) {
         if (w->flags & TW_TICK)
             tui_win_send(w, TUI_EV_TICK, 0);
@@ -466,6 +543,14 @@ static int next_event(ScrEvent *ev, u16 timeout_ms)
 
 static void route(const ScrEvent *ev)
 {
+    ScrEvent own;
+
+#ifndef GUS_DOS
+    if (scr_caps()->keys != keys_were) {
+        keys_were = scr_caps()->keys;
+        tui_status_new_keys();
+    }
+#endif
     if (ev->type == SCR_EV_KEY)
         tui_status_key();
     else
@@ -480,11 +565,16 @@ static void route(const ScrEvent *ev)
             tui_cmd(CMD_APP_REDRAW, NULL);
             return;
         }
+        if (ev->type == SCR_EV_KEY) {
+            own = *ev;
+            own.key = common_key(own.key);
+            ev = &own;
+        }
         if (modal->event(modal, ev))
             return;
     }
     if (ev->type == SCR_EV_KEY)
-        route_key(ev->key);
+        route_key(ev->key, 1);
     else if (ev->type == SCR_EV_MOUSE && ev->y == 0 &&
              (tui_win_at(ev->x, 0) == NULL))
         tui_menu_click(ev);

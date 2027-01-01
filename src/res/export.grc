@@ -14,9 +14,9 @@ dialog DLG_EXPORT "" 72 21
   label  -             2  4  6 "&Type:"
   list   ID_X_TYPE     2  5 36 7
   text   -            10  4 28 1 "(Up and Down choose it)"
-  check  ID_X_SMALL   41  5 27 "&Compress the file"
+  check  ID_X_SMALL   41  5 27 "Com&press the file"
   check  ID_X_ALL     41  5 27 "&Hidden rows, too"
-  label  ID_X_WIDTHS  41  5 20 "C&haracters a line:"
+  label  ID_X_WIDTHS  41  5 20 "Cha&racters a line:"
   edit   ID_X_WIDTH   62  5  6 max=3 num
   label  ID_X_DOTS    41  5 27 "Si&ze:"
   combo  ID_X_DOT     41  6 24

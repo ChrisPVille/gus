@@ -379,10 +379,12 @@ static void act_head(DkList *l, char *buf, u16 size)
 
     if (v->single)
         gus_fmt(buf, size, tui_str(STR_DA_ONE), v->root);
-    else if (l->busy || v->stopped)
-        gus_fmt(buf, size,
-                tui_str((u16)(l->busy ? STR_DA_READING : STR_DA_STOPPED)),
+    else if (l->busy)
+        gus_fmt(buf, size, tui_str(STR_DA_READING), tui_esc_name(),
                 (unsigned)v->nname, (unsigned long)v->files, v->root);
+    else if (v->stopped)
+        gus_fmt(buf, size, tui_str(STR_DA_STOPPED), (unsigned)v->nname,
+                (unsigned long)v->files, v->root);
     else if (v->n == 0)
         gus_fmt(buf, size, tui_str(STR_DA_NONE), v->root);
     else
@@ -492,8 +494,11 @@ static const TuiWinClass act_class = {
     dk_list_command, dk_list_state, NULL, dk_list_destroy, dk_list_idle
 };
 static const u16 act_commands[] = { CMD_DESK_SELECT, CMD_FOUND_VIEW, 0 };
+static const u16 act_hint[] = {
+    CMD_DESK_SELECT, CMD_FOUND_VIEW, CMD_WINDOW_CLOSE, 0
+};
 static const DkListHost act_host = {
-    &act_class, STR_DA_HINT, act_commands, act_head, act_row, NULL,
+    &act_class, STR_DA_HINT, act_hint, act_commands, act_head, act_row, NULL,
     act_command, act_idle, act_destroy
 };
 

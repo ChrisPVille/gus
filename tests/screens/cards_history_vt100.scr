@@ -5,7 +5,7 @@ text
 |  File  Edit  Contact  View  Tools  Window  Help                                |
 |---------------------------------- cards.grf -----------------------------------|
 |All +----------------------- History: Ada Lovelace ------------------------+   ^|
-|Last|                                                                      |   :|
+|Last|  Changes:                                                            |   :|
 |Hopp|   2027-02-03  Ada Lovelace's talk                                    |   :|
 |Love|   2026-12-29  Team                                                   |g  :|
 |    |   gw          about.gw                                               |   :|
@@ -30,7 +30,7 @@ attr
 |aabaaaaabaaaaaaabaaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc...........ccccccccccccccccccccccccccccccccccc|
 |....cccccccccccccccccccccccc.ddddddddddddddddddddddccccccccccccccccccccccccc....|
-|ddddc......................................................................c...c|
+|ddddc...d..................................................................c...c|
 |....c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c...c|
 |aaaac......................................................................c...c|
 |....c......................................................................c...c|

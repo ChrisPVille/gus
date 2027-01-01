@@ -70,6 +70,10 @@ static void test_links(void)
     CHECK(chosen("Using help"));            /* as it was left */
     tk_type(SK_BKSP);                       /* nothing before that */
     CHECK(titled("Help: Contents"));
+    tk_type(SK_ESC);                        /* Esc closes it */
+    CHECK_EQ(tui_win_count(), 0);
+    tui_help(NULL);
+    w = tui_win_active();
     /* The same window is used again. */
     tui_help("windows");
     CHECK(titled("Help: Windows"));
@@ -434,7 +438,7 @@ static void test_record(void)
         { 'o', 0, 0 }, { SK_ENTER, 0, 0 },      /* the palette */
         { 'x', 0, 0 }, { SK_ALT | 'e', 0, 0 }, { 's', 0, 0 },
         { 'r', 0, 0 },                          /* one with an argument */
-        { SK_CTRL | 'W', 0, 0 }, { SK_F1 + 1, 0, 0 }, { 'y', 0, 0 }
+        { SK_CTRL | 'S', 0, 0 }, { SK_F1 + 1, 0, 0 }, { 'y', 0, 0 }
     };
     TuiWin *w;
 

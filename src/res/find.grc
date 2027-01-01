@@ -11,7 +11,7 @@ command found.stop "Stop or Continue" "Stop the search, or go on with it"
 
 context KC_FOUND
 
-keymap cua
+keymap classic
   *        Alt+\         desk.search
   KC_FOUND Enter         found.open
   KC_FOUND F3            found.view
@@ -25,11 +25,22 @@ keymap cua
   KC_FOUND End           edit.bottom
 end
 
-keymap vt100
+keymap classicvt
   KC_FOUND Alt+Up        edit.pageup
   KC_FOUND Alt+Down      edit.pagedown
   KC_FOUND Esc <         edit.top
   KC_FOUND Esc >         edit.bottom
+end
+
+keymap modern
+  KC_FOUND PgUp            edit.pageup
+  KC_FOUND Alt+Up          edit.pageup
+  KC_FOUND PgDn            edit.pagedown
+  KC_FOUND Alt+Down        edit.pagedown
+  KC_FOUND Home            edit.top
+  KC_FOUND Alt+<           edit.top
+  KC_FOUND End             edit.bottom
+  KC_FOUND Alt+>           edit.bottom
 end
 
 string STR_FI_TITLE "Found"
@@ -53,7 +64,7 @@ dialog DLG_SEARCH "Find in Files" 64 17
   radio  ID_FI_WORDS  13  2 22 "All these &words"
   radio  ID_FI_PHRASE 13  3 22 "The &phrase"
   radio  ID_FI_REGEX  13  4 24 "A regular e&xpression"
-  check  ID_FI_CASE   39  2 20 "Match &case"
+  check  ID_FI_CASE   39  2 20 "&Match case"
   check  ID_FI_WORD   39  3 20 "W&hole words"
   label  -             2  6 10 "&Name:"
   edit   ID_FI_NAME   13  6 20 max=39
@@ -63,8 +74,8 @@ dialog DLG_SEARCH "Find in Files" 64 17
   label  -            34  7 26 "gw;txt or *, empty: usual"
   label  -             2  8 10 "Chan&ged:"
   edit   ID_FI_FROM   13  8 12 max=10
-  label  -            27  8 4 "t&o:"
-  edit   ID_FI_TO     32  8 12 max=10
+  label  -            27  8 4 "to:"
+  edit   ID_FI_TO     32  8 12 max=10 with
   label  -             2 10 10 "&Look in:"
   edit   ID_FI_DIR    13 10 46 max=199
   label  -            13 11 46 "(empty: your documents)"

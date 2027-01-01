@@ -706,10 +706,12 @@ static void line(CaChWin *w, u16 what)
 static int event(TuiWin *win, const TuiEvent *ev)
 {
     CaChWin *w = tui_win_data(win);
+    char buf[100];
 
     switch (ev->type) {
     case TUI_EV_FOCUS:
-        tui_status_hint(tui_str(STR_CA_CH_HINT));
+        gus_fmt(buf, sizeof buf, tui_str(STR_CA_CH_HINT), tui_esc_name());
+        tui_status_hint(buf);
         break;
     case TUI_EV_BLUR:
         tui_status_hint("");

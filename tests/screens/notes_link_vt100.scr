@@ -8,7 +8,7 @@ text
 |*Apple cak+---------------------- Insert Link -----------------------+         #|
 | Banana   |                                                          |]].      :|
 | Cherry pi|  Find:   a                                               |         :|
-| Dates and|                                                          |         :|
+| Dates and|  Notes:                                                  |         :|
 |          |   Apple cake                                             |         :|
 |          |   Banana                                                 |         :|
 |          |   Dates and other long words                             |         :|
@@ -33,7 +33,7 @@ attr
 |.dddddddddccccccccccccccccccccccc.ddddddddddddcccccccccccccccccccccccc..........|
 |..........c..........................................................cee.......c|
 |..........c..d.......ffffffffffffffffffffffffffffffffffffffffffffff..c.........c|
-|..........c..........................................................c.........c|
+|..........c..d.......................................................c.........c|
 |..........c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c.........c|
 |..........c..........................................................c.........c|
 |..........c..........................................................c.........c|

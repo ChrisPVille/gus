@@ -28,8 +28,9 @@ command cal.export "Export Events..." "Write the events to a file for other prog
 
 # ---- keys ----
 context KC_CAL
+own KC_CAL Ctrl+N
 
-keymap cua
+keymap classic
   KC_CAL Enter       cal.edit
   KC_CAL Ins         cal.new
   KC_CAL F7          cal.new
@@ -72,7 +73,7 @@ keymap cua
 end
 
 # Menus show the first key of a command: here those a VT100 has.
-keymap vt100
+keymap classicvt
   KC_CAL Esc 7       cal.new
   KC_CAL Esc 8       cal.delete
   KC_CAL Esc 5       cal.duplicate
@@ -83,6 +84,19 @@ keymap vt100
   KC_CAL Alt+Down    edit.pagedown
   KC_CAL Esc <       edit.top
   KC_CAL Esc >       edit.bottom
+end
+
+keymap modern
+  KC_CAL  Ctrl+N          cal.new
+  KC_CAL  PgUp            edit.pageup
+  KC_CAL  Alt+Up          edit.pageup
+  KC_CAL  PgDn            edit.pagedown
+  KC_CAL  Alt+Down        edit.pagedown
+  KC_CAL  Home            edit.top
+  KC_CAL  Alt+<           edit.top
+  KC_CAL  End             edit.bottom
+  KC_CAL  Alt+>           edit.bottom
+  KC_CAL  Alt+Bksp        none
 end
 
 # ---- the schema (docs/formats/cal.md). Only ever add fields at the end: the
@@ -187,7 +201,7 @@ string STR_CL_FREE_LOOK "Looking for a free time ..."
 string STR_CL_BAD_LEN "Enter a length in minutes, 1 to 1440."
 string STR_CL_NO_FREE "There is no free time of this length in working hours\nin the next year."
 string STR_CL_IS_HOLIDAYS "  holidays"
-string STR_CL_HOLIDAY_RO "%s has holidays: ~F4~ makes it a usual calendar, to change it"
+string STR_CL_HOLIDAY_RO "%s has holidays: ~%s~ makes it a usual calendar, to change it"
 string STR_CL_ADD_HOLIDAYS "Add Holidays"
 string STR_CL_HAVE_HOLIDAYS "You have this calendar already."
 string STR_CL_HOLIDAYS_MADE "%s made: check its days, and add what your region has"
@@ -240,7 +254,7 @@ string STR_CL_B_IMPORT "gus cal: cannot import into %s: %s"
 string STR_CL_B_WRITE "gus cal: cannot write %s: %s"
 
 # ---- menus ----
-menu MENU_CAL
+menu MENU_CAL KC_CAL
   popup "&File"
     item "&Calendars..." cal.calendars
     item "&Open..." file.open
@@ -320,13 +334,13 @@ dialog DLG_CL_EVENT "Event" 66 18
   edit   ID_CL_PLACE  13  2 49 max=120
   label  -             2  4 10 "&Starts:"
   edit   ID_CL_START  13  4 12 max=12
-  edit   ID_CL_START_T 26 4  7 max=5
-  button ID_CL_START_B 34 4  7 "..."
+  edit   ID_CL_START_T 26 4  7 max=5 with
+  button ID_CL_START_B 34 4  7 "..." with
   check  ID_CL_ALLDAY 44  4 14 "&All day"
   label  -             2  5 10 "&Ends:"
   edit   ID_CL_END    13  5 12 max=12
-  edit   ID_CL_END_T  26  5  7 max=5
-  button ID_CL_END_B  34  5  7 "..."
+  edit   ID_CL_END_T  26  5  7 max=5 with
+  button ID_CL_END_B  34  5  7 "..." with
   check  ID_CL_PRIVATE 44 5 14 "Pri&vate"
   label  -             2  7 10 "&Repeats:"
   combo  ID_CL_REPEAT 13  7 24
@@ -334,7 +348,7 @@ dialog DLG_CL_EVENT "Event" 66 18
   text   ID_CL_WORDS  13  8 49 1 ""
   label  -             2 10 10 "Re&minder:"
   combo  ID_CL_REMIND 13 10 30
-  label  -             2 11 10 "&Calendar:"
+  label  -             2 11 10 "Ca&lendar:"
   combo  ID_CL_CAL    13 11 30
   text   ID_CL_ZONE_T 13  6 49 1 ""
   button ID_CL_PEOPLE 46 10 16 "Atten&dees..."
@@ -346,13 +360,13 @@ end
 
 dialog DLG_CL_REPEAT "Repeat" 60 17
   group  -             2  0 18 6 "Period"
-  radio  ID_CL_DAILY   4  1 12 "&Day"
+  radio  ID_CL_DAILY   4  1 12 "Da&y"
   radio  ID_CL_WEEKLY  4  2 12 "&Week"
-  radio  ID_CL_MONTHLY 4  3 12 "&Month"
-  radio  ID_CL_YEARLY  4  4 12 "&Year"
-  label  -            24  1  8 "&Every:"
+  radio  ID_CL_MONTHLY 4  3 12 "Mon&th"
+  radio  ID_CL_YEARLY  4  4 12 "Yea&r"
+  label  -            24  1  8 "E&very:"
   edit   ID_CL_EVERY  32  1  6 max=3 num
-  label  -            24  3  8 "&On:"
+  label  -            24  3  8 "O&n:"
   combo  ID_CL_MDAY   32  3 22
   check  ID_CL_D0      2  6  8 ""
   check  ID_CL_D1     10  6  8 ""
@@ -362,11 +376,11 @@ dialog DLG_CL_REPEAT "Repeat" 60 17
   check  ID_CL_D5     42  6  8 ""
   check  ID_CL_D6     50  6  8 ""
   group  -             2  7 54 5 "Until"
-  radio  ID_CL_NEVER   4  8 14 "&No end"
+  radio  ID_CL_NEVER   4  8 14 "No en&d"
   radio  ID_CL_UNTIL   4  9 18 "&Last date:"
-  radio  ID_CL_TIMES   4 10 18 "N&umber of dates:"
-  edit   ID_CL_UNTIL_D 26 9 12 max=12
-  edit   ID_CL_TIMES_N 26 10 6 max=4 num
+  radio  ID_CL_TIMES   4 10 18 "Num&ber of dates:"
+  edit   ID_CL_UNTIL_D 26 9 12 max=12 with
+  edit   ID_CL_TIMES_N 26 10 6 max=4 num with
   button IDOK         16 13 10 "OK" default
   button IDCANCEL     30 13 10 "Cancel"
 end
@@ -374,12 +388,14 @@ end
 dialog DLG_CL_FIND "Find Event" 70 18
   label  -                2  1 7 "&Find:"
   edit   ID_CL_FIND_TEXT 10  1 56 max=31
+  label  -                2  2 20 "&Events:"
   list   ID_CL_FIND_LIST  2  3 64 10
   button IDOK            21 14 10 "OK" default
   button IDCANCEL        37 14 10 "Cancel"
 end
 
 dialog DLG_CL_CALS "Calendars" 72 15
+  label  -                2  0 20 "Ca&lendars:"
   list   ID_CL_CALS       2  1 66 8
   button ID_CL_CAL_SHOW   2 10 15 "&Show/Hide"
   button ID_CL_CAL_NAME  19 10 13 "&Rename..."
@@ -391,6 +407,7 @@ end
 dialog DLG_CL_ZONE "Time Zone" 54 17
   label  -             2  1 7 "&Find:"
   edit   ID_CL_Z_FIND 10  1 40 max=60
+  label  -             2  2 20 "&Zones:"
   list   ID_CL_Z_LIST  2  3 48 9
   button IDOK         12 13 10 "OK" default
   button IDCANCEL     28 13 10 "Cancel"
@@ -410,19 +427,20 @@ dialog DLG_CL_OPTIONS "Hours and Time Zone" 60 13
   check  ID_CL_O_D6   50  3  8 ""
   label  -             2  5 11 "Time zone:"
   text   ID_CL_O_ZONE 14  5 40 1 ""
-  button ID_CL_O_CHANGE 14 6 14 "&Change..."
+  button ID_CL_O_CHANGE 14 6 14 "Chan&ge..."
   button IDOK         16  9 10 "OK" default
   button IDCANCEL     32  9 10 "Cancel"
 end
 
 dialog DLG_CL_PEOPLE "Attendees" 66 18
-  label  -              2  1 11 "&Organizer:"
+  label  -              2  1 11 "Or&ganizer:"
   edit   ID_CL_P_ORG   14  1 46 max=110
+  label  -              2  2 20 "A&ttendees:"
   list   ID_CL_P_LIST   2  3 58 8
   label  -              2 11 11 "&Who:"
   edit   ID_CL_P_WHO   14 11 34 max=110
   button ID_CL_P_ADD   50 11 10 "&Add"
-  button ID_CL_P_CARDS  2 13 12 "&Cards..."
+  button ID_CL_P_CARDS  2 13 12 "Car&ds..."
   button ID_CL_P_ANSWER 16 13 11 "A&nswer"
   button ID_CL_P_REMOVE 28 13 11 "&Remove"
   button IDOK          40 13 9 "OK" default

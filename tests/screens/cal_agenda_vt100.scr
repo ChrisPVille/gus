@@ -25,7 +25,7 @@ text
 |                                                                               :|
 |                                                                               :|
 |                                                                               v|
-| Enter Open  Esc 7 New  Esc 8 Delete  d w m a View  2026-12-29  4 events  saved |
+| Enter Open  Ctrl+N New  Esc 8 Delete  d w m a View 2026-12-29  4 events  saved |
 attr
 |aabaaaaabaaaaaaaabaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccccaaaccccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |...............................................................................c|
 |...............................................................................c|
 |................................................................................|
-|abbbbbbaaaaaabbbbbbaaaaabbbbbbaaaaaaaabbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaabbbbbbbaaaaabbbbbbaaaaaaaabbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

@@ -117,9 +117,9 @@ How to read it:
 
 A command has more than one row if its keys differ between programs.
 
-Counts: 246 commands with a key (a style counts as one each), and 14 more that only
-the WordStar and 1-2-3 maps bind. 53 of the 246 change in at least one program: 26
-have a new default key, 7 have a key where they had none, and the rest gain
+Counts: 247 commands with a key (a style counts as one each), and 14 more that only
+the WordStar and 1-2-3 maps bind. 54 of the 247 change in at least one program: 26
+have a new default key, 8 have a key where they had none, and the rest gain
 or lose one in some program.
 
 ### Files and leaving
@@ -354,6 +354,7 @@ Most rows here work in every text, because Show and Notes use the same editor.
 | Tags `notes.tags` | `F4` | `Alt+4`, `` Alt+` `` | `Esc 4` | `` Alt+` `` | **new default**; **added** `Alt+4` | Notes (list) |
 | Follow Link `notes.follow` | `Alt+O` | - | `Esc O` | `Alt+O` | same | Notes (text), Notes (list) |
 | Linked From `notes.links` | `Alt+I` | - | `Esc I` | `Alt+$` | **new default**; **gone** `Alt+$` | Notes (text), Notes (list) |
+| Insert Link `notes.link` | `Ctrl+K` | - | `Ctrl+K` | - | **new key**; none in `classic`, where `Ctrl+K` is Typewriter | Notes (text) |
 | New Note `notes.new` | `Ctrl+N` | - | `Ctrl+N` | - | **new key** | Notes (text) |
 | New Note `notes.new` | `Ctrl+N` | `Ins`, `F7`, `Alt+7` | `Ctrl+N` | - | **new key** | Notes (list) |
 | Edit Note `notes.select` | `Enter` | - | `Enter` | `Enter` | same | Notes (list) |
@@ -363,7 +364,7 @@ Most rows here work in every text, because Show and Notes use the same editor.
 | Read Again `notes.refresh` | `Ctrl+R` | - | `Ctrl+R` | `Ctrl+R` | same | Notes (list) |
 | Search Notes `notes.search` | `Ctrl+F` | - | `Ctrl+F` | `Ctrl+F` | same | Notes (list) |
 
-Ctrl+K stays free in all texts for Insert Link (UX-077).
+Ctrl+K stays free in the other texts, for an Insert Link of theirs (UX-077).
 
 ### Calc
 

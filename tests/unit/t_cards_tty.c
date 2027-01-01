@@ -59,7 +59,7 @@ static void test_keys(void)
     };
     static const Step notes[] = {
         { 0, "\033" "3", 0 }, { 0, NULL, gold_notes }, { 0, "Hello. ", 0 },
-        { 0, "\027", 0 }
+        { 0, "\033-", 0 }
     };
     static const Step del[] = { { 0, "\033" "8", 0 } };
     static const Step undo[] = { { 0, "\032", 0 } };

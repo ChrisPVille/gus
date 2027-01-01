@@ -157,7 +157,7 @@ static void test_list(void)
     static const Step steps[] = {
         { 0, NULL, gold_choose }, { 0, "\tn", 0 }, { 0, NULL, gold_form },
         { 0, "Old box", 0 }, { 0, "\tCOM3", 0 }, { 0, "\r", 0 },
-        { 0, "\tc", 0 }, { 0, "\r", 0 }, { 0, "\033", 0 }
+        { 0, "\th", 0 }, { 0, "\r", 0 }, { 0, "\033", 0 }
     };
     char path[GUS_PATH_MAX];
     TmConn c;

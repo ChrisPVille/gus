@@ -874,6 +874,11 @@ static int help_event(TuiWin *w, const TuiEvent *ev)
         tui_status_hint("");
         return 0;
     }
+    if (ev->type == TUI_EV_KEY && ev->key == SK_ESC &&
+        !(on_index(h) && h->find[0])) {
+        close_help(h);
+        return 1;
+    }
     if (ev->type == TUI_EV_KEY)
         r = (on_index(h) && search_key(h, ev->key)) || move_key(h, ev->key);
     else if (ev->type == TUI_EV_CHAR)

@@ -55,6 +55,7 @@ struct TuiDlg {
     u8 inited, ended;
     u8 error;               /* in error colours */
     u16 no;                 /* in the resources, 0: made at run time */
+    u8 letter;              /* the menu key came: the next key is a letter */
     i16 n;                  /* controls */
     i16 focus;              /* -1 = none */
     i16 armed;              /* button or list the mouse went down on */

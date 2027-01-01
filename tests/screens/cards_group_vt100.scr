@@ -8,7 +8,7 @@ text
 |Last name  +------------------------ Group -------------------------+          :|
 |Analysts   |                                                        |          :|
 |Babbage, Ch|  Name:   Lunch                                         |          :|
-|Board      |                                                        |          :|
+|Board      |  Members:                                              |          :|
 |Hopper, Gra|   Turing, Alan                                         |          :|
 |Lovelace, A|   Babbage, Charles                                     |          :|
 |LOVELACE, A|                                                        |          :|
@@ -33,7 +33,7 @@ attr
 |dddddddddddccccccccccccccccccccccccc.ddddddcccccccccccccccccccccccccc..........c|
 |aaaaaaaa...c........................................................c..........c|
 |...........c..d.......eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c..........c|
-|...........c........................................................c..........c|
+|...........c..d.....................................................c..........c|
 |...........c........................................................c..........c|
 |...........c...dddddddddddddddd.....................................c..........c|
 |...........c........................................................c..........c|

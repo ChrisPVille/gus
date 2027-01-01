@@ -138,7 +138,7 @@ class Power:
         try:
             self.opened(s)
             self.kind.edit(s, SAVED)
-            s.key("Ctrl+W")
+            s.key("Save")
             s.wait(saved, secs=60)
             if tail:
                 self.kind.edit(s, tail)
@@ -172,7 +172,7 @@ class Power:
         s = self.session()
         self.opened(s)
         k.edit(s, SAVED)
-        s.key("Ctrl+W")
+        s.key("Save")
         s.wait(saved, secs=60)
         staged = not complete(s.screen)
         t0 = s.line.clock()

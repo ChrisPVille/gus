@@ -233,6 +233,75 @@ static void test_vt_keys(void)
     tk_close();
 }
 
+/* ---- marked letters ---- */
+
+static void at_day(void) { CHECK(focus_is(ID_TEST_DAY)); }
+static void at_hour(void) { CHECK(focus_is(ID_TEST_HOUR)); }
+static void at_pick(void) { CHECK(focus_is(ID_TEST_PICK)); }
+static void at_place(void) { CHECK(focus_is(ID_TEST_PLACE)); }
+
+static void make_rows(void)
+{
+    last_msg = last_id = keep = act = 0;
+    buttons = 0;
+    dlg = NULL;
+    dlg = tui_dlg_create(DLG_TEST_ROWS, proc, &last_msg);
+    CHECK(dlg != NULL);
+    tui_dlg_mark(dlg, ID_TEST_MARK, "People come");    /* P, e, o are taken */
+}
+
+static void test_letters(void)
+{
+    static const Step rows[] = {
+        { SK_ALT | 'p', 0, 0 }, { SK_ALT | 'e', 0, 0 }, { 0, 0, at_day },
+        { SK_ALT | 'e', 0, 0 }, { 0, 0, at_hour },
+        { SK_ALT | 'e', 0, 0 }, { 0, 0, at_pick },
+        { SK_ALT | 'p', 0, 0 }, { 0, 0, at_place },
+        { SK_ALT | 'l', 0, 0 }, { SK_ALT | 'o', 0, 0 }
+    };
+    /* Without Alt: F10, then the letter, also in a field. */
+    static const Step menu[] = {
+        { SK_F10, 0, 0 }, { 'P', 0, 0 }, { 0, 0, at_place }, { 'p', 0, 0 },
+        { SK_F10, 0, 0 }, { SK_TAB, 0, 0 },     /* back: to the button */
+        { SK_F10, 0, 0 }, { SK_TAB, 0, 0 }, { 0, 0, at_hour },
+        { SK_F10, 0, 0 }, { SK_ESC, 0, 0 },     /* taken back */
+        { '9', 0, 0 }, { SK_F10, 0, 0 }, { 'c', 0, 0 }
+    };
+    static const Step vt[] = {
+        { 0, "\033OP", 0 }, { 0, "p", 0 }, { 0, 0, at_place }, { 0, "x", 0 },
+        { 0, "\033OP", 0 }, { 0, "o", 0 }
+    };
+    /* C and O belong to a control that has them. */
+    static const Step own[] = {
+        { SK_ALT | 'c', 0, 0 }, { SK_ALT | 'o', 0, 0 }, { SK_ESC, 0, 0 }
+    };
+
+    CHECK(tk_open_mem(80, 25));
+    make_rows();
+    TRY(rows, IDOK);
+    CHECK(tui_dlg_get_check(dlg, ID_TEST_MARK));
+    tui_dlg_free(dlg);
+    make_rows();
+    TRY(menu, IDCANCEL);
+    CHECK_STR(text_of(ID_TEST_PLACE), "p");
+    CHECK_STR(text_of(ID_TEST_HOUR), "9");
+    tui_dlg_free(dlg);
+    make();
+    TRY(own, IDCANCEL);
+    CHECK(tui_dlg_get_check(dlg, ID_TEST_CASE));
+    CHECK(tui_dlg_get_check(dlg, ID_TEST_DOWN));
+    tui_dlg_free(dlg);
+    CHECK(tk_consistent());
+    tk_close();
+
+    CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
+    make_rows();
+    TRY(vt, IDOK);
+    CHECK_STR(text_of(ID_TEST_PLACE), "x");
+    tui_dlg_free(dlg);
+    tk_close();
+}
+
 /* ---- fields ---- */
 
 static void all_selected(void)
@@ -796,6 +865,7 @@ int main(int argc, char **argv)
     GT_RUN(test_access);
     GT_RUN(test_focus);
     GT_RUN(test_vt_keys);
+    GT_RUN(test_letters);
     GT_RUN(test_edit);
     GT_RUN(test_marks);
     GT_RUN(test_lists);

@@ -24,8 +24,9 @@ command cards.books "Shared Address Books..." "Choose the address books of other
 
 # ---- keys ----
 context KC_CARDS
+own KC_CARDS Ctrl+N
 
-keymap cua
+keymap classic
   KC_CARDS Enter       cards.edit
   KC_CARDS Ins         cards.add
   KC_CARDS F7          cards.add
@@ -62,7 +63,7 @@ keymap cua
 end
 
 # Menus show the first key of a command: here those a VT100 has.
-keymap vt100
+keymap classicvt
   KC_CARDS Esc 7       cards.add
   KC_CARDS Esc 8       cards.delete
   KC_CARDS Esc 5       cards.duplicate
@@ -74,6 +75,19 @@ keymap vt100
   KC_CARDS Alt+Down    edit.pagedown
   KC_CARDS Esc <       edit.top
   KC_CARDS Esc >       edit.bottom
+end
+
+keymap modern
+  KC_CARDS Ctrl+N          cards.add
+  KC_CARDS PgUp            edit.pageup
+  KC_CARDS Alt+Up          edit.pageup
+  KC_CARDS PgDn            edit.pagedown
+  KC_CARDS Alt+Down        edit.pagedown
+  KC_CARDS Home            edit.top
+  KC_CARDS Alt+<           edit.top
+  KC_CARDS End             edit.bottom
+  KC_CARDS Alt+>           edit.bottom
+  KC_CARDS Alt+Bksp        none
 end
 
 # ---- the schema (docs/formats/grf.md). Only ever add fields at the end. The
@@ -92,6 +106,7 @@ string STR_CD_COUNT "%u of %u  %s"
 string STR_CD_RO "read only"
 string STR_CD_CHANGED "changed"
 string STR_CD_SAVED "saved"
+string STR_CD_HINT_FIND "~%s~ Edit  ~%s~ Show all contacts again"
 string STR_CD_HINT "~%s~ Edit  ~%s~ New  ~%s~ Delete  ~%s~ Find  ~%s~ Category"
 string STR_CD_CATEGORY "Category"
 string STR_CD_ALL_TAGS "(all contacts)"
@@ -159,7 +174,7 @@ string STR_CD_B_IMPORT "gus cards: cannot import into %s: %s"
 string STR_CD_B_WRITE "gus cards: cannot write %s: %s"
 
 # ---- menus ----
-menu MENU_CARDS
+menu MENU_CARDS KC_CARDS
   popup "&File"
     item "&New Book..." file.new
     item "&Open..." file.open
@@ -236,6 +251,7 @@ end
 dialog DLG_CD_PICK "Choose a Contact" 64 18
   label  -                2  1 7 "&Find:"
   edit   ID_CD_PICK_FIND 10  1 50 max=31
+  label  -                2  2 20 "Con&tacts:"
   list   ID_CD_PICK_LIST  2  3 58 10
   button IDOK            18 14 10 "OK" default
   button IDCANCEL        34 14 10 "Cancel"
@@ -244,6 +260,7 @@ end
 dialog DLG_CD_GROUP "Group" 58 18
   label  -                2  1 7 "&Name:"
   edit   ID_CD_GRP_NAME  10  1 44 max=60
+  label  -                2  2 20 "&Members:"
   list   ID_CD_GRP_LIST   2  3 52 9
   button ID_CD_GRP_ADD    2 13 12 "&Add..."
   button ID_CD_GRP_REMOVE 16 13 12 "&Remove"
@@ -264,7 +281,7 @@ dialog DLG_CD_FIELD "Field" 58 12
 end
 
 dialog DLG_CD_MERGE "The Same Person?" 76 20
-  label  -                2  1 70 "* marks what is kept. Enter on a line: the left one, the right, both."
+  label  -                2  1 70 "* marks what is &kept. Enter on a line: the left one, the right, both."
   list   ID_CD_MRG_LIST   2  3 70 11
   button IDOK             2 15 10 "&Merge" default
   button ID_CD_MRG_SWITCH 14 15 11 "S&witch"
@@ -274,6 +291,7 @@ dialog DLG_CD_MERGE "The Same Person?" 76 20
 end
 
 dialog DLG_CD_HISTORY "History" 72 19
+  label  -                2  0 20 "C&hanges:"
   list   ID_CD_HIST_LIST  2  1 66 12
   label  ID_CD_HIST_STATE 2 13 66 ""
   button IDOK            22 15 10 "Open" default

@@ -120,7 +120,7 @@ static void test_people(void)
         { 0, "Demo", 0 }, { 0, "\033d", 0 }, { 0, "\033w", 0 },
         { 0, "Ada <ada@example.org>", 0 }, { 0, "\r", 0 },
         { 0, "bob@example.org", 0 }, { 0, "\033a", 0 },
-        { 0, "\033n", 0 }, { 0, "\033o", 0 }, { 0, "me@example.org", 0 },
+        { 0, "\033n", 0 }, { 0, "\033g", 0 }, { 0, "me@example.org", 0 },
         { 0, NULL, gold_people }, { 0, "\r", 0 },
 #ifdef GUS_FULL
         { 0, "\033z", 0 }, { 0, "+2", 0 }, { 0, "\r", 0 },
@@ -187,7 +187,7 @@ static void test_hours(void)
 {
     static const Step hours[] = {
         { 0, "10:00", 0 }, { 0, "\t", 0 }, { 0, "16:00", 0 },
-        { 0, "\033c", 0 }, { 0, "utc", 0 }, { 0, "\r", 0 },
+        { 0, "\033g", 0 }, { 0, "utc", 0 }, { 0, "\r", 0 },
         { 0, NULL, gold_options }, { 0, "\r", 0 }
     };
     static const Step holidays[] = { { 0, "\r", 0 } };

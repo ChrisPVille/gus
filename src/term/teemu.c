@@ -849,7 +849,7 @@ int te_emu_key(const TeEmu *e, u16 key, u8 bksp, u8 *out)
     if (base < 0x100) {
         if (!(key & SK_CTRL))
             out[n++] = (u8)base;
-        else if (base >= '@' && base <= '_')
+        else if ((base >= '@' && base <= '_') || base == ' ')
             out[n++] = (u8)(base & 31);
         else
             return 0;

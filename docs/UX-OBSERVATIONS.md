@@ -139,6 +139,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** On terminals that have Alt (xterm, DOS) do not make a lone Esc a prefix; let it drop the selection, clear a Find line and close Help. Keep the prefix for VT100.
 **Confidence:** high for what happened; needs a human to confirm how often it bites
 **Also raised by the owner:** OWN-06, OWN-13 (section 5).
+**Done (Phase 2A):** Where there is Alt a lone Esc is never a prefix: it drops a selection, ends a search or filter and closes help; on a VT100 Esc Esc does that; the setting "Esc key" can change it (`t_tui_loop`, `t_ed_tty`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -149,6 +150,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Switch off XON/XOFF on output for terminals that do not need it (xterm and the like) and make Ctrl+S save; where flow control must stay (a real VT100), nothing can be done but a line in the Keys help.
 **Confidence:** high in the pty of the driver, reproduced on two terminal types; needs a human to confirm on a real terminal emulator
 **Also raised by the owner:** OWN-15 (section 5).
+**Done (Phase 2A):** Flow control is off on terminals that do not need it, so Ctrl+S saves; where it stays (setting "Flow control") Save is `Esc -`, and when a stopped screen goes on the last line says that Ctrl+S had stopped it and what Save is (`t_keys`, `make smoke`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Think about ways to clearly communicate this to VT100 users, who may not be as expierenced, on CMMC-68 flow control presumably is visible to the OS via the register. If you need to, file a note for the OS to have a facility to inform user progrms, so you could present something on screen. Maybe the general case for systems too. 
 
@@ -284,6 +286,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Let Ins and Ctrl+N both make a new item in Notes, Cards, Cal and Plan, and move "new file" to the File menu without a key.
 **Confidence:** high
 **Also raised by the owner:** OWN-03, OWN-15 (section 5).
+**Done (Phase 2A):** Ctrl+N and Ins make a new item in Notes, Cards, Cal and Plan alike (`t_keys`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -314,6 +317,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** What the help says, or a help text that says "except in Calc".
 **Suggestion:** Give one of the two another key.
 **Confidence:** high
+**Done (Phase 2A):** F11 (`Esc *`) opens the page of today everywhere; New Chart in Calc is Alt+F1 and Alt+B (`t_keys`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Clear and consistent hotkeys between programs
 
@@ -324,6 +328,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** If the `cua` map gives Ctrl+S and Ctrl+I, say so on the Keys help page; see also UX-008.
 **Confidence:** medium (key maps not tested)
 **Also raised by the owner:** OWN-15, OWN-20 (section 5).
+**Done (Phase 2A):** The map `modern` has Ctrl+S, Ctrl+I, Ctrl+H, F5 and the other usual keys, with a second key where a terminal cannot send the first; the old set is the map `classic`, and the Keys page of the help names both (`t_keys`, `t_tui_keys`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Yes this I absolutely expect to be corrected. Ctl-I italic, Ctl-B Bold, etc. Office/LibreOffice standard hotkeys as the default is absolutely the way to go. People are using this program in the 21st century, so historic hotkeys should not be the default. We already have hotkey personalities, leave the old style hotkeys few people know there, make the defaults the modern set.
 
@@ -441,6 +446,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Keep:** Showing the keys this terminal has, everywhere.
 **Confidence:** high; legibility on a real VT100 needs a human
 **Also raised by the owner:** OWN-13 (section 5).
+**Done (Phase 2A):** Kept: menus and hints name keys that this terminal can send, now also for a VT220 with its F6 to F12 (`t_keys` tries every key of every menu on six kinds of terminal).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Dont't forget, we support VT220 too which has Fn keys
 
@@ -451,6 +457,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** None for a real VT100. For emulators that announce vt100 but send F-keys, a note in the Keys help.
 **Confidence:** medium; needs a human with such a set-up
 **Also raised by the owner:** OWN-15, OWN-20 (section 5).
+**Done (Phase 2A):** The first session on a terminal without Alt says once that Esc and then the key stand for Alt and that PF1 is the menu and PF2 help, and the help has a page on VT100 keys (`make smoke`, `t_desk_home`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Maybe a note somewhere one time that VT100 mode substitudes Fn keys for Esc. Not sure how to make it visible enough without annoying VT100 users
 
@@ -460,6 +467,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "There is no hurry", as the Keys help says: Esc, then the letter, at any speed, in every program.
 **Suggestion:** Make Calc treat a lone Esc as the other programs do, and show the full hint.
 **Confidence:** high in the driver; a human should confirm at a real keyboard
+**Done (Phase 2A):** Calc treats Esc as the other programs do: at any speed the next key goes with it, and the last line has the full hint (`t_calc_ui`, `t_tui_loop`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -529,6 +537,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Esc closes help, always.
 **Suggestion:** See UX-007.
 **Confidence:** high
+**Done (Phase 2A):** Esc closes help however it was opened (on a VT100 Esc Esc, or L) (`t_tui_help`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -726,6 +735,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** See UX-007.
 **Confidence:** high
 **Also raised by the owner:** OWN-07, OWN-09 (section 5).
+**Done (Phase 2A):** Esc drops the selection and ends the mode of F8 (`t_ed_tty`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -830,7 +840,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A command "Link to Note..." that lists the notes, or the hint where I type.
 **Suggestion:** Add Note > Insert Link... (a list of titles), and mention `[[Title]]` on the first screen of the Notes help.
 **Confidence:** high
-**Done (Phase 2A):** Note > Insert Link... lists the titles and narrows as you type; a selection becomes a link itself (t_notes test_insert_link, golden notes_link_vt100), and the first screen of the Notes help explains both ways to a link.
+**Done (Phase 2A):** Note > Insert Link... lists the titles and narrows as you type; a selection becomes a link itself (t_notes test_insert_link, golden notes_link_vt100), its key in a note is Ctrl+K, and the first screen of the Notes help explains both ways to a link.
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -869,7 +879,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The key beside the command.
 **Suggestion:** Show Ctrl+N in the menu.
 **Confidence:** high
-**Done (Phase 2A):** New Note shows its key in the File menu, and Save is "Save Now" (t_notes test_menu).
+**Done (Phase 2A):** New Note shows its key (Ctrl+N) in the File menu, Save is "Save Now", and every menu shows the key of each command that has one (`t_notes`, `t_keys`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -929,7 +939,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Esc ends the search.
 **Suggestion:** Esc (or an empty Enter) clears the filter; say so on the last line while a filter is on.
 **Confidence:** high
-**Done (Phase 2A):** While not all contacts are shown the line above the list names the key that shows all, and Enter on an empty Find line does so too (t_cards, cd_find_vt100).
+**Done (Phase 2A):** While not all contacts are shown the line above the list names the key that shows all, and Enter on an empty Find line does so too (t_cards, cd_find_vt100). Esc clears the filter in Cards, Notes and Plan, and the last line says so while one is on (`t_cards`, `t_notes`, `t_plan_ui`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1276,6 +1286,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Note:** Related finding of the review: on VT100-type terminals Esc cancels a dialog, so Alt+letter (sent as Esc, letter) cannot work there at all; the dialogs were read in UX-060.
 **Owner added on 2026-12-31:** the dialog for a new document is one of them (this was the unfinished note OWN-05).
 **Related:** UX-060, UX-007, UX-038
+**Done (Phase 2A):** Every field and button of every dialog has a marked letter, and `tools/grc.py` refuses a dialog without (OK and Cancel excepted, which are Alt+O and Alt+C); without Alt it is F10 or PF1 and then the letter (`grc_test.py`, `t_tui_dlg`).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1294,6 +1305,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** One table of keys for new, open, save, close, find, copy, cut, paste, undo, print, help and leaving, the same in every program and the conventional ones where the terminal lets them through.
 **Note:** The review found the same from several sides: New differs between programs (UX-022), saving differs (UX-023), copying differs between Write and Calc (UX-024), familiar keys do something else (UX-026), and Ctrl+S freezes the terminal (UX-008). These six should be settled together.
 **Related:** UX-022, UX-023, UX-024, UX-026, UX-008, UX-039
+**Done (Phase 2A):** One key map, `modern`, is the default on every terminal: Ctrl+N, O, S, W, P, F, C, X, V, Z, Y and F1 mean the same in every program, and `tools/keycheck.py` (part of `make test`) holds the maps to the table in docs/phase2a/keys.md; the keys of before are the map `classic` (`t_keys`).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1342,6 +1354,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** It closes, or the menu shows a key that this terminal can send.
 **Note:** Probably Konsole sends another sequence for Ctrl+F4 than xterm, or keeps it for itself; to be checked with the key shown by the menu there. The reviewer closed windows through the Window menu (UX-020).
 **Related:** UX-020, UX-026, UX-039
+**Done (Phase 2A):** Close is Ctrl+W, which every terminal sends, and the menu shows it; Ctrl+F4 as Konsole sends it is understood, too (`t_scr_key`, `t_keys`).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 

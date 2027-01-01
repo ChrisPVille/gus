@@ -25,7 +25,7 @@ text
 | 18  The quick brown fox jumps over the lazy dog.                              :|
 | 19  The quick brown fox jumps over the lazy dog.                              :|
 | 20  The quick brown fox jumps over the lazy dog.                              v|
-| w Wrap  h Hexadecimal  Esc - Close                                             |
+| w Wrap  h Hexadecimal  Ctrl+W Close                                            |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |...............................................................................c|
 |...............................................................................c|
 |................................................................................|
-|abbaaaaaabaaaaaaaaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaabaaaaaaaaaaaaaabbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

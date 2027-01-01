@@ -135,6 +135,11 @@ void app_parse(AppArgs *a, int argc, char **argv);
 int app_start(const ScrDriver *drv);
 /* Applies the settings "theme" and "keymap" to the running kit. */
 void app_apply_look(void);
+/* Says on the last line, once and never again, what Esc and the PF keys are on
+ * a terminal without Alt, or that Ctrl+W closes the window and what Save is. */
+#define APP_NOTE_ESC 0
+#define APP_NOTE_CLOSE 1
+void app_key_note(int what);            /* appkeys.c */
 /* Lets the formula core use the FPU card, if there is one, as the settings
  * "fpu" and "fpu.functions" say. The core calls it (fm_arith_find) when it
  * is about to calculate for the first time. */

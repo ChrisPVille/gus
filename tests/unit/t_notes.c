@@ -225,6 +225,11 @@ static void test_filter(void)
     CHECK_STR(tn_titles(&nt_now->book), "Apple/Banana/Cherry");
     CHECK(!dt_sees("Show all") && dt_sees("Type to find"));
     CHECK_STR(tn_sel(), "Banana");
+    tn_type("an");
+    CHECK_STR(tn_titles(&nt_now->book), "Banana");
+    tk_type(SK_ESC);
+    tn_settle();
+    CHECK_STR(tn_titles(&nt_now->book), "Apple/Banana/Cherry");
     /* Enter comes before the filter has looked at the notes. */
     nt_filter(&nt_now->book, "ch");
     CHECK_EQ(nt_command(nt_now, CMD_NOTES_SELECT, NULL), GE_OK);

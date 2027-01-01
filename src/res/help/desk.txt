@@ -105,7 +105,13 @@ The settings are kept in the file gus.ini in your settings directory: .gus in yo
 
   Terminal type   Automatic takes it from the system; Lines only is for [[linear|screen readers]]
   Theme           Monochrome, Blue, Dark, or Plain without shadows
-  Key map         PC for PC keyboards, VT100 for terminals: see [[keys.maps|Key Maps]]
+  Key map         Modern, Classic, WordStar or 1-2-3: [[keys.maps|Key Maps]]
+  Esc key         Automatic: on a terminal without an Alt key, Esc
+                  and then a key is Alt and that key. Before a key:
+                  always so. Only Esc: never so
+  Flow control    Auto: only a VT100 or VT220 on a line stops and
+                  goes on with Ctrl+S and Ctrl+Q. Off: GUS has both.
+                  On: the line keeps them, and Save is Esc -
   Printer         the queue, or on DOS the port: LPT1, COM1, or COM2:9600,N,8,1
   Printer driver  the language the printer understands
   Paper           the size for new documents
@@ -115,7 +121,7 @@ The settings are kept in the file gus.ini in your settings directory: .gus in yo
 
 History leads to the [[keep|History Settings]]: how long old versions stay.
 
-Theme and key map change at once, the terminal type at the next start.
+All of these change at once, but the terminal type at the next start. Say off for a VT220 that does not need to stop the line, and prefix for a terminal that should have Alt but does not send it. A PC needs neither Esc key nor Flow control: DOS does not show them.
 
 Letters with accents, quotes and dashes print as they are with PostScript and PDF. Other printers have sets of characters, and a line in gus.ini chooses one; it counts from the next start:
 

@@ -11,11 +11,7 @@ command calc.whatif.again "What-If Tables Again" "Calculate the what-if tables o
 command calc.links "Refresh Links" "Read the cells of other workbooks and the results of queries again"
 command calc.slash "1-2-3 Menu" "Open the menu of 1-2-3" arg
 
-keymap vt100
-  KC_CALC Esc Enter       calc.array
-end
-
-keymap cua
+keymap classic
   KC_CALC Alt+Enter       calc.array
 end
 
@@ -103,7 +99,7 @@ dialog DLG_CX_CROSS "Crosstab" 56 14
   text   ID_CX_RANGE    20 1 32 1 ""
   label  -               2 2 17 "&Rows from:"
   combo  ID_CX_ROWS     20 2 30
-  label  -               2 3 17 "&Columns from:"
+  label  -               2 3 17 "Co&lumns from:"
   combo  ID_CX_COLS     20 3 30
   label  -               2 4 17 "&Values from:"
   combo  ID_CX_VALUES   20 4 30
@@ -121,7 +117,7 @@ dialog DLG_CX_GOAL "Goal Seek" 50 10
   edit   ID_CX_TARGET   29 1 16 max=50
   label  -               2 2 26 "Its &result shall be:"
   edit   ID_CX_GOAL     29 2 16 max=30
-  label  -               2 3 26 "By &changing cell:"
+  label  -               2 3 26 "By changing c&ell:"
   edit   ID_CX_INPUT    29 3 16 max=50
   button IDOK           12 6 10 "OK" default
   button IDCANCEL       26 6 10 "Cancel"
@@ -131,7 +127,7 @@ dialog DLG_CX_WHAT "What-If Table" 60 12
   label  -               2 1 12 "Table:"
   text   ID_CX_RANGE    15 1 40 1 ""
   text   -               2 2 56 2 "The values of its first column, or first row, are put\ninto these cells one after the other:"
-  label  -               2 5 34 "First &column goes into cell:"
+  label  -               2 5 34 "First colu&mn goes into cell:"
   edit   ID_CX_DOWN     37 5 16 max=50
   label  -               2 6 34 "First &row goes into cell:"
   edit   ID_CX_RIGHT    37 6 16 max=50
@@ -141,6 +137,7 @@ end
 
 dialog DLG_CX_ASK "1-2-3" 50 7
   text   ID_CX_WHAT      2 1 44 1 ""
+  label  -               2  0 20 "&Answer:"
   edit   ID_CX_RANGE     2 2 44 max=50
   button IDOK           12 4 10 "OK" default
   button IDCANCEL       26 4 10 "Cancel"

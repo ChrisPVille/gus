@@ -134,12 +134,12 @@ static void test_names(void)
         { "Ctrl+Ins", SK_CTRL | SK_INS }, { "Alt+Bksp", SK_ALT | SK_BKSP },
         { "/", '/' }, { "a", 'a' }, { "A", 'A' }, { "+", '+' },
         { "Alt+-", SK_ALT | '-' }, { "Alt++", SK_ALT | '+' },
-        { "Enter", SK_ENTER }, { "F1", SK_F1 }, { "P", 'P' }, { "F", 'F' }
+        { "Enter", SK_ENTER }, { "F1", SK_F1 }, { "P", 'P' }, { "F", 'F' },
+        { "Ctrl+I", SK_CTRL | 'I' }, { "Ctrl+M", SK_CTRL | 'M' },
+        { "Ctrl+H", SK_CTRL | 'H' }, { "Ctrl+Space", SK_CTRL | ' ' }
     };
     static const char *const bad[] = {
-        "", "Ctrl+", "Ctrl+I", "Ctrl+M", "Ctrl+[",
-        "Ctrl+H", "Ctrl+1", "Shift+a", "F13", "F0", "PF5", "F1x", "Foo",
-        "Ctrl+Space"
+        "", "Ctrl+", "Ctrl+[", "Ctrl+1", "Shift+a", "F13", "F0", "PF5", "F1x", "Foo"
     };
     char buf[32];
     u16 i, key;
@@ -175,7 +175,7 @@ static void test_maps(void)
 {
     const char *arg;
 
-    CHECK(tk_open_mem(80, 25));             /* cua by default */
+    CHECK(tk_open_mem(80, 25));             /* modern by default */
     CHECK_EQ(tui_key_cmd(KC_GLOBAL, SK_F10), CMD_APP_MENU);
     CHECK_EQ(tui_key_cmd(KC_EDIT, SK_F10), CMD_APP_MENU);
     CHECK_EQ(tui_key_cmd(KC_GLOBAL, SK_ALT | 'x'), CMD_APP_QUIT);
@@ -190,16 +190,25 @@ static void test_maps(void)
     CHECK_EQ(tui_key_lookup(KC_EDIT, SK_CTRL | 'L', &arg), CMD_APP_REDRAW);
     CHECK_STR(arg, "");
     CHECK_STR(label(CMD_APP_MENU, KC_EDIT), "F10");
-    CHECK_STR(label(CMD_APP_QUIT, KC_EDIT), "Alt+X");
+    CHECK_STR(label(CMD_APP_QUIT, KC_EDIT), "Ctrl+Q");
     CHECK_STR(label(CMD_EDIT_COPY, KC_EDIT), "Ctrl+C");
     CHECK_STR(label(CMD_EDIT_COPY, KC_LIST), "");
     CHECK_STR(label(CMD_FILE_CLOSE, KC_EDIT), "");
     CHECK_STR(label(0, KC_EDIT), "");
     CHECK_STR(label(CMD_APP_REDRAW, KC_GLOBAL), "Ctrl+L");
+    CHECK_STR(label(CMD_FILE_SAVE, KC_EDIT), "Ctrl+S");
+    CHECK_STR(label(CMD_WINDOW_CLOSE, KC_EDIT), "Ctrl+W");
     CHECK_EQ(tui_keymap_set("nomap"), GE_NOTFOUND);
+    /* The names of before: both are classic now. */
     CHECK_EQ(tui_keymap_set("vt100"), GE_OK);
-    CHECK_EQ(tui_key_cmd(KC_GLOBAL, SK_PF1), CMD_APP_MENU);
-    CHECK_STR(label(CMD_APP_MENU, KC_EDIT), "F10"); /* a PC has no PF1 */
+    CHECK_EQ(tui_key_cmd(KC_GLOBAL, SK_PF1), 0);    /* a PC has none */
+    CHECK_STR(label(CMD_FILE_SAVE, KC_EDIT), "Ctrl+W");
+    CHECK_STR(label(CMD_APP_QUIT, KC_EDIT), "Alt+X");
+    CHECK_EQ(tui_keymap_set("modern"), GE_OK);
+    CHECK_STR(label(CMD_FILE_SAVE, KC_EDIT), "Ctrl+S");
+    CHECK_EQ(tui_keymap_set("cua"), GE_OK);
+    CHECK_STR(label(CMD_FILE_SAVE, KC_EDIT), "Ctrl+W");
+    CHECK_STR(label(CMD_WINDOW_CLOSE, KC_EDIT), "Ctrl+F4");
     tk_close();
 
     CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
@@ -213,6 +222,14 @@ static void test_maps(void)
     CHECK_STR(label(CMD_APP_QUIT, KC_EDIT), "Esc X");
     CHECK_STR(label(CMD_EDIT_CUT, KC_EDIT), "Ctrl+X");
     CHECK_STR(label(CMD_WINDOW_NEXT, KC_EDIT), "Esc Tab");
+    /* The line keeps Ctrl+S: the second key of Save is shown. */
+    CHECK_STR(label(CMD_FILE_SAVE, KC_EDIT), "Esc -");
+    CHECK_STR(label(CMD_WINDOW_CLOSE, KC_EDIT), "Ctrl+W");
+    CHECK_EQ(tui_keymap_set("classic"), GE_OK);
+    CHECK_EQ(tui_key_cmd(KC_GLOBAL, SK_PF1), CMD_APP_MENU);
+    CHECK_STR(label(CMD_FILE_SAVE, KC_EDIT), "Ctrl+W");
+    CHECK_STR(label(CMD_WINDOW_CLOSE, KC_EDIT), "Esc -");
+    CHECK_EQ(tui_keymap_set("modern"), GE_OK);
     CHECK_STR(label(CMD_WINDOW_MOVE, KC_EDIT), "");
     CHECK_STR(label(CMD_FILE_SAVEAS, KC_EDIT), "");
     CHECK_STR(label(CMD_EDIT_SELECT_LEFT, KC_EDIT), "");
@@ -266,7 +283,7 @@ static void test_user_map(void)
     CHECK_STR(buf, "Alt+Y");
     tk_close();
 
-    write_keys("* Ctrl+G file.save\n* Ctrl+I file.save\n"
+    write_keys("* Ctrl+G file.save\n* Ctrl+1 file.save\n"
                "* Ctrl+E file.close\n");
     CHECK(tk_open_mem(80, 25));
     tui_update();
@@ -334,9 +351,9 @@ static void test_sequences(void)
     CHECK_STR(label(CMD_EDIT_COPY, KC_EDIT), "Ctrl+K C");
     for (i = 0; *tui_keymap_name(i); i++)
         ;
-    CHECK_EQ(i, 3);
-    CHECK_STR(tui_keymap_name(2), "testseq");
-    for (i = 0; tui_keymap_entry(2, i, &b); i++)
+    CHECK_EQ(i, 5);
+    CHECK_STR(tui_keymap_name(4), "testseq");
+    for (i = 0; tui_keymap_entry(4, i, &b); i++)
         n = (u16)(n + (b.first != 0));
     CHECK_EQ(n, 10);
     CHECK_EQ(tui_key_cmd(KC_EDIT, cq), 0);

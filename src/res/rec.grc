@@ -49,7 +49,7 @@ string STR_REC_CANNOT_PRINT "print"
 
 
 # ---- the window for a text of several lines: keys as in the editor ----
-menu MENU_MEMO
+menu MENU_MEMO KC_EDIT
   popup "&Text"
     item "&Keep" file.save
     item "&Close" window.close
@@ -68,13 +68,14 @@ end
 dialog DLG_REC_PRINT "Print" 56 17
   group  -               2  1 22 7 "What"
   radio  ID_REC_LIST     4  2 18 "&List"
-  radio  ID_REC_CARDS    4  3 18 "&Cards"
+  radio  ID_REC_CARDS    4  3 18 "C&ards"
   radio  ID_REC_LABELS   4  4 18 "La&bels"
   radio  ID_REC_ENVELOPES 4 5 18 "&Envelopes"
-  combo  ID_REC_SIZE     8  6 14
+  label  -               4  6  5 "Si&ze:"
+  combo  ID_REC_SIZE    10  6 13
   group  -              28  1 24 7 "Print as"
   radio  ID_REC_PS      30  2 18 "Po&stScript"
-  radio  ID_REC_PCL     30  3 18 "PC&L"
+  radio  ID_REC_PCL     30  3 18 "&PCL"
   radio  ID_REC_TEXT    30  4 18 "&Text"
   label  -               2  9 10 "P&rinter:"
   edit   ID_REC_PRINTER 13  9 39 max=60

@@ -3,12 +3,13 @@
  *
  * Keys in a dialog. Tab and Shift+Tab move the focus, and so do the arrow
  * keys where the control has no use for them. Radio buttons are one stop;
- * arrows choose among them. A hot letter works with Alt, and alone too
- * unless the control with the focus takes letters itself (field, list,
- * combo). Esc cancels at once: it cannot wait for a letter as it does in a
- * document window, so on a VT100 the user leaves a field with Tab and then
- * types the letter. All other keys end here; no global command runs while a
- * dialog is open, except help and redraw.
+ * arrows choose among them. A hot letter works with Alt, after the key that
+ * opens the menu elsewhere (F10, PF1), and alone too unless the control with
+ * the focus takes letters itself (field, list, combo). Esc cancels at once: it
+ * cannot wait for a letter as it does in a document window. Alt+O is OK and
+ * Alt+C is Cancel unless a control has the letter; tools/grc.py sees to it that
+ * few do. All other keys end here; no global command runs while a dialog is
+ * open, except help and redraw.
  *
  * TUI_DM_CHANGE is sent for what the user does, not for the tui_dlg_set_*
  * calls. If the proc returns 0 for TUI_DM_ACTIVATE the default button is
@@ -209,6 +210,39 @@ void tui_dlg_set_text(TuiDlg *d, int id, const char *s)
     if (c->kind != RC_TEXT)
         c->hot = (u8)tui_label_hot(c->text);
     tui_ctl_damage(d, i);
+}
+
+static int has_letter(const TuiDlg *d, int letter)
+{
+    int i;
+
+    for (i = 0; i < d->n; i++)
+        if (d->ctl[i].hot == letter || (d->ctl[i].kind == RC_TABS &&
+                                        tui_ctl_tab_find(&d->ctl[i], -1,
+                                                         letter) >= 0))
+            return 1;
+    return letter == 'o' || letter == 'c';
+}
+
+void tui_dlg_mark(TuiDlg *d, int id, const char *s)
+{
+    char buf[82];
+    int i, k;
+    Ctl *c = ctl_of(d, id, &i);
+
+    if (c != NULL)
+        c->hot = 0;             /* it may have the letter it had */
+    for (i = 0; tui_label_hot(s) == 0 && s[i] && i < 80; i++) {
+        k = gus_tolower((u8)s[i]);
+        if (k >= 'a' && k <= 'z' && !has_letter(d, k)) {
+            memcpy(buf, s, (size_t)i);
+            buf[i] = '&';
+            gus_strlcpy(buf + i + 1, s + i, (u16)(sizeof buf - i - 1));
+            s = buf;
+            break;
+        }
+    }
+    tui_dlg_set_text(d, id, s);
 }
 
 void tui_dlg_text_ref(TuiDlg *d, int id, const char *s)
@@ -703,7 +737,19 @@ static void activate(TuiDlg *d, int i)
         press_default(d);
 }
 
-/* Does what the hot letter of a control asks for. Returns 0 if no control
+/* The next control of row y that goes with the one the letter belongs to,
+ * behind i and the focus. -1 if there is none. */
+static int row_next(const TuiDlg *d, int i, int y)
+{
+    for (i = GUS_MAX(i, d->focus) + 1; i < d->n; i++)
+        if (d->ctl[i].y == y && (d->ctl[i].flags & RCF_WITH) &&
+            can_focus(&d->ctl[i]))
+            return i;
+    return -1;
+}
+
+/* Does what the hot letter of a control asks for. The letter of a row with more
+ * than one field goes to the next of them each time. Returns 0 if no control
  * has it. */
 static int hot_key(TuiDlg *d, int letter)
 {
@@ -726,6 +772,7 @@ static int hot_key(TuiDlg *d, int letter)
         }
         if (d->ctl[i].hot != letter)
             continue;
+        k = -1;
         switch (d->ctl[i].kind) {
         case RC_BUTTON:
             press(d, i);
@@ -733,17 +780,42 @@ static int hot_key(TuiDlg *d, int letter)
         case RC_CHECK:
             set_focus(d, i);
             toggle(d, i);
+            k = d->ctl[i].st & CS_ON ? row_next(d, i, d->ctl[i].y) : -1;
             break;
         case RC_RADIO:
             choose_radio(d, i);
+            k = row_next(d, i, d->ctl[i].y);
             break;
         default:
-            set_focus(d, next_stop(d, i, 1));
+            k = next_stop(d, i, 1);
+            if (k >= 0 && d->focus >= k && d->ctl[d->focus].y == d->ctl[k].y) {
+                n = row_next(d, i, d->ctl[k].y);
+                k = n >= 0 ? n : k;
+            }
             break;
         }
+        if (k >= 0)
+            set_focus(d, k);
         return 1;
     }
     return 0;
+}
+
+/* A letter with Alt or behind the menu key. */
+static int marked_key(TuiDlg *d, int letter)
+{
+    int i;
+
+    if (hot_key(d, letter))
+        return 1;
+    letter = gus_tolower(letter);
+    i = letter == 'o' ? tui_dlg_index(d, IDOK) :
+        letter == 'c' ? tui_dlg_index(d, IDCANCEL) : -1;
+    if (i < 0)
+        return 0;
+    tui_ctl_drop_close(d, 0);
+    press(d, i);
+    return 1;
 }
 
 /* ================= keys ================= */
@@ -895,8 +967,23 @@ static void dlg_key(TuiDlg *d, u16 key)
         tui_help_dialog(d->no);
         return;
     }
+    if (d->letter) {            /* the key behind the menu key */
+        d->letter = 0;
+        tui_status_over(NULL);
+        if (key == SK_ESC)
+            return;
+        if (key == SK_TAB)      /* a VT100 has no Shift+Tab */
+            key |= SK_SHIFT;
+        else if (key > ' ' && key < 0x100)
+            key |= SK_ALT;
+    } else if ((key < ' ' || key > 0xFF) &&
+               tui_key_cmd(KC_GLOBAL, key) == CMD_APP_MENU) {
+        d->letter = 1;
+        tui_status_over(tui_str(STR_LETTER));
+        return;
+    }
     if ((key & SK_ALT) && (key & SK_BASE) < 0x100 &&
-        hot_key(d, key & SK_BASE))
+        marked_key(d, key & SK_BASE))
         return;
     if (key == (SK_ALT | SK_DOWN) && d->drop == NULL && d->focus >= 0 &&
         d->ctl[d->focus].kind == RC_COMBO) {
@@ -1182,6 +1269,9 @@ void tui_dlg_hide(TuiDlg *d)
     int i;
 
     tui_ctl_drop_close(d, 0);
+    if (d->letter)
+        tui_status_over(NULL);
+    d->letter = 0;
     for (i = 0; i < d->n; i++)
         if (d->ctl[i].kind == RC_GRID && d->ctl[i].ctx != NULL)
             tui_grid_place((TuiGrid *)d->ctl[i].ctx, NULL, 0, 0, 0, 0);

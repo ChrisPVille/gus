@@ -124,14 +124,15 @@ string STR_WR_SR_DOUBLE "\"%s\": the word is there twice"
 # ---- dialogs ----
 dialog DLG_WR_CHECKER "Style Checker" 74 19
   text   ID_WR_ST_WHAT      2  1 68 1 ""
+  label  -                  2  0 20 "&Figures:"
   list   ID_WR_ST_VALUES    2  2 38 12
   group  -                 42  2 28 8 "Look for"
   check  ID_WR_ST_PHRASE   44  3 24 "&Phrases"
   check  ID_WR_ST_PASSIVE  44  4 24 "Passi&ves"
   check  ID_WR_ST_DOUBLE   44  5 24 "&Double words"
   check  ID_WR_ST_LONG     44  6 24 "&Sentences longer than"
-  edit   ID_WR_ST_WORDS    48  7  6 max=2 num
   label  -                 55  7 10 "&words"
+  edit   ID_WR_ST_WORDS    48  7  6 max=2 num
   button IDOK               2 15 16 "&Go Through" default
   button ID_WR_ST_REPORT   20 15 12 "&Report"
   button IDCANCEL          58 15 12 "Close"
@@ -143,12 +144,13 @@ dialog DLG_WR_REMARK "Style Checker" 68 12
   label  -                  2  6 14 "Change &to:"
   edit   ID_WR_ST_TO       16  6 46 max=80
   button IDOK               2  8 12 "&Next" default
-  button ID_WR_ST_CHANGE   16  8 12 "&Change"
+  button ID_WR_ST_CHANGE   16  8 12 "C&hange"
   button IDCANCEL          52  8 12 "Close"
 end
 
 dialog DLG_WR_THES "Thesaurus" 72 19
   text   ID_WR_TH_WHAT      2  1 41 1 ""
+  label  -                  2  0 20 "&Meanings:"
   list   ID_WR_TH_SENSES    2  2 40 10
   label  -                 44  1 24 "Wor&ds:"
   list   ID_WR_TH_WORDS    44  2 24 10
@@ -169,8 +171,8 @@ dialog DLG_WR_LINK "Linked Table or Chart" 66 17
   edit   ID_WR_L_RANGE     13  5 24 max=79
   group  -                  1  7 60 5 "Show as"
   radio  ID_WR_L_TABLE      3  8 12 "&Table"
-  radio  ID_WR_L_CHART      3  9 12 "&Chart:"
-  combo  ID_WR_L_KIND      16  9 16
+  radio  ID_WR_L_CHART      3  9 12 "C&hart:"
+  combo  ID_WR_L_KIND      16  9 16 with
   label  -                  6 10  9 "T&itle:"
   edit   ID_WR_L_TITLE     16 10 42 max=60
   button IDOK              18 13 12 "OK" default
@@ -178,6 +180,7 @@ dialog DLG_WR_LINK "Linked Table or Chart" 66 17
 end
 
 dialog DLG_WR_BOOK "Chapters" 72 19
+  label  -                  2  0 20 "C&hapters:"
   list   ID_WR_BK_LIST      2  1 66 11
   button ID_WR_BK_ADD       2 13 12 "&Add..."
   button ID_WR_BK_REMOVE   16 13 12 "&Remove"
@@ -203,13 +206,13 @@ dialog DLG_WR_MERGE "Mail Merge" 72 19
   radio  ID_WR_M_LETTERS   28  8 12 "Le&tters"
   radio  ID_WR_M_LABELS    28  9 11 "La&bels:"
   radio  ID_WR_M_ENVELOPES 28 10 13 "&Envelopes:"
-  edit   ID_WR_M_ACROSS    40  9  4 max=1 num
   label  -                 45  9  7 "&across"
-  edit   ID_WR_M_DOWN      53  9  5 max=2 num
+  edit   ID_WR_M_ACROSS    40  9  4 max=1 num
   label  -                 59  9  5 "do&wn"
-  combo  ID_WR_M_SIZE      42 10 16
+  edit   ID_WR_M_DOWN      53  9  5 max=2 num
+  combo  ID_WR_M_SIZE      42 10 16 with
   button IDOK               2 15 14 "Pre&view" default
-  button ID_WR_M_NEW       17 15 16 "New D&ocument"
+  button ID_WR_M_NEW       17 15 16 "New Doc&ument"
   button ID_WR_M_PRINT     34 15 10 "&Print"
   button ID_WR_M_TOFILE    45 15 12 "To &File..."
   button IDCANCEL          58 15 10 "Close"
@@ -217,6 +220,7 @@ end
 
 dialog DLG_WR_MLOOK "Mail Merge" 76 21
   text   ID_WR_M_RECORD     2  1 70 1 ""
+  label  -                  2  0 20 "&Lines:"
   list   ID_WR_M_LINES      2  2 70 14
   button IDOK              18 17 10 "&Next" default
   button ID_WR_M_BACK      31 17 12 "&Previous"
@@ -224,6 +228,7 @@ dialog DLG_WR_MLOOK "Mail Merge" 76 21
 end
 
 dialog DLG_WR_MFIELD "Merge Field" 34 18
+  label  -                  2  0 20 "&Fields:"
   list   ID_WR_M_FIELDS     2  1 28 12
   button IDOK               4 14 10 "OK" default
   button IDCANCEL          18 14 10 "Cancel"

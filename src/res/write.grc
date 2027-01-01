@@ -1,7 +1,7 @@
 # write.grc -- Write, the word processor: commands, keys, strings, menus and
 # dialogs. The commands of the text itself are in edit.grc and core.grc.
 #
-# KEYS. Function keys are those of Word 5.5 where it has them; Esc and a key
+# KEYS of the map classic (modern: docs/phase2a/keys.md). Function keys are those of Word 5.5 where it has them; Esc and a key
 # does the same on a VT100.
 #
 #   what                        PC                    VT100
@@ -57,7 +57,7 @@ command preview.wide "Full Width" "Show each letter, or fit the page into the wi
 # ---- keys ----
 context KC_PREVIEW
 
-keymap cua
+keymap classic
   KC_EDIT Ctrl+F          edit.find
   KC_EDIT F3              edit.findnext
   KC_EDIT Alt++           edit.findnext
@@ -101,7 +101,7 @@ keymap cua
 end
 
 # The first key of a command is the one menus show: here those a VT100 has.
-keymap vt100
+keymap classicvt
   KC_EDIT Esc +           edit.findnext
   KC_EDIT Esc ?           edit.findprev
   KC_EDIT Esc :           edit.goto
@@ -109,6 +109,21 @@ keymap vt100
   KC_EDIT Esc 9           file.preview
   KC_EDIT Esc ;           para.promote
   KC_EDIT Esc '           para.demote
+end
+
+keymap modern
+  KC_EDIT F3              edit.findnext
+  KC_EDIT Alt+/           edit.findnext
+  KC_EDIT Ctrl+H          edit.replace
+  KC_EDIT Ctrl+\          edit.replace
+  KC_EDIT Ctrl+G          edit.goto
+  KC_EDIT Ctrl+F2         file.preview
+  KC_EDIT Shift+F2        view.outline
+  KC_EDIT Alt+%           view.outline
+  KC_PREVIEW g               preview.goto
+  KC_PREVIEW Ctrl+G          preview.goto
+  KC_EDIT Alt++           none
+  KC_EDIT Ctrl+F9         none
 end
 
 # ---- strings: documents ----
@@ -293,7 +308,7 @@ string STR_WR_FILTER_FAILED "The command ended with status %d.\nThe text is as i
 string STR_WR_CANNOT_FILTER "send the text through a command"
 
 # ---- menus ----
-menu MENU_WRITE
+menu MENU_WRITE KC_EDIT
   popup "&File"
     item "&New" file.new
     item "&Open..." file.open
@@ -478,7 +493,7 @@ menu MENU_WRITE
   end
 end
 
-menu MENU_PREVIEW
+menu MENU_PREVIEW KC_PREVIEW
   popup "&File"
     item "&Print..." file.print
     item "&Close" window.close
@@ -518,7 +533,7 @@ end
 dialog DLG_WR_FIND "Find" 60 13
   label  -              2  1 11 "Fi&nd what:"
   edit   ID_WR_FIND    14  1 42 max=80
-  check  ID_WR_CASE     2  3 24 "Match &case"
+  check  ID_WR_CASE     2  3 24 "&Match case"
   check  ID_WR_WORD     2  4 24 "&Whole words only"
   check  ID_WR_REGEX    2  5 24 "Regular e&xpression"
   check  ID_WR_DELETED  2  6 24 "A&lso deleted text"
@@ -538,7 +553,7 @@ dialog DLG_WR_REPLACE "Replace" 60 14
   edit   ID_WR_FIND    14  1 42 max=80
   label  -              2  2 13 "&Replace with:"
   edit   ID_WR_WITH    16  2 40 max=80
-  check  ID_WR_CASE     2  4 24 "Match &case"
+  check  ID_WR_CASE     2  4 24 "&Match case"
   check  ID_WR_WORD     2  5 24 "&Whole words only"
   check  ID_WR_REGEX    2  6 24 "Regular e&xpression"
   check  ID_WR_DELETED  2  7 24 "A&lso deleted text"
@@ -587,6 +602,7 @@ dialog DLG_WR_COUNT "Word Count" 64 18
 end
 
 dialog DLG_WR_STYLE "Paragraph Style" 34 18
+  label  -             2  0 20 "&Styles:"
   list   ID_WR_STYLES  2  1 28 12
   button IDOK          4 14 10 "OK" default
   button IDCANCEL     18 14 10 "Cancel"
@@ -595,7 +611,7 @@ end
 dialog DLG_WR_SETUP "Page Setup" 66 21
   label  -               2  1 10 "Pa&per:"
   combo  ID_WR_PAPER    13  1 14
-  radio  ID_WR_PORTRAIT  31 1 14 "P&ortrait"
+  radio  ID_WR_PORTRAIT  31 1 14 "Portr&ait"
   radio  ID_WR_LANDSCAPE 46 1 14 "&Landscape"
   group  -               1  3 62 4 "Margins (mm, in or pt)"
   label  -               3  4  8 "&Top:"
@@ -611,12 +627,12 @@ dialog DLG_WR_SETUP "Page Setup" 66 21
   label  -              48  7 10 "Right"
   label  -               2  8 10 "&Header:"
   edit   ID_WR_H_LEFT   13  8 15 max=47
-  edit   ID_WR_H_MID    30  8 15 max=47
-  edit   ID_WR_H_RIGHT  47  8 15 max=47
+  edit   ID_WR_H_MID    30  8 15 max=47 with
+  edit   ID_WR_H_RIGHT  47  8 15 max=47 with
   label  -               2  9 10 "&Footer:"
   edit   ID_WR_F_LEFT   13  9 15 max=47
-  edit   ID_WR_F_MID    30  9 15 max=47
-  edit   ID_WR_F_RIGHT  47  9 15 max=47
+  edit   ID_WR_F_MID    30  9 15 max=47 with
+  edit   ID_WR_F_RIGHT  47  9 15 max=47 with
   text   -              13 10 50 1 "&p page  &P pages  &d date  &t title  && for &"
   label  -               2 12 10 "T&itle:"
   edit   ID_WR_TITLE    13 12 49 max=63
@@ -641,7 +657,7 @@ dialog DLG_WR_PRINT "Print" 52 20
   edit   ID_WR_PAGE_TO  15  8  7 max=5 num
   group  -              25  3 23 7 "Print as"
   radio  ID_WR_AS_PS    27  4 19 "&PostScript"
-  radio  ID_WR_AS_PCL   27  5 19 "P&CL (LaserJet)"
+  radio  ID_WR_AS_PCL   27  5 19 "PC&L (LaserJet)"
   radio  ID_WR_AS_FX    27  6 19 "&Epson FX"
   radio  ID_WR_AS_LQ    27  7 19 "Epson L&Q"
   radio  ID_WR_AS_TEXT  27  8 19 "Plain te&xt"
@@ -658,24 +674,25 @@ dialog DLG_WR_PRINT "Print" 52 20
 end
 
 dialog DLG_WR_NOTES "Comments and Suggestions" 76 19
+  label  -               2  0 30 "Co&mments:"
   list   ID_WR_N_LIST    2  1 70 9
   button ID_WR_N_ACCEPT  2 11 12 "&Accept"
   button ID_WR_N_REJECT 15 11 12 "Re&ject"
   button IDOK            2 14 10 "&Go To" default
   button ID_WR_N_REPLY  13 14 11 "&Reply..."
-  button ID_WR_N_EDIT   25 14 12 "&Change..."
+  button ID_WR_N_EDIT   25 14 12 "C&hange..."
   button ID_WR_N_DONE   38 14 11 "Re&solve"
   button ID_WR_N_DELETE 50 14 10 "&Delete"
   button IDCANCEL       61 14 11 "Close"
 end
 
 dialog DLG_WR_VERSIONS "Versions" 76 20
-  label  -               3  1 68 "Saved             By         Changes  Comment"
+  label  -               3  1 68 "S&aved             By         Changes  Comment"
   list   ID_WR_V_LIST    2  2 70 10
   label  -               2 13 27 "&Keep on disk at most (KB):"
   edit   ID_WR_V_LIMIT  30 13  7 max=4 num
   button IDOK            2 15 10 "&View" default
-  button ID_WR_V_COMPARE 14 15 13 "&Compare"
+  button ID_WR_V_COMPARE 14 15 13 "Co&mpare"
   button ID_WR_V_RESTORE 29 15 13 "&Restore"
   button ID_WR_V_SAVE   44 15 13 "&Save New..."
   button IDCANCEL       59 15 13 "Close"
@@ -689,7 +706,7 @@ dialog DLG_WR_SPELL "Spelling" 62 17
   edit   ID_WR_SP_TO    17  5 24 max=40
   label  -               2  7 14 "&Suggestions:"
   list   ID_WR_SP_LIST  17  7 24 6
-  button IDOK           43  4 16 "&Change" default
+  button IDOK           43  4 16 "C&hange" default
   button ID_WR_SP_ALL   43  6 16 "Change A&ll"
   button ID_WR_SP_IGNORE 43 8 16 "&Ignore"
   button ID_WR_SP_IGNALL 43 10 16 "I&gnore All"

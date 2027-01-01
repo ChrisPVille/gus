@@ -19,6 +19,10 @@ extern void (*scr_insdel)(int x, int y, const ScrCell *ins, int n);
 /* Set by a driver that has more input at hand: the next read will most
  * likely not wait. */
 extern u8 scr_more;
+#ifndef GUS_DOS
+/* Changes SCR_K_* of scr_caps(): a driver learned more about the keyboard. */
+void scr_keys_are(u8 clear, u8 set);
+#endif
 /* The cursor's shape as scr_cursor() set it; 0: hidden, where the terminal
  * can. */
 extern int scr_shape;

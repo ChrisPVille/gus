@@ -7,7 +7,8 @@
 #                        no word of the menu of 1-2-3
 #   item MENU COMMAND... only the items of that menu
 #   topic NAME...        of the help; links to it become plain text
-#   control DIALOG ID    a control of a dialog
+#   control DIALOG ID    a control of a dialog, with its label
+#   keymap NAME...       of the key maps; what another one has from it stays
 #   function NAME...     not in the lists of the help ("@functions")
 #   cut STR "TEXT"...    the lines of a string that have TEXT in them
 #   change STR "A" "B"   A to B in a string
@@ -15,6 +16,11 @@
 # A line of the help with nothing but links to such topics goes too; other text is
 # left out between "@full" and "@all". Strings and dialogs stay: they are on the
 # disk only.
+
+# A PC has Alt, F1 to F4 and no line: no twins of the key maps, no choice
+keymap modernvt classicvt
+control DLG_SETTINGS ID_SET_ESC
+control DLG_SETTINGS ID_SET_FLOW
 
 # Desk: DK-11 compare, DK-15 activity, DK-16 archives, DK-17 search index
 command desk.compare files.compare files.versions list.next list.prev list.only

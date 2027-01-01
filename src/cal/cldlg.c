@@ -693,10 +693,11 @@ static void rule_fill(Rule *x)
     tui_dlg_set_num(x->d, ID_CL_EVERY, r->freq ? (i32)r->every : 1L);
     for (i = 0; i < 7; i++)
         any |= r->days[i] != 0;
-    for (i = 0; i < 7; i++) {
-        w = (tui_week_begin() + (int)i) % 7;
+    /* From Sunday on: in this order each finds a letter that is free. */
+    for (w = 0; w < 7; w++) {
+        i = (u16)((w + 7 - tui_week_begin()) % 7);
         tui_wday_name(w, buf, 4);
-        tui_dlg_set_text(x->d, wday_id[i], buf);
+        tui_dlg_mark(x->d, wday_id[i], buf);
         tui_dlg_set_check(x->d, wday_id[i], f == GUS_REP_WEEKLY && any
                           ? r->days[w] != 0 : w == x->wday);
     }

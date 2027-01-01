@@ -1,6 +1,6 @@
 gus-screen 1
 size 80 24
-cursor 1 12
+cursor 1 13
 text
 |                                                                                |
 |+-------------------------------- Help: Index ---------------------------------+|
@@ -8,6 +8,7 @@ text
 ||   Outline (Write)                                                            :|
 ||   Page Setup                                                                 :|
 ||   paste                                                                      :|
+||   PF keys                                                                    :|
 ||   Pictures                                                                   :|
 ||   pivot table                                                                :|
 ||   Plan                                                                       :|
@@ -15,17 +16,16 @@ text
 ||   Presenting                                                                 :|
 ||   Preview                                                                    :|
 ||   Print Queue                                                                :|
-||   Printing (Calc)                                                            :|
-||   Printing (Write)                                                           #|
+||   Printing (Calc)                                                            #|
+||   Printing (Write)                                                           :|
 ||   Printing a Calendar                                                        :|
 ||   Printing Contacts                                                          :|
 ||   Printing Slides                                                            :|
 ||   Printing Tasks                                                             :|
 ||   Protecting a Sheet                                                         :|
-||   Quick Note                                                                 :|
-||   redo                                                                       v|
+||   Quick Note                                                                 v|
 |+------------------------------------------------------------------------------+|
-| Letters Find  Tab Link  Enter Follow  Bksp Back  Esc - Close                   |
+| Letters Find  Tab Link  Enter Follow  Bksp Back  Ctrl+W Close                  |
 attr
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -33,6 +33,7 @@ attr
 |b...ddddddddddddddd............................................................b|
 |b...dddddddddd.................................................................b|
 |b...ddddd......................................................................b|
+|b...ddddddd....................................................................b|
 |b...dddddddd...................................................................b|
 |b...ddddddddddd................................................................b|
 |b...dddd.......................................................................b|
@@ -40,17 +41,16 @@ attr
 |b...dddddddddd.................................................................b|
 |b...ddddddd....................................................................b|
 |b...aaaaaaaaaaa................................................................b|
-|b...ddddddddddddddd............................................................b|
-|b...dddddddddddddddd............................................................|
+|b...ddddddddddddddd.............................................................|
+|b...dddddddddddddddd...........................................................b|
 |b...ddddddddddddddddddd........................................................b|
 |b...ddddddddddddddddd..........................................................b|
 |b...ddddddddddddddd............................................................b|
 |b...dddddddddddddd.............................................................b|
 |b...dddddddddddddddddd.........................................................b|
-|b...dddddddddd.................................................................b|
-|b...dddd........................................................................|
+|b...dddddddddd..................................................................|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|accccccccaaaaaaccccaaaaaacccccaaaaaaaaaccccaaaaaaacccccaaaaaaaaaaaaaaaaaaaaaaaaa|
+|accccccccaaaaaaccccaaaaaacccccaaaaaaaaaccccaaaaaaaccccccaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=00 color=07 sg

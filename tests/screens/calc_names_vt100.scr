@@ -7,7 +7,7 @@ text
 ||A1:A3    1                                                                    ^|
 ||          A         B         C         D         E         F         G       #|
 ||    1      +----------------------- Names ------------------------+           :|
-||    2      |                                                      |           :|
+||    2      |  Names:                                              |           :|
 ||    3      |   nums             Sheet1!$A$1:$A$3                  |           :|
 ||    4      |                                                      |           :|
 ||    5      |                                                      |           :|
@@ -32,7 +32,7 @@ attr
 |c...............................................................................|
 |caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
 |caaaaaaaaaaacccccccccccccccccccccccc.ddddddccccccccccccccccccccccccc...........c|
-|caaaaaaaaaaac......................................................c...........c|
+|caaaaaaaaaaac....d.................................................c...........c|
 |caaaaaaaaaaac...dddd.............dddddddddddddddd..................c...........c|
 |caaaaaa.....c......................................................c...........c|
 |caaaaaa.....c......................................................c...........c|

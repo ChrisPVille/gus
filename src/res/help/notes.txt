@@ -2,18 +2,19 @@
 @for notes.open
 Short texts, many of them, at hand. The list is on the left, the note that is highlighted on the right. Its title is its first line; there are no file names to think about.
 
-A note can lead to another one: choose Insert Link... in the Note menu, or write the title of that note between two brackets, \[[Shopping list]]. Alt+O (Esc O) on it goes there. See [[notes.links|Links]].
+A note can lead to another one: choose Insert Link... in the Note menu (Ctrl+K), or write the title of that note between two brackets, \[[Shopping list]]. Alt+O (Esc O) on it goes there. See [[notes.links|Links]].
 
   arrows     choose a note
   type       only notes with these words: first those with them in title or tags, then those with them in the text; #word: with this tag
+  Bksp       take the last letter back
 @for notes.unfilter
-  Bksp, Ctrl+A   take the last letter back, show all again
+  Ctrl+A, Esc   show all again
 @for notes.select
   Enter      go into the text
 @for notes.other notes.list
   Tab, F6    between list and text (Esc | on a VT100)
 @for notes.new file.new
-  Ctrl+N     new note
+  Ctrl+N, Ins   new note
 @for notes.delete
   Del        move the note to the trash
 
@@ -46,7 +47,7 @@ Notebook... in the File menu goes to another notebook, or makes one. Its name ha
 JOURNAL
 
 @for notes.journal
-F11 (Esc *) opens the page of today everywhere in GUS, and makes it if there is none. The pages of a year are a notebook, days2026. In Cal j opens the page of the highlighted day.
+F11 (Esc $) opens the page of today everywhere in GUS, and makes it if there is none. The pages of a year are a notebook, days2026. In Cal j opens the page of the highlighted day.
 
 See also [[notes.links|Links]], [[notes.templates|Templates]], [[notes.check|Checklists]], [[notes.publish|Publishing]], [[notes.outline|Outline]], [[notes.export|Export and Printing]], [[notes.keys|Keys of Notes]], [[notes.batch|Notes without a Screen]], [[search|Find in Files]].
 
@@ -65,7 +66,7 @@ Insert Link... in the Note menu shows the titles of the notes. Type a part of on
 @for notes.follow
   Alt+O    follow the link at the cursor, or the next one in the paragraph
 @for notes.links
-  Alt+$    choose one of the notes with a link to this one
+  Alt+I    choose one of the notes with a link to this one
 
 If there is no such note, Alt+O offers to make it: a way to start a new note without losing the place. The line below the text names the notes that link here.
 
@@ -132,12 +133,13 @@ In the text the keys of Write work as well: see [[write.keys|Keys of Write]].
   Alt+!, Alt+@   quick note, show notes (everywhere)
   F6, Alt+|      list or text
   F2, Alt+&      rename
-  Alt+`          tags
+  F4, Alt+`      tags
   Alt+O          follow link
-  Alt+$          linked from
-  F11, Alt+*     journal page of today (everywhere)
+  Alt+I          linked from
+  F11, Alt+$     journal page of today (everywhere)
   Shift+F9       tick a box
   F9, Alt+%      outline
+  Ctrl+N         new note
 @for notes.search edit.find
   Ctrl+F         in the text: find; in the list: search all notes
 @for notes.refresh

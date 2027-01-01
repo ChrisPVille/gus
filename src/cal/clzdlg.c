@@ -154,10 +154,11 @@ static void fill(Options *x)
     tui_dlg_set_text(x->d, ID_CL_O_FROM, buf);
     cl_time(to, buf);
     tui_dlg_set_text(x->d, ID_CL_O_TO, buf);
-    for (i = 0; i < 7; i++) {
-        w = (tui_week_begin() + i) % 7;
+    /* From Sunday on: in this order each finds a letter that is free. */
+    for (w = 0; w < 7; w++) {
+        i = (w + 7 - tui_week_begin()) % 7;
         tui_wday_name(w, buf, 4);
-        tui_dlg_set_text(x->d, wday_id[i], buf);
+        tui_dlg_mark(x->d, wday_id[i], buf);
         tui_dlg_set_check(x->d, wday_id[i], strchr(days, '0' + w) != NULL);
     }
     show_zone(x);

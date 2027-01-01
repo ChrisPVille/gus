@@ -735,8 +735,12 @@ static const u16 cmp_commands[] = {
     CMD_LIST_NEXT, CMD_LIST_PREV, CMD_LIST_ONLY, CMD_DESK_SELECT,
     CMD_FOUND_VIEW, 0
 };
+static const u16 cmp_hint[] = {
+    CMD_LIST_NEXT, CMD_LIST_PREV, CMD_LIST_ONLY, CMD_DESK_SELECT,
+    CMD_WINDOW_CLOSE, 0
+};
 static const DkListHost cmp_host = {
-    &cmp_class, STR_DC_HINT, cmp_commands, cmp_head, NULL, cmp_paint,
+    &cmp_class, STR_DC_HINT, cmp_hint, cmp_commands, cmp_head, NULL, cmp_paint,
     cmp_command, cmp_idle, cmp_destroy
 };
 

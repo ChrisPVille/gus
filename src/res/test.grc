@@ -5,7 +5,7 @@ string STR_TEST_TYPES "pdf;ps;prn;md;csv;bmp"
 string STR_TEST_TEXTS "pdf;txt"
 string STR_TEST_VIEWS "marked\naccepted"
 
-dialog DLG_TEST_ALL "Every control" 60 18
+dialog DLG_TEST_ALL "Every control" 60 18 test
   label  -              2 1 11 "Fi&nd what:"
   edit   ID_TEST_TEXT  14 1 20 max=40
   label  -              2 2 11 "&Page:"
@@ -31,9 +31,9 @@ dialog DLG_TEST_ALL "Every control" 60 18
   button IDHELP        42 14 10 "&Help"
 end
 
-# Sequences of two keys: F8 and Ctrl+C of cua give way, Ctrl+P only while the
+# Sequences of two keys: F8 and Ctrl+C of classic give way, Ctrl+P only while the
 # window is a text.
-keymap testseq inherits cua
+keymap testseq inherits classic
   *       Ctrl+K S     file.save
   *       Ctrl+K Q     window.close
   *       Ctrl+K L     file.open "letter"
@@ -47,7 +47,7 @@ keymap testseq inherits cua
   KC_EDIT F8 1         edit.paste
 end
 
-dialog DLG_TEST_TABS "Pages" 56 16
+dialog DLG_TEST_TABS "Pages" 56 16 test
   tabs   ID_TEST_TABS   1 1 40 "&General|&Rows|&Tree"
   page 1
   label  -              2 3 8 "&Name:"
@@ -60,4 +60,18 @@ dialog DLG_TEST_TABS "Pages" 56 16
   page 0
   button IDOK          14 12 10 "OK" default
   button IDCANCEL      28 12 10 "Cancel"
+end
+
+# Two fields in a row with one letter, and a check box whose text and letter the
+# program sets.
+dialog DLG_TEST_ROWS "Rows" 44 10
+  label  -               2 1 10 "&Ends:"
+  edit   ID_TEST_DAY    13 1 12 max=12
+  edit   ID_TEST_HOUR   26 1  7 max=5 with
+  button ID_TEST_PICK   34 1  6 "..." with
+  label  -               2 2 10 "&Place:"
+  edit   ID_TEST_PLACE  13 2 20 max=30
+  check  ID_TEST_MARK    2 4 20 ""
+  button IDOK            8 6 10 "OK" default
+  button IDCANCEL       22 6 10 "Cancel"
 end

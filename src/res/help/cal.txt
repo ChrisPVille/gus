@@ -14,7 +14,7 @@ Cal keeps your appointments. Your own calendar is the file cal.grf in the direct
   g            g           go to a date
 @for cal.edit
   Enter        Enter       open the day, or change the event
-  Ins, F7      Esc 7       [[cal.edit|a new event]]
+  Ctrl+N, Ins  Ctrl+N      [[cal.edit|a new event]]
 @for cal.delete
   Del, F8      Esc 8       delete the event
 @for cal.duplicate
@@ -29,7 +29,8 @@ Cal keeps your appointments. Your own calendar is the file cal.grf in the direct
 @for cal.journal
   j            j           the journal page of the day
   Ctrl+Z       Ctrl+Z      take back the last change
-  Ctrl+W       Ctrl+W      save
+  Ctrl+S       Esc -       save
+  Ctrl+W       Ctrl+W      close the window
 
 The month shows the beginning of each event; +2 behind the number of a day means that two more did not fit. A * marks today. Two dots before a title mean that the event began on an earlier day.
 
