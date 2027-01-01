@@ -163,6 +163,8 @@ where the result is different it is given.
   that is too long; dkpack.c).
 - A clip from another session (DK-8) is untested.
 - Size descriptions can say "1 bytes".
+- Notes: with the Classic key map Show All is Ctrl+A, where 0.2.0-alpha1 had Ctrl+U: the only key of Classic that differs from
+  alpha1 there on purpose (src/res/notes.grc; the release notes say so).
 - Notes: web pages (ntpub.c) are closed without a flush to the disk.
 - Print: a job that is cancelled has given its first pages to the spooler, which prints them; os_spool would need a
   way to say that the rest will not come. The FX and LQ drivers have not been tried on a printer.
