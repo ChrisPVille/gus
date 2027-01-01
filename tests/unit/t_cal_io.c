@@ -263,6 +263,8 @@ static void test_queue(void)
     tk_drain();
     CHECK(noted("Exported x.prn (pages: 1)"));
     CHECK(ca_has("x.prn", "Dentist"));
+    /* A slow machine has rested long enough by now to save the book itself. */
+    CHECK_EQ(rec_book_save(cl_wins->cal[0]->book), GE_OK);
     ca_end();
     os_remove("x.prn");
 

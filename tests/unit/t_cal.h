@@ -64,12 +64,17 @@ static void ca_lines(OsFile f, const char *const *lines)
                  strlen(*lines));
 }
 
+/* A new file, without the journal of one that had this name: with that, a file
+ * that is as it was before a save looks like one that a crash left. */
 static void ca_write(const char *path, const char *const *a,
                      const char *const *b)
 {
+    char journal[GUS_PATH_MAX];
     OsFile f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
 
     CHECK(f >= 0);
+    CHECK_EQ(os_path_sidecar(journal, sizeof journal, path, 'j'), GE_OK);
+    (void)os_remove(journal);
     ca_lines(f, a);
     if (b != NULL)
         ca_lines(f, b);
