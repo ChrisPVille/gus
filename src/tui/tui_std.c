@@ -190,6 +190,7 @@ int tui_pick(const char *title, const char *const *items, int n, int sel)
         return -1;
     d = tui_dlg_create(DLG_PICK, NULL, NULL);
     if (d != NULL) {
+        d->once = 1;            /* it is there for nothing else */
         w = GUS_MAX(w, (int)strlen(title) + 4);
         for (i = 0; i < n; i++)
             w = GUS_MAX(w, (int)strlen(items[i]) + 3);

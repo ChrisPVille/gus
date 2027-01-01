@@ -651,6 +651,12 @@ static int event(TuiWin *win, const TuiEvent *ev)
     CaChWin *w = tui_win_data(win);
 
     switch (ev->type) {
+    case TUI_EV_FOCUS:
+        tui_status_hint(tui_str(STR_CA_CH_HINT));
+        break;
+    case TUI_EV_BLUR:
+        tui_status_hint("");
+        break;
     case TUI_EV_RESIZE:
         place(w);
         return 1;

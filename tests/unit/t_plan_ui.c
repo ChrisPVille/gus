@@ -269,7 +269,8 @@ static void test_dialogs(void)
     };
     /* Status: to do -> done; a message for dates the wrong way round. */
     static const Step status[] = {
-        { SK_TAB, NULL, 0 }, { SK_END, NULL, 0 }, { SK_ENTER, NULL, 0 }
+        { SK_TAB, NULL, 0 }, { SK_END, NULL, 0 },
+        { SK_SHIFT | SK_TAB, NULL, 0 }, { SK_ENTER, NULL, 0 }
     };
     static const Step dates[] = {
         { SK_TAB, NULL, 0 }, { SK_TAB, NULL, 0 }, { SK_TAB, NULL, 0 },

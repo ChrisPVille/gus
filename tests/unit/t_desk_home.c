@@ -96,6 +96,54 @@ static void test_recent(void)
     td_end();
 }
 
+/* 1 if the cell with this text is highlighted. */
+static int on(const char *text)
+{
+    const int y = dt_find(text);
+    const char *at = y < 0 ? NULL : strstr(tk_row(y), text);
+
+    return at != NULL && scr_cell((int)(at - tk_row(y)) + 1, y)->color ==
+        SCR_ATTR_COLOR(tui_attr(TR_TEXT_SEL));
+}
+
+/* Shift+Tab, letters and the mouse (UX-016, UX-017, OWN-03). */
+static void test_moving(void)
+{
+    int opens;
+
+    app_recent_free();
+    app_recent_add("work/old.toy");
+    app_recent_add("work/beta.toy");
+    td_mem();
+    opens = toy_opens;
+    tk_type(SK_SHIFT | SK_TAB);             /* round to the last section */
+    CHECK(on("[ Toy ]"));
+    tk_type(SK_SHIFT | SK_TAB);
+    CHECK(!on("[ Toy ]") && on("beta.toy"));
+    tk_type('s');
+    CHECK(on("[ Settings ]"));
+    tk_type('F');
+    CHECK(on("[ Files ]"));
+    tk_type('q');                           /* nothing begins with it */
+    CHECK(on("[ Files ]"));
+    tk_type('t');
+    CHECK(on("[ Toy ]"));
+    CHECK_EQ(toy_opens, opens);
+    tk_type(SK_ENTER);
+    CHECK_EQ(toy_opens, opens + 1);
+    CHECK(tk_consistent());
+    /* A click selects a document, a double click opens it. */
+    dt_click("old.toy");
+    CHECK(on("old.toy"));
+    CHECK_EQ(toy_opens, opens + 1);
+    dt_click("old.toy");
+    CHECK_EQ(toy_opens, opens + 2);
+    dt_click("[ Toy ]");                    /* one click starts it */
+    CHECK_EQ(toy_opens, opens + 3);
+    CHECK_STR(toy_path, "(new)");
+    td_end();
+}
+
 /* Files that were looked at are not recent documents (UX-106), nor are those
  * that an older version has noted. */
 static void test_viewed(void)
@@ -210,15 +258,15 @@ static void test_settings(void)
         { 0, 0, see_settings },
         { SK_TAB, 0, 0 },
         /* Opens the list of themes and takes the fourth. */
-        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_ENTER, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
         { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
-        { SK_TAB, 0, 0 },                       /* key map: vt100 */
-        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
+        { SK_DOWN, 0, 0 },                      /* to the key map: vt100 */
+        { ' ', 0, 0 }, { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
         { SK_TAB, 0, 0 }, { 'l', 0, 0 }, { 'p', 0, 0 },
         { SK_ENTER, 0, 0 }
     };
     static const Step cancel[] = {
-        { SK_TAB, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_ESC, 0, 0 },
+        { SK_TAB, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_ESC, 0, 0 },
         { SK_ESC, 0, 0 }
     };
     ScrAttr was;
@@ -327,6 +375,7 @@ int main(int argc, char **argv)
     td_tree();
     GT_RUN(test_empty);
     GT_RUN(test_recent);
+    GT_RUN(test_moving);
     GT_RUN(test_viewed);
     GT_RUN(test_run);
     GT_RUN(test_open_new);

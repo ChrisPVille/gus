@@ -21,6 +21,8 @@ typedef struct Level {
     u16 popup;                  /* resource; not used for a window list */
     i16 count, top;             /* items; first one shown */
     i16 sel;                    /* -1 = none */
+    u8 marks;                   /* 1: an item is ticked, and there is a column
+                                 * for that */
 } Level;
 
 /* Keys of the open popups' items: looking one up takes 7,000 cycles, and
@@ -204,7 +206,7 @@ static void item_key(const ResItem *it, char *buf)
 /* The cells of an item with the frame: as a menu has many lines, each is put
  * together here and drawn in one go, then what looks different. */
 static void paint_line(TuiWin *w, int y, const char *label, const char *key,
-                       int gap, int checked, ScrAttr a, ScrAttr hot)
+                       int gap, int from, int checked, ScrAttr a, ScrAttr hot)
 {
     const ScrAttr f = tui_attr(TR_MENU_FRAME);
     const int k = (int)strlen(key), n = GUS_MIN(tui_win_width(w), LINE);
@@ -215,8 +217,8 @@ static void paint_line(TuiWin *w, int y, const char *label, const char *key,
     memset(line, ' ', n);
     line[0] = line[n - 1] = SG_VLINE;
     if (checked)
-        line[1] = SG_CHECK;
-    for (i = 2; *label && i < n - 1; label++) {
+        line[1] = SG_DIAMOND;
+    for (i = from; *label && i < n - 1; label++) {
         if (*label == '&' && label[1] && *++label != '&' && at == 0)
             at = i;
         line[i++] = (u8)*label;
@@ -233,7 +235,7 @@ static void paint_line(TuiWin *w, int y, const char *label, const char *key,
         tw_put(w, at, y, line[at], hot);
 }
 
-/* Row y of the popup: | check, label, key | */
+/* Row y of the popup: | tick if there is any, label, key | */
 static void paint_item(TuiWin *w, const Level *lv, int i, int y)
 {
     int width = tui_win_width(w), len;
@@ -280,8 +282,8 @@ static void paint_item(TuiWin *w, const Level *lv, int i, int y)
     } else {
         item_key(&it, key);
     }
-    paint_line(w, y, it.label, k, it.is_sub ? 0 : 1, st & TUI_CS_CHECKED, a,
-               hot);
+    paint_line(w, y, it.label, k, it.is_sub ? 0 : 1, 2 + lv->marks,
+               st & TUI_CS_CHECKED, a, hot);
 }
 
 static void menu_paint(TuiWin *w)
@@ -456,7 +458,7 @@ static void set_sel(Level *lv, int i)
     }
     lv->sel = (i16)i;
     /* Where the cursor cannot be hidden it stands on the item. */
-    tui_win_cursor(lv->win, 2, 1 + GUS_MAX(i, 0) - top,
+    tui_win_cursor(lv->win, 2 + lv->marks, 1 + GUS_MAX(i, 0) - top,
                    !scr_caps()->hide_cursor);
     show_help();
 }
@@ -490,6 +492,7 @@ static void open_level(u16 popup, int x, int y)
     int i, w = 0, k, n;
 
     lv->popup = popup;
+    lv->marks = 0;
     lv->count = (i16)(mn.list ? tui_win_count() :
                       tui_res_popup_count(mn.menu, popup));
     for (i = 0; i < lv->count; i++) {
@@ -500,11 +503,12 @@ static void open_level(u16 popup, int x, int y)
             key = i < KEYS ? keys[mn.depth][i] : last;
             item_key(&it, key);
             k = (int)strlen(key);
+            lv->marks |= (u8)((item_state(&it) & TUI_CS_CHECKED) != 0);
             n = tui_label_len(it.label) + (it.is_sub ? 2 : k ? k + 2 : 0);
         }
         w = GUS_MAX(w, n);
     }
-    w += 4;
+    w += 4 + lv->marks;
     n = GUS_MIN(lv->count + 2, scr_rows() - 1);
     x = GUS_MAX(GUS_MIN(x, scr_cols() - w), 0);
     y = GUS_MAX(GUS_MIN(y, scr_rows() - 1 - n), mn.bar ? 1 : 0);
@@ -661,11 +665,8 @@ static void menu_key(u16 key)
     case SK_RIGHT:
         sideways(1);
         return;
-    case SK_ESC:
-        if (lv != NULL)
-            close_level();
-        if (lv == NULL || (!mn.bar && mn.depth == 0))
-            mn.m.done = 1;
+    case SK_ESC:                /* all of it; Left closes one level */
+        mn.m.done = 1;
         return;
     case SK_UP:
     case SK_DOWN:
@@ -690,11 +691,10 @@ static void menu_key(u16 key)
         letter_key(key);
 }
 
-/* Item of the innermost popup at a screen position. Returns 0 outside, 1
- * inside with *item = -1 where nothing can be chosen. */
-static int item_at(int x, int y, int *item)
+/* Item of a popup at a screen position. Returns 0 outside, 1 inside with
+ * *item = -1 where nothing can be chosen. */
+static int item_at(const Level *lv, int x, int y, int *item)
 {
-    Level *lv = cur();
     ResItem it;
     int i;
 
@@ -714,29 +714,34 @@ static int item_at(int x, int y, int *item)
 
 static void menu_mouse(const ScrEvent *ev)
 {
+    const int press = ev->mouse == SM_PRESS, armed = mn.armed;
     int item, title;
 
-    if (ev->mouse != SM_PRESS && ev->mouse != SM_MOVE &&
-        ev->mouse != SM_RELEASE)
+    if (!press && ev->mouse != SM_MOVE && ev->mouse != SM_RELEASE)
         return;
-    if (item_at(ev->x, ev->y, &item)) {
+    mn.armed = 0;
+    /* The line that a nested popup belongs to leaves it open. */
+    if (press && mn.depth == 2 &&
+        item_at(&mn.lv[0], ev->x, ev->y, &item)) {
+        if (item == mn.lv[0].sel)
+            return;
+        close_level();
+    }
+    if (item_at(cur(), ev->x, ev->y, &item)) {
         if (item >= 0)
             set_sel(cur(), item);
         if (ev->mouse != SM_RELEASE)
             mn.armed = 1;
-        else if (item >= 0 && mn.armed)
+        else if (item >= 0 && armed)
             choose();
         return;
     }
     title = mn.bar && ev->y == 0 ? title_at(ev->x) : -1;
-    if (title >= 0) {
-        if (ev->mouse != SM_RELEASE && (title != mn.title || !mn.depth))
+    if (title >= 0 && (title != mn.title || !mn.depth)) {
+        if (ev->mouse != SM_RELEASE)
             go_title(title, 1);
-    } else if (ev->mouse == SM_PRESS) {
-        if (mn.depth == 2)
-            close_level();
-        else
-            mn.m.done = 1;
+    } else if (press) {
+        mn.m.done = 1;          /* outside, or on the name of the open menu */
     }
 }
 
@@ -799,7 +804,8 @@ static u16 finish(void)
     return cmd;
 }
 
-/* Opens the bar with a title highlighted, and its popup if asked. */
+/* Opens the bar with a title highlighted, and its popup if asked. In linear
+ * mode the key for the bar tells the titles first. */
 static void run_bar(int title, int open)
 {
     if (!begin(1, bar_menu))
@@ -819,7 +825,7 @@ void tui_menu_bar(int hot_letter)
         if (i < 0)
             return;
     }
-    run_bar(i, hot_letter != 0);
+    run_bar(i, hot_letter != 0 || !tui_linear);
 }
 
 void tui_menu_click(const ScrEvent *ev)

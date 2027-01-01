@@ -131,7 +131,7 @@ int dk_list_event(TuiWin *w, const TuiEvent *ev)
         y = l->top + ev->y - HEAD;
         if (ev->mouse == SM_PRESS && ev->button == 1 && ev->y >= HEAD &&
             y < (int)l->count) {
-            if (y == (int)l->cur)
+            if (y == (int)l->cur && tui_twice)
                 (void)l->host->command(l, CMD_DESK_SELECT);
             else
                 dk_list_go(l, y);

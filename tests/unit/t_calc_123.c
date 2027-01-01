@@ -210,7 +210,7 @@ static void test_tools(void)
         "Region\r", "north\r", "south\r", "north\r"
     };
     static const Step cross[] = {
-        { 0, 0, gold_cross }, { 0, "\r", 0 }
+        { 0, 0, gold_cross }, { 0, "\033[A\033[A\r", 0 }     /* Cancel, OK */
     };
     static const Step goal[] = {
         { 0, "\025a7\t100\ta6", 0 }, { 0, 0, gold_goal }, { 0, "\r", 0 },

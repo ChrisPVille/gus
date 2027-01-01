@@ -480,7 +480,7 @@ static void test_commands(void)
     CHECK_EQ(tui_cmd_state(CMD_FILE_PRINT), 0);
     CHECK_EQ(tui_cmd_state(CMD_APP_QUIT), TUI_CS_ENABLED);
     CHECK_EQ(tui_cmd_state(CMD_WINDOW_NEXT), 0);
-    CHECK_EQ(tui_cmd_state(CMD_WINDOW_MOVE), 0);    /* zoomed */
+    CHECK_EQ(tui_cmd_state(CMD_WINDOW_MOVE), TUI_CS_ENABLED);   /* zoomed */
 
     /* Command lines. */
     CHECK_EQ(tui_cmd_line("edit.copy"), GE_OK);

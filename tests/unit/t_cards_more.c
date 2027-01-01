@@ -320,7 +320,7 @@ static void test_fields(void)
         { SK_DOWN, NULL, 0 }, { SK_ENTER, NULL, 0 },
         { 'S', NULL, 0 }, { 'h', NULL, 0 }, { 'i', NULL, 0 },
         { 'r', NULL, 0 }, { 't', NULL, 0 }, { SK_TAB, NULL, 0 },
-        { SK_DOWN, NULL, 0 }, { SK_DOWN, NULL, 0 }, { SK_DOWN, NULL, 0 },
+        { ' ', NULL, 0 }, { SK_DOWN, NULL, 0 }, { SK_DOWN, NULL, 0 },
         { SK_DOWN, NULL, 0 }, { SK_DOWN, NULL, 0 }, { SK_DOWN, NULL, 0 },
         { SK_TAB, NULL, 0 },
         { 'S', NULL, 0 }, { ',', NULL, 0 }, { ' ', NULL, 0 },

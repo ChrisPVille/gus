@@ -231,6 +231,23 @@ static void test_filter(void)
     tn_close();
 }
 
+/* A click selects a note, a double click goes into it (OWN-03). */
+static void test_clicks(void)
+{
+    set_up();
+    tn_open(0);
+    dt_click("Apple");                  /* selected already */
+    CHECK_EQ(nt_now->focus, NT_LIST);
+    dt_click("Banana");
+    tn_settle();
+    CHECK_STR(tn_sel(), "Banana");
+    CHECK_EQ(nt_now->focus, NT_LIST);
+    dt_click("Banana");
+    tn_settle();
+    CHECK_EQ(nt_now->focus, NT_EDIT);
+    tn_close();
+}
+
 /* A new note is for writing: the outline of the last one is left. */
 static void test_new_outline(void)
 {
@@ -619,6 +636,7 @@ int main(int argc, char **argv)
     GT_RUN(test_new);
     GT_RUN(test_props);
     GT_RUN(test_filter);
+    GT_RUN(test_clicks);
     GT_RUN(test_new_outline);
     GT_RUN(test_links);
     GT_RUN(test_capture);

@@ -253,7 +253,7 @@ class Week:
 
     # ---- things that users do ----
     def esc(self):
-        """Leaves a dialog, or a menu and then the menu bar."""
+        """Leaves a dialog or a menu."""
         s = self.s
         for _ in range(4):
             s.key("Esc")
@@ -367,8 +367,9 @@ class Week:
         s.settle()
 
     def choose(self, n):
-        """Line n of the list of a combo box."""
-        self.s.key("Down")
+        """Line n of the list of a combo box. Enter opens it again afterwards:
+        leave it before you press Enter for OK."""
+        self.s.key("Space")
         self.s.settle(0.2)
         for _ in range(n):
             self.s.key("Down")

@@ -416,6 +416,7 @@ string STR_CA_LN_COL "Column %s: %s"
 # ---- strings: charts ----
 string STR_CA_CHART "Chart"
 string STR_CA_CH_WINDOW "Chart %u of %s - %s"
+string STR_CA_CH_HINT "~Esc~ Back to the sheet  ~Enter~ Change  ~Del~ Delete"
 string STR_CA_CH_NONE "This chart has been deleted"
 string STR_CA_CH_EMPTY "There are no numbers in the cells of this chart"
 string STR_CA_CH_SMALL "Make the window larger to see the chart"

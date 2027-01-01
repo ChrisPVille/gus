@@ -1,0 +1,57 @@
+gus-screen 1
+size 80 24
+cursor 48 15
+text
+|  File  Edit  Window                                                            |
+|+----------------------------------- PANE1 ------------------------------------+|
+||0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^|
+||1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||3bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||4bbbbbb+--------------- PANE0 ----------------+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||5bbbbbb|0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||6bbbbbb|1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||7bbbbbb|2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||8bbbbbb|3aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||9bbbbbb|4aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||0bbbbbb|5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||1bbbbbb|6aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||2bbbbbb|7aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaavbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||3bbbbbb+--------------------------------------+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||4bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||6bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||7bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||8bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:|
+||9bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbv|
+|+------------------------------------------------------------------------------+|
+| Arrows move the window  Enter accepts  Esc restores                            |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c.......ccccccccccccccccaaaaaaaccccccccccccccccc...............................c|
+|c.......c......................................................................c|
+|c.......c......................................c...............................c|
+|c.......c......................................c...............................c|
+|c.......c......................................c...............................c|
+|c.......c......................................c...............................c|
+|c.......c......................................c...............................c|
+|c.......c......................................c...............................c|
+|c.......c......................................................................c|
+|c.......cccccccccccccccccccccccccccccccccccccccc...............................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbbbbaaaaaaaaaaaaaaaaabbbbbaaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg

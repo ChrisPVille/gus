@@ -125,6 +125,23 @@ static void test_msgbox(void)
 
 /* ---- prompt and pick ---- */
 
+static void m_third(void)
+{
+    const int x = tui_wins->client.x0 + 4, y = tui_wins->client.y0 + 3;
+
+    tk_mouse(SM_PRESS, 1, x, y);
+    tk_mouse(SM_RELEASE, 1, x, y);
+}
+
+/* Let go elsewhere, the row is only selected. */
+static void m_slide(void)
+{
+    const int x = tui_wins->client.x0 + 4, y = tui_wins->client.y0 + 3;
+
+    tk_mouse(SM_PRESS, 1, x, y);
+    tk_mouse(SM_RELEASE, 1, x, y + 10);
+}
+
 static void see_prompt(void)
 {
     CHECK(dt_sees("New name:"));
@@ -142,6 +159,8 @@ static void test_prompt(void)
         "first", "second", "a rather longer third choice", "fourth"
     };
     static const Step pick[] = { { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 } };
+    static const Step click[] = { { 0, 0, m_third } };
+    static const Step slide[] = { { 0, 0, m_slide }, { SK_ESC, 0, 0 } };
     char buf[5];
 
     CHECK(tk_open_mem(80, 25));
@@ -154,6 +173,10 @@ static void test_prompt(void)
     CHECK_STR(buf, "abcd");
     SCRIPT(pick);
     CHECK_EQ(tui_pick("Which?", items, 4, 1), 2);
+    SCRIPT(click);                          /* one click chooses (OWN-03) */
+    CHECK_EQ(tui_pick("Which?", items, 4, 0), 2);
+    SCRIPT(slide);
+    CHECK_EQ(tui_pick("Which?", items, 4, 0), -1);
     SCRIPT(esc);
     CHECK_EQ(tui_pick("Which?", items, 4, 0), -1);
     CHECK_EQ(tui_pick("Which?", items, 0, 0), -1);

@@ -141,6 +141,12 @@ typedef struct TuiEvent {
     u16 key;
     i16 x, y;                   /* mouse position in client coordinates */
 } TuiEvent;
+/* In lists a click selects a row and a double click opens it; a single one
+ * chooses only where the list is there for nothing else (tui_pick(), the
+ * programs on the home window). With SM_PRESS: 1 if it is the second of a
+ * double click in this row of the screen. */
+#define TUI_TWICE_MS 500
+extern u8 tui_twice;
 
 /* ================= windows (TK-3) ================= */
 typedef struct TuiWin TuiWin;

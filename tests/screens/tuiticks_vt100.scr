@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 9 2
+text
+|  File  Edit  Window                                                            |
+|+-----+----------------+-- PANE0 --------------------------+                    |
+||0aaaa|* Undo   Ctrl+Z |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^                    |
+||1aaaa+----------------+::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||2aaaa|* Cut    Ctrl+X |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||3aaaa|* Copy   Ctrl+C |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||4aaaa|* Paste  Ctrl+V |::aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:                    |
+||5aaaa|  Select       >|::---------------- PANE1 --------------------------+    |
+||6aaaa+----------------+::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb^    |
+||7aaaaaa::::::::::::::::::bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||8aaaaaaaaaaaaaa|2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||9aaaaaaaaaaaaaa|3bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||0aaaaaaaaaaaaaa|4bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#    |
+||1aaaaaaaaaaaaaa|5bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+||2aaaaaaaaaaaaaa|6bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|+---------------|7bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |8bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |9bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:    |
+|                |2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbv    |
+|                +----------------------------------------------------------+    |
+|                                                                                |
+| Take back the last change                                           Ln 1 Col 1 |
+attr
+|aabaaaa......abaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccc.......ccccccccccccccccccccccccccc....................|
+|c.....cdaaaaaaaaaaaaaaaccc......................................................|
+|c.....cccccccccccccccccccc.................................c....................|
+|c.....cc...eeeee.......ccc.................................c....................|
+|c.....cc.e.............ccc.................................c....................|
+|c.....cc.e.............ccc.................................c....................|
+|c.....c..e.............cccccccccccccccccccaaaaaaaccccccccccccccccccccccccccc....|
+|c.....cccccccccccccccccccc......................................................|
+|c.......cccccccccccccccccc.................................................c....|
+|c...............c..........................................................c....|
+|c...............c..........................................................c....|
+|c...............c...............................................................|
+|c...............c..........................................................c....|
+|c...............c..........................................................c....|
+|ccccccccccccccccc..........................................................c....|
+|................c..........................................................c....|
+|................c..........................................................c....|
+|................c..........................................................c....|
+|................c..........................................................c....|
+|................c...............................................................|
+|................cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc....|
+|................................................................................|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=04 color=07 sg
+e mono=01 color=07

@@ -111,7 +111,7 @@ static void menu_open(void)
 static void test_menu(void)
 {
     static const Step steps[] = {
-        { 0, 0, menu_open }, { 0, "\033", 0 }, { 0, "\033", 0 }
+        { 0, 0, menu_open }, { 0, "\033", 0 }
     };
 
     wt_open_tty();

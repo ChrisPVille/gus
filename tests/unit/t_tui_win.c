@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "tui_tt.h"
+#include "scr_golden.h"
 
 /* Character on the virtual screen. */
 static int at(int x, int y)
@@ -381,6 +382,57 @@ static void test_move(void)
     tk_close();
 }
 
+/* A window that fills the screen, as most do: the commands of the Window menu
+ * work all the same, and say on the last line what to do (OWN-16). */
+static TuiWin *big;
+
+static const ScrCell *vt_cell(int x, int y)
+{
+    return vterm_cell(&tt_vt, x, y);
+}
+
+static void gold_move(void)
+{
+    CHECK(tk_shows(23, "Arrows move the window"));
+    golden_check("tuimove_vt100", vt_cell, 80, 24, tt_vt.cx, tt_vt.cy,
+                 tt_vt.cursor_on);
+}
+
+static void see_size(void)
+{
+    CHECK(tk_shows(23, "Arrows size the window"));
+    CHECK(!(big->flags & TW_ZOOMED));
+}
+
+static void test_move_zoomed(void)
+{
+    /* Window, Move; Window, Size: by their letters. */
+    static const Step move[] = {
+        { 0, "\033w", 0 }, { 0, "m", 0 }, { 0, "\033[D", 0 },
+        { 0, "\033[D", 0 }, { 0, "\033[B", 0 }, { 0, 0, gold_move },
+        { 0, "\r", 0 }
+    };
+    static const Step size[] = {
+        { 0, "\033w", 0 }, { 0, "s", 0 }, { 0, "\033[D", 0 },
+        { 0, 0, see_size }, { 0, "\033", 0 }
+    };
+
+    CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
+    tk_pane(1, 0, 1, 80, 22, TW_DOC);
+    big = tk_pane(0, 10, 5, 40, 10, TW_DOC | TW_ZOOMED);
+    check_rect(big, 0, 1, 80, 22);
+    CHECK(tui_cmd_state(CMD_WINDOW_MOVE) & TUI_CS_ENABLED);
+    RUN(size);                              /* Esc puts all back */
+    check_rect(big, 0, 1, 80, 22);
+    CHECK(big->flags & TW_ZOOMED);
+    CHECK(tk_consistent());
+    RUN(move);
+    check_rect(big, 8, 6, 40, 10);
+    CHECK(!(big->flags & TW_ZOOMED));
+    CHECK(tk_consistent());
+    tk_close();
+}
+
 /* ---- scrolling ---- */
 
 static void test_scroll(void)
@@ -682,6 +734,7 @@ int main(int argc, char **argv)
     GT_RUN(test_random);
     GT_RUN(test_arrange);
     GT_RUN(test_move);
+    GT_RUN(test_move_zoomed);
     GT_RUN(test_scroll);
     GT_RUN(test_bars);
     GT_RUN(test_resize);

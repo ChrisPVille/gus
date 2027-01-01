@@ -26,7 +26,7 @@ text
 || |           Jan              Feb               Mar               Apr         ||
 || |                             ## North  :: South                             ||
 |+-+============================================================================+|
-| F10 Menu  F1 Help                                                              |
+| Esc Back to the sheet  Enter Change  Del Delete                                |
 attr
 |aabaaaaabaaaaaaaaabaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccdddddddddddccccccccccccccccccccccccccccccccccc|
@@ -52,7 +52,7 @@ attr
 |caedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |caedddddddddddddddddddddddddddddggddddddddhhddddddddddddddddddddddddddddddddddde|
 |cceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaaaaaaaaaaaaaaaaaaaabbbbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74

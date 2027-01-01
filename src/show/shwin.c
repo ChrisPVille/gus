@@ -471,7 +471,7 @@ static void click(ShWin *w, const TuiEvent *ev)
     } else if (ev->mouse == SM_PRESS && w->view == SV_LIST && ev->y > 0 &&
                ev->x < canvas_x(w) &&
                w->top + ev->y - 1 < (int)sh_count(sh_deck(w))) {
-        if (w->top + ev->y - 1 == no)
+        if (w->top + ev->y - 1 == no && tui_twice)
             sh_view(w, SV_OUTLINE);
         else
             sh_go(w, (u16)(w->top + ev->y - 1));

@@ -26,15 +26,6 @@ static void open_two(void)
 
 /* ---- keyboard ---- */
 
-static void see_bar(void)
-{
-    CHECK(tui_modal() != NULL);
-    CHECK_EQ(tui_wins->flags & TWI_PASSIVE, 0);     /* nothing open */
-    CHECK_EQ(scr_cell(2, 0)->color,
-             SCR_ATTR_COLOR(tui_attr(TR_MENUBAR_SEL)));
-    CHECK(tk_shows(24, "Arrows"));
-}
-
 static void see_file(void)
 {
     CHECK(tk_shows(1, "+--"));
@@ -83,21 +74,32 @@ static void edit_on(void)
     panes[1].state = TUI_CS_ENABLED | TUI_CS_CHECKED;
 }
 
+/* The tick has a column of its own, and the lines without one leave it free. */
 static void see_check(void)
 {
-    CHECK_EQ(scr_cell(7, 2)->ch, SG_CHECK);
+    CHECK_EQ(scr_cell(7, 2)->ch, SG_DIAMOND);
+    CHECK_EQ(scr_cell(8, 2)->ch, ' ');
+    CHECK_EQ(scr_cell(9, 2)->ch, 'U');
+    CHECK_EQ(scr_cell(7, 7)->ch, ' ');
+    CHECK_EQ(scr_cell(9, 7)->ch, 'S');
+}
+
+static void see_no_sub(void)
+{
+    CHECK(tui_modal() != NULL);
+    CHECK(tk_shows(7, "Select"));
+    CHECK(!tk_shows(8, "All"));
 }
 
 static void test_keys(void)
 {
     static const Step walk[] = {
-        { SK_F10, 0, 0 }, { 0, 0, see_bar }, { SK_DOWN, 0, 0 },
+        { SK_F10, 0, 0 },
         { 0, 0, see_file }, { SK_DOWN, 0, 0 }, { 0, 0, see_quit_item },
         { SK_DOWN, 0, 0 }, { SK_UP, 0, 0 }, { 0, 0, see_quit_item },
         { SK_HOME, 0, 0 }, { 0, 0, see_file }, { SK_RIGHT, 0, 0 },
         { 0, 0, see_edit }, { SK_LEFT, 0, 0 }, { 0, 0, see_file },
-        { SK_ESC, 0, 0 }, { 0, 0, see_bar }, { SK_ESC, 0, 0 },
-        { 0, 0, see_closed }, { SK_F10, 0, 0 }, { SK_ENTER, 0, 0 },
+        { SK_ESC, 0, 0 }, { 0, 0, see_closed }, { SK_F10, 0, 0 },
         { SK_F10, 0, 0 }, { 0, 0, see_closed }
     };
     static const Step pick[] = {
@@ -107,11 +109,12 @@ static void test_keys(void)
     static const Step greyed[] = {
         { 0, 0, edit_off }, { SK_ALT | 'e', 0, 0 }, { 't', 0, 0 },
         { SK_HOME, 0, 0 }, { SK_ENTER, 0, 0 }, { 0, 0, see_select },
-        { SK_ENTER, 0, 0 }, { SK_LEFT, 0, 0 }, { SK_ESC, 0, 0 },
-        { SK_ESC, 0, 0 }, { 0, 0, see_closed }
+        { SK_ENTER, 0, 0 }, { SK_LEFT, 0, 0 }, { 0, 0, see_no_sub },
+        { SK_RIGHT, 0, 0 }, { 0, 0, see_select }, { SK_ESC, 0, 0 },
+        { 0, 0, see_closed }
     };
     static const Step check[] = {
-        { 0, 0, edit_on }, { SK_F10, 0, 0 }, { 'e', 0, 0 },
+        { 0, 0, edit_on }, { SK_F10, 0, 0 }, { SK_ALT | 'e', 0, 0 },
         { 0, 0, see_check }, { 'P', 0, 0 }
     };
     static const Step across[] = {
@@ -121,7 +124,7 @@ static void test_keys(void)
     };
     static const Step cancel[] = {
         { SK_ALT | 'e', 0, 0 }, { SK_CTRL | 'L', 0, 0 },
-        { SK_F1 + 4, 0, 0 }, { SK_ESC, 0, 0 }, { SK_ESC, 0, 0 }
+        { SK_F1 + 4, 0, 0 }, { SK_ESC, 0, 0 }
     };
 
     CHECK(tk_open_mem(80, 25));
@@ -156,18 +159,37 @@ static void see_vt_file(void)
     CHECK(vterm_matches_screen(&tt_vt));
 }
 
+static void see_select_open(void)
+{
+    CHECK(tk_shows(8, "All"));
+}
+
+static void see_typed(void)
+{
+    CHECK(tui_modal() == NULL);
+    CHECK(panes[1].chars == 1 && panes[1].last == 'e');
+}
+
 static void test_vt_keys(void)
 {
     static const Step s[] = {
-        { 0, "\033OP", 0 }, { 0, "\033[B", 0 }, { 0, 0, see_vt_file },
+        { 0, "\033OP", 0 }, { 0, 0, see_vt_file },
         { 0, "\033OP", 0 }, { 0, 0, see_closed },
         { 0, "\033e", 0 }, { 0, "c", 0 }
+    };
+    /* A lone Esc is the prefix for Alt here, but not in a menu: it closes all
+     * of it, and what is typed then is text. */
+    static const Step esc[] = {
+        { 0, "\033e", 0 }, { 0, "\033[A", 0 }, { 0, "\033[C", 0 },
+        { 0, 0, see_select_open }, { 0, "\033", 0 }, { 0, 0, see_closed },
+        { 0, "e", 0 }, { 0, 0, see_typed }
     };
 
     CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
     open_two();
     RUN(s);
     CHECK_EQ(panes[1].cmd, CMD_EDIT_COPY);
+    RUN(esc);
     tk_close();
 }
 
@@ -345,6 +367,66 @@ static void test_mouse(void)
     tk_close();
 }
 
+/* ---- the reports of an xterm ---- */
+
+#define AT(b, x, y, c) "\033[<" #b ";" #x ";" #y #c       /* from 1 */
+#define CLICK(x, y) { 0, AT(0, x, y, M), 0 }, { 0, AT(0, x, y, m), 0 }
+
+static u16 gen;
+
+static void sub_open(void)
+{
+    CHECK(tk_shows(8, "All"));
+    gen = tui_win_gen;
+}
+
+/* Neither closed nor closed and opened again. */
+static void sub_same(void)
+{
+    CHECK(tk_shows(8, "All"));
+    CHECK_EQ(tui_win_gen, gen);
+}
+
+static void test_xterm(void)
+{
+    /* Another click on the name of the open menu closes it. */
+    static const Step twice[] = {
+        CLICK(9, 1), { 0, 0, see_edit }, CLICK(9, 1), { 0, 0, see_closed },
+        CLICK(9, 1), { 0, 0, see_edit }, CLICK(3, 1), { 0, 0, see_file },
+        CLICK(3, 1), { 0, 0, see_closed }
+    };
+    /* A nested menu stays while the pointer and the clicks are on its line,
+     * and on the way to it. */
+    static const Step nested[] = {
+        CLICK(9, 1), CLICK(12, 8), { 0, 0, sub_open },
+        { 0, AT(0, 12, 8, M), sub_same }, { 0, AT(32, 13, 8, M), sub_same },
+        { 0, AT(32, 13, 7, M), sub_same }, { 0, AT(0, 12, 8, m), sub_same },
+        CLICK(12, 8), { 0, 0, sub_same }, CLICK(12, 8), { 0, 0, sub_same },
+        CLICK(12, 6), { 0, 0, see_closed }          /* Copy */
+    };
+    static const Step away[] = {
+        CLICK(9, 1), CLICK(12, 8), { 0, 0, sub_open }, CLICK(70, 20),
+        { 0, 0, see_closed }
+    };
+    static const Step pull[] = {                    /* with the button held */
+        { 0, AT(0, 9, 1, M), 0 }, { 0, AT(32, 9, 4, M), 0 },
+        { 0, AT(32, 12, 8, M), 0 }, { 0, AT(0, 12, 8, m), 0 },
+        { 0, 0, sub_open }, { 0, "\033", 0 }
+    };
+
+    CHECK(tk_open_tty("xterm", 80, 25, 0));
+    CHECK(scr_caps()->mouse);
+    open_two();
+    RUN(twice);
+    RUN(nested);
+    CHECK_EQ(panes[1].cmd, CMD_EDIT_COPY);
+    RUN(away);
+    RUN(pull);
+    CHECK(tui_modal() == NULL);
+    CHECK(tk_consistent());
+    tk_close();
+}
+
 /* ---- golden screens ---- */
 
 static const ScrCell *vt_cell(int x, int y)
@@ -370,6 +452,11 @@ static void gold_vt_menu(void)
     gold("tuimenu_vt100");
 }
 
+static void gold_vt_ticks(void)
+{
+    gold("tuiticks_vt100");
+}
+
 static void gold_mem_menu(void)
 {
     gold("tuimenu_mem");
@@ -386,10 +473,16 @@ static void test_golden(void)
         { 0, 0, gold_mem_menu }, { SK_F10, 0, 0 }
     };
 
+    static const Step ticks[] = {
+        { 0, "\033e", 0 }, { 0, 0, gold_vt_ticks }, { 0, "\033", 0 }
+    };
+
     CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
     open_two();
     gold("tuiwin_vt100");
     RUN(vt);
+    edit_on();
+    RUN(ticks);
     tk_close();
     CHECK(tk_open_mem(80, 25));
     open_two();
@@ -499,6 +592,7 @@ int main(int argc, char **argv)
     GT_RUN(test_popup);
     GT_RUN(test_list);
     GT_RUN(test_mouse);
+    GT_RUN(test_xterm);
     GT_RUN(test_golden);
     GT_RUN(test_bytes);
     GT_RUN(test_memory);

@@ -555,6 +555,14 @@ static void test_views(void)
     CHECK_EQ(wt_cmd_num(CMD_EDIT_GOTO, 2), GE_OK);
     CHECK_EQ(w->sel, 1);
     CHECK_EQ(wt_cmd_num(CMD_EDIT_GOTO, 7), GE_RANGE);
+    /* A click selects, a double click opens (OWN-03). */
+    dt_click("2  Sales are up");
+    CHECK_EQ(w->view, SV_LIST);
+    dt_click("4  Figures");
+    CHECK(w->view == SV_LIST && w->sel == 3);
+    dt_click("4  Figures");
+    CHECK_EQ(w->view, SV_OUTLINE);
+    CHECK_EQ(wt_cmd(CMD_NOTES_OUTLINE, NULL), GE_OK);
     /* What needs the text goes there. */
     CHECK_EQ(wt_cmd(CMD_EDIT_FIND, "customer"), GE_OK);
     CHECK_EQ(w->view, SV_OUTLINE);
@@ -580,9 +588,10 @@ static void test_views(void)
 static void test_setup(void)
 {
     static const Step theme[] = {
-        { SK_TAB, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_TAB, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_DOWN, 0, 0 },
         { SK_DOWN, 0, 0 },
-        { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 }
+        { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_TAB, 0, 0 },
+        { SK_ENTER, 0, 0 }
     };
     const char *v;
 

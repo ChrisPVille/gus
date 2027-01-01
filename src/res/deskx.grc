@@ -192,6 +192,8 @@ menu MENU_DKLIST
     item "&Next" window.next
     item "&Previous" window.prev
     item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
     item "Cl&ose" window.close
   end
   popup "&Help"

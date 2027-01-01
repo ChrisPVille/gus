@@ -124,9 +124,10 @@ Each document has a window. Windows may overlap; the active one shows its title 
   Next Window, Previous Window    go round the windows
   Window List                     choose one by its number
   Zoom                            fill the screen, or go back
-  Move Window, Size Window        use the arrow keys, then Enter
+  Move Window, Size Window        use the arrow keys, then Enter;
+                                  Esc puts the window back
   Tile Windows                    show all without overlap
   Cascade Windows                 stack them with their titles showing
   Close Window                    ask about unsaved work and close
 
-They are in the Window menu and in the [[palette|command palette]]. With a mouse, drag the title to move a window and the lower right corner to size it. The keys are listed under [[keys]].
+They are in the Window menu and in the [[palette|command palette]]. A window that fills the screen gets its smaller size when you move or size it. With a mouse, drag the title to move a window and the lower right corner to size it. The keys are listed under [[keys]].

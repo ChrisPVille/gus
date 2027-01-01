@@ -308,13 +308,12 @@ class Users:
                 other.pump(0.02)
             got.append(w.last_out - w.line.key_time())
             self.r["menu"]["bytes"] = w.nout - before
-            for hint in ("Page Set", "letter choose"):  # the menu, then the bar
-                w.send(b"\033", "Esc")
-                t = w.line.clock()
-                while w.sees(hint) or w.line.clock() - t < 1.5:
-                    w.pump(0.02)
-                    other.pump(0.02)
-                    need(w.line.clock() - t < 60, "the menu does not close")
+            w.send(b"\033", "Esc")
+            t = w.line.clock()
+            while w.sees("Page Set") or w.line.clock() - t < 1.5:
+                w.pump(0.02)
+                other.pump(0.02)
+                need(w.line.clock() - t < 60, "the menu does not close")
         self.r["menu"].update(self.stats(got))
 
     def verdict(self):

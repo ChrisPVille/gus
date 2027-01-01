@@ -290,6 +290,8 @@ menu MENU_NOTES
     item "&Next" window.next
     item "&Previous" window.prev
     item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
     item "Cl&ose" window.close

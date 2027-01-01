@@ -229,6 +229,8 @@ menu MENU_DEMO
   popup "&Window"
     item "&Next" window.next
     item "&Zoom" window.zoom
+    item "&Move" window.move
+    item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
     separator

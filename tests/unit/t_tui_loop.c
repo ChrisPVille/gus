@@ -60,7 +60,7 @@ static void test_meta(void)
 {
     static const Step slow[] = {
         { 0, "\033", 0 }, { 0, 0, see_meta }, { 0, "e", 0 },
-        { 0, 0, see_menu }, { 0, "\033", 0 }, { 0, "\033", 0 },
+        { 0, 0, see_menu }, { 0, "\033", 0 },       /* closes it */
         { 0, 0, see_no_meta }
     };
     static const Step fast[] = {

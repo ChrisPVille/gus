@@ -135,7 +135,9 @@ static void test_table_new(void)
 
 static void test_sort(void)
 {
-    static const Step number[] = { { SK_ENTER, 0, 0 } };
+    static const Step number[] = {      /* to Cancel, to OK */
+        { SK_UP, 0, 0 }, { SK_UP, 0, 0 }, { SK_ENTER, 0, 0 }
+    };
     static const Step down[] = { { SK_TAB, 0, 0 }, { ' ', 0, 0 },
                                  { SK_ENTER, 0, 0 } };
     u32 was;
@@ -262,7 +264,10 @@ static void test_section(void)
         { SK_TAB, 0, 0 }, { SK_BKSP, 0, 0 }, { '9', 0, 0 }, { SK_ENTER, 0, 0 },
         { SK_ENTER, 0, 0 }, { SK_ESC, 0, 0 }
     };
-    static const Step twice[] = { { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 } };
+    static const Step same[] = {            /* to Cancel, to OK */
+        { SK_ENTER, 0, 0 }, { SK_UP, 0, 0 }, { SK_UP, 0, 0 },
+        { SK_ENTER, 0, 0 }
+    };
     WrSect s;
     u32 was;
 
@@ -279,7 +284,7 @@ static void test_section(void)
     CHECK(!s.has_page && !s.has_head);
     /* Enter on it changes it: here nothing. */
     ed_goto(wt_win()->v, 4);
-    tk_run(twice, GUS_COUNT(twice));
+    tk_run(same, GUS_COUNT(same));
     CHECK(tui_modal() == NULL);
     wt_drain();
     CHECK_STR(wt_text(), "One/start=page cols=2 gutter=6.3mm/Two");
@@ -417,6 +422,15 @@ static void test_outline(void)
     CHECK(!(tui_cmd_state(CMD_VIEW_OUTLINE) & TUI_CS_CHECKED));
     CHECK_EQ(ed_pos(wt_win()->v), at("Steam"));
     CHECK(dt_sees("They turn"));
+    /* A click selects, a double click goes there (OWN-03). */
+    CHECK_EQ(wt_cmd(CMD_VIEW_OUTLINE, NULL), GE_OK);
+    dt_click("Steam");                  /* selected already */
+    CHECK(tui_cmd_state(CMD_VIEW_OUTLINE) & TUI_CS_CHECKED);
+    dt_click("Sails");
+    CHECK(tui_cmd_state(CMD_VIEW_OUTLINE) & TUI_CS_CHECKED);
+    dt_click("Sails");
+    CHECK(!(tui_cmd_state(CMD_VIEW_OUTLINE) & TUI_CS_CHECKED));
+    CHECK_EQ(ed_pos(wt_win()->v), at("Sails"));
     /* A command for the text leaves the view first. */
     CHECK_EQ(wt_cmd(CMD_VIEW_OUTLINE, NULL), GE_OK);
     CHECK_EQ(wt_cmd(CMD_TEXT_BOLD, NULL), GE_OK);
@@ -616,6 +630,9 @@ static void test_crash(void)
 #endif
     const char *all = os_names_83() ? "all.gwj" : ".all.gw.gj";
     const char *part = os_names_83() ? "part.gwj" : ".part.gw.gj";
+    static const Step sort[] = {
+        { SK_UP, 0, 0 }, { SK_UP, 0, 0 }, { SK_ENTER, 0, 0 }
+    };
 #ifdef GUS_FULL
     static const Step sect[] = {
         { SK_TAB, 0, 0 }, { SK_BKSP, 0, 0 }, { '2', 0, 0 }, { SK_ENTER, 0, 0 }
@@ -637,7 +654,7 @@ static void test_crash(void)
     go("About water");
     CHECK_EQ(wt_cmd(CMD_INSERT_TABLE, "3x2"), GE_OK);
     type("b\t2\ta\t1\t=1\t");
-    ASKING(enter, CHECK_EQ(wt_cmd(CMD_TABLE_SORT, NULL), GE_OK));
+    ASKING(sort, CHECK_EQ(wt_cmd(CMD_TABLE_SORT, NULL), GE_OK));
     go("They");
 #ifdef GUS_FULL
     ASKING(sect, CHECK_EQ(wt_cmd(CMD_INSERT_SECTION, NULL), GE_OK));

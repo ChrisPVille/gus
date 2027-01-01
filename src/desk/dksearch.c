@@ -533,7 +533,7 @@ static int handle_event(Found *f, const TuiEvent *ev)
     case TUI_EV_MOUSE:
         if (ev->mouse == SM_PRESS && ev->button == 1 && y >= 0 &&
             y < list_rows(f) && f->top + y < (int)f->count) {
-            if (f->top + y == (int)f->cur)
+            if (f->top + y == (int)f->cur && tui_twice)
                 open_hit(f);
             else
                 go(f, f->top + y);

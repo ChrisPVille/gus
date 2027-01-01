@@ -25,7 +25,7 @@ text
 || |           Jan              Feb               Mar               Apr         ||
 || |                                North  :: South                             ||
 |+-+----------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                                             |
+| Esc Back to the sheet  Enter Change  Del Delete                                |
 attr
 |aabaaaaabaaaaaaaaabaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc...........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |cac............................................................................c|
 |cac.............................aa........cc...................................c|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaaaaaaaaaaaaaaabbbbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07
