@@ -769,6 +769,56 @@ static void find(void)
            (unsigned long)tx_len(win->d->tx->text));
 }
 
+/* Characters that a VT100 has not: it gets a letter like each, underlined. Two
+ * kinds of paragraphs with 20 of them: in 4 lines, as in a language with accents,
+ * and all in the one line that is typed in. */
+#define MARKS 20
+#define MARK_PARAS 12           /* of each kind */
+static int make_marked(const char *path)
+{
+    static const char words[] =
+        "The office suite keeps its documents in plain text files that any "
+        "editor can read and that survive the program which wrote them. "
+        "The office suite keeps its documents in plain text files that any "
+        "editor can read and that survive the program which wrote them.";
+    static const u8 marks[] = { 0xE9, 0xE8, 0xFC, 0xF1, 0xE7 };
+    u8 text[sizeof words];
+    TxDoc *tx;
+    u32 pos = 0;
+    int rc = tx_doc_new(&tx), i, k, x;
+
+    for (i = 0; rc == GE_OK && i < 2 * MARK_PARAS; i++) {
+        const int n = i < MARK_PARAS ? (int)sizeof words - 1 : 70;
+        const int every = n / MARKS;
+
+        memcpy(text, words, (u16)n);
+        for (k = 0; k < MARKS; k++) {
+            x = k * every + 1;
+            text[x] = marks[k % (int)sizeof marks];
+        }
+        rc = tx_insert(tx->text, pos, text, (u16)n, 0);
+        pos += (u32)n;
+        if (rc == GE_OK)
+            rc = tx_insert(tx->text, pos++, (const u8 *)"\n", 1, TXS_P);
+    }
+    if (rc == GE_OK)
+        rc = wr_write_file(tx, path, WF_GW, 0);
+    tx_doc_free(tx);
+    return rc;
+}
+
+static void marked(void)
+{
+    if (make_marked("marks.gw") != GE_OK || app_open("marks.gw") != GE_OK)
+        return;
+    win = wr_wins;
+    tui_update();
+    if (wr_spell_marks_on())
+        slices("spelling of the screen", spell_slice);
+    type_in("type before 20 stand-ins in 4 lines", 0, 0, 10, 10);
+    type_in("type before 20 stand-ins in a line", MARK_PARAS, 0, 10, 10);
+}
+
 /* A comment on every third paragraph, the ones typed in among them. */
 static void comments(void)
 {
@@ -1084,6 +1134,8 @@ int main(int argc, char **argv)
     pages();
     one_page();
     find();
+    cmd(CMD_VIEW_SPELLING, NULL);       /* as it is for a user */
+    marked();
     tui_shutdown();
     mem_shutdown();
     return 0;

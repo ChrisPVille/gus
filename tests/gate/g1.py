@@ -194,6 +194,8 @@ class Gate:
                 ("type at the end of a line", "a character at the end of a line", 200e3, 16),
                 ("the same, wrapping", "the same, lines wrapping", 200e3, 16),
                 ("type within the first of 4 lines", "a character in the first of 4 lines", 200e3, None),
+                ("type before 20 stand-ins in 4 lines", "a character before 20 stand-ins, 4 lines", 200e3, None),
+                ("type before 20 stand-ins in a line", "a character before 20 stand-ins, 1 line", 200e3, None),
                 ("open the File menu", "the File menu", 1.2e6, 600),
                 ("open in Write, on the screen", "open 100 KB", 8e6, None),
                 ("find at the end of 250 KB", "find at the end of 250 KB", 12e6, None),
