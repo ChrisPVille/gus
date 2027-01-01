@@ -242,6 +242,7 @@ static int import_ask(const char *path)
     gus_fmt(label, sizeof label, tui_str(STR_SY_INTO), in.from, day);
     if (os_dir_data(dir, sizeof dir) != GE_OK)
         dir[0] = 0;
+    (void)os_path_show(dir);
     text = (char *)mem_palloc(SUMMARY);
     if (text != NULL && tui_prompt(tui_str(STR_SY_IMPORT), label, dir,
                                    sizeof dir) == IDOK &&

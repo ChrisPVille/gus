@@ -365,9 +365,15 @@ static void test_crash(void)
 
 /* ---- what others do ---- */
 
+static void see_mine(void)
+{
+    CHECK(dt_sees("is open in a window of this GUS"));
+    CHECK(dt_sees("Here it can only be read"));
+}
+
 static void test_locked(void)
 {
-    static const Step ok[] = { { SK_ENTER, 0, 0 } };
+    static const Step ok[] = { { 0, 0, see_mine }, { 'n', 0, 0 } };
     DocOpenInfo info;
     Doc *other;
 

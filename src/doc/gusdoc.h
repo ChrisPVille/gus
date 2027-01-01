@@ -316,6 +316,13 @@ int doc_save(Doc *d);
  * (the type has no steps, there is no journal or no file yet, no memory) it
  * is doc_save(). */
 int doc_save_begin(Doc *d);
+/* For who saves by itself after every change, when the user pauses. Like
+ * doc_save_begin(), but he is never made to wait for a whole file: GE_BUSY
+ * while that of the save before is being written, GE_NOMEM or another error if
+ * there can be no save point and the file is not a small one; the changes stay
+ * in the journal, and the call can be made again. GE_OK also if nothing has
+ * changed. */
+int doc_save_auto(Doc *d);
 /* 1 while the file still has to be written for a doc_save_begin(). */
 int doc_saving(const Doc *d);
 /* Why it could not be written, until that is tried again; else GE_OK. The

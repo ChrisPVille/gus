@@ -211,6 +211,8 @@ struct Doc {
     u32 point_since;        /* when a tick first saw it, if */
     u8 point_timed;         /* is set */
     u8 again;               /* save points since the file was complete */
+    u8 leisure;             /* the last save was doc_save_auto: nobody waits
+                             * for the file */
     u8 stuck;               /* the point lies too far back for idle time */
     u8 paused;              /* the last tick found that the user pauses */
     u8 overdue;             /* do not wait for that any more */

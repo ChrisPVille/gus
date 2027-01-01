@@ -5,6 +5,7 @@
 #include "gusdoc.h"
 #include "gusos.h"
 #include "app_int.h"
+#include "tui_dlg.h"
 #include "appclip.h"
 #include "appprint.h"
 #include "appacc.h"
@@ -218,6 +219,8 @@ void app_reset(void)
     app_recent_free();
     app_remind_reset();
     app_modules_reset();
+    tui_file_at(NULL);
+    app_no_file = 0;
 }
 
 /* Passes the setting "term" on to the serial driver, unless the user has
@@ -341,6 +344,7 @@ static int run_session(const AppArgs *a, int argc, char **argv)
 {
     int r = app_start(NULL), i;
 
+    app_no_file = a->first >= argc;
     if (r != GE_OK) {
         complain(tui_str(STR_NO_SCREEN), "");
         return 1;

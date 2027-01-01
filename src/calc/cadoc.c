@@ -265,9 +265,9 @@ void ca_doc_path_for(const CaDoc *d, char *buf, u16 size, const char *e)
 
     if (*from == 0) {
         app_doc_title(d->doc, title, sizeof title);
-        if (*title == 0 || app_name_83(buf, size, app_setting("home.dir", "."),
+        if (*title == 0 || app_name_83(buf, size, app_start_dir(),
                                        title, e) != GE_OK)
-            gus_strlcpy(buf, app_setting("home.dir", "."), size);
+            gus_strlcpy(buf, app_start_dir(), size);
         return;
     }
     gus_strlcpy(buf, from, size);

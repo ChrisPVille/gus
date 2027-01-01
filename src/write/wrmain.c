@@ -18,7 +18,10 @@ static void tell(const WrDoc *d, const DocOpenInfo *info)
 
     wr_doc_name(d, name, sizeof name);
     tui_update();               /* the document behind the message */
-    if (info->locked_by_other) {
+    if (info->locked_by_other && info->lock.mine) {
+        if (app_doc_mine(name, doc_path(d->doc), 0))
+            return;
+    } else if (info->locked_by_other) {
         gus_date_from_time(info->lock.time +
                            (u32)os_tz_offset(info->lock.time), &t);
         gus_fmt_date(day, &t);

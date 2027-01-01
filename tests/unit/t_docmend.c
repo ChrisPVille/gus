@@ -480,6 +480,70 @@ static void test_file_stuck(void)
     check_clean("k.ty");
 }
 
+static int shown;               /* calls for progress: somebody waits */
+
+static int show_work(int what, u16 permille)
+{
+    shown++;
+    return 0;
+}
+
+/* Saving by itself: nobody waits for a file, however much is changed while it
+ * is written. */
+static void test_save_auto(void)
+{
+    static const char ten[] = "0123456789";
+    Doc *d;
+    u16 i, n;
+
+    make_doc("k.ty", "");
+    d = open_ok("k.ty", 0, NULL);
+    CHECK_EQ(doc_save_auto(d), GE_OK);
+    CHECK(!doc_saving(d));              /* nothing was changed */
+    for (i = 0; i < 300; i++)           /* some slices */
+        CHECK_EQ(ins(d, 0, ten, 0), GE_OK);
+    CHECK_EQ(doc_save(d), GE_OK);
+    doc_progress_set(show_work);
+    shown = 0;
+    CHECK_EQ(ins(d, 0, "a", 0), GE_OK);
+    CHECK_EQ(doc_save_auto(d), GE_OK);
+    CHECK(!doc_modified(d) && doc_saving(d));
+    for (n = 0; n < 6; n++) {           /* more often than SAVES_MAX */
+        doc_tick(d, when += 10);
+        doc_tick(d, when += 600);
+        (void)doc_idle(d);
+        (void)doc_idle(d);
+        CHECK(d->job != NULL);
+        CHECK_EQ(ins(d, 0, "b", 0), GE_OK);
+        CHECK_EQ(doc_save_auto(d), GE_BUSY);
+        for (i = 0; i < TAKE_OPS + 3; i++)
+            CHECK_EQ(ins(d, 0, "c", 0), GE_OK);
+        CHECK(doc_modified(d) && doc_saving(d));
+        CHECK_EQ(doc_save_auto(d), GE_OK);
+        CHECK(!doc_modified(d));
+    }
+    CHECK_EQ(shown, 0);
+    rest(d);
+    CHECK(!doc_saving(d));
+    CHECK_EQ(shown, 0);
+    /* Undo goes back over the save, and that is saved, too. */
+    n = ((Toy *)doc_model(d))->len;
+    CHECK_EQ(fsize("k.ty") > n, 1);
+    CHECK_EQ(doc_undo(d), GE_OK);
+    CHECK(doc_modified(d));
+    CHECK_EQ(doc_save_auto(d), GE_OK);
+    rest(d);
+    CHECK(!doc_modified(d) && !doc_saving(d));
+    CHECK_EQ(((Toy *)doc_model(d))->len, n - 1);
+    doc_close(d);
+    doc_progress_set(NULL);
+    d = open_ok("k.ty", DOC_READONLY, NULL);
+    CHECK_EQ(((Toy *)doc_model(d))->len, n - 1);
+    CHECK_EQ(doc_save_auto(d), GE_PERM);
+    doc_close(d);
+    check_clean("k.ty");
+}
+
 /* What cannot be split waits for a pause in all documents, or 30 s. */
 static void test_pause(void)
 {
@@ -578,6 +642,7 @@ int main(int argc, char **argv)
     GT_RUN(test_names);
     GT_RUN(test_journal_stuck);
     GT_RUN(test_file_stuck);
+    GT_RUN(test_save_auto);
     GT_RUN(test_pause);
     GT_RUN(test_nameless);
     mem_shutdown();

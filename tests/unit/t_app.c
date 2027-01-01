@@ -6,6 +6,7 @@
 #include "gusos.h"
 #include "guscore.h"
 #include "app_int.h"
+#include "tui_dlg.h"
 #include <stdlib.h>
 
 #ifdef GUS_UNIX
@@ -305,6 +306,30 @@ static void test_trash(void)
     CHECK_EQ(app_trash("nothere"), GE_NOTFOUND);
 }
 
+/* ---- where a file dialog begins ---- */
+
+static void test_start_dir(void)
+{
+    char data[GUS_PATH_MAX];
+
+    app_reset();
+    CHECK_STR(app_start_dir(), ".");    /* started with a file */
+    app_no_file = 1;
+    CHECK_EQ(os_dir_data(data, sizeof data), GE_OK);
+    CHECK_STR(app_start_dir(), data);
+    CHECK_STR(app_start_dir(), data);
+    app_reset();
+    app_no_file = 1;
+    CHECK_EQ(app_setting_set("home.dir", "/my/letters"), GE_OK);
+    CHECK_STR(app_start_dir(), "/my/letters");
+    tui_file_at("/used/last");          /* what a file dialog does */
+    CHECK_STR(app_start_dir(), "/used/last");
+    CHECK_EQ(app_setting_set("home.dir", ""), GE_OK);
+    CHECK_STR(app_start_dir(), "/used/last");
+    app_reset();
+    CHECK_STR(app_start_dir(), ".");
+}
+
 /* ---- modules ---- */
 
 static void test_modules(void)
@@ -326,6 +351,27 @@ static void test_modules(void)
     CHECK_EQ(opens, 2);
     CHECK_STR(opened, "(new)");
     CHECK_STR(os_path_base(app_recent(0)), "a.txt");
+    /* A file that has no module of its own, opened in this one on purpose: the
+     * list remembers in which, here and in the next session. */
+    write_file("README", "x");
+    CHECK_EQ(app_open("README"), GE_OK);        /* only looked at */
+    CHECK_STR(os_path_base(app_recent(0)), "a.txt");
+    CHECK_EQ(app_open_in(&toy, "README"), GE_OK);
+    CHECK_STR(os_path_base(app_recent(0)), "README");
+    opened[0] = 0;
+    opens = 0;
+    CHECK_EQ(app_recent_open(0), GE_OK);
+    CHECK_EQ(opens, 1);
+    app_reset();
+    CHECK(strstr(read_file(config("recent")), "README\t\ttoy") != NULL);
+    opens = 0;
+    CHECK_EQ(app_recent_count() > 1, 1);
+    CHECK_STR(os_path_base(app_recent(0)), "README");
+    CHECK_STR(app_recent_title(0), "");
+    CHECK_EQ(app_recent_open(0), GE_OK);
+    CHECK_EQ(opens, 1);
+    CHECK_STR(os_path_base(opened), "README");
+    CHECK_EQ(app_recent_open(99), GE_NOTFOUND);
     app_reset();
 }
 
@@ -401,6 +447,7 @@ int main(int argc, char **argv)
     GT_RUN(test_recent);
     GT_RUN(test_copy);
     GT_RUN(test_trash);
+    GT_RUN(test_start_dir);
     GT_RUN(test_modules);
     GT_RUN(test_parse);
     CHECK_EQ(mem_used(), 0);

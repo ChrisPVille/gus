@@ -107,7 +107,7 @@ int app_open_in(const GusModule *m, const char *path)
     r = m->open(abs);
     if (r == GE_OK) {
         if (app_module_works(m))
-            app_recent_add(abs);
+            app_recent_add_in(abs, m);
         if (tui_watch != NULL)
             tui_watch(TUI_W_OPENED, 0, abs);
     }

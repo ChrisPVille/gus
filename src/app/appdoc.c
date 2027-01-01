@@ -66,7 +66,7 @@ const char *app_path_fit(char *buf, u16 size, const char *path,
         ;
     if (len <= room || head >= tail) {
         gus_strlcpy(buf, path, size);
-        return buf;
+        return os_path_show(buf);
     }
     if (head + 4 + len - tail > room)
         head = 0;
@@ -76,7 +76,7 @@ const char *app_path_fit(char *buf, u16 size, const char *path,
     gus_strlcpy(buf, path, (u16)GUS_MIN(head + 1, (int)size));
     gus_strlcat(buf, "...", size);
     gus_strlcat(buf, path + tail - 1, size);
-    return buf;
+    return os_path_show(buf);
 }
 
 void app_doc_error(const Doc *d, const char *what, int status)
@@ -92,16 +92,64 @@ void app_doc_error(const Doc *d, const char *what, int status)
     scr_bell();
 }
 
-void app_doc_in_use(const char *what, const DocLockInfo *who)
+int app_is_note(const char *path)
+{
+    char data[GUS_PATH_MAX], dir[GUS_PATH_MAX], file[GUS_PATH_MAX];
+
+    return gus_stricmp(os_path_ext(path), "gw") == 0 &&
+           os_dir_data(data, sizeof data) == GE_OK &&
+           os_path_abs(dir, sizeof dir, data) == GE_OK &&
+           os_path_abs(file, sizeof file, path) == GE_OK &&
+           gus_strlcat(dir, "/notes/", sizeof dir) < sizeof dir &&
+           strncmp(file, dir, strlen(dir)) == 0;
+}
+
+/* other: a note that Notes itself asks about. */
+static int go_to(const char *path, int other)
+{
+    char abs[GUS_PATH_MAX];
+    const GusModule *m = app_is_note(path) ? app_module("notes") : NULL;
+    const char *s;
+    int i;
+
+    if (m != NULL && !other)
+        return app_open_in(m, path);
+    /* One that was opened in another module than that for its extension. */
+    if (os_path_abs(abs, sizeof abs, path) != GE_OK || other)
+        return app_open(path);
+    for (i = 0; (s = app_recent(i)) != NULL; i++)
+        if ((os_names_83() ? gus_stricmp(s, abs) : strcmp(s, abs)) == 0)
+            return app_recent_open(i);
+    return app_open(abs);
+}
+
+int app_doc_mine(const char *name, const char *path, int notes)
+{
+    if (tui_msgboxf(tui_str(STR_OPEN_TITLE), TUI_MB_YESNO,
+                    tui_str(STR_MINE_READ), name) != IDYES)
+        return 0;
+    (void)go_to(path, notes);
+    return 1;
+}
+
+int app_doc_in_use(const char *what, const char *path, const DocLockInfo *who)
 {
     char day[11], hm[6];
     GusDate t;
 
+    if (who->mine) {
+        if (tui_msgboxf(tui_str(STR_ERROR_TITLE), TUI_MB_YESNO,
+                        tui_str(STR_MINE), what) != IDYES)
+            return 0;
+        (void)go_to(path, 0);
+        return 1;
+    }
     gus_date_from_time(who->time + (u32)os_tz_offset(who->time), &t);
     gus_fmt_date(day, &t);
     gus_fmt_hm(hm, &t);
     tui_msgboxf(tui_str(STR_ERROR_TITLE), TUI_MB_ERROR, tui_str(STR_IN_USE),
                 what, who->user, who->host, day, hm);
+    return 0;
 }
 
 int app_doc_held(const Doc *d, u16 verb)
@@ -113,7 +161,7 @@ int app_doc_held(const Doc *d, u16 verb)
         who.stale)
         return 0;
     gus_fmt(what, sizeof what, tui_str(verb), os_path_base(doc_path(d)));
-    app_doc_in_use(what, &who);
+    (void)app_doc_in_use(what, doc_path(d), &who);
     return 1;
 }
 

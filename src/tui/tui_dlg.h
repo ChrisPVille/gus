@@ -146,5 +146,9 @@ extern u16 tui_pal_slice;
 int tui_wrap(const char *s, int width, const char **next);
 /* Why a GE_* status failed, in the user's words. */
 const char *tui_reason(int status);
+/* The directory of the file chosen last with tui_file_dialog, or set by who has
+ * another to begin in; NULL: none yet. tui_file_at(NULL) forgets it. */
+extern char *tui_file_last;
+void tui_file_at(const char *dir);
 
 #endif

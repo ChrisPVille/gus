@@ -24,6 +24,8 @@ The month shows the beginning of each event; +2 behind the number of a day means
 
 The agenda lists the events of six weeks. In the day view Enter on an hour without an event begins one there.
 
+What you change is saved by itself as soon as you pause, and Save does it at once. Undo goes back over that, as far as to when the calendar was opened. At the right of the last line you see when all is saved; "file not written" means that there is no room, or that the file cannot be written: your changes are kept beside it, and GUS goes on trying.
+
 See also [[cal.edit|Events]], [[cal.repeat|Repeating Events]], [[cal.cals|Several Calendars]], [[cal.people|Attendees and Invitations]], [[cal.zones|Time Zones and Working Hours]], [[cal.print|Printing]] and [[cal.import|Import and Export]].
 
 @topic cal.edit Events

@@ -45,7 +45,7 @@ def run_target(build, target, days, step, show):
         kept = os.path.join(out, "after%d" % (day - 1))
         m.term = first
         if day == 1:
-            m.make(g2data.files())
+            m.make(dict(g2data.files(), **g2data.ini(target)))
             w.state = {}
         elif os.path.exists(kept):
             m.load(kept)

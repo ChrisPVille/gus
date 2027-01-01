@@ -299,7 +299,6 @@ def switching(k):
 LEAVE = [
     "leaving",
     ("1 of 1", b"\033x"),
-    (("Save the changes", "cards.grf"), b"n"),
     (("Save the changes", "Workbook"), b"n"),
     (("Save the changes", "Untitled"), b"n"),
 ]
@@ -503,7 +502,7 @@ def calendar(k):
         ("every 2 weeks", b"a"),
         (("Dentist", "Yoga"), b"\x10", FULL),
         (("Print Calendar", "How many"), b"\033m\033fCAL.PS\r", FULL),
-        (("Dentist", "changed", Gone("Or file")), b"\x17"),
+        (("Dentist", Gone("Or file")), b"\x17"),   # it may be saved already
         (("Dentist", State("saved")), b"\033x"),
     ])
 

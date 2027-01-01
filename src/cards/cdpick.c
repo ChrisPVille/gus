@@ -521,7 +521,7 @@ static void share_one(int i)
     char path[GUS_PATH_MAX], schema[REC_NAME_MAX];
     int rc;
 
-    gus_strlcpy(path, app_setting("home.dir", "."), sizeof path);
+    gus_strlcpy(path, app_start_dir(), sizeof path);
     if (tui_file_dialog(tui_str(STR_CD_BOOKS), path, sizeof path, "grf",
                         TUI_FD_OPEN) != IDOK)
         return;

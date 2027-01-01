@@ -901,7 +901,7 @@ static void import(ClWin *w)
     static char path[GUS_PATH_MAX];
 
     if (path[0] == 0)
-        gus_strlcpy(path, app_setting("home.dir", "."), sizeof path);
+        gus_strlcpy(path, app_start_dir(), sizeof path);
     if (tui_file_dialog(tui_str(STR_CL_IMPORT), path, sizeof path, "ics;csv",
                         TUI_FD_OPEN) == IDOK)
         import_from(w, path);
@@ -916,7 +916,7 @@ static void export(ClWin *w)
     if (cal < 0)
         return;
     if (path[0] == 0)
-        (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+        (void)os_path_join(path, sizeof path, app_start_dir(),
                            tui_str(STR_CL_EXPORT_NAME));
     if (tui_file_dialog(tui_str(STR_CL_EXPORT), path, sizeof path, "ics;csv",
                         TUI_FD_SAVE) != IDOK)
@@ -950,7 +950,7 @@ static void save(ClWin *w)
     int i;
 
     for (i = 0; i < cl_files(w); i++)
-        if (doc_modified(w->cal[i]->doc) &&
+        if (!doc_read_only(w->cal[i]->doc) &&
             rec_book_save(w->cal[i]->book) != GE_OK)
             break;
     w->due = 1;
@@ -1093,8 +1093,7 @@ u8 cl_state(const ClWin *w, u16 cmd)
         break;
     case CMD_FILE_SAVE:
         for (on = i = 0; i < w->ncal; i++)
-            on |= doc_modified(w->cal[i]->doc) &&
-                !doc_read_only(w->cal[i]->doc);
+            on |= !doc_read_only(w->cal[i]->doc);
         break;
     case CMD_EDIT_UNDO:
         on = doc_can_undo(d);

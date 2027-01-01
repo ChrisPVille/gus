@@ -324,6 +324,15 @@ static void test_trouble(void)
     check_clean("k.ty");
 }
 
+/* A path as the system shows it: with backslashes on DOS. */
+static const char *as_shown(const char *path)
+{
+    static char s[100];
+
+    gus_strlcpy(s, path, sizeof s);
+    return os_path_show(s);
+}
+
 /* A long path loses directories in its middle, never letters of its name. */
 static void test_path_fit(void)
 {
@@ -333,20 +342,23 @@ static void test_path_fit(void)
 
     CHECK(tk_open_mem(80, 25));
     CHECK_STR(app_path_fit(buf, sizeof buf, "/home/ann/a.gw", "%s"),
-              "/home/ann/a.gw");
+              as_shown("/home/ann/a.gw"));
     CHECK_STR(app_path_fit(buf, sizeof buf, deep, "Files copied: %u, to %s"),
-              "/home/.../second round/out/report of may.gw");
+              as_shown("/home/.../second round/out/report of may.gw"));
     gus_fmt(text, sizeof text, "Files copied: %u, to %s", 1, buf);
     CHECK(strlen(text) < 78);
     /* No room for the beginning, or for anything but the name. */
-    CHECK_STR(app_path_fit(buf, 30, deep, ""), "/home/.../report of may.gw");
-    CHECK_STR(app_path_fit(buf, 25, deep, ""), ".../out/report of may.gw");
-    CHECK_STR(app_path_fit(buf, 21, deep, ""), ".../report of may.gw");
+    CHECK_STR(app_path_fit(buf, 30, deep, ""),
+              as_shown("/home/.../report of may.gw"));
+    CHECK_STR(app_path_fit(buf, 25, deep, ""),
+              as_shown(".../out/report of may.gw"));
+    CHECK_STR(app_path_fit(buf, 21, deep, ""),
+              as_shown(".../report of may.gw"));
     CHECK_STR(app_path_fit(buf, 30, "C:\\GUS\\WORK\\LETTERS\\MAY\\"
                            "FIRST.GW", ""), "C:\\...\\LETTERS\\MAY\\FIRST.GW");
     /* A directory with a separator at its end; nothing to leave out. */
     CHECK_STR(app_path_fit(buf, 20, "/home/ann/papers/2026/", ""),
-              "/home/.../2026/");
+              as_shown("/home/.../2026/"));
     CHECK_STR(app_path_fit(buf, 12, "a-long-name-alone.gw", ""),
               "a-long-name");
     tk_close();

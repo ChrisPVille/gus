@@ -515,8 +515,7 @@ def ps2pdf(data):
 
 def settings(target, *lines):
     """The file of settings with these lines."""
-    return {"GUSCFG/GUS.INI" if target == "dos" else ".gus/gus.ini":
-            "".join(l + "\n" for l in ("user.name=Ann Miller", "user.initials=AM") + lines).encode()}
+    return D.ini(target, "user.name=Ann Miller", "user.initials=AM", *lines)
 
 
 def machine(target, build, work):

@@ -584,10 +584,11 @@ int nt_publish_ask(Notes *n, const char *dir)
     if (dir != NULL) {
         gus_strlcpy(path, dir, sizeof path);
     } else {
-        rc = os_path_join(path, sizeof path, app_setting("home.dir", "."),
+        rc = os_path_join(path, sizeof path, app_start_dir(),
                           "www");
         gus_strlcpy(title, tui_str(STR_NT_PUBLISH), sizeof title);
         gus_strlcpy(label, tui_str(STR_NT_PUBLISH_DIR), sizeof label);
+        (void)os_path_show(path);
         if (rc != GE_OK || tui_prompt(title, label, path, sizeof path) != IDOK
             || path[0] == 0)
             return GE_CANCEL;

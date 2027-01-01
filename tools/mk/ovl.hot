@@ -90,7 +90,7 @@ dkmain: desk_command desk_state
 cawin: idle cmd_state
 shwin: idle event
 # crit_error is called by DOS, from within a disk operation.
-os_dos: dos_path_call os_open os_stat dos_time \
+os_dos: dos_path_call dos_open os_open os_stat dos_time \
 	crit_error map_dos seek_raw os_seek os_read os_write os_sync os_close \
 	os_vid_put os_vid_cursor bios_video os_kbd_read os_kbd_shift \
 	os_mouse_get idle tick_count os_ticks os_time os_tz_offset \

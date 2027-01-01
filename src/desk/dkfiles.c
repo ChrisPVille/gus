@@ -163,10 +163,12 @@ static void paint_entry(Files *f, int k, int x, int y, int width, u16 i)
 /* The directory; of a long one the end. */
 static void paint_dir(Files *f, int k, int x, int width)
 {
-    const char *s = f->pane[k].dir;
-    int n = (int)strlen(s);
+    char s[GUS_PATH_MAX];
+    int n = (int)strlen(f->pane[k].dir);
     ScrAttr a = dk_attr(k == f->act ? TR_TITLE_ACTIVE : TR_TITLE, TR_TITLE);
 
+    gus_strlcpy(s, f->pane[k].dir, sizeof s);
+    (void)os_path_show(s);
     tw_put(f->win, x, 0, ' ', a);
     if (n > width - 2 && width > 3) {
         tw_put(f->win, x + 1, 0, SG_ELLIPSIS, a);
@@ -318,13 +320,15 @@ static void files_line(Files *f, u16 what)
     DkPane *p = &f->pane[f->act];
     const u32 dir = gus_crc32(f->act, (const u8 *)p->dir,
                               (u16)strlen(p->dir));
-    char buf[OS_NAME_MAX + 60 + APP_TITLE_MAX];
+    char buf[GUS_MAX(OS_NAME_MAX + 60 + APP_TITLE_MAX, GUS_PATH_MAX)];
     u16 i, n;
 
     if (what == TUI_LN_OPEN)
         return;
-    if (what != TUI_LN_HERE || f->told != dir)
-        tui_say(p->dir);
+    if (what != TUI_LN_HERE || f->told != dir) {
+        gus_strlcpy(buf, p->dir, sizeof buf);
+        tui_say(os_path_show(buf));
+    }
     f->told = dir;
     if (what == TUI_LN_WHERE)
         return;
@@ -522,6 +526,7 @@ static void go_to(Files *f, const char *typed)
     r = dk_pane_dir(&f->pane[f->act], dir, sizeof dir);
     if (typed == NULL) {
         gus_strlcpy(buf, dir, sizeof buf);
+        (void)os_path_show(buf);
         if (tui_prompt(tui_str(STR_GOTO_TITLE), tui_str(STR_GOTO_LABEL), buf,
                        sizeof buf) != IDOK || buf[0] == 0)
             return;

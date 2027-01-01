@@ -44,7 +44,7 @@ static void show_status(Notes *n)
             tui_str(in.read_only ? STR_WR_RO
                     : in.suggest ? (in.overtype ? STR_WR_SOV : STR_WR_SUG)
                     : in.overtype ? STR_WR_OVR : STR_WR_INS),
-            doc_modified(n->doc) ? '*' : doc_saving(n->doc) ? '+' : ' ');
+            doc_modified(n->doc) ? '*' : app_doc_sign(n->doc));
     tui_status_info(buf);
 }
 
@@ -100,8 +100,7 @@ static void tell(Notes *n, const DocOpenInfo *info)
     nt_str(&n->book, n->id, NT_S_TITLE, title, sizeof title);
     tui_update();
     if (info->locked_by_other && info->lock.mine)
-        tui_msgboxf(tui_str(STR_NT_TITLE), TUI_MB_OK, tui_str(STR_NT_MINE),
-                    title);
+        (void)app_doc_mine(title, doc_path(n->doc), 1);
     else if (info->locked_by_other)
         tui_msgboxf(tui_str(STR_NT_TITLE), TUI_MB_OK, tui_str(STR_NT_LOCKED),
                     title, info->lock.user, info->lock.host);
@@ -249,7 +248,8 @@ int nt_save(Notes *n)
     /* The sign of an earlier save that has just ended. */
     if (n->doc != NULL && n->write)
         nt_save_watch(n, n->doc, &n->save);
-    if (n->doc == NULL || !n->write || !doc_modified(n->doc))
+    if (n->doc == NULL || !n->write ||
+        (!doc_modified(n->doc) && doc_save_error(n->doc) == GE_OK))
         return GE_OK;
     known = nt_book_known(&n->book);
     rc = doc_save_begin(n->doc);

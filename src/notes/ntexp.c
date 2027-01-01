@@ -156,7 +156,7 @@ int nt_export(Notes *n, const char *path, int all)
         gus_strlcpy(name, os_path_base(all ? n->book.dir : from), 9);
         name[strcspn(name, ".")] = 0;
         strcat(name, ".md");
-        rc = os_path_join(buf, sizeof buf, app_setting("home.dir", "."),
+        rc = os_path_join(buf, sizeof buf, app_start_dir(),
                           name);
         if (rc != GE_OK ||
             tui_file_dialog(tui_str(STR_NT_EXPORT), buf, sizeof buf,

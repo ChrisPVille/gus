@@ -377,7 +377,7 @@ void cl_invite(ClWin *w, const ClItem *t)
     if (!has_organizer(c, t->no) || !has_uid(c, t->no))
         return;
     if (path[0] == 0)
-        (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+        (void)os_path_join(path, sizeof path, app_start_dir(),
                            tui_str(STR_CL_INVITE_NAME));
     if (tui_file_dialog(tui_str(STR_CL_INVITE), path, sizeof path, "ics",
                         TUI_FD_SAVE) != IDOK)

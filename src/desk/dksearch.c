@@ -247,7 +247,7 @@ static void paint_hit(Found *f, u16 i, int y, int width)
     if (r.para == 0) {          /* only the file: the rest of the path */
         k = (int)(os_path_base(path) - path);
         path[k > 1 ? k - 1 : k] = 0;
-        dk_cell(f->win, TEXT_X, y, w, path, text, text);
+        dk_cell(f->win, TEXT_X, y, w, os_path_show(path), text, text);
         return;
     }
     gus_fmt(num, sizeof num, "%*lu", PARA_W, (unsigned long)r.para);
@@ -282,7 +282,11 @@ static void found_paint(TuiWin *w)
                 gus_strlcpy(f->of, path, sizeof f->of);
                 (void)app_title(path, f->title, sizeof f->title);
             }
-            app_caption(path, sizeof path, f->of, f->title);
+            (void)os_path_show(path);
+            if (f->title[0]) {
+                gus_strlcat(path, " - ", sizeof path);
+                gus_strlcat(path, f->title, sizeof path);
+            }
             dk_cell(w, 0, y, width, path, tui_attr(TR_TEXT),
                     tui_attr(TR_TEXT));
         } else {
@@ -354,19 +358,6 @@ static void do_cmd(u16 cmd, const char *arg)
     memset(&a, 0, sizeof a);
     a.str = arg;
     tui_cmd(cmd, &a);
-}
-
-/* 1 if the path is that of a note. */
-static int is_note(const char *path)
-{
-    char data[GUS_PATH_MAX], dir[GUS_PATH_MAX], file[GUS_PATH_MAX];
-
-    return gus_stricmp(os_path_ext(path), "gw") == 0 &&
-           os_dir_data(data, sizeof data) == GE_OK &&
-           os_path_abs(dir, sizeof dir, data) == GE_OK &&
-           os_path_abs(file, sizeof file, path) == GE_OK &&
-           gus_strlcat(dir, "/notes/", sizeof dir) < sizeof dir &&
-           strncmp(file, dir, strlen(dir)) == 0;
 }
 
 /* A record file: the tool that shows it finds the text once more. */
@@ -441,7 +432,7 @@ static int open_hit(Found *f)
     h.exact = r.exact;
     h.at = r.at;
     h.n = r.n;
-    rc = notes != NULL && is_note(path) ? app_open_in(notes, path)
+    rc = notes != NULL && app_is_note(path) ? app_open_in(notes, path)
                                         : app_open(path);
     if (rc == GE_OK && tui_win_active() != f->win)
         go_to(path, &h);

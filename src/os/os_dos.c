@@ -4,6 +4,7 @@
 #include "gusos.h"
 #include "guscore.h"
 #include "os_prn_dos.h"
+#include "os_lfn.h"
 
 #include <conio.h>
 #include <direct.h>
@@ -17,10 +18,17 @@
 #define FD_APPEND 2
 static u8 fd_flags[MAX_FDS];
 
-/* Directory searches in progress. Not from the heap, which gusmem may have
- * used up. */
+/* A search for the entries of a directory. */
+typedef struct Search { struct find_t ft; u8 first; } Search;
+/* Those in progress. Not from the heap, which gusmem may have
+ * used up. With long names DOS keeps them itself and OsDir.impl has what it
+ * calls them: then it is the room for os_lfn.c. */
 #define MAX_DIRS 6
-static struct { struct find_t ft; u8 used; u8 first; } dirs[MAX_DIRS];
+static union {
+    struct { Search s; u8 used; } d[MAX_DIRS];
+    u8 lfn[OS_LFN_DATA];
+} room;
+#define dirs room.d
 
 #define ATTR_ANY (_A_HIDDEN | _A_SYSTEM | _A_SUBDIR)
 /* Left to DOS and to the C library. */
@@ -81,6 +89,11 @@ static unsigned dos_path_call(u16 ax, const char *path)
     union REGS r;
     struct SREGS sr;
 
+    if (os_lfn_on) {
+        r.w.ax = os_lfn_path(ax, path);
+        if (r.w.ax != OS_LFN_NONE)
+            return r.w.ax;
+    }
     segread(&sr);
     r.w.ax = ax;
     r.w.cx = 0;
@@ -90,6 +103,36 @@ static unsigned dos_path_call(u16 ax, const char *path)
     if (!r.w.cflag)
         return 0;
     return r.w.ax ? r.w.ax : 1;
+}
+
+void os_lfn_int(OsLfnRegs *l)
+{
+    union REGS r;
+    struct SREGS sr;
+
+    segread(&sr);
+    r.w.ax = l->ax;
+    r.w.bx = l->bx;
+    r.w.cx = l->cx;
+    r.w.dx = l->dx;
+    r.w.si = l->si;
+    r.w.di = l->di;
+    if (l->ds != NULL) {
+        sr.ds = FP_SEG(l->ds);
+        if (l->in_si)
+            r.w.si = FP_OFF(l->ds);
+        else
+            r.w.dx = FP_OFF(l->ds);
+    }
+    if (l->es != NULL) {
+        sr.es = FP_SEG(l->es);
+        r.w.di = FP_OFF(l->es);
+    }
+    intdosx(&r, &r, &sr);
+    l->ax = r.w.ax;
+    l->bx = r.w.bx;
+    l->cx = r.w.cx;
+    l->cf = (u8)(r.w.cflag != 0);
 }
 
 static u32 dos_time(u16 date, u16 time)
@@ -128,9 +171,12 @@ static int __far crit_error(unsigned deverr, unsigned errcode,
 int os_init(int argc, char **argv)
 {
     char *base;
+    unsigned drive;
     int rc;
 
     _harderr(crit_error);
+    _dos_getdrive(&drive);
+    os_lfn_init(room.lfn, (int)drive);
     memset(fd_flags, 0, sizeof fd_flags);
     /* DOS passes the full path of the program. */
     rc = os_path_abs(prog_dir, sizeof prog_dir,
@@ -188,6 +234,20 @@ int putenv(const char *s)
 
 /* ---- files ---- */
 
+/* Opens a file, or makes one that must not be there. */
+static unsigned dos_open(const char *path, unsigned acc, int make, int *fd)
+{
+    unsigned e;
+
+    if (os_lfn_on) {
+        e = os_lfn_open(path, (u16)acc, (u16)(make ? 0x10 : 1), fd);
+        if (e != OS_LFN_NONE)
+            return e;
+    }
+    return make ? _dos_creatnew(path, _A_NORMAL, fd)
+                : _dos_open(path, acc, fd);
+}
+
 OsFile os_open(const char *path, int mode)
 {
     OsStat st;
@@ -198,18 +258,18 @@ OsFile os_open(const char *path, int mode)
     if (!(mode & OS_RDWR))
         return GE_RANGE;
     if ((mode & (OS_CREATE | OS_EXCL)) == (OS_CREATE | OS_EXCL)) {
-        e = _dos_creatnew(path, _A_NORMAL, &fd);
+        e = dos_open(path, acc, 1, &fd);
         /* Some networks and emulators say "access denied" instead. */
         if (e == 5 && os_stat(path, &st) == GE_OK)
             e = 80;
     } else {
         /* Opening first keeps the attributes of an existing file and lets
          * device names through. */
-        e = _dos_open(path, acc, &fd);
+        e = dos_open(path, acc, 0, &fd);
         if (e == 0 && (mode & OS_TRUNC))
             e = _dos_write(fd, path, 0, &n);    /* 0 bytes: cut here */
         else if (e == 2 && (mode & OS_CREATE))
-            e = _dos_creatnew(path, _A_NORMAL, &fd);
+            e = dos_open(path, acc, 1, &fd);
     }
     if (e != 0) {
         if (fd >= 0)
@@ -346,6 +406,8 @@ int os_stat(const char *path, OsStat *st)
      * address, which searches at every stack depth would fill. */
     static struct find_t ft;
     struct _diskfree_t df;
+    OsLfnFound f;
+    u16 h;
     unsigned e;
     int rc;
 
@@ -362,7 +424,19 @@ int os_stat(const char *path, OsStat *st)
         st->is_dir = 1;
         return GE_OK;
     }
-    e = _dos_findfirst(abs, ATTR_ANY, &ft);
+    e = OS_LFN_NONE;
+    if (os_lfn_on) {
+        e = os_lfn_first(abs, ATTR_ANY, &h, &f);
+        if (e == 0) {
+            os_lfn_close(h);
+            ft.attrib = (char)f.attr;
+            ft.size = f.size;
+            ft.wr_date = f.date;
+            ft.wr_time = f.time;
+        }
+    }
+    if (e == OS_LFN_NONE)
+        e = _dos_findfirst(abs, ATTR_ANY, &ft);
     if (e)
         return map_dos(e);
     st->is_dir = (ft.attrib & _A_SUBDIR) != 0;
@@ -403,6 +477,11 @@ int os_rename(const char *from, const char *to)
         if (rc != GE_OK)
             return rc;
     }
+    if (os_lfn_on) {
+        r.w.ax = os_lfn_rename(a, b);
+        if (r.w.ax != OS_LFN_NONE)
+            return map_dos(r.w.ax);
+    }
     segread(&sr);
     r.w.ax = 0x5600;
     r.w.cx = 0;
@@ -416,9 +495,18 @@ int os_rename(const char *from, const char *to)
 
 int os_copy_mode(const char *from, const char *to)
 {
-    unsigned attr;
-    unsigned e = _dos_getfileattr(from, &attr);
+    unsigned attr, e;
+    u16 a;
 
+    if (os_lfn_on) {
+        e = os_lfn_attr(from, 0, &a);
+        a &= _A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_ARCH;
+        if (e == 0)
+            e = os_lfn_attr(to, 1, &a);
+        if (e != OS_LFN_NONE)
+            return map_dos(e);
+    }
+    e = _dos_getfileattr(from, &attr);
     if (e == 0)
         e = _dos_setfileattr(to, attr & (_A_RDONLY | _A_HIDDEN | _A_SYSTEM |
                                          _A_ARCH));
@@ -483,6 +571,89 @@ int os_rmdir(const char *path)
 
 /* ---- directories ---- */
 
+/* With long names impl is a search of DOS, its number with LFN_OPEN above it, or
+ * one of these. On a drive that has none (LFN_OLD) the search lies behind the
+ * path, which is short there. */
+#define LFN_NEW ((void *)1L)            /* nothing was read yet */
+#define LFN_END ((void *)2L)
+#define LFN_OLD ((void *)3L)
+#define LFN_OPEN 0x10000L
+#define OLD_AT 150
+#define OLD_SEARCH(d) ((Search *)(void *)((d)->path + OLD_AT))
+
+static int lfn_opendir(OsDir *d)
+{
+    char pat[GUS_PATH_MAX];
+    unsigned e;
+
+    d->impl = LFN_NEW;
+    if (os_lfn_volume(d->path[0] - 'A' + 1))
+        return GE_OK;
+    if (strlen(d->path) + 5 > OLD_AT)
+        return GE_TOOBIG;
+    (void)os_path_join(pat, sizeof pat, d->path, "*.*");
+    e = _dos_findfirst(pat, ATTR_ANY, &OLD_SEARCH(d)->ft);
+    OLD_SEARCH(d)->first = e == 0;
+    d->impl = e == 0 ? LFN_OLD : LFN_END;
+    return e == 0 || e == 2 || e == 18 ? GE_OK : map_dos(e);
+}
+
+/* The next entry of an old search. */
+static int search_next(Search *s, OsDirEnt *e)
+{
+    struct find_t *ft = &s->ft;
+
+    for (;;) {
+        /* `first`: ft holds an entry that was not returned yet. */
+        if (!s->first && (ft->name[0] == '\0' || _dos_findnext(ft))) {
+            ft->name[0] = '\0';
+            return GE_EOF;
+        }
+        s->first = 0;
+        if (strcmp(ft->name, ".") != 0 && strcmp(ft->name, "..") != 0)
+            break;
+    }
+    gus_strlcpy(e->name, ft->name, OS_NAME_MAX);
+    e->is_dir = (ft->attrib & _A_SUBDIR) != 0;
+    e->size = e->is_dir ? 0 : ft->size;
+    e->mtime = dos_time(ft->wr_date, ft->wr_time);
+    e->partial = e->is_link = 0;
+    return GE_OK;
+}
+
+static int lfn_readdir(OsDir *d, OsDirEnt *e)
+{
+    char pat[GUS_PATH_MAX];
+    OsLfnFound f;
+    u16 h = (u16)(u32)d->impl;
+    unsigned r;
+
+    if (d->impl == LFN_OLD)
+        return search_next(OLD_SEARCH(d), e);
+    do {
+        if (d->impl == LFN_END || d->impl == NULL)
+            return GE_EOF;
+        if (d->impl == LFN_NEW) {
+            r = os_path_join(pat, sizeof pat, d->path, "*") != GE_OK ? 3
+                : os_lfn_first(pat, ATTR_ANY, &h, &f);
+            if (r == 0)
+                d->impl = (void *)(LFN_OPEN | h);
+        } else {
+            r = os_lfn_next(h, &f);
+            if (r != 0)
+                os_lfn_close(h);
+        }
+        if (r != 0)
+            d->impl = LFN_END;
+    } while (r != 0 || strcmp(f.name, ".") == 0 || strcmp(f.name, "..") == 0);
+    gus_strlcpy(e->name, f.name, OS_NAME_MAX);
+    e->is_dir = (f.attr & _A_SUBDIR) != 0;
+    e->size = e->is_dir ? 0 : f.size;
+    e->mtime = dos_time(f.date, f.time);
+    e->partial = e->is_link = 0;
+    return GE_OK;
+}
+
 int os_opendir(OsDir *d, const char *path)
 {
     char pat[GUS_PATH_MAX];
@@ -496,6 +667,10 @@ int os_opendir(OsDir *d, const char *path)
         return rc;
     if (!st.is_dir)
         return GE_NOTFOUND;
+    if (os_lfn_on) {
+        rc = os_path_abs(d->path, sizeof d->path, path);
+        return rc == GE_OK ? lfn_opendir(d) : rc;
+    }
     for (i = 0; i < MAX_DIRS && dirs[i].used; i++)
         ;
     if (i == MAX_DIRS)
@@ -505,41 +680,24 @@ int os_opendir(OsDir *d, const char *path)
         rc = os_path_join(pat, sizeof pat, d->path, "*.*");
     if (rc != GE_OK)
         return rc;
-    e = _dos_findfirst(pat, ATTR_ANY, &dirs[i].ft);
+    e = _dos_findfirst(pat, ATTR_ANY, &dirs[i].s.ft);
     if (e != 0 && e != 2 && e != 18)    /* these two: it is empty */
         return map_dos(e);
     dirs[i].used = 1;
-    dirs[i].first = e == 0;
+    dirs[i].s.first = e == 0;
     d->impl = &dirs[i];
     return GE_OK;
 }
 
 int os_readdir(OsDir *d, OsDirEnt *e)
 {
-    struct find_t *ft;
     int i;
 
+    if (os_lfn_on)
+        return lfn_readdir(d, e);
     for (i = 0; i < MAX_DIRS && d->impl != (void *)&dirs[i]; i++)
         ;
-    if (i == MAX_DIRS)
-        return GE_EOF;
-    ft = &dirs[i].ft;
-    for (;;) {
-        /* `first`: ft holds an entry that was not returned yet. */
-        if (!dirs[i].first && (ft->name[0] == '\0' || _dos_findnext(ft))) {
-            ft->name[0] = '\0';
-            return GE_EOF;
-        }
-        dirs[i].first = 0;
-        if (strcmp(ft->name, ".") != 0 && strcmp(ft->name, "..") != 0)
-            break;
-    }
-    gus_strlcpy(e->name, ft->name, OS_NAME_MAX);
-    e->is_dir = (ft->attrib & _A_SUBDIR) != 0;
-    e->size = e->is_dir ? 0 : ft->size;
-    e->mtime = dos_time(ft->wr_date, ft->wr_time);
-    e->partial = e->is_link = 0;
-    return GE_OK;
+    return i == MAX_DIRS ? GE_EOF : search_next(&dirs[i].s, e);
 }
 
 int os_readdir_quick(OsDir *d, OsDirEnt *e)
@@ -559,9 +717,11 @@ void os_closedir(OsDir *d)
 {
     int i;
 
-    for (i = 0; i < MAX_DIRS; i++) {
+    if ((u32)d->impl & LFN_OPEN && os_lfn_on)
+        os_lfn_close((u16)(u32)d->impl);
+    for (i = 0; i < MAX_DIRS && !os_lfn_on; i++) {
         if (d->impl == (void *)&dirs[i]) {
-            _dos_findclose(&dirs[i].ft);
+            _dos_findclose(&dirs[i].s.ft);
             dirs[i].used = 0;
         }
     }
@@ -575,13 +735,30 @@ static int is_sep(char c)
     return c == '/' || c == '\\';
 }
 
-/* Current directory of a drive (1 = A) as "X:/DIR"; buf holds 68 bytes. */
+char *os_path_show(char *path)
+{
+    char *p;
+
+    for (p = path; *p; p++)
+        if (*p == '/')
+            *p = '\\';
+    return path;
+}
+
+/* Current directory of a drive (1 = A) as "X:/DIR"; buf holds GUS_PATH_MAX
+ * bytes. */
 static int drive_cwd(char *buf, u8 drive)
 {
     union REGS r;
     struct SREGS sr;
     char *p = buf + 3;
+    int rc;
 
+    if (os_lfn_on) {
+        rc = os_lfn_cwd(buf, GUS_PATH_MAX, drive);
+        if (rc != GE_UNSUPPORTED)
+            return rc;
+    }
     segread(&sr);
     r.w.ax = 0x4700;
     r.w.dx = drive;
@@ -601,7 +778,7 @@ static int drive_cwd(char *buf, u8 drive)
 
 int os_getcwd(char *buf, u16 size)
 {
-    char cwd[68];
+    char cwd[GUS_PATH_MAX];
     unsigned drive;
     int rc;
 
@@ -672,6 +849,8 @@ int os_path_abs(char *buf, u16 size, const char *path)
         }
         out[n] = '\0';
     }
+    if (os_lfn_on)
+        os_lfn_whole(out, sizeof out);
     return copy_out(buf, size, out);
 }
 
@@ -770,6 +949,14 @@ int os_path_sidecar(char *buf, u16 size, const char *doc, int kind)
 int os_names_83(void)
 {
     return 1;
+}
+
+int os_names_long(const char *dir)
+{
+    char abs[GUS_PATH_MAX];
+
+    return os_lfn_on && os_path_abs(abs, sizeof abs, dir) == GE_OK &&
+        os_lfn_volume(abs[0] - 'A' + 1);
 }
 
 /* ---- time ---- */

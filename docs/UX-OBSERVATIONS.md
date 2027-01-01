@@ -286,6 +286,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Save Cards, Cal and Plan after each change (undo and versions are there to go back).
 **Confidence:** high for what happened; the intent needs the owner
 **Also raised by the owner:** OWN-15 (section 5).
+**Done (Phase 2A):** Cards, Cal and Plan save by themselves after each change, in idle slices through the document service; the last line says `!` or "file not written" when the file cannot be written, in Notes too (`t_docpow`, `t_recpow`, `t_cards`, `t_notes_save`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -370,6 +371,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Start Save As in the documents directory of GUS when the program was started without a file argument.
 **Confidence:** medium (the intent may be "the current directory, as Unix does")
 **Also raised by the owner:** OWN-17 (section 5).
+**Done (Phase 2A):** File dialogs begin in GUS's documents directory if GUS was started without a file (the setting `home.dir` goes before it), and then in the directory used last in the session (`t_app`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -456,6 +458,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** An error message; this is better.
 **Keep:** Offering the corrected name. (The sentence could be plainer: "Shortened for DOS. Press OK again to save under this name.")
 **Confidence:** high under emu2
+**Done (Phase 2A):** Long names are used where the DOS has them, and a name is shortened, with a plainer sentence, only where it has not (`t_lfn`, against a simulated DOS: no DOS with long names was at hand).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Some DOS also has LFN, so be sure shortening in user software is necessary, if so, then prompt, otherwise use the OS LFN support
 
@@ -465,6 +468,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** `C:\` and one case.
 **Suggestion:** Show paths with backslashes on DOS.
 **Confidence:** high under emu2
+**Done (Phase 2A):** Paths have backslashes on DOS in dialogs, the file manager, Recent and messages; typed ones may have either (`t_lfn` on DOS).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1051,6 +1055,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The directory copied with what is in it.
 **Suggestion:** Copy directories; until then say what to do ("Enter it and copy its files").
 **Confidence:** high
+**Done (Phase 2A):** Directories are copied and moved with all that is in them; Esc stops it and GUS says what was copied; not into themselves, and a path that would be too long is told before anything is copied (`t_desk_files`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1060,6 +1065,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "...is open in Calc. Close it there first."
 **Suggestion:** When the one who has it open is this very session, say "it is open in a window of this GUS".
 **Confidence:** high
+**Done (Phase 2A):** It says "it is open in a window of this GUS" and offers to go there (`t_desk_files`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 

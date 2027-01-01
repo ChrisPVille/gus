@@ -181,6 +181,7 @@ static void text_of(int g, int i, char *buf, u16 size)
             i = i > 1 ? i - 1 : i;
             if (n + i < (int)size)
                 buf[n + i] = 0;
+            (void)os_path_show(buf + n);
         }
     } else if (g == G_START) {
         m = start_module(i);
@@ -201,15 +202,12 @@ static void open_entry(int g, int i)
 {
     const DeskHomeProvider *p;
     const GusModule *m;
-    char path[GUS_PATH_MAX];
 
     if (g == G_UNSAVED) {
         (void)app_unsaved();
         desk_home_changed();
     } else if (g == G_RECENT) {
-        /* The list changes while the file is opened. */
-        gus_strlcpy(path, app_recent(i), sizeof path);
-        app_open(path);
+        (void)app_recent_open(i);
     } else if (g == G_START) {
         m = start_module(i);
         if (m != NULL)

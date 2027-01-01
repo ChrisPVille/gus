@@ -17,7 +17,7 @@
 # fmcomp_h with what is beside them. On a machine with an 8087 os_fpu_dos comes to that.
 # Files of FULLONLY (tools/mk/full.mk) may stand here, too: they are passed over.
 OVL := \
-	os_dos+os_ser_dos os_prn_dos \
+	os_dos+os_ser_dos os_prn_dos os_lfn \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
 	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h txop_h+txstore_h \
 	tui_win+tui_keys+tui_menu tui_macro \

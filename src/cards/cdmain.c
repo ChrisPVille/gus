@@ -500,7 +500,7 @@ static void import(CdWin *w)
         return;
     }
     if (path[0] == 0)
-        gus_strlcpy(path, app_setting("home.dir", "."), sizeof path);
+        gus_strlcpy(path, app_start_dir(), sizeof path);
     if (tui_file_dialog(tui_str(STR_CD_IMPORT), path, sizeof path, "vcf;csv",
                         TUI_FD_OPEN) != IDOK)
         return;
@@ -531,7 +531,7 @@ static void export(CdWin *w)
     int rc, rc2;
 
     if (path[0] == 0)
-        (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+        (void)os_path_join(path, sizeof path, app_start_dir(),
                            tui_str(STR_CD_EXPORT_NAME));
     if (tui_file_dialog(tui_str(STR_CD_EXPORT), path, sizeof path,
                         "vcf;csv;ps;pdf", TUI_FD_SAVE) != IDOK)
@@ -765,7 +765,7 @@ static u8 state(TuiWin *win, u16 cmd)
         on = !doc_read_only(d) && app_clip_can(CLIP_RECORDS);
         break;
     case CMD_FILE_SAVE:
-        on = !doc_read_only(d) && doc_modified(d);
+        on = !doc_read_only(d);
         break;
     case CMD_EDIT_UNDO:
         on = doc_can_undo(d);

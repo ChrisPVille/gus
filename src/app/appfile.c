@@ -4,6 +4,7 @@
 #include "guscore.h"
 #include "gusmem.h"
 #include "gusos.h"
+#include "tui_dlg.h"
 #include "app_int.h"
 #include <string.h>
 
@@ -15,6 +16,25 @@ int app_config_path(char *buf, u16 size, const char *name)
     int r = os_dir_config(dir, sizeof dir);
 
     return r == GE_OK ? os_path_join(buf, size, dir, name) : r;
+}
+
+/* ---- where documents go ---- */
+
+u8 app_no_file;
+
+const char *app_start_dir(void)
+{
+    char dir[GUS_PATH_MAX];
+    const char *set;
+
+    if (tui_file_last == NULL) {
+        set = app_setting("home.dir", "");
+        if (*set)
+            return set;
+        if (app_no_file && os_dir_data(dir, sizeof dir) == GE_OK)
+            tui_file_at(dir);
+    }
+    return tui_file_last != NULL ? tui_file_last : ".";
 }
 
 /* ---- replacing a settings file ---- */

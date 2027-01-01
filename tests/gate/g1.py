@@ -243,6 +243,9 @@ class Gate:
     # ---- (d) ----
     def leg_use(self):
         d = self.clean("use")
+        os.mkdir(os.path.join(d, ".gus"))
+        with open(os.path.join(d, ".gus", "gus.ini"), "w") as f:
+            f.write("home.dir=.\n")            # Save As begins here and not in ~/gus
         steps = [
             (("GUS Desk", "Recent documents"), b"\x0e"),
             (("New Document", "Write"), b"\r"),

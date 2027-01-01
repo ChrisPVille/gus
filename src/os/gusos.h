@@ -119,6 +119,13 @@ int os_path_join(char *buf, u16 size, const char *dir, const char *name);
 const char *os_path_base(const char *path);
 /* Pointer to the extension without the dot, or to the terminating NUL. */
 const char *os_path_ext(const char *path);
+/* The path as the user is to see it: in place, on DOS with '\\' for every '/'.
+ * What he types may have either. Returns path. */
+#ifdef GUS_DOS
+char *os_path_show(char *path);
+#else
+#define os_path_show(path) (path)
+#endif
 /* Absolute form of a path relative to the current directory. */
 int os_path_abs(char *buf, u16 size, const char *path);
 int os_getcwd(char *buf, u16 size);
@@ -149,6 +156,13 @@ int os_tmp_name(char *buf, u16 size);
 int os_path_sidecar(char *buf, u16 size, const char *doc, int kind);
 /* Nonzero if file names are 8.3 and case-insensitive on this system. */
 int os_names_83(void);
+/* Nonzero if a name in this directory can be longer, with blanks: on Unix, and
+ * where the DOS has long file names for its drive. */
+#ifdef GUS_DOS
+int os_names_long(const char *dir);
+#else
+#define os_names_long(dir) 1
+#endif
 
 /* ---- time ---- */
 /* Milliseconds from a monotonic clock, wrapping at 2^32. */

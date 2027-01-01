@@ -15,15 +15,20 @@ static u32 td_size(const char *path)
 }
 
 /* Opens the file manager on work/, with other/ on the right. */
-static void begin(void)
+static void begin_on(void)
 {
-    td_mem();
     td_cmd(CMD_DESK_FILES, NULL);
     td_cmd(CMD_FILES_OTHER, NULL);
     td_cmd(CMD_FILES_GOTO, td_abs("other"));
     td_cmd(CMD_FILES_OTHER, NULL);
     td_cmd(CMD_FILES_GOTO, td_abs("work"));
     CHECK_STR(tui_win_class(tui_win_active())->name, "fileman");
+}
+
+static void begin(void)
+{
+    td_mem();
+    begin_on();
 }
 
 static void letters(const char *s)
@@ -94,9 +99,6 @@ static void test_copy_move(void)
     static const Step name[] = {
         { 'c', 0, 0 }, { '.', 0, 0 }, { 't', 0, 0 }, { SK_ENTER, 0, 0 }
     };
-    static const Step twice[] = {
-        { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 }
-    };
     static const Step several[] = {
         { SK_ENTER, 0, 0 }, { 'n', 0, 0 }
     };
@@ -120,16 +122,12 @@ static void test_copy_move(void)
     CHECK(sees("c.t"));
     os_remove("work/c.t");
     td_cmd(CMD_FILES_REFRESH, NULL);
-    /* Directories are not copied, but moved. */
     pick(2);
-    ASKING(twice, td_cmd(CMD_FILES_COPY, NULL));
-    CHECK(!td_exists("other/plans"));
-    if (!os_names_83()) {
-        KEYED(enter, SK_F1 + 5);      /* F6 */
-        CHECK(td_exists("other/plans"));
-        CHECK(!td_exists("work/plans"));
-        os_rename("other/plans", "work/plans");
-    }
+    KEYED(enter, SK_F1 + 5);          /* F6 */
+    CHECK(td_exists("other/plans"));
+    CHECK(!td_exists("work/plans"));
+    os_rmdir("other/plans");
+    os_mkdir("work/plans");
     td_cmd(CMD_FILES_REFRESH, NULL);
     /* Two tagged files; one of them exists. */
     pick(3);
@@ -144,6 +142,238 @@ static void test_copy_move(void)
     CHECK(tk_consistent());
     os_rename("other/beta.toy", "work/beta.toy");
     os_remove("other/alpha.txt");
+    td_end();
+}
+
+static void see_self(void)
+{
+    CHECK(sees("letters cannot be put into itself"));
+}
+
+static void see_there(void)
+{
+    CHECK(sees("The directory letters exists already"));
+}
+
+static void see_clash(void)
+{
+    CHECK(sees("mum.txt exists already"));
+}
+
+static void see_left(void)
+{
+    CHECK(sees("1 of the entries in letters was not copied"));
+}
+
+static void see_stays(void)
+{
+    CHECK(sees("so the directory also stays where it was"));
+}
+
+static void see_deep(void)
+{
+    CHECK(sees("letters was not copied"));
+    CHECK(sees("levels of directories"));
+}
+
+/* A directory with all in it, to a place where nothing is, and where the same
+ * is. */
+static void test_trees(void)
+{
+    static const Step again[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_there }, { 'y', 0, 0 },
+        { 0, 0, see_clash }, { 'n', 0, 0 }, { 0, 0, see_left },
+        { SK_ENTER, 0, 0 }
+    };
+    static const Step moved[] = {
+        { SK_ENTER, 0, 0 }, { 'y', 0, 0 }, { 0, 0, see_clash },
+        { 'n', 0, 0 }, { 0, 0, see_stays }, { SK_ENTER, 0, 0 }
+    };
+    static const Step all[] = {
+        { SK_ENTER, 0, 0 }, { 'y', 0, 0 }, { 'y', 0, 0 }, { 'y', 0, 0 }
+    };
+    static const Step itself[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_self }, { SK_ENTER, 0, 0 }
+    };
+    static const Step deep[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_deep }, { SK_ENTER, 0, 0 }
+    };
+    char side[GUS_PATH_MAX], path[GUS_PATH_MAX];
+    int i;
+
+    td_write("work/letters/old/dad.txt", "Dear Dad");
+    os_mkdir("work/letters/old/new");
+    os_path_sidecar(side, sizeof side, "work/letters/old/dad.txt", 'j');
+    td_write(side, "GUSJ and so on");
+    begin();
+    pick(1);
+    app_notes_clear();
+    ASKING(enter, td_cmd(CMD_FILES_COPY, NULL));
+    CHECK(td_has("other/letters/mum.txt", "Dear Mum"));
+    CHECK(td_has("other/letters/old/dad.txt", "Dear Dad"));
+    CHECK(td_exists("other/letters/old/new"));
+    CHECK(td_exists("work/letters/old/dad.txt"));
+    CHECK(noted("Copied: 2 files, 3 directories, to "));
+    /* A copy has no history, as that of a single file. */
+    os_path_sidecar(path, sizeof path, "other/letters/old/dad.txt", 'j');
+    CHECK(!td_exists(path));
+    /* Once more: each file that is there is asked about. */
+    os_remove("other/letters/old/dad.txt");
+    td_write("other/letters/mum.txt", "mine");
+    pick(1);
+    ASKING(again, td_cmd(CMD_FILES_COPY, NULL));
+    CHECK(td_has("other/letters/mum.txt", "mine"));
+    CHECK(td_has("other/letters/old/dad.txt", "Dear Dad"));
+    /* Moved into it: what was not copied keeps the old one where it is. */
+    os_remove("other/letters/old/dad.txt");
+    pick(1);
+    ASKING(moved, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK(td_has("work/letters/mum.txt", "Dear Mum"));
+    CHECK(td_has("work/letters/old/dad.txt", "Dear Dad"));
+    CHECK(td_exists(side) && td_exists(path));
+    os_remove(path);
+    pick(1);
+    ASKING(all, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK(!td_exists("work/letters"));
+    CHECK(td_has("other/letters/mum.txt", "Dear Mum"));
+    CHECK(td_has("other/letters/old/dad.txt", "Dear Dad"));
+    CHECK(td_exists("other/letters/old/new"));
+    CHECK(td_exists(path));             /* its history came with it */
+    CHECK(tk_consistent());
+    /* And back, where nothing is: by its name, or file by file. */
+    td_cmd(CMD_FILES_OTHER, NULL);
+    pick(1);
+    ASKING(enter, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK(!td_exists("other/letters"));
+    CHECK(td_has("work/letters/old/dad.txt", "Dear Dad"));
+    CHECK(td_exists(side));
+    /* Not into itself, however deep. */
+    td_cmd(CMD_FILES_GOTO, td_abs("work/letters/old"));
+    td_cmd(CMD_FILES_OTHER, NULL);
+    td_cmd(CMD_FILES_REFRESH, NULL);
+    pick(1);
+    ASKING(itself, td_cmd(CMD_FILES_COPY, NULL));
+    ASKING(itself, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK(!td_exists("work/letters/old/letters"));
+    /* What would become too deep or too long is not begun. */
+    td_cmd(CMD_FILES_OTHER, NULL);
+    td_cmd(CMD_FILES_GOTO, td_abs("other"));
+    td_cmd(CMD_FILES_OTHER, NULL);
+    gus_strlcpy(path, "work/letters/old/new", sizeof path);
+    for (i = 0; i < DK_DEPTH; i++) {
+        os_path_join(path, sizeof path, path, "d");
+        if (os_mkdir(path) != GE_OK)
+            break;
+    }
+    pick(1);
+    ASKING(deep, td_cmd(CMD_FILES_COPY, NULL));
+    CHECK(!td_exists("other/letters"));
+    for (; strlen(path) > strlen("work/letters/old/new"); dk_cut_last(path))
+        os_rmdir(path);
+    os_rmdir(path);
+    os_remove(side);
+    os_remove("work/letters/old/dad.txt");
+    td_end();
+}
+
+static void yes_and_enough(void)
+{
+    CHECK(sees("f7.txt exists already"));
+    tk_key('y');
+    tk_key(SK_ESC);
+}
+
+/* Esc while a directory is moved: what was copied is said, and nothing is gone
+ * from where it was. The files of a directory come before those below it. */
+static void test_tree_stop(void)
+{
+    static const Step stop[] = {
+        { SK_ENTER, 0, 0 }, { 'y', 0, 0 }, { 0, 0, yes_and_enough }
+    };
+    char name[40];
+    u32 from;
+    int i;
+
+    os_mkdir("work/plans/sub");
+    os_mkdir("other/plans");
+    td_write("work/plans/sub/last.txt", "text");
+    td_write("other/plans/f7.txt", "mine");
+    for (i = 0; i < 9; i++) {
+        gus_fmt(name, sizeof name, "work/plans/f%d.txt", i);
+        td_write(name, "text");
+    }
+    begin();
+    pick(2);
+    app_notes_clear();
+    /* So that the box for Esc is there from the first file on. */
+    tui_progress_begin("Test", "Test");
+    for (from = os_ticks(); os_ticks() - from < 400;)
+        ;
+    ASKING(stop, td_cmd(CMD_FILES_MOVE, NULL));
+    tui_progress_end();
+    CHECK(noted("Stopped. Copied: "));
+    CHECK(td_has("other/plans/f7.txt", "mine"));   /* it was not replaced yet */
+    CHECK(!td_exists("other/plans/sub"));
+    CHECK(td_exists("work/plans/sub/last.txt"));
+    for (i = 0; i < 9; i++) {
+        gus_fmt(name, sizeof name, "work/plans/f%d.txt", i);
+        CHECK(td_exists(name));
+        os_remove(name);
+        gus_fmt(name, sizeof name, "other/plans/f%d.txt", i);
+        os_remove(name);
+    }
+    os_remove("work/plans/sub/last.txt");
+    os_rmdir("work/plans/sub");
+    os_rmdir("other/plans");
+    td_end();
+}
+
+static void see_ours(void)
+{
+    CHECK(sees("it is open in a window of this GUS"));
+}
+
+/* The document is open here: it says so and goes there. */
+static void test_ours(void)
+{
+    static const Step stay[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_ours }, { 'n', 0, 0 }
+    };
+    static const Step go[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_ours }, { 'y', 0, 0 }
+    };
+    static const Step tree[] = {
+        { SK_ENTER, 0, 0 }, { 0, 0, see_ours }, { 'y', 0, 0 }
+    };
+    char path[GUS_PATH_MAX];
+    Doc *d;
+
+    td_mem();
+    gus_strlcpy(path, td_abs("work/plans/aa.toy"), sizeof path);
+    CHECK_EQ(doc_open(&d, &ed_doctype_write, path, DOC_CREATE, NULL), GE_OK);
+    CHECK_EQ(doc_save(d), GE_OK);
+    begin_on();
+    /* The directory it is in: also by its name it cannot go. */
+    pick(2);
+    toy_opens = 0;
+    ASKING(tree, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK_EQ(toy_opens, 1);
+    CHECK(td_exists("work/plans/aa.toy"));
+    CHECK(!td_exists("other/plans"));
+    td_cmd(CMD_FILES_GOTO, td_abs("work/plans"));
+    pick(1);
+    toy_opens = 0;
+    ASKING(stay, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK_EQ(toy_opens, 0);
+    ASKING(go, td_cmd(CMD_FILES_MOVE, NULL));
+    CHECK_EQ(toy_opens, 1);
+    CHECK_STR(os_path_base(toy_path), os_names_83() ? "AA.TOY" : "aa.toy");
+    CHECK(td_exists("work/plans/aa.toy"));
+    CHECK(!td_exists("other/aa.toy"));
+    doc_close(d);
+    os_remove(path);
+    os_path_sidecar(path, sizeof path, "work/plans/aa.toy", 'j');
+    os_remove(path);
     td_end();
 }
 
@@ -382,6 +612,9 @@ int main(int argc, char **argv)
     td_tree();
     GT_RUN(test_navigate);
     GT_RUN(test_copy_move);
+    GT_RUN(test_trees);
+    GT_RUN(test_tree_stop);
+    GT_RUN(test_ours);
     GT_RUN(test_journal);
     GT_RUN(test_unfinished);
     GT_RUN(test_in_use);

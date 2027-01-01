@@ -336,7 +336,7 @@ static int pack_proc(TuiDlg *d, int msg, int id, void *ctx)
 
     if (msg == TUI_DM_INIT) {
         tui_dlg_list(d, ID_PK_LIST, k->n, row_text, k);
-        tui_dlg_set_text(d, ID_PK_DEST, k->dest);
+        tui_dlg_set_text(d, ID_PK_DEST, os_path_show(k->dest));
         tui_dlg_enable(d, ID_PK_PUT, k->from[0] == 0 && k->pane != NULL);
         return 0;
     }

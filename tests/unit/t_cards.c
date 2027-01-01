@@ -254,24 +254,112 @@ static void test_crash(void)
     ct_end();
 }
 
-/* Closing asks; Cancel stays, No forgets the change. */
-static void test_close(void)
+/* Waits as a user does, until all is in the file or for some seconds. */
+static void wait_saved(int sign)
 {
-    static const Step cancel[] = { { SK_ESC, NULL, 0 } };
-    static const Step no[] = { { SK_ALT | 'n', NULL, 0 } };
+    const u32 from = os_ticks();
 
+    do {
+        os_sleep(60);
+        ct_drain();
+    } while (rec_book_sign(cd_wins->book) != sign &&
+             os_ticks() - from < 6000UL);
+    ct_drain();
+    CHECK_EQ(rec_book_sign(cd_wins->book), sign);
+}
+
+/* A change is saved without a command, and undoing it, too. Closing does not
+ * ask, however soon it comes. */
+static void test_saves_itself(void)
+{
+    ct_book("s.grf", ct_people);
+    ct_mem("s.grf");
+    ct_cmd(CMD_CARDS_DELETE);
+    CHECK_EQ(rec_book_sign(cd_wins->book), '*');
+    CHECK(dt_sees("changed"));
+    CHECK(ct_has("s.grf", "@1\tBabbage"));
+    wait_saved(' ');
+    CHECK(dt_sees("saved"));
+    CHECK(!ct_has("s.grf", "@1\tBabbage"));
+    ct_cmd(CMD_EDIT_UNDO);
+    CHECK_EQ(rec_count(set()), 5);
+    CHECK_EQ(rec_book_sign(cd_wins->book), '*');
+    wait_saved(' ');
+    CHECK(ct_has("s.grf", "@1\tBabbage"));
+    /* At once with the command, which can always be given. */
+    CHECK(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED);
+    ct_cmd(CMD_CARDS_DELETE);
+    CHECK_EQ(tui_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    CHECK(!doc_modified(cd_wins->book->doc));
+    wait_saved(' ');
+    ct_cmd(CMD_CARDS_DELETE);
+    CHECK_EQ(rec_count(set()), 3);
+    CHECK_EQ(tui_cmd(CMD_FILE_CLOSE, NULL), GE_OK);
+    CHECK(cd_wins == NULL);
+    CHECK(!ct_has("s.grf", "@2\tHopper") && ct_has("s.grf", "@1\tBabbage"));
+    ct_end();
+}
+
+/* What another has open is not touched. */
+static void test_saves_not_others(void)
+{
+    Doc *d;
+
+    ct_book("o.grf", ct_people);
+    CHECK(tk_open_mem(80, 25));
+    app_apply_look();
+    CHECK_EQ(app_module_use(&cards_module), GE_OK);
+    CHECK_EQ(doc_open(&d, &cd_type, "o.grf", 0, NULL), GE_OK);
+    CHECK_EQ(cd_open("o.grf"), GE_OK);
+    ct_drain();
+    CHECK(doc_read_only(cd_wins->book->doc));
+    ct_cmd(CMD_CARDS_DELETE);
+    CHECK_EQ(rec_count(set()), 5);
+    CHECK(!(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED));
+    wait_saved(' ');
+    doc_close(d);
+    ct_end();
+}
+
+#ifdef GUS_UNIX
+/* There is no room: the last line says so, nothing is lost, and only then does
+ * closing ask. Cancel stays, No forgets the change. */
+static void test_cannot_save(void)
+{
+    static const Step cancel[] = { { SK_ENTER, NULL, 0 },
+                                   { SK_ESC, NULL, 0 } };
+    static const Step no[] = { { SK_ENTER, NULL, 0 },
+                               { SK_ALT | 'n', NULL, 0 } };
+    OsFile good;
+    Doc *d;
+
+    os_remove(".h.grf.gj");
     ct_book("h.grf", ct_people);
     ct_mem("h.grf");
     ct_cmd(CMD_CARDS_DELETE);
-    ASKING(cancel, tui_cmd(CMD_FILE_CLOSE, NULL));
-    CHECK(cd_wins != NULL);
-    ASKING(no, tui_cmd(CMD_FILE_CLOSE, NULL));
-    CHECK(cd_wins == NULL);
+    d = cd_wins->book->doc;
+    CHECK_EQ(doc_flush(d), GE_OK);
+    CHECK_EQ(os_mkdir(".h.grf.gt"), GE_OK);
+    good = d->j.f;
+    d->j.f = os_open("h.grf", OS_RD);       /* cannot be written, either */
+    wait_saved('!');
+    CHECK(doc_modified(d));
+    CHECK(dt_sees("file not written") || dt_sees("cannot be saved"));
     CHECK(ct_has("h.grf", "@1\tBabbage"));
-    CHECK_EQ(cd_open("h.grf"), GE_OK);
-    CHECK_EQ(rec_count(set()), 5);
+    SCRIPT(cancel);
+    (void)tui_cmd(CMD_FILE_CLOSE, NULL);
+    ct_drain();
+    CHECK(cd_wins != NULL);
+    SCRIPT(no);
+    (void)tui_cmd(CMD_FILE_CLOSE, NULL);
+    os_close(good);
+    CHECK(cd_wins == NULL);
+    CHECK_EQ(os_rmdir(".h.grf.gt"), GE_OK);
+    os_remove(".h.grf.gj");
+    CHECK(ct_has("h.grf", "@1\tBabbage"));
     ct_end();
 }
+#endif
 
 /* The user's own book is made when it is first used. */
 static void test_own_book(void)
@@ -505,7 +593,11 @@ int main(int argc, char **argv)
     GT_RUN(test_delete);
     GT_RUN(test_two_windows);
     GT_RUN(test_crash);
-    GT_RUN(test_close);
+    GT_RUN(test_saves_itself);
+    GT_RUN(test_saves_not_others);
+#ifdef GUS_UNIX
+    GT_RUN(test_cannot_save);
+#endif
     GT_RUN(test_own_book);
     GT_RUN(test_pick);
     GT_RUN(test_hasty);

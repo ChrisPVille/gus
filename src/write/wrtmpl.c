@@ -177,7 +177,7 @@ static int from_file(const char *path)
 
 static int browse(char *path)
 {
-    gus_strlcpy(path, app_setting("home.dir", "."), GUS_PATH_MAX);
+    gus_strlcpy(path, app_start_dir(), GUS_PATH_MAX);
     return tui_file_dialog(tui_str(STR_WR_TEMPLATE), path, GUS_PATH_MAX, "gw",
                            TUI_FD_OPEN) == IDOK ? GE_OK : GE_CANCEL;
 }
