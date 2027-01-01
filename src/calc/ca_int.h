@@ -357,6 +357,8 @@ typedef struct CaEdit {
     u8 force;                   /* protected cells, too */
     u16 looks[CA_OPLOOKS];
     const u8 *data;             /* where the last cell's value begins */
+    u32 lost;                   /* cells with something in them that a paste
+                                 * replaced: who pastes counts them */
     u8 narr;                    /* 255: more than fit: look at all */
     FmRange arr[CA_ARRAYS];
 } CaEdit;

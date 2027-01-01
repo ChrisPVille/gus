@@ -150,6 +150,18 @@ static int copy(CaWin *w, int cut)
     return GE_OK;
 }
 
+/* The end of a paste: what it is over is said, as it may not be what the user
+ * meant to do, or not where. */
+static int pasted(CaWin *w, int rc, const FmRange *out, u32 lost)
+{
+    if (rc == GE_OK)
+        ca_select(w, out);
+    (void)ca_changed_rc(w, rc);
+    if (rc == GE_OK && lost > 0)
+        app_undo_msgf(tui_str(STR_CA_PASTED_OVER), (unsigned long)lost);
+    return rc;
+}
+
 /* Cells of another session, or of earlier. */
 static int paste_cells(CaWin *w, int values)
 {
@@ -163,9 +175,7 @@ static int paste_cells(CaWin *w, int values)
     ca_begin(&e, w->d->doc);
     (void)ca_clip_take(&e, &at, values, &out);
     rc = ca_end(&e);
-    if (rc == GE_OK)
-        ca_select(w, &out);
-    return ca_changed_rc(w, rc);
+    return pasted(w, rc, &out, e.lost);
 }
 
 /* Text from elsewhere. */
@@ -196,9 +206,7 @@ static int paste_text(CaWin *w)
     (void)ca_tsv_paste(&e, &at, &r, &out);
     rc = ca_end(&e);
     mem_pfree(buf);
-    if (rc == GE_OK)
-        ca_select(w, &out);
-    return ca_changed_rc(w, rc);
+    return pasted(w, rc, &out, e.lost);
 }
 
 /* The cells of the clipboard, once, with their first at *to. */
@@ -254,7 +262,7 @@ static void put_block(CaWin *w, CaEdit *e, const FmCell *to, int values)
 
 static int paste(CaWin *w, int values)
 {
-    FmRange to;
+    FmRange to, both;
     FmCell at;
     CaEdit e;
     u16 rows, cols, i, k, nr, nc;
@@ -283,8 +291,18 @@ static int paste(CaWin *w, int values)
     at.row = to.r0;
     at.col = to.c0;
     ca_begin(&e, w->d->doc);
+    e.lost = ca_clip_filled(w->d->b, &to);
     if (clip.cut && !values && clip.d == w->d &&
         clip.rev == doc_revision(w->d->doc)) {
+        /* Those that move themselves are not lost. */
+        both.sheet = to.sheet;
+        both.r0 = GUS_MAX(to.r0, clip.r.r0);
+        both.c0 = GUS_MAX(to.c0, clip.r.c0);
+        both.r1 = GUS_MIN(to.r1, clip.r.r1);
+        both.c1 = GUS_MIN(to.c1, clip.r.c1);
+        if (to.sheet == clip.r.sheet && both.r0 <= both.r1 &&
+            both.c0 <= both.c1)
+            e.lost -= ca_clip_filled(w->d->b, &both);
         ca_move(&e, &clip.r, &at);
         rc = ca_end(&e);
         if (rc == GE_OK)
@@ -300,9 +318,7 @@ static int paste(CaWin *w, int values)
         rc = ca_end(&e);
         clip.cut = 0;
     }
-    if (rc == GE_OK)
-        ca_select(w, &to);
-    return ca_changed_rc(w, rc);
+    return pasted(w, rc, &to, e.lost);
 }
 
 /* ================= changes ================= */

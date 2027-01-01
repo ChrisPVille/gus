@@ -431,6 +431,47 @@ static void test_last_line(void)
     cw_close();
 }
 
+/* Cells that had something in them are not pasted over without a word. */
+static void test_paste_over(void)
+{
+    static const char text[] = "x\ty\nz\n";
+
+    cw_open_mem();
+    new_book();
+    cw_type("1\n2\n3\n");
+    ed_clip_set_text((const u8 *)text, sizeof text - 1);
+    cw_go("C1");
+    CHECK_EQ(cw_cmd(CMD_CALC_PASTEVALUES, NULL), GE_OK);
+    CHECK(!dt_sees("Replaced"));
+    cw_go("A1");
+    CHECK_EQ(cw_cmd(CMD_CALC_PASTEVALUES, NULL), GE_OK);
+    CHECK(dt_sees("Replaced: 2 cells   Ctrl+Z Undo"));
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_STR(cw_text("A1"), "1");
+    CHECK_STR(cw_text("A2"), "2");
+    /* Calc's own cells, copied and cut; those that only move are not lost. */
+    cw_go("A1:A2");
+    cw_cmd(CMD_EDIT_COPY, NULL);
+    cw_go("A3");
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK(dt_sees("Replaced: 1 cell   Ctrl+Z Undo"));
+    cw_go("A1:A3");
+    cw_cmd(CMD_EDIT_CUT, NULL);
+    cw_go("A2");
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK(dt_sees("Replaced: 1 cell   Ctrl+Z Undo"));
+    CHECK_STR(cw_text("A4"), "1");
+    /* Those of another session. */
+    cw_go("A2:A4");
+    cw_cmd(CMD_EDIT_COPY, NULL);
+    ca_clip_free();
+    cw_go("A1");
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK(dt_sees("Replaced: 2 cells   Ctrl+Z Undo"));
+    drop_book();
+    cw_close();
+}
+
 static void test_clipboard(void)
 {
     static const Step ok[] = { { SK_ENTER, 0, 0 } };
@@ -1052,6 +1093,7 @@ int main(int argc, char **argv)
     GT_RUN(test_moving);
     GT_RUN(test_scrolling);
     GT_RUN(test_last_line);
+    GT_RUN(test_paste_over);
     GT_RUN(test_clipboard);
     GT_RUN(test_sheets);
     GT_RUN(test_rows);
