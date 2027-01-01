@@ -323,7 +323,7 @@ def host(build, show):
     far = Far(PtyLine(fd))
     far.start()
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
-           "GUSLIB": os.path.join(build, "gen")}
+           "GUSLIB": os.path.join(build, "gen"), "ASAN_OPTIONS": "detect_stack_use_after_return=1"}
     bad = smoke.on_pty([os.path.join(build, "host", "gus")], d, env, 24, steps(smoke.VT), show, 90)
     far.stop = True
     far.join(5)

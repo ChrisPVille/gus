@@ -710,7 +710,7 @@ def host(build, show):
     d = os.path.join(build, "smoke", "host")
     make_files(d)
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
-           "GUSLIB": os.path.join(build, "gen")}
+           "GUSLIB": os.path.join(build, "gen"), "ASAN_OPTIONS": "detect_stack_use_after_return=1"}
     return on_pty([os.path.join(build, "host", "gus")], d, env, 24, TOLD + scenario(VT), show, 30) or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60) or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, plan(VT), show, 30) or \

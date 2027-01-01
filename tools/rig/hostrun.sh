@@ -17,6 +17,8 @@ GUS_TOP=${GUS_TOP:-$(cd "$(dirname "$0")/../.." && pwd)}; export GUS_TOP
 # The compiled help file, as if installed.
 GUSLIB=${GUSLIB:-$B/../gen}; export GUSLIB
 export HOME TMPDIR
+# A pointer to an automatic that is used after its function returned is an error.
+ASAN_OPTIONS=detect_stack_use_after_return=1${ASAN_OPTIONS:+:$ASAN_OPTIONS}; export ASAN_OPTIONS
 if [ -n "$try" ]; then
 	HOME=$B/home TMPDIR=$B/home/tmp; mkdir -p "$TMPDIR" || exit 2
 	p=$1; shift
