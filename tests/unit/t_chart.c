@@ -555,6 +555,58 @@ static void test_pages(void)
         }
 }
 
+/* As pictures: the same calls into a bitmap (pr_bits.c). */
+static int draw_it(void *ctx, PrOut *o, PrLen x, PrLen y, PrLen w, PrLen h)
+{
+    return ch_print((const ChDesc *)ctx, &data, o, x, y, w, h);
+}
+
+static int picture_of(const Page *g, const char *type, int size,
+                      const char *path)
+{
+    static ChDesc d;
+    PrDrawing p;
+
+    xs = sx;
+    use(g->v, g->points, g->series);
+    desc(&d, g->desc);
+    memset(&p, 0, sizeof p);
+    p.type = type;
+    p.size = size;
+    p.title = g->name;
+    p.draw = draw_it;
+    p.ctx = &d;
+    return pr_pic_save(&p, path);
+}
+
+static void test_pictures(void)
+{
+    static const u32 crc[GUS_COUNT(pages)] = {
+        0xFEFD79AAUL, 0x0FE88757UL, 0xED3784B1UL, 0x2E18B599UL
+    };
+    char name[32];
+    OsFile f;
+    u16 i, n;
+    u32 is;
+
+    for (i = 0; i < GUS_COUNT(pages); i++) {
+        CHECK_EQ(picture_of(&pages[i], "pbm", 0, "t_chart.tmp"), GE_OK);
+        f = os_open("t_chart.tmp", OS_RD);
+        n = (u16)os_read(f, out, sizeof out);
+        os_close(f);
+        os_remove("t_chart.tmp");
+        CHECK_EQ(n, 11 + 40 * 240);
+        gus_fmt(name, sizeof name, "chart-%s.pbm", pages[i].name);
+        golden(name, out, n);
+        is = crc_of(out, n);
+        gt_checks++;
+        if (is != crc[i]) {
+            GT_FAIL_AT();
+            printf("%s: 0x%08lXUL\n", name, (unsigned long)is);
+        }
+    }
+}
+
 /* The preview: the page of the printer in cells. */
 static void test_preview(void)
 {
@@ -616,6 +668,7 @@ int main(int argc, char **argv)
     GT_RUN(test_limits);
     GT_RUN(test_many);
     GT_RUN(test_pages);
+    GT_RUN(test_pictures);
     GT_RUN(test_preview);
     return GT_END();
 }

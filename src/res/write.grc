@@ -201,12 +201,10 @@ string STR_WR_EXPORT "Export"
 string STR_WR_COPYING "Preparing the pages ..."
 string STR_WR_CANNOT_PRINT "print %s"
 string STR_WR_CANNOT_EXPORT "export %s"
-string STR_WR_AS_SHOWN "marked"
-string STR_WR_AS_ACCEPTED "accepted"
-string STR_WR_AS_ORIGINAL "left out"
+string STR_WR_VIEWS "marked\naccepted\nleft out"
+string STR_WR_X_TYPES "pdf;ps;pcl;prn;md;txt;rtf;tex;tr"
 string STR_WR_BAD_RANGE "Enter the first and the last page to print."
 string STR_WR_BAD_COPIES "Enter a number of copies from 1 to 99."
-string STR_WR_BAD_WIDTH "Lines can have 20 to 250 characters; 0 keeps each paragraph on one line."
 
 # ---- strings: spelling ----
 string STR_WR_SPELL "Spelling"
@@ -650,27 +648,9 @@ dialog DLG_WR_PRINT "Print" 52 20
   check  ID_WR_KERN     25 12 20 "&Kerning"
   label  -               2 14 13 "S&uggestions:"
   combo  ID_WR_VIEW     16 14 14
+  text   -               2 15 46 1 "For a PDF file use File > Export"
   button IDOK           13 16 10 "Print" default
   button IDCANCEL       27 16 10 "Cancel"
-end
-
-dialog DLG_WR_EXPORT "Export" 48 20
-  radio  ID_WR_X_PDF     2  1 40 "&PDF"
-  radio  ID_WR_X_PS      2  2 40 "Post&Script"
-  radio  ID_WR_X_PCL     2  3 40 "PC&L (LaserJet)"
-  radio  ID_WR_X_TEXT    2  4 40 "Pages for a li&ne printer"
-  radio  ID_WR_X_MD      2  5 40 "&Markdown"
-  radio  ID_WR_X_TXT     2  6 40 "Plain &text"
-  radio  ID_WR_X_RTF     2  7 40 "RTF, for other &word processors"
-  radio  ID_WR_X_TEX     2  8 40 "LaTe&X source"
-  radio  ID_WR_X_TROFF   2  9 40 "tro&ff source"
-  label  -               2 11 27 "&Characters in a text line:"
-  edit   ID_WR_WIDTH    30 11  6 max=3 num
-  check  ID_WR_COMPRESS  2 12 40 "Comp&ress PDF files"
-  label  -               2 14 13 "S&uggestions:"
-  combo  ID_WR_VIEW     16 14 14
-  button IDOK           11 16 10 "OK" default
-  button IDCANCEL       25 16 10 "Cancel"
 end
 
 dialog DLG_WR_NOTES "Comments and Suggestions" 76 19

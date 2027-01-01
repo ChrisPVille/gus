@@ -547,6 +547,8 @@ static void test_export(void)
     CHECK(strstr(tn_read("one.md"), "# Apple") != NULL);
     CHECK_EQ(tn_cmd(CMD_NOTES_EXPORT, "one.txt"), GE_OK);
     CHECK(strstr(tn_read("one.txt"), "Apple") != NULL);
+    CHECK_EQ(tn_cmd(CMD_NOTES_EXPORT, "one.ps"), GE_OK);
+    CHECK(strncmp(tn_read("one.ps"), "%!PS-Adobe-3.0\n", 15) == 0);
     CHECK_EQ(tn_cmd(CMD_NOTES_EXPORTALL, "all.md"), GE_OK);
     CHECK(strstr(tn_read("all.md"), "# Banana") != NULL);
     CHECK(strstr(tn_read("all.md"), "# Cherry") != NULL);

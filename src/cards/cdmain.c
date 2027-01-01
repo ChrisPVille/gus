@@ -523,28 +523,29 @@ static void import(CdWin *w)
         app_notifyf(tui_str(STR_CD_IMPORTED), (unsigned)added);
 }
 
-/* Writes what is shown. The name of the file gives the format. */
+/* Writes what is shown. */
 static void export(CdWin *w)
 {
     static char path[GUS_PATH_MAX];
+    static u8 last;
+    TuiExport x;
     OsFile f;
     int rc, rc2;
 
     if (path[0] == 0)
         (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
                            tui_str(STR_CD_EXPORT_NAME));
-    if (tui_file_dialog(tui_str(STR_CD_EXPORT), path, sizeof path,
-                        "vcf;csv;ps;pdf", TUI_FD_SAVE) != IDOK)
+    memset(&x, 0, sizeof x);
+    x.title = STR_CD_EXPORT;
+    x.types = STR_CD_X_TYPES;
+    x.type = last;
+    if (tui_export_dialog(&x, path, sizeof path) != IDOK)
         return;
-    if (cd_format(os_path_ext(path)) == CD_NONE) {
-        tui_msgbox(tui_str(STR_CD_EXPORT), tui_str(STR_CD_FORMATS),
-                   TUI_MB_OK);
-        return;
-    }
+    last = (u8)x.type;
     f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
     rc = (int)f;
     if (f >= 0) {
-        rc = cd_export(w->view, f, os_path_ext(path), REC_P_LIST, 1);
+        rc = cd_export(w->view, f, x.ext, REC_P_LIST, 1);
         rc2 = os_close_sync(f);
         if (rc == GE_OK)
             rc = rc2;

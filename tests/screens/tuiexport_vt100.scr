@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 26 3
+text
+|                                                                                |
+|    +------------------------------- Export -------------------------------+    |
+|    |                                                                      |::  |
+|    |  File name:  out.csv                                                 |::  |
+|    |  In /home/smith/fd                                                   |::  |
+|    |                                                                      |::  |
+|    |  Type:   (Up and Down choose it)                                     |::  |
+|    |   PDF document                          [X] Hidden rows, too         |::  |
+|    |   PostScript                                                         |::  |
+|    |   Pages for a line printer                                           |::  |
+|    |   Markdown                              Suggestions:                 |::  |
+|    |   Comma-separated values (CSV)          marked         v             |::  |
+|    |   Bitmap picture (BMP)                                               |::  |
+|    |                                                                      |::  |
+|    | + Files -----------------------------------------------------------+ |::  |
+|    | | ../                                                              | |::  |
+|    | | archive/                                                         | |::  |
+|    | | letters/                                                         | |::  |
+|    | +------------------------------------------------------------------+ |::  |
+|    |                                                                      |::  |
+|    |                       <   OK   >    < Cancel >                       |::  |
+|    +----------------------------------------------------------------------+::  |
+|      ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::  |
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....|
+|....b......................................................................bbb..|
+|....b.......c......aaaaaaaddddddddddddddddddddddddddddddddddddddddddddddd..bbb..|
+|....b......................................................................bbb..|
+|....b......................................................................bbb..|
+|....b..c...................................................................bbb..|
+|....b.............................................c........................bbb..|
+|....b......................................................................bbb..|
+|....b......................................................................bbb..|
+|....b..........................................c...........................bbb..|
+|....b..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa....eeeeeeeeeeeeeeee.............bbb..|
+|....b......................................................................bbb..|
+|....b......................................................................bbb..|
+|....b.b...c...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbb..|
+|....b.b.ccc..............................................................b.bbb..|
+|....b.b..................................................................b.bbb..|
+|....b.b..................................................................b.bbb..|
+|....b.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbb..|
+|....b......................................................................bbb..|
+|....b.......................cccccccccc.....................................bbb..|
+|....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..|
+|......bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..|
+|affffaaaaaaffffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=00 color=07 sg
+c mono=01 color=07
+d mono=03 color=07
+e mono=02 color=07
+f mono=05 color=07

@@ -46,14 +46,19 @@ int ca_format_name(const char *word)
     return CF_NONE;
 }
 
-int ca_format_of(const char *path)
+int ca_format_by(const char *e)
 {
-    const char *e = os_path_ext(path);
     int fmt = ca_format_name(e);
 
-    if (fmt == CF_NONE && gus_stricmp(e, "txt") == 0)
+    if (fmt == CF_NONE && (gus_stricmp(e, "txt") == 0 ||
+                           gus_stricmp(e, "prn") == 0))
         fmt = CF_TEXT;
     return fmt == CF_NONE ? CF_GC : fmt;
+}
+
+int ca_format_of(const char *path)
+{
+    return ca_format_by(os_path_ext(path));
 }
 
 const char *ca_format_ext(int fmt)

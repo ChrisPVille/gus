@@ -71,6 +71,7 @@ enum { CF_NONE, CF_GC, CF_CSV, CF_TSV, CF_WK1, CF_SLK, CF_DBF, CF_SC, CF_PS,
 #define CA_IMPORTS "csv;tsv;txt;wk1;slk;dbf;sc"
 #endif
 int ca_format_of(const char *path);         /* by extension; CF_GC if unknown */
+int ca_format_by(const char *ext);
 int ca_format_name(const char *word);       /* "csv"; CF_NONE */
 const char *ca_format_ext(int fmt);
 

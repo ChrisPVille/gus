@@ -184,7 +184,10 @@ string STR_NT_H_INDEX "All notes"
 string STR_NT_H_BACK "Linked from"
 
 # ---- strings: export ----
-string STR_NT_EXPORT "Export"
+string STR_NT_EXPORT "Export Note"
+string STR_NT_EXPORT_ALL "Export Notebook"
+string STR_NT_X_TYPES "md;txt;gw;pdf;ps;pcl;prn"
+string STR_NT_X_ALL "md;txt;gw"
 string STR_NT_EXPORTED "Written to %s"
 
 # ---- strings: command line ----

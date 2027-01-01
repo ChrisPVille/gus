@@ -137,6 +137,18 @@ void tui_ctl_drop_close(TuiDlg *d, int accept);
 void tui_ctl_drop_key(TuiDlg *d, u16 key);
 void tui_ctl_drop_mouse(TuiDlg *d, const ScrEvent *ev);
 
+/* ---- tui_exp.c: what the export dialog has more than that for files ---- */
+typedef struct TuiExpDlg TuiExpDlg;
+TuiExpDlg *tui_exp_new(TuiExport *x);           /* mem_pfree() */
+const char *tui_exp_exts(const TuiExpDlg *e);   /* all, "pdf;ps" */
+const char *tui_exp_ext(const TuiExpDlg *e);    /* of the chosen type */
+/* Fills the controls, when the field has its name. */
+void tui_exp_begin(TuiExpDlg *e, TuiDlg *d);
+/* Control id has changed: the name follows the type, the type the name. */
+void tui_exp_change(TuiExpDlg *e, TuiDlg *d, int id);
+/* Takes the options. 1: one is wrong, and the user knows. */
+int tui_exp_done(TuiExpDlg *e, TuiDlg *d);
+
 /* ---- tui_pal.c ---- */
 /* Commands looked at in one slice; the tests take fewer. */
 extern u16 tui_pal_slice;

@@ -1,5 +1,10 @@
 # test.grc -- dialogs of the kit's own tests.
 
+string STR_TEST_EXPORT "Export"
+string STR_TEST_TYPES "pdf;ps;prn;md;csv;bmp"
+string STR_TEST_TEXTS "pdf;txt"
+string STR_TEST_VIEWS "marked\naccepted"
+
 dialog DLG_TEST_ALL "Every control" 60 18
   label  -              2 1 11 "Fi&nd what:"
   edit   ID_TEST_TEXT  14 1 20 max=40

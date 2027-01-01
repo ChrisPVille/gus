@@ -411,6 +411,132 @@ static void test_save(void)
     tk_close();
 }
 
+/* ---- the export dialog ---- */
+
+static TuiExport xp;
+
+static int xport(const char *start)
+{
+    gus_strlcpy(path, start, sizeof path);
+    xp.title = STR_TEST_EXPORT;
+    return tui_export_dialog(&xp, path, sizeof path);
+}
+
+/* The name in the field and the type chosen; options that show. */
+static void sees_x(const char *name, int type, int id)
+{
+    static const int opt[] = {
+        ID_X_SMALL, ID_X_ALL, ID_X_WIDTH, ID_X_DOT, ID_X_FORM, ID_X_VIEW
+    };
+    char buf[GUS_PATH_MAX];
+    TuiDlg *d = top();
+    int i;
+
+    tui_dlg_get_text(d, ID_FILE_NAME, buf, sizeof buf);
+    CHECK_STR(buf, name);
+    CHECK_EQ(tui_dlg_get_sel(d, ID_X_TYPE), type);
+    for (i = 0; i < (int)GUS_COUNT(opt); i++)
+        CHECK_EQ(!(d->ctl[tui_dlg_index(d, opt[i])].st & CS_HIDDEN),
+                 opt[i] == id);
+}
+
+static void see_pdf(void) { sees_x("out.pdf", 0, ID_X_SMALL); }
+static void see_ps(void) { sees_x("out.ps", 1, 0); }
+static void see_csv(void) { sees_x("out.csv", 4, ID_X_ALL); }
+static void see_bmp(void) { sees_x("out.bmp", 5, ID_X_DOT); }
+static void see_typed(void) { sees_x("a.md", 3, 0); }
+static void see_cased(void) { sees_x("A.CSV", 4, ID_X_ALL); }
+static void see_own(void) { sees_x("a.dat", 4, ID_X_ALL); }
+static void see_printer(void) { sees_x("a.txt", 2, 0); }
+static void see_wide(void) { sees_x("a.txt", 1, ID_X_WIDTH); }
+
+static void gold_x(void)
+{
+    tui_dlg_set_text(top(), ID_FILE_DIR, "In /home/smith/fd");
+    dt_gold("tuiexport_vt100");
+}
+
+static void test_export(void)
+{
+    /* The name follows the type: Up and Down in the field choose it. */
+    static const Step walk[] = {
+        { 0, 0, see_pdf }, { SK_DOWN, 0, 0 }, { 0, 0, see_ps },
+        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
+        { 0, 0, see_csv }, { SK_ALT | 'h', 0, 0 }, { SK_ALT | 't', 0, 0 },
+        { SK_DOWN, 0, 0 }, { 0, 0, see_bmp }, { SK_UP, 0, 0 },
+        { SK_ENTER, 0, 0 }
+    };
+    /* The type follows the name; an extension that is no type's stays. */
+    static const Step name[] = {
+        { 'a', 0, 0 }, { '.', 0, 0 }, { 'm', 0, 0 }, { 'd', 0, 0 },
+        { 0, 0, see_typed },
+        { SK_BKSP, 0, 0 }, { SK_BKSP, 0, 0 }, { SK_BKSP, 0, 0 },
+        { SK_BKSP, 0, 0 }, { 'A', 0, 0 }, { '.', 0, 0 }, { 'C', 0, 0 },
+        { 'S', 0, 0 }, { 'V', 0, 0 },
+        { 0, 0, see_cased }, { SK_BKSP, 0, 0 }, { SK_BKSP, 0, 0 },
+        { SK_BKSP, 0, 0 }, { SK_BKSP, 0, 0 }, { SK_BKSP, 0, 0 },
+        { 'a', 0, 0 }, { '.', 0, 0 }, { 'd', 0, 0 }, { 'a', 0, 0 },
+        { 't', 0, 0 }, { 0, 0, see_own }, { SK_DOWN, 0, 0 },
+        { SK_UP, 0, 0 }, { 0, 0, see_own }, { SK_ENTER, 0, 0 }
+    };
+    static const Step bare[] = {
+        { SK_DOWN, 0, 0 }, { 'b', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    static const Step printer[] = {
+        { 'a', 0, 0 }, { '.', 0, 0 }, { 't', 0, 0 }, { 'x', 0, 0 },
+        { 't', 0, 0 },
+        { 0, 0, see_printer }, { SK_ESC, 0, 0 }
+    };
+    static const Step wide[] = {
+        { 0, 0, see_wide }, { SK_ALT | 'h', 0, 0 }, { SK_CTRL | 'A', 0, 0 },
+        { SK_DEL, 0, 0 }, { '9', 0, 0 }, { SK_ENTER, 0, 0 },
+        { SK_ENTER, 0, 0 },                 /* refused: 20 to 250 */
+        { '0', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    static const Step gold[] = { { 0, 0, gold_x }, { 0, "\033", 0 } };
+
+    CHECK(tk_open_mem(80, 25));
+    xp.types = STR_TEST_TYPES;
+    xp.opts = TUI_XO_ROWS | TUI_XO_SMALL | TUI_XO_DOTS | TUI_XO_WIDTH;
+    SCRIPT(walk);
+    CHECK_EQ(xport("fd/out.pdf"), IDOK);
+    CHECK(chose("/fd/out.csv"));
+    CHECK_STR(xp.ext, "csv");
+    CHECK_EQ(xp.all, 1);
+    /* The chosen type counts, not the name. */
+    SCRIPT(name);
+    CHECK_EQ(xport("fd/out"), IDOK);
+    CHECK(chose("/fd/a.dat"));
+    CHECK_STR(xp.ext, "csv");
+    xp.type = 0;
+    SCRIPT(bare);
+    CHECK_EQ(xport("fd/out"), IDOK);
+    CHECK(chose("/fd/b.ps"));
+    CHECK_EQ(xp.type, 1);
+    CHECK_EQ(xp.all, 0);
+    SCRIPT(printer);
+    CHECK_EQ(xport("fd/out"), IDCANCEL);
+    xp.types = STR_TEST_TEXTS;
+    xp.type = 1;
+    xp.width = 72;
+    SCRIPT(wide);
+    CHECK_EQ(xport("fd/a"), IDOK);
+    CHECK(chose("/fd/a.txt"));
+    CHECK_EQ(xp.width, 90);
+    CHECK_EQ(tk_left, 0);
+    CHECK(tk_consistent());
+    tk_close();
+    CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
+    xp.types = STR_TEST_TYPES;
+    xp.opts |= TUI_XO_VIEW;
+    xp.views = STR_TEST_VIEWS;
+    xp.type = 4;
+    xp.all = 1;
+    SCRIPT(gold);
+    CHECK_EQ(xport("fd/out"), IDCANCEL);
+    tk_close();
+}
+
 /* More entries than fit. */
 #ifdef GUS_HOST
 static void see_cut(void)
@@ -884,6 +1010,7 @@ int main(int argc, char **argv)
     GT_RUN(test_prompt);
     GT_RUN(test_open);
     GT_RUN(test_save);
+    GT_RUN(test_export);
 #ifdef GUS_HOST
     GT_RUN(test_many);
 #endif

@@ -203,7 +203,8 @@ string STR_PL_EXPORT "Export Tasks"
 string STR_PL_EXPORT_NAME "tasks.ics"
 string STR_PL_EXPORTED "The tasks are in %s"
 string STR_PL_CANNOT_EXPORT "export the tasks"
-string STR_PL_FORMATS "The name of the file must end in\n.ics, .csv, .ps, .pdf, .pcl or .prn."
+string STR_PL_X_TYPES "ics;csv;pdf;ps;pcl;prn"
+string STR_PL_LOG_TYPES "csv"
 string STR_PL_TIMELOG "Export Time Log"
 string STR_PL_LOG_NAME "time.csv"
 string STR_PL_LOG_HEAD "Date,List,Task,Minutes,What"
@@ -362,6 +363,7 @@ dialog DLG_PL_PRINT "Print" 56 16
   edit   ID_PL_P_PRINTER 13 8 39 max=60
   label  -               2 10 10 "Or &file:"
   edit   ID_PL_P_FILE   13 10 39 max=80
+  text   -               2 11 50 1 "For a PDF file use File > Export"
   button IDOK           15 12 10 "OK" default
   button IDCANCEL       31 12 10 "Cancel"
 end

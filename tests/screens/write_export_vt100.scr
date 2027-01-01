@@ -1,59 +1,59 @@
 gus-screen 1
 size 80 24
-cursor 20 10
+cursor 25 3
 text
 |  File  Edit  View  Format  Tools  Window  Help                                 |
-|+--------------------------------- Untitled 1 ---------------------------------+|
-||Bold text      +------------------- Export -------------------+               ^|
-||Second         |                                              |               #|
-||               |  ( ) PDF                                     |               :|
-||               |  ( ) PostScript                              |               :|
-||               |  ( ) PCL (LaserJet)                          |               :|
-||               |  ( ) Pages for a line printer                |               :|
-||               |  ( ) Markdown                                |               :|
-||               |  ( ) Plain text                              |               :|
-||               |  (*) RTF, for other word processors          |               :|
-||               |  ( ) LaTeX source                            |               :|
-||               |  ( ) troff source                            |               :|
-||               |                                              |               :|
-||               |  Characters in a text line:  72              |               :|
-||               |  [X] Compress PDF files                      |               :|
-||               |                                              |               :|
-||               |  Suggestions:  marked       v                |               :|
-||               |                                              |               :|
-||               |           <   OK   >    < Cancel >           |               :|
-||               |                                              |               :|
-||               +----------------------------------------------+               v|
+|+---+------------------------------- Export -------------------------------+---+|
+||Bol|                                                                      |   ^|
+||Sec|  File name:  in.pdf                                                  |   #|
+||   |  In /home/smith                                                      |   :|
+||   |                                                                      |   :|
+||   |  Type:   (Up and Down choose it)                                     |   :|
+||   |   PDF document                      ^   [X] Compress the file        |   :|
+||   |   PostScript                        #                                |   :|
+||   |   PCL, for LaserJet printers        :                                |   :|
+||   |   Pages for a line printer          :                                |   :|
+||   |   Markdown                          :                                |   :|
+||   |   Plain text                        :                                |   :|
+||   |   Rich Text Format (RTF)            v                                |   :|
+||   | + Files -----------------------------------------------------------+ |   :|
+||   | | ../                                                             ^| |   :|
+||   | | home/                                                           #| |   :|
+||   | | tmp/                                                            v| |   :|
+||   | +------------------------------------------------------------------+ |   :|
+||   |                                                                      |   :|
+||   |                       <   OK   >    < Cancel >                       |   :|
+||   +----------------------------------------------------------------------+   v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                      Pg    Par   1 Ln 1 Col  1 p       INS  |
+| Saved ui.tex                            Pg    Par   1 Ln 1 Col  1 p       INS  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
-|cdddd...........cccccccccccccccccccc.dddddddcccccccccccccccccccc................|
-|c...............c..............................................c................|
-|c...............c......d.......................................c...............c|
-|c...............c..........d...................................c...............c|
-|c...............c........d.....................................c...............c|
-|c...............c....................d.........................c...............c|
-|c...............c......d.......................................c...............c|
-|c...............c............d.................................c...............c|
-|c...............c.....................d........................c...............c|
-|c...............c..........d...................................c...............c|
-|c...............c.........d....................................c...............c|
-|c...............c..............................................c...............c|
-|c...............c..d...........................eeeeee..........c...............c|
-|c...............c..........d...................................c...............c|
-|c...............c..............................................c...............c|
-|c...............c...d..........................................c...............c|
-|c...............c..............................................c...............c|
-|c...............c...........dddddddddd.........................c...............c|
-|c...............c..............................................c...............c|
-|c...............cccccccccccccccccccccccccccccccccccccccccccccccc................|
+|cccccccccccccccccccccccccccccccccccc.dddddddcccccccccccccccccccccccccccccccccccc|
+|cdddc......................................................................c....|
+|c...c.......d......aaaaaaeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c....|
+|c...c......................................................................c...c|
+|c...c......................................................................c...c|
+|c...c..d...................................................................c...c|
+|c...c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa........d........................c...c|
+|c...c......................................................................c...c|
+|c...c.....................................c................................c...c|
+|c...c.....................................c................................c...c|
+|c...c.....................................c................................c...c|
+|c...c.....................................c................................c...c|
+|c...c......................................................................c...c|
+|c...c.c...d...cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c...c|
+|c...c.c.ddd..............................................................c.c...c|
+|c...c.c..................................................................c.c...c|
+|c...c.c..................................................................c.c...c|
+|c...c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c...c|
+|c...c......................................................................c...c|
+|c...c.......................dddddddddd.....................................c...c|
+|c...cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc....|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|bbbbbaaaaaabbbbaaaabbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbaaabb|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbaaabb|
 legend
 a mono=04 color=07
 b mono=05 color=07
 c mono=00 color=07 sg
 d mono=01 color=07
-e mono=02 color=07
+e mono=03 color=07

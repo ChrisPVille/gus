@@ -113,26 +113,33 @@ static const char PR_CODE pro_end[] =
     "countdictstack GusDicts sub{end}repeat GusSave restore}bind def\n"
     "%%EndResource\n%%EndProlog\n";
 
+/* The comments before it, and the setup. */
+static const char PR_CODE hd_maker[] =
+    "%%Creator: " PR_MAKER "\n%%LanguageLevel: 1\n"
+    "%%DocumentData: Clean7Bit\n%%BoundingBox: 0 0 ";
+static const char PR_CODE hd_end[] =
+    "\n%%Pages: (atend)\n%%PageOrder: Ascend\n"
+    "%%DocumentNeededResources: (atend)\n"
+    "%%DocumentSuppliedResources: procset GUS-print 1.0 0\n"
+    "%%EndComments\n"
+    "%%BeginProlog\n%%BeginResource: procset GUS-print 1.0 0\n";
+
 /* The prologue lies in the code segment of this overlay section (PR_CODE).
  * On DOS it must be read by index from the function that names the array:
  * a pointer to it carries the segment the linker gave the section, which is
  * not where the overlay manager loaded it, and the output was machine code. */
-#ifdef GUS_DOS
-#define put_code(w, s) do { \
-        u16 pc_i; \
-        for (pc_i = 0; (s)[pc_i] != 0; pc_i++) \
-            io_putc(w, (s)[pc_i]); \
-    } while (0)
-#else
-#define put_code(w, s) io_puts(w, s)
-#endif
+#define put_code(w, s) PR_PUT_CODE(w, s)
 
-static void put_prolog(IoWr *w)
+/* An EPS file has a dictionary of its own, to leave that of the document it goes
+ * into as it is. */
+static void put_prolog(IoWr *w, int eps)
 {
     int i;
 
-    io_puts(w, "%%BeginProlog\n%%BeginResource: procset GUS-print 1.0 0\n"
-            "/FN [");
+    put_code(w, hd_end);
+    if (eps)
+        io_puts(w, "40 dict begin\n");
+    io_puts(w, "/FN [");
     for (i = 0; i < PR_NFONTS; i++) {
         io_puts(w, i % 4 == 0 ? "\n/" : " /");
         io_puts(w, pr_fonts[i].name);
@@ -180,6 +187,7 @@ static const PrDriverX ps_x = { NULL, NULL, ps_eps, ps_spread };
 static int ps_begin_doc(PrOut *o)
 {
     const PrPage *p = o->page;
+    const int eps = o->eps;
     IoWr *w = o->w;
     PsState *s = (PsState *)mem_pcalloc(sizeof(PsState));
 
@@ -190,22 +198,21 @@ static int ps_begin_doc(PrOut *o)
     s->width = medium_w(p);
     s->height = medium_h(p);
     s->landscape = p->landscape != 0;
-    io_puts(w, "%!PS-Adobe-3.0\n");
+    io_puts(w, eps ? "%!PS-Adobe-3.0 EPSF-3.0\n" : "%!PS-Adobe-3.0\n");
     put_title(w, p->title);
-    io_puts(w, "%%Creator: GUS\n%%LanguageLevel: 1\n"
-            "%%DocumentData: Clean7Bit\n%%BoundingBox: 0 0 ");
+    put_code(w, hd_maker);
     put_int(w, medium_w(p));
     io_put_i32(w, medium_h(p));
-    io_puts(w, "\n%%DocumentMedia: Plain ");
-    put_int(w, medium_w(p));
-    put_int(w, medium_h(p));
-    io_puts(w, "0 () ()\n%%Orientation: ");
-    io_puts(w, p->landscape ? "Landscape" : "Portrait");
-    io_puts(w, "\n%%Pages: (atend)\n%%PageOrder: Ascend\n"
-            "%%DocumentNeededResources: (atend)\n"
-            "%%DocumentSuppliedResources: procset GUS-print 1.0 0\n"
-            "%%EndComments\n");
-    put_prolog(w);
+    if (!eps) {
+        io_puts(w, "\n%%DocumentMedia: Plain ");
+        put_int(w, medium_w(p));
+        put_int(w, medium_h(p));
+        io_puts(w, "0 () ()\n%%Orientation: ");
+        io_puts(w, p->landscape ? "Landscape" : "Portrait");
+    }
+    put_prolog(w, eps);
+    if (eps)
+        return io_wr_err(w);
     io_puts(w, "%%BeginSetup\n"
             "/setpagedevice where{pop 1 dict dup/PageSize[");
     put_int(w, medium_w(p));
@@ -384,6 +391,8 @@ static int ps_end_doc(PrOut *o, u16 pages)
         io_putc(w, '\n');
         lead = "%%+ font ";
     }
+    if (o->eps)
+        io_puts(w, "end\n");
     io_puts(w, "%%EOF\n");
     return io_flush(w);
 }

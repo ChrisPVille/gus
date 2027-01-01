@@ -668,6 +668,8 @@ static int show_command(ShWin *w, u16 cmd, const TuiArg *arg)
     case CMD_SHOW_TABLE:
         return sh_table(w);
 #endif
+    case CMD_SHOW_PICTURE:
+        return sh_picture(w, arg->str);
     case CMD_SHOW_REFRESH:
         sh_objects_refresh();
         sh_changed(w, sh_current(w));
@@ -809,6 +811,7 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
     case CMD_SHOW_HERE:
     case CMD_SHOW_TEMPLATE:
     case CMD_SHOW_NOTES:
+    case CMD_SHOW_PICTURE:
     case CMD_SHOW_REFRESH:
     case CMD_NOTES_OTHER:
     case CMD_NOTES_OUTLINE:

@@ -35,9 +35,9 @@ $(GENSRC_DOS) $(GENDOS)/gus.hlp: $(GENDOS)/stamp
 	@test -f $@ || python3 tools/grc.py --leave-out src/res/full.lst -o $(GENDOS) $(GRC)
 
 KITDIR := $(B)/kit
-KITGRC := src/res/core.grc src/res/dialogs.grc src/res/test.grc
+KITGRC := src/res/core.grc src/res/dialogs.grc src/res/export.grc src/res/test.grc
 KITSRC := $(patsubst %,$(KITDIR)/%.c,gusres gr_maps gr_core gr_core_m \
-	gr_dialogs gr_dialogs_m gr_test gr_test_m)
+	gr_dialogs gr_dialogs_m gr_export gr_export_m gr_test gr_test_m)
 $(KITDIR)/stamp: tools/grc.py $(KITGRC)
 	@mkdir -p $(KITDIR)
 	python3 tools/grc.py -o $(KITDIR) $(KITGRC)

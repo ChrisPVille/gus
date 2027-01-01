@@ -78,6 +78,7 @@ dialog DLG_REC_PRINT "Print" 56 17
   edit   ID_REC_PRINTER 13  9 39 max=60
   label  -               2 11 10 "Or &file:"
   edit   ID_REC_FILE    13 11 39 max=80
+  text   -               2 12 50 1 "For a PDF file use File > Export"
   button IDOK           15 13 10 "OK" default
   button IDCANCEL       31 13 10 "Cancel"
 end

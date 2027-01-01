@@ -582,6 +582,29 @@ void tui_field_clip(void (*put)(const char *s, u16 n),
                     void (*get)(char *buf, u16 size));
 int tui_file_dialog(const char *title, char *path, u16 size,
                     const char *exts, int mode);
+
+/* The export dialog, the same in every program: that to save a file with a list of
+ * types. The type decides what is written, whatever the name is. What is offered
+ * is a string "pdf;ps;md" of extensions; their names are in STR_X_TYPES. */
+#define TUI_EXP_TYPES 12        /* at most */
+#define TUI_XO_ROWS 1           /* options, each shown for its types only: */
+#define TUI_XO_WIDTH 2          /* csv tsv: all; txt: width */
+#define TUI_XO_SMALL 4          /* pdf: small */
+#define TUI_XO_VIEW 8           /* every type: view, a line of views */
+#define TUI_XO_FORM 16          /* pdf ps pcl prn: form, a line of forms */
+#define TUI_XO_DOTS 32          /* bmp pbm pcx xbm: dots, see PrDrawing.size */
+typedef struct TuiExport {
+    u16 title, types;           /* STR_*; the title is that of the dialog */
+    u16 note;                   /* STR_* beside the types, 0: none */
+    u16 views, forms;           /* STR_*, or 0 */
+    u8 opts;                    /* TUI_XO_* that the program has */
+    /* What is chosen at first, and then by the user. */
+    u8 all, small, view, form, dots, width;
+    u16 type;                   /* number in types */
+    char ext[5];                /* and its extension, set with IDOK */
+} TuiExport;
+/* path: as for tui_file_dialog(); its extension becomes that of the type. */
+int tui_export_dialog(TuiExport *x, char *path, u16 size);
 /* Picks one of n strings, which must stay (tui_str() does not); returns the
  * index or -1. */
 int tui_pick(const char *title, const char *const *items, int n, int sel);

@@ -56,9 +56,11 @@ static int width(const ChDraw *w, const char *s, int bold)
 {
     const PrLen size = (PrLen)w->font * (bold ? 130 : 100);
     const int font = bold ? PR_HELV + PR_F_BOLD : PR_HELV;
+    const u16 n = (u16)strlen(s);
 
-    return (int)((pr_text_width(font, size, (const u8 *)s,
-                                (u16)strlen(s)) + 99) / 100);
+    return (int)(((w->o->width != NULL
+                   ? w->o->width(w->o, font, size, n)
+                   : pr_text_width(font, size, (const u8 *)s, n)) + 99) / 100);
 }
 
 /* Shortens s until it is not wider than room. Returns its width. */

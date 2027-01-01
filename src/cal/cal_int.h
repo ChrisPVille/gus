@@ -573,6 +573,8 @@ typedef struct ClPrint {
 int cl_print_run(const ClPrint *p, const PrDriver *drv, IoWr *w, int ui,
                  u16 *pages);
 void cl_print_dialog(ClWin *w);
+/* The view of the window as a file of pages: ps, pdf, pcl, prn. */
+void cl_export_pages(ClWin *w, const char *ext, const char *path);
 int cl_import_file(ClCal *c, OsFile f, int fmt, int ui, ClImport *res);
 int cl_export_file(ClCal *c, OsFile f, int fmt);
 int cl_batch(int argc, char **argv);

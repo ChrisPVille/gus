@@ -666,6 +666,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** A line in the Print dialog: "For a PDF file use File > Export".
 **Confidence:** high
 **Also raised by the owner:** OWN-17 (section 5).
+**Done (Phase 2A):** The Print dialogs say "For a PDF file use File > Export" (t_show_tty, t_calc_ui: golden screens).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -792,6 +793,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Move the check box to the end; make the two File menus alike.
 **Confidence:** high
 **Also raised by the owner:** OWN-17 (section 5).
+**Done (Phase 2A):** Calc exports through the dialog that all programs share, with "Hidden rows, too" beside the list and only for CSV and TSV (t_tui_std test_export, t_calc_123); the File menus are a matter of the menus.
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1274,6 +1276,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Export dialogs have a field of types to choose from, everywhere; charts can be written as a picture (which formats is to be decided: EPS and PostScript exist in the print path).
 **Note:** The reviewer looked for PDF in the wrong dialog first (UX-062), read Calc's Export (UX-075) and found saving the first letter harder than it should be (UX-032).
 **Related:** UX-075, UX-062, UX-061, UX-032, UX-073
+**Done (Phase 2A):** Every export dialog has a list of types with plain names, and the name follows the type and the type the name; a chart of Calc or Show is written as PDF, EPS, BMP or PBM, on Unix also PCX and XBM (t_tui_std test_export, t_prpic, t_chart, t_calc_chart, t_show_chart).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1327,6 +1330,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Owner saw:** The PDF export gives just "GUS" as the generator (said on 2026-12-31, after the notes file).
 **Expected:** The version as well, e.g. "GUS 0.2.0-alpha1", in the PDF's Producer or Creator entry; the same in the header comments of PostScript output.
 **Related:** UX-061, UX-034
+**Done (Phase 2A):** Creator and Producer of a PDF file and %%Creator of PostScript and EPS are "GUS" and its version (t_print, t_prpic).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 

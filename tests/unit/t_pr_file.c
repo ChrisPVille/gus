@@ -22,6 +22,29 @@ static PrPara *add(const char *text, u16 rep)
     return &ts_para(&para[npara++], text, rep)->p;
 }
 
+/* The checksum of the output but for the version of GUS, and the place of the
+ * table in a PDF file, which depends on it: a new version is no change here. */
+static u16 sum(void)
+{
+    static const char maker[] = "GUS " GUS_VERSION_STR, xref[] = "startxref\n";
+    const u16 m = sizeof maker - 1, k = sizeof xref - 1;
+    u16 crc = 0xFFFF, i, from = 0;
+
+    for (i = 0; i < outlen; i++) {
+        if (i + m <= outlen && memcmp(out + i, maker, m) == 0) {
+            crc = gus_crc16(crc, out + from, (u16)(i - from));
+            from = (u16)(i + m);
+            i = (u16)(from - 1);
+        } else if (i + k <= outlen && memcmp(out + i, xref, k) == 0) {
+            crc = gus_crc16(crc, out + from, (u16)(i + k - from));
+            for (i = (u16)(i + k); out[i] >= '0' && out[i] <= '9'; i++)
+                ;
+            from = i--;
+        }
+    }
+    return gus_crc16(crc, out + from, (u16)(outlen - from));
+}
+
 static void print(const PrDriver *drv, u16 crc)
 {
     PrSource src;
@@ -45,7 +68,7 @@ static void print(const PrDriver *drv, u16 crc)
     CHECK_EQ(mem_locks(), 0);
     outlen = w.len;
     out[outlen] = 0;
-    got = gus_crc16(0xFFFF, out, outlen);
+    got = sum();
     if (got != crc) {
         printf("  %s: %u bytes, CRC 0x%04x\n", drv->name, (unsigned)outlen,
                (unsigned)got);
@@ -318,7 +341,7 @@ static void test_pdf(void)
 
     document();
     pr_compress = 0;
-    print(&pr_drv_pdf, 0x5229);
+    print(&pr_drv_pdf, 0x0fce);
     CHECK_EQ(pages, 2);
     whole = outlen;
     CHECK(has("/PageMode/UseOutlines"));
@@ -335,7 +358,7 @@ static void test_pdf(void)
     CHECK(!has("/FlateDecode"));
 
     pr_compress = 1;
-    print(&pr_drv_pdf, 0xca24);
+    print(&pr_drv_pdf, 0x9aa8);
     CHECK(outlen < whole);
     CHECK(has("/Filter/FlateDecode"));
     p = find(out, "stream\n");
@@ -352,7 +375,7 @@ static void test_pdf(void)
 static void test_ps(void)
 {
     document();
-    print(&pr_drv_ps, 0xdc97);
+    print(&pr_drv_ps, 0x8e0f);
     CHECK_EQ(pages, 2);
     CHECK(has("BE\n"));
     CHECK(has("%%BeginDocument: t_pic.eps\n%!PS-Adobe-3.0 EPSF-3.0\r\n"));

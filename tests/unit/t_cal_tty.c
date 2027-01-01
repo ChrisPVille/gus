@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_cal.h"
+#include "appprint.h"
 
 /* A stored screen. The views fill in slices; where text has come and gone on
  * the way, a blank may be left bold, which nobody sees. So the screen is sent
@@ -152,6 +153,33 @@ static void test_people(void)
     ca_end();
 }
 
+/* Export: the type is chosen from the list, and a name chooses one, too; the
+ * pages are those of the view. */
+static void test_export(void)
+{
+    static const Step csv[] = { { 0, "\033[B", 0 }, { 0, "\r", 0 } };
+    static const Step named[] = { { 0, "\025", 0 }, { 0, "x.ics\r", 0 } };
+#ifdef GUS_FULL
+    static const Step pages[] = { { 0, "\025", 0 }, { 0, "x.ps\r", 0 } };
+#endif
+
+    (void)os_remove("calendar.csv");
+    ca_book("x.grf");
+    ca_tty("x.grf");
+    ca_cmd(CMD_CAL_MONTH);
+    ASKING(csv, tui_cmd(CMD_CAL_EXPORT, NULL));
+    CHECK(ca_has("calendar.csv", ","));
+    ASKING(named, tui_cmd(CMD_CAL_EXPORT, NULL));
+    CHECK(ca_has("x.ics", "BEGIN:VCALENDAR"));
+#ifdef GUS_FULL
+    app_print_init();
+    ASKING(pages, tui_cmd(CMD_CAL_EXPORT, NULL));
+    ca_drain();
+    CHECK(ca_has("x.ps", "%!PS-Adobe"));
+#endif
+    ca_end();
+}
+
 #ifdef GUS_FULL
 /* Working hours; holidays, which are only looked at; the next free time. */
 static void test_hours(void)
@@ -203,6 +231,7 @@ int main(int argc, char **argv)
     GT_RUN(test_views);
     GT_RUN(test_dialogs);
     GT_RUN(test_people);
+    GT_RUN(test_export);
 #ifdef GUS_FULL
     GT_RUN(test_hours);
 #endif

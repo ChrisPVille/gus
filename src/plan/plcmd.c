@@ -889,30 +889,30 @@ static int close_file(OsFile f, const char *path, int rc)
     return rc;
 }
 
-/* Writes what is shown. The name of the file gives the format. */
+/* Writes what is shown. */
 static void export(PlWin *w)
 {
     static char path[GUS_PATH_MAX];
+    static u8 last;
+    TuiExport x;
     OsFile f;
     int rc;
 
     if (path[0] == 0)
         (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
                            tui_str(STR_PL_EXPORT_NAME));
-    if (tui_file_dialog(tui_str(STR_PL_EXPORT), path, sizeof path,
-                        "ics;csv;ps;pdf", TUI_FD_SAVE) != IDOK)
+    memset(&x, 0, sizeof x);
+    x.title = STR_PL_EXPORT;
+    x.types = STR_PL_X_TYPES;
+    x.type = last;
+    if (tui_export_dialog(&x, path, sizeof path) != IDOK)
         return;
-    if (pl_format(os_path_ext(path)) == PL_F_NONE) {
-        tui_msgbox(tui_str(STR_PL_EXPORT), tui_str(STR_PL_FORMATS),
-                   TUI_MB_OK);
-        return;
-    }
+    last = (u8)x.type;
     f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
     rc = (int)f;
     if (f >= 0)
         rc = close_file(f, path,
-                        pl_export(w->book->doc, &w->show, f,
-                                  os_path_ext(path), 1));
+                        pl_export(w->book->doc, &w->show, f, x.ext, 1));
     if (rc == GE_OK)
         app_notifyf(tui_str(STR_PL_EXPORTED), os_path_base(path));
     else if (rc != GE_CANCEL)
@@ -923,14 +923,17 @@ static void export(PlWin *w)
 static void export_log(PlWin *w)
 {
     char path[GUS_PATH_MAX];
+    TuiExport x;
     const GusModule *calc = app_module("calc");
     OsFile f;
     int rc;
 
     (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
                        tui_str(STR_PL_LOG_NAME));
-    if (tui_file_dialog(tui_str(STR_PL_TIMELOG), path, sizeof path, "csv",
-                        TUI_FD_SAVE) != IDOK)
+    memset(&x, 0, sizeof x);
+    x.title = STR_PL_TIMELOG;
+    x.types = STR_PL_LOG_TYPES;
+    if (tui_export_dialog(&x, path, sizeof path) != IDOK)
         return;
     f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
     rc = (int)f;

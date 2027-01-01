@@ -156,7 +156,7 @@ Go into a table, or select the cells, and choose New Chart in the Data menu (F11
 @for calc.chart.edit calc.chart.delete calc.chart.list calc.chart.cells DLG_CA_CHARTS
 A chart has a window of its own. It is drawn again when its cells change. Enter changes range, titles and scale; a scale that is left empty is chosen by GUS. Del removes the chart, Undo brings it back, Esc closes the window. Charts in the Data menu shows it again.
 
-Charts are saved with the sheet and printed below its cells, unless Page Setup says no. Print and Export in the window of a chart take only the chart.
+Charts are saved with the sheet and printed below its cells, unless Page Setup says no. Print and Export in the window of a chart take only the chart. Export makes a picture of it for other documents: PDF, EPS, or a bitmap (BMP, PBM) in black and white in one of three sizes.
 
 Slides show charts, too: see [[show.charts|Charts on Slides]].
 
@@ -243,8 +243,8 @@ Rows that are hidden are not printed. Notes at the end, in Page Setup, prints th
 Printing goes on in the background while you work, with what there was when you started; a notification tells when it is done.
 
 @topic calc.export Export and Import
-@for file.export DLG_CA_EXPORT
-Workbooks are kept in .gc files. Export writes this sheet as CSV or TSV for other programs, with the values as they show, or its pages as PDF, PostScript, PCL or plain text. Rows that are hidden are left out; an option of the dialog puts them into CSV and TSV.
+@for file.export
+Workbooks are kept in .gc files. Export writes this sheet as CSV or TSV for other programs, with the values as they show, or its pages as PDF, PostScript, PCL or plain text. Rows that are hidden are left out; an option of the dialog puts them into CSV and TSV. See also [[export|Exporting a File]].
 
 @for file.import
 Import, or just opening it, makes a new workbook from a CSV or TSV file. The separator (comma, semicolon or tab) is found out. A field in quotation marks is never a formula, and stays a text if it is a number that begins with a zero, such as "007".

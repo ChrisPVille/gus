@@ -104,7 +104,7 @@ Printing goes on in the background while you work, with what there was when you 
 
 @topic cal.import Import and Export
 @for cal.import cal.export
-Cal reads and writes iCalendar files (.ics), as other calendar programs and telephones do, and tables (.csv). Import adds the events to a calendar. An event that is there already, as it came from the same source, is replaced. One Undo takes back the whole import.
+Cal reads and writes iCalendar files (.ics), as other calendar programs and telephones do, and tables (.csv). Import adds the events to a calendar. An event that is there already, as it came from the same source, is replaced. One Undo takes back the whole import. [[export|Export]] asks for a type of file, and then for the calendar.
 
 Events of other zones keep their zone and are shown in yours; see [[cal.zones|Time Zones]]. A rule for repeating that Cal does not know is kept in the file, but only the first date is shown.
 

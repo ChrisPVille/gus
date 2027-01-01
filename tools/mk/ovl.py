@@ -625,7 +625,7 @@ def link(out, sections, resident, opts, objs):
 # Where a section goes when GUS.EXE is split; the first that fits. What is shared
 # comes first: a section with a part of it has to be there for all.
 FILES = (
-    ("MATH", r"(fm|ch)|gr_chart"), ("RECORDS", r"rec|gusrep|gr_rec"),
+    ("MATH", r"(fm|ch)|gr_chart|pr_(bits|pic)"), ("RECORDS", r"rec|gusrep|gr_rec"),
     ("TOOLS", r"mt|sy|ad|gr_(maint|sync|admin)"), ("MORE", r"pr_(hytab|pdf|zip)"),
     ("CALC", r"ca(?!l_)|ff|gr_calc(_m)?$"), ("NOTES", r"nt|gr_notes"),
     ("CARDS", r"cd|gr_cards"), ("CAL", r"cl|gr_cal(_m)?$"), ("PLAN", r"pl|gr_plan"),

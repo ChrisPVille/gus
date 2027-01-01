@@ -675,9 +675,6 @@ def _(w):
     w.file_dialog("costs.sc", "READY", "Light", "435.5")
     for kind in ("WK1", "SLK", "DBF", "TSV"):
         s.menu("f", "e")
-        d = w.dlg("DLG_CA_EXPORT")
-        d.radio("ID_CA_X_" + kind)
-        s.key("Enter")
         w.file_dialog("costs." + kind.lower(), "Saved costs." + kind.lower())
     s.key("Ctrl+F4")
     s.settle()
@@ -709,9 +706,6 @@ def _(w):
         s.key("Left")
         s.settle()
     s.menu("f", "e")
-    d = w.dlg("DLG_CA_EXPORT")
-    d.radio("ID_CA_X_TSV")
-    s.key("Enter")
     w.file_dialog("two.tsv", "Saved two.tsv")
     s.key("Ctrl+O")
     w.file_dialog("two.tsv", "READY", "Light", "35.5")
@@ -1195,13 +1189,10 @@ def _(w):
     s.menu("t", "i", "x")
     s.settle()
     w.save(what="book.gw")
-    for kind, name in (("PDF", "book.pdf"), ("PS", "book.ps")):
+    for name in ("book.pdf", "book.ps"):
         s.menu("f", "e")
-        d = w.dlg("DLG_WR_EXPORT")
-        d.radio("ID_WR_X_" + kind)
-        s.key("Enter")
         w.file_dialog(name)
-        s.wait(lambda scr: "ook." + kind.lower() in scr.row(scr.rows - 1), what=False, secs=300)
+        s.wait(lambda scr: name[1:] in scr.row(scr.rows - 1), what=False, secs=300)
         s.settle()
     w.evening(check_book, w.m.build)
 

@@ -485,22 +485,79 @@ static int print(CaChWin *w, const char *path, int fmt)
     return ca_print(w->d, w->sheet, NULL, w->no, path, fmt, NULL, 1);
 }
 
+static int draw(void *ctx, PrOut *o, PrLen x, PrLen y, PrLen wide,
+                PrLen high)
+{
+    const CaChart *c = ctx;
+
+    return ch_print(&c->d, &c->data, o, x, y, wide, high);
+}
+
+/* The chart alone, as a picture. GE_UNSUPPORTED: the type is none. */
+static int picture(CaChWin *w, const char *path, const char *type, int size)
+{
+    PrDrawing p;
+    int rc = ca_calculate(w->d->b);
+
+    if (rc == GE_OK && (w->c.b == NULL || w->err == GE_NOTFOUND ||
+                        w->err == GE_RANGE)) {
+        tui_msgbox(tui_str(STR_CA_EXPORT), tui_str(reason(w)), TUI_MB_OK);
+        return GE_NOTFOUND;
+    }
+    memset(&p, 0, sizeof p);
+    p.type = type;
+    p.size = size;
+    p.title = w->c.d.title;
+    p.draw = draw;
+    p.ctx = &w->c;
+    p.progress = tui_progress_update;
+    if (rc == GE_OK) {
+        ca_chart_data(&w->c);
+        tui_progress_begin(tui_str(STR_CA_EXPORT), os_path_base(path));
+        rc = pr_pic_save(&p, path);
+        tui_progress_end();
+    }
+    if (rc == GE_OK)
+        app_notifyf(tui_str(STR_X_WRITTEN), os_path_base(path));
+    else if (rc == GE_CANCEL)
+        tui_status_msg(tui_str(STR_CA_CANCELLED));
+    else if (rc != GE_UNSUPPORTED)
+        ca_error(STR_CA_CANNOT_EXPORT, os_path_base(path), rc);
+    return rc;
+}
+
 static int export_(CaChWin *w, const char *path)
 {
     char *const buf = ca_room->export_path;
+    static u8 last, size = 1;
+    TuiExport x;
+    const char *type;
     int rc, fmt;
 
-    if (path != NULL) {
+    memset(&x, 0, sizeof x);
+    if (path != NULL) {         /* from a macro: the extension decides */
         rc = os_path_abs(buf, GUS_PATH_MAX, path);
         if (rc != GE_OK)
             return rc;
+        type = os_path_ext(buf);
     } else {
+        x.title = STR_CA_CH_X_TITLE;
+        x.types = STR_CA_CH_X_TYPES;
+        x.opts = TUI_XO_DOTS;
+        x.dots = size;
+        x.type = last;
         ca_doc_path_for(w->d, buf, GUS_PATH_MAX, "pdf");
-        if (tui_file_dialog(tui_str(STR_CA_EXPORT), buf, GUS_PATH_MAX, "pdf",
-                            TUI_FD_SAVE) != IDOK)
+        if (tui_export_dialog(&x, buf, GUS_PATH_MAX) != IDOK)
             return GE_CANCEL;
+        last = (u8)x.type;
+        size = x.dots;
+        type = x.ext;
     }
-    fmt = ca_format_of(buf);
+    rc = picture(w, buf, type, size);
+    if (rc != GE_UNSUPPORTED)
+        return rc;
+    /* Not a picture: a page with the chart. */
+    fmt = ca_format_by(type);
     if (fmt < CF_PS) {
         tui_msgbox(tui_str(STR_CA_EXPORT), tui_str(STR_CA_CH_EXPORT),
                    TUI_MB_OK);

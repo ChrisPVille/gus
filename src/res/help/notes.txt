@@ -117,7 +117,7 @@ A line with something hidden below it has a +. Levels are those of headings and 
 
 @topic notes.export Export and Printing
 @for notes.export notes.exportall
-Export Note... and Export Notebook... in the File menu write Markdown (.md), plain text (.txt) or a GUS document (.gw), whichever name you give. A notebook goes into one file, in the order of the list.
+Export Note... and Export Notebook... in the File menu write Markdown, plain text or a document of Write, and a note also as PDF, PostScript or PCL: choose the [[export|type]] from the list. A notebook goes into one file, in the order of the list.
 
 @for file.print
 Print... prints the note as Write would.
