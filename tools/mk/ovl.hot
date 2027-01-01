@@ -247,6 +247,8 @@ rechead_h: rec_field_info rec_field_count
 cacmd_h: ca_command edits file_command
 cadlg_h: ca_dialog
 cachwin: idle
+# Words with the speller, in idle time: it is there then.
+wrspell_h: next_word together is_piece goes_on
 
 # Halves of resident modules, the other way round: what no key, idle slice or
 # repaint of the usual kind needs. Editor: a new view, attributes, undo, the
@@ -256,7 +258,7 @@ tui_stat_h: hint_over tui_status_over tui_status_ask tui_status_hold
 edview_h: follow_held ed_show_marks info_away bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
 edcmd_h: delete_line delete_word style_command set_mode ed_cmd_state \
 	drop_selection
-edtext_h: ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
+edtext_h: is_even put_within ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
 	change_attr all_have ed_toggle_attr ed_plain ed_set_para undo_redo \
 	ed_newline ed_remove_plain add_cells new_first no_style at_object
 edpaint_h: look put_tab paint_break ed_paint_range
