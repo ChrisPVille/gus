@@ -4,7 +4,7 @@ cursor 17 15
 text
 |  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
 |+--------------------------------- Workbook 1 ---------------------------------+|
-||B2 +------------------------ Conditional Formats -------------------------+   ^|
+||B2:+------------------------ Conditional Formats -------------------------+   ^|
 ||   |                                                                      |   #|
 ||   |   B2:B6       greater than 15: bold                                  |   :|
 ||   |                                                                      |   :|

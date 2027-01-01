@@ -204,7 +204,7 @@ static void get_value(const CaBlk *b, const CaEnt *e, FmVal *v)
     } else if (v->type == FMV_TEXT) {
         var = (const u8 *)b + e->var;
         v->len = var[2];
-        memcpy(scratch + FM_SRC_MAX, var + VAR + gus_get16(var), v->len);
+        memcpy(scratch + FM_SRC_MAX, var + VAR + CA_CLEN(var), v->len);
         v->u.t = (const char *)scratch + FM_SRC_MAX;
     } else {
         v->err = (u8)e->n.hi;
@@ -229,9 +229,12 @@ static int read_cell(CaStore *s, u16 row, u16 col, CaCell *c, int code)
     c->look = e->look;
     c->clen = 0;
     c->code = NULL;
+    c->kind = 0;
+    c->row = row;
     if (c->flags & CE_CODE) {
         var = (const u8 *)b + e->var;
-        c->clen = gus_get16(var);
+        c->kind = CA_KIND(var);
+        c->clen = CA_CLEN(var);
         if (code) {
             memcpy(scratch, var + VAR, c->clen);
             c->code = scratch;
@@ -280,7 +283,7 @@ u16 ca_st_formula(CaStore *s, u16 row, u16 col, u8 *buf)
         return 0;
     if (b->e[i].key & CE_FORMULA) {
         var = (const u8 *)b + b->e[i].var;
-        n = gus_get16(var);
+        n = CA_CLEN(var);
         memcpy(buf, var + VAR, n);
     }
     mem_unlock(h);
@@ -294,7 +297,7 @@ static u16 var_size(const CaBlk *b, const CaEnt *e)
 {
     const u8 *var = (const u8 *)b + e->var;
 
-    return (u16)(e->var ? VAR + gus_get16(var) + var[2] : 0);
+    return (u16)(e->var ? VAR + CA_CLEN(var) + var[2] : 0);
 }
 
 /* An empty block at place i of the directory. */
@@ -546,7 +549,7 @@ static void set_entry(CaEnt *e, u32 key, u8 flags, const FmVal *v)
 }
 
 /* Puts code and text at the end of the free part. The room is there. */
-static void set_var(CaBlk *b, CaEnt *e, const u8 *code, u16 clen,
+static void set_var(CaBlk *b, CaEnt *e, const u8 *code, u16 clen, u8 kind,
                     const char *text, u16 tlen)
 {
     u8 *var;
@@ -557,7 +560,7 @@ static void set_var(CaBlk *b, CaEnt *e, const u8 *code, u16 clen,
     b->low = (u16)(b->low - VAR - clen - tlen);
     e->var = b->low;
     var = (u8 *)b + b->low;
-    gus_put16(var, clen);
+    gus_put16(var, (u16)(clen | (u16)kind << 10));
     var[2] = (u8)tlen;
     if (clen)
         memcpy(var + VAR, code, clen);
@@ -629,7 +632,7 @@ put:
     if (old && size && size <= was) {
         u8 *var = (u8 *)b + e->var;
 
-        gus_put16(var, clen);
+        gus_put16(var, (u16)(clen | (u16)(clen ? c->kind : 0) << 10));
         var[2] = (u8)tlen;
         if (clen)
             memcpy(var + VAR, c->code, clen);
@@ -638,7 +641,8 @@ put:
         b->waste = (u16)(b->waste + was - size);
     } else {
         b->waste = (u16)(b->waste + was);
-        set_var(b, e, c->code, clen, c->v.u.t, tlen);
+        set_var(b, e, c->code, clen, (u8)(clen ? c->kind : 0), c->v.u.t,
+                tlen);
     }
     mem_unlock(h);
     return GE_OK;
@@ -685,9 +689,12 @@ static void cell_there(const CaBlk *b, const CaEnt *e, CaCell *c)
     c->look = e->look;
     c->clen = 0;
     c->code = NULL;
+    c->kind = 0;
+    c->row = ROW(e->key);
     if (e->var) {
         p = (const u8 *)b + e->var;
-        c->clen = gus_get16(p);
+        c->clen = CA_CLEN(p);
+        c->kind = CA_KIND(p);
         c->code = p + VAR;
     }
 }
@@ -793,7 +800,8 @@ int ca_add(CaAdd *a, u16 row, u16 col, const CaCell *c)
     if (size != sizeof(CaEnt)) {
         if (clen)
             a->s->formulas++;
-        set_var(a->b, e, c->code, clen, c->v.u.t, tlen);
+        set_var(a->b, e, c->code, clen, (u8)(clen ? c->kind : 0), c->v.u.t,
+                tlen);
     }
     return GE_OK;
 }
@@ -818,7 +826,7 @@ int ca_st_result(CaStore *s, u16 row, u16 col, const FmVal *v)
             (v->type == FMV_INT ? e->n.hi == (u32)v->u.i
              : v->type == FMV_NUM ? e->n.hi == v->u.n.hi &&
                                     e->n.lo == v->u.n.lo
-             : v->type == FMV_TEXT ? memcmp(var + VAR + gus_get16(var),
+             : v->type == FMV_TEXT ? memcmp(var + VAR + CA_CLEN(var),
                                             v->u.t, tlen) == 0
              : e->n.hi == v->err)) {
             e->key &= ~(u32)CE_STATE;
@@ -831,7 +839,7 @@ int ca_st_result(CaStore *s, u16 row, u16 col, const FmVal *v)
             b->waste = (u16)(b->waste + was - tlen);
             var[2] = (u8)tlen;
             if (tlen)
-                memcpy(var + VAR + gus_get16(var), v->u.t, tlen);
+                memcpy(var + VAR + CA_CLEN(var), v->u.t, tlen);
         }
         mem_unlock(h);
         return GE_OK;
@@ -884,9 +892,100 @@ void ca_st_code(CaStore *s, u16 row, u16 col, const u8 *code)
         return;
     if (b->e[i].key & CE_CODE) {
         var = (u8 *)b + b->e[i].var;
-        memcpy(var + VAR, code, gus_get16(var));
+        memcpy(var + VAR, code, CA_CLEN(var));
     }
     mem_unlock(h);
+}
+
+u8 ca_st_kind(CaStore *s, u16 row, u16 col)
+{
+    MemH h;
+    u16 i;
+    const CaBlk *b = find(s, row, col, &h, &i);
+    u8 kind = 0;
+
+    if (!b)
+        return 0;
+    if (b->e[i].key & CE_FORMULA)
+        kind = CA_KIND((const u8 *)b + b->e[i].var);
+    mem_unlock(h);
+    return kind;
+}
+
+void ca_st_kind_set(CaStore *s, u16 row, u16 col, u8 kind)
+{
+    MemH h;
+    u16 i;
+    CaBlk *b = find(s, row, col, &h, &i);
+    u8 *var;
+
+    if (!b)
+        return;
+    if (b->e[i].key & CE_FORMULA) {
+        var = (u8 *)b + b->e[i].var;
+        var[0] = (u8)((var[0] & 3) | kind << 2);
+    }
+    mem_unlock(h);
+}
+
+int ca_st_other(CaStore *s, const FmRange *r, FmCell *at, u16 *look, u8 *kind,
+                u16 *work)
+{
+    const u32 end = KEY(r->r1, r->c1);
+    u32 key = KEY(at->row, at->col), k;
+    const CaDir *d;
+    const CaBlk *b;
+    const CaEnt *e;
+    MemH h;
+    u16 di, i, col;
+    u8 kd;
+    int more;
+
+    if (s->n == 0 || *work == 0)
+        return 0;
+    d = mem_lock(s->dir);
+    di = block_of(s, d, key);
+    mem_unlock(s->dir);
+    for (;;) {
+        d = mem_lock(s->dir);
+        more = di < s->n && d[di].first <= end;
+        h = more ? d[di].h : 0;
+        mem_unlock(s->dir);
+        if (!more)
+            return 0;
+        b = mem_lock(h);
+        for (i = entry_of(b, 0, key); i < b->n; i++) {
+            e = &b->e[i];
+            k = e->key;
+            if (k > (end | 255) || --*work == 0) {
+                mem_unlock(h);
+                return 0;
+            }
+            col = COL(k);
+            if (col < r->c0 || col > r->c1) {
+                key = KEY(col < r->c0 ? ROW(k) : ROW(k) + 1U, r->c0);
+                i = (u16)(entry_of(b, i, key) - 1);
+                continue;               /* the loop goes on to it */
+            }
+            if (k & CE_FORMULA)
+                kd = CA_KIND((const u8 *)b + e->var);
+            else if (((u8)k & TYPE) == FMV_INT || ((u8)k & TYPE) == FMV_NUM)
+                kd = 1;
+            else
+                continue;
+            if (e->look == *look && kd == *kind)
+                continue;
+            *look = e->look;
+            *kind = kd;
+            at->sheet = r->sheet;
+            at->row = ROW(k);
+            at->col = (u8)col;
+            mem_unlock(h);
+            return 1;
+        }
+        mem_unlock(h);
+        di++;
+    }
 }
 
 /* ---- going through a range ---- */

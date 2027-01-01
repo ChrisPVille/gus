@@ -8,6 +8,7 @@
 #   item MENU COMMAND... only the items of that menu
 #   topic NAME...        of the help; links to it become plain text
 #   control DIALOG ID    a control of a dialog
+#   function NAME...     not in the lists of the help ("@functions")
 #   cut STR "TEXT"...    the lines of a string that have TEXT in them
 #   change STR "A" "B"   A to B in a string
 #
@@ -42,6 +43,14 @@ command calc.links
 command calc.array
 topic calc.history calc.versions calc.arrays calc.crosstab calc.goal
 topic calc.whatif calc.links calc.formats
+# CA-19 other functions: see src/form/fmmore.c
+function ACOSH ADDRESS ASINH ATANH AVEDEV AVERAGEIFS BIN2DEC CLEAN COMBIN CORREL COSH
+function COUNTIFS COVAR CUMIPMT CUMPRINC DATEDIF DAYS360 DB DEC2BIN DEC2HEX DEVSQ
+function EFFECT FIXED FORECAST FREQUENCY GCD GEOMEAN HARMEAN HEX2DEC INDIRECT
+function INTERCEPT ISEVEN ISNONTEXT ISODD ISOWEEKNUM ISREF LCM MDETERM MINVERSE MIRR
+function MMULT MODE MROUND NETWORKDAYS NOMINAL OFFSET PERCENTILE PERCENTRANK PERMUT
+function QUARTILE RAND RANDBETWEEN RSQ SINH SLOPE SUMIFS TANH TEXTJOIN TRANSPOSE TYPE
+function WEEKNUM WORKDAY YEARFRAC
 change STR_CA_USAGE "gc csv tsv wk1 slk dbf ps" "gc csv tsv ps"
 change STR_CA_USAGE "gc csv tsv wk1 slk dbf sc." "gc csv tsv."
 cut STR_CA_USAGE "(DOS has no"

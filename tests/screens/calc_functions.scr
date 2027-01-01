@@ -1,0 +1,67 @@
+gus-screen 1
+size 80 25
+cursor 13 2
+text
+|  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
+|+================================= Workbook 1 ===============================^=+|
+||A1       =pm                                                                  ^|
+||        +------------------------------------------------------------------+  :|
+||    1   | PMT(rate, periods, present, [future], [type])                    |  :|
+||    2   | The payment for each period of a loan                            |  :|
+||    3   +------------------------------------------------------------------+  :|
+||    4                                                                         :|
+||    5                                                                         :|
+||    6                                                                         :|
+||    7                                                                         :|
+||    8                                                                         :|
+||    9                                                                         :|
+||   10                                                                         :|
+||   11                                                                         :|
+||   12                                                                         :|
+||   13                                                                         :|
+||   14                                                                         :|
+||   15                                                                         :|
+||   16                                                                         :|
+||   17                                                                         :|
+||   18                                                                         :|
+||   19                                                                         v|
+|+==============================================================================+|
+| F10 Menu  F1 Help                                   Sheet1              ENTER  |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaabaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccaaaaaaaaaaaacccccccccccccccccccccccccccccccccc|
+|cdddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeef|
+|caaaaaaaaggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaf|
+|caaaaaahhgiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiigjjf|
+|caaaaaaddgkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkgjjf|
+|caaaaaaddggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggjjf|
+|caaaaaaddddjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=70
+b mono=05 color=74
+c mono=00 color=1f sg
+d mono=00 color=17
+e mono=02 color=1f
+f mono=00 color=17 sg
+g mono=00 color=70 sg
+h mono=04 color=71
+i mono=04 color=0f
+j mono=00 color=08
+k mono=00 color=70

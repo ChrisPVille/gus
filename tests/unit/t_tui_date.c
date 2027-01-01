@@ -26,6 +26,74 @@ static const char *pick(const char *from)
     return buf;
 }
 
+/* A date as it is typed on 2026-12-29; "" if it is none. */
+static const char *typed(const char *s)
+{
+    static char buf[12];
+    i32 d = -7777777L;
+
+    if (!tui_date_read(s, day("2026-12-29"), &d)) {
+        CHECK_EQ(d, -7777777L);
+        return "";
+    }
+    gus_date_text(buf, d);
+    return buf;
+}
+
+static void test_typed(void)
+{
+    static const char *const birthday[] = {
+        "1980-03-12", "1980-3-12", "1980/3/12", "1980.03.12", "80-3-12",
+        "12 March 1980", "12 Mar 1980", "12 mar 80", "12-Mar-1980", "12. March 1980",
+        "12march1980", "March 12, 1980", "MAR 12 1980", "Mar. 12, 80", "march 12,1980",
+        "12.3.1980", "12.03.80", "12. 3. 1980", " 3/12/1980 ", "3/12/80"
+    };
+    static const char *const none[] = {
+        "", " ", "12", "1980", "March", "March 1980", "12 March 180", "30 Feb 2026",
+        "29.2.2025", "2025-02-29", "13/1/2026", "0.3.1980", "12.13.1980", "12-3-80",
+        "12 Ma 1980", "12 Marsh 1980", "12 March 1980 x", "x 12 March", "12.3.1980.",
+        "12,3,1980", "1980-03", "1980-03-12-", "1980-03-123", "12345-01-01",
+        "198-03-12", "+", "+x", "+7 days", "-7", "+100000", "someday", "today!",
+        "99999999999999999999", "3/12/", "3//12", "--", "12 12 March",
+        "1980-03-12 1980-03-12 1980-03-12 1980-03-12"
+    };
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(birthday); i++) {
+        if (strcmp(typed(birthday[i]), "1980-03-12") != 0)
+            printf("%s\n", birthday[i]);
+        CHECK_STR(typed(birthday[i]), "1980-03-12");
+    }
+    for (i = 0; i < GUS_COUNT(none); i++) {
+        if (*typed(none[i]))
+            printf("taken: %s\n", none[i]);
+        CHECK_STR(typed(none[i]), "");
+    }
+    CHECK_STR(typed("12-29"), "2026-12-29");
+    CHECK_STR(typed("29 Dec"), "2026-12-29");
+    CHECK_STR(typed("December 9"), "2026-12-09");
+    CHECK_STR(typed("29.12."), "2026-12-29");
+    CHECK_STR(typed("9.12"), "2026-12-09");
+    CHECK_STR(typed("12/9"), "2026-12-09");
+    CHECK_STR(typed("Today"), "2026-12-29");
+    CHECK_STR(typed("TOMORROW"), "2026-12-30");
+    CHECK_STR(typed("+7"), "2027-01-05");
+    CHECK_STR(typed("+99999"), "2300-10-13");
+    /* two digits */
+    CHECK_STR(typed("1.1.29"), "2029-01-01");
+    CHECK_STR(typed("1.1.30"), "1930-01-01");
+    CHECK_STR(typed("1.1.00"), "2000-01-01");
+    /* the order of the settings is for / only */
+    CHECK_EQ(tui_date_dmy, 0);
+    tui_date_dmy = 1;
+    CHECK_STR(typed("12/3/1980"), "1980-03-12");
+    CHECK_STR(typed("29/12"), "2026-12-29");
+    CHECK_STR(typed("3/13/1980"), "");
+    CHECK_STR(typed("12.3.1980"), "1980-03-12");
+    CHECK_STR(typed("12-29"), "2026-12-29");
+    tui_date_dmy = 0;
+}
+
 static void test_keys(void)
 {
     static const Step enter[] = { { SK_ENTER, NULL, 0 } };
@@ -110,6 +178,7 @@ static void test_screen(void)
 int main(int argc, char **argv)
 {
     dt_main(argc, argv);
+    GT_RUN(test_typed);
     GT_RUN(test_keys);
     GT_RUN(test_mouse);
     GT_RUN(test_screen);

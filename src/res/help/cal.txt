@@ -27,14 +27,14 @@ The agenda lists the events of six weeks. In the day view Enter on an hour witho
 See also [[cal.edit|Events]], [[cal.repeat|Repeating Events]], [[cal.cals|Several Calendars]], [[cal.people|Attendees and Invitations]], [[cal.zones|Time Zones and Working Hours]], [[cal.print|Printing]] and [[cal.import|Import and Export]].
 
 @topic cal.edit Events
-Dates can be typed as 2026-12-29, 12-29, today, tomorrow or +7 (days from today); the button behind the field shows a calendar to choose from. Times are typed as 9:30, 930 or 14. An event without an end time has no length. All day is for birthdays and holidays; such an event can last several days.
+Dates can be typed as 2026-12-29, 29 Dec, 12-29, today, tomorrow or +7 (days from today); the button behind the field shows a calendar to choose from. Times are typed as 9:30, 930 or 14. An event without an end time has no length. All day is for birthdays and holidays; such an event can last several days.
 
 A reminder is shown on the bottom line, with a beep, while GUS runs, whichever tool you are using. If GUS did not run at that time, it comes when you start it next, up to two days later. The reminders of the next month are known in advance; for that Cal has to be used once in a month.
 
 Private marks an event that others are not to read. It goes along when you export the calendar.
 
 @topic cal.repeat Repeating Events
-Choose how often under Repeats, or press Change for more: every second week, several days of the week, the last Friday of the month, an end.
+Choose how often under Repeats, or other, or press Change, for more: every second week, several days of the week, the last Friday of the month, an end.
 
 When you change or delete a repeating event, Cal asks whether you mean only this date, all of them, or this one and all later ones. With the last answer the event ends before this date and another one begins there. A date that you have changed stays as it is when you change the others later, but moves along if the whole series moves to another day. Deleting all dates deletes it, too.
 

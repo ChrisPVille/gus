@@ -129,13 +129,13 @@ void ca_put(CaEdit *e, const FmCell *at, const CaCell *c)
 
 u16 ca_need_width(CaBook *b, CaSheet *s, u16 col, const CaCell *c)
 {
-    const CaLook *l = ca_look_get(b, ca_look_at(s, col, c->look));
+    const char *fmt = ca_format_at(b, s, col, c);
     CaCell day = *c;
     char buf[64];
 
-    if (l->general || (c->v.type != FMV_INT && c->v.type != FMV_NUM))
+    if (fmt[0] == 0 || (c->v.type != FMV_INT && c->v.type != FMV_NUM))
         return 0;
-    if (strchr(l->text, 'y') != NULL) {
+    if (strchr(fmt, 'y') != NULL) {
         memset(&day.v, 0, sizeof day.v);
         day.v.type = FMV_INT;
         day.v.u.i = gus_days_from_civil(2028, 12, 28) + FM_DAY_1970;
@@ -198,6 +198,12 @@ int ca_type(CaEdit *e, const FmCell *at, const char *text, FmError *err)
     ca_put(e, at, &c);
     if (kind == FM_ENT_VALUE && fmt)
         ca_widen(e, at, &c);
+    if (kind == FM_ENT_FORMULA) {       /* room for the date it will show */
+        c.kind = ca_kind_code(e->b, at, code_buf, c.clen);
+        c.v.type = FMV_INT;
+        if (c.kind != FMK_UNKNOWN)
+            ca_widen(e, at, &c);
+    }
     return e->rc;
 }
 

@@ -5,6 +5,7 @@
  *                 formula core sees of it (FmHost)
  *     caop.c      operations on a workbook, the document type
  *     caedit.c    making operations: entries, ranges, rows, sheets, names
+ *     cakind.c    how the result of a formula shows without a format
  *     cacalc.c    compiling, dependencies and recalculation in idle slices
  *     cafile.c    reading the .gc format (docs/formats/gc.md)
  *     casave.c    writing it, at once or in slices
@@ -50,7 +51,9 @@
 #define CA_PROP_MAX 900         /* bytes of the value of a property, too */
 #define CA_BOOK 0xFF            /* in place of a sheet: the workbook */
 
-/* A look: a number format and a style. Cells and columns have the number of
+/* A look: a number format and a style. Without a format (the text is empty) a
+ * number shows as General, but the result of a formula as what it gives
+ * (cakind.c); the format "General" was chosen, and is for both. Cells and columns have the number of
  * one; 0 is the plain one. It is kept as its text in the file: the format, a
  * tab, words of the style ("bold", "left", "right", "center" and others that
  * a later version may know), and after another tab whatever a line of a file
@@ -62,6 +65,7 @@ typedef struct CaLook {
     u8 general;                 /* the format is General */
     u8 used;                    /* a cell or column has it, or had it since
                                  * the file was opened: it is saved */
+    u8 kind;                    /* cakind.c; 0: not asked for yet */
 } CaLook;
 
 #define CL_BOLD 0x04
@@ -156,6 +160,12 @@ typedef struct CaBook {
     u8 clock;                   /* volatile formulas want the time */
     u8 sources;                 /* there may be cells with CE_SOURCE */
     FmCell at;                  /* how far compiling or collecting is */
+    /* what formulas give (cakind.c) */
+    u16 kind_look[CA_KINDS];    /* from FMK_HOST on: looks with the format */
+    u8 kind_class[CA_KINDS];
+    u8 nkinds;
+    u8 rekind;                  /* found out again for what is calculated */
+    u8 rough;                   /* some are not known: rounds to find them */
     /* Called when cells look different; r->sheet, all of r. layout is 0 or
      * CA_LAYOUT: rows, columns or widths have changed, or the set of sheets.
      * CA_PROPERTY: no cell, but a property of the sheet, like a chart. */
@@ -246,6 +256,27 @@ u16 ca_look_text(const CaBook *b, u16 look, char *buf);
 /* A look like `look` with another format (NULL: the same) or other bits in
  * mask; what else its text holds stays. */
 int ca_look_with(CaBook *b, u16 look, const char *fmt, u8 mask, u8 bits);
+
+/* The format a cell shows a number in: its own, its column's, or what its
+ * formula gives; "" is General. c is as ca_st_read has given it. */
+const char *ca_format_at(CaBook *b, CaSheet *s, u16 col, const CaCell *c);
+
+/* ---- cakind.c ---- */
+/* The format of a kind. */
+const char *ca_kind_text(const CaBook *b, u8 kind);
+#define CA_ROUGH 8              /* so many rounds through all formulas */
+/* For ca_format_at: the format that goes with c->kind. */
+const char *ca_kind_format(CaBook *b, const CaSheet *s, u16 col,
+                           const CaCell *c);
+/* What the formula of a cell gives (FMK_*), which the cell keeps; 0: that
+ * would take too long now. */
+u8 ca_kind_find(CaBook *b, const FmCell *at);
+/* The same for a code that is in no cell yet. */
+u8 ca_kind_code(CaBook *b, const FmCell *at, const u8 *code, u16 len);
+/* Forgets it and finds it out again. 1 if it is another. */
+int ca_kind_again(CaBook *b, const FmCell *at);
+/* For each formula in idle time: finds it out if it is not known. */
+void ca_kind_idle(CaBook *b, const FmCell *at);
 
 /* Names. */
 CaName *ca_name(const CaBook *b, u16 id);       /* NULL: no such number */

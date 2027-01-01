@@ -608,6 +608,7 @@ static APART int take_cells(Loader *l, const u8 *p, const u8 *end,
             else if (type == FMV_NUM)
                 c.v.u.n = n;
             c.look = back->look;
+            c.kind = 0;
             c.clen = clen;
             c.code = code;
             if (ca_add(a, row, col, &c))

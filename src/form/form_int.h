@@ -191,7 +191,6 @@ u8 fm_code_flags(const u8 *code, u16 len);      /* FMF_* of its functions */
 
 /* ---- functions (fmfunc.c) ---- */
 #define FN_IF 0xFF              /* IF is not in the tables: it has jumps */
-int fm_func_find(const char *name, u16 len);    /* its number, or -1 */
 const FmFuncDef *fm_func_def(u8 id);
 extern const FmFuncDef fm_if_def;
 

@@ -240,6 +240,14 @@ static void all_selected(void)
     CHECK(dlg->ctl[dlg->focus].st & CS_SELALL);
 }
 
+static void refocus(void)
+{
+    CHECK_EQ(tui_dlg_focused(dlg), ID_TEST_TEXT);
+    CHECK(!(dlg->ctl[dlg->focus].st & CS_SELALL));
+    tui_dlg_focus(dlg, ID_TEST_TEXT);   /* as after a message about it */
+    all_selected();
+}
+
 static void see_scrolled(void)
 {
     CHECK(tk_shows(CY + 1, "stuvwxyz"));
@@ -274,6 +282,11 @@ static void test_edit(void)
     static const Step wipe[] = {
         { SK_BKSP, 0, 0 }, { SK_BKSP, 0, 0 }, { SK_ENTER, 0, 0 }
     };
+    static const Step again[] = {
+        { 'a', 0, 0 }, { 'b', 0, 0 }, { 0, 0, refocus }, { 'c', 0, 0 },
+        { 'd', 0, 0 }, { 0, 0, refocus }, { SK_END, 0, 0 }, { 'e', 0, 0 },
+        { SK_ENTER, 0, 0 }
+    };
     static const Step num[] = {
         { SK_TAB, 0, 0 }, { '1', 0, 0 }, { 'x', 0, 0 }, { '-', 0, 0 },
         { '2', 0, 0 }, { '3', 0, 0 }, { '4', 0, 0 }, { '5', 0, 0 },
@@ -294,6 +307,9 @@ static void test_edit(void)
     tui_dlg_focus(dlg, ID_TEST_TEXT);
     TRY(wipe, IDOK);
     CHECK_STR(text_of(ID_TEST_TEXT), "");
+    TRY(again, IDOK);
+    CHECK_STR(text_of(ID_TEST_TEXT), "cde");
+    tui_dlg_set_text(dlg, ID_TEST_TEXT, "");
     TRY(num, IDOK);
     CHECK_STR(text_of(ID_TEST_NUM), "12345");
     CHECK_STR(text_of(ID_TEST_PASS), "xyz");

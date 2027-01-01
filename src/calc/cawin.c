@@ -308,6 +308,7 @@ static u16 put_cell(CaWin *w, CaSheet *s, CaLine *l, u16 i, const CaCell *c,
         own = ca_look_at(s, w->vcol[i], 0);
     look = ca_look_get(b, own);
     if (num && look->general && look->bits == 0 && wide > 1 &&
+        (!(c->flags & CE_FORMULA) || c->kind == FMK_PLAIN) &&
         x + wide <= w->width) {         /* most cells */
         room = (u16)(wide - 1);
         n = c->v.type == FMV_NUM ? fm_general(&c->v.u.n, room, buf)
@@ -413,6 +414,7 @@ static void make_part(CaWin *w, CaLine *l, u16 row, u16 i0, u16 i1)
     u16 i = i0, x = w->vx[i0], n = (u16)(w->vx[i1 + 1] - x);
     u16 over = 0, was = 0, r, col;      /* a longer text, in column `was` */
     u8 bits = 0;
+    FmCell at;
 
     if (!l->bad) {
         memset(l->text + x, ' ', n);
@@ -434,6 +436,16 @@ static void make_part(CaWin *w, CaLine *l, u16 row, u16 i0, u16 i1)
         l->info[i] = CI_FILLED;
         if (over)
             put_over(w, l, was, over, bits);
+        if (c.kind == FMK_UNKNOWN && (c.flags & CE_FORMULA) &&
+            (c.v.type == FMV_INT || c.v.type == FMV_NUM)) {
+            /* The first time. Nothing may be locked meanwhile. */
+            ca_walk_end(&walk);
+            at.sheet = w->sheet;
+            at.row = row;
+            at.col = (u8)col;
+            c.kind = (u8)GUS_MAX(ca_kind_find(w->d->b, &at), FMK_PLAIN);
+            ca_walk_at(&walk, &s->st, row, (u16)(col + 1));
+        }
         c.code = NULL;
         over = put_cell(w, s, l, i, &c, &bits);
         was = i;
@@ -1463,9 +1475,12 @@ static int idle(TuiWin *win)
     }
     if (w->cond_due && !ca_calc_needed(w->d->b))
         rules_due(w);
-    if (w->due && tui_win_active() == win) {
+    if ((w->due | w->fh_due) && tui_win_active() == win) {
+        if (w->fh_due)
+            ca_fhelp_idle(w);
+        if (w->due)
+            show_status(w);
         w->due = 0;
-        show_status(w);
     }
     return 0;
 }
@@ -1567,6 +1582,9 @@ static int event(TuiWin *win, const TuiEvent *ev)
 
     switch (ev->type) {
     case TUI_EV_RESIZE:
+        if (w->fhelp != NULL)
+            ca_fhelp_close(w);
+        w->fh_due = 1;
         if (place(w) != GE_OK)
             tui_status_msg(tui_str(STR_ED_NOMEM));
         w->due = 1;
@@ -1575,6 +1593,8 @@ static int event(TuiWin *win, const TuiEvent *ev)
         w->due = 1;
         return 1;
     case TUI_EV_BLUR:
+        if (w->fhelp != NULL)
+            ca_fhelp_close(w);
         leave_status();
         return 1;
     case TUI_EV_MOUSE:
@@ -1659,6 +1679,8 @@ static void destroy(TuiWin *win)
             *p = w->next;
             break;
         }
+    if (w->fhelp != NULL)
+        ca_fhelp_close(w);
     lines_free(w);
     mem_pfree(w);
     d->views--;

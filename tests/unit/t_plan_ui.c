@@ -205,15 +205,22 @@ static void test_chart(void)
 
 static void test_done(void)
 {
+    char said[80];
+
     pt_file("f.grf", pt_house);
     pt_mem("f.grf");
     pt_go(9);
     pt_type(" ");
     CHECK_STR(pt_get(set(), 9, PF_STATUS), "done");
     CHECK_STR(rows(0), "5 6 3 8 4 1 7");
+    /* It is gone from the list: the last line says what happened. */
+    gus_strlcpy(said, "Done: ", sizeof said);
+    gus_strlcat(said, pt_get(set(), 9, PF_TITLE), sizeof said);
+    gus_strlcat(said, "   Ctrl+Z Undo", sizeof said);
+    CHECK(dt_sees(said));
     pt_go(6);
     pt_type(" ");
-    CHECK(dt_sees("The next one is due 2027-01-06"));
+    CHECK(dt_sees("next due 2027-01-06   Ctrl+Z Undo"));
     CHECK_STR(rows(0), "5 3 8 4 6 1 7");
     pt_key(SK_CTRL | 'Z');
     pt_key(SK_CTRL | 'Z');
@@ -452,6 +459,11 @@ static void test_add(void)
     pt_with(CMD_PLAN_CAPTURE, "Third /tomorrow");
     CHECK_STR(pt_get(set(), 3, PF_DUE), "2026-12-30");
     CHECK(dt_sees("Added to your tasks: Third"));
+    pt_with(CMD_PLAN_CAPTURE, "Fourth /someday");
+    CHECK(dt_sees("No date: /someday is not a day"));
+    CHECK_STR(pt_get(set(), 4, PF_TITLE), "Fourth /someday");
+    pt_with(CMD_PLAN_NEW, "Fifth /12-32");      /* and in the window */
+    CHECK(dt_sees("No date: /12-32 is not a day"));
     due_n = 0;
     due_ids = 0;
     CHECK_EQ(plan_each_due(0, 99999L, on_due, NULL), GE_OK);

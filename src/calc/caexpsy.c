@@ -113,7 +113,7 @@ int ca_slk_save(CaBook *b, u8 sheet, const FmRange *r, IoWr *w)
     FmCell at, to;
     CaCell c;
     CaCol col;
-    u16 i, look;
+    u16 i, look, kind;
     u8 flags;
 
     if (o == NULL)
@@ -129,6 +129,25 @@ int ca_slk_save(CaBook *b, u8 sheet, const FmRange *r, IoWr *w)
         else
             for (p = l->text; *p; p++)
                 put(w, *p);
+        io_puts(w, o->eol);
+    }
+    /* What formulas give, behind them: first all of it is found out. */
+    at.sheet = sheet;
+    at.row = r->r0;
+    at.col = r->c0;
+    while (at.row <= r->r1 && ca_st_next(&s->st, r, &at, CA_FORMULAS, &flags)) {
+        ca_kind_idle(b, &at);
+        if (at.col < r->c1) {
+            at.col++;
+        } else {
+            at.col = r->c0;
+            at.row++;
+        }
+    }
+    for (i = FMK_DATE; i < b->nkinds; i++) {
+        io_puts(w, "P;P");
+        for (p = ca_kind_text(b, (u8)i); *p; p++)
+            put(w, *p);
         io_puts(w, o->eol);
     }
     io_printf(w, "B;Y%u;X%u%s", (unsigned)(r->r1 - r->r0 + 1),
@@ -147,9 +166,14 @@ int ca_slk_save(CaBook *b, u8 sheet, const FmRange *r, IoWr *w)
         to.row = (u16)(at.row - r->r0);
         to.col = (u8)(at.col - r->c0);
         look = ca_look_at(s, at.col, c.look);
-        if (look) {
-            l = ca_look_get(b, look);
-            io_printf(w, "F;P%u;FG0%s;Y%u;X%u%s", (unsigned)look,
+        l = ca_look_get(b, look);
+        kind = 0;
+        if (l->general && *ca_format_at(b, s, at.col, &c) != 0)
+            kind = (u16)(b->nlooks + ca_st_kind(&s->st, at.row, at.col) -
+                         FMK_DATE);
+        if (look || kind) {
+            io_printf(w, "F;P%u;FG0%s;Y%u;X%u%s",
+                      (unsigned)(kind ? kind : look),
                       (l->bits & CL_ALIGN) == FM_ALIGN_LEFT ? "L"
                       : (l->bits & CL_ALIGN) == FM_ALIGN_RIGHT ? "R"
                       : (l->bits & CL_ALIGN) == FM_ALIGN_CENTER ? "C" : "G",

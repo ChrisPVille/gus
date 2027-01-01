@@ -161,6 +161,93 @@ static void test_repeat(void)
     ca_end();
 }
 
+/* "other..." in the list of rules asks for one; Cancel leaves what was there. */
+static void test_other(void)
+{
+    static const Step other[] = {
+        { 0, "\0337", 0 }, { 0, "Yoga", 0 }, { 0, "\033h", 0 }, { 0, "ow", 0 },
+        { 0, "\033e3", 0 }, { 0, "\r", 0 }, { 0, "\r", 0 }
+    };
+    static const Step leave[] = {
+        { 0, "\0337", 0 }, { 0, "Chess", 0 }, { 0, "\033h", 0 }, { 0, "o", 0 },
+        { 0, "\033", 0 }, { 0, "\r", 0 }
+    };
+
+    ca_write("o.grf", ca_head, NULL);
+    ca_tty("o.grf");
+    RUN(leave);
+    ca_drain();
+    CHECK_EQ(count(), 1);
+    CHECK_STR(ca_get(1, CF_TITLE), "Chess");
+    CHECK_STR(ca_get(1, CF_REPEAT), "");
+    RUN(other);
+    ca_drain();
+    CHECK_EQ(count(), 2);
+    CHECK_STR(ca_get(2, CF_REPEAT), "FREQ=WEEKLY;INTERVAL=3");
+    ca_end();
+}
+
+/* 1 if all cells of an area have the colours of a selection, and the cursor is not
+ * to be seen in it. */
+static int marked(int x, int y, int cw, int ch)
+{
+    const TuiWin *win = cl_wins->win;
+    int i, k, cx, cy, shape;
+
+    tui_update();
+    scr_mem_cursor(&cx, &cy, &shape);
+    for (k = y; k < y + ch; k++)
+        for (i = x; i < x + cw; i++)
+            if (scr_cell(win->client.x0 + i, win->client.y0 + k)->color !=
+                SCR_ATTR_COLOR(tui_attr(TR_TEXT_SEL)))
+                return 0;
+    return shape == 0;
+}
+
+static int day_marked(i32 day)
+{
+    int x, y, cw, ch;
+
+    cl_cell(cl_wins, (int)(day - cl_wins->g.first), &x, &y, &cw, &ch);
+    return marked(x, y, cw - 1, ch);
+}
+
+/* The highlight is one area: all of the day in the month, all of the line in the
+ * other views. */
+static void test_highlight(void)
+{
+    int x, y, cw, ch;
+
+    ca_book("hl.grf");
+    ca_mem("hl.grf");
+    CHECK_EQ(cl_wins->view, CL_MONTH);
+    CHECK(day_marked(TODAY) && !day_marked(TODAY - 1));
+    CHECK(dt_sees("12 Lunch w"));               /* no minutes at a full hour */
+    ca_cmd(CMD_EDIT_LEFT);
+    CHECK(day_marked(TODAY - 1) && !day_marked(TODAY));
+    tui_damage_all();
+    CHECK(day_marked(TODAY - 1) && !day_marked(TODAY));
+    ca_goto("2026-12-30");
+    CHECK(dt_sees("22:15 Nigh"));
+    CHECK(day_marked(TODAY + 1) && !day_marked(TODAY - 1));
+    ca_goto("2027-02-03");
+    CHECK(day_marked(TODAY + 36));
+    ca_cmd(CMD_CAL_TODAY);
+    ca_cmd(CMD_CAL_WEEK);
+    cl_cell(cl_wins, (int)(TODAY - cl_wins->g.first), &x, &y, &cw, &ch);
+    CHECK(marked(x, y, cw, 1) || marked(x, y + 1, cw, 1));
+    ca_cmd(CMD_EDIT_DOWN);
+    CHECK(marked(x, y + cl_wins->pick + 1, cw, 1));
+    ca_cmd(CMD_CAL_AGENDA);
+    CHECK(marked(0, CL_HEAD + cl_wins->cur - cl_wins->top,
+                 tui_win_width(cl_wins->win), 1));
+    ca_cmd(CMD_CAL_DAY);
+    CHECK(marked(0, CL_HEAD + cl_wins->cur - cl_wins->top,
+                 cl_right(cl_wins) ? cl_right(cl_wins) - 2
+                                   : tui_win_width(cl_wins->win), 1));
+    ca_end();
+}
+
 /* One date of a series, and all of them. */
 static i32 day_of(const char *text)
 {
@@ -370,7 +457,7 @@ static void test_large(void)
 
     ca_tty("big.grf");
     CHECK_EQ(count(), BIG);
-    CHECK(dt_sees("8:00 Even"));
+    CHECK(dt_sees("8 Event "));
     ca_key('d');
     CHECK_STR(ca_cur(), "Event 376");
     ca_goto("2025-12-18");              /* the first one */
@@ -500,6 +587,8 @@ int main(int argc, char **argv)
     GT_RUN(test_moving);
     GT_RUN(test_events);
     GT_RUN(test_repeat);
+    GT_RUN(test_other);
+    GT_RUN(test_highlight);
     GT_RUN(test_series);
     GT_RUN(test_own);
     GT_RUN(test_large);

@@ -40,6 +40,11 @@ def total(group, limit=0):
     return sum(r[3] for r in LEDGER if r[2] == group and r[3] > limit)
 
 
+def sum_shown(n):
+    """A sum has the format of its cells where that fits into the column."""
+    return lambda scr: str(n) in str(scr) or "${:,}.00".format(n) in str(scr)
+
+
 @V3.step("the bills, with a sheet and names for the rates", "CA-6 CA-2 CA-10")
 def _(w):
     s = w.s
@@ -276,9 +281,9 @@ def _(w):
     d.choose("ID_CA_F_OP", "equal to", 1)
     d.fill("ID_CA_F_A", "rent")
     d.ok("Rows shown: 12 of ")
-    s.wait(Gone("music"), Gone("food"), str(total("hall")))
+    s.wait(Gone("music"), Gone("food"), sum_shown(total("hall")))
     s.menu("d", "f", "f")
-    s.wait("music", "food", str(sum(r[3] for r in LEDGER)))
+    s.wait("music", "food", sum_shown(sum(r[3] for r in LEDGER)))
     s.settle()
     cell(w, "H1:H2")
     s.palette("calc.clear.all")

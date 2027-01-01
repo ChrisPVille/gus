@@ -406,7 +406,8 @@ static void put_cell(Wk1Out *o, IoWr *w, const FmRange *r, u16 row, u16 col,
 {
     const CaLook *l = ca_look_get(o->b, ca_look_at(o->b->sheet[o->sheet], col,
                                                    c->look));
-    const u8 fmt = format_of(l->general ? "" : l->text);
+    const u8 fmt = format_of(ca_format_at(o->b, o->b->sheet[o->sheet],
+                                           col, c));
     FmCell at;
     FmNum x;
     u8 num[8];

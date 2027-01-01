@@ -4,7 +4,7 @@ cursor 26 5
 text
 |  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
 |+--------------------------------- Workbook 1 ---------------------------------+|
-||A1       1                                                                    ^|
+||A1:A3    1                                                                    ^|
 ||         +----------------------- Page Setup -----------------------+ G       #|
 ||    1    |                                                          |         :|
 ||    2    |  Paper:       a4         v   (*) Portrait  ( ) Landscape |         :|

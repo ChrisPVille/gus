@@ -46,6 +46,8 @@ FIELDS
 
 A field you enter with Tab is selected: typing replaces its text, an arrow key keeps it. Home and End go to its ends. Longer text scrolls inside the field.
 
+Dates can be typed in many ways: 1980-03-12, 12 March 1980, 12-Mar-80, March 12, 1980, 12.3.1980, and today, tomorrow or +7 for the day in a week. Without a year it is this one: 12 Mar, 03-12. 12/3/1980 is the 3rd of December; with the line date.order=dmy in your settings file gus.ini it is the 12th of March. Of two digits for the year, 30 to 99 are 1930 to 1999, and 00 to 29 are 2000 to 2029.
+
 LISTS
 
   Up, Down          choose a line

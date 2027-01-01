@@ -343,7 +343,7 @@ a year below 1900 has 1900 added.
 | Typed | Format it gets |
 |---|---|
 | `2026-12-29`, `2026/12/29` | `yyyy-mm-dd` |
-| `12/29/2026`, `12/29/26`, `12/29` (this year) | `m/d/yyyy`; with the setting day first: `29/12/2026`, `d/m/yyyy` |
+| `12/29/2026`, `12/29/26`, `12/29` (this year) | `m/d/yyyy`; with the setting `date.order=dmy`: `29/12/2026`, `d/m/yyyy` |
 | `29 Dec 2026`, `29-Dec-26`, `29 December`, `Dec 29, 2026` | `d mmm yyyy` |
 | `Dec 2026` | `mmm yyyy` |
 | `13:45`, `13:45:30`, `1:45 pm`, `1 pm` | `h:mm`, `h:mm:ss`, `h:mm AM/PM` |
@@ -388,6 +388,30 @@ Other letters need quotes. Other characters stand for themselves. A number
 that does not fit into the column, or a date below 0, is a row of `#`.
 Without an alignment numbers go right, text left, booleans and errors to the
 centre.
+
+### The format of a result
+
+A cell with a formula and no format of its own, nor one of its column, shows its
+result in the format that the formula implies. Nothing of it is in a file, and a
+format that is chosen, `General` included, always comes first.
+
+| Formula | Format |
+|---|---|
+| a cell, `IF`, `IFERROR`, `MIN`, `MAX`, `SUM`, `AVERAGE`, `+` and `-` of cells with one format | that format; with others, or a number without one, General |
+| date + number, number + date, date - number | that of the date |
+| date - date; `*`, `/`, `^` | General |
+| date + time | `yyyy-mm-dd hh:mm` |
+| `TODAY`, `DATE`, `DATEVALUE` | `yyyy-mm-dd` |
+| `EDATE`, `EOMONTH`, `WORKDAY` | that of the first argument, or `yyyy-mm-dd` |
+| `NOW` | `yyyy-mm-dd hh:mm` |
+| `TIME`, `TIMEVALUE` | `h:mm` |
+| `SUM` of times | `[h]:mm` |
+| others | General |
+
+Of a range the first 1,000 cells decide. Where such a format does not fit into the
+column, or would show a date or time below 0, General is used. It follows when a cell
+that the formula refers to gets another format. What a formula implies is kept in six
+spare bits of the length of its byte code: a cell takes no more memory for it.
 
 ## Functions
 

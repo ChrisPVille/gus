@@ -177,7 +177,9 @@ static int work_out(TuiDlg *d)
         else
             tui_error(tui_str(STR_AC_TITLE), r);
         tui_say(note);
-        tui_dlg_focus(d, ID_AC_EXPR);
+        /* Typing goes on behind what is wrong. */
+        if (tui_dlg_focused(d) != ID_AC_EXPR)
+            tui_dlg_focus(d, ID_AC_EXPR);
         return 0;
     }
     if (memo->n == KEEP) {

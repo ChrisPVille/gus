@@ -42,7 +42,7 @@ OVL := \
 	fnfind+fnwalk+fnscan+dksearch fnindex fnbuild \
 	ntmain+ntwin+ntindex+ntscan+ntnote+ntkeep ntcmd+ntlink ntfile ntout ntexp \
 	ntbatch nttmpl ntcheck ntpub applink \
-	recfile recload recidx rechead rectext recset recval recview recop recform+reccsv recprint \
+	recfile recload recidx rechead rectext recset recval+tui_dread recview recop recform+reccsv recprint \
 	reclist+recbook recsay cdsay cdmain cdtext+cdpick cdconv+cdvcard \
 	cdgroup cdfield cddup cdhist \
 	plmain+plshow+plkeys plcmd pltree+pldone plquick pldate pltext+plchart plsay \
@@ -56,7 +56,7 @@ OVL := \
 	caarr camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
 	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \
 	carule+cahide catest+cafunc cahist canote cafilt cavers \
-	cafile casave cacsv caedit caop cabook castore cacalc \
+	cafile casave cacsv caedit caop cabook castore cacalc cakind+fmkind cafhelp \
 	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep fmcard \
 	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
 	fmmore+ffsub fmarr ffarr+ffpair ffmany ffmore ffday \
@@ -104,7 +104,7 @@ OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_l
 	t_wr_note t_wr_find t_spellwr t_wr_sug t_wr_batch t_wr_tty \
 	t_wr_rtf t_wr_merge t_wr_tmpl t_wr_book t_wr_thes t_wr_style t_wr_link t_wr_struc \
 	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_calcpow \
-	t_calc_rules t_calc_hist t_calc_rui t_calc_more t_calc_123 \
+	t_calc_rules t_calc_hist t_calc_rui t_calc_more t_calc_fhelp t_calc_kind t_calc_123 \
 	t_cal t_cal_tty t_cal_io t_cal_zone t_cards_more t_links t_gus_links t_clip_use \
 	t_appdoc t_desk_files t_desk_home t_desk_pack t_desk_more t_desk_pane t_desk_tty t_desk_view \
 	t_plan t_plan_ui t_plan_tty t_plan_io \

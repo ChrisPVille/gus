@@ -4,7 +4,7 @@ cursor 17 5
 text
 |  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
 |+================================= Workbook 1 ===============================^=+|
-||B2       1200                                                                 ^|
+||B2:B4    1200                                                                 ^|
 ||          A         B         C         D         E         F         G       #|
 ||    1 Budget                                                                  :|
 ||    2 Rent       1,200.00                                                     :|

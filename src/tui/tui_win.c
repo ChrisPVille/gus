@@ -530,6 +530,13 @@ TuiWin *tui_win_open(const TuiWinClass *cls, const char *title, int x, int y,
     return n;
 }
 
+TuiWin *tui_win_hint(const TuiWin *w, const TuiWinClass *cls, int x, int y,
+                     int cw, int ch, void *data)
+{
+    return tui_win_create(cls, NULL, w->client.x0 + x, w->client.y0 + y, cw, ch,
+                          TW_POPUP | TW_FRAME | TWI_PASSIVE, data);
+}
+
 void tui_win_destroy(TuiWin *w)
 {
     TuiWin *u;

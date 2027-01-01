@@ -4,7 +4,7 @@ cursor 8 2
 text
 |  File  Edit  Contact  View  Tools  Window  Help                                |
 |------------------------------------ t.grf -------------------------------------|
-|Find: lo                                                                       ^|
+|Find: lo                                                       Ctrl+A shows all^|
 |Last name        Company          Phone        | Last name    Lovelace         :|
 |Babbage, Charles Difference Engi> 020 7946 0001| First name   Ada              :|
 |Lovelace, Ada                     020 7946 0002| Phone        020 7946 0002    :|

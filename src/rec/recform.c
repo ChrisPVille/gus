@@ -111,9 +111,17 @@ static void read_ctl(TuiDlg *d, Form *m, int i, char *buf)
     }
 }
 
+/* 1 for a day that is long ago, as a birthday: then the examples are, too. */
+static int long_ago(const RecField *f)
+{
+    return strcmp(f->name, "bday") == 0 || strcmp(f->name, "anniv") == 0;
+}
+
 static int refuse(TuiDlg *d, const Form *m, int i, int type)
 {
     u16 why = (u16)(type < 0 ? STR_REC_TOO_LONG
+                    : type == REC_T_DATE && long_ago(info(m, i))
+                        ? STR_REC_BAD_DAY
                     : type == REC_T_DATE ? STR_REC_BAD_DATE
                     : type == REC_T_TIME ? STR_REC_BAD_TIME
                     : type == REC_T_STAMP ? STR_REC_BAD_STAMP

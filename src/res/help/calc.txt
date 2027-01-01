@@ -74,6 +74,8 @@ A formula begins with =. It calculates with + - * / ^ (power) and % (hundredths)
 
 While you type a formula, the arrow keys behind an operator or a parenthesis choose a cell; hold Shift for a range. Its name appears in the formula.
 
+A box under the entry line helps. Behind = or an operator it lists the functions, names and sheets that begin with what you have typed: Up and Down choose one, Tab or Enter puts it into the formula, Esc closes the list. Between the parentheses of a function the box shows its arguments, the present one marked; those in square brackets can be left out. The line calc.helper=0 in your settings file gus.ini turns this off. In the linear mode for screen readers there is no box: Ctrl+^ (Where Am I) tells the argument.
+
 REFERENCES
 
 B2 is a cell, B2:D9 a range, Costs!B2 a cell of the sheet Costs. When a formula is copied, B2 keeps its distance: it becomes B3 one row lower. $B$2 always stays B2; F4 (Esc 4) puts the $ in.
@@ -101,6 +103,8 @@ ERRORS
 
 @topic calc.format Formats and Widths
 Number Format in the Format menu says how numbers are shown; the value stays as it is. Choose one or type a code: 0 is a digit that is always there, # one only if needed, a comma groups thousands. #,##0.00 shows 1,234.50. yyyy-mm-dd shows a date. Behind a semicolon is the format of negative numbers.
+
+A formula whose cell has no format shows its result like the cells it uses: a date and 7 give a date, a sum of amounts is an amount, and a date less a date a number. A format that you choose always comes first; choose General to see the plain number.
 
 A number that does not fit into its column is shown as ###. Column Width sets the width, Best Width makes the column as wide as it needs. Select whole columns to give all their cells a format.
 

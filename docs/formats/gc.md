@@ -34,7 +34,7 @@ Before the first `%sheet` they are of the workbook, behind it of that sheet.
 |---|---|
 | `%rev N` | revision of the document service |
 | `%code N` | version of the byte code in this file (`fm_code_version`) |
-| `%look N FORMAT<TAB>STYLE` | a look, N from 1; numbers may be left out. FORMAT is a number format code, empty for General. STYLE is words: `left`, `right`, `center`, `bold`, `unlocked` (can be changed on a protected sheet), `hidden` (a protected sheet does not show the formula) |
+| `%look N FORMAT<TAB>STYLE` | a look, N from 1; numbers may be left out. FORMAT is a number format code, empty for none of its own (a formula then shows as what it gives: formula.md, "The format of a result"), `General` if that was chosen. STYLE is words: `left`, `right`, `center`, `bold`, `unlocked` (can be changed on a protected sheet), `hidden` (a protected sheet does not show the formula) |
 | `%name N NAME [SHEET RANGE]` | a name; without a range it is not defined, but a formula uses it |
 | `%sheet N NAME` | begins a sheet. N, 0-63, is its number in `%name`; the sheets stand in the order of their tabs |
 | `%col LETTERS WIDTH LOOK` | a column; 0: the usual width or look |

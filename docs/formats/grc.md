@@ -201,5 +201,8 @@ Help text lives in `src/res/help/*.txt`, compiled by `grc.py` into one
 Title` starts a topic; text follows as paragraphs; `[[name|shown text]]`
 is a link. `@index word, other word` lines within a topic name further words
 under which it is to be found. The compiler adds a topic `index` with a link to
-each topic under its title and its words, sorted. The same sources produce the
-printed manual, `gus help --print` or `--export` (`src/app/appman.c`).
+each topic under its title and its words, sorted. A line `@functions A D` stands
+for the functions of Calc from A to D, made from the strings `STR_FN_*` of
+`src/res/func.grc`, which the helper of the entry line shows as well. The same
+sources produce the printed manual, `gus help --print` or `--export`
+(`src/app/appman.c`).

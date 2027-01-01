@@ -194,6 +194,7 @@ class Compiler:
         self.where = ("?", 0)
         self.block = None       # handler of lines inside a block
         self.out_cmds, self.out_items = {}, {}      # left out: name -> where,
+        self.out_funcs = set()
         self.out_topics = {}                        # (menu, command) -> where
         self.out_text = []      # (cut or change, string, words, where)
 
@@ -213,6 +214,8 @@ class Compiler:
                     self.out_cmds.update((x, self.where) for x in t[1:])
                 elif t[0] == "topic":
                     self.out_topics.update((x, self.where) for x in t[1:])
+                elif t[0] == "function":
+                    self.out_funcs.update(t[1:])
                 elif t[0] == "item" and len(t) > 2:
                     self.out_items.update(((t[1], x), self.where) for x in t[2:])
                 elif t[0] == "control" and len(t) == 3:
@@ -220,7 +223,7 @@ class Compiler:
                 elif t[0] in ("cut", "change") and len(t) > 2 and (t[0] == "cut" or len(t) == 4):
                     self.out_text.append((t[0], t[1], t[2:], self.where))
                 else:
-                    self.error("expected: command, item, topic, control, cut or change, and names")
+                    self.error("expected: command, item, topic, function, control, cut or change, and names")
 
     def leave_out(self):
         """Called when all files are read. A command keeps its number, but has
@@ -736,6 +739,11 @@ class Compiler:
                 topic["words"] += [(w.strip(), self.where) for w in
                                    line[7:].split(",") if w.strip()]
                 continue
+            m = re.match(r"@functions\s+([A-Z])\s+([A-Z])$", line)
+            if m and topic:
+                # The strings come later: see functions().
+                topic["lines"].append((m.groups(), self.where))
+                continue
             if line.startswith("@"):
                 m = re.match(r"@topic\s+([a-z0-9.]+)\s+(\S.*)$", line)
                 if not m:
@@ -756,6 +764,20 @@ class Compiler:
                                        self.where))
             elif line:
                 self.error("text before the first @topic")
+
+    def functions(self, lines):
+        """Puts the functions of Calc from one letter to another, with what they
+        do, in the place of a line "@functions A F": the strings STR_FN_*."""
+        for line, where in lines:
+            if not isinstance(line, tuple):
+                yield line, where
+                continue
+            for name, text in self.strings:
+                if name.startswith("STR_FN_") and line[0] <= name[7] <= line[1] and \
+                        name[7:] not in self.out_funcs:
+                    head, does = text.split("\n")[:2]
+                    yield "  " + head, where
+                    yield "      " + does, where
 
     def help_text(self, topic):
         """The body: one line per paragraph, indented lines kept as they
@@ -784,7 +806,7 @@ class Compiler:
                 self.error("link to unknown topic '%s'" % name)
             return "\1%s\2%s\3" % (name, m.group(2) or name)
 
-        for line, where in topic["lines"]:
+        for line, where in self.functions(topic["lines"]):
             if gone(line):
                 continue
             if line == "" or line[0] == " ":

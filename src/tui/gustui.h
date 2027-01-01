@@ -182,6 +182,11 @@ typedef struct TuiWinClass {
  * memory. */
 TuiWin *tui_win_open(const TuiWinClass *cls, const char *title,
                      int x, int y, int w, int h, u16 flags, void *data);
+/* A framed box that only shows something beside what is typed in w, and never gets
+ * the keys: w goes on having them, and closes it. x and y are in the client area
+ * of w, for the corner of the frame. */
+TuiWin *tui_win_hint(const TuiWin *w, const TuiWinClass *cls, int x, int y,
+                     int cw, int ch, void *data);
 /* Asks can_close, then destroys. Returns 0 if the class refused. */
 int tui_win_close(TuiWin *w);
 void *tui_win_data(const TuiWin *w);
@@ -459,7 +464,11 @@ int tui_dlg_get_check(TuiDlg *d, int id);
 void tui_dlg_set_radio(TuiDlg *d, int id);
 int tui_dlg_get_radio(TuiDlg *d, int id);
 void tui_dlg_enable(TuiDlg *d, int id, int on);
+/* The text of a field is selected when it gets the focus, by any way, and by
+ * this call also if it has it: typing replaces it. tui_dlg_focused() is the id of
+ * the control that has it, 0: none. */
 void tui_dlg_focus(TuiDlg *d, int id);
+int tui_dlg_focused(const TuiDlg *d);
 /* Lists and combos get their rows from a callback: text of row i into buf.
  * Call again to change the count; rows are re-read when painted. */
 typedef void (*TuiListFn)(void *ctx, u16 row, char *buf, u16 size);
@@ -589,6 +598,19 @@ int tui_pick(const char *title, const char *const *items, int n, int sel);
  * *day (days since 1970, gusdate.h) is highlighted first; GUS_DAY_NONE:
  * today. title NULL: "Date". Returns 1 if a day was chosen, else *day stays. */
 int tui_date_pick(const char *title, i32 *day);
+/* Reads a date as it is typed (tui_dread.c), the same for all fields:
+ *     1980-03-12, 1980/3/12        the year first
+ *     12 March 1980, 12-Mar-80, March 12, 1980     three letters are enough
+ *     12.3.1980                    with points the day is first
+ *     12/3/1980                    in the order of tui_date_dmy
+ *     today, tomorrow, +7          from today
+ * The year may be missing: this one (12-29 is month and day, 29.12. the other way
+ * round). Of two digits 00 to 29 are 2000 to 2029, 30 to 99 are 1930 to 1999.
+ * Returns 1, or 0 for anything else; blanks around it do not count. */
+int tui_date_read(const char *s, i32 today, i32 *day);
+/* 1: 12/3 is the 12th of March, 0: the 3rd of December. The setting
+ * "date.order" is dmy or mdy, which is the default. */
+extern u8 tui_date_dmy;
 /* Names of a month (1 to 12) and a weekday (0 = Sunday), cut to size - 1
  * letters: size 4 gives "Jan", "Mon". */
 void tui_month_name(int month, char *buf, u16 size);

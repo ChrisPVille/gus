@@ -4,7 +4,7 @@ cursor 34 13
 text
 |  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
 |+--------------------------------- Workbook 1 ---------------------------------+|
-||B1                                                                            ^|
+||B1:B3                                                                         ^|
 ||          A         B         C         D         E         F         G       :|
 ||    1 +-------------------------- Validation --------------------------+      :|
 ||    2 |                                                                |      :|

@@ -47,7 +47,7 @@ Type what is to be done and Enter. Words with a sign in front say more:
   #phone       a tag; there can be more than one
   !high        priority, also !low
 
-"Pay the rent /12-31 @Home !high" is a task "Pay the rent". A word that means nothing of this kind stays in the title.
+"Pay the rent /12-31 @Home !high" is a task "Pay the rent". A word that means nothing of this kind stays in the title; if it began with / the last line says that it is not a day.
 
 In the outline the new task comes after the highlighted one and its subtasks, New Subtask puts it under the highlighted one. On the board it goes to the column of the highlight. If a single list is shown, it goes to that list.
 

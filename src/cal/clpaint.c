@@ -101,6 +101,8 @@ static void short_text(const ClWin *w, const ClItem *t, char *buf, u16 size)
     } else if (!(t->flags & CLI_ALL)) {
         cl_time((int)t->from, buf + n);
         n = (u16)(n + strlen(buf + n));
+        if (t->from % 60 == 0)
+            n -= 3;                     /* "19" is enough */
         buf[n++] = ' ';
     } else if (n > 0) {
         buf[n++] = ' ';
@@ -211,7 +213,7 @@ static void month_line(const ClWin *w, int y)
             if (i != CL_NONE)
                 short_text(w, &w->g.item[i], buf,
                            (u16)GUS_MIN(cw, (int)sizeof buf));
-            put(w, x, y, cw - 1, buf, a);
+            put(w, x, y, cw - 1, buf, d == w->day ? tui_attr(TR_TEXT_SEL) : a);
         } else {
             buf[0] = (char)(day < 10 ? ' ' : '0' + (u16)day / 10U);
             buf[1] = (char)('0' + (u16)day % 10U);
@@ -228,16 +230,8 @@ static void month_line(const ClWin *w, int y)
                 gus_strlcpy(buf + n, more, (u16)(sizeof buf - n));
                 n += (int)strlen(more);
             }
-            if (d == w->day) {
-                /* The number alone, but on a colour screen the whole line. */
-                put(w, x, y, 3, buf, tui_attr(TR_TEXT_SEL));
-                put(w, x + 3, y, cw - 4, n > 3 ? buf + 3 : "",
-                    tui_attr(scr_caps()->colors ? TR_TEXT_SEL
-                             : TR_HEADING));
-            } else {
-                put(w, x, y, cw - 1, buf,
-                    m == month ? tui_attr(TR_HEADING) : a);
-            }
+            put(w, x, y, cw - 1, buf, d == w->day ? tui_attr(TR_TEXT_SEL)
+                : m == month ? tui_attr(TR_HEADING) : a);
         }
         tw_put(w->win, x + cw - 1, y, ' ', tui_attr(TR_TEXT));
     }
@@ -267,6 +261,8 @@ static int first_line(const ClWin *w, int off, int lines)
         ? w->pick - lines + 1 : 0;
 }
 
+/* Without colours, and so perhaps on a serial line, only the first column of a
+ * row is highlighted: the same as in the lists of the kit. */
 static void week_day(const ClWin *w, int off, int y0, int y1)
 {
     int x, y, cw, ch, line, k, top, here = w->g.first + off == w->day, n;
@@ -289,7 +285,8 @@ static void week_day(const ClWin *w, int off, int y0, int y1)
             put(w, x, y, DATE_W, buf, here && w->pick < 0 ? sel
                 : tui_attr(cl_work_day(w->g.first + off) &&
                            !cl_holiday(w, off) ? TR_HEADING : TR_TEXT_DIM));
-            put(w, x + DATE_W, y, cw - DATE_W, "", a);
+            put(w, x + DATE_W, y, cw - DATE_W, "",
+                here && w->pick < 0 && scr_caps()->colors ? sel : a);
             continue;
         }
         k = top + line - 1;
@@ -372,12 +369,13 @@ static void row_line(const ClWin *w, int row, int y, int width)
         gus_date_text(buf + 4, w->g.first + t->off);
         memmove(buf + 4, buf + 9, 6);
     }
-    put(w, 0, y, x, buf, sel && t == NULL ? tui_attr(TR_TEXT_SEL)
+    put(w, 0, y, x, buf, sel && (t == NULL || scr_caps()->colors) ? tui_attr(TR_TEXT_SEL)
         : tui_attr(w->view == CL_DAY && !working(w, (int)r->hour)
                    ? TR_TEXT_DIM : TR_HEADING));
     if (t == NULL) {
         buf[0] = 0;
-        put(w, x, y, width - x, goes_on(w, (int)r->hour) ? "|" : "", a);
+        put(w, x, y, width - x, goes_on(w, (int)r->hour) ? "|" : "",
+            sel && scr_caps()->colors ? tui_attr(TR_TEXT_SEL) : a);
         return;
     }
     cl_span(t, buf, sizeof buf);

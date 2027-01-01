@@ -427,6 +427,7 @@ static int format_dialog(CaWin *w)
     CaBook *b = w->d->b;
     CaSheet *s = ca_sheet(b, w->sheet);
     const CaLook *l;
+    const char *now;
     TuiArg arg;
     TuiDlg *d;
     CaCell c;
@@ -436,6 +437,9 @@ static int format_dialog(CaWin *w)
 
     (void)ca_st_value(&s->st, w->row, w->col, &c);
     l = ca_look_get(b, ca_look_at(s, w->col, c.look));
+    now = l->general ? formats[0] : l->text;
+    if (*ca_format_at(b, s, w->col, &c))
+        now = ca_format_at(b, s, w->col, &c);       /* as its formula says */
     f.b = b;
     f.v = c.v;
     if (c.v.type != FMV_NUM && c.v.type != FMV_INT) {
@@ -447,9 +451,9 @@ static int format_dialog(CaWin *w)
         return GE_NOMEM;
     tui_dlg_list(d, ID_CA_FORMATS, GUS_COUNT(formats), format_row, NULL);
     for (i = 0; i < GUS_COUNT(formats); i++)
-        if (strcmp(formats[i], l->general ? formats[0] : l->text) == 0)
+        if (strcmp(formats[i], now) == 0)
             tui_dlg_set_sel(d, ID_CA_FORMATS, i);
-    tui_dlg_set_text(d, ID_CA_CODE, l->general ? formats[0] : l->text);
+    tui_dlg_set_text(d, ID_CA_CODE, now);
     id = ca_dlg_run(d, "calc.format");
     tui_dlg_get_text(d, ID_CA_CODE, code, sizeof code);
     tui_dlg_free(d);

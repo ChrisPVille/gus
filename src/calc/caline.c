@@ -8,11 +8,9 @@
 #include "ca_more.h"
 #include "gusres.h"
 
-#define TEXT_X 9                /* where the text begins */
-
 static u16 room(const CaWin *w)
 {
-    return (u16)GUS_MAX(tui_win_width(w->win) - TEXT_X, 1);
+    return (u16)GUS_MAX(tui_win_width(w->win) - CA_TEXT_X, 1);
 }
 
 void ca_line_fill(CaWin *w)
@@ -35,22 +33,28 @@ void ca_line_paint(CaWin *w)
     /* A VT100 would get a whole line of blanks underlined. */
     const ScrAttr a = tui_attr(w->mode == CM_READY || !scr_caps()->colors
                                ? TR_TEXT : TR_FIELD);
-    char name[12];
+    char name[12], sel[24];
     u16 n = (u16)fm_col_name(w->col, name), k;
     const u16 most = room(w);
+    FmRange r;
 
     gus_utoa(w->row + 1UL, name + n);
+    if (w->sel && !w->whole && w->mode == CM_READY) {   /* or what is selected */
+        ca_sel(w, &r);
+        if (ca_range_text(w->d->b, &r, 0, 0, sel, sizeof sel) < CA_TEXT_X)
+            strcpy(name, sel);
+    }
     n = (u16)strlen(name);
     tw_puts(w->win, 0, 0, name, tui_attr(TR_TEXT));
-    tw_fill(w->win, n, 0, TEXT_X - n, 1, ' ', tui_attr(TR_TEXT));
+    tw_fill(w->win, n, 0, CA_TEXT_X - n, 1, ' ', tui_attr(TR_TEXT));
     k = (u16)GUS_MIN(w->len - w->off, most);
-    tw_putn(w->win, TEXT_X, 0, (const u8 *)w->text + w->off, k, a);
-    tw_fill(w->win, TEXT_X + k, 0, most - k, 1, ' ', a);
+    tw_putn(w->win, CA_TEXT_X, 0, (const u8 *)w->text + w->off, k, a);
+    tw_fill(w->win, CA_TEXT_X + k, 0, most - k, 1, ' ', a);
 }
 
 void ca_line_cursor(CaWin *w)
 {
-    tui_win_cursor(w->win, TEXT_X + w->cur - w->off, 0, 1);
+    tui_win_cursor(w->win, CA_TEXT_X + w->cur - w->off, 0, 1);
 }
 
 /* After a change from character `from` on, or a movement: shows it. */
@@ -58,6 +62,7 @@ static void show(CaWin *w, u16 from)
 {
     const u16 most = room(w), off = w->off;
 
+    w->fh_due = 1;
     if (w->cur < off)
         w->off = (u16)(w->cur > 8 ? w->cur - 8 : 0);
     else if (w->cur - off >= most)
@@ -65,8 +70,8 @@ static void show(CaWin *w, u16 from)
     if (w->off != off)
         from = w->off;
     if (from < 0xFFFF)
-        ca_paint_line(w, from < w->off ? TEXT_X
-                                       : TEXT_X + from - w->off);
+        ca_paint_line(w, from < w->off ? CA_TEXT_X
+                                       : CA_TEXT_X + from - w->off);
     ca_line_cursor(w);
 }
 
@@ -113,6 +118,7 @@ void ca_line_begin(CaWin *w, int mode, u16 ch)
         ca_line_fill(w);
     }
     w->same = ch == 0;
+    w->fh_shut = 0;
     w->line_due = 0;
     if (w->row != w->top)
         ca_show_cell(w, w->row, w->col);
@@ -123,6 +129,8 @@ void ca_line_begin(CaWin *w, int mode, u16 ch)
 
 static void ready(CaWin *w)
 {
+    if (w->fhelp != NULL)
+        ca_fhelp_close(w);
     mode_is(w, CM_READY);
     w->line_due = 1;
     ca_cursor(w);
@@ -158,6 +166,9 @@ int ca_line_accept(CaWin *w)
     rc2 = ca_end(&e);
     if (rc == GE_FORMAT) {
         w->cur = GUS_MIN(err.pos, w->len);
+        if ((err.why == FMP_PAREN && w->text[w->cur] != ')') ||
+            err.why == FMP_STRING)
+            w->cur = w->len;            /* where the missing one goes */
         mode_is(w, CM_EDIT);
         show(w, 0xFFFF);
         tui_status_msg(tui_str((u16)(STR_CA_FE_SYNTAX + err.why
@@ -208,6 +219,13 @@ void ca_line_insert(CaWin *w, const char *s, u16 n)
         show(w, at);
     if (w->mode == CM_POINT)
         mode_is(w, CM_ENTER);
+}
+
+void ca_line_replace(CaWin *w, u16 from, u16 to, const char *s)
+{
+    take_out(w, from, to);
+    (void)put_in(w, from, s, (u16)strlen(s));
+    show(w, from);
 }
 
 void ca_line_char(CaWin *w, u16 ch)
@@ -357,6 +375,8 @@ int ca_line_key(CaWin *w, u16 key)
     const u16 base = (u16)(key & ~SK_SHIFT);
     u16 i, row, col;
 
+    if (w->fhelp != NULL && ca_fhelp_key(w, key))
+        return 1;
     if (key == SK_ESC) {
         ca_line_cancel(w);
         return 1;

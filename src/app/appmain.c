@@ -245,6 +245,7 @@ void app_apply_look(void)
         tui_theme_set(c->colors ? "blue" : "mono");
     if (tui_keymap_set(app_setting("keymap", "auto")) != GE_OK)
         tui_keymap_set(c->tier == 2 ? "cua" : "vt100");
+    tui_date_dmy = app_setting("date.order", "")[0] == 'd';
 }
 
 /* Start-up reserves the working memory; making it resident takes seconds

@@ -61,6 +61,25 @@ static void test_find(void)
     ct_key(SK_CTRL | 'A');
     CHECK_EQ(rec_view_count(cd_wins->view), 5);
     CHECK_EQ(cd_wins->find[0], 0);
+    CHECK(dt_sees("All contacts") && !dt_sees("shows all"));
+    /* It says that not all are shown, and what shows them. Ctrl+F begins
+     * another text, and Enter without one shows all. */
+    ct_cmd(CMD_CARDS_FIND);
+    ct_type("555");
+    ct_key(SK_ENTER);
+    CHECK(dt_sees("Find: 555") && dt_sees("Ctrl+A shows all"));
+    ct_cmd(CMD_CARDS_FIND);
+    ct_type("hop");
+    CHECK_STR(cd_wins->find, "hop");
+    CHECK_EQ(rec_view_count(cd_wins->view), 1);
+    ct_key(SK_ENTER);
+    gus_strlcpy(cd_wins->tag, "maths", sizeof cd_wins->tag);
+    ct_cmd(CMD_CARDS_FIND);
+    CHECK(dt_sees("Category: maths") && dt_sees("Ctrl+A shows all"));
+    ct_key(SK_ENTER);
+    CHECK(!cd_wins->finding && cd_wins->find[0] == 0 && cd_wins->tag[0] == 0);
+    CHECK_EQ(rec_view_count(cd_wins->view), 5);
+    CHECK(dt_sees("All contacts") && !dt_sees("shows all"));
     /* Nothing found: no record, and commands on one do nothing. */
     ct_cmd(CMD_CARDS_FIND);
     ct_type("zzz");
