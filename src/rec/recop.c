@@ -290,6 +290,7 @@ static int apply_record(RecSet *s, const Op *o)
     rec_ix_changed(s, no);
     rec_keys_changed(s, no);
     rec_views_added(s, no);
+    s->hit = o->id;
     return GE_OK;
 }
 
@@ -367,6 +368,7 @@ static int apply_bulk(RecSet *s, const Op *o)
         bulk_drop(s, o->id, i, 1);
     if (sort)
         rec_views_resort(s);
+    s->hit = o->id;
     return rc;
 }
 
@@ -437,6 +439,7 @@ int rec_type_apply(void *model, const u8 *op, u16 n)
         rec_ix_changed(s, no);
         rec_keys_changed(s, no);
         rec_views_changed(s, no, (int)o.field);
+        s->hit = o.id;
         return GE_OK;
     case 'p':
     case 'P':

@@ -327,6 +327,39 @@ static void test_later(u16 n)
     ca_end();
 }
 
+/* What undo brings back has the highlight: an event, a date of a series. */
+static void test_back(void)
+{
+    static const Step one[] = { { 0, "\0338", 0 }, { 0, "\r", 0 } };
+    int n, i;
+
+    ca_book("bk.grf");
+    ca_tty("bk.grf");
+    n = count();
+    ca_cmd(CMD_CAL_AGENDA);
+    ca_goto("2026-12-29");
+    for (i = 0; i < 9 && strcmp(ca_cur(), "Dentist") != 0; i++)
+        ca_cmd(CMD_EDIT_DOWN);
+    ca_cmd(CMD_CAL_DELETE);
+    CHECK_STR(ca_cur(), "Call Alan");
+    ca_cmd(CMD_EDIT_UNDO);
+    CHECK_STR(ca_cur(), "Dentist");
+    ca_cmd(CMD_CAL_DELETE);
+    CHECK_STR(ca_get(2, CF_TITLE), "");
+    ca_cmd(CMD_EDIT_UNDO);
+    ca_goto("2027-01-05");
+    CHECK_STR(ca_cur(), "Team meeting");
+    RUN(one);
+    ca_drain();
+    CHECK(strcmp(ca_cur(), "Team meeting") != 0 ||
+          cl_wins->day != TODAY + 7);
+    ca_cmd(CMD_EDIT_UNDO);
+    CHECK_STR(ca_cur(), "Team meeting");
+    CHECK_EQ(cl_wins->day, TODAY + 7);
+    CHECK_EQ(count(), n);
+    ca_end();
+}
+
 static void test_series(void)
 {
     static const Step one[] = {
@@ -590,6 +623,7 @@ int main(int argc, char **argv)
     GT_RUN(test_repeat);
     GT_RUN(test_other);
     GT_RUN(test_highlight);
+    GT_RUN(test_back);
     GT_RUN(test_series);
     GT_RUN(test_own);
     GT_RUN(test_large);

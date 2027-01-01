@@ -443,8 +443,10 @@ int rec_book_save_as(RecBook *b);       /* asks for the name */
 void rec_book_caption(const RecBook *b, TuiWin *w);
 /* A change made by the user: says why it failed. */
 int rec_book_did(RecBook *b, int status);
-/* edit.undo and edit.redo. */
-void rec_book_undo(RecBook *b, int redo);
+/* edit.undo and edit.redo. Returns the id of the record that came back or was
+ * changed, 0 if there is none: the highlight goes there, as the next key is
+ * meant for what the user sees change. */
+u32 rec_book_undo(RecBook *b, int redo);
 /* Opens a file that others own for a look-up, or shares it if it is open: it is
  * read only, takes no lock and tells the user nothing (CD-2). */
 int rec_book_peek(RecBook **out, const DocType *type, const char *path);

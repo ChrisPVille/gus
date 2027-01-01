@@ -336,14 +336,18 @@ int rec_book_did(RecBook *b, int status)
     return status;
 }
 
-void rec_book_undo(RecBook *b, int redo)
+u32 rec_book_undo(RecBook *b, int redo)
 {
-    int rc = redo ? doc_redo(b->doc) : doc_undo(b->doc);
+    int rc;
 
+    b->set->hit = 0;
+    rc = redo ? doc_redo(b->doc) : doc_undo(b->doc);
     if (rc == GE_NOTFOUND)
         tui_status_msg(tui_str(redo ? STR_REC_NO_REDO : STR_REC_NO_UNDO));
     else
         rec_book_did(b, rc);
+    return rc == GE_OK && rec_find(b->set, b->set->hit) != REC_NONE
+           ? b->set->hit : 0;
 }
 
 /* ================= for the session ================= */

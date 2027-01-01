@@ -92,6 +92,7 @@ static void show(ClWin *w, int cal, u32 id, i32 day)
 {
     RecNo no = rec_find(w->cal[cal]->set, id);
 
+    w->gone = 0;
     if (no != REC_NONE && cl_nearest(w->cal[cal], no, day, &day))
         cl_goto_date(w, cal, id, day);
 }
@@ -553,6 +554,7 @@ static void remove_event(ClWin *w)
         : cl_delete_all(c, rec_id(c->set, t.no));
     if (did(c, rc) != GE_OK)
         return;
+    w->gone = t.day;
     app_undo_msgf(tui_str(STR_CL_DELETED), name);
 }
 
@@ -1068,7 +1070,9 @@ int cl_command(ClWin *w, u16 cmd, const TuiArg *arg)
         break;
     case CMD_EDIT_UNDO:
     case CMD_EDIT_REDO:
-        rec_book_undo(w->cal[w->last]->book, cmd == CMD_EDIT_REDO);
+        show(w, w->last, rec_book_undo(w->cal[w->last]->book,
+                                       cmd == CMD_EDIT_REDO),
+             w->gone ? w->gone : w->day);
         break;
     case CMD_VIEW_NEWWINDOW:
         new_window(w);

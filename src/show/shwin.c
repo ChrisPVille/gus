@@ -762,9 +762,24 @@ static int new_window(ShWin *w)
     return rc;
 }
 
+/* The slide that undo or redo changed; before it there were `was`. */
+static u16 touched(ShWin *w, u16 was)
+{
+    ShDeck *k = sh_deck(w);
+    const u32 pos = ed_pos(w->w.v);     /* behind what came back */
+    ShSlide s;
+
+    if (sh_count(k) > was && pos > 0)
+        return sh_slide_at(k, pos - 1);
+    sh_slide(k, sh_slide_at(k, pos), &s);
+    /* Two that change places end there. */
+    return sh_count(k) == was && s.from == pos ? w->sel : s.no;
+}
+
 static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
 {
     ShWin *w = data(win);
+    u16 was = 0;
     int rc;
 
     if (w->view == SV_OUTLINE) {
@@ -794,9 +809,12 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
         return rc;
     if (w->view != SV_OUTLINE && wants_text(w, cmd))
         sh_view(w, SV_OUTLINE);
+    if (w->view != SV_OUTLINE)
+        was = sh_count(sh_deck(w));
     rc = wr_win_command(win, cmd, arg);
     if (w->view != SV_OUTLINE && w->stale == ST_NEW)
-        sh_changed(w, w->sel);  /* undo */
+        sh_changed(w, cmd == CMD_EDIT_UNDO || cmd == CMD_EDIT_REDO
+                      ? touched(w, was) : w->sel);
     return rc;
 }
 

@@ -355,6 +355,34 @@ static void test_two_windows(void)
     pt_end();
 }
 
+/* What undo brings back or changes has the highlight, in the list, and on the
+ * board in the column where it is then. */
+static void test_back(void)
+{
+    pt_file("bk.grf", pt_house);
+    pt_mem("bk.grf");
+    pt_go(3);
+    pt_type(" ");
+    CHECK_STR(rows(0), "5 9 6 8 4 1 7");
+    CHECK_EQ(pt_cur(), 8);
+    pt_cmd(CMD_EDIT_UNDO);
+    CHECK_EQ(pt_cur(), 3);
+    pt_cmd(CMD_PLAN_DELETE);
+    CHECK_STR(rows(0), "5 9 6 8 4 1 7");
+    pt_go(7);
+    (void)tui_cmd(CMD_EDIT_UNDO, NULL);
+    (void)tui_cmd(CMD_PLAN_DELETE, NULL);
+    pt_drain();
+    CHECK_STR(rows(0), "5 9 6 8 4 1 7");
+    pt_cmd(CMD_EDIT_UNDO);
+    pt_cmd(CMD_PLAN_BOARD);
+    pt_go(3);
+    pt_type(" ");
+    pt_cmd(CMD_EDIT_UNDO);
+    CHECK_EQ(pt_cur(), 3);
+    pt_end();
+}
+
 /* Keys pressed at once after a large plan was opened. */
 static void test_early(void)
 {
@@ -590,6 +618,7 @@ int main(int argc, char **argv)
     GT_RUN(test_dialogs);
     GT_RUN(test_hasty);
     GT_RUN(test_two_windows);
+    GT_RUN(test_back);
     GT_RUN(test_early);
     GT_RUN(test_add);
     GT_RUN(test_reminders);

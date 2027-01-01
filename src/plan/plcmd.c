@@ -1205,6 +1205,7 @@ static int on_view_cmd(PlWin *w, u16 cmd, const TuiArg *arg)
 
 static int on_file(PlWin *w, u16 cmd, const TuiArg *arg)
 {
+    u32 id;
     int rc;
 
     switch (cmd) {
@@ -1261,7 +1262,9 @@ static int on_file(PlWin *w, u16 cmd, const TuiArg *arg)
 #endif
     case CMD_EDIT_UNDO:
     case CMD_EDIT_REDO:
-        rec_book_undo(w->book, cmd == CMD_EDIT_REDO);
+        id = rec_book_undo(w->book, cmd == CMD_EDIT_REDO);
+        pl_seek(w, id);
+        (void)rec_list_show(pl_list(w), id);
         break;
     default:
         return GE_UNSUPPORTED;
