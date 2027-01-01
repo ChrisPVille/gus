@@ -726,12 +726,13 @@ def _(w):
     w.home()
     s.key("Alt+c")
     d = w.dlg("DLG_SETTINGS")
-    d.choose("ID_SET_KEYS", "lotus", 4)
+    d.choose("ID_SET_KEYS", "1-2-3", 4)
     d.ok()
     w.new("Calc", "READY")
     for t in ("one", "two", "three"):
         entry(w, t)
-    cell(w, "A2")
+    goto = "F5" if s.can("F5") else "Alt+:"     # as 1-2-3 has it
+    cell(w, "A2", goto)
     s.type("/")
     s.wait("Worksheet", "Range", "Copy", "Move", "File")
     s.settle()
@@ -751,9 +752,9 @@ def _(w):
     s.settle()
     s.key("Esc")
     s.wait("READY", Gone("Worksheet"))
-    cell(w, "B1")
+    cell(w, "B1", goto)
     entry(w, "1234.5")
-    cell(w, "B1")
+    cell(w, "B1", goto)
     s.type("/")
     s.wait("Worksheet")
     for c in "RFC":
@@ -762,7 +763,7 @@ def _(w):
     s.settle(1.0)
     s.key("Enter")                      # the range
     s.wait("$1,234.50", "READY")
-    w.save("lotus.gc")
+    w.save("lotus.gc", key="Ctrl+W")     # this map goes on from the classic one
 
     def check(files):
         got = [r[0] for r in gc_read(w, files["lotus.gc"])]

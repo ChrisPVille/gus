@@ -394,14 +394,14 @@ class Week:
         self.s.key("Enter")
         self.s.settle()
 
-    def save(self, name=None, what=None):
+    def save(self, name=None, what=None, key="Save"):
         """The Save key; with a name, for the first time. Until "saved" shows."""
         s = self.s
         try:                    # the status line lags behind the typing
             s.wait(lambda scr: re.search(r"\*$|changed$", scr.row(scr.rows - 1)), what=False, secs=5)
         except Stuck:
             pass                # nothing to save
-        s.key("Save")
+        s.key(key)
         if name:
             s.wait("Save As")
             s.settle()

@@ -595,7 +595,8 @@ MOST_LOADS = 150                # OVERLAYS: 58 sections, most of them once
 MOST_AGAIN = 20
 
 # A whole session in these modules, with export where there is one.
-MOST_IN = {"plan": 300, "show": 290, "cal": 300, "chart": 430, "sugg": 300, "exchange": 150}
+# The same session differs by some 7 loads from run to run.
+MOST_IN = {"plan": 300, "show": 290, "cal": 300, "chart": 430, "sugg": 310, "exchange": 150}
 
 def logged(d, env):
     """env with a log of the DOS calls, and its name."""

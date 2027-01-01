@@ -24,7 +24,7 @@ def _(w):
     s.key("Alt+c")
     s.wait("Settings", "Key map")
     s.settle()
-    w.tab(6)
+    s.key("Alt+n")              # DOS has fewer fields before it
     s.type("Ann Miller")
     w.tab()
     s.type("AM")
@@ -154,10 +154,10 @@ def _(w):
 
 # ---- Calc ----
 
-def cell(w, a):
+def cell(w, a, key="Ctrl+G"):
     """Go To."""
     s = w.s
-    s.key("Ctrl+G")
+    s.key(key)
     s.wait("Cell, range or name")
     s.settle()
     s.type(a)

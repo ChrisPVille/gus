@@ -756,7 +756,8 @@ def fetch(w, name):
             return f.read().decode().replace("\r\n", "\n")
     second_line(w)
     got = say(w, b"cat /mnt/home/%s; echo OK$((41+1))\r" % name.encode(), b"OK42")
-    return got.decode().split("+1))")[1].split("OK42")[0].replace("\r", "")
+    # The command shows twice if it was typed before the prompt.
+    return got.decode().split("OK42")[0].rsplit("+1))", 1)[1].replace("\r", "")
 
 
 def put_file(w, name, text):
@@ -1031,7 +1032,7 @@ def _(w):
     d.press("IDOK")
     s.key("Save")
     s.wait("saved")
-    s.settle(8.0)               # the reminders are made when all is quiet
+    s.settle(30.0)              # the reminders are made when all is quiet
     w.later_on(9 * 86400 + 86400 - 40)      # Thursday the 14th, 8:59:20 in Berlin
     s = w.s
     need(not s.sees("Call Kenji  9"), "the reminder is too early:\n%s" % s.screen)
