@@ -102,7 +102,7 @@ A formula begins with =. It calculates with + - * / ^ (power) and % (hundredths)
 
 While you type a formula, the arrow keys behind an operator or a parenthesis choose a cell; hold Shift for a range. Its name appears in the formula.
 
-A box under the entry line helps. Behind = or an operator it lists the functions, names and sheets that begin with what you have typed: Up and Down choose one, Tab or Enter puts it into the formula, Esc closes the list. Between the parentheses of a function the box shows its arguments, the present one marked; those in square brackets can be left out. The line calc.helper=0 in your settings file gus.ini turns this off. In the linear mode for screen readers there is no box: Ctrl+^ (Where Am I) tells the argument.
+A box under the entry line helps. Behind = or an operator it lists the functions, names and sheets that begin with what you have typed: Up and Down choose one, Tab or Enter puts it into the formula, Esc closes the list. Between the parentheses of a function the box shows its arguments, the present one marked; those in square brackets can be left out. Formula helper in the [[settings|settings]] turns this off. In the linear mode for screen readers there is no box: Ctrl+^ (Where Am I) tells the argument.
 
 REFERENCES
 

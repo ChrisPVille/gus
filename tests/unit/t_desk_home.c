@@ -333,6 +333,47 @@ static void test_settings_more(void)
     td_end();
 }
 
+/* The order of typed dates counts at once; the helper of Calc can be off. */
+static void test_settings_dates(void)
+{
+    static const Step turn[] = {
+        { SK_ALT | 'r', 0, 0 }, { ' ', 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_ENTER, 0, 0 }, { SK_ALT | 'f', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+    static const Step only[] = { { SK_ENTER, 0, 0 } };
+    i32 day = 0;
+
+    td_mem();
+    CHECK_EQ(tui_date_dmy, 0);
+    ASKING(only, td_cmd(CMD_DESK_SETTINGS, NULL));
+    CHECK_STR(app_setting("date.order", "none"), "none");
+    CHECK_STR(app_setting("calc.helper", "none"), "none");
+    ASKING(turn, td_cmd(CMD_DESK_SETTINGS, NULL));
+    CHECK_STR(app_setting("date.order", ""), "dmy");
+    CHECK_STR(app_setting("calc.helper", ""), "0");
+    CHECK(tui_date_read("12/3/1980", 0, &day));
+    CHECK_EQ(day, gus_days_from_civil(1980, 3, 12));
+    /* The dialog shows both, so OK alone keeps them, and back again. */
+    ASKING(only, td_cmd(CMD_DESK_SETTINGS, NULL));
+    CHECK_STR(app_setting("date.order", ""), "dmy");
+    CHECK_STR(app_setting("calc.helper", ""), "0");
+    {
+        static const Step back[] = {
+            { SK_ALT | 'r', 0, 0 }, { ' ', 0, 0 }, { SK_UP, 0, 0 },
+            { SK_ENTER, 0, 0 }, { SK_ALT | 'f', 0, 0 }, { SK_ENTER, 0, 0 }
+        };
+
+        ASKING(back, td_cmd(CMD_DESK_SETTINGS, NULL));
+    }
+    CHECK_STR(app_setting("date.order", ""), "mdy");
+    CHECK_STR(app_setting("calc.helper", ""), "1");
+    CHECK_EQ(tui_date_dmy, 0);
+    app_setting_set("date.order", NULL);
+    app_setting_set("calc.helper", NULL);
+    CHECK(tk_consistent());
+    td_end();
+}
+
 static const char *fpu_text;
 
 static void see_fpu(void)
@@ -489,6 +530,7 @@ int main(int argc, char **argv)
     GT_RUN(test_open_new);
     GT_RUN(test_settings);
     GT_RUN(test_settings_more);
+    GT_RUN(test_settings_dates);
     GT_RUN(test_fpu);
     GT_RUN(test_paths);
     GT_RUN(test_about);

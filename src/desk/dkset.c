@@ -21,7 +21,8 @@ static Choice choices[] = {
     { ID_SET_KEYS, "keymap", "auto\nvt100\ncua\nwordstar\nlotus",
       STR_SET_KEYS },
     { ID_SET_DRIVER, "print.driver", "ps\npcl\ntext", STR_SET_DRIVERS },
-    { ID_SET_PAPER, "paper", "a4\nletter\nlegal\na5", STR_SET_PAPERS }
+    { ID_SET_PAPER, "paper", "a4\nletter\nlegal\na5", STR_SET_PAPERS },
+    { ID_SET_DATES, "date.order", "mdy\ndmy", STR_SET_DATES }
 };
 
 typedef struct Field {
@@ -113,6 +114,12 @@ static void store_days(TuiDlg *d, int *status)
     store("desk.days", buf, status);
 }
 
+/* The box that helps with formulas in Calc is there unless it is turned off. */
+static int helper_on(void)
+{
+    return app_setting_num("calc.helper", 1) != 0;
+}
+
 void dk_settings(void)
 {
     TuiDlg *d = tui_dlg_create(DLG_SETTINGS, set_proc, NULL);
@@ -130,6 +137,7 @@ void dk_settings(void)
     for (i = 0; i < GUS_COUNT(fields); i++)
         tui_dlg_set_text(d, fields[i].id, app_setting(fields[i].key, ""));
     tui_dlg_set_num(d, ID_SET_DAYS, dk_days());
+    tui_dlg_set_check(d, ID_SET_HELPER, helper_on());
 #if defined(__NetBSD__) && defined(__m68k__)
     tui_dlg_set_text(d, ID_SET_FPU, tui_str(fpu_state()));
 #endif
@@ -150,6 +158,8 @@ void dk_settings(void)
             store(fields[i].key, buf, &status);
         }
         store_days(d, &status);
+        if (tui_dlg_get_check(d, ID_SET_HELPER) != helper_on())
+            store("calc.helper", helper_on() ? "0" : "1", &status);
     }
     tui_dlg_free(d);
     if (id == IDOK) {
