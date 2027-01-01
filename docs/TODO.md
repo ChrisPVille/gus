@@ -96,11 +96,13 @@ where the result is different it is given.
   its pages while the file manager was open already; the count now waits until a window of the document, or its
   preview, is in front (wr_idle, wrmain.c). It also waits behind dialogs: the status line may have no page
   number for as long as one is open.
-- Write no longer runs from two floppies of 720 KB: GUS.EXE with Desk and Write is 166 KB too large for
-  one. Nor does it run from one of 1.44 MB any more (2027-01-01): GUS.EXE, GUS.HLP, ENGLISH.GSD and MORE.OVL are 58,880 bytes
-  too large. Two of 1.44 MB work (`INSTALL /F:A:,B:`, checked by dist-check). INSTALL /F without drives and the text of
-  INSTALL /? still promise one disk, and it ends with "there is not enough room" (to_floppies, install.c). The set of 720 KB has three disks, LT-7 says two.
-- Resident memory: 205,826 of 208,896 bytes are used. A module that nobody
+- Write runs from two floppies of 1.44 MB in two drives (2027-01-01): GUS.EXE and MORE.OVL, and GUS.HLP and ENGLISH.GSD.
+  INSTALL /F makes them in one drive or in two; dist-check does both. On one disk they are 58,880 bytes too large. On 720 KB
+  GUS.EXE alone is 240,640 bytes too large. It cannot be parted, for the overlay manager keeps it open and looks for the
+  .OVL files beside it. Write from 720 KB would need rarer sections moved out of GUS.EXE into an .OVL file, and a manager that
+  finds that on the second disk; the owner calls it nice to have (phase0/decisions.md). LT-7 says two disks for the set of
+  720 KB, it has three.
+- Resident memory: 205,906 of 208,896 bytes are used. A module that nobody
   opens still costs up to 6.4 KB, mostly string constants. A dialog opened over a document
   costs 5-10 loads of overlays.
 - Locks are files and can go stale. PCs that share a drive need different `GUSHOST` settings, or each treats

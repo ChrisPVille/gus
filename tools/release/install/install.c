@@ -4,11 +4,18 @@
  *   INSTALL                    asks for everything
  *   INSTALL /Y [DIR]           all of it, without questions (C:\GUS)
  *   INSTALL /M:CALC,CAL [DIR]  Desk and Write and these, without questions
- *   INSTALL /F                 a floppy for Write, in the drive it asks for
- *   INSTALL /F:B:              one disk of 1.44 MB with all that Write needs
- *   INSTALL /F:A:,B:           two disks of 720 KB, program and data, if the
- *                              program fits on one (0.2.0-alpha1 does not)
- *           /2:B:              the next disks are in this drive
+ *   INSTALL /F                 floppies for Write, in the drive it asks for
+ *   INSTALL /F:B:              the same in this drive: as many as are needed, one
+ *                              after the other
+ *   INSTALL /F:A:,B:           two disks, program and data, in two drives
+ *           /2:B:              the next GUS disks are in this drive
+ *           /S:1440            how many KB the new floppies have, if DOS does not
+ *                              say it right (an emulator with a directory as drive)
+ *
+ * Write runs from one disk, if all fits there, or from two at once: GUS.EXE keeps
+ * itself open and looks for its .OVL files beside it, so these are together on the
+ * program disk; help and dictionary are found through GUSLIB, in one other place. So
+ * there is no third disk, and no way to part GUS.EXE: that needs disks it fits on.
  *
  * There may be any number of disks. INSTALL.LST on the first one begins with a line
  * "GUSDISKS" and their number. Then a line for each file, in the order in which
@@ -17,10 +24,11 @@
  * A file that goes over several disks has a line for each piece, with "+" in
  * front of the disk from the second piece on. The part is "base" (always), the
  * name of a part, or such names with a plus between: for any of them. Uses are the
- * letters H (hard disk), P and D (program and data disk of Write), W (the one disk
- * of Write). At the end "*PART QUESTION" for the parts, in this order.
+ * letters H (hard disk), P and D (program and data disk of Write), W (one disk with
+ * both). At the end "*PART QUESTION" for the parts, in this order.
  *
  * It uses DOS and the C library only. */
+#include <conio.h>
 #include <ctype.h>
 #include <direct.h>
 #include <dos.h>
@@ -48,6 +56,7 @@ static int nparts;
 static char here[80];                   /* directory of INSTALL.EXE */
 static char source[80];                 /* where the disk in use is */
 static int quiet, ndisks;
+static unsigned new_kb;                 /* /S: of a new floppy, or 0 */
 static const File *piece;               /* that `in` reads */
 static Lz lz;
 static FILE *in, *out;
@@ -244,8 +253,9 @@ static void unpack(const File *p, const char *dir)
     }
 }
 
-/* Bytes free where a path is; what cannot be told is plenty. */
-static unsigned long room(const char *dir)
+/* Bytes free where a path is, or with `all` those of the whole disk. What cannot be
+ * told is plenty. */
+static unsigned long space(const char *dir, int all)
 {
     struct diskfree_t d;
     unsigned drive = 0;
@@ -254,12 +264,13 @@ static unsigned long room(const char *dir)
         drive = (unsigned)(toupper((unsigned char)dir[0]) - 'A' + 1);
     if (_dos_getdiskfree(drive, &d) != 0)
         return 0xFFFFFFFFUL;
-    return (unsigned long)d.avail_clusters * d.sectors_per_cluster * d.bytes_per_sector;
+    return (unsigned long)(all ? d.total_clusters : d.avail_clusters) *
+        d.sectors_per_cluster * d.bytes_per_sector;
 }
 
 static void check_room(const char *dir, unsigned long need)
 {
-    unsigned long have = room(dir);
+    unsigned long have = space(dir, 0);
 
     printf("%lu KB are needed in %s, %lu KB are free.\n", need / 1024 + 1, dir, have / 1024);
     if (have < need)
@@ -329,57 +340,181 @@ static void to_hard_disk(char *dir)
     printf("Start INSTALL again to add parts. To remove GUS delete the directory.\n");
 }
 
-#define SMALL_DISK 730112UL     /* room on a floppy of 720 KB */
+/* Bytes for files on a new floppy. */
+static unsigned long floppy_space(const char *drive, int all)
+{
+    if (new_kb == 0)
+        return space(drive, all);
+    /* Without what DOS needs for its tables. */
+    return new_kb * 1024UL - (new_kb == 1440 ? 16896 : 7168);
+}
 
-/* `drives` is "", or one drive for all, or two for program and data. */
+/* 1 if a file for this use is on the disk already. */
+static int has_any(const char *drive, int use)
+{
+    char path[60];
+    FILE *f;
+    int i;
+
+    for (i = 0; i < nfile; i++) {
+        if (!wanted(&file[i], use))
+            continue;
+        sprintf(path, "%s%s%s", drive, drive[strlen(drive) - 1] == '\\' ? "" : "\\",
+                file[i].to);
+        f = fopen(path, "rb");
+        if (f != NULL) {
+            fclose(f);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Waits for Enter; Esc ends the program. */
+static void wait_enter(void)
+{
+    int c;
+
+    fflush(stdout);
+    do {
+        c = getch();
+        if (c == 27 || c == 3 || c == 26 || c == EOF)
+            quit("stopped");
+        if (c == 0)
+            getch();                    /* a key such as F1 */
+    } while (c != '\r' && c != '\n');
+    printf("\n");
+}
+
+static void insert_disk(int n, int of, const char *drive)
+{
+    if (of != 0)
+        printf("\nInsert disk %d of %d in %s and press Enter; Esc stops ", n, of, drive);
+    else
+        printf("\nInsert the first empty disk in %s and press Enter; Esc stops ", drive);
+    wait_enter();
+}
+
+/* The disks of a set by what they are for, and what they are called. */
+static const char *name_of(int use)
+{
+    return use == 'P' ? "the program" : use == 'D' ? "help and dictionary" :
+        "all of it";
+}
+
+static void say_files(int n, int use)
+{
+    int i;
+
+    printf("  disk %d, %s:", n, name_of(use));
+    for (i = 0; i < nfile; i++)
+        if (wanted(&file[i], use))
+            printf(" %s", file[i].to);
+    printf("\n");
+}
+
+/* Write on floppies made one after the other in one drive: one, or two if it does
+ * not fit. */
+static void one_drive(const char *drive)
+{
+    const char *uses;
+    char again;
+    int i, k, n;
+    unsigned long all, left;
+
+    while ((all = floppy_space(drive, 1)) == 0xFFFFFFFFUL || all == 0) {
+        printf("There is no formatted disk in %s\n", drive);
+        insert_disk(1, 0, drive);
+    }
+    left = floppy_space(drive, 0);
+    uses = size_of('W') <= left ? "W" : "PD";
+    n = (int)strlen(uses);
+    for (i = 0; i < n; i++)
+        if (size_of(uses[i]) > all) {
+            printf("\nThe disk in %s has room for %lu KB, and Write needs %lu KB on one disk\n"
+                   "for %s, which cannot be parted. Use disks of 1.44 MB. From smaller\n"
+                   "ones GUS can only be installed on a hard disk.\n", drive, all / 1024,
+                   size_of(uses[i]) / 1024 + 1, name_of(uses[i]));
+            quit("the program does not fit on a floppy of this size");
+        }
+    printf("Write needs %d disk%s of this size (%lu KB):\n", n, n > 1 ? "s" : "", all / 1024);
+    for (i = 0; i < n; i++)
+        say_files(i + 1, uses[i]);
+    for (i = 0; i < n; i++) {
+        if (i > 0)
+            insert_disk(i + 1, n, drive);
+        do {
+            again = 0;
+            for (k = 0; k < i && !again; k++)
+                if (has_any(drive, uses[k])) {
+                    printf("That is disk %d, which has just been made.\n", k + 1);
+                    again = 1;
+                }
+            left = floppy_space(drive, 0);
+            if (!again && (left == 0xFFFFFFFFUL || left < size_of(uses[i]))) {
+                if (left == 0xFFFFFFFFUL)
+                    printf("There is no formatted disk in %s\n", drive);
+                else
+                    printf("That disk has %lu KB free, and %lu KB are needed: it must be empty.\n",
+                           left / 1024, size_of(uses[i]) / 1024 + 1);
+                again = 1;
+            }
+            if (again)
+                insert_disk(i + 1, n, drive);
+        } while (again);
+        copy_all(drive, uses[i]);
+    }
+    if (n == 1)
+        printf("\nReady. With this disk in A:\n  A:\n  WRITE\n");
+    else
+        printf("\nReady. Write needs both disks at once, so a PC with two such drives. With\n"
+               "disk 1 in A: and disk 2 in B:\n  A:\n  WRITE\n");
+}
+
+/* `drives` is "", or one drive, or two for program and data. */
 static void to_floppies(char *drives)
 {
     char first[8], other[8] = "", usual[4], *s;
-    const int two = size_of('P') <= SMALL_DISK;
 
     if (drives[0] == 0) {
-        if (two)
-            printf("This makes floppies that Write runs from: one disk of 1.44 MB with all it needs,\n"
-                   "or two of 720 KB for a PC with two drives, program and data. They must be\n"
-                   "empty and formatted, and in another drive than the GUS disks. With one drive\n");
-        else
-            printf("This makes a floppy of 1.44 MB that Write runs from. The program is too large\n"
-                   "for disks of 720 KB. The disk must be empty and formatted, and in another\n"
-                   "drive than the GUS disks. With one drive\n");
-        printf("copy the GUS disks into a directory of a hard disk first and start\n"
-               "INSTALL there.\n\n");
+        printf("This makes the floppies that Write runs from, in one drive, one after the\n"
+               "other. They must be empty and formatted, and in another drive than the GUS\n"
+               "disks. With one drive copy the GUS disks into a directory of a hard disk\n"
+               "first and start INSTALL there.\n\n");
         /* The other drive, if INSTALL runs from a floppy. */
         strcpy(usual, toupper((unsigned char)here[0]) == 'A' ? "B:" : "A:");
         first[0] = 0;
-        strncat(first, ask("Drive to make the disk in", usual), 2);
-        ask("Insert the empty disk there and press Enter", "Enter");
-        if (two && room(first) < size_of('W')) {
-            printf("This will be the program disk.\n");
-            strcpy(other, first);
-        }
+        strncat(first, ask("Drive to make the disks in", usual), 2);
     } else {
         s = strchr(drives, ',');
         if (s != NULL)
             *s++ = 0;
-        if (strlen(drives) > 7 || (s != NULL && strlen(s) > 7))
+        if (strlen(drives) > 7 || (s != NULL && strlen(s) > 7) || drives[0] == 0)
             quit("say /F:B: or /F:A:,B: with the drives");
         strcpy(first, drives);
-        if (s != NULL)
+        if (s != NULL && stricmp(s, drives) != 0)
             strcpy(other, s);
     }
+    strupr(first);
+    strupr(other);
+    if (isalpha((unsigned char)first[0]) && first[1] == 0)
+        strcat(first, ":");
+    /* The GUS disk that comes next would go in there, too. */
+    if (strlen(here) == 3 && (toupper((unsigned char)here[0]) == first[0] ||
+                              toupper((unsigned char)here[0]) == other[0]) && here[0] != 'C')
+        quit("the GUS disks are in that drive. Copy them into a directory of a\n"
+             "hard disk and start INSTALL there");
     if (other[0] == 0) {
-        check_room(first, size_of('W'));
-        copy_all(first, 'W');
-        printf("\nReady. With this disk in A:\n  A:\n  WRITE\n");
+        if (drives[0] == 0)
+            insert_disk(1, 0, first);
+        one_drive(first);
         return;
     }
     check_room(first, size_of('P'));
-    copy_all(first, 'P');
-    if (drives[0] == 0)
-        ask("Insert the empty disk for the data there and press Enter", "Enter");
     check_room(other, size_of('D'));
+    copy_all(first, 'P');
     copy_all(other, 'D');
-    printf("\nReady. With the program disk in A: and the data disk in B:\n"
+    printf("\nReady. With the program disk in A: and the other one in B:\n"
            "  A:\n  WRITE\n");
 }
 
@@ -411,13 +546,17 @@ int main(int argc, char **argv)
             }
         } else if (a[1] == '2' && a[2] == ':') {
             sprintf(source, "%c:\\", toupper((unsigned char)a[3]));
+        } else if (toupper((unsigned char)a[1]) == 'S' && a[2] == ':' && atoi(a + 3) >= 160) {
+            new_kb = (unsigned)atoi(a + 3);
         } else {
             printf("INSTALL                     asks for everything\n"
                    "INSTALL /Y [DIR]            installs all of GUS, in C:\\GUS\n"
                    "INSTALL /M:CALC,CAL [DIR]   Desk and Write with these parts\n"
-                   "INSTALL /F                  makes a floppy that Write runs from\n"
-                   "INSTALL /F:B:               the same: one of 1.44 MB, in this drive\n"
-                   "INSTALL /F:A:,B:            two of 720 KB, if the program fits on one\n"
+                   "INSTALL /F                  makes floppies that Write runs from\n"
+                   "INSTALL /F:B:               the same, all in this drive, one after the other\n"
+                   "INSTALL /F:A:,B:            the same: program and data, in two drives\n"
+                   "                            They must have 1.44 MB. Two are needed, and two\n"
+                   "                            such drives to run Write from them\n"
                    "        /2:B:               the next GUS disks are in this drive\n");
             return a[1] != '?';
         }
@@ -428,7 +567,7 @@ int main(int argc, char **argv)
     read_list();
     choose(names);
     if (!floppies && !quiet)
-        floppies = !yes("Install on a hard disk? (N: make floppies for Write)");
+        floppies = !yes("Install on a hard disk? (N: make floppies that Write runs from)");
     if (floppies) {
         to_floppies(drives);
         return 0;

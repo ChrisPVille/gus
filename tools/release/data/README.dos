@@ -17,12 +17,16 @@ INSTALLING
 
 From floppies: insert disk 1, type A: and INSTALL, and answer the questions.
 INSTALL copies what you choose and says when it needs another disk; if that
-is in another drive, type its letter. INSTALL /F:A:,B: makes two floppies of
-1.44 MB that Write runs from on a PC with two such drives: slowly. Start it from
-a copy of the GUS disks on a hard disk. One floppy is too small for all of it,
-and one of 720 KB for the program. INSTALL /? lists the rest. If you have images of the
-floppies (.img), write each to a disk of its size with a program for that:
-those with 144 in the name to 1.44 MB, those with 720 to 720 KB.
+is in another drive, type its letter. INSTALL /? lists the rest. If you have
+images of the floppies (.img), write each to a disk of its size with a program
+for that: those with 144 in the name to 1.44 MB, those with 720 to 720 KB.
+
+Write can also run from floppies, slowly. INSTALL /F makes them in one drive, one
+after the other: it says how many it needs, now two of 1.44 MB, and asks for
+each. INSTALL /F:A:,B: uses two drives. Start it from a copy of the GUS disks on
+a hard disk. To run Write both disks must be in their drives, so the PC needs
+two drives of 1.44 MB. On a disk of 720 KB the program does not fit: from those
+GUS can only be installed on a hard disk.
 
 From the archive: unpack it with its directories; everything is in a directory GUS. Go
 there and type GUS. To use it from other directories, add it to PATH. The disk

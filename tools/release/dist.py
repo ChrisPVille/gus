@@ -138,9 +138,9 @@ class Maker:
         parts = {n: "SAMPLES" if n.startswith("SAMPLES/") else "base" for n in f}
         parts.update(self.overlays())
         f.update((n, split(n)) for n in parts if n not in f)
-        # What Write on floppies needs: P the program disk, D the data disk, W both
-        # and more on one disk.
-        uses = {"GUS.EXE": "HPW", "GUS.HLP": "HDW", "ENGLISH.GSD": "HDW", "MORE.OVL": "HW"}
+        # What Write on floppies needs: P the program disk, D the data disk, W one disk
+        # with both (install.c).
+        uses = {"GUS.EXE": "HPW", "GUS.HLP": "HDW", "ENGLISH.GSD": "HDW", "MORE.OVL": "HPW"}
         items = []
         for n in sorted(f):
             p = floppy.Packed(floppy.pack(f[n]), len(f[n]))

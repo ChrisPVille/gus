@@ -248,8 +248,9 @@ On a real PC with DOS:
 
 - Install from the floppies, 1.44 MB or 720 KB, once all of it and once with Calc alone. Do the
   disks read, and does everything start that you chose?
-- `INSTALL /F:A:,B:`, started from a copy of the GUS disks on a hard disk, makes two floppies of 1.44 MB that Write runs
-  from (one is too small now, though `INSTALL /F` offers it). Write a page with them. We estimate 11 s of loading to open a document and as much to
+- `INSTALL /F`, started from a copy of the GUS disks on a hard disk, makes the floppies that Write runs from in one
+  drive: two of 1.44 MB. Does it ask for the second, and does it notice if you leave the first in? `INSTALL /F:A:,B:` makes
+  them in two drives. To run Write both must be in, so this needs two drives of 1.44 MB. Write a page with them. We estimate 11 s of loading to open a document and as much to
   save it. How long does it take?
 - Print to `LPT1` and `COM1`, plain text and PostScript. Then with the printer switched
   off or without paper: are you told, can you cancel, does it go on after that?

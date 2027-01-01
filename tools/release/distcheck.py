@@ -8,8 +8,9 @@ BUILDDIR/pkg/check and works with what is in it and nothing else:
     dos    GUS.EXE under emu2 ($EMU2), the unpacked directory being drive C
     floppy INSTALL.EXE under emu2 from the files in the disk images: all of GUS
            from each set, with one drive in which the disks are changed; GUS with
-           Calc alone; and the floppies that Write runs from. How many disks a
-           set has does not matter
+           Calc alone; and the floppies that Write runs from, made in two drives
+           and in one. How many disks a set has does not matter. A drive of emu2
+           is a directory without a size, which INSTALL is told by /S
     cmmc   the program in NetBSD on the CMMC-68 emulator ($SIM, $NBIMAGE,
            $NBTOOLS as for the other rigs), started by "rungus"
     src    is built (make host) and asked for its version
@@ -265,6 +266,14 @@ class Check:
                 with open(os.path.join(drive[k], name), "wb") as f:
                     f.write(data)
 
+        def put_away(k, n):
+            """Takes the disk out of a drive, and puts an empty one in."""
+            kept = os.path.join(top, "made%d" % n)
+            shutil.rmtree(kept, ignore_errors=True)
+            shutil.move(drive[k], kept)
+            insert(k, {})
+            return kept
+
         def files(d):
             # emu2 makes files with names in small letters.
             return sorted(os.path.relpath(os.path.join(p, n), d).upper() for p, _, l in os.walk(d) for n in l)
@@ -281,11 +290,15 @@ class Check:
                     if f.read() != whole[n]:
                         raise Failed("%s is not what it was before it was packed" % n)
 
-        def install(disks, *args):
-            """INSTALL from drive A. Returns how often a disk was asked for."""
+        def install(disks, *args, made=None, fails=None):
+            """INSTALL from drive A. Returns how often a disk was asked for. made: a list
+            that gets the floppies it makes in drive D: the directories they are put
+            away in when it asks for the next one. The first time the old one is left
+            in the drive, which it has to notice. fails: what it says then."""
             insert("a", disks[0])
             line, text, asked = Pty([emu, os.path.join(drive["a"], "INSTALL.EXE")] + list(args),
                                     drive["c"], env, 80, 25), "", 0
+            wanted = 0
             try:
                 end = time.time() + 600
                 while True:
@@ -300,9 +313,22 @@ class Check:
                             raise Failed("INSTALL asks for disk %s of %s" % m[-1])
                         insert("a", disks[int(m[-1][0]) - 1])
                         line.write(b"\r")
+                    m = re.findall(r"Insert disk (\d+) of \d+ in D: and press Enter; Esc stops ", text)
+                    if len(m) > wanted:
+                        wanted = len(m)
+                        if made is None or wanted > 2 * int(m[-1]):
+                            raise Failed("INSTALL asks for a floppy: %s" % text[-600:])
+                        if wanted % 2 == 0:
+                            if "That is disk %d" % (int(m[-1]) - 1) not in text:
+                                raise Failed("INSTALL does not see that the disk was not changed")
+                            made.append(put_away("d", len(made) + 1))
+                        line.write(b"\r")
                     if time.time() > end:
                         raise Failed("INSTALL does not end: %s" % text[-600:])
-                if line.status():
+                if fails:
+                    if not line.status() or fails not in " ".join(text.split()):
+                        raise Failed("INSTALL %s does not say %r: %s" % (" ".join(args), fails, text[-600:]))
+                elif line.status():
                     raise Failed("INSTALL %s: %s" % (" ".join(args), text[-600:]))
             finally:
                 line.close()
@@ -351,44 +377,70 @@ class Check:
         finally:
             s.line.close()
 
-        # Write from floppies: one of 1.44 MB; two of 720 KB, if the program still fits.
+        # Write from floppies: in two drives (d and e here), and made in one; one disk, if
+        # all fits there, or two: program and data. What does not fit is refused.
         bat = {}
         for n in "WRITE.BAT", "WRITE1.BAT":
             with open(os.path.join(HERE, "data", n), "rb") as f:
                 bat[n] = f.read().replace(b"\n", b"\r\n")
-        one = {"GUS.EXE", "GUS.HLP", "ENGLISH.GSD", "MORE.OVL"} & set(whole)
-        for size, dirs, names in (("144", "d", (one,)), ("144", "de", ({"GUS.EXE"}, {"GUS.HLP", "ENGLISH.GSD"})),
-                                  ("720", "de", ({"GUS.EXE"}, {"GUS.HLP", "ENGLISH.GSD"}))):
+        program, data = {"GUS.EXE", "MORE.OVL"} & set(whole), {"GUS.HLP", "ENGLISH.GSD"}
+        for size in "144", "720":
             disk = floppy.DISKS[size]
+            kb = "/S:%s" % {"144": 1440}.get(size, size)
+            left = lambda names, b: disk.room - len(bat[b]) // 1024 * 1024 - 1024 - sum(
+                disk.used(len(whole[n])) for n in names)
+            one, two = left(program | data, "WRITE1.BAT"), (left(program, "WRITE.BAT"), left(data, "WRITE.BAT") + 1024)
+            print("  Write from floppies of %s: free on one %d, on two %d and %d" % ((size, one) + two))
             for k in "de":
                 insert(k, {})
-            whole["WRITE.BAT"] = bat["WRITE1.BAT" if len(dirs) == 1 else "WRITE.BAT"]
-            names = [set(n) for n in names]
-            names[0].add("WRITE.BAT")
-            left = [disk.room - sum(disk.used(len(whole[f])) for f in n) for n in names]
-            if min(left) < 0:
-                print("  Write from floppies of %s: does not fit (%d bytes too much)" % (size, -min(left)))
+            if one < 0 and min(two) < 0:
+                install(sets[size], "/F:D:", kb, fails="the program does not fit on a floppy of this size")
+                if files(drive["d"]):
+                    raise Failed("INSTALL /F has begun what it cannot end: %s" % files(drive["d"]))
+                print("  Write from floppies of %s: does not fit, and INSTALL says so" % size)
                 continue
-            install(sets[size], "/F:" + ",".join(k.upper() + ":" for k in dirs))
-            for k, n in zip(dirs, names):
-                same(drive[k], n)
-            data = drive[dirs[-1]]
-            shutil.copy(os.path.join(TOP, "samples", "report.gw"), os.path.join(data, "REPORT.GW"))
-            letter = "AB"[len(dirs) - 1]
-            two = {"EMU2_DRIVE_A": drive["d"], "EMU2_DRIVE_B": drive["e"], "EMU2_DEFAULT_DRIVE": letter}
-            args = ["write", "REPORT.GW"] + (["--", "GUSLIB=B:\\", "GUSHOME=B:\\"] if len(dirs) > 1 else [])
-            s = Session(gus(drive["d"], letter + ":\\", *args, **two), "dos", 80, 25)
-            try:
-                s.wait("The Garden in Its First Year").settle()
-                s.key("Help").wait("Help: ").run("window.close").wait("The Garden", gone="Help: ")
-                s.run("edit.bottom").type("A wrod is wrong.").run("file.save").wait("Saved")
-                s.run("spell.check").wait("Go on from the beginning").key("Enter").wait("Millbrook", "Ignore")
-                s.key("Esc")
-                s.line.write(b"\033x")
-                s.ended()
-            finally:
-                s.line.close()
-            print("  Write from floppies of %s: free %s" % (size, " and ".join(map(str, left))), flush=True)
+            made = []
+            whole["WRITE.BAT"] = bat["WRITE1.BAT" if one >= 0 else "WRITE.BAT"]
+            install(sets[size], "/F:D:", kb, made=made)
+            made.append(put_away("d", len(made) + 1))
+            names = [program | data] if one >= 0 else [program, data]
+            names[0] = names[0] | {"WRITE.BAT"}
+            if len(made) != len(names):
+                raise Failed("INSTALL /F has made %d disks, not %d" % (len(made), len(names)))
+            for d, n in zip(made, names):
+                same(d, n)
+            print("  Write from floppies of %s: %d made in one drive" % (size, len(made)))
+            self.write_on(made, gus)
+            if min(two) >= 0:
+                whole["WRITE.BAT"] = bat["WRITE.BAT"]
+                install(sets[size], "/F:D:,E:")
+                same(drive["d"], program | {"WRITE.BAT"})
+                same(drive["e"], data)
+                self.write_on([drive["d"], drive["e"]], gus)
+                print("  Write from floppies of %s: 2 made in two drives" % size, flush=True)
+
+    def write_on(self, disks, gus):
+        """A session of Write with these disks in A and B, as WRITE.BAT starts it."""
+        shutil.copy(os.path.join(TOP, "samples", "report.gw"), os.path.join(disks[-1], "REPORT.GW"))
+        letter = "AB"[len(disks) - 1]
+        drives = {"EMU2_DRIVE_A": disks[0], "EMU2_DRIVE_B": disks[-1], "EMU2_DEFAULT_DRIVE": letter}
+        args = ["write", "REPORT.GW"] + (["--", "GUSLIB=B:\\", "GUSHOME=B:\\"] if len(disks) > 1 else [])
+        s = Session(gus(disks[0], letter + ":\\", *args, **drives), "dos", 80, 25)
+        try:
+            s.wait("The Garden in Its First Year").settle()
+            s.key("Help").wait("Help: ").run("window.close").wait("The Garden", gone="Help: ")
+            s.run("edit.bottom").type("A wrod is wrong.").run("file.save").wait("Saved")
+            s.run("spell.check").wait("Go on from the beginning").key("Enter").wait("Millbrook", "Ignore")
+            s.key("Esc")
+            s.run("file.export", "OUT.PDF").settle(3)       # MORE.OVL, beside GUS.EXE
+            s.line.write(b"\033x")
+            s.ended()
+        finally:
+            s.line.close()
+        pdf = [n for n in os.listdir(disks[-1]) if n.upper() == "OUT.PDF"]
+        with open(os.path.join(disks[-1], (pdf + ["OUT.PDF"])[0]), "rb") as f:
+            if not f.read().rstrip().endswith(b"%%EOF"):
+                raise Failed("the PDF file is not whole")
 
     def cmmc(self):
         name = "gus-%s-cmmc68-netbsd" % self.v
