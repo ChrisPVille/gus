@@ -150,7 +150,8 @@ static void run_own(Job *j, int flags)
     else if (r == GE_OK && j->x.files > 0 && !(flags & XM_SEND)) {
         app_notifyf(tui_str(STR_TM_GOT_N), (int)j->x.files);
         tui_msgboxf(tui_str(STR_TM_FILES), TUI_MB_OK, tui_str(STR_TM_GOT),
-                    (int)j->x.files, j->path, (int)j->x.errors);
+                    (int)j->x.files, os_path_show(j->path),
+                    (int)j->x.errors);
     }
     else if (r == GE_OK)
         app_notifyf(tui_str(STR_TM_DONE), (int)j->x.files,
@@ -285,7 +286,7 @@ void tm_xfer(int send)
         return;
     }
     if (send) {
-        gus_strlcpy(j->path, app_setting("home.dir", "."), sizeof j->path);
+        gus_strlcpy(j->path, app_start_dir(), sizeof j->path);
         if (tui_file_dialog(tui_str(STR_TM_FILES), j->path, sizeof j->path,
                             NULL, TUI_FD_OPEN) == IDOK)
             tui_dlg_set_text(d, ID_TM_PATH, j->path);

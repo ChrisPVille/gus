@@ -135,7 +135,7 @@ void tm_text_begin(void)
     OsFile f;
 
     if (path[0] == 0)
-        gus_strlcpy(path, app_setting("home.dir", "."), sizeof path);
+        gus_strlcpy(path, app_start_dir(), sizeof path);
     if (tui_file_dialog(tui_str(STR_TM_TEXT), path, sizeof path, NULL,
                         TUI_FD_OPEN) != IDOK)
         return;

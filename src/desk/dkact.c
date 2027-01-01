@@ -389,6 +389,7 @@ static void act_head(DkList *l, char *buf, u16 size)
         gus_fmt(buf, size, tui_str((u16)(v->full ? STR_DA_FULL
                                                  : STR_DA_DONE)),
                 (unsigned)v->nname, v->root);
+    (void)os_path_show(buf);
 }
 
 static int act_row(DkList *l, u16 i, char *buf, u16 size)
@@ -423,6 +424,8 @@ static int act_row(DkList *l, u16 i, char *buf, u16 size)
     gus_fmt(buf, size, "%s  %5s-%s  %-12s %-28s %s", day, from, to,
             who,
             what, v->single ? "" : v->name[a->name]);
+    if (!v->single)
+        (void)os_path_show(buf);
     return a->what == A_FILE ? TR_TEXT_DIM : TR_TEXT;
 }
 
@@ -539,6 +542,7 @@ int dk_activity(const char *path)
         return rc;
     }
     gus_fmt(title, sizeof title, tui_str(STR_DA_TITLE), v->root);
+    (void)os_path_show(title);
     l = dk_list_open(&act_host, v, title);
     if (l == NULL) {
         act_free(v);

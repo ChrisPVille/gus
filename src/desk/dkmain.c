@@ -74,18 +74,13 @@ void dk_hint(u16 fmt, int context, const u16 *cmds)
 /* file.open: asks for a file and opens it in its module. */
 static int open_file(const char *path)
 {
-    static char last[GUS_PATH_MAX];     /* directory to start in */
     char buf[GUS_PATH_MAX];
 
     if (path == NULL) {
-        if (last[0] == 0)
-            gus_strlcpy(last, app_setting("home.dir", "."), sizeof last);
-        gus_strlcpy(buf, last, sizeof buf);
+        gus_strlcpy(buf, app_start_dir(), sizeof buf);
         if (tui_file_dialog(tui_str(STR_OPEN_TITLE), buf, sizeof buf, NULL,
                             TUI_FD_OPEN) != IDOK)
             return GE_CANCEL;
-        gus_strlcpy(last, buf, sizeof last);
-        dk_cut_last(last);
         path = buf;
     }
     return app_open(path);

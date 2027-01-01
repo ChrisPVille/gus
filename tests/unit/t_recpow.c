@@ -328,7 +328,15 @@ static void test_random(void)
             if (k < 45) {
                 change(d);
             } else if (k < 53) {
-                CHECK_EQ(k < 51 ? doc_save_begin(d) : doc_save(d), GE_OK);
+                if (k < 51 && round % 2) {  /* as the books do by themselves */
+                    int was = doc_modified(d), rc = doc_save_auto(d);
+
+                    CHECK(rc == GE_OK || rc == GE_BUSY);
+                    if (rc == GE_BUSY || !was)
+                        continue;
+                } else {
+                    CHECK_EQ(k < 51 ? doc_save_begin(d) : doc_save(d), GE_OK);
+                }
                 saved_rev = doc_revision(d);
             } else if (k < 55) {
                 CHECK_EQ(doc_finish(d), GE_OK);

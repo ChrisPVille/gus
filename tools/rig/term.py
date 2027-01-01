@@ -278,11 +278,15 @@ def steps(k):
         (("GUS Desk", smoke.Gone("Lift")), b"\033x"),
     ]
 
+INI = "home.dir=.\n"            # a file dialog begins here and not in ~/gus
+
 def prepare(home, line):
     shutil.rmtree(home, ignore_errors=True)
     os.makedirs(os.path.join(home, ".gus"))
     with open(os.path.join(home, ".gus", "term.ini"), "w") as f:
         f.write("[The line]\nline=%s\nspeed=9600\nform=8N1\nflow=xon\nmodem=1\ninit=ATZ\nphone=555-1234\n" % line)
+    with open(os.path.join(home, ".gus", "gus.ini"), "w") as f:
+        f.write(INI)
     with open(os.path.join(home, "near.bin"), "wb") as f:
         f.write(NEAR)
 
@@ -333,7 +337,8 @@ def cmmc(build, show):
     import g2rig
     work = os.path.join(build, "smoke", "term-cmmc")
     prepare(work + ".home", "/dev/ttyd1")
-    files = {".gus/term.ini": read(os.path.join(work + ".home", ".gus", "term.ini")), "near.bin": NEAR}
+    files = {".gus/term.ini": read(os.path.join(work + ".home", ".gus", "term.ini")), "near.bin": NEAR,
+             ".gus/gus.ini": INI.encode()}
     m = g2rig.Cmmc(build, os.path.join(work, "machine"))
     m.make(files)
     try:

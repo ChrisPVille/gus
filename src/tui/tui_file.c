@@ -31,6 +31,18 @@ typedef struct FileDlg {
     char name[GUS_PATH_MAX];    /* scratch: the name field */
 } FileDlg;
 
+char *tui_file_last;
+
+void tui_file_at(const char *dir)
+{
+    mem_pfree(tui_file_last);
+    tui_file_last = NULL;
+    if (dir != NULL)
+        tui_file_last = (char *)mem_palloc((u16)(strlen(dir) + 1));
+    if (tui_file_last != NULL)
+        strcpy(tui_file_last, dir);
+}
+
 static int (*title_of)(const char *, char *, u16);
 static int (*make_name)(char *, u16, const char *, const char *,
                         const char *);
@@ -191,7 +203,7 @@ static void file_row(void *ctx, u16 row, char *buf, u16 size)
 
     entry((const FileDlg *)ctx, row, buf, size, &is_dir);
     if (is_dir)
-        gus_strlcat(buf, "/", size);
+        gus_strlcat(buf, os_names_83() ? "\\" : "/", size);
 }
 
 /* Row of a name, 0 if it is not there. */
@@ -238,12 +250,9 @@ static void show_dir(FileDlg *f)
     const char *s = f->dir;
     u16 n = (u16)strlen(s), room = 54;
 
-    if (n > room) {
-        s += n - room + 3;
-        gus_fmt(f->name, sizeof f->name, "...%s", s);
-        s = f->name;
-    }
-    gus_fmt(buf, sizeof buf, tui_str(STR_FD_DIR), s);
+    gus_fmt(f->name, sizeof f->name, "%s%s", n > room ? "..." : "",
+            n > room ? s + n - room + 3 : s);
+    gus_fmt(buf, sizeof buf, tui_str(STR_FD_DIR), os_path_show(f->name));
     tui_dlg_set_text(f->d, ID_FILE_DIR, buf);
     tui_dlg_set_text(f->d, ID_FILE_NOTE,
                      f->cut ? tui_str(STR_FD_MANY) : "");
@@ -504,8 +513,12 @@ static int ask(const char *title, char *path, u16 size, const char *exts,
             tui_error(tui_str(STR_CANNOT_DIR), GE_TOOBIG);
         }
         tui_help_context(topic);
-        if (id == IDOK)
+        if (id == IDOK) {
             gus_strlcpy(path, f->path, size);
+            if (mode != TUI_FD_DIR)
+                (void)cut_last(f->path);
+            tui_file_at(f->path);
+        }
     }
     if (f != NULL) {
         tui_dlg_free(f->d);

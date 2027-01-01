@@ -22,7 +22,7 @@ Plan keeps your tasks: what is to be done, until when, in which order. Your own 
   Ctrl+Z       Ctrl+Z      take back the last change
   Ctrl+W       Ctrl+W      save
 
-The Task and View menus have all commands and their keys. Changes are kept safe from the moment you make them, but they are in the file for others only after you save.
+The Task and View menus have all commands and their keys. What you change is saved by itself as soon as you pause, and Save does it at once. Undo goes back over that, as far as to when the file was opened. At the right of the last line you see when all is saved; "file not written" means that there is no room, or that the file cannot be written: your changes are kept beside it, and GUS goes on trying.
 
 See also [[plan.print|Printing Tasks]] and [[plan.import|Import and Export]].
 

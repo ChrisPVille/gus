@@ -104,7 +104,7 @@ License, version 1.0 (`WATCOM.TXT`). What it says that matters here:
 
 - Section 2.2(c): whoever deploys changed versions of the covered code must make
   the source of the changes public. GUS changes nothing in it. The build
-  links GUS.EXE with a changed copy of the linker (two bytes: `tools/wlinkfix.py`, which
+  links GUS.EXE with a changed copy of the linker (six bytes: `tools/wlinkfix.py`, which
   is public with this repository and says what they do). The copy is made on the
   builder's machine and is in no archive; what the linker puts into GUS.EXE is unchanged.
 - Section 2.2(d): who gives out covered code only as object code must put a

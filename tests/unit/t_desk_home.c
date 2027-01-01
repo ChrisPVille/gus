@@ -430,11 +430,11 @@ static void test_paths(void)
     char buf[40];
 
     app_dir_text(buf, sizeof buf, "/usr/share/", 11);
-    CHECK_STR(buf, "/usr/share");
+    CHECK_STR(buf, os_names_83() ? "\\usr\\share" : "/usr/share");
     app_dir_text(buf, sizeof buf, "/", 1);
-    CHECK_STR(buf, "/");
+    CHECK_STR(buf, os_names_83() ? "\\" : "/");
     app_dir_text(buf, 11, "/usr/share/dict/", 16);
-    CHECK_STR(buf, ">hare/dict");
+    CHECK_STR(buf, os_names_83() ? ">hare\\dict" : ">hare/dict");
     if (os_names_83())
         return;
     putenv(ann);

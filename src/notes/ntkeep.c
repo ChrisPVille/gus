@@ -32,7 +32,7 @@ void nt_save_watch(Notes *n, const Doc *d, NtSave *s)
     const int now = doc_saving(d), err = doc_save_error(d);
     const char *name = name_in_book(n, d);
 
-    if (s->on != now)
+    if (s->on != now || s->err != err)
         n->due = 1;
     if (s->on && !now && name != NULL) {
         if (err == GE_OK)

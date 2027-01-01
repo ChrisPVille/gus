@@ -72,8 +72,9 @@ GUS.EXE is linked with a corrected copy of the linker. The official `wlink` refu
 than about 2,300 functions with an overlay vector ("long vector ... is out of range",
 E2025) for a limit that an 8086 does not have; GUS has more. `tools/wlinkfix.py` copies
 `wlink` to `.tools/ow-gus/wlink` on the first `make dos`, compares it byte for byte (SHA-256)
-with the release named below, and takes out the two bytes of that check. The official
-files are only read. With another release it stops and says what to do; `WLINK` names a linker to
+with the release named below, and takes out the two bytes of that check. It also takes out four
+bytes that, now and then, write a wrong byte into the code of an overlay (the head of
+`tools/wlinkfix.py` says how). The official files are only read. With another release it stops and says what to do; `WLINK` names a linker to
 use instead.
 
 **Other places.** Put them into a file `local.mk` (not in git), or into the environment:

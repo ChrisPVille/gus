@@ -241,7 +241,7 @@ int dk_more_command(u16 cmd, const char *arg, DkPane *p, int *changed)
     case CMD_DESK_INDEX:
         return dk_index();
     case CMD_DESK_COMPARE:
-        gus_strlcpy(a, app_setting("home.dir", "."), sizeof a);
+        gus_strlcpy(a, app_start_dir(), sizeof a);
         if (tui_file_dialog(tui_str(STR_DC_FIRST), a, sizeof a, NULL,
                             TUI_FD_OPEN) != IDOK)
             return GE_CANCEL;

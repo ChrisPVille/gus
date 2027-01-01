@@ -68,3 +68,6 @@ DOS in 8.3: `The Garden, 2nd Year` becomes `THEGARDE.GW`, and
 
 `<config>/recent` is a list of paths, the newest first, one in each line; after a tab
 follows the title the document had when it was last open. Lines without one are valid.
+After a second tab follows the name of a module (`write`) if the user has opened the file
+in another one than that for its extension, as with `gus write README`: from the list it
+opens there again.

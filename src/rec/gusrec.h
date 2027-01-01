@@ -412,18 +412,22 @@ struct RecBook {
     u16 uses;                   /* windows */
     u8 drop;                    /* the user does not want the changes ... */
     u32 drop_rev;               /* ... up to this revision */
+    u32 seen_rev, seen_at;      /* the last change, and when idle work saw it */
+    u32 tried_at;               /* when saving by itself has failed, if */
+    i8 failed;                  /* this says why: a GE_* code */
 };
 
 /* Call it from the module's init. Then journals are written in idle time,
- * and app.quit asks about books that are not saved. */
+ * every book that was changed is saved when the user pauses, and app.quit asks
+ * about those that cannot be. */
 int rec_books_init(void);
 /* Opens a file, or shares the one that is open. With create a file that does
  * not exist is made. */
 int rec_book_open(RecBook **out, const DocType *type, const char *path,
                   int create);
 RecBook *rec_book_find(const char *path);       /* NULL: not open */
-/* Asks whether to save changes, if this is the last window. Returns 0 if the
- * window must stay: for can_close. */
+/* Saves the changes, if this is the last window, and asks only if that fails.
+ * Returns 0 if the window must stay: for can_close. */
 int rec_book_ask(RecBook *b);
 /* A window has closed; the last one closes the file. */
 void rec_book_release(RecBook *b);
@@ -431,7 +435,7 @@ void rec_book_release(RecBook *b);
  * in idle time, by the books. */
 int rec_book_save(RecBook *b);
 /* For a status line: '*' the document is changed, '+' its file is still being
- * written, '!' that has failed, '~' it had no index, which is being made, or ' '. */
+ * written, '!' that or saving has failed, '~' it had no index, which is being made, or ' '. */
 int rec_book_sign(const RecBook *b);
 int rec_book_save_as(RecBook *b);       /* asks for the name */
 /* Gives the windows of the book the name of the file and the title of the

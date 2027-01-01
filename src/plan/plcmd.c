@@ -866,7 +866,7 @@ static void import(PlWin *w)
     int rc, fmt;
 
     if (path[0] == 0)
-        gus_strlcpy(path, app_setting("home.dir", "."), sizeof path);
+        gus_strlcpy(path, app_start_dir(), sizeof path);
     if (tui_file_dialog(tui_str(STR_PL_IMPORT), path, sizeof path, "ics;csv",
                         TUI_FD_OPEN) != IDOK)
         return;
@@ -910,7 +910,7 @@ static void export(PlWin *w)
     int rc;
 
     if (path[0] == 0)
-        (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+        (void)os_path_join(path, sizeof path, app_start_dir(),
                            tui_str(STR_PL_EXPORT_NAME));
     memset(&x, 0, sizeof x);
     x.title = STR_PL_EXPORT;
@@ -939,7 +939,7 @@ static void export_log(PlWin *w)
     OsFile f;
     int rc;
 
-    (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
+    (void)os_path_join(path, sizeof path, app_start_dir(),
                        tui_str(STR_PL_LOG_NAME));
     memset(&x, 0, sizeof x);
     x.title = STR_PL_TIMELOG;
@@ -1316,7 +1316,7 @@ u8 pl_state(PlWin *w, u16 cmd)
         on = !doc_read_only(d);
         break;
     case CMD_FILE_SAVE:
-        on = !doc_read_only(d) && doc_modified(d);
+        on = !doc_read_only(d);
         break;
     case CMD_EDIT_UNDO:
         on = doc_can_undo(d);

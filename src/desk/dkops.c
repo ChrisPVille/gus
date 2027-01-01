@@ -118,12 +118,14 @@ static void move_journal(const char *from, const char *to)
         os_remove(a);
 }
 
-static DocLockInfo holder;      /* whom in_use() found */
+static DocLockInfo holder;      /* whom in_use() found, and for what */
+static const char *held;
 
 /* GE_LOCKED if a session has this document open for writing: then failed()
  * says which. */
 static int in_use(const char *path)
 {
+    held = path;
     doc_settle_stop();          /* idle work would count as such a session */
     return doc_lock_query(path, &holder) == GE_OK && !holder.stale
         ? GE_LOCKED : GE_OK;
@@ -158,8 +160,9 @@ static int next_target(const DkPane *p, u16 i, u16 ntag, DkEnt *e)
     return -1;
 }
 
-/* "Cannot <copy NAME>: <why>." */
-static void failed(u16 what, const char *name, int status)
+/* "Cannot <copy NAME>: <why>." 1: the user has gone to the window of this GUS
+ * that has it open. */
+static int failed(u16 what, const char *name, int status)
 {
     char buf[100];
 
@@ -167,13 +170,13 @@ static void failed(u16 what, const char *name, int status)
     if (status == GE_BUSY) {
         tui_msgboxf(tui_str(STR_ERROR_TITLE), TUI_MB_ERROR,
                     tui_str(STR_UNFINISHED), buf);
-        return;
+        return 0;
     }
     if (status != GE_LOCKED) {
         tui_error(buf, status);
-        return;
+        return 0;
     }
-    app_doc_in_use(buf, &holder);
+    return app_doc_in_use(buf, held, &holder);
 }
 
 /* Question or prompt text for one file or several. */
@@ -193,10 +196,14 @@ typedef struct Copy {
     u16 title;
     u16 n, done;                /* files in all and finished */
     u16 ok;                     /* that were copied or moved */
+    u16 dirs;                   /* directories that were */
+    u16 left;                   /* of a directory: what was not copied */
+    u8 tree, stopped;           /* a directory is being copied; Esc */
     char dest[GUS_PATH_MAX];
     int to_dir;                 /* dest is a directory */
     char from[GUS_PATH_MAX];
     char to[GUS_PATH_MAX];
+    char name[OS_NAME_MAX];     /* of the directory */
     char saved[GUS_PATH_MAX];   /* copied instead of from, if not "" */
 } Copy;
 
@@ -220,6 +227,7 @@ static int ask_dest(Copy *c, DkPane *from, const DkPane *to, const char *name)
                (u16)(c->move ? STR_MOVE_MANY : STR_COPY_MANY), name, c->n);
     if (dk_pane_dir(to, c->dest, sizeof c->dest) != GE_OK)
         c->dest[0] = 0;
+    (void)os_path_show(c->dest);
     if (tui_prompt(tui_str(c->title), label, c->dest, sizeof c->dest) !=
         IDOK || c->dest[0] == 0)
         return 0;
@@ -240,62 +248,64 @@ static int ask_dest(Copy *c, DkPane *from, const DkPane *to, const char *name)
     return r == GE_OK;
 }
 
+/* While a directory is copied the progress box stays from file to file: it gives
+ * way to another box (off), and comes back. */
+static void box(const Copy *c, int off)
+{
+    if (c->tree && off)
+        tui_progress_end();
+    else if (c->tree)
+        tui_progress_begin(tui_str(c->title), c->name);
+}
+
 /* Asks before a file is replaced. Returns IDYES, IDNO or IDCANCEL. */
-static int may_replace(const Copy *c, const DkEnt *e)
+static int may_replace(const Copy *c, const char *name)
 {
     OsStat st;
+    int r;
 
     if (os_stat(c->to, &st) != GE_OK)
         return IDYES;
-    if (st.is_dir || (e->flags & DKF_DIR)) {
-        failed((u16)(c->move ? STR_CANNOT_MOVE : STR_CANNOT_COPY), e->name,
+    if (st.is_dir) {
+        box(c, 1);
+        (void)failed((u16)(c->move ? STR_CANNOT_MOVE : STR_CANNOT_COPY), name,
                GE_EXISTS);
+        box(c, 0);
         return IDNO;
     }
-    return tui_msgboxf(tui_str(c->title),
-                       c->n > 1 ? TUI_MB_YESNOCANCEL : TUI_MB_YESNO,
-                       tui_str(STR_REPLACE), os_path_base(c->to));
+    box(c, 1);
+    r = tui_msgboxf(tui_str(c->title),
+                    c->n > 1 ? TUI_MB_YESNOCANCEL : TUI_MB_YESNO,
+                    tui_str(STR_REPLACE), os_path_base(c->to));
+    box(c, 0);
+    return r;
 }
 
 /* Moves c->from to c->to: by its name if possible, else with its bytes. */
-static int move_file(Copy *c, int is_dir)
+static int move_file(Copy *c)
 {
     int r = os_rename(c->from, c->to);
 
-    if (r == GE_OK || is_dir || r == GE_NOTFOUND)
+    if (r == GE_OK || r == GE_NOTFOUND)
         return r;
     r = app_copy_file(c->from, c->to, progress, c);
     return r == GE_OK ? os_remove(c->from) : r;
 }
 
-/* One file. Returns 0 to stop the whole operation. */
-static int copy_one(Copy *c, const DkEnt *e)
+/* Copies or moves the file c->from to c->to. Returns 0 to stop the whole
+ * operation. Of the files of a directory only the first that cannot be copied
+ * is told of, the others are counted. */
+static int put_file(Copy *c, const DkEnt *e)
 {
     u16 what = (u16)(c->move ? STR_CANNOT_MOVE : STR_CANNOT_COPY);
-    int r, is_dir = (e->flags & DKF_DIR) != 0;
+    int r = in_use(c->to);
 
-    if (is_dir && !c->move) {
-        return tui_msgboxf(tui_str(c->title), TUI_MB_OKCANCEL,
-                           tui_str(STR_DIR_COPY), e->name) == IDOK;
-    }
-    r = GE_OK;
-    if (c->to_dir)
-        r = os_path_join(c->to, sizeof c->to, c->dest, e->name);
-    else
-        gus_strlcpy(c->to, c->dest, sizeof c->to);
-    if (r == GE_OK && same_path(c->from, c->to)) {
-        tui_msgboxf(tui_str(c->title), TUI_MB_OK, tui_str(STR_SAME_FILE),
-                    e->name);
-        return 1;
-    }
-    if (r == GE_OK && !is_dir)
-        r = in_use(c->to);
-    if (r == GE_OK && !is_dir && c->move)
+    if (r == GE_OK && c->move)
         r = in_use(c->from);
     c->saved[0] = 0;
-    if (r == GE_OK && !is_dir)
+    if (r == GE_OK)
         r = complete(c->from);
-    if (r == GE_PERM && !is_dir && !c->move) {
+    if (r == GE_PERM && !c->move) {
         /* It cannot be written, but what was saved can be copied. */
         r = doc_as_saved(c->from, c->saved, sizeof c->saved);
         if (r != 1)
@@ -303,29 +313,394 @@ static int copy_one(Copy *c, const DkEnt *e)
         r = GUS_MIN(r, GE_OK);
     }
     if (r == GE_OK) {
-        r = may_replace(c, e);
+        r = may_replace(c, e->name);
         if (r != IDYES) {
             if (c->saved[0])
                 os_remove(c->saved);
+            c->left++;
             return r == IDNO;
         }
-        tui_progress_begin(tui_str(c->title), e->name);
-        r = c->move ? move_file(c, is_dir)
-                    : app_copy_file(c->saved[0] ? c->saved : c->from, c->to,
-                                    progress, c);
-        tui_progress_end();
+        if (!c->tree)
+            tui_progress_begin(tui_str(c->title), e->name);
+        r = c->move && !c->tree ? move_file(c)
+            : app_copy_file(c->saved[0] ? c->saved : c->from, c->to,
+                            progress, c);
+        if (!c->tree)
+            tui_progress_end();
         if (c->saved[0])
             os_remove(c->saved);
-        if (r == GE_OK && c->move && !is_dir)
+        if (r == GE_OK && c->move && !c->tree)
             move_journal(c->from, c->to);
     }
-    if (r == GE_CANCEL)
+    if (r == GE_CANCEL) {
+        c->stopped = 1;
         return 0;
-    if (r != GE_OK)
-        failed(what, e->name, r);
-    else
-        c->ok++;
+    }
+    if (r != GE_OK) {
+        if (c->left++ > 0 && c->tree)
+            return r != GE_FULL && r != GE_IO;
+        box(c, 1);
+        r = failed(what, e->name, r) || (c->tree && (r == GE_FULL ||
+                                                     r == GE_IO));
+        box(c, 0);
+        return !r;
+    }
+    c->ok++;
     return 1;
+}
+
+/* ================= directories with what is in them =================
+ * A walk visits a directory, first its files and then, one after the other, its
+ * directories. Nothing but the two paths and a number for each level is
+ * remembered: DOS has not many searches at once, and the stack is small. */
+
+typedef struct Walk {
+    Copy *c;
+    u16 nth[DK_DEPTH];          /* directories visited, by level */
+    u16 level, seen;            /* directories in all */
+    u16 files, dirs;            /* counted by the first walk */
+    u16 room;                   /* characters for the new paths */
+    u8 big;                     /* there is one that is longer */
+    DkEnt e;
+    OsDir od;
+    OsDirEnt d;
+} Walk;
+
+/* What is done with a file, when a directory is entered and when it is left. They
+ * return GE_OK, or what ends the walk. */
+typedef struct WalkDo {
+    int (*file)(Walk *w);
+    int (*enter)(Walk *w);
+    int (*leave)(Walk *w);
+} WalkDo;
+
+/* Goes down to an entry: in both paths. */
+static int down(Walk *w, const char *name)
+{
+    Copy *c = w->c;
+    int r = os_path_join(c->from, sizeof c->from, c->from, name);
+
+    return r == GE_OK ? os_path_join(c->to, sizeof c->to, c->to, name) : r;
+}
+
+static void up(Walk *w)
+{
+    dk_cut_last(w->c->from);
+    dk_cut_last(w->c->to);
+}
+
+static int visit_files(Walk *w, const WalkDo *todo)
+{
+    int r = os_opendir(&w->od, w->c->from);
+
+    while (r == GE_OK && os_readdir(&w->od, &w->d) == GE_OK) {
+        if (w->d.is_dir) {
+            w->c->left = (u16)(w->c->left + (w->d.is_link && todo->enter));
+            continue;
+        }
+        memset(&w->e, 0, sizeof w->e);
+        gus_strlcpy(w->e.name, w->d.name, sizeof w->e.name);
+        r = down(w, w->d.name);
+        if (r == GE_OK) {
+            r = todo->file(w);
+            if (r == GE_OK)     /* else the paths tell which */
+                up(w);
+        }
+        if (r == GE_OK)
+            r = tui_progress_update((u16)((u32)w->c->done * 1000 /
+                                          GUS_MAX(w->c->n, 1)));
+    }
+    os_closedir(&w->od);
+    return r;
+}
+
+/* The name of the nth directory in w->d; 0: there are no more. Links to others
+ * are not followed: they could lead round in a circle. */
+static int find_dir(Walk *w, u16 nth)
+{
+    int found = 0;
+
+    if (os_opendir(&w->od, w->c->from) != GE_OK)
+        return 0;
+    while (!found && os_readdir(&w->od, &w->d) == GE_OK)
+        found = w->d.is_dir && !w->d.is_link && nth-- == 0;
+    os_closedir(&w->od);
+    return found;
+}
+
+/* gone: the directories are gone when they are left, so the next is always the
+ * first. */
+static int walk(Walk *w, const WalkDo *todo, int gone)
+{
+    int r = GE_OK, fresh = 1;
+
+    w->level = w->seen = 0;
+    w->nth[0] = 0;
+    for (;;) {
+        if (fresh) {
+            w->seen++;
+            if (todo->enter != NULL)
+                r = todo->enter(w);
+            if (r == GE_OK)
+                r = visit_files(w, todo);
+            if (r != GE_OK)
+                return r;
+        }
+        fresh = find_dir(w, gone ? 0 : w->nth[w->level]++);
+        if (fresh) {
+            if (w->level + 1 >= DK_DEPTH)
+                return GE_TOOBIG;
+            r = down(w, w->d.name);
+            if (r != GE_OK)
+                return r;
+            w->nth[++w->level] = 0;
+            continue;
+        }
+        if (todo->leave != NULL) {
+            r = todo->leave(w);
+            if (r != GE_OK)
+                return r;
+        }
+        if (w->level-- == 0)
+            return GE_OK;
+        up(w);
+    }
+}
+
+/* ---- the first walk: how much it is, and whether it can be done ---- */
+
+/* Journals and locks go with their documents. The journal of a copy would be
+ * the history of the other document: it has none, as with a single file. */
+static int is_side(const Walk *w)
+{
+    static const char *const heads[] = { "GUSJ", "gus-" };
+    const char *name = w->e.name, *ext = os_path_ext(name);
+    const u16 n = (u16)strlen(ext);
+    char head[4];
+    int lock, yes;
+    OsFile f;
+
+    if (n == 0 || (!os_names_83() && name[0] != '.'))
+        return 0;
+    lock = gus_tolower((u8)ext[n - 1]);
+    lock = lock == 'l' || lock == 'k' ? 1 : lock == 'j' ? 0 : -1;
+    if (lock < 0 || (lock == 0 && w->c->move))
+        return 0;
+    f = os_open(w->c->from, OS_RD);
+    if (f < 0)
+        return 0;
+    yes = os_read(f, head, 4) == 4 && memcmp(head, heads[lock], 4) == 0;
+    os_close(f);
+    return yes;
+}
+
+/* A path that is too long is noted only: a move by name does not mind, but has
+ * to know of every document that is in use. */
+static int fits(Walk *w)
+{
+    w->big |= strlen(w->c->to) >= w->room;
+    return GE_OK;
+}
+
+static int count_file(Walk *w)
+{
+    if (w->c->move && in_use(w->c->from) != GE_OK)
+        return GE_LOCKED;
+    if (is_side(w))
+        return GE_OK;
+    w->files++;
+    return fits(w);
+}
+
+static int count_dir(Walk *w)
+{
+    w->dirs++;
+    return fits(w);
+}
+
+/* ---- the second: the copy; the third: what was moved goes ---- */
+
+static int copy_file(Walk *w)
+{
+    if (is_side(w))
+        return GE_OK;
+    if (!put_file(w->c, &w->e))
+        return GE_CANCEL;
+    w->c->done++;
+    return GE_OK;
+}
+
+static int copy_dir(Walk *w)
+{
+    int r = os_mkdir(w->c->to);
+    OsStat st;
+
+    /* More than were counted: one of them leads back into the copy. */
+    if (w->seen > w->dirs)
+        return GE_TOOBIG;
+    if (r == GE_EXISTS && os_stat(w->c->to, &st) == GE_OK && st.is_dir)
+        r = GE_OK;
+    w->c->dirs = (u16)(w->c->dirs + (r == GE_OK));
+    return r;
+}
+
+static int drop_file(Walk *w)
+{
+    return os_remove(w->c->from);
+}
+
+static int drop_dir(Walk *w)
+{
+    return os_rmdir(w->c->from);
+}
+
+static const WalkDo counting = { count_file, count_dir, NULL };
+static const WalkDo copying = { copy_file, copy_dir, NULL };
+static const WalkDo dropping = { drop_file, NULL, drop_dir };
+
+/* 1 if b is a or lies inside it. */
+static int inside(const char *a, const char *b)
+{
+    const u16 n = (u16)strlen(a);
+
+    return (os_names_83() ? gus_strnicmp(a, b, n) : strncmp(a, b, n)) == 0 &&
+        (b[n] == 0 || is_sep(b[n]));
+}
+
+/* The walks change c->from and c->to, which are as they were when one went to
+ * its end; else the lengths bring them back. */
+static int tree_walks(Copy *c, Walk *w, int there)
+{
+    const u16 nfrom = (u16)strlen(c->from), nto = (u16)strlen(c->to);
+    const u16 n = c->n, done = c->done;
+    int r;
+
+    w->c = c;
+    r = walk(w, &counting, 0);
+    if (r == GE_LOCKED)         /* before the name that failed() needs goes */
+        return r;
+    c->from[nfrom] = c->to[nto] = 0;
+    c->left = 0;
+    if (r == GE_OK && w->big)
+        r = GE_TOOBIG;
+    if (r != GE_OK && (r != GE_TOOBIG || !c->move))
+        return r;
+    if (c->move && !there) {
+        if (os_rename(c->from, c->to) == GE_OK) {
+            c->ok = (u16)(c->ok + w->files);
+            c->dirs = (u16)(c->dirs + w->dirs);
+            return GE_OK;
+        }
+        if (r != GE_OK)
+            return r;
+    }
+    /* The bar is for the files of this directory. */
+    c->n = (u16)GUS_MAX(w->files, 1);
+    c->done = 0;
+    r = walk(w, &copying, 0);
+    c->n = n;
+    c->done = done;
+    c->from[nfrom] = c->to[nto] = 0;
+    if (r == GE_OK && c->move && c->left == 0) {
+        r = walk(w, &dropping, 1);
+        c->from[nfrom] = c->to[nto] = 0;
+    }
+    return r;
+}
+
+/* A directory with all in it. Returns 0 to stop the whole operation. */
+static int copy_tree(Copy *c, const DkEnt *e)
+{
+    const u16 what = (u16)(c->move ? STR_CANNOT_MOVE : STR_CANNOT_COPY);
+    OsStat st;
+    Walk *w;
+    int r, there;
+
+    if (inside(c->from, c->to)) {
+        tui_msgboxf(tui_str(c->title), TUI_MB_OK, tui_str(STR_TREE_SELF),
+                    e->name);
+        return 1;
+    }
+    there = os_stat(c->to, &st) == GE_OK;
+    if (there && !st.is_dir) {
+        (void)failed(what, e->name, GE_EXISTS);
+        return 1;
+    }
+    if (there) {
+        r = tui_msgboxf(tui_str(c->title), c->n > 1 ? TUI_MB_YESNOCANCEL
+                        : TUI_MB_YESNO, tui_str(STR_TREE_THERE),
+                        os_path_base(c->to));
+        if (r != IDYES)
+            return r == IDNO;
+    }
+    w = (Walk *)mem_pcalloc(sizeof *w);
+    if (w == NULL) {
+        (void)failed(what, e->name, GE_NOMEM);
+        return 0;
+    }
+    /* DOS: 66 letters for a directory, 13 for a file; GUS: and room for the
+     * name that a copy has at first. */
+    w->room = (u16)(os_names_83() && !os_names_long(c->dest) ? 80
+                    : GUS_PATH_MAX - 13);
+    c->tree = 1;
+    gus_strlcpy(c->name, e->name, sizeof c->name);
+    box(c, 0);
+    r = tree_walks(c, w, there);
+    box(c, 1);
+    c->tree = 0;
+    c->stopped = (u8)(r == GE_CANCEL);
+    if (r == GE_TOOBIG)
+        tui_msgboxf(tui_str(c->title), TUI_MB_OK, tui_str(STR_TREE_DEEP),
+                    e->name, (unsigned)w->room - 1, (unsigned)DK_DEPTH);
+    else if (r == GE_LOCKED)
+        r = failed(what, os_path_base(c->from), r) ? GE_CANCEL : r;
+    else if (r != GE_OK && r != GE_CANCEL)
+        (void)failed(what, e->name, r);
+    else if (c->left > 0 && !c->stopped)
+        tui_msgboxf(tui_str(c->title), TUI_MB_OK,
+                    tui_str((u16)(c->move ? STR_TREE_STAYS : STR_TREE_LEFT)),
+                    (unsigned)c->left, e->name);
+    mem_pfree(w);
+    return r != GE_CANCEL;
+}
+
+/* One entry. Returns 0 to stop the whole operation. */
+static int copy_one(Copy *c, const DkEnt *e)
+{
+    int r = GE_OK;
+
+    if (c->to_dir)
+        r = os_path_join(c->to, sizeof c->to, c->dest, e->name);
+    else
+        gus_strlcpy(c->to, c->dest, sizeof c->to);
+    if (r != GE_OK)
+        return !failed((u16)(c->move ? STR_CANNOT_MOVE : STR_CANNOT_COPY),
+                       e->name, r);
+    if (same_path(c->from, c->to)) {
+        tui_msgboxf(tui_str(c->title), TUI_MB_OK, tui_str(STR_SAME_FILE),
+                    e->name);
+        return 1;
+    }
+    c->left = 0;
+    return e->flags & DKF_DIR ? copy_tree(c, e) : put_file(c, e);
+}
+
+/* What was done, for the status line and the messages of the home window. */
+static void tell_done(Copy *c)
+{
+    char what[60];
+
+    if (c->dirs == 0 && !c->stopped) {
+        app_notifyf(tui_str((u16)(c->move ? STR_MOVED : STR_COPIED)), c->ok,
+                    app_path_fit(c->from, sizeof c->from, c->dest,
+                                 tui_str(STR_COPIED)));
+        return;
+    }
+    gus_fmt(what, sizeof what, tui_str((u16)(c->stopped ? STR_TREE_STOPPED
+            : c->move ? STR_TREE_MOVED : STR_TREE_COPIED)), (unsigned)c->ok,
+            (unsigned)c->dirs);
+    app_notifyf(tui_str(STR_COPY_DONE), what, app_path_fit(c->from, sizeof c->from,
+                                                c->dest, what));
 }
 
 int dk_op_copy(DkPane *from, const DkPane *to, int move)
@@ -359,10 +734,8 @@ int dk_op_copy(DkPane *from, const DkPane *to, int move)
                 break;
             c->done++;
         }
-        if (c->ok > 0)
-            app_notifyf(tui_str((u16)(move ? STR_MOVED : STR_COPIED)),
-                        c->ok, app_path_fit(c->from, sizeof c->from, c->dest,
-                                            tui_str(STR_COPIED)));
+        if (c->ok > 0 || c->dirs > 0 || c->stopped)
+            tell_done(c);
     }
     mem_pfree(c);
     return changed;
@@ -428,8 +801,8 @@ int dk_op_delete(DkPane *p)
         if (r == GE_EXISTS && (e.flags & DKF_DIR))
             tui_msgboxf(tui_str(STR_DELETE_TITLE), TUI_MB_ERROR,
                         tui_str(STR_NOT_EMPTY), e.name);
-        else if (r != GE_OK)
-            failed(STR_CANNOT_DELETE, e.name, r);
+        else if (r != GE_OK && failed(STR_CANNOT_DELETE, e.name, r))
+            break;
     }
     return 1;
 }
@@ -528,6 +901,6 @@ void dk_op_info(DkPane *p)
     gus_fmt_date(date, &d);
     gus_fmt_hm(time, &d);
     tui_msgboxf(tui_str(STR_INFO_TITLE), TUI_MB_OK, tui_str(STR_INFO_TEXT),
-                path, kind, (unsigned long)st.size, date, time,
+                os_path_show(path), kind, (unsigned long)st.size, date, time,
                 tui_str((u16)(st.read_only ? STR_INFO_RO : STR_INFO_RW)));
 }

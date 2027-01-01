@@ -20,37 +20,59 @@ static void forget(void)
     loaded = 0;
 }
 
-/* An entry: the path with its NUL, then the title with its NUL. */
-static char *make(const char *path, const char *title)
+/* An entry: the path, the title and the name of the module that the user has
+ * opened it in, "" if that is the one for its extension; each with its NUL. */
+static char *make(const char *path, const char *title, const char *module)
 {
     u16 n = (u16)(strlen(path) + 1), k = (u16)(strlen(title) + 1);
-    char *s = (char *)mem_palloc((u16)(n + k));
+    u16 m = (u16)(strlen(module) + 1);
+    char *s = (char *)mem_palloc((u16)(n + k + m));
 
     if (s != NULL) {
         memcpy(s, path, n);
         memcpy(s + n, title, k);
+        memcpy(s + n + k, module, m);
     }
     return s;
 }
 
+static const char *title_of(const char *entry)
+{
+    return entry + strlen(entry) + 1;
+}
+
+static const char *module_of(const char *entry)
+{
+    return title_of(title_of(entry));
+}
+
 /* 1 if opening the file from the list would be more than looking at it. Up to
  * 0.2.0-alpha1 others were noted, too: they are left out. */
-static int for_work(const char *path)
+static int for_work(const char *path, const char *module)
 {
-    const GusModule *m = app_module_for(path);
+    const GusModule *m = *module ? app_module(module) : app_module_for(path);
 
-    return m == NULL || app_module_works(m);
+    return (m == NULL && *module == 0) || (m != NULL && app_module_works(m));
 }
 
 /* Appends a line of the file if there is room. */
 static void append(char *line)
 {
+    static const char none[] = "";
     char *tab = strchr(line, '\t'), *s;
+    const char *title = none, *module = none;
 
-    if (tab != NULL)
+    if (tab != NULL) {
         *tab++ = 0;
-    if (nrecent == APP_RECENT_MAX || !for_work(line) ||
-        (s = make(line, tab != NULL ? tab : "")) == NULL)
+        title = tab;
+        tab = strchr(tab, '\t');
+    }
+    if (tab != NULL) {
+        *tab++ = 0;
+        module = tab;
+    }
+    if (nrecent == APP_RECENT_MAX || !for_work(line, module) ||
+        (s = make(line, title, module)) == NULL)
         return;
     recent[nrecent++] = s;
 }
@@ -135,7 +157,20 @@ const char *app_recent_title(int i)
 {
     const char *s = app_recent(i);
 
-    return s != NULL ? s + strlen(s) + 1 : "";
+    return s != NULL ? title_of(s) : "";
+}
+
+int app_recent_open(int i)
+{
+    char path[GUS_PATH_MAX];
+    const char *s = app_recent(i);
+    const GusModule *m;
+
+    if (s == NULL)
+        return GE_NOTFOUND;
+    gus_strlcpy(path, s, sizeof path);  /* opening changes the list */
+    m = app_module(module_of(s));
+    return m != NULL ? app_open_in(m, path) : app_open(path);
 }
 
 /* Changes the list in memory only, without even reading the file: writing it
@@ -143,15 +178,22 @@ const char *app_recent_title(int i)
  * for it. */
 void app_recent_add(const char *path)
 {
+    app_recent_add_in(path, NULL);
+}
+
+void app_recent_add_in(const char *path, const GusModule *m)
+{
+    const char *module = m != NULL && m != app_module_for(path) ? m->name : "";
     char abs[GUS_PATH_MAX], *s;
     int i;
 
     if (os_path_abs(abs, sizeof abs, path) != GE_OK ||
-        strchr(abs, '\n') != NULL || !for_work(abs))
+        strchr(abs, '\n') != NULL || !for_work(abs, module))
         return;
-    if (nrecent > 0 && same(recent[0], abs))
+    if (nrecent > 0 && same(recent[0], abs) &&
+        strcmp(module_of(recent[0]), module) == 0)
         return;
-    s = make(abs, "");
+    s = make(abs, "", module);
     if (s == NULL)
         return;
     for (i = 0; i < unsaved && !same(recent[i], abs); i++)
@@ -180,9 +222,13 @@ static void write_list(void)
         io_wr_file(&w, f, buf, WRITE_BUF);
         for (i = 0; i < nrecent; i++) {
             io_puts(&w, recent[i]);
-            if (*app_recent_title(i)) {
+            if (*title_of(recent[i]) || *module_of(recent[i])) {
                 io_putc(&w, '\t');
-                io_puts(&w, app_recent_title(i));
+                io_puts(&w, title_of(recent[i]));
+            }
+            if (*module_of(recent[i])) {
+                io_putc(&w, '\t');
+                io_puts(&w, module_of(recent[i]));
             }
             io_puts(&w, os_names_83() ? "\r\n" : "\n");
         }
@@ -207,7 +253,7 @@ void app_recent_flush(void)
     /* Only now: nobody waits. */
     for (i = 0; i < unsaved; i++)
         if (app_title(recent[i], title, sizeof title) &&
-            (s = make(recent[i], title)) != NULL) {
+            (s = make(recent[i], title, module_of(recent[i]))) != NULL) {
             mem_pfree(recent[i]);
             recent[i] = s;
         }

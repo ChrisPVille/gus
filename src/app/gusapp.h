@@ -66,8 +66,14 @@ void app_doc_error(const Doc *d, const char *what, int status);
 /* For the status line: '+' while the file of a save is still to be written,
  * '!' if that has failed, else a space. */
 int app_doc_sign(const Doc *d);
-/* A box: "Cannot <what>:" and who has the document open, since when. */
-void app_doc_in_use(const char *what, const DocLockInfo *who);
+/* A box: "Cannot <what>:" and who has the document open, since when. If that is
+ * this session it offers to go to the window: 1 if the user went there. */
+int app_doc_in_use(const char *what, const char *path, const DocLockInfo *who);
+/* After opening one that can only be read since a window of this session has it:
+ * says so and offers to go there. 1: the user did. notes: it is Notes that asks. */
+int app_doc_mine(const char *name, const char *path, int notes);
+/* 1 if the path is that of a note. */
+int app_is_note(const char *path);
 /* Before saving: 1, and that box, if the document is only to be read because
  * another session has it. verb: "save %s". */
 int app_doc_held(const Doc *d, u16 verb);
@@ -97,14 +103,23 @@ int app_doc_completed(const char *name, const DocOpenInfo *info);
 const char *app_setting(const char *key, const char *fallback);
 i32 app_setting_num(const char *key, i32 fallback);
 int app_setting_set(const char *key, const char *value);    /* and saves */
+/* Where a file dialog begins for a document that has no place yet: in the
+ * directory used last in this session; else in that of the setting home.dir;
+ * else in that of the user's data (~/gus, GUSDATA), but if the program was
+ * started with the name of a file, in the current one. Good until the next
+ * call. */
+const char *app_start_dir(void);
 
 /* ---- recent documents (DK-1) ----
  * <config>/recent: one path per line, newest first, at most 16; behind a tab
- * the title that the document had. */
+ * the title that the document had, and behind another one the module it was opened
+ * in if that is not the one for its extension (`gus write README`). */
 int app_recent_count(void);
 const char *app_recent(int i);
 const char *app_recent_title(int i);        /* "" if there is none */
 void app_recent_add(const char *path);
+/* Opens entry i, in the module that it was opened in before. */
+int app_recent_open(int i);
 
 /* ---- titles (FF-5, LT-4) ----
  * File names may have eight letters only; the title of a document is a line in
@@ -119,7 +134,7 @@ void app_caption(char *buf, u16 size, const char *name, const char *title);
 /* Makes buf the path, or, if a message `fmt` with it is wider than the status
  * line, "/home/.../2026/report.gw": without some of its directories. Its first
  * one stays and as many of the last ones as there is room for, and always all
- * of its last part. Returns buf. */
+ * of its last part. On DOS it has '\\' for '/'. Returns buf. */
 const char *app_path_fit(char *buf, u16 size, const char *path,
                          const char *fmt);
 /* A path in dir for a document of this title: at most eight letters of it, and

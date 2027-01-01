@@ -96,7 +96,7 @@ int sh_picture(ShWin *w, const char *path)
         x.opts = TUI_XO_DOTS;
         x.dots = size;
         x.type = last;
-        rc = os_path_join(buf, sizeof buf, app_setting("home.dir", "."),
+        rc = os_path_join(buf, sizeof buf, app_start_dir(),
                           tui_str(STR_SH_PIC_NAME));
         if (rc == GE_OK && tui_export_dialog(&x, buf, sizeof buf) != IDOK)
             rc = GE_CANCEL;

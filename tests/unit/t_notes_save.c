@@ -309,6 +309,29 @@ static void test_error(void)
     tn_close();
 }
 
+/* The sign of the note that is shown tells the truth, too. */
+static void test_error_sign(void)
+{
+    int i;
+
+    set_up();
+    tn_cmd(CMD_NOTES_SELECT, NULL);
+    tn_type("Red ");
+    chmod(tn_dir, 0555);
+    tui_cmd(CMD_FILE_SAVE, NULL);
+    for (i = 0; i < 20; i++)
+        (void)step();
+    tui_update();
+    CHECK(!tn_has("a.gw", "Red"));
+    CHECK(dt_sees("INS!"));
+    chmod(tn_dir, 0755);
+    tui_cmd(CMD_FILE_SAVE, NULL);
+    tn_settle();
+    CHECK(!dt_sees("INS!"));
+    CHECK(tn_has("a.gw", "Red Apple"));
+    tn_close();
+}
+
 /* Another session has taken the note over. */
 static void test_taken(void)
 {
@@ -518,6 +541,7 @@ int main(int argc, char **argv)
     GT_RUN(test_locks);
 #ifdef GUS_HOST
     GT_RUN(test_error);
+    GT_RUN(test_error_sign);
     GT_RUN(test_taken);
 #endif
     GT_RUN(test_slices);

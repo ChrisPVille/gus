@@ -12,6 +12,8 @@
 #define FAST_BYTES 8192U    /* formatted between two calls for progress */
 #define SAVES_MAX 3         /* in a row without the file being complete: the
                              * next one completes it in the foreground */
+#define AT_ONCE 8192U       /* a file of so many bytes may be written between
+                             * two keys */
 #define SIDE_AGAIN 250      /* operations until a recovery snapshot that was
                              * given up is tried again */
 
@@ -692,8 +694,10 @@ void doc_take_room(Doc *d, u16 n, u8 *buf)
 {
     if (d->take == NULL || take_fits(d->take, n))
         return;
-    if (d->job != NULL && d->job->kind == JOB_FILE) {
+    if (d->job != NULL && d->job->kind == JOB_FILE && !d->leisure) {
         (void)file_done(d, job_run(d, buf));
+    } else if (d->job != NULL && d->job->kind == JOB_FILE) {
+        doc_job_drop(d);        /* nobody asked for it: nobody waits for it */
     } else if (d->job != NULL) {
         doc_job_drop(d);
         d->side_ops = d->ops_since + (d->made ? 0 : SIDE_AGAIN) -
@@ -1089,7 +1093,9 @@ static int put_point(Doc *d, const char *label)
     d->work = 1;
     d->j.fresh = 1;                 /* the pause has to begin yet */
     mark_saved(d);
-    if (++d->again > SAVES_MAX)
+    if (d->again <= SAVES_MAX)
+        d->again++;
+    if (d->again > SAVES_MAX && !d->leisure)
         (void)doc_finish(d);
     return GE_OK;
 }
@@ -1100,9 +1106,33 @@ int doc_save_begin(Doc *d)
 
     if (rc != GE_OK)
         return rc;
+    d->leisure = 0;
     /* A journal that takes no more is no reason not to save. */
     if (can_stage(d) && put_point(d, NULL) == GE_OK)
         return GE_OK;
+    return doc_save(d);
+}
+
+int doc_save_auto(Doc *d)
+{
+    int rc = may_save(d);
+
+    if (rc != GE_OK || !doc_modified(d))
+        return rc;
+    if (d->job != NULL && d->job->kind == JOB_FILE)
+        return GE_BUSY;
+    d->leisure = 1;
+    if (can_stage(d)) {
+        rc = put_point(d, NULL);
+        if (rc == GE_OK)
+            return rc;
+    } else {
+        rc = GE_NOMEM;
+    }
+    /* Without a save point all of it is written here and now. */
+    if (!d->nofile && d->file.size > AT_ONCE && d->type->steps != NULL &&
+        lk_held(d, d->path, d->jpath))
+        return rc;
     return doc_save(d);
 }
 
@@ -1112,6 +1142,7 @@ int doc_save_version(Doc *d, const char *label)
 
     if (rc != GE_OK)
         return rc;
+    d->leisure = 0;
     if (doc_modified(d) || d->nofile || d->point != 0) {
         if (can_stage(d) && put_point(d, label) == GE_OK)
             return GE_OK;

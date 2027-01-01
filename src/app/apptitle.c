@@ -143,7 +143,7 @@ int app_make_name(char *path, u16 size, const char *dir, const char *typed,
     const char *e = os_path_ext(typed);
     u16 n = (u16)strlen(typed);
 
-    if (!os_names_83() || app_is_83(typed))
+    if (!os_names_83() || app_is_83(typed) || os_names_long(dir))
         return GE_UNSUPPORTED;
     /* "Annual report.gw": the end is no part of the title. */
     if (*e && strlen(e) <= 3)

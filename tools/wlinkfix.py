@@ -10,6 +10,12 @@ wlink refuses a vector that is more than 32,767 bytes away from the manager
 its segment of 64 KB, so that each place in it reaches each other one. The copy
 is without this check. If the vectors do not fit into the 64 KB, wlink still says
 so (E2083).
+
+It also makes a near call of a far call within a section, which leaves a byte
+free. If the last one that it changed was five bytes before, it makes a prefix
+(36h) of the NOP between them; but it only compares offsets, and the last one may
+have been in the section before. Then the byte is not a NOP but code, and GUS.EXE
+has a wrong instruction there. The copy leaves the NOP as it is.
 """
 import hashlib, os, sys
 
@@ -17,9 +23,13 @@ import hashlib, os, sys
 # Dec 28 2026 07:25:17 (64-bit)", binl64/wlink.
 SIZE = 1679679
 SHA256 = "8b186d978b8a1833651cd5658994f3d6a5e3edcad63e9ede843fec6ed8700d38"
-PLACE = 0x320AD                 # in OvlEmitVectors; ebp is the distance + 32,768
-OLD = bytes.fromhex("81fdffff0000 779e")     # cmp ebp, 0FFFFh; ja (message E2025)
-NEW = bytes.fromhex("81fdffff0000 9090")     # cmp ebp, 0FFFFh; nop; nop
+PATCHES = (                     # place, old bytes, new bytes
+    # In OvlEmitVectors; ebp is the distance + 32,768.
+    (0x320AD, "81fdffff0000 779e",      # cmp ebp, 0FFFFh; ja (message E2025)
+              "81fdffff0000 9090"),     # cmp ebp, 0FFFFh; nop; nop
+    # Where far calls are changed; rax is the place after the opcode.
+    (0x285E5, "c640fe36 ebc5",         # mov byte [rax-2], 36h; jmp
+              "90909090 ebc5"))         # four nops; jmp
 
 UNKNOWN = """\
 wlinkfix: %s is not the linker this correction was made for:
@@ -31,7 +41,9 @@ Do one of these:
   "vector ... is out of range" (E2025): in the function LongVectors, in
   bld/wl/c/ovlsupp.c, line 571. Set WLINK to it.
 - A linker that has no such check, or a GUS.EXE with fewer than about 2,300
-  vectors, needs no correction: set WLINK to the official wlink."""
+  vectors, needs no correction for E2025. It still can spoil a byte of code (see
+  the head of tools/wlinkfix.py), unless "option nofarcalls" is in
+  tools/mk/dos.lnk."""
 
 def main(a):
     if len(a) != 2:
@@ -45,10 +57,11 @@ def main(a):
     found = hashlib.sha256(data).hexdigest()
     if len(data) != SIZE or found != SHA256:
         sys.exit(UNKNOWN % (source, "%d bytes, SHA-256 %s" % (len(data), found)))
-    end = PLACE + len(OLD)
-    if data[PLACE:end] != OLD:
-        sys.exit(UNKNOWN % (source, "other code at %#x" % PLACE))
-    data = data[:PLACE] + NEW + data[end:]
+    for place, old, new in PATCHES:
+        old, new = bytes.fromhex(old), bytes.fromhex(new)
+        if data[place:place + len(old)] != old:
+            sys.exit(UNKNOWN % (source, "other code at %#x" % place))
+        data = data[:place] + new + data[place + len(old):]
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     # Several builds may do this at the same time.
     new = "%s.%d" % (out, os.getpid())

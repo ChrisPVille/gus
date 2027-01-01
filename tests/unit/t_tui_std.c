@@ -213,11 +213,16 @@ static void make_tree(void)
 #endif
 }
 
-/* Row i of the file list; DOS has its own idea of capitals. */
-static int row_is(u16 i, const char *text)
+/* Row i of the file list; DOS has its own idea of capitals and separators. */
+static int row_is(u16 i, const char *name)
 {
     const Ctl *c = &top()->ctl[tui_dlg_index(top(), ID_FILE_LIST)];
-    int same = gus_stricmp(tui_ctl_row(c, i), text) == 0;
+    char text[40];
+    int same;
+
+    gus_strlcpy(text, name, sizeof text);
+    (void)os_path_show(text);
+    same = gus_stricmp(tui_ctl_row(c, i), text) == 0;
 
     if (!same)
         printf("row %d: \"%s\", not \"%s\"\n", (int)i, tui_ctl_row(c, i),
@@ -398,6 +403,11 @@ static void test_open(void)
     CHECK_EQ(tui_file_dialog("Open", small, sizeof small, "gw", TUI_FD_OPEN),
              IDCANCEL);
     CHECK_STR(small, "fd");
+    /* Where the next one may begin. */
+    CHECK_EQ(os_path_abs(full, sizeof full, "fd/letters"), GE_OK);
+    CHECK(tui_file_last != NULL && gus_stricmp(tui_file_last, full) == 0);
+    tui_file_at(NULL);
+    CHECK(tui_file_last == NULL);
     CHECK(tk_consistent());
     tk_close();
     CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
@@ -431,6 +441,7 @@ static void test_save(void)
     type_in("\n");
     CHECK_EQ(file("fd/letters/fresh.gw", "gw", TUI_FD_SAVE), IDOK);
     CHECK(chose("/fd/letters/fresh.gw"));
+    tui_file_at(NULL);
     tk_close();
 }
 
@@ -592,6 +603,7 @@ static void test_export(void)
     xp.all = 1;
     SCRIPT(gold);
     CHECK_EQ(xport("fd/out"), IDCANCEL);
+    tui_file_at(NULL);
     tk_close();
 }
 

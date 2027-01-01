@@ -207,6 +207,13 @@ def proofs():
     ]
 
 
+def ini(target, *lines):
+    """The file of settings. The names that the user types in a file dialog are meant from
+    the home directory, where GUS is started; without home.dir it would begin in ~/gus."""
+    return {"GUSCFG/GUS.INI" if target == "dos" else ".gus/gus.ini":
+            "".join(l + "\n" for l in ("home.dir=.",) + lines).encode()}
+
+
 def files():
     """What lies in the home directory on Monday morning."""
     return {"annex.md": appendix(), "people.vcf": vcards(), "people.csv": contacts_csv(),

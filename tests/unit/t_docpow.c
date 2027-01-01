@@ -381,9 +381,19 @@ static void test_random(void)
             if (k < 45) {
                 change(d);
             } else if (k < 53) {
-                CHECK_EQ(k < 51 ? doc_save_begin(d) :
-                         k < 52 ? doc_save(d) : doc_save_version(d, "v"),
-                         GE_OK);
+                /* Half of the rounds save by themselves: then often while the
+                 * file of the save before is being written. */
+                if (k < 50 && round % 4 > 1) {
+                    int was = doc_modified(d), rc = doc_save_auto(d);
+
+                    CHECK(rc == GE_OK || rc == GE_BUSY);
+                    if (rc == GE_BUSY || !was)
+                        continue;
+                } else {
+                    CHECK_EQ(k < 51 ? doc_save_begin(d) :
+                             k < 52 ? doc_save(d) : doc_save_version(d, "v"),
+                             GE_OK);
+                }
                 saved_rev = doc_revision(d);
             } else if (k < 55) {
                 CHECK_EQ(doc_finish(d), GE_OK);

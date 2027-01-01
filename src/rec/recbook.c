@@ -7,6 +7,8 @@
 #include <string.h>
 
 #define TICK_MS 240             /* between looks at a journal */
+#define REST_MS 800             /* after the last change, until it is saved */
+#define AGAIN_MS 30000U         /* until saving is tried again after an error */
 
 static RecBook *books;
 
@@ -192,14 +194,61 @@ static int saved(RecBook *b, const char *path, int rc)
 
 int rec_book_save(RecBook *b)
 {
+    OsStat st;
+    int rc = GE_OK;
+
     if (app_doc_held(b->doc, STR_REC_CANNOT_SAVE))
         return GE_PERM;
-    return saved(b, doc_path(b->doc), doc_save_begin(b->doc));
+    /* If it has just saved itself there is nothing left to do. */
+    if (doc_modified(b->doc) || doc_save_error(b->doc) != GE_OK ||
+        os_stat(doc_path(b->doc), &st) == GE_NOTFOUND)
+        rc = doc_save_begin(b->doc);
+    b->failed = (i8)rc;
+    b->tried_at = tui_clock();
+    return saved(b, doc_path(b->doc), rc);
+}
+
+/* Saves a book that was changed, once the user pauses. Nobody asked for it, so
+ * he is told of an error on the status line, the first time and when it is
+ * another one; the sign stays. Only to be called if tui_quiet(). */
+static void save_itself(RecBook *b, u32 now)
+{
+    char buf[120];
+    u32 wait;
+    int rc;
+
+    if (doc_revision(b->doc) != b->seen_rev) {
+        b->seen_rev = doc_revision(b->doc);
+        b->seen_at = now;
+    }
+    if (doc_read_only(b->doc) || dropped(b) || b->set->err != GE_OK)
+        return;
+    wait = REST_MS - GUS_MIN(now - b->seen_at, REST_MS);
+    if (b->failed != GE_OK)
+        wait = GUS_MAX(wait, AGAIN_MS - GUS_MIN(now - b->tried_at, AGAIN_MS));
+    if (wait > 0) {
+        tui_idle_in((u16)GUS_MAX(wait, TICK_MS));
+        return;
+    }
+    rc = doc_save_auto(b->doc);
+    if (rc == GE_BUSY)
+        return;
+    b->tried_at = now;
+    if (rc != GE_OK && rc != b->failed) {
+        gus_fmt(buf, sizeof buf, tui_str(STR_REC_NOT_SAVED),
+                os_path_base(doc_path(b->doc)), tui_reason(rc));
+        tui_status_msg(buf);
+        scr_bell();
+    }
+    b->failed = (i8)rc;
+    if (rc == GE_OK)
+        tui_idle_in(1);         /* there is a file to be written */
 }
 
 int rec_book_sign(const RecBook *b)
 {
-    return doc_modified(b->doc) ? '*'
+    return doc_modified(b->doc) ? (b->failed != GE_OK ||
+                                   doc_save_error(b->doc) != GE_OK ? '!' : '*')
         : doc_saving(b->doc) ? app_doc_sign(b->doc)
         : rec_indexing(b->set) ? '~' : ' ';
 }
@@ -230,17 +279,20 @@ int rec_book_save_as(RecBook *b)
     return saved(b, path, rc);
 }
 
-/* Asks about changes. 0: stay. */
+/* Saves the changes, and asks about them if that cannot be done. 0: stay. */
 static int ask(RecBook *b)
 {
-    int id;
-
+    int id, rc;
     const char *name = os_path_base(doc_path(b->doc));
 
     if (dropped(b))
         return 1;
     if (!doc_modified(b->doc) || doc_read_only(b->doc))
         return app_doc_leave(b->doc, name);
+    rc = b->set->err != GE_OK ? b->set->err : doc_save_begin(b->doc);
+    if (rc == GE_OK)
+        return app_doc_leave(b->doc, name);
+    (void)fail(STR_REC_CANNOT_SAVE, name, rc);
     id = tui_msgboxf(tui_str(STR_REC_CLOSE), TUI_MB_YESNOCANCEL,
                      tui_str(STR_REC_ASK_SAVE), name);
     if (id == IDYES)
@@ -358,6 +410,10 @@ static int idle(void *ctx)
         rec_views_quiet(1);
         doc_tick(b->doc, now);
         rec_views_quiet(0);
+        /* Only then: on DOS save_itself may have to be loaded, which must not
+         * be while the user works on in another module. */
+        if (doc_modified(b->doc) && tui_quiet())
+            save_itself(b, now);
     }
     for (b = books; b != NULL; b = b->next)
         if (tell_error(b))

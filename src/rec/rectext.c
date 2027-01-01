@@ -425,9 +425,15 @@ static int file_went(RecSet *s)
 {
     const int was = s->cur;
 
-    return brief() && s->switching != 2 && s->out == NULL &&
-        (s->text[!was].done || rec_relink(s)) &&
-        rec_text_switch(s, REC_MAX) && s->cur != was;
+    if (!brief() || s->switching == 2 || s->out != NULL)
+        return 0;
+    /* What is known of the file written last may be out of date, too, if a copy
+     * of the document has written another one since: that frees it. */
+    if (s->text[!was].done)
+        (void)rec_text_switch(s, REC_MAX);
+    return s->cur != was ||
+        (!s->text[!was].done && rec_relink(s) &&
+         rec_text_switch(s, REC_MAX) && s->cur != was);
 }
 
 static void went_wrong(RecSet *s)

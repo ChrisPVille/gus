@@ -16,6 +16,9 @@
 int app_make_name(char *path, u16 size, const char *dir, const char *typed,
                   const char *ext);
 
+/* The session was started without a file: see app_start_dir(). */
+extern u8 app_no_file;
+
 /* Path of a file in the settings directory. */
 int app_config_path(char *buf, u16 size, const char *name);
 /* The first `len` characters of a path as the user is shown it: the home
@@ -141,6 +144,8 @@ void app_reset(void);
 
 void app_settings_free(void);
 void app_recent_free(void);         /* flushes first */
+/* app_recent_add() for a file opened in this module. */
+void app_recent_add_in(const char *path, const GusModule *m);
 /* Writes what app_recent_add has noted to the file: idle work. */
 void app_recent_flush(void);
 void app_modules_reset(void);
