@@ -379,3 +379,9 @@ The owner accepted the three designs in docs/phase2a with the answers recorded a
 - **FF-1 and "no UTF-8 decoding"**: documents are stored as UTF-8 and labelled; in memory a character is one byte of the code page 1252 set. Part of Phase 5 is thereby done in Phase 2A.
 
 The specification's own text is the owner's and is not edited here.
+
+## Waiting on DOS: no halt instruction (owner, 2027-01-01)
+
+The owner allowed a halt instruction in the DOS wait if that is the normal thing to do, and not otherwise. It is not: the convention for a DOS program is to call the idle interrupt (INT 28h) and to release the time slice (INT 2Fh, AX=1680h), which GUS does. Halting the processor is the business of the power manager (POWER.EXE, FDAPM) and of the multitasker that receives those calls; they halt on the program's behalf. A program that halts by itself runs a privileged instruction under EMM386, Windows and DESQview, where it is trapped and may be slow or refused. So GUS keeps the two calls and adds no halt.
+
+The cursor scrolled off the screen showing line 1, column 1 on the last line is to be put right with the new last line (package C of Phase 2A).
