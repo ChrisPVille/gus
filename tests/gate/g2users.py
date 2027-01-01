@@ -396,9 +396,9 @@ class Users:
         terminals."""
         ann = self.at_line(0)
         t = ann.line.clock()            # GUS tells what the end of the leg took from her
-        while not ann.sees("OK   >") and ann.line.clock() - t < 15:
+        while not ann.sees("OK  >>") and ann.line.clock() - t < 15:
             ann.pump(0.05)
-        if ann.sees("OK   >"):
+        if ann.sees("OK  >>"):
             ann.key("Enter")
             ann.settle()
         m = self.m
@@ -465,16 +465,16 @@ class Users:
             t = s.line.clock()
             s.key("Save")
             told = lambda: re.search(r"(?i)the disk is full.*|cannot .*", s.screen.row(s.screen.rows - 1))
-            while s.line.clock() - t < secs and not s.sees("OK   >") and not told():
+            while s.line.clock() - t < secs and not s.sees("OK  >>") and not told():
                 s.pump(0.05)
             row = s.screen.row(s.screen.rows - 1)
             s.settle(1.5)               # a Save that fails opens a box after the line
             said = "the status line: " + row.strip() if re.search("(?i)the disk is full|cannot ", row) else "no message, status line: " + row[-6:].strip()
-            if s.sees("OK   >"):
+            if s.sees("OK  >>"):
                 m2 = re.search(r"Cannot [^#|]*", s.text())
                 said += "; a message: " + (m2.group(0).strip() if m2 else "?")
                 for _ in range(4):
-                    if s.sees("OK   >"):
+                    if s.sees("OK  >>"):
                         s.key("Enter")
                         s.settle(1.5)
             return said

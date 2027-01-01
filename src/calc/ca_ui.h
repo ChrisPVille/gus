@@ -171,6 +171,7 @@ void ca_show_cell(CaWin *w, u16 row, u16 col);
 void ca_sheet_to(CaWin *w, u8 sheet);
 /* Asks for painting. */
 void ca_paint_cells(CaWin *w, const FmRange *r);
+ScrAttr ca_flags_attr(u8 f, int sel);           /* of CF_* */
 void ca_paint_line(CaWin *w, int from);         /* the entry line */
 /* CaBook.touched, with a CaDoc. */
 void ca_touched(void *ctx, const FmRange *r, int layout);

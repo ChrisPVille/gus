@@ -21,7 +21,7 @@ text
 ||   |  Colour   as it is         v  without colours: bold, and reverse     |   :|
 ||   |                               for a colour behind the text           |   :|
 ||   |                                                                      |   :|
-||   |      <   Add   >   <  Change  >   <  Delete  >   <  Close   >        |   :|
+||   |      <<  Add  >>   <  Change  >   <  Delete  >   <  Close   >        |   :|
 ||   |                                                                      |   :|
 ||   +----------------------------------------------------------------------+   v|
 |+------------------------------------------------------------------------------+|

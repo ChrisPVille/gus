@@ -222,7 +222,7 @@ static ScrAttr attr_of(u8 look)
     if (look < CH_L_SERIES || strcmp(tui_theme_name(), "mono") == 0 ||
         strcmp(tui_theme_name(), "plain") == 0)
         return a;
-    color = (u8)((color & 0x70) | colors[(look - CH_L_SERIES) % 6]);
+    color = colors[(look - CH_L_SERIES) % 6];    /* on black */
     return SCR_ATTR(color, SCR_ATTR_MONO(a));
 }
 

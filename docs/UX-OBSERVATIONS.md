@@ -1286,6 +1286,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Every pair of colours in the default theme has clear contrast on the usual xterm, Konsole and VT100 palettes; the default button is told by more than colour.
 **Note:** Needs a person: the scripted review could read attributes but not judge legibility. It did try the theme setting (UX-036) and did not try the themes mono and plain.
 **Related:** UX-036
+**Done (Phase 2A):** every pair of colours of every theme, also of text, cells, charts and slides, is checked against the colours of xterm, Konsole, the Linux console and the PC; what failed has other colours, and the button of Enter is marked `<<  OK  >>` as well as coloured (`t_tui_color`, and test_contrast in `t_tui_dlg`, `t_calc_ui` and `t_show`).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 

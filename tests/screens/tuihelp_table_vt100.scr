@@ -10,8 +10,8 @@ text
 ||3aa|                                                                      :::  |
 ||4aa|   Tab               go to the next field                             :::  |
 ||5aa|   Shift+Tab         go to the previous field                         :::  |
-||6aa|   Enter             press the button drawn bold, usually OK, or the  :::  |
-||7aa|                     button you are on                                :::  |
+||6aa|   Enter             press the button with << and >>, or the one you  :::  |
+||7aa|                     are on                                           :::  |
 ||8aa|   Space             press a button, switch a check box               :::  |
 ||9aa|   Esc               leave without doing anything                     :::  |
 ||0aa|   Ctrl+PgDn, PgUp   the next page, the page before                   :::  |

@@ -70,8 +70,11 @@ static ScrAttr base(const TuiDlg *d, int role)
 /* Attribute of a disabled control. */
 static ScrAttr dim(void)
 {
-    return SCR_ATTR((SCR_ATTR_COLOR(tui_attr(TR_DIALOG)) & 0x70) | SC_DGRAY,
-                    0);
+    const u8 back = (u8)(SCR_ATTR_COLOR(tui_attr(TR_DIALOG)) & 0x70);
+
+    return SCR_ATTR(back == SC_PAIR(0, SC_BLUE)     /* no grey is read there */
+                    ? SCR_ATTR_COLOR(tui_attr(TR_TEXT_DIM))
+                    : back | SC_DGRAY, 0);
 }
 
 /* Draws n characters and blanks up to a width. */
@@ -171,12 +174,22 @@ static void paint_button(TuiDlg *d, const Ctl *c, int focus)
 
     if (off)
         a = hot = dim();
+    else if (!focus && (c->flags & RCF_DEFAULT))
+        hot = SCR_ATTR((SCR_ATTR_COLOR(a) & 0x70) |
+                       ((SCR_ATTR_COLOR(a) & 15) == SC_WHITE ? SC_YELLOW
+                                                             : SC_WHITE),
+                       SCR_ATTR_MONO(a));
     else if (!focus)
         hot = tui_attr(TR_LABEL_HOT);
     tw_fill(d->win, c->x, c->y, c->w, 1, ' ', a);
     if (!off) {
         tw_put(d->win, c->x, c->y, '<', a);
         tw_put(d->win, c->x + c->w - 1, c->y, '>', a);
+        /* The button of Enter has two, for eyes and screens without colour. */
+        if ((c->flags & RCF_DEFAULT) && c->w >= len + 4) {
+            tw_put(d->win, c->x + 1, c->y, '<', a);
+            tw_put(d->win, c->x + c->w - 2, c->y, '>', a);
+        }
     }
     tui_label_draw(d->win, c->x + GUS_MAX(1, (c->w - len) / 2), c->y,
                    c->text, a, hot);

@@ -119,10 +119,10 @@ class Power:
         returns that."""
         said = ""
         s.wait(lambda scr: self.kind.name in scr.row(1).lower() and re.search(
-            STATUS + r"|Changed$", scr.row(scr.rows - 1)) or scr.shows("OK   >"), secs=120, what="open")
+            STATUS + r"|Changed$", scr.row(scr.rows - 1)) or scr.shows("OK  >>"), secs=120, what="open")
         self.shown = s.line.clock()
         s.settle(1.0)
-        while s.sees("OK   >"):
+        while s.sees("OK  >>"):
             said += message(s.screen) or " ".join(s.text().split())
             s.key("Enter")
             s.settle(1.0)
@@ -372,7 +372,7 @@ class Power:
         s.type("copied" + self.kind.name[4:])
         s.key("Enter")
         s.settle(3.0)
-        said = message(s.screen) if s.sees("OK   >") or s.sees("Yes") else ""
+        said = message(s.screen) if s.sees("OK  >>") or s.sees("Yes") else ""
         shown = s.text()
         self.m.cut_power()
         files = self.look_now() if self.target != "cmmc" else self.look_kept()

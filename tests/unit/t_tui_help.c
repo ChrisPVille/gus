@@ -332,7 +332,7 @@ static void test_wrap(void)
     }
     tui_win_place(tui_win_active(), 0, 1, 60, 20);
     tk_type(SK_HOME);
-    y = dt_find("press the button drawn bold");
+    y = dt_find("press the button with");
     CHECK(y > 0);
     x = (int)(gus_strstr(tk_row(y), "press", 0) - tk_row(y));
     /* What is left stands below the second column. */

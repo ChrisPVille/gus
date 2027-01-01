@@ -608,7 +608,7 @@ void ca_marks(CaWin *w)
 
 /* How characters with these CF_* look. Without colours a colour of the text
  * is bold, and one behind it is reverse. */
-static ScrAttr flags_attr(u8 f, int sel)
+ScrAttr ca_flags_attr(u8 f, int sel)
 {
     static const u8 colors[] = {
         SC_RED, SC_GREEN, SC_BROWN, SC_BLUE, SC_MAGENTA, SC_CYAN, SC_WHITE
@@ -623,18 +623,19 @@ static ScrAttr flags_attr(u8 f, int sel)
     if (c > 0 && c < 15) {
         mono |= c < 8 ? SCR_BOLD : SCR_REVERSE;
         k = colors[(c - 1) % 7];
-        if (!sel && c >= 8)
+        if (!sel && (c >= 8) != ((f & CF_REVERSE) != 0))
             color = SC_PAIR(k == SC_BLUE || k == SC_RED || k == SC_MAGENTA
                             ? SC_WHITE : SC_BLACK, k & 7);
-        else if (!sel && (color >> 4 & 7) != (k & 7))
-            color = (u8)((color & 0x78) | k);
+        else if (!sel)              /* not every colour can be read on blue */
+            color = SC_PAIR(k | 8, SC_BLACK);
     }
     if (f & CF_REVERSE) {
         if (sel)
             mono &= (u8)~SCR_REVERSE;
         else
             mono |= SCR_REVERSE;
-        color = (u8)((color & 7) << 4 | (color >> 4 & 7));
+        if (sel || c == 0)          /* turned round, dim would be unseen */
+            color = SCR_ATTR_COLOR(tui_attr(sel ? TR_TEXT : TR_TEXT_SEL));
     }
     return SCR_ATTR(color, mono);
 }
@@ -657,7 +658,7 @@ static void put_part(CaWin *w, const CaLine *l, int y, u16 x0, u16 x1,
     while (x0 < x1) {
         for (x = (u16)(x0 + 1); x < x1 && fl[x] == fl[x0]; x++)
             ;
-        a = fl[x0] ? flags_attr(fl[x0], sel) : sel ? tui_text_attr(TUI_TA_SEL)
+        a = fl[x0] ? ca_flags_attr(fl[x0], sel) : sel ? tui_text_attr(TUI_TA_SEL)
                                              : tui_attr(TR_TEXT);
         tw_putn(w->win, x0, y, t + x0, x - x0, a);
         x0 = x;

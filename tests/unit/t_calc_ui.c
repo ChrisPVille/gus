@@ -3,6 +3,8 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_cw.h"
+#include "contrast.h"
+#include "ca_rule.h"
 #include "t_lockhelp.h"
 
 static void new_book(void)
@@ -1021,6 +1023,24 @@ static void test_locked(void)
     cw_close();
 }
 
+/* Colours that a condition or a mark gives a cell can be read (OWN-12). */
+static void test_contrast(void)
+{
+    static const char *const names[] = { "blue", "dark", "mono" };
+    u16 t, f;
+    int sel;
+
+    cw_open_mem();
+    for (t = 0; t < GUS_COUNT(names); t++) {
+        CHECK_EQ(tui_theme_set(names[t]), GE_OK);
+        for (f = 0; f < 15 << CF_COLOR_AT; f++)
+            for (sel = 0; sel < 2; sel++)
+                CHECK(co_check("cell", (int)f,
+                               SCR_ATTR_COLOR(ca_flags_attr((u8)f, sel))));
+    }
+    cw_close();
+}
+
 int main(int argc, char **argv)
 {
     cw_main(argc, argv);
@@ -1042,6 +1062,7 @@ int main(int argc, char **argv)
     GT_RUN(test_save_cancelled);
     GT_RUN(test_locked);
     GT_RUN(test_goldens);
+    GT_RUN(test_contrast);
     tk_end();
     return GT_END();
 }

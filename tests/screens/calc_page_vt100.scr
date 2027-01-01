@@ -20,7 +20,7 @@ text
 ||   12    |               left|centre|right; &p page, &P pages,      |         :|
 ||   13    |               &d date, &t name of the sheet              |         :|
 ||   14    |                                                          |         :|
-||   15    |                 <   OK   >    < Cancel >                 |         :|
+||   15    |                 <<  OK  >>    < Cancel >                 |         :|
 ||   16    |                                                          |         :|
 ||   17    +----------------------------------------------------------+         :|
 ||   18                                                                         v|

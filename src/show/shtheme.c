@@ -7,9 +7,9 @@
 
 /* The first is that of decks that name none. */
 static const ShTheme themes[] = {
-    { "classic", 1, 1, 0, 0, P(15, 1), P(14, 1), P(11, 1), P(7, 1) },
+    { "classic", 1, 1, 0, 0, P(15, 1), P(14, 1), P(15, 1), P(7, 1) },
     { "plain", 0, 0, 0, 0, P(7, 0), P(15, 0), P(7, 0), P(8, 0) },
-    { "board", 1, 0, 1, 0, P(15, 2), P(14, 2), P(15, 2), P(7, 2) },
+    { "board", 1, 0, 1, 0, P(14, 0), P(10, 0), P(15, 0), P(7, 0) },
     { "paper", 0, 1, 0, 1, P(0, 7), P(4, 7), P(1, 7), P(8, 7) }
 };
 
@@ -42,7 +42,7 @@ ScrAttr sh_attr(const ShTheme *t, u8 look)
     u8 mono = 0;
 
     if (look & SHL_BOLD) {
-        color |= 8;
+        color = (color >> 4) == 7 ? t->mark : (u8)(color | 8);
         mono |= SCR_BOLD;
     }
     if (look & (SHL_ITALIC | SHL_UNDER))

@@ -20,7 +20,7 @@ text
 ||th univer|   Cherry                :  A note that is too long for   |d fortune:|
 ||ersally a|   Damson                v  one line.                     |ne, must :|
 || acknowle|                            #########..............  42%  |t be in w:|
-||ledged, t|      <   OK   >  < Cancel >    Apply     <  Help  >      | want of :|
+||ledged, t|      <<  OK  >>  < Cancel >    Apply     <  Help  >      | want of :|
 || that a s|                                                          |f a wife.:|
 ||a truth u+----------------------------------------------------------+a good fo:|
 || universally acknowledged, that a single man in possession of a good fortune, :|
@@ -69,4 +69,4 @@ l mono=02 color=1f
 m mono=00 color=78
 n mono=02 color=1f sg
 o mono=00 color=1f sg
-p mono=01 color=7f
+p mono=01 color=1f

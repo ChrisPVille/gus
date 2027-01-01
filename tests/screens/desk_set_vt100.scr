@@ -21,7 +21,7 @@ text
 |         | | Initials:                   Tasks due, for days:  7    | |         |
 |         | | Date order:      month/day/year  v [X] Formula helper  | |         |
 |         | +--------------------------------------------------------+ |         |
-|         |          <   OK   >    < Cancel >    < History... >        |         |
+|         |          <<  OK  >>    < Cancel >    < History... >        |         |
 |         |                                                            |         |
 |---------+------------------------------------------------------------+---------|
 | [ Toy ]  [ Files ]  [ Settings ]                                               |

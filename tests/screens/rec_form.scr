@@ -19,7 +19,7 @@ text
 |           |  When                                                  |           |
 |           |  <  Notes   >                                          |           |
 |           |                                                        |           |
-|           |                <   OK   >    < Cancel >                |           |
+|           |                <<  OK  >>    < Cancel >                |           |
 |           +--------------------------------------------------------+           |
 |                                                                                |
 |                                                                                |
@@ -63,5 +63,5 @@ f mono=00 color=08
 g mono=02 color=1f
 h mono=02 color=1f sg
 i mono=03 color=1f
-j mono=01 color=7f
+j mono=01 color=1f
 k mono=05 color=74

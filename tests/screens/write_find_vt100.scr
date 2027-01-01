@@ -17,7 +17,7 @@ text
 ||    A mil|  [ ] Also deleted text       +------------------------+  |         :|
 ||run --fas|  Style:      (any)            v  Format: (any)        v  |         :|
 ||Today    |                                                          |         :|
-||It can be|                 <   OK   >    < Cancel >                 |         :|
+||It can be|                 <<  OK  >>    < Cancel >                 |         :|
 ||         |                                                          |         :|
 ||         +----------------------------------------------------------+         :|
 ||                                                                              :|

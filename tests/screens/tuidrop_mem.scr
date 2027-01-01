@@ -20,7 +20,7 @@ text
 ||th univer|   Cherry                :  A note t| Banana         |r   |d fortune:|
 ||ersally a|   Damson                v  one line| Blackberry     |    |ne, must :|
 || acknowle|                            ########| Cherry         |2%  |t be in w:|
-||ledged, t|      <   OK   >  < Cancel >    Appl+----------------+    | want of :|
+||ledged, t|      <<  OK  >>  < Cancel >    Appl+----------------+    | want of :|
 || that a s|                                                          |f a wife.:|
 ||a truth u+----------------------------------------------------------+a good fo:|
 || universally acknowledged, that a single man in possession of a good fortune, :|
@@ -69,5 +69,5 @@ l mono=04 color=71
 m mono=03 color=1f
 n mono=03 color=1f sg
 o mono=00 color=1f sg
-p mono=01 color=7f
+p mono=01 color=1f
 q mono=04 color=0f

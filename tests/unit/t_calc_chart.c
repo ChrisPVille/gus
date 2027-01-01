@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_cw.h"
+#include "contrast.h"
 #include "ca_chart.h"
 
 static void book(void)
@@ -503,6 +504,7 @@ static void test_colour(void)
                     CHECK(scr_cell(x, y)->color != scr_cell(x + 1, y)->color);
             }
         CHECK(solid > 50 && shade > 50);
+        CHECK(co_screen(0, 0, 80, 24));
         CHECK(solid_cells(&colors) >= solid);
         CHECK(colors != 0);
         for (y = 0; y < 24; y++)

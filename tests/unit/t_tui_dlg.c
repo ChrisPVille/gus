@@ -4,6 +4,7 @@
 #include "gtest.h"
 #include "tui_dt.h"
 #include "tui_dlg.h"
+#include "contrast.h"
 
 #define CX 11                   /* client corner of DLG_TEST_ALL, 80x25 */
 #define CY 4
@@ -859,6 +860,37 @@ static void test_bytes(void)
     tk_close();
 }
 
+/* All that the dialog shows can be read in every theme, also what is off and
+ * an error, and the button of Enter has a mark of its own (OWN-12). */
+static void look_colors(void)
+{
+    static const char *const names[] = { "blue", "dark", "mono" };
+    u16 t;
+    int y, marked = 0;
+
+    tui_dlg_enable(dlg, ID_TEST_APPLY, 0);
+    tui_dlg_enable(dlg, ID_TEST_CASE, 0);
+    for (t = 0; t < GUS_COUNT(names); t++) {
+        tui_theme_set(names[t]);
+        tui_update();
+        CHECK(co_screen(0, 0, 80, 25));
+    }
+    for (y = 0; y < 25; y++)
+        marked += tk_shows(y, "<<  OK  >>  < Cancel >");
+    CHECK_EQ(marked, 1);
+}
+
+static void test_contrast(void)
+{
+    static const Step look[] = { { 0, 0, look_colors }, { SK_ESC, 0, 0 } };
+
+    CHECK(tk_open_mem(80, 25));
+    make();
+    TRY(look, IDCANCEL);
+    tui_dlg_free(dlg);
+    tk_close();
+}
+
 int main(int argc, char **argv)
 {
     dt_main(argc, argv);
@@ -874,6 +906,7 @@ int main(int argc, char **argv)
     GT_RUN(test_events);
     GT_RUN(test_golden);
     GT_RUN(test_bytes);
+    GT_RUN(test_contrast);
     tk_end();
     return GT_END();
 }

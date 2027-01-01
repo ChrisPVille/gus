@@ -170,7 +170,7 @@ caarr_h: ca_array_note ca_array_check
 castat_h: ca_stat_show
 cawin_h: make_part paint_heads command ca_move_command ca_goto marked ca_sel repaint_sel recolor \
 	ca_paint_cells area index_in ca_show_cell show_row sheet_of scroll_to \
-	part_rows part_cols end_of row_near rows_of cells_bad flags_attr \
+	part_rows part_cols end_of row_near rows_of cells_bad ca_flags_attr \
 	ca_cursor line_of paint paint_line put_part ca_cell_at ca_paint_line \
 	bars reverse renew make_line put_cell put_chars put_over \
 	ca_can_edit ca_touched line_bad event 

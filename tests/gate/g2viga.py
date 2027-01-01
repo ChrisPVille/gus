@@ -32,7 +32,7 @@ def _(w):
     w.new("Cards", "0 of 0")
     w.s.menu("f", "i")
     w.file_dialog("members.csv", "7 of 7")
-    if w.s.sees("OK   >"):
+    if w.s.sees("OK  >>"):
         w.ok()
 
 
@@ -108,7 +108,7 @@ def _(w):
     find_card(w, "Frank", "1 of")
     s.palette("cards.togroup")
     s.settle(1.0)
-    if s.sees("OK   >"):
+    if s.sees("OK  >>"):
         s.key("Enter")
     s.wait("in the group Committee")
     s.palette("cards.all")

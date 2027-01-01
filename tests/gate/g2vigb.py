@@ -207,7 +207,7 @@ def _(w):
     cell(w, "A38")
     s.type("2027-02-01")
     s.key("Enter")
-    s.wait("OK   >")
+    s.wait("OK  >>")
     w.ok()
     s.key("Esc")
     s.settle()

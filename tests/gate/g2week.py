@@ -217,7 +217,7 @@ class Week:
                     asked = s.screen.row(s.screen.find("Save the changes")).strip()
                     s.key(self.keeps(asked))
                     s.wait(Gone(asked))         # the next document may ask the same
-                elif s.sees("OK   >"):
+                elif s.sees("OK  >>"):
                     s.key("Enter")
             raise Bad("the program does not end with Alt+X:\n%s" % s.screen)
         except Died:
@@ -277,14 +277,14 @@ class Week:
                     self.s.settle()
                     return
                 except Stuck:
-                    if self.s.sees("OK   >"):
+                    if self.s.sees("OK  >>"):
                         self.s.key("Enter")
                         self.s.settle()
             raise Died("the home window cannot be reached")
         except (Died, Stuck):
             self.cut()
             self.first()
-            while self.s.sees("OK   >"):
+            while self.s.sees("OK  >>"):
                 self.s.key("Enter")
                 self.s.settle()
 
@@ -331,7 +331,7 @@ class Week:
         s.key("Enter")
         s.wait(Gone("File name"), self.titled(name), secs=120, what="open after a failure")
         s.settle(1.0)
-        if s.sees("OK   >"):
+        if s.sees("OK  >>"):
             self.note("day %d: %s" % (self.day, message(s.screen)))
             self.ok()
 
@@ -390,7 +390,7 @@ class Week:
 
     def ok(self):
         """Answers a message box."""
-        self.s.wait("OK   >")
+        self.s.wait("OK  >>")
         self.s.key("Enter")
         self.s.settle()
 

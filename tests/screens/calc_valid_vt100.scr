@@ -19,7 +19,7 @@ text
 ||   11 |                  [ ] Only warn: it can be entered all the same |      :|
 ||   12 |                  [ ] The cell cannot be made empty             |      :|
 ||   13 |                                                                |      :|
-||   14 |                   <   OK   >      < Cancel >                   |      :|
+||   14 |                   <<  OK  >>      < Cancel >                   |      :|
 ||   15 |                                                                |      :|
 ||   16 +----------------------------------------------------------------+      :|
 ||   17                                                                         :|

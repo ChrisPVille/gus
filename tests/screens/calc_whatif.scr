@@ -17,7 +17,7 @@ text
 ||    9    |  First column goes into cell:       a6                   |         :|
 ||   10    |  First row goes into cell:                               |         :|
 ||   11    |                                                          |         :|
-||   12    |                 <   OK   >    < Cancel >                 |         :|
+||   12    |                 <<  OK  >>    < Cancel >                 |         :|
 ||   13    |                                                          |         :|
 ||   14    +----------------------------------------------------------+         :|
 ||   15                                                                         :|

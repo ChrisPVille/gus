@@ -40,7 +40,7 @@ A dialog asks for what a command needs to know.
 
   Tab               go to the next field
   Shift+Tab         go to the previous field
-  Enter             press the button drawn bold, usually OK, or the button you are on
+  Enter             press the button with << and >>, or the one you are on
   Space             press a button, switch a check box
   Esc               leave without doing anything
   Ctrl+PgDn, PgUp   the next page, the page before

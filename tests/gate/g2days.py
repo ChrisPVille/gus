@@ -278,7 +278,7 @@ def _(w):
     for i, f in enumerate(("people.vcf", "people.csv")):
         s.menu("f", "i")
         w.file_dialog(f, "%d of %d" % (100 * (i + 1), 100 * (i + 1)), secs=300)
-        if s.sees("OK   >"):
+        if s.sees("OK  >>"):
             w.ok()
     s.key("Save")
     s.wait(saved, secs=120, what="save cards.grf")
@@ -384,7 +384,7 @@ def _(w):
     w.new("Plan", "0 of 0")
     s.menu("f", "i")
     w.file_dialog("project.csv", "40 of 40")
-    if s.sees("OK   >"):
+    if s.sees("OK  >>"):
         w.ok()
     s.key("2")
     s.settle()
@@ -881,7 +881,7 @@ def _(w):
     s.menu("f", "e")
     w.file_dialog("mine.ics", Gone("File name"))
     s.settle(1.0)
-    if s.sees("OK   >"):
+    if s.sees("OK  >>"):
         w.ok()
     s.key("Save")
     s.wait(saved, secs=60)
@@ -987,7 +987,7 @@ def _(w):
     if s.sees("Argument"):
         s.key("Enter")
     s.settle(1.0)
-    if s.sees("OK   >"):
+    if s.sees("OK  >>"):
         w.ok()
     s.palette("sug.mode")
     s.wait("INS")
@@ -1283,7 +1283,7 @@ def _(w):
     s.key("Enter")
     s.wait(Gone("Copies:"))
     s.settle(3.0)
-    if s.sees("OK   >"):
+    if s.sees("OK  >>"):
         w.ok()
     s.key("Ctrl+F4")
     s.settle(1.0)
@@ -1448,7 +1448,7 @@ def _(w):
     row = next(r for r in s.text().split("\n") if "Added: " in r)
     m = re.search(r"Added: (\d+), replaced: (\d+)", row)
     s.settle()
-    w.esc() if s.sees("OK   >") else None
+    w.esc() if s.sees("OK  >>") else None
     s.key("Save")
     s.wait(saved, secs=60)
     need(m and m.group(1) == "0", "GUS says: %s" % row.strip())

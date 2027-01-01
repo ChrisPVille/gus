@@ -4,6 +4,7 @@
 #include "gtest.h"
 #include "t_show.h"
 #include "t_noted.h"
+#include "contrast.h"
 
 static const Step no[] = { { 'n', 0, 0 } };
 static const Step enter[] = { { SK_ENTER, 0, 0 } };
@@ -663,6 +664,19 @@ static void test_import(void)
     wt_close();
 }
 
+/* What a theme of slides makes of each look can be read (OWN-12). */
+static void test_contrast(void)
+{
+    const ShTheme *t;
+    u16 i, look;
+
+    for (i = 0; (t = sh_theme_no(i)) != NULL; i++)
+        for (look = 0; look < 256; look++)
+            CHECK(co_check(t->name, (int)look,
+                           SCR_ATTR_COLOR(sh_attr(t, (u8)look))));
+    CHECK(i >= 4);
+}
+
 int main(int argc, char **argv)
 {
     st_main(argc, argv);
@@ -680,6 +694,7 @@ int main(int argc, char **argv)
     GT_RUN(test_views);
     GT_RUN(test_setup);
     GT_RUN(test_import);
+    GT_RUN(test_contrast);
     tk_end();
     return GT_END();
 }

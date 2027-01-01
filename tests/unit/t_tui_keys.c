@@ -548,7 +548,7 @@ static void test_themes(void)
              SCR_ATTR(SC_PAIR(SC_WHITE, SC_BLUE), SCR_BOLD));
     CHECK_EQ(SCR_ATTR_MONO(tui_text_attr(TUI_TA_ITALIC)), SCR_UNDER);
     CHECK_EQ(SCR_ATTR_COLOR(tui_text_attr(TUI_TA_ITALIC)),
-             SC_PAIR(SC_LCYAN, SC_BLUE));
+             SC_PAIR(SC_YELLOW, SC_BLUE));
     CHECK_EQ(tui_text_attr(TUI_TA_SEL), tui_attr(TR_TEXT_SEL));
     CHECK_EQ(tui_theme_set("DARK"), GE_OK);
     CHECK_STR(tui_theme_name(), "dark");
