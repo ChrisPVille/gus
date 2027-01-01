@@ -139,6 +139,9 @@ typedef struct CaWin {
     char text[FM_SRC_MAX + 1];
     u8 line_due;                /* text is not that of the cell */
     u8 due;                     /* the status line, too */
+    u8 fh_due;                  /* the helper does not know of a change */
+    u16 fh_shut;                /* 1 + the word whose list Esc has closed */
+    struct CaFHelp *fhelp;      /* its window (cafhelp.c), or NULL */
     u8 told;                    /* linear mode: 1 + the sheet it was told */
 } CaWin;
 
@@ -192,6 +195,17 @@ int ca_line_accept(CaWin *w);
 int ca_line_key(CaWin *w, u16 key);             /* 1: it was for the line */
 void ca_line_char(CaWin *w, u16 ch);
 void ca_line_insert(CaWin *w, const char *s, u16 n);
+/* Puts a text in place of the characters from .. to - 1. */
+void ca_line_replace(CaWin *w, u16 from, u16 to, const char *s);
+#define CA_TEXT_X 9             /* where the text begins */
+
+/* ================= the helper (cafhelp.c) ================= */
+
+void ca_fhelp_idle(CaWin *w);                   /* shows what the text asks for */
+void ca_fhelp_close(CaWin *w);
+int ca_fhelp_key(CaWin *w, u16 key);            /* 1: it was for the list */
+void ca_fhelp_say(CaWin *w);                    /* linear mode: the argument */
+
 void ca_line_abs(CaWin *w);                     /* A1, $A$1, A$1, $A1 */
 
 /* ================= linear mode (casay.c) ================= */

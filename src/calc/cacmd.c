@@ -116,7 +116,9 @@ static int copy(CaWin *w, int cut)
             at.col = r.c0;
             continue;
         }
-        (void)ca_st_read(s, at.row, at.col, &c);
+        if (ca_st_kind(s, at.row, at.col) == FMK_UNKNOWN)
+            (void)ca_kind_find(b, &at);         /* to paste the value as it */
+        (void)ca_st_read(s, at.row, at.col, &c);    /* shows */
         if (ca_secret(b, &at)) {
             c.flags = 0;
             c.clen = 0;
@@ -226,6 +228,11 @@ static void put_block(CaWin *w, CaEdit *e, const FmCell *to, int values)
         if (other && c.look) {
             k = clip.d == NULL ? 0
                 : ca_look(b, look, ca_look_text(clip.d->b, c.look, look));
+            c.look = (u16)GUS_MAX(k, 0);
+        }
+        if (values && clip.d != NULL && c.kind > FMK_PLAIN &&
+            ca_look_get(b, c.look)->general) {
+            k = ca_look_with(b, c.look, ca_kind_text(clip.d->b, c.kind), 0, 0);
             c.look = (u16)GUS_MAX(k, 0);
         }
         uses = c.clen ? fm_code_uses(c.code, c.clen) : 0;

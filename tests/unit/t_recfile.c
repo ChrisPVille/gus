@@ -208,6 +208,11 @@ static void test_values(void)
     CHECK_STR(check(REC_T_TIME, "24:00"), "bad");
     CHECK_STR(check(REC_T_STAMP, "+1 8:30"), "2026-12-30 08:30");
     CHECK_STR(check(REC_T_STAMP, "+1"), "2026-12-30");
+    CHECK_STR(check(REC_T_DATE, "12 March 1980"), "1980-03-12");
+    CHECK_STR(check(REC_T_DATE, "12.3.1980"), "1980-03-12");
+    CHECK_STR(check(REC_T_STAMP, "29 Dec 2026"), "2026-12-29");
+    CHECK_STR(check(REC_T_STAMP, "September 12, 1980 10:30"), "1980-09-12 10:30");
+    CHECK_STR(check(REC_T_STAMP, "2026-12-29 905"), "2026-12-29 09:05");
     CHECK_STR(check(REC_T_STAMP, "+1 x"), "bad");
     CHECK_STR(check(REC_T_INT, "-12"), "-12");
     CHECK_STR(check(REC_T_INT, "12a"), "bad");

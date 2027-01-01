@@ -98,6 +98,7 @@ static void fill(void)
 
 #define MANY GUS_COUNT(cells)
 #define DAY 39                  /* D2 */
+#define DAY2 27                 /* C20, which shows as its formula says */
 static char want_val[MANY][80], want_src[MANY][80];
 
 static void remember(void)
@@ -132,6 +133,8 @@ static void t_wk1(void)
     fill();
     remember();
     strcpy(want_val[DAY], "29-Dec-26"); /* the one with day, month, year */
+    CHECK_STR(want_val[DAY2], "2026-12-29");
+    strcpy(want_val[DAY2], "29-Dec-26");
     save(tc_b, CF_WK1, NULL);
     tc_close();
     take(CF_WK1, 0);

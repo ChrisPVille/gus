@@ -93,6 +93,8 @@ static void where(CaWin *w, char *buf)
     FmRange r;
 
     say_sheet(w);
+    if (w->mode != CM_READY)
+        ca_fhelp_say(w);
     w->sel = 0;
     ca_block(w, &r);
     w->sel = sel;

@@ -135,7 +135,7 @@ def _(w):
     s.wait(Gone("Cancel >"), "weekly, every 2")
     s.settle()
     s.key("Space")
-    s.wait("Done. The next one is due 2027-01-18", "01-18")
+    s.wait("next due 2027-01-18", "01-18")
     s.palette("plan.all")
     quick(w, "Pay the rent /2027-01-31 @Home")
     task(w, "Pay the rent")
@@ -147,10 +147,10 @@ def _(w):
     s.wait(Gone("Cancel >"), "monthly")
     s.settle()
     s.key("Space")
-    s.wait("Done. The next one is due 2027-02-28")      # the 31st is the last day of the month
+    s.wait("next due 2027-02-28")      # the 31st is the last day of the month
     s.settle()
     s.key("Space")
-    s.wait("Done. The next one is due 2027-03-31")
+    s.wait("next due 2027-03-31")
     s.settle()
     task(w, "Buy stamps")
     s.key("Space")                      # the next one would be on February 1st

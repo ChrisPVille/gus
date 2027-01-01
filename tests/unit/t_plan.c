@@ -84,6 +84,13 @@ static void test_quick(void)
     CHECK_STR(q.title, "Fix #3 and/or 5 @ 7 /usr/bin !now");
     CHECK_EQ(q.due, PLAN_NO_DATE);
     CHECK_EQ(q.prio, PLAN_NORMAL);
+    CHECK_STR(q.odd, "");
+    pl_quick(&q, "Call Anna /someday", t);
+    CHECK_STR(q.title, "Call Anna /someday");
+    CHECK_STR(q.odd, "/someday");
+    CHECK_EQ(q.due, PLAN_NO_DATE);
+    pl_quick(&q, "Call /someday /tomorrow", t); /* it has one */
+    CHECK_STR(q.odd, "");
     pl_quick(&q, "/today !low", t);
     CHECK_STR(q.title, "");
     CHECK_EQ(q.prio, PLAN_LOW);

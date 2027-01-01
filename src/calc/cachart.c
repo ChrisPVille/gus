@@ -375,16 +375,16 @@ static u8 type_at(const CaChart *c, u16 row, u16 col, CaCell *cell)
 static void format_at(CaChart *c, int s, char *buf, u16 size)
 {
     CaSheet *sheet = ca_sheet(c->b, c->r.sheet);
-    const CaLook *look;
+    const char *fmt;
     CaCell cell;
     u16 row, col;
 
     place(c, s, 0, &row, &col);
     if (type_at(c, row, col, &cell) == FMV_EMPTY)
         cell.look = 0;
-    look = ca_look_get(c->b, ca_look_at(sheet, col, cell.look));
-    if (!look->general && strlen(look->text) < size)
-        strcpy(buf, look->text);
+    fmt = ca_format_at(c->b, sheet, col, &cell);
+    if (fmt[0] != 0 && strlen(fmt) < size)
+        strcpy(buf, fmt);
 }
 
 void ca_chart_guess(CaChart *c, CaBook *b, const FmRange *r)

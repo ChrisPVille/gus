@@ -34,6 +34,9 @@ typedef struct CaCell {
                                  * column has it */
     u16 clen;                   /* bytes at code: a formula's */
     const u8 *code;
+    u8 kind;                    /* of a formula's result, which says how it
+                                 * shows if nobody has said it (cakind.c) */
+    u16 row;                    /* where it was read */
 } CaCell;
 
 typedef struct CaStore {
@@ -105,6 +108,17 @@ int ca_st_result(CaStore *s, u16 row, u16 col, const FmVal *v);
 /* Changes the state, or the look; nothing if there is no such cell. */
 void ca_st_state(CaStore *s, u16 row, u16 col, int state);
 void ca_st_look(CaStore *s, u16 row, u16 col, u16 look);
+/* What kind of result the formula of a cell gives; 0: not known yet, or there
+ * is none. */
+u8 ca_st_kind(CaStore *s, u16 row, u16 col);
+void ca_st_kind_set(CaStore *s, u16 row, u16 col, u8 kind);
+/* The first cell at or after *at in r with a number or a formula that has
+ * another look or kind than these, which are set. With look CA_NO_LOOK it is
+ * the first of all. 0: there is none. *work is how many cells may be looked
+ * at; then that was all. */
+#define CA_NO_LOOK 0xFFFFU
+int ca_st_other(CaStore *s, const FmRange *r, FmCell *at, u16 *look, u8 *kind,
+                u16 *work);
 /* Puts code of the same length in place of a formula's code. */
 void ca_st_code(CaStore *s, u16 row, u16 col, const u8 *code);
 
@@ -138,7 +152,8 @@ int ca_st_permute(CaStore *s, const FmRange *r, const u16 *perm, u16 n);
  * key: row, column, flags with the type of the value. The number of an
  * FMV_NUM is in n; an integer, a boolean or an error in n.hi. var is the
  * offset in the block of
- *     length of the code (2 bytes), length of the text (1), code, text
+ *     length of the code (2 bytes; the upper 6 bits are the kind of the
+ *     formula's result), length of the text (1), code, text
  * or 0. */
 struct CaEnt {
     u32 key;
@@ -157,6 +172,9 @@ struct CaBlk {
 };
 
 #define CA_VAR 3                /* bytes before the code */
+#define CA_KINDS 64
+#define CA_CLEN(var) ((u16)(gus_get16(var) & 0x3FF))
+#define CA_KIND(var) ((u8)(*(var) >> 2))
 #define CA_KEY(row, col) (((u32)(row) << 16) | ((u32)(col) << 8))
 
 u32 ca_st_bytes(const CaStore *s);

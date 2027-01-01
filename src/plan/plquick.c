@@ -27,7 +27,11 @@ static int take_word(PlQuick *q, const char *w, i32 today)
         gus_strlcpy(q->list, v, sizeof q->list);
         return 1;
     case '/':
-        return pl_day_typed(v, today, &q->due);
+        if (pl_day_typed(v, today, &q->due))
+            return 1;
+        if (*v && strchr(v, '/') == NULL)       /* not "/usr/bin" */
+            gus_strlcpy(q->odd, w, sizeof q->odd);
+        return 0;
     case '!':
         if (*v == 0 || gus_stricmp(v, "high") == 0)
             q->prio = PLAN_HIGH;
@@ -71,6 +75,8 @@ void pl_quick(PlQuick *q, const char *text, i32 today)
         while (*text && !gus_isspace((u8)*text))
             text++;
     }
+    if (q->due != PLAN_NO_DATE)
+        q->odd[0] = 0;
 }
 
 /* ================= adding ================= */
@@ -245,7 +251,9 @@ int pl_capture(const char *text)
         t.prio = q->prio;
         rc = plan_add(&t, NULL);
     }
-    if (rc == GE_OK)
+    if (rc == GE_OK && q->odd[0])
+        tui_status_msgf(tui_str(STR_PL_NO_DATE), q->odd);
+    else if (rc == GE_OK)
         tui_status_msgf(tui_str(STR_PL_ADDED), q->title);
     else
         tui_error(tui_str(STR_PL_CANNOT_ADD), rc);

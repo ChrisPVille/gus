@@ -236,6 +236,11 @@ int ca_cell_put(CaBook *b, const FmCell *at, const CaCell *c)
     return rc;
 }
 
+static int number(const FmVal *v)
+{
+    return v->type == FMV_INT || v->type == FMV_NUM;
+}
+
 /* A cell of an operation. The value of a formula that goes is set aside, and
  * one that comes back gets its own (cakeep.c). */
 static int put_cell(CaBook *b, const FmCell *at, CaCell *c)
@@ -243,6 +248,14 @@ static int put_cell(CaBook *b, const FmCell *at, CaCell *c)
     CaSheet *s = b->sheet[at->sheet];
     CaCell old;
 
+    if (!b->rekind) {
+        /* Whoever refers to it shows differently if its look, its formula or
+         * its being a number are other ones. */
+        (void)ca_st_value(&s->st, at->row, at->col, &old);
+        b->rekind = (u8)(((old.flags | c->flags) & CE_CODE) ||
+                         old.look != c->look ||
+                         number(&old.v) != number(&c->v));
+    }
     if (b->listens) {
         old.flags = 0;
         if (s->st.formulas)
@@ -519,6 +532,7 @@ static void heard_shift(CaBook *b, const u8 *op)
     u8 i;
 
     stop_moved(b);
+    b->rekind = 1;
     ca_shift_adjust(&adj, op[1], cols,
                     (op[3] != 0) != ((op[0] & CO_REV) != 0), first,
                     gus_get16(op + 6));
@@ -626,6 +640,31 @@ static int apply_cols(CaBook *b, Rd *r, u8 id, int which)
     return rc;
 }
 
+/* 1 if columns have other looks: those from r->c0 to r->c1. */
+static int heard_cols(CaBook *b, const u8 *op, u16 n, FmRange *r)
+{
+    Rd rd;
+    u16 col, look;
+    int any = 0;
+
+    memset(&rd, 0, sizeof rd);
+    rd.b = b;
+    rd.p = op + 2;
+    rd.end = op + n;
+    while (rd.p < rd.end && !rd.bad) {
+        col = take(&rd, 1);
+        (void)take(&rd, 1);
+        look = take_look(&rd);
+        (void)take(&rd, 1);
+        if (take_look(&rd) != look && !rd.bad) {
+            r->c0 = (u8)(any ? GUS_MIN(r->c0, col) : col);
+            r->c1 = (u8)(any ? GUS_MAX(r->c1, col) : col);
+            any = b->rekind = 1;
+        }
+    }
+    return any;
+}
+
 static int apply_perm(CaBook *b, const u8 *op, u16 n, int which)
 {
     CaSheet *s = n >= 8 ? ca_sheet(b, op[1]) : NULL;
@@ -684,6 +723,7 @@ static void heard_perm(CaBook *b, const u8 *op)
                  (u16)(gus_get16(op + 2) + gus_get16(op + 6) - 1), op[5]);
     at.row = r.r0;
     at.col = r.c0;
+    b->rekind = 1;
     if (ca_st_next(&b->sheet[op[1]]->st, &r, &at, CA_FORMULAS, &flags))
         stop_moved(b);
     ca_changed(b, &r, 0);
@@ -814,6 +854,7 @@ void ca_op_heard(CaBook *b, const u8 *op, u16 n)
     case CO_NAME:
         if (b->rules != NULL)
             b->rules->good = 0;
+        b->rekind = 1;
         ca_name_changed(b, gus_get16(op + 1));
         break;
     case CO_PROP:
@@ -832,12 +873,17 @@ void ca_op_heard(CaBook *b, const u8 *op, u16 n)
     case CO_SHEET:
         if (b->rules != NULL)
             b->rules->good = 0;
+        b->rekind = 1;
         if (!b->sheet[op[1]])
             ca_calc_stop(b);
         /* fall through */
     default:
-        if (b->touched)
+        if (kind == CO_COLS && heard_cols(b, op, n, &all))
+            ca_pend(b, &all);
+        if (b->touched) {
+            ca_range_set(&all, op[1], 0, 0, FM_ROWS - 1, FM_COLS - 1);
             b->touched(b->touched_ctx, &all, CA_LAYOUT);
+        }
     }
     b->quiet = 0;
     b->away = 0;

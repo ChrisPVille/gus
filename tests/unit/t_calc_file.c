@@ -422,6 +422,9 @@ static const char *csv(const char *in, int sep, int outsep)
 
 static void t_csv(void)
 {
+    /* A formula goes out as it is shown, with the format it took over. */
+    CHECK_STR(csv("2026-12-29,=A1+1,$2.50,=C1+C1\n", 0, ','),
+              "2026-12-29,2026-12-30,$2.50,$5.00\n");
     CHECK_STR(csv("a,b\n1,2\n", 0, ','), "a,b\n1,2\n");
     CHECK_STR(csv("a;b,c;d\r\n1;2", 0, ','), "a,\"b,c\",d\n1,2,\n");
     CHECK_STR(csv("\"a\nb\",\"say \"\"hi\"\"\"\n", 0, ','),

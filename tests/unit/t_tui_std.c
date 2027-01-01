@@ -528,7 +528,7 @@ static void test_export(void)
         { 0, 0, see_wide }, { SK_ALT | 'h', 0, 0 }, { SK_CTRL | 'A', 0, 0 },
         { SK_DEL, 0, 0 }, { '9', 0, 0 }, { SK_ENTER, 0, 0 },
         { SK_ENTER, 0, 0 },                 /* refused: 20 to 250 */
-        { '0', 0, 0 }, { SK_ENTER, 0, 0 }
+        { '9', 0, 0 }, { '0', 0, 0 }, { SK_ENTER, 0, 0 }    /* replaces it */
     };
     /* A drop-down of the options: Space opens it, Enter takes the line, and on
      * the closed one it is OK. */

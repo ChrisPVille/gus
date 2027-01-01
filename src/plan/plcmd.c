@@ -303,33 +303,44 @@ static int new_task(PlWin *w, const char *text, int sub)
             rc = rec_set_num(w->book->doc, id, w->map.f[PF_STATUS], w->col,
                              DOC_JOIN);
     }
-    mem_pfree(q);
-    if (rec_book_did(w->book, rc) == GE_OK)
+    if (rec_book_did(w->book, rc) == GE_OK) {
         pl_seek(w, id);
+        if (q->odd[0])
+            tui_status_msgf(tui_str(STR_PL_NO_DATE), q->odd);
+    }
+    mem_pfree(q);
     return rc;
 }
 
-/* What happened when a task was done. */
-static void say_done(const PlDone *r)
+/* What happened when a task was done: it may have left the list at once. */
+static void say_done(const PlWin *w, u32 id, const PlDone *r)
 {
-    char day[12];
+    char day[12], key[12], title[32];
 
+    if (r->what == 1)
+        return;                         /* it is to be done again */
+    title[0] = 0;
+    rec_get(w->book->set, pl_find(w->book->set, id), w->map.f[PF_TITLE], title,
+            sizeof title);
+    tui_key_label(CMD_EDIT_UNDO, KC_PLAN, key, sizeof key);
     if (r->what == 2) {
         gus_date_text(day, r->next);
-        tui_status_msgf(tui_str(STR_PL_AGAIN), day);
+        tui_status_msgf(tui_str(STR_PL_AGAIN), title, day, key);
     } else if (r->others > 0) {
-        tui_status_msgf(tui_str(STR_PL_DONE_ALL), (unsigned)r->others);
+        tui_status_msgf(tui_str(STR_PL_DONE_ALL), title, (unsigned)r->others, key);
+    } else {
+        tui_status_msgf(tui_str(STR_PL_DONE_ONE), title, key);
     }
 }
 
 static void toggle_done(PlWin *w, RecNo no, int flags)
 {
     PlDone r;
-    int rc = pl_done(w->book->doc, w->tree, &w->map, rec_id(w->book->set, no),
-                     flags, &r);
+    const u32 id = rec_id(w->book->set, no);
+    int rc = pl_done(w->book->doc, w->tree, &w->map, id, flags, &r);
 
     if (rec_book_did(w->book, rc) == GE_OK)
-        say_done(&r);
+        say_done(w, id, &r);
 }
 
 /* Refuses a form without a title, or with dates the wrong way round. */

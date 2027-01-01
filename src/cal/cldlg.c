@@ -461,6 +461,15 @@ static void fill(Edit *x)
     show_zone(x);
 }
 
+/* Asks for a rule that is not in the list; then the list shows what it is, or
+ * what it was. */
+static void ask_rule(Edit *x)
+{
+    if (cl_repeat_run(&x->rep, x->ev.day) == IDOK)
+        x->odd = 0;
+    show_rule(x);
+}
+
 static void changed(Edit *x, int id)
 {
     int row;
@@ -479,8 +488,10 @@ static void changed(Edit *x, int id)
         break;
     case ID_CL_REPEAT:
         row = (int)tui_dlg_get_sel(x->d, ID_CL_REPEAT);
-        if (row == R_OTHER)
-            break;                      /* the button beside it asks how */
+        if (row == R_OTHER) {
+            ask_rule(x);
+            break;
+        }
         x->odd = 0;
         if (row == R_NONE)
             x->rep.freq = GUS_REP_NONE;
@@ -515,10 +526,7 @@ static int pressed(Edit *x, int id)
         return 1;
 #endif
     case ID_CL_RULE:
-        if (cl_repeat_run(&x->rep, x->ev.day) == IDOK) {
-            x->odd = 0;
-            show_rule(x);
-        }
+        ask_rule(x);
         return 1;
     case IDOK:
         if (check_times(x))

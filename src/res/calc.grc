@@ -413,6 +413,9 @@ string STR_CA_LN_SEL "%s selected; "
 string STR_CA_LN_ROW "Row %s: %s"
 string STR_CA_LN_COL "Column %s: %s"
 
+# ---- strings: the helper of the entry line (the functions: func.grc) ----
+string STR_CA_FH_SHEET "A sheet of this workbook"
+
 # ---- strings: charts ----
 string STR_CA_CHART "Chart"
 string STR_CA_CH_WINDOW "Chart %u of %s - %s"

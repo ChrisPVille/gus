@@ -139,18 +139,20 @@ static void h_store(void *ctx, const FmCell *c, const FmVal *v)
     FmRange r;
     FmVal e;
     CaCell was;
-    int rc;
+    int rc, other = 0;
 
     if (!s)
         return;
+    if (b->rekind || b->poor)
+        other = ca_kind_again(b, c);
     if (b->keep && !b->keep->lost && ca_st_value(&s->st, c->row, c->col, &was))
         ca_keep_put(b, c, &was.v);
     rc = ca_st_result(&s->st, c->row, c->col, v);
-    if (rc == CA_SAME)
+    if (rc == CA_SAME && !other)
         return;                         /* nothing to show */
     if (b->rules != NULL && b->rules->wide)
         ca_rules_values(b);
-    if (rc) {
+    if (rc < 0) {
         b->full = 1;
         memset(&e, 0, sizeof e);
         e.type = FMV_ERR;
@@ -473,7 +475,7 @@ static u8 style_bits(const char *s)
 
 const CaLook *ca_look_get(const CaBook *b, u16 look)
 {
-    static const CaLook plain = { NULL, "", 0, 1 };
+    static const CaLook plain = { NULL, "", 0, 1, 0, 0 };
 
     if (look == 0 || look >= b->nlooks)
         return &plain;
@@ -792,10 +794,24 @@ void ca_edit_text(CaBook *b, const FmCell *at, const CaCell *c, char *buf)
         fm_format(&c->v, "", 0, buf, 64, NULL);
 }
 
+const char *ca_format_at(CaBook *b, CaSheet *s, u16 col, const CaCell *c)
+{
+    const CaLook *l = ca_look_get(b, ca_look_at(s, col, c->look));
+
+    if (!l->general)
+        return l->text;
+    if (!(c->flags & CE_FORMULA) || c->kind == FMK_PLAIN ||
+        (c->v.type != FMV_INT && c->v.type != FMV_NUM) ||
+        (l->text != NULL && l->text[0] != 0))
+        return "";
+    return ca_kind_format(b, s, col, c);
+}
+
 u16 ca_show(CaBook *b, CaSheet *s, u16 col, const CaCell *c, u16 width,
             char *buf, u16 size, u8 *align)
 {
     const CaLook *l = ca_look_get(b, ca_look_at(s, col, c->look));
+    const char *fmt = ca_format_at(b, s, col, c);
     u16 n;
     u8 a = FM_ALIGN_LEFT;
 
@@ -817,14 +833,16 @@ u16 ca_show(CaBook *b, CaSheet *s, u16 col, const CaCell *c, u16 width,
         if ((c->flags & CE_FORMULA) && n > 0 && (u8)buf[0] <= CA_SPARK_NONE)
             ca_spark_plain(buf, n);
 #endif
-    } else if (c->v.type == FMV_INT && l->general) {    /* most cells */
+    } else if (c->v.type == FMV_INT && fmt[0] == 0) {   /* most cells */
         n = (u16)(c->v.u.i >= 0 ? fm_utext((u32)c->v.u.i, buf)
                   : gus_itoa(c->v.u.i, buf));
         a = FM_ALIGN_RIGHT;
         if (width && n > width)
             n = fm_format(&c->v, "", width, buf, size, &a);
     } else {
-        n = fm_format(&c->v, l->general ? "" : l->text, width, buf, size, &a);
+        n = fm_format(&c->v, fmt, width, buf, size, &a);
+        if (l->general && fmt[0] != 0 && buf[0] == '#' && buf[n - 1] == '#')
+            n = fm_format(&c->v, "", width, buf, size, &a);     /* no room */
     }
     if (align != NULL)
         *align = (u8)(l->bits & CL_ALIGN ? l->bits & CL_ALIGN : a);

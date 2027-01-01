@@ -4,7 +4,7 @@ cursor 50 12
 text
 |  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
 |+--------------------------------- Workbook 1 ---------------------------------+|
-||D1                                                                            ^|
+||D1:E3                                                                         ^|
 ||          A         B         C         D         E         F         G       #|
 ||    1 Region    Amount                              100                       :|
 ||    2 north             5                   1                                 :|

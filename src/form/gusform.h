@@ -387,6 +387,29 @@ u16 fm_code_version(void);
 /* Whether it holds NOW, TODAY or another function that changes by itself. */
 int fm_code_volatile(const u8 *code, u16 len);
 
+/* ---- what a formula gives ----
+ * The kind of its result, as its code says it: a date plus a number is a date,
+ * one date less another a number. The host numbers its formats from FMK_HOST
+ * on, 254 at most, and says of each whether it shows dates, times, both, or
+ * anything else (FMK_PLAIN). */
+enum {
+    FMK_UNKNOWN,        /* not known yet: a cell it needs has to come first */
+    FMK_PLAIN,          /* a number */
+    FMK_DATE, FMK_TIME,
+    FMK_STAMP,          /* a date and a time */
+    FMK_SPAN,           /* a sum of times; its class is FMK_TIME */
+    FMK_HOST
+};
+typedef struct FmKinds {
+    void *ctx;
+    const u8 *cls;              /* of each kind: FMK_PLAIN to FMK_STAMP */
+    /* The kind that all numbers of a range have, FMK_PLAIN if they differ,
+     * FMK_UNKNOWN, or -1 if there are no numbers. */
+    int (*cells)(void *ctx, const FmRange *r);
+} FmKinds;
+int fm_code_kind(const FmHost *h, const FmKinds *k, const FmCell *at,
+                 const u8 *code, u16 len);
+
 /* ---- array formulas ----
  * One formula whose result fills a rectangle of cells. The first cell, the
  * anchor, has the code of the formula with the size of the rectangle before it;
@@ -592,6 +615,7 @@ int fm_func_add(const FmFuncDef *defs, u8 n);
 /* The functions in alphabetical order, built-in ones first: for a list in
  * the user interface. NULL after the last. */
 const FmFuncDef *fm_func_at(u16 i);
+int fm_func_find(const char *name, u16 len);    /* its id, or -1; not for IF */
 
 /* Arguments by type, by the rules of formula.md. They return 0 or an FME_*
  * that the function returns at once. */

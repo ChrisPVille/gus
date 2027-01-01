@@ -220,6 +220,7 @@ typedef struct PlQuick {
     char title[200], list[PL_NAME], tags[80];
     i32 due;
     u8 prio;                    /* PLAN_* */
+    char odd[24];               /* "/someday", which is no day, or "" */
 } PlQuick;
 void pl_quick(PlQuick *q, const char *text, i32 today);
 

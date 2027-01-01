@@ -33,7 +33,7 @@ See also [[cards.groups|Groups]], [[cards.fields|Fields of Your Own]], [[cards.m
 @for cards.edit
 Tab goes from field to field, Enter keeps the contact and Esc leaves it as it was. Only a name or a company is needed. A company without a person is sorted by the name of the company.
 
-A birthday or an anniversary is a date such as 1990-05-17. Categories are words of your own, separated by commas: customer,garden club. A contact can have several.
+A birthday or an anniversary is a date such as 1990-05-17 or 17 May 1990. Categories are words of your own, separated by commas: customer,garden club. A contact can have several.
 
 @full
 Cal shows birthdays and anniversaries every year.
@@ -46,7 +46,7 @@ Dial (Ctrl+T) has a modem call the highlighted contact. If there are several num
 
 @topic cards.find Finding Contacts
 @for cards.find
-Press Ctrl+F and type a part of anything on the card: a name, a town, some digits of a telephone number. With each letter the list becomes shorter. Capitals make no difference. A name of a field with a colon looks in that field only: city: york. Enter or an arrow key goes back to the list, where Enter opens the highlighted contact.
+Press Ctrl+F and type a part of anything on the card: a name, a town, some digits of a telephone number. With each letter the list becomes shorter. Capitals make no difference. A name of a field with a colon looks in that field only: city: york. Enter or an arrow key goes back to the list, where Enter opens the highlighted contact. While not all contacts are shown the line above the list says so; Ctrl+A, or Ctrl+F and Enter without a text, shows all again.
 
 @for cards.category cards.all
 Category in the View menu shows the contacts of one category. It works together with Find. Ctrl+A shows all contacts again.

@@ -204,6 +204,10 @@ under which it is to be found. The compiler adds a topic `index` with a link to
 each topic under its title and its words, sorted; what would read the same gets
 the program it is of: "Export and Import (Calc)".
 
+A line `@functions A D` stands for the functions of Calc from A to D, made from the
+strings `STR_FN_*` of `src/res/func.grc`, which the helper of the entry line shows as
+well.
+
 `@for name name ...` says that F1 on a menu line with one of these commands, or in
 one of these dialogs (`DLG_...`), leads to this topic, and to the line or paragraph
 that follows. Topics of different programs (the part of the name before the `.`) can

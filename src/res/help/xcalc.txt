@@ -2,6 +2,8 @@
 @index functions, statistics, matrices
 Give the name of a function in capital or small letters. Arguments stand between commas; those in square brackets can be left out. A range can stand wherever numbers are wanted.
 
+With their arguments: [[calc.functions.a|A to D]], [[calc.functions.e|E to N]], [[calc.functions.o|O to Z]].
+
 NUMBERS
 
   ABS SIGN INT ROUND ROUNDUP ROUNDDOWN TRUNC MROUND(x, multiple)
@@ -59,6 +61,15 @@ TEXTS AND PLACES
   ADDRESS(row, column)  TYPE ISREF ISNONTEXT
 
 The results are the same to the last digit on every machine.
+
+@topic calc.functions.a Functions A to D
+@functions A D
+
+@topic calc.functions.e Functions E to N
+@functions E N
+
+@topic calc.functions.o Functions O to Z
+@functions O Z
 
 @topic calc.arrays Array Formulas
 @index braces

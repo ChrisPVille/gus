@@ -64,6 +64,30 @@ static int run(void)
 #define TAB KEY(SK_TAB)
 #define ENTER KEY(SK_ENTER)
 
+static void birthday(void)
+{
+    CHECK(dt_find("Born: enter a date such as 2026-12-29") > 0);
+}
+
+/* What is typed after a message replaces what was wrong, and a date may be
+ * written in words. */
+static void test_again(void)
+{
+    static const Step s[] = {
+        TAB, TAB, TAB, KEY('1'), KEY('2'), KEY(' '), KEY('M'), ENTER,
+        { 0, NULL, birthday }, ENTER,
+        { 0, NULL, NULL }, KEY('1'), KEY('2'), KEY(' '), KEY('M'), KEY('a'), KEY('r'),
+        KEY('c'), KEY('h'), KEY(' '), KEY('1'), KEY('9'), KEY('8'), KEY('0'),
+        ENTER, ENTER
+    };
+
+    begin(NULL);
+    SCRIPT(s);
+    CHECK_EQ(run(), IDOK);
+    CHECK_STR(got(F_BORN), "1980-03-12");
+    end();
+}
+
 /* Name, given, size, born, kind, tags, good, when, notes. */
 static void test_types(void)
 {
@@ -73,7 +97,7 @@ static void test_types(void)
         KEY(SK_HOME), KEY(SK_DEL), KEY('4'), KEY('2'), TAB,
         KEY('2'), KEY('0'), KEY('2'), KEY('4'), KEY('-'), KEY('2'), KEY('-'),
         KEY('3'), KEY('0'), ENTER, ENTER,       /* no such day */
-        KEY(SK_BKSP), KEY(SK_BKSP), KEY('2'), KEY('9'), TAB,
+        KEY(SK_END), KEY(SK_BKSP), KEY(SK_BKSP), KEY('2'), KEY('9'), TAB,
         KEY('h'), TAB,
         KEY('q'), KEY(','), KEY(' '), KEY('p'), TAB,
         KEY(' '), TAB,
@@ -218,6 +242,7 @@ int main(int argc, char **argv)
 {
     dt_main(argc, argv);
     GT_RUN(test_types);
+    GT_RUN(test_again);
     GT_RUN(test_untouched);
     GT_RUN(test_memo);
     GT_RUN(test_csv);

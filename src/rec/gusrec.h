@@ -212,7 +212,7 @@ int rec_num_parse(int type, const char *args, const char *text, i32 *v);
 /* The inverse. buf needs 20 bytes, for choices more. */
 void rec_num_text(int type, const char *args, i32 v, char *buf, u16 size);
 /* Checks what a user typed for a field and gives it the form in which it is
- * stored: dates may be "today", "tomorrow", "+3" (days from today) or 12-29
+ * stored: dates may be what tui_date_read() knows: "+3", "12 March 1980", 12-29
  * (this year), times 9:5 or 905, words of a choice in any case. today is in
  * days since 1970. GE_FORMAT if it makes no sense. text and out may be the
  * same buffer. */

@@ -30,7 +30,8 @@ static void test_views(void)
     gold("cal_month_vt100");
     dt_start();
     RUN(left);
-    dt_bytes("a day to the left in the month", 60);
+    /* three lines of two days in reverse: 50 ms on this line */
+    dt_bytes("a day to the left in the month", 110);
     CHECK_EQ(cl_wins->day, TODAY - 1);
     ca_cmd(CMD_CAL_TODAY);
     RUN(day);

@@ -303,7 +303,7 @@ def _(w):
     s = w.s
     w.new("Cal", "January 2027")
     event(w, "Meet the smith", "2027-01-04", "10:00", "11:30", place="Mill Road 7")
-    s.wait("1 event", "10:00 Me")
+    s.wait("1 event", "10 Meet")
     event(w, "Dentist", "2027-01-05", "8:02", "8:30", remind=1)
     event(w, "County fair", "2027-01-07", allday="2027-01-07")
     event(w, "Course in Camden", "2027-01-13", allday="2027-01-15")

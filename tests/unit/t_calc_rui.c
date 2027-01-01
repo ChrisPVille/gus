@@ -685,6 +685,43 @@ static void test_past(void)
 }
 #endif
 
+static const char *should_show;
+
+static void range_seen(void)
+{
+    CHECK(dt_find(should_show) > 1);    /* in the dialog, not the entry line */
+}
+
+/* Dialogs that take a range begin with the one selected, which stands at the
+ * place of the cell's name as well. */
+static void test_selected(void)
+{
+    static const Step look[] = { { 0, 0, range_seen }, { SK_ESC, 0, 0 } };
+    static const u16 cmds[] = { CMD_CALC_CHART_NEW, CMD_CALC_SORT, CMD_CALC_NAMES };
+    u16 i;
+
+    cw_open_mem();
+    cw_write("sel.csv", ",Jan,Feb\nRent,800,800\nFood,300,280\nFuel,1,2\n");
+    CHECK_EQ(app_open("sel.csv"), GE_OK);
+    cw_drain();
+    cw_go("A1");
+    for (i = 0; i < 2; i++) {
+        tk_type(SK_DOWN | SK_SHIFT);
+        tk_type(SK_RIGHT | SK_SHIFT);
+    }
+    CHECK_STR(cw_sel(), "A1:C3");
+    CHECK(tk_shows(2, "|A1:C3    280"));
+    should_show = "A1:C3";
+    for (i = 0; i < GUS_COUNT(cmds); i++) {
+        ASKING(look, tui_cmd(cmds[i], NULL));
+        CHECK_STR(cw_sel(), "A1:C3");
+    }
+    tk_type(SK_ESC);
+    CHECK(tk_shows(2, "|C3       280"));
+    cw_cmd(CMD_WINDOW_CLOSE, NULL);
+    cw_close();
+}
+
 int main(int argc, char **argv)
 {
     cw_main(argc, argv);
@@ -700,6 +737,7 @@ int main(int argc, char **argv)
     GT_RUN(test_spark);
     GT_RUN(test_past);
 #endif
+    GT_RUN(test_selected);
     tk_end();
     return GT_END();
 }

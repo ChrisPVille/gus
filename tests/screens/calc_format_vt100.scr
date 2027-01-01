@@ -4,7 +4,7 @@ cursor 20 5
 text
 |  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
 |+--------------------------------- Workbook 1 ---------------------------------+|
-||A1       3                                                                    ^|
+||A1:A3    3                                                                    ^|
 ||          A     +-------------- Number Format ---------------+        G       #|
 ||    1         3 |                                            |                :|
 ||    2         1 |   General                               ^  |                :|

@@ -225,7 +225,7 @@ static void measure(CaBook *b, Dbf *d, const FmRange *r, u16 k)
     FmRange one = *r;
     FmCell at;
     CaCell c;
-    const CaLook *l;
+    const char *fmt;
     char num[64], *p;
     u16 n, whole = 0, after = 0, texts = 0;
     int bools = 0, dates = 0, nums = 0;
@@ -239,14 +239,14 @@ static void measure(CaBook *b, Dbf *d, const FmRange *r, u16 k)
     for (; at.row <= one.r1 &&
              ca_st_next(&s->st, &one, &at, CA_FILLED, &flags); at.row++) {
         (void)ca_st_value(&s->st, at.row, at.col, &c);
-        l = ca_look_get(b, ca_look_at(s, at.col, c.look));
+        fmt = ca_format_at(b, s, at.col, &c);
         n = fm_format(&c.v, "", 0, num, sizeof num, NULL);
         texts = (u16)GUS_MAX(texts, c.v.type == FMV_TEXT ? c.v.len : n);
         if (c.v.type == FMV_BOOL) {
             bools++;
         } else if (c.v.type == FMV_INT || c.v.type == FMV_NUM) {
-            if (!l->general && c.v.type == FMV_INT && c.v.u.i > 0 &&
-                (strchr(l->text, 'y') != NULL || strchr(l->text, 'd') != NULL))
+            if (c.v.type == FMV_INT && c.v.u.i > 0 &&
+                (strchr(fmt, 'y') != NULL || strchr(fmt, 'd') != NULL))
                 dates++;
             else
                 nums++;

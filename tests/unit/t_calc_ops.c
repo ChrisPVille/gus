@@ -84,8 +84,10 @@ static void t_widen(void)
     tc_type("A1", "1 Jan 2027");
     CHECK_EQ(ca_col_width(s, 0), 12);
     tc_type("B1", "123456789012");
-    tc_type("B2", "=DATE(2027,1,20)");
+    tc_type("B2", "=10*20");
     CHECK_EQ(ca_col_width(s, 1), CA_WIDTH);
+    tc_type("B2", "=DATE(2027,1,20)");          /* it will show as a date */
+    CHECK_EQ(ca_col_width(s, 1), 11);
     tc_at("C1", &at);
     ca_begin(&e, tc_doc);
     io_rd_mem(&r, (const u8 *)paste, (u16)strlen(paste));

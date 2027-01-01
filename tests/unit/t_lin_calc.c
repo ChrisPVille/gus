@@ -52,6 +52,14 @@ static void test_cells(void)
     SAID("\nD3: empty");
     tl_key(SK_UP);
     SAID("\nD2: 126, formula =B2*C2");
+    /* The function around the cursor is told on a key, and no box opens. */
+    tl_keys("=round(1.25,");
+    tl_none();
+    CHECK_EQ(cw_cmd(CMD_APP_WHERE, NULL), GE_OK);
+    CHECK(tl_heard("ROUND(x, places)\nplaces: digits behind the point; below 0: "
+                   "before it\n"));
+    tl_key(SK_ESC);
+    tl_none();
     /* A selection. */
     cw_go("A2");
     SAID("\nA2: Apples");

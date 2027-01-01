@@ -1,5 +1,6 @@
 /* recval.c -- values: numbers and dates as text, sort keys, tests. */
 #include "rec_int.h"
+#include "gustui.h"
 #include <string.h>
 
 /* ================= numbers ================= */
@@ -174,36 +175,6 @@ static int numbers(const char *s, int sep, i32 *v)
     return 0;
 }
 
-static int typed_date(const char *s, i32 today, i32 *day)
-{
-    i32 v[3];
-    int n, y, m, d;
-
-    if (gus_stricmp(s, "today") == 0 || gus_stricmp(s, "tomorrow") == 0) {
-        *day = today + (s[2] == 'm' || s[2] == 'M');
-        return 1;
-    }
-    if (*s == '+') {
-        n = gus_atoi(s + 1, v);
-        *day = today + v[0];
-        return gus_isdigit((u8)s[1]) && s[n + 1] == 0 && v[0] < 100000L;
-    }
-    n = numbers(s, '-', v);
-    if (n < 2)
-        return 0;
-    if (n == 2) {
-        gus_civil_from_days(today, &y, &m, &d);
-        v[2] = v[1];
-        v[1] = v[0];
-        v[0] = y;
-    }
-    if (v[0] < 1 || v[0] > 9999 || v[1] < 1 || v[1] > 12 || v[2] < 1 ||
-        v[2] > gus_days_in_month((int)v[0], (int)v[1]))
-        return 0;
-    *day = gus_days_from_civil((int)v[0], (int)v[1], (int)v[2]);
-    return 1;
-}
-
 static int typed_time(const char *s, i32 *min)
 {
     i32 v[3];
@@ -246,7 +217,7 @@ static void tidy_tags(const char *s, char *out, u16 size)
 int rec_check(const RecField *f, const char *text, i32 today, char *out,
               u16 size)
 {
-    char buf[28], *sep;
+    char buf[40], *sep;
     i32 v = 0, min = 0;
     int ok;
 
@@ -273,20 +244,21 @@ int rec_check(const RecField *f, const char *text, i32 today, char *out,
     }
     switch (f->type) {
     case REC_T_DATE:
-        ok = typed_date(buf, today, &v);
+        ok = tui_date_read(buf, today, &v);
         break;
     case REC_T_TIME:
         ok = typed_time(buf, &v);
         break;
     case REC_T_STAMP:
-        sep = strchr(buf, ' ');
-        if (sep != NULL)
-            *sep = 0;
-        ok = typed_date(buf, today, &v) &&
-            (sep == NULL || typed_time(sep + 1, &min));
-        if (ok && sep == NULL) {        /* a day without a time */
+        ok = tui_date_read(buf, today, &v);
+        if (ok) {                       /* a day without a time */
             rec_num_text(REC_T_DATE, "", v, out, size);
             return GE_OK;
+        }
+        sep = strrchr(buf, ' ');        /* it is behind the last blank */
+        if (sep != NULL) {
+            *sep = 0;
+            ok = tui_date_read(buf, today, &v) && typed_time(sep + 1, &min);
         }
         v = v * 1440 + min;
         break;

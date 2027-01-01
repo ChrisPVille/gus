@@ -559,8 +559,19 @@ void tui_dlg_focus(TuiDlg *d, int id)
 {
     int i = tui_dlg_index(d, id);
 
-    if (i >= 0 && can_focus(&d->ctl[i]))
+    if (i < 0 || !can_focus(&d->ctl[i]))
+        return;
+    /* A field that has it already, as after a message about what is in it: all
+     * of it is selected, as when one comes to it. */
+    if (i == d->focus && tui_ctl_is_field(&d->ctl[i]))
+        tui_ctl_field_reset(d, i);
+    else
         set_focus(d, i);
+}
+
+int tui_dlg_focused(const TuiDlg *d)
+{
+    return d->focus < 0 ? 0 : d->ctl[d->focus].id;
 }
 
 void tui_dlg_enable(TuiDlg *d, int id, int on)

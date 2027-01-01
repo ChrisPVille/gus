@@ -744,6 +744,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** For this message leave the cursor at the end of the entry.
 **Confidence:** high
 **Also raised by the owner:** OWN-25 (section 5).
+**Done (Phase 2A):** After an error the cursor is where the formula is wrong, at the end if a parenthesis is missing (t_calc_fhelp, t_calc_ui).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -763,6 +764,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Show the range and its size while a selection is extended.
 **Confidence:** medium (the cells themselves are highlighted in colour, I take it; needs a human)
 **Also raised by the owner:** OWN-07 (section 5).
+**Done (Phase 2A):** Chart and the other range dialogs begin with the selected range, which the entry line names as well (t_calc_rui).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -894,6 +896,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Take a few more date forms; for birthdays give `1980-03-12` as the example.
 **Confidence:** high
 **Also raised by the owner:** OWN-24 (section 5).
+**Done (Phase 2A):** One reader for all date fields takes the written and the numeric forms, and an error gives an example that suits the field (t_tui_date, t_recfile, t_recform).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -903,6 +906,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** One rule for all fields.
 **Suggestion:** Select the content of every dialog field when it gets the focus, so typing replaces it.
 **Confidence:** high
+**Done (Phase 2A):** What is in a field is selected whenever it gets the focus, also after an error message, and typing takes its place (t_tui_dlg, t_recform, t_calc_ui).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -921,6 +925,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Esc ends the search.
 **Suggestion:** Esc (or an empty Enter) clears the filter; say so on the last line while a filter is on.
 **Confidence:** high
+**Done (Phase 2A):** While not all contacts are shown the line above the list names the key that shows all, and Enter on an empty Find line does so too (t_cards, cd_find_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -951,6 +956,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Rename `as below` to `other...` and open the Change dialog from it; drop the minutes `:00` in the month to gain room.
 **Confidence:** medium (I did not open Change...)
 **Also raised by the owner:** OWN-18 (section 5).
+**Done (Phase 2A):** The last entry of Repeats is "other..." and opens the Change dialog; full hours have no ":00" in the month (t_cal, cal_month_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -989,6 +995,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A word that it was not understood.
 **Suggestion:** After adding, say `No date: /someday is not a day` on the last line.
 **Confidence:** high
+**Done (Phase 2A):** Plan says "No date: /someday is not a day" after the task is added (t_plan, t_plan_ui).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -998,6 +1005,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A line like Cards gives: "Done: Call Anna. Ctrl+Z takes it back", or the task staying, ticked, until I leave.
 **Suggestion:** Say it on the last line.
 **Confidence:** medium (I did not try Ctrl+Z here)
+**Done (Phase 2A):** Plan says "Done: <title>" and the key for Undo (t_plan_ui).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1309,6 +1317,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The whole cell of the selected day is highlighted.
 **Note:** Visible in the release's own picture docs/images/screens/cal-month-colour.png, where "13*" is highlighted unevenly.
 **Related:** UX-090
+**Done (Phase 2A):** The whole cell of the selected day is highlighted, in colour and mono, and the whole row in the other views in colour (t_cal, cal_month_vt100).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1362,6 +1371,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Owner saw:** One cell has `=TODAY()` formatted as a date. The next cell is that cell + 1. The result is shown as the day number instead of taking on the format of the cell it refers to.
 **Expected:** A cell without a format of its own takes the format of what its formula refers to where that makes sense: date + number shows as a date (and date - date as a number of days), as other spreadsheets do.
 **Related:** UX-074, UX-084
+**Done (Phase 2A):** A formula cell without a format of its own shows its result in the format that the formula implies (t_calc_kind, t_calc_file).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1370,6 +1380,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Owner saw:** Suggestion: some sort of popup formula helper.
 **Expected:** While a formula is typed, a small window offers the functions that match what has been typed, and for the function at the cursor shows its arguments in order with the present one marked, and a line on what it does.
 **Related:** UX-068, UX-069
+**Done (Phase 2A):** A box under the entry line lists functions, names and sheets while one types, and then the arguments (t_calc_fhelp, calc_functions, calc_arguments).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 

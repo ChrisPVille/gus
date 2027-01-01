@@ -4,7 +4,7 @@ cursor 33 8
 text
 |  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
 |+--------------------------------- Workbook 1 ---------------------------------+|
-||A1       Region                                                               ^|
+||A1:B4    Region                                                               ^|
 ||          A         B         C         D         E         F         G       #|
 ||    1 Region    Amount                                                        :|
 ||    2 north+---------------------- Crosstab ----------------------+           :|

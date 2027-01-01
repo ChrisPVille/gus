@@ -362,11 +362,11 @@ static void test_lines(void)
 #ifdef GUS_FULL
 static void test_dialog(void)
 {
-    /* A letter among the numbers is refused; the cursor is in the field then.
+    /* A letter among the numbers is refused; all of the field is selected then.
      * Alt with the letter of a field goes to it. */
     static const Step make[] = {
         { 0, "\033l", 0 }, { 0, "\0331", 0 }, { 0, "1;b;3", 0 },
-        { 0, "\r", 0 }, { 0, "\r", 0 }, { 0, "\010\010\010;3", 0 },
+        { 0, "\r", 0 }, { 0, "\r", 0 }, { 0, "1;;3", 0 },
         { 0, "\033g", 0 }, { 0, "May;Jun;Jul", 0 },
         { 0, "\033t", 0 }, { 0, "Two \"big\" ones", 0 }, { 0, "\r", 0 }
     };

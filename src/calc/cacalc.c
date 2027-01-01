@@ -4,6 +4,7 @@
 #include "caop.h"
 #include "ca_rule.h"
 #include "gusos.h"
+#include "gustui.h"            /* tui_date_dmy: no more of it */
 
 #define code_buf (ca_room->calc_code)
 #define src_buf (ca_room->calc_src)
@@ -258,6 +259,7 @@ void ca_calc_clock(CaBook *b)
     u32 t = os_time();
 
     fm_from_time(t + (u32)os_tz_offset(t), &b->host.now);
+    b->host.dmy = tui_date_dmy;
     b->host.seed = b->host.seed * 1103515245UL + t + 1;     /* for RAND */
 }
 
@@ -338,6 +340,7 @@ static int work(CaBook *b)
             ca_deps_set(b, &at, code_buf,
                         ca_st_formula(&b->sheet[at.sheet]->st, at.row, at.col,
                                       code_buf));
+            ca_kind_idle(b, &at);
             if (b->poor)
                 break;
         }
@@ -345,6 +348,18 @@ static int work(CaBook *b)
     }
     if (b->deps && fm_deps_settle(b->deps))
         return 1;
+    if (b->rough && !b->busy && !b->poor) {
+        for (i = (u16)(b->step / 4 + 1); i > 0; i--) {
+            if (!next_formula(b, &flags)) {     /* another round, or not */
+                b->rough = (u8)(b->rough & 0x80 ? (b->rough & 0x7F) + 1 : 0);
+                break;
+            }
+            at = b->at;
+            step_on(&b->at);
+            ca_kind_idle(b, &at);
+        }
+        return 1;
+    }
     if (b->manual && !b->now)
         return 0;
     if (b->clock || b->npend || b->all)
@@ -370,19 +385,19 @@ static int work(CaBook *b)
         b->busy = 1;
     }
     if (!b->busy) {
-        b->now = 0;
-        return 0;
+        b->now = b->rekind = 0;
+        return b->rough != 0;
     }
     rc = fm_calc_step(b->calc, b->step);
     if (rc > 0)
         return 1;
-    b->busy = b->now = 0;
+    b->busy = b->now = b->rekind = 0;
     if (rc < 0) {
         /* The chain of formulas is too long for the memory. F9 tries again. */
         fm_calc_all(b->calc, 0);
         b->full = 1;
     }
-    return 0;
+    return b->rough != 0;
 }
 
 /* 1 if there is something to do. */
@@ -398,7 +413,7 @@ int ca_calc_needed(CaBook *b)
         return 0;
     }
     ready = !b->sources && b->calc && (b->known || b->poor);
-    if (!ready)
+    if (!ready || (b->rough && !b->poor))
         return 1;
     if (!b->busy && !b->all && !b->npend && !b->clock)
         b->now = 0;                 /* the usual case: it must cost little */

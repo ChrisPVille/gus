@@ -74,10 +74,12 @@ const ClItem *cl_chosen(ClWin *w)
 
 static void put_cursor(const ClWin *w)
 {
+    /* A block on one cell of the highlight would spoil it. */
+    const int shape = !scr_caps()->hide_cursor;
     int x, y, cw, ch, off = (int)(w->day - w->g.first);
 
     if (listed(w)) {
-        tui_win_cursor(w->win, 0, CL_HEAD + (int)w->cur - (int)w->top, 1);
+        tui_win_cursor(w->win, 0, CL_HEAD + (int)w->cur - (int)w->top, shape);
         return;
     }
     if (off < 0 || off >= (int)w->g.days)
@@ -85,11 +87,11 @@ static void put_cursor(const ClWin *w)
     cl_cell(w, off, &x, &y, &cw, &ch);
     if (w->view == CL_WEEK && w->pick >= 0)
         y += GUS_MIN(w->pick + 1, ch - 1);
-    tui_win_cursor(w->win, x, y, 1);
+    tui_win_cursor(w->win, x, y, shape);
 }
 
-/* Marks where the highlight is for painting. */
-static void damage(const ClWin *w)
+/* Marks where the highlight is for painting: it goes, or comes (on). */
+static void damage(const ClWin *w, int on)
 {
     int x, y, cw, ch, off = (int)(w->day - w->g.first);
 
@@ -102,7 +104,17 @@ static void damage(const ClWin *w)
     if (off < 0 || off >= (int)w->g.days)
         return;
     cl_cell(w, off, &x, &y, &cw, &ch);
-    if (w->view == CL_WEEK && w->pick >= ch - 2) {
+    /* All of a day in the month; another attribute is all that changes, and
+     * making the texts again would take too long for a key. */
+    if (w->view == CL_MONTH && !w->g.busy && w->fill == NO_FILL) {
+        tui_win_recolor(w->win, x, y, cw - 1, 1,
+                        tui_attr(on ? TR_TEXT_SEL : TR_HEADING));
+        if (ch > 1)
+            tui_win_recolor(w->win, x, y + 1, cw - 1, ch - 1,
+                            tui_attr(on ? TR_TEXT_SEL : TR_TEXT));
+        return;
+    }
+    if (w->view == CL_MONTH || (w->view == CL_WEEK && w->pick >= ch - 2)) {
         tui_win_invalidate(w->win, x, y, cw, ch);   /* it may scroll */
         return;
     }
@@ -167,7 +179,7 @@ static void row_go(ClWin *w, int row)
     row = GUS_MAX(GUS_MIN(row, (int)w->nrows - 1), 0);
     if (row == (int)w->cur)
         return;
-    damage(w);
+    damage(w, 0);
     w->cur = (u16)row;
     by = fit(w);
     if (by != 0 && (cl_right(w) || by >= h || by <= -h)) {
@@ -179,7 +191,7 @@ static void row_go(ClWin *w, int row)
         if (by < 0)
             tui_win_invalidate(w->win, 0, CL_HEAD - by, 0, 1);
     }
-    damage(w);
+    damage(w, 1);
     if (w->view == CL_AGENDA && w->row[row].item != CL_NONE)
         w->day = w->g.first + w->g.item[w->row[row].item].off;
     moved(w);
@@ -348,10 +360,10 @@ static void gathered(ClWin *w, int how)
     bar(w);
     if (how == PART && !listed(w) && w->fill == NO_FILL) {
         damage_touched(w);
-        damage(w);
+        damage(w, 1);
     } else if (how == SLOWLY) {
         w->fill = CL_HEAD;
-        damage(w);
+        damage(w, 1);
     } else {
         damage_all(w);
     }
@@ -522,7 +534,7 @@ void cl_reload(ClWin *w)
         w->want = rec_id(w->cal[t->cal]->set, t->no);
         w->want_cal = t->cal;
     }
-    damage(w);
+    damage(w, 0);
     gather(w, 1);
 }
 
@@ -553,7 +565,7 @@ void cl_go(ClWin *w, i32 day)
             gathered(w, ALL);
         return;
     }
-    damage(w);
+    damage(w, 0);
     w->day = day;
     w->pick = -1;
     window_of(w, &first, &days);
@@ -562,7 +574,7 @@ void cl_go(ClWin *w, i32 day)
         gather(w, 0);
         return;
     }
-    damage(w);
+    damage(w, 1);
     moved(w);
 }
 
@@ -584,7 +596,7 @@ void cl_view(ClWin *w, int view)
 
 void cl_goto_event(ClWin *w, int cal, u32 id, i32 day)
 {
-    damage(w);
+    damage(w, 0);
     w->hidden = (u8)(w->hidden & ~(1 << cal));
     w->day = day;
     w->want = id;
@@ -634,17 +646,17 @@ static void week_line(ClWin *w, int by)
     if ((by < 0 && w->pick < 0) || (by > 0 && w->pick >= n - 1)) {
         cl_go(w, w->day + by);
         if (by < 0 && !w->g.busy) {
-            damage(w);
+            damage(w, 0);
             w->pick = (int)cl_day_count(&w->g, (int)(w->day - w->g.first))
                 - 1;
-            damage(w);
+            damage(w, 1);
             put_cursor(w);
         }
         return;
     }
-    damage(w);
+    damage(w, 0);
     w->pick += by;
-    damage(w);
+    damage(w, 1);
     moved(w);
 }
 
@@ -765,9 +777,9 @@ static void click(ClWin *w, const TuiEvent *ev)
         if (w->g.first + off != w->day)
             cl_go(w, w->g.first + off);
         if (pick != w->pick) {
-            damage(w);
+            damage(w, 0);
             w->pick = pick;
-            damage(w);
+            damage(w, 1);
             moved(w);
         }
     }

@@ -569,6 +569,17 @@ static void test_sort_find(void)
     CHECK_STR(cw_text("C4"), "=B4*3");
     CHECK_STR(cw_show("C4"), "21");
     CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    {
+        /* The dialog has the last texts: what is typed takes their place. */
+        static const Step again[] = {
+            { '2', 0, 0 }, { SK_TAB, 0, 0 }, { '5', 0, 0 },
+            { SK_ALT | 'a', 0, 0 }
+        };
+
+        ASKING(again, CHECK_EQ(tui_cmd(CMD_EDIT_REPLACE, NULL), GE_OK));
+    }
+    CHECK_STR(cw_text("C4"), "=B4*5");
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
     CHECK_STR(cw_text("C2"), "=B2*2");
     CHECK_STR(cw_text("C4"), "=B4*2");
     CHECK(w->mode == CM_READY);
@@ -587,6 +598,19 @@ static void test_files(void)
     cw_type("4\n=A1*3\n");
     CHECK_EQ(cw_cmd(CMD_FILE_SAVEAS, "ui.gc"), GE_OK);
     CHECK(!doc_modified(cw_win()->d->doc));
+    {
+        /* Save As shows the name; another one takes its place. */
+        static const Step other[] = {
+            { 'n', 0, 0 }, { 'e', 0, 0 }, { 'w', 0, 0 }, { '.', 0, 0 },
+            { 'g', 0, 0 }, { 'c', 0, 0 }, { SK_ENTER, 0, 0 }
+        };
+
+        os_remove("new.gc");
+        ASKING(other, CHECK_EQ(tui_cmd(CMD_FILE_SAVEAS, NULL), GE_OK));
+        CHECK_STR(os_path_base(doc_path(cw_win()->d->doc)), "new.gc");
+        CHECK_EQ(cw_cmd(CMD_FILE_SAVEAS, "ui.gc"), GE_OK);
+        os_remove("new.gc");
+    }
     cw_go("A1");
     cw_type("6\n");
     CHECK_STR(cw_show("A2"), "18");
@@ -804,7 +828,7 @@ static void test_dialogs(void)
     ASKING(names, CHECK_EQ(tui_cmd(CMD_CALC_NAMES, NULL), GE_OK));
     cw_go("C1");
     send("=sum(nums)\r");
-    CHECK_STR(cw_show("C1"), "6");
+    CHECK_STR(cw_show("C1"), "6.00");           /* as all that it adds */
     ASKING(print, CHECK_EQ(tui_cmd(CMD_FILE_PRINT, NULL), GE_CANCEL));
     RUN(menu);
     cw_drain();

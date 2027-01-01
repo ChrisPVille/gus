@@ -60,8 +60,8 @@ static void put_cursor(CdWin *w)
 
 static void paint_head(CdWin *w)
 {
-    char buf[120];
-    int n, width = tui_win_width(w->win);
+    char buf[120], key[12];
+    int n, k, width = tui_win_width(w->win);
 
     buf[0] = 0;
     if (w->finding || w->find[0])
@@ -77,6 +77,13 @@ static void paint_head(CdWin *w)
     n = GUS_MIN((int)strlen(buf), width);
     tw_putn(w->win, 0, 0, (const u8 *)buf, n, tui_attr(TR_TEXT));
     tw_fill(w->win, n, 0, width - n, 1, ' ', tui_attr(TR_TEXT));
+    if (!w->find[0] && !w->tag[0])
+        return;
+    /* At the right, where it stays while one types. */
+    tui_key_label(CMD_CARDS_ALL, KC_CARDS, key, sizeof key);
+    k = (int)gus_fmt(buf, sizeof buf, tui_str(STR_CD_CLEAR), key);
+    if (key[0] && n + 2 + k <= width)
+        tw_puts(w->win, width - k, 0, buf, tui_attr(TR_TEXT_DIM));
 }
 
 static void paint(TuiWin *win)
@@ -645,7 +652,10 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
     CdWin *w = (CdWin *)tui_win_data(win);
 
     if (w->finding && cmd == CMD_CARDS_EDIT) {
-        find_mode(w, 0);                /* Enter ends the typing */
+        if (w->find[0])
+            find_mode(w, 0);            /* Enter ends the typing */
+        else
+            show_all(w);
         return GE_OK;
     }
     if (rec_list_command(&w->list, cmd) == GE_OK) {
@@ -677,6 +687,11 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
             gus_strlcpy(w->find, arg->str, sizeof w->find);
             apply_filter(w);
         } else {
+            /* Another text; Enter without one shows all. */
+            if (!w->finding && w->find[0]) {
+                w->find[0] = 0;
+                apply_filter(w);
+            }
             find_mode(w, 1);
         }
         break;
