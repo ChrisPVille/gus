@@ -459,6 +459,11 @@ class Vig(Week):
         s.wait(lambda scr: f.ready, what=False, secs=60)
         return f
 
+    def call(self, on):
+        """While a call lasts GUS has the time of this host, as the far end has."""
+        if self.m.name == "host":
+            self.s.line.pace = on
+
     def export(self, name, *want, secs=300):
         """Export of a document: by the menu. The name chooses the type."""
         self.s.menu("f", "e")

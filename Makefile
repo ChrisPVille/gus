@@ -240,12 +240,13 @@ test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(DOSTESTS))) $(DOSBINS) 
 
 # ----------------------------------------------------------------- smoke
 .PHONY: smoke smoke-cmmc smoke-dos
+# The two do not meet: each has a home, and a machine, of its own.
+BOTH = python3 tools/rig/term.py $1 $(B) & t=$$!; python3 tools/rig/smoke.py $1 $(B); s=$$?; \
+	wait $$t && exit $$s
 smoke: $(B)/host/gus
-	@python3 tools/rig/smoke.py host $(B)
-	@python3 tools/rig/term.py host $(B)
+	@$(call BOTH,host)
 smoke-cmmc: $(B)/cmmc/gus
-	@python3 tools/rig/smoke.py cmmc $(B)
-	@python3 tools/rig/term.py cmmc $(B)
+	@$(call BOTH,cmmc)
 smoke-dos: $(B)/dos/gus.exe $(GENDOS)/gus.hlp
 	@python3 tools/mk/ovl.py budget $(B)/dos/gus.exe $(B)/dos/gus.map
 	@EMU2=$(EMU2) python3 tools/rig/smoke.py dos $(B)

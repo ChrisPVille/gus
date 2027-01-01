@@ -163,19 +163,23 @@ Without it the machine is faster than the real one.
 | Command | What | Time |
 |---|---|---:|
 | `make test` | unit tests on this machine | 32 s with 32 processors, 7 min one after the other |
-| `make test-dos` | the same under emu2 | 3 min |
-| `make test-cmmc` | the same in NetBSD in the emulator | 10 min |
+| `make test-dos` | the same under emu2 | 50 s |
+| `make test-cmmc` | the same in NetBSD in the emulator | 90 s |
 | `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |
 | `make check` | all four | the sum |
-| `make smoke` | the real program at a terminal, with scripted keys | 1 min |
-| `make smoke-dos` | the same with GUS.EXE | 1 min |
-| `make smoke-cmmc` | the same in NetBSD | 1.6 min |
-| `make test-print` | PostScript and PDF, checked by other programs | 2 s |
-| `make gate-g1` | a 20-page report on all three, and the budgets for speed | 20 s |
-| `make gate-g2` | a week of work and 15 vignettes on all three, four users on one CMMC-68, power cuts; `G2_JOBS` legs at a time | 11 min with 16 |
+| `make smoke` | the real program at a terminal, with scripted keys | 15 s |
+| `make smoke-dos` | the same with GUS.EXE | 2 s |
+| `make smoke-cmmc` | the same in NetBSD | 30 s |
+| `make test-print` | PostScript and PDF, checked by other programs | 6 s |
+| `make gate-g1` | a 20-page report on all three, and the budgets for speed | 3 s |
+| `make gate-g2` | a week of work and 15 vignettes on all three, four users on one CMMC-68, power cuts; `G2_JOBS` legs at a time | 80 s with 16 |
 
-Measured with 16 jobs while other work kept the machine busy. Building the tests is part of the
-time, except for `make test`.
+Measured on 32 processors, with everything built.
+
+On this machine and for DOS the smoke tests and gate G2 have the program's clock in their hand
+(`tools/rig/vpty.py`, `tests/gate/g2shim.c`): while it waits for a key or a timer its time jumps, so
+a pause costs nothing. `VT=0` in the environment runs them in real time, for when a failure may come
+from that.
 
 The unit tests run several at a time, each in a directory of its own. Environment variables, or
 `make HOST_JOBS=4 test`, set how many:
@@ -183,7 +187,7 @@ The unit tests run several at a time, each in a directory of its own. Environmen
 | Variable | For | Without it |
 |---|---|---|
 | `HOST_JOBS` | `make test` | the number of processors; 1 runs one after the other |
-| `DOS_JOBS` | `make test-dos` | half the processors; never more than 8 |
+| `DOS_JOBS` | `make test-dos` | three quarters of the processors |
 | `CMMC_JOBS` | `make test-cmmc` | half the processors; never more than 8 emulators |
 
 What the tests say comes in the same order with any number. Two runs of `make test` in one build

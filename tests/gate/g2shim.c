@@ -12,6 +12,20 @@
  *   G2_DIE=renamed:NAME  just after it did, or
  *   G2_DIE=write:NAME:N  after N bytes were written to a file of this name.
  *
+ * On this host and in emu2, with G2_VT=NAME: time passes only as the rig lets it
+ * (tools/rig/vpty.py). NAME is a file with struct vt; NAME.held and NAME.go are
+ * two FIFOs. While the program computes its clock goes on as usual. When it waits
+ * (poll, sleep, a read from the terminal) its clock jumps to the end of the wait,
+ * but never beyond `until`: there the program stands still, and says so, until the
+ * rig has looked at the screen and goes on. So a pause of two seconds costs
+ * nothing, and all the timers of the program run as they do for a user.
+ *   A child of the program lives in the time of this host, so while there is one
+ *   (a shell in Term, a helper of a transfer) the waits are real.
+ *   G2_HIST=FILE: what was added to this host's clock, and since when. The time of
+ *   a file is found with it, as a file has the real one.
+ * All of this is for the leader of the session on the terminal; the processes it
+ * starts live in the time of this host.
+ *
  * In the CMMC-68 emulator, with G2_SHM=FILE and G2_CYCLES=OFFSET (where its
  * counter of cycles lies in the program)
  *   - the serial lines are timed: the cycle of every byte in and out;
@@ -26,6 +40,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <link.h>
+#include <poll.h>
 #include <pty.h>
 #include <signal.h>
 #include <stdint.h>
@@ -36,6 +51,8 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -56,8 +73,32 @@ struct shm {
 
 static struct shm *shm;
 static volatile uint64_t *cycles;
-static time_t shift;
 static int ready;
+
+/* ---- time that the rig lets pass ---- */
+#define SEC 1000000000LL
+struct vt {                     /* ns; vpty.py has the same */
+    int64_t until;              /* of the program's clock */
+    int64_t off;                /* program's clock - CLOCK_MONOTONIC */
+    int64_t at;                 /* where it stands, if held */
+    int64_t held;
+    int64_t pid;                /* the process it is for */
+};
+#define HIST (1L << 21)
+struct hist {
+    int64_t n, pad;
+    struct { int64_t from, add; } e[HIST];      /* CLOCK_REALTIME, ns */
+};
+static struct vt *vt;
+static struct hist *hist;
+static int keeps;               /* this process writes the history */
+static int64_t add;             /* wall clock of the program - that of this host */
+static int held_fd = -1, go_fd = -1;
+#define CHILDREN 16
+static pid_t child[CHILDREN];
+static int64_t alarm_every, alarm_at;
+#define TTYS 16
+static int quiet[TTYS];         /* ms that read() waits, by descriptor */
 
 #define REAL(name) ((__typeof__(&name))real(#name))
 
@@ -76,6 +117,220 @@ static int first_module(struct dl_phdr_info *info, size_t size, void *arg)
     return 1;
 }
 
+static int64_t real_ns(clockid_t id)
+{
+    static int (*f)(clockid_t, struct timespec *);
+    struct timespec ts;
+
+    if (f == NULL)
+        f = REAL(clock_gettime);
+    f(id, &ts);
+    return ts.tv_sec * SEC + ts.tv_nsec;
+}
+
+static int64_t off(void)
+{
+    return vt != NULL ? vt->off : 0;
+}
+
+static int64_t vnow(void)
+{
+    return real_ns(CLOCK_MONOTONIC) + off();
+}
+
+static void note_hist(void)
+{
+    int64_t i;
+
+    if (hist == NULL || !keeps)
+        return;
+    i = hist->n < HIST ? hist->n : HIST - 1;
+    hist->e[i].from = real_ns(CLOCK_REALTIME);
+    hist->e[i].add = add;
+    __sync_synchronize();
+    hist->n = i + 1;
+}
+
+/* What to add to the time of a file. */
+static int64_t added(int64_t t)
+{
+    int64_t lo = 0, hi, mid;
+
+    if (hist == NULL || hist->n == 0)
+        return add;
+    hi = hist->n;
+    while (hi - lo > 1) {
+        mid = (lo + hi) / 2;
+        if (hist->e[mid].from <= t)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    return hist->e[lo].add;
+}
+
+static int fifo(const char *name, const char *ext)
+{
+    char path[4096];
+    int fd, up;
+
+    snprintf(path, sizeof path, "%s.%s", name, ext);
+    fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0)
+        _exit(97);
+    up = fcntl(fd, F_DUPFD_CLOEXEC, 200);       /* out of the program's way */
+    close(fd);
+    return up;
+}
+
+static void setup_vt(void)
+{
+    const char *s;
+    struct vt *v;
+    int fd;
+
+    if ((s = getenv("G2_HIST")) != NULL) {
+        fd = open(s, O_RDWR | O_CREAT, 0666);
+        if (fd < 0 || ftruncate(fd, sizeof *hist) != 0)
+            _exit(96);
+        hist = mmap(NULL, sizeof *hist, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        close(fd);
+        if (hist == MAP_FAILED)
+            _exit(96);
+        keeps = getenv("G2_KEEPS") != NULL;
+    }
+    if ((s = getenv("G2_VT")) != NULL) {
+        fd = open(s, O_RDWR);
+        if (fd < 0)
+            _exit(95);
+        v = mmap(NULL, sizeof *v, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        close(fd);
+        if (v == MAP_FAILED)
+            _exit(95);
+        /* A script that execs the program has its process; its helpers do not. */
+        if (getsid(0) == getpid()) {
+            v->pid = getpid();
+            held_fd = fifo(s, "held");
+            go_fd = fifo(s, "go");
+            vt = v;
+        } else {
+            munmap(v, sizeof *v);
+            keeps = 0;
+        }
+    }
+    note_hist();
+}
+
+/* Sets the program's clock, which has stood at t or jumps there. */
+static void jump(int64_t t)
+{
+    const int64_t was = vt->off;
+
+    vt->off = t - real_ns(CLOCK_MONOTONIC);
+    add += vt->off - was;
+    note_hist();
+}
+
+static int has_child(void)
+{
+    siginfo_t si;
+    int i, n = 0;
+
+    for (i = 0; i < CHILDREN; i++)
+        if (child[i] != 0) {
+            si.si_pid = 0;
+            if (waitid(P_PID, (id_t)child[i], &si, WEXITED | WNOHANG | WNOWAIT) != 0 || si.si_pid != 0)
+                child[i] = 0;
+            else
+                n++;
+        }
+    return n;
+}
+
+/* poll() in the program's time. ns < 0: without an end. With n = 0 it is a sleep. */
+static int vpoll(struct pollfd *p, nfds_t n, int64_t ns)
+{
+    static int (*f)(struct pollfd *, nfds_t, int);
+    const int64_t end = ns < 0 ? INT64_MAX : vnow() + ns;
+    int64_t now, to;
+    struct pollfd go;
+    nfds_t i;
+    char c[64];
+    int r, out = 0;
+
+    if (f == NULL)
+        f = REAL(poll);
+    for (i = 0; i < n; i++)
+        out |= p[i].fd >= 0 && (p[i].events & POLLOUT);
+    /* Who takes the output, or is a child, has the time of this host. */
+    if (out || has_child())
+        return f(p, n, ns < 0 ? -1 : (int)((ns + 999999) / 1000000));
+    for (;;) {
+        r = n > 0 ? f(p, n, 0) : 0;
+        if (r != 0)
+            return r;
+        now = vnow();
+        if (now >= end)
+            return 0;
+        if (alarm_every != 0 && alarm_at <= now)        /* a real one came */
+            alarm_at = now + alarm_every;
+        to = end;
+        if (alarm_every != 0 && alarm_at < to)
+            to = alarm_at;
+        if (now < vt->until) {
+            jump(to < vt->until ? to : vt->until);
+            if (alarm_every != 0 && to == alarm_at && vt->until >= to) {
+                alarm_at += alarm_every;
+                raise(SIGALRM);
+                errno = EINTR;
+                return -1;
+            }
+            if (to < vt->until || to == end)
+                continue;
+            now = vt->until;
+        }
+        /* Here the program stands until the rig says go. */
+        vt->at = now;
+        __sync_synchronize();
+        vt->held = 1;
+        __sync_synchronize();
+        go.fd = go_fd;
+        go.events = POLLIN;
+        r = 0;
+        while (vt->until <= now && r >= 0) {
+            static ssize_t (*w)(int, const void *, size_t);
+
+            if (w == NULL)
+                w = REAL(write);
+            if (w(held_fd, "h", 1) < 0 && errno != EAGAIN)
+                _exit(94);
+            __sync_synchronize();
+            if (vt->until > now)
+                break;
+            r = f(&go, 1, -1);
+            if (r > 0) {
+                static ssize_t (*rd)(int, void *, size_t);
+
+                if (rd == NULL)
+                    rd = REAL(read);
+                rd(go_fd, c, sizeof c);
+            }
+        }
+        vt->held = 0;
+        __sync_synchronize();
+        jump(now);
+        if (r < 0) {
+            errno = EINTR;
+            return -1;
+        }
+    }
+}
+
+static int vsleep(int64_t ns)
+{
+    return vpoll(NULL, 0, ns);
+}
+
 static void setup(void)
 {
     const char *s;
@@ -86,7 +341,8 @@ static void setup(void)
         return;
     ready = 1;
     if ((s = getenv("G2_TIME")) != NULL && atol(s) != 0)
-        shift = atol(s) - REAL(time)(NULL);
+        add = (atol(s) - REAL(time)(NULL)) * SEC;
+    setup_vt();
     if ((s = getenv("G2_SHM")) == NULL)
         return;
     fd = open(s, O_RDWR);
@@ -107,7 +363,7 @@ time_t time(time_t *t)
     setup();
     if (f == NULL)
         f = REAL(time);
-    now = f(NULL) + shift;
+    now = add == 0 ? f(NULL) : (time_t)((real_ns(CLOCK_REALTIME) + add) / SEC);
     if (t != NULL)
         *t = now;
     return now;
@@ -122,8 +378,12 @@ int gettimeofday(struct timeval *restrict tv, void *restrict tz)
     if (f == NULL)
         f = (int (*)(struct timeval *, void *))real("gettimeofday");
     rc = f(tv, tz);
-    if (rc == 0)
-        tv->tv_sec += shift;
+    if (rc == 0) {
+        const int64_t t = tv->tv_sec * SEC + tv->tv_usec * 1000LL + add;
+
+        tv->tv_sec = t / SEC;
+        tv->tv_usec = t % SEC / 1000;
+    }
     return rc;
 }
 
@@ -136,9 +396,29 @@ int clock_gettime(clockid_t id, struct timespec *ts)
     if (f == NULL)
         f = REAL(clock_gettime);
     rc = f(id, ts);
-    if (rc == 0 && (id == CLOCK_REALTIME || id == CLOCK_REALTIME_COARSE))
-        ts->tv_sec += shift;
+    if (rc == 0 && (id == CLOCK_REALTIME || id == CLOCK_REALTIME_COARSE || id == CLOCK_MONOTONIC)) {
+        const int64_t t = ts->tv_sec * SEC + ts->tv_nsec + (id == CLOCK_MONOTONIC ? off() : add);
+
+        ts->tv_sec = t / SEC;
+        ts->tv_nsec = t % SEC;
+    }
     return rc;
+}
+
+static void shift(struct timespec *ts)
+{
+    int64_t t = ts->tv_sec * SEC + ts->tv_nsec;
+
+    t += added(t);
+    ts->tv_sec = t / SEC;
+    ts->tv_nsec = t % SEC;
+}
+
+static void shift_times(struct stat *st)
+{
+    shift(&st->st_mtim);
+    shift(&st->st_ctim);
+    shift(&st->st_atim);
 }
 
 #define STAT(name, first, type) \
@@ -150,11 +430,8 @@ int clock_gettime(clockid_t id, struct timespec *ts)
         if (f == NULL) \
             f = (int (*)(type, struct stat *))real(#name); \
         rc = f(a, st); \
-        if (rc == 0) { \
-            st->st_mtime += shift; \
-            st->st_ctime += shift; \
-            st->st_atime += shift; \
-        } \
+        if (rc == 0) \
+            shift_times(st); \
         return rc; \
     }
 STAT(stat, path, const char *restrict)
@@ -170,12 +447,94 @@ int fstatat(int dir, const char *restrict name, struct stat *restrict st, int fl
     if (f == NULL)
         f = (int (*)(int, const char *, struct stat *, int))real("fstatat");
     rc = f(dir, name, st, flags);
-    if (rc == 0) {
-        st->st_mtime += shift;
-        st->st_ctime += shift;
-        st->st_atime += shift;
-    }
+    if (rc == 0)
+        shift_times(st);
     return rc;
+}
+
+/* ---- waiting ---- */
+int poll(struct pollfd *p, nfds_t n, int ms)
+{
+    setup();
+    if (vt == NULL || ms == 0)
+        return REAL(poll)(p, n, ms);
+    return vpoll(p, n, ms < 0 ? -1 : ms * 1000000LL);
+}
+
+int usleep(useconds_t us)
+{
+    setup();
+    return vt == NULL ? REAL(usleep)(us) : vsleep(us * 1000LL);
+}
+
+unsigned sleep(unsigned s)
+{
+    setup();
+    if (vt == NULL)
+        return REAL(sleep)(s);
+    vsleep(s * SEC);
+    return 0;
+}
+
+int nanosleep(const struct timespec *t, struct timespec *rest)
+{
+    setup();
+    if (vt == NULL)
+        return REAL(nanosleep)(t, rest);
+    if (rest != NULL)
+        rest->tv_sec = rest->tv_nsec = 0;
+    return vsleep(t->tv_sec * SEC + t->tv_nsec);
+}
+
+/* emu2 looks at the clock, the screen and the keyboard by this timer. It is there
+ * in real time, too, for when the program computes. */
+int setitimer(__itimer_which_t which, const struct itimerval *restrict v, struct itimerval *restrict old)
+{
+    setup();
+    if (vt != NULL && which == ITIMER_REAL) {
+        alarm_every = v->it_interval.tv_sec * SEC + v->it_interval.tv_usec * 1000LL;
+        alarm_at = vnow() + alarm_every;
+    }
+    return ((int (*)(__itimer_which_t, const struct itimerval *, struct itimerval *))real("setitimer"))(which, v, old);
+}
+
+/* emu2 takes the signal of its timer without SA_RESTART. One that comes as a write to
+ * the terminal begins ends that with EINTR, and stdio forgets what it had to write: a
+ * piece of the screen was never drawn. Two of five runs of the gate failed by it. */
+int sigaction(int sig, const struct sigaction *restrict a, struct sigaction *restrict old)
+{
+    struct sigaction b;
+
+    if (a != NULL && sig == SIGALRM) {
+        b = *a;
+        b.sa_flags |= SA_RESTART;
+        a = &b;
+    }
+    return ((int (*)(int, const struct sigaction *, struct sigaction *))real("sigaction"))(sig, a, old);
+}
+
+pid_t fork(void)
+{
+    pid_t pid = REAL(fork)();
+    int i;
+
+    if (pid == 0) {
+        vt = NULL;
+        keeps = 0;
+    } else if (pid > 0 && vt != NULL) {
+        for (i = 0; i < CHILDREN - 1 && child[i] != 0; i++)
+            ;
+        child[i] = pid;
+    }
+    return pid;
+}
+
+/* A read from the terminal that waits for VTIME. */
+int tcsetattr(int fd, int how, const struct termios *t)
+{
+    if (fd >= 0 && fd < TTYS)
+        quiet[fd] = !(t->c_lflag & ICANON) && t->c_cc[VMIN] == 0 ? t->c_cc[VTIME] * 100 : 0;
+    return REAL(tcsetattr)(fd, how, t);
 }
 
 /* ---- files ---- */
@@ -313,8 +672,16 @@ ssize_t read(int fd, void *buf, size_t n)
     if (f == NULL)
         f = REAL(read);
     l = line_of(fd);
-    if (l == NULL)
+    if (l == NULL) {
+        if (vt != NULL && fd >= 0 && fd < TTYS && quiet[fd] != 0) {
+            struct pollfd p = { fd, POLLIN, 0 };
+            int r = vpoll(&p, 1, quiet[fd] * 1000000LL);
+
+            if (r <= 0)
+                return r;
+        }
         return f(fd, buf, n);
+    }
     shm->now = *cycles;
     __sync_synchronize();
     while (shm->now >= shm->until) {

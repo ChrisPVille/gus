@@ -5,7 +5,8 @@ session to the next, start GUS on a terminal (login() gives a Session), can lose
 their power, and give back the files of the home directory. A Session presses
 keys by their names and waits for texts on the screen; it never sleeps for a
 fixed time. All times are in seconds of the machine: on the CMMC-68 counted in
-its cycles (see g2shim.c), so they do not depend on the build host.
+its cycles (see g2shim.c), on this host and for DOS those of a clock that stands
+while the program waits for the user (tools/rig/vpty.py).
 """
 import collections, fcntl, mmap, os, pty, re, select, shutil, signal, struct
 import subprocess, sys, tarfile, termios, time, tty
@@ -13,7 +14,8 @@ import subprocess, sys, tarfile, termios, time, tty
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(TOP, "tools", "rig"))
-import simrun, smoke
+import simrun, smoke, vpty
+from vpty import orphan, shim
 
 MHZ = 8e6
 TICK = int(0.02 * MHZ)          # the CMMC-68 runs in steps of this many cycles
@@ -369,91 +371,6 @@ def rmtree(d):
     shutil.rmtree(d, ignore_errors=True)
 
 
-def orphan():
-    """Before exec: the program must not outlive the gate."""
-    import ctypes
-    ctypes.CDLL(None).prctl(1, signal.SIGKILL)      # PR_SET_PDEATHSIG
-
-
-def on_tty():
-    orphan()
-    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-
-
-class PtyLine:
-    """A program of this host on a pty of its own."""
-    step, quiet = 0.02, 0.15
-
-    def __init__(self, argv, cwd, env, rows):
-        self.fd, self.slave = pty.openpty()
-        fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 80, 0, 0))
-        self.before = termios.tcgetattr(self.slave)
-        self.p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=self.slave, stdout=self.slave,
-                                  stderr=self.slave, start_new_session=True,
-                                  preexec_fn=on_tty)
-        self.t0 = time.time()
-        self.out = self.key = 0.0
-        self.queue = b""
-
-    def clock(self):
-        return time.time() - self.t0
-
-    def last_out(self):
-        return self.out
-
-    def key_time(self):
-        return self.key
-
-    def busy(self):
-        return bool(self.queue)
-
-    def send(self, data):
-        while self.queue:       # typed before, still to go
-            os.write(self.fd, self.queue[:16])
-            self.queue = self.queue[16:]
-        self.key = self.clock()
-        os.write(self.fd, data)
-
-    def typed(self, data):
-        self.queue += data
-        return self.clock()
-
-    def echo(self, since):
-        return []
-
-    def pump(self, secs):
-        if self.queue:          # no more than fits a PC's keyboard buffer
-            self.key = self.clock()
-            os.write(self.fd, self.queue[:12])
-            self.queue = self.queue[12:]
-        got = b""
-        if select.select([self.fd], [], [], secs)[0]:
-            got = os.read(self.fd, 65536)
-            self.out = self.clock()
-        elif self.p.poll() is not None:
-            return None
-        return got
-
-    def kill(self):
-        if self.p.poll() is None:
-            os.killpg(self.p.pid, signal.SIGKILL)
-        self.p.wait()
-
-    def close(self):
-        self.kill()
-        for f in (self.fd, self.slave):
-            os.close(f)
-
-
-def shim(build):
-    """The library that keeps the time, built when it is needed."""
-    src, lib = os.path.join(HERE, "g2shim.c"), os.path.join(build, "g2shim.so")
-    if not os.path.exists(lib) or os.path.getmtime(lib) < os.path.getmtime(src):
-        subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-o", lib + ".new", src, "-ldl"], check=True)
-        os.replace(lib + ".new", lib)
-    return lib
-
-
 class Machine:
     """What Host and Dos have in common: a home that is a directory here."""
 
@@ -469,6 +386,7 @@ class Machine:
         self.line = None
         self.die = None         # where the power fails: G2_DIE of g2shim.c
         self.envs = {}          # more of the environment (Unix)
+        self.vt = vpty.Clock(work)      # Host, Dos: its time goes on from session to session
 
     def make(self, files):
         """An empty machine, with files (name -> bytes) for the user."""
@@ -534,13 +452,13 @@ class Host(Machine):
                 "GUSLPR": "cat > '%s/lp.out'" % self.home, "G2_DIE": self.die or "", "ASAN_OPTIONS": "verify_asan_link_order=0:detect_leaks=0", "LOGNAME": "chris"}, **self.envs)
 
     def login(self, when, args=(), log=None):
-        self.line = PtyLine([os.path.join(self.build, "host", "bin", "gus")] + list(args),
-                            self.home, self.env(when), self.rows)
+        self.line = vpty.Line([os.path.join(self.build, "host", "bin", "gus")] + list(args),
+                              self.home, self.env(when), self.rows, self.vt, self.build)
         return Session(self.line, self.term, self.rows, log)
 
     def batch(self, when, args, stdin=b""):
         r = subprocess.run([os.path.join(self.build, "host", "bin", "gus")] + args, cwd=self.home,
-                           env=self.env(when), input=stdin, stdout=subprocess.PIPE,
+                           env=dict(self.env(when), **self.vt.env()), input=stdin, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=120)
         return r.returncode, r.stdout.decode(errors="replace")
 
@@ -583,7 +501,7 @@ class Dos(Machine):
             if n.startswith("trace"):
                 os.remove(os.path.join(self.work, n))
         env.update(EMU2_DEBUG="dos", EMU2_DEBUG_NAME=self.trace)
-        self.line = PtyLine([self.emu, "GUS.EXE"] + list(args), self.home, env, self.rows)
+        self.line = vpty.Line([self.emu, "GUS.EXE"] + list(args), self.home, env, self.rows, self.vt, self.build)
         self.line.quiet = 0.25
         return Session(self.line, self.term, self.rows, log)
 
@@ -606,7 +524,7 @@ class Dos(Machine):
         return int(m.group(1), 16) * 16 if m else 0
 
     def batch(self, when, args, stdin=b""):
-        r = subprocess.run([self.emu, "GUS.EXE"] + args, cwd=self.home, env=self.env(when),
+        r = subprocess.run([self.emu, "GUS.EXE"] + args, cwd=self.home, env=dict(self.env(when), **self.vt.env()),
                            input=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
         return r.returncode, r.stdout.decode(errors="replace").replace("\r\n", "\n")
 

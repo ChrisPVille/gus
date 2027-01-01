@@ -324,7 +324,7 @@ def host(build, show):
     far.start()
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
            "GUSLIB": os.path.join(build, "gen"), "ASAN_OPTIONS": "detect_stack_use_after_return=1"}
-    bad = smoke.on_pty([os.path.join(build, "host", "gus")], d, env, 24, steps(smoke.VT), show, 90)
+    bad = smoke.on_pty([os.path.join(build, "host", "gus")], d, env, 24, steps(smoke.VT), show, 90, pace=True)
     far.stop = True
     far.join(5)
     bad = judge(far, read(os.path.join(d, "gus", "far.bin")), read(os.path.join(d, "gus", "term.txt"))) or bad

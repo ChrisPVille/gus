@@ -5,19 +5,19 @@
 
 BUILDDIR is what B= says (build); the session works in BUILDDIR/smoke. The
 program runs on a terminal (host: a pty; cmmc: the console of NetBSD in the
-emulator; dos: a pty under emu2). Keys are sent when a text has appeared, and what the program
+emulator; dos: a pty under emu2). On the ptys the rig has the program's clock in its hand
+(vpty.py): its pauses cost no time. Keys are sent when a text has appeared, and what the program
 sends is shown on a small terminal model. It must open the file manager, view
 a file and leave with status 0 and the terminal as it was. On DOS another
 session goes through Write, Find, Print and the file manager, for the overlays.
 --show prints every screen.
 """
-import argparse, codecs, fcntl, os, pty, re, select, shutil, struct, subprocess
-import sys, termios, time
+import argparse, codecs, concurrent.futures, os, re, shutil, sys, termios, time
 
 sys.dont_write_bytecode = True          # nothing beside the sources
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import simrun
+import simrun, vpty
 
 class Screen:
     """As much of a VT100 and of a colour terminal as GUS and emu2 use."""
@@ -700,50 +700,47 @@ def make_files(d):
     with open(os.path.join(d, "notes.txt"), "w") as f:
         f.write(NOTES)
 
-def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=None, end=None):
-    """Runs a program on a pty of its own. Returns 1 if the test failed. For
-    tell and parts see Smoke. end: "kill" or "hangup" ends it two seconds after
-    the last step, as a crash or a lost line does."""
-    # The slave stays open here, so that its modes can be read in the end.
-    fd, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, 80, 0, 0))
-    before = termios.tcgetattr(slave)
-    p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave,
-                         start_new_session=True,
-                         preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
-    t = Smoke(Screen(80, rows), steps, lambda b: os.write(fd, b), show, tell)
+CLOCKS = {}                     # the time of the machine whose disk is this directory
+
+def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=None, end=None, pace=False):
+    """Runs a program on a pty of its own, in a time of its own (vpty.py). Returns
+    1 if the test failed. For tell and parts see Smoke. end: "kill" or "hangup" ends
+    it two seconds after the last step, as a crash or a lost line does. pace: it
+    talks to somebody who has the time of this host."""
+    build = os.path.dirname(os.path.dirname(cwd))
+    if cwd not in CLOCKS:
+        CLOCKS[cwd] = vpty.Clock(cwd + ".time")
+    clock = CLOCKS[cwd]
+    line = vpty.Line(argv, cwd, dict(env, G2_TIME=str(int(max(time.time(), clock.wall() + 1)))), rows, clock, build)
+    line.pace = pace
+    t = Smoke(Screen(80, rows), steps, line.put, show, tell)
     if parts is not None:
         t.parts = parts
-    t0, status = time.time(), None
-    while status is None and time.time() - t0 < timeout:
-        ready = select.select([fd], [], [], 0.1)[0]
-        t.output(os.read(fd, 65536) if ready else b"")
-        if not ready:
-            status = p.poll()
-        if end is not None and not t.steps and status is None:
-            time.sleep(2)               # the user pauses; the journal is written
+    data, last = b"", 0.0
+    while data is not None and line.clock() < timeout:
+        data = line.pump(0.02)
+        # Silence counts from the last output on, in tenths of a second: what GUS does
+        # in idle time, and loads for it on DOS, depends on when the next key comes.
+        if data or data is None or line.clock() - max(last, line.last_out()) >= 0.1:
+            last = line.clock()
+            t.output(data or b"")
+        if end is not None and not t.steps and data is not None:
+            line.pause(2)               # the user pauses; the journal is written
             if end == "kill":
-                p.kill()
-            os.close(slave)
-            os.close(fd)
-            try:
-                p.wait(20)
+                line.close()
                 return 0
-            except subprocess.TimeoutExpired:
-                print("smoke: the program did not notice that the line was gone")
-                p.kill()
-                p.wait()
-                return 1
-    if status is None:
+            if line.hang_up(20):
+                return 0
+            print("smoke: the program did not notice that the line was gone")
+            return 1
+    if data is not None:
         print("smoke: the program did not end")
-        p.kill()
-        status = p.wait()
-    bad = t.failed(status)
-    if termios.tcgetattr(slave) != before:
+        line.kill()
+    bad = t.failed(line.p.wait())
+    if termios.tcgetattr(line.slave) != line.before:
         print("smoke: the modes of the terminal changed")
         bad = 1
-    os.close(slave)
-    os.close(fd)
+    line.close()
     return bad
 
 def host(build, show):
@@ -813,19 +810,24 @@ def cmmc(build, show):
     make_files(os.path.join(stage, "home"))
     shutil.copy(os.path.join(build, "cmmc", "gus"), os.path.join(stage, "bin"))
     shutil.copy(os.path.join(build, "gen", "gus.hlp"), os.path.join(stage, "lib"))
-    for steps in RUN + scenario(VT), modules(VT) + switching(VT) + LEAVE, plan(VT), slides(VT), \
-            charts(VT), suggesting(VT), calendar(VT), exchange(VT):
-        if cmmc_session(stage, steps, show):
-            return 1
     # On a real line. The message is gone before the rig looks: the emulator is fast.
     held = [(("word and more",) if STOPPED in want else want, keys) for want, keys in HELD]
-    return cmmc_session(stage, held, show, STOPPED)
+    sessions = [(RUN + scenario(VT),), (modules(VT) + switching(VT) + LEAVE,), (plan(VT),), (slides(VT),),
+                (charts(VT),), (suggesting(VT),), (calendar(VT),), (exchange(VT),), (held, STOPPED)]
+    # Each has a machine and a disk of its own, so they can run side by side.
+    with concurrent.futures.ThreadPoolExecutor(1 if show else min(len(sessions), max(1, (os.cpu_count() or 2) // 2))) as pool:
+        bad = list(pool.map(lambda n: cmmc_session(stage, "%s%d.fs" % (stage, n), sessions[n][0], show, *sessions[n][1:]),
+                            range(len(sessions))))
+    for n, b in enumerate(bad):
+        if b:
+            print("smoke: session %d of %d failed" % (n + 1, len(bad)))
+    return int(any(bad))
 
-def cmmc_session(stage, steps, show, sent=""):
+def cmmc_session(stage, image, steps, show, sent=""):
     """One session on a machine of its own. `sent` must be in what it writes."""
-    if not simrun.pack(stage, stage + ".fs"):
+    if not simrun.pack(stage, image):
         return 1
-    guest = simrun.start(stage + ".fs")
+    guest = simrun.start(image)
     if guest is None:
         return 1
     try:

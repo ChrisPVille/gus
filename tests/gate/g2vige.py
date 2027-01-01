@@ -252,6 +252,7 @@ def telephone(w):
         c.press("IDOK", Gone("Flow control:"), "Laptop")
     d.line("ID_TM_LIST", "Laptop")
     d.press("IDOK", d.down, "9600 8N1")
+    w.call(True)
     w.bar("l", "d")
     s.wait("Welcome to the far side")
     s.settle()
@@ -264,6 +265,7 @@ def hang_up(w):
     s.type("bye")
     s.key("Enter")
     s.wait("NO CARRIER")
+    w.call(False)
     s.settle()
     w.bar("f", "d")
     s.wait("Not connected")
@@ -771,14 +773,11 @@ def search(w, word):
 
 
 def clock(w):
-    """The time now. On this host g2shim.c shifts the times of the files by as much as
-    the clock, and the index compares them: all sessions need the same shift."""
+    """The time now: on this host that of the machine, which goes on from session to session."""
     if w.m.name != "host":
         w.state["night"] = w.state.get("night", w.t0) + 3600
         return w.state["night"]
-    while time.time() % 1 > 0.5:
-        time.sleep(0.05)
-    return when(w.v.day) + int(time.time()) - w.state.setdefault("shift", int(time.time()))
+    return int(max(w.m.vt.wall(), when(w.v.day))) + 1
 
 
 def job(w, *args):
@@ -803,6 +802,14 @@ def shell(w, cmd):
     return r.stdout.decode()
 
 
+def later(w, secs):
+    """Nobody is at the machine for so long."""
+    if w.m.name == "host":
+        w.m.vt.skip(secs)
+    else:
+        shell(w, "sleep %d" % secs)
+
+
 def found(w, count, read, spared, name=""):
     head = "%d found, %d file%s read" % (count, read, "s" * (read != 1)) + (", %d left out by the index" % spared if spared else "")
     need(w.s.sees(head, *([name] if name else [])), "not %r with %s:\n%s" % (head, name, w.s.screen))
@@ -816,7 +823,6 @@ def _(w):
             for n in names:
                 os.utime(os.path.join(root, n), (time.time() - 86400,) * 2)
     w.end()
-    w.state["shift"] = int(time.time())
     back(w)
     s = w.s
     search(w, "February")
@@ -850,7 +856,7 @@ def _(w):
     search(w, "heron")
     found(w, 1, 1, 13, "letter07.gw")
     w.end()
-    shell(w, "sleep 5")                 # what is newer than 3 seconds is always read
+    later(w, 5)                         # what is newer than 3 seconds is always read
     rc, out = job(w, "index", "--quiet")
     need(rc == 0 and not out.strip(), "gus index --quiet: %r, %r" % (rc, out))
     back(w)

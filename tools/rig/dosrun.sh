@@ -6,9 +6,12 @@ ONE=; [ "$1" = --one ] && { ONE=1; shift; }
 B=$(cd "$1" && pwd); shift
 EMU2=${EMU2:-emu2}
 # The tests do not depend on one another: DOS_JOBS of them run at a time
-# (default: half the host's processors, at most 8).
-J=${DOS_JOBS:-$(( $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) / 2 ))}
-[ "$J" -gt 8 ] && J=8; [ "$J" -lt 1 ] && J=1
+# (default: three quarters of the host's processors; each keeps one busy).
+J=${DOS_JOBS:-$(( $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2) * 3 / 4 ))}
+[ "$J" -lt 1 ] && J=1
+# These take the longest, 15 to 45 s: they begin first, so that none is left alone
+# at the end. One that is missing here only costs time.
+LONG="t_recidx t_desk_files t_calc_ui t_calc_file t_calc_rui t_wr_find t_notes t_cards t_wr_note t_wr t_plan_ui t_wr_struc t_show"
 one() {
 	t=$1; n=$2
 	d="$B/run/$t"; rm -rf "$d"; mkdir -p "$d"
@@ -40,8 +43,8 @@ for t in "$@"; do [ -f "$B/tests/$t.exe" ] || none="$none $t.exe"; done
 n=0
 for t in "$@"; do
 	n=$((n + 1))
-	echo "$t $n"
-done | xargs -P "$J" -L 1 "$0" --one "$B"
+	case " $LONG " in *" $t "*) echo "0 $t $n" ;; *) echo "1 $t $n" ;; esac
+done | sort -s -n -k 1,1 | cut -d ' ' -f 2- | xargs -P "$J" -L 1 "$0" --one "$B"
 fail=0
 for t in "$@"; do
 	[ -s "$B/run/$t/result.txt" ] || { echo "FAILED: $t (dos): it left no result"; fail=1; continue; }

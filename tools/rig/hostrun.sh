@@ -55,7 +55,14 @@ for t in "$@"; do [ -f "$B/tests/$t" ] || none="$none $t"; done
 mkdir -p "$B/run" && R=$(mktemp -d "$B/run/results.XXXXXX") || exit 2
 trap 'rm -rf "$R"' EXIT
 trap 'exit 130' INT TERM
-[ "$J" -gt 1 ] && printf '%s\n' "$@" | xargs -P "$J" -n 1 "$0" --one "$R" "$B"
+# The longest, 10 to 30 s, begin first, so that none is left alone at the end.
+LONG="t_desk_files t_calc_ui t_calc_rui t_tui_loop t_notes t_wr_find t_wr_struc t_cards t_wr_note t_show t_plan_ui t_docpow t_desk_pack t_wr"
+first() {
+	for t in "$@"; do
+		case " $LONG " in *" $t "*) echo "0 $t" ;; *) echo "1 $t" ;; esac
+	done | sort -s -n -k 1,1 | cut -d ' ' -f 2
+}
+[ "$J" -gt 1 ] && first "$@" | xargs -P "$J" -n 1 "$0" --one "$R" "$B"
 for t in "$@"; do
 	[ "$J" -gt 1 ] || one "$t"
 	cat "$R/$t" || { echo "FAILED: $t (host)"; : > "$R/failed"; }
