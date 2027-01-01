@@ -1,10 +1,5 @@
 # GUS 0.2.0-alpha2-dev
 
-This is the tree in development after 0.2.0-alpha1; it is not a release. Testers use 0.2.0-alpha1 and its notes, [RELEASE-0.2.0-alpha1.md](RELEASE-0.2.0-alpha1.md), which still describe what the program does, what the DOS edition lacks and what is known to be wrong.
+This is the tree before the release of 0.2.0-alpha2; it is not a release. What is new, what an older version's user has to relearn and what is known to be wrong is in [RELEASE-0.2.0-alpha2.md](RELEASE-0.2.0-alpha2.md), which is in the sources.
 
-## Changed since 0.2.0-alpha1
-
-- The source tree was put in order: the specification and the pictures are in `docs/`, the resources in `src/res/`, the parts of the build in `tools/mk/`. Nothing in the program changed with it.
-- `make dist` writes the release files to `dist/<version>/` and empties that folder first.
-- Builds and tests write nothing outside `build/` and `dist/`.
-- A unit test of Notes in linear mode no longer depends on the second in which it runs.
+`make dist` needs a file of this name as long as `VERSION` says 0.2.0-alpha2-dev. Remove it when the version changes.

@@ -6,9 +6,10 @@ Everything below is run from the top of the tree. How long the tests take is in
 
 1. **Settle what is open.** `docs/LICENSES.md` (marked questions), the line in
    `docs/TESTING.md` that says how feedback is returned.
-2. **Version.** Set `VERSION` and the number in the program. Rename
-   `docs/RELEASE-<version>.md`, whose name `make dist` takes from `VERSION`, and
-   the version in the headings of `docs/TESTING.md` and `docs/FEEDBACK.md`.
+2. **Version.** Set `VERSION` and `GUS_VERSION_STR` in `src/include/gus.h`; `make dist` refuses if they
+   differ. It takes the release notes from `docs/RELEASE-<version>.md`, so a file of that name has to be
+   there; remove that of the `-dev` version. The headings of `docs/TESTING.md` and `docs/FEEDBACK.md` name the
+   version, too, and so do pictures of the home window: step 4 is always due.
 3. **Test.** All of it must pass:
 
    ```sh
@@ -36,7 +37,7 @@ Everything below is run from the top of the tree. How long the tests take is in
 
    The archives and `SHA256SUMS` are in `dist/<version>/`. `dist-check` unpacks each
    one, opens the samples with it and compares the version.
-8. **Tag** the commit `v<version>`, for this one `git tag -a v0.2.0-alpha1`.
+8. **Tag** the commit `v<version>`, for this one `git tag -a v0.2.0-alpha2`.
 9. **Give out** the four archives, the images of the floppies, `SHA256SUMS`, and the
    release notes. The
    archive of the sources has to be offered wherever the others are: the licence
