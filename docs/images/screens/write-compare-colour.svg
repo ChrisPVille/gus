@@ -29,7 +29,7 @@
 <rect x="64.18" y="290" width="45.45" height="20.3" fill="#000000"/>
 <rect x="109.33" y="290" width="623.37" height="20.3" fill="#0000aa"/>
 <rect x="10" y="310" width="289.26" height="20.3" fill="#0000aa"/>
-<rect x="307.99" y="310" width="72.54" height="20.3" fill="#000000"/>
+<rect x="298.96" y="310" width="81.57" height="20.3" fill="#000000"/>
 <rect x="380.23" y="310" width="117.69" height="20.3" fill="#aaaaaa"/>
 <rect x="497.62" y="310" width="9.33" height="20.3" fill="#aa5500"/>
 <rect x="506.65" y="310" width="226.05" height="20.3" fill="#0000aa"/>
@@ -66,7 +66,8 @@
 <path d="M718.85 40H714.34M718.85 40H732.4" stroke="#ffffff" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <text x="10" y="64.8" textLength="252.84" fill="#ffffff">THE GARDEN IN ITS FIRST YEAR</text>
 <text x="723.37" y="64.8" textLength="9.03" fill="#aaaaaa">^</text>
-<text x="10" y="84.8" textLength="270.9" fill="#aaaaaa">A report to the members of the</text>
+<text x="10" y="84.8" textLength="9.03" fill="#aaaaaa">A</text>
+<text x="28.06" y="84.8" textLength="252.84" fill="#aaaaaa">report to the members of the</text>
 <text x="289.93" y="84.8" textLength="81.27" fill="#ffffff">Millbrook</text>
 <text x="380.23" y="84.8" textLength="144.48" fill="#aaaaaa">Community Garden</text>
 <rect x="723.37" y="70" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
@@ -83,7 +84,8 @@
 <rect x="723.37" y="130" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="164.8" textLength="668.22" fill="#aaaaaa">kitchen received more than 300 kilograms of vegetables. The accounts close</text>
 <rect x="723.37" y="150" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
-<text x="10" y="184.8" textLength="189.63" fill="#aaaaaa">with a small surplus.</text>
+<text x="10" y="184.8" textLength="108.36" fill="#aaaaaa">with a small</text>
+<text x="127.39" y="184.8" textLength="72.24" fill="#aaaaaa">surplus.</text>
 <rect x="723.37" y="170" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>
 <text x="10" y="204.8" textLength="72.24" fill="#ffffff">The Beds</text>
 <rect x="723.37" y="190" width="9.03" height="20" fill="#aaaaaa" fill-opacity="0.45"/>

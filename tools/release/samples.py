@@ -71,7 +71,7 @@ def budget(gus, d):
         s.run("edit.goto", cells).run(command, arg)
     s.run("calc.sheet.rename", "Budget")
     s.run("edit.goto", "A3:C9")
-    s.run("calc.chart.new", 'kind=bar title="Income by month"').wait("Chart 1").key("Esc")
+    s.run("calc.chart.new", 'kind=bar title="Income by month"').wait("Chart 1").key("Esc").key("Esc")
     s.run("edit.goto", "A1")
     s.run("file.saveas", "budget.gc").settle(2)
     s.leave()
