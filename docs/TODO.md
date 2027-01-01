@@ -206,7 +206,9 @@ Steps 1 to 5 are in. Still to do:
 
 - Progress and Esc for external programs: tar, gzip, mtools, Filter Through.
 - Try long file names on a real DOS that has them.
-- Try flow control on a real VT100 at full speed: GUS obeys its XOFF when it next looks at the input.
+- Try flow control on a real VT100, at 9600 and at 19200 baud: during a long recalculation in Calc, and during a long
+  redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
+  whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
 
 ## For the release notes of 0.2.0-alpha2
 
