@@ -23,6 +23,8 @@ typedef struct Pres {
     u8 fresh;                   /* the canvas has the slide as it is */
     u8 dark;                    /* the last thing shown was no slide */
     u8 moving;                  /* closed only to be opened again */
+    u8 hint;                    /* the keys are shown, as at the start */
+    u32 begun;                  /* tui_clock() */
     u32 start;                  /* os_time() */
     ShTold told;                /* linear mode */
 } Pres;
@@ -36,10 +38,23 @@ int sh_presenting(void)
 
 /* ================= the slide ================= */
 
+#define HINT_MS 2000            /* the keys are shown at the start */
+
+/* "Space next  PgDn next slide  Esc end" */
+static void keys_text(char *buf, u16 size)
+{
+    char next[20], slide[20], end[20];
+
+    tui_key_label(CMD_SHOW_NEXT, KC_SHOWING, next, sizeof next);
+    tui_key_label(CMD_SHOW_NEXTSLIDE, KC_SHOWING, slide, sizeof slide);
+    tui_key_label(CMD_SHOW_END, KC_SHOWING, end, sizeof end);
+    gus_fmt(buf, size, tui_str(STR_SH_KEYS), next, slide, end);
+}
+
 /* Draws the slide with the units shown. */
 static void draw(Pres *p)
 {
-    char buf[16];
+    char buf[80];
     int cut;
 
     p->fresh = 1;
@@ -57,6 +72,10 @@ static void draw(Pres *p)
         gus_fmt(buf, sizeof buf, "%u_", (unsigned)p->typed);
         sh_putn(&p->c, 0, p->c.rows - 1, (const u8 *)buf, (int)strlen(buf),
                 SHL_BOLD);
+    } else if (p->hint) {
+        keys_text(buf, sizeof buf);
+        sh_putn(&p->c, 1, p->c.rows - 1, (const u8 *)buf, (int)strlen(buf),
+                SHL_DIM);
     }
 }
 
@@ -82,6 +101,10 @@ static void show(Pres *p)
     sh_tell(&p->d->k, &p->s, p->shown, p->units, p->start);
 }
 
+#define STEPS 0
+#define ALL 1                   /* the end of it if it is too long */
+#define WHOLE 2                 /* the same, but a long one from its start */
+
 /* Finds out how many units the slide has, and shows the first or all. A
  * slide too long for the screen is always shown step by step. */
 static void enter(Pres *p, u16 no, int all)
@@ -90,7 +113,7 @@ static void enter(Pres *p, u16 no, int all)
     sh_slide(&p->d->k, no, &p->s);
     p->shown = (u16)(all || !sh_stepwise(&p->d->k, &p->s) ? SH_ALL : 0);
     draw(p);
-    if (p->shown == SH_ALL && p->cut && !all) {
+    if (p->shown == SH_ALL && p->cut && all != ALL) {
         p->shown = 1;
         p->fresh = 0;
     }
@@ -116,7 +139,7 @@ static void next(Pres *p)
         p->fresh = 0;
         show(p);
     } else if (p->s.no + 1 < sh_count(&p->d->k)) {
-        enter(p, (u16)(p->s.no + 1), 0);
+        enter(p, (u16)(p->s.no + 1), STEPS);
     } else {
         leave(p);
     }
@@ -133,7 +156,7 @@ static void prev(Pres *p)
         p->fresh = 0;
         show(p);
     } else if (p->s.no > 0) {
-        enter(p, (u16)(p->s.no - 1), 1);
+        enter(p, (u16)(p->s.no - 1), ALL);
     }
 }
 
@@ -149,8 +172,18 @@ static int go_to(Pres *p, const TuiArg *arg)
         show(p);                /* forgets the number */
         return GE_RANGE;
     }
-    enter(p, (u16)(no - 1), 0);
+    enter(p, (u16)(no - 1), STEPS);
     return GE_OK;
+}
+
+/* The keys go; the caller shows the slide. */
+static int drop_hint(Pres *p)
+{
+    const int was = p->hint;
+
+    if (was)
+        p->hint = p->fresh = 0;
+    return was;
 }
 
 static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
@@ -158,6 +191,7 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
     Pres *p = (Pres *)tui_win_data(win);
     const u16 last = (u16)(sh_count(&p->d->k) - 1);
 
+    drop_hint(p);
     if (p->blank && cmd >= CMD_SHOW_NEXT && cmd <= CMD_SHOW_BLANK) {
         p->blank = p->fresh = 0;        /* any key shows the slide again */
         show(p);
@@ -181,18 +215,18 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
         break;
     case CMD_SHOW_NEXTSLIDE:
         if (p->s.no < last)
-            enter(p, (u16)(p->s.no + 1), 0);
+            enter(p, (u16)(p->s.no + 1), WHOLE);
         else if (!p->over)
             leave(p);
         break;
     case CMD_SHOW_PREVSLIDE:
-        enter(p, (u16)(p->s.no ? p->s.no - !p->over : 0), 0);
+        enter(p, (u16)(p->s.no ? p->s.no - !p->over : 0), WHOLE);
         break;
     case CMD_SHOW_FIRST:
-        enter(p, 0, 0);
+        enter(p, 0, STEPS);
         break;
     case CMD_SHOW_LAST:
-        enter(p, last, 0);
+        enter(p, last, STEPS);
         break;
     case CMD_SHOW_GOTO:
         return go_to(p, arg);
@@ -269,6 +303,8 @@ static int event(TuiWin *win, const TuiEvent *ev)
             tui_cmd(ev->button == 1 ? CMD_SHOW_NEXT : CMD_SHOW_PREV, NULL);
         return 1;
     case TUI_EV_TICK:
+        if (p->hint && tui_clock() - p->begun >= HINT_MS && drop_hint(p))
+            refresh(p);
         if (tui_win_width(win) == scr_cols() &&
             tui_win_height(win) == scr_rows())
             return 1;
@@ -276,7 +312,7 @@ static int event(TuiWin *win, const TuiEvent *ev)
         p->moving = 1;
         (void)tui_win_close(win);
         if (open_window(p) == GE_OK)
-            enter(p, p->s.no, 0);
+            enter(p, p->s.no, STEPS);
         else
             sh_present_close(&p->d->w);
         return 1;
@@ -342,6 +378,7 @@ static int open_window(Pres *p)
 int sh_present(ShWin *w, u16 first)
 {
     Pres *p;
+    char buf[80];
     int rc;
 
     if (pres != NULL)
@@ -361,7 +398,14 @@ int sh_present(ShWin *w, u16 first)
         return rc;
     }
     pres = p;
-    enter(p, first, 0);
+    if (tui_linear) {
+        keys_text(buf, sizeof buf);
+        tui_say(buf);
+    } else {
+        p->hint = 1;
+        p->begun = tui_clock();
+    }
+    enter(p, first, STEPS);
     return GE_OK;
 }
 

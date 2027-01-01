@@ -40,7 +40,7 @@ OVL := \
 	dkhome dkfiles+dkpane dkops dkset dkview dkpack \
 	dkqueue dkcmp dkact dkkeep+dklist dkindex appclip+appclipf+appcells caclip systate+symain+syout syrec+syin \
 	fnfind+fnwalk+fnscan+dksearch fnindex fnbuild \
-	ntmain+ntwin+ntindex+ntscan+ntnote+ntkeep ntcmd+ntlink ntfile ntout ntexp \
+	ntmain+ntwin+ntindex+ntscan+ntnote+ntkeep ntcmd+ntlink+nttext ntfile ntout ntexp \
 	ntbatch nttmpl ntcheck ntpub applink \
 	recfile recload recidx rechead rectext recset recval recview recop recform+reccsv recprint \
 	reclist+recbook recsay cdsay cdmain cdtext+cdpick cdconv+cdvcard \
@@ -50,7 +50,7 @@ OVL := \
 	clwin+clpaint clsay clgather+clindex+cltext cldates gusrep clmain clcmd cldlg clfind \
 	clical cliout clprint clbatch clwatch cllink \
 	clwith clzone clzdlg clpeople clfree \
-	shwin+shdeck shedit shchart+shtable shcell+shbig+shpres+shsay shmain shconv \
+	shwin+shdeck shedit+shobj shchart+shtable shcell+shbig+shpres+shsay shmain shconv \
 	shpage+shprint shnotes shbatch \
 	cawin casay caline cacmd cadlg casort camain+cadoc caprint cabatch \
 	caarr camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \

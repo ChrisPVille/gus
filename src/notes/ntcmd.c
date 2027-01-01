@@ -206,6 +206,7 @@ int nt_switch_book(Notes *n, const char *book)
         return rc;
     }
     /* A stream holds the address of its buffer, not of itself. */
+    nt_texts_end(n);
     nt_book_close(&n->book);
     n->book = *b;
     mem_pfree(b);
@@ -365,6 +366,7 @@ static int toggle_outline(Notes *n)
 static int list_command(Notes *n, u16 cmd)
 {
     const int page = GUS_MAX(tui_win_height(n->win) - 2, 1);
+    int rc;
 
     switch (cmd) {
     case CMD_EDIT_UP:
@@ -386,6 +388,11 @@ static int list_command(Notes *n, u16 cmd)
         nt_go(n, NT_MAX);
         return GE_OK;
     case CMD_NOTES_SELECT:
+        if (n->book.filter[0] && nt_rows(&n->book) == 0) {
+            rc = nt_none_there(n);
+            if (nt_rows(&n->book) == 0)
+                return rc;
+        }
         return enter_text(n);
     }
     return GE_UNSUPPORTED;
@@ -460,6 +467,8 @@ static int own_command(Notes *n, u16 cmd, const TuiArg *arg)
         return nt_follow(n);
     case CMD_NOTES_LINKS:
         return nt_backlinks(n);
+    case CMD_NOTES_LINK:
+        return nt_insert_link(n, arg->str);
 #ifdef GUS_FULL
     case CMD_LINK_COPY:
         return nt_copy_link(n);
@@ -568,6 +577,7 @@ u8 nt_cmd_state(Notes *n, u16 cmd)
         break;
     case CMD_NOTE_NEXT:
     case CMD_NOTE_PREV:
+    case CMD_NOTES_LINK:
         on = n->focus == NT_EDIT;
         break;
     case CMD_NOTES_SORT:

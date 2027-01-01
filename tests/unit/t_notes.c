@@ -231,6 +231,70 @@ static void test_filter(void)
     tn_close();
 }
 
+/* Notes whose text has the words come behind those whose title has them. */
+static void test_texts(void)
+{
+    set_up();
+    tn_note("d.gw", "%gus write 1\n%tags red\n@h1 Damson\n@p yellow cherry\n");
+    tn_open(0);
+    tn_type("cherry");
+    CHECK_STR(tn_titles(&nt_now->book), "Cherry/Apple/Damson");
+    CHECK_STR(tn_sel(), "Cherry");
+    /* They stay when the list changes: here the third one is changed. */
+    tk_type(SK_DOWN);
+    tk_type(SK_DOWN);
+    tn_settle();
+    CHECK_STR(tn_sel(), "Damson");
+    tn_cmd(CMD_NOTES_PIN, NULL);
+    CHECK_STR(tn_titles(&nt_now->book), "Cherry/Damson/Apple");
+    CHECK_STR(tn_sel(), "Damson");
+    /* A tag must be there all the same. */
+    nt_filter(&nt_now->book, "#red yellow");
+    tn_settle();
+    CHECK_STR(tn_titles(&nt_now->book), "Damson");
+    /* One letter is in every text. */
+    nt_filter(&nt_now->book, "w");
+    tn_settle();
+    CHECK_STR(tn_titles(&nt_now->book), "");
+    CHECK(nt_now->seek == NULL);
+    /* Enter at once finds what idle time would have. */
+    nt_filter(&nt_now->book, "smal");
+    nt_command(nt_now, CMD_NOTES_SELECT, NULL);
+    tn_settle();
+    CHECK_STR(tn_sel(), "Cherry");
+    CHECK_EQ(nt_now->focus, NT_EDIT);
+    /* Another notebook or another word ends the search. */
+    nt_focus(nt_now, NT_LIST);
+    nt_filter(&nt_now->book, "yellow");
+    CHECK_EQ(nt_texts_slice(nt_now, 1), 1);
+    CHECK(nt_now->seek != NULL);
+    tn_cmd(CMD_NOTES_UNFILTER, NULL);
+    CHECK(nt_now->seek == NULL);
+    CHECK_EQ(nt_rows(&nt_now->book), 4);
+    CHECK(tk_consistent());
+    tn_type("b");
+    tk_type(SK_BKSP);
+    tn_settle();
+    CHECK(tk_consistent());
+    tn_close();
+}
+
+/* No note: Enter looks for the words in all files. */
+static void test_none(void)
+{
+    set_up();
+    tn_open(0);
+    tn_type("plum");
+    CHECK(dt_sees("No such note"));
+    CHECK(dt_sees("Enter: Find in Files"));
+    tk_type(SK_ENTER);
+    tn_settle();
+    CHECK(tui_win_active() != nt_now->win);
+    CHECK(dt_sees("plum"));
+    CHECK(tk_consistent());
+    tn_close();
+}
+
 /* A new note is for writing: the outline of the last one is left. */
 static void test_new_outline(void)
 {
@@ -273,6 +337,136 @@ static void test_links(void)
     ASKING(first, tn_cmd(CMD_NOTES_LINKS, NULL));
     CHECK_STR(tn_sel(), "Cherry");
     CHECK(tk_consistent());
+    tn_close();
+}
+
+static void test_insert_link(void)
+{
+    static const Step pick[] = { { 'c', 0, 0 }, { 'H', 0, 0 },
+                                 { SK_ENTER, 0, 0 } };
+    static const Step down[] = { { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 } };
+    static const Step none[] = { { 'q', 0, 0 }, { SK_ENTER, 0, 0 },
+                                 { SK_ESC, 0, 0 } };
+
+    set_up();
+    tn_note("d.gw", "%gus write 1\n@h1 Plan [old]\n");
+    tn_open(0);
+    CHECK(!(nt_cmd_state(nt_now, CMD_NOTES_LINK) & TUI_CS_ENABLED));
+    CHECK_EQ(tn_cmd(CMD_NOTES_LINK, NULL), GE_UNSUPPORTED);
+    nt_select(nt_now, "b.gw");
+    tn_settle();
+    tn_cmd(CMD_NOTES_SELECT, NULL);
+    tn_cmd(CMD_EDIT_BOTTOM, NULL);
+    tn_type(" ");
+    ASKING(pick, CHECK_EQ(tn_cmd(CMD_NOTES_LINK, NULL), GE_OK));
+    CHECK_STR(tn_text(), "Banana/yellow [[Cherry]]/");
+    ASKING(down, CHECK_EQ(tn_cmd(CMD_NOTES_LINK, NULL), GE_OK));
+    CHECK_STR(tn_text(), "Banana/yellow [[Cherry]][[Banana]]/");
+    ASKING(none, CHECK_EQ(tn_cmd(CMD_NOTES_LINK, NULL), GE_CANCEL));
+    /* Brackets in a title would end the link. */
+    nt_filter(&nt_now->book, "");
+    tn_cmd(CMD_EDIT_UNDO, NULL);
+    tn_cmd(CMD_EDIT_UNDO, NULL);
+    ed_select(nt_now->v, 7, 13);
+    CHECK_EQ(tn_cmd(CMD_NOTES_LINK, NULL), GE_OK);
+    CHECK(strncmp(tn_text(), "Banana/[[yellow]]", 17) == 0);
+    ed_select(nt_now->v, 3, 9);
+    CHECK_EQ(tn_cmd(CMD_NOTES_LINK, NULL), GE_RANGE);
+    CHECK(tk_consistent());
+    tn_close();
+}
+
+static void test_insert_file(void)
+{
+    static const Step pick[] = { { 'p', 0, 0 }, { 'l', 0, 0 },
+                                 { SK_ENTER, 0, 0 } };
+
+    set_up();
+    tn_note("d.gw", "%gus write 1\n@h1 Plan [old]\n");
+    tn_open(0);
+    tn_cmd(CMD_NOTES_SELECT, NULL);
+    ASKING(pick, CHECK_EQ(tn_cmd(CMD_NOTES_LINK, NULL), GE_OK));
+    /* On DOS the name of the file is in capitals. */
+    CHECK_EQ(gus_stricmp(tn_text(), "[[d]]Apple/see [[Cherry]] now/"), 0);
+    tn_cmd(CMD_EDIT_LEFT, NULL);
+    CHECK_EQ(tn_cmd(CMD_NOTES_FOLLOW, NULL), GE_OK);
+    CHECK_STR(tn_sel(), "Plan [old]");
+    tn_close();
+}
+
+/* What the screen shows as links. */
+static void test_link_marks(void)
+{
+    EdMark m[4];
+
+    set_up();
+    tn_note("a.gw", "%gus write 1\n@h1 A\n@p x [[b]] [[]] [c] [[d e]] [[f\n");
+    tn_open(0);
+    CHECK_EQ(nt_link_marks(nt_now, NULL, 2, 99, m, 4), 2);
+    CHECK_EQ(m[0].from, 4);
+    CHECK_EQ(m[0].to, 9);
+    CHECK_EQ(m[0].note, ED_MARK_LINK);
+    CHECK_EQ(m[1].to - m[1].from, 7);
+    /* On lines that begin in it, or end before it. */
+    CHECK_EQ(nt_link_marks(nt_now, NULL, 7, 12, m, 4), 1);
+    CHECK_EQ(m[0].from, 4);
+    CHECK_EQ(nt_link_marks(nt_now, NULL, 9, 12, m, 4), 0);
+    CHECK_EQ(nt_link_marks(nt_now, NULL, 2, 99, m, 1), 1);
+    /* The last bracket makes a link of what was written before it. */
+    tn_cmd(CMD_NOTES_SELECT, NULL);
+    tn_cmd(CMD_EDIT_BOTTOM, NULL);
+    tn_type("]");
+    CHECK(tk_consistent());
+    tn_type("]");
+    CHECK_EQ(nt_link_marks(nt_now, NULL, 2, 99, m, 4), 3);
+    CHECK(tk_consistent());
+    tn_close();
+}
+
+/* Tab in front of a list item lowers it, Shift+Tab raises it. */
+static void test_tab(void)
+{
+    set_up();
+    tn_note("a.gw", "%gus write 1\n@h1 A\n@li one\n@p two\n");
+    tn_open(0);
+    tn_cmd(CMD_NOTES_SELECT, NULL);
+    ed_goto(nt_now->v, 2);
+    tn_cmd(CMD_EDIT_TAB, NULL);
+    CHECK_EQ(tx_para_attr(nt_now->tx->text, 2) & TXP_STYLE, TXS_LI + 1);
+    CHECK_STR(tn_text(), "A/one/two/");
+    tk_type(SK_SHIFT | SK_TAB);
+    CHECK_EQ(tx_para_attr(nt_now->tx->text, 2) & TXP_STYLE, TXS_LI);
+    ed_goto(nt_now->v, 3);
+    tn_cmd(CMD_EDIT_TAB, NULL);
+    CHECK_STR(tn_text(), "A/o\tne/two/");
+    ed_goto(nt_now->v, 7);
+    tn_cmd(CMD_EDIT_TAB, NULL);
+    CHECK_STR(tn_text(), "A/o\tne/\ttwo/");
+    tn_close();
+}
+
+/* The File menu says what is true. */
+static void file_menu(void)
+{
+    const int row = dt_find("New Note...");
+
+    CHECK(row >= 0);
+    CHECK(tk_shows(row, "Ctrl+N"));
+    CHECK(dt_sees("Save Now"));
+}
+
+static void test_menu(void)
+{
+    static const Step open[] = {
+        { SK_ALT | 'f', 0, 0 }, { 0, 0, file_menu }, { SK_ESC, 0, 0 },
+        { SK_ESC, 0, 0 }
+    };
+
+    set_up();
+    tn_open(0);
+    RUN(open);
+    tn_settle();
+    CHECK_EQ(tk_left, 0);
     tn_close();
 }
 
@@ -619,8 +813,15 @@ int main(int argc, char **argv)
     GT_RUN(test_new);
     GT_RUN(test_props);
     GT_RUN(test_filter);
+    GT_RUN(test_texts);
+    GT_RUN(test_none);
     GT_RUN(test_new_outline);
     GT_RUN(test_links);
+    GT_RUN(test_insert_link);
+    GT_RUN(test_insert_file);
+    GT_RUN(test_link_marks);
+    GT_RUN(test_tab);
+    GT_RUN(test_menu);
     GT_RUN(test_capture);
     GT_RUN(test_crash);
     GT_RUN(test_locked);

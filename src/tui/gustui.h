@@ -50,6 +50,7 @@ ScrAttr tui_attr(int role);
 #define TUI_TA_NOTE 0x80        /* text with a comment; a mark goes before */
 #define TUI_TA_INS 0x100        /* text whose insertion is suggested, */
 #define TUI_TA_DEL 0x200        /* or whose deletion is */
+#define TUI_TA_LINK 0x400       /* as TR_HELP_LINK */
 ScrAttr tui_text_attr(int flags);
 /* Built-in themes: "mono" (default on tier 0), "blue" (default with
  * colour), "dark", "plain" (no shadows, for 19,200 baud). */

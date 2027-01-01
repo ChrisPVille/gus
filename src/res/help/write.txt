@@ -60,7 +60,9 @@ New Window in the Window menu shows the same document once more, for instance to
   Shift+Alt+Left      Esc ;         one level higher
   Alt+8               Esc 8         choose a [[write.styles|style]]
   Shift+F2            Esc V T       [[write.outline|outline]], or back to the text
-  Tab, Shift+Tab      Tab           next and previous cell of a [[write.tables|table]]
+  Tab, Shift+Tab      Tab           next and previous cell of a [[write.tables|table]];
+                                    in front of a list item: a level lower
+                                    or higher
   Ctrl+E, Ctrl+R      the same      centre, align right
   Alt+M, Alt+]        Esc M, Esc ]  [[write.comments|comment]], next comment
   Alt+#               Esc #         [[write.suggest|suggest]] changes, or not
@@ -88,7 +90,7 @@ CHARACTERS
 Bold, italic and the like change the characters selected. With nothing selected they are for what you type next. The menu shows a mark at those the cursor stands in. Plain takes all of them away.
 
 @topic write.find Find and Replace
-Find looks from the cursor on, downwards or upwards. What is found is selected. Find Next and Find Previous look for the same again. At the end of the document you are asked whether to go on from the other end.
+Find looks from the cursor on, downwards or upwards. What is found is selected. Find Next and Find Previous look for the same again. At the end of the document you are asked whether to go on from the other end, and told when the search is back where it began.
 
   Match case            capitals and small letters differ
   Whole words only      "bridge" does not find "bridges"
@@ -119,7 +121,7 @@ Spelling (F7, Esc 7 on a VT100) goes through these words from the cursor on:
   Ignore All    accepts the word until you leave GUS
   Add           puts the word into your own dictionary
 
-Your dictionary is the file personal.dic in your settings directory, one word on each line. Code, fields, and words with digits are not checked.
+Your dictionary is the file personal.dic in your settings directory, one word on each line. Code, words with digits, and what Write makes itself (contents, index, fields, the report on styles) are not checked.
 
 @topic write.insert Footnotes, Fields and Templates
 Insert in the Format menu puts these behind the selected text or at the cursor:
@@ -151,7 +153,7 @@ Outline in the View menu (Shift+F2; on a VT100 Esc V and T) shows only the headi
 A + before a heading says that something is hidden under it. Every change is one step for Undo.
 
 @topic write.tables Tables
-New, under Table in the Format menu, asks how many rows and columns a table is to have. Tab goes to the next cell and Shift+Tab back; Tab in the last cell makes a new row. A long text goes on in the next line of its cell. A cell holds one paragraph: Enter goes on to the row below.
+New, under Table in the Format menu, asks how many rows and columns a table is to have. Tab goes to the next cell and Shift+Tab back; Tab in the last cell makes a new row. A long text goes on in the next line of its cell. A cell holds one paragraph: Enter goes to the cell below, and behind the last row it makes a new one. Enter in an empty last row ends the table.
 
 The commands under Table add and delete rows and columns, and:
 
@@ -342,14 +344,15 @@ Hyphenate divides words at the ends of lines when the document is printed. Kerni
 The settings belong to the document and are saved with it. Undo takes them back. The paper of new documents is one of the [[settings|settings]].
 
 @topic write.preview Preview
-Shows page by page how the document will be printed: which lines are on which page, with margins, header and footer. Letters are drawn close to their place; the spacing on paper is finer. Where a line does not fit, its end is cut off; W then shows all of it.
+Shows page by page how the document will be printed: which lines are on which page, with margins, header and footer. Letters are drawn close to their place; the spacing on paper is finer. Where a line does not fit into the window, > stands at its edge: the arrow keys move the page sideways.
 
   PgDn, Space    further down, then the next page
   PgUp, -        further up, then the page before
   N, P           next and previous page
+  Left, Right    move the page sideways; < and > mark what is cut off
   Home, End      first and last page
   G              go to a page by its number
-  W              full width: every letter has its place; arrows scroll
+  W              full width: every letter has its place
   Q              close the preview
 
 @topic write.print Printing

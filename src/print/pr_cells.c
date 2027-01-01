@@ -34,6 +34,14 @@ static u8 scale(PrLen v, PrLen size, u8 cells)
     return (u8)GUS_MIN(c, (PrLen)cells);
 }
 
+#define PAGE_COLS(c) ((c)->page ? (c)->page : (c)->cols)
+
+/* The column of a place on the page. */
+static u8 across(const PrOut *o, PrLen x)
+{
+    return scale(x, o->page->width, PAGE_COLS((const PrCells *)o->user));
+}
+
 static int cells_begin_doc(PrOut *o)
 {
     const PrCells *c = (const PrCells *)o->user;
@@ -68,7 +76,7 @@ static int cells_text(PrOut *o, PrLen x, PrLen y, int font, PrLen size,
 
     if (!s->on || n == 0)
         return GE_OK;
-    col = scale(x, o->page->width, c->cols);
+    col = across(o, x);
     if (s->seen && y - s->y < SAME_LINE && s->y - y < SAME_LINE) {
         /* One blank if there was a gap, none within a word. */
         if (x >= s->end - 10 && x <= s->end + 10)
@@ -106,8 +114,8 @@ static void vertical(const PrCells *c, u8 col, u8 row, u8 end)
 {
     u8 *p;
 
-    if (col >= c->cols)
-        col = (u8)(c->cols - 1);
+    if (col >= PAGE_COLS(c))
+        col = (u8)(PAGE_COLS(c) - 1);
     for (; row < end; row++) {
         p = c->ch + (u16)((u16)row * c->cols + col);
         if (*p == ' ')
@@ -119,9 +127,9 @@ static void vertical(const PrCells *c, u8 col, u8 row, u8 end)
 static void slanted(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1)
 {
     const PrCells *c = (const PrCells *)o->user;
-    const int a = scale(x0, o->page->width, c->cols);
+    const int a = across(o, x0);
     const int b = scale(y0, o->page->height, c->rows);
-    const int dx = scale(x1, o->page->width, c->cols) - a;
+    const int dx = across(o, x1) - a;
     const int dy = scale(y1, o->page->height, c->rows) - b;
     const int n = GUS_MAX(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy);
     int i, x, y;
@@ -172,7 +180,7 @@ static int crossings(const PrLen *xy, int n, PrLen y, PrLen *at, int most)
 static int cells_area(PrOut *o, const PrLen *xy, int n, int grey, PrLen width)
 {
     const PrCells *c = (const PrCells *)o->user;
-    const PrLen cw = o->page->width / c->cols, ch = o->page->height / c->rows;
+    const PrLen cw = o->page->width / PAGE_COLS(c), ch = o->page->height / c->rows;
     PrLen at[8], top = xy[1], low = xy[1], y;
     int i, r, r1, x, x1, found;
 
@@ -227,12 +235,12 @@ static int cells_rule(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1,
          * of that. A line may begin and end in others. */
         if (width == PR_BAR_W && s->seen && s->y >= y0 && s->y < y1 &&
             y1 - y0 < 2 * (o->page->height / c->rows)) {
-            vertical(c, scale(x0, o->page->width, c->cols), s->row,
+            vertical(c, across(o, x0), s->row,
                      (u8)GUS_MIN(s->row + 1, c->rows));
             return GE_OK;
         }
         i = scale(y1 - 1, o->page->height, c->rows);
-        vertical(c, scale(x0, o->page->width, c->cols), row,
+        vertical(c, across(o, x0), row,
                  (u8)GUS_MIN(i + 1, c->rows));
         return GE_OK;
     }
@@ -248,8 +256,8 @@ static int cells_rule(PrOut *o, PrLen x0, PrLen y0, PrLen x1, PrLen y1,
     if (s->nrules < MAX_RULES) {
         r = &s->rule[s->nrules++];
         r->row = row;
-        r->from = scale(x0, o->page->width, c->cols);
-        r->to = scale(x1, o->page->width, c->cols);
+        r->from = across(o, x0);
+        r->to = across(o, x1);
     }
     return GE_OK;
 }

@@ -68,6 +68,61 @@ static void test_plain(void)
     wt_close();
 }
 
+static int told;
+
+static void see_only(void)
+{
+    told |= dt_find("This is the only place") > 0;
+}
+
+/* Find Next says when it has come round. */
+static void test_round(void)
+{
+    static const Step only[] = {
+        { 'y', 0, 0 }, { 0, 0, see_only }, { SK_ENTER, 0, 0 }
+    };
+
+    open_text("one cat and a dog, a dog, a dog");
+    CHECK_EQ(wt_cmd(CMD_EDIT_FIND, "cat"), GE_OK);
+    ASKING(only, CHECK_EQ(tui_cmd(CMD_EDIT_FINDNEXT, NULL), GE_OK));
+    CHECK_EQ(told, 1);
+    CHECK_STR(wt_sel(), "cat");
+    /* From the second dog: the third, over the end the first, and round. */
+    ed_goto(wt_win()->v, 18);
+    CHECK_EQ(wt_cmd(CMD_EDIT_FIND, "dog"), GE_OK);
+    CHECK_EQ(ed_pos(wt_win()->v), 24);
+    CHECK_EQ(wt_cmd(CMD_EDIT_FINDNEXT, NULL), GE_OK);
+    ASKING(yes, CHECK_EQ(tui_cmd(CMD_EDIT_FINDNEXT, NULL), GE_OK));
+    CHECK_EQ(ed_pos(wt_win()->v), 17);
+    CHECK(!dt_sees("Back where"));
+    CHECK_EQ(wt_cmd(CMD_EDIT_FINDNEXT, NULL), GE_OK);
+    CHECK(dt_sees("Back where the search began"));
+    CHECK_EQ(ed_pos(wt_win()->v), 24);
+    /* And on, without a word. */
+    CHECK_EQ(wt_cmd(CMD_EDIT_FINDNEXT, NULL), GE_OK);
+    wt_close();
+}
+
+/* What belongs to suggestions can be chosen only if there are any. */
+static void test_deleted(void)
+{
+    open_text("a cat");
+    keys_begin();
+    keys_text("cat");
+    keys_add(SK_ALT | 'l');
+    keys_add(SK_ENTER);
+    DIALOG(CMD_EDIT_FIND);
+    CHECK_STR(wt_sel(), "cat");
+    CHECK_EQ(wt_cmd(CMD_SUG_MODE, NULL), GE_OK);
+    tk_type(SK_DEL);
+    wt_drain();
+    CHECK(tx_sug_count(wt_win()->d->tx) > 0);
+    wt_cmd(CMD_EDIT_TOP, NULL);
+    DIALOG(CMD_EDIT_FIND);
+    CHECK_STR(wt_sel(), "cat");         /* now the key works */
+    wt_close();
+}
+
 static void test_dialog(void)
 {
     open_text("The cat and the Cat\ncatalogue of cats");
@@ -424,6 +479,8 @@ int main(int argc, char **argv)
 {
     wt_main(argc, argv);
     GT_RUN(test_plain);
+    GT_RUN(test_round);
+    GT_RUN(test_deleted);
     GT_RUN(test_dialog);
     GT_RUN(test_format);
     GT_RUN(test_replace);

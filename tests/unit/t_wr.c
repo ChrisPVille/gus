@@ -378,6 +378,18 @@ static void test_styles(void)
     CHECK_EQ(style_at_cursor(), TXS_LI3);
     tk_type(SK_ALT | ';');
     CHECK_EQ(style_at_cursor(), TXS_LI2);
+    /* So do Tab and Shift+Tab, but only in front of the text. */
+    wt_cmd(CMD_EDIT_HOME, NULL);
+    tk_type(SK_TAB);
+    CHECK_EQ(style_at_cursor(), TXS_LI3);
+    tk_type(SK_SHIFT | SK_TAB);
+    CHECK_EQ(style_at_cursor(), TXS_LI2);
+    CHECK_STR(wt_text(), "one/two/three");
+    wt_cmd(CMD_EDIT_END, NULL);
+    tk_type(SK_TAB);
+    CHECK_EQ(style_at_cursor(), TXS_LI2);
+    CHECK_STR(wt_text(), "one/two/three\t");
+    tk_type(SK_BKSP);
     /* All paragraphs selected, one undo step; others are left alone. */
     wt_cmd(CMD_EDIT_TOP, NULL);
     wt_cmd(CMD_PARA_STYLE, "h1");

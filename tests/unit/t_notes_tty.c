@@ -57,6 +57,34 @@ static void test_gold(void)
     tn_close();
 }
 
+static void choosing(void)
+{
+    dt_gold("notes_link_vt100");
+}
+
+/* The dialog, the line for no note, and the File menu. */
+static void test_finding(void)
+{
+    static const Step link[] = {
+        { 0, "a", 0 }, { 0, 0, choosing }, { 0, "\r", 0 }
+    };
+    static const Step words[] = { { 0, "zzz", 0 } };
+
+    set_up();
+    tn_open(1);
+    set_dates();
+    tn_cmd(CMD_NOTES_SELECT, NULL);
+    ASKING(link, tn_cmd(CMD_NOTES_LINK, NULL));
+    CHECK(strncmp(tn_text(), "[[Apple cake]]", 14) == 0);
+    tn_cmd(CMD_EDIT_UNDO, NULL);
+    nt_focus(nt_now, NT_LIST);
+    RUN(words);
+    tn_settle();
+    dt_gold("notes_none_vt100");
+    CHECK(tk_consistent());
+    tn_close();
+}
+
 static void test_bytes(void)
 {
     static const Step down[] = { { 0, "\033[B", 0 } };
@@ -87,6 +115,7 @@ int main(int argc, char **argv)
 {
     tn_main(argc, argv);
     GT_RUN(test_gold);
+    GT_RUN(test_finding);
     GT_RUN(test_bytes);
     tk_end();
     return GT_END();

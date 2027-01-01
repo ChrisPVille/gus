@@ -113,8 +113,9 @@ ScrAttr tui_text_attr(int flags)
         color = SCR_ATTR_COLOR(a);
         mono |= SCR_ATTR_MONO(a);
     }
-    if (flags & (TUI_TA_MARK | TUI_TA_NOTE)) {
-        a = tui_attr(flags & TUI_TA_MARK ? TR_TEXT_MARK : TR_TEXT_NOTE);
+    if (flags & (TUI_TA_MARK | TUI_TA_NOTE | TUI_TA_LINK)) {
+        a = tui_attr(flags & TUI_TA_MARK ? TR_TEXT_MARK :
+                     flags & TUI_TA_NOTE ? TR_TEXT_NOTE : TR_HELP_LINK);
         color = SCR_ATTR_COLOR(a);
         mono |= SCR_ATTR_MONO(a);
     }

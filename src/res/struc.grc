@@ -109,13 +109,14 @@ dialog DLG_WR_SECTION "Section Break" 70 22
   button IDCANCEL       38 17 10 "Cancel"
 end
 
-dialog DLG_WR_TABLE_NEW "Table" 40 9
+dialog DLG_WR_TABLE_NEW "Table" 40 11
   label  -               2  1 10 "&Rows:"
   edit   ID_WR_T_ROWS   13  1  7 max=3 num
   label  -               2  2 10 "&Columns:"
   edit   ID_WR_T_COLS   13  2  7 max=2 num
-  button IDOK            7  5 10 "OK" default
-  button IDCANCEL       21  5 10 "Cancel"
+  text   -               2  4 34 2 "Tab goes to the next cell, Enter to\nthe one below."
+  button IDOK            7  7 10 "OK" default
+  button IDCANCEL       21  7 10 "Cancel"
 end
 
 dialog DLG_WR_TABLE "Table Settings" 56 14

@@ -2,16 +2,21 @@
 Short texts, many of them, at hand. The list is on the left, the note that is highlighted on the right. Its title is its first line; there are no file names to think about.
 
   arrows     choose a note
-  type       only notes with these words in title or tags; #word: with this tag
+  type       only notes with these words: first those with them in title or
+             tags, then those with them in the text; #word: with this tag
   Bksp, Ctrl+U   take the last letter back, show all again
   Enter      go into the text
   Tab, F6    between list and text (Esc | on a VT100)
   Ctrl+N     new note
   Del        move the note to the trash
 
+Insert Link... in the Note menu leads from one note to another: see [[notes.links|Links]].
+
+If no note has the words, Enter looks for them in all your files: see [[search|Find in Files]].
+
 NOTES ARE SAVED WHEN YOU LEAVE THEM
 
-A note you have changed is saved without a question when you go to another one, close the window or end GUS. Undo works as long as the note is shown. To go back further, open the note in Write (it is in the directory notes of your documents of GUS) and use Versions. If GUS or the machine stops, your changes come back when the note is shown again.
+A note you have changed is saved without a question when you go to another one, close the window or end GUS. Save Now in the File menu does it at once. Undo works as long as the note is shown. To go back further, open the note in Write (it is in the directory notes of your documents of GUS) and use Versions. If GUS or the machine stops, your changes come back when the note is shown again.
 
 QUICK NOTE
 
@@ -43,7 +48,7 @@ Keeps a note in the notebook you used last, without leaving what you do.
   Tags     words with blanks between them
 
 @topic notes.links Links
-Write the title of another note with two [ before it and two ] after it. Capitals do not matter.
+Insert Link... in the Note menu shows the titles of the notes. Type a part of one, choose it with Up and Down, and Enter puts the link at the cursor. Text that is selected becomes a link itself, without the list. Or write the title of another note with two [ before it and two ] after it. Capitals do not matter. Links look like those of this help.
 
   Alt+O    follow the link at the cursor, or the next one in the paragraph
   Alt+$    choose one of the notes with a link to this one

@@ -48,6 +48,42 @@ static void show_status(Notes *n)
     tui_status_info(buf);
 }
 
+/* ================= links on the screen ================= */
+
+#define LINK_LEN 68             /* characters of a link, of those that reach
+                                 * over lines */
+
+int nt_link_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
+                  int max)
+{
+    const TxStore *t = ((const Notes *)ctx)->tx->text;
+    char s[256];
+    const u32 pos = from - GUS_MIN(from, LINK_LEN);
+    const u16 n = tx_read(t, pos, (u8 *)s, sizeof s);
+    u16 i, k;
+    int count = 0;
+
+    (void)v;
+    if (memchr(s, '[', n) == NULL)
+        return 0;               /* as in most lines */
+    for (i = 0; i + 4 < n && pos + i < to && count < max; i++) {
+        if (s[i] != '[' || s[i + 1] != '[')
+            continue;
+        for (k = (u16)(i + 2); k < n && s[k] != '[' && s[k] != ']' &&
+             s[k] != '\n'; k++)
+            ;
+        if (k > i + 2 && k + 1 < n && s[k] == ']' && s[k + 1] == ']') {
+            if (pos + k + 2 > from) {
+                out[count].from = pos + i;
+                out[count].to = pos + k + 2;
+                out[count++].note = ED_MARK_LINK;
+            }
+            i = (u16)(k + 1);
+        }
+    }
+    return count;
+}
+
 /* ================= opening ================= */
 
 /* 1 if a session may have ended with changes that are only in the journal:
@@ -136,6 +172,7 @@ static int make_view(Notes *n)
     memset(&hooks, 0, sizeof hooks);
     hooks.ctx = n;
     hooks.changed = changed;
+    hooks.marks = nt_link_marks;
     ed_set_hooks(n->v, &hooks);
     if (n->suggest) {
         wr_me(me, sizeof me);
@@ -354,6 +391,8 @@ int nt_note_idle(Notes *n)
     }
     if (n->typed) {
         n->typed = 0;
+        n->link_at = ed_pos(n->v);
+        n->back_due |= 2;
         return 0;
     }
     if (n->pause) {
@@ -362,9 +401,7 @@ int nt_note_idle(Notes *n)
         n->pause = 0;
     }
     if (n->back_due && !nt_book_loading(&n->book)) {
-        n->back_due = 0;
         nt_find_back(n);
-        nt_damage_foot(n);
         return 1;
     }
 #ifdef GUS_FULL

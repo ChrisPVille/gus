@@ -252,6 +252,7 @@ typedef struct ShWin {
     u16 row;                    /* titles being painted again */
     ShDraw draw;                /* the slide, in idle time */
     u16 told;                   /* linear mode: 1 + the slide it was told */
+    u8 source;                  /* the outline has the words of objects */
 } ShWin;
 
 #define SH_DOC(win) ((ShDoc *)(void *)(win)->w.d)
@@ -298,6 +299,13 @@ int sh_append(WrDoc *d, const ShSlide *s, const char *style, u32 *at,
               int *join);
 /* The end of a command: rc is how it went. */
 int sh_done(ShWin *w, int rc);
+
+/* ---- shobj.c ---- */
+/* The line that stands for an object in the outline (WrKind). */
+int sh_obj_line(WrWin *w, u32 pos, int line, char *buf,
+                u16 size);
+int sh_obj_edit(ShWin *w);              /* asks what it is to be */
+int sh_source(ShWin *w, int on);        /* the words instead of such lines */
 
 /* ---- shchart.c ---- */
 int sh_chart(ShWin *w);                 /* asks for a chart of the slide */

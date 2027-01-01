@@ -65,8 +65,9 @@ typedef struct EdView EdView;
 
 typedef struct EdMark {         /* characters from .. to-1 */
     u32 from, to;
-    u8 note;                    /* 1: shown with TUI_TA_NOTE, a comment */
+    u8 note;                    /* 1: shown with TUI_TA_NOTE, a comment; or */
 } EdMark;
+#define ED_MARK_LINK 2          /* as links are in the help */
 
 /* All may be NULL. */
 typedef struct EdHooks {
@@ -87,7 +88,8 @@ typedef struct EdHooks {
      * the paragraph at pos has, 0 for a style that is none, and puts number
      * `line` into buf (SG_* are possible). With buf NULL it only counts; it
      * is asked once for each style with pos 0, which then may be no paragraph
-     * of that style. Must be quick. */
+     * of that style. Must be quick. With line -1 the user types at an empty
+     * one: 0 if the style is none any more (after ed_set_sheet()). */
     int (*object)(void *ctx, EdView *v, const char *style, u32 pos, int line,
                   char *buf, u16 size);
     /* What a cell of a table, from .. to-1, shows whose text begins with '='.

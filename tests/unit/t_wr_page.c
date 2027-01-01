@@ -281,6 +281,34 @@ static void test_preview(void)
     wt_close();
 }
 
+/* A line too long for the window is marked, and can be seen to its end. */
+static void test_sideways(void)
+{
+    static const char text[] = "%gus write 1\n%page a4 margins=20mm\n"
+        "@p Illicit little lilies fill it till it tilts, still little "
+        "lilies will fill it, until it is filled to its full limit, all of "
+        "it.\n";
+    TuiWin *w;
+    int y;
+
+    wt_open_mem();
+    wt_write("wide.gw", text);
+    CHECK_EQ(app_open("wide.gw"), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_FILE_PREVIEW, NULL), GE_OK);
+    w = tui_win_active();
+    y = dt_find("Illicit");
+    CHECK(y > 0 && tk_row(y)[tui_win_width(w)] == '>');
+    CHECK(strchr(tk_row(y), '<') == NULL && !dt_sees("until it"));
+    CHECK_EQ(wt_cmd(CMD_EDIT_RIGHT, NULL), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_EDIT_END, NULL), GE_OK);
+    CHECK(tk_row(y)[1] == '<' && strchr(tk_row(y), '>') == NULL);
+    CHECK(dt_sees("until it"));
+    CHECK(tk_consistent());
+    CHECK_EQ(wt_cmd(CMD_EDIT_HOME, NULL), GE_OK);
+    CHECK_EQ(dt_find("Illicit"), y);
+    wt_close();
+}
+
 /* ---- printing and export ---- */
 
 static void finish_job(void)
@@ -414,6 +442,7 @@ int main(int argc, char **argv)
     GT_RUN(test_map);
     GT_RUN(test_behind);
     GT_RUN(test_preview);
+    GT_RUN(test_sideways);
     GT_RUN(test_export);
     GT_RUN(test_count);
     GT_RUN(test_print);

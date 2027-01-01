@@ -369,12 +369,14 @@ struct PrOut {
  * scales the page to cols x rows cells and draws the text of page number
  * want_page into it (rules become '-' and '|'); other pages are only
  * counted. attr[] gets PR_R_BOLD/ITALIC/UNDER/STRIKE per cell when
- * not NULL. */
+ * not NULL. The width of the page may be less than cols: what does not fit into
+ * a line of it then goes on to the right. */
 typedef struct PrCells {
     u16 want_page;
     u8 cols, rows;
     u8 *ch;                     /* cols * rows, row-major */
     u8 *attr;
+    u8 page;                    /* cells of the page's width, 0: cols */
 } PrCells;
 
 /* ---- jobs ---- */

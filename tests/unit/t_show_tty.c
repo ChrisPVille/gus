@@ -1,6 +1,10 @@
 /* t_show_tty.c -- Show on a VT100: stored screens of the views and of the
  * presentation, presenting, and bytes on the line. */
 #include "gus.h"
+#ifdef GUS_UNIX
+#include <sys/types.h>
+#include <utime.h>
+#endif
 #include "gtest.h"
 #include "t_show.h"
 
@@ -85,12 +89,57 @@ static void test_screens(void)
 
 /* ---- presenting ---- */
 
-static void test_present(void)
+static void tick(void)
+{
+    TuiEvent ev;
+    TuiWin *w = tui_win_active();
+
+    memset(&ev, 0, sizeof ev);
+    ev.type = TUI_EV_TICK;
+    (void)tui_win_class(w)->event(w, &ev);
+    tui_update();
+}
+
+/* A slide with PgDn and PgUp: all of it. */
+static void test_whole(void)
 {
     open_deck();
     st_at("pumps");
     press("\033s");
+    press("+");
+    CHECK(!tk_shows(23, " next slide "));
+    CHECK(dt_sees("2/6") && dt_sees("The north") && dt_sees("Costs"));
+    press("\177");                      /* and steps back from there */
+    CHECK(dt_sees("The north") && !dt_sees("Costs"));
+    press("+");
+    CHECK(dt_sees("3/6") && dt_sees("cheap") && dt_sees("loud"));
+    press("-");
+    CHECK(dt_sees("2/6") && dt_sees("Costs"));
+    press(" ");                         /* nothing is left: the next, its title */
+    CHECK(dt_sees("3/6") && !dt_sees("cheap"));
+    press("q");
+    leave();
+}
+
+static void test_present(void)
+{
+    u32 from;
+
+    open_deck();
+    st_at("pumps");
+    press("\033s");
     CHECK(sh_presenting());
+    /* Its keys, for two seconds. */
+    CHECK(tk_shows(23, " next slide ") && tk_shows(23, "Space next "));
+    dt_gold("show_keys_vt100");
+    tick();
+    CHECK(tk_shows(23, " next slide "));
+    from = os_ticks();
+    while (os_ticks() - from < 2100)
+        ;
+    (void)tui_step(0);          /* the clock goes on */
+    tick();
+    CHECK(!tk_shows(23, " next slide "));
     dt_gold("show_title_vt100");
     /* The title of slide 2 by itself, then a step at a time. */
     press(" ");
@@ -280,6 +329,8 @@ static void test_follow(void)
 #ifdef GUS_UNIX
     TuiEvent tick;
     TuiWin *view;
+    struct utimbuf was;
+    char path[GUS_PATH_MAX];
 
     open_deck();
     CHECK_EQ(wt_cmd(CMD_SHOW_FOLLOW, NULL), GE_OK);
@@ -307,6 +358,19 @@ static void test_follow(void)
     tui_win_class(view)->event(view, &tick);
     tui_update();
     CHECK(dt_sees("No presentation is running"));
+    CHECK_EQ(os_dir_config(path, sizeof path), GE_OK);
+    CHECK_EQ(os_path_join(path, sizeof path, path, "presenting"), GE_OK);
+    CHECK(!wt_exists(path));
+    /* What an older GUS left, or a crash. */
+    wt_write(path, "");
+    was.modtime = was.actime = (time_t)os_time() - 30;
+    CHECK_EQ(utime(path, &was), 0);
+    tui_win_class(view)->event(view, &tick);
+    CHECK(wt_exists(path));             /* it may be about to be written */
+    was.modtime -= 60;
+    CHECK_EQ(utime(path, &was), 0);
+    tui_win_class(view)->event(view, &tick);
+    CHECK(!wt_exists(path));
     CHECK_EQ(wt_cmd(CMD_FILE_CLOSE, NULL), GE_OK);
     leave();
 #endif
@@ -369,6 +433,7 @@ int main(int argc, char **argv)
     st_main(argc, argv);
     GT_RUN(test_screens);
     GT_RUN(test_present);
+    GT_RUN(test_whole);
     GT_RUN(test_columns);
     GT_RUN(test_reveal);
     GT_RUN(test_pieces);

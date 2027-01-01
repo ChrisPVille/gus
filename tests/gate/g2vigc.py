@@ -343,7 +343,7 @@ def _(w):
         a.settle()
         t0 = a.line.clock()
         b.wait("Slide 1 of " + slides, "A New Pump for the Village", "Next: Why Now", secs=10)
-        a.key("+")
+        a.key("Space")
         a.wait("2/" + slides)
         b.wait("Slide 2 of " + slides, "Next: What It Must Do", "Begin with the winter of last year",
                "whom to call.", secs=10)

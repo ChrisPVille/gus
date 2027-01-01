@@ -11,8 +11,10 @@
 #include <string.h>
 
 #define KEPT 3                  /* pages kept, if there is memory */
+#define LEAVE 49152UL           /* for the layout, if there is a third one */
 #define ROW_H PR_PT(12)         /* height of a row of cells */
 #define WIDE 116                /* columns that hold a line of small type */
+#define MORE 24                 /* behind the page, for lines that do not fit */
 #define SIDE 16                 /* columns to scroll sideways */
 #define SLICE_LINES 3
 #define QUIET_MS 1500           /* after a change of the text */
@@ -22,6 +24,7 @@ typedef struct Kept {
     u8 *ch;                     /* cells, then as many attributes */
     u16 page;                   /* index, NO_PAGE = empty */
     u16 no;                     /* its number, as printed */
+    u8 used;                    /* columns up to its last character */
 } Kept;
 
 typedef struct Prev {
@@ -38,6 +41,7 @@ typedef struct Prev {
     u16 pages;                  /* 0: not known yet */
     i16 top, left;              /* first cell shown */
     u8 cols, rows;
+    u8 page_cols;               /* of cols, the width of the page */
     u8 wide;
     u8 two_pass;
     u8 ready;                   /* the page shown is complete */
@@ -124,16 +128,20 @@ static void drop_job(Prev *p)
 /* Sizes the cells to paper and window. The cells of all pages go. */
 static int set_cells(Prev *p)
 {
-    int w = GUS_MIN(tui_win_width(p->win), 160), i;
+    int w = GUS_MIN(tui_win_width(p->win), 160), i, cols;
     PrLen rows = p->l.page.height / ROW_H;
     u16 size;
 
     if (p->wide)
         w = GUS_MAX(w, WIDE);
     rows = GUS_MIN(GUS_MAX(rows, 10L), 100L);
-    if (w == p->cols && (u8)rows == p->rows && p->kept[0].ch != NULL)
+    cols = GUS_MAX(w, GUS_MIN(w + MORE, WIDE + MORE));
+    if (!p->wide)
+        cols = GUS_MAX(w, WIDE);
+    p->page_cols = (u8)w;
+    if (cols == p->cols && (u8)rows == p->rows && p->kept[0].ch != NULL)
         return GE_OK;
-    p->cols = (u8)w;
+    p->cols = (u8)cols;
     p->rows = (u8)rows;
     size = (u16)((u16)p->cols * p->rows * 2);
     for (i = 0; i < KEPT; i++) {
@@ -142,7 +150,8 @@ static int set_cells(Prev *p)
     }
     drop_pages(p);
     for (i = 0; i < KEPT; i++)
-        p->kept[i].ch = (u8 *)mem_palloc(size);
+        if (i < 2 || mem_avail() > size + LEAVE)
+            p->kept[i].ch = (u8 *)mem_palloc(size);
     return p->kept[0].ch != NULL ? GE_OK : GE_NOMEM;
 }
 
@@ -182,6 +191,7 @@ static int aim(Prev *p, u16 page)
     k->page = NO_PAGE;
     p->target = page;
     p->c.cols = p->cols;
+    p->c.page = p->page_cols;
     p->c.rows = p->rows;
     p->c.ch = k->ch;
     p->c.attr = k->ch + size;
@@ -224,6 +234,21 @@ static u16 done_pages(const Prev *p)
     return pr_job_pages(p->l.job);
 }
 
+/* Columns of a page that hold something. */
+static u8 used_cols(const Prev *p, const u8 *ch)
+{
+    const u16 size = (u16)((u16)p->cols * p->rows);
+    u16 row, x, used = 0;
+
+    for (row = 0; row < size; row += p->cols)
+        for (x = p->cols; x > used; x--)
+            if (ch[row + x - 1] != ' ') {
+                used = x;
+                break;
+            }
+    return (u8)used;
+}
+
 /* The page being drawn is complete. */
 static void target_done(Prev *p)
 {
@@ -233,6 +258,7 @@ static void target_done(Prev *p)
         if (p->kept[i].ch == p->c.ch) {
             p->kept[i].page = p->target;
             p->kept[i].no = p->no;
+            p->kept[i].used = used_cols(p, p->c.ch);
         }
     if (p->target == p->page) {
         p->ready = 1;
@@ -357,11 +383,20 @@ static void go_number(Prev *p, const TuiArg *arg)
         go_page(p, (u16)no);
 }
 
+/* The farthest the page goes to the left: until its last column shows. */
+static int most_left(Prev *p)
+{
+    const Kept *k = kept(p, p->page);
+
+    return (k != NULL ? GUS_MAX(k->used, p->page_cols) : p->cols) -
+           tui_win_width(p->win);
+}
+
 static void scroll(Prev *p, int dy, int dx)
 {
-    int h = tui_win_height(p->win), w = tui_win_width(p->win);
+    int h = tui_win_height(p->win);
     int top = GUS_MAX(GUS_MIN(p->top + dy, p->rows - h), 0);
-    int left = GUS_MAX(GUS_MIN(p->left + dx, p->cols - w), 0);
+    int left = GUS_MAX(GUS_MIN(p->left + dx, most_left(p)), 0);
     int was = p->top;
 
     if (left != p->left) {
@@ -376,6 +411,22 @@ static void scroll(Prev *p, int dy, int dx)
 }
 
 /* ================= the window class ================= */
+
+/* Signs at the edges of a row where its text goes on. */
+static void paint_cut(TuiWin *w, const Prev *p, const u8 *ch, int y)
+{
+    const int width = tui_win_width(w);
+    int x;
+
+    for (x = 0; x < p->left && ch[x] == ' '; x++)
+        ;
+    if (x < p->left)
+        tw_put(w, 0, y, '<', tui_attr(TR_TEXT_MARK));
+    for (x = p->left + width; x < p->cols && ch[x] == ' '; x++)
+        ;
+    if (x < p->cols)
+        tw_put(w, width - 1, y, '>', tui_attr(TR_TEXT_MARK));
+}
 
 static void paint(TuiWin *w)
 {
@@ -411,6 +462,8 @@ static void paint(TuiWin *w)
         }
         if (x < width)
             tw_fill(w, x, y, width - x, 1, ' ', tui_attr(TR_TEXT));
+        if (k != NULL && y + p->top < p->rows)
+            paint_cut(w, p, k->ch + (u16)((u16)(y + p->top) * p->cols), y);
     }
 }
 
@@ -477,6 +530,12 @@ static int command(TuiWin *w, u16 cmd, const TuiArg *arg)
     case CMD_EDIT_RIGHT:
         scroll(p, 0, SIDE);
         return GE_OK;
+    case CMD_EDIT_HOME:
+        scroll(p, 0, -p->cols);
+        return GE_OK;
+    case CMD_EDIT_END:
+        scroll(p, 0, p->cols);
+        return GE_OK;
     case CMD_EDIT_PAGEDOWN:
         if (p->top + h < p->rows)
             scroll(p, h - 1, 0);
@@ -517,6 +576,8 @@ static u8 cmd_state(TuiWin *w, u16 cmd)
     case CMD_EDIT_DOWN:
     case CMD_EDIT_LEFT:
     case CMD_EDIT_RIGHT:
+    case CMD_EDIT_HOME:
+    case CMD_EDIT_END:
     case CMD_EDIT_PAGEUP:
     case CMD_EDIT_PAGEDOWN:
     case CMD_FILE_PRINT:

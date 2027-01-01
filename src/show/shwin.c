@@ -341,7 +341,7 @@ static DocType adopts;
 
 const WrKind sh_kind_deck = {
     &sh_doctype, &adopts, sizeof(ShDoc), 0, sh_win_open, status,
-    sh_theme_sheet, changed, release, &sh_printer
+    sh_theme_sheet, changed, release, &sh_printer, sh_obj_line
 };
 
 /* The theme or the style sheet may be another one now. */
@@ -659,6 +659,8 @@ static int show_command(ShWin *w, u16 cmd, const TuiArg *arg)
         return sh_layout(w, arg->str);
     case CMD_SHOW_NOTES:
         return sh_notes(w);
+    case CMD_SHOW_SOURCE:
+        return sh_source(w, !w->source);
     case CMD_SHOW_SETUP:
         sh_setup(w);
         return GE_OK;
@@ -804,6 +806,9 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
         break;
     case CMD_SHOW_LIST:
         checked = w->view == SV_LIST;
+        break;
+    case CMD_SHOW_SOURCE:
+        checked = w->source;
         break;
     case CMD_SHOW_PRESENT:
     case CMD_SHOW_HERE:

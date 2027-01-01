@@ -296,6 +296,8 @@ static int report(WrWin *w, const WrStyle *m, u32 from, u32 to)
         gus_fmt(line, sizeof line, tui_str(STR_WR_ST_TITLE), name);
         if (b->rc == GE_OK)
             b->rc = tx_prop_set(b->d, "title", line);
+        if (b->rc == GE_OK)
+            b->rc = tx_prop_set(b->d, "made", "style");
         put_line(b, line, TXS_H1);
         gus_fmt(line, sizeof line, tui_str(STR_WR_ST_TOTALS),
                 (unsigned long)m->words, (unsigned long)m->sentences,

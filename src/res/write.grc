@@ -164,6 +164,8 @@ string STR_WR_SEARCHING "Searching ..."
 string STR_WR_REPLACING "Replacing ..."
 string STR_WR_NOT_FOUND "\"%s\" was not found."
 string STR_WR_NO_FORMAT "No text with this format was found."
+string STR_WR_NO_OTHER "This is the only place. No other was found."
+string STR_WR_ROUND "Back where the search began"
 string STR_WR_WRAP "The end of the document is reached.\nGo on from the beginning?"
 string STR_WR_WRAP_BACK "The beginning of the document is reached.\nGo on from the end?"
 string STR_WR_CANCELLED "Cancelled"
@@ -532,8 +534,8 @@ end
 dialog DLG_WR_REPLACE "Replace" 60 14
   label  -              2  1 11 "Fi&nd what:"
   edit   ID_WR_FIND    14  1 42 max=80
-  label  -              2  2 11 "&Put there:"
-  edit   ID_WR_WITH    14  2 42 max=80
+  label  -              2  2 13 "&Replace with:"
+  edit   ID_WR_WITH    16  2 40 max=80
   check  ID_WR_CASE     2  4 24 "Match &case"
   check  ID_WR_WORD     2  5 24 "&Whole words only"
   check  ID_WR_REGEX    2  6 24 "Regular e&xpression"

@@ -5,11 +5,11 @@ text
 |  File  Edit  View  Format  Slides  Tools  Window  Help                         |
 |+-----+----------------------------- Chart ------------------------------+-----+|
 ||# Sal|                                                                  |     ^|
-||@obje|  (*) Bars    ( ) Lines   ( ) Scatter   ( ) Pie                   |     #|
-||v2=7;|                                                                  |7;7; :|
-||7;7;7|  Workbook:    a.gc                                               |;7;7 :|
-||;7;7;|  Sheet:                           Cells:                         |7;7; :|
-||7;7;7|               Or numbers written here, with ; between them:      |     :|
+||[Char|  (*) Bars    ( ) Lines   ( ) Scatter   ( ) Pie                   |     #|
+||     |                                                                  |     :|
+||     |  Workbook:    a.gc                                               |     :|
+||     |  Sheet:                           Cells:                         |     :|
+||     |               Or numbers written here, with ; between them:      |     :|
 ||     |  Categories:                                                     |     :|
 ||     |  Names:                                                          |     :|
 ||     |  Series 1:                        Series 4:                      |     :|

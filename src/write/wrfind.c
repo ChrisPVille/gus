@@ -29,6 +29,14 @@ static const u16 attrs[] = {
 
 static TxFind find;
 
+/* To know when Find Next has come round: the first match of the search and the
+ * last one, and whether the search has gone over the end since. */
+static struct {
+    const WrDoc *doc;
+    u32 first, last;
+    u8 over;
+} trip;
+
 void wr_find_reset(void)
 {
     memset(&q, 0, sizeof q);
@@ -129,6 +137,26 @@ static void not_found(void)
                    TUI_MB_OK);
 }
 
+/* A match is shown; it replaces the selection a .. b. Says so if the search
+ * is back at it. */
+static void say_round(const WrDoc *d, u32 a, u32 b)
+{
+    if (a == find.pos && b == find.pos + find.len) {
+        tui_msgbox(tui_str(STR_WR_FIND), tui_str(STR_WR_NO_OTHER), TUI_MB_OK);
+        trip.first = find.pos;
+    } else if (trip.doc != d || trip.last != a) {
+        trip.first = find.pos;          /* a new search */
+    } else if (trip.over && find.pos == trip.first) {
+        tui_status_msg(tui_str(STR_WR_ROUND));
+    } else {
+        trip.last = find.pos;
+        return;
+    }
+    trip.doc = d;
+    trip.last = find.pos;
+    trip.over = 0;
+}
+
 /* Shows the next match after the cursor or before it. At the end of the
  * document the user decides whether to go on from the other end. */
 static int show_next(WrWin *w, int back)
@@ -149,9 +177,12 @@ static int show_next(WrWin *w, int back)
                        : STR_WR_WRAP), TUI_MB_YESNO) != IDYES)
             return GE_CANCEL;
         rc = search(t, other);
+        trip.over = 1;
     }
-    if (rc == GE_OK)
+    if (rc == GE_OK) {
         ed_select(w->v, find.pos, find.pos + find.len);
+        say_round(w->d, a, b);
+    }
     else if (rc == GE_NOTFOUND)
         not_found();
     else
@@ -379,7 +410,11 @@ static void put_query(TuiDlg *d, WrWin *w)
     tui_dlg_set_check(d, ID_WR_CASE, !(q.flags & TXF_NOCASE));
     tui_dlg_set_check(d, ID_WR_WORD, q.flags & TXF_WORD);
     tui_dlg_set_check(d, ID_WR_REGEX, q.flags & TXF_REGEX);
+    /* Only a document with suggestions has deleted text. */
+    i = (u16)(tx_sug_count(w->d->tx) > 0);
+    q.deleted = (u8)(q.deleted && i);
     tui_dlg_set_check(d, ID_WR_DELETED, q.deleted);
+    tui_dlg_enable(d, ID_WR_DELETED, (int)i);
 }
 
 static void get_query(TuiDlg *d, const WrDoc *doc)
