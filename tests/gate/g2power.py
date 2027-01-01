@@ -351,7 +351,7 @@ class Power:
         return True
 
     def home(self, s):
-        s.wait("Recent documents", "Tasks due", "Mail", secs=120)
+        s.wait("Recent documents", "Due soon", secs=120)
         s.settle(1.0)
 
     def missing(self, place, check, s):

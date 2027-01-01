@@ -25,7 +25,7 @@ static void test_home(void)
     SAID("\nStart\nToy, 1 of 3");
     td_cmd(CMD_APP_READ, NULL);
     CHECK(tl_heard("Thursday, 2026-03-05"));
-    CHECK(tl_heard("Today: (none)\nTasks due: (none)\nMail: (none)\n"
+    CHECK(tl_heard("Today: (none)\nDue soon: (none)\n"
                    "Start:\nToy\nFiles\nSettings\n"));
     td_end();
     CHECK_EQ(strange, 0);

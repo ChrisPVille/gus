@@ -286,9 +286,51 @@ static int edit(TmConn *c)
 
 /* ================= the list ================= */
 
+/* What the dialog shows of the file's list: first what runs on this machine,
+ * then the lines that there are. The others stay in the file. */
+typedef struct View {
+    TmList *l;
+    u8 n;
+    u8 at[TM_CONNS];            /* places in the list */
+    i16 added;                  /* made here: shown in any case; -1 */
+} View;
+
+int (*tm_line_there)(const char *line) = NULL;
+
+/* 1 if the device exists. On DOS only opening a port tells that. */
+static int is_there(const TmConn *c)
+{
+    OsStat st;
+
+    if (c->line[0] == '!')
+        return 1;
+    if (tm_line_there != NULL)
+        return tm_line_there(c->line);
+    return os_names_83() || os_stat(c->line, &st) == GE_OK;
+}
+
+/* Chooses the rows; returns the one of entry `want`. */
+static u16 look(View *v, int want)
+{
+    int own, i;
+    u16 row = 0;
+
+    v->n = 0;
+    for (own = 1; own >= 0; own--)
+        for (i = 0; i < (int)v->l->n; i++)
+            if ((v->l->c[i].line[0] == '!') == own &&
+                (i == v->added || is_there(&v->l->c[i]))) {
+                if (i == want)
+                    row = v->n;
+                v->at[v->n++] = (u8)i;
+            }
+    return row;
+}
+
 static void list_row(void *ctx, u16 row, char *buf, u16 size)
 {
-    const TmConn *c = &((const TmList *)ctx)->c[row];
+    const View *v = (const View *)ctx;
+    const TmConn *c = &v->l->c[v->at[row]];
     char what[40];
 
     tm_conn_text(c, what, sizeof what);
@@ -296,43 +338,65 @@ static void list_row(void *ctx, u16 row, char *buf, u16 size)
             c->line[0] == '!' ? "" : c->line, what);
 }
 
-static void changed(TuiDlg *d, TmList *l, u16 sel)
+/* Fills the dialog's list and selects an entry. */
+static void fill(TuiDlg *d, View *v, int want)
 {
-    const int r = tm_list_save(l);
+    const u16 row = look(v, want);
+    const int hidden = (int)v->l->n - v->n;
+    char buf[80];
+
+    tui_dlg_list(d, ID_TM_LIST, v->n, list_row, v);
+    if (v->n > 0)
+        tui_dlg_set_sel(d, ID_TM_LIST, row);
+    buf[0] = 0;
+    if (hidden > 0)
+        gus_fmt(buf, sizeof buf, tui_str(STR_TM_HIDDEN), (unsigned)hidden);
+    tui_dlg_set_text(d, ID_TM_NOTE, buf);
+}
+
+static void changed(TuiDlg *d, View *v, int want)
+{
+    const int r = tm_list_save(v->l);
 
     if (r != GE_OK)
         tui_error(tui_str(STR_TM_KEEP), r);
-    tui_dlg_list(d, ID_TM_LIST, l->n, list_row, l);
-    if (l->n > 0)
-        tui_dlg_set_sel(d, ID_TM_LIST, GUS_MIN(sel, (u16)(l->n - 1)));
+    fill(d, v, want);
 }
 
 static int list_proc(TuiDlg *d, int msg, int id, void *ctx)
 {
-    TmList *l = (TmList *)ctx;
-    const u16 sel = tui_dlg_get_sel(d, ID_TM_LIST);
+    View *v = (View *)ctx;
+    TmList *l = v->l;
+    u16 row, sel;
     TmConn *c;
 
     if (msg == TUI_DM_INIT) {
-        tui_dlg_list(d, ID_TM_LIST, l->n, list_row, l);
+        fill(d, v, -1);
         return 0;
     }
-    if (msg == TUI_DM_ACTIVATE && l->n > 0)
+    if (msg == TUI_DM_ACTIVATE && v->n > 0)
         tui_dlg_end(d, IDOK);
     if (msg != TUI_DM_BUTTON)
         return 0;
     if (id == ID_TM_NEW && l->n < TM_CONNS) {
         c = &l->c[l->n];
         tm_conn_default(c);
-        if (edit(c))
-            changed(d, l, l->n++);
+        if (edit(c)) {
+            v->added = (i16)l->n++;
+            changed(d, v, v->added);
+        }
         return 1;
     }
-    if (l->n == 0)
-        return id == IDOK || id == ID_TM_EDIT || id == ID_TM_DELETE;
+    if (v->n == 0)
+        return id == IDOK || id == ID_TM_EDIT || id == ID_TM_DELETE ||
+            id == ID_TM_NEW;
+    row = tui_dlg_get_sel(d, ID_TM_LIST);
+    sel = v->at[row];
     if (id == ID_TM_EDIT) {
-        if (edit(&l->c[sel]))
-            changed(d, l, sel);
+        if (edit(&l->c[sel])) {
+            v->added = (i16)sel;
+            changed(d, v, sel);
+        }
         return 1;
     }
     if (id == ID_TM_DELETE) {
@@ -341,7 +405,11 @@ static int list_proc(TuiDlg *d, int msg, int id, void *ctx)
             memmove(l->c + sel, l->c + sel + 1,
                     (u16)(l->n - 1 - sel) * sizeof *c);
             l->n--;
-            changed(d, l, sel);
+            if (v->added >= (i16)sel)
+                v->added = (i16)(v->added == (i16)sel ? -1 : v->added - 1);
+            changed(d, v, -1);
+            if (v->n > 0)
+                tui_dlg_set_sel(d, ID_TM_LIST, GUS_MIN(row, (u16)(v->n - 1)));
         }
         return 1;
     }
@@ -351,18 +419,22 @@ static int list_proc(TuiDlg *d, int msg, int id, void *ctx)
 int tm_choose(TmConn *c)
 {
     TmList *l = tm_list_load();
-    TuiDlg *d = l != NULL ? tui_dlg_create(DLG_TM_LIST, list_proc, l) : NULL;
+    View v;
+    TuiDlg *d = l != NULL ? tui_dlg_create(DLG_TM_LIST, list_proc, &v) : NULL;
     const char *topic;
     int ok = 0;
 
     if (d == NULL) {
         tui_error(tui_str(STR_TM_CONNECT), GE_NOMEM);
     } else {
+        v.l = l;
+        v.n = 0;
+        v.added = -1;
         topic = tui_help_context("termconn");
-        ok = tui_dlg_run(d) == IDOK && l->n > 0;
+        ok = tui_dlg_run(d) == IDOK && v.n > 0;
         tui_help_context(topic);
         if (ok)
-            *c = l->c[tui_dlg_get_sel(d, ID_TM_LIST)];
+            *c = l->c[v.at[tui_dlg_get_sel(d, ID_TM_LIST)]];
         tui_dlg_free(d);
     }
     mem_pfree(l);

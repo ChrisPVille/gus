@@ -201,5 +201,17 @@ Help text lives in `src/res/help/*.txt`, compiled by `grc.py` into one
 Title` starts a topic; text follows as paragraphs; `[[name|shown text]]`
 is a link. `@index word, other word` lines within a topic name further words
 under which it is to be found. The compiler adds a topic `index` with a link to
-each topic under its title and its words, sorted. The same sources produce the
-printed manual, `gus help --print` or `--export` (`src/app/appman.c`).
+each topic under its title and its words, sorted; what would read the same gets
+the program it is of: "Export and Import (Calc)".
+
+`@for name name ...` says that F1 on a menu line with one of these commands, or in
+one of these dialogs (`DLG_...`), leads to this topic, and to the line or paragraph
+that follows. Topics of different programs (the part of the name before the `.`) can
+have a place for the same command. `make help-check` (`grc.py --anchors FILE...`)
+lists the commands of menus and the dialogs that have none.
+
+A line that begins with a blank is shown as it is and must fit into the narrowest box
+help is shown in, 68 characters. A longer one is an error unless it is a row of a
+table whose last column, after two blanks or more, begins at character 34 or before:
+the viewer wraps that column. `\[[` stands for two brackets that are no link. The same
+sources produce the printed manual, `gus help --print` or `--export` (`src/app/appman.c`).

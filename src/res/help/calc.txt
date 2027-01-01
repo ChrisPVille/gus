@@ -2,6 +2,7 @@
 Calc is the spreadsheet. Go to a cell with the arrow keys and type: a number, a text, a date, or a formula that begins with an equals sign, such as =B2*1.19 or =SUM(B2:B20). Enter puts it into the cell and goes down, Tab goes right, Esc takes it back.
 
   [[calc.keys|Keys]]
+  [[calc.menus|The menus]]
   [[calc.formulas|Formulas]]
   [[calc.functions|All functions]]
   [[calc.arrays|Array formulas]]
@@ -33,8 +34,10 @@ The first line shows the cell and what was typed into it; in the sheet you see t
 
 SHEETS
 
+@for calc.sheet.new calc.sheet.rename calc.sheet.delete calc.sheet.left calc.sheet.right calc.sheet.next calc.sheet.prev calc.sheet.list calc.freeze
 A workbook has up to 64 sheets of 8,192 rows and 256 columns. The Sheet menu adds, renames, moves and deletes them. Freeze Titles keeps the rows above the cursor and the columns left of it in view.
 
+@for calc.split calc.pane
 Split Window shows the sheet twice or four times, parted at the cursor, each part with a place of its own; from the first cell, in two halves. F6 (Esc 6) or a click goes to another part. Split Window again makes one of it. While the window is split, titles are not frozen.
 
 SAFETY
@@ -69,6 +72,31 @@ What you change is kept in a hidden file beside the workbook until you save, and
   F3, Shift+F3        Esc +, Esc ?  find next, previous
   Ctrl+Z, Ctrl+Y      the same      undo, redo
 
+@topic calc.menus The Menus of Calc
+@index insert rows, delete columns, fill cells
+Most commands work on the cells that are selected, or on the one with the cursor.
+
+@for calc.edit
+  Edit Cell          change what is in the cell
+@for calc.clear.all calc.clear.format
+  Clear All          contents, format and note; Clear Formats in the Format menu leaves the contents
+@for calc.insert.rows calc.insert.cols
+  Insert Rows, Insert Columns    before the cursor, as many as are selected
+@for calc.delete.rows calc.delete.cols
+  Delete Rows, Delete Columns    with all that is in them
+@for calc.fill.down calc.fill.right
+  Fill Down, Right   copy the first row or column into the others
+@for calc.fill.series
+  Fill Series        go on with a beginning: 1, 2 or Jan, Feb
+@for calc.sum
+  Sum                the formula for the numbers above, or at the left
+@for para.left para.center para.right para.align
+  Align Left, Centre, Right  the contents of the cells; Align by Contents: texts left, numbers right
+@for calc.now
+  Calculate Now      all formulas again
+@for calc.manual
+  Manual Calculation    formulas wait for Calculate Now
+
 @topic calc.formulas Formulas
 A formula begins with =. It calculates with + - * / ^ (power) and % (hundredths), joins texts with & and compares with = <> < > <= >=.
 
@@ -94,29 +122,38 @@ There are [[calc.functions|many more]]; an unknown name gives #NAME?.
 
 ERRORS
 
-  #DIV/0!  division by zero      #VALUE!  a text in place of a number
+  #DIV/0!  division by zero      #VALUE!  a text, not a number
   #REF!    the cell was deleted  #NAME?   unknown name
   #NUM!    too large             #N/A     not found
   #CIRC!   the formula depends on itself
 
 @topic calc.format Formats and Widths
+@for calc.format text.bold DLG_CA_FORMAT
 Number Format in the Format menu says how numbers are shown; the value stays as it is. Choose one or type a code: 0 is a digit that is always there, # one only if needed, a comma groups thousands. #,##0.00 shows 1,234.50. yyyy-mm-dd shows a date. Behind a semicolon is the format of negative numbers.
 
+@for calc.width calc.bestwidth
 A number that does not fit into its column is shown as ###. Column Width sets the width, Best Width makes the column as wide as it needs. Select whole columns to give all their cells a format.
 
 @topic calc.sort Sorting
+@for calc.sort DLG_CA_SORT
 Go into the table, or select its rows, and choose Sort in the Data menu. Give the letter of the column to sort by, and of others for rows that are alike in it. Numbers come before texts, empty cells last. If the first row has titles it stays where it is.
 
 Up to 4,000 rows can be sorted. Formulas move with their row.
 
 @topic calc.charts Charts
+@for calc.chart.new DLG_CA_CHART
 Go into a table, or select the cells, and choose New Chart in the Data menu (F11; VT100: Esc H). The first row and the first column may have names: they become the legend and the labels.
 
+@for calc.chart.bar
   Bars      compares numbers
+@for calc.chart.line
   Lines     shows how they change
+@for calc.chart.scatter
   Scatter   draws points; the first column is x
+@for calc.chart.pie
   Pie       shows the parts of a whole: one column
 
+@for calc.chart.edit calc.chart.delete calc.chart.list calc.chart.cells DLG_CA_CHARTS
 A chart has a window of its own. It is drawn again when its cells change. Enter changes range, titles and scale; a scale that is left empty is chosen by GUS. Del removes the chart, Undo brings it back, Esc closes the window. Charts in the Data menu shows it again.
 
 Charts are saved with the sheet and printed below its cells, unless Page Setup says no. Print and Export in the window of a chart take only the chart.
@@ -124,32 +161,42 @@ Charts are saved with the sheet and printed below its cells, unless Page Setup s
 Slides show charts, too: see [[show.charts|Charts on Slides]].
 
 @topic calc.filter Filters
+@for calc.filter calc.filter.column DLG_CA_FILTER
 A filter shows some rows of a list and hides the others. The list is what is around the cursor, up to an empty row and an empty column; its first row has the titles. Go to a cell in the column that decides and choose Filter, By This Column in the Data menu: equal to, contains, greater than, between, of the largest, empty and so on. More columns can have conditions; a row shows if it passes all of them. All Rows takes the condition of the column away, Filter that of all.
 
 The numbers of the rows have gaps where some are hidden. Hidden rows keep their values and stay in the file. Copying, printing, charts, Find and the export to CSV leave them out, and so does SUBTOTAL, but not SUM. Cut and Delete take all of the selection.
 
+@for calc.filter.again
 After changes choose Filter Again. Sorting does that by itself.
 
 @topic calc.subtotals Subtotals and Groups
+@for calc.subtotals calc.subtotals.remove DLG_CA_SUBTOTALS
 Sort a list by a column first. Subtotals in the Data menu then puts a row below each run of rows that are alike in that column, with a sum, an average or something else of the columns you name, and a grand total at the end. Remove takes these rows out again.
 
+@for calc.fold calc.fold.all calc.fold.none
 Before the number of a row with a total stands a minus sign. Fold or Unfold, or a click there, hides the rows above it, and a plus sign shows that some are hidden. Fold All leaves the totals only.
 
 Rows with subtotals cannot be sorted: remove them first.
 
 @topic calc.notes Notes on Cells
+@for calc.note DLG_CA_NOTE
 Shift+F2 (Esc M) writes a note on the cell, up to 255 characters, or shows the one that is there, with who wrote it and when. A cell with a note has a dot at its right end, or its last character is underlined. On the cell the note stands in the status line.
 
+@for calc.note.list DLG_CA_NOTES
 All Notes in the Edit menu lists those of the workbook; Enter goes to one. Page Setup can print them behind the cells. Notes go along when cells are moved, sorted or deleted, not when they are copied.
 
 @topic calc.validation What Can Be Entered
+@for calc.validation DLG_CA_VALID
 Validation in the Data menu says what the selected cells can have: one of a list, a whole number, a number, a date or time, a text of some length, or whatever makes a formula true. The formula is written for the first of the cells, such as =COUNTIF(A$2:A$99,A2)=1 for values that must differ.
 
+@for calc.choose
 A list is written with semicolons, such as open;paid;late, or as cells, such as =F2:F9. Alt+Down (Esc J) shows it and enters what you choose.
 
+@for calc.marks
 The hint is shown when you come to such a cell, the message when an entry is refused. Values that were there before, and those that paste or fill bring in, are not checked: Mark Invalid Cells shows them.
 
 @topic calc.protection Protecting a Sheet
+@for calc.protect calc.locked calc.hideformula DLG_CA_PROTECT DLG_CA_UNPROTECT
 Protect Sheet in the Sheet menu keeps the cells of a sheet from being changed by mistake. First go to the cells that shall stay open and turn off Locked Cells, in the same menu. Hide Formulas makes a protected sheet show only the results of cells.
 
 You can give a password for the way back. It is no secret keeper: everyone who can read the file can read all that is in it, and change it with another program.
@@ -157,6 +204,7 @@ You can give a password for the way back. It is no secret keeper: everyone who c
 Undo, filters and column widths: Undo works as always, filters and widths are locked with the cells.
 
 @topic calc.conditional Conditional Formats
+@for calc.conditional DLG_CA_COND
 Conditional Formats in the Format menu gives cells another look as long as they pass a condition: bold, underlined, dim, reverse, or a colour of the text or behind it. On a screen without colours, and on paper, a colour of the text is bold, and one behind it is reverse on the screen and bold on paper.
 
 The list shows what this sheet has. Add makes a new one of the fields below, Change puts them in place of the one that is highlighted. If a cell passes several, all count, and of two colours the first.
@@ -164,24 +212,30 @@ The list shows what this sheet has. Add makes a new one of the fields below, Cha
 A value to compare with can be a formula, written for the first cell of the range: =$E$1, or =AVERAGE(B$2:B$20).
 
 @topic calc.history Who Changed a Cell
+@for calc.history DLG_CA_PAST
 Who Changed It in the Edit menu lists what was in the cell, when it was changed and by whom, the last change first. < marks one that was undone. The cell is followed to where it was before rows were inserted, deleted or sorted.
 
 This comes from the history of the workbook, which begins when it is first saved. [[calc.versions|Versions]] says how long it is.
 
 @topic calc.versions Versions
+@for file.versions DLG_CA_VERSIONS DLG_CA_DIFF
 Each time you save, the workbook as it was is kept in the history beside it. Versions in the File menu lists them. View opens one in a window that can only be read. Compare lists the cells that differ from now, and goes to one. Restore makes the workbook as it was; Undo takes that back. Save New saves now, with a comment.
 
 The history is as long as its limit in KB; 0 keeps none.
 
 @topic calc.names Names
+@for calc.names DLG_CA_NAMES
 A name stands for a range: with Prices for Sheet1!B2:B40 a formula can say =SUM(Prices). Select the range, choose Names in the Data menu, type the name and press Define. Go To takes names, too.
 
 @topic calc.find Find and Replace
+@for edit.find edit.findnext edit.replace edit.goto DLG_CA_FIND DLG_CA_REPLACE
 Find looks from the cursor on, row by row, in what is typed in the cells and in what they show. Find Next goes on, and begins again at the end of the sheet. Replace changes numbers, texts and formulas; if cells are selected, only those.
 
 @topic calc.print Printing
+@for file.print file.pagesetup DLG_CA_PRINT DLG_CA_SETUP
 A sheet that is too wide is printed in strips, one after the other. Page Setup chooses the paper, the range to print, title rows that are repeated on each page, grid lines, and a header and footer: up to three parts with bars between them, left|centre|right.
 
+@for calc.printarea
 Print Area in the File menu sets the range to what is selected.
 
 Rows that are hidden are not printed. Notes at the end, in Page Setup, prints the notes behind the cells.
@@ -189,8 +243,10 @@ Rows that are hidden are not printed. Notes at the end, in Page Setup, prints th
 Printing goes on in the background while you work, with what there was when you started; a notification tells when it is done.
 
 @topic calc.export Export and Import
+@for file.export DLG_CA_EXPORT
 Workbooks are kept in .gc files. Export writes this sheet as CSV or TSV for other programs, with the values as they show, or its pages as PDF, PostScript, PCL or plain text. Rows that are hidden are left out; an option of the dialog puts them into CSV and TSV.
 
+@for file.import
 Import, or just opening it, makes a new workbook from a CSV or TSV file. The separator (comma, semicolon or tab) is found out. A field in quotation marks is never a formula, and stays a text if it is a number that begins with a zero, such as "007".
 
 Calc also knows [[calc.formats|files of 1-2-3, Multiplan, dBase and sc]].

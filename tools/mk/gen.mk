@@ -49,3 +49,8 @@ test: test-grc
 .PHONY: test-grc
 test-grc: $(GENHDR)
 	@python3 tests/unit/grc_test.py $(B)/grc-test
+
+# The commands of menus and the dialogs for which F1 has no place in the help.
+.PHONY: help-check
+help-check:
+	@python3 tools/grc.py --anchors $(GRC)

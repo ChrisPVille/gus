@@ -715,6 +715,7 @@ int main(int argc, char **argv)
 #endif
     dt_main(argc, argv);
     dk_now = some_day;
+    dk_version = "1.0";
     GT_RUN(test_lpq);
     GT_RUN(test_queue);
     GT_RUN(test_notices);

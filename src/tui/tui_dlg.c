@@ -145,9 +145,10 @@ TuiDlg *tui_dlg_create(u16 res, TuiDlgProc proc, void *ctx)
     if (!tui_res_dlg(res, &rd))
         return NULL;
     d = tui_dlg_build(&rd, NULL, proc, ctx);
-    if (d != NULL)
+    if (d != NULL) {
         d->res = rd.mem;
-    else
+        d->no = res;
+    } else
         mem_pfree(rd.mem);
     return d;
 }
@@ -640,7 +641,7 @@ static void press(TuiDlg *d, int i)
     if (id >= IDOK && id <= IDNO)
         tui_dlg_end(d, id);
     else if (id == IDHELP)
-        tui_help_here("dialogs");
+        tui_help_dialog(d->no);
 }
 
 static void press_default(TuiDlg *d)
@@ -881,7 +882,7 @@ static void dlg_key(TuiDlg *d, u16 key)
     /* Characters are typed: no need to look them up in the key maps. */
     if ((key < ' ' || key > 0xFF) &&
         tui_key_cmd(KC_GLOBAL, key) == CMD_APP_HELP) {
-        tui_help_here("dialogs");
+        tui_help_dialog(d->no);
         return;
     }
     if ((key & SK_ALT) && (key & SK_BASE) < 0x100 &&

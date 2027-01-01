@@ -257,6 +257,7 @@ int main(int argc, char **argv)
 #endif
     dt_main(argc, argv);
     dk_now = some_day;
+    dk_version = "1.0";
     os_mkdir("docs");
     os_mkdir("docs/sub");
     put_file("docs/one.gw", "%gus write 1\n@h1 Title\n@p a \\b{fo}x here\n"

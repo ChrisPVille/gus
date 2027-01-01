@@ -127,6 +127,10 @@ int dk_pack_command(u16 cmd, DkPane *p);
 int dk_home_open(void);
 /* The time that gives the date in the home window; for tests. */
 extern u32 (*dk_now)(void);
+/* The version the home window names; tests have one that stays. */
+extern const char *dk_version;
+/* How many days ahead it shows tasks (the setting desk.days). */
+int dk_days(void);
 /* dir NULL: where the user's documents are. */
 int dk_files_open(const char *dir);
 /* 1 while a pane is not complete; for tests and benchmarks. */
@@ -142,6 +146,8 @@ extern void (*dk_wait_key)(void);
 /* The hint line: fmt has a %s for the key of each command (at most 6, 0
  * ends the list). */
 void dk_hint(u16 fmt, int context, const u16 *cmds);
+/* The same text, into buf. */
+void dk_keys(char *buf, u16 size, u16 fmt, int context, const u16 *cmds);
 /* Row i of a text of several lines. */
 void dk_line(const char *text, int i, char *buf, u16 size);
 /* An attribute with the colours of one role and the monochrome look of

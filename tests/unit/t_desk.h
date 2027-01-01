@@ -138,6 +138,7 @@ static void td_main(int argc, char **argv)
 #endif
     dt_main(argc, argv);
     dk_now = td_now;
+    dk_version = "1.0";
     (void)sees;
     (void)td_type;
     (void)td_exists;

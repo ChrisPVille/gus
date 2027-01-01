@@ -17,6 +17,40 @@ int app_config_path(char *buf, u16 size, const char *name)
     return r == GE_OK ? os_path_join(buf, size, dir, name) : r;
 }
 
+void app_dir_text(char *buf, u16 size, const char *path, u16 len)
+{
+    char home[GUS_PATH_MAX];
+    u16 n = 0;
+
+    /* Without the '/' at the end, unless it is the root. */
+    if (len > 1 && path[len - 1] == '/' && path[len - 2] != ':')
+        len--;
+    buf[0] = 0;
+    if (size < 4)
+        return;
+    if (!os_names_83() && os_dir_home(home, sizeof home) == GE_OK)
+        n = (u16)strlen(home);
+    if (n > 1 && len >= n && memcmp(path, home, n) == 0 &&
+        (len == n || path[n] == '/')) {
+        path += n - 1;                  /* one character is the ~ */
+        len = (u16)(len - n + 1);
+    } else {
+        n = 0;
+    }
+    if (len > size - 1) {
+        path += len - (size - 1);
+        len = (u16)(size - 1);
+        n = 0;
+        home[0] = '>';
+    } else {
+        home[0] = '~';
+    }
+    memcpy(buf, path, len);
+    buf[len] = 0;
+    if (n > 0 || home[0] == '>')
+        buf[0] = home[0];
+}
+
 /* ---- replacing a settings file ---- */
 
 AppSave *app_save_begin(const char *name, int *status)

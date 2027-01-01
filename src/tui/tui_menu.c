@@ -635,8 +635,7 @@ static void menu_help(void)
     if (lv != NULL && lv->sel >= 0)
         get_item(lv, lv->sel, &it);
     tui_win_cursor_from(NULL);
-    tui_help(it.cmd && tui_help_has(tui_cmd_name(it.cmd)) ?
-             tui_cmd_name(it.cmd) : "menus");
+    tui_help_command(it.cmd);
     tui_win_cursor_from(lv != NULL ? lv->win : NULL);
 }
 

@@ -18,6 +18,10 @@ int app_make_name(char *path, u16 size, const char *dir, const char *typed,
 
 /* Path of a file in the settings directory. */
 int app_config_path(char *buf, u16 size, const char *name);
+/* The first `len` characters of a path as the user is shown it: the home
+ * directory is ~ (not on DOS), a '/' at the end goes, and of what does not fit
+ * the beginning is left out, with > in its place. */
+void app_dir_text(char *buf, u16 size, const char *path, u16 len);
 
 /* Writing a file in the settings directory so that a crash leaves the old
  * one: into gus.tmp, which then takes its name. */

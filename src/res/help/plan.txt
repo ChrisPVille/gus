@@ -1,4 +1,5 @@
 @topic plan Plan
+@for plan.open
 Plan keeps your tasks: what is to be done, until when, in which order. Your own tasks are in the file plan.grf in the directory gus of your home directory (GUSDATA on DOS); it is made when you first use Plan. New Plan in the File menu begins another one.
 
   PC           VT100
@@ -6,12 +7,17 @@ Plan keeps your tasks: what is to be done, until when, in which order. Your own 
   arrows       arrows      highlight a task
   Ins, F7      Esc 7       [[plan.quick|a new task, in one line]]
   Enter        Enter       [[plan.edit|change the task]]
+@for plan.done
   Space        Space       done, or to be done again
+@for plan.find
   letters      letters     show the tasks with this in the title
+@for plan.lists plan.tags
   F4, F5       Esc 4, 5    show one list, or one tag
+@for plan.all
   Ctrl+A       Ctrl+A      show the tasks of all lists again
   Ctrl+D       Ctrl+D      [[plan.depends|what must be done before]]
   Ctrl+K       Ctrl+K      [[plan.time|start or stop the clock]]
+@for plan.delete
   Del, F8      Esc 8       delete the task with its subtasks
   Ctrl+Z       Ctrl+Z      take back the last change
   Ctrl+W       Ctrl+W      save
@@ -23,19 +29,25 @@ See also [[plan.print|Printing Tasks]] and [[plan.import|Import and Export]].
 @topic plan.views List, Outline, Board and Chart
 Plan shows the same tasks in four ways. A box in front of the title tells how far a task is: [ ] to do, [>] in progress, [?] waiting, [x] done. An exclamation mark means that it is urgent.
 
+@for plan.list plan.sort plan.group
 List has the tasks of all lists, the first ones due at the top. Sort and Group in the View menu change that.
 
+@for plan.outline plan.up plan.down plan.left plan.right
 Outline has each task with its subtasks, in the order that you give them. Move Up and Move Down take a task with its subtasks to another place, Move Right makes it a subtask of the one above, Move Left takes it out again.
 
+@for plan.board
 Board has a column for each status. Move Left and Move Right take the task to the column beside it.
 
+@for plan.chart plan.today plan.zoomin plan.zoomout
 Chart has a bar for each task, from the day it starts to the day it is due; a star is a task of one day, the vertical line is today. The left and right arrows show earlier or later dates, + and - change the scale. Move Left and Move Right move the task by the days of one character. An arrow leads to a bar from the end of the task that it depends on.
 
 The keys for moving are Ctrl with an arrow; on a VT100 Esc { and Esc } for up and down, Esc ; and Esc ' for left and right.
 
+@for plan.scope
 Show in the View menu chooses open tasks, those due today or late, those due within a week, or all, also the done ones.
 
 @topic plan.quick A Task in One Line
+@for plan.new plan.capture DLG_PL_QUICK
 Type what is to be done and Enter. Words with a sign in front say more:
 
   /friday      due on the next Friday
@@ -49,32 +61,41 @@ Type what is to be done and Enter. Words with a sign in front say more:
 
 "Pay the rent /12-31 @Home !high" is a task "Pay the rent". A word that means nothing of this kind stays in the title.
 
+@for plan.sub
 In the outline the new task comes after the highlighted one and its subtasks, New Subtask puts it under the highlighted one. On the board it goes to the column of the highlight. If a single list is shown, it goes to that list.
 
 @topic plan.edit Changing a Task
+@for plan.edit plan.notes
 Tab goes from field to field, Enter keeps the task and Esc leaves it as it was.
 
+@for plan.due
 Start and Due take dates such as 2027-01-31, and short forms: 01-31, friday, today, +3. The same works for Until.
 
 A task that repeats does not stay done: when you mark it as done, it gets its next date. Every 2 with weekly means every other week. A monthly task that began on the 31st is due on the last day of shorter months. Until is the last day; after it the task is done for good.
 
 Remind at is a date and a time: 2027-01-31 9:00. GUS tells you then, on the last line of the screen, whatever you are doing. If GUS does not run at that time, it tells you when you start it within two days.
 
+@for plan.source
 Source is what the task is about: a document or a link, which Go to Source opens, or any text. Copy Link copies a link to the highlighted task, to paste it into a note; see [[notes.links|Links]] and [[notes.check|Checklists]].
 
 When all of a task is done, its subtasks are done too.
 
 @topic plan.depends What Comes First
+@for plan.after DLG_PL_PICK
 Depends On shows all tasks as an outline. Enter marks the highlighted one as one that must be done before yours, or takes the mark away; letters find a task. Tasks cannot wait for each other in a circle.
 
+@for plan.schedule
 Schedule in the Chart menu then moves tasks to later dates, so that each one starts after those that it depends on have ended. It never moves a task to an earlier date and leaves done ones alone. One Undo takes it all back.
 
 @topic plan.time Time Spent
+@for plan.clock plan.log DLG_PL_LOG
 Start or Stop Clock begins to measure the time for the highlighted task. The same command ends it and writes the time down. If you forgot, Log Time takes minutes, 90, or hours and minutes, 1:30, and what you did.
 
+@for plan.timelog
 The details of a task show the sum. Export Time Log writes a table with day, list, task and minutes, which Calc can open.
 
 @topic plan.print Printing Tasks
+@for file.print DLG_PL_PRINT
 Print writes the tasks that are shown as a list, an outline, a board or a chart.
 
 If you give a file, the pages go there and not to the printer. A name that ends in .ps, .pdf, .pcl or .prn chooses the format.
@@ -82,10 +103,12 @@ If you give a file, the pages go there and not to the printer. A name that ends 
 Printing goes on in the background while you work, with what there was when you started; a notification tells when it is done.
 
 @topic plan.import Import and Export
+@for plan.import
 Import adds the tasks of a file to the plan. It reads iCalendar (.ics), as calendars and telephones write it, and tables (.csv), as spreadsheets do. The first line of a table must have the names of the columns: Title, Due, List and so on. One Undo takes back the whole import.
 
 If a task repeats in a way that Plan does not know, the rule goes to its notes.
 
+@for plan.export
 Export writes the tasks that are shown. The name of the file chooses the format: .ics, .csv, .ps or .pdf.
 
 On the command line, gus plan --help tells how to do the same from scripts, and how to add a task without starting GUS:

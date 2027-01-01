@@ -1,0 +1,58 @@
+gus-screen 1
+size 80 24
+cursor 39 16
+text
+|  File  View  Tools  Window  Help                                               |
+|----------------------------------- GUS Desk -----------------------------------|
+| Thursday, 2026-03-05                    GUS 1.0                    Ann Example |
+|                                                                                |
+| Recent documents                        Today                                  |
+| plan.to+------------------------- About GUS --------------------------+        |
+| budget.|                                                              |        |
+|        |  GUS 1.0, an office suite for the terminal                   |        |
+|        |                                                              |        |
+|        |  Edition:    Unix                                            |        |
+|        |  Terminal:   vt100, 80 by 24                                 |        |
+|        |  Memory:     1234 KB free of 2048 KB                         |        |
+|        |  Settings:   ~/.gus                                          |        |
+|        |  Documents:  ~/gus                                           |        |
+|        |                                                              |        |
+|        |  Free software: GNU General Public License, version 3        |        |
+|        |                          <   OK   >                          |        |
+|        |                                                              |        |
+|        +--------------------------------------------------------------+        |
+|                                                                                |
+|                                                                                |
+|--------------------------------------------------------------------------------|
+| [ Toy ]  [ Files ]  [ Settings ]                                               |
+| PF1 Menu  PF2 Help                                                             |
+attr
+|aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
+|.dddddddddddddddddddd...........................................................|
+|................................................................................|
+|.ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
+|........cccccccccccccccccccccccccc.ddddddddddccccccccccccccccccccccccccc........|
+|.aaaaaaac..............................................................c........|
+|........c..............................................................c........|
+|........c..............................................................c........|
+|........c..............................................................c........|
+|........c..............................................................c........|
+|........c..............................................................c........|
+|........c...........................................................dddcdddddddd|
+|........c...................ddddddddddddd..............................c........|
+|........c..............................................................c........|
+|........c..............................................................c........|
+|........c..........................aaaaaaaaaa..........................c........|
+|........c..............................................................c........|
+|........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc........|
+|................................................................................|
+|................................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|................................................................................|
+|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07

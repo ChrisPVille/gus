@@ -1,12 +1,20 @@
 @topic notes Notes
+@for notes.open
 Short texts, many of them, at hand. The list is on the left, the note that is highlighted on the right. Its title is its first line; there are no file names to think about.
+
+A note can lead to another one: write the title of that note between two brackets, \[[Shopping list]], and press Alt+O (Esc O) on it. See [[notes.links|Links]].
 
   arrows     choose a note
   type       only notes with these words in title or tags; #word: with this tag
+@for notes.unfilter
   Bksp, Ctrl+U   take the last letter back, show all again
+@for notes.select
   Enter      go into the text
+@for notes.other notes.list
   Tab, F6    between list and text (Esc | on a VT100)
+@for notes.new
   Ctrl+N     new note
+@for notes.delete
   Del        move the note to the trash
 
 NOTES ARE SAVED WHEN YOU LEAVE THEM
@@ -19,23 +27,28 @@ Alt+! (Esc ! on a VT100) works everywhere: type, Enter, and you are back where y
 
 SUGGESTING CHANGES
 
+@for sug.mode sug.accept sug.reject sug.acceptall sug.rejectall
 Suggest Changes in the Note menu (Alt+#, Esc #) works as in Write, see [[write.suggest|Suggesting Changes]]. Lines of the outline cannot be moved as long as the note has suggestions.
 
 TAGS AND PINS
 
+@for notes.tags notes.pin notes.sort
 Tags... takes words with blanks between them. A pinned note has a * and stays at the top of the list. The list is sorted by the last change, or by title: see the View menu.
 
 NOTEBOOKS
 
+@for notes.book
 Notebook... in the File menu goes to another notebook, or makes one. Its name has up to 8 letters. A notebook shows up to 1000 notes.
 
 JOURNAL
 
+@for notes.journal
 F11 (Esc *) opens the page of today everywhere in GUS, and makes it if there is none. The pages of a year are a notebook, days2026. In Cal j opens the page of the highlighted day.
 
 See also [[notes.links|Links]], [[notes.templates|Templates]], [[notes.check|Checklists]], [[notes.publish|Publishing]], [[notes.outline|Outline]], [[notes.export|Export and Printing]], [[notes.keys|Keys of Notes]], [[notes.batch|Notes without a Screen]], [[search|Find in Files]].
 
 @topic notes.quick Quick Note
+@for notes.capture DLG_NT_CAPTURE
 Keeps a note in the notebook you used last, without leaving what you do.
 
   Note     the text
@@ -43,24 +56,29 @@ Keeps a note in the notebook you used last, without leaving what you do.
   Tags     words with blanks between them
 
 @topic notes.links Links
-Write the title of another note with two [ before it and two ] after it. Capitals do not matter.
+Write the title of another note between two brackets, as in \[[Shopping list]]. Capitals do not matter.
 
+@for notes.follow
   Alt+O    follow the link at the cursor, or the next one in the paragraph
+@for notes.links
   Alt+$    choose one of the notes with a link to this one
 
 If there is no such note, Alt+O offers to make it: a way to start a new note without losing the place. The line below the text names the notes that link here.
 
+@for notes.rename
 When you rename a note, GUS offers to change the links to it. Links are found in the first 64 KB of a note, up to 32 different ones.
 
 LINKS TO OTHER THINGS
 
+@for link.copy
 A link can lead to anything in GUS: a contact, an event, a task, a document. Copy Link in the menus of the tools copies one for what is highlighted there; paste it into a note. Alt+O follows it. In the source of a task it works, too.
 
-A link looks like this, with [ and ] twice: gus:cards.grf#17|Ada Lovelace. Behind the # is the place in the file, behind the | what you want to read there.
+A link looks like this: \[[gus:cards.grf#17|Ada Lovelace]]. Behind the # is the place in the file, behind the | what you want to read there.
 
 In Write the link leads to the bookmark in the paragraph of the cursor, else to the heading above it; in Calc to the cells that are selected, in Show to the slide. A document that was never saved has no name to lead to: save it first.
 
 @topic notes.templates Templates
+@for notes.template
 New from Template in the File menu makes a note from one of the notes in the notebook template. Three come with GUS: meeting, journal and project. Change them as you like, or write others: a template is chosen by its title, and the note gets the one that you type.
 
   {title}    the title that you type
@@ -72,29 +90,36 @@ New from Template in the File menu makes a note from one of the notes in the not
 A list item with {people} becomes one for each of them. A line whose names all stand for nothing is left out, and so is the comma before a name that does.
 
 @topic notes.check Checklists
+@for notes.check
 A paragraph that begins with [ ] and a blank has a box. Shift+F9, or Tick in the Note menu, ticks it, [x], or takes the tick away; a paragraph without a box gets one.
 
+@for notes.task
 Make a Task in the Note menu adds the paragraph to your tasks in Plan and ties both together with a link. From then on a tick in the note marks the task as done, and a task that is done in Plan is ticked in the note when the note is shown.
 
 @topic notes.publish A Notebook as Web Pages
+@for notes.publish
 Publish Notebook in the File menu writes all notes of the notebook as HTML pages to a directory, with a list of them as index.html (INDEX.HTM on DOS). Any browser shows them. Links between notes work there, documents that a note links to are copied along. Contacts, events and tasks are not: only the text of the link is there.
 
 The pages are for whoever sees the directory: look at what is in the notebook first.
 
 @topic notes.outline Outline
+@for notes.outline
 F9 (Esc %) shows a note as an outline: a line for each paragraph, headings to the left, text and list items below them. F9 again shows the text.
 
   Left, Right    hide or show what is below a line
   Ctrl+Up, Ctrl+Down   move the line with all below it (Esc { and Esc })
-  Shift+Alt+Left, Shift+Alt+Right   one level higher or lower (Esc ; and Esc ')
+  Shift+Alt+Left       one level higher (Esc ;)
+  Shift+Alt+Right      one level lower (Esc ')
   Ctrl+Z         undo
   Enter          go into the text at this line
 
 A line with something hidden below it has a +. Levels are those of headings and lists; text without them stays where it is.
 
 @topic notes.export Export and Printing
+@for notes.export notes.exportall
 Export Note... and Export Notebook... in the File menu write Markdown (.md), plain text (.txt) or a GUS document (.gw), whichever name you give. A notebook goes into one file, in the order of the list.
 
+@for file.print
 Print... prints the note as Write would.
 
 @topic notes.keys Keys of Notes
@@ -109,7 +134,9 @@ In the text the keys of Write work as well: see [[write.keys|Keys of Write]].
   F11, Alt+*     journal page of today (everywhere)
   Shift+F9       tick a box
   F9, Alt+%      outline
+@for notes.search edit.find
   Ctrl+F         in the text: find; in the list: search all notes
+@for notes.refresh
   Ctrl+R         in the list: read the directory again
 
 On a VT100 press Esc, then the other key, instead of Alt.

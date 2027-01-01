@@ -7,12 +7,17 @@
  * means none.
  *
  * HELP, the file gus.hlp in the library directory. Numbers are big-endian.
- *   0   8 bytes  "GUSHLP1\n"
+ *   0   8 bytes  "GUSHLP2\n"
  *   8   u16      number of topics
  *   10  u16      index of the contents topic
- *   12           index, sorted by name, HLP_ENTRY bytes for each topic:
+ *   12  u16      number of places
+ *   14           index, sorted by name, HLP_ENTRY bytes for each topic:
  *                  name padded with NULs to HLP_NAME bytes (at least one),
  *                  u32 file offset, u16 length of the topic
+ *   behind it    places, sorted by what they are for, HLP_PLACE bytes each:
+ *                  u16 number of a command, or HLP_DIALOG + that of a dialog,
+ *                  u16 index of the topic, u16 offset of a line in the text;
+ *                  a command may have several, in order of preference
  * A topic is its title and '\n', then text lines, each ended by '\n'. A
  * line that starts with a space is shown as it is; any other is a paragraph
  * to be wrapped; paragraphs are separated by empty lines. A link is
@@ -99,16 +104,22 @@ int tui_res_dlg(u16 dlg, ResDlg *d);
 void tui_res_ctl(const ResDlg *d, u16 i, ResCtl *c);
 
 /* ---- help file (tui_hlp.c) ---- */
-#define HLP_MAGIC "GUSHLP1\n"
-#define HLP_HEAD 12
+#define HLP_MAGIC "GUSHLP2\n"
+#define HLP_HEAD 14
 #define HLP_NAME 32
 #define HLP_ENTRY (HLP_NAME + 6)
+#define HLP_PLACE 6
+#define HLP_DIALOG 0x8000
 #define HLP_LINK 1
 #define HLP_SHOWN 2
 #define HLP_ENDLINK 3
 /* Finds a topic (NULL = the contents) in an open help file. Returns GE_OK
  * with the place of its title and text, GE_NOTFOUND, GE_FORMAT or GE_IO. */
 int tui_hlp_find(OsFile f, const char *name, u32 *offset, u16 *len);
+/* The place for a command or a dialog (HLP_DIALOG + number): the topic,
+ * name[HLP_NAME], and where the line begins behind its title. Of several the
+ * one of the program `prog` ("calc" has calc and calc.*), else the first. */
+int tui_hlp_place(OsFile f, u16 what, const char *prog, char *name, u16 *at);
 /* For the printed manual (src/app/appman.c): opens the help file; the number of
  * topics, or an error; topic i of the index, name[HLP_NAME]. */
 OsFile tui_hlp_open(void);
@@ -339,11 +350,17 @@ extern u16 tui_typing_ms;
 
 /* ================= help and macros ================= */
 
-/* Handles app.help: the topic set by tui_help_context, or dflt, or with
- * dflt NULL the one of the active window. */
-void tui_help_here(const char *dflt);
-/* 1 if there is help on this topic. */
-int tui_help_has(const char *topic);
+/* Handles app.help: the topic set by tui_help_context, or else the one of the
+ * active window. */
+void tui_help_here(void);
+/* Help over a dialog, by its number in the resources (0: made at run time): its
+ * own place, that of the command that runs, the topic that is set, or
+ * "dialogs". */
+void tui_help_dialog(u16 dlg);
+/* Help on a command: its place, or "menus". */
+void tui_help_command(u16 cmd);
+/* The command that runs, 0 if none (tui_cmd.c). */
+extern u16 tui_cmd_now;
 /* The built-in commands macro.*, type and key. */
 int tui_macro_command(u16 cmd, const TuiArg *arg);
 u8 tui_macro_cmd_state(u16 cmd);
@@ -385,6 +402,8 @@ int tui_grid_line(const TuiGrid *g, char *buf, u16 size);
 /* Text in place of the hint while it is not NULL (menus, modes). The text
  * is not copied. */
 void tui_status_over(const char *text);
+/* What is shown so, NULL if nothing; good until the next call. */
+const char *tui_status_is_over(void);
 void tui_status_paint(void);
 /* A key was pressed: removes a message. */
 void tui_status_key(void);

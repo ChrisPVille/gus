@@ -189,9 +189,6 @@ menu MENU_SHOW
     separator
     item "&Marks" view.marks
     item "S&pelling Marks" view.spelling
-    separator
-    item "&Home" desk.home
-    item "&File Manager" desk.files
   end
   popup "Forma&t"
     item "&Bullet" para.style "li"
@@ -250,6 +247,8 @@ menu MENU_SHOW
     item "&Previous" window.prev
     item "&Zoom" window.zoom
     item "&Tile" window.tile
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"

@@ -24,6 +24,7 @@ static Handler handlers[HANDLERS];
 static u8 nhandlers;
 static Posted queue[QUEUE];
 static u8 qhead, qtail;         /* free running */
+u16 tui_cmd_now;
 
 int tui_cmd_handler(TuiCmdFn fn, TuiCmdStateFn state, void *ctx)
 {
@@ -98,7 +99,7 @@ static int builtin(u16 cmd, const TuiArg *arg)
         if (arg->str != NULL)
             tui_help(arg->str);
         else
-            tui_help_here(NULL);
+            tui_help_here();
         return GE_OK;
     }
     r = tui_macro_command(cmd, arg);
@@ -144,13 +145,16 @@ int tui_cmd(u16 cmd, const TuiArg *arg)
 {
     static const TuiArg none = { NULL, 0, 0 };
     int r, token;
+    u16 outer = tui_cmd_now;
 
     if (cmd < 1 || cmd > tui_cmd_count())
         return GE_NOTFOUND;
     if (arg == NULL)
         arg = &none;
     token = tui_macro_enter(cmd, arg);
+    tui_cmd_now = cmd;
     r = dispatch(cmd, arg);
+    tui_cmd_now = outer;
     tui_macro_leave(token, cmd, arg, r);
     return r;
 }

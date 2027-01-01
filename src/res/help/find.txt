@@ -1,4 +1,5 @@
 @topic search Find in Files
+@for desk.search DLG_SEARCH
 Finds documents by what is in them, by their name or by the date they were changed. It is in the Tools menu of the home window and the file manager; Alt+\ (Esc \ on a VT100) opens it everywhere.
 
   Text       what to look for
@@ -20,6 +21,7 @@ A window lists the places as they are found: file, number of the paragraph, and 
 
   arrows     choose a place
   Enter      open the file there
+@for found.view
   F3, Esc 3  look at the file only
   Space      stop, or go on
   Alt+\      a new search

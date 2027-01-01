@@ -87,6 +87,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A few words about the highlighted entry, as the menus give for every line.
 **Suggestion:** Show a description of the highlighted launcher entry on the last line, e.g. "Cards: names and addresses".
 **Confidence:** high
+**Done (Phase 2A):** the last line describes the highlighted entry ("Cards: names, addresses, telephone"), keys at the right (`t_links`, `test_home_gold`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -97,6 +98,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Explain it in the help page "Windows" at least; consider `[^]`/`[v]` or dropping it where there is no mouse.
 **Confidence:** medium (I did not use the mouse; it may be a click target)
 **Also raised by the owner:** OWN-10 (section 5).
+**Done (Phase 2A):** the help page Windows explains the mark; the mark itself is unchanged.
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -209,6 +211,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The end of the path, or `~/…`.
 **Suggestion:** Cut paths on the left as the File Manager does, and write the home directory as `~`.
 **Confidence:** high
+**Done (Phase 2A):** paths are cut on the left with `>` and the home directory is `~` on Unix (`t_desk_home`, `test_paths`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -237,6 +240,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "Tasks due" either says "today" or shows the next ones; no section for something that is not there.
 **Suggestion:** Name the section "Due today" or show the next few with their dates; hide "Mail" while there is no mail.
 **Confidence:** medium (I do not know what "due" is meant to cover)
+**Done (Phase 2A):** "Due soon" shows tasks with their dates for the next 7 days, or as many as Settings says; Mail is hidden until a program provides it (`t_links`, `test_home`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Since we have a fixed section, I'm fine with "Due soon". Maybe desk should be customizable in terms of widgets/what is shown
 
@@ -266,6 +270,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The same place in every program.
 **Suggestion:** Put Home and File Manager into the Window menu everywhere (it exists in all programs), and list all programs or none in the Desk's View menu.
 **Confidence:** high
+**Done (Phase 2A):** Home and File Manager are in the Window menu of every program; the View menu of the Desk lists all programs (`grc_test.py`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** It is interesting we have a partially duplicated list of programs in view. Home should certainly be everywhere to go back, file manager is a good idea
 
@@ -389,6 +394,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Add "About GUS" to the Help menu, or put the version on the Desk's first line.
 **Confidence:** high (I looked through every menu of the Desk)
 **Also raised by the owner:** OWN-23 (section 5).
+**Done (Phase 2A):** Help > About GUS, and the version in the first line of the Desk (`t_desk_home`, `test_about`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -418,6 +424,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Show the FPU line only on the machines where it means something; write "PostScript" for `ps`.
 **Confidence:** high
 **Also raised by the owner:** OWN-04 (section 5).
+**Done (Phase 2A):** the FPU card shows on a CMMC-68 only, names are written out, and a button History opens the other settings (`t_desk_home`, `test_settings_more`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -494,6 +501,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The keys of the help window on its last line, as every other window has.
 **Suggestion:** Last line in help: `Tab Link  Enter Follow  B Back  C Contents  I Index  L Close`.
 **Confidence:** high
+**Done (Phase 2A):** the last line of the help window and of the help box gives the keys (`t_tui_help`, screen `tuihelp_vt100`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -503,6 +511,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The programs at the top of Contents.
 **Suggestion:** Add the nine programs and the File Manager to the Contents page.
 **Confidence:** high
+**Done (Phase 2A):** Contents begins with the programs, the File Manager and Settings (`t_tui_help`, `test_links`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -521,6 +530,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Every line whole.
 **Suggestion:** Wrap the second column of key tables, or check the help source for lines too long for the narrow box.
 **Confidence:** high (static text)
+**Done (Phase 2A):** the last column of a table is wrapped, and the build refuses lines that cannot fit (`t_tui_help`, `test_wrap`; `grc_test.py`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -530,6 +540,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The page about Import, and the page about Characters (which exists: I reached it through the Index).
 **Suggestion:** Let F1 on a menu line or in a dialog open the page of that command when there is one.
 **Confidence:** high for these two cases
+**Done (Phase 2A):** F1 on a menu line or in a dialog opens the help at that command or dialog; `make help-check` lists what has no place (`t_tui_help`, `test_context`; `t_calc_ui`, `test_help`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -539,6 +550,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A list I can search by typing.
 **Suggestion:** Tell entries with the same title apart ("Export and Import (Calc)"); let `/` or typing search the index.
 **Confidence:** high
+**Done (Phase 2A):** entries that read the same name their program, and letters typed in the index find an entry (`t_tui_help`, `test_index`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -800,6 +812,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A command "Link to Note..." that lists the notes, or the hint where I type.
 **Suggestion:** Add Note > Insert Link... (a list of titles), and mention `[[Title]]` on the first screen of the Notes help.
 **Confidence:** high
+**Done (Phase 2A):** the first screen of the Notes help explains `[[Shopping list]]` links (help part only).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1021,6 +1034,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Put "This machine" first where there is one, and hide lines that do not exist on this computer.
 **Confidence:** medium (I did not try the serial entries)
 **Also raised by the owner:** OWN-19 (section 5).
+**Done (Phase 2A):** "This machine" is first, lines that are not there are hidden and counted (`t_term`, `test_hidden`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1098,6 +1112,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The whole sentence.
 **Suggestion:** Shorten the text or widen the dialog.
 **Confidence:** high (seen each time the dialog was open)
+**Done (Phase 2A):** the hint is shorter and fits the box (`t_acc`, `first_result`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 

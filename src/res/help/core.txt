@@ -1,6 +1,19 @@
 @topic contents Contents
 GUS is an office suite for the terminal. Choose a page:
 
+  [[write|Write]]           letters, reports and other texts
+  [[calc|Calc]]            tables that calculate, and charts
+  [[notes|Notes]]           short texts with links and tags
+  [[cards|Cards]]           names, addresses, telephone numbers
+  [[cal|Cal]]             appointments and reminders
+  [[show|Show]]            slides for a talk
+  [[plan|Plan]]            tasks and projects
+  [[term|Term]]            another computer, by serial line
+  [[desk|Desk]]            the home window, where GUS starts
+  [[fileman|File Manager]]    copy, move, delete and find files
+  [[settings|Settings]]        terminal, colours, keys, printer
+
+  [[commands|Commands of every program]]
   [[keys|Keys]]
   [[menus|Menus]]
   [[palette|The command palette]]
@@ -37,14 +50,14 @@ More: [[keys.maps|other key maps]], [[keys.own|your own keys]], [[linear|lines f
 
 @topic keys.maps Key Maps
 @index vt100 keys, cua keys
-The setting Keys in the settings chooses among four maps:
+Key map in the [[settings|settings]] chooses among four maps, named PC, VT100, WordStar and 1-2-3 there:
 
   cua           the keys of a PC
   vt100         the same, and Esc for what a terminal cannot send
   wordstar      [[keys.wordstar|the diamond and the Ctrl+K menus]]
   lotus         [[keys.lotus|the function keys of 1-2-3]]
 
-With auto it is cua on a PC and vt100 on a terminal. Menus show the keys of the map you use.
+With Automatic it is cua on a PC and vt100 on a terminal. Menus show the keys of the map you use.
 
 @topic keys.wordstar WordStar Keys
 @index Ctrl+K, Ctrl+Q, diamond
@@ -93,7 +106,7 @@ The context * is everywhere, KC_EDIT in texts, KC_CALC in sheets. Two keys are a
 
 @topic linear Lines for Screen Readers
 @index screen reader, braille, blind, accessibility, speech
-Start GUS with gus --linear, or set Terminal to linear in the settings. It then paints no windows: it writes lines of text, one below the other, that a screen reader speaks and a braille display shows. Nothing is written twice, and the cursor is always where you are.
+Start GUS with gus --linear, or set Terminal type to Lines only in the [[settings|settings]]. It then paints no windows: it writes lines of text, one below the other, that a screen reader speaks and a braille display shows. Nothing is written twice, and the cursor is always where you are.
 
   Ctrl+^        where am I: the window, the line and the status
   Ctrl+^ again  read all of the window
@@ -118,15 +131,75 @@ What other screens draw is told in words:
 
 There is one window at a time. Ctrl+F6 or Esc Tab goes to the next one.
 
+@topic commands Commands of Every Program
+@index save, undo, cut, redo, close, title of a document
+These are in the menus of most programs and do the same everywhere. Each menu shows the keys.
+
+@for file.new file.open
+  New, Open         a new document, or one that is there; more than one can be open at a time
+@for file.save file.saveas
+  Save, Save As     write the document to its file, or to another one
+@for file.close
+  Close             the document; you are asked about unsaved work
+@for file.title files.title
+  Document Title    a title that lists show beside the name of the file
+@for file.import file.export
+  Import, Export    files of other programs: see the page of the program
+@for file.pagesetup file.print
+  Page Setup, Print    paper and margins; on paper or into a file
+@for file.versions
+  Versions          the document as it was when you saved it before
+@for app.quit
+  Exit              leave GUS; you are asked about unsaved work
+
+@for edit.undo edit.redo
+  Undo, Redo        take back the last change, and the one before; or do it again
+@for edit.cut edit.copy edit.paste
+  Cut, Copy, Paste  move or copy what is selected, also to another document: see [[accessories.clip|Clipboard History]]
+@for edit.delete calc.pastevalues
+  Clear, Paste Values  in Calc: empty the cells; paste results only
+@for edit.selectall
+  Select All        the whole text
+@for edit.find edit.findnext edit.findprev edit.replace
+  Find, Replace     look for a text, go on to the next place, change it
+@for edit.goto
+  Go To             a page, a cell, a slide: whatever the program counts
+@for edit.top edit.bottom
+  Top, Bottom       the beginning and the end
+@for view.marks
+  Marks             show where paragraphs, tabs and blanks are
+
+@for desk.home
+  Home              the [[desk|home window]], from any program
+@for desk.select
+  Open Selection    what is highlighted there
+@for app.help
+  This Window       help on the window you are in
+@for app.redraw
+  Redraw Screen     when the line has garbled it
+@for app.about DLG_ABOUT
+  About GUS         version, edition, terminal and memory
+@for help.print help.export
+  Print Manual, Save Manual As    all pages of this help as a book
+
 @topic windows Windows
 Each document has a window. Windows may overlap; the active one shows its title highlighted and gets the keys.
 
+@for window.next window.prev
   Next Window, Previous Window    go round the windows
+@for window.list
   Window List                     choose one by its number
+@for window.zoom
   Zoom                            fill the screen, or go back
+@for window.move window.size
   Move Window, Size Window        use the arrow keys, then Enter
+@for window.tile
   Tile Windows                    show all without overlap
+@for window.cascade
   Cascade Windows                 stack them with their titles showing
+@for window.close
   Close Window                    ask about unsaved work and close
 
-They are in the Window menu and in the [[palette|command palette]]. With a mouse, drag the title to move a window and the lower right corner to size it. The keys are listed under [[keys]].
+At the right end of the title is a mark for the mouse: ^ makes the window fill the screen, v gives it its old size again. Zoom in the Window menu does the same.
+
+They are in the Window menu and in the [[palette|command palette]], and so are Home and File Manager, which bring the [[desk|home window]] and the [[fileman|file manager]] from any program. With a mouse, drag the title to move a window and the lower right corner to size it. The keys are listed under [[keys]].

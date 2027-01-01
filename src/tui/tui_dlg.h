@@ -54,6 +54,7 @@ struct TuiDlg {
     u8 w, h;                /* outer size */
     u8 inited, ended;
     u8 error;               /* in error colours */
+    u16 no;                 /* in the resources, 0: made at run time */
     i16 n;                  /* controls */
     i16 focus;              /* -1 = none */
     i16 armed;              /* button or list the mouse went down on */

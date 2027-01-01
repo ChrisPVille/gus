@@ -11,15 +11,17 @@ typedef struct Choice {
     u16 id;
     const char *key;
     const char *values;
+    u16 names;                  /* the same in words, a string of as many lines */
 } Choice;
 
 static Choice choices[] = {
     { ID_SET_TERM, "term",
-      "auto\nvt100\nvt102\nvt220\nansi\nxterm\nlinear" },
-    { ID_SET_THEME, "theme", "auto\nmono\nblue\ndark\nplain" },
-    { ID_SET_KEYS, "keymap", "auto\nvt100\ncua\nwordstar\nlotus" },
-    { ID_SET_DRIVER, "print.driver", "ps\npcl\ntext" },
-    { ID_SET_PAPER, "paper", "a4\nletter\nlegal\na5" }
+      "auto\nvt100\nvt102\nvt220\nansi\nxterm\nlinear", STR_SET_TERMS },
+    { ID_SET_THEME, "theme", "auto\nmono\nblue\ndark\nplain", STR_SET_THEMES },
+    { ID_SET_KEYS, "keymap", "auto\nvt100\ncua\nwordstar\nlotus",
+      STR_SET_KEYS },
+    { ID_SET_DRIVER, "print.driver", "ps\npcl\ntext", STR_SET_DRIVERS },
+    { ID_SET_PAPER, "paper", "a4\nletter\nlegal\na5", STR_SET_PAPERS }
 };
 
 typedef struct Field {
@@ -36,7 +38,11 @@ static const Field fields[] = {
 
 static void value_row(void *ctx, u16 row, char *buf, u16 size)
 {
-    dk_line(((const Choice *)ctx)->values, (int)row, buf, size);
+    const Choice *c = (const Choice *)ctx;
+
+    dk_line(tui_str(c->names), (int)row, buf, size);
+    if (buf[0] == 0)
+        dk_line(c->values, (int)row, buf, size);
 }
 
 /* Row of the current value; the default if it is another one. */
@@ -70,7 +76,9 @@ static void store(const char *key, const char *value, int *status)
     }
 }
 
-/* The string that says what the FPU card does; as app_find_fpu() decides. */
+#if defined(__NetBSD__) && defined(__m68k__)
+/* The string that says what the FPU card does; as app_find_fpu() decides. Other
+ * machines have no such card. */
 static u16 fpu_state(void)
 {
     if (gus_stricmp(app_setting("fpu", "auto"), "off") == 0)
@@ -80,10 +88,34 @@ static u16 fpu_state(void)
     return gus_stricmp(app_setting("fpu.functions", "on"), "off") == 0
            ? STR_FPU_BASIC : STR_FPU_ALL;
 }
+#endif
+
+/* The other dialog with settings. */
+static int set_proc(TuiDlg *d, int msg, int id, void *ctx)
+{
+    (void)d;
+    (void)ctx;
+    if (msg != TUI_DM_BUTTON || id != ID_SET_KEEP)
+        return 0;
+    dk_keep_settings();
+    return 1;
+}
+
+/* How many days ahead the home window shows tasks. */
+static void store_days(TuiDlg *d, int *status)
+{
+    char buf[APP_VALUE_MAX];
+    i32 n;
+
+    if (!tui_dlg_get_num(d, ID_SET_DAYS, &n) || n == dk_days())
+        return;
+    gus_itoa(n, buf);
+    store("desk.days", buf, status);
+}
 
 void dk_settings(void)
 {
-    TuiDlg *d = tui_dlg_create(DLG_SETTINGS, NULL, NULL);
+    TuiDlg *d = tui_dlg_create(DLG_SETTINGS, set_proc, NULL);
     u16 was[GUS_COUNT(choices)], i, sel;
     char buf[APP_VALUE_MAX];
     const char *topic;
@@ -97,7 +129,10 @@ void dk_settings(void)
         was[i] = fill_choice(d, &choices[i]);
     for (i = 0; i < GUS_COUNT(fields); i++)
         tui_dlg_set_text(d, fields[i].id, app_setting(fields[i].key, ""));
+    tui_dlg_set_num(d, ID_SET_DAYS, dk_days());
+#if defined(__NetBSD__) && defined(__m68k__)
     tui_dlg_set_text(d, ID_SET_FPU, tui_str(fpu_state()));
+#endif
     topic = tui_help_context("settings");
     id = tui_dlg_run(d);
     tui_help_context(topic);
@@ -114,6 +149,7 @@ void dk_settings(void)
             tui_dlg_get_text(d, fields[i].id, buf, sizeof buf);
             store(fields[i].key, buf, &status);
         }
+        store_days(d, &status);
     }
     tui_dlg_free(d);
     if (id == IDOK) {

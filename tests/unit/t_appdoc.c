@@ -405,6 +405,7 @@ static void test_unsaved_gold(void)
     putenv(tz);
     putenv(term);
     dk_now = noon;
+    dk_version = "1.0";
     app_setting_set("user.name", "Ann Example");
     CHECK_EQ(app_config_path(path, sizeof path, "recent"), GE_OK);
     os_remove(path);

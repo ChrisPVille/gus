@@ -92,6 +92,11 @@ void tui_status_over(const char *text)
     damage(0);
 }
 
+const char *tui_status_is_over(void)
+{
+    return is_over ? over : NULL;
+}
+
 void tui_status_key(void)
 {
     if (msg_left) {

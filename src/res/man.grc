@@ -4,10 +4,21 @@
 command help.print "Print Manual" "Print all of the help as a book, with contents and an index"
 command help.export "Save Manual As..." "Write the help as a book: a .pdf, .ps or .txt file" arg
 
+command app.about "About GUS..." "Show the version, the terminal and the memory, and where your files are"
+
 extend "&Help"
   item "Print &Manual" help.print
   item "&Save Manual As..." help.export
+  item "&About GUS..." app.about
 end
+
+dialog DLG_ABOUT "About GUS" 64 14
+  text   ID_AB_TEXT    2  1 58 9 ""
+  button IDOK         26 10 10 "OK" default
+end
+
+string STR_AB_SCREEN "PC screen"
+string STR_AB_ABOUT "GUS %s, an office suite for the terminal\n\nEdition:    %s\nTerminal:   %s, %d by %d\nMemory:     %lu KB free of %lu KB\nSettings:   %s\nDocuments:  %s\n\nFree software: GNU General Public License, version 3"
 
 string STR_MN_MANUAL "Manual"
 string STR_MN_VERSION "Version %s"

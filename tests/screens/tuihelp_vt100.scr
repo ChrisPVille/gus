@@ -5,52 +5,52 @@ text
 |                                                                                |
 |+------------------------------- Help: Contents -------------------------------+|
 || Contents   Index   Back   Close                                              ^|
-|| GUS is an office suite for the terminal. Choose a page:                      :|
+|| GUS is an office suite for the terminal. Choose a page:                      #|
 ||                                                                              :|
+||   Write           letters, reports and other texts                           :|
+||   Calc            tables that calculate, and charts                          :|
+||   Notes           short texts with links and tags                            :|
+||   Cards           names, addresses, telephone numbers                        :|
+||   Cal             appointments and reminders                                 :|
+||   Show            slides for a talk                                          :|
+||   Plan            tasks and projects                                         :|
+||   Term            another computer, by serial line                           :|
+||   Desk            the home window, where GUS starts                          :|
+||   File Manager    copy, move, delete and find files                          :|
+||   Settings        terminal, colours, keys, printer                           :|
+||                                                                              :|
+||   Commands of every program                                                  :|
 ||   Keys                                                                       :|
 ||   Menus                                                                      :|
 ||   The command palette                                                        :|
-||   Dialogs                                                                    :|
-||   Choosing files                                                             :|
-||   Windows                                                                    :|
-||   Macros                                                                     :|
-||   Accessories                                                                :|
-||   Lines for screen readers                                                   :|
-||   Using help                                                                 :|
-||   Index                                                                      :|
-||                                                                              :|
-||                                                                              :|
-||                                                                              :|
-||                                                                              :|
-||                                                                              :|
-||                                                                              v|
+||   Dialogs                                                                    v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                                             |
+| Tab Link  Enter Follow  B Back  C Contents  I Index  L Close                   |
 attr
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bacaaaaaaaaaacaaaaaaacaaaaaaacaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bacaaaaaaaaaacaaaaaaacaaaaaaacaaaaaacccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
+|b...............................................................................|
 |b..............................................................................b|
+|b...ddddd......................................................................b|
+|b...dddd.......................................................................b|
+|b...aaaaa......................................................................b|
+|b...ddddd......................................................................b|
+|b...ddd........................................................................b|
+|b...dddd.......................................................................b|
+|b...dddd.......................................................................b|
+|b...dddd.......................................................................b|
+|b...dddd.......................................................................b|
+|b...dddddddddddd...............................................................b|
+|b...dddddddd...................................................................b|
 |b..............................................................................b|
+|b...ddddddddddddddddddddddddd..................................................b|
 |b...dddd.......................................................................b|
 |b...ddddd......................................................................b|
-|b...aaaaaaaaaaaaaaaaaaa........................................................b|
-|b...ddddddd....................................................................b|
-|b...dddddddddddddd.............................................................b|
-|b...ddddddd....................................................................b|
-|b...dddddd.....................................................................b|
-|b...ddddddddddd................................................................b|
-|b...dddddddddddddddddddddddd...................................................b|
-|b...dddddddddd.................................................................b|
-|b...ddddd......................................................................b|
-|b..............................................................................b|
-|b..............................................................................b|
-|b..............................................................................b|
-|b..............................................................................b|
-|b..............................................................................b|
-|b...............................................................................|
+|b...ddddddddddddddddddd........................................................b|
+|b...ddddddd.....................................................................|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|accccaaaaaaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|accccaaaaaaccccccaaaaaaaaccaaaaaaccaaaaaaaaaaccaaaaaaacaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=00 color=07 sg

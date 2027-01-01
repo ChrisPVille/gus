@@ -36,7 +36,7 @@ string STR_AD_SIZE4 "1 MB and more"
 
 dialog DLG_AD_STATS "Usage Statistics" 72 19
   list   ID_AD_LIST     1  1 68 11
-  check  ID_AD_ON       2 13 60 "&Count on this machine what I use (it stays here)"
+  check  ID_AD_ON       2 13 60 "&Store statistics (local only)"
   button ID_AD_RESET   16 15 12 "&Reset..."
   button IDOK          32 15 10 "OK" default
   button IDCANCEL      46 15 10 "Cancel"

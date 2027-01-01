@@ -263,7 +263,6 @@ menu MENU_NOTES
     item "&Read Again" notes.refresh
     separator
     item "&Marks" view.marks
-    item "&Home" desk.home
   end
   popup "Forma&t"
     item "&Bold" text.bold
@@ -292,6 +291,8 @@ menu MENU_NOTES
     item "&Zoom" window.zoom
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"

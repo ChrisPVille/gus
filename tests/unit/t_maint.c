@@ -158,14 +158,14 @@ static void test_help(void)
 {
     static u8 b[120];
 
-    memcpy(b, "GUSHLP1\n\0\1\0\0", 12);
-    memcpy(b + 12, "contents", 9);
-    gus_put32(b + 44, 50);
-    gus_put16(b + 48, 11);
-    memcpy(b + 50, "Title\nText.", 11);
-    spit("a.hlp", b, 61);
+    memcpy(b, "GUSHLP2\n\0\1\0\0\0\0", 14);
+    memcpy(b + 14, "contents", 9);
+    gus_put32(b + 46, 52);
+    gus_put16(b + 50, 11);
+    memcpy(b + 52, "Title\nText.", 11);
+    spit("a.hlp", b, 63);
     CHECK_EQ(dump("a.hlp"), GE_OK);
-    CHECK(strstr(text, "@topic contents at=50 len=11") != NULL &&
+    CHECK(strstr(text, "@topic contents at=52 len=11") != NULL &&
           strstr(text, "Title\nText.") != NULL);
     batter("a.hlp", 1);
     spit("a.hlp", b, 40);

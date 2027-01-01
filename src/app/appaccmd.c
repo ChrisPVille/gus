@@ -18,6 +18,8 @@ static int is_man(u16 cmd)
 static int run(void *ctx, u16 cmd, const TuiArg *arg)
 {
     (void)ctx;
+    if (cmd == CMD_APP_ABOUT)
+        return app_about();
     if (is_man(cmd))
         return app_man_command(cmd, arg);
     return is_acc(cmd) ? app_acc_run(cmd) : GE_UNSUPPORTED;
@@ -26,7 +28,8 @@ static int run(void *ctx, u16 cmd, const TuiArg *arg)
 static u8 state(void *ctx, u16 cmd)
 {
     (void)ctx;
-    return (u8)(is_acc(cmd) || is_man(cmd) ? TUI_CS_ENABLED : TUI_CS_UNKNOWN);
+    return (u8)(is_acc(cmd) || is_man(cmd) || cmd == CMD_APP_ABOUT ?
+                TUI_CS_ENABLED : TUI_CS_UNKNOWN);
 }
 
 /* From a dialog: 1 if the command was one of these. */

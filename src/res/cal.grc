@@ -282,9 +282,6 @@ menu MENU_CAL
     item "&Next" cal.next
     item "&Previous" cal.prev
     item "&Journal Page" cal.journal
-    separator
-    item "&Home" desk.home
-    item "File &Manager" desk.files
   end
   popup "Too&ls"
     item "&Run Command..." desk.run
@@ -305,6 +302,8 @@ menu MENU_CAL
     item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"

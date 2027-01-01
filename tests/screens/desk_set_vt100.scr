@@ -4,23 +4,23 @@ cursor 30 5
 text
 |  File  View  Tools  Window  Help                                               |
 |----------------------------------- GUS Desk -----------------------------------|
-| Thursday, 2026-03-05                                               Ann Example |
+| Thursday, 2026-03-05                    GUS 1.0                    Ann Example |
 |         +------------------------- Settings -------------------------+         |
 | Recent d| + Screen and keys ---------------------------------------+ |         |
-| plan.toy| | Terminal type:   auto         v  (from the next start) | |         |
-| budget.g| | Theme:           auto         v  FPU card: turned off  | |         |
-|         | | Key map:         auto         v                        | |         |
+| plan.toy| | Terminal type:   Automatic    v  (from the next start) | |         |
+| budget.g| | Theme:           Automatic    v                        | |         |
+|         | | Key map:         Automatic    v                        | |         |
 |         | +--------------------------------------------------------+ |         |
 |         | + Printing ----------------------------------------------+ |         |
 |         | | Printer:                                               | |         |
-|         | | Printer driver:  ps           v                        | |         |
-|         | | Paper:           a4           v                        | |         |
+|         | | Printer driver:  PostScript   v                        | |         |
+|         | | Paper:           A4           v                        | |         |
 |         | +--------------------------------------------------------+ |         |
 |         | + You ---------------------------------------------------+ |         |
 |         | | Name:            Ann Example                           | |         |
-|         | | Initials:                                              | |         |
+|         | | Initials:                   Tasks due, for days:  7    | |         |
 |         | +--------------------------------------------------------+ |         |
-|         |                  <   OK   >    < Cancel >                  |         |
+|         |          <   OK   >    < Cancel >    < History... >        |         |
 |         |                                                            |         |
 |         +------------------------------------------------------------+         |
 |--------------------------------------------------------------------------------|
@@ -32,20 +32,20 @@ attr
 |.dddddddddddddddddddd...........................................................|
 |.........cccccccccccccccccccccccccc.dddddddddcccccccccccccccccccccccccc.........|
 |.ddddddddc.c.................cccccccccccccccccccccccccccccccccccccccc.c.........|
-|.........c.c.d................aaaaeeeeeeeeee........................c.c.........|
+|.........c.c.d................aaaaaaaaaeeeee........................c.c.........|
 |.aaaaaaaac.c..d...............ffffffffffffff........................c.c.........|
 |.........c.c.d................ffffffffffffff........................c.c.........|
 |.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c..........ccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c.d................ffffffffffffffffffffffffffffffffffff..c.c.........|
 |.........c.c.........d........ffffffffffffff........................c.c.........|
-|.........c.c..d...............ffffffffffffff........................c.c.........|
+|.........c.c..d...............ffffffffffffffd.......................c.c.........|
 |.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c.....cccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c.d................ffffffffffffffffffffffffffffffffffff..c.c.........|
-|.........c.c.d................ffffffff..............................c.c.........|
+|.........c.c.d................ffffffff..........d..............ffff.c.c.........|
 |.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
-|.........c..................dddddddddd................................c.........|
+|.........c..........dddddddddd......................d.................c.........|
 |.........c............................................................c.........|
 |.........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|

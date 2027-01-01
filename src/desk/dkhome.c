@@ -25,6 +25,8 @@ typedef struct Group {
 
 /* A line of the agenda (app_agenda_set). */
 #define ENTRIES 10              /* of a section */
+#define DAYS 7                  /* ahead that tasks are shown, and at most: */
+#define DAYS_MAX 31             /* Plan gives no more */
 typedef struct Entry {
     u32 id;
     i32 day;
@@ -42,9 +44,13 @@ typedef struct Home {
     u8 entries[2];
     u8 unsaved;                 /* app_unsaved_n when that was shown */
     u16 seen;                   /* app_agenda_changes() of them */
+    u8 days;                    /* dk_days() then */
+    char keys[60];              /* the right part of the last line */
+    u8 keys_w;                  /* and its width */
 } Home;
 
 u32 (*dk_now)(void) = os_time;
+const char *dk_version = GUS_VERSION_STR;
 static Home *home;              /* NULL if not open */
 static const DeskHomeProvider *slots[DESK_HOME_SLOTS];
 
@@ -57,7 +63,8 @@ static void take_entry(void *ctx, int k, i32 day, u32 id, const char *text)
     Home *h = (Home *)ctx;
     Entry *e;
 
-    /* Events are those of today, tasks also those that are late. */
+    /* Events are those of today, tasks also those that are late and those of
+     * the next days. */
     if (h->entries[k] == ENTRIES || (k == 0 && day != h->day) ||
         app_module(sources[k]) == NULL)
         return;
@@ -71,6 +78,13 @@ static void take_entry(void *ctx, int k, i32 day, u32 id, const char *text)
     gus_strlcpy(e->text, text, sizeof e->text);
 }
 
+int dk_days(void)
+{
+    const i32 n = app_setting_num("desk.days", DAYS);
+
+    return (int)GUS_MAX(0, GUS_MIN(n, DAYS_MAX));
+}
+
 /* Reads what there is for the day. */
 static void read_agenda(Home *h)
 {
@@ -78,7 +92,8 @@ static void read_agenda(Home *h)
     h->entry = NULL;
     h->entries[0] = h->entries[1] = 0;
     h->seen = app_agenda_changes();
-    (void)app_agenda_all(sources, 2, h->day, take_entry, h);
+    h->days = (u8)dk_days();
+    (void)app_agenda_all(sources, 2, h->day + h->days, take_entry, h);
 }
 
 static void entry_text(const Home *h, int k, int i, char *buf, u16 size)
@@ -174,14 +189,8 @@ static void text_of(int g, int i, char *buf, u16 size)
         if (*app_recent_title(i))
             n = (u16)GUS_MIN(n + gus_fmt(buf + n, (u16)(size - n), "%s  ",
                                          app_recent_title(i)), size);
-        if (n < size) {
-            gus_strlcpy(buf + n, path, (u16)(size - n));
-            /* Without the '/' at the end, unless it is the root. */
-            i = (int)(base - path);
-            i = i > 1 ? i - 1 : i;
-            if (n + i < (int)size)
-                buf[n + i] = 0;
-        }
+        if (n + 2 < size)
+            app_dir_text(buf + n, (u16)(size - n), path, (u16)(base - path));
     } else if (g == G_START) {
         m = start_module(i);
         i -= nstarted;
@@ -229,6 +238,8 @@ static void open_entry(int g, int i)
 
 /* ================= places ================= */
 
+#define NOWHERE (-9)            /* row of a section that is not shown */
+
 static void place(Group *g, int x, int y, int w, int rows, int n)
 {
     g->x = (i16)x;
@@ -243,12 +254,14 @@ static u8 start_pad = 4;
 
 static int start_x(const Home *h, int i, int *width);
 
-/* Counts the entries and places them: recent documents on the left, three
- * sections on the right, the things to start in the last row. */
+/* Counts the entries and places them: recent documents on the left, the other
+ * sections on the right, the things to start in the last row. Mail is there
+ * only once a program for it is. */
 static void layout(Home *h)
 {
     int w = tui_win_width(h->win), rows = tui_win_height(h->win) - 2 - TOP;
-    int half = w / 2, third = GUS_MAX(rows / 3, 1), i;
+    int half = w / 2, i;
+    int third = GUS_MAX(rows / (slots[DESK_HOME_MAIL] != NULL ? 3 : 2), 1);
 
     h->unsaved = app_unsaved_n;
     i = count_of(G_UNSAVED);
@@ -257,6 +270,8 @@ static void layout(Home *h)
     for (i = G_TODAY; i <= G_MAIL; i++)
         place(&h->g[i], half + 1, TOP + (i - G_TODAY) * third, w - half - 2,
               third - 2, count_of(i));
+    if (slots[DESK_HOME_MAIL] == NULL)
+        place(&h->g[G_MAIL], 0, NOWHERE, 0, 0, 0);
     place(&h->g[G_START], 1, tui_win_height(h->win) - 1, w - 2, 1, 1);
     h->g[G_START].n = (i16)count_of(G_START);
     start_pad = 4;
@@ -306,6 +321,54 @@ static void put_cursor(Home *h)
     tui_win_cursor(h->win, x, y, !scr_caps()->hide_cursor);
 }
 
+/* What "write" and the others are for, from the lines "write letters ...". */
+static int about(int i, char *buf, u16 size)
+{
+    const GusModule *m = start_module(i);
+    const char *name = m != NULL ? m->name : i == nstarted ? "files" : "settings";
+    u16 n = (u16)strlen(name);
+    int k;
+
+    for (k = 0; ; k++) {
+        dk_line(tui_str(STR_HOME_ABOUT), k, buf, size);
+        if (buf[0] == 0)
+            return 0;
+        if (strncmp(buf, name, n) == 0 && buf[n] == ' ')
+            break;
+    }
+    memmove(buf, buf + n + 1, strlen(buf + n));
+    return 1;
+}
+
+/* The last line: what the highlighted thing to start is for, and the keys if
+ * there is room for them. */
+static void hints(Home *h)
+{
+    static const u16 cmds[] = { CMD_APP_MENU, CMD_APP_HELP, 0 };
+    char name[24], text[60], buf[100];
+    int n, gap;
+
+    if (tui_win_active() != h->win)
+        return;
+    if (h->group != G_START || !about(h->item, text, sizeof text)) {
+        dk_hint(STR_HOME_HINT, KC_HOME, cmds);
+        return;
+    }
+    if (h->keys_w == 0) {
+        dk_keys(h->keys, sizeof h->keys, STR_HOME_KEYS, KC_HOME, cmds);
+        for (n = 0; h->keys[n]; n++)
+            h->keys_w = (u8)(h->keys_w + (h->keys[n] != '~'));
+    }
+    text_of(G_START, h->item, name, sizeof name);
+    n = (int)gus_fmt(buf, sizeof buf, "%s: %s", name, text);
+    gap = GUS_MIN(scr_cols(), 88) - 2 - n - h->keys_w;
+    if (gap >= 2 && n + gap + (int)strlen(h->keys) < (int)sizeof buf) {
+        memset(buf + n, ' ', (u16)gap);
+        gus_strlcpy(buf + n + gap, h->keys, (u16)(sizeof buf - n - gap));
+    }
+    tui_status_hint(buf);
+}
+
 static void go(Home *h, int g, int i)
 {
     if (i < 0 || i >= h->g[g].n || (g == h->group && i == h->item))
@@ -315,6 +378,7 @@ static void go(Home *h, int g, int i)
     h->item = (i16)i;
     damage_entry(h, g, i);
     put_cursor(h);
+    hints(h);
 }
 
 /* ================= painting ================= */
@@ -333,7 +397,7 @@ static void paint_date(Home *h, int width)
     char name[41], day[12], date[11], buf[40];
     GusDate d;
     ScrAttr a = tui_attr(TR_HEADING);
-    int n;
+    int n, x;
 
     gus_date_from_time((u32)h->day * 86400UL, &d);
     gus_fmt_date(date, &d);
@@ -343,8 +407,13 @@ static void paint_date(Home *h, int width)
         name[0] = 0;
     gus_strlcpy(name, app_setting("user.name", name), sizeof name);
     n = 1 + tw_puts(h->win, 1, 0, buf, a);
-    tw_puts(h->win, GUS_MAX(width - 1 - (int)strlen(name), n + 2), 0, name,
-            tui_attr(TR_TEXT));
+    x = GUS_MAX(width - 1 - (int)strlen(name), n + 2);
+    tw_puts(h->win, x, 0, name, tui_attr(TR_TEXT));
+    gus_fmt(buf, sizeof buf, "GUS %s", dk_version);
+    width = (int)strlen(buf);
+    if (x - n >= width + 6)     /* between the two, if there is room */
+        tw_puts(h->win, n + (x - n - width) / 2, 0, buf,
+                tui_attr(TR_TEXT_DIM));
 }
 
 static void paint_start(Home *h, int y)
@@ -375,6 +444,13 @@ static u16 title_of(int g)
     return titles[g];
 }
 
+/* Room for an entry in a line that is read: a path is cut so that it is one
+ * line together with ", 10 of 10". */
+static u16 line_size(int g)
+{
+    return (u16)(g == G_RECENT ? GUS_MIN(scr_cols() - 12, 120) : 120);
+}
+
 /* Linear mode: "Today", when it is another section, and "9:00-10:00 Team
  * meeting, 1 of 4"; or all of them. */
 static void home_line(Home *h, u16 what)
@@ -389,7 +465,7 @@ static void home_line(Home *h, u16 what)
         if (h->told != h->group + 1)
             tui_say(tui_str(title_of(h->group)));
         h->told = (u8)(h->group + 1);
-        text_of(h->group, h->item, buf, 120);
+        text_of(h->group, h->item, buf, line_size(h->group));
         tui_ln_squeeze(buf);
         n = (u16)strlen(buf);
         gus_fmt(buf + n, (u16)(sizeof buf - n), tui_str(STR_LN_OF),
@@ -401,12 +477,12 @@ static void home_line(Home *h, u16 what)
         return;
     tui_say_rows(h->win, 0, 1);
     for (g = 0; g < GROUPS && what == TUI_LN_ALL; g++) {
-        if (g == G_UNSAVED && h->g[g].n == 0)
+        if ((g == G_UNSAVED && h->g[g].n == 0) || h->g[g].y == NOWHERE)
             continue;
         tui_sayf("%s: %s", tui_str(title_of(g)),
                  h->g[g].n == 0 ? tui_str(STR_HOME_NONE) : "");
         for (i = 0; i < h->g[g].n; i++) {
-            text_of(g, i, buf, 120);
+            text_of(g, i, buf, line_size(g));
             tui_ln_squeeze(buf);
             tui_say(buf);
         }
@@ -430,7 +506,8 @@ static void paint_group(Home *h, int k, int y)
                 tui_attr(TR_TEXT_DIM), tui_attr(TR_TEXT));
     } else if (i >= 0 && i < g->n) {
         on = h->group == k && h->item == i;
-        text_of(k, i, buf, sizeof buf);
+        text_of(k, i, buf, (u16)GUS_MIN((int)sizeof buf, k == G_RECENT
+                                        ? g->w + 1 : (int)sizeof buf));
         dk_cell(h->win, g->x, y, g->w, buf,
                 tui_attr(on ? TR_TEXT_SEL : TR_TEXT),
                 on ? dk_attr(TR_TEXT_SEL, TR_TEXT) : tui_attr(TR_TEXT));
@@ -575,21 +652,21 @@ void desk_home_changed(void)
 {
     if (home == NULL)
         return;
-    if (home->seen != app_agenda_changes())
+    if (home->seen != app_agenda_changes() || home->days != dk_days())
         read_agenda(home);
     layout(home);
     put_cursor(home);
+    home->keys_w = 0;                   /* the key map may be another */
+    hints(home);
     tui_win_invalidate(home->win, 0, 0, 0, 0);
 }
 
 static int home_event(TuiWin *w, const TuiEvent *ev)
 {
-    static const u16 hints[] = { CMD_APP_MENU, CMD_APP_HELP, 0 };
     Home *h = (Home *)tui_win_data(w);
 
     switch (ev->type) {
     case TUI_EV_FOCUS:
-        dk_hint(STR_HOME_HINT, KC_HOME, hints);
         if (h->win != NULL)
             desk_home_changed();        /* files were opened meanwhile */
         break;

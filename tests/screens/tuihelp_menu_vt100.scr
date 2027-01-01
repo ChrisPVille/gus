@@ -1,0 +1,59 @@
+gus-screen 1
+size 80 24
+cursor 5 3
+text
+|  File  Edit  Window                                                            |
+|+-----------------------+- PANE0 --------------------------+                    |
+|| Ne+------------------ Help: Commands of Every Program -------------------+    |
+|| Op| Contents   Index   Back   Close                                      ^::  |
+|| Cl|   New, Open         a new document, or one that is there; more than  :::  |
+|+---|                     one can be open at a time                        :::  |
+|| Sa|   Save, Save As     write the document to its file, or to another    #::  |
+|| Sa|                     one                                              :::  |
+|| Pr|   Close             the document; you are asked about unsaved work   :::  |
+|+---|   Document Title    a title that lists show beside the name of the   :::  |
+|| Re|                     file                                             :::  |
+|| Ex|   Import, Export    files of other programs: see the page of the     :::  |
+|+---|                     program                                          :::  |
+||1::|   Page Setup, Print    paper and margins; on paper or into a file    :::  |
+||2aa|   Versions          the document as it was when you saved it before  :::  |
+|+---|   Exit              leave GUS; you are asked about unsaved work      :::  |
+|    |                                                                      :::  |
+|    |   Undo, Redo        take back the last change, and the one before;   :::  |
+|    |                     or do it again                                   :::  |
+|    |   Cut, Copy, Paste  move or copy what is selected, also to another   :::  |
+|    |                     document: see Clipboard History                  v::  |
+|    +----------------------------------------------------------------------+::  |
+|      ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::  |
+| Tab Link  Enter Follow  B Back  C Contents  I Index  Esc Close                 |
+attr
+|a......abaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccc.......ccccccccccccccccccccccccccc....................|
+|caaaccccccccccccccccccc.ddddddddddddddddddddddddddddddddcccccccccccccccccccc....|
+|c...cabaaaaaaaaaabaaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cc..|
+|c...c......................................................................ccc..|
+|ccccc......................................................................ccc..|
+|c...c.......................................................................cc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|ccccc......................................................................ccc..|
+|c.d.c......................................................................ccc..|
+|c..dc......................................................................ccc..|
+|ccccc......................................................................ccc..|
+|c.ccc......................................................................ccc..|
+|c...c......................................................................ccc..|
+|ccccc......................................................................ccc..|
+|....c......................................................................ccc..|
+|....c......................................................................ccc..|
+|....c......................................................................ccc..|
+|....c......................................................................ccc..|
+|....c...................................eeeeeeeeeeeeeeeee...................cc..|
+|....cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
+|......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
+|abbbbaaaaaabbbbbbaaaaaaaabaaaaaaabaaaaaaaaaaabaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=02 color=07

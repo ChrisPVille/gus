@@ -284,8 +284,6 @@ menu MENU_PLAN
     separator
     item "&Sort..." plan.sort
     item "&Group..." plan.group
-    separator
-    item "&Home" desk.home
   end
   popup "Char&t"
     item "Go to &Today" plan.today
@@ -311,6 +309,8 @@ menu MENU_PLAN
     item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"

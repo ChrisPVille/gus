@@ -69,6 +69,20 @@ HELP_ERRORS = [
     ("@topic a T\n@index t", 2, "in the index already"),
     ("@topic a T\n@index x, X", 2, "in the index already"),
     ("@topic a T\n@index x|y", 2, "cannot be in the index"),
+    ("@for a.b", 1, "@for before the first @topic"),
+    ("@topic a T\n@for a.z\ntext", 2, "unknown command or dialog 'a.z'"),
+    ("@topic a T\n@for DLG_Z\ntext", 2, "unknown command or dialog 'DLG_Z'"),
+    ("@topic a T\ntext\n@for a.b", 3, "nothing follows the @for"),
+    ("@topic a T\n@for a.b\nx\n@topic a.x U\n@for a.b\ny", 5,
+     "a.b has a place in the help already"),
+    ("@topic a T\n  " + "x" * 67, 2, "69 characters: at most 68 fit"),
+    ("@topic a T\n  F2" + " " * 32 + "x" * 40, 2, "before 35"),
+]
+# A table is wrapped below its last column, the text of a link counts only.
+HELP_FITS = [
+    "  " + "x" * 66,
+    "  F2" + " " * 30 + "x" * 200,
+    "  see [[a|%s]]" % ("x" * 62),
 ]
 fails = 0
 
@@ -110,28 +124,60 @@ def main():
     for text, line, part in HELP_ERRORS:
         write("h.txt", text + "\n")
         expect(["ok.grc", "h.txt"], "h.txt", line, part)
+    for text in HELP_FITS:
+        write("h.txt", "@topic a T\n" + text + "\n")
+        rc, err = grc("--check", "ok.grc", "h.txt")
+        check(rc == 0, "a line that fits: " + err)
 
     # A command may be used before the file that defines it.
     write("a.grc", 'menu MENU_A\n popup "&X"\n  item "Y" a.b\n end\nend\n')
-    write("h.txt", "@topic z.last Last\none\ntwo\n\n  as is\n"
-          "@topic b First\n@index start, zero\nto [[z.last|the end]]\n")
+    write("h.txt", "@topic z.last Last\none\ntwo\n\n@for a.b\n  as is\n"
+          "@topic b First\n@index start, zero\n@for a.b\n"
+          "to [[z.last|the end]], \\[[x]]\n")
     files = ["ok.grc", "h.txt", "a.grc"]
     rc, err = grc("-o", "out", *files)
     check(rc == 0 and err == "", "valid files: " + err)
     with open("out/gus.hlp", "rb") as f:
         h = f.read()
-    check(h[:12] == b"GUSHLP1\n\0\3\0\2", "help header %r" % h[:12])
+    check(h[:12] == b"GUSHLP2\n\0\3\0\2" and h[12:14] == b"\0\2",
+          "help header %r" % h[:14])
+    # Each program has its own place for a command: topic and offset.
+    places = [h[128 + 6 * i:134 + 6 * i] for i in range(2)]
+    check(places[0][:2] == places[1][:2] and
+          sorted(p[2:] for p in places) == [b"\0\0\0\0", b"\0\2\0\x09"],
+          "places %r" % places)
     topics = {}
     for i in range(3):
-        e = h[12 + 38 * i:50 + 38 * i]
+        e = h[14 + 38 * i:52 + 38 * i]
         at, n = int.from_bytes(e[32:36], "big"), int.from_bytes(e[36:], "big")
         topics[e[:32].rstrip(b"\0")] = h[at:at + n]
-    check(topics == {b"b": b"First\nto \1z.last\2the end\3\n",
+    check(topics == {b"b": b"First\nto \1z.last\2the end\3, [[x]]\n",
                      b"index": b"Index\n  \1b\2First\3\n"
                                b"  \1z.last\2Last\3\n"
                                b"  \1b\2start\3\n  \1b\2zero\3\n",
                      b"z.last": b"Last\none two\n\n  as is\n"},
           "help topics %r" % topics)
+
+    # Entries that read the same get the program they are of, or the title.
+    write("h.txt", "@topic calc Calc\nx\n@topic calc.io Import\n@index pdf\nx\n"
+          "@topic write Write\nx\n@topic write.io Import\nx\n"
+          "@topic write.pdf PDF Files\n@index pdf\nx\n")
+    rc, err = grc("-o", "same", "ok.grc", "h.txt")
+    check(rc == 0, "topics of the same title: " + err)
+    with open("same/gus.hlp", "rb") as f:
+        h = f.read()
+    for want in (b"\1calc.io\2Import (Calc)\3", b"\1write.io\2Import (Write)\3",
+                 b"\1calc.io\2pdf (Calc)\3", b"\1write.pdf\2PDF Files\3"):
+        check(want in h, "not in the index: %r" % want)
+
+    # What F1 has no place for.
+    write("m.grc", 'menu MENU_A\n popup "&X"\n  item "Y" a.b\n  item "Z" a.q\n end\n'
+          'end\ncommand a.q "Q"\ndialog DLG_Q "T" 20 5\nend\n')
+    write("h.txt", "@topic a T\n@for a.b\ntext\n")
+    r = subprocess.run([sys.executable, GRC, "--anchors", "ok.grc", "m.grc", "h.txt"],
+                       capture_output=True, text=True)
+    check(r.stdout.startswith("help: no @for line for 1 commands of menus and 1 dialogs")
+          and r.stdout.split()[-2:] == ["a.q", "DLG_Q"], "--anchors: " + r.stdout)
 
     # A later file adds to a map: its heirs get that too, unless one of
     # their own blocks, wherever it is, says otherwise.
@@ -168,11 +214,23 @@ def main():
     check(len(const[0]) > 100 and const[0].items() <= const[1].items(),
           "constants of the kit change with other files")
 
+    # Home and the File Manager are in the Window menu of every program.
+    for path in res:
+        with open(path) as f:
+            for menu in re.findall(r"^menu (.*?)^end", f.read(), re.S | re.M):
+                popups = re.split(r'^  popup "', menu, flags=re.M)[1:]
+                for cmd in ("desk.home", "desk.files"):
+                    have = [p.split('"')[0] for p in popups if " %s\n" % cmd in p]
+                    check(have == ["&Window"] * any(p.startswith("&Window") for p in popups)
+                          or menu.startswith("MENU_DEMO"),
+                          "%s is in %r of %s" % (cmd, have, menu.split()[0]))
+
     os.utime("out/gusres.h", (1, 1))
     grc("-o", "out", *files)
     check(os.stat("out/gusres.h").st_mtime == 1, "unchanged file rewritten")
     print("%s grc_test.py (%d cases)" % ("FAIL" if fails else "PASS",
-                                         len(ERRORS) + len(HELP_ERRORS) + 9))
+                                         len(ERRORS) + len(HELP_ERRORS) +
+                                         len(HELP_FITS) + 12))
     return 1 if fails else 0
 
 

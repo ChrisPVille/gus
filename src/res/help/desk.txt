@@ -1,19 +1,22 @@
 @topic desk The Home Window
-This is where GUS starts. It shows the date, the documents you used last and, once the modules for them are installed, the events of the day, the tasks that are due and your new mail. Files that were only looked at are not among the documents.
+This is where GUS starts. It shows the date, the documents you used last, the events of today and the tasks that are due soon, late ones first. Files that were only looked at are not among the documents.
 
   arrows     choose an entry
   Tab        go to the next section
   Enter      open it
 
-The last line starts a module with a new document, the [[fileman|file manager]] or the [[settings|settings]].
+Due Soon goes a week ahead, or as many days as the [[settings|settings]] say.
+
+The row at the bottom starts a program with a new document, the [[fileman|file manager]] or the [[settings|settings]]. The last line of the screen says what the highlighted one is for.
 
 If GUS ended before you had saved a new document, a line under the date says so. Enter on it shows the [[unsaved|unsaved documents]].
 
 From anywhere, Alt+G (Esc G on a VT100) brings this window back, and Alt+0 (Esc 0) lists all open windows.
 
-The View menu has the [[notices|notifications]] of this session, the [[queue|print queue]] and the [[activity|activity]] in your documents. The Tools menu can [[compare|compare]] two documents, make a [[searchindex|search index]] and set [[keep|how long old versions stay]].
+The View menu starts the same programs, and has the [[notices|notifications]] of this session, the [[queue|print queue]] and the [[activity|activity]] in your documents. The Tools menu can [[compare|compare]] two documents, make a [[searchindex|search index]] and set [[keep|how long old versions stay]].
 
 @topic unsaved Unsaved Documents
+@for desk.unsaved DLG_UNSAVED
 A new document has no file until you save it. If GUS ends before that, as after a power failure or when the connection to the terminal is lost, what you typed is not gone: the home window then says how many such documents there are. Enter on that line, or Unsaved Documents in the File menu, lists them with the program, the time of the last change and the number of changes. The list comes by itself if you start one program, as with gus write, and it has some there.
 
   Open       shows the document again, still without a name: save it now
@@ -25,43 +28,60 @@ A document leaves the list when you save it under a name, or close it and answer
 GUS keeps 16 at most, those you have open included. When a new one finds no room, the one that was changed longest ago is removed. They are kept in your settings directory.
 
 @topic fileman The File Manager
+@for desk.files
 Two directories are shown side by side. Commands work on the pane with the highlighted entry; what you copy or move goes to the other one, unless you type another place.
 
   PC           VT100
+@for files.open
   Enter        Enter       enter a directory or open a file
+@for files.up
   Bksp         Bksp        the directory above
+@for files.other
   Tab          Tab         the other pane
+@for files.tag
   Space, Ins   Space       tag a file
+@for files.tagall
   *            *           tag all files, or no longer
+@for files.rename
   F2           Esc 2       rename
+@for files.view
   F3           Esc 3       [[view|look at a file]]
+@for files.info
   F4           Esc 4       size, date and permission
   F5           Esc 5       copy
   F6           Esc 6       move
+@for files.mkdir
   F7           Esc 7       make a directory
   F8, Del      Esc 8       delete
   F9           Esc 9       tree
+@for files.goto
   Ctrl+G       Ctrl+G      go to a directory
+@for files.refresh
   Ctrl+R       Ctrl+R      read the directory again
 
+@for files.sort.name files.sort.ext files.sort.size files.sort.date files.hidden
 Type the first letters of a name to jump to it. The View menu changes the order of the files and shows hidden ones.
 
 TAGGED FILES
 
+@for files.copy files.move
 If files are tagged, copy, move and delete work on all of them, otherwise on the highlighted one. Before a file is replaced you are asked. Directories can be moved and renamed but not copied.
 
 The File menu also packs files into [[archive|archives and copies them to DOS floppies]]. The Tools menu can [[compare|compare]] two tagged files, or a file with one of its versions, and show the [[activity|activity]] in a document or directory.
 
 LOCKS
 
+@for files.unlock
 Only one session can change a document at a time. If a session ended without closing it, as after a power failure, Take Over Lock in the File menu removes the lock it left. It shows who has the document and since when, and asks. On Unix the lock of a session that still runs cannot be taken over. DOS cannot tell whether the other session still runs: ask its user first, or the work of one of you is lost.
 
 THE TRASH
 
+@for files.delete
 Deleted files are moved to the directory gus/trash in your home directory (GUSDATA/TRASH on DOS). The file index there tells where each came from. To get one back, move it with the file manager; what you delete inside the trash is gone for good. Only an empty directory can be deleted.
 
 THE TREE
 
+@for files.tree
 F9 (Esc 9) shows the directories of the disk as a tree. Right opens a branch, Left closes it, and Enter shows the files of the directory. Press F9 again to go back.
 
 @topic view Looking at Files
@@ -72,33 +92,39 @@ The viewer shows any file without changing it. Files that are not text appear as
   Space, -       the same
   Home, End      the beginning and the end (Esc < and Esc >)
   Left, Right    sideways, when lines are not wrapped
+@for view.wrap
   W              wrap long lines, or cut them
+@for view.hex
   H              hexadecimal, or text
   Q              close the window
 
 @topic settings Settings
+@for desk.settings DLG_SETTINGS
 The settings are kept in the file gus.ini in your settings directory: .gus in your home directory, or GUSCFG on DOS.
 
-  Terminal type   auto takes it from the system
-  Theme           mono, blue, dark, or plain without shadows
-  Key map         cua for PC keyboards, vt100 for terminals
+  Terminal type   Automatic takes it from the system; Lines only is for [[linear|screen readers]]
+  Theme           Monochrome, Blue, Dark, or Plain without shadows
+  Key map         PC for PC keyboards, VT100 for terminals: see [[keys.maps|Key Maps]]
   Printer         the queue, or on DOS the port: LPT1, COM1, or COM2:9600,N,8,1
-  Driver          the language the printer understands
+  Printer driver  the language the printer understands
   Paper           the size for new documents
+  Tasks due       how many days ahead the [[desk|home window]] shows tasks: 0 to 31
+
+History leads to the [[keep|History Settings]]: how long old versions stay.
 
 Theme and key map change at once, the terminal type at the next start.
 
 Letters with accents, quotes and dashes print as they are with PostScript and PDF. Other printers have sets of characters, and a line in gus.ini chooses one; it counts from the next start:
 
   print.charset=auto    PCL: Windows Latin 1. Epson LQ: code page 437.
-                        Epson FX: its national sets. Plain text: UTF-8, on DOS
-                        the code page of the system
+                        Epson FX: its national sets. Plain text:
+                        UTF-8, on DOS the code page of the system
   print.charset=cp850   or cp437, latin1 (not for Epson printers), and for
                         plain text also ascii and utf8
 
 What the printer lacks is printed without its accent, or as a question mark.
 
-Two lines have no place in the dialog. They matter on a CMMC-68 with an FPU card or a PC with an 8087, which formulas use by themselves. The dialog shows whether it was found and what it does:
+Two lines have no place in the dialog. They matter on a CMMC-68 with an FPU card or a PC with an 8087, which formulas use by themselves. On a CMMC-68 the dialog shows whether the card was found and what it does:
 
   fpu=off            calculates without the card
   fpu.functions=off  keeps SIN, LN, powers and the like off the card: much slower, but the last digits are the same on every machine
@@ -106,10 +132,12 @@ Two lines have no place in the dialog. They matter on a CMMC-68 with an FPU card
 You can edit the file with any editor. Lines that GUS does not know are kept. It may also hold your own [[run|commands]].
 
 @topic run Running Commands
+@for desk.run
 Run Command in the Tools menu leaves GUS for a moment, runs a command of the system and comes back when you press a key. This is not possible on DOS.
 
 YOUR OWN COMMANDS
 
+@for desk.tools
 Commands you need often can have a place under My Commands in the Tools menu. Write up to nine of them into the file gus.ini, each with a title and the command:
 
   run.1=Print queue|lpq
@@ -120,6 +148,7 @@ A key can start one of them. In the file keys.gk, F9 for the first would be:
   * F9 desk.tool 1
 
 @topic queue Print Queue
+@for desk.queue DLG_QUEUE
 The jobs of this session come first, then those of the system's print spooler. Cancel Job removes the highlighted one; only your own jobs can be cancelled. Read Again asks the spooler anew.
 
 GUS runs lpq and lprm. For another spooler, name its commands in the file gus.ini; %p stands for the queue and %j for the number of the job:
@@ -132,9 +161,11 @@ What the first one prints must look like the list of lpq.
 DOS has no spooler: only the jobs of this session are shown.
 
 @topic notices Notifications
+@for desk.notices DLG_NOTICES
 Reminders, finished work - printing, import and export, copying, long searches, transfers in Term - and documents that were completed after GUS had ended too early, the newest first. The full text of the highlighted one is below the list. Clear empties the list; it is also empty when GUS starts.
 
 @topic compare Comparing Documents
+@for desk.compare files.compare
 Two documents, or two versions of one, side by side. Both must be texts, workbooks, or record files of the same kind.
 
   |   the same on both sides
@@ -144,14 +175,18 @@ Two documents, or two versions of one, side by side. Both must be texts, workboo
 
 Of workbooks only the cells that differ are shown, by sheet. Records are compared by their number and field by field, so sorting makes no difference.
 
+@for list.next list.prev
   N, P    next and previous difference
+@for list.only
   D       differences only, or everything
   Enter   open the document
   Q       close the window
 
+@for files.versions DLG_DC_VERSIONS
 To begin, tag two files in the [[fileman|file manager]] and choose Compare in the Tools menu; with one file you are asked for the other. Compare Versions offers the versions of a document.
 
 @topic activity Activity
+@for desk.activity files.activity
 Who changed what, the last changes first. For a directory there is a line for each document that was changed, day and person; for one document a line for each time it was saved, with the comment it was given. Files that were only listed or looked at are not here.
 
   Enter   the changes of this document; there: open it
@@ -164,6 +199,7 @@ It is read from the history that GUS keeps beside a document. A file without a h
 @topic searchindex Search Index
 Find in Files is faster with an index of the words in your documents. It is not needed: without it every file is read, and files that were changed since the index was made are always read. The search says how many files the index spared it.
 
+@for desk.index
 Search Index in the Tools menu makes the index or brings it up to date. To do that every night on Unix, have cron run
 
   gus index --quiet
@@ -177,6 +213,9 @@ On DOS the index has room for 2000 files. An index made on another machine for t
   index.file=C:\GUS\WORDS.GFI
 
 @topic keep History Settings
+@for desk.keep DLG_KEEP
 GUS keeps earlier versions of a document in a file beside it. When that file gets larger than the size given here, it is made smaller: first old versions are thinned out, so that one an hour and later one a day stays, then the oldest go. Versions with a comment and the newest are not thinned out.
+
+The dialog is in the Tools menu of the home window, and behind History in the [[settings|settings]].
 
 0 days: versions are not thinned out. 0 KB: no history is kept.

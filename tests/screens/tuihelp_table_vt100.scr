@@ -1,0 +1,58 @@
+gus-screen 1
+size 80 24
+cursor 5 3
+text
+|  File  Edit  Window                                                            |
+|+------------------------- PANE0 --------------------------+                    |
+||0aa+--------------------------- Help: Dialogs ----------------------------+    |
+||1aa| Contents   Index   Back   Close                                      ^::  |
+||2aa| A dialog asks for what a command needs to know.                      #::  |
+||3aa|                                                                      :::  |
+||4aa|   Tab               go to the next field                             :::  |
+||5aa|   Shift+Tab         go to the previous field                         :::  |
+||6aa|   Enter             press the button drawn bold, usually OK, or the  :::  |
+||7aa|                     button you are on                                :::  |
+||8aa|   Space             press a button, switch a check box               :::  |
+||9aa|   Esc               leave without doing anything                     :::  |
+||0aa|                                                                      :::  |
+||1aa| MARKED LETTERS                                                       :::  |
+||2aa|                                                                      :::  |
+|+---| Alt and a marked letter goes straight to a field or presses a        :::  |
+|    | button. Outside of fields you type into and of lists, the letter     :::  |
+|    | alone is enough: Y answers Yes.                                      :::  |
+|    |                                                                      :::  |
+|    | A VT100 has no Alt key, and here Esc does not stand in for it: Esc   :::  |
+|    | cancels the dialog. To use a marked letter while in a text field or  v::  |
+|    +----------------------------------------------------------------------+::  |
+|      ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::  |
+| Tab Link  Enter Follow  B Back  C Contents  I Index  Esc Close                 |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccc.......ccccccccccccccccccccccccccc....................|
+|c...cccccccccccccccccccccccccccc.ddddddddddddddccccccccccccccccccccccccccccc....|
+|c...cabaaaaaaaaaabaaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.cc..|
+|c...c.......................................................................cc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|c...c......................................................................ccc..|
+|ccccc......................................................................ccc..|
+|....c......................................................................ccc..|
+|....c......................................................................ccc..|
+|....c......................................................................ccc..|
+|....c......................................................................ccc..|
+|....c.......................................................................cc..|
+|....cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
+|......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
+|abbbbaaaaaabbbbbbaaaaaaaabaaaaaaabaaaaaaaaaaabaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07

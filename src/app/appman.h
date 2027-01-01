@@ -21,4 +21,9 @@ void app_man_job(Manual *m, PrSource *src, const PrPage **page);
 /* The commands help.print and help.export (appmanb.c). */
 int app_man_command(u16 cmd, const TuiArg *arg);
 
+/* The command app.about (appabout.c). Tests have another text filled in. */
+int app_about(void);
+void app_about_text(char *buf, u16 size);
+extern void (*app_about_fill)(char *buf, u16 size);
+
 #endif

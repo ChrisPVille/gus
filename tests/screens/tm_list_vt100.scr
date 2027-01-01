@@ -7,9 +7,8 @@ text
 |                                                                                |
 |       +------------------------- Connections --------------------------+       |
 |       |                                                                |       |
-|       |  Serial line            /dev/tty01     9600 8N1                |       |
-|       |  Modem                  /dev/tty02     9600 8N1                |       |
 |       |  This machine                                                  |       |
+|       |  Serial line            /dev/tty01     9600 8N1                |       |
 |       |                                                                |       |
 |       |                                                                |       |
 |       |                                                                |       |
@@ -18,6 +17,7 @@ text
 |       |                                                                |       |
 |       |                                                                |       |
 |       |                                                                |       |
+|       |  1 not shown: the line is not there on this computer           |       |
 |       |                                                                |       |
 |       | < Connect >  < New... >  < Change... >  < Delete >  < Cancel > |       |
 |       |                                                                |       |

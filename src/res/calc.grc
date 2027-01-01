@@ -645,6 +645,7 @@ menu MENU_CHART
     item "&Tile" window.tile
     item "&Cascade" window.cascade
     item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"

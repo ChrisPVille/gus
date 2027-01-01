@@ -92,6 +92,7 @@ int app_doc_completed(const char *name, const DocOpenInfo *info);
  * how the calendar of the accessories writes a date), cards.book1 to 4 (address
  * books of others), cards.me (id of the user's own contact), cal.zone,
  * cal.hours (9:00-17:00), cal.workdays (12345, 0 is Sunday). Loaded at start;
+ * desk.days (tasks on the home window, so many days ahead: 7);
  * saved when changed. */
 const char *app_setting(const char *key, const char *fallback);
 i32 app_setting_num(const char *key, i32 fallback);

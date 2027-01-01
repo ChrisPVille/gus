@@ -181,8 +181,6 @@ menu MENU_DKLIST
     item "&Bottom" edit.bottom
   end
   popup "&Tools"
-    item "&Home" desk.home
-    item "&File Manager" desk.files
     item "C&ompare..." desk.compare
     item "&Activity" desk.activity
     item "Command &Palette..." app.palette
@@ -192,6 +190,8 @@ menu MENU_DKLIST
     item "&Next" window.next
     item "&Previous" window.prev
     item "&Zoom" window.zoom
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"

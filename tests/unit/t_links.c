@@ -147,19 +147,59 @@ static void test_agenda(void)
     CHECK_EQ(app_agenda_set("plan", ""), GE_OK);
 }
 
+/* The same on a VT100, and what the thing to start is for (UX-002). */
+static void test_home_gold(void)
+{
+    int i;
+
+    app_setting_set("user.name", "Ann Example");
+    CHECK(tk_open_tty("vt100", 80, 24, 19200));
+    tui_day_fixed = TODAY;
+    dk_now = pl_clock = noon;
+    dk_version = "1.0";
+    app_apply_look();
+    CHECK_EQ(app_module_use(&desk_module), GE_OK);
+    CHECK_EQ(app_new("desk"), GE_OK);
+    drain();
+    for (i = 0; i < 4 && !dt_sees("Cards: names, addresses"); i++) {
+        CHECK_EQ(tui_cmd(CMD_DESK_GROUP, NULL), GE_OK);
+        drain();
+    }
+    CHECK(dt_sees("Cards: names, addresses, telephone"));
+    if (!os_names_83())
+        dt_gold("desk_due_vt100");
+    CHECK_EQ(tui_cmd(CMD_EDIT_RIGHT, NULL), GE_OK);
+    tui_update();
+    CHECK(dt_sees("Cal: appointments and reminders"));
+    end();
+}
+
 /* The home window shows tasks before Plan was used, and opens them. */
 static void test_home(void)
 {
     begin();
     add_task("Paint the fence", TODAY - 2);
     add_task("Call Ada", TODAY);
+    add_task("Next week", TODAY + 5);
     add_task("Far away", TODAY + 20);
     end();
     CHECK_EQ(app_agenda_set("cal", "20816 7 9:00  Tea\n20817 8 Cake\n"), GE_OK);
     begin();
     CHECK(dt_sees("Paint the fence (late)"));
     CHECK(dt_sees("Call Ada"));
+    CHECK(dt_sees("Due soon"));
+    CHECK(dt_sees("01-03  Next week"));
     CHECK(!dt_sees("Far away"));
+    CHECK(!dt_sees("Mail"));            /* no program for it yet */
+    app_setting_set("desk.days", "0");
+    desk_home_changed();
+    tui_update();
+    CHECK(dt_sees("Call Ada") && !dt_sees("Next week"));
+    app_setting_set("desk.days", "25");
+    desk_home_changed();
+    tui_update();
+    CHECK(dt_sees("Far away"));
+    app_setting_set("desk.days", NULL);
     CHECK(dt_sees("9:00  Tea"));
     CHECK(!dt_sees("Cake"));
     CHECK(tui_cmd_state(CMD_PLAN_OPEN) & TUI_CS_ENABLED);
@@ -302,6 +342,7 @@ int main(int argc, char **argv)
     dt_main(argc, argv);
     GT_RUN(test_agenda);
     GT_RUN(test_home);
+    GT_RUN(test_home_gold);
 #ifdef GUS_FULL
     GT_RUN(test_links);
 #endif

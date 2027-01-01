@@ -62,6 +62,7 @@ The results are the same to the last digit on every machine.
 
 @topic calc.arrays Array Formulas
 @index braces
+@for calc.array
 An array formula calculates with whole ranges and gives several results. Select the cells for the results, type the formula, and press Alt+Enter (VT100: Esc Enter) in place of Enter, or choose Array Formula in the Data menu. It is shown in braces:
 
   {=B2:B9*C2:C9}      in D2:D9: each product
@@ -78,6 +79,7 @@ An array has at most 2,040 values.
 
 @topic calc.crosstab Crosstabs
 @index crosstab, pivot table
+@for calc.cross DLG_CX_CROSS
 A crosstab counts or sums a list by the values of two of its columns: sales by region down and by month across. Go into the list, whose first row has titles, and choose Crosstab, under Crosstab and What-If in the Data menu.
 
   Rows from      each different value gets a row
@@ -85,12 +87,14 @@ A crosstab counts or sums a list by the values of two of its columns: sales by r
   Values from    the column with the numbers
   Show their     sum, count, average, smallest, largest
 
+@for calc.cross.again
 The table goes on a new sheet, or where you say. It has totals of the rows and columns, and is made of plain values: it does not change by itself. Crosstabs Again in the same menu makes all crosstabs of the sheet again from their lists.
 
 Capital and small letters count as the same. If other cells are where the table has to go, nothing is changed. At most 4,000 rows and 250 columns.
 
 @topic calc.goal Goal Seek
 @index solve for an input
+@for calc.goal DLG_CX_GOAL
 Goal Seek in the same menu finds the number you have to put into one cell for a formula in another to give a certain result: which interest rate leads to a payment of 1,000?
 
   Formula in cell      the cell with the result
@@ -101,6 +105,7 @@ GUS tries up to 200 numbers; Esc stops it. Nothing changes until you say yes, an
 
 @topic calc.whatif What-If Tables
 @index what-if table, data table
+@for calc.whatif DLG_CX_WHAT
 A what-if table shows what formulas give for many inputs side by side.
 
 ONE INPUT
@@ -118,6 +123,7 @@ TWO INPUTS
 
 The formula stands in the corner, one row of inputs above and one column at the left. Name the cell for each.
 
+@for calc.whatif.again
 The table is filled while you go on working; the status line shows how far it is. Its results are plain values. What-If Tables Again calculates all tables of the sheet anew.
 
 @topic calc.links Links to Other Workbooks
@@ -129,6 +135,7 @@ A formula can use a cell of another workbook:
 
 A name without a folder is looked for beside this workbook. Sheet names with blanks need the apostrophes. The name of file and sheet together has at most 31 characters.
 
+@for calc.links
 GUS reads the other workbook as it was saved last, and keeps the cells in a sheet of this one, called [costs.gc]Sheet1, which cannot be changed. Links are read again when the workbook is opened, if the other file is newer, and by Refresh Links, under Crosstab and What-If in the Data menu.
 
 If the other file is missing, its cells stay as they were read last. If it has never been read, formulas show #REF!.
@@ -153,6 +160,7 @@ For a dBase table the first row has the names of the fields, up to 10 characters
 
 @topic calc.slash The Menu of 1-2-3
 @index / menu in Calc
+@for DLG_CX_ASK
 With the key map lotus (see [[keys.lotus|Keys of 1-2-3]]) the key / opens a line of words at the top. Go along it with the arrow keys and Enter, or press the first letter: /WIR inserts a row. Esc goes back one step. Where a range is asked for, type it or press Enter for the one that is selected.
 
   /W  Worksheet
@@ -172,12 +180,12 @@ With the key map lotus (see [[keys.lotus|Keys of 1-2-3]]) the key / opens a line
   /C  Copy            /M  Move
   /F  File
       R  Retrieve     S  Save         A  As           N  New
-      I  Import       X  Xtract       L  List         U  Update links
+      I  Import       X  Xtract       L  List         U  Links
   /P  Print
       P  Printer      F  File         R  Range        O  Options
   /G  Graph           C Create, V View
   /D  Data
-      F  Fill         S  Sort         G  Goal         A  Add subtotals
+      F  Fill         S  Sort         G  Goal         A  Subtotals
       T  Table        C Create, A Again
       Q  Query        F Filter, C Column, A Again
       C  Crosstab     C Create, A Again

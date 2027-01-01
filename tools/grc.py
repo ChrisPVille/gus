@@ -4,6 +4,8 @@
     grc.py -o DIR FILE...       writes DIR/gusres.h, gusres.c, gus.hlp and
                                 gr_NAME.c and gr_NAME_m.c for each NAME.grc
     grc.py --check FILE...      only reports errors
+    grc.py --anchors FILE...    lists the commands of menus and the dialogs that
+                                have no place in the help (@for)
     grc.py --leave-out LIST ... the same without what LIST names (src/res/full.lst);
                                 all numbers in gusres.h stay the same
 
@@ -20,6 +22,8 @@ TEXT_MAX = 1000             # of a string: see RING in src/tui/tui_res.c
 KIT = ("core.grc", "dialogs.grc", "test.grc")
 HELP_TOPIC_MAX = 32000
 HELP_NAME_MAX = 31
+HELP_WIDTH = 68             # of a line in the box over a dialog, 80 columns
+HELP_TABLE = HELP_WIDTH // 2    # the last column of a table that is wrapped
 
 SHIFT, CTRL, ALT = 0x1000, 0x2000, 0x4000
 SPECIAL = {"Enter": 0x100, "Tab": 0x101, "Esc": 0x102, "Bksp": 0x103,
@@ -67,6 +71,10 @@ class Error(Exception):
 
 class Str(str):
     """A token that was written in quotes."""
+
+
+class Anchor(str):
+    """The names behind @for, among the lines of a help topic."""
 
 
 def tokens(line):
@@ -180,6 +188,8 @@ class Compiler:
         self.names = {"KC_GLOBAL": "predefined"}    # constant -> where
         self.names.update((n, "predefined") for n in PREDEFINED_IDS)
         self.files = []         # (name, numbers of the first items) of .grc files
+        self.anchors = {}       # number of a command or 0x8000 + that of a
+                                # dialog: [(topic, offset behind the title)]
         self.commands = []      # (name, title, help, arg)
         self.cmd_no = {}
         self.contexts = ["KC_GLOBAL"]
@@ -736,6 +746,12 @@ class Compiler:
                 topic["words"] += [(w.strip(), self.where) for w in
                                    line[7:].split(",") if w.strip()]
                 continue
+            if line.startswith("@for "):
+                if not topic:
+                    self.error("@for before the first @topic")
+                    continue
+                topic["lines"].append((Anchor(line[5:]), self.where))
+                continue
             if line.startswith("@"):
                 m = re.match(r"@topic\s+([a-z0-9.]+)\s+(\S.*)$", line)
                 if not m:
@@ -759,8 +775,9 @@ class Compiler:
 
     def help_text(self, topic):
         """The body: one line per paragraph, indented lines kept as they
-        are, links as \\1 name \\2 text \\3."""
-        out, para = [], []
+        are, links as \\1 name \\2 text \\3. Notes where the lines behind
+        @for begin."""
+        out, para, waiting = [], [], []
         known = set(t["name"] for t in self.topics)
         only = re.compile(r"\s+(\[\[[^]]*\]\][,;.\s]*)+$")
 
@@ -770,10 +787,15 @@ class Compiler:
 
         def flush():
             if para:
+                for names, where in waiting:
+                    self.anchor(names, topic, sum(len(p) + 1 for p in out), where)
+                del waiting[:]
                 out.append(" ".join(p for p, _ in para))
                 self.where = para[0][1]
-                out[-1] = re.sub(r"\[\[([^]|]*)(?:\|([^]]*))?\]\]", link,
-                                 out[-1])
+                out[-1] = re.sub(r"(?<!\\)\[\[([^]|]*)(?:\|([^]]*))?\]\]", link,
+                                 out[-1]).replace("\\[[", "[[")
+                if out[-1][0] == " ":
+                    self.check_width(re.sub("\1[^\2]*\2|\3", "", out[-1]))
                 del para[:]
 
         def link(m):
@@ -785,6 +807,10 @@ class Compiler:
             return "\1%s\2%s\3" % (name, m.group(2) or name)
 
         for line, where in topic["lines"]:
+            if isinstance(line, Anchor):
+                flush()
+                waiting.append((line.split(), where))
+                continue
             if gone(line):
                 continue
             if line == "" or line[0] == " ":
@@ -797,9 +823,83 @@ class Compiler:
             else:
                 para.append((line, where))
         flush()
+        if waiting and not self.out_topics:
+            self.error("nothing follows the @for", waiting[0][1])
         while out and out[-1] == "":
             out.pop()
         return "".join(p + "\n" for p in out)
+
+    def check_width(self, line):
+        """A line shown as it is must fit into the narrowest box. Of a longer one
+        the viewer wraps the last column, if that begins in the left half
+        (hang() in src/tui/tui_help.c)."""
+        cols = [m.end() for m in re.finditer(r"(?<=\S)  +", line)]
+        if len(line) > HELP_WIDTH and not (cols and cols[-1] <= HELP_TABLE):
+            self.error("%d characters: at most %d fit, unless the last column "
+                       "begins before %d" % (len(line), HELP_WIDTH, HELP_TABLE + 1))
+
+    def anchor(self, names, topic, at, where):
+        """F1 on these commands and in these dialogs leads to this place. Each
+        program can have one for a command that several have."""
+        for name in names:
+            no = self.cmd_no.get(name)
+            if name.startswith("DLG_"):
+                no = [0x8000 + i for i, d in enumerate(self.dialogs, 1)
+                      if d[0] == name]
+                no = no[0] if no else None
+            if no is None:
+                self.error("unknown command or dialog '%s'" % name, where)
+            elif name not in self.out_cmds:
+                top = topic["name"].split(".")[0]
+                places = self.anchors.setdefault(no, [])
+                if top in [t.split(".")[0] for t, _ in places]:
+                    self.error("%s has a place in the help already" % name, where)
+                places.append((topic["name"], at))
+
+    def without_anchor(self):
+        """The commands that are in menus and the dialogs F1 knows nothing of."""
+        used = set()
+
+        def walk(rows):
+            for it in rows:
+                if it[0] == "item":
+                    used.add(self.resolve(it[2]))
+                elif it[0] == "popup":
+                    walk(it[2])
+
+        for _, popups in self.menus:
+            for p in popups:
+                walk(p[2])
+        for _, rows in self.extends:
+            walk(rows)
+        return ([c[0] for i, c in enumerate(self.commands, 1)
+                 if i in used and i not in self.anchors],
+                [d[0] for i, d in enumerate(self.dialogs, 1)
+                 if i | 0x8000 not in self.anchors])
+
+    def index_entries(self):
+        """(word, topic, where) for the title and the @index words of each topic.
+        What several have in common is told apart by the program it is of, or
+        else by the title: "Export and Import (Calc)"."""
+        titles = dict((t["name"], t["title"]) for t in self.topics)
+        found = [(t["title"], t["name"], t["where"]) for t in self.topics]
+        for t in self.topics:
+            found += [(w, t["name"], where) for w, where in t["words"]]
+        groups = {}
+        for word, name, _ in found:
+            groups.setdefault(word.lower(), []).append(name)
+        entries = []
+        for word, name, where in found:
+            same = groups[word.lower()]
+            if len(set(same)) > 1:
+                tops = [n.split(".")[0] for n in same]
+                top = name.split(".")[0]
+                if tops.count(top) > 1 or titles.get(top, word) == word:
+                    top = name
+                if titles.get(top, word) != word:
+                    word = "%s (%s)" % (word, titles[top])
+            entries.append((word, name, where))
+        return entries
 
     def add_index(self):
         """The topic "index": a link to each of the others under its title and
@@ -811,9 +911,7 @@ class Compiler:
             if t["name"] == "index":
                 self.error("topic index is made by the compiler", t["where"])
                 return
-        entries = [(t["title"], t["name"], t["where"]) for t in self.topics]
-        for t in self.topics:
-            entries += [(w, t["name"], where) for w, where in t["words"]]
+        entries = self.index_entries()
         seen = set()
         for word, name, where in entries:
             if (word.lower(), name) in seen:
@@ -835,12 +933,16 @@ class Compiler:
             names = [t["name"] for t in topics]
             first = names.index("contents" if "contents" in names
                                 else self.topics[0]["name"])
-        head = b"GUSHLP1\n" + len(topics).to_bytes(2, "big") + \
-            first.to_bytes(2, "big")
-        at = len(head) + len(topics) * (HELP_NAME_MAX + 1 + 6)
+        texts = [(t["title"] + "\n" + self.help_text(t)).encode("ascii")
+                 for t in topics]
+        anchors = b"".join(
+            no.to_bytes(2, "big") + names.index(name).to_bytes(2, "big") +
+            at.to_bytes(2, "big") for no in sorted(self.anchors) for name, at in self.anchors[no])
+        head = b"GUSHLP2\n" + len(topics).to_bytes(2, "big") + \
+            first.to_bytes(2, "big") + (len(anchors) // 6).to_bytes(2, "big")
+        at = len(head) + len(topics) * (HELP_NAME_MAX + 1 + 6) + len(anchors)
         index, body = b"", b""
-        for t in topics:
-            text = (t["title"] + "\n" + self.help_text(t)).encode("ascii")
+        for t, text in zip(topics, texts):
             if len(text) > HELP_TOPIC_MAX:
                 self.error("topic %s is longer than %d bytes"
                            % (t["name"], HELP_TOPIC_MAX), t["where"])
@@ -848,7 +950,7 @@ class Compiler:
             index += (at + len(body)).to_bytes(4, "big")
             index += (len(text) & 0xFFFF).to_bytes(2, "big")
             body += text
-        return head + index + body
+        return head + index + anchors + body
 
     # ---- output ----
     @staticmethod
@@ -1025,11 +1127,13 @@ def main():
     ap.add_argument("--check", action="store_true",
                     help="report errors, write nothing")
     ap.add_argument("-o", dest="out", help="output directory")
+    ap.add_argument("--anchors", action="store_true",
+                    help="list what F1 has no place for, write nothing")
     ap.add_argument("--leave-out", metavar="LIST", help="what an edition does not have")
     ap.add_argument("files", nargs="+")
     a = ap.parse_args()
-    if not a.check and not a.out:
-        ap.error("-o DIR or --check is needed")
+    if not (a.check or a.anchors or a.out):
+        ap.error("-o DIR, --check or --anchors is needed")
 
     c = Compiler()
     if a.leave_out:
@@ -1059,7 +1163,13 @@ def main():
         for e in c.errors:
             sys.stderr.write(e + "\n")
         return 1
-    if not a.check:
+    if a.anchors:
+        cmds, dlgs = c.without_anchor()
+        print("help: no @for line for %d commands of menus and %d dialogs" %
+              (len(cmds), len(dlgs)))
+        for n in cmds + dlgs:
+            print("  " + n)
+    elif not a.check:
         os.makedirs(a.out, exist_ok=True)
         out = [("gusres.h", c.header()), ("gusres.c", c.source()),
                ("gr_maps.c", c.maps_source())]

@@ -4,9 +4,13 @@ Slides and presentations. A deck is written as an outline: a line for each title
   type       the title; Enter goes on with the bullets
   Enter      the next bullet; on an empty one a level up, and then a new slide
   Tab, Shift+Tab   a level lower or higher (Esc ; on a VT100)
+@for show.new
   Alt+I      new slide (Esc i)
+@for show.notes
   Alt+U      notes for the speaker (Esc u)
+@for show.slide show.outline notes.other
   F6         the slide as the audience sees it, and back (Esc |)
+@for show.list
   F9         the list of slides, and back (Esc %)
   Alt+S      present (Esc s)
 
@@ -14,11 +18,13 @@ Files, undo, versions, comments, find and spelling work as in [[write|Write]].
 
 THE SLIDE AND THE LIST
 
-Up and Down go to other slides, Enter goes into the text of the one shown. In the list Del deletes a slide. Move Up and Move Down in the Slides menu change the order; they work in every view.
+@for show.up show.down show.delete show.duplicate
+Up and Down go to other slides, Enter goes into the text of the one shown. In the list Del deletes a slide. Move Up, Move Down and Duplicate in the Slides menu change the order and copy a slide; they work in every view.
 
 See also [[show.present|Presenting]], [[show.layouts|Layouts]], [[show.themes|Deck Setup]], [[show.print|Printing Slides]], [[show.export|Export and Import]], [[show.keys|Keys of Show]], [[show.batch|Show without a Screen]].
 
 @topic show.present Presenting
+@for show.present show.here
 Alt+S (Esc s) shows the slides on the whole screen, from the first one. Present from Here in the Slides menu begins with the slide you are at.
 
   Space, Right, n    next step, then the next slide
@@ -31,17 +37,21 @@ Alt+S (Esc s) shows the slides on the whole screen, from the first one. Present 
   b                  blank screen; any key shows the slide again
   Esc, q             end
 
+@for para.keep
 A step is a bullet with all below it, a paragraph or a table row. Reveal Together in the Format menu lets the next one appear with it; on a title, the whole slide appears at once. A slide with more text than the screen holds scrolls.
 
 NOTES AND TIME ON A SECOND TERMINAL
 
+@for show.follow
 Start GUS on another terminal under the same name, open Show and choose Presenter View in the Slides menu. It shows the notes, the next slide and how long you have been speaking, up to a second later. Not on DOS.
 
 @topic show.layouts Layouts
+@for show.layout DLG_SH_LAYOUT
 Layout... in the Slides menu sets how a slide is laid out:
 
   Bullets       title and bullets
   Title         the title in the middle, for the beginning and for parts
+@for para.break
   Two columns   Second Column in the Format menu says where the second one starts; else Show divides the text
   Table         rows with Tab between the cells
   Chart         room for a chart, see [[show.charts|Charts on Slides]]
@@ -52,6 +62,7 @@ The layout can be chosen at any time. Text that is there already changes with it
 
 @topic show.charts Charts on Slides
 @full
+@for show.chart DLG_SH_CHART
 Chart... in the Slides menu asks for what a chart shows, and changes the one that is on the slide. Numbers of a series stand with semicolons between them; an empty place is a gap.
 
 The quickest way to a slide with a chart: New Slide, type the title, then Chart... in the Slides menu. The layout Chart is for a slide with nothing else on it; a chart can also stand below bullets.
@@ -59,7 +70,7 @@ The quickest way to a slide with a chart: New Slide, type the title, then Chart.
 @all
 A chart is a paragraph of the outline, below the title, and can also be written there. Choose the layout Chart, press Enter after the title and type its words, or type them first and choose the layout then:
 
-  chart kind=bar labels="Jan;Feb" names="North;South" v1=120;135 v2=80;95
+  chart kind=bar labels="Jan;Feb" names="A;B" v1=12;13 v2=8;9
 
 kind is bar, line, scatter or pie; v1 to v6 are the numbers of each series, separated by semicolons; title, min and max may follow.
 
@@ -75,12 +86,14 @@ take the numbers, or a whole chart, from a workbook of Calc (not on DOS). It is 
 See also [[calc.charts|Charts]].
 
 @topic show.tables Tables from a Workbook
+@for show.table DLG_SH_TABLE
 Linked Table... in the Slides menu shows cells of a workbook of Calc on the slide, and changes the table that is there. Sheet can stay empty: then it is the first one. Cells are written as A1:C5, or as the name of a range; at most 12 columns and 60 rows.
 
 A table is a paragraph of the outline and can also be written there; heads=no if the first row is no heading:
 
   table file=sales.gc sheet=May range=A1:C5
 
+@for show.refresh
 It shows the workbook as it was saved last. It is read again when it has been saved; Refresh Links in the File menu does it at once. If it cannot be read, the slide shows a frame with these words.
 
 If there is not enough room for all rows, the screen shows the first ones. On paper the letters get smaller.
@@ -88,6 +101,7 @@ If there is not enough room for all rows, the screen shows the first ones. On pa
 See also [[show.charts|Charts on Slides]].
 
 @topic show.themes Deck Setup
+@for show.setup DLG_SH_SETUP
   Title         of the deck, at the foot of each slide
   Theme         colours, titles in block letters, a line below the title:
                 classic, plain (no block letters), board, paper
@@ -95,17 +109,22 @@ See also [[show.charts|Charts on Slides]].
   Slides appear step by step   or all at once
 
 @topic show.print Printing Slides
+@for file.print DLG_SH_PRINT
   Slides        one on a page, paper across
   Handouts      2, 4 or 6 on a page
   Notes pages   a slide with its notes below it
 
+@for file.pagesetup
 If a slide has too much text for its page, all below the title gets smaller. Paper and margins are those of Page Setup in the File menu. Plain text is for line printers: their slides are made of characters.
 
 @topic show.export Export and Import
+@for file.export DLG_SH_EXPORT
 Export writes a file: PDF, PostScript, PCL and pages for a line printer have the same choices as Print. Markdown and plain text have the outline with the notes.
 
+@for file.import
 Import makes a deck of a text of Write (.gw) or a Markdown file (.md). Headings become slides and bullets, long paragraphs notes. If the text has just one main heading, that is the title and the headings below it are the slides.
 
+@for show.template
 New from Template... makes a new deck like another one. To make a template, save a deck with the extension .gt.
 
 @topic show.keys Keys of Show
@@ -118,6 +137,7 @@ In the outline the keys of Write work as well: see [[write.keys|Keys of Write]].
   F9, Alt+%      list or outline
   Tab            a level lower
   Shift+Tab      a level higher
+@for edit.goto
   F5, Alt+:      go to a slide
 
 On a VT100 press Esc, then the other key, instead of Alt.

@@ -18,7 +18,7 @@ static const MtDumper dumpers[] = {
     { "journal", "GUSJ", 4, dump_journal },                 /* gj.md */
     { "record index", "GUSGRI\r\n", 8, mt_dump_index },     /* gri.md */
     { "dictionary", "GSD\032", 4, mt_dump_dict },           /* gsd.md */
-    { "help", "GUSHLP1\n", 8, mt_dump_help },               /* hlp.md */
+    { "help", "GUSHLP2\n", 8, mt_dump_help },               /* hlp.md */
 #ifdef GUS_FULL
     { "search index", "GUSGFI\r\n", 8, find_index_dump },   /* gfi.md */
 #endif
@@ -380,6 +380,7 @@ out:
 
 /* ================= the help file ================= */
 
+#define H_HEAD 14
 #define H_NAME 32U              /* bytes of a name in the index */
 #define H_ENTRY (H_NAME + 6)
 
@@ -396,14 +397,14 @@ int mt_dump_help(const char *path, IoWr *w)
         return GE_NOMEM;
     r = os_stat(path, &st);
     f = r == GE_OK ? os_open(path, OS_RD) : r;
-    r = f < 0 ? f : read_at(f, 0, b, 12);
+    r = f < 0 ? f : read_at(f, 0, b, H_HEAD);
     if (r == GE_OK) {
         n = gus_get16(b + 8);
         io_printf(w, tui_str(STR_MT_D13), (unsigned)n,
-                  (unsigned)gus_get16(b + 10));
+                  (unsigned)gus_get16(b + 10), (unsigned)gus_get16(b + 12));
         mt_nl(w);
         for (i = 0; i < n && r == GE_OK && io_wr_err(w) == GE_OK; i++) {
-            r = read_at(f, 12 + (u32)i * H_ENTRY, b, H_ENTRY);
+            r = read_at(f, H_HEAD + (u32)i * H_ENTRY, b, H_ENTRY);
             if (r != GE_OK)
                 break;
             at = gus_get32(b + H_NAME);

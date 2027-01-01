@@ -35,6 +35,7 @@ At the right it shows page, paragraph, line within the paragraph, column and sty
 
 SEVERAL WINDOWS
 
+@for view.newwindow
 New Window in the Window menu shows the same document once more, for instance to see its beginning while you write its end. Changes appear in both.
 
 @topic write.keys Keys of Write
@@ -52,7 +53,7 @@ New Window in the Window menu shows the same document once more, for instance to
   F7                  Esc 7         [[write.spelling|spelling]]
   Ctrl+F9             Esc 9         [[write.preview|preview]]
   Ctrl+P              Ctrl+P        [[write.print|print]]
-  Ctrl+B, T, U, K     the same      bold, italic, underline, typewriter
+  Ctrl+B, T, U, K     the same      bold, italic, underline, mono
   Alt+1 to Alt+4      Esc 1 to 4    headings
   Alt+P               Esc P         body text
   Alt+L, Alt+N        Esc L, Esc N  bullets, numbers
@@ -60,7 +61,7 @@ New Window in the Window menu shows the same document once more, for instance to
   Shift+Alt+Left      Esc ;         one level higher
   Alt+8               Esc 8         choose a [[write.styles|style]]
   Shift+F2            Esc V T       [[write.outline|outline]], or back to the text
-  Tab, Shift+Tab      Tab           next and previous cell of a [[write.tables|table]]
+  Tab, Shift+Tab      Tab           next, previous cell of a [[write.tables|table]]
   Ctrl+E, Ctrl+R      the same      centre, align right
   Alt+M, Alt+]        Esc M, Esc ]  [[write.comments|comment]], next comment
   Alt+#               Esc #         [[write.suggest|suggest]] changes, or not
@@ -77,25 +78,30 @@ Esc and a key works on a PC too.
 @topic write.styles Styles and Characters
 Every paragraph has a style: body text, a heading, a list item, a quotation. The style says how it looks on paper, so a document is the same throughout, and the same text can be printed in another way with another style sheet.
 
+@for para.style para.pick DLG_WR_STYLE
 Choose a style from the Format menu, with its key, or with Style (Alt+8, Esc 8 on a VT100), which lists all styles of the document and of its style sheet. It is given to the paragraph with the cursor, or to all paragraphs selected.
 
 LEVELS
 
+@for para.promote para.demote
 Raise Level and Lower Level change headings and list items: a bullet becomes a bullet of the second level, and so on.
 
 CHARACTERS
 
+@for text.bold text.italic text.under text.mono text.super text.sub text.strike text.plain
 Bold, italic and the like change the characters selected. With nothing selected they are for what you type next. The menu shows a mark at those the cursor stands in. Plain takes all of them away.
 
 @topic write.find Find and Replace
+@for edit.find DLG_WR_FIND
 Find looks from the cursor on, downwards or upwards. What is found is selected. Find Next and Find Previous look for the same again. At the end of the document you are asked whether to go on from the other end.
 
   Match case            capitals and small letters differ
   Whole words only      "bridge" does not find "bridges"
   Regular expression    . any character, * + ? repeat, [a-z] one of
                         these, ^ $ ends of a paragraph, ( | ) either
-  Also deleted text     text that is [[write.suggest|suggested]] to be deleted
-                        as well; else what has any of it is passed over
+  Also deleted text     text that is [[write.suggest|suggested]] to be
+                        deleted as well; else what has any of it
+                        is passed over
   Style                 only in paragraphs of this style
   Format                only in text that is bold, italic, ...
 
@@ -103,14 +109,18 @@ With nothing to find but a style or a format, all text that has it is found.
 
 REPLACE
 
+@for edit.replace DLG_WR_REPLACE
 Ask Each stops at every place from the cursor on. Replace All changes the whole document at once; one Undo takes all of it back. The new text gets the format of the old one. Esc stops a long search; what is replaced so far stays.
 
 @topic write.goto Go To
+@for edit.goto DLG_WR_GOTO
 Moves the cursor to the beginning of a page, to a paragraph by its number, or to an end of the document. For a page, Write may first have to find the page breaks.
 
 @topic write.spelling Spelling
+@for view.spelling
 Words that are not in the dictionary are marked shortly after you typed them. Spelling Marks in the View menu switches this off and on.
 
+@for spell.check DLG_WR_SPELL
 Spelling (F7, Esc 7 on a VT100) goes through these words from the cursor on:
 
   Change        puts the word in the field in its place
@@ -124,19 +134,25 @@ Your dictionary is the file personal.dic in your settings directory, one word on
 @topic write.insert Footnotes, Fields and Templates
 Insert in the Format menu puts these behind the selected text or at the cursor:
 
+@for insert.footnote
   Footnote          asks for the text; it is printed at the bottom of the page
-                    and numbered there. In the document it stands in its place,
-                    dim and underlined, and can be changed there.
+                    and numbered there. In the document it stands in
+                    its place, dim and underlined, and can be
+                    changed there.
+@for insert.field
   Page Number, Number of Pages, Date, Title, Author
                     are filled in when the document is printed
 
 The author is that of the document, or the name in the [[settings|settings]]. There, too, are [[write.sections|section breaks]], [[write.images|pictures]] and [[write.refs|contents, index and cross-references]].
 
+@for file.template
 New from Template in the File menu makes a new document without a name that is like the one you choose, with its text, page and styles. Letter, memo, report, article and fax cover come with GUS; replace what stands in them. Your name and today's date are filled in. Another Document takes any Write document as a template; it stays as it is.
 
+@for file.savetemplate
 Save as Template, under Document in the File menu, keeps the document under a name in the list. A template of yours with the name of one that came with GUS is used in its place. Yours are files in the directory tmpl of your settings.
 
 @topic write.outline Outline
+@for view.outline
 Outline in the View menu (Shift+F2; on a VT100 Esc V and T) shows only the headings of the document, each level further to the right. Here whole parts are moved: a heading with all that stands under it. The same command, or Enter, goes back to the text.
 
   Up, Down, PgUp, PgDn   from heading to heading
@@ -151,20 +167,27 @@ Outline in the View menu (Shift+F2; on a VT100 Esc V and T) shows only the headi
 A + before a heading says that something is hidden under it. Every change is one step for Undo.
 
 @topic write.tables Tables
+@for insert.table DLG_WR_TABLE_NEW
 New, under Table in the Format menu, asks how many rows and columns a table is to have. Tab goes to the next cell and Shift+Tab back; Tab in the last cell makes a new row. A long text goes on in the next line of its cell. A cell holds one paragraph: Enter goes on to the row below.
 
+@for table.above table.below table.delrow table.left table.right table.delcol table.delete
 The commands under Table add and delete rows and columns, and:
 
+@for table.header
   Header Row     makes the row a heading. Header rows at the top come
                  again on every page the table goes on to
+@for table.sort DLG_WR_TABLE_SORT
   Sort Rows      by the column of the cursor, numbers by their value.
                  Header rows stay on top, empty cells go to the end
+@for table.setup DLG_WR_TABLE
   Settings       width and alignment of a column, the lines, and how many
-                 header rows there are. A width is a length such as 25mm,
-                 or a share of what is left such as 2*. Without one the
-                 columns share the room equally
+                 header rows there are. A width is a length such
+                 as 25mm, or a share of what is left such as 2*.
+                 Without one the columns share the room equally
+@for table.fromtext
   Text to Table  makes rows of the paragraphs selected: a tab or else a
                  comma separates the cells
+@for table.totext
   Table to Text  the other way round, with tabs
 
 FORMULAS
@@ -183,26 +206,32 @@ There are no tables within a cell, and cells cannot be joined.
 @topic write.refs Contents and Index, References
 CONTENTS
 
+@for insert.toc doc.update
 Table of Contents (Format menu, Insert) puts a list of the headings with their pages at the cursor. Update Contents (Tools menu, Document) brings it, and the index, up to date; one Undo takes that back. When you print or export, both are made anew for the paper in any case. In a PDF file each line is a link.
 
+@for object.edit
 How many levels it has you change with Object Settings in the Format menu, or Enter, on its first line. What you type into the lines is lost with the next update.
 
 INDEX
 
+@for insert.entry insert.index
 Index Entry marks a word for the index: select it, or type another one. A colon makes an entry below another: Mill:Water. Index puts the index itself at the cursor, sorted, in two columns; pages that follow each other become a range, 4-6.
 
 CROSS-REFERENCES
 
+@for insert.ref DLG_WR_REF
 Cross-Reference lists the headings, tables, footnotes and [[write.refs|bookmarks]] of the document. Choose one, and whether to put in its text, its page, or both. What is printed is always the text and the page of that time; in a PDF file it is a link. If the place is gone a ? is printed.
 
+@for insert.bookmark
 Bookmark gives the place at the cursor a name, for references to a place that has none of these.
 
 @topic write.sections Sections and Columns
+@for insert.section DLG_WR_SECTION
 Section Break, under Insert in the Format menu, begins a part of the document that is printed differently: in columns, on other paper, with another header, or with page numbers that begin anew. It goes on to the next section break.
 
   Begins on     a new page, the same page, or the next odd or even one
   Columns       how many, with the gap between them, a line in the gap,
-                and whether the last ones are to end at the same height
+                and whether the last ones are to end at one height
   Number pages from
                 the number of its first page
   Its own paper and margins, its own header and footer
@@ -214,9 +243,11 @@ On the screen the break is a line, and the text below it goes over the whole wid
 
 LINES THAT STAY TOGETHER
 
+@for para.keep
 Keep with Next in the Format menu keeps a paragraph on the page of the one after it; headings are kept so without it. A page does not begin or end with a single line of a paragraph.
 
 @topic write.images Pictures
+@for insert.image DLG_WR_IMAGE
 Picture, under Insert in the Format menu, puts a file with a picture into the document. It has to be an EPS file (Encapsulated PostScript), which most drawing programs write. The document has only the name of the file, counted from its own directory: keep them together.
 
 Width and height are in mm, in or pt. Give one and the other follows; without both the picture has the size its file says.
@@ -226,6 +257,7 @@ On the screen stands a box with the name of the file. Printing on PostScript pri
 @topic write.merge Mail Merge
 Prints a letter, labels or envelopes for each record of an address book. The document has merge fields where the text of the record is to come.
 
+@for doc.merge insert.merge DLG_WR_MERGE DLG_WR_MFIELD
 Mail Merge, under Document in the Tools menu, asks for the file with the data: an address book or other record file, or a CSV file whose first line has the names of the columns. The list shows its fields; Insert Field puts the chosen one at the cursor. Merge Field, under Insert in the Format menu, does the same.
 
   person     the whole name, of an address book
@@ -233,13 +265,16 @@ Mail Merge, under Document in the Tools menu, asks for the file with the data: a
 
 A line on which only empty fields stand is left out. If Cards has the book open, the records are those it shows, in that order. Otherwise choose a group, or a field and the text it must have.
 
+@for DLG_WR_MLOOK
 Preview shows the text for one record after the other. New Document makes one of all texts, To File writes them to a file. Labels are printed several on a sheet: enter how many across and down. For envelopes choose the size.
 
 Data from a database and sending by mail will come with later versions.
 
 @topic write.links Tables and Charts from Calc
+@for insert.link DLG_WR_LINK
 Linked Table or Chart, under Insert in the Format menu, shows cells of a [[calc|Calc]] workbook in the document. Choose the workbook, the sheet, and the range or its name. As a chart, the first row and column give the names if they are texts.
 
+@for links.refresh
 When you open the document, print or export it, the workbook is read again as it was saved last. Refresh Links, under Document in the Tools menu, does so at once. One Undo brings the old values back. If the workbook is missing or the range is gone, GUS says so and the last values stay.
 
 A cell of the table keeps its look, bold for example; what you type into it is replaced the next time. To change a link put the cursor on it and choose the command again. A chart can be deleted like a line. If the document can only be read, nothing is refreshed.
@@ -247,20 +282,24 @@ A cell of the table keeps its look, bold for example; what you type into it is r
 In Markdown, plain text, RTF, LaTeX and troff a chart becomes a line with its title.
 
 @topic write.thesaurus Thesaurus
+@for spell.thesaurus DLG_WR_THES
 Thesaurus in the Tools menu looks up the word at the cursor, or the one selected: other words for it, and its opposites. Choose one and Replace puts it in the place of the word. Look Up goes on from a word in the list, or one that you type.
 
 Words are found with common endings, too: "walked" as walk. What is put in is the basic form. The thesaurus of this version is a small one of about 1,500 English words.
 
 @topic write.style Style Checker
+@for doc.style DLG_WR_CHECKER
 Style Checker in the Tools menu measures the text and looks for phrases that could be better. It is for English. Headings, tables and code are left out.
 
 The list has the usual measures. Kincaid, ARI, Coleman-Liau and SMOG are years at school that a reader needs; Flesch is 100 for very easy and 0 for very hard text. Below them are the lengths of words and sentences, and how many sentences are passive.
 
+@for DLG_WR_REMARK
 Go Through stops at each remark: a wordy or misused phrase, a passive, a word that is there twice, a long sentence. Change puts the suggestion in its place, Next leaves the text. Report writes all of it into a new document.
 
 Phrases of your own go into the file personal.phr in your settings directory: a phrase, a tab, and what to say instead. An empty text means to leave it out, and one that begins with ? is advice.
 
 @topic write.book Books of Several Files
+@for doc.book DLG_WR_BOOK
 A book is a document that names the files with its chapters. Book Chapters, under Document in the Tools menu, lists them: add and remove files, move them up and down, or open one. What else stands in the document, a title page for example, stays where it is.
 
 Printing and export put all chapters together: each begins on a new page, page numbers go on, and page setup, style, contents and index are those of the book. Whole Book makes a new document of it, for the preview for instance. The files are not changed. A chapter that is itself a book is not looked into.
@@ -268,18 +307,22 @@ Printing and export put all chapters together: each begins on a new page, page n
 A file that is missing is named, and nothing is printed.
 
 @topic write.count Word Count
+@for doc.count DLG_WR_COUNT
 Word Count in the Tools menu counts words, characters, sentences and paragraphs in the selected text or, if nothing is selected, in the document. If the document has [[write.suggest|suggestions]] there are three columns: with all that is shown, as if everything were accepted, and as it was.
 
 Reading ease is that of Flesch: 60 to 70 is plain English, less is harder, 30 and below is for specialists. School grade is that of Kincaid: the years at school a reader needs. Both come from the length of sentences and words and are made for English.
 
 @topic write.filter Filter Through
+@for text.filter
 Filter Through in the Tools menu sends the selected text through a command, such as sort, fmt or tr a-z A-Z, and puts what the command writes in its place. Each paragraph is a line. The new text has the style of the first paragraph selected and no other formats. One Undo brings the old text back. If the command fails the text stays as it is. This is not available on DOS.
 
 @topic write.comments Comments
+@for note.add
 A comment is a note on a piece of the text: a question, a remark for a co-author. It is not printed. Select the text and choose Add under Comments in the Tools menu (Alt+M, Esc M on a VT100); without a selection the comment is for the word at the cursor.
 
 Text with a comment is marked. When the cursor rests in it the status line shows who wrote what; (+2) means that there are two more, answers for instance. The mark follows the text wherever it goes. If all of the text is deleted the comment stays at that place.
 
+@for note.list DLG_WR_NOTES
 List shows all comments in the order of the text, answers below what they answer:
 
   Go To      moves to the text of the comment
@@ -289,44 +332,53 @@ List shows all comments in the order of the text, answers below what they answer
              more takes this back
   Delete     removes it with its answers
 
+@for note.next note.prev
 Next and Previous (Alt+], Esc ]) go from comment to comment, and to [[write.suggest|suggestions]], which are in the list as well. Undo works for comments too.
 
 @topic write.suggest Suggesting Changes
+@for sug.mode
 With Suggest Changes, under Suggestions in the Tools menu (Alt+#, Esc # on a VT100), the document stays what it is and your changes are added as suggestions. Others can then see what you would change, and accept or reject it. The status line shows SUG. The same command ends it.
 
 What you type is underlined. What you delete stays, marked as deleted. A bar at the right edge shows lines with suggestions. A new format is shown as it would be. What you change in your own suggestion just changes it.
 
 ACCEPT AND REJECT
 
+@for sug.accept
   Accept (Alt+", Esc ")   the suggestion at the cursor, or all that
                           the selection touches
+@for sug.reject
   Reject (Ctrl+G)         the same: the text becomes what it was
+@for sug.acceptall sug.rejectall DLG_ED_WHOSE
   Accept All, Reject All  those of one author, or of everyone
 
 Alt+] (Esc ]) goes to the next one. List, under Comments in the Tools menu, shows comments and suggestions together with their authors; Accept and Reject are there too, and Reply answers a suggestion. New text in place of old is one suggestion. Undo takes back each of these steps.
 
 THREE VIEWS
 
+@for view.accepted view.original
 As Accepted in the View menu shows the document in another window as if everything were accepted, Original as it was without the suggestions. These windows can only be read. Printing and export ask which of the three you want.
 
 Your name is in the [[settings|settings]].
 
 
 @topic write.versions Versions
+@for file.versions DLG_WR_VERSIONS
 Each time you save changes, the document as it is then stays available as a version. Versions, under Document in the File menu, lists them, the newest first, with who saved it and how many changes were made. Save New saves the document and gives the version a comment, so that you find it again.
 
   View       shows the version in a window of its own. It can only be
              read, but Save As makes a document of it
   Compare    shows the version with all changes since: what is new is
-             underlined, what is gone is struck through. Alt+] (Esc ])
-             goes to the next change; the status line says who made it
-             and when that was saved. The changes are suggestions there:
-             save it as a document to accept or reject them
+             underlined, what is gone is struck through. Alt+]
+             (Esc ]) goes to the next change; the status line says
+             who made it and when that was saved. The changes are
+             suggestions there: save it as a document to accept or
+             reject them
   Restore    makes the document what it was. One Undo takes it back
 
 Versions are kept in the hidden file beside the document, which is not needed to open it. When that file grows beyond the size you give under Keep on disk, the oldest versions are removed as you close the document. 0 keeps none. If another program changes the document, or it is copied without the hidden file, its history begins anew.
 
 @topic write.page Page Setup
+@for file.pagesetup DLG_WR_SETUP
 Sets the paper and its direction and the margins. A length is a number with mm, in or pt; without one it is in millimetres.
 
 Header and footer have three parts, at the left, in the centre and at the right. In them
@@ -342,26 +394,34 @@ Hyphenate divides words at the ends of lines when the document is printed. Kerni
 The settings belong to the document and are saved with it. Undo takes them back. The paper of new documents is one of the [[settings|settings]].
 
 @topic write.preview Preview
+@for file.preview
 Shows page by page how the document will be printed: which lines are on which page, with margins, header and footer. Letters are drawn close to their place; the spacing on paper is finer. Where a line does not fit, its end is cut off; W then shows all of it.
 
+@for preview.next preview.prev
   PgDn, Space    further down, then the next page
   PgUp, -        further up, then the page before
   N, P           next and previous page
+@for preview.first preview.last
   Home, End      first and last page
+@for preview.goto
   G              go to a page by its number
+@for preview.wide
   W              full width: every letter has its place; arrows scroll
   Q              close the preview
 
 @topic write.print Printing
+@for file.print DLG_WR_PRINT
 Printer is the name of a print queue, or on DOS of a port such as LPT1 or COM1. If it is empty the usual printer is used. Choose the default in the [[settings|settings]].
 
 PostScript is for laser printers and sets the text in its real fonts. PCL is for printers of the LaserJet family (LaserJet 4 and later) and uses the fonts in the printer. Epson FX and Epson LQ are for dot matrix printers with 9 and 24 pins, and those that work like them. Plain text is for line printers and works with every printer. If letters with accents come out wrong there, set print.charset as the [[settings|settings]] tell.
 
 If the document has [[write.suggest|suggestions]], choose how to print it: with the suggestions marked and a bar beside them, as if they were accepted, or as it was.
 
+@for file.cancelprint
 Printing goes on in the background while you write; it prints the document as it was when you started. The status line shows the page. Cancel Printing in the Tools menu stops it.
 
 @topic write.export Export
+@for file.export DLG_WR_EXPORT
 Writes the document to a file for others; your document stays as it is.
 
   PDF                 for reading and printing anywhere
@@ -383,6 +443,7 @@ Documents are saved as .gw files, which are readable text. New documents get a n
 
 IMPORT
 
+@for file.import
 Import makes a new document from plain text, Markdown or RTF (not on DOS); opening such a file does the same. The file itself is not changed: Save asks for the name of a .gw file. To write Markdown again use [[write.export|Export]].
 
 SAFETY
@@ -414,7 +475,7 @@ Formats to read are gw, txt, md and rtf; to write also tex, troff, ps, pdf, pcl 
 MAIL MERGE
 
   gus write --merge --data people.grf --out letters.ps letter.gw
-  gus write --merge --data list.csv --labels 3x8 --out l.pdf label.gw
+  gus write --merge --data list.csv --labels 3x8 --out l.pdf l.gw
 
   --where NAME=TEXT  only records with TEXT in the field NAME
   --envelopes SIZE   C6, DL, C5, 10 ...

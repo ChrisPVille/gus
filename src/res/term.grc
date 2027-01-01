@@ -55,6 +55,7 @@ string STR_TM_FLOW2 "RTS/CTS"
 string STR_TM_FLOW3 "Both"
 string STR_TM_NO_NAME "Give the connection a name, without the character ]."
 string STR_TM_NO_LINE "Give the line: COM1 to COM4 on DOS, a device such as\n/dev/tty01 on Unix, or there ! and a command."
+string STR_TM_HIDDEN "%u not shown: the line is not there on this computer"
 string STR_TM_KEEP "keep the connections"
 string STR_TM_DELETE "Delete the connection %s?"
 string STR_TM_LOG "write the capture file"
@@ -125,6 +126,8 @@ menu MENU_TERM
     item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"
@@ -137,6 +140,7 @@ end
 # ---- dialogs ----
 dialog DLG_TM_LIST "Connections" 66 17
   list   ID_TM_LIST     1  1 62 10
+  label  ID_TM_NOTE     2 11 60 ""
   button IDOK           1 13 11 "Connect" default
   button ID_TM_NEW     14 13 10 "&New..."
   button ID_TM_EDIT    26 13 13 "&Change..."

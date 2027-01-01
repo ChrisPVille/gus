@@ -1,20 +1,30 @@
 @topic term The Terminal
+@for term.open
 Term lets you work on another computer through a serial line or a modem, as if you sat at a VT102 terminal with colours. On Unix it can also run a command of this machine, such as cu or telnet.
 
+@for term.menukey
 Choose a [[termconn|connection]] first. From then on every key goes to the other side except F10 (PF1 on a VT100), which opens the menu. Send Menu Key in the Line menu sends that one, too.
+
+@for term.disconnect term.break term.reset
+Disconnect in the File menu gives the line back. Send Break in the Line menu sends the signal that some computers wait for, and Reset clears a screen that noise on the line has left in disorder.
 
 THE SCREEN
 
+@for term.full
 The other side sees 24 lines of 80 columns on a line, and the size of the window for a command of this machine. A window with fewer lines shows the part with the cursor. Full Screen in the View menu uses all of the screen; the menu key leads back.
 
 LOOKING BACK
 
+@for term.back
 Shift+PgUp or Look Back in the View menu shows what has scrolled off the top. The arrows, PgUp, PgDn and Home move; any other key goes on with the work.
 
 KEEPING AND SENDING TEXT
 
+@for term.capture DLG_TM_LOG
   Capture     writes what comes in to a file, until you choose it again
+@for term.text
   Send Text   sends a file as if you typed it; the pause after each line is for programs that lose characters otherwise
+@for term.echo
   Local Echo  shows what you type if the other side does not
 
 Text gets no protection from noise on the line. For files that must arrive unchanged there is [[termfiles|file transfer]].
@@ -26,8 +36,10 @@ THE STATUS LINE
 It shows speed and format of the line and whether a modem has a carrier. "Lost" counts how often characters came faster than this computer took them: choose flow control or a lower speed.
 
 @topic termconn Connections
-The list is kept in the file term.ini in your settings directory. New, Change and Delete work on it, Connect or Enter begins.
+@for term.connect DLG_TM_LIST
+The list is kept in the file term.ini in your settings directory. New, Change and Delete work on it, Connect or Enter begins. What runs on this machine comes first. Lines whose device is not there on this computer are not shown, but stay in the file; on DOS all are shown.
 
+@for DLG_TM_CONN
   Line       COM1 to COM4 on DOS; COM3/3E8/5 for a port at address 3E8 with interrupt 5. On Unix a device such as /dev/tty01, or ! and a command: !cu -l tty02. A ! alone starts your shell.
   Speed, Format   as the other side has them; 8N1 is 8 bits, no parity, one stop bit
   Flow control    how one side asks the other to wait. XON/XOFF works with three wires, RTS/CTS needs a full cable and is better for files
@@ -35,6 +47,7 @@ The list is kept in the file term.ini in your settings directory. New, Change an
 
 MODEMS
 
+@for term.dial term.hangup
 Mark the line if there is a modem on it. Prepare is the command it gets first, for example ATZ. If the connection has a number, Dial in the Line menu calls it, and Hang Up ends the call.
 
 [[cards|Cards]] dials the numbers of your contacts through the first connection that is marked. Your settings file gus.ini may hold two lines for that:
@@ -43,6 +56,7 @@ Mark the line if there is a modem on it. Prepare is the command it gets first, f
   dial.prefix=0,      what comes before each number; a comma waits
 
 @topic termfiles File Transfer
+@for term.sendfile term.receive DLG_TM_XFER
 Files are sent in parts with a checksum, and a part that was spoilt is sent again. Start the program at the other side first: sb, sx or sz to send from there, rb, rx or rz to receive.
 
   ZMODEM   the fastest; it needs the programs sz and rz on this machine, too, and is not there on DOS. It can continue a file that was sent in part

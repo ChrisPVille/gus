@@ -338,8 +338,6 @@ menu MENU_WRITE
     item "&Original" view.original
     separator
     item "&Preview" file.preview
-    item "&Home" desk.home
-    item "&File Manager" desk.files
   end
   popup "Forma&t"
     popup "&Character"
@@ -469,6 +467,8 @@ menu MENU_WRITE
     item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"
@@ -501,6 +501,8 @@ menu MENU_PREVIEW
     item "&Zoom" window.zoom
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"

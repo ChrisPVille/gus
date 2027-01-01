@@ -107,6 +107,50 @@ static void gold_form(void)
     dt_gold("tm_form_vt100");
 }
 
+static int first_line(const char *line)
+{
+    return strcmp(line, "/dev/tty01") == 0 || strcmp(line, "COM1") == 0;
+}
+
+static int no_line(const char *line)
+{
+    (void)line;
+    return 0;
+}
+
+static void see_own(void)
+{
+    if (os_names_83())
+        return;                         /* DOS runs nothing beside GUS */
+    CHECK(dt_sees("This machine"));
+    CHECK(!dt_sees("Serial line") && !dt_sees("Old box"));
+    CHECK(dt_sees("3 not shown"));
+}
+
+/* Lines that this computer does not have stay in the file (UX-100). */
+static void test_hidden(void)
+{
+    static const Step steps[] = {
+        { 0, NULL, see_own }, { 0, "\r", 0 }
+    };
+    TmConn c;
+    TmList *l;
+
+    CHECK(tk_open_tty("vt100", 80, 24, 9600));
+    begin();
+    tm_line_there = no_line;
+    if (!os_names_83()) {
+        SCRIPT(steps);
+        CHECK_EQ(tm_choose(&c), 1);
+        CHECK_STR(c.line, "!");
+    }
+    l = tm_list_load();
+    CHECK(l != NULL && l->n == (u16)(os_names_83() ? 3 : 4));
+    mem_pfree(l);
+    tm_line_there = NULL;
+    end();
+}
+
 /* The list is made, one is added and found again. */
 static void test_list(void)
 {
@@ -122,8 +166,10 @@ static void test_list(void)
     os_remove(path);
     CHECK(tk_open_tty("vt100", 80, 24, 9600));
     begin();
+    tm_line_there = first_line;         /* the modem is not shown */
     SCRIPT(steps);
     CHECK_EQ(tm_choose(&c), 0);
+    tm_line_there = NULL;
     CHECK_EQ(tm_find("old BOX", &c), GE_OK);
     CHECK_STR(c.line, "COM3");
     CHECK_EQ(c.set.baud, 9600);
@@ -444,6 +490,7 @@ int main(int argc, char **argv)
     GT_RUN(test_ini);
     GT_RUN(test_paint);
     GT_RUN(test_list);
+    GT_RUN(test_hidden);
     GT_RUN(test_back);
     GT_RUN(test_capture);
     GT_RUN(test_line);

@@ -6,7 +6,11 @@
  *
  * The topic lies in one gusmem block; a second one holds, for every line on
  * the screen, where it starts in the text and how many links begin before
- * it. Lines are made anew when the width changes.
+ * it. Lines are made anew when the width changes. Of a line that is shown as it
+ * is but does not fit, what is left goes under its last column.
+ *
+ * On the page "index" letters look for an entry, so the letters of the bar do
+ * nothing there.
  */
 #include "gus.h"
 #include "guscore.h"
@@ -21,6 +25,7 @@
 #define BAR 1                   /* rows above the text */
 #define IN_LINK 0x8000          /* in Line.link: starts inside a link */
 #define NO_LINK 0xFFFF
+#define FIND_MAX 24             /* letters typed on the index, and the NUL */
 
 typedef struct Line {
     u16 at;
@@ -42,6 +47,7 @@ typedef struct Help {
     Place here;                 /* sel: link chosen or NO_LINK */
     MemH told;                  /* linear mode: this text, */
     u16 told_top;               /* from here on, was told */
+    char find[FIND_MAX];        /* typed on the index */
     u8 nback;
     Place back[HISTORY];
 } Help;
@@ -59,14 +65,51 @@ static u16 skip_name(const u8 *t, u16 at, u16 len)
     return (u16)(at + 1);
 }
 
-/* Finds the end of the line that starts at `at`: up to `width` cells of a
- * paragraph, or all of a line shown as it is. *link is the state at the
- * start and becomes that of the next line, whose place is returned. */
-static u16 break_line(const u8 *t, u16 at, u16 len, int width, u16 *link)
+/* Where the rest of a line goes that is shown as it is: under its last column
+ * that begins in the left half, else two cells more than the line. Columns are
+ * two or more blanks apart. check_width() in tools/grc.py counts on it. */
+static int hang(const u8 *t, u16 at, u16 len, int width)
 {
-    int asis = t[at] == ' ' && (at == 0 || t[at - 1] == '\n');
-    int x = 0;
+    int x = 0, blanks = 0, col = -1;
+
+    for (; at < len && t[at] != '\n' && x <= width / 2; at++) {
+        if (t[at] == HLP_LINK) {
+            at = (u16)(skip_name(t, at, len) - 1);
+            continue;
+        }
+        if (t[at] == HLP_ENDLINK)
+            continue;
+        if (t[at] == ' ') {
+            blanks++;
+        } else {
+            if (col < 0)
+                col = x + 2;
+            else if (blanks > 1)
+                col = x;
+            blanks = 0;
+        }
+        x++;
+    }
+    return GUS_MAX(0, GUS_MIN(col, width / 2));
+}
+
+/* Columns left free before the row that begins at `at`. */
+static int indent_of(const Help *h, const u8 *t, u16 at, int width)
+{
+    u16 first = at;
+
+    while (first > h->start && t[first - 1] != '\n')
+        first--;
+    return first < at && t[first] == ' ' ? hang(t, first, h->len, width) : 0;
+}
+
+/* Finds the end of the row that starts at `at`, of up to `width` cells, x of
+ * them free. *link is the state at the start and becomes that of the next row,
+ * whose place is returned. */
+static u16 break_line(const u8 *t, u16 at, u16 len, int x, int width, u16 *link)
+{
     u16 space = 0, space_link = 0, l = *link;
+    int words = 0;
 
     while (at < len && t[at] != '\n') {
         if (t[at] == HLP_LINK) {
@@ -79,11 +122,13 @@ static u16 break_line(const u8 *t, u16 at, u16 len, int width, u16 *link)
             at++;
             continue;
         }
-        if (t[at] == ' ' && !asis) {
+        if (t[at] != ' ') {
+            words = 1;
+        } else if (words) {
             space = at;
             space_link = l;
         }
-        if (x == width && !asis) {
+        if (x == width) {
             if (space == 0) {   /* a word longer than the line */
                 *link = l;
                 return at;
@@ -104,15 +149,22 @@ static u16 break_line(const u8 *t, u16 at, u16 len, int width, u16 *link)
 /* Puts the lines into a[], or only counts them if a is NULL. */
 static u16 make_lines(Help *h, const u8 *t, Line *a, int width)
 {
-    u16 at = h->start, link = 0, n = 0;
+    u16 at = h->start, link = 0, n = 0, first = 0;
+    int x = 0;
 
     while (at < h->len && n < LINES_MAX) {
+        if (t[at - 1] == '\n') {
+            first = at;
+            x = 0;
+        } else if (t[first] == ' ' && x == 0) {
+            x = hang(t, first, h->len, width);
+        }
         if (a != NULL) {
             a[n].at = at;
             a[n].link = link;
         }
         n++;
-        at = break_line(t, at, h->len, width, &link);
+        at = break_line(t, at, h->len, x, width, &link);
     }
     h->nlinks = (u16)(link & ~IN_LINK);
     return n;
@@ -177,7 +229,8 @@ static void paint_line(const Help *h, const u8 *t, const Line *a, u16 i,
     u16 at = a[i].at, link = a[i].link, no;
     u16 end = (u16)(i + 1 < h->nlines ? a[i + 1].at : h->len);
 
-    tw_put(h->win, 0, y, ' ', plain);
+    x += indent_of(h, t, at, text_width(h));
+    tw_fill(h->win, 0, y, x, 1, ' ', plain);
     while (at < end && t[at] != '\n') {
         if (t[at] == HLP_LINK) {
             link = (u16)(((link & ~IN_LINK) + 1) | IN_LINK);
@@ -202,13 +255,37 @@ static void paint_line(const Help *h, const u8 *t, const Line *a, u16 i,
         tw_fill(h->win, x, y, width - x, 1, ' ', plain);
 }
 
+static int on_index(const Help *h)
+{
+    return strcmp(h->here.topic, "index") == 0;
+}
+
+/* The words above the text; on the index also what was typed. */
+static void paint_bar(const Help *h)
+{
+    TuiWin *w = h->win;
+    ScrAttr a = tui_attr(TR_MENUBAR);
+    int index = on_index(h), x, n, width = tui_win_width(w);
+
+    tw_put(w, 0, 0, ' ', a);
+    x = 1 + tui_label_draw(w, 1, 0, tui_str(STR_HELP_BAR), a,
+                           index ? a : tui_attr(TR_MENUBAR_HOT));
+    if (x < width)
+        tw_fill(w, x, 0, width - x, 1, ' ', a);
+    if (!index || !h->find[0])
+        return;
+    x += 3;
+    tw_puts(w, x, 0, tui_str(STR_HELP_FOUND), a);
+    n = (int)strlen(tui_str(STR_HELP_FOUND));
+    tw_puts(w, x + n, 0, h->find, tui_attr(TR_MENUBAR_HOT));
+}
+
 static void help_paint(TuiWin *w)
 {
     const Help *h = (const Help *)tui_win_data(w);
-    ScrAttr a = tui_attr(TR_MENUBAR);
     const u8 *t = NULL;
     const Line *lines = NULL;
-    int y, y1, x, width = tui_win_width(w);
+    int y, y1, width = tui_win_width(w);
     u16 i;
 
     if (h->nlines > 0) {
@@ -218,11 +295,7 @@ static void help_paint(TuiWin *w)
     for (tw_dirty_rows(w, &y, &y1); y < y1; y++) {
         i = (u16)(h->here.top + y - BAR);
         if (y < BAR) {
-            tw_put(w, 0, y, ' ', a);
-            x = 1 + tui_label_draw(w, 1, y, tui_str(STR_HELP_BAR), a,
-                                   tui_attr(TR_MENUBAR_HOT));
-            if (x < width)
-                tw_fill(w, x, y, width - x, 1, ' ', a);
+            paint_bar(h);
         } else if (i < h->nlines) {
             paint_line(h, t, lines, i, y);
         } else {
@@ -342,18 +415,25 @@ static void step(Help *h, int d)
 
 /* ================= topics ================= */
 
-int tui_help_has(const char *topic)
+/* The keys on the last line. A popup lies over what the menu says there. */
+static void show_keys(const Help *h)
 {
-    OsFile f = tui_hlp_open();
-    u32 at;
-    u16 len;
-    int r;
+    char buf[100], key[16];
+    u16 id = (u16)(on_index(h) ? STR_HELP_KEYS_INDEX : STR_HELP_KEYS);
 
-    if (f < 0)
-        return 0;
-    r = tui_hlp_find(f, topic, &at, &len);
-    os_close(f);
-    return r == GE_OK;
+    if (h->modal != NULL) {
+        tui_key_name(SK_ESC, key, sizeof key);
+        tui_status_over(NULL);
+    } else if (on_index(h)) {
+        tui_key_label(CMD_WINDOW_CLOSE, KC_EDIT, key, sizeof key);
+    } else {
+        gus_strlcpy(key, "L", sizeof key);
+    }
+    gus_fmt(buf, sizeof buf, tui_str(id), key);
+    if (h->modal != NULL)
+        tui_status_over(buf);
+    else if (tui_win_active() == h->win)
+        tui_status_hint(buf);
 }
 
 /* Reads a topic into a new block. */
@@ -395,6 +475,7 @@ static int present(Help *h)
     mem_unlock(h->text);
     gus_fmt(title, sizeof title, tui_str(STR_HELP_TITLE), head);
     tui_win_set_title(h->win, title);
+    show_keys(h);
     return layout(h);
 }
 
@@ -424,6 +505,7 @@ static int show(Help *h, const char *name)
     gus_strlcpy(h->here.topic, name != NULL ? name : "contents", HLP_NAME);
     h->here.top = 0;
     h->here.sel = NO_LINK;
+    h->find[0] = 0;
     return h->win != NULL ? present(h) : GE_OK;
 }
 
@@ -445,6 +527,19 @@ static void visit(Help *h, const char *name)
         h->nback--;
     }
     h->back[h->nback++] = old;
+}
+
+/* Shows the line that begins at a place in the text, if possible at the top. */
+static void go_to(Help *h, u16 at)
+{
+    const Line *a = (const Line *)mem_lock(h->lines);
+    u16 i = 0;
+
+    at = (u16)(at + h->start);
+    while (i + 1 < h->nlines && a[i + 1].at <= at)
+        i++;
+    mem_unlock(h->lines);
+    scroll_to(h, i);
 }
 
 static void go_back(Help *h)
@@ -512,6 +607,100 @@ static int letter(Help *h, int c)
         return 1;
     }
     return 0;
+}
+
+/* The shown text of a link. */
+static void link_name(const Help *h, u16 link, char *buf, u16 size)
+{
+    const u8 *t = (const u8 *)mem_lock(h->text);
+    u16 at, n = 0;
+
+    for (at = h->start; at < h->len; at++)
+        if (t[at] == HLP_LINK && link-- == 0)
+            break;
+    for (at = skip_name(t, at, h->len);
+         at < h->len && t[at] != HLP_ENDLINK && n + 1 < size; at++)
+        buf[n++] = (char)(t[at] == '\n' ? ' ' : t[at]);
+    buf[n] = 0;
+    mem_unlock(h->text);
+}
+
+/* The first entry that begins with what was typed, or else has it inside. */
+static u16 entry(const Help *h)
+{
+    const u8 *t = (const u8 *)mem_lock(h->text);
+    u16 at, k, i = 0, n = (u16)strlen(h->find), inside = NO_LINK, hit = NO_LINK;
+    int first;
+
+    for (at = h->start; at < h->len && hit == NO_LINK; i++) {
+        while (at < h->len && t[at] != HLP_LINK)
+            at++;
+        if (at == h->len)
+            break;
+        at = skip_name(t, at, h->len);
+        for (first = 1; at + n <= h->len && t[at] != HLP_ENDLINK; at++) {
+            for (k = 0; k < n && gus_tolower(t[at + k]) == (u8)h->find[k]; k++)
+                ;
+            if (k == n && first) {
+                hit = i;
+                break;
+            }
+            if (k == n && inside == NO_LINK)
+                inside = i;
+            first = 0;
+        }
+    }
+    mem_unlock(h->text);
+    return hit != NO_LINK ? hit : inside;
+}
+
+static void find_shown(Help *h)
+{
+    tui_win_invalidate(h->win, 0, 0, 0, BAR);
+}
+
+/* A character typed on the index. Returns 0 if it is none to look for. */
+static int search(Help *h, u16 c)
+{
+    u16 n = (u16)strlen(h->find), hit;
+    int line;
+
+    if (c < ' ' || c > 0xFF || c == 0x7F || (c == ' ' && n == 0))
+        return 0;
+    hit = NO_LINK;
+    if (n < FIND_MAX - 1) {
+        h->find[n] = (char)gus_tolower(c);
+        h->find[n + 1] = 0;
+        hit = entry(h);
+    }
+    if (hit == NO_LINK) {
+        h->find[n] = 0;
+        scr_bell();
+    } else {
+        line = link_line(h, hit);       /* with those behind it */
+        if (line < h->here.top || line + 3 > h->here.top + text_height(h))
+            scroll_to(h, line - 1);
+        choose(h, hit);
+        find_shown(h);
+    }
+    return 1;
+}
+
+/* Keys of the search: Bksp takes a letter away, Esc all of them; any key that
+ * moves ends it. */
+static int search_key(Help *h, u16 key)
+{
+    u16 n = (u16)strlen(h->find);
+
+    if (n == 0)
+        return key == '-' && search(h, key);
+    if (key >= ' ' && key <= 0xFF)
+        return search(h, key);
+    h->find[key == SK_BKSP ? n - 1 : 0] = 0;
+    find_shown(h);
+    if (key == SK_BKSP && n > 1)
+        choose(h, entry(h));
+    return key == SK_BKSP || key == SK_ESC;
 }
 
 /* Moves through the text. Returns 0 if the key means nothing here. */
@@ -592,6 +781,7 @@ static u16 link_at(const Help *h, int x, int y)
     at = a[i].at;
     link = a[i].link;
     end = (u16)(i + 1 < h->nlines ? a[i + 1].at : h->len);
+    col += indent_of(h, t, at, text_width(h));
     while (at < end) {
         if (t[at] == HLP_LINK) {
             link = (u16)(((link & ~IN_LINK) + 1) | IN_LINK);
@@ -631,22 +821,6 @@ static int mouse(Help *h, const TuiEvent *ev)
         follow(h);
     }
     return 1;
-}
-
-/* The shown text of a link. */
-static void link_name(const Help *h, u16 link, char *buf, u16 size)
-{
-    const u8 *t = (const u8 *)mem_lock(h->text);
-    u16 at, n = 0;
-
-    for (at = h->start; at < h->len; at++)
-        if (t[at] == HLP_LINK && link-- == 0)
-            break;
-    for (at = skip_name(t, at, h->len);
-         at < h->len && t[at] != HLP_ENDLINK && n + 1 < size; at++)
-        buf[n++] = (char)(t[at] == '\n' ? ' ' : t[at]);
-    buf[n] = 0;
-    mem_unlock(h->text);
 }
 
 /* Linear mode: a page of a new topic, the rows that scrolling brings, and the
@@ -692,10 +866,18 @@ static int help_event(TuiWin *w, const TuiEvent *ev)
         help_line(h, ev->key);
         return 0;
     }
+    if (ev->type == TUI_EV_FOCUS) {
+        show_keys(h);
+        return 0;
+    }
+    if (ev->type == TUI_EV_BLUR) {
+        tui_status_hint("");
+        return 0;
+    }
     if (ev->type == TUI_EV_KEY)
-        r = move_key(h, ev->key);
+        r = (on_index(h) && search_key(h, ev->key)) || move_key(h, ev->key);
     else if (ev->type == TUI_EV_CHAR)
-        r = letter(h, ev->key);
+        r = on_index(h) ? search(h, ev->key) : letter(h, ev->key);
     else if (ev->type == TUI_EV_MOUSE)
         r = mouse(h, ev);
     else if (ev->type == TUI_EV_RESIZE)
@@ -761,7 +943,7 @@ static int popup_event(TuiModal *m, const ScrEvent *ev)
         return ev->mouse == SM_PRESS && tui_win_at(ev->x, ev->y) != h->win;
     if (ev->type != SCR_EV_KEY)
         return 0;
-    if (key == SK_ESC) {
+    if (key == SK_ESC && !(on_index(h) && h->find[0])) {
         m->done = 1;
         return 1;
     }
@@ -796,15 +978,25 @@ static int open_win(Help *h, int popup)
     return present(h);
 }
 
-/* Shows a topic in a new window; a popup until the user closes it. */
-static int open_help(const char *topic, int popup)
+/* Shows a topic in a new window, from a place on; a popup until the user
+ * closes it. */
+static int open_help(const char *topic, u16 at, int popup)
 {
     Help *h = (Help *)mem_pcalloc(sizeof *h);
     Popup p;
+    char keys[100];
+    const char *over = tui_status_is_over();
     int r;
 
     if (h == NULL)
         return GE_NOMEM;
+    if (over != NULL)
+        gus_strlcpy(keys, over, sizeof keys);
+    memset(&p, 0, sizeof p);
+    p.m.event = popup_event;
+    p.h = h;
+    if (popup)
+        h->modal = &p.m;
     r = show(h, topic);
     if (r == GE_OK)
         r = open_win(h, popup);
@@ -813,13 +1005,12 @@ static int open_help(const char *topic, int popup)
         mem_pfree(h);
         return r;
     }
-    if (r == GE_OK && popup) {
-        memset(&p, 0, sizeof p);
-        p.m.event = popup_event;
-        p.h = h;
-        h->modal = &p.m;
+    if (r == GE_OK && at > 0)
+        go_to(h, at);
+    if (r == GE_OK && popup)
         tui_modal_run(&p.m);
-    }
+    if (popup)
+        tui_status_over(over != NULL ? keys : NULL);
     if (r != GE_OK || popup)
         tui_win_destroy(h->win);        /* frees h */
     else
@@ -827,7 +1018,7 @@ static int open_help(const char *topic, int popup)
     return r;
 }
 
-void tui_help(const char *topic)
+static void help_at(const char *topic, u16 at)
 {
     int popup = tui_modal() != NULL, r = GE_OK;
 
@@ -836,9 +1027,11 @@ void tui_help(const char *topic)
     if (viewer != NULL && !popup) {
         tui_win_activate(viewer->win);
         visit(viewer, topic);
+        if (at > 0)
+            go_to(viewer, at);
         put_cursor(viewer);
     } else {
-        r = open_help(topic, popup);
+        r = open_help(topic, at, popup);
     }
     if (r != GE_OK)
         tui_error(tui_str(STR_CANNOT_HELP), r);
@@ -852,13 +1045,54 @@ const char *tui_help_context(const char *topic)
     return old;
 }
 
-void tui_help_here(const char *dflt)
+/* The place for a command or dialog: 1 if there is one. */
+static int place(u16 what, char *name, u16 *at)
+{
+    OsFile f = tui_hlp_open();
+    TuiWin *w = tui_wins;
+    int r;
+
+    if (f < 0)
+        return 0;
+    while (w != NULL && (w->flags & TW_POPUP))
+        w = w->next;
+    r = tui_hlp_place(f, what, w != NULL ? w->cls->name : "", name, at);
+    os_close(f);
+    return r == GE_OK;
+}
+
+void tui_help(const char *topic)
+{
+    help_at(topic, 0);
+}
+
+void tui_help_here(void)
 {
     TuiWin *w = tui_win_active();
 
-    if (context != NULL)
-        dflt = context;
-    else if (dflt == NULL && w != NULL)
-        dflt = w->cls->name;
-    tui_help(dflt);
+    help_at(context != NULL || w == NULL ? context : w->cls->name, 0);
+}
+
+void tui_help_command(u16 cmd)
+{
+    char name[HLP_NAME];
+    u16 at = 0;
+
+    if (cmd != 0 && place(cmd, name, &at))
+        help_at(name, at);
+    else
+        help_at("menus", 0);
+}
+
+void tui_help_dialog(u16 dlg)
+{
+    char name[HLP_NAME];
+    u16 at = 0;
+
+    if ((dlg != 0 && place((u16)(HLP_DIALOG | dlg), name, &at)) ||
+        (tui_cmd_now != 0 && place(tui_cmd_now, name, &at) &&
+         (context == NULL || strcmp(context, name) == 0)))
+        help_at(name, at);
+    else
+        help_at(context != NULL ? context : "dialogs", 0);
 }

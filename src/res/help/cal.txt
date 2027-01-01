@@ -1,21 +1,32 @@
 @topic cal Calendar
+@for cal.open
 Cal keeps your appointments. Your own calendar is the file cal.grf in the directory gus of your home directory (GUSDATA on DOS); it is made when you first use it. You can have several, such as one for work and one for the family: they are shown together, each event with the mark of its calendar.
 
   PC           VT100
   arrows       arrows      go to another day or event
+@for cal.next cal.prev
   PgUp, PgDn   Alt+Up, Dn  the month, week or day before or after (also p and n)
+@for cal.day cal.week cal.month cal.agenda
   d w m a      d w m a     show the day, the week, the month or the agenda
+@for cal.today
   t            t           today
+@for cal.goto
   g            g           go to a date
+@for cal.edit
   Enter        Enter       open the day, or change the event
   Ins, F7      Esc 7       [[cal.edit|a new event]]
+@for cal.delete
   Del, F8      Esc 8       delete the event
+@for cal.duplicate
   F5           Esc 5       a new event that begins as a copy
+@for cal.notes
   F3           Esc 3       write notes
+@for cal.find DLG_CL_FIND
   Ctrl+F, /    Ctrl+F, /   find an event
   F4           Esc 4       choose the calendars that are shown
   f            f           find the [[cal.free|next free time]]
   F6           Esc 6       [[cal.meeting|notes of a meeting]]
+@for cal.journal
   j            j           the journal page of the day
   Ctrl+Z       Ctrl+Z      take back the last change
   Ctrl+W       Ctrl+W      save
@@ -27,6 +38,7 @@ The agenda lists the events of six weeks. In the day view Enter on an hour witho
 See also [[cal.edit|Events]], [[cal.repeat|Repeating Events]], [[cal.cals|Several Calendars]], [[cal.people|Attendees and Invitations]], [[cal.zones|Time Zones and Working Hours]], [[cal.print|Printing]] and [[cal.import|Import and Export]].
 
 @topic cal.edit Events
+@for cal.new DLG_CL_EVENT
 Dates can be typed as 2026-12-29, 12-29, today, tomorrow or +7 (days from today); the button behind the field shows a calendar to choose from. Times are typed as 9:30, 930 or 14. An event without an end time has no length. All day is for birthdays and holidays; such an event can last several days.
 
 A reminder is shown on the bottom line, with a beep, while GUS runs, whichever tool you are using. If GUS did not run at that time, it comes when you start it next, up to two days later. The reminders of the next month are known in advance; for that Cal has to be used once in a month.
@@ -34,6 +46,7 @@ A reminder is shown on the bottom line, with a beep, while GUS runs, whichever t
 Private marks an event that others are not to read. It goes along when you export the calendar.
 
 @topic cal.repeat Repeating Events
+@for DLG_CL_REPEAT
 Choose how often under Repeats, or press Change for more: every second week, several days of the week, the last Friday of the month, an end.
 
 When you change or delete a repeating event, Cal asks whether you mean only this date, all of them, or this one and all later ones. With the last answer the event ends before this date and another one begins there. A date that you have changed stays as it is when you change the others later, but moves along if the whole series moves to another day. Deleting all dates deletes it, too.
@@ -41,6 +54,7 @@ When you change or delete a repeating event, Cal asks whether you mean only this
 A date can also be left out by deleting it: choose Only.
 
 @topic cal.cals Several Calendars
+@for cal.calendars DLG_CL_CALS DLG_CL_NAME
 All calendars in your directory for personal data are shown together, up to eight. Calendars in the File menu shows a list: there you can hide one, give it another name and mark, or begin a new one. New events go to the first calendar that is shown, unless you choose another one in the dialog.
 
 @full
@@ -52,28 +66,36 @@ A calendar file that lies elsewhere opens in a window of its own.
 Weeks begin on Monday. The line week.begin = 0 in the file of settings makes them begin on Sunday. Weeks are numbered as in ISO 8601.
 
 @topic cal.people Attendees and Invitations
+@for DLG_CL_PEOPLE
 Attendees in the dialog of an event shows who takes part. Type a name with an address, Ada Lovelace <ada@example.org>, and press Add, or choose from Cards; a group adds all who are in it. Answer changes what is known about the highlighted one: yes, no, maybe, or not yet.
 
+@for cal.invite
 GUS cannot send mail yet. Write Invitation in the File menu writes the event to a file, which you send with your mail program; other calendar programs and telephones understand it. When an answer comes back as such a file, Import it: the event is not added again, but the answer appears behind the name.
 
 An invitation from somebody else is imported in the same way. A later version of it changes the event; an older one, imported again by mistake, does not, and GUS says so.
 
 @topic cal.meeting Notes of a Meeting
+@for cal.meeting
 F6 (Esc 6) opens a page of Notes for the highlighted event, in the notebook meetings. It is made the first time, with date, place and attendees, and the notes of the event as the agenda; a link on it leads back to the event. How the page looks says the template meeting, see [[notes.templates|Templates]].
 
 @topic cal.free Free Time and Holidays
+@for cal.free
 Next Free Time in the Event menu (f) asks for a number of minutes, and goes to the first time from now, or from the day shown, when nothing is in your calendars: within working hours, not at a weekend or on a holiday. The dialog of a new event opens for it; Esc leaves it.
 
+@for cal.holidays
 Add Holidays in the Tools menu makes a calendar of holidays from rules, for good: the third Monday of January, the 25th of December. Days that move with Easter are not in it: add them yourself. In the list of calendars (F4) the button Holidays turns the marking as a calendar of holidays off and on; while it is on, its days are shown but not changed.
 
 @topic cal.zones Time Zones and Working Hours
+@for cal.options DLG_CL_OPTIONS
 Hours and Time Zone in the Tools menu says when you work, which is the time that Next Free Time looks at, and where you are. On Unix the time zone is that of the system if you choose none. On DOS choose one, or there is no zone, and all times are taken as they are. The day that Desk shows goes by it, too.
 
 An event can be in a zone of its own, such as a talk in Tokyo: Time Zone in its dialog. Its times are typed and kept as the clocks there show them, and the calendar shows them as yours do, summer time included. Events without a zone stay at the time on your clock wherever you go.
 
+@for DLG_CL_ZONE
 A zone is chosen by name, Europe/Berlin or just berlin, or typed as a distance from Greenwich, such as +2 or -3:30.
 
 @topic cal.print Printing a Calendar
+@for file.print DLG_CL_PRINT
 Print writes pages for days, weeks, months or the agenda, beginning with the one that is shown. How many says for how many days, weeks or months; for the agenda it is weeks. Calendars that are hidden are not printed.
 
 If you give a file, the pages go there and not to the printer. A name that ends in .ps, .pdf, .pcl or .prn chooses the format.
@@ -81,6 +103,7 @@ If you give a file, the pages go there and not to the printer. A name that ends 
 Printing goes on in the background while you work, with what there was when you started; a notification tells when it is done.
 
 @topic cal.import Import and Export
+@for cal.import cal.export
 Cal reads and writes iCalendar files (.ics), as other calendar programs and telephones do, and tables (.csv). Import adds the events to a calendar. An event that is there already, as it came from the same source, is replaced. One Undo takes back the whole import.
 
 Events of other zones keep their zone and are shown in yours; see [[cal.zones|Time Zones]]. A rule for repeating that Cal does not know is kept in the file, but only the first date is shown.

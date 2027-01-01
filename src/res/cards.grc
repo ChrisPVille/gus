@@ -199,9 +199,6 @@ menu MENU_CARDS
     item "&Category..." cards.category
     item "Show &All" cards.all
     item "&Sort..." cards.sort
-    separator
-    item "&Home" desk.home
-    item "File &Manager" desk.files
   end
   popup "Too&ls"
     item "&Fields..." cards.fields
@@ -224,6 +221,8 @@ menu MENU_CARDS
     item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"

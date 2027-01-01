@@ -12,6 +12,12 @@ Text shown like [[help|this]] leads to another page.
   I                 [[index|all pages in alphabetical order]]
   L                 close the help window
 
+The last line of the screen has the most important ones.
+
+On the page Index type the first letters of what you look for: the highlight goes to the first line that begins with them, or has them inside. Bksp takes a letter back. So C, I, B and L do nothing else there: use Bksp to go back.
+
+F1 on a highlighted line of a menu opens the page where that command is described, at the place, and F1 in a dialog the page about the dialog.
+
 Help is a window like any other: move to your work with Next Window and come back later. Opened from a dialog or a menu it stays in front until you close it with Esc or L.
 
 @topic menus Menus
@@ -25,7 +31,7 @@ F10 (PF1 on a VT100) opens the menu bar. Alt and the marked letter of a title op
 
 A line drawn dim cannot be used at the moment. A mark in front of a line says that it is switched on. The key at the right runs the command without the menu.
 
-The last line of the screen explains the highlighted command. All commands, also those in no menu, are in the [[palette|command palette]].
+The last line of the screen explains the highlighted command, and F1 (PF2) opens the page about it. All commands, also those in no menu, are in the [[palette|command palette]].
 
 @topic dialogs Dialogs
 A dialog asks for what a command needs to know.
@@ -58,6 +64,7 @@ A field with an arrow at its end opens a list with Down. Enter takes the highlig
 See also [[files|choosing files]].
 
 @topic files Choosing Files
+@for DLG_FILE
 The list shows directories first, with a / after the name, and then the files of the kinds the command can use. Enter on a directory opens it; the line .. leads to the directory above.
 
 You can type into File name as well:
@@ -72,6 +79,7 @@ When saving, a name without an extension gets the usual one, and GUS asks before
 Names starting with a dot are not listed, but can be typed. A very large directory is shown in part.
 
 @topic palette The Command Palette
+@for app.palette DLG_PALETTE
 Alt+F10 (PF4 on a VT100) lists every command of GUS. Type a part of its title or name, in small or capital letters, and the list shrinks to those that contain it. Up and Down choose, Enter runs the command.
 
 The list shows the title, the name used in [[macros]] and key maps, and the key, so this is also the way to find out about keys.
@@ -84,6 +92,7 @@ Some commands ask for an argument, such as a file name. You can type the full na
 @topic macros Macros
 A macro is a list of commands that GUS can repeat.
 
+@for macro.record macro.stop macro.play
 Run Record Macro from the [[palette|command palette]], give it a name and work as usual. Run Stop Recording at the end, and Play Macro whenever you need it.
 
 WHAT IS RECORDED

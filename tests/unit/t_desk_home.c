@@ -4,6 +4,8 @@
 #include "gtest.h"
 #include "t_desk.h"
 #include "t_noted.h"
+#include "appacc.h"
+#include "appman.h"
 
 /* ---- home ---- */
 
@@ -13,7 +15,9 @@ static void test_empty(void)
     CHECK(dt_sees("GUS Desk"));
     CHECK(dt_sees("Thursday, 2026-03-05"));
     CHECK(dt_sees("Recent documents"));
-    CHECK(dt_sees("Tasks due"));
+    CHECK(dt_sees("Due soon"));
+    CHECK(!dt_sees("Mail"));
+    CHECK(dt_sees("GUS 1.0"));
     CHECK(dt_sees("(none)"));
     CHECK(dt_sees("[ Toy ]"));
     CHECK(dt_sees("[ Settings ]"));
@@ -195,13 +199,21 @@ static void test_open_new(void)
 
 /* ---- settings ---- */
 
+/* Only a CMMC-68 has the card (UX-037). */
+#if defined(__NetBSD__) && defined(__m68k__)
+#define FPU_LINE 1
+#else
+#define FPU_LINE 0
+#endif
+
 static void see_settings(void)
 {
     if (tt_vt.cells != NULL)
         dt_gold("desk_set_vt100");
     CHECK(dt_sees("Theme:"));
     CHECK(dt_sees("Print queue") || dt_sees("Printer:"));
-    CHECK(dt_sees("FPU card: turned off"));
+    CHECK(FPU_LINE == dt_sees("FPU card: turned off"));
+    CHECK(dt_sees("Plain text") || dt_sees("PostScript"));
 }
 
 static void test_settings(void)
@@ -243,11 +255,41 @@ static void test_settings(void)
     td_end();
 }
 
+static void see_keep(void)
+{
+    CHECK(dt_sees("History Settings"));
+    CHECK(dt_sees("KB of history"));
+}
+
+/* The other settings are reached from here; days ahead are kept. */
+static void test_settings_more(void)
+{
+    static const Step keep[] = {
+        { SK_ALT | 's', 0, 0 }, { 0, 0, see_keep }, { SK_ESC, 0, 0 },
+        { 0, 0, see_settings }, { SK_ESC, 0, 0 }
+    };
+    static const Step days[] = {
+        { SK_ALT | 'u', 0, 0 }, { '1', 0, 0 }, { '4', 0, 0 },
+        { SK_ENTER, 0, 0 }
+    };
+
+    app_setting_set("fpu", "off");
+    td_mem();
+    CHECK_EQ(dk_days(), 7);
+    ASKING(keep, td_cmd(CMD_DESK_SETTINGS, NULL));
+    CHECK_STR(app_setting("desk.days", "none"), "none");
+    ASKING(days, td_cmd(CMD_DESK_SETTINGS, NULL));
+    CHECK_EQ(dk_days(), 14);
+    app_setting_set("desk.days", NULL);
+    app_setting_set("fpu", "auto");
+    td_end();
+}
+
 static const char *fpu_text;
 
 static void see_fpu(void)
 {
-    CHECK(dt_sees(fpu_text));
+    CHECK(FPU_LINE == dt_sees(fpu_text));
 }
 
 /* The dialog says what the card is used for. */
@@ -291,6 +333,67 @@ static void test_help(void)
     td_end();
 }
 
+/* ---- paths (UX-015) ---- */
+
+static void test_paths(void)
+{
+    static char ann[] = "HOME=/home/ann", back[] = "HOME=.";
+    char buf[40];
+
+    app_dir_text(buf, sizeof buf, "/usr/share/", 11);
+    CHECK_STR(buf, "/usr/share");
+    app_dir_text(buf, sizeof buf, "/", 1);
+    CHECK_STR(buf, "/");
+    app_dir_text(buf, 11, "/usr/share/dict/", 16);
+    CHECK_STR(buf, ">hare/dict");
+    if (os_names_83())
+        return;
+    putenv(ann);
+    app_dir_text(buf, sizeof buf, "/home/ann/gus/", 14);
+    CHECK_STR(buf, "~/gus");
+    app_dir_text(buf, sizeof buf, "/home/ann", 9);
+    CHECK_STR(buf, "~");
+    app_dir_text(buf, 8, "/home/ann/gus/letters", 21);
+    CHECK_STR(buf, ">etters");
+    app_dir_text(buf, sizeof buf, "/home/anna", 10);    /* another one's */
+    CHECK_STR(buf, "/home/anna");
+    putenv(back);
+}
+
+/* ---- About GUS (UX-034) ---- */
+
+static void about_fixed(char *buf, u16 size)
+{
+    gus_fmt(buf, size, tui_str(STR_AB_ABOUT), "1.0", "Unix", "vt100", 80, 24,
+            1234UL, 2048UL, "~/.gus", "~/gus");
+}
+
+static void see_about(void)
+{
+    if (tt_vt.cells != NULL && !os_names_83())
+        dt_gold("desk_about_vt100");
+    CHECK(dt_sees("About GUS"));
+    CHECK(dt_sees("Edition:"));
+    CHECK(dt_sees("KB free of"));
+    CHECK(dt_sees("General Public License, version 3"));
+}
+
+static void test_about(void)
+{
+    static const Step look[] = { { 0, 0, see_about }, { SK_ESC, 0, 0 } };
+    static char buf[700];
+
+    app_about_text(buf, sizeof buf);
+    CHECK(strstr(buf, GUS_VERSION_STR) != NULL);
+    CHECK(strstr(buf, os_names_83() ? "DOS" : "Unix") != NULL);
+    td_mem();
+    app_about_text(buf, sizeof buf);
+    CHECK(strstr(buf, "80 by 25") != NULL);
+    app_acc_init();
+    ASKING(look, td_cmd(CMD_APP_ABOUT, NULL));
+    td_end();
+}
+
 /* ---- the terminal ---- */
 
 static void test_golden(void)
@@ -298,6 +401,7 @@ static void test_golden(void)
     static const Step escape[] = {
         { 0, 0, see_settings }, { 0, "\033", 0 }
     };
+    static const Step about[] = { { 0, 0, see_about }, { 0, "\033", 0 } };
 
     char path[GUS_PATH_MAX];
 
@@ -318,6 +422,10 @@ static void test_golden(void)
     td_cmd(CMD_EDIT_DOWN, NULL);
     dt_bytes("next recent document", 120);
     ASKING(escape, td_cmd(CMD_DESK_SETTINGS, NULL));
+    app_acc_init();
+    app_about_fill = about_fixed;
+    ASKING(about, td_cmd(CMD_APP_ABOUT, NULL));
+    app_about_fill = app_about_text;
     td_end();
 }
 
@@ -331,7 +439,10 @@ int main(int argc, char **argv)
     GT_RUN(test_run);
     GT_RUN(test_open_new);
     GT_RUN(test_settings);
+    GT_RUN(test_settings_more);
     GT_RUN(test_fpu);
+    GT_RUN(test_paths);
+    GT_RUN(test_about);
     GT_RUN(test_help);
     GT_RUN(test_golden);
     tk_end();

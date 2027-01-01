@@ -726,6 +726,47 @@ static void gold_names(void) { dt_gold("calc_names_vt100"); }
 static void gold_print(void) { dt_gold("calc_print_vt100"); }
 static void gold_menu(void) { dt_gold("calc_menu_vt100"); }
 
+static void see_sorting(void)
+{
+    CHECK_STR(tui_win_title(tui_win_active()), "Help: Sorting");
+}
+
+static void see_finding(void)
+{
+    CHECK_STR(tui_win_title(tui_win_active()), "Help: Find and Replace");
+    CHECK(dt_sees("row by row"));       /* of Calc, not that of Write */
+}
+
+/* F1 on a line of a menu and in a dialog leads to its page (UX-049). */
+static void test_help(void)
+{
+    static const Step menu[] = {
+        { 0, "\033d", 0 }, { 0, "\033OQ", 0 }, { 0, 0, see_sorting },
+        { 0, "l", 0 }, { 0, "\033", 0 }, { 0, "\033", 0 }
+    };
+    static const Step sort[] = {
+        { 0, "\033OQ", 0 }, { 0, 0, see_sorting }, { 0, "l", 0 },
+        { 0, "\033", 0 }
+    };
+    static const Step find[] = {
+        { 0, "\033OQ", 0 }, { 0, 0, see_finding }, { 0, "l", 0 },
+        { 0, "\033", 0 }
+    };
+
+    if (os_names_83())
+        return;                 /* the file is where the program lies */
+    cw_open_tty();
+    new_book();
+    send("3\r");
+    send("1\r");
+    cw_go("A1:A2");
+    RUN(menu);
+    ASKING(sort, tui_cmd(CMD_CALC_SORT, NULL));
+    ASKING(find, tui_cmd(CMD_EDIT_FIND, NULL));
+    drop_book();
+    cw_close();
+}
+
 /* The dialogs on a VT100. */
 static void test_dialogs(void)
 {
@@ -920,6 +961,7 @@ int main(int argc, char **argv)
     GT_RUN(test_bytes);
     GT_RUN(test_keys);
     GT_RUN(test_dialogs);
+    GT_RUN(test_help);
     GT_RUN(test_save_cancelled);
     GT_RUN(test_locked);
     GT_RUN(test_goldens);

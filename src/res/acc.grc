@@ -70,7 +70,7 @@ end
 
 string STR_AC_TITLE "Calculator"
 string STR_AC_WRONG "This is not a formula: look near character %u"
-string STR_AC_HINT "Like in Calc, ANS is the last result: 12*(3+4), ANS*1.19"
+string STR_AC_HINT "ANS is the last result: 12*(3+4), ANS*1.19"
 string STR_AC_NOMATH "The calculator needs MATH.OVL, which is not installed."
 string STR_AC_NOTHING "There is no result yet"
 string STR_AH_CODE "%c   %d (hexadecimal %X)"

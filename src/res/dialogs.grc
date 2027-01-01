@@ -21,6 +21,10 @@ string STR_CANNOT_DIR "read the directory"
 string STR_CANNOT_OPEN "open %s"
 string STR_HELP_TITLE "Help: %s"
 string STR_HELP_BAR "&Contents   &Index   &Back   C&lose"
+string STR_HELP_FOUND "Find: "
+# The last line while help is open. %s: the key that closes it.
+string STR_HELP_KEYS "~Tab~ Link  ~Enter~ Follow  ~B~ Back  ~C~ Contents  ~I~ Index  ~%s~ Close"
+string STR_HELP_KEYS_INDEX "~Letters~ Find  ~Tab~ Link  ~Enter~ Follow  ~Bksp~ Back  ~%s~ Close"
 
 # ---- file dialog ----
 string STR_REPLACE "%s exists already.\nReplace it?"

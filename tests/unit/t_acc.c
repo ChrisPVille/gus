@@ -65,6 +65,7 @@ static void test_values(void)
 
 static void first_result(void)
 {
+    CHECK(dt_sees("12*(3+4), ANS*1.19 "));      /* the hint, all of it */
     CHECK(dt_sees("12*(3+4) = 84"));
 }
 

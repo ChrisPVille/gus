@@ -138,7 +138,7 @@ string STR_HOME_UNSAVED "%u unsaved document%{|s} from last time"
 string STR_HOME_LN_UNSAVED "Unsaved documents"
 string STR_HOME_RECENT "Recent documents"
 string STR_HOME_TODAY "Today"
-string STR_HOME_TASKS "Tasks due"
+string STR_HOME_TASKS "Due soon"
 string STR_HOME_MAIL "Mail"
 string STR_HOME_NONE "(none)"
 string STR_HOME_LN_START "Start"
@@ -146,6 +146,15 @@ string STR_HOME_DUE "%s  %s"
 string STR_HOME_LATE "%s  %s (late)"
 string STR_HOME_FILES "Files"
 string STR_HOME_SETTINGS "Settings"
+# What the things to start are for: the name of the module, a blank, the text.
+string STR_HOME_ABOUT "write letters, reports and other texts\ncalc tables that calculate, and charts\nnotes short texts with links and tags\ncards names, addresses, telephone\ncal appointments and reminders\nshow slides for a talk\nplan tasks and projects\nterm another computer, by serial line\nfiles copy, move, delete and find\nsettings terminal, colours, keys, printer"
+string STR_HOME_KEYS "~Enter~ Open  ~%s~ Menu  ~%s~ Help"
+# The values of the settings as they are shown, in the order of src/desk/dkset.c.
+string STR_SET_TERMS "Automatic\nVT100\nVT102\nVT220\nANSI\nxterm\nLines only"
+string STR_SET_THEMES "Automatic\nMonochrome\nBlue\nDark\nPlain"
+string STR_SET_KEYS "Automatic\nVT100\nPC\nWordStar\n1-2-3"
+string STR_SET_DRIVERS "PostScript\nPCL\nPlain text"
+string STR_SET_PAPERS "A4\nLetter\nLegal\nA5"
 string STR_FPU_ALL "FPU card: found, also\ndoes SIN, LN, powers"
 string STR_FPU_BASIC "FPU card: found, not\nfor SIN, LN, powers"
 string STR_FPU_NONE "FPU card: none"
@@ -256,13 +265,14 @@ menu MENU_DESK
     item "E&xit" app.quit
   end
   popup "&View"
-    item "&Home" desk.home
-    item "&File Manager" desk.files
-    separator
-    item "&Calendar" cal.open
-    item "&Plan" plan.open
+    item "&Write" file.new "write"
+    item "&Calc" file.new "calc"
     item "&Notes" notes.open
-    item "&Terminal" term.open
+    item "Car&ds" cards.open
+    item "Ca&l" cal.open
+    item "&Show" file.new "show"
+    item "&Plan" plan.open
+    item "&Term" term.open
     separator
     item "N&otifications..." desk.notices
     item "Print &Queue..." desk.queue
@@ -297,6 +307,8 @@ menu MENU_DESK
     item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"
@@ -347,7 +359,6 @@ menu MENU_FILES
     item "&Read Again" files.refresh
   end
   popup "&Tools"
-    item "&Home" desk.home
     item "Compar&e..." files.compare
     item "Compare &Versions..." files.versions
     item "&Activity" files.activity
@@ -371,6 +382,8 @@ menu MENU_FILES
     item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"
@@ -396,9 +409,7 @@ menu MENU_VIEW
     item "&Bottom" edit.bottom
   end
   popup "&Tools"
-    item "&Home" desk.home
     item "F&ind in Files..." desk.search
-    item "&File Manager" desk.files
     item "&Run Command..." desk.run
     item "&My Commands..." desk.tools
     item "Command &Palette..." app.palette
@@ -414,6 +425,8 @@ menu MENU_VIEW
     item "&Size" window.size
     item "&Tile" window.tile
     item "&Cascade" window.cascade
+    item "&Home" desk.home
+    item "&File Manager" desk.files
     item "Cl&ose" window.close
   end
   popup "&Help"
@@ -454,6 +467,9 @@ dialog DLG_SETTINGS "Settings" 62 18
   edit   ID_SET_NAME   20 11 36 max=40
   label  -              3 12 16 "&Initials:"
   edit   ID_SET_INIT   20 12 8 max=6
-  button IDOK          18 14 10 "OK" default
-  button IDCANCEL      32 14 10 "Cancel"
+  label  -             31 12 21 "Tasks d&ue, for days:"
+  edit   ID_SET_DAYS   53 12 4 max=2 num
+  button IDOK          10 14 10 "OK" default
+  button IDCANCEL      24 14 10 "Cancel"
+  button ID_SET_KEEP   38 14 14 "Hi&story..."
 end

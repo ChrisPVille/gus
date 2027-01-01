@@ -48,17 +48,24 @@ int dk_cell(TuiWin *w, int x, int y, int width, const char *s, ScrAttr text,
     return n;
 }
 
-void dk_hint(u16 fmt, int context, const u16 *cmds)
+void dk_keys(char *buf, u16 size, u16 fmt, int context, const u16 *cmds)
 {
-    char key[6][12], buf[100];
+    char key[6][12];
     int i;
 
     for (i = 0; i < 6; i++)
         key[i][0] = 0;
     for (i = 0; i < 6 && cmds[i]; i++)
         tui_key_label(cmds[i], context, key[i], sizeof key[i]);
-    gus_fmt(buf, sizeof buf, tui_str(fmt), key[0], key[1], key[2], key[3],
-            key[4], key[5]);
+    gus_fmt(buf, size, tui_str(fmt), key[0], key[1], key[2], key[3], key[4],
+            key[5]);
+}
+
+void dk_hint(u16 fmt, int context, const u16 *cmds)
+{
+    char buf[100];
+
+    dk_keys(buf, sizeof buf, fmt, context, cmds);
     tui_status_hint(buf);
 }
 
