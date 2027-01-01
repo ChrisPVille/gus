@@ -391,7 +391,13 @@ static void test_lists(void)
     };
     static const Step deflt[] = { { SK_ENTER, 0, 0 } };
     static const Step combo[] = {
-        { SK_ALT | 's', 0, 0 }, { SK_DOWN, 0, 0 }, { 0, 0, see_open },
+        { SK_ALT | 's', 0, 0 },
+        { SK_UP, 0, 0 }, { 0, 0, see_ID_TEST_LIST },    /* no arrow opens it */
+        { SK_TAB, 0, 0 }, { 0, 0, see_ID_TEST_STYLE },
+        { SK_DOWN, 0, 0 }, { 0, 0, see_shut }, { 0, 0, see_ID_TEST_FONT },
+        { SK_UP, 0, 0 }, { 0, 0, see_ID_TEST_STYLE },
+        { SK_ALT | SK_DOWN, 0, 0 }, { 0, 0, see_open },
+        { SK_ESC, 0, 0 }, { SK_ENTER, 0, 0 }, { 0, 0, see_open },
         { SK_DOWN, 0, 0 }, { SK_ESC, 0, 0 }, { 0, 0, see_shut },
         { ' ', 0, 0 }, { 0, 0, see_open }, { SK_END, 0, 0 },
         { SK_UP, 0, 0 }, { SK_ENTER, 0, 0 }, { 0, 0, see_shut },
@@ -399,9 +405,10 @@ static void test_lists(void)
         { 'y', 0, 0 }, { SK_ENTER, 0, 0 }
     };
     static const Step pick[] = {
-        { SK_ALT | 'f', 0, 0 }, { SK_DOWN, 0, 0 }, { SK_PGDN, 0, 0 },
+        { SK_ALT | 'f', 0, 0 }, { SK_ALT | SK_DOWN, 0, 0 }, { SK_PGDN, 0, 0 },
         { SK_TAB, 0, 0 }, { 0, 0, see_IDOK },
-        { SK_ALT | 's', 0, 0 }, { 'b', 0, 0 }, { SK_ENTER, 0, 0 }
+        { SK_ALT | 's', 0, 0 }, { 'b', 0, 0 }, { SK_TAB, 0, 0 },
+        { SK_ENTER, 0, 0 }
     };
 
     CHECK(tk_open_mem(80, 25));
@@ -641,7 +648,7 @@ static void test_events(void)
 {
     static const Step s[] = {
         { 0, 0, send_tick }, { 0, 0, see_tick }, { SK_ALT | 's', 0, 0 },
-        { SK_DOWN, 0, 0 }, { 0, 0, size_small }, { 0, 0, see_small },
+        { ' ', 0, 0 }, { 0, 0, size_small }, { 0, 0, see_small },
         { 0, 0, see_shut }, { SK_ESC, 0, 0 }
     };
     void *hog[64];
@@ -699,7 +706,7 @@ static void test_golden(void)
 {
     static const Step vt[] = { { 0, 0, gold_vt }, { 0, "\033", 0 } };
     static const Step mem[] = {
-        { 0, 0, gold_mem }, { SK_ALT | 's', 0, 0 }, { SK_DOWN, 0, 0 },
+        { 0, 0, gold_mem }, { SK_ALT | 's', 0, 0 }, { SK_ENTER, 0, 0 },
         { 0, 0, gold_drop }, { SK_ESC, 0, 0 }, { SK_ESC, 0, 0 }
     };
 

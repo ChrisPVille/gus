@@ -183,10 +183,12 @@ static void test_window(void)
     CHECK_EQ(ca_chart_windows, 1);
     CHECK_STR(tui_win_class(tui_win_active())->name, "chart");
     CHECK(screen_shows("North") && screen_shows("Apr"));
+    CHECK(tk_shows(24, "Esc Back to the sheet"));
     dt_gold("calc_chart");
     was = tk_hash();
     /* a change of a cell of it, and one beside it */
     to_sheet();
+    CHECK(!tk_shows(24, "Back to the sheet"));
     cw_go("C5");
     cw_type("170\n");
     CHECK_EQ(cw_cmd(CMD_CALC_CHART_LIST, NULL), GE_OK);

@@ -240,7 +240,7 @@ class Far(threading.Thread):
         self.take(b"C")                 # the empty name: no more files
         return name.decode(), data[:size]
 
-MENU = b"\033OPf"
+MENU = b"\033OP"               # drops the File menu
 
 def steps(k):
     return [
@@ -389,10 +389,9 @@ def react(s, step):
     while not s.screen.shows("Disconnect"):
         step(0.01)
     print("term: the menu opened after %.2f s in the middle of the flood" % (s.line.clock() - t))
-    for gone in "Disconnect", "leaves":         # the menu, and then the bar
-        s.line.send(b"\033")
-        while s.screen.shows(gone):
-            step(0.02)
+    s.line.send(b"\033")
+    while s.screen.shows("Disconnect"):
+        step(0.02)
 
 def main():
     ap = argparse.ArgumentParser()

@@ -103,6 +103,16 @@ static void test_flow(void)
     cmd(CMD_FOUND_OPEN);
     CHECK_STR(selected(), "fox");
     cmd(CMD_WINDOW_CLOSE);
+    /* A click selects, a double click opens (OWN-03). */
+    dt_click("just a fox");             /* selected already */
+    CHECK(dt_sees("Found: fox"));
+    dt_click("2  a fox");
+    settle();
+    CHECK(dt_sees("Found: fox"));
+    dt_click("2  a fox");
+    settle();
+    CHECK_STR(selected(), "fox");
+    cmd(CMD_WINDOW_CLOSE);
     cmd(CMD_EDIT_TOP);
     cmd(CMD_FOUND_VIEW);
     CHECK(dt_sees("%gus write"));

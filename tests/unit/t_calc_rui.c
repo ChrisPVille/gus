@@ -265,7 +265,7 @@ static void gold_subtotals(void) { dt_gold("calc_subtotals_vt100"); }
 static void test_filter(void)
 {
     static const Step ask[] = {
-        { 0, 0, gold_filter }, { 0, "\r", 0 }
+        { 0, 0, gold_filter }, { 0, "\t\r", 0 }
     };
     static const Step all[] = { { 0, "\033a", 0 } };
     static const Step sort[] = {
@@ -457,12 +457,12 @@ static void test_validation(void)
 {
     /* a list; then a whole number from 1 to 9, with own texts */
     static const Step names[] = {
-        { 0, "\033[B\033[B\t", 0 }, { 0, "\033v", 0 }, { 0, "red;green;blue", 0 },
+        { 0, " \033[B\t", 0 }, { 0, "\033v", 0 }, { 0, "red;green;blue", 0 },
         { 0, "\r", 0 }
     };
     static const Step numbers[] = {
-        { 0, "\033[B\033[B\033[B", 0 }, { 0, "\t", 0 },
-        { 0, "\033[B\033[B\033[B\033[B\033[B\033[B\033[B\033[B", 0 },
+        { 0, " \033[B\033[B", 0 }, { 0, "\t", 0 },
+        { 0, " \033[B\033[B\033[B\033[B\033[B\033[B\033[B", 0 },
         { 0, "\t", 0 }, { 0, "1\t9\t", 0 }, { 0, "From 1 to 9", 0 },
         { 0, "\t", 0 }, { 0, "Not that", 0 }, { 0, 0, gold_valid },
         { 0, "\r", 0 }

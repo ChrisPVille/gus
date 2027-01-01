@@ -123,8 +123,8 @@ def measure(s, menu=b""):
         os.write(s.fd, b"yes 'pouring in'\r")
         for _ in range(5):
             s.rest(0.5)
-            got.append(s.timed(menu, lambda: s.screen.shows("leaves")))
-            s.timed(b"\033", lambda: not s.screen.shows("leaves"))
+            got.append(s.timed(menu, lambda: s.screen.shows("Disconnect")))
+            s.timed(b"\033", lambda: not s.screen.shows("Disconnect"))
         res["menu"] = report("menu key while text pours in", got)
     else:
         os.write(s.fd, b"yes 'pouring in'\r")

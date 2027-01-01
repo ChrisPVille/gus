@@ -74,6 +74,7 @@ class Dialog:
 
     def __init__(self, w, name, secs=60, title=None):
         self.w, self.s, self.d, self.name = w, w.s, DIALOGS[name], name
+        self.last = None            # the kind of control at() went to
         title = self.title = title or self.d["title"]
         # Three texts of it: another dialog may have some of them, too.
         marks = [i["text"].split("\\n")[0] for i in self.d["items"] if i["kind"] != "group" and len(i["text"].strip()) > 2]
@@ -138,6 +139,7 @@ class Dialog:
     def at(self, i):
         """Tab until the cursor is in the control."""
         it = self.item(i)
+        self.last = it["kind"]
         if self.s.term == "dos" and it["kind"] in ("combo", "list"):    # no cursor there: by its label
             before = self.d["items"][self.d["items"].index(it) - 1]
             if before["kind"] == "label" and before["key"]:
@@ -219,7 +221,7 @@ class Dialog:
             if text.lower() in self.shown(i).lower():
                 return self
             self.at(i)
-            self.s.key("Down")
+            self.s.key("Space")
             self.s.settle(0.3)
             self.top()
             for _ in range(n):
@@ -302,7 +304,9 @@ class Dialog:
         return self
 
     def ok(self, *want, secs=60):
-        """Enter, for the button drawn bold."""
+        """Enter, for the button drawn bold; on a drop-down it would open that."""
+        if self.last == "combo":
+            self.at("IDOK")
         self.s.key("Enter")
         self.s.wait(*(want or (self.down,)), secs=secs, what="dialog " + self.d["title"])
         self.s.settle()
@@ -386,7 +390,9 @@ class Vig(Week):
         """The menu bar by its key, for a menu whose Alt key is that of a style."""
         s = self.s
         s.key("Menu")
-        for p in path:
+        s.settle()
+        s.key("Alt+" + path[0])
+        for p in path[1:]:
             s.settle()
             s.send(p.encode(), "menu " + " ".join(path))
         s.settle()

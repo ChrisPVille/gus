@@ -348,6 +348,9 @@ def event(w, title, day, start=None, end=None, place=None, allday=None, repeat=0
     if remind:
         w.tab(2)
         w.choose(remind)
+    for _ in range(3 if remind else 1):
+        s.key("Up")             # at Private: on a drop-down Enter would open it
+    s.settle()
     s.key("Enter")
     s.wait(Gone("Starts:"))
     s.settle()
@@ -1322,6 +1325,8 @@ def _(w):
         s.key("Tab")
         s.settle()
     w.choose(2)
+    s.key("Up")                 # on a drop-down Enter would open it
+    s.settle()
     s.key("Enter")
     s.wait(Gone("File name"), "Exported handout.pdf", secs=900)
     s.settle()

@@ -719,6 +719,7 @@ typedef struct Drag {
     int x, y, ww, wh;           /* for Esc */
     int dx, dy;                 /* pointer less corner or size */
     u8 sizing;
+    u8 zoomed;                  /* it was, before */
 } Drag;
 
 static int is_open(const TuiWin *w)
@@ -758,6 +759,7 @@ static int drag_key(Drag *d, u16 key)
         break;
     case SK_ESC:
         place_user(d->w, d->x, d->y, d->ww, d->wh);
+        set_zoom(d->w, d->zoomed);
         d->m.done = 1;
         break;
     case SK_ENTER:
@@ -790,7 +792,9 @@ static int drag_event(TuiModal *m, const ScrEvent *ev)
     return 1;
 }
 
-/* Lets the user move or size w until Enter, Esc or the button is up. */
+/* Lets the user move or size w until Enter, Esc or the button is up. One that
+ * fills the screen gets the size it has otherwise first: most windows are
+ * zoomed, and the commands would seem never to work. */
 static void drag(TuiWin *w, int sizing, const ScrEvent *ev)
 {
     Drag d;
@@ -798,6 +802,8 @@ static void drag(TuiWin *w, int sizing, const ScrEvent *ev)
     memset(&d, 0, sizeof d);
     d.m.event = drag_event;
     d.w = w;
+    d.zoomed = (u8)((w->flags & TW_ZOOMED) != 0);
+    set_zoom(w, 0);
     d.x = w->x;
     d.y = w->y;
     d.ww = w->w;
@@ -831,10 +837,10 @@ u8 tui_win_cmd_state(u16 cmd)
         ok = (f & (TW_SIZABLE | TW_POPUP)) == TW_SIZABLE;
         break;
     case CMD_WINDOW_MOVE:
-        ok = (f & (TW_MOVABLE | TW_ZOOMED)) == TW_MOVABLE;
+        ok = (f & TW_MOVABLE) && !(tui_linear && (f & TW_ZOOMED));
         break;
     case CMD_WINDOW_SIZE:
-        ok = (f & (TW_SIZABLE | TW_ZOOMED)) == TW_SIZABLE;
+        ok = (f & TW_SIZABLE) && !(tui_linear && (f & TW_ZOOMED));
         break;
     case CMD_WINDOW_TILE:
     case CMD_WINDOW_CASCADE:
@@ -950,6 +956,21 @@ static void click_border(TuiWin *w, const ScrEvent *ev)
         tui_key(key);
 }
 
+u8 tui_twice;
+
+/* Sets it. Who shows lists asks for it: a click selects a row, and only two
+ * open it. */
+static void press_time(int y)
+{
+    static u32 at;
+    static i16 row;
+    const u32 now = os_ticks();
+
+    tui_twice = (u8)(y == row && at != 0 && now + 1 - at <= TUI_TWICE_MS);
+    at = tui_twice ? 0 : now | 1;       /* 0 is none; may be 1 ms ahead */
+    row = (i16)y;
+}
+
 /* CONTRACT NOTE: moves and releases go to the active window wherever the
  * pointer is, so that a selection can be dragged out of the window: client
  * coordinates may lie outside it. A wheel the class ignores becomes three
@@ -969,6 +990,7 @@ void tui_win_mouse(const ScrEvent *ev)
     if (w == NULL || (w->flags & TWI_PASSIVE))
         return;
     if (ev->mouse == SM_PRESS) {
+        press_time(ev->y);
         if (w != active)
             tui_win_activate(w);
         at.x0 = ev->x;

@@ -164,7 +164,8 @@ static void see_pop_line(void)
         dt_gold("tuihelp_menu_vt100");
 }
 
-static void see_pop_bar(void)
+/* About menus, on a line that has no command but opens another menu. */
+static void see_pop_menus(void)
 {
     CHECK(tui_modal() != NULL && titled("Help: Menus"));
 }
@@ -219,8 +220,12 @@ static void test_context(void)
         { 'l', 0, 0 }, { 0, 0, see_menu }, { SK_F10, 0, 0 }
     };
     static const Step bar[] = {
-        { SK_F10, 0, 0 }, { SK_F1, 0, 0 }, { 0, 0, see_pop_bar },
+        { SK_F10, 0, 0 }, { SK_F1, 0, 0 }, { 0, 0, see_pop_line },
         { SK_ESC, 0, 0 }, { SK_ESC, 0, 0 }
+    };
+    static const Step sub[] = {
+        { SK_ALT | 'e', 0, 0 }, { SK_END, 0, 0 }, { SK_F1, 0, 0 },
+        { 0, 0, see_pop_menus }, { SK_ESC, 0, 0 }, { SK_ESC, 0, 0 }
     };
     static const Step own[] = {
         { SK_F1, 0, 0 }, { 0, 0, see_pop_files }, { SK_ESC, 0, 0 },
@@ -252,6 +257,7 @@ static void test_context(void)
     CHECK_EQ(tui_msgbox("Ask", "Still here?", TUI_MB_OK), IDOK);
     RUN(menu);
     RUN(bar);
+    RUN(sub);
     RUN(pal);
     /* A dialog has its own page. */
     SCRIPT(own);

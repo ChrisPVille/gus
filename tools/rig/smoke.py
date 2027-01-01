@@ -223,7 +223,6 @@ def scenario(k):
         ((Name("View NOTES.TXT"), "second line of the notes", "bytes"), b"h"),
         (("4E 6F 74 65 73", "00000010"), b"q"),
         (Name("letters"), k["menu"]),
-        ("File", k["down"]),
         (("Open Entry", "Exit"), b"x"),
     ]
 
@@ -234,12 +233,12 @@ RUN = [
     (("smoke-42", "Press any key"), b" "),
 ]
 
-VT = {"files": b"\033a", "view": b"\0333", "menu": b"\033OP", "down": b"\033[B", "add": b"\0337",
+VT = {"files": b"\033a", "view": b"\0333", "menu": b"\033OP", "add": b"\0337",
       "palette": b"\033OS", "list": b"\0330", "chart": b"\033h", "sug": b"\033#"}
-PC = {"files": b"\033a", "view": b"\033OR", "menu": b"\033[21~", "down": b"\033[B",
+PC = {"files": b"\033a", "view": b"\033OR", "menu": b"\033[21~",
       "add": b"\033[18~", "palette": b"\033[21;3~",
-      "list": b"\033[21~wl", "chart": b"\033[23~",
-      "sug": b"\033[21~lus"}      # emu2 cannot send Alt+Shift+3
+      "list": b"\033[21~\033wl", "chart": b"\033[23~",
+      "sug": b"\033[21~\033lus"}      # emu2 cannot send Alt+Shift+3
 
 # Every module is opened and used a little, on all targets.
 def modules(k):

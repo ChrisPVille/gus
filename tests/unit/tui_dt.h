@@ -49,6 +49,21 @@ static int dt_sees(const char *text)
     return dt_find(text) >= 0;
 }
 
+/* Presses the left button on the first place where a text can be seen, and
+ * lets it go. */
+static void dt_click(const char *text)
+{
+    const int y = dt_find(text);
+    const char *at = y < 0 ? NULL : strstr(tk_row(y), text);
+
+    CHECK(at != NULL);
+    if (at == NULL)
+        return;
+    tk_mouse(SM_PRESS, 1, (int)(at - tk_row(y)) + 1, y);
+    tk_mouse(SM_RELEASE, 1, (int)(at - tk_row(y)) + 1, y);
+    tk_drain();
+}
+
 /* A page of prose behind the dialogs, as in an editor. */
 static void dt_prose_paint(TuiWin *w)
 {
@@ -101,6 +116,7 @@ static void dt_main(int argc, char **argv)
     tk_main(argc, argv);
     (void)dt_gold;
     (void)dt_sees;
+    (void)dt_click;
     (void)dt_prose;
     (void)dt_start;
     (void)dt_bytes;

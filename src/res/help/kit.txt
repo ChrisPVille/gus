@@ -21,15 +21,17 @@ F1 on a highlighted line of a menu opens the page where that command is describe
 Help is a window like any other: move to your work with Next Window and come back later. Opened from a dialog or a menu it stays in front until you close it with Esc or L.
 
 @topic menus Menus
-F10 (PF1 on a VT100) opens the menu bar. Alt and the marked letter of a title opens that menu at once; where there is no Alt key, press Esc and then the letter.
+F10 (PF1 on a VT100) opens the first menu, and closes it again. Alt and the marked letter of a title opens that menu at once; where there is no Alt key, press Esc and then the letter.
 
-  Left, Right       the next menu
+  Left, Right       the menu beside it; Left also closes a menu inside the menu
   Up, Down          choose a line
   Enter             run the command, or open a menu inside the menu
   a letter          run the line with this marked letter
-  Esc               close the menu
+  Esc               close the whole menu
 
-A line drawn dim cannot be used at the moment. A mark in front of a line says that it is switched on. The key at the right runs the command without the menu.
+With the mouse, a click on the name of a menu opens it and another one closes it.
+
+A line drawn dim cannot be used at the moment. A diamond (or *) in front of a line says that it is switched on. The key at the right runs the command without the menu.
 
 The last line of the screen explains the highlighted command, and F1 (PF2) opens the page about it. All commands, also those in no menu, are in the [[palette|command palette]].
 
@@ -59,7 +61,9 @@ LISTS
   Home, End         the first and the last line
   a letter          the next line starting with it
 
-A field with an arrow at its end opens a list with Down. Enter takes the highlighted line, Esc leaves the field as it was.
+A field with an arrow at its end opens a list with Enter, Space or Alt+Down; if you can type into it, with Alt+Down only. The arrow keys go past it to the next field. In the list Enter takes the highlighted line, Esc leaves the field as it was.
+
+With the mouse, a click selects a line and a double click opens it. Where a list is there only to choose from, as in New Document, one click is enough.
 
 See also [[files|choosing files]].
 

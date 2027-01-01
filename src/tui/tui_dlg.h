@@ -58,6 +58,7 @@ struct TuiDlg {
     i16 n;                  /* controls */
     i16 focus;              /* -1 = none */
     i16 armed;              /* button or list the mouse went down on */
+    u8 once;                /* a click on a row of a list chooses it */
     i16 link;               /* list moved by the arrow keys of a field */
     TuiWin *drop;           /* open drop-down list of the focused combo */
     ListView dlv;

@@ -624,7 +624,26 @@ static u8 home_state(TuiWin *w, u16 cmd)
                 TUI_CS_ENABLED : TUI_CS_UNKNOWN);
 }
 
-/* A click highlights an entry, a second one opens it. */
+/* A letter goes to the next thing to start that begins with it. */
+static void letter(Home *h, int c)
+{
+    const int n = h->g[G_START].n;
+    char buf[24];
+    int i = h->group == G_START ? h->item : n - 1, k;
+
+    for (k = 0; k < n; k++) {
+        i = i + 1 < n ? i + 1 : 0;
+        text_of(G_START, i, buf, sizeof buf);
+        if (gus_tolower((u8)buf[0]) == gus_tolower(c)) {
+            go(h, G_START, i);
+            return;
+        }
+    }
+    scr_bell();
+}
+
+/* A click highlights an entry and a double click opens it; what stands in the
+ * last row is started by one click. */
 static void click(Home *h, int x, int y)
 {
     int k, i, w, sx;
@@ -638,10 +657,11 @@ static void click(Home *h, int x, int y)
                 w = g->w;
             if (y == g->y + (k == G_START ? 0 : 1 + i) && x >= sx &&
                 x < sx + w) {
-                if (k == h->group && i == h->item)
+                w = k == G_START ||
+                    (tui_twice && k == h->group && i == h->item);
+                go(h, k, i);
+                if (w)
                     open_entry(k, i);
-                else
-                    go(h, k, i);
                 return;
             }
         }
@@ -670,6 +690,14 @@ static int home_event(TuiWin *w, const TuiEvent *ev)
         if (h->win != NULL)
             desk_home_changed();        /* files were opened meanwhile */
         break;
+    case TUI_EV_KEY:
+        if (ev->key != (SK_SHIFT | SK_TAB))
+            break;
+        next_group(h, -1);
+        return 1;
+    case TUI_EV_CHAR:
+        letter(h, ev->key);
+        return 1;
     case TUI_EV_BLUR:
         tui_status_hint("");
         break;

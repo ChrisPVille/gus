@@ -126,6 +126,7 @@ static void test_format(void)
     keys_add(SK_DEL);
     keys_add(SK_ALT | 'f');
     keys_add('b');
+    keys_add(SK_TAB);
     keys_add(SK_ENTER);
     DIALOG(CMD_EDIT_FIND);
     CHECK_STR(wt_sel(), "bold");
@@ -138,6 +139,7 @@ static void test_format(void)
     keys_add('h');
     keys_add(SK_ALT | 'f');
     keys_add(SK_HOME);
+    keys_add(SK_TAB);
     keys_add(SK_ENTER);
     DIALOG(CMD_EDIT_FIND);
     CHECK_EQ(ed_pos(w->v), 21);

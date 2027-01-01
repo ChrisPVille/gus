@@ -2,7 +2,8 @@
 This is where GUS starts. It shows the date, the documents you used last, the events of today and the tasks that are due soon, late ones first. Files that were only looked at are not among the documents.
 
   arrows     choose an entry
-  Tab        go to the next section
+  Tab        go to the next section, Shift+Tab to the one before
+  a letter   go to what begins with it in the last line
   Enter      open it
 
 Due Soon goes a week ahead, or as many days as the [[settings|settings]] say.

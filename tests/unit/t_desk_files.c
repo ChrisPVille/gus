@@ -352,6 +352,28 @@ static void test_tree(void)
     td_end();
 }
 
+/* A click selects, a double click opens (OWN-03). */
+static void test_clicks(void)
+{
+    const int dos = os_names_83();
+    const char *sub = dos ? "LETTERS" : "letters";
+
+    begin();
+    letters("lett");
+    dt_click(sub);                        /* selected already */
+    td_settle();
+    CHECK(!sees("mum.txt"));
+    dt_click(dos ? "PLANS" : "plans");
+    td_settle();
+    CHECK(sees("letters"));
+    dt_click(sub);
+    dt_click(sub);
+    td_settle();
+    CHECK(sees("mum.txt"));
+    CHECK(tk_consistent());
+    td_end();
+}
+
 static void test_shape(void)
 {
     static const int size[][2] = { { 132, 40 }, { 40, 10 }, { 12, 6 } };
@@ -387,6 +409,7 @@ int main(int argc, char **argv)
     GT_RUN(test_in_use);
     GT_RUN(test_change);
     GT_RUN(test_tree);
+    GT_RUN(test_clicks);
     GT_RUN(test_shape);
     (void)td_tty;
     tk_end();

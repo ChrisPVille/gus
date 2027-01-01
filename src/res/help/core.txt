@@ -192,7 +192,8 @@ Each document has a window. Windows may overlap; the active one shows its title 
 @for window.zoom
   Zoom                            fill the screen, or go back
 @for window.move window.size
-  Move Window, Size Window        use the arrow keys, then Enter
+  Move Window, Size Window        use the arrow keys, then Enter;
+                                  Esc puts the window back
 @for window.tile
   Tile Windows                    show all without overlap
 @for window.cascade
@@ -202,4 +203,4 @@ Each document has a window. Windows may overlap; the active one shows its title 
 
 At the right end of the title is a mark for the mouse: ^ makes the window fill the screen, v gives it its old size again. Zoom in the Window menu does the same.
 
-They are in the Window menu and in the [[palette|command palette]], and so are Home and File Manager, which bring the [[desk|home window]] and the [[fileman|file manager]] from any program. With a mouse, drag the title to move a window and the lower right corner to size it. The keys are listed under [[keys]].
+They are in the Window menu and in the [[palette|command palette]], and so are Home and File Manager, which bring the [[desk|home window]] and the [[fileman|file manager]] from any program. A window that fills the screen gets its smaller size when you move or size it. With a mouse, drag the title to move a window and the lower right corner to size it. The keys are listed under [[keys]].

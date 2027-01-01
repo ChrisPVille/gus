@@ -109,6 +109,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Drop the File menu on F10; let one Esc from a top-level menu return to the document.
 **Confidence:** medium; needs a human to confirm how it feels
 **Also raised by the owner:** OWN-06 (section 5).
+**Done (Phase 2A):** F10 drops the first menu at once, Left closes one level and Esc all of it, also alone on a VT100 (t_tui_menu: test_keys, test_vt_keys).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -222,6 +223,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Make Shift+Tab work here as in dialogs and in help.
 **Confidence:** high for Shift+Tab; whether remembering the section is good needs a human
 **Also raised by the owner:** OWN-04 (section 5).
+**Done (Phase 2A):** Shift+Tab goes to the section before, round the end as Tab does (t_desk_home: test_moving).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -231,6 +233,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The first letter chooses a launcher entry; a wrong key gives some sign.
 **Suggestion:** Let a letter move the highlight to the entry that begins with it.
 **Confidence:** high
+**Done (Phase 2A):** A letter moves the highlight to the next entry of the launcher row that begins with it, Enter starts it, and a letter with no entry rings the bell (t_desk_home: test_moving).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -404,6 +407,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A mark that cannot be read as part of the word.
 **Suggestion:** Use `*` or `√` (where the terminal has it), or a column of its own.
 **Confidence:** high; how it looks in colour needs a human
+**Done (Phase 2A):** A ticked line has a diamond in a column of its own, `*` where there are only ASCII characters; linear mode still says on and off (t_tui_menu: test_keys, golden screen tuiticks_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** All character sets and terminals have the diamond, most have the ball, probably better than "x" in general
 
@@ -773,6 +777,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** None, or a hint in the chart window's last line: `Esc Back to the sheet`.
 **Confidence:** medium
 **Also raised by the owner:** OWN-17 (section 5).
+**Done (Phase 2A):** The chart window's last line says `Esc Back to the sheet  Enter Change  Del Delete` (t_calc_chart: test_window, golden screens calc_chart and calc_chart_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1140,6 +1145,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Owner saw:** On xterm, clicking a menu name opens the menu, which is good. Clicking the same name again does not close it, as it does by convention.
 **Expected:** A second click on the open menu's name closes it.
 **Related:** none in the review
+**Done (Phase 2A):** A click on the name of the open menu closes it (t_tui_menu: test_xterm).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1149,6 +1155,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Expected:** A submenu stays open while the pointer or the click is on it.
 **Note:** Not seen by the scripted review, which sent no mouse events. To be reproduced on xterm and Konsole.
 **Related:** none in the review
+**Done (Phase 2A):** Reproduced with the mouse reports of an xterm: a press on the line of an open submenu closed it and letting go opened it again; now it stays open (t_tui_menu: test_xterm).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1157,6 +1164,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Owner saw:** When making a new document, clicking on the document type does not start it; it takes a double click or Enter.
 **Expected:** One click chooses and starts, or the dialog makes plain that a click only selects.
 **Related:** UX-022
+**Done (Phase 2A):** One click starts a document type; everywhere a click selects and a double click opens, and only in lists there for nothing but choosing does one click choose (t_tui_std: test_prompt; t_desk_home, t_desk_files, t_find_desk, t_notes, t_wr_struc, t_show).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1165,6 +1173,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Owner saw:** The Desk has unconventional keyboard controls. Pressing Down in Settings opens the settings menu instead of moving to the next item.
 **Expected:** Arrows move between items; Enter goes into an item, as is convention.
 **Related:** UX-016, UX-036, UX-037
+**Done (Phase 2A):** In every dialog the arrows go past a drop-down to the next item, and Enter, Space or Alt+Down opens it (t_tui_dlg: test_lists; t_desk_home: test_settings).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1177,6 +1186,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Decided by the owner on 2026-12-31: this is a complaint. By tradition Left closes one level and Esc closes the whole menu.
 **Note:** The reviewer found Esc inconsistent in general (UX-007); this rule is one part of settling it.
 **Related:** UX-007, UX-004
+**Done (Phase 2A):** Left closes one level and Esc the whole menu, and the next key goes to the document (t_tui_menu: test_keys, test_vt_keys).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1267,6 +1277,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The Window menu offers Move and Size with the keys shown, as is convention.
 **Note:** The reviewer arranged two documents on the screen (UX-019) and used the Window menu (UX-020) without finding a move command either.
 **Related:** UX-019, UX-020
+**Done (Phase 2A):** Move and Size are in every Window menu and work for windows that fill the screen too, which is where they were always grey; the last line names the keys (t_tui_win: test_move_zoomed, golden screen tuimove_vt100).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 

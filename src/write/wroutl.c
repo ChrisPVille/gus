@@ -693,7 +693,7 @@ int wr_outline_event(WrWin *w, const TuiEvent *ev)
         if (ev->x >= 3 * h.level - 2 && ev->x <= 3 * h.level - 1) {
             choose(w, i);
             fold(w, i, !h.folded);
-        } else if (i == o->sel) {
+        } else if (i == o->sel && tui_twice) {
             go_text(w);
         } else {
             choose(w, i);

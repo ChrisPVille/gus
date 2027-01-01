@@ -22,7 +22,6 @@
 #include "gusres.h"
 #include <string.h>
 
-#define DOUBLE_MS 500           /* between the clicks of a double click */
 
 /* ================= creation ================= */
 
@@ -836,11 +835,11 @@ static int ctl_key(TuiDlg *d, int i, u16 key)
     case RC_GRID:
         return grid_key(d, i, key);
     case RC_COMBO:
-        if (key == SK_DOWN || key == SK_UP || key == ' ') {
+        if (key == ' ' || (key == SK_ENTER && !tui_ctl_is_field(c))) {
             tui_ctl_drop_open(d, i);
             return 1;
         }
-        return key != SK_ENTER && key != SK_LEFT && key != SK_RIGHT &&
+        return key != SK_ENTER && (key < SK_UP || key > SK_RIGHT) &&
             tui_ctl_list_key(d, i, key);
     case RC_CHECK:
         if (key == ' ')
@@ -888,6 +887,11 @@ static void dlg_key(TuiDlg *d, u16 key)
     if ((key & SK_ALT) && (key & SK_BASE) < 0x100 &&
         hot_key(d, key & SK_BASE))
         return;
+    if (key == (SK_ALT | SK_DOWN) && d->drop == NULL && d->focus >= 0 &&
+        d->ctl[d->focus].kind == RC_COMBO) {
+        tui_ctl_drop_open(d, d->focus);
+        return;
+    }
     key = translate(d, key);
     if (d->drop != NULL) {
         tui_ctl_drop_key(d, (u16)(key == SK_TAB ? SK_ENTER : key));
@@ -1016,7 +1020,7 @@ static void click(TuiDlg *d, int i, int x, int y, const ScrEvent *ev)
         d->armed = (i16)i;
         now = os_ticks();
         if (d->click_at && row == c->lv.sel &&
-            now + 1 - d->click_at <= DOUBLE_MS) {   /* + 1: see below */
+            now + 1 - d->click_at <= TUI_TWICE_MS) {   /* + 1: see below */
             d->click_at = 0;
             d->armed = -1;
             activate(d, i);
@@ -1057,8 +1061,12 @@ static int dlg_mouse(TuiDlg *d, const ScrEvent *ev)
         break;
     case SM_RELEASE:
         d->armed = -1;
-        if (armed >= 0 && armed == i && d->ctl[i].kind == RC_BUTTON)
+        if (armed < 0 || armed != i)
+            break;
+        if (d->ctl[i].kind == RC_BUTTON)
             press(d, i);
+        else if (d->once && x < d->ctl[i].x + d->ctl[i].w - 1)
+            activate(d, i);
         break;
     case SM_WHEEL_UP:
     case SM_WHEEL_DOWN:

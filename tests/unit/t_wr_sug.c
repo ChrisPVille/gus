@@ -241,7 +241,7 @@ static void test_find(void)
     };
     static const Step bold[] = {
         { 0, "\177", 0 }, { 0, "\033l", 0 }, { 0, "\033f", 0 },
-        { 0, "b", 0 }, { 0, "\r", 0 }
+        { 0, "b", 0 }, { 0, "\t\r", 0 }
     };
 
     wt_open_tty();

@@ -418,7 +418,7 @@ static void click(Notes *n, const TuiEvent *ev)
             return;
         if (n->focus != NT_LIST)
             nt_focus(n, NT_LIST);
-        else if (row == n->cur)
+        else if (row == n->cur && tui_twice)
             tui_cmd(CMD_NOTES_SELECT, NULL);
         nt_go(n, row);
     } else if (n->doc != NULL && n->outline) {
