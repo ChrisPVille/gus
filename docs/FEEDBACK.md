@@ -1,4 +1,4 @@
-# Feedback on GUS 0.2.0-alpha1
+# Feedback on GUS 0.2.0-alpha2
 
 Fill in a copy of this file and return it. One entry for each finding: copy
 the empty one as often as you need. A short entry now is worth more than a
@@ -12,6 +12,9 @@ Mark what you tried, also if all went well.
 - [ ] An FPU card
 - [ ] A real PC with real DOS; which DOS, which graphics card
 - [ ] A real terminal, or a serial line; at which speeds
+- [ ] Letters with accents, on your keyboard and your screen
+- [ ] The new keys: which did your fingers get wrong
+- [ ] The mouse
 - [ ] Power switched off soon after Save, on a machine that can take it: is
       the work there when the document is opened again?
 - [ ] Large documents: 100 KB of text, 1,000 formulas, 1,000 contacts
@@ -25,8 +28,8 @@ Mark what you tried, also if all went well.
 - Tester:
 - Version (`gus --version`):
 - Target and machine (dos, cmmc68 or host; processor, memory, disk, system):
-- Terminal type and speed (Desk, Settings; `echo $TERM`):
-- Program (Desk, Write, Calc, Show, Cards, Cal, Plan, Notes):
+- Terminal type and speed (Help, About GUS; `echo $TERM`):
+- Program (Desk, Write, Calc, Show, Cards, Cal, Plan, Notes, Term):
 - What I did, key by key if possible:
 - What I expected:
 - What happened:

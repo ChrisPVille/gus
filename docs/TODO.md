@@ -4,7 +4,8 @@ Tracked here until they are fixed or become a risk-register entry. Each item
 stands once. Speeds are cycles of the emulated CMMC-68 (8 million are a second);
 those marked "2026-12-29" were measured before the last work on Phase 2 and not repeated.
 The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68's kernel of
-2026-12-30; a range has both.
+2026-12-30; a range has both. Gate G1 and the week and the users of G2 on the CMMC-68 were repeated on 2027-01-01 (b62506a);
+where the result is different it is given.
 
 ## Over budget on the CMMC-68
 
@@ -16,10 +17,13 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
   parity), first layout 0.45 M, painting 1.4 M. For 2 s after it idle slices of 50-290 ms follow.
   Tried and dropped, as they gain next to nothing: fast paths for rows that are all new in the
   screen engine and the terminal driver, cheaper entries in the chunk directory.
-- Start of the program (gate G2): 3.1 s just after the boot (target 1.5 s); 1.3 s when it is in memory,
+  On 2027-01-01 8.66 M, and 9.52 M in another run of the day.
+- Start of the program (gate G2): 3.1 s (2027-01-01: to 3.5 s) just after the boot (target 1.5 s); 1.3 s when it is in memory,
   which is inside. tools/mk/cmmc.hot keeps what start-up runs side by side.
 - Four users typing (gate G2, G2-5; two runs): 95th percentile 121 to 130 ms at 5 characters a second, 443 to
   664 ms at full speed (budget 100 ms); a menu meanwhile 0.32 to 0.43 s, at most 0.79 s. The processor is full.
+  On 2027-01-01, one run: 139 ms at 5 characters a second; at full speed median 255 ms (79 to 170 before), 95th percentile
+  1,003 ms. Find out whether that is the usual variation or Phase 2A.
 - Candidate after the alpha, not decided by the owner: write the journal in place. An `fsync` of a small journal
   costs 1.04 M and is inherent in the file system. Records written into a file that has its full length already,
   opened O_DSYNC, cost 0.50 to 0.53 M (measured by the port's project).
@@ -94,7 +98,7 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
   number for as long as one is open.
 - Write no longer runs from two floppies of 720 KB: GUS.EXE with Desk and Write is 166 KB too large for
   one. INSTALL /F makes the disk of 1.44 MB only. The set of 720 KB has three disks, LT-7 says two.
-- Resident memory: 204,450 of 208,896 bytes are used. A module that nobody
+- Resident memory: 205,826 of 208,896 bytes are used. A module that nobody
   opens still costs up to 6.4 KB, mostly string constants. A dialog opened over a document
   costs 5-10 loads of overlays.
 - Locks are files and can go stale. PCs that share a drive need different `GUSHOST` settings, or each treats
@@ -174,7 +178,7 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
 - A larger thesaurus (MyThes or WordNet data, licence to check). The alpha
   ships the small list written for GUS; `tools/mkthes.py` reads MyThes files.
 - RTF, LaTeX and troff in the DOS edition, to look at again after the overlay gates of
-  DR-20. These are in now; 4 KB of resident memory are free.
+  DR-20. These are in now; 3 KB of resident memory are free.
 - Fonts for more characters on EGA and VGA, and dictionaries with accents: see "Characters" below.
 
 ## Noted while the tree was put in order (2026-12-31)
@@ -204,13 +208,28 @@ Steps 1 to 5 are in. Still to do:
 
 ## After 0.2.0-alpha2
 
+- Formatting that looks the same on every terminal (OWN-08 in UX-OBSERVATIONS.md, marked Later by the owner): bold exists nearly
+  everywhere, the other styles do not. Until then the letters on the last line and Show Marks say what it is.
+- A Desk the user can arrange: which sections it shows, and where (phase2a.md, decided as a later item).
+- The name GUS-Lite for the DOS edition, in place of GUS-NU (phase0/decisions.md, "The DOS edition's name"; what has to be
+  settled first stands there).
+- Pictures of charts: the rasteriser (src/print/pr_bits.c) draws black and white in three sizes, as BMP and PBM, on Unix also PCX
+  and XBM. Wanted: colours or shades of grey, other formats (GIF, PNG), and PCX on DOS if there is room.
+- Calc on DOS: entries of many kinds in turn (dates, percentages, texts, sums, `IF`) may load overlays between keys. Accepted for
+  0.2.0-alpha2 (phase0/decisions.md); a larger overlay area would take 8 KB more of resident memory.
+- Usage statistics: the rename when the file is saved is one idle step of about 0.15 s on the CMMC-68, over the 20 ms of a slice.
 - Progress and Esc for external programs: tar, gzip, mtools, Filter Through.
 - Try long file names on a real DOS that has them.
 - Try flow control on a real VT100, at 9600 and at 19200 baud: during a long recalculation in Calc, and during a long
   redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
   whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
 
-## For the release notes of 0.2.0-alpha2
+Found while the release was prepared (2027-01-01), not fixed:
 
-- "Save and close all documents in 0.2.0-alpha1 before upgrading: recovering alpha1's unsaved work on a document typed
-  in UTF-8 can put changes at shifted places."
+- Write, the dialog for a new table: "Tab goes to the next cell, Enter to the one below." is cut after "Enter to". The first line
+  has 35 characters and the field 34 (DLG_WR_TABLE_NEW, src/res/struc.grc); `grc` does not check this.
+- Help, pages The Command Palette and Your Own Keys: they say that the palette shows the names of the commands, which it no longer
+  does (UX-028). `gus keys --list modern` prints them.
+- Help, page Settings: "say ... prefix for a terminal that should have Alt"; the dialog calls it "Before a key".
+- A VT100 shows blanks left from bold text on the last line brighter than the rest: the screen engine takes a bold
+  blank for a plain one, also where it is reversed.
