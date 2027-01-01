@@ -414,8 +414,8 @@ A letter typed at the start of a paragraph with 20 marked stand-ins, budget 200,
 
 | The 20 stand-ins are | Before | After | Bytes | |
 | --- | --- | --- | --- | --- |
-| in the 4 lines of the paragraph | 218,000 | 193,600 | 131 (was 132) | median inside; 4 of 10 batches over, worst 213,000 |
-| all in the line that is typed in | 292,400 | 212,400 | 219 (was 218) | recorded miss: 6% over, worst 276,000 |
+| in the 4 lines of the paragraph | 218,000 | 193,600 and 202,000 (two runs) | 131 (was 132) | recorded miss: on the limit, 4 and 6 of 10 batches over, worst 217,000 |
+| all in the line that is typed in | 292,400 | 212,400 and 210,800 | 219 (was 218) | recorded miss: 6% over, 6 of 10 batches, worst 276,000 |
 
 - The bytes stay. Each stand-in between ordinary letters needs `ESC [ 4 m` and `ESC [ m`, 7 bytes, which are the shortest sequences there are; neighbours share one pair already, and nothing is sent twice. A VT100 cannot shift the rest of a line, so what stands right of the new letter is sent again.
 - The time went into working out the same two sequences for each stand-in. The driver now looks them up once for a stretch of text and copies them.
