@@ -247,12 +247,14 @@ const struct FmArith *os_fpu_arith(void);
 
 /* ---- serial terminal (Unix; on DOS these return GE_UNSUPPORTED) ---- */
 /* Puts the controlling terminal into raw mode (no echo, no signals from
- * keys, 8-bit clean, XON/XOFF output flow control left on). */
+ * keys, 8-bit clean), which a signal that ends the program undoes, too. */
 int os_tty_open(void);
 void os_tty_close(void);
 /* Output flow control of the open terminal: on, off, or on only on a real line,
- * not on a pseudo-terminal. While it is on, Ctrl+S and Ctrl+Q are not read.
- * Returns 1 if it is on now. */
+ * not on a pseudo-terminal (so it is when opened). While it is on, Ctrl+S stops
+ * the output and Ctrl+Q starts it again, whether the user or the terminal sends
+ * them: os_tty_read() obeys them and does not return them, and os_tty_write()
+ * waits while the output is stopped. Returns 1 if it is on now. */
 #define OS_FLOW_OFF 0
 #define OS_FLOW_ON 1
 #define OS_FLOW_LINE 2
@@ -261,9 +263,9 @@ void os_tty_close(void);
 #define os_tty_stopped() 0
 #else
 int os_tty_flow(int mode);
-/* Asked about once a second: 1 if the output waits, held by Ctrl+S, and
- * OS_TTY_RESUMED once when it has gone on after a second or more. Costs nothing
- * without flow control. */
+/* 1 while the output is stopped by Ctrl+S, and OS_TTY_RESUMED once when it has
+ * gone on after a second or more: a terminal with a full buffer takes less. Costs
+ * no system call. */
 int os_tty_stopped(void);
 #define OS_TTY_RESUMED 2
 #endif
@@ -277,8 +279,9 @@ const char *os_tty_type(void);
 /* 1 if the system says that the terminal takes and sends UTF-8 (the locale). */
 int os_tty_utf8(void);
 /* Reads up to n bytes of input, waiting at most timeout_ms (0 = poll,
- * 0xFFFF = wait for ever). Returns the count, 0 on timeout, GE_EOF when
- * the line hung up. */
+ * 0xFFFF = wait for ever). Returns the count, 0 on timeout, at a signal and
+ * when only Ctrl+S or Ctrl+Q of flow control came, GE_EOF when the line hung
+ * up. */
 i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms);
 /* The time a session waits for the next key before it begins background work
  * (DR-19): os_tty_read() does it in one system call on Unix. */

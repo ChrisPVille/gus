@@ -581,9 +581,6 @@ static void tick(void)
     idle_win = tui_win_active();
     idling = 1;
     tui_status_tick();
-#ifndef GUS_DOS
-    look_stopped();
-#endif
     for (w = tui_wins; w != NULL; w = w->next) {
         if (w->flags & TW_TICK)
             tui_win_send(w, TUI_EV_TICK, 0);
@@ -807,6 +804,9 @@ static int step(u16 timeout_ms)
             last_tick = now;
             tick();
         }
+#ifndef GUS_DOS
+        look_stopped();
+#endif
         tui_cmd_run_posted();
         if (quitting || (mine != NULL && mine->done))
             return 0;

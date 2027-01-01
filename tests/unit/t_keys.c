@@ -10,6 +10,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <termios.h>
 #endif
 
 enum { ON_VT100, ON_VT220, ON_LINUX, ON_XTERM };
@@ -298,35 +299,110 @@ static void test_second(void)
 }
 
 #ifdef GUS_UNIX
-static int got(const char *want)
-{
-    char buf[20];
-    i16 n = os_tty_read((u8 *)buf, sizeof buf - 1, 300);
+/* Nothing here depends on how fast this machine is: this only ends a test that
+ * waits for what does not come. */
+#define GUARD_MS 30000
 
-    buf[GUS_MAX(n, 0)] = 0;
-    return strcmp(buf, want) == 0;
-}
-
-/* The terminal takes what was written. Until then NetBSD counts it as waiting,
- * and closing the line would wait for it. */
-static void shows(void)
+/* 1 if fd has something to read within that time. */
+static int comes(int fd, int ms)
 {
     struct pollfd pf;
-    char buf[64];
 
-    pf.fd = ut_user;
+    pf.fd = fd;
     pf.events = POLLIN;
-    while (poll(&pf, 1, 200) > 0 && read(ut_user, buf, sizeof buf) > 0)
-        continue;
+    pf.revents = 0;
+    return poll(&pf, 1, ms) > 0;
 }
 
-/* The line keeps Ctrl+S and Ctrl+Q only where it is told to. */
-static void test_flow(void)
+/* Ctrl+S and Ctrl+Q of flow control may come alone: that is no timeout. */
+static int got(const char *want)
 {
-    int tty, out, in, status, before, during = 1, after, later;
-    u32 t;
-    pid_t pid;
+    const size_t all = strlen(want);
+    char buf[20];
+    size_t n = 0;
+    i16 r;
 
+    while (n < all) {
+        r = os_tty_read((u8 *)buf + n, (u16)(sizeof buf - n), GUARD_MS);
+        if (r < 0 || (r == 0 && !comes(0, GUARD_MS)))
+            return 0;
+        n += (size_t)r;
+    }
+    return n == all && memcmp(buf, want, all) == 0;
+}
+
+/* The user types, and it has come to the other side when this returns. */
+static int types(const char *s)
+{
+    return ut_type(s) && comes(0, GUARD_MS);
+}
+
+/* A process that is the terminal: the line is stopped, so it must get nothing.
+ * Then it sends a key and XON, and must get n bytes. Its status is 0 if so. */
+static pid_t terminal(int n)
+{
+    char buf[256];
+    pid_t pid;
+    ssize_t r;
+
+    pid = fork();
+    if (pid != 0)
+        return pid;
+    if (comes(ut_user, 200))
+        _exit(1);
+    if (!ut_type("k\021"))
+        _exit(2);
+    while (n > 0) {
+        if (!comes(ut_user, GUARD_MS) || (r = read(ut_user, buf, sizeof buf)) <= 0)
+            _exit(3);
+        n -= (int)r;
+    }
+    _exit(n == 0 ? 0 : 4);
+}
+
+static int status_of(pid_t pid)
+{
+    int st = -1;
+
+    if (pid <= 0 || waitpid(pid, &st, 0) != pid)
+        return -1;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 1000 + WTERMSIG(st);
+}
+
+/* This process has the terminal on both descriptors: what the test says has to
+ * wait until line_close(). */
+static int line_in, line_out;
+
+static int line_open(void)
+{
+    int tty;
+
+    fflush(stdout);
+    ut_user = ut_pair(&tty);
+    if (ut_user < 0)
+        return GE_IO;
+    line_in = dup(0);
+    line_out = dup(1);
+    dup2(tty, 0);
+    dup2(tty, 1);
+    close(tty);
+    return GE_OK;
+}
+
+static void line_close(void)
+{
+    os_tty_close();
+    dup2(line_in, 0);
+    dup2(line_out, 1);
+    close(line_in);
+    close(line_out);
+    close(ut_user);
+    ut_user = -1;
+}
+
+/* Where the line has flow control Ctrl+S and Ctrl+Q are no keys. */
+static void test_flow_keys(void)
+{
     CHECK_EQ(ut_open(), GE_OK);
     CHECK_EQ(os_tty_flow(OS_FLOW_ON), 1);
     CHECK(ut_type("a\023\021b"));
@@ -334,52 +410,118 @@ static void test_flow(void)
     CHECK_EQ(os_tty_flow(OS_FLOW_OFF), 0);
     CHECK(ut_type("a\023\021b"));
     CHECK(got("a\023\021b"));
+    CHECK_EQ(os_tty_stopped(), 0);
     CHECK_EQ(os_tty_flow(OS_FLOW_LINE), 0);     /* this is no real line */
     ut_close();
+}
 
-    /* Output that was held: told once, when it goes on. */
-    ut_user = ut_pair(&tty);
-    CHECK(ut_user >= 0);
-    fflush(stdout);
-    in = dup(0);
-    out = dup(1);
-    dup2(tty, 0);
-    dup2(tty, 1);
-    close(tty);
-    status = os_tty_open();
+/* They stop the output and start it again. Who stopped it for a second or more
+ * is told so, once. */
+static void test_flow(void)
+{
+    static u8 text[3000];
+    int open, before, off, during, still, on, after, later, one, many, keys;
+    int briefly, off2;
+    u32 t, took;
+    u8 c[4];
+
+    memset(text, 'x', sizeof text);
+    open = line_open();
+    if (open == GE_OK)
+        open = os_tty_open();
     (void)os_tty_flow(OS_FLOW_ON);
-    (void)os_tty_write((const u8 *)"x", 1);
-    shows();
     before = os_tty_stopped();
-    (void)ut_type("\023");
-    pid = fork();
-    if (pid == 0) {
-        usleep(1500000L);
-        (void)ut_type("\021");
-        _exit(0);
-    }
-    t = os_ticks();
-    (void)os_tty_write((const u8 *)"y", 1);
-    if (os_ticks() - t < 700) {     /* NetBSD takes it and keeps it */
-        (void)os_tty_stopped();
-        during = os_tty_stopped();
-    }
-    if (pid > 0)
-        (void)waitpid(pid, NULL, 0);
-    shows();
+    off = types("\023") ? os_tty_read(c, sizeof c, GUARD_MS) : -1;
+    during = os_tty_stopped();
+    for (t = os_ticks(); os_ticks() - t < 1100; )
+        os_sleep(50);
+    still = os_tty_stopped();
+    on = types("\021") ? os_tty_read(c, sizeof c, GUARD_MS) : -1;
     after = os_tty_stopped();
     later = os_tty_stopped();
-    dup2(out, 1);
-    close(out);
-    CHECK_EQ(status, GE_OK);
+
+    /* As a terminal does whose buffer is full. */
+    t = os_ticks();
+    off2 = types("\023") && os_tty_read(c, sizeof c, GUARD_MS) == 0 &&
+        os_tty_stopped() == 1 && types("\021") &&
+        os_tty_read(c, sizeof c, GUARD_MS) == 0;
+    briefly = os_tty_stopped();
+    took = os_ticks() - t;
+
+    /* What is written meanwhile waits: one byte when it is known, and much
+     * when the XOFF has come but was not read yet. */
+    one = many = keys = -1;
+    if (types("\023") && os_tty_read(c, sizeof c, GUARD_MS) == 0) {
+        pid_t pid = terminal(1);
+
+        (void)os_tty_write(text, 1);
+        one = status_of(pid);
+        keys = got("k");
+    }
+    if (types("\023")) {
+        pid_t pid = terminal((int)sizeof text);
+
+        (void)os_tty_write(text, sizeof text);
+        many = status_of(pid);
+        keys = keys && got("k");
+    }
+    line_close();
+    CHECK_EQ(open, GE_OK);
     CHECK_EQ(before, 0);
+    CHECK_EQ(off, 0);
     CHECK_EQ(during, 1);
+    CHECK_EQ(still, 1);
+    CHECK_EQ(on, 0);
     CHECK_EQ(after, OS_TTY_RESUMED);
     CHECK_EQ(later, 0);
-    os_tty_close();
-    dup2(in, 0);
-    close(in);
-    close(ut_user);
+    CHECK_EQ(off2, 1);
+    if (took < 1000)
+        CHECK_EQ(briefly, 0);
+    CHECK_EQ(one, 0);
+    CHECK_EQ(many, 0);
+    CHECK_EQ(keys, 1);
+}
+
+/* A program that is closed or killed leaves the line as it was, and going. */
+static void test_flow_end(void)
+{
+    struct termios was, now;
+    int how, open, same, goes, st;
+    u8 c[4];
+    pid_t pid;
+
+    for (how = 0; how < 2; how++) {
+        memset(&was, 0, sizeof was);
+        memset(&now, 0, sizeof now);
+        open = line_open();
+        (void)tcgetattr(0, &was);
+        pid = open == GE_OK ? fork() : -1;
+        if (pid == 0) {
+            if (os_tty_open() != GE_OK)
+                _exit(1);
+            (void)os_tty_flow(OS_FLOW_ON);
+            if (!types("\023") || os_tty_read(c, sizeof c, GUARD_MS) != 0 ||
+                os_tty_stopped() != 1)
+                _exit(2);
+            if (how == 0)
+                raise(SIGTERM);
+            os_tty_close();
+            _exit(0);
+        }
+        st = status_of(pid);
+        (void)tcgetattr(0, &now);
+        /* PENDIN is NetBSD's own note that lines are edited again. */
+        same = was.c_iflag == now.c_iflag && was.c_oflag == now.c_oflag &&
+            (was.c_lflag | PENDIN) == (now.c_lflag | PENDIN);
+        /* If the line were stopped this would not come. */
+        goes = write(1, "x", 1) == 1 && comes(ut_user, GUARD_MS) &&
+            read(ut_user, c, sizeof c) > 0;
+        line_close();
+        CHECK_EQ(open, GE_OK);
+        CHECK_EQ(st, how == 0 ? 1000 + SIGTERM : 0);
+        CHECK_EQ(same, 1);
+        CHECK_EQ(goes, 1);
+    }
 }
 #endif
 
@@ -389,7 +531,9 @@ int main(int argc, char **argv)
     GT_RUN(test_menus);
     GT_RUN(test_second);
 #ifdef GUS_UNIX
+    GT_RUN(test_flow_keys);
     GT_RUN(test_flow);
+    GT_RUN(test_flow_end);
 #endif
     tk_end();
     return GT_END();

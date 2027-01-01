@@ -577,6 +577,7 @@ ACCENTS = [
 
 # The line has flow control: Ctrl+S, meant as Save, stops the output. When it
 # goes on, the last line says what happened.
+STOPPED = "Ctrl+S stopped the screen. Save: Esc -"
 HELD = [
     (("GUS Desk", "Recent documents"), b"\x0e"),
     (("New Document", "Write"), b"\r"),
@@ -585,7 +586,7 @@ HELD = [
     ("word", b" and more"),
 ] + [("word", b"")] * 8 + [
     (("word", Gone("and more")), b"\x11"),
-    (("word and more", "Ctrl+S stopped the screen. Save: Esc -"), b"\033x"),
+    (("word and more", STOPPED), b"\033x"),
     (("Save the changes", "Untitled"), b"n"),
 ]
 
@@ -816,10 +817,12 @@ def cmmc(build, show):
             charts(VT), suggesting(VT), calendar(VT), exchange(VT):
         if cmmc_session(stage, steps, show):
             return 1
-    return 0
+    # On a real line. The message is gone before the rig looks: the emulator is fast.
+    held = [(("word and more",) if STOPPED in want else want, keys) for want, keys in HELD]
+    return cmmc_session(stage, held, show, STOPPED)
 
-def cmmc_session(stage, steps, show):
-    """One session on a machine of its own."""
+def cmmc_session(stage, steps, show, sent=""):
+    """One session on a machine of its own. `sent` must be in what it writes."""
     if not simrun.pack(stage, stage + ".fs"):
         return 1
     guest = simrun.start(stage + ".fs")
@@ -833,6 +836,9 @@ def cmmc_session(stage, steps, show):
                             240, t.output)
     finally:
         simrun.stop(guest)
+    if sent.encode() not in t.raw:
+        print("smoke: %r was never sent" % sent)
+        status = status or 1
     return t.failed(status)
 
 def main():

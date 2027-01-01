@@ -1210,16 +1210,153 @@ static int is_pty(int f)
 }
 
 static int pty;                 /* the open terminal is one */
-static int flow;                /* Ctrl+S and Ctrl+Q stop and start it */
-static int held;                /* it was stopped when last looked at, or */
-                                /* since: os_tty_stopped() */
-static u32 queued;              /* bytes that waited then */
-static u32 sent;                /* and those written since */
+
+/* ---- flow control ----
+ * The terminal stops the output with XOFF (Ctrl+S) and starts it again with
+ * XON (Ctrl+Q), its user or it itself when its buffer is full. The driver of
+ * the system is not asked to see to it (IXON is off): the two arrive as bytes,
+ * are taken out of the input here and obeyed with tcflow(), so GUS knows when
+ * the output is stopped. While it is, os_tty_write() waits. */
+#define XON 0x11
+#define XOFF 0x13
+#define TOLD_MS 1000            /* a stop this long is worth a word: those of */
+                                /* a terminal with a full buffer are shorter */
+static int flow;                /* it is obeyed */
+static int stopped;
+static u32 stopped_at;
+static int resumed;             /* os_tty_stopped() is to tell so */
+static u16 run;                 /* so many bytes the system takes at once */
+static u16 unseen;              /* bytes written since line_ready() */
+static u8 ahead[256];           /* typed while os_tty_write() had to wait */
+static u16 nahead;
+
+static void stop_line(void)
+{
+    if (stopped)
+        return;
+    (void)tcflow(tty_in, TCOOFF);
+    stopped = 1;
+    stopped_at = os_ticks();
+}
+
+static void start_line(void)
+{
+    if (!stopped)
+        return;
+    (void)tcflow(tty_in, TCOON);
+    stopped = 0;
+    resumed |= os_ticks() - stopped_at >= TOLD_MS;
+}
+
+/* Takes XON and XOFF out of n bytes of input; the last of them counts. Returns
+ * how many bytes are left. */
+static u16 sift(u8 *buf, u16 n)
+{
+    u16 i, k = 0;
+    int last = 0;
+
+    for (i = 0; i < n; i++)
+        if (buf[i] == XON || buf[i] == XOFF)
+            last = buf[i];
+        else
+            buf[k++] = buf[i];
+    if (last == XOFF)
+        stop_line();
+    else if (last == XON)
+        start_line();
+    return k;
+}
+
+/* Waits until the line is not stopped and the system takes `run` bytes without
+ * waiting itself, for it would not see an XOFF then. Keys typed meanwhile are
+ * kept; if more come than there is room for they stay with the system, or,
+ * while the line is stopped, are lost: the XON comes behind them. */
+static int line_ready(void)
+{
+    struct pollfd pf[2];
+    u8 more[32], *to;
+    ssize_t r;
+    u16 k;
+
+    for (;;) {
+        k = (u16)(sizeof ahead - nahead);
+        pf[0].fd = k > 0 || stopped ? tty_in : -1;
+        pf[0].events = POLLIN;
+        pf[1].fd = stopped ? -1 : tty_out;
+        pf[1].events = POLLOUT;
+        pf[0].revents = pf[1].revents = 0;
+        if (poll(pf, 2, -1) < 0) {
+            if (errno == EINTR)
+                continue;
+            return GE_IO;
+        }
+        if (pf[0].revents == 0)
+            return GE_OK;
+        to = k > 0 ? ahead + nahead : more;
+        r = read(tty_in, to, k > 0 ? k : sizeof more);
+        if (r == 0 || (r < 0 && errno != EINTR && errno != EAGAIN))
+            return GE_IO;       /* it has hung up */
+        if (r > 0) {
+            r = sift(to, (u16)r);
+            if (k > 0)
+                nahead = (u16)(nahead + r);
+        }
+    }
+}
+
+/* What ends the program: the line must not stay stopped or raw. */
+static const int fatal[] = { SIGINT, SIGQUIT, SIGTERM, SIGABRT, SIGBUS, SIGSEGV };
+#define FATALS ((int)(sizeof fatal / sizeof fatal[0]))
+static struct sigaction old_fatal[FATALS];
+static pid_t tty_pid;           /* not one of its children */
+
+static void on_fatal(int sig, siginfo_t *info, void *context)
+{
+    int i;
+
+    (void)context;
+    if (tty_in >= 0 && getpid() == tty_pid) {
+        (void)tcflow(tty_in, TCOON);
+        (void)tcsetattr(tty_in, TCSANOW, &tty_saved);
+    }
+    for (i = 0; i < FATALS; i++)
+        if (fatal[i] == sig)
+            sigaction(sig, &old_fatal[i], NULL);
+    /* A bad instruction is run again when this returns. */
+    if (info->si_code <= 0)
+        raise(sig);
+}
+
+static void catch_fatal(void)
+{
+    struct sigaction sa;
+    int i;
+
+    tty_pid = getpid();
+    memset(&sa, 0, sizeof sa);
+    sigemptyset(&sa.sa_mask);
+    sa.sa_sigaction = on_fatal;
+    sa.sa_flags = SA_SIGINFO;
+    for (i = 0; i < FATALS; i++) {
+        sigaction(fatal[i], &sa, &old_fatal[i]);
+        if (old_fatal[i].sa_handler == SIG_IGN)
+            sigaction(fatal[i], &old_fatal[i], NULL);
+    }
+}
+
+static void release_fatal(void)
+{
+    int i;
+
+    for (i = 0; i < FATALS; i++)
+        sigaction(fatal[i], &old_fatal[i], NULL);
+}
 
 int os_tty_open(void)
 {
     struct termios t;
     struct sigaction sa;
+    u32 bps;
 
     if (tty_in >= 0)
         return GE_BUSY;
@@ -1236,8 +1373,7 @@ int os_tty_open(void)
         goto fail;
     t = tty_saved;
     t.c_iflag &= ~(tcflag_t)(IGNBRK | BRKINT | PARMRK | INPCK | ISTRIP |
-                             INLCR | IGNCR | ICRNL | IXOFF | IXANY);
-    t.c_iflag |= IXON;
+                             INLCR | IGNCR | ICRNL | IXON | IXOFF | IXANY);
     t.c_oflag &= ~(tcflag_t)OPOST;
     t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
     t.c_cflag &= ~(tcflag_t)(CSIZE | PARENB);
@@ -1245,13 +1381,21 @@ int os_tty_open(void)
     /* read() itself waits, but not for ever: see os_tty_read(). */
     t.c_cc[VMIN] = 0;
     t.c_cc[VTIME] = OS_TTY_QUIET / 100;
-    if (tcsetattr(tty_in, TCSADRAIN, &t) != 0)
+    catch_fatal();
+    if (tcsetattr(tty_in, TCSADRAIN, &t) != 0) {
+        release_fatal();
         goto fail;
+    }
 
-    flow = 1;
     pty = is_pty(tty_in);
-    held = 0;
-    queued = 0;
+    flow = !pty;
+    stopped = resumed = 0;
+    nahead = 0;
+    /* When poll() says that there is room, NetBSD takes the bytes of one
+     * second, and 60 at least, before a write() sleeps. */
+    bps = os_tty_baud();
+    run = (u16)(bps ? GUS_MAX(GUS_MIN(bps / 10, 512), 60) : 512);
+    unseen = run;               /* who knows what waits already */
     tty_winch = 0;
     memset(&sa, 0, sizeof sa);
     sigemptyset(&sa.sa_mask);
@@ -1272,7 +1416,9 @@ void os_tty_close(void)
 {
     if (tty_in < 0)
         return;
+    start_line();
     tcsetattr(tty_in, TCSADRAIN, &tty_saved);
+    release_fatal();
     sigaction(SIGWINCH, &old_winch, NULL);
     sigaction(SIGHUP, &old_hup, NULL);
     if (tty_own >= 0)
@@ -1282,40 +1428,21 @@ void os_tty_close(void)
 
 int os_tty_flow(int mode)
 {
-    const int on = mode == OS_FLOW_ON || (mode == OS_FLOW_LINE && !pty);
-    struct termios t;
-
     if (tty_in < 0)
         return 0;
-    if (on != flow && tcgetattr(tty_in, &t) == 0) {
-        t.c_iflag &= ~(tcflag_t)IXON;
-        if (on)
-            t.c_iflag |= IXON;
-        if (tcsetattr(tty_in, TCSANOW, &t) == 0)
-            flow = on;
-    }
-    held = 0;
-    queued = 0;
+    flow = mode == OS_FLOW_ON || (mode == OS_FLOW_LINE && !pty);
+    if (!flow)
+        start_line();
     return flow;
 }
 
-/* The output is held if something waits and nothing of it went out. */
 int os_tty_stopped(void)
 {
-    const int was = held;
-    int q = 0;
+    const int was = resumed;
 
-    if (!flow || tty_out < 0)
-        return 0;
-#ifdef TIOCOUTQ
-    if (ioctl(tty_out, TIOCOUTQ, &q) != 0)
-        q = 0;
-#endif
-    held = queued > 0 && (u32)q == queued + sent;
-    queued = (u32)q;
-    sent = 0;
-    if (held)
+    if (stopped)
         return 1;
+    resumed = 0;
     return was ? OS_TTY_RESUMED : 0;
 }
 
@@ -1439,6 +1566,13 @@ i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms)
     woke = 0;
     if (tty_in < 0)
         return GE_IO;
+    if (nahead > 0) {
+        n = GUS_MIN(n, nahead);
+        memcpy(buf, ahead, n);
+        nahead = (u16)(nahead - n);
+        memmove(ahead, ahead + n, nahead);
+        return (i16)n;
+    }
     if (timeout_ms == 0) {
         /* If this fails the line has hung up, as read() will tell. */
         if (ioctl(tty_in, FIONREAD, &k) == 0 && k == 0)
@@ -1450,7 +1584,7 @@ i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms)
     }
     r = read(tty_in, buf, n > 32767 ? 32767 : n);
     if (r > 0)
-        return (i16)r;
+        return (i16)(flow ? sift(buf, (u16)r) : r);
     if (r < 0 && (errno == EINTR || errno == EAGAIN))
         return 0;
     /* After OS_TTY_QUIET it is not known whether nobody typed or the line has
@@ -1459,32 +1593,31 @@ i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms)
                ? 0 : GE_EOF;
 }
 
-/* Time in which the line takes n bytes if 4 KB wait already, and a second. */
-static u32 held_after(u16 n)
-{
-    const u32 bps = os_tty_baud();
-
-    return 1000 + (bps ? (4096 + (u32)n) * 10000 / bps : 0);
-}
-
 int os_tty_write(const u8 *buf, u16 n)
 {
-    /* If the line is held this waits. It is timed where that costs little. */
-    const int timed = flow && (pty || n >= 256);
-    const u16 len = n;
     struct pollfd pf;
-    u32 t;
     ssize_t r;
+    u16 k;
 
     if (tty_out < 0)
         return GE_IO;
-    sent += n;
-    t = timed ? os_ticks() : 0;
     while (n > 0) {
-        r = write(tty_out, buf, n);
+        k = n;
+        if (flow) {
+            /* What one key changes is mostly small: it costs a look at the
+             * line, one system call, only every `run` bytes. */
+            if (stopped || n > run - unseen) {
+                if (line_ready() != GE_OK)
+                    return GE_IO;
+                unseen = 0;
+            }
+            k = GUS_MIN(n, run);
+        }
+        r = write(tty_out, buf, k);
         if (r > 0) {
             buf += r;
             n = (u16)(n - r);
+            unseen = (u16)GUS_MIN(unseen + r, run);
         } else if (r < 0 && errno == EAGAIN) {
             pf.fd = tty_out;
             pf.events = POLLOUT;
@@ -1493,8 +1626,6 @@ int os_tty_write(const u8 *buf, u16 n)
             return GE_IO;
         }
     }
-    if (timed && os_ticks() - t >= held_after(len))
-        held = 1;
     return GE_OK;
 }
 

@@ -64,7 +64,7 @@ A VT220 has F6 to F12, too. Its F11 sends Esc, as it does everywhere on a VT220.
 
 CTRL+S AND CTRL+Q
 
-The line between such a terminal and the computer uses these two keys: Ctrl+S stops the output and Ctrl+Q lets it go on. The terminal sends them by itself when text comes faster than it can write. GUS never sees them there. Save is Esc - and Exit is Esc X, and the menus show it so.
+The line between such a terminal and the computer uses these two keys: Ctrl+S stops the output and Ctrl+Q lets it go on. The terminal sends them by itself when text comes faster than it can write. For GUS they are no keys there. Save is Esc - and Exit is Esc X, and the menus show it so.
 
 If the screen stands still, press Ctrl+Q. What you typed is not lost. Where the terminal does not need to stop the line, set [[settings|Flow control]] to off: Ctrl+S is Save then.
 

@@ -98,6 +98,12 @@ type GUS does not know on a real serial line. It is off on a pseudo terminal
 (xterm, Konsole, ssh) whatever the type, and on the Linux console. A setting
 "Flow control: auto, on, off" covers a VT220 behind ssh and the like.
 
+As built: GUS obeys the two bytes itself and does not leave them to the driver of
+the system (`IXON` is off). Ctrl+S stops the output with `tcflow()`, only Ctrl+Q
+starts it again, no other key. Neither reaches the key maps there. If the output
+was stopped for a second or more, the last line then says so and names the key of
+Save; a terminal that stops the line because its buffer is full takes less.
+
 ## c. The key table
 
 How to read it:
