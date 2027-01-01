@@ -248,11 +248,11 @@ static void plot_on(PrOut *o, PrLen width)
     if (!s->framed) {
         s->framed = 1;
         s->y = -1;              /* the next text needs its line again */
-        io_puts(w, ESC "&a0h0V" ESC "*c0t");
+        IO_PUT_CODE(w, ESC "&a0h0V" ESC "*c0t");
         io_put_i32(w, deci(o->page->width - s->left));
         io_putc(w, 'x');
         io_put_i32(w, deci(o->page->height));
-        io_puts(w, "Y" ESC "%0BINSP1");
+        IO_PUT_CODE(w, "Y" ESC "%0BINSP1");
     } else {
         io_puts(w, ESC "%0BSP1");
     }

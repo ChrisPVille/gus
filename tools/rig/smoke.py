@@ -633,6 +633,10 @@ def overlays(build, d, argv, env, show):
     if not out.startswith(b"%!PS") or b"%%EOF" not in out[-16:]:
         print("smoke: OUT.PS is not a complete PostScript file")
         return 1
+    if max(out) > 126:
+        # A GUS_CODE text whose address was taken (gus.h) comes out as garbage.
+        print("smoke: OUT.PS has bytes that are not ASCII")
+        return 1
     n = len(count(parts)[0][1])
     print("overlays: %d loads to write, find, print and leave%s" % (
         n, ": " + " ".join(count(parts)[0][1]) if show else ""))
