@@ -281,6 +281,17 @@ int tui_quiet(void)
     return calm || (sharing < 2 && tui_clock() - typed_ms >= QUIET_MS);
 }
 
+#ifndef GUS_DOS
+int tui_paused(u16 ms)
+{
+    const u32 t = tui_clock() - typed_ms;
+
+    if (t < ms)
+        tui_idle_in((u16)(ms - t));
+    return t >= ms;
+}
+#endif
+
 /* All sources of idle work are asked again. */
 static void ask_again(void)
 {

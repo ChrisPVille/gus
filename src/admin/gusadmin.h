@@ -39,6 +39,7 @@ void ad_stats_drop(void);
 int ad_stats_save(void);
 /* Idle work: does that now and then, if something was counted. */
 int ad_stats_idle(void *ctx);
+extern u16 ad_stats_pause;
 extern u32 ad_stats_every;      /* ms from one save to the next */
 /* The report, as shown by the command stats.show and gus admin stats. */
 int ad_stats_print(IoWr *w);

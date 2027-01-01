@@ -832,6 +832,23 @@ static void test_watch(void)
     tk_close();
 }
 
+#ifndef GUS_DOS
+/* A long step waits until nobody has typed for the time it says. */
+static void test_paused(void)
+{
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    tk_type('a');
+    CHECK(!tui_paused(5000));
+    os_sleep(700);
+    (void)tui_step(0);
+    CHECK(tui_paused(600) && !tui_paused(5000));
+    tk_type('b');
+    CHECK(!tui_paused(600));
+    tk_close();
+}
+#endif
+
 static void test_progress(void)
 {
     u16 n = 0;
@@ -1165,6 +1182,9 @@ int main(int argc, char **argv)
     GT_RUN(test_many);
 #endif
     GT_RUN(test_palette);
+#ifndef GUS_DOS
+    GT_RUN(test_paused);
+#endif
     GT_RUN(test_progress);
     GT_RUN(test_progress_vt100);
     GT_RUN(test_watch);

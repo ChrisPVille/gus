@@ -291,11 +291,12 @@ static int report(void)
 
 static void test_stats(void)
 {
-    char path[GUS_PATH_MAX];
+    char path[GUS_PATH_MAX], tmp[GUS_PATH_MAX];
     int i;
 
     /* Nothing is counted, and no file made, if the user does not want it. */
     CHECK_EQ(app_config_path(path, sizeof path, "stats.txt"), GE_OK);
+    CHECK_EQ(app_config_path(tmp, sizeof tmp, "stats.tmp"), GE_OK);
     CHECK(ad_stats_on());               /* without a setting */
     CHECK_EQ(app_setting_set("stats", "off"), GE_OK);
     CHECK_EQ(admin_module.init(), GE_OK);
@@ -343,6 +344,7 @@ static void test_stats(void)
     CHECK_EQ(os_remove(path), GE_OK);
     os_sleep(QUIET);
     CHECK(tui_quiet());
+    ad_stats_pause = 0;
     ad_stats_every = 0;
     CHECK_EQ(ad_stats_idle(NULL), 0);
     CHECK(!there(path));                /* nothing was counted */
@@ -357,6 +359,7 @@ static void test_stats(void)
     for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
         CHECK(!there(path));
     CHECK(i >= 2);                      /* in slices */
+    CHECK(!there(tmp));
     CHECK(there(path));
     CHECK_EQ(ad_stats_idle(NULL), 0);
     for (i = 1; i <= 50; i++)
@@ -364,8 +367,35 @@ static void test_stats(void)
     for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
         ;
     CHECK(i > 10);                      /* in slices */
+    /* The file is not made before nobody has typed for some time. */
+    tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
+    ad_stats_pause = 60000U;
+    scr_mem_size(80, 25);
+    CHECK_EQ(tui_init(&scr_drv_mem), GE_OK);    /* as if one had typed now */
+    os_sleep(QUIET);
+    for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
+        ;
+    CHECK(i > 10 && !there(tmp));
+    tui_shutdown();
+    ad_stats_pause = 0;
+    CHECK_EQ(ad_stats_idle(NULL), 1);
+    CHECK(there(tmp));
+    for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
+        ;
+    CHECK(i >= 4 && !there(tmp));
+    /* Stopped in the middle of the file: the old one stays, and nothing of the
+     * new one. */
+    tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
+    for (i = 0; i < 1000 && !there(tmp); i++)
+        CHECK_EQ(ad_stats_idle(NULL), 1);
+    CHECK(there(tmp) && there(path));
+    tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
+    CHECK_EQ(ad_stats_idle(NULL), 1);
+    CHECK(!there(tmp) && there(path));
+    for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
+        ;
     CHECK_EQ(report(), GE_OK);
-    CHECK(says("    2  file.save") || says("    3  file.save"));
+    CHECK(says("    5  file.save") || says("    6  file.save"));
     ad_stats_drop();
     CHECK_EQ(ad_stats_idle(NULL), 0);   /* off */
     put(path, "%gus stats 1\nsince 1\nsessions 2 0\n");

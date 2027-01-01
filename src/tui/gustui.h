@@ -378,6 +378,11 @@ int tui_idle_add(int (*fn)(void *ctx), void *ctx);
 /* 1 if there was no input for OS_TTY_QUIET ms: what is to be shown when the
  * user pauses. Until then return 0; the call comes again. */
 int tui_quiet(void);
+#ifndef GUS_DOS
+/* For an idle function with a step that is long and cannot be divided: 1 if no
+ * key came for ms. If 0, return 0, too; the call comes again at that time. */
+int tui_paused(u16 ms);
+#endif
 /* 1 if a window's idle() may do background work now. */
 int tui_background(void);
 /* os_ticks() for idle functions and events: it is read at most once for each

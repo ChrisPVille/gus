@@ -50,6 +50,7 @@ static u32 open_at, saved_at, second_at;
 static u16 last_cmd;
 static u8 changed;              /* something was counted since the last save */
 u32 ad_stats_every = 600000UL;
+u16 ad_stats_pause = 3000;      /* ms without a key before the file is made */
 
 static Stats *make(void)
 {
@@ -319,9 +320,16 @@ static int put_line(const Stats *s, u16 line, IoWr *w)
 
 /* ---- saving ----
  * In slices, for idle time: a line takes the 68010 about 3 ms to read or to
- * write. What was counted stays in st until the file is there; if more is
- * counted meanwhile, the work begins again. */
-#define SLICE 4                 /* lines */
+ * write. Making the file and giving it its name wait for the disk, 60 and 150
+ * ms that cannot be divided: they come after a longer pause. What was
+ * counted stays in st until the file is there; if more is counted meanwhile,
+ * the work begins again.
+ * The file gets its name when it is complete, but nobody waits until it is on
+ * the disk: that takes the 68010 0.3 s, and a crash may cost the counts. Its
+ * first name is its own, for gus.ini may be saved between two slices. */
+#define SLICE 2                 /* lines */
+#define PIECE 512               /* bytes written at a time */
+#define TMP "stats.tmp"
 #define LINE_ROOM 64             /* bytes of a line, and 3 such for the head */
 
 typedef struct Job {
@@ -330,15 +338,25 @@ typedef struct Job {
     char *text;                 /* what will be in the file, or NULL */
     IoWr w;
     u16 line;
+    u8 opened;                  /* in was looked for */
+    OsFile out;                 /* below 0: not open */
+    u16 put;                    /* bytes of text in it */
+    u8 made, named;             /* there is a stats.tmp; it is ready */
 } Job;
 
 static Job *job;
 
 static void job_drop(void)
 {
+    char tmp[GUS_PATH_MAX];
+
     if (job == NULL)
         return;
     in_close(&job->in);
+    if (job->out >= 0)
+        os_close(job->out);
+    if (job->made && app_config_path(tmp, sizeof tmp, TMP) == GE_OK)
+        os_remove(tmp);
     mem_pfree(job->text);
     mem_pfree(job->s);
     mem_pfree(job);
@@ -348,7 +366,6 @@ static void job_drop(void)
 static int job_begin(void)
 {
     const u32 now = os_ticks();
-    int rc;
 
     job_drop();
     saved_at = now;
@@ -358,7 +375,7 @@ static int job_begin(void)
     job = (Job *)mem_pcalloc(sizeof *job);
     if (job == NULL)
         return GE_NOMEM;
-    job->in.f = -1;
+    job->in.f = job->out = -1;
     job->s = make();
     if (job->s == NULL) {
         job_drop();
@@ -366,10 +383,7 @@ static int job_begin(void)
     }
     memcpy(job->s, st, sizeof *st + st->ncmd * sizeof(u16));
     changed = 0;
-    rc = in_open(&job->in);
-    if (rc == GE_NOTFOUND || rc == GE_FORMAT)
-        rc = GE_OK;
-    return rc;
+    return GE_OK;
 }
 
 /* Room for the text of the file. */
@@ -391,35 +405,76 @@ static int text_begin(void)
     return GE_OK;
 }
 
+/* The next call for the file. 1: there is more to do. */
 static int write_file(void)
 {
-    AppSave *f;
+    char tmp[GUS_PATH_MAX], path[GUS_PATH_MAX];
+    OsStat is, was;
     int rc = io_wr_err(&job->w);
+    u16 n;
 
+    if (rc == GE_OK)
+        rc = app_config_path(tmp, sizeof tmp, TMP);
+    if (rc == GE_OK)
+        rc = app_config_path(path, sizeof path, "stats.txt");
     if (rc != GE_OK)
         return rc;
-    f = app_save_begin("stats.txt", &rc);
-    if (f == NULL)
-        return rc;
-    io_write(&f->w, job->text, job->w.len);
-    return app_save_end(f);
+    if (!job->made) {
+        job->out = os_open(tmp, OS_WR | OS_CREATE | OS_TRUNC);
+        if (job->out < 0)
+            return (int)job->out;
+        job->made = 1;
+        return 1;
+    }
+    if (job->put < job->w.len) {
+        n = (u16)GUS_MIN(job->w.len - job->put, PIECE);
+        rc = os_write(job->out, job->text + job->put, n);
+        job->put = (u16)(job->put + n);
+        return rc < 0 ? rc : 1;
+    }
+    if (job->out >= 0) {
+        rc = os_close(job->out);
+        job->out = -1;
+        return rc == GE_OK ? 1 : rc;
+    }
+    if (!job->named) {          /* what the user made private stays private */
+        job->named = 1;
+        if (os_stat(path, &was) == GE_OK && os_stat(tmp, &is) == GE_OK &&
+            was.perm == is.perm)
+            return 1;
+        rc = os_copy_mode(path, tmp);
+        return rc == GE_OK || rc == GE_NOTFOUND ? 1 : rc;
+    }
+    rc = os_rename(tmp, path);
+    if (rc == GE_OK)
+        job->made = 0;
+    return rc;
 }
 
 /* One slice. 1: there is more to do. */
+#define TEXT_END (CMD_LINE + job->s->ncmd + 1)
+
 static int job_step(void)
 {
-    const u16 end = (u16)(CMD_LINE + job->s->ncmd + 1);
+    const u16 end = (u16)TEXT_END;
     int n = 0;
 
+    if (!job->opened) {
+        job->opened = 1;
+        n = in_open(&job->in);
+        return n == GE_OK || n == GE_NOTFOUND || n == GE_FORMAT ? 1 : n;
+    }
     if (job->in.f >= 0)
         return in_some(&job->in, job->s, SLICE) >= 0;
     if (job->text == NULL) {
         n = text_begin();
         return n == GE_OK ? 1 : n;
     }
+    if (job->line >= end)
+        return write_file();
     while (job->line < end && n < SLICE)
         n += put_line(job->s, job->line++, &job->w);
-    return job->line < end ? 1 : write_file();
+    return 1;
 }
 
 /* The end of a job, or of an attempt. */
@@ -455,9 +510,11 @@ int ad_stats_idle(void *ctx)
     (void)ctx;
     if (st == NULL || (job == NULL && !changed) || !tui_quiet())
         return 0;
-    if (job != NULL && !changed)
+    if (job != NULL && !changed) {
+        if (job->line >= TEXT_END && !tui_paused(ad_stats_pause))
+            return 0;
         rc = job_step();
-    else if (job != NULL || tui_clock() - saved_at >= ad_stats_every)
+    } else if (job != NULL || tui_clock() - saved_at >= ad_stats_every)
         rc = job_begin() == GE_OK ? 1 : GE_NOMEM;
     else
         return 0;

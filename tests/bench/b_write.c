@@ -147,7 +147,9 @@ static void slices(const char *what, int (*fn)(void))
         more = fn();
         t = os_ticks() - t0;
         most = GUS_MAX(most, t);
-        over += t > 20;
+        if (t > 20 && ++over <= 12)
+            printf("    slice %lu: %lu cycles\n", (unsigned long)n + 1,
+                   (unsigned long)(t * 8000UL));
         all += t;
         n++;
     } while (more);
@@ -427,6 +429,50 @@ static int stats_slice(void)
     return ad_stats_idle(NULL);
 }
 
+/* What the system takes for the steps of saving a small file: the mean and the
+ * most of some. */
+static void file_steps(void)
+{
+    static const char *const names[] = {
+        "create", "write 512 bytes", "close", "copy the mode", "rename"
+    };
+    static char text[512];
+    u32 t, sum[5], most[5];
+    OsFile f = -1;
+    int i, k;
+
+    memset(sum, 0, sizeof sum);
+    memset(most, 0, sizeof most);
+    for (i = 0; i < 20; i++)
+        for (k = 0; k < 5; k++) {
+            t = os_ticks();
+            switch (k) {
+            case 0:
+                f = os_open("step.tmp", OS_WR | OS_CREATE | OS_TRUNC);
+                break;
+            case 1:
+                os_write(f, text, sizeof text);
+                break;
+            case 2:
+                os_close(f);
+                break;
+            case 3:
+                (void)os_copy_mode("step.txt", "step.tmp");
+                break;
+            default:
+                os_rename("step.tmp", "step.txt");
+            }
+            t = os_ticks() - t;
+            sum[k] += t;
+            most[k] = GUS_MAX(most[k], t);
+        }
+    for (k = 0; k < 5; k++)
+        printf("  %-20s mean %7lu, most %7lu cycles\n", names[k],
+               (unsigned long)(sum[k] * 400UL),
+               (unsigned long)(most[k] * 8000UL));
+    os_remove("step.txt");
+}
+
 static void counting(void)
 {
     static u32 took[2][2 * PLACES];
@@ -461,11 +507,13 @@ static void counting(void)
     for (i = 1; i <= 60; i++)
         tui_watch(TUI_W_CMD, (u32)i, NULL);
     ad_stats_every = 0;
+    ad_stats_pause = 0;
     for (i = 0; i < 2; i++) {
         os_sleep(1000);             /* a pause in typing */
         slices("adding 60 commands to the file", stats_slice);
         tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
     }
+    file_steps();
     ad_stats_drop();
     for (on = 0; on < 2; on++)
         printf("  a letter, statistics %-3s  median %7lu, mean %7lu cycles\n",
