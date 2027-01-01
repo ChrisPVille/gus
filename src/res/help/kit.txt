@@ -91,7 +91,7 @@ Names starting with a dot are not listed, but can be typed. A very large directo
 @for app.palette DLG_PALETTE
 Alt+F10 (PF4 on a VT100) lists every command of GUS. Type a part of its title or name, in small or capital letters, and the list shrinks to those that contain it. Up and Down choose, Enter runs the command.
 
-The list shows the title, the name used in [[macros]] and key maps, and the key, so this is also the way to find out about keys.
+The list shows the title and the key, so this is also the way to find out about keys. The names are those used in [[macros]] and key maps, such as file.open; the list finds them but does not show them. gus keys --list modern prints them with their keys.
 
 Some commands ask for an argument, such as a file name. You can type the full name with the argument instead:
 

@@ -118,7 +118,7 @@ Your own keys go into the file keys.gk in your settings directory. They go befor
   KC_EDIT Ctrl+K X app.quit
   * F9 macro.play letter
 
-The context * is everywhere, KC_EDIT in texts, KC_CALC in sheets. Two keys are a sequence: the first one waits for the second; it cannot be Esc. The command none takes a key away. Commands have the names that the [[palette|command palette]] shows.
+The context * is everywhere, KC_EDIT in texts, KC_CALC in sheets. Two keys are a sequence: the first one waits for the second; it cannot be Esc. The command none takes a key away. The names of the commands stand in the maps of GUS, which gus keys prints:
 
   gus keys --check          looks for mistakes in the file
   gus keys --list modern    prints a map in this form, to copy from

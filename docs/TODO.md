@@ -225,13 +225,3 @@ Steps 1 to 5 are in. Still to do:
 - Try flow control on a real VT100, at 9600 and at 19200 baud: during a long recalculation in Calc, and during a long
   redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
   whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
-
-Found while the release was prepared (2027-01-01), not fixed:
-
-- Write, the dialog for a new table: "Tab goes to the next cell, Enter to the one below." is cut after "Enter to". The first line
-  has 35 characters and the field 34 (DLG_WR_TABLE_NEW, src/res/struc.grc); `grc` does not check this.
-- Help, pages The Command Palette and Your Own Keys: they say that the palette shows the names of the commands, which it no longer
-  does (UX-028). `gus keys --list modern` prints them.
-- Help, page Settings: "say ... prefix for a terminal that should have Alt"; the dialog calls it "Before a key".
-- A VT100 shows blanks left from bold text on the last line brighter than the rest: the screen engine takes a bold
-  blank for a plain one, also where it is reversed.

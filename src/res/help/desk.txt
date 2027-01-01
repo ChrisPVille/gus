@@ -123,7 +123,7 @@ The settings are kept in the file gus.ini in your settings directory: .gus in yo
 
 History leads to the [[keep|History Settings]]: how long old versions stay.
 
-All of these change at once, but the terminal type at the next start. Say off for a VT220 that does not need to stop the line, and prefix for a terminal that should have Alt but does not send it. A PC needs neither Esc key nor Flow control: DOS does not show them.
+All of these change at once, but the terminal type at the next start. Say off for a VT220 that does not need to stop the line, and Before a key for a terminal that should have Alt but does not send it. A PC needs neither Esc key nor Flow control: DOS does not show them.
 
 Letters with accents, quotes and dashes print as they are with PostScript and PDF. Other printers have sets of characters, and a line in gus.ini chooses one; it counts from the next start:
 
