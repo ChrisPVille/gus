@@ -472,6 +472,7 @@ static void rewind_to(Merge *m)
 {
     os_seek(m->f, (i32)m->at, OS_SEEK_SET);
     io_rd_file(m->r, m->f, m->r->buf, m->r->cap);
+    m->r->tell = app_tell_only;
     m->r->offset = m->at;
 }
 

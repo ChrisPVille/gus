@@ -796,11 +796,11 @@ static const char *by_others(const char *path, int flags)
 }
 
 static int stop_it;             /* progress says so */
-static int told[5];
+static int told[6];
 
 static int tell(int what, u16 permille)
 {
-    CHECK(what > 0 && what < 5 && permille <= 1000);
+    CHECK(what > 0 && what < 6 && permille <= 1000);
     told[what]++;
     return stop_it && permille < 1000;
 }
@@ -1083,6 +1083,35 @@ static void test_replay_stopped(void)
     check_clean("y.ty");
 }
 
+/* A long file tells how far it is, and Esc leaves everything as it was. */
+static void test_open_stopped(void)
+{
+    static char line[101];
+    OsFile f = os_open("l.ty", OS_WR | OS_CREATE | OS_TRUNC);
+    Doc *d = NULL;
+    int i;
+
+    memset(line, 'x', sizeof line - 1);
+    CHECK_EQ(os_write(f, "toy 0\n", 6), 6);
+    for (i = 0; i < 600; i++)
+        CHECK_EQ(os_write(f, line, 100), 100);
+    os_close(f);
+    said = 0;
+    doc_progress_set(say_no);
+    CHECK_EQ(doc_open(&d, &toy_type, "l.ty", 0, NULL), GE_CANCEL);
+    CHECK_EQ(said, DOC_P_OPEN);
+    CHECK(d == NULL);
+    CHECK_EQ(fsize("l.ty"), 60006);
+    check_clean("l.ty");                /* no lock and no journal is left */
+    /* Nobody waits for one that is only looked into. */
+    said = 0;
+    (void)doc_open(&d, &toy_type, "l.ty", DOC_READONLY | DOC_NOJOURNAL, NULL);
+    CHECK_EQ(said, 0);
+    if (d != NULL)
+        doc_discard(d);
+    doc_progress_set(NULL);
+}
+
 int main(int argc, char **argv)
 {
     (void)other_lock;
@@ -1114,6 +1143,7 @@ int main(int argc, char **argv)
     GT_RUN(test_late);
     GT_RUN(test_mend);
     GT_RUN(test_replay_stopped);
+    GT_RUN(test_open_stopped);
     GT_RUN(test_slice_fails);
     mem_shutdown();
     os_shutdown();

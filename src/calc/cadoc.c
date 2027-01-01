@@ -20,6 +20,8 @@ void ca_error(u16 verb, const char *name, int status)
 {
     char what[100];
 
+    if (status == GE_CANCEL)
+        return;                 /* the user knows */
     gus_fmt(what, sizeof what, tui_str(verb), name);
     tui_error(what, status);
 }

@@ -25,8 +25,8 @@ int ad_check(AdCheck *k, const char *path);
 int ad_unsaved(const char *path);
 
 /* ---- statistics ----
- * Counted only while the setting "stats" is on, which only the user turns
- * on, and only in <config>/stats.txt. No name, path or contents of a document
+ * Counted unless the setting "stats" is off, in memory and in
+ * <config>/stats.txt, and nowhere else. No name, path or contents of a document
  * is ever noted. */
 int ad_stats_on(void);
 /* Turns them on or off, and sets the setting. */
@@ -37,6 +37,10 @@ int ad_stats_start(void);
 void ad_stats_drop(void);
 /* Adds what was counted to the file. */
 int ad_stats_save(void);
+/* Idle work: does that now and then, if something was counted. */
+int ad_stats_idle(void *ctx);
+extern u16 ad_stats_pause;
+extern u32 ad_stats_every;      /* ms from one save to the next */
 /* The report, as shown by the command stats.show and gus admin stats. */
 int ad_stats_print(IoWr *w);
 int ad_stats_reset(void);

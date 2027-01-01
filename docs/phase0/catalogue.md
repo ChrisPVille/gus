@@ -319,4 +319,4 @@ Status: planned; partly built (the note says what is missing); implemented, unte
 | AD-5 | A status command: sessions, open documents, memory in use. | P1 | Full | Workgroup | 3 |  |  | planned |
 | AD-6 | Export and restore of single documents or the whole store. | P1 | Full | Workgroup | 3 |  |  | planned |
 | AD-7 | Health checks run from `cron`. | P2 | Full | Standalone | 2 |  | t_admin | built: gus admin check; not in the DOS edition |
-| AD-8 | Usage statistics, to guide the budgets. | P2 | Full | Standalone | 2 |  | t_admin, smoke | built: off until the user turns it on; not in the DOS edition |
+| AD-8 | Usage statistics, to guide the budgets. | P2 | Full | Standalone | 2 |  | t_admin, smoke | built: on unless the user turns it off; not in the DOS edition |

@@ -303,8 +303,10 @@ int app_doc_progress(int what, u16 permille)
         return 0;
     }
     if (!open)
-        tui_progress_begin(tui_str(STR_DOC_SAVE),
+        tui_progress_begin(tui_str(what == DOC_P_OPEN ? STR_DOC_OPEN
+                                   : STR_DOC_SAVE),
                            tui_str(what == DOC_P_SAVE ? STR_DOC_SAVING
+                                   : what == DOC_P_OPEN ? STR_DOC_READING
                                    : what == DOC_P_REPLAY ? STR_DOC_REPLAY
                                    : what == DOC_P_VERSION ? STR_DOC_VERSION
                                    : STR_DOC_SHRINK));
@@ -378,8 +380,7 @@ static int run_session(const AppArgs *a, int argc, char **argv)
     }
     /* Leaving goes through the command app.quit, which asks every window
      * first. A negative code means that the terminal is gone. */
-    if (gus_stricmp(app_setting("stats", "off"), "on") == 0 &&
-        app_module("admin") != NULL)
+    if (app_module("admin") != NULL)
         app_module_use(app_module("admin"));    /* counts from now on */
 #ifndef GUS_DOS
     if (tui_esc_first() && !tui_linear)

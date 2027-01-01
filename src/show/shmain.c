@@ -47,8 +47,12 @@ static int make_from(const char *path, int fmt, int remember)
     TxDoc *tx;
     int rc = os_path_abs(abs, sizeof abs, path);
 
-    if (rc == GE_OK)
+    if (rc == GE_OK) {
+        app_tell_begin(tui_str(STR_DOC_OPEN), tui_str(STR_DOC_READING),
+                       app_file_size(abs));
         rc = sh_read_file(&tx, abs, fmt);
+        app_tell_end();
+    }
     if (rc == GE_OK)
         rc = wr_doc_adopt_as(&d, &sh_kind_deck, tx, remember ? abs : "", 0);
     rc = wr_show(d, rc, os_path_base(path), NULL);

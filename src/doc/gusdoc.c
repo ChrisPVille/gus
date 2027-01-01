@@ -9,6 +9,7 @@
 #include "guscore.h"
 #include <string.h>
 
+#define SAY_BYTES 16384UL       /* a shorter file is read at once */
 #define TICK_MS 900         /* between looks at the wall clock */
 /* When doc_tick writes the journal. Forcing it to disk takes about 100 ms on
  * the 68010, so it waits for a pause in the typing, within reason. */
@@ -48,6 +49,14 @@ int doc_say(int what, u32 done, u32 all)
     said = what;
     all = all / 1000 + 1;
     return progress(what, (u16)GUS_MIN(done / all, 999));
+}
+
+static u32 load_all;            /* size of the file that is opened; 0: nobody
+                                 * is told */
+
+static int load_tell(u32 at)
+{
+    return doc_say(DOC_P_OPEN, at, load_all);
 }
 
 void doc_say_end(void)
@@ -517,6 +526,8 @@ int doc_load_model(Doc *d, const char *path, FileId *id)
     else
         io_rd_file(&r, f, doc_iobuf, sizeof doc_iobuf);
     r.whole = 1;
+    if (load_all != 0)
+        r.tell = load_tell;
     io_rd_sum(&r, id != NULL);
     rc = d->type->load(&d->model, &r);
     if (rc != GE_OK)
@@ -533,6 +544,8 @@ int doc_load_model(Doc *d, const char *path, FileId *id)
         id->a = r.sum.a;
         id->b = r.sum.b;
     }
+    if (io_rd_err(&r) == GE_CANCEL)
+        rc = GE_CANCEL;         /* whatever the type makes of half a file */
     mem_pfree(big);
     os_close(f);
     return rc;
@@ -994,7 +1007,10 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
      * the end of it. */
     if (!d->locked && !d->nofile)
         f = os_open(d->jpath, OS_RD);
+    if (!d->nofile && !(flags & DOC_NOJOURNAL) && st.size >= SAY_BYTES)
+        load_all = st.size;
     rc = load_file(d, d->locked ? &d->file : f >= 0 ? &id : NULL);
+    load_all = 0;
     if (rc == GE_OK && d->type->get_rev != NULL)
         d->rev = d->type->get_rev(d->model);
     if (rc == GE_OK && f >= 0)

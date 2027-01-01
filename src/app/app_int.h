@@ -46,6 +46,21 @@ typedef int (*AppProgressFn)(void *ctx, u16 permille);
 int app_copy_file(const char *from, const char *to, AppProgressFn fn,
                   void *ctx);
 
+/* ---- reading and writing a file with a progress box (apptell.c) ----
+ * Between begin and end the streams whose `tell` is app_tell show how far they
+ * are, and fail with GE_CANCEL once the user pressed Esc. Otherwise app_tell
+ * does nothing, so functions that batch mode uses, too, may always set it.
+ * size: bytes there will be, a guess for what is written. */
+void app_tell_begin(const char *title, const char *text, u32 size);
+void app_tell_end(void);
+int app_tell(u32 at);
+int app_tell_only(u32 at);      /* the same, but nothing stops */
+void app_tell_from(u32 at);     /* the next stream begins here */
+/* A RecStepFn: after every 16th record. ctx: the IoRd. */
+int app_tell_step(void *rd, u16 added);
+u32 app_file_size(const char *path);    /* 0 if there is none */
+u32 app_open_size(OsFile f);            /* and back to its beginning */
+
 /* The trash directory; created if missing. */
 int app_trash_dir(char *buf, u16 size);
 

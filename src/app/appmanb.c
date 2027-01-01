@@ -210,9 +210,9 @@ static int start(const char *path)
             : gus_stricmp(ext, "pcl") == 0 ? &pr_drv_pcl : &pr_drv_text;
     if (drv == NULL)
         drv = &pr_drv_ps;
-    tui_status_msg(tui_str(STR_MN_MAKING));
-    tui_update();
+    tui_progress_begin(tui_str(STR_PRINT_TITLE), tui_str(STR_MN_MAKING));
     r = app_man_new(&m, drv->fixed_pitch);
+    tui_progress_end();
     if (r != GE_OK)
         return r;
     memset(&a, 0, sizeof a);
@@ -244,7 +244,7 @@ int app_man_command(u16 cmd, const TuiArg *arg)
         if (r == GE_OK)
             r = start(path);
     }
-    if (r != GE_OK)
+    if (r != GE_OK && r != GE_CANCEL)
         tui_error(tui_str(STR_MN_CANNOT), r);
     return r;
 }

@@ -789,6 +789,66 @@ static void test_palette(void)
 
 /* ---- progress ---- */
 
+/* ---- what the usage statistics are told ---- */
+
+static u8 nwatched;
+static int watched_what;
+static u32 watched_n;
+
+static void watch(int what, u32 n, const char *file)
+{
+    (void)file;
+    nwatched++;
+    watched_what = what;
+    watched_n = n;
+}
+
+/* A letter costs them nothing: they are not even called. */
+static void test_watch(void)
+{
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    nwatched = 0;
+    tui_watch = watch;
+    tk_key('a');
+    tk_key('b');
+    tk_drain();
+    CHECK_EQ(panes[0].last, 'b');
+    CHECK_EQ(nwatched, 0);
+    tui_cmd_user(CMD_APP_REDRAW, NULL);
+    CHECK(nwatched == 1 && watched_what == TUI_W_CMD &&
+          watched_n == CMD_APP_REDRAW);
+    /* A task is timed if it has shown its box. */
+    tui_progress_begin("Short", "x");
+    CHECK_EQ(tui_progress_update(1), GE_OK);
+    tui_progress_end();
+    CHECK_EQ(nwatched, 1);
+    tui_progress_begin("Saving", "x");
+    while (!dt_sees("Saving"))
+        CHECK_EQ(tui_progress_update(1), GE_OK);
+    tui_progress_end();
+    CHECK(nwatched == 2 && watched_what == TUI_W_TASK && watched_n >= 300);
+    tui_watch = NULL;
+    tk_close();
+}
+
+#ifndef GUS_DOS
+/* A long step waits until nobody has typed for the time it says. */
+static void test_paused(void)
+{
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    tk_type('a');
+    CHECK(!tui_paused(5000));
+    os_sleep(700);
+    (void)tui_step(0);
+    CHECK(tui_paused(600) && !tui_paused(5000));
+    tk_type('b');
+    CHECK(!tui_paused(600));
+    tk_close();
+}
+#endif
+
 static void test_progress(void)
 {
     u16 n = 0;
@@ -820,6 +880,9 @@ static void test_progress(void)
             CHECK(!dt_sees("Within"));
             CHECK(tui_win_active() == tui_win_first());
             CHECK_EQ(p->blur, 0);
+            tui_progress_update(600);                   /* too soon for it */
+            CHECK(!dt_sees(" 60%"));
+            os_sleep(400);
             tui_progress_update(700);
             CHECK(dt_sees(" 70%"));
             tk_key('x');
@@ -838,6 +901,16 @@ static void test_progress(void)
     tk_drain();
     CHECK_EQ(p->last, 'x');                         /* x was kept */
     CHECK_EQ(p->len, 2);
+    /* Nearly over when the box could come: there is none, unless it takes its
+     * time. */
+    tui_progress_begin("Nearly", "x");
+    os_sleep(400);
+    CHECK_EQ(tui_progress_update(900), GE_OK);
+    CHECK(!dt_sees("Nearly"));
+    os_sleep(1800);
+    CHECK_EQ(tui_progress_update(900), GE_OK);
+    CHECK(dt_sees("Nearly"));
+    tui_progress_end();
     tui_progress_begin("Again", "x");
     CHECK_EQ(tui_progress_update(1), GE_OK);
     tui_progress_end();
@@ -877,6 +950,33 @@ static int line_is(const Pane *p, const char *s)
     if (!same)
         printf("  got '%.*s'\n", p->len, p->line);
     return same;
+}
+
+/* What the box looks like, and what a step of it costs on the line. */
+static void test_progress_vt100(void)
+{
+    u32 n;
+    u16 i;
+
+    CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
+    dt_prose();
+    tui_progress_begin("Export", "Writing the file ...");
+    while (!dt_sees("Export"))
+        CHECK_EQ(tui_progress_update(0), GE_OK);
+    os_sleep(300);
+    CHECK_EQ(tui_progress_update(420), GE_OK);
+    dt_gold("progress_vt100");
+    os_sleep(300);
+    n = scr_bytes_out();
+    CHECK_EQ(tui_progress_update(450), GE_OK);
+    CHECK(scr_bytes_out() > n && scr_bytes_out() - n <= 40);
+    n = scr_bytes_out();
+    for (i = 460; i < 500; i = (u16)(i + 10))   /* not one write for each */
+        CHECK_EQ(tui_progress_update(i), GE_OK);
+    CHECK_EQ(scr_bytes_out(), n);
+    tui_progress_end();
+    tui_win_close_all();
+    tk_close();
 }
 
 static void test_ahead(void)
@@ -1082,7 +1182,12 @@ int main(int argc, char **argv)
     GT_RUN(test_many);
 #endif
     GT_RUN(test_palette);
+#ifndef GUS_DOS
+    GT_RUN(test_paused);
+#endif
     GT_RUN(test_progress);
+    GT_RUN(test_progress_vt100);
+    GT_RUN(test_watch);
     GT_RUN(test_ahead);
     GT_RUN(test_ahead_error);
     GT_RUN(test_background);

@@ -8,6 +8,7 @@
 
 #define USUAL 9                 /* hour of a new event if nothing says more */
 #define BUF 8192U
+#define EVENT_BYTES 250         /* of an event in a file, about */
 
 /* ================= changes ================= */
 
@@ -749,18 +750,10 @@ int cl_format(const char *ext)
         : CL_F_NONE;
 }
 
-static int show_step(void *ctx, u16 added)
-{
-    (void)ctx;
-    /* The end is not known: the bar fills again and again. */
-    return (added & 63) == 0 ? tui_progress_update((u16)(added % 1000))
-        : GE_OK;
-}
-
 int cl_import_file(ClCal *c, OsFile f, int fmt, int ui, ClImport *res)
 {
     u8 *buf = (u8 *)mem_palloc(BUF);
-    RecStepFn step = ui ? show_step : (RecStepFn)0;
+    RecStepFn step = ui ? app_tell_step : (RecStepFn)0;
     IoRd r;
     int rc;
 
@@ -769,15 +762,20 @@ int cl_import_file(ClCal *c, OsFile f, int fmt, int ui, ClImport *res)
         return GE_NOMEM;
     io_rd_file(&r, f, buf, BUF);
     if (ui)
-        tui_progress_begin(tui_str(STR_CL_IMPORT), tui_str(STR_CL_IMPORTING));
-    while (cl_index_slice(c, 1000))
-        ;
+        app_tell_begin(tui_str(STR_CL_IMPORT), tui_str(STR_CL_IMPORTING),
+                       app_open_size(f));
+    while (cl_index_slice(c, 250))
+        if (ui && tui_progress_update(0) != GE_OK) {
+            app_tell_end();
+            mem_pfree(buf);
+            return GE_CANCEL;
+        }
     doc_undo_break(c->doc);
     rc = fmt == CL_F_CSV
-        ? rec_csv_read(c->doc, &r, &res->added, &res->odd, step, NULL)
-        : cl_ical_read(c, &r, res, step, NULL);
+        ? rec_csv_read(c->doc, &r, &res->added, &res->odd, step, &r)
+        : cl_ical_read(c, &r, res, step, &r);
     if (ui)
-        tui_progress_end();
+        app_tell_end();
     mem_pfree(buf);
     return rc;
 }
@@ -792,6 +790,7 @@ int cl_export_file(ClCal *c, OsFile f, int fmt)
     if (buf == NULL)
         return GE_NOMEM;
     io_wr_file(&w, f, buf, BUF);
+    w.tell = app_tell;
     if (fmt == CL_F_ICS) {
         rc = cl_ical_write(c, &w);
     } else {
@@ -940,7 +939,10 @@ static void export(ClWin *w)
     f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
     rc = (int)f;
     if (f >= 0) {
+        app_tell_begin(tui_str(STR_CL_EXPORT), tui_str(STR_DOC_WRITING),
+                       (u32)rec_count(w->cal[cal]->set) * EVENT_BYTES);
         rc = cl_export_file(w->cal[cal], f, cl_format(x.ext));
+        app_tell_end();
         rc2 = os_close_sync(f);
         if (rc == GE_OK)
             rc = rc2;
@@ -951,7 +953,7 @@ static void export(ClWin *w)
         app_notifyf(tui_str(STR_CL_EXPORTED),
                         (unsigned)rec_count(w->cal[cal]->set),
                         os_path_base(path));
-    else
+    else if (rc != GE_CANCEL)
         tui_error(tui_str(STR_CL_CANNOT_EXPORT), rc);
 }
 

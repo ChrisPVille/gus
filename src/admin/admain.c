@@ -102,6 +102,8 @@ static int admin_init(void)
 {
     if (ad_stats_on())
         (void)ad_stats_start();
+    if (tui_idle_add(ad_stats_idle, NULL) != GE_OK)
+        return GE_TOOBIG;
     return tui_cmd_handler(command, NULL, NULL);
 }
 

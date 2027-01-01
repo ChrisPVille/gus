@@ -6,6 +6,7 @@
 #include <string.h>
 
 #define BUF 4096U
+#define TASK_BYTES 150          /* of a task in a file, about */
 
 int pl_format(const char *name)
 {
@@ -18,14 +19,6 @@ int pl_format(const char *name)
         : PL_F_NONE;
 }
 
-static int show_step(void *ctx, u16 added)
-{
-    (void)ctx;
-    /* The end is not known: the bar fills again and again. */
-    return (added & 15) == 0 ? tui_progress_update((u16)(added % 1000))
-        : GE_OK;
-}
-
 static int read_csv(Doc *d, IoRd *r, u16 *added, u16 *unknown, RecStepFn step)
 {
     RecSet *s = rec_of(d);
@@ -35,7 +28,7 @@ static int read_csv(Doc *d, IoRd *r, u16 *added, u16 *unknown, RecStepFn step)
 
     pl_map(&m, s);
     last = pl_last_pos(s, &m);
-    rc = rec_csv_read(d, r, added, unknown, step, NULL);
+    rc = rec_csv_read(d, r, added, unknown, step, r);
     rc2 = *added > 0 ? pl_settle(d, &m, *added, last, DOC_JOIN) : GE_OK;
     return rc == GE_OK ? rc2 : rc;
 }
@@ -43,7 +36,7 @@ static int read_csv(Doc *d, IoRd *r, u16 *added, u16 *unknown, RecStepFn step)
 int pl_import(Doc *d, OsFile f, int fmt, int ui, u16 *added, u16 *unknown)
 {
     u8 *buf = (u8 *)mem_palloc(BUF);
-    RecStepFn step = ui ? show_step : (RecStepFn)0;
+    RecStepFn step = ui ? app_tell_step : (RecStepFn)0;
     IoRd r;
     int rc;
 
@@ -52,16 +45,17 @@ int pl_import(Doc *d, OsFile f, int fmt, int ui, u16 *added, u16 *unknown)
         return GE_NOMEM;
     io_rd_file(&r, f, buf, BUF);
     if (ui)
-        tui_progress_begin(tui_str(STR_PL_IMPORT), tui_str(STR_PL_IMPORTING));
+        app_tell_begin(tui_str(STR_PL_IMPORT), tui_str(STR_PL_IMPORTING),
+                       app_open_size(f));
     doc_undo_break(d);
 #ifdef GUS_FULL
     if (fmt != PL_F_CSV)
-        rc = pl_ical_read(d, &r, added, step, NULL);
+        rc = pl_ical_read(d, &r, added, step, &r);
     else
 #endif
     rc = read_csv(d, &r, added, unknown, step);
     if (ui)
-        tui_progress_end();
+        app_tell_end();
     mem_pfree(buf);
     return rc;
 }
@@ -102,6 +96,11 @@ int pl_export(Doc *d, const PlShow *w, OsFile f, const char *fmt, int ui)
     if (buf == NULL)
         return GE_NOMEM;
     io_wr_file(&out, f, buf, BUF);
+    if (ui && pl_format(fmt) != PL_F_PAGES) {   /* those have their own */
+        app_tell_begin(tui_str(STR_PL_EXPORT), tui_str(STR_DOC_WRITING),
+                       (u32)rec_count(s) * TASK_BYTES);
+        out.tell = app_tell;
+    }
     switch (pl_format(fmt)) {
     case PL_F_CSV:
         rc = write_csv(s, w, &out);
@@ -127,6 +126,7 @@ int pl_export(Doc *d, const PlShow *w, OsFile f, const char *fmt, int ui)
     }
     if (rc == GE_OK)
         rc = io_flush(&out);
+    app_tell_end();
     mem_pfree(buf);
     return rc;
 }

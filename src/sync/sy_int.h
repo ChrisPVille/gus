@@ -57,6 +57,11 @@ u32 sy_mine(const SyState *s, u32 theirs);
 /* They have merged our packets up to `seen`: what these told them they know. */
 void sy_confirm(SyState *s, u32 seen);
 
+/* ---- progress ----
+ * While a packet is made for the user: how far the document that is read now
+ * is, nonzero stops. NULL: nobody watches, or stopping would do harm. */
+extern int (*sy_tell)(u32 at);
+
 /* ---- texts ---- */
 /* CRC-32 of a record as a line without its id; empty fields at the end do not
  * count, for files may have them or not. 0 is never returned. */

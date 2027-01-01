@@ -860,14 +860,16 @@ def _(w):
     found(w, 0, 0, 14)
 
 
-@V13.step("what is used most is counted, if the user wants it", "AD-8", full="usage statistics")
+@V13.step("what is used most is counted, unless the user does not want it", "AD-8", full="usage statistics")
 def _(w):
     s = w.s
     w.home()
     s.menu("t", "u")
     d = w.dlg("DLG_AD_STATS")
-    need(any("Nothing was counted yet" in r for r in d.shown("ID_AD_LIST")), "something was counted:\n%s" % s.screen)
-    d.mark("ID_AD_ON")
+    need(d.shown("ID_AD_ON").startswith("[x]"), "it is not on by itself:\n%s" % s.screen)
+    d.press("ID_AD_RESET", "Forget everything")
+    s.key("y")
+    s.wait("1 session", Gone("Forget everything"))
     d.ok()
     for n in ("letter03.gw", "letter04.gw"):
         w.open(own(w, n))

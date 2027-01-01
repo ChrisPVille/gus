@@ -1,10 +1,10 @@
 @topic stats Usage Statistics
 @for stats.show DLG_AD_STATS
-GUS can count what you use: commands, documents opened by module and size, how long opening took, the longest waits, and the most memory in use. That shows which parts are worth making faster.
+GUS counts what you use: commands, documents opened by module and size, how long opening took, the longest waits (opening, and tasks that showed a progress box), the time GUS was running, and the most memory in use. That shows which parts are worth making faster. What you type is not counted.
 
-It is off until you mark Store statistics (local only) in the dialog Usage Statistics (Tools menu of the home window), and you can turn it off there again.
+To stop it, take the mark off Store statistics (local only) in the dialog Usage Statistics (Tools menu of the home window). What was counted stays until you choose Reset.
 
-What is counted stays on this machine, in the file stats.txt in your settings directory. It has no names of documents and nothing of what is in them, and GUS never sends it anywhere. You may of course send it to somebody yourself; read it before, it is plain text.
+What is counted stays on this machine, in the file stats.txt in your settings directory. Nothing leaves it. The file is written when GUS has been idle and when it ends, so a crash may lose the last minutes. It has no names of documents and nothing of what is in them, and GUS never sends it anywhere. You may of course send it to somebody yourself; read it before, it is plain text.
 
 Reset forgets everything that was counted.
 

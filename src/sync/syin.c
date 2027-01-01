@@ -273,6 +273,7 @@ static int merge_book(IoRd *r, OsFile f, SyState *s, const DocHead *h,
         gus_strlcpy(s->path, name, sizeof s->path);
         os_seek(f, (i32)at, OS_SEEK_SET);
         io_rd_file(r, f, r->buf, r->cap);
+        r->tell = app_tell_only;
         r->offset = at;
     }
     return sy_merge_records(r, f, s, h->schema, 1, 0, sum);
@@ -323,6 +324,7 @@ static int one_doc(IoRd *r, OsFile f, const char *dir, const SyncIn *in,
         /* To the next document. */
         os_seek(f, (i32)at, OS_SEEK_SET);
         io_rd_file(r, f, r->buf, r->cap);
+        r->tell = app_tell_only;
         r->offset = at;
         rc = h.kind == 'F' ? merge_whole(r, s, 0, 0, sum)
                            : sy_skip_records(r, line);
@@ -359,7 +361,13 @@ int sync_import(const char *file, const char *dir, IoWr *sum)
         io_rd_file(&r, f, io, SY_IO);
         rc = sy_read_head(&r, &in);
     }
+    /* Only between two documents can it be stopped: what was merged is kept,
+     * and the same packet brings the rest. */
+    r.tell = app_tell_only;
     for (i = 0; i < in.docs && rc == GE_OK; i++) {
+        rc = app_tell(io_rd_tell(&r));
+        if (rc != GE_OK)
+            break;
         rc = one_doc(&r, f, full, &in, line, sum);
         if (rc != GE_OK && first == GE_OK)
             first = rc;

@@ -951,9 +951,9 @@ static void export_log(PlWin *w)
     if (f >= 0)
         rc = close_file(f, path, pl_export(w->book->doc, &w->show, f, "log",
                                            1));
-    if (rc != GE_OK)
+    if (rc != GE_OK && rc != GE_CANCEL)
         tui_error(tui_str(STR_PL_CANNOT_EXPORT), rc);
-    else if (calc != NULL)
+    else if (rc == GE_OK && calc != NULL)
         (void)app_open_in(calc, path);
 }
 

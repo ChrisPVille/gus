@@ -8,6 +8,11 @@
  *   open calc 2 14 5200 900         module, size class, number, ms in all, most
  *   cmd edit.copy 31
  *   wait 2300 file.save             longest waits, ms and the last command
+ *
+ * Counting a command is an addition; a typed letter is not even looked at, and
+ * nothing here reads the clock for a key. Waits are those somebody has timed
+ * anyway: opening a document, and what showed a progress box. The file is
+ * written in idle time and at the end.
  */
 #include "gusadmin.h"
 #include "app_int.h"
@@ -22,7 +27,6 @@
 #define CLASSES 5
 #define WAITS 8
 #define WAIT_MS 500U            /* shorter ones are not noted */
-#define SAVE_MS 600000UL        /* every 10 minutes, for a crash */
 
 typedef struct Opened {
     char kind[10];              /* the name of the module */
@@ -42,8 +46,11 @@ typedef struct Stats {
 } Stats;
 
 static Stats *st;               /* since the last save; NULL: off */
-static u32 input_at, open_at, saved_at, second_at;
+static u32 open_at, saved_at, second_at;
 static u16 last_cmd;
+static u8 changed;              /* something was counted since the last save */
+u32 ad_stats_every = 600000UL;
+u16 ad_stats_pause = 3000;      /* ms without a key before the file is made */
 
 static Stats *make(void)
 {
@@ -96,6 +103,13 @@ static Opened *kind_of(Stats *s, const char *name)
     return NULL;
 }
 
+static void waited(u32 ms)
+{
+    changed = 1;
+    if (ms >= WAIT_MS)
+        add_wait(st, ms, last_cmd);
+}
+
 static void add_open(const char *path, u32 ms)
 {
     static const u32 limits[CLASSES - 1] = { 4096, 32768UL, 131072UL,
@@ -122,35 +136,30 @@ static void nothing(void)
     memset(st->cmd, 0, (u16)((st->ncmd + 1) * sizeof(u16)));
     st->sessions = 0;
     st->seconds = 0;
+    changed = 0;
 }
 
-static void watch(int what, u16 cmd, const char *path)
+static void watch(int what, u32 n, const char *path)
 {
-    const u32 now = os_ticks();
-
     if (st == NULL)
         return;
     switch (what) {
-    case TUI_W_INPUT:
-        input_at = now;
-        last_cmd = 0;
-        break;
     case TUI_W_CMD:
-        last_cmd = cmd;
-        if (cmd <= st->ncmd)
-            st->cmd[cmd] = more(st->cmd[cmd], 1);
+        last_cmd = (u16)n;
+        changed = 1;
+        if (last_cmd <= st->ncmd && st->cmd[last_cmd] < 0xFFFF)
+            st->cmd[last_cmd]++;
         break;
-    case TUI_W_REST:
-        if (now - input_at >= WAIT_MS)
-            add_wait(st, now - input_at, last_cmd);
-        if (now - saved_at >= SAVE_MS)
-            (void)ad_stats_save();
+    case TUI_W_TASK:
+        waited(n);
         break;
     case TUI_W_OPEN:
-        open_at = now;
+        open_at = os_ticks();
         break;
     case TUI_W_OPENED:
-        add_open(path, now - open_at);
+        n = os_ticks() - open_at;
+        waited(n);
+        add_open(path, n);
         break;
     case TUI_W_END:
         (void)ad_stats_save();
@@ -220,90 +229,305 @@ static void take(Stats *s, char *line)
     }
 }
 
-/* Adds what the file has. GE_NOTFOUND: there is none. */
-static int load(Stats *s)
-{
-    char path[GUS_PATH_MAX], text[100];
-    u8 buf[256];
-    OsFile f;
+/* Reading the file, some lines at a time. */
+typedef struct In {
+    OsFile f;                   /* below 0: closed */
     IoRd r;
-    int rc = app_config_path(path, sizeof path, "stats.txt"), n, cut;
+    u8 buf[256];
+} In;
 
-    if (rc != GE_OK)
-        return rc;
-    f = os_open(path, OS_RD);
-    if (f < 0)
-        return (int)f;
-    io_rd_file(&r, f, buf, sizeof buf);
-    if (io_get_line(&r, text, sizeof text, &cut) < 0 ||
-        strcmp(text, "%gus stats 1") != 0)
-        rc = GE_FORMAT;
-    while (rc == GE_OK && (n = io_get_line(&r, text, sizeof text, &cut)) >= 0)
-        take(s, text);
-    os_close(f);
-    return rc;
+static void in_close(In *in)
+{
+    if (in->f >= 0)
+        os_close(in->f);
+    in->f = -1;
 }
 
-static void put(const Stats *s, IoWr *w)
+/* GE_NOTFOUND: there is none. */
+static int in_open(In *in)
+{
+    char path[GUS_PATH_MAX], text[40];
+    int rc = app_config_path(path, sizeof path, "stats.txt"), cut;
+
+    in->f = -1;
+    if (rc != GE_OK)
+        return rc;
+    in->f = os_open(path, OS_RD);
+    if (in->f < 0)
+        return (int)in->f;
+    io_rd_file(&in->r, in->f, in->buf, sizeof in->buf);
+    if (io_get_line(&in->r, text, sizeof text, &cut) < 0 ||
+        strcmp(text, "%gus stats 1") != 0) {
+        in_close(in);
+        return GE_FORMAT;
+    }
+    return GE_OK;
+}
+
+/* Adds what the next lines have. 1: there may be more; 0: closed. */
+static int in_some(In *in, Stats *s, int lines)
+{
+    char text[100];
+    int cut;
+
+    for (; lines > 0; lines--) {
+        if (io_get_line(&in->r, text, sizeof text, &cut) < 0) {
+            in_close(in);
+            return 0;
+        }
+        take(s, text);
+    }
+    return 1;
+}
+
+/* The lines of the file, numbered: the head, the documents, the waits, the
+ * commands. Returns 0 if a line has nothing to say. */
+#define WAIT_LINE (1 + KINDS * CLASSES)
+#define CMD_LINE (WAIT_LINE + WAITS)        /* command 0, which has none */
+
+static int put_line(const Stats *s, u16 line, IoWr *w)
 {
     const Opened *o;
     u16 i, c;
 
-    io_puts(w, "%gus stats 1\n");
-    io_printf(w, "since %lu\nsessions %u %lu\nmemory %lu\n",
-              (unsigned long)s->since, (unsigned)s->sessions,
-              (unsigned long)s->seconds, (unsigned long)s->peak);
-    for (i = 0; i < KINDS; i++)
-        for (c = 0, o = &s->open[i]; c < CLASSES; c++)
-            if (o->n[c] > 0)
-                io_printf(w, "open %s %u %u %lu %u\n", o->kind, (unsigned)c,
-                          (unsigned)o->n[c], (unsigned long)o->ms[c],
-                          (unsigned)o->most[c]);
-    for (i = 0; i < WAITS; i++)
-        if (s->wait[i].ms > 0)
-            io_printf(w, "wait %lu %s\n", (unsigned long)s->wait[i].ms,
-                      s->wait[i].cmd ? tui_cmd_name(s->wait[i].cmd) : "-");
-    for (i = 1; i <= s->ncmd; i++)
-        if (s->cmd[i] > 0)
-            io_printf(w, "cmd %s %u\n", tui_cmd_name(i), (unsigned)s->cmd[i]);
+    if (line == 0) {
+        io_puts(w, "%gus stats 1\n");
+        io_printf(w, "since %lu\nsessions %u %lu\nmemory %lu\n",
+                  (unsigned long)s->since, (unsigned)s->sessions,
+                  (unsigned long)s->seconds, (unsigned long)s->peak);
+    } else if (line < WAIT_LINE) {
+        o = &s->open[(line - 1) / CLASSES];
+        c = (u16)((line - 1) % CLASSES);
+        if (o->n[c] == 0)
+            return 0;
+        io_printf(w, "open %s %u %u %lu %u\n", o->kind, (unsigned)c,
+                  (unsigned)o->n[c], (unsigned long)o->ms[c],
+                  (unsigned)o->most[c]);
+    } else if (line < CMD_LINE) {
+        i = (u16)(line - WAIT_LINE);
+        if (s->wait[i].ms == 0)
+            return 0;
+        io_printf(w, "wait %lu %s\n", (unsigned long)s->wait[i].ms,
+                  s->wait[i].cmd ? tui_cmd_name(s->wait[i].cmd) : "-");
+    } else {
+        i = (u16)(line - CMD_LINE);
+        if (i == 0 || s->cmd[i] == 0)
+            return 0;
+        io_printf(w, "cmd %s %u\n", tui_cmd_name(i), (unsigned)s->cmd[i]);
+    }
+    return 1;
 }
 
-int ad_stats_save(void)
+/* ---- saving ----
+ * In slices, for idle time: a line takes the 68010 about 3 ms to read or to
+ * write. Making the file and giving it its name wait for the disk, 60 and 150
+ * ms that cannot be divided: they come after a longer pause. What was
+ * counted stays in st until the file is there; if more is counted meanwhile,
+ * the work begins again.
+ * The file gets its name when it is complete, but nobody waits until it is on
+ * the disk: that takes the 68010 0.3 s, and a crash may cost the counts. Its
+ * first name is its own, for gus.ini may be saved between two slices. */
+#define SLICE 2                 /* lines */
+#define PIECE 512               /* bytes written at a time */
+#define TMP "stats.tmp"
+#define LINE_ROOM 64             /* bytes of a line, and 3 such for the head */
+
+typedef struct Job {
+    Stats *s;                   /* st and what the file has */
+    In in;
+    char *text;                 /* what will be in the file, or NULL */
+    IoWr w;
+    u16 line;
+    u8 opened;                  /* in was looked for */
+    OsFile out;                 /* below 0: not open */
+    u16 put;                    /* bytes of text in it */
+    u8 made, named;             /* there is a stats.tmp; it is ready */
+} Job;
+
+static Job *job;
+
+static void job_drop(void)
+{
+    char tmp[GUS_PATH_MAX];
+
+    if (job == NULL)
+        return;
+    in_close(&job->in);
+    if (job->out >= 0)
+        os_close(job->out);
+    if (job->made && app_config_path(tmp, sizeof tmp, TMP) == GE_OK)
+        os_remove(tmp);
+    mem_pfree(job->text);
+    mem_pfree(job->s);
+    mem_pfree(job);
+    job = NULL;
+}
+
+static int job_begin(void)
 {
     const u32 now = os_ticks();
-    AppSave *f;
-    Stats *s;
-    int rc;
 
-    if (st == NULL)
-        return GE_OK;
+    job_drop();
     saved_at = now;
     st->seconds += (now - second_at) / 1000;
     second_at += (now - second_at) / 1000 * 1000;
     st->peak = mem_peak();
-    s = make();
-    if (s == NULL)
+    job = (Job *)mem_pcalloc(sizeof *job);
+    if (job == NULL)
         return GE_NOMEM;
-    memcpy(s, st, sizeof *s + s->ncmd * sizeof(u16));
-    rc = load(s);
-    if (rc == GE_NOTFOUND || rc == GE_FORMAT)
-        rc = GE_OK;
-    f = rc == GE_OK ? app_save_begin("stats.txt", &rc) : NULL;
-    if (f != NULL) {
-        put(s, &f->w);
-        rc = app_save_end(f);
+    job->in.f = job->out = -1;
+    job->s = make();
+    if (job->s == NULL) {
+        job_drop();
+        return GE_NOMEM;
     }
-    mem_pfree(s);
+    memcpy(job->s, st, sizeof *st + st->ncmd * sizeof(u16));
+    changed = 0;
+    return GE_OK;
+}
+
+/* Room for the text of the file. */
+static int text_begin(void)
+{
+    u32 size = 4 * LINE_ROOM;
+    u16 i;
+
+    for (i = 1; i <= CMD_LINE; i++)
+        size += LINE_ROOM;
+    for (i = 1; i <= job->s->ncmd; i++)
+        size += job->s->cmd[i] > 0 ? LINE_ROOM : 0;
+    if (size > 32000)
+        size = 32000;
+    job->text = (char *)mem_palloc((u16)size);
+    if (job->text == NULL)
+        return GE_NOMEM;
+    io_wr_mem(&job->w, (u8 *)job->text, (u16)size);
+    return GE_OK;
+}
+
+/* The next call for the file. 1: there is more to do. */
+static int write_file(void)
+{
+    char tmp[GUS_PATH_MAX], path[GUS_PATH_MAX];
+    OsStat is, was;
+    int rc = io_wr_err(&job->w);
+    u16 n;
+
+    if (rc == GE_OK)
+        rc = app_config_path(tmp, sizeof tmp, TMP);
+    if (rc == GE_OK)
+        rc = app_config_path(path, sizeof path, "stats.txt");
+    if (rc != GE_OK)
+        return rc;
+    if (!job->made) {
+        job->out = os_open(tmp, OS_WR | OS_CREATE | OS_TRUNC);
+        if (job->out < 0)
+            return (int)job->out;
+        job->made = 1;
+        return 1;
+    }
+    if (job->put < job->w.len) {
+        n = (u16)GUS_MIN(job->w.len - job->put, PIECE);
+        rc = os_write(job->out, job->text + job->put, n);
+        job->put = (u16)(job->put + n);
+        return rc < 0 ? rc : 1;
+    }
+    if (job->out >= 0) {
+        rc = os_close(job->out);
+        job->out = -1;
+        return rc == GE_OK ? 1 : rc;
+    }
+    if (!job->named) {          /* what the user made private stays private */
+        job->named = 1;
+        if (os_stat(path, &was) == GE_OK && os_stat(tmp, &is) == GE_OK &&
+            was.perm == is.perm)
+            return 1;
+        rc = os_copy_mode(path, tmp);
+        return rc == GE_OK || rc == GE_NOTFOUND ? 1 : rc;
+    }
+    rc = os_rename(tmp, path);
+    if (rc == GE_OK)
+        job->made = 0;
+    return rc;
+}
+
+/* One slice. 1: there is more to do. */
+#define TEXT_END (CMD_LINE + job->s->ncmd + 1)
+
+static int job_step(void)
+{
+    const u16 end = (u16)TEXT_END;
+    int n = 0;
+
+    if (!job->opened) {
+        job->opened = 1;
+        n = in_open(&job->in);
+        return n == GE_OK || n == GE_NOTFOUND || n == GE_FORMAT ? 1 : n;
+    }
+    if (job->in.f >= 0)
+        return in_some(&job->in, job->s, SLICE) >= 0;
+    if (job->text == NULL) {
+        n = text_begin();
+        return n == GE_OK ? 1 : n;
+    }
+    if (job->line >= end)
+        return write_file();
+    while (job->line < end && n < SLICE)
+        n += put_line(job->s, job->line++, &job->w);
+    return 1;
+}
+
+/* The end of a job, or of an attempt. */
+static int job_end(int rc)
+{
+    job_drop();
     if (rc == GE_OK)
         nothing();
+    else
+        changed = 1;
     return rc;
+}
+
+int ad_stats_save(void)
+{
+    int rc;
+
+    if (st == NULL)
+        return GE_OK;
+    rc = job_begin();
+    if (rc == GE_OK)
+        while ((rc = job_step()) > 0)
+            ;
+    return job_end(rc);
+}
+
+/* Nothing of this while the user types: tui_quiet() and tui_clock() use the
+ * time the event loop has read. */
+int ad_stats_idle(void *ctx)
+{
+    int rc;
+
+    (void)ctx;
+    if (st == NULL || (job == NULL && !changed) || !tui_quiet())
+        return 0;
+    if (job != NULL && !changed) {
+        if (job->line >= TEXT_END && !tui_paused(ad_stats_pause))
+            return 0;
+        rc = job_step();
+    } else if (job != NULL || tui_clock() - saved_at >= ad_stats_every)
+        rc = job_begin() == GE_OK ? 1 : GE_NOMEM;
+    else
+        return 0;
+    if (rc <= 0)
+        (void)job_end(rc);
+    return rc > 0;
 }
 
 /* ================= on, off, and what was found ================= */
 
 int ad_stats_on(void)
 {
-    return gus_stricmp(app_setting("stats", "off"), "on") == 0;
+    return gus_stricmp(app_setting("stats", "on"), "off") != 0;
 }
 
 int ad_stats_start(void)
@@ -314,13 +538,16 @@ int ad_stats_start(void)
     if (st == NULL)
         return GE_NOMEM;
     st->sessions = 1;
-    input_at = saved_at = second_at = os_ticks();
+    last_cmd = 0;
+    changed = 0;
+    saved_at = second_at = os_ticks();
     tui_watch = watch;
     return GE_OK;
 }
 
 void ad_stats_drop(void)
 {
+    job_drop();
     mem_pfree(st);
     st = NULL;
     tui_watch = NULL;
@@ -344,6 +571,7 @@ int ad_stats_reset(void)
 
     if (rc == GE_OK)
         rc = os_remove(path);
+    job_drop();
     if (st != NULL) {
         nothing();
         st->since = os_time();
@@ -365,18 +593,23 @@ int ad_stats_print(IoWr *w)
     static const u16 sizes[CLASSES] = {
         STR_AD_SIZE0, STR_AD_SIZE1, STR_AD_SIZE2, STR_AD_SIZE3, STR_AD_SIZE4
     };
-    Stats *s = make();
+    Stats *s;
     const Opened *o;
+    In *in;
     char day[11];
     GusDate d;
     u16 i, c, best;
     int rc;
 
-    if (s == NULL)
-        return GE_NOMEM;
-    rc = st != NULL ? ad_stats_save() : GE_OK;
-    if (rc == GE_OK)
-        rc = load(s);
+    rc = ad_stats_save();
+    if (rc != GE_OK)
+        return rc;
+    s = make();
+    in = (In *)mem_palloc(sizeof *in);
+    rc = s == NULL || in == NULL ? GE_NOMEM : in_open(in);
+    while (rc == GE_OK && in_some(in, s, SLICE))
+        ;
+    mem_pfree(in);
     if (rc != GE_OK) {
         mem_pfree(s);
         if (rc == GE_NOTFOUND)

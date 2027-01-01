@@ -47,6 +47,8 @@ static const GusModule last = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 const GusModule *const gus_modules[] = { &book, &texts, &sync_module,
                                          &admin_module, &last };
 
+#define QUIET 400               /* ms: more than a pause in typing */
+
 static char said[4000];
 
 static int check(const char *path, int repair, AdCheck *k)
@@ -289,11 +291,14 @@ static int report(void)
 
 static void test_stats(void)
 {
-    char path[GUS_PATH_MAX];
+    char path[GUS_PATH_MAX], tmp[GUS_PATH_MAX];
     int i;
 
-    /* Nothing is counted, and no file made, unless the user wants it. */
+    /* Nothing is counted, and no file made, if the user does not want it. */
     CHECK_EQ(app_config_path(path, sizeof path, "stats.txt"), GE_OK);
+    CHECK_EQ(app_config_path(tmp, sizeof tmp, "stats.tmp"), GE_OK);
+    CHECK(ad_stats_on());               /* without a setting */
+    CHECK_EQ(app_setting_set("stats", "off"), GE_OK);
     CHECK_EQ(admin_module.init(), GE_OK);
     CHECK(tui_watch == NULL);
     CHECK(!ad_stats_on());
@@ -306,11 +311,9 @@ static void test_stats(void)
     CHECK(tui_watch != NULL && ad_stats_on());
     if (tui_watch == NULL)
         return;
-    for (i = 0; i < 3; i++) {
-        tui_watch(TUI_W_INPUT, 0, NULL);
+    for (i = 0; i < 3; i++)
         tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
-        tui_watch(TUI_W_REST, 0, NULL);
-    }
+    CHECK(!there(path));                /* never after a key */
     put("secret.gw", "%gus write 1\n");
     CHECK_EQ(app_open("secret.gw"), GE_OK);
     CHECK_EQ(report(), GE_OK);
@@ -319,15 +322,16 @@ static void test_stats(void)
     CHECK(says("write     below 4 KB          1  0."));
     CHECK(gus_strstr(said, "secret", 0) == NULL);
 
-    /* A slow command shows as a wait. */
-    tui_watch(TUI_W_INPUT, 0, NULL);
+    /* A long task shows as a wait for its command. */
     tui_watch(TUI_W_CMD, CMD_APP_REDRAW, NULL);
-    os_sleep(700);
-    tui_watch(TUI_W_REST, 0, NULL);
+    tui_watch(TUI_W_TASK, 700, NULL);
+    tui_watch(TUI_W_CMD, CMD_FILE_OPEN, NULL);
+    tui_watch(TUI_W_TASK, 400, NULL);   /* not long */
     tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
     CHECK_EQ(report(), GE_OK);          /* saving adds, once */
     CHECK(says("    4  file.save"));
-    CHECK(says("s  app.redraw"));
+    CHECK(says("0.7 s  app.redraw"));
+    CHECK(gus_strstr(said, "s  file.open", 0) == NULL);
     CHECK(says("1 session"));
     tui_watch(TUI_W_END, 0, NULL);
     CHECK(tui_watch == NULL);
@@ -335,6 +339,66 @@ static void test_stats(void)
     CHECK_EQ(report(), GE_OK);
     CHECK(says("2 sessions"));
     CHECK(says("    4  file.save"));
+    /* In idle time the file is written if it is time and there is something
+     * to write. */
+    CHECK_EQ(os_remove(path), GE_OK);
+    os_sleep(QUIET);
+    CHECK(tui_quiet());
+    ad_stats_pause = 0;
+    ad_stats_every = 0;
+    CHECK_EQ(ad_stats_idle(NULL), 0);
+    CHECK(!there(path));                /* nothing was counted */
+    tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
+    ad_stats_every = 600000UL;
+    CHECK_EQ(ad_stats_idle(NULL), 0);
+    CHECK(!there(path));                /* not yet */
+    ad_stats_every = 0;
+    CHECK_EQ(ad_stats_idle(NULL), 1);
+    CHECK_EQ(ad_stats_idle(NULL), 1);
+    tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);      /* it begins again */
+    for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
+        CHECK(!there(path));
+    CHECK(i >= 2);                      /* in slices */
+    CHECK(!there(tmp));
+    CHECK(there(path));
+    CHECK_EQ(ad_stats_idle(NULL), 0);
+    for (i = 1; i <= 50; i++)
+        tui_watch(TUI_W_CMD, (u32)i, NULL);
+    for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
+        ;
+    CHECK(i > 10);                      /* in slices */
+    /* The file is not made before nobody has typed for some time. */
+    tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
+    ad_stats_pause = 60000U;
+    scr_mem_size(80, 25);
+    CHECK_EQ(tui_init(&scr_drv_mem), GE_OK);    /* as if one had typed now */
+    os_sleep(QUIET);
+    for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
+        ;
+    CHECK(i > 10 && !there(tmp));
+    tui_shutdown();
+    ad_stats_pause = 0;
+    CHECK_EQ(ad_stats_idle(NULL), 1);
+    CHECK(there(tmp));
+    for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
+        ;
+    CHECK(i >= 4 && !there(tmp));
+    /* Stopped in the middle of the file: the old one stays, and nothing of the
+     * new one. */
+    tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
+    for (i = 0; i < 1000 && !there(tmp); i++)
+        CHECK_EQ(ad_stats_idle(NULL), 1);
+    CHECK(there(tmp) && there(path));
+    tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
+    CHECK_EQ(ad_stats_idle(NULL), 1);
+    CHECK(!there(tmp) && there(path));
+    for (i = 0; i < 1000 && ad_stats_idle(NULL); i++)
+        ;
+    CHECK_EQ(report(), GE_OK);
+    CHECK(says("    5  file.save") || says("    6  file.save"));
+    ad_stats_drop();
+    CHECK_EQ(ad_stats_idle(NULL), 0);   /* off */
+    put(path, "%gus stats 1\nsince 1\nsessions 2 0\n");
     /* gus admin itself is no session. */
     CHECK_EQ(ad_stats_start(), GE_OK);
     CHECK_EQ(run("stats", NULL, NULL, NULL), 0);

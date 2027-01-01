@@ -28,6 +28,8 @@ static void put_theirs(Out *o, const SyRec *e)
     sy_put32(&o->w, e->their_sum);
 }
 
+int (*sy_tell)(u32 at);
+
 /* The header lines and the records that differ. */
 static int put_records(Out *o, SyState *s, const char *path, u16 *count)
 {
@@ -45,6 +47,7 @@ static int put_records(Out *o, SyState *s, const char *path, u16 *count)
     if (f < 0)
         return (int)f;
     io_rd_file(&r, f, o->in, SY_IO);
+    r.tell = sy_tell;
     while (rc == GE_OK && (n = io_get_line(&r, o->line, SY_LINE, NULL)) !=
            GE_EOF) {
         if (n < 0) {
@@ -91,6 +94,8 @@ static int put_records(Out *o, SyState *s, const char *path, u16 *count)
         e.flags = (u8)(SYF_SEEN | keep);
         rc = sy_put(s, id, &e);
     }
+    if (rc == GE_OK)
+        rc = io_rd_err(&r);
     if (head)
         io_putc(&o->w, 0);
     os_close(f);
@@ -218,6 +223,7 @@ int sync_export(const char *file, const char *peer, const char *const *doc,
     Out *o = (Out *)mem_pcalloc(sizeof *o);
     SyState **s = (SyState **)mem_pcalloc((u16)(n * (int)sizeof *s));
     OsFile f = GE_NOMEM;
+    u32 done = 0;
     int i, rc = n > 0 ? GE_NOMEM : GE_NOTFOUND;
 
     tmp[0] = 0;
@@ -250,11 +256,15 @@ int sync_export(const char *file, const char *peer, const char *const *doc,
             sy_put32(&o->w, os_time());
             io_put_varint(&o->w, (u32)n);
         }
+        if (rc == GE_OK && sy_tell != NULL) {
+            app_tell_from(done);
+            done += app_file_size(path);
+        }
         if (rc == GE_OK)
             rc = put_doc(o, s[i], path);
         if (rc == GE_OK)
             rc = io_wr_err(&o->w);
-        if (rc != GE_OK)
+        if (rc != GE_OK && rc != GE_CANCEL)
             sy_line(sum, STR_SY_FAILED, os_path_base(doc[i]), 0);
     }
     if (f >= 0) {

@@ -12,8 +12,10 @@
 #include "ca_rule.h"
 #include "ca_more.h"
 #include "appprint.h"
+#include "app_int.h"
 #include "gusres.h"
 
+#define CELL_BYTES 8UL          /* of a cell in a file, about */
 #define OUT_BUF 4096U
 #define CHARS_MAX 250U          /* on a line */
 #define SIZE PR_PT(10)
@@ -584,6 +586,7 @@ int ca_write_sheet(CaBook *b, u8 sheet, const FmRange *r, const char *path,
         return f;
     }
     io_wr_file(&io, f, buf, OUT_BUF);
+    io.tell = app_tell;
 #ifndef GUS_DOS
     if (fmt > CF_TSV)
         rc = ca_other_save(b, sheet, r, &io, fmt);
@@ -610,8 +613,12 @@ static int export_to(CaWin *w, const char *path, int fmt, int all)
     if (fmt >= CF_PS)
         return ca_print(w->d, w->sheet, NULL, 0, path, fmt, NULL, 1);
     rc = ca_calculate(w->d->b);
-    if (rc == GE_OK)
+    if (rc == GE_OK) {
+        app_tell_begin(tui_str(STR_CA_EXPORT), tui_str(STR_DOC_WRITING),
+                       w->d->b->sheet[w->sheet]->st.cells * CELL_BYTES);
         rc = ca_write_sheet(w->d->b, w->sheet, NULL, path, fmt, all);
+        app_tell_end();
+    }
     if (rc != GE_OK)
         ca_error(STR_CA_CANNOT_EXPORT, os_path_base(path), rc);
     else

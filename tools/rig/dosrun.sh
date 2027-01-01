@@ -32,6 +32,11 @@ one() {
 	fi
 }
 [ -n "$ONE" ] && { one "$1" "$2"; exit 0; }
+# A program that is not there is no test passed (dependencies: see the Makefile;
+# what a target does not build is left out there, by name).
+none=
+for t in "$@"; do [ -f "$B/tests/$t.exe" ] || none="$none $t.exe"; done
+[ -z "$none" ] || { echo "dosrun.sh: no such test program in $B/tests:$none" >&2; echo "FAILED: tests (dos)"; exit 2; }
 n=0
 for t in "$@"; do
 	n=$((n + 1))
@@ -39,6 +44,7 @@ for t in "$@"; do
 done | xargs -P "$J" -L 1 "$0" --one "$B"
 fail=0
 for t in "$@"; do
+	[ -s "$B/run/$t/result.txt" ] || { echo "FAILED: $t (dos): it left no result"; fail=1; continue; }
 	cat "$B/run/$t/result.txt"
 	grep -q '^FAILED' "$B/run/$t/result.txt" && fail=1
 done

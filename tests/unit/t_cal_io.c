@@ -353,6 +353,54 @@ static void test_remind(void)
     app_reset();
 }
 
+/* Import and export show how far they are, and Esc stops them (UX-029). */
+static void test_stopped(void)
+{
+    char line[120];
+    ClImport res;
+    ClCal *c;
+    OsFile f = os_open("many.ics", OS_WR | OS_CREATE | OS_TRUNC);
+    int i, pass;
+
+    CHECK(f >= 0);
+    for (i = 0; i < 90; i++) {
+        gus_fmt(line, sizeof line, "%sBEGIN:VEVENT\r\nUID:%d@x\r\nSUMMARY:"
+                "Event %d\r\nDTSTART:20270104T090000\r\nEND:VEVENT\r\n",
+                i == 0 ? "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" : "", i, i);
+        CHECK_EQ(os_write(f, line, (u16)strlen(line)), (i16)strlen(line));
+    }
+    CHECK_EQ(os_write(f, "END:VCALENDAR\r\n", 15), 15);
+    os_close(f);
+    CHECK(tk_open_mem(80, 25));
+    c = open_cal("many.grf");
+    for (pass = 0; pass < 2; pass++) {
+        /* A box as after some time, and Esc in it or not. */
+        tui_progress_begin("x", "x");
+        os_sleep(400);
+        CHECK_EQ(tui_progress_update(0), GE_OK);
+        if (pass == 0)
+            tk_key(SK_ESC);
+        f = os_open("many.ics", OS_RD);
+        CHECK_EQ(cl_import_file(c, f, CL_F_ICS, 1, &res),
+                 pass == 0 ? GE_CANCEL : GE_OK);
+        os_close(f);
+        tui_progress_end();
+        CHECK(pass == 0 ? res.added < 90 : rec_count(c->set) == 90);
+    }
+    tui_progress_begin("x", "x");
+    os_sleep(400);
+    CHECK_EQ(tui_progress_update(0), GE_OK);
+    tk_key(SK_ESC);
+    app_tell_begin("x", "x", 1000);
+    f = os_open("many.out", OS_WR | OS_CREATE | OS_TRUNC);
+    CHECK_EQ(cl_export_file(c, f, CL_F_ICS), GE_CANCEL);
+    os_close(f);
+    app_tell_end();
+    tui_progress_end();
+    cl_cal_release(c);
+    tk_close();
+}
+
 int main(int argc, char **argv)
 {
     ca_main(argc, argv);
@@ -360,6 +408,7 @@ int main(int argc, char **argv)
     GT_RUN(test_ical_read);
     GT_RUN(test_round_trip);
     GT_RUN(test_large);
+    GT_RUN(test_stopped);
     GT_RUN(test_batch);
 #ifdef GUS_FULL
     GT_RUN(test_print);

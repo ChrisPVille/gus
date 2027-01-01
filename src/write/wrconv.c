@@ -1,5 +1,6 @@
 /* wrconv.c -- formats (WR-8): reading and writing them. */
 #include "wr_int.h"
+#include "app_int.h"
 #include <string.h>
 
 #define FILE_BUF 4096U
@@ -85,7 +86,14 @@ int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow)
         return GE_NOMEM;
     }
     io_rd_file(&r, f, buf, FILE_BUF);
+    r.tell = app_tell;
     rc = wr_read(out, &r, fmt, reflow);
+    if (io_rd_err(&r) == GE_CANCEL) {   /* half a text is none */
+        if (rc == GE_OK)
+            tx_doc_free(*out);
+        *out = NULL;
+        rc = GE_CANCEL;
+    }
     mem_pfree(buf);
     os_close(f);
     return rc;
@@ -159,6 +167,7 @@ int wr_write_file(const TxDoc *tx, const char *path, int fmt, int width)
         return f;
     }
     io_wr_file(&w, f, buf, FILE_BUF);
+    w.tell = app_tell;
     rc = wr_write(tx, &w, fmt, width);
     mem_pfree(buf);
     rc2 = os_close_sync(f);

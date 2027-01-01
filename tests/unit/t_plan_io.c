@@ -281,6 +281,35 @@ static void test_pages(void)
 }
 #endif
 
+/* Esc in the box of an export stops it (UX-029). */
+static void test_export_stopped(void)
+{
+    PlShow show;
+    OsFile f;
+    int esc;
+
+    CHECK(tk_open_mem(80, 25));
+    pt_open("p.grf");
+    memset(&show, 0, sizeof show);
+    show.mode = PL_OUTLINE;
+    show.scope = PL_ALL;
+    show.today = pl_today();
+    for (esc = 1; esc >= 0; esc--) {
+        tui_progress_begin("x", "x");
+        os_sleep(400);
+        CHECK_EQ(tui_progress_update(0), GE_OK);
+        if (esc)
+            tk_key(SK_ESC);
+        f = os_open("stop.csv", OS_WR | OS_CREATE | OS_TRUNC);
+        CHECK_EQ(pl_export(pt_doc, &show, f, "csv", 1),
+                 esc ? GE_CANCEL : GE_OK);
+        os_close(f);
+        tui_progress_end();
+    }
+    pt_close();
+    tk_close();
+}
+
 int main(int argc, char **argv)
 {
 #ifdef GUS_UNIX
@@ -293,6 +322,7 @@ int main(int argc, char **argv)
     GT_RUN(test_ical_read);
 #endif
     GT_RUN(test_round_trips);
+    GT_RUN(test_export_stopped);
 #ifdef GUS_FULL
     GT_RUN(test_rules);
 #endif

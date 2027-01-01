@@ -1,6 +1,7 @@
 /* wrmain.c -- Write as a module of the session: opening documents, work in
  * idle time (WR-10), leaving. */
 #include "wr_int.h"
+#include "app_int.h"
 #include "appprint.h"
 #include "gusres.h"
 #include <string.h>
@@ -70,8 +71,12 @@ int wr_import(const char *path, int reflow)
     if (fmt != WF_MD && fmt != WF_RTF)
         fmt = WF_TXT;
 
-    if (rc == GE_OK)
+    if (rc == GE_OK) {
+        app_tell_begin(tui_str(STR_DOC_OPEN), tui_str(STR_DOC_READING),
+                       app_file_size(abs));
         rc = wr_read_file(&tx, abs, fmt, reflow);
+        app_tell_end();
+    }
     if (rc == GE_OK)
         rc = wr_doc_adopt(&d, tx, abs, 0);
     rc = wr_show(d, rc, os_path_base(path), NULL);

@@ -85,13 +85,12 @@ typedef u8 (*TuiCmdStateFn)(void *ctx, u16 cmd);
 int tui_cmd_handler(TuiCmdFn fn, TuiCmdStateFn state, void *ctx);
 /* Runs a command now. arg may be NULL. GE_UNSUPPORTED if nobody took it. */
 int tui_cmd(u16 cmd, const TuiArg *arg);
-/* Usage statistics (AD-8, src/admin): NULL unless the user has turned them on.
- * Called when input has come, when all it led to is done and on the screen,
- * for each command of the user, by app_open_in() around opening a file, and at
- * the end of the session. */
-enum { TUI_W_INPUT, TUI_W_REST, TUI_W_CMD, TUI_W_OPEN, TUI_W_OPENED,
-       TUI_W_END };
-typedef void (*TuiWatch)(int what, u16 cmd, const char *path);
+/* Usage statistics (AD-8, src/admin): NULL if the user has turned them off.
+ * Called for each command of the user (n: which), at the end of a task that has
+ * shown a progress box (n: ms it took), by app_open_in() around opening a file,
+ * and at the end of the session. A typed letter calls nothing. */
+enum { TUI_W_CMD, TUI_W_TASK, TUI_W_OPEN, TUI_W_OPENED, TUI_W_END };
+typedef void (*TuiWatch)(int what, u32 n, const char *path);
 extern TuiWatch tui_watch;
 /* Queues a command to run from the event loop (safe from anywhere). */
 void tui_cmd_post(u16 cmd, i32 num);
@@ -379,6 +378,11 @@ int tui_idle_add(int (*fn)(void *ctx), void *ctx);
 /* 1 if there was no input for OS_TTY_QUIET ms: what is to be shown when the
  * user pauses. Until then return 0; the call comes again. */
 int tui_quiet(void);
+#ifndef GUS_DOS
+/* For an idle function with a step that is long and cannot be divided: 1 if no
+ * key came for ms. If 0, return 0, too; the call comes again at that time. */
+int tui_paused(u16 ms);
+#endif
 /* 1 if a window's idle() may do background work now. */
 int tui_background(void);
 /* os_ticks() for idle functions and events: it is read at most once for each
@@ -678,7 +682,9 @@ i32 tui_today(void);
 /* The command palette (TK-7): type part of a command's name or title,
  * choose, run. */
 void tui_palette(void);
-/* Progress for foreground tasks (L3): begin shows a box after 300 ms;
+/* Progress for foreground tasks (L3): begin shows a box after 300 ms, or not at
+ * all if the rest will take less than a second; the bar moves at most four times
+ * a second. What reads or writes a file: app_tell_begin() in app_int.h.
  * update returns GE_CANCEL once the user pressed Esc. Other keys typed under
  * the box (up to 64) are kept, and go in order to the window that was active at
  * the beginning, once the loop runs again. If then a dialog or another window
