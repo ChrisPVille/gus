@@ -200,6 +200,50 @@ static void test_signs(void)
     tt_close();
 }
 
+/* Text with marked stand-ins costs its marks and no more, whether the sequences
+ * are built for it or are at hand from the line before; whatever the text
+ * is like, in frames, in underlined text and in a colour. */
+static void test_marked_text(void)
+{
+    static const char text[] = "caf\351 cr\350me \374\361 a\347\222\351, \260\351z\351";
+    static const ScrAttr attrs[] = { DEF, SCR_ATTR(0x07, SCR_UNDER),
+                                     SCR_ATTR(0x1E, SCR_REVERSE) };
+    static const char *const types[] = { "vt100", "ansi" };
+    static const char want[] = "caf\033[4me\033[m cr\033[4me\033[mme "
+        "\033[4mun\033[m a\033[4mc\033[m'\033[4me\033[m, \016f\033[4m\017e"
+        "\033[mz\033[4me";
+    ScrCaps caps;
+    u16 i, k, first;
+
+    tt_set = CH_ASCII;
+    for (i = 0; i < GUS_COUNT(types); i++) {
+        CHECK(tt_open(types[i], 80, 24));
+        caps = *scr_caps();
+        scr_shutdown();
+        scr_tty_redirect(keep, NULL, &caps);
+        CHECK_EQ(scr_init(&scr_drv_tty), GE_OK);
+        scr_flush();
+        for (k = 0; k < GUS_COUNT(attrs); k++) {
+            nsent = 0;
+            scr_puts(4, 5 + 3 * (int)k, text, attrs[k]);
+            scr_flush();
+            CHECK(vterm_matches_screen(&tt_vt));
+            first = nsent;
+            sent[nsent] = 0;
+            if (i == 0 && k == 0)
+                CHECK(strstr((char *)sent, want) != NULL);
+            scr_puts(4, 6 + 3 * (int)k, text, attrs[k]);
+            scr_put(3, 6 + 3 * (int)k, SG_VLINE, attrs[k]);
+            scr_puts(40, 6 + 3 * (int)k, text, attrs[k]);
+            scr_flush();
+            CHECK(vterm_matches_screen(&tt_vt));
+            CHECK(nsent - first <= 2 * first + 8);
+        }
+        CHECK_EQ(tt_vt.unknown, 0);
+        tt_close();
+    }
+}
+
 /* A VT220 in 8 and in 7 bits. */
 static void test_dec(void)
 {
@@ -269,6 +313,7 @@ int main(int argc, char **argv)
     GT_RUN(test_latin1);
     GT_RUN(test_ascii);
     GT_RUN(test_signs);
+    GT_RUN(test_marked_text);
     GT_RUN(test_dec);
     GT_RUN(test_ask);
     GT_RUN(test_setting);

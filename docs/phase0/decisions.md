@@ -407,3 +407,16 @@ The rule for automatic variables is relaxed to 300 bytes for an array and 1,000 
 - While the output is stopped, GUS waits with the next thing it has to write; up to 256 bytes typed meanwhile are kept. When it goes on after a second or more, the last line says once what happened and names the key of Save.
 - When GUS ends or is ended by a signal, the output is started again and the modes of the line are put back.
 - The price: an XOFF is obeyed when GUS next looks at its input, not at once by the driver. It looks before each wait and at least every 512 bytes of output, but not in the middle of a calculation. To be tried on a real VT100 at full speed.
+
+## Typing before stand-ins on a VT100 (recorded 2027-01-01)
+
+A letter typed at the start of a paragraph with 20 marked stand-ins, budget 200,000 cycles (gate G1):
+
+| The 20 stand-ins are | Before | After | Bytes | |
+| --- | --- | --- | --- | --- |
+| in the 4 lines of the paragraph | 218,000 | 193,600 | 131 (was 132) | median inside; 4 of 10 batches over, worst 213,000 |
+| all in the line that is typed in | 292,400 | 212,400 | 219 (was 218) | recorded miss: 6% over, worst 276,000 |
+
+- The bytes stay. Each stand-in between ordinary letters needs `ESC [ 4 m` and `ESC [ m`, 7 bytes, which are the shortest sequences there are; neighbours share one pair already, and nothing is sent twice. A VT100 cannot shift the rest of a line, so what stands right of the new letter is sent again.
+- The time went into working out the same two sequences for each stand-in. The driver now looks them up once for a stretch of text and copies them.
+- With the marks switched off the second case took 212,800 cycles and the first 186,800 in a trial halfway through this work: most of what is left is not the marks.

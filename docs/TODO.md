@@ -27,9 +27,9 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
   20 pages of gate G1 are inside.
 - Typing in the first of 4 full lines takes 166 to 171 K of 200 K; 2 or 3 of 10 batches are over, worst 230 K. In
   suggest mode 0.22 M, 0.25 M if the key wraps the line (2026-12-29).
-- Typing at the start of a paragraph with 20 stand-ins on a VT100 (accented letters it has not, underlined) takes 0.22 M
-  if they are in its 4 lines and 0.30 M if all are in the first, of 0.2 M (gate G1, 2027-01-01). Each
-  underline that goes on and off is 7 bytes.
+- Typing at the start of a paragraph with 20 stand-ins on a VT100 (accented letters it has not, underlined) takes 0.19 M
+  if they are in its 4 lines and 0.21 M if all are in the first, of 0.2 M; 4 and 6 of 10 batches are over (gate G1,
+  2027-01-01). Recorded as a miss in phase0/decisions.md.
 - Leaving GUS right after saving a very large workbook shows a blank screen for about 13 s, while the file is
   completed. It should say so.
 - Write, 100 KB: a key typed while the file of a save is written waits 0.25 M on

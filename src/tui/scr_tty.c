@@ -654,12 +654,71 @@ static APART int put_plain(const ScrCell *c, int n)
     return n;
 }
 
+/* The sequence from a rendition to another in the same colour, if it was sent
+ * lately, else NULL. */
+static const struct Sgr *sent_lately(u8 from, u8 flags)
+{
+    const struct Sgr *g = &sgrs[(flags ^ (from >> 1) ^ cur_color) & (SGRS - 1)];
+
+    return g->len != 0 && g->flags == flags && g->from_flags == from &&
+        g->color == cur_color && g->from_color == cur_color ? g : NULL;
+}
+
+/* Sends text with stand-ins that are marked one by one, as long as it is in the
+ * current rendition: the bytes that put_cell() and put_plain() would send, in
+ * a third of the time. Starts at a stand-in; one that has no plain text after
+ * it is left to put_cell(). Returns how many cells it has sent. */
+static APART int put_marked(const ScrCell *c, int n)
+{
+    const u8 at = (u8)(tc.colors ? 2 : 1), raw = (u8)cur_raw;
+    const struct Sgr *on, *off;
+    const u8 *p = &c->ch, *s;
+    u8 *o;
+    u8 k, ch;
+    u16 left = (u16)GUS_MIN(n, 255);
+
+    if (cur_raw > 0xFF || graphics || !scr_marks)
+        return 0;
+    on = sent_lately(cur_flags, (u8)(cur_flags ^ SCR_UNDER));
+    off = sent_lately((u8)(cur_flags ^ SCR_UNDER), cur_flags);
+    if (on == NULL || off == NULL)
+        return 0;
+    n = (int)left;
+    while (left > 1 && *p >= 128 && p[at] == raw &&
+           p[sizeof(ScrCell) + at] == raw &&
+           (u8)(p[sizeof(ScrCell)] - ' ') < 127 - ' ' &&
+           scr_stand_in(*p) == CH_MARKED) {
+        o = room((u16)(2 * sizeof on->seq + left));
+        for (s = on->seq, k = on->len; k != 0; k--)
+            *o++ = *s++;
+        *o++ = scr_out[*p - 128];
+        for (s = off->seq, k = off->len; k != 0; k--)
+            *o++ = *s++;
+        p += sizeof(ScrCell);
+        left--;
+        do {
+            ch = *p;
+            if ((u8)(ch - ' ') >= 127 - ' ' || p[at] != raw)
+                break;
+            *o++ = ch;
+            p += sizeof(ScrCell);
+        } while (--left != 0);
+        done(o);
+    }
+    return n - (int)left;
+}
+
 /* Sends n cells at the cursor, one by one. */
 static void put_each(const ScrCell *c, int n)
 {
     int k;
 
     while (n > 0) {
+        if (c->ch >= 128 && (k = put_marked(c, n)) != 0) {
+            c += k;
+            n -= k;
+            continue;
+        }
         put_cell(c++);
         if (--n > 0) {
             k = put_plain(c, n);
