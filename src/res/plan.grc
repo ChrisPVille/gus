@@ -1,6 +1,6 @@
 # plan.grc -- Plan: tasks, boards and time charts (src/plan).
 #
-# KEYS
+# KEYS of the map classic (modern: docs/phase2a/keys.md)
 #   what                              PC               VT100
 #   list, outline, board, chart       1 2 3 4          1 2 3 4
 #   new task                          Ins, F7          Esc 7
@@ -52,8 +52,9 @@ command plan.export "Export Tasks..." "Write the tasks shown as iCalendar, CSV, 
 
 # ---- keys ----
 context KC_PLAN
+own KC_PLAN Ctrl+N
 
-keymap cua
+keymap classic
   *       Alt++       plan.capture
   KC_PLAN Enter       plan.edit
   KC_PLAN Ins         plan.new
@@ -100,7 +101,7 @@ keymap cua
 end
 
 # Menus show the first key of a command: here those a VT100 has.
-keymap vt100
+keymap classicvt
   *       Esc +       plan.capture
   KC_PLAN Esc 7       plan.new
   KC_PLAN Esc 8       plan.delete
@@ -121,6 +122,32 @@ keymap vt100
   KC_PLAN Esc >       edit.bottom
 end
 
+keymap modern
+  KC_PLAN Ctrl+N          plan.new
+  KC_PLAN Alt+U           plan.group
+  KC_PLAN Ctrl+T          plan.today
+  KC_PLAN Ctrl+G          plan.today
+  KC_PLAN Ctrl+Left       plan.left
+  KC_PLAN Alt+;           plan.left
+  KC_PLAN Alt+Left        plan.left
+  KC_PLAN Ctrl+Right      plan.right
+  KC_PLAN Alt+'           plan.right
+  KC_PLAN Alt+Right       plan.right
+  KC_PLAN Ctrl+Up         plan.up
+  KC_PLAN Alt+{           plan.up
+  KC_PLAN Ctrl+Down       plan.down
+  KC_PLAN Alt+}           plan.down
+  KC_PLAN PgUp            edit.pageup
+  KC_PLAN Alt+Up          edit.pageup
+  KC_PLAN PgDn            edit.pagedown
+  KC_PLAN Alt+Down        edit.pagedown
+  KC_PLAN Home            edit.top
+  KC_PLAN Alt+<           edit.top
+  KC_PLAN End             edit.bottom
+  KC_PLAN Alt+>           edit.bottom
+  KC_PLAN Alt+Bksp        none
+end
+
 # ---- the schema (docs/formats/plan.md). Only ever add fields at the end:
 # src/plan/pl_int.h has their order. ----
 string STR_PL_SCHEMA "%schema plan\n%sort pos\n%field pos text:10 Position\n%field level int:3 Level\n%field title text:30 Title\n%field status choice(todo|doing|waiting|done):8 Status\n%field prio choice(high|normal|low):8 Priority\n%field start date:10 Start\n%field due date:10 Due\n%field list text:12 List\n%field tags tags:14 Tags\n%field repeat choice(daily|weekdays|weekly|monthly|yearly):8 Repeats\n%field every int:3 Every\n%field until date:10 Until\n%field remind stamp:16 Remind at\n%field after tags Depends on\n%field done date:10 Done on\n%field anchor date Series from\n%field since stamp Clock since\n%field log memo Time spent\n%field source text Source\n%field note memo Notes"
@@ -136,6 +163,7 @@ string STR_PL_RO "read only"
 string STR_PL_CHANGED "changed"
 string STR_PL_SAVED "saved"
 string STR_PL_HINT "~%s~ New  ~%s~ Edit  ~Space~ Done  ~1~-~4~ View  ~%s~ Find"
+string STR_PL_HINT_FIND "~%s~ Edit  ~Space~ Done  ~%s~ Show all tasks again"
 
 # ---- strings: what is shown ----
 string STR_PL_MODES "1 List\n2 Outline\n3 Board\n4 Chart"
@@ -229,7 +257,7 @@ string STR_PL_B_CHANGE "gus plan: cannot change %s: %s"
 string STR_PL_B_WRITE "gus plan: cannot write %s: %s"
 
 # ---- menus ----
-menu MENU_PLAN
+menu MENU_PLAN KC_PLAN
   popup "&File"
     item "&New Plan..." file.new
     item "&Open..." file.open
@@ -331,6 +359,7 @@ end
 dialog DLG_PL_PICK "Depends On" 64 18
   label  -               2  1 7 "&Find:"
   edit   ID_PL_PICK_FIND 10 1 50 max=31
+  label  -               2  2 20 "&Tasks:"
   list   ID_PL_PICK_LIST 2  3 58 10
   button IDOK           12 14 12 "Toggle" default
   button IDCANCEL       36 14 10 "Close"
@@ -351,12 +380,12 @@ end
 dialog DLG_PL_PRINT "Print" 56 16
   group  -               2  1 22 6 "What"
   radio  ID_PL_P_LIST    4  2 18 "&List"
-  radio  ID_PL_P_OUTLINE 4  3 18 "&Outline"
+  radio  ID_PL_P_OUTLINE 4  3 18 "O&utline"
   radio  ID_PL_P_BOARD   4  4 18 "&Board"
-  radio  ID_PL_P_CHART   4  5 18 "&Chart"
+  radio  ID_PL_P_CHART   4  5 18 "C&hart"
   group  -              28  1 24 5 "Print as"
   radio  ID_PL_P_PS     30  2 18 "Po&stScript"
-  radio  ID_PL_P_PCL    30  3 18 "PC&L"
+  radio  ID_PL_P_PCL    30  3 18 "&PCL"
   radio  ID_PL_P_TEXT   30  4 18 "&Text"
   label  -               2  8 10 "P&rinter:"
   edit   ID_PL_P_PRINTER 13 8 39 max=60

@@ -8,7 +8,7 @@ Cal keeps your appointments. Your own calendar is the file cal.grf in the direct
   t            t           today
   g            g           go to a date
   Enter        Enter       open the day, or change the event
-  Ins, F7      Esc 7       [[cal.edit|a new event]]
+  Ctrl+N, Ins  Ctrl+N      [[cal.edit|a new event]]
   Del, F8      Esc 8       delete the event
   F5           Esc 5       a new event that begins as a copy
   F3           Esc 3       write notes
@@ -18,7 +18,8 @@ Cal keeps your appointments. Your own calendar is the file cal.grf in the direct
   F6           Esc 6       [[cal.meeting|notes of a meeting]]
   j            j           the journal page of the day
   Ctrl+Z       Ctrl+Z      take back the last change
-  Ctrl+W       Ctrl+W      save
+  Ctrl+S       Esc -       save
+  Ctrl+W       Ctrl+W      close the window
 
 The month shows the beginning of each event; +2 behind the number of a day means that two more did not fit. A * marks today. Two dots before a title mean that the event began on an earlier day.
 

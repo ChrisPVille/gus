@@ -25,7 +25,7 @@ static const Case cases[] = {
     { "\r", SK_ENTER, ALL }, { "\t", SK_TAB, ALL }, { "\b", SK_BKSP, ALL },
     { "\177", SK_BKSP, ALL }, { "\001", C | 'A', ALL },
     { "\032", C | 'Z', ALL }, { "\n", C | 'J', ALL },
-    { "\023", 0, ALL }, { "\021", 0, ALL },
+    { "\023", C | 'S', ALL }, { "\021", C | 'Q', ALL },
     { "\033x", A | 'x', ALL }, { "\033X", A | 'X', ALL },
     { "\0331", A | '1', ALL }, { "\033\r", A | SK_ENTER, ALL },
     { "\033\177", A | SK_BKSP, ALL }, { "\033\001", A | C | 'A', ALL },
@@ -47,7 +47,7 @@ static const Case cases[] = {
     { "\033[15~", F(5), ALL }, { "\033[17~", F(6), ALL },
     { "\033[18~", F(7), ALL }, { "\033[19~", F(8), ALL },
     { "\033[20~", F(9), ALL }, { "\033[21~", SK_F10, ALL },
-    { "\033[23~", F(11), ALL }, { "\033[24~", SK_F12, ALL },
+    { "\033[23~", F(11), 5 }, { "\033[23~", SK_ESC, T1 }, { "\033[24~", SK_F12, ALL },
     { "\033[28~", F(1), T1 }, { "\033[29~", SK_F10, T1 },
     { "\033[[A", F(1), ALL }, { "\033[[E", F(5), ALL },
     { "\033[Z", S | SK_TAB, ALL },
@@ -57,6 +57,7 @@ static const Case cases[] = {
     { "\033[1;8H", A | C | S | SK_HOME, ALL },
     { "\033[3;5~", C | SK_DEL, ALL }, { "\033[21;2~", S | SK_F10, ALL },
     { "\033[1;2P", S | F(1), T2 }, { "\033O2Q", S | F(2), T2 },
+    { "\033O5S", C | F(4), T2 },      /* Konsole */
     { "\033O1;5R", C | F(3), T2 },
     { "\033[a", S | SK_UP, T2 }, { "\033Oc", C | SK_RIGHT, T2 },
     { "\033[3^", C | SK_DEL, T2 }, { "\033[2$", S | SK_INS, T2 },
@@ -64,7 +65,23 @@ static const Case cases[] = {
     { "\033On", '.', ALL }, { "\033Ol", ',', ALL }, { "\033Om", '-', ALL },
     { "\033O!", A | 'O', ALL },
     { "\033[99~", 0, ALL }, { "\033[I", 0, ALL }, { "\033[?1;2c", 0, ALL },
-    { "\033[111111111111111111111;22;33m", 0, ALL }
+    { "\033[111111111111111111111;22;33m", 0, ALL },
+    /* The long forms: of modifyOtherKeys, and of the kitty protocol. */
+    { "\033[27;5;105~", C | 'I', T2 }, { "\033[27;5;109~", C | 'M', T2 },
+    { "\033[27;5;104~", C | 'H', T2 }, { "\033[27;5;13~", C | SK_ENTER, T2 },
+    { "\033[27;2;13~", S | SK_ENTER, T2 }, { "\033[27;5;9~", C | SK_TAB, T2 },
+    { "\033[27;6;9~", C | S | SK_TAB, T2 }, { "\033[27;5;32~", C | ' ', T2 },
+    { "\033[27;5;115~", C | 'S', T2 }, { "\033[27;3;120~", A | 'x', T2 },
+    { "\033[27;4;120~", A | 'X', T2 }, { "\033[27;5;92~", C | '\\', T2 },
+    { "\033[105;5u", C | 'I', T2 }, { "\033[109;5u", C | 'M', T2 },
+    { "\033[104;5u", C | 'H', T2 }, { "\033[27u", SK_ESC, T2 },
+    { "\033[9;5u", C | SK_TAB, T2 }, { "\033[13;5u", C | SK_ENTER, T2 },
+    { "\033[127;5u", C | SK_BKSP, T2 }, { "\033[127;3u", A | SK_BKSP, T2 },
+    { "\033[97:65;2u", 'A', T2 }, { "\033[53:37;4u", A | '%', T2 },
+    { "\033[45:95;6u", C | '_', T2 }, { "\033[120;3u", A | 'x', T2 },
+    { "\033[115;133u", C | 'S', T2 },       /* NumLock is on */
+    { "\033[57400u", '1', T2 }, { "\033[57414u", SK_KP_ENTER, T2 },
+    { "\033[57441;2u", 0, T2 }              /* Shift by itself */
 };
 
 static ScrKeyDec dec;
@@ -119,6 +136,35 @@ static void test_keys(void)
             }
         }
     }
+}
+
+/* Keys of one kind of terminal only. */
+static void test_kinds(void)
+{
+    ScrEvent ev;
+    u16 used;
+
+    /* Byte 0 is Ctrl+Space, and line noise on a serial terminal. */
+    scr_keydec_init(&dec, 2);
+    CHECK_EQ(scr_keydec_feed(&dec, (const u8 *)"\0", 1, &used, &ev), 1);
+    CHECK_EQ(ev.key, C | ' ');
+    CHECK_EQ(scr_keydec_feed(&dec, (const u8 *)"\0", 0, &used, &ev), 0);
+    scr_keydec_init(&dec, 1);
+    CHECK_EQ(scr_keydec_feed(&dec, (const u8 *)"\0", 1, &used, &ev), 0);
+    CHECK_EQ(used, 1);
+    /* Shift+Tab of the Linux console; elsewhere this is Alt+Tab. */
+    scr_keydec_init(&dec, 2);
+    CHECK_EQ(decode("\033\t", 0, &ev), 1);
+    CHECK_EQ(ev.key, A | SK_TAB);
+    dec.console = 1;
+    CHECK_EQ(decode("\033\t", 0, &ev), 1);
+    CHECK_EQ(ev.key, S | SK_TAB);
+    /* The first key in the long form tells that the terminal has it. */
+    CHECK_EQ(dec.long_keys, 0);
+    CHECK_EQ(decode("\033[3;5~", 0, &ev), 1);
+    CHECK_EQ(dec.long_keys, 0);
+    CHECK_EQ(decode("\033[105;5u", 0, &ev), 1);
+    CHECK_EQ(dec.long_keys, 1);
 }
 
 static void test_stream(void)
@@ -262,6 +308,7 @@ int main(int argc, char **argv)
 {
     os_init(argc, argv);
     GT_RUN(test_keys);
+    GT_RUN(test_kinds);
     GT_RUN(test_stream);
     GT_RUN(test_timeout);
     GT_RUN(test_mouse);

@@ -302,7 +302,7 @@ flowchart LR
         R3[src/res/desk.grc, write.grc]
         HLP[src/res/help/*.txt]
     end
-    R1 & R2 & R3 --> GEN[gusres.c / gusres.h<br/>command ids, strings, menus,<br/>dialogs, key maps cua and vt100]
+    R1 & R2 & R3 --> GEN[gusres.c / gusres.h<br/>command ids, strings, menus,<br/>dialogs, key maps modern and classic]
     HLP --> GH[gus.hlp<br/>read on demand]
 
     GEN --> KMAP[key maps<br/>per context: KC_EDIT ...]
@@ -315,9 +315,9 @@ flowchart LR
     RUN --> REC[macro recorder<br/>when recording]
 ```
 
-A VT100 has no Alt and few function keys, so the `vt100` map inherits `cua`
-and rebinds what a VT100 cannot send (PF1 menu, PF2 help, Esc then a letter
-for Alt). Design rule 10: every command must be reachable there.
+A VT100 has no Alt and few function keys, so the key maps `modern`
+and `classic` have small twins, `modernvt` and `classicvt`, which inherit them and bind
+what a VT100 can send instead (PF1 menu, PF2 help, Esc then a letter for Alt). Design rule 10: every command must be reachable there.
 
 ## 7. The document service
 

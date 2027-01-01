@@ -46,8 +46,8 @@ PAGE = {"Ins": 2, "Del": 3, "PgUp": 5, "PgDn": 6}
 VT = {"Menu": "\033OP", "Help": "\033OQ", "Extend": "\033OR", "Palette": "\033OS",
       "Home": "\033(", "End": "\033)", "PgUp": "\033\033[A", "PgDn": "\033\033[B",
       "Ctrl+Home": "\033<", "Ctrl+End": "\033>", "Del": "\x04", "F6": "\033|",
-      "Ctrl+F4": "\033-", "Next": "\033\t"}
-PC = {"Menu": "F10", "Help": "F1", "Extend": "F8", "Palette": "Alt+F10", "Next": "Ctrl+F6"}
+      "Ctrl+F4": "\x17", "Save": "\033-", "Next": "\033\t"}
+PC = {"Menu": "F10", "Help": "F1", "Extend": "F8", "Palette": "Alt+F10", "Next": "Ctrl+F6", "Save": "Ctrl+S"}
 SHIFTED = set('!"#$%&()*+:<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_{|}~')
 
 
@@ -56,7 +56,7 @@ class NoKey(Exception):
 
 
 def encode(key, term):
-    """The bytes of a key by its name, such as Ctrl+W, Alt+#, F7 or PgDn."""
+    """The bytes of a key by its name, such as Ctrl+B, Save, Alt+#, F7 or PgDn."""
     if key in ("Enter", "Tab", "Esc", "Bksp", "Space"):
         return {"Enter": b"\r", "Tab": b"\t", "Esc": b"\033", "Bksp": b"\x7f",
                 "Space": b" "}[key]

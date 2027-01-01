@@ -8,7 +8,7 @@ text
 |Mon  +---------------------------- Find Event ----------------------------+    :|
 |30   |                                                                    |    :|
 |Payda|  Find:   tr                                                        |    :|
-|     |                                                                    |    :|
+|     |  Events:                                                           |    :|
 | 7   |   2026-12-29 14:30  Dentist, 12 Dorset Street                      |    :|
 |     |   2026-12-30 22:15  Night train, Main station                      |    :|
 |     |                                                                    |    :|
@@ -33,7 +33,7 @@ attr
 |.....ccccccccccccccccccccccccccccc.dddddddddddccccccccccccccccccccccccccccc....c|
 |.....c....................................................................c....c|
 |.....c..d.......eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c....c|
-|.....c....................................................................c....c|
+|.....c..d.................................................................c....c|
 |.ddddc..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c....c|
 |.....c....................................................................c....c|
 |.....c....................................................................c....c|

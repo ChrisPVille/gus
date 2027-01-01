@@ -593,6 +593,8 @@ static int event(TuiWin *w, const TuiEvent *ev)
         break;
     case TUI_EV_KEY:
         return on_key(ev->key);
+    case TUI_EV_ESC:
+        return tm->online == TM_ON && tm->sb == 0;
     case TUI_EV_FOCUS:
         tm_status();
         break;

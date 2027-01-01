@@ -1180,6 +1180,29 @@ static void on_winch(int sig)
     tty_winch = 1;
 }
 
+/* 1 if a terminal is a pseudo-terminal: one of the file system /dev/pts or
+ * of the old kind, /dev/ttyp*. ttyname() would tell as well, but it reads
+ * all of /dev or its database first, 0.2 s on the CMMC-68. */
+static int is_pty(int f)
+{
+    struct stat t, d, dev;
+
+    if (fstat(f, &t) != 0)
+        return 0;
+    if (stat("/dev/pts", &d) == 0 && d.st_dev == t.st_dev &&
+        stat("/dev", &dev) == 0 && dev.st_dev != d.st_dev)
+        return 1;
+    return stat("/dev/ttyp0", &d) == 0 && S_ISCHR(d.st_mode) &&
+           major(d.st_rdev) == major(t.st_rdev);
+}
+
+static int pty;                 /* the open terminal is one */
+static int flow;                /* Ctrl+S and Ctrl+Q stop and start it */
+static int held;                /* it was stopped when last looked at, or */
+                                /* since: os_tty_stopped() */
+static u32 queued;              /* bytes that waited then */
+static u32 sent;                /* and those written since */
+
 int os_tty_open(void)
 {
     struct termios t;
@@ -1212,6 +1235,10 @@ int os_tty_open(void)
     if (tcsetattr(tty_in, TCSADRAIN, &t) != 0)
         goto fail;
 
+    flow = 1;
+    pty = is_pty(tty_in);
+    held = 0;
+    queued = 0;
     tty_winch = 0;
     memset(&sa, 0, sizeof sa);
     sigemptyset(&sa.sa_mask);
@@ -1240,6 +1267,45 @@ void os_tty_close(void)
     tty_in = tty_out = tty_own = -1;
 }
 
+int os_tty_flow(int mode)
+{
+    const int on = mode == OS_FLOW_ON || (mode == OS_FLOW_LINE && !pty);
+    struct termios t;
+
+    if (tty_in < 0)
+        return 0;
+    if (on != flow && tcgetattr(tty_in, &t) == 0) {
+        t.c_iflag &= ~(tcflag_t)IXON;
+        if (on)
+            t.c_iflag |= IXON;
+        if (tcsetattr(tty_in, TCSANOW, &t) == 0)
+            flow = on;
+    }
+    held = 0;
+    queued = 0;
+    return flow;
+}
+
+/* The output is held if something waits and nothing of it went out. */
+int os_tty_stopped(void)
+{
+    const int was = held;
+    int q = 0;
+
+    if (!flow || tty_out < 0)
+        return 0;
+#ifdef TIOCOUTQ
+    if (ioctl(tty_out, TIOCOUTQ, &q) != 0)
+        q = 0;
+#endif
+    held = queued > 0 && (u32)q == queued + sent;
+    queued = (u32)q;
+    sent = 0;
+    if (held)
+        return 1;
+    return was ? OS_TTY_RESUMED : 0;
+}
+
 void os_tty_size(int *cols, int *rows)
 {
     struct winsize ws;
@@ -1253,22 +1319,6 @@ void os_tty_size(int *cols, int *rows)
         *cols = 80;
     if (*rows == 0)
         *rows = 24;
-}
-
-/* 1 if a terminal is a pseudo-terminal: one of the file system /dev/pts or
- * of the old kind, /dev/ttyp*. ttyname() would tell as well, but it reads
- * all of /dev or its database first, 0.2 s on the CMMC-68. */
-static int is_pty(int f)
-{
-    struct stat t, d, dev;
-
-    if (fstat(f, &t) != 0)
-        return 0;
-    if (stat("/dev/pts", &d) == 0 && d.st_dev == t.st_dev &&
-        stat("/dev", &dev) == 0 && dev.st_dev != d.st_dev)
-        return 1;
-    return stat("/dev/ttyp0", &d) == 0 && S_ISCHR(d.st_mode) &&
-           major(d.st_rdev) == major(t.st_rdev);
 }
 
 u32 os_tty_baud(void)
@@ -1285,7 +1335,7 @@ u32 os_tty_baud(void)
     if (tty_in < 0)
         return 0;
     /* A pseudo-terminal reports a speed that means nothing. */
-    if (is_pty(tty_in))
+    if (pty)
         return 0;
     sp = cfgetospeed(&tty_saved);
     for (i = 0; i < sizeof speeds / sizeof speeds[0]; i++)
@@ -1384,13 +1434,27 @@ i16 os_tty_read(u8 *buf, u16 n, u16 timeout_ms)
                ? 0 : GE_EOF;
 }
 
+/* Time in which the line takes n bytes if 4 KB wait already, and a second. */
+static u32 held_after(u16 n)
+{
+    const u32 bps = os_tty_baud();
+
+    return 1000 + (bps ? (4096 + (u32)n) * 10000 / bps : 0);
+}
+
 int os_tty_write(const u8 *buf, u16 n)
 {
+    /* If the line is held this waits. It is timed where that costs little. */
+    const int timed = flow && (pty || n >= 256);
+    const u16 len = n;
     struct pollfd pf;
+    u32 t;
     ssize_t r;
 
     if (tty_out < 0)
         return GE_IO;
+    sent += n;
+    t = timed ? os_ticks() : 0;
     while (n > 0) {
         r = write(tty_out, buf, n);
         if (r > 0) {
@@ -1404,6 +1468,8 @@ int os_tty_write(const u8 *buf, u16 n)
             return GE_IO;
         }
     }
+    if (timed && os_ticks() - t >= held_after(len))
+        held = 1;
     return GE_OK;
 }
 

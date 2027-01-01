@@ -234,6 +234,23 @@ const struct FmArith *os_fpu_arith(void);
  * keys, 8-bit clean, XON/XOFF output flow control left on). */
 int os_tty_open(void);
 void os_tty_close(void);
+/* Output flow control of the open terminal: on, off, or on only on a real line,
+ * not on a pseudo-terminal. While it is on, Ctrl+S and Ctrl+Q are not read.
+ * Returns 1 if it is on now. */
+#define OS_FLOW_OFF 0
+#define OS_FLOW_ON 1
+#define OS_FLOW_LINE 2
+#ifdef GUS_DOS
+#define os_tty_flow(mode) ((void)(mode), 0)
+#define os_tty_stopped() 0
+#else
+int os_tty_flow(int mode);
+/* Asked about once a second: 1 if the output waits, held by Ctrl+S, and
+ * OS_TTY_RESUMED once when it has gone on after a second or more. Costs nothing
+ * without flow control. */
+int os_tty_stopped(void);
+#define OS_TTY_RESUMED 2
+#endif
 /* Size in character cells: from the kernel, else $COLUMNS/$LINES, else
  * 80x24. */
 void os_tty_size(int *cols, int *rows);

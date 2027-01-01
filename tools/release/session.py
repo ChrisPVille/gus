@@ -12,8 +12,8 @@ sys.path.insert(0, HERE)
 from term import Term
 
 # The keys that differ: a VT100 has no function keys but PF1 to PF4.
-KEYS = {"vt100": {"Palette": "\033OS", "Menu": "\033OP", "Help": "\033OQ"},
-        "pc": {"Palette": "\033[21;3~", "Menu": "\033[21~", "Help": "\033OP"}}
+KEYS = {"vt100": {"Palette": "\033OS", "Menu": "\033OP", "Help": "\033OQ", "Save": "\033-"},
+        "pc": {"Palette": "\033[21;3~", "Menu": "\033[21~", "Help": "\033OP", "Save": "\x13"}}
 SAME = {"Enter": "\r", "Tab": "\t", "Esc": "\033", "Up": "\033[A", "Down": "\033[B",
         "Right": "\033[C", "Left": "\033[D"}
 
@@ -95,7 +95,7 @@ class Session:
         return self
 
     def key(self, *names):
-        """Keys by name (Enter, Up, Palette, Ctrl+W, Alt+g) or a character."""
+        """Keys by name (Enter, Up, Palette, Save, Alt+g) or a character."""
         for k in names:
             if k in self.keys:
                 s = self.keys[k]

@@ -25,7 +25,7 @@ command term.reset "Reset" "Clear the screen and forget modes and colours"
 # ---- keys ----
 context KC_TERM
 
-keymap cua
+keymap classic
   KC_TERM Enter        term.connect
 end
 
@@ -90,7 +90,7 @@ string STR_TM_LIFT "The modem has dialled.\nLift the receiver, then press Enter.
 string STR_TM_HANGING "Hanging up ..."
 
 # ---- menus ----
-menu MENU_TERM
+menu MENU_TERM KC_TERM
   popup "&File"
     item "&Connect..." term.connect
     item "&Disconnect" term.disconnect
@@ -136,10 +136,11 @@ end
 
 # ---- dialogs ----
 dialog DLG_TM_LIST "Connections" 66 17
+  label  -              1  0 20 "Connect&ions:"
   list   ID_TM_LIST     1  1 62 10
   button IDOK           1 13 11 "Connect" default
   button ID_TM_NEW     14 13 10 "&New..."
-  button ID_TM_EDIT    26 13 13 "&Change..."
+  button ID_TM_EDIT    26 13 13 "C&hange..."
   button ID_TM_DELETE  41 13 10 "&Delete"
   button IDCANCEL      53 13 10 "Cancel"
 end
@@ -171,7 +172,7 @@ dialog DLG_TM_LOG "Capture" 60 9
   label  -              2  1 8 "&File:"
   edit   ID_TM_LOGFILE 11  1 45 max=199
   check  ID_TM_LOGADD  11  2 44 "&Add to the file if it is there"
-  check  ID_TM_LOGALL  11  3 44 "With all &control characters"
+  check  ID_TM_LOGALL  11  3 44 "With all contro&l characters"
   button IDOK          17  5 10 "OK" default
   button IDCANCEL      31  5 10 "Cancel"
 end
@@ -181,9 +182,9 @@ dialog DLG_TM_XFER "File Transfer" 60 13
   radio  ID_TM_Y        2  2 50 "&YMODEM"
   radio  ID_TM_X        2  3 50 "&XMODEM"
   radio  ID_TM_XK       2  4 50 "XMODEM, &1 KB at a time"
-  text   ID_TM_WHAT     2  6 8 1 ""
+  label  ID_TM_WHAT     2  6 8   ""
   edit   ID_TM_PATH    11  6 45 max=199
-  check  ID_TM_RESUME  11  7 45 "&Continue a file sent in part (ZMODEM)"
+  check  ID_TM_RESUME  11  7 45 "Co&ntinue a file sent in part (ZMODEM)"
   button IDOK          17  9 10 "Begin" default
   button IDCANCEL      31  9 10 "Cancel"
 end

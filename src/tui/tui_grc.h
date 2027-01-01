@@ -110,6 +110,8 @@ typedef struct GrMap {
     u16 np;                     /* first keys of sequences */
 } GrMap;
 
+/* For each context the one that has the rest of its keys, or 0. */
+extern const u8 GR_FAR gr_inside[];
 extern const GrMap GR_FAR gr_maps[];
 extern const u16 gr_nmap;
 extern const u16 GR_FAR gr_key_args[];

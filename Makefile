@@ -209,9 +209,10 @@ $(B)/dos/tests/%.exe: tests/unit/%.c $(B)/dos/gus.lib
 # GUS.EXE has objects of its own: no stack checks (the tests keep them), the
 # stack frames the overlay manager needs (-of), and constants in data segments
 # (no -zc): a pointer to a constant must stay good when a section is thrown
-# out, and all files must agree on where an extern constant lies.
+# out, and all files must agree on where an extern constant lies. GUS_PC_ONLY:
+# the keyboard is that of a PC; the tests try the terminals on DOS, too.
 include tools/mk/ovl.mk
-GFLAGS := $(filter-out -zc,$(WCFLAGS)) -s -of
+GFLAGS := $(filter-out -zc,$(WCFLAGS)) -s -of -dGUS_PC_ONLY=1
 GOBJ := $(patsubst %.c,$(B)/dos/gobj/%.obj,$(MAINSRC) $(SRC_DOS) $(GENSRC_DOS))
 GOVL := $(filter $(addprefix %/,$(addsuffix .obj,$(OVLMODS))),$(GOBJ))
 GROOT := $(filter-out $(GOVL) $(B)/dos/gobj/src/main/%,$(GOBJ))

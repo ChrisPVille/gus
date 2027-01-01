@@ -13,7 +13,7 @@ into compact tables of bytes and words, read through `src/tui/tui_res.c`:
 | `gr_NAME_m.c` | commands, menus and dialogs of `NAME.grc` |
 
 `--leave-out src/res/full.lst` makes the resources of the DOS edition: the commands,
-menu items, controls and help topics of that list are missing, and in help sources what
+menu items, controls, key maps and help topics of that list are missing, and in help sources what
 stands between the lines `@full` and `@all`. The numbers in gusres.h do not change.
 
 In GUS.EXE each `gr_` file is an overlay (`tools/mk/ovl.mk`), and `tui_res.c` copies
@@ -50,19 +50,22 @@ status line while the item is highlighted in a menu.
 
 ```
 context KC_EDIT
-keymap cua
+context KC_NOTE in KC_EDIT
+own KC_NOTE Ctrl+N
+keymap modern
   *      F10        app.menu
   *      Alt+X      app.quit
   KC_EDIT Ctrl+B    text.bold
   KC_EDIT Shift+Left edit.select.left
 end
-keymap vt100 inherits cua
+keymap modernvt inherits modern
   *      PF1        app.menu
 end
 ```
 
 `context NAME` defines a key context constant, numbered from 1 (`KC_GLOBAL`
-= 0 is predefined and written `*` in maps). A `keymap` block lists
+= 0 is predefined and written `*` in maps). `in` names an outer context, defined
+before, whose keys count where the inner one has none of its own. A `keymap` block lists
 `context key command [argument]` bindings; `inherits` starts from another
 map. Key names: a printable character (`a`, `/`), `Space`, or `Enter Tab Esc
 Bksp Up Down Left Right Home End PgUp PgDn Ins Del F1..F12 PF1..PF4`, with
@@ -70,26 +73,41 @@ prefixes `Shift+ Ctrl+ Alt+` in that order; `Esc x` is accepted as another
 spelling of `Alt+x`. The compiled map is sorted for binary search. The name of a
 map has at most 9 characters.
 
+`Ctrl+H`, `Ctrl+I`, `Ctrl+M` and `Ctrl+Space` may be bound, but many terminals cannot tell
+the first three from Backspace, Tab and Enter: the command needs a second key, which the
+menus show until such a key has arrived. Where there is no binding, or not in this
+window, they are Backspace, Tab, Enter and Space.
+
+A program must not take away a key that is the same everywhere. The compiler refuses a
+binding of a context that hides another one of `*` or of the outer context, and one of
+Alt and a letter that hides a title in a menu of this context (see Menus). Where it is
+meant, `own CONTEXT KEY...` says so; an `own` that hides nothing is an error, too. This
+holds for `modern` and its twin; `classic`, `wordstar` and `lotus` are as they always were.
+`tools/keycheck.py` compares `modern` with its tables in `docs/phase2a/keys.md`, in both
+directions, as part of `make test`: who changes a key changes the table.
+
 A binding may have two keys, `KC_EDIT Ctrl+K S file.save`: the first one waits
 for the second, which counts with and without Ctrl, in either case. The status
-line shows the first; Esc takes it back. The first key cannot be a character
+line shows the first; Esc takes it back. The first key cannot be Esc or a character
 that is typed, nor have a command of its own in the same context. A key that
 begins a sequence but is not followed by one of its second keys is never lost
 silently: the bell rings.
 
-`Ctrl+S` and `Ctrl+Q` may be bound, because the WordStar map needs them and a PC
-delivers them. On a terminal they stop and start the line (rule 10) and never
-arrive, so a map that uses them must have another key for the same command:
-`wordstar` has the arrow keys, and `Esc Q` for `Ctrl+Q`.
+`Ctrl+S` and `Ctrl+Q` arrive on a PC and on terminals without flow control (the setting
+`flow`). On a VT100 they stop and start the line and never arrive, so a map that uses them
+must have another key for the same command: `modern` has `Alt+-` and `Alt+X`, `wordstar`
+the arrow keys, and `Esc Q` for `Ctrl+Q`.
 
-The built-in maps are `cua` and `vt100` (`core.grc` and the modules' files) and
-`wordstar` and `lotus` (`keymaps.grc`), which inherit `vt100`.
+The built-in maps are `modern` and `classic` (`core.grc` and the modules' files), their
+twins `modernvt` and `classicvt`, which GUS takes by itself on a terminal without Alt, and
+`wordstar` and `lotus` (`keymaps.grc`), which inherit `classicvt`. A settings file may say
+`cua` or `vt100`, the names of before: that is `classic`.
 
 A second `keymap NAME` block for a map that is already defined, in the same
 or a later file, adds its bindings to that map; it cannot have an `inherits`
 clause. Binding a context and key twice in one map is an error, whichever
 blocks the two are in. Inheritance is resolved when all files are read: what
-`src/res/edit.grc` adds to `cua` also reaches `vt100`, unless a block of `vt100`
+`src/res/edit.grc` adds to `classic` also reaches `classicvt`, unless a block of `classicvt`
 itself binds that context and key. In menus the key bound first is shown, so
 bindings added later come after those of the first block.
 
@@ -129,6 +147,9 @@ menu MENU_WRITE
 end
 ```
 
+`menu MENU_X KC_A [KC_B...]` names the key contexts of the windows that have this menu,
+for the check of their Alt keys.
+
 A menu is a bar of popups; a popup holds items, separators and nested
 popups (one level of nesting). An item names a command; the kit shows that
 command's key from the active key map at the right edge, greys the item
@@ -163,7 +184,7 @@ dialog DLG_FIND "Find" 54 14
 end
 ```
 
-`dialog NAME "Title" width height` gives the outer size in cells (frame
+`dialog NAME "Title" width height [test]` gives the outer size in cells (frame
 included); the kit centres it. Each control line is `kind id x y width
 [height] ["Label"] [options]`, positions relative to the client area (inside
 the frame). `-` as the id is for controls never addressed from code. Other
@@ -187,12 +208,22 @@ the predefined `IDOK 1 IDCANCEL 2 IDYES 3 IDNO 4 IDHELP 5`.
 | `grid` | given | cells in rows and columns with a heading, a cell cursor and scrolling both ways; its cells from `tui_dlg_grid` |
 
 Tab order is file order. Controls with a hot letter are reached with
-Alt+letter, or with the letter alone unless the focus is on a control that
-takes letters itself (edit, list, combo): from those the user of a VT100 tabs
-out first. Esc cancels a dialog; it stands for Alt only where the letter
-follows within 60 ms, as when a terminal program sends Alt+letter that way.
+Alt+letter, with F10 (PF1 on a VT100) and then the letter, or with the letter alone
+unless the focus is on a control that takes letters itself (edit, list, combo).
+F10 and then Tab is Shift+Tab. Esc cancels a dialog; it stands for Alt only where
+the letter follows at once, as when a terminal program sends Alt+letter that way.
 A hot letter presses a button, switches a check box, selects a radio button,
 and for a label or group moves to the next control that takes the focus.
+
+Every control has a marked letter, its own or that of the label or group before it, and
+none stands twice on a page: the compiler refuses a dialog without them. OK and Cancel
+need none. Alt+O is OK and Alt+C is Cancel, unless something else in the dialog has the
+letter; that is an error as long as its label has another free letter, and else
+`grc.py --notes` tells it. A field beside another one has the option `with` and no label of
+its own: it shares the letter before it in this row, and the letter pressed again goes
+on to it. The text of a check box without a label comes from the program, which marks a
+letter with `tui_dlg_mark`. `test` behind the size is for dialogs of the unit tests, which
+are not checked.
 
 ## Help topics
 

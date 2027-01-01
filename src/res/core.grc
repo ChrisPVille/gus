@@ -73,7 +73,7 @@ context KC_MENU
 # The keys of a PC (TK-5). Of several keys for a command the first is the one
 # shown in menus. F11 and F12 are missing on the oldest keyboards and only
 # ever repeat another key.
-keymap cua
+keymap classic
   *       F10             app.menu
   *       F1              app.help
   *       Shift+F10       app.context
@@ -134,7 +134,7 @@ end
 
 # A VT100 has four PF keys, arrows, Ctrl+letter and Esc for Alt (TK-4). What
 # it cannot send is inherited all the same for the terminals that can.
-keymap vt100 inherits cua
+keymap classicvt inherits classic
   *       PF1             app.menu
   *       PF2             app.help
   *       PF3             edit.extend
@@ -150,12 +150,52 @@ keymap vt100 inherits cua
   KC_EDIT Alt+Down        edit.pagedown
 end
 
+keymap modern inherits classic
+  *       Ctrl+Q          app.quit
+  *       Alt+X           app.quit
+  *       Alt+F4          app.quit
+  *       Ctrl+F6         window.next
+  *       Ctrl+Tab        window.next
+  *       Shift+Ctrl+F6   window.prev
+  *       Shift+Ctrl+Tab  window.prev
+  *       Ctrl+W          window.close
+  *       Ctrl+S          file.save
+  *       Shift+F12       file.save
+  *       Alt+-           file.save
+  KC_EDIT Ctrl+Left       edit.wordleft
+  KC_EDIT Alt+Left        edit.wordleft
+  KC_EDIT Ctrl+Right      edit.wordright
+  KC_EDIT Alt+Right       edit.wordright
+  KC_EDIT Home            edit.home
+  KC_EDIT Alt+(           edit.home
+  KC_EDIT End             edit.end
+  KC_EDIT Alt+)           edit.end
+  KC_EDIT PgUp            edit.pageup
+  KC_EDIT Alt+Up          edit.pageup
+  KC_EDIT PgDn            edit.pagedown
+  KC_EDIT Alt+Down        edit.pagedown
+  KC_EDIT Ctrl+Home       edit.top
+  KC_EDIT Alt+<           edit.top
+  KC_EDIT Ctrl+End        edit.bottom
+  KC_EDIT Alt+>           edit.bottom
+end
+
+keymap modernvt inherits modern
+  *       PF1             app.menu
+  *       PF2             app.help
+  *       PF3             edit.extend
+  *       PF4             app.palette
+  *       Alt+Tab         window.next
+end
+
 # ---- strings of the kit ----
 string STR_TITLE_TITLE "Document Title"
 string STR_TITLE_LABEL "Title, kept in the document:"
 string STR_TITLE_CANNOT "change the title"
 string STR_HINT "~%s~ Menu  ~%s~ Help"
-string STR_META "~Esc~ - press a letter for ~Alt~+letter, ~Esc~ to cancel"
+string STR_META "~Esc~: now a key   ~Esc~ once more: leave"
+string STR_STOPPED "Ctrl+S stopped the screen. Save: %s"
+string STR_LETTER "Now a marked letter"
 string STR_MENU_HERE "&Edit"
 string STR_READONLY " (read only)"
 string STR_HMENU_HINT "~Arrows~ or first letter choose  ~Enter~ takes  ~Esc~ goes back"
@@ -236,7 +276,7 @@ menu MENU_DEMO
   end
 end
 
-dialog DLG_DEMO "Demo && test" 52 11
+dialog DLG_DEMO "Demo && test" 52 11 test
   label  -             2 1 12 "Fi&nd what:"
   edit   ID_DEMO_TEXT 14 1 20 max=200 num
   check  ID_DEMO_CASE  2 3 20 "Match &case"
@@ -246,7 +286,7 @@ dialog DLG_DEMO "Demo && test" 52 11
 end
 
 # also for tests/bench/b_dlg.c
-dialog DLG_TEST_EIGHT "Eight controls" 50 12
+dialog DLG_TEST_EIGHT "Eight controls" 50 12 test
   label  -             2 1 11 "Fi&nd what:"
   edit   ID_EIGHT_TEXT 14 1 32 max=80
   check  ID_EIGHT_CASE 2 3 20 "Match &case"

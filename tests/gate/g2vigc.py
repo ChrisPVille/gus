@@ -189,7 +189,7 @@ def _(w):
         d = w.dlg("DLG_SH_SETUP")
         d.choose("ID_SH_THEME", theme, ("classic", "plain", "board", "paper").index(theme))
         d.ok()
-        s.key("Alt+s")
+        s.key("F5")
         s.wait(Gone("Window"), what="present")
         s.settle()
         showing(w, 2, "The old pump is from 1961", "one was made by hand")
@@ -338,7 +338,7 @@ def _(w):
         w.new("Show", "Slide")
         w.bar("s", "v")
         b.wait("No presentation is running")
-        a.key("Alt+s")
+        a.key("F5")
         a.wait(Gone("Window"))
         a.settle()
         t0 = a.line.clock()
@@ -491,7 +491,7 @@ def new_event(w, title, day, start=None, end=None, allday=False, place=None, to=
                 s.key("Enter")
             s.type(t)
             s.settle()
-        s.key("Ctrl+W")
+        s.key("Save")
         s.wait("Repeats:")
         s.settle()
     d.press("IDOK")
@@ -560,7 +560,7 @@ def _(w):
     d.press("ID_CL_CAL_SHOW", "[x] H Home")
     d.press("IDCANCEL")
     s.wait("Stocktaking", "Piano")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
 
     def check(files):
@@ -614,7 +614,7 @@ def _(w):
     changed(w, "This one and all later dates", 2, start="17:30", end="18:00")
     on_event(w, "2027-03-02", "Rota")
     s.wait("17:30-18:00")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
 
     def check(files):
@@ -692,7 +692,7 @@ def _(w):
     s.key("Enter")
     s.type("Who digs the trench")
     s.settle()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("Repeats:")
     s.settle()
     d.press("IDOK")
@@ -728,7 +728,7 @@ END:VCALENDAR
         s.settle()
     on_event(w, "2027-01-20", "Pump meeting")
     s.wait("(maybe)", "(yes)", "(no)")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
 
     def check(files):
@@ -808,7 +808,7 @@ def _(w):
         s.settle()
         on_event(w, "2027-01-21", "Permit for the")
         s.wait(hours, "Room 2")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
 
     def check(files):
@@ -831,7 +831,7 @@ def _(w):
     s.type("ask Jones for his price")
     s.wait("for his price")
     s.settle()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.settle(2.0)
     # Back by the link, and to the page again: it is there, not a new one.
     s.key("Ctrl+Home")
@@ -924,7 +924,7 @@ def _(w):
          "not the next free time:\n%s" % s.screen)
     d.fill("ID_CL_TITLE", "Visit of the wells")
     d.press("IDOK")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
 
     def check(files):
@@ -1009,7 +1009,7 @@ def _(w):
     need(d.shown("ID_CL_START") == "2027-01-04" and now <= at[0] * 60 + at[1] <= now + 16,
          "it is %d:%02d in Berlin, and the next free time is\n%s" % (now // 60, now % 60, s.screen))
     d.close()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
 
     def check(files):
@@ -1029,7 +1029,7 @@ def _(w):
     d = w.dlg("DLG_CL_EVENT")
     d.choose("ID_CL_REMIND", "at the start", 1)
     d.press("IDOK")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
     s.settle(8.0)               # the reminders are made when all is quiet
     w.later_on(9 * 86400 + 86400 - 40)      # Thursday the 14th, 8:59:20 in Berlin

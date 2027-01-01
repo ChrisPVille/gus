@@ -49,3 +49,4 @@ test: test-grc
 .PHONY: test-grc
 test-grc: $(GENHDR)
 	@python3 tests/unit/grc_test.py $(B)/grc-test
+	@python3 tools/keycheck.py docs/phase2a/keys.md src/res/*.grc

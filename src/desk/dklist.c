@@ -115,7 +115,7 @@ int dk_list_event(TuiWin *w, const TuiEvent *ev)
     switch (ev->type) {
     case TUI_EV_FOCUS:
         if (l->host->hint != 0)
-            tui_status_hint(tui_str(l->host->hint));
+            dk_hint(l->host->hint, KC_DKLIST, l->host->hint_keys);
         break;
     case TUI_EV_BLUR:
         tui_status_hint("");

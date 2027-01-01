@@ -251,7 +251,7 @@ class Gate:
             ("GATE REPORT", b"\r"),
             (("GATE REPORT", "Par   2"), b"\033pThis paragraph was typed at the gate, and it is "
                                          b"long enough to go on in a second line."),
-            ("second line", b"\x17"),                   # Ctrl+W
+            ("second line", b"\033-"),                  # Save
             (("Save As", "File name"), b"gate.gw\r"),
             ("Saved gate.gw", b"\033f"),
             (("Export...", "Page Setup"), b"e"),

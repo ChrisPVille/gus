@@ -692,6 +692,10 @@ static int help_event(TuiWin *w, const TuiEvent *ev)
         help_line(h, ev->key);
         return 0;
     }
+    if (ev->type == TUI_EV_KEY && ev->key == SK_ESC) {
+        close_help(h);
+        return 1;
+    }
     if (ev->type == TUI_EV_KEY)
         r = move_key(h, ev->key);
     else if (ev->type == TUI_EV_CHAR)

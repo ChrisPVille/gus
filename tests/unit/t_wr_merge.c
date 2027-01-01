@@ -275,7 +275,7 @@ static void test_ui(void)
         { 0, "\r", 0 }, { 0, 0, see_second }, { 0, "\033", 0 },
         { 0, "\033", 0 }
     };
-    static const Step make[] = { { 0, "\033o", 0 } };
+    static const Step make[] = { { 0, "\033u", 0 } };
     static const Step field[] = {
         { 0, "\033[B", 0 }, { 0, "\033[B", 0 }, { 0, "\r", 0 }
     };

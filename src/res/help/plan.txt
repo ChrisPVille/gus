@@ -4,7 +4,7 @@ Plan keeps your tasks: what is to be done, until when, in which order. Your own 
   PC           VT100
   1 2 3 4      1 2 3 4     [[plan.views|list, outline, board, chart]]
   arrows       arrows      highlight a task
-  Ins, F7      Esc 7       [[plan.quick|a new task, in one line]]
+  Ctrl+N, Ins  Ctrl+N      [[plan.quick|a new task, in one line]]
   Enter        Enter       [[plan.edit|change the task]]
   Space        Space       done, or to be done again
   letters      letters     show the tasks with this in the title
@@ -14,7 +14,8 @@ Plan keeps your tasks: what is to be done, until when, in which order. Your own 
   Ctrl+K       Ctrl+K      [[plan.time|start or stop the clock]]
   Del, F8      Esc 8       delete the task with its subtasks
   Ctrl+Z       Ctrl+Z      take back the last change
-  Ctrl+W       Ctrl+W      save
+  Ctrl+S       Esc -       save
+  Ctrl+W       Ctrl+W      close the window
 
 The Task and View menus have all commands and their keys. Changes are kept safe from the moment you make them, but they are in the file for others only after you save.
 

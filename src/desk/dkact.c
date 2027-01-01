@@ -489,8 +489,11 @@ static const TuiWinClass act_class = {
     dk_list_command, dk_list_state, NULL, dk_list_destroy, dk_list_idle
 };
 static const u16 act_commands[] = { CMD_DESK_SELECT, CMD_FOUND_VIEW, 0 };
+static const u16 act_hint[] = {
+    CMD_DESK_SELECT, CMD_FOUND_VIEW, CMD_WINDOW_CLOSE, 0
+};
 static const DkListHost act_host = {
-    &act_class, STR_DA_HINT, act_commands, act_head, act_row, NULL,
+    &act_class, STR_DA_HINT, act_hint, act_commands, act_head, act_row, NULL,
     act_command, act_idle, act_destroy
 };
 

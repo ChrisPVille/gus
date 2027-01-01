@@ -193,16 +193,16 @@ static void test_queue(void)
 #ifdef GUS_UNIX
     static const Step jobs[] = { { 0, 0, shot_queue }, { 0, "\033", 0 } };
     static const Step mine[] = {
-        { SK_DOWN, 0, 0 }, { SK_ALT | 'c', 0, 0 }, { 0, 0, look },
+        { SK_DOWN, 0, 0 }, { SK_ALT | 'a', 0, 0 }, { 0, 0, look },
         { SK_ALT | 'y', 0, 0 }, { SK_ESC, 0, 0 }
     };
     static const Step other[] = {
-        { SK_ALT | 'c', 0, 0 }, { 0, 0, look }, { SK_ENTER, 0, 0 },
+        { SK_ALT | 'a', 0, 0 }, { 0, 0, look }, { SK_ENTER, 0, 0 },
         { SK_ESC, 0, 0 }
     };
     /* The superuser may cancel the jobs of others: he is asked, and says no. */
     static const Step root[] = {
-        { SK_ALT | 'c', 0, 0 }, { 0, 0, look }, { SK_ALT | 'n', 0, 0 },
+        { SK_ALT | 'a', 0, 0 }, { 0, 0, look }, { SK_ALT | 'n', 0, 0 },
         { SK_ESC, 0, 0 }
     };
     char me[32], text[400];
@@ -287,7 +287,7 @@ static void test_notices(void)
 {
     static const Step empty[] = { { 0, 0, look }, { SK_ESC, 0, 0 } };
     static const Step some[] = {
-        { 0, 0, shot_notices }, { SK_ALT | 'c', 0, 0 }, { SK_ESC, 0, 0 }
+        { 0, 0, shot_notices }, { SK_ALT | 'l', 0, 0 }, { SK_ESC, 0, 0 }
     };
 
     begin(0);

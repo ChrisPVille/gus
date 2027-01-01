@@ -81,6 +81,11 @@ static void test_filter(void)
     CHECK_STR(rows(0), "5 9");
     pt_key(SK_ENTER);
     CHECK(!W->finding);
+    pt_type("re");
+    CHECK(dt_sees("Esc Show all tasks again"));
+    pt_key(SK_ESC);
+    CHECK_STR(rows(0), "5 9");
+    CHECK(!W->finding && dt_sees("Ctrl+N New"));
     /* One condition too many: that of the date goes. */
     ASKING(second, tui_cmd(CMD_PLAN_TAGS, NULL));
     CHECK_STR(W->show.tag, "errands");

@@ -1,7 +1,8 @@
 # edit.grc -- the text editor view (src/edit/gusedit.h): commands, keys,
 # strings. Movement, selection, clipboard and undo commands are in core.grc.
 #
-# KEYS OF THE EDITOR. Everything a PC keyboard does can be done on a VT100,
+# KEYS OF THE EDITOR in the map classic; those of modern, for all programs, are in
+# docs/phase2a/keys.md. Everything a PC keyboard does can be done on a VT100,
 # which has Ctrl+letter, Esc then a key, arrows and PF keys. Not used:
 # Ctrl+S and Ctrl+Q (flow control); Ctrl+I, M, H (Tab, Enter, Bksp); Esc [
 # and Esc O (they begin the terminal's own sequences); Esc with a letter that
@@ -106,7 +107,7 @@ command sug.acceptall "Accept All..." "Accept all suggestions, or all of one aut
 command sug.rejectall "Reject All..." "Take back all suggestions, or all of one author" arg
 
 # ---- keys ----
-keymap cua
+keymap classic
   KC_EDIT Enter           edit.newline
   KC_EDIT Tab             edit.tab
   KC_EDIT Bksp            edit.backspace
@@ -156,7 +157,7 @@ keymap cua
 end
 
 # The first key of a command is the one menus show: here those a VT100 has.
-keymap vt100
+keymap classicvt
   KC_EDIT Esc (           edit.home
   KC_EDIT Esc )           edit.end
   KC_EDIT Esc {           edit.paraup
@@ -166,6 +167,25 @@ keymap vt100
   KC_EDIT Esc d           edit.delwordright
   KC_EDIT Esc y           edit.overtype
   KC_EDIT Alt+Enter       para.break
+end
+
+keymap modern
+  KC_EDIT Ctrl+Bksp       edit.delwordleft
+  KC_EDIT Alt+Bksp        edit.delwordleft
+  KC_EDIT Ctrl+Up         edit.paraup
+  KC_EDIT Alt+{           edit.paraup
+  KC_EDIT Ctrl+Down       edit.paradown
+  KC_EDIT Alt+}           edit.paradown
+  KC_EDIT Ctrl+I          text.italic
+  KC_EDIT Alt+=           text.mono
+  KC_EDIT Ctrl+Space      text.plain
+  KC_EDIT Alt+B           para.style li
+  KC_EDIT Alt+.           para.style ol
+  KC_EDIT Ctrl+J          para.align
+  KC_EDIT Alt+:           sug.reject
+  KC_EDIT Ctrl+K          none
+  KC_EDIT Alt+L           none
+  KC_EDIT Alt+N           none
 end
 
 # ---- strings ----
@@ -200,6 +220,7 @@ string STR_ED_COLS "A table has at most 12 columns"
 # ---- dialogs ----
 dialog DLG_ED_WHOSE "Suggestions" 44 14
   text   ID_ED_WHAT    2  1 38 1 ""
+  label  -             2  0 20 "&Whose:"
   list   ID_ED_WHOSE   2  2 38 7
   button IDOK          9 10 10 "OK" default
   button IDCANCEL     23 10 10 "Cancel"

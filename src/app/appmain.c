@@ -10,6 +10,7 @@
 #include "appacc.h"
 #include "appparts.h"
 #include "gusform.h"
+#include "tui_int.h"
 #include "gusres.h"
 #include <stdarg.h>
 #include <string.h>
@@ -237,14 +238,26 @@ static void set_term(void)
     putenv(env);
 }
 
+#ifndef GUS_DOS
+/* 1 or 2 if a setting has one of the two values, else 0: SCR_FLOW_*, TUI_ESC_*. */
+static int one_of(const char *value, const char *a, const char *b)
+{
+    return gus_stricmp(value, a) == 0 ? 1 : gus_stricmp(value, b) == 0 ? 2 : 0;
+}
+#endif
+
 void app_apply_look(void)
 {
     const ScrCaps *c = scr_caps();
 
     if (tui_theme_set(app_setting("theme", "auto")) != GE_OK)
         tui_theme_set(c->colors ? "blue" : "mono");
+#ifndef GUS_DOS
+    scr_tty_flow(one_of(app_setting("flow", "auto"), "on", "off"));
+    tui_esc_set(one_of(app_setting("esc", "auto"), "prefix", "plain"));
+#endif
     if (tui_keymap_set(app_setting("keymap", "auto")) != GE_OK)
-        tui_keymap_set(c->tier == 2 ? "cua" : "vt100");
+        tui_keymap_set("modern");       /* "auto" */
 }
 
 /* Start-up reserves the working memory; making it resident takes seconds
@@ -265,6 +278,10 @@ static int warm_idle(void *ctx)
 static int recent_idle(void *ctx)
 {
     (void)ctx;
+    if (tui_ctrl_w) {
+        tui_ctrl_w = 0;
+        app_key_note(APP_NOTE_CLOSE);
+    }
     app_recent_flush();
     app_remind_look();
     return 0;
@@ -359,6 +376,10 @@ static int run_session(const AppArgs *a, int argc, char **argv)
     if (gus_stricmp(app_setting("stats", "off"), "on") == 0 &&
         app_module("admin") != NULL)
         app_module_use(app_module("admin"));    /* counts from now on */
+#ifndef GUS_DOS
+    if (tui_esc_first() && !tui_linear)
+        app_key_note(APP_NOTE_ESC);
+#endif
     r = tui_run();
     if (tui_watch != NULL)
         tui_watch(TUI_W_END, 0, NULL);

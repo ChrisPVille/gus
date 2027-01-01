@@ -2,7 +2,7 @@
 # and dialogs. Its windows are editors: the keys of edit.grc and write.grc
 # apply, and what is common to all documents has the texts of Write.
 #
-# KEYS besides those of Write.
+# KEYS of the map classic besides those of Write (modern: docs/phase2a/keys.md).
 #
 #   what                        PC                    VT100
 #   present                     Alt+S, Shift+F5       Esc s
@@ -46,12 +46,19 @@ command show.end "End Presentation" "Go back to the deck"
 
 # ---- keys ----
 context KC_SHOWING
+# The outline of a deck: the keys of every text, and these.
+context KC_SHOW in KC_EDIT
+own KC_SHOW F5 Alt+5 Alt+%
 
-keymap cua
-  KC_EDIT Alt+s            show.present
-  KC_EDIT Shift+F5         show.present
-  KC_EDIT Alt+i            show.new
-  KC_EDIT Alt+u            show.notes
+keymap classic
+  KC_SHOW Alt+s            show.present
+  KC_SHOW Shift+F5         show.present
+  KC_SHOW Alt+i            show.new
+  KC_SHOW Alt+u            show.notes
+  KC_SHOW F6               notes.other
+  KC_SHOW Alt+|            notes.other
+  KC_SHOW F9               notes.outline
+  KC_SHOW Alt+%            notes.outline
   KC_EDIT Shift+Tab        para.promote
   KC_SHOWING Space         show.next
   KC_SHOWING Right         show.next
@@ -76,10 +83,18 @@ keymap cua
   KC_SHOWING Esc           show.end
 end
 
-keymap vt100
-  KC_EDIT Esc s            show.present
-  KC_EDIT Esc i            show.new
-  KC_EDIT Esc u            show.notes
+keymap classicvt
+  KC_SHOW Esc s            show.present
+  KC_SHOW Esc i            show.new
+  KC_SHOW Esc u            show.notes
+end
+
+keymap modern
+  KC_SHOW F5              show.present
+  KC_SHOW Alt+5           show.present
+  KC_SHOW Ctrl+M          show.new
+  KC_SHOW Shift+F5        show.here
+  KC_SHOW Alt+S           none
 end
 
 # ---- strings ----
@@ -147,7 +162,7 @@ string STR_SH_B_WRITE "gus show: cannot write %s: %s"
 string STR_SH_B_LOST "gus show: warning: text left out for lack of room: from slide %u on, %u in all"
 
 # ---- menus ----
-menu MENU_SHOW
+menu MENU_SHOW KC_SHOW
   popup "&File"
     item "&New" file.new
     item "New from &Template..." show.template
@@ -261,6 +276,7 @@ end
 
 # ---- dialogs ----
 dialog DLG_SH_LAYOUT "Layout" 34 13
+  label  -              2  0 20 "&Layouts:"
   list   ID_SH_LAYOUTS  2  1 28 7
   button IDOK           4  9 10 "OK" default
   button IDCANCEL      18  9 10 "Cancel"
@@ -271,7 +287,7 @@ dialog DLG_SH_TABLE "Linked Table" 60 11
   edit   ID_SH_TB_FILE    15  1 41 max=199
   label  -                 2  3 12 "&Sheet:"
   edit   ID_SH_TB_SHEET   15  3 24 max=39
-  label  -                 2  5 12 "&Cells:"
+  label  -                 2  5 12 "C&ells:"
   edit   ID_SH_TB_RANGE   15  5 24 max=79
   check  ID_SH_TB_HEADS   15  6 40 "The &first row is a heading"
   button IDOK             15  8 10 "OK" default
@@ -316,8 +332,8 @@ dialog DLG_SH_CHART "Chart" 68 21
   edit   ID_SH_CH_YTITLE  45 14 19 max=199
   label  -                 2 15 12 "Scale f&rom:"
   edit   ID_SH_CH_MIN     15 15 10 max=199
-  label  -                27 15  4 "t&o:"
-  edit   ID_SH_CH_MAX     32 15 10 max=199
+  label  -                27 15  4 "to:"
+  edit   ID_SH_CH_MAX     32 15 10 max=199 with
   label  -                44 15  5 "b&y:"
   edit   ID_SH_CH_STEP    50 15 14 max=199
   check  ID_SH_CH_LEGEND  15 16 30 "L&egend"
@@ -349,7 +365,7 @@ dialog DLG_SH_PRINT "Print" 60 20
   radio  ID_SH_SOME      3  8 10 "&Some:"
   group  -              25  6 23 7 "Print as"
   radio  ID_SH_AS_PS    27  7 18 "&PostScript"
-  radio  ID_SH_AS_PCL   27  8 18 "P&CL (LaserJet)"
+  radio  ID_SH_AS_PCL   27  8 18 "PC&L (LaserJet)"
   radio  ID_SH_AS_FX    27  9 18 "&Epson FX"
   radio  ID_SH_AS_LQ    27 10 18 "Epson L&Q"
   radio  ID_SH_AS_TEXT  27 11 18 "Plain te&xt"

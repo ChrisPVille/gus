@@ -161,6 +161,7 @@ typedef struct DkList DkList;
 typedef struct DkListHost {
     const TuiWinClass *cls;
     u16 hint;                   /* STR_* for the status line, 0: none */
+    const u16 *hint_keys;       /* as dk_hint() wants them */
     const u16 *commands;        /* what command() knows while there are rows, up
                                  * to a 0: for menus */
     void (*head)(DkList *l, char *buf, u16 size);

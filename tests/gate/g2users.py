@@ -422,7 +422,7 @@ class Users:
         b.settle()
         ann.type("Ann goes on. ")
         ann.wait("Ann goes on.")
-        ann.key("Ctrl+W")
+        ann.key("Save")
         ann.settle(8.0)
         b.key("Alt+x")
         try:
@@ -464,7 +464,7 @@ class Users:
             s.type(word + " ")
             s.settle(3.0)
             t = s.line.clock()
-            s.key("Ctrl+W")
+            s.key("Save")
             told = lambda: re.search(r"(?i)the disk is full.*|cannot .*", s.screen.row(s.screen.rows - 1))
             while s.line.clock() - t < secs and not s.sees("OK   >") and not told():
                 s.pump(0.05)

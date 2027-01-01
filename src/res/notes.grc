@@ -1,6 +1,6 @@
 # notes.grc -- Notes: commands, keys, strings, menu and dialogs.
 #
-# KEYS. In the text of a note all keys of Write that are about text work;
+# KEYS of the map classic (modern: docs/phase2a/keys.md). In the text of a note all keys of Write that are about text work;
 # those here are added to them.
 #
 #   what                        PC                    VT100
@@ -41,8 +41,12 @@ command notes.search "Search Notes..." "Find text in the notes of this notebook"
 command notes.list "List" "Show or hide the list of notes"
 
 context KC_NOTES
+# The text of a note: the keys of every text, and these.
+context KC_NOTE in KC_EDIT
+own KC_NOTES Ctrl+N
+own KC_NOTE Ctrl+N Alt+%
 
-keymap cua
+keymap classic
   *        Alt+!           notes.capture
   *        Alt+@           notes.open
   *        F11             notes.journal
@@ -78,20 +82,20 @@ keymap cua
   KC_NOTES Ctrl+U          notes.unfilter
   KC_NOTES Ctrl+R          notes.refresh
   KC_NOTES Ctrl+F          notes.search
-  KC_EDIT  Shift+F9        notes.check
-  KC_EDIT  F6              notes.other
-  KC_EDIT  Alt+|           notes.other
-  KC_EDIT  F2              notes.rename
-  KC_EDIT  Alt+&           notes.rename
-  KC_EDIT  Alt+`           notes.tags
-  KC_EDIT  Alt+o           notes.follow
-  KC_EDIT  Alt+$           notes.links
-  KC_EDIT  F9              notes.outline
-  KC_EDIT  Alt+%           notes.outline
+  KC_NOTE  Shift+F9        notes.check
+  KC_NOTE  F6              notes.other
+  KC_NOTE  Alt+|           notes.other
+  KC_NOTE  F2              notes.rename
+  KC_NOTE  Alt+&           notes.rename
+  KC_NOTE  Alt+`           notes.tags
+  KC_NOTE  Alt+o           notes.follow
+  KC_NOTE  Alt+$           notes.links
+  KC_NOTE  F9              notes.outline
+  KC_NOTE  Alt+%           notes.outline
 end
 
 # The first key of a command is the one menus show: here those a VT100 has.
-keymap vt100
+keymap classicvt
   KC_NOTES Esc |           notes.other
   KC_NOTES Alt+Up          edit.pageup
   KC_NOTES Alt+Down        edit.pagedown
@@ -104,9 +108,45 @@ keymap vt100
   KC_NOTES Ctrl+D          notes.delete
   KC_NOTES Esc &           notes.rename
   KC_NOTES Esc %           notes.outline
-  KC_EDIT  Esc |           notes.other
-  KC_EDIT  Esc &           notes.rename
-  KC_EDIT  Esc %           notes.outline
+  KC_NOTE  Esc |           notes.other
+  KC_NOTE  Esc &           notes.rename
+  KC_NOTE  Esc %           notes.outline
+end
+
+keymap modern
+  *       F11             notes.journal
+  *       Alt+$           notes.journal
+  KC_NOTES PgUp            edit.pageup
+  KC_NOTES Alt+Up          edit.pageup
+  KC_NOTES PgDn            edit.pagedown
+  KC_NOTES Alt+Down        edit.pagedown
+  KC_NOTES Home            edit.top
+  KC_NOTES Alt+<           edit.top
+  KC_NOTES End             edit.bottom
+  KC_NOTES Alt+>           edit.bottom
+  KC_NOTES Ctrl+Up         edit.paraup
+  KC_NOTES Alt+{           edit.paraup
+  KC_NOTES Ctrl+Down       edit.paradown
+  KC_NOTES Alt+}           edit.paradown
+  KC_NOTES Del             notes.delete
+  KC_NOTES F8              notes.delete
+  KC_NOTES Alt+8           notes.delete
+  KC_NOTES F2              notes.rename
+  KC_NOTES Alt+2           notes.rename
+  KC_NOTES F4              notes.tags
+  KC_NOTES Alt+4           notes.tags
+  KC_NOTES Alt+I           notes.links
+  KC_NOTES Ctrl+A          notes.unfilter
+  KC_NOTE F4              notes.tags
+  KC_NOTE Alt+I           notes.links
+  KC_NOTE Ctrl+N          notes.new
+  KC_NOTES Ctrl+N          notes.new
+  KC_NOTES Ins             notes.new
+  KC_NOTES F7              notes.new
+  KC_NOTES Alt+7           notes.new
+  KC_NOTES Alt+$           none
+  KC_NOTES Ctrl+U          none
+  KC_NOTE Alt+$           none
 end
 
 # ---- strings: the window ----
@@ -199,7 +239,7 @@ string STR_NT_B_READ "gus notes: cannot write the note %s: %s"
 string STR_NT_B_PUBLISH "gus notes: cannot publish to %s: %s"
 string STR_NT_B_ADD "gus notes: cannot add the note%s: %s"
 
-menu MENU_NOTES
+menu MENU_NOTES KC_NOTE KC_NOTES
   popup "&File"
     item "&New Note..." notes.new
     item "New from &Template..." notes.template

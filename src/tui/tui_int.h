@@ -76,6 +76,8 @@ void tui_res_popup_item(u16 menu, u16 popup, int i, ResItem *it);
 #define RCF_NUM 0x02        /* edit: digits only */
 #define RCF_PASSWORD 0x04   /* edit: shows stars */
 #define RCF_EDIT 0x08       /* combo: the user may type */
+#define RCF_WITH 0x10       /* goes with the marked control before it in its
+                             * row, whose letter reaches it, too */
 
 typedef struct ResDlg {
     const char *title;
@@ -304,6 +306,7 @@ TuiModal *tui_modal(void);
 int tui_quitting(void);
 /* Sends a key to the active window as if typed. */
 void tui_key(u16 key);
+extern u8 tui_ctrl_w;           /* Ctrl+W, once Save, has closed a window */
 
 /* For tests: makes as if the user had paused; 1 if nothing is left to paint and
  * all idle work has said since that it has nothing to do. */

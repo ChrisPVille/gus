@@ -45,7 +45,7 @@ What you change is kept in a hidden file beside the workbook until you save, and
   PC                  VT100
   F2                  Esc 2         edit the cell
   F4                  Esc 4         A1, $A$1, A$1, $A1 while typing
-  F5                  Esc :         go to a cell or name
+  Ctrl+G, F5          Ctrl+G        go to a cell or name
   F6                  Esc 6         next part of a split window
   F9                  Esc 9         calculate all again
   Shift+F2, Alt+M     Esc M         note on the cell
@@ -54,19 +54,20 @@ What you change is kept in a hidden file beside the workbook until you save, and
   Ctrl+Home, End      Esc <, Esc >  first and last cell
   Ctrl+PgDn, PgUp     Esc N, Esc P  next and previous sheet
   Shift+arrows        PF3, move     select
-  Alt+R, Alt+C        Esc R, Esc C  whole rows, whole columns
+  Alt+O, Ctrl+Space   Esc O, Esc U  whole rows, whole columns
   Del                 Backspace     clear
   Ctrl+X, C, V        the same      cut, copy, paste
   Alt+V               Esc V         paste values only
   Ctrl+D, Ctrl+R      the same      fill down, fill right
   Alt+I, Alt+K        Esc I, Esc K  insert, delete rows or columns
-  Alt+A               Esc A         sum of the numbers above
+  Alt+=               Esc =         sum of the numbers above
   Alt+Enter           Esc Enter     enter as an array formula
-  F11                 Esc H         new chart
+  Alt+F1              Esc B         new chart
   Alt+1               Esc 1         number format
   Ctrl+B              Ctrl+B        bold
   Ctrl+F              Ctrl+F        find
-  F3, Shift+F3        Esc +, Esc ?  find next, previous
+  F3, Shift+F3        Esc /, Esc ?  find next, previous
+  Ctrl+H              Ctrl+\        replace
   Ctrl+Z, Ctrl+Y      the same      undo, redo
 
 @topic calc.formulas Formulas
@@ -110,7 +111,7 @@ Go into the table, or select its rows, and choose Sort in the Data menu. Give th
 Up to 4,000 rows can be sorted. Formulas move with their row.
 
 @topic calc.charts Charts
-Go into a table, or select the cells, and choose New Chart in the Data menu (F11; VT100: Esc H). The first row and the first column may have names: they become the legend and the labels.
+Go into a table, or select the cells, and choose New Chart in the Data menu (Alt+F1; VT100: Esc B). The first row and the first column may have names: they become the legend and the labels.
 
   Bars      compares numbers
   Lines     shows how they change

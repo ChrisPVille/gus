@@ -46,6 +46,26 @@ static void layout(CdWin *w)
     tui_win_invalidate(w->win, 0, 0, 0, 0);
 }
 
+static void hint(const CdWin *w)
+{
+    static const u16 cmds[] = {
+        CMD_CARDS_EDIT, CMD_CARDS_ADD, CMD_CARDS_DELETE, CMD_CARDS_FIND,
+        CMD_CARDS_CATEGORY
+    };
+    char key[GUS_COUNT(cmds)][12], buf[120];
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(cmds); i++)
+        tui_key_label(cmds[i], KC_CARDS, key[i], sizeof key[i]);
+    if (w->finding || w->find[0] || w->tag[0])
+        gus_fmt(buf, sizeof buf, tui_str(STR_CD_HINT_FIND), key[0],
+                tui_esc_name());
+    else
+        gus_fmt(buf, sizeof buf, tui_str(STR_CD_HINT), key[0], key[1], key[2],
+                key[3], key[4]);
+    tui_status_hint(buf);
+}
+
 static void put_cursor(CdWin *w)
 {
     char buf[80];
@@ -160,6 +180,8 @@ static void apply_filter(CdWin *w)
     (void)rec_book_did(w->book, rec_view_filter(w->view, &f));
     tui_win_invalidate(w->win, 0, 0, 0, HEAD);
     put_cursor(w);
+    if (!w->finding && tui_win_active() == w->win)
+        hint(w);
 }
 
 static void find_mode(CdWin *w, int on)
@@ -167,6 +189,8 @@ static void find_mode(CdWin *w, int on)
     if (w->finding == on)
         return;
     w->finding = (u8)on;
+    if (tui_win_active() == w->win)
+        hint(w);
     tui_win_invalidate(w->win, 0, 0, 0, HEAD);
     put_cursor(w);
 }
@@ -800,22 +824,6 @@ static u8 state(TuiWin *win, u16 cmd)
     return (u8)(on ? TUI_CS_ENABLED : 0);
 }
 
-static void hint(void)
-{
-    static const u16 cmds[] = {
-        CMD_CARDS_EDIT, CMD_CARDS_ADD, CMD_CARDS_DELETE, CMD_CARDS_FIND,
-        CMD_CARDS_CATEGORY
-    };
-    char key[GUS_COUNT(cmds)][12], buf[120];
-    u16 i;
-
-    for (i = 0; i < GUS_COUNT(cmds); i++)
-        tui_key_label(cmds[i], KC_CARDS, key[i], sizeof key[i]);
-    gus_fmt(buf, sizeof buf, tui_str(STR_CD_HINT), key[0], key[1], key[2],
-            key[3], key[4]);
-    tui_status_hint(buf);
-}
-
 static int event(TuiWin *win, const TuiEvent *ev)
 {
     CdWin *w = (CdWin *)tui_win_data(win);
@@ -825,7 +833,7 @@ static int event(TuiWin *win, const TuiEvent *ev)
         return 0;                       /* the window is just opening */
     switch (ev->type) {
     case TUI_EV_FOCUS:
-        hint();
+        hint(w);
         moved(w);
         return 0;
     case TUI_EV_BLUR:
@@ -837,6 +845,10 @@ static int event(TuiWin *win, const TuiEvent *ev)
         layout(w);
         return 0;
     case TUI_EV_KEY:
+        if (ev->key == SK_ESC && (w->finding || w->find[0] || w->tag[0])) {
+            show_all(w);
+            return 1;
+        }
         if (ev->key == SK_BKSP && w->find[0])
             find_mode(w, 1);
         return w->finding && find_key(w, ev->key);
@@ -941,7 +953,7 @@ static void new_window(RecBook *b)
     w->next = cd_wins;
     cd_wins = w;
     layout(w);
-    hint();
+    hint(w);
     moved(w);
 }
 

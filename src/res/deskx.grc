@@ -18,7 +18,7 @@ command list.only "Differences Only" "Leave out what is the same in both"
 
 context KC_DKLIST
 
-keymap cua
+keymap classic
   KC_DKLIST Enter       desk.select
   KC_DKLIST Up          edit.up
   KC_DKLIST Down        edit.down
@@ -37,11 +37,23 @@ keymap cua
   KC_DKLIST q           window.close
 end
 
-keymap vt100
+keymap classicvt
   KC_DKLIST Alt+Up      edit.pageup
   KC_DKLIST Alt+Down    edit.pagedown
   KC_DKLIST Esc <       edit.top
   KC_DKLIST Esc >       edit.bottom
+end
+
+keymap modern
+  KC_DKLIST PgUp            edit.pageup
+  KC_DKLIST Alt+Up          edit.pageup
+  KC_DKLIST PgDn            edit.pagedown
+  KC_DKLIST Space           edit.pagedown
+  KC_DKLIST Alt+Down        edit.pagedown
+  KC_DKLIST Home            edit.top
+  KC_DKLIST Alt+<           edit.top
+  KC_DKLIST End             edit.bottom
+  KC_DKLIST Alt+>           edit.bottom
 end
 
 string STR_CANNOT_SHOW "show this"
@@ -62,9 +74,9 @@ string STR_PQ_KEPT "The job was not cancelled:\n%s"
 
 dialog DLG_QUEUE "Print Queue" 74 18
   text   ID_PQ_STATE   2  0 70 1 "                                                                      "
-  label  -             3  2 69 "Rank    Owner         Job File                              Bytes"
+  label  -             3  2 69 "Ran&k    Owner         Job File                              Bytes"
   list   ID_PQ_LIST    2  3 70 10
-  button ID_PQ_CANCEL 14 14 14 "&Cancel Job"
+  button ID_PQ_CANCEL 14 14 14 "C&ancel Job"
   button ID_PQ_READ   30 14 14 "&Read Again"
   button IDCANCEL     46 14 12 "Close" default
 end
@@ -73,10 +85,11 @@ end
 string STR_NC_EMPTY "Nothing has happened in this session yet."
 
 dialog DLG_NOTICES "Notifications" 74 18
-  list   ID_NC_LIST    2  0 70 10
+  label  -             2  0 20 "&Notices:"
+  list   ID_NC_LIST    2  1 70  9
   text   ID_NC_TEXT    2 11 70 2 "                                                                                                                                            "
   button ID_NC_QUEUE  12 14 16 "&Print Queue..."
-  button ID_NC_CLEAR  30 14 12 "&Clear"
+  button ID_NC_CLEAR  30 14 12 "C&lear"
   button IDCANCEL     44 14 12 "Close" default
 end
 
@@ -89,7 +102,7 @@ string STR_DC_WORKING "Comparing ..."
 string STR_DC_HEAD "%s  |  %s   %u differences"
 string STR_DC_HEAD_ONE "%s  |  %s   %u difference"
 string STR_DC_HEAD_MORE "%s  |  %s   more than %u differences; not all shown"
-string STR_DC_HINT "~N~ next  ~P~ previous  ~D~ differences only  ~Enter~ open  ~Q~ close"
+string STR_DC_HINT "~%s~ next  ~%s~ previous  ~%s~ differences only  ~%s~ open  ~%s~ close"
 string STR_DC_NO_MORE "No more differences that way."
 string STR_DC_SAME "No differences between\n%s and\n%s."
 string STR_DC_KINDS "These two cannot be compared.\nBoth must be texts, workbooks, or record files of the same kind."
@@ -97,9 +110,9 @@ string STR_DC_CANNOT "compare the documents"
 string STR_DC_NO_VERSIONS "There is no earlier version of this document."
 
 dialog DLG_DC_VERSIONS "Compare with a Version" 64 16
-  label  -            3  0 59 "Changed          By         Changes  Comment"
+  label  -            3  0 59 "Ch&anged          By         Changes  Comment"
   list   ID_DC_LIST   2  1 60 11
-  button IDOK        18 12 12 "&Compare" default
+  button IDOK        18 12 12 "Co&mpare" default
   button IDCANCEL    34 12 10 "Cancel"
 end
 
@@ -111,7 +124,7 @@ string STR_DA_STOPPED "Stopped: %u changed, %lu file%{|s} seen below %s"
 string STR_DA_DONE "%u changed document%{|s} below %s"
 string STR_DA_FULL "%u changed documents, not all changes shown, below %s"
 string STR_DA_NONE "No document with a history below %s"
-string STR_DA_HINT "~Enter~ one document  ~F3~ view  ~Q~ close"
+string STR_DA_HINT "~%s~ one document  ~%s~ view  ~%s~ close"
 string STR_DA_FILE "file written; not in history"
 string STR_DA_OPEN "%u change%{|s}, not saved"
 string STR_DA_SAVE "saved, %u change%{|s}  %s"
@@ -163,7 +176,7 @@ string STR_DI_CANNOT "make the index"
 # ---- keys of the lists, commands from everywhere ----
 string STR_DX_FILES "Tag two files, or highlight one, that are not directories."
 
-menu MENU_DKLIST
+menu MENU_DKLIST KC_DKLIST
   popup "&File"
     item "&Open..." file.open
     item "Open &Selection" desk.select

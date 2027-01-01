@@ -7,16 +7,16 @@ text
 ||+--------------------------------- Commands ---------------------------------+^|
 |||                                                                            |:|
 |||  Command:  window.                                                         |:|
-|||                                                                            |:|
+|||  Found:                                                                    |:|
 |||   Cascade Windows                 window.cascade                           |:|
-|||   Close Window                    window.close           Esc -             |:|
+|||   Close Window                    window.close           Ctrl+W            |:|
 |||   Window List...                  window.list            Esc 0             |:|
 |||   Move Window                     window.move                              |:|
 |||   Next Window                     window.next            Esc Tab           |:|
 |||   Previous Window                 window.prev                              |:|
 |||   Size Window                     window.size                              |:|
 |||   Tile Windows                    window.tile                              |:|
-|||   Zoom                            window.zoom            Esc =             |:|
+|||   Zoom                            window.zoom                              |:|
 |||                                                                            |:|
 |||                                                                            |:|
 |||                                                                            |:|
@@ -31,8 +31,8 @@ attr
 |cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
 |ccccccccccccccccccccccccccccccccccc.dddddddddcccccccccccccccccccccccccccccccccc.|
 |cc............................................................................cc|
-|cc..d.........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..cc|
-|cc............................................................................cc|
+|cc....d.......eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..cc|
+|cc..d.........................................................................cc|
 |cc..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cc|
 |cc............................................................................cc|
 |cc............................................................................cc|

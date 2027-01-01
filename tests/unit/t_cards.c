@@ -58,6 +58,15 @@ static void test_find(void)
     CHECK_EQ(rec_view_count(cd_wins->view), 3);
     ct_key(SK_ENTER);                   /* only ends the typing */
     CHECK(!cd_wins->finding);
+    /* Esc shows them all again, and the last line says so meanwhile. */
+    CHECK(dt_sees("Esc Show all contacts again"));
+    ct_key(SK_ESC);
+    CHECK_EQ(rec_view_count(cd_wins->view), 5);
+    CHECK_EQ(cd_wins->find[0], 0);
+    CHECK(!dt_sees("Show all contacts again") && dt_sees("Ctrl+N New"));
+    ct_cmd(CMD_CARDS_FIND);
+    ct_type("555");
+    ct_key(SK_ENTER);
     ct_key(SK_CTRL | 'A');
     CHECK_EQ(rec_view_count(cd_wins->view), 5);
     CHECK_EQ(cd_wins->find[0], 0);

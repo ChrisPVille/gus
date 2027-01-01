@@ -212,9 +212,10 @@ static void test_settings(void)
         /* Opens the list of themes and takes the fourth. */
         { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
         { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
-        { SK_TAB, 0, 0 },                       /* key map: vt100 */
-        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
-        { SK_TAB, 0, 0 }, { 'l', 0, 0 }, { 'p', 0, 0 },
+        { SK_TAB, 0, 0 },                       /* key map: classic */
+        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_ENTER, 0, 0 },
+        { SK_ALT | 'p', 0, 0 }, { 'l', 0, 0 }, { 'p', 0, 0 },
         { SK_ENTER, 0, 0 }
     };
     static const Step cancel[] = {
@@ -229,7 +230,7 @@ static void test_settings(void)
     was = tui_attr(TR_TEXT);
     ASKING(theme, td_cmd(CMD_DESK_SETTINGS, NULL));
     CHECK_STR(app_setting("theme", ""), "dark");
-    CHECK_STR(app_setting("keymap", ""), "vt100");
+    CHECK_STR(app_setting("keymap", ""), "classic");
     CHECK_STR(app_setting("printer", ""), "lp");
     CHECK_STR(app_setting("print.driver", ""), "own");
     CHECK_STR(app_setting("term", "none"), "none");
@@ -240,6 +241,67 @@ static void test_settings(void)
     app_setting_set("theme", "auto");
     app_setting_set("keymap", "auto");
     app_setting_set("fpu", "auto");
+    td_end();
+}
+
+static void see_classic(void)
+{
+    CHECK(dt_sees("classic"));
+}
+
+#ifndef GUS_DOS
+static void see_plain(void)
+{
+    CHECK(dt_sees("plain"));
+}
+#endif
+
+/* What the keys are set to, and the names that a key map had before. */
+static void test_key_settings(void)
+{
+#ifndef GUS_DOS
+    static const Step esc[] = {
+        { SK_ALT | 'e', 0, 0 },                 /* Esc key: the third */
+        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_ENTER, 0, 0 }, { 0, 0, see_plain }, { SK_ENTER, 0, 0 }
+    };
+#endif
+    static const Step ok[] = { { 0, 0, see_classic }, { SK_ALT | 'o', 0, 0 } };
+    char key[16];
+
+    td_mem();
+    app_setting_set("keymap", "cua");           /* as GUS 1.0 wrote it */
+    app_apply_look();
+    tui_key_label(CMD_FILE_SAVE, KC_GLOBAL, key, sizeof key);
+    CHECK_STR(key, "Ctrl+W");
+    tui_key_label(CMD_WINDOW_CLOSE, KC_GLOBAL, key, sizeof key);
+    CHECK_STR(key, "Ctrl+F4");
+    ASKING(ok, td_cmd(CMD_DESK_SETTINGS, NULL));
+    app_setting_set("keymap", "auto");
+    app_apply_look();
+    tui_key_label(CMD_WINDOW_CLOSE, KC_GLOBAL, key, sizeof key);
+    CHECK_STR(key, "Ctrl+W");
+#ifndef GUS_DOS
+    ASKING(esc, td_cmd(CMD_DESK_SETTINGS, NULL));
+    CHECK_STR(app_setting("esc", ""), "plain");
+    app_setting_set("esc", "prefix");
+    app_apply_look();
+    CHECK(tui_esc_first());
+    app_setting_set("esc", "auto");
+    app_apply_look();
+    CHECK(!tui_esc_first());
+#endif
+
+    /* What has to be said once is not said again. */
+    app_setting_set("told.close", "0");
+    tui_status_msg("");
+    app_key_note(APP_NOTE_CLOSE);
+    tui_update();
+    CHECK(dt_sees("Ctrl+W closes now. Save is Ctrl+S"));
+    tui_status_msg("");
+    app_key_note(APP_NOTE_CLOSE);
+    tui_update();
+    CHECK(!dt_sees("closes now"));
     td_end();
 }
 
@@ -331,6 +393,7 @@ int main(int argc, char **argv)
     GT_RUN(test_run);
     GT_RUN(test_open_new);
     GT_RUN(test_settings);
+    GT_RUN(test_key_settings);
     GT_RUN(test_fpu);
     GT_RUN(test_help);
     GT_RUN(test_golden);

@@ -328,9 +328,28 @@ static void test_no_mouse(void)
     stop();
 }
 
+/* Ctrl+H, Ctrl+I and Ctrl+M have codes of letters and the numbers of theirs. */
+static void test_keys(void)
+{
+    static const struct { u16 bios; u8 shift; u16 key; } k[] = {
+        { 0x0E08, 0, SK_BKSP }, { 0x2308, 4, SK_CTRL | 'H' },
+        { 0x0F09, 0, SK_TAB }, { 0x1709, 4, SK_CTRL | 'I' },
+        { 0x1C0D, 0, SK_ENTER }, { 0x320D, 4, SK_CTRL | 'M' },
+        { 0x1C0A, 4, SK_CTRL | SK_ENTER }, { 0x240A, 4, SK_CTRL | 'J' },
+        { 0x3920, 0, ' ' }, { 0x3920, 4, SK_CTRL | ' ' },
+        { 0x1F13, 4, SK_CTRL | 'S' }, { 0x1011, 4, SK_CTRL | 'Q' },
+        { 0x1117, 4, SK_CTRL | 'W' }
+    };
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(k); i++)
+        CHECK_EQ(scr_pc_key(k[i].bios, k[i].shift), k[i].key);
+}
+
 int main(int argc, char **argv)
 {
     tk_main(argc, argv);
+    GT_RUN(test_keys);
     GT_RUN(test_lines);
     GT_RUN(test_pointer);
     GT_RUN(test_mouse_actions);

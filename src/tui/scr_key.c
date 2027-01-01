@@ -10,8 +10,6 @@
 #include <string.h>
 
 #define ESC 27
-#define XON 17
-#define XOFF 19
 
 /* Keys by the number in CSI n ~ (0 = none). */
 static const u16 tilde_keys[] = {
@@ -57,9 +55,9 @@ static u16 modifiers(u16 m)
 {
     u16 k = 0;
 
-    if (m < 2 || m > 16)
+    if (m < 2 || m > 256)
         return 0;
-    m--;
+    m--;                        /* 16 and more: Super, CapsLock, NumLock */
     if (m & 1)
         k |= SK_SHIFT;
     if (m & 2)
@@ -114,7 +112,7 @@ static void numbers(const u8 *s, const u8 *end, u16 *p)
         if (*s == ';') {
             if (++i == 3)
                 return;
-        } else if (*s >= '0' && *s <= '9' && p[i] < 1000) {
+        } else if (*s >= '0' && *s <= '9' && p[i] < 6000) {
             p[i] = (u16)(p[i] * 10 + (*s - '0'));
         }
     }
@@ -146,9 +144,80 @@ static void set_mouse(ScrEvent *ev, u16 code, u16 x, u16 y, int release)
     ev->type = SCR_EV_MOUSE;
 }
 
-/* A complete CSI sequence: s[0..n) follows ESC [, the last byte is final. */
-static void csi_event(int tier, const u8 *s, int n, ScrEvent *ev)
+/* A key in the long form: its character, what that is with Shift (0: not
+ * told) and the modifiers. What a terminal without the long form sends for the
+ * key is what it is here, as far as that is a key of its own. */
+static u16 long_key(u16 c, u16 shifted, u16 m)
 {
+    static const u16 pad[] = {  /* 57409.., the keypad */
+        '.', '/', '*', '-', '+', SK_KP_ENTER, '=', ',', SK_LEFT, SK_RIGHT,
+        SK_UP, SK_DOWN, SK_PGUP, SK_PGDN, SK_HOME, SK_END, SK_INS, SK_DEL
+    };
+
+    if (c == ESC)
+        return (u16)(SK_ESC | (m & SK_ALT));
+    if (c == 8 || c == 9 || c == 13 || c == 127)
+        return (u16)(plain_key((u8)c) | m);
+    if (c >= 57399U && c < 57409U)
+        return (u16)(c - 57399U + '0');
+    if (c >= 57409U && c < 57409U + GUS_COUNT(pad))
+        return (u16)(pad[c - 57409U] | (pad[c - 57409U] < 0x100 ? 0 : m));
+    if (c < 32 || c > 255)
+        return 0;
+    if (m & SK_SHIFT) {
+        if (shifted >= 32 && shifted < 256)
+            c = shifted;
+        else if (c >= 'a' && c <= 'z')
+            c = (u16)(c - ('a' - 'A'));
+        m &= (u16)~SK_SHIFT;
+    }
+    if (!(m & SK_CTRL))
+        return (u16)(c | m);
+    if (c >= 'a' && c <= 'z')
+        c = (u16)(c - ('a' - 'A'));
+    else if (c == '2' || c == '@')
+        c = ' ';
+    else if (c >= '4' && c <= '6')
+        c = (u16)('\\' + (c - '4'));
+    else if (c == '7' || c == '/' || c == '-')
+        c = '_';
+    else if (c == '3' || c == '[')
+        return SK_ESC;
+    else if (c == '8' || c == '?')
+        return SK_BKSP;
+    return (u16)(c == ' ' || (c >= 'A' && c <= '_') ? c | m : 0);
+}
+
+/* CSI code:shifted:base ; modifiers:event ; text u */
+static u16 csi_u(const u8 *s, const u8 *end)
+{
+    u16 p[3], shifted = 0;
+    const u8 *q;
+    u8 plain[16];
+    int n = 0, skip = 0, field = 0;
+
+    for (q = s; q < end; q++) {
+        if (*q == ':') {
+            if (field == 0 && skip == 0) {
+                numbers(q + 1, end, p);
+                shifted = p[0];
+            }
+            skip = 1;
+        } else if (*q == ';') {
+            skip = 0;
+            field++;
+        }
+        if (!skip && n < (int)sizeof plain)
+            plain[n++] = *q;
+    }
+    numbers(plain, plain + n, p);
+    return long_key(p[0], shifted, modifiers(p[1]));
+}
+
+/* A complete CSI sequence: s[0..n) follows ESC [, the last byte is final. */
+static void csi_event(ScrKeyDec *d, const u8 *s, int n, ScrEvent *ev)
+{
+    const int tier = d->tier;
     u8 final = s[n - 1];
     u16 p[3];
     u16 k = 0, m;
@@ -175,7 +244,15 @@ static void csi_event(int tier, const u8 *s, int n, ScrEvent *ev)
         m = SK_SHIFT;
         break;
     case '~':
-        break;
+        if (p[0] != 27)
+            break;
+        d->long_keys = 1;
+        set_key(ev, long_key(p[2], 0, m));
+        return;
+    case 'u':
+        d->long_keys = 1;
+        set_key(ev, csi_u(s, s + n - 1));
+        return;
     case 'Z':
         set_key(ev, SK_SHIFT | SK_TAB);
         return;
@@ -193,7 +270,9 @@ static void csi_event(int tier, const u8 *s, int n, ScrEvent *ev)
             set_key(ev, (u16)(k | m));
         return;
     }
-    if (p[0] < GUS_COUNT(tilde_keys))
+    if (tier == 1 && p[0] == 23)
+        k = SK_ESC;             /* where a VT220 has it: F11 */
+    else if (p[0] < GUS_COUNT(tilde_keys))
         k = tilde_keys[p[0]];
     else if (tier == 1 && p[0] == 28)
         k = SK_F1;              /* VT220 Help */
@@ -261,7 +340,10 @@ static int parse(ScrKeyDec *d, int expired, ScrEvent *ev)
     c = b[1];
     csi = c == '[';
     if (!csi && c != 'O') {
-        set_key(ev, (u16)(SK_ALT | plain_key(c)));
+        if (c == 9 && d->console)
+            set_key(ev, SK_SHIFT | SK_TAB);
+        else
+            set_key(ev, (u16)(SK_ALT | plain_key(c)));
         return 2;
     }
 
@@ -287,7 +369,7 @@ static int parse(ScrKeyDec *d, int expired, ScrEvent *ev)
                 return i;                       /* broken off */
             if (c >= 64 || (csi && c == '$')) {
                 if (csi)
-                    csi_event(d->tier, b + 2, i - 1, ev);
+                    csi_event(d, b + 2, i - 1, ev);
                 else
                     ss3_event(d->tier, b + 2, i - 1, ev);
                 return i + 1;
@@ -338,9 +420,14 @@ int scr_keydec_feed(ScrKeyDec *d, const u8 *bytes, u16 n, u16 *used,
 
     while ((r = drain(d, 0, ev)) == 0 && i < n) {
         c = bytes[i++];
-        /* Flow control and line noise are never input. */
-        if (c != XON && c != XOFF && c != 0)
+        /* Byte 0 is Ctrl+Space where there is no bad line. */
+        if (c != 0) {
             d->buf[d->len++] = c;
+        } else if (d->tier == 2 && d->len == 0) {
+            set_key(ev, SK_CTRL | ' ');
+            r = 1;
+            break;
+        }
     }
     *used = i;
     return r;

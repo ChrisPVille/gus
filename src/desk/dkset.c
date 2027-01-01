@@ -17,7 +17,11 @@ static Choice choices[] = {
     { ID_SET_TERM, "term",
       "auto\nvt100\nvt102\nvt220\nansi\nxterm\nlinear" },
     { ID_SET_THEME, "theme", "auto\nmono\nblue\ndark\nplain" },
-    { ID_SET_KEYS, "keymap", "auto\nvt100\ncua\nwordstar\nlotus" },
+    { ID_SET_KEYS, "keymap", "auto\nmodern\nclassic\nwordstar\nlotus" },
+#ifndef GUS_DOS
+    { ID_SET_ESC, "esc", "auto\nprefix\nplain" },
+    { ID_SET_FLOW, "flow", "auto\non\noff" },
+#endif
     { ID_SET_DRIVER, "print.driver", "ps\npcl\ntext" },
     { ID_SET_PAPER, "paper", "a4\nletter\nlegal\na5" }
 };
@@ -49,6 +53,8 @@ static u16 fill_choice(TuiDlg *d, Choice *c)
     for (now = c->values; *now; now++)
         n = (u16)(n + (*now == '\n'));
     now = app_setting(c->key, "");
+    if (c->id == ID_SET_KEYS)
+        now = tui_keymap_now(now);
     for (i = 0; i < n; i++) {
         dk_line(c->values, (int)i, v, sizeof v);
         if (gus_stricmp(v, now) == 0)

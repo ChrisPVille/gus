@@ -154,7 +154,7 @@ def _(w):
 def _(w):
     s = w.s
     s.palette("cards.open", "Last name")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
     s.menu("f", "n")
     w.file_dialog("supply.grf", "supply.grf", "0 of 0")
@@ -168,7 +168,7 @@ def _(w):
     s.key("Enter")
     s.wait(Gone("Job title"), "1 of 1", "Quill Paper")
     s.settle()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
     s.palette("cards.open", "Abbott", "cards.grf")
     need(not s.sees("Quill"), "the two books are mixed:\n%s" % s.screen)
@@ -207,7 +207,7 @@ def _(w):
     s.settle()
     p.press("IDOK")
     d.press("IDOK")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
 
     def check(files):

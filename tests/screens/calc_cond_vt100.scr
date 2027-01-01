@@ -5,7 +5,7 @@ text
 |  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
 |+--------------------------------- Workbook 1 ---------------------------------+|
 ||B2 +------------------------ Conditional Formats -------------------------+   ^|
-||   |                                                                      |   #|
+||   |  Formats:                                                            |   #|
 ||   |   B2:B6       greater than 15: bold                                  |   :|
 ||   |                                                                      |   :|
 ||   |                                                                      |   :|
@@ -30,7 +30,7 @@ attr
 |aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
 |c...ccccccccccccccccccccccccc.ddddddddddddddddddddcccccccccccccccccccccccccc....|
-|caaac......................................................................caaa.|
+|caaac..d...................................................................caaa.|
 |caaac...ddddd.......ddddddddddddddddddddd..................................c...c|
 |caaac......................................................................c...c|
 |caaac......................................................................c...c|
@@ -38,7 +38,7 @@ attr
 |caaac......................................................................c...c|
 |caaac......................................................................c...c|
 |caaac......................................................................c...c|
-|caaac..d........eeeeeeeeeeeeeeee...........................................c...c|
+|caaac...d.......eeeeeeeeeeeeeeee...........................................c...c|
 |caaac..d........eeeeeeeeeeeeeeeeee..eeeeeeeeeeeeeeeeee.....................c...c|
 |caaac......................................................................c...c|
 |caaac......................................................................c...c|

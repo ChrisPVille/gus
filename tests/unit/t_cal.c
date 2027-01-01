@@ -86,7 +86,7 @@ static void test_events(void)
         { 0, "\033e+3\r", 0 }
     };
     static const Step notes[] = {
-        { 0, "\033" "3", 0 }, { 0, "By train.", 0 }, { 0, "\027", 0 }
+        { 0, "\033" "3", 0 }, { 0, "By train.", 0 }, { 0, "\033-", 0 }
     };
 
     ca_write("e.grf", ca_head, NULL);
@@ -138,7 +138,7 @@ static void test_repeat(void)
 {
     static const Step weekly[] = {
         { 0, "\0337", 0 }, { 0, "Yoga", 0 }, { 0, "\033h", 0 },
-        { 0, "\033e2", 0 }, { 0, "\033u ", 0 }, { 0, "\t10\r", 0 },
+        { 0, "\033v2", 0 }, { 0, "\033b", 0 }, { 0, "10\r", 0 },
         { 0, "\r", 0 }
     };
 

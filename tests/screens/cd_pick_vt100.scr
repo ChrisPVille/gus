@@ -8,7 +8,7 @@ text
 |        +---------------------- Choose a Contact ----------------------+        |
 |        |                                                              |        |
 |        |  Find:   example                                             |        |
-|        |                                                              |        |
+|        |  Contacts:                                                   |        |
 |        |   Babbage, Charles  Difference Engines                       |        |
 |        |   Hopper, Grace  Navy                                        |        |
 |        |   Lovelace, Ada                                              |        |
@@ -33,7 +33,7 @@ attr
 |........bbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccbbbbbbbbbbbbbbbbbbbbbbb........|
 |........b..............................................................b........|
 |........b..c.......dddddddddddddddddddddddddddddddddddddddddddddddddd..b........|
-|........b..............................................................b........|
+|........b.....c........................................................b........|
 |........b..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...b........|
 |........b..............................................................b........|
 |........b..............................................................b........|

@@ -72,9 +72,9 @@ int tui_key_parse(const char *name, u16 *key)
             return GE_FORMAT;
         if (mods & SK_CTRL) {
             k = (u16)gus_toupper(k);
-            /* The letters that are Bksp, Tab, Enter. Ctrl+S and Ctrl+Q reach
-             * GUS on a PC only: elsewhere they are flow control. */
-            if (k < 'A' || k > '_' || strchr("HIM[", k) != NULL)
+            /* Ctrl+H, I, M and Space are Bksp, Tab, Enter and nothing where
+             * the keyboard does not tell them apart. */
+            if ((k < 'A' || k > '_' || k == '[') && k != ' ')
                 return GE_FORMAT;
         }
     }
@@ -338,6 +338,13 @@ static struct {
     u16 no, n, np;              /* its number, its bindings, its first keys */
 } map;
 
+/* Keys are another set now: the last line and the window show some. */
+static void new_labels(void)
+{
+    tui_status_new_keys();
+    tui_damage_all();
+}
+
 static int map_load(u16 no)
 {
     const u16 n = gr_maps[no].n, np = gr_maps[no].np;
@@ -361,7 +368,7 @@ static int map_load(u16 no)
     return GE_OK;
 }
 
-int tui_keymap_set(const char *name)
+static int set_map(const char *name)
 {
     u16 i;
     int rc;
@@ -369,12 +376,57 @@ int tui_keymap_set(const char *name)
     for (i = 0; i < gr_nmap; i++)
         if (gus_stricmp(name, gr_maps[i].name) == 0) {
             rc = map_load(i);
-            tui_status_new_keys();
-            tui_damage_all();   /* the hint names keys */
+            new_labels();
             return rc;
         }
     return GE_NOTFOUND;
 }
+
+const char *tui_keymap_now(const char *name)
+{
+    /* What the two were called before there was "modern". */
+    return gus_stricmp(name, "cua") == 0 || gus_stricmp(name, "vt100") == 0 ?
+           "classic" : name;
+}
+
+int tui_keymap_set(const char *name)
+{
+#ifndef GUS_PC_ONLY
+    char buf[sizeof gr_maps[0].name + 2];
+#endif
+
+    name = tui_keymap_now(name);
+#ifndef GUS_PC_ONLY
+    /* The twin for terminals without Alt and F1. DOS has none. */
+    if (!scr_caps()->pc_keys && strlen(name) < sizeof buf - 2) {
+        gus_strlcpy(buf, name, sizeof buf);
+        gus_strlcat(buf, "vt", sizeof buf);
+        if (set_map(buf) == GE_OK)
+            return GE_OK;
+    }
+#endif
+    return set_map(name);
+}
+
+#ifndef GUS_PC_ONLY
+static u8 esc_mode;
+
+void tui_esc_set(int mode)
+{
+    esc_mode = (u8)mode;
+    new_labels();
+}
+
+int tui_esc_first(void)
+{
+    return esc_mode ? esc_mode == TUI_ESC_FIRST : !scr_caps()->pc_keys;
+}
+
+const char *tui_esc_name(void)
+{
+    return &"Esc Esc"[tui_esc_first() ? 0 : 4];
+}
+#endif
 
 void tui_keys_free(void)
 {
@@ -479,15 +531,18 @@ static int find(u16 context, u16 first, u16 key, u16 *cmd, const char **arg)
     return 0;
 }
 
-/* The same in a context and then in the global one. */
+/* The same in a context, the one around it and then in the global one. */
 static int seek(int context, u16 first, u16 key, u16 *cmd, const char **arg)
 {
     int r = 0;
 
     *cmd = 0;
     *arg = "";
-    if (context > KC_GLOBAL && context < contexts())
+    if (context > KC_GLOBAL && context < contexts()) {
         r = find((u16)context, first, key, cmd, arg);
+        if (!r && gr_inside[context])
+            r = find(gr_inside[context], first, key, cmd, arg);
+    }
     return r ? r : find(KC_GLOBAL, first, key, cmd, arg);
 }
 
@@ -527,26 +582,44 @@ u16 tui_key_cmd(int context, u16 key)
 /* 1 if the terminal has the key. */
 static int can_type(u16 key)
 {
+#ifdef GUS_PC_ONLY
+    return (key & SK_BASE) < SK_PF1;
+#else
     const ScrCaps *c = scr_caps();
     u16 base = (u16)(key & SK_BASE);
 
+    if (base < 0x100) {
+        if (key == (SK_CTRL | 'S') || key == (SK_CTRL | 'Q'))
+            return !(c->keys & SCR_K_FLOW);
+        if (key == (SK_CTRL | 'I') || key == (SK_CTRL | 'M') ||
+            key == (SK_CTRL | 'H'))
+            return c->keys & SCR_K_LONG;
+        return key != (SK_CTRL | ' ') || c->pc_keys;
+    }
+    if (base <= SK_BKSP && (key & (SK_SHIFT | SK_CTRL)))
+        return c->pc_keys && (key == (SK_SHIFT | SK_TAB) ||
+                              (c->keys & SCR_K_LONG));
     if (c->pc_keys)
-        return base < SK_PF1;
-    if (key == (SK_CTRL | 'S') || key == (SK_CTRL | 'Q'))
-        return 0;               /* flow control */
-    if (base < 0x100 || base <= SK_BKSP || base >= SK_PF1)
-        return !(key & (SK_SHIFT | SK_CTRL)) || base < 0x100;
+        return base < SK_PF1 && !((c->keys & SCR_K_BARE) && base > SK_BKSP &&
+                                  (key & ~SK_BASE));
+    if (base >= SK_PF1 || base <= SK_BKSP)
+        return !(key & (SK_SHIFT | SK_CTRL));
     if (key & (SK_SHIFT | SK_CTRL))
         return 0;
-    return base <= SK_RIGHT || c->tier > 0;
+    /* A VT220 has F6 to F12, and Esc in the place of F11. */
+    return base <= SK_RIGHT || (c->tier > 0 && (base < SK_F1 ||
+                                (base > SK_F1 + 4 && base != SK_F1 + 10)));
+#endif
 }
 
-/* The name of a key as this keyboard has it: Esc for Alt on a terminal. */
+/* The name of a key as this keyboard has it: Esc for Alt if that begins it. */
 static void own_name(u16 key, char *buf, u16 size)
 {
     tui_key_name(key, buf, size);
-    if (!scr_caps()->pc_keys && strncmp(buf, "Alt+", 4) == 0)
+#ifndef GUS_PC_ONLY
+    if (tui_esc_first() && strncmp(buf, "Alt+", 4) == 0)
         memcpy(buf, "Esc ", 4);
+#endif
 }
 
 void tui_key_pair_name(u16 first, u16 key, char *buf, u16 size)

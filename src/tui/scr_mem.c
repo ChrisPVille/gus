@@ -71,6 +71,7 @@ static int m_open(ScrCaps *caps)
     caps->hide_cursor = 1;
     caps->mouse = 1;
     caps->pc_keys = 1;
+    caps->keys = SCR_K_LONG;
     return GE_OK;
 }
 

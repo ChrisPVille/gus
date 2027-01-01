@@ -89,7 +89,7 @@ static void test_present(void)
 {
     open_deck();
     st_at("pumps");
-    press("\033s");
+    press("\0335");
     CHECK(sh_presenting());
     dt_gold("show_title_vt100");
     /* The title of slide 2 by itself, then a step at a time. */
@@ -171,7 +171,7 @@ static void test_reveal(void)
     wt_open_tty();
     CHECK_EQ(app_module_use(&show_module), GE_OK);
     st_open("long.gs", text);
-    press("\033s");
+    press("\0335");
     CHECK(dt_sees("a1") && dt_sees("a2"));
     press(" ");
     for (i = 0; i < 29; i++)
@@ -286,7 +286,7 @@ static void test_follow(void)
     view = tui_win_active();
     CHECK(dt_sees("No presentation is running"));
     tui_win_activate(wr_wins->win);
-    press("\033s");
+    press("\0335");
     press("2");
     press("\r");
     press(" ");
@@ -346,7 +346,7 @@ static void test_bytes(void)
     press("\033|");
     wt_pause();
     dt_start();
-    press("\033s");
+    press("\0335");
     dt_bytes("presenting begins", 2000);
     press(" ");
     dt_bytes("the next slide, its title", 1200);

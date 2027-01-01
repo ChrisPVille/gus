@@ -1,15 +1,15 @@
 gus-screen 1
 size 80 24
-cursor 30 5
+cursor 30 4
 text
 |  File  View  Tools  Window  Help                                               |
 |----------------------------------- GUS Desk -----------------------------------|
-| Thursday, 2026-03-05                                               Ann Example |
-|         +------------------------- Settings -------------------------+         |
-| Recent d| + Screen and keys ---------------------------------------+ |         |
-| plan.toy| | Terminal type:   auto         v  (from the next start) | |         |
-| budget.g| | Theme:           auto         v  FPU card: turned off  | |         |
-|         | | Key map:         auto         v                        | |         |
+| Thursday+------------------------- Settings -------------------------+ Example |
+|         | + Screen and keys ---------------------------------------+ |         |
+| Recent d| | Terminal type:   auto         v  (from the next start) | |         |
+| plan.toy| | Theme:           auto         v  FPU card: turned off  | |         |
+| budget.g| | Key map:         auto         v                        | |         |
+|         | | Esc key:         auto         v  Flow control:  auto  v| |         |
 |         | +--------------------------------------------------------+ |         |
 |         | + Printing ----------------------------------------------+ |         |
 |         | | Printer:                                               | |         |
@@ -29,12 +29,12 @@ text
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
-|.dddddddddddddddddddd...........................................................|
-|.........cccccccccccccccccccccccccc.dddddddddcccccccccccccccccccccccccc.........|
-|.ddddddddc.c.................cccccccccccccccccccccccccccccccccccccccc.c.........|
-|.........c.c.d................aaaaeeeeeeeeee........................c.c.........|
-|.aaaaaaaac.c..d...............ffffffffffffff........................c.c.........|
-|.........c.c.d................ffffffffffffff........................c.c.........|
+|.ddddddddcccccccccccccccccccccccccc.dddddddddcccccccccccccccccccccccccc.........|
+|.........c.c.................cccccccccccccccccccccccccccccccccccccccc.c.........|
+|.ddddddddc.c.d................aaaaeeeeeeeeee........................c.c.........|
+|.........c.c..d...............ffffffffffffff........................c.c.........|
+|.aaaaaaaac.c.d................ffffffffffffff........................c.c.........|
+|.........c.c.d................ffffffffffffff..d..............fffffffc.c.........|
 |.........c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c..........ccccccccccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c.d................ffffffffffffffffffffffffffffffffffff..c.c.........|

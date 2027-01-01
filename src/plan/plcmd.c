@@ -985,6 +985,7 @@ static void find(PlWin *w, const TuiArg *arg)
         return;
     }
     w->finding = 1;
+    pl_hint(w);
     pl_damage_head(w);
     pl_put_cursor(w);
 }

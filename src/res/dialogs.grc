@@ -73,6 +73,7 @@ dialog DLG_PROMPT "" 56 8
 end
 
 dialog DLG_PICK "" 70 20
+  label  -             2  0 20 "C&hoose one:"
   list   ID_PICK_LIST  2  1 64 14
   button IDOK          2 16 10 "OK" default
   button IDCANCEL     14 16 10 "Cancel"
@@ -90,8 +91,9 @@ dialog DLG_FILE "" 64 20
 end
 
 dialog DLG_PALETTE "Commands" 78 19
-  label  -             2  1 9 "&Command:"
+  label  -             2  1 9 "Co&mmand:"
   edit   ID_PAL_TEXT  12  1 62 max=120
+  label  -             2  2 20 "&Found:"
   list   ID_PAL_LIST   2  3 72 11
   button IDOK         26 15 10 "&Run" default
   button IDCANCEL     40 15 10 "Cancel"

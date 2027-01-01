@@ -7,6 +7,7 @@
 #include "gusos.h"
 #include "gusio.h"
 #include "tui_int.h"            /* key maps */
+#include "app_int.h"
 #include "appman.h"
 #include "gusres.h"
 #include <string.h>
@@ -51,6 +52,30 @@ static int complain(u16 fmt, const char *what)
     gus_fmt(buf, sizeof buf, tui_str(fmt), what);
     (void)os_write(OS_STDERR, buf, (u16)strlen(buf));
     return 1;
+}
+
+/* ================= what has to be said once ================= */
+
+void app_key_note(int what)
+{
+#ifdef GUS_DOS
+    const char *const key = "told.close";
+#else
+    const char *const key = what == APP_NOTE_ESC ? "told.esc" : "told.close";
+#endif
+    char close[16], save[16];
+
+    if (app_setting_num(key, 0) != 0)
+        return;
+    if (app_setting_set(key, "1") != GE_OK)
+        return;                 /* or it would be said every time */
+    if (what == APP_NOTE_ESC) {
+        tui_status_msg(tui_str(STR_KY_NOTE_ESC));
+        return;
+    }
+    tui_key_label(CMD_WINDOW_CLOSE, KC_GLOBAL, close, sizeof close);
+    tui_key_label(CMD_FILE_SAVE, KC_GLOBAL, save, sizeof save);
+    tui_status_msgf(tui_str(STR_KY_NOTE_CLOSE), close, save);
 }
 
 /* ================= checking ================= */
@@ -221,6 +246,8 @@ static int list(const char *name)
     u16 m, k;
     IoWr w;
 
+    if (name != NULL)
+        name = tui_keymap_now(name);
     io_wr_file(&w, OS_STDOUT, out, sizeof out);
     for (m = 0; *tui_keymap_name(m); m++) {
         if (name == NULL) {
@@ -250,7 +277,7 @@ static int keys_batch(int argc, char **argv)
     if (strcmp(word, "--check") == 0)
         return check(arg);
     if (strcmp(word, "--list") == 0)
-        return list(arg != NULL ? arg : "cua");
+        return list(arg != NULL ? arg : "modern");
     if (strcmp(word, "--maps") == 0)
         return list(NULL);
     if (strcmp(word, "--help") != 0)

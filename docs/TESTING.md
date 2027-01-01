@@ -48,8 +48,10 @@ README in each archive says how to install it.
 | Help | F1 | PF2 |
 | All commands: type a part of the name | Alt+F10 | PF4 |
 | Home window, all windows | Alt+G, Alt+0 | Esc G, Esc 0 |
-| Save, undo | Ctrl+W, Ctrl+Z | the same |
-| Leave | Alt+X | Esc X |
+| Save, undo | Ctrl+S, Ctrl+Z | Esc -, Ctrl+Z |
+| New contact, event, task, note | Ctrl+N or Ins | Ctrl+N |
+| Close the window | Ctrl+W | the same |
+| Leave | Ctrl+Q or Alt+X | Esc X |
 
 Alt and the marked letter of a menu opens it: Alt+F is File, in Cards Alt+N is Contact, in Cal Alt+N is Event,
 in Plan Alt+K is Task and Alt+T Chart. Without an Alt key press Esc, then the letter. Menus always show the keys of
@@ -59,6 +61,11 @@ your terminal.
 screen, tmux, rxvt, linux. If the screen looks wrong, set it yourself:
 `GUSTERM=vt100 gus`, or Terminal type in Settings (Desk, Alt+C), which counts from
 the next start. Ctrl+L paints a garbled screen anew.
+
+**Keys.** The default key map, `modern`, has the keys of other office programs. Those of the
+versions before are the map `classic` (Settings, Key map). A VT100 or VT220 on a line keeps
+Ctrl+S and Ctrl+Q for itself; help (Keys of a VT100 or VT220) tells more, and the setting
+Flow control changes it.
 
 **Screen reader or braille display:** `gus --linear` writes lines instead of windows. Ctrl+6
 (Ctrl and `^`) says again where you are; the help has more ("Lines for Screen Readers").
@@ -78,23 +85,23 @@ Exchange), compare two documents (Tools, Compare).
 **Write.** Open `report.gw`. It has a table with a sum, a table linked to `budget.gc`, two
 suggestions and a comment. Type a paragraph, make a heading (Alt+1), something bold
 (Ctrl+B). Check the spelling (F7). Go to the suggestions (Alt+]), accept one
-(Alt+") and reject one (Ctrl+G). Make a table (Format, Table, New; Tab goes to the next
+(Alt+") and reject one (Alt+:). Make a table (Format, Table, New; Tab goes to the next
 cell), type `=SUM(ABOVE)` in a cell of the last row. Look at the outline (View, Outline, or
-Alt+V T; Esc V T on a VT100), move a section with it. Look at the preview (Ctrl+F9), export a PDF.
+Shift+F2; Esc % on a VT100), move a section with it. Look at the preview (Ctrl+F2), export a PDF.
 Save, change something, then compare with the version before (File, Document, Versions).
 Unix: change a number in `budget.gc`, save it, then Tools, Document, Refresh Links.
 
 **Calc.** Open `budget.gc`. Change a number and watch the totals. Type
 `=SUM(` and choose the cells with the arrow keys. Copy a formula down (Ctrl+D). Sort the
-table (Data). Look at the chart (Data), make one of your own (F11).
+table (Data). Look at the chart (Data), make one of your own (Alt+F1).
 
 **Show.** Open `deck.gs`. It has a chart and, linked to `budget.gc`, a table (on DOS a frame with
-its description). Add a slide (Alt+I) with a few bullets, look at it (F6),
-change the order in the list (F9). Present (Alt+S; Space goes on, Esc
+its description). Add a slide (Ctrl+M, or Alt+I) with a few bullets, look at it (F6),
+change the order in the list (F9). Present (F5; Space goes on, Esc
 ends). Print handouts to a file.
 
 **Cards.** Open `contacts.grf`. Type the first letters of a name, change a contact, add
-one (F7), undo it. Find by a part of a number (Ctrl+F). Look at the group "Garden board".
+one (Ctrl+N), undo it. Find by a part of a number (Ctrl+F). Look at the group "Garden board".
 Print labels to a file. Import your own contacts (.vcf).
 
 **Cal.** Open `calendar.grf` and go to October 2026 (g). Switch between day, week,
@@ -221,6 +228,10 @@ On a real PC with DOS:
   its corner. Does the pointer leave traces?
 - Do the keys Ctrl+- (accessories), Ctrl+6 (in linear mode) and Alt+F6 to Alt+F9
   arrive, and with `keymap=wordstar` Ctrl+S, Ctrl+Q and Ctrl+K S?
+- In Write: do Ctrl+I (italic), Ctrl+H (Replace) and Ctrl+Space (plain characters) arrive, and
+  are Tab, Backspace and Enter still themselves? The same in xterm, Konsole and others.
+- On a real VT100 or VT220: press Ctrl+S, type, press Ctrl+Q. Is what you typed there, and
+  does the last line name the key of Save? Over ssh with `TERM=vt220`: does Ctrl+S save?
 - `gus --linear` with a screen reader for DOS that reads what the BIOS or DOS prints.
 - A text of 1 MB in Write: GUS then swaps to a file, `SET GUSSWAP=off` prevents
   that. How long do opening and saving take? Is the file gone after you leave?

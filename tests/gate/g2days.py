@@ -157,7 +157,7 @@ def _(w):
 def cell(w, a):
     """Go To."""
     s = w.s
-    w.do("Alt+:", "edit.goto") if s.can("Alt+:") else s.key("F5")
+    s.key("Ctrl+G")
     s.wait("Cell, range or name")
     s.settle()
     s.type(a)
@@ -280,7 +280,7 @@ def _(w):
         w.file_dialog(f, "%d of %d" % (100 * (i + 1), 100 * (i + 1)), secs=300)
         if s.sees("OK   >"):
             w.ok()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved", secs=120, what="save cards.grf")
     w.value("save cards.grf (200)", s.waits[-1][0])
     w.evening(check_cards)
@@ -308,7 +308,7 @@ def _(w):
     event(w, "County fair", "2027-01-07", allday="2027-01-07")
     event(w, "Course in Camden", "2027-01-13", allday="2027-01-15")
     event(w, "Staff meeting", "2027-01-05", "9:00", "9:45", repeat=3)
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
     w.evening(check_events, {
         "Meet the smith": ("2027-01-04 10:00", "2027-01-04 11:30", ""),
@@ -410,7 +410,7 @@ def _(w):
             w.state["tasks"].append(["Part %d%s" % (i + 1, "abc"[k]), "", "todo"])
             s.settle()
             highlight(w, "Phase %d" % (i + 1))
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
     w.want["tasks"] = [list(t) for t in w.state["tasks"]]
     w.evening(check_tasks, w)
@@ -497,8 +497,8 @@ def _(w):
     s.wait("pressure 9 bar", secs=60, what="paste 15 KB")
     s.settle()
     if not re.search(r"\* flow 66", s.text()):
-        w.note("day 2: the last list item of a pasted text lost its bullet; put back with Alt+L")
-        s.key("Alt+l")
+        w.note("day 2: the last list item of a pasted text lost its bullet; put back with Alt+B")
+        s.key("Alt+b")
         s.wait("* flow 66")
         s.settle()
     w.state["doc"] += [list(p) for p in D.appendix_paragraphs()]
@@ -528,7 +528,7 @@ def _(w):
     s = w.s
     s.key("Ctrl+Home")
     s.settle()
-    s.key("Alt+/")
+    s.key("Ctrl+\\")
     s.wait("Find what:", "Replace All")
     s.settle()
     s.type("county")
@@ -700,7 +700,7 @@ def _(w):
     s.settle()
     s.key("1")
     s.settle()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
     w.want["tasks"] = [list(t) for t in w.state["tasks"]]
     w.evening(check_tasks, w)
@@ -734,7 +734,7 @@ def _(w):
     s.palette("plan.schedule", "Tasks moved: 1")
     s.settle()
     w.esc()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
     due = next(t for t in w.state["tasks"] if t[0] == "Survey step 3")
     due[1] = "2027-01-11"               # the day after step 5
@@ -861,7 +861,7 @@ def _(w):
     s.settle()
     s.palette("cal.goto 2027-01-19", "Tuesday, 2027-01-19", "Staff meeting")
     s.settle()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved")
 
     def check(files):
@@ -883,7 +883,7 @@ def _(w):
     s.settle(1.0)
     if s.sees("OK   >"):
         w.ok()
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved", secs=60)
 
     def check(files):
@@ -943,7 +943,7 @@ def _(w):
 def _(w):
     w.show("talk.gs")
     s = w.s
-    s.key("Alt+s")
+    s.key("F5")
     s.wait("Report for 2027", Gone("Untitled"), Gone("Window"))
     s.settle()
     for i in range(2, 13):
@@ -1091,7 +1091,7 @@ def _(w):
     s.type("Savedonthursday")
     s.settle(1.0)
     s.wait(lambda scr: scr.row(scr.rows - 1).endswith("*"), what=False)
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("*"), secs=60)
     w.cut()
     s = w.s
@@ -1214,7 +1214,7 @@ def _(w):
     s.menu("f", "e")
     w.file_dialog("all.vcf", Gone("File name"), secs=120)
     s.settle(1.0)
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved", secs=120)
 
     def check(files):
@@ -1246,13 +1246,13 @@ def _(w):
 
 @step(4, "Calc: a number typed while the workbook is being saved", "CA-1")
 def _(w):
-    """Ctrl+W, and at once the next number. No key may be lost."""
+    """The Save key, and at once the next number. No key may be lost."""
     s = w.s
     w.open("budget.gc", "Total")
     cell(w, "J20")
     entry(w, "1")
     cell(w, "J21")
-    s.key("Ctrl+W")
+    s.key("Save")
     s.settle()                          # Saving budget.gc ... shows
     for c in "4711":
         s.send(c.encode(), c)
@@ -1276,7 +1276,7 @@ def _(w):
     s = w.s
     w.open("budget.gc", "Total")
     cell(w, "A1:G4")
-    s.key("Alt+h") if s.term == "vt100" else s.key("F11")
+    s.key("Alt+b")
     s.wait("Chart")
     s.settle()
     s.key("Enter")
@@ -1464,7 +1464,7 @@ def _(w):
     m = re.search(r"(\d+) events added, (\d+) replaced", row)
     s.settle()
     w.esc() if s.sees("OK   >") else None
-    s.key("Ctrl+W")
+    s.key("Save")
     s.wait("saved", secs=60)
     need(m and m.group(1) == "0", "GUS says: %s" % row.strip())
 

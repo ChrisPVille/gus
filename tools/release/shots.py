@@ -77,15 +77,15 @@ def printing(s, snap):
 def change_one(s, snap):
     s.wait("The Garden in Its First Year", "INS").settle(1)
     s.run("edit.find", "Five beds belong").run("edit.end").type(" and its three classes")
-    s.key("Ctrl+W").settle(1.5)
+    s.key("Save").settle(1.5)
 
 
 def change_two(s, snap):
     s.wait("The Garden in Its First Year", "INS").settle(1)
     s.run("edit.find", "Nine beds are mixed").type("Eight beds are mixed")
-    s.key("Ctrl+W").settle(1.5)
+    s.key("Save").settle(1.5)
     s.run("file.versions").wait("Versions", "nella").key("Down", "Down")
-    s.key("Alt+c").settle(1.5)
+    s.key("Alt+m").settle(1.5)
     s.run("edit.find", "three classes").settle(1)
     snap("write-compare", "Write: compared with an earlier version, with who changed it and when")
 

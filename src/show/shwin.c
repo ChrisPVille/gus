@@ -842,7 +842,7 @@ static void destroy(TuiWin *win)
 }
 
 static const TuiWinClass show_class = {
-    "show", KC_EDIT, MENU_SHOW, paint, event, command, cmd_state,
+    "show", KC_SHOW, MENU_SHOW, paint, event, command, cmd_state,
     wr_win_can_close, destroy, idle
 };
 

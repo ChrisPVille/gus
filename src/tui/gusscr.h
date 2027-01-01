@@ -99,7 +99,12 @@ typedef struct ScrCaps {
     u8 pc_keys;         /* sends the full CUA key set (F-keys, Alt, ...) */
     u32 baud;           /* 0 = no limit (PC screen, pty) */
     u8 seqs;            /* SQ_*: what else a serial terminal understands */
+    u8 keys;            /* SCR_K_*: what its keyboard can and cannot send */
 } ScrCaps;
+#define SCR_K_LONG 0x01     /* tells Ctrl+I, Ctrl+M, Ctrl+H, Ctrl+Enter and the
+                             * like from Tab, Enter, Bksp */
+#define SCR_K_FLOW 0x02     /* the line keeps Ctrl+S and Ctrl+Q */
+#define SCR_K_BARE 0x04     /* no Shift, Ctrl or Alt with arrows and F-keys */
 #define SQ_REGION 0x01      /* DECSTBM and RI; without them a band scrolls by
                              * deleting and inserting lines */
 #define SQ_ERASE 0x02       /* ECH: erases n characters */
@@ -160,6 +165,14 @@ u32 scr_mem_puts(void);     /* number of put() calls so far */
 typedef void (*ScrSink)(const u8 *bytes, u16 n);
 typedef i16 (*ScrSource)(u8 *buf, u16 n, u16 timeout_ms);
 void scr_tty_redirect(ScrSink out, ScrSource in, const ScrCaps *caps);
+
+/* Flow control of the line by Ctrl+S and Ctrl+Q: SCR_FLOW_AUTO has it on real
+ * lines with a terminal of the VT family, which needs it, and nowhere else.
+ * Takes effect at once, and for every later scr_init(). */
+#define SCR_FLOW_AUTO 0
+#define SCR_FLOW_ON 1
+#define SCR_FLOW_OFF 2
+void scr_tty_flow(int mode);
 
 /* ---- the engine ---- */
 /* Opens the driver and allocates the virtual screen (two cell buffers of
@@ -233,9 +246,11 @@ u32 scr_cells_out(void);
 #define SCR_EV_RESIZE 3
 
 /* Key codes. Printable ASCII is itself (32..126), bytes 128..255
- * themselves. Ctrl+letter is SK_CTRL | 'A'..'Z' (never Ctrl+S, Ctrl+Q: they
- * are flow control; Ctrl+I/M/[/H arrive as SK_TAB/SK_ENTER/SK_ESC/SK_BKSP).
- * Alt+x, or Esc followed by x on a terminal, is SK_ALT | x. */
+ * themselves. Ctrl+letter is SK_CTRL | 'A'..'Z'. Ctrl+I/M/H arrive as
+ * SK_TAB/SK_ENTER/SK_BKSP unless the terminal tells them apart (SCR_K_LONG);
+ * Ctrl+S and Ctrl+Q stay with the line if it has flow control (SCR_K_FLOW).
+ * Ctrl+Space is SK_CTRL | ' '. Alt+x, or Esc followed at once by x, is
+ * SK_ALT | x. */
 #define SK_SHIFT 0x1000
 #define SK_CTRL 0x2000
 #define SK_ALT 0x4000
@@ -285,6 +300,7 @@ typedef struct ScrEvent {
  * SCR_ESC_MS without more input). */
 int scr_read(ScrEvent *ev, u16 timeout_ms);
 #define SCR_ESC_MS 60
+#define SCR_ESC_FAR_MS 200  /* the same over a network */
 
 /* Decoder for terminal input, usable on its own (tests, Term module):
  * feed bytes, collect events. */
@@ -292,6 +308,9 @@ typedef struct ScrKeyDec {
     u8 buf[16];
     u8 len;
     u8 tier;
+    u8 console;             /* Linux console: Esc Tab is Shift+Tab */
+    u8 long_keys;           /* set by the first key in the long form (see
+                             * tty_open()): the terminal does as asked */
 } ScrKeyDec;
 void scr_keydec_init(ScrKeyDec *d, int tier);
 /* Consumes input bytes. Each call returns 1 with *ev filled when an event

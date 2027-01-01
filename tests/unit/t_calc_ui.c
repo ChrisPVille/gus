@@ -675,6 +675,12 @@ static void test_bytes(void)
     cw_close();
 }
 
+#ifdef GUS_DOS                  /* without the map for a VT100: F8 */
+#define EXTEND "\033[19~"
+#else
+#define EXTEND "\033OR"         /* PF3 */
+#endif
+
 /* What a VT100 can send reaches the commands. */
 static void test_keys(void)
 {
@@ -692,7 +698,7 @@ static void test_keys(void)
     send("0\r");
     CHECK_STR(cw_show("A2"), "50");
     cw_go("A1");
-    send("\033OR");                     /* PF3: extend, then move */
+    send(EXTEND);                       /* extend, then move */
     CHECK(w->extend);
     send("\033[B");
     CHECK_STR(cw_sel(), "A1:A2");
@@ -711,7 +717,7 @@ static void test_keys(void)
     CHECK_STR(cw_sel(), "C4");
     send("\033<");
     CHECK_STR(cw_sel(), "A1");
-    send("\033r");                      /* whole row */
+    send("\033o");                      /* whole row */
     CHECK_EQ(w->whole, CW_ROWS);
     send("\004");                       /* Ctrl+D with one row: nothing */
     cw_go("A5");

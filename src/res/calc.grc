@@ -1,7 +1,7 @@
 # calc.grc -- Calc, the spreadsheet: commands, keys, strings, menus and
 # dialogs. Those it shares with Write are in write.grc, edit.grc and core.grc.
 #
-# KEYS. Function keys are those of Excel; Esc and the same digit does it on a
+# KEYS of the map classic (modern: docs/phase2a/keys.md). Function keys are those of Excel; Esc and the same digit does it on a
 # VT100.
 #
 #   what                        PC                    VT100
@@ -92,7 +92,7 @@ command calc.fold.none "Unfold All" "Show the rows of all groups"
 context KC_CALC
 context KC_CHART
 
-keymap cua
+keymap classic
   KC_CALC Left            edit.left
   KC_CALC Right           edit.right
   KC_CALC Up              edit.up
@@ -181,7 +181,7 @@ keymap cua
 end
 
 # The first key of a command is the one menus show: here those a VT100 has.
-keymap vt100
+keymap classicvt
   KC_CALC Esc 2           calc.edit
   KC_CALC Esc 4           calc.abs
   KC_CALC Esc :           edit.goto
@@ -201,6 +201,50 @@ keymap vt100
   KC_CALC Alt+Left        edit.wordleft
   KC_CALC Alt+Right       edit.wordright
   KC_CALC Alt+Up          edit.pageup
+  KC_CALC Alt+Down        edit.pagedown
+end
+
+keymap modern
+  KC_CALC Ctrl+Left       edit.wordleft
+  KC_CALC Alt+Left        edit.wordleft
+  KC_CALC Ctrl+Right      edit.wordright
+  KC_CALC Alt+Right       edit.wordright
+  KC_CALC Ctrl+Up         edit.paraup
+  KC_CALC Alt+{           edit.paraup
+  KC_CALC Ctrl+Down       edit.paradown
+  KC_CALC Alt+}           edit.paradown
+  KC_CALC Home            edit.home
+  KC_CALC Alt+(           edit.home
+  KC_CALC End             edit.end
+  KC_CALC Alt+)           edit.end
+  KC_CALC PgUp            edit.pageup
+  KC_CALC Alt+Up          edit.pageup
+  KC_CALC Ctrl+Home       edit.top
+  KC_CALC Alt+<           edit.top
+  KC_CALC Ctrl+End        edit.bottom
+  KC_CALC Alt+>           edit.bottom
+  KC_CALC F3              edit.findnext
+  KC_CALC Alt+/           edit.findnext
+  KC_CALC Ctrl+H          edit.replace
+  KC_CALC Ctrl+\          edit.replace
+  KC_CALC Ctrl+G          edit.goto
+  KC_CALC Alt+=           calc.sum
+  KC_CALC Alt+O           calc.select.row
+  KC_CALC Ctrl+Space      calc.select.col
+  KC_CALC Alt+U           calc.select.col
+  KC_CALC Alt+F1          calc.chart.new
+  KC_CALC Alt+B           calc.chart.new
+  KC_CALC Alt+Bksp        none
+  KC_CALC Alt++           none
+  KC_CALC Alt+:           none
+  KC_CALC Alt+A           none
+  KC_CALC Alt+R           none
+  KC_CALC Alt+C           none
+  KC_CALC F11             none
+  KC_CHART Alt+Bksp        none
+end
+
+keymap modernvt
   KC_CALC Alt+Down        edit.pagedown
 end
 
@@ -452,7 +496,7 @@ string STR_CA_B_WRITE "gus calc: cannot write %s: %s"
 string STR_CA_B_LEFT "gus calc: %s is larger than a sheet: a part was left out"
 
 # ---- menus ----
-menu MENU_CALC
+menu MENU_CALC KC_CALC
   popup "&File"
     item "&New" file.new
     item "&Open..." file.open
@@ -607,7 +651,7 @@ menu MENU_CALC
   end
 end
 
-menu MENU_CHART
+menu MENU_CHART KC_CHART
   popup "&File"
     item "&Save" file.save
     item "Save &As..." file.saveas
@@ -675,9 +719,9 @@ dialog DLG_CA_CHART "Chart" 62 20
   check  ID_CA_CH_LEGEND  15 10 30 "Le&gend"
   label  -                 2 12 12 "Scale f&rom:"
   edit   ID_CA_CH_MIN     15 12 10 max=30
-  label  -                27 12  4 "t&o:"
-  edit   ID_CA_CH_MAX     32 12 10 max=30
-  label  -                44 12  5 "by:"
+  label  -                27 12  4 "to:"
+  edit   ID_CA_CH_MAX     32 12 10 max=30 with
+  label  -                44 12  5 "eac&h:"
   edit   ID_CA_CH_STEP    50 12  8 max=30
   label  -                 2 13 12 "For&mat y:"
   edit   ID_CA_CH_FORMAT  15 13 15 max=60
@@ -688,6 +732,7 @@ dialog DLG_CA_CHART "Chart" 62 20
 end
 
 dialog DLG_CA_CHARTS "Charts" 56 14
+  label  -              2  0 20 "C&harts:"
   list   ID_CA_CH_LIST  2 1 50 8
   button IDOK          10 10 10 "Show" default
   button ID_CA_CH_DROP 22 10 11 "&Delete"
@@ -697,7 +742,7 @@ end
 dialog DLG_CA_FIND "Find" 56 9
   label  -              2 1 11 "Fi&nd what:"
   edit   ID_CA_WHAT    14 1 38 max=80
-  check  ID_CA_CASE     2 3 24 "Match &case"
+  check  ID_CA_CASE     2 3 24 "&Match case"
   check  ID_CA_WHOLE   28 3 24 "&Whole cells only"
   button IDOK          15 5 10 "OK" default
   button IDCANCEL      29 5 10 "Cancel"
@@ -708,7 +753,7 @@ dialog DLG_CA_REPLACE "Replace" 56 10
   edit   ID_CA_WHAT    14 1 38 max=80
   label  -              2 2 11 "&Put there:"
   edit   ID_CA_WITH    14 2 38 max=80
-  check  ID_CA_CASE     2 4 24 "Match &case"
+  check  ID_CA_CASE     2 4 24 "&Match case"
   check  ID_CA_WHOLE   28 4 24 "&Whole cells only"
   button IDOK           4 6 14 "Ask &Each" default
   button ID_CA_ALL     20 6 15 "Replace &All"
@@ -716,8 +761,9 @@ dialog DLG_CA_REPLACE "Replace" 56 10
 end
 
 dialog DLG_CA_FORMAT "Number Format" 46 17
+  label  -              2  0 20 "&Formats:"
   list   ID_CA_FORMATS  2 1 40 8
-  label  -              2 10 9 "&Code:"
+  label  -              2 10 9 "Co&de:"
   edit   ID_CA_CODE    12 10 30 max=60
   label  -              2 11 9 "Example:"
   text   ID_CA_EXAMPLE 12 11 30 1 "                             "
@@ -732,7 +778,7 @@ dialog DLG_CA_SORT "Sort" 46 13
   label  -              2 4 16 "&First by column"
   edit   ID_CA_KEY1    19 4 4 max=2
   check  ID_CA_DOWN1   26 4 16 "&descending"
-  label  -              2 5 16 "&then by"
+  label  -              2 5 16 "t&hen by"
   edit   ID_CA_KEY2    19 5 4 max=2
   check  ID_CA_DOWN2   26 5 16 "d&escending"
   label  -              2 6 16 "then &by"
@@ -745,6 +791,7 @@ end
 dialog DLG_CA_NOTE "Note" 64 14
   text   ID_CA_NT_WHERE  2 1 58 1 ""
   text   ID_CA_NT_SHOWN  2 3 58 5 ""
+  label  -               2  2 20 "&Note:"
   edit   ID_CA_NT_TEXT   2 8 58 max=255
   button IDOK            9 10 10 "OK" default
   button ID_CA_NT_DROP  24 10 12 "&Delete"
@@ -752,6 +799,7 @@ dialog DLG_CA_NOTE "Note" 64 14
 end
 
 dialog DLG_CA_NOTES "Notes" 76 17
+  label  -               2  0 20 "&Notes:"
   list   ID_CA_NT_LIST   2 1 70 10
   button IDOK           15 13 10 "&Go To" default
   button ID_CA_NT_EDIT  30 13 10 "&Read"
@@ -767,7 +815,7 @@ dialog DLG_CA_VALID "Validation" 66 16
   combo  ID_CA_V_OP     18 4 20
   label  -               2 5 15 "&value(s)"
   edit   ID_CA_V_A      18 5 21 max=119
-  edit   ID_CA_V_B      41 5 21 max=119
+  edit   ID_CA_V_B      41 5 21 max=119 with
   text   ID_CA_V_WHAT   18 6 44 1 ""
   label  -               2 7 15 "&Hint"
   edit   ID_CA_V_PROMPT 18 7 44 max=79
@@ -788,18 +836,18 @@ dialog DLG_CA_PROTECT "Protect Sheet" 60 13
 end
 
 dialog DLG_CA_UNPROTECT "Protect Sheet" 56 9
-  label  -               2 1 50 "Changes are allowed again with the password:"
+  label  -               2 1 50 "Changes are allowed again with the &password:"
   edit   ID_CA_PASSWORD  2 3 50 max=40 password
   button IDOK           15 5 10 "OK" default
   button IDCANCEL       29 5 10 "Cancel"
 end
 
 dialog DLG_CA_FILTER "Filter" 66 11
-  label  -               2 1 18 "Show rows with"
+  label  -               2 1 18 "&Show rows with"
   text   ID_CA_F_WHAT   21 1 41 1 ""
   combo  ID_CA_F_OP      2 3 18
-  edit   ID_CA_F_A      21 3 20 max=119
-  edit   ID_CA_F_B      42 3 20 max=119
+  edit   ID_CA_F_A      21 3 20 max=119 with
+  edit   ID_CA_F_B      42 3 20 max=119 with
   text   -              21 4 41 1 "(largest, smallest: how many)"
   button IDOK           12 7 10 "OK" default
   button ID_CA_F_ALL    26 7 12 "&All Rows"
@@ -809,7 +857,7 @@ end
 dialog DLG_CA_SUBTOTALS "Subtotals" 58 13
   label  -               2 1 24 "Rows, below their titles:"
   text   ID_CA_S_RANGE  29 1 25 1 ""
-  label  -               2 3 26 "At each &change in column"
+  label  -               2 3 26 "At each ch&ange in column"
   edit   ID_CA_S_KEY    29 3 4 max=2
   label  -               2 4 26 "&function"
   combo  ID_CA_S_FUNC   29 4 14
@@ -822,13 +870,14 @@ dialog DLG_CA_SUBTOTALS "Subtotals" 58 13
 end
 
 dialog DLG_CA_COND "Conditional Formats" 72 20
+  label  -               2  0 20 "&Formats:"
   list   ID_CA_C_LIST    2 1 66 6
-  label  -               2 8 8 "&Cells"
+  label  -               2 8 8 "C&ells"
   edit   ID_CA_C_RANGE  11 8 16 max=30
   label  -               2 9 8 "&that are"
   combo  ID_CA_C_OP     11 9 18
-  edit   ID_CA_C_A      31 9 18 max=119
-  edit   ID_CA_C_B      50 9 18 max=119
+  edit   ID_CA_C_A      31 9 18 max=119 with
+  edit   ID_CA_C_B      50 9 18 max=119 with
   text   -              31 10 37 1 "(largest, smallest: how many)"
   check  ID_CA_C_BOLD   11 12 12 "&bold"
   check  ID_CA_C_UNDER  24 12 14 "&underlined"
@@ -845,7 +894,7 @@ end
 
 dialog DLG_CA_PAST "Who Changed It" 76 19
   text   ID_CA_H_WHERE   2 1 70 1 ""
-  label  -               3 2 68 "When             Who        Before               After"
+  label  -               3 2 68 "&When             Who        Before               After"
   list   ID_CA_H_LIST    2 3 70 10
   text   ID_CA_H_MORE    2 13 70 1 ""
   button IDCANCEL       32 15 10 "Close" default
@@ -853,25 +902,26 @@ end
 
 dialog DLG_CA_DIFF "Changes" 76 19
   text   ID_CA_H_WHERE   2 1 70 1 ""
-  label  -               3 2 68 "Cell           Then                     Now"
+  label  -               3 2 68 "C&ell           Then                     Now"
   list   ID_CA_H_LIST    2 3 70 11
   button IDOK           22 15 10 "&Go To" default
   button IDCANCEL       40 15 10 "Close"
 end
 
 dialog DLG_CA_VERSIONS "Versions" 76 20
-  label  -               3  1 68 "Saved             By         Changes  Comment"
+  label  -               3  1 68 "S&aved             By         Changes  Comment"
   list   ID_CA_H_LIST    2  2 70 10
   label  -               2 13 27 "&Keep on disk at most (KB):"
   edit   ID_CA_H_LIMIT  30 13  7 max=4 num
   button IDOK            2 15 10 "&View" default
-  button ID_CA_H_COMPARE 14 15 13 "&Compare"
+  button ID_CA_H_COMPARE 14 15 13 "Co&mpare"
   button ID_CA_H_RESTORE 29 15 13 "&Restore"
   button ID_CA_H_SAVE   44 15 13 "&Save New..."
   button IDCANCEL       59 15 13 "Close"
 end
 
 dialog DLG_CA_NAMES "Names" 56 16
+  label  -              2  0 20 "Na&mes:"
   list   ID_CA_NAMES    2 1 50 7
   label  -              2 9 10 "&Name:"
   edit   ID_CA_NAME    13 9 39 max=31
@@ -886,7 +936,7 @@ end
 dialog DLG_CA_SETUP "Page Setup" 60 18
   label  -               2  1 12 "Pa&per:"
   combo  ID_CA_P_PAPER  15  1 12
-  radio  ID_CA_P_TALL   30  1 13 "P&ortrait"
+  radio  ID_CA_P_TALL   30  1 13 "Po&rtrait"
   radio  ID_CA_P_WIDE   44  1 13 "&Landscape"
   label  -               2  2 12 "&Margins, mm:"
   edit   ID_CA_P_MARGIN 15  2 6 max=2 num
@@ -898,7 +948,7 @@ dialog DLG_CA_SETUP "Page Setup" 60 18
   text   -              37  5 19 1 "(such as A1:A2)"
   check  ID_CA_P_GRID   15  6 18 "&Grid lines"
   check  ID_CA_P_HEADS  34  6 22 "Row and col&umn names"
-  check  ID_CA_P_CHARTS 15  7 30 "&Charts below the cells"
+  check  ID_CA_P_CHARTS 15  7 30 "Charts &below the cells"
   check  ID_CA_P_NOTES  15  8 30 "&Notes at the end"
   label  -               2  9 12 "&Header:"
   edit   ID_CA_P_HEADER 15  9 41 max=140
@@ -914,9 +964,9 @@ dialog DLG_CA_PRINT "Print" 50 13
   edit   ID_CA_PRINTER  13 1 32 max=60
   text   -              13 2 32 1 "(empty: the usual one)"
   radio  ID_CA_AS_PS    13 4 24 "&PostScript"
-  radio  ID_CA_AS_PCL   13 5 24 "P&CL (LaserJet)"
+  radio  ID_CA_AS_PCL   13 5 24 "PC&L (LaserJet)"
   radio  ID_CA_AS_TEXT  13 6 24 "Plain te&xt"
-  label  -               2 7 10 "C&opies:"
+  label  -               2 7 10 "Copi&es:"
   edit   ID_CA_COPIES   13 7  7 max=2 num
   check  ID_CA_SELONLY  13 8 32 "Only the &selection"
   button IDOK           12 9 10 "Print" default
@@ -924,7 +974,7 @@ dialog DLG_CA_PRINT "Print" 50 13
 end
 
 dialog DLG_CA_EXPORT "Export" 48 17
-  radio  ID_CA_X_CSV     2 1 42 "&CSV: values parted by commas"
+  radio  ID_CA_X_CSV     2 1 42 "CS&V: values parted by commas"
   radio  ID_CA_X_TSV     2 2 42 "&TSV: values parted by tabs"
   radio  ID_CA_X_PDF     2 3 42 "&PDF"
   radio  ID_CA_X_PS      2 4 42 "Post&Script"

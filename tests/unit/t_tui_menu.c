@@ -40,7 +40,7 @@ static void see_file(void)
     CHECK(tk_shows(1, "+--"));
     CHECK(tk_shows(2, "New"));
     CHECK(tk_shows(2, "Ctrl+N |"));
-    CHECK(tk_shows(11, "Alt+X |"));
+    CHECK(tk_shows(11, "Ctrl+Q |"));
     /* Nobody does file.*: the first item that works is Redraw Screen. */
     CHECK(lit(4, 10) && !lit(4, 2));
     CHECK(tk_shows(24, "Repaint the whole screen"));

@@ -458,6 +458,10 @@ static int view_event(TuiWin *w, const TuiEvent *ev)
         else if (ev->mouse == SM_WHEEL_DOWN)
             scroll_down(v, GUS_MIN(3, (int)v->rows));
         return 1;
+    case TUI_EV_KEY:
+        if (ev->key == SK_ESC)
+            tui_cmd_post(CMD_WINDOW_CLOSE, 0);
+        return ev->key == SK_ESC;
     case TUI_EV_LINE:
         view_line(v, ev->key);
     }

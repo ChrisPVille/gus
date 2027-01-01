@@ -26,7 +26,7 @@ text
 |                                               |                               :|
 |                                               |                               :|
 |                                               |                               v|
-| Ins New  Enter Edit  Space Done  1-4 View  Ctrl+F Find           8 of 9  saved |
+| Ctrl+N New  Enter Edit  Space Done  1-4 View  Ctrl+F Find        8 of 9  saved |
 attr
 |aabaaaaabaaaaaaaabaabaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
@@ -52,7 +52,7 @@ attr
 |dddddddddddddddddddddddddddddddddddddddddddddddhdddddddddddddddddddddddddddddddf|
 |dddddddddddddddddddddddddddddddddddddddddddddddhdddddddddddddddddddddddddddddddf|
 |dddddddddddddddddddddddddddddddddddddddddddddddhdddddddddddddddddddddddddddddddf|
-|abbbaaaaaabbbbbaaaaaaabbbbbaaaaaaababaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaabbbbbaaaaaaabbbbbaaaaaaababaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74

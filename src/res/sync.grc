@@ -27,6 +27,7 @@ string STR_SY_CANNOT "gus sync: %s: %s"
 string STR_SY_USAGE "Usage: gus sync --export PACKET --to MACHINE [--all] FILE...\n       gus sync --import PACKET [--dir DIRECTORY]\nExchanges changes with another machine by files.\n  --to MACHINE    a name for the other machine, always the same one\n  --all           everything, not only what has changed\n  --dir DIRECTORY where documents go that are new here\nThe exit status is 1 if something was not merged.\n"
 
 dialog DLG_SY_SUMMARY "Summary" 70 15
+  label  -              1  0 20 "&Summary:"
   list   ID_SY_LIST     1  1 66 9
   button IDOK          29 11 10 "OK" default
 end

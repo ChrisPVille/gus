@@ -309,6 +309,7 @@ void pl_set_col(PlWin *w, int col);
 void pl_layout(PlWin *w);
 /* Order, filter and columns after w->show changed. */
 void pl_show(PlWin *w);
+void pl_hint(const PlWin *w);           /* the keys on the last line */
 /* Highlights a task, also one that a search has yet to find. */
 void pl_seek(PlWin *w, u32 id);
 void pl_put_cursor(PlWin *w);

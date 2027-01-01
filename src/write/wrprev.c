@@ -432,6 +432,10 @@ static int event(TuiWin *w, const TuiEvent *ev)
         scroll(p, 0, 0);
         return 1;
     }
+    if (ev->type == TUI_EV_KEY && ev->key == SK_ESC) {
+        tui_cmd_post(CMD_WINDOW_CLOSE, 0);
+        return 1;
+    }
     return 0;
 }
 

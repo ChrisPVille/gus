@@ -258,7 +258,7 @@ class Week:
         for _ in range(4):
             s.key("Esc")
             s.settle(1.2)
-            if not s.sees("letter choose") and not s.sees("press a letter for"):
+            if not s.sees("letter choose") and not s.sees("now a key"):
                 return
 
     def home(self):
@@ -395,13 +395,13 @@ class Week:
         self.s.settle()
 
     def save(self, name=None, what=None):
-        """Ctrl+W; with a name, for the first time. Until "saved" shows."""
+        """The Save key; with a name, for the first time. Until "saved" shows."""
         s = self.s
         try:                    # the status line lags behind the typing
             s.wait(lambda scr: re.search(r"\*$|changed$", scr.row(scr.rows - 1)), what=False, secs=5)
         except Stuck:
             pass                # nothing to save
-        s.key("Ctrl+W")
+        s.key("Save")
         if name:
             s.wait("Save As")
             s.settle()
@@ -455,8 +455,8 @@ class Week:
             self.note("emu2 sends a wrong code for Home; the command palette did it (edit.home)")
             s.palette("edit.home")
 
-    STYLE = {"h1": "Alt+1", "h2": "Alt+2", "title": "Alt+5", "p": "Alt+p", "li": "Alt+l",
-             "ol": "Alt+n"}
+    STYLE = {"h1": "Alt+1", "h2": "Alt+2", "title": "Alt+5", "p": "Alt+p", "li": "Alt+b",
+             "ol": "Alt+."}
 
     def para(self, style, text, new=True):
         """Types a paragraph at the end of the report. Without a style it has

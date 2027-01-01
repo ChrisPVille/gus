@@ -165,7 +165,7 @@ int tui_prompt(const char *title, const char *label, char *buf, u16 size)
     d = tui_dlg_create(DLG_PROMPT, NULL, NULL);
     if (d != NULL) {
         tui_dlg_title(d, title);
-        tui_dlg_set_text(d, ID_PROMPT_LABEL, label);
+        tui_dlg_mark(d, ID_PROMPT_LABEL, label);
         tui_dlg_limit(d, ID_PROMPT_TEXT, (u16)(size - 1));
         tui_dlg_set_text(d, ID_PROMPT_TEXT, buf);
     }

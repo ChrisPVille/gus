@@ -74,13 +74,13 @@ static void test_dialog(void)
     /* Whole word, matching case. */
     keys_begin();
     keys_text("Cat");
-    keys_add(SK_ALT | 'c');
+    keys_add(SK_ALT | 'm');
     keys_add(SK_ENTER);
     DIALOG(CMD_EDIT_FIND);
     CHECK_STR(wt_sel(), "Cat");
     keys_begin();
     keys_text("cat");
-    keys_add(SK_ALT | 'c');
+    keys_add(SK_ALT | 'm');
     keys_add(SK_ALT | 'w');
     keys_add(SK_ALT | 'u');
     keys_add(SK_ENTER);

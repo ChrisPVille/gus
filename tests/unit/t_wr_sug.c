@@ -286,7 +286,7 @@ static void test_reject_key(void)
     type("Old ");
     CHECK_EQ(tx_sug_count(tx()), 1);
     ed_goto(wt_win()->v, 1);
-    type("\007");
+    type("\033:");
     CHECK_EQ(tx_sug_count(tx()), 0);
     CHECK_EQ(tx_char(tx()->text, 0), 'T');
     wt_close();

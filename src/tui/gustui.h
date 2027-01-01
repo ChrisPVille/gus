@@ -108,12 +108,30 @@ int tui_cmd_line(const char *line);
 /* ================= key maps (TK-4, TK-5, TK-6) =================
  * A key map binds (context, key) to a command. Contexts are small numbers
  * from the resources (KC_GLOBAL = 0, KC_EDIT, KC_LIST, ...). Look-up tries
- * the focused window's context and then KC_GLOBAL. Built-in maps: "vt100"
- * (PF keys, Esc-prefix; default on tier 0 and 1), "cua" (F-keys, Alt;
- * default on tier 2), "wordstar" and "lotus" (src/res/keymaps.grc). A user map from
- * <config>/keys.gk is laid over the built-in one. */
+ * the focused window's context, one that this is in ("context KC_NOTE in
+ * KC_EDIT") and then KC_GLOBAL. Built-in maps: "modern", the default, "classic",
+ * the keys of before, "wordstar" and "lotus" (src/res/keymaps.grc). "modern" and
+ * "classic" have a twin for terminals without Alt and F1 to F4 ("modernvt"),
+ * which tui_keymap_set() takes by itself. "cua" and "vt100" are read as
+ * "classic". A user map from <config>/keys.gk is laid over the built-in one. */
 int tui_keymap_set(const char *name);
+const char *tui_keymap_now(const char *name);    /* today's name of a map */
 u16 tui_key_cmd(int context, u16 key);      /* 0 if unbound */
+/* What Esc does outside menus and dialogs: it stands for Alt and waits for the
+ * next key, or it leaves what the window is in: a selection, a filter, help.
+ * TUI_ESC_AUTO: the first on terminals without Alt. There, Esc Esc is the
+ * second. */
+#define TUI_ESC_AUTO 0
+#define TUI_ESC_FIRST 1
+#define TUI_ESC_PLAIN 2
+#ifdef GUS_PC_ONLY                          /* every PC has Alt */
+#define tui_esc_first() 0
+#define tui_esc_name() "Esc"
+#else
+void tui_esc_set(int mode);
+int tui_esc_first(void);                    /* 1 if it waits for a key */
+const char *tui_esc_name(void);             /* "Esc" or "Esc Esc", to leave */
+#endif
 /* The first key bound to a command in a context or globally, as text
  * ("Ctrl+B", "F10", "Esc B", "PF1"), for menus and help. Empty if none. */
 void tui_key_label(u16 cmd, int context, char *buf, u16 size);
@@ -132,6 +150,9 @@ void tui_key_name(u16 key, char *buf, u16 size);
                                  * to be loaded for it. Some seconds after the
                                  * last event only once a minute, unless
                                  * tui_idle_in() is called */
+#define TUI_EV_ESC 9            /* asked before Esc waits for the next key, as
+                                 * it does where there is no Alt: a window that
+                                 * needs Esc itself at once returns 1 */
 #define TUI_EV_CHAR 7           /* a key that maps to no command and is a
                                  * printable character: key holds it */
 
@@ -449,6 +470,10 @@ void tui_dlg_end(TuiDlg *d, int id);
 void tui_dlg_free(TuiDlg *d);
 
 void tui_dlg_set_text(TuiDlg *d, int id, const char *s);
+/* tui_dlg_set_text() for a label or check box whose words have no marked letter:
+ * marks the first one that no other control has, and not O or C, which are OK
+ * and Cancel. */
+void tui_dlg_mark(TuiDlg *d, int id, const char *s);
 void tui_dlg_get_text(TuiDlg *d, int id, char *buf, u16 size);
 void tui_dlg_set_num(TuiDlg *d, int id, i32 v);
 int tui_dlg_get_num(TuiDlg *d, int id, i32 *v);     /* 0 if not a number */

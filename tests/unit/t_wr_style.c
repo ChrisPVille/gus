@@ -115,9 +115,9 @@ static void test_ui(void)
         { 0, 0, gold_values }, { 0, "\r", 0 },
         { 0, "\r", 0 },                         /* was not bitten: next */
         { 0, "\r", 0 },                         /* In order to */
-        { 0, 0, gold_remark }, { 0, "\033c", 0 },   /* to to */
+        { 0, 0, gold_remark }, { 0, "\033h", 0 },   /* to to */
         { 0, "\r", 0 },                         /* Utilization */
-        { 0, "\033c", 0 },                      /* basically: goes */
+        { 0, "\033h", 0 },                      /* basically: goes */
         { 0, "\r", 0 }, { 0, "\r", 0 }          /* passive; no more */
     };
     static const Step report[] = { { 0, "\033r", 0 } };

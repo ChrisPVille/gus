@@ -44,7 +44,7 @@ def report(gus, d):
     s.run("edit.find", "by hand, ").run("edit.delete")
     s.run("sug.mode").wait("INS")
     s.run("edit.top")
-    s.key("Ctrl+W").settle(2)
+    s.key("Save").settle(2)
     s.leave()
 
 
@@ -84,7 +84,7 @@ def deck(gus, d):
     s.run("edit.top").run("edit.find", "The accounts").run("show.table").wait("Workbook:")
     s.type("budget.gc").key("Tab", "Tab").type(ACCOUNTS).key("Enter").settle(1)
     s.run("edit.top").run("edit.find", "number of hours").run("para.style", "note").run("edit.top")
-    s.key("Ctrl+W").settle(2)
+    s.key("Save").settle(2)
     s.leave()
 
 
@@ -94,7 +94,7 @@ def contacts(gus, d):
     for name in "Ambrose", "Jessamine", "Oakhanger":
         s.key("Alt+a").wait("Choose a Contact").type(name).settle(1).key("Enter").settle(0.5)
     s.key("Alt+n", "Enter").settle(1)
-    s.key("Ctrl+W").settle(2)
+    s.key("Save").settle(2)
     s.leave()
 
 

@@ -3,10 +3,11 @@ Short texts, many of them, at hand. The list is on the left, the note that is hi
 
   arrows     choose a note
   type       only notes with these words in title or tags; #word: with this tag
-  Bksp, Ctrl+U   take the last letter back, show all again
+  Bksp       take the last letter back
+  Ctrl+A, Esc   show all again
   Enter      go into the text
   Tab, F6    between list and text (Esc | on a VT100)
-  Ctrl+N     new note
+  Ctrl+N, Ins   new note
   Del        move the note to the trash
 
 NOTES ARE SAVED WHEN YOU LEAVE THEM
@@ -31,7 +32,7 @@ Notebook... in the File menu goes to another notebook, or makes one. Its name ha
 
 JOURNAL
 
-F11 (Esc *) opens the page of today everywhere in GUS, and makes it if there is none. The pages of a year are a notebook, days2026. In Cal j opens the page of the highlighted day.
+F11 (Esc $) opens the page of today everywhere in GUS, and makes it if there is none. The pages of a year are a notebook, days2026. In Cal j opens the page of the highlighted day.
 
 See also [[notes.links|Links]], [[notes.templates|Templates]], [[notes.check|Checklists]], [[notes.publish|Publishing]], [[notes.outline|Outline]], [[notes.export|Export and Printing]], [[notes.keys|Keys of Notes]], [[notes.batch|Notes without a Screen]], [[search|Find in Files]].
 
@@ -46,7 +47,7 @@ Keeps a note in the notebook you used last, without leaving what you do.
 Write the title of another note with two [ before it and two ] after it. Capitals do not matter.
 
   Alt+O    follow the link at the cursor, or the next one in the paragraph
-  Alt+$    choose one of the notes with a link to this one
+  Alt+I    choose one of the notes with a link to this one
 
 If there is no such note, Alt+O offers to make it: a way to start a new note without losing the place. The line below the text names the notes that link here.
 
@@ -103,12 +104,13 @@ In the text the keys of Write work as well: see [[write.keys|Keys of Write]].
   Alt+!, Alt+@   quick note, show notes (everywhere)
   F6, Alt+|      list or text
   F2, Alt+&      rename
-  Alt+`          tags
+  F4, Alt+`      tags
   Alt+O          follow link
-  Alt+$          linked from
-  F11, Alt+*     journal page of today (everywhere)
+  Alt+I          linked from
+  F11, Alt+$     journal page of today (everywhere)
   Shift+F9       tick a box
   F9, Alt+%      outline
+  Ctrl+N         new note
   Ctrl+F         in the text: find; in the list: search all notes
   Ctrl+R         in the list: read the directory again
 

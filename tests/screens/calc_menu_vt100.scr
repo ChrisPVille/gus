@@ -16,10 +16,10 @@ text
 ||    8                     | Fill Right          Ctrl+R |                      :|
 ||    9                     | Fill Series                |                      :|
 ||   10                     +----------------------------+                      :|
-||   11                     | New Chart...         Esc H |                      :|
+||   11                     | New Chart...         Esc B |                      :|
 ||   12                     | Charts...                  |                      :|
 ||   13                     +----------------------------+                      :|
-||   14                     | Sum                  Esc A |                      :|
+||   14                     | Sum                  Esc = |                      :|
 ||   15                     | Names...                   |                      :|
 ||   16                     | Array Formula    Esc Enter |                      :|
 ||   17                     | Crosstab and What-If      >|                      :|

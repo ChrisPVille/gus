@@ -1,7 +1,7 @@
 # keymaps.grc -- the key maps of WordStar and 1-2-3 (TK-6), for all modules.
 # The usual maps are where the commands are: core.grc, edit.grc and so on.
 #
-# Both begin from vt100, which has all of cua and the keys for terminals
+# Both begin from classicvt, which has all of classic and the keys for terminals
 # besides: what is not here is as in the usual maps.
 
 # ---- WordStar ----
@@ -12,7 +12,7 @@
 # The block is the selection: Ctrl+K B begins it, the diamond extends it,
 # Ctrl+K K ends it, Ctrl+K C copies it to the clipboard, Ctrl+K V puts what is
 # there at the cursor and Ctrl+K Y cuts.
-keymap wordstar inherits vt100
+keymap wordstar inherits classicvt
   *       Ctrl+K S        file.save
   *       Ctrl+K T        file.saveas
   *       Ctrl+K D        file.close
@@ -108,7 +108,7 @@ end
 # ---- 1-2-3 ----
 # The function keys, and / for the menu where nothing can be typed. In a sheet
 # / belongs to Calc's own menu tree.
-keymap lotus inherits vt100
+keymap lotus inherits classicvt
   *        F6             window.next
   *        F10            app.menu
   *        Alt+F3         macro.play

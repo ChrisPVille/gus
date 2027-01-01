@@ -81,6 +81,8 @@ int scr_tty_caps(const char *name, ScrCaps *caps)
     caps->mouse = t->mouse;
     caps->seqs = t->seqs;
     caps->pc_keys = (u8)(t->tier == 2);
+    caps->keys = (u8)(t->tier < 2 ? SCR_K_FLOW :
+                      strcmp(t->name, "linux") == 0 ? SCR_K_BARE : 0);
     return i < GUS_COUNT(types);
 }
 
@@ -786,6 +788,9 @@ static void tty_bell(void)
 /* ---- input ---- */
 
 static ScrKeyDec dec;
+static u16 esc_ms = SCR_ESC_MS; /* how long a sequence may be under way */
+static u8 flow_mode;            /* SCR_FLOW_* */
+static u8 asked;                /* for the long form of keys */
 static u8 inb[64];
 static u16 inpos, inlen;
 static u8 fresh;                /* bytes arrived since in_time was set */
@@ -835,6 +840,12 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
         inpos = (u16)(inpos + used);
         if (r) {
             scr_more = (u8)(inpos < inlen);
+#ifndef GUS_DOS
+            if (dec.long_keys && !(tc.keys & SCR_K_LONG)) {
+                tc.keys |= SCR_K_LONG;
+                scr_keys_are(0, SCR_K_LONG);
+            }
+#endif
             return 1;
         }
         scr_more = 0;
@@ -856,7 +867,7 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
                 in_time = os_ticks();
             fresh = 0;
             t = os_ticks() - in_time;
-            t = t >= SCR_ESC_MS ? 0 : SCR_ESC_MS - t;
+            t = t >= esc_ms ? 0 : esc_ms - t;
             if (t <= wait)
                 wait = (u16)t;
             else
@@ -870,7 +881,7 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
         if (os_woke())
             return 0;           /* an unfinished sequence is kept, its time
                                  * runs on */
-        if (esc && os_ticks() - in_time >= SCR_ESC_MS) {
+        if (esc && os_ticks() - in_time >= esc_ms) {
             if (scr_keydec_timeout(&dec, ev))
                 return 1;
         } else if (timeout_ms == 0 ||
@@ -894,11 +905,42 @@ void scr_tty_redirect(ScrSink o, ScrSource in, const ScrCaps *caps)
         scr_tty_caps("vt100", &redir_caps);
 }
 
+/* Sets the line as flow_mode says, and tc.keys. */
+static void set_flow(void)
+{
+    int on = os_tty_flow(flow_mode == SCR_FLOW_ON ? OS_FLOW_ON :
+                         flow_mode == SCR_FLOW_OFF || tc.tier == 2 ?
+                         OS_FLOW_OFF : OS_FLOW_LINE);
+
+    tc.keys = (u8)((tc.keys & ~SCR_K_FLOW) | (on ? SCR_K_FLOW : 0));
+}
+
+void scr_tty_flow(int mode)
+{
+    flow_mode = (u8)mode;
+#ifndef GUS_DOS
+    if (!redirected && tc.cols != 0) {
+        set_flow();
+        scr_keys_are(SCR_K_FLOW, (u8)(tc.keys & SCR_K_FLOW));
+    }
+#endif
+}
+
+/* xterm and its kind send Ctrl+I, Ctrl+M and the like in a long form if they
+ * are asked to: by "modifyOtherKeys", or, where that is unknown, by the
+ * keyboard protocol of kitty (flags 1 and 4, for the character with Shift).
+ * Others pass over both. */
+static int can_ask(const char *type)
+{
+    return strncmp(type, "xterm", 5) == 0 || strncmp(type, "tmux", 4) == 0;
+}
+
 static int tty_open(ScrCaps *caps)
 {
     const char *name;
     int r, w, h;
 
+    asked = 0;
     if (redirected) {
         tc = redir_caps;
     } else {
@@ -906,8 +948,15 @@ static int tty_open(ScrCaps *caps)
         if (r != GE_OK)
             return r;
         name = scr_tty_mute ? NULL : os_getenv("GUSTERM");
-        if (name == NULL || !scr_tty_caps(name, &tc))
-            scr_tty_caps(os_tty_type(), &tc);
+        if (name == NULL || !scr_tty_caps(name, &tc)) {
+            name = os_tty_type();
+            scr_tty_caps(name, &tc);
+        }
+        asked = (u8)(can_ask(name) && !scr_tty_mute);
+        set_flow();
+        esc_ms = (u16)(os_getenv("SSH_CONNECTION") != NULL ||
+                       os_getenv("SSH_TTY") != NULL ? SCR_ESC_FAR_MS
+                                                    : SCR_ESC_MS);
         os_tty_size(&w, &h);
         tc.cols = clamp_size(w);
         tc.rows = clamp_size(h);
@@ -922,6 +971,7 @@ static int tty_open(ScrCaps *caps)
     scr_see = (u8)(tc.colors ? SCR_SEE_COLOR : SCR_SEE_MONO);
     scr_insdel = tc.ins_del_char ? tty_insdel : NULL;
     scr_keydec_init(&dec, tc.tier);
+    dec.console = (u8)((tc.keys & SCR_K_BARE) != 0);
     inpos = inlen = 0;
     outn = 0;
     cx = -1;
@@ -929,6 +979,8 @@ static int tty_open(ScrCaps *caps)
         return GE_OK;
     if (tc.tier == 2)
         outs("\033[?1049h");
+    if (asked)
+        outs("\033[>4;2m\033[>5u");
     if (tc.mouse)
         outs("\033[?1002h\033[?1006h");
     outs("\033(B");
@@ -941,8 +993,11 @@ static void tty_close(void)
         tty_flush();
         if (!redirected)
             os_tty_close();
+        tc.cols = 0;
         return;
     }
+    if (asked)
+        outs("\033[<u\033[>4m");
     if (tc.mouse)
         outs("\033[?1006l\033[?1002l");
     if (tc.line_draw)
@@ -957,6 +1012,7 @@ static void tty_close(void)
     tty_flush();
     if (!redirected)
         os_tty_close();
+    tc.cols = 0;                /* closed */
 }
 
 const ScrDriver scr_drv_tty = {
