@@ -460,6 +460,38 @@ static void test_status(void)
     wt_close();
 }
 
+/* Idle work as there is between two keys: no pause. */
+static void some_idle(void)
+{
+    int i;
+
+    for (i = 0; i < 60; i++)
+        (void)tui_step(0);
+}
+
+/* Undo and redo are no typing: place, style and whether the document is as it was
+ * saved show at once, and a message makes room for them. */
+static void test_status_undo(void)
+{
+    wt_write("u.gw", "%gus write 1\n@li one\n@p two\n");
+    wt_open_mem();
+    CHECK_EQ(app_open("u.gw"), GE_OK);
+    wt_type("Hello ");
+    wt_pause();
+    CHECK(tk_shows(24, "Par   1 Ln  1 Col 7        Bullet               INS Changed"));
+    ed_goto(wt_win()->v, tx_len(wt_win()->d->tx->text) - 1);
+    tui_status_msg("Something");
+    wt_drain();
+    tk_key(SK_CTRL | 'Z');
+    some_idle();
+    CHECK(tk_shows(24, "Par   1 Ln  1 Col 1        Bullet               INS Saved"));
+    tk_key(SK_CTRL | 'Y');
+    some_idle();
+    CHECK(tk_shows(24, "Par   1 Ln  1 Col 7        Bullet               INS Changed"));
+    tk_key(SK_CTRL | 'Z');
+    wt_close();
+}
+
 /* The fields for a selection, docs/phase2a/lastline.md. */
 static void sel(u32 from, u32 to, const char *want)
 {
@@ -718,6 +750,7 @@ int main(int argc, char **argv)
     GT_RUN(test_styles);
     GT_RUN(test_sheet_styles);
     GT_RUN(test_status);
+    GT_RUN(test_status_undo);
     GT_RUN(test_fields);
     GT_RUN(test_marks);
     GT_RUN(test_fields_away);

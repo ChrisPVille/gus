@@ -56,6 +56,80 @@ static int in_word(u8 c)
     return c == '\'' || (u8)((c | 0x20) - 'a') < 26;
 }
 
+/* A word ends where one of these does; one in a footnote that follows is
+ * another. */
+#define APART (TXA_NOTE | TXA_FIELD | TXA_RAW | TXA_SUG)
+
+/* How many of the n characters from pos on belong together. */
+static u16 together(const TxStore *t, u32 pos, u16 n)
+{
+    u16 k = 0, a = 0, was = 0;
+
+    while (k < n) {
+        const u16 run = tx_run(t, pos + k, NULL, (u16)(n - k), &a);
+
+        if (run == 0 || (k > 0 && (((a ^ was) & APART) || (a & TXA_FIRST))))
+            break;
+        was = a;
+        k = (u16)(k + run);
+    }
+    return GUS_MAX(k, 1);
+}
+
+/* 1 if the letter at pos, beside text with the attributes a, makes one word with
+ * that once a suggestion is settled: what may become a word is not judged. */
+static int goes_on(const TxStore *t, u32 pos, u16 a)
+{
+    const u16 b = tx_attr(t, pos);
+
+    return in_word(tx_char(t, pos)) && ((a ^ b) & TXA_SUG_INS) &&
+           !((a ^ b) & (APART & ~TXA_SUG));
+}
+
+/* 1 if text[at..at+len), which begins at pos of the document, is a piece of a
+ * word that a suggestion parts. Text that is to go does not count. */
+static int is_piece(const TxStore *t, u32 pos, u16 len)
+{
+    const u16 a = tx_attr(t, pos);
+    u32 p = pos;
+    u16 i;
+
+    for (i = 0; i < SP_WORD_MAX && p > 0 &&
+                (tx_attr(t, p - 1) & TXA_SUG_DEL); i++)
+        p--;
+    if (p > 0 && in_word(tx_char(t, p - 1)) &&
+        (p < pos ? !((a ^ tx_attr(t, p - 1)) & (APART & ~TXA_SUG))
+                 : goes_on(t, p - 1, a)))
+        return 1;
+    p = pos + len;
+    for (i = 0; i < SP_WORD_MAX && (tx_attr(t, p) & TXA_SUG_DEL); i++)
+        p++;
+    return in_word(tx_char(t, p)) &&
+           (p > pos + len ? !((a ^ tx_attr(t, p)) & (APART & ~TXA_SUG))
+                          : goes_on(t, p, a));
+}
+
+/* As sp_next_word, for text that lies at pos in the document: *bad says whether
+ * the word is misspelt. Only those cost more than a look. */
+static int next_word(const TxStore *t, u32 pos, const u8 *text, u16 n,
+                     u16 from, u16 *at, u16 *len, int *bad)
+{
+    /* Behind a part of a word? That ended at a border. */
+    const u16 cut = (u16)(from > 0 && from < n && gus_isalpha(text[from]) &&
+                          gus_isalpha(text[from - 1]) ? from : 0);
+
+    if (!sp_next_word(text + cut, (u16)(n - cut), (u16)(from - cut), at, len))
+        return 0;
+    *at = (u16)(*at + cut);
+    *bad = !sp_check(text + *at, *len);
+    if (*bad) {
+        *len = together(t, pos + *at, *len);
+        *bad = !sp_check(text + *at, *len) && !exempt(t, pos + *at) &&
+               !is_piece(t, pos + *at, *len);
+    }
+    return 1;
+}
+
 /* ================= what is known about lines ================= */
 
 int wr_spell_place(WrWin *w)
@@ -357,12 +431,11 @@ static void check_line(WrWin *w, WrLine *e)
     }
     for (k = 0; k < SLICE_WORDS; k++) {
         from = e->next;
-        if (!sp_next_word(text, n, from, &at, &len)) {
+        if (!next_word(t, e->from, text, n, from, &at, &len, &bad)) {
             set_marks(w, e, from, CHECK_MAX + 1, 0, 0);
             e->next = e->len;
             return;
         }
-        bad = !sp_check(text + at, len) && !exempt(t, e->from + at);
         if (bad && cur >= e->from + at && cur <= e->from + at + len) {
             /* The user may not have finished it. */
             bad = 0;
@@ -519,6 +592,7 @@ static int find_wrong(const TxDoc *tx, u32 stop)
     u8 buf[CHUNK];
     const u32 per = tx_len(t) / 1000 + 1;
     u16 n, from, at, len;
+    int bad;
 
     while (c.pos < stop) {
         if (tui_progress_update((u16)GUS_MIN(c.pos / per, 1000)) != GE_OK)
@@ -530,12 +604,11 @@ static int find_wrong(const TxDoc *tx, u32 stop)
         n = read_chunk(t, c.pos, buf);
         if (n == 0)
             break;
-        for (from = 0; sp_next_word(buf, n, from, &at, &len);
+        for (from = 0; next_word(t, c.pos, buf, n, from, &at, &len, &bad);
              from = (u16)(at + len)) {
             if (c.pos + at >= stop)
                 return GE_NOTFOUND;
-            if (!sp_check(buf + at, len) && !exempt(t, c.pos + at) &&
-                !in_formula(t, c.pos + at)) {
+            if (bad && !in_formula(t, c.pos + at)) {
                 memcpy(c.word, buf + at, len);
                 c.word[len] = 0;
                 c.pos += at;

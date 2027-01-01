@@ -342,6 +342,8 @@ void tui_status_idle(void)
 {
     if (going && !hold && tui_quiet())
         msg_off();
+    if (tui_no_chars && tui_quiet())
+        tui_no_char_tell();
 }
 
 void tui_status_tick(void)

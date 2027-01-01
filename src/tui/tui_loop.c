@@ -82,6 +82,7 @@ static u8 rested;               /* work was done that waits for a rest */
 static u8 noted;                /* tui_rest_hook(0) was called since a key */
 int (*tui_rest_hook)(int back);
 #endif
+static u8 more_before;          /* the last event had more behind it */
 static u8 idling;               /* a tick or idle work is being done, */
 static TuiWin *idle_win;        /* and this window was active before */
 u16 tui_typing_ms = 1000;
@@ -139,7 +140,7 @@ int tui_init(const ScrDriver *drv)
         tui_status_msgf(tui_str(STR_KEYS_ERROR), r);
     tui_damage_all();
     typed_ms = last_tick - tui_typing_ms;
-    typed = tui_nahead = idling = 0;
+    typed = tui_nahead = idling = tui_no_chars = more_before = 0;
     return GE_OK;
 }
 
@@ -630,7 +631,11 @@ static void route(const ScrEvent *ev)
     if (tui_linear && ev->type == SCR_EV_KEY && tui_lin_key(ev->key))
         return;
     if (ev->type == SCR_EV_NOCHAR) {
-        tui_no_char(((u32)(u16)ev->x << 16) | ev->key);
+        /* Nothing is put into a message that opened by itself, nor where the
+         * keys are not for a text: there is no cursor. */
+        tui_no_char(((u32)(u16)ev->x << 16) | ev->key,
+                    (scr_more || more_before) && scr_shape &&
+                    !tui_ahead_guard);
         return;
     }
     if (modal != NULL) {
@@ -693,6 +698,7 @@ static void handle(const ScrEvent *ev, int shared)
     /* What is typed on when a box opens by itself is not for the box. */
     if (ev->type != SCR_EV_KEY || !tui_ahead_guard || !tui_ahead_keep(ev->key))
         route(ev);
+    more_before = scr_more;
     if (ev->type == SCR_EV_KEY)
         typed = 1;
 #ifdef GUS_DOS

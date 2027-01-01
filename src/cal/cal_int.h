@@ -339,6 +339,7 @@ struct ClWin {
     u8 wipe;                    /* those from this one on still show what was
                                  * there before: this goes first */
     i32 day, today;
+    i32 gone;                   /* date of the event deleted last, or 0 */
     i32 base;                   /* of the agenda: its first day */
     int pick;                   /* number of the highlighted event on its day
                                  * in the week, -1: none */

@@ -162,6 +162,29 @@ static void take_cell(CaBook *b, const AppCell *a, const FmCell *from,
     }
 }
 
+u32 ca_clip_filled(CaBook *b, const FmRange *r)
+{
+    CaSheet *s = ca_sheet(b, r->sheet);
+    FmCell at;
+    u32 n = 0;
+    u8 flags;
+
+    at.sheet = r->sheet;
+    at.row = r->r0;
+    at.col = r->c0;
+    while (s != NULL && at.row <= r->r1 &&
+           ca_st_next(&s->st, r, &at, CA_FILLED, &flags)) {
+        n++;
+        if (at.col < r->c1) {
+            at.col++;
+        } else {
+            at.col = r->c0;
+            at.row++;
+        }
+    }
+    return n;
+}
+
 int ca_clip_take(CaEdit *e, const FmCell *to, int values, FmRange *out)
 {
     const u16 size = 2 * FM_SRC_MAX + 1024;
@@ -187,6 +210,7 @@ int ca_clip_take(CaEdit *e, const FmCell *to, int values, FmRange *out)
     if (rc == GE_OK) {
         ca_range_set(out, to->sheet, to->row, to->col,
                      (u16)(to->row + rows - 1), (u16)(to->col + cols - 1));
+        e->lost = ca_clip_filled(e->b, out);
         ca_clear(e, out, CA_CONTENT | (values ? 0 : CA_LOOKS_TOO));
     }
     while (rc == GE_OK && e->rc == GE_OK) {

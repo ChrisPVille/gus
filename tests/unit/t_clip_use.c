@@ -119,6 +119,47 @@ static void test_cells(void)
     end();
 }
 
+/* Elsewhere cells are what they look like, however narrow the column. */
+static void test_looks(void)
+{
+    put_file("f.gc", "%gus calc 1\n%look 1 0.00%\n%look 2 $#,##0.00\n"
+             "%look 3 yyyy-mm-dd\n%look 4 #,##0.00;(#,##0.00)\n"
+             "%sheet 0 Costs\n%col A 4\n%col B 4\n"
+             "A1\t0.02171945701357466\t1\nB1\t1234567.891\t2\n"
+             "A2\t45000\t3\nB2\t-1234.5\t4\n"
+             "A3\t\"a{b\nB3\t=B2*2\n");
+    put_file("x.gw", "%gus write 1\n@p \n");
+    put_file("y.gw", "%gus write 1\n@p \n");
+    put_file("z.gc", "%gus calc 1\n%sheet 0 New\nD9\t1\n");
+    begin();
+    open_file("f.gc");
+    tk_type(SK_RIGHT | SK_SHIFT);
+    tk_type(SK_DOWN | SK_SHIFT);
+    tk_type(SK_DOWN | SK_SHIFT);
+    CHECK_EQ(cmd(CMD_EDIT_COPY, NULL), GE_OK);
+    cmd(CMD_WINDOW_CLOSE, NULL);
+    open_file("x.gw");
+    CHECK_EQ(cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    close_win();
+    CHECK(file_has("x.gw", "2.17%\t$1,234,567.89"));
+    CHECK(file_has("x.gw", "2023-03-15\t(1,234.50)"));
+    CHECK(!file_has("x.gw", "0.0217"));
+    open_file("z.gc");                  /* and in Calc what they are */
+    CHECK_EQ(cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    close_win();
+    CHECK(file_has("z.gc", "0.02171945701357466"));
+    CHECK(file_has("z.gc", "=B2*2"));
+    open_file("f.gc");                  /* one cell is a word */
+    tk_type(SK_HOME | SK_CTRL);
+    CHECK_EQ(cmd(CMD_EDIT_COPY, NULL), GE_OK);
+    cmd(CMD_WINDOW_CLOSE, NULL);
+    open_file("y.gw");
+    CHECK_EQ(cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    close_win();
+    CHECK(file_has("y.gw", "@p 2.17%"));
+    end();
+}
+
 /* The history holds the clip after the program has ended. */
 static void test_later(void)
 {
@@ -214,6 +255,7 @@ int main(int argc, char **argv)
 {
     dt_main(argc, argv);
     GT_RUN(test_cells);
+    GT_RUN(test_looks);
     GT_RUN(test_later);
     GT_RUN(test_text);
     GT_RUN(test_field);

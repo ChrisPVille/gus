@@ -348,7 +348,7 @@ int app_doc_complete(const char *path)
 void app_import_tags(void)
 {
     if (io_tags > 0)
-        app_notifyf(tui_str(STR_X_TAGS), (unsigned)io_tags);
+        app_notifyf(tui_str(STR_CH_TAGS), (unsigned)io_tags);
     io_tags = 0;
 }
 

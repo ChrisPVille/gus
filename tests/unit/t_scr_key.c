@@ -240,6 +240,16 @@ static void test_high(void)
                 printf("  case %d, cut at %d\n", (int)i, split);
         }
     }
+    /* The long form of a key (xterm, kitty): a letter that GUS has not. */
+    scr_keydec_init(&dec, 2);
+    dec.set = CH_UTF8;
+    for (split = 0; split < 12; split++) {
+        CHECK_EQ(decode("\033[322:321;2u", split, &ev), 1);
+        CHECK(ev.type == SCR_EV_NOCHAR && ev.key == 0x141);
+        CHECK_EQ(decode("\033[27;2;128512~", split, &ev), 1);
+        CHECK(ev.type == SCR_EV_NOCHAR && ev.x == 1 && ev.key == 0xF600);
+        CHECK_EQ(decode("\033[57358u\033[322;5u", split, &ev), 0); /* CapsLock */
+    }
     /* One that stays unfinished. */
     dec.set = CH_UTF8;
     CHECK_EQ(decode("\342\202", 0, &ev), 0);

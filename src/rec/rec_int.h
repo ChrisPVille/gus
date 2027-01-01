@@ -126,6 +126,7 @@ struct RecSet {
     u8 told;                    /* the user knows about err */
     RecSort sort;               /* the order of the file */
     u32 rev, next;              /* next: id for a new record */
+    u32 hit;                    /* the record added or changed last */
     MemH page[REC_PAGES];
     u16 top;                    /* numbers below were used */
     u16 count;

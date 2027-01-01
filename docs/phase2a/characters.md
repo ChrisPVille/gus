@@ -284,6 +284,7 @@ Tags are **not** turned into characters while one types plain text. `C:\'e` and 
 What cannot be understood:
 
 - A valid UTF-8 character outside the set: until step 8 nothing is inserted, and the last line says `GUS has no character for U+0159`. From step 8 on it becomes a named character.
+  As built: the bell, and the message waits for the next pause and stays until a key. In a text that is pasted (the character comes together with others, and the cursor is where one types) it becomes `{u+0159}` as in an import, and one message counts them.
 - A byte above 127 on a terminal known as ASCII, or a broken UTF-8 sequence: it is dropped. The last line says once: `The terminal sends 8-bit characters. See Settings, Character set`. A likely cause is a line with parity: GUS switches the line to 8 bits without parity [T], so a terminal set to 7 bits and parity sends such bytes.
 - Bytes 128 to 159 are never sent to a terminal. Some obey them as commands.
 

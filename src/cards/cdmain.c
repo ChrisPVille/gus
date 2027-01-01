@@ -756,7 +756,8 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
         break;
     case CMD_EDIT_UNDO:
     case CMD_EDIT_REDO:
-        rec_book_undo(w->book, cmd == CMD_EDIT_REDO);
+        (void)rec_list_show(&w->list,
+                            rec_book_undo(w->book, cmd == CMD_EDIT_REDO));
         break;
     case CMD_VIEW_NEWWINDOW:
         w->book->uses++;

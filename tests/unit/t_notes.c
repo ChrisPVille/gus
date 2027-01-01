@@ -71,6 +71,8 @@ static void test_browse(void)
 
 static void test_edit(void)
 {
+    int i;
+
     set_up();
     tn_open(0);
     tk_type(SK_ENTER);
@@ -84,6 +86,13 @@ static void test_edit(void)
     /* Undo, and again. */
     tn_cmd(CMD_EDIT_UNDO, NULL);
     CHECK_STR(tn_text(), "Apple/see [[Cherry]] now/");
+    CHECK(dt_sees("INS Saved"));
+    tn_cmd(CMD_EDIT_REDO, NULL);
+    CHECK(dt_sees("INS Changed"));
+    tk_key(SK_CTRL | 'Z');              /* the last line does not wait */
+    for (i = 0; i < 60; i++)
+        (void)tui_step(0);
+    CHECK(dt_sees("INS Saved"));
     tn_cmd(CMD_EDIT_REDO, NULL);
     /* Going back to the list does not leave the note, another one does. */
     tn_cmd(CMD_NOTES_OTHER, NULL);

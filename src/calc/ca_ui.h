@@ -230,6 +230,8 @@ void ca_clip_closed(const CaDoc *d);
 /* caclip.c: a row of the cells in st, which were in r, for app_clip_add();
  * and what is on the clipboard as CLIP_CELLS, put in at *to. *out: where. */
 int ca_clip_give(CaBook *b, CaStore *st, const FmRange *r, int form, u16 row);
+/* The filled cells of a range, which something is pasted over. */
+u32 ca_clip_filled(CaBook *b, const FmRange *r);
 int ca_clip_take(CaEdit *e, const FmCell *to, int values, FmRange *out);
 int ca_set_width(CaWin *w, u16 width);
 

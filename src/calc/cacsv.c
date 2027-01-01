@@ -219,10 +219,10 @@ int ca_tsv_paste(CaEdit *e, const FmCell *to, IoRd *r, FmRange *out)
             at.col = (u8)col;
             to_cell(e->b, &at, &c, &cell);
             own = cell.look;
-            if (own == 0) {             /* the cell keeps its look */
-                (void)ca_st_value(&s->st, at.row, at.col, &old);
+            (void)ca_st_value(&s->st, at.row, at.col, &old);
+            e->lost += old.v.type != FMV_EMPTY || (old.flags & CE_CODE);
+            if (own == 0)               /* the cell keeps its look */
                 cell.look = old.look;
-            }
             ca_put(e, &at, &cell);
             if (own)
                 ca_widen(e, &at, &cell);

@@ -292,6 +292,131 @@ static void test_comment(void)
     wt_close();
 }
 
+static const Step all_right[] = { { SK_ENTER, 0, 0 } };
+static const Step one_change[] = { { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 } };
+static const Step two_changes[] = {
+    { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 }
+};
+
+/* Checks the text of a file, with n changes as the dialog proposes them;
+ * returns the file after that, from its first paragraph on. */
+static const char *checked(const char *text, int n)
+{
+    static char file[600];
+    static int no;
+    char from[12], to[12];
+    const char *s;
+
+    gus_fmt(file, sizeof file, "%%gus write 1\n%s", text);
+    /* A file changed behind the back of its journal is asked about. */
+    gus_fmt(from, sizeof from, "ed%d.gw", ++no);
+    gus_fmt(to, sizeof to, "ee%d.gw", no);
+    wt_write(from, file);
+    wt_open_mem();
+    CHECK_EQ(app_open(from), GE_OK);
+    wt_cmd(CMD_EDIT_TOP, NULL);
+    tk_step = n == 0 ? all_right : n == 1 ? one_change : two_changes;
+    tk_left = n + 1;
+    tui_cmd(CMD_SPELL_CHECK, NULL);
+    CHECK_EQ(tk_left, 0);
+    wt_drain();
+    CHECK_EQ(tx_check(wt_win()->d->tx->text), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVEAS, to), GE_OK);
+    s = strstr(wt_read(to), "\n@");
+    wt_close();
+    return s != NULL ? s + 1 : "(nothing)";
+}
+
+/* A word ends where a footnote, a field, an unknown mark or a suggestion begins
+ * or ends, and what is put in its place stays on that side (UX2-040). */
+static void test_edges(void)
+{
+    /* The report of the review. */
+    CHECK_STR(checked("@p The largest purchase\\fn{Quotation from Harlow.} we "
+                      "have.\n", 0),
+              "@p The largest purchase\\fn{Quotation from Harlow.} we have.\n");
+    CHECK_STR(checked("@p A wrod\\fn{Anothr note.} here.\n", 2),
+              "@p A word\\fn{Another note.} here.\n");
+    /* In the middle, at the end, and all there is. */
+    CHECK_STR(checked("@p A\\fn{An anothr note} b\\fn{the wrod}the end.\n", 2),
+              "@p A\\fn{An another note} b\\fn{the word}the end.\n");
+    CHECK_STR(checked("@p A\\fn{wrod} here.\n", 1),
+              "@p A\\fn{word} here.\n");
+    /* Side by side; with a look of its own. */
+    CHECK_STR(checked("@p A\\fn{wrod}\\b{}\\fn{anothr} here.\n", 2),
+              "@p A\\fn{word}\\b{}\\fn{another} here.\n");
+    CHECK_STR(checked("@p A\\b{\\fn{wrod}} here.\n", 1),
+              "@p A\\b{\\fn{word}} here.\n");
+    /* A field and an unknown mark are not for the speller. */
+    CHECK_STR(checked("@p On wrod\\f{page}anothr.\n", 2),
+              "@p On word\\f{page}another.\n");
+    CHECK_STR(checked("@p On wrod\\new{qqq}anothr.\n", 2),
+              "@p On word\\new{qqq}another.\n");
+    /* A cell of a table. */
+    CHECK_STR(checked("@tr wrod\tanothr\n", 2), "@tr word\tanother\n");
+}
+
+/* Comments and suggestions. */
+static void test_edges_sug(void)
+{
+    /* A comment is beside the text: no word ends there, and it stays. */
+    CHECK_STR(checked("@p A \\cs{1}wrod\\ce{1} and ano\\cs{2}thr\\ce{2} here.\n"
+                      "@cm 1 0 open 1767000000 A\tx\n"
+                      "@cm 2 0 open 1767000000 A\ty\n", 2),
+              "@p A \\cs{1}word\\ce{1} and ano\\cs{2}ther\\ce{2} here.\n"
+              "@cm 1 0 open 1767000000 A\tx\n"
+              "@cm 2 0 open 1767000000 A\ty\n");
+    /* A word that is to go is none; the one for it is checked, and stays a
+     * suggestion. */
+    CHECK_STR(checked("@p A \\sd{1}\\del{teh}\\se{1}\\si{2}\\ins{wrod}\\se{2} "
+                      "here.\n@sg 1 0 1767000000 A\t\n"
+                      "@sg 2 1 1767000000 A\t\n", 1),
+              "@p A \\sd{1}\\del{teh}\\se{1}\\si{2}\\ins{word}\\se{2} "
+              "here.\n@sg 1 0 1767000000 A\t\n@sg 2 1 1767000000 A\t\n");
+    /* Pieces of one word are not words. */
+    CHECK_STR(checked("@p A col\\si{1}\\ins{ou}\\se{1}rful wa\\sd{2}\\del{a}"
+                      "\\se{2}lk.\n@sg 1 0 1767000000 A\t\n"
+                      "@sg 2 0 1767000000 A\t\n", 0),
+              "@p A col\\si{1}\\ins{ou}\\se{1}rful wa\\sd{2}\\del{a}"
+              "\\se{2}lk.\n@sg 1 0 1767000000 A\t\n"
+              "@sg 2 0 1767000000 A\t\n");
+}
+
+/* The marks have the same borders; and what is typed over a word in the middle of
+ * a footnote stays in there, too. */
+static void test_edge_marks(void)
+{
+    static const Step to_end[] = {      /* not from the top again */
+        { SK_ENTER, 0, 0 }, { SK_ENTER, 0, 0 }, { SK_ESC, 0, 0 }
+    };
+    const TxStore *t;
+
+    wt_write("em.gw", "%gus write 1\n@p A purchase\\fn{Quotation anothr note} "
+             "wrod\\fn{Wrod} x.\n");
+    wt_open_mem();
+    CHECK_EQ(app_open("em.gw"), GE_OK);
+    ed_goto(wt_win()->v, 0);
+    t = wt_win()->d->tx->text;
+    CHECK_STR(after(0, tx_para_end(t, 0) + 1), "20-26 32-36 36-40");
+    ed_select(wt_win()->v, 20, 26);
+    wt_type("another");
+    CHECK_STR(wt_text(), "A purchaseQuotation another note wrodWrod x.");
+    CHECK_EQ(tx_attr(t, 20) & TXA_NOTE, TXA_NOTE);
+    CHECK_EQ(tx_attr(t, 26) & TXA_NOTE, TXA_NOTE);
+    CHECK_EQ(tx_part_end(t, 10, TXA_NOTE), 32);
+    wt_pause();
+    CHECK_STR(after(0, tx_para_end(t, 0) + 1), "33-37 37-41");
+    /* Suggested, it is in the footnote with the word it is for. */
+    ed_set_suggest(wt_win()->v, "Ann");
+    ed_goto(wt_win()->v, 37);
+    ASKING(to_end, tui_cmd(CMD_SPELL_CHECK, NULL));
+    CHECK_STR(wt_text(),
+              "A purchaseQuotation another note wrodwordWrodWord x.");
+    CHECK_EQ(tx_attr(t, 40) & TXA_NOTE, 0);
+    CHECK_EQ(tx_part_end(t, 41, TXA_NOTE), 49);
+    wt_close();
+}
+
 int main(int argc, char **argv)
 {
     wt_main(argc, argv);
@@ -306,6 +431,9 @@ int main(int argc, char **argv)
         GT_RUN(test_random);
         GT_RUN(test_dialog);
         GT_RUN(test_reopen);
+        GT_RUN(test_edges);
+        GT_RUN(test_edges_sug);
+        GT_RUN(test_edge_marks);
     }
     tk_end();
     return GT_END();

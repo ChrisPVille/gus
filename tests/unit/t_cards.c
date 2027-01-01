@@ -42,6 +42,34 @@ static void test_list(void)
     ct_end();
 }
 
+/* What undo brings back has the highlight, so that Del takes that again and not
+ * somebody else: also when both keys were pressed in one go. */
+static void test_back(void)
+{
+    ct_book("bk.grf", ct_people);
+    ct_mem("bk.grf");
+    ct_key(SK_DOWN);
+    CHECK_STR(cur(CF_NAME), "Hopper");
+    ct_cmd(CMD_CARDS_DELETE);
+    CHECK_STR(cur(CF_NAME), "Lovelace");
+    ct_cmd(CMD_EDIT_UNDO);
+    CHECK_STR(cur(CF_NAME), "Hopper");
+    ct_cmd(CMD_CARDS_DELETE);
+    ct_key(SK_END);
+    (void)tui_cmd(CMD_EDIT_UNDO, NULL);
+    (void)tui_cmd(CMD_CARDS_DELETE, NULL);
+    ct_cmd(CMD_EDIT_TOP);
+    CHECK_EQ(rec_count(set()), 4);
+    CHECK_STR(cur(CF_NAME), "Babbage");
+    ct_key(SK_DOWN);
+    CHECK_STR(cur(CF_NAME), "Lovelace");
+    ct_cmd(CMD_EDIT_UNDO);
+    ct_key(SK_END);
+    ct_cmd(CMD_EDIT_REDO);              /* nothing came back */
+    CHECK_STR(cur(CF_NAME), "Turing");
+    ct_end();
+}
+
 static void test_find(void)
 {
     ct_book("b.grf", ct_people);
@@ -327,7 +355,7 @@ static void test_saves_itself(void)
     CHECK_EQ(rec_count(set()), 3);
     CHECK_EQ(tui_cmd(CMD_FILE_CLOSE, NULL), GE_OK);
     CHECK(cd_wins == NULL);
-    CHECK(!ct_has("s.grf", "@2\tHopper") && ct_has("s.grf", "@1\tBabbage"));
+    CHECK(!ct_has("s.grf", "@2\tHopper") && !ct_has("s.grf", "@1\tBabbage"));
     ct_end();
 }
 
@@ -617,6 +645,7 @@ int main(int argc, char **argv)
 {
     ct_main(argc, argv);
     GT_RUN(test_list);
+    GT_RUN(test_back);
     GT_RUN(test_find);
     GT_RUN(test_category);
     GT_RUN(test_form);

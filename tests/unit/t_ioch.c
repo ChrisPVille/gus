@@ -264,6 +264,11 @@ static void test_documents(void)
     saves_as(G "%title \xe9\n@p abc\n", U "%title \xc3\xa9\n@p abc\n");
     /* Not of GUS: a mark that is kept. */
     saves_as(U "@p \xc5\x99\n", G "@p \\c{u+0159}\n");
+    /* Nor is it lost where the line is missing (UX2-159): the file is from
+     * another editor. */
+    saves_as(G "@p \xc5\x81\xc3\xb3""d\xc5\xba \xf0\x9f\x98\x80\n",
+             U "@p \\c{u+0141}\xc3\xb3""d\\c{u+017a} \\c{u+1f600}\n");
+    saves_as(G "@p \xe9 \xc4\x94\n", U "@p \xc3\xa9 \xc3\x84\xe2\x80\x9d\n");
     /* Only UTF-8 is known. */
     saves_as(G "%charset koi8\n@p abc\n", G "%charset koi8\n@p abc\n");
 }

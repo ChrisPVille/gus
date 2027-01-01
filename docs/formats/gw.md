@@ -53,7 +53,9 @@ Reading:
 - Without it, as 0.2.0-alpha1 and the versions before have written it: code page
   1252; but a sequence that is valid UTF-8 for a character of GUS is that
   character. This repairs what was typed on a terminal with UTF-8. Other bytes are
-  kept.
+  kept. If the beginning of the file (one buffer) has nothing that is no UTF-8, the
+  file is read as with the line: so a file that was written or changed in another
+  editor loses no character that GUS has not.
 - `%charset` with any other value is a property like others, and is ignored.
 
 Older versions keep the line and show the bytes of UTF-8 one by one; what they

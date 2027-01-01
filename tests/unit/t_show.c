@@ -175,6 +175,35 @@ static void one_step(const char *was)
     CHECK_EQ(wt_cmd(CMD_EDIT_REDO, NULL), GE_OK);
 }
 
+/* In the list, too, the highlight is on the slide that undo brings back. */
+static void test_back(void)
+{
+    u16 i;
+
+    st_open_mem();
+    st_open("bk.gs", "%gus show 1\n@slide A\n@li a1\n@slide B\n@li b1\n"
+            "@slide C\n@li c1\n@slide D\n@li d1\n");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LIST, NULL), GE_OK);
+    for (i = 0; i < 4; i++) {
+        sh_go(st_win(), i);
+        CHECK_EQ(wt_cmd(CMD_EDIT_DELETE, NULL), GE_OK);
+        CHECK_EQ(sh_count(sh_deck(st_win())), 3);
+        sh_go(st_win(), (u16)(i < 2 ? 2 : 0));
+        CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+        CHECK_STR(wt_text(), "A/a1/B/b1/C/c1/D/d1");
+        CHECK_EQ(sh_current(st_win()), i);
+    }
+    /* A slide that changed. */
+    CHECK_EQ(wt_cmd(CMD_SHOW_OUTLINE, NULL), GE_OK);
+    st_at("c1");
+    wt_type("x");
+    CHECK_EQ(wt_cmd(CMD_SHOW_LIST, NULL), GE_OK);
+    sh_go(st_win(), 0);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_EQ(sh_current(st_win()), 2);
+    wt_close();
+}
+
 static void test_slides(void)
 {
     static char was[300], styles[200];
@@ -683,6 +712,7 @@ int main(int argc, char **argv)
     GT_RUN(test_list);
     GT_RUN(test_follow);
     GT_RUN(test_outline);
+    GT_RUN(test_back);
     GT_RUN(test_slides);
     GT_RUN(test_convert);
     GT_RUN(test_long);

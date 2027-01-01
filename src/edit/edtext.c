@@ -293,6 +293,10 @@ u16 ed_typing_attr(EdView *v)
         /* What replaces a selection looks like its beginning. */
         (void)tx_run(v->t, pos, &b, 1, &after);
         v->tattr = (u16)(b == '\n' ? 0 : after & ~SPECIAL);
+        /* In the middle of a footnote it does not part that in two. */
+        if ((after & (TXA_NOTE | TXA_NOTE_1)) == TXA_NOTE && b != '\n' &&
+            tx_part_end(v->t, pos, TXA_NOTE) > GUS_MAX(v->cur, v->anchor))
+            v->tattr |= TXA_NOTE;
         return v->tattr;
     }
     if (pos > 0)
@@ -570,17 +574,89 @@ int ed_ins_end(EdIns *in)
     return ed_finish(v, in->rc);
 }
 
+/* 1 if from .. to-1 is text of one cell, or of a part of it, that looks the
+ * same: none of it in a field or an unknown mark, and all or none in one footnote
+ * and in a suggested insertion. */
+static int is_even(EdView *v, u32 from, u32 to)
+{
+    const u32 begin = from;
+    u16 a = 0, was = 0, n;
+    u32 x, end;
+
+    if (ed_tall(v, tx_para_attr(v->t, from)) == ED_ROW) {
+        if (ed_cell(v, from, &x, &end) == 0)
+            return 0;
+    } else {
+        end = tx_para_end(v->t, from);
+    }
+    if (to > end)
+        return 0;
+    for (; from < to; from += n, was = a) {
+        n = tx_run(v->t, from, NULL, (u16)GUS_MIN(to - from, 1000), &a);
+        if ((a & (TXA_FIELD | TXA_RAW | TXA_SUG_DEL)) ||
+            (from > begin && (((a ^ was) & (TXA_NOTE | TXA_SUG_INS)) ||
+                              (a & TXA_NOTE_1))))
+            return 0;
+    }
+    return 1;
+}
+
+/* Puts text in place of from .. to-1 so that it is where that was: in the same
+ * footnote, suggestion and comment, be it all there is of it. For this only what
+ * differs is changed, and something that was there goes last. */
+static int put_within(EdView *v, u32 from, u32 to, const u8 *text, u16 n)
+{
+    const u32 end = from + n;
+    u16 behind = 1, attr;
+    int rc = GE_OK;
+
+    while (to - from > 1 && n > 0 && tx_char(v->t, from) == *text) {
+        from++;
+        text++;
+        n--;
+        behind = 0;             /* there is text of it in front */
+    }
+    while (to - from > 1 && n > 0 && tx_char(v->t, to - 1) == text[n - 1]) {
+        to--;
+        n--;
+    }
+    attr = (u16)(tx_attr(v->t, from) & ~TXA_FIRST);
+    step_begin(v, 0);
+    if (n > 0)
+        rc = ed_apply(v, tx_op_insert(ed_op, ED_OP_BUF, from + behind, text, n,
+                                      attr), from + behind + n);
+    if (rc == GE_OK)
+        rc = ed_remove_plain(v, from + behind + n, to + n);
+    if (rc == GE_OK && behind)
+        rc = ed_remove_plain(v, from, from + 1);
+    if (rc == GE_OK)
+        v->cur = v->anchor = end;
+    v->cy = -1;
+    v->tattr_ok = 0;
+    return ed_finish(v, rc);
+}
+
 int ed_replace_selection(EdView *v, const u8 *text, u16 n, u16 attr)
 {
     EdIns in;
     const u8 *p;
     u16 pattr, k;
+    u32 from, to;
     int rc;
 
     if (!ed_can_edit(v))
         return GE_PERM;
-    if (attr == ED_ATTR_KEEP)
+    if (attr == ED_ATTR_KEEP) {
         attr = ed_typing_attr(v);
+        if (n > 0 && n < ED_OP_BUF / 2 && ed_get_selection(v, &from, &to) &&
+            memchr(text, '\n', n) == NULL && memchr(text, '\t', n) == NULL &&
+            is_even(v, from, to)) {
+            if (!v->suggest)
+                return at_object(v) ? GE_CANCEL
+                                    : put_within(v, from, to, text, n);
+            attr |= tx_attr(v->t, from) & TXA_NOTE;
+        }
+    }
     if (n > LONG_CHANGE)
         v->hold = 1;
     rc = ed_step(v);
@@ -780,7 +856,9 @@ static int undo_redo(EdView *v, int (*fn)(Doc *d), u16 none)
             v->cur = v->anchor = v->undo_at;
     }
     v->cy = -1;
-    return ed_finish(v, rc);
+    rc = ed_finish(v, rc);
+    ed_note(v, ED_CH_UNDO);
+    return rc;
 }
 
 int ed_undo(EdView *v)
