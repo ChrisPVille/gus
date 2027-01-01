@@ -310,6 +310,8 @@ const PrDriver *wr_driver(int fmt);
 int wr_print_format(void);
 void wr_print_dialog(WrWin *w);
 int wr_export(WrWin *w, const char *path);  /* NULL: asks */
+/* The pages of a file of Write as a file, in the background: WF_PS ... */
+int wr_export_file(const char *from, const char *to, int fmt);
 /* Gives the queue of the session (appprint.h) a copy. */
 int wr_print_start(WrDoc *d, const WrOutput *o);
 
@@ -318,6 +320,7 @@ int wr_format(const char *name);            /* WF_*, WF_NONE if unknown */
 const char *wr_format_ext(int fmt);
 /* Format of a file by its extension: WF_GW if it has another one. */
 int wr_format_of(const char *path);
+int wr_format_by(const char *ext);
 int wr_read(TxDoc **out, IoRd *r, int fmt, int reflow);
 int wr_read_file(TxDoc **out, const char *path, int fmt, int reflow);
 /* WF_GW, WF_TXT (wrapped at width, 0 = not), WF_MD; not on DOS WF_RTF, WF_TEX

@@ -49,6 +49,9 @@ static void gold_print(void)
 
 static void gold_export(void)
 {
+    /* The real place depends on where the test runs. */
+    tui_dlg_set_text((TuiDlg *)tui_win_data(tui_win_active()), ID_FILE_DIR,
+                     "In /home/smith");
     dt_gold("show_export_vt100");
 }
 

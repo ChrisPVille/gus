@@ -53,6 +53,49 @@ static void test_static(void)
     wt_close();
 }
 
+/* Checksum of a file: the picture is the same on every target, also where font and
+ * patterns lie in an overlay. */
+static u32 sum_of(const char *path)
+{
+    static u8 buf[512];
+    OsFile f = os_open(path, OS_RD);
+    u32 crc = 0;
+    i16 n;
+
+    CHECK(f >= 0);
+    while (f >= 0 && (n = (i16)os_read(f, buf, sizeof buf)) > 0)
+        crc = gus_crc32(crc, buf, (u16)n);
+    os_close(f);
+    return crc;
+}
+
+/* The chart of a slide as a picture. */
+static void test_picture(void)
+{
+    static const Step none[] = { { SK_ENTER, 0, 0 } };
+    static const Step eps[] = {
+        { SK_DOWN, 0, 0 }, { SK_CTRL | 'A', 0, 0 }, { SK_DEL, 0, 0 },
+        { 'p', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
+
+    st_open_mem();
+    st_open("p.gs", "%gus show 1\n@slide-chart A\n"
+            "@object chart labels=Jan;Feb v1=3;4\n"
+            "@slide-title B\n");
+    CHECK_EQ(wt_cmd(CMD_SHOW_PICTURE, "p.pbm"), GE_OK);
+    CHECK(memcmp(wt_read("p.pbm"), "P4\n640 480\n", 11) == 0);
+    CHECK_EQ(sum_of("p.pbm"), 3984212838UL);
+    ASKING(none, CHECK_EQ(wt_cmd(CMD_SHOW_PICTURE, "p.gif"),
+                          GE_UNSUPPORTED));
+    ASKING(eps, CHECK_EQ(tui_cmd(CMD_SHOW_PICTURE, NULL), GE_OK));
+    CHECK(gus_strstr(wt_read("p.eps"), "EPSF-3.0", 0) != NULL);
+    sh_view(st_win(), SV_SLIDE);
+    at_slide(1);
+    ASKING(none, CHECK_EQ(wt_cmd(CMD_SHOW_PICTURE, "q.pbm"), GE_NOTFOUND));
+    drop();
+    wt_close();
+}
+
 #ifdef GUS_FULL
 static const char book[] =
     "%gus calc 1\n%sheet 0 Other\nA1\t7\n%sheet 1 Orders\n"
@@ -334,6 +377,7 @@ int main(int argc, char **argv)
 {
     st_main(argc, argv);
     GT_RUN(test_static);
+    GT_RUN(test_picture);
 #ifdef GUS_FULL
     GT_RUN(test_link);
     GT_RUN(test_table);

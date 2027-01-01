@@ -1,0 +1,34 @@
+# export.grc -- the export dialog, the same in every program (src/tui/tui_exp.c).
+
+# The types of files that a program can write: the extension, by which a program
+# names them, and what they are called.
+string STR_X_TYPES "pdf|PDF document\nps|PostScript\neps|Encapsulated PostScript (EPS)\npcl|PCL, for LaserJet printers\nprn|Pages for a line printer\nmd|Markdown\ntxt|Plain text\nrtf|Rich Text Format (RTF)\ntex|LaTeX source\ntr|troff source\ngw|Document of Write\ncsv|Comma-separated values (CSV)\ntsv|Tab-separated values (TSV)\nwk1|1-2-3 worksheet (WK1)\nslk|SYLK spreadsheet (SLK)\ndbf|dBase III table (DBF)\nvcf|vCard contacts (VCF)\nics|iCalendar (ICS)\nbmp|Bitmap picture (BMP)\npbm|Portable bitmap (PBM)\npcx|Paintbrush picture (PCX)\nxbm|X11 bitmap (XBM)"
+string STR_X_SIZES "320 x 240 dots\n640 x 480 dots\n1024 x 768 dots"
+string STR_X_WIDTH "Lines can have 20 to 250 characters; 0 keeps each paragraph on one line."
+string STR_X_WRITTEN "Exported %s"
+
+# The options on the right show only for the types that they belong to.
+dialog DLG_EXPORT "" 72 21
+  label  -             2  1 11 "File &name:"
+  edit   ID_FILE_NAME 14  1 54 max=199
+  label  -             2  4  6 "&Type:"
+  list   ID_X_TYPE     2  5 36 7
+  text   -            10  4 28 1 "(Up and Down choose it)"
+  check  ID_X_SMALL   41  5 27 "&Compress the file"
+  check  ID_X_ALL     41  5 27 "&Hidden rows, too"
+  label  ID_X_WIDTHS  41  5 20 "C&haracters a line:"
+  edit   ID_X_WIDTH   62  5  6 max=3 num
+  label  ID_X_DOTS    41  5 27 "Si&ze:"
+  combo  ID_X_DOT     41  6 24
+  label  ID_X_FORMS   41  5 27 "Pa&ges:"
+  combo  ID_X_FORM    41  6 27
+  label  ID_X_VIEWS   41  8 27 "S&uggestions:"
+  combo  ID_X_VIEW    41  9 16
+  text   ID_X_NOTE    41 10 27 2 ""
+  text   ID_FILE_DIR   2  2 66 1 ""
+  group  -             1 12 68 5 "Fi&les"
+  list   ID_FILE_LIST  2 13 66 3
+  text   ID_FILE_NOTE  2 17 66 1 ""
+  button IDOK         23 18 10 "OK" default
+  button IDCANCEL     37 18 10 "Cancel"
+end

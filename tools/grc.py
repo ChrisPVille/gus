@@ -17,7 +17,7 @@ import argparse, os, re, sys
 
 DATA_MAX = 32000            # bytes of a file, below the 32 KB object limit
 TEXT_MAX = 1000             # of a string: see RING in src/tui/tui_res.c
-KIT = ("core.grc", "dialogs.grc", "test.grc")
+KIT = ("core.grc", "dialogs.grc", "export.grc", "test.grc")
 HELP_TOPIC_MAX = 32000
 HELP_NAME_MAX = 31
 

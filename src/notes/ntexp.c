@@ -144,7 +144,9 @@ static int book_to_file(Notes *n, const char *path, int fmt)
 
 int nt_export(Notes *n, const char *path, int all)
 {
+    static u8 last;             /* the same type in both */
     char buf[GUS_PATH_MAX], name[20], from[GUS_PATH_MAX];
+    TuiExport x;
     int rc, fmt;
 
     if (n->sel == NT_NONE)
@@ -158,13 +160,26 @@ int nt_export(Notes *n, const char *path, int all)
         strcat(name, ".md");
         rc = os_path_join(buf, sizeof buf, app_setting("home.dir", "."),
                           name);
-        if (rc != GE_OK ||
-            tui_file_dialog(tui_str(STR_NT_EXPORT), buf, sizeof buf,
-                            "md;txt;gw", TUI_FD_SAVE) != IDOK)
+        memset(&x, 0, sizeof x);
+        x.title = all ? STR_NT_EXPORT_ALL : STR_NT_EXPORT;
+        x.types = all ? STR_NT_X_ALL : STR_NT_X_TYPES;
+        x.type = last;
+        if (rc != GE_OK || tui_export_dialog(&x, buf, sizeof buf) != IDOK)
             return GE_CANCEL;
+        last = (u8)x.type;
         path = buf;
+        fmt = wr_format_by(x.ext);
+    } else {
+        fmt = wr_format_of(path);
     }
-    fmt = wr_format_of(path);
+    if (fmt >= WF_PS && !all) { /* in the background, which tells */
+        rc = nt_path(&n->book, n->sel, from, sizeof from);
+        if (rc == GE_OK)
+            rc = wr_export_file(from, path, fmt);
+        if (rc != GE_OK && rc != GE_CANCEL)
+            nt_error(STR_WR_CANNOT_EXPORT, os_path_base(path), rc);
+        return rc;
+    }
     if (fmt != WF_GW && fmt != WF_TXT && fmt != WF_MD)
         rc = GE_UNSUPPORTED;
     else if (all)

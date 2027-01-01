@@ -1,0 +1,10 @@
+@topic export Exporting a File
+Export in the File menu writes a file for other programs and other people; what you have open stays as it is. The dialog is the same in every program.
+
+Type lists what can be written. While the cursor is in File name, Up and Down choose the type, and the name follows: its extension changes along. If you type a name with an extension that GUS knows, its type is chosen. An extension of your own stays, and the type you chose decides what is in the file.
+
+What can be set for a type stands beside the list, such as the size of a picture or whether a PDF file is compressed.
+
+For a PDF file use Export, too, not Print.
+
+See also [[write.export|Write]], [[calc.export|Calc]], [[calc.charts|Charts]], [[show.export|Show]], [[cards.import|Cards]], [[cal.import|Cal]], [[plan.import|Plan]] and [[notes.export|Notes]].

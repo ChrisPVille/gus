@@ -32,6 +32,8 @@ command doc.book doc.wholebook
 topic write.sections write.images write.merge write.links write.thesaurus
 topic write.style write.book
 
+change STR_WR_X_TYPES ";rtf;tex;tr" ""
+
 # Calc: CA-15 history, CA-23 crosstabs, CA-24 goal seek and what-if tables,
 # CA-25 links to workbooks, CA-26 array formulas, CA-19 other formats
 command calc.history
@@ -46,8 +48,13 @@ change STR_CA_USAGE "gc csv tsv wk1 slk dbf ps" "gc csv tsv ps"
 change STR_CA_USAGE "gc csv tsv wk1 slk dbf sc." "gc csv tsv."
 cut STR_CA_USAGE "(DOS has no"
 
+change STR_CA_X_TYPES ";wk1;slk;dbf" ""
+change STR_CA_CH_X_TYPES ";pcx;xbm" ""
+change STR_CA_CH_EXPORT ", .pcx, .xbm" ""
+
 # Show: SH-9 charts and tables linked from Calc; charts of a layout stay (SH-7)
 command show.chart show.table
+change STR_SH_PIC_TYPES ";pcx;xbm" ""
 topic show.tables
 
 # Cal: CL-7 printing, CL-14 free time, hours and holidays, CL-15 meeting notes
@@ -59,7 +66,7 @@ cut STR_CL_USAGE "--print"
 cut STR_CL_USAGE_2 "--print" "--view" "--count"
 change STR_CL_USAGE_2 "ics (iCalendar), csv, or pages: ps, pdf, pcl or prn" "ics (iCalendar) or csv"
 change STR_CL_USAGE "lists and pages show" "lists show"
-cut STR_CL_FORMATS "Print"
+change STR_CL_X_TYPES ";pdf;ps;pcl;prn" ""
 
 # Cards: CD-6 duplicates, CD-11 history
 command cards.merge cards.history
@@ -73,7 +80,7 @@ cut STR_PL_USAGE2 "--print" "pages:"
 change STR_PL_USAGE2 "csv, ics (iCalendar), log (the time spent, as CSV), or" "csv or log (the time spent, as CSV)"
 change STR_PL_USAGE2 "csv or ics" "csv"
 cut STR_PL_USAGE3 "--printer"
-change STR_PL_FORMATS ".ics, .csv, .ps, .pdf, .pcl or .prn." ".csv."
+change STR_PL_X_TYPES "ics;csv;pdf;ps;pcl;prn" "csv"
 change STR_PL_EXPORT_NAME "tasks.ics" "tasks.csv"
 
 # Notes: NT-6 journal, NT-7 templates, NT-12 checklists, NT-13 web pages; NT-8

@@ -78,6 +78,21 @@ const u16 *pr_widths(int font);
     }
 #endif
 
+/* Who made a file, in its head. */
+#define PR_MAKER "GUS " GUS_VERSION_STR
+
+/* Writes a PR_CODE array of characters of the same file: read by index on DOS, see
+ * pr_ps.c. */
+#ifdef GUS_DOS
+#define PR_PUT_CODE(w, s) do { \
+        u16 pc_i; \
+        for (pc_i = 0; (s)[pc_i] != 0; pc_i++) \
+            io_putc(w, (s)[pc_i]); \
+    } while (0)
+#else
+#define PR_PUT_CODE(w, s) io_puts(w, s)
+#endif
+
 /* ---- character sets (pr_chars.c) ---- */
 /* The character of a set (PR_CS_*, not UTF-8) for one of the suite's: 0 if it
  * has none; pr_char_in gives what stands for it then. Control characters are

@@ -432,6 +432,9 @@ static int put_fonts(PrOut *o)
     return io_wr_err(w);
 }
 
+static const char PR_CODE maker[] =
+    "/Creator(" PR_MAKER ")/Producer(" PR_MAKER ")>>\nendobj\n";
+
 static int put_catalog(PrOut *o)
 {
     const PdfState *s = (const PdfState *)o->state;
@@ -451,7 +454,7 @@ static int put_catalog(PrOut *o)
     while (title[n] != 0)
         n++;
     pr_put_doc_string(o->w, (const u8 *)title, n);
-    io_puts(o->w, "/Producer(GUS)>>\nendobj\n");
+    PR_PUT_CODE(o->w, maker);
     return io_wr_err(o->w);
 }
 

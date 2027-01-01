@@ -363,6 +363,11 @@ struct PrOut {
     u8 sliced;                  /* the caller calls end_page and end_doc again
                                  * while they return GE_BUSY; 0: they do all at
                                  * once */
+    u8 eps;                     /* pr_drv_ps: an EPS file, the one page being a
+                                 * picture with the size of the paper */
+    /* Width of n characters where the driver has letters of its own, set by its
+     * begin_doc; NULL: pr_text_width(). */
+    PrLen (*width)(const struct PrOut *o, int font, PrLen size, u16 n);
 };
 
 /* Target of the preview driver: one page as character cells. The driver
@@ -376,6 +381,39 @@ typedef struct PrCells {
     u8 *ch;                     /* cols * rows, row-major */
     u8 *attr;
 } PrCells;
+
+/* Target of pr_bits_begin(): some rows of a picture in black and white (pr_bits.c). It
+ * draws what lies in the band and leaves out the rest, so that a picture is made
+ * band by band by drawing it again. Greys become patterns, one for each grey of a
+ * chart; letters are of 5 x 7 dots, ASCII only. */
+typedef struct PrBits {
+    u16 width, height;          /* of the picture, in dots: at most 2048 */
+    u16 y0, rows;               /* the band */
+    u16 stride;                 /* bytes in a row */
+    u16 dot;                    /* size of a dot in millipoints: 1000 or 500 */
+    u8 *bits;                   /* rows * stride; the highest bit is the left
+                                 * one, 1 is black. The caller clears it */
+} PrBits;
+/* Sets driver, user and width. Of the driver only text, rule and area are there. */
+void pr_bits_begin(PrOut *o, PrBits *b);
+
+/* ---- a drawing as a picture (pr_pic.c) ----
+ * The same calls of a driver as for a page, into a file of one picture. */
+typedef struct PrDrawing {
+    const char *type;           /* pdf, eps, bmp, pbm; not on DOS: pcx, xbm */
+    int size;                   /* of a bitmap: 0 .. PR_PIC_SIZES - 1 */
+    const char *title;          /* in a PDF and an EPS file */
+    /* Called once, or for each band of a bitmap. */
+    int (*draw)(void *ctx, PrOut *o, PrLen x, PrLen y, PrLen w, PrLen h);
+    void *ctx;
+    int (*progress)(u16 permille);      /* not GE_OK: stop; or NULL */
+} PrDrawing;
+
+#define PR_PIC_SIZES 3          /* 320 x 240, 640 x 480, 1024 x 768 */
+/* GE_UNSUPPORTED for a type that is not known, or PDF without MORE.OVL. */
+int pr_pic_write(const PrDrawing *p, IoWr *w);
+/* The same to a file, which is removed if that fails. */
+int pr_pic_save(const PrDrawing *p, const char *path);
 
 /* ---- jobs ---- */
 typedef struct PrJob PrJob;

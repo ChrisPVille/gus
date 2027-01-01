@@ -457,15 +457,9 @@ class Vig(Week):
         s.wait(lambda scr: f.ready, what=False, secs=60)
         return f
 
-    def export(self, name, choice, *want, secs=300, dlg="DLG_WR_EXPORT", before=None):
-        """Export of a document: by the menu, with the format of the dialog."""
-        s = self.s
-        s.menu("f", "e")
-        d = self.dlg(dlg)
-        d.radio(choice)
-        if before:
-            before(d)
-        s.key("Enter")
+    def export(self, name, *want, secs=300):
+        """Export of a document: by the menu. The name chooses the type."""
+        self.s.menu("f", "e")
         self.file_dialog(name, *(want or (name,)), secs=secs)
 
     def gone(self, text="File name", secs=60):

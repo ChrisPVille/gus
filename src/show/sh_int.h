@@ -314,6 +314,9 @@ int sh_obj_put(ShWin *w, const ShSlide *s, int there, ShPara *p,
 extern const ShObjType sh_table_type;   /* cells of a workbook */
 int sh_table(ShWin *w);                 /* asks for one */
 
+/* ---- shpic.c ---- */
+int sh_picture(ShWin *w, const char *path);     /* NULL: asks */
+
 /* ---- shpres.c ---- */
 int sh_present(ShWin *w, u16 first);
 int sh_presenting(void);

@@ -20,7 +20,7 @@ text
 ||  * loud |                         +---------------------+          |         :|
 ||# Figures|  From page:           to page:                           |         :|
 ||+--------|  Copies:    1                                            |-------+ :|
-||| Region |                                                          |       | :|
+||| Region |  For a PDF file use File > Export                        |       | :|
 ||+--------|                 < Print  >    < Cancel >                 |-------+ :|
 ||| North  |                                                          |       | :|
 ||+--------+----------------------------------------------------------+-------+ v|
@@ -45,7 +45,7 @@ attr
 |c.........c.........................ccccccccccccccccccccccc..........c.........c|
 |c..dddddddc..d..........fffffffdddd........fffffffdd.................cd........c|
 |ccccccccccc...d.........fffffff......................................ccccccccc.c|
-|cc.dddddd.c......................dddddddddddddddddd........ddddddddddcd......c.c|
+|cc.dddddd.c..................................dddddd........ddddddddddcd......c.c|
 |ccccccccccc.................dddddddddddddd...........................ccccccccc.c|
 |cc........c..........................................................c.......c.c|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|

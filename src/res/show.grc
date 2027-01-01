@@ -30,6 +30,7 @@ command show.layout "Layout..." "Choose how the slide is laid out" arg
 command show.chart "Chart..." "Describe a chart on the slide, or change the one that is there"
 command show.table "Linked Table..." "Show cells of a workbook on the slide, or change which"
 command show.notes "Speaker Notes" "Go to the notes of the slide, or begin some"
+command show.picture "Chart as a Picture..." "Write the chart of the slide as a picture: PDF, EPS or a bitmap" arg
 command show.refresh "Refresh Links" "Read the files again that charts and tables of the slides come from"
 command show.setup "Deck Setup..." "Title, theme and style sheet of the deck, and how slides appear"
 command show.template "New from Template..." "Make a new deck like a template" arg
@@ -93,6 +94,11 @@ string STR_SH_IMPORT "Import"
 string STR_SH_IMPORTED "Made a new deck from %s"
 string STR_SH_TEMPLATE "New from Template"
 string STR_SH_EXPORT "Export"
+string STR_SH_X_TYPES "pdf;ps;pcl;prn;md;txt"
+string STR_SH_PIC "Chart as a Picture"
+string STR_SH_PIC_TYPES "pdf;eps;bmp;pbm;pcx;xbm"
+string STR_SH_PIC_NONE "There is no chart on this slide, or it cannot be drawn"
+string STR_SH_PIC_NAME "chart"
 string STR_SH_FORMS "Slides\nHandouts, 2 on a page\nHandouts, 4 on a page\nHandouts, 6 on a page\nNotes pages"
 string STR_SH_NO_SLIDE "There is no slide with this number"
 string STR_SH_NO_LAYOUT "There is no layout \"%s\""
@@ -222,6 +228,7 @@ menu MENU_SHOW
     item "&Layout..." show.layout
     item "&Speaker Notes" show.notes
     item "&Chart..." show.chart
+    item "Chart as P&icture..." show.picture
     item "Linked &Table..." show.table
     item "D&uplicate" show.duplicate
     item "Move &Up" show.up
@@ -359,19 +366,7 @@ dialog DLG_SH_PRINT "Print" 60 20
   edit   ID_SH_TO       32 13  7 max=5 num
   label  -               2 14 10 "C&opies:"
   edit   ID_SH_COPIES   13 14  7 max=2 num
+  text   -               2 15 54 1 "For a PDF file use File > Export"
   button IDOK           17 16 10 "Print" default
   button IDCANCEL       31 16 10 "Cancel"
-end
-
-dialog DLG_SH_EXPORT "Export" 48 15
-  radio  ID_SH_X_PDF     2  1 40 "&PDF"
-  radio  ID_SH_X_PS      2  2 40 "Post&Script"
-  radio  ID_SH_X_PCL     2  3 40 "PC&L (LaserJet)"
-  radio  ID_SH_X_TEXT    2  4 40 "Pages for a li&ne printer"
-  radio  ID_SH_X_MD      2  5 40 "&Markdown"
-  radio  ID_SH_X_TXT     2  6 40 "Plain &text"
-  label  -               2  8  8 "Pa&ges:"
-  combo  ID_SH_FORM     11  8 30
-  button IDOK           11 11 10 "OK" default
-  button IDCANCEL       25 11 10 "Cancel"
 end

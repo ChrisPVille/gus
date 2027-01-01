@@ -28,15 +28,19 @@ const char *wr_format_ext(int fmt)
     return formats[fmt].ext;
 }
 
-int wr_format_of(const char *path)
+int wr_format_by(const char *ext)
 {
-    const char *ext = os_path_ext(path);
     u16 i;
 
     for (i = 1; i < GUS_COUNT(formats); i++)
         if (gus_stricmp(ext, formats[i].ext) == 0)
             return (int)i;
     return WF_GW;
+}
+
+int wr_format_of(const char *path)
+{
+    return wr_format_by(os_path_ext(path));
 }
 
 int wr_read(TxDoc **out, IoRd *r, int fmt, int reflow)

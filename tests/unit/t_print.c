@@ -234,7 +234,8 @@ static void test_pdf(void)
     CHECK(has("/Type/Pages/Count 3/"));
     CHECK(has("/MediaBox[0 0 595.276 841.89 ]"));
     CHECK(has("/Kids[18 0 R 21 0 R 24 0 R ]"));
-    CHECK(has("<</Title(Tests \\(all\\))/Producer(GUS)>>"));
+    CHECK(has("<</Title(Tests \\(all\\))/Creator(GUS " GUS_VERSION_STR
+              ")/Producer(GUS " GUS_VERSION_STR ")>>"));
     CHECK(has("/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding"));
     CHECK(!has("/BaseFont/Courier/"));
     CHECK(has("(\\225)Tj"));

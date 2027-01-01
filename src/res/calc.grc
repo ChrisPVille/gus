@@ -428,11 +428,15 @@ string STR_CA_CH_LONG "This text is too long."
 string STR_CA_CH_SCALE "The scale has to end above its beginning."
 string STR_CA_CH_ONE "A pie shows one row or column of numbers."
 string STR_CA_CH_MANY "A chart shows up to 6 rows or columns of numbers."
-string STR_CA_CH_EXPORT "A chart can be exported as .pdf, .ps, .pcl or .txt."
+string STR_CA_CH_EXPORT "A chart can be exported as .pdf, .eps, .bmp,\n.pbm, .pcx, .xbm, .ps, .pcl or .prn."
 
 # ---- strings: pages ----
 string STR_CA_PRINT "Print"
 string STR_CA_EXPORT "Export"
+string STR_CA_X_TYPES "csv;tsv;pdf;ps;pcl;prn;wk1;slk;dbf"
+string STR_CA_X_NOTE "This sheet is written, not\nthe others."
+string STR_CA_CH_X_TITLE "Export Chart"
+string STR_CA_CH_X_TYPES "pdf;eps;bmp;pbm;pcx;xbm;ps;pcl;prn"
 string STR_CA_CALCULATING "Calculating ..."
 string STR_CA_CANNOT_PRINT "print %s"
 string STR_CA_CANNOT_EXPORT "export %s"
@@ -909,7 +913,7 @@ dialog DLG_CA_SETUP "Page Setup" 60 18
   button IDCANCEL       31 14 10 "Cancel"
 end
 
-dialog DLG_CA_PRINT "Print" 50 13
+dialog DLG_CA_PRINT "Print" 50 15
   label  -               2 1 10 "Pr&inter:"
   edit   ID_CA_PRINTER  13 1 32 max=60
   text   -              13 2 32 1 "(empty: the usual one)"
@@ -919,22 +923,8 @@ dialog DLG_CA_PRINT "Print" 50 13
   label  -               2 7 10 "C&opies:"
   edit   ID_CA_COPIES   13 7  7 max=2 num
   check  ID_CA_SELONLY  13 8 32 "Only the &selection"
-  button IDOK           12 9 10 "Print" default
-  button IDCANCEL       26 9 10 "Cancel"
+  text   -               2 10 44 1 "For a PDF file use File > Export"
+  button IDOK           12 11 10 "Print" default
+  button IDCANCEL       26 11 10 "Cancel"
 end
 
-dialog DLG_CA_EXPORT "Export" 48 17
-  radio  ID_CA_X_CSV     2 1 42 "&CSV: values parted by commas"
-  radio  ID_CA_X_TSV     2 2 42 "&TSV: values parted by tabs"
-  radio  ID_CA_X_PDF     2 3 42 "&PDF"
-  radio  ID_CA_X_PS      2 4 42 "Post&Script"
-  radio  ID_CA_X_PCL     2 5 42 "PC&L (LaserJet)"
-  radio  ID_CA_X_TEXT    2 6 42 "Pages for a li&ne printer"
-  radio  ID_CA_X_WK1     2 8 42 "&1-2-3 (WK1)"
-  radio  ID_CA_X_SLK     2 9 42 "S&YLK"
-  radio  ID_CA_X_DBF     2 10 42 "&dBase III"
-  check  ID_CA_X_HIDDEN  2 7 42 "CSV and TSV: &hidden rows, too"
-  text   -               2 11 42 1 "This sheet is written, not the others."
-  button IDOK           11 13 10 "OK" default
-  button IDCANCEL       25 13 10 "Cancel"
-end

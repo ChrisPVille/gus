@@ -205,7 +205,7 @@ def _(w):
         s.wait("Window", "Slide")
         s.settle()
         if theme != "plain":
-            w.export(theme + ".pdf", "ID_SH_X_PDF", dlg="DLG_SH_EXPORT")
+            w.export(theme + ".pdf")
             s.wait("Exported " + theme, what=False, secs=600)
             s.settle()
     w.save(what="talk.gs")
@@ -385,10 +385,10 @@ def _(w):
 def _(w):
     s = w.s
     deck(w, "talk.gs")
-    w.export("talk.pdf", "ID_SH_X_PDF", dlg="DLG_SH_EXPORT")
+    w.export("talk.pdf")
     s.wait("Exported talk.pdf", what=False, secs=600)
     w.open("field.gs")
-    w.export("field.pdf", "ID_SH_X_PDF", dlg="DLG_SH_EXPORT")
+    w.export("field.pdf")
     s.wait("Exported field.pdf", what=False, secs=600)
     s.settle()
 

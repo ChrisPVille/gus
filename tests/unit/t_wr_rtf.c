@@ -293,6 +293,9 @@ static void test_troff(void)
 
 static void gold_export(void)
 {
+    /* The real place depends on where the test runs. */
+    tui_dlg_set_text((TuiDlg *)tui_win_data(tui_win_active()), ID_FILE_DIR,
+                     "In /home/smith");
     dt_gold("write_export_vt100");
 }
 
@@ -300,8 +303,7 @@ static void gold_export(void)
 static void test_ui(void)
 {
     static const Step list[] = {
-        { 0, "\033w", 0 }, { 0, 0, gold_export }, { 0, "\r", 0 },
-        { 0, "\025ui.rtf\r", 0 }
+        { 0, 0, gold_export }, { 0, "\025ui.rtf\r", 0 }
     };
 
     wt_write("in.rtf", "{\\rtf1\\ansi {\\b Bold} text\\par Second\\par}");

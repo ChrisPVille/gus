@@ -295,7 +295,6 @@ static void test_files(void)
 #ifndef GUS_DOS
     /* The dialog: the kinds are one group, whichever is chosen counts. */
     static const Step as_wk1[] = {
-        { SK_ALT | '1', 0, 0 }, { SK_ENTER, 0, 0 },
         { SK_CTRL | 'A', 0, 0 }, { SK_DEL, 0, 0 }, { 'u', 0, 0 },
         { 'i', 0, 0 }, { '.', 0, 0 }, { 'w', 0, 0 }, { 'k', 0, 0 },
         { '1', 0, 0 }, { SK_ENTER, 0, 0 }

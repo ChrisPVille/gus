@@ -19,6 +19,7 @@
 
 typedef struct FileDlg {
     TuiDlg *d;
+    TuiExpDlg *x;               /* of the export dialog, or NULL */
     const char *exts;           /* "gw;txt", NULL = all */
     int mode;
     MemH h;
@@ -302,10 +303,16 @@ static int enter_row(FileDlg *f)
     return 1;
 }
 
+/* The extensions of a name that has none: the first one counts. */
+static const char *own_ext(const FileDlg *f)
+{
+    return f->x != NULL ? tui_exp_ext(f->x) : f->exts;
+}
+
 /* Appends the first extension of the filter to a path without one. */
 static void add_ext(FileDlg *f)
 {
-    const char *s = f->exts;
+    const char *s = own_ext(f);
     u16 n = (u16)strlen(f->path);
 
     if (s == NULL || *s == 0 || *os_path_ext(f->path))
@@ -331,7 +338,7 @@ static int cannot_open(FileDlg *f, int status)
 static int new_name(FileDlg *f)
 {
     char ext[5];
-    const char *s = f->exts;
+    const char *s = own_ext(f);
     u16 n;
 
     if (f->mode != TUI_FD_SAVE || make_name == NULL || s == NULL)
@@ -359,6 +366,8 @@ static int accept(FileDlg *f)
             scr_bell();
         return 1;
     }
+    if (f->x != NULL && tui_exp_done(f->x, f->d))
+        return 1;
     if (new_name(f))
         return 1;
     r = full_path(f->path, f->dir, f->name);
@@ -402,6 +411,14 @@ static void show_title(FileDlg *f, int is_dir)
                      title[0] ? title : f->cut ? tui_str(STR_FD_MANY) : "");
 }
 
+/* The name of the selected file goes into the field. */
+static void put_name(FileDlg *f)
+{
+    tui_dlg_set_text(f->d, ID_FILE_NAME, f->name);
+    if (f->x != NULL)
+        tui_exp_change(f->x, f->d, ID_FILE_NAME);
+}
+
 static int file_proc(TuiDlg *d, int msg, int id, void *ctx)
 {
     FileDlg *f = (FileDlg *)ctx;
@@ -410,12 +427,14 @@ static int file_proc(TuiDlg *d, int msg, int id, void *ctx)
     if (msg == TUI_DM_CHANGE && id == ID_FILE_LIST) {
         entry(f, tui_dlg_get_sel(d, id), f->name, sizeof f->name, &is_dir);
         if (!is_dir)
-            tui_dlg_set_text(d, ID_FILE_NAME, f->name);
+            put_name(f);
         show_title(f, is_dir);
-    } else if (msg == TUI_DM_ACTIVATE) {
+    } else if (msg == TUI_DM_CHANGE && f->x != NULL) {
+        tui_exp_change(f->x, d, id);
+    } else if (msg == TUI_DM_ACTIVATE && id == ID_FILE_LIST) {
         if (enter_row(f))
             return 1;
-        tui_dlg_set_text(d, ID_FILE_NAME, f->name);
+        put_name(f);
     } else if (msg == TUI_DM_BUTTON && id == IDOK) {
         return accept(f);
     }
@@ -446,8 +465,8 @@ static void start(FileDlg *f, const char *path)
 /* CONTRACT NOTE: without a directory that can be read at all, or without
  * memory, the user is told and the result is IDCANCEL. Names starting with
  * a dot are not listed but can be typed. */
-int tui_file_dialog(const char *title, char *path, u16 size,
-                    const char *exts, int mode)
+static int ask(const char *title, char *path, u16 size, const char *exts,
+               int mode, TuiExport *x)
 {
     FileDlg *f = (FileDlg *)mem_pcalloc(sizeof *f);
     const char *topic;
@@ -456,21 +475,28 @@ int tui_file_dialog(const char *title, char *path, u16 size,
     if (f != NULL) {
         f->exts = exts;
         f->mode = mode;
+        if (x != NULL)
+            f->x = tui_exp_new(x);
+        if (f->x != NULL)
+            f->exts = tui_exp_exts(f->x);
         f->size = BLOCK;
         f->h = mem_alloc(BLOCK);
         if (f->h == 0) {
             f->size = BLOCK_LOW;
             f->h = mem_alloc(BLOCK_LOW);
         }
-        if (f->h != 0)
-            f->d = tui_dlg_create(DLG_FILE, file_proc, f);
+        if (f->h != 0 && (x == NULL || f->x != NULL))
+            f->d = tui_dlg_create(x != NULL ? DLG_EXPORT : DLG_FILE,
+                                  file_proc, f);
     }
     if (f == NULL || f->d == NULL) {
         tui_error(tui_str(STR_CANNOT_DIR), GE_NOMEM);
     } else {
         tui_dlg_title(f->d, title);
         start(f, path);
-        topic = tui_help_context("files");
+        if (f->x != NULL)
+            tui_exp_begin(f->x, f->d);
+        topic = tui_help_context(x != NULL ? "export" : "files");
         for (;;) {
             id = tui_dlg_run(f->d);
             if (id != IDOK || strlen(f->path) < size)
@@ -484,7 +510,22 @@ int tui_file_dialog(const char *title, char *path, u16 size,
     if (f != NULL) {
         tui_dlg_free(f->d);
         mem_free(f->h);
+        mem_pfree(f->x);
         mem_pfree(f);
     }
     return id;
+}
+
+int tui_file_dialog(const char *title, char *path, u16 size,
+                    const char *exts, int mode)
+{
+    return ask(title, path, size, exts, mode, NULL);
+}
+
+int tui_export_dialog(TuiExport *x, char *path, u16 size)
+{
+    char title[TW_TITLE_MAX];
+
+    gus_strlcpy(title, tui_str(x->title), sizeof title);
+    return ask(title, path, size, NULL, TUI_FD_SAVE, x);
 }

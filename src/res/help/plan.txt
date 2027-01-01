@@ -86,7 +86,7 @@ Import adds the tasks of a file to the plan. It reads iCalendar (.ics), as calen
 
 If a task repeats in a way that Plan does not know, the rule goes to its notes.
 
-Export writes the tasks that are shown. The name of the file chooses the format: .ics, .csv, .ps or .pdf.
+Export writes the tasks that are shown. Choose the type of the file from the list; see [[export|Exporting a File]].
 
 On the command line, gus plan --help tells how to do the same from scripts, and how to add a task without starting GUS:
 

@@ -21,7 +21,7 @@ OVL := \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
 	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h txop_h+txstore_h \
 	tui_win+tui_keys+tui_menu tui_macro \
-	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
+	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file+tui_exp tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appkeys \
 	memswap+os_xmem_dos \
 	gusdoc+docjrnl+doclock+doclock_dos docsave docmend+appdoc docstray appunsav appprint apptake dochist txdoc+txdir \
@@ -36,7 +36,7 @@ OVL := \
 	pr_job+pr_fill+pr_page+pr_out+pr_chars pr_para pr_metrics+pr_font pr_kern+pr_hyph \
 	pr_sect+pr_mark pr_table pr_eps pr_hytab \
 	pr_ps pr_pdf+pr_zip pr_pdfx pr_pcl pr_grid+pr_text+pr_escp pr_cells \
-	chdesc+chaxis+chdraw chcells chprint chsay cachart cachwin cashow \
+	chdesc+chaxis+chdraw chcells chprint pr_bits+pr_pic chsay cachart cachwin cashow \
 	dkhome dkfiles+dkpane dkops dkset dkview dkpack \
 	dkqueue dkcmp dkact dkkeep+dklist dkindex appclip+appclipf+appcells caclip systate+symain+syout syrec+syin \
 	fnfind+fnwalk+fnscan+dksearch fnindex fnbuild \
@@ -51,7 +51,7 @@ OVL := \
 	clical cliout clprint clbatch clwatch cllink \
 	clwith clzone clzdlg clpeople clfree \
 	shwin+shdeck shedit shchart+shtable shcell+shbig+shpres+shsay shmain shconv \
-	shpage+shprint shnotes shbatch \
+	shpage+shprint+shpic shnotes shbatch \
 	cawin casay caline cacmd cadlg casort camain+cadoc caprint cabatch \
 	caarr camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
 	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \

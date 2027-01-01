@@ -93,6 +93,6 @@ Import adds the contacts of a file to the book. It reads vCards (.vcf), as telep
 
 If a card has more telephone numbers or addresses than Cards has fields, the others go to the notes.
 
-Export writes the contacts that are shown. The name of the file chooses the format: .vcf, .csv, .ps or .pdf.
+Export writes the contacts that are shown. Choose the type of the file from the list; see [[export|Exporting a File]].
 
 On the command line, gus cards --help tells how to do the same from scripts.

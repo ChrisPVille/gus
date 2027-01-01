@@ -976,9 +976,6 @@ def _(w):
     s = w.s
     w.open(own(w, "sums.gc"), "Coffee")
     s.menu("f", "e")
-    d = w.dlg("DLG_CA_EXPORT")
-    d.radio("ID_CA_X_PDF")
-    s.key("Enter")
     w.file_dialog(own(w, "sums.pdf"), "sums.pdf")
     s.key("Ctrl+F4")
     s.settle()
@@ -998,7 +995,7 @@ def _(w):
     w.file_dialog(own(w, "keys.gw"))
     s.settle()
     w.open(own(w, "keys.gw"), "two of them.")
-    w.export(own(w, "keys.pdf"), "ID_WR_X_PDF", "keys.pdf")
+    w.export(own(w, "keys.pdf"), "keys.pdf")
     s.key("Ctrl+F4")
 
     def check(files):

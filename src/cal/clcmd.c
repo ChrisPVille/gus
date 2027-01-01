@@ -910,27 +910,34 @@ static void import(ClWin *w)
 static void export(ClWin *w)
 {
     static char path[GUS_PATH_MAX];
-    int cal = choose_cal(w, STR_CL_EXPORT, 0, 0), fmt, rc, rc2;
+    static u8 last;
+    TuiExport x;
+    int cal, rc, rc2;
     OsFile f;
 
-    if (cal < 0)
-        return;
     if (path[0] == 0)
         (void)os_path_join(path, sizeof path, app_setting("home.dir", "."),
                            tui_str(STR_CL_EXPORT_NAME));
-    if (tui_file_dialog(tui_str(STR_CL_EXPORT), path, sizeof path, "ics;csv",
-                        TUI_FD_SAVE) != IDOK)
+    memset(&x, 0, sizeof x);
+    x.title = STR_CL_EXPORT;
+    x.types = STR_CL_X_TYPES;
+    x.type = last;
+    if (tui_export_dialog(&x, path, sizeof path) != IDOK)
         return;
-    fmt = cl_format(os_path_ext(path));
-    if (fmt != CL_F_ICS && fmt != CL_F_CSV) {
-        tui_msgbox(tui_str(STR_CL_EXPORT), tui_str(STR_CL_FORMATS),
-                   TUI_MB_OK);
+    last = (u8)x.type;
+#ifdef GUS_FULL
+    if (cl_format(x.ext) == CL_F_PAGES) {
+        cl_export_pages(w, x.ext, path);
         return;
     }
+#endif
+    cal = choose_cal(w, STR_CL_EXPORT, 0, 0);
+    if (cal < 0)
+        return;
     f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);
     rc = (int)f;
     if (f >= 0) {
-        rc = cl_export_file(w->cal[cal], f, fmt);
+        rc = cl_export_file(w->cal[cal], f, cl_format(x.ext));
         rc2 = os_close_sync(f);
         if (rc == GE_OK)
             rc = rc2;

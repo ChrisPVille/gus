@@ -603,44 +603,32 @@ static int export_to(ShWin *w, const char *path, int fmt, u16 form)
 
 int sh_export(ShWin *w, const char *path)
 {
-    /* In the order of the radio buttons, whose numbers follow each other. */
-    static const u8 fmts[] = { WF_PDF, WF_PS, WF_PCL, WF_TEXT, WF_MD, WF_TXT };
     char buf[GUS_PATH_MAX];
     static u8 last;
-    TuiDlg *d;
-    const char *topic;
-    int id, rc;
+    TuiExport x;
+    int fmt, rc;
 
     if (path != NULL) {         /* from a macro: the extension decides */
-        id = wr_format_of(path);
-        rc = id == WF_GW ? GE_UNSUPPORTED
-                         : os_path_abs(buf, sizeof buf, path);
+        fmt = wr_format_of(path);
+        rc = fmt == WF_GW ? GE_UNSUPPORTED
+                          : os_path_abs(buf, sizeof buf, path);
         if (rc != GE_OK) {
             wr_error(STR_WR_CANNOT_EXPORT, os_path_base(path), rc);
             return rc;
         }
-        return export_to(w, buf, id, last_form);
+        return export_to(w, buf, fmt, last_form);
     }
-    d = tui_dlg_create(DLG_SH_EXPORT, NULL, NULL);
-    if (d == NULL) {
-        tui_error(tui_str(STR_WR_CANNOT_ASK), GE_NOMEM);
-        return GE_NOMEM;
-    }
-    tui_dlg_set_radio(d, ID_SH_X_PDF + last);
-    tui_dlg_list(d, ID_SH_FORM, SF_COUNT, form_row, NULL);
-    tui_dlg_set_sel(d, ID_SH_FORM, last_form);
-    topic = tui_help_context("show.export");
-    id = tui_dlg_run(d);
-    if (id == IDOK) {
-        last = (u8)(tui_dlg_get_radio(d, ID_SH_X_PDF) - ID_SH_X_PDF);
-        last_form = tui_dlg_get_sel(d, ID_SH_FORM);
-    }
-    tui_dlg_free(d);
-    if (id == IDOK) {
-        wr_doc_path_for(w->w.d, buf, sizeof buf, wr_format_ext(fmts[last]));
-        id = tui_file_dialog(tui_str(STR_SH_EXPORT), buf, sizeof buf,
-                             wr_format_ext(fmts[last]), TUI_FD_SAVE);
-    }
-    tui_help_context(topic);
-    return id == IDOK ? export_to(w, buf, fmts[last], last_form) : GE_CANCEL;
+    memset(&x, 0, sizeof x);
+    x.title = STR_SH_EXPORT;
+    x.types = STR_SH_X_TYPES;
+    x.opts = TUI_XO_FORM;
+    x.forms = STR_SH_FORMS;
+    x.form = (u8)last_form;
+    x.type = last;
+    wr_doc_path_for(w->w.d, buf, sizeof buf, "pdf");
+    if (tui_export_dialog(&x, buf, sizeof buf) != IDOK)
+        return GE_CANCEL;
+    last = (u8)x.type;
+    last_form = x.form;
+    return export_to(w, buf, wr_format_by(x.ext), last_form);
 }

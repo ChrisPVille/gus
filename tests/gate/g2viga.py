@@ -458,8 +458,8 @@ def _(w):
 def _(w):
     s = w.s
     letter(w)
-    for name, how in (("letter.rtf", "ID_WR_X_RTF"), ("letter.tex", "ID_WR_X_TEX"), ("letter.tr", "ID_WR_X_TROFF")):
-        w.export(name, how)
+    for name in ("letter.rtf", "letter.tex", "letter.tr"):
+        w.export(name)
         s.wait("Saved " + name, what=False)
         s.settle()
     s.menu("f", "i")

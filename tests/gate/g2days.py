@@ -1082,10 +1082,6 @@ def _(w):
     s.key("Ctrl+End")
     s.settle()
     s.menu("f", "e")                    # what is exported shortly before
-    s.wait("Export", "PostScript")
-    s.settle()
-    s.radio("Markdown")
-    s.key("Enter")
     w.file_dialog("last.md", "last.md", secs=300)
     s.key("Enter")
     s.type("Savedonthursday")
@@ -1117,12 +1113,8 @@ def _(w):
     w.show("report.gw")
     s = w.s
     pages = {}
-    for name, choice in (("r.pdf", "PDF"), ("r.ps", "PostScript"), ("r.pcl", "PCL"), ("r.txt", "Plain text")):
+    for name in ("r.pdf", "r.ps", "r.pcl", "r.txt"):
         s.menu("f", "e")
-        s.wait("Export", "PostScript")
-        s.settle()
-        s.radio(choice)
-        s.key("Enter")
         w.file_dialog(name, name if name == "r.txt" else "Exported %s" % name, secs=900)
         m = re.search(r"pages: (\d+)", w.last_row())
         w.value("export report.gw as " + name[2:], s.waits[-1][0])
@@ -1285,9 +1277,6 @@ def _(w):
     s.key("Ctrl+F4")
     s.settle(1.0)
     s.menu("f", "e")
-    s.wait("Export", "CSV")
-    s.settle()
-    s.key("Enter")
     w.file_dialog("budget.csv", "budget.csv", secs=120)
     w.save(what="budget.gc")
     s.menu("f", "i")
@@ -1328,11 +1317,13 @@ def _(w):
     s.menu("f", "e")
     s.wait("Export", "Pages:")
     s.settle()
-    s.key("Tab")
-    s.settle()
+    s.type("handout.pdf")
+    for _ in range(2):                  # past the types
+        s.key("Tab")
+        s.settle()
     w.choose(2)
     s.key("Enter")
-    w.file_dialog("handout.pdf", "Exported handout.pdf", secs=900)
+    s.wait(Gone("File name"), "Exported handout.pdf", secs=900)
     s.settle()
 
     def check(files):
@@ -1368,13 +1359,12 @@ def _(w):
     s.menu("f", "e")
     s.wait("Export", "Pages:")
     s.settle()
-    s.key("Tab")
-    s.settle()
-    for k in ("Down", "Up", "Up", "Up", "Enter"):     # the dialog remembers the handouts
+    s.type("slides.pdf")
+    for k in ("Tab", "Tab", "Down", "Up", "Up", "Up", "Enter"):     # the dialog remembers the handouts
         s.key(k)
         s.settle()
     s.key("Enter")
-    w.file_dialog("slides.pdf", "Exported slides.pdf", secs=900)
+    s.wait(Gone("File name"), "Exported slides.pdf", secs=900)
 
     def check(files):
         need(pdf_pages(files["slides.pdf"]) == 13, "%d pages for 13 slides" % pdf_pages(files["slides.pdf"]))

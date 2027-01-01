@@ -24,7 +24,7 @@ command cal.journal "Journal Page" "Open the journal page of the highlighted day
 command cal.free "Next Free Time..." "Find the next free time in working hours, and add an event there"
 command cal.holidays "Add Holidays..." "Make a calendar of public holidays"
 command cal.options "Hours and Time Zone..." "Set your working hours, working days and time zone"
-command cal.export "Export Events..." "Write a calendar as an iCalendar or CSV file"
+command cal.export "Export Events..." "Write the events to a file for other programs"
 
 # ---- keys ----
 context KC_CAL
@@ -225,7 +225,7 @@ string STR_CL_EXPORT "Export Events"
 string STR_CL_EXPORT_NAME "calendar.ics"
 string STR_CL_EXPORTED "%u event%{|s} written to %s"
 string STR_CL_CANNOT_EXPORT "export the events"
-string STR_CL_FORMATS "The name of the file must end in .ics or .csv.\nFor pages use Print."
+string STR_CL_X_TYPES "ics;csv;pdf;ps;pcl;prn"
 
 # ---- strings: command line ----
 string STR_CL_USAGE "Usage: gus cal [CALENDAR]...\n       gus cal today|tomorrow|week|agenda [CALENDAR]\n       gus cal --list [OPTION]... [CALENDAR]\n       gus cal --export FORMAT [-o FILE] [OPTION]... [CALENDAR]\n       gus cal --import FORMAT [CALENDAR] < FILE\n       gus cal --print [OPTION]... [CALENDAR]\n\nWorks on calendars without a screen. CALENDAR is a .grf file; without one\nlists and pages show all your calendars that are not hidden, and files are\nread into and made from cal.grf in your directory for personal data.\n\n"
@@ -455,6 +455,7 @@ dialog DLG_CL_PRINT "Print Calendar" 56 16
   edit   ID_CL_P_PRINTER 13 8 39 max=60
   label  -               2 10 10 "Or &file:"
   edit   ID_CL_P_FILE   13 10 39 max=80
+  text   -               2 11 50 1 "For a PDF file use File > Export"
   button IDOK           15 12 10 "OK" default
   button IDCANCEL       31 12 10 "Cancel"
 end

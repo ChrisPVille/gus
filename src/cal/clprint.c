@@ -540,6 +540,26 @@ static void print_to(const ClPrint *p, const PrDriver *drv, const char *path,
     mem_pfree(page);
 }
 
+/* What a window shows: its view, and as many of these as Print offers. */
+static void of_window(ClPrint *p, const ClWin *w)
+{
+    memset(p, 0, sizeof *p);
+    p->cal = w->cal;
+    p->ncal = w->ncal;
+    p->hidden = w->hidden;
+    p->day = w->day;
+    p->view = w->view;
+    p->count = (u16)(w->view == CL_AGENDA ? 4 : 1);
+}
+
+void cl_export_pages(ClWin *w, const char *ext, const char *path)
+{
+    ClPrint p;
+
+    of_window(&p, w);
+    print_to(&p, rec_print_driver(ext), path, "");
+}
+
 void cl_print_dialog(ClWin *w)
 {
     static const u16 view_id[] = {
@@ -566,11 +586,7 @@ void cl_print_dialog(ClWin *w)
     topic = tui_help_context("cal.print");
     id = tui_dlg_run(d);
     tui_help_context(topic);
-    memset(&p, 0, sizeof p);
-    p.cal = w->cal;
-    p.ncal = w->ncal;
-    p.hidden = w->hidden;
-    p.day = w->day;
+    of_window(&p, w);
     for (i = 0; i < CL_VIEWS; i++)
         if (tui_dlg_get_radio(d, ID_CL_P_DAY) == (int)view_id[i])
             p.view = (u8)i;

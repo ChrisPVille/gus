@@ -222,12 +222,16 @@ static int print_proc(TuiDlg *d, int msg, int id, void *ctx)
 /* The rows of the list of views. */
 static void view_row(void *ctx, u16 row, char *buf, u16 size)
 {
-    static const u16 name[] = {
-        STR_WR_AS_SHOWN, STR_WR_AS_ACCEPTED, STR_WR_AS_ORIGINAL
-    };
+    const char *s = tui_str(STR_WR_VIEWS);
+    u16 n;
 
     (void)ctx;
-    gus_strlcpy(buf, tui_str(name[row]), size);
+    while (row > 0 && *s)
+        if (*s++ == '\n')
+            row--;
+    for (n = 0; s[n] && s[n] != '\n' && n < size - 1; n++)
+        buf[n] = s[n];
+    buf[n] = 0;
 }
 
 /* The choice of TXV_*, which a document without suggestions does not have. */
@@ -333,37 +337,12 @@ static int export_to(WrWin *w, const char *path, int fmt, int width, int view)
     return rc;
 }
 
-static int export_proc(TuiDlg *d, int msg, int id, void *ctx)
-{
-    i32 v;
-
-    (void)ctx;
-    if (msg == TUI_DM_CHANGE && id == ID_WR_WIDTH)
-        tui_dlg_set_radio(d, ID_WR_X_TXT);
-    if (msg == TUI_DM_BUTTON && id == IDOK &&
-        (!tui_dlg_get_num(d, ID_WR_WIDTH, &v) ||
-         (v != 0 && (v < 20 || v > 250)))) {
-        tui_msgbox(tui_str(STR_WR_EXPORT), tui_str(STR_WR_BAD_WIDTH),
-                   TUI_MB_OK);
-        tui_dlg_focus(d, ID_WR_WIDTH);
-        return 1;
-    }
-    return 0;
-}
-
-/* In the order of the radio buttons. */
-static const u8 export_as[] = {
-    WF_PDF, WF_PS, WF_PCL, WF_TEXT, WF_MD, WF_TXT, WF_RTF, WF_TEX, WF_TROFF
-};
-
 int wr_export(WrWin *w, const char *path)
 {
     char buf[GUS_PATH_MAX];
-    static int last = ID_WR_X_PDF;
-    static i32 width = 72;
-    TuiDlg *d;
-    const char *topic;
-    int id, fmt = WF_PDF, rc, view, small;
+    static u8 last, width = 72;
+    TuiExport x;
+    int fmt, rc, small;
 
     if (path != NULL) {         /* from a macro: the extension decides */
         fmt = wr_format_of(path);
@@ -376,37 +355,42 @@ int wr_export(WrWin *w, const char *path)
         }
         return export_to(w, buf, fmt, 0, TXV_SHOWN);
     }
-    d = tui_dlg_create(DLG_WR_EXPORT, export_proc, NULL);
-    if (d == NULL) {
-        wr_error(STR_WR_CANNOT_EXPORT, "", GE_NOMEM);
-        return GE_NOMEM;
+    memset(&x, 0, sizeof x);
+    x.title = STR_WR_EXPORT;
+    x.types = STR_WR_X_TYPES;
+    x.opts = TUI_XO_WIDTH | TUI_XO_SMALL;
+    if (tx_sug_count(w->d->tx) > 0) {
+        x.opts |= TUI_XO_VIEW;
+        x.views = STR_WR_VIEWS;
     }
-    tui_dlg_set_radio(d, last);
-    tui_dlg_set_num(d, ID_WR_WIDTH, width);
-#ifdef GUS_DOS
-    tui_dlg_enable(d, ID_WR_X_RTF, 0);
-    tui_dlg_enable(d, ID_WR_X_TEX, 0);
-    tui_dlg_enable(d, ID_WR_X_TROFF, 0);
-#endif
     small = gus_stricmp(app_setting("print.compress", "on"), "off") != 0;
-    tui_dlg_set_check(d, ID_WR_COMPRESS, small);
-    put_views(d, w->d);
-    topic = tui_help_context("write.export");
-    id = tui_dlg_run(d);
-    view = (int)tui_dlg_get_sel(d, ID_WR_VIEW);
-    if (id == IDOK) {
-        if (tui_dlg_get_check(d, ID_WR_COMPRESS) != small)
-            (void)app_setting_set("print.compress", small ? "off" : "on");
-        last = tui_dlg_get_radio(d, ID_WR_X_PDF);
-        (void)tui_dlg_get_num(d, ID_WR_WIDTH, &width);
-    }
-    tui_dlg_free(d);
-    if (id == IDOK) {
-        fmt = export_as[last - ID_WR_X_PDF];
-        wr_doc_path_for(w->d, buf, sizeof buf, wr_format_ext(fmt));
-        id = tui_file_dialog(tui_str(STR_WR_EXPORT), buf, sizeof buf,
-                             wr_format_ext(fmt), TUI_FD_SAVE);
-    }
-    tui_help_context(topic);
-    return id == IDOK ? export_to(w, buf, fmt, (int)width, view) : GE_CANCEL;
+    x.small = (u8)small;
+    x.width = width;
+    x.type = last;
+    wr_doc_path_for(w->d, buf, sizeof buf, "pdf");
+    if (tui_export_dialog(&x, buf, sizeof buf) != IDOK)
+        return GE_CANCEL;
+    last = (u8)x.type;
+    width = x.width;
+    if (x.small != small)
+        (void)app_setting_set("print.compress", small ? "off" : "on");
+    return export_to(w, buf, wr_format_by(x.ext), width, x.view);
+}
+
+int wr_export_file(const char *from, const char *to, int fmt)
+{
+    WrDoc *d;
+    WrOutput o;
+    int rc = app_module_use(&write_module);
+
+    if (rc == GE_OK)
+        rc = wr_doc_open(&d, from, DOC_READONLY, NULL);
+    if (rc != GE_OK)
+        return rc;
+    memset(&o, 0, sizeof o);
+    o.fmt = fmt;
+    o.path = to;
+    rc = wr_print_start(d, &o); /* works on a copy */
+    wr_doc_release(d);
+    return rc;
 }

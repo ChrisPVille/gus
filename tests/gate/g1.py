@@ -255,8 +255,7 @@ class Gate:
             (("Save As", "File name"), b"gate.gw\r"),
             ("Saved gate.gw", b"\033f"),
             (("Export...", "Page Setup"), b"e"),
-            (("Plain text", "Markdown"), b"\r"),        # PDF is the first choice
-            (("File name", "gate.pdf"), b"\r"),
+            (("PDF document", "Markdown", "gate.pdf"), b"\r"),   # PDF is the first choice
             ("(pages: 1)", b"\033x"),
         ]
         bad = smoke.on_pty([os.path.join(self.build, "host", "gus")], d, self.env(d), 24, steps,

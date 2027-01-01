@@ -622,10 +622,9 @@ static int export_to(CaWin *w, const char *path, int fmt, int all)
 int ca_export(CaWin *w, const char *path)
 {
     char *const buf = ca_room->export_path;
-    static int last = ID_CA_X_CSV;
-    const char *topic;
-    TuiDlg *d;
-    int id, fmt, rc, all;
+    static u8 last;
+    TuiExport x;
+    int fmt, rc;
 
     if (path != NULL) {         /* from a macro: the extension decides */
         fmt = ca_format_of(path);
@@ -638,28 +637,15 @@ int ca_export(CaWin *w, const char *path)
         }
         return export_to(w, buf, fmt, 0);
     }
-    d = tui_dlg_create(DLG_CA_EXPORT, NULL, NULL);
-    if (d == NULL) {
-        ca_error(STR_CA_CANNOT_EXPORT, "", GE_NOMEM);
-        return GE_NOMEM;
-    }
-    tui_dlg_set_radio(d, last);
-    topic = tui_help_context("calc.export");
-    id = tui_dlg_run(d);
-    if (id == IDOK)
-        last = tui_dlg_get_radio(d, ID_CA_X_CSV);
-    all = tui_dlg_get_check(d, ID_CA_X_HIDDEN);
-    tui_dlg_free(d);
-    fmt = last == ID_CA_X_CSV ? CF_CSV : last == ID_CA_X_TSV ? CF_TSV
-        : last == ID_CA_X_WK1 ? CF_WK1 : last == ID_CA_X_SLK ? CF_SLK
-        : last == ID_CA_X_DBF ? CF_DBF
-        : last == ID_CA_X_PDF ? CF_PDF : last == ID_CA_X_PS ? CF_PS
-        : last == ID_CA_X_PCL ? CF_PCL : CF_TEXT;
-    if (id == IDOK) {
-        ca_doc_path_for(w->d, buf, GUS_PATH_MAX, ca_format_ext(fmt));
-        id = tui_file_dialog(tui_str(STR_CA_EXPORT), buf, GUS_PATH_MAX,
-                             ca_format_ext(fmt), TUI_FD_SAVE);
-    }
-    tui_help_context(topic);
-    return id == IDOK ? export_to(w, buf, fmt, all) : GE_CANCEL;
+    memset(&x, 0, sizeof x);
+    x.title = STR_CA_EXPORT;
+    x.types = STR_CA_X_TYPES;
+    x.note = STR_CA_X_NOTE;
+    x.opts = TUI_XO_ROWS;
+    x.type = last;
+    ca_doc_path_for(w->d, buf, GUS_PATH_MAX, "csv");
+    if (tui_export_dialog(&x, buf, GUS_PATH_MAX) != IDOK)
+        return GE_CANCEL;
+    last = (u8)x.type;
+    return export_to(w, buf, ca_format_by(x.ext), x.all);
 }

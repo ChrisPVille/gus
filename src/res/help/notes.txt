@@ -93,7 +93,7 @@ F9 (Esc %) shows a note as an outline: a line for each paragraph, headings to th
 A line with something hidden below it has a +. Levels are those of headings and lists; text without them stays where it is.
 
 @topic notes.export Export and Printing
-Export Note... and Export Notebook... in the File menu write Markdown (.md), plain text (.txt) or a GUS document (.gw), whichever name you give. A notebook goes into one file, in the order of the list.
+Export Note... and Export Notebook... in the File menu write Markdown, plain text or a document of Write, and a note also as PDF, PostScript or PCL: choose the [[export|type]] from the list. A notebook goes into one file, in the order of the list.
 
 Print... prints the note as Write would.
 

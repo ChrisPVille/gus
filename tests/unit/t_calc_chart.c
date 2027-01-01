@@ -385,6 +385,12 @@ static void put(const char *range, u16 only)
 
 static void test_print(void)
 {
+    /* The type decides, whatever the name is. */
+    static const Step as_bmp[] = {
+        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_CTRL | 'A', 0, 0 },
+        { SK_DEL, 0, 0 }, { 'c', 0, 0 }, { '.', 0, 0 }, { 'd', 0, 0 },
+        { 'a', 0, 0 }, { 't', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
     u16 cells, one;
     CaEdit e;
 
@@ -425,6 +431,13 @@ static void test_print(void)
     CHECK_EQ(cw_cmd(CMD_FILE_EXPORT, "chart.ps"), GE_OK);
     CHECK(gus_strstr(cw_read("chart.ps"), "%!PS", 0) != NULL);
     (void)os_remove("chart.ps");
+    CHECK_EQ(cw_cmd(CMD_FILE_EXPORT, "chart.eps"), GE_OK);
+    CHECK(gus_strstr(cw_read("chart.eps"), "EPSF-3.0", 0) != NULL);
+    (void)os_remove("chart.eps");
+    ASKING(as_bmp, tui_cmd(CMD_FILE_EXPORT, NULL));
+    CHECK(memcmp(cw_read("c.dat"), "BM", 2) == 0);
+    CHECK_EQ(cw_read("c.dat")[18] & 255, 640 & 255);
+    (void)os_remove("c.dat");
     to_sheet();
     drop();
     cw_close();

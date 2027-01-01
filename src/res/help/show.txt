@@ -63,6 +63,8 @@ A chart is a paragraph of the outline, below the title, and can also be written 
 
 kind is bar, line, scatter or pie; v1 to v6 are the numbers of each series, separated by semicolons; title, min and max may follow.
 
+Chart as a Picture in the Slides menu writes the chart of the slide as PDF, EPS or a bitmap (BMP, PBM) for other documents.
+
 @full
   chart file=sales.gc range=A1:C5 kind=line
   chart file=sales.gc chart=1
@@ -102,7 +104,7 @@ See also [[show.charts|Charts on Slides]].
 If a slide has too much text for its page, all below the title gets smaller. Paper and margins are those of Page Setup in the File menu. Plain text is for line printers: their slides are made of characters.
 
 @topic show.export Export and Import
-Export writes a file: PDF, PostScript, PCL and pages for a line printer have the same choices as Print. Markdown and plain text have the outline with the notes.
+Export writes a file: PDF, PostScript, PCL and pages for a line printer have the same choices as Print. Markdown and plain text have the outline with the notes. See also [[export|Exporting a File]].
 
 Import makes a deck of a text of Write (.gw) or a Markdown file (.md). Headings become slides and bullets, long paragraphs notes. If the text has just one main heading, that is the title and the headings below it are the slides.
 

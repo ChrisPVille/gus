@@ -362,7 +362,7 @@ If the document has [[write.suggest|suggestions]], choose how to print it: with 
 Printing goes on in the background while you write; it prints the document as it was when you started. The status line shows the page. Cancel Printing in the Tools menu stops it.
 
 @topic write.export Export
-Writes the document to a file for others; your document stays as it is.
+Writes the document to a file for others; your document stays as it is. Choose the type from the list; see [[export|Exporting a File]].
 
   PDF                 for reading and printing anywhere
   PostScript          for printers
