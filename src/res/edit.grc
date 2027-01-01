@@ -98,7 +98,7 @@ command table.header "Header Row" "Repeat the rows down to this one on every pag
 command table.delete "Delete Table" "Delete the whole table"
 command para.above "Paragraph Above" "Begin a paragraph above this one, or above the table"
 
-command view.marks "Show Marks" "Show or hide paragraph marks and tabs"
+command view.marks "Show Marks" "Show or hide paragraph marks, tabs and the formatting"
 
 command sug.mode "Suggest Changes" "Mark what you change as suggestions, or change the text itself"
 command sug.accept "Accept Suggestion" "Accept the suggestion at the cursor, or those in the selection"

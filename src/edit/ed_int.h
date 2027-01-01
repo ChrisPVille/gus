@@ -145,7 +145,10 @@ typedef struct EdLine {
     int y;                  /* in the client area */
     int x;                  /* cell reached, from the left of the view */
     int from, end;          /* cells that need painting */
-    u8 tabs;                /* a tab was met */
+    u8 tabs;                /* a tab was met, or a tag */
+    u8 tags;                /* show them; then `was`: the attributes of the
+                             * character before, 0 at the beginning */
+    u16 was;
     int col;                /* the same in the line's text */
     int style;              /* TUI_TA_* of the paragraph style */
     u8 upper;
@@ -189,6 +192,7 @@ int ed_row_where(EdView *v, u32 pos);
 /* 1 if row y or its tall paragraph goes on behind from. */
 int ed_reaches(const EdView *v, int y, u32 from);
 int ed_col(EdView *v, int y, u32 pos);    /* cell of pos in row y */
+u16 ed_text_col(EdView *v, const EdRow *r, u32 pos); /* without left and tags */
 u32 ed_pos_at(EdView *v, int y, int x);
 void ed_inval_rows(EdView *v, int y0, int y1);
 void ed_inval_range(EdView *v, u32 from, u32 to);
@@ -230,6 +234,14 @@ void ed_note(EdView *v, int what);
 /* Moves the cursor, extending the selection or ending it. */
 void ed_move(EdView *v, u32 pos, int extend);
 u32 ed_last(const EdView *v);           /* position of the final mark */
+
+/* edtag.c: lines with tags, only while marks are shown */
+u32 ed_tag_wrap(const EdView *v, u32 from, u16 first_width, u16 width,
+                u16 *cells);
+int ed_tag_cells(const EdView *v, u32 from, u32 to, int room);
+u32 ed_tag_pos(const EdView *v, u32 from, u32 last, int x);
+int ed_tag_same(const EdView *v, u32 pos);
+void ed_tag_paint(EdLine *l, u16 attr, int flags);
 
 /* edmove.c */
 int ed_move_command(EdView *v, u16 cmd);

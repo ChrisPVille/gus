@@ -186,8 +186,8 @@ These are in the menus of most programs and do the same everywhere. Each menu sh
   Go To             a page, a cell, a slide: whatever the program counts
 @for edit.top edit.bottom
   Top, Bottom       the beginning and the end
-@for view.marks
-  Marks             show where paragraphs, tabs and blanks are
+  Marks             show where paragraphs and tabs are, and the
+                    formatting: see [[marks|Marks in the Text]]
 
 @for desk.home
   Home              the [[desk|home window]], from any program
@@ -201,6 +201,22 @@ These are in the menus of most programs and do the same everywhere. Each menu sh
   About GUS         version, edition, terminal and memory
 @for help.print help.export
   Print Manual, Save Manual As    all pages of this help as a book
+
+@topic marks Marks in the Text
+@for view.marks
+Show Marks in the View menu of Write, Show and Notes shows what one does not see otherwise, above all on a screen without colour: the end of each paragraph, tabs, and the formatting of the characters. Its key is Alt+*, Esc * on a VT100; the same command hides the marks.
+
+A tag in the text, in reverse letters, says what the formatting is from there on:
+
+  b  bold           t  typewriter       su  superscript
+  i  italic         x  struck through   ss  subscript
+  u  underlined     /  none any more
+
+So bi means bold and italic. Each line on the screen begins without formatting: if it goes on from the line above, its tag is there again. In the rows of a table there are no tags.
+
+The tags are on the screen only. They are not in the document and are never printed. The cursor passes them, and nothing you type can change them; a click on one goes to the character behind it. They need room, so lines end earlier than without them, and not where they will on paper.
+
+The last line of the screen names the formatting at the cursor in the same letters, also when marks are hidden.
 
 @topic windows Windows
 Each document has a window. Windows may overlap; the active one shows its title highlighted and gets the keys.

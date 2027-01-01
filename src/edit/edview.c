@@ -105,7 +105,8 @@ static int cell_of(EdView *v, u32 at, u8 gone)
     const EdRow *r;
     int x = v->cx;
 
-    if (v->stale || v->row == NULL || v->cy < 0 || v->cy >= v->h)
+    if (v->stale || v->row == NULL || v->cy < 0 || v->cy >= v->h ||
+        v->show_marks)          /* a tag may come or go in front */
         return -1;
     r = &v->row[v->cy];
     if (at < r->pos || x - r->left >= v->width -
@@ -139,8 +140,18 @@ static void looks_changed(EdView *v, const u8 *op, u16 n)
         return;
     if (v->undoing == 1)
         v->undo_at = from;
-    if (!v->hold)
+    if (v->show_marks && v->row != NULL && !v->stale) {
+        if (v->hold || v->ops >= MANY_OPS) {
+            ed_go_stale(v);
+        } else {                /* tags come and go */
+            v->ops++;
+            v->edit_x = -1;
+            ed_rows_change(v, from, to, 0, 0);
+            ed_locate(v);
+        }
+    } else if (!v->hold) {
         ed_inval_range(v, from, to);
+    }
     if (!v->self)
         v->tattr_ok = 0;
     ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
@@ -397,8 +408,15 @@ void ed_set_read_only(EdView *v, int on)
 
 void ed_show_marks(EdView *v, int on)
 {
+    const int seen = v->cy >= 0;
+
     v->show_marks = (u8)(on != 0);
-    ed_inval_rows(v, 0, v->h);
+    v->away_ok = 0;             /* tags are cells of the lines */
+    ed_go_stale(v);
+    if (seen)
+        ed_reveal(v);
+    else
+        ed_locate(v);
 }
 
 /* ================= cursor and selection ================= */
@@ -520,8 +538,9 @@ void ed_info(EdView *v, EdInfo *info)
         info->para = p.para;
         info->para_pos = p.para_pos;
         info->line = p.line;
-        info->col = (u16)((v->cy >= 0 ? v->cx : ed_col(v, y, v->cur)) -
-                          v->row[y].left);
+        info->col = v->cy >= 0 && !v->show_marks
+                    ? (u16)(v->cx - v->row[y].left)
+                    : ed_text_col(v, &v->row[y], v->cur);
         info->pattr = v->row[y].pattr;
     }
     info->attr = ed_typing_attr(v);

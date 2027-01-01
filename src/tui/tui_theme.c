@@ -97,7 +97,7 @@ ScrAttr tui_text_attr(int flags)
     if (flags & TUI_TA_HEAD)
         return tui_attr(TR_TEXT_HEAD);
     if (flags & TUI_TA_TAG)
-        return tui_attr(TR_TEXT_TAG);
+        return tui_attr(flags & TUI_TA_SEL ? TR_TEXT_DIM : TR_TEXT_TAG);
     if (flags & TUI_TA_DIM)
         color = SCR_ATTR_COLOR(tui_attr(TR_TEXT_DIM));
     if (flags & TUI_TA_MONO)

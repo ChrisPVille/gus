@@ -19,7 +19,7 @@
 OVL := \
 	os_dos+os_ser_dos os_prn_dos os_lfn \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
-	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edstat txop_h+txstore_h \
+	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edstat+edtag txop_h+txstore_h \
 	tui_win+tui_keys+tui_menu+tui_stat_h appstate tui_macro \
 	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file+tui_exp tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \

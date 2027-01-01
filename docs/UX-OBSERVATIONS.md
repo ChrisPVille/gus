@@ -1305,7 +1305,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The status line names the formatting at the cursor in short letters (b i u su ss), and the style.
 **Note:** The reviewer found the right half of Write's last line hard to read as it is (UX-057) and hints overwritten by it (UX-006): the fields there need one design.
 **Related:** UX-057, UX-006
-**Done (Phase 2A):** The last line names the formatting at the cursor in letters (b i u t x su ss) beside the style (`t_wr`: test_fields).
+**Done (Phase 2A):** The last line names the formatting at the cursor in letters (b i u t x su ss) beside the style, and Show Marks shows it in the text itself by tags in the same letters (`t_wr`: test_fields, test_marks; golden `write_marks_vt100`).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:** Pretty essential for mono displays
 

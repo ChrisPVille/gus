@@ -221,6 +221,8 @@ u32 ed_paint_range(EdLine *l, u32 pos, u32 end)
         if (n == 0)
             break;
         pos += n;
+        if (l->tags)
+            ed_tag_paint(l, attr, flags);
         flags |= l->style;
         if (attr)
             flags |= look(attr);
@@ -245,7 +247,10 @@ static void paint_text(EdLine *l, EdRow *r)
         pos += (u32)l->col;
     }
     l->tabs = 0;
+    l->tags = v->show_marks;
+    l->was = 0;
     pos = ed_paint_range(l, pos, end);
+    l->tags = 0;
     if (l->tabs)
         r->plain = 0;
     else if (pos >= end && (r->plain || l->from <= (int)r->left))
@@ -330,6 +335,7 @@ void ed_paint(EdView *v)
     v->ops = 0;
     l.v = v;
     l.w = v->w;
+    l.tags = 0;
     (void)ed_get_selection(v, &l.s0, &l.s1);
     tw_dirty_cols(v->w, &x, &x1);
     l.from = GUS_MAX(x - v->x, 0);

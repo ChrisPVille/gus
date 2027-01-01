@@ -551,6 +551,119 @@ static void test_fields(void)
     wt_close();
 }
 
+/* Where the last line of the text begins on the screen: "x [b]y" is given as
+ * it looks, with the letters of the tags. */
+static int row_of(const char *s)
+{
+    int y;
+
+    for (y = 0; y < 24; y++)
+        if (strstr(tk_row(y), s) != NULL)
+            return y;
+    printf("not on the screen: %s\n", s);
+    CHECK(0);
+    return 0;
+}
+
+/* Show Marks: tags are cells of the line, and nothing of the document. */
+static void test_marks(void)
+{
+    const ScrAttr tag = tui_attr(TR_TEXT_TAG);
+    static const char doc[] = "%gus write 1\n@p a \\b{bold} word\n"
+        "@p \\i{all}\n@p H\\sub{2}O \\b{b\\i{c}}\n";
+    char before[300];
+    EdView *v;
+    int x0, y, i;
+    u32 pos;
+
+    wt_write("m.gw", doc);
+    wt_open_mem();
+    CHECK_EQ(app_open("m.gw"), GE_OK);
+    v = wt_win()->v;
+    gus_strlcpy(before, wt_read("m.gw"), sizeof before);
+    CHECK_EQ(wt_cmd(CMD_VIEW_MARKS, NULL), GE_OK);
+    wt_pause();
+    y = row_of("a bbold/ word");
+    (void)row_of("iall");
+    (void)row_of("Hss2/O bbbic");
+    x0 = (int)(strstr(tk_row(y), "a bbold/") - tk_row(y));
+    CHECK_EQ(scr_cell(x0 + 2, y)->color, SCR_ATTR_COLOR(tag));
+    CHECK_EQ(scr_cell(x0 + 2, y)->mono, SCR_REVERSE);
+    CHECK(scr_cell(x0 + 3, y)->mono != SCR_REVERSE);
+    CHECK_EQ(scr_cell(x0 + 7, y)->mono, SCR_REVERSE);
+    /* The cursor goes from character to character, in front of the tags, and
+     * Col counts characters. */
+    ed_goto(v, 0);
+    for (i = 0; i <= 11; i++) {
+        static const u8 cell[12] = {
+            0, 1, 2, 4, 5, 6, 7, 9, 10, 11, 12, 13
+        };
+        char col[12];
+
+        wt_drain();
+        CHECK_EQ(v->cx, cell[i]);
+        gus_fmt(col, sizeof col, "Col %d ", i + 1);
+        CHECK(tk_shows(24, col));
+        tk_type(SK_RIGHT);
+    }
+    /* A line that begins with a tag: behind it. */
+    ed_goto(v, 12);
+    CHECK_EQ(v->cx, 1);
+    /* A click on a tag goes to what is behind it. */
+    for (i = 0; i < 9; i++) {
+        static const u8 want[9] = { 0, 1, 2, 2, 3, 4, 5, 6, 6 };
+
+        tk_mouse(SM_PRESS, 1, x0 + i, y);
+        tk_mouse(SM_RELEASE, 1, x0 + i, y);
+        wt_drain();
+        CHECK_EQ(ed_pos(v), want[i]);
+    }
+    /* A letter typed at the end of the word is in front of the tag, one behind
+     * it makes none; plain in the middle is a tag each. */
+    ed_goto(v, 6);
+    wt_type("er");
+    (void)row_of("a bbolder/ word");
+    ed_goto(v, 4);
+    wt_cmd(CMD_TEXT_BOLD, NULL);
+    wt_type("x");
+    (void)row_of("a bbo/xblder/ word");
+    wt_cmd(CMD_EDIT_UNDO, NULL);
+    wt_cmd(CMD_EDIT_UNDO, NULL);
+    ed_select(v, 2, 6);
+    wt_cmd(CMD_TEXT_BOLD, NULL);
+    wt_drain();
+    (void)row_of("a bold word");
+    wt_cmd(CMD_EDIT_UNDO, NULL);
+    wt_drain();
+    (void)row_of("a bbold/ word");
+    CHECK(tk_consistent());
+    CHECK(ed_rows_check(v));
+    /* Nothing of it is in the document. */
+    CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    wt_pause();
+    CHECK_STR(strstr(wt_read("m.gw"), "@p"), strstr(before, "@p"));
+    /* Lines: a run that goes on has its tag again, and no line is too long. */
+    wt_cmd(CMD_EDIT_BOTTOM, NULL);
+    wt_type("\n");
+    wt_cmd(CMD_TEXT_PLAIN, NULL);
+    wt_cmd(CMD_TEXT_UNDER, NULL);
+    for (i = 0; i < 20; i++)
+        wt_type("words ");
+    wt_drain();
+    (void)row_of("uwords words words words words words words words words words "
+                 "words words");
+    (void)row_of("uwords words words words words words words words");
+    CHECK(ed_rows_check(v));
+    pos = ed_pos(v);
+    wt_cmd(CMD_VIEW_MARKS, NULL);
+    wt_drain();
+    CHECK_EQ(ed_pos(v), pos);
+    (void)row_of("a bold word");
+    CHECK(tk_consistent());
+    ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
+    wt_close();
+}
+
 /* The cursor is off the screen: the fields go on telling its place. */
 static void test_fields_away(void)
 {
@@ -605,6 +718,7 @@ int main(int argc, char **argv)
     GT_RUN(test_sheet_styles);
     GT_RUN(test_status);
     GT_RUN(test_fields);
+    GT_RUN(test_marks);
     GT_RUN(test_fields_away);
     GT_RUN(test_describe);
     tk_end();
