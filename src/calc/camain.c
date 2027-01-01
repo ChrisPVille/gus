@@ -83,6 +83,7 @@ int ca_import(const char *path)
         rc = f < 0 ? f : GE_OK;
         if (rc == GE_OK) {
             io_rd_file(&r, f, buf, BUF);
+            io_tags = 0;
             r.tell = app_tell;
             app_tell_begin(tui_str(STR_CA_IMPORT), tui_str(STR_DOC_READING),
                            app_open_size(f));
@@ -114,6 +115,7 @@ int ca_import(const char *path)
                     tui_str(STR_CA_LEFT_OUT), name);
     else if (rc == GE_OK)
         app_notifyf(tui_str(STR_CA_IMPORTED), name);
+    app_import_tags();
 #ifndef GUS_DOS
     if (rc == GE_OK && im.valued)
         tui_msgboxf(tui_str(STR_CA_IMPORT), TUI_MB_OK, tui_str(STR_CX_LEFT),

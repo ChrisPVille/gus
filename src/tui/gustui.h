@@ -445,6 +445,10 @@ int tui_hmenu(int y, TuiHItemFn item, void *ctx, int sel);
  * the active window, past the key maps. For accessories, after their own dialog
  * is closed. */
 void tui_type(const char *text);
+/* "{e'} e acute" for a character from 128 on. */
+void tui_char_name(u8 c, char *buf, u16 size);
+/* Asks for two signs and types the character that they make. */
+void tui_compose(void);
 /* 1 while a dialog or menu is open. */
 int tui_in_modal(void);
 /* fn is asked for each key in a dialog that has a command for all windows; it
@@ -637,6 +641,7 @@ int tui_file_dialog(const char *title, char *path, u16 size,
 #define TUI_XO_SMALL 4          /* pdf: small */
 #define TUI_XO_VIEW 8           /* every type: view, a line of views */
 #define TUI_XO_FORM 16          /* pdf ps pcl prn: form, a line of forms */
+#define TUI_XO_CHARS 64         /* csv tsv txt md: io_text_no, always there */
 #define TUI_XO_DOTS 32          /* bmp pbm pcx xbm: dots, see PrDrawing.size */
 typedef struct TuiExport {
     u16 title, types;           /* STR_*; the title is that of the dialog */

@@ -118,6 +118,8 @@ static int fetch(void)
     if (app_clip_want(CLIP_RICH) == GE_OK) {
         r = app_clip_rd(CLIP_RICH, &rc);
         if (r != NULL)
+            r->chars = IO_CH_RAW;       /* one byte a character */
+        if (r != NULL)
             rc = tx_gw_load(&d, r);
         app_clip_rd_end(r);
         if (rc == GE_OK) {

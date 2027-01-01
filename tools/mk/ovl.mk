@@ -71,6 +71,7 @@ OVL := \
 	mtmain+mtjrnl adcheck adstat+admain os_disk_dos mtdump mtmigr apptitle apptitdo appparts \
 	tmwin+teemu tmconn tmtext+tmdial+tmback tmxfer+tmxfui \
 	scr_tty+scr_key+scr_move tui_slice gr_maps \
+	guschar+scr_chars+tui_chars+gusioch \
 	$(patsubst src/res/%.grc,gr_%,$(filter-out src/res/dialogs.grc,$(GRCS))) \
 	$(patsubst src/res/%.grc,gr_%_m,$(filter-out src/res/dialogs.grc,$(GRCS)))
 # What stays resident as a whole, on purpose: the paths of a key, a repaint and

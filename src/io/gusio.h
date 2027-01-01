@@ -26,6 +26,19 @@ typedef struct IoRd {
     GusSum sum;         /* see io_rd_sum */
     u16 sum_from;       /* first byte in the buffer that sum lacks */
     int (*tell)(u32 at);        /* see below; NULL after io_rd_file */
+    /* For io_rd_chars: */
+    u8 chars;           /* IO_CH_*, 0: bytes */
+    u8 other;
+    u8 high;            /* there was a character above 127 */
+    u8 cut;
+    u16 rest, end;      /* bytes still to be translated */
+    u8 tag[12];
+#ifndef GUS_DOS
+    /* If not NULL: looks at the bytes of the file in the buffer from p on.
+     * Returns up to where there is no character above 127, or NULL: not known.
+     * 128 to 0x9A alone, which are no UTF-8, may be there. */
+    const u8 *(*look)(struct IoRd *r, const u8 *p);
+#endif
 } IoRd;
 
 /* Progress: if set, tell is called with the offset in the stream when a buffer
@@ -63,6 +76,37 @@ int io_rd_err(const IoRd *r);
  * move sum_from: then the sum is that of the file only once all is read. */
 void io_rd_sum(IoRd *r, int on);
 
+/* ---- characters (gusioch.c) ----
+ * Text is one byte a character in memory and UTF-8 in files (guschar.h). */
+#define IO_CH_KEEP 1        /* a file of GUS, or one that is only looked at:
+                             * what GUS has not stays as it is */
+#define IO_CH_GW 2          /* a file of GUS that says it is UTF-8: it becomes
+                             * \c{u+0159}, */
+#define IO_CH_IMPORT 3      /* and in other files {u+0159} */
+#define IO_CH_RAW 0x80      /* none of these, whatever the format says */
+#define IO_TAG 12
+/* From here on the stream gives characters: what is UTF-8 as one byte, and a
+ * byte that is not as `other` (CH_*) has it; CH_AUTO is code page 1252. Once
+ * for a stream, and only for one of a file. io_rd_tell() is right at the ends of
+ * the buffers only, as at that of the file. */
+void io_rd_chars(IoRd *r, int kind, int other);
+int io_rd_next(IoRd *r);    /* fills the buffer of such a stream */
+/* For a text of another program: UTF-8, and what is not as the code page of DOS
+ * has it, or 1252. io_tags: the characters that GUS has not since then. */
+void io_rd_import(IoRd *r);
+int io_system_set(void);    /* that code page: CH_*, 0: 1252 */
+u8 io_other_char(int set, u8 c);    /* a byte that is no UTF-8 */
+extern u16 io_tags;
+/* The same for a text in a field of size bytes, without the code page. Returns
+ * its length. */
+u16 io_text_import(char *s, u16 size);
+/* The first byte above 127 in [p, end), or end. */
+const u8 *io_high(const u8 *p, const u8 *end);
+/* The same as io_rd_chars for bytes in memory, in place, like IO_CH_KEEP.
+ * Returns how many are left. *cut of them, at the end, begin a character and are
+ * as they were. */
+u16 io_from_file(u8 *p, u16 n, u8 *cut);
+
 typedef struct IoWr {
     OsFile f;           /* -1 for a memory stream */
     u8 *buf;
@@ -74,12 +118,26 @@ typedef struct IoWr {
     GusSum sum;         /* see io_wr_sum */
     u16 sum_from;       /* first byte in the buffer that sum lacks */
     int (*tell)(u32 at);
+    u8 chars;           /* see io_wr_chars; 0: bytes */
 } IoWr;
 
 void io_wr_file(IoWr *w, OsFile f, u8 *buf, u16 cap);
 /* Writes into buf; when it is full the stream fails with GE_TOOBIG.
  * The result is buf[0 .. w->len). */
 void io_wr_mem(IoWr *w, u8 *buf, u16 cap);
+/* From here on what is written are characters, and go out in a set: CH_UTF8,
+ * CH_437, CH_ASCII ...; CH_WIN is code page 1252. What the set has not is
+ * written as a tag like {e'}. */
+void io_wr_chars(IoWr *w, int set);
+void io_wr_text(IoWr *w, const u8 *s, u16 n);   /* for io_write */
+/* The set that files of text for other programs are written in: CSV, plain text,
+ * Markdown. The user chooses it in the export dialog, or with the setting
+ * export.charset: ascii, 1252, 437, 850, utf8; io_text_no is its place in this
+ * list. A stream into memory stays as it is. */
+#define IO_TEXT_UTF8 4
+extern u8 io_text_no;
+void io_text_set(const char *name);
+void io_wr_export(IoWr *w);
 void io_putc(IoWr *w, int c);
 void io_write(IoWr *w, const void *src, u16 n);
 void io_puts(IoWr *w, const char *s);

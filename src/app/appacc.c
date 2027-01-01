@@ -31,6 +31,10 @@ int app_acc_run(u16 cmd)
     static u8 open;             /* none opens over another */
     ScrRect a;
 
+    if (cmd == CMD_ACC_COMPOSE) {   /* in a field of another, too */
+        tui_compose();
+        return GE_OK;
+    }
     if (cmd == CMD_ACC_MENU) {
         if (open)
             return GE_UNSUPPORTED;

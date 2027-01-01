@@ -7,8 +7,8 @@ file gives a document or an error (`GE_FORMAT` if it does not begin with `{\rtf`
 
 | In the file | In the document |
 |---|---|
-| `\ansi`, `\ansicpgN`, `\pc`, `\pca`, `\mac`, `\'hh` | characters of code pages 1252, 437, 850 and of the Macintosh, as Latin-1; other pages are taken for 1252 |
-| `\uN` with `\ucN` | the character if Latin-1 has it, else what stands in its place |
+| `\ansi`, `\ansicpgN`, `\pc`, `\pca`, `\mac`, `\'hh` | characters of code pages 1252, 437, 850 and of the Macintosh, as those of GUS; other pages are taken for 1252 |
+| `\uN` with `\ucN` | the character if GUS has it, a look-alike, or a tag like `{u+03a9}` |
 | `\b \i \ul...` `\strike` `\super` `\sub` | the same formats; every underline is one |
 | a font of the family `\fmodern` or with fixed pitch | typewriter |
 | styles | by name: `heading 1` is `h1`, `Normal` is `p`, and so on; others keep a name made of theirs |

@@ -36,6 +36,7 @@ int rec_csv_write(RecView *v, IoWr *w, int crlf)
 
     if (buf == NULL)
         return GE_NOMEM;
+    io_wr_export(w);
     rec_view_finish(v);
     for (f = 0; f < n; f++) {
         if (f > 0)
@@ -193,6 +194,7 @@ int rec_csv_read(Doc *d, IoRd *r, u16 *added, u16 *unknown, RecStepFn step,
     c.buf = (char *)mem_palloc(REC_TEXT_MAX + 1);
     if (c.buf == NULL)
         return GE_NOMEM;
+    io_rd_import(r);
     rc = read_names(&c, s, unknown);
     if (rc == GE_OK)
         rc = rec_draft_new(&draft, s, REC_NONE);

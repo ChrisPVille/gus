@@ -236,35 +236,6 @@ static void param(const Ical *x, const char *name, char *buf, u16 size)
     buf[n] = 0;
 }
 
-/* UTF-8 to Latin-1 in place. Bytes that are no UTF-8 are taken for Latin-1;
- * what Latin-1 lacks becomes '?', but for quotes and dashes. */
-void cl_from_utf8(char *s)
-{
-    u8 *p = (u8 *)s, *q = p;
-    int more, i;
-
-    while (*p) {
-        more = *p >= 0xF0 ? 3 : *p >= 0xE0 ? 2 : *p >= 0xC2 ? 1 : 0;
-        for (i = 1; i <= more; i++)
-            if ((p[i] & 0xC0) != 0x80)
-                break;
-        if (more == 0 || i <= more) {
-            *q++ = *p++;
-            continue;
-        }
-        if (more == 1 && *p <= 0xC3)
-            *q = (u8)(*p << 6 | (p[1] & 0x3F));
-        else if (more == 2 && *p == 0xE2 && p[1] == 0x80)
-            *q = (u8)(p[2] <= 0x95 ? '-' : p[2] <= 0x9B ? '\''
-                      : p[2] <= 0x9F ? '"' : '?');
-        else
-            *q = '?';
-        q++;
-        p += more + 1;
-    }
-    *q = 0;
-}
-
 /* The value as text: where it is if nothing in it is special, or in
  * x->val. */
 static const char *text_value(Ical *x)
@@ -286,7 +257,7 @@ static const char *text_value(Ical *x)
         }
     }
     *q = 0;
-    cl_from_utf8(x->val);
+    (void)io_text_import(x->val, VALUE + 1);
     return x->val;
 }
 
@@ -617,7 +588,7 @@ static void read_person(Ical *x, char *buf, u16 size)
     const char *s = x->value;
 
     param(x, "CN", name, sizeof name);
-    cl_from_utf8(name);
+    (void)io_text_import(name, sizeof name);
     if (gus_strnicmp(s, "mailto:", 7) == 0)
         s += 7;
     if (name[0] && !is(name, s))

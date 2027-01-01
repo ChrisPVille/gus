@@ -1,13 +1,14 @@
 # The `.gw` format: Write documents and Notes pages (version 1)
 
-Line-oriented ASCII. One line is one header or one paragraph. Lines end in
-LF; CR LF is accepted on input and written on DOS (FF-1). Bytes above 127
-are data and are kept unchanged. A line has no length limit.
+Line-oriented text. One line is one header or one paragraph. Lines end in
+LF; CR LF is accepted on input and written on DOS (FF-1). A line has no length
+limit.
 
 ## Header
 
 ```
 %gus write 1
+%charset utf-8
 %title Third-quarter report
 %style report.gss
 %page a4 margins=25mm
@@ -34,6 +35,29 @@ checker's report; its tables, lists and main headings are not spell-checked).
 `pt`; `kern` (kerning pairs), `hyphen` (justified paragraphs are hyphenated);
 for printers with characters only `cpi=` (10, 12, 15 or 17) and `lpi=` (6 or
 8). Unknown words are ignored in print.
+
+### Characters
+
+What is ASCII is written as ASCII. If a document has any other character the
+file is in UTF-8, and its second line says so: `%charset utf-8`. The line is no
+property: GUS writes it, or leaves it out, as the text needs it. In memory, in
+the journal, on the clipboard and in packets for other users a character is one
+byte: the set of GUS, which is code page 1252 with its 218 characters above 127
+(`src/core/guschar.c`).
+
+Reading:
+
+- With the line: UTF-8. A character that GUS has not becomes the mark
+  `\c{u+0159}`, which is kept and written back. A byte that is no UTF-8 is taken
+  as code page 1252.
+- Without it, as 0.2.0-alpha1 and the versions before have written it: code page
+  1252; but a sequence that is valid UTF-8 for a character of GUS is that
+  character. This repairs what was typed on a terminal with UTF-8. Other bytes are
+  kept.
+- `%charset` with any other value is a property like others, and is ignored.
+
+Older versions keep the line and show the bytes of UTF-8 one by one; what they
+add is read as above. `.gs` and `.gss` have the same rules.
 
 ## Paragraphs
 

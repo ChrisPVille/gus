@@ -2,6 +2,7 @@
  * part of LaTeX, and some commands of its own that the file itself defines
  * (docs/formats/tex.md). */
 #include "wr_int.h"
+#include "guschar.h"
 #include <string.h>
 
 /* On the CMMC-68 only: the program for DOS has no room for these texts. */
@@ -62,7 +63,13 @@ static void text(Out *o, const u8 *s, u16 n)
         { '_', "\\_" }, { '^', "\\textasciicircum{}" },
         { '~', "\\textasciitilde{}" }, { '"', "\\textquotedbl{}" },
         { '`', "\\textasciigrave{}" }, { '\t', "\\quad{}" },
-        { '-', "-{}" }, { '\'', "'{}" }, { '\x95', "\\textbullet{}" }
+        { '-', "-{}" }, { '\'', "'{}" }, { '\x95', "\\textbullet{}" },
+        /* inputenc has these for formulas only. */
+        { '\xAC', "\\textlnot{}" }, { '\xB1', "\\textpm{}" },
+        { '\xB2', "\\texttwosuperior{}" },
+        { '\xB3', "\\textthreesuperior{}" }, { '\xB5', "\\textmu{}" },
+        { '\xB9', "\\textonesuperior{}" }, { '\xD7', "\\texttimes{}" },
+        { '\xF7', "\\textdiv{}" }
     };
     u16 i, k;
     char c;
@@ -86,7 +93,8 @@ static void text(Out *o, const u8 *s, u16 n)
         if (i < GUS_COUNT(sign)) {
             puts_(o, sign[i].s);
         } else if ((u8)c >= 32) {
-            io_putc(o->w, (u8)c >= 0x7F && (u8)c < 0xA0 ? '?' : (u8)c);
+            io_putc(o->w, c == 127 || ((u8)c >= 128 && !ch_has(CH_UTF8, (u8)c))
+                              ? '?' : (u8)c);
             o->col++;
         }
     }
@@ -222,7 +230,7 @@ static void begin(Out *o)
     io_printf(o->w, "\\documentclass[%dpt]{article}", size);
     nl(o);
     line(o, "\\usepackage[T1]{fontenc}");
-    line(o, "\\usepackage[latin1]{inputenc}");
+    line(o, "\\usepackage[cp1252]{inputenc}");
     line(o, "\\usepackage{textcomp,longtable}");
     if ((body->font & ~3) == PR_HELV)
         line(o, "\\renewcommand{\\familydefault}{\\sfdefault}");

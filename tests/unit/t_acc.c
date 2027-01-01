@@ -114,7 +114,7 @@ static void test_calculator(void)
 
 static void e_acute(void)
 {
-    CHECK(dt_sees("233 (hexadecimal E9), e acute"));
+    CHECK(dt_sees("233 (hexadecimal E9), {e'} e acute"));
 }
 
 static void test_characters(void)
@@ -122,6 +122,7 @@ static void test_characters(void)
     static const Step s[] = {
         { SK_ALT | (SK_F1 + 7), NULL, NULL },
         { SK_CTRL | SK_PGDN, NULL, NULL },
+        { SK_DOWN, NULL, NULL }, { SK_DOWN, NULL, NULL },
         { SK_DOWN, NULL, NULL }, { SK_DOWN, NULL, NULL },
         { SK_DOWN, NULL, NULL }, { SK_DOWN, NULL, NULL },
         { SK_HOME, NULL, NULL },
@@ -142,6 +143,92 @@ static void test_characters(void)
     CHECK_STR(typed(), "\351");
     RUN(again);
     CHECK_STR(typed(), "\351\351");
+    stop();
+}
+
+static void euro(void)
+{
+    CHECK(dt_sees("128 (hexadecimal 80), {e=} euro"));
+    CHECK(dt_sees("Ctrl+PgUp: the other page.  Ctrl+], then two signs"));
+}
+
+static void no_code(void)
+{
+    CHECK(!dt_sees("hexadecimal"));
+}
+
+/* The 27 between 128 and 159 are in the table, and a code that means nothing is
+ * neither named nor typed. */
+static void test_more_characters(void)
+{
+    static const Step s[] = {
+        { SK_ALT | (SK_F1 + 7), NULL, NULL },
+        /* From e acute, where the last test left it. */
+        { SK_UP, NULL, NULL }, { SK_UP, NULL, NULL }, { SK_UP, NULL, NULL },
+        { SK_UP, NULL, NULL }, { SK_UP, NULL, NULL }, { SK_UP, NULL, NULL },
+        { SK_HOME, NULL, NULL }, { 0, NULL, euro },
+        { SK_RIGHT, NULL, NULL }, { 0, NULL, no_code },
+        { SK_ENTER, NULL, NULL }
+    };
+    static const Step again[] = {
+        { SK_ALT | (SK_F1 + 7), NULL, NULL }, { SK_LEFT, NULL, NULL },
+        { 0, NULL, euro }, { SK_ENTER, NULL, NULL }
+    };
+
+    start();
+    RUN(s);
+    CHECK_STR(typed(), "");
+    RUN(again);
+    CHECK_STR(typed(), "\200");
+    stop();
+}
+
+static void asks(void)
+{
+    CHECK(tk_shows(24, "Compose: two signs"));
+}
+
+static void asks_more(void)
+{
+    CHECK(tk_shows(24, "Compose: ~ and ..."));
+}
+
+static void no_pair(void)
+{
+    CHECK_STR(tui_stat_msg, "No character is made of q and x");
+}
+
+static void in_field(void)
+{
+    CHECK(dt_sees("1\366"));
+}
+
+/* Two signs make a character, in either order, in a text and in a dialog. */
+static void test_compose(void)
+{
+#define COMPOSE { SK_CTRL | ']', NULL, NULL }
+    static const Step s[] = {
+        COMPOSE, { 0, NULL, asks }, { 'e', NULL, NULL }, { '\'', NULL, NULL },
+        COMPOSE, { '~', NULL, NULL }, { 0, NULL, asks_more }, { 'n', NULL, NULL },
+        COMPOSE, { 'x', NULL, NULL }, { SK_BKSP, NULL, NULL },
+        { '1', NULL, NULL }, { '2', NULL, NULL },
+        COMPOSE, { 'q', NULL, NULL }, { 'x', NULL, NULL }, { 0, NULL, no_pair },
+        COMPOSE, { SK_ESC, NULL, NULL },
+        /* The same from the menu, for who cannot type Ctrl+]. */
+        { SK_CTRL | '_', NULL, NULL }, { 'm', NULL, NULL },
+        { 's', NULL, NULL }, { 's', NULL, NULL }
+    };
+    static const Step dialog[] = {
+        { SK_ALT | (SK_F1 + 6), NULL, NULL }, { '1', NULL, NULL }, COMPOSE,
+        { 'o', NULL, NULL }, { '"', NULL, NULL }, { 0, NULL, in_field },
+        { SK_ESC, NULL, NULL }
+    };
+
+    start();
+    RUN(s);
+    CHECK_STR(typed(), "\351\361\275\337");
+    RUN(dialog);
+    CHECK_STR(typed(), "\351\361\275\337");
     stop();
 }
 
@@ -252,6 +339,8 @@ int main(int argc, char **argv)
     GT_RUN(test_values);
     GT_RUN(test_calculator);
     GT_RUN(test_characters);
+    GT_RUN(test_more_characters);
+    GT_RUN(test_compose);
     GT_RUN(test_clipboard);
     GT_RUN(test_menu);
     GT_RUN(test_dialog);

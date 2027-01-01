@@ -7,6 +7,7 @@
 #include "gus.h"
 #include "gusscr.h"
 #include "gusmem.h"
+#include "guschar.h"
 #include "scr_int.h"
 #include <string.h>
 
@@ -18,6 +19,7 @@
 #define ST_CSI 2
 #define ST_G0 3
 #define ST_G1 4
+#define ST_G2 6
 #define ST_SKIP 5       /* rest of a CSI sequence that is not understood */
 
 #define NPARAM 8
@@ -40,6 +42,8 @@ static const struct {
     { "vt100", VT_REGION },
     { "vt102", VT_REGION | VT_LINES },
     { "vt220", VT_REGION | VT_LINES | VT_COUNT | VT_ERASE | VT_OFF |
+               VT_CURSOR },
+    { "vt420", VT_REGION | VT_LINES | VT_COUNT | VT_ERASE | VT_OFF |
                VT_CURSOR },
     { "ansi", VT_LINES | VT_COUNT | VT_ERASE | VT_REPEAT | VT_COLOR },
     { "xterm", 0xFF },
@@ -198,6 +202,38 @@ static void show_char(VTerm *vt, u8 ch)
     show_cell(vt, ch);
 }
 
+/* A byte above 127. Those from 128 to 159 are control characters where the
+ * terminal does not take UTF-8. What is broken counts as unknown. */
+static void high_byte(VTerm *vt, u8 c)
+{
+    u32 u;
+    int r;
+
+    if (vt->set == CH_AUTO) {
+        show_cell(vt, c);
+        return;
+    }
+    if (vt->single) {
+        vt->unknown++;
+        vt->single = 0;
+    }
+    if (vt->set != CH_UTF8) {
+        c = (u8)(c >= 160 ? ch_back(vt->set, c) : 0);
+        r = c != 0;
+    } else {
+        vt->wide[vt->nwide++] = c;
+        r = ch_get_utf8(vt->wide, vt->nwide, &u);
+        if (r == 0)
+            return;
+        vt->nwide = 0;
+        c = (u8)(r > 0 ? ch_from_unicode(u) : 0);
+    }
+    if (c == 0)
+        vt->unknown++;
+    else
+        show_cell(vt, c);
+}
+
 static void control(VTerm *vt, u8 c)
 {
     switch (c) {
@@ -259,6 +295,17 @@ static void escape(VTerm *vt, u8 c)
         break;
     case '=':
     case '>':
+        return;
+    case '*':                   /* the upper half of a VT220 and later */
+    case '.':
+        if (has(vt, VT_OFF))
+            vt->state = ST_G2;
+        return;
+    case '}':
+        (void)has(vt, VT_OFF);
+        return;
+    case 'N':
+        vt->single = (u8)has(vt, VT_OFF);
         return;
     default:
         vt->unknown++;
@@ -467,6 +514,14 @@ static void charset(VTerm *vt, u8 c)
 {
     u8 *g = vt->state == ST_G0 ? &vt->g0_graphics : &vt->g1_graphics;
 
+    if (vt->state == ST_G2) {
+        vt->state = ST_TEXT;
+        if (c == 'A' || c == '<')
+            vt->set = (u8)(c == 'A' ? CH_LATIN1 : CH_DEC);
+        else
+            vt->unknown++;
+        return;
+    }
     if (c != '0' && c != 'A' && c != 'B')
         vt->unknown++;
     *g = (u8)(c == '0');
@@ -482,6 +537,10 @@ void vterm_feed(VTerm *vt, const u8 *bytes, u16 n)
         c = *bytes++;
         if (c < 32 && c != ESC)
             vt->last = 0;
+        if (c < 128 && vt->nwide != 0) {
+            vt->nwide = 0;
+            vt->unknown++;
+        }
         if (c == ESC) {
             if (vt->state != ST_TEXT)
                 vt->unknown++;      /* the last one was cut short */
@@ -489,7 +548,12 @@ void vterm_feed(VTerm *vt, const u8 *bytes, u16 n)
         } else if (c < 32) {
             control(vt, c);
         } else if (vt->state == ST_TEXT) {
-            if (c != 127)
+            if (c >= 128)
+                high_byte(vt, c);
+            else if (vt->single && vt->set != CH_UTF8) {
+                vt->single = 0;
+                high_byte(vt, (u8)(c | 0x80));
+            } else if (c != 127)
                 show_char(vt, c);
         } else if (vt->state == ST_ESC) {
             escape(vt, c);
@@ -527,12 +591,14 @@ static int cell_matches(const ScrCell *t, const ScrCell *s,
     u8 color, d;
 
     const int solid = s->ch == SG_BLOCK && caps->colors; /* in reverse */
+    const u8 mark = (u8)(s->ch >= 128 && scr_marks &&
+                         scr_stand_in(s->ch) == CH_MARKED ? SCR_UNDER : 0);
 
     if (t->ch != s->ch &&
         t->ch != (solid ? ' ' : scr_tty_shows(s->ch, caps)))
         return 0;
     if (caps->colors == 0) {
-        d = (u8)((t->mono ^ s->mono) & 0x0F);
+        d = (u8)((t->mono ^ s->mono ^ mark) & 0x0F);
         if (s->ch == ' ')
             d &= SCR_UNDER | SCR_REVERSE;
         return d == 0;
@@ -543,7 +609,8 @@ static int cell_matches(const ScrCell *t, const ScrCell *s,
     d = (u8)((color ^ s->color) & 0x7F);
     if (s->ch == ' ')
         d &= 0x70;
-    return d == 0 && (t->mono & ~SCR_BOLD) == (solid ? SCR_REVERSE : 0);
+    return d == 0 && (t->mono & ~SCR_BOLD) ==
+        (solid ? SCR_REVERSE : mark);
 }
 
 int vterm_matches_screen(const VTerm *vt)

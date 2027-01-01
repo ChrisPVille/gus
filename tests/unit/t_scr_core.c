@@ -4,6 +4,7 @@
 #include "gusos.h"
 #include "gusscr.h"
 #include "scr_int.h"
+#include "guschar.h"
 #include "gtest.h"
 
 #define A1 SCR_ATTR(SC_PAIR(SC_WHITE, SC_BLUE), SCR_BOLD)
@@ -290,12 +291,13 @@ static void test_pc_keys(void)
         { 0x4900, 0, SK_PGUP }, { 0x5100, 0, SK_PGDN },
         { 0x8400, 4, SK_CTRL | SK_PGUP }, { 0x7600, 4, SK_CTRL | SK_PGDN },
         { 0x5200, 1, SK_SHIFT | SK_INS }, { 0x9200, 4, SK_CTRL | SK_INS },
-        { 0x5300, 0, SK_DEL }, { 0x4737, 0, '7' }, { 0x00E0, 0, 0xE0 },
+        { 0x5300, 0, SK_DEL }, { 0x4737, 0, '7' }, { 0x00E0, 0, 0xD3 },
         { 0x1F13, 4, SK_CTRL | 'S' }, { 0x1011, 4, SK_CTRL | 'Q' },
         { 0x0300, 4, 0 }
     };
     u16 i;
 
+    scr_chars_fill(CH_850);
     for (i = 0; i < GUS_COUNT(t); i++) {
         CHECK_EQ(scr_pc_key(t[i].bios, t[i].shift), t[i].key);
         if (scr_pc_key(t[i].bios, t[i].shift) != t[i].key)

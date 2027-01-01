@@ -47,8 +47,14 @@ int app_tell_only(u32 at)
 
 int app_tell_step(void *rd, u16 added)
 {
-    return (added & STEPS) == 0 ? app_tell(io_rd_tell((const IoRd *)rd))
-                                : GE_OK;
+    u32 at;
+
+    if ((added & STEPS) != 0)
+        return GE_OK;
+    at = io_rd_tell((const IoRd *)rd);
+    /* In the first buffer of an import in UTF-8 it can lie before 0: the
+     * text is moved into the room in front of it (gusioch.c). */
+    return app_tell(at > 0x7FFFFFFFUL ? 0 : at);
 }
 
 u32 app_file_size(const char *path)

@@ -634,7 +634,7 @@ int fn_scan_open(FnScan *s, const char *read, const char *path)
                                                              : FN_TEXT);
     s->head = s->kind == FN_GW;
     s->fresh = 1;
-    s->eof = s->cut = s->found = 0;
+    s->eof = s->cut = s->found = s->ntail = 0;
     /* A type may keep a state from line to line: it sees all, once. */
     s->count = (u8)(s->kind == FN_TYPE ? CN_YES : CN_NOT);
     s->counting = 0;
@@ -671,23 +671,47 @@ static int is_binary(const u8 *p, u16 n)
 static int refill(FnScan *s)
 {
     u8 *const at = s->raw.b + 4 + FN_CARRY;
+    u8 *const from = at - s->ntail;
     const u16 left = (u16)(s->end - s->pos);
+    u16 k;
     i16 n;
 
     count_to(s, s->pos);
-    memmove(at - left, s->pos, left);
+    memmove(from - left, s->pos, left);
+    memcpy(from, s->tail, s->ntail);
     n = os_read(s->f, at, FN_READ);
     if (n < 0)
         return n;
-    s->pos = s->counted = at - left;
+    k = (u16)(at + n - from);
+    s->end = at + n;
+    if (s->kind != FN_TYPE) {       /* (find_type: they keep their bytes) */
+        s->end = from + io_from_file(from, k, &s->ntail);
+        if ((u16)n < FN_READ) {
+            s->end += s->ntail;
+            s->ntail = 0;
+        }
+        memcpy(s->tail, s->end, s->ntail);
+    }
+    s->pos = s->counted = from - left;
     s->mark = s->seen = s->pos;
     s->body = s->fresh ? at : NULL;
     s->pos[-1] = '\n';
-    s->end = at + n;
     s->eof = (u16)n < FN_READ;
     s->done += (u16)n;
     if (s->fresh && is_binary(at, (u16)GUS_MIN((u16)n, SNIFF)))
         return GE_EOF;
+    if (s->end != from + k && s->count == CN_NOT && s->text->sink == NULL) {
+        /* From here on a place in the buffer does not say where that is in
+         * the file, which counting later needs: so the lines are counted
+         * now. */
+        if (!s->fresh) {
+            s->goal = s->cut ? s->cut_at : s->done - (u16)n - left;
+            s->count = CN_NOW;
+        } else {
+            s->count = CN_YES;
+            s->body = NULL;
+        }
+    }
     s->fresh = 0;
     return GE_BUSY;
 }
@@ -730,7 +754,7 @@ static int count_step(FnScan *s)
     if (s->done < s->goal)
         return n > 0 ? GE_BUSY : GE_EOF;
     s->count = CN_YES;
-    s->head = s->cut = s->eof = 0;
+    s->head = s->cut = s->eof = s->ntail = 0;
     s->pos = s->end = s->counted = at;
     return GE_BUSY;
 }

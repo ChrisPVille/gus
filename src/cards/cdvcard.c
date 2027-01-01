@@ -2,6 +2,7 @@
  * programs write as version 2.1 and 4.0). The text of a vCard is UTF-8, ours
  * is Latin-1. */
 #include "cd_int.h"
+#include "guschar.h"
 #include <string.h>
 
 #define VALUE REC_TEXT_MAX      /* longest value read */
@@ -104,29 +105,6 @@ static void unquote(char *s)
             s += 2;
         } else {
             *q++ = *s;
-        }
-    }
-    *q = 0;
-}
-
-/* UTF-8 to Latin-1 in place. Bytes that are no UTF-8 are taken for Latin-1;
- * what Latin-1 lacks becomes '?'. */
-static void from_utf8(char *s)
-{
-    u8 *p = (u8 *)s, *q = p;
-    int more, i;
-
-    while (*p) {
-        more = *p >= 0xF0 ? 3 : *p >= 0xE0 ? 2 : *p >= 0xC2 ? 1 : 0;
-        for (i = 1; i <= more; i++)
-            if ((p[i] & 0xC0) != 0x80)
-                break;
-        if (more == 0 || i <= more) {
-            *q++ = *p++;
-        } else {
-            *q++ = (u8)(more == 1 && *p <= 0xC3 ? (*p << 6 | (p[1] & 0x3F))
-                        : '?');
-            p += more + 1;
         }
     }
     *q = 0;
@@ -327,7 +305,7 @@ static int put_custom(Card *c, const char *name, char *params,
              n < sizeof label - 1; n++)
             label[n] = p[n];
         label[n] = 0;
-        from_utf8(label);
+        (void)io_text_import(label, sizeof label);
     }
     f = rec_field(c->draft->set, field);
     if (f < 0)
@@ -366,7 +344,7 @@ static int take_prop(Card *c, char *full, u16 size)
         name = p + 1;
     if (gus_strstr(params, "QUOTED-PRINTABLE", 1) != NULL)
         unquote(value);
-    from_utf8(value);
+    (void)io_text_import(value, (u16)(LINE_BYTES - (value - c->line)));
     if (is(name, "N")) {
         rc = put(c, CF_NAME, part(c, value, 0, ';'));
         if (rc == GE_OK) {
@@ -575,6 +553,17 @@ static void put_byte(Out *o, int c)
     o->col++;
 }
 
+/* A character above 127. */
+static void put_high(Out *o, u8 c)
+{
+    u8 b[3];
+    const int n = ch_put_utf8(b, c);
+    int i;
+
+    for (i = 0; i < n; i++)
+        put_byte(o, b[i]);
+}
+
 /* A text, with what has a meaning in values escaped. commas: they separate
  * values and stay. */
 static void put_text(Out *o, const char *s, int commas)
@@ -586,8 +575,7 @@ static void put_text(Out *o, const char *s, int commas)
             put_byte(o, '\\');
             put_byte(o, 'n');
         } else if ((u8)*s >= 0x80) {
-            put_byte(o, 0xC0 | (u8)*s >> 6);
-            put_byte(o, 0x80 | ((u8)*s & 0x3F));
+            put_high(o, (u8)*s);
         } else {
             put_byte(o, *s);
         }
@@ -610,8 +598,7 @@ static void begin_param(Out *o, const char *label)
     for (; *label; label++)
         if (*label != '"') {
             if ((u8)*label >= 0x80) {
-                put_byte(o, 0xC0 | (u8)*label >> 6);
-                put_byte(o, 0x80 | ((u8)*label & 0x3F));
+                put_high(o, (u8)*label);
             } else {
                 put_byte(o, *label);
             }

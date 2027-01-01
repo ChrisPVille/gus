@@ -117,6 +117,7 @@ int nt_scan(const char *path, NtInfo *info, u8 *buf)
         return f;
     io_rd_file(&r, f, buf, NT_BUF);
     r.whole = 1;
+    io_rd_chars(&r, IO_CH_KEEP, 0);
     while (info->title[0] == 0) {
         n = io_get_line(&r, line, sizeof line, &more);
         if (n == GE_TOOBIG)

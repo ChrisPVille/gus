@@ -15,6 +15,10 @@ void io_rd_file(IoRd *r, OsFile f, u8 *buf, u16 cap)
     r->sum_on = 0;
     r->sum_from = 0;
     r->tell = NULL;
+    r->chars = 0;
+#ifndef GUS_DOS
+    r->look = NULL;
+#endif
 }
 
 void io_rd_mem(IoRd *r, const u8 *data, u16 n)
@@ -53,6 +57,8 @@ static int rd_fill(IoRd *r)
 
     if (r->pos < r->len)
         return 1;
+    if (r->chars & 3)
+        return io_rd_next(r);
     rd_sum(r);
     if (r->eof || r->err != GE_OK || r->f < 0 ||
         (r->whole && r->len > 0 && r->len < r->cap)) {
@@ -179,7 +185,7 @@ i16 io_get_line(IoRd *r, char *dst, u16 size, int *more)
 
 u32 io_rd_tell(const IoRd *r)
 {
-    return r->offset + r->pos;
+    return r->offset + ((r->chars & 3) && r->pos == r->len ? r->rest : r->pos);
 }
 
 int io_rd_err(const IoRd *r)
@@ -198,6 +204,7 @@ void io_wr_file(IoWr *w, OsFile f, u8 *buf, u16 cap)
     w->sum_on = 0;
     w->sum_from = 0;
     w->tell = NULL;
+    w->chars = 0;
 }
 
 void io_wr_mem(IoWr *w, u8 *buf, u16 cap)
@@ -244,6 +251,13 @@ int io_flush(IoWr *w)
 
 void io_putc(IoWr *w, int c)
 {
+    u8 high;
+
+    if (w->chars != 0 && (c & 0x80)) {
+        high = (u8)c;
+        io_wr_text(w, &high, 1);
+        return;
+    }
     if (w->err != GE_OK)
         return;
     if (w->len >= w->cap) {
@@ -262,6 +276,10 @@ void io_write(IoWr *w, const void *src, u16 n)
 {
     const u8 *s = (const u8 *)src;
 
+    if (w->chars != 0) {
+        io_wr_text(w, s, n);
+        return;
+    }
     while (n > 0 && w->err == GE_OK) {
         u16 k = (u16)(w->cap - w->len);
 

@@ -26,6 +26,7 @@ int cd_import(Doc *d, OsFile f, int fmt, int ui, u16 *added, u16 *unknown)
     if (buf == NULL)
         return GE_NOMEM;
     io_rd_file(&r, f, buf, BUF);
+    io_tags = 0;
     if (ui)
         app_tell_begin(tui_str(STR_CD_IMPORT), tui_str(STR_CD_IMPORTING),
                        app_open_size(f));

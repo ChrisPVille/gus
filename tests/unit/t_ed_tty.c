@@ -176,6 +176,90 @@ static void test_keys(void)
     eh_close();
 }
 
+/* Typed on a UTF-8 terminal: one character each in the text and on the screen,
+ * and what GUS has not says so and types nothing (UX-009). */
+static void test_accents(void)
+{
+    EdView *v;
+
+    tt_set = CH_UTF8;
+    v = start();
+    keys("caf\303\251 \342\202\254""5");
+    CHECK_STR(eh_text(v), "caf\351 \2005|");
+    tui_update();
+    CHECK_EQ(vterm_cell(&tt_vt, v->x + 3, 1)->ch, 0xE9);
+    CHECK_EQ(vterm_cell(&tt_vt, v->x + 5, 1)->ch, 0x80);
+    keys("\177\177\177\177");
+    CHECK_STR(eh_text(v), "caf|");
+    keys("\305\231");
+    CHECK_STR(eh_text(v), "caf|");
+    CHECK_STR(tui_stat_msg, "GUS has no character for U+0159");
+    CHECK(eh_ok());
+    eh_close();
+    /* A strict one sees the letters without their accents, not "?". */
+    tt_set = CH_ASCII;
+    v = start();
+    eh_add("caf\351 na\357ve", 0, 0);
+    tui_update();
+    CHECK_EQ(vterm_cell(&tt_vt, v->x + 3, 1)->ch, 'e');
+    CHECK_EQ(vterm_cell(&tt_vt, v->x + 7, 1)->ch, 'i');
+    /* And a byte that it should not send is told, once. */
+    keys("\351");
+    CHECK(strncmp(tui_stat_msg, "The terminal sends 8-bit", 24) == 0);
+    eh_close();
+    tt_set = CH_AUTO;
+}
+
+/* A French paragraph on a VT100: what the marks of stand-ins cost, and the name
+ * of the one under the cursor on the last line. */
+static void test_marks(void)
+{
+    static const char text[] = "Le th\351\342tre fran\347ais a \351t\351 "
+        "r\351nov\351 l'\351t\351 dernier; la sc\350ne, tr\350s ab\356m\351e, "
+        "a \351t\351 refaite o\371 elle \351tait, et l'on y joue d\351j\340.";
+    u32 key[2], page[2];
+    EdView *v;
+    int on, i;
+
+    tt_set = CH_ASCII;
+    for (on = 0; on < 2; on++) {
+        scr_marks_set(on);
+        v = start();
+        eh_add(text, 0, 0);
+        ed_goto(v, 0);
+        tui_update();
+        keys("x");
+        (void)sent();
+        for (i = 0; i < 5; i++)
+            keys("x");
+        key[on] = sent() / 5;
+        scr_invalidate();
+        tui_update();
+        page[on] = sent();
+        CHECK(vterm_matches_screen(&tt_vt));
+        i = vterm_cell(&tt_vt, v->x + 11, 1)->mono;
+        CHECK_EQ(vterm_cell(&tt_vt, v->x + 11, 1)->ch, 'e');
+        CHECK_EQ(i, on ? SCR_UNDER : 0);
+        /* On it the last line says what it is; the mark is not needed. */
+        ed_goto(v, 11);
+        tui_update();
+        for (i = 0; i < 50 && !tui_settled(); i++)
+            tui_step(0);
+        tui_update();
+        CHECK(tk_shows(23, "{e'} e acute"));
+        keys("\033[C\033[C\033[C");
+        for (i = 0; i < 50 && !tui_settled(); i++)
+            tui_step(0);
+        CHECK(!tk_shows(23, "{e'}"));
+        eh_close();
+    }
+    printf("a key before 20 stand-ins: %lu bytes, %lu with marks; "
+           "the screen anew: %lu and %lu\n", (unsigned long)key[0],
+           (unsigned long)key[1], (unsigned long)page[0],
+           (unsigned long)page[1]);
+    tt_set = CH_AUTO;
+}
+
 /* A page with a bit of everything. */
 static void golden(const char *name, int tty)
 {
@@ -237,6 +321,8 @@ int main(int argc, char **argv)
     GT_RUN(test_budget);
     GT_RUN(test_scroll);
     GT_RUN(test_keys);
+    GT_RUN(test_accents);
+    GT_RUN(test_marks);
     GT_RUN(test_golden);
     tk_end();
     return GT_END();

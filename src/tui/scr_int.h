@@ -39,6 +39,32 @@ int scr_alike(const ScrCell *a, const ScrCell *b);
 #define SCR_SAME(a, b) ((a)->ch == (b)->ch && (((a)->mono == (b)->mono && \
     (a)->color == (b)->color) || scr_alike(a, b)))
 
+/* ---- characters above 127 (scr_chars.c) ---- */
+/* For each character from 128 on what is sent for it, in the codes of the
+ * screen's set (of CH_UTF8: itself). 32..126 is a stand-in. Filled by the
+ * driver when it opens; here since painting must not load an overlay. */
+extern u8 scr_out[128];
+extern u8 scr_charset;      /* the setting: CH_*, CH_AUTO = find out */
+extern u8 scr_marks;        /* stand-ins are marked: underlined, or a colour */
+/* What c (from 128 on) is on the screen: itself, a stand-in that misleads
+ * nobody (straight quotes, a hyphen for a dash, a blank), or one to be marked. */
+#define CH_REAL 0
+#define CH_PLAIN 1
+#define CH_MARKED 2
+int scr_stand_in(u8 c);
+/* The character that the cursor is on, 0 if it is hidden. */
+u8 scr_at_cursor(void);
+/* Fills the table for a set. */
+void scr_chars_fill(int set);
+void scr_chars_pc(void);
+/* For scr_chars_fill(): ASCII with the four signs of the graphics set of a
+ * VT100. scr_dec_sign() has their codes there, with the upper bit set. */
+#define CH_VT100 0x80
+u8 scr_dec_sign(u8 c);
+/* Brings the terminal up to date and sends again what is above 127, as the
+ * table has changed. */
+void scr_chars_again(void);
+
 /* ---- between scr_core.c and scr_move.c ---- */
 /* Rows of the virtual screen, and of what the terminal shows. */
 extern ScrCell **scr_vrow, **scr_srow;
@@ -75,6 +101,7 @@ int scr_tty_caps(const char *name, ScrCaps *caps);
 /* While set, scr_drv_tty only reads, and writes what scr_tty_raw() is given. */
 extern u8 scr_tty_mute;
 void scr_tty_raw(const u8 *s, u16 n);
+void scr_tty_char(u8 ch);   /* one from 128 on */
 /* Adds text, goes back n characters, begins a new line. */
 void scr_lin_text(const char *s, int n);
 void scr_lin_back(int n);

@@ -47,6 +47,7 @@ int wr_format_of(const char *path)
 int wr_read(TxDoc **out, IoRd *r, int fmt, int reflow)
 {
     *out = NULL;
+    io_tags = 0;
     switch (fmt) {
     case WF_GW:
         return tx_gw_load(out, r);

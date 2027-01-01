@@ -26,11 +26,19 @@ Type a formula as in Calc, with or without =, and press Enter. The result is add
 Insert puts the result where you were and closes the calculator. Copy puts it on the clipboard. Enter on a line of the list brings its formula back, to be changed. The list is kept until you leave GUS.
 
 @topic accessories.chars Characters
-@index special characters, accents, umlauts, symbols
+@index special characters, accents, umlauts, symbols, compose, euro
 @for acc.characters DLG_ACC_CHARS
-The table has all characters of GUS. Choose one with the arrow keys and press Enter: it is typed where you were. Ctrl+PgUp and Ctrl+PgDn change between letters and signs and the accents and symbols.
+The table has all characters of GUS. Choose one with the arrow keys and press Enter: it is typed where you were. The line at the bottom names the key for the other page: letters and signs, or accents and symbols.
 
-Below the table is the name of the character. A terminal that does not have it shows a question mark, but the character is right in your document.
+Below the table is the name of the character, and the two signs that make it with Compose: {e'} is an e and an acute accent. To type it without the table, press Ctrl+] (or choose Compose in the accessories), then e and '. Either of the two may come first.
+
+  a ` ' ^ ~ " *   accents: grave, acute, circumflex, tilde, two dots, ring
+  c ,  o /  s s   cedilla, stroke, sharp s
+  e =  L -  Y =   euro, pound, yen
+  1 2  1 4  3 4   one half, one quarter, three quarters
+  < <  > >        French quotes
+
+A character that this terminal or this code page does not have is shown as another that looks like it, underlined, or in magenta on a PC: an e for e acute. With the cursor on it the last line says what it is. In the document it is right, and it is printed right. Character set and Mark look-alikes in the [[settings|settings]] are about this.
 
 @topic accessories.clip Clipboard History
 @index paste, copy

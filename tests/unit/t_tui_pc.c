@@ -346,10 +346,74 @@ static void test_keys(void)
         CHECK_EQ(scr_pc_key(k[i].bios, k[i].shift), k[i].key);
 }
 
+/* One line of each code page: characters, what video memory gets for them, and
+ * what stands there for a character that the page has not. The codes are those
+ * of the tables that IBM and Microsoft print for 437, 850 and 858. */
+typedef struct Page {
+    const char *name;
+    const char *chars;
+    const char *codes;
+    u8 none;                    /* a key with this code is no character of GUS */
+} Page;
+static const Page pages[] = {
+    { "437", "\351\374\361\311\344\247\266\225\310\200\243\260\337",
+      "\202\201\244\220\204\025\024\007EE\234\370\341", 0xE9 },
+    { "850", "\351\374\361\311\344\247\266\225\310\200\243\260\337",
+      "\202\201\244\220\204\365\364\007\324E\234\370\341", 0xD5 },
+    { "858", "\351\374\361\311\344\247\266\225\310\200\243\260\337",
+      "\202\201\244\220\204\365\364\007\324\325\234\370\341", 0xCD },
+    { "ascii", "\351\374\361\225", "eun*", 0x82 }
+};
+
+static void test_pages(void)
+{
+    TuiWin *w;
+    const Page *p;
+    u16 i, k;
+    int c;
+
+    for (i = 0; i < GUS_COUNT(pages); i++) {
+        p = &pages[i];
+        scr_charset_set(p->name);
+        start(25, 0, 0);
+        w = tk_pane(0, 0, 1, 80, 23, TW_DOC);
+        drain();
+        for (k = 0; p->chars[k]; k++)
+            scr_put(10 + k, 5, (u8)p->chars[k], SCR_ATTR(0x07, 0));
+        scr_flush();
+        for (k = 0; p->chars[k]; k++)
+            CHECK_EQ(video[(5 * 80 + 10 + k) * 2], (u8)p->codes[k]);
+        /* A stand-in has a colour of its own: light magenta on black. */
+        scr_put(10, 6, 0xC8, SCR_ATTR(0x07, 0));
+        scr_put(11, 6, 0x93, SCR_ATTR(0x07, 0));
+        scr_put(12, 6, 0xC8, SCR_ATTR(0x70, 0));
+        scr_flush();
+        k = (u16)(i == 0 || i == 3);
+        CHECK_EQ(video[(6 * 80 + 10) * 2 + 1], k ? 0x0D : 0x07);
+        CHECK_EQ(video[(6 * 80 + 11) * 2 + 1], 0x07);
+        CHECK_EQ(video[(6 * 80 + 12) * 2 + 1], k ? 0x75 : 0x70);
+        /* The keyboard gives what the screen takes. */
+        for (c = 128; c < 256; c++)
+            if (scr_out[c - 128] >= 128)
+                CHECK_EQ(scr_pc_key(scr_out[c - 128], 0), c);
+        CHECK_EQ(scr_pc_key(0xFF, 0), 0xA0);
+        kbd[0] = p->none;
+        nkbd = 1;
+        panes[0].last = 0;
+        drain();
+        CHECK_EQ(panes[0].last, 0);
+        CHECK(tk_shows(24, "GUS does not have this character"));
+        tui_win_close(w);
+        stop();
+    }
+    scr_charset_set("auto");
+}
+
 int main(int argc, char **argv)
 {
     tk_main(argc, argv);
     GT_RUN(test_keys);
+    GT_RUN(test_pages);
     GT_RUN(test_lines);
     GT_RUN(test_pointer);
     GT_RUN(test_mouse_actions);

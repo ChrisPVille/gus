@@ -27,7 +27,8 @@ void scr_pc_cell(const ScrCell *c, int mono_card, u8 *pair)
 {
     u8 a = c->color;
 
-    pair[0] = c->ch < 32 ? sg_437[c->ch] : c->ch;
+    pair[0] = c->ch < 32 ? sg_437[c->ch]
+        : c->ch < 128 ? c->ch : scr_out[c->ch - 128];
     if (mono_card) {
         a = 0x07;
         if (c->mono & SCR_REVERSE)
@@ -39,6 +40,12 @@ void scr_pc_cell(const ScrCell *c, int mono_card, u8 *pair)
         if (c->mono & SCR_BLINK)
             a |= 0x80;
     }
+    /* A color card cannot underline: what stands for another character is
+     * magenta, light on dark grounds. */
+    if (c->ch >= 128 && scr_marks && scr_stand_in(c->ch) == CH_MARKED)
+        a = (u8)(mono_card ? a ^ (a & 0x70 ? 0x08 : 0x06)
+                 : (a & 0xF0) | ((a & 0x70) == 0x70 || (a & 0x70) == 0x30
+                                 ? 5 : 13));
     pair[1] = a;
 }
 
@@ -62,6 +69,7 @@ static void p_clear(ScrAttr fill)
     ScrCell c;
     int x, y;
 
+    scr_chars_pc();
     c.ch = ' ';
     c.mono = SCR_ATTR_MONO(fill);
     c.color = SCR_ATTR_COLOR(fill);
@@ -184,6 +192,14 @@ u16 scr_pc_key(u16 bios, u8 shift)
         return SK_ESC;
     case 127:
         return SK_CTRL | SK_BKSP;
+    case 255:                   /* the no-break space of all code pages */
+        return 0xA0;
+    }
+    if (c >= 128) {             /* what the screen shows as this code */
+        for (i = 0; i < 128; i++)
+            if (scr_out[i] == c)
+                return (u16)(i + 128);
+        return 0;
     }
     return (u16)(c < 32 ? SK_CTRL | (c + 64) : c);
 }
@@ -236,16 +252,19 @@ static int p_read(ScrEvent *ev, u16 timeout_ms)
 {
     u32 start = os_ticks();
     u16 bios, key;
+    int lost;
 
     for (;;) {
         /* With a mouse to watch, only look at the keyboard. */
         bios = os_kbd_read((u16)(vid.has_mouse ? 0 : timeout_ms));
         if (bios != 0) {
             key = scr_pc_key(bios, os_kbd_shift());
-            if (key != 0) {
+            lost = (u8)bios >= 128 && ((u8)bios != 0xE0 || bios < 0x100);
+            if (key != 0 || lost) {
                 memset(ev, 0, sizeof *ev);
-                ev->type = SCR_EV_KEY;
+                ev->type = (u8)(key != 0 ? SCR_EV_KEY : SCR_EV_NOCHAR);
                 ev->key = key;
+                ev->x = (i16)-(key == 0);
                 return 1;
             }
         } else if (poll_mouse(ev)) {

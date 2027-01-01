@@ -143,7 +143,7 @@ static const u32 *hit[TX_HITS];     /* ends of the blocks with odd bytes */
 #define NOTE if (is_mark[*p++]) *out++ = p - 1
 
 /* Adds the marks in the first n (> 0) blocks of hit to a list. */
-static APART const u8 **note_marks(const u8 **out, u16 n)
+static APART const u8 **note_marks(TxIndex *ix, const u8 **out, u16 n)
 {
     const u32 add = tx_word_const[0], fold = tx_word_const[1];
     const u32 sub = tx_word_const[2], test = tx_word_const[3];
@@ -162,6 +162,8 @@ static APART const u8 **note_marks(const u8 **out, u16 n)
                 continue;
             /* All four: bytes that take from or carry into the next one up
              * can hide a mark there, though they always show themselves. */
+            if (w[-1] & 0x80808080UL)
+                ix->high = 1;
             p = (const u8 *)(w - 1);
             NOTE;
             NOTE;
@@ -198,6 +200,7 @@ APART void tx_index(TxIndex *ix, const u8 *p, u16 blocks, GusSum *sum)
     b = sum->b;
 #endif
 
+    ix->high = 0;
     do {
         x = *w++;
         SUM_WORD;
@@ -224,7 +227,7 @@ APART void tx_index(TxIndex *ix, const u8 *p, u16 blocks, GusSum *sum)
     } while (w != stop);
     ix->to = (const u8 *)w;
     if (out != hit)
-        last = note_marks(last, (u16)(out - hit));
+        last = note_marks(ix, last, (u16)(out - hit));
     *last = ix->to;
 #if TX_INDEX_SUMS
     sum->a = a;
@@ -518,6 +521,7 @@ int tx_bld_end(TxBld *b, int rc, TxDoc **out)
     tx_seek(t, t->len - 1);
     mem_free(tx_dir_remove(t));
     tx_cmts_loaded(b->d);
+    t->high = 1;                /* not known */
     *out = b->d;
     return GE_OK;
 }
@@ -589,6 +593,32 @@ void tx_walk_take(TxWalk *w, u16 k)
     w->off = (u16)(w->off + k);
     w->left = (u16)(w->left - k);
     w->pos += k;
+}
+
+u32 tx_find_high(const TxStore *t, u32 pos)
+{
+    TxWalk k;
+    const u8 *p, *q, *end;
+    u16 n;
+
+    tx_walk_begin(&k, t);
+    k.pos = pos;
+    while (k.pos < t->len) {
+        /* The chunk in one or two pieces, whatever its runs. */
+        walk_open(&k);
+        for (n = k.chars; k.off < n; k.off = (u16)(k.off + (end - p))) {
+            p = k.base + HEAD + k.off + (k.off < k.gap ? 0 : k.room);
+            end = p + (k.off < k.gap ? GUS_MIN(k.gap, n) : n) - k.off;
+            q = io_high(p, end);
+            k.pos += (u16)(q - p);
+            if (q != end) {
+                tx_walk_drop(&k);
+                return k.pos;
+            }
+        }
+        tx_walk_drop(&k);
+    }
+    return k.pos;
 }
 
 u16 tx_walk_pattr(TxWalk *w)
@@ -669,7 +699,8 @@ void tx_put(IoWr *w, const u8 *s, u16 n)
 {
     u8 *q;
 
-    if (w->err != GE_OK || n > w->cap - w->len) {
+    if (w->err != GE_OK || w->chars != 0 ||
+        n > w->cap - w->len) {
         io_write(w, s, n);
         return;
     }

@@ -249,6 +249,12 @@ static int one_of(const char *value, const char *a, const char *b)
 }
 #endif
 
+static void set_charset(void)
+{
+    (void)scr_charset_set(app_setting("screen.charset", "auto"));
+    scr_marks_set(app_setting_num("screen.marks", 1) != 0);
+}
+
 void app_apply_look(void)
 {
     const ScrCaps *c = scr_caps();
@@ -262,6 +268,7 @@ void app_apply_look(void)
     if (tui_keymap_set(app_setting("keymap", "auto")) != GE_OK)
         tui_keymap_set("modern");       /* "auto" */
     tui_date_dmy = app_setting("date.order", "")[0] == 'd';
+    set_charset();
 }
 
 /* Start-up reserves the working memory; making it resident takes seconds
@@ -320,6 +327,7 @@ int app_start(const ScrDriver *drv)
     int r;
 
     set_term();
+    set_charset();
     r = tui_init(drv);
     if (r != GE_OK)
         return r;
@@ -465,6 +473,7 @@ int app_main(int argc, char **argv)
         mem_swap_start(swap_limit());
     fm_arith_find(app_find_fpu);
     (void)pr_charset_set(app_setting("print.charset", "auto"));
+    io_text_set(app_setting("export.charset", "utf8"));
     r = a.mode == APP_BATCH ? run_batch(&a, argc, argv)
                             : run_session(&a, argc, argv);
     app_reset();

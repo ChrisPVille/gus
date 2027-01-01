@@ -1,12 +1,12 @@
 gus-screen 1
 size 80 24
-cursor 30 4
+cursor 30 3
 text
 |  File  View  Tools  Window  Help                                               |
-|----------------------------------- GUS Desk -----------------------------------|
-| Thursday+------------------------- Settings -------------------------+ Example |
-|         | + Screen and keys ---------------------------------------+ |         |
-| Recent d| | Terminal type:   Automatic    v  (from the next start) | |         |
+|---------+------------------------- Settings -------------------------+---------|
+| Thursday| + Screen and keys ---------------------------------------+ | Example |
+|         | | Terminal type:   Automatic    v  (from the next start) | |         |
+| Recent d| | Character set:   Automatic    v  [X] Mark look-alikes  | |         |
 | plan.toy| | Theme:           Automatic    v                        | |         |
 | budget.g| | Key map:         Automatic    v                        | |         |
 |         | | Esc key:         Automatic    v  Flow control: Auto   v| |         |
@@ -28,10 +28,10 @@ text
 | PF1 Menu  PF2 Help                                                             |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
-|.ddddddddcccccccccccccccccccccccccc.dddddddddcccccccccccccccccccccccccc.........|
-|.........c.c.................cccccccccccccccccccccccccccccccccccccccc.c.........|
-|.ddddddddc.c.d................aaaaaaaaaeeeee........................c.c.........|
+|ccccccccccccccccccccccccccccccccccc.dddddddddccccccccccccccccccccccccccccccccccc|
+|.ddddddddc.c.................cccccccccccccccccccccccccccccccccccccccc.c.........|
+|.........c.c.d................aaaaaaaaaeeeee........................c.c.........|
+|.ddddddddc.c.d................ffffffffffffff...........d............c.c.........|
 |.........c.c..d...............ffffffffffffff........................c.c.........|
 |.aaaaaaaac.c.d................ffffffffffffff........................c.c.........|
 |.........c.c.d................ffffffffffffff..d.............ffffffffc.c.........|

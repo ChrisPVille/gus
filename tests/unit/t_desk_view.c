@@ -95,6 +95,34 @@ static void test_wrap(void)
     td_end();
 }
 
+/* UTF-8 is one column a character, also where a piece of the file ends. */
+static void test_chars(void)
+{
+    static char text[1200];
+    int i;
+
+    gus_strlcpy(text, "x", sizeof text);
+    for (i = 0; i < 300; i++)
+        gus_strlcat(text, "\xC3\xA9", sizeof text);
+    gus_strlcat(text, "#\nna\xC3\xAFve \xC5\x99\n", sizeof text);
+    td_write("utf.txt", text);
+    td_mem();
+    desk_view("utf.txt");
+    tui_update();
+    CHECK(tk_shows(3, "x\xE9\xE9\xE9"));
+    CHECK(tk_shows(6, "\xE9\xE9#") || tk_shows(7, "\xE9\xE9#"));
+    CHECK(dt_sees("na\xEFve ?"));
+    CHECK(tk_consistent());
+    tk_type('w');
+    CHECK(tk_shows(3, "x\xE9\xE9\xE9"));
+    CHECK(tk_shows(4, "na\xEFve ?"));
+    for (i = 0; i < 300 && !dt_sees("\xE9#"); i++)
+        tk_type(SK_RIGHT);
+    CHECK(i < 300);
+    CHECK(tk_consistent());
+    td_end();
+}
+
 static void test_binary(void)
 {
     static u8 b[600];
@@ -194,6 +222,7 @@ int main(int argc, char **argv)
     td_main(argc, argv);
     GT_RUN(test_text);
     GT_RUN(test_wrap);
+    GT_RUN(test_chars);
     GT_RUN(test_binary);
     GT_RUN(test_odd);
     GT_RUN(test_big);

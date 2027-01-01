@@ -4,6 +4,8 @@
 # names them, and what they are called.
 string STR_X_TYPES "pdf|PDF document\nps|PostScript\neps|Encapsulated PostScript (EPS)\npcl|PCL, for LaserJet printers\nprn|Pages for a line printer\nmd|Markdown\ntxt|Plain text\nrtf|Rich Text Format (RTF)\ntex|LaTeX source\ntr|troff source\ngw|Document of Write\ncsv|Comma-separated values (CSV)\ntsv|Tab-separated values (TSV)\nwk1|1-2-3 worksheet (WK1)\nslk|SYLK spreadsheet (SLK)\ndbf|dBase III table (DBF)\nvcf|vCard contacts (VCF)\nics|iCalendar (ICS)\nbmp|Bitmap picture (BMP)\npbm|Portable bitmap (PBM)\npcx|Paintbrush picture (PCX)\nxbm|X11 bitmap (XBM)"
 string STR_X_SIZES "320 x 240 dots\n640 x 480 dots\n1024 x 768 dots"
+string STR_X_SETS "ASCII, tags like {e'}\nWindows (1252)\nDOS, code page 437\nDOS, code page 850\nUTF-8"
+string STR_X_TAGS "%u characters that GUS does not have were kept as their numbers, such as {u+0159}"
 string STR_X_WIDTH "Lines can have 20 to 250 characters; 0 keeps each paragraph on one line."
 string STR_X_WRITTEN "Exported %s"
 
@@ -22,6 +24,8 @@ dialog DLG_EXPORT "" 72 21
   combo  ID_X_DOT     41  6 24
   label  ID_X_FORMS   41  5 27 "Pa&ges:"
   combo  ID_X_FORM    41  6 27
+  label  ID_X_CHARSS  41  6 27 "Character &set:"
+  combo  ID_X_CHARS   41  7 27
   label  ID_X_VIEWS   41  8 27 "S&uggestions:"
   combo  ID_X_VIEW    41  9 16
   text   ID_X_NOTE    41 10 27 2 ""

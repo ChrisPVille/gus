@@ -3,7 +3,7 @@
  *
  * The cache is a text file, .index (on DOS INDEX.DAT):
  *
- *     %gus notes-index 1 <sort>
+ *     %gus notes-index 2 <sort>
  *     <file> TAB <size> TAB <mtime> TAB <flags> TAB <title> TAB <tags> TAB
  *         <links as 8 hexadecimal digits each>
  *     %end <notes>
@@ -13,7 +13,7 @@
 #include "nt_int.h"
 #include <string.h>
 
-#define HEAD "%gus notes-index 1 "
+#define HEAD "%gus notes-index 2 "
 
 typedef struct NtId {
     MemH h;                     /* NtRec; 0: the number is free */

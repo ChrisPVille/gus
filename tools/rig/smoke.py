@@ -33,6 +33,7 @@ class Screen:
         self.unknown = set()
         self.text = codecs.getincrementaldecoder("utf-8")("replace")
         self.rest = ""
+        self.reply = b""           # what the terminal says to a question
 
     def row(self, y):
         return "".join(self.cell[y]).rstrip()
@@ -151,6 +152,10 @@ class Screen:
         elif final == "X":                  # erases, the cursor stays
             end = min(self.x + one, self.cols)
             self.cell[self.y][self.x:end] = [" "] * (end - self.x)
+        elif final == "n" and n[0] == 6:    # where is the cursor?
+            self.reply += b"\033[%d;%dR" % (self.y + 1, min(self.x, self.cols - 1) + 1)
+        elif final == "c":                  # what are you? A VT220
+            self.reply += b"\033[?62;1;2;6c"
         elif final not in "hl":
             self.unknown.add(m.group(0)[1:])
 
@@ -180,6 +185,9 @@ class Smoke:
     def output(self, data):
         self.raw += data
         self.screen.feed(data)
+        if self.screen.reply:
+            self.write(self.screen.reply)
+            self.screen.reply = b""
         if data:
             self.quiet = 0
             return
@@ -540,6 +548,16 @@ XTERM = [
     (("Save the changes", "Untitled"), b"n"),
 ]
 
+# Letters with accents: a terminal with UTF-8, and the code page of DOS, for which
+# emu2 translates both ways.
+ACCENTS = [
+    (("GUS Desk", "Recent documents"), b"\x0e"),
+    (("New Document", "Write"), b"\r"),
+    ("INS", "na\u00efve caf\u00e9, \u00bd \u00b0".encode()),
+    ("na\u00efve caf\u00e9, \u00bd \u00b0", b"\033x"),
+    (("Save the changes", "Untitled"), b"n"),
+]
+
 # The line has flow control: Ctrl+S, meant as Save, stops the output. When it
 # goes on, the last line says what happened.
 HELD = [
@@ -569,6 +587,7 @@ def host_keys(gus, d, env, show):
         return bad
 
     return run("xterm", "", saving(b"\x13", b"\x17", b"\x11", "Ctrl+W closes now. Save is Ctrl+S")) or run("xterm", "", XTERM) or \
+        run("xterm", "", ACCENTS) or \
         run("vt100", "keymap=classic\n", saving(b"\x17", b"\033-", b"\033x")) or \
         run("vt100", "flow=on\n", saving(b"\033-", b"\x17", b"\033x")) or \
         run("vt100", "flow=on\n", HELD)
@@ -596,7 +615,7 @@ MOST_AGAIN = 20
 
 # A whole session in these modules, with export where there is one.
 # The same session differs by some 7 loads from run to run.
-MOST_IN = {"plan": 300, "show": 290, "cal": 300, "chart": 430, "sugg": 310, "exchange": 150}
+MOST_IN = {"plan": 300, "show": 300, "cal": 300, "chart": 430, "sugg": 310, "exchange": 150}
 
 def logged(d, env):
     """env with a log of the DOS calls, and its name."""
@@ -743,6 +762,8 @@ def dos(build, show):
     env = {"EMU2_DRIVE_C": d, "EMU2_DEFAULT_DRIVE": "C", "EMU2_CWD": "C:\\",
            "TERM": "xterm", "PATH": os.environ["PATH"], "HOME": d}
     if on_pty([emu, "GUS.EXE"], d, env, 25, scenario(PC), show, 60):
+        return 1
+    if on_pty([emu, "GUS.EXE"], d, env, 25, ACCENTS, show, 60):
         return 1
     # Alt+X leaves from anywhere.
     if on_pty([emu, "GUS.EXE"], d, env, 25,

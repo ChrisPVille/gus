@@ -699,7 +699,7 @@ static int text_word(Rtf *z, int w)
         0x2014, 0x2013, 0x2022, 0x2018, 0x2019, 0x201C, 0x201D, ' ', ' '
     };
     const int body = z->g.dest == D_BODY;
-    char buf[4];
+    char buf[WR_CHAR];
 
     switch (w) {
     case W_PAR:
@@ -818,7 +818,7 @@ static int page_word(Rtf *z, int w, i32 n)
 
 static void unicode(Rtf *z, i32 n)
 {
-    char buf[4];
+    char buf[WR_CHAR];
     u32 code = n < 0 ? (u32)(n + 65536L) : (u32)n;
 
     z->skip = z->g.uc;
@@ -884,7 +884,7 @@ static void do_word(Rtf *z, const char *name, i32 n, int has)
 
 static void do_char(Rtf *z, u8 c)
 {
-    char buf[4];
+    char buf[WR_CHAR];
 
     z->star = 0;
     if (z->over > 0 || z->g.dest == D_SKIP)

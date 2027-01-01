@@ -17,6 +17,13 @@ typedef struct Choice {
 static Choice choices[] = {
     { ID_SET_TERM, "term",
       "auto\nvt100\nvt102\nvt220\nansi\nxterm\nlinear", STR_SET_TERMS },
+#ifdef GUS_DOS
+    { ID_SET_CHARS, "screen.charset", "auto\n437\n850\n858\nascii",
+      STR_SET_PAGES },
+#else
+    { ID_SET_CHARS, "screen.charset", "auto\nascii\nlatin1\ndec\ndec7\nutf8",
+      STR_SET_CHARS },
+#endif
     { ID_SET_THEME, "theme", "auto\nmono\nblue\ndark\nplain", STR_SET_THEMES },
     { ID_SET_KEYS, "keymap", "auto\nmodern\nclassic\nwordstar\nlotus",
       STR_SET_KEYS },
@@ -126,6 +133,11 @@ static int helper_on(void)
     return app_setting_num("calc.helper", 1) != 0;
 }
 
+static int marks_on(void)
+{
+    return app_setting_num("screen.marks", 1) != 0;
+}
+
 void dk_settings(void)
 {
     TuiDlg *d = tui_dlg_create(DLG_SETTINGS, set_proc, NULL);
@@ -144,6 +156,7 @@ void dk_settings(void)
         tui_dlg_set_text(d, fields[i].id, app_setting(fields[i].key, ""));
     tui_dlg_set_num(d, ID_SET_DAYS, dk_days());
     tui_dlg_set_check(d, ID_SET_HELPER, helper_on());
+    tui_dlg_set_check(d, ID_SET_MARKS, marks_on());
 #if defined(__NetBSD__) && defined(__m68k__)
     tui_dlg_set_text(d, ID_SET_FPU, tui_str(fpu_state()));
 #endif
@@ -166,6 +179,8 @@ void dk_settings(void)
         store_days(d, &status);
         if (tui_dlg_get_check(d, ID_SET_HELPER) != helper_on())
             store("calc.helper", helper_on() ? "0" : "1", &status);
+        if (tui_dlg_get_check(d, ID_SET_MARKS) != marks_on())
+            store("screen.marks", marks_on() ? "0" : "1", &status);
     }
     tui_dlg_free(d);
     if (id == IDOK) {

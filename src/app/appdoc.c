@@ -349,6 +349,13 @@ int app_doc_complete(const char *path)
     return GE_OK;
 }
 
+void app_import_tags(void)
+{
+    if (io_tags > 0)
+        app_notifyf(tui_str(STR_X_TAGS), (unsigned)io_tags);
+    io_tags = 0;
+}
+
 /* ================= start and end ================= */
 
 /* The document service has found a document of a module not used so far. */

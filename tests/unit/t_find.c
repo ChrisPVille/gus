@@ -178,6 +178,49 @@ static void test_gw(void)
     CHECK_STR(look("^heading$", FQ_REGEX, "gw"), "tr/b.gw:1:0+7");
 }
 
+/* Files in UTF-8 and in code page 1252: the word is typed once, and the places
+ * are counted in characters, wherever the first such character is. */
+static void test_chars(void)
+{
+    char want[40], name[2][12];
+    u16 lines, i;
+    int k;
+
+    make("tr/u.txt", "na\xC3\xAFve caf\xC3\xA9\nna\xEFve \xE2\x82\xAC caf\xE9\n");
+    CHECK_STR(look("caf\xE9", 0, "txt"), "tr/u.txt:1:6+4 tr/u.txt:2:8+4");
+    CHECK_STR(look("\x80", 0, "txt"), "tr/u.txt:2:6+1");
+    CHECK_STR(last.snip, "na\xEFve \x80 caf\xE9");
+    make("tr/u.txt", "");
+    make("tr/u.gw", "%gus write 1\n%charset utf-8\n%title \xC3\xA9\n"
+         "@p a\n@p \\b{\xC3\xA9}t\xC3\xA9\n");
+    CHECK_STR(look("\xE9t\xE9", 0, "gw"), "tr/u.gw:2:0+3");
+    /* The first one is somewhere, and at every place of a read. */
+    strcpy(name[0], "caf\xE9");
+    strcpy(name[1], "end");
+    for (i = 0; i < 24; i++) {
+        begin("tr/u.gw");
+        put("%gus write 1\n");
+        fill(0);
+        lines = (u16)(i % 3 * 97);
+        for (k = 0; k < (int)lines; k++)
+            put(k % 2 ? "@p some line of the text, as many as it takes\n"
+                      : "@p zz\n");
+        put("@p ");
+        fill((u32)(i % 8) + 3);
+        for (k = 0; k < 300; k++)
+            put("\xC3\xA9\xE2\x82\xAC ");
+        put(" caf\xC3\xA9\n@p\n@p x caf\xE9 end\n");
+        CHECK_EQ(os_close(file), GE_OK);
+        gus_fmt(want, sizeof want, "tr/u.gw:%u:%u+4 tr/u.gw:%u:2+4",
+                lines + 1, i % 8 + 3 + 901, lines + 3);
+        CHECK_STR(look(name[0], 0, "gw"), want);
+        gus_fmt(want, sizeof want, "tr/u.gw:%u:7+3", lines + 3);
+        CHECK_STR(look(name[1], 0, "gw"), want);
+    }
+    os_remove("tr/u.gw");
+    os_remove("tr/u.txt");
+}
+
 /* Lines longer than any buffer, and matches across the reads. */
 static void test_long(void)
 {
@@ -616,6 +659,7 @@ int main(int argc, char **argv)
     GT_RUN(test_words);
     GT_RUN(test_regex);
     GT_RUN(test_gw);
+    GT_RUN(test_chars);
     GT_RUN(test_long);
     GT_RUN(test_borders);
     GT_RUN(test_huge);

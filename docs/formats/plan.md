@@ -56,8 +56,8 @@ years.
 
 ## iCalendar
 
-Tasks are VTODO components (RFC 5545), in UTF-8. Characters that Latin-1 lacks
-become `?`.
+Tasks are VTODO components (RFC 5545), in UTF-8. A character that GUS has not
+becomes a tag like `{u+0159}`.
 
 | Plan | Written as | Also read |
 |---|---|---|

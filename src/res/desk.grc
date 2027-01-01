@@ -178,6 +178,8 @@ string STR_HOME_ABOUT "write letters, reports and other texts\ncalc tables that 
 string STR_HOME_KEYS "~Enter~ Open  ~%s~ Menu  ~%s~ Help"
 # The values of the settings as they are shown, in the order of src/desk/dkset.c.
 string STR_SET_TERMS "Automatic\nVT100\nVT102\nVT220\nANSI\nxterm\nLines only"
+string STR_SET_CHARS "Automatic\nASCII only\nLatin-1\nDEC (VT220)\nDEC, 7 bits\nUTF-8"
+string STR_SET_PAGES "Automatic\nCode page 437\nCode page 850\nCode page 858\nASCII only"
 string STR_SET_THEMES "Automatic\nMonochrome\nBlue\nDark\nPlain"
 string STR_SET_KEYS "Automatic\nModern\nClassic\nWordStar\n1-2-3"
 string STR_SET_ESCS "Automatic\nBefore a key\nOnly Esc"
@@ -488,38 +490,41 @@ dialog DLG_UNSAVED "Unsaved Documents" 62 16
   button IDCANCEL        40 12 12 "&Close"
 end
 
-dialog DLG_SETTINGS "Settings" 62 20
-  group  -              1  0 58 6 "Screen and keys"
+dialog DLG_SETTINGS "Settings" 62 21
+  group  -              1  0 58 7 "Screen and keys"
   label  -              3  1 16 "&Terminal type:"
   combo  ID_SET_TERM   20  1 14
   label  -             36  1 21 "(from the next start)"
-  label  -              3  2 16 "T&heme:"
-  combo  ID_SET_THEME  20  2 14
-  label  -              3  3 16 "&Key map:"
-  combo  ID_SET_KEYS   20  3 14
-  text   ID_SET_FPU    36  2 21 2 "                                           "
-  label  -              3  4 16 "&Esc key:"
-  combo  ID_SET_ESC    20  4 14
-  label  -             36  4 14 "&Flow control:"
-  combo  ID_SET_FLOW   50  4  8
-  group  -              1  6 58 5 "Printing"
-  label  -              3  7 16 "&Printer:"
-  edit   ID_SET_QUEUE  20  7 36 max=60
-  label  -              3  8 16 "Printer &driver:"
-  combo  ID_SET_DRIVER 20  8 14
-  label  -              3  9 16 "P&aper:"
-  combo  ID_SET_PAPER  20  9 14
-  group  -              1 11 58 5 "You"
-  label  -              3 12 16 "&Name:"
-  edit   ID_SET_NAME   20 12 36 max=40
-  label  -              3 13 16 "&Initials:"
-  edit   ID_SET_INIT   20 13 8 max=6
-  label  -             31 13 21 "Tasks d&ue, for days:"
-  edit   ID_SET_DAYS   53 13 4 max=2 num
-  label  -              3 14 16 "Date o&rder:"
-  combo  ID_SET_DATES  20 14 17
-  check  ID_SET_HELPER 38 14 19 "For&mula helper"
-  button IDOK          10 16 10 "OK" default
-  button IDCANCEL      24 16 10 "Cancel"
-  button ID_SET_KEEP   38 16 14 "Hi&story..."
+  label  -              3  2 16 "&Character set:"
+  combo  ID_SET_CHARS  20  2 14
+  check  ID_SET_MARKS  36  2 21 "Mark &look-alikes"
+  label  -              3  3 16 "T&heme:"
+  combo  ID_SET_THEME  20  3 14
+  label  -              3  4 16 "&Key map:"
+  combo  ID_SET_KEYS   20  4 14
+  text   ID_SET_FPU    36  3 21 2 "                                           "
+  label  -              3  5 16 "&Esc key:"
+  combo  ID_SET_ESC    20  5 14
+  label  -             36  5 14 "&Flow control:"
+  combo  ID_SET_FLOW   50  5  8
+  group  -              1  7 58 5 "Printing"
+  label  -              3  8 16 "&Printer:"
+  edit   ID_SET_QUEUE  20  8 36 max=60
+  label  -              3  9 16 "Printer &driver:"
+  combo  ID_SET_DRIVER 20  9 14
+  label  -              3 10 16 "P&aper:"
+  combo  ID_SET_PAPER  20 10 14
+  group  -              1 12 58 5 "You"
+  label  -              3 13 16 "&Name:"
+  edit   ID_SET_NAME   20 13 36 max=40
+  label  -              3 14 16 "&Initials:"
+  edit   ID_SET_INIT   20 14 8 max=6
+  label  -             31 14 21 "Tasks d&ue, for days:"
+  edit   ID_SET_DAYS   53 14 4 max=2 num
+  label  -              3 15 16 "Date o&rder:"
+  combo  ID_SET_DATES  20 15 17
+  check  ID_SET_HELPER 38 15 19 "For&mula helper"
+  button IDOK          10 17 10 "OK" default
+  button IDCANCEL      24 17 10 "Cancel"
+  button ID_SET_KEEP   38 17 14 "Hi&story..."
 end

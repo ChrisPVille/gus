@@ -2,6 +2,7 @@
  * ("%title ..."), beside a file name of eight letters (FF-5, LT-4). */
 #include "gus.h"
 #include "guscore.h"
+#include "guschar.h"
 #include "gusmem.h"
 #include "gusio.h"
 #include "gusos.h"
@@ -28,6 +29,7 @@ int app_title(const char *path, char *buf, u16 size)
     if (f < 0)
         return 0;
     io_rd_file(&r, f, b, sizeof b);
+    io_rd_chars(&r, IO_CH_KEEP, 0);
     for (i = 0; i < HEAD_LINES; i++) {
         n = io_get_line(&r, line, sizeof line, &more);
         if ((n < 0 && n != GE_TOOBIG) || line[0] != '%' ||
@@ -65,10 +67,15 @@ static u16 squeeze(char *out, const char *title)
         "COM2", "COM3", "COM4"
     };
     u16 n = 0, i;
+    u8 c;
 
-    for (; *title && n < 8; title++)
-        if (gus_isalnum((u8)*title) || *title == '_' || *title == '-')
-            out[n++] = (char)gus_toupper((u8)*title);
+    for (; *title && n < 8; title++) {
+        c = (u8)*title;
+        if (c >= 128)           /* an accent is left out: CAFE */
+            c = ch_like(c);
+        if (gus_isalnum(c) || c == '_' || c == '-')
+            out[n++] = (char)gus_toupper(c);
+    }
     out[n] = 0;
     for (i = 0; i < GUS_COUNT(devices); i++)
         if (strcmp(out, devices[i]) == 0) {

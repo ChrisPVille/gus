@@ -1,4 +1,4 @@
-# The search index (`words.gfi`, version 1)
+# The search index (`words.gfi`, version 2)
 
 Which words are in which files (DK-17), in `<config>/index/words.gfi`. `gus index`
 makes it, or brings it up to date, and so does Search Index in Desk's Tools menu.
@@ -13,7 +13,7 @@ Integers are big-endian; varints are those of gj.md. The header has 40 bytes:
 | At | Bytes | |
 |---|---|---|
 | 0 | 8 | `GUSGFI`, CR, LF |
-| 8 | 2 | version, 1 |
+| 8 | 2 | version, 2: words of files in UTF-8 are those of the set of GUS |
 | 10 | 2 | 0 |
 | 12 | 4 | time when the work began, seconds since 1970, UTC |
 | 16 | 4 | number of files |

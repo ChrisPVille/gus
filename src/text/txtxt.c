@@ -71,6 +71,7 @@ int tx_txt_load(TxDoc **out, IoRd *r, int reflow)
     rc = tx_bld_begin(&bld);
     if (rc != GE_OK)
         return rc;
+    io_rd_import(r);
     rc = reflow ? load_flowing(r) : load_lines(r);
     return tx_bld_end(&bld, rc, out);
 }
@@ -125,6 +126,7 @@ static void save_lines(const TxStore *t, IoWr *w, int crlf)
 
 int tx_txt_save(const TxDoc *d, IoWr *w, int width, int crlf)
 {
+    io_wr_export(w);
     if (width > 0)
         save_wrapped(d->text, w, (u16)width, crlf);
     else

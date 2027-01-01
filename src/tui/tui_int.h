@@ -379,6 +379,13 @@ void tui_macro_key(u16 key);
  * day it is. */
 extern i32 tui_day_fixed;
 
+/* ---- characters above 127 (tui_chars.c) ---- */
+/* One came that GUS cannot take: its Unicode number, or 0 for a byte that the
+ * terminal should not send. */
+void tui_no_char(u32 u);
+/* Shows the name of the character under the cursor; 0: takes it away. */
+void tui_char_tell(u8 c);
+
 /* ================= linear mode (tui_lin.c, TK-15) ================= */
 /* All of this only while tui_linear is set: on DOS it lies in an overlay. */
 /* At the end of tui_update(): tells what is new. */
@@ -407,6 +414,9 @@ int tui_grid_line(const TuiGrid *g, char *buf, u16 size);
 void tui_status_over(const char *text);
 /* What is shown so, NULL if nothing; good until the next call. */
 const char *tui_status_is_over(void);
+/* The same for what the cursor is on, as it is: messages go before it, and it
+ * has no marks for keys. */
+void tui_status_name(const char *text);
 void tui_status_paint(void);
 /* A key was pressed: removes a message. */
 void tui_status_key(void);

@@ -160,6 +160,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The letters I typed, on the screen and in the file.
 **Suggestion:** Read and write UTF-8 when the locale or the terminal says so, or offer the character set in Settings and say so on first start when the locale is UTF-8.
 **Confidence:** high (reproduced; the driver sends and decodes UTF-8 as modern terminals do). A human should confirm on their own terminal.
+**Done (Phase 2A):** GUS finds out what the terminal shows (or Settings says it), takes typed UTF-8 as characters, writes documents in UTF-8, and shows what the terminal lacks as an underlined look-alike with its name on the last line (`t_scr_chars`, `t_scr_key`, `t_ioch`, `make smoke`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** This is really complicated. VT100 cannot represent these characters at all. VT220 has some of them and is an acceptable sub-set. Reality is you're going to need a dynamic translation layer, storing files with an expanded character set and substituting for what the user can see dynamically, I'm not sure what else is possible considering VT100 has strict ASCII, CP437 has its Latin-1 like set, VT220 has several but the traditional DEC international set mostly overlaps with CP437. This will need a detailed proposal and implementation plan to figure how A. How you're going to store them on disk for multi-platform systems, especially DOS. B. How you're going to present them to different users. TeX is smart here to use named ascii tags to show non-ascii, and maybe there's wisdom there
 
@@ -1127,6 +1128,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A dot for every byte that is not plain ASCII, as for control characters.
 **Suggestion:** In the text column print `.` for bytes above 126 unless the terminal is known to be 8-bit.
 **Confidence:** medium; depends on the terminal, needs a human to confirm
+**Done (Phase 2A):** The text column of the hexadecimal view has a dot for every byte that is not printable ASCII, and the text view shows characters as the terminal has them (`t_desk_tty`, golden screen desk_hex_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1166,6 +1168,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The letters.
 **Suggestion:** Same as UX-009; and show `Ctrl+PgDn next page` in the dialog.
 **Confidence:** high in the driver's UTF-8 terminal; needs a human to confirm
+**Done (Phase 2A):** The table shows each character as the terminal has it, or a marked look-alike, with the 27 that were missing and the name and the two signs for Compose below; a line names the key for the other page (`t_acc`, test_characters and test_more_characters).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 

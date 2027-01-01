@@ -79,6 +79,8 @@ typedef struct FnScan {
     u8 count;                   /* lines are counted: not (0), being done
                                  * (1), yes (2) */
     u8 counting;                /* that has begun */
+    u8 ntail;                   /* bytes of a character that the next ones */
+    u8 tail[3];                 /* read go on with */
     u32 para;                   /* lines before `counted` */
     u32 done;                    /* bytes read: where `end` is in the file */
     u32 goal;                   /* count the lines up to here */
@@ -125,7 +127,7 @@ int fn_wanted(const FindQuery *q, const char *name);
 /* ================= the index ================= */
 
 #define FX_MAGIC "GUSGFI\r\n"
-#define FX_VERSION 1
+#define FX_VERSION 2           /* 2: words of files in UTF-8 as characters */
 #define FX_HEAD 40U             /* bytes of the header */
 #define FX_WORD 40              /* longest word; a file with a longer one is
                                  * always read */

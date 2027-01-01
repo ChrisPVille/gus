@@ -31,6 +31,8 @@ const u8 *tx_scan_byte(const u8 *p, const u8 *end, u8 c);
 typedef struct TxIndex {
     const u8 *mark[16 * TX_HITS + 1];  /* what tx_scan_mark would find, then */
     const u8 *to;                   /* this, the end of what was looked at */
+    u8 high;                        /* there is a byte above 0x9A, as every
+                                     * character in UTF-8 has one */
 } TxIndex;
 /* Looks through up to `blocks` (> 0) times 16 bytes at p, a multiple of
  * TX_ALIGN. If TX_INDEX_SUMS is set they are also added to sum (NULL: not),
@@ -95,6 +97,8 @@ int tx_walk_next(TxWalk *w);
 /* Steps over k <= n characters. */
 void tx_walk_take(TxWalk *w, u16 k);
 void tx_walk_drop(TxWalk *w);
+/* Where the first character above 127 from pos on is, or the length. */
+u32 tx_find_high(const TxStore *t, u32 pos);
 /* Attribute of the paragraph at pos (< len). Looking for its mark it finds out
  * as well that no character before `clean` is one of tx_scan_mark's, and that
  * the mark is at `mark`. */

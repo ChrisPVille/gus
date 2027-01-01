@@ -215,9 +215,26 @@ static int idle_paint(void *ctx)
     return 1;
 }
 
+/* Tells the name of the character under the cursor, if the screen has a
+ * stand-in for it, once the user pauses. */
+static void look_char(void)
+{
+    static u8 told;
+    u8 c = scr_at_cursor();
+
+    if (c < 128 || scr_stand_in(c) != CH_MARKED)
+        c = 0;
+    if (c != told && tui_quiet()) {
+        told = c;
+        tui_char_tell(c);       /* overlaid */
+        tui_update();
+    }
+}
+
 /* Nobody has anything to do for now. */
 static int none(void)
 {
+    look_char();
     if (turn)
         pending = 0;
     return 0;
@@ -569,6 +586,10 @@ static void route(const ScrEvent *ev)
         tui_win_screen_resized();
     if (tui_linear && ev->type == SCR_EV_KEY && tui_lin_key(ev->key))
         return;
+    if (ev->type == SCR_EV_NOCHAR) {
+        tui_no_char(((u32)(u16)ev->x << 16) | ev->key);
+        return;
+    }
     if (modal != NULL) {
         if (ev->type == SCR_EV_KEY &&
             tui_key_cmd(KC_GLOBAL, ev->key) == CMD_APP_REDRAW) {

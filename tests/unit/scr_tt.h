@@ -5,8 +5,10 @@
 
 #include "gusscr.h"
 #include "scr_int.h"
+#include "guschar.h"
 
 static VTerm tt_vt;
+static u8 tt_set;               /* CH_* of both sides; 0: what the type has */
 
 static void tt_sink(const u8 *bytes, u16 n)
 {
@@ -25,6 +27,8 @@ static int tt_open(const char *type, int cols, int rows)
     if (vterm_init(&tt_vt, cols, rows) != GE_OK)
         return 0;
     vterm_type(&tt_vt, type);
+    if (tt_set != CH_AUTO)
+        tt_vt.set = caps.charset = tt_set;
     scr_tty_redirect(tt_sink, NULL, &caps);
     if (scr_init(&scr_drv_tty) == GE_OK)
         return 1;

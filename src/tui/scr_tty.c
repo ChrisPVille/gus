@@ -10,6 +10,7 @@
 #include "gusscr.h"
 #include "gusos.h"
 #include "guscore.h"
+#include "guschar.h"
 #include "scr_int.h"
 #include <string.h>
 
@@ -46,17 +47,17 @@ typedef struct TermType {
 static const TermType types[] = {
     { "vt102", 0, 0, 1, 1, 1, 0, 0, SEQ_VT },
     { "vt100", 0, 0, 1, 1, 0, 0, 0, SEQ_VT },   /* and names not listed */
-    { "vt2", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
-    { "vt3", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
-    { "vt4", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
-    { "vt5", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
-    { "ansi", 1, 8, 1, 1, 1, 0, 0, SEQ_ANSI },
-    { "xterm", 2, 16, 1, 1, 1, 1, 1, SEQ_XTERM },
-    { "screen", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
-    { "tmux", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
-    { "rxvt", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
-    { "linux", 2, 16, 1, 1, 1, 1, 0, SEQ_VT2 },
-    { "linear", 0, 0, 0, 0, 0, 0, 0, 0 }
+    { "vt2", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_DEC },
+    { "vt3", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_DEC },
+    { "vt4", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_DEC },
+    { "vt5", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_DEC },
+    { "ansi", 1, 8, 1, 1, 1, 0, 0, SEQ_ANSI | SQ_ASK },
+    { "xterm", 2, 16, 1, 1, 1, 1, 1, SEQ_XTERM | SQ_ASK },
+    { "screen", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
+    { "tmux", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
+    { "rxvt", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
+    { "linux", 2, 16, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_ASK },
+    { "linear", 0, 0, 0, 0, 0, 0, 0, SQ_ASK }
 };
 #define TYPE_VT100 1
 
@@ -83,6 +84,7 @@ int scr_tty_caps(const char *name, ScrCaps *caps)
     caps->pc_keys = (u8)(t->tier == 2);
     caps->keys = (u8)(t->tier < 2 ? SCR_K_FLOW :
                       strcmp(t->name, "linux") == 0 ? SCR_K_BARE : 0);
+    caps->charset = CH_ASCII;
     return i < GUS_COUNT(types);
 }
 
@@ -111,21 +113,39 @@ u8 scr_dec_to_sg(u8 c)
     for (i = 1; i < 32; i++)
         if ((u8)sg_dec[i] == c)
             return (u8)i;
-    return '?';
+    return (u8)(c == 'g' ? 0xB1 : c == '}' ? 0xA3 : '?');
 }
 
-/* Stand-in for characters that are not printable ASCII or semigraphics.
- * Bytes 128..159 would act as control characters. */
-static u8 high_char(u8 ch, int tier)
+u8 scr_dec_sign(u8 c)
 {
-    return (u8)(ch == 127 || (ch >= 128 && (tier == 0 || ch < 160)) ?
-                '?' : ch);
+    return (u8)(c == 0xB0 ? 'f' | 0x80 : c == 0xB1 ? 'g' | 0x80 :
+                c == 0xB7 ? '~' | 0x80 : c == 0xA3 ? '}' | 0x80 :
+                ch_has(CH_ASCII, c));
+}
+
+/* The set for scr_chars_fill(): the terminals of DEC, which have no colours,
+ * have their graphics set beside ASCII. */
+static int table_of(const ScrCaps *c, u8 set)
+{
+    return set == CH_ASCII && c->line_draw && !c->colors && !scr_tty_mute
+        ? CH_VT100 : set;
 }
 
 u8 scr_tty_shows(u8 ch, const ScrCaps *c)
 {
+    u8 k;
+
+    if (ch >= 128) {
+        if (table_of(c, c->charset) == CH_VT100) {
+            k = scr_dec_sign(ch);
+            return k >= 128 ? scr_dec_to_sg((u8)(k & 0x7F))
+                : k != 0 ? k : ch_like(ch);
+        }
+        k = ch_has(c->charset, ch);
+        return k >= 128 ? ch : k != 0 ? k : ch_like(ch);
+    }
     if (ch >= 32)
-        return high_char(ch, c->tier);
+        return (u8)(ch == 127 ? '?' : ch);
     if (c->line_draw && sg_dec[ch])
         return scr_dec_to_sg((u8)sg_dec[ch]);
     return (u8)scr_sg_ascii[ch];
@@ -419,8 +439,9 @@ static void set_rendition(u8 flags, u8 color)
 
 /* Sets the rendition of a cell. A blank only needs what shows on it. With
  * colours a solid block is a blank in reverse, which has the colour of the
- * character; what follows it needs a rendition of its own. */
-static void set_attr(const ScrCell *c)
+ * character; what follows it needs a rendition of its own. A mark is an
+ * underline, or none where there is one. */
+static void set_attr(const ScrCell *c, int mark)
 {
     u8 flags = 0, color = 7;
 
@@ -432,7 +453,7 @@ static void set_attr(const ScrCell *c)
         cur_raw = c->mono;
     } else {
         color = (u8)(c->color & 0x7F);
-        if (c->ch == ' ' && !(cur_flags & SCR_REVERSE) &&
+        if (c->ch == ' ' && !(cur_flags & (SCR_REVERSE | SCR_UNDER)) &&
             !((color ^ cur_color) & 0x70))
             return;
         cur_raw = c->color;
@@ -444,6 +465,10 @@ static void set_attr(const ScrCell *c)
             flags |= SCR_REVERSE;
             cur_raw = 0xFFFF;
         }
+    }
+    if (mark) {
+        flags ^= SCR_UNDER;
+        cur_raw = 0xFFFF;
     }
     set_rendition(flags, color);
 }
@@ -466,15 +491,109 @@ static void set_graphics(u8 on)
     }
 }
 
+/* ---- the character set ---- */
+
+static ScrKeyDec dec;           /* of the input */
+static u8 named;                /* CH_*: what the type of the terminal says */
+static u8 probing;              /* an answer is to come */
+static ScrCaps *told;           /* the engine's copy of tc */
+
+static void take_set(u8 set)
+{
+    tc.charset = told->charset = set;
+    dec.set = set;
+    scr_chars_fill(table_of(&tc, set));
+}
+
+/* The setting, unless it is a code page: those are for a PC. */
+static u8 wanted(void)
+{
+    return (u8)(scr_charset == CH_437 || scr_charset == CH_850 ||
+                scr_charset == CH_858 ? CH_AUTO : scr_charset);
+}
+
+/* Puts the set into the upper half of a VT220 and later: as G2, which is there
+ * from now on. "<" is what a VT220 has beside ASCII; on later ones the user
+ * says what it is. */
+static void designate(void)
+{
+    if (tc.seqs & SQ_DEC && (tc.charset == CH_LATIN1 || tc.charset >= CH_DEC))
+        outs(tc.charset == CH_LATIN1 ? "\033.A\033}" : "\033*<\033}");
+}
+
+/* Chooses the set: what the user says, what the system knows, else the
+ * terminal is asked. The question is one character that is one in UTF-8 and two
+ * in any other set, and where the cursor is then. Until the answer comes it
+ * gets ASCII. The second row: an answer that names the first looks like a
+ * key (Shift+F3). One that says it is from DEC is asked which it is, too. */
+static void find_set(void)
+{
+    const u8 set = wanted() != CH_AUTO ? wanted() : named;
+
+    probing = 0;
+    if (set != CH_AUTO) {
+        if (set != tc.charset)
+            take_set(set);
+        designate();
+        return;
+    }
+    take_set(CH_ASCII);
+    outs("\033[2;1H\303\251\033[6n");
+    if (tc.seqs & SQ_DEC)
+        outs("\033[c");
+    probing = 1;
+}
+
+/* The terminal has said where its cursor is, or what it is: 62 and a list for a
+ * VT220, 63 for a VT320, and so on; 1 and 6 are for a VT100 and a VT102. */
+static void answer(const ScrEvent *ev)
+{
+    if (probing != (ev->key == 'R' ? 1 : 2))
+        return;
+    if (ev->key == 'c') {
+        named = (u8)(ev->x == 62 ? CH_DEC : ev->x > 62 && ev->x < 70
+                     ? CH_LATIN1 : CH_ASCII);
+    } else if (ev->y != 2 && tc.seqs & SQ_DEC) {
+        probing = 2;
+        return;
+    } else {
+        named = (u8)(ev->y == 2 ? CH_UTF8 : tc.tier == 2 ? CH_LATIN1
+                                                         : CH_ASCII);
+    }
+    probing = 0;
+    take_set(named);
+    designate();
+    scr_chars_again();
+}
+
 /* ---- driver calls ---- */
+
+/* Sends a character from 128 on, or what stands for it. */
+void scr_tty_char(u8 ch)
+{
+    const u8 k = scr_out[ch - 128];
+
+    /* The graphics set is for ASCII, but not every terminal knows that. */
+    set_graphics((u8)(k >= 128 && tc.charset == CH_ASCII));
+    if (k >= 128 && tc.charset == CH_UTF8) {
+        done(room(3) + ch_put_utf8(outb + outn, ch));
+    } else if (k >= 128 && tc.charset == CH_DEC7) {
+        outs("\033N");
+        out((u8)(k & 0x7F));
+    } else {
+        out((u8)(tc.charset == CH_ASCII ? k & 0x7F : k));
+    }
+}
 
 /* Sends one cell with whatever has to change for it. */
 static void put_cell(const ScrCell *c)
 {
     u8 ch = c->ch;
 
-    if ((tc.colors ? c->color : c->mono) != cur_raw || ch == SG_BLOCK)
-        set_attr(c);
+    const int mark = ch >= 128 && scr_marks && scr_stand_in(ch) == CH_MARKED;
+
+    if ((tc.colors ? c->color : c->mono) != cur_raw || ch == SG_BLOCK || mark)
+        set_attr(c, mark);
     if (ch < 32) {
         if (ch == SG_BLOCK && tc.colors) {
             out(' ');
@@ -487,8 +606,13 @@ static void put_cell(const ScrCell *c)
         }
         ch = (u8)scr_sg_ascii[ch];
     }
-    if (ch >= 127)
-        ch = high_char(ch, tc.tier);
+    if (ch >= 127) {
+        if (ch >= 128) {
+            scr_tty_char(ch);
+            return;
+        }
+        ch = '?';
+    }
     /* The graphics set differs from ASCII only from here on. */
     if (graphics && ch >= '_')
         set_graphics(0);
@@ -753,6 +877,7 @@ static void tty_scroll(int top, int bot, int n, ScrAttr fill)
 static void tty_clear(ScrAttr fill)
 {
     (void)fill;
+    find_set();
     if (tc.line_draw)
         outs("\033)0\017");
     outs("\033[m");
@@ -787,7 +912,6 @@ static void tty_bell(void)
 
 /* ---- input ---- */
 
-static ScrKeyDec dec;
 static u16 esc_ms = SCR_ESC_MS; /* how long a sequence may be under way */
 static u8 flow_mode;            /* SCR_FLOW_* */
 static u8 asked;                /* for the long form of keys */
@@ -838,6 +962,10 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
         r = scr_keydec_feed(&dec, inb + inpos, (u16)(inlen - inpos), &used,
                             ev);
         inpos = (u16)(inpos + used);
+        if (r && ev->type == SCR_EV_REPLY) {
+            answer(ev);
+            continue;
+        }
         if (r) {
             scr_more = (u8)(inpos < inlen);
 #ifndef GUS_DOS
@@ -962,6 +1090,14 @@ static int tty_open(ScrCaps *caps)
         tc.rows = clamp_size(h);
         tc.baud = os_tty_baud();
     }
+    /* A caller that redirects knows the set, unless it says CH_AUTO. */
+    named = tc.charset;
+    if (!redirected && (tc.seqs & (SQ_ASK | SQ_DEC)))
+        named = (u8)(tc.seqs & SQ_ASK && os_tty_utf8() ? CH_UTF8 : CH_AUTO);
+    probing = 0;
+    tc.charset = wanted() != CH_AUTO ? wanted()
+        : named != CH_AUTO ? named : CH_ASCII;
+    told = caps;
     *caps = tc;
     memset(sgrs, 0, sizeof sgrs);
     linear = (u8)(!tc.line_draw && !tc.scroll_region);
@@ -972,6 +1108,7 @@ static int tty_open(ScrCaps *caps)
     scr_insdel = tc.ins_del_char ? tty_insdel : NULL;
     scr_keydec_init(&dec, tc.tier);
     dec.console = (u8)((tc.keys & SCR_K_BARE) != 0);
+    take_set(tc.charset);
     inpos = inlen = 0;
     outn = 0;
     cx = -1;
@@ -1002,6 +1139,8 @@ static void tty_close(void)
         outs("\033[?1006l\033[?1002l");
     if (tc.line_draw)
         out(SI);
+    if (tc.seqs & SQ_DEC && tc.charset == CH_LATIN1)
+        outs("\033*<");         /* as its user has it */
     if (region)
         outs("\033[r");
     outs("\033[m\033[H\033[J\033[?7h");

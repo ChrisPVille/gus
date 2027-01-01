@@ -339,38 +339,6 @@ static int read_record(Csv *c)
     return k == 0 && c->n == 1 ? 0 : (int)c->n;
 }
 
-/* UTF-8 as Latin-1, in place. Returns 0 and leaves the rest as it is if it
- * is none. */
-static int from_utf8(char *s)
-{
-    const u8 *p = (const u8 *)s;
-    char one[4];
-    u32 code;
-    u16 n, i;
-
-    while (*p) {
-        if (*p < 0x80) {
-            *s++ = (char)*p++;
-            continue;
-        }
-        n = (u16)(*p >= 0xF0 ? 3 : *p >= 0xE0 ? 2 : 1);
-        code = *p & (0x3F >> n);
-        for (i = 1; i <= n; i++) {
-            if ((p[i] & 0xC0) != 0x80 || *p < 0xC2 || *p > 0xF4) {
-                memmove(s, p, strlen((const char *)p) + 1);
-                return 0;
-            }
-            code = code << 6 | (p[i] & 0x3F);
-        }
-        p += n + 1;
-        wr_latin(code, one);
-        for (i = 0; one[i] && s < (const char *)p; i++)
-            *s++ = one[i];
-    }
-    *s = 0;
-    return 1;
-}
-
 /* The character between fields is the one that the first line has most. */
 static u8 separator(const char *line)
 {
@@ -424,7 +392,7 @@ static int csv_names(WrSource *s, Csv *c)
         p = c->text + c->at[i];
         while (*p == ' ')
             p++;
-        (void)from_utf8(p);
+        (void)io_text_import(p, (u16)(strlen(p) + 1));
         for (n = (u16)strlen(p); n > 0 && p[n - 1] == ' '; )
             p[--n] = 0;
         /* The name goes into a field code, which is a word. */
@@ -505,7 +473,7 @@ static void csv_get(WrSource *s, u16 row, u16 field, char *buf, u16 size)
     if (field < c->n) {
         gus_strlcpy(buf, c->text + c->at[field], size);
         if (c->utf8)
-            (void)from_utf8(buf);
+            (void)io_text_import(buf, size);
     }
 }
 

@@ -274,6 +274,8 @@ void os_tty_size(int *cols, int *rows);
 u32 os_tty_baud(void);
 /* $TERM, or "vt100". */
 const char *os_tty_type(void);
+/* 1 if the system says that the terminal takes and sends UTF-8 (the locale). */
+int os_tty_utf8(void);
 /* Reads up to n bytes of input, waiting at most timeout_ms (0 = poll,
  * 0xFFFF = wait for ever). Returns the count, 0 on timeout, GE_EOF when
  * the line hung up. */

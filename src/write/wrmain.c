@@ -82,6 +82,7 @@ int wr_import(const char *path, int reflow)
     rc = wr_show(d, rc, os_path_base(path), NULL);
     if (rc == GE_OK)
         app_notifyf(tui_str(STR_WR_IMPORTED), os_path_base(path));
+    app_import_tags();
     return rc;
 }
 
@@ -269,6 +270,7 @@ void wr_file_prop(const char *path, const char *key, char *buf, u16 size)
     if (f < 0)
         return;
     io_rd_file(&r, f, b, sizeof b);
+    io_rd_chars(&r, IO_CH_KEEP, 0);
     do {
         if (io_get_line(&r, line, sizeof line, &more) < 0 || line[0] != '%')
             break;

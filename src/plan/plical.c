@@ -6,6 +6,7 @@
  * hashes are resolved, and the tasks get their places in the outline. */
 #include "pl_int.h"
 #include "gusdate.h"
+#include "guschar.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -87,6 +88,9 @@ static int line_at_once(In *in)
         ;
     if (end == stop || *end == 0 || end[1] == ' ' || end[1] == '\t')
         return 0;
+    /* A text in UTF-8 may become longer. */
+    if (io_high((u8 *)p, (u8 *)end) != (u8 *)end)
+        return 0;
     r->pos = (u16)(r->pos + (end - p) + 1);
     if (end > p && end[-1] == '\r')
         end--;
@@ -114,32 +118,6 @@ static int next_prop(In *in)
         n = more;
     }
     return n >= 0;
-}
-
-/* UTF-8 to Latin-1 in place. Bytes that are no UTF-8 are taken for Latin-1;
- * what Latin-1 lacks becomes '?'. */
-static void from_utf8(char *s)
-{
-    u8 *p = (u8 *)s, *q = p;
-    int more, i;
-
-    while (*p && *p < 0x80)             /* as mostly */
-        p++;
-    q = p;
-    while (*p) {
-        more = *p >= 0xF0 ? 3 : *p >= 0xE0 ? 2 : *p >= 0xC2 ? 1 : 0;
-        for (i = 1; i <= more; i++)
-            if ((p[i] & 0xC0) != 0x80)
-                break;
-        if (more == 0 || i <= more) {
-            *q++ = *p++;
-        } else {
-            *q++ = (u8)(more == 1 && *p <= 0xC3 ? (*p << 6 | (p[1] & 0x3F))
-                        : '?');
-            p += more + 1;
-        }
-    }
-    *q = 0;
 }
 
 /* A text without its backslashes, in in->val. */
@@ -387,7 +365,9 @@ static int cut_up(In *in, const char **params, char **value)
         return 0;
     *p = 0;
     *value = p + 1;
-    from_utf8(*value);
+    (void)io_text_import(*value, in->line == in->room
+                         ? (u16)(LINE_BYTES - (*value - in->line))
+                         : (u16)(strlen(*value) + 1));
     p = strchr(in->line, ';');
     if (p != NULL)
         *p++ = 0;
@@ -863,6 +843,17 @@ static void put_byte(Out *o, int c)
     o->line[o->col++] = (char)c;
 }
 
+/* A character above 127. */
+static void put_high(Out *o, u8 c)
+{
+    u8 b[3];
+    const int n = ch_put_utf8(b, c);
+    int i;
+
+    for (i = 0; i < n; i++)
+        put_byte(o, b[i]);
+}
+
 /* n bytes that are characters of their own. */
 static void put_run(Out *o, const char *s, u16 n)
 {
@@ -903,8 +894,7 @@ static void put_text(Out *o, const char *s, int commas)
             put_byte(o, '\\');
             put_byte(o, 'n');
         } else if ((u8)*s >= 0x80) {
-            put_byte(o, 0xC0 | (u8)*s >> 6);
-            put_byte(o, 0x80 | ((u8)*s & 0x3F));
+            put_high(o, (u8)*s);
         } else {
             put_byte(o, *s);
         }

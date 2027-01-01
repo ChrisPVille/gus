@@ -552,9 +552,6 @@ void cl_uid(const ClCal *c, RecNo no, char *buf, u16 size);
 /* One for a new event, 80 bytes. */
 void cl_new_uid(char *buf, u16 size);
 
-/* ---- UTF-8 and Latin-1 ---- */
-void cl_from_utf8(char *s);
-
 /* ================= files and paper ================= */
 
 #define CL_F_NONE 0

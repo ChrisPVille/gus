@@ -259,7 +259,7 @@ static void t_slk(void)
     take(CF_SLK, 1);
     CHECK_STR(tc_val("A1"), "10");
     CHECK_STR(tc_val("B1"), "a;b");
-    CHECK_STR(tc_val("C1"), "\374?");   /* UTF-8 */
+    CHECK_STR(tc_val("C1"), "\374\200");/* UTF-8 */
     CHECK_STR(tc_val("D1"), "\374");
     CHECK_STR(tc_val("A2"), "2.50");
     CHECK_STR(tc_src("A3"), "=A1+$A$2");
