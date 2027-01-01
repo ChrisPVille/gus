@@ -27,7 +27,7 @@ text
 |+------------------------------------------------------------------------------+|
 | Changed: 2 of 2 links                                                          |
 attr
-|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
 |c...............................................................................|
 |cccccccccccccccccccccccccccc.ddddddddddddddddddddddccccccccccccccccccccccccccc.c|
@@ -50,7 +50,7 @@ attr
 |c....c.........................................................................c|
 |c....c..........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaabbbbbbbbbbaaaaaaaaaaabbbbbbbbbaaaaa|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 legend
 a mono=04 color=07
 b mono=05 color=07

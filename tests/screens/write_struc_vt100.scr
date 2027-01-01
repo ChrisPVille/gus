@@ -27,7 +27,7 @@ text
 |+------------------------------------------------------------------------------+|
 | PF2 Help  Pg     Par   6 Ln  1 Col 1        Body                 INS Saved     |
 attr
-|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccaaaaaaaaacccccccccccccccccccccccccccccccccccc|
 |c....................................ddddd......................................|
 |ccccc..........ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |ccccc.......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

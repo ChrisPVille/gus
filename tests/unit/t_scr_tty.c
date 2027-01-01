@@ -402,6 +402,39 @@ static void test_solid(void)
     }
 }
 
+/* A blank in reverse is brighter if it is bold, too, so one must not stay where
+ * bold text stood. On an ordinary blank bold cannot be seen and costs nothing. */
+static void test_bold_blank(void)
+{
+    const ScrAttr bar = SCR_ATTR(0x07, SCR_REVERSE);
+    const ScrAttr bold = SCR_ATTR(0x07, SCR_REVERSE | SCR_BOLD);
+    u32 before;
+    int x;
+
+    tier = "vt100";
+    if (!tt_open(tier, 80, 24)) {
+        CHECK(0);
+        return;
+    }
+    scr_fill(0, 23, 80, 1, ' ', bar);
+    scr_puts(10, 23, "Bold text", bold);
+    show("bold");
+    CHECK_EQ(vterm_cell(&tt_vt, 14, 23)->mono, SCR_REVERSE | SCR_BOLD);
+    scr_puts(10, 23, "new      ", bar);
+    show("bold, gone");
+    for (x = 9; x < 20; x++)
+        CHECK_EQ(vterm_cell(&tt_vt, x, 23)->mono, SCR_REVERSE);
+    scr_puts(10, 23, "Bold", bold);
+    scr_puts(14, 23, " text", bar);
+    show("bold, then not");
+    CHECK_EQ(vterm_cell(&tt_vt, 14, 23)->mono, SCR_REVERSE);
+    before = tt_vt.bytes;
+    scr_fill(10, 5, 9, 1, ' ', SCR_ATTR(0x07, SCR_BOLD));
+    show("bold blanks");
+    CHECK_EQ(tt_vt.bytes, before);
+    tt_close();
+}
+
 /* Bytes the next flush takes. */
 static long cost(void)
 {
@@ -568,6 +601,7 @@ int main(int argc, char **argv)
     GT_RUN(test_tiers);
     GT_RUN(test_tall);
     GT_RUN(test_solid);
+    GT_RUN(test_bold_blank);
     GT_RUN(test_budgets);
     GT_RUN(test_read);
     CHECK_EQ(mem_used(), 0);

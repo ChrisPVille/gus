@@ -27,7 +27,7 @@ text
 |+------------------------------------------------------------------------------+|
 | Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
-|aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaaaaaaabaabaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccc..................ccccccccccccccccccccccccccccccc|
 |c..ddddddddddddd................................................................|
 |c...............................................................................|
@@ -50,7 +50,7 @@ attr
 |cc........................c........................c.........................c.c|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

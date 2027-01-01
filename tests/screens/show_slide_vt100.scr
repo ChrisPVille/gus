@@ -27,7 +27,7 @@ text
 |+------------------------------------------------------------------------------+|
 | PF2 Help  Esc | Slide       Slide 2/6     Bullets                INS Saved     |
 attr
-|aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaaaaaaabaabaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccc|
 |c..........................................................................d....|
 |c.....aaa..aa..a....aaaa..aaa.....aa..aaa..aaaa....a..a.aaa....................c|
@@ -50,7 +50,7 @@ attr
 |c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaaaaaaabbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

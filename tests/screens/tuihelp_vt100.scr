@@ -28,8 +28,8 @@ text
 | Tab Link  Enter Follow  B Back  C Contents  I Index  L Close                   |
 attr
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|bacaaaaaaaaaacaaaaaaacaaaaaaacaaaaaacccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|bacaaaaaaaaaacaaaaaaacaaaaaaacaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
 |b...............................................................................|
 |b..............................................................................b|
 |b...ddddd......................................................................b|
@@ -50,7 +50,7 @@ attr
 |b...ddddddddddddddddddd........................................................b|
 |b...ddddddd.....................................................................|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|accccaaaaaaccccccaaaaaaaaccaaaaaaccaaaaaaaaaaccaaaaaaaccaaaaaaaaaaaaaaaaaaaaaaaa|
+|acccaaaaaaacccccaaaaaaaaacaaaaaaacaaaaaaaaaaacaaaaaaaacaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=00 color=07 sg

@@ -27,12 +27,12 @@ text
 |+------------------------------------------------------------------------------+|
 | Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
-|aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaaaaaaaabaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccc......ccccccccccccccccccccccccccccccccccccc|
 |c...............................................................................|
 |caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
 |caaaaaa........................................................................c|
-|caaaaaabbbbbbbbaa..............................................................c|
+|caaaaaaaaaaaaaaaa..............................................................c|
 |caaaaaa........................................................................c|
 |caaaaaa........................................................................c|
 |caaaaaa........ccccccccccccccccccccc.ddddddcccccccccccccccccccccc..............c|
@@ -50,7 +50,7 @@ attr
 |caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbaaa|
+|abbbaaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

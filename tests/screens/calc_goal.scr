@@ -27,7 +27,7 @@ text
 |+------------------------------------------------------------------------------+|
 | Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
-|aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaaaaaaaabaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
 |c...............................................................................|
 |caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
@@ -36,9 +36,9 @@ attr
 |caaaaaa.....d..................................................................c|
 |caaaaaa.....dddcccccccccccccccccccdddddddddddcccccccccccccccccccc..d...........c|
 |caaaaaa.....dddcddddddddd........dddddddddddddddddddddddddddddddcddd...........c|
-|caaaaaa........c..d...............dddddddddddeeffffffffffffffdddcddd...........c|
+|caaaaaa........c..d...............dddddddddddeeeeeeeeeeeeeeeedddcddd...........c|
 |caaaaaaaaaaaaaac......d...............dddddddeeeeeeeeeeeeeeeedddcddd...........c|
-|caaaaaa........c...............d...ddddddddddffeeeeeeeeeeeeee...c..d...........c|
+|caaaaaa........c...............d...ddddddddddffffffffffffffff...c..d...........c|
 |caaaaaa.....d..c................................................c..d...........c|
 |caaaaaa.....dddcddddddddddddddddddddddddddddddddddddddddddddddddcddd...........c|
 |caaaaaa.....d..c............dddddddddd..........................c..d...........c|
@@ -50,7 +50,7 @@ attr
 |caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

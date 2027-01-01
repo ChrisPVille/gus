@@ -599,8 +599,9 @@ static int cell_matches(const ScrCell *t, const ScrCell *s,
         return 0;
     if (caps->colors == 0) {
         d = (u8)((t->mono ^ s->mono ^ mark) & 0x0F);
-        if (s->ch == ' ')
-            d &= SCR_UNDER | SCR_REVERSE;
+        /* Bold can be seen on a blank that is underlined or in reverse. */
+        if (s->ch == ' ' && !((t->mono | s->mono) & (SCR_UNDER | SCR_REVERSE)))
+            return 1;
         return d == 0;
     }
     color = t->color;

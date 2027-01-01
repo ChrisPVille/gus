@@ -27,7 +27,7 @@ text
 |                            |                                                  v|
 | Type to find  Enter Edit  Ctrl+N New  Esc 8 Delete  Esc 4 Tags                 |
 attr
-|aabaaaaabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaabaaaaaaaaaabaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
 |ddddddddddd.................c...................................................|
 |.aaaaaaaaaa.................c.dddddddddd........................................|
@@ -50,7 +50,7 @@ attr
 |............................c..................................................c|
 |............................c..................................................c|
 |............................c...................................................|
-|aaaaaaaaaaaaaaabbbbbbaaaaaabbbbbbbaaaaabbbbbbaaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaabbbbbaaaaaaabbbbbbaaaaaabbbbbaaaaaaaaabbbbbaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

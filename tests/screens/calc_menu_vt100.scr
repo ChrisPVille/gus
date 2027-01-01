@@ -27,7 +27,7 @@ text
 |+------------------------------------------------------------------------------+|
 | Put rows in order                                                              |
 attr
-|aabaaaaabaaaaabaaaaaaaaaaabb......aaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaabaaaaaaaaaaaba......aaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |c..........................caaaaaaaaaaaaaaaaaaaaaaaaaaaac.......................|
 |caaaaaaaaaaaaaaaaaaaaaaaaaac.d..........................caaaaaaaaaaaaaaaaaaaaaa.|

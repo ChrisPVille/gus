@@ -437,7 +437,8 @@ static void set_rendition(u8 flags, u8 color)
     cur_color = color;
 }
 
-/* Sets the rendition of a cell. A blank only needs what shows on it. With
+/* Sets the rendition of a cell. A blank only needs what shows on it: bold does
+ * where it is underlined or in reverse (the last line of a VT100). With
  * colours a solid block is a blank in reverse, which has the colour of the
  * character; what follows it needs a rendition of its own. A mark is an
  * underline, or none where there is one. */
@@ -448,7 +449,7 @@ static void set_attr(const ScrCell *c, int mark)
     if (tc.colors == 0) {
         flags = (u8)(c->mono & 0x0F);
         if (c->ch == ' ' &&
-            !((flags ^ cur_flags) & (SCR_UNDER | SCR_REVERSE)))
+            !((flags | cur_flags) & (SCR_UNDER | SCR_REVERSE)))
             return;
         cur_raw = c->mono;
     } else {

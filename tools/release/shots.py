@@ -76,7 +76,7 @@ def table(s, snap):
 def printing(s, snap):
     s.wait("The Garden in Its First Year", "INS").settle(1)
     s.run("file.print").wait("Print as").key("Enter").settle(1.5)
-    s.run("file.export", "report.pdf").settle(1.5).key("Down").settle(1).key("Ctrl+L")
+    s.run("file.export", "report.pdf").settle(1.5).key("Down").settle(1)
     s.run("desk.queue").wait("Print Queue", "thesis").settle()
     snap("print-queue", "Desk: the print queue; what the spooler says is made up")
     s.key("Esc").run("desk.notices").wait("Notifications").settle()
@@ -96,7 +96,7 @@ def change_two(s, snap):
     s.key("Save").settle(1.5)
     s.run("file.versions").wait("Versions", "nella").key("Down", "Down")
     s.key("Alt+m").settle(1.5)
-    s.run("edit.find", "three classes").settle(1).key("Ctrl+L").settle(1)
+    s.run("edit.find", "three classes").settle(1)
     snap("write-compare", "Write: compared with an earlier version, with who changed it and when")
 
 
@@ -133,7 +133,7 @@ def accents(s, snap):
     for text, signs in (("The caf", "e'"), (" of Zo", 'e"'), (" and ", "A*"), ("se opens in May. Cr", "e`"),
                         ("me br", "u^"), ("l", "e'"), ("e is on the menu, at 4 ", "e=")):
         s.type(text).key("Ctrl+]").type(signs)
-    s.type(" a piece.").run("edit.top").key(*["Right"] * 7).settle(1).key("Ctrl+L").settle(1)
+    s.type(" a piece.").run("edit.top").key(*["Right"] * 7).settle(1)
     snap("write-accents", "Write: accents typed with Compose; what the terminal lacks is underlined and named on the last line")
     s.key("Save").settle(1.5)
 

@@ -27,7 +27,7 @@ text
 |                                               |                               v|
 | Ctrl+N New  Enter Edit  Space Done  1-4 View            8 of 9       Saved     |
 attr
-|aabaaaaabaaaaaaaabbbbaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aabaaaaabaaaaaaaabaabaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
 |..........................................aaaaaa................................|
 |ddddd...................dddd.........ddd.......c...............................c|
@@ -50,7 +50,7 @@ attr
 |...............................................c...............................c|
 |...............................................c...............................c|
 |...............................................c................................|
-|abbbbbbbaaaaabbbbbbaaaaaabbbbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaabbbbbaaaaaaabbbbbaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07
