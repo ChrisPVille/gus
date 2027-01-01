@@ -272,19 +272,23 @@ Single characters take longer now and then, when the system does its own work.
 | Start, just after the machine was started | 3.1 to 3.5 s | 1.5 s | 3.1 s | **over** |
 | Start again | 1.3 to 1.4 s | 1.5 s | 1.3 s | met |
 | Typing, one user: median, 95% of the keys | 19 ms, 36 ms | 25 ms | 19 ms, 35 ms | **over** at 95% |
-| Four users typing 5 characters a second: 95% | 139 ms | 100 ms | 121 to 130 ms | **over** |
-| Four users typing at full speed (11 a second): median | 255 ms | | 79 to 170 ms | |
-| The same: 95% | 1,003 ms | 100 ms | 443 to 664 ms | **over** |
-| A menu while three others type: median | 0.32 s | 0.15 s for one user | 0.32 to 0.43 s | **over** |
-| The same: longest | 0.64 s | 0.15 s for one user | 0.34 to 0.79 s | **over** |
-| Calc without a pause while three others type: median | 0.46 s | | 0.29 to 0.52 s | |
-| The same: 95% | 1.7 s | 100 ms | 1.2 to 1.8 s | **over** |
+| Four users typing 5 characters a second: 95%, mean of 32 runs | 130 ms | 100 ms | 117 ms | **over** |
+| Four users typing at full speed (11 a second): median, mean of 32 runs | 191 ms | | 153 ms | |
+| The same: 95% | 852 ms | 100 ms | 747 ms | **over** |
+| A menu while three others type: median, mean of 32 runs | 0.46 s | 0.15 s for one user | 0.39 s | **over** |
+| The same: longest | 0.77 s | 0.15 s for one user | 0.73 s | **over** |
+| Calc without a pause while three others type: median, mean of 32 runs | 0.57 s | | 0.33 s | |
+| The same: 95% | 1.7 s | 100 ms | 1.3 s | **over** |
 | PDF of a 6-page report with a table, a page | 3.1 s | 2 s | 2.9 s | **over** |
 | The same as PostScript, a page | 2.2 s | 2 s | 2.1 s | **over** |
 | Memory of four users with the system | 10.3 MB | 64 MB | 10.2 MB | met |
 
-One run. The times of four users change by half and more with small changes of the program. Typing by four users at full speed was
-slower in this run than in both of 0.2.0-alpha1.
+Four users typing are slower than in 0.2.0-alpha1, by about a quarter in the median and a seventh at the 95th percentile. One run
+says little, for the times depend on which keys of the four fall together: at full speed the median was 103 to 269 ms in this version and
+84 to 263 ms in 0.2.0-alpha1. So both were run 32 times with the users shifted against each other, on the same emulator. The processor is
+full while four type, so a little more work makes the waits much longer: this version takes about 1% more processor time for the
+same keys. No single new feature is the cause: without the usage statistics, flow control, locks or the journals of unsaved
+documents the times were the same within the error. The other rows are from one run.
 
 <!-- table bench: from docs/TODO.md -->
 

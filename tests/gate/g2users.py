@@ -10,6 +10,12 @@ it, and a script started before takes two samples at given times: at rest, and
 at the end of the time in which all four type. The board has 138 MB with its
 SDRAM card; what is above 64 MB is taken away first, by a file in memory that
 cannot be paged out (there is no swap).
+
+The times are the same in each run of one build, but they depend much on which keys of
+the four fall together. So one run says little when two builds are compared: run each
+with the same offsets, which shift Plan, Notes and Calc against Write by parts of a
+second, and compare the means. Eight do not tell much: over 32 (--offset 0 to 31) a
+difference of 40 ms in a median of 190 ms had a standard error of 13 ms.
 """
 import copy, json, os, re, shutil, subprocess
 
@@ -95,9 +101,11 @@ def percentile(v, p):
 
 
 class Users:
-    def __init__(self, build):
+    def __init__(self, build, offset=0):
         self.build = build
-        self.out = os.path.join(build, "gate2", "users")
+        # Milliseconds after which Plan, Notes and Calc begin.
+        self.shift = [offset * k % 1000 for k in (137, 311, 523)]
+        self.out = os.path.join(build, "gate2", "users%s" % (offset or ""))
         shutil.rmtree(self.out, ignore_errors=True)
         os.makedirs(self.out)
         self.m = Cmmc(build, os.path.join(self.out, "work"))
@@ -121,7 +129,7 @@ class Users:
         with open(os.path.join(self.out, "plan.grf"), "rb") as g:
             f["cat/plan.grf"] = g.read()
         for name in ("g2as", "g2pty"):
-            with open(helper(self.build, name), "rb") as g:
+            with open(helper(self.out, name), "rb") as g:
                 f[name] = g.read()
         return f
 
@@ -204,11 +212,12 @@ class Users:
         sh("sleep 25", 60)
         self.memory("1 user at rest", sh("/mnt/home/sample.sh"))
         task = lambda a, b: ["type \\e7%s\\r" % text[k * 50:k * 50 + 40] for k in range(a, b)]
-        self.at_pty(1, ["at %d" % go, "gap 200"] + task(0, 4) + ["at %d" % (go + 40), "gap 90"] + task(4, 40) + ["end"])
+        at = lambda s, k: ["at %d" % s, "rest %d" % self.shift[k]]
+        self.at_pty(1, at(go, 0) + ["gap 200"] + task(0, 4) + at(go + 40, 0) + ["gap 90"] + task(4, 40) + ["end"])
         self.memory("2 users at rest", sh("/mnt/home/sample.sh"))
         prose = lambda a, b: ["type %s" % text[k * 97:k * 97 + 100] for k in range(a, b)]
-        self.at_pty(2, ["at %d" % (go - 30), "type \\cNFour users\\r", "at %d" % go, "gap 200"] + prose(0, 2) +
-                    ["at %d" % (go + 40), "gap 90"] + prose(2, 18) + ["end"])
+        self.at_pty(2, ["at %d" % (go - 30), "type \\cNFour users\\r"] + at(go, 1) + ["gap 200"] + prose(0, 2) +
+                    at(go + 40, 1) + ["gap 90"] + prose(2, 18) + ["end"])
         self.memory("3 users at rest", sh("/mnt/home/sample.sh"))
         left = go - int(sh("date +%s"))
         need(left > 75, "the preparations took too long: %d s are left" % left)
@@ -261,7 +270,7 @@ class Users:
         self.until(int(self.epoch + ann.line.clock()) + 2)
         scr, bcr = copy.deepcopy(ann.screen), copy.deepcopy(bob.screen)
         at, bat = ann.line.typed(text.encode()), None
-        cells, due = "", 0
+        cells, due = "", ann.line.clock() + self.shift[2] / 1000
         while ann.line.busy():
             if pause and not bob.line.busy() and ann.line.clock() >= due:
                 self.entry += 1
@@ -504,8 +513,8 @@ class Users:
         m.leave()
 
 
-def run(build):
-    u = Users(build)
+def run(build, offset=0):
+    u = Users(build, offset)
     try:
         u.run()
     except (Bad, OSError, KeyError, IndexError, subprocess.CalledProcessError) as e:

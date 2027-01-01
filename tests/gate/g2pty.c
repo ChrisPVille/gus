@@ -3,6 +3,7 @@
  *     g2pty UID NAME SCRIPT LOG COMMAND [ARGUMENT]...
  * Lines of the script:
  *     at N       wait until N (seconds since 1970)
+ *     rest N     wait N milliseconds
  *     type TEXT  as a typist does; \r \e \n and \cX as usual
  *     gap N      from here on N milliseconds between two characters
  *     end        end the program and write the log
@@ -151,7 +152,9 @@ int main(int argc, char **argv)
         if (strncmp(line, "at ", 3) == 0) {
             while (!ended && (i = atol(line + 3) - (long)time(NULL)) > 0)
                 drain(i > 2 ? 1000000L : 100000L, 0);
-        } else if (strncmp(line, "gap ", 4) == 0)
+        } else if (strncmp(line, "rest ", 5) == 0)
+            drain(atol(line + 5) * 1000L, 0);
+        else if (strncmp(line, "gap ", 4) == 0)
             gapus = atol(line + 4) * 1000L;
         else if (strncmp(line, "type ", 5) == 0)
             type(line + 5);

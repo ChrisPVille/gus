@@ -20,10 +20,25 @@ where the result is different it is given.
   On 2027-01-01 8.66 M, and 9.52 M in another run of the day.
 - Start of the program (gate G2): 3.1 s (2027-01-01: to 3.5 s) just after the boot (target 1.5 s); 1.3 s when it is in memory,
   which is inside. tools/mk/cmmc.hot keeps what start-up runs side by side.
-- Four users typing (gate G2, G2-5; two runs): 95th percentile 121 to 130 ms at 5 characters a second, 443 to
-  664 ms at full speed (budget 100 ms); a menu meanwhile 0.32 to 0.43 s, at most 0.79 s. The processor is full.
-  On 2027-01-01, one run: 139 ms at 5 characters a second; at full speed median 255 ms (79 to 170 before), 95th percentile
-  1,003 ms. Find out whether that is the usual variation or Phase 2A.
+- Four users typing (gate G2, G2-5; budget 100 ms at the 95th percentile). 2027-01-01, 32 runs of each version with the users
+  shifted against each other (`g2.sh --target users --no-vignettes --offset N`), mean (range) in ms, Write, all four at full speed:
+
+  | | median | 95% |
+  |---|---:|---:|
+  | 0.2.0-alpha1 | 153 (84-263) | 747 (464-1,138) |
+  | 0.2.0-alpha2 | 191 (103-269) | 852 (613-1,243) |
+  | alpha2, no journal sync / alpha1, none | 136 / 98 | 724 / 656 |
+  | alpha2, no background work / alpha1, none | 104 / 90 | 763 / 714 |
+
+  So alpha2 is slower by 38 ms (standard error 13) and 105 ms (44). At 5 characters a second it is 130 against 117 ms at 95%, which
+  may be chance. The emulator of before with -lanefix gives the same times to the digit. The processor is full: all that was typed takes
+  261 s of it, 258 s in alpha1; Notes 2.6 s and Plan 1.6 s more, Write 1.5 s less. Switched off one at a time, none of these changes the
+  times by more than the error: statistics, flow control, the looks at the character under the cursor and at a stopped line, the earlier
+  question to background jobs, locks, journals of unsaved documents. The step came between 48374d8 and 64c3f6b. The marks of links
+  in Notes (nt_link_marks) take 1.9 s of the 2.6; without them it is 16 ms (11) and 56 ms (31) less, not proved. Reading less text
+  there did not help.
+  What would help both versions: the sync of the journal (the next item), and the background work of Write, which takes 19 s of its 49 s
+  while the four type.
 - Candidate after the alpha, not decided by the owner: write the journal in place. An `fsync` of a small journal
   costs 1.04 M and is inherent in the file system. Records written into a file that has its full length already,
   opened O_DSYNC, cost 0.50 to 0.53 M (measured by the port's project).

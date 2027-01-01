@@ -12,6 +12,7 @@ repeated alone, and a vignette always can:
     tests/gate/g2.sh build/g2 --target cmmc --day 3
     tests/gate/g2.sh build/g2 --target host --day 1 --step Calc --show
     tests/gate/g2.sh build/g2 --target dos --vignette 3
+    tests/gate/g2.sh build/g2 --target users --no-vignettes --offset 0 --offset 1
 
 All of these are jobs that do not depend on one another. G2_JOBS of them run at a
 time (default: half of the processors); the results are the same with G2_JOBS=1.
@@ -94,7 +95,7 @@ def one_job(build, a):
         return g2vig.run(build, target, int(n), a.step, a.show)
     if kind == "users":
         import g2users
-        return g2users.run(build)
+        return g2users.run(build, int(n))
     if kind == "power":
         import g2power
         return g2power.run(build, (target,), n)
@@ -128,6 +129,8 @@ def main():
     ap.add_argument("--target", action="append", choices=("host", "cmmc", "dos", "users", "power"))
     ap.add_argument("--day", action="append", type=int, choices=range(1, 6))
     ap.add_argument("--vignette", action="append", type=int, help="only this vignette; 0: all of them")
+    ap.add_argument("--offset", action="append", type=int, help="users: one run with the users shifted against each "
+                    "other, for each N given; N=0 is the gate's (g2users.py)")
     ap.add_argument("--no-vignettes", action="store_true")
     ap.add_argument("--step", help="only the steps with this in their name; nothing is kept")
     ap.add_argument("--show", action="store_true", help="print the screen after each step")
@@ -149,7 +152,7 @@ def main():
     if a.vignette is None:
         for t in targets:
             jobs += ["power:%s:%s" % (x, k) for x in ("dos", "cmmc") for k in ("write", "calc")] \
-                if t == "power" else ["users:cmmc:0"] if t == "users" else ["week:%s:0" % t]
+                if t == "power" else ["users:cmmc:%d" % n for n in a.offset or (0,)] if t == "users" else ["week:%s:0" % t]
     if a.day is None and not a.no_vignettes:
         jobs += ["vig:%s:%d" % (t, n) for t in ("dos", "cmmc", "host") if t in targets for n in numbers]
     g2rig.shim(build)
