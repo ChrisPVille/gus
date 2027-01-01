@@ -167,7 +167,7 @@ camore_h: ca_type_in ca_array_told ca_more_command
 canote_h: ca_note_command
 cafilt_h: ca_filt_command
 caarr_h: ca_array_note ca_array_check
-castat_h: ca_stat_show
+castat_h: ca_stat_show waits new_state
 cawin_h: make_part paint_heads command ca_move_command ca_goto marked ca_sel repaint_sel recolor \
 	ca_paint_cells area index_in ca_show_cell show_row sheet_of scroll_to \
 	part_rows part_cols end_of row_near rows_of cells_bad ca_flags_attr \

@@ -67,7 +67,6 @@ static void test_screens(void)
     wt_close();
 }
 
-/* The budget: 16 bytes for a character at the end of a line. */
 /* Show Marks: the tags of each format, a run over two lines, a table, and a
  * selection with a tag in it; then the same on a narrow screen. */
 static void test_marks(void)
@@ -96,6 +95,7 @@ static void test_marks(void)
     wt_close();
 }
 
+/* The budget: 16 bytes for a character at the end of a line. */
 static void test_keys(void)
 {
     static const Step one[] = { { 0, "w", 0 } };
@@ -149,7 +149,8 @@ static void test_menu(void)
     tui_menu_bar('f');
     CHECK_EQ(tk_left, 0);
     printf("  File menu: %lu bytes\n", (unsigned long)menu_bytes);
-    CHECK(menu_bytes > 200 && menu_bytes <= 600);
+    /* About 40 of them wipe the fields of the last line for the help. */
+    CHECK(menu_bytes > 200 && menu_bytes <= 640);
     wt_drain();
     CHECK(vterm_matches_screen(&tt_vt));
     CHECK(tk_consistent());

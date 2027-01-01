@@ -54,8 +54,13 @@ static void sum_text(CaWin *w, const FmRange *r, char *buf, u16 size)
               (u16)(size - 1 - n), buf + n, (u16)(size - n), NULL);
 }
 
-/* What there is besides the cell of the cursor, seldom needed: what is
- * selected with its size and sum, or that it is being calculated. */
+static void waits(const CaDoc *d, char *what)
+{
+    gus_strlcpy(what, tui_str(d->busy_shown ? STR_CA_CALC : STR_CA_STALE),
+                ROOM + 1);
+}
+
+/* What is selected, with its size and sum, or that it is being calculated. */
 static void more_text(CaWin *w, int sum, char *cell, char *what)
 {
     const CaDoc *d = w->d;
@@ -70,8 +75,7 @@ static void more_text(CaWin *w, int sum, char *cell, char *what)
     }
     if (d->busy_shown || d->stale_shown) {
         if (n == 0)
-            gus_strlcpy(what, tui_str(d->busy_shown ? STR_CA_CALC
-                                                    : STR_CA_STALE), ROOM + 1);
+            waits(d, what);
     } else if (sum && n > 0) {
         sum_text(w, &r, what + n, (u16)(ROOM + 1 - n));
     }
@@ -98,8 +102,10 @@ void ca_stat_show(CaWin *w, int sum)
     d->stale_shown = (u8)(!d->busy && ca_calc_pending(d->b));
     gus_utoa(w->row + 1UL, cell + fm_col_name(w->col, cell));
     what[0] = 0;
-    if (w->sel || d->busy_shown || d->stale_shown)
+    if (w->sel)
         more_text(w, sum, cell, what);
+    else if (d->busy_shown || d->stale_shown)
+        waits(d, what);             /* comes up while numbers are entered */
     gus_strlcpy(name, s, sizeof name);
     if (strlen(s) >= sizeof name)
         name[sizeof name - 2] = '>';
