@@ -366,3 +366,7 @@ None of these is decided. Each needs the owner's word before work on it begins.
 ## The DOS edition's name (owner, 2026-12-31)
 
 The owner wants the DOS edition renamed from GUS-NU ("Groupware for Unix Systems, Not Unix") to **GUS-Lite**. Recorded only; not carried out yet. The old name stands in the specification, the catalogue (the edition column and the LT rows), the documents, the release notes of 0.2.0-alpha1 and the source. To settle when it is done: whether the specification's own text changes, whether the row prefix LT and file names stay, and that the notes of the released alpha keep the name they were published with.
+
+## Phase 2A (owner, 2027-01-01)
+
+The owner marked the UX observations and asked for them to go into a Phase 2A, between Phase 2 and Phase 3. The plan is [phase2a.md](../phase2a.md). Rules set by the owner's notes there: the default keys become the modern ones (Office and LibreOffice) and the present keys stay as a key map to choose; one set of keys and one wording of the last line in every program; Left closes one level of a menu and Esc the whole menu; formatting must be readable without colour; characters outside ASCII need an accepted proposal before any code; the VT220 and its function keys are supported.

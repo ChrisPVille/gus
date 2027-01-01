@@ -146,8 +146,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Switch off XON/XOFF on output for terminals that do not need it (xterm and the like) and make Ctrl+S save; where flow control must stay (a real VT100), nothing can be done but a line in the Keys help.
 **Confidence:** high in the pty of the driver, reproduced on two terminal types; needs a human to confirm on a real terminal emulator
 **Also raised by the owner:** OWN-15 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Think about ways to clearly communicate this to VT100 users, who may not be as expierenced, on CMMC-68 flow control presumably is visible to the OS via the register. If you need to, file a note for the OS to have a facility to inform user progrms, so you could present something on screen. Maybe the general case for systems too. 
 
 ### UX-009 · General · defect · high
 **Tried:** Type `café naïve Zoë €5 — ok` in Write on a UTF-8 terminal (`TERM=xterm`, `LANG=en_US.UTF-8`).
@@ -155,8 +155,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The letters I typed, on the screen and in the file.
 **Suggestion:** Read and write UTF-8 when the locale or the terminal says so, or offer the character set in Settings and say so on first start when the locale is UTF-8.
 **Confidence:** high (reproduced; the driver sends and decodes UTF-8 as modern terminals do). A human should confirm on their own terminal.
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** This is really complicated. VT100 cannot represent these characters at all. VT220 has some of them and is an acceptable sub-set. Reality is you're going to need a dynamic translation layer, storing files with an expanded character set and substituting for what the user can see dynamically, I'm not sure what else is possible considering VT100 has strict ASCII, CP437 has its Latin-1 like set, VT220 has several but the traditional DEC international set mostly overlaps with CP437. This will need a detailed proposal and implementation plan to figure how A. How you're going to store them on disk for multi-platform systems, especially DOS. B. How you're going to present them to different users. TeX is smart here to use named ascii tags to show non-ascii, and maybe there's wisdom there
 
 ### UX-010 · General · defect · low
 **Tried:** Delete a contact in Cards, and one date of a repeating event in Cal.
@@ -164,8 +164,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** `Ctrl+Z takes it back`, with the key highlighted as elsewhere on the last line.
 **Suggestion:** Run this message through the same code that highlights keys in the other hints.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Agree, but "takes it back" is such a weird thing to say, "undo"?
 
 ### UX-011 · General · win · high
 **Tried:** Kill GUS (`kill -9`) with unsaved changes in `letter.gw`, start again and open the letter.
@@ -173,7 +173,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** At best this.
 **Keep:** The recovery, and this exact message: it says what happened, how much came back, and what state the file is in.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-012 · General · complaint · high
@@ -182,8 +182,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** After UX-011, the same care for untitled work; or at least a word that there was some.
 **Suggestion:** Keep the journal of an untitled document in the settings directory and offer it at the next start.
 **Confidence:** medium (two cases, different signals; I did not look for a file to recover from by hand)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** 
 
 ### UX-013 · General · win · high
 **Tried:** Leave with Alt+X while documents had changes.
@@ -191,7 +191,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** One clear question per document, and no question when there is nothing to ask.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-014 · Desk · win · high
@@ -200,7 +200,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** The Desk as the place where yesterday's work and today's dates are one Enter away.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-015 · Desk · observation · low
@@ -209,7 +209,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The end of the path, or `~/…`.
 **Suggestion:** Cut paths on the left as the File Manager does, and write the home directory as `~`.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-016 · Desk · observation · low
@@ -219,7 +219,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Make Shift+Tab work here as in dialogs and in help.
 **Confidence:** high for Shift+Tab; whether remembering the section is good needs a human
 **Also raised by the owner:** OWN-04 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-017 · Desk · observation · low
@@ -228,7 +228,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The first letter chooses a launcher entry; a wrong key gives some sign.
 **Suggestion:** Let a letter move the highlight to the entry that begins with it.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-018 · Desk · observation · low
@@ -237,8 +237,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "Tasks due" either says "today" or shows the next ones; no section for something that is not there.
 **Suggestion:** Name the section "Due today" or show the next few with their dates; hide "Mail" while there is no mail.
 **Confidence:** medium (I do not know what "due" is meant to cover)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Since we have a fixed section, I'm fine with "Due soon". Maybe desk should be customizable in terms of widgets/what is shown
 
 ### UX-019 · General · win · medium
 **Tried:** Work with several documents: a second document, switching, both on the screen; then change the size of the terminal.
@@ -247,7 +247,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Keep:** The window list with digits, and the clean redraw at any size.
 **Confidence:** high
 **Also raised by the owner:** OWN-10, OWN-16 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-020 · General · observation · low
@@ -257,8 +257,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Give Close the letter C and Cascade another; consider zooming all windows together.
 **Confidence:** high for what happened; low on whether a person would make the same slip
 **Also raised by the owner:** OWN-16, OWN-20 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [ ] Accept  - [x] Reject  - [ ] Already known
+**Owner's notes:** This is a little complicated, more of a hotkey issue than anything else.
 
 ### UX-021 · General · observation · low
 **Tried:** Go back to the Desk, or to the File Manager, from each program by menu.
@@ -266,8 +266,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The same place in every program.
 **Suggestion:** Put Home and File Manager into the Window menu everywhere (it exists in all programs), and list all programs or none in the Desk's View menu.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** It is interesting we have a partially duplicated list of programs in view. Home should certainly be everywhere to go back, file manager is a good idea
 
 ### UX-022 · General · complaint · medium
 **Tried:** Make a new thing in each program.
@@ -276,7 +276,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Let Ins and Ctrl+N both make a new item in Notes, Cards, Cal and Plan, and move "new file" to the File menu without a key.
 **Confidence:** high
 **Also raised by the owner:** OWN-03, OWN-15 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-023 · General · complaint · medium
@@ -286,7 +286,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Save Cards, Cal and Plan after each change (undo and versions are there to go back).
 **Confidence:** high for what happened; the intent needs the owner
 **Also raised by the owner:** OWN-15 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-024 · General · observation · low
@@ -296,8 +296,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Say `Copied` in Write (and wherever Ctrl+C works).
 **Confidence:** high
 **Also raised by the owner:** OWN-15 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** In general, the status line should have clear and consistent verbage between all the programs
 
 ### UX-025 · General · observation · low
 **Tried:** Use F11 after reading in the Notes help that "F11 (Esc *) opens the page of today everywhere in GUS".
@@ -305,8 +305,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** What the help says, or a help text that says "except in Calc".
 **Suggestion:** Give one of the two another key.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Clear and consistent hotkeys between programs
 
 ### UX-026 · General · observation · low
 **Tried:** Use the keys I know from other programs.
@@ -315,8 +315,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** If the `cua` map gives Ctrl+S and Ctrl+I, say so on the Keys help page; see also UX-008.
 **Confidence:** medium (key maps not tested)
 **Also raised by the owner:** OWN-15, OWN-20 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Yes this I absolutely expect to be corrected. Ctl-I italic, Ctl-B Bold, etc. Office/LibreOffice standard hotkeys as the default is absolutely the way to go. People are using this program in the 21st century, so historic hotkeys should not be the default. We already have hotkey personalities, leave the old style hotkeys few people know there, make the defaults the modern set.
 
 ### UX-027 · General · win · high
 **Tried:** Find a command without knowing its menu (Alt+F10, "Command Palette").
@@ -324,7 +324,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** The palette, the filtering, the keys beside the names.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-028 · General · observation · low
@@ -333,7 +333,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Names for people only, and whole keys.
 **Suggestion:** Drop or dim the internal names (or show them only in My Commands), and give the key column the room.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-029 · General · win · high
@@ -342,8 +342,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** One search over everything, with the hints inside the dialog.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [ ] Accept  - [ ] Reject  - [x] Already known
+**Owner's notes:** We may want to consider progress bars here and in any long operations that open if it takes more than set time like 2 seconds. Probably need a general scrub through long operations to understand where that makes sense, search, save, open, etc.
 
 ### UX-030 · General · win · medium
 **Tried:** Write down a thought and a task while in another program (Alt+!, Alt++).
@@ -351,7 +351,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** Both, and the message that says where the thing went.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-031 · General · win · medium
@@ -360,7 +360,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** More than I expected.
 **Keep:** The history with the program each piece came from.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-032 · General · complaint · medium
@@ -370,7 +370,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Start Save As in the documents directory of GUS when the program was started without a file argument.
 **Confidence:** medium (the intent may be "the current directory, as Unix does")
 **Also raised by the owner:** OWN-17 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-033 · General · win · low
@@ -379,8 +379,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** Off by default, and the four words in brackets.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [ ] Accept  - [ ] Reject  - [x] Already known
+**Owner's notes:** Collect statistics by default, clean up checkbox, "Store statistics (local only)". You may want to assess performance impact first though in case it's significant
 
 ### UX-034 · General · observation · low
 **Tried:** Find out which version I am testing, from inside the program.
@@ -389,7 +389,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Add "About GUS" to the Help menu, or put the version on the Desk's first line.
 **Confidence:** high (I looked through every menu of the Desk)
 **Also raised by the owner:** OWN-23 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-035 · General · observation · low
@@ -398,8 +398,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A mark that cannot be read as part of the word.
 **Suggestion:** Use `*` or `√` (where the terminal has it), or a column of its own.
 **Confidence:** high; how it looks in colour needs a human
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** All character sets and terminals have the diamond, most have the ball, probably better than "x" in general
 
 ### UX-036 · Settings · win · medium
 **Tried:** Change a setting: the theme and my name.
@@ -408,7 +408,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Keep:** Few settings, applied at once.
 **Confidence:** high; how the themes look needs a human
 **Also raised by the owner:** OWN-04, OWN-12 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-037 · Settings · observation · low
@@ -418,7 +418,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Show the FPU line only on the machines where it means something; write "PostScript" for `ps`.
 **Confidence:** high
 **Also raised by the owner:** OWN-04 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-038 · General (VT100) · win · high
@@ -428,8 +428,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Keep:** Showing the keys this terminal has, everywhere.
 **Confidence:** high; legibility on a real VT100 needs a human
 **Also raised by the owner:** OWN-13 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Dont't forget, we support VT220 too which has Fn keys
 
 ### UX-039 · General (VT100) · observation · low
 **Tried:** Think through moving between xterm and a VT100-type terminal with a PC keyboard.
@@ -438,8 +438,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** None for a real VT100. For emulators that announce vt100 but send F-keys, a note in the Keys help.
 **Confidence:** medium; needs a human with such a set-up
 **Also raised by the owner:** OWN-15, OWN-20 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Maybe a note somewhere one time that VT100 mode substitudes Fn keys for Esc. Not sure how to make it visible enough without annoying VT100 users
 
 ### UX-040 · General (VT100) · defect · medium
 **Tried:** In Calc on VT100, use the keys the menu shows: `Esc H` for New Chart, and `Esc G` for Home, pressing Esc, then the letter a third of a second later.
@@ -447,7 +447,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "There is no hurry", as the Keys help says: Esc, then the letter, at any speed, in every program.
 **Suggestion:** Make Calc treat a lone Esc as the other programs do, and show the full hint.
 **Confidence:** high in the driver; a human should confirm at a real keyboard
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-041 · General (DOS) · win · medium
@@ -456,8 +456,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** An error message; this is better.
 **Keep:** Offering the corrected name. (The sentence could be plainer: "Shortened for DOS. Press OK again to save under this name.")
 **Confidence:** high under emu2
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Some DOS also has LFN, so be sure shortening in user software is necessary, if so, then prompt, otherwise use the OS LFN support
 
 ### UX-042 · General (DOS) · observation · low
 **Tried:** Read paths in the DOS edition.
@@ -465,7 +465,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** `C:\` and one case.
 **Suggestion:** Show paths with backslashes on DOS.
 **Confidence:** high under emu2
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-043 · General (DOS) · observation · low
@@ -474,8 +474,8 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The same as on Unix.
 **Suggestion:** None until confirmed.
 **Confidence:** low: seen once, may be the emulator or my waiting time; needs a human on a real DOS machine
-- [ ] Accept  - [ ] Reject  - [ ] Already known
-**Owner's notes:**
+- [x] Accept  - [ ] Reject  - [ ] Already known
+**Owner's notes:** Check for it, I didn't see that, but I'm running interactively with different settings
 
 ## Help
 
@@ -485,7 +485,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** Help by context, and the writing.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:**
 
 ### UX-045 · Help · complaint · medium
@@ -494,7 +494,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The keys of the help window on its last line, as every other window has.
 **Suggestion:** Last line in help: `Tab Link  Enter Follow  B Back  C Contents  I Index  L Close`.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-046 · Help · complaint · medium
@@ -503,7 +503,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The programs at the top of Contents.
 **Suggestion:** Add the nine programs and the File Manager to the Contents page.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-047 · Help · observation · low
@@ -512,7 +512,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Esc closes help, always.
 **Suggestion:** See UX-007.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-048 · Help · defect · low
@@ -521,7 +521,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Every line whole.
 **Suggestion:** Wrap the second column of key tables, or check the help source for lines too long for the narrow box.
 **Confidence:** high (static text)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-049 · Help · observation · medium
@@ -530,7 +530,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The page about Import, and the page about Characters (which exists: I reached it through the Index).
 **Suggestion:** Let F1 on a menu line or in a dialog open the page of that command when there is one.
 **Confidence:** high for these two cases
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-050 · Help · observation · low
@@ -539,7 +539,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A list I can search by typing.
 **Suggestion:** Tell entries with the same title apart ("Export and Import (Calc)"); let `/` or typing search the index.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ## Write
@@ -568,7 +568,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A second line in the same cell, or the cell below.
 **Suggestion:** None, if cells are meant to hold one paragraph; otherwise let Enter go down a cell.
 **Confidence:** medium (seen once)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-054 · Write · win · medium
@@ -586,7 +586,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Tab at the start of an item lowers it a level.
 **Suggestion:** Let Tab and Shift+Tab at the start of a list item change its level.
 **Confidence:** medium (I did not try Lower Level on a list)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-056 · Write · win · medium
@@ -596,7 +596,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Keep:** Both.
 **Confidence:** high
 **Also raised by the owner:** OWN-11 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-057 · Write · observation · medium
@@ -606,7 +606,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Write the style's name ("Body", "Heading 2", "Table"); explain `*` and `+` on the Write help page or show "changed".
 **Confidence:** high; I never learned what `+` means
 **Also raised by the owner:** OWN-08, OWN-09, OWN-14 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-058 · Write · win · medium
@@ -624,7 +624,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "No other place found."
 **Suggestion:** Say so when the search comes back to where it started.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-060 · Write · observation · low
@@ -634,7 +634,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Hide or grey both when there are no suggestions.
 **Confidence:** high
 **Also raised by the owner:** OWN-13 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-061 · Write · win · high
@@ -654,7 +654,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** A line in the Print dialog: "For a PDF file use File > Export".
 **Confidence:** high
 **Also raised by the owner:** OWN-17 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-063 · Write · defect · medium
@@ -663,7 +663,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The whole width of the page, or a way to move sideways, or a sign that there is more.
 **Suggestion:** Scroll sideways with Left and Right, and mark the cut edge.
 **Confidence:** high (80 columns twice, 132 columns once)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-064 · Write · win · high
@@ -690,7 +690,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The whole title (it fits) or `...`.
 **Suggestion:** Use the room there is; mark a cut with `>` as the Desk does.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-067 · Write · observation · low
@@ -700,7 +700,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** See UX-007.
 **Confidence:** high
 **Also raised by the owner:** OWN-07, OWN-09 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ## Calc
@@ -722,7 +722,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** For this message leave the cursor at the end of the entry.
 **Confidence:** high
 **Also raised by the owner:** OWN-25 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-070 · Calc · win · medium
@@ -741,7 +741,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Show the range and its size while a selection is extended.
 **Confidence:** medium (the cells themselves are highlighted in colour, I take it; needs a human)
 **Also raised by the owner:** OWN-07 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-072 · Calc · win · high
@@ -760,7 +760,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** None, or a hint in the chart window's last line: `Esc Back to the sheet`.
 **Confidence:** medium
 **Also raised by the owner:** OWN-17 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-074 · Calc · win · medium
@@ -780,7 +780,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Move the check box to the end; make the two File menus alike.
 **Confidence:** high
 **Also raised by the owner:** OWN-17 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ## Notes
@@ -800,7 +800,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A command "Link to Note..." that lists the notes, or the hint where I type.
 **Suggestion:** Add Note > Insert Link... (a list of titles), and mention `[[Title]]` on the first screen of the Notes help.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-078 · Notes · win · high
@@ -818,7 +818,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Links stand out, as in help.
 **Suggestion:** Show `[[...]]` in the colour of help links.
 **Confidence:** medium (colour as reported by the terminal model; needs a human)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-080 · Notes · complaint · medium
@@ -827,7 +827,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "Type to find" finds what is in the notes.
 **Suggestion:** Look in the text too, titles first; or say "Type to find a title" and offer Alt+\ in the "No such note" line.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-081 · Notes · observation · low
@@ -836,7 +836,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The key beside the command.
 **Suggestion:** Show Ctrl+N in the menu.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-082 · Notes · win · medium
@@ -866,7 +866,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Take a few more date forms; for birthdays give `1980-03-12` as the example.
 **Confidence:** high
 **Also raised by the owner:** OWN-24 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-085 · Cards · observation · low
@@ -875,7 +875,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** One rule for all fields.
 **Suggestion:** Select the content of every dialog field when it gets the focus, so typing replaces it.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-086 · Cards · win · medium
@@ -893,7 +893,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Esc ends the search.
 **Suggestion:** Esc (or an empty Enter) clears the filter; say so on the last line while a filter is on.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ## Cal
@@ -923,7 +923,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Rename `as below` to `other...` and open the Change dialog from it; drop the minutes `:00` in the month to gain room.
 **Confidence:** medium (I did not open Change...)
 **Also raised by the owner:** OWN-18 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-091 · Cal · observation · medium
@@ -932,7 +932,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Hard to say; but nothing told me what had happened or how to get back to today (`t`, as the View menu shows).
 **Suggestion:** Show `t Today` on the last line beside `d w m a View`.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-092 · Cal · win · medium
@@ -961,7 +961,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A word that it was not understood.
 **Suggestion:** After adding, say `No date: /someday is not a day` on the last line.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-095 · Plan · observation · low
@@ -970,7 +970,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A line like Cards gives: "Done: Call Anna. Ctrl+Z takes it back", or the task staying, ticked, until I leave.
 **Suggestion:** Say it on the last line.
 **Confidence:** medium (I did not try Ctrl+Z here)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ## Show
@@ -991,7 +991,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Show objects as one readable line in the outline and keep the source for a "source" view.
 **Confidence:** high for what is shown; I did not try Slides > Chart... to see what it writes
 **Also raised by the owner:** OWN-11 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-098 · Show · observation · medium
@@ -1000,7 +1000,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** PgDn shows whole slides, Space the steps; or PgDn the same as Space.
 **Suggestion:** Let PgDn show the next slide complete.
 **Confidence:** medium (seen on two slides; the intent needs the owner)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-099 · Show · observation · low
@@ -1009,7 +1009,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Fine for the audience; a first-time presenter may want one hint at the start.
 **Suggestion:** Show `Space next  Esc end` for two seconds when a presentation starts.
 **Confidence:** medium
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ## Term
@@ -1021,7 +1021,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Put "This machine" first where there is one, and hide lines that do not exist on this computer.
 **Confidence:** medium (I did not try the serial entries)
 **Also raised by the owner:** OWN-19 (section 5).
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-101 · Term · win · medium
@@ -1051,7 +1051,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The directory copied with what is in it.
 **Suggestion:** Copy directories; until then say what to do ("Enter it and copy its files").
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-104 · Files · observation · low
@@ -1060,7 +1060,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "...is open in Calc. Close it there first."
 **Suggestion:** When the one who has it open is this very session, say "it is open in a window of this GUS".
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-105 · Files · defect · medium
@@ -1069,7 +1069,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A dot for every byte that is not plain ASCII, as for control characters.
 **Suggestion:** In the text column print `.` for bytes above 126 unless the terminal is known to be 8-bit.
 **Confidence:** medium; depends on the terminal, needs a human to confirm
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-106 · Files · observation · low
@@ -1078,7 +1078,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Only documents GUS can edit under Recent documents.
 **Suggestion:** Leave files that were only viewed out of the list.
 **Confidence:** high
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ## Accessories
@@ -1098,7 +1098,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The whole sentence.
 **Suggestion:** Shorten the text or widen the dialog.
 **Confidence:** high (seen each time the dialog was open)
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ### UX-109 · Accessories · defect · medium
@@ -1107,7 +1107,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The letters.
 **Suggestion:** Same as UX-009; and show `Ctrl+PgDn next page` in the dialog.
 **Confidence:** high in the driver's UTF-8 terminal; needs a human to confirm
-- [ ] Accept  - [ ] Reject  - [ ] Already known
+- [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
 ---
@@ -1123,7 +1123,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Owner saw:** On xterm, clicking a menu name opens the menu, which is good. Clicking the same name again does not close it, as it does by convention.
 **Expected:** A second click on the open menu's name closes it.
 **Related:** none in the review
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-02 · Write · mouse · defect · medium
@@ -1132,7 +1132,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Expected:** A submenu stays open while the pointer or the click is on it.
 **Note:** Not seen by the scripted review, which sent no mouse events. To be reproduced on xterm and Konsole.
 **Related:** none in the review
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-03 · Desk · mouse · complaint · medium
@@ -1140,7 +1140,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Owner saw:** When making a new document, clicking on the document type does not start it; it takes a double click or Enter.
 **Expected:** One click chooses and starts, or the dialog makes plain that a click only selects.
 **Related:** UX-022
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-04 · Desk · complaint · medium
@@ -1148,7 +1148,7 @@ The boxes here are for the decision what to do, since the owner raised the items
 **Owner saw:** The Desk has unconventional keyboard controls. Pressing Down in Settings opens the settings menu instead of moving to the next item.
 **Expected:** Arrows move between items; Enter goes into an item, as is convention.
 **Related:** UX-016, UX-036, UX-037
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-05 · withdrawn
@@ -1160,7 +1160,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Decided by the owner on 2026-12-31: this is a complaint. By tradition Left closes one level and Esc closes the whole menu.
 **Note:** The reviewer found Esc inconsistent in general (UX-007); this rule is one part of settling it.
 **Related:** UX-007, UX-004
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-07 · Write · complaint · medium
@@ -1169,7 +1169,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The cursor's place stands out inside or at the end of a selection on every terminal.
 **Note:** The reviewer noted the same uncertainty about where a selection ends (UX-067, and UX-071 for Calc).
 **Related:** UX-067, UX-071
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-08 · Write · observation · medium
@@ -1178,16 +1178,16 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Bold shows as bold where the terminal has it; other styles are told apart without depending on a palette (see OWN-14).
 **Note:** To be checked: whether GUS sends the bold attribute on xterm or only a colour.
 **Related:** UX-057
-- [ ] Do now  - [ ] Later  - [ ] Drop
-**Owner's notes:**
+- [ ] Do now  - [x] Later  - [ ] Drop
+**Owner's notes:** Bold is possible, but others aren't, so we need something consistent
 
 ### OWN-09 · Write · observation · low
 **What:** With several characters selected only the head's position is shown.
 **Owner saw:** Selecting several characters shows the character number of the head of the selection only. May be all right, may need tweaking.
 **Expected:** Perhaps the length of the selection as well, e.g. "Col 12 (+8)".
 **Related:** UX-057, UX-067, UX-006
-- [ ] Do now  - [ ] Later  - [ ] Drop
-**Owner's notes:**
+- [x] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:** Or Col 12-25
 
 ### OWN-10 · General · observation · medium
 **What:** A new window on a document shows the same content, without saying why.
@@ -1195,7 +1195,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** It is meant as a second view of the same document; that should be plain, e.g. "report.gw:2" in the title and a line in the hint, or the command named "Second View".
 **Note:** The reviewer used two windows and counted it a win (UX-019) but also had to work out the title line (UX-003).
 **Related:** UX-019, UX-003
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-11 · Write · complaint · low
@@ -1204,7 +1204,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Generated text (tables of styles, contents, index, fields) is not spell-checked.
 **Note:** Object lines in Show were excepted from spelling in 922b10e for the same reason; this is the same rule applied to generated parts.
 **Related:** UX-056, UX-097
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-12 · General · colour · complaint · medium
@@ -1213,7 +1213,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Every pair of colours in the default theme has clear contrast on the usual xterm, Konsole and VT100 palettes; the default button is told by more than colour.
 **Note:** Needs a person: the scripted review could read attributes but not judge legibility. It did try the theme setting (UX-036) and did not try the themes mono and plain.
 **Related:** UX-036
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-13 · General · complaint · medium
@@ -1223,7 +1223,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Note:** Related finding of the review: on VT100-type terminals Esc cancels a dialog, so Alt+letter (sent as Esc, letter) cannot work there at all; the dialogs were read in UX-060.
 **Owner added on 2026-12-31:** the dialog for a new document is one of them (this was the unfinished note OWN-05).
 **Related:** UX-060, UX-007, UX-038
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-14 · Write · complaint · medium
@@ -1232,8 +1232,8 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The status line names the formatting at the cursor in short letters (b i u su ss), and the style.
 **Note:** The reviewer found the right half of Write's last line hard to read as it is (UX-057) and hints overwritten by it (UX-006): the fields there need one design.
 **Related:** UX-057, UX-006
-- [ ] Do now  - [ ] Later  - [ ] Drop
-**Owner's notes:**
+- [x] Do now  - [ ] Later  - [ ] Drop
+**Owner's notes:** Pretty essential for mono displays
 
 ### OWN-15 · General · complaint · high
 **What:** Hotkeys differ between the programs.
@@ -1241,7 +1241,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** One table of keys for new, open, save, close, find, copy, cut, paste, undo, print, help and leaving, the same in every program and the conventional ones where the terminal lets them through.
 **Note:** The review found the same from several sides: New differs between programs (UX-022), saving differs (UX-023), copying differs between Write and Calc (UX-024), familiar keys do something else (UX-026), and Ctrl+S freezes the terminal (UX-008). These six should be settled together.
 **Related:** UX-022, UX-023, UX-024, UX-026, UX-008, UX-039
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-16 · General · complaint · medium
@@ -1250,7 +1250,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The Window menu offers Move and Size with the keys shown, as is convention.
 **Note:** The reviewer arranged two documents on the screen (UX-019) and used the Window menu (UX-020) without finding a move command either.
 **Related:** UX-019, UX-020
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-17 · Calc · Show · complaint · medium
@@ -1259,7 +1259,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Export dialogs have a field of types to choose from, everywhere; charts can be written as a picture (which formats is to be decided: EPS and PostScript exist in the print path).
 **Note:** The reviewer looked for PDF in the wrong dialog first (UX-062), read Calc's Export (UX-075) and found saving the first letter harder than it should be (UX-032).
 **Related:** UX-075, UX-062, UX-061, UX-032, UX-073
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-18 · Cal · defect · low
@@ -1268,7 +1268,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The whole cell of the selected day is highlighted.
 **Note:** Visible in the release's own picture docs/images/screens/cal-month-colour.png, where "13*" is highlighted unevenly.
 **Related:** UX-090
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-19 · Term · defect · high
@@ -1277,7 +1277,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Typing and output in Term are as fast as in the terminal it runs in.
 **Note:** The reviewer worked in the shell in Term (UX-101) and, driving it by script, could not feel speed. To be measured before anything else is built on it.
 **Related:** UX-101, UX-100
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-20 · Write · defect · medium
@@ -1286,7 +1286,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** It closes, or the menu shows a key that this terminal can send.
 **Note:** Probably Konsole sends another sequence for Ctrl+F4 than xterm, or keeps it for itself; to be checked with the key shown by the menu there. The reviewer closed windows through the Window menu (UX-020).
 **Related:** UX-020, UX-026, UX-039
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-21 · Desk · defect · medium
@@ -1295,7 +1295,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The activity view lists what the user or a program did to documents, not directories that changed or were looked at.
 **Note:** Cause not established.
 **Related:** none in the review
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-22 · Desk · complaint · medium
@@ -1304,7 +1304,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** It closes at once.
 **Note:** Cause not established; perhaps the same scan as in OWN-21.
 **Related:** none in the review
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-23 · Printing · complaint · low
@@ -1312,7 +1312,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Owner saw:** The PDF export gives just "GUS" as the generator (said on 2026-12-31, after the notes file).
 **Expected:** The version as well, e.g. "GUS 0.2.0-alpha1", in the PDF's Producer or Creator entry; the same in the header comments of PostScript output.
 **Related:** UX-061, UX-034
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-24 · Calc · complaint · medium
@@ -1320,7 +1320,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Owner saw:** One cell has `=TODAY()` formatted as a date. The next cell is that cell + 1. The result is shown as the day number instead of taking on the format of the cell it refers to.
 **Expected:** A cell without a format of its own takes the format of what its formula refers to where that makes sense: date + number shows as a date (and date - date as a number of days), as other spreadsheets do.
 **Related:** UX-074, UX-084
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ### OWN-25 · Calc · suggestion · medium
@@ -1328,7 +1328,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Owner saw:** Suggestion: some sort of popup formula helper.
 **Expected:** While a formula is typed, a small window offers the functions that match what has been typed, and for the function at the cursor shows its arguments in order with the present one marked, and a line on what it does.
 **Related:** UX-068, UX-069
-- [ ] Do now  - [ ] Later  - [ ] Drop
+- [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
 ---
