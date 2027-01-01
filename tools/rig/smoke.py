@@ -41,7 +41,7 @@ class Screen:
     def shows(self, s):
         """Whether a text is on the screen, letter for letter unless it is a Name."""
         if isinstance(s, State):
-            return re.search(r"(^|  )%s$" % re.escape(s), self.row(self.rows - 1)) is not None
+            return re.search(r"(^| )%s$" % re.escape(s), self.row(self.rows - 1)) is not None
         if isinstance(s, Name):
             return any(s.lower() in self.row(y).lower() for y in range(self.rows))
         return any(s in self.row(y) for y in range(self.rows))
@@ -163,7 +163,7 @@ class Name(str):
     """A file name: DOS has it in capitals, and so has the viewer everywhere."""
 
 class State(str):
-    """The state of the document at the end of the last line: "saved" there is
+    """The state of the document at the end of the last line: "Saved" there is
     neither the message "Saved ..." nor "Not saved"."""
 
 class Gone(str):
@@ -338,7 +338,7 @@ def plan(k):
         (("[ ] ! Paint", "Title"), b"\x10", FULL),
         (("Print", "Chart"), b"\033fPLAN.PS\r", FULL),
         (("1 of 2", Gone("Or file")), k["save"]),
-        (State("saved"), b"\033x"),
+        (State("Saved"), b"\033x"),
     ])
 
 # A document that was never saved, in a session that is killed: the home window
@@ -513,7 +513,7 @@ def calendar(k):
         (("Dentist", "Yoga"), b"\x10", FULL),
         (("Print Calendar", "How many"), b"\033m\033fCAL.PS\r", FULL),
         (("Dentist", Gone("Or file")), k["save"]),   # it may be saved already
-        (("Dentist", State("saved")), b"\033x"),
+        (("Dentist", State("Saved")), b"\033x"),
     ])
 
 # Only on the host: the key maps and the line.
@@ -600,7 +600,7 @@ OVERLAYS = [
     ("some to find.", b"\x06"),
     (("Find what", "Match case"), b"words\r"),
     ("end of the document is reached", b"y"),
-    ("Col 11", b"\x10"),
+    ("Col 6-10", b"\x10"),
     (("Print as", "From page"), b"OUT.PS\r"),
     ("Printed", PC["files"]),
     (("File Manager", "OUT.PS"), b"\033x"),
@@ -615,7 +615,7 @@ MOST_AGAIN = 20
 
 # A whole session in these modules, with export where there is one.
 # The same session differs by some 7 loads from run to run.
-MOST_IN = {"plan": 300, "show": 300, "cal": 300, "chart": 430, "sugg": 310, "exchange": 150}
+MOST_IN = {"plan": 300, "show": 290, "cal": 300, "chart": 430, "sugg": 300, "exchange": 150}
 
 def logged(d, env):
     """env with a log of the DOS calls, and its name."""

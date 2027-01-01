@@ -39,29 +39,32 @@ void wr_status_due(const WrDoc *d)
             w->due = 1;
 }
 
-/* The numbers have a fixed width, so that a change repaints few cells. */
+static u16 page_of(const WrDoc *d, const EdPlace *p)
+{
+    return wr_page_at(d, p->para, p->pos - p->para_pos);
+}
+
 static void show_status(WrWin *w)
 {
-    const WrDoc *d = w->d;
-    EdInfo in;
-    char buf[50], page[8];
-    const char *style;
+    EdStat s;
     u16 no;
 
-    ed_info(w->v, &in);
-    no = wr_page_at(d, in.para, in.pos - in.para_pos);
-    page[0] = 0;
+    s.no_page = 0;
+    ed_stat(w->v, &s);
+    no = page_of(w->d, &s.first);
     if (no)
-        gus_utoa(no, page);
-    style = tx_style_name(d->tx, in.pattr & TXP_STYLE);
-    gus_fmt(buf, sizeof buf, tui_str(STR_WR_INFO), page,
-            (unsigned long)in.para + 1, (unsigned)in.line + 1,
-            (unsigned)in.col + 1, style != NULL ? style : "?",
-            tui_str(in.read_only ? STR_WR_RO
-                    : in.suggest ? (in.overtype ? STR_WR_SOV : STR_WR_SUG)
-                    : in.overtype ? STR_WR_OVR : STR_WR_INS),
-            doc_modified(d->doc) ? '*' : app_doc_sign(d->doc));
-    tui_status_info(buf);
+        ed_range_text(s.page, no, s.sel ? page_of(w->d, &s.last) : no, 0);
+    ed_stat_show(w->v, &s);
+}
+
+/* The keys, as many as there is room for. */
+static void hint(void)
+{
+    static const u16 cmds[] = {
+        CMD_APP_HELP, CMD_EDIT_EXTEND, CMD_SPELL_CHECK, CMD_EDIT_FIND, 0
+    };
+
+    app_hint(STR_WR_HINT, KC_EDIT, cmds);
 }
 
 /* ================= hooks and idle work ================= */
@@ -72,10 +75,14 @@ static void changed(void *ctx, EdView *v, int what)
 
     (void)v;
     w->due = 1;
-    if (what & ED_CH_TEXT)
+    if (what & ED_CH_TEXT) {
         w->typed = w->pause = 1;
-    else if (!w->typed)
+        w->note_due = 2;
+    } else if (!w->typed) {
         w->pause = 0;           /* a movement shows at once */
+        if (what & ED_CH_CURSOR)
+            w->note_due = 1;
+    }
 }
 
 int wr_win_idle(TuiWin *win)
@@ -97,8 +104,14 @@ int wr_win_idle(TuiWin *win)
     if (w->due && tui_win_active() == win) {
         w->due = 0;
         w->d->kind->status(w);
-        if (tx_cmt_count(w->d->tx) > 0)
-            wr_note_show(w);
+    }
+    if (w->note_due && tui_win_active() == win && tui_quiet()) {
+        if (w->note_due == 2 || tx_cmt_count(w->d->tx) == 0) {
+            (void)tui_status_note(NULL);
+            w->note_due = 0;
+        } else if (wr_note_show(w)) {
+            w->note_due = 0;
+        }
     }
     if (w->outl != NULL)
         return wr_outline_idle(w);
@@ -267,8 +280,11 @@ static void leave_status(void)
 
     for (u = tui_win_first(); u != NULL && u != now; u = tui_win_next(u))
         ;
-    if (now == NULL || u != NULL)
+    if (now == NULL || u != NULL) {
         tui_status_info("");
+        tui_status_hint("");
+    }
+    tui_status_note(NULL);
 }
 
 int wr_win_event(TuiWin *win, const TuiEvent *ev)
@@ -284,6 +300,8 @@ int wr_win_event(TuiWin *win, const TuiEvent *ev)
             tui_win_invalidate(win, 0, 0, 0, 0);
         return 1;
     case TUI_EV_FOCUS:
+        if (w->d->kind->status == NULL)
+            hint();             /* another module has its own */
         w->due = 1;
         w->pause = 0;
         return 1;
@@ -393,6 +411,7 @@ int wr_win_command(TuiWin *win, u16 cmd, const TuiArg *arg)
             tui_error(tui_str(STR_WR_CANNOT_WINDOW), rc);
         else
             ed_goto(n->v, ed_pos(w->v));
+        app_view_msg(w->d->doc, w->win);
         return rc;
     case CMD_EDIT_FIND:
         if (arg->str != NULL)

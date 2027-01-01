@@ -20,12 +20,12 @@ text
 |   |                                                                        |   |
 |   |                                                                        |   |
 |   |                                                                        |   |
-|   |              < Cancel Job >  < Read Again >  <  Close   >              |   |
+|   |              < Cancel Job >  < Read Again >  << Close  >>              |   |
 |   |                                                                        |   |
 |   +------------------------------------------------------------------------+   |
 |--------------------------------------------------------------------------------|
 | [ Write ]  [ Calc ]  [ Cards ]  [ Files ]  [ Settings ]                        |
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |...cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc...|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |.aaaaaaaaa......................................................................|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbaaaaabbbaaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

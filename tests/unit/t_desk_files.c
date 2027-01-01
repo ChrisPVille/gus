@@ -108,7 +108,7 @@ static void test_copy_move(void)
     KEYED(enter, SK_F1 + 4);          /* F5 */
     CHECK(td_has("other/alpha.txt", "alpha text"));
     CHECK(td_has("work/alpha.txt", "alpha text"));
-    CHECK(noted("Files copied: 1, to "));
+    CHECK(noted("Copied: 1 file, to "));
     td_write("other/alpha.txt", "mine");
     app_notes_clear();
     ASKING(no, td_cmd(CMD_FILES_COPY, NULL));

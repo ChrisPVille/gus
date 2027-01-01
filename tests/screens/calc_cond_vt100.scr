@@ -21,11 +21,11 @@ text
 ||   |  Colour   as it is         v  without colours: bold, and reverse     |   :|
 ||   |                               for a colour behind the text           |   :|
 ||   |                                                                      |   :|
-||   |      <   Add   >   <  Change  >   <  Delete  >   <  Close   >        |   :|
+||   |      <<  Add  >>   <  Change  >   <  Delete  >   <  Close   >        |   :|
 ||   |                                                                      |   :|
 ||   +----------------------------------------------------------------------+   v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                  Sheet1              READY* |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |caaac......................................................................c...c|
 |caaacccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc....|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

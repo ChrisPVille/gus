@@ -139,6 +139,9 @@ typedef struct CaWin {
     char text[FM_SRC_MAX + 1];
     u8 line_due;                /* text is not that of the cell */
     u8 due;                     /* the status line, too */
+    u8 sum_due;                 /* the sum of what is selected, in a pause */
+    char state_key;             /* of state[], see APP_STATE_KEY */
+    char state[11];
     u8 fh_due;                  /* the helper does not know of a change */
     u16 fh_shut;                /* 1 + the word whose list Esc has closed */
     struct CaFHelp *fhelp;      /* its window (cafhelp.c), or NULL */
@@ -168,9 +171,13 @@ void ca_show_cell(CaWin *w, u16 row, u16 col);
 void ca_sheet_to(CaWin *w, u8 sheet);
 /* Asks for painting. */
 void ca_paint_cells(CaWin *w, const FmRange *r);
+ScrAttr ca_flags_attr(u8 f, int sel);           /* of CF_* */
 void ca_paint_line(CaWin *w, int from);         /* the entry line */
 /* CaBook.touched, with a CaDoc. */
 void ca_touched(void *ctx, const FmRange *r, int layout);
+/* Shows the fields of the last line; sum: with the sum of what is selected
+ * (castat.c). */
+void ca_stat_show(CaWin *w, int sum);
 /* 1, or 0 after telling the user that the document can only be read. */
 int ca_can_edit(CaWin *w);
 /* Splits the window at the cursor, or makes one of it again; and the cursor

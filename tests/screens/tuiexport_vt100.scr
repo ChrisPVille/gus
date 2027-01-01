@@ -22,10 +22,10 @@ text
 |    | | letters/                                                         | |::  |
 |    | +------------------------------------------------------------------+ |::  |
 |    |                                                                      |::  |
-|    |                       <   OK   >    < Cancel >                       |::  |
+|    |                       <<  OK  >>    < Cancel >                       |::  |
 |    +----------------------------------------------------------------------+::  |
 |      ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::  |
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....|
@@ -50,7 +50,7 @@ attr
 |....b.......................cccccccccc.....................................bbb..|
 |....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..|
 |......bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..|
-|affffaaaaaaffffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|affffaaaaaaffffffaaaaffffaaaaaaaaffffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=00 color=07 sg

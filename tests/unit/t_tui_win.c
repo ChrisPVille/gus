@@ -393,14 +393,14 @@ static const ScrCell *vt_cell(int x, int y)
 
 static void gold_move(void)
 {
-    CHECK(tk_shows(23, "Arrows move the window"));
+    CHECK(tk_shows(23, "Arrows Move  Enter OK  Esc Cancel"));
     golden_check("tuimove_vt100", vt_cell, 80, 24, tt_vt.cx, tt_vt.cy,
                  tt_vt.cursor_on);
 }
 
 static void see_size(void)
 {
-    CHECK(tk_shows(23, "Arrows size the window"));
+    CHECK(tk_shows(23, "Arrows Size  Enter OK  Esc Cancel"));
     CHECK(!(big->flags & TW_ZOOMED));
 }
 

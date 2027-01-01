@@ -19,13 +19,13 @@ text
 ||s a truth u|                                                      |::f a good :|
 ||th universa|                                                      |::d fortune:|
 ||ersally ack|                                                      |::ne, must :|
-|| acknowledg|              <   OK   >    < Cancel >                |::t be in w:|
+|| acknowledg|              <<  OK  >>    < Cancel >                |::t be in w:|
 ||ledged, tha|                                                      |:: want of :|
 || that a sin+------------------------------------------------------+::f a wife.:|
 ||a truth unive::::::::::::::::::::::::::::::::::::::::::::::::::::::::a good fo:|
 || universally acknowledged, that a single man in possession of a good fortune, v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc...........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c.............cccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

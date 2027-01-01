@@ -25,7 +25,7 @@ text
 ||                                                                              :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
-| Ann Lee: Delete "mill"                  Pg  1 Par   2 Ln 1 Col  6 p       INS* |
+| PF2 Help  Pg   1 Par   2 Ln  1 Col 6        Body                 INS Changed   |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccaaaaaaaaacccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

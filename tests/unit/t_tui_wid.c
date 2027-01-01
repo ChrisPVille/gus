@@ -583,7 +583,7 @@ static void help_range(void)
 {
     CHECK(tk_shows(1, " Worksheet  Range  Copy"));
     CHECK(tk_shows(2, "What Range does"));
-    CHECK(tk_shows(24, "first letter"));
+    CHECK(tk_shows(24, "Arrows Choose"));
 }
 
 static void help_quit(void)

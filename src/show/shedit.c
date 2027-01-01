@@ -281,7 +281,7 @@ int sh_delete_slide(ShWin *w)
                          &join);
     if (rc == GE_OK) {
         sh_go(w, s.no);
-        tui_status_msgf(tui_str(STR_SH_DELETED), (unsigned)s.no + 1);
+        app_undo_msgf(tui_str(STR_SH_DELETED), (unsigned)s.no + 1);
     }
     return sh_done(w, rc);
 }

@@ -477,7 +477,7 @@ The remaining messages are about one thing in one program, such as `A workbook n
 | --- | --- |
 | Find Next comes back to where it began (UX-059) | `No other place found` |
 | A word of a new task looks like a date and is none (UX-094) | `No date: /someday is not a day` |
-| A second window opens on a document (OWN-10) | `Second view of report.gw: a change shows in both` |
+| A second window opens on a document (OWN-10) | `New view of report.gw: a change shows in both` |
 | Copy in Write, Notes and Show (UX-024) | `Copied`, as in Calc |
 | Space on a task in Plan (UX-095) | `Done: Call Anna   Ctrl+Z Undo` |
 
@@ -508,7 +508,7 @@ The remaining messages are about one thing in one program, such as `A workbook n
 2. The number is there as soon as a document has two windows, `:1` and `:2`, in all programs that can have them. If one is closed the number goes.
 3. The title has the room that there is, and a cut is marked with `>`, as in the Desk. Nothing is cut if it fits.
 4. The mark is `[v]` when the window fills the screen and `[^]` when it does not. In brackets it reads as something to click. The help page "Windows" explains it in one sentence. Where there is no mouse there is none, as now.
-5. The command "New Window" is renamed **"Second View"**, and its help line is "Show this document in one more window". The message above says it once more when the window opens.
+5. The command "New Window" is renamed **"New View"** (the owner's answer to point 9), and its help line is "Show this document in one more window". The message above says it once more when the window opens.
 
 ## 8. The end of a selection on every terminal (OWN-07)
 
@@ -700,3 +700,47 @@ The owner answered the points put to him; the others stand as recommended unless
 - **Point 9.** "Second View" or "New View"; "New View" is taken, being closer to the present name.
 - **Point 6.** Messages about something that cannot be done stay until a key.
 - **Point 10.** The shorter messages are accepted, with the details they lose.
+
+## 13. Show Marks: the formatting in the text
+
+Added on 2027-01-01, after the owner's answer to point 2. `view.marks` showed paragraph marks and tabs; now it shows the formatting of the characters as well. It is in the View menu of Write, Show and Notes, its key is `Alt+*` (`Esc *` on a VT100) as before, and the setting `marks` keeps it.
+
+### The tags
+
+A tag stands where the formatting changes and names what holds **from there on**, in the letters of the last line: `b` `i` `u` `t` `x` `su` `ss`. Where nothing holds any more the tag is `/`. It looks like no text does: black on green with colour, dark on light (reverse) without. In this table a tag stands in brackets, which the screen does not show.
+
+| Text | On the screen |
+| --- | --- |
+| a **bold** word | `a [b]bold[/] word` |
+| a ***bold and italic*** word | `a [bi]bold and italic[/] word` |
+| **bold *and italic* too** | `[b]bold [bi]and italic[b] too` |
+| H₂O | `H[ss]2[/]O` |
+
+- One format takes one cell, or two for `su` and `ss`; formats that come together are one tag. So a word in bold needs two cells more.
+- There is no tag at the end of a paragraph: it ends all formatting, and the paragraph mark `¶` is there.
+- **Each line stands for itself.** It begins without formatting, so a line in which a run goes on begins with its tag, and a line that ends within a run has nothing at its end. Otherwise one would have to look for the last tag above, which may be off the screen.
+- No letters for what has a look and a name of its own already: paragraph styles, footnotes, fields, comments, suggestions. No tags in the rows of a table: their columns have a width.
+- Within a selection a tag is dim and not highlighted: it is not part of what is selected.
+
+Braces, `b{bold}`, were the other way. They need three cells for a word and four for `su`, they nest when formats overlap, and braces are text that people type.
+
+### Width
+
+Tags are cells of the line, as tabs are. The line is broken where text and tags reach the edge, so with marks shown a paragraph can have more lines than without, and it breaks differently from paper. Without that the end of the line would be off the screen. A tag goes with the character behind it and is never parted from it.
+
+`Ln` counts the lines on the screen. `Col` counts characters without tags: it is the same with and without marks as long as the line begins at the same place.
+
+### The cursor and the mouse
+
+- The cursor passes a tag in one step, with the character behind it. There is no place "on" a tag, so Del and Backspace cannot delete one.
+- It stands **in front of** the tag, because that is where a typed letter goes and what it will look like: behind `bold`, before `[/]`, a letter is bold. At the beginning of a line it stands behind the tag.
+- Up and Down aim at the cell on the screen, as always.
+- A click on a tag puts the cursor at the character behind it. So does dragging.
+
+### What it does not touch
+
+Tags exist only while a line is laid out, painted or asked for a cell. They are not in the document: files, the clipboard, Find, printing, the preview and export know nothing of them, and the page breaks on paper stay where they are.
+
+### What it costs
+
+Nothing while marks are off but one test for each line laid out or painted. While they are on, laying out a line takes longer, because the attributes are read with the text. A letter typed within a run or within plain text only moves the rest of its line, as without marks; one that makes a tag come or go lays out its line again. On DOS the code (`src/edit/edtag.c`) is in the overlay of the editor that is there while one types.

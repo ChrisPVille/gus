@@ -1,0 +1,61 @@
+gus-screen 1
+size 80 24
+cursor 20 3
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+---------------------------------- marks.gw ----------------------------------+|
+||FORMATS$                                                                      ^|
+||Plain, bbold/, iitalic/, uunderlined/, ttypewriter/, xstruck/, Hss2/O and     :|
+||msu2/, bibold italic/.$                                                       #|
+||$                                                                             :|
+||* Here ba long run in bold goes on and on, until it reaches the edge of the   :|
+||  bscreen and the next line/, and ends.$                                      :|
+||                         A>      tab and uthe middle$                         :|
+||+-------------------------------------+-------------------------------------+ :|
+||| Name                                | Place                               | :|
+||+-------------------------------------+-------------------------------------+ :|
+||| Bolt                                | Shelf                               | :|
+||+-------------------------------------+-------------------------------------+ :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| PF2 Help  Pg   1 Par   2 Ln  1 Col 4-16     Body                 INS Changed   |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccccaaaaaaaaaaccccccccccccccccccccccccccccccccccc|
+|cdddddddc.......................................................................|
+|c...aaaa.bbbb.aa.eeefgga..agggggggggga..a..........a..a......a...aafa..........c|
+|c.aafa..aafffffffffffa.c........................................................|
+|cc.............................................................................c|
+|c.......addddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd...c|
+|cddadddddddddddddddddddddddda...........c......................................c|
+|c.........................................aggggggggggc.........................c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc.dddd................................c.ddddd...............................c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|cc.dddd................................c.....................................c.c|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=01 color=07
+e mono=06 color=07
+f mono=03 color=07
+g mono=02 color=07

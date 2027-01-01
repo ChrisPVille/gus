@@ -166,7 +166,7 @@ static void test_start(void)
     CHECK_EQ(inits, 1);
     CHECK(doc_list == NULL);
     for (i = 0; i < APP_NOTES && app_note(i) != NULL; i++)
-        told += strstr(app_note(i), "was completed") != NULL;
+        told += strstr(app_note(i), "Completed ") != NULL;
     CHECK_EQ(told, 3);
     end();
     check_clean(a);
@@ -284,8 +284,8 @@ static void test_trouble(void)
     idle_all(d);
     tui_update();
     CHECK_EQ(app_doc_sign(d), '!');
-    CHECK(dt_sees("not written;"));
-    CHECK(app_note(0) != NULL && strstr(app_note(0), "not written;") != NULL);
+    CHECK(dt_sees("not written yet;"));
+    CHECK(app_note(0) != NULL && strstr(app_note(0), "not written yet;") != NULL);
     SCRIPT(stay);
     CHECK_EQ(app_doc_leave(d, "k.ty"), 0);
     CHECK_EQ(tk_left, 0);
@@ -303,7 +303,7 @@ static void test_trouble(void)
     doc_tick(d, t += 10);
     doc_tick(d, t += 1100);
     tui_update();
-    CHECK(dt_sees("is not safe."));
+    CHECK(dt_sees("is not safe:"));
     for (i = 0; i < APP_NOTES && app_note(i) != NULL; i++)
         n++;
     doc_tick(d, t += 10100);
@@ -312,13 +312,13 @@ static void test_trouble(void)
     CHECK_EQ(n, 0);                     /* said again, but noted once */
     app_doc_error(d, "do it", GE_FULL);
     tui_update();
-    CHECK(dt_sees("The disk is full: cannot do it."));
+    CHECK(dt_sees("The disk is full: cannot do it"));
     os_close(d->j.f);
     d->j.f = good;
     doc_tick(d, t += 600);
     doc_tick(d, t += 600);
     tui_update();
-    CHECK(dt_sees("kept safe again"));
+    CHECK(dt_sees("changes are safe again"));
     doc_discard(d);
     end();
     check_clean("k.ty");

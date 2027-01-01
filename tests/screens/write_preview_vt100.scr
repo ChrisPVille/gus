@@ -25,7 +25,7 @@ text
 ||            - mostly in autumn                                                :|
 ||          * Barley                                                            v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                                             |
+| PF2 Help  PF1 Menu                                                             |
 attr
 |aabaaaaabaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

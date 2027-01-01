@@ -27,7 +27,7 @@ Insert puts the result where you were and closes the calculator. Copy puts it on
 
 @topic accessories.chars Characters
 @index special characters, accents, umlauts, symbols, compose, euro
-@for acc.characters DLG_ACC_CHARS
+@for acc.characters acc.compose DLG_ACC_CHARS
 The table has all characters of GUS. Choose one with the arrow keys and press Enter: it is typed where you were. The line at the bottom names the key for the other page: letters and signs, or accents and symbols.
 
 Below the table is the name of the character, and the two signs that make it with Compose: {e'} is an e and an acute accent. To type it without the table, press Ctrl+] (or choose Compose in the accessories), then e and '. Either of the two may come first.

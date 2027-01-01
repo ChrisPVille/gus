@@ -418,15 +418,25 @@ int tui_grid_line(const TuiGrid *g, char *buf, u16 size);
 void tui_status_over(const char *text);
 /* What is shown so, NULL if nothing; good until the next call. */
 const char *tui_status_is_over(void);
-/* The same for what the cursor is on, as it is: messages go before it, and it
- * has no marks for keys. */
-void tui_status_name(const char *text);
+/* The same for a text with what the user typed: tildes are shown. */
+void tui_status_ask(const char *text);
+/* A note like tui_status_note(), for the name of the character at the cursor: a
+ * note of the window goes before it, and neither takes the other away. */
+int tui_status_name(const char *text);
+/* Whether such a name is shown. */
+int tui_status_named(void);
 void tui_status_paint(void);
-/* A key was pressed: removes a message. */
+/* A dialog opens or closes: its keys are shown meanwhile. */
+void tui_status_dialog(int open);
+/* A key was pressed: a message goes, as soon as the typing pauses. */
 void tui_status_key(void);
+/* In idle time: takes it away. */
+void tui_status_idle(void);
 void tui_status_tick(void);
 /* 1 while a message is shown that ticks take away. */
 int tui_status_timed(void);
+/* 1 if there is a message since the last key. */
+int tui_status_said(void);
 extern char tui_stat_msg[];    /* that message */
 void tui_status_reset(void);
 /* The keys that the hint names may be others now. */

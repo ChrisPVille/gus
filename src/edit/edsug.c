@@ -69,7 +69,7 @@ void ed_put_at(EdView *v, u32 pos)
 {
     if (v->cur != v->anchor)
         ed_inval_range(v, GUS_MIN(v->cur, v->anchor),
-                       GUS_MAX(v->cur, v->anchor));
+                       GUS_MAX(v->cur, v->anchor) + 1);
     if (v->cur != pos || v->anchor != pos) {
         v->cur = v->anchor = pos;
         v->cy = -1;

@@ -93,11 +93,7 @@ static ScrAttr look(const TuiGrid *g, u16 row, u16 col)
 /* Titles are in bold, or on a colour screen in the colour of hot letters. */
 static ScrAttr head_look(void)
 {
-    ScrAttr a = tui_attr(TR_LIST);
-
-    return SCR_ATTR((SCR_ATTR_COLOR(a) & 0x70) |
-                    (SCR_ATTR_COLOR(tui_attr(TR_LABEL_HOT)) & 0x0F),
-                    SCR_BOLD);
+    return SCR_ATTR(SCR_ATTR_COLOR(tui_attr(TR_LABEL_HOT)), SCR_BOLD);
 }
 
 /* One cell, w cells wide of which `max` can be seen. */

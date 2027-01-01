@@ -25,12 +25,12 @@ text
 ||a new page                                                                    :|
 ||                                                                              v|
 |+==============================================================================+|
-| F10 Menu  F1 Help                                                              |
+| F1 Help  F10 Menu                                                              |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeedddddddddddddddddddddddddddddddf|
 |ceeeeeeedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
-|cddddddddddddddddeeeeddggggggdddddhiiiiiiiiijjjjjjhhhhhhdddddddddddddddddddddddf|
+|cddddddddddddddddeeeeddggggggdddddghhhhhhhhhiiiiiijgggggdddddddddddddddddddddddf|
 |cdddddddddddddddddddddddddkkkkdddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
@@ -50,7 +50,7 @@ attr
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74
@@ -58,10 +58,10 @@ c mono=00 color=1f sg
 d mono=00 color=17
 e mono=01 color=1f
 f mono=00 color=17 sg
-g mono=02 color=1b
-h mono=02 color=1e
-i mono=06 color=71
-j mono=04 color=71
+g mono=02 color=1e
+h mono=06 color=71
+i mono=04 color=71
+j mono=03 color=60
 k mono=03 color=4f
-l mono=00 color=13 sg
-m mono=00 color=13
+l mono=00 color=03 sg
+m mono=00 color=03

@@ -70,19 +70,18 @@ static void one_line(char *buf, u16 size, const char *s)
             *buf = ' ';
 }
 
-void wr_note_show(WrWin *w)
+int wr_note_show(WrWin *w)
 {
     const TxDoc *tx = w->d->tx;
-    char text[60], who[TXC_AUTHOR_MAX + 24], when[20];
+    char text[60], who[TXC_AUTHOR_MAX + 24], when[20], all[120];
     TxComment c;
     u32 pos = ed_pos(w->v), a, b, best = 0;
     int i = 0, k, at = -1, more = 0;
 
     if (pos == w->note_at)
-        return;                 /* it was shown, and may cover nothing new */
+        return 1;               /* it is shown, and may cover nothing new */
     k = ed_sug_here(w->v);
     if (k != 0 && tx_cmt_near(tx, pos, pos + 1, &i, &a, &b) < 0) {
-        w->note_at = pos;
         (void)tx_cmt_get(tx, tx_cmt_find(tx, (u16)k), &c);
         gus_strlcpy(who, c.author, sizeof who);
         /* In a comparison with a version: also when that was saved. */
@@ -92,8 +91,8 @@ void wr_note_show(WrWin *w)
             gus_strlcat(who, when, sizeof who);
         }
         wr_sug_words(text, sizeof text, w->d->tx, &c);
-        tui_status_msgf(tui_str(STR_WR_NOTE_SHOW), who, text);
-        return;
+        gus_fmt(all, sizeof all, tui_str(STR_WR_NOTE_SHOW), who, text);
+        goto show;
     }
     i = 0;
     while ((k = tx_cmt_near(tx, pos, pos + 1, &i, &a, &b)) >= 0) {
@@ -103,19 +102,25 @@ void wr_note_show(WrWin *w)
             best = b - a;
         }
     }
-    w->note_at = at < 0 ? 0xFFFFFFFFUL : pos;
-    if (at < 0 || tx_cmt_get(tx, at, &c) != GE_OK)
-        return;
+    if (at < 0 || tx_cmt_get(tx, at, &c) != GE_OK) {
+        w->note_at = 0xFFFFFFFFUL;
+        return tui_status_note(NULL);
+    }
     one_line(text, sizeof text, c.text);
     a = c.id;
     for (i = 0; tx_cmt_get(tx, i, &c) == GE_OK; i++)
         more += c.parent == (u16)a;
     (void)tx_cmt_get(tx, at, &c);
     if (more > 1)
-        tui_status_msgf(tui_str(STR_WR_NOTE_SHOW_N), c.author, text,
+        gus_fmt(all, sizeof all, tui_str(STR_WR_NOTE_SHOW_N), c.author, text,
                         more - 1);
     else
-        tui_status_msgf(tui_str(STR_WR_NOTE_SHOW), c.author, text);
+        gus_fmt(all, sizeof all, tui_str(STR_WR_NOTE_SHOW), c.author, text);
+show:
+    if (!tui_status_note(all))
+        return 0;
+    w->note_at = pos;
+    return 1;
 }
 
 /* ================= changing ================= */

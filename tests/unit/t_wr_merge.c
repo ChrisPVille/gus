@@ -311,7 +311,7 @@ static void test_ui(void)
     CHECK(gus_strstr(wt_text(), "Flat 2/Dear Ada; Countess,/Bob", 0)
           != NULL);
     CHECK(!doc_can_undo(wt_win()->d->doc));
-    CHECK(noted("Made "));
+    CHECK(noted("Ready: "));
 
     /* A field at the cursor, chosen or named. */
     CHECK_EQ(app_open("form2.gw"), GE_OK);

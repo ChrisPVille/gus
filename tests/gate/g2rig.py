@@ -179,6 +179,12 @@ class Gone(str):
     """In the place of a text: one that must not be on the screen (any more)."""
 
 
+def saved(scr):
+    """For wait(): the message "Saved ..." or, when it has gone, the state at the
+    end of the last line. "Not saved" is neither."""
+    return re.search(r"^ ?Saved | Saved$", scr.row(scr.rows - 1)) is not None
+
+
 class Session:
     """A user at a terminal. line has send(bytes), pump(seconds) -> bytes or
     None when the program has ended, clock(), and what is said at Line."""

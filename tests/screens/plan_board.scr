@@ -26,7 +26,7 @@ text
 |                   |                   |                   |                   :|
 |                   |                   |                   |                   :|
 |Call Ada: 2026-12-29, Office                                                   v|
-| Ctrl+N New  Enter Edit  Space Done  1-4 View  Ctrl+F Find        9 of 9  saved |
+| Ctrl+N New  Enter Edit  Space Done  1-4 View            9 of 9       Saved     |
 attr
 |aabaaaaabaaaaaaaabaabaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
@@ -52,7 +52,7 @@ attr
 |dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
 |dddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddhdddddddddddddddddddf|
 |iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiif|
-|abbbbbbaaaaaabbbbbaaaaaaabbbbbaaaaaaababaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaabbbbbaaaaaaabbbbbaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74
@@ -61,5 +61,5 @@ d mono=00 color=17
 e mono=04 color=71
 f mono=00 color=17 sg
 g mono=01 color=1e
-h mono=00 color=13 sg
-i mono=00 color=13
+h mono=00 color=03 sg
+i mono=00 color=03

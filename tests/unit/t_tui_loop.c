@@ -682,6 +682,14 @@ static void test_quit(void)
 
 /* ---- the status line ---- */
 
+/* After a second without a key. */
+static void rest(void)
+{
+    tk_drain();
+    CHECK(tui_step(1000) >= 0);
+    tk_drain();
+}
+
 static void test_status(void)
 {
     int i;
@@ -689,9 +697,9 @@ static void test_status(void)
 
     CHECK(tk_open_mem(80, 25));
     tui_update();
-    CHECK_STR(tk_row(24), " F10 Menu  F1 Help");
+    CHECK_STR(tk_row(24), " F1 Help  F10 Menu");
     CHECK_EQ(scr_cell(1, 24)->color, SCR_ATTR_COLOR(tui_attr(TR_STATUS_KEY)));
-    CHECK_EQ(scr_cell(5, 24)->color, SCR_ATTR_COLOR(tui_attr(TR_STATUS)));
+    CHECK_EQ(scr_cell(4, 24)->color, SCR_ATTR_COLOR(tui_attr(TR_STATUS)));
     tui_status_hint("Type ~a~ word");
     tui_status_info("Ln 3 Col 12");
     tui_update();
@@ -704,22 +712,137 @@ static void test_status(void)
     tui_status_info("Ln 4");
     tui_update();
     CHECK_STR(tk_row(24) + 60, "               Ln 4");
-    tui_status_msgf("Saved %s", "~/LONG.GW");
+    /* A message has the whole line; a tilde of a value is shown. */
+    tui_status_msgf("Saved %s   ~%s~ Undo", "~/LONG.GW", "F9");
     tui_update();
-    CHECK(tk_shows(24, " Saved ~/LONG.GW"));
-    CHECK(!tk_shows(24, "Type"));
-    CHECK(tk_shows(24, "Ln 4"));
+    CHECK_STR(tk_row(24), " Saved ~/LONG.GW   F9 Undo");
+    CHECK_EQ(scr_cell(19, 24)->color,
+             SCR_ATTR_COLOR(tui_attr(TR_STATUS_KEY)));
+    n = scr_cells_out();
+    tui_status_info("Ln 5");                /* nothing to be seen */
+    tui_update();
+    CHECK_EQ(scr_cells_out() - n, 0);
     for (i = 0; i < 6; i++)
         tui_status_tick();
     tui_update();
     CHECK(tk_shows(24, " Type a word"));
+    CHECK(tk_shows(24, "Ln 5"));
     CHECK(tk_consistent());
-    /* On a narrow screen the right part wins. */
-    tui_status_info("0123456789012345678901234");
-    tk_resize(30, 10);
+    tk_close();
+}
+
+/* What cannot be done is said until a key, and the key is used as always. */
+static void test_status_stays(void)
+{
+    int i;
+
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 40, 10, TW_DOC);
     tk_drain();
-    CHECK_STR(tk_row(9), " Ty 0123456789012345678901234");
-    CHECK(tk_consistent());
+    tui_status_msg("!Nothing to paste");
+    for (i = 0; i < 60; i++)
+        tui_status_tick();
+    tk_drain();
+    CHECK_STR(tk_row(24), " Nothing to paste");
+    i = panes[0].chars;
+    tk_type('a');
+    tk_drain();
+    CHECK_EQ(panes[0].chars, i + 1);
+    rest();
+    CHECK(tk_shows(24, "F1 Help"));
+    /* A usual message goes with time as well. */
+    tui_status_msg("Copied");
+    for (i = 0; i < 6; i++)
+        tui_status_tick();
+    tk_drain();
+    CHECK(tk_shows(24, "F1 Help"));
+    /* One that nobody asked for cannot be typed away at once. */
+    tui_status_msg("10:30 Dentist");
+    tui_status_hold();
+    tk_type('a');
+    tui_status_info("Ln 1");
+    tui_update();
+    CHECK_STR(tk_row(24), " 10:30 Dentist");
+    for (i = 0; i < 3; i++)
+        tui_status_tick();
+    tk_type('a');
+    tui_status_info("Ln 2");
+    tui_update();
+    CHECK(tk_shows(24, "Ln 2"));
+    tk_close();
+}
+
+/* The note of a place gives way to a message, and comes again with it gone. */
+static void test_status_note(void)
+{
+    CHECK(tk_open_mem(80, 25));
+    tui_status_info("Ln 1");
+    tui_status_note("Anna: ~not~ sure");
+    tui_update();
+    CHECK_STR(tk_row(24), " Anna: ~not~ sure");
+    tui_status_msg("Copied");
+    tui_status_note("Anna: once more");     /* not while that is there */
+    tui_update();
+    CHECK_STR(tk_row(24), " Copied");
+    tui_status_msg("");
+    tui_status_note("LATIN SMALL LETTER E WITH ACUTE");
+    tui_update();
+    CHECK(tk_shows(24, "WITH ACUTE"));
+    tui_status_note(NULL);
+    /* The name of a character: what the window has to say goes before it, and
+     * neither takes the other away. */
+    CHECK(tui_status_name("e acute"));
+    tui_status_note(NULL);
+    tui_update();
+    CHECK(tui_status_named());
+    CHECK_STR(tk_row(24), " e acute");
+    tui_status_note("Anna: not sure");
+    CHECK(!tui_status_name("e acute"));
+    tui_status_name(NULL);
+    tui_update();
+    CHECK_STR(tk_row(24), " Anna: not sure");
+    tui_status_ask("~ and ...");            /* a hint with what was typed */
+    tui_update();
+    CHECK_STR(tk_row(24), " ~ and ...");
+    tui_status_over(NULL);
+    tui_status_note(NULL);
+    tui_update();
+    CHECK(tk_shows(24, "Ln 1"));
+    CHECK(tk_shows(24, "F1 Help"));
+    tk_close();
+}
+
+/* What goes first when it is narrow: section 4 of docs/phase2a/lastline.md. */
+static void test_status_narrow(void)
+{
+    static const char fields[] =
+        "2Pg   3\n3 Par  12\n5 Ln  2\n8 Col 13     \n4  Body      \n"
+        "7 bu      \n6  INS\n9 Changed  ";
+    static const char *const want[] = {
+        "Pg   3 Par  12 Ln  2 Col 13       Body       bu        INS Changed",
+        "Ln  2 Col 13      bu        INS Changed",
+        "Col 13      bu        INS Changed",
+        "Col 13      bu       Changed",
+        "Changed"
+    };
+    static const u8 cols[] = { 80, 44, 40, 34, 14 };
+    u16 i;
+
+    CHECK(tk_open_mem(80, 25));
+    tui_status_hint("~F1~ Help  ~Shift+F10~ More");
+    for (i = 0; i < GUS_COUNT(cols); i++) {
+        tk_resize(cols[i], 10);
+        tk_drain();
+        tui_status_info(fields);
+        tui_update();
+        CHECK(tk_shows(9, want[i]));
+        /* Two blanks behind the state, which is 9 wide, and the edge. */
+        CHECK_EQ(scr_cell(cols[i] - 4, 9)->ch, 'd');
+        /* A key is there whole or not at all. */
+        CHECK(!tk_shows(9, "Shift") && !tk_shows(9, "Mor"));
+        CHECK_EQ(tk_shows(9, "F1 Help"), i == 0);
+        CHECK(tk_consistent());
+    }
     tk_close();
 }
 
@@ -742,6 +865,9 @@ int main(int argc, char **argv)
     GT_RUN(test_fleeting);
     GT_RUN(test_quit);
     GT_RUN(test_status);
+    GT_RUN(test_status_stays);
+    GT_RUN(test_status_note);
+    GT_RUN(test_status_narrow);
     tk_end();
     return GT_END();
 }

@@ -249,7 +249,7 @@ static void test_copy(void)
     fill(&p, "bad", "bad.txt", 20);
     ((Copy *)p.ctx)->fail_at = 10;
     CHECK_EQ(app_print_copy(&p), GE_IO);
-    CHECK(noted(0, "Printing of bad failed"));
+    CHECK(noted(0, "Cannot print bad: "));
     CHECK_EQ(lines_of("bad.txt"), -1);
     end();
     os_remove("many.txt");
@@ -270,9 +270,9 @@ static void test_queue(void)
     CHECK_EQ(lines_of("one.txt"), 120);
     CHECK_EQ(lines_of("two.txt"), 3);
     CHECK_EQ(lines_of("three.txt"), 5);
-    CHECK(noted(0, "Exported three.txt (pages: 1)"));
+    CHECK(noted(0, "Exported three.txt"));
     CHECK(noted(1, "Exported two.txt"));
-    CHECK(noted(2, "Exported one.txt (pages: 3)"));
+    CHECK(noted(2, "Exported one.txt"));
     end();
 }
 
@@ -285,7 +285,7 @@ static void test_range(void)
     p.from = p.to = 2;
     CHECK_EQ(app_print_start(&p), GE_OK);
     tk_drain();
-    CHECK(noted(0, "(pages: 1)"));
+    CHECK(noted(0, "Exported some.txt"));
     CHECK(lines_of("some.txt") > 30 && lines_of("some.txt") < 70);
     end();
 }
@@ -301,8 +301,8 @@ static void test_errors(void)
     CHECK_EQ(add("dir.gw", "no/such/dir.txt", 3), GE_OK);
     CHECK_EQ(add("good.gw", "good.txt", 3), GE_OK);
     tk_drain();
-    CHECK(noted(2, "Printing of bad.gw failed: "));
-    CHECK(noted(1, "Printing of dir.gw failed: "));
+    CHECK(noted(2, "Cannot print bad.gw: "));
+    CHECK(noted(1, "Cannot print dir.gw: "));
     CHECK(noted(0, "Exported good.txt"));
     CHECK_EQ(lines_of("bad.txt"), -1);          /* no half file stays */
     CHECK_EQ(lines_of("good.txt"), 3);
@@ -317,7 +317,7 @@ static void test_cancel(void)
     CHECK_EQ(tui_cmd(CMD_FILE_CANCELPRINT, NULL), GE_OK);
     CHECK_EQ(app_printing(), 1);
     CHECK_EQ(released, 1);
-    CHECK(noted(0, "Printing of one.gw was cancelled"));
+    CHECK(noted(0, "Cancelled"));
     CHECK_EQ(lines_of("c1.txt"), -1);
     tk_drain();
     CHECK_EQ(lines_of("c2.txt"), 3);
@@ -400,7 +400,7 @@ static void test_quit(void)
     SCRIPT(wait);
     CHECK_EQ(tui_cmd(CMD_APP_QUIT, NULL), GE_OK);
     CHECK(tui_quitting());
-    CHECK(noted(0, "Exported s1.txt (pages: 7)"));
+    CHECK(noted(0, "Exported s1.txt"));
     CHECK_EQ(lines_of("s1.txt"), 1);
     end();
 
@@ -432,7 +432,7 @@ static void test_spooler(void)
     p.printer = "laser two";
     CHECK_EQ(app_print_start(&p), GE_OK);
     tk_drain();
-    CHECK(noted(0, "Printed one.gw (pages: 3)"));
+    CHECK(noted(0, "Printed one.gw"));
     CHECK_EQ(lines_of("spooled.txt"), 120);
     f = os_open("queue.txt", OS_RD);
     CHECK_EQ(os_read(f, queue, sizeof queue), (i16)sizeof to - 1);
@@ -442,7 +442,7 @@ static void test_spooler(void)
     fill(&p, "two.gw", NULL, 3);
     CHECK_EQ(app_print_start(&p), GE_OK);
     tk_drain();
-    CHECK(app_note(0) != NULL && strstr(app_note(0), "two.gw failed") != NULL);
+    CHECK(app_note(0) != NULL && strstr(app_note(0), "print two.gw") != NULL);
     CHECK_EQ(released, 2);
     end();
 }

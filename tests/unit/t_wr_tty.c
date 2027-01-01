@@ -67,6 +67,34 @@ static void test_screens(void)
     wt_close();
 }
 
+/* Show Marks: the tags of each format, a run over two lines, a table, and a
+ * selection with a tag in it; then the same on a narrow screen. */
+static void test_marks(void)
+{
+    static const char doc[] =
+        "%gus write 1\n@h1 Formats\n"
+        "@p Plain, \\b{bold}, \\i{italic}, \\u{underlined}, \\m{typewriter}, "
+        "\\s{struck}, H\\sub{2}O and m\\sup{2}, \\b{\\i{bold italic}}.\n"
+        "@p\n@li Here \\b{a long run in bold goes on and on, until it reaches "
+        "the edge of the screen and the next line}, and ends.\n"
+        "@p A\ttab and \\u{the middle}\n"
+        "@table cols=*,*\n@th Name\tPlace\n@tr \\b{Bolt}\tShelf\n";
+
+    wt_open_tty();
+    CHECK_EQ(app_setting_set("spell.marks", "0"), GE_OK);
+    wr_spell_reset();
+    wt_write("marks.gw", doc);
+    CHECK_EQ(app_open("marks.gw"), GE_OK);
+    wt_cmd(CMD_VIEW_MARKS, NULL);
+    ed_goto(wt_win()->v, tx_para_pos(wt_win()->v->t, 4));
+    wt_cmd(CMD_PARA_CENTER, NULL);
+    ed_select(wt_win()->v, 11, 24);
+    wt_pause();
+    dt_gold("write_marks_vt100");
+    CHECK(ed_rows_check(wt_win()->v));
+    wt_close();
+}
+
 /* The budget: 16 bytes for a character at the end of a line. */
 static void test_keys(void)
 {
@@ -121,7 +149,8 @@ static void test_menu(void)
     tui_menu_bar('f');
     CHECK_EQ(tk_left, 0);
     printf("  File menu: %lu bytes\n", (unsigned long)menu_bytes);
-    CHECK(menu_bytes > 200 && menu_bytes <= 600);
+    /* About 40 of them wipe the fields of the last line for the help. */
+    CHECK(menu_bytes > 200 && menu_bytes <= 640);
     wt_drain();
     CHECK(vterm_matches_screen(&tt_vt));
     CHECK(tk_consistent());
@@ -132,6 +161,7 @@ int main(int argc, char **argv)
 {
     wt_main(argc, argv);
     GT_RUN(test_screens);
+    GT_RUN(test_marks);
     GT_RUN(test_keys);
     GT_RUN(test_menu);
     tk_end();

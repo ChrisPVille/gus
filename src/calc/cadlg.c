@@ -273,7 +273,7 @@ static int replace(CaWin *w, int all)
         tui_progress_end();
     rc = ca_changed_rc(w, ca_end(&e));
     if (rc == GE_OK)
-        tui_status_msgf(tui_str(STR_CA_REPLACED), (unsigned)done);
+        app_undo_msgf(tui_str(STR_CA_REPLACED), (unsigned)done);
     return rc;
 }
 
@@ -606,7 +606,7 @@ static int sort_dialog(CaWin *w)
         return rc;
     }
     if (rc == GE_OK)
-        tui_status_msg(tui_str(STR_CA_SORTED));
+        app_undo_msgf(tui_str(STR_CA_SORTED));
     return ca_changed_rc(w, rc);
 }
 

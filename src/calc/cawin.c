@@ -608,7 +608,7 @@ void ca_marks(CaWin *w)
 
 /* How characters with these CF_* look. Without colours a colour of the text
  * is bold, and one behind it is reverse. */
-static ScrAttr flags_attr(u8 f, int sel)
+ScrAttr ca_flags_attr(u8 f, int sel)
 {
     static const u8 colors[] = {
         SC_RED, SC_GREEN, SC_BROWN, SC_BLUE, SC_MAGENTA, SC_CYAN, SC_WHITE
@@ -623,23 +623,25 @@ static ScrAttr flags_attr(u8 f, int sel)
     if (c > 0 && c < 15) {
         mono |= c < 8 ? SCR_BOLD : SCR_REVERSE;
         k = colors[(c - 1) % 7];
-        if (!sel && c >= 8)
+        if (!sel && (c >= 8) != ((f & CF_REVERSE) != 0))
             color = SC_PAIR(k == SC_BLUE || k == SC_RED || k == SC_MAGENTA
                             ? SC_WHITE : SC_BLACK, k & 7);
-        else if (!sel && (color >> 4 & 7) != (k & 7))
-            color = (u8)((color & 0x78) | k);
+        else if (!sel)              /* not every colour can be read on blue */
+            color = SC_PAIR(k | 8, SC_BLACK);
     }
     if (f & CF_REVERSE) {
         if (sel)
             mono &= (u8)~SCR_REVERSE;
         else
             mono |= SCR_REVERSE;
-        color = (u8)((color & 7) << 4 | (color >> 4 & 7));
+        if (sel || c == 0)          /* turned round, dim would be unseen */
+            color = SCR_ATTR_COLOR(tui_attr(sel ? TR_TEXT : TR_TEXT_SEL));
     }
     return SCR_ATTR(color, mono);
 }
 
-/* Characters x0..x1-1 of a line in one state of selection. */
+/* Characters x0..x1-1 of a line in one state of selection; 2: the cell of the
+ * cursor in what is selected. */
 static void put_part(CaWin *w, const CaLine *l, int y, u16 x0, u16 x1,
                      int sel)
 {
@@ -647,15 +649,16 @@ static void put_part(CaWin *w, const CaLine *l, int y, u16 x0, u16 x1,
     u16 x;
     ScrAttr a;
 
-    if (!l->marked && x0 < x1) {
+    if ((!l->marked || sel == 2) && x0 < x1) {
         tw_putn(w->win, x0, y, t + x0, x1 - x0,
-                sel ? tui_text_attr(TUI_TA_SEL) : tui_attr(TR_TEXT));
+                sel == 2 ? tui_attr(TR_TEXT_HEAD)
+                : sel ? tui_text_attr(TUI_TA_SEL) : tui_attr(TR_TEXT));
         return;
     }
     while (x0 < x1) {
         for (x = (u16)(x0 + 1); x < x1 && fl[x] == fl[x0]; x++)
             ;
-        a = fl[x0] ? flags_attr(fl[x0], sel) : sel ? tui_text_attr(TUI_TA_SEL)
+        a = fl[x0] ? ca_flags_attr(fl[x0], sel) : sel ? tui_text_attr(TUI_TA_SEL)
                                              : tui_attr(TR_TEXT);
         tw_putn(w->win, x0, y, t + x0, x - x0, a);
         x0 = x;
@@ -671,7 +674,7 @@ static void paint_line(CaWin *w, u16 i, int x0, int x1, const FmRange *sel,
     char no[CA_LABEL + 1], num[6];
     int n;
     u16 a = (u16)GUS_MAX(x0, CA_LABEL), b = (u16)GUS_MIN(x1, w->width);
-    u16 s0, s1, k;
+    u16 s0, s1, h0, h1, k;
 
     if (row == CA_DIVIDER) {
         tw_fill(w->win, 0, y, w->width, 1, SG_HLINE, tui_attr(TR_STATUS));
@@ -700,7 +703,17 @@ static void paint_line(CaWin *w, u16 i, int x0, int x1, const FmRange *sel,
         if (s0 >= s1)
             continue;
         put_part(w, l, y, a, s0, 0);
-        put_part(w, l, y, s0, s1, 1);
+        h0 = h1 = s1;
+        if (w->sel && row == w->row && w->mode == CM_READY) {
+            n = (int)index_in(w, w->col, k ? 0 : CP_LEFT);
+            if (n < (int)w->ncols && w->vcol[n] == w->col) {
+                h0 = GUS_MIN(GUS_MAX(w->vx[n], s0), s1);
+                h1 = GUS_MIN(GUS_MAX(w->vx[n + 1], h0), s1);
+            }
+        }
+        put_part(w, l, y, s0, h0, 1);
+        put_part(w, l, y, h0, h1, 2);
+        put_part(w, l, y, h1, s1, 1);
         a = s1;
     }
     put_part(w, l, y, a, b, 0);
@@ -991,10 +1004,45 @@ static void recolor(CaWin *w, const FmRange *r, int sel)
                         sel ? tui_text_attr(TUI_TA_SEL) : tui_attr(TR_TEXT));
 }
 
+/* The part of repaint_sel() for more than one cell. */
+static void repaint_area(CaWin *w, const FmRange *was, const FmRange *now)
+{
+    FmRange r;
+
+    if (now->c0 == was->c0 && now->c1 == was->c1 &&
+        (now->r0 == was->r0 || now->r1 == was->r1)) {
+        /* only rows differ, at one end */
+        if (now->r0 == was->r0 && now->r1 == was->r1)
+            return;
+        r = *now;
+        if (now->r0 == was->r0) {
+            r.r0 = (u16)(GUS_MIN(now->r1, was->r1) + 1);
+            r.r1 = GUS_MAX(now->r1, was->r1);
+        } else {
+            r.r0 = GUS_MIN(now->r0, was->r0);
+            r.r1 = (u16)(GUS_MAX(now->r0, was->r0) - 1);
+        }
+        ca_paint_cells(w, &r);
+        return;
+    }
+    ca_paint_cells(w, was);
+    ca_paint_cells(w, now);
+}
+
+/* The cursor goes to this cell: it has a look of its own in a selection. */
+static void paint_ends(CaWin *w, const FmRange *old, u16 row, u16 col)
+{
+    FmRange r;
+
+    ca_paint_cells(w, old);
+    ca_range_set(&r, w->sheet, row, col, row, col);
+    ca_paint_cells(w, &r);
+}
+
 /* Paints what is selected now and was not, or the other way round. */
 static void repaint_sel(CaWin *w, const FmRange *was)
 {
-    FmRange now, r;
+    FmRange now;
 
     marked(w, &now);
     if (now.r0 == now.r1 && now.c0 == now.c1 && was->r0 == was->r1 &&
@@ -1005,24 +1053,7 @@ static void repaint_sel(CaWin *w, const FmRange *was)
         }
         return;
     }
-    if (now.c0 == was->c0 && now.c1 == was->c1 &&
-        (now.r0 == was->r0 || now.r1 == was->r1)) {
-        /* only rows differ, at one end */
-        if (now.r0 == was->r0 && now.r1 == was->r1)
-            return;
-        r = now;
-        if (now.r0 == was->r0) {
-            r.r0 = (u16)(GUS_MIN(now.r1, was->r1) + 1);
-            r.r1 = GUS_MAX(now.r1, was->r1);
-        } else {
-            r.r0 = GUS_MIN(now.r0, was->r0);
-            r.r1 = (u16)(GUS_MAX(now.r0, was->r0) - 1);
-        }
-        ca_paint_cells(w, &r);
-        return;
-    }
-    ca_paint_cells(w, was);
-    ca_paint_cells(w, &now);
+    repaint_area(w, was, &now);
 }
 
 /* The row, or if it is hidden the next one that shows. */
@@ -1038,8 +1069,10 @@ static u16 row_near(const CaWin *w, u16 row, int up)
 
 void ca_goto(CaWin *w, u16 row, u16 col, int extend)
 {
-    FmRange was;
+    FmRange was, old;
+    const int had = w->sel;
 
+    ca_range_set(&old, w->sheet, w->row, w->col, w->row, w->col);
     row = GUS_MIN(row, FM_ROWS - 1);
     row = row_near(w, row, row < w->row);
     col = GUS_MIN(col, FM_COLS - 1);
@@ -1056,8 +1089,10 @@ void ca_goto(CaWin *w, u16 row, u16 col, int extend)
     if (w->sel && row == w->arow && col == w->acol)
         w->sel = 0;
     repaint_sel(w, &was);
+    if (had || w->sel)
+        paint_ends(w, &old, row, col);
     ca_show_cell(w, row, col);
-    w->line_due = 1;
+    w->line_due = w->due = 1;
     ca_cursor(w);
 }
 
@@ -1081,7 +1116,7 @@ void ca_select(CaWin *w, const FmRange *r)
     w->extend = 0;
     repaint_sel(w, &was);
     ca_show_cell(w, w->row, w->col);
-    w->line_due = 1;
+    w->line_due = w->due = 1;
     ca_cursor(w);
 }
 
@@ -1427,24 +1462,13 @@ void ca_status_due(const CaDoc *d)
             w->due = 1;
 }
 
-/* Of fixed width, so that a change repaints few cells. */
-static void show_status(CaWin *w)
+static void hint(void)
 {
-    CaDoc *d = w->d;
-    const CaSheet *s = sheet_of(w);
-    char buf[50], name[13];
+    static const u16 cmds[] = {
+        CMD_APP_HELP, CMD_CALC_EDIT, CMD_EDIT_GOTO, 0
+    };
 
-    d->stale_shown = (u8)(!d->busy && ca_calc_pending(d->b));
-    gus_strlcpy(name, s->name, sizeof name);
-    gus_fmt(buf, sizeof buf, "%-12s %-6s %-5s%c", name,
-            tui_str(d->busy_shown ? STR_CA_CALC
-                    : d->stale_shown ? STR_CA_STALE
-                    : d->b->manual ? STR_CA_MANUAL : STR_CA_NOTHING),
-            tui_str((u16)(w->mode == CM_READY && w->extend ? STR_CA_EXT
-                          : doc_read_only(d->doc) ? STR_CA_RO
-                          : STR_CA_READY + w->mode)),
-            doc_modified(d->doc) ? '*' : app_doc_sign(d->doc));
-    tui_status_info(buf);
+    app_hint(STR_CA_HINT, KC_CALC, cmds);
 }
 
 static int idle(TuiWin *win)
@@ -1481,9 +1505,16 @@ static int idle(TuiWin *win)
                           (w->mode != CM_READY && w->text[0] == '=')))
             ca_fhelp_idle(w);
         w->fh_due = 0;
-        if (w->due)
-            show_status(w);
+        if (w->due) {
+            ca_stat_show(w, 0);
+            w->sum_due = w->sel;
+        }
         w->due = 0;
+    }
+    if (w->sum_due && tui_quiet() && !ca_calc_needed(w->d->b)) {
+        w->sum_due = 0;
+        if (tui_win_active() == win)
+            ca_stat_show(w, 1);
     }
     return 0;
 }
@@ -1527,7 +1558,7 @@ static int place(CaWin *w)
 
 /* The status line belongs to the active document window; a dialog leaves it
  * as it is. */
-static void leave_status(void)
+static void leave_status(CaWin *w)
 {
     TuiWin *now = tui_win_active(), *u;
 
@@ -1535,6 +1566,9 @@ static void leave_status(void)
         ;
     if (now == NULL || u != NULL)
         tui_status_info("");
+    tui_status_hint("");
+    w->seen = 0;
+    tui_status_note(NULL);
 }
 
 static void mouse(CaWin *w, const TuiEvent *ev)
@@ -1593,12 +1627,13 @@ static int event(TuiWin *win, const TuiEvent *ev)
         w->due = 1;
         return 1;
     case TUI_EV_FOCUS:
+        hint();
         w->due = 1;
         return 1;
     case TUI_EV_BLUR:
         if (w->fhelp != NULL)
             ca_fhelp_close(w);
-        leave_status();
+        leave_status(w);
         return 1;
     case TUI_EV_MOUSE:
         w->d->asked = 0;

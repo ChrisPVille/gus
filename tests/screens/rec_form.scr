@@ -19,14 +19,14 @@ text
 |           |  When                                                  |           |
 |           |  <  Notes   >                                          |           |
 |           |                                                        |           |
-|           |                <   OK   >    < Cancel >                |           |
+|           |                <<  OK  >>    < Cancel >                |           |
 |           +--------------------------------------------------------+           |
 |                                                                                |
 |                                                                                |
 |                                                                                |
 |                                                                                |
 |                                                                                |
-| F10 Menu  F1 Help                                                              |
+| Tab Next  Enter OK  Esc Cancel  F1 Help                                        |
 attr
 |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
@@ -52,7 +52,7 @@ attr
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
-|akkkaaaaaaakkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|akkkaaaaaaakkkkkaaaaakkkaaaaaaaaakkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=00 color=37
@@ -63,5 +63,5 @@ f mono=00 color=08
 g mono=02 color=1f
 h mono=02 color=1f sg
 i mono=03 color=1f
-j mono=01 color=7f
+j mono=01 color=1f
 k mono=05 color=74

@@ -19,8 +19,8 @@
 OVL := \
 	os_dos+os_ser_dos os_prn_dos os_lfn_dos \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
-	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h txop_h+txstore_h \
-	tui_win+tui_keys+tui_menu tui_macro \
+	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edstat+edtag txop_h+txstore_h \
+	tui_win+tui_keys+tui_menu+tui_stat_h appstate tui_macro \
 	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file+tui_exp tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \
 	memswap+os_xmem_dos \
@@ -54,7 +54,7 @@ OVL := \
 	shwin+shdeck shedit+shobj shchart+shtable shcell+shbig+shpres+shsay shmain shconv \
 	shpage+shprint+shpic shnotes shbatch \
 	cawin casay caline cacmd cadlg casort camain+cadoc caprint cabatch \
-	caarr camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
+	caarr castat camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
 	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \
 	carule+cahide catest+cafunc cahist canote cafilt cavers \
 	cafile casave cacsv caedit caop cabook castore cacalc cakind cafhelp \
@@ -64,7 +64,7 @@ OVL := \
 	rechead_h+recload_h+recidx_h+rectext_h+recset_h recval_h recview_h+reclist_h+cdtext_h cdmain_h+cdgroup_h \
 	plmain_h+plkeys_h+pltext_h+plchart_h \
 	shwin_h shdeck_h+shedit_h+shtheme \
-	cawin_h+caline_h+cabook_h+castore_h+caedit_h+carule_h+cahide_h+camore_h+caarr_h cacmd_h+cadlg_h+canote_h+cafilt_h \
+	cawin_h+caline_h+cabook_h+castore_h+caedit_h+carule_h+cahide_h+camore_h+caarr_h+castat_h cacmd_h+cadlg_h+canote_h+cafilt_h \
 	fmdec_h+fmfmt_h+fmnum_h+fmx_h+fmtext_h os_fpu_dos \
 	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h+fmfunc_h+ffstat_h \
 	caop_h+fmdate_h cakind_h+fmkind fmcomp_h cakeep \

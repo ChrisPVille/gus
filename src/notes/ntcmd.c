@@ -298,7 +298,7 @@ static int find_again(Notes *n, int back)
         }
         from = back ? tx_len(n->tx->text) : 0;
     }
-    tui_status_msgf(tui_str(STR_WR_NOT_FOUND), n->find_text);
+    tui_status_msgf(tui_str(STR_ED_NOT_FOUND), n->find_text);
     return GE_NOTFOUND;
 }
 

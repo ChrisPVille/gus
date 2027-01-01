@@ -212,7 +212,7 @@ int sync_export_ask(const char *dir, const char *const *doc, int n)
     sy_tell = NULL;
     app_tell_end();
     if (rc == GE_OK)
-        app_notifyf(tui_str(STR_SY_MADE), peer, os_path_base(path));
+        app_notifyf(tui_str(STR_SY_MADE), os_path_base(path));
     else if (rc != GE_CANCEL)
         tui_error(tui_str(STR_SY_EXPORT), rc);
     if (rc != GE_CANCEL)

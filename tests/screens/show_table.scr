@@ -26,7 +26,7 @@ text
 ||                                                                              :|
 ||                                                                       1/6    v|
 |+==============================================================================+|
-| F10 Menu  F1 Help                              Slide   1/6    Bullets     INS  |
+| F1 Help  F6 Slide  F9 List  Slide 1/6     Bullets                INS Saved     |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabaabaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccccaaaaaaccccccccccccccccccccccccccccccccccccc|
@@ -36,12 +36,10 @@ attr
 |cddddffffdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cddddfddfdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cddddfddfdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
-|cddddggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggdddde|
+|cddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccdddde|
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
-|cdddddddddhhhhhddhhhhhhdddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
-|cddddggggggggggggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
-|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
-|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddgggggddggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cddddccccccccccccccccccdddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
@@ -50,9 +48,11 @@ attr
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
-|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddiiidddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddhhhdddde|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaaabbaaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74
@@ -60,6 +60,5 @@ c mono=00 color=1f sg
 d mono=00 color=1f
 e mono=00 color=17 sg
 f mono=00 color=1e sg
-g mono=00 color=1b sg
-h mono=01 color=1f
-i mono=00 color=17
+g mono=01 color=1f
+h mono=00 color=17

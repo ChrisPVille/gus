@@ -331,7 +331,7 @@ static void test_compare(void)
     cmd(CMD_LIST_NEXT, NULL);
     cmd(CMD_LIST_NEXT, NULL);
     cmd(CMD_LIST_NEXT, NULL);
-    CHECK(dt_sees("No more differences"));
+    CHECK(dt_sees("Already at the end"));
     cmd(CMD_LIST_PREV, NULL);
     w = tui_win_active();
     cmd(CMD_WINDOW_CLOSE, NULL);
@@ -672,7 +672,7 @@ static void test_index(void)
     seen = 0;
     ASKING(make, cmd(CMD_DESK_INDEX, NULL));
     CHECK_EQ(seen, 1);
-    CHECK(noted("Search index made: 3 files"));
+    CHECK(noted("Ready: the search index"));
     dk_index_use();
     CHECK(find_index_time(&files) != 0);
     CHECK_EQ(files, 3);

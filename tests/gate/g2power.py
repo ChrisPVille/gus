@@ -56,20 +56,21 @@ class Kind:
         return "%s.%st" % (stem, ext[:2]) if dos else ".%s.gjt" % self.name
 
 
-STATUS = r"(INS|OVR|SUG|READY|RO|saved)( ?[+!])?$"
+STATUS = r"(Saved|Read only|Saving|Not saved)$"
 
 
 def changed(scr):
-    return re.search(r"(INS|OVR|SUG|READY) ?\*$|changed$", scr.row(scr.rows - 1)) is not None
+    return re.search(r"Changed$", scr.row(scr.rows - 1)) is not None
 
 
 def saved(scr):
-    return re.search(STATUS, scr.row(scr.rows - 1)) is not None
+    """The message, which has the whole line, or the state after it."""
+    return re.search(r"^ ?Saved |" + STATUS, scr.row(scr.rows - 1)) is not None
 
 
 def complete(scr):
     m = re.search(STATUS, scr.row(scr.rows - 1))
-    return m is not None and m.group(2) is None
+    return m is not None and m.group(1) in ("Saved", "Read only")
 
 
 class Power:
@@ -118,10 +119,10 @@ class Power:
         returns that."""
         said = ""
         s.wait(lambda scr: self.kind.name in scr.row(1).lower() and re.search(
-            STATUS[:-1] + r"|changed|\*", scr.row(scr.rows - 1)) or scr.shows("OK   >"), secs=120, what="open")
+            STATUS + r"|Changed$", scr.row(scr.rows - 1)) or scr.shows("OK  >>"), secs=120, what="open")
         self.shown = s.line.clock()
         s.settle(1.0)
-        while s.sees("OK   >"):
+        while s.sees("OK  >>"):
             said += message(s.screen) or " ".join(s.text().split())
             s.key("Enter")
             s.settle(1.0)
@@ -371,7 +372,7 @@ class Power:
         s.type("copied" + self.kind.name[4:])
         s.key("Enter")
         s.settle(3.0)
-        said = message(s.screen) if s.sees("OK   >") or s.sees("Yes") else ""
+        said = message(s.screen) if s.sees("OK  >>") or s.sees("Yes") else ""
         shown = s.text()
         self.m.cut_power()
         files = self.look_now() if self.target != "cmmc" else self.look_kept()

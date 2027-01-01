@@ -112,7 +112,7 @@ static void test_sign(void)
     set_up();
     tn_cmd(CMD_NOTES_SELECT, NULL);
     tn_type("Red ");
-    CHECK(dt_sees("INS*"));
+    CHECK(dt_sees("INS Changed"));
     tui_cmd(CMD_FILE_SAVE, NULL);
     CHECK_EQ(doc_saving(nt_now->doc), 1);
     CHECK(!tn_has("a.gw", "Red"));
@@ -121,10 +121,10 @@ static void test_sign(void)
     while (nt_now->due)
         (void)step();
     tui_update();
-    CHECK(doc_saving(nt_now->doc) ? dt_sees("INS+") : !dt_sees("INS*"));
+    CHECK(doc_saving(nt_now->doc) ? dt_sees("INS+") : !dt_sees("INS Changed"));
     tn_settle();
     CHECK(!dt_sees("INS+"));
-    CHECK(!dt_sees("INS*"));
+    CHECK(!dt_sees("INS Changed"));
     CHECK(tn_has("a.gw", "Red Apple"));
     CHECK(up_to_date("a.gw"));
     tn_close();
@@ -280,7 +280,7 @@ static void test_error(void)
     for (i = 0; i < 20; i++) {
         (void)step();
         tui_update();
-        if (dt_sees("it is safe in its journal")) {
+        if (dt_sees("your work is safe")) {
             told++;
             tui_status_msg("other");
             tui_update();
@@ -323,11 +323,13 @@ static void test_error_sign(void)
         (void)step();
     tui_update();
     CHECK(!tn_has("a.gw", "Red"));
-    CHECK(dt_sees("INS!"));
+    tui_status_msg("");                 /* "... not written yet ..." */
+    tui_update();
+    CHECK(dt_sees("INS Not saved"));
     chmod(tn_dir, 0755);
     tui_cmd(CMD_FILE_SAVE, NULL);
     tn_settle();
-    CHECK(!dt_sees("INS!"));
+    CHECK(!dt_sees("INS Not saved"));
     CHECK(tn_has("a.gw", "Red Apple"));
     tn_close();
 }

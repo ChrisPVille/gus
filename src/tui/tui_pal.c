@@ -13,8 +13,7 @@
 #include <string.h>
 
 #define PAL_TEXT 121            /* with the NUL: max= in the resource */
-#define COL_NAME 32             /* where the name starts in a row */
-#define COL_KEY 55              /* where the key starts in a row */
+#define COL_KEY 50              /* where the key starts in a row: 20 cells */
 
 u16 tui_pal_slice = 60;         /* commands: about 20 ms at 8 MHz */
 
@@ -106,22 +105,15 @@ static void filter(Pal *p)
     search(p);
 }
 
-/* A row: title, name, key. */
+/* A row: title and key. My Commands shows the internal names. */
 static void pal_row(void *ctx, u16 row, char *buf, u16 size)
 {
     const Pal *p = (const Pal *)ctx;
-    u16 cmd = p->list[row], n, k;
+    u16 cmd = p->list[row], n;
 
     /* Not with gus_fmt(): this is most of the work of opening the palette. */
     n = gus_strlcpy(buf, tui_cmd_title(cmd), (u16)(size - 2));
-    n = (u16)GUS_MIN(n, size - 3);
-    if (n < COL_NAME - 1) {
-        memset(buf + n, ' ', (u16)(COL_NAME - 1 - n));
-        n = COL_NAME - 1;
-    }
-    buf[n++] = ' ';
-    k = gus_strlcpy(buf + n, tui_cmd_name(cmd), (u16)(size - 1 - n));
-    n = (u16)(n + GUS_MIN(k, size - 2 - n));
+    n = (u16)GUS_MIN(n, GUS_MIN(size - 3, COL_KEY - 2));
     if (n < COL_KEY - 1) {
         memset(buf + n, ' ', (u16)(COL_KEY - 1 - n));
         n = COL_KEY - 1;
@@ -215,7 +207,7 @@ void tui_palette(void)
     } else if (r == IDOK) {
         tui_status_key();
         r = tui_cmd_line(p->text);
-        if (r == GE_UNSUPPORTED && tui_status_timed())  /* it said why */
+        if (r == GE_UNSUPPORTED && tui_status_said())   /* it said why */
             tui_msgbox(tui_str(STR_ERROR_TITLE), tui_stat_msg, TUI_MB_ERROR);
         else if (r < GE_OK && r != GE_CANCEL)
             tui_error(p->text, r);

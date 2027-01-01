@@ -25,7 +25,7 @@ text
 |                |2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbv    |
 |                +----------------------------------------------------------+    |
 |                                                                                |
-| Move the selection to the clipboard                                 Ln 1 Col 1 |
+| Move the selection to the clipboard                                            |
 attr
 |aabaaaa......abaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccc.......ccccccccccccccccccccccccccc....................|

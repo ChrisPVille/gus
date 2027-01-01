@@ -105,7 +105,8 @@ static int cell_of(EdView *v, u32 at, u8 gone)
     const EdRow *r;
     int x = v->cx;
 
-    if (v->stale || v->row == NULL || v->cy < 0 || v->cy >= v->h)
+    if (v->stale || v->row == NULL || v->cy < 0 || v->cy >= v->h ||
+        v->show_marks)          /* a tag may come or go in front */
         return -1;
     r = &v->row[v->cy];
     if (at < r->pos || x - r->left >= v->width -
@@ -139,8 +140,18 @@ static void looks_changed(EdView *v, const u8 *op, u16 n)
         return;
     if (v->undoing == 1)
         v->undo_at = from;
-    if (!v->hold)
+    if (v->show_marks && v->row != NULL && !v->stale) {
+        if (v->hold || v->ops >= MANY_OPS) {
+            ed_go_stale(v);
+        } else {                /* tags come and go */
+            v->ops++;
+            v->edit_x = -1;
+            ed_rows_change(v, from, to, 0, 0);
+            ed_locate(v);
+        }
+    } else if (!v->hold) {
         ed_inval_range(v, from, to);
+    }
     if (!v->self)
         v->tattr_ok = 0;
     ed_note(v, ED_CH_TEXT | ED_CH_CURSOR);
@@ -197,7 +208,7 @@ static void follow(EdView *v, const u8 *op, u16 n, const u8 *p, u32 at, u8 ch,
     sel = v->cur != v->anchor;
     if (sel && !v->hold)
         ed_inval_range(v, GUS_MIN(v->cur, v->anchor),
-                       GUS_MAX(v->cur, v->anchor));
+                       GUS_MAX(v->cur, v->anchor) + 1);
     if (v->undoing == 1)
         v->undo_at = from;
     tab = memchr(p, '\t', (u16)(op + n - p)) != NULL;
@@ -397,8 +408,15 @@ void ed_set_read_only(EdView *v, int on)
 
 void ed_show_marks(EdView *v, int on)
 {
+    const int seen = v->cy >= 0;
+
     v->show_marks = (u8)(on != 0);
-    ed_inval_rows(v, 0, v->h);
+    v->away_ok = 0;             /* tags are cells of the lines */
+    ed_go_stale(v);
+    if (seen)
+        ed_reveal(v);
+    else
+        ed_locate(v);
 }
 
 /* ================= cursor and selection ================= */
@@ -415,15 +433,17 @@ int ed_get_selection(const EdView *v, u32 *from, u32 *to)
     return v->cur != v->anchor;
 }
 
-/* Marks where two selections differ in what is highlighted. */
+/* Marks where two selections differ in what is highlighted, with the cells of
+ * the cursor. */
 static void inval_selection(EdView *v, u32 cur, u32 anchor)
 {
     if (anchor == v->anchor) {
-        ed_inval_range(v, GUS_MIN(cur, v->cur), GUS_MAX(cur, v->cur));
+        ed_inval_range(v, GUS_MIN(cur, v->cur), GUS_MAX(cur, v->cur) + 1);
         return;
     }
-    ed_inval_range(v, GUS_MIN(cur, anchor), GUS_MAX(cur, anchor));
-    ed_inval_range(v, GUS_MIN(v->cur, v->anchor), GUS_MAX(v->cur, v->anchor));
+    ed_inval_range(v, GUS_MIN(cur, anchor), GUS_MAX(cur, anchor) + 1);
+    ed_inval_range(v, GUS_MIN(v->cur, v->anchor),
+                   GUS_MAX(v->cur, v->anchor) + 1);
 }
 
 /* Puts cursor and anchor somewhere and shows the cursor. */
@@ -475,12 +495,23 @@ int ed_changes(EdView *v)
     return c;
 }
 
-/* The cursor is not on the screen: its line is not looked for. */
+/* The cursor is not on the screen: its place is looked for once. */
 static void info_away(EdView *v, EdInfo *info)
 {
-    info->para = tx_para_index(v->t, v->cur);
-    info->para_pos = tx_para_start(v->t, v->cur);
     info->pattr = tx_para_attr(v->t, v->cur);
+    if (v->row == NULL) {
+        info->para = tx_para_index(v->t, v->cur);
+        info->para_pos = tx_para_start(v->t, v->cur);
+        return;
+    }
+    if (!v->away_ok || v->away.pos != v->cur) {
+        ed_find_place(v, v->cur, &v->away);
+        v->away_ok = 1;
+    }
+    info->para = v->away.para;
+    info->para_pos = v->away.para_pos;
+    info->line = v->away.line;
+    info->col = v->away.col;
 }
 
 void ed_info(EdView *v, EdInfo *info)
@@ -507,8 +538,9 @@ void ed_info(EdView *v, EdInfo *info)
         info->para = p.para;
         info->para_pos = p.para_pos;
         info->line = p.line;
-        info->col = (u16)((v->cy >= 0 ? v->cx : ed_col(v, y, v->cur)) -
-                          v->row[y].left);
+        info->col = v->cy >= 0 && !v->show_marks
+                    ? (u16)(v->cx - v->row[y].left)
+                    : ed_text_col(v, &v->row[y], v->cur);
         info->pattr = v->row[y].pattr;
     }
     info->attr = ed_typing_attr(v);

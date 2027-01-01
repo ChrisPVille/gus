@@ -13,7 +13,8 @@
 static void line(char *buf, u16 size, u16 text, int status, const char *what)
 {
     gus_fmt(buf, size, tui_str(text), tui_reason(status), what);
-    buf[0] = (char)gus_toupper((u8)buf[0]);
+    buf += *buf == '!';                 /* see tui_status_msg() */
+    *buf = (char)gus_toupper((u8)*buf);
 }
 
 /* ================= trouble =================
@@ -163,11 +164,6 @@ int app_doc_held(const Doc *d, u16 verb)
     gus_fmt(what, sizeof what, tui_str(verb), os_path_base(doc_path(d)));
     (void)app_doc_in_use(what, doc_path(d), &who);
     return 1;
-}
-
-int app_doc_sign(const Doc *d)
-{
-    return !doc_saving(d) ? ' ' : doc_save_error(d) == GE_OK ? '+' : '!';
 }
 
 int app_doc_leave(Doc *d, const char *name)

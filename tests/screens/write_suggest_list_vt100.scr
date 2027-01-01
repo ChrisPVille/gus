@@ -19,13 +19,13 @@ text
 || |  <  Accept  > <  Reject  >                                               | :|
 || |                                                                          | :|
 || |                                                                          | :|
-|| |  < Go To  > <Reply... > <Change... > < Resolve > < Delete > <  Close  >  | :|
+|| |  <<Go To >> <Reply... > <Change... > < Resolve > < Delete > <  Close  >  | :|
 || |                                                                          | :|
 || |                                                                          | :|
 || +--------------------------------------------------------------------------+ :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
-| Ann Lee: Delete "mill"                  Pg  1 Par   2 Ln 1 Col  6 p       INS* |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbbaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

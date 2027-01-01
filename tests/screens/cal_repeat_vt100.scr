@@ -19,13 +19,13 @@ text
 |       |  |  | ( ) Number of dates:                               |  |  |r b   :|
 |       |  |  +----------------------------------------------------+  |  |      :|
 |28     |  |                                                          |  |      :|
-|       |  |                <   OK   >    < Cancel >                  |  |      :|
+|       |  |                <<  OK  >>    < Cancel >                  |  |      :|
 |       |  |                                                          |  |      :|
 |       |  +----------------------------------------------------------+  |      :|
 |       +----------------------------------------------------------------+      :|
 |                                                                               :|
 |                                                                               v|
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaaaaabaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccccc...ccccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |.......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......c|
 |...............................................................................c|
 |................................................................................|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbbaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

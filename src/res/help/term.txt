@@ -33,7 +33,7 @@ If the other side sends something to the printer of the terminal, it goes to the
 
 THE STATUS LINE
 
-It shows speed and format of the line and whether a modem has a carrier. "Lost" counts how often characters came faster than this computer took them: choose flow control or a lower speed.
+It shows speed and format of the line, whether there is a connection, and Capturing while what comes is written to a file. Lost counts how often characters came faster than this computer took them: choose flow control or a lower speed.
 
 @topic termconn Connections
 @for term.connect DLG_TM_LIST

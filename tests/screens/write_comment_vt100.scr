@@ -25,7 +25,7 @@ text
 ||                                                                              :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
-| Ann: Which mill is this? There are two  Pg  1 Par   2 Ln 1 Col  6 p       INS* |
+| Ann: Which mill is this? There are two of them, and only one is  (+1)          |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccaaaaaaaaacccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

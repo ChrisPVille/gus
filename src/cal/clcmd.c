@@ -476,7 +476,7 @@ static int take(ClWin *w, ClItem *t)
         char key[12];
 
         tui_key_label(CMD_CAL_CALENDARS, KC_CAL, key, sizeof key);
-        tui_status_msgf(tui_str(STR_CL_HOLIDAY_RO), w->cal[t->cal]->title, key);
+        tui_status_msgf(tui_str(STR_CL_HOLIDAY_RO), key, w->cal[t->cal]->title);
         scr_bell();
         return 0;
     }
@@ -533,7 +533,7 @@ static void open_it(ClWin *w)
 
 static void remove_event(ClWin *w)
 {
-    char name[50], key[12];
+    char name[50];
     ClItem t;
     ClCal *c;
     int what = 2, rc;
@@ -553,8 +553,7 @@ static void remove_event(ClWin *w)
         : cl_delete_all(c, rec_id(c->set, t.no));
     if (did(c, rc) != GE_OK)
         return;
-    tui_key_label(CMD_EDIT_UNDO, KC_CAL, key, sizeof key);
-    tui_status_msgf(tui_str(STR_CL_DELETED), name, key);
+    app_undo_msgf(tui_str(STR_CL_DELETED), name);
 }
 
 /* A copy on the same date, without what ties the event to others. */
@@ -952,9 +951,7 @@ static void export(ClWin *w)
             os_remove(path);
     }
     if (rc == GE_OK)
-        app_notifyf(tui_str(STR_CL_EXPORTED),
-                        (unsigned)rec_count(w->cal[cal]->set),
-                        os_path_base(path));
+        app_notifyf(tui_str(STR_CL_EXPORTED), os_path_base(path));
     else if (rc != GE_CANCEL)
         tui_error(tui_str(STR_CL_CANNOT_EXPORT), rc);
 }
@@ -1075,6 +1072,7 @@ int cl_command(ClWin *w, u16 cmd, const TuiArg *arg)
         break;
     case CMD_VIEW_NEWWINDOW:
         new_window(w);
+        app_view_msg(w->cal[w->last]->doc, w->win);
         break;
     default:
         return GE_UNSUPPORTED;

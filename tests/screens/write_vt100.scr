@@ -25,7 +25,7 @@ text
 ||                                                                              :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                      Pg  1 Par   2 Ln 1 Col 12 h1      INS  |
+| PF2 Help  Pg   1 Par   2 Ln  1 Col 12       Heading 1            INS Saved     |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

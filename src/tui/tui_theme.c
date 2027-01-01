@@ -11,7 +11,12 @@
 /* Columns: flags for monochrome terminals (the same in every theme), then
  * the colour byte in the blue, the dark and the grey palette. Frames look
  * alike on a monochrome terminal whether active or not, so that switching
- * windows on a serial line only repaints the titles. */
+ * windows on a serial line only repaints the titles.
+ *
+ * t_tui_color checks the contrast of every pair on the colours of xterm,
+ * Konsole and the PC. Bright on light grey or red on blue do not pass: white
+ * on light grey was the OK button once. Of the desktop only the background is
+ * seen. */
 static const u8 roles[TR_COUNT][4] = {
     /* DESKTOP */ { 0, P(7, 3), P(7, 0), P(7, 0) },
     /* MENUBAR */ { R, P(0, 7), P(7, 4), P(0, 7) },
@@ -19,8 +24,8 @@ static const u8 roles[TR_COUNT][4] = {
     /* MENUBAR_HOT */ { R | B, P(4, 7), P(14, 4), P(0, 7) },
     /* MENU */ { 0, P(0, 7), P(7, 4), P(0, 7) },
     /* MENU_SEL */ { R, P(15, 0), P(0, 7), P(7, 0) },
-    /* MENU_HOT */ { B, P(4, 7), P(14, 4), P(15, 7) },
-    /* MENU_OFF */ { 0, P(8, 7), P(8, 4), P(8, 7) },
+    /* MENU_HOT */ { B, P(4, 7), P(14, 4), P(15, 0) },
+    /* MENU_OFF */ { 0, P(8, 7), P(0, 4), P(8, 7) },
     /* MENU_FRAME */ { 0, P(0, 7), P(7, 4), P(0, 7) },
     /* FRAME */ { 0, P(7, 1), P(8, 0), P(7, 0) },
     /* FRAME_ACTIVE */ { 0, P(15, 1), P(11, 0), P(15, 0) },
@@ -28,22 +33,22 @@ static const u8 roles[TR_COUNT][4] = {
     /* TITLE_ACTIVE */ { R, P(0, 7), P(0, 3), P(0, 7) },
     /* TEXT */ { 0, P(7, 1), P(7, 0), P(7, 0) },
     /* TEXT_SEL */ { R, P(1, 7), P(0, 7), P(0, 7) },
-    /* TEXT_DIM */ { 0, P(3, 1), P(8, 0), P(8, 0) },
+    /* TEXT_DIM */ { 0, P(3, 0), P(8, 0), P(8, 0) },
     /* TEXT_MARK */ { U | B, P(15, 4), P(15, 4), P(15, 0) },
     /* DIALOG */ { 0, P(0, 7), P(7, 1), P(0, 7) },
     /* DIALOG_FRAME */ { 0, P(0, 7), P(15, 1), P(0, 7) },
     /* DIALOG_TITLE */ { B, P(0, 7), P(15, 1), P(0, 7) },
     /* LABEL */ { 0, P(0, 7), P(7, 1), P(0, 7) },
-    /* LABEL_HOT */ { B, P(4, 7), P(14, 1), P(15, 7) },
+    /* LABEL_HOT */ { B, P(4, 7), P(14, 1), P(15, 0) },
     /* BUTTON */ { 0, P(0, 7), P(7, 1), P(0, 7) },
-    /* BUTTON_FOCUS */ { R, P(15, 0), P(0, 7), P(7, 0) },
-    /* BUTTON_DEFAULT */ { B, P(15, 7), P(15, 1), P(15, 7) },
+    /* BUTTON_FOCUS */ { R, P(15, 0), P(0, 7), P(15, 0) },
+    /* BUTTON_DEFAULT */ { B, P(15, 1), P(15, 0), P(7, 0) },
     /* FIELD */ { U, P(15, 1), P(15, 0), P(7, 0) },
     /* FIELD_FOCUS */ { U | B, P(15, 1), P(15, 0), P(15, 0) },
     /* FIELD_SEL */ { R, P(1, 7), P(0, 7), P(0, 7) },
     /* LIST */ { 0, P(0, 7), P(7, 1), P(0, 7) },
-    /* LIST_SEL */ { R, P(15, 0), P(0, 7), P(7, 0) },
-    /* LIST_SEL_BLUR */ { B, P(15, 7), P(15, 1), P(15, 7) },
+    /* LIST_SEL */ { R, P(15, 0), P(0, 7), P(15, 0) },
+    /* LIST_SEL_BLUR */ { B, P(15, 1), P(15, 0), P(7, 0) },
     /* STATUS */ { R, P(0, 7), P(7, 4), P(0, 7) },
     /* STATUS_KEY */ { R | B, P(4, 7), P(14, 4), P(0, 7) },
     /* STATUS_MSG */ { R | B, P(1, 7), P(15, 4), P(0, 7) },
@@ -51,19 +56,25 @@ static const u8 roles[TR_COUNT][4] = {
     /* SCROLL_THUMB */ { 0, P(15, 1), P(7, 0), P(15, 0) },
     /* SHADOW */ { 0, P(8, 0), P(8, 0), P(8, 0) },
     /* HELP */ { 0, P(0, 3), P(7, 0), P(7, 0) },
-    /* HELP_LINK */ { U, P(1, 3), P(11, 0), P(15, 0) },
+    /* HELP_LINK */ { U, P(11, 0), P(11, 0), P(15, 0) },
     /* HELP_LINK_SEL */ { R, P(15, 1), P(0, 3), P(0, 7) },
     /* HEADING */ { B, P(14, 1), P(14, 0), P(15, 0) },
     /* ERROR */ { R | B, P(15, 4), P(15, 4), P(15, 0) },
-    /* PRESENCE */ { U, P(10, 1), P(10, 0), P(15, 0) },
-    /* TEXT_NOTE */ { U, P(0, 3), P(0, 3), P(8, 7) },
-    /* TEXT_INS */ { U, P(10, 1), P(10, 0), P(15, 0) },
-    /* TEXT_DEL */ { R | U, P(12, 1), P(12, 0), P(8, 0) }
+    /* PRESENCE */ { U, P(10, 0), P(10, 0), P(15, 0) },
+    /* TEXT_NOTE */ { U, P(0, 3), P(0, 3), P(15, 0) },
+    /* TEXT_INS */ { U, P(10, 0), P(10, 0), P(15, 0) },
+    /* TEXT_DEL */ { R | U, P(7, 4), P(12, 0), P(8, 0) },
+    /* TEXT_HEAD */ { B | U, P(0, 6), P(0, 6), P(15, 0) },
+    /* TEXT_TAG */ { R, P(0, 2), P(0, 2), P(0, 7) }
 };
 
-/* Foreground colours of italic, underlined and typewriter text. */
+/* Colours of italic, underlined and typewriter text. Cyan and green cannot
+ * be read on the light blue of Konsole, so they are on black. */
 static const u8 text_fg[4][3] = {
-    { 0, 0, 0 }, { 11, 14, 10 }, { 11, 14, 10 }, { 15, 15, 7 }
+    { 0, 0, 0 },
+    { P(14, 1), P(14, 1), P(10, 0) },
+    { P(11, 0), P(14, 0), P(10, 0) },
+    { P(15, 0), P(15, 0), P(7, 0) }
 };
 
 typedef struct Theme {
@@ -92,6 +103,10 @@ ScrAttr tui_text_attr(int flags)
 
     if (flags == 0)
         return a;
+    if (flags & TUI_TA_HEAD)
+        return tui_attr(TR_TEXT_HEAD);
+    if (flags & TUI_TA_TAG)
+        return tui_attr(flags & TUI_TA_SEL ? TR_TEXT_DIM : TR_TEXT_TAG);
     if (flags & TUI_TA_DIM)
         color = SCR_ATTR_COLOR(tui_attr(TR_TEXT_DIM));
     if (flags & TUI_TA_MONO)
@@ -101,12 +116,13 @@ ScrAttr tui_text_attr(int flags)
     if (flags & TUI_TA_ITALIC)
         fg = f[0];
     if (fg)
-        color = (u8)((color & 0x70) | fg);
+        color = fg;
     if (flags & (TUI_TA_ITALIC | TUI_TA_UNDER))
         mono |= SCR_UNDER;
     if (flags & TUI_TA_BOLD) {
         mono |= SCR_BOLD;
-        color |= 8;
+        if (fg || !(flags & TUI_TA_DIM))
+            color |= 8;
     }
     if (flags & (TUI_TA_INS | TUI_TA_DEL)) {
         a = tui_attr(flags & TUI_TA_DEL ? TR_TEXT_DEL : TR_TEXT_INS);

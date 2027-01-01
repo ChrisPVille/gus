@@ -19,19 +19,19 @@ text
 ||   11           |  Code:     General                         |                :|
 ||   12           |  Example:  3                               |                :|
 ||   13           |                                            |                :|
-||   14           |          <   OK   >    < Cancel >          |                :|
+||   14           |          <<  OK  >>    < Cancel >          |                :|
 ||   15           |                                            |                :|
 ||   16           +--------------------------------------------+                :|
 ||   17                                                                         :|
 ||   18                                                                         v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                  Sheet1              READY* |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
 |c...............................................................................|
 |caaaaaaaaaaaaaaaaccccccccccccccc.ddddddddddddddccccccccccccccccaaaaaaaaaaaaaaaa.|
-|caaaaaaaaaaaaaaaac..d.........................................c................c|
+|caaaaaaeeeeeeeeeec..d.........................................c................c|
 |caaaaaaaaaaaaaaaac..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c................c|
 |caaaaaaaaaaaaaaaac............................................c................c|
 |caaaaaa..........c.........................................c..c................c|
@@ -41,7 +41,7 @@ attr
 |caaaaaa..........c.........................................c..c................c|
 |caaaaaa..........c............................................c................c|
 |caaaaaa..........c............................................c................c|
-|caaaaaa..........c....d.......eeeeeeeeeeeeeeeeeeeeeeeeeeeeee..c................c|
+|caaaaaa..........c....d.......ffffffffffffffffffffffffffffff..c................c|
 |caaaaaa..........c............................................c................c|
 |caaaaaa..........c............................................c................c|
 |caaaaaa..........c..........dddddddddd........................c................c|
@@ -50,10 +50,11 @@ attr
 |caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07
 c mono=00 color=07 sg
 d mono=01 color=07
-e mono=02 color=07
+e mono=03 color=07
+f mono=02 color=07

@@ -19,13 +19,13 @@ text
 |        |  Look in:                                                    |        |
 |        |             (empty: your documents)                          |        |
 |        |                                                              |        |
-|        |                   <  Find  >     < Cancel >                  |        |
+|        |                   << Find >>     < Cancel >                  |        |
 |        |                                                              |        |
 |        +--------------------------------------------------------------+        |
 |                                                                                |
 |--------------------------------------------------------------------------------|
 | [ Write ]  [ Files ]  [ Settings ]                                             |
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |................................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |.aaaaaaaaa......................................................................|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbaaaaabbbaaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

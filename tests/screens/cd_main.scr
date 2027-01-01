@@ -26,7 +26,7 @@ text
 |                                               |                               :|
 |                                               |                               :|
 |                                               |                               v|
-| Enter Edit  Ctrl+N New  Del Delete  Ctrl+F Find  F4 Category     5 of 5  saved |
+| Enter Edit  Ctrl+N New  Del Delete  Ctrl+F Find         5 of 5       Saved     |
 attr
 |aabaaaaabaaaaaaabaaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
@@ -52,7 +52,7 @@ attr
 |dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
 |dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
 |dddddddddddddddddddddddddddddddddddddddddddddddgddddddddddddddddddddddddddddddde|
-|abbbbbaaaaaaabbbbbbaaaaaabbbaaaaaaaaabbbbbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbaaaaaaabbbbbbaaaaaabbbaaaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74
@@ -60,8 +60,8 @@ c mono=00 color=1f sg
 d mono=00 color=17
 e mono=00 color=17 sg
 f mono=01 color=1e
-g mono=00 color=13 sg
-h mono=00 color=13
+g mono=00 color=03 sg
+h mono=00 color=03
 i mono=04 color=71
 j mono=00 color=71
 k mono=00 color=71 sg

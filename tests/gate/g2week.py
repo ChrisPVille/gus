@@ -217,7 +217,7 @@ class Week:
                     asked = s.screen.row(s.screen.find("Save the changes")).strip()
                     s.key(self.keeps(asked))
                     s.wait(Gone(asked))         # the next document may ask the same
-                elif s.sees("OK   >"):
+                elif s.sees("OK  >>"):
                     s.key("Enter")
             raise Bad("the program does not end with Alt+X:\n%s" % s.screen)
         except Died:
@@ -277,14 +277,14 @@ class Week:
                     self.s.settle()
                     return
                 except Stuck:
-                    if self.s.sees("OK   >"):
+                    if self.s.sees("OK  >>"):
                         self.s.key("Enter")
                         self.s.settle()
             raise Died("the home window cannot be reached")
         except (Died, Stuck):
             self.cut()
             self.first()
-            while self.s.sees("OK   >"):
+            while self.s.sees("OK  >>"):
                 self.s.key("Enter")
                 self.s.settle()
 
@@ -331,7 +331,7 @@ class Week:
         s.key("Enter")
         s.wait(Gone("File name"), self.titled(name), secs=120, what="open after a failure")
         s.settle(1.0)
-        if s.sees("OK   >"):
+        if s.sees("OK  >>"):
             self.note("day %d: %s" % (self.day, message(s.screen)))
             self.ok()
 
@@ -391,15 +391,15 @@ class Week:
     def ok(self):
         """Answers a message box. It may be one with an error that the step has
         seen: of that only the upper rows need be there by then."""
-        self.s.wait("OK   >", error=True)
+        self.s.wait("OK  >>", error=True)
         self.s.key("Enter")
         self.s.settle()
 
     def save(self, name=None, what=None, key="Save"):
-        """The Save key; with a name, for the first time. Until "saved" shows."""
+        """The Save key; with a name, for the first time. Until "Saved" shows."""
         s = self.s
         try:                    # the status line lags behind the typing
-            s.wait(lambda scr: re.search(r"\*$|changed$", scr.row(scr.rows - 1)), what=False, secs=5)
+            s.wait(lambda scr: re.search(r"Changed$", scr.row(scr.rows - 1)), what=False, secs=5)
         except Stuck:
             pass                # nothing to save
         s.key(key)
@@ -409,14 +409,14 @@ class Week:
             s.type(name)
             s.key("Enter")
             s.wait(Gone("File name"), self.titled(name))
-        done = r"((INS|OVR|SUG|RO) ?\+?$)|saved$"
-        if (what or name).endswith(".gc"):      # Calc says it once and shows no star
+        done = r"^ ?Saved | Saved$"
+        if (what or name).endswith(".gc"):      # Calc says it once
             done = "Saved " + re.escape(what or name)
-        s.wait(lambda scr: re.search(done, scr.row(scr.rows - 1), re.I)
+        s.wait(lambda scr: re.search(done, scr.row(scr.rows - 1))
                and "Saving" not in scr.row(scr.rows - 1), what="save", secs=120)
         if s.waits:
             self.value("save %s: Saved shows" % (what or name), s.waits[-1][0])
-        s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("+"), what=False, secs=120)
+        s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("Saving"), what=False, secs=120)
         took = max(s.last_out - s.line.key_time(), 0)
         self.value("save %s: the file is complete" % (what or name), took)
         # Nobody types here: longer means that it waited for its last resort.

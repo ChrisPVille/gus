@@ -547,6 +547,6 @@ void cd_dup_dialog(CdWin *w)
     mem_pfree(g);
     mem_pfree(pair);
     if (rc != GE_CANCEL && rec_book_did(w->book, rc) == GE_OK)
-        app_notifyf(tui_str(n == 0 ? STR_CD_NO_DUPS : STR_CD_MERGED),
-                        (unsigned)done);
+        app_undo_msgf(tui_str(n == 0 ? STR_CD_NO_DUPS : STR_CD_MERGED),
+                      (unsigned)done);
 }

@@ -413,7 +413,7 @@ static int sort_rows(WrWin *w, const TxTable *t, u16 col, int down)
     mem_free(h);
     if (rc == GE_OK) {
         ed_goto(w->v, first);
-        tui_status_msgf(tui_str(STR_WR_T_SORTED), (unsigned)n);
+        app_undo_msgf(tui_str(STR_WR_T_SORTED));
     }
     return rc;
 }

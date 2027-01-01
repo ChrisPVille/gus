@@ -187,7 +187,8 @@ static void ok_said(void)
 
 static void where_said(void)
 {
-    SAID("\nDialog: Pages\nPF1 Menu  PF2 Help\nOK, button");
+    SAID("\nDialog: Pages\nTab Next  Enter OK  Esc Cancel  PF2 Help\n"
+         "OK, button");
 }
 
 static void read_said(void)

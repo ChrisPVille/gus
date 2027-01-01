@@ -12,7 +12,7 @@ the steps before and after it are done.
 import collections, csv, glob, importlib, io, json, os, pty, re, shutil, subprocess, sys, tempfile, time, tty
 
 import g2data as D
-from g2rig import TOP, Bad, Cmmc, Died, Dos, Gone, Host, NoKey, Session, SimLine, Stuck, need, rmtree
+from g2rig import TOP, Bad, Cmmc, Died, Dos, Gone, Host, NoKey, Session, SimLine, Stuck, need, rmtree, saved
 from g2week import Skip, Week, differ, grf_read, gw_plain, gw_read, pdf_pages, pdf_text, ps_pages, when, with_file, words
 from g2days import calculated, cell, entry, event, gc_read, highlight, notes_have, shown, tool
 import term                     # tools/rig: g2rig has it in the path

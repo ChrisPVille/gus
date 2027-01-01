@@ -1,4 +1,14 @@
-/* tui_stat.c -- the status line. */
+/* tui_stat.c -- the last line (docs/phase2a/lastline.md).
+ *
+ * It shows one thing at a time, the first that there is:
+ *   1. a hint for what goes on: an open menu, a lone Esc (tui_status_over)
+ *   2. a message (tui_status_msg)
+ *   3. a note about the place of the cursor (tui_status_note), or else the name
+ *      of the character there (tui_status_name)
+ *   4. the keys of a dialog, or the fields at the right (tui_status_info) and
+ *      as many keys as there is room for at the left (tui_status_hint)
+ * All but the last have the whole line. Painting the fields again after a
+ * message is 110 bytes: that waits for a pause in the typing. */
 #include "gus.h"
 #include "guscore.h"
 #include "tui_int.h"
@@ -6,14 +16,21 @@
 #include <string.h>
 
 #define MSG_TICKS 5             /* seconds a message stays */
+#define MSG_KEY 255             /* it stays until a key */
+#define MARK '\1'               /* around a key in a message */
+#define NAME 2                  /* a note: the name of the character */
 
-static char usual[48];          /* default_hint(), "" if not made yet */
+static char usual[64];          /* usual_hint(), "" if not made yet */
 static char hint[100];
-static char info[50];
-char tui_stat_msg[100];
-static u8 msg_left;             /* ticks until tui_stat_msg goes, 0 = none */
+static char info[100];          /* the fields that fit, as they are shown */
+char tui_stat_msg[100];         /* the message or the note */
+static u8 msg_left;             /* ticks until the message goes, 0 = none */
+static u8 is_note;              /* tui_stat_msg is a note of a window, or NAME */
+static u8 going;                /* a key came: it goes in the next pause */
+static u8 hold;                 /* but not for so many ticks */
 static char over[100];
-static u8 is_over;              /* 2: tui_status_name() */
+static char is_over;            /* what is around a key in over, 0: not shown */
+static u8 dialogs;              /* open */
 
 /* Marks columns x0 .. x1-1 for painting. */
 static void damage_cols(int x0, int x1)
@@ -27,10 +44,20 @@ static void damage_cols(int x0, int x1)
     tui_damage_win(NULL, &r);
 }
 
-/* Marks columns x to the right end. */
-static void damage(int x)
+static void damage(void)
 {
-    damage_cols(x, scr_cols());
+    damage_cols(0, scr_cols());
+}
+
+static int has_msg(void)
+{
+    return msg_left || is_note;
+}
+
+static void msg_off(void)
+{
+    msg_left = is_note = going = hold = 0;
+    damage();
 }
 
 void tui_status_hint(const char *text)
@@ -38,109 +65,237 @@ void tui_status_hint(const char *text)
     if (strncmp(hint, text, sizeof hint - 1) == 0)
         return;
     gus_strlcpy(hint, text, sizeof hint);
-    damage(0);
+    damage();
+}
+
+/* Puts the fields into buf that fit into room cells. Those of the lowest rank
+ * are left out first. */
+static void choose(const char *text, char *buf, int room)
+{
+    const char *p;
+    char out = '0', least;
+    int n;
+
+    do {
+        least = '9';
+        n = 0;
+        for (p = text; *p; p += *p == '\n') {
+            const char rank = *p++;
+
+            if (rank > out) {
+                least = GUS_MIN(least, rank);
+                while (n == 0 && *p == ' ')
+                    p++;
+                while (*p && *p != '\n' && n < (int)sizeof info - 1)
+                    buf[n++] = *p++;
+            }
+            while (*p && *p != '\n')
+                p++;
+        }
+        out = least;
+    } while (n > room && least < '9');
+    buf[n] = 0;
 }
 
 void tui_status_info(const char *text)
 {
-    int old = (int)strlen(info), len, a, b, x;
+    char buf[sizeof info];
+    int len, a, b, x;
 
-    if (strncmp(info, text, sizeof info - 1) == 0)
+    if (strchr(text, '\n') != NULL)
+        choose(text, buf, scr_cols() - 2);
+    else
+        gus_strlcpy(buf, text, sizeof buf);
+    if (going && !hold)
+        msg_off();
+    if (strcmp(info, buf) == 0)
         return;
-    len = GUS_MIN((int)strlen(text), (int)sizeof info - 1);
-    if (len == old) {           /* a number changed: only what differs */
-        for (a = 0; info[a] == text[a]; a++)
+    len = (int)strlen(buf);
+    if (is_over || has_msg() || dialogs) {
+        ;                       /* they cannot be seen now */
+    } else if (len == (int)strlen(info)) {
+        for (a = 0; info[a] == buf[a]; a++)     /* only what differs */
             ;
-        for (b = len; info[b - 1] == text[b - 1]; b--)
+        for (b = len; info[b - 1] == buf[b - 1]; b--)
             ;
-        memcpy(info, text, (u16)len);
-        x = GUS_MAX(scr_cols() - 2 - len, 0) + 1;
+        x = scr_cols() - 1 - len;
         damage_cols(x + a, GUS_MAX(x + b, 1));
-        return;
+    } else {
+        damage();
     }
-    gus_strlcpy(info, text, sizeof info);
-    /* One column of space on either side; more if the hint reappears. */
-    damage(scr_cols() - 2 - (len < old ? scr_cols() : len));
+    memcpy(info, buf, (u16)(len + 1));
+}
+
+/* Tells a message without the marks of its keys. */
+static void tell(void)
+{
+    char buf[sizeof tui_stat_msg], *d = buf;
+    const char *s = tui_stat_msg;
+
+    do
+        if (*s != MARK)
+            *d++ = *s;
+    while (*s++);
+    tui_say(buf);
+}
+
+static void put(const char *text)
+{
+    gus_strlcpy(tui_stat_msg, text, sizeof tui_stat_msg);
+    going = hold = 0;
+    if (tui_linear)
+        tell();
+    damage();
 }
 
 void tui_status_msg(const char *text)
 {
-    gus_strlcpy(tui_stat_msg, text, sizeof tui_stat_msg);
     msg_left = MSG_TICKS;
-    if (tui_linear)
-        tui_say(text);
-    damage(0);
+    if (*text == '!') {
+        msg_left = MSG_KEY;
+        text++;
+    } else if (*text == 0) {
+        msg_left = 0;
+    }
+    is_note = 0;
+    put(text);
 }
 
 void tui_status_msgf(const char *fmt, ...)
 {
-    char buf[sizeof tui_stat_msg];
+    char buf[sizeof tui_stat_msg + 1], own[sizeof tui_stat_msg];
     va_list ap;
+    char *p;
 
+    /* Tildes of the values are not marks. */
+    gus_strlcpy(own, fmt, sizeof own);
+    for (p = own; *p; p++)
+        if (*p == '~')
+            *p = MARK;
     va_start(ap, fmt);
-    gus_vfmt(buf, sizeof buf, fmt, ap);
+    gus_vfmt(buf, sizeof buf, own, ap);
     va_end(ap);
     tui_status_msg(buf);
 }
 
+void tui_status_hold(void)
+{
+    hold = 3;
+}
+
+/* A note, or what takes the one of this kind away. */
+static int note(const char *text, u8 kind)
+{
+    if (text == NULL) {
+        if (is_note == kind)
+            msg_off();
+        return 1;
+    }
+    if ((msg_left && (!going || hold)) || (is_note && kind > is_note))
+        return 0;
+    if (is_note == kind && strncmp(tui_stat_msg, text, sizeof tui_stat_msg - 1) == 0)
+        return 1;
+    msg_left = 0;
+    is_note = kind;
+    put(text);
+    return 1;
+}
+
+int tui_status_note(const char *text)
+{
+    return note(text, 1);
+}
+
+int tui_status_name(const char *text)
+{
+    return note(text, NAME);
+}
+
+int tui_status_named(void)
+{
+    return is_note == NAME;
+}
+
+/* A hint with this mark around its keys. */
+static void hint_over(const char *text, char mark)
+{
+    if (text == NULL ? !is_over : is_over == mark && strcmp(over, text) == 0)
+        return;
+    is_over = text != NULL ? mark : 0;
+    gus_strlcpy(over, is_over ? text : "", sizeof over);
+    damage();
+}
+
 void tui_status_over(const char *text)
 {
-    if (text == NULL ? !is_over : is_over == 1 && strcmp(over, text) == 0)
-        return;
-    is_over = text != NULL;
-    gus_strlcpy(over, is_over ? text : "", sizeof over);
-    damage(0);
+    hint_over(text, '~');
+}
+
+void tui_status_ask(const char *text)
+{
+    hint_over(text, MARK);
 }
 
 const char *tui_status_is_over(void)
 {
-    return is_over == 1 ? over : NULL;
+    return is_over ? over : NULL;
 }
 
-void tui_status_name(const char *text)
+void tui_status_dialog(int open)
 {
-    if (is_over != 1) {
-        tui_status_over(text);
-        is_over <<= 1;
-    }
+    dialogs = (u8)(open ? dialogs + 1 : dialogs - 1);
+    usual[0] = 0;
+    damage();
 }
 
 void tui_status_key(void)
 {
-    if (msg_left) {
-        msg_left = 0;
-        damage(0);
-    }
+    going = msg_left > 0;
+}
+
+void tui_status_idle(void)
+{
+    if (going && !hold && tui_quiet())
+        msg_off();
 }
 
 void tui_status_tick(void)
 {
-    if (msg_left && --msg_left == 0)
-        damage(0);
+    if (hold)
+        hold--;
+    if (msg_left && msg_left != MSG_KEY && --msg_left == 0)
+        msg_off();
 }
 
 int tui_status_timed(void)
 {
-    return msg_left > 0;
+    return hold || (msg_left && msg_left != MSG_KEY);
+}
+
+int tui_status_said(void)
+{
+    return msg_left && !going;
 }
 
 void tui_status_reset(void)
 {
     hint[0] = info[0] = 0;
-    msg_left = is_over = 0;
+    msg_left = is_note = going = hold = dialogs = 0;
+    is_over = 0;
     usual[0] = 0;
 }
 
-/* The hint shown when the application has set none. It is kept: each message
- * of a long task paints the line anew. */
-static const char *default_hint(void)
+/* The hint of a dialog, or that of an application that has set none. It is
+ * kept: each message of a long task paints the line anew. */
+static const char *usual_hint(void)
 {
     char menu[16], help[16];
 
     if (usual[0] == 0) {
-        tui_key_label(CMD_APP_MENU, KC_GLOBAL, menu, sizeof menu);
         tui_key_label(CMD_APP_HELP, KC_GLOBAL, help, sizeof help);
-        gus_fmt(usual, sizeof usual, tui_str(STR_HINT), menu, help);
+        tui_key_label(CMD_APP_MENU, KC_GLOBAL, menu, sizeof menu);
+        gus_fmt(usual, sizeof usual,
+                tui_str(dialogs ? STR_DIALOG_HINT : STR_HINT), help, menu);
     }
     return usual;
 }
@@ -150,45 +305,68 @@ void tui_status_new_keys(void)
     usual[0] = 0;
 }
 
-void tui_status_paint(void)
+/* Paints text from column 1 to lim-1 and blanks up to end-1. A piece that names
+ * a key is there whole or not at all; two blanks are between pieces. */
+static void paint_text(const char *s, char mark, int lim, int end, ScrAttr a)
 {
-    ScrAttr a = tui_attr(TR_STATUS), key = tui_attr(TR_STATUS_KEY);
-    ScrRect clip;
-    const char *s = hint;
-    int y = scr_rows() - 1, end = scr_cols(), len = (int)strlen(info);
-    int x = 1, n, on = 0, plain = 0;
+    const ScrAttr key = tui_attr(TR_STATUS_KEY);
+    const int y = scr_rows() - 1;
+    const char *p;
+    int x = 1, cells, n, on = 0, named;
 
-    if (len > 0) {
-        end = GUS_MAX(end - 2 - len, 0);
-        scr_put(end, y, ' ', a);
-        scr_puts(end + 1, y, info, a);
-        scr_put(end + 1 + len, y, ' ', a);
-    }
-    scr_get_clip(&clip);
-    if (clip.x0 >= end)
-        return;                 /* only the right part changed */
-    if (is_over && !(is_over > 1 && msg_left)) {
-        s = over;
-        plain = is_over > 1;
-    } else if (msg_left) {
-        s = tui_stat_msg;
-        a = tui_attr(TR_STATUS_MSG);
-        plain = 1;
-    } else if (*s == 0) {
-        s = default_hint();
-    }
     scr_put(0, y, ' ', a);
-    while (*s && x < end) {
-        for (n = 0; s[n] && (plain || s[n] != '~'); n++)
-            ;
-        scr_putn(x, y, (const u8 *)s, GUS_MIN(n, end - x), on ? key : a);
-        x += n;
-        s += n;
-        if (*s == '~') {
-            on = !on;
-            s++;
+    while (*s && x < lim) {
+        cells = named = 0;
+        for (p = s; *p == ' '; p++)
+            cells++;
+        for (; *p && (p[0] != ' ' || p[1] != ' '); p++)
+            if (*p == mark)
+                named = 1;
+            else
+                cells++;
+        if (named && x + cells > lim)
+            break;
+        while (s < p) {
+            for (n = 0; s + n < p && s[n] != mark; n++)
+                ;
+            if (x < lim)
+                scr_putn(x, y, (const u8 *)s, GUS_MIN(n, lim - x),
+                         on ? key : a);
+            x += n;
+            s += n;
+            if (s < p) {
+                on = !on;
+                s++;
+            }
         }
     }
     if (x < end)
         scr_fill(x, y, end - x, 1, ' ', a);
+}
+
+void tui_status_paint(void)
+{
+    const ScrAttr a = tui_attr(TR_STATUS);
+    const int y = scr_rows() - 1, cols = scr_cols(), len = (int)strlen(info);
+    ScrRect clip;
+    int end = cols;
+
+    if (is_over) {
+        paint_text(over, is_over, cols - 1, cols, a);
+    } else if (has_msg()) {
+        paint_text(tui_stat_msg, MARK, cols - 1, cols,
+                   tui_attr(TR_STATUS_MSG));
+    } else if (dialogs) {
+        paint_text(usual_hint(), '~', cols - 1, cols, a);
+    } else {
+        if (len > 0) {
+            end = GUS_MAX(cols - 1 - len, 0);
+            scr_puts(end, y, info, a);
+            scr_put(cols - 1, y, ' ', a);
+        }
+        scr_get_clip(&clip);
+        if (clip.x0 < end)      /* or only the fields have changed */
+            paint_text(hint[0] ? hint : usual_hint(), '~',
+                       len > 0 ? end - 2 : cols - 1, end, a);
+    }
 }

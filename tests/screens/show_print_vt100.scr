@@ -21,14 +21,14 @@ text
 ||# Figures|  From page:           to page:                           |         :|
 ||+--------|  Copies:    1                                            |-------+ :|
 ||| Region |  For a PDF file use File > Export                        |       | :|
-||+--------|                 < Print  >    < Cancel >                 |-------+ :|
+||+--------|                 <<Print >>    < Cancel >                 |-------+ :|
 ||| North  |                                                          |       | :|
 ||+--------+----------------------------------------------------------+-------+ v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                             Slide   1/6    Title       INS  |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
-|cccccccccccccccccccccccccccccccd.................ccccccccccccccccccccccccccccccc|
+|ccccccccccccccccccccccccccccccc..................ccccccccccccccccccccccccccccccc|
 |c..dddddddcccccccccccccccccccccccccc.ddddddccccccccccccccccccccccccccc..........|
 |c.........c..........................................................c..........|
 |c..dddddddc....d........eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee...c.........c|
@@ -50,7 +50,7 @@ attr
 |cc........c..........................................................c.......c.c|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

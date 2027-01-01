@@ -33,6 +33,8 @@ enum {
     TR_SCROLL, TR_SCROLL_THUMB, TR_SHADOW,
     TR_HELP, TR_HELP_LINK, TR_HELP_LINK_SEL, TR_HEADING,
     TR_ERROR, TR_PRESENCE, TR_TEXT_NOTE, TR_TEXT_INS, TR_TEXT_DEL,
+    TR_TEXT_HEAD,               /* the cursor's cell of a selection */
+    TR_TEXT_TAG,                /* the tags of Show Marks */
     TR_COUNT
 };
 
@@ -51,6 +53,8 @@ ScrAttr tui_attr(int role);
 #define TUI_TA_INS 0x100        /* text whose insertion is suggested, */
 #define TUI_TA_DEL 0x200        /* or whose deletion is */
 #define TUI_TA_LINK 0x400       /* as TR_HELP_LINK */
+#define TUI_TA_HEAD 0x800       /* as TR_TEXT_HEAD, whatever else is set */
+#define TUI_TA_TAG 0x1000       /* as TR_TEXT_TAG */
 ScrAttr tui_text_attr(int flags);
 /* Built-in themes: "mono" (default on tier 0), "blue" (default with
  * colour), "dark", "plain" (no shadows, for 19,200 baud). */
@@ -396,15 +400,36 @@ u32 tui_clock(void);
 void tui_idle_in(u16 ms);
 
 /* ================= status line and messages ================= */
-/* Left part: hints for the context, "~F1~ Help  ~F10~ Menu" style: text
- * between tildes is drawn in TR_STATUS_KEY. */
+/* The last line shows one thing at a time (docs/phase2a/lastline.md): a hint
+ * for the menu or the like that is open, else a message, else a note, else the
+ * keys at the left and the fields at the right. */
+/* The keys: "~F1~ Help  ~F10~ Menu". Text between tildes is drawn in
+ * TR_STATUS_KEY. Two blanks are between keys; one that does not fit beside the
+ * fields is left out. */
 void tui_status_hint(const char *text);
-/* Right part: short indicators, e.g. "Pg 3 Ln 12 Col 40  OVR". */
+/* The fields, up to 99 characters: "3Par  12\n8 Col 7  \n9 Saved". Each begins
+ * with its rank, a digit: if the screen is too narrow for all, those of the
+ * lowest rank are left out, never rank 9. Ranks are those of section 4 of the
+ * design: 2 page, 3 paragraph, 4 style, 5 line, 6 mode, 7 formatting,
+ * 8 column, 9 state. Give each field a width of its own, with the blanks
+ * before it: then a change repaints few cells. Text without '\n' is one field
+ * that has no rank. */
 void tui_status_info(const char *text);
-/* A message that replaces the hint for a few seconds or until a key. */
+/* A message, for a few seconds or until a key. One that begins with '!' (which
+ * is not shown) stays until a key: what was asked for cannot be done. The text
+ * is shown as it is, tildes included; "" takes a message away. */
 void tui_status_msg(const char *text);
-/* gus_fmt-style version. */
+/* gus_fmt-style version. Tildes in fmt itself mark keys, as in a hint; those of
+ * the values are shown. */
 void tui_status_msgf(const char *fmt, ...);
+/* After a message that nobody has asked for, such as a reminder: it stays for
+ * two seconds even if the user goes on typing. */
+void tui_status_hold(void);
+/* Something about the place of the cursor, such as a comment or the name of a
+ * character: shown instead of the fields, until NULL is given. Call it in idle
+ * time whenever the cursor has moved. Returns 0 if a message is in the way: try
+ * again. */
+int tui_status_note(const char *text);
 
 /* ================= resources (TK-11) ================= */
 /* Text of a STR_* resource, "" for one that is unknown. Pass it on or copy it

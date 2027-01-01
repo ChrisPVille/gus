@@ -19,13 +19,13 @@ text
 |       |                                                                |       |
 |       |  1 not shown: the line is not there on this computer           |       |
 |       |                                                                |       |
-|       | < Connect >  < New... >  < Change... >  < Delete >  < Cancel > |       |
+|       | <<Connect>>  < New... >  < Change... >  < Delete >  < Cancel > |       |
 |       |                                                                |       |
 |       +----------------------------------------------------------------+       |
 |                                                                                |
 |                                                                                |
 |                                                                                |
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |................................................................................|
 |................................................................................|
 |................................................................................|
-|abbbbaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

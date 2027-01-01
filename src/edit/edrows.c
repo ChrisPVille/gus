@@ -108,6 +108,8 @@ static void para_load(EdView *v, Para *p, u32 pos)
 /* End of the line that starts at pos. */
 static u32 wrap(const EdView *v, const Para *p, u32 pos, u16 *cells)
 {
+    if (v->show_marks)
+        return ed_tag_wrap(v, pos, p->w1, p->w2, cells);
     return tx_wrap_line(v->t, pos, p->w1, p->w2, cells);
 }
 
@@ -396,7 +398,16 @@ int ed_col(EdView *v, int y, u32 pos)
 
     if (r->flags & ER_TALL)
         return ed_tall_col(v, r, pos);
-    return r->left + count_cells(v, r->pos, pos, room_of(v, r));
+    return r->left + (v->show_marks
+                      ? ed_tag_cells(v, r->pos, pos, room_of(v, r))
+                      : count_cells(v, r->pos, pos, room_of(v, r)));
+}
+
+u16 ed_text_col(EdView *v, const EdRow *r, u32 pos)
+{
+    return (u16)((r->flags & ER_TALL) || ed_tall(v, r->pattr)
+                 ? ed_tall_col(v, r, pos)
+                 : count_cells(v, r->pos, pos, room_of(v, r)));
 }
 
 u32 ed_pos_at(EdView *v, int y, int x)
@@ -413,6 +424,8 @@ u32 ed_pos_at(EdView *v, int y, int x)
         return ed_tall_pos(v, r, x);
     x -= r->left;
     last = r[1].pos - 1;
+    if (v->show_marks)
+        return ed_tag_pos(v, pos, last, x);
     while (pos < last) {
         n = tx_read(v->t, pos, buf, (u16)GUS_MIN(last - pos, PIECE));
         for (i = 0; i < (int)n; i++) {
@@ -620,12 +633,10 @@ static void place_away(EdView *v, u32 pos, EdPlace *p)
     p->para_pos = tx_para_start(v->t, pos);
     if (r.pos == p->para_pos)
         r.flags = ER_START;
-    p->col = (u16)(ed_tall(v, r.pattr) ? ed_tall_col(v, &r, pos)
-                   : count_cells(v, r.pos, pos, room_of(v, &r)));
+    p->col = ed_text_col(v, &r, pos);
 }
 
-/* A place on the screen or not. */
-static void find_place(EdView *v, u32 pos, EdPlace *p)
+void ed_find_place(EdView *v, u32 pos, EdPlace *p)
 {
     const int y = ed_row_at(v, pos);
 
@@ -634,7 +645,7 @@ static void find_place(EdView *v, u32 pos, EdPlace *p)
         place_away(v, pos, p);
     } else {
         ed_row_place(v, y, p);
-        p->col = (u16)(ed_col(v, y, pos) - v->row[y].left);
+        p->col = ed_text_col(v, &v->row[y], pos);
     }
 }
 
@@ -648,12 +659,12 @@ int ed_selection_ends(EdView *v, EdPlace *first, EdPlace *last)
     ed_fix(v);
     other = v->cur == from ? to : from;
     if (!v->away_ok || v->away.pos != other) {
-        find_place(v, other, &v->away);
+        ed_find_place(v, other, &v->away);
         v->away_ok = 1;
     }
     *first = *last = v->away;
     if (from != to)
-        find_place(v, v->cur == from ? from : to,
+        ed_find_place(v, v->cur == from ? from : to,
                    v->cur == from ? first : last);
     return 1;
 }
@@ -995,6 +1006,8 @@ int ed_rows_insert(EdView *v, u32 pos, u8 ch)
     if (y < 0)
         return 0;
     r = &v->row[y];
+    if (v->show_marks && (pos == r->pos || !ed_tag_same(v, pos)))
+        return 0;
     if ((r->flags & ER_TALL) || ed_align(v, r->pattr) != TXP_ALIGN_LEFT)
         return 0;
     c = y == v->cy && pos == v->cur ? v->cx - r->left
@@ -1030,7 +1043,7 @@ int ed_rows_delete(EdView *v, u32 pos, u8 ch)
     EdRow *r;
     int y, c, i;
 
-    if (ch < ' ')
+    if (ch < ' ' || v->show_marks)
         return 0;
     y = ed_row_at(v, pos);
     if (y < 0)

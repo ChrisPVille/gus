@@ -26,7 +26,7 @@ text
 ||   18                                                                         :|
 ||   19                                                                         v|
 |+==============================================================================+|
-| F10 Menu  F1 Help                                   Sheet1              ENTER  |
+| F1 Help   A1                                        Sheet1    ENTER            |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccaaaaaaaaaaaacccccccccccccccccccccccccccccccccc|
@@ -52,7 +52,7 @@ attr
 |caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |caaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74

@@ -150,7 +150,8 @@ static int end(Job *j, int rc)
 {
     char msg[160];
     Job **at;
-    u16 pages = 0;
+    TuiWin *w;
+    TuiEvent ev;
     int rc2 = GE_OK;
 
     for (at = &queue; *at != NULL; at = &(*at)->next)
@@ -159,7 +160,6 @@ static int end(Job *j, int rc)
             break;
         }
     if (rc == GE_OK) {
-        pages = j->p.to != 0 ? j->printed : job_pages(j);
         rc = io_flush(&j->w);
     }
     if (j->job != NULL)
@@ -182,13 +182,18 @@ static int end(Job *j, int rc)
     else
         gus_fmt(msg, sizeof msg,
                 tui_str(j->p.path != NULL ? STR_PRINT_WRITTEN : STR_PRINT_DONE),
-                j->p.path != NULL ? os_path_base(j->path) : j->name,
-                (unsigned)pages);
+                j->p.path != NULL ? os_path_base(j->path) : j->name);
     mem_pfree(j->ring);
     mem_pfree(j->buf);
     mem_pfree(j);
     cur = NULL;
     tui_status_hint("");
+    w = tui_win_active();
+    if (w != NULL) {            /* it shows its keys again */
+        memset(&ev, 0, sizeof ev);
+        ev.type = TUI_EV_FOCUS;
+        (void)tui_win_class(w)->event(w, &ev);
+    }
     app_notify(msg);
     return rc;
 }

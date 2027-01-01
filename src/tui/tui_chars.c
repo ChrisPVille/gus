@@ -48,15 +48,13 @@ void tui_char_tell(u8 c)
     char buf[50];
 
     if (c == 0) {
-        tui_status_name(NULL);
+        (void)tui_status_name(NULL);
         return;
     }
     buf[0] = (char)c;
     buf[1] = ' ';
     tui_char_name(c, buf + 2, sizeof buf - 2);
-    tui_status_name(buf);
-    if (tui_linear)
-        tui_say(buf + 2);
+    (void)tui_status_name(tui_linear ? buf + 2 : buf);
 }
 
 /* ---- Compose ---- */
@@ -74,8 +72,7 @@ static void prompt(u8 one)
         gus_fmt(buf, sizeof buf, tui_str(STR_CH_SECOND), one);
     else
         gus_strlcpy(buf, tui_str(STR_CH_FIRST), sizeof buf);
-    tui_status_over(NULL);
-    tui_status_name(buf);
+    tui_status_ask(buf);
     if (tui_linear)
         tui_say(buf);
 }

@@ -224,7 +224,7 @@ static void look_char(void)
 
     if (c < 128 || scr_stand_in(c) != CH_MARKED)
         c = 0;
-    if (c != told && tui_quiet()) {
+    if ((c != told || (c != 0 && !tui_status_named())) && tui_quiet()) {
         told = c;
         tui_char_tell(c);       /* overlaid */
         tui_update();
@@ -312,6 +312,7 @@ int tui_paused(u16 ms)
 /* All sources of idle work are asked again. */
 static void ask_again(void)
 {
+    tui_status_idle();
     turn = 1;
     idle_quiet = 0;
 }
@@ -578,9 +579,10 @@ static void route(const ScrEvent *ev)
         tui_status_new_keys();
     }
 #endif
-    if (ev->type == SCR_EV_KEY)
+    if (ev->type == SCR_EV_KEY ||
+        (ev->type == SCR_EV_MOUSE && ev->mouse == SM_PRESS))
         tui_status_key();
-    else
+    if (ev->type != SCR_EV_KEY)
         forget_first();
     if (ev->type == SCR_EV_RESIZE)
         tui_win_screen_resized();

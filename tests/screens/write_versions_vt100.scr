@@ -20,12 +20,12 @@ text
 || |                                                                          | :|
 || |  Keep on disk at most (KB):  64                                          | :|
 || |                                                                          | :|
-|| |  <  View  >  <  Compare  >  <  Restore  >  <Save New...>  <   Close   >  | :|
+|| |  << View >>  <  Compare  >  <  Restore  >  <Save New...>  <   Close   >  | :|
 || |                                                                          | :|
 || |                                                                          | :|
 || +--------------------------------------------------------------------------+ v|
 |+------------------------------------------------------------------------------+|
-| Saved mill.gw                           Pg  1 Par   2 Ln 1 Col  1 p       INS  |
+| Saved mill.gw                                                                  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c.c..........................................................................c.c|
 |c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaabbbbaaaaaaaaaaaaaaaaabbbbbbbbbbbaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

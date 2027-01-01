@@ -315,21 +315,20 @@ static int new_task(PlWin *w, const char *text, int sub)
 /* What happened when a task was done: it may have left the list at once. */
 static void say_done(const PlWin *w, u32 id, const PlDone *r)
 {
-    char day[12], key[12], title[32];
+    char day[12], title[32];
 
     if (r->what == 1)
         return;                         /* it is to be done again */
     title[0] = 0;
     rec_get(w->book->set, pl_find(w->book->set, id), w->map.f[PF_TITLE], title,
             sizeof title);
-    tui_key_label(CMD_EDIT_UNDO, KC_PLAN, key, sizeof key);
     if (r->what == 2) {
         gus_date_text(day, r->next);
-        tui_status_msgf(tui_str(STR_PL_AGAIN), title, day, key);
+        app_undo_msgf(tui_str(STR_PL_AGAIN), title, day);
     } else if (r->others > 0) {
-        tui_status_msgf(tui_str(STR_PL_DONE_ALL), title, (unsigned)r->others, key);
+        app_undo_msgf(tui_str(STR_PL_DONE_ALL), title, (unsigned)r->others);
     } else {
-        tui_status_msgf(tui_str(STR_PL_DONE_ONE), title, key);
+        app_undo_msgf(tui_str(STR_PL_DONE_ONE), title);
     }
 }
 
@@ -439,7 +438,7 @@ static void edit_notes(PlWin *w, RecNo no)
 
 static void delete_task(PlWin *w, RecNo no)
 {
-    char name[60], key[12];
+    char name[60];
     u16 gone;
     int rc;
 
@@ -448,12 +447,10 @@ static void delete_task(PlWin *w, RecNo no)
                    &gone);
     if (rec_book_did(w->book, rc) != GE_OK)
         return;
-    tui_key_label(CMD_EDIT_UNDO, KC_PLAN, key, sizeof key);
     if (gone > 1)
-        tui_status_msgf(tui_str(STR_PL_DELETED_N), name, (unsigned)(gone - 1),
-                        key);
+        app_undo_msgf(tui_str(STR_PL_DELETED_N), name, (unsigned)(gone - 1));
     else
-        tui_status_msgf(tui_str(STR_PL_DELETED), name, key);
+        app_undo_msgf(tui_str(STR_PL_DELETED), name);
 }
 
 static int put_day(RecDraft *r, const PlWin *w, int f, i32 day)
@@ -849,10 +846,10 @@ int pl_sched_idle(PlWin *w)
     if (rc != GE_OK)
         tui_error(tui_str(STR_PL_CANNOT_MOVE), rc);
     else if (circle > 0)
-        tui_status_msgf(tui_str(STR_PL_MOVED_BUT), (unsigned)moved,
+        app_undo_msgf(tui_str(STR_PL_MOVED_BUT), (unsigned)moved,
                         (unsigned)circle);
     else
-        tui_status_msgf(tui_str(STR_PL_MOVED), (unsigned)moved);
+        app_undo_msgf(tui_str(STR_PL_MOVED), (unsigned)moved);
     return 1;
 }
 
@@ -1198,6 +1195,7 @@ static int on_view_cmd(PlWin *w, u16 cmd, const TuiArg *arg)
     case CMD_VIEW_NEWWINDOW:
         w->book->uses++;
         (void)pl_new_window(w->book, &w->show);
+        app_view_msg(w->book->doc, w->win);
         break;
     default:
         return GE_UNSUPPORTED;

@@ -22,10 +22,10 @@ text
 ||+--| | tmp/                                                            v| |-+ :|
 ||| R| +------------------------------------------------------------------+ | | :|
 ||+--|                                                                      |-+ :|
-||| N|                       <   OK   >    < Cancel >                       | | :|
+||| N|                       <<  OK  >>    < Cancel >                       | | :|
 ||+--+----------------------------------------------------------------------+-+ v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                             Slide   1/6    Title       INS  |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccc.dddddddcccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |cc..c.......................dddddddddd.....................................c.c.c|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbbaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

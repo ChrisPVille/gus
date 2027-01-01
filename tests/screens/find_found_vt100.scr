@@ -25,7 +25,7 @@ text
 |                                                                               :|
 |-------------------------------------------------------------------------------:|
 |                                                                                |
-| Enter opens  Esc 3 View  Space Stop or continue  Esc \ New search              |
+| Enter Open  Esc 3 View  Space Stop or continue  Esc \ New search               |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccaaaaaaaaaaaacccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |...............................................................................c|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |................................................................................|
-|abbbbbbaaaaaaabbbbbaaaaaaabbbbbaaaaaaaaaaaaaaaaaaabbbbbaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaabbbbbbaaaaaabbbbbbaaaaaaaaaaaaaaaaaabbbbbaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

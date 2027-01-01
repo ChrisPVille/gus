@@ -20,12 +20,12 @@ text
 |          |                                                          |         :|
 |          |                                                          |         :|
 |          |                                                          |         :|
-|          |                <   OK   >      < Cancel >                |         :|
+|          |                <<  OK  >>      < Cancel >                |         :|
 |          |                                                          |         :|
 |          +----------------------------------------------------------+         :|
 |                            |                                                  :|
 |                            |                                                  v|
-| Esc | List  Esc O Follow link  Esc % Outline  Par   1 Ln 1 Col  1 h1      INS  |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |..........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........c|
 |............................c..................................................c|
 |............................c...................................................|
-|abbbbbbaaaaaabbbbbbaaaaaaaaaaaaabbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbaaaaabbbbaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

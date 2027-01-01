@@ -25,7 +25,7 @@ text
 ||   17                     | Crosstab and What-If      >|                      :|
 ||   18                     +----------------------------+                      v|
 |+------------------------------------------------------------------------------+|
-| Put rows in order                                   Sheet1              READY* |
+| Put rows in order                                                              |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabb......aaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|

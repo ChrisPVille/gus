@@ -154,6 +154,25 @@ typedef struct EdPlace {
  * remembered until the text or the layout changes. If it was never on the
  * screen when asked for, its paragraph is wrapped up to it once. */
 int ed_selection_ends(EdView *v, EdPlace *first, EdPlace *last);
+/* ---- the last line ----
+ * The fields of a window with a view: fill in, set the page, show. */
+typedef struct EdStat {
+    EdInfo in;
+    EdPlace first, last;        /* ends of the selection, or the cursor */
+    u8 sel;                     /* something is selected */
+    u8 no_page;                 /* the host sets it: it has no pages */
+    char page[12];              /* or the page: "3", "3-4", "" not known */
+} EdStat;
+void ed_stat(EdView *v, EdStat *s);
+void ed_stat_show(EdView *v, const EdStat *s);
+/* Parts of it, for a host with fields of its own. The letters of TXA_* bits,
+ * "biutx su" at most (9 bytes); the word for the mode; "3", or "3-4" if they
+ * differ or `both` is set, and its length. */
+void ed_letters(u16 attr, char *buf);
+const char *ed_mode_word(const EdInfo *in);
+/* app_state() of the document, kept in the view. */
+const char *ed_state_word(EdView *v);
+int ed_range_text(char *buf, u32 from, u32 to, int both);
 /* The ED_CH_* bits collected since the last call: an alternative to the
  * `changed` hook for hosts that update a status line in idle(). */
 int ed_changes(EdView *v);

@@ -1,6 +1,7 @@
 /* edrev.c -- going through comments and suggestions, and settling
  * suggestions (WR-13, WR-14): the commands Write and Notes share. */
 #include "ed_int.h"
+#include "gusapp.h"
 #include "guscore.h"
 #include "gusres.h"
 #include <string.h>
@@ -182,8 +183,8 @@ static int settle_many(EdView *v, const char *author, int selected,
         return GE_NOTFOUND;
     }
     if (rc == GE_OK || rc == GE_CANCEL)
-        tui_status_msgf(tui_str(accept ? STR_ED_ACCEPTED : STR_ED_REJECTED),
-                        (unsigned)n);
+        app_undo_msgf(tui_str(accept ? STR_ED_ACCEPTED : STR_ED_REJECTED),
+                      (unsigned)n);
     return tell(rc);
 }
 

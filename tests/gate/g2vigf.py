@@ -160,11 +160,11 @@ def work_it_out(w, card):
     w.open("funcs.gc", "READY")
     s.key("F9")                         # and all once more
     s.settle(2.0)
-    s.wait("READY", Gone("CALC "), Gone("Calculating"), secs=300)
+    s.wait("READY", Gone("Not calculated"), Gone("Calculating"), secs=300)
     w.save(what="funcs.gc")
     # 1,400 formulas: the file is completed behind "Saved", for some 20 s on the
     # CMMC-68. Who leaves before that waits for it then, longer than end() does.
-    s.wait(lambda scr: not scr.row(scr.rows - 1).rstrip().endswith("+"), what=False)
+    s.wait(lambda scr: scr.row(scr.rows - 1).endswith("Saved"), what=False)
     w.evening(lambda files: check(w, files, card))
 
 

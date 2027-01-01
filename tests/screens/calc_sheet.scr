@@ -26,7 +26,7 @@ text
 ||   18                                                                         :|
 ||   19                                                                         v|
 |+==============================================================================+|
-| F10 Menu  F1 Help                                   Sheet1              READY* |
+| F1 Help   B2:B4         3x1  Sum 3,301              Sheet1    SELECT Changed   |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccaaaaaaaaaaaacccccccccccccccccccccccccccccccccc|
@@ -34,8 +34,8 @@ attr
 |caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac|
 |caaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |caaaaaaddddddddddffffffffffdddddddddddddddddddddddddddddddddddddddddddddddddddde|
-|caaaaaaddddddddddffffffffffdddddddddddddddddddddddddddddddddddddddddddddddddddde|
-|caaaaaaddddddddddffffffffffdddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|caaaaaaddddddddddggggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddde|
+|caaaaaaddddddddddggggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |caaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |caaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |caaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
@@ -52,11 +52,12 @@ attr
 |caaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |caaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74
 c mono=00 color=1f sg
 d mono=00 color=17
 e mono=00 color=17 sg
-f mono=04 color=71
+f mono=03 color=60
+g mono=04 color=71

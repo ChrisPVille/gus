@@ -21,11 +21,11 @@ text
 || |                                                                          | :|
 || |                                                                          | :|
 || |                                                                          | :|
-|| |                  <  Next  >     Previous     < Close  >                  | :|
+|| |                  << Next >>     Previous     < Close  >                  | :|
 || |                                                                          | :|
 || +--------------------------------------------------------------------------+ v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                      Pg  1 Par   1 Ln 1 Col  1 p       INS  |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc.dddddddddddcccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c.c..........................................................................c.c|
 |c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbbaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

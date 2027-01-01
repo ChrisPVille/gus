@@ -20,12 +20,12 @@ text
 ||  |   Short sentences               20.0 %:                                |  :|
 ||  |   Long sentences                 0.0 %v                                |  :|
 ||  |                                                                        |  :|
-||  |  <  Go Through  >  <  Report  >                          <  Close   >  |  :|
+||  |  << Go Through >>  <  Report  >                          <  Close   >  |  :|
 ||  |                                                                        |  :|
 ||  +------------------------------------------------------------------------+  :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                      Pg  1 Par   1 Ln 1 Col  1 h1      INS  |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccc......ccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c..cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbbaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

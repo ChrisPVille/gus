@@ -26,7 +26,7 @@ text
 |                +==========================================================+    |
 |                                                                                |
 |                                                                                |
-| Arrows or letter choose  Enter opens  Esc leaves                    Ln 1 Col 1 |
+| Arrows Choose  Enter Open  Left Back  Esc Close                                |
 attr
 |aabaaaaccccccabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ddddddeeeeeeeeeeeeeeeeedddfffffffdddddddddddddddddddddddddddgggggggggggggggggggg|
@@ -52,7 +52,7 @@ attr
 |ggggggggggggggggmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmgggg|
 |gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg|
 |gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg|
-|abbbbbbaaaaaaaaaaaaaaaaaaabbbbbaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaaaaabbbbbaaaaaaabbbbaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74

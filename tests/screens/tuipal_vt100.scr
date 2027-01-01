@@ -8,24 +8,24 @@ text
 |||                                                                            |:|
 |||  Command:  window.                                                         |:|
 |||  Found:                                                                    |:|
-|||   Cascade Windows                 window.cascade                           |:|
-|||   Close Window                    window.close           Ctrl+W            |:|
-|||   Window List...                  window.list            Esc 0             |:|
-|||   Move Window                     window.move                              |:|
-|||   Next Window                     window.next            Esc Tab           |:|
-|||   Previous Window                 window.prev                              |:|
-|||   Size Window                     window.size                              |:|
-|||   Tile Windows                    window.tile                              |:|
-|||   Zoom                            window.zoom                              |:|
+|||   Cascade Windows                                                          |:|
+|||   Close Window                                      Ctrl+W                 |:|
+|||   Window List...                                    Esc 0                  |:|
+|||   Move Window                                                              |:|
+|||   Next Window                                       Esc Tab                |:|
+|||   Previous Window                                                          |:|
+|||   Size Window                                                              |:|
+|||   Tile Windows                                                             |:|
+|||   Zoom                                                                     |:|
 |||                                                                            |:|
 |||                                                                            |:|
 |||                                                                            |:|
-|||                          <  Run   >    < Cancel >                          |:|
+|||                          << Run  >>    < Cancel >                          |:|
 |||                                                                            |:|
 ||+----------------------------------------------------------------------------+:|
 ||9a:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |c..ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

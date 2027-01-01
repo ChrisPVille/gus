@@ -225,7 +225,9 @@ static int eh_place_ok(EdView *v, const char *what, const EdPlace *p)
     } else if (p->pos - start <= 8192) {
         w1 = v->width - ed_text_left(v, pattr, 1);
         w2 = v->width - ed_text_left(v, pattr, 0);
-        while ((next = tx_wrap_line(v->t, at, (u16)w1, (u16)w2, &cells)) <=
+        while ((next = (v->show_marks ? ed_tag_wrap(v, at, (u16)w1, (u16)w2,
+                                                    &cells)
+                        : tx_wrap_line(v->t, at, (u16)w1, (u16)w2, &cells))) <=
                p->pos) {
             at = next;
             line++;

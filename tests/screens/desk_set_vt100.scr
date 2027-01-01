@@ -21,11 +21,11 @@ text
 |         | | Initials:                   Tasks due, for days:  7    | |         |
 |         | | Date order:      month/day/year  v [X] Formula helper  | |         |
 |         | +--------------------------------------------------------+ |         |
-|         |          <   OK   >    < Cancel >    < History... >        |         |
+|         |          <<  OK  >>    < Cancel >    < History... >        |         |
 |         |                                                            |         |
 |---------+------------------------------------------------------------+---------|
 | [ Toy ]  [ Files ]  [ Settings ]                                               |
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc.dddddddddccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |.........c............................................................c.........|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |................................................................................|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbbaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

@@ -20,12 +20,12 @@ text
 ||      |  (*) Its text        ( ) Its page        ( ) Both              |      :|
 ||      |                                                                |      :|
 ||      |                                                                |      :|
-||      |                    <   OK   >      < Cancel >                  |      :|
+||      |                    <<  OK  >>      < Cancel >                  |      :|
 ||      |                                                                |      :|
 ||      +----------------------------------------------------------------+      :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                      Pg    Par  10 Ln 1 Col  1 p       INS  |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbaaaaabbbbaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

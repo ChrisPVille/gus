@@ -20,18 +20,18 @@ text
 ||   12    |               left|centre|right; &p page, &P pages,      |         :|
 ||   13    |               &d date, &t name of the sheet              |         :|
 ||   14    |                                                          |         :|
-||   15    |                 <   OK   >    < Cancel >                 |         :|
+||   15    |                 <<  OK  >>    < Cancel >                 |         :|
 ||   16    |                                                          |         :|
 ||   17    +----------------------------------------------------------+         :|
 ||   18                                                                         v|
 |+------------------------------------------------------------------------------+|
-| Sorted                                              Sheet1              READY* |
+| Sorted   Ctrl+Z Undo                                                           |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
 |c...............................................................................|
 |caaaaaaaaacccccccccccccccccccccccc.dddddddddddccccccccccccccccccccccccaaaaaaaaa.|
-|caaaaaaaaac..........................................................c.........c|
+|caaaaaaeeec..........................................................c.........c|
 |caaaaaaaaac....d..........aaeeeeeeeeee.........d...........d.........c.........c|
 |caaaaaaaaac..d............ffffff.....................................c.........c|
 |caaaaaa...c..........................................................c.........c|
@@ -50,7 +50,7 @@ attr
 |caaaaaa...cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.........c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

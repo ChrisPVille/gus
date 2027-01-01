@@ -3,6 +3,8 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_cw.h"
+#include "contrast.h"
+#include "ca_rule.h"
 #include "t_lockhelp.h"
 
 static void new_book(void)
@@ -385,6 +387,50 @@ static void test_scrolling(void)
     cw_close();
 }
 
+/* The fields of the last line, and a message that says why not. */
+static void test_last_line(void)
+{
+    int i;
+
+    cw_open_mem();
+    new_book();
+    cw_type("1\n2\n3.5\nno number\n");
+    cw_go("A2");
+    cw_drain();
+    CHECK(tk_shows(24, "A2 "));
+    CHECK(tk_shows(24, "READY"));
+    CHECK(!tk_shows(24, "Sum"));
+    CHECK(tk_shows(24, "Changed"));
+    cw_go("A1:B4");
+    cw_drain();
+    CHECK(tk_shows(24, "A1:B4 "));
+    CHECK(tk_shows(24, "4x2"));
+    CHECK(tk_shows(24, "Sum 6.50"));
+    CHECK(tk_shows(24, "SELECT"));
+    /* text only has no sum */
+    cw_go("A4:B4");
+    cw_drain();
+    CHECK(tk_shows(24, "1x2"));
+    CHECK(!tk_shows(24, "Sum"));
+    tk_type(SK_ESC);
+    cw_drain();
+    CHECK(tk_shows(24, "READY"));
+    /* "No filter here" stays until a key, which then does what it does */
+    (void)cw_cmd(CMD_CALC_FILTER_AGAIN, NULL);
+    for (i = 0; i < 20; i++)
+        tui_status_tick();
+    CHECK(tk_shows(24, "No filter here"));
+    CHECK(!tk_shows(24, "READY"));
+    cw_go("A4");
+    tk_type(SK_UP);
+    cw_drain();
+    CHECK_STR(cw_sel(), "A3");
+    CHECK(!tk_shows(24, "No filter here"));
+    CHECK(tk_shows(24, "READY"));
+    drop_book();
+    cw_close();
+}
+
 static void test_clipboard(void)
 {
     static const Step ok[] = { { SK_ENTER, 0, 0 } };
@@ -403,6 +449,7 @@ static void test_clipboard(void)
     CHECK_STR(cw_show("B3"), "30");
     /* copy: references keep their distance */
     CHECK_EQ(cw_cmd(CMD_EDIT_COPY, NULL), GE_OK);
+    CHECK_STR(tui_stat_msg, "Copied");
     cw_go("C5");
     CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
     CHECK_STR(cw_text("C5"), "=B5*10");
@@ -628,6 +675,7 @@ static void test_files(void)
     CHECK_STR(cw_show("A2"), "18");
     /* a second window follows */
     CHECK_EQ(cw_cmd(CMD_VIEW_NEWWINDOW, NULL), GE_OK);
+    CHECK(strstr(tui_stat_msg, "New view of ") == tui_stat_msg);
     cw_go("A1");
     cw_type("7\n");
     cw_cmd(CMD_WINDOW_NEXT, NULL);
@@ -676,10 +724,10 @@ static void test_bytes(void)
     dt_gold("calc_sheet_vt100");
     dt_start();
     send("\033[B");
-    dt_bytes("move down a cell", 60);
+    dt_bytes("move down a cell", 75);       /* 16 are the last line */
     dt_start();
     send("\033[C");
-    dt_bytes("move right a cell", 60);
+    dt_bytes("move right a cell", 75);
     dt_start();
     send("7");
     dt_bytes("first key of an entry", 60);
@@ -975,6 +1023,24 @@ static void test_locked(void)
     cw_close();
 }
 
+/* Colours that a condition or a mark gives a cell can be read (OWN-12). */
+static void test_contrast(void)
+{
+    static const char *const names[] = { "blue", "dark", "mono" };
+    u16 t, f;
+    int sel;
+
+    cw_open_mem();
+    for (t = 0; t < GUS_COUNT(names); t++) {
+        CHECK_EQ(tui_theme_set(names[t]), GE_OK);
+        for (f = 0; f < 15 << CF_COLOR_AT; f++)
+            for (sel = 0; sel < 2; sel++)
+                CHECK(co_check("cell", (int)f,
+                               SCR_ATTR_COLOR(ca_flags_attr((u8)f, sel))));
+    }
+    cw_close();
+}
+
 int main(int argc, char **argv)
 {
     cw_main(argc, argv);
@@ -983,6 +1049,7 @@ int main(int argc, char **argv)
     GT_RUN(test_overflow);
     GT_RUN(test_moving);
     GT_RUN(test_scrolling);
+    GT_RUN(test_last_line);
     GT_RUN(test_clipboard);
     GT_RUN(test_sheets);
     GT_RUN(test_rows);
@@ -995,6 +1062,7 @@ int main(int argc, char **argv)
     GT_RUN(test_save_cancelled);
     GT_RUN(test_locked);
     GT_RUN(test_goldens);
+    GT_RUN(test_contrast);
     tk_end();
     return GT_END();
 }

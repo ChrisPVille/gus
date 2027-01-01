@@ -31,12 +31,27 @@ Write is the word processor. Type, and press Enter only at the end of a paragrap
 
 THE STATUS LINE
 
-At the right it shows page, paragraph, line within the paragraph, column and style, then INS or OVR (typing inserts or overtypes) or RO (the document can only be read). SUG means that what you change is only [[write.suggest|suggested]]. A star means that there are changes you have not saved. A plus means that all is saved and only the file is still being written, see [[write.files|Files]]. The page is known some seconds after you stop typing.
+At the left are some keys. At the right are page, paragraph, line within the paragraph and column of the cursor; if text is selected, where it begins and ends, as in Col 12-25. Then come the style and the formatting that a letter typed here would get:
+
+  b  bold           t  typewriter       su  superscript
+  i  italic         x  struck through   ss  subscript
+  u  underlined
+
+INS or OVR says whether typing inserts or overtypes. SUG means that what you change is only [[write.suggest|suggested]], and S+O that it overtypes, too. The last word tells what has become of your changes:
+
+  Changed    they are not saved yet
+  Saving     they are safe, and the file is being written: see
+             [[write.files|Files]]
+  Saved      they are in the file
+  Not saved  the file cannot be written; GUS tries it again
+  Read only  the document cannot be changed
+
+Where the screen is narrow, what matters least is left out. The page is known some seconds after you stop typing. A message goes by itself after some seconds; one that says why something cannot be done stays until you press a key.
 
 SEVERAL WINDOWS
 
 @for view.newwindow
-New Window in the Window menu shows the same document once more, for instance to see its beginning while you write its end. Changes appear in both.
+New View in the Window menu shows the same document once more, for instance to see its beginning while you write its end. It is not a copy: a change shows in both, and the titles say :1 and :2 behind the name of the file.
 
 @topic write.keys Keys of Write
   PC                  VT100
@@ -456,9 +471,9 @@ Import makes a new document from plain text, Markdown or RTF (not on DOS); openi
 
 SAFETY
 
-Everything you do is noted in a journal beside the file within seconds. If the machine fails, open the document again: your changes are restored, and the star in the status line shows that they are not saved in the file yet.
+Everything you do is noted in a journal beside the file within seconds. If the machine fails, open the document again: your changes are restored, and Changed in the status line shows that they are not saved in the file yet.
 
-Saving takes a moment only: then your work is safe on the disk, in the journal. The file itself is written while you pause, and as long as that lasts the status line shows a plus instead of the star. You can go on working or close the document; closing completes the file. Until the plus is gone other programs that read the file find what it held before; GUS itself, also without a screen, always reads what was saved last. If the file cannot be written, for example because the disk is full, GUS says so and tries again every minute.
+Saving takes a moment only: then your work is safe on the disk, in the journal. The file itself is written while you pause, and as long as that lasts the status line shows Saving instead of Changed. You can go on working or close the document; closing completes the file. Until it says Saved other programs that read the file find what it held before; GUS itself, also without a screen, always reads what was saved last. If the file cannot be written, for example because the disk is full, GUS says so and tries again every minute.
 
 ONE WRITER AT A TIME
 

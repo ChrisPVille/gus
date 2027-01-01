@@ -19,13 +19,13 @@ text
 |         |                                                            |         |
 |         |                                                            |         |
 |         |                                                            |         |
-|         |        <   Open   >    < Discard  >    <  Close   >        |         |
+|         |        <<  Open  >>    < Discard  >    <  Close   >        |         |
 |         |                                                            |         |
 |         +------------------------------------------------------------+         |
 |                                                                                |
 |--------------------------------------------------------------------------------|
 | [ Toy ]  [ Files ]  [ Settings ]                                               |
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |................................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |.aaaaaaa........................................................................|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbbaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07
