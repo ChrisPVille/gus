@@ -441,6 +441,10 @@ int tui_hmenu(int y, TuiHItemFn item, void *ctx, int sel);
  * the active window, past the key maps. For accessories, after their own dialog
  * is closed. */
 void tui_type(const char *text);
+/* "{e'} e acute" for a character from 128 on. */
+void tui_char_name(u8 c, char *buf, u16 size);
+/* Asks for two signs and types the character that they make. */
+void tui_compose(void);
 /* 1 while a dialog or menu is open. */
 int tui_in_modal(void);
 /* fn is asked for each key in a dialog that has a command for all windows; it

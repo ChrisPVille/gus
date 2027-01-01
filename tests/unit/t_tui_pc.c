@@ -383,6 +383,15 @@ static void test_pages(void)
         scr_flush();
         for (k = 0; p->chars[k]; k++)
             CHECK_EQ(video[(5 * 80 + 10 + k) * 2], (u8)p->codes[k]);
+        /* A stand-in has a colour of its own: light magenta on black. */
+        scr_put(10, 6, 0xC8, SCR_ATTR(0x07, 0));
+        scr_put(11, 6, 0x93, SCR_ATTR(0x07, 0));
+        scr_put(12, 6, 0xC8, SCR_ATTR(0x70, 0));
+        scr_flush();
+        k = (u16)(i == 0 || i == 3);
+        CHECK_EQ(video[(6 * 80 + 10) * 2 + 1], k ? 0x0D : 0x07);
+        CHECK_EQ(video[(6 * 80 + 11) * 2 + 1], 0x07);
+        CHECK_EQ(video[(6 * 80 + 12) * 2 + 1], k ? 0x75 : 0x70);
         /* The keyboard gives what the screen takes. */
         for (c = 128; c < 256; c++)
             if (scr_out[c - 128] >= 128)

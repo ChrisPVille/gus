@@ -252,6 +252,7 @@ types it from habit saves, which does no harm.
 | Calculator `acc.calculator` | `Alt+F7` | - | (menu) | `Alt+F7` | same | everywhere |
 | Characters `acc.characters` | `Alt+F8` | - | (menu) | `Alt+F8` | same | everywhere |
 | Clipboard History `acc.clipboard` | `Alt+F9` | - | (menu) | `Alt+F9` | same | everywhere |
+| Compose `acc.compose` | `Ctrl+]` | - | `Ctrl+]` | - | **new key** | everywhere |
 | Home `desk.home` | `Alt+G` | - | `Esc G` | `Alt+G` | same | everywhere |
 | File Manager `desk.files` | `Alt+A` | - | `Esc A` | `Alt+A` | same | everywhere but Calc |
 | File Manager `desk.files` | `Alt+A` | - | `Esc A` | - | **new key** | Calc |

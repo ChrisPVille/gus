@@ -121,6 +121,8 @@ typedef struct ScrCaps {
 /* The setting screen.charset: auto, ascii, latin1, utf8. Before scr_init(), or
  * later: then the next flush repaints. GE_NOTFOUND (and auto) for another. */
 int scr_charset_set(const char *name);
+/* Whether what stands for a character that the screen has not is marked. */
+void scr_marks_set(int on);
 
 /* ---- drivers ---- */
 struct ScrEvent;

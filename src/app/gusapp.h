@@ -88,7 +88,8 @@ int app_doc_completed(const char *name, const DocOpenInfo *info);
  * Text file <config>/gus.ini: "key=value" lines, '#' comments, unknown
  * keys kept. Known keys: term (auto, vt100, vt102, vt220, ansi, xterm,
  * linear: lines of text for screen readers), screen.charset (auto, ascii,
- * latin1, utf8: what the terminal shows beyond ASCII), theme, keymap (auto, cua, vt100,
+ * latin1, dec, dec7, utf8, on DOS 437, 850, 858: what the screen shows beyond
+ * ASCII), screen.marks (1, 0: stand-ins are marked), theme, keymap (auto, cua, vt100,
  * wordstar, lotus), printer (spool queue or device), print.driver
  * (ps, pcl, text), paper, user.name, user.initials, autosave (seconds),
  * marks (show paragraph marks), home.dir (start directory of file

@@ -892,6 +892,21 @@ void scr_invalidate(void)
     scr_shift.n = 0;
 }
 
+int scr_stand_in(u8 c)
+{
+    const u8 k = scr_out[c - 128];
+
+    if (k < ' ' || k >= 128)
+        return CH_REAL;
+    return (c <= 0xA0 && (k == ' ' || k == '"' || k == '\'' || k == '-')) ||
+        c == 0xAD || c == 0x82 ? CH_PLAIN : CH_MARKED;
+}
+
+u8 scr_at_cursor(void)
+{
+    return (u8)(cur_shape ? scr_cell(cur_x, cur_y)->ch : 0);
+}
+
 void scr_cursor(int x, int y, int shape)
 {
     cur_x = GUS_MAX(0, GUS_MIN(x, cols - 1));

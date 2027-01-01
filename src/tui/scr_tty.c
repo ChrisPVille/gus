@@ -439,8 +439,9 @@ static void set_rendition(u8 flags, u8 color)
 
 /* Sets the rendition of a cell. A blank only needs what shows on it. With
  * colours a solid block is a blank in reverse, which has the colour of the
- * character; what follows it needs a rendition of its own. */
-static void set_attr(const ScrCell *c)
+ * character; what follows it needs a rendition of its own. A mark is an
+ * underline, or none where there is one. */
+static void set_attr(const ScrCell *c, int mark)
 {
     u8 flags = 0, color = 7;
 
@@ -452,7 +453,7 @@ static void set_attr(const ScrCell *c)
         cur_raw = c->mono;
     } else {
         color = (u8)(c->color & 0x7F);
-        if (c->ch == ' ' && !(cur_flags & SCR_REVERSE) &&
+        if (c->ch == ' ' && !(cur_flags & (SCR_REVERSE | SCR_UNDER)) &&
             !((color ^ cur_color) & 0x70))
             return;
         cur_raw = c->color;
@@ -464,6 +465,10 @@ static void set_attr(const ScrCell *c)
             flags |= SCR_REVERSE;
             cur_raw = 0xFFFF;
         }
+    }
+    if (mark) {
+        flags ^= SCR_UNDER;
+        cur_raw = 0xFFFF;
     }
     set_rendition(flags, color);
 }
@@ -585,8 +590,10 @@ static void put_cell(const ScrCell *c)
 {
     u8 ch = c->ch;
 
-    if ((tc.colors ? c->color : c->mono) != cur_raw || ch == SG_BLOCK)
-        set_attr(c);
+    const int mark = ch >= 128 && scr_marks && scr_stand_in(ch) == CH_MARKED;
+
+    if ((tc.colors ? c->color : c->mono) != cur_raw || ch == SG_BLOCK || mark)
+        set_attr(c, mark);
     if (ch < 32) {
         if (ch == SG_BLOCK && tc.colors) {
             out(' ');

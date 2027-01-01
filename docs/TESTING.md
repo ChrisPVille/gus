@@ -158,7 +158,9 @@ Speeds are of the emulated CMMC-68 at 8 MHz.
   the locks of the others for old ones. A lock can stay behind after a crash.
 - **Memory full:** a message may fail to appear, which counts as Cancel.
 - **Accents:** letters with accents are typed as the keyboard sends them, if the terminal uses UTF-8 or
-  Latin-1, or the PC code page 437, 850 or 858; else from the table of characters (accessories, Ctrl+-).
+  Latin-1, or the PC code page 437, 850 or 858.
+  On every terminal Ctrl+] and two signs type one: Ctrl+] e ' for e acute. (telnet takes Ctrl+] for itself: there
+  use Ctrl+_ and then M.)
   GUS asks a terminal what it has; Settings, Character set, overrules it.
   Never tried on a real terminal of DEC: a VT220 should show accents as it stands, and its Compose key type
   them; a VT320 or VT420 those of Latin-1 (also x and division signs); with "DEC, 7 bits" both over a line of 7

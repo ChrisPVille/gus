@@ -268,7 +268,7 @@ static void test_settings(void)
 {
     static const Step theme[] = {
         { 0, 0, see_settings },
-        { SK_TAB, 0, 0 }, { SK_TAB, 0, 0 },
+        { SK_TAB, 0, 0 }, { SK_TAB, 0, 0 }, { SK_TAB, 0, 0 },
         /* Opens the list of themes and takes the fourth. */
         { ' ', 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
         { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
@@ -279,8 +279,8 @@ static void test_settings(void)
         { SK_ENTER, 0, 0 }
     };
     static const Step cancel[] = {
-        { SK_TAB, 0, 0 }, { SK_TAB, 0, 0 }, { SK_ALT | SK_DOWN, 0, 0 },
-        { SK_ESC, 0, 0 },
+        { SK_TAB, 0, 0 }, { SK_TAB, 0, 0 }, { SK_TAB, 0, 0 },
+        { SK_ALT | SK_DOWN, 0, 0 }, { SK_ESC, 0, 0 },
         { SK_ESC, 0, 0 }
     };
     ScrAttr was;

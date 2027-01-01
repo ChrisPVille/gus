@@ -105,6 +105,7 @@ The settings are kept in the file gus.ini in your settings directory: .gus in yo
 
   Terminal type   Automatic takes it from the system; Lines only is for [[linear|screen readers]]
   Character set   Automatic asks the terminal what it can show; choose if it is wrong. On DOS it is the code page
+  Mark look-alikes  Underlines what stands for a [[accessories.chars|character]] that the terminal does not have
   Theme           Monochrome, Blue, Dark, or Plain without shadows
   Key map         Modern, Classic, WordStar or 1-2-3: [[keys.maps|Key Maps]]
   Esc key         Automatic: on a terminal without an Alt key, Esc

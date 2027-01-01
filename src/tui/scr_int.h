@@ -45,6 +45,15 @@ int scr_alike(const ScrCell *a, const ScrCell *b);
  * driver when it opens; here since painting must not load an overlay. */
 extern u8 scr_out[128];
 extern u8 scr_charset;      /* the setting: CH_*, CH_AUTO = find out */
+extern u8 scr_marks;        /* stand-ins are marked: underlined, or a colour */
+/* What c (from 128 on) is on the screen: itself, a stand-in that misleads
+ * nobody (straight quotes, a hyphen for a dash, a blank), or one to be marked. */
+#define CH_REAL 0
+#define CH_PLAIN 1
+#define CH_MARKED 2
+int scr_stand_in(u8 c);
+/* The character that the cursor is on, 0 if it is hidden. */
+u8 scr_at_cursor(void);
 /* Fills the table for a set. */
 void scr_chars_fill(int set);
 void scr_chars_pc(void);

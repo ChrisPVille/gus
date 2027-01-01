@@ -8,6 +8,7 @@
 
 u8 scr_out[128];
 u8 scr_charset;
+u8 scr_marks = 1;
 
 int scr_charset_set(const char *name)
 {
@@ -26,6 +27,13 @@ int scr_charset_set(const char *name)
         scr_invalidate();       /* clear() takes the new one */
     return i != CH_AUTO || gus_stricmp(name, names[0]) == 0 ? GE_OK
                                                            : GE_NOTFOUND;
+}
+
+void scr_marks_set(int on)
+{
+    if (scr_marks != (on != 0))
+        scr_invalidate();
+    scr_marks = (u8)(on != 0);
 }
 
 void scr_chars_fill(int set)

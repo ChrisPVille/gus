@@ -494,6 +494,7 @@ dialog DLG_SETTINGS "Settings" 62 21
   label  -             36  1 21 "(from the next start)"
   label  -              3  2 16 "&Character set:"
   combo  ID_SET_CHARS  20  2 14
+  check  ID_SET_MARKS  36  2 21 "Mark &look-alikes"
   label  -              3  3 16 "T&heme:"
   combo  ID_SET_THEME  20  3 14
   label  -              3  4 16 "&Key map:"

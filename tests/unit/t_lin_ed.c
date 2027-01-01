@@ -60,12 +60,37 @@ static void test_editor(void)
     tl_end();
 }
 
+/* A letter that the terminal has not comes as its stand-in, without a mark; when
+ * the user rests on it, it is told what it is. */
+static void test_stand_in(void)
+{
+    EdView *v;
+    int i;
+
+    tt_set = CH_ASCII;
+    v = start();
+    eh_add("caf\351 noir", 0, 0);
+    ed_goto(v, 2);
+    tui_update();
+    nheard = 0;
+    tui_key(SK_RIGHT);
+    SAID("f");
+    for (i = 0; i < 50 && !tui_settled(); i++)
+        tui_step(0);
+    tui_update();
+    CHECK(strstr(heard, "{e'} e acute") != NULL);
+    eh_close();
+    tl_end();
+    tt_set = CH_AUTO;
+}
+
 int main(int argc, char **argv)
 {
     tk_main(argc, argv);
     tl_main();
     eh_unused();
     GT_RUN(test_editor);
+    GT_RUN(test_stand_in);
     tk_end();
     return GT_END();
 }

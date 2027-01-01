@@ -1165,6 +1165,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The letters.
 **Suggestion:** Same as UX-009; and show `Ctrl+PgDn next page` in the dialog.
 **Confidence:** high in the driver's UTF-8 terminal; needs a human to confirm
+**Done (Phase 2A):** The table shows each character as the terminal has it, or a marked look-alike, with the 27 that were missing and the name and the two signs for Compose below; a line names the key for the other page (`t_acc`, test_characters and test_more_characters).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 

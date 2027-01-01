@@ -591,12 +591,14 @@ static int cell_matches(const ScrCell *t, const ScrCell *s,
     u8 color, d;
 
     const int solid = s->ch == SG_BLOCK && caps->colors; /* in reverse */
+    const u8 mark = (u8)(s->ch >= 128 && scr_marks &&
+                         scr_stand_in(s->ch) == CH_MARKED ? SCR_UNDER : 0);
 
     if (t->ch != s->ch &&
         t->ch != (solid ? ' ' : scr_tty_shows(s->ch, caps)))
         return 0;
     if (caps->colors == 0) {
-        d = (u8)((t->mono ^ s->mono) & 0x0F);
+        d = (u8)((t->mono ^ s->mono ^ mark) & 0x0F);
         if (s->ch == ' ')
             d &= SCR_UNDER | SCR_REVERSE;
         return d == 0;
@@ -607,7 +609,8 @@ static int cell_matches(const ScrCell *t, const ScrCell *s,
     d = (u8)((color ^ s->color) & 0x7F);
     if (s->ch == ' ')
         d &= 0x70;
-    return d == 0 && (t->mono & ~SCR_BOLD) == (solid ? SCR_REVERSE : 0);
+    return d == 0 && (t->mono & ~SCR_BOLD) ==
+        (solid ? SCR_REVERSE : mark);
 }
 
 int vterm_matches_screen(const VTerm *vt)

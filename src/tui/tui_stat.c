@@ -13,7 +13,7 @@ static char info[50];
 char tui_stat_msg[100];
 static u8 msg_left;             /* ticks until tui_stat_msg goes, 0 = none */
 static char over[100];
-static u8 is_over;
+static u8 is_over;              /* 2: tui_status_name() */
 
 /* Marks columns x0 .. x1-1 for painting. */
 static void damage_cols(int x0, int x1)
@@ -85,7 +85,7 @@ void tui_status_msgf(const char *fmt, ...)
 
 void tui_status_over(const char *text)
 {
-    if (text == NULL ? !is_over : is_over && strcmp(over, text) == 0)
+    if (text == NULL ? !is_over : is_over == 1 && strcmp(over, text) == 0)
         return;
     is_over = text != NULL;
     gus_strlcpy(over, is_over ? text : "", sizeof over);
@@ -94,7 +94,15 @@ void tui_status_over(const char *text)
 
 const char *tui_status_is_over(void)
 {
-    return is_over ? over : NULL;
+    return is_over == 1 ? over : NULL;
+}
+
+void tui_status_name(const char *text)
+{
+    if (is_over != 1) {
+        tui_status_over(text);
+        is_over <<= 1;
+    }
 }
 
 void tui_status_key(void)
@@ -159,8 +167,9 @@ void tui_status_paint(void)
     scr_get_clip(&clip);
     if (clip.x0 >= end)
         return;                 /* only the right part changed */
-    if (is_over) {
+    if (is_over && !(is_over > 1 && msg_left)) {
         s = over;
+        plain = is_over > 1;
     } else if (msg_left) {
         s = tui_stat_msg;
         a = tui_attr(TR_STATUS_MSG);

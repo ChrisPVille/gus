@@ -6,7 +6,7 @@ text
 |---------+------------------------- Settings -------------------------+---------|
 | Thursday| + Screen and keys ---------------------------------------+ | Example |
 |         | | Terminal type:   Automatic    v  (from the next start) | |         |
-| Recent d| | Character set:   Automatic    v                        | |         |
+| Recent d| | Character set:   Automatic    v  [X] Mark look-alikes  | |         |
 | plan.toy| | Theme:           Automatic    v                        | |         |
 | budget.g| | Key map:         Automatic    v                        | |         |
 |         | | Esc key:         Automatic    v  Flow control: Auto   v| |         |
@@ -31,7 +31,7 @@ attr
 |ccccccccccccccccccccccccccccccccccc.dddddddddccccccccccccccccccccccccccccccccccc|
 |.ddddddddc.c.................cccccccccccccccccccccccccccccccccccccccc.c.........|
 |.........c.c.d................aaaaaaaaaeeeee........................c.c.........|
-|.ddddddddc.c.d................ffffffffffffff........................c.c.........|
+|.ddddddddc.c.d................ffffffffffffff...........d............c.c.........|
 |.........c.c..d...............ffffffffffffff........................c.c.........|
 |.aaaaaaaac.c.d................ffffffffffffff........................c.c.........|
 |.........c.c.d................ffffffffffffff..d.............ffffffffc.c.........|

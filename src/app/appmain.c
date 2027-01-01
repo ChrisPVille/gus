@@ -252,6 +252,7 @@ static int one_of(const char *value, const char *a, const char *b)
 static void set_charset(void)
 {
     (void)scr_charset_set(app_setting("screen.charset", "auto"));
+    scr_marks_set(app_setting_num("screen.marks", 1) != 0);
 }
 
 void app_apply_look(void)

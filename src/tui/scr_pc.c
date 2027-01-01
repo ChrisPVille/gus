@@ -40,6 +40,12 @@ void scr_pc_cell(const ScrCell *c, int mono_card, u8 *pair)
         if (c->mono & SCR_BLINK)
             a |= 0x80;
     }
+    /* A color card cannot underline: what stands for another character is
+     * magenta, light on dark grounds. */
+    if (c->ch >= 128 && scr_marks && scr_stand_in(c->ch) == CH_MARKED)
+        a = (u8)(mono_card ? a ^ (a & 0x70 ? 0x08 : 0x06)
+                 : (a & 0xF0) | ((a & 0x70) == 0x70 || (a & 0x70) == 0x30
+                                 ? 5 : 13));
     pair[1] = a;
 }
 
