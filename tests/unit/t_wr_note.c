@@ -411,6 +411,23 @@ static const char *makers(void)
     return buf;
 }
 
+/* The time of what is done, which goes on only when a test says so. */
+static u32 noted;
+
+static u32 noted_time(void)
+{
+    return noted;
+}
+
+/* From here on a change, a save and a version have this time, however long the
+ * test takes and however often the document looks at the clock. */
+static void clock_at(Doc *d, u32 t)
+{
+    noted = t;
+    doc_clock = noted_time;
+    d->clock = t;
+}
+
 /* A comparison says of each passage who changed it, and when that was saved
  * (SY-6). */
 static void test_authorship(void)
@@ -426,21 +443,22 @@ static void test_authorship(void)
     wt_open_tty();
     open_letter();
     d = wt_win()->d->doc;
+    bob = os_time();
+    cy = bob + 3600;
+    clock_at(d, bob);
     ed_goto(wt_win()->v, 9);
     type("O");                          /* the journal begins */
     CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
     as_user(8, "Bob");
     type("Once ");
     CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
-    bob = d->clock;
-    d->clock += 3600;
+    clock_at(d, cy);
     as_user(9, "Cy");
     ed_goto(wt_win()->v, 11);           /* in what Bob has written */
     type("--");
     ed_goto(wt_win()->v, 24);
     type("!");
     CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_OK);
-    cy = d->clock;
     ASKING(compare, tui_cmd(CMD_FILE_VERSIONS, NULL));
     CHECK_STR(makers(), "+ Bob On/+ Cy --/+ Bob ce /+ Cy !/");
     CHECK_EQ(tx_cmt_get(tx(), 0, &c), GE_OK);
@@ -455,6 +473,7 @@ static void test_authorship(void)
     wt_pause();
     CHECK(dt_sees(line));
     wt_close();
+    doc_clock = os_time;
 }
 
 static void test_version_screens(void)
@@ -490,14 +509,11 @@ static void test_version_screens(void)
     doc->later = 0;
     doc->snap_end = doc_journal_end(doc);
     for (i = 0; i < 3; i++) {
-        doc->clock = 1767003600UL + 7200UL * (u32)i;
+        clock_at(doc, 1767003600UL + 7200UL * (u32)i);
         ed_goto(w->v, i == 1 ? 22 : 9);
         if (i == 1)
             wt_cmd(CMD_EDIT_DELWORDRIGHT, NULL);
-        doc->tick = os_ticks();                 /* the clock stands still */
         type(i == 1 ? "fell " : "Long ago ");
-        doc->tick = os_ticks();
-        doc->clock = 1767003600UL + 7200UL * (u32)i;
         CHECK_EQ(wt_cmd(CMD_FILE_SAVEVERSION, i == 1 ? "for the printer"
                                                      : ""), GE_OK);
         CHECK_EQ(doc_finish(doc), GE_OK);
@@ -509,6 +525,7 @@ static void test_version_screens(void)
     tui_status_msg("");
     dt_gold("write_compare_vt100");
     wt_close();
+    doc_clock = os_time;
 }
 
 /* The first command that the palette has found. */

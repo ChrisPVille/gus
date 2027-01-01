@@ -244,6 +244,7 @@ struct Doc {
 };
 
 extern Doc *doc_list;
+extern u32 (*doc_clock)(void);  /* the time of changes and versions; for tests */
 #define JR_WINDOW 512
 /* Scratch for one operation or file transfer at a time: there while a Doc is,
  * so that no save fails for want of it. */

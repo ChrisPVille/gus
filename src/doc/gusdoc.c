@@ -1086,7 +1086,7 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     d->read_only = path == NULL && (flags & DOC_READONLY);
     d->stray = path == NULL && (flags & DOC_KEEP);
     d->made = d->stray && (flags & DOC_MADE);
-    d->clock = os_time();
+    d->clock = doc_clock();
     d->tick = os_ticks() - TICK_MS;
     rc = path != NULL ? open_named(d, path, flags, info) : open_untitled(d);
     doc_say_end();
@@ -1599,6 +1599,7 @@ static void tick_point(Doc *d, u32 now)
 }
 
 int (*doc_rest_hook)(void);
+u32 (*doc_clock)(void) = os_time;
 
 /* Whether the next slice may be done now: the user waits for it, or he rests. */
 static int may_work(const Doc *d)
@@ -1611,7 +1612,7 @@ void doc_tick(Doc *d, u32 now)
 {
     if (now - d->tick >= TICK_MS) {
         d->tick = now;
-        d->clock = os_time();
+        d->clock = doc_clock();
         /* Growing the index here keeps the copying off the keystroke path. */
         if (d->j.f >= 0)
             undo_reserve(d, UNDO_SPARE);
