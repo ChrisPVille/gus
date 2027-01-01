@@ -157,7 +157,7 @@ def _(w):
     d.fill("ID_CA_WHAT", "hall")
     d.fill("ID_CA_WITH", "rent")
     d.press("ID_CA_ALL")
-    s.wait("Cells changed: 12", what=False)
+    s.wait("Changed: 12 cells", what=False)
     s.key("Ctrl+F")
     d = w.dlg("DLG_CA_FIND")
     d.fill("ID_CA_WHAT", "Bill 29")
@@ -280,7 +280,7 @@ def _(w):
     d = w.dlg("DLG_CA_FILTER")
     d.choose("ID_CA_F_OP", "equal to", 1)
     d.fill("ID_CA_F_A", "rent")
-    d.ok("Rows shown: 12 of ")
+    d.ok("Shown: 12 of ")
     s.wait(Gone("music"), Gone("food"), sum_shown(total("hall")))
     s.menu("d", "f", "f")
     s.wait("music", "food", sum_shown(sum(r[3] for r in LEDGER)))
@@ -309,7 +309,7 @@ def _(w):
     s.wait("Bill 03")
     s.settle()
     s.menu("d", "o", "r")
-    s.wait("Rows taken out: 4", what=False)
+    s.wait("Deleted: 4 rows", what=False)
     s.settle()
 
 

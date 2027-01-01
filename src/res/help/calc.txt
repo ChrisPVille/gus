@@ -30,7 +30,7 @@ Calc is the spreadsheet. Go to a cell with the arrow keys and type: a number, a 
 
 THE WINDOW
 
-The first line shows the cell and what was typed into it; in the sheet you see the result. At the right of the status line are the sheet, Calc while formulas are being calculated, what your keys do (READY moves, ENTER and EDIT type, POINT chooses a cell for a formula), and a star if there are changes you have not saved. You need not wait for the calculation.
+The first line shows the cell and what was typed into it; in the sheet you see the result. At the right of the status line are the cell, the sheet, and what your keys do: READY moves, SELECT selects, ENTER and EDIT type, POINT chooses a cell for a formula. The last word is Changed, Saving or Saved. If cells are selected you see how many rows and columns they are and the sum of their numbers, and Calculating while formulas are being calculated. You need not wait for the calculation.
 
 SHEETS
 

@@ -61,7 +61,7 @@ def choice(w, label, value):
 
 def keep(w):
     w.s.key("Save")
-    w.s.wait(lambda scr: scr.row(scr.rows - 1).endswith(" saved"), secs=120, what="save plan.grf")
+    w.s.wait(lambda scr: scr.row(scr.rows - 1).endswith(" Saved"), secs=120, what="save plan.grf")
     w.s.settle()
 
 
@@ -230,7 +230,7 @@ def _(w):
         s.palette("plan.right", "Dig the holes: " + day)
     s.palette("plan.all")
     s.menu("t", "c")
-    s.wait("Tasks moved: 1")
+    s.wait("Moved: 1 task")
     keep(w)
 
     def check(files):
@@ -382,7 +382,7 @@ def _(w):
     w.file_dialog("time.csv", "time.csv")
     w.home()
     s.key("Ctrl+O")
-    w.file_dialog("time.csv", "Made a new workbook from time.csv", "Minutes", "Three")
+    w.file_dialog("time.csv", "New document from time.csv", "Minutes", "Three")
     cell(w, "D4")
     entry(w, "=SUM(D2:D3)")
     s.wait(lambda scr: shown(w, "D4"), what=False, secs=120)
@@ -614,9 +614,9 @@ def _(w):
     show_note(w, "Pump house")
     for name in ("pump.md", "pump.gw"):
         s.menu("f", "e")
-        w.file_dialog(name, "Written to")
+        w.file_dialog(name, "Exported ")
     s.menu("f", "o")
-    w.file_dialog("all.gw", "Written to")
+    w.file_dialog("all.gw", "Exported ")
     w.open("pump.gw", "PIPES")
 
     def check(files):
@@ -663,7 +663,7 @@ def _(w):
     s.palette("cal.open", "January 2027")
     event(w, "Station meeting", "2027-01-05", "9:00", "10:00", "Town hall")
     s.key("Save")
-    s.wait(lambda scr: scr.row(scr.rows - 1).endswith(" saved"))
+    s.wait(lambda scr: scr.row(scr.rows - 1).endswith(" Saved"))
     s.settle()
     s.palette("cal.meeting", "STATION MEETING", "2027-01-05, 9:00-10:00, Town hall", "To Do")
     s.settle()
@@ -798,7 +798,7 @@ def _(w):
     s.settle()
     s.type("web")
     s.key("Enter")
-    s.wait("files written to web", secs=120)
+    s.wait("Exported ", secs=120)
 
     def check(files):
         import html.parser

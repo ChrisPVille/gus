@@ -157,30 +157,34 @@ void tm_say(u16 text)
 
 void tm_status(void)
 {
-    char what[40], buf[80], key[12];
-    u16 n;
+    char what[40], buf[100], key[12], more[24];
+    u16 n = 0;
+    int state = STR_TM_OFFLINE;
 
     if (tui_win_active() != tm->win)
         return;
-    if (tm->online == TM_OFF) {
-        gus_strlcpy(buf, tui_str(STR_TM_OFFLINE), sizeof buf);
-    } else {
-        what[0] = 0;
-        if (tm->conn.line[0] != '!')
-            tm_conn_text(&tm->conn, what, sizeof what);
-        n = gus_fmt(buf, sizeof buf, "%s  %s", what,
-                    tui_str(tm->online == TM_ENDED ? STR_TM_ENDED :
-                            tm->carrier ? STR_TM_ONLINE : STR_TM_NOCARR));
-        if (tm->text >= 0 && n < 60)
-            n = (u16)(n + gus_fmt(buf + n, 20, "  %lu%%",
-                      (unsigned long)(tm->text_at / (tm->text_size / 100 +
-                                                     1))));
-        if (tm->log >= 0 && n < 60)
-            n = (u16)(n + gus_fmt(buf + n, 16, "  %s", tui_str(STR_TM_LOGGED)));
-        if (tm->lost > 0 && n < 60)
-            gus_fmt(buf + n, 20, tui_str(STR_TM_LOST),
+    what[0] = more[0] = 0;
+    if (tm->online != TM_OFF) {
+        if (tm->conn.line[0] != '!') {
+            n = gus_fmt(what, 20, "%s ", os_path_base(tm->conn.line));
+            tm_conn_text(&tm->conn, what + n, (u16)(sizeof what - n));
+            what[18] = 0;
+        }
+        n = 0;
+        if (tm->online != TM_ENDED)
+            state = tm->carrier ? STR_TM_ONLINE : STR_TM_NOCARR;
+        if (tm->text >= 0)
+            n = gus_fmt(more, sizeof more, "  %lu%%",
+                        (unsigned long)(tm->text_at / (tm->text_size / 100 +
+                                                       1)));
+        if (tm->lost > 0)
+            gus_fmt(more + n, (u16)(sizeof more - n), tui_str(STR_TM_LOST),
                     (unsigned long)tm->lost);
     }
+    gus_fmt(buf, sizeof buf, tui_str(STR_TM_FIELDS), what,
+            tui_str((u16)state),
+            tm->online != TM_OFF && tm->log >= 0 ? tui_str(STR_TM_LOGGED) : "",
+            more);
     tui_status_info(buf);
     if (tm->sb > 0) {
         tui_status_hint(tui_str(STR_TM_BACK_HINT));

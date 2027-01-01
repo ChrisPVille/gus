@@ -151,7 +151,7 @@ static void moved(void *ctx)
 
 static void show_details(CdWin *w)
 {
-    char buf[40];
+    char buf[40], what[16];
     int right;
 
     w->due = 0;
@@ -162,14 +162,11 @@ static void show_details(CdWin *w)
     w->sign = (char)rec_book_sign(w->book);
     if (tui_win_active() != w->win)
         return;
-    gus_fmt(buf, sizeof buf, tui_str(STR_CD_COUNT),
+    gus_fmt(what, sizeof what, tui_str(STR_CD_COUNT),
             (unsigned)rec_view_count(w->view),
-            (unsigned)rec_count(w->book->set),
-            tui_str(doc_read_only(w->book->doc) ? STR_CD_RO :
-                    w->sign == '*' ? STR_CD_CHANGED :
-                    w->sign == '+' ? STR_REC_WRITING :
-                    w->sign == '!' ? STR_REC_UNWRITTEN :
-                    w->sign == '~' ? STR_REC_INDEXING : STR_CD_SAVED));
+            (unsigned)rec_count(w->book->set));
+    gus_fmt(buf, sizeof buf, tui_str(STR_REC_FIELDS), what,
+            app_state(w->book->doc, w->sign));
     tui_status_info(buf);
 }
 
@@ -385,15 +382,14 @@ static void edit_notes(CdWin *w, RecNo no)
 
 static void delete_card(CdWin *w, RecNo no)
 {
-    char name[60], key[12];
+    char name[60];
     int rc;
 
     cd_name(w->book->set, &w->map, no, name, sizeof name);
     rc = rec_delete(w->book->doc, rec_id(w->book->set, no), 0);
     if (rec_book_did(w->book, rc) != GE_OK)
         return;
-    tui_key_label(CMD_EDIT_UNDO, KC_CARDS, key, sizeof key);
-    tui_status_msgf(tui_str(STR_CD_DELETED), name, key);
+    app_undo_msgf(tui_str(STR_CD_DELETED), name);
 }
 
 /* Puts the address on the clipboard, to be pasted into a letter, and the whole
@@ -447,7 +443,7 @@ static void paste(CdWin *w)
     if (added == 0)
         tui_status_msg(tui_str(STR_CD_NO_CARDS));
     else
-        tui_status_msgf(tui_str(STR_CD_PASTED), added);
+        app_undo_msgf(tui_str(STR_CD_PASTED), added);
 }
 
 /* Has Term dial one of the numbers of the contact. */
@@ -584,9 +580,7 @@ static void export(CdWin *w)
             os_remove(path);
     }
     if (rc == GE_OK)
-        app_notifyf(tui_str(STR_CD_EXPORTED),
-                        (unsigned)rec_view_count(w->view),
-                        os_path_base(path));
+        app_notifyf(tui_str(STR_CD_EXPORTED), os_path_base(path));
     else if (rc != GE_CANCEL)
         tui_error(tui_str(STR_CD_CANNOT_EXPORT), rc);
 }

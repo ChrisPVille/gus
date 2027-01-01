@@ -186,7 +186,7 @@ static int restore(WrDoc *d, Doc *v, u32 time)
     if (rc != GE_OK)
         return rc;
     wr_when(when, sizeof when, time);
-    tui_status_msgf(tui_str(STR_WR_VER_RESTORED), when);
+    app_undo_msgf(tui_str(STR_WR_VER_RESTORED), when);
     return GE_OK;
 }
 

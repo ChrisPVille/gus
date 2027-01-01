@@ -113,6 +113,7 @@ static void test_mode(void)
     ed_goto(wt_win()->v, 1);
     CHECK_EQ(wt_cmd(CMD_NOTE_NEXT, NULL), GE_OK);
     CHECK_EQ(ed_pos(wt_win()->v), 13);
+    tui_status_msg("");                 /* "Suggesting is off" */
     wt_pause();
     CHECK(tk_shows(23, "Ann Lee"));
     CHECK_EQ(wt_cmd(CMD_NOTE_NEXT, NULL), GE_OK);

@@ -295,20 +295,18 @@ void sh_view(ShWin *w, u8 view)
 static void status(WrWin *ww)
 {
     ShWin *w = (ShWin *)(void *)ww;
-    const WrDoc *d = ww->d;
     ShDeck *k = sh_deck(w);
-    char buf[60], layout[20];
+    char buf[100], layout[13], no[12], what[10];
     EdInfo in;
     ShSlide s;
 
     sh_slide(k, sh_current(w), &s);
     sh_row(STR_SH_LAYOUTS, s.layout, layout, sizeof layout);
     ed_info(ww->v, &in);
-    gus_fmt(buf, sizeof buf, tui_str(STR_SH_INFO), (unsigned)s.no + 1,
-            (unsigned)sh_count(k), layout,
-            tui_str(in.read_only ? STR_WR_RO : in.overtype ? STR_WR_OVR
-                                                           : STR_WR_INS),
-            doc_modified(d->doc) ? '*' : app_doc_sign(d->doc));
+    gus_fmt(no, sizeof no, "%u/%u", (unsigned)s.no + 1, (unsigned)sh_count(k));
+    ed_letters(in.attr, what);
+    gus_fmt(buf, sizeof buf, tui_str(STR_SH_FIELDS), no, layout, what,
+            ed_mode_word(&in), ed_state_word(ww->v));
     tui_status_info(buf);
 }
 
@@ -480,10 +478,18 @@ static void click(ShWin *w, const TuiEvent *ev)
 
 static int event(TuiWin *win, const TuiEvent *ev)
 {
+    static const u16 hints[] = {
+        CMD_APP_HELP, CMD_NOTES_OTHER, CMD_NOTES_OUTLINE, 0
+    };
     ShWin *w = (ShWin *)tui_win_data(win);
 
     if (ev->type == TUI_EV_LINE)
         sh_ln(w, ev->key);
+    if (ev->type == TUI_EV_FOCUS) {
+        (void)wr_win_event(win, ev);
+        app_hint(STR_SH_HINT, KC_SHOW, hints);
+        return 1;
+    }
     if (w->view == SV_OUTLINE)
         return wr_win_event(win, ev);
     switch (ev->type) {
@@ -492,7 +498,6 @@ static int event(TuiWin *win, const TuiEvent *ev)
         show_row(w);
         redraw(w);
         return 1;
-    case TUI_EV_FOCUS:
     case TUI_EV_BLUR:
         return wr_win_event(win, ev);
     case TUI_EV_MOUSE:

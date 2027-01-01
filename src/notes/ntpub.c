@@ -601,7 +601,7 @@ int nt_publish_ask(Notes *n, const char *dir)
     n->book.low = 0;
     nt_list_changed(n);
     if (rc == GE_OK)
-        app_notifyf(tui_str(STR_NT_PUBLISHED), (unsigned)files,
+        app_notifyf(tui_str(STR_NT_PUBLISHED),
                     app_path_fit(shown, sizeof shown, path,
                                  tui_str(STR_NT_PUBLISHED)));
     else if (rc != GE_CANCEL)

@@ -12,6 +12,7 @@
  *   edrev.c    going through suggestions and settling them
  *   edclip.c   the clipboard
  *   edcmd.c    commands and events
+ *   edstat.c   the fields of the last line
  */
 #ifndef ED_INT_H
 #define ED_INT_H
@@ -97,6 +98,8 @@ struct EdView {
     u8 top_ok;              /* it is known */
     EdPlace away;            /* the end of the selection without the cursor */
     u8 away_ok;              /* it is known */
+    char state_key;         /* ed_state_word() */
+    char state[11];
     u32 up[UPS];            /* lines above row 0, the nearest first */
     u8 up_cells[UPS];       /* EdRow.cells of these */
     u8 nup;
@@ -189,6 +192,8 @@ int ed_col(EdView *v, int y, u32 pos);    /* cell of pos in row y */
 u32 ed_pos_at(EdView *v, int y, int x);
 void ed_inval_rows(EdView *v, int y0, int y1);
 void ed_inval_range(EdView *v, u32 from, u32 to);
+/* A place on the screen or not; that may lay out its paragraph. */
+void ed_find_place(EdView *v, u32 pos, EdPlace *p);
 /* Brings rows up to date if they are stale. */
 void ed_fix(EdView *v);
 /* Lays out from a line that contains pos as the top one. */

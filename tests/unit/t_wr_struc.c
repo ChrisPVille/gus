@@ -388,7 +388,7 @@ static void test_outline(void)
               "Head");
     tk_type(SK_DOWN | SK_CTRL);
     wt_drain();
-    CHECK(dt_sees("the last one"));
+    CHECK(dt_sees("Already at the end"));
     CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
     undone(was);
     /* The level of a part. */
@@ -551,7 +551,7 @@ static void test_contents(void)
               "@p \\f{xe a:x}\n@h2:pb Wheels\n@p \\f{xe a}\n@p End\n");
     was = sum();
     CHECK_EQ(wt_cmd(CMD_DOC_UPDATE, NULL), GE_OK);
-    CHECK(dt_sees("no contents and no index"));
+    CHECK(dt_sees("No contents or index here"));
     ed_goto(wt_win()->v, tx_len(wt_win()->d->tx->text) - 1);
     CHECK_EQ(wt_cmd(CMD_INSERT_INDEX, NULL), GE_OK);
     ed_goto(wt_win()->v, 0);

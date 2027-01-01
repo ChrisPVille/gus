@@ -5,7 +5,7 @@ import csv, datetime, io, re
 from decimal import Decimal, ROUND_HALF_UP
 
 import g2data as D
-from g2rig import Bad, Died, Gone, NoKey, Stuck, need
+from g2rig import Bad, Died, Gone, NoKey, Stuck, need, saved
 from g2week import (KINDS, when, Skip, differ, grf_read, gw_read, pdf_pages, pdf_text, ps_pages, step,
                     tool, with_file, words)
 
@@ -108,7 +108,7 @@ def _(w):
     s.settle()
     s.type("Ask Bruno for the drawings")
     s.key("Enter")
-    s.wait("Kept in the notebook")
+    s.wait("Added to the notebook")
     s.wait("report.gw")
     w.evening(notes_have, "Ask Bruno for the drawings", [])
 
@@ -183,7 +183,7 @@ def shown(w, a):
 
 
 def calculated(w):
-    w.s.wait(lambda scr: not re.search(r"Sheet\d+ .*\bCalc\b", scr.row(scr.rows - 1)), secs=120)
+    w.s.wait(lambda scr: "Calculating" not in scr.row(scr.rows - 1), secs=120)
     w.s.settle()
 
 
@@ -281,7 +281,7 @@ def _(w):
         if s.sees("OK   >"):
             w.ok()
     s.key("Save")
-    s.wait("saved", secs=120, what="save cards.grf")
+    s.wait(saved, secs=120, what="save cards.grf")
     w.value("save cards.grf (200)", s.waits[-1][0])
     w.evening(check_cards)
 
@@ -309,7 +309,7 @@ def _(w):
     event(w, "Course in Camden", "2027-01-13", allday="2027-01-15")
     event(w, "Staff meeting", "2027-01-05", "9:00", "9:45", repeat=3)
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
     w.evening(check_events, {
         "Meet the smith": ("2027-01-04 10:00", "2027-01-04 11:30", ""),
         "Dentist": ("2027-01-05 08:02", "2027-01-05 08:30", ""),
@@ -411,7 +411,7 @@ def _(w):
             s.settle()
             highlight(w, "Phase %d" % (i + 1))
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
     w.want["tasks"] = [list(t) for t in w.state["tasks"]]
     w.evening(check_tasks, w)
 
@@ -701,7 +701,7 @@ def _(w):
     s.key("1")
     s.settle()
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
     w.want["tasks"] = [list(t) for t in w.state["tasks"]]
     w.evening(check_tasks, w)
 
@@ -731,11 +731,11 @@ def _(w):
     s.settle()
     s.palette("plan.all", "of 60")
     s.settle()
-    s.palette("plan.schedule", "Tasks moved: 1")
+    s.palette("plan.schedule", "Moved: 1 task")
     s.settle()
     w.esc()
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
     due = next(t for t in w.state["tasks"] if t[0] == "Survey step 3")
     due[1] = "2027-01-11"               # the day after step 5
     w.want["tasks"] = [list(t) for t in w.state["tasks"]]
@@ -862,7 +862,7 @@ def _(w):
     s.palette("cal.goto 2027-01-19", "Tuesday, 2027-01-19", "Staff meeting")
     s.settle()
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
 
     def check(files):
         name = next(n for n in files if n.endswith("/cal.grf"))
@@ -884,7 +884,7 @@ def _(w):
     if s.sees("OK   >"):
         w.ok()
     s.key("Save")
-    s.wait("saved", secs=60)
+    s.wait(saved, secs=60)
 
     def check(files):
         ics = files["mine.ics"].decode().replace("\r\n", "\n")
@@ -1054,7 +1054,7 @@ def _(w):
     s.key("End")
     s.settle()
     s.key("Alt+r")
-    s.wait(Gone("Compare"), "The document is as it was on 2027-01-04", what="restore a version")
+    s.wait(Gone("Compare"), "Restored: the version of 2027-01-04", what="restore a version")
     s.settle()
     s.key("Ctrl+End")
     s.settle()
@@ -1086,9 +1086,9 @@ def _(w):
     s.key("Enter")
     s.type("Savedonthursday")
     s.settle(1.0)
-    s.wait(lambda scr: scr.row(scr.rows - 1).endswith("*"), what=False)
+    s.wait(lambda scr: scr.row(scr.rows - 1).endswith("Changed"), what=False)
     s.key("Save")
-    s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("*"), secs=60)
+    s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("Changed"), secs=60)
     w.cut()
     s = w.s
     w.first()
@@ -1096,7 +1096,7 @@ def _(w):
     s.key("Ctrl+End")
     s.wait("Savedonthursday")
     s.settle(1.0)
-    s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("+"), secs=60, what=False)
+    s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("Saving"), secs=60, what=False)
     w.evening(lambda files: need(b"Savedonthursday" in files["report.gw"], "the saved line is not in the file"))
 
     def exported(files):
@@ -1112,19 +1112,14 @@ def _(w):
 def _(w):
     w.show("report.gw")
     s = w.s
-    pages = {}
     for name in ("r.pdf", "r.ps", "r.pcl", "r.txt"):
         s.menu("f", "e")
         w.file_dialog(name, name if name == "r.txt" else "Exported %s" % name, secs=900)
-        m = re.search(r"pages: (\d+)", w.last_row())
         w.value("export report.gw as " + name[2:], s.waits[-1][0])
-        if m:
-            pages[name] = int(m.group(1))
 
     def check(files):
         n = pdf_pages(files["r.pdf"])
         need(6 <= n <= 14, "the report has %d pages" % n)
-        need(set(pages.values()) == {n}, "GUS said %r pages, the PDF has %d" % (pages, n))
         need(ps_pages(files["r.ps"]) == n, "the PostScript file has another number of pages than the PDF, %d" % n)
         got = " ".join(words(pdf_text(files["r.pdf"])))
         for t in ("Mill Road Pumping Station", "Acceptedline", "Visit 6", "Point 154."):
@@ -1207,7 +1202,7 @@ def _(w):
     w.file_dialog("all.vcf", Gone("File name"), secs=120)
     s.settle(1.0)
     s.key("Save")
-    s.wait("saved", secs=120)
+    s.wait(saved, secs=120)
 
     def check(files):
         v = files["all.vcf"].decode()
@@ -1449,13 +1444,13 @@ def _(w):
     s.palette("cal.open", "Calendar")
     s.settle()
     s.menu("f", "i")
-    w.file_dialog("mine.ics", "events added")
-    row = next(r for r in s.text().split("\n") if "events added" in r)
-    m = re.search(r"(\d+) events added, (\d+) replaced", row)
+    w.file_dialog("mine.ics", "Added: ")
+    row = next(r for r in s.text().split("\n") if "Added: " in r)
+    m = re.search(r"Added: (\d+), replaced: (\d+)", row)
     s.settle()
     w.esc() if s.sees("OK   >") else None
     s.key("Save")
-    s.wait("saved", secs=60)
+    s.wait(saved, secs=60)
     need(m and m.group(1) == "0", "GUS says: %s" % row.strip())
 
     def check(files):

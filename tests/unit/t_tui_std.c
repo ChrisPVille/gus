@@ -654,7 +654,7 @@ static void see_zoom(void)
 {
     CHECK_EQ(row_cmds(), 1);
     CHECK(dt_sees("Zoom"));
-    CHECK(dt_sees("window.zoom"));
+    CHECK(!dt_sees("window.zoom"));     /* names for people only */
     CHECK(dt_sees("Ctrl+F10"));
 }
 

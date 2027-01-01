@@ -90,7 +90,7 @@ def _(w):
     s = w.s
     w.new("Show", "Slide")
     s.menu("f", "i")
-    w.file_dialog("outline.gw", "Made a new deck from", "A New Pump for the Village", "What It Must Do", "1/4")
+    w.file_dialog("outline.gw", "New document from", "A New Pump for the Village", "What It Must Do", "1/4")
     w.save("talk.gs")
 
     def check(files):
@@ -110,7 +110,7 @@ def _(w):
     s = w.s
     w.new("Show", "Slide")
     s.menu("f", "i")
-    w.file_dialog("field.md", "Made a new deck from", "From the Field", "1/5")
+    w.file_dialog("field.md", "New document from", "From the Field", "1/5")
     w.save("field.gs")
 
     def check(files):
@@ -561,7 +561,7 @@ def _(w):
     d.press("IDCANCEL")
     s.wait("Stocktaking", "Piano")
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
 
     def check(files):
         for name, title, other, mark in (("office.grf", "Stocktaking", "Piano lesson", b"%mark O"),
@@ -615,7 +615,7 @@ def _(w):
     on_event(w, "2027-03-02", "Rota")
     s.wait("17:30-18:00")
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
 
     def check(files):
         got = listed(w, files, w.m.docs + "office.grf", "2027-01-01", 120)
@@ -729,7 +729,7 @@ END:VCALENDAR
     on_event(w, "2027-01-20", "Pump meeting")
     s.wait("(maybe)", "(yes)", "(no)")
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
 
     def check(files):
         ics = files["pump.ics"].decode()
@@ -805,12 +805,12 @@ def _(w):
         w.file_dialog(name, "Import into")
         s.settle()
         s.key("Enter")
-        s.wait("1 left out" if hours == "14:00-14:30" and text == first else " added, ", what=False)
+        s.wait("left out as older: 1" if hours == "14:00-14:30" and text == first else "Added: ", what=False)
         s.settle()
         on_event(w, "2027-01-21", "Permit for the")
         s.wait(hours, "Room 2")
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
 
     def check(files):
         r = [x for x in grf_read(files[w.m.docs + "cal.grf"]) if x["title"] == "Permit for the trench"]
@@ -926,7 +926,7 @@ def _(w):
     d.fill("ID_CL_TITLE", "Visit of the wells")
     d.press("IDOK")
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
 
     def check(files):
         ini = files[".gus/gus.ini"].decode()
@@ -1011,7 +1011,7 @@ def _(w):
          "it is %d:%02d in Berlin, and the next free time is\n%s" % (now // 60, now % 60, s.screen))
     d.close()
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
 
     def check(files):
         got = {r["title"]: r for r in grf_read(files[w.m.docs + "office.grf"])}
@@ -1031,7 +1031,7 @@ def _(w):
     d.choose("ID_CL_REMIND", "at the start", 1)
     d.press("IDOK")
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
     s.settle(30.0)              # the reminders are made when all is quiet
     w.later_on(9 * 86400 + 86400 - 40)      # Thursday the 14th, 8:59:20 in Berlin
     s = w.s

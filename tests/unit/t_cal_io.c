@@ -261,7 +261,7 @@ static void test_queue(void)
     CHECK_EQ(app_printing(), 1);
     CHECK_EQ(rec_delete(cl_wins->cal[0]->doc, 1, 0), GE_OK);
     tk_drain();
-    CHECK(noted("Exported x.prn (pages: 1)"));
+    CHECK(noted("Exported x.prn"));
     CHECK(ca_has("x.prn", "Dentist"));
     ca_end();
     os_remove("x.prn");
@@ -278,7 +278,7 @@ static void test_queue(void)
     CHECK_EQ(tk_left, 0);
     CHECK(tui_quitting());
     CHECK_EQ(app_printing(), 0);
-    CHECK(noted("Exported x.prn (pages: 1)"));
+    CHECK(noted("Exported x.prn"));
     CHECK(ca_has("x.prn", "Dentist"));
     ca_end();
     os_remove("x.prn");

@@ -613,7 +613,7 @@ static int command(TuiWin *win, u16 cmd, const TuiArg *arg)
             return GE_PERM;
         rc = store(d, w->sheet, w->no, NULL);
         if (rc == GE_OK) {
-            tui_status_msg(tui_str(STR_CA_CH_DELETED));
+            app_undo_msgf(tui_str(STR_CA_CH_DELETED));
             (void)tui_win_close(win);
         }
         return rc;

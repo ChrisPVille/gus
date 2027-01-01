@@ -25,7 +25,7 @@ text
 |                                               |                               :|
 |                                               |                               :|
 |                                               |                               v|
-| Esc - keeps the text  Ctrl+W closes  PF1 Menu                                  |
+| Esc - OK  Ctrl+W Close  PF1 Menu                                               |
 attr
 |aabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |...............................................c...............................c|
 |...............................................c...............................c|
 |...............................................c................................|
-|abbbbbbaaaaaaaaaaaaaaaabbbbbbbaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaabbbbbbbaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

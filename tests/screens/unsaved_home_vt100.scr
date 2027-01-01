@@ -25,7 +25,7 @@ text
 |                                                                                |
 |--------------------------------------------------------------------------------|
 | [ Toy ]  [ Files ]  [ Settings ]                                               |
-| PF1 Menu  PF2 Help  Arrows choose  Enter opens                                 |
+| Arrows Choose  Enter Open  PF1 Menu  PF2 Help                                  |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccaaaaaaaaaaccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |................................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
 |.aaaaaaa........................................................................|
-|abbbbaaaaaabbbbaaaaaabbbbbbbaaaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbaaaaaaaabbbbbbaaaaaabbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

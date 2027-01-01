@@ -82,7 +82,7 @@ static void test_filter(void)
     pt_key(SK_ENTER);
     CHECK(!W->finding);
     pt_type("re");
-    CHECK(dt_sees("Esc Show all tasks again"));
+    CHECK(dt_sees("Esc Show all"));
     pt_key(SK_ESC);
     CHECK_STR(rows(0), "5 9");
     CHECK(!W->finding && dt_sees("Ctrl+N New"));
@@ -116,7 +116,7 @@ static void test_outline(void)
     pt_go(3);
     pt_key(SK_CTRL | SK_UP);
     CHECK_STR(pt_shape(W->tree), "1 .2 .3 .4 .5 6 7 8 9");
-    CHECK(dt_sees("cannot go further"));
+    CHECK(dt_sees("Already at the end"));
     pt_key(SK_CTRL | SK_DOWN);
     CHECK_STR(pt_shape(W->tree), "1 .2 .4 .3 .5 6 7 8 9");
     CHECK_EQ(pt_cur(), 3);
@@ -129,7 +129,7 @@ static void test_outline(void)
     pt_go(1);
     pt_key(SK_DEL);
     CHECK_STR(pt_shape(W->tree), "6 7 8 9");
-    CHECK(dt_sees("Deleted Paint the fence and 6 subtasks"));
+    CHECK(dt_sees("Deleted Paint the fence, 6 subtasks   Ctrl+Z Undo"));
     pt_key(SK_CTRL | 'Z');
     CHECK_STR(pt_shape(W->tree), "1 .2 .4 .3 .10 ..11 .5 6 7 8 9");
     pt_end();
@@ -204,7 +204,7 @@ static void test_chart(void)
     /* Now painting begins too early. */
     pt_cmd(CMD_PLAN_SCHEDULE);
     CHECK_STR(pt_get(set(), 4, PF_START), "2027-01-03");
-    CHECK(dt_sees("Tasks moved: 1"));
+    CHECK(dt_sees("Moved: 1 task"));
     pt_end();
 }
 
@@ -463,7 +463,7 @@ static void test_add(void)
     CHECK(doc_modified(W->book->doc));
     pt_with(CMD_PLAN_CAPTURE, "Third /tomorrow");
     CHECK_STR(pt_get(set(), 3, PF_DUE), "2026-12-30");
-    CHECK(dt_sees("Added to your tasks: Third"));
+    CHECK(dt_sees("Added to Plan: Third"));
     pt_with(CMD_PLAN_CAPTURE, "Fourth /someday");
     CHECK(dt_sees("No date: /someday is not a day"));
     CHECK_STR(pt_get(set(), 4, PF_TITLE), "Fourth /someday");
@@ -538,9 +538,9 @@ static void test_files(void)
     pt_file("n.grf", pt_house);
     pt_mem("n.grf");
     ASKING(file, tui_cmd(CMD_PLAN_EXPORT, NULL));
-    CHECK(noted("The tasks are in " OUT_FILE));
+    CHECK(noted("Exported " OUT_FILE));
     ASKING(file, tui_cmd(CMD_PLAN_IMPORT, NULL));
-    CHECK(noted("tasks added"));
+    CHECK(noted("Added: "));
     pt_end();
 }
 
@@ -570,7 +570,7 @@ static void test_print(void)
     CHECK_EQ(app_printing(), 1);
     CHECK_EQ(rec_delete(pl_wins->book->doc, 9, 0), GE_OK);
     tk_drain();
-    CHECK(noted("Exported x.prn (pages: 1)"));
+    CHECK(noted("Exported x.prn"));
     CHECK(strstr(pt_read("x.prn"), "Call Ada") != NULL);
     pt_end();
     os_remove("x.prn");

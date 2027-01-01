@@ -25,7 +25,7 @@ text
 ||   20                                                                         :|
 ||   21                                                                         v|
 |+------------------------------------------------------------------------------+|
-| Rows shown: 2 of 5                                  Sheet1              READY* |
+| Shown: 2 of 5                                                                  |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccaaaaaaaaaaaacccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

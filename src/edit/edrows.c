@@ -624,8 +624,7 @@ static void place_away(EdView *v, u32 pos, EdPlace *p)
                    : count_cells(v, r.pos, pos, room_of(v, &r)));
 }
 
-/* A place on the screen or not. */
-static void find_place(EdView *v, u32 pos, EdPlace *p)
+void ed_find_place(EdView *v, u32 pos, EdPlace *p)
 {
     const int y = ed_row_at(v, pos);
 
@@ -648,12 +647,12 @@ int ed_selection_ends(EdView *v, EdPlace *first, EdPlace *last)
     ed_fix(v);
     other = v->cur == from ? to : from;
     if (!v->away_ok || v->away.pos != other) {
-        find_place(v, other, &v->away);
+        ed_find_place(v, other, &v->away);
         v->away_ok = 1;
     }
     *first = *last = v->away;
     if (from != to)
-        find_place(v, v->cur == from ? from : to,
+        ed_find_place(v, v->cur == from ? from : to,
                    v->cur == from ? first : last);
     return 1;
 }

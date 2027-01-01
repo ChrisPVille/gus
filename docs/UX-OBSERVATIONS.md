@@ -129,6 +129,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** While a hint or message is up, give it the whole line (or shorten these texts to the space that is left at 80 columns).
 **Confidence:** high (xterm and VT100, 80 columns)
 **Also raised by the owner:** OWN-09, OWN-14 (section 5).
+**Done (Phase 2A):** The last line shows one thing at a time: a hint or a message has the whole line, and the fields leave out what matters least on a narrow screen (`t_tui_loop`: test_status, test_status_narrow).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -169,6 +170,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** `Ctrl+Z takes it back`, with the key highlighted as elsewhere on the last line.
 **Suggestion:** Run this message through the same code that highlights keys in the other hints.
 **Confidence:** high
+**Done (Phase 2A):** A tilde marks a key in the text of the program only and never reaches the screen; the messages end in `Ctrl+Z Undo` (`t_tui_loop`, `t_cards`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Agree, but "takes it back" is such a weird thing to say, "undo"?
 
@@ -308,6 +310,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Say `Copied` in Write (and wherever Ctrl+C works).
 **Confidence:** high
 **Also raised by the owner:** OWN-15 (section 5).
+**Done (Phase 2A):** Copy says `Copied` in every program (`t_ed_edit`, `t_calc_ui`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** In general, the status line should have clear and consistent verbage between all the programs
 
@@ -347,6 +350,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Names for people only, and whole keys.
 **Suggestion:** Drop or dim the internal names (or show them only in My Commands), and give the key column the room.
 **Confidence:** high
+**Done (Phase 2A):** The palette shows names and whole keys, no internal names (`t_tui_std`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -637,6 +641,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Write the style's name ("Body", "Heading 2", "Table"); explain `*` and `+` on the Write help page or show "changed".
 **Confidence:** high; I never learned what `+` means
 **Also raised by the owner:** OWN-08, OWN-09, OWN-14 (section 5).
+**Done (Phase 2A):** The style has its name ("Body", "Heading 2"), and the last word is Changed, Saving, Saved or Not saved; the page Write of the help explains the line (`t_wr`: test_fields).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -779,6 +784,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Confidence:** medium (the cells themselves are highlighted in colour, I take it; needs a human)
 **Also raised by the owner:** OWN-07 (section 5).
 **Done (Phase 2A):** Chart and the other range dialogs begin with the selected range, which the entry line names as well (t_calc_rui).
+**Done (Phase 2A):** The last line shows the range, its size and its sum, `A1:C3  3x3  Sum 1,284.50` (`t_calc_ui`: test_last_line).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -980,6 +986,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Hard to say; but nothing told me what had happened or how to get back to today (`t`, as the View menu shows).
 **Suggestion:** Show `t Today` on the last line beside `d w m a View`.
 **Confidence:** high
+**Done (Phase 2A):** The last line of Cal shows `t Today` and the keys of the views (`t_cal`).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1231,6 +1238,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The cursor's place stands out inside or at the end of a selection on every terminal.
 **Note:** The reviewer noted the same uncertainty about where a selection ends (UX-067, and UX-071 for Calc).
 **Related:** UX-067, UX-071
+**Done (Phase 2A):** The cell of the cursor in a selection has a look of its own on every terminal, in Write and in Calc (`t_wr`: test_fields; golden `calc_sheet`).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1248,6 +1256,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Owner saw:** Selecting several characters shows the character number of the head of the selection only. May be all right, may need tweaking.
 **Expected:** Perhaps the length of the selection as well, e.g. "Col 12 (+8)".
 **Related:** UX-057, UX-067, UX-006
+**Done (Phase 2A):** A selection shows as "Col 12-25", and the same way for lines, paragraphs and pages (`t_wr`: test_fields).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:** Or Col 12-25
 
@@ -1296,6 +1305,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The status line names the formatting at the cursor in short letters (b i u su ss), and the style.
 **Note:** The reviewer found the right half of Write's last line hard to read as it is (UX-057) and hints overwritten by it (UX-006): the fields there need one design.
 **Related:** UX-057, UX-006
+**Done (Phase 2A):** The last line names the formatting at the cursor in letters (b i u t x su ss) beside the style (`t_wr`: test_fields).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:** Pretty essential for mono displays
 

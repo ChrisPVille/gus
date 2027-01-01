@@ -26,7 +26,7 @@ Cards is an address book: people and companies with their telephone numbers, add
   Ctrl+S       Esc -       save
   Ctrl+W       Ctrl+W      close the window
 
-A deleted contact comes back with Undo. What you change is saved by itself as soon as you pause, and Save does it at once. Undo goes back over that, as far as to when the file was opened. At the right of the last line you see when all is saved; "file not written" means that there is no room, or that the file cannot be written: your changes are kept beside it, and GUS goes on trying.
+A deleted contact comes back with Undo. What you change is saved by itself as soon as you pause, and Save does it at once. Undo goes back over that, as far as to when the file was opened. At the right of the last line Saved tells you when all is saved; Not saved means that there is no room, or that the file cannot be written: your changes are kept beside it, and GUS goes on trying.
 
 See also [[cards.groups|Groups]], [[cards.fields|Fields of Your Own]], [[cards.merge|Duplicates]], [[cards.shared|Shared Address Books]], [[cards.print|Printing Contacts]] and [[cards.import|Import and Export]].
 

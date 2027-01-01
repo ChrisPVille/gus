@@ -771,7 +771,7 @@ static void test_export(void)
     set_up();
     tn_open(0);
     CHECK_EQ(tn_cmd(CMD_NOTES_EXPORT, "one.md"), GE_OK);
-    CHECK(noted("Written to one.md"));
+    CHECK(noted("Exported one.md"));
     CHECK(strstr(tn_read("one.md"), "# Apple") != NULL);
     CHECK_EQ(tn_cmd(CMD_NOTES_EXPORT, "one.txt"), GE_OK);
     CHECK(strstr(tn_read("one.txt"), "Apple") != NULL);

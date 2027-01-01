@@ -25,7 +25,7 @@ text
 |                                       |                                        |
 |                                       |                                        |
 | 6 entries                             | 0 entries                              |
-| Esc 3 View  Esc 5 Copy  Esc 6 Move  Esc 7 Dir  Esc 8 Delete  Esc 9 Tree        |
+| Enter Open  Esc 3 View  Esc 5 Copy  Esc 6 Move  Esc 7 Dir  Esc 8 Delete        |
 attr
 |aabaaaaabaaaaabaaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |.......................................c........................................|
 |.......................................c........................................|
 |.......................................c........................................|
-|abbbbbbaaaaaabbbbbbaaaaaabbbbbbaaaaaabbbbbbaaaaabbbbbaaaaaaaaabbbbbaaaaaaaaaaaaa|
+|abbbbbbaaaaaabbbbbbaaaaaabbbbbbaaaaaabbbbbbaaaaaabbbbbaaaaaabbbbbaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

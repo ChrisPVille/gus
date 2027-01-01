@@ -26,7 +26,7 @@ text
 ||                                                                              :|
 ||                                                                       1/6    v|
 |+==============================================================================+|
-| F10 Menu  F1 Help                              Slide   1/6    Bullets     INS  |
+| F1 Help  F6 Slide  F9 List  Slide 1/6     Bullets                INS Saved     |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabaabaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccccaaaaaaccccccccccccccccccccccccccccccccccccc|
@@ -52,7 +52,7 @@ attr
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde|
 |cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddiiidddde|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaaabbaaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74

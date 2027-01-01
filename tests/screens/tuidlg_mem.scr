@@ -26,7 +26,7 @@ text
 || universally acknowledged, that a single man in possession of a good fortune, :|
 ||sally acknowledged, that a single man in possession of a good fortune, must bev|
 |+------------------------------------------------------------------------------+|
-| F10 Menu  F1 Help                                                              |
+| Tab Next  Enter OK  Esc Cancel  F1 Help                                        |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccdddddddddddccccccccccccccccccccccccccccccccccc|
@@ -52,7 +52,7 @@ attr
 |cdddddddddddhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhdddddddc|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaaaaaaabbbbbaaaaabbbaaaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74

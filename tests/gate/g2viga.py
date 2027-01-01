@@ -76,7 +76,7 @@ def _(w):
     s.palette("cards.merge")
     d = w.dlg("DLG_CD_MERGE")
     need("Dixon Works" in s.text() and "dave@works.example" in s.text(), "the two are not shown:\n%s" % s.screen)
-    d.press("IDOK", "Contacts merged: 1")
+    d.press("IDOK", "Merged: 1 contact")
     s.wait("6 of 6")
 
     def check(files):
@@ -155,7 +155,7 @@ def _(w):
     s = w.s
     s.palette("cards.open", "Last name")
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
     s.menu("f", "n")
     w.file_dialog("supply.grf", "supply.grf", "0 of 0")
     s.key("F7") if s.term != "vt100" else s.key("Alt+7")
@@ -169,7 +169,7 @@ def _(w):
     s.wait(Gone("Job title"), "1 of 1", "Quill Paper")
     s.settle()
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
     s.palette("cards.open", "Abbott", "cards.grf")
     need(not s.sees("Quill"), "the two books are mixed:\n%s" % s.screen)
 
@@ -208,7 +208,7 @@ def _(w):
     p.press("IDOK")
     d.press("IDOK")
     s.key("Save")
-    s.wait("saved")
+    s.wait(saved)
 
     def check(files):
         r = grf_read(files[w.m.docs + "cal.grf"])

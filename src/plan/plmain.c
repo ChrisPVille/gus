@@ -325,7 +325,7 @@ static void moved(void *ctx)
 
 static void show_details(PlWin *w)
 {
-    char buf[40];
+    char buf[40], what[16];
     u16 n = 0;
     int i, right = details_at(w);
 
@@ -340,13 +340,10 @@ static void show_details(PlWin *w)
         return;
     for (i = 0; i < PL_VIEWS(w->show.mode); i++)
         n = (u16)(n + rec_view_count(w->view[i]));
-    gus_fmt(buf, sizeof buf, tui_str(STR_PL_COUNT), (unsigned)n,
-            (unsigned)rec_count(w->book->set),
-            tui_str(doc_read_only(w->book->doc) ? STR_PL_RO :
-                    w->sign == '*' ? STR_PL_CHANGED :
-                    w->sign == '+' ? STR_REC_WRITING :
-                    w->sign == '!' ? STR_REC_UNWRITTEN :
-                    w->sign == '~' ? STR_REC_INDEXING : STR_PL_SAVED));
+    gus_fmt(what, sizeof what, tui_str(STR_PL_COUNT), (unsigned)n,
+            (unsigned)rec_count(w->book->set));
+    gus_fmt(buf, sizeof buf, tui_str(STR_REC_FIELDS), what,
+            app_state(w->book->doc, w->sign));
     tui_status_info(buf);
 }
 

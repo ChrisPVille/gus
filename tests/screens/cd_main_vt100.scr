@@ -25,7 +25,7 @@ text
 |                                               |                               :|
 |                                               |                               :|
 |                                               |                               v|
-| Enter Edit  Ctrl+N New  Esc 8 Delete  Ctrl+F Find  Esc 4 Categor 5 of 5  saved |
+| Enter Edit  Ctrl+N New  Esc 8 Delete  Ctrl+F Find       5 of 5       Saved     |
 attr
 |aabaaaaabaaaaaaabaaaaaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccaaaaaaaccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |...............................................c...............................c|
 |...............................................c...............................c|
 |...............................................c................................|
-|abbbbbbaaaaaabbbbbbbaaaaabbbbbbaaaaaaaabbbbbbbaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaabbbbbbbaaaaabbbbbbaaaaaaaabbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

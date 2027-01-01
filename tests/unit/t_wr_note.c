@@ -451,6 +451,8 @@ static void test_authorship(void)
     CHECK_EQ(wt_cmd(CMD_NOTE_NEXT, NULL), GE_OK);
     wr_when(when, sizeof when, cy);
     gus_fmt(line, sizeof line, "Cy, %s: Insert \"--\"", when);
+    tui_status_msg("");                 /* "Saved mill.gw" */
+    wt_pause();
     CHECK(dt_sees(line));
     wt_close();
 }

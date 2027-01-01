@@ -50,7 +50,7 @@ attr
 |....c.......................................................................cc..|
 |....cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
-|abbbbaaaaaabbbbbbaaaaaaaabaaaaaaabaaaaaaaaaaabaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaaaaaabbaaaaaabbaaaaaaaaaabaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

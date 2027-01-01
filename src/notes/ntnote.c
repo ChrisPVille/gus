@@ -28,24 +28,15 @@ static void changed(void *ctx, EdView *v, int what)
 
 static void show_status(Notes *n)
 {
-    char buf[50];
-    const char *style;
-    EdInfo in;
+    EdStat s;
 
     if (n->focus != NT_EDIT || n->doc == NULL) {
         tui_status_info("");
         return;
     }
-    ed_info(n->v, &in);
-    style = tx_style_name(n->tx, in.pattr & TXP_STYLE);
-    gus_fmt(buf, sizeof buf, tui_str(STR_NT_INFO), (unsigned long)in.para + 1,
-            (unsigned)in.line + 1, (unsigned)in.col + 1,
-            style != NULL ? style : "?",
-            tui_str(in.read_only ? STR_WR_RO
-                    : in.suggest ? (in.overtype ? STR_WR_SOV : STR_WR_SUG)
-                    : in.overtype ? STR_WR_OVR : STR_WR_INS),
-            doc_modified(n->doc) ? '*' : app_doc_sign(n->doc));
-    tui_status_info(buf);
+    s.no_page = 1;
+    ed_stat(n->v, &s);
+    ed_stat_show(n->v, &s);
 }
 
 /* ================= links on the screen ================= */

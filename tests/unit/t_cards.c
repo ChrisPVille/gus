@@ -59,11 +59,11 @@ static void test_find(void)
     ct_key(SK_ENTER);                   /* only ends the typing */
     CHECK(!cd_wins->finding);
     /* Esc shows them all again, and the last line says so meanwhile. */
-    CHECK(dt_sees("Esc Show all contacts again"));
+    CHECK(dt_sees("Esc Show all"));
     ct_key(SK_ESC);
     CHECK_EQ(rec_view_count(cd_wins->view), 5);
     CHECK_EQ(cd_wins->find[0], 0);
-    CHECK(!dt_sees("Show all contacts again") && dt_sees("Ctrl+N New"));
+    CHECK(!dt_sees("Show all") && dt_sees("Ctrl+N New"));
     ct_cmd(CMD_CARDS_FIND);
     ct_type("555");
     ct_key(SK_ENTER);
@@ -156,7 +156,7 @@ static void test_dial(void)
     ct_key(SK_HOME);
     ct_cmd(CMD_CARDS_DIAL);
     CHECK_STR(dialled, "");
-    CHECK(dt_sees("There is no telephone number"));
+    CHECK(dt_sees("No telephone number here"));
     ct_end();
 }
 
@@ -304,10 +304,12 @@ static void test_saves_itself(void)
     ct_mem("s.grf");
     ct_cmd(CMD_CARDS_DELETE);
     CHECK_EQ(rec_book_sign(cd_wins->book), '*');
-    CHECK(dt_sees("changed"));
+    tui_status_msg("");                 /* "Deleted ..." */
+    tui_update();
+    CHECK(dt_sees("Changed"));
     CHECK(ct_has("s.grf", "@1\tBabbage"));
     wait_saved(' ');
-    CHECK(dt_sees("saved"));
+    CHECK(dt_sees("Saved"));
     CHECK(!ct_has("s.grf", "@1\tBabbage"));
     ct_cmd(CMD_EDIT_UNDO);
     CHECK_EQ(rec_count(set()), 5);
@@ -555,9 +557,9 @@ static void test_files(void)
     ct_book("n.grf", ct_people);
     ct_mem("n.grf");
     ASKING(file, tui_cmd(CMD_CARDS_EXPORT, NULL));
-    CHECK(noted("5 contacts written to x.vcf"));
+    CHECK(noted("Exported x.vcf"));
     ASKING(file, tui_cmd(CMD_CARDS_IMPORT, NULL));
-    CHECK(noted("5 contacts added"));
+    CHECK(noted("Added: 5"));
     ct_end();
 }
 
@@ -597,7 +599,7 @@ static void test_print(void)
     CHECK_EQ(rec_delete(cd_wins->book->doc, rec_id(set(), no), 0), GE_OK);
     tk_drain();
     CHECK(ct_has("x.prn", name));
-    CHECK(noted("Exported x.prn (pages: 1)"));
+    CHECK(noted("Exported x.prn"));
     CHECK(ct_has("x.prn", "Contacts"));
     CHECK(!ct_has("x.prn", street));
     ct_cmd(CMD_EDIT_UNDO);

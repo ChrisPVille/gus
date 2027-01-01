@@ -25,7 +25,7 @@ text
 || |                                                                            :|
 || |                                                                            v|
 |+-+----------------------------------------------------------------------------+|
-|                                         Pg    Par   1 Ln 1 Col  1 h1      RO   |
+| PF2 Help  Pg     Par   1 Ln  1 Col 1        Heading 1                Read only |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc.........cccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c.c............................................................................c|
 |c.c.............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaa|
+|abbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

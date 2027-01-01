@@ -180,9 +180,12 @@ void app_notes_clear(void)
 
 void app_note_keep(const char *text)
 {
-    u16 n = (u16)(strlen(text) + 1);
-    char *s = (char *)mem_palloc(n);
+    u16 n;
+    char *s;
 
+    text += *text == '!';       /* see tui_status_msg() */
+    n = (u16)(strlen(text) + 1);
+    s = (char *)mem_palloc(n);
     if (s == NULL)
         return;
     memcpy(s, text, n);
@@ -197,6 +200,7 @@ void app_note_keep(const char *text)
 void app_notify(const char *text)
 {
     tui_status_msg(text);
+    tui_status_hold();
     app_note_keep(text);
 }
 

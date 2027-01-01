@@ -56,8 +56,8 @@ int wr_links_refresh(WrWin *w)
     if (rc == GE_OK && info.links == 0)
         tui_status_msg(tui_str(STR_WR_L_NONE));
     else if (rc == GE_OK && info.failed == 0)
-        tui_status_msgf(tui_str(STR_WR_L_DONE), (unsigned)info.links,
-                        (unsigned)info.changed);
+        tui_status_msgf(tui_str(STR_WR_L_DONE), (unsigned)info.changed,
+                        (unsigned)info.links);
     return rc;
 }
 

@@ -1327,15 +1327,12 @@ static int begin(RecSet *s)
     return 0;
 }
 
-int rec_ix_slice(RecSet *s, const char *path)
+static int slice(RecSet *s, const char *path)
 {
     RecIx *x = s->ix;
-    Writer *w;
+    Writer *w = x->w;
     int ok = 1;
 
-    if (x == NULL || x->try)
-        return 0;
-    w = x->w;
     if (w == NULL) {
         if (can_write(s))
             return begin(s);
@@ -1357,6 +1354,17 @@ int rec_ix_slice(RecSet *s, const char *path)
         return 1;
     writer_free(x);
     return 0;
+}
+
+/* Asked in every round of idle work, also while the user types in another
+ * module: on DOS slice() is not to be loaded for a small file, which has no
+ * index. */
+int rec_ix_slice(RecSet *s, const char *path)
+{
+    const RecIx *x = s->ix;
+
+    return x != NULL && !x->try &&
+        (x->size > rec_lazy || x->w != NULL || x->f >= 0) && slice(s, path);
 }
 
 int rec_ix_trim(RecSet *s)

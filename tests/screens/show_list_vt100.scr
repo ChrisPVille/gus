@@ -25,7 +25,7 @@ text
 ||                               |  Pumps                                  2/6  :|
 ||                               |                                              v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                             Slide   2/6    Bullets     INS  |
+| PF2 Help  Esc | Slide       Slide 2/6     Bullets                INS Saved     |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c...............................c..............................................c|
 |c...............................c...............................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

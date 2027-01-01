@@ -25,14 +25,14 @@ text
 |                                                                                |
 |                                                                                |
 |                                                                                |
-| PF1 Menu  PF2 Help                                                             |
+| PF2 Help  PF1 Menu                                                             |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccc.........................................................................|
 |ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.|
 |d.cccc......d......cccc.......d.cccccccccccccccccccc................d...ccccc.d.|
 |ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.|
-|d...........d.................d...aaaaaaaaaaaaaaaaaaaa..............d.........d.|
+|d...........d.................d...aaaaaaaaaaaaaaaaaaaae.............d.........d.|
 |d...........d.................d.....................................d.........d.|
 |d...........d.................d.....................................d.........d.|
 |ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.|
@@ -43,9 +43,9 @@ attr
 |d...........d.................d.....................................d.........d.|
 |ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.|
 |................................................................................|
-|eeeeeeee........................................................................|
-|eeeeeeee........................................................................|
-|eeeeeeee........................................................................|
+|ffffffff........................................................................|
+|ffffffff........................................................................|
+|ffffffff........................................................................|
 |................................................................................|
 |................................................................................|
 |................................................................................|
@@ -56,4 +56,5 @@ a mono=04 color=70
 b mono=05 color=70
 c mono=01 color=0f
 d mono=00 color=08 sg
-e mono=00 color=08
+e mono=03 color=0f
+f mono=00 color=08

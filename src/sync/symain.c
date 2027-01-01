@@ -214,7 +214,7 @@ int sync_export_ask(const char *dir, const char *const *doc, int n)
     if (rc != GE_OK)
         tui_error(tui_str(STR_SY_EXPORT), rc);
     else
-        app_notifyf(tui_str(STR_SY_MADE), peer, os_path_base(path));
+        app_notifyf(tui_str(STR_SY_MADE), os_path_base(path));
     show_summary(text, &w);
     mem_pfree(text);
     rc = 1;

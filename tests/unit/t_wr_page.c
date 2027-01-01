@@ -127,10 +127,10 @@ static void test_map(void)
     CHECK_EQ(wr_page_start(d, 2, &pos), GE_OK);
     ed_goto(wt_win()->v, pos);
     wt_drain();
-    CHECK(tk_shows(24, "Pg  2"));
+    CHECK(tk_shows(24, "Pg   2"));
     ed_goto(wt_win()->v, pos - 2);
     wt_drain();
-    CHECK(tk_shows(24, "Pg  1"));
+    CHECK(tk_shows(24, "Pg   1"));
     CHECK_EQ(wr_page_start(d, (u16)(n + 1), &pos), GE_RANGE);
     CHECK_EQ(wr_page_start(d, 0, &pos), GE_RANGE);
     /* A change makes the table old; it is made again in a pause. */
@@ -191,7 +191,7 @@ static void test_behind(void)
     CHECK_EQ(wr_page_start(d, 2, &pos), GE_OK);
     ed_goto(wt_win()->v, pos);
     wt_drain();
-    CHECK(tk_shows(24, "Pg  2"));
+    CHECK(tk_shows(24, "Pg   2"));
     /* The preview shows the document, too. */
     CHECK(d->preview == NULL);
     CHECK_EQ(wt_cmd(CMD_FILE_PREVIEW, NULL), GE_OK);
@@ -429,7 +429,7 @@ static void test_print(void)
     ASKING(second, tui_cmd(CMD_FILE_PRINT, NULL));
     CHECK_EQ(app_printing(), 0);
     text = app_note(0);
-    CHECK(gus_strstr(text, "(pages: 1)", 0) != NULL);
+    CHECK(gus_strstr(text, "Printed", 0) != NULL);
     CHECK(!wt_same("spooled.out", "ref.ps"));
     CHECK(gus_strstr(wt_read("spooled.out"), "%!PS", 0) != NULL);
     wt_close();

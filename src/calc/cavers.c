@@ -212,7 +212,7 @@ static int restore(CaWin *w, Doc *v, u32 time)
     if (rc != GE_OK)
         return rc;
     ca_when(when, sizeof when, time);
-    tui_status_msgf(tui_str(STR_CA_VER_RESTORED), when);
+    app_undo_msgf(tui_str(STR_CA_VER_RESTORED), when);
     return GE_OK;
 }
 

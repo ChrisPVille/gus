@@ -25,7 +25,7 @@ text
 ||   17                                                                         :|
 ||   18                                                                         v|
 |+------------------------------------------------------------------------------+|
-| Ada Lovelace: Ask Eva whether this has the tax in i Sheet1              READY* |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbbaaaaaaaabbbbaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

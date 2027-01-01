@@ -25,7 +25,7 @@ text
 || 0.5+   ####################                                                  :|
 ||    |   ####################       #####################                      v|
 |+------------------------------------------------------------------------------+|
-| Links: 2, changed: 2                    Pg  1 Par   3 Ln 1 Col 41 th      INS* |
+| Changed: 2 of 2 links                                                          |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c....c.........................................................................c|
 |c....c..........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaabbbbbbbbbbaaaaaaaaaaabbbbbbbbbaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

@@ -205,6 +205,7 @@ typedef struct WrWin {
     u8 typed;               /* the text changed since idle work was done */
     u8 pause;               /* wait for a pause in the typing */
     u8 due;                 /* the status line is out of date */
+    u8 note_due;            /* 1: the note, too; 2: it goes, text is typed */
     /* spelling */
     WrLine *line;
     u8 lines, hint;
@@ -349,8 +350,9 @@ void wr_spell_dialog(WrWin *w);
 /* ---- wrnote.c ---- */
 /* The hook of the editor: comments and misspelled words. */
 int wr_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out, int max);
-/* Shows the comment at the cursor, when the user pauses. */
-void wr_note_show(WrWin *w);
+/* Shows the comment at the cursor, when the user pauses. 0: not yet, a message
+ * is in the way. */
+int wr_note_show(WrWin *w);
 int wr_note_command(WrWin *w, u16 cmd, const TuiArg *arg);
 /* "2026-12-29 13:05" */
 void wr_when(char *buf, u16 size, u32 time);

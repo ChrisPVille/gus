@@ -395,10 +395,10 @@ class Week:
         self.s.settle()
 
     def save(self, name=None, what=None, key="Save"):
-        """The Save key; with a name, for the first time. Until "saved" shows."""
+        """The Save key; with a name, for the first time. Until "Saved" shows."""
         s = self.s
         try:                    # the status line lags behind the typing
-            s.wait(lambda scr: re.search(r"\*$|changed$", scr.row(scr.rows - 1)), what=False, secs=5)
+            s.wait(lambda scr: re.search(r"Changed$", scr.row(scr.rows - 1)), what=False, secs=5)
         except Stuck:
             pass                # nothing to save
         s.key(key)
@@ -408,14 +408,14 @@ class Week:
             s.type(name)
             s.key("Enter")
             s.wait(Gone("File name"), self.titled(name))
-        done = r"((INS|OVR|SUG|RO) ?\+?$)|saved$"
-        if (what or name).endswith(".gc"):      # Calc says it once and shows no star
+        done = r"^ ?Saved | Saved$"
+        if (what or name).endswith(".gc"):      # Calc says it once
             done = "Saved " + re.escape(what or name)
-        s.wait(lambda scr: re.search(done, scr.row(scr.rows - 1), re.I)
+        s.wait(lambda scr: re.search(done, scr.row(scr.rows - 1))
                and "Saving" not in scr.row(scr.rows - 1), what="save", secs=120)
         if s.waits:
             self.value("save %s: Saved shows" % (what or name), s.waits[-1][0])
-        s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("+"), what=False, secs=120)
+        s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("Saving"), what=False, secs=120)
         took = max(s.last_out - s.line.key_time(), 0)
         self.value("save %s: the file is complete" % (what or name), took)
         # Nobody types here: longer means that it waited for its last resort.

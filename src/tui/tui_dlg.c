@@ -1298,8 +1298,11 @@ int tui_dlg_run(TuiDlg *d)
         set_focus(d, next_stop(d, -1, 1));
     if (d->focus >= 0 && tui_ctl_is_field(&d->ctl[d->focus]))
         tui_ctl_field_reset(d, d->focus);
-    if (!d->ended && tui_dlg_show(d, 0))
+    if (!d->ended && tui_dlg_show(d, 0)) {
+        tui_status_dialog(1);
         tui_modal_run(&d->m);
+        tui_status_dialog(0);
+    }
     tui_dlg_hide(d);
     return d->result;
 }

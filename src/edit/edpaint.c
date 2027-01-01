@@ -129,6 +129,14 @@ static u32 same_state(EdLine *l, u32 pos, u32 to, int *flags)
         to = GUS_MIN(to, l->s1);
         *flags |= TUI_TA_SEL;
     }
+    if (l->s0 < l->s1) {        /* the end that moves, on every terminal */
+        if (pos == l->v->cur) {
+            to = pos + 1;
+            *flags |= TUI_TA_HEAD;
+        } else if (pos < l->v->cur) {
+            to = GUS_MIN(to, l->v->cur);
+        }
+    }
     if (m < l->last) {
         while (m->to <= pos)
             if (++m == l->last)
@@ -244,6 +252,8 @@ static void paint_text(EdLine *l, EdRow *r)
         r->plain = 1;
     if (r->flags & ER_END) {
         flags = end >= l->s0 && end < l->s1 ? TUI_TA_SEL : 0;
+        if (end == v->cur && l->s0 < l->s1)
+            flags |= TUI_TA_HEAD;
         if (v->show_marks)
             ed_fill(l, 1, SG_PARA, tui_text_attr(flags | TUI_TA_DIM));
         else if (flags)

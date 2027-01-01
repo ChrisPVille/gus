@@ -25,14 +25,14 @@ text
 ||   17                                                                         :|
 ||   18                                                                         v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                  Sheet1              READY  |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaabbbbaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccccc......ccccccccccccccccccccccccccccccccccccc|
 |c...............................................................................|
 |caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.|
 |caaaaaa........................................................................c|
-|caaaaaaaaaaaaaaaa..............................................................c|
+|caaaaaabbbbbbbbaa..............................................................c|
 |caaaaaa........................................................................c|
 |caaaaaa........................................................................c|
 |caaaaaa........ccccccccccccccccccccc.ddddddcccccccccccccccccccccc..............c|
@@ -50,7 +50,7 @@ attr
 |caaaaaa........................................................................c|
 |caaaaaa.........................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaba|
+|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

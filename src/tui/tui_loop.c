@@ -285,6 +285,7 @@ int tui_quiet(void)
 /* All sources of idle work are asked again. */
 static void ask_again(void)
 {
+    tui_status_idle();
     turn = 1;
     idle_quiet = 0;
 }
@@ -551,9 +552,10 @@ static void route(const ScrEvent *ev)
         tui_status_new_keys();
     }
 #endif
-    if (ev->type == SCR_EV_KEY)
+    if (ev->type == SCR_EV_KEY ||
+        (ev->type == SCR_EV_MOUSE && ev->mouse == SM_PRESS))
         tui_status_key();
-    else
+    if (ev->type != SCR_EV_KEY)
         forget_first();
     if (ev->type == SCR_EV_RESIZE)
         tui_win_screen_resized();

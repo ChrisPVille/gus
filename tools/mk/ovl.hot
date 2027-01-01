@@ -40,7 +40,8 @@ appmain: recent_idle warm_idle
 # Asked for each module when a window opens, and by the menus.
 appparts: app_module_there
 docmend: doc_settle_stop doc_settle_yield doc_types_set doc_type_add
-appdoc: app_doc_sign left_idle
+appdoc: left_idle
+appstate: app_doc_sign
 # Asked in every round of idle work, for every command and for every menu.
 appprint: print_idle command cmd_state app_printing
 appaccmd: is_acc is_man run state
@@ -75,7 +76,7 @@ tui_win: tui_work_area tui_win_vscroll tui_bar_thumb tui_win_send damage_thumb \
 	skip_popups
 # Calc and Cards: only what runs when their windows are open but not active.
 recview: rec_views_busy rec_view_busy rec_views_quiet rec_make_room
-recidx: rec_indexing
+recidx: rec_indexing rec_ix_slice
 reclist: rec_list_idle
 recbook: index_wanted idle save_slice after_save tell_error rec_book_sign command rec_book_did
 cdmain: idle global_state global
@@ -109,7 +110,7 @@ recset_h: rec_next rec_get_num rec_number rec_slot rec_count rec_id rec_find rec
 	rec_decode rec_get
 rectext_h: rec_lock rec_piece_lock piece_read text_read text_file block_for block_set \
 	block_empty block_new block_ages piece_used brief rec_text_hold file_close
-recidx_h: rec_keys_slice key_make key_at rec_keys_range rec_ix_trying rec_ix_slice can_write find_part ix_close rec_keys_get \
+recidx_h: rec_keys_slice key_make key_at rec_keys_range rec_ix_trying slice can_write find_part ix_close rec_keys_get \
 	rec_keys_lock rec_keys_known rec_keys_ready rec_keys_size rec_keys_of \
 	key_of
 recval_h: rec_num_of rec_num_parse place_in read_date digits read_time rec_num_text rec_match match_key contains find_byte rec_escaped rec_in_line is_end
@@ -166,12 +167,13 @@ camore_h: ca_type_in ca_array_told ca_more_command
 canote_h: ca_note_command
 cafilt_h: ca_filt_command
 caarr_h: ca_array_note ca_array_check
+castat_h: ca_stat_show
 cawin_h: make_part paint_heads command ca_move_command ca_goto marked ca_sel repaint_sel recolor \
 	ca_paint_cells area index_in ca_show_cell show_row sheet_of scroll_to \
 	part_rows part_cols end_of row_near rows_of cells_bad flags_attr \
 	ca_cursor line_of paint paint_line put_part ca_cell_at ca_paint_line \
 	bars reverse renew make_line put_cell put_chars put_over \
-	ca_can_edit show_status ca_touched line_bad event 
+	ca_can_edit ca_touched line_bad event 
 ffstat_h: ff_stat add_to_sum
 fmcalc_h: fm_calc_changed begin_again unwind add_job fm_calc_step mark_some \
 	add_readers next_cell push calculate step_on empty_list single waits \
@@ -225,7 +227,10 @@ cachwin: idle
 # Halves of resident modules, the other way round: what no key, idle slice or
 # repaint of the usual kind needs. Editor: a new view, attributes, undo, the
 # mouse. Text: checking, attributes and properties, inverting.
-edview_h: info_away bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
+# The last line: what no typed letter asks for.
+tui_stat_h: tui_status_over tui_status_msgf tui_status_hold tui_status_note tui_status_dialog \
+	tui_status_reset tui_status_new_keys usual_hint tell
+edview_h: follow_held info_away bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
 edcmd_h: delete_line delete_word pattr_of first_pattr style_command set_mode ed_cmd_state \
 	drop_selection
 edtext_h: ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
@@ -234,7 +239,7 @@ edtext_h: ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
 edpaint_h: look put_tab paint_break ed_paint_range
 edmove_h: line_edge para_up para_down ed_mouse
 edrows_h: ed_rows_check jump ed_tall_change tall_line tall_above \
-	ed_rebuild para_row top_line_find place_away find_place ed_selection_ends
+	ed_rebuild para_row top_line_find place_away ed_find_place ed_selection_ends
 txop_h: add_attr tx_op_add_attr tx_op_add_pattr tx_op_add_cmt \
 	tx_op_add_anchor out_text tx_op_attr tx_op_prop out_cmt_value tx_op_cmt \
 	tx_op_add_retain tx_op_add_insert tx_op_add_delete value_ok record_attr \

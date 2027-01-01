@@ -3,9 +3,9 @@
 command link.copy "Copy Link" "Copy a link to what is highlighted here, to paste it into a note or a document"
 
 string STR_LINK_TITLE "Link"
-string STR_LINK_COPIED "The link is on the clipboard: paste it into a note or a document"
+string STR_LINK_COPIED "Copied"
 string STR_LINK_CANNOT "copy the link"
-string STR_LINK_NO_FILE "Save the document first: a link needs its name"
+string STR_LINK_NO_FILE "!Save the document first: a link needs its name"
 string STR_LINK_GONE "The link leads to %s,\nwhich is not there any more."
-string STR_LINK_NO_PLACE "%s is open, but %s is not in it any more"
+string STR_LINK_NO_PLACE "!%s is open, but %s is not in it any more"
 string STR_LINK_NO_POST "The link leads to a message. GUS has no mail yet."

@@ -25,7 +25,7 @@ text
 ||                                                                              :|
 ||                                                                              v|
 |+------------------------------------------------------------------------------+|
-| Outline: Tab, arrows, 1-4; Enter: text  Pg    Par   1 Ln 1 Col  1 title   INS  |
+| Outline: Tab, arrows, 1-4; Enter: text                                         |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccaaaaaaaaacccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaabbbbbaaaaaaaaaaaaaaaabbbbbbbbbaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

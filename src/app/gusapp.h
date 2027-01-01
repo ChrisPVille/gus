@@ -63,9 +63,17 @@ int app_main(int argc, char **argv);
  * cannot be written the user knows, and what he types meanwhile must not end up
  * in a box: a line of text and the bell. */
 void app_doc_error(const Doc *d, const char *what, int status);
-/* For the status line: '+' while the file of a save is still to be written,
- * '!' if that has failed, else a space. */
+/* '+' while the file of a save is still to be written, '!' if that has failed,
+ * else a space. */
 int app_doc_sign(const Doc *d);
+/* The last field of the last line, in up to 9 letters: Saved, Changed, Saving,
+ * Not saved, Read only; "" for a new document in which nothing was typed. sign
+ * is what rec_book_sign() says, 0 for other documents. */
+const char *app_state(const Doc *d, int sign);
+/* Another one when app_state(d, 0) says another word. Who shows it after each
+ * key keeps the word: on DOS that text may have to be loaded. */
+#define APP_STATE_KEY(d) ((char)(doc_read_only(d) ? 'r' : \
+    doc_modified(d) ? '*' : *doc_path(d) == 0 ? 'n' : app_doc_sign(d)))
 /* A box: "Cannot <what>:" and who has the document open, since when. If that is
  * this session it offers to go to the window: 1 if the user went there. */
 int app_doc_in_use(const char *what, const char *path, const DocLockInfo *who);
@@ -161,6 +169,11 @@ int app_title_set(const char *path, const char *title);
 void app_notify(const char *text);
 /* The same with a format, as gus_fmt(); at most 159 characters. */
 void app_notifyf(const char *fmt, ...);
+/* Says that something was done which Undo takes back in the active window:
+ * "Deleted Anna Berg   Ctrl+Z Undo". A text that is too long for that is cut. */
+void app_undo_msgf(const char *fmt, ...);
+/* A hint made of a STR_* and the keys of up to 6 commands, ended by 0. */
+void app_hint(u16 fmt, int context, const u16 *cmds);
 /* Reminders to come, for modules that need not be in use then: each line of
  * `lines` is "MINUTE TEXT", the minute counted since 1970 in local time. They
  * replace all that `source`, the name of the module, gave before, and are kept

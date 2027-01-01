@@ -818,7 +818,7 @@ static void test_golden(void)
 
 static void b_open(void)
 {
-    dt_bytes("open a 50x12 dialog", 900);
+    dt_bytes("open a 50x12 dialog", 980);
 }
 
 static void b_first(void)

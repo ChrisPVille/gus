@@ -25,7 +25,7 @@ text
 ||a truth u+----------------------------------------------------------+::good fo:|
 || universall::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::rtune, v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                                                             |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc...........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c.........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.......c|
 |c...........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc........|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

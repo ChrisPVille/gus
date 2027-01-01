@@ -72,7 +72,7 @@ static int told;
 
 static void see_only(void)
 {
-    told |= dt_find("This is the only place") > 0;
+    told |= dt_find("No other place found") > 0;
 }
 
 /* Find Next says when it has come round. */

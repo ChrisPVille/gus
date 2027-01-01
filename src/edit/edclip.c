@@ -395,7 +395,9 @@ int ed_copy(EdView *v)
         tui_status_msg(tui_str(STR_ED_CLIP_BIG));
     else if (rc != GE_OK)
         (void)ed_error(rc);
-    else if (v->extend) {
+    else
+        tui_status_msg(tui_str(STR_ED_COPIED));
+    if (rc == GE_OK && v->extend) {
         v->extend = 0;
         ed_note(v, ED_CH_MODE);
     }
@@ -412,6 +414,7 @@ int ed_cut(EdView *v)
     rc = ed_copy(v);
     if (rc != GE_OK)
         return rc;
+    tui_status_msg("");         /* what is gone can be seen */
     (void)ed_get_selection(v, &from, &to);
     return ed_delete_range(v, from, to);
 }

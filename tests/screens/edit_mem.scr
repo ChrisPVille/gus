@@ -25,32 +25,32 @@ text
 ||a new page                                                                    :|
 ||                                                                              v|
 |+==============================================================================+|
-| F10 Menu  F1 Help                                                              |
+| F1 Help  F10 Menu                                                              |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeedddddddddddddddddddddddddddddddf|
 |ceeeeeeedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
-|cddddddddddddddddeeeeddggggggdddddhiiiiiiiiijjjjjjhhhhhhdddddddddddddddddddddddf|
-|cdddddddddddddddddddddddddkkkkdddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cddddddddddddddddeeeeddggggggdddddhiiiiiiiiijjjjjjkhhhhhdddddddddddddddddddddddf|
+|cdddddddddddddddddddddddddlllldddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddc|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
-|cllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllldf|
-|cldeeeedddddddddddddddddddldeeeeeeeedddddddddddddddldeeeeedddddddddddddddddddldf|
-|cllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllldf|
-|clddddddddddddddddddddddddlddddddddddddddddddddddddldddddddddddddddddddddddddldf|
-|cllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllldf|
+|cmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdf|
+|cmdeeeedddddddddddddddddddmdeeeeeeeedddddddddddddddmdeeeeedddddddddddddddddddmdf|
+|cmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdf|
+|cmddddddddddddddddddddddddmddddddddddddddddddddddddmdddddddddddddddddddddddddmdf|
+|cmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmdf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
-|cmmmmmmddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
+|cnnnnnnddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
-|clllllllllllllllllllllllllllllllllmmmmmmmmmmmmlllllllllllllllllllllllllllllllllf|
+|cmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74
@@ -62,6 +62,7 @@ g mono=02 color=1b
 h mono=02 color=1e
 i mono=06 color=71
 j mono=04 color=71
-k mono=03 color=4f
-l mono=00 color=13 sg
-m mono=00 color=13
+k mono=03 color=60
+l mono=03 color=4f
+m mono=00 color=13 sg
+n mono=00 color=13

@@ -91,6 +91,7 @@ static int copy(CaWin *w, int cut)
     int rc = GE_OK;
     u16 gone = 0, row;
     u8 flags;
+    char key[12];
 
     ca_compile_all(b);
     ca_sel(w, &r);
@@ -144,7 +145,8 @@ static int copy(CaWin *w, int cut)
     clip.rev = doc_revision(w->d->doc);
     clip.cut = (u8)cut;
     clip.serial = app_clip_offer("calc", CLIP_CELLS | CLIP_TEXT, give, &clip);
-    tui_status_msg(tui_str(cut ? STR_CA_CUT : STR_CA_COPIED));
+    tui_key_label(CMD_EDIT_PASTE, KC_CALC, key, sizeof key);
+    tui_status_msgf(tui_str(cut ? STR_CA_CUT : STR_CA_COPIED), key);
     return GE_OK;
 }
 

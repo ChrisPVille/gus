@@ -25,7 +25,7 @@ text
 ||| North                  | 120                    | 3400                    | :|
 ||+------------------------+------------------------+-------------------------+ v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                             Slide   1/6    Title       INS  |
+| PF2 Help  Esc | Slide       Slide 1/6     Title                  INS Saved     |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabbbbaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |cc........................c........................c.........................c.c|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

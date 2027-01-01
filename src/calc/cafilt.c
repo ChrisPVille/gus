@@ -368,7 +368,7 @@ static int subtotals(CaWin *w, int remove)
     }
     rc = finish(w, &e);
     if (rc == GE_OK && id == ID_CA_S_DROP)
-        tui_status_msgf(tui_str(STR_CA_SUB_GONE), (unsigned)gone);
+        app_undo_msgf(tui_str(STR_CA_SUB_GONE), (unsigned)gone);
     return rc;
 }
 

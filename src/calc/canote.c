@@ -28,7 +28,7 @@ void ca_hint(CaWin *w)
 {
     CaBook *b = w->d->b;
     const CaRule *q;
-    char text[80], who[24];
+    char text[80], who[24], all[120];
     FmCell at;
     u32 here;
 
@@ -41,13 +41,16 @@ void ca_hint(CaWin *w)
     if (q != NULL) {
         (void)ca_word(q->text, "by", who, sizeof who);
         (void)ca_word(q->text, "text", text, sizeof text);
-        tui_status_msgf(tui_str(STR_CA_NOTE_SAYS), who, text);
+        gus_fmt(all, sizeof all, tui_str(STR_CA_NOTE_SAYS), who, text);
+        tui_status_note(all);
         return;
     }
     q = ca_rule_at(b, CR_VALID, &at);
     if (q != NULL && ca_word(q->text, "prompt", text, sizeof text) &&
         text[0])
-        tui_status_msg(text);
+        tui_status_note(text);
+    else
+        tui_status_note(NULL);
 }
 
 /* ================= notes ================= */

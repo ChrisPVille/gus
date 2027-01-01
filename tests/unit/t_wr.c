@@ -141,7 +141,7 @@ static void test_locked(void)
     wt_type("no");
     CHECK_STR(wt_text(), "text");
     wt_pause();
-    CHECK(tk_shows(24, "RO"));
+    CHECK(tk_shows(24, " Read only"));
     CHECK(!(tui_cmd_state(CMD_EDIT_REPLACE) & TUI_CS_ENABLED));
     CHECK(!(tui_cmd_state(CMD_FILE_SAVE) & TUI_CS_ENABLED));
     ASKING(holder, CHECK_EQ(wt_cmd(CMD_FILE_SAVE, NULL), GE_PERM));
@@ -434,18 +434,18 @@ static void test_status(void)
     wt_open_mem();
     new_doc("Hello");
     wt_pause();
-    CHECK(tk_shows(24, "Pg  1 Par   1 Ln 1 Col  6 p       INS*"));
+    CHECK(tk_shows(24, "Pg   1 Par   1 Ln  1 Col 6        Body                 INS Changed"));
     /* Typing leaves it alone until there is a pause. */
     tk_key('!');
     while (tui_step(0))
         ;
-    CHECK(tk_shows(24, "Col  6"));
+    CHECK(tk_shows(24, "Col 6 "));
     wt_pause();
-    CHECK(tk_shows(24, "Col  7"));
+    CHECK(tk_shows(24, "Col 7 "));
     /* A movement shows at once. */
     tk_type(SK_LEFT);
     wt_drain();
-    CHECK(tk_shows(24, "Col  6"));
+    CHECK(tk_shows(24, "Col 6 "));
     tk_type(SK_INS);
     wt_drain();
     CHECK(tk_shows(24, "OVR"));
@@ -456,6 +456,123 @@ static void test_status(void)
     /* It goes with the window. */
     ASKING(no, wt_cmd(CMD_WINDOW_CLOSE, NULL));
     CHECK(!tk_shows(24, "OVR"));
+    wt_close();
+}
+
+/* The fields for a selection, docs/phase2a/lastline.md. */
+static void sel(u32 from, u32 to, const char *want)
+{
+    ed_select(wt_win()->v, from, to);
+    wt_drain();
+    if (!tk_shows(24, want))
+        printf("%lu-%lu: %s\n", (unsigned long)from, (unsigned long)to,
+               tk_row(24));
+    CHECK(tk_shows(24, want));
+}
+
+static void at(u32 pos, const char *want)
+{
+    sel(pos, pos, want);
+}
+
+/* Cell x of the line "one bold ...". */
+static const ScrCell *one(int x)
+{
+    int y = 0, at;
+
+    while (strstr(tk_row(y), "one bold") == NULL)
+        y++;
+    at = (int)(strstr(tk_row(y), "one bold") - tk_row(y));
+    return scr_cell(at + x, y);
+}
+
+static void test_fields(void)
+{
+    char buf[12];
+    int i;
+
+    wt_write("f.gw", "%gus write 1\n@h2 Heading\n@p one \\b{bold} "
+             "\\b{\\i{\\u{\\m{\\s{\\sup{all}}}}}} \\sub{2}\n@p\n"
+             "@quote said\\fn{who}\n@li2 point\n");
+    wt_open_mem();
+    CHECK_EQ(app_open("f.gw"), GE_OK);
+    wt_pause();
+    CHECK_STR(wt_text(), "Heading/one bold all 2//saidwho/point");
+    /* Letters: what a typed letter will get. */
+    at(3, "Par   1 Ln  1 Col 4        Heading 2            INS Saved");
+    at(9, "Par   2 Ln  1 Col 2        Body                 INS Saved");
+    at(14, "Col 7        Body       b         INS Saved");
+    at(19, "Col 12       Body       biutx su  INS Saved");
+    at(22, "Col 15       Body       ss        INS Saved");
+    at(28, "Quotation ");
+    at(29, "Footnote ");
+    at(33, "Bullet 2 ");
+    CHECK(tk_consistent());
+    /* A selection: the last character, not the place behind it. */
+    sel(12, 14, "Ln  1 Col 5-6      Body       b         INS");
+    sel(14, 12, "Ln  1 Col 5-6      Body       b         INS");
+    sel(12, 13, "Ln  1 Col 5-5      Body");
+    sel(2, 12, "  Par 1-2 Ln 1-1 Col 3-4            Heading 2  ");
+    CHECK(tk_consistent());
+    /* The cell of the cursor has a look of its own, at either end. */
+    sel(12, 14, "Col 5-6");
+    CHECK_EQ(one(6)->color, SCR_ATTR_COLOR(tui_attr(TR_TEXT_HEAD)));
+    CHECK_EQ(one(6)->mono, SCR_BOLD | SCR_UNDER);
+    sel(14, 12, "Col 5-6");
+    CHECK_EQ(one(4)->mono, SCR_BOLD | SCR_UNDER);
+    CHECK_EQ(one(5)->mono & SCR_REVERSE, SCR_REVERSE);
+    CHECK(one(6)->mono != (SCR_BOLD | SCR_UNDER));
+    at(13, "Col 6 ");
+    CHECK(one(4)->mono != (SCR_BOLD | SCR_UNDER));
+    CHECK(tk_consistent());
+    /* Modes. */
+    wt_cmd(CMD_SUG_MODE, NULL);
+    tui_status_msg("");
+    wt_drain();
+    CHECK(tk_shows(24, "SUG Saved"));
+    wt_cmd(CMD_EDIT_OVERTYPE, NULL);
+    wt_drain();
+    CHECK(tk_shows(24, "S+O Saved"));
+    wt_cmd(CMD_EDIT_OVERTYPE, NULL);
+    wt_cmd(CMD_SUG_MODE, NULL);
+    /* Every letter for itself. */
+    for (i = 0; i < 9; i++) {
+        static const u16 bit[9] = {
+            0, TXA_BOLD, TXA_ITALIC, TXA_UNDER, TXA_MONO, TXA_STRIKE,
+            TXA_SUPER, TXA_SUB, TXA_BOLD | TXA_SUB
+        };
+        static const char *const want[9] = {
+            "", "b", "i", "u", "t", "x", "su", "ss", "b ss"
+        };
+
+        ed_letters(bit[i], buf);
+        CHECK_STR(buf, want[i]);
+    }
+    wt_close();
+}
+
+/* The cursor is off the screen: the fields go on telling its place. */
+static void test_fields_away(void)
+{
+    char was[100];
+    int i;
+
+    wt_open_mem();
+    new_doc("first ");
+    for (i = 0; i < 60; i++)
+        wt_type("words that fill more than one line of the screen ");
+    for (i = 0; i < 40; i++)
+        wt_type("\rmore");
+    ed_goto(wt_win()->v, 200);
+    wt_pause();
+    CHECK(tk_shows(24, "Par   1 Ln  3 Col "));
+    gus_strlcpy(was, tk_row(24), sizeof was);
+    ed_scroll(wt_win()->v, 30);
+    tui_update();
+    wt_win()->due = 1;
+    wt_pause();
+    CHECK(!dt_sees("first words"));
+    CHECK_STR(tk_row(24), was);
     wt_close();
 }
 
@@ -487,6 +604,8 @@ int main(int argc, char **argv)
     GT_RUN(test_styles);
     GT_RUN(test_sheet_styles);
     GT_RUN(test_status);
+    GT_RUN(test_fields);
+    GT_RUN(test_fields_away);
     GT_RUN(test_describe);
     tk_end();
     return GT_END();

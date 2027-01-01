@@ -197,7 +197,7 @@ static void follow(EdView *v, const u8 *op, u16 n, const u8 *p, u32 at, u8 ch,
     sel = v->cur != v->anchor;
     if (sel && !v->hold)
         ed_inval_range(v, GUS_MIN(v->cur, v->anchor),
-                       GUS_MAX(v->cur, v->anchor));
+                       GUS_MAX(v->cur, v->anchor) + 1);
     if (v->undoing == 1)
         v->undo_at = from;
     tab = memchr(p, '\t', (u16)(op + n - p)) != NULL;
@@ -415,15 +415,17 @@ int ed_get_selection(const EdView *v, u32 *from, u32 *to)
     return v->cur != v->anchor;
 }
 
-/* Marks where two selections differ in what is highlighted. */
+/* Marks where two selections differ in what is highlighted, with the cells of
+ * the cursor. */
 static void inval_selection(EdView *v, u32 cur, u32 anchor)
 {
     if (anchor == v->anchor) {
-        ed_inval_range(v, GUS_MIN(cur, v->cur), GUS_MAX(cur, v->cur));
+        ed_inval_range(v, GUS_MIN(cur, v->cur), GUS_MAX(cur, v->cur) + 1);
         return;
     }
-    ed_inval_range(v, GUS_MIN(cur, anchor), GUS_MAX(cur, anchor));
-    ed_inval_range(v, GUS_MIN(v->cur, v->anchor), GUS_MAX(v->cur, v->anchor));
+    ed_inval_range(v, GUS_MIN(cur, anchor), GUS_MAX(cur, anchor) + 1);
+    ed_inval_range(v, GUS_MIN(v->cur, v->anchor),
+                   GUS_MAX(v->cur, v->anchor) + 1);
 }
 
 /* Puts cursor and anchor somewhere and shows the cursor. */
@@ -475,12 +477,23 @@ int ed_changes(EdView *v)
     return c;
 }
 
-/* The cursor is not on the screen: its line is not looked for. */
+/* The cursor is not on the screen: its place is looked for once. */
 static void info_away(EdView *v, EdInfo *info)
 {
-    info->para = tx_para_index(v->t, v->cur);
-    info->para_pos = tx_para_start(v->t, v->cur);
     info->pattr = tx_para_attr(v->t, v->cur);
+    if (v->row == NULL) {
+        info->para = tx_para_index(v->t, v->cur);
+        info->para_pos = tx_para_start(v->t, v->cur);
+        return;
+    }
+    if (!v->away_ok || v->away.pos != v->cur) {
+        ed_find_place(v, v->cur, &v->away);
+        v->away_ok = 1;
+    }
+    info->para = v->away.para;
+    info->para_pos = v->away.para_pos;
+    info->line = v->away.line;
+    info->col = v->away.col;
 }
 
 void ed_info(EdView *v, EdInfo *info)

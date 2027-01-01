@@ -25,7 +25,7 @@ text
 ||a truth universally acknowledged, that a single man in possession of a good fo:|
 || universally acknowledged, that a single man in possession of a good fortune, v|
 |+------------------------------------------------------------------------------+|
-| Arrows day  - + month  T today  Enter chooses  Esc leaves                      |
+| Arrows Day  - + Month  t Today  Enter OK  Esc Cancel                           |
 attr
 |aabaaaaabaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccc...........ccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c..............................................................................c|
 |c...............................................................................|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbbbbaaaaabbbbaaaaaaabaaaaaaaabbbbbaaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbbaaaaabbbbaaaaaaabaaaaaaaabbbbbaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

@@ -34,7 +34,7 @@ static void test_res(void)
     const char *s;
     u16 pop, i;
 
-    CHECK_STR(tui_str(STR_UNAVAILABLE), "%s is not available here");
+    CHECK_STR(tui_str(STR_UNAVAILABLE), "!%s is not available here");
     CHECK_STR(tui_str(0), "");
     CHECK_STR(tui_str(9999), "");
     for (i = 1; i <= tui_cmd_count(); i++)

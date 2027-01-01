@@ -26,7 +26,7 @@ text
 ||                                                                              :|
 ||                                                                              v|
 |+==============================================================================+|
-| F10 Menu  F1 Help                       Pg  1 Par   1 Ln 1 Col  1 title   INS  |
+| F1 Help   Pg   1 Par   1 Ln  1 Col 1        Title                INS Saved     |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccc|
@@ -52,7 +52,7 @@ attr
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddf|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbaaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=70
 b mono=05 color=74

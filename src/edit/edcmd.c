@@ -69,7 +69,7 @@ static int style_command(EdView *v, const TuiArg *arg)
         return GE_PERM;
     id = tx_style_id(v->tx, name, 0);
     if (id < 0) {
-        tui_status_msgf(tui_str(STR_ED_NO_STYLE), name);
+        tui_status_msgf(tui_str(STR_ED_NOT_FOUND), name);
         return GE_NOTFOUND;
     }
     return ed_set_style(v, id);
@@ -191,7 +191,7 @@ int ed_command(EdView *v, u16 cmd, const TuiArg *arg)
     case CMD_EDIT_EXTEND:
         set_mode(v, &v->extend);
         if (v->extend)
-            tui_status_msg(tui_str(STR_ED_EXTEND));
+            tui_status_msgf(tui_str(STR_ED_EXTEND), tui_esc_name());
         return GE_OK;
     case CMD_EDIT_OVERTYPE:
         set_mode(v, &v->overtype);

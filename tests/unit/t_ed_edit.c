@@ -567,6 +567,7 @@ static void test_clip_list(void)
     CHECK_EQ(ed_undo(v), GE_OK);
     ed_select(v, 4, 7);                         /* only words of one */
     CHECK_EQ(eh_cmd(CMD_EDIT_COPY), GE_OK);
+    CHECK_STR(tui_stat_msg, "Copied");
     ed_goto(v, 14);
     CHECK_EQ(ed_paste(v), GE_OK);
     CHECK_EQ(eh_pattr(v, 14), TXS_P);
@@ -675,7 +676,7 @@ static void test_read_only(void)
     CHECK_EQ(ed_undo(v), GE_PERM);
     CHECK_EQ(ed_replace_selection(v, (const u8 *)"a", 1, 0), GE_PERM);
     CHECK_EQ(doc_revision(eh_doc), rev);
-    CHECK(tk_shows(11, "reading only"));
+    CHECK(tk_shows(11, "Read only"));
     tk_type(SK_SHIFT | SK_END);
     CHECK_EQ(ed_cut(v), GE_PERM);
     CHECK_EQ(ed_copy(v), GE_OK);

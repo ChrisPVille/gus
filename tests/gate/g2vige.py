@@ -210,7 +210,7 @@ def _(w):
     s.wait("read.me")
     d.press("ID_PK_PUT", "home.gsp")
     d.line("ID_PK_LIST", "read.me")
-    d.press("ID_PK_ONE", "Written to")
+    d.press("ID_PK_ONE", "Exported ")
     if d.up(s.screen):
         d.close()
     s.wait("read.me")
@@ -354,7 +354,7 @@ def _(w):
         h.s.key("Enter")
         h.s.wait(Gone("Job title"), "Evans")
         h.s.key("Save")
-        h.s.wait("saved")
+        h.s.wait(saved)
         price(h, "B3", "36")
         add_line(h, "offer.gw", "We order two pumps.")
         files_in(h, own(h, "").rstrip("/"))
@@ -368,7 +368,7 @@ def _(w):
     contact(w, "Baker", "555-3002")
     contact(w, "Carter", "555-3003")
     w.s.key("Save")
-    w.s.wait("saved")
+    w.s.wait(saved)
     price(w, "B3", "37")
 
 
@@ -483,7 +483,7 @@ def _(w):
     s.wait(Gone("is there already"))
     s.settle()
     d.fill("ID_PK_DEST", full(w, "floppy"))
-    d.press("ID_PK_ONE", "Written to", secs=120)
+    d.press("ID_PK_ONE", "Exported ", secs=120)
     if d.up(s.screen):
         d.close()
 
@@ -626,7 +626,7 @@ def _(w):
     s.settle()
     d = versions(w)
     d.line("ID_WR_V_LIST", "First draft")
-    d.press("ID_WR_V_RESTORE", d.down, "The document is as it was on", "ten euros", Gone("Dogs"))
+    d.press("ID_WR_V_RESTORE", d.down, "Restored: the version of", "ten euros", Gone("Dogs"))
     s.key("Ctrl+Z")
     s.wait("twelve euros", "Dogs stay outside.")
     s.settle()
@@ -955,7 +955,7 @@ def _(w):
     s.key("Enter")
     d = w.dlg("DLG_PK_ARCHIVE", secs=120)
     d.fill("ID_PK_DEST", full(w, "").rstrip("/"))
-    d.press("ID_PK_ALL", "Written to", secs=300)
+    d.press("ID_PK_ALL", "Exported ", secs=300)
     if d.up(s.screen):
         d.close()
     w.end()

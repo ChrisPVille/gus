@@ -25,7 +25,7 @@ text
 ||     |                     <   OK   >     < Cancel >                    |     :|
 ||     +------------------------------------------------------------------+     v|
 |+------------------------------------------------------------------------------+|
-| PF1 Menu  PF2 Help                             Slide   1/1    Chart       INS* |
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 attr
 |aabaaaaabaaaaabaaaaaaaaaabaabaaaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |cccccccccccccccccccccccccccccccccccc.ddddddccccccccccccccccccccccccccccccccccccc|
@@ -50,7 +50,7 @@ attr
 |c.....c.....................dddddddddd...................................c.....c|
 |c.....cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc......|
 |cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
-|abbbbaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbaaaaaabbbbbbaaaabbbaaaaaaaaabbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 legend
 a mono=04 color=07
 b mono=05 color=07

@@ -857,8 +857,7 @@ static char cl_sign(const ClWin *w)
 /* How many events the day has and whether all is saved. */
 void cl_status(ClWin *w)
 {
-    char buf[60];
-    const Doc *d = w->cal[w->last]->doc;
+    char buf[60], date[12], what[20];
     int off = (int)(w->day - w->g.first), n = 0;
 
     w->sign = cl_sign(w);
@@ -866,15 +865,10 @@ void cl_status(ClWin *w)
         return;
     if (!w->g.busy && off >= 0 && off < (int)w->g.days)
         n = (int)cl_day_count(&w->g, off);
-    gus_date_text(buf, w->day);
-    gus_fmt(buf + 10, (u16)(sizeof buf - 10),
-            tui_str(n == 1 ? STR_CL_COUNT_1 : STR_CL_COUNT), n);
-    gus_strlcat(buf, tui_str(w->sign == '*' ? STR_CL_CHANGED :
-                             w->sign == '+' ? STR_REC_WRITING :
-                             w->sign == '!' ? STR_REC_UNWRITTEN :
-                             w->sign == '~' ? STR_REC_INDEXING :
-                             doc_read_only(d) ? STR_CL_RO : STR_CL_SAVED),
-                sizeof buf);
+    gus_date_text(date, w->day);
+    gus_fmt(what, sizeof what, tui_str(STR_CL_COUNT), n);
+    gus_fmt(buf, sizeof buf, tui_str(STR_CL_FIELDS), date, what,
+            app_state(w->cal[w->last]->doc, w->sign));
     tui_status_info(buf);
 }
 
