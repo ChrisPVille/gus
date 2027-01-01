@@ -796,7 +796,7 @@ class Cmmc(Machine):
                     t.addfile(i, io.BytesIO(data))
             with open(back, "r+b") as f:
                 f.truncate(24 << 20)
-        self.sim = Sim(self.build, self.work, ["-sdram", "-duart2", "-scsi0", self.image,
+        self.sim = Sim(self.build, self.work, ["-sdram", "-duart2", "-lanefix", "-scsi0", self.image,
                                                "-scsi1", back] + list(self.extra))
         self.con = SimLine(self.sim, 0)
         self.expect(b"login: ", 120)

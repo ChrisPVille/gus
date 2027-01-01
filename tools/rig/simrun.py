@@ -33,7 +33,7 @@ def start(image, sim_args=()):
     """Starts the emulator. Returns its process and the console, or None."""
     sim = os.environ.get("SIM") or os.path.expanduser("~/git/cmmc-68/emu/cmmc-68/build/sim")
     boot = os.environ.get("NBIMAGE") or os.path.expanduser("~/git/cmmc-68-netbsd/obj/image/cmmc68-mram.bin")
-    p = subprocess.Popen([sim, "-pty", "-log", "none", "-scsi0", image] + list(sim_args) + [boot],
+    p = subprocess.Popen([sim, "-pty", "-log", "none", "-lanefix", "-scsi0", image] + list(sim_args) + [boot],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     buf = b""
     t0 = time.time()
