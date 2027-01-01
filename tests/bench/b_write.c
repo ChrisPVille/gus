@@ -11,6 +11,7 @@
 #include "gusscr.h"
 #include "scr_int.h"
 #include "app_int.h"
+#include "gusadmin.h"
 #include "appprint.h"
 #include "wr_int.h"
 #include "ed_int.h"
@@ -399,6 +400,78 @@ static void keys(const char *title)
     type_in("type within the last line", mid + 10, -16, 20, 10);
     type_in("type within the first of 4 lines", mid + 10, 20, 10, 10);
     type_in("the same, wrapping", mid + 10, 40, 100, 1);
+}
+
+/* ---- the usage statistics (AD-8) ----
+ * What they add to a typed letter is less than what the housekeeping of NetBSD
+ * adds to some: batches of 10 keys without and with them take turns (off, on,
+ * on, off in each paragraph), and medians are compared. */
+#define PLACES 60
+
+static u32 middle(u32 *v, int n)
+{
+    u32 t;
+    int i, k;
+
+    for (i = 1; i < n; i++) {
+        t = v[i];
+        for (k = i; k > 0 && v[k - 1] > t; k--)
+            v[k] = v[k - 1];
+        v[k] = t;
+    }
+    return (v[n / 2 - 1] + v[n / 2]) / 2;
+}
+
+static int stats_slice(void)
+{
+    return ad_stats_idle(NULL);
+}
+
+static void counting(void)
+{
+    static u32 took[2][2 * PLACES];
+    const TxStore *t = win->d->tx->text;
+    u32 n = tx_para_index(t, tx_len(t) / 2), pos, sum[2], t0;
+    int place, b, i, on, have[2];
+
+    sum[0] = sum[1] = 0;
+    have[0] = have[1] = 0;
+    for (place = 0; place < PLACES; place++, n++) {
+        pos = body(&n);
+        ed_goto(win->v, tx_para_end(t, pos));
+        tui_update();
+        press('x');
+        for (b = 0; b < 4; b++) {
+            on = b == 1 || b == 2;
+            if (on)
+                (void)ad_stats_start();
+            else
+                ad_stats_drop();
+            t0 = os_ticks();
+            for (i = 0; i < BATCH; i++)
+                press((u16)(i % 6 == 5 ? ' ' : 'a' + i));
+            t0 = os_ticks() - t0;
+            took[on][have[on]++] = t0;
+            sum[on] += t0;
+            (void)tui_win_class(win->win)->idle(win->win);
+            (void)wr_idle(NULL);
+        }
+    }
+    (void)ad_stats_start();
+    for (i = 1; i <= 60; i++)
+        tui_watch(TUI_W_CMD, (u32)i, NULL);
+    ad_stats_every = 0;
+    for (i = 0; i < 2; i++) {
+        os_sleep(1000);             /* a pause in typing */
+        slices("adding 60 commands to the file", stats_slice);
+        tui_watch(TUI_W_CMD, CMD_FILE_SAVE, NULL);
+    }
+    ad_stats_drop();
+    for (on = 0; on < 2; on++)
+        printf("  a letter, statistics %-3s  median %7lu, mean %7lu cycles\n",
+               on ? "on" : "off",
+               (unsigned long)(middle(took[on], have[on]) * 8000UL / BATCH),
+               (unsigned long)(sum[on] * 800UL / (u32)have[on]));
 }
 
 static void status(void)
@@ -873,7 +946,8 @@ static int recent_idle(void *ctx)
  * text with comments. b_write suggest: opening one with 500 suggestions,
  * typing there, accepting; b_write suggest quick: only opening it.
  * b_write save: saving, the recovery snapshot, and typing meanwhile.
- * b_write fields: only what the fields of the last line cost. */
+ * b_write fields: only what the fields of the last line cost.
+ * b_write stats: typing without and with the usage statistics. */
 int main(int argc, char **argv)
 {
     ScrCaps caps;
@@ -882,7 +956,9 @@ int main(int argc, char **argv)
     int sugg = argc > 1 && strcmp(argv[1], "suggest") == 0;
     int save = argc > 1 && strcmp(argv[1], "save") == 0;
     int place = argc > 1 && strcmp(argv[1], "fields") == 0;
-    int only = (argc > 1 && !notes && !sugg && !save && !place) || argc > 2;
+    int stats = argc > 1 && strcmp(argv[1], "stats") == 0;
+    int only = (argc > 1 && !notes && !sugg && !save && !place && !stats) ||
+        argc > 2;
 
     os_init(argc, argv);
     if (mem_init(2500000UL, 1000000UL, 0) != GE_OK)
@@ -917,6 +993,13 @@ int main(int argc, char **argv)
     if (place) {
         status();
         fields();
+        tui_shutdown();
+        mem_shutdown();
+        return 0;
+    }
+    if (stats) {
+        cmd(CMD_VIEW_SPELLING, NULL);
+        counting();
         tui_shutdown();
         mem_shutdown();
         return 0;

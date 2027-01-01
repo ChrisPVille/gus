@@ -85,13 +85,12 @@ typedef u8 (*TuiCmdStateFn)(void *ctx, u16 cmd);
 int tui_cmd_handler(TuiCmdFn fn, TuiCmdStateFn state, void *ctx);
 /* Runs a command now. arg may be NULL. GE_UNSUPPORTED if nobody took it. */
 int tui_cmd(u16 cmd, const TuiArg *arg);
-/* Usage statistics (AD-8, src/admin): NULL unless the user has turned them on.
- * Called when input has come, when all it led to is done and on the screen,
- * for each command of the user, by app_open_in() around opening a file, and at
- * the end of the session. */
-enum { TUI_W_INPUT, TUI_W_REST, TUI_W_CMD, TUI_W_OPEN, TUI_W_OPENED,
-       TUI_W_END };
-typedef void (*TuiWatch)(int what, u16 cmd, const char *path);
+/* Usage statistics (AD-8, src/admin): NULL if the user has turned them off.
+ * Called for each command of the user (n: which), at the end of a task that has
+ * shown a progress box (n: ms it took), by app_open_in() around opening a file,
+ * and at the end of the session. A typed letter calls nothing. */
+enum { TUI_W_CMD, TUI_W_TASK, TUI_W_OPEN, TUI_W_OPENED, TUI_W_END };
+typedef void (*TuiWatch)(int what, u32 n, const char *path);
 extern TuiWatch tui_watch;
 /* Queues a command to run from the event loop (safe from anywhere). */
 void tui_cmd_post(u16 cmd, i32 num);

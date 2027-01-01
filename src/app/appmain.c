@@ -378,8 +378,7 @@ static int run_session(const AppArgs *a, int argc, char **argv)
     }
     /* Leaving goes through the command app.quit, which asks every window
      * first. A negative code means that the terminal is gone. */
-    if (gus_stricmp(app_setting("stats", "off"), "on") == 0 &&
-        app_module("admin") != NULL)
+    if (app_module("admin") != NULL)
         app_module_use(app_module("admin"));    /* counts from now on */
 #ifndef GUS_DOS
     if (tui_esc_first() && !tui_linear)

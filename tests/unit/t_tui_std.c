@@ -789,6 +789,49 @@ static void test_palette(void)
 
 /* ---- progress ---- */
 
+/* ---- what the usage statistics are told ---- */
+
+static u8 nwatched;
+static int watched_what;
+static u32 watched_n;
+
+static void watch(int what, u32 n, const char *file)
+{
+    (void)file;
+    nwatched++;
+    watched_what = what;
+    watched_n = n;
+}
+
+/* A letter costs them nothing: they are not even called. */
+static void test_watch(void)
+{
+    CHECK(tk_open_mem(80, 25));
+    tk_pane(0, 0, 1, 60, 10, TW_DOC);
+    nwatched = 0;
+    tui_watch = watch;
+    tk_key('a');
+    tk_key('b');
+    tk_drain();
+    CHECK_EQ(panes[0].last, 'b');
+    CHECK_EQ(nwatched, 0);
+    tui_cmd_user(CMD_APP_REDRAW, NULL);
+    CHECK(nwatched == 1 && watched_what == TUI_W_CMD &&
+          watched_n == CMD_APP_REDRAW);
+    /* A task is timed if it has shown its box. */
+    tui_progress_begin("Short", "x");
+    CHECK_EQ(tui_progress_update(1), GE_OK);
+    tui_progress_end();
+    CHECK_EQ(nwatched, 1);
+    tui_progress_begin("Saving", "x");
+    while (!dt_sees("Saving"))
+        CHECK_EQ(tui_progress_update(1), GE_OK);
+    tui_progress_end();
+    CHECK(nwatched == 2 && watched_what == TUI_W_TASK && watched_n >= 300);
+    tui_watch = NULL;
+    tk_close();
+}
+
 static void test_progress(void)
 {
     u16 n = 0;
@@ -1083,6 +1126,7 @@ int main(int argc, char **argv)
 #endif
     GT_RUN(test_palette);
     GT_RUN(test_progress);
+    GT_RUN(test_watch);
     GT_RUN(test_ahead);
     GT_RUN(test_ahead_error);
     GT_RUN(test_background);

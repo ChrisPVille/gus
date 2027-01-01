@@ -194,7 +194,7 @@ DK-15	status=built	test=t_desk_more	note=not in the DOS edition
 DK-17	status=built	test=t_findix, t_desk_more	note=not in the DOS edition
 CD-12	status=implemented, untested	test=t_cards, t_term, tools/rig/term.py	note=against a simulated modem; no real one was tried
 AD-7	status=built	test=t_admin	note=gus admin check; not in the DOS edition
-AD-8	status=built	test=t_admin, smoke	note=off until the user turns it on; not in the DOS edition
+AD-8	status=built	test=t_admin, smoke	note=on unless the user turns it off; not in the DOS edition
 FF-5	status=built	test=t_title, t_desk_files, t_tui_std	note=long title in the document; Desk, recent list, windows and file dialogs show it
 FF-8	status=built	test=t_maint	note=gus dump; .gsx states of packets are dumped as bytes
 AD-1	status=built	test=dist-check host	note=make install and install.sh in the Unix archives

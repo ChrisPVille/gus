@@ -394,6 +394,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** Off by default, and the four words in brackets.
 **Confidence:** high
+**Done (Phase 2A):** On by default; commands are counted in memory, a typed letter costs nothing, and the file is written in idle time and at the end (`t_admin`, `test_watch` in `t_tui_std`).
 - [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:** Collect statistics by default, clean up checkbox, "Store statistics (local only)". You may want to assess performance impact first though in case it's significant
 

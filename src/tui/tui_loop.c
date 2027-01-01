@@ -79,7 +79,6 @@ static u8 typed;                /* a key came since the clock was read, */
 static u32 typed_ms;            /* or then the last one did */
 static u8 idling;               /* a tick or idle work is being done, */
 static TuiWin *idle_win;        /* and this window was active before */
-static u8 watched;
 u16 tui_typing_ms = 1000;
 u8 tui_ctrl_w;
 TuiWatch tui_watch;
@@ -736,11 +735,6 @@ static int step(u16 timeout_ms)
             together = show = 0;
             tui_update();
         }
-        if (watched) {          /* all that the last input led to is done */
-            watched = 0;
-            if (tui_watch != NULL)
-                tui_watch(TUI_W_REST, 0, NULL);
-        }
         if (idle_find(&w, &app)) {
             /* Who has nothing to do says so at once: no need to look for
              * input before the next one is asked. */
@@ -781,10 +775,6 @@ static int step(u16 timeout_ms)
     if (r < 0) {
         tui_quit(GE_EOF);       /* the terminal is gone */
         return 0;
-    }
-    if (tui_watch != NULL) {
-        tui_watch(TUI_W_INPUT, 0, NULL);
-        watched = 1;
     }
     handle(&ev, shared);
     return 1;

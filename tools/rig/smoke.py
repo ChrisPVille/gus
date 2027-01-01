@@ -483,7 +483,7 @@ def exchange(k):
         (("Merge Changes", "New documents go to"), b"\033"),
         (Name("letters"), k["palette"], FULL),
         ("Command Palette", b"stats.show\r", FULL),
-        (("Usage Statistics", "Nothing was counted", "Store statistics (local only)"), b"\033", FULL),
+        (("Usage Statistics", "app.palette", "Nothing leaves this machine"), b"\033", FULL),
         (Name("letters"), b"\033x"),
     ])
 

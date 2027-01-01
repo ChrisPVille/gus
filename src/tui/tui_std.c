@@ -306,8 +306,11 @@ void tui_progress_end(void)
 {
     if (prog.depth == 0 || --prog.depth > 0)
         return;
-    if (prog.d != NULL)
+    if (prog.d != NULL) {
         read_keys();            /* the last ones typed under the box */
+        if (tui_watch != NULL)
+            tui_watch(TUI_W_TASK, os_ticks() - prog.start, NULL);
+    }
     tui_dlg_free(prog.d);
     prog.d = NULL;
 }
