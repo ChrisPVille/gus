@@ -10,6 +10,7 @@
 #include "gus.h"
 #include "gusscr.h"
 #include "gusos.h"
+#include "guschar.h"
 #include "scr_int.h"
 #include <string.h>
 
@@ -33,10 +34,13 @@ void scr_lin_text(const char *s, int n)
             c = (u8)scr_sg_ascii[c];
         if (c < 128)
             raw((char *)&c, 1);
-        else if (on_pc)
-            raw(s, 1);
-        else
+        else if (on_pc) {
+            /* A picture for a control code would act as the code. */
+            c = scr_out[c - 128] < 32 ? ch_like(c) : scr_out[c - 128];
+            raw((char *)&c, 1);
+        } else {
             scr_tty_char(c);
+        }
     }
 }
 
@@ -66,6 +70,7 @@ static int l_open(ScrCaps *caps)
         caps->rows = 25;
         caps->pc_keys = 1;
         caps->keys = SCR_K_LONG;
+        scr_chars_pc();
     } else if (r != GE_OK) {
         scr_tty_mute = 0;
         return r;

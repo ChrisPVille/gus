@@ -101,6 +101,9 @@ static u8 code_in(int set, u8 c)
                      c != 0x9E) ? c : 0);
     case CH_437:
     case CH_850:
+    case CH_858:
+        if (c == 0x80 && set == CH_858)
+            return 0xD5;
         if (c < 160)
             return (u8)(c == 0x83 ? 0x9F : 0);
         return set == CH_437 ? cp437[c - 160] : cp850[c - 160];

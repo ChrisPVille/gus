@@ -47,6 +47,7 @@ extern u8 scr_out[128];
 extern u8 scr_charset;      /* the setting: CH_*, CH_AUTO = find out */
 /* Fills the table for a set. */
 void scr_chars_fill(int set);
+void scr_chars_pc(void);
 /* Brings the terminal up to date and sends again what is above 127, as the
  * table has changed. */
 void scr_chars_again(void);

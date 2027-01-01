@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "guschar.h"
 #include "guscore.h"
+#include "gusos.h"
 #include "scr_int.h"
 
 u8 scr_out[128];
@@ -10,8 +11,8 @@ u8 scr_charset;
 
 int scr_charset_set(const char *name)
 {
-    static const char *const names[] = { "auto", "ascii", "latin1", "", "",
-                                         "utf8" };
+    static const char *const names[] = { "auto", "ascii", "latin1", "437",
+                                         "850", "utf8", "858" };
     const u8 was = scr_charset;
     u8 i;
 
@@ -35,6 +36,30 @@ void scr_chars_fill(int set)
     for (c = 128; c < 256; c++) {
         k = ch_has(set, (u8)c);
         scr_out[c - 128] = k != 0 ? k : ch_like((u8)c);
+    }
+}
+
+/* The set of a PC's screen and keyboard: what the user says, else the code page
+ * of DOS. The pictures for the control codes of 437 hold three signs more. */
+void scr_chars_pc(void)
+{
+    const u16 cp = os_codepage();
+    int set = CH_ASCII;
+
+    if (cp == 437 || cp == 0)
+        set = CH_437;
+    else if (cp == 850 || cp == 858)
+        set = cp == 850 ? CH_850 : CH_858;
+    if (scr_charset != CH_AUTO && scr_charset != CH_LATIN1 &&
+        scr_charset != CH_UTF8)
+        set = scr_charset;
+    scr_chars_fill(set);
+    if (set != CH_ASCII) {
+        scr_out[0x95 - 128] = 0x07;
+        if (set == CH_437) {
+            scr_out[0xA7 - 128] = 0x15;
+            scr_out[0xB6 - 128] = 0x14;
+        }
     }
 }
 

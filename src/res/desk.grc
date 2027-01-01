@@ -179,6 +179,7 @@ string STR_HOME_KEYS "~Enter~ Open  ~%s~ Menu  ~%s~ Help"
 # The values of the settings as they are shown, in the order of src/desk/dkset.c.
 string STR_SET_TERMS "Automatic\nVT100\nVT102\nVT220\nANSI\nxterm\nLines only"
 string STR_SET_CHARS "Automatic\nASCII only\nLatin-1\nUTF-8"
+string STR_SET_PAGES "Automatic\nCode page 437\nCode page 850\nCode page 858\nASCII only"
 string STR_SET_THEMES "Automatic\nMonochrome\nBlue\nDark\nPlain"
 string STR_SET_KEYS "Automatic\nModern\nClassic\nWordStar\n1-2-3"
 string STR_SET_ESCS "Automatic\nBefore a key\nOnly Esc"

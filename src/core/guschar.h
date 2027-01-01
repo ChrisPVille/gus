@@ -16,6 +16,7 @@
 #define CH_437 3
 #define CH_850 4
 #define CH_UTF8 5
+#define CH_858 6                /* 850 with the euro */
 #define CH_WIN 0x40             /* Windows Latin 1 of PCL printers */
 
 /* All of these are for characters from 128 on; those below are the same

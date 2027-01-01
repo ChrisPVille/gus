@@ -60,7 +60,7 @@ static void test_broken(void)
  * strict ASCII terminal shows. */
 static void test_sets(void)
 {
-    static const u8 sets[] = { CH_LATIN1, CH_437, CH_850 };
+    static const u8 sets[] = { CH_LATIN1, CH_437, CH_850, CH_858 };
     int c, k;
     u16 i;
 
@@ -82,6 +82,8 @@ static void test_sets(void)
     CHECK_EQ(ch_has(CH_437, 0xE9), 0x82);
     CHECK_EQ(ch_has(CH_437, 0xC8), 0);
     CHECK_EQ(ch_has(CH_850, 0xC8), 0xD4);
+    CHECK_EQ(ch_has(CH_850, 0x80), 0);
+    CHECK_EQ(ch_has(CH_858, 0x80), 0xD5);
 }
 
 /* Every character has its two signs, and no two have the same. */

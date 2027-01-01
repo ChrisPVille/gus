@@ -470,7 +470,7 @@ static void set_graphics(u8 on)
 
 static ScrKeyDec dec;           /* of the input */
 static u8 named;                /* CH_*: what the type of the terminal says */
-static u8 probing;                /* an answer is to come */
+static u8 probing;              /* an answer is to come */
 static ScrCaps *told;           /* the engine's copy of tc */
 
 static void take_set(u8 set)
@@ -480,6 +480,13 @@ static void take_set(u8 set)
     scr_chars_fill(set);
 }
 
+/* The setting, unless it is a code page: those are for a PC. */
+static u8 wanted(void)
+{
+    return (u8)(scr_charset == CH_437 || scr_charset == CH_850 ||
+                scr_charset == CH_858 ? CH_AUTO : scr_charset);
+}
+
 /* Chooses the set: what the user says, what the system knows, else the
  * terminal is asked. The question is one character that is one in UTF-8 and two
  * in any other set, and where the cursor is then. Until the answer comes it
@@ -487,7 +494,7 @@ static void take_set(u8 set)
  * key (Shift+F3). */
 static void find_set(void)
 {
-    const u8 set = scr_charset != CH_AUTO ? scr_charset : named;
+    const u8 set = wanted() != CH_AUTO ? wanted() : named;
 
     probing = 0;
     if (set != CH_AUTO) {
@@ -1034,7 +1041,7 @@ static int tty_open(ScrCaps *caps)
     if (!redirected && (tc.seqs & SQ_ASK))
         named = (u8)(os_tty_utf8() ? CH_UTF8 : CH_AUTO);
     probing = 0;
-    tc.charset = scr_charset != CH_AUTO ? scr_charset
+    tc.charset = wanted() != CH_AUTO ? wanted()
         : named != CH_AUTO ? named : CH_ASCII;
     told = caps;
     *caps = tc;
