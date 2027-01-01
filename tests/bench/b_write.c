@@ -1039,6 +1039,10 @@ int main(int argc, char **argv)
         return 0;
     }
     if (place) {
+        /* Or a slice of spelling would be counted into one of the rows. Without
+         * a dictionary the command would ask for a key. */
+        if (wr_spell_marks_on())
+            cmd(CMD_VIEW_SPELLING, NULL);
         status();
         fields();
         tui_shutdown();

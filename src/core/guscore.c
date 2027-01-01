@@ -219,22 +219,32 @@ int gus_atoi(const char *s, i32 *v)
 /* ---- formatting ---- */
 
 typedef struct FmtOut {
-    char *buf;
-    u16 size;
-    u16 n;          /* length so far, written or not */
+    char *to, *end;
+    u16 lost;       /* what had no room */
 } FmtOut;
 
-static void fmt_putc(FmtOut *o, char c)
+/* Whole runs, not characters: the fields of the last line are formatted for
+ * every cursor key. */
+static void fmt_run(FmtOut *o, const char *s, int n)
 {
-    if (o->size > 0 && o->n < o->size - 1)
-        o->buf[o->n] = c;
-    o->n++;
+    char *t = o->to;
+    int k = (int)(o->end - t);
+
+    if (k > n)
+        k = n;
+    o->lost += (u16)(n - k);
+    while (k-- > 0)
+        *t++ = *s++;
+    o->to = t;
 }
 
 static void fmt_pad(FmtOut *o, char c, int n)
 {
-    while (n-- > 0)
-        fmt_putc(o, c);
+    for (; n > 0; n--)
+        if (o->to < o->end)
+            *o->to++ = c;
+        else
+            o->lost++;
 }
 
 static int fmt_hex(u32 v, char *buf, int upper)
@@ -262,21 +272,24 @@ u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap)
     u32 u;
     i32 v;
 
-    o.buf = buf;
-    o.size = size;
-    o.n = 0;
-    for (; *fmt; fmt++) {
-        if (*fmt != '%') {
-            fmt_putc(&o, *fmt);
-            continue;
-        }
+    o.to = o.end = buf;
+    if (size > 0)
+        o.end += size - 1;
+    o.lost = 0;
+    for (;; fmt++) {
+        for (spec = fmt; *fmt && *fmt != '%'; fmt++)
+            ;
+        if (fmt != spec)
+            fmt_run(&o, spec, (int)(fmt - spec));
+        if (!*fmt)
+            break;
         spec = fmt++;
         if (*fmt == '{') {
             for (i = one; *++fmt && *fmt != '}';)
                 if (*fmt == '|')
                     i = !one;
                 else if (i)
-                    fmt_putc(&o, *fmt);
+                    fmt_run(&o, fmt, 1);
             if (!*fmt)
                 fmt--;
             continue;
@@ -339,11 +352,8 @@ u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap)
             break;
         default:
             /* Unknown: show the text of the conversion itself. */
-            while (spec < fmt)
-                fmt_putc(&o, *spec++);
-            if (*fmt)
-                fmt_putc(&o, *fmt);
-            else
+            fmt_run(&o, spec, (int)(fmt - spec) + (*fmt != 0));
+            if (!*fmt)
                 fmt--;
             continue;
         }
@@ -351,7 +361,7 @@ u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap)
             zero = 0;
         } else if (zero) {
             if (*s == '-') {
-                fmt_putc(&o, *s++);
+                fmt_run(&o, s++, 1);
                 len--;
                 width--;
             }
@@ -359,14 +369,13 @@ u16 gus_vfmt(char *buf, u16 size, const char *fmt, va_list ap)
         } else {
             fmt_pad(&o, ' ', width - len);
         }
-        for (i = 0; i < len; i++)
-            fmt_putc(&o, s[i]);
+        fmt_run(&o, s, len);
         if (left)
             fmt_pad(&o, ' ', width - len);
     }
     if (size > 0)
-        buf[o.n < size ? o.n : size - 1] = '\0';
-    return o.n;
+        *o.to = '\0';
+    return (u16)((u16)(o.to - buf) + o.lost);
 }
 
 u16 gus_fmt(char *buf, u16 size, const char *fmt, ...)

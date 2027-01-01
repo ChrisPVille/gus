@@ -23,6 +23,7 @@
 static char usual[64];          /* usual_hint(), "" if not made yet */
 static char hint[100];
 static char info[100];          /* the fields that fit, as they are shown */
+static u8 info_len;
 char tui_stat_msg[100];         /* the message or the note */
 static u8 msg_left;             /* ticks until the message goes, 0 = none */
 static u8 is_note;              /* tui_stat_msg is a note of a window, or NAME */
@@ -68,62 +69,83 @@ void tui_status_hint(const char *text)
     damage();
 }
 
-/* Puts the fields into buf that fit into room cells. Those of the lowest rank
- * are left out first. */
-static void choose(const char *text, char *buf, int room)
-{
-    const char *p;
-    char out = '0', least;
-    int n;
+#define FIELDS 12
 
+/* Puts the fields into buf that fit into room cells, and returns their length.
+ * Those of the lowest rank are left out first. For every cursor key: the text is
+ * read once. */
+static int choose(const char *text, char *buf, int room)
+{
+    const char *at[FIELDS], *p = text;
+    u8 len[FIELDS];
+    char rank[FIELDS], out = '0', least;
+    int n, i, k, first;
+
+    for (k = 0; *p && k < FIELDS; k++) {
+        rank[k] = *p++;
+        at[k] = p;
+        while ((u8)*p > '\n')
+            p++;
+        len[k] = (u8)(p - at[k]);
+        p += *p != 0;
+    }
     do {
         least = '9';
-        n = 0;
-        for (p = text; *p; p += *p == '\n') {
-            const char rank = *p++;
-
-            if (rank > out) {
-                least = GUS_MIN(least, rank);
-                while (n == 0 && *p == ' ')
-                    p++;
-                while (*p && *p != '\n' && n < (int)sizeof info - 1)
-                    buf[n++] = *p++;
+        n = first = 0;
+        for (i = 0; i < k; i++)
+            if (rank[i] > out) {
+                least = GUS_MIN(least, rank[i]);
+                if (n == 0)             /* no blanks at the beginning */
+                    for (first = i; len[i] > 0 && *at[i] == ' '; len[i]--)
+                        at[i]++;
+                n += len[i];
             }
-            while (*p && *p != '\n')
-                p++;
-        }
+        if (n <= room || least == '9')
+            break;
         out = least;
-    } while (n > room && least < '9');
+    } while (1);
+    n = 0;
+    for (i = first; i < k; i++)
+        if (rank[i] > out && n + len[i] < (int)sizeof info) {
+            memcpy(buf + n, at[i], len[i]);
+            n += len[i];
+        }
     buf[n] = 0;
+    return n;
 }
 
 void tui_status_info(const char *text)
 {
-    char buf[sizeof info];
+    char buf[sizeof info], *s, *t;
     int len, a, b, x;
 
     if (strchr(text, '\n') != NULL)
-        choose(text, buf, scr_cols() - 2);
-    else
+        len = choose(text, buf, scr_cols() - 2);
+    else {
         gus_strlcpy(buf, text, sizeof buf);
+        len = (int)strlen(buf);
+    }
     if (going && !hold)
         msg_off();
-    if (strcmp(info, buf) == 0)
-        return;
-    len = (int)strlen(buf);
+    for (s = buf, t = info; *s == *t; s++, t++)
+        if (*s == 0)
+            return;
+    a = (int)(s - buf);
     if (is_over || has_msg() || dialogs) {
         ;                       /* they cannot be seen now */
-    } else if (len == (int)strlen(info)) {
-        for (a = 0; info[a] == buf[a]; a++)     /* only what differs */
+    } else if (len == info_len) {       /* only what differs */
+        for (s = buf + len, t = info + len; *--s == *--t;)
             ;
-        for (b = len; info[b - 1] == buf[b - 1]; b--)
-            ;
+        b = (int)(s - buf) + 1;
+        memcpy(info + a, buf + a, (u16)(b - a));
         x = scr_cols() - 1 - len;
         damage_cols(x + a, GUS_MAX(x + b, 1));
+        return;
     } else {
         damage();
     }
     memcpy(info, buf, (u16)(len + 1));
+    info_len = (u8)len;
 }
 
 /* Tells a message without the marks of its keys. */
@@ -248,6 +270,16 @@ void tui_status_dialog(int open)
     damage();
 }
 
+int tui_status_dialogs(int n)
+{
+    const int was = dialogs;
+
+    dialogs = (u8)n;
+    usual[0] = 0;
+    damage();
+    return was;
+}
+
 void tui_status_key(void)
 {
     going = msg_left > 0;
@@ -280,6 +312,7 @@ int tui_status_said(void)
 void tui_status_reset(void)
 {
     hint[0] = info[0] = 0;
+    info_len = 0;
     msg_left = is_note = going = hold = dialogs = 0;
     is_over = 0;
     usual[0] = 0;
@@ -347,7 +380,7 @@ static void paint_text(const char *s, char mark, int lim, int end, ScrAttr a)
 void tui_status_paint(void)
 {
     const ScrAttr a = tui_attr(TR_STATUS);
-    const int y = scr_rows() - 1, cols = scr_cols(), len = (int)strlen(info);
+    const int y = scr_rows() - 1, cols = scr_cols(), len = info_len;
     ScrRect clip;
     int end = cols;
 
