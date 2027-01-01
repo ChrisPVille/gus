@@ -45,6 +45,11 @@ one() {
 	exec 9>&-
 }
 [ -n "$ONE" ] && { R=$ONE; one "$1"; exit 0; }
+# A program that is not there is no test passed (dependencies: see the Makefile;
+# what a target does not build is left out there, by name).
+none=
+for t in "$@"; do [ -f "$B/tests/$t" ] || none="$none $t"; done
+[ -z "$none" ] || { echo "hostrun.sh: no such test program in $B/tests:$none" >&2; echo "FAILED: tests (host)"; exit 2; }
 mkdir -p "$B/run" && R=$(mktemp -d "$B/run/results.XXXXXX") || exit 2
 trap 'rm -rf "$R"' EXIT
 trap 'exit 130' INT TERM

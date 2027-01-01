@@ -7,6 +7,11 @@
 B=$(cd "$1" && pwd); shift
 HERE=$(cd "$(dirname "$0")" && pwd)
 FPU=${CMMC_FPU:-68881}
+# A program that is not there is no test passed (dependencies: see the Makefile;
+# what a target does not build is left out there, by name).
+none=
+for t in "$@"; do [ -f "$B/tests/$t" ] || none="$none $t"; done
+[ -z "$none" ] || { echo "cmmcrun.sh: no such test program in $B/tests:$none" >&2; echo "FAILED: tests (cmmc)"; exit 2; }
 # The emulator runs as fast as one host processor allows and the tests of
 # one guest run one after the other: with CMMC_JOBS=n (default: half the
 # host's processors, at most 8) the tests are dealt out to n guests.
