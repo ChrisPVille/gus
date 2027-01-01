@@ -7,7 +7,7 @@ A note can lead to another one: choose Insert Link... in the Note menu, or write
   arrows     choose a note
   type       only notes with these words: first those with them in title or tags, then those with them in the text; #word: with this tag
 @for notes.unfilter
-  Bksp, Ctrl+U   take the last letter back, show all again
+  Bksp, Ctrl+A   take the last letter back, show all again
 @for notes.select
   Enter      go into the text
 @for notes.other notes.list

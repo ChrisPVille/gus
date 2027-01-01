@@ -445,8 +445,7 @@ static int own_command(Notes *n, u16 cmd, const TuiArg *arg)
         nt_book_refresh(&n->book, 1);
         return GE_OK;
     case CMD_NOTES_UNFILTER:
-        nt_filter(&n->book, "");
-        nt_list_changed(n);
+        nt_unfilter(n);
         return GE_OK;
     case CMD_NOTES_OTHER:
         if (n->focus == NT_LIST)

@@ -266,6 +266,8 @@ void nt_go(Notes *n, i32 row);
 int nt_select(Notes *n, const char *name);
 /* The list has changed: keeps the highlight on its note. */
 void nt_list_changed(Notes *n);
+/* Shows all notes again. */
+void nt_unfilter(Notes *n);
 void nt_damage_note(Notes *n);          /* the right pane */
 void nt_damage_foot(Notes *n);
 /* The rectangle of the note's text. */

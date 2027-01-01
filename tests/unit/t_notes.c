@@ -215,9 +215,15 @@ static void test_filter(void)
     tk_type(SK_BKSP);
     tn_settle();
     CHECK_STR(tn_titles(&nt_now->book), "Apple/Banana");
+    /* Ctrl+U has no meaning here; Ctrl+A shows all, as in Cards and Plan. */
+    CHECK(dt_sees("Ctrl+A Show all"));
     tk_type(SK_CTRL | 'U');
     tn_settle();
+    CHECK_STR(tn_titles(&nt_now->book), "Apple/Banana");
+    tk_type(SK_CTRL | 'A');
+    tn_settle();
     CHECK_STR(tn_titles(&nt_now->book), "Apple/Banana/Cherry");
+    CHECK(!dt_sees("Show all") && dt_sees("Type to find"));
     CHECK_STR(tn_sel(), "Banana");
     /* Enter comes before the filter has looked at the notes. */
     nt_filter(&nt_now->book, "ch");

@@ -76,7 +76,7 @@ keymap cua
   KC_NOTES Alt+$           notes.links
   KC_NOTES F9              notes.outline
   KC_NOTES Alt+%           notes.outline
-  KC_NOTES Ctrl+U          notes.unfilter
+  KC_NOTES Ctrl+A          notes.unfilter
   KC_NOTES Ctrl+R          notes.refresh
   KC_NOTES Ctrl+F          notes.search
   KC_EDIT  Shift+F9        notes.check
@@ -125,6 +125,7 @@ string STR_NT_TAGS "Tags: %s"
 string STR_NT_BACK "Linked from: %s"
 string STR_NT_INFO "Par%4lu Ln%2u Col%3u %-7s %s%c"
 string STR_NT_HINT_LIST "Type to find  ~%s~ Edit  ~%s~ New  ~%s~ Delete  ~%s~ Tags"
+string STR_NT_HINT_FIND "~Bksp~ Last letter back  ~%s~ Edit  ~%s~ Show all"
 string STR_NT_HINT_EDIT "~%s~ List  ~%s~ Follow link  ~%s~ Outline  ~%s~ Tags"
 string STR_NT_HINT_OUT "~%s~ Edit  ~%s~ Text  ~%s~ Raise  ~%s~ Lower"
 

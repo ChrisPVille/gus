@@ -906,7 +906,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** One rule for all fields.
 **Suggestion:** Select the content of every dialog field when it gets the focus, so typing replaces it.
 **Confidence:** high
-**Done (Phase 2A):** What is in a field is selected whenever it gets the focus, also after an error message, and typing takes its place (t_tui_dlg, t_recform, t_calc_ui).
+**Done (Phase 2A):** What is in a field is selected whenever it gets the focus, also after an error message, and typing takes its place (t_tui_dlg, t_recform, t_calc_ui). Ctrl+U no longer clears the Find line of Notes: Ctrl+A shows all notes, as in Cards and Plan (t_notes: test_filter).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 

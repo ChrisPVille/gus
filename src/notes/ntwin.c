@@ -78,24 +78,28 @@ static void put_cursor(Notes *n)
 
 static void hint(Notes *n)
 {
-    static const u16 cmds[3][4] = {
+    static const u16 cmds[4][4] = {
         { CMD_NOTES_SELECT, CMD_FILE_NEW, CMD_NOTES_DELETE,
           CMD_NOTES_TAGS },
         { CMD_NOTES_OTHER, CMD_NOTES_FOLLOW, CMD_NOTES_OUTLINE,
           CMD_NOTES_TAGS },
         { CMD_NOTES_SELECT, CMD_NOTES_OUTLINE, CMD_PARA_PROMOTE,
-          CMD_PARA_DEMOTE }
+          CMD_PARA_DEMOTE },
+        /* the list, while there are words to find */
+        { CMD_NOTES_SELECT, CMD_NOTES_UNFILTER, 0, 0 }
     };
-    static const u16 text[3] = {
-        STR_NT_HINT_LIST, STR_NT_HINT_EDIT, STR_NT_HINT_OUT
+    static const u16 text[4] = {
+        STR_NT_HINT_LIST, STR_NT_HINT_EDIT, STR_NT_HINT_OUT, STR_NT_HINT_FIND
     };
+    const int what = n->focus == NT_LIST && n->book.filter[0] ? 3 : n->focus;
     const int context = n->focus == NT_EDIT ? KC_EDIT : KC_NOTES;
     char key[4][12], buf[100];
     int i;
 
     for (i = 0; i < 4; i++)
-        tui_key_label(cmds[n->focus][i], context, key[i], sizeof key[i]);
-    gus_fmt(buf, sizeof buf, tui_str(text[n->focus]), key[0], key[1], key[2],
+        if (cmds[what][i] != 0)
+            tui_key_label(cmds[what][i], context, key[i], sizeof key[i]);
+    gus_fmt(buf, sizeof buf, tui_str(text[what]), key[0], key[1], key[2],
             key[3]);
     tui_status_hint(buf);
 }
@@ -171,14 +175,21 @@ int nt_select(Notes *n, const char *name)
         gus_strlcpy(n->want, name, sizeof n->want);
         return GE_NOTFOUND;
     }
-    if (n->book.filter[0]) {    /* it may hide the note */
-        nt_filter(&n->book, "");
-        nt_list_changed(n);
-    }
+    if (n->book.filter[0])      /* it may hide the note */
+        nt_unfilter(n);
     row = nt_row_of(&n->book, id);
     n->want[0] = 0;
     nt_go(n, row);
     return GE_OK;
+}
+
+/* Shows all notes again. */
+void nt_unfilter(Notes *n)
+{
+    nt_filter(&n->book, "");
+    nt_list_changed(n);
+    if (tui_win_active() == n->win)
+        hint(n);
 }
 
 /* ================= painting ================= */
@@ -413,6 +424,8 @@ static void type_filter(Notes *n, u16 key)
         text[len + 1] = 0;
     }
     nt_filter(&n->book, text);
+    if (len == 0 || text[0] == 0)
+        hint(n);
     n->cur = n->top = 0;
     damage_head(n);
     if (text[0] == 0)
