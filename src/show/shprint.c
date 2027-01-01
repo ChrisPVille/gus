@@ -5,6 +5,7 @@
  * canvas of cells that shcell.c draws slides on, as on the screen; its rows
  * are then printed from the top to the bottom. */
 #include "sh_int.h"
+#include "app_int.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -591,7 +592,10 @@ static int export_to(ShWin *w, const char *path, int fmt, u16 form)
     }
     rc = sh_to_text(&tx, w->w.d->tx);
     if (rc == GE_OK) {
+        app_tell_begin(tui_str(STR_WR_EXPORT), tui_str(STR_DOC_WRITING),
+                       tx_len(tx->text));
         rc = wr_write_file(tx, path, fmt, 72);
+        app_tell_end();
         tx_doc_free(tx);
     }
     if (rc != GE_OK)

@@ -108,10 +108,10 @@ static int links_again(CaWin *w)
 
     ca_begin(&e, w->d->doc);
     e.rc = GUS_MIN(e.rc, 0);
-    tui_status_msg(tui_str(STR_CX_LINK_READING));
-    tui_update();
+    tui_progress_begin(tui_cmd_title(CMD_CALC_LINKS), tui_str(STR_CX_LINK_READING));
     (void)ca_link_refresh(&e, doc_path(w->d->doc), &read, &missing);
     (void)ca_query_refresh(&e, &n);
+    tui_progress_end();
     rc = ca_changed_rc(w, ca_end(&e));
     if (rc == GE_OK)
         tui_status_msgf(tui_str(read + missing + n == 0 ? STR_CX_LINK_NONE

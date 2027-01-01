@@ -356,6 +356,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** This.
 **Keep:** One search over everything, with the hints inside the dialog.
 **Confidence:** high
+**Done (Phase 2A):** opening, importing, exporting, packets and the manual now show the same progress box as saving, sorting and printing did, and Esc stops them; it comes only for work of more than a second and is painted at most four times a second (`t_tell`, `t_tui_std`, golden screen `progress_vt100`).
 - [ ] Accept  - [ ] Reject  - [x] Already known
 **Owner's notes:** We may want to consider progress bars here and in any long operations that open if it takes more than set time like 2 seconds. Probably need a general scrub through long operations to understand where that makes sense, search, save, open, etc.
 

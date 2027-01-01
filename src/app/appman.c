@@ -184,6 +184,8 @@ static int put_in_order(Manual *m)
     for (i = 0; i < n && r == GE_OK; i++) {
         m->order[m->nplaced++] = chapters[i];
         r = place_chapter(m, (u16)(m->nplaced - 1));
+        if (r == GE_OK)
+            r = tui_progress_update((u16)((u32)m->nplaced * 1000 / m->n));
     }
     /* Whatever nobody leads to. */
     for (i = 0; i < m->n && r == GE_OK; i++)

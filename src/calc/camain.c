@@ -4,6 +4,7 @@
 #include "gusfind.h"
 #include "gusshow.h"
 #include "ca_more.h"
+#include "app_int.h"
 #include "gusres.h"
 
 #define TICK_MS 240             /* between looks at a document's journal */
@@ -82,12 +83,21 @@ int ca_import(const char *path)
         rc = f < 0 ? f : GE_OK;
         if (rc == GE_OK) {
             io_rd_file(&r, f, buf, BUF);
+            r.tell = app_tell;
+            app_tell_begin(tui_str(STR_CA_IMPORT), tui_str(STR_DOC_READING),
+                           app_open_size(f));
 #ifndef GUS_DOS
             if (fmt >= CF_WK1 && fmt <= CF_SC)
                 rc = ca_other_book(&b, &r, fmt, &im);
             else
 #endif
             rc = ca_import_book(&b, &r, fmt == CF_TSV ? '\t' : 0);
+            app_tell_end();
+            if (io_rd_err(&r) == GE_CANCEL) {
+                if (rc == GE_OK || rc == GE_TOOBIG)
+                    ca_book_free(b);
+                rc = GE_CANCEL;
+            }
             os_close(f);
         }
         mem_pfree(buf);

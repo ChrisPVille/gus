@@ -303,8 +303,10 @@ int app_doc_progress(int what, u16 permille)
         return 0;
     }
     if (!open)
-        tui_progress_begin(tui_str(STR_DOC_SAVE),
+        tui_progress_begin(tui_str(what == DOC_P_OPEN ? STR_DOC_OPEN
+                                   : STR_DOC_SAVE),
                            tui_str(what == DOC_P_SAVE ? STR_DOC_SAVING
+                                   : what == DOC_P_OPEN ? STR_DOC_READING
                                    : what == DOC_P_REPLAY ? STR_DOC_REPLAY
                                    : what == DOC_P_VERSION ? STR_DOC_VERSION
                                    : STR_DOC_SHRINK));

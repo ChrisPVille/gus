@@ -9,7 +9,10 @@
 #include <string.h>
 
 #define MSG_BYTES 600           /* longest text of tui_msgboxf */
-#define PROGRESS_MS 300         /* L3: what takes less shows no box */
+#define PROGRESS_MS 300         /* L3: what takes less shows no box, */
+#define REST_MS 1000            /* nor what will be over so soon, */
+#define SURE_MS 2000            /* unless it has taken so long */
+#define PAINT_MS 250            /* between two changes of the bar */
 
 int tui_wrap(const char *s, int width, const char **next)
 {
@@ -215,7 +218,7 @@ int tui_pick(const char *title, const char *const *items, int n, int sel)
 static struct {
     TuiDlg *d;                  /* NULL until the box is shown */
     char title[TW_TITLE_MAX], text[60];
-    u32 start;
+    u32 start, painted;
     u8 depth;                   /* begins without end */
     u8 failed;                  /* no memory for the box */
     u8 cancelled;
@@ -275,8 +278,18 @@ static void read_keys(void)
     }
 }
 
+/* 1 if the box is not worth it yet: the task is young, or nearly over. */
+static int too_soon(u16 permille)
+{
+    const u32 t = os_ticks() - prog.start;
+
+    return t < PROGRESS_MS ||
+        (t < SURE_MS && permille > 0 && permille <= 1000 &&
+         t * (u32)(1000 - permille) < (u32)REST_MS * permille);
+}
+
 /* Some tasks call this after every slice of 20 ms: it only touches the box
- * when the number in it changes.
+ * when the number in it changes, and then a few times a second.
  * Reads the input itself instead of running the event loop, so that it can
  * be used in commands, dialogs and idle work alike. Until the box is there
  * nothing is read: the terminal keeps what the user types ahead during short
@@ -286,12 +299,15 @@ int tui_progress_update(u16 permille)
     if (prog.depth == 0)
         return GE_OK;
     if (prog.d == NULL && !prog.failed) {
-        if (os_ticks() - prog.start < PROGRESS_MS)
+        if (too_soon(permille))
             return GE_OK;
         show_progress();
     }
     read_keys();
-    if (prog.d != NULL && permille / 10 != prog.percent) {
+    if (prog.d != NULL && permille / 10 != prog.percent &&
+        (prog.percent == 255 || tui_linear ||
+         os_ticks() - prog.painted >= PAINT_MS)) {
+        prog.painted = os_ticks();
         if (tui_linear && permille / 250 != prog.percent / 25 && permille > 0)
             tui_sayf("%s %u %%", prog.text, permille / 250 * 25);
         prog.percent = (u8)(permille / 10);

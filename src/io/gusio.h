@@ -25,7 +25,12 @@ typedef struct IoRd {
     u8 sum_on;
     GusSum sum;         /* see io_rd_sum */
     u16 sum_from;       /* first byte in the buffer that sum lacks */
+    int (*tell)(u32 at);        /* see below; NULL after io_rd_file */
 } IoRd;
+
+/* Progress: if set, tell is called with the offset in the stream when a buffer
+ * of a file has been read, or written. Nonzero ends the stream with
+ * GE_CANCEL. */
 
 /* Reads from an open file through buf (cap >= 16). For files as
  * long as documents 8 KB at an even address, a multiple of 4: on the CMMC-68
@@ -68,6 +73,7 @@ typedef struct IoWr {
     u8 sum_on;
     GusSum sum;         /* see io_wr_sum */
     u16 sum_from;       /* first byte in the buffer that sum lacks */
+    int (*tell)(u32 at);
 } IoWr;
 
 void io_wr_file(IoWr *w, OsFile f, u8 *buf, u16 cap);

@@ -189,6 +189,7 @@ typedef struct Doc Doc;
 #define DOC_P_REPLAY 2      /* recovering work: GE_CANCEL from doc_open */
 #define DOC_P_VERSION 3     /* reading a version: GE_CANCEL */
 #define DOC_P_SHRINK 4      /* making the journal smaller */
+#define DOC_P_OPEN 5        /* reading the file: GE_CANCEL from doc_open */
 typedef int (*DocProgress)(int what, u16 permille);
 void doc_progress_set(DocProgress fn);      /* NULL: none, as in batch */
 

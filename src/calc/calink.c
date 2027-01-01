@@ -6,6 +6,7 @@
 #include "ca_rule.h"
 #include "caop.h"
 #include "gusos.h"
+#include "gustui.h"
 
 #define AREAS 60                /* parts of a sheet that formulas read */
 #define SOURCES 4
@@ -268,6 +269,10 @@ int ca_link_refresh(CaEdit *e, const char *home, u16 *read, u16 *missing)
         if (seen[id] || b->sheet[id] == NULL ||
             path_of(b, id, home, path) != GE_OK)
             continue;
+        if (tui_progress_update((u16)(id * 1000U / CA_SHEETS)) != GE_OK) {
+            e->rc = GE_CANCEL;
+            break;
+        }
         model = NULL;
         memset(&st, 0, sizeof st);
         rc = os_stat(path, &st);

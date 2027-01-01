@@ -364,6 +364,8 @@ int sy_file_sum(const char *path, u32 *sum, u32 *size, int *text, IoWr *w)
         *size += k;
         if (w != NULL)
             io_write(w, buf, k);
+        if (sy_tell != NULL && sy_tell(*size) != 0)
+            rc = GE_CANCEL;
     }
     mem_pfree(buf);
     os_close(f);

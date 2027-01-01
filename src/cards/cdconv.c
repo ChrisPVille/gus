@@ -6,6 +6,7 @@
 #include <string.h>
 
 #define BUF 4096U
+#define CARD_BYTES 200          /* of a contact in a file, about */
 
 int cd_format(const char *name)
 {
@@ -14,18 +15,10 @@ int cd_format(const char *name)
         : rec_print_driver(name) != NULL ? CD_PAGES : CD_NONE;
 }
 
-static int show_step(void *ctx, u16 added)
-{
-    (void)ctx;
-    /* The end is not known: the bar fills again and again. */
-    return (added & 15) == 0 ? tui_progress_update((u16)(added % 1000))
-        : GE_OK;
-}
-
 int cd_import(Doc *d, OsFile f, int fmt, int ui, u16 *added, u16 *unknown)
 {
     u8 *buf = (u8 *)mem_palloc(BUF);
-    RecStepFn step = ui ? show_step : (RecStepFn)0;
+    RecStepFn step = ui ? app_tell_step : (RecStepFn)0;
     IoRd r;
     int rc;
 
@@ -34,12 +27,13 @@ int cd_import(Doc *d, OsFile f, int fmt, int ui, u16 *added, u16 *unknown)
         return GE_NOMEM;
     io_rd_file(&r, f, buf, BUF);
     if (ui)
-        tui_progress_begin(tui_str(STR_CD_IMPORT), tui_str(STR_CD_IMPORTING));
+        app_tell_begin(tui_str(STR_CD_IMPORT), tui_str(STR_CD_IMPORTING),
+                       app_open_size(f));
     doc_undo_break(d);
-    rc = fmt == CD_CSV ? rec_csv_read(d, &r, added, unknown, step, NULL)
-        : cd_vcard_read(d, &r, added, step, NULL);
+    rc = fmt == CD_CSV ? rec_csv_read(d, &r, added, unknown, step, &r)
+        : cd_vcard_read(d, &r, added, step, &r);
     if (ui)
-        tui_progress_end();
+        app_tell_end();
     mem_pfree(buf);
     return rc;
 }
@@ -56,6 +50,11 @@ int cd_export(RecView *v, OsFile f, const char *fmt, int kind, int ui)
     if (buf == NULL)
         return GE_NOMEM;
     io_wr_file(&w, f, buf, BUF);
+    if (ui && cd_format(fmt) != CD_PAGES) {     /* those have their own */
+        app_tell_begin(tui_str(STR_CD_EXPORT), tui_str(STR_DOC_WRITING),
+                       (u32)rec_view_count(v) * CARD_BYTES);
+        w.tell = app_tell;
+    }
     switch (cd_format(fmt)) {
     case CD_CSV:
         rc = rec_csv_write(v, &w, os_names_83());
@@ -74,6 +73,7 @@ int cd_export(RecView *v, OsFile f, const char *fmt, int kind, int ui)
     }
     if (rc == GE_OK)
         rc = io_flush(&w);
+    app_tell_end();
     mem_pfree(buf);
     return rc;
 }

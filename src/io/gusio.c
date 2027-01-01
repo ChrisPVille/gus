@@ -14,21 +14,14 @@ void io_rd_file(IoRd *r, OsFile f, u8 *buf, u16 cap)
     r->eof = r->whole = 0;
     r->sum_on = 0;
     r->sum_from = 0;
+    r->tell = NULL;
 }
 
 void io_rd_mem(IoRd *r, const u8 *data, u16 n)
 {
-    r->f = -1;
-    r->buf = NULL;
+    io_rd_file(r, -1, NULL, n);
     r->data = data;
-    r->cap = n;
-    r->pos = 0;
     r->len = n;
-    r->offset = 0;
-    r->err = GE_OK;
-    r->eof = r->whole = 0;
-    r->sum_on = 0;
-    r->sum_from = 0;
 }
 
 /* Adds the delivered bytes that are still in the buffer to the checksum. */
@@ -75,6 +68,10 @@ static int rd_fill(IoRd *r)
     }
     if (n == 0) {
         r->eof = 1;
+        return 0;
+    }
+    if (r->tell != NULL && r->tell(r->offset) != 0) {
+        r->err = GE_CANCEL;
         return 0;
     }
     r->len = (u16)n;
@@ -200,6 +197,7 @@ void io_wr_file(IoWr *w, OsFile f, u8 *buf, u16 cap)
     w->err = GE_OK;
     w->sum_on = 0;
     w->sum_from = 0;
+    w->tell = NULL;
 }
 
 void io_wr_mem(IoWr *w, u8 *buf, u16 cap)
@@ -237,6 +235,8 @@ int io_flush(IoWr *w)
 
         if (n < 0)
             w->err = n;
+        else if (w->tell != NULL && w->tell(w->total) != 0)
+            w->err = GE_CANCEL;
         w->len = w->sum_from = 0;
     }
     return w->err;

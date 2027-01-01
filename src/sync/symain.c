@@ -177,16 +177,11 @@ static void show_summary(char *text, const IoWr *w)
     tui_dlg_free(d);
 }
 
-static void working(void)
-{
-    tui_status_msg(tui_str(STR_SY_WORKING));
-    tui_update();
-}
-
 int sync_export_ask(const char *dir, const char *const *doc, int n)
 {
     char peer[SY_NAME], path[GUS_PATH_MAX], name[16], *text;
     const char *topic = tui_help_context("sync");
+    u32 size = 0;
     IoWr w;
     int rc = 0, i, k;
 
@@ -209,13 +204,19 @@ int sync_export_ask(const char *dir, const char *const *doc, int n)
         goto done;
     }
     io_wr_mem(&w, (u8 *)text, SUMMARY - 1);
-    working();
+    for (i = 0; i < n; i++)
+        size += app_file_size(doc[i]);
+    app_tell_begin(tui_str(STR_SY_EXPORT), tui_str(STR_SY_WORKING), size);
+    sy_tell = app_tell;
     rc = sync_export(path, peer, doc, n, 0, &w);
-    if (rc != GE_OK)
-        tui_error(tui_str(STR_SY_EXPORT), rc);
-    else
+    sy_tell = NULL;
+    app_tell_end();
+    if (rc == GE_OK)
         app_notifyf(tui_str(STR_SY_MADE), peer, os_path_base(path));
-    show_summary(text, &w);
+    else if (rc != GE_CANCEL)
+        tui_error(tui_str(STR_SY_EXPORT), rc);
+    if (rc != GE_CANCEL)
+        show_summary(text, &w);
     mem_pfree(text);
     rc = 1;
 done:
@@ -248,13 +249,16 @@ static int import_ask(const char *path)
                                    sizeof dir) == IDOK &&
         doc_finish_all() != GE_CANCEL) {
         io_wr_mem(&w, (u8 *)text, SUMMARY - 1);
-        working();
+        app_tell_begin(tui_str(STR_SY_IMPORT), tui_str(STR_SY_WORKING),
+                       app_file_size(path));
         rc = sync_import(path, dir, &w);
-        if (rc != GE_OK && w.len == 0)
+        app_tell_end();
+        if (rc != GE_OK && rc != GE_CANCEL && w.len == 0)
             tui_error(tui_str(STR_SY_IMPORT), rc);
         else if (rc == GE_OK)
             app_notifyf(tui_str(STR_SY_MERGED), in.from);
-        show_summary(text, &w);
+        if (rc != GE_CANCEL || w.len > 0)
+            show_summary(text, &w);
     }
     mem_pfree(text);
     tui_help_context(topic);

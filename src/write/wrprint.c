@@ -322,12 +322,13 @@ static int export_to(WrWin *w, const char *path, int fmt, int width, int view)
         o.view = (u8)view;
         return wr_print_start(w->d, &o);
     }
+    app_tell_begin(tui_str(STR_WR_EXPORT), tui_str(STR_DOC_WRITING),
+                   tx_len(w->d->tx->text));
     rc = tx_sug_count(w->d->tx) == 0 && !wr_is_book(w->d->tx) ? GE_OK
-         : wr_out_copy(&copy, w->d, view, 1, NULL);
-    if (rc == GE_CANCEL)
-        return rc;
+         : wr_out_copy(&copy, w->d, view, 1, tui_progress_update);
     if (rc == GE_OK)
         rc = wr_write_file(copy != NULL ? copy : w->d->tx, path, fmt, width);
+    app_tell_end();
     if (copy != NULL)
         tx_doc_free(copy);
     if (rc != GE_OK)

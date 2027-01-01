@@ -677,7 +677,9 @@ i32 tui_today(void);
 /* The command palette (TK-7): type part of a command's name or title,
  * choose, run. */
 void tui_palette(void);
-/* Progress for foreground tasks (L3): begin shows a box after 300 ms;
+/* Progress for foreground tasks (L3): begin shows a box after 300 ms, or not at
+ * all if the rest will take less than a second; the bar moves at most four times
+ * a second. What reads or writes a file: app_tell_begin() in app_int.h.
  * update returns GE_CANCEL once the user pressed Esc. Other keys typed under
  * the box (up to 64) are kept, and go in order to the window that was active at
  * the beginning, once the loop runs again. If then a dialog or another window

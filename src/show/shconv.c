@@ -4,6 +4,7 @@
  * slides, what is below them the bullets. If it has one heading 1, which then
  * is the title of the whole, the slides are the headings 2. */
 #include "sh_int.h"
+#include "app_int.h"
 #include <string.h>
 
 #define FILE_BUF 4096U
@@ -352,7 +353,14 @@ int sh_read_file(TxDoc **out, const char *path, int fmt)
     buf = (u8 *)mem_palloc(FILE_BUF);
     if (buf != NULL) {
         io_rd_file(&r, f, buf, FILE_BUF);
+        r.tell = app_tell;
         rc = sh_read(out, &r, fmt);
+        if (io_rd_err(&r) == GE_CANCEL) {
+            if (rc == GE_OK)
+                tx_doc_free(*out);
+            *out = NULL;
+            rc = GE_CANCEL;
+        }
         mem_pfree(buf);
     }
     os_close(f);
