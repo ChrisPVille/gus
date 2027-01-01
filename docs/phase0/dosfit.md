@@ -168,7 +168,9 @@ Without gates the resident part would be 222,882.
 wlink 2.0 gives up with E2025 at 2,400 vectors, a leftover of a smaller table;
 the overlay manager itself goes on to 64 KB, 6,500 vectors. `tools/wlinkfix.py`
 makes a copy with the limit raised in `.tools/ow-gus` (`docs/BUILD.md`). It
-knows the official file by its sum and changes nothing else. `tests/overlay`
+knows the official file by its sum. It also takes out a fault: shortening far
+calls, wlink compared offsets of two different sections and could write 36h over
+a byte of code. `tests/overlay`
 links and runs a program with more vectors than that. E2083 is another
 limit, a true one: the vectors, the table and the last packed segment have to
 lie in 64 KB.

@@ -721,8 +721,8 @@ flowchart TB
 How it is linked (DR-20):
 
 - The official `wlink` refuses more than about 2,300 overlay vectors.
-  `tools/wlinkfix.py` makes a copy with that check taken out, in `.tools/ow-gus`; the official
-  files stay as they are.
+  `tools/wlinkfix.py` makes a copy with that check taken out, in `.tools/ow-gus`, and without a
+  fault that could spoil a byte of overlaid code; the official files stay as they are.
 - `tools/mk/ovl.py` compiles the hot functions of a module apart from the cold ones, joins small
   cold sections of a directory, and gives each section one gate in place of a vector for each of its
   functions.
