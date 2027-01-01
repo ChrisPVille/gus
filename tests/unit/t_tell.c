@@ -135,6 +135,44 @@ static void test_streams(void)
     os_close(f);
 }
 
+/* The same for a stream of characters, which has a loop of its own. */
+static void test_chars(void)
+{
+    static u8 buf[1024];
+    IoRd r;
+    OsFile f;
+    int i;
+
+    put("u.txt", "", "caf\303\251 #\n", 400, "");
+    f = os_open("u.txt", OS_RD);
+    io_rd_file(&r, f, buf, 64);
+    r.tell = tell;
+    io_rd_import(&r);
+    calls = 0;
+    stop_at = 4;
+    for (i = 0; io_getc(&r) >= 0; i++)
+        CHECK(told < 3 * 64);
+    CHECK(i > 64 && i < 3 * 64);
+    CHECK_EQ(io_rd_err(&r), GE_CANCEL);
+    CHECK_EQ(calls, 4);
+
+    /* At the beginning of a big buffer: it is not nearly over. */
+    os_seek(f, 0, OS_SEEK_SET);
+    io_rd_file(&r, f, buf, sizeof buf);
+    io_rd_import(&r);
+    CHECK_EQ(io_getc(&r), 'c');
+    start();
+    box();
+    app_tell_begin("x", "y", 4000);
+    os_sleep(300);
+    CHECK_EQ(app_tell_step(&r, 16), GE_OK);
+    CHECK(!dt_sees(" 99%"));
+    app_tell_end();
+    tui_progress_end();
+    stop();
+    os_close(f);
+}
+
 static void test_tell(void)
 {
     start();
@@ -417,6 +455,7 @@ int main(int argc, char **argv)
 {
     dt_main(argc, argv);
     GT_RUN(test_streams);
+    GT_RUN(test_chars);
     GT_RUN(test_tell);
     GT_RUN(test_open);
     GT_RUN(test_write);
