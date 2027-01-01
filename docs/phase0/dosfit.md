@@ -289,7 +289,10 @@ Measured on 2027-01-01 with 2a82f9a. No function moved, so the loads stayed the 
 | CRC-32 with two tables of 16 entries in place of one of 256 | 198,402 |
 
 The deepest stack in `make smoke-dos` is 3,756 of 10,240 bytes, before and after (measured with
-a private copy of emu2 that notes the lowest SP).
+a private copy of emu2 that notes the lowest SP). None of the buffers is on that path, Changes
+for Another Machine in Desk. The deepest path through one of them is 3,198 bytes, when Desk moves a file to
+the trash. Added up instead along all direct calls, with long file names (emu2 has none) and memory that is
+swapped out, the frames give at most 5.2 KB for any of them; calls by pointer are not in that sum.
 
 ## Where the bytes were
 
@@ -444,8 +447,8 @@ pauses.
 7. A new module needs a place in `tools/mk/ovl.mk` (see "A new file"). Give it a
    section unless rule 5 or 6 applies. Join modules that always work together.
 8. Static data is always resident, also that of overlaid modules. Take large
-   buffers from gusmem while they are needed. One of up to 256 bytes that is not kept
-   between calls goes on the stack.
+   buffers from gusmem while they are needed. One of up to 300 bytes that is not kept
+   between calls goes on the stack (see `docs/CODING.md`).
 9. GUS.EXE has no stack checks. The unit tests have them.
 
 ## Known weak points

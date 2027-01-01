@@ -314,7 +314,7 @@ static int text_row(View *v, u32 off, u32 end, u8 *out, int width)
 static void view_paint(TuiWin *w)
 {
     View *v = (View *)tui_win_data(w);
-    u8 out[260];
+    u8 out[256];
     int y, y1, i, n, width = GUS_MIN(tui_win_width(w), 255);
     ScrAttr a = tui_attr(TR_TEXT);
 
