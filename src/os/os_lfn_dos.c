@@ -1,4 +1,4 @@
-/* os_lfn.c -- long file names under DOS: see os_lfn.h. */
+/* os_lfn_dos.c -- long file names under DOS: see os_lfn.h. */
 #include "os_lfn.h"
 #include "guscore.h"
 #include <string.h>

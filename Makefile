@@ -145,6 +145,8 @@ $(KITTESTS:%=$(B)/cmmc/tests/%): $(B)/cmmc/tests/%: tests/unit/%.c $(KITM) $(B)/
 $(B)/cmmc/tests/%: tests/unit/%.c $(B)/cmmc/libgus.a
 	@mkdir -p $(dir $@)
 	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $< $(B)/cmmc/libgus.a
+# This test has code for DOS in it.
+$(B)/host/tests/t_lfn $(B)/cmmc/tests/t_lfn: src/os/os_lfn_dos.c
 # Benchmarks: make build/cmmc/bench/b_x, run with tools/rig/simrun.py.
 $(B)/cmmc/bench/%: tests/bench/%.c $(B)/cmmc/libgus.a
 	@mkdir -p $(dir $@)

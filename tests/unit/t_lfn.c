@@ -1,4 +1,4 @@
-/* t_lfn.c -- long file names under DOS (os_lfn.c). The functions are called with
+/* t_lfn.c -- long file names under DOS (os_lfn_dos.c). The functions are called with
  * the registers of the documented interface; here a small DOS stands behind it
  * that checks them and holds a few files. Under DOS itself: whether the system
  * has them, and that names work as it says. */
@@ -10,6 +10,7 @@
 #include <string.h>
 
 #ifndef GUS_DOS
+#include "os_lfn_dos.c"        /* which only the library for DOS has */
 
 #define NONE 0                  /* no such function: as DOS 6 answers */
 #define OLDER 1                 /* DOS 3: leaves the registers as they are */

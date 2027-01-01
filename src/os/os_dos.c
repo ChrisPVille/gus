@@ -22,7 +22,7 @@ static u8 fd_flags[MAX_FDS];
 typedef struct Search { struct find_t ft; u8 first; } Search;
 /* Those in progress. Not from the heap, which gusmem may have
  * used up. With long names DOS keeps them itself and OsDir.impl has what it
- * calls them: then it is the room for os_lfn.c. */
+ * calls them: then it is the room for os_lfn_dos.c. */
 #define MAX_DIRS 6
 static union {
     struct { Search s; u8 used; } d[MAX_DIRS];
