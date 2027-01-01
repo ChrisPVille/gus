@@ -1,6 +1,7 @@
 #!/bin/sh
 # hostrun.sh <builddir> <test>... -- run unit tests on the build host.
-# Each test runs in its own scratch directory. Exit status 1 if any failed.
+# Each test runs in its own scratch directory, HOST_JOBS of them at a time.
+# Exit status 1 if any failed.
 #
 # hostrun.sh --try <builddir> <program> [<argument>...] -- run gus, a test or a
 # benchmark of <builddir> by hand, in the current directory, but with the
@@ -10,6 +11,7 @@
 #
 # Neither ever touches ~/.gus or ~/gus: HOME and TMPDIR lie in <builddir>.
 try=; [ "$1" = --try ] && { try=1; shift; }
+ONE=; [ "$1" = --one ] && { ONE=$2; shift 2; }
 B=$(cd "$1" && pwd) || exit 2; shift
 GUS_TOP=${GUS_TOP:-$(cd "$(dirname "$0")/../.." && pwd)}; export GUS_TOP
 # The compiled help file, as if installed.
@@ -23,15 +25,33 @@ if [ -n "$try" ]; then
 	done
 	echo "hostrun.sh: no program $p in $B" >&2; exit 2
 fi
-fail=0
-for t in "$@"; do
-	d="$B/run/$t"; rm -rf "$d"; mkdir -p "$d/home" "$d/tmp"
+# The tests do not depend on one another: HOST_JOBS of them run at a time (default:
+# the number of processors; 1: one after the other). What they say comes in the order
+# of the command line.
+J=${HOST_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
+case $J in ''|*[!0-9]*|0*) echo "hostrun.sh: HOST_JOBS=$J is no number from 1 on" >&2; exit 2;; esac
+one() {
+	t=$1; d="$B/run/$t"
+	# Another run with this build directory waits here until its turn.
+	exec 9> "$B/run/$t.lock"; command -v flock > /dev/null && flock 9
+	rm -rf "$d"; mkdir -p "$d/home" "$d/tmp"
 	HOME=$d/home TMPDIR=$d/tmp
-	if (cd "$d" && "$B/tests/$t" > out.txt 2>&1); then
-		tail -n 1 "$d/out.txt"
+	if (cd "$d" && "$B/tests/$t" > out.txt 2>&1 9>&-); then
+		tail -n 1 "$d/out.txt" > "$R/$t"
 	else
-		cat "$d/out.txt"; echo "FAILED: $t (host)"; fail=1
+		{ cat "$d/out.txt"; echo "FAILED: $t (host)"; } > "$R/$t"
+		: > "$R/failed"
 	fi
+	exec 9>&-
+}
+[ -n "$ONE" ] && { R=$ONE; one "$1"; exit 0; }
+mkdir -p "$B/run" && R=$(mktemp -d "$B/run/results.XXXXXX") || exit 2
+trap 'rm -rf "$R"' EXIT
+trap 'exit 130' INT TERM
+[ "$J" -gt 1 ] && printf '%s\n' "$@" | xargs -P "$J" -n 1 "$0" --one "$R" "$B"
+for t in "$@"; do
+	[ "$J" -gt 1 ] || one "$t"
+	cat "$R/$t" || { echo "FAILED: $t (host)"; : > "$R/failed"; }
 done
-[ $fail -eq 0 ] && echo "host: all $# tests passed"
-exit $fail
+[ -e "$R/failed" ] && exit 1
+echo "host: all $# tests passed"

@@ -158,7 +158,7 @@ Without it the machine is faster than the real one.
 
 | Command | What | Time |
 |---|---|---:|
-| `make test` | unit tests on this machine | 3 to 6 min |
+| `make test` | unit tests on this machine | 32 s with 32 processors, 7 min one after the other |
 | `make test-dos` | the same under emu2 | 3 min |
 | `make test-cmmc` | the same in NetBSD in the emulator | 10 min |
 | `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |
@@ -170,8 +170,20 @@ Without it the machine is faster than the real one.
 | `make gate-g1` | a 20-page report on all three, and the budgets for speed | 20 s |
 | `make gate-g2` | a week of work and 15 vignettes on all three, four users on one CMMC-68, power cuts; `G2_JOBS` legs at a time | 11 min with 16 |
 
-Measured with 16 jobs while other work kept the machine busy. Building the tests is part of the time; they
-run one after the other. One test alone:
+Measured with 16 jobs while other work kept the machine busy. Building the tests is part of the
+time, except for `make test`.
+
+The unit tests run several at a time, each in a directory of its own. Environment variables, or
+`make HOST_JOBS=4 test`, set how many:
+
+| Variable | For | Without it |
+|---|---|---|
+| `HOST_JOBS` | `make test` | the number of processors; 1 runs one after the other |
+| `DOS_JOBS` | `make test-dos` | half the processors; never more than 8 |
+| `CMMC_JOBS` | `make test-cmmc` | half the processors; never more than 8 emulators |
+
+What the tests say comes in the same order with any number. Two runs of `make test` in one build
+directory wait for each other, test by test. One test alone:
 
     make build/host/tests/t_wr && tools/rig/hostrun.sh build/host t_wr
 
