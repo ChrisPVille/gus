@@ -58,6 +58,8 @@ struct TxStore {
     u16 npages, cap;        /* pages in use, records top has room for */
     MemH pool, pgpool;      /* reserved blocks, linked by their first word */
     u8 untidy;              /* blocks may be too small or too large */
+    u8 high;                /* there may be characters above 127, */
+    u32 high_at;            /* and the last one seen was about here */
     TxCur c;
 };
 
@@ -229,6 +231,7 @@ void tx_cmts_commit(TxDoc *d, const u8 *op, u16 n, int changes,
                     TxBody *list);
 void tx_cmts_drop(TxBody *list);
 void tx_cmts_free(TxDoc *d);
+int tx_has_high(const char *s);     /* a character above 127 */
 /* Gives d, which has no comments, the suggestions of `from`. */
 int tx_cmts_copy(TxDoc *d, const TxDoc *from);
 /* For loading: one end of a range, a comment (GE_EXISTS: there is one with

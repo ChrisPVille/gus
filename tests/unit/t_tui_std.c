@@ -1,6 +1,7 @@
 /* t_tui_std.c -- the standard dialogs: messages, prompt, list of choices,
  * files, command palette, progress. */
 #include "gus.h"
+#include "gusio.h"
 #include "gtest.h"
 #include "tui_dt.h"
 #include "tui_dlg.h"
@@ -553,6 +554,14 @@ static void test_export(void)
         { 0, 0, m_md }, { 0, 0, see_md }, { 0, 0, m_ps }, { 0, 0, see_ps },
         { 0, 0, m_ps }
     };
+    /* The set of a text, which the next dialog and the writers know. */
+    static const Step sets[] = {
+        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 },
+        { SK_DOWN, 0, 0 }, { 0, 0, see_csv },
+        { SK_ALT | 's', 0, 0 }, { ' ', 0, 0 }, { SK_HOME, 0, 0 },
+        { SK_DOWN, 0, 0 }, { SK_DOWN, 0, 0 }, { SK_ENTER, 0, 0 },
+        { SK_ENTER, 0, 0 }
+    };
     static const Step gold[] = { { 0, 0, gold_x }, { 0, "\033", 0 } };
 
     CHECK(tk_open_mem(80, 25));
@@ -576,6 +585,13 @@ static void test_export(void)
     CHECK_EQ(xp.all, 0);
     SCRIPT(printer);
     CHECK_EQ(xport("fd/out"), IDCANCEL);
+    xp.type = 0;
+    CHECK_EQ(io_text_no, IO_TEXT_UTF8);
+    SCRIPT(sets);
+    CHECK_EQ(xport("fd/out.pdf"), IDOK);
+    CHECK(chose("/fd/out.csv"));
+    CHECK_EQ(io_text_no, 2);            /* code page 437 */
+    io_text_no = IO_TEXT_UTF8;
     xp.type = 5;
     SCRIPT(size);
     CHECK_EQ(xport("fd/out"), IDOK);

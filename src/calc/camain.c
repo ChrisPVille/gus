@@ -82,6 +82,7 @@ int ca_import(const char *path)
         rc = f < 0 ? f : GE_OK;
         if (rc == GE_OK) {
             io_rd_file(&r, f, buf, BUF);
+            io_tags = 0;
 #ifndef GUS_DOS
             if (fmt >= CF_WK1 && fmt <= CF_SC)
                 rc = ca_other_book(&b, &r, fmt, &im);
@@ -104,6 +105,7 @@ int ca_import(const char *path)
                     tui_str(STR_CA_LEFT_OUT), name);
     else if (rc == GE_OK)
         app_notifyf(tui_str(STR_CA_IMPORTED), name);
+    app_import_tags();
 #ifndef GUS_DOS
     if (rc == GE_OK && im.valued)
         tui_msgboxf(tui_str(STR_CA_IMPORT), TUI_MB_OK, tui_str(STR_CX_LEFT),

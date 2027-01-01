@@ -394,6 +394,7 @@ static int read_body(GssSheet *s, IoRd *r, u16 *bad)
 {
     int rc = GE_OK;
 
+    io_rd_chars(r, IO_CH_KEEP, 0);
     while (rc == GE_OK && (rc = read_line(r, bad)) == GE_OK) {
         if (line[0] == '@')
             rc = read_style(s, line + 1, bad);

@@ -126,9 +126,12 @@ static void test_foreign(void)
     CHECK_STR(read_rtf("{\\rtf1\\ansi\\ansicpg1252 \\'e9\\'93a\\'94\\'85 "
                        "\\u8212\\'97\\u-3913 ?{\\uc2\\u233 ab}\\~x\\_y"
                        "\\emdash\\lquote s\\rquote\\par}"),
-              "@p \xe9\"a\"... --\x95\xe9 x-y--'s'\n");
+              "@p \xe9\x93" "a\x94\x85 \x97\x95\xe9 x-y\x97\x91s\x92\n");
     CHECK_STR(read_rtf("{\\rtf1\\pc \\'82\\'81\\'c4\\par}"),
               "@p \xe9\xfc-\n");
+    /* What GUS has not. */
+    CHECK_STR(read_rtf("{\\rtf1 \\u937 ?\\par}"), "@p \\{u+03a9\\}\n");
+    CHECK_EQ(io_tags, 1);
     CHECK_STR(read_rtf("{\\rtf1\\pca \\'d0\\par}"), "@p \xf0\n");
     CHECK_STR(read_rtf("{\\rtf1\\mac \\'8e\\par}"), "@p \xe9\n");
     /* Lists as Word 6 and Word 97 write them. */
@@ -277,6 +280,25 @@ static void test_tex(void)
     CHECK(has("\\end{document}\n"));
 }
 
+/* Quotes, dashes and the euro as the two have them. */
+static void test_signs(void)
+{
+    OsFile f = os_open("c.gw", OS_WR | OS_CREATE | OS_TRUNC);
+    static const char text[] = "%gus write 1\n%charset utf-8\n@p "
+        "\xE2\x80\x9Cq\xE2\x80\x9D\xE2\x80\x94 \xE2\x82\xAC \xC2\xB1 \xC3\xA9\n";
+
+    CHECK(f >= 0);
+    CHECK_EQ(os_write(f, text, sizeof text - 1), (long)sizeof text - 1);
+    os_close(f);
+    CHECK_EQ(convert("c.gw", "c.tex"), 0);
+    (void)whole("c.tex");
+    CHECK(has("\\usepackage[cp1252]{inputenc}"));
+    CHECK(has("\x93q\x94\x97 \x80 \\textpm{} \xE9"));
+    CHECK_EQ(convert("c.gw", "c.tr"), 0);
+    (void)whole("c.tr");
+    CHECK(has("\\(lqq\\(rq\\(em \\(Eu \xB1 \xE9"));
+}
+
 static void test_troff(void)
 {
     CHECK_EQ(convert("a.gw", "a.tr"), 0);
@@ -333,6 +355,7 @@ int main(int argc, char **argv)
     GT_RUN(test_fuzz);
     GT_RUN(test_tex);
     GT_RUN(test_troff);
+    GT_RUN(test_signs);
     GT_RUN(test_ui);
 #endif
     tk_end();

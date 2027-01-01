@@ -80,6 +80,8 @@ int app_doc_held(const Doc *d, u16 verb);
 /* Before a document is closed whose file cannot be written though it was
  * saved: tries once more, then explains and asks. 0: stay. */
 int app_doc_leave(Doc *d, const char *name);
+/* After an import: tells of the characters that GUS has not (io_tags). */
+void app_import_tags(void);
 /* After opening: says that the last session ended while it wrote the file and
  * what was restored. 0: that was not so. */
 int app_doc_completed(const char *name, const DocOpenInfo *info);
@@ -94,7 +96,9 @@ int app_doc_completed(const char *name, const DocOpenInfo *info);
  * (ps, pcl, text), paper, user.name, user.initials, autosave (seconds),
  * marks (show paragraph marks), home.dir (start directory of file
  * dialogs), print.compress (on, off: PDF files are compressed), print.charset
- * (auto, ascii, latin1, cp437, cp850, utf8: see PR_CS_* in gusprint.h), fpu (auto, off: whether formulas use the FPU card or 8087),
+ * (auto, ascii, latin1, cp437, cp850, utf8: see PR_CS_* in gusprint.h),
+ * export.charset (utf8, 1252, 437, 850, ascii: CSV, text and Markdown that are
+ * written for other programs), fpu (auto, off: whether formulas use the FPU card or 8087),
  * fpu.functions (on, off: the card also does SIN, LN, ^ ..., whose last
  * digits then depend on the machine; see formula.md), date.insert (iso, long:
  * how the calendar of the accessories writes a date), cards.book1 to 4 (address

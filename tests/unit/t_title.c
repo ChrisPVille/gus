@@ -84,7 +84,9 @@ static void test_names(void)
     spit("thegard2.gw", "x");
     CHECK(gus_stricmp(base_of("The Garden", "gw"), "THEGARD3.GW") == 0);
     CHECK(gus_stricmp(base_of("Con", "gw"), "CON_.GW") == 0);
-    CHECK(gus_stricmp(base_of("\304\326 ...", "gs"), "GUSDOC.GS") == 0);
+    /* A letter without its accent. */
+    CHECK(gus_stricmp(base_of("Caf\351 \304\326 ...", "gs"), "CAFEAO.GS") == 0);
+    CHECK(gus_stricmp(base_of("\264 ...", "gs"), "GUSDOC.GS") == 0);
     CHECK(gus_stricmp(base_of("", "gs"), "GUSDOC.GS") == 0);
     CHECK(gus_stricmp(base_of("A", "gs"), "A.GS") == 0);
     for (i = 0; i < 12; i++)

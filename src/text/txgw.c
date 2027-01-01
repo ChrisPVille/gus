@@ -1,5 +1,6 @@
 /* txgw.c -- the native .gw format, version 1. See docs/formats/gw.md. */
 #include "tx_fmt.h"
+#include "guschar.h"
 #include "guscore.h"
 #include <string.h>
 
@@ -165,6 +166,29 @@ static int read_first(Loader *l, const char *kind)
         if (!gus_isdigit(*p))
             return GE_FORMAT;
     return GE_VERSION;
+}
+
+/* A header line "%charset utf-8", which says what is in the file and is no
+ * property: the one that writes the file decides. */
+static const char utf8_line[] = "%charset utf-8";
+
+/* The rest of the file is characters. Whether it says so matters only for
+ * those that GUS has not. */
+#ifdef TX_WORDS
+static const u8 *look_ahead(IoRd *r, const u8 *p);
+#endif
+
+static void begin_chars(Loader *l)
+{
+    IoRd *r = l->r;
+    const u16 n = sizeof utf8_line - 1;
+
+#ifdef TX_WORDS
+    r->look = look_ahead;
+#endif
+    io_rd_chars(r, r->len - r->pos > n &&
+                        memcmp(r->data + r->pos, utf8_line, n) == 0
+                    ? IO_CH_GW : IO_CH_KEEP, 0);
 }
 
 /* Stores one header line as a property.
@@ -692,6 +716,19 @@ static int more_index(Loader *l, const u8 *p)
     return 1;
 }
 
+/* IoRd.look: the index finds on its way what is not ASCII, so that a document
+ * without it is looked through once. */
+static const u8 *look_ahead(IoRd *r, const u8 *p)
+{
+    r->data = r->buf;
+    if (more_index(&ld, p) && !found.high && found.to > p) {
+        ld.next = found.mark;
+        return found.to;
+    }
+    ld.indexed = 0xFFFFFFFFUL;  /* the bytes will move */
+    return NULL;
+}
+
 /* Reads paragraph lines as long as they are of the usual kind, in one go and
  * without giving up what it knows between them: nearly all of a document goes
  * through here. It stops before anything unusual and near the end of the
@@ -1151,16 +1188,22 @@ int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind)
     rc = tx_bld_begin(&l->b);
     if (rc != GE_OK)
         return rc;
+    begin_chars(l);
     while (rc == GE_OK && io_peek(r) == '%') {
         rc = read_line(l);
-        if (rc == GE_OK)
+        if (rc == GE_OK && strcmp((const char *)line, utf8_line) != 0)
             rc = read_prop(l);
     }
     while (rc == GE_OK && MORE(r))
         rc = read_paras(l);
     if (rc == GE_OK)
         rc = io_rd_err(r);
-    return tx_bld_end(&l->b, rc, out);
+    rc = tx_bld_end(&l->b, rc, out);
+#ifndef TX_WORDS
+    if (rc == GE_OK && (r->chars & 3))
+        (*out)->text->high = r->high;
+#endif
+    return rc;
 }
 
 /* ================= writing ================= */
@@ -1512,6 +1555,49 @@ static void put_value(const char *s)
         io_putc(sv.w, *s == '\n' ? ' ' : (u8)*s);
 }
 
+/* Looks for a character above 127 from pos on. */
+static int text_has_high(TxStore *t, u32 pos)
+{
+    t->high_at = tx_find_high(t, pos);
+    return t->high_at < t->len;
+}
+
+/* Whether the file needs more than ASCII. Most often the store knows that it
+ * does not, or the character that was there last time still is, or nearly. */
+static int has_high(const TxDoc *d)
+{
+    TxStore *t = d->text;
+    TxComment c;
+    u32 from;
+    int i;
+
+    if (!t->high)
+        return 0;
+    from = t->high_at > 200 ? t->high_at - 200 : 0;
+    if (from >= t->len)
+        from = 0;
+    if (text_has_high(t, from))
+        return 1;
+    for (i = 0; tx_cmt_get(d, i, &c) == GE_OK; i++)
+        if (tx_has_high(c.author) || (c.text != NULL && tx_has_high(c.text)))
+            return 1;
+    /* In front of the place, or nowhere. */
+    return t->high = (u8)(from > 0 && text_has_high(t, 0));
+}
+
+static int props_high(const TxDoc *d)
+{
+    const char *value;
+    int i;
+
+    for (i = 0; tx_prop_key(d, i) != NULL; i++) {
+        value = tx_prop_value(d, i);
+        if (value != NULL && tx_has_high(value))
+            return 1;
+    }
+    return 0;
+}
+
 static void put_header(const TxDoc *d, int crlf, const char *kind)
 {
     const char *key, *value;
@@ -1519,6 +1605,12 @@ static void put_header(const TxDoc *d, int crlf, const char *kind)
 
     io_printf(sv.w, "%%gus %s 1", kind);
     tx_put_eol(sv.w, crlf);
+    /* A stream into memory is for the clipboard: as it is. */
+    if (sv.w->f >= 0 && (props_high(d) || has_high(d))) {
+        io_puts(sv.w, utf8_line);
+        tx_put_eol(sv.w, crlf);
+        io_wr_chars(sv.w, CH_UTF8);
+    }
     for (i = 0; (key = tx_prop_key(d, i)) != NULL; i++) {
         value = tx_prop_value(d, i);
         if (!is_raw_key(key) || value[0] != '%') {

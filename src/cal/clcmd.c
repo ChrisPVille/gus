@@ -768,6 +768,7 @@ int cl_import_file(ClCal *c, OsFile f, int fmt, int ui, ClImport *res)
     if (buf == NULL)
         return GE_NOMEM;
     io_rd_file(&r, f, buf, BUF);
+    io_tags = 0;
     if (ui)
         tui_progress_begin(tui_str(STR_CL_IMPORT), tui_str(STR_CL_IMPORTING));
     while (cl_index_slice(c, 1000))
@@ -890,6 +891,7 @@ static void import_from(ClWin *w, const char *path)
     else
         app_notifyf(tui_str(STR_CL_IMPORTED), (unsigned)res.added,
                         (unsigned)res.changed);
+    app_import_tags();
 }
 
 void cl_ask_import(ClWin *w, const char *path)

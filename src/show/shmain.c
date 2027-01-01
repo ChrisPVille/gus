@@ -54,6 +54,7 @@ static int make_from(const char *path, int fmt, int remember)
     rc = wr_show(d, rc, os_path_base(path), NULL);
     if (rc == GE_OK)
         app_notifyf(tui_str(STR_SH_IMPORTED), os_path_base(path));
+    app_import_tags();
     return rc;
 }
 

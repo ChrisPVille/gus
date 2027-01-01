@@ -171,7 +171,7 @@ static void test_batch(void)
     /* Two lines of a value are two paragraphs. */
     CHECK(gus_strstr(buf, "@p 12 Hill St\n", 0) != NULL);
     CHECK(gus_strstr(buf, "@p Flat 2\n", 0) != NULL);
-    CHECK(gus_strstr(buf, "Dear \\b{J\xFCrgen}, you live in K\xF6ln.", 0)
+    CHECK(gus_strstr(buf, "Dear \\b{J\xC3\xBCrgen}, you live in K\xC3\xB6ln.", 0)
           != NULL);
     CHECK(gus_strstr(buf, "merge", 0) == NULL);
     /* Bob has no street: no empty line. */

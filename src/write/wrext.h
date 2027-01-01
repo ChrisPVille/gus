@@ -83,8 +83,9 @@ int wr_para_next(const TxDoc *tx, const char *style, u32 *pos);
 u32 wr_para_text(const TxDoc *tx, u32 pos, char *buf, u16 size);
 
 /* ================= wrchars.c ================= */
-/* A Unicode character as Latin-1 text of at most 3 bytes (buf: 4); "?" if
- * there is nothing like it. */
+/* A Unicode character as text of GUS: itself, one like it, or a tag such as
+ * {u+0159}, which io_tags counts. buf: WR_CHAR bytes. */
+#define WR_CHAR 12
 void wr_latin(u32 code, char *buf);
 /* The same for a character of a code page: 437, 850, WR_CP_MAC, others are
  * taken for 1252. */

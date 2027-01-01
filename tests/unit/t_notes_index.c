@@ -48,6 +48,14 @@ static void test_scan(void)
     tn_note("c.gw", "");
     CHECK_EQ(nt_scan(tn_path("c.gw"), &info, buf), GE_OK);
     CHECK_STR(info.title, "");
+    /* In UTF-8, and a link whose first letter is not ASCII. */
+    tn_note("d.gw", "%gus write 1\n%charset utf-8\n%tags \xC3\xA9t\xC3\xA9\n"
+            "@p Caf\xC3\xA9 5 \xE2\x82\xAC\n@p [[\xC3\x89t\xC3\xA9]]\n");
+    CHECK_EQ(nt_scan(tn_path("d.gw"), &info, buf), GE_OK);
+    CHECK_STR(info.title, "Caf\xE9 5 \x80");
+    CHECK_STR(info.tags, "\xE9t\xE9");
+    CHECK_EQ(info.nlink, 1);
+    CHECK(info.link[0] == nt_hash("\xC9t\xE9"));
     CHECK(nt_scan(tn_path("none.gw"), &info, buf) != GE_OK);
 }
 
@@ -173,7 +181,7 @@ static void test_cache(void)
     CHECK_EQ(nt_book_open(&book, tn_dir, NT_BY_TITLE), GE_OK);
     run();
     nt_book_close(&book);
-    CHECK(tn_has(cache_name(), "%gus notes-index 1"));
+    CHECK(tn_has(cache_name(), "%gus notes-index 2"));
     CHECK(tn_has(cache_name(), "%end 4"));
     /* What has not changed is taken from there. */
     fake("Apple", "Appfe");
@@ -201,11 +209,11 @@ static void test_cache(void)
 static void test_bad_cache(void)
 {
     static const char *const bad[] = {
-        "", "garbage\n", "%gus notes-index 2 title\nx\n",
-        "%gus notes-index 1 title\na.gw\t1\n%end 1\n",
-        "%gus notes-index 1 title\nc.gw\t99999999999\t1\t0\tT\t\t12\n",
-        "%gus notes-index 1 title\n../a.gw\t5\t5\t0\tT\t\t\n%end 1\n",
-        "%gus notes-index 1 title\na.gw\t5\t5\t0\tT\t\tzz\n%end 1\n"
+        "", "garbage\n", "%gus notes-index 3 title\nx\n",
+        "%gus notes-index 2 title\na.gw\t1\n%end 1\n",
+        "%gus notes-index 2 title\nc.gw\t99999999999\t1\t0\tT\t\t12\n",
+        "%gus notes-index 2 title\n../a.gw\t5\t5\t0\tT\t\t\n%end 1\n",
+        "%gus notes-index 2 title\na.gw\t5\t5\t0\tT\t\tzz\n%end 1\n"
     };
     u16 i;
 

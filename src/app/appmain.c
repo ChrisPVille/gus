@@ -472,6 +472,7 @@ int app_main(int argc, char **argv)
         mem_swap_start(swap_limit());
     fm_arith_find(app_find_fpu);
     (void)pr_charset_set(app_setting("print.charset", "auto"));
+    io_text_set(app_setting("export.charset", "utf8"));
     r = a.mode == APP_BATCH ? run_batch(&a, argc, argv)
                             : run_session(&a, argc, argv);
     app_reset();

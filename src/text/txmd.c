@@ -593,6 +593,7 @@ int tx_md_load(TxDoc **out, IoRd *r)
     rc = tx_bld_begin(&bk.b);
     if (rc != GE_OK)
         return rc;
+    io_rd_import(r);
     while (bk.b.rc == GE_OK &&
            (bk.rc = tx_line_read(r, piece, PIECE, &bk.n)) >= 0)
         any_line();
@@ -1035,6 +1036,7 @@ int tx_md_save(const TxDoc *d, IoWr *w, int crlf)
     ou.t = d->text;
     ou.w = w;
     ou.crlf = crlf;
+    io_wr_export(w);
     for (pos = 0; pos < tx_len(ou.t) && io_wr_err(w) == GE_OK;
          pos = end + 1) {
         end = tx_para_end(ou.t, pos);

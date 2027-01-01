@@ -6,6 +6,8 @@ Type lists what can be written. While the cursor is in File name, Up and Down ch
 
 What can be set for a type stands beside the list, such as the size of a picture or whether a PDF file is compressed.
 
+Character set is for tables (CSV, TSV), plain text and Markdown. UTF-8 is right for nearly all programs of today. Choose Windows 1252, or the code page of DOS, for an old program that shows two odd signs in place of each letter with an accent. What the set does not have is written as two signs in braces, such as {e'}. The setting export.charset in gus.ini (utf8, 1252, 437, 850 or ascii) is what the dialog begins with.
+
 For a PDF file use Export, too, not Print.
 
 See also [[write.export|Write]], [[calc.export|Calc]], [[calc.charts|Charts]], [[show.export|Show]], [[cards.import|Cards]], [[cal.import|Cal]], [[plan.import|Plan]] and [[notes.export|Notes]].

@@ -646,7 +646,14 @@ static void put_text(TxStore *t, View *v, u16 off, const u8 *text, u16 n,
 {
     TxCur *c = &t->c;
     u16 marks = (u16)(text[0] == '\n');     /* a mark comes alone */
+    const u8 *p;
 
+    for (p = text + n; p != text; )
+        if (*--p & 0x80) {
+            t->high = 1;
+            t->high_at = c->start + off;
+            break;
+        }
     gap_to(v, off);
     memcpy(v->a + off, text, n);
     v->gap = (u16)(v->gap + n);

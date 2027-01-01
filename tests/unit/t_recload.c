@@ -9,7 +9,11 @@
 #else
 #define FILES 25
 #endif
+#ifdef GUS_DOS
+#define SIZE 9000U      /* the program has all modules in memory, without overlays */
+#else
 #define SIZE 12000U
+#endif
 
 static char text[SIZE + 200];
 static u8 out[2][SIZE + 9000];

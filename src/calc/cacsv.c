@@ -157,7 +157,8 @@ int ca_csv_load(CaBook *b, u8 sheet, IoRd *r, int sep)
     if (!s)
         return GE_RANGE;
     c.r = r;
-    if (io_peek(r) == 0xEF && r->len - r->pos >= 3)
+    io_rd_import(r);
+    if (r->chars == 0 && io_peek(r) == 0xEF && r->len - r->pos >= 3)
         r->pos = (u16)(r->pos + 3);     /* a byte order mark */
     c.sep = sep ? sep : find_sep(r);
     at.sheet = sheet;
@@ -273,6 +274,7 @@ int ca_csv_save(CaBook *b, u8 sheet, const FmRange *range, IoWr *w, int sep,
 
     if (!s)
         return GE_RANGE;
+    io_wr_export(w);
     if (range) {
         r = *range;
     } else {

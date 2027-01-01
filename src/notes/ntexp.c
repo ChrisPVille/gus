@@ -3,6 +3,7 @@
 #include "nt_int.h"
 #include "wr_int.h"             /* formats and printing are Write's */
 #include "gusres.h"
+#include "guschar.h"
 #include <string.h>
 
 #define BUF 4096U
@@ -37,6 +38,7 @@ static int copy_body(const char *path, IoWr *w)
         return buf == NULL ? GE_NOMEM : f;
     }
     io_rd_file(&r, f, buf, BUF);
+    io_rd_chars(&r, IO_CH_KEEP, 0);
     while ((n = io_get_line(&r, line, sizeof line, &more)) >= 0 ||
            n == GE_TOOBIG) {
         if (start && line[0] != '%')
@@ -90,6 +92,9 @@ int nt_export_book(NtBook *b, IoWr *w, int fmt, int (*progress)(u16 permille))
         io_printf(w, os_names_83() ? "%%gus write 1\r\n%%title %s\r\n"
                                    : "%%gus write 1\n%%title %s\n",
                   os_path_base(b->dir));
+    /* It does not say so: a file without the line reads the same. */
+    if (fmt == WF_GW && w->f >= 0)
+        io_wr_chars(w, CH_UTF8);
     for (i = 0; i < b->n && rc == GE_OK; i++) {
         if (progress != NULL &&
             progress((u16)((u32)i * 1000 / b->n)) != GE_OK)

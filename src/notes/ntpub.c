@@ -8,6 +8,7 @@
 #include "nt_int.h"
 #include "wr_int.h"
 #include "gusres.h"
+#include "guschar.h"
 #include <string.h>
 
 #define BUF 4096U
@@ -60,7 +61,7 @@ static void put_ch(IoWr *w, int c)
     else if (c == '"')
         io_puts(w, "&quot;");
     else if (c >= 0x80)
-        io_printf(w, "&#%d;", c);
+        io_printf(w, "&#%u;", (unsigned)ch_unicode((u8)c));
     else if (c >= ' ' || c == '\t')
         io_putc(w, (u8)c);
 }

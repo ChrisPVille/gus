@@ -637,6 +637,7 @@ int tui_file_dialog(const char *title, char *path, u16 size,
 #define TUI_XO_SMALL 4          /* pdf: small */
 #define TUI_XO_VIEW 8           /* every type: view, a line of views */
 #define TUI_XO_FORM 16          /* pdf ps pcl prn: form, a line of forms */
+#define TUI_XO_CHARS 64         /* csv tsv txt md: io_text_no, always there */
 #define TUI_XO_DOTS 32          /* bmp pbm pcx xbm: dots, see PrDrawing.size */
 typedef struct TuiExport {
     u16 title, types;           /* STR_*; the title is that of the dialog */

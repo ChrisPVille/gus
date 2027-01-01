@@ -886,6 +886,7 @@ static void import(PlWin *w)
                         (unsigned)unknown);
     else if (added > 0)
         app_notifyf(tui_str(STR_PL_IMPORTED), (unsigned)added);
+    app_import_tags();
 }
 
 /* Closes a file just written, and removes it if that went wrong. */

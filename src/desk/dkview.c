@@ -9,6 +9,8 @@
 #include "gus.h"
 #include "guscore.h"
 #include "gusdoc.h"
+#include "guschar.h"
+#include "gusio.h"
 #include "app_int.h"
 #include "desk_int.h"
 #include "gusres.h"
@@ -37,6 +39,7 @@ typedef struct View {
     u16 rows;
     u16 left;                   /* columns off the left border */
     u8 wrap, hex;
+    u8 other;                   /* the code page of what is no UTF-8 */
     u8 told;                    /* linear mode: 1 + wrap and hex, and what */
     u32 told_from, told_to;     /* of the file it was told */
 } View;
@@ -118,11 +121,35 @@ static int advance(int x, u8 c)
     return c == '\t' ? (x | 7) + 1 : c == '\r' ? x : x + 1;
 }
 
+/* The character at p, of which n bytes are at hand; returns the bytes it
+ * takes. more: the file goes on behind them; 0: that is needed. What GUS has not
+ * is a '?'. */
+static u16 get_char(const View *v, const u8 *p, u16 n, int more, u8 *c)
+{
+    u32 u;
+    int k;
+
+    *c = *p;
+    if (*p < 0x80)
+        return 1;
+    k = ch_get_utf8(p, (int)GUS_MIN(n, 4), &u);
+    if (k == 0 && more)
+        return 0;
+    if (k <= 0) {
+        *c = io_other_char(v->other, *p);
+        return 1;
+    }
+    *c = ch_from_unicode(u);
+    if (*c == 0)
+        *c = (u8)(u == 0xFEFF ? ' ' : '?');
+    return (u16)k;
+}
+
 /* Start of the line after the one that starts at off (which is < size). */
 static u32 next_line(View *v, u32 off)
 {
     int width = tui_win_width(v->win), x = 0;
-    u16 n, i, space = 0;
+    u16 n, i, k, space = 0;
     u32 from = off;
     u8 c;
 
@@ -130,8 +157,8 @@ static u32 next_line(View *v, u32 off)
         return off + HEX;
     if (v->wrap) {
         n = fetch(v, off, chunk, CHUNK);
-        for (i = 0; i < n; i++) {
-            c = chunk[i];
+        for (i = 0; i < n; i = (u16)(i + k)) {
+            k = get_char(v, chunk + i, (u16)(n - i), 0, &c);
             if (c > ' ') {
                 x++;
             } else {
@@ -285,15 +312,18 @@ static int hex_row(View *v, u32 off, u8 *out)
 static int text_row(View *v, u32 off, u32 end, u8 *out, int width)
 {
     int x = 0, to, skip = v->wrap ? 0 : v->left, len = 0;
-    u16 n, i;
+    u16 n, i, k;
     u8 c;
 
     while (off < end && x < skip + width) {
         n = fetch(v, off, chunk, (u16)GUS_MIN(end - off, CHUNK));
         if (n == 0)
             break;
-        for (i = 0; i < n && x < skip + width; i++) {
-            c = chunk[i];
+        for (i = 0; i < n && x < skip + width; i = (u16)(i + k)) {
+            k = get_char(v, chunk + i, (u16)(n - i), i > 0 && off + n < end,
+                         &c);
+            if (k == 0)
+                break;
             if (c >= ' ' && c != 127) {     /* most are */
                 if (x++ >= skip)
                     out[len++] = c;
@@ -307,7 +337,7 @@ static int text_row(View *v, u32 off, u32 end, u8 *out, int width)
                 if (x >= skip && len < width)
                     out[len++] = c;
         }
-        off += n;
+        off += i;
     }
     return len;
 }
@@ -574,6 +604,8 @@ static int load(View *v, const char *path)
     read_page(v, 0, 0, f);
     n = fetch(v, 0, chunk, CHUNK);
     v->hex = (u8)is_binary(chunk, n);
+    v->other = (u8)(strncmp((const char *)chunk, "%gus ", 5) == 0 ? 0
+                                                          : io_system_set());
     v->wrap = 1;
     describe_as(v->info, sizeof v->info, v->hex, &st);
     m = app_module_for(abs);

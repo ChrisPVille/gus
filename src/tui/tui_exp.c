@@ -8,6 +8,7 @@
 #include "guscore.h"
 #include "gusmem.h"
 #include "gusos.h"
+#include "gusio.h"
 #include "tui_dlg.h"
 #include "gusres.h"
 #include <string.h>
@@ -21,7 +22,7 @@ struct TuiExpDlg {
     TuiExport *x;
     u16 n;
     u16 opts;                   /* those that show: TUI_XO_* */
-    u16 sizes;                  /* STR_X_SIZES, for line_row() */
+    u16 sizes, sets;            /* STR_X_SIZES, _SETS, for line_row() */
     char exts[64];              /* "pdf;ps;md" */
     ExpType t[TUI_EXP_TYPES];
 };
@@ -54,6 +55,7 @@ TuiExpDlg *tui_exp_new(TuiExport *x)
         return NULL;
     e->x = x;
     e->sizes = STR_X_SIZES;
+    e->sets = STR_X_SETS;
     gus_strlcpy(e->exts, tui_str(x->types), sizeof e->exts);
     for (s = e->exts; *s && e->n < TUI_EXP_TYPES; e->n++) {
         for (k = 0; *s && *s != ';'; s++)
@@ -114,7 +116,9 @@ static u16 options(const TuiExpDlg *e)
         o |= TUI_XO_FORM;
     if (is_one(ext, "pdf"))
         o |= TUI_XO_SMALL;
-    return (u16)(o & e->x->opts);
+    if (is_one(ext, "csv tsv txt md"))
+        o |= TUI_XO_CHARS;
+    return (u16)(o & (e->x->opts | TUI_XO_CHARS));
 }
 
 static void show(TuiDlg *d, int id, int on)
@@ -139,6 +143,8 @@ static void show_options(TuiExpDlg *e, TuiDlg *d)
     show(d, ID_X_DOT, o & TUI_XO_DOTS);
     show(d, ID_X_FORMS, o & TUI_XO_FORM);
     show(d, ID_X_FORM, o & TUI_XO_FORM);
+    show(d, ID_X_CHARSS, o & TUI_XO_CHARS);
+    show(d, ID_X_CHARS, o & TUI_XO_CHARS);
     show(d, ID_X_VIEWS, o & TUI_XO_VIEW);
     show(d, ID_X_VIEW, o & TUI_XO_VIEW);
     if (d->win != NULL)
@@ -212,6 +218,7 @@ void tui_exp_begin(TuiExpDlg *e, TuiDlg *d)
     tui_dlg_set_check(d, ID_X_ALL, x->all);
     tui_dlg_set_num(d, ID_X_WIDTH, x->width);
     combo(d, ID_X_DOT, &e->sizes, x->dots);
+    combo(d, ID_X_CHARS, &e->sets, io_text_no);
     combo(d, ID_X_FORM, &x->forms, x->form);
     combo(d, ID_X_VIEW, &x->views, x->view);
     if (x->note != 0)
@@ -259,6 +266,8 @@ int tui_exp_done(TuiExpDlg *e, TuiDlg *d)
     x->small = (u8)tui_dlg_get_check(d, ID_X_SMALL);
     x->all = (u8)((e->opts & TUI_XO_ROWS) && tui_dlg_get_check(d, ID_X_ALL));
     x->dots = (u8)tui_dlg_get_sel(d, ID_X_DOT);
+    if (e->opts & TUI_XO_CHARS)
+        io_text_no = (u8)tui_dlg_get_sel(d, ID_X_CHARS);
     x->form = (u8)tui_dlg_get_sel(d, ID_X_FORM);
     x->view = (u8)tui_dlg_get_sel(d, ID_X_VIEW);
     gus_strlcpy(x->ext, tui_exp_ext(e), sizeof x->ext);

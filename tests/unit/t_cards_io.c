@@ -123,6 +123,52 @@ static void test_round_trip(void)
     round_trip("csv");
 }
 
+/* Characters beyond Latin-1 come back, and a CSV file is in the set that was
+ * chosen. */
+static void test_characters(void)
+{
+    static const char *const card[] = {
+        "BEGIN:VCARD\r\nVERSION:3.0\r\n",
+        "N:O\xE2\x80\x99Neill;Zo\xC3\xAB;;;\r\n",
+        "NOTE:5 \xE2\x82\xAC\\, \xC5\x99\r\nEND:VCARD\r\n", NULL
+    };
+    static const char *const table[] = {
+        "\xEF\xBB\xBFname,given\nM\xC3\xBCller,Ji\xC5\x99\xC3\xAD\n", NULL
+    };
+    u16 added, unknown;
+    OsFile f;
+    Doc *d;
+
+    ct_book("c.vcf", card);
+    d = book("c.grf");
+    f = os_open("c.vcf", OS_RD);
+    CHECK_EQ(cd_import(d, f, CD_VCF, 0, &added, &unknown), GE_OK);
+    os_close(f);
+    CHECK_EQ(io_tags, 1);
+    CHECK_STR(field(d, 1, CF_NAME), "O\x92Neill");
+    CHECK_STR(field(d, 1, CF_NOTE), "5 \x80, {u+0159}");
+    CHECK_EQ(rec_doc_save(d, 1), GE_OK);
+    doc_close(d);
+    CHECK_EQ(ct_batch("--export vcf -o c2.vcf c.grf"), 0);
+    CHECK(ct_has("c2.vcf", "O\xE2\x80\x99Neill"));
+    CHECK(ct_has("c2.vcf", "5 \xE2\x82\xAC\\,"));
+    CHECK_EQ(ct_batch("--export csv -o c.csv c.grf"), 0);
+    CHECK(ct_has("c.csv", "O\xE2\x80\x99Neill,Zo\xC3\xAB,"));
+    io_text_set("850");
+    CHECK_EQ(ct_batch("--export csv -o c.csv c.grf"), 0);
+    CHECK(ct_has("c.csv", "O{'>}Neill,Zo\x89,"));
+    io_text_set("utf8");
+    ct_book("c.csv", table);
+    d = book("c3.grf");
+    f = os_open("c.csv", OS_RD);
+    CHECK_EQ(cd_import(d, f, CD_CSV, 0, &added, &unknown), GE_OK);
+    os_close(f);
+    CHECK_EQ(unknown, 0);
+    CHECK_STR(field(d, 1, CF_NAME), "M\xFCller");
+    CHECK_STR(field(d, 1, CF_GIVEN), "Ji{u+0159}\xED");
+    doc_discard(d);
+}
+
 static void test_batch(void)
 {
     ct_book("p.grf", ct_people);
@@ -205,6 +251,7 @@ int main(int argc, char **argv)
     ct_main(argc, argv);
     GT_RUN(test_vcard_read);
     GT_RUN(test_round_trip);
+    GT_RUN(test_characters);
     GT_RUN(test_batch);
     GT_RUN(test_pages);
     tk_end();

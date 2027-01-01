@@ -3,7 +3,7 @@
 A record file holds the records of one kind: the contacts of Cards, the events
 of Cal, the tasks of Plan. It is text (FF-1), one record to a line, so that
 `grep`, `diff` and `sort` work on it and version control shows what changed.
-`src/rec` (gusrec.h) reads and writes it. The text is Latin-1, lines end with
+`src/rec` (gusrec.h) reads and writes it. The text is in code page 1252, lines end with
 LF (CR LF on DOS; both are read).
 
     %gus rec 1
@@ -105,7 +105,9 @@ the file. It is made anew when it does not belong to the file's bytes.
 `~/gus/cards.grf` has the schema `cards`; its fields are in `src/res/cards.grc`
 (STR_CD_SCHEMA). `gus cards --export csv` and `--export vcf` write other
 formats, `--import` reads them. In CSV (RFC 4180) the first line has the names
-of the fields; labels are accepted too. vCards are read in versions 2.1 to
+of the fields; labels are accepted too. CSV is written in the character set of
+the export dialog or of the setting `export.charset`, UTF-8 if nothing is chosen;
+see "Text for other programs" in versions.md. vCards are read in versions 2.1 to
 4.0 and written as 3.0 in UTF-8; what has no field goes to the notes, pictures
 and keys are left out. `anniv` is the last field, as books from before
 2026-12-29 lack it; it is written as X-ANNIVERSARY, which 3.0 does not know,

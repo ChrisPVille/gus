@@ -171,7 +171,7 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
   ships the small list written for GUS; `tools/mkthes.py` reads MyThes files.
 - RTF, LaTeX and troff in the DOS edition, to look at again after the overlay gates of
   DR-20. These are in now; 4 KB of resident memory are free.
-- Typing accented letters: Phase 5 (PR-22, FF-1).
+- Fonts for more characters on EGA and VGA, and dictionaries with accents: see "Characters" below.
 
 ## Noted while the tree was put in order (2026-12-31)
 
@@ -179,3 +179,19 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
 - A new version needs a file `docs/RELEASE-<version>.md` before `make dist` works.
 - `t_notes_save` (host only), `test_error`: with more than a second between writing a note and its journal a recovery dialog appears; the product allows one second (`src/notes/ntnote.c`). The test takes milliseconds there, so it passes; it would not on a very slow host.
 - `compile_flags.txt` reads generated headers from `build/gen`, which exists only after a plain `make`.
+
+## Characters (docs/phase2a/characters.md)
+
+Steps 1 to 5 are in. Still to do:
+
+- Step 6: UTF-8 in record files (`.grf`) and workbooks (`.gc`). They are in code page 1252 until then.
+- Step 7: sorting, capitals and searching with accents (É finds é; whether e finds é is question 7).
+- Step 8: named characters beyond the 218, `\c{alpha}`, in Write, Notes and Show; and a name typed in Compose
+  (`\alpha`), which now knows pairs only.
+- Later, if wanted: fonts for EGA and VGA with the missing characters, downloaded printer fonts (PR-22), dictionaries
+  for other languages.
+- Term does not translate for the other side (question 9): a typed é is sent as one byte of Latin-1.
+- Emulators that ignore the graphics set while in UTF-8 show frames as letters: draw them in UTF-8 there.
+- File names with accents are shown byte by byte; section 6 of the design has the rule.
+- `--list` of Cards, Cal and Plan writes code page 1252 to the standard output, not the set of the terminal.
+- Notes: a notebook exported as one `.gw` file is in UTF-8 without the line `%charset utf-8`. It is read right.

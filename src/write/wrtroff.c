@@ -82,8 +82,13 @@ static void put_char(Out *o, u8 c, int inside)
         const char *s;
     } sign[] = {
         { '\\', "\\(rs" }, { '^', "\\(ha" }, { '~', "\\(ti" },
-        { 0x95, "\\(bu" }, { '\t', "\\h'2m'" }
+        { 0x85, "..." }, { '\t', "\\h'2m'" }
     };
+    /* The names of groff for 128 to 159, "sq": a box for what is nothing. */
+    static const char high[] =
+        "EusqbqFn" "Bqsqdgdd" "a^%0vSfo" "OEsqvZsq"
+        "sqoqcqlq" "rqbuenem" "a~tmvsfc" "oesqvz:Y";
+    char name[3];
     u16 i;
 
     if (o->col == 0 && (c == '.' || c == '\''))
@@ -103,7 +108,14 @@ static void put_char(Out *o, u8 c, int inside)
         }
     if (c < 32)
         return;
-    io_putc(o->w, c >= 0x7F && c < 0xA0 ? '?' : c);
+    if (c >= 128 && c < 160) {
+        memcpy(name, high + 2 * (c - 128), 2);
+        name[2] = 0;
+        puts_(o, "\\(");
+        puts_(o, name);
+        return;
+    }
+    io_putc(o->w, c == 127 ? '?' : c);
     o->col++;
 }
 

@@ -3,6 +3,7 @@
  * those of an event without one mean local time wherever the file is read. The
  * zones are described at the beginning. */
 #include "cal_int.h"
+#include "guschar.h"
 #include <string.h>
 
 #define FOLD_AT 75              /* bytes of a line */
@@ -72,6 +73,17 @@ static void put_byte(Out *o, int c)
     o->line[o->col++] = (char)c;
 }
 
+/* A character above 127. */
+static void put_high(Out *o, u8 c)
+{
+    u8 b[3];
+    const int n = ch_put_utf8(b, c);
+    int i;
+
+    for (i = 0; i < n; i++)
+        put_byte(o, b[i]);
+}
+
 /* n bytes that are characters of their own. */
 static void put_run(Out *o, const char *s, u16 n)
 {
@@ -115,8 +127,7 @@ static void put_text(Out *o, const char *s)
         if (*s == '\\' || *s == ';' || *s == ',')
             put_byte(o, '\\');
         if ((u8)*s >= 0x80) {
-            put_byte(o, 0xC0 | (u8)*s >> 6);
-            put_byte(o, 0x80 | ((u8)*s & 0x3F));
+            put_high(o, (u8)*s);
         } else {
             put_byte(o, *s);
         }
@@ -311,8 +322,7 @@ static void put_person(Out *o, const char *what, const char *who, int state)
         put_raw(o, ";CN=\"");
         for (p = name; *p; p++) {
             if ((u8)*p >= 0x80) {
-                put_byte(o, 0xC0 | (u8)*p >> 6);
-                put_byte(o, 0x80 | ((u8)*p & 0x3F));
+                put_high(o, (u8)*p);
             } else {
                 put_byte(o, *p);
             }

@@ -552,6 +552,7 @@ static void import(CdWin *w)
                         (unsigned)unknown);
     else if (added > 0)
         app_notifyf(tui_str(STR_CD_IMPORTED), (unsigned)added);
+    app_import_tags();
 }
 
 /* Writes what is shown. */

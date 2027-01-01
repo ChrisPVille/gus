@@ -149,36 +149,6 @@ static int formula(Slk *w, const char *s)
     return 1;
 }
 
-/* LibreOffice writes UTF-8, others the bytes of their machine. A text that
- * can be UTF-8 is taken for that; what Latin-1 does not have becomes ?.
- * Returns the new length. */
-static u16 latin1(char *s, u16 n)
-{
-    const u8 *p = (const u8 *)s, *const end = p + n;
-    char *q = s;
-    u16 k, i;
-    int round;
-
-    for (round = 0; round < 2; round++) {
-        for (p = (const u8 *)s; p < end; p += k) {
-            k = (u16)(*p < 0x80 ? 1 : *p >= 0xC2 && *p < 0xE0 ? 2
-                      : *p >= 0xE0 && *p < 0xF0 ? 3
-                      : *p >= 0xF0 && *p < 0xF5 ? 4 : 0);
-            if (round == 0) {
-                if (k == 0 || k > (u16)(end - p))
-                    return n;
-                for (i = 1; i < k; i++)
-                    if ((p[i] & 0xC0) != 0x80)
-                        return n;
-            } else {
-                *q++ = (char)(k == 1 ? *p : *p < 0xC4
-                              ? (*p & 3) << 6 | (p[1] & 0x3F) : '?');
-            }
-        }
-    }
-    return (u16)(q - s);
-}
-
 /* What stands behind K. */
 static void value(Slk *w, char *s, CaCell *c)
 {
@@ -193,7 +163,9 @@ static void value(Slk *w, char *s, CaCell *c)
             if (q - w->value < FM_TEXT_MAX)
                 *q++ = (char)((u8)*p < ' ' ? ' ' : *p);
         }
-        ca_imp_text(c, w->value, latin1(w->value, (u16)(q - w->value)));
+        *q = 0;
+        /* LibreOffice writes UTF-8, others the bytes of their machine. */
+        ca_imp_text(c, w->value, io_text_import(w->value, sizeof w->value));
         return;
     }
     if (fm_num_parse(s, n, &c->v.u.n) == (int)n && n > 0) {

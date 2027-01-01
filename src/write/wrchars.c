@@ -1,5 +1,6 @@
-/* wrchars.c -- characters of other sets as those of the suite, Latin-1. */
+/* wrchars.c -- characters of other sets as those of the suite. */
 #include "wr_int.h"
+#include "guschar.h"
 #include <string.h>
 
 /* The tables of wr_latin are in the code segment on DOS: read by index. */
@@ -70,25 +71,15 @@ static const u16 mac[128] = {
 
 #endif
 
-/* U+0100 to U+017F without their accents. */
-static const char WR_CODE plain[] =
-    "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIi??JjKkkLlLlLlL"
-    "lLlNnNnNn?NnOoOoOo??RrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZz?";
-
 /* What typography has and typewriters have not. */
 static const struct {
     u16 code;
     char s[4];
 } WR_CODE like[] = {
-    { 0x0152, "OE" }, { 0x0153, "oe" }, { 0x0192, "f" }, { 0x02C6, "^" },
-    { 0x02DC, "~" }, { 0x2002, " " }, { 0x2003, " " }, { 0x2009, " " },
-    { 0x200B, "" }, { 0x2010, "-" }, { 0x2011, "-" }, { 0x2012, "-" },
-    { 0x2013, "-" }, { 0x2014, "--" }, { 0x2015, "--" }, { 0x2018, "'" },
-    { 0x2019, "'" }, { 0x201A, "," }, { 0x201B, "'" }, { 0x201C, "\"" },
-    { 0x201D, "\"" }, { 0x201E, "\"" }, { 0x2020, "+" }, { 0x2022, "\x95" },
-    { 0x2026, "..." }, { 0x202F, " " }, { 0x2032, "'" }, { 0x2033, "\"" },
-    { 0x2039, "<" }, { 0x203A, ">" }, { 0x2044, "/" }, { 0x20AC, "EUR" },
-    { 0x2122, "TM" }, { 0x2190, "<-" }, { 0x2192, "->" }, { 0x2212, "-" },
+    { 0x2002, " " }, { 0x2003, " " }, { 0x2009, " " }, { 0x200B, "" },
+    { 0x2010, "-" }, { 0x2011, "-" }, { 0x2012, "-" }, { 0x2015, "--" },
+    { 0x201B, "'" }, { 0x202F, " " }, { 0x2032, "'" }, { 0x2033, "\"" },
+    { 0x2044, "/" }, { 0x2190, "<-" }, { 0x2192, "->" }, { 0x2212, "-" },
     { 0x2248, "~" }, { 0x2260, "/=" }, { 0x2264, "<=" }, { 0x2265, ">=" },
     { 0x25A0, "\x95" }, { 0x25CF, "\x95" }, { 0xF0B7, "\x95" },
     { 0xFB01, "fi" }, { 0xFB02, "fl" }, { 0xFEFF, "" }
@@ -107,30 +98,33 @@ void wr_latin(u32 code, char *buf)
 {
     u16 i, k;
     const u16 c = (u16)code;
+    const u8 own = ch_from_unicode(code);
 
-    buf[0] = '?';
+    buf[0] = (char)own;
     buf[1] = 0;
-    if (code > 0xFFFFUL)
-        return;
-    if (c < 0x100) {
-        buf[0] = (char)(c >= 0x80 && c < 0xA0 && c != 0x95 ? '?' : c);
-    } else if (c < 0x180) {
-        buf[0] = plain[c - 0x100];
-    } else if (c >= 0x2500 && c < 0x25A0) {
-        buf[0] = box(c);
-    } else {
-        for (i = 0; i < GUS_COUNT(like); i++)
-            if (like[i].code == c) {
-                for (k = 0; k < 4; k++)
-                    buf[k] = like[i].s[k];
-                return;
-            }
-    }
     /* A blank that does not break is a blank, a hyphen for a break none. */
-    if (c == 0xA0)
+    if (own == 0xA0)
         buf[0] = ' ';
-    else if (c == 0xAD || c < 0x20)
+    else if (own == 0xAD || code < 0x20)
         buf[0] = 0;
+    if (own != 0 || code == 0)
+        return;
+    if (code == c && c >= 0x2500 && c < 0x25A0) {
+        buf[0] = box(c);
+        return;
+    }
+    for (i = 0; code == c && i < GUS_COUNT(like); i++)
+        if (like[i].code == c) {
+            for (k = 0; k < 4; k++)
+                buf[k] = like[i].s[k];
+            return;
+        }
+    if (code == 0xFFFDUL || code > 0x10FFFFUL) {        /* no character */
+        buf[0] = '?';
+        return;
+    }
+    (void)gus_fmt(buf, WR_CHAR, "{u+%04lx}", (unsigned long)code);
+    io_tags++;
 }
 
 #ifndef GUS_DOS

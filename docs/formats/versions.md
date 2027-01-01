@@ -54,7 +54,7 @@ it:
 
 | Format | Where |
 |---|---|
-| `.gw`, `.gs`, `.gc`, `.grf` | the line `%title TEXT` at the front, one line, up to 119 bytes of UTF-8 |
+| `.gw`, `.gs`, `.gc`, `.grf` | the line `%title TEXT` at the front, one line, up to 119 characters; in UTF-8 if the file says so (gw.md) |
 | `.gt` (a template) | as the document it is a template of |
 | `.gss`, `.gsd`, `.gsp` | none: they are known by their file names |
 
@@ -71,3 +71,14 @@ follows the title the document had when it was last open. Lines without one are 
 After a second tab follows the name of a module (`write`) if the user has opened the file
 in another one than that for its extension, as with `gus write README`: from the list it
 opens there again.
+
+## Text for other programs
+
+CSV, TSV, plain text and Markdown are written in the character set that the export
+dialog or the setting `export.charset` names: `utf8` (the default), `1252`, `437`, `850`
+or `ascii`, without a byte order mark. What the set has not is written as a tag: `{e'}`,
+or `{u+20ac}` where no two signs stand for a character. vCard and iCalendar are always in UTF-8.
+
+Reading such files, a sequence that is valid UTF-8 is that character, and any other byte
+is code page 1252; on DOS the code page of the system. A character that GUS has not becomes
+a tag like `{u+0159}`, and GUS says how many there were.

@@ -931,14 +931,26 @@ static void set_records(TxDoc *d, const u8 *op, u16 n, TxBody *list)
         t->n = (u16)(y - t->c);
 }
 
+int tx_has_high(const char *s)
+{
+    for (; *s; s++)
+        if (*s & 0x80)
+            return 1;
+    return 0;
+}
+
 void tx_cmts_commit(TxDoc *d, const u8 *op, u16 n, int changes, TxBody *list)
 {
     TxCmts *t = TX_IMPL(d)->cmts;
+    const TxBody *b;
     u32 at;
 
     if (t == NULL)
         return;
     at = shift(t, op, n);
+    for (b = list; b != NULL && d->text->high == 0; b = b->next)
+        d->text->high = (u8)(tx_has_high(b->s) ||
+                             tx_has_high(b->s + strlen(b->s) + 1));
     if (changes)
         set_records(d, op, n, list);
     /* Most often more is typed there. */
