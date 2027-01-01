@@ -189,7 +189,7 @@ directory wait for each other, test by test. One test alone:
 
     make build/host/tests/t_wr && tools/rig/hostrun.sh build/host t_wr
 
-`make smoke-dos` counts the loads of overlays: 137 to write, find, print and leave, of at most 150.
+`make smoke-dos` counts the loads of overlays: 148 to write, find, print and leave, of at most 150.
 
 Tests and the wrapper never touch `~/.gus` or `~/gus`. `docs/RELEASE.md` tells how
 the archives of a release are made (`make dist`, `make dist-check`), and the samples and pictures.

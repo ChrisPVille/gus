@@ -1476,8 +1476,11 @@ static int idle(TuiWin *win)
     if (w->cond_due && !ca_calc_needed(w->d->b))
         rules_due(w);
     if ((w->due | w->fh_due) && tui_win_active() == win) {
-        if (w->fh_due)
+        /* Its code is in an overlay: only for a formula, or to close it. */
+        if (w->fh_due && (w->fhelp != NULL ||
+                          (w->mode != CM_READY && w->text[0] == '=')))
             ca_fhelp_idle(w);
+        w->fh_due = 0;
         if (w->due)
             show_status(w);
         w->due = 0;

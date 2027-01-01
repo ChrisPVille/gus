@@ -56,17 +56,17 @@ OVL := \
 	caarr camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
 	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \
 	carule+cahide catest+cafunc cahist canote cafilt cavers \
-	cafile casave cacsv caedit caop cabook castore cacalc cakind+fmkind cafhelp \
+	cafile casave cacsv caedit caop cabook castore cacalc cakind cafhelp \
 	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep fmcard \
 	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
 	fmmore+ffsub fmarr ffarr+ffpair ffmany ffmore ffday \
 	rechead_h+recload_h+recidx_h+rectext_h+recset_h recval_h recview_h+reclist_h+cdtext_h cdmain_h+cdgroup_h \
 	plmain_h+plkeys_h+pltext_h+plchart_h \
 	shwin_h shdeck_h+shedit_h+shtheme \
-	cawin_h+cacmd_h+cadlg_h+caline_h+cabook_h+castore_h+caedit_h+carule_h+cahide_h+camore_h+caarr_h+canote_h+cafilt_h \
+	cawin_h+caline_h+cabook_h+castore_h+caedit_h+carule_h+cahide_h+camore_h+caarr_h cacmd_h+cadlg_h+canote_h+cafilt_h \
 	fmdec_h+fmfmt_h+fmnum_h+fmx_h+fmtext_h os_fpu_dos \
 	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h+fmfunc_h+ffstat_h \
-	caop_h+fmdate_h fmcomp_h cakeep \
+	caop_h+fmdate_h cakind_h+fmkind fmcomp_h cakeep \
 	mtmain+mtjrnl adcheck adstat+admain os_disk_dos mtdump mtmigr apptitle apptitdo appparts \
 	tmwin+teemu tmconn tmtext+tmdial+tmback tmxfer+tmxfui \
 	scr_tty+scr_key+scr_move tui_slice gr_maps \

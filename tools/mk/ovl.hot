@@ -147,7 +147,7 @@ plmain_h: pl_list details_at foot column pl_line_of add head_text modes_at \
 cabook: ca_sheet
 cabook_h: ca_edit_text ca_look_at ca_look_get ca_range_set \
 	ca_col_width ca_show h_mark h_stale h_code h_get h_store h_next h_state \
-	ca_misread
+	ca_misread ca_format_at ca_col_get
 cacalc_h: ca_changed ca_pend ca_area_add join work ca_calc_clock ca_deps_set make_calc
 caline_h: ca_line_accept ready ca_line_fill ca_line_paint room ca_line_begin \
 	mode_is show ca_line_cursor ca_line_key ca_line_char ca_line_insert put_in \
@@ -156,7 +156,10 @@ castore_h: ca_st_read read_cell find block_of entry_near entry_of get_value \
 	ca_st_next next ca_st_value ca_st_mark ca_st_result set_entry \
 	ca_st_fetch ca_st_state ca_st_write make_room set_var ca_st_get \
 	ca_st_formula next_stale note block_for ca_walk_begin ca_walk_at \
-	ca_walk ca_walk_end cell_there
+	ca_walk ca_walk_end cell_there ca_st_kind ca_st_kind_set ca_st_other
+# What kind of number a formula gives: asked at each Enter.
+cakind_h: begin ca_kind_code ca_kind_find ca_kind_again ca_kind_idle ca_kind_format \
+	ca_kind_text same cells
 # Asked about every command that Calc does not know itself, such as those of the
 # list of windows.
 camore_h: ca_type_in ca_array_told ca_more_command
@@ -198,10 +201,10 @@ fmtext_h: fm_utext put_pair put_four fm_source add_ref add_cell add insert add_o
 fmx_h: fx_mul32 fx_norm
 carule_h: ca_rules ca_rule_next ca_locked ca_secret bits_at
 cahide_h: ca_row_shown ca_row_step ca_rows_shown
-caedit_h: guarded apply ca_begin ca_end ca_flush ca_put ca_type
+caedit_h: guarded apply ca_begin ca_end ca_flush ca_put ca_type ca_widen ca_need_width
 caop_h: apply_cells ca_cell_put ca_op_cell op_apply op_complete put_text \
 	take take_cell take_text change put_cell next_cell cells_begin heard_cells \
-	ca_op_heard mark_of
+	ca_op_heard mark_of number
 fmcomp_h: of_array argument cell_at close_function close_paren emit flush fm_compile \
 	number operand rank reference take_value wait_for want_operand \
 	want_operator word word_goes_on
