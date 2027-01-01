@@ -33,6 +33,17 @@ static void dt_gold(const char *name)
     golden_check(name, scr_mem_cell, 80, 25, x, y, shape);
 }
 
+/* The same for a file dialog, which shows dir, as the real place depends on
+ * where the test runs. All is painted again: a VT100 leaves blanks bold or not
+ * as far as the longer of two lines went. */
+static void dt_gold_in(const char *name, const char *dir)
+{
+    tui_dlg_set_text((TuiDlg *)tui_win_data(tui_win_active()), ID_FILE_DIR,
+                     dir);
+    scr_invalidate();
+    dt_gold(name);
+}
+
 /* Row on which a text can be seen, -1 if none. */
 static int dt_find(const char *text)
 {
@@ -115,6 +126,7 @@ static void dt_main(int argc, char **argv)
 {
     tk_main(argc, argv);
     (void)dt_gold;
+    (void)dt_gold_in;
     (void)dt_sees;
     (void)dt_click;
     (void)dt_prose;

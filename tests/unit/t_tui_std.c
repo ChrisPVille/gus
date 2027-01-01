@@ -304,9 +304,7 @@ static void see_whole(void)
 
 static void gold_file(void)
 {
-    /* The real place depends on where the test runs. */
-    tui_dlg_set_text(top(), ID_FILE_DIR, "In /home/smith/fd");
-    dt_gold("tuifile_vt100");
+    dt_gold_in("tuifile_vt100", "In /home/smith/fd");
 }
 
 static int file(const char *start, const char *exts, int mode)
@@ -500,8 +498,7 @@ static void see_md(void) { sees_x("out.md", 3, 0); }
 
 static void gold_x(void)
 {
-    tui_dlg_set_text(top(), ID_FILE_DIR, "In /home/smith/fd");
-    dt_gold("tuiexport_vt100");
+    dt_gold_in("tuiexport_vt100", "In /home/smith/fd");
 }
 
 static void test_export(void)
