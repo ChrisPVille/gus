@@ -135,8 +135,8 @@ dictionary and samples below `/usr/local`; `PREFIX=` and `DESTDIR=` change that,
 on as many disks as these need; `INSTALL.LST` on the first disk is the list that INSTALL.EXE goes
 by. `make dist` prints the number of disks and what is free on each. `python3
 tools/release/distcheck.py --version V --dist dist/V --only floppy build` installs from both under emu2. On a PC
-insert disk 1 and type `A:` and `INSTALL`; `INSTALL /F` makes a floppy of 1.44 MB that Write runs
-from (the program no longer fits on one of 720 KB).
+insert disk 1 and type `A:` and `INSTALL`; `INSTALL /F:A:,B:` makes two floppies of 1.44 MB that
+Write runs from (all of it no longer fits on one, nor the program on one of 720 KB).
 
 **CMMC-68.** Without that, copy `build/cmmc/gus` to `/usr/bin/gus` of the machine, and
 `gus.hlp` and `english.gsd` from `build/gen` to `/usr/share/gus`. For the emulator, make a disk image of a directory

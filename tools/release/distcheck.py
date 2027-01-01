@@ -357,7 +357,8 @@ class Check:
             with open(os.path.join(HERE, "data", n), "rb") as f:
                 bat[n] = f.read().replace(b"\n", b"\r\n")
         one = {"GUS.EXE", "GUS.HLP", "ENGLISH.GSD", "MORE.OVL"} & set(whole)
-        for size, dirs, names in (("144", "d", (one,)), ("720", "de", ({"GUS.EXE"}, {"GUS.HLP", "ENGLISH.GSD"}))):
+        for size, dirs, names in (("144", "d", (one,)), ("144", "de", ({"GUS.EXE"}, {"GUS.HLP", "ENGLISH.GSD"})),
+                                  ("720", "de", ({"GUS.EXE"}, {"GUS.HLP", "ENGLISH.GSD"}))):
             disk = floppy.DISKS[size]
             for k in "de":
                 insert(k, {})

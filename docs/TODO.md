@@ -97,7 +97,9 @@ where the result is different it is given.
   preview, is in front (wr_idle, wrmain.c). It also waits behind dialogs: the status line may have no page
   number for as long as one is open.
 - Write no longer runs from two floppies of 720 KB: GUS.EXE with Desk and Write is 166 KB too large for
-  one. INSTALL /F makes the disk of 1.44 MB only. The set of 720 KB has three disks, LT-7 says two.
+  one. Nor does it run from one of 1.44 MB any more (2027-01-01): GUS.EXE, GUS.HLP, ENGLISH.GSD and MORE.OVL are 58,880 bytes
+  too large. Two of 1.44 MB work (`INSTALL /F:A:,B:`, checked by dist-check). INSTALL /F without drives and the text of
+  INSTALL /? still promise one disk, and it ends with "there is not enough room" (to_floppies, install.c). The set of 720 KB has three disks, LT-7 says two.
 - Resident memory: 205,826 of 208,896 bytes are used. A module that nobody
   opens still costs up to 6.4 KB, mostly string constants. A dialog opened over a document
   costs 5-10 loads of overlays.

@@ -238,8 +238,9 @@ drives, a screen reader. New in this release, and also never tried there:
   exchanged whole.
 - DOS: a shared address book was tried with 5,000 records under emu2; expect that to be about
   the limit.
-- DOS: Write can run from one floppy of 1.44 MB. It does not fit on floppies of 720 KB;
-  those install to a hard disk.
+- DOS: Write no longer fits on one floppy of 1.44 MB. It runs from two, on a PC with two such drives: copy the GUS disks
+  into a directory of a hard disk and start `INSTALL /F:A:,B:` there. `INSTALL /F` alone still offers to make one
+  floppy, and then stops with "there is not enough room". Floppies of 720 KB only install to a hard disk.
 
 ## Speed on the CMMC-68
 
@@ -303,7 +304,7 @@ slower in this run than in both of 0.2.0-alpha1.
 | File | For |
 |---|---|
 | `gus-0.2.0-alpha2-dos.zip` | DOS, a hard disk with 3 MB free; the archive fits on one 1.44 MB floppy |
-| `gus-0.2.0-alpha2-dos-144-diskN.img` | DOS, 2 floppies of 1.44 MB to install from; they also make a floppy that Write runs from |
+| `gus-0.2.0-alpha2-dos-144-diskN.img` | DOS, 2 floppies of 1.44 MB to install from; they also make the two floppies that Write runs from |
 | `gus-0.2.0-alpha2-dos-720-diskN.img` | the same on 3 floppies of 720 KB, to install only |
 | `gus-0.2.0-alpha2-cmmc68-netbsd.tar.gz` | NetBSD on the CMMC-68 |
 | `gus-0.2.0-alpha2-host-linux-x86_64.tar.gz` | Linux on a 64-bit PC |

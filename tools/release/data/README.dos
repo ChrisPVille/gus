@@ -17,10 +17,10 @@ INSTALLING
 
 From floppies: insert disk 1, type A: and INSTALL, and answer the questions.
 INSTALL copies what you choose and says when it needs another disk; if that
-is in another drive, type its letter. INSTALL /F makes a floppy of 1.44 MB that
-Write runs from on a PC without a hard disk: slowly, with little room for your
-texts. The program is too large for a floppy of 720 KB. INSTALL /? lists the
-rest. If you have images of the
+is in another drive, type its letter. INSTALL /F:A:,B: makes two floppies of
+1.44 MB that Write runs from on a PC with two such drives: slowly. Start it from
+a copy of the GUS disks on a hard disk. One floppy is too small for all of it,
+and one of 720 KB for the program. INSTALL /? lists the rest. If you have images of the
 floppies (.img), write each to a disk of its size with a program for that:
 those with 144 in the name to 1.44 MB, those with 720 to 720 KB.
 
