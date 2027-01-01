@@ -150,6 +150,21 @@ static void close_it(void)
     tui_cmd(CMD_WINDOW_CLOSE, NULL);
 }
 
+static int of_dialog;           /* what the last line said */
+
+static void look(void)
+{
+    char row[81];
+    int x;
+
+    tui_update();
+    for (x = 0; x < 80; x++)
+        row[x] = (char)scr_cell(x, 24)->ch;
+    row[80] = 0;
+    of_dialog = strstr(row, "Cancel") != NULL;
+    CHECK(strstr(row, "Close") != NULL);
+}
+
 static void test_memo(void)
 {
     static const Step keep[] = {
@@ -171,6 +186,16 @@ static void test_memo(void)
     CHECK_EQ(rec_memo_edit("Notes", text, sizeof text), IDCANCEL);
     CHECK_EQ(tk_left, 0);
     CHECK_STR(text, "one!\n+\n\ntwo");
+    /* Opened from a dialog it has its own keys on the last line: Enter is not OK. */
+    {
+        static const Step see[] = { { 0, NULL, look }, KEY(SK_CTRL | 'S') };
+
+        (void)tui_status_dialogs(1);
+        SCRIPT(see);
+        CHECK_EQ(rec_memo_edit("Notes", text, sizeof text), IDOK);
+        CHECK_EQ(of_dialog, 0);
+        CHECK_EQ(tui_status_dialogs(0), 1);
+    }
     /* The longest there is, with a line longer than a block of text. */
     for (i = 0; i < REC_TEXT_MAX; i++)
         text[i] = (char)(i == 3000 ? '\n' : 'a' + i % 26);

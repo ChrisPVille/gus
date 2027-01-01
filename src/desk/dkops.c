@@ -728,6 +728,7 @@ int dk_op_copy(DkPane *from, const DkPane *to, int move)
     c->n = GUS_MAX(ntag, 1);
     if (ask_dest(c, from, to, e.name)) {
         changed = 1;
+        tui_update();           /* the dialog goes: what follows may be silent */
         for (; i >= 0; i = next_target(from, (u16)(i + 1), ntag, &e)) {
             if (dk_pane_path(from, (u16)i, c->from, sizeof c->from) !=
                 GE_OK || !copy_one(c, &e))

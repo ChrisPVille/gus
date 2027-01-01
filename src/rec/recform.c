@@ -410,25 +410,29 @@ static int run_memo(const char *title, Doc *d, const GssSheet *sheet)
 {
     Memo e;
     ScrRect a;
-    int w, h;
+    int w, h, dialogs;
 
     memset(&e, 0, sizeof e);
     if (ed_new(&e.v, d, sheet) != GE_OK)
         return -1;
     e.m.event = memo_modal;
     tui_work_area(&a);
+    /* Enter is a new line here, not the OK of the dialog below. */
+    dialogs = tui_status_dialogs(0);
     w = GUS_MIN(a.x1 - a.x0 - 4, 70);
     h = GUS_MIN(a.y1 - a.y0 - 2, 16);
     e.win = tui_win_open(&memo_class, title, a.x0 + (a.x1 - a.x0 - w) / 2,
                          a.y0 + (a.y1 - a.y0 - h) / 2, w, h,
                          TW_POPUP | TW_DOC | TW_TICK, &e);
     if (e.win == NULL) {
+        (void)tui_status_dialogs(dialogs);
         ed_free(e.v);
         return -1;
     }
     ed_place(e.v, e.win, 0, 0, tui_win_width(e.win), tui_win_height(e.win));
     tui_modal_run(&e.m);
     tui_win_destroy(e.win);
+    (void)tui_status_dialogs(dialogs);
     ed_free(e.v);
     return e.keep;
 }
