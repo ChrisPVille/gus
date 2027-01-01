@@ -160,8 +160,7 @@ int ed_command(EdView *v, u16 cmd, const TuiArg *arg)
     case CMD_EDIT_NEWLINE:
         return ed_newline(v);
     case CMD_EDIT_TAB:
-        return ed_tall(v, tx_para_attr(v->t, v->cur)) == ED_ROW
-            ? ed_tab_cell(v, 1) : ed_type(v, '\t');
+        return ed_tab_cell(v, 1);
     case CMD_PARA_PROMOTE:      /* Shift+Tab */
         return ed_tab_cell(v, 0);
     case CMD_EDIT_BACKSPACE:

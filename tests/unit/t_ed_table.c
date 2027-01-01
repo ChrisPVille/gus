@@ -98,12 +98,30 @@ static void test_delete(void)
     end();
 }
 
+/* A cell holds one paragraph: Enter goes to the cell below and keeps what Tab
+ * has selected. */
+static void test_enter(void)
+{
+    EdView *v = start();
+
+    ed_goto(v, 3);
+    tk_type(SK_TAB);
+    is(v, "Up/A>{B|>C/one>two>three/Down");
+    tk_type(SK_ENTER);
+    is(v, "Up/A>B>C/one>{two|>three/Down");
+    tk_type(SK_ENTER);
+    is(v, "Up/A>B>C/one>two>three/|>>/Down");
+    tk_type(SK_ENTER);
+    is(v, "Up/A>B>C/one>two>three/|/Down");
+    end();
+}
+
 static void test_rows(void)
 {
     EdView *v = start();
 
     ed_goto(v, 5);
-    tk_type(SK_ENTER);                  /* below a header a plain row */
+    CHECK_EQ(eh_cmd(CMD_TABLE_BELOW), GE_OK);   /* below a header a plain one */
     is(v, "Up/A>B>C/|>>/one>two>three/Down");
     CHECK_EQ(eh_pattr(v, v->cur) & TXP_STYLE, TXS_TR);
     CHECK_EQ(eh_cmd(CMD_TABLE_DELROW), GE_OK);
@@ -323,6 +341,7 @@ int main(int argc, char **argv)
     eh_unused();
     GT_RUN(test_move);
     GT_RUN(test_delete);
+    GT_RUN(test_enter);
     GT_RUN(test_rows);
     GT_RUN(test_row_style);
     GT_RUN(test_columns);

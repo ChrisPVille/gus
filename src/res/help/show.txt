@@ -29,13 +29,15 @@ Alt+S (Esc s) shows the slides on the whole screen, from the first one. Present 
 
   Space, Right, n    next step, then the next slide
   Bksp, Left, p      a step back
-  PgDn, +            next slide
-  PgUp, -            slide before
+  PgDn, +            next slide, all of it at once
+  PgUp, -            slide before, all of it at once
   Home, <            first slide
   End, >             last slide
   12 Enter           slide 12
   b                  blank screen; any key shows the slide again
   Esc, q             end
+
+The most important keys are shown for two seconds at the beginning.
 
 @for para.keep
 A step is a bullet with all below it, a paragraph or a table row. Reveal Together in the Format menu lets the next one appear with it; on a title, the whole slide appears at once. A slide with more text than the screen holds scrolls.
@@ -68,7 +70,12 @@ Chart... in the Slides menu asks for what a chart shows, and changes the one tha
 The quickest way to a slide with a chart: New Slide, type the title, then Chart... in the Slides menu. The layout Chart is for a slide with nothing else on it; a chart can also stand below bullets.
 
 @all
-A chart is a paragraph of the outline, below the title, and can also be written there. Choose the layout Chart, press Enter after the title and type its words, or type them first and choose the layout then:
+In the outline a chart is one line that says what it shows, such as [Chart: bar, Kilograms, 4 values].
+@full
+Enter on that line opens its dialog.
+@all
+@for show.source
+Object Source in the View menu shows the words behind it, and the line again. They can also be written by hand. Choose the layout Chart, press Enter after the title and type them, or type them first and choose the layout then:
 
   chart kind=bar labels="Jan;Feb" names="A;B" v1=12;13 v2=8;9
 
@@ -92,7 +99,7 @@ See also [[calc.charts|Charts]].
 @for show.table DLG_SH_TABLE
 Linked Table... in the Slides menu shows cells of a workbook of Calc on the slide, and changes the table that is there. Sheet can stay empty: then it is the first one. Cells are written as A1:C5, or as the name of a range; at most 12 columns and 60 rows.
 
-A table is a paragraph of the outline and can also be written there; heads=no if the first row is no heading:
+In the outline the table is one line, such as [Table: sales.gc A1:C5]; Enter on it opens this dialog. Object Source in the View menu shows the words behind it, which can also be written by hand; heads=no if the first row is no heading:
 
   table file=sales.gc sheet=May range=A1:C5
 

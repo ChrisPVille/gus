@@ -19,8 +19,11 @@ typedef struct NtId {
     MemH h;                     /* NtRec; 0: the number is free */
     u16 hash;                   /* of the file's name */
     u8 seen;                    /* in the directory being read */
-    u8 hold;                    /* its file is about to be written */
+    u8 hold;                    /* HOLD, HIT */
 } NtId;
+
+#define HOLD 1                  /* its file is about to be written */
+#define HIT 2                   /* its text has the words of the filter */
 
 /* Then title, tags and name, each with its NUL, and the links. */
 typedef struct NtRec {
@@ -319,7 +322,7 @@ u16 nt_put(NtBook *b, const NtInfo *info)
     e.h = make_rec(info);
     e.hash = name_hash(info->name);
     e.seen = 1;
-    e.hold = 0;
+    e.hold = (u8)(id != NT_NONE ? get_id(b, id).hold & HIT : 0);
     if (e.h == 0)
         return NT_NONE;
     if (id != NT_NONE) {
@@ -404,7 +407,8 @@ static int has_tag(const char *tags, const char *w, u16 n)
     return 0;
 }
 
-static int passes(const NtBook *b, const NtRec *r)
+/* tags: the words that are none do not count. */
+static int passes(const NtBook *b, const NtRec *r, int tags)
 {
     const char *w = b->filter;
     char word[sizeof b->filter];
@@ -418,7 +422,7 @@ static int passes(const NtBook *b, const NtRec *r)
         if (word[0] == '#') {
             if (n > 1 && !has_tag(r->s + r->tags, word + 1, (u16)(n - 1)))
                 return 0;
-        } else if (n > 0 && gus_strstr(r->s, word, 1) == NULL &&
+        } else if (n > 0 && !tags && gus_strstr(r->s, word, 1) == NULL &&
                    gus_strstr(r->s + r->tags, word, 1) == NULL) {
             return 0;
         }
@@ -428,25 +432,70 @@ static int passes(const NtBook *b, const NtRec *r)
 
 void nt_filter(NtBook *b, const char *text)
 {
+    NtId *e;
+    u16 i;
+
     gus_strlcpy(b->filter, text, sizeof b->filter);
+    b->texts = NT_T_NEW;
+    if (b->nhit > 0) {
+        b->nhit = 0;
+        e = (NtId *)mem_lock(b->ids);
+        for (i = 0; i < b->top_id; i++)
+            e[i].hold &= HOLD;
+        mem_unlock(b->ids);
+    }
     b->low = 0;
     refilter(b);
 }
 
-/* Shows a note to the filter. */
-static void test_next(NtBook *b)
+static int does_pass(const NtBook *b, u16 id, int tags)
 {
-    u16 id = ((const u16 *)mem_lock(b->order))[b->tested++];
     const MemH h = get_id(b, id).h;
-    const int yes = passes(b, (const NtRec *)mem_lock(h));
+    const int yes = passes(b, (const NtRec *)mem_lock(h), tags);
 
     mem_unlock(h);
+    return yes;
+}
+
+static void add_row(NtBook *b, u16 id)
+{
+    b->low = GUS_MIN(b->low, b->nview);
+    ((u16 *)mem_lock(b->view))[b->nview++] = id;
+    mem_unlock(b->view);
+}
+
+/* Shows a note to the filter. Behind the last come those found by text. */
+static void test_next(NtBook *b)
+{
+    const u16 *o = (const u16 *)mem_lock(b->order);
+    u16 i;
+
+    if (does_pass(b, o[b->tested], 0))
+        add_row(b, o[b->tested]);
+    if (++b->tested == b->n && b->nhit > 0)
+        for (i = 0; i < b->n; i++)
+            if ((get_id(b, o[i]).hold & HIT) && !does_pass(b, o[i], 0))
+                add_row(b, o[i]);
     mem_unlock(b->order);
-    if (yes) {
-        b->low = GUS_MIN(b->low, b->nview);
-        ((u16 *)mem_lock(b->view))[b->nview++] = id;
-        mem_unlock(b->view);
-    }
+}
+
+int nt_hit(NtBook *b, const char *name)
+{
+    const u16 id = nt_id_of(b, name);
+    NtId e;
+
+    if (id == NT_NONE)
+        return 0;
+    e = get_id(b, id);
+    if ((e.hold & HIT) || !does_pass(b, id, 1))
+        return 0;
+    e.hold |= HIT;
+    set_id(b, id, &e);
+    b->nhit++;
+    if (b->tested < b->n || does_pass(b, id, 0))
+        return 0;               /* its turn comes, or it is there */
+    add_row(b, id);
+    return 1;
 }
 
 int nt_filter_finish(NtBook *b)
@@ -762,7 +811,8 @@ static int next_entry(NtBook *b)
     if (os_dir_stat(&b->od, e.name, &st) != GE_OK)
         return 1;
     id = nt_id_of(b, e.name);
-    if (id != NT_NONE && (get_id(b, id).hold || same_file(b, id, &st))) {
+    if (id != NT_NONE &&
+        ((get_id(b, id).hold & HOLD) || same_file(b, id, &st))) {
         d = get_id(b, id);
         d.seen = 1;
         set_id(b, id, &d);
@@ -848,7 +898,7 @@ static void set_hold(NtBook *b, u16 id, int on)
     if (id == NT_NONE)
         return;
     e = get_id(b, id);
-    e.hold = (u8)on;
+    e.hold = (u8)((e.hold & HIT) | (on ? HOLD : 0));
     set_id(b, id, &e);
 }
 

@@ -28,6 +28,12 @@
 int wr_object(const TxDoc *tx, u16 pattr);      /* WO_* */
 /* Level 1 .. 4 of an entry of the contents, 0: it is none. */
 int wr_toc_level(const TxDoc *tx, u16 pattr);
+/* What the program writes itself and nobody spells: by its style; rows, items
+ * and titles by where they stand. */
+int wr_made_style(const TxDoc *tx, u16 pattr);
+#ifdef GUS_FULL
+int wr_made_para(const TxDoc *tx, u32 pos);
+#endif
 /* Part no (0: the words) of the object at pos. Returns 0 if it is not there. */
 int wr_object_part(const TxDoc *tx, u32 pos, int no, char *buf, u16 size);
 /* For EdHooks.object. */

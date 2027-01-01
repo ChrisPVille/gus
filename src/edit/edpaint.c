@@ -138,7 +138,8 @@ static u32 same_state(EdLine *l, u32 pos, u32 to, int *flags)
     if (m < l->last) {
         if (pos >= m->from) {
             to = GUS_MIN(to, m->to);
-            *flags |= m->note ? TUI_TA_NOTE : TUI_TA_MARK;
+            *flags |= m->note == ED_MARK_LINK ? TUI_TA_LINK
+                : m->note ? TUI_TA_NOTE : TUI_TA_MARK;
         } else {
             to = GUS_MIN(to, m->from);
         }

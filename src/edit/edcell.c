@@ -49,6 +49,19 @@ void ed_cell_moved(EdView *v, u32 was)
     value_shows(v, v->cur, was);
 }
 
+/* Tab where there is no table. In front of a list item it is Lower Level, as
+ * Shift+Tab is Raise Level: both are the host's. */
+static int tab(EdView *v)
+{
+    const u16 style = tx_para_attr(v->t, v->cur) & TXP_STYLE;
+    int rc = GE_UNSUPPORTED;
+
+    if (style >= TXS_LI && style <= TXS_OL3 && v->cur == v->anchor &&
+        v->cur == tx_para_start(v->t, v->cur))
+        rc = tui_cmd(CMD_PARA_DEMOTE, NULL);
+    return rc == GE_UNSUPPORTED ? ed_type(v, '\t') : rc;
+}
+
 /* Tab and Shift+Tab: the next cell, its text selected; behind the last one a
  * new row. */
 int ed_tab_cell(EdView *v, int on)
@@ -56,7 +69,7 @@ int ed_tab_cell(EdView *v, int on)
     u32 from, to, row;
 
     if (!ed_cell(v, v->cur, &from, &to))
-        return GE_UNSUPPORTED;
+        return on ? tab(v) : GE_UNSUPPORTED;
     if (on) {
         if (tx_char(v->t, to) == '\n') {
             row = to + 1;
@@ -516,13 +529,25 @@ int ed_table_new(EdView *v, int rows, int cols)
     return ed_finish(v, rc);
 }
 
-/* Enter: the first cell of a row below; in an empty last row the table ends. */
+/* Enter: a cell holds one paragraph, so it goes to the cell below, its text
+ * selected; from the last row to the first cell of a new one; and in an empty
+ * last row the table ends. */
 int ed_row_enter(EdView *v)
 {
     const u32 start = tx_para_start(v->t, v->cur);
     const u32 end = tx_para_end(v->t, v->cur);
     const int last = end >= ed_last(v) || kind_at(v, end + 1) != ED_ROW;
+    u32 from, to;
+    u16 col;
 
+    if (!last) {
+        (void)tx_cell_at(v->t, v->cur, &col);
+        while (!tx_cell_pos(v->t, end + 1, col, &from, &to) && col > 0)
+            col--;                      /* a shorter row */
+        ed_finish(v, GE_OK);
+        ed_select(v, from, to);
+        return GE_OK;
+    }
     if (last && start > 0 && kind_at(v, start - 1) == ED_ROW &&
         row_empty(v, start, end)) {
         int rc = start < end ? ed_remove_plain(v, start, end) : GE_OK;

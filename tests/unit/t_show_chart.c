@@ -299,6 +299,66 @@ static void gold_dialog(void)
     dt_gold("show_chart_dlg_vt100");
 }
 
+/* In the outline an object is a line that can be read; the words are there with
+ * Object Source, and the file keeps them. */
+static void test_lines(void)
+{
+    static const char deck[] = "%gus show 1\n@slide-chart Harvest\n"
+        "@object chart kind=bar labels=\"Jun;Jul;Aug;Sep\" "
+        "names=\"Kilograms\" v1=35;80;110;78\n"
+        "@slide Figures\n@object table file=budget.gc range=A3:F10\n"
+        "@object chart file=b.gc range=A1:B3 title=\"In short\"\n"
+        "@object clock size=3\n@slide-chart New\n@object\n";
+#ifdef GUS_FULL
+    static const Step look[] = { { SK_ESC, 0, 0 } };
+#endif
+
+    wt_open_tty();
+    CHECK_EQ(app_module_use(&show_module), GE_OK);
+    st_open("o.gs", deck);
+    dt_gold("show_objects_vt100");
+    drop();
+    wt_close();
+
+    st_open_mem();
+    st_open("o.gs", deck);
+    CHECK(dt_sees("[Chart: bar, Kilograms, 4 values]"));
+    CHECK(dt_sees("[Table: budget.gc A3:F10]"));
+    CHECK(dt_sees("[Chart: In short, b.gc A1:B3]"));
+    CHECK(dt_sees("[Object: clock size=3]"));
+    CHECK(!dt_sees("v1=") && !dt_sees("labels"));
+    CHECK_EQ(wt_cmd(CMD_SHOW_SOURCE, NULL), GE_OK);
+    CHECK(tui_cmd_state(CMD_SHOW_SOURCE) & TUI_CS_CHECKED);
+    CHECK(dt_sees("v1=35;80;110;78") && !dt_sees("[Chart"));
+    CHECK_EQ(wt_cmd(CMD_SHOW_SOURCE, NULL), GE_OK);
+    CHECK(!dt_sees("v1=") && dt_sees("[Chart: bar"));
+    /* Typing does not change one that is there; Enter asks, and shows the words
+     * of what it does not know. */
+    st_at("chart kind");
+    wt_type("x");
+    CHECK(gus_strstr(wt_text(), "xchart", 0) == NULL);
+#ifdef GUS_FULL
+    ASKING(look, CHECK_EQ(wt_cmd(CMD_EDIT_NEWLINE, NULL), GE_CANCEL));
+    CHECK(dt_sees("[Chart: bar"));
+#endif
+    st_at("clock");
+    CHECK_EQ(wt_cmd(CMD_EDIT_NEWLINE, NULL), GE_OK);
+    CHECK(dt_sees("clock size=3") && !dt_sees("[Object"));
+    wt_type("o");
+    CHECK(gus_strstr(wt_text(), "oclock", 0) != NULL);
+    CHECK_EQ(wt_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    CHECK_EQ(wt_cmd(CMD_SHOW_SOURCE, NULL), GE_OK);
+    /* An empty one takes words at once. */
+    ed_goto(wt_win()->v, tx_len(wt_win()->d->tx->text) - 1);
+    wt_type("chart v1=1;2;3");
+    CHECK(dt_sees("chart v1=1;2;3"));
+    CHECK_EQ(wt_cmd(CMD_SHOW_SOURCE, NULL), GE_OK);
+    CHECK(dt_sees("[Chart: bar, 3 values]"));
+    CHECK(tk_consistent());
+    drop();
+    wt_close();
+}
+
 #ifdef GUS_FULL
 static void test_dialog(void)
 {
@@ -384,6 +444,7 @@ int main(int argc, char **argv)
     GT_RUN(test_table_dialog);
 #endif
     GT_RUN(test_tty);
+    GT_RUN(test_lines);
 #ifdef GUS_FULL
     GT_RUN(test_dialog);
 #endif

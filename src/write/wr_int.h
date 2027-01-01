@@ -88,6 +88,10 @@ typedef struct WrKind {
     void (*changed)(struct WrDoc *d, const u8 *op, u16 n);
     void (*release)(struct WrDoc *d);   /* the document goes */
     const WrPrinter *print;
+    /* The line that stands for a paragraph of style "object" in the editor, and
+     * 1; 0: its text does. buf NULL: only asks. NULL: a chart of Write. */
+    int (*object)(struct WrWin *w, u32 pos, int line, char *buf,
+                  u16 size);
 } WrKind;
 extern const WrKind wr_kind;            /* Write's own */
 

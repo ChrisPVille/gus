@@ -584,6 +584,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A second line in the same cell, or the cell below.
 **Suggestion:** None, if cells are meant to hold one paragraph; otherwise let Enter go down a cell.
 **Confidence:** medium (seen once)
+**Done (Phase 2A):** A cell holds one paragraph: Enter goes to the cell below, in the last row it makes a new one, and the dialog for a new table says so (t_ed_table test_enter).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -602,6 +603,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Tab at the start of an item lowers it a level.
 **Suggestion:** Let Tab and Shift+Tab at the start of a list item change its level.
 **Confidence:** medium (I did not try Lower Level on a list)
+**Done (Phase 2A):** Tab and Shift+Tab in front of a list item lower and raise its level, in Write and Notes; elsewhere in it Tab is a tab (t_wr test_styles, t_notes test_tab).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -640,6 +642,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "No other place found."
 **Suggestion:** Say so when the search comes back to where it started.
 **Confidence:** high
+**Done (Phase 2A):** The search says when it is back where it began, and when the present place is the only one (t_wr_find test_round).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -650,6 +653,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Hide or grey both when there are no suggestions.
 **Confidence:** high
 **Also raised by the owner:** OWN-13 (section 5).
+**Done (Phase 2A):** "Also deleted text" is disabled in a document without suggestions, as the choice in Print and Export was already (t_wr_find test_deleted).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -680,6 +684,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The whole width of the page, or a way to move sideways, or a sign that there is more.
 **Suggestion:** Scroll sideways with Left and Right, and mark the cut edge.
 **Confidence:** high (80 columns twice, 132 columns once)
+**Done (Phase 2A):** Left and Right scroll a page that is wider than the window, `<` and `>` mark a cut edge; the normal mode is the one that fits (t_wr_page test_sideways, golden write_preview_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -819,7 +824,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A command "Link to Note..." that lists the notes, or the hint where I type.
 **Suggestion:** Add Note > Insert Link... (a list of titles), and mention `[[Title]]` on the first screen of the Notes help.
 **Confidence:** high
-**Done (Phase 2A):** the first screen of the Notes help explains `[[Shopping list]]` links (help part only).
+**Done (Phase 2A):** Note > Insert Link... lists the titles and narrows as you type; a selection becomes a link itself (t_notes test_insert_link, golden notes_link_vt100), and the first screen of the Notes help explains both ways to a link.
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -838,6 +843,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Links stand out, as in help.
 **Suggestion:** Show `[[...]]` in the colour of help links.
 **Confidence:** medium (colour as reported by the terminal model; needs a human)
+**Done (Phase 2A):** Links in the text look like those of the help: its colours, underlined on monochrome (t_notes test_link_marks, golden notes_list_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -847,6 +853,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** "Type to find" finds what is in the notes.
 **Suggestion:** Look in the text too, titles first; or say "Type to find a title" and offer Alt+\ in the "No such note" line.
 **Confidence:** high
+**Done (Phase 2A):** Notes whose text has the words follow those found by title or tag, in idle time; if there is none Enter goes to Find in Files (t_notes test_texts and test_none, golden notes_none_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -856,6 +863,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The key beside the command.
 **Suggestion:** Show Ctrl+N in the menu.
 **Confidence:** high
+**Done (Phase 2A):** New Note shows its key in the File menu, and Save is "Save Now" (t_notes test_menu).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1011,6 +1019,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Suggestion:** Show objects as one readable line in the outline and keep the source for a "source" view.
 **Confidence:** high for what is shown; I did not try Slides > Chart... to see what it writes
 **Also raised by the owner:** OWN-11 (section 5).
+**Done (Phase 2A):** The outline shows a chart or linked table as one readable line, Enter opens its dialog, and Object Source in the View menu shows the words (t_show_chart test_lines, golden show_objects_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1020,6 +1029,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** PgDn shows whole slides, Space the steps; or PgDn the same as Space.
 **Suggestion:** Let PgDn show the next slide complete.
 **Confidence:** medium (seen on two slides; the intent needs the owner)
+**Done (Phase 2A):** PgDn and PgUp show whole slides, Space and Enter go through the steps (t_show_tty test_whole).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1029,6 +1039,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Fine for the audience; a first-time presenter may want one hint at the start.
 **Suggestion:** Show `Space next  Esc end` for two seconds when a presentation starts.
 **Confidence:** medium
+**Done (Phase 2A):** The keys are shown for two seconds at the start, once in linear mode, and the file `presenting` is removed at the end or by the next session (t_show_tty, t_lin_show, golden show_keys_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1231,6 +1242,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Generated text (tables of styles, contents, index, fields) is not spell-checked.
 **Note:** Object lines in Show were excepted from spelling in 922b10e for the same reason; this is the same rule applied to generated parts.
 **Related:** UX-056, UX-097
+**Done (Phase 2A):** Contents, index, fields, formulas, linked tables and the report of the style checker are skipped by the marks and by F7 (t_spellwr test_made).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 

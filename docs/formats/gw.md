@@ -26,7 +26,8 @@ are data and are kept unchanged. A line has no length limit.
 
 Known properties: `title`, `author`, `style`, `page`, `lang`, `header`,
 `footer`, `rev` (the revision this snapshot represents, written by the
-document service).
+document service), `made` (GUS has written the text, `style`: the style
+checker's report; its tables, lists and main headings are not spell-checked).
 
 `page` is a paper (`a4`, `a5`, `letter`, `legal`) and words after it:
 `landscape`, `margins=`, `top=`, `bottom=`, `left=`, `right=` with `mm`, `in` or

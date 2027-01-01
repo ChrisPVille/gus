@@ -35,13 +35,20 @@ static int exempt(const TxStore *t, u32 pos)
     return (tx_attr(t, pos) & (TXA_FIELD | TXA_RAW | TXA_SUG_DEL)) != 0;
 }
 
-/* Code, or an object: a chart, a section, a picture. */
+/* Code, an object (a chart, a section, a picture), or what the program wrote:
+ * wrong words there are not put right there. */
 static int code_para(const TxDoc *tx, u32 pos)
 {
     const u16 style = tx_para_attr(tx->text, pos) & TXP_STYLE;
 
-    return style == TXS_CODE ||
-           (style >= TXS_USER && wr_object(tx, style) != WO_NONE);
+    if (style >= TXS_USER)
+        return wr_made_style(tx, style);
+#ifdef GUS_FULL
+    if ((style == TXS_TR || style == TXS_TH || style == TXS_LI ||
+         style == TXS_H1) && wr_made_para(tx, pos))
+        return 1;
+#endif
+    return style == TXS_CODE;
 }
 
 static int in_word(u8 c)
@@ -341,7 +348,9 @@ static void check_line(WrWin *w, WrLine *e)
     int bad;
 
     n = e->from + e->len <= tx_len(t) ? tx_read(t, e->from, text, e->len) : 0;
-    if (n == 0 || code_para(w->d->tx, e->from)) {
+    /* A formula in a table shows its value. */
+    if (n == 0 || (text[0] == '=' && tx_is_row(tx_para_attr(t, e->from))) ||
+        code_para(w->d->tx, e->from)) {
         set_marks(w, e, 0, CHECK_MAX + 1, 0, 0);
         e->next = e->len;
         return;
@@ -494,6 +503,14 @@ static u16 read_chunk(const TxStore *t, u32 pos, u8 *buf)
     return k ? k : n;
 }
 
+static int in_formula(const TxStore *t, u32 pos)
+{
+    u16 col;
+
+    return tx_is_row(tx_para_attr(t, pos)) &&
+           tx_char(t, tx_cell_at(t, pos, &col)) == '=';
+}
+
 /* Finds the next misspelled word from c.pos up to stop. GE_OK, GE_NOTFOUND
  * or GE_CANCEL. */
 static int find_wrong(const TxDoc *tx, u32 stop)
@@ -517,7 +534,8 @@ static int find_wrong(const TxDoc *tx, u32 stop)
              from = (u16)(at + len)) {
             if (c.pos + at >= stop)
                 return GE_NOTFOUND;
-            if (!sp_check(buf + at, len) && !exempt(t, c.pos + at)) {
+            if (!sp_check(buf + at, len) && !exempt(t, c.pos + at) &&
+                !in_formula(t, c.pos + at)) {
                 memcpy(c.word, buf + at, len);
                 c.word[len] = 0;
                 c.pos += at;

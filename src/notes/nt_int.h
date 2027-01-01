@@ -9,6 +9,7 @@
  *   ntkeep.c   notes that were left until their files are complete
  *   ntcmd.c    commands on notes
  *   ntlink.c   links between notes
+ *   nttext.c   the filter in the texts, choosing a note to link to
  *   ntout.c    the outline of a note
  *   ntexp.c    export and printing
  *   nttmpl.c   templates, journal pages, meeting notes
@@ -70,6 +71,9 @@ void nt_scan_text(const TxDoc *d, NtInfo *info);
 #define NT_NONE 0xFFFFU
 
 enum { NT_BY_DATE, NT_BY_TITLE };
+/* The filter in the texts of the notes (nttext.c): to be begun, going on, or
+ * nothing more to do. */
+enum { NT_T_NEW, NT_T_ON, NT_T_DONE };
 
 typedef struct NtBook {
     char dir[GUS_PATH_MAX];
@@ -90,6 +94,8 @@ typedef struct NtBook {
     u8 full;                    /* there are more notes than NT_MAX */
     u8 more;                    /* the slice changed what is shown */
     u8 other;                   /* the cache has another order */
+    u8 texts;                   /* NT_T_* */
+    u16 nhit;                   /* notes found by their texts */
     OsFile f;                   /* the cache being read or written */
     IoRd r;
     IoWr w;
@@ -150,6 +156,9 @@ u16 nt_row_of(const NtBook *b, u16 id); /* NT_NONE if it is not shown */
 /* Words that must be in title or tags; one with # must be a tag. Takes
  * effect in the next slices. */
 void nt_filter(NtBook *b, const char *text);
+/* The file's text has the words: the note goes behind those whose titles have
+ * them, unless a tag is missing. 1: the rows have changed. */
+int nt_hit(NtBook *b, const char *name);
 /* What is left of that at once. 1: the rows may have changed. */
 int nt_filter_finish(NtBook *b);
 void nt_sort(NtBook *b, int sort);
@@ -233,7 +242,9 @@ typedef struct Notes {
     u8 ahead;                   /* next step of nt_ahead(), 0: none */
     i8 dir;                     /* the way the highlight went last */
     char back[100];             /* titles of the notes that link to it */
-    u8 back_due;
+    u8 back_due;                /* 1: find them; 2: show the links at link_at */
+    struct Find *seek;          /* the filter in the texts, NULL: none */
+    u32 link_at;                /* a change, for the links */
     u8 check;                   /* look at the tasks of its checklist */
     u32 check_at;               /* here */
     TxFind find;                /* edit.find */
@@ -277,6 +288,9 @@ int nt_save(Notes *n);
 /* Makes sure the note can be changed; says so if not. */
 int nt_need_write(Notes *n);
 int nt_note_idle(Notes *n);             /* 1 while there is more to do */
+/* EdHooks.marks: the links. */
+int nt_link_marks(void *ctx, EdView *v, u32 from, u32 to, EdMark *out,
+                  int max);
 
 /* ================= notes that were left (ntkeep.c) ================= */
 
@@ -294,6 +308,18 @@ void nt_save_watch(Notes *n, const Doc *d, NtSave *s);
 /* Has the system find the files of the next note in the list. 1: more. */
 int nt_ahead(Notes *n);
 
+/* ================= finding notes (nttext.c) ================= */
+
+/* The next slice of looking in the texts; now: do not wait for a pause. 1:
+ * there is more. */
+int nt_texts_slice(Notes *n, int now);
+void nt_texts_end(Notes *n);
+/* Enter with no note in the list: waits for one, else Find in Files. */
+int nt_none_there(Notes *n);
+/* Puts a link to a title at the cursor; NULL: around the selection, or to a
+ * note that is chosen. */
+int nt_insert_link(Notes *n, const char *title);
+
 /* ================= commands (ntcmd.c, ntlink.c, ntexp.c) ================= */
 
 int nt_command(Notes *n, u16 cmd, const TuiArg *arg);
@@ -310,7 +336,7 @@ int nt_link_at(const TxStore *t, u32 pos, char *title, u16 size);
 int nt_follow(Notes *n);
 int nt_go_titled(Notes *n, const char *title);
 int nt_backlinks(Notes *n);             /* lets the user choose one */
-void nt_find_back(Notes *n);            /* fills n->back */
+void nt_find_back(Notes *n);            /* does what back_due says */
 /* Changes [[from]] to [[to]] in all notes. Returns how many were changed. */
 int nt_relink(Notes *n, const char *from, const char *to);
 

@@ -65,7 +65,8 @@ static void test_slides(void)
     go(0);
     tl_none();
     CHECK_EQ(tui_cmd(CMD_SHOW_PRESENT, NULL), GE_OK);
-    SAID("\nPumps for all\nThe year\nSlide 1 of 7");
+    SAID("\nSpace next  + next slide  q end\nPumps for all\nThe year\n"
+         "Slide 1 of 7");
     tl_key(' ');
     SAID("\nSales are up\nSlide 2 of 7, step 0 of 3");
     tl_key(' ');

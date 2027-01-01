@@ -626,6 +626,7 @@ static void test_preview(void)
         desc(&d, pages[i].desc);
         pr_page_default(&page, "a4");
         memset(&o, 0, sizeof o);
+        memset(&cells_, 0, sizeof cells_);
         cells_.want_page = 1;
         cells_.cols = 80;
         cells_.rows = 25;

@@ -97,6 +97,67 @@ static void test_marks(void)
     wt_close();
 }
 
+static void quiet(const char *style, int want)
+{
+    CHECK(tx_style_id(wt_win()->d->tx, style, 1) >= 0);
+    CHECK_EQ(wt_cmd(CMD_PARA_STYLE, style), GE_OK);
+    wt_pause();
+    CHECK_STR(all_marks(), want ? "2-6" : "");
+}
+
+static const char *after(u32 from, u32 to)
+{
+    (void)marks(from, to);
+    wt_pause();
+    return marks(from, to);
+}
+
+/* What the program writes: neither marks nor questions. */
+static void test_made(void)
+{
+#ifdef GUS_FULL
+    u32 row, par;
+#endif
+
+    open_text("A wrod ");
+    quiet("toc2", 0);
+    wt_cmd(CMD_EDIT_TOP, NULL);
+    ASKING(enter, tui_cmd(CMD_SPELL_CHECK, NULL));      /* only "complete" */
+    quiet("ix1", 0);
+    quiet("ix2", 0);
+    quiet("li", 1);
+    wt_close();
+
+    /* A formula shows its value; a cell with text is spelt. */
+    wt_write("made.gw", "%gus write 1\n@tr =wrod\n@tr wrod\n@li wrod\n"
+             "@p Plain\n");
+    wt_open_mem();
+    CHECK_EQ(app_open("made.gw"), GE_OK);
+    ed_goto(wt_win()->v, 16);
+    CHECK_STR(after(0, 5), "");
+    CHECK_STR(after(6, 10), "6-10");
+    CHECK_STR(after(11, 15), "11-15");
+#ifdef GUS_FULL
+    /* The report of the style checker: its tables and lists. */
+    CHECK_EQ(tx_prop_set(wt_win()->d->tx, "made", "style"), GE_OK);
+    wt_cmd(CMD_EDIT_TOP, NULL);
+    ASKING(enter, tui_cmd(CMD_SPELL_CHECK, NULL));      /* "complete" */
+    wt_close();
+    /* Rows that come from a workbook. */
+    wt_write("linked.gw", "%gus write 1\n@table link=a.gc range=A1:B2\n"
+             "@tr Wrod\tother\n@tr Anothr\tx\n@p wrod Plain\n");
+    wt_open_mem();
+    /* The workbook is not there, and Write says so. */
+    ASKING(enter, CHECK_EQ(app_open("linked.gw"), GE_OK));
+    row = tx_para_pos(wt_win()->d->tx->text, 2);
+    par = tx_para_pos(wt_win()->d->tx->text, 3);
+    ed_goto(wt_win()->v, par + 8);
+    CHECK_STR(after(row, row + 6), "");
+    CHECK(after(par, par + 10)[0] != 0);
+#endif
+    wt_close();
+}
+
 /* After random edits the marks are those of a fresh look. */
 static void test_random(void)
 {
@@ -241,6 +302,7 @@ int main(int argc, char **argv)
         sp_close();
         GT_RUN(test_marks);
         GT_RUN(test_comment);
+        GT_RUN(test_made);
         GT_RUN(test_random);
         GT_RUN(test_dialog);
         GT_RUN(test_reopen);

@@ -257,6 +257,24 @@ static void paint_head(Notes *n, int w)
     nt_cell(n, 0, 0, w, buf, tui_attr(TR_HEADING), tui_attr(TR_TEXT));
 }
 
+/* What a list without notes says. */
+static u16 none_text(const Notes *n)
+{
+    const NtBook *b = &n->book;
+
+    return !b->filter[0] || nt_rows(b) > 0 ? STR_NT_NONE
+        : b->texts != NT_T_DONE ? STR_NT_LOOKING : STR_NT_NO_MATCH;
+}
+
+static void paint_offer(Notes *n, int y, int w)
+{
+    char key[12], buf[60];
+
+    tui_key_label(CMD_NOTES_SELECT, KC_NOTES, key, sizeof key);
+    gus_fmt(buf, sizeof buf, tui_str(STR_NT_OFFER), key);
+    nt_cell(n, 1, y, w - 1, buf, tui_attr(TR_TEXT_DIM), tui_attr(TR_TEXT));
+}
+
 /* date: also the time of the change. */
 static void paint_item(Notes *n, int y, int w, int date_too)
 {
@@ -270,9 +288,10 @@ static void paint_item(Notes *n, int y, int w, int date_too)
     if (flags < 0) {
         tw_fill(n->win, 0, y, w, 1, ' ', text);
         if (row == 0 && nt_rows(&n->book) == 0 && !nt_book_loading(&n->book))
-            nt_cell(n, 1, y, w - 1, tui_str(n->book.filter[0] ? STR_NT_NO_MATCH
-                                                           : STR_NT_NONE),
+            nt_cell(n, 1, y, w - 1, tui_str(none_text(n)),
                  tui_attr(TR_TEXT_DIM), text);
+        if (row == 1 && none_text(n) == STR_NT_NO_MATCH)
+            paint_offer(n, y, w);
         return;
     }
     if (row == n->cur)
@@ -396,6 +415,8 @@ static void type_filter(Notes *n, u16 key)
     nt_filter(&n->book, text);
     n->cur = n->top = 0;
     damage_head(n);
+    if (text[0] == 0)
+        nt_list_changed(n);     /* no slice has to look at them */
 }
 
 static int in_window_list(const TuiWin *w)
@@ -413,9 +434,13 @@ static void click(Notes *n, const TuiEvent *ev)
     const i32 row = (i32)n->top + ev->y - TOP;
 
     if (ev->x < w) {
-        if (ev->mouse != SM_PRESS || ev->button != 1 || ev->y < TOP ||
-            row >= (i32)nt_rows(&n->book))
+        if (ev->mouse != SM_PRESS || ev->button != 1 || ev->y < TOP)
             return;
+        if (row >= (i32)nt_rows(&n->book)) {
+            if (row == 1 && none_text(n) == STR_NT_NO_MATCH)
+                (void)nt_none_there(n);
+            return;
+        }
         if (n->focus != NT_LIST)
             nt_focus(n, NT_LIST);
         else if (row == n->cur && tui_twice)
@@ -474,11 +499,11 @@ static void line(Notes *n, u16 what)
             item_text(n, n->cur, buf);
             tui_line(buf, -1, nt_row(&n->book, n->cur));
         } else if (nt_book_loading(&n->book) ||
-                   n->book.tested < n->book.n) {
+                   n->book.tested < n->book.n ||
+                   none_text(n) == STR_NT_LOOKING) {
             tui_said();         /* when they are there */
         } else {
-            tui_line(tui_str(n->book.filter[0] ? STR_NT_NO_MATCH
-                                               : STR_NT_NONE), -1, 0x10000UL);
+            tui_line(tui_str(none_text(n)), -1, 0x10000UL);
         }
         return;
     }
@@ -573,6 +598,7 @@ static void destroy(TuiWin *win)
 
     nt_leave(n);
     nt_keep_end(n);
+    nt_texts_end(n);
     nt_book_close(&n->book);
     gss_free(n->sheet);
     mem_pfree(n);
@@ -600,6 +626,8 @@ static int idle(TuiWin *win)
     what = nt_book_busy(&n->book) ? nt_book_slice(&n->book, SLICE_MS) : 0;
     if (what & NT_CHANGED)
         nt_list_changed(n);
+    if (what == 0 && n->book.texts != NT_T_DONE)
+        return nt_texts_slice(n, 0);
     if (what == 0 && n->ahead != 0)
         return nt_ahead(n);
     return what & NT_MORE;

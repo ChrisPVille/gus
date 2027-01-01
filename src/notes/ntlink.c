@@ -203,12 +203,28 @@ int nt_copy_link(Notes *n)
 
 /* ================= links to this note ================= */
 
+/* What was typed may have made a link of what is before or behind it. */
+static void show_links(Notes *n)
+{
+    const TxStore *t = n->tx->text;
+    const u32 at = GUS_MIN(n->link_at, tx_len(t) - 1);
+
+    ed_marks_changed(n->v, tx_para_start(t, at), tx_para_end(t, at));
+}
+
 void nt_find_back(Notes *n)
 {
+    const u8 due = n->back_due;
     char title[NT_TITLE];
     u32 hash;
     u16 row, id;
 
+    n->back_due = 0;
+    if (due & 2)
+        show_links(n);
+    if (!(due & 1))
+        return;
+    nt_damage_foot(n);
     n->back[0] = 0;
     if (nt_str(&n->book, n->id, NT_S_TITLE, title, sizeof title) != GE_OK)
         return;
@@ -359,7 +375,7 @@ int nt_relink(Notes *n, const char *from, const char *to)
         nt_book_know(&n->book);
     mem_pfree(ids);
     nt_list_changed(n);
-    n->back_due = 1;
+    n->back_due |= 1;
     if (done < count)
         tui_msgboxf(tui_str(STR_NT_RENAME), TUI_MB_OK,
                     tui_str(STR_NT_NOT_RELINKED), count - done);

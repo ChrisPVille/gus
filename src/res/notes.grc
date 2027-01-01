@@ -25,6 +25,7 @@ command notes.tags "Tags..." "Change the tags of the note" arg
 command notes.pin "Pin" "Keep the note at the top of the list"
 command notes.follow "Follow Link" "Go to the note that the [[link]] at the cursor names"
 command notes.links "Linked From..." "Choose one of the notes with a link to this one"
+command notes.link "Insert Link..." "Choose a note and put a link to it at the cursor; selected text becomes one" arg
 command notes.outline "Outline" "Show the note as an outline, or as text again"
 command notes.export "Export Note..." "Write the note as Markdown, plain text or a document" arg
 command notes.exportall "Export Notebook..." "Write all notes into one file" arg
@@ -118,6 +119,8 @@ string STR_NT_FILTER "Find: %s_"
 string STR_NT_NONE "No notes yet"
 string STR_NT_LN_PIN ", pinned"
 string STR_NT_NO_MATCH "No such note"
+string STR_NT_LOOKING "Looking in the texts ..."
+string STR_NT_OFFER "%s: Find in Files"
 string STR_NT_TAGS "Tags: %s"
 string STR_NT_BACK "Linked from: %s"
 string STR_NT_INFO "Par%4lu Ln%2u Col%3u %-7s %s%c"
@@ -157,6 +160,7 @@ string STR_NT_WRAPPED "Found from the other end of the note on"
 # ---- strings: links and outline ----
 string STR_NT_NO_LINK "There is no [[link]] at the cursor"
 string STR_NT_ASK_MAKE "There is no note \"%s\".\nMake it?"
+string STR_NT_NO_WRAP "Only a title in one line, up to 63 letters without brackets, can be a link"
 string STR_NT_NO_BACK "No note has a link to this one"
 string STR_NT_BACK_TITLE "Linked From"
 string STR_NT_OUTLINE "the outline"
@@ -204,12 +208,12 @@ string STR_NT_B_ADD "gus notes: cannot add the note%s: %s"
 
 menu MENU_NOTES
   popup "&File"
-    item "&New Note..." notes.new
+    item "&New Note..." file.new
     item "New from &Template..." notes.template
     item "&Quick Note..." notes.capture
     item "&Journal Page" notes.journal
     item "Open &File..." file.open
-    item "&Save" file.save
+    item "&Save Now" file.save
     item "Note&book..." notes.book
     separator
     item "&Export Note..." notes.export
@@ -241,6 +245,7 @@ menu MENU_NOTES
     item "&Pin" notes.pin
     item "&Delete" notes.delete
     separator
+    item "&Insert Link..." notes.link
     item "&Follow Link" notes.follow
     item "&Linked From..." notes.links
     item "Cop&y Link" link.copy
@@ -316,4 +321,12 @@ dialog DLG_NT_CAPTURE "Quick Note" 64 9
   edit   ID_NT_TAGS   10  3 50 max=79
   button IDOK         18  5 10 "Keep" default
   button IDCANCEL     34  5 10 "Cancel"
+end
+
+dialog DLG_NT_LINK "Insert Link" 60 18
+  label  -                2  1 7 "&Find:"
+  edit   ID_NT_LINK_FIND 10  1 46 max=31
+  list   ID_NT_LINK_LIST  2  3 54 10
+  button IDOK            16 14 10 "OK" default
+  button IDCANCEL        32 14 10 "Cancel"
 end

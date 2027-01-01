@@ -328,6 +328,12 @@ static int at_object(EdView *v)
     kind = ed_tall(v, tx_para_attr(v->t, v->cur));
     if (kind != ED_OBJECT && kind != ED_DEF)
         return 0;
+    /* An empty one may be a text from now on. */
+    if (kind == ED_OBJECT && tx_char(v->t, v->cur) == '\n' &&
+        v->hooks.object(v->hooks.ctx, v, tx_style_name(v->tx, (int)
+                        (tx_para_attr(v->t, v->cur) & TXP_STYLE)), v->cur, -1,
+                        NULL, 0) == 0)
+        return 0;
     tui_status_msg(tui_str(STR_ED_OBJECT));
     return 1;
 }
@@ -402,6 +408,13 @@ int ed_newline(EdView *v)
 
     if (!ed_can_edit(v))
         return GE_PERM;
+    /* In a table it only goes on, also from a cell that Tab has selected. */
+    if (ed_tall(v, tx_para_attr(v->t, v->cur)) == ED_ROW &&
+        tx_para_start(v->t, v->cur) == tx_para_start(v->t, v->anchor)) {
+        ed_begin(v);
+        ed_put_at(v, v->cur);
+        return ed_row_enter(v);
+    }
     keep = v->tattr_ok && v->cur == v->anchor;
     attr = v->tattr;
     rc = ed_step(v);

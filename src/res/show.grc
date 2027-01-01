@@ -29,6 +29,7 @@ command show.down "Slide Down" "Move the slide behind the next one"
 command show.layout "Layout..." "Choose how the slide is laid out" arg
 command show.chart "Chart..." "Describe a chart on the slide, or change the one that is there"
 command show.table "Linked Table..." "Show cells of a workbook on the slide, or change which"
+command show.source "Object Source" "Show the words that charts and linked tables are made of, to edit them"
 command show.notes "Speaker Notes" "Go to the notes of the slide, or begin some"
 command show.picture "Chart as a Picture..." "Write the chart of the slide as a picture: PDF, EPS or a bitmap" arg
 command show.refresh "Refresh Links" "Read the files again that charts and tables of the slides come from"
@@ -105,6 +106,13 @@ string STR_SH_NO_LAYOUT "There is no layout \"%s\""
 string STR_SH_CH_HOW "Chart... in the Slides menu puts the chart on this slide"
 string STR_SH_FIRST "This is the first slide"
 string STR_SH_LAST "This is the last slide"
+string STR_SH_L_CHART "[Chart: %s]"
+string STR_SH_L_TABLE "[Table: %s]"
+string STR_SH_L_OBJECT "[Object: %s]"
+string STR_SH_L_EMPTY "empty"
+string STR_SH_L_BAR "bar"
+string STR_SH_L_VALUES "%u value%{|s}"
+string STR_SH_KEYS "%s next  %s next slide  %s end"
 string STR_SH_END "End of the presentation: Space leaves, Backspace goes back"
 string STR_SH_TOO_LONG "The text is too long for the slide"
 string STR_SH_DELETED "Slide %u is deleted: Undo brings it back"
@@ -117,7 +125,7 @@ string STR_SH_CH_NUMBERS "This has to be numbers, with a point for decimals.\nBe
 string STR_SH_CH_NOTHING "A chart needs numbers: a workbook, or at least Series 1"
 string STR_SH_CH_LONG "This is too long, or not possible"
 string STR_SH_CH_SCALE "The scale has to end above its beginning"
-string STR_SH_CH_BAD "The words of this object cannot be read, probably because of a quotation mark.\nCorrect them in the outline first."
+string STR_SH_CH_BAD "The words of this object cannot be read, probably because of a quotation mark.\nCorrect them in the outline."
 string STR_SH_GOTO "Go to Slide"
 string STR_SH_NUMBER "&Number of the slide:"
 string STR_SH_EMPTY "(no title)"
@@ -195,6 +203,7 @@ menu MENU_SHOW
     separator
     item "&Marks" view.marks
     item "S&pelling Marks" view.spelling
+    item "Object Sou&rce" show.source
   end
   popup "Forma&t"
     item "&Bullet" para.style "li"

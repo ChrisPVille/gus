@@ -131,6 +131,8 @@ int sh_newline(ShWin *w)
     u8 op[OP_SMALL];
     int rc, empty, join = 0;
 
+    if (kind == SK_OBJECT && !w->source)
+        return sh_obj_edit(w);
     if (ed_get_selection(v, &a, &b) || doc_read_only(d->doc) ||
         pos != tx_para_end(t, pos))
         return GE_UNSUPPORTED;

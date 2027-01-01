@@ -61,7 +61,9 @@ New Window in the Window menu shows the same document once more, for instance to
   Shift+Alt+Left      Esc ;         one level higher
   Alt+8               Esc 8         choose a [[write.styles|style]]
   Shift+F2            Esc V T       [[write.outline|outline]], or back to the text
-  Tab, Shift+Tab      Tab           next, previous cell of a [[write.tables|table]]
+  Tab, Shift+Tab      Tab           next, previous cell of a [[write.tables|table]];
+                                    before the text of a list item:
+                                    one level lower or higher
   Ctrl+E, Ctrl+R      the same      centre, align right
   Alt+M, Alt+]        Esc M, Esc ]  [[write.comments|comment]], next comment
   Alt+#               Esc #         [[write.suggest|suggest]] changes, or not
@@ -93,7 +95,7 @@ Bold, italic and the like change the characters selected. With nothing selected 
 
 @topic write.find Find and Replace
 @for edit.find DLG_WR_FIND
-Find looks from the cursor on, downwards or upwards. What is found is selected. Find Next and Find Previous look for the same again. At the end of the document you are asked whether to go on from the other end.
+Find looks from the cursor on, downwards or upwards. What is found is selected. Find Next and Find Previous look for the same again. At the end of the document you are asked whether to go on from the other end, and told when the search is back where it began.
 
   Match case            capitals and small letters differ
   Whole words only      "bridge" does not find "bridges"
@@ -129,7 +131,7 @@ Spelling (F7, Esc 7 on a VT100) goes through these words from the cursor on:
   Ignore All    accepts the word until you leave GUS
   Add           puts the word into your own dictionary
 
-Your dictionary is the file personal.dic in your settings directory, one word on each line. Code, fields, and words with digits are not checked.
+Your dictionary is the file personal.dic in your settings directory, one word on each line. Code, words with digits, and what Write makes itself (contents, index, fields, the report on styles) are not checked.
 
 @topic write.insert Footnotes, Fields and Templates
 Insert in the Format menu puts these behind the selected text or at the cursor:
@@ -168,7 +170,7 @@ A + before a heading says that something is hidden under it. Every change is one
 
 @topic write.tables Tables
 @for insert.table DLG_WR_TABLE_NEW
-New, under Table in the Format menu, asks how many rows and columns a table is to have. Tab goes to the next cell and Shift+Tab back; Tab in the last cell makes a new row. A long text goes on in the next line of its cell. A cell holds one paragraph: Enter goes on to the row below.
+New, under Table in the Format menu, asks how many rows and columns a table is to have. Tab goes to the next cell and Shift+Tab back; Tab in the last cell makes a new row. A long text goes on in the next line of its cell. A cell holds one paragraph: Enter goes to the cell below, and behind the last row it makes a new one. Enter in an empty last row ends the table.
 
 @for table.above table.below table.delrow table.left table.right table.delcol table.delete
 The commands under Table add and delete rows and columns, and:
@@ -395,18 +397,19 @@ The settings belong to the document and are saved with it. Undo takes them back.
 
 @topic write.preview Preview
 @for file.preview
-Shows page by page how the document will be printed: which lines are on which page, with margins, header and footer. Letters are drawn close to their place; the spacing on paper is finer. Where a line does not fit, its end is cut off; W then shows all of it.
+Shows page by page how the document will be printed: which lines are on which page, with margins, header and footer. Letters are drawn close to their place; the spacing on paper is finer. Where a line does not fit into the window, > stands at its edge: the arrow keys move the page sideways.
 
 @for preview.next preview.prev
   PgDn, Space    further down, then the next page
   PgUp, -        further up, then the page before
   N, P           next and previous page
 @for preview.first preview.last
+  Left, Right    move the page sideways; < and > mark what is cut off
   Home, End      first and last page
 @for preview.goto
   G              go to a page by its number
 @for preview.wide
-  W              full width: every letter has its place; arrows scroll
+  W              full width: every letter has its place
   Q              close the preview
 
 @topic write.print Printing

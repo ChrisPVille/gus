@@ -102,9 +102,8 @@ static void put_state(IoWr *w)
 
 /* Writes the state over the last one, in one piece: a reader gets the old one
  * or the new one. Opening the file, making the text and writing it are a slice
- * each. The file stays open while somebody presents, and there, but empty,
- * when it is over: creating or removing a file takes as long as showing a
- * slide. A presentation goes on without it. */
+ * each. The file stays open while somebody presents: creating or removing a file
+ * takes as long as showing a slide. A presentation goes on without it. */
 int sh_tell_slice(void)
 {
     static char path[GUS_PATH_MAX];
@@ -134,15 +133,21 @@ int sh_tell_slice(void)
     return 0;
 }
 
+/* Also what a presentation that a crash ended has left goes, as the next one
+ * uses the same file. */
 void sh_tell_end(void)
 {
+    char path[GUS_PATH_MAX];
+
     forget_text();
     told.k = NULL;
     if (told.f < 0)
         return;
-    (void)os_truncate(told.f, 0);
+    (void)os_truncate(told.f, 0);       /* for who reads it just now */
     os_close(told.f);
     told.f = -1;
+    if (file_path(path) == GE_OK)
+        (void)os_remove(path);
 }
 
 /* ================= following ================= */
@@ -171,6 +176,18 @@ static int read_line(IoRd *r, char *buf, u16 size)
     return io_get_line(r, buf, size, &more) >= 0;
 }
 
+/* Nobody presents any more if the file is empty for a minute, or had no step
+ * for half a day: the session was ended by a crash, or is an older GUS. */
+static int remove_old(const char *path)
+{
+    OsStat st;
+
+    if (os_stat(path, &st) != GE_OK ||
+        os_time() < st.mtime + (st.size ? 43200UL : 60UL))
+        return 0;
+    return os_remove(path) == GE_OK;
+}
+
 static void read_state(Follow *f)
 {
     static char path[GUS_PATH_MAX];
@@ -183,7 +200,8 @@ static void read_state(Follow *f)
     int i, n;
 
     memset(&f->running, 0, sizeof *f - offsetof(Follow, running));
-    if (file_path(path) != GE_OK || (h = os_open(path, OS_RD)) < 0)
+    if (file_path(path) != GE_OK || remove_old(path) ||
+        (h = os_open(path, OS_RD)) < 0)
         return;
     io_rd_file(&r, h, buf, sizeof buf);
     if (read_line(&r, line, sizeof line) && strcmp(line, MAGIC) == 0 &&

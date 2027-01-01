@@ -638,5 +638,5 @@ static const char *sheet(const TxDoc *tx)
 
 const WrKind wr_kind = {
     &ed_doctype_write, &adopts, sizeof(WrDoc), 1, open_window, show_status,
-    sheet, NULL, NULL, NULL
+    sheet, NULL, NULL, NULL, NULL
 };

@@ -3,6 +3,9 @@
  * files that wrstruc.h lists. */
 #include "wr_int.h"
 #include "gusres.h"
+#ifdef GUS_FULL
+#include "wrext.h"
+#endif
 #include <string.h>
 
 #define LINE 78                 /* cells of an object at most */
@@ -42,6 +45,41 @@ int wr_toc_level(const TxDoc *tx, u16 pattr)
     return strncmp(s, "toc", 3) == 0 && s[3] >= '1' && s[3] <= '4' && s[4] == 0
            ? s[3] - '0' : 0;
 }
+
+/* Objects, and the lines of a table of contents or an index. */
+int wr_made_style(const TxDoc *tx, u16 pattr)
+{
+    const char *s = tx_style_name(tx, pattr & TXP_STYLE);
+
+    return wr_object(tx, pattr) != WO_NONE || wr_toc_level(tx, pattr) > 0 ||
+           (s != NULL && (strcmp(s, "ix1") == 0 || strcmp(s, "ix2") == 0));
+}
+
+#ifdef GUS_FULL
+#define ROWS_BACK 200           /* looked through for the start of a table */
+
+/* Rows that come from a workbook, and the tables and lists of a document that
+ * the program wrote (its property "made"). */
+int wr_made_para(const TxDoc *tx, u32 pos)
+{
+    const TxStore *t = tx->text;
+    char file[GUS_PATH_MAX];
+    u16 i;
+
+    if (tx_prop_get(tx, "made") != NULL)
+        return 1;
+    if (!tx_is_row(tx_para_attr(t, pos)))
+        return 0;
+    pos = tx_para_start(t, pos);
+    for (i = 0; i < ROWS_BACK && pos > 0; i++) {
+        pos = tx_para_start(t, pos - 1);
+        if (!tx_is_row(tx_para_attr(t, pos)))
+            return tx_is_table_def(tx, tx_para_attr(t, pos)) &&
+                   wr_link_file(tx, pos, file, sizeof file) != 0;
+    }
+    return 0;
+}
+#endif
 
 int wr_object_part(const TxDoc *tx, u32 pos, int no, char *buf, u16 size)
 {
@@ -158,6 +196,8 @@ int wr_object_line(void *ctx, EdView *v, const char *style, u32 pos, int line,
     char words[40];
 
     (void)v;
+    if (strcmp(style, WR_OBJECT) == 0 && w->d->kind->object != NULL)
+        return w->d->kind->object(w, pos, line, buf, size);
     if (strcmp(style, WR_OBJECT) == 0)
         return wr_chart_line(w, pos, line, buf, size);
     if (strcmp(style, "image") == 0)
