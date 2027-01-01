@@ -154,6 +154,8 @@ class Screen:
             self.cell[self.y][self.x:end] = [" "] * (end - self.x)
         elif final == "n" and n[0] == 6:    # where is the cursor?
             self.reply += b"\033[%d;%dR" % (self.y + 1, min(self.x, self.cols - 1) + 1)
+        elif final == "c":                  # what are you? A VT220
+            self.reply += b"\033[?62;1;2;6c"
         elif final not in "hl":
             self.unknown.add(m.group(0)[1:])
 

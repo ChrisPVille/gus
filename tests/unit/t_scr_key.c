@@ -64,7 +64,7 @@ static const Case cases[] = {
     { "\033OM", SK_KP_ENTER, ALL }, { "\033Oq", '1', ALL },
     { "\033On", '.', ALL }, { "\033Ol", ',', ALL }, { "\033Om", '-', ALL },
     { "\033O!", A | 'O', ALL },
-    { "\033[99~", 0, ALL }, { "\033[I", 0, ALL }, { "\033[?1;2c", 0, ALL },
+    { "\033[99~", 0, ALL }, { "\033[I", 0, ALL }, { "\033[?1;2h", 0, ALL },
     { "\033[111111111111111111111;22;33m", 0, ALL },
     /* The long forms: of modifyOtherKeys, and of the kitty protocol. */
     { "\033[27;5;105~", C | 'I', T2 }, { "\033[27;5;109~", C | 'M', T2 },
@@ -280,6 +280,12 @@ static void test_reply(void)
     CHECK_EQ(decode("\033[2;3R", 0, &ev), 1);
     CHECK_EQ(ev.type, SCR_EV_REPLY);
     CHECK_EQ(ev.y, 3);
+    /* What it is; the list may be longer than the buffer. */
+    CHECK_EQ(decode("\033[?1;2c", 0, &ev), 1);
+    CHECK(ev.type == SCR_EV_REPLY && ev.key == 'c' && ev.x == 1);
+    CHECK_EQ(decode("\033[?64;1;2;6;9;15;16;17;18;21;22;28ca", 0, &ev), 2);
+    CHECK(ev.type == SCR_EV_REPLY && ev.key == 'c' && ev.x == 64);
+    CHECK_EQ(decode("b", 0, &ev), 1);
     CHECK_EQ(decode("\033[1;2R", 0, &ev), 1);
     CHECK_EQ(ev.key, S | F(3));
 }

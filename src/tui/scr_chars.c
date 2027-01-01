@@ -12,7 +12,7 @@ u8 scr_charset;
 int scr_charset_set(const char *name)
 {
     static const char *const names[] = { "auto", "ascii", "latin1", "437",
-                                         "850", "utf8", "858" };
+                                         "850", "utf8", "858", "dec", "dec7" };
     const u8 was = scr_charset;
     u8 i;
 
@@ -34,7 +34,7 @@ void scr_chars_fill(int set)
     u8 k;
 
     for (c = 128; c < 256; c++) {
-        k = ch_has(set, (u8)c);
+        k = set == CH_VT100 ? scr_dec_sign((u8)c) : ch_has(set, (u8)c);
         scr_out[c - 128] = k != 0 ? k : ch_like((u8)c);
     }
 }
@@ -51,7 +51,7 @@ void scr_chars_pc(void)
     else if (cp == 850 || cp == 858)
         set = cp == 850 ? CH_850 : CH_858;
     if (scr_charset != CH_AUTO && scr_charset != CH_LATIN1 &&
-        scr_charset != CH_UTF8)
+        scr_charset != CH_UTF8 && scr_charset < CH_DEC)
         set = scr_charset;
     scr_chars_fill(set);
     if (set != CH_ASCII) {

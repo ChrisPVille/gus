@@ -160,6 +160,9 @@ Speeds are of the emulated CMMC-68 at 8 MHz.
 - **Accents:** letters with accents are typed as the keyboard sends them, if the terminal uses UTF-8 or
   Latin-1, or the PC code page 437, 850 or 858; else from the table of characters (accessories, Ctrl+-).
   GUS asks a terminal what it has; Settings, Character set, overrules it.
+  Never tried on a real terminal of DEC: a VT220 should show accents as it stands, and its Compose key type
+  them; a VT320 or VT420 those of Latin-1 (also x and division signs); with "DEC, 7 bits" both over a line of 7
+  bits; and a VT100 the signs for degree, plus-minus and pound. After GUS has ended the terminal should be as before.
   Never tried on a real PC: national keyboards (MODE CON CP, KEYB) under each of the three code pages:
   each key should give its own letter, in the text and in a file name.
 - **Write:** tables have no joined or nested cells. Tables, links and pictures cannot be made or

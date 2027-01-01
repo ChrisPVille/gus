@@ -112,6 +112,7 @@ typedef struct ScrCaps {
 #define SQ_ERASE 0x02       /* ECH: erases n characters */
 #define SQ_REPEAT 0x04      /* REP: the last character n times more */
 #define SQ_ASK 0x08         /* its name does not say which characters it has */
+#define SQ_DEC 0x10         /* made by DEC, or so it says: VT220 and later */
 
 /* ---- characters above 127 ----
  * Cells hold characters of GUS. The drivers alone know what the screen has: it
@@ -368,6 +369,7 @@ typedef struct VTerm {
     u8 last;                /* the last character shown, 0 = none */
     u8 set;                 /* CH_*: what bytes above 127 are; a terminal with
                              * CH_AUTO shows them as they are */
+    u8 single;              /* the next character is from G2 */
     u8 nwide, wide[4];      /* the start of a UTF-8 character */
 } VTerm;
 

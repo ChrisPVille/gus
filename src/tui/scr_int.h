@@ -48,6 +48,10 @@ extern u8 scr_charset;      /* the setting: CH_*, CH_AUTO = find out */
 /* Fills the table for a set. */
 void scr_chars_fill(int set);
 void scr_chars_pc(void);
+/* For scr_chars_fill(): ASCII with the four signs of the graphics set of a
+ * VT100. scr_dec_sign() has their codes there, with the upper bit set. */
+#define CH_VT100 0x80
+u8 scr_dec_sign(u8 c);
 /* Brings the terminal up to date and sends again what is above 127, as the
  * table has changed. */
 void scr_chars_again(void);

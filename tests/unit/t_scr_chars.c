@@ -101,7 +101,9 @@ static void test_ascii(void)
         scr_tty_redirect(keep, NULL, &caps);
         CHECK_EQ(scr_init(&scr_drv_tty), GE_OK);
         all_of_them();
-        row_is(8, "Zoe paid E5? for \"creme brulee\" in Arhus - ?2 oC.");
+        /* Degree and plus-minus are in the graphics set of a VT100. */
+        row_is(8, i < 2 ? "Zoe paid E5? for \"creme brulee\" in Arhus - \2612 oC."
+                        : "Zoe paid E5? for \"creme brulee\" in Arhus - ?2 oC.");
         CHECK(nsent > 300 && !any_high());
         tt_close();
     }
@@ -140,7 +142,7 @@ static void ask(const char *type, const char *answer, u8 want)
     scr_puts(0, 8, said, DEF);
     scr_puts(0, 9, "plain", DEF);
     scr_flush();
-    CHECK(memcmp(sent + 0, "\033[?1049h", 8) == 0 || type[0] == 'a');
+    CHECK(memcmp(sent + 0, "\033[?1049h", 8) == 0 || type[0] != 'x');
     CHECK_EQ(scr_caps()->charset, CH_ASCII);
     row_is(8, "Zoe paid E5? for ");
     row_is(1, "          ");    /* the question is gone */
@@ -171,11 +173,71 @@ static void ask(const char *type, const char *answer, u8 want)
     tt_close();
 }
 
+/* The four signs of table 3-9, Special Graphics Characters, of the VT100 User
+ * Guide that are characters: f degree, g plus-minus, } pound, ~ centred dot. */
+static void test_signs(void)
+{
+    static const char signs[] = "\260\261\243\267";
+    u16 i;
+
+    tt_set = CH_ASCII;
+    CHECK(tt_open("vt100", 80, 24));
+    scr_shutdown();
+    nsent = 0;
+    scr_tty_redirect(keep, NULL, NULL);
+    CHECK_EQ(scr_init(&scr_drv_tty), GE_OK);
+    scr_flush();
+    nsent = 0;
+    scr_puts(10, 5, "a", DEF);
+    scr_puts(11, 5, signs, DEF);
+    scr_puts(15, 5, "f}~", DEF);
+    scr_flush();
+    CHECK(vterm_matches_screen(&tt_vt));
+    sent[nsent] = 0;
+    CHECK(strstr((char *)sent, "a\016fg}~\017f}~") != NULL);
+    for (i = 0; i < 2; i++)
+        CHECK_EQ(vterm_cell(&tt_vt, 12 + (int)i, 5)->ch, i ? 0xA3 : 0xB1);
+    tt_close();
+}
+
+/* A VT220 in 8 and in 7 bits. */
+static void test_dec(void)
+{
+    static const char *const names[] = { "dec", "dec7" };
+    u16 i;
+
+    for (i = 0; i < 2; i++) {
+        tt_set = CH_DEC;
+        CHECK_EQ(scr_charset_set(names[i]), GE_OK);
+        CHECK(tt_open("vt220", 80, 24));
+        scr_shutdown();
+        tt_vt.set = CH_ASCII;           /* somebody left it so */
+        nsent = 0;
+        scr_tty_redirect(keep, NULL, scr_caps());
+        CHECK_EQ(scr_init(&scr_drv_tty), GE_OK);
+        scr_charset_set(names[i]);
+        all_of_them();
+        CHECK_EQ(tt_vt.set, CH_DEC);
+        CHECK_EQ(any_high(), i == 0);
+        row_is(8, "Zo\353 paid E5\275 for \"cr\350me br\373l\351e\" in "
+               "\305rhus - \2612 \260C.");
+        tt_close();
+    }
+    scr_charset_set("auto");
+}
+
 static void test_ask(void)
 {
     ask("xterm", "\033[2;2R", CH_UTF8);
     ask("xterm", "\033[2;3R", CH_LATIN1);
     ask("ansi", "\033[2;3R", CH_ASCII);
+    /* A VT220, a VT320, a VT420 in full, one that is a VT102 in truth, and an
+     * emulator with UTF-8 that says it is a VT220. */
+    ask("vt220", "\033[2;3R\033[?62;1;2;6;7;8;9c", CH_DEC);
+    ask("vt220", "\033[2;3R\033[?63;1;2;8;9c", CH_LATIN1);
+    ask("vt420", "\033[2;3R\033[?64;1;2;7;8;9;15;18;19;21c", CH_LATIN1);
+    ask("vt220", "\033[2;3R\033[?6c", CH_ASCII);
+    ask("vt220", "\033[2;2R\033[?62;1c", CH_UTF8);
 }
 
 /* The user's word counts more than what is found out, and at once. */
@@ -206,6 +268,8 @@ int main(int argc, char **argv)
     GT_RUN(test_utf8);
     GT_RUN(test_latin1);
     GT_RUN(test_ascii);
+    GT_RUN(test_signs);
+    GT_RUN(test_dec);
     GT_RUN(test_ask);
     GT_RUN(test_setting);
     CHECK_EQ(mem_used(), 0);

@@ -106,6 +106,38 @@ static void test_pairs(void)
     CHECK_EQ(ch_compose(0, 0), 0);
 }
 
+/* DEC Multinational: where it differs from Latin-1, and the 16 places that it
+ * leaves empty. From the table of the set in the VAX/VMS User's Manual (order
+ * number AI-Y517A-TE, April 1986), as in the character map DEC-MCS of the GNU C
+ * library; the VT220 Programmer Reference Manual has the same table. */
+static void test_dec(void)
+{
+    static const struct { u8 code; u16 uni; } differ[] = {
+        { 0xA8, 0x00A4 }, { 0xD7, 0x0152 }, { 0xDD, 0x0178 }, { 0xF7, 0x0153 },
+        { 0xFD, 0x00FF }
+    };
+    static const u8 empty[] = {
+        0xA0, 0xA4, 0xA6, 0xAC, 0xAD, 0xAE, 0xAF, 0xB4, 0xB8, 0xBE, 0xD0, 0xDE,
+        0xF0, 0xFE, 0xFF
+    };
+    u16 want[256];
+    u16 k, i;
+
+    for (k = 0; k < 256; k++)
+        want[k] = (u16)(k < 161 ? 0 : k);
+    for (i = 0; i < sizeof empty; i++)
+        want[empty[i]] = 0;
+    for (i = 0; i < GUS_COUNT(differ); i++)
+        want[differ[i].code] = differ[i].uni;
+    for (k = 128; k < 256; k++) {
+        const u8 c = ch_back(CH_DEC, (u8)k);
+
+        CHECK_EQ(c ? ch_unicode(c) : 0, want[k]);
+        if (c != 0)
+            CHECK_EQ(ch_has(CH_DEC7, c), k);
+    }
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -114,5 +146,6 @@ int main(int argc, char **argv)
     GT_RUN(test_sets);
     GT_RUN(test_pairs);
     os_shutdown();
+    GT_RUN(test_dec);
     return GT_END();
 }

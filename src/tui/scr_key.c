@@ -299,6 +299,13 @@ static void csi_event(ScrKeyDec *d, const u8 *s, int n, ScrEvent *ev)
         }
         return;
     }
+    if (s[0] == '?' && (final == 'c' || final == ';')) {    /* what it is */
+        numbers(s + 1, s + n - 1, p);
+        ev->type = SCR_EV_REPLY;
+        ev->key = 'c';
+        ev->x = (i16)p[0];
+        return;
+    }
     if (s[0] > '<' && s[0] <= '?')
         return;                 /* the terminal describing itself */
     numbers(s, s + n - 1, p);
@@ -458,6 +465,10 @@ static int parse(ScrKeyDec *d, int expired, ScrEvent *ev)
                 break;                          /* Alt+O and a character */
         }
         if (n == (int)sizeof d->buf) {
+            if (b[2] == '?') {
+                b[n - 1] = ';';     /* long, but the beginning is enough */
+                csi_event(d, b + 2, n - 2, ev);
+            }
             b[n - 1] = 0;
             return n - 1;
         }

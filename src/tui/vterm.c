@@ -19,6 +19,7 @@
 #define ST_CSI 2
 #define ST_G0 3
 #define ST_G1 4
+#define ST_G2 6
 #define ST_SKIP 5       /* rest of a CSI sequence that is not understood */
 
 #define NPARAM 8
@@ -41,6 +42,8 @@ static const struct {
     { "vt100", VT_REGION },
     { "vt102", VT_REGION | VT_LINES },
     { "vt220", VT_REGION | VT_LINES | VT_COUNT | VT_ERASE | VT_OFF |
+               VT_CURSOR },
+    { "vt420", VT_REGION | VT_LINES | VT_COUNT | VT_ERASE | VT_OFF |
                VT_CURSOR },
     { "ansi", VT_LINES | VT_COUNT | VT_ERASE | VT_REPEAT | VT_COLOR },
     { "xterm", 0xFF },
@@ -210,6 +213,10 @@ static void high_byte(VTerm *vt, u8 c)
         show_cell(vt, c);
         return;
     }
+    if (vt->single) {
+        vt->unknown++;
+        vt->single = 0;
+    }
     if (vt->set != CH_UTF8) {
         c = (u8)(c >= 160 ? ch_back(vt->set, c) : 0);
         r = c != 0;
@@ -288,6 +295,17 @@ static void escape(VTerm *vt, u8 c)
         break;
     case '=':
     case '>':
+        return;
+    case '*':                   /* the upper half of a VT220 and later */
+    case '.':
+        if (has(vt, VT_OFF))
+            vt->state = ST_G2;
+        return;
+    case '}':
+        (void)has(vt, VT_OFF);
+        return;
+    case 'N':
+        vt->single = (u8)has(vt, VT_OFF);
         return;
     default:
         vt->unknown++;
@@ -496,6 +514,14 @@ static void charset(VTerm *vt, u8 c)
 {
     u8 *g = vt->state == ST_G0 ? &vt->g0_graphics : &vt->g1_graphics;
 
+    if (vt->state == ST_G2) {
+        vt->state = ST_TEXT;
+        if (c == 'A' || c == '<')
+            vt->set = (u8)(c == 'A' ? CH_LATIN1 : CH_DEC);
+        else
+            vt->unknown++;
+        return;
+    }
     if (c != '0' && c != 'A' && c != 'B')
         vt->unknown++;
     *g = (u8)(c == '0');
@@ -524,7 +550,10 @@ void vterm_feed(VTerm *vt, const u8 *bytes, u16 n)
         } else if (vt->state == ST_TEXT) {
             if (c >= 128)
                 high_byte(vt, c);
-            else if (c != 127)
+            else if (vt->single && vt->set != CH_UTF8) {
+                vt->single = 0;
+                high_byte(vt, (u8)(c | 0x80));
+            } else if (c != 127)
                 show_char(vt, c);
         } else if (vt->state == ST_ESC) {
             escape(vt, c);

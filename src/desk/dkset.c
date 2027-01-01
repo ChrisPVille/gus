@@ -21,7 +21,7 @@ static Choice choices[] = {
     { ID_SET_CHARS, "screen.charset", "auto\n437\n850\n858\nascii",
       STR_SET_PAGES },
 #else
-    { ID_SET_CHARS, "screen.charset", "auto\nascii\nlatin1\nutf8",
+    { ID_SET_CHARS, "screen.charset", "auto\nascii\nlatin1\ndec\ndec7\nutf8",
       STR_SET_CHARS },
 #endif
     { ID_SET_THEME, "theme", "auto\nmono\nblue\ndark\nplain", STR_SET_THEMES },

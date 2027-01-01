@@ -87,6 +87,33 @@ u8 ch_like(u8 c)
     return (u8)like[c - 128];
 }
 
+/* What DEC Multinational has not of Latin-1. */
+static const char CH_CODE no_dec[] =
+    "\240\246\250\254\255\256\257\264\270\276\320\327\335\336\360\367\375\376\377";
+
+/* The code in DEC Multinational. */
+static u8 in_dec(u8 c)
+{
+    u8 i;
+
+    switch (c) {
+    case 0x8C:                  /* OE, oe, Y with two dots, both cases */
+        return 0xD7;
+    case 0x9C:
+        return 0xF7;
+    case 0x9F:
+        return 0xDD;
+    case 0xFF:
+        return 0xFD;
+    case 0xA4:
+        return 0xA8;
+    }
+    for (i = 0; no_dec[i] != 0; i++)
+        if ((u8)no_dec[i] == c)
+            return 0;
+    return (u8)(c >= 160 ? c : 0);
+}
+
 /* The code as the set has it. */
 static u8 code_in(int set, u8 c)
 {
@@ -99,6 +126,9 @@ static u8 code_in(int set, u8 c)
         return (u8)(c >= 160 ||
                     (uni[c - 128] != 0 && c != 0x80 && c != 0x8E &&
                      c != 0x9E) ? c : 0);
+    case CH_DEC:
+    case CH_DEC7:
+        return in_dec(c);
     case CH_437:
     case CH_850:
     case CH_858:
