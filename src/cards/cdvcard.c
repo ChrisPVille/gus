@@ -568,7 +568,7 @@ typedef struct Out {
 static void put_byte(Out *o, int c)
 {
     if (o->col >= FOLD_AT - 2 && (c & 0xC0) != 0x80) {
-        io_puts(o->w, "\r\n ");
+        IO_PUT_CODE(o->w, "\r\n ");
         o->col = 1;
     }
     io_putc(o->w, c);
@@ -651,7 +651,7 @@ static void write_more(Out *o, const RecSet *s, const CdMap *m, RecNo no,
     put_uid(o, s, m, no);
     end(o);
     if (cd_is_group(s, m, no)) {
-        io_puts(o->w, "X-ADDRESSBOOKSERVER-KIND:group\r\n");
+        IO_PUT_CODE(o->w, "X-ADDRESSBOOKSERVER-KIND:group\r\n");
         rec_get(s, no, m->f[CF_MEMBERS], buf, REC_TEXT_MAX + 1);
         id = (u32 *)mem_palloc(CD_MEMBERS * sizeof(u32));
         n = id != NULL ? cd_ids(buf, id, CD_MEMBERS) : 0;
@@ -685,8 +685,8 @@ static void write_card(Out *o, const RecSet *s, const CdMap *m, RecNo no,
 {
     static const struct {
         u8 field;
-        const char *name;
-    } simple[] = {
+        char name[16];
+    } GUS_CODE simple[] = {
         { CF_ORG, "ORG:" }, { CF_TITLE, "TITLE:" },
         { CF_PHONE, "TEL;TYPE=WORK:" }, { CF_HOME, "TEL;TYPE=HOME:" },
         { CF_MOBILE, "TEL;TYPE=CELL:" }, { CF_FAX, "TEL;TYPE=FAX:" },
@@ -695,9 +695,9 @@ static void write_card(Out *o, const RecSet *s, const CdMap *m, RecNo no,
         { CF_CAT, "CATEGORIES:" }, { CF_NOTE, "NOTE:" }
     };
     const u16 size = REC_TEXT_MAX + 1;
-    u16 i, some = 0;
+    u16 i, k, some = 0;
 
-    io_puts(o->w, "BEGIN:VCARD\r\nVERSION:3.0\r\n");
+    IO_PUT_CODE(o->w, "BEGIN:VCARD\r\nVERSION:3.0\r\n");
     begin(o, "N:");
     rec_get(s, no, m->f[CF_NAME], buf, size);
     put_text(o, buf, 0);
@@ -713,7 +713,9 @@ static void write_card(Out *o, const RecSet *s, const CdMap *m, RecNo no,
     for (i = 0; i < GUS_COUNT(simple); i++) {
         if (rec_get(s, no, m->f[simple[i].field], buf, size) == 0)
             continue;
-        begin(o, simple[i].name);
+        for (k = 0; simple[i].name[k]; k++)
+            io_putc(o->w, simple[i].name[k]);
+        o->col = k;
         put_text(o, buf, simple[i].field == CF_CAT);
         end(o);
     }
@@ -729,7 +731,7 @@ static void write_card(Out *o, const RecSet *s, const CdMap *m, RecNo no,
         end(o);
     }
     write_more(o, s, m, no, buf);
-    io_puts(o->w, "END:VCARD\r\n");
+    IO_PUT_CODE(o->w, "END:VCARD\r\n");
 }
 
 int cd_vcard_write(RecView *v, IoWr *w)
