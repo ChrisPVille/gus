@@ -7,6 +7,7 @@
 #include "tui_tt.h"
 
 #ifdef GUS_UNIX
+#include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
 #endif
@@ -306,10 +307,24 @@ static int got(const char *want)
     return strcmp(buf, want) == 0;
 }
 
+/* The terminal takes what was written. Until then NetBSD counts it as waiting,
+ * and closing the line would wait for it. */
+static void shows(void)
+{
+    struct pollfd pf;
+    char buf[64];
+
+    pf.fd = ut_user;
+    pf.events = POLLIN;
+    while (poll(&pf, 1, 200) > 0 && read(ut_user, buf, sizeof buf) > 0)
+        continue;
+}
+
 /* The line keeps Ctrl+S and Ctrl+Q only where it is told to. */
 static void test_flow(void)
 {
-    int tty, out, in, status;
+    int tty, out, in, status, before, during = 1, after, later;
+    u32 t;
     pid_t pid;
 
     CHECK_EQ(ut_open(), GE_OK);
@@ -334,7 +349,8 @@ static void test_flow(void)
     status = os_tty_open();
     (void)os_tty_flow(OS_FLOW_ON);
     (void)os_tty_write((const u8 *)"x", 1);
-    tty = os_tty_stopped();
+    shows();
+    before = os_tty_stopped();
     (void)ut_type("\023");
     pid = fork();
     if (pid == 0) {
@@ -342,15 +358,24 @@ static void test_flow(void)
         (void)ut_type("\021");
         _exit(0);
     }
+    t = os_ticks();
     (void)os_tty_write((const u8 *)"y", 1);
+    if (os_ticks() - t < 700) {     /* NetBSD takes it and keeps it */
+        (void)os_tty_stopped();
+        during = os_tty_stopped();
+    }
     if (pid > 0)
         (void)waitpid(pid, NULL, 0);
+    shows();
+    after = os_tty_stopped();
+    later = os_tty_stopped();
     dup2(out, 1);
     close(out);
     CHECK_EQ(status, GE_OK);
-    CHECK_EQ(tty, 0);
-    CHECK_EQ(os_tty_stopped(), OS_TTY_RESUMED);
-    CHECK_EQ(os_tty_stopped(), 0);
+    CHECK_EQ(before, 0);
+    CHECK_EQ(during, 1);
+    CHECK_EQ(after, OS_TTY_RESUMED);
+    CHECK_EQ(later, 0);
     os_tty_close();
     dup2(in, 0);
     close(in);
