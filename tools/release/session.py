@@ -72,6 +72,9 @@ class Session:
         if self.utf8:
             data = self.utf8.decode(data).encode("latin-1", "replace")
         self.screen.feed(data)
+        if self.screen.reply:
+            self.line.write(self.screen.reply)
+            self.screen.reply = b""
         return bool(data)
 
     def wait(self, *want, gone=()):

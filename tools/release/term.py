@@ -2,14 +2,15 @@
 
 Term takes the bytes that GUS sends to a VT100, an ANSI terminal or an xterm and
 keeps every cell: character, attributes, colours, and whether it came from the
-line-drawing set. dump() writes the screen in the format of tests/screens
-("gus-screen 1"), svg() draws it.
+line-drawing set. What GUS asks the terminal it answers, in reply, as an xterm
+that is not in its UTF-8 mode: a byte is a character. dump() writes the screen in
+the format of tests/screens ("gus-screen 1"), svg() draws it.
 """
 import re
 from xml.sax.saxutils import escape
 
 BOLD, UNDER, REVERSE, BLINK = 1, 2, 4, 8        # as SCR_* in gusscr.h
-SEQ = re.compile(rb"\033(?:\[([?<=>]?)([\d;]*)([@-~])|([()])(.)|([0-9A-Z=>]))", re.S)
+SEQ = re.compile(rb"\033(?:\[([?<=>]?)([\d;]*)([@-~])|([()*.])(.)|([0-9A-Z=>}]))", re.S)
 BLANK = (" ", 0, 7, False)
 # DEC special graphics: what they look like in ASCII, as in scr_sg_ascii.
 ASCII = {"q": "-", "x": "|", "a": ":", "~": "*", "`": "*", "f": "o", "_": " "}
@@ -37,6 +38,8 @@ class Term:
         self.last = None
         self.unknown = set()
         self.rest = b""
+        self.reply = b""        # what the terminal says to a question
+        self.single = False     # the next character comes from G2
 
     # ---- what is on the screen ----
     def row(self, y):
@@ -85,7 +88,8 @@ class Term:
             elif c in (14, 15):
                 self.graphics = c == 14
             elif c >= 32:
-                self.show(chr(c))
+                self.show(chr(c | 128 if self.single else c))
+                self.single = False
             i += 1
         self.rest = s[i:]
 
@@ -126,12 +130,20 @@ class Term:
             elif short in ("D", "E"):
                 self.x = 0 if short == "E" else self.x
                 self.feed_line()
+            elif short == "N":
+                self.single = True
             elif short:
-                if short not in "=>78":
+                if short not in "=>78}":
                     self.unknown.add(short)
             return
         p = [int(a or 0) for a in (args or "").split(";")]
         n, row = max(p[0], 1), self.cell[self.y]
+        if not private and final == "n" and p[0] == 6:      # where is the cursor?
+            self.reply += b"\033[%d;%dR" % (self.y + 1, self.x + 1)
+            return
+        if not private and final == "c":                    # what are you?
+            self.reply += b"\033[?64;1;2;6;9;15;16;17;18;21;22;28c"
+            return
         if final != "m" and final not in "hl":
             self.pending = False
         if private == ">" and final == "m" and p[0] == 4:
