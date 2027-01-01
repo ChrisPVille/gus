@@ -232,7 +232,7 @@ def scenario(k):
 
 # Only on Unix: a command of the system on the whole screen, and back.
 RUN = [
-    (("GUS Desk", "Recent documents", "press Esc, then the key"), b"\033r"),
+    (("GUS Desk", "Recent documents"), b"\033r"),
     ("Run Command", b"echo smoke-$((40+2))\r"),
     (("smoke-42", "Press any key"), b" "),
 ]
@@ -523,6 +523,10 @@ def saving(save, close, leave, note="Recent documents"):
         (("Recent documents", Name("ada.gw"), note, Gone("Dear Ada,")), leave),
     ]
 
+# The first session on a terminal without Alt says so, for some seconds: the
+# emulator of the CMMC-68 is too fast to look at it.
+TOLD = [(RUN[0][0] + ("press Esc, then the key",), RUN[0][1])] + RUN[1:]
+
 # A terminal with Alt and the long key codes, without flow control: Ctrl+H is
 # Replace and not Backspace, and a lone Esc is never a prefix.
 XTERM = [
@@ -704,7 +708,7 @@ def host(build, show):
     make_files(d)
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
            "GUSLIB": os.path.join(build, "gen")}
-    return on_pty([os.path.join(build, "host", "gus")], d, env, 24, RUN + scenario(VT), show, 30) or \
+    return on_pty([os.path.join(build, "host", "gus")], d, env, 24, TOLD + scenario(VT), show, 30) or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60) or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, plan(VT), show, 30) or \
         not printed(d, "plan.ps") or \
