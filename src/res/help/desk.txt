@@ -104,6 +104,7 @@ The viewer shows any file without changing it. Files that are not text appear as
 The settings are kept in the file gus.ini in your settings directory: .gus in your home directory, or GUSCFG on DOS.
 
   Terminal type   Automatic takes it from the system; Lines only is for [[linear|screen readers]]
+  Character set   Automatic asks the terminal what it can show; choose if it is wrong
   Theme           Monochrome, Blue, Dark, or Plain without shadows
   Key map         Modern, Classic, WordStar or 1-2-3: [[keys.maps|Key Maps]]
   Esc key         Automatic: on a terminal without an Alt key, Esc

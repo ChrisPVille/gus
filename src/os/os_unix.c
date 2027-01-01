@@ -1357,6 +1357,18 @@ u32 os_tty_baud(void)
     return 0;
 }
 
+int os_tty_utf8(void)
+{
+    static const char *const names[] = { "LC_ALL", "LC_CTYPE", "LANG" };
+    const char *s = NULL;
+    int i;
+
+    for (i = 0; i < 3 && (s == NULL || *s == 0); i++)
+        s = getenv(names[i]);
+    return s != NULL && (gus_strstr(s, "utf-8", 1) != NULL ||
+                         gus_strstr(s, "utf8", 1) != NULL);
+}
+
 const char *os_tty_type(void)
 {
     const char *s = getenv("TERM");

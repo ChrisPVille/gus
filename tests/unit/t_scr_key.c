@@ -2,6 +2,7 @@
 #include "gus.h"
 #include "gusos.h"
 #include "gusscr.h"
+#include "guschar.h"
 #include "gtest.h"
 
 #define C SK_CTRL
@@ -21,7 +22,6 @@ typedef struct Case {
 
 static const Case cases[] = {
     { "a", 'a', ALL }, { "~", '~', ALL }, { " ", ' ', ALL },
-    { "\344", 0xE4, ALL },
     { "\r", SK_ENTER, ALL }, { "\t", SK_TAB, ALL }, { "\b", SK_BKSP, ALL },
     { "\177", SK_BKSP, ALL }, { "\001", C | 'A', ALL },
     { "\032", C | 'Z', ALL }, { "\n", C | 'J', ALL },
@@ -188,6 +188,102 @@ static void test_stream(void)
     CHECK_EQ(pos + used, sizeof in - 1);
 }
 
+/* Characters above 127, as each kind of terminal sends them, cut at every
+ * byte. U+... in `u`: GUS has none for it. */
+typedef struct High {
+    const char *in;
+    u16 key;
+    u32 u;
+    u8 set, n;                  /* events */
+} High;
+
+static const High highs[] = {
+    { "\303\251", 0xE9, 0, CH_UTF8, 1 },
+    { "\342\202\254", 0x80, 0, CH_UTF8, 1 },           /* the euro */
+    { "\342\200\224", 0x97, 0, CH_UTF8, 1 },           /* a long dash */
+    { "\302\240", 0xA0, 0, CH_UTF8, 1 },
+    { "\305\231", 0, 0x159, CH_UTF8, 1 },              /* r with caron */
+    { "\360\237\230\200", 0, 0x1F600UL, CH_UTF8, 1 },
+    { "\302\205", 0, 0x85, CH_UTF8, 1 },               /* a control character */
+    { "\303\251\303\250", 0xE9, 0, CH_UTF8, 2 },
+    { "\033\303\251", SK_ESC, 0, CH_UTF8, 2 },
+    { "\303a", 0, 0, CH_UTF8, 2 },                     /* broken, then a */
+    { "\251a", 'a', 0, CH_UTF8, 1 },
+    { "\355\240\200a", 0, 0, CH_UTF8, 2 },             /* half of a pair */
+    { "\300\200a", 0, 0, CH_UTF8, 2 },
+    { "\364\220\200\200a", 0, 0, CH_UTF8, 2 },
+    { "\351", 0xE9, 0, CH_LATIN1, 1 },
+    { "\240", 0xA0, 0, CH_LATIN1, 1 },
+    { "\233", 0, 0, CH_LATIN1, 1 },
+    { "\351", 0, 0, CH_ASCII, 1 }
+};
+
+static void test_high(void)
+{
+    const High *h;
+    ScrEvent ev;
+    int split, n;
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(highs); i++) {
+        h = &highs[i];
+        for (split = 0; split < (int)strlen(h->in); split++) {
+            scr_keydec_init(&dec, 2);
+            dec.set = h->set;
+            n = decode(h->in, split, &ev);
+            CHECK_EQ(n, h->n);
+            CHECK_EQ(ev.type, h->key ? SCR_EV_KEY : SCR_EV_NOCHAR);
+            CHECK(h->key ? ev.key == h->key
+                  : (((u32)(u16)ev.x << 16) | ev.key) == h->u);
+            CHECK_EQ(dec.len, 0);
+            if (n != h->n)
+                printf("  case %d, cut at %d\n", (int)i, split);
+        }
+    }
+    /* One that stays unfinished. */
+    dec.set = CH_UTF8;
+    CHECK_EQ(decode("\342\202", 0, &ev), 0);
+    CHECK_EQ(scr_keydec_timeout(&dec, &ev), 1);
+    CHECK_EQ(ev.type, SCR_EV_NOCHAR);
+    CHECK_EQ(scr_keydec_timeout(&dec, &ev), 0);
+    CHECK_EQ(dec.len, 0);
+}
+
+/* A letter and an accent of its own make one character, if they come
+ * together. */
+static void test_joined(void)
+{
+    ScrEvent ev;
+
+    scr_keydec_init(&dec, 2);
+    dec.set = CH_UTF8;
+    CHECK_EQ(decode("e\314\201", 0, &ev), 1);
+    CHECK_EQ(ev.key, 0xE9);
+    CHECK_EQ(decode("e\314\201", 2, &ev), 1);
+    CHECK_EQ(ev.key, 0xE9);
+    CHECK_EQ(decode("C\314\247", 0, &ev), 1);
+    CHECK_EQ(ev.key, 0xC7);
+    CHECK_EQ(decode("s\314\214", 0, &ev), 1);
+    CHECK_EQ(ev.key, 0x9A);
+    CHECK_EQ(decode("x\314\201", 0, &ev), 2);          /* there is none */
+    CHECK_EQ(ev.key, 'x');
+    CHECK_EQ(decode("ab", 0, &ev), 2);
+    CHECK_EQ(ev.key, 'a');
+}
+
+/* The place of the cursor is not Shift+F3, which looks nearly the same. */
+static void test_reply(void)
+{
+    ScrEvent ev;
+
+    scr_keydec_init(&dec, 2);
+    CHECK_EQ(decode("\033[2;3R", 0, &ev), 1);
+    CHECK_EQ(ev.type, SCR_EV_REPLY);
+    CHECK_EQ(ev.y, 3);
+    CHECK_EQ(decode("\033[1;2R", 0, &ev), 1);
+    CHECK_EQ(ev.key, S | F(3));
+}
+
 static void test_timeout(void)
 {
     ScrEvent ev;
@@ -284,6 +380,8 @@ static void test_garbage(void)
         b = (u8)(r & 0x100 ? r : (u8)likely[(r & 0xFF) % (sizeof likely - 1)]);
         if (i % 1000 == 0)
             scr_keydec_init(&dec, (int)(i / 1000 % 3));
+        if (i % 1000 == 0)
+            dec.set = (u8)(i / 1000 % 6);
         used = 0;
         while (scr_keydec_feed(&dec, &b, (u16)(1 - used), &used, &ev))
             if (used == 1)
@@ -310,6 +408,9 @@ int main(int argc, char **argv)
     GT_RUN(test_keys);
     GT_RUN(test_kinds);
     GT_RUN(test_stream);
+    GT_RUN(test_high);
+    GT_RUN(test_joined);
+    GT_RUN(test_reply);
     GT_RUN(test_timeout);
     GT_RUN(test_mouse);
     GT_RUN(test_garbage);

@@ -17,6 +17,8 @@ typedef struct Choice {
 static Choice choices[] = {
     { ID_SET_TERM, "term",
       "auto\nvt100\nvt102\nvt220\nansi\nxterm\nlinear", STR_SET_TERMS },
+    { ID_SET_CHARS, "screen.charset", "auto\nascii\nlatin1\nutf8",
+      STR_SET_CHARS },
     { ID_SET_THEME, "theme", "auto\nmono\nblue\ndark\nplain", STR_SET_THEMES },
     { ID_SET_KEYS, "keymap", "auto\nmodern\nclassic\nwordstar\nlotus",
       STR_SET_KEYS },

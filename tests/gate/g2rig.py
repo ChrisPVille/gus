@@ -209,6 +209,9 @@ class Session:
             self.nout += len(data)
             self.last_out = self.line.last_out()
             self.screen.feed(data)
+            if self.screen.reply:
+                self.line.send(self.screen.reply)
+                self.screen.reply = b""
             self.keep = (self.keep + data)[-4000:]
             if self.log:
                 self.log.write(data)

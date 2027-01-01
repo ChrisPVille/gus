@@ -13,7 +13,6 @@
 #include "scr_int.h"
 #include <string.h>
 
-static ScrCaps lc;
 static u8 on_pc;
 
 static void raw(const char *s, u16 n)
@@ -26,12 +25,18 @@ static void raw(const char *s, u16 n)
 
 void scr_lin_text(const char *s, int n)
 {
-    char c;
+    u8 c;
 
     for (; n > 0; n--, s++) {
-        c = (char)((u8)*s < 32 ? scr_sg_ascii[(u8)*s] :
-                   on_pc ? (u8)*s : scr_tty_shows((u8)*s, &lc));
-        raw(&c, 1);
+        c = (u8)*s;
+        if (c < 32)
+            c = (u8)scr_sg_ascii[c];
+        if (c < 128)
+            raw((char *)&c, 1);
+        else if (on_pc)
+            raw(s, 1);
+        else
+            scr_tty_char(c);
     }
 }
 
@@ -67,7 +72,6 @@ static int l_open(ScrCaps *caps)
     }
     caps->mouse = 0;
     caps->baud = 0;             /* the engine must not save bytes */
-    lc = *caps;
     return GE_OK;
 }
 

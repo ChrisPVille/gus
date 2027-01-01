@@ -7,6 +7,7 @@
 #include "gus.h"
 #include "gusscr.h"
 #include "gusmem.h"
+#include "guschar.h"
 #include "scr_int.h"
 #include <string.h>
 
@@ -196,6 +197,34 @@ static void show_char(VTerm *vt, u8 ch)
         ch >= '_' && ch < 127)
         ch = scr_dec_to_sg(ch);
     show_cell(vt, ch);
+}
+
+/* A byte above 127. Those from 128 to 159 are control characters where the
+ * terminal does not take UTF-8. What is broken counts as unknown. */
+static void high_byte(VTerm *vt, u8 c)
+{
+    u32 u;
+    int r;
+
+    if (vt->set == CH_AUTO) {
+        show_cell(vt, c);
+        return;
+    }
+    if (vt->set != CH_UTF8) {
+        c = (u8)(c >= 160 ? ch_back(vt->set, c) : 0);
+        r = c != 0;
+    } else {
+        vt->wide[vt->nwide++] = c;
+        r = ch_get_utf8(vt->wide, vt->nwide, &u);
+        if (r == 0)
+            return;
+        vt->nwide = 0;
+        c = (u8)(r > 0 ? ch_from_unicode(u) : 0);
+    }
+    if (c == 0)
+        vt->unknown++;
+    else
+        show_cell(vt, c);
 }
 
 static void control(VTerm *vt, u8 c)
@@ -482,6 +511,10 @@ void vterm_feed(VTerm *vt, const u8 *bytes, u16 n)
         c = *bytes++;
         if (c < 32 && c != ESC)
             vt->last = 0;
+        if (c < 128 && vt->nwide != 0) {
+            vt->nwide = 0;
+            vt->unknown++;
+        }
         if (c == ESC) {
             if (vt->state != ST_TEXT)
                 vt->unknown++;      /* the last one was cut short */
@@ -489,7 +522,9 @@ void vterm_feed(VTerm *vt, const u8 *bytes, u16 n)
         } else if (c < 32) {
             control(vt, c);
         } else if (vt->state == ST_TEXT) {
-            if (c != 127)
+            if (c >= 128)
+                high_byte(vt, c);
+            else if (c != 127)
                 show_char(vt, c);
         } else if (vt->state == ST_ESC) {
             escape(vt, c);

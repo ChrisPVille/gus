@@ -276,7 +276,7 @@ static int hex_row(View *v, u32 off, u8 *out)
     for (i = 0; i < n; i++) {
         out[10 + 3 * i + (i >= 8)] = (u8)digits[b[i] >> 4];
         out[11 + 3 * i + (i >= 8)] = (u8)digits[b[i] & 15];
-        out[60 + i] = (u8)(b[i] < 32 || b[i] == 127 ? '.' : b[i]);
+        out[60 + i] = (u8)(b[i] < 32 || b[i] > 126 ? '.' : b[i]);
     }
     return 60 + n;
 }

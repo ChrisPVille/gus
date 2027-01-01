@@ -379,6 +379,11 @@ void tui_macro_key(u16 key);
  * day it is. */
 extern i32 tui_day_fixed;
 
+/* ---- characters above 127 (tui_chars.c) ---- */
+/* One came that GUS cannot take: its Unicode number, or 0 for a byte that the
+ * terminal should not send. */
+void tui_no_char(u32 u);
+
 /* ================= linear mode (tui_lin.c, TK-15) ================= */
 /* All of this only while tui_linear is set: on DOS it lies in an overlay. */
 /* At the end of tui_update(): tells what is new. */

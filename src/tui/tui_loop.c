@@ -559,6 +559,10 @@ static void route(const ScrEvent *ev)
         tui_win_screen_resized();
     if (tui_linear && ev->type == SCR_EV_KEY && tui_lin_key(ev->key))
         return;
+    if (ev->type == SCR_EV_NOCHAR) {
+        tui_no_char(((u32)(u16)ev->x << 16) | ev->key);
+        return;
+    }
     if (modal != NULL) {
         if (ev->type == SCR_EV_KEY &&
             tui_key_cmd(KC_GLOBAL, ev->key) == CMD_APP_REDRAW) {

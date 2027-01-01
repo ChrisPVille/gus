@@ -10,6 +10,7 @@
 #include "gusscr.h"
 #include "gusos.h"
 #include "guscore.h"
+#include "guschar.h"
 #include "scr_int.h"
 #include <string.h>
 
@@ -50,13 +51,13 @@ static const TermType types[] = {
     { "vt3", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
     { "vt4", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
     { "vt5", 1, 0, 1, 1, 1, 1, 0, SEQ_VT2 },
-    { "ansi", 1, 8, 1, 1, 1, 0, 0, SEQ_ANSI },
-    { "xterm", 2, 16, 1, 1, 1, 1, 1, SEQ_XTERM },
-    { "screen", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
-    { "tmux", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
-    { "rxvt", 2, 16, 1, 1, 1, 1, 1, SEQ_VT },
-    { "linux", 2, 16, 1, 1, 1, 1, 0, SEQ_VT2 },
-    { "linear", 0, 0, 0, 0, 0, 0, 0, 0 }
+    { "ansi", 1, 8, 1, 1, 1, 0, 0, SEQ_ANSI | SQ_ASK },
+    { "xterm", 2, 16, 1, 1, 1, 1, 1, SEQ_XTERM | SQ_ASK },
+    { "screen", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
+    { "tmux", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
+    { "rxvt", 2, 16, 1, 1, 1, 1, 1, SEQ_VT | SQ_ASK },
+    { "linux", 2, 16, 1, 1, 1, 1, 0, SEQ_VT2 | SQ_ASK },
+    { "linear", 0, 0, 0, 0, 0, 0, 0, SQ_ASK }
 };
 #define TYPE_VT100 1
 
@@ -83,6 +84,7 @@ int scr_tty_caps(const char *name, ScrCaps *caps)
     caps->pc_keys = (u8)(t->tier == 2);
     caps->keys = (u8)(t->tier < 2 ? SCR_K_FLOW :
                       strcmp(t->name, "linux") == 0 ? SCR_K_BARE : 0);
+    caps->charset = CH_ASCII;
     return i < GUS_COUNT(types);
 }
 
@@ -114,18 +116,16 @@ u8 scr_dec_to_sg(u8 c)
     return '?';
 }
 
-/* Stand-in for characters that are not printable ASCII or semigraphics.
- * Bytes 128..159 would act as control characters. */
-static u8 high_char(u8 ch, int tier)
-{
-    return (u8)(ch == 127 || (ch >= 128 && (tier == 0 || ch < 160)) ?
-                '?' : ch);
-}
-
 u8 scr_tty_shows(u8 ch, const ScrCaps *c)
 {
+    u8 k;
+
+    if (ch >= 128) {
+        k = ch_has(c->charset, ch);
+        return k >= 128 ? ch : k != 0 ? k : ch_like(ch);
+    }
     if (ch >= 32)
-        return high_char(ch, c->tier);
+        return (u8)(ch == 127 ? '?' : ch);
     if (c->line_draw && sg_dec[ch])
         return scr_dec_to_sg((u8)sg_dec[ch]);
     return (u8)scr_sg_ascii[ch];
@@ -466,7 +466,63 @@ static void set_graphics(u8 on)
     }
 }
 
+/* ---- the character set ---- */
+
+static ScrKeyDec dec;           /* of the input */
+static u8 named;                /* CH_*: what the type of the terminal says */
+static u8 probing;                /* an answer is to come */
+static ScrCaps *told;           /* the engine's copy of tc */
+
+static void take_set(u8 set)
+{
+    tc.charset = told->charset = set;
+    dec.set = set;
+    scr_chars_fill(set);
+}
+
+/* Chooses the set: what the user says, what the system knows, else the
+ * terminal is asked. The question is one character that is one in UTF-8 and two
+ * in any other set, and where the cursor is then. Until the answer comes it
+ * gets ASCII. The second row: an answer that names the first looks like a
+ * key (Shift+F3). */
+static void find_set(void)
+{
+    const u8 set = scr_charset != CH_AUTO ? scr_charset : named;
+
+    probing = 0;
+    if (set != CH_AUTO) {
+        if (set != tc.charset)
+            take_set(set);
+        return;
+    }
+    take_set(CH_ASCII);
+    outs("\033[2;1H\303\251\033[6n");
+    probing = 1;
+}
+
+/* The terminal has said where its cursor is. */
+static void answer(const ScrEvent *ev)
+{
+    if (!probing || ev->key != 'R')
+        return;
+    probing = 0;
+    named = (u8)(ev->y == 2 ? CH_UTF8 : tc.tier == 2 ? CH_LATIN1 : CH_ASCII);
+    take_set(named);
+    scr_chars_again();
+}
+
 /* ---- driver calls ---- */
+
+/* Sends a character from 128 on, or what stands for it. */
+void scr_tty_char(u8 ch)
+{
+    const u8 k = scr_out[ch - 128];
+
+    if (k >= 128 && tc.charset == CH_UTF8)
+        done(room(3) + ch_put_utf8(outb + outn, ch));
+    else
+        out(k);
+}
 
 /* Sends one cell with whatever has to change for it. */
 static void put_cell(const ScrCell *c)
@@ -487,8 +543,15 @@ static void put_cell(const ScrCell *c)
         }
         ch = (u8)scr_sg_ascii[ch];
     }
-    if (ch >= 127)
-        ch = high_char(ch, tc.tier);
+    if (ch >= 127) {
+        /* The graphics set is for ASCII, but not every terminal knows that. */
+        set_graphics(0);
+        if (ch == 127)
+            out('?');
+        else
+            scr_tty_char(ch);
+        return;
+    }
     /* The graphics set differs from ASCII only from here on. */
     if (graphics && ch >= '_')
         set_graphics(0);
@@ -753,6 +816,7 @@ static void tty_scroll(int top, int bot, int n, ScrAttr fill)
 static void tty_clear(ScrAttr fill)
 {
     (void)fill;
+    find_set();
     if (tc.line_draw)
         outs("\033)0\017");
     outs("\033[m");
@@ -787,7 +851,6 @@ static void tty_bell(void)
 
 /* ---- input ---- */
 
-static ScrKeyDec dec;
 static u16 esc_ms = SCR_ESC_MS; /* how long a sequence may be under way */
 static u8 flow_mode;            /* SCR_FLOW_* */
 static u8 asked;                /* for the long form of keys */
@@ -838,6 +901,10 @@ static int tty_read(ScrEvent *ev, u16 timeout_ms)
         r = scr_keydec_feed(&dec, inb + inpos, (u16)(inlen - inpos), &used,
                             ev);
         inpos = (u16)(inpos + used);
+        if (r && ev->type == SCR_EV_REPLY) {
+            answer(ev);
+            continue;
+        }
         if (r) {
             scr_more = (u8)(inpos < inlen);
 #ifndef GUS_DOS
@@ -962,6 +1029,14 @@ static int tty_open(ScrCaps *caps)
         tc.rows = clamp_size(h);
         tc.baud = os_tty_baud();
     }
+    /* A caller that redirects knows the set, unless it says CH_AUTO. */
+    named = tc.charset;
+    if (!redirected && (tc.seqs & SQ_ASK))
+        named = (u8)(os_tty_utf8() ? CH_UTF8 : CH_AUTO);
+    probing = 0;
+    tc.charset = scr_charset != CH_AUTO ? scr_charset
+        : named != CH_AUTO ? named : CH_ASCII;
+    told = caps;
     *caps = tc;
     memset(sgrs, 0, sizeof sgrs);
     linear = (u8)(!tc.line_draw && !tc.scroll_region);
@@ -972,6 +1047,7 @@ static int tty_open(ScrCaps *caps)
     scr_insdel = tc.ins_del_char ? tty_insdel : NULL;
     scr_keydec_init(&dec, tc.tier);
     dec.console = (u8)((tc.keys & SCR_K_BARE) != 0);
+    take_set(tc.charset);
     inpos = inlen = 0;
     outn = 0;
     cx = -1;

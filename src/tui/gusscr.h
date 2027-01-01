@@ -14,7 +14,7 @@
 
 /* ---- cells ---- */
 typedef struct ScrCell {
-    u8 ch;      /* character: 32..126 ASCII, 128..255 as is, 1..31 SG_* */
+    u8 ch;      /* character of GUS (guschar.h), or 1..31: SG_* */
     u8 mono;    /* SCR_* flags: what a monochrome terminal shows */
     u8 color;   /* PC attribute byte: background << 4 | foreground */
 } ScrCell;
@@ -100,6 +100,8 @@ typedef struct ScrCaps {
     u32 baud;           /* 0 = no limit (PC screen, pty) */
     u8 seqs;            /* SQ_*: what else a serial terminal understands */
     u8 keys;            /* SCR_K_*: what its keyboard can and cannot send */
+    u8 charset;         /* CH_* (guschar.h): what it has beyond ASCII; CH_AUTO
+                         * for the serial driver: it asks the terminal */
 } ScrCaps;
 #define SCR_K_LONG 0x01     /* tells Ctrl+I, Ctrl+M, Ctrl+H, Ctrl+Enter and the
                              * like from Tab, Enter, Bksp */
@@ -109,6 +111,15 @@ typedef struct ScrCaps {
                              * deleting and inserting lines */
 #define SQ_ERASE 0x02       /* ECH: erases n characters */
 #define SQ_REPEAT 0x04      /* REP: the last character n times more */
+#define SQ_ASK 0x08         /* its name does not say which characters it has */
+
+/* ---- characters above 127 ----
+ * Cells hold characters of GUS. The drivers alone know what the screen has: it
+ * gets the character itself, or an ASCII one that stands for it. Nothing above
+ * 127 goes to a terminal that is not known to take it. */
+/* The setting screen.charset: auto, ascii, latin1, utf8. Before scr_init(), or
+ * later: then the next flush repaints. GE_NOTFOUND (and auto) for another. */
+int scr_charset_set(const char *name);
 
 /* ---- drivers ---- */
 struct ScrEvent;
@@ -244,9 +255,14 @@ u32 scr_cells_out(void);
 #define SCR_EV_KEY 1
 #define SCR_EV_MOUSE 2
 #define SCR_EV_RESIZE 3
+#define SCR_EV_NOCHAR 4     /* a character that cannot be taken: its Unicode
+                             * number is key + x * 65536, or 0 for a byte above
+                             * 127 that the terminal should not send */
+#define SCR_EV_REPLY 5      /* what the terminal says of itself, for the serial
+                             * driver only: numbers in x, y, its kind in key */
 
-/* Key codes. Printable ASCII is itself (32..126), bytes 128..255
- * themselves. Ctrl+letter is SK_CTRL | 'A'..'Z'. Ctrl+I/M/H arrive as
+/* Key codes. Printable ASCII is itself (32..126), as are the characters
+ * of GUS from 128 on, however the terminal sends them. Ctrl+letter is SK_CTRL | 'A'..'Z'. Ctrl+I/M/H arrive as
  * SK_TAB/SK_ENTER/SK_BKSP unless the terminal tells them apart (SCR_K_LONG);
  * Ctrl+S and Ctrl+Q stay with the line if it has flow control (SCR_K_FLOW).
  * Ctrl+Space is SK_CTRL | ' '. Alt+x, or Esc followed at once by x, is
@@ -311,6 +327,7 @@ typedef struct ScrKeyDec {
     u8 console;             /* Linux console: Esc Tab is Shift+Tab */
     u8 long_keys;           /* set by the first key in the long form (see
                              * tty_open()): the terminal does as asked */
+    u8 set;                 /* CH_*: how characters above 127 come */
 } ScrKeyDec;
 void scr_keydec_init(ScrKeyDec *d, int tier);
 /* Consumes input bytes. Each call returns 1 with *ev filled when an event
@@ -349,6 +366,9 @@ typedef struct VTerm {
     u32 unknown;            /* sequences not understood */
     u8 has;                 /* VT_* (vterm.c); all after vterm_init() */
     u8 last;                /* the last character shown, 0 = none */
+    u8 set;                 /* CH_*: what bytes above 127 are; a terminal with
+                             * CH_AUTO shows them as they are */
+    u8 nwide, wide[4];      /* the start of a UTF-8 character */
 } VTerm;
 
 int vterm_init(VTerm *vt, int cols, int rows);

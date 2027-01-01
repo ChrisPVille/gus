@@ -1187,6 +1187,11 @@ u32 os_tty_baud(void)
     return 0;
 }
 
+int os_tty_utf8(void)
+{
+    return 0;
+}
+
 const char *os_tty_type(void)
 {
     return "";

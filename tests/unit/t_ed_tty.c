@@ -176,6 +176,40 @@ static void test_keys(void)
     eh_close();
 }
 
+/* Typed on a UTF-8 terminal: one character each in the text and on the screen,
+ * and what GUS has not says so and types nothing (UX-009). */
+static void test_accents(void)
+{
+    EdView *v;
+
+    tt_set = CH_UTF8;
+    v = start();
+    keys("caf\303\251 \342\202\254""5");
+    CHECK_STR(eh_text(v), "caf\351 \2005|");
+    tui_update();
+    CHECK_EQ(vterm_cell(&tt_vt, v->x + 3, 1)->ch, 0xE9);
+    CHECK_EQ(vterm_cell(&tt_vt, v->x + 5, 1)->ch, 0x80);
+    keys("\177\177\177\177");
+    CHECK_STR(eh_text(v), "caf|");
+    keys("\305\231");
+    CHECK_STR(eh_text(v), "caf|");
+    CHECK_STR(tui_stat_msg, "GUS has no character for U+0159");
+    CHECK(eh_ok());
+    eh_close();
+    /* A strict one sees the letters without their accents, not "?". */
+    tt_set = CH_ASCII;
+    v = start();
+    eh_add("caf\351 na\357ve", 0, 0);
+    tui_update();
+    CHECK_EQ(vterm_cell(&tt_vt, v->x + 3, 1)->ch, 'e');
+    CHECK_EQ(vterm_cell(&tt_vt, v->x + 7, 1)->ch, 'i');
+    /* And a byte that it should not send is told, once. */
+    keys("\351");
+    CHECK(strncmp(tui_stat_msg, "The terminal sends 8-bit", 24) == 0);
+    eh_close();
+    tt_set = CH_AUTO;
+}
+
 /* A page with a bit of everything. */
 static void golden(const char *name, int tty)
 {
@@ -237,6 +271,7 @@ int main(int argc, char **argv)
     GT_RUN(test_budget);
     GT_RUN(test_scroll);
     GT_RUN(test_keys);
+    GT_RUN(test_accents);
     GT_RUN(test_golden);
     tk_end();
     return GT_END();

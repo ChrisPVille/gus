@@ -221,6 +221,8 @@ static int tk_open_tty(const char *type, int cols, int rows, u32 baud)
     if (vterm_init(&tt_vt, cols, rows) != GE_OK)
         return 0;
     vterm_type(&tt_vt, type);
+    if (tt_set != CH_AUTO)
+        tt_vt.set = caps.charset = tt_set;
     scr_tty_redirect(tt_sink, tk_source, &caps);
     CHECK_EQ(tui_init(&scr_drv_tty), GE_OK);
     return tui_idle_add(tk_idle, NULL) == GE_OK;

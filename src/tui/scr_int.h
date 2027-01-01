@@ -39,6 +39,18 @@ int scr_alike(const ScrCell *a, const ScrCell *b);
 #define SCR_SAME(a, b) ((a)->ch == (b)->ch && (((a)->mono == (b)->mono && \
     (a)->color == (b)->color) || scr_alike(a, b)))
 
+/* ---- characters above 127 (scr_chars.c) ---- */
+/* For each character from 128 on what is sent for it, in the codes of the
+ * screen's set (of CH_UTF8: itself). 32..126 is a stand-in. Filled by the
+ * driver when it opens; here since painting must not load an overlay. */
+extern u8 scr_out[128];
+extern u8 scr_charset;      /* the setting: CH_*, CH_AUTO = find out */
+/* Fills the table for a set. */
+void scr_chars_fill(int set);
+/* Brings the terminal up to date and sends again what is above 127, as the
+ * table has changed. */
+void scr_chars_again(void);
+
 /* ---- between scr_core.c and scr_move.c ---- */
 /* Rows of the virtual screen, and of what the terminal shows. */
 extern ScrCell **scr_vrow, **scr_srow;
@@ -75,6 +87,7 @@ int scr_tty_caps(const char *name, ScrCaps *caps);
 /* While set, scr_drv_tty only reads, and writes what scr_tty_raw() is given. */
 extern u8 scr_tty_mute;
 void scr_tty_raw(const u8 *s, u16 n);
+void scr_tty_char(u8 ch);   /* one from 128 on */
 /* Adds text, goes back n characters, begins a new line. */
 void scr_lin_text(const char *s, int n);
 void scr_lin_back(int n);

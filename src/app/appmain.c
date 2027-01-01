@@ -249,6 +249,11 @@ static int one_of(const char *value, const char *a, const char *b)
 }
 #endif
 
+static void set_charset(void)
+{
+    (void)scr_charset_set(app_setting("screen.charset", "auto"));
+}
+
 void app_apply_look(void)
 {
     const ScrCaps *c = scr_caps();
@@ -262,6 +267,7 @@ void app_apply_look(void)
     if (tui_keymap_set(app_setting("keymap", "auto")) != GE_OK)
         tui_keymap_set("modern");       /* "auto" */
     tui_date_dmy = app_setting("date.order", "")[0] == 'd';
+    set_charset();
 }
 
 /* Start-up reserves the working memory; making it resident takes seconds
@@ -318,6 +324,7 @@ int app_start(const ScrDriver *drv)
     int r;
 
     set_term();
+    set_charset();
     r = tui_init(drv);
     if (r != GE_OK)
         return r;

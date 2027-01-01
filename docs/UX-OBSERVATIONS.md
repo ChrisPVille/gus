@@ -1125,6 +1125,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** A dot for every byte that is not plain ASCII, as for control characters.
 **Suggestion:** In the text column print `.` for bytes above 126 unless the terminal is known to be 8-bit.
 **Confidence:** medium; depends on the terminal, needs a human to confirm
+**Done (Phase 2A):** The text column of the hexadecimal view has a dot for every byte that is not printable ASCII, and the text view shows characters as the terminal has them (`t_desk_tty`, golden screen desk_hex_vt100).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 

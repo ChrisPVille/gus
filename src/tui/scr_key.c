@@ -7,6 +7,8 @@
  */
 #include "gus.h"
 #include "gusscr.h"
+#include "guschar.h"
+#include "guscore.h"
 #include <string.h>
 
 #define ESC 27
@@ -144,6 +146,70 @@ static void set_mouse(ScrEvent *ev, u16 code, u16 x, u16 y, int release)
     ev->type = SCR_EV_MOUSE;
 }
 
+/* A character that GUS has, or the news that it has none for it. */
+static void set_char(ScrEvent *ev, u8 c, u32 u)
+{
+    if (c >= 128 && ch_has(CH_UTF8, c)) {
+        set_key(ev, c);
+        return;
+    }
+    ev->type = SCR_EV_NOCHAR;
+    ev->key = (u16)u;
+    ev->x = (i16)(u >> 16);
+}
+
+/* 1 if this begins an accent that belongs to the letter before it: U+0300 to
+ * U+036F. Some systems send pasted text so. */
+#define ACCENT(c) (((c) & 0xFE) == 0xCC)
+
+/* The character that a letter and the accent u make; 0 if GUS has none. */
+static u8 joined(u8 letter, u32 u)
+{
+    static const u8 accents[] = {
+        0x00, '`', 0x01, '\'', 0x02, '^', 0x03, '~', 0x08, '"', 0x0A, '*',
+        0x0C, '<', 0x27, ','
+    };
+    u16 i;
+
+    for (i = 0; i < sizeof accents; i += 2)
+        if (u == 0x300UL + accents[i])
+            return ch_compose(letter, accents[i + 1]);
+    return 0;
+}
+
+/* Bytes above 127 at b[0], or a letter and the start of an accent. As
+ * parse(). */
+static int high(const ScrKeyDec *d, int expired, ScrEvent *ev)
+{
+    const u8 *b = d->buf;
+    const int at = b[0] < 128;
+    u32 u = 0;
+    u8 c;
+    int r;
+
+    if (d->set != CH_UTF8) {
+        /* 128 to 159 are control characters of a terminal. */
+        set_char(ev, (u8)(b[0] >= 160 ? ch_back(d->set, b[0]) : 0), 0);
+        return 1;
+    }
+    r = ch_get_utf8(b + at, d->len - at, &u);
+    if (r == 0 && !expired)
+        return 0;
+    if (at) {
+        c = r > 0 ? joined(b[0], u) : 0;
+        if (c != 0) {
+            set_key(ev, c);
+            return 1 + r;
+        }
+        set_key(ev, b[0]);
+        return 1;
+    }
+    /* Of a broken one the first byte tells, the others are passed over. */
+    if (r > 0 || b[0] >= 0xC0)
+        set_char(ev, (u8)(r > 0 ? ch_from_unicode(u) : 0), u);
+    return r > 0 ? r : 1;
+}
+
 /* A key in the long form: its character, what that is with Shift (0: not
  * told) and the modifiers. What a terminal without the long form sends for the
  * key is what it is here, as far as that is a key of its own. */
@@ -162,10 +228,14 @@ static u16 long_key(u16 c, u16 shifted, u16 m)
         return (u16)(c - 57399U + '0');
     if (c >= 57409U && c < 57409U + GUS_COUNT(pad))
         return (u16)(pad[c - 57409U] | (pad[c - 57409U] < 0x100 ? 0 : m));
-    if (c < 32 || c > 255)
+    if (shifted >= 128)
+        shifted = ch_from_unicode(shifted);
+    if (c >= 128)
+        c = ch_from_unicode(c);
+    if (c < 32)
         return 0;
     if (m & SK_SHIFT) {
-        if (shifted >= 32 && shifted < 256)
+        if (shifted >= 32)
             c = shifted;
         else if (c >= 'a' && c <= 'z')
             c = (u16)(c - ('a' - 'A'));
@@ -232,6 +302,13 @@ static void csi_event(ScrKeyDec *d, const u8 *s, int n, ScrEvent *ev)
     if (s[0] > '<' && s[0] <= '?')
         return;                 /* the terminal describing itself */
     numbers(s, s + n - 1, p);
+    if (final == 'R' && p[0] > 1) {     /* where its cursor is */
+        ev->type = SCR_EV_REPLY;
+        ev->key = final;
+        ev->x = (i16)p[0];
+        ev->y = (i16)p[1];
+        return;
+    }
     m = modifiers(p[1]);
     switch (final) {
     case '^':                   /* rxvt: Ctrl, Ctrl+Shift, Shift */
@@ -327,11 +404,14 @@ static int parse(ScrKeyDec *d, int expired, ScrEvent *ev)
         b[1] = 0;
         return 1;
     }
+    if (b[0] >= 128 || (n > 1 && d->set == CH_UTF8 && ACCENT(b[1]) &&
+                        gus_isalpha(b[0])))
+        return high(d, expired, ev);
     if (b[0] != ESC) {
         set_key(ev, plain_key(b[0]));
         return 1;
     }
-    if (n == 1 || b[1] == ESC) {
+    if (n == 1 || b[1] == ESC || b[1] >= 128) {
         if (n == 1 && !expired)
             return 0;
         set_key(ev, SK_ESC);
@@ -418,7 +498,12 @@ int scr_keydec_feed(ScrKeyDec *d, const u8 *bytes, u16 n, u16 *used,
     int r;
     u8 c;
 
-    while ((r = drain(d, 0, ev)) == 0 && i < n) {
+    for (;;) {
+        /* A letter waits if an accent for it comes with it. */
+        r = i < n && ACCENT(bytes[i]) && d->set == CH_UTF8 && d->len == 1 &&
+            gus_isalpha(d->buf[0]) ? 0 : drain(d, 0, ev);
+        if (r != 0 || i >= n)
+            break;
         c = bytes[i++];
         /* Byte 0 is Ctrl+Space where there is no bad line. */
         if (c != 0) {

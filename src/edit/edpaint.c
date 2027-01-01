@@ -72,8 +72,7 @@ static void put_tab(EdLine *l, ScrAttr a, int flags)
     ed_fill(l, n, ' ', a);
 }
 
-/* First character that is not simply shown as it is. There is one: a NUL
- * at the end. This loop runs over every character painted. */
+/* First character that is not ASCII. There is one: a NUL at the end. This loop runs over every character painted. */
 static u8 *plain_end(u8 *p)
 {
     u8 c;
@@ -99,7 +98,9 @@ static void put_text(EdLine *l, u8 *buf, int n, int flags)
     while (p < end) {
         p = plain_end(p);
         if (p < end && *p != '\t') {
-            *p++ = '?';
+            if (*p < 128)
+                *p = '?';
+            p++;                /* the driver knows what the screen has */
             continue;
         }
         ed_put(l, buf, (int)(p - buf), a);

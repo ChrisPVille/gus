@@ -33,6 +33,7 @@ class Screen:
         self.unknown = set()
         self.text = codecs.getincrementaldecoder("utf-8")("replace")
         self.rest = ""
+        self.reply = b""           # what the terminal says to a question
 
     def row(self, y):
         return "".join(self.cell[y]).rstrip()
@@ -151,6 +152,8 @@ class Screen:
         elif final == "X":                  # erases, the cursor stays
             end = min(self.x + one, self.cols)
             self.cell[self.y][self.x:end] = [" "] * (end - self.x)
+        elif final == "n" and n[0] == 6:    # where is the cursor?
+            self.reply += b"\033[%d;%dR" % (self.y + 1, min(self.x, self.cols - 1) + 1)
         elif final not in "hl":
             self.unknown.add(m.group(0)[1:])
 
@@ -180,6 +183,9 @@ class Smoke:
     def output(self, data):
         self.raw += data
         self.screen.feed(data)
+        if self.screen.reply:
+            self.write(self.screen.reply)
+            self.screen.reply = b""
         if data:
             self.quiet = 0
             return
