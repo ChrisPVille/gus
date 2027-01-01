@@ -225,6 +225,8 @@ static struct {
     u8 percent;                 /* shown in the box */
 } prog;
 
+u32 (*tui_progress_clock)(void) = os_ticks;
+
 /* A task within a task
  * does not get a box of its own. */
 void tui_progress_begin(const char *title, const char *text)
@@ -235,7 +237,7 @@ void tui_progress_begin(const char *title, const char *text)
     prog.d = NULL;
     gus_strlcpy(prog.title, title, sizeof prog.title);
     gus_strlcpy(prog.text, text, sizeof prog.text);
-    prog.start = os_ticks();
+    prog.start = tui_progress_clock();
     prog.failed = prog.cancelled = 0;
 }
 
@@ -281,7 +283,7 @@ static void read_keys(void)
 /* 1 if the box is not worth it yet: the task is young, or nearly over. */
 static int too_soon(u16 permille)
 {
-    const u32 t = os_ticks() - prog.start;
+    const u32 t = tui_progress_clock() - prog.start;
 
     return t < PROGRESS_MS ||
         (t < SURE_MS && permille > 0 && permille <= 1000 &&
@@ -306,8 +308,8 @@ int tui_progress_update(u16 permille)
     read_keys();
     if (prog.d != NULL && permille / 10 != prog.percent &&
         (prog.percent == 255 || tui_linear ||
-         os_ticks() - prog.painted >= PAINT_MS)) {
-        prog.painted = os_ticks();
+         tui_progress_clock() - prog.painted >= PAINT_MS)) {
+        prog.painted = tui_progress_clock();
         if (tui_linear && permille / 250 != prog.percent / 25 && permille > 0)
             tui_sayf("%s %u %%", prog.text, permille / 250 * 25);
         prog.percent = (u8)(permille / 10);
@@ -325,7 +327,7 @@ void tui_progress_end(void)
     if (prog.d != NULL) {
         read_keys();            /* the last ones typed under the box */
         if (tui_watch != NULL)
-            tui_watch(TUI_W_TASK, os_ticks() - prog.start, NULL);
+            tui_watch(TUI_W_TASK, tui_progress_clock() - prog.start, NULL);
     }
     tui_dlg_free(prog.d);
     prog.d = NULL;

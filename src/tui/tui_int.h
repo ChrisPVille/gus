@@ -323,6 +323,10 @@ extern u8 tui_ctrl_w;           /* Ctrl+W, once Save, has closed a window */
  * all idle work has said since that it has nothing to do. */
 int tui_settled(void);
 
+/* ---- the progress box (tui_std.c) ---- */
+/* Its clock: os_ticks(), but in the tests of its times. */
+extern u32 (*tui_progress_clock)(void);
+
 /* ---- keys that wait (tui_ahead.c) ---- */
 /* Not 0 while there are any that can be handed out. Ask this
  * before a call of the others: on DOS they lie in an overlay. */

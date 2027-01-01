@@ -5,6 +5,7 @@
 #include "gtest.h"
 #include "tui_dt.h"
 #include "tui_dlg.h"
+#include "tui_int.h"
 
 static TuiDlg *top(void)
 {
@@ -865,20 +866,34 @@ static void test_paused(void)
 }
 #endif
 
+/* The clock of the progress box in these tests: how long the machine takes for
+ * an update does not matter. */
+static u32 now_ms;
+
+static u32 test_clock(void)
+{
+    return now_ms;
+}
+
+static int update_after(u16 ms, u16 permille)
+{
+    now_ms += ms;
+    return tui_progress_update(permille);
+}
+
 static void test_progress(void)
 {
-    u16 n = 0;
-    int r = GE_OK;
-    u32 t, first = 0;
     Pane *p = &panes[0];
 
+    tui_progress_clock = test_clock;
+    now_ms = 0xFFFFFF00UL;                          /* it may wrap around */
     CHECK(tk_open_mem(80, 25));
     tk_pane(0, 0, 1, 60, 10, TW_DOC);
     CHECK_EQ(tui_progress_update(100), GE_OK);      /* without begin */
     /* A short task: no box, and typing ahead is not lost. */
     tui_progress_begin("Saving", "LETTER.GW");
     tk_key('q');
-    CHECK_EQ(tui_progress_update(500), GE_OK);
+    CHECK_EQ(update_after(299, 500), GE_OK);
     CHECK(!dt_sees("Saving"));
     tui_progress_end();
     tk_drain();
@@ -886,27 +901,22 @@ static void test_progress(void)
     /* A long one. */
     tui_progress_begin("Saving", "LETTER.GW");
     tui_progress_begin("Within", "a task");
-    t = os_ticks();
-    while (os_ticks() - t < 3000 && r == GE_OK) {
-        r = tui_progress_update((u16)(n < 990 ? n + 1 : n));
-        if (first == 0 && dt_sees("Saving"))
-            first = os_ticks() - t;
-        if (first && ++n == 5) {
-            CHECK(dt_sees("LETTER.GW"));
-            CHECK(!dt_sees("Within"));
-            CHECK(tui_win_active() == tui_win_first());
-            CHECK_EQ(p->blur, 0);
-            tui_progress_update(600);                   /* too soon for it */
-            CHECK(!dt_sees(" 60%"));
-            os_sleep(400);
-            tui_progress_update(700);
-            CHECK(dt_sees(" 70%"));
-            tk_key('x');
-            tk_key(SK_ESC);
-        }
-    }
-    CHECK(first >= 300);
-    CHECK_EQ(r, GE_CANCEL);
+    CHECK_EQ(update_after(299, 10), GE_OK);
+    CHECK(!dt_sees("Saving"));
+    CHECK_EQ(update_after(1, 10), GE_OK);
+    CHECK(dt_sees("Saving"));
+    CHECK(dt_sees("LETTER.GW"));
+    CHECK(dt_sees(" 1%"));
+    CHECK(!dt_sees("Within"));
+    CHECK(tui_win_active() == tui_win_first());
+    CHECK_EQ(p->blur, 0);
+    CHECK_EQ(update_after(249, 600), GE_OK);        /* too soon for it */
+    CHECK(!dt_sees(" 60%"));
+    CHECK_EQ(update_after(1, 700), GE_OK);
+    CHECK(dt_sees(" 70%"));
+    tk_key('x');
+    tk_key(SK_ESC);
+    CHECK_EQ(update_after(0, 700), GE_CANCEL);
     CHECK_EQ(tui_progress_update(800), GE_CANCEL);  /* it stays so */
     tui_progress_end();
     CHECK(tui_wins->flags & TW_POPUP);              /* the outer one */
@@ -920,17 +930,17 @@ static void test_progress(void)
     /* Nearly over when the box could come: there is none, unless it takes its
      * time. */
     tui_progress_begin("Nearly", "x");
-    os_sleep(400);
-    CHECK_EQ(tui_progress_update(900), GE_OK);
+    CHECK_EQ(update_after(400, 900), GE_OK);
+    CHECK_EQ(update_after(1599, 900), GE_OK);
     CHECK(!dt_sees("Nearly"));
-    os_sleep(1800);
-    CHECK_EQ(tui_progress_update(900), GE_OK);
+    CHECK_EQ(update_after(1, 900), GE_OK);
     CHECK(dt_sees("Nearly"));
     tui_progress_end();
     tui_progress_begin("Again", "x");
     CHECK_EQ(tui_progress_update(1), GE_OK);
     tui_progress_end();
     tk_close();
+    tui_progress_clock = os_ticks;
 }
 
 /* ---- keys typed under a box ---- */
@@ -974,17 +984,15 @@ static void test_progress_vt100(void)
     u32 n;
     u16 i;
 
+    tui_progress_clock = test_clock;
     CHECK(tk_open_tty("vt100", 80, 24, 38400UL));
     dt_prose();
     tui_progress_begin("Export", "Writing the file ...");
-    while (!dt_sees("Export"))
-        CHECK_EQ(tui_progress_update(0), GE_OK);
-    os_sleep(300);
-    CHECK_EQ(tui_progress_update(420), GE_OK);
+    CHECK_EQ(update_after(300, 0), GE_OK);
+    CHECK_EQ(update_after(300, 420), GE_OK);
     dt_gold("progress_vt100");
-    os_sleep(300);
     n = scr_bytes_out();
-    CHECK_EQ(tui_progress_update(450), GE_OK);
+    CHECK_EQ(update_after(300, 450), GE_OK);
     CHECK(scr_bytes_out() > n && scr_bytes_out() - n <= 40);
     n = scr_bytes_out();
     for (i = 460; i < 500; i = (u16)(i + 10))   /* not one write for each */
@@ -993,6 +1001,7 @@ static void test_progress_vt100(void)
     tui_progress_end();
     tui_win_close_all();
     tk_close();
+    tui_progress_clock = os_ticks;
 }
 
 static void test_ahead(void)
