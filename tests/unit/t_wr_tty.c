@@ -128,13 +128,21 @@ static void test_keys(void)
     wt_close();
 }
 
+/* GUS.EXE has no terminal: there the help text always wipes the whole line, which
+ * only this test ever sends. */
+#ifdef GUS_DOS
+#define MENU_MOST 640
+#else
+#define MENU_MOST 600
+#endif
+
 static u32 menu_bytes;
 
 static void menu_open(void)
 {
     tui_update();
     menu_bytes = tt_vt.bytes - dt_mark;
-    CHECK(tk_shows(23, "Create a new document "));
+    CHECK(tk_shows(23, " Create a new document"));
     CHECK(!tk_shows(23, "Par "));
 #ifndef GUS_DOS
     CHECK(tk_shows(23, " INS Saved"));
@@ -202,7 +210,7 @@ static void test_menu(void)
     tui_menu_bar('f');
     CHECK_EQ(tk_left, 0);
     printf("  File menu: %lu bytes\n", (unsigned long)menu_bytes);
-    CHECK(menu_bytes > 200 && menu_bytes <= 600);
+    CHECK(menu_bytes > 200 && menu_bytes <= MENU_MOST);
     wt_drain();
     CHECK(vterm_matches_screen(&tt_vt));
     CHECK(tk_consistent());
