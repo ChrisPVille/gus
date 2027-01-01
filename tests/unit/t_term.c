@@ -112,6 +112,11 @@ static int first_line(const char *line)
     return strcmp(line, "/dev/tty01") == 0 || strcmp(line, "COM1") == 0;
 }
 
+static int third_line(const char *line)
+{
+    return strcmp(line, "COM3") == 0;
+}
+
 static int no_line(const char *line)
 {
     (void)line;
@@ -161,6 +166,7 @@ static void test_list(void)
     };
     char path[GUS_PATH_MAX];
     TmConn c;
+    TmList *l;
 
     app_config_path(path, sizeof path, "term.ini");
     os_remove(path);
@@ -179,6 +185,20 @@ static void test_list(void)
     CHECK_EQ(tm_find(NULL, &c), GE_OK);         /* the modem */
     CHECK(c.modem);
     CHECK_STR(c.init, "ATZ");
+    /* A modem of one's own goes before the ready-made one if that one's
+     * line is not there. */
+    l = tm_list_load();
+    CHECK(l != NULL && gus_stricmp(l->c[l->n - 1].name, "Old box") == 0);
+    l->c[l->n - 1].modem = 1;
+    CHECK_EQ(tm_list_save(l), GE_OK);
+    mem_pfree(l);
+    tm_line_there = third_line;
+    CHECK_EQ(tm_find(NULL, &c), GE_OK);
+    CHECK_STR(c.name, "Old box");
+    tm_line_there = no_line;
+    CHECK_EQ(tm_find(NULL, &c), GE_OK);
+    CHECK_STR(c.init, "ATZ");
+    tm_line_there = NULL;
     end();
 }
 

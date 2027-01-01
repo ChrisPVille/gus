@@ -26,6 +26,8 @@ static u8 loaded;               /* next is right */
 static i32 next = NEVER;        /* the first one in the file */
 static i32 told;                /* those up to this minute were shown */
 static u32 looked;
+static u32 ring_at;             /* the full minute it waits for, if waiting */
+static u8 waiting;
 static const char REMIND[] = "remind", AGENDA[] = "agenda";
 static u16 agenda_no;           /* counts its changes */
 
@@ -309,9 +311,17 @@ void app_remind_look(void)
     char *s;
     i32 now;
 
-    if (loaded && t - looked < LOOK_MS)
-        return;
+    if (loaded && t - looked < LOOK_MS) {
+        /* Somebody else's earlier wish has taken the place of this one. */
+        if (waiting && (i32)(ring_at - t) > 0) {
+            tui_idle_in((u16)(ring_at - t));
+            return;
+        }
+        if (!waiting)
+            return;
+    }
     looked = t;
+    waiting = 0;
     if (!loaded) {
         s = read_file(REMIND);
         if (s == NULL)
@@ -325,8 +335,11 @@ void app_remind_look(void)
     now = minute();
     if (next <= now)
         ring(now);
-    else if (next == now + 1)           /* the session may sleep until then */
-        tui_idle_in((u16)((60 - os_time() % 60) * 1000));
+    else if (next == now + 1) {         /* the session may sleep until then */
+        ring_at = t + (60 - os_time() % 60) * 1000;
+        waiting = 1;
+        tui_idle_in((u16)(ring_at - t));
+    }
 }
 
 void app_remind_reset(void)
@@ -334,4 +347,5 @@ void app_remind_reset(void)
     loaded = 0;
     next = NEVER;
     told = 0;
+    waiting = 0;
 }

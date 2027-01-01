@@ -50,7 +50,8 @@ void tm_conn_text(const TmConn *c, char *buf, u16 size);
 int tm_choose(TmConn *c);
 /* Whether a line exists; for tests, which know nothing of the devices. */
 extern int (*tm_line_there)(const char *line);
-/* The connection of this name (NULL: the first that is a modem). */
+/* The connection of this name (NULL: the first that is a modem,
+ * before others one whose line is there). */
 int tm_find(const char *name, TmConn *c);
 
 /* ================= what has scrolled off (tmback.c) ================= */

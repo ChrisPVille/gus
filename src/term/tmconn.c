@@ -176,6 +176,20 @@ int tm_list_save(const TmList *l)
     return app_save_end(s);
 }
 
+int (*tm_line_there)(const char *line) = NULL;
+
+/* 1 if the device exists. On DOS only opening a port tells that. */
+static int is_there(const TmConn *c)
+{
+    OsStat st;
+
+    if (c->line[0] == '!')
+        return 1;
+    if (tm_line_there != NULL)
+        return tm_line_there(c->line);
+    return os_names_83() || os_stat(c->line, &st) == GE_OK;
+}
+
 int tm_find(const char *name, TmConn *c)
 {
     TmList *l = tm_list_load();
@@ -185,7 +199,13 @@ int tm_find(const char *name, TmConn *c)
         return GE_NOMEM;
     for (i = 0; i < (int)l->n && r != GE_OK; i++)
         if (name != NULL ? gus_stricmp(name, l->c[i].name) == 0
-                         : l->c[i].modem) {
+                         : l->c[i].modem && is_there(&l->c[i])) {
+            *c = l->c[i];
+            r = GE_OK;
+        }
+    /* No modem has its line here: the first one, for what there is to say. */
+    for (i = 0; name == NULL && i < (int)l->n && r != GE_OK; i++)
+        if (l->c[i].modem) {
             *c = l->c[i];
             r = GE_OK;
         }
@@ -294,20 +314,6 @@ typedef struct View {
     u8 at[TM_CONNS];            /* places in the list */
     i16 added;                  /* made here: shown in any case; -1 */
 } View;
-
-int (*tm_line_there)(const char *line) = NULL;
-
-/* 1 if the device exists. On DOS only opening a port tells that. */
-static int is_there(const TmConn *c)
-{
-    OsStat st;
-
-    if (c->line[0] == '!')
-        return 1;
-    if (tm_line_there != NULL)
-        return tm_line_there(c->line);
-    return os_names_83() || os_stat(c->line, &st) == GE_OK;
-}
 
 /* Chooses the rows; returns the one of entry `want`. */
 static u16 look(View *v, int want)
