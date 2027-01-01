@@ -258,12 +258,33 @@ static u16 long_key(u16 c, u16 shifted, u16 m)
     return (u16)(c == ' ' || (c >= 'A' && c <= '_') ? c | m : 0);
 }
 
-/* CSI code:shifted:base ; modifiers:event ; text u */
-static u16 csi_u(const u8 *s, const u8 *end)
+/* The number at s, which may be that of any character. */
+static u32 char_number(const u8 *s, const u8 *end)
 {
-    u16 p[3], shifted = 0;
+    u32 u = 0;
+
+    for (; s < end && *s >= '0' && *s <= '9' && u < 0x110000UL; s++)
+        u = u * 10 + (u32)(*s - '0');
+    return u;
+}
+
+/* A key in the long form that gave none: one for a character that GUS has not,
+ * if it is no command and not one of the keys that have numbers in the private
+ * area of Unicode. */
+static void no_long_key(ScrEvent *ev, u32 u, u16 m)
+{
+    if (ev->type == SCR_EV_NONE && u >= 160 && u < 0x110000UL &&
+        !(m & (SK_CTRL | SK_ALT)) && (u < 0xE000UL || u >= 0xF900UL))
+        set_char(ev, 0, u);
+}
+
+/* CSI code:shifted:base ; modifiers:event ; text u */
+static void csi_u(const u8 *s, const u8 *end, ScrEvent *ev)
+{
+    u16 p[3], shifted = 0, m;
     const u8 *q;
     u8 plain[16];
+    u32 u = char_number(s, end);
     int n = 0, skip = 0, field = 0;
 
     for (q = s; q < end; q++) {
@@ -281,7 +302,14 @@ static u16 csi_u(const u8 *s, const u8 *end)
             plain[n++] = *q;
     }
     numbers(plain, plain + n, p);
-    return long_key(p[0], shifted, modifiers(p[1]));
+    m = modifiers(p[1]);
+    if (u < 0x10000UL)
+        set_key(ev, long_key((u16)u, shifted, m));
+    for (q = s; q < end && *q != ':' && *q != ';'; q++)
+        ;
+    if ((m & SK_SHIFT) && q < end && *q == ':' && shifted != 0)
+        u = char_number(q + 1, end);
+    no_long_key(ev, u, m);
 }
 
 /* A complete CSI sequence: s[0..n) follows ESC [, the last byte is final. */
@@ -291,6 +319,8 @@ static void csi_event(ScrKeyDec *d, const u8 *s, int n, ScrEvent *ev)
     u8 final = s[n - 1];
     u16 p[3];
     u16 k = 0, m;
+    u32 u;
+    int i;
 
     if (s[0] == '<') {
         if (final == 'M' || final == 'm') {
@@ -331,11 +361,16 @@ static void csi_event(ScrKeyDec *d, const u8 *s, int n, ScrEvent *ev)
         if (p[0] != 27)
             break;
         d->long_keys = 1;
-        set_key(ev, long_key(p[2], 0, m));
+        for (i = n - 1; i > 0 && s[i - 1] != ';'; i--)
+            ;
+        u = char_number(s + i, s + n - 1);
+        if (u < 0x10000UL)
+            set_key(ev, long_key((u16)u, 0, m));
+        no_long_key(ev, u, m);
         return;
     case 'u':
         d->long_keys = 1;
-        set_key(ev, csi_u(s, s + n - 1));
+        csi_u(s, s + n - 1, ev);
         return;
     case 'Z':
         set_key(ev, SK_SHIFT | SK_TAB);

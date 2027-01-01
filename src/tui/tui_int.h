@@ -385,8 +385,11 @@ extern i32 tui_day_fixed;
 
 /* ---- characters above 127 (tui_chars.c) ---- */
 /* One came that GUS cannot take: its Unicode number, or 0 for a byte that the
- * terminal should not send. */
-void tui_no_char(u32 u);
+ * terminal should not send. pasted: others came together with it. */
+void tui_no_char(u32 u, int pasted);
+/* Tells of them, in the next pause; tui_no_chars: there are some. */
+void tui_no_char_tell(void);
+extern u8 tui_no_chars;
 /* Shows the name of the character under the cursor; 0: takes it away. */
 void tui_char_tell(u8 c);
 

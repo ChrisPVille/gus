@@ -772,6 +772,73 @@ static void test_status_stays(void)
     tk_close();
 }
 
+static u16 bells;
+
+static void count_bells(const u8 *bytes, u16 n)
+{
+    u16 i;
+
+    for (i = 0; i < n; i++)
+        bells = (u16)(bells + (bytes[i] == 7));
+    tt_sink(bytes, n);
+}
+
+/* What GUS has not never goes without a word (UX2-159): the bell at once, and a
+ * message that what is typed behind it does not take away. */
+static void test_no_char(void)
+{
+    static const Step one[] = { { 0, "\316", 0 }, { 0, "\251", 0 } };
+    static const Step more[] = { { 0, "\316\251", 0 }, { 0, "a", 0 } };
+    static const Step pasted[] = { { 0, "a\316\251b\316\251", 0 }, { 0, "c", 0 } };
+    static const Step list[] = { { 0, "\316\251b", 0 } };
+    ScrCaps caps;
+    TuiWin *w;
+    int n;
+
+    tt_set = CH_UTF8;
+    CHECK(tk_open_tty("xterm", 80, 24, 0));
+    scr_tty_caps("xterm", &caps);
+    caps.cols = 80;
+    caps.rows = 24;
+    caps.charset = CH_UTF8;
+    scr_tty_redirect(count_bells, tk_source, &caps);
+    w = tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    tk_drain();
+    bells = 0;
+    n = panes[0].chars;
+    RUN(one);
+    tk_drain();
+    CHECK_EQ(bells, 1);
+    CHECK_EQ(panes[0].chars, n);
+    CHECK_STR(tk_row(23), " GUS has no character for U+03A9; it was not entered");
+    for (n = 0; n < 60; n++)
+        tui_status_tick();
+    CHECK(tk_shows(23, "U+03A9"));          /* until a key */
+    n = panes[0].chars;
+    RUN(more);
+    tk_drain();
+    CHECK_EQ(bells, 2);
+    CHECK_EQ(panes[0].chars, n + 1);
+    CHECK(tk_shows(23, "U+03A9"));
+    /* Pasted: one bell, one message, and its number in the text. */
+    n = panes[0].chars;
+    RUN(pasted);
+    tk_drain();
+    CHECK_EQ(bells, 3);
+    CHECK_EQ(panes[0].chars, n + 3 + 2 * 8);
+    CHECK(tk_shows(23, "2 characters that GUS does not have"));
+    /* Not where there is no cursor: letters are commands there. */
+    n = panes[0].chars;
+    tui_win_cursor(w, 1, 1, 0);
+    tui_update();
+    RUN(list);
+    tk_drain();
+    CHECK_EQ(panes[0].chars, n + 1);
+    CHECK(tk_shows(23, "it was not entered"));
+    tk_close();
+    tt_set = CH_AUTO;
+}
+
 /* The note of a place gives way to a message, and comes again with it gone. */
 static void test_status_note(void)
 {
@@ -866,6 +933,7 @@ int main(int argc, char **argv)
     GT_RUN(test_quit);
     GT_RUN(test_status);
     GT_RUN(test_status_stays);
+    GT_RUN(test_no_char);
     GT_RUN(test_status_note);
     GT_RUN(test_status_narrow);
     tk_end();

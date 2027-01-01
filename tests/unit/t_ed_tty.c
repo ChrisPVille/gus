@@ -192,8 +192,17 @@ static void test_accents(void)
     keys("\177\177\177\177");
     CHECK_STR(eh_text(v), "caf|");
     keys("\305\231");
+    tk_drain();
     CHECK_STR(eh_text(v), "caf|");
-    CHECK_STR(tui_stat_msg, "GUS has no character for U+0159");
+    CHECK_STR(tui_stat_msg,
+              "GUS has no character for U+0159; it was not entered");
+    /* In a text that is pasted it is there as its number, and one message counts
+     * them (UX2-159). */
+    keys("\305\201\303\263d\305\272 \360\237\230\200!");
+    tk_drain();
+    CHECK_STR(eh_text(v), "caf{u+0141}\363d{u+017a} {u+1f600}!|");
+    CHECK_STR(tui_stat_msg, "Kept as numbers like {u+0159}: 3 characters that "
+              "GUS does not have");
     CHECK(eh_ok());
     eh_close();
     /* A strict one sees the letters without their accents, not "?". */
@@ -205,6 +214,7 @@ static void test_accents(void)
     CHECK_EQ(vterm_cell(&tt_vt, v->x + 7, 1)->ch, 'i');
     /* And a byte that it should not send is told, once. */
     keys("\351");
+    tk_drain();
     CHECK(strncmp(tui_stat_msg, "The terminal sends 8-bit", 24) == 0);
     eh_close();
     tt_set = CH_AUTO;

@@ -173,7 +173,23 @@ static int read_first(Loader *l, const char *kind)
 static const char utf8_line[] = "%charset utf-8";
 
 /* The rest of the file is characters. Whether it says so matters only for
- * those that GUS has not. */
+ * those that GUS has not. A file that does not say it may be UTF-8 all the same:
+ * from an editor, or typed with the first version on a terminal that has it. Its
+ * bytes must not be taken for characters of their own, since they would be
+ * written as such. An old file in code page 1252 shows itself by what is no
+ * UTF-8. */
+static int all_utf8(const u8 *p, const u8 *end)
+{
+    u32 u;
+    int k = 1;
+
+    while (k > 0 && (p = io_high(p, end)) < end) {
+        k = ch_get_utf8(p, (int)GUS_MIN(end - p, 4), &u);
+        p += k;
+    }
+    return k >= 0;
+}
+
 #ifdef TX_WORDS
 static const u8 *look_ahead(IoRd *r, const u8 *p);
 #endif
@@ -186,8 +202,9 @@ static void begin_chars(Loader *l)
 #ifdef TX_WORDS
     r->look = look_ahead;
 #endif
-    io_rd_chars(r, r->len - r->pos > n &&
-                        memcmp(r->data + r->pos, utf8_line, n) == 0
+    io_rd_chars(r, (r->len - r->pos > n &&
+                    memcmp(r->data + r->pos, utf8_line, n) == 0) ||
+                       all_utf8(r->data + r->pos, r->data + r->len)
                     ? IO_CH_GW : IO_CH_KEEP, 0);
 }
 

@@ -3,23 +3,61 @@
 #include "guscore.h"
 #include "tui_int.h"
 #include "guschar.h"
+#include "gusio.h"
+#include "scr_int.h"
 #include "gusres.h"
 #include <string.h>
 
-/* One was typed or pasted that GUS has not (u: its Unicode number,
- * from 0xFFFF0000 on if that is not known), or the terminal sends bytes that it should not (0). That is said once. */
-void tui_no_char(u32 u)
+u8 tui_no_chars;
+
+static u32 last;                /* the one that was not entered, */
+static u16 left_out, tagged;    /* how many were not, and how many are there
+                                 * as their numbers */
+
+/* A character that GUS has not (u: its Unicode number, from 0xFFFF0000 on if
+ * that is not known), or a byte that the terminal should not send (0). The bell
+ * is at once. The message waits for the next pause: what comes behind the
+ * character would take it away before it is read, and a pasted text with many of
+ * them has one message. */
+void tui_no_char(u32 u, int pasted)
+{
+    char tag[IO_TAG];
+
+    if (!tui_no_chars)
+        scr_bell();
+    tui_no_chars = 1;
+    if (u == 0)
+        return;
+    /* In the middle of a text nobody sees that one is missing: there it is kept
+     * as in an import. */
+    if (pasted && u < 0xFFFF0000UL) {
+        gus_fmt(tag, sizeof tag, "{u+%04lx}", (unsigned long)u);
+        tui_type(tag);
+        tagged++;
+    } else {
+        last = u;
+        left_out++;
+    }
+}
+
+void tui_no_char_tell(void)
 {
     static u8 said;
 
-    if (u >= 0xFFFF0000UL)
+    if (left_out > 1)
+        tui_status_msgf(tui_str(STR_CH_SOME), left_out);
+    else if (left_out > 0 && last >= 0xFFFF0000UL)
         tui_status_msg(tui_str(STR_CH_NOT));
-    else if (u != 0)
-        tui_status_msgf(tui_str(STR_CH_NONE), (unsigned long)u);
-    else if (!said)
+    else if (left_out > 0)
+        tui_status_msgf(tui_str(STR_CH_NONE), (unsigned long)last);
+    else if (tagged > 0)
+        tui_status_msgf(tui_str(STR_CH_TAGS), tagged);
+    else if (!said) {           /* bytes: the bell says it the next times */
         tui_status_msg(tui_str(STR_CH_BYTES));
-    if (u == 0)
         said = 1;
+    }
+    left_out = tagged = 0;
+    tui_no_chars = 0;
 }
 
 /* The names are in strings of 32, separated by bars. */

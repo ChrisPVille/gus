@@ -401,12 +401,15 @@ static void test_pages(void)
         nkbd = 1;
         panes[0].last = 0;
         drain();
+        (void)tui_settled();    /* the pause */
+        drain();
         CHECK_EQ(panes[0].last, 0);
-        CHECK(tk_shows(24, "GUS does not have this character"));
+        CHECK(tk_shows(24, "GUS does not have this character; it was not entered"));
         tui_win_close(w);
         stop();
     }
     scr_charset_set("auto");
+    printf("\n");               /* behind the bells: the result has its own line */
 }
 
 int main(int argc, char **argv)
