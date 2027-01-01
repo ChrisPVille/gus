@@ -458,8 +458,10 @@ int app_clip_want(int form)
         rc = convert(CLIP_CELLS, form, clip_cells_text);
     if (rc != GE_OK && form == CLIP_TEXT)
         rc = convert(CLIP_RECORDS, form, clip_records_text);
-    if (rc != GE_OK && form == CLIP_RICH)
+    if (rc != GE_OK && form == CLIP_RICH) {
+        (void)render(CLIP_TEXT, 0);     /* the cells as they look */
         rc = convert(CLIP_CELLS, form, clip_cells_rich);
+    }
     if (rc == GE_OK && form == CLIP_TEXT)
         first_line(c);
     return rc;

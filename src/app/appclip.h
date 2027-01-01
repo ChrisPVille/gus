@@ -120,7 +120,8 @@ int app_clip_drop(int i);
 /* Reads form `from` of clip 0 and writes `to` with app_clip_add(). */
 typedef int (*AppClipConv)(void);
 /* At most 8; of several for the same form the first that works counts. Built
- * in: cells and records to text, cells to a rich table. */
+ * in: cells and records to text, cells to a rich table, in which they are as
+ * their text form has them: who copies cells gives that as they look. */
 int app_clip_conv_add(int from, int to, AppClipConv fn);
 
 /* ---- cells ---- */

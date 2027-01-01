@@ -287,9 +287,52 @@ int clip_cells_text(void)
     return cells_to(0);
 }
 
+/* A table of the lines of the text form, which has the cells as they look. */
+static int text_to_rich(void)
+{
+    char in[64], out[140];
+    u32 pos = 0;
+    u16 i, k;
+    i16 n;
+
+    (void)app_clip_add("%gus write 1\n@tr ", 17);
+    while ((n = app_clip_read(0, CLIP_TEXT, pos, in, sizeof in)) > 0) {
+        pos += (u16)n;
+        for (i = k = 0; i < (u16)n; i++) {
+            if (k + 6 > (u16)sizeof out) {
+                (void)app_clip_add(out, k);
+                k = 0;
+            }
+            if (strchr("\\{}", in[i]) != NULL)
+                out[k++] = '\\';
+            out[k++] = in[i];
+            if (in[i] == '\n' &&
+                (i + 1U < (u16)n || pos < app_clip_len(0, CLIP_TEXT))) {
+                memcpy(out + k, "@tr ", 4);
+                k = (u16)(k + 4);
+            }
+        }
+        if (app_clip_add(out, k) != GE_OK)
+            break;
+    }
+    return n < 0 ? n : app_clip_add("@p\n", 3);
+}
+
 int clip_cells_rich(void)
 {
-    return cells_to(1);
+    char line[80];
+    const char *origin;
+    u32 pos = 0;
+    u16 rows, cols;
+
+    if (app_clip_len(0, CLIP_TEXT) == 0)
+        return cells_to(1);
+    if (app_clip_line(CLIP_CELLS, &pos, line, sizeof line) <= 0 ||
+        app_cells_head(line, &rows, &cols, &origin) != GE_OK)
+        return GE_FORMAT;
+    if (rows == 1 && cols == 1)
+        return GE_NOTFOUND;     /* a word, not a table */
+    return text_to_rich();
 }
 
 /* Records are lines of text as they are. */
