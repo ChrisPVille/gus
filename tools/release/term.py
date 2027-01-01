@@ -9,7 +9,7 @@ import re
 from xml.sax.saxutils import escape
 
 BOLD, UNDER, REVERSE, BLINK = 1, 2, 4, 8        # as SCR_* in gusscr.h
-SEQ = re.compile(rb"\033(?:\[([?>]?)([\d;]*)([@-~])|([()])(.)|([0-9A-Z=>]))", re.S)
+SEQ = re.compile(rb"\033(?:\[([?<=>]?)([\d;]*)([@-~])|([()])(.)|([0-9A-Z=>]))", re.S)
 BLANK = (" ", 0, 7, False)
 # DEC special graphics: what they look like in ASCII, as in scr_sg_ascii.
 ASCII = {"q": "-", "x": "|", "a": ":", "~": "*", "`": "*", "f": "o", "_": " "}
@@ -32,6 +32,8 @@ class Term:
         self.mono, self.color = 0, 7
         self.graphics = self.insert = self.pending = False
         self.wrap = self.cursor = True
+        # How keys are reported: levels on the stack of kitty, modifyOtherKeys of xterm.
+        self.key_levels = self.other_keys = 0
         self.last = None
         self.unknown = set()
         self.rest = b""
@@ -48,8 +50,9 @@ class Term:
 
     def in_order(self):
         """Whether a program has left the terminal as it found it."""
-        return (self.mono, self.color, self.graphics, self.insert, self.wrap, self.cursor) == \
-            (0, 7, False, False, True, True) and (self.top, self.bot) == (0, self.rows - 1)
+        return (self.mono, self.color, self.graphics, self.insert, self.wrap, self.cursor,
+                self.key_levels, self.other_keys) == \
+            (0, 7, False, False, True, True, 0, 0) and (self.top, self.bot) == (0, self.rows - 1)
 
     # ---- output of the program ----
     def blank(self, n=1):
@@ -131,7 +134,11 @@ class Term:
         n, row = max(p[0], 1), self.cell[self.y]
         if final != "m" and final not in "hl":
             self.pending = False
-        if final == "m":
+        if private == ">" and final == "m" and p[0] == 4:
+            self.other_keys = (p + [0])[1]
+        elif private in (">", "<") and final == "u":
+            self.key_levels += 1 if private == ">" else -n
+        elif final == "m" and not private:
             for a in p:
                 self.rendition(a)
         elif final in "hl":
