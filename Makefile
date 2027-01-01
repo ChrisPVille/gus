@@ -226,7 +226,8 @@ $(B)/dos/gus.exe: $(GOBJ) $(B)/dos/root.lib tools/mk/dos.lnk tools/mk/ovl.mk too
 	@$(WENV) $(WLINK) option quiet @tools/mk/dos.lnk option map=$(B)/dos/gus.map \
 		name $@ $(patsubst src/main/%.c,file $(B)/dos/gobj/src/main/%.obj,$(MAINSRC)) \
 		@$(B)/dos/gus.lnk library $(B)/dos/root.lib
-	@python3 tools/mk/ovl.py check $@ $(B)/dos/gus.map $(GOBJ) || { rm -f $@; exit 1; }
+	@python3 tools/mk/ovl.py check $@ $(B)/dos/gus.map $(GOBJ) && \
+		python3 tools/ovlcheck.py $@ $(B)/dos/gus.map || { rm -f $@; exit 1; }
 
 DOSBINS := $(if $(MAINSRC),$(B)/dos/gus.exe)
 dos: $(B)/dos/gus.lib $(DOSBINS) $(GENDOS)/gus.hlp

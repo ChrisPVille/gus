@@ -52,7 +52,8 @@ $(SPLIT)/GUS.EXE: $(B)/dos/gus.exe
 	@python3 tools/mk/ovl.py split $(B)/dos/gus.lnk $(GOBJ) > $(SPLIT)/gus.lnk
 	@cd $(SPLIT) && WATCOM=$(abspath $(WATCOM)) PATH=$(abspath $(WATCOM))/binl64:$$PATH \
 		$(abspath $(WLINK)) option quiet @$(abspath tools/mk/dos.lnk) option map=gus.map name GUS.EXE \
-		file main.obj @gus.lnk library $(abspath $(B)/dos/root.lib)
+		file main.obj @gus.lnk library $(abspath $(B)/dos/root.lib) && \
+		{ python3 $(abspath tools/ovlcheck.py) GUS.EXE gus.map || { rm -f GUS.EXE; exit 1; }; }
 	@chmod 644 $(SPLIT)/*.EXE $(SPLIT)/*.OVL
 $(SPLIT)/INSTALL.EXE: tools/release/install/install.c tools/release/install/unlz.h $(SPLIT)/GUS.EXE
 	@$(WENV) $(WCC) -bt=dos -ml -0 -os -s -zq -za99 -wx $(call WOUT,$(SPLIT)/install) $<
