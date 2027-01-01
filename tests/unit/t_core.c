@@ -65,6 +65,44 @@ static void test_crc(void)
     CHECK(gus_crc32(0, s, 0) == 0);
 }
 
+/* CRC-32 with the table of 256 entries, made here from the polynomial: DOS has
+ * two small tables instead, and journals and archives need the same sums. */
+static void test_crc32_table(void)
+{
+    static u32 tab[256];
+    static u8 b[2000];
+    u32 seed = 20270101UL, c, want;
+    u16 i, k, n, from, cut;
+    int round;
+
+    for (i = 0; i < 256; i++) {
+        for (c = i, k = 0; k < 8; k++)
+            c = c & 1 ? c >> 1 ^ 0xEDB88320UL : c >> 1;
+        tab[i] = c;
+    }
+    for (i = 0; i < 256; i++) {         /* each entry by itself */
+        b[0] = (u8)i;
+        CHECK(gus_crc32(0xFFFFFFFFUL, b, 1) == (tab[i] ^ 0xFFFFFFFFUL));
+    }
+    for (round = 0; round < 200; round++) {
+        for (i = 0; i < sizeof b; i++) {
+            seed = (seed * 1103515245UL + 12345) & 0xFFFFFFFFUL;
+            b[i] = (u8)(seed >> 16);
+        }
+        from = (u16)(seed >> 8 & 15);
+        n = (u16)((seed >> 12) % (sizeof b - 15));
+        cut = (u16)(n > 0 ? (seed >> 4) % n : 0);
+        want = c = (seed & 1) ? seed : 0;
+        want ^= 0xFFFFFFFFUL;
+        for (i = 0; i < n; i++)
+            want = tab[(want ^ b[from + i]) & 0xFF] ^ want >> 8;
+        want ^= 0xFFFFFFFFUL;
+        CHECK(gus_crc32(c, b + from, n) == want);
+        CHECK(gus_crc32(gus_crc32(c, b + from, cut), b + from + cut,
+                        (u16)(n - cut)) == want);
+    }
+}
+
 /* The definition of the word sum, a byte at a time. */
 static void plain_sum(const u8 *p, u16 n, u32 *a, u32 *b)
 {
@@ -414,6 +452,7 @@ int main(void)
     GT_RUN(test_fixed);
     GT_RUN(test_varint);
     GT_RUN(test_crc);
+    GT_RUN(test_crc32_table);
     GT_RUN(test_sum);
     GT_RUN(test_ctype);
     GT_RUN(test_strings);

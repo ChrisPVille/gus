@@ -126,10 +126,10 @@ int pr_pdfx_links(PrOut *o, PrPdfX *x, u16 most)
     if (x->link.n == 0)
         return GE_OK;
     if (x->linked == 0)
-        io_puts(o->w, "/Annots[\n");
+        IO_PUT_CODE(o->w, "/Annots[\n");
     l = (const Link *)mem_lock(x->link.h) + x->linked;
     for (; x->linked < x->link.n && most > 0; x->linked++, l++, most--) {
-        io_puts(o->w, "<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[");
+        IO_PUT_CODE(o->w, "<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[");
         pr_put_fix(o->w, l->x0);
         pr_put_fix(o->w, l->y0);
         pr_put_fix(o->w, l->x1);
@@ -170,7 +170,7 @@ static int put_head(PrOut *o, PrPdfX *x, u16 i)
     err = pr_pdf_obj(o, (u16)(x->root + i));
     if (err != GE_OK)
         return err;
-    io_puts(w, "<</Title");
+    IO_PUT_CODE(w, "<</Title");
     pr_put_doc_string(w, (const u8 *)mem_lock(x->text.h) + h.text, h.len);
     mem_unlock(x->text.h);
     put_ref(w, "Parent", (u16)(x->root + h.parent));
@@ -185,7 +185,7 @@ static int put_head(PrOut *o, PrPdfX *x, u16 i)
     }
     io_puts(w, "/Dest");
     put_place(w, h.page, h.y);
-    io_puts(w, ">>\nendobj\n");
+    IO_PUT_CODE(w, ">>\nendobj\n");
     x->next[h.level] = i;
     if (x->final[h.level] == 0)
         x->final[h.level] = i;
@@ -227,7 +227,7 @@ int pr_pdfx_end(PrOut *o, PrPdfX *x, u16 *count, u16 most)
         err = pr_pdf_obj(o, x->root);
         if (err != GE_OK)
             return err;
-        io_puts(o->w, "<</Type/Outlines");
+        IO_PUT_CODE(o->w, "<</Type/Outlines");
         put_ref(o->w, "First", (u16)(x->root + x->next[1]));
         put_ref(o->w, "Last", (u16)(x->root + x->final[1]));
         io_printf(o->w, "/Count %u>>\nendobj\n", (unsigned)x->count[1]);
@@ -248,7 +248,7 @@ int pr_pdfx_end(PrOut *o, PrPdfX *x, u16 *count, u16 most)
     err = put_dests(o, x, most);
     if (err != GE_OK)
         return err;
-    io_puts(o->w, ">>\nendobj\n");
+    IO_PUT_CODE(o->w, ">>\nendobj\n");
     return io_wr_err(o->w);
 }
 
@@ -256,7 +256,7 @@ void pr_pdfx_catalog(PrOut *o, const PrPdfX *x)
 {
     if (x->root != 0) {
         put_ref(o->w, "Outlines", x->root);
-        io_puts(o->w, "/PageMode/UseOutlines");
+        IO_PUT_CODE(o->w, "/PageMode/UseOutlines");
     }
     if (x->dests != 0)
         put_ref(o->w, "Dests", x->dests);

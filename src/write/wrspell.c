@@ -341,7 +341,7 @@ static void set_marks(WrWin *w, WrLine *e, u16 a, u16 b, u16 at, u16 len)
 /* Checks the next words of a line. */
 static void check_line(WrWin *w, WrLine *e)
 {
-    static u8 text[CHECK_MAX + 2];
+    u8 text[CHECK_MAX + 2];
     const TxStore *t = w->d->tx->text;
     const u32 cur = ed_pos(w->v);
     u16 n, at, len, k, from;
@@ -516,7 +516,7 @@ static int in_formula(const TxStore *t, u32 pos)
 static int find_wrong(const TxDoc *tx, u32 stop)
 {
     const TxStore *t = tx->text;
-    static u8 buf[CHUNK];
+    u8 buf[CHUNK];
     const u32 per = tx_len(t) / 1000 + 1;
     u16 n, from, at, len;
 

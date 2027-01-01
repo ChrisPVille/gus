@@ -568,7 +568,7 @@ static u32 inline_marks(u32 start)
 /* A document that begins with a heading takes its title from there. */
 static int find_title(TxDoc *d)
 {
-    static char title[TITLE_CAP];
+    char title[TITLE_CAP];
     u32 end;
     u16 n;
 
@@ -737,7 +737,7 @@ static void set_emph(u16 want, u32 pos)
 /* Writes [from, to) with one attribute. */
 static void put_range(u32 from, u32 to, int escape)
 {
-    static u8 buf[64];
+    u8 buf[64];
     u16 i, n;
     u8 c;
 
@@ -770,7 +770,7 @@ static u32 end_of(u32 pos, u16 bit)
  * begun: something of the paragraph has been written before. */
 static void put_inline(u32 from, u32 to, int begun)
 {
-    static u8 buf[64];
+    u8 buf[64];
     u32 pos = from, end, gap = from;
     u16 attr, emph, between = 0, last = 0, n, i;
 

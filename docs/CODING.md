@@ -26,8 +26,9 @@ calling anything done.
   integers in thousandths of a point.
 - No byte-order or alignment assumptions; never overlay a struct on a buffer
   (rule 7). Serialise with `gus_put16/32`, `gus_vput` etc. from `guscore.h`.
-- No recursion without a stated bound; DOS has a 16 KB stack. No automatic
-  array larger than 256 bytes; use a static scratch buffer or a mem block.
+- No recursion without a stated bound. GUS.EXE has 10,240 bytes of stack and no check
+  (deepest measured: 3,756): automatic arrays of at most 300 bytes, 1,000 in a function;
+  a mem block instead in a recursive function or on a chain deeper than 6 KB.
 - No static constructors, no work before `main`; a module allocates on first
   use (rule 14). Large constant tables are `static const` (they go to the
   code segment on DOS).

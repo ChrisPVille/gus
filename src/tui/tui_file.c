@@ -223,7 +223,7 @@ static u16 row_of(const FileDlg *f, const char *name)
 /* Reads the entries of an open directory. */
 static void read_dir(FileDlg *f, OsDir *od)
 {
-    static OsDirEnt e;
+    OsDirEnt e;
     u8 *b = (u8 *)mem_lock(f->h);
 
     f->used = f->count = 0;

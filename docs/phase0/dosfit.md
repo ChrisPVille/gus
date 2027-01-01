@@ -276,6 +276,24 @@ functions, name these in `tools/mk/ovl.hot`; if all of it, put it into
 `src/res/full.lst`. A file with no place gets a section and a warning; `make dist` fails.
 Then `make smoke-dos` counts the loads.
 
+## Fifth pass: room for Phase 2A
+
+Measured on 2027-01-01 with 2a82f9a. No function moved, so the loads stayed the same.
+
+| Step | Resident |
+|---|---:|
+| Before | 206,450 |
+| Texts of the PostScript, PDF and PCL drivers in the code of their files (`IO_PUT_CODE`) | 205,650 |
+| The same for iCalendar and vCard | 204,706 |
+| Buffers that a function fills anew in each call: on the stack, not static | 199,250 |
+| CRC-32 with two tables of 16 entries in place of one of 256 | 198,402 |
+
+The deepest stack in `make smoke-dos` is 3,756 of 10,240 bytes, before and after (measured with
+a private copy of emu2 that notes the lowest SP). None of the buffers is on that path, Changes
+for Another Machine in Desk. The deepest path through one of them is 3,198 bytes, when Desk moves a file to
+the trash. Added up instead along all direct calls, with long file names (emu2 has none) and memory that is
+swapped out, the frames give at most 5.2 KB for any of them; calls by pointer are not in that sum.
+
 ## Where the bytes were
 
 The flat program, bytes of code and of far data (DGROUP not included):
@@ -417,6 +435,9 @@ pauses.
    to do, but compile files of GUS.EXE only through `tools/mk/ovl.py`.
 3. No constants in code (`-zc`) in GUS.EXE: a pointer to one goes bad when its
    section moves. This departs from DR-13; unit tests still use `-zc`.
+   What only one file reads can be `GUS_CODE` (`src/include/gus.h`), but only as `table[i]`:
+   wlink takes an address of it for a function's and puts a vector there. Nothing
+   reports that; what is read is garbage.
 4. Declare an extern constant in a header that its own file includes, so that
    all files agree on where it lies. The check reports a file that does not.
 5. (Calc and Cards: `MODULE_h` in `tools/mk/ovl.hot`, see Halves.) A function that runs for a key, in an idle slice of normal typing or on the
@@ -426,7 +447,8 @@ pauses.
 7. A new module needs a place in `tools/mk/ovl.mk` (see "A new file"). Give it a
    section unless rule 5 or 6 applies. Join modules that always work together.
 8. Static data is always resident, also that of overlaid modules. Take large
-   buffers from gusmem while they are needed.
+   buffers from gusmem while they are needed. One of up to 300 bytes that is not kept
+   between calls goes on the stack (see `docs/CODING.md`).
 9. GUS.EXE has no stack checks. The unit tests have them.
 
 ## Known weak points

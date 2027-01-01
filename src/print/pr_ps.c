@@ -39,7 +39,7 @@ static void put_int(IoWr *w, PrLen v)
 /* A line of the header: the title without anything but plain text. */
 static void put_title(IoWr *w, const char *s)
 {
-    io_puts(w, "%%Title: ");
+    IO_PUT_CODE(w, "%%Title: ");
     for (; *s != 0; s++)
         io_putc(w, pr_char_in(PR_CS_ASCII, (u8)*s));
     io_putc(w, '\n');
@@ -138,15 +138,15 @@ static void put_prolog(IoWr *w, int eps)
 
     put_code(w, hd_end);
     if (eps)
-        io_puts(w, "40 dict begin\n");
+        IO_PUT_CODE(w, "40 dict begin\n");
     io_puts(w, "/FN [");
     for (i = 0; i < PR_NFONTS; i++) {
         io_puts(w, i % 4 == 0 ? "\n/" : " /");
         io_puts(w, pr_fonts[i].name);
     }
-    io_puts(w, "] def\n/FT ");
+    IO_PUT_CODE(w, "] def\n/FT ");
     io_put_i32(w, PR_NFONTS);
-    io_puts(w, " array def\n"
+    IO_PUT_CODE(w, " array def\n"
             "/EN StandardEncoding 256 array copy def\n"
             "EN 39/quotesingle put EN 96/grave put\n");
     put_code(w, pro_names);
@@ -204,23 +204,23 @@ static int ps_begin_doc(PrOut *o)
     put_int(w, medium_w(p));
     io_put_i32(w, medium_h(p));
     if (!eps) {
-        io_puts(w, "\n%%DocumentMedia: Plain ");
+        IO_PUT_CODE(w, "\n%%DocumentMedia: Plain ");
         put_int(w, medium_w(p));
         put_int(w, medium_h(p));
-        io_puts(w, "0 () ()\n%%Orientation: ");
+        IO_PUT_CODE(w, "0 () ()\n%%Orientation: ");
         io_puts(w, p->landscape ? "Landscape" : "Portrait");
     }
     put_prolog(w, eps);
     if (eps)
         return io_wr_err(w);
-    io_puts(w, "%%BeginSetup\n"
+    IO_PUT_CODE(w, "%%BeginSetup\n"
             "/setpagedevice where{pop 1 dict dup/PageSize[");
     put_int(w, medium_w(p));
     put_int(w, medium_h(p));
-    io_puts(w, "]put setpagedevice}if\n");
+    IO_PUT_CODE(w, "]put setpagedevice}if\n");
     if (p->copies > 1)
         io_printf(w, "/#copies %u def\n", (unsigned)p->copies);
-    io_puts(w, "%%EndSetup\n");
+    IO_PUT_CODE(w, "%%EndSetup\n");
     return io_wr_err(w);
 }
 
@@ -240,21 +240,21 @@ static int ps_begin_page(PrOut *o, u16 number)
         (o->page->landscape != 0) != s->landscape)
         s->mixed = 1;
     if (s->mixed) {
-        io_puts(o->w, "%%PageBoundingBox: 0 0 ");
+        IO_PUT_CODE(o->w, "%%PageBoundingBox: 0 0 ");
         put_int(o->w, w);
         put_int(o->w, h);
-        io_puts(o->w, "\n%%PageOrientation: ");
+        IO_PUT_CODE(o->w, "\n%%PageOrientation: ");
         io_puts(o->w, o->page->landscape ? "Landscape" : "Portrait");
-        io_puts(o->w, "\n%%BeginPageSetup\n");
+        IO_PUT_CODE(o->w, "\n%%BeginPageSetup\n");
         put_int(o->w, w);
         put_int(o->w, h);
-        io_puts(o->w, "P\n%%EndPageSetup\n");
+        IO_PUT_CODE(o->w, "P\n%%EndPageSetup\n");
     }
-    io_puts(o->w, "/pgsave save def\n");
+    IO_PUT_CODE(o->w, "/pgsave save def\n");
     if (o->page->landscape) {
-        io_puts(o->w, "90 rotate 0 ");
+        IO_PUT_CODE(o->w, "90 rotate 0 ");
         pr_put_fix(o->w, -o->page->height);
-        io_puts(o->w, "translate\n");
+        IO_PUT_CODE(o->w, "translate\n");
     }
     return io_wr_err(o->w);
 }
@@ -371,7 +371,7 @@ static int ps_area(PrOut *o, const PrLen *xy, int n, int grey, PrLen width)
 static int ps_end_page(PrOut *o)
 {
     ((PsState *)o->state)->open = 0;
-    io_puts(o->w, "pgsave restore showpage\n");
+    IO_PUT_CODE(o->w, "pgsave restore showpage\n");
     return io_wr_err(o->w);
 }
 

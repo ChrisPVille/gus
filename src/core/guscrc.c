@@ -38,6 +38,23 @@ static const u16 tab16[256] = {
     0x6E17, 0x7E36, 0x4E55, 0x5E74, 0x2E93, 0x3EB2, 0x0ED1, 0x1EF0,
 };
 
+#ifdef GUS_DOS
+/* On DOS the table is resident, so only its rows and columns are kept: entry i is
+ * low32[i & 15] ^ high32[i >> 4]. */
+static const u32 low32[16] = {
+    0x00000000UL, 0x77073096UL, 0xEE0E612CUL, 0x990951BAUL,
+    0x076DC419UL, 0x706AF48FUL, 0xE963A535UL, 0x9E6495A3UL,
+    0x0EDB8832UL, 0x79DCB8A4UL, 0xE0D5E91EUL, 0x97D2D988UL,
+    0x09B64C2BUL, 0x7EB17CBDUL, 0xE7B82D07UL, 0x90BF1D91UL
+};
+static const u32 high32[16] = {
+    0x00000000UL, 0x1DB71064UL, 0x3B6E20C8UL, 0x26D930ACUL,
+    0x76DC4190UL, 0x6B6B51F4UL, 0x4DB26158UL, 0x5005713CUL,
+    0xEDB88320UL, 0xF00F9344UL, 0xD6D6A3E8UL, 0xCB61B38CUL,
+    0x9B64C2B0UL, 0x86D3D2D4UL, 0xA00AE278UL, 0xBDBDF21CUL
+};
+#define TAB32(i) (low32[(i) & 15] ^ high32[(i) >> 4])
+#else
 /* tab32[i]: CRC of byte i with reflected polynomial 0xEDB88320. */
 static const u32 tab32[256] = {
     0x00000000UL, 0x77073096UL, 0xEE0E612CUL, 0x990951BAUL,
@@ -105,6 +122,8 @@ static const u32 tab32[256] = {
     0xB3667A2EUL, 0xC4614AB8UL, 0x5D681B02UL, 0x2A6F2B94UL,
     0xB40BBE37UL, 0xC30C8EA1UL, 0x5A05DF1BUL, 0x2D02EF8DUL,
 };
+#define TAB32(i) tab32[i]
+#endif
 
 u16 gus_crc16(u16 crc, const u8 *p, u16 n)
 {
@@ -115,9 +134,13 @@ u16 gus_crc16(u16 crc, const u8 *p, u16 n)
 
 u32 gus_crc32(u32 crc, const u8 *p, u16 n)
 {
+    u8 i;
+
     crc = ~crc;
-    for (; n > 0; n--)
-        crc = (crc >> 8) ^ tab32[(u8)crc ^ *p++];
+    for (; n > 0; n--) {
+        i = (u8)((u8)crc ^ *p++);
+        crc = (crc >> 8) ^ TAB32(i);
+    }
     return ~crc;
 }
 

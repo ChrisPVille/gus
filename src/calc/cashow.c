@@ -350,7 +350,7 @@ static int path_of(char *buf, u16 size, const char *deck, const char *file)
 static int linked(const Lists *l, const ShObject *ob, const ChDesc **d,
                   const ChData **data)
 {
-    static char path[GUS_PATH_MAX];
+    char path[GUS_PATH_MAX];
     Kept *k, **p;
     CaChart *c;
     CaBook *b = NULL;

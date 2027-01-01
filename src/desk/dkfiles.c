@@ -204,7 +204,7 @@ static void paint_titles(Files *f, int k, int x, int width)
  * row. Going through a directory does not wait for it. */
 static void look_for_title(Files *f)
 {
-    static DkEnt e;
+    DkEnt e;
     const DkPane *p = &f->pane[f->act];
     char path[GUS_PATH_MAX];
     int had = f->title[0];
@@ -225,7 +225,7 @@ static void paint_foot(Files *f, int k, int x, int y, int width)
 {
     const DkPane *p = &f->pane[k];
     char buf[60];
-    static DkEnt e;
+    DkEnt e;
     u16 n = p->count, id = STR_ENTRIES;
     ScrAttr a = tui_attr(TR_TEXT_DIM);
 
@@ -283,7 +283,7 @@ static void files_paint(TuiWin *w)
  * open". */
 static void entry_text(DkPane *p, u16 i, char *buf, u16 size)
 {
-    static DkEnt e;
+    DkEnt e;
     char part[30], date[11];
     GusDate d;
 
@@ -627,7 +627,7 @@ static void reread(Files *f, const char *want)
 /* Desk's own way to a title: the document is not open. */
 static void retitle(Files *f)
 {
-    static DkEnt e;
+    DkEnt e;
     DkPane *p = &f->pane[f->act];
     char path[GUS_PATH_MAX], title[APP_TITLE_MAX], label[100];
     int r;
@@ -889,7 +889,7 @@ static int files_event(TuiWin *w, const TuiEvent *ev)
  * shown are looked at one by one, and completed. */
 static int look_at_files(Files *f)
 {
-    static DkEnt e;
+    DkEnt e;
     char path[GUS_PATH_MAX];
     const GusModule *m;
     DkPane *p;

@@ -216,16 +216,16 @@ int pr_eps_ps(PrOut *o, const char *path, const PrEpsAt *at,
     io_puts(w, "BE\n");
     pr_put_fix(w, at->x);
     pr_put_fix(w, o->page->height - at->y - at->h);
-    io_puts(w, "translate ");
+    IO_PUT_CODE(w, "translate ");
     pr_put_fix(w, at->w);
     pr_put_fix(w, b->x1 - b->x0);
     io_puts(w, "div ");
     pr_put_fix(w, at->h);
     pr_put_fix(w, b->y1 - b->y0);
-    io_puts(w, "div scale ");
+    IO_PUT_CODE(w, "div scale ");
     pr_put_fix(w, -b->x0);
     pr_put_fix(w, -b->y0);
-    io_puts(w, "translate\n");
+    IO_PUT_CODE(w, "translate\n");
     pr_put_fix(w, b->x0);
     pr_put_fix(w, b->y0);
     io_puts(w, "moveto ");
@@ -237,7 +237,7 @@ int pr_eps_ps(PrOut *o, const char *path, const PrEpsAt *at,
     io_puts(w, "lineto ");
     pr_put_fix(w, b->x0);
     pr_put_fix(w, b->y1);
-    io_puts(w, "lineto closepath clip newpath\n%%BeginDocument: ");
+    IO_PUT_CODE(w, "lineto closepath clip newpath\n%%BeginDocument: ");
     put_name(w, path);
     io_putc(w, '\n');
     *copy = c;
@@ -271,7 +271,7 @@ int pr_eps_step(PrOut *o, PrEpsCopy *c)
         return io_wr_err(o->w) != GE_OK ? io_wr_err(o->w) : GE_BUSY;
     if (c->last != '\n')
         io_putc(o->w, '\n');
-    io_puts(o->w, "%%EndDocument\nEE\n");
+    IO_PUT_CODE(o->w, "%%EndDocument\nEE\n");
     return io_wr_err(o->w);
 }
 

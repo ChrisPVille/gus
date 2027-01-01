@@ -705,7 +705,7 @@ static void tell_done(Copy *c)
 
 int dk_op_copy(DkPane *from, const DkPane *to, int move)
 {
-    static DkEnt e;             /* the name is shown while it works */
+    DkEnt e;             /* the name is shown while it works */
     Copy *c;
     u16 ntag;
     int i, changed = 0;
@@ -776,7 +776,7 @@ static int delete_one(const char *path, int is_dir, int erase)
 
 int dk_op_delete(DkPane *p)
 {
-    static DkEnt e;
+    DkEnt e;
     char path[GUS_PATH_MAX], text[100];
     u16 ntag;
     int i, r, erase;
@@ -818,7 +818,7 @@ static int is_name(const char *s)
 
 int dk_op_rename(DkPane *p, char *name, u16 size)
 {
-    static DkEnt e;
+    DkEnt e;
     char from[GUS_PATH_MAX], to[GUS_PATH_MAX], label[60];
     OsStat st;
     int i, r;

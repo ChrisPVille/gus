@@ -48,6 +48,17 @@ typedef long i32;
 /* Longest path the suite handles, including the terminating NUL. */
 #define GUS_PATH_MAX 200
 
+/* static const u8 GUS_CODE table[] = ...: on DOS it lies in the code segment of
+ * its file, which is an overlay, and takes no resident memory. Only functions of
+ * the same file that are not in tools/mk/ovl.hot may read it, and only as
+ * table[i]: the linker takes its address, when passed to a function or kept, for
+ * that of a function and puts a vector there, and what is read is garbage. */
+#ifdef GUS_DOS
+#define GUS_CODE __based(__segname("_CODE"))
+#else
+#define GUS_CODE
+#endif
+
 /* Status codes. Functions return GE_OK or one of the negative values. */
 #define GE_OK 0
 #define GE_NOMEM (-1)       /* out of working memory: refuse, never crash */

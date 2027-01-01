@@ -344,8 +344,8 @@ static void next_level(DkPane *p);
 
 int dk_pane_slice(DkPane *p, u16 ms)
 {
-    static OsDirEnt de;
-    static DkEnt e;
+    OsDirEnt de;
+    DkEnt e;
     const u32 start = os_ticks();
     u8 count = 0;
     /* The tree shows names only. */
@@ -499,7 +499,7 @@ static void current_name(const DkPane *p, char *buf, u16 size)
 static int list(DkPane *p, const char *dir, const char *want, u16 instead)
 {
     static OsDir od;            /* also holds dir if that is in the pane */
-    static DkEnt up;
+    DkEnt up;
     int r = os_opendir(&od, dir);
 
     if (r != GE_OK)
@@ -760,7 +760,7 @@ static void next_level(DkPane *p)
 int dk_pane_tree(DkPane *p, const char *dir)
 {
     char root[GUS_PATH_MAX];
-    static DkEnt e;
+    DkEnt e;
     u16 n;
     int r;
 

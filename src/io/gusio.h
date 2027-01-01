@@ -83,6 +83,18 @@ void io_wr_mem(IoWr *w, u8 *buf, u16 cap);
 void io_putc(IoWr *w, int c);
 void io_write(IoWr *w, const void *src, u16 n);
 void io_puts(IoWr *w, const char *s);
+/* IO_PUT_CODE(w, "text"): io_puts for a constant that on DOS lies in the code of
+ * its file and not in resident memory: see GUS_CODE in gus.h. */
+#ifdef GUS_DOS
+#define IO_PUT_CODE(w, text) do { \
+        static const char GUS_CODE ic_text[] = text; \
+        u16 ic_i; \
+        for (ic_i = 0; ic_text[ic_i] != 0; ic_i++) \
+            io_putc(w, ic_text[ic_i]); \
+    } while (0)
+#else
+#define IO_PUT_CODE(w, text) io_puts(w, text)
+#endif
 void io_put_varint(IoWr *w, u32 v);
 /* Decimal number. */
 void io_put_u32(IoWr *w, u32 v);

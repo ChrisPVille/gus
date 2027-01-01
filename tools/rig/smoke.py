@@ -633,6 +633,10 @@ def overlays(build, d, argv, env, show):
     if not out.startswith(b"%!PS") or b"%%EOF" not in out[-16:]:
         print("smoke: OUT.PS is not a complete PostScript file")
         return 1
+    if max(out) > 126:
+        # A GUS_CODE text whose address was taken (gus.h) comes out as garbage.
+        print("smoke: OUT.PS has bytes that are not ASCII")
+        return 1
     n = len(count(parts)[0][1])
     print("overlays: %d loads to write, find, print and leave%s" % (
         n, ": " + " ".join(count(parts)[0][1]) if show else ""))
@@ -706,7 +710,7 @@ def host(build, show):
     d = os.path.join(build, "smoke", "host")
     make_files(d)
     env = {"HOME": d, "TERM": "vt100", "PATH": os.environ["PATH"], "TZ": "UTC",
-           "GUSLIB": os.path.join(build, "gen")}
+           "GUSLIB": os.path.join(build, "gen"), "ASAN_OPTIONS": "detect_stack_use_after_return=1"}
     return on_pty([os.path.join(build, "host", "gus")], d, env, 24, TOLD + scenario(VT), show, 30) or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, modules(VT) + switching(VT) + LEAVE, show, 60) or \
         on_pty([os.path.join(build, "host", "gus")], d, env, 24, plan(VT), show, 30) or \

@@ -197,7 +197,7 @@ static int run_tool(int n)
  * be lines of the Tools menu; its item "My Commands..." lists them. */
 static int pick_tool(void)
 {
-    static char titles[TOOLS][32];
+    char titles[TOOLS][32];
     const char *items[TOOLS];
     int number[TOOLS], i, n = 0;
 

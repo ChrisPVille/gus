@@ -309,7 +309,7 @@ static int find_dialog(CaWin *w, int with)
 
 static int go_to(CaWin *w, const TuiArg *arg)
 {
-    static char buf[80];
+    char buf[80];
     FmRange r;
 
     gus_strlcpy(buf, arg != NULL && arg->str != NULL ? arg->str : "",
@@ -423,7 +423,7 @@ static int format_proc(TuiDlg *d, int msg, int id, void *ctx)
 
 static int format_dialog(CaWin *w)
 {
-    static char code[CA_LOOK_MAX];
+    char code[CA_LOOK_MAX];
     CaBook *b = w->d->b;
     CaSheet *s = ca_sheet(b, w->sheet);
     const CaLook *l;
@@ -561,7 +561,7 @@ int ca_has_titles(CaWin *w, const FmRange *r)
 
 static int sort_dialog(CaWin *w)
 {
-    static char text[FM_NAME_MAX + 30];
+    char text[FM_NAME_MAX + 30];
     char buf[4];
     Sort s;
     TuiDlg *d;

@@ -285,7 +285,7 @@ static int move_there(const char *from, const char *to, int is_dir)
 int app_trash(const char *path)
 {
     char dir[GUS_PATH_MAX], from[GUS_PATH_MAX], to[GUS_PATH_MAX];
-    static char line[OS_NAME_MAX + GUS_PATH_MAX + 16];
+    char line[OS_NAME_MAX + GUS_PATH_MAX + 16];
     OsStat st;
     OsFile f;
     u16 n;

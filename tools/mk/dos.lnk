@@ -2,7 +2,7 @@
 # directory; the Makefile adds names, objects and the library, tools/mk/ovl.py the
 # sections of tools/mk/ovl.mk. See docs/phase0/dosfit.md.
 system dos
-# 2.6 KB are the most a session used, and the unit tests, which check it, pass
+# 3.8 KB are the most a session used, and the unit tests, which check it, pass
 # with 6 KB (docs/phase0/dosfit.md).
 option stack=10240
 # "option eliminate" would throw out the overlay manager.

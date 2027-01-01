@@ -128,7 +128,7 @@ static int pdf_begin_doc(PrOut *o)
             s->to = &s->zip->in;
     }
     /* The comment with high bytes marks the file as binary. */
-    io_puts(o->w, "%PDF-1.4\n%\342\343\317\323\n");
+    IO_PUT_CODE(o->w, "%PDF-1.4\n%\342\343\317\323\n");
     return io_wr_err(o->w);
 }
 
@@ -337,14 +337,14 @@ static int close_page(PrOut *o)
     if (err != GE_OK)
         return err;
     io_put_u32(o->w, len);
-    io_puts(o->w, "\nendobj\n");
+    IO_PUT_CODE(o->w, "\nendobj\n");
     err = pr_pdf_obj(o, n);
     if (err != GE_OK)
         return err;
     io_printf(o->w, "<</Type/Page/Parent %d 0 R/Contents %u 0 R", OBJ_PAGES,
               (unsigned)(n + 1));
     if (o->page->width != s->width || o->page->height != s->height) {
-        io_puts(o->w, "/MediaBox[0 0 ");
+        IO_PUT_CODE(o->w, "/MediaBox[0 0 ");
         pr_put_fix(o->w, o->page->width);
         pr_put_fix(o->w, o->page->height);
         io_putc(o->w, ']');
@@ -367,7 +367,7 @@ static int pdf_end_page(PrOut *o)
     } while (err == GE_BUSY && !o->sliced);
     if (err != GE_OK)
         return err;
-    io_puts(o->w, ">>\nendobj\n");
+    IO_PUT_CODE(o->w, ">>\nendobj\n");
     s->pages++;
     return io_wr_err(o->w);
 }
@@ -387,7 +387,7 @@ static int put_pages(PrOut *o)
               (unsigned)s->pages, OBJ_RES);
     pr_put_fix(w, s->width);
     pr_put_fix(w, s->height);
-    io_puts(w, "]\n/Kids[");
+    IO_PUT_CODE(w, "]\n/Kids[");
     return io_wr_err(w);
 }
 
@@ -402,7 +402,7 @@ static int put_kids(PrOut *o)
                   s->at % 10 == 9 ? '\n' : ' ');
     if (s->at < s->pages)
         return GE_BUSY;
-    io_puts(o->w, "]>>\nendobj\n");
+    IO_PUT_CODE(o->w, "]>>\nendobj\n");
     return io_wr_err(o->w);
 }
 
@@ -414,11 +414,11 @@ static int put_fonts(PrOut *o)
 
     if (err != GE_OK)
         return err;
-    io_puts(w, "<</ProcSet[/PDF/Text]/Font<<");
+    IO_PUT_CODE(w, "<</ProcSet[/PDF/Text]/Font<<");
     for (i = 0; i < PR_NFONTS; i++)
         if (s->used & (1U << i))
             io_printf(w, "/F%d %d 0 R", i, OBJ_FONT + i);
-    io_puts(w, ">>>>\nendobj\n");
+    IO_PUT_CODE(w, ">>>>\nendobj\n");
     for (i = 0; i < PR_NFONTS; i++) {
         if (!(s->used & (1U << i)))
             continue;
@@ -446,11 +446,11 @@ static int put_catalog(PrOut *o)
         return err;
     io_printf(o->w, "<</Type/Catalog/Pages %d 0 R", OBJ_PAGES);
     pr_pdfx_catalog(o, &s->x_);
-    io_puts(o->w, ">>\nendobj\n");
+    IO_PUT_CODE(o->w, ">>\nendobj\n");
     err = pr_pdf_obj(o, OBJ_INFO);
     if (err != GE_OK)
         return err;
-    io_puts(o->w, "<</Title");
+    IO_PUT_CODE(o->w, "<</Title");
     while (title[n] != 0)
         n++;
     pr_put_doc_string(o->w, (const u8 *)title, n);
@@ -479,7 +479,7 @@ static int put_xref(PrOut *o)
         if (off != 0)
             io_printf(o->w, "%010lu 00000 n \n", (unsigned long)off);
         else                    /* a font that is not used */
-            io_puts(o->w, "0000000000 65535 f \n");
+            IO_PUT_CODE(o->w, "0000000000 65535 f \n");
     }
     return s->at < s->count ? GE_BUSY : io_wr_err(o->w);
 }

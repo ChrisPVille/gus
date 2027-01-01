@@ -52,6 +52,28 @@ typedef struct Out {
     char line[FOLD_AT + 1];
 } Out;
 
+/* ---- names ---- */
+
+/* What put_name writes, N_*: GUS_CODE, so they are read only as names[w][i]. */
+enum {
+    N_DTSTART, N_DTEND, N_EXDATE, N_RECURRENCE, N_SUMMARY, N_LOCATION,
+    N_DESCRIPTION, N_ORGANIZER, N_ATTENDEE, N_TZOFFSETFROM, N_TZOFFSETTO,
+    N_TZID, N_CN, N_ACCEPTED, N_DECLINED, N_TENTATIVE, N_NEEDS_ACTION,
+    N_RSVP_TRUE, N_MAILTO, N_NOMAIL, N_SEQUENCE, N_TZID_IS, N_SUMMER,
+    N_WINTER, N_SUMMER_END, N_WINTER_END, N_DTSTART_IS, N_YEARLY, N_RRULE,
+    N_UID, N_CALNAME, N_BEFORE, N_AFTER, N_DATE
+};
+static const char GUS_CODE names[][23] = {
+    "DTSTART", "DTEND", "EXDATE", "RECURRENCE-ID", "SUMMARY:", "LOCATION:",
+    "DESCRIPTION:", "ORGANIZER", "ATTENDEE", "TZOFFSETFROM:", "TZOFFSETTO:",
+    ";TZID=", ";CN=\"", ";PARTSTAT=ACCEPTED", ";PARTSTAT=DECLINED",
+    ";PARTSTAT=TENTATIVE", ";PARTSTAT=NEEDS-ACTION", ";RSVP=TRUE",
+    ":mailto:", ":invalid:nomail", "SEQUENCE:", "TZID:", "BEGIN:DAYLIGHT",
+    "BEGIN:STANDARD", "END:DAYLIGHT", "END:STANDARD", "DTSTART:",
+    "RRULE:FREQ=YEARLY;", "RRULE:", "UID:", "X-WR-CALNAME:", "TRIGGER:-PT",
+    "TRIGGER:PT", ";VALUE=DATE:"
+};
+
 /* The line goes out; the next one begins with s. */
 static void end_with(Out *o, const char *s)
 {
@@ -94,6 +116,19 @@ static void put_run(Out *o, const char *s, u16 n)
 static void put_raw(Out *o, const char *s)
 {
     put_run(o, s, (u16)strlen(s));
+}
+
+/* A name of the table above. */
+static void put_name(Out *o, int w)
+{
+#ifdef GUS_DOS
+    int i;
+
+    for (i = 0; names[w][i]; i++)
+        put_byte(o, names[w][i]);
+#else
+    put_raw(o, names[w]);
+#endif
 }
 
 /* A text with its special characters escaped. */
@@ -160,16 +195,16 @@ static void put_when(char **p, i32 day, int min)
 }
 
 /* A time in the zone of the event. */
-static void put_zoned(Out *o, const char *name, i32 day, int min)
+static void put_zoned(Out *o, int name, i32 day, int min)
 {
     char buf[24], *p = buf;
     i16 m = (i16)min;
 
-    put_raw(o, name);
+    put_name(o, name);
     if (o->tzid[0]) {
         const char *quote = strpbrk(o->tzid, ":;,") != NULL ? "\"" : "";
 
-        put_raw(o, ";TZID=");
+        put_name(o, N_TZID);
         put_raw(o, quote);
         put_raw(o, o->tzid);
         put_raw(o, quote);
@@ -187,18 +222,22 @@ static void put_zoned(Out *o, const char *name, i32 day, int min)
 }
 
 /* A line begins, and it is short: it goes to the file as it is. */
-static void put_time(Out *o, const char *name, i32 day, int min)
+static void put_time(Out *o, int name, i32 day, int min)
 {
     char *p = o->line;
+    int i;
 
     if (min >= 0 && o->tz[0]) {
         put_zoned(o, name, day, min);
         return;
     }
-    while (*name)
-        *p++ = *name++;
-    for (name = min < 0 ? ";VALUE=DATE:" : ":"; *name; )
-        *p++ = *name++;
+    for (i = 0; names[name][i]; i++)
+        *p++ = names[name][i];
+    if (min < 0)
+        for (i = 0; names[N_DATE][i]; i++)
+            *p++ = names[N_DATE][i];
+    else
+        *p++ = ':';
     put_when(&p, day, min);
     o->col = (u16)(p - o->line);
     end(o);
@@ -242,12 +281,12 @@ static void split(const ClMap *m, const u8 *p, u16 len, Cols *k)
 }
 
 /* A field as text, if it has one. */
-static void put_field(Out *o, const char *name, const ClCal *c, RecNo no,
+static void put_field(Out *o, int name, const ClCal *c, RecNo no,
                       const Cols *k, int f, char *buf)
 {
     if (k->n[f] == 0)
         return;
-    put_raw(o, name);
+    put_name(o, name);
     if (!put_stored(o, k->p[f], k->n[f])) {
         (void)rec_get(c->set, no, c->map.f[f], buf, REC_TEXT_MAX + 1);
         put_text(o, buf);
@@ -278,37 +317,37 @@ static void put_skips(Out *o, const ClCal *c, RecNo no, int from, char *buf)
     for (s = buf; strlen(s) >= 10; s += 10 + (s[10] != 0))
         if (gus_date_read(s, &day) == 10 &&
             !replaced(c, rec_id(c->set, no), day))
-            put_time(o, "EXDATE", day, from);
+            put_time(o, N_EXDATE, day, from);
 }
 
 static void put_alarm(Out *o, i32 min)
 {
     char buf[40];
 
-    io_puts(o->w, "BEGIN:VALARM\r\nACTION:DISPLAY\r\n"
+    IO_PUT_CODE(o->w, "BEGIN:VALARM\r\nACTION:DISPLAY\r\n"
             "DESCRIPTION:Reminder\r\n");
-    put_raw(o, min > 0 ? "TRIGGER:-PT" : "TRIGGER:PT");
+    put_name(o, min > 0 ? N_BEFORE : N_AFTER);
     gus_itoa(min < 0 ? -min : min, buf);
     put_raw(o, buf);
     put_raw(o, "M");
     end(o);
-    io_puts(o->w, "END:VALARM\r\n");
+    IO_PUT_CODE(o->w, "END:VALARM\r\n");
 }
 
 /* ---- people ---- */
 
 /* "ATTENDEE;CN="Ada";PARTSTAT=ACCEPTED:mailto:ada@example.org" */
-static void put_person(Out *o, const char *what, const char *who, int state)
+static void put_person(Out *o, int what, const char *who, int state)
 {
     char name[80], mail[100], *p;
 
     cl_person_split(who, name, sizeof name, mail, sizeof mail);
-    put_raw(o, what);
+    put_name(o, what);
     if (name[0]) {
         for (p = name; *p; p++)         /* a parameter cannot have it */
             if (*p == '"')
                 *p = '\'';
-        put_raw(o, ";CN=\"");
+        put_name(o, N_CN);
         for (p = name; *p; p++) {
             if ((u8)*p >= 0x80) {
                 put_byte(o, 0xC0 | (u8)*p >> 6);
@@ -320,15 +359,15 @@ static void put_person(Out *o, const char *what, const char *who, int state)
         put_raw(o, "\"");
     }
     if (state) {
-        put_raw(o, state == CLP_YES ? ";PARTSTAT=ACCEPTED"
-                : state == CLP_NO ? ";PARTSTAT=DECLINED"
-                : state == CLP_MAYBE ? ";PARTSTAT=TENTATIVE"
-                : ";PARTSTAT=NEEDS-ACTION");
+        put_name(o, state == CLP_YES ? N_ACCEPTED
+                : state == CLP_NO ? N_DECLINED
+                : state == CLP_MAYBE ? N_TENTATIVE
+                : N_NEEDS_ACTION);
         if (o->invite)
-            put_raw(o, ";RSVP=TRUE");
+            put_name(o, N_RSVP_TRUE);
     }
     /* Somebody without an address: the value has to be a URI all the same. */
-    put_raw(o, mail[0] ? ":mailto:" : ":invalid:nomail");
+    put_name(o, mail[0] ? N_MAILTO : N_NOMAIL);
     put_raw(o, mail);
     end(o);
 }
@@ -340,26 +379,26 @@ static void put_people(Out *o, const ClCal *c, RecNo no, char *buf)
     i32 seq;
 
     if (rec_get_num(c->set, no, c->map.f[CF_SEQ], &seq) && seq > 0) {
-        put_raw(o, "SEQUENCE:");
+        put_name(o, N_SEQUENCE);
         gus_itoa(seq, who);
         put_raw(o, who);
         end(o);
     }
     if (rec_get(c->set, no, c->map.f[CF_ORGANIZER], who, sizeof who) > 0)
-        put_person(o, "ORGANIZER", who, 0);
+        put_person(o, N_ORGANIZER, who, 0);
     if (rec_get(c->set, no, c->map.f[CF_PEOPLE], buf, REC_TEXT_MAX + 1) > 0)
         for (i = 0; cl_person(buf, i, &state, who, sizeof who); i++)
-            put_person(o, "ATTENDEE", who, state);
+            put_person(o, N_ATTENDEE, who, state);
 }
 
 /* ---- zones ---- */
 
-static void put_offset(Out *o, const char *name, int min)
+static void put_offset(Out *o, int name, int min)
 {
     char buf[12];
     const int a = min < 0 ? -min : min;
 
-    put_raw(o, name);
+    put_name(o, name);
     gus_fmt(buf, sizeof buf, "%c%02d%02d", min < 0 ? '-' : '+', a / 60,
             a % 60);
     put_raw(o, buf);
@@ -372,31 +411,31 @@ static void put_zone(Out *o, const char *text)
     ClZonePart part;
     int i;
 
-    io_puts(o->w, "BEGIN:VTIMEZONE\r\n");
+    IO_PUT_CODE(o->w, "BEGIN:VTIMEZONE\r\n");
     cl_zone_name(text, name, sizeof name);
-    put_raw(o, "TZID:");
+    put_name(o, N_TZID_IS);
     put_raw(o, name);
     end(o);
     for (i = 0; cl_zone_part(text, i, &part); i++) {
-        put_raw(o, part.summer ? "BEGIN:DAYLIGHT" : "BEGIN:STANDARD");
+        put_name(o, part.summer ? N_SUMMER : N_WINTER);
         end(o);
         p = when;
         put_when(&p, part.day, part.min);
         *p = 0;
-        put_raw(o, "DTSTART:");
+        put_name(o, N_DTSTART_IS);
         put_raw(o, when);
         end(o);
-        put_offset(o, "TZOFFSETFROM:", part.from);
-        put_offset(o, "TZOFFSETTO:", part.to);
+        put_offset(o, N_TZOFFSETFROM, part.from);
+        put_offset(o, N_TZOFFSETTO, part.to);
         if (part.rule[0]) {
-            put_raw(o, "RRULE:FREQ=YEARLY;");
+            put_name(o, N_YEARLY);
             put_raw(o, part.rule);
             end(o);
         }
-        put_raw(o, part.summer ? "END:DAYLIGHT" : "END:STANDARD");
+        put_name(o, part.summer ? N_SUMMER_END : N_WINTER_END);
         end(o);
     }
-    io_puts(o->w, "END:VTIMEZONE\r\n");
+    IO_PUT_CODE(o->w, "END:VTIMEZONE\r\n");
 }
 
 /* Notes and writes the zone of an event if it is a new one. */
@@ -440,7 +479,7 @@ static void put_rule(Out *o, const char *rule, int from)
     i32 day;
     int n;
 
-    put_raw(o, "RRULE:");
+    put_name(o, N_RRULE);
     if (u != NULL && (n = gus_date_read(u + 6, &day)) > 0) {
         cl_shift(&day, &min, cl_zone(o->tz), cl_zone("UTC UTC0"));
         put_when(&p, day, min);
@@ -475,8 +514,8 @@ static void put_event(Out *o, const ClCal *c, RecNo no, const char *stamp,
     o->tz[0] = 0;
     if (k.n[CF_ZONE] > 0)
         take_zone(o, c, no);
-    io_puts(o->w, "BEGIN:VEVENT\r\n");
-    put_raw(o, "UID:");
+    IO_PUT_CODE(o->w, "BEGIN:VEVENT\r\n");
+    put_name(o, N_UID);
     if (k.n[CF_UID] == 0 || !put_stored(o, k.p[CF_UID], k.n[CF_UID])) {
         cl_uid(c, no, buf, 200);
         put_raw(o, buf);
@@ -484,11 +523,11 @@ static void put_event(Out *o, const ClCal *c, RecNo no, const char *stamp,
     end(o);
     put_raw(o, stamp);
     end(o);
-    put_time(o, "DTSTART", e.day, e.from);
+    put_time(o, N_DTSTART, e.day, e.from);
     if (e.from < 0)
-        put_time(o, "DTEND", e.last + 1, -1);
+        put_time(o, N_DTEND, e.last + 1, -1);
     else if (e.last > e.day || e.to != e.from)
-        put_time(o, "DTEND", e.last, e.to);
+        put_time(o, N_DTEND, e.last, e.to);
     if (e.rule && rec_get(c->set, no, c->map.f[CF_REPEAT], buf, 200) > 0) {
         put_rule(o, buf, (int)e.from);
     }
@@ -500,18 +539,18 @@ static void put_event(Out *o, const ClCal *c, RecNo no, const char *stamp,
         series = e.series ? rec_find(c->set, e.series) : (RecNo)REC_NONE;
         if (series == REC_NONE || !cl_times(c, series, &all))
             all = e;
-        put_time(o, "RECURRENCE-ID", day, all.from);
+        put_time(o, N_RECURRENCE, day, all.from);
     }
-    put_field(o, "SUMMARY:", c, no, &k, CF_TITLE, buf);
-    put_field(o, "LOCATION:", c, no, &k, CF_PLACE, buf);
-    put_field(o, "DESCRIPTION:", c, no, &k, CF_NOTE, buf);
+    put_field(o, N_SUMMARY, c, no, &k, CF_TITLE, buf);
+    put_field(o, N_LOCATION, c, no, &k, CF_PLACE, buf);
+    put_field(o, N_DESCRIPTION, c, no, &k, CF_NOTE, buf);
     if (k.n[CF_PEOPLE] + k.n[CF_ORGANIZER] + k.n[CF_SEQ] > 0)
         put_people(o, c, no, buf);
     if (e.secret)
-        io_puts(o->w, "CLASS:PRIVATE\r\n");
+        IO_PUT_CODE(o->w, "CLASS:PRIVATE\r\n");
     if (e.remind != CL_SILENT)
         put_alarm(o, e.remind);
-    io_puts(o->w, "END:VEVENT\r\n");
+    IO_PUT_CODE(o->w, "END:VEVENT\r\n");
 }
 
 /* ================= files ================= */
@@ -535,7 +574,7 @@ static int out_begin(Out *o, IoWr *w, char *stamp, u16 size)
     gus_date_from_time(os_time(), &d);
     gus_fmt(stamp, size, "DTSTAMP:%04d%02d%02dT%02d%02d%02dZ", d.year, d.month,
             d.day, d.hour, d.min, d.sec);
-    io_puts(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+    IO_PUT_CODE(w, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
             "PRODID:-//GUS//Cal//EN\r\nCALSCALE:GREGORIAN\r\n");
     return GE_OK;
 }
@@ -559,14 +598,14 @@ int cl_ical_write(ClCal *c, IoWr *w)
         rc = out_begin(o, w, stamp, sizeof stamp);
     }
     if (rc == GE_OK) {
-        put_raw(o, "X-WR-CALNAME:");
+        put_name(o, N_CALNAME);
         put_text(o, c->title);
         end(o);
         for (row = 0; row < rec_view_count(v); row++)
             see_zone(o, c, rec_view_at(v, row));
         for (row = 0; row < rec_view_count(v) && w->err == GE_OK; row++)
             put_event(o, c, rec_view_at(v, row), stamp, buf);
-        io_puts(w, "END:VCALENDAR\r\n");
+        IO_PUT_CODE(w, "END:VCALENDAR\r\n");
         rc = io_wr_err(w);
     }
     rec_view_free(v);
@@ -589,14 +628,14 @@ int cl_invite_write(ClCal *c, RecNo no, IoWr *w)
 
     if (rc == GE_OK) {
         o->invite = 1;
-        io_puts(w, "METHOD:REQUEST\r\n");
+        IO_PUT_CODE(w, "METHOD:REQUEST\r\n");
         see_zone(o, c, no);
         put_event(o, c, no, stamp, buf);
         while ((part = cl_next_part(c, part)) != REC_NONE)
             if (rec_get_num(c->set, part, c->map.f[CF_SERIES], &v) &&
                 (u32)v == rec_id(c->set, no))
                 put_event(o, c, part, stamp, buf);
-        io_puts(w, "END:VCALENDAR\r\n");
+        IO_PUT_CODE(w, "END:VCALENDAR\r\n");
         rc = io_wr_err(w);
     }
     if (o != NULL)

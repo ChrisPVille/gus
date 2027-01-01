@@ -1352,7 +1352,7 @@ static int put_cmts(const TxDoc *d, int crlf, int i, u32 until)
  * was edited may not; it is then written as ordinary text. */
 static void check_raw(void)
 {
-    static u8 buf[64];
+    u8 buf[64];
     const TxStore *t = sv.k.t;
     u32 pos = sv.k.pos, depth = 0;
     u16 i, n, attr, first = (u16)(sv.k.attr & ~TXA_FIRST);

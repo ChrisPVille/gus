@@ -202,7 +202,7 @@ static int paste_text(CaWin *w)
 /* The cells of the clipboard, once, with their first at *to. */
 static void put_block(CaWin *w, CaEdit *e, const FmCell *to, int values)
 {
-    static char look[CA_LOOK_MAX];
+    char look[CA_LOOK_MAX];
     CaBook *b = w->d->b;
     const int other = clip.d != w->d;
     FmRange all;
