@@ -27,6 +27,9 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
   20 pages of gate G1 are inside.
 - Typing in the first of 4 full lines takes 166 to 171 K of 200 K; 2 or 3 of 10 batches are over, worst 230 K. In
   suggest mode 0.22 M, 0.25 M if the key wraps the line (2026-12-29).
+- Typing at the start of a paragraph with 20 stand-ins on a VT100 (accented letters it has not, underlined) takes 0.22 M
+  if they are in its 4 lines and 0.30 M if all are in the first, of 0.2 M (gate G1, 2027-01-01). Each
+  underline that goes on and off is 7 bytes.
 - Leaving GUS right after saving a very large workbook shows a blank screen for about 13 s, while the file is
   completed. It should say so.
 - Write, 100 KB: a key typed while the file of a save is written waits 0.25 M on
@@ -71,7 +74,8 @@ The figures of the two gates are of commits 922b10e and 8ff5b39 with the CMMC-68
   link) or a program that is reading it would lose the contents.
 - The page daemon still stops the machine for 60 to 140 ms when it frees memory (1.1 s before the kernel of
   2026-12-30). The stalls of 1.4-3.1 M inside a key that were reported before have not been measured again.
-- Its image has no time zone database, so Cal offers only offsets from UTC there.
+- Its image has five time zones only, in the MRAM root: UTC, Europe/Berlin, America/New_York, Asia/Tokyo and
+  Australia/Sydney.
 - Terminal input takes about 1.5 ms for each byte that comes in at the serial port, so 9,600 bits/s need
   flow control there; Term itself shows 3,300 bytes a second.
 - memset of the C library: about 7 cycles a byte. A sysctl such as machdep.fpu would spare
@@ -195,3 +199,16 @@ Steps 1 to 5 are in. Still to do:
 - File names with accents are shown byte by byte; section 6 of the design has the rule.
 - `--list` of Cards, Cal and Plan writes code page 1252 to the standard output, not the set of the terminal.
 - Notes: a notebook exported as one `.gw` file is in UTF-8 without the line `%charset utf-8`. It is read right.
+- Try the sequences for the VT220 and VT320 on real terminals: `ESC . A`, `ESC * <`, `ESC }`, `ESC N`, the answers 62, 63
+  and 64 to the question what the terminal is, and that Compose sends one byte of the DEC set.
+
+## After 0.2.0-alpha2
+
+- Progress and Esc for external programs: tar, gzip, mtools, Filter Through.
+- Try long file names on a real DOS that has them.
+- Try flow control on a real VT100 at full speed: GUS obeys its XOFF when it next looks at the input.
+
+## For the release notes of 0.2.0-alpha2
+
+- "Save and close all documents in 0.2.0-alpha1 before upgrading: recovering alpha1's unsaved work on a document typed
+  in UTF-8 can put changes at shifted places."

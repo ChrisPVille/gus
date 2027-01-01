@@ -385,3 +385,25 @@ The specification's own text is the owner's and is not edited here.
 The owner allowed a halt instruction in the DOS wait if that is the normal thing to do, and not otherwise. It is not: the convention for a DOS program is to call the idle interrupt (INT 28h) and to release the time slice (INT 2Fh, AX=1680h), which GUS does. Halting the processor is the business of the power manager (POWER.EXE, FDAPM) and of the multitasker that receives those calls; they halt on the program's behalf. A program that halts by itself runs a privileged instruction under EMM386, Windows and DESQview, where it is trapped and may be slow or refused. So GUS keeps the two calls and adds no halt.
 
 The cursor scrolled off the screen showing line 1, column 1 on the last line is to be put right with the new last line (package C of Phase 2A).
+
+## Overlays while typing in Calc on DOS (owner, 2027-01-01)
+
+Typing in Calc loads no overlay section as long as the entries are of a few kinds. When dates, percentages, texts, sums and `IF` are typed in turn, sections may still be loaded between keys. Accepted for 0.2.0-alpha2 and recorded as a miss: a larger overlay area would take 8 KB more of resident memory.
+
+## Usage statistics (recorded 2027-01-01)
+
+- Counting is on by default. Settings switches it off, and then nothing is written.
+- "Longest waits" covers the opening of documents and tasks with a progress box, not single keys.
+- The file is saved in idle time, after 3 s without a key. Its longest step, the rename, takes about 0.15 s on the CMMC-68. That is a recorded miss against the rule that idle work runs in slices of 20 ms.
+
+## The stack on DOS (recorded 2027-01-01)
+
+The rule for automatic variables is relaxed to 300 bytes for an array and 1,000 for a function (docs/CODING.md). The deepest stack measured is 3,756 of the 10,240 bytes that GUS.EXE has.
+
+## Flow control (owner, 2027-01-01)
+
+- No kernel interface tells GUS that its output was stopped. None is needed.
+- On a terminal that needs flow control GUS clears `IXON`, reads Ctrl+S and Ctrl+Q itself and stops and starts the output with `tcflow()`. So it knows the state. Elsewhere the two are ordinary keys. DOS has none of this.
+- While the output is stopped, GUS waits with the next thing it has to write; up to 256 bytes typed meanwhile are kept. When it goes on after a second or more, the last line says once what happened and names the key of Save.
+- When GUS ends or is ended by a signal, the output is started again and the modes of the line are put back.
+- The price: an XOFF is obeyed when GUS next looks at its input, not at once by the driver. It looks before each wait and at least every 512 bytes of output, but not in the middle of a calculation. To be tried on a real VT100 at full speed.
