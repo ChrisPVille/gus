@@ -15,14 +15,14 @@ build    Compiles SOURCE. If tools/mk/ovl.hot names functions of it, the compile
          two functions of a file are passed together, and the other function
          then gets a wild address. Such a file is compiled again, with a
          table of those functions: a pointer in data always makes a vector.
-         Functions that tools/mk/ovl.hot lists for MODULE_h are compiled into an
-         object of their own, OBJ with _h, which is another module for the
-         sections of tools/mk/ovl.mk.
+         Functions that tools/mk/ovl.hot lists for MODULE_h or MODULE_w are
+         compiled into an object of their own, OBJ with _h or _w, which is
+         another module for the sections of tools/mk/ovl.mk.
 link     Writes the wlink directives of the sections to LNK, and the layout to
          the file beside it that ends in .lay. An OBJ that is in no section and
          not among the RESIDENT ones gets a section, with a warning.
          OPTIONS: cap=24 joins cold sections of one directory up to 24 KB,
-         where that saves vectors; not hot ones (with a MODULE_h) and those of
+         where that saves vectors; not hot ones (with a MODULE_h or MODULE_w) and those of
          the modules keep=M,M..., but those of join=M,M...
          gate=1 gives sections one vector for all functions that only other
          sections call: see STUB. The files for that are in the directory beside
@@ -41,6 +41,7 @@ import concurrent.futures, functools, os, re, struct, subprocess, sys
 ROOT_MAX = 220 << 10            # resident code and data without the stack
 AREA_MAX = 64 << 10             # what is more counts as resident
 OFFSET16, SEGMENT16, POINTER = 1, 2, 3   # kinds of fixup
+PARTS = ("_h", "_w")            # a module may have these besides itself
 DATA = 0x8000                   # flag of the section with the data: always loaded
 
 class Record:
@@ -233,12 +234,15 @@ def bare(s):
         depth += c in "({["
     return out
 
-def halves(source, module, part):
-    """Two sources from one, for a module with functions in two sections: the
-    first has all but the functions in `part`, the second these. Statics get
-    public names; the variables are defined in the first."""
+def divide(source, module, parts):
+    """Several sources from one, for a module with functions in several sections:
+    the first has all but the functions in `parts`, the others those of a part
+    each. Statics get public names; the variables are defined in the first."""
     lines = open(source).read().split("\n")
-    first, second, names, left = [], [], [], set(part)
+    part = set().union(*parts)
+    for name in sorted(n for n in part if sum(n in p for p in parts) > 1):
+        sys.exit("ovl: tools/mk/ovl.hot: %s of %s is in two parts" % (name, source))
+    first, others, names, left = [], [[] for _ in parts], [], set(part)
     i, comment = 0, False
     while i < len(lines):
         n = 1
@@ -251,8 +255,8 @@ def halves(source, module, part):
             for s in text:
                 k = s.rfind("/*")
                 comment = k > s.rfind("*/") if k >= 0 or "*/" in s else comment
-            first += text
-            second += text
+            for out in [first] + others:
+                out += text
             i += n
             continue
         # A function, or a declaration to its semicolon.
@@ -276,12 +280,13 @@ def halves(source, module, part):
             name = re.search(r"(\w+)\)?\s*\(", head).group(1)  # "(f)(int)": f is a macro, too
             proto = head + ";" + "\n" * (text.count("\n") - head.count("\n"))
             first.append(proto if name in part else text)
-            second.append(text if name in part else proto)
+            for p, out in zip(parts, others):
+                out.append(text if name in p else proto)
             left.discard(name)
             found = [name]
         elif re.search(r"\w\s*\(", flat.split("=")[0]) and "(*" not in text:
-            first.append(text)
-            second.append(text)
+            for out in [first] + others:
+                out.append(text)
             found = [re.search(r"(\w+)\s*\(", flat).group(1)]
         else:
             first.append(text)
@@ -291,7 +296,8 @@ def halves(source, module, part):
                 piece = text[m.start():m.end()]
                 eq = flat.find("=", m.start(), m.end())
                 keep += piece if eq < 0 else text[m.start():eq].rstrip() + piece[-1]
-            second.append("extern " + keep + "\n" * (text.count("\n") - keep.count("\n")))
+            for out in others:
+                out.append("extern " + keep + "\n" * (text.count("\n") - keep.count("\n")))
             found = [re.findall(r"\w+", d)[-1] for d in re.split("[,;]", flat.rstrip()[:-1])]
         if own:
             names += found
@@ -301,7 +307,7 @@ def halves(source, module, part):
     names = set(names) - set(re.findall(r"^#define (\w+)", "\n".join(lines), re.M))
     head = "".join("#define %s own_%s_%s\n" % (s, module, s) for s in sorted(names))
     line = '#line 1 "%s"\n' % source
-    return head + line + "\n".join(first), head + line + "\n".join(second)
+    return [head + line + "\n".join(out) for out in [first] + others]
 
 def compile(obj, copy, text, module, cc):
     """Compiles a changed source, twice if functions need a table."""
@@ -328,24 +334,27 @@ def compile(obj, copy, text, module, cc):
 
 def build(obj, source, copy, cc):
     module = os.path.splitext(os.path.basename(source))[0]
-    hot, part = hot_list(module), hot_list(module + "_h")
-    if not part:
+    hot = hot_list(module)
+    there = [(p, hot_list(module + p)) for p in PARTS if hot_list(module + p)]
+    if not there:
         text = split(open(source).read(), source, module, hot) if hot else \
             '#include "%s"\n' % os.path.abspath(source)
         return compile(obj, copy, text, module, cc)
-    first, second = halves(source, module, part)
+    first, *others = divide(source, module, [names for _, names in there])
     if hot:
         first = split(first, source, module, hot)
-    return compile(obj, copy, first, module, cc) or \
-        compile(half_of(obj), copy[:-2] + "_h.c", second, module + "_h", cc)
+    rc = compile(obj, copy, first, module, cc)
+    for (p, _), text in zip(there, others):
+        rc = rc or compile(part_of(obj, p), copy[:-2] + p + ".c", text, module + p, cc)
+    return rc
 
-def half_of(obj):
-    return obj[:-4] + "_h.obj"
+def part_of(obj, p):
+    return obj[:-4] + p + ".obj"
 
-def with_halves(objs):
+def with_parts(objs):
     """All objects made of these sources."""
-    return [o for obj in objs for o in (obj, half_of(obj))
-            if o == obj or hot_list(os.path.basename(obj)[:-4] + "_h")]
+    return [o for obj in objs for o in [obj] + [part_of(obj, p) for p in PARTS
+            if hot_list(os.path.basename(obj)[:-4] + p)]]
 
 def options(text):
     """"cap=24 keep=a,b" as a dictionary."""
@@ -413,7 +422,7 @@ def merge(sections, objs, calls, cap, keep, join):
     sections = [list(s) for s in sections]
 
     def group(s):
-        hot = any(m.endswith("_h") and m not in join or m in keep for m in s)
+        hot = any(m.endswith(PARTS) and m not in join or m in keep for m in s)
         where = {objs[m].directory for m in s}
         return None if hot or len(where) > 1 or where == {"gen"} else (where.pop(), file_of(s))
 
@@ -576,14 +585,14 @@ def uses_full(objs, without):
 
 def link(out, sections, resident, opts, objs):
     """The directives go to OUT, the layout for people beside it."""
-    objs, opts = with_halves(objs), options(opts)
+    objs, opts = with_parts(objs), options(opts)
     objs = {o.module: o for o in map(read, objs)}
     without = [f for f in opts.get("without", "").split(",") if f]
     bad = list(uses_full(objs.values(), without))
     if bad:
         sys.exit("\n".join("ovl: " + b for b in bad))
     names = {os.path.basename(f)[:-2] for f in without}
-    kept = [[m for m in s.split("+") if re.sub("_h$", "", m) not in names]
+    kept = [[m for m in s.split("+") if re.sub("_[hw]$", "", m) not in names]
             for s in sections.split()]
     sections = " ".join("+".join(s) for s in kept if s)
     listed, new = place(sections, resident, objs)
@@ -646,7 +655,7 @@ def check_split(lnk, more):
     """A call into a file that is not installed ends the program."""
     where, own, bad = {}, {}, []
     # The objects themselves, not copies that call gates.
-    objs = with_halves(more)
+    objs = with_parts(more)
     path = {os.path.basename(o)[:-4]: o for o in objs}
     for line in open(lnk).read().splitlines():
         m = re.match(r"section file (.*)", line)
@@ -812,16 +821,19 @@ class Image:
         return [at[int(p)] for p in seeks if int(p) in at]
 
 def twice(objs):
-    """Symbols that both halves of a module define."""
+    """Symbols that two parts of a module define."""
     for o in objs:
-        if len(with_halves([o])) > 1:
-            for s in sorted({s for s, _ in publics(o)} & {s for s, _ in publics(half_of(o))}):
-                yield "%s and its half both define %s" % (os.path.basename(o), s)
+        seen = set()
+        for part in with_parts([o]):
+            own = {s for s, _ in publics(part)}
+            for s in sorted(own & seen):
+                yield "two parts of %s define %s" % (os.path.basename(o), s)
+            seen |= own
 
 def check(exe, mapfile, objs):
     i = Image(exe, mapfile)
     bad = list(i.stray()) + list(i.torn()) + list(i.gated()) + \
-        list(i.wrong_near(with_halves(objs))) + list(twice(objs))
+        list(i.wrong_near(with_parts(objs))) + list(twice(objs))
     for b in bad:
         print("ovl: " + b)
     i.sizes()

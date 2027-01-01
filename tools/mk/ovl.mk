@@ -5,22 +5,31 @@
 # directory) that is not named here lies in the resident part. The compiled
 # resources (gr_*.c) are sections, too: src/tui/tui_grc.h.
 #
-# MODULE_h is the half of a module that tools/mk/ovl.hot lists under that name. The
-# other half goes where MODULE is named here, or lies in the resident part.
+# MODULE_h and MODULE_w are the parts of a module that tools/mk/ovl.hot lists under
+# these names: _h what every key needs, _w what only some do. The rest goes where
+# MODULE is named here, or lies in the resident part.
 
 #
 # What a loop needs has to fit into the 80 KB of the area together (tools/mk/dos.lnk). Big sections
 # of which a loop needs a part are split for that (the store of record files:
 # 44 KB in two sections took a third of the loads); small ones that are always
 # called together are joined, and modules everybody calls (gusio) are resident.
-# Typing and moving in Calc takes 78 KB: cawin_h, fmdec_h, cacalc_h, caop_h and
-# fmcomp_h with what is beside them. On a machine with an 8087 os_fpu_dos comes to that.
+# Typing and moving in Calc takes 66 KB: cawin_h, cacalc_h, fmdec_h, fmcomp_h, caop_h and
+# cakind_h with what is beside them. Functions, decimals and cells with formats need the three
+# sections with _w, too: 87 KB, so they load a little when they take turns. On a machine with
+# an 8087 os_fpu_dos comes to that.
 # Files of FULLONLY (tools/mk/full.mk) may stand here, too: they are passed over.
+# The palette reads the commands of all resources each time it opens: the small ones
+# in one piece.
+empty :=
+GRMODS := $(patsubst src/res/%.grc,gr_%,$(GRCS))
+GRSMALL := gr_acc_m gr_man_m gr_xcalc_m gr_find_m gr_export_m gr_link_m gr_pack_m gr_keymaps_m \
+	gr_func_m gr_deskx_m gr_writex_m
 OVL := \
 	os_dos+os_ser_dos os_prn_dos os_lfn_dos \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
-	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edstat+edtag txop_h+txstore_h \
-	tui_win+tui_keys+tui_menu+tui_stat_h appstate tui_macro \
+	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edtag txop_h+txstore_h \
+	tui_win+tui_keys+tui_menu tui_stat_h+appstate+edstat tui_macro \
 	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file+tui_exp tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \
 	memswap+os_xmem_dos \
@@ -58,22 +67,24 @@ OVL := \
 	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \
 	carule+cahide catest+cafunc cahist canote cafilt cavers \
 	cafile casave cacsv caedit caop cabook castore cacalc cakind cafhelp \
-	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep fmcard \
+	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep \
 	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
 	fmmore+ffsub fmarr ffarr+ffpair ffmany ffmore ffday \
 	rechead_h+recload_h+recidx_h+rectext_h+recset_h recval_h recview_h+reclist_h+cdtext_h cdmain_h+cdgroup_h \
 	plmain_h+plkeys_h+pltext_h+plchart_h \
-	shwin_h shdeck_h+shedit_h+shtheme \
+	shwin_h+shprint_h shdeck_h+shedit_h+shtheme \
 	cawin_h+caline_h+cabook_h+castore_h+caedit_h+carule_h+cahide_h+camore_h+caarr_h+castat_h cacmd_h+cadlg_h+canote_h+cafilt_h \
 	fmdec_h+fmfmt_h+fmnum_h+fmx_h+fmtext_h os_fpu_dos \
-	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h+fmfunc_h+ffstat_h \
+	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h fmeval_w+fmfunc_w+ffstat_w \
+	fmdec_w+fmnum_w+fmtext_w \
+	cabook_w+caop_w+castore_w+cawin_w+caedit_w+caarr_w+castat_w+caline_w+fmcard \
 	caop_h+fmdate_h cakind_h+fmkind fmcomp_h cakeep \
 	mtmain+mtjrnl adcheck adstat+admain os_disk_dos mtdump mtmigr apptitle apptitdo appparts \
 	tmwin+teemu tmconn tmtext+tmdial+tmback tmxfer+tmxfui \
 	scr_tty+scr_key+scr_move tui_slice gr_maps \
 	guschar+scr_chars+tui_chars+gusioch \
-	$(patsubst src/res/%.grc,gr_%,$(filter-out src/res/dialogs.grc,$(GRCS))) \
-	$(patsubst src/res/%.grc,gr_%_m,$(filter-out src/res/dialogs.grc,$(GRCS)))
+	$(filter-out gr_dialogs gr_core gr_edit,$(GRMODS)) gr_core+gr_edit \
+	$(filter-out gr_dialogs_m gr_edit_m gr_struc_m $(GRSMALL),$(GRMODS:%=%_m)) $(subst $(empty) ,+,$(strip $(GRSMALL))) gr_edit_m+gr_struc_m
 # What stays resident as a whole, on purpose: the paths of a key, a repaint and
 # an idle slice. A module that is in neither list stops the build.
 RESIDENT := main gusio guscore guscrc gusdate gussort gusmem gusres os_path os_irq_dos \
@@ -84,7 +95,7 @@ OVLMODS := $(subst +, ,$(OVL))
 
 # The build joins cold sections of one directory up to OVL_CAP kilobytes where
 # that saves vectors (10 resident bytes each); 0 joins none. A section with a
-# MODULE_h is hot and stays as it is listed, as do those of the modules in OVL_KEEP;
+# MODULE_h or MODULE_w is hot and stays as it is listed, as do those of the modules in OVL_KEEP;
 # OVL_JOIN names hot modules whose sections may be joined. The result
 # is in $(B)/dos/gus.lay. More than 8 costs more loads than it saves memory (measured:
 # docs/phase0/dosfit.md).
@@ -95,7 +106,6 @@ OVL_JOIN :=
 # (gates); 0: one for each.
 OVL_GATE := 1
 comma := ,
-empty :=
 listed = $(subst $(empty) ,$(comma),$(strip $1))
 OVL_OPTIONS = cap=$(OVL_CAP) gate=$(OVL_GATE) keep=$(call listed,$(OVL_KEEP)) join=$(call listed,$(OVL_JOIN)) \
 	without=$(call listed,$(FULLSRC))

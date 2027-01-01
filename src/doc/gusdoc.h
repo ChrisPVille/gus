@@ -391,6 +391,10 @@ void doc_tick(Doc *d, u32 now);
  * next to nothing if there is nothing to do. If a module does not call it,
  * doc_tick() does, once a tick. */
 int doc_idle(Doc *d);
+/* Asked before work that nobody waits for: recovery files, shrinking, and the file
+ * of doc_save_auto(). While it returns 0 that work waits; the journal does not.
+ * NULL: it never waits. */
+extern int (*doc_rest_hook)(void);
 /* Forces the journal out now (before starting a long job, on suspend). */
 int doc_flush(Doc *d);
 

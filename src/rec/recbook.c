@@ -8,6 +8,13 @@
 
 #define TICK_MS 240             /* between looks at a journal */
 #define REST_MS 800             /* after the last change, until it is saved */
+/* Whether the question if an index must be written was answered with no lately:
+ * on DOS its code is read from the disk for that. */
+#ifdef GUS_DOS
+#define ASKED(at) ((at) != 0 && tui_clock() - (at) < 10000)
+#else
+#define ASKED(at) ((void)(at), 0)
+#endif
 #define AGAIN_MS 30000U         /* until saving is tried again after an error */
 
 static RecBook *books;
@@ -208,28 +215,35 @@ int rec_book_save(RecBook *b)
     return saved(b, doc_path(b->doc), rc);
 }
 
+/* Whether a changed book is to be saved now. */
+static int save_due(RecBook *b, u32 now)
+{
+    u32 wait;
+
+    if (doc_revision(b->doc) != b->seen_rev) {
+        b->seen_rev = doc_revision(b->doc);
+        b->seen_at = now;
+    }
+    if (doc_read_only(b->doc) || b->set->err != GE_OK)
+        return 0;
+    wait = REST_MS - GUS_MIN(now - b->seen_at, REST_MS);
+    if (b->failed != GE_OK)
+        wait = GUS_MAX(wait, AGAIN_MS - GUS_MIN(now - b->tried_at, AGAIN_MS));
+    if (wait > 0)
+        tui_idle_in((u16)GUS_MAX(wait, TICK_MS));
+    return wait == 0;
+}
+
 /* Saves a book that was changed, once the user pauses. Nobody asked for it, so
  * he is told of an error on the status line, the first time and when it is
  * another one; the sign stays. Only to be called if tui_quiet(). */
 static void save_itself(RecBook *b, u32 now)
 {
     char buf[120];
-    u32 wait;
     int rc;
 
-    if (doc_revision(b->doc) != b->seen_rev) {
-        b->seen_rev = doc_revision(b->doc);
-        b->seen_at = now;
-    }
-    if (doc_read_only(b->doc) || dropped(b) || b->set->err != GE_OK)
+    if (dropped(b))
         return;
-    wait = REST_MS - GUS_MIN(now - b->seen_at, REST_MS);
-    if (b->failed != GE_OK)
-        wait = GUS_MAX(wait, AGAIN_MS - GUS_MIN(now - b->tried_at, AGAIN_MS));
-    if (wait > 0) {
-        tui_idle_in((u16)GUS_MAX(wait, TICK_MS));
-        return;
-    }
     rc = doc_save_auto(b->doc);
     if (rc == GE_BUSY)
         return;
@@ -373,7 +387,8 @@ static int after_save(RecBook *b)
 {
     RecSet *s = b->set;
 
-    if (doc_saving(b->doc) || !s->text[!s->cur].done)
+    if (doc_saving(b->doc) || !s->text[!s->cur].done ||
+        !tui_resting())
         return 0;
     if (os_names_83()) {
         rec_text_settle(s);             /* the old file is gone */
@@ -384,7 +399,7 @@ static int after_save(RecBook *b)
 
 static int idle(void *ctx)
 {
-    static u32 last;
+    static u32 last, none_at;
     static u8 skipped;
     u32 now;
     RecBook *b;
@@ -395,9 +410,15 @@ static int idle(void *ctx)
     for (b = books; b != NULL; b = b->next)
         if (!rec_views_busy(b->set) && (save_slice(b) || after_save(b)))
             return 1;
-    for (b = books; b != NULL; b = b->next)
-        if (index_wanted(b) && rec_ix_slice(b->set, doc_path(b->doc)))
-            return 1;
+    for (b = books; b != NULL; b = b->next) {
+        if (!index_wanted(b)) {
+            none_at = 0;
+        } else if (rec_ix_due(b->set) && !ASKED(none_at) && tui_resting()) {
+            if (rec_ix_slice(b->set, doc_path(b->doc)))
+                return 1;
+            none_at = tui_clock() | 1;
+        }
+    }
     /* Reading the clock costs as much as a part of a slice of a filter. */
     for (b = books; b != NULL; b = b->next)
         if (rec_views_busy(b->set) && (++skipped & 7) != 0)
@@ -412,7 +433,8 @@ static int idle(void *ctx)
         rec_views_quiet(0);
         /* Only then: on DOS save_itself may have to be loaded, which must not
          * be while the user works on in another module. */
-        if (doc_modified(b->doc) && tui_quiet())
+        if (doc_modified(b->doc) && tui_quiet() && save_due(b, now) &&
+            tui_resting())
             save_itself(b, now);
     }
     for (b = books; b != NULL; b = b->next)

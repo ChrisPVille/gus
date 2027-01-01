@@ -1598,6 +1598,15 @@ static void tick_point(Doc *d, u32 now)
         d->save_err = GE_OK;
 }
 
+int (*doc_rest_hook)(void);
+
+/* Whether the next slice may be done now: the user waits for it, or he rests. */
+static int may_work(const Doc *d)
+{
+    return doc_rest_hook == NULL || (d->point != 0 && !d->leisure) ||
+        doc_rest_hook();
+}
+
 void doc_tick(Doc *d, u32 now)
 {
     if (now - d->tick >= TICK_MS) {
@@ -1626,7 +1635,8 @@ void doc_tick(Doc *d, u32 now)
     if (d->paused && (!d->work || (d->point != 0 && d->job == NULL &&
                                    (d->stuck || d->save_err != GE_OK)))) {
         if (d->ops_since - d->side_ops > doc_side_ops && doc_modified(d)) {
-            doc_side_begin(d);
+            if (may_work(d))
+                doc_side_begin(d);
         } else if (d->lock_new) {
             d->lock_new = 0;
             lk_sync(d->path);
@@ -1637,7 +1647,7 @@ void doc_tick(Doc *d, u32 now)
             d->work = 1;
         }
     }
-    if (d->work && d->ticked)
+    if (d->work && d->ticked && may_work(d))
         (void)doc_slice(d);
     d->ticked = 1;
 }
@@ -1645,7 +1655,7 @@ void doc_tick(Doc *d, u32 now)
 int doc_idle(Doc *d)
 {
     d->ticked = 0;
-    return d->work ? doc_slice(d) : 0;
+    return d->work && may_work(d) ? doc_slice(d) : 0;
 }
 
 int doc_keep_error(const Doc *d)

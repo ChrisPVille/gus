@@ -196,11 +196,13 @@ int pl_watch_idle(void *ctx)
     now = tui_clock();
     if (w->stale == 2 ||
         (w->stale == 1 && now - w->changed_at >= QUIET_MS)) {
+        if (!tui_resting())
+            return 0;
         if (!waits(w))
             read_on(w);
         return 1;
     }
-    if (now - w->looked_at >= LOOK_MS) {
+    if (now - w->looked_at >= LOOK_MS && tui_resting()) {
         w->looked_at = now;
         look(w);
     }

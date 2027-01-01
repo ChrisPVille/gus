@@ -271,6 +271,7 @@ int rec_ix_order(RecSet *s, const RecSort *o, MemH *list, u16 *cap);
 /* A step of writing the index of the file at path, if it is time for it. 1:
  * there is more to do. The set must be as in the file. */
 int rec_ix_slice(RecSet *s, const char *path);
+int rec_ix_due(const RecSet *s);        /* 0: that has nothing to do */
 void rec_ix_finish(RecSet *s, const char *path);
 /* The same as rec_ix_changed() for the keys of modules. */
 /* A record is new, one of many: its key can wait for rec_keys_slice(). */

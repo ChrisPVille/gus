@@ -240,6 +240,11 @@ static void write_list(void)
     mem_pfree(buf);
 }
 
+int app_recent_due(void)
+{
+    return unsaved != 0;
+}
+
 /* Reads the file again first: another session of the user may have added to
  * it. That the list cannot be saved is no reason to bother the user. */
 void app_recent_flush(void)

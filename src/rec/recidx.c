@@ -1359,12 +1359,17 @@ static int slice(RecSet *s, const char *path)
 /* Asked in every round of idle work, also while the user types in another
  * module: on DOS slice() is not to be loaded for a small file, which has no
  * index. */
-int rec_ix_slice(RecSet *s, const char *path)
+int rec_ix_due(const RecSet *s)
 {
     const RecIx *x = s->ix;
 
     return x != NULL && !x->try &&
-        (x->size > rec_lazy || x->w != NULL || x->f >= 0) && slice(s, path);
+        (x->size > rec_lazy || x->w != NULL || x->f >= 0);
+}
+
+int rec_ix_slice(RecSet *s, const char *path)
+{
+    return rec_ix_due(s) && slice(s, path);
 }
 
 int rec_ix_trim(RecSet *s)

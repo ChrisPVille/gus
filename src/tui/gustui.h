@@ -386,6 +386,20 @@ int tui_quiet(void);
 /* For an idle function with a step that is long and cannot be divided: 1 if no
  * key came for ms. If 0, return 0, too; the call comes again at that time. */
 int tui_paused(u16 ms);
+/* Background work whose code may not be in memory asks tui_resting() before it
+ * begins and before each slice, and returns 0 if it is 0; the call comes again.
+ * On DOS that is so until no key has come for TUI_REST_MS: the code would be
+ * read from the disk while the user types, and would drive out that of his
+ * window, which the next key had to read again. What he has asked for (saving,
+ * printing, calculating) does not ask. */
+#define tui_resting() 1
+#else
+#define TUI_REST_MS 2000
+int tui_resting(void);
+/* Called with 0 when such work begins after an event, and whenever all of it is
+ * done with 1 until it returns 0: puts the code back that was in memory before, one overlay in each
+ * call. Set by main(). */
+extern int (*tui_rest_hook)(int back);
 #endif
 /* 1 if a window's idle() may do background work now. */
 int tui_background(void);
@@ -407,6 +421,10 @@ void tui_idle_in(u16 ms);
  * TR_STATUS_KEY. Two blanks are between keys; one that does not fit beside the
  * fields is left out. */
 void tui_status_hint(const char *text);
+/* For a window above a dialog in which the keys of a dialog do not work: with 0
+ * the line is as without dialogs, and its hint shows. Returns what to set again
+ * when it closes. */
+int tui_status_dialogs(int n);
 /* The fields, up to 99 characters: "3Par  12\n8 Col 7  \n9 Saved". Each begins
  * with its rank, a digit: if the screen is too narrow for all, those of the
  * lowest rank are left out, never rank 9. Ranks are those of section 4 of the

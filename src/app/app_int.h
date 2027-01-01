@@ -168,6 +168,7 @@ void app_recent_free(void);         /* flushes first */
 void app_recent_add_in(const char *path, const GusModule *m);
 /* Writes what app_recent_add has noted to the file: idle work. */
 void app_recent_flush(void);
+int app_recent_due(void);               /* 0: that has nothing to do */
 void app_modules_reset(void);
 
 #endif

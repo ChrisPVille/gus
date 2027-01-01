@@ -194,7 +194,9 @@ int wr_idle(void *ctx)
         return 0;
     for (d = wr_docs; d != NULL; d = d->next)
         if (d->kind->pages && now - d->edit_at >= PAGES_MS &&
-            in_front(d) && wr_pages_slice(d))
+            in_front(d) && !wr_pages_valid(d) &&
+            !d->map_failed && tui_resting() &&
+            wr_pages_slice(d))
             return 1;
     return 0;
 }

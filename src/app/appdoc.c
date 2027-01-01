@@ -296,7 +296,7 @@ static int left_idle(void *ctx)
     int rc;
 
     (void)ctx;
-    if (l == NULL)
+    if (l == NULL || !tui_resting())
         return 0;
     if (!l->begun) {
         rc = next_file(l);
@@ -374,6 +374,9 @@ void app_docs_start(void)
     app_docs_types();
     doc_trouble_set(trouble);
     doc_progress_set(app_doc_progress);
+#ifdef GUS_DOS
+    doc_rest_hook = tui_resting;
+#endif
     left_free();
     left = (Left *)mem_pcalloc(sizeof *left);
     tui_idle_add(left_idle, NULL);

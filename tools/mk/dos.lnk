@@ -7,7 +7,8 @@ system dos
 option stack=10240
 # "option eliminate" would throw out the overlay manager.
 option dynamic
-# Moving, typing and calculating in Calc needs 78 KB at once, and must not load.
+# Moving, typing and calculating in Calc needs 66 KB at once, and must not load; the
+# rest is for what the status line and menus need beside it.
 # What is over 64 KB here has to be saved in the resident part (ovl.py budget).
 option area=80k
 # Of an overlaid module only this class is overlaid. Functions that tools/mk/ovl.hot

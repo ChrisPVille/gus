@@ -77,6 +77,11 @@ static TuiWin *first_win;       /* in this window; and its name */
 static char first_name[16];
 static u8 typed;                /* a key came since the clock was read, */
 static u32 typed_ms;            /* or then the last one did */
+#ifdef GUS_DOS
+static u8 rested;               /* work was done that waits for a rest */
+static u8 noted;                /* tui_rest_hook(0) was called since a key */
+int (*tui_rest_hook)(int back);
+#endif
 static u8 idling;               /* a tick or idle work is being done, */
 static TuiWin *idle_win;        /* and this window was active before */
 u16 tui_typing_ms = 1000;
@@ -231,9 +236,30 @@ static void look_char(void)
     }
 }
 
-/* Nobody has anything to do for now. */
-static int none(void)
+#ifdef GUS_DOS
+static int idle_nothing(void *ctx)
 {
+    (void)ctx;
+    return 0;
+}
+#endif
+
+/* Nobody has anything to do for now. */
+static int none(const Idle **app)
+{
+#ifdef GUS_DOS
+    static const Idle nothing = { idle_nothing, NULL };
+
+    if (rested) {
+        /* The code of the active window comes back before the next key. */
+        if (tui_rest_hook(1)) {
+            *app = &nothing;    /* look for a key before the next one */
+            return 1;
+        }
+        rested = 0;
+    }
+#endif
+    (void)app;
     look_char();
     if (turn)
         pending = 0;
@@ -273,7 +299,7 @@ static int idle_find(TuiWin **win, const Idle **app)
         idle_pos++;
         idle_quiet++;
     }
-    return none();
+    return none(app);
 }
 
 u32 tui_clock(void)
@@ -306,6 +332,24 @@ int tui_paused(u16 ms)
     if (t < ms)
         tui_idle_in((u16)(ms - t));
     return t >= ms;
+}
+#else
+int tui_resting(void)
+{
+    u32 t;
+
+    if (tui_rest_hook == NULL)          /* no overlays: a test */
+        return 1;
+    t = tui_clock() - typed_ms;
+    if (t < TUI_REST_MS) {
+        tui_idle_in((u16)(TUI_REST_MS - t));
+        return 0;
+    }
+    if (!noted)
+        tui_rest_hook(0);
+    noted = 1;
+    rested = 1;
+    return 1;
 }
 #endif
 
@@ -654,6 +698,9 @@ static void handle(const ScrEvent *ev, int shared)
         route(ev);
     if (ev->type == SCR_EV_KEY)
         typed = 1;
+#ifdef GUS_DOS
+    noted = 0;
+#endif
     tui_cmd_run_posted();
     if (tui_win_active() != had)
         show = 1;

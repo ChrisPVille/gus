@@ -294,6 +294,65 @@ for Another Machine in Desk. The deepest path through one of them is 3,198 bytes
 the trash. Added up instead along all direct calls, with long file names (emu2 has none) and memory that is
 swapped out, the frames give at most 5.2 KB for any of them; calls by pointer are not in that sum.
 
+## Sixth pass: typing loads nothing
+
+Measured on 2027-01-01, after the last of Phase 2A was merged: the sessions of `make smoke-dos`
+made more loads than allowed, and with a slower machine or a pause typing in Calc loaded, too. Three causes:
+
+- Background work (the index of a record file, saving a book, counting pages) ran between keys, also
+  of modules that were not active. Each slice drove out code of the window in front.
+- Calc's sections for a key had 81,424 of the 81,920 bytes of the area.
+- Small functions that every dialog and every pause calls lay in large sections.
+
+What was done:
+
+- Work that nobody waits for asks `tui_resting()` (`src/tui/gustui.h`) before each slice: on DOS it
+  begins when no key has come for 2 s, and stops at the next one. What the user asked for (saving,
+  printing, calculating) and the journal do not wait.
+- When that work is done, the sections that were in the area before it are loaded again, one at a time with a
+  look at the keyboard between two (`ovl_rest()` in `src/main/main.c`). So the next key finds its code.
+  Whoever types just then, or within the work itself, still meets loads.
+- A module may have a third part, `MODULE_w` in `tools/mk/ovl.hot`: what only some entries need.
+- Short functions are resident that brought in 2 to 25 KB each time: opening and closing a window,
+  messages, the word for the state of a document. The small command resources are one section.
+
+| Calc, a key or an Enter | Before | Now |
+|---|---:|---:|
+| Window, entry line, cells (`cawin_h` ...) | 28,272 | 28,272 |
+| Formulas (`cacalc_h` ...) | 22,496 | 14,912 |
+| Numbers (`fmdec_h` ...) | 17,856 | 10,976 |
+| Compiling a formula (`fmcomp_h`) | 5,264 | 5,920 |
+| Operations (`caop_h` ...) | 4,192 | 4,192 |
+| Kind of a result (`cakind_h` ...) | 3,344 | 3,344 |
+| **Together** | **81,424** | **67,616** |
+| Only some: functions of formulas (`fmeval_w` ...) | in the above | 6,384 |
+| Only some: decimals, text of a formula (`fmdec_w` ...) | in the above | 5,920 |
+| Only some: formats, scrolling aside, Del, Esc (`cabook_w` ...) | in cold ones | 8,672 |
+
+| Loads, `make smoke-dos` | Before | Now | Limit |
+|---|---:|---:|---:|
+| Write: type, find, print, leave | 164 | 136-137 | 150 |
+| Plan | 274 | 274-281 | 300 |
+| Show | 320 | 252-255 | 290 |
+| Charts | 416-422 | 338-346 | 430 |
+| Suggestions | 355-357 | 296 | 300 |
+| Cal | 276-279 | 247-265 | 300 |
+| Exchange | 138 | 104-108 | 150 |
+| More typing in Write, Calc, Cards | 0, traced: 2-3 in Calc | 0 | 0 |
+| The same after a rest of some seconds | not measured | 0 | 0 |
+
+The keys of `make smoke-dos` come faster than every 2 s, so its counts for a session no longer have the background
+work in them; before, they had some. That work is counted apart: a rest in Write with a record file open makes 41
+to 84 loads, half of them to put the area back.
+
+Longer sessions, each thing done twice before it was counted: letters, Enter, deleting, moving and paging in
+Write, Show and Notes, and moving and paging in Cards load nothing. Calc, which there
+mixes dates, percentages, texts, sums and IF, needs 92 KB for all of it and makes 0 to 10
+loads for a group of entries of one kind (before: up to 20). Only a larger area would take that to 0. Marking a task
+done or another view in Plan loads 10 to 20 sections.
+
+The resident part grew from 200,594 to 205,794 bytes.
+
 ## Where the bytes were
 
 The flat program, bytes of code and of far data (DGROUP not included):
@@ -442,7 +501,8 @@ pauses.
    all files agree on where it lies. The check reports a file that does not.
 5. (Calc and Cards: `MODULE_h` in `tools/mk/ovl.hot`, see Halves.) A function that runs for a key, in an idle slice of normal typing or on the
    tick belongs in a resident module or in `tools/mk/ovl.hot`, with the functions it
-   calls. Its file keeps its name in `tools/mk/ovl.mk`.
+   calls. Its file keeps its name in `tools/mk/ovl.mk`. Idle work that nobody waits for asks `tui_resting()`
+   instead, and only once it knows that there is something to do.
 6. What an interrupt or DOS calls (`crit_error`) must be resident.
 7. A new module needs a place in `tools/mk/ovl.mk` (see "A new file"). Give it a
    section unless rule 5 or 6 applies. Join modules that always work together.

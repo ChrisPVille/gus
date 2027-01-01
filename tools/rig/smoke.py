@@ -306,6 +306,23 @@ def switching(k):
         seen = "1 of 1"
     return steps
 
+# On DOS background work waits until no key has come for 2 s (tui_resting()), which
+# switching() never grants it. So here the user rests: the pages are counted and
+# the record index is made, and after that typing must not load anything, either.
+REST = [("", b"")] * 30         # about 0.2 s each
+
+def resting(k):
+    return ["to Write, 4", ("1 of 1", k["list"]), ("Untitled 1", b"3"), ("INS", b"Rest.")] + \
+        ["rest in Write"] + REST + \
+        ["more after a rest in Write", ("Rest.", b"Typed again."),
+         "to Calc, 4", ("Typed again.", k["list"]), ("Workbook 1", b"3"),
+         ("READY", b"81\r"), (("A17", "81"), b"=A3+5\r")] + \
+        ["rest in Calc", (("A18", "47"), b"")] + REST + \
+        ["more after a rest in Calc", ("READY", b"95\r"), (("A19", "95"), b"=A2*2+A3+5\r"),
+         "to Cards, 4", (("A20", "107"), k["list"]), ("cards.grf", b"3"), ("1 of 1", b"\033[B")] + \
+        ["rest in Cards"] + REST + \
+        ["more after a rest in Cards", ("1 of 1", b"\033[A")]
+
 LEAVE = [
     "leaving",
     ("1 of 1", b"\033x"),
@@ -610,7 +627,7 @@ OVERLAYS = [
 MOST_LOADS = 150                # OVERLAYS: 58 sections, most of them once
 # Going to a module that is in use: up to 8 for the old and the new module, and
 # as many again when Write counts its pages in the idle time after an edit.
-# Working on in the module must load nothing.
+# Working on in the module must load nothing, also after a rest (see REST).
 MOST_AGAIN = 20
 
 # A whole session in these modules, with export where there is one.
@@ -662,13 +679,16 @@ def overlays(build, d, argv, env, show):
     bad = not 0 < n <= MOST_LOADS
     os.remove(log)
     parts = [("start", 0)]
-    if on_pty(argv, d, env, 25, modules(PC) + switching(PC) + LEAVE, show, 90, size, parts):
+    if on_pty(argv, d, env, 25, modules(PC) + switching(PC) + resting(PC) + LEAVE, show, 150, size, parts):
         return 1
     for name, names in count(parts):
         print("overlays: %3d loads, %s%s" % (len(names), name,
               ": " + " ".join(names) if show else ""))
         bad |= name[:3] == "to " and name[-1] != "1" and len(names) > MOST_AGAIN
         bad |= name[:5] == "more " and len(names) > 0
+        if name == "rest in Write" and len(names) == 0:
+            print("smoke: no background work was done in a pause")
+            bad = 1
     if bad:
         print("smoke: too many loads of overlays")
     return bad

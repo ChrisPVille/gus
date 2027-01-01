@@ -8,12 +8,15 @@
 # MODULE_h: these functions of a module form a second module of that name for
 # tools/mk/ovl.mk, "half" of it: what a key, Enter or a repaint needs in the windows
 # of Calc and Cards. It stays loaded while the user works there.
+# MODULE_w: the same for what only some entries need in Calc, such as functions of
+# formulas, decimals and formats; it is read when they come.
 
 gusdoc: perform doc_apply put_names doc_tick undo_push doc_need_journal doc_notify \
 	undo_reserve doc_modified doc_journal_end doc_revision doc_read_only \
 	tick_journal undo_drop undo_entry undo_get step_range \
 	ring_alloc doc_undo_clear doc_flush doc_undo_break doc_model doc_type \
-	doc_path doc_can_undo doc_can_redo doc_idle
+	doc_path doc_can_undo doc_can_redo doc_idle may_work keep_state tick_point \
+	doc_progress_set doc_trouble_set
 docsave: doc_saving doc_save_error
 docjrnl: jr_append put_bytes jr_write jr_sync
 wrspell: wr_spell_marks_on wr_spell_place wr_spell_reset map_pos new_line check_line map_line wr_spell_op wr_spell_marks set_marks \
@@ -35,17 +38,25 @@ wrmain: wr_idle in_front command cmd_state
 wrpage: wr_pages_free wr_pages_slice wr_page_at wr_pages_valid
 wrwin: wr_win_command show_status wr_win_event wr_win_idle changed \
 	wr_win_paint wr_win_of wr_status_due \
-	wr_can_edit leave_status file_command
+	wr_can_edit leave_status file_command page_of wr_apply
 appmain: recent_idle warm_idle
 # Asked for each module when a window opens, and by the menus.
 appparts: app_module_there
 docmend: doc_settle_stop doc_settle_yield doc_types_set doc_type_add
 appdoc: left_idle
-appstate: app_doc_sign
+appstate: app_doc_sign app_state
+# Short ones that would bring a large section for a dialog, or for a tick.
+tui_menu: current_menu damage_bar tui_menu_sync tui_set_menu
+tui_dlg: tui_dlg_command
+edstat: ed_letters ed_mode_word ed_state_word
+tui_ctl: tui_field_clip
+doclock_dos: lk_sync
+recset: rec_col
+recfile: rec_of
 # Asked in every round of idle work, for every command and for every menu.
-appprint: print_idle command cmd_state app_printing
+appprint: print_idle command cmd_state app_printing app_print_init
 appaccmd: is_acc is_man run state
-apprec: app_recent_flush
+apprec: app_recent_due app_recent_count
 appremind: app_remind_look app_agenda_changes
 appset: find app_setting app_setting_num
 dkhome: home_event today
@@ -73,12 +84,15 @@ tui_help: tui_help_context
 tui_win: tui_work_area tui_win_vscroll tui_bar_thumb tui_win_send damage_thumb \
 	tui_win_cursor tui_win_data tui_win_height tui_win_width \
 	tui_win_active tui_win_first tui_win_next tui_win_class normal \
-	skip_popups
+	skip_popups \
+	unlink_win link_top raise_win damage_shadow damage_look set_active set_rect \
+	set_thumbs tui_win_create tui_win_open tui_win_destroy tui_win_close tui_win_activate free_number \
+	tui_win_count tui_win_close_all
 # Calc and Cards: only what runs when their windows are open but not active.
 recview: rec_views_busy rec_view_busy rec_views_quiet rec_make_room
-recidx: rec_indexing rec_ix_slice
+recidx: rec_indexing rec_ix_slice rec_ix_due
 reclist: rec_list_idle
-recbook: index_wanted idle save_slice after_save tell_error rec_book_sign command rec_book_did
+recbook: index_wanted idle save_due save_slice after_save tell_error rec_book_sign command rec_book_did
 cdmain: idle global_state global
 dochist: doc_shrink_drop
 plmain: global global_state idle
@@ -88,7 +102,7 @@ cacalc: ca_calc_slice ca_calc_needed any_formula ca_calc_pending
 camain: ca_idle command cmd_state
 ntmain: command state
 dkmain: desk_command desk_state
-cawin: idle cmd_state
+cawin: idle cmd_state ca_win_of ca_status_due
 shwin: idle event
 # crit_error is called by DOS, from within a disk operation.
 os_dos: dos_path_call dos_open os_open os_stat dos_time \
@@ -105,7 +119,6 @@ os_dos: dos_path_call dos_open os_open os_stat dos_time \
 # Record files: moving the highlight, find-as-you-type, the idle work.
 # Calc: moving, typing, scrolling, calculating. Enter loads caedit and caop.
 recload_h: rec_all rec_scan rec_look_on scan_some scan_piece line_end take_id in_order add_record
-recset: rec_col
 recset_h: rec_next rec_get_num rec_number rec_slot rec_count rec_id rec_find rec_look look_from \
 	rec_decode rec_get
 rectext_h: rec_lock rec_piece_lock piece_read text_read text_file block_for block_set \
@@ -132,6 +145,7 @@ cdmain_h: list_width put_cursor paint cell moved command on_card state \
 # presenting have shcell with its companions loaded.
 shdeck_h: sh_deck_op may_touch_marks sync add sh_deck_slice sh_kind kind_of \
 	sh_count sh_slide sh_slide_at sh_para sh_title sh_stepwise
+shprint_h: sh_row
 shwin_h: command paint changed sets_prop sh_current sh_go move wants_text \
 	idle_view status cmd_state redraw canvas_x slide_x list_rows show_row \
 	scroll_list light begin_slide tell_lost data
@@ -174,32 +188,42 @@ cawin_h: make_part paint_heads command ca_move_command ca_goto marked ca_sel rep
 	ca_cursor line_of paint paint_line put_part ca_cell_at ca_paint_line \
 	bars reverse renew make_line put_cell put_chars put_over \
 	ca_can_edit ca_touched line_bad event 
-ffstat_h: ff_stat add_to_sum
+# What only some entries and movements need: cells with a format of their own,
+# other columns at the edge, Del, Esc, totals.
+cabook_w: ca_look ca_look_with ca_look_text ca_col_set ca_sheet_find put_corner has style_word \
+	ca_range_text
+caop_w: heard_cols take_look apply_cols put_look shift_cols any_in ca_shift_adjust ca_op_col
+castore_w: rewrite var_size
+cawin_w: scroll_cols columns repaint_area ca_sheet_to lines_make all_bad paint_ends
+caedit_w: ca_clear ca_col next start
+caarr_w: ca_array_show range_from
+castat_w: more_text
+caline_w: point_text ca_line_cancel
+ffstat_w: ff_stat add_to_sum
 fmcalc_h: fm_calc_changed begin_again unwind add_job fm_calc_step mark_some \
 	add_readers next_cell push calculate step_on empty_list single waits \
 	all_cells
 fmcode_h: fm_code_version fm_ref_get fm_op_len fm_ref_range fm_code_volatile \
 	fm_ref_put fm_code_flags fm_code_array
-fmdec_h: fm_num_text exact_scaled few_digits fm_scaled fm_dec_set fm_dec_trim put_fixed \
-	fm_general fm_dec_round round_mode fm_to_dec pow5 normalise \
-	shift_round put_digits fm_from_dec fm_num_parse fm_round_dec
+fmdec_h: fm_to_dec fm_from_dec fm_num_parse
+fmdec_w: pow5 normalise fm_scaled fm_dec_set exact_scaled few_digits fm_dec_trim \
+	put_fixed fm_num_text fm_general fm_round_quick
 fmdep_h: fm_deps_each list_of ask_list readers run_spans touching corner \
 	area_of covered enter fm_deps_set home reserve run_at run_enter \
 	run_fits run_new take take_in_hand fm_deps_settle fm_deps_dynamic
 fmeval: fm_val_num fm_val_set
-fmeval_h: fm_eval_begin fm_eval_run step cell_value constant push \
-	binary compare fm_val_cmp order_of branch fm_val_to_num deref fm_ev_usable \
-	fm_ev_op fm_ev_truth waiting_test if_ends fm_eval_drop \
-	fm_val_text fm_ev_text finish fm_eval_result call arguments \
-	fm_scan fm_eval_need arithmetic fm_ret_num fm_ret_int \
-	int_op quick is_round numbers_cmp fm_charge
+fmeval_h: fm_eval_begin fm_eval_run finish fm_eval_result arithmetic int_op quick \
+	numbers_cmp fm_charge
+fmeval_w: push arguments call constant step fm_scan fm_ret_num fm_ret_int fm_val_to_num \
+	order_of fm_val_cmp fm_ev_truth if_ends branch fm_ev_unary fm_arg_num
 fmfmt_h: fm_format is_general puts_n put fm_entry fm_text_num plain_number
-fmfunc_h: fm_func_def fm_func_find
-fmnum_h: fm_sub fm_mul fm_int_mul finish fm_from_i32 fm_div fm_int_div fm_quot \
-	fm_add add fm_cmp15 fm_cmp fm_to_i32 fm_round_to \
-	fm_round_short short_mul
+fmfunc_w: fm_func_def fm_func_find
+fmnum_h: finish fm_from_i32 fm_div fm_int_div fm_quot fm_add add fm_to_i32 short_mul \
+	fm_sub fm_int_mul fm_mul fm_round_to fm_cmp
+fmnum_w: fm_cmp15 fm_round_short
 fmtext: fm_col_name
-fmtext_h: fm_utext put_pair put_four fm_source add_ref add_cell add insert add_operand
+fmtext_h: fm_utext put_pair
+fmtext_w: put_four insert add add_cell add_ref add_operand fm_source
 fmx_h: fx_mul32 fx_norm
 carule_h: ca_rules ca_rule_next ca_locked ca_secret bits_at
 cahide_h: ca_row_shown ca_row_step ca_rows_shown
@@ -209,7 +233,7 @@ caop_h: apply_cells ca_cell_put ca_op_cell op_apply op_complete put_text \
 	ca_op_heard mark_of number
 fmcomp_h: of_array argument cell_at close_function close_paren emit flush fm_compile \
 	number operand rank reference take_value wait_for want_operand \
-	want_operator word word_goes_on
+	want_operator word word_goes_on quoted if_argument fold_minus text patch
 fmdate_h: fm_from_time fm_time_serial
 tui_std: tui_wrap tui_progress_update
 tui_date: tui_week_begin tui_today
@@ -227,11 +251,10 @@ cachwin: idle
 # Halves of resident modules, the other way round: what no key, idle slice or
 # repaint of the usual kind needs. Editor: a new view, attributes, undo, the
 # mouse. Text: checking, attributes and properties, inverting.
-# The last line: what no typed letter asks for.
-tui_stat_h: hint_over tui_status_over tui_status_ask note tui_status_name tui_status_msgf tui_status_hold tui_status_note tui_status_dialog \
-	tui_status_reset tui_status_new_keys usual_hint tell
+# The last line: what only menus and some boxes ask for.
+tui_stat_h: hint_over tui_status_over tui_status_ask tui_status_hold
 edview_h: follow_held ed_show_marks info_away bar bars looks_changed ed_new ed_place ed_set_sheet ed_set_read_only
-edcmd_h: delete_line delete_word pattr_of first_pattr style_command set_mode ed_cmd_state \
+edcmd_h: delete_line delete_word style_command set_mode ed_cmd_state \
 	drop_selection
 edtext_h: ed_ins_begin ins_flush ed_ins_add ed_ins_end ed_replace_selection \
 	change_attr all_have ed_toggle_attr ed_plain ed_set_para undo_redo \
@@ -249,7 +272,7 @@ txstore_h: tx_part_start tx_part_end new_emit new_runs tx_checksum check_chunk t
 	change_attr tx_raw_attr tx_res_attr
 # The beginning and the end of a session: with src/app.
 scr_core_h: free_rows alloc_rows clean_all set_size scr_init scr_shutdown \
-	scr_suspend scr_resume find_scroll copy_cols
+	scr_suspend scr_resume find_scroll
 scr_pc_h: p_open p_clear
 tui_loop_h: tui_init tui_shutdown tui_resume
 tui_cmd_h: quit unquote tui_cmd_line

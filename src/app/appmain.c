@@ -297,7 +297,8 @@ static int recent_idle(void *ctx)
         tui_ctrl_w = 0;
         app_key_note(APP_NOTE_CLOSE);
     }
-    app_recent_flush();
+    if (app_recent_due() && tui_resting())
+        app_recent_flush();
     app_remind_look();
     return 0;
 }

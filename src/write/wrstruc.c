@@ -272,7 +272,11 @@ int wr_struc_command(WrWin *w, u16 cmd, const TuiArg *arg)
     rc = wr_table_command(w, cmd, arg);
     if (rc == GE_UNSUPPORTED)
         rc = wr_field_command(w, cmd, arg);
-    return rc != GE_UNSUPPORTED ? rc : wr_outline_command(w, cmd, arg);
+    /* On DOS this would be read from the disk for every command that Write does
+     * not know. */
+    if (rc == GE_UNSUPPORTED && (cmd == CMD_VIEW_OUTLINE || w->outl != NULL))
+        rc = wr_outline_command(w, cmd, arg);
+    return rc;
 }
 
 u8 wr_struc_state(WrWin *w, u16 cmd)

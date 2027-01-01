@@ -3,6 +3,7 @@
  * A clip is a run of bytes in pieces of CLIP_PIECE, its forms one behind the
  * other. Clips that are not in memory are in a file (appclipf.c); one that is
  * being written and gets too long goes on in its file. */
+#include "gustui.h"
 #include "clip_int.h"
 #include <string.h>
 
@@ -616,7 +617,7 @@ void app_clip_line_get(char *buf, u16 size)
 int app_clip_idle(void *ctx)
 {
     if (clip_st == NULL || !clip_st->dirty || !clip_st->open ||
-        clip_st->fresh || os_names_83())
+        clip_st->fresh || os_names_83() || !tui_resting())
         return 0;
     return clip_idle_work();
 }

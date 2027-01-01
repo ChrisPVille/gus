@@ -534,7 +534,10 @@ states:
   to be asked again is a busy loop.
 
 DOS has one user and no sleep: there the loop polls as it always did. The same
-holds for `tui_step()` with a timeout.
+holds for `tui_step()` with a timeout. But there the code of background work is read from the disk
+and drives out that of the window in front. So work that nobody waits for asks `tui_resting()`,
+which is 1 once no key has come for 2 s; afterwards the loop has the overlays put back
+that were there before (`tui_rest_hook`).
 
 | Work | Who | When |
 | --- | --- | --- |
@@ -709,8 +712,8 @@ reads address books with `gusrec`; neither needs the other module.
 flowchart TB
     subgraph conv[Conventional memory]
         dos[DOS, drivers]
-        res[Resident code and data, 204 KB of at most 209<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
-        ovl[Overlay area, 80 KB<br/>253 sections of at most 29 KB, loaded on call]
+        res[Resident code and data, 205 KB of at most 209<br/>kit, editor and text hot paths, overlay manager,<br/>hot halves of modules, DGROUP about 21 KB]
+        ovl[Overlay area, 80 KB<br/>259 sections of at most 29 KB, loaded on call]
         stack[Stack, 10 KB]
         heap[gusmem heap: the rest, about 330 KB under the emulator<br/>documents, records, resources in use]
     end
