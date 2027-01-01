@@ -190,6 +190,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** After UX-011, the same care for untitled work; or at least a word that there was some.
 **Suggestion:** Keep the journal of an untitled document in the settings directory and offer it at the next start.
 **Confidence:** medium (two cases, different signals; I did not look for a file to recover from by hand)
+**Done (Phase 2A):** A document that was never saved keeps its journal in the settings directory; after a crash, a kill or a hangup the Desk says how many there are, and a list opens or discards them (`t_docstray`; `t_appdoc`: test_unsaved).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** 
 
@@ -504,6 +505,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The same as on Unix.
 **Suggestion:** None until confirmed.
 **Confidence:** low: seen once, may be the emulator or my waiting time; needs a human on a real DOS machine
+**Done (Phase 2A):** The fields follow 0.3 s after the last key, as on Unix, and no longer up to a second (`t_tui_loop`: test_pause).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:** Check for it, I didn't see that, but I'm running interactively with different settings
 
@@ -733,6 +735,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** The whole title (it fits) or `...`.
 **Suggestion:** Use the room there is; mark a cut with `>` as the Desk does.
 **Confidence:** high
+**Done (Phase 2A):** A title uses the whole line, what does not fit ends in `>`, and the number of the view and `(read only)` are never cut off (`t_tui_win`: test_caption).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1145,6 +1148,7 @@ The moments of real confusion in these ten minutes were Esc, the frozen screen a
 **Expected:** Only documents GUS can edit under Recent documents.
 **Suggestion:** Leave files that were only viewed out of the list.
 **Confidence:** high
+**Done (Phase 2A):** Files that were only viewed do not come into Recent documents, and those of before are left out (`t_desk_home`: test_viewed).
 - [x] Accept  - [ ] Reject  - [ ] Already known
 **Owner's notes:**
 
@@ -1271,7 +1275,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** It is meant as a second view of the same document; that should be plain, e.g. "report.gw:2" in the title and a line in the hint, or the command named "Second View".
 **Note:** The reviewer used two windows and counted it a win (UX-019) but also had to work out the title line (UX-003).
 **Related:** UX-019, UX-003
-**Done (Phase 2A):** The command is New View, a message says "New view of report.gw: a change shows in both", and the titles are numbered `:1` and `:2` (`t_wr`: test_windows).
+**Done (Phase 2A):** The command is New View, a message says "New view of report.gw: a change shows in both", and the titles are numbered `:1` and `:2` (`t_wr`: test_windows; `t_tui_win`: test_caption).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1362,6 +1366,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** Typing and output in Term are as fast as in the terminal it runs in.
 **Note:** The reviewer worked in the shell in Term (UX-101) and, driving it by script, could not feel speed. To be measured before anything else is built on it.
 **Related:** UX-101, UX-100
+**Done (Phase 2A):** The line wakes the program as soon as something comes, where it waited up to 0.3 s after each key (`t_term`: test_soon).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1381,6 +1386,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** The activity view lists what the user or a program did to documents, not directories that changed or were looked at.
 **Note:** Cause not established.
 **Related:** none in the review
+**Done (Phase 2A):** The list has only documents that somebody changed; what was listed, looked at or opened and left alone is not in it (`t_desk_more`: test_browsing).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
@@ -1390,6 +1396,7 @@ The owner's unfinished sentence was going to ask for hotkeys in the dialog for a
 **Expected:** It closes at once.
 **Note:** Cause not established; perhaps the same scan as in OWN-21.
 **Related:** none in the review
+**Done (Phase 2A):** Closing does not wait until the directories are read, and Esc stops the reading (`t_desk_more`: test_activity_stop).
 - [x] Do now  - [ ] Later  - [ ] Drop
 **Owner's notes:**
 
