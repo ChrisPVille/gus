@@ -843,3 +843,12 @@ UX-040.
     has a second key, or the menu."
 12. **DOS without the VT twins and the test map.** Recommendation: yes, it saves
     most of the new disk space.
+
+## Owner's answers (2027-01-01)
+
+The owner answered the points put to him; the others stand as recommended unless he says otherwise.
+
+- **Point 3, OK and Cancel.** No marked letter is required on them. Where the terminal has Alt and no field of the dialog needs the letter, Alt+O is OK and Alt+C is Cancel, in every dialog alike. `grc` keeps O and C free for this in a dialog where it can, and says where it cannot.
+- **Point 4, the second key of Save** is `Esc -`, unless a more usual key is found while building.
+- **Point 8, Ctrl+N makes a new item** in Notes, Cards, Cal and Plan. It must be the same in all four, with Ins as well.
+- **Point 11, rule 10 of the specification** is changed by a decision record, as recommended.

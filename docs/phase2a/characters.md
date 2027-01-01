@@ -410,3 +410,13 @@ Resident bytes are for DOS and are estimates. Together they are about 1,700 of t
 - **The repair of alpha1 files**: one tester's file in UX-009 seems to have lost bytes. What is lost stays lost.
 - **Resident sizes and lines of code** are estimates from the files that change, not measurements. Nothing was built for DOS or the CMMC-68 for this document.
 - **Step 6** is the least known. How much of `src/rec` relies on records being equal in the file and in memory was seen in the formats, not followed through the code.
+
+## Owner's answers (2027-01-01)
+
+- **Question 1.** The code page 1252 set is enough for now.
+- **Question 2.** UTF-8 on disk and one byte a character in memory: yes, as long as it does not drag a large amount of code onto the old platforms. Each step states its size on DOS and on the CMMC-68 before it is built, and a step that is large there is put to the owner first.
+- **Question 3.** A marked one-cell stand-in, with the name on the last line: yes.
+- **Question 8.** Steps 1 to 5 in 0.2.0-alpha2, as long as everything is tracked: steps 6 to 8 and "later, if wanted" go into the task list when the release is made.
+- **Question 10.** FF-1 and the specification's words on UTF-8 may be changed, by a decision record.
+
+The other questions stand as recommended unless the owner says otherwise.

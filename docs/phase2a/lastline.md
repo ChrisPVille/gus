@@ -691,3 +691,12 @@ New tests: a golden screen for each row of section 3, at 80 and at 40 columns; n
 9. **"Second View"** in place of "New Window". Recommended: yes. It says what OWN-10 asked.
 10. **Shorter messages.** Some lose a detail on purpose: an export no longer says the number of pages, `Sorted` not the number of rows, a crosstab not how many were made again. Recommended: yes. Strike what you want to keep in the tables of section 6.
 11. **`ed_info` first.** Should the search for its cost come before the new fields? Recommended: yes. It is the largest part of the line's cost, and a cursor key gains from it at once.
+
+## Owner's answers (2027-01-01)
+
+The owner answered the points put to him; the others stand as recommended unless he says otherwise.
+
+- **Point 2.** The letters show what a typed letter will get. But moving through text that exists, above all on a monochrome screen, must show its formatting. So, besides the letters on the last line, the view that shows marks (Show Marks) also shows the formatting in the text itself, by tags that are very short and clear. This view is a new item of package C and is to be designed with the fields: the tags, what they cost in width, and how the cursor passes them.
+- **Point 9.** "Second View" or "New View"; "New View" is taken, being closer to the present name.
+- **Point 6.** Messages about something that cannot be done stay until a key.
+- **Point 10.** The shorter messages are accepted, with the details they lose.

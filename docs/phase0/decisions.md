@@ -370,3 +370,12 @@ The owner wants the DOS edition renamed from GUS-NU ("Groupware for Unix Systems
 ## Phase 2A (owner, 2027-01-01)
 
 The owner marked the UX observations and asked for them to go into a Phase 2A, between Phase 2 and Phase 3. The plan is [phase2a.md](../phase2a.md). Rules set by the owner's notes there: the default keys become the modern ones (Office and LibreOffice) and the present keys stay as a key map to choose; one set of keys and one wording of the last line in every program; Left closes one level of a menu and Esc the whole menu; formatting must be readable without colour; characters outside ASCII need an accepted proposal before any code; the VT220 and its function keys are supported.
+
+## Phase 2A designs accepted (owner, 2027-01-01)
+
+The owner accepted the three designs in docs/phase2a with the answers recorded at the end of each: [keys](../phase2a/keys.md), [the last line](../phase2a/lastline.md), [characters](../phase2a/characters.md). Two rules of the specification change with them:
+
+- **Rule 10 (no command on Ctrl+S or Ctrl+Q)** becomes: no feature needs a key that a VT100 cannot send. A modern key that it cannot send has a second key, or the menu. Flow control is on only where the terminal needs it.
+- **FF-1 and "no UTF-8 decoding"**: documents are stored as UTF-8 and labelled; in memory a character is one byte of the code page 1252 set. Part of Phase 5 is thereby done in Phase 2A.
+
+The specification's own text is the owner's and is not edited here.
