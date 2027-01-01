@@ -144,7 +144,7 @@ and attach it as a SCSI disk:
 
     mkdir -p build/disk && cp build/cmmc/gus build/gen/gus.hlp build/gen/english.gsd build/disk
     ../cmmc-68-netbsd/tools/bin/nbmakefs -t ffs -B be -s 16m build/disk.img build/disk
-    ../cmmc-68/emu/cmmc-68/build/sim -log none -lanefix -scsi0 build/disk.img -fpu 68881 \
+    ../cmmc-68/emu/cmmc-68/build/sim -log none -scsi0 build/disk.img -fpu 68881 \
         ../cmmc-68-netbsd/obj/image/cmmc68-mram.bin
 
 The emulator prints the name of a pty, `DUART Channel A PTY`. Open it with a terminal

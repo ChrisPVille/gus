@@ -11,7 +11,7 @@ CMD is copied to stdout; the exit status is CMD's.
 --out FILE saves the output as it came. smoke.py uses start(), run() and
 stop() of this file to drive a full-screen program.
 """
-import argparse, os, re, select, subprocess, sys, time, tty
+import argparse, functools, os, re, select, subprocess, sys, time, tty
 
 def pack(stage, image, size=None):
     """Makes the FFS image of a directory. Returns 0 if it failed."""
@@ -29,11 +29,23 @@ def pack(stage, image, size=None):
         sys.stderr.write(r.stdout + r.stderr)
     return r.returncode == 0
 
+@functools.lru_cache(maxsize=None)
+def lane_args(sim):
+    """The option for memory cards that drive one byte lane, for a simulator that
+    still knows it; later ones always work that way and refuse the word."""
+    try:
+        r = subprocess.run([sim, "-help"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return ["-lanefix"] if b"-lanefix" in r.stdout else []
+
+
 def start(image, sim_args=()):
     """Starts the emulator. Returns its process and the console, or None."""
     sim = os.environ.get("SIM") or os.path.expanduser("~/git/cmmc-68/emu/cmmc-68/build/sim")
     boot = os.environ.get("NBIMAGE") or os.path.expanduser("~/git/cmmc-68-netbsd/obj/image/cmmc68-mram.bin")
-    p = subprocess.Popen([sim, "-pty", "-log", "none", "-lanefix", "-scsi0", image] + list(sim_args) + [boot],
+    p = subprocess.Popen([sim, "-pty", "-log", "none"] + lane_args(sim) + ["-scsi0", image] + list(sim_args) + [boot],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     buf = b""
     t0 = time.time()
