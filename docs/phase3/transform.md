@@ -1,0 +1,1215 @@
+# The transform (SY-9): design
+
+This is the design for requirement SY-9 of `docs/spec.md`: "Transform for all
+three types, with a randomised convergence fuzzer and a conformance suite of
+recorded sessions". It is written so that a coding agent can build it without
+making design decisions. Where a decision belongs to the owner, section 10
+lists it with a recommendation, and the text before it says which answer the
+rest of the document assumes.
+
+Nothing here is built yet. Section 11 says which rules were checked with a
+throwaway model and which are argued on paper only.
+
+Words used:
+
+| Word | Meaning |
+|---|---|
+| Operation | One encoded change of a document, as `doc_apply()` takes it |
+| Bare, full | The two forms of an operation (DR-11). Bare says what to do. Full also records what it destroys |
+| Batch | The operations one client sends in one OP message, in their order |
+| Earlier, later | The place of two operations in the server's order. The server's order is the only order there is |
+| Replica | One copy of a document: the server's, or one client's |
+| In flight | The one batch a client has sent and not yet had acknowledged |
+| Buffer | The operations a client has made since, not yet sent |
+| Refuse | The server does not accept a batch. Its author's replica takes it back |
+
+---
+
+## 1. What is transformed, and the property that is required
+
+### 1.1 The property
+
+Let `a` and `b` be two operations made on the same state `S`, and let `a` be
+the earlier. The transform gives `a'` and `b'`. It must hold that
+
+    S, then b, then a'   is the same state as   S, then a, then b'
+
+This is the property usually called TP1. It is the only one required.
+
+The second property of the literature (TP2) is **not** required and must not be
+assumed. TP2 is needed when three operations can be transformed against each
+other in different orders at different replicas. That cannot happen here:
+
+- The server gives every batch one place in one order.
+- The server transforms a new batch only against the batches that are already
+  in that order after the new batch's base revision, in that order.
+- A client transforms a batch from the server only against its own
+  unacknowledged operations, which are all later in the order.
+
+So every transform has exactly two sides, and the later side is known. Packets
+keep this true by naming one of the two machines the keeper of the order
+(section 8).
+
+The states compared are whole documents: text, attributes, comments with their
+ranges, properties, cells, names, records. "The same state" means the checksum
+of section 6.3 is equal.
+
+### 1.2 The transform works on bare operations
+
+The transform never reads a model and never needs the old values an operation
+destroys. It takes bare operations and gives bare operations. Each replica
+completes a transformed operation against its own model just before it applies
+it (`DocType.complete`), so the full form in each journal is exact for that
+replica, and undo and history keep working as they do today.
+
+This needs one change to the existing operations: Calc has no bare form today
+(section 1.6).
+
+### 1.3 The interface
+
+Each document type gets one function, reached through a new member of `DocType`:
+
+```c
+/* What a transform tells its caller. */
+typedef struct DocXf {
+    /* Receives the operations that a and b become, in their order. */
+    int (*emit)(void *ctx, int side, const u8 *op, u16 n, u8 flags);
+    /* Told of every change that lost against another: section 4. May be NULL. */
+    void (*note)(void *ctx, int what, int loser, const u8 *key, u16 klen,
+                 const u8 *value, u16 vlen);
+    /* Text only: the flags (TXC_*) of comment id, or -1 if it is not known. */
+    int (*kind_of)(void *ctx, u16 id);
+    void *ctx;
+    u8 *work;               /* DOC_OP_MAX bytes for each side: 2 * DOC_OP_MAX */
+} DocXf;
+
+#define DOC_XF_A 0
+#define DOC_XF_B 1
+/* a and b are bare and were made on the same state. a is the earlier.
+ * aflags, bflags: DOC_JOIN, DOC_DERIVED of each.
+ * GE_OK, or DOC_XF_REFUSE: the two do not go together and the later one's
+ * batch has to be refused; or an error (GE_FORMAT, GE_TOOBIG). */
+typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
+                            const u8 *b, u16 bn, u8 bflags, DocXf *x);
+```
+
+- One side can become no operation, one, or several. That is why the result
+  goes through `emit` and not into one buffer.
+- `DOC_XF_REFUSE` is a positive value. A refusal is an answer, not a failure.
+- The function uses no heap and no static data. Its automatic variables stay
+  under 300 bytes. Its working memory is `x->work`.
+
+A second new member turns a full operation into its bare form:
+
+```c
+/* Full -> bare. Text: keeps the ranges of section 1.5.4. */
+int (*bare)(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+```
+
+### 1.4 Lists against lists
+
+A batch is a list of operations, each made on the state the one before it left.
+Transforming a list `A` (earlier) against a list `B` (later) is done with the
+pairwise function alone. `src/doc/docxf.c` holds this once for all types:
+
+```
+lists(A, B):                      for each b of B, in order:
+                                      (A, b_out) = list_one(A, b)
+                                      append b_out to B'
+                                  result: A, B'
+
+list_one(A, b):                   bl = [b];  A' = []
+                                  for each a of A, in order:
+                                      (al, bl) = one_list(a, bl)
+                                      append al to A'
+                                  result: A', bl
+
+one_list(a, L):                   al = [a];  L' = []
+                                  for each x of L, in order:
+                                      (al, xl) = list_one(al, x)
+                                      append xl to L'
+                                  result: al, L'
+```
+
+`list_one` and `one_list` call each other only when both sides have become more
+than one operation. The depth is limited to 4. Deeper than that returns
+`DOC_XF_REFUSE`. In the model of section 11 the depth never passed 2.
+
+The lists live in one memory block each (section 5.2): records of a length
+(2 bytes), flags (1 byte) and the operation.
+
+### 1.5 Rich text
+
+#### 1.5.1 The operations as they exist
+
+From `src/text/gustext.h`. An operation is a string of components that walks
+the text from position 0.
+
+| Component | Bare | Full adds | Acts on |
+|---|---|---|---|
+| `TXO_RETAIN n` | yes | nothing | skips n characters |
+| `TXO_INSERT attr n bytes` | yes | nothing | a run without `\n`, or exactly one `\n` |
+| `TXO_DELETE n` | yes | the deleted runs (`TXO_DELETE_F`) | n characters |
+| `TXO_ATTR n mask value` | yes | the old bits (`TXO_ATTR_F`) | characters that are not paragraph marks |
+| `TXO_PATTR n mask value` | yes | the old bits (`TXO_PATTR_F`) | the paragraph marks of the range |
+| `TXO_PROP key value` | yes | the old value | one document property |
+| `TXO_CMT id value` | yes | the old value | one comment or suggestion; the value holds its range |
+| `TXO_ANCHOR id from to` | yes | the old range | the range of one comment |
+
+The first five are the walk. The last three are keyed: they do not move the
+position, and their positions are those of the text after the walk.
+
+Rules of the model that the transform must keep: the last paragraph mark is
+never deleted; an insertion stands before a position below the length; an
+operation has at most `TX_OP_MAX` bytes.
+
+Paragraph properties are the attribute word of the paragraph mark, tables are
+paragraphs with tabs, footnotes and fields are attributed runs (DR-12). So
+these five components cover every edit, and no pair below is special for them.
+
+#### 1.5.2 The walk: every pair
+
+Both walks are gone through together, over the same old text. `a` is the
+earlier. "Stays" means the component is written to the result unchanged, and
+the other side writes a `RETAIN` of the same length where the text still
+exists.
+
+| a \ b | INSERT | DELETE | ATTR | PATTR | RETAIN |
+|---|---|---|---|---|---|
+| **INSERT** | Both stay. At the same position **the earlier one's text stands first** (left). The later one's follows it | a stays. b retains a's text: a deletion of b is cut in two around it | a stays. b retains a's text: the new text does not get b's attributes | as ATTR | a stays |
+| **DELETE** | b stays. a is cut in two around b's text | The part both delete is deleted once: both drop it. The rest of each stays | a stays. b loses the part a deletes | as ATTR | a stays. b's retain shrinks |
+| **ATTR** | b stays. a retains b's text | b stays. a loses the part b deletes | Where the ranges overlap and the masks share bits, **the later one wins those bits**: the earlier one's mask loses them there. A mask that becomes 0 turns into a retain. Other bits of both stay | Both stay: ATTR changes no mark and PATTR nothing else | a stays |
+| **PATTR** | as ATTR | as ATTR | Both stay | as ATTR against ATTR. The eight bits of `TXP_STYLE` are won or lost as one: if both masks have any of them, the later wins all eight | a stays |
+| **RETAIN** | b stays | b stays. a's retain shrinks | b stays | b stays | Both go on |
+
+Notes.
+
+- **The tie.** Two insertions at one position: the earlier in the server's
+  order stands to the left. There is no other tie in the walk.
+- **Delete against delete** is not a conflict and nobody is told.
+- **Text typed into a range that someone deletes** survives. It stands where the
+  deleted range was.
+- **New text inside a range that someone formats** keeps the attributes its
+  author gave it. The same holds for a new paragraph mark inside a range that
+  someone restyles.
+- **A paragraph mark deleted while someone sets its properties:** the deletion
+  wins. The joined paragraph has the properties of the later mark, as the model
+  says.
+- **Length.** A result can be longer than its input, by a few bytes for each
+  place where it is cut around the other one's insertion. If it does not fit
+  `TX_OP_MAX`, it is emitted as two or more operations. The cut is made between
+  components. Each further piece starts with a `RETAIN` to its first place in
+  the text as the pieces before it left it.
+
+#### 1.5.3 The keyed components
+
+| Pair (same key) | Result |
+|---|---|
+| PROP against PROP, same key | The later wins. The earlier one's component is dropped |
+| CMT against CMT, same id | The later wins, with its range. The earlier one's component becomes an ANCHOR with the later one's range (see below) |
+| CMT against ANCHOR, same id | The later one's range wins. If the CMT is the earlier it stays, with the later one's range written into its value |
+| ANCHOR against ANCHOR, same id | The later wins. **The earlier is not dropped: it stays, with the later one's range** |
+| Different keys, or a keyed component against the walk | Both stay. Positions are moved as below |
+
+Positions in `a`'s keyed components are moved through the walk of `b'`, and
+those of `b` through the walk of `a'`. The moving is done with the rule the
+model uses for comment ranges (`tx_cmt_map` in `txcmt.c`), not with
+`tx_op_map`: text inserted at the start of a range stays outside, text inserted
+at its end stays outside unless it joins a suggested insertion, a position in a
+deleted stretch goes to its start, and an empty range stays where it is. For
+the joining rule the transform must know whether the comment is a suggested
+insertion. It asks `kind_of`. The kind of a comment never changes after it is
+made. If the comment is made by the other operation itself, its flags are in
+that operation's CMT value.
+
+#### 1.5.4 Ranges that deletions touch: a change to the bare form
+
+A range that is moved by the model alone does not converge. One replica deletes
+a stretch with a range end inside it and then meets an insertion at that place;
+the other meets the insertion first. The end lands before the new text on one
+and behind it on the other. The model of section 11 shows this in about 8 of 100
+random pairs.
+
+The full form already has the cure, for undo: "a full deletion that touches an
+end of a comment's range is followed by a `TXO_ANCHOR_F` for it". The rule for
+co-editing is:
+
+1. **The bare form that goes on the wire keeps these components**, as
+   `TXO_ANCHOR id from to`. `DocType.bare` must not strip them.
+2. **Touching is inclusive.** A deletion of the positions `s` to `e - 1`
+   touches a range if `s <= from <= e` or `s <= to <= e`. With "inside only"
+   the model still fails in 5 of 100 pairs. The implementer must check
+   `tx_cmts_mark` and `mark_ends` in `txcmt.c` against this and widen them if
+   they are narrower.
+3. **After a transform the rule must hold again.** If `b` sets the range of a
+   comment (CMT or ANCHOR) and `a` does not name that comment, then `a'` gets
+   an ANCHOR for it when a deletion of `a'` touches the range `b` set. The
+   value is `b`'s range moved through the walk of `a'`. The same the other way
+   round. This is why the earlier ANCHOR of a pair is kept and given the later
+   one's range: dropping it loses the rule for the next pair. The model found
+   this: without it two clients diverged in 11 of 100 sessions.
+
+Where a range is set by both sides the value is the same on both sides after
+the transform, so nothing depends on the order any more.
+
+#### 1.5.5 Style numbers are local; the wire carries names
+
+Operations hold style numbers, and the numbers of styles that are not built in
+depend on the order in which a session met them (`gj.md`, "Words"). Two clients
+can give one number to two names. The numbers are therefore not part of the
+shared state:
+
+- A batch on the wire is preceded by the names of the styles above `TXS_USER`
+  that it uses, as the journal does with WORD entries.
+- The receiver gives each name a number of its own (`tx_style_id(d, name, 1)`)
+  and writes its numbers into the operation before it completes and applies it.
+  The style number is the low byte of an attribute word and is below 96, so
+  it fits the first byte of the varint and the rewrite does not change a
+  length. The implementer must confirm this against `gus_vput`.
+- The transform copies masks and values and never reads a style number, so it
+  can run on operations of either numbering. The server keeps its own.
+- The checksum uses names (section 6.3).
+
+### 1.6 Grid (Calc)
+
+#### 1.6.1 The operations as they exist
+
+From `src/calc/caop.c`. Every operation is made in full today: it carries what
+was there before ("before") and what it makes ("after"), and its inverse is the
+same bytes with `CO_REV` set.
+
+| Kind | Says | Notes |
+|---|---|---|
+| `CO_CELLS` | sheet, formula code version, then cells: row, column, after, before | A cell is value, look and compiled formula code |
+| `CO_SHIFT` | sheet, rows or columns, insert or delete, at, n | What is deleted, or pushed off the sheet, must be empty: `apply_shift` fails otherwise. It adjusts the formulas of the whole workbook itself |
+| `CO_SHEET` | number, after and before: place and name | Place 255: the sheet is not there. A sheet that goes must be empty. Names are unique |
+| `CO_NAME` | number, after and before: defined, text, range | |
+| `CO_COLS` | sheet, then columns: after and before of width and look | |
+| `CO_PERM` | sheet, first row, columns c0 to c1, n, n row numbers | A sort |
+| `CO_PROP` | sheet or 255, key, after and before | Notes, rules, charts, hidden rows and print settings are properties with keys like `note1`, `cond2`, `chart7`, `hide3` |
+
+One command of the user is often several operations in one undo step. Deleting
+rows (`shift()` in `caedit.c`) is: CELLS that empty the rows; COLS for deleted
+columns; CELLS that rewrite formulas which the shift could not bring back;
+the SHIFT; then NAME and PROP operations that move names, print ranges,
+charts, rules, notes and hidden rows. The operations after the SHIFT are
+called **fix-ups** below.
+
+#### 1.6.2 Changes to the operations that must come first
+
+1. **A bare form.** `CO_BARE` (0x40) in the first byte: CELLS, SHEET, NAME,
+   COLS and PROP then hold only "after". `op_complete` reads the model and
+   writes the full form, as it does for text. SHIFT and PERM hold nothing of
+   the model and are their own bare form. Editors may go on building full
+   operations; `DocType.bare` drops "before".
+2. **`DOC_DERIVED`**, a new flag of `doc_apply()` (0x04) and of a journal entry
+   (bit 4) and of an operation in a batch. Calc sets it on every fix-up. A
+   fix-up loses every tie against an operation that is not one (below).
+3. **Whole steps.** A new member `u8 whole_steps` of `DocType`, 1 for Calc and
+   for record sets: a batch never ends inside an undo step. Text has 0.
+4. **Formula code.** CELLS holds compiled code, which is "private to this
+   version of the library". So: the HELLO of ICD-10 carries `fm_code_version()`
+   and a client whose number differs from the server's opens Calc documents
+   read-only. And the code must be the same bytes on all three targets; a unit
+   test must prove that (step 6 of section 9). If it is not, the wire form of a
+   cell carries the formula's text instead, and this document's cost figures
+   for Calc no longer hold.
+
+#### 1.6.3 Every pair
+
+`a` is the earlier, `b` the later. "Refuse" means the function returns
+`DOC_XF_REFUSE`: the batch of `b` is not accepted (section 3.6). "Later wins"
+means `a` loses that part and `b` stays; nothing else is needed, because the
+later one's value is then the last written on every replica.
+
+| Pair | Result |
+|---|---|
+| CELLS, CELLS | For a cell both write: later wins, `a` drops that cell. Noted (section 4) unless both write the same. Other cells stay |
+| CELLS, SHIFT on the cells' sheet | Rows or columns of the cells are moved as `ca_st_shift` moves them. Formula code in the operation is adjusted with `fm_code_adjust`, the very function `apply_shift` runs on the cells of a workbook. A cell in a deleted row or column, or pushed off the sheet, is dropped and noted. **The SHIFT gets a CELLS in front of it that empties those cells** on the replica that already has them. A cell that was itself an emptying needs none |
+| CELLS on another sheet, SHIFT | Only the formula code is adjusted |
+| CELLS, SHEET that deletes the cells' sheet | The cells are dropped and noted. The SHEET gets an emptying CELLS in front. Code on other sheets is adjusted with `FM_ADJ_DELSHEET` |
+| CELLS, SHEET otherwise | Both stay |
+| CELLS, PERM, cell inside the sorted rows and columns | The cell's row becomes the row its old row went to. Code is treated as `ca_st_permute` treats the code of a cell it moves |
+| CELLS, NAME or COLS or PROP | Both stay |
+| SHIFT, SHIFT on one sheet | Refuse |
+| SHIFT, SHIFT on two sheets | Both stay |
+| SHIFT, SHEET: the same sheet goes | Refuse |
+| SHIFT, NAME with a range on that sheet | The NAME's range is adjusted with `fm_range_adjust`; gone: the name becomes undefined. **The SHIFT gets that adjusted NAME behind it** if it differs, so the replica that had the old NAME gets the new one |
+| SHIFT of columns, COLS on that sheet | Column numbers are moved. A column that is deleted is dropped; the SHIFT gets a COLS in front that resets it |
+| SHIFT of rows, COLS | Both stay |
+| SHIFT, PERM on that sheet | If the shifted rows lie wholly above the sorted rows, or the shifted columns wholly beside c0 to c1, the PERM's rows or columns are moved. If they lie wholly below or behind: both stay. Otherwise refuse |
+| SHIFT, PROP of that sheet whose key holds addresses | Refuse. This holds for a fix-up PROP of another batch too. The fix-ups of a SHIFT are in its own batch and never meet it in a transform |
+| SHIFT, other PROP | Both stay |
+| SHEET, SHEET | Refuse |
+| SHEET that deletes, NAME or COLS or PROP or PERM on that sheet | The other one is dropped and noted. For NAME, COLS and PROP the SHEET gets an operation in front or behind that makes the replica which has them as the deleting editor would have left them: the name undefined, the column reset, the property removed |
+| NAME, NAME, same number | Later wins. A fix-up loses against one that is not |
+| COLS, COLS | For a column both set: later wins. Not noted |
+| PERM, PERM on one sheet, rows and columns overlapping | Refuse |
+| PERM, PROP of that sheet whose key holds addresses | Refuse |
+| PROP, PROP, same sheet and key | Later wins. A fix-up loses against one that is not. Noted if neither is a fix-up |
+| Any other pair | Both stay |
+
+"A key that holds addresses" is decided by one new function
+`ca_prop_addressed(key)`. It is true for every key of a sheet except a list of
+keys that are known to hold none; the list is made from `caedit.c`
+(`adjust_props`), `ca_rule.h`, `ca_chart.h` and `ca_more.h`. An unknown key
+counts as holding addresses.
+
+Why fix-ups lose ties: a fix-up is the editor's old value moved to new rows.
+If it won against a colleague's real change of the same name or property, that
+change would be lost without a word.
+
+Why refusals and not more transforms: a row or sheet change comes with
+fix-ups computed from one replica's view, for properties whose values are
+texts in six private formats. Moving those texts inside a transform would mean
+a second copy of that code without a model. A refusal costs the loser one
+command, which is taken back with a message (section 4).
+
+#### 1.6.4 What is not settled for the grid
+
+- **Array formulas.** The editor refuses a shift that cuts an array
+  (`ca_array_cut`). A transform could produce that cut. Until `caarr.c` has
+  been read for it, the rule is: a CELLS that writes an array formula and a
+  SHIFT or PERM on the same sheet refuse each other.
+- **`ca_st_permute` and formula code.** The row for CELLS against PERM assumes
+  that a moved formula keeps its bytes. If the function adjusts them, the
+  transform must do the same. The fuzzer decides.
+
+### 1.7 Record set
+
+#### 1.7.1 The operations as they exist
+
+From `src/rec/rec_int.h` and `recop.c`. Small letters are bare.
+
+| Kind | Says |
+|---|---|
+| `A id bytes` | Adds a record with this id |
+| `D id [bytes]` | Deletes it. The full form has what it deletes |
+| `B id bytes` | Adds many records with the ids from `id` up, one line each |
+| `C id bytes` | Deletes those again. Only the inverse of `B` makes it |
+| `s id field new`, `S id field old new` | Sets one column of a record |
+| `p key new`, `P key old new` | Sets a header line |
+| `f i new`, `F i old new` | Sets the definition of field i. Old empty: the field is added at the end. New empty: the last field is removed, which only the inverse of an addition does |
+
+All of them are keyed. None holds a position. The wire form of `S`, `P`, `F`
+is the small letter; of `D` it is the id alone.
+
+#### 1.7.2 Every pair
+
+| Pair | Result |
+|---|---|
+| A or B, A or B with an id in common | Cannot happen: ids come from grants (section 1.8). If it does: refuse |
+| D, D same id | The later is dropped. Not noted |
+| D or C, S of a record it deletes | The S is dropped, in either order: delete beats update. Noted with the lost value |
+| S, S same id and field | Later wins. Noted unless both set the same |
+| C, D of a record in C's range, D the earlier | Refuse: a `C` cannot leave a record out |
+| C, D of a record in C's range, C the earlier | The D is dropped |
+| F, F | Refuse |
+| F that removes the last field, S of that field | Refuse |
+| P, P same key | Later wins. Noted |
+| Any other pair | Both stay |
+
+### 1.8 Identifiers: no two replicas may make the same one
+
+Several operations name a new thing by a number the editor picks: a record id
+(`s->next`), a comment id (`tx_cmt_new_id`), a sheet number, a name number, and
+the number in a property key such as `note4`. Two clients pick the same number
+at the same time as a matter of course: both take the next one. A transform
+cannot repair that by renumbering, because the loser's replica, its later
+operations and fields that hold ids would all have to follow.
+
+The rule: **the transform never renumbers. While a document is attached to a
+server, new identifiers are taken from a grant.**
+
+- The server hands a client ranges of unused numbers for a document, by kind:
+  record ids (1,024 at a time), comment ids (32), name numbers (4), numbered
+  property keys (8 for each key prefix in use), sheet numbers (1, on request).
+- A client asks for more when half of a grant is used. It may use what it holds
+  while it is detached.
+- The server remembers the unused grant of each login for each document and
+  hands the same one out at the next OPEN, so numbers are not lost with every
+  session. Comment ids are 16 bits; this matters there.
+- A bulk addition (`B`) needs ids in one piece: the client asks for that many.
+- With no number left, the command that needs one fails with a message
+  ("No more new records can be added until this copy has been connected").
+- The allocation functions named above take a number from the grant when the
+  document has one, and do what they do today otherwise.
+- The message that carries grants belongs to ICD-10. Packets carry grants from
+  the keeper to the other machine (section 8).
+
+---
+
+## 2. How the transform goes together with what exists
+
+### 2.1 The journal
+
+Each replica journals what it applies, in the order it applies it, in full
+form, as today. Operations of others are journaled as they were applied here,
+that is, after the transform, with their author. The journal format gets
+version 4 (`docs/formats/gj.md` is changed in step 8 of section 9):
+
+| Addition | Form |
+|---|---|
+| Entry flag bit 4, DERIVED | The operation is a fix-up |
+| Entry flag bit 5, REMOTE | The operation came from the server |
+| Kind 8, SERVER | Payload: a byte, then varints. `1 rev`: the operations that follow, up to the next SERVER entry, are the server's revision `rev`. `2 seq rev`: the server gave the batch with this sequence number this revision. `3 seq`: the own operations since the last `3` or `2` were sent as this batch. `4 rev`: a clean point: the state here is exactly the server's revision `rev`. `5`: detached from here on |
+
+The local revision (`doc_revision()`, operations applied ever) stays what it
+is. The server's revision is kept beside it.
+
+A **clean point** is a moment at which the client has nothing unacknowledged.
+It is written with the acknowledgement that empties the list, when the buffer
+is empty too. The client remembers the journal offset of the last one.
+
+### 2.2 Undo and redo
+
+Standalone, undo reads the journal back and applies inverses (`gj.md`, "Undo").
+That is only right while nobody else's operation lies between. Under
+co-editing undo is kept in memory instead, for an attached document only:
+
+- **The undo list** is one memory block of entries in the order they happened:
+  `U`, the bare operation that takes back one of my operations, made with
+  `DocType.invert` and `DocType.bare` when my operation was applied; and `R`,
+  an operation of someone else as it was applied here. Entries of one undo
+  step carry the JOIN flag as in the journal.
+- **A remote operation** is appended as `R`. That is all that happens when it
+  arrives: no transform on arrival.
+- **Undo** takes the last `U` step. It carries it over every `R` above it, one
+  after the other, with the ordinary transform: the `U` is the earlier side,
+  the `R` the later, so that **the colleague's change wins every tie and is
+  never removed**. The `R` entries are replaced by what the transform gives for
+  them: they now stand as if my operation had never been made, which is what
+  the `U` entries below them need. The `U` that arrives at the top is applied
+  through `doc_apply()` like any local operation, flagged UNDO in the journal,
+  and sent to the server like any other. Because it is an ordinary operation,
+  convergence does not depend on undo at all.
+- An undo that comes out empty (the colleague's change has overwritten all of
+  mine) does nothing and says "Nothing of this change is left to take back".
+  An undo for which the transform returns `DOC_XF_REFUSE` cannot be done; the
+  step is dropped with "This change can no longer be taken back: NAME has
+  changed the sheet since".
+- **Redo** is a second list of the same kind: an undo puts the inverse of what
+  it applied there, a remote operation is appended to it as `R` while it is not
+  empty, a new operation of mine empties it.
+- **The bound.** The list has 8 KB on DOS and 32 KB elsewhere. When it is full
+  the oldest entries go. So under co-editing undo reaches less far back than
+  standalone, and less far the busier the colleagues are. The Undo command
+  says "Nothing more to take back" as it does today.
+- A resync (section 3.6) and a merge after detached work (section 8) empty
+  both lists.
+- The argument that the list stays exact: carrying `U` over `R` is one TP1
+  square. Its two paths are "my operation undone, then R as transformed" and
+  "R, then my undo as transformed". The second is what the document did. So
+  the entries left in the list describe the document as it is.
+
+A document that is not attached keeps the journal's undo unchanged.
+
+### 2.3 Comment anchors (SY-7)
+
+The model moves ranges when it applies an operation, as today. The transform
+adds sections 1.5.3 and 1.5.4. Nothing else changes: a comment whose text is
+all deleted stays, empty, at that place, on every replica alike.
+
+Notes of Calc cells are properties and follow section 1.6.
+
+### 2.4 History, authorship, named versions
+
+- **History and authorship on a client** read its own journal, which has every
+  operation with its author. `tx_blame_op` is fed operations "as applied" with
+  who made them; remote entries are exactly that. Nothing changes.
+- **The server's journal is the history of record.** A client's journal is a
+  cache of it: it may have been thinned, and after a merge of detached work it
+  holds the colleagues' changes of that time as one entry by "others"
+  (section 8.3).
+- **Thinning** joins neighbouring operations of one author (`DocType.join`).
+  It must not join across a SERVER entry.
+- **A named version** under co-editing is a revision of the server with a
+  label. The client sends the wish; the server writes the NAME entry at the
+  revision it has then and tells all clients, which write the same NAME into
+  their journals at that revision. The message belongs to ICD-10.
+- **Restoring a version** is `doc_restore()`: a run of ordinary operations made
+  by `DocMorph`. They are transformed and sent like any others. What colleagues
+  change while the restore is on its way survives by the ordinary rules.
+- **Saving** an attached document writes the local copy. It means nothing to
+  the server.
+
+---
+
+## 3. The client: one batch in flight
+
+### 3.1 Is compose needed?
+
+No general compose of two operations is built. The code has none today
+(`tx_op_join` joins typing only), and the three places that seem to need one
+are served otherwise:
+
+| Place | What is done instead |
+|---|---|
+| The buffer while a batch is in flight | A list of operations. The last one grows through `DocType.join` while typing goes on. The transform goes through the list |
+| Detached work on a text | One operation for all of it is made from a map of what changed and the document itself (section 8.2) |
+| Detached work on a grid or record set | The own operations are taken back, the colleagues' applied, and the own ones applied again, transformed only against the few operations that change structure (section 8.4) |
+
+The specification says the client "composes further edits meanwhile". This is
+a deliberate deviation with the same effect on the wire. It goes into
+`docs/phase0/decisions.md` as a record with step 1.
+
+### 3.2 State of one attached document
+
+`src/doc/docxf.c`, a struct `DocLink` that the remote back end owns:
+
+| Member | Meaning |
+|---|---|
+| `state` | `SYNCED`, `WAITING`, `DETACHED` or `RESYNC` |
+| `srv_rev` | The server's revision that this replica has applied |
+| `seq` | Sequence number of the last batch sent |
+| `own` | One memory block: the operations in flight, then the buffer, each as length, flags, bare operation. `n_flight` says how many are in flight |
+| `last_full` | The full form of the last operation of the buffer, while it can still be joined to |
+| `clean_off`, `clean_rev` | The last clean point: journal offset and the server's revision |
+| `undo`, `redo` | The lists of section 2.2 |
+| `sent_at` | `os_ticks()` of the last send |
+
+Limits: `own` has at most 4 KB on DOS and 16 KB elsewhere, and at most 64
+operations. When an operation does not fit, the document goes to `DETACHED`
+although the link is up ("stalled"); it comes back through the merge of
+section 8 as soon as the acknowledgement arrives. This keeps the block
+bounded whatever the link does.
+
+### 3.3 Events
+
+**A local operation was applied** (a listener, origin LOCAL, UNDO or REDO; the
+operation comes in full form).
+
+1. If the buffer is not empty, `last_full` is set and the type has `join`: try
+   to join. If that works, replace the last buffer operation by the bare form
+   of the joined one and stop.
+2. Otherwise append its bare form, with its JOIN and DERIVED flags. Keep the
+   full form as `last_full`.
+3. Unless it is an undo or redo, append its inverse to the undo list as `U`
+   and empty the redo list.
+4. If `state` is `SYNCED` and 100 ms have passed since `sent_at`, send.
+
+**Send** (from 4, from the tick, and after an acknowledgement; only when
+nothing is in flight and the buffer is not empty).
+
+1. Everything in the buffer goes in flight. If the type has `whole_steps` and
+   the last undo step is still open (the next operation could join it), that
+   step stays behind.
+2. Add 1 to `seq`. Write SERVER `3 seq` to the journal. Send OP with
+   `srv_rev`, `seq`, the style names the operations use, and the operations
+   with their flags.
+3. `last_full` is cleared. `state` is `WAITING`.
+
+**ACK(seq, rev) arrives.** `srv_rev = rev`. Drop the operations in flight.
+Write SERVER `2 seq rev`, and `4 rev` if the buffer is empty. `state` is
+`SYNCED`. Send if there is something to send.
+
+**REMOTE(rev, author, operations, notes) arrives.** Write SERVER `1 rev`. For
+each operation `x`, in order:
+
+1. `x` is the earlier side. Transform it against the operations in flight,
+   then against the buffer, with `lists()`. Both are replaced by what they
+   become. `last_full` is cleared: a transformed operation is not joined to.
+2. If the transform refuses: the own batch is lost. Go to resync (3.6).
+3. Give `x` the local style numbers. Apply what `x` has become with
+   `doc_apply()`, origin `DOC_FROM_REMOTE`, flag `DOC_NOUNDO`: it is completed
+   against this model and journaled with the author and the REMOTE flag. The
+   listeners move cursors and selections as they do for any operation.
+4. Append it to the undo list as `R`, and to the redo list if that is not
+   empty.
+
+Then `srv_rev = rev`. Show the notes (section 4).
+
+**NAK(seq, reason) arrives.** Resync (3.6) and tell the user why.
+
+**The link is lost.** `state` is `DETACHED`. Write SERVER `5`. `own` stays as
+it is. Own operations are from now on only journaled. Section 8.3 says how the
+document comes back.
+
+### 3.4 The server
+
+For OP(base, seq, operations) from client `c` on a document at revision `n`:
+
+1. If `seq` is not above the last one accepted from `c`: answer with the ACK it
+   got then. (A batch resent after a break.)
+2. If `n - base` is above 256 batches: answer STALE. The client merges as
+   after detached work (section 8.3). This bounds the server's work for one
+   batch.
+3. The batch is the later side. Transform it with `lists()` against each batch
+   from `base + 1` to `n`, in order. The server keeps the bare operations of
+   the last batches in memory (16 KB for a document) and reads older ones from
+   its journal through `DocType.bare`.
+4. If the transform refuses, or an operation is not allowed by the author's
+   role (SY-13), or an operation fails to apply: answer NAK. Nothing was
+   changed: operations are applied only after all of them were transformed and
+   checked (`tx_op_validate` and the like), and if one fails to apply all the
+   same, those before it are taken back with their inverses.
+5. Apply each operation (completed against the server's model), journal the
+   batch as revision `n + 1` with author and time.
+6. ACK to `c`; REMOTE to every other client of the document, with the
+   operations as transformed and the notes that concern that client.
+
+### 3.5 A client that starts again with operations unacknowledged
+
+After a crash, or when GUS is closed while detached, `own` is gone but the
+journal has everything. The document opens as any document does: the journal is
+replayed and the model is as it was. Then, before the document is attached:
+
+1. From the last clean point on, read the journal: own operations (not
+   REMOTE), in order, and the SERVER entries.
+2. Ask the server for the batches after `clean_rev` (CATCHUP), and for the
+   last sequence number it accepted from this client.
+3. Go through the journal entries in order with an empty list `own`. An own
+   operation is appended in bare form. At a SERVER `1 rev` entry take batch
+   `rev` from the catch-up and transform it against `own` exactly as 3.3 does,
+   **without applying anything**: the model already has it. At SERVER `2`
+   drop the operations of that batch from `own`.
+4. At the end of the journal `own` holds what is unacknowledged, in the form it
+   has now, and `srv_rev` is the last `rev` seen. The catch-up may go on past
+   that revision. If it then names a batch as this client's own (the server
+   accepted it, but the acknowledgement never arrived), treat that revision as
+   the ACK of 3.3: drop the batch from `own` and apply nothing, the model has
+   it. Every other revision is handled as a REMOTE.
+5. Go on as after detached work (section 8.3) with what is left in `own`.
+
+### 3.6 Resync: taking back what was refused
+
+Used for a NAK, for a refusal found while transforming a REMOTE, and never for
+a failed CHECK (that is a reload of the snapshot, as the specification says).
+
+1. `state` is `RESYNC`. Keys that would change the document are held back, with
+   the line "Bringing NAME in line with the server".
+2. Apply the inverses of the journal entries after `clean_off`, last first,
+   through `DocType.invert` and `apply`, journaled with NOUNDO. These inverses
+   are exact: each entry is the full form that this replica completed. The
+   model is now the server's revision `clean_rev`.
+3. Empty `own`, the undo list and the redo list. `srv_rev = clean_rev`.
+4. Ask for the batches after `clean_rev` and apply them as they are.
+5. Write SERVER `4`. `state` is `SYNCED`. Tell the user what was taken back
+   (section 4).
+
+If step 2 cannot read the journal that far (it was made smaller): reload the
+snapshot from the server.
+
+What is lost is the refused batch and whatever the user did after it, at most
+a second or two of work on a link in good order. An option that avoids the
+question to the server (keeping the server's batches since the clean point in
+4 KB) is left for later.
+
+---
+
+## 4. Where the transform alone gives a poor result
+
+The transform calls `note()` for every change that lost. The server collects
+the notes of a batch, writes them to the document's conflict log, and sends
+each to the client whose change lost (with the REMOTE that carries the winning
+batch, or with the ACK if the loser is the sender). The client shows a line
+and keeps the note in a list for the document ("Conflicts", at most 32, oldest
+go), each with the lost value so that it can be put back by hand.
+
+| Case | Rule | What the loser is told |
+|---|---|---|
+| Two users write one Calc cell | The later in the server's order wins | "B7: NAME's entry replaced yours (was: 1,250)" |
+| A user types into a cell's edit line while another writes the cell | Nothing is lost yet: the edit line is not an operation. The cell shows the colleague's value behind the line | In the status line while the line is open: "NAME has changed this cell. Enter replaces it" |
+| One deletes a row or column, another writes into it | The deletion wins. The written cells are dropped | "Row 7 was deleted by NAME. Your entry in B7 was not kept (was: 1,250)" |
+| One deletes a sheet, another changes it | The deletion wins | "Sheet Costs was deleted by NAME. 3 of your changes were not kept" |
+| Two row, column, sheet or sort commands on one sheet at the same moment; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "NAME changed the rows of this sheet at the same moment. Your last 2 changes were taken back. Please make them again" |
+| One deletes a record, another changes it | Delete beats update (specification) | "The card Ada Lovelace was deleted by NAME. Your change of Phone was not kept (was: 555 0100)" |
+| Two change one field of one record | The later wins | "Phone of Ada Lovelace: NAME's entry replaced yours (was: 555 0100)" |
+| Two change the fields of a record set at the same moment | The later is refused | "NAME changed the fields at the same moment. Your change was taken back" |
+| Two set one document property, one name, one sheet property | The later wins | "Print range: NAME's setting replaced yours" |
+| Two set one column's width | The later wins | Nothing |
+| Two format the same text differently | The later wins, bit by bit | Nothing |
+| One deletes text another types into | The typed text stays, at the place of the deletion | Nothing |
+| Both delete the same text | It is deleted once | Nothing |
+| One deletes text with a comment on it | The comment stays, empty, at that place (as today) | Nothing |
+| One adds a table column (a tab in every row) while another adds a row | The new row is one cell short. The model allows rows of unequal length | Nothing. Open question 7 |
+| A sort while another edits a cell in the sorted rows | The cell's new value goes with its row to where the sort put it. The row is not sorted again | Nothing |
+| My undo after a colleague changed the same thing | The colleague's change stays (section 2.2) | "Nothing of this change is left to take back", if so |
+
+The undo of a deletion that beat an update brings back what the deleter saw:
+the record or row without the colleague's lost change. The colleague has the
+lost value in the conflict list.
+
+All these texts go into resource files. The ones above are proposals.
+
+---
+
+## 5. Memory and speed
+
+### 5.1 Speed
+
+None of this is measured. The figures are estimates from the cost of going
+through components in `txop.c`, to be replaced by the benchmark of step 12.
+
+| Work | 68010 cycles, estimate | Remark |
+|---|---|---|
+| One text transform, two one-place operations | 3,000 to 5,000 | Two walks of three or four components, two results written |
+| One text transform, n and m components | about 600 for each component of either | Linear. No multiplication or division |
+| One record transform | under 1,500 | Two headers read and compared |
+| One grid transform, CELLS against CELLS | 800 for each cell of either, if the cells of an operation are in ascending order; else the product | The editor writes them in ascending order today; the transform must check and fall back |
+| CELLS with formulas against SHIFT | `fm_code_adjust` once for each formula | As the shift itself costs for each formula of the workbook |
+| A remote one-character batch at a client that is typing | 15,000 to 35,000 | Two or three transforms, then the apply (10,000 to 20,000, DR-10), then a copy into the undo list |
+| The same batch at the server, three clients typing | 20,000 to 50,000 | Transform against the two or three batches since its base, apply, journal |
+| An undo with k operations of colleagues above it | 4,000 for each | Paid when the user undoes, not when the operations arrive |
+
+All of these are below the 50,000 cycles that the specification allows a batch
+for the context switch alone. Nothing here is on the keystroke path except
+step 1 to 3 of "a local operation was applied", which is a copy of the
+operation and of its inverse: under 2,000 cycles for a typed character.
+
+Work on the arrival of a REMOTE is done from the event loop, one batch a
+slice. A batch of several large operations (a paste of 8 KB against a buffer
+of 4 KB) can take 150,000 cycles; the loop goes through it one operation a
+slice.
+
+### 5.2 Memory for one attached document
+
+| Block | DOS | Elsewhere | When |
+|---|---|---|---|
+| `own`: in flight and buffer | 512 bytes, grows to 4 KB | grows to 16 KB | always |
+| Undo list and redo list together | 1 KB, grows to 8 KB | grows to 32 KB | always |
+| `last_full` | the size of the last operation, at most 512 bytes; a longer one is not kept and not joined to | the same | while typing |
+| Work of one transform | the two inputs' sizes, twice, plus 64 bytes: under 1 KB for typing, 32 KB for two operations of 8 KB | the same | during a REMOTE or an undo |
+| The conflict list | 32 notes of at most 80 bytes: 2.5 KB, in one block taken when the first note comes | the same | after a conflict |
+
+So a document costs a DOS machine about 2 KB while it is quiet, at most
+15 KB in steady use, and for a moment up to 32 KB more. All of it is gusmem
+blocks of at most 32 KB. No block grows without a bound, and each bound has a
+stated behaviour when it is reached: the document stalls (own), old undo steps
+go (undo), old notes go (conflicts).
+
+The merge after detached work needs more, once: section 8.5.
+
+A Lite build can save by smaller bounds (undo list 2 KB, `own` 2 KB) and by
+leaving out the merge of operations after detached work, which then falls back
+to today's rule of whole files (section 8.6). The transform itself cannot be
+left out of a client that co-edits.
+
+### 5.3 Stack
+
+The pairwise functions keep their automatic variables under 300 bytes and call
+nothing that recurses. `lists()` recurses to depth 4 at most with frames under
+64 bytes. Scratch is the caller's `work`.
+
+### 5.4 Code and overlays on DOS
+
+Sizes are guesses from files of similar content.
+
+| File | Holds | Size, guess | Section in `tools/mk/ovl.mk` |
+|---|---|---|---|
+| `src/text/txxf.c` | Text transform, `tx_op_bare` | 4 KB | With `txop`: a REMOTE for a text arrives while the editor's sections are loaded |
+| `src/calc/caxf.c` | Grid transform | 5 KB | With `caop`, not with `caop_h`: it is not needed for a key |
+| `src/rec/recxf.c` | Record transform | 1.5 KB | With `recop` |
+| `src/doc/docxf.c` | `lists()`, `DocLink`, the events of 3.3, the undo list | 5 KB | A section of its own. The three functions that run for a typed key (append to `own`, append `U`, send) go into `tools/mk/ovl.hot` |
+| `src/doc/docsync.c` | Restart (3.5), resync (3.6), the merge driver (8) | 4 KB | A section of its own; never needed for a key |
+| `src/text/txmap.c` | The map of changes (8.2) | 3 KB | With `txblame`, whose pieces it shares |
+
+None of it is resident. A key loads no section: `make smoke-dos` counts that
+and must go on passing with a document attached to a test server. The server
+(`gusd`) is not built for DOS (SY-23 is a stretch item).
+
+---
+
+## 6. The fuzzer
+
+### 6.1 The model
+
+`tests/unit/t_xffuzz.c` with helpers in `tests/unit/t_xf.h`, one program for
+all three types, run once for each.
+
+- **One server, N clients** (2 to 5), all in one process, each a real model of
+  the type and a real `DocLink`. There is no transport: a message is a record
+  in a queue. The server and the clients run the code of `docxf.c` unchanged.
+- **The server's order** is the order in which the server takes batches from
+  its one queue.
+- **Random delays.** Each step picks a client and one thing to do: make an
+  operation (40 of 100), undo (8), redo (2), send (15), let the server take one
+  batch (15), let the client receive one message (20). A message to a client
+  waits in that client's queue until a receive step picks it. So any interleaving
+  that the protocol allows can come up.
+- **Grants** are given out by the test server as the real one will: each
+  client gets ranges of its own.
+- **The end.** After the steps everything is delivered until all queues are
+  empty and no client has anything unacknowledged.
+
+### 6.2 The generator
+
+It makes only operations that are valid on the client's model as it is at that
+moment. It reads the model to do so. It builds them with the builders the
+editors use (`tx_op_add_*`, the functions of `caedit.c`, `rec_set` and the
+like) wherever those exist, so that what is tested is what editors make.
+
+| Type | What it makes |
+|---|---|
+| Text | One to three places in one operation. Insertions of 1 to 40 bytes, of one paragraph mark, with random attributes. Deletions of 1 to 20 characters, never the last mark. ATTR and PATTR over 1 to 30 characters with random masks; styles from a set of 6 names, 2 of them not built in. Property changes over 4 keys. Comments added on random ranges with ids from the grant, changed, resolved, removed. Suggested insertions and deletions through `tx_sug_*`. 1 in 50 operations is long (2 KB of text; a deletion of half the document) |
+| Grid | CELLS of 1 to 6 cells on 2 sheets of 24 rows and 8 columns used, values and formulas from a list of 12 with relative, absolute and cross-sheet references and names. Row and column insertions and deletions through `ca_shift()`, so that the emptying and the fix-ups come as the editor makes them. Sorts through `ca_permute()`. Names defined and undefined. Column widths. Notes and one rule. Sheets added, renamed, deleted |
+| Record set | Records added through a draft, fields set, records deleted, a bulk addition of 5 and its undo, header lines set, a field added, over at most 30 records of 6 fields |
+
+### 6.3 What is checked
+
+At the end of every session, and every 16 steps at a moment made quiet for it
+(everything delivered):
+
+1. **All replicas are equal**: the checksum of the server's model and of every
+   client's are the same number. The checksum is a new member of `DocType`,
+   `u32 (*checksum)(void *model)`. It must not depend on anything replicas may
+   differ in:
+
+   | Type | Covers | Leaves out, because replicas may differ |
+   |---|---|---|
+   | Text | Every character and attribute word as `tx_checksum` does, but a paragraph mark's style number replaced by the CRC-16 of the style's name; every comment and suggestion by id with its range, flags, author, time and text; every property | The order of properties (summed, not chained); style numbers; `rev` |
+   | Grid | Every cell by sheet, row and column with value, look as text, and formula as code; names; column settings; properties; the order and names of sheets | Calculated values; look numbers; the order of properties |
+   | Record set | Every record by id with its bytes, summed; header lines; field definitions in their order | The place of a record in the file; `rev`, `next` |
+
+2. **No operation was ever invalid.** Every `doc_apply()` in the session
+   returned `GE_OK`, on the server and on each client. A transform that gives
+   an operation the model refuses fails the session at that step.
+3. **Inverses still hold.** On one client chosen by the seed, after the end:
+   undo everything its undo list holds, then check that each undo applied; then
+   deliver, and check that all replicas are equal again.
+4. **Anchors are inside the text.** For every comment on every replica,
+   `from <= to <= length - 1` (`length` for a suggestion about marks).
+   `tx_check()` passes on every text. The corresponding internal checks of the
+   grid and the record set, where they exist, pass.
+5. **Refusals agree.** A batch the server refused was also given up by its
+   client, and no other batch was.
+
+A separate pairwise test (`t_txxf.c`, `t_caxf.c`, `t_recxf.c`) checks the
+property of section 1.1 directly on two random operations on one random state,
+a hundred thousand times on the host. It finds a wrong rule faster and with a
+smaller example than a session does.
+
+### 6.4 Seeds
+
+- The generator is `xorshift32` written out in the test (no library `rand`),
+  so that one seed gives one session on all three targets.
+- A session is a function of four numbers: type, seed, clients, steps.
+  A failure prints them as the line to run: `t_xffuzz write 8812 3 60`.
+- On a failure the test also writes the session as a recorded session
+  (section 7) into its current directory, and tries shorter ones: the same seed
+  with half the steps, again and again, and keeps the shortest that still
+  fails.
+- A recorded session of a failure that was fixed is added to
+  `tests/data/xf/` and so becomes part of the conformance suite.
+
+### 6.5 How long
+
+| Run | Sessions for each type | Time |
+|---|---|---|
+| `make test` on the host | 2,000 sessions of 60 steps, 3 clients, fixed seeds, with the sanitizers | about 10 s |
+| `make fuzz` on the host | 200,000 sessions, 2 to 5 clients, 40 to 400 steps, seeds from a start number given on the command line (default: the day) | about 20 minutes; run before every merge that touches a transform, a type's `apply` or `docxf.c` |
+| `make fuzz LONG=1` | 5 million sessions, without the sanitizers | a night; before a release |
+| `make test-dos`, `make test-cmmc` | 40 sessions of 30 steps, 3 clients, the first 40 seeds of the host run | under 10 s of 8 MHz |
+
+The reduced run on the two targets ends by comparing one number, the CRC-32
+over the final checksums of its 40 sessions, with a constant in the test. The
+host run prints that number for the same 40 seeds. So the three targets are
+shown to compute the same documents, not only each to agree with itself.
+
+---
+
+## 7. The conformance suite
+
+### 7.1 The file form of a recorded session
+
+`tests/data/xf/NAME.gxs`, text, one event a line, `#` starts a comment line.
+
+```
+%gus session 1
+type write                  write, calc or cards
+clients 3
+grant 1 cmt 100 131         client 1 may use comment ids 100 to 131
+o 1 0 02000141              client 1 applies this bare operation (hex); 0: flags
++ 0342                      ... the operation goes on (a line has at most 64 bytes of it)
+s 1                         client 1 sends what it has
+d                           the server takes one batch from its queue
+r 2                         client 2 receives its next message
+u 1                         client 1 undoes one step
+y 1                         client 1 redoes one step
+q                           everything is delivered until nothing is left
+= 5f0a99c1                  the checksum of every replica is this now
+n 2 3                       client 2 has had 3 notes so far
+x 1                         client 1 has given up a batch (a refusal) so far: 1
+```
+
+- Every session starts from the empty document of its type. What it needs is
+  made by its first operations.
+- Operations are the bare bytes that the client's editor made, in the client's
+  own style numbering; the names of styles above the built-in ones follow the
+  line as `w NUMBER NAME` lines when first used.
+- `=` is only valid after `q`.
+- Anything the replay does not expect is a failure: an operation that does not
+  apply, a `d` with an empty queue, a checksum that differs.
+
+### 7.2 How the three targets replay it
+
+Target tests have no access to `tests/data`. So a host tool,
+`tools/xfsess.py`, turns all `.gxs` files into one generated C file of
+`static const` byte tables (each at most 32 KB, a session that is longer is
+refused by the tool), and `tests/unit/t_xfconf.c` is compiled with it and
+replays every session on the real code. The same program runs on the host,
+under the DOS emulator and on the CMMC-68 emulator. The checksums in the files
+are those the host computed when the session was recorded; the two targets
+must arrive at the same ones.
+
+### 7.3 What the suite holds at the start
+
+- One session for each row of the tables in sections 1.5 to 1.7, written by
+  hand, small enough to read: two clients, the two operations, both orders of
+  arrival.
+- One session for each row of the table in section 4.
+- Undo after a remote change, for each type; an undo that comes out empty.
+- A refusal and its resync. A restart with a batch unacknowledged (3.5).
+- Every session the fuzzer has failed on.
+
+The checksum lines of hand-written sessions are filled in by running
+`t_xfconf` on the host with `--record`, after a person has read the resulting
+documents and found them right. A changed checksum in a later commit is a
+change of behaviour and must be explained in that commit.
+
+---
+
+## 8. Detached work and packets (SY-8, SY-16)
+
+### 8.1 One procedure for both
+
+A client that was cut off and comes back (SY-16), a client that stalled (3.2)
+or got STALE (3.4), a client that starts again (3.5), and a machine that
+exchanges packets (SY-8) all have the same task. There is a base: the last
+state both sides had. One side has made the operations `O` since, the other
+the operations `C`. `C` is the earlier in the order. Wanted are `C` as it
+applies after `O`, for this replica, and `O` as it applies after `C`, for the
+other.
+
+Done pair by pair this costs the product of the two lengths. The
+specification names the risk and the starting limit (a warning at 5,000
+operations or 30 days). 5,000 against 5,000 is 25 million transforms, hours on
+a 68010. So each type gets a way to make the two lists short first.
+
+### 8.2 Text: one operation from a map of changes
+
+`src/text/txmap.c`. It is `txblame.c` made general, and should share its piece
+list.
+
+- **The map** is a list of pieces of the text as it is now. A piece is either
+  kept from the base (`n` characters from position `from` of the base) or new
+  (`n` characters that the base did not have). A kept piece also has two masks:
+  the character attribute bits and the paragraph attribute bits that some
+  operation set on it. 16 bytes a piece, at most 2,048 pieces: one block of
+  32 KB.
+- **Feeding.** `tx_map_op(map, op, n)` is called with every operation of `O`,
+  in order, from the journal. An insertion makes or lengthens a new piece. A
+  deletion shortens or removes pieces. ATTR and PATTR split kept pieces at
+  their ends and set mask bits. Beside the pieces the map keeps the property
+  keys set (at most 64) and the ids of comments set, moved or removed (at most
+  1,000, two bytes each).
+- **Writing.** When all of `O` is fed, one pass over the pieces and the
+  document as it is now gives the operation for all of `O`, in bare form: a
+  RETAIN for a kept piece with empty masks; an ATTR or PATTR for a kept piece
+  with mask bits, with the value read from the document; a DELETE for the gap
+  between the `from` of one kept piece and the next; an INSERT for a new piece,
+  with text and attributes read from the document. Then a PROP for each key
+  with its value now, and a CMT for each comment with its value and range now,
+  or its removal.
+- **Cutting.** The result is emitted as operations of at most `DOC_OP_MAX`
+  bytes, cut between components, each further one starting with a RETAIN to
+  its first place as the ones before left the text. 40 KB of text typed while
+  detached are six operations.
+- **Too many pieces** (`GE_TOOBIG`): the operations are not merged. The
+  document falls back to the rule of whole files (8.6).
+
+The server makes `C` the same way from its journal and its document: the map
+is fed the batches after the client's revision. So the two sides are a handful
+of operations each, and `lists()` over them is a few dozen transforms of
+operations of up to 8 KB: some millions of cycles.
+
+The map must give the same result as applying the operations one by one. That
+is a test of its own: feed random operations, write the result, apply it to a
+copy of the base, compare checksums (step 9 of section 9).
+
+### 8.3 Coming back to a server (SY-16)
+
+The client has `own` (in memory, or rebuilt by 3.5) and, behind a SERVER `5`
+entry, the operations of the detached time in its journal.
+
+1. OPEN with `srv_rev` and the last `seq`. The server says which sequence
+   number it accepted last. If that is the batch in flight, drop it from `own`.
+2. **Text.** Feed a map with `own` and then the detached operations; write
+   `O`, into a spool file beside the journal if it is more than one operation.
+   The server sends `C` as one or a few operations made by its map (a form of
+   CATCHUP that ICD-10 must provide). Transform with `lists()`, `C` the
+   earlier. Apply what `C` has become, journaled as one REMOTE entry by the
+   author "others". Send what `O` has become as ordinary batches, one in
+   flight at a time; the ordinary rules hold for what arrives meanwhile.
+3. **Grid and record set.** Section 8.4.
+4. The undo and redo lists are emptied. The user sees the summary the
+   specification asks for: how many changes of his went in, how many of
+   others came, and the notes.
+
+A crash during the merge loses nothing: the journal still has the detached
+operations until the last batch of `O` is acknowledged, and 3.5 starts the
+merge again. For that the client writes SERVER `4` only when `own` is empty
+and the spool file is gone.
+
+### 8.4 Grid and record set: take back, apply, apply again
+
+For these types nearly all operations write a keyed value, and the later
+writer wins. So when `O` is the later side, an operation of `O` is changed only
+by those operations of `C` that change structure or delete: SHIFT, PERM,
+SHEET and `D`, `C`, `F`. They are few.
+
+1. Take `O` back: apply the inverses of the own operations since the clean
+   point, last first, from the journal (as in 3.6). Keep `O` in bare form in a
+   spool file, but with the "before" values of CELLS, `S` and `P` kept beside
+   them for step 4.
+2. Apply `C` as it comes from the server, untransformed. The server may send a
+   snapshot instead when `C` is long, together with the structure-changing
+   operations of `C` alone.
+3. Transform each operation of `O`, in order, against the structure-changing
+   operations of `C` with `lists()`, and apply it.
+4. **Conflicts.** Before an operation of `O` overwrites a value, compare the
+   value that is there with the "before" the operation had. If they differ, a
+   colleague changed it meanwhile: note it. These notes are the list "for
+   review" of the specification. The own value wins, being the later.
+5. Send the transformed `O` as batches.
+
+A refusal in step 3 (my detached row change against a colleague's) drops the
+undo step it belongs to and every later operation of `O` on that sheet, with a
+note for each. That is harsher than anything else in this design; open
+question 5.
+
+### 8.5 Memory of a merge
+
+| What | DOS | Remark |
+|---|---|---|
+| The map | up to 32 KB | Freed before the transforms start |
+| Two operations and their two results | 32 KB | While `lists()` runs |
+| `O` and `C` | On disk, in a spool file each, read one operation at a time | `sync/XXXXXXXX.gso` in the settings directory |
+
+So a merge needs up to 32 KB at a time beside the document. If that cannot be
+had, the document stays detached and the user is told to close something.
+
+### 8.6 Packets (SY-8)
+
+Today a packet carries records or whole files (`docs/formats/gsp.md`). Merging
+operations needs an order, and two machines have none. So:
+
+- **One machine keeps the order.** For each document of a pair, the machine
+  that gave the document its id (the one that sent it first) is the keeper. It
+  plays the server. The other plays a client. This is written into the state
+  file (`%keeper me` or `%keeper them`) and needs no choice by the user.
+- **A new kind of document in a packet, `'O'`.** A reader of today refuses a
+  packet with a kind it does not know, as `gsp.md` says it must. `gsp.md` gets
+  the layout in step 11. Its content:
+
+  | From the client machine | From the keeper |
+  |---|---|
+  | The keeper's revision it has merged last | Its revision now |
+  | Its batches that the keeper has not acknowledged, each with a sequence number. A batch is the work between two exports, written by the map (text) or as the operations themselves (grid) | The highest sequence number it has merged |
+  | | What the client machine lacks, as items in order: an operation list made by the map, then "your batches up to k are in", then a further list, and so on |
+  | | Grants of identifiers (1.8) |
+  | Style names; for Calc the formula code version | The same |
+
+- **The keeper merges** a packet by putting all its own operations since the
+  client's base first and the client's batches after them. It makes `C` with
+  its map at that moment, transforms, applies the client's batches, and
+  **stores `C` as it was** in its spool file for that peer: the next packet to
+  the client must carry exactly that list, and the document will have moved
+  on. Operations the keeper makes after the merge are a further list, made
+  when the next packet is written or the next one merged.
+- **The client machine merges** a keeper's packet as a client handles REMOTE
+  and ACK: each list is the earlier side against its unacknowledged batches
+  and its work since the last export.
+- **Exporting twice** before an answer comes is allowed: the second packet
+  carries both batches, and the keeper passes over the one it has.
+- **Record files stay with kind `'R'`** and today's merge by record, which
+  already gives each machine ids of its own and translates them. Moving them
+  to `'O'` would give merging by field; open question 6.
+- **Falling back.** The whole-file rule of today (kind `'F'`: the merging
+  machine's file stays, the other is put beside it as `NAME-1.EXT`) is used
+  when the map overflows, when the state file is lost, when the formula code
+  versions differ, and in a Lite build without `docsync.c`. Nothing is lost by
+  it; the user merges by hand.
+
+---
+
+## 9. Order of implementation
+
+Each step is one agent's work, ends with tests that pass on the host, and says
+what the targets run. Steps 2, 4 and 6 can go in parallel after step 1; 3, 5
+and 7 after their even neighbours.
+
+| # | Step | Files | Tests | Targets |
+|---|---|---|---|---|
+| 1 | `DocXf`, `DocTransform`, `bare`, `checksum`, `whole_steps` in `gusdoc.h`; `DOC_DERIVED`; `lists()` with its depth limit, over a toy type of the test (a register and a counter). The decision record for "no compose" | `src/doc/gusdoc.h`, `src/doc/docxf.c`, `docs/phase0/decisions.md` | `t_docxf.c`: lists of 0, 1, many; a side that becomes several; refusal passed up; depth limit | all three |
+| 2 | Text: `tx_op_bare` keeping the ranges of 1.5.4 (check and widen `mark_ends`); the walk of 1.5.2; splitting at `TX_OP_MAX` | `src/text/txxf.c`, `txcmt.c` | `t_txxf.c`: each cell of the table by hand; pairwise property on random pairs (100,000 host, 300 targets) | all three |
+| 3 | Text: keyed components, range moving with `kind_of`, the rule of 1.5.4 point 3; the text checksum by style names; style names on the way in and out | `txxf.c`, `txdoc.c` | `t_txxf.c` grows: comments, suggestions, properties, two numberings of styles | all three |
+| 4 | Records: grants in `recset.c` (`rec_grant`), the transform | `src/rec/recxf.c`, `recset.c` | `t_recxf.c`: table by hand, random pairs | all three |
+| 5 | Records: checksum; notes with lost values | `recxf.c` | as above | all three |
+| 6 | Calc: the bare form and `op_complete`; `DOC_DERIVED` on fix-ups in `caedit.c`; a test that formula code is the same bytes on the three targets | `src/calc/caop.c`, `caedit.c` | `t_calc_ops.c` grows; all Calc tests still pass | all three |
+| 7 | Calc: `ca_prop_addressed`; the transform; checksum; grants for sheets, names, numbered keys | `src/calc/caxf.c` | `t_caxf.c`: table by hand; random pairs of editor-made steps | all three |
+| 8 | `DocLink`: the events of 3.3, the server's side of 3.4 as a function the test calls, the undo and redo lists, journal version 4, resync | `docxf.c`, `docjrnl.c`, `docs/formats/gj.md` | `t_xffuzz.c` with the checks of 6.3, text first, then records, then grid; `make fuzz` | host; reduced run on both targets |
+| 9 | The map of changes | `src/text/txmap.c` | `t_txmap.c`: random operations against one-by-one application; overflow | all three |
+| 10 | Restart (3.5), the merge of 8.3 and 8.4, spool files | `src/doc/docsync.c` | `t_docsync.c`: a client detached for 500 operations against a server with 500; a crash at each stage | host; 50 against 50 on targets |
+| 11 | Packets of kind `'O'`; keeper; grants in packets; fall-back | `src/sync/`, `docs/formats/gsp.md` | `t_sync.c` grows: two machines, both edit, packets cross, twice exported | all three |
+| 12 | Recorded sessions: `tools/xfsess.py`, `t_xfconf.c`, the first sessions of 7.3; the benchmark `tests/bench/b_xf.c` (three clients and a server in one process, cycles for each batch); overlay placement and `make smoke-dos` | `tools/`, `tests/`, `tools/mk/ovl.mk`, `ovl.hot` | the suite; the figures of 5.1 replaced by measured ones in this file | all three |
+
+Steps 1 to 7 touch no running feature: a document that is not attached never
+calls a transform. Step 6 changes Calc's operations and is the one with a risk
+for what exists; it must keep every Calc test and the journals of 0.2.0
+readable (a full operation without `CO_BARE` is what it was).
+
+The transport, logins, presence and `gusd` itself (SY-10 to SY-15) are not
+part of this plan. Step 8 gives them the two functions they call: "a message
+came for this document" and "the server got this batch".
+
+---
+
+## 10. Open questions for the owner
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | Two row, column, sheet or sort commands on one sheet at the same moment: refuse the later (as designed), or transform them all? | Refuse. Transforming them needs a second copy, without a model, of the code that moves notes, rules, charts and hidden rows. The cost of refusing is one repeated command in a rare case. Revisit if G3 testers meet it often |
+| 2 | Identifiers from grants, so that adding a sheet or a name while detached can fail when the grant is used up? | Yes. The other way is renumbering inside the transform, which touches every later operation and every field that holds an id. Make the grants generous (1,024 record ids) |
+| 3 | Undo under co-editing reaches back 8 KB of history on DOS and 32 KB elsewhere, less than standalone | Accept. It is bounded memory, and it is what makes "never removes a colleague's work" cheap. The bound can be a setting |
+| 4 | A refused batch takes with it what the user did in the second or two after it | Accept for Phase 3. The finer way (take back only the refused step) is possible later with the same journal |
+| 5 | Detached work on a workbook whose rows a colleague changed meanwhile: drop my row change and my later changes on that sheet (as designed), or keep the whole workbook beside the shared one as `NAME-1`? | Ask the user at merge time, with the count: "12 of your changes on sheet Costs cannot be merged. Keep your copy as Costs-1, or drop them?" Default: keep the copy |
+| 6 | Record files in packets: stay with today's merge by record, or move to operations and merge by field? | Stay for Phase 3. It works and is tested. Move when shared record stores (SY-17) are built, which need the transform anyway |
+| 7 | A table in a text where one user adds a column while another adds a row ends with one short row | Accept; the model allows it and the user sees it. A repair pass after a remote operation is possible later |
+| 8 | Calc clients whose formula code version differs from the server's open workbooks read-only | Accept. The other way is formula text on the wire and a compile on every replica for every remote cell: slow on the 68010 |
+| 9 | Replicas may hold properties, and records without a sort, in different order, so two clients' saved files of one document can differ in the order of header lines or records | Accept, and have views of a shared record set always order by id where nothing else decides. Say so in `grf.md` |
+| 10 | Messages of section 4: the loser is told in the status line and the lost value is kept in a list of 32 | Accept; the wording is the owner's |
+| 11 | The server refuses to transform a batch that is more than 256 batches behind and makes the client merge instead | Accept. It keeps a server on a CMMC-68 from doing one slow client's work while four others wait. The number is a starting value |
+
+---
+
+## 11. What was checked, and what is argued on paper
+
+Checked with throwaway models in Python (not in the repository). A model is
+not the C code; it shows that the rules converge, not that an implementation
+will.
+
+| Rule | How | Result |
+|---|---|---|
+| The walk of 1.5.2 with its tie rule and the later-wins rule for attribute bits | 300,000 random pairs on random small texts; the property of 1.1 | No failure |
+| Ranges: 1.5.4 | The same pairs with three ranges moved by the model's own rules (`widen`, `moved`) | No failure with the three points. Without point 1: 7.7 of 100 pairs fail. With "inside only" for point 2: 5 of 100 |
+| The client and server of section 3 with lists, 2 to 5 clients, random delays | 20,000 sessions, 160,000 batches | No failure after point 3 of 1.5.4 was added; 11 of 100 sessions failed before. That point came from this run |
+| The undo list of 2.2 | The same sessions with undo as 1 step in 10 | No failure: every undo applied, all replicas equal |
+| Grid: CELLS, row SHIFT as the editor makes it (emptying, SHIFT, NAME fix-ups), NAME; the emptying in front, the adjusted NAME behind, fix-ups losing ties; `lists()` | 250,000 random pairs of steps on one sheet of 10 rows | No failure. Without the emptying: an invalid shift. Without the NAME behind: 4.5 of 100 fail. The run also found that an emptying must not get an emptying of its own: the lists never ended |
+
+Argued on paper only:
+
+- Everything about records (the rules are keyed and simple, but nothing ran).
+- Grid: columns, COLS, PERM, SHEET, PROP, formulas and `fm_code_adjust`,
+  several sheets, the refusals and the resync.
+- The joining rule for suggested insertions in range moving, and `kind_of`.
+- Splitting a result at `TX_OP_MAX`.
+- The restart of 3.5, the map of 8.2, the merges of 8.3 and 8.4, packets.
+- Every cost figure in section 5.
+
+Not settled here, and named where they come up: array formulas against shifts
+(1.6.4); whether `ca_st_permute` changes formula code (1.6.4); the exact list
+of Calc property keys that hold addresses (1.6.3); whether formula code is the
+same bytes on all targets (1.6.2); the ICD-10 messages for grants, notes, NAK,
+STALE, named versions and a catch-up made by the map, which this design needs
+but does not lay out.
