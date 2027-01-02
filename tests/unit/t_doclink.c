@@ -731,18 +731,21 @@ static void t_journal_mode(void)
     xf_close();
 }
 
-/* A server that ends without saving: the batches are in the journal. */
+/* A server that ends without saving: the batches since the last save are in the
+ * journal. */
 static void t_served_close(void)
 {
     DocOpenInfo info;
     char path[16];
 
     start(1);
+    gus_fmt(path, sizeof path, "server.%s", xf->type->ext);
+    /* It has been saved since; the batch comes after that. */
+    CHECK_EQ(doc_save(xf_d), GE_OK);
     CHECK_EQ(put(0, 0, "ab", 0), GE_OK);
     settle("ab");
     doc_srv_close(xf_s);
     doc_close(xf_d);
-    gus_fmt(path, sizeof path, "server.%s", xf->type->ext);
     CHECK_EQ(doc_open(&xf_d, xf->type, path, 0, &info), GE_OK);
     CHECK(info.recovered);
     CHECK_EQ(doc_srv_open(&xf_s, xf_d, &xf_sv_host, NULL, 1), GE_OK);
