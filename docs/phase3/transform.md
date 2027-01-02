@@ -1622,10 +1622,10 @@ Checked with the C code:
 |---|---|---|
 | Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models and checksums compared | Three rows were changed (1.7.2), and a `C` had to record what it deletes (1.7.1). Since then no failure |
 | Grid, the C code: all of 1.6.3 with steps as the editor makes them (one to three on each side, steps taken back among them), several sheets, formulas across them, arrays, names, rules, charts, hidden rows | `tests/unit/t_caxf.c`: 100,000 random pairs on each run on the host, 300 on each target; once 3,000,000 more with six other seeds, half of them on a grid of 9 rows and 5 columns, and 1,000,000 after the refusal of rules that name another sheet. Checksums after both orders, the inverses of all that was applied, and recalculated values of every eighth pair | No failure is left. 17 of 100 pairs are refused, which says more about the generator than about people: every rule it makes names the sheet Two. It was 9 before rules and tools that name another sheet were refused. For those a second check: a what-if table still looks at the cells it was made for. Found and repaired: the cell written twice (1.6.4). Found by reading before: sorts against rows, names on a sheet that goes, formulas a SHEET does not adjust |
+| Client, server, undo, resync, journal (sections 2 and 3) | `t_xffuzz.c`, `make fuzz`, 35 minutes for each type on the host after the last repair | No failure is left: text 258,026 sessions with 22 million changes, records 393,172 with 34 million, Calc 757,787 with 65 million. Once in 300,000 sessions of Calc an edit left a part of an array without its array: a fault of the editor that 0.2.0 has, too, repaired |
 
 Argued on paper only:
 
-- Grid: the resync, and batches longer than three steps on each side.
 - The joining rule for suggested insertions in range moving, and `kind_of`.
 - Splitting a result at `TX_OP_MAX`.
 - The restart of 3.5, the map of 8.2, the merges of 8.3 and 8.4, packets.
