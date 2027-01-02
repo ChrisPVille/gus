@@ -520,3 +520,9 @@ A general rule, for what exists and for all that Phase 3 adds:
 - **Calc's function helper opens later,** not at the first letter of a function: after a pause in typing, or on its key. Someone who types a formula he knows never loads its texts (19 KB on DOS, which drove out what Enter needs: 8 overlay loads for `=MAX(B2,B3)`). The texts stay whole.
 - **The message for changes the server did not keep** is "YOUR LAST 3 CHANGES WERE DROPPED: bob also edited content" (the owner's words; neither "taken back" nor "undone"). "B7 WAS OVERWRITTEN by bob (yours was: 1,250)" stands.
 - **The second UX review** ([UX-OBSERVATIONS-2.md](../UX-OBSERVATIONS-2.md)) gets the architect's recommendation on every entry for the owner to mark. UX2-159 (characters outside Windows-1252 vanish when typed) is hard within the platforms' limits and gets its options laid out.
+
+## The second UX review: a fix pass; typed characters are kept (owner, 2027-01-02)
+
+- The 31 entries of [UX-OBSERVATIONS-2.md](../UX-OBSERVATIONS-2.md) recommended "Do now" are repaired in one pass, but UX2-025 (marked letters on the Desk), which waits for the owner's word because it replaces behaviour he accepted in the first review.
+- **A typed character that GUS cannot store is kept as `{u+0141}`,** as a pasted one already is; the user is still told on the last line. This replaces "nothing is inserted until step 8" of the character plan.
+- The character plan for later must take these up: what was kept as `{u+....}` becomes the character itself when the program learns it, in every file, with nothing lost on the way. The owner: this is one of the most important and tricky parts to get right for productivity software across old platforms, given that none has Unicode of its own and they cannot even agree on what they can show.
