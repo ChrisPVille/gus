@@ -376,8 +376,13 @@ called **fix-ups** below.
 #### 1.6.2 Changes to the operations that must come first
 
 1. **A bare form.** `CO_BARE` (0x40) in the first byte: CELLS, SHEET, NAME,
-   COLS and PROP then hold only "after". `op_complete` reads the model and
-   writes the full form, as it does for text. SHIFT and PERM hold nothing of
+   COLS and PROP then hold only "after", and looks are numbered without those
+   of "before". `op_complete` reads the model and
+   writes the full form, as it does for text. A bare operation never has
+   `CO_REV`: what goes back is turned round when it is made bare.
+   A replica where the cells had long contents can need more than
+   `DOC_OP_MAX` bytes, or 40 looks, for the full form: `GE_TOOBIG`. Step 8 has to
+   cut such a CELLS or COLS in two before it applies it (3.3). SHIFT and PERM hold nothing of
    the model and are their own bare form. Editors may go on building full
    operations; `DocType.bare` drops "before".
 2. **`DOC_DERIVED`**, a new flag of `doc_apply()` (0x04) and of a journal entry
@@ -385,6 +390,9 @@ called **fix-ups** below.
    fix-up loses every tie against an operation that is not one (below).
 3. **Whole steps.** A new member `u8 whole_steps` of `DocType`, 1 for Calc and
    for record sets: a batch never ends inside an undo step. Text has 0.
+   Not derived are the cells and names that `ca_move()` changes: moving cells
+   says nothing else about where they were, and a helper that lost against the
+   second of two moves would leave formulas that point to neither place.
 4. **Formula code.** CELLS holds compiled code, which is "private to this
    version of the library". So: the HELLO of ICD-10 carries `fm_code_version()`
    and a client whose number differs from the server's opens Calc documents
@@ -392,6 +400,16 @@ called **fix-ups** below.
    test must prove that (step 6 of section 9). If it is not, the wire form of a
    cell carries the formula's text instead, and this document's cost figures
    for Calc no longer hold.
+
+   Found (step 6): the code is the same bytes on the host, on DOS and on
+   CMMC-68, whatever the size of an int, the order of bytes or the FPU
+   (`t_code_bytes` in `tests/unit/t_calc_ops.c`) **within one edition**. The
+   Lite edition has another version of the code, because it has fewer
+   functions: the numbers of the second table of functions (`fmmore.c`) are
+   places in that table. By the rule above a Lite client therefore opens every
+   workbook of a Full server read-only. What differs, what it costs to change
+   and what becomes unreadable then is in 1.6.4; the decision is the owner's
+   (section 10, question 12).
 
 #### 1.6.3 Every pair
 
@@ -402,12 +420,13 @@ later one's value is then the last written on every replica.
 
 | Pair | Result |
 |---|---|
-| CELLS, CELLS | For a cell both write: later wins, `a` drops that cell. Noted (section 4) unless both write the same. Other cells stay |
-| CELLS, SHIFT on the cells' sheet | Rows or columns of the cells are moved as `ca_st_shift` moves them. Formula code in the operation is adjusted with `fm_code_adjust`, the very function `apply_shift` runs on the cells of a workbook. A cell in a deleted row or column, or pushed off the sheet, is dropped and noted. **The SHIFT gets a CELLS in front of it that empties those cells** on the replica that already has them. A cell that was itself an emptying needs none |
+| CELLS, CELLS | For a cell both write: later wins, `a` drops that cell; a fix-up loses against one that is not. Noted (section 4) unless both write the same. Other cells stay. Refuse if only one of the two cells belongs to an array formula, or they belong to arrays of different sizes, and neither is a fix-up: an array with a hole would be left |
+| CELLS with a formula that is not compiled yet (`CE_SOURCE`) against SHIFT, SHEET, NAME, or a PERM that moves it | Refuse: what it refers to is not known. Editors compile first, so this is rare |
+| CELLS, SHIFT on the cells' sheet | Rows or columns of the cells are moved as `ca_st_shift` moves them. Formula code in the operation is adjusted with `fm_code_adjust`, the very function `apply_shift` runs on the cells of a workbook. A cell in a deleted row or column, or pushed off the sheet, is dropped and noted. **The SHIFT gets a CELLS in front of it that empties those cells** on the replica that already has them. A cell that was itself an emptying needs none. The same CELLS writes each formula anew that the opposite shift would not bring back (a reference that dies), as it will be after that: otherwise the inverse of the SHIFT is not exact on that replica. Refuse if the SHIFT cuts an array formula that the CELLS writes (1.6.4) |
 | CELLS on another sheet, SHIFT | Only the formula code is adjusted |
-| CELLS, SHEET that deletes the cells' sheet | The cells are dropped and noted. The SHEET gets an emptying CELLS in front. Code on other sheets is adjusted with `FM_ADJ_DELSHEET` |
+| CELLS, SHEET that deletes the cells' sheet | The cells are dropped and noted. The SHEET gets an emptying CELLS in front. Code on other sheets is adjusted with `FM_ADJ_DELSHEET`, and the SHEET gets a CELLS in front that writes those formulas, too: unlike a SHIFT, a SHEET does not change formulas itself |
 | CELLS, SHEET otherwise | Both stay |
-| CELLS, PERM, cell inside the sorted rows and columns | The cell's row becomes the row its old row went to. Code is treated as `ca_st_permute` treats the code of a cell it moves |
+| CELLS, PERM, cell inside the sorted rows and columns | The cell's row becomes the row its old row went to. Its code stays as it is, as in `ca_st_permute`. Refuse if the cell is of an array formula, or if a reference would leave the sheet; the sort commands refuse both, too |
 | CELLS, NAME or COLS or PROP | Both stay |
 | SHIFT, SHIFT on one sheet | Refuse |
 | SHIFT, SHIFT on two sheets | Both stay |
@@ -415,11 +434,17 @@ later one's value is then the last written on every replica.
 | SHIFT, NAME with a range on that sheet | The NAME's range is adjusted with `fm_range_adjust`; gone: the name becomes undefined. **The SHIFT gets that adjusted NAME behind it** if it differs, so the replica that had the old NAME gets the new one |
 | SHIFT of columns, COLS on that sheet | Column numbers are moved. A column that is deleted is dropped; the SHIFT gets a COLS in front that resets it |
 | SHIFT of rows, COLS | Both stay |
-| SHIFT, PERM on that sheet | If the shifted rows lie wholly above the sorted rows, or the shifted columns wholly beside c0 to c1, the PERM's rows or columns are moved. If they lie wholly below or behind: both stay. Otherwise refuse |
+| SHIFT of rows on any sheet, PERM | Refuse (below) |
+| SHIFT of columns on that sheet, PERM | If the shifted columns lie wholly in front of c0 to c1, the PERM's columns are moved. If they lie wholly behind: both stay. Otherwise refuse |
+| SHIFT of columns on another sheet, PERM | Both stay |
 | SHIFT, PROP of that sheet whose key holds addresses | Refuse. This holds for a fix-up PROP of another batch too. The fix-ups of a SHIFT are in its own batch and never meet it in a transform |
+| SHIFT, PROP of another sheet that names cells by a sheet: its key holds addresses, is not that of a note or a chart, and the value has a `!` | Refuse, on whatever sheet the SHIFT is, a fix-up too. The value holds the name of a sheet and the transform knows only numbers, so it cannot tell whether that sheet is meant |
 | SHIFT, other PROP | Both stay |
 | SHEET, SHEET | Refuse |
-| SHEET that deletes, NAME or COLS or PROP or PERM on that sheet | The other one is dropped and noted. For NAME, COLS and PROP the SHEET gets an operation in front or behind that makes the replica which has them as the deleting editor would have left them: the name undefined, the column reset, the property removed |
+| SHEET, PROP that names cells by a sheet (as above), on any sheet but one that goes | Refuse, a fix-up too. This holds for a new sheet as well: a bare SHEET has a place and a name, which does not say whether the sheet was there before |
+| SHEET that deletes, COLS or PROP on that sheet | The other one is dropped; a PROP is noted. The SHEET gets an operation in front that resets the column or removes the property. Refuse for a PROP with the key "" (a line of the file that was not understood): there may be several, and none can be named |
+| SHEET that deletes, NAME with a range on that sheet | The NAME is not dropped but says "not defined", and so does a NAME behind the SHEET. Dropped, it would leave the name as it was before on one replica, where it may have been on another sheet, and without its text, which formulas show |
+| SHEET that deletes, PERM on that sheet | The PERM is dropped and noted. The SHEET stays as it is |
 | NAME, NAME, same number | Later wins. A fix-up loses against one that is not |
 | COLS, COLS | For a column both set: later wins. Not noted |
 | PERM, PERM on one sheet, rows and columns overlapping | Refuse |
@@ -427,10 +452,25 @@ later one's value is then the last written on every replica.
 | PROP, PROP, same sheet and key | Later wins. A fix-up loses against one that is not. Noted if neither is a fix-up |
 | Any other pair | Both stay |
 
+Helpers, that is the operations a SHIFT or a SHEET gets in front or behind, are
+`DOC_DERIVED`. One in front takes over the `DOC_JOIN` of its operation, which
+then has `DOC_JOIN` itself.
+
+Why a sort and rows in or out never go together, not even far apart or on two
+sheets, as an earlier version of this table had it: relative references keep
+their distance in a sort, but what a shift does to a reference depends on the row
+that it points to. The smallest example: B8 has `=B4` (four rows up). One user sorts
+rows 5 to 8 so that row 8 comes to row 5; the other inserts a row at 3. The
+sort first: the formula is in B5 and points to B1, the shift makes that B6,
+still pointing to B1. The shift first: the formula is in B9 and points to B5; the
+sort takes it to B6, and it points to B2. With `=Two!B4` the same happens when the
+row is inserted on the sheet Two. To let both through, the PERM would have to
+carry the rows of all shifts it has met and adjust formulas by them: a
+second adjustment in `ca_st_permute`. Columns do not have the problem.
+
 "A key that holds addresses" is decided by one new function
 `ca_prop_addressed(key)`. It is true for every key of a sheet except a list of
-keys that are known to hold none; the list is made from `caedit.c`
-(`adjust_props`), `ca_rule.h`, `ca_chart.h` and `ca_more.h`. An unknown key
+keys that are known to hold none; the list is in 1.6.4. An unknown key
 counts as holding addresses.
 
 Why fix-ups lose ties: a fix-up is the editor's old value moved to new rows.
@@ -443,15 +483,116 @@ texts in six private formats. Moving those texts inside a transform would mean
 a second copy of that code without a model. A refusal costs the loser one
 command, which is taken back with a message (section 4).
 
-#### 1.6.4 What is not settled for the grid
+#### 1.6.4 What the code says
 
-- **Array formulas.** The editor refuses a shift that cuts an array
-  (`ca_array_cut`). A transform could produce that cut. Until `caarr.c` has
-  been read for it, the rule is: a CELLS that writes an array formula and a
-  SHIFT or PERM on the same sheet refuse each other.
-- **`ca_st_permute` and formula code.** The row for CELLS against PERM assumes
-  that a moved formula keeps its bytes. If the function adjusts them, the
-  transform must do the same. The fuzzer decides.
+Settled by reading and by the random pairs of `t_caxf.c` (step 7).
+
+- **Array formulas.** Each cell of an array tells its place: the first has the
+  size (`OP_MATRIX`), the others how far they are from it (`OP_PART`), and no
+  adjustment touches these numbers. So an array that moves as a whole stays
+  right, and so does one that is deleted as a whole. A SHIFT refuses a CELLS only if
+  it would cut an array that the CELLS writes: at its first row or column,
+  behind the last one it deletes, or where an insertion pushes cells off the
+  sheet. That is the editor's own rule (`ca_array_cut`), decided from the cells of the
+  operation alone. A PERM refuses a cell of an array inside the sorted range, as
+  `ca_permute` does.
+- **`ca_st_permute` does not change formula code.** It copies the bytes: the
+  references keep their distances.
+- **Property keys without addresses**: `header`, `footer`, `page`, `lines`,
+  `protect`, `link`, `freeze`, `calc`, `history`. With addresses: `print`,
+  `titles`, `filter`, and the numbered ones `chart`, `note`, `valid`, `cond`,
+  `sift`, `group`, `cross`, `whatif`, `query`, `hide` and `fold`.
+- **Formula code is the same bytes on all targets, within one edition**: 1.6.2,
+  point 4.
+- **One CELLS may write a cell twice.** The last time counts, and a helper must not
+  bring back an earlier one. The random pairs found that.
+
+What converges and is still not good:
+
+- A formula, rule or tool that points to cells which a colleague moves (cut and
+  paste) at the same moment points to the old place. A move is a CELLS with
+  fix-ups; there is no operation that says "moved".
+- A formula with a name that a colleague defines at the same moment stays
+  `#NAME?` until it is entered again.
+- Two users who define the same new name at the same moment get two numbers
+  with one text. Formulas find the lower one. Step 8 can do better: 3.4.
+
+The refusal for rules and tools that name cells of another sheet: without it the
+replicas converge, but the rule looks at the old address, or at a sheet that is
+not called so any more. It is refused more often than needed:
+
+- A cross table, a what-if table and a query always write the sheet, even their
+  own.
+- Fix-ups count, since a fix-up knows only the change of its own step. So in a
+  workbook with a rule on One that names Two, a row put into Two and a row put
+  into a third sheet at the same moment are refused, which are let through
+  otherwise.
+- An undo that brings such a rule back is a PROP like any other. A colleague's
+  new row on any sheet since makes it impossible (2.2).
+
+Notes and charts
+are left out: the cells of a chart are on its own sheet, and a `!` in a note or a
+title is text.
+
+**Formula code of the Lite edition (question 12).** What is now:
+
+| Functions | Table | Number in Full | Number in Lite |
+|---|---|---|---|
+| The first 126 | `builtin[]` in `src/form/fmfunc.c`, no `#if` | 0 to 125 | the same |
+| `IF` | `fm_if_def` | `FN_IF` | the same |
+| ACOSH to SLOPE, 55 functions | `more[]` in `src/form/fmmore.c`, within `#ifdef GUS_FULL` | 126 to 180 | none |
+| SUBTOTAL | `more[]`, outside of the `#ifdef` | 181 | **126** |
+| SUMIFS to YEARFRAC, 8 functions | `more[]`, within `#ifdef GUS_FULL` | 182 to 189 | none |
+| SPARK | `src/calc/cafunc.c`, which is in `FULLONLY` of `tools/mk/full.mk`; `ca_func_add()` | 190 | none |
+
+- So one number differs, that of SUBTOTAL, because the number is
+  `MORE_FIRST` plus the place in a table that is shorter in Lite. The other 64
+  functions have no number in Lite: their name is compiled as `OP_BADFUNC`.
+- `fm_code_version()` is a checksum of `CODE_VERSION` and all names in the
+  tables: 50825 in Full, 35997 in Lite. Both are the same in 0.2.0-alpha1,
+  0.2.0-alpha2 and now. Even with one number for SUBTOTAL the versions would
+  differ.
+
+What one version for both costs. Recommended: Lite keeps the whole rows of
+`more[]`, and those it does not have give `#NAME?` in place of a call.
+
+- On DOS 63 rows of 17 bytes, 1,071 bytes, in the overlay section of `fmmore`,
+  nothing resident; and a row for SPARK in a file that Lite has. The names
+  are needed in any case: a Lite replica that gets `OP_FUNC 127` from a colleague
+  has to show and save `ADDRESS(...)`. The counts and flags are needed to
+  compile such a formula as Full does.
+- Small changes in `fmmore.c` (a function "not in this edition"), in
+  `fmeval.c` (the error) and in the list of functions in the help, which must
+  not offer them.
+- The numbers and the checksum of Full stay as they are. Those of Lite become
+  those of Full: 50825.
+- Only `MORE_FIRST` 181 for Lite would cost nothing and is not enough: the code
+  would still have functions that Lite can neither name nor save.
+- It also repairs something: code of Lite with `OP_BADFUNC` for ADDRESS would stay
+  `#NAME?` on a Full replica. With the rows it is `OP_FUNC 127` on both.
+
+What becomes unreadable, if Lite changes from 35997 to 50825:
+
+| What | After the change |
+|---|---|
+| A saved `.gc` of Lite 0.2.0 | Nothing is lost. `%code` is another, so its compiled groups are not used and the formulas are compiled from their text (`gc.md`; 61,000 to 140,000 cycles each on the CMMC-68), once, until the next save. The same happens today whenever Full opens a file of Lite, or Lite one of Full |
+| The journal of Lite 0.2.0, work that was not saved when the program or the machine stopped | Lost for the document: each CELLS has the version, also one without a formula, and `apply` gives `GE_VERSION`. The replay stops at the first one. The workbook opens as it was saved, with what came before that entry, and the journal is kept aside under another name, with the message for that |
+| A save of Lite 0.2.0 that was interrupted between its two stages (DR-18) | The same: the file as it was before that save |
+| Earlier versions (History, only in Full) across entries that Lite 0.2.0 wrote | Cannot be shown. Full cannot show them today either |
+| Undo | Not affected: it does not reach back past the opening of the document |
+| Files and journals of Full 0.2.0, on the host and on CMMC-68 | Nothing changes |
+| Texts, slides, record files and notes of both editions | Nothing changes: they hold no compiled formulas |
+
+So what is lost is unsaved work of a workbook on DOS, if the program stopped
+without saving under 0.2.0 and a later version is installed before the workbook
+was opened again. The release notes of 0.2.0-alpha2 asked for the same care
+("save and close all documents before upgrading"). If that is not good
+enough, `apply` can take version 35997 and read number 126 as 181: a
+walk through the code of each cell in `caop` and, in the journal, no other change.
+A guess: 100 to 200 bytes of overlay code.
+
+The change has to be made before the first release that shares workbooks: after
+that the versions are on the wire.
 
 ### 1.7 Record set
 
@@ -551,6 +692,9 @@ server, new identifiers are taken from a grant.**
   ("No more new records can be added until this copy has been connected").
 - The allocation functions named above take a number from the grant when the
   document has one, and do what they do today otherwise.
+- Calc: `ca_grant()` and what is with it in `ca_int.h`. Each number is given out
+  once, also when the command is cancelled or taken back; the numbers of
+  properties must be free on all sheets.
 - Record sets (built): `rec_grant_only()`, `rec_grant()` and `rec_grant_left()`
   in `gusrec.h`; up to four ranges; `GE_NOIDS` when they are used up. One import
   (`RecBulk`) takes all its ids from the largest range and never from two,
@@ -725,7 +869,10 @@ applies the first one from others:
    a reload from the snapshot: the flag is not in the file. Operations that were
    journaled before that do not go to others as they are; work done before the
    document was shared goes as the snapshot.
-2. Give `DocXf` a `kind_of` that looks in the document first, then in both
+2. Calc: the workbook must be made, or `ca_func_add()` called, before anything
+   calls `fm_code_version()` for the HELLO of ICD-10. It adds SPARK, and the
+   version is worked out once, at the first call (1.6.2, point 4; question 12).
+3. Text: give `DocXf` a `kind_of` that looks in the document first, then in both
    lists with `tx_op_cmt_flags()` (1.4, 1.5.3): a comment can be made by an
    operation of a list that this replica has not applied yet.
 
@@ -769,6 +916,12 @@ each operation `x`, in order:
    listeners move cursors and selections as they do for any operation. A note
    about a deleted record has only its id, so look up its name before this
    (1.7.4). If `x` does not fit (`GE_TOOBIG`, 1.7.3), resync (3.6).
+   Not so if it is `complete()` that says `GE_TOOBIG` of a bare CELLS or COLS of
+   Calc: then only its full form is too long, because here the cells hold more
+   than they did where it was made (1.6.2, point 1). Cut it in two between
+   two cells, complete and apply the halves one after the other, the second
+   with `DOC_JOIN`, and cut again if needed. The operation as it is counts for the
+   lists and the wire.
 4. Append it to the undo list as `R`, and to the redo list if that is not
    empty.
 
@@ -798,7 +951,12 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
    changed: operations are applied only after all of them were transformed and
    checked (`tx_op_validate` and the like), and if one fails to apply all the
    same, those before it are taken back with their inverses. `GE_TOOBIG`
-   (1.7.3) is such a failure: the whole batch counts as refused.
+   (1.7.3) is such a failure: the whole batch counts as refused. But a bare
+   CELLS or COLS whose full form is too long is cut in two, as in 3.3.
+   Calc, open for this step: a NAME whose text another number already has. Two
+   users have defined the same new name at the same moment, each with a number
+   of a grant, which the transform cannot see (1.6.4). Recommendation: NAK, "NAME
+   has just defined rate, too"; only the server needs to look.
 5. Apply each operation (completed against the server's model), journal the
    batch as revision `n + 1` with author and time.
 6. ACK to `c`; REMOTE to every other client of the document, with the
@@ -876,7 +1034,7 @@ go), each with the lost value so that it can be put back by hand.
 | A user types into a cell's edit line while another writes the cell | Nothing is lost yet: the edit line is not an operation. The cell shows the colleague's value behind the line | In the status line while the line is open: "NAME has changed this cell. Enter replaces it" |
 | One deletes a row or column, another writes into it | The deletion wins. The written cells are dropped | "Row 7 was deleted by NAME. Your entry in B7 was not kept (was: 1,250)" |
 | One deletes a sheet, another changes it | The deletion wins | "Sheet Costs was deleted by NAME. 3 of your changes were not kept" |
-| Two row, column, sheet or sort commands on one sheet at the same moment; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "NAME changed the rows of this sheet at the same moment. Your last 2 changes were taken back. Please make them again" |
+| Two row, column, sheet or sort commands on one sheet at the same moment; a sort on any sheet and rows in or out on any; a rule, a cross table, what-if table or query that names cells of another sheet, and rows, columns or a sheet changed anywhere; parts of one array formula changed in two ways; a note, rule, chart or hidden-row change on a sheet whose rows or columns change at the same moment | The later is refused and taken back (section 3.6) | "NAME changed the rows of this sheet at the same moment. Your last 2 changes were taken back. Please make them again" |
 | One deletes a record, another changes it | Delete beats update (specification) | "The card Ada Lovelace was deleted by NAME. Your change of Phone was not kept (was: 555 0100)" |
 | Two change one field of one record | The later wins | "Phone of Ada Lovelace: NAME's entry replaced yours (was: 555 0100)" |
 | Two change the fields of a record set at the same moment | The later is refused | "NAME changed the fields at the same moment. Your change was taken back" |
@@ -980,7 +1138,7 @@ Sizes are guesses from files of similar content.
 | File | Holds | Size, guess | Section in `tools/mk/ovl.mk` |
 |---|---|---|---|
 | `src/text/txxf.c` | Text transform, `tx_op_bare` | 4 KB | With `txop`: a REMOTE for a text arrives while the editor's sections are loaded |
-| `src/calc/caxf.c` | Grid transform | 5 KB | With `caop`, not with `caop_h`: it is not needed for a key |
+| `src/calc/caxf.c`, `cabare.c` | Grid transform, checksum, grants; the bare forms | 12.9 KB, measured | One section of their own. With `caop` they made every opened workbook push other sections out of the area: 52 to 54 loads for the Calc part of `make smoke-dos` and not 50 |
 | `src/rec/recxf.c` | Record transform | 1.5 KB | With `recop` |
 | `src/doc/docxf.c` | `lists()`, `DocLink`, the events of 3.3, the undo list | 5 KB | A section of its own. The three functions that run for a typed key (append to `own`, append `U`, send) go into `tools/mk/ovl.hot` |
 | `src/doc/docsync.c` | Restart (3.5), resync (3.6), the merge driver (8) | 4 KB | A section of its own; never needed for a key |
@@ -1328,7 +1486,7 @@ and 7 after their even neighbours.
 | 3 | Text: keyed components, range moving with `kind_of`, the rule of 1.5.4 point 3; the text checksum by style names; style names on the way in and out | `txxf.c`, `txdoc.c` | `t_txxf.c` grows: comments, suggestions, properties, two numberings of styles | all three |
 | 4 | Records: grants in `recset.c` (`rec_grant`), the transform | `src/rec/recxf.c`, `recset.c` | `t_recxf.c`: table by hand, random pairs | all three |
 | 5 | Records: checksum; notes with lost values | `recxf.c` | as above | all three |
-| 6 | Calc: the bare form and `op_complete`; `DOC_DERIVED` on fix-ups in `caedit.c`; a test that formula code is the same bytes on the three targets | `src/calc/caop.c`, `caedit.c` | `t_calc_ops.c` grows; all Calc tests still pass | all three |
+| 6 | Calc: the bare form and `op_complete`; `DOC_DERIVED` on fix-ups in `caedit.c`; a test that formula code is the same bytes on the three targets | `src/calc/cabare.c`, `caop.c`, `caedit.c` | `t_calc_ops.c` grows; all Calc tests still pass | all three |
 | 7 | Calc: `ca_prop_addressed`; the transform; checksum; grants for sheets, names, numbered keys | `src/calc/caxf.c` | `t_caxf.c`: table by hand; random pairs of editor-made steps | all three |
 | 8 | `DocLink`: the events of 3.3, the server's side of 3.4 as a function the test calls, the undo and redo lists, journal version 4, resync | `docxf.c`, `docjrnl.c`, `docs/formats/gj.md` | `t_xffuzz.c` with the checks of 6.3, text first, then records, then grid; `make fuzz` | host; reduced run on both targets |
 | 9 | The map of changes | `src/text/txmap.c` | `t_txmap.c`: random operations against one-by-one application; overflow | all three |
@@ -1362,6 +1520,7 @@ came for this document" and "the server got this batch".
 | 9 | Replicas may hold properties, and records without a sort, in different order, so two clients' saved files of one document can differ in the order of header lines or records | Accept, and have views of a shared record set always order by id where nothing else decides. Say so in `grf.md` |
 | 10 | Messages of section 4: the loser is told in the status line and the lost value is kept in a list of 32 | Accept; the wording is the owner's |
 | 11 | The server refuses to transform a batch that is more than 256 batches behind and makes the client merge instead | Accept. It keeps a server on a CMMC-68 from doing one slow client's work while four others wait. The number is a starting value |
+| 12 | The Lite edition compiles formulas to another version of the code than Full (1.6.2, point 4). With the rule of question 8 a Lite client can only read the workbooks of a Full server. Leave it so, or give the functions fixed numbers and both editions one version, with unknown functions evaluated as `#NAME?` in Lite? | Fixed numbers, before the first release with shared workbooks. Lite gets the rows of all functions, about 1,100 bytes of overlay code, and nothing changes for Full. Unsaved work on a workbook that Lite 0.2.0 left in a journal after a crash is not recovered by the new version (the saved file is read as ever). Details in 1.6.4. Otherwise DOS machines cannot take part in Calc |
 
 ### Owner's answers (2027-01-01)
 
@@ -1369,7 +1528,7 @@ came for this document" and "the server got this batch".
 - **Question 2, identifiers from grants: agreed.**
 - **No general compose (section 3.1): agreed**, though it departs from the wording of the specification.
 - **Question 3, the shorter undo while co-editing: agreed.**
-- Questions 4 to 11 are not answered yet. The recommendations stand until they are.
+- Questions 4 to 12 are not answered yet. The recommendations stand until they are.
 
 ---
 
@@ -1392,19 +1551,24 @@ Checked with the C code:
 | Rule | How | Result |
 |---|---|---|
 | Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models and checksums compared | Three rows were changed (1.7.2), and a `C` had to record what it deletes (1.7.1). Since then no failure |
+| Grid, the C code: all of 1.6.3 with steps as the editor makes them (one to three on each side, steps taken back among them), several sheets, formulas across them, arrays, names, rules, charts, hidden rows | `tests/unit/t_caxf.c`: 100,000 random pairs on each run on the host, 300 on each target; once 3,000,000 more with six other seeds, half of them on a grid of 9 rows and 5 columns, and 1,000,000 after the refusal of rules that name another sheet. Checksums after both orders, the inverses of all that was applied, and recalculated values of every eighth pair | No failure is left. 17 of 100 pairs are refused, which says more about the generator than about people: every rule it makes names the sheet Two. It was 9 before rules and tools that name another sheet were refused. For those a second check: a what-if table still looks at the cells it was made for. Found and repaired: the cell written twice (1.6.4). Found by reading before: sorts against rows, names on a sheet that goes, formulas a SHEET does not adjust |
 
 Argued on paper only:
 
-- Grid: columns, COLS, PERM, SHEET, PROP, formulas and `fm_code_adjust`,
-  several sheets, the refusals and the resync.
+- Grid: the resync, and batches longer than three steps on each side.
 - The joining rule for suggested insertions in range moving, and `kind_of`.
 - Splitting a result at `TX_OP_MAX`.
 - The restart of 3.5, the map of 8.2, the merges of 8.3 and 8.4, packets.
 - Every cost figure in section 5.
 
-Not settled here, and named where they come up: array formulas against shifts
-(1.6.4); whether `ca_st_permute` changes formula code (1.6.4); the exact list
-of Calc property keys that hold addresses (1.6.3); whether formula code is the
-same bytes on all targets (1.6.2); the ICD-10 messages for grants, notes, NAK,
+Commands of Calc that have no number left to give (1.8): the message is tested for
+new sheets, charts, names, cross tables and what-if tables; for notes and rules
+only the error that leads to it.
+Not tested: a query and the sheet that a link to a file adds (`calink.c`), and
+names that come back with an earlier version (`cahist.c`).
+
+Not settled here, and named where they come up: formula code of the Lite
+edition (1.6.4, question 12); void suggestions in undo (2.2); two users who
+define one new name (3.4); the ICD-10 messages for grants, notes, NAK,
 STALE, named versions and a catch-up made by the map, which this design needs
 but does not lay out.

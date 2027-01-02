@@ -705,7 +705,7 @@ static int names_proc(TuiDlg *d, int msg, int id, void *ctx)
         }
     }
     ca_begin(&e, l->w->d->doc);
-    ca_set_name(&e, (u16)(k < 0 ? b->nnames : k), name,
+    ca_set_name(&e, k < 0 ? ca_name_free_id(b) : (u16)k, name,
                 id == ID_CA_ADD ? &r : NULL);
     (void)ca_changed_rc(l->w, ca_end(&e));
     names_fill(d, l);

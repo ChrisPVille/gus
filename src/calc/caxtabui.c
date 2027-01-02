@@ -97,7 +97,7 @@ static void new_sheet(CaWin *w, CaEdit *e, FmCell *to)
     u16 n = 0;
 
     if (id < 0) {
-        e->rc = GE_TOOBIG;
+        e->rc = ca_no_number(e->b);
         return;
     }
     do
@@ -116,14 +116,15 @@ static void make(CaEdit *e, CaCross *x, u16 no)
 
     if (ca_cross_run(e, x, tui_progress_update) != GE_OK)
         return;
-    buf = mem_palloc(CA_TOOL_MAX);
+    if (no == 0)
+        no = ca_tool_new(e->b, x->to.sheet, "cross");
+    buf = no != CA_NO_NUMBER ? mem_palloc(CA_TOOL_MAX) : NULL;
     if (buf == NULL) {
-        e->rc = GE_NOMEM;
+        e->rc = no == CA_NO_NUMBER ? CA_RC_NO_NUMBER : GE_NOMEM;
         return;
     }
     ca_cross_text(e->b, x, buf, CA_TOOL_MAX);
-    ca_tool_key(key, "cross", no ? no : ca_tool_new(e->b, x->to.sheet,
-                                                    "cross"));
+    ca_tool_key(key, "cross", no);
     ca_set_prop(e, x->to.sheet, key, buf);
     mem_pfree(buf);
 }

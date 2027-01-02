@@ -19,6 +19,40 @@ int ca_cell_put(CaBook *b, const FmCell *at, const CaCell *c);
  * GE_OK. GE_VERSION: the formulas are of another version of GUS. */
 int ca_op_each(const u8 *op, u16 n,
                int (*fn)(void *ctx, const FmCell *at, CaCell *c), void *ctx);
+
+/* ---- cabare.c ---- */
+int ca_op_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+/* A bare operation with what is before in this workbook. *outlen may become 0:
+ * it does nothing. */
+int ca_bare_full(CaBook *b, const u8 *op, u16 n, u8 *out, u16 cap,
+                 u16 *outlen);
+int ca_bare_apply(CaBook *b, const u8 *op, u16 n);
+/* A CO_CELLS or CO_COLS operation as it lies there: its looks are found, but
+ * nothing is looked up in a workbook. */
+typedef struct CaRaw {
+    const u8 *op;
+    u16 at, end;                /* the next byte; behind the last */
+    u16 *look;                  /* CA_OPLOOKS: where the texts are */
+    u8 nlooks;
+    u8 cols;                    /* it is a CO_COLS */
+    u8 bad;
+} CaRaw;
+typedef struct CaRawPart {      /* a cell, or the settings of a column */
+    u8 tag;                     /* or the width */
+    u8 look;                    /* its number in the operation; 0: plain */
+    u16 clen;                   /* of a cell: bytes of code */
+    u16 rest;                   /* where the value is, and behind it the code */
+    u16 n;                      /* bytes of both */
+} CaRawPart;
+void ca_raw_begin(CaRaw *r, const u8 *op, u16 n, u16 *look);
+/* The place of the next one, (row << 8) + column; 0: there is none. */
+int ca_raw_place(CaRaw *r, u32 *key);
+/* Then what it becomes, and in a full operation once more what it was. */
+void ca_raw_part(CaRaw *r, CaRawPart *c);
+/* Writes one of r's; map has CA_OPLOOKS + 1 zeros at first: r's looks get the
+ * numbers they have in the new operation. */
+u8 *ca_raw_put(const CaRaw *r, const CaRawPart *c, u8 *p, u8 *map);
+u8 *ca_raw_key(const CaRaw *r, u32 key, u8 *p);
 void ca_shift_adjust(FmAdjust *a, u8 sheet, int cols, int del, u16 at, u16 n);
 
 /* ---- cakeep.c ---- */

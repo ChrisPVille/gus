@@ -180,6 +180,7 @@ typedef struct CaBook {
     CaKeep *keep;               /* a save is under way; or NULL */
     struct CaOut *out;          /* its buffers (casave.c) */
     struct CaRules *rules;      /* notes, formats... (ca_rule.h), or NULL */
+    struct CaGrant *grants;     /* NULL: new numbers are free to take */
 } CaBook;
 
 /* Buffers that functions work in, one for each use. They are there while
@@ -231,7 +232,7 @@ void ca_book_free(CaBook *b);
 CaSheet *ca_sheet(const CaBook *b, u8 id);      /* NULL: there is none */
 int ca_sheet_find(const CaBook *b, const char *name, u16 len);
 int ca_sheet_place(const CaBook *b, u8 id);     /* in the order; -1 */
-int ca_sheet_free_id(const CaBook *b);          /* -1: too many */
+int ca_sheet_free_id(const CaBook *b);          /* -1: none; ca_no_number */
 /* Makes a sheet with a number that is free, at a place of the order. */
 int ca_sheet_make(CaBook *b, u8 id, const char *name, u8 place);
 void ca_sheet_drop(CaBook *b, u8 id);
@@ -282,8 +283,11 @@ void ca_kind_idle(CaBook *b, const FmCell *at);
 CaName *ca_name(const CaBook *b, u16 id);       /* NULL: no such number */
 int ca_name_find(const CaBook *b, const char *name, u16 len);   /* or -1 */
 int ca_name_ok(const char *name);
-/* Makes sure the number id is there (nnames at most). */
+/* Makes sure the number id is there, and all before it: with numbers from a
+ * grant some may be left out. */
 int ca_name_make(CaBook *b, u16 id);
+/* The number for a new name, or CA_NO_NUMBER. */
+u16 ca_name_free_id(const CaBook *b);
 
 /* Properties. NULL: it is not set. The key "" is for lines of a file that are
  * not understood: there may be any number of them, setting adds one, and
@@ -311,10 +315,42 @@ void ca_range_set(FmRange *r, u8 sheet, u16 r0, u16 c0, u16 r1, u16 c1);
 /* Not memcmp(): an FmRange has a byte that nobody sets. */
 int ca_range_same(const FmRange *a, const FmRange *b);
 
+/* ================= several people at a time (caxf.c) ================= */
+/* New sheets, names, notes, rules, charts and tools have numbers, and no two
+ * replicas of a workbook may take the same. So while it has grants they are
+ * taken from these, each only once, and without one that is left the command
+ * fails. docs/phase3/transform.md, 1.8. */
+#define CA_NO_NUMBER 0xFFFFU
+#define CA_GRANT_SHEET "sheet"
+#define CA_GRANT_NAME "name"
+/* what: one of these, or what the key of a property begins with, like "note"
+ * or "chart" (numbers from 1). n may be 0: then there is a grant, but nothing
+ * in it. Numbers must be free on all sheets. GE_RANGE, GE_NOMEM. */
+int ca_grant(CaBook *b, const char *what, u16 first, u16 n);
+/* Only if b->grants != NULL. CA_NO_NUMBER: nothing is left. */
+u16 ca_grant_take(const CaBook *b, const char *what);
+u16 ca_grant_left(const CaBook *b, const char *what);
+void ca_grant_end(CaBook *b);           /* as before */
+/* The error when there is no number for something new. ca_changed_rc knows it. */
+#define CA_RC_NO_NUMBER GE_NOIDS
+#define ca_no_number(b) ((b)->grants != NULL ? CA_RC_NO_NUMBER : GE_TOOBIG)
+
+/* DocType.transform and DocType.checksum. Notes: caxf.h. */
+int ca_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
+                 u8 bflags, DocXf *x);
+u32 ca_checksum(void *model);
+/* 1 if the value of a property can have addresses of cells, so that it does not go
+ * together with a change of the rows or columns of its sheet. */
+int ca_prop_addressed(const char *key);
+
 /* ================= operations (caop.c) ================= */
-/* All are written in full: they have what was before and what is after, and
- * a bit that says which way they go (gc.md). */
+/* The program makes them in full: they have what was before and what is after,
+ * and a bit that says which way they go (gc.md). Those that come from another
+ * replica of the document are bare: they have only what is after, and
+ * DocType.complete adds what is before in this one (SY-9). CO_SHIFT and CO_PERM
+ * tell nothing about the contents: they are the same in both forms. */
 #define CO_REV 0x80             /* in the first byte: back */
+#define CO_BARE 0x40            /* only what is after; never with CO_REV */
 enum {
     CO_CELLS = 1,               /* contents and looks of cells */
     CO_SHIFT,                   /* rows or columns in or out */
@@ -355,6 +391,8 @@ typedef struct CaEdit {
     u8 done;                    /* operations applied: join the next */
     u8 nlooks;
     u8 force;                   /* protected cells, too */
+    u8 derived;                 /* what is applied now only follows from the
+                                 * change (DOC_DERIVED): flush before setting */
     u16 looks[CA_OPLOOKS];
     const u8 *data;             /* where the last cell's value begins */
     u32 lost;                   /* cells with something in them that a paste

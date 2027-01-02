@@ -248,6 +248,8 @@ void ca_book_free(CaBook *b)
         return;
     b->touched = NULL;
     ca_rules_free(b);
+    if (b->grants != NULL)
+        ca_grant_end(b);
     fm_calc_free(b->calc);
     fm_deps_free(b->deps);
     for (i = 0; i < CA_SHEETS; i++)
@@ -307,6 +309,10 @@ int ca_sheet_free_id(const CaBook *b)
 {
     int i;
 
+    if (b->grants != NULL) {
+        i = (int)ca_grant_take(b, CA_GRANT_SHEET);
+        return i >= 0 && i < CA_SHEETS && !b->sheet[i] ? i : -1;
+    }
     for (i = 0; i < CA_SHEETS; i++)
         if (!b->sheet[i])
             return i;
@@ -611,18 +617,25 @@ int ca_name_find(const CaBook *b, const char *name, u16 len)
 
 int ca_name_make(CaBook *b, u16 id)
 {
-    if (id < b->nnames)
-        return GE_OK;
-    if (id > b->nnames || id >= CA_NAMES)
+    u16 i;
+
+    if (id >= CA_NAMES)
         return GE_RANGE;
-    if (!b->name[id >> 4]) {
-        b->name[id >> 4] = mem_pcalloc((u16)(16 * sizeof(CaName)));
-        if (!b->name[id >> 4])
-            return GE_NOMEM;
+    while ((i = b->nnames) <= id) {
+        if (!b->name[i >> 4]) {
+            b->name[i >> 4] = mem_pcalloc((u16)(16 * sizeof(CaName)));
+            if (!b->name[i >> 4])
+                return GE_NOMEM;
+        }
+        memset(&b->name[i >> 4][i & 15], 0, sizeof(CaName));
+        b->nnames++;
     }
-    memset(&b->name[id >> 4][id & 15], 0, sizeof(CaName));
-    b->nnames++;
     return GE_OK;
+}
+
+u16 ca_name_free_id(const CaBook *b)
+{
+    return b->grants != NULL ? ca_grant_take(b, CA_GRANT_NAME) : b->nnames;
 }
 
 int ca_name_ok(const char *name)

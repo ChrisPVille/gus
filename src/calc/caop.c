@@ -18,7 +18,8 @@
  * O_LOOK), the look if O_LOOK, the value (4 bytes, 8 bytes, 1 or a text) and
  * the code: length (2), bytes. Formulas are without their state.
  *
- * With CO_REV "before" is what the operation makes. */
+ * With CO_REV "before" is what the operation makes. With CO_BARE there is no
+ * "before", and the looks are numbered without those of it. */
 #include "ca_int.h"
 #include "caop.h"
 #include "ca_rule.h"
@@ -807,6 +808,8 @@ static int op_apply(void *model, const u8 *op, u16 n)
     CaBook *b = model;
     int rc;
 
+    if (n > 0 && (op[0] & CO_BARE))
+        return ca_bare_apply(b, op, n);
     if (!b->listens) {
         rc = change(b, op, n);
         b->quiet = 1;
@@ -889,11 +892,12 @@ void ca_op_heard(CaBook *b, const u8 *op, u16 n)
     b->away = 0;
 }
 
-/* Operations are made in full. */
+/* What the program makes itself is full. */
 static int op_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
                        u16 *outlen)
 {
-    (void)model;
+    if (n > 0 && (op[0] & CO_BARE))
+        return ca_bare_full(model, op, n, out, cap, outlen);
     if (n > cap)
         return GE_TOOBIG;
     memcpy(out, op, n);
@@ -903,7 +907,8 @@ static int op_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
 
 static int op_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen)
 {
-    int rc = op_complete(NULL, op, n, out, cap, outlen);
+    int rc = n > 0 && (op[0] & CO_BARE) ? GE_FORMAT
+        : op_complete(NULL, op, n, out, cap, outlen);
 
     if (rc == GE_OK)
         out[0] ^= CO_REV;
@@ -944,5 +949,5 @@ static u32 op_get_rev(void *model)
 const DocType ca_doctype = {
     "calc", "gc", op_create, ca_gc_load, ca_gc_save, op_destroy,
     op_complete, op_apply, op_invert, op_set_rev, op_get_rev,
-    NULL, NULL, &ca_gc_steps
+    NULL, NULL, &ca_gc_steps, ca_transform, ca_op_bare, ca_checksum, 1
 };

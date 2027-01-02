@@ -257,6 +257,39 @@ static void test_dialog(void)
     cw_close();
 }
 
+static void sees_no_number(void)
+{
+    CHECK(screen_shows("until this copy"));
+}
+
+/* A workbook that several people change gives out numbers from a grant; with
+ * nothing left, a message says so and nothing is made. */
+static void test_no_number(void)
+{
+    static const Step told[] = {
+        { 0, 0, sees_no_number }, { SK_ENTER, 0, 0 }
+    };
+    CaBook *b;
+
+    cw_open_mem();
+    book();
+    b = ca_docs->b;
+    CHECK_EQ(ca_grant(b, "", 0, 0), GE_OK);
+    ASKING(told, tui_cmd(CMD_CALC_SHEET_NEW, NULL));
+    CHECK_EQ(b->nsheets, 1);
+    ASKING(told, CHECK_EQ(ca_chart_new(cw_win(), "range=A1:B3"),
+                          CA_RC_NO_NUMBER));
+    CHECK_EQ(ca_chart_next(b, 0, 0), 0);
+    CHECK_EQ(ca_grant(b, "chart", 7, 1), GE_OK);
+    CHECK_EQ(ca_grant(b, CA_GRANT_SHEET, 5, 1), GE_OK);
+    CHECK_EQ(ca_chart_new(cw_win(), "range=A1:B3"), GE_OK);
+    cw_drain();
+    CHECK_EQ(ca_chart_next(b, 0, 0), 7);
+    cw_cmd(CMD_WINDOW_CLOSE, NULL);     /* that of the chart */
+    drop();
+    cw_close();
+}
+
 static void test_moves(void)
 {
     cw_open_mem();
@@ -523,6 +556,7 @@ int main(int argc, char **argv)
     GT_RUN(test_data);
     GT_RUN(test_window);
     GT_RUN(test_dialog);
+    GT_RUN(test_no_number);
     GT_RUN(test_moves);
     GT_RUN(test_file);
     GT_RUN(test_print);
