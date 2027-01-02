@@ -82,6 +82,7 @@ typedef struct XfClient {
     char copy[GUS_PATH_MAX];        /* DocTold.name */
     u32 missed;                     /* steps of his that he was told are gone */
     u32 own;                        /* steps that merges put in */
+    u16 fell;                       /* crashes */
     u32 safe;                       /* bytes of his journal that are on the disk */
     u32 sent;                       /* and when his last batch went out */
     char who[32];
@@ -99,6 +100,7 @@ static int xf_redoing;
 static u32 xf_used;             /* before the session */
 static int xf_keep_copies;          /* the test looks at them */
 static int xf_expect;               /* this is what is to happen */
+static int xf_no_undo;
 static int xf_bad;                  /* the session has failed */
 static int xf_strict;               /* nobody is refused for his role */
 static int xf_refuse;               /* but the next operation is, with this */
@@ -245,6 +247,7 @@ static void xf_cl_tell(void *ctx, Doc *d, const DocTold *t)
         break;
     case DOC_L_BACK:
         xf_count.backs++;
+        k->missed += t->steps;
         break;
     case DOC_L_GONE:
         xf_count.gone++;
@@ -555,7 +558,7 @@ static void xf_undo(int c, int redo)
     Doc *d = xf_c[c].d;
     int rc;
 
-    if (!redo && !doc_can_undo(d))
+    if (xf_no_undo || (!redo && !doc_can_undo(d)))
         return;
     xf_redoing = redo;
     (void)xf->others(d, c, 0);
@@ -738,6 +741,7 @@ static void xf_crash(int c, u32 most)
     int rc;
 
     xf_count.crashes++;
+    k->fell++;
     if (k->up)
         xf_break(c);
     if (xf_loud)

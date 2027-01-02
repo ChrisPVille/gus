@@ -155,7 +155,7 @@ int doc_unsettled(Doc *d)
     DocSince s;
 
     return d->j.shared && d->j.f >= 0 && !d->later &&
-           doc_since(d, &s) == GE_OK && s.ops;
+           doc_since(d, &s) == GE_OK && s.ops && !s.lost;
 }
 
 /* ================= the file ================= */
@@ -634,8 +634,8 @@ static int next_sent(Doc *d, DocMerge *m, u32 from, u32 seq)
  * has. */
 static int survey(Doc *d, DocMerge *m, u32 seq)
 {
-    u32 known = 0, sent = 0;    /* the last batch that is noted; operations that
-                                 * may be of a later one, */
+    u32 sent = 0;               /* operations that may be of a batch that is not
+                                 * noted, */
     u16 after = 0;              /* and steps since the new start after that */
     u8 started = 0;
     JrReader jr;
@@ -656,7 +656,6 @@ static int survey(Doc *d, DocMerge *m, u32 seq)
             if (what == JRS_REV || what == JRS_ACK)
                 m->last = what == JRS_REV ? a : b;
             if (what == JRS_SENT) {
-                known = a;
                 sent = b;               /* bytes, but not 0 if there are any */
                 after = started = 0;
             }
@@ -685,8 +684,9 @@ static int survey(Doc *d, DocMerge *m, u32 seq)
     /* The power failed before the entry of a batch was on the disk. Then nothing
      * that came after it is there, and what there is up to the new start was sent
      * with it: a part of it, perhaps, so that nobody can say how the work after
-     * the start goes together with the whole. */
-    m->unknown = (u8)(seq > known);
+     * the start goes together with the whole. The last number that is noted can
+     * lie before the clean point, and be one that the server has refused. */
+    m->unknown = (u8)(seq > d->link->seq);
     if (m->unknown && sent > 0) {
         if (after > 0) {
             m->steps = after;
@@ -1506,6 +1506,7 @@ static void finish(Doc *d, u32 seq)
         mem_unlock(m->notes);
         doc_link_note_put(d, &note);
     }
+    doc_link_undone(d);
     if (m->steps > 0)
         tell(d, &t, DOC_L_MERGED, 0);
     missed = m->missed;

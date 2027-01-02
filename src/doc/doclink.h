@@ -309,6 +309,9 @@ int doc_link_ask(Doc *d);               /* CATCHUP */
 u8 *doc_ops_copy(const DocOps *l, u16 off, u16 *n, u8 *flags, u16 *next);
 u16 doc_ops_steps(const DocOps *l);     /* undo steps, more or less */
 void doc_link_note_put(Doc *d, const DocNote *note);    /* and tells it */
+/* Tells him of what was taken back, if he does not know it yet: after the
+ * catch-up, which can also be a merge or the end of the link. */
+void doc_link_undone(Doc *d);
 /* Applies a list one by one, for client and server; x is not changed. done is
  * that of the server: gets each that was applied in its bare form, after it was
  * asked DocCo.clash; else NULL. */

@@ -236,6 +236,7 @@ void doc_link_fail(Doc *d, int why)
     drop_lists(l);
     (void)jr_server(&d->j, d->rev, d->clock, d->author, JRS_DETACHED, 1, 2, 0,
                     0);
+    doc_link_undone(d);
     tell(d, why, NULL);
 }
 
@@ -621,11 +622,26 @@ static int remote(Doc *d, const DocMsg *m)
     return GE_OK;
 }
 
+void doc_link_undone(Doc *d)
+{
+    DocLink *l = d->link;
+    DocTold t;
+
+    if (l->back_steps == 0)
+        return;
+    memset(&t, 0, sizeof t);
+    t.what = DOC_L_BACK;
+    t.why = l->back_why;
+    t.steps = l->back_steps;
+    t.who = l->back_who;
+    l->back_steps = 0;
+    l->host->tell(l->ctx, d, &t);
+}
+
 /* All that we missed has come. */
 static void joined(Doc *d, const DocMsg *m)
 {
     DocLink *l = d->link;
-    DocTold t;
 
     l->state = DOC_S_SYNCED;
     /* After a power failure he can know more of ours than we do. */
@@ -634,15 +650,7 @@ static void joined(Doc *d, const DocMsg *m)
     if (l->rest_off != 0 && l->buf.n + l->fly.n == 0)
         (void)doc_link_more(d);
     settled(d);
-    if (l->back_steps > 0) {
-        memset(&t, 0, sizeof t);
-        t.what = DOC_L_BACK;
-        t.why = l->back_why;
-        t.steps = l->back_steps;
-        t.who = l->back_who;
-        l->back_steps = 0;
-        l->host->tell(l->ctx, d, &t);
-    }
+    doc_link_undone(d);
     /* What he never got, in the form that it has by now. */
     l->flying = 0;
     if (l->fly.n > 0)

@@ -356,6 +356,9 @@ static void t_check(void)
 #ifdef GUS_HOST
 #define HEAP 1000000UL
 #define FULL 40
+#elif defined(GUS_UNIX)
+#define HEAP 1000000UL
+#define FULL 20
 #else
 #define HEAP 300000UL
 #define FULL 12
