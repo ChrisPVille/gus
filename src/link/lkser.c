@@ -21,6 +21,7 @@
 #define ST_OPEN 4
 
 #define ACK_MS 200
+#define WAIT_MIN 600            /* so that no line is given up before 6 s */
 #define CALL_MS 1000
 #define CALL_ALL 30000UL
 #define CUT_MIN 16
@@ -61,7 +62,7 @@ void lks_init(LkSer *s, u32 baud, int server, u8 *q, u16 qsize)
     s->qsize = qsize;
     s->max = (u16)(baud <= 2400 ? 64 : baud <= 9600 ? 128 : LKS_DATA_MAX);
     full = (u16)((s->max + 6) * 10000UL / baud);
-    s->wait = (u16)(3 * full + 200);
+    s->wait = (u16)GUS_MAX(3 * full + 200, WAIT_MIN);
     s->ahead = (u16)GUS_MAX(full, 60);  /* a tick of DOS is 55 ms */
     fresh(s);
 }

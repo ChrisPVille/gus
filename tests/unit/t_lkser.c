@@ -744,8 +744,9 @@ static void test_dead(void)
         CHECK(t >= 10UL * e[0].s.wait);
         CHECK(t <= 10 * (e[0].s.wait + 30 * 10000UL / baud) + 300);
         CHECK_EQ(e[0].s.again, 9);
-        if (speeds[i] == 9600)
-            CHECK(t >= 6000 && t < 7000);
+        CHECK(t >= 6000);
+        if (speeds[i] >= 9600)
+            CHECK(t < 7000);
         /* It is mended; the client calls again, and both begin anew. */
         w[0].mend = w[1].mend = now;
         e[1].total = 50;
@@ -803,18 +804,21 @@ static void test_pause(void)
 static void test_deaf(void)
 {
     u32 t0;
+    int i;
 
-    start_line(9600, 1024, 1024);
-    up();
-    e[0].total = 2000;
-    e[1].deaf = 1;
-    t0 = now;
-    while (now - t0 < 4000)
-        step();
-    e[1].deaf = 0;
-    CHECK(run(60000));
-    CHECK_EQ(e[0].deads, 0);
-    none_wrong();
+    for (i = 0; i < 2; i++) {
+        start_line(i ? 115200UL : 9600, 1024, 1024);
+        up();
+        e[0].total = 2000;
+        e[1].deaf = 1;
+        t0 = now;
+        while (now - t0 < 5000)
+            step();
+        e[1].deaf = 0;
+        CHECK(run(60000));
+        CHECK_EQ(e[0].deads, 0);
+        none_wrong();
+    }
 }
 
 /* Either side is started again in the middle, with bytes of the old stream on the

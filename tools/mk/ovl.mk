@@ -26,7 +26,7 @@ GRMODS := $(patsubst src/res/%.grc,gr_%,$(GRCS))
 GRSMALL := gr_acc_m gr_man_m gr_xcalc_m gr_find_m gr_export_m gr_link_m gr_pack_m gr_keymaps_m \
 	gr_func_m gr_deskx_m gr_writex_m
 OVL := \
-	os_dos+os_ser_dos os_prn_dos os_lfn_dos \
+	os_dos+os_ser_dos+os_net_dos os_prn_dos os_lfn_dos \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
 	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edtag txop_h+txstore_h \
 	tui_win+tui_keys+tui_menu tui_stat_h+appstate+edstat tui_macro \
@@ -34,7 +34,8 @@ OVL := \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \
 	memswap+os_xmem_dos \
 	apptell \
-	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h docsync docmend+appdoc docstray appunsav appshare appprint apptake dochist txdoc+txdir \
+	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h docsync docmend+appdoc docstray appunsav appshare appprint apptake dochist txdoc+txdir \
+	lkframe+lkmsg \
 	lkser \
 	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
 	txcmt txxf txjoin+txdiff txsug txsugv+txblame+txmap edsug+edrev+wrsug \
@@ -79,7 +80,7 @@ OVL := \
 	cacalc_h+fmcalc_h+fmcode_h+fmdep_h+fmeval_h fmeval_w+fmfunc_w+ffstat_w \
 	fmdec_w+fmnum_w+fmtext_w \
 	cabook_w+caop_w+castore_w+cawin_w+caedit_w+caarr_w+castat_w+caline_w+fmcard \
-	caop_h+fmdate_h cakind_h+fmkind fmcomp_h cakeep \
+	caop_h+fmdate_h cabare_h cakind_h+fmkind fmcomp_h cakeep \
 	mtmain+mtjrnl adcheck adstat+admain os_disk_dos mtdump mtmigr apptitle apptitdo appparts \
 	tmwin+teemu tmconn tmtext+tmdial+tmback tmxfer+tmxfui \
 	scr_tty+scr_key+scr_move tui_slice gr_maps \
@@ -117,7 +118,7 @@ OVL_OPTIONS = cap=$(OVL_CAP) gate=$(OVL_GATE) keep=$(call listed,$(OVL_KEEP)) jo
 OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_lin_cards t_lin_show t_lin_desk t_lin_notes t_lin_term t_ed_edit t_ed_rand t_ed_sug t_ed_table t_ed_tty t_ed_ws t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page t_wr_count \
 	t_recload t_wr_note t_wr_find t_spellwr t_wr_sug t_wr_batch t_wr_tty \
 	t_wr_rtf t_wr_merge t_wr_tmpl t_wr_book t_wr_thes t_wr_style t_wr_link t_wr_struc \
-	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_caxf t_calcpow t_doclink t_linkpow t_xffuzz t_told \
+	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_caxf t_calcpow t_doclink t_linkpow t_linkovl t_xffuzz t_xfconf t_told \
 	t_calc_rules t_calc_hist t_calc_rui t_calc_more t_calc_fhelp t_calc_kind t_calc_123 \
 	t_cal t_cal_tty t_cal_io t_cal_zone t_cards_more t_links t_gus_links t_clip_use \
 	t_appdoc t_desk_files t_desk_home t_desk_pack t_desk_more t_desk_pane t_desk_tty t_desk_view \
@@ -135,4 +136,12 @@ $(addprefix $(B)/dos/tests/,$(addsuffix .exe,$(OVLTESTS))): \
 	@$(WENV) $(WCC) $(filter-out -we,$(GFLAGS)) -wcd=201 $(call WOUT,$(B)/dos/obj/tests/$*) $<
 	@$(WENV) $(WLINK) option quiet @tools/mk/dos.lnk option map=$(B)/dos/tests/$*.map \
 		name $@ file $(B)/dos/obj/tests/$*.obj @$(B)/dos/gus.lnk \
+		library $(B)/dos/root.lib library $(B)/dos/nomods.lib
+# A benchmark with all types of documents does not fit without overlays either.
+$(B)/dos/bench/b_xf.exe: tests/bench/b_xf.c tests/unit/t_xfses.h tests/unit/t_xf.h \
+    $(B)/dos/gus.exe $(B)/dos/nomods.lib
+	@mkdir -p $(dir $@) $(B)/dos/obj/bench
+	@$(WENV) $(WCC) $(filter-out -we,$(GFLAGS)) -wcd=201 $(call WOUT,$(B)/dos/obj/bench/b_xf) $<
+	@$(WENV) $(WLINK) option quiet @tools/mk/dos.lnk option map=$(B)/dos/bench/b_xf.map \
+		name $@ file $(B)/dos/obj/bench/b_xf.obj @$(B)/dos/gus.lnk \
 		library $(B)/dos/root.lib library $(B)/dos/nomods.lib

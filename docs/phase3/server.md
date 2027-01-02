@@ -55,9 +55,14 @@ Words used, beside those of transform.md:
   packets of a serial layer that adds escaping, a checksum, sequence numbers and resending
   (1.3). So the serial layer wraps the stream, and nothing above it knows which transport
   it has.
+- **Addresses** (`os_net_listen()`, `os_net_connect()` in `gusos.h`): `unix:PATH`,
+  `tcp:ADDRESS[:PORT]` with four numbers and no names, because looking up a name would
+  wait, and `tty:DEVICE:SPEED`.
 - **Byte order and alignment.** Every field is read and written byte by byte. A number is
   a varint as the tree has it (`gus_vput`, `gus_vget` in `guscore.h`: seven bits a byte,
-  lowest first, bit 7 set on all but the last; a `u32` takes at most 5 bytes). The few
+  lowest first, bit 7 set on all but the last; a `u32` takes at most 5 bytes). Every number
+  is as short as it can be: a receiver refuses one with needless bytes or with more than
+  32 bits, so a message has one form only. The few
   fields of a fixed width are big-endian and are read with `gus_get16` and `gus_get32`.
   No field is ever reached through a cast of a pointer. So a 68010 never faults on an odd
   address, and an 8086 and a 68010 read the same bytes.
@@ -82,23 +87,38 @@ frame   := kind(1 byte)  channel(varint)  length(varint)  payload(length bytes) 
 
 - **Frame size.** Each side states in HELLO the largest payload it takes: 1,024 on DOS and
   4,096 elsewhere, as the specification says. The smaller one holds for both directions.
-  It is never less than 256.
+  It is never less than 256, and it is 256 until both HELLOs have been read.
 - **Long messages.** A message longer than the frame size goes as frames with bit 7 set,
   and a last one without. The parts of one message follow each other on their channel;
-  frames of other channels may come between them. The largest message is 28,672 bytes
-  (derived: the ops of a batch, at most `DOC_OWN_MAX` 16,384, with 64 headers of 3 bytes;
-  64 names of 33 bytes; 32 notes of 222 bytes; 25,876 together; and it must stay under the
+  frames of other channels may come between them, but only whole messages: in each
+  direction of a link one long message is on its way at a time (4.2 counts one block for
+  a link). The largest message is 28,672 bytes
+  (derived: a REMOTE with the ops of a batch, at most `DOC_OWN_MAX` 16,384, in 64 entries;
+  64 names of 33 bytes; 32 notes of 222 bytes; 3 bytes before each of these; 26,098
+  together; and it must stay under the
   32 KB of one memory block). A receiver takes the block for a long message from `gusmem`
-  when the first part comes, and gives it back when the message is handled. A message
+  when the first part comes, lets it grow with what has come, and gives it back when the
+  message is handled. If there is no memory for it the message is lost, and the link ends
+  with BYE `GE_NOMEM`. A message
   that fits one frame is handled in the link's frame buffer and costs no block.
-- **Unknown kinds.** A frame of a kind the receiver does not know is passed over, and
-  answered with ERROR `GE_UNSUPPORTED` if it came on channel 0 with a request number. A
+- **Unknown kinds.** A frame of a kind the receiver does not know, or does not know from
+  this side or on such a channel (0, or a document's), is passed over, and
+  answered with ERROR `GE_UNSUPPORTED` if it came to the server on channel 0 and is of the
+  kinds 16 to 31 or 72 to 79: these are for requests, and the first byte of their payload is
+  the request number. Nothing else that is unknown is answered. A
   payload may be longer than the receiver expects: the rest is passed over. That is how a
   later minor version adds fields and kinds.
 - **A frame that cannot be right** (a channel that is not open, a length over the frame
-  size, a list that `doc_ops_at()` refuses, a message over 28,672 bytes) ends the link:
-  the receiver sends BYE `GE_FORMAT` and closes. `doc_link_msg()` and `doc_srv_msg()`
+  size, a list that `doc_ops_at()` refuses, a message over 28,672 bytes, a field that
+  goes past the end, a value or a name outside what the tables and limits allow) ends the link:
+  the receiver sends BYE `GE_FORMAT` and closes. (A channel is open until both sides have
+  sent CLOSE: 1.6.) `doc_link_msg()` and `doc_srv_msg()`
   returning an error do the same, as `doclink.h` asks.
+- **Damage.** A frame has no checksum of its own. TCP and the serial layer have theirs,
+  and a Unix socket does not change bytes. So the frames guarantee only that whatever
+  comes is refused, passed over or read as a valid message, without harm to the
+  receiver: a byte changed inside a text or a number is not seen here. A changed
+  operation shows at the next CHECK. Only a protection (2.4) finds every change.
 
 ### 1.3 The serial layer
 
@@ -138,13 +158,13 @@ expects.
 | Handing out | The layer gives the line a new packet only when the line has less than one full packet, or 60 ms, still to send. It works that out from the speed | An acknowledgement must not wait behind a whole window; the times below count on it |
 | Window | 4 packets not yet acknowledged | 4 x 136 bytes fit the 1 KB that `os_ser_open()` has on DOS |
 | Acknowledging | With the next DATA packet. Without one: after the second packet received, or 200 ms after the first | Half of the traffic of typing is acknowledged for nothing |
-| Sending again | All packets not acknowledged, when the last byte of the oldest left longer ago than three times the time of a full packet plus 200 ms (0.62 s at 9,600), or at once on REJECT | Go back, no buffer for packets out of turn: the DOS client has no room for one |
+| Sending again | All packets not acknowledged, when the last byte of the oldest left longer ago than three times the time of a full packet plus 200 ms, and at least 600 ms (0.62 s at 9,600), or at once on REJECT | The least time: a program that is busy for some seconds must not lose its links on a fast line. Go back, no buffer for packets out of turn: the DOS client has no room for one |
 | A packet with a wrong CRC, or out of turn | Dropped. REJECT is sent if none was sent for this gap, and again when the packets behind the gap come a second time without it | |
 | A packet that was there already | Dropped and acknowledged at once | The acknowledgement was lost |
-| The line counts as dead | The same packet sent 10 times with no acknowledgement; or the line has taken no byte for 10 times the time of sending again | Measured with a message of 20 bytes: 81 s at 300 bits a second, 12 s at 2,400, 6.4 s at 9,600, 2.7 s at 115,200 |
+| The line counts as dead | The same packet sent 10 times with no acknowledgement; or the line has taken no byte for 10 times the time of sending again | Measured with a message of 20 bytes: 81 s at 300 bits a second, 12 s at 2,400, 6.5 s at 9,600, 6.0 s at 115,200 |
 | Start | The client sends RESET 0 once a second, at most 30 times. The server answers each with RESET 1, and the client that one with an ACK at once. The server repeats RESET 1 once a second until it has heard something else than a RESET; before that it sends nothing and tells nobody | |
 | The number of the stream | One number is one stream and never begins a second time. A RESET 0 with the number that the server has is the same call again. With another number it means that the other side began anew: the link above is told "down", then "up". A RESET 1 with another number than the client's is ignored while it calls, and ends the link when one is up | RESETs are sent more than once, and a line that has stopped gives them out late, together with data of the stream before |
-| Flow control of the line | RTS and CTS where the cable has them (`OS_SER_RTS`). XON and XOFF are never sent as data, so a line that uses them works too | |
+| Flow control of the line | RTS and CTS where the cable has them (`OS_SER_RTS`). That is so if CTS is on when the line is opened: without the wire it is off. XON and XOFF are never sent as data, so a line that uses them works too | |
 
 The cost is 5 bytes a packet, 6 when it stands alone, and about one byte in 43 for
 escapes in data that is not text (6 of 256 values). Measured, for a message that goes
@@ -210,7 +230,7 @@ after the answer).
 | 9 | WINDOW | C, S | any | The receiver of a first copy or an upload takes so many bytes more (1.8) |
 | 10 | NOTIFY | S | 0 | Reserved: mentions, invitations, messages (section 7) |
 | 16 | LIST | C | 0 | The entries of a folder (3.4) |
-| 17 | ENTRY | S | 0 | Some of them; a flag on the last |
+| 17 | ENTRY | S | 0 | Some of them. DONE says that it was the last |
 | 18 | MAKE | C | 0 | A new folder, or a place for a document that will be sent |
 | 19 | MOVE | C | 0 | Another name or folder |
 | 20 | TRASH | C | 0 | Into the trash, out of it, or gone for good |
@@ -248,6 +268,30 @@ after the answer).
 | 72 to 79 | | | | Reserved: messages and notifications, section 7 |
 | 96 to 127 | | | | Never given out: experiments |
 
+The payloads that no other section lays out. A code is 1 byte everywhere: a positive
+`GE_` code, or 0.
+
+| Kind | Payload |
+|---|---|
+| PING, PONG | 1 byte |
+| BYE | code, text (str) |
+| ERROR | `q`, code, text (str) |
+| DONE | `q`, number (varint) |
+| WINDOW | bytes (varint) |
+| CLOSE | From the client: nothing. From the server: code |
+| SNAP, PUT | the bytes of the piece, all of the payload |
+| SNAP-END | revision (varint), length (varint), CRC-32 (4 bytes) |
+| PUT-END | length (varint), CRC-32 (4 bytes) |
+| PROGRESS | done (varint), of (varint) |
+| PASSWORD | `q`, salt (8 bytes), `n` (varint), `SK` and `VK` (16 bytes each), covered as 2.3 says |
+| ADMIN | `q`, what (1 byte: 1 status, 2 pause, 3 go on, 4 stop), argument (str, empty for these) |
+| TEXT | `q`, text (str): some lines. DONE `q` follows the last TEXT |
+| NOTIFY | Not laid out yet: section 7 |
+
+ENTRY, ROLES, NAMES and the operations of a list go on to the end of the payload or of
+the list: a later minor version cannot add a field behind them. In a REMOTE whatever
+follows the notes is the first revision, so a later field has to come after that one.
+
 ### 1.5 HELLO, versions and limits
 
 The client sends HELLO first. Nothing else is accepted before both HELLOs, and after them
@@ -258,7 +302,7 @@ nothing but AUTH, SECURE, PING, PONG and BYE before the login is complete.
 | mark | 3 bytes `47 55 53` | "GUS": this is the protocol |
 | newest, oldest | 2 bytes, 1 byte | The newest version it speaks, as major and minor, and the oldest major. Now `1 0` and `1` |
 | frame size | varint | 1,024 on DOS, 4,096 elsewhere |
-| message size | varint | 28,672 |
+| message size | varint | 28,672; never less than the frame size |
 | formula code | varint | `fm_code_version()` (transform.md 1.6.2, point 4). Attach, point 2 of transform.md 3.3 says when it may be called |
 | edition | 1 byte | Bit 0 Full. Bit 1 merges operations after being away (a Lite client without `docsync` has 0, 6.4) |
 | line speed | varint | Bits a second divided by 100, or 0 if not known (a socket) |
@@ -328,7 +372,7 @@ it. The client picks a free channel number and sends OPEN on it.
 | what follows | 1 byte | 0: nothing; send CATCHUP. 1: a first copy follows. 2: your copy holds revisions that were lost here (4.5): put it aside, a first copy follows. 3: send the document (PUT). 4: your copy is not known any more: as 2 |
 | size, copy revision, CRC, offset | varint, varint, 4 bytes, varint | With 1, 2 and 4: the length of the first copy, the revision it is, its CRC-32, and the offset it begins at (not 0 if a part could be taken up again) |
 
-After OPENED with 0 the server sends a WHO for everyone attached (1.9) and a GRANT for
+After OPENED with 0 the server sends a WHO for everyone attached (5.5) and a GRANT for
 each kind of identifier (1.7). The client attaches (`doc_link_open()` with the revision
 and the batch number) and sends CATCHUP. The server feeds it the revisions it lacks and
 ends with JOINED. From OPENED to the CATCHUP the server sends this channel no REMOTE; the
@@ -337,6 +381,13 @@ feed brings them (4.7).
 CLOSE from the client ends the channel: `doc_srv_leave()`. CLOSE from the server has a
 `GE_` code: the document was deleted, the role was taken away, or the server cannot serve
 it any more (a full disk). The client goes on with its local copy, detached.
+
+**CLOSE and what crosses it.** Each CLOSE is answered by a CLOSE; that of the server then
+has the code 0. A side that has sent its own takes the other's as the answer, also when the
+two have crossed, and does not answer it. The channel counts as open until both have passed:
+what the other side had sent before it saw the CLOSE still comes, is passed over, and does
+not end the link. Only then can the client use the number again. An OPENED with a status
+that is not 0 closes the channel by itself, without a CLOSE.
 
 ### 1.7 The messages of a document
 
@@ -367,7 +418,7 @@ sends the slot, and the client finds the name in what WHO told it (`""` if it ha
   revision. A viewer or commenter who asks gets ROLE with its role as the answer, and no
   version.
 
-**Sizes, derived.** A typed character in a text of up to 16,383 characters is a bare
+**Sizes, measured** (`t_lkframe`, with what Write and Calc send). A typed character in a text of up to 16,383 characters is a bare
 operation of 7 bytes: RETAIN (1) and the position (2), INSERT (1), the attributes (1), the
 length (1), the character (1). With revisions and batch numbers below 16,384 (2 bytes
 each):
@@ -381,12 +432,19 @@ each):
 | Each further character typed into the same batch | 1 | it joins the operation |
 | OP with a number entered into a cell | 28 | the bare CELLS is 16: kind, sheet, 2 code version, 3 place, 1 tag, 8 the number |
 | OP with a label of 12 characters | 33 | the bare CELLS is 21 |
-| OP with a short formula | 48, estimate | the compiled code and its text: about 26 bytes, estimate |
-| OP with one field of a record, 12 characters | 29 | the bare `s` is 17 |
+| OP with a short formula | 32, 41 | `=SUM(B1:B8)`, `=ROUND(B7*1.19,2)` |
+| OP with one field of a record, 12 characters | 29, derived | the bare `s` is 17 |
 | A REMOTE is always one byte longer than its OP | | |
+| PRESENCE in a text, from the client and to a colleague | 8, 9 | 3, 1 slot (to a colleague), 1 state, 1 count, 2 position, 1 length of the selection |
+| PING, PONG | 4 | 3, 1 |
 | On a serial line each of these | 6.3 more, measured | one packet (1.3) |
 
 The specification's "about 12 bytes" for a batch with one character becomes 19.
+
+**A REMOTE that is too long.** A batch can name up to 256 words, and lists can grow in the
+transform, so a REMOTE can come to more than a message holds. The server then leaves out the
+notes. If it is too long without them, the server refuses the batch with NAK `GE_TOOBIG`
+before it applies anything (4.3, A10). `lk_remote_fits()` of `guslink.h` answers both.
 
 **Rates, derived.** A client sends a batch of one document at most every 100 ms, and only
 when the one before is acknowledged (transform.md 3.3).
@@ -397,7 +455,7 @@ when the one before is acknowledged (transform.md 3.3).
 | Types 8 characters a second | 8 | 152 | 56 | 160 |
 | Types 12 characters a second (nobody does for long) | 10 | 192 | 70 | 202 |
 | Enters a number into a cell every 2 seconds | 0.5 | 14 | 4 | 15 |
-| Moves the cursor and changes nothing | at most 2 | 18 | 0 | 20 |
+| Moves the cursor and changes nothing | at most 2 | 16 | 0 | 18 |
 | Does nothing | 0 | 0 | 0 | 0; on TCP and serial a PING of 4 bytes every 30 s |
 
 So a typing user sends 95 to 190 bytes a second and gets 35 to 70 back, and each
@@ -408,13 +466,14 @@ gets 400 bytes a second, 420 on a serial line when the server fills its packets:
 line of 9,600 bits a second (960 bytes a second).
 
 **A join**, with a local copy that is up to date and four colleagues in the document:
-OPEN 18, OPENED 22, four WHO of 15, a GRANT of 10, CATCHUP 8, JOINED 7, four PRESENCE of
-9: 161 bytes. The start of a link: the two HELLOs 39 each, the login 78: 156 bytes. A first
+OPEN 18, OPENED 18, four WHO of 22 (with names as Piet Hein), a GRANT of 10, CATCHUP 8,
+JOINED 7, four PRESENCE of 9: 185 bytes. The start of a link: the two HELLOs 38 and 37, the
+login 79: 154 bytes. A first
 copy costs the length of the document, 4 bytes for each piece, and on a serial line 6 for
 each packet (1.8).
 
-These sizes were counted by a throwaway model of the layouts (`build/w`, not in the
-repository). Step L2 of section 9 has a unit test that pins them.
+The unit test of step L2, `t_lkframe`, pins these sizes, and the bytes of an example of
+every kind.
 
 ### 1.8 First copy, catch-up and upload in pieces
 
@@ -446,7 +505,8 @@ REMOTE that was applied is in the journal. Stopping it is going offline (5.6), a
 back takes it up where it was.
 
 **An upload** (a document shared for the first time, 5.3) is the first copy the other way
-round: OPEN with bit 2, OPENED with "send the document" and a window, PUT frames, PUT-END
+round: OPEN with bit 2, OPENED with "send the document", right after it a WINDOW with the
+first window, PUT frames (and further WINDOWs), PUT-END
 with length and CRC, and a second OPENED on the same channel that attaches the client at
 revision 0. Interrupted, it starts again from the beginning: the server keeps no part.
 
@@ -541,7 +601,9 @@ server key  VK = B(P; "GUS server")
   cannot make it.
 - `T` holds both HELLOs. If somebody in the middle changed what the two sides offered
   (to strike out a protection), the proofs do not fit.
-- `n` is the number of rounds of stretching, stored with the user. Default 16, a setting
+- `n` is the number of rounds of stretching, stored with the user. It is at most 1,024: a
+  false server could else keep a client at work for ever. An AUTH or PASSWORD with more is a
+  frame that cannot be right (1.2) and ends the link. Default 16, a setting
   of the server for new passwords. It is paid by the client only, once for each login:
   34 runs of the compression function for the stretching and 11 more. The server
   needs 7 runs.
@@ -754,6 +816,9 @@ for ever:
   measured (10.3).
 - **Time** comes from `os_ticks()` and `os_time()` only, so that the rigs hold the clock
   (section 8).
+  `os_net_wait()` may end before its time: at a signal, and on the CMMC-68 up to 0.1 s
+  early, because its kernel (`TC_TICK=5`) counts time that passed before the call. So the
+  loop looks at `os_ticks()` for what is due and waits again.
 
 ### 4.2 Memory
 
@@ -814,6 +879,7 @@ small, each belongs to a step of section 9, and none changes a rule of transform
 | A7 | `int doc_srv_name(DocSrv *s, int c, const char *label)`; `int doc_link_named(Doc *d, u32 rev, const char *label, const char *who)` | `docserv.c`, `doclink.c` | The NAME entry of a named version (transform.md 2.4), on both sides |
 | A8 | `void doc_remote_set(const DocRemote *r)` with `opened(Doc *)`, `closing(Doc *)`, `saved(Doc *)` | `gusdoc.c` | The remote back end hooks in here (5.1). NULL, as in every program without the link code: nothing is called |
 | A9 | A checksum in steps, `u32 (*checksum_step)(void *model, DocSumState *st, u16 budget)` | the three types | Only if the measurement of 10.3 shows that a checksum takes longer than 20 ms for documents of usual size |
+| A10 | In `DocSrvHost`: `int (*fits)(void *ctx, u16 ops, u16 names, u16 notes)`, lengths in bytes | `docserv.c`, by step L5 | `gusd` answers with `lk_remote_fits()` and the smallest message size of the links in the document. `batch()` asks after the transform and before `take_in()`, with the transformed batch and the names that came with it: `GE_TOOBIG` refuses the batch. `send_rev()` asks for each receiver: 0 leaves out the notes. Applying can still make operations longer (`DocCo.whole`, `DocCo.cut`), so `take_in()` asks once more with what was applied, before the ACK, and takes a batch back that does not fit, as it does after an error. NULL: everything fits |
 
 For the merge after being away the server needs more; that is 5.4.
 
@@ -990,21 +1056,24 @@ Each channel of a link is in one of three states at the server:
 | Word | Default | Meaning |
 |---|---|---|
 | `name` | the host name | What clients show |
-| `listen` | `unix:/var/gus/sock` | May come several times. Also `tcp:ADDRESS:PORT` (port 4870 unless given; the number is a choice, not a registered one) and `tty:DEVICE:SPEED` for a serial line that `gusd` opens itself |
+| `listen` | `unix:/var/gus/sock` | May come several times. Also `tcp:ADDRESS:PORT` (port 4870 unless given; the number is a choice, not a registered one) and `tty:DEVICE:SPEED` for a serial line that `gusd` opens itself. ADDRESS is four numbers, not a name (1.1) |
 | `memory` | 3072 | KB for documents and links (4.2) |
 | `links` | 16 | Links at a time |
 | `sync` | 5 | Seconds (4.5) |
 | `pace` | 100 | ms between two batches of a client (4.9) |
 | `gather` | 0 | ms that a queue waits to be sent (4.9) |
 | `nice` | 0 | The priority it gives itself at the start (4.9) |
-| `stretch` | 16 | `n` for new passwords (2.1) |
+| `stretch` | 16 | `n` for new passwords (2.1), at most 1,024 |
 | `protect` | none | The least protection of a link (2.4) |
 | `trash` | 30 | Days |
 
 **Commands.** All are the program `gusd` with a first word. Those marked "asks" connect
-to the running server over its Unix socket as an administrator would and send ADMIN;
-the system account that may read the store needs no password for that (the socket's
-directory is its protection).
+to the running server over its Unix socket and send ADMIN. No password is asked: the
+server takes the account behind the link from the system (`os_net_peer()`) and allows
+ADMIN to root, to the account it runs under itself, and to the users whom the store names
+as administrators (2.5). There is no second socket: this one is open to every account of
+the machine (mode 0666, in a directory that all may search), because the users' sessions
+come over it, too. The other files of the store keep their own modes.
 
 | Command | Does |
 |---|---|
@@ -1328,9 +1397,10 @@ catch-up would be longer than the file is fetched anew; both are shorter.
 Everything here works on a VT100 with no colour, in 80 columns and 24 lines, and costs
 no line of the screen.
 
-**The mark.** Everyone in a document has one capital letter there. The server gives it
+**The mark.** Everyone in a document has one capital letter or digit there. The server gives it
 at OPEN: the first letter of the user's name if nobody in the document has it, else the
-next free letter of the alphabet. WHO tells it to the others.
+next free letter of the alphabet, and after Z the digits 0 to 9: 36 marks for at most 32
+replicas. WHO tells it to the others.
 
 | WHO | Payload |
 |---|---|
@@ -1770,6 +1840,12 @@ to a test server.
 **Serial** needs nothing new from outside: `os_ser_dos.c` and its interrupt part exist
 (636 bytes resident, counted already), and the serial layer is 1.3. Step L17.
 
+`os_ser_open()` keeps an eighth of its buffer for what goes out, so of 1,024 bytes 896 are
+for what comes in. Up to 9,600 bits a second a whole window fits (4 x 136 bytes). Above, it
+has 4 x 262 = 1,048 bytes, which run over if the program does not fetch them in time: nothing is
+lost for good, but it is sent again. Above 9,600 the link therefore needs RTS and CTS, or
+a buffer of 1,536 bytes (512 more in the table of 6.1). Step L17 decides by measurement.
+
 **mTCP** is not in the tree, and there is no network here. So this section separates
 what is known from what is not. "Known" is from the mTCP manual that the specification
 cites and from memory of its source; none of it was checked against the source now.
@@ -2022,11 +2098,11 @@ targets run. "L" is for link, to keep these apart from the steps of transform.md
 
 | # | Step | Files | Tests | Needs | Targets |
 |---|---|---|---|---|---|
-| L1 | Sockets in the OS layer: `os_net_listen`, `os_net_accept`, `os_net_connect`, `os_net_read`, `os_net_write` (none waits), `os_net_close`, `os_net_wait` (several at once, with a time), `os_net_fd` for `os_wake_add`. Addresses `unix:`, `tcp:`, `tty:` (the last through `os_ser_*`) | `src/os/gusos.h`, `os_net_unix.c`; DOS: a stub that gives `GE_UNSUPPORTED` | `t_osnet`: two ends in one process, a full queue, a closed end | | host, CMMC-68 |
+| L1 | Sockets in the OS layer: `os_net_listen`, `os_net_accept`, `os_net_connect`, `os_net_read`, `os_net_write` (none waits), `os_net_close`, `os_net_wait` (several at once, with a time), `os_net_fd` for `os_wake_add`, `os_net_peer` (the account at the other end of a `unix:` link). Addresses `unix:`, `tcp:`, `tty:` (the last through `os_ser_*`) | `src/os/gusos.h`, `os_net_unix.c`; DOS: a stub that gives `GE_UNSUPPORTED` | `t_osnet`: two ends in one process, a full queue, a closed end | | host, CMMC-68 |
 | L2 | Frames and messages (1.2, 1.4 to 1.7, 3.4) as functions on buffers, no I/O: `src/link/guslink.h`, `lkframe.c`, `lkmsg.c` | `src/link` | `t_lkframe` | | all three |
 | L3 | BLAKE2s and the login as functions on buffers; the user file read and written | `src/link/lkauth.c`, `lkuser.c` | `t_lkauth` | | all three |
 | L4 | The serial layer | `src/link/lkser.c` | `t_lkser` | | all three |
-| L5 | `gusd`, first form: the loop (4.1), links, HELLO, login, one flat library made by `gusd init`, OPEN and CLOSE, a document loaded and served with `doc_srv_open()`, the messages of 1.7 passed to and from `doc_srv_msg()`, A3, stop on TERM. `linkbot` and the rig's `Service` | `src/gusd`, `tests/link`, `tools/rig/vpty.py`, `tests/gate/g2shim.c` | `make test-link`, the sessions without restarts | L1, L2, L3 | host; CMMC-68 compiles and runs one session |
+| L5 | `gusd`, first form: the loop (4.1), links, HELLO, login, one flat library made by `gusd init`, OPEN and CLOSE, a document loaded and served with `doc_srv_open()`, the messages of 1.7 passed to and from `doc_srv_msg()`, A3, A10, stop on TERM. `linkbot` and the rig's `Service` | `src/gusd`, `tests/link`, `tools/rig/vpty.py`, `tests/gate/g2shim.c` | `make test-link`, the sessions without restarts | L1, L2, L3 | host; CMMC-68 compiles and runs one session |
 | L6 | The remote back end: A8, the shelf, link files, the link in the session's loop, attaching, first copy with progress and taking up again, the last line (5.6), reconnecting. Two sessions co-edit a text | `src/doc/docrem.c`, `src/app`, `src/link/lkclient.c` | `t_docrem`, `smoke-link`, golden screens | L2, L3, L5 | host; CMMC-68 smoke; DOS compiles, overlay placement |
 | L7 | What the server keeps: A1, `.gm`, `.gx`, slots, saves (4.4), the cap and unloading (4.2), epochs and the answers of 4.5; the client puts a copy aside | `src/gusd`, `docserv.c`, `docrem.c` | `test-link` with TERM, kill and power cut; `t_doclink` grows for A1 | L5 | host, CMMC-68 |
 | L8 | Feeding and flow control: A2, the queue's marks, the three states (4.7), pieces and windows by line speed, PING, notes kept for a channel that is behind | `src/gusd`, `docserv.c` | `test-link` with the throttled client; a first copy of 100 KB at 960 bytes a second while another channel types | L7 | host, CMMC-68 |
@@ -2038,7 +2114,7 @@ targets run. "L" is for link, to keep these apart from the steps of transform.md
 | L14 | Away and back: `doc_link_resume()` used, CATCHUP forms 1 and 2 and their answers, the summary, the Conflicts window, A7 | `docrem.c`, `src/gusd`, `src/app` | `test-link`: a client away for 500 operations against 500; a crash at each stage | T10 | host; 50 against 50 on the targets |
 | L15 | TCP and serial at the server and at the Unix client: `tcp:` and `tty:` addresses, the serial layer under a link, timeouts of 1.9; the seam of 2.4 with the test protection | `os_net_unix.c`, `src/gusd`, `lksec.c` | `test-link` over TCP on the loopback address and over a pty pair with noise; a link that dies silently | L4, L8 | host, CMMC-68 |
 | L16 | Administration: the commands of 4.8, pause, export, restore, `gusd check`, the `rc.d` script, status | `src/gusd` | a test for each command; a store copied while paused opens standalone | L11 | host, CMMC-68 |
-| L17 | The second DOS emulator in the rigs, compared with emu2 on the smokes; the DOS client by serial line: sections, the overlay area, `make room-dos` with a document attached, the stack | `tools/rig`, `tools/mk/ovl.mk`, `os_net_dos.c` | the DOS part of `smoke-link` over a serial line to a `gusd` on the host | L6, L15; the emulator fetched | DOS |
+| L17 | The second DOS emulator in the rigs, compared with emu2 on the smokes; the DOS client by serial line: sections, the overlay area, `make room-dos` with a document attached, the stack; above 9,600 bits a second RTS and CTS or a serial buffer of 1,536 bytes, whichever the measurement favours (6.2) | `tools/rig`, `tools/mk/ovl.mk`, `os_net_dos.c` | the DOS part of `smoke-link` over a serial line to a `gusd` on the host | L6, L15; the emulator fetched | DOS |
 | L18 | mTCP: the five questions of 6.2, `GUSTCP.EXE`, `os_net_dos.c` for `tcp:` | `tools/`, `src/os`, a directory for the helper | the same smoke over the emulated network card | L17; mTCP and a packet driver fetched | DOS |
 | L19 | Messages, shared stores, Talk (section 7), after their own design | | | L11 | |
 | L20 | Gate G3 (8.5), release 0.3.0-alpha1 | `tests/gate` | the gate | all; T10 to T12 | three targets |
@@ -2057,7 +2133,7 @@ What each needs from transform.md's steps 10 to 12:
 | L14 | T10: 5.4 lists it |
 | L20 | T10 (the vignette of minute 35), T12 (overlay placement, recorded sessions); T11 only in that packets refuse a shared document |
 
-The additions A1 to A8 of 4.3 touch files that transform.md's steps built. Each is made
+The additions A1 to A8 and A10 of 4.3 touch files that transform.md's steps built. Each is made
 by the step named here, as an addition, with a test in `t_doclink.c` or the type's test,
 and `make fuzz` must pass after A1, A2, A4 and A5.
 
@@ -2116,14 +2192,15 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 | Everything about mTCP | L18, after the owner has fetched it | 6.2 |
 | How the PC of the gate reaches the simulated CMMC-68: by Ethernet between the two emulators, or by a serial line that no terminal has | before L20 | 8.4. It needs the port's network driver, or a third serial card, or one terminal user fewer |
 | The driver for the second serial card of the NetBSD port | the port | Four real terminal lines; without it two of the gate's four users are typed for by helpers, which take 16 % of the processor (typing-position.md) |
-| Whether the shim of gate G2 can hold the clock of a program that waits on sockets | L5 | 8.2. If not, `gusd` gets its time from the rig through a setting of test builds |
+| Whether the shim of gate G2 can hold the clock of a program that waits on sockets. Found in L1: yes, `os_net_wait()` is `poll()`, which the shim holds. But a program that stands there sees what comes over a socket only when the rig lets it go on, and a wait for room to write (`OS_NET_WRITE`) passes in the time of the host | L5 | 8.2. If not, `gusd` gets its time from the rig through a setting of test builds |
 | The sizes of the server's program and of its private memory on the CMMC-68 | L5 | The 4 MB of the specification |
 
 ### 10.4 What was checked
 
-Nothing in this document was run on a target, except the figures of step L4 in 1.3. Checked with a throwaway model outside the
-repository: the sizes of the messages in 1.7 and 1.8 from their layouts, and the growth
-of the journal in 4.4. Read in the code and relied on: `doclink.h`, `doclink.c`
+Nothing in this document was run on a target. The figures of the serial layer in 1.3 are from
+step L4's model of a line. Checked with a throwaway model outside the
+repository: the growth of the journal in 4.4. The sizes of the messages in 1.7 were
+measured when step L2 was built (`t_lkframe`; the bytes are the same on all targets). Read in the code and relied on: `doclink.h`, `doclink.c`
 (`doc_link_msg`, `joined`, `check`), `docserv.c` (all of it), `docxf.h`, the journal
 format `gj.md`, `gusos.h`. Everything else is argued on paper, and each estimate is
 marked where it stands.
