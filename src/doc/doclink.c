@@ -286,6 +286,7 @@ int doc_link_make(Doc *d, const DocHost *host, void *ctx, u32 rev, u32 seq)
     l = (DocLink *)mem_pcalloc(sizeof *l);
     if (l == NULL)
         return GE_NOMEM;
+    l->work = (u8 *)mem_palloc(DOC_LINK_WORK);
     l->host = host;
     l->ctx = ctx;
     l->srv_rev = rev;
@@ -325,6 +326,7 @@ void doc_link_free(Doc *d)
         return;
     doc_merge_free(d);
     drop_lists(l);
+    mem_pfree(l->work);
     mem_free(l->notes);
     doc_who_free(&l->who);
     mem_pfree(l);
@@ -577,6 +579,8 @@ static int remote(Doc *d, const DocMsg *m)
     with.note = xf_note;
     with.kind_of = d->type->co->kind != NULL ? xf_kind : NULL;
     with.ctx = &f;
+    with.work = l->work;
+    with.room = DOC_LINK_WORK;
     rc = doc_ops_append(&x, &m->ops);
     if (rc == GE_OK)
         rc = doc_names_in(d, &x, &m->names);

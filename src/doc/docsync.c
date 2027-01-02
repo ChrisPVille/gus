@@ -176,6 +176,32 @@ static int all_words(DocOps *l, const DocCo *co,
     return rc;
 }
 
+/* Whether an operation of the list may hold the number of a name. What the type
+ * cannot tell is found by going through them. */
+static int has_words(const DocOps *l, const DocCo *co)
+{
+    const u8 *p, *op;
+    u8 flags;
+    u16 off = 0, n;
+    int k = 0;
+
+    if (co->look == NULL)
+        return l->len > 0;
+    if (l->len == 0)
+        return 0;
+    p = (const u8 *)mem_lock(l->h);
+    while (k == 0 && off < l->len) {
+        off = doc_ops_at(p, l->len, off, &op, &n, &flags);
+        k = off != 0 ? co->look(op, n) : GE_FORMAT;
+        if (k > 0)
+            k &= DOC_LOOK_WORDS;
+        if (off == 0)
+            break;
+    }
+    mem_unlock(l->h);
+    return k != 0;
+}
+
 int doc_names_in(Doc *d, DocOps *l, const DocOps *names)
 {
     const DocCo *co = d->type->co;
@@ -186,7 +212,7 @@ int doc_names_in(Doc *d, DocOps *l, const DocOps *names)
     Words *w;
     int rc = GE_OK, i;
 
-    if (co->words == NULL)
+    if (co->words == NULL || !has_words(l, co))
         return GE_OK;
     w = (Words *)mem_palloc(sizeof *w);
     if (w == NULL)
@@ -225,13 +251,15 @@ int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
     int rc, i;
     u16 n;
 
-    if (co->words == NULL)
+    if (co->words == NULL || !has_words(l, co))
         return GE_OK;
     w = (Words *)mem_pcalloc(sizeof *w);
     if (w == NULL)
         return GE_NOMEM;
     rc = all_words(&same, co, word_seen, w);
     for (i = 0; i < 256 && rc == GE_OK; i++) {
+        if (w->seen[i >> 3] == 0)
+            i |= 7;
         if (!(w->seen[i >> 3] & (1 << (i & 7))))
             continue;
         s = co->word(d->model, i);

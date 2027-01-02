@@ -129,6 +129,7 @@ typedef struct DocHost {
 #define DOC_UNDO_MAX 32000U
 #endif
 #define DOC_OWN_OPS 64
+#define DOC_LINK_WORK 1024  /* enough for what is typed; multiple of 4 */
 #define DOC_LOAD_OPS 500
 #define DOC_NEAR 256        /* the others' batches that are taken one by one when
                              * the line is there again, for fewer than four */
@@ -180,6 +181,7 @@ typedef struct DocLink {
     u8 stepping;            /* an undo or redo is under way */
     MemH notes;             /* DocNote[DOC_NOTES], a ring */
     u16 nnotes;             /* ever */
+    u8 *work;               /* DOC_LINK_WORK bytes for doc_xf_lists(), or NULL */
     u16 back_steps;         /* the user is to be told of after the catch-up */
     u8 back_why;
     char back_who[32];
