@@ -131,7 +131,7 @@ extern u32 (*dk_now)(void);
 extern const char *dk_version;
 /* How many days ahead it shows tasks (the setting desk.days). */
 int dk_days(void);
-/* dir NULL: where the user's documents are. */
+/* dir NULL: where the user's documents are, or with desk.trash the trash. */
 int dk_files_open(const char *dir);
 /* 1 while a pane is not complete; for tests and benchmarks. */
 int dk_files_busy(void);

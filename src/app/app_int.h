@@ -157,6 +157,7 @@ void app_apply_look(void);
  * a terminal without Alt, or that Ctrl+W closes the window and what Save is. */
 #define APP_NOTE_ESC 0
 #define APP_NOTE_CLOSE 1
+#define APP_NOTE_LINES 2        /* linear mode, at each start */
 void app_key_note(int what);            /* appkeys.c */
 /* Lets the formula core use the FPU card, if there is one, as the settings
  * "fpu" and "fpu.functions" say. The core calls it (fm_arith_find) when it

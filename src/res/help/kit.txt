@@ -64,7 +64,7 @@ LISTS
   Home, End         the first and the last line
   a letter          the next line starting with it
 
-A field with an arrow at its end opens a list with Space or Alt+Down; if you can type into it, with Alt+Down only. The arrow keys go past it to the next field, and Enter means OK as everywhere in a dialog. In the open list Enter takes the highlighted line, Esc leaves the field as it was.
+A field with an arrow at its end opens a list with Space or Alt+Down; if you can type into it, with Alt+Down only. The arrow keys go past it to the next field, and Enter means OK as everywhere in a dialog. Home, End, PgUp and PgDn do nothing while the list is closed; a letter goes to the next line starting with it. In the open list Enter takes the highlighted line, Esc leaves the field as it was.
 
 With the mouse, a click selects a line and a double click opens it. Where a list is there only to choose from, as in New Document, one click is enough.
 
@@ -83,7 +83,7 @@ You can type into File name as well:
   a full path       starting with / (or a drive, such as C:/, on DOS)
   a directory       to look into it
 
-When saving, a name without an extension gets the usual one, and GUS asks before it replaces a file. When choosing a directory, OK with an empty name takes the directory shown.
+When opening, a name without an extension may be that of a document: report finds report.gw. When saving, such a name gets the usual one, and GUS asks before it replaces a file. When choosing a directory, OK with an empty name takes the directory shown.
 
 Names starting with a dot are not listed, but can be typed. A very large directory is shown in part.
 
@@ -102,7 +102,7 @@ Some commands ask for an argument, such as a file name. You can type the full na
 A macro is a list of commands that GUS can repeat.
 
 @for macro.record macro.stop macro.play
-Run Record Macro from the [[palette|command palette]], give it a name and work as usual. Run Stop Recording at the end, and Play Macro whenever you need it.
+Run Record Macro from the [[palette|command palette]], give it a name and work as usual. While you record, the last line of a text says REC in the place of INS. Run Stop Recording at the end, and Play Macro whenever you need it.
 
 WHAT IS RECORDED
 

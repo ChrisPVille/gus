@@ -37,7 +37,7 @@ At the left are some keys. At the right are page, paragraph, line within the par
   i  italic         x  struck through   ss  subscript
   u  underlined
 
-INS or OVR says whether typing inserts or overtypes. SUG means that what you change is only [[write.suggest|suggested]], and S+O that it overtypes, too. The last word tells what has become of your changes:
+INS or OVR says whether typing inserts or overtypes; REC stands there while a [[macros|macro]] is recorded. SUG means that what you change is only [[write.suggest|suggested]], and S+O that it overtypes, too. The last word tells what has become of your changes:
 
   Changed    they are not saved yet
   Saving     they are safe, and the file is being written: see
@@ -64,13 +64,13 @@ New View in the Window menu shows the same document once more, for instance to s
   Ctrl+F              Ctrl+F        [[write.find|find]]
   F3                  Esc /         find next
   Shift+F3            Esc ?         find previous
-  Ctrl+H              Ctrl+\        replace
+  Ctrl+H or Ctrl+\    Ctrl+\        replace
   Ctrl+G, F5          Ctrl+G        [[write.goto|go to]]
   F7                  Esc 7         [[write.spelling|spelling]]
   Ctrl+F2             Esc 9         [[write.preview|preview]]
   Ctrl+P              Ctrl+P        [[write.print|print]]
   Ctrl+B, Ctrl+U      the same      bold, underline
-  Ctrl+I              Ctrl+T        italic
+  Ctrl+I or Ctrl+T    Ctrl+T        italic
   Alt+=               Esc =         mono
   Ctrl+Space          Esc Space     plain characters
   Alt+1 to Alt+4      Esc 1 to 4    headings
@@ -94,6 +94,8 @@ New View in the Window menu shows the same document once more, for instance to s
   PgUp, PgDn          Esc Up, Down  one screen
   Ctrl+Home, End      Esc < >       ends of the document
   Ins                 Esc Y         insert or overtype
+
+Ctrl+H and Ctrl+I work on a PC and on some terminals. On the others they are Backspace and Tab: use Ctrl+\ and Ctrl+T, which the menus show there.
 
 Esc drops a selection. On a VT100 press it twice for that: there Esc and a key is Alt and the key.
 

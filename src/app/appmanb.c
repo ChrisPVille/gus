@@ -72,8 +72,9 @@ static int show_topics(IoWr *w, const char *name)
     return r;
 }
 
-/* Writes the whole book. */
-static int write_book(IoWr *w, const PrDriver *drv)
+/* Writes the whole book. flags: PR_JOB_PLAIN for a text that is read and not
+ * printed, or 0. */
+static int write_book(IoWr *w, const PrDriver *drv, int flags)
 {
     const PrPage *page;
     PrSource src;
@@ -84,7 +85,7 @@ static int write_book(IoWr *w, const PrDriver *drv)
     if (r != GE_OK)
         return r;
     app_man_job(m, &src, &page);
-    r = pr_print(&src, page, drv, w, NULL, PR_JOB_TWO_PASS, &pages);
+    r = pr_print(&src, page, drv, w, NULL, PR_JOB_TWO_PASS | flags, &pages);
     app_man_free(m);
     return r;
 }
@@ -160,7 +161,7 @@ static int help_batch(int argc, char **argv)
         return complain("-", tui_reason(GE_NOMEM));
     io_wr_file(&w, f, buf, BUF);
     if (a.drv != NULL)
-        r = write_book(&w, a.drv);
+        r = write_book(&w, a.drv, a.print ? 0 : PR_JOB_PLAIN);
     else if (a.topics || a.topic != NULL)
         r = show_topics(&w, a.topics ? NULL : a.topic);
     else
@@ -219,7 +220,7 @@ static int start(const char *path)
     a.name = "GUS";
     a.path = path;
     a.drv = drv;
-    a.flags = PR_JOB_TWO_PASS;
+    a.flags = PR_JOB_TWO_PASS | (path != NULL ? PR_JOB_PLAIN : 0);
     a.release = release;
     a.ctx = m;
     app_man_job(m, &a.src, &a.page);

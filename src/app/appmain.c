@@ -231,20 +231,21 @@ void app_reset(void)
 }
 
 /* Passes the setting "term" on to the serial driver, unless the user has
- * set $GUSTERM for this session. */
-static void set_term(void)
+ * set $GUSTERM for this session. Returns 1 if the setting makes it linear mode. */
+static int set_term(void)
 {
     static char env[40];        /* stays part of the environment */
     const char *term = app_setting("term", "auto"), *now;
 
     now = os_getenv("GUSTERM");
-    if (gus_stricmp(term, "linear") == 0 && (now == NULL || *now == 0))
-        tui_linear = 1;         /* on DOS there is no variable to set */
-    if (gus_stricmp(term, "auto") == 0 || (now != NULL && *now) ||
+    if ((now != NULL && *now) || gus_stricmp(term, "auto") == 0 ||
         strlen(term) > sizeof env - 9)
-        return;
+        return 0;
     gus_fmt(env, sizeof env, "GUSTERM=%s", term);
     putenv(env);
+    if (gus_stricmp(term, "linear") != 0)
+        return 0;
+    return tui_linear = 1;      /* on DOS there is no variable to set */
 }
 
 #ifndef GUS_DOS
@@ -336,14 +337,15 @@ int app_doc_progress(int what, u16 permille)
 int app_start(const ScrDriver *drv)
 {
     const GusModule *desk = app_module("desk");
-    int r;
+    int r, lines = set_term();
 
-    set_term();
     set_charset();
     r = tui_init(drv);
     if (r != GE_OK)
         return r;
     app_apply_look();
+    if (lines)                          /* maybe by mistake */
+        app_key_note(APP_NOTE_LINES);
     tui_file_names(app_title, app_make_name);
     r = desk != NULL ? app_new("desk") : GE_OK;
     if (r != GE_OK) {

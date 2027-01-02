@@ -421,9 +421,11 @@ static void show_keys(const Help *h)
     char buf[100], key[16];
     u16 id = (u16)(on_index(h) ? STR_HELP_KEYS_INDEX : STR_HELP_KEYS);
 
-    if (h->modal != NULL) {
-        tui_key_name(SK_ESC, key, sizeof key);
+    if (h->modal != NULL)
         tui_status_over(NULL);
+    /* In a window Esc begins a key on a terminal without Alt. */
+    if (h->modal != NULL || !tui_esc_first()) {
+        tui_key_name(SK_ESC, key, sizeof key);
     } else if (on_index(h)) {
         tui_key_label(CMD_WINDOW_CLOSE, KC_EDIT, key, sizeof key);
     } else {

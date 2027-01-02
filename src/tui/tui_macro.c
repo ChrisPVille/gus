@@ -26,6 +26,7 @@ typedef struct Recorder {
     IoWr out;
     u16 ntyped;
     char typed[TYPE_MAX];
+    char name[NAME_BYTES];
     u8 buf[BUF_BYTES];
 } Recorder;
 
@@ -135,6 +136,7 @@ int tui_macro_record(const char *path)
     }
     io_wr_file(&rec->out, f, rec->buf, BUF_BYTES);
     rec->ntyped = 0;
+    gus_strlcpy(rec->name, os_path_base(path), sizeof rec->name);
     inside = 0;
     return GE_OK;
 }
@@ -326,7 +328,32 @@ static int macro_path(char *path, const char *name)
     return r;
 }
 
-/* macro.record and macro.play, asking for the name if it is not given. */
+/* The fields of the last line say REC while a macro is recorded. */
+static void fields_anew(void)
+{
+    TuiWin *w = tui_win_active();
+
+    if (w != NULL)
+        tui_win_send(w, TUI_EV_FOCUS, 0);
+}
+
+/* The end of recording. */
+static void stop(void)
+{
+    char name[NAME_BYTES];
+    u16 n;
+
+    gus_strlcpy(name, rec->name, sizeof name);
+    n = (u16)strlen(name);
+    if (n > 3 && gus_stricmp(name + n - 3, ".gm") == 0)
+        name[n - 3] = 0;
+    tui_macro_stop();
+    tui_status_msgf(tui_str(STR_MACRO_DONE), name);
+    fields_anew();
+}
+
+/* macro.record and macro.play, asking for the name if it is not given; and
+ * macro.stop, which is here to be called only from one place. */
 static int with_name(u16 cmd, const TuiArg *arg)
 {
     static const TuiArg none = { NULL, 0, 0 };
@@ -334,6 +361,10 @@ static int with_name(u16 cmd, const TuiArg *arg)
     int r, play = cmd == CMD_MACRO_PLAY;
     TuiArg named = none;
 
+    if (cmd == CMD_MACRO_STOP) {
+        stop();
+        return GE_OK;
+    }
     name[0] = 0;
     if (arg->str == NULL && !arg->has_num) {
         if (tui_prompt(tui_cmd_title(cmd), tui_str(STR_MACRO_NAME), name,
@@ -352,8 +383,10 @@ static int with_name(u16 cmd, const TuiArg *arg)
     r = macro_path(path, name);
     if (r == GE_OK)
         r = play ? tui_macro_play(path) : tui_macro_record(path);
-    if (r == GE_OK && !play)
+    if (r == GE_OK && !play) {
         tui_status_msg(tui_str(STR_MACRO_REC));
+        fields_anew();
+    }
     /* A macro that plays this one reports the failure itself. */
     if (r < GE_OK && depth == 0 && !told)
         tui_error(tui_str((u16)(play ? STR_CANNOT_PLAY :
@@ -372,11 +405,8 @@ int tui_macro_command(u16 cmd, const TuiArg *arg)
         return press_key(arg);
     case CMD_MACRO_RECORD:
     case CMD_MACRO_PLAY:
-        return with_name(cmd, arg);
     case CMD_MACRO_STOP:
-        tui_macro_stop();
-        tui_status_msg(tui_str(STR_MACRO_DONE));
-        return GE_OK;
+        return with_name(cmd, arg);
     }
     return GE_UNSUPPORTED;
 }

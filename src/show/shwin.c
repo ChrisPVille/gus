@@ -306,7 +306,8 @@ static void status(WrWin *ww)
     gus_fmt(no, sizeof no, "%u/%u", (unsigned)s.no + 1, (unsigned)sh_count(k));
     ed_letters(in.attr, what);
     gus_fmt(buf, sizeof buf, tui_str(STR_SH_FIELDS), no, layout, what,
-            ed_mode_word(&in), ed_state_word(ww->v));
+            tui_macro_recording() ? tui_str(STR_ED_REC) : ed_mode_word(&in),
+            ed_state_word(ww->v));
     tui_status_info(buf);
 }
 

@@ -443,10 +443,11 @@ static void test_paste_over(void)
     ed_clip_set_text((const u8 *)text, sizeof text - 1);
     cw_go("C1");
     CHECK_EQ(cw_cmd(CMD_CALC_PASTEVALUES, NULL), GE_OK);
+    CHECK(dt_sees("Pasted: 2x2 cells   Ctrl+Z Undo"));
     CHECK(!dt_sees("Replaced"));
     cw_go("A1");
     CHECK_EQ(cw_cmd(CMD_CALC_PASTEVALUES, NULL), GE_OK);
-    CHECK(dt_sees("Replaced: 2 cells   Ctrl+Z Undo"));
+    CHECK(dt_sees("Pasted: 2x2 cells. Replaced: 2   Ctrl+Z Undo"));
     CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
     CHECK_STR(cw_text("A1"), "1");
     CHECK_STR(cw_text("A2"), "2");
@@ -455,12 +456,12 @@ static void test_paste_over(void)
     cw_cmd(CMD_EDIT_COPY, NULL);
     cw_go("A3");
     CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
-    CHECK(dt_sees("Replaced: 1 cell   Ctrl+Z Undo"));
+    CHECK(dt_sees("Pasted: 2x1 cells. Replaced: 1   Ctrl+Z Undo"));
     cw_go("A1:A3");
     cw_cmd(CMD_EDIT_CUT, NULL);
     cw_go("A2");
     CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
-    CHECK(dt_sees("Replaced: 1 cell   Ctrl+Z Undo"));
+    CHECK(dt_sees("Pasted: 3x1 cells. Replaced: 1   Ctrl+Z Undo"));
     CHECK_STR(cw_text("A4"), "1");
     /* Those of another session. */
     cw_go("A2:A4");
@@ -468,7 +469,13 @@ static void test_paste_over(void)
     ca_clip_free();
     cw_go("A1");
     CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
-    CHECK(dt_sees("Replaced: 2 cells   Ctrl+Z Undo"));
+    CHECK(dt_sees("Pasted: 3x1 cells. Replaced: 2   Ctrl+Z Undo"));
+    /* One cell, over nothing. */
+    cw_go("A1");
+    cw_cmd(CMD_EDIT_COPY, NULL);
+    cw_go("F9");
+    CHECK_EQ(cw_cmd(CMD_EDIT_PASTE, NULL), GE_OK);
+    CHECK(dt_sees("Pasted: 1 cell   Ctrl+Z Undo"));
     drop_book();
     cw_close();
 }

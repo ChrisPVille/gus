@@ -54,6 +54,7 @@ struct Manual {
     u8 contents;                /* a row of the contents: 1 title, 2 page */
     u16 link;                   /* run is in this one, 0: none */
     u16 told;                   /* the page of this one comes, 0: none */
+    u16 chapter;                /* of the row of the contents */
     char last;                  /* first letter of the last index entry */
     char field[12];
     char buf[90];
@@ -373,11 +374,32 @@ static int topic_title(Manual *m, u16 i)
     return GE_OK;
 }
 
+/* The title of topic i for the contents. One that stands in the chapter of
+ * another program has that of its own behind it: "Import and Export (Cards)". */
+static int contents_title(Manual *m, u16 i)
+{
+    const u16 own = find(m, m->t[i].name, '.');
+    char title[80], chapter[40];
+    int r = topic_title(m, i);
+
+    if (m->t[i].level == 1)
+        m->chapter = i;
+    if (r != GE_OK || own == NONE || own == i || own == m->chapter)
+        return r;
+    gus_strlcpy(title, m->buf, sizeof title);
+    r = topic_title(m, own);
+    if (r == GE_OK) {
+        gus_strlcpy(chapter, m->buf, sizeof chapter);
+        gus_fmt(m->buf, sizeof m->buf, tui_str(STR_MAN_OWN), title, chapter);
+    }
+    return r;
+}
+
 /* A row of the contents: a topic and its page. */
 static int contents_row(Manual *m, PrPara *p)
 {
     const u16 i = m->order[m->step];
-    int r = topic_title(m, i);
+    int r = contents_title(m, i);
 
     if (r != GE_OK)
         return r;

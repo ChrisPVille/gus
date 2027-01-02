@@ -48,6 +48,12 @@ static void test_links(void)
     tui_update();
     CHECK(titled("Help: Contents"));
     CHECK(dt_sees("GUS is an office suite"));
+    /* On every page the key that is Close everywhere else (UX2-136). */
+    CHECK(tk_shows(scr_rows() - 1, "Esc Close"));
+    tui_help("index");
+    tui_update();
+    CHECK(tk_shows(scr_rows() - 1, "Esc Close"));
+    tk_type(SK_BKSP);
     CHECK(dt_sees("Contents   Index   Back   Close"));
     /* The programs come first (UX-046). */
     CHECK(dt_find("  Write ") < dt_find("  File Manager "));
@@ -545,6 +551,9 @@ static void test_play(void)
     CHECK(tui_macro_recording());
     tk_type('!');
     CHECK_EQ(tui_cmd(CMD_MACRO_STOP, NULL), GE_OK);
+    tui_update();
+    CHECK(dt_sees("Recorded: hey") && !dt_sees("hey.gm"));
+    CHECK(!tui_macro_recording());
     CHECK_EQ(os_dir_config(dir, sizeof dir), GE_OK);
     CHECK_EQ(os_path_join(path, sizeof path, dir, "macros/hey.gm"), GE_OK);
     CHECK_STR(slurp(path), "type \"!\"\n");

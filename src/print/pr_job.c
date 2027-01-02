@@ -427,6 +427,7 @@ static int job_new(PrJob **out, const PrSource *src, const PrPage *page,
     j->cw = pr_cell_w(page);
     j->ch = pr_cell_h(page);
     j->flags = (u8)flags;
+    j->out.plain = (u8)((flags & PR_JOB_PLAIN) != 0);
     j->err = GE_BUSY;
     j->head.cap = PR_HEAD_CAP;
     err = pr_set_body(j, NULL);

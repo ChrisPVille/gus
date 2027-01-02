@@ -211,7 +211,9 @@ static void test_format(void)
     keys_add(SK_ALT | 's');
     keys_add('h');
     keys_add(SK_ALT | 'f');
+    keys_add(' ');                      /* the list: Home does nothing on a closed one */
     keys_add(SK_HOME);
+    keys_add(SK_ENTER);
     keys_add(SK_ENTER);
     DIALOG(CMD_EDIT_FIND);
     CHECK_EQ(ed_pos(w->v), 21);

@@ -96,19 +96,25 @@ static void read_agenda(Home *h)
     (void)app_agenda_all(sources, 2, h->day + h->days, take_entry, h);
 }
 
+/* Of a task that is late the title is cut, not the word that says so. */
 static void entry_text(const Home *h, int k, int i, char *buf, u16 size)
 {
     const Entry *e = h->entry + k * ENTRIES + i;
+    const char *late;
     char day[12];
+    u16 room;
 
     if (k == 0) {
         gus_strlcpy(buf, e->text, size);
         return;
     }
     gus_date_text(day, e->day);
-    gus_fmt(buf, size, tui_str(e->day < h->day ? STR_HOME_LATE
-                               : STR_HOME_DUE),
-            e->day > h->day - 90 ? day + 5 : day, e->text);
+    late = e->day < h->day && size > 20 ? tui_str(STR_HOME_LATE) : "";
+    room = (u16)(size - strlen(late));
+    if (gus_fmt(buf, room, tui_str(STR_HOME_DUE),
+                e->day > h->day - 90 ? day + 5 : day, e->text) >= room)
+        buf[room - 2] = SG_ELLIPSIS;
+    gus_strlcat(buf, late, size);
 }
 
 static void open_agenda(const Home *h, int k, int i)
@@ -503,8 +509,9 @@ static void paint_group(Home *h, int k, int y)
                 tui_attr(TR_TEXT_DIM), tui_attr(TR_TEXT));
     } else if (i >= 0 && i < g->n) {
         on = h->group == k && h->item == i;
-        text_of(k, i, buf, (u16)GUS_MIN((int)sizeof buf, k == G_RECENT
-                                        ? g->w + 1 : (int)sizeof buf));
+        text_of(k, i, buf, (u16)GUS_MIN((int)sizeof buf, k == G_RECENT ||
+                                        k == G_TASKS ? g->w + 1
+                                                     : (int)sizeof buf));
         dk_cell(h->win, g->x, y, g->w, buf,
                 tui_attr(on ? TR_TEXT_SEL : TR_TEXT),
                 on ? dk_attr(TR_TEXT_SEL, TR_TEXT) : tui_attr(TR_TEXT));

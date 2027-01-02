@@ -29,6 +29,8 @@ static void overstrike(PrOut *o, u8 n, u8 a, u8 ch)
     const TextState *s = (const TextState *)o->state;
     const u8 *sign = s->grid.sign;
 
+    if (o->plain)
+        return;
     while (n > 0 && (!(s->look[n - 1] & a) ||
                      (ch == 0 && sign[n - 1] == ' ')))
         n--;

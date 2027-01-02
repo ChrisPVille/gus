@@ -193,7 +193,7 @@ menu MENU_DKLIST KC_DKLIST
     item "&Top" edit.top
     item "&Bottom" edit.bottom
   end
-  popup "&Tools"
+  popup "Too&ls"
     item "C&ompare..." desk.compare
     item "&Activity" desk.activity
     item "Command &Palette..." app.palette

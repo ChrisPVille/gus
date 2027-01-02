@@ -149,7 +149,7 @@ static void test_characters(void)
 static void euro(void)
 {
     CHECK(dt_sees("128 (hexadecimal 80), {e=} euro"));
-    CHECK(dt_sees("Ctrl+PgUp: the other page.  Ctrl+], then two signs"));
+    CHECK(dt_sees("Ctrl+PgUp: other page.  Ctrl+] joins two signs "));
 }
 
 static void no_code(void)

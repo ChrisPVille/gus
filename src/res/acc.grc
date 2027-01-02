@@ -89,7 +89,7 @@ string STR_AB_CANNOT "use that part of the clipboard"
 string STR_AB_FORGET "Forget everything that was copied?"
 # Names of the characters from 160 on, in the order of their codes.
 string STR_AH_80 "euro||low single quote|florin|low double quote|ellipsis|dagger|double dagger|circumflex|per mille|S caron|left single guillemet|OE||Z caron|||left single quote|right single quote|left double quote|right double quote|bullet|en dash|em dash|small tilde|trade mark|s caron|right single guillemet|oe||z caron|Y diaeresis"
-string STR_AH_PAGE "%s: the other page.  %s, then two signs, types one"
+string STR_AH_PAGE "%s: other page.  %s joins two signs"
 string STR_AH_A0 "no-break space|inverted exclamation mark|cent|pound|currency|yen|broken bar|section|diaeresis|copyright|feminine ordinal|left guillemet|not|soft hyphen|registered|macron|degree|plus or minus|superscript two|superscript three|acute|micro|paragraph|middle dot|cedilla|superscript one|masculine ordinal|right guillemet|one quarter|one half|three quarters|inverted question mark"
 string STR_AH_C0 "A grave|A acute|A circumflex|A tilde|A diaeresis|A ring|AE|C cedilla|E grave|E acute|E circumflex|E diaeresis|I grave|I acute|I circumflex|I diaeresis|Eth|N tilde|O grave|O acute|O circumflex|O tilde|O diaeresis|multiplication sign|O stroke|U grave|U acute|U circumflex|U diaeresis|Y acute|Thorn|sharp s"
 string STR_AH_E0 "a grave|a acute|a circumflex|a tilde|a diaeresis|a ring|ae|c cedilla|e grave|e acute|e circumflex|e diaeresis|i grave|i acute|i circumflex|i diaeresis|eth|n tilde|o grave|o acute|o circumflex|o tilde|o diaeresis|division sign|o stroke|u grave|u acute|u circumflex|u diaeresis|y acute|thorn|y diaeresis"

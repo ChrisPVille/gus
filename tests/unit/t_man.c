@@ -99,14 +99,47 @@ static int in_contents(u16 page, u16 contents)
     return page >= contents && page < contents + 4;
 }
 
+/* Lines of the text that say `text` and nothing else, and those with a carriage
+ * return before the end: a printer's way to make something bold. */
+static u16 lines_of(const char *path, const char *text, u16 *over)
+{
+    static u8 buf[512];
+    char line[200];
+    OsFile f = os_open(path, OS_RD);
+    u16 i, n, found = 0;
+    IoRd r;
+
+    CHECK(f >= 0);
+    io_rd_file(&r, f, buf, sizeof buf);
+    *over = 0;
+    while (io_get_line(&r, line, sizeof line, NULL) >= 0) {
+        for (i = 0; line[i] == ' ' || line[i] == '\f'; i++)
+            ;
+        n = (u16)strlen(line);
+        while (n > i && line[n - 1] == '\r')
+            line[--n] = 0;
+        *over = (u16)(*over + (strchr(line, '\r') != NULL));
+        found = (u16)(found + (strcmp(line + i, text) == 0));
+    }
+    os_close(f);
+    return found;
+}
+
 static void test_text(void)
 {
     char line[200];
-    u16 contents, keys, windows, index;
+    u16 contents, keys, windows, index, over;
 
     CHECK_EQ(batch(&help_module, "--export", "text", "-o", "man.txt"), 0);
     CHECK_EQ(page_of("man.txt", "Version " GUS_VERSION_STR, 0, line,
                      sizeof line), 1);
+    /* A file to read has each heading once (UX2-137), and its contents say of
+     * which program a page is that stands with those of another. */
+    CHECK_EQ(lines_of("man.txt", "Shared Documents", &over), 1);
+    CHECK_EQ(over, 0);
+    CHECK(page_of("man.txt", "Import and Export (Cards)", 1, line, sizeof line) > 0);
+    CHECK(page_of("man.txt", "Export and Import (Show)", 1, line, sizeof line) > 0);
+    CHECK_EQ(page_of("man.txt", "Export and Import  ", 1, line, sizeof line), 0);
     contents = page_of("man.txt", "Contents", 0, line, sizeof line);
     CHECK_EQ(contents, 2);
     /* A chapter is on the page that the contents name. */
