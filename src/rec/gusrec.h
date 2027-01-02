@@ -300,6 +300,14 @@ int rec_type_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
 int rec_type_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
                        u8 bflags, DocXf *x);
 int rec_type_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+/* What the transform tells DocXf.note. The value is the one that was lost, as
+ * it is stored: with \t, \n and \\. A key of a record is its id and the number
+ * of the field, two varints. */
+#define REC_LOST_FIELD 1        /* the other side set the same field later */
+#define REC_LOST_RECORD 2       /* the other side deleted the record */
+#define REC_LOST_PROP 3         /* a header line; its key */
+/* DocType.checksum. It reads all records. 0: the file cannot be read. */
+u32 rec_type_checksum(void *model);
 void rec_type_set_rev(void *model, u32 rev);
 u32 rec_type_get_rev(void *model);
 extern const DocNames rec_type_names;
@@ -307,7 +315,7 @@ extern const DocSteps rec_type_steps;
 #define REC_TYPE_REST rec_type_save, rec_type_destroy, rec_type_complete, \
     rec_type_apply, rec_type_invert, rec_type_set_rev, rec_type_get_rev, \
     &rec_type_names, NULL, &rec_type_steps, \
-    rec_type_transform, rec_type_bare, NULL, 1
+    rec_type_transform, rec_type_bare, rec_type_checksum, 1
 
 RecSet *rec_of(Doc *d);
 /* Makes room for a change or a dialog, some 16 KB: what can be made again goes

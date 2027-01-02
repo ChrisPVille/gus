@@ -427,10 +427,10 @@ is the small letter; of `D` it is the id alone.
 | C, C with records in common | Each leaves out the records of the other, in the same way |
 | F, F | Refuse |
 | F that removes the last field, S of that field | Refuse |
-| P, P same key | Later wins. Noted |
+| P, P same key | Later wins. Noted unless both set the same |
 | Any other pair | Both stay |
 
-Two corrections were found by the test of step 4 (`tests/unit/t_recxf.c`):
+Two rows were corrected in step 4; without that `tests/unit/t_recxf.c` fails:
 
 - "C the earlier: the D is dropped" said nothing about the C, and does not
   converge if the C stays. Smallest example: records 1 and 2; a = `C 1` of both,
@@ -455,6 +455,18 @@ deleted one of its records a moment before.
   `%note x` twice; a removes `note`, b sets it to `y`. After b and a' there is
   `y` and the second `x`, after a and b' only `y`. No transform can repair
   that. A file has to have one line for each key before it is attached.
+
+#### 1.7.4 What `note` is told
+
+| `what` (`gusrec.h`) | When | Key | Value |
+|---|---|---|---|
+| `REC_LOST_FIELD` | S against a later S of the same field | Id and number of the field, two varints | What the loser had set, as stored |
+| `REC_LOST_RECORD` | S against a deletion | The same | The same |
+| `REC_LOST_PROP` | P against a later P of the same key | The key | The same |
+
+The note has the id of a deleted record and not its name. The loser's own
+replica still has the record until the deletion is applied to it, so a client
+has to look up what to call it ("The card Ada Lovelace") before that.
 
 ### 1.8 Identifiers: no two replicas may make the same one
 
@@ -916,7 +928,7 @@ At the end of every session, and every 16 steps at a moment made quiet for it
    |---|---|---|
    | Text | Every character and attribute word as `tx_checksum` does, but a paragraph mark's style number replaced by the CRC-16 of the style's name; every comment and suggestion by id with its range, flags, author, time and text; every property | The order of properties (summed, not chained); style numbers; `rev` |
    | Grid | Every cell by sheet, row and column with value, look as text, and formula as code; names; column settings; properties; the order and names of sheets | Calculated values; look numbers; the order of properties |
-   | Record set | Every record by id with its bytes, summed; header lines; field definitions in their order | The place of a record in the file; `rev`, `next` |
+   | Record set | Every record by id with its bytes, summed; header lines, summed; field definitions in their order; the lines nobody understands | The place of a record in the file, and of a header line; `rev`, `next`; empty columns at the end of a record. A file edited by hand can have those. Setting a field drops them, and taking that back (3.6) does not bring them back |
 
 2. **No operation was ever invalid.** Every `doc_apply()` in the session
    returned `GE_OK`, on the server and on each client. A transform that gives
@@ -1266,7 +1278,7 @@ Checked with the C code:
 
 | Rule | How | Result |
 |---|---|---|
-| Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models compared | Two rows were wrong (corrected there), and a `C` had to record what it deletes (1.7.1). Since then no failure |
+| Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models and checksums compared | Two rows were wrong (corrected there), and a `C` had to record what it deletes (1.7.1). Since then no failure |
 
 Argued on paper only:
 

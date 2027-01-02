@@ -17,6 +17,7 @@
 #define PAIRS 300L
 #define LISTS 60L
 #endif
+#define SUM_IS 2520534624UL    /* of XF_FILE */
 #define OP 400                  /* bytes of one in these tests */
 
 #define XF_SCHEMA "%schema toy\n%field a text A\n%field b text B\n" \
@@ -24,6 +25,8 @@
 #define XF_FILE "%gus rec 1\n" XF_SCHEMA \
     "@1\ta1\tb1\tc1\n@2\ta2\tb2\tc2\n@3\ta3\tb3\tc3\n@4\ta4\tb4\tc4\n" \
     "@5\ta5\tb5\tc5\n"
+
+static char was[2][1200];       /* for a failure: what the lists were */
 
 /* ---- operations as text ---- */
 
@@ -234,6 +237,13 @@ static int same_model(const RecSet *a, const RecSet *b)
     return same;
 }
 
+/* The same, and what the checksums say. */
+static int equal(void *a, void *b)
+{
+    CHECK_EQ(tr_type.checksum(a), tr_type.checksum(b));
+    return same_model((RecSet *)a, (RecSet *)b);
+}
+
 /* ---- the transform of one pair ---- */
 
 static u8 got_op[2][4][OP];
@@ -252,6 +262,38 @@ static int on_emit(void *ctx, int side, const u8 *op, u16 n, u8 flags)
     return GE_OK;
 }
 
+/* What note was told, as text: what, side, key and value. */
+static char noted[2 * OP];
+
+static void on_note(void *ctx, int what, int loser, const u8 *key, u16 klen,
+                    const u8 *value, u16 vlen)
+{
+    u16 at = (u16)strlen(noted);
+    u32 id, field;
+    int k;
+
+    CHECK(ctx == (void *)got_n && vlen < OP);
+    if (at > 0)
+        noted[at++] = '/';
+    noted[at] = 0;
+    if (what == REC_LOST_PROP) {
+        gus_fmt(noted + at, sizeof noted - at, "prop %c ", 'a' + loser);
+        at = (u16)strlen(noted);
+        memcpy(noted + at, key, klen);
+        at = (u16)(at + klen);
+    } else {
+        k = gus_vget(key, key + klen, &id);
+        CHECK(k > 0 && k + gus_vget(key + k, key + klen, &field) == (int)klen);
+        gus_fmt(noted + at, sizeof noted - at, "%s %c %lu %lu",
+                what == REC_LOST_FIELD ? "field" : "record", 'a' + loser,
+                (unsigned long)id, (unsigned long)field);
+        at = (u16)strlen(noted);
+    }
+    noted[at++] = ' ';
+    memcpy(noted + at, value, vlen);
+    noted[at + vlen] = 0;
+}
+
 static int pair(const u8 *a, u16 an, u8 af, const u8 *b, u16 bn, u8 bf)
 {
     static u8 work[4 * OP + 512];
@@ -259,6 +301,8 @@ static int pair(const u8 *a, u16 an, u8 af, const u8 *b, u16 bn, u8 bf)
 
     memset(&x, 0, sizeof x);
     x.emit = on_emit;
+    x.note = on_note;
+    noted[0] = 0;
     x.ctx = got_n;
     x.work = work;
     x.room = (u16)(2 * (an + bn) + 512);
@@ -307,7 +351,7 @@ static void cell(const char *a, const char *b, const char *a2, const char *b2)
         CHECK_EQ(apply_text(y, b), GE_OK);
         CHECK_EQ(apply_got(x, 1), GE_OK);
         CHECK_EQ(apply_got(y, 0), GE_OK);
-        CHECK(same_model((RecSet *)x, (RecSet *)y));
+        CHECK(equal(x, y));
         rec_type_destroy(x);
         rec_type_destroy(y);
     }
@@ -400,6 +444,93 @@ static void test_table(void)
     both_stay("C 2 w;x;", "f 2 ");
     both_stay("s 2 1 new", "p title new");
     both_stay("f 3 d text D", "p title new");
+}
+
+static void lost(const char *a, const char *b, const char *what)
+{
+    u8 op[2][OP], f[2];
+    const char *p = a, *q = b;
+    u16 an = from_text(&p, op[0], &f[0]), bn = from_text(&q, op[1], &f[1]);
+
+    CHECK_EQ(pair(op[0], an, f[0], op[1], bn, f[1]), GE_OK);
+    CHECK_STR(noted, what);
+}
+
+/* Who lost what, as in section 4 of the design. */
+static void test_notes(void)
+{
+    lost("s 2 1 mine", "s 2 1 yours", "field a 2 1 mine");
+    lost("s 2 1 mine", "s 2 1 ", "field a 2 1 mine");
+    lost("s 2 1 ", "s 2 1 yours", "field a 2 1 ");
+    lost("s 2 1 same", "s 2 1 same", "");
+    lost("s 2 1 mine", "s 2 2 yours", "");
+    lost("s 300 200 mine", "D 300", "record a 300 200 mine");
+    lost("D 2", "s 2 1 yours", "record b 2 1 yours");
+    lost("C 1 x;y;", "s 2 1 yours", "record b 2 1 yours");
+    lost("s 2 1 mine", "C 1 x;y;", "record a 2 1 mine");
+    lost("s 3 1 mine", "C 1 x;y;", "");
+    lost("p title mine", "p title yours", "prop a title mine");
+    lost("p title same", "p title same", "");
+    lost("p title mine", "p note yours", "");
+    lost("D 2", "D 2", "");
+    lost("C 1 x;y;", "D 2", "");
+    lost("A 7 x", "D 2", "");
+}
+
+static u32 sum_text(const char *file, const char *ops)
+{
+    void *m;
+    u32 sum;
+
+    CHECK_EQ(xf_load(&m, file), GE_OK);
+    CHECK_EQ(apply_text(m, ops), GE_OK);
+    sum = tr_type.checksum(m);
+    CHECK(sum != 0);
+    CHECK_EQ(mem_locks(), 0);
+    rec_type_destroy(m);
+    return sum;
+}
+
+/* What the checksum sees, and what replicas may differ in. */
+static void test_checksum(void)
+{
+    static const char *const other[] = { "D 5", "A 6 x", "s 2 1 x", "s 2 1 ",
+        "p title New", "p title ", "p note x", "f 0 a text Aa", "f 2 ",
+        "f 3 d text D", "D 1/D 2/A 1 a2|b2|c2/A 2 a1|b1|c1",
+        "f 0 b text B/f 1 a text A" };
+    const u32 sum = sum_text(XF_FILE, "");
+    void *x, *y;
+    u16 i;
+
+    for (i = 0; i < GUS_COUNT(other); i++) {
+        if (sum_text(XF_FILE, other[i]) == sum) {
+            CHECK(0);
+            printf("  not seen: %s\n", other[i]);
+        }
+    }
+    CHECK(sum_text(XF_FILE "a line\n", "") != sum);
+    /* The same number on every target. */
+    CHECK(sum == SUM_IS);
+    /* The order of records and of header lines, next, rev, empty columns. */
+    CHECK_EQ(sum_text(XF_FILE, "D 1/A 1 a1|b1|c1"), sum);
+    CHECK_EQ(sum_text(XF_FILE, "A 9 x/D 9"), sum);
+    CHECK_EQ(sum_text(XF_FILE, "p note x/p title "),
+             sum_text(XF_FILE, "p title /p note x"));
+    CHECK_EQ(sum_text(XF_FILE, "p title /p note x/p title Old"),
+             sum_text(XF_FILE, "p note x"));
+    CHECK_EQ(sum_text("%gus rec 1\n" XF_SCHEMA "%rev 7\n@1\ta\t\t\n", ""),
+             sum_text("%gus rec 1\n" XF_SCHEMA "@1\ta\n", ""));
+    /* Records without an order of fields are in that of their ids, in
+     * whatever order they came (open question 9 of the design). */
+    CHECK_EQ(xf_load(&x, XF_FILE), GE_OK);
+    CHECK_EQ(xf_load(&y, XF_FILE), GE_OK);
+    CHECK_EQ(apply_text(x, "A 8 x/D 2/A 6 y/A 7 z"), GE_OK);
+    CHECK_EQ(apply_text(y, "A 6 y/A 7 z/A 8 x/D 2"), GE_OK);
+    CHECK(equal(x, y));
+    gus_strlcpy(was[0], tr_text(x, 0), sizeof was[0]);
+    CHECK_STR(was[0], tr_text(y, 0));
+    rec_type_destroy(x);
+    rec_type_destroy(y);
 }
 
 /* Full operations, and such as are damaged. */
@@ -718,7 +849,7 @@ static void test_pairs(void)
         CHECK_EQ(apply_got(x, 1), GE_OK);
         CHECK_EQ(apply(y, b, bn), GE_OK);
         CHECK_EQ(apply_got(y, 0), GE_OK);
-        CHECK(same_model((RecSet *)x, (RecSet *)y));
+        CHECK(equal(x, y));
         several += got_n[0] > 1 || got_n[1] > 1;
         none += got_n[0] == 0 || got_n[1] == 0;
         if (gt_fails != before) {
@@ -794,9 +925,6 @@ static void apply_list(void *m, const DocOps *l)
     CHECK_EQ(off, l->len);
 }
 
-/* For a failure: what the lists were. */
-static char was[2][1200];
-
 static void note_list(int side, const DocOps *l)
 {
     const u8 *p, *op;
@@ -839,7 +967,7 @@ static void test_lists(void)
             apply_list(x, &b);
             apply_list(y, &a);
         }
-        CHECK(same_model((RecSet *)x, (RecSet *)y));
+        CHECK(equal(x, y));
         doc_ops_free(&a);
         doc_ops_free(&b);
         if (gt_fails != before)
@@ -991,6 +1119,8 @@ int main(int argc, char **argv)
     if (mem_init(160000UL, 120000UL, 0) != GE_OK)
         return 1;
     GT_RUN(test_table);
+    GT_RUN(test_notes);
+    GT_RUN(test_checksum);
     GT_RUN(test_bad);
     GT_RUN(test_bulk_full);
     GT_RUN(test_too_big);
