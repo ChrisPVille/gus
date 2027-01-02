@@ -619,7 +619,7 @@ is its owner. An administrator is owner of everything.
 | Operation | Checked | Cost |
 |---|---|---|
 | OPEN | The role is worked out once: the lists of the document and of at most 8 folders, each at most 32 lines (4.4). Kept with the channel | At most 288 comparisons of names, once; estimate 30,000 cycles |
-| Every OP | `DocSrvHost.may` is called for each operation of the batch, after the transform and before anything is applied (`docserv.c`, built). Owner and editor: it returns at once. Commenter: the type is asked whether the operation is one a commenter may make (4.3, `DocCo.needs`), which is one walk over the operation. Viewer: `GE_PERM` at once | Editor: one comparison for each operation. Commenter: about 600 cycles for each component, as a transform (estimate of transform.md 5.1) |
+| Every OP | `DocSrvHost.may` is called for each operation of the batch, after the transform and before anything is applied (`docserv.c`, built). Owner and editor: it returns at once. Commenter: the type is asked whether the operation is one a commenter may make (4.3, `DocCo.needs`), which is one walk over the operation. Viewer: `GE_PERM` at once | Editor: one comparison for each operation. Commenter: about 600 cycles for each component (estimate) |
 | CATCHUP, first copy | The role of the channel, at least viewer | one comparison |
 | LIST, MAKE, MOVE, TRASH, ROLES-ASK, ROLES-SET, VERSION | Worked out for the entry when the request comes | as OPEN |
 | A role is changed (ROLES-SET, or a group in `groups`) | The server works out the role of every open channel of the entries below anew, sends ROLE where it changed, and CLOSE `GE_PERM` where nothing is left | as OPEN, for each such channel |
@@ -712,10 +712,11 @@ at its start (`memory` in `gusd.conf`, default 3,072 KB) and gives it to `mem_in
 |---|---:|---|
 | The model | about the size of the file for a text; a workbook or record set as in a session | dosmem.md: a byte of plain text costs about a byte |
 | Buffers of the document service (`DocBufs`) | 12,852 | dosmem.md, the DOS figure; to be read from the host build |
-| `DocSrv`: 256 past revisions of 16 bytes, 32 slots of 42 bytes, the rest | about 5,600 | `docserv.c` |
-| The last batches in bare form (`DocSrv.mem`) | up to 16,384 | `DOC_SRV_MEM` |
+| `DocSrv`: 256 past revisions of 18 bytes, 32 slots of 42 bytes, 1,024 bytes of work, the table of styles, the rest | about 8,300 | measured, transform.md 5.2 |
+| The last batches in bare form (`DocSrv.mem`) | up to 20,480: 16,384 in use, and a quarter more so that it is not moved with every batch | `DOC_SRV_MEM` |
+| Who is in the journal (`DocSrv.authors`) | 7 and the name for each | `docserv.c` |
 | What gusd adds: slots with their grants and marks, notes kept for channels that are behind | about 2,000, estimate | |
-| **Together, beside the model** | **about 37 KB** | |
+| **Together, beside the model** | **about 44 KB** | |
 
 | For each link | Bytes |
 |---|---:|
@@ -725,7 +726,7 @@ at its start (`memory` in `gusd.conf`, default 3,072 KB) and gives it to `mem_in
 | The link, its channels (16 bytes each), the login | about 700, estimate |
 | **Together at rest** | **about 6 to 9 KB** |
 
-So 3 MB hold 16 links (150 KB) and, for example, 30 documents of 50 KB each (2.6 MB).
+So 3 MB hold 16 links (150 KB) and, for example, 30 documents of 50 KB each (2.8 MB).
 
 **The cap** is the budget, not a count. A document is loaded when its first client
 opens it and stays 60 s after its last one has left. When an OPEN needs memory that is
@@ -1003,19 +1004,23 @@ specification; this is the command only).
 
 ### 4.9 The processor: a budget for a CMMC-68 with four sessions
 
-None of these figures is measured with a server. They are put together from measured
-costs of the port and of Write, and from the estimates of transform.md 5.1, which its
-step 12 replaces with measurements.
+The costs of changing a document are measured (transform.md 5.1, `tests/bench/b_xf.c`, after
+the server's side was made faster); those of processes and of the line are the
+port's figures or estimates, since there is no gusd yet. Step L10 measures the whole.
 
 | Cost | Cycles | Source |
 |---|---:|---|
 | A process gets the processor from another | 50,000 | specification; half of a pipe round trip of 99,421 (profiles.md) |
 | A system call that moves a few bytes (read, write on a socket or file) | 6,000 | estimate: a null call is 2,803 |
-| Write handles a typed character | 160,000 | typing-position.md: 19 to 20 ms |
-| A transform of two one-place operations | 4,000 | transform.md 5.1, estimate |
-| Applying a one-character operation, completed | 15,000 | transform.md 5.1 (10,000 to 20,000, DR-10) |
-| Three journal entries made | 3,000 | estimate |
 | A frame put together or taken apart | 1,000 | estimate |
+| Write handles a typed character | 160,000 | typing-position.md: 19 to 20 ms |
+| The same in an attached document, more | 36,000 | measured |
+| A batch of one letter made and given to the line | 84,000 | measured |
+| The server takes it: role, full form, applied, journal with the write of step 3, remembered, answers made | 74,000 | measured: 98,000 without the benchmark's two copies |
+| Each batch that its sender had not seen | 50,000 | measured |
+| A client takes a letter of somebody else, with one of his own under way / with none | 194,000 / 92,000 | measured |
+| A client takes his ACK | 15,000 | measured |
+| Painting the change, if it is on the screen | 16,000 | estimate |
 
 **The server, for one batch of one typed character, with N clients in the document and
 k batches of others since its base:**
@@ -1024,43 +1029,65 @@ k batches of others since its base:**
 |---|---|---:|
 | Gets the processor | 50,000 for a turn | 50,000 |
 | Reads and takes apart | 7,000 | 7,000 |
-| Transforms | 4,000 x k | 4,000 |
-| Role | nothing for an editor | 0 |
-| Applies | 15,000 | 15,000 |
-| Journal entries, and the write of step 3 | 3,000 + 6,000 for a turn | 9,000 |
-| ACK and N - 1 REMOTE put together | 1,000 x N | 5,000 |
-| Writes to the links | 6,000 x N for a turn | 30,000 |
-| **Together** | **85,000 + 4,000 k + 7,000 N** | **124,000, 15 ms** |
+| Takes the batch | 74,000 | 74,000 |
+| Transforms | 50,000 x k | 50,000 |
+| ACK and N - 1 REMOTE put together and written | 7,000 x N | 35,000 |
+| **Together** | **131,000 + 50,000 k + 7,000 N** | **216,000, 27 ms** |
+
+Before the server's side was made faster the same was 424,000. The estimate that stood here was 124,000.
 
 **The whole machine, for one key typed into a document that four local sessions and a PC
-have open:**
+have open, while the others type, too:**
 
 | Who | Work | Cycles |
 |---|---|---:|
-| The author's session | The key as standalone; the batch sent; the ACK read | 177,000 |
-| The server | as above | 124,000 |
-| Each of the three other sessions | Gets the processor, reads, transforms against its own two, applies, paints the change if it is on its screen | 96,000; three: 288,000 |
-| **Together** | | **589,000, 74 ms** |
+| The author's session | The key, 196,000; the batch made and written, 91,000; gets the processor for the ACK and takes it, 72,000 | 359,000 |
+| The server | as above | 216,000 |
+| Each of the three other sessions | Gets the processor, reads, transforms against its own, applies, paints | 267,000; three: 801,000 |
+| **Together** | | **1,376,000, 172 ms** |
 
-Standalone the same key costs 160,000 cycles. So:
+When the others only read, each costs 165,000, and the key 1,020,000 in all.
 
-| Four users type 5 characters a second each | Cycles a second | Of the processor (8,000,000) |
-|---|---:|---:|
-| Standalone, as gate G2 measures it | 3.2 million | 40 %, and the kernel's 8.5 % at rest |
-| Each in a shared document of his own, a batch for every key | 5.4 million | 67 % |
-| The same with A4: alone in a document, a batch every 2 s | 3.4 million | 43 % |
-| All four in one document, a batch for every key | 11.8 million | 147 %: more than there is |
-| The same when everybody always finds several messages waiting, so that the 50,000 and the 6,000 are shared by them (the floor) | about 6.7 million, estimate | about 84 % |
+**How many people can type into one document.** Five characters a second each, without a
+pause; everybody's session and the server on one CMMC-68. A batch costs all of them together
+294,000 + 50,000 k + 7,000 N + 267,000 for each other person. At 100 ms each key is a batch of
+its own (5 a second); at 500 ms two or three letters go together (2 a second), for the price of
+one. k is taken as half a batch of each other person at 100 ms and a fifth at 500 ms. The
+kernel's 8.5 % at rest come on top.
+
+| People who type | Every 100 ms | Every 500 ms | What the machine has room for | A colleague sees a letter after |
+|---|---:|---:|---|---|
+| 1 (attached, nobody else there) | 31 % | 20 % | | |
+| 2 | 100 % | 54 % | a batch every 0.22 s from each | at 100 ms: 0.2 to 0.4 s, the machine is full; at 500 ms: 0.4 s, at most 0.7 |
+| 3 | 205 % | 102 % | every 0.6 s from each | about 1 s, at either setting |
+| 4 | 348 % | 164 % | every 1.4 s from each | about 2 s, at either setting |
+
+In plain words: **with the server on the same CMMC-68, two people can type into one document at
+the same time.** At 100 ms they take all of the machine, at 500 ms a little over half of it. A third
+fills it at 500 ms, too: that works for a while, with a delay of about a second, and leaves nothing
+for anybody else. Before the server was made faster two people took 123 % and 62 %, and three
+248 % and 116 %. The delays are worked out and not measured: 69 ms of work from the sender
+to the reader, the time the letter waits to be sent (half of the interval), and the
+queue for the processor.
+
+**With the sessions elsewhere** (PCs, or a server of its own) only the server's part counts: 4
+people take 58 % at 100 ms and 5 take 83 %; at 500 ms 8 take 51 % and 10 take 72 %.
+
+**In a document of one's own** the same four users cost: standalone 3.2 million cycles a
+second, 40 %; each attached with a batch for every key 9.9 million, 124 %; with A4, a batch every 2 s,
+4.5 million, 57 %. So A4 is not a refinement on this machine but a condition.
 
 What follows from this, and what the design does about it:
 
-1. **Four users typing at the same moment into one document fill the processor, by this
-   estimate, with the server on the same machine.** Typing itself does not wait: a key is
+1. **Four users typing at the same moment into one document are more than the machine
+   has, with the server on it.** Typing itself does not wait: a key is
    handled and echoed by its own session, and the link is served after it. What grows is
    the time until colleagues see a change, and every session's share of the processor.
    The four-user typing figures of gate G2 will be worse while four co-edit. By how much
    is to be measured in step L10, before anything else is built on it. The specification
    names the way out: the server on a machine of its own, or fewer writers at a time.
+   Most of it is no longer the server but the other sessions: what they can still
+   save is listed in transform.md 5.1 (by estimate two people then take 89 % and 49 %, three 183 % and 93 %).
 2. **The system gives way by itself.** A client sends its next batch only after the ACK.
    A busy server answers later, so batches hold more keys, and there are fewer of them.
 3. **A4: alone means lazy.** While WHO has told a client of nobody else in the document,
@@ -1068,8 +1095,8 @@ What follows from this, and what the design does about it:
    operation meanwhile. A document that is shared but used by one person then costs the
    machine almost nothing, which is the common case in an office.
 4. **`pace`.** The server's HELLO can ask every client for more than 100 ms between
-   batches. At 300 ms, five characters a second are 3.3 batches a second, and the cost
-   for a key in the table falls from 589,000 to about 450,000 (estimate).
+   batches. For a server on a CMMC-68 that also has sessions these figures ask for 500 ms as
+   soon as a second person types.
 5. **`gather`.** The server can hold each link's queue for some milliseconds before it
    writes it, so that a session is woken once for several REMOTE. The ACK waits with it,
    since a client must get the revisions in order.
