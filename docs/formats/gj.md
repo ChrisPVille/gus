@@ -214,17 +214,55 @@ varints:
 |---|---|---|---|
 | 1 | rev | revision | The OP entries that follow, up to the next SERVER entry or to an OP without REMOTE, are this revision of the server as it was applied here |
 | 2 | ack | batch, revision | The server has taken the batch of this client as this revision |
-| 3 | sent | batch | All own OP entries so far, if not sent before, go to the server as this batch |
+| 3 | sent | batch, back | All own OP entries so far, if not sent before, go to the server as this batch. With `back` only those that lie more than `back` bytes before this entry: there was more than goes into memory |
 | 4 | clean | revision | The document as of here is exactly this revision of the server: nothing of its own is unacknowledged |
-| 5 | detached | | The line to the server was lost, or the document is not attached any more |
+| 5 | detached | how | The line to the server was lost. `how` is left out, or 1: what follows is after a new start of the program; 2: the document is not to go on with the server |
 | 6 | back | revision | The OP entries that follow, up to the next SERVER entry, take back what came after the last clean point, because the server has refused a batch. In the journal of a server: take back a batch that could not be applied whole |
 | 7 | batch | client, batch, revision | In the journal of a server only, behind the OP entries of a revision: it is complete, and was this batch of this client |
+
+| 8 | merge | | What follows, up to a 9, puts own work together with that of others: a 6 and what it takes back, a 4, the revisions of the others, each behind a 1, a 4, and the own operations as they are now. Forced to disk before it goes on |
+| 9 | done | | That is complete. Forced to disk |
+
+**The end that is cut off.** `doc_open` treats these like an entry that a power failure
+has torn, and cuts the journal before them:
+
+- a 1 at the end, with its operations: nobody knows whether all of them are there;
+- a 6 without another SERVER entry behind its operations;
+- an 8 without a 9, with everything behind it, however much that is;
+- WORD entries behind which no operation comes.
+
+So a document that is opened again has a revision of the server whole or not at all, and a
+merge, too. A client asks for the revisions after the last one that is there. An own
+operation behind a 1 shows that the revision was complete.
 
 Readers skip a SERVER entry whose first number they do not know. Recovery, undo and
 history read the OP entries as always and take no notice of SERVER, so a document
 comes back after a power failure as it was last seen, with the work of everybody.
 Making a journal smaller does not join an own OP with one of somebody else. The
 journal of a document that is being served is not made smaller.
+
+**What others did while a client was away** lies in a file of its own until it is merged:
+`sync/XXXXXXXX.gso` in the settings directory, where the eight hexadecimal digits are the
+CRC-32 of the absolute path of the journal. All numbers are big-endian.
+
+| Bytes | Content |
+|---|---|
+| 8 | `GUSO`, version 1, three zeros |
+
+and then for each batch, in the order of the revisions, without gaps:
+
+| Bytes | Content |
+|---|---|
+| 4 | Revision |
+| 4 | Batch number, if it is one of this client, else 0 |
+| 3 times 2 + 2 | Length in bytes and number of records: of the operations, of the names they use, of the notes |
+| 1 | Length of the author's name, at most 31 |
+| | The name; the three lists, each record as length (2), flags (1) and bytes |
+
+The file holds no work of this user: that is in the journal. It is at most 1 MB long on
+DOS and 16 MB elsewhere, is never forced to disk and never read after a new start: one
+that a crash has left is removed when the document goes on with its server, and the server
+is asked again. It is removed after the merge, and when the merge is put off.
 
 ### Life cycle
 

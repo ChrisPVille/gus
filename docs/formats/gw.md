@@ -283,6 +283,12 @@ suggested it is said as for a comment, with numbers from the same series:
   are marks without a line. The text keeps `\ins` and `\del` in any case: it
   is shown as suggested, by nobody in particular.
 
+- In the file of a document that is shared (`gj.md`, version 4), a suggestion
+  of which no text is left keeps its line, and the DATA of that line begins
+  with `!`. Others can still have text of it, or bring it back by an undo. Such
+  a line has no marks. The file of any other document never has one: there the
+  suggestion is dropped.
+
 These additions leave the version at 1. A program that does not know them
 keeps the marks and the lines as it does those of comments, and `\ins` and
 `\del`, which version 1 always had. It loses only `xi` and `xd`: there, a

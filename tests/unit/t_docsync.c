@@ -461,6 +461,85 @@ static void arrays(int c, int n)
     }
 }
 
+/* A suggestion of which no text is left: others can still have some of it, so a
+ * shared document keeps it in its file, and it is there after a new start. */
+static void t_void(void)
+{
+    TxComment c;
+
+    open_two(&plain);
+    put(0, 0, "abc");
+    memset(&c, 0, sizeof c);
+    c.id = 7;
+    c.flags = TXC_INS;
+    c.author = "ann";
+    c.text = "";
+    c.from = 1;
+    c.to = 2;
+    CHECK_EQ(doc_apply(xf_c[0].d, op, tx_op_cmt(op, sizeof op, &c), 0), GE_OK);
+    settle("abc");
+    CHECK_EQ(doc_apply(xf_c[0].d, op, tx_op_delete(op, sizeof op, 1, 1),
+                       0), GE_OK);
+    settle("ac");
+    CHECK_EQ(doc_save(xf_c[0].d), GE_OK);
+    put(0, 2, "d");
+    xf_crash(0, journal(0));
+    CHECK_EQ(tx_cmt_count((const TxDoc *)doc_model(xf_c[0].d)), 1);
+    /* One who has it goes on with it. */
+    CHECK_EQ(doc_apply(xf_c[1].d, op, tx_op_add_anchor(op, 0, sizeof op, 7, 0,
+                       1), 0), GE_OK);
+    settle("acd");
+    CHECK_EQ(tx_cmt_count((const TxDoc *)doc_model(xf_c[0].d)), 1);
+    CHECK_EQ(xf_c[0].missed, 0);
+    xf_close();
+}
+
+/* What he has undone while he was away is not done again, nor counted. */
+static void t_undone(void)
+{
+    int i;
+
+    open_two(types[2]);
+    xf_quiet();
+    xf_break(0);
+    type_in(0, "B2", "7");
+    type_in(0, "B3", "8");
+    CHECK_EQ(doc_undo(xf_c[0].d), GE_OK);
+    type_in(0, "B4", "9");
+    xf_crash(0, journal(0));
+    for (i = 0; i < 3; i++) {
+        type_in(1, "B3", i == 1 ? "1" : "2");
+        xf_send(1);
+        server();
+        client(1);
+    }
+    xf_quiet();
+    xf_same();
+    CHECK_EQ(xf_c[0].told[DOC_L_MERGED], 1);
+    CHECK_EQ(xf_c[0].steps, 2);
+    CHECK_EQ(xf_c[0].lost, 0);
+    CHECK_STR(shows(xf_d, "B2"), "7");
+    CHECK_STR(shows(xf_d, "B3"), "2");
+    CHECK_STR(shows(xf_d, "B4"), "9");
+    xf_close();
+    /* The same for a long text, which is not looked at step by step. */
+    open_two(&plain);
+    xf_break(0);
+    for (i = 0; i < 20; i++) {
+        put(0, 0, "a");
+        doc_undo_break(xf_c[0].d);
+    }
+    for (i = 0; i < 3; i++)
+        CHECK_EQ(doc_undo(xf_c[0].d), GE_OK);
+    CHECK_EQ(doc_redo(xf_c[0].d), GE_OK);
+    xf_crash(0, journal(0));
+    put(1, 0, "1");
+    settle("1aaaaaaaaaaaaaaaaaa");
+    CHECK_EQ(xf_c[0].told[DOC_L_MERGED], 1);
+    CHECK_EQ(xf_c[0].steps, 18);
+    xf_close();
+}
+
 static void t_ask(void)
 {
     static const int answer[3] = { DOC_ASK_KEEP, DOC_ASK_DROP, DOC_ASK_LATER };
@@ -584,7 +663,9 @@ static void away(const XfType *t, int n, int stage)
         xf_same();
     printf("  %s, stage %d: %ld of his are in, %ld are not\n", t->name, stage,
            (long)k->own, (long)k->missed);
-    CHECK(k->own > 0 || FAR < 100);
+    /* Of random work on one grid it can be that nothing goes together. */
+    CHECK(k->own > 0 || t == types[2] || FAR < 100);
+    CHECK(k->own + k->missed > 0);
     xf_close();
 }
 
@@ -849,6 +930,8 @@ int main(void)
     GT_RUN(t_server);
     GT_RUN(t_cut);
     GT_RUN(t_escape);
+    GT_RUN(t_void);
+    GT_RUN(t_undone);
     GT_RUN(t_ask);
     GT_RUN(t_away);
     GT_RUN(t_marks);

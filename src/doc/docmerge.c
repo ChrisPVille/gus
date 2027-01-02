@@ -55,6 +55,8 @@ typedef struct DocMerge {
     u32 last;                   /* the last revision that is in it */
     u32 tail;                   /* only our own operations from here on, */
     u16 tail_ops;               /* so many */
+    u16 tail_undone;            /* steps there that an undo took back, and these
+                                 * undos */
     u8 tail_done;
     u8 sent_first;              /* and what is left when they come was in them */
     u8 unknown;                 /* the server has batches of ours that the journal
@@ -637,6 +639,7 @@ static int survey(Doc *d, DocMerge *m, u32 seq)
     u32 sent = 0;               /* operations that may be of a batch that is not
                                  * noted, */
     u16 after = 0;              /* and steps since the new start after that */
+    u16 open = 0;               /* steps of the tail that an undo can mean */
     u8 started = 0;
     JrReader jr;
     JrEntry e;
@@ -671,13 +674,19 @@ static int survey(Doc *d, DocMerge *m, u32 seq)
             if (!(e.flags & JRF_JOIN) || m->steps == 0) {
                 m->steps++;
                 after = (u16)(after + started);
+                if (!(e.flags & JRF_UNDO)) {
+                    open++;
+                } else if (open > 0) {
+                    open--;
+                    m->tail_undone = (u16)(m->tail_undone + 2);
+                }
             }
             if (!started)
                 sent++;
             continue;
         }
         m->tail = e.end;
-        m->tail_ops = 0;
+        m->tail_ops = m->tail_undone = open = 0;
     }
     if (rc != GE_EOF)
         return rc;
@@ -748,6 +757,12 @@ static int is_op(const DocOps *one, const DocOps *l, u16 at)
     return same;
 }
 
+/* So many steps were none, seen as a whole. */
+static void fewer(DocMerge *m, int n)
+{
+    m->steps = (u16)(m->steps - GUS_MIN(m->steps, (u16)n));
+}
+
 /* Undo, and a command that the editor did not finish, leave an operation and
  * what takes it back in the journal. Ours as a whole did neither, and between
  * the two nothing of the others' may come. If e takes back the last one of the
@@ -757,6 +772,7 @@ static int takes_back(Doc *d, DocMerge *m, JrReader *jr, JrEntry *e, u32 limit)
     DocOps *l = m->nw > 0 ? &m->w[m->nw - 1] : NULL;
     DocOps one, two;
     const u32 off = e->off;
+    const int begins = !(e->flags & JRF_JOIN);
     u16 at;
     int rc, rc2, same;
 
@@ -791,6 +807,7 @@ static int takes_back(Doc *d, DocMerge *m, JrReader *jr, JrEntry *e, u32 limit)
             rc = jr_next(jr, e);
         if (rc != GE_OK || !same)
             return rc;
+        fewer(m, begins + !(e->flags & JRF_JOIN));
         m->nback--;
         l->len = at;
         if (--l->n == 0)
@@ -905,6 +922,7 @@ static int all_of_ours(Doc *d, DocMerge *m)
     t.d = d;
     t.m = m;
     m->at = m->end;
+    fewer(m, (int)m->tail_undone);
     rc = d->type->co->squeeze(d->model, each_tail, &t, put_tail, &t);
     doc_op_shrink();
     return rc;
