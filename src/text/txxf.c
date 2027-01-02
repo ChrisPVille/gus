@@ -639,7 +639,8 @@ static void walk(Xf *f)
 
     walk_begin(&w, f->k, f);
     while (f->rc == GE_OK && walk_next(&w)) {
-        out_step(f, &w, 0);
+        if (!f->x->only_b)
+            out_step(f, &w, 0);
         out_step(f, &w, 1);
     }
     if (f->rc == GE_OK)
@@ -832,7 +833,29 @@ static int co_lost(void *model, int what, const u8 *key, u16 klen,
     return 1;
 }
 
+static int co_look(const u8 *op, u16 n)
+{
+    TxScan s;
+    TxComp c;
+    int rc, look = 0;
+
+    s.p = op;
+    s.end = op + n;
+    while ((rc = tx_comp_next(&s, &c)) > 0) {
+        if (c.tag != c.kind)
+            return GE_FORMAT;
+        /* As in tx_op_styles(), co_whole() and co_clash(). */
+        if ((c.kind == TXO_INSERT && (c.attr & TXP_STYLE) >= TXS_USER &&
+             c.n > 0 && c.data[0] == '\n') ||
+            (c.kind == TXO_PATTR && (c.mask & TXP_STYLE) != 0))
+            look |= DOC_LOOK_WORDS;
+        else if (c.kind == TXO_ANCHOR)
+            look |= DOC_LOOK_MODEL;
+    }
+    return rc == 0 ? look : rc;
+}
+
 const DocCo tx_co = {
     co_share, tx_op_styles, co_word, co_word_id, co_kind, tx_op_cmt_flags,
-    co_whole, NULL, co_clash, co_lost, NULL
+    co_whole, NULL, co_clash, co_lost, NULL, co_look
 };

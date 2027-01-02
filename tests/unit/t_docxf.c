@@ -230,6 +230,58 @@ static u32 sum(const DocOps *l)
     return crc;
 }
 
+/* doc_xf_over() for a part of a list, with and without work of its own, has to
+ * give what doc_xf_lists() has given: rc and, if that is GE_OK, b. */
+static u32 over_work[256];
+
+static void over(const DocOps *a, const DocOps *b, DocOps *o, int room, int *rc)
+{
+    DocOps in = { 0, 0, 0 }, spare = { 0, 0, 0 };
+    DocXf with;
+    u16 off, end;
+    u32 was;
+
+    memset(&with, 0, sizeof with);
+    with.work = room != 0 ? (u8 *)over_work : NULL;
+    with.room = (u16)room;
+    memset(o, 0, sizeof *o);
+    CHECK_EQ(doc_ops_add(&in, (const u8 *)"Zfront", 6, 0), GE_OK);
+    off = in.len;
+    CHECK_EQ(doc_ops_append(&in, a), GE_OK);
+    end = in.len;
+    CHECK_EQ(doc_ops_add(&in, (const u8 *)"Zback", 5, 0), GE_OK);
+    CHECK_EQ(doc_ops_append(o, b), GE_OK);
+    was = sum(&in);
+    *rc = doc_xf_over(toy_xf, &in, off, end, o, &spare, &with);
+    CHECK_EQ(sum(&in), was);
+    doc_ops_free(&in);
+    doc_ops_free(&spare);
+    CHECK_EQ(mem_locks(), 0);
+}
+
+static int lists(DocOps *a, DocOps *b)
+{
+    DocOps o[2];
+    const long were = calls;
+    int rc, i, rco[2];
+
+    if (a->len + b->len > 4000)         /* as much memory as there is */
+        return doc_xf_lists(toy_xf, a, b, NULL);
+    over(a, b, &o[0], 0, &rco[0]);
+    over(a, b, &o[1], sizeof over_work, &rco[1]);
+    calls = were;
+    rc = doc_xf_lists(toy_xf, a, b, NULL);
+    for (i = 0; i < 2; i++) {
+        /* Damage behind what made b nothing is not looked for. */
+        if (rc != GE_FORMAT || rco[i] != GE_OK || o[i].n > 0)
+            CHECK_EQ(rco[i], rc);
+        if (rc == GE_OK)
+            CHECK(o[i].len == b->len && o[i].n == b->n && sum(&o[i]) == sum(b));
+        doc_ops_free(&o[i]);
+    }
+    return rc;
+}
+
 /* The transform is expected to give rc and not to touch the lists; nor does it
  * leave memory behind. */
 static void unchanged(DocOps *a, DocOps *b, int rc)
@@ -237,7 +289,7 @@ static void unchanged(DocOps *a, DocOps *b, int rc)
     DocOps a0 = *a, b0 = *b;
     u32 sa = sum(a), sb = sum(b), used = mem_used();
 
-    CHECK_EQ(doc_xf_lists(toy_xf, a, b, NULL), rc);
+    CHECK_EQ(lists(a, b), rc);
     CHECK(a->h == a0.h && a->len == a0.len && a->n == a0.n && sum(a) == sa);
     CHECK(b->h == b0.h && b->len == b0.len && b->n == b0.n && sum(b) == sb);
     CHECK_EQ(mem_used(), used);
@@ -269,7 +321,7 @@ static int converge(DocOps *a, DocOps *b)
     CHECK(toy_list(&ab, a));
     CHECK(toy_list(&ba, b));
     later = ba.reg;
-    rc = doc_xf_lists(toy_xf, a, b, NULL);
+    rc = lists(a, b);
     if (rc != GE_OK)
         return rc;
     CHECK(toy_list(&ab, b));

@@ -9,7 +9,8 @@ typedef struct XfRun {
     DocTransform fn;
     const DocXf *with;
     DocXf x;
-    DocOps *out[2];         /* where emit puts what the two sides become */
+    DocOps *out[2];         /* where emit puts what the two sides become; NULL:
+                             * nobody wants it */
     int rc;                 /* the first error of emit */
     MemH in;                /* copy of the two operations at hand */
     MemH work;
@@ -190,7 +191,8 @@ static u8 ops_flags(const DocOps *l, u16 off)
 static int xf_emit(void *ctx, int side, const u8 *op, u16 n, u8 flags)
 {
     XfRun *r = (XfRun *)ctx;
-    int rc = doc_ops_add(r->out[side != DOC_XF_A], op, n, flags);
+    DocOps *out = r->out[side != DOC_XF_A];
+    int rc = out != NULL ? doc_ops_add(out, op, n, flags) : GE_OK;
 
     if (r->rc == GE_OK)
         r->rc = rc;
@@ -233,18 +235,25 @@ static int xf_pair(XfRun *r, const DocOps *a, u16 aoff, const DocOps *b,
     u8 af, bf;
     u16 an, bn;
     u32 room;
-    int rc;
+    int rc, mine;
 
     if (ops_size(a, aoff, &an) == 0 || ops_size(b, boff, &bn) == 0)
         return GE_FORMAT;
-    room = 2 * ((u32)an + bn) + 512;
-    r->x.room = (u16)GUS_MIN(room, 2UL * DOC_OP_MAX);
-    rc = xf_block(&r->in, (u16)(an + bn));
-    if (rc == GE_OK)
-        rc = xf_block(&r->work, r->x.room);
-    if (rc != GE_OK)
-        return rc;
-    p = (u8 *)mem_lock(r->in);
+    room = GUS_MIN(2 * ((u32)an + bn) + 512, 2UL * DOC_OP_MAX);
+    r->x.room = (u16)room;
+    mine = r->with != NULL && r->with->work != NULL &&
+           room + an + bn <= r->with->room;
+    if (mine) {
+        r->x.work = r->with->work;
+        p = r->x.work + r->x.room;
+    } else {
+        rc = xf_block(&r->in, (u16)(an + bn));
+        if (rc == GE_OK)
+            rc = xf_block(&r->work, r->x.room);
+        if (rc != GE_OK)
+            return rc;
+        p = (u8 *)mem_lock(r->in);
+    }
     (void)doc_ops_at((const u8 *)mem_lock(a->h), a->len, aoff, &op, &an, &af);
     memcpy(p, op, an);
     mem_unlock(a->h);
@@ -253,10 +262,14 @@ static int xf_pair(XfRun *r, const DocOps *a, u16 aoff, const DocOps *b,
     mem_unlock(b->h);
     r->out[DOC_XF_A] = aout;
     r->out[DOC_XF_B] = bout;
-    r->x.work = (u8 *)mem_lock(r->work);
+    r->x.only_b = (u8)(aout == NULL && room <= DOC_OP_MAX);
+    if (!mine)
+        r->x.work = (u8 *)mem_lock(r->work);
     rc = r->fn(p, an, af, p + an, bn, bf, &r->x);
-    mem_unlock(r->work);
-    mem_unlock(r->in);
+    if (!mine) {
+        mem_unlock(r->work);
+        mem_unlock(r->in);
+    }
     return rc != GE_OK ? rc : r->rc;
 }
 
@@ -309,6 +322,19 @@ static int xf_through(XfRun *r, int side, const DocOps *list,
     return rc;
 }
 
+static void xf_begin(XfRun *r, DocTransform fn, const DocXf *with)
+{
+    memset(r, 0, sizeof *r);
+    r->fn = fn;
+    r->with = with;
+    r->x.emit = xf_emit;
+    if (with != NULL && with->note != NULL)
+        r->x.note = xf_note;
+    if (with != NULL && with->kind_of != NULL)
+        r->x.kind_of = xf_kind_of;
+    r->x.ctx = r;
+}
+
 int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with)
 {
     XfRun r;
@@ -318,16 +344,8 @@ int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with)
 
     if (a->n == 0 || b->n == 0)
         return GE_OK;
-    memset(&r, 0, sizeof r);
+    xf_begin(&r, fn, with);
     memset(&bs, 0, sizeof bs);
-    r.fn = fn;
-    r.with = with;
-    r.x.emit = xf_emit;
-    if (with != NULL && with->note != NULL)
-        r.x.note = xf_note;
-    if (with != NULL && with->kind_of != NULL)
-        r.x.kind_of = xf_kind_of;
-    r.x.ctx = &r;
     as = *a;
     while (rc == GE_OK && off < b->len) {
         end = ops_size(b, off, &n);
@@ -366,4 +384,49 @@ int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with)
     *a = as;
     *b = bs;
     return GE_OK;
+}
+
+#define SHORT ((DOC_OP_MAX - 512) / 2)      /* then room <= DOC_OP_MAX */
+
+int doc_xf_over(DocTransform fn, const DocOps *a, u16 off, u16 end, DocOps *b,
+                DocOps *spare, const DocXf *with)
+{
+    XfRun r;
+    DocOps next, rest;
+    u16 n, to;
+    int rc = GE_OK;
+
+    if (off == end || b->n == 0)
+        return GE_OK;
+    xf_begin(&r, fn, with);
+    /* While it is one operation: as nearly always. Not with long ones: what is too
+     * big for the sender, who needs both sides, has to be refused here, too. */
+    for (; rc == GE_OK && off < end && b->n == 1 &&
+           (u32)(end - off) + b->len <= SHORT; off = to) {
+        to = ops_size(a, off, &n);
+        if (to == 0 || to > end) {
+            rc = GE_FORMAT;
+            break;
+        }
+        next = *spare;
+        rc = xf_pair(&r, a, off, b, 0, NULL, &next);
+        *spare = *b;
+        spare->len = spare->n = 0;
+        *b = next;
+    }
+    mem_free(r.in);
+    mem_free(r.work);
+    if (rc != GE_OK || off == end || b->n == 0)
+        return rc;
+    /* Its operations go one after the other through what those before them have
+     * left of a. */
+    memset(&rest, 0, sizeof rest);
+    for (; rc == GE_OK && off < end; off = to) {
+        to = ops_size(a, off, &n);
+        rc = to != 0 && to <= end ? ops_copy(&rest, a, off) : GE_FORMAT;
+    }
+    if (rc == GE_OK)
+        rc = doc_xf_lists(fn, &rest, b, with);
+    doc_ops_free(&rest);
+    return rc;
 }
