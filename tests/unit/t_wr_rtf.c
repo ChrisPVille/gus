@@ -299,6 +299,43 @@ static void test_signs(void)
     CHECK(has("\\(lqq\\(rq\\(em \\(Eu \xB1 \xE9"));
 }
 
+/* A character that GUS has not, {u+0141}, as each of them writes it. */
+static void test_tags(void)
+{
+    OsFile f = os_open("t.gw", OS_WR | OS_CREATE | OS_TRUNC);
+    static const char text[] = "%gus write 1\n%charset utf-8\n@p "
+        "\\{u+0141\\}\xC3\xB3""d\\{u+017a\\} \\{u+4e2d\\}"
+        "\\{u+1f600\\} \xC5\x99 \\u{\\{u+0131\\}}\n";
+    int i;
+
+    CHECK(f >= 0);
+    CHECK_EQ(os_write(f, text, sizeof text - 1), (long)sizeof text - 1);
+    for (i = 0; i < 120; i++)           /* a tag at the end of a piece */
+        CHECK_EQ(os_write(f, "x", 1), 1);
+    CHECK_EQ(os_write(f, "\\{u+0141\\}\\{u+007b\\}\n", 21), 21);
+    os_close(f);
+    CHECK_EQ(convert("t.gw", "t.rtf"), 0);
+    (void)whole("t.rtf");
+    CHECK(has("\\u321?\\'f3d\\u378? \\u20013?\\u-10179?\\u-8704? "));
+    CHECK(has("\\u345?"));
+    CHECK(has("xx\\u321?") && has("\\u123?"));
+    CHECK_EQ(convert("t.rtf", "t2.gw"), 0);
+    (void)whole("t2.gw");
+    CHECK(has("{u+0141\\}\xC3\xB3""d"));
+    CHECK(has("{u+1f600\\}"));
+    CHECK_EQ(convert("t.gw", "t.tex"), 0);
+    (void)whole("t.tex");
+    CHECK(has("\\L{}\363d\\'{z} \\{u+4e2d\\}"));
+    CHECK(has("\\v{r}"));
+    CHECK(has("xx\\L{}\\{"));
+    CHECK_EQ(convert("t.gw", "t.tr"), 0);
+    (void)whole("t.tr");
+    CHECK(has("\\[u0141]\363d\\[u007A_0301] \\[u4E2D]\\[u1F600]"));
+    CHECK(has("\\[u0072_030C]"));
+    CHECK(has("xx\\[u0141]") && has("\\[u007B]"));
+    CHECK_EQ(mem_used(), 0);
+}
+
 static void test_troff(void)
 {
     CHECK_EQ(convert("a.gw", "a.tr"), 0);
@@ -352,6 +389,7 @@ int main(int argc, char **argv)
     GT_RUN(test_fuzz);
     GT_RUN(test_tex);
     GT_RUN(test_troff);
+    GT_RUN(test_tags);
     GT_RUN(test_signs);
     GT_RUN(test_ui);
 #endif

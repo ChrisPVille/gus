@@ -195,7 +195,7 @@ the predefined `IDOK 1 IDCANCEL 2 IDYES 3 IDNO 4 IDHELP 5`.
 |---|---|---|
 | `label` | 1 | static text; its hot letter focuses the next control |
 | `text` | given | static multi-line text, set from code |
-| `edit` | 1 | one-line field; `max=N` (default 80, up to 255), `num` digits only, `password` shows stars |
+| `edit` | 1 | one-line field; `max=N` (default 80, up to 255), `num` digits only, `password` shows stars, `file` for the name of a file, a printer or a device: a character that GUS does not have is refused, not entered as `{u+0141}` |
 | `check` | 1 | `[X] Label` |
 | `radio` | 1 | `(*) Label`; consecutive radio lines form a group |
 | `list` | given | scrolling list with a scroll bar; rows from `tui_dlg_list` |

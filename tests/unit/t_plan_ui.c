@@ -86,6 +86,12 @@ static void test_filter(void)
     pt_key(SK_ESC);
     CHECK_STR(rows(0), "5 9");
     CHECK(!W->finding && dt_sees("Ctrl+N New"));
+    tui_no_char(0x141);                 /* a letter that GUS has not, too */
+    CHECK_STR(W->show.find, "{u+0141}");
+    CHECK_STR(rows(0), "");
+    pt_key(SK_BKSP);
+    CHECK_STR(rows(0), "5 9");
+    pt_key(SK_ESC);
     /* One condition too many: that of the date goes. */
     ASKING(second, tui_cmd(CMD_PLAN_TAGS, NULL));
     CHECK_STR(W->show.tag, "errands");

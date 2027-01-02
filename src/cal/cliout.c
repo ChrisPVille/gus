@@ -147,10 +147,12 @@ static void put_name(Out *o, int w)
 static void put_text(Out *o, const char *s)
 {
     const char *from;
+    u8 b[4];
+    int i, n;
 
     for (; *s; s++) {
         for (from = s; (u8)*s >= ' ' && (u8)*s < 0x80 && *s != '\\' &&
-             *s != ';' && *s != ','; s++)
+             *s != ';' && *s != ',' && *s != '{'; s++)
             ;
         put_run(o, from, (u16)(s - from));
         if (*s == 0)
@@ -163,6 +165,9 @@ static void put_text(Out *o, const char *s)
             put_byte(o, '\\');
         if ((u8)*s >= 0x80) {
             put_high(o, (u8)*s);
+        } else if (*s == '{' && (n = ch_tag_utf8(&s, b)) > 0) {
+            for (i = 0; i < n; i++)     /* the character of {u+0141} */
+                put_byte(o, b[i]);
         } else {
             put_byte(o, *s);
         }

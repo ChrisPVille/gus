@@ -1,6 +1,6 @@
 gus-screen 1
 size 80 24
-cursor 1 14
+cursor 1 15
 text
 |                                                                                |
 |+-------------------------------- Help: Index ---------------------------------+|
@@ -13,17 +13,17 @@ text
 ||   Pictures                                                                   :|
 ||   pivot table                                                                :|
 ||   Plan                                                                       :|
+||   Polish                                                                     :|
 ||   pop-up windows                                                             :|
 ||   Presenting                                                                 :|
-||   Preview                                                                    :|
-||   Print Queue                                                                #|
+||   Preview                                                                    #|
+||   Print Queue                                                                :|
 ||   Printing (Calc)                                                            :|
 ||   Printing (Write)                                                           :|
 ||   Printing a Calendar                                                        :|
 ||   Printing Contacts                                                          :|
 ||   Printing Slides                                                            :|
-||   Printing Tasks                                                             :|
-||   Protecting a Sheet                                                         v|
+||   Printing Tasks                                                             v|
 |+------------------------------------------------------------------------------+|
 | Letters Find  Tab Link  Enter Follow  Bksp Back  Ctrl+W Close                  |
 attr
@@ -38,17 +38,17 @@ attr
 |b...dddddddd...................................................................b|
 |b...ddddddddddd................................................................b|
 |b...dddd.......................................................................b|
+|b...dddddd.....................................................................b|
 |b...dddddddddddddd.............................................................b|
 |b...dddddddddd.................................................................b|
-|b...ddddddd....................................................................b|
-|b...aaaaaaaaaaa.................................................................|
+|b...ddddddd.....................................................................|
+|b...aaaaaaaaaaa................................................................b|
 |b...ddddddddddddddd............................................................b|
 |b...dddddddddddddddd...........................................................b|
 |b...ddddddddddddddddddd........................................................b|
 |b...ddddddddddddddddd..........................................................b|
 |b...ddddddddddddddd............................................................b|
-|b...dddddddddddddd.............................................................b|
-|b...dddddddddddddddddd..........................................................|
+|b...dddddddddddddd..............................................................|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |acccccccaaaaaaacccaaaaaaacccccaaaaaaaaaccccaaaaaaaccccccaaaaaaaaaaaaaaaaaaaaaaaa|
 legend

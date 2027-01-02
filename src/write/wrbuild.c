@@ -1,5 +1,6 @@
 /* wrbuild.c -- building a text from front to back, and small helpers for the
  * files listed in wrext.h. */
+#include "guschar.h"
 #include "wr_int.h"
 #include <string.h>
 
@@ -206,6 +207,23 @@ u16 wr_part(const TxStore *t, u32 from, u32 to, u16 bit)
     const u32 end = tx_part_end(t, from, bit);
 
     return (u16)GUS_MIN(GUS_MIN(end, to) - from, 0xFFFFUL);
+}
+
+u16 wr_run(const TxStore *t, u32 from, u8 *buf, u16 n, u16 *attr, u16 *skip)
+{
+    u32 edge, u;
+
+    *skip = 0;
+    n = tx_run(t, from, buf, n, attr);
+    if (n == 0 || (*attr & TXA_FIELD))
+        return n;
+    edge = tx_tag_edge(t, from + n, 0);
+    if (edge > from)
+        n = (u16)(edge - from);
+    if ((*attr & TXA_RAW) && n > 2 && buf[0] == '\\' && buf[1] == 'c' &&
+        ch_tag(buf + 2, (u16)(n - 2), &u) != 0)
+        *skip = 2;
+    return n;
 }
 
 int wr_set_prop(WrDoc *d, const char *key, const char *value, int *join)

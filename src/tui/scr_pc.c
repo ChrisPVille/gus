@@ -263,8 +263,11 @@ static int p_read(ScrEvent *ev, u16 timeout_ms)
             if (key != 0 || lost) {
                 memset(ev, 0, sizeof *ev);
                 ev->type = (u8)(key != 0 ? SCR_EV_KEY : SCR_EV_NOCHAR);
+                if (key == 0) {     /* one that GUS has not: its number */
+                    key = scr_pc_other((u8)bios);
+                    ev->x = (i16)-(key == 0);
+                }
                 ev->key = key;
-                ev->x = (i16)-(key == 0);
                 return 1;
             }
         } else if (poll_mouse(ev)) {

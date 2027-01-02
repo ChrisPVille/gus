@@ -303,7 +303,7 @@ end
 
 dialog DLG_SH_TABLE "Linked Table" 60 11
   label  -                 2  1 12 "&Workbook:"
-  edit   ID_SH_TB_FILE    15  1 41 max=199
+  edit   ID_SH_TB_FILE    15  1 41 max=199 file
   label  -                 2  3 12 "&Sheet:"
   edit   ID_SH_TB_SHEET   15  3 24 max=39
   label  -                 2  5 12 "C&ells:"
@@ -319,7 +319,7 @@ dialog DLG_SH_CHART "Chart" 68 21
   radio  ID_SH_CH_SCATTER 26  1 12 "&Scatter"
   radio  ID_SH_CH_PIE     40  1 10 "&Pie"
   label  -                 2  3 12 "&Workbook:"
-  edit   ID_SH_CH_FILE    15  3 49 max=199
+  edit   ID_SH_CH_FILE    15  3 49 max=199 file
   label  -                 2  4 12 "S&heet:"
   edit   ID_SH_CH_SHEET   15  4 18 max=199
   label  -                35  4  9 "&Cells:"
@@ -366,7 +366,7 @@ dialog DLG_SH_SETUP "Deck Setup" 62 14
   label  -               2  3 13 "T&heme:"
   combo  ID_SH_THEME    16  3 16
   label  -               2  5 13 "St&yle sheet:"
-  edit   ID_SH_STYLE    16  5 24 max=60
+  edit   ID_SH_STYLE    16  5 24 max=60 file
   text   -              16  6 42 1 "(for paper; empty: that of the theme)"
   check  ID_SH_REVEAL    2  8 50 "&Slides appear step by step"
   button IDOK           18 10 10 "OK" default
@@ -375,7 +375,7 @@ end
 
 dialog DLG_SH_PRINT "Print" 60 20
   label  -               2  1 10 "Pr&inter:"
-  edit   ID_SH_PRINTER  13  1 42 max=60
+  edit   ID_SH_PRINTER  13  1 42 max=60 file
   text   -              13  2 42 1 "(empty: the usual one)"
   label  -               2  4 10 "&What:"
   combo  ID_SH_FORM     13  4 30

@@ -138,11 +138,106 @@ static void test_dec(void)
     }
 }
 
+/* ---- tags: {u+0141} ---- */
+
+static int tag(const char *s, u32 *u)
+{
+    *u = 0;
+    return ch_tag((const u8 *)s, (u16)strlen(s), u);
+}
+
+static void test_tags(void)
+{
+    /* What is no tag is text, whoever wrote it. */
+    static const char *const text[] = {
+        "{U+0141}", "{u+014F}", "{u+141}", "{u+00141}", "{u+0041}", "{u+009f}",
+        "{u+d800}", "{u+110000}", "{u+0141", "{u+0141 }", "{u+1234567}", "{u0141}",
+        "{", "{u+}", ""
+    };
+    static const char word[] = "Z{u+0142}oty {u+1f600}!";
+    const char *s;
+    u8 b[4], mark, printed;
+    u16 i, to, from;
+    u32 u;
+
+    CHECK_EQ(tag("{u+0141}x", &u), 8);
+    CHECK_EQ(u, 0x141);
+    CHECK_EQ(tag("{u+1f600}", &u), 9);
+    CHECK_EQ(u, 0x1F600UL);
+    CHECK_EQ(tag("{u+10ffff}", &u), 10);
+    CHECK_EQ(tag("{u+007b}", &u), 8);           /* the brace itself */
+    CHECK_EQ(u, '{');
+    for (i = 0; i < GUS_COUNT(text); i++)
+        CHECK_EQ(tag(text[i], &u), 0);
+    /* The places inside: 2 to 8, 14 to 21. */
+    for (i = 0; word[i]; i++) {
+        from = ch_tag_in((const u8 *)word, (u16)strlen(word), i, &to);
+        if (i > 1 && i < 9)
+            CHECK(from == 1 && to == 9);
+        else if (i > 13 && i < 22)
+            CHECK(from == 13 && to == 22);
+        else
+            CHECK(from == i && to == i);
+    }
+    CHECK(ch_tag_cut((const u8 *)word, 23, 0, 3));
+    CHECK(ch_tag_cut((const u8 *)word, 23, 14, 22));
+    CHECK(!ch_tag_cut((const u8 *)word, 23, 1, 9));
+    /* Every length of UTF-8, there and back. */
+    for (u = 0xA0; u < 0x10FFFFUL; u = u * 3 + 1) {
+        u32 v = 0;
+
+        i = (u16)ch_put_code(b, u);
+        CHECK_EQ(ch_get_utf8(b, i, &v), i);
+        CHECK_EQ(v, u);
+    }
+    /* What a letter is made of. */
+    CHECK_EQ(ch_latin(0x141, &mark, &printed), 'L');
+    CHECK(mark == CH_A_STROKE && printed);
+    CHECK_EQ(ch_latin(0x17A, &mark, &printed), 'z');
+    CHECK_EQ(ch_latin(0x21B, &mark, &printed), 't');
+    CHECK_EQ(ch_latin(0x131, &mark, &printed), 'i');
+    CHECK_EQ(mark, CH_A_DOTLESS);
+    CHECK_EQ(ch_latin(0x109, &mark, &printed), 'c');
+    CHECK(!printed);                            /* no font of PostScript */
+    CHECK_EQ(ch_latin(0x152, &mark, &printed), 0);      /* GUS has it */
+    CHECK_EQ(ch_latin(0x3A9, &mark, &printed), 0);
+    s = "{u+0141}";
+    CHECK_EQ(ch_tag_letter(&s), 'L');
+    CHECK_STR(s, "}");
+    s = "{x";
+    CHECK_EQ(ch_tag_letter(&s), 0);
+    CHECK_STR(s, "{x");
+}
+
+/* Each code of 437 and 850 is a character of GUS or has a number, one way only. */
+static void test_other_codes(void)
+{
+    static const u8 sets[] = { CH_437, CH_850, CH_858 };
+    u16 i, k, u;
+
+    for (i = 0; i < GUS_COUNT(sets); i++)
+        for (k = 128; k < 255; k++) {
+            u = ch_other(sets[i], (u8)k);
+            CHECK((ch_back(sets[i], (u8)k) != 0) != (u != 0));
+            if (u != 0) {
+                CHECK_EQ(ch_from_unicode(u), 0);
+                CHECK_EQ(ch_other_code(sets[i], u), k);
+            }
+        }
+    CHECK_EQ(ch_other(CH_437, 0xE9), 0x398);
+    CHECK_EQ(ch_other(CH_850, 0xD5), 0x131);
+    CHECK_EQ(ch_other(CH_858, 0xD5), 0);        /* the euro */
+    CHECK_EQ(ch_other(CH_ASCII, 0xE9), 0);
+    CHECK_EQ(ch_other_code(CH_437, 0x141), 0);
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
     GT_RUN(test_unicode);
     GT_RUN(test_broken);
+    GT_RUN(test_tags);
+    GT_RUN(test_other_codes);
     GT_RUN(test_sets);
     GT_RUN(test_pairs);
     os_shutdown();

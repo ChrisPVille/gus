@@ -310,6 +310,10 @@ int ed_event(EdView *v, const TuiEvent *ev)
     case TUI_EV_CHAR:
         (void)ed_type(v, (u8)ev->key);
         return 1;
+    case TUI_EV_TAG:
+        tui_tag_did = (u8)(ed_type_tag(v, tui_tag) == GE_OK ? TUI_TAG_IN
+                                                            : TUI_TAG_TOLD);
+        return 1;
     case TUI_EV_MOUSE:
         if (ev->mouse == SM_RELEASE)
             return 1;

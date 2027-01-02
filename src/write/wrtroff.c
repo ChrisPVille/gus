@@ -1,6 +1,7 @@
 /* wrtroff.c -- writing troff (WR-32), for `groff -t`: requests only, with a few
  * macros for paragraphs, page heads and footnotes that the file itself
  * defines (docs/formats/tex.md). Tables are for tbl. */
+#include "guschar.h"
 #include "wr_int.h"
 #include <string.h>
 
@@ -119,6 +120,29 @@ static void put_char(Out *o, u8 c, int inside)
     o->col++;
 }
 
+/* A tag like {u+0141} goes out as groff names the character, \[u0141], or
+ * \[u004E_0301] for a letter with an accent: its length. 0: there is none. */
+static u16 put_tag(Out *o, const u8 *s, u16 n)
+{
+    static const u8 accent[] = {        /* 0x0300 and this */
+        4, 6, 0x28, 1, 2, 7, 0x0C, 0, 0x27, 3, 0x0B, 0x0A, 0x26
+    };
+    char name[20];
+    u8 c, mark, printed;
+    u32 u;
+
+    if (*s != '{' || (n = (u16)ch_tag(s, n, &u)) == 0)
+        return 0;
+    c = ch_latin(u, &mark, &printed);
+    if (c != 0 && mark <= sizeof accent && mark != CH_A_STROKE)
+        gus_fmt(name, sizeof name, "\\[u%04X_%04X]", c,
+                0x300 + accent[mark - 1]);
+    else
+        gus_fmt(name, sizeof name, "\\[u%04lX]", (unsigned long)u);
+    puts_(o, name);
+    return n;
+}
+
 /* A blank; perhaps the end of a line in the file. next: what follows it. */
 static void blank(Out *o, u8 next)
 {
@@ -132,13 +156,28 @@ static void blank(Out *o, u8 next)
 
 static void text(Out *o, const u8 *s, u16 n)
 {
-    u16 i;
+    u16 i, k;
 
     for (i = 0; i < n; i++)
         if (s[i] == ' ')
             blank(o, i + 1 < n ? s[i + 1] : (u8)0);
+        else if ((k = put_tag(o, s + i, (u16)(n - i))) > 0)
+            i = (u16)(i + k - 1);
         else
             put_char(o, s[i], 0);
+}
+
+static void put_chars(Out *o, const u8 *s, u16 n, int inside)
+{
+    u16 k;
+
+    for (; n > 0; n = (u16)(n - k), s += k) {
+        k = put_tag(o, s, n);
+        if (k == 0) {
+            k = 1;
+            put_char(o, *s, inside);
+        }
+    }
 }
 
 static void str(Out *o, const char *s)
@@ -160,15 +199,14 @@ static void ruled(Out *o, const u8 *s, u16 n, int strike)
         }
         for (k = i; k < n && s[k] != ' ' && k - i < 40; k++)
             ;
+        if (k > i + 30 && k < n && s[k] != ' ')     /* not inside a tag */
+            k = ch_tag_in(s, n, k, &j);
         puts_(o, strike ? "\\v'-.25m'\\l'\\w@" : "\\l'\\w@");
-        for (j = i; j < k; j++)
-            put_char(o, s[j], 1);
+        put_chars(o, s + i, (u16)(k - i), 1);
         puts_(o, strike ? "@u\\(ru'\\v'.25m'\\h'-\\w@" : "@u\\(ul'\\h'-\\w@");
-        for (j = i; j < k; j++)
-            put_char(o, s[j], 1);
+        put_chars(o, s + i, (u16)(k - i), 1);
         puts_(o, "@u'");
-        for (j = i; j < k; j++)
-            put_char(o, s[j], 0);
+        put_chars(o, s + i, (u16)(k - i), 0);
     }
 }
 
@@ -197,12 +235,12 @@ static void put_field(Out *o, u32 at, u16 n)
 static void runs(Out *o, u32 from, u32 to)
 {
     u8 buf[128];
-    u16 n, attr;
+    u16 skip, n, attr;
     int note = 0, font;
 
     while (from < to) {
-        n = tx_run(o->t, from, buf, (u16)GUS_MIN(to - from, sizeof buf),
-                   &attr);
+        n = wr_run(o->t, from, buf, (u16)GUS_MIN(to - from, sizeof buf),
+                   &attr, &skip);
         if (n == 0)
             break;
         if (attr & TXA_FIELD)
@@ -237,9 +275,9 @@ static void runs(Out *o, u32 from, u32 to)
         if (attr & TXA_FIELD)
             put_field(o, from, n);
         else if (attr & (TXA_UNDER | TXA_STRIKE))
-            ruled(o, buf, n, !(attr & TXA_UNDER));
+            ruled(o, buf + skip, (u16)(n - skip), !(attr & TXA_UNDER));
         else
-            text(o, buf, n);
+            text(o, buf + skip, (u16)(n - skip));
         if (attr & (TXA_SUPER | TXA_SUB))
             puts_(o, attr & TXA_SUPER ? "\\v'.4m'\\s+2" : "\\v'-.3m'\\s+2");
         from += n;
@@ -255,22 +293,35 @@ static void runs(Out *o, u32 from, u32 to)
 
 static void head_text(Out *o, const char *s, u16 n)
 {
+    u16 k;
+    u32 u;
+
     for (; n > 0; n--, s++)
-        if (*s == ' ')
+        if (*s == ' ') {
             puts_(o, "\\ ");
-        else
-            put_char(o, (u8)*s, 1);
+        } else {
+            k = (u16)ch_tag((const u8 *)s, n, &u);
+            k = GUS_MAX(k, 1);
+            put_chars(o, (const u8 *)s, k, 1);
+            s += k - 1;
+            n = (u16)(n - k + 1);
+        }
 }
 
 /* A string for a third of a page's head. It is read in copy mode when it is
  * defined, so what must wait until it is used has two backslashes. */
 static void head_part(Out *o, const char *name, const char *s)
 {
+    int k;
+    u32 u;
+
     io_printf(o->w, ".ds %s \"", name);
     o->col = 1;
     for (; *s; s++) {
         if (*s != '&' || s[1] == 0) {
-            head_text(o, s, 1);
+            k = ch_tag((const u8 *)s, (u16)strlen(s), &u);
+            head_text(o, s, (u16)GUS_MAX(k, 1));
+            s += GUS_MAX(k, 1) - 1;
             continue;
         }
         switch (*++s) {

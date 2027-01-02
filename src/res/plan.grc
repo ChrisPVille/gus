@@ -391,9 +391,9 @@ dialog DLG_PL_PRINT "Print" 56 16
   radio  ID_PL_P_PCL    30  3 18 "&PCL"
   radio  ID_PL_P_TEXT   30  4 18 "&Text"
   label  -               2  8 10 "P&rinter:"
-  edit   ID_PL_P_PRINTER 13 8 39 max=60
+  edit   ID_PL_P_PRINTER 13 8 39 max=60 file
   label  -               2 10 10 "Or &file:"
-  edit   ID_PL_P_FILE   13 10 39 max=80
+  edit   ID_PL_P_FILE   13 10 39 max=80 file
   text   -               2 11 50 1 "For a PDF file use File > Export"
   button IDOK           15 12 10 "OK" default
   button IDCANCEL       31 12 10 "Cancel"

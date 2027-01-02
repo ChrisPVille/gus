@@ -765,6 +765,97 @@ static void test_doctype(void)
     CHECK_EQ(os_remove("ed_t.gw"), 0);
 }
 
+/* ---- a character that GUS has not: {u+0141} ---- */
+
+/* It is one character for the cursor and for what deletes. */
+static void test_tag(void)
+{
+    EdView *v = start("");
+
+    eh_type("Z");
+    tui_no_char(0x142);
+    eh_type("oty");
+    CHECK_STR(eh_text(v), "Z{u+0142}oty|");
+    tk_type(SK_HOME);
+    tk_type(SK_RIGHT);
+    tk_type(SK_RIGHT);
+    CHECK_STR(eh_text(v), "Z{u+0142}|oty");
+    tk_type(SK_LEFT);
+    CHECK_STR(eh_text(v), "Z|{u+0142}oty");
+    tk_type(SK_DEL);
+    CHECK_STR(eh_text(v), "Z|oty");
+    tui_no_char(0x142);
+    tk_type(SK_BKSP);
+    CHECK_STR(eh_text(v), "Z|oty");
+    CHECK_EQ(ed_undo(v), GE_OK);
+    CHECK_EQ(ed_pos(v), 9);
+    /* All of it is in the word. */
+    tk_type(SK_CTRL | SK_LEFT);
+    CHECK_EQ(ed_pos(v), 0);
+    tk_type(SK_CTRL | SK_RIGHT);
+    CHECK_EQ(ed_pos(v), ed_last(v));
+    tk_type(SK_CTRL | SK_BKSP);
+    CHECK_STR(eh_text(v), "|");
+    /* Above and below: never inside. */
+    eh_type("12345\n");
+    tui_no_char(0x1F600UL);
+    eh_type("x\n12345");
+    tk_type(SK_UP);
+    CHECK_STR(eh_text(v), "12345/|{u+1f600}x/12345");
+    tk_type(SK_DOWN);
+    tk_type(SK_END);
+    tk_type(SK_UP);
+    tk_type(SK_SHIFT | SK_RIGHT);
+    CHECK_STR(eh_text(v), "12345/{{u+1f600}|x/12345");
+    /* It takes the place of what is selected. */
+    tui_no_char(0x141);
+    CHECK_STR(eh_text(v), "12345/{u+0141}|x/12345");
+    /* Typed over: one for one, both ways. */
+    tk_type(SK_INS);
+    tk_type(SK_HOME);
+    eh_type("L");
+    CHECK_STR(eh_text(v), "12345/L|x/12345");
+    tui_no_char(0x17A);
+    CHECK_STR(eh_text(v), "12345/L{u+017a}|/12345");
+    tui_no_char(0x17A);
+    CHECK_STR(eh_text(v), "12345/L{u+017a}{u+017a}|/12345");
+    tk_type(SK_INS);
+    /* What only looks like one is text. */
+    eh_type("{U+0141}");
+    tk_type(SK_BKSP);
+    CHECK_STR(eh_text(v), "12345/L{u+017a}{u+017a}{U+0141|/12345");
+    CHECK(eh_ok());
+    eh_close();
+}
+
+/* A word with one is one burst of typing: one step back. */
+static void test_tag_undo(void)
+{
+    extern u8 ed_op[];
+    u8 op[16];
+    EdView *v = start("");
+
+    eh_type("Z");
+    tui_no_char(0x142);
+    eh_type("oty");
+    CHECK_EQ(ed_undo(v), GE_OK);
+    CHECK_STR(eh_text(v), "|");
+    CHECK_EQ(ed_redo(v), GE_OK);
+    CHECK_STR(eh_text(v), "Z{u+0142}oty|");
+    /* Another one in place of it is not made of parts of the first. */
+    ed_select(v, 1, 9);
+    CHECK_EQ(ed_replace_selection(v, (const u8 *)"{u+0141}", 8, ED_ATTR_KEEP),
+             GE_OK);
+    CHECK_STR(eh_text(v), "Z{u+0141}|oty");
+    /* The last thing was to take the first brace, not the one digit that differs. */
+    CHECK(memcmp(ed_op, op, tx_op_delete(op, sizeof op, 1, 1)) == 0);
+    ed_set_read_only(v, 1);
+    tui_no_char(0x142);
+    CHECK_STR(eh_text(v), "Z{u+0141}|oty");
+    CHECK(eh_ok());
+    eh_close();
+}
+
 int main(int argc, char **argv)
 {
     tk_main(argc, argv);
@@ -773,6 +864,8 @@ int main(int argc, char **argv)
     GT_RUN(test_page);
     GT_RUN(test_select);
     GT_RUN(test_type);
+    GT_RUN(test_tag);
+    GT_RUN(test_tag_undo);
     GT_RUN(test_wrap_typing);
     GT_RUN(test_hanging);
     GT_RUN(test_paragraphs);

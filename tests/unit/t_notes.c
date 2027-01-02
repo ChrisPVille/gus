@@ -221,6 +221,12 @@ static void test_filter(void)
     tn_type("x");
     CHECK(dt_sees("No such note"));
     tk_type(SK_BKSP);
+    tui_no_char(0x141);                 /* a letter that GUS has not */
+    tn_settle();
+    CHECK(dt_sees("No such note"));
+    tk_type(SK_BKSP);
+    tn_settle();
+    CHECK_STR(tn_titles(&nt_now->book), "Banana");
     tk_type(SK_BKSP);
     tn_settle();
     CHECK_STR(tn_titles(&nt_now->book), "Apple/Banana");

@@ -86,6 +86,8 @@ static void test_names(void)
     CHECK(gus_stricmp(base_of("Con", "gw"), "CON_.GW") == 0);
     /* A letter without its accent. */
     CHECK(gus_stricmp(base_of("Caf\351 \304\326 ...", "gs"), "CAFEAO.GS") == 0);
+    CHECK(gus_stricmp(base_of("{u+0141}\363d{u+017a} {u+03a9}", "gs"),
+                      "LODZ.GS") == 0);
     CHECK(gus_stricmp(base_of("\264 ...", "gs"), "GUSDOC.GS") == 0);
     CHECK(gus_stricmp(base_of("", "gs"), "GUSDOC.GS") == 0);
     CHECK(gus_stricmp(base_of("A", "gs"), "A.GS") == 0);

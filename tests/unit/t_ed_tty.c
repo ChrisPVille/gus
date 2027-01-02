@@ -177,7 +177,7 @@ static void test_keys(void)
 }
 
 /* Typed on a UTF-8 terminal: one character each in the text and on the screen,
- * and what GUS has not says so and types nothing (UX-009). */
+ * and what GUS has not is there as its number, and is told (UX-009). */
 static void test_accents(void)
 {
     EdView *v;
@@ -191,13 +191,13 @@ static void test_accents(void)
     CHECK_EQ(vterm_cell(&tt_vt, v->x + 5, 1)->ch, 0x80);
     keys("\177\177\177\177");
     CHECK_STR(eh_text(v), "caf|");
+    /* What GUS has not is there as its number, typed or pasted (UX2-159). */
     keys("\305\231");
     tk_drain();
+    CHECK_STR(eh_text(v), "caf{u+0159}|");
+    CHECK_STR(tui_stat_msg, "r caron is kept as {u+0159}: GUS cannot show it yet");
+    keys("\177");
     CHECK_STR(eh_text(v), "caf|");
-    CHECK_STR(tui_stat_msg,
-              "GUS has no character for U+0159; it was not entered");
-    /* In a text that is pasted it is there as its number, and one message counts
-     * them (UX2-159). */
     keys("\305\201\303\263d\305\272 \360\237\230\200!");
     tk_drain();
     CHECK_STR(eh_text(v), "caf{u+0141}\363d{u+017a} {u+1f600}!|");

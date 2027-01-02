@@ -3,6 +3,7 @@
 #include "guscore.h"
 #include "tui_dlg.h"
 #include "gusres.h"
+#include "guschar.h"
 #include <string.h>
 
 #define ROW_MAX 160             /* longest row of a list */
@@ -515,11 +516,12 @@ static void field_cut(TuiDlg *d, int i, int at, int n)
     tui_dlg_notify(d, TUI_DM_CHANGE, i);
 }
 
-static void field_insert(TuiDlg *d, int i, char ch)
+/* Puts in n characters, or none of them. */
+static void field_insert(TuiDlg *d, int i, const char *s, u16 n)
 {
     Ctl *c = &d->ctl[i];
 
-    if ((c->flags & RCF_NUM) && !gus_isdigit((u8)ch)) {
+    if ((c->flags & RCF_NUM) && !gus_isdigit((u8)*s)) {
         scr_bell();
         return;
     }
@@ -529,24 +531,51 @@ static void field_insert(TuiDlg *d, int i, char ch)
         c->len = c->cur = 0;
         c->buf[0] = 0;
     }
-    if (c->len >= c->max) {
+    if (c->len + n > c->max) {
         scr_bell();
         return;
     }
-    memmove(c->buf + c->cur + 1, c->buf + c->cur,
+    memmove(c->buf + c->cur + n, c->buf + c->cur,
             (u16)(c->len - c->cur + 1));
-    c->buf[c->cur] = ch;
-    c->len++;
+    memcpy(c->buf + c->cur, s, n);
+    c->len = (u16)(c->len + n);
     field_damage(d, c, c->cur, c->len - c->cur);
-    c->cur++;
+    c->cur = (u16)(c->cur + n);
     field_show(d, c);
     tui_dlg_notify(d, TUI_DM_CHANGE, i);
+}
+
+void tui_ctl_field_tag(TuiDlg *d, int i)
+{
+    const Ctl *c = &d->ctl[i];
+    const u16 n = (u16)strlen(tui_tag);
+
+    tui_tag_did = (u8)(c->flags & RCF_PASSWORD ? TUI_TAG_SECRET
+                       : c->flags & RCF_FILE ? TUI_TAG_FILE
+                       : c->flags & RCF_NUM ? TUI_TAG_NOT
+                       : (c->st & CS_SELALL ? 0 : c->len) + n > c->max
+                       ? TUI_TAG_FULL : TUI_TAG_IN);
+    if (tui_tag_did == TUI_TAG_IN)
+        field_insert(d, i, tui_tag, n);
+}
+
+/* The place `to` in the text, not inside a tag like {u+0141}: then its end or its
+ * beginning. */
+static u16 place(const Ctl *c, int to, int right)
+{
+    u16 at = (u16)GUS_MAX(0, GUS_MIN(to, (int)c->len)), end;
+
+    if (memchr(c->buf, '{', at) != NULL) {
+        to = ch_tag_in((const u8 *)c->buf, c->len, at, &end);
+        at = right ? end : (u16)to;
+    }
+    return at;
 }
 
 static void field_move(TuiDlg *d, Ctl *c, int to)
 {
     field_unselect(d, c);
-    c->cur = (u16)GUS_MAX(0, GUS_MIN(to, (int)c->len));
+    c->cur = place(c, to, to > (int)c->cur);
     field_show(d, c);
 }
 
@@ -573,21 +602,24 @@ static int word_from(const Ctl *c, int dir)
 static void field_delete(TuiDlg *d, int i, int dir)
 {
     Ctl *c = &d->ctl[i];
+    u16 to;
 
     if (c->len > 0 && (c->st & CS_SELALL)) {
         c->left = 0;
         field_unselect(d, c);
         field_cut(d, i, 0, c->len);
     } else if (dir < 0 && c->cur > 0) {
-        field_cut(d, i, c->cur - 1, 1);
+        to = place(c, c->cur - 1, 0);
+        field_cut(d, i, to, c->cur - to);
     } else if (dir > 0 && c->cur < c->len) {
-        field_cut(d, i, c->cur, 1);
+        field_cut(d, i, c->cur, place(c, c->cur + 1, 1) - c->cur);
     }
 }
 
 int tui_ctl_field_key(TuiDlg *d, int i, u16 key)
 {
     Ctl *c = &d->ctl[i];
+    char ch;
 
     switch (key) {
     case SK_LEFT:
@@ -617,7 +649,8 @@ int tui_ctl_field_key(TuiDlg *d, int i, u16 key)
     }
     if (key < ' ' || key >= 0x100 || key == 127)
         return 0;
-    field_insert(d, i, (char)key);
+    ch = (char)key;
+    field_insert(d, i, &ch, 1);
     return 1;
 }
 
@@ -636,16 +669,20 @@ int tui_ctl_field_clip(TuiDlg *d, int i, u16 key)
 {
     Ctl *c = &d->ctl[i];
     char buf[ROW_MAX];
-    u16 cmd, k;
+    u16 cmd, k, n;
+    u32 u;
 
     if (clip_put == NULL || !(key & (u16)~SK_BASE))
         return 0;
     cmd = tui_key_cmd(KC_EDIT, key);
     if (cmd == CMD_EDIT_PASTE) {
         clip_get(buf, sizeof buf);
-        for (k = 0; buf[k]; k++)
+        for (k = 0; buf[k]; k = (u16)(k + GUS_MAX(n, 1))) {
+            /* A tag like {u+0141} whole. */
+            n = (u16)ch_tag((const u8 *)buf + k, (u16)strlen(buf + k), &u);
             if ((u8)buf[k] >= ' ')
-                field_insert(d, i, buf[k]);
+                field_insert(d, i, buf + k, GUS_MAX(n, 1));
+        }
         return 1;
     }
     if (cmd != CMD_EDIT_CUT && cmd != CMD_EDIT_COPY)

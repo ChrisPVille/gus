@@ -26,7 +26,7 @@ Type a formula as in Calc, with or without =, and press Enter. The result is add
 Insert puts the result where you were and closes the calculator. Copy puts it on the clipboard. Enter on a line of the list brings its formula back, to be changed. The list is kept until you leave GUS.
 
 @topic accessories.chars Characters
-@index special characters, accents, umlauts, symbols, compose, euro
+@index special characters, other alphabets, Polish, Czech, Greek, accents, umlauts, symbols, compose, euro
 @for acc.characters acc.compose DLG_ACC_CHARS
 The table has all characters of GUS. Choose one with the arrow keys and press Enter: it is typed where you were. The line at the bottom names the key for the other page: letters and signs, or accents and symbols.
 
@@ -39,6 +39,8 @@ Below the table is the name of the character, and the two signs that make it wit
   < <  > >        French quotes
 
 A character that this terminal or this code page does not have is shown as another that looks like it, underlined, or in magenta on a PC: an e for e acute. With the cursor on it the last line says what it is. In the document it is right, and it is printed right. Character set and Mark look-alikes in the [[settings|settings]] are about this.
+
+GUS has the letters of Western Europe. Another one, such as a Polish L with a stroke, is kept as its number: {u+0141}. The last line says so. The cursor, Backspace and Delete take it as one character, and Find finds it when you type the letter. PDF files have the letter itself if it is a Latin one, and so have UTF-8 text, CSV, RTF, TeX, vCard and calendar files, where every other character is right, too. On the screen and on paper it is the number. A name of a file and a password cannot have one.
 
 @topic accessories.clip Clipboard History
 @index paste, copy

@@ -39,6 +39,14 @@ void tui_ahead_begin(void)
     released = 0;
 }
 
+static void lose(void)
+{
+    if (lost++ == 0) {
+        scr_bell();
+        tui_status_msg(tui_str(STR_AHEAD_FULL));
+    }
+}
+
 void tui_ahead_put(u16 key)
 {
     u8 i;
@@ -50,14 +58,18 @@ void tui_ahead_put(u16 key)
         given = 0;
     }
     tui_nahead = (u8)(box == NULL);
-    if (nkeys < KEYS) {
+    if (nkeys < KEYS)
         keys[nkeys++] = key;
-        return;
-    }
-    if (lost++ == 0) {
-        scr_bell();
-        tui_status_msg(tui_str(STR_AHEAD_FULL));
-    }
+    else
+        lose();
+}
+
+int tui_ahead_room(u16 n)
+{
+    if (nkeys - given + n <= KEYS)
+        return 1;
+    lose();
+    return 0;
 }
 
 int tui_ahead_next(ScrEvent *ev)

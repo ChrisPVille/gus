@@ -23,7 +23,7 @@ dialog DLG_PK_ARCHIVE "Archive" 66 19
   label  -              1  0 20 "&Files:"
   list   ID_PK_LIST     1  1 62 9
   label  -              1 11 12 "Extract &to:"
-  edit   ID_PK_DEST    14 11 49 max=127
+  edit   ID_PK_DEST    14 11 49 max=127 file
   check  ID_PK_REPLACE  1 13 50 "&Replace files that are there"
   button ID_PK_ONE      1 15 12 "&Extract" default
   button ID_PK_ALL     15 15 15 "Extract &All"
@@ -34,7 +34,7 @@ dialog DLG_PK_FLOPPY "DOS Floppy" 66 19
   label  -              1  0 20 "On the &disk:"
   list   ID_PK_LIST     1  1 62 9
   label  -              1 11 12 "Copy &to:"
-  edit   ID_PK_DEST    14 11 49 max=127
+  edit   ID_PK_DEST    14 11 49 max=127 file
   check  ID_PK_REPLACE  1 13 50 "&Replace files that are there"
   button ID_PK_ONE      1 15 12 "Co&py" default
   button ID_PK_ALL     15 15 13 "Copy &All"

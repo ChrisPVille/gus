@@ -57,6 +57,7 @@ u8 scr_at_cursor(void);
 /* Fills the table for a set. */
 void scr_chars_fill(int set);
 void scr_chars_pc(void);
+u16 scr_pc_other(u8 k);         /* the number of a key that GUS has no character for */
 /* For scr_chars_fill(): ASCII with the four signs of the graphics set of a
  * VT100. scr_dec_sign() has their codes there, with the upper bit set. */
 #define CH_VT100 0x80

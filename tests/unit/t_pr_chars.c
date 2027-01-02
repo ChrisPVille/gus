@@ -333,6 +333,46 @@ static void test_none_lost(void)
         CHECK(c == 127 || c == 160 || pr_char_pdfdoc((u8)c) > 32);
 }
 
+/* A tag, {u+0141}, in a PDF file is the letter, if the fonts have it. */
+static void test_pdf_tags(void)
+{
+    u16 n, i;
+
+    plain_page();
+    pr_compress = 0;
+    strcpy(page.title, "{u+0141}\363d{u+017a} {u+4e2d}");
+    strcpy(page.header[1], "&t");
+    n = print(&pr_drv_pdf, "{u+0141}\363d{u+017a} {u+0109} {u+4e2d}{u+0141}", NULL);
+    CHECK(SENT(n, "(\\001\\363d\\002 {u+0109} {u+4e2d}\\001)Tj\n"));
+    CHECK(SENT(n, "(\\001\\363d\\002 {u+4e2d})Tj\n"));
+    CHECK(SENT(n, "/Encoding<</BaseEncoding/WinAnsiEncoding"
+                  "/Differences[ 1/Lslash 2/zacute]>>"));
+    CHECK(SENT(n, "/Title<FEFF014100F30064017A00204E2D>"));
+    /* The next document begins anew, and one without is as it was. */
+    plain_page();
+    n = print(&pr_drv_pdf, "{u+0219}{u+0111}{u+0131}{u+015f}", NULL);
+    CHECK(SENT(n, "(\\001\\002\\003\\004)Tj\n"));
+    CHECK(SENT(n, "[ 1/scommaaccent 2/dcroat 3/dotlessi 4/scedilla]"));
+    n = print(&pr_drv_pdf, "abc", NULL);
+    CHECK(SENT(n, "/Encoding/WinAnsiEncoding"));
+    CHECK_EQ(pr_low[1], 0);
+    /* PostScript has no such codes. */
+    n = print(&pr_drv_ps, "{u+0141}", NULL);
+    CHECK(SENT(n, "({u+0141})"));
+    /* More letters than there are codes: the others stay as they are. */
+    {
+        static char many[400];
+        char *s = many;
+
+        for (i = 0x100; i < 0x12E; i++)
+            s += gus_fmt(s, 10, "{u+%04lx}", (unsigned long)i);
+        n = print(&pr_drv_pdf, many, NULL);
+        CHECK(SENT(n, " 31/"));
+        CHECK(!SENT(n, "{u+0122}"));
+        CHECK(SENT(n, "{u+0123}"));
+    }
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -341,6 +381,7 @@ int main(int argc, char **argv)
     GT_RUN(test_lines);
     GT_RUN(test_ps);
     GT_RUN(test_pdf);
+    GT_RUN(test_pdf_tags);
     GT_RUN(test_pcl);
     GT_RUN(test_text);
     GT_RUN(test_escp);

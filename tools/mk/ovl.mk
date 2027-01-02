@@ -35,7 +35,7 @@ AT_END := +docsave_h+dochist_w+txdoc_h+gsssheet_h+wroutl_h+wrspell_w+wrpage_h+gu
 OVL := \
 	os_dos+os_ser_dos+os_net_dos os_prn_dos os_lfn_dos \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h$(AT_START) \
-	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edtag txop_h+txstore_h \
+	edview_h+edcmd_h+edtext_h+edpaint_h+edmove_h+edrows_h+edtag+txwrap_h txop_h+txstore_h \
 	tui_win+tui_keys+tui_menu tui_stat_h+appstate+edstat+tui_win_w+tui_menu_h+appmain_h tui_macro \
 	tui_dlg+tui_ctl+tui_std+tui_ahead+gr_dialogs+gr_dialogs_m tui_file+tui_exp tui_help+tui_hlp tui_pal tui_date tui_grid tui_hmenu \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \

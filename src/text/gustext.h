@@ -734,5 +734,8 @@ u32 tx_wrap_line(const TxStore *t, u32 from, u16 first_width, u16 width,
  * at or before pos, and the start of the next word after pos. */
 u32 tx_word_start(const TxStore *t, u32 pos);
 u32 tx_word_next(const TxStore *t, u32 pos);
+/* If pos is inside the tag of a character that GUS has not, {u+0141}: its end,
+ * or its beginning if !right; else pos. */
+u32 tx_tag_edge(const TxStore *t, u32 pos, int right);
 
 #endif

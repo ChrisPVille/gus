@@ -475,11 +475,39 @@ static void test_random(void)
     mem_pfree(file);
 }
 
+/* A character that GUS has not, {u+0141}, is suggested and taken back whole. */
+static void test_tag(void)
+{
+    EdView *v = start("a{u+0142}b");
+
+    ed_goto(v, 0);
+    tui_no_char(0x141);
+    CHECK_STR(marked(v), "[{u+0141}]a{u+0142}b");
+    tk_type(SK_BKSP);
+    CHECK_STR(marked(v), "a{u+0142}b");
+    tk_type(SK_RIGHT);
+    tk_type(SK_DEL);
+    CHECK_STR(marked(v), "a({u+0142})b");
+    CHECK_EQ(ed_undo(v), GE_OK);
+    ed_goto(v, 9);
+    tk_type(SK_BKSP);
+    CHECK_STR(marked(v), "a({u+0142})b");
+    CHECK_EQ(ed_undo(v), GE_OK);
+    ed_goto(v, 1);
+    tk_type(SK_INS);                    /* typed over */
+    tk_type('x');
+    CHECK_STR(marked(v), "a[x]({u+0142})b");
+    tk_type(SK_INS);
+    CHECK(eh_ok());
+    eh_close();
+}
+
 int main(int argc, char **argv)
 {
     tk_main(argc, argv);
     eh_unused();
     GT_RUN(test_typing);
+    GT_RUN(test_tag);
     GT_RUN(test_replace);
     GT_RUN(test_paragraphs);
     GT_RUN(test_clipboard);

@@ -85,6 +85,7 @@ void io_rd_sum(IoRd *r, int on);
 #define IO_CH_IMPORT 3      /* and in other files {u+0159} */
 #define IO_CH_RAW 0x80      /* none of these, whatever the format says */
 #define IO_TAG 12
+#define IO_CH_TAGS 0x20     /* IoWr.chars: {u+0159} goes out as the character */
 /* From here on the stream gives characters: what is UTF-8 as one byte, and a
  * byte that is not as `other` (CH_*) has it; CH_AUTO is code page 1252. Once
  * for a stream, and only for one of a file. io_rd_tell() is right at the ends of
@@ -119,6 +120,7 @@ typedef struct IoWr {
     u16 sum_from;       /* first byte in the buffer that sum lacks */
     int (*tell)(u32 at);
     u8 chars;           /* see io_wr_chars; 0: bytes */
+    u32 brace;          /* total after a "{" that came from "{u+007b}" */
 } IoWr;
 
 void io_wr_file(IoWr *w, OsFile f, u8 *buf, u16 cap);
@@ -133,11 +135,15 @@ void io_wr_text(IoWr *w, const u8 *s, u16 n);   /* for io_write */
 /* The set that files of text for other programs are written in: CSV, plain text,
  * Markdown. The user chooses it in the export dialog, or with the setting
  * export.charset: ascii, 1252, 437, 850, utf8; io_text_no is its place in this
- * list. A stream into memory stays as it is. */
+ * list. A stream into memory stays as it is.
+ * A tag such as {u+0159} goes out as the character that it stands for, if the set
+ * has it. */
 #define IO_TEXT_UTF8 4
 extern u8 io_text_no;
 void io_text_set(const char *name);
 void io_wr_export(IoWr *w);
+int io_wr_part(IoWr *w);    /* io_flush() in the middle of such a stream: what may
+                             * be the beginning of a tag stays in the buffer */
 void io_putc(IoWr *w, int c);
 void io_write(IoWr *w, const void *src, u16 n);
 void io_puts(IoWr *w, const char *s);

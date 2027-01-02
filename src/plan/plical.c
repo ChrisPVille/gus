@@ -883,6 +883,18 @@ static void put_line(Out *o, const char *name, const char *value)
     end(o);
 }
 
+/* A tag like {u+0141} goes out as the character. Returns 0 if *s is at none. */
+static int put_tag(Out *o, const char **s)
+{
+    u8 b[4];
+    const int n = **s == '{' ? ch_tag_utf8(s, b) : 0;
+    int i;
+
+    for (i = 0; i < n; i++)
+        put_byte(o, b[i]);
+    return n;
+}
+
 /* What has a meaning in values escaped. commas: they separate values and
  * stay. */
 static void put_text(Out *o, const char *s, int commas)
@@ -895,7 +907,7 @@ static void put_text(Out *o, const char *s, int commas)
             put_byte(o, 'n');
         } else if ((u8)*s >= 0x80) {
             put_high(o, (u8)*s);
-        } else {
+        } else if (!put_tag(o, &s)) {
             put_byte(o, *s);
         }
     }
@@ -929,7 +941,7 @@ static void split(Out *o, RecNo no)
 static int is_plain(const u8 *p, u16 n, int commas)
 {
     for (; n > 0; n--, p++)
-        if ((u8)(*p - ' ') >= 0x5F || *p == '\\' || *p == ';' ||
+        if ((u8)(*p - ' ') >= 0x5F || *p == '\\' || *p == ';' || *p == '{' ||
             (*p == ',' && !commas))
             return 0;
     return 1;

@@ -71,6 +71,10 @@ const char *wr_rel_name(const char *doc, const char *file);
 /* Length of the footnote or field (bit: TXA_*) at from, which does not go
  * beyond `to`. */
 u16 wr_part(const TxStore *t, u32 from, u32 to, u16 bit);
+/* tx_run() for a file of another kind: a piece ends at no part of a tag, {u+0141}.
+ * *skip characters are not for it: of the mark \c{u+0141} that a document has from
+ * elsewhere, only the tag. */
+u16 wr_run(const TxStore *t, u32 from, u8 *buf, u16 n, u16 *attr, u16 *skip);
 /* Sets a property of an open document unless it has this value; "" removes
  * it. join as for wr_apply(). */
 int wr_set_prop(WrDoc *d, const char *key, const char *value, int *join);

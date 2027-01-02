@@ -56,6 +56,9 @@ Reading:
   kept. If the beginning of the file (one buffer) has nothing that is no UTF-8, the
   file is read as with the line: so a file that was written or changed in another
   editor loses no character that GUS has not.
+- A character that GUS has not and that was typed, pasted or imported is the text
+  `{u+0141}`, in the file `\{u+0141\}`. It means the same as the mark `\c{u+0141}`;
+  exports write the character for both ([characters.md](../characters.md)).
 - `%charset` with any other value is a property like others, and is ignored.
 
 Older versions keep the line and show the bytes of UTF-8 one by one; what they

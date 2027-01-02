@@ -336,7 +336,7 @@ static int with_name(u16 cmd, const TuiArg *arg)
 
     name[0] = 0;
     if (arg->str == NULL && !arg->has_num) {
-        if (tui_prompt(tui_cmd_title(cmd), tui_str(STR_MACRO_NAME), name,
+        if (tui_prompt_file(tui_cmd_title(cmd), tui_str(STR_MACRO_NAME), name,
                        sizeof name) != IDOK)
             return GE_CANCEL;
         /* Once more with the name, so that this is recorded. */

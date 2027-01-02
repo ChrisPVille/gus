@@ -151,7 +151,7 @@ static void test_characters(void)
     doc_close(d);
     CHECK_EQ(ct_batch("--export vcf -o c2.vcf c.grf"), 0);
     CHECK(ct_has("c2.vcf", "O\xE2\x80\x99Neill"));
-    CHECK(ct_has("c2.vcf", "5 \xE2\x82\xAC\\,"));
+    CHECK(ct_has("c2.vcf", "5 \xE2\x82\xAC\\, \xC5\x99"));
     CHECK_EQ(ct_batch("--export csv -o c.csv c.grf"), 0);
     CHECK(ct_has("c.csv", "O\xE2\x80\x99Neill,Zo\xC3\xAB,"));
     io_text_set("850");

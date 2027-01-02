@@ -211,6 +211,7 @@ void ca_line_cancel(CaWin *w);
 int ca_line_accept(CaWin *w);
 int ca_line_key(CaWin *w, u16 key);             /* 1: it was for the line */
 void ca_line_char(CaWin *w, u16 ch);
+u8 ca_line_tag(CaWin *w);
 void ca_line_insert(CaWin *w, const char *s, u16 n);
 /* Puts a text in place of the characters from .. to - 1. */
 void ca_line_replace(CaWin *w, u16 from, u16 to, const char *s);

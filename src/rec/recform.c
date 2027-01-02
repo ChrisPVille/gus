@@ -463,6 +463,7 @@ static int run_memo(const char *title, Doc *d, const GssSheet *sheet)
     if (ed_new(&e.v, d, sheet) != GE_OK)
         return -1;
     e.m.event = memo_modal;
+    e.m.through = 1;
     tui_work_area(&a);
     /* Enter is a new line here, not the OK of the dialog below. */
     dialogs = tui_status_dialogs(0);

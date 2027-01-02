@@ -214,16 +214,21 @@ where the result is different it is given.
 - `t_notes_save` (host only), `test_error`: with more than a second between writing a note and its journal a recovery dialog appears; the product allows one second (`src/notes/ntnote.c`). The test takes milliseconds there, so it passes; it would not on a very slow host.
 - `compile_flags.txt` reads generated headers from `build/gen`, which exists only after a plain `make`.
 
-## Characters (docs/phase2a/characters.md)
+## Characters (docs/characters.md)
 
-Steps 1 to 5 are in. Still to do:
+Steps 1 to 5 are in, and a character that GUS does not have is kept as `{u+0141}`. The plan, with its questions for the
+owner, is docs/characters.md. In the order that it recommends:
 
-- Step 6: UTF-8 in record files (`.grf`) and workbooks (`.gc`). They are in code page 1252 until then.
-- Step 7: sorting, capitals and searching with accents (É finds é; whether e finds é is question 7).
-- Step 8: named characters beyond the 218, `\c{alpha}`, in Write, Notes and Show; and a name typed in Compose
-  (`\alpha`), which now knows pairs only.
-- Later, if wanted: fonts for EGA and VGA with the missing characters, downloaded printer fonts (PR-22), dictionaries
-  for other languages.
+- Step 8a: such a character takes one cell: itself where the screen has it, else its letter, marked.
+- Step 7: sorting, capitals and searching with accents (É finds é; whether e finds é is question 7 of the old plan).
+- Step 6: UTF-8 in record files (`.grf`) and workbooks (`.gc`), which are in code page 1252 until then; and the real
+  character in the files in place of its number.
+- Step 8b: Compose for letters beyond the 218, and names (`\alpha`).
+- Step 9: code page 852 and ISO 8859-2. A terminal with the latter sends Ł, and GUS takes it for £.
+- Steps 10 and 11: Greek on paper, a font for EGA and VGA. Later: downloaded printer fonts (PR-22), dictionaries for
+  other languages.
+- Find in Files finds a letter that GUS does not have only as its number, not in UTF-8 and not as `\c{u+0141}`.
+- The dialog for the directory of packets (src/sync/symain.c) should use `tui_prompt_file`.
 - Term does not translate for the other side (question 9): a typed é is sent as one byte of Latin-1.
 - Emulators that ignore the graphics set while in UTF-8 show frames as letters: draw them in UTF-8 there.
 - File names with accents are shown byte by byte; section 6 of the design has the rule.

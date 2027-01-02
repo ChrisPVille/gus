@@ -119,6 +119,7 @@ typedef struct Rtf {
     Group g;
     u16 depth, over;            /* groups open; those too deep */
     u16 skip;                   /* characters that stand for a \u */
+    u16 half;                   /* the \u before was half of a character */
     u8 star;                    /* "\*" was just read */
     u8 brk;                     /* the next paragraph starts a page */
     u8 list;                    /* TXS_LI or TXS_OL: this paragraph's */
@@ -822,8 +823,13 @@ static void unicode(Rtf *z, i32 n)
     u32 code = n < 0 ? (u32)(n + 65536L) : (u32)n;
 
     z->skip = z->g.uc;
-    if ((code & 0xFC00UL) == 0xD800UL)
-        return;                 /* the first half of a rare character */
+    if ((code & 0xFC00UL) == 0xD800UL) {
+        z->half = (u16)code;    /* the first half of a rare character */
+        return;
+    }
+    if ((code & 0xFC00UL) == 0xDC00UL && z->half != 0)
+        code = 0x10000UL + ((u32)(z->half & 0x3FF) << 10) + (code & 0x3FF);
+    z->half = 0;
     wr_latin(code, buf);
     put(z, buf);
 }

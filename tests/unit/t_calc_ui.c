@@ -1139,11 +1139,50 @@ static void test_contrast(void)
     cw_close();
 }
 
+/* A character that GUS has not, {u+0141}, in the entry line, and found. */
+static void test_tag(void)
+{
+    static const Step all[] = {
+        { '1', 0, 0 }, { SK_TAB, 0, 0 }, { '2', 0, 0 }, { SK_ALT | 'a', 0, 0 }
+    };
+    CaWin *w;
+
+    cw_open_mem();
+    new_book();
+    w = cw_win();
+    tui_no_char(0x141);
+    CHECK_EQ(w->mode, CM_ENTER);
+    tui_no_char(0x17A);
+    tk_type(SK_BKSP);
+    cw_type("1\n");
+    CHECK_STR(cw_text("A1"), "{u+0141}1");
+    cw_go("A1");
+    tk_type(SK_F1 + 1);
+    tk_type(SK_LEFT);
+    tk_type(SK_LEFT);
+    CHECK_EQ(w->cur, 0);
+    tk_type(SK_RIGHT);
+    CHECK_EQ(w->cur, 8);
+    tk_type(SK_HOME);
+    tk_type(SK_DEL);
+    tui_no_char(0x141);
+    tk_type(SK_ENTER);
+    CHECK_STR(cw_text("A1"), "{u+0141}1");
+    /* Only the 1 that one sees is replaced. */
+    ca_find_reset();
+    cw_go("B1");
+    ASKING(all, CHECK_EQ(tui_cmd(CMD_EDIT_REPLACE, NULL), GE_OK));
+    CHECK_STR(cw_text("A1"), "{u+0141}2");
+    drop_book();
+    cw_close();
+}
+
 int main(int argc, char **argv)
 {
     cw_main(argc, argv);
     GT_RUN(test_type_ahead);
     GT_RUN(test_typing);
+    GT_RUN(test_tag);
     GT_RUN(test_overflow);
     GT_RUN(test_moving);
     GT_RUN(test_scrolling);

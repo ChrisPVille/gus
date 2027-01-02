@@ -202,6 +202,8 @@ void ed_show_marks(EdView *v, int on);
 
 /* Attribute value: as the text replaced or around it. */
 #define ED_ATTR_KEEP 0xFFFFU
+/* Types a character that GUS does not have, as its tag {u+0141}: whole. */
+int ed_type_tag(EdView *v, const char *tag);
 
 /* Replaces the selection (or inserts at the cursor), leaving the cursor
  * after the text. '\n' makes paragraphs like the current one. */

@@ -1226,6 +1226,17 @@ static int over_all(u16 key)
     return cmd != 0 && anywhere(cmd);
 }
 
+/* A character that GUS has not, for the field or the grid that has the focus. */
+static void dlg_tag(TuiDlg *d)
+{
+    const int i = d->focus;
+
+    if (i >= 0 && tui_ctl_is_field(&d->ctl[i]))
+        tui_ctl_field_tag(d, i);
+    else if (i >= 0 && d->ctl[i].kind == RC_GRID && d->ctl[i].ctx != NULL)
+        tui_grid_tag(tui_ctl_grid(d, i));
+}
+
 static int dlg_modal(TuiModal *m, const ScrEvent *ev)
 {
     TuiDlg *d = (TuiDlg *)m;
@@ -1236,6 +1247,8 @@ static int dlg_modal(TuiModal *m, const ScrEvent *ev)
         dlg_key(d, ev->key);
     else if (ev->type == SCR_EV_MOUSE)
         return dlg_mouse(d, ev);
+    else if (ev->type == SCR_EV_NOCHAR)
+        dlg_tag(d);
     else
         tui_ctl_drop_close(d, 0);       /* the screen was resized */
     return 1;
@@ -1289,6 +1302,7 @@ int tui_dlg_run(TuiDlg *d)
     d->ended = 0;
     d->armed = -1;
     d->m.event = dlg_modal;
+    d->m.tags = 1;
     if (!d->inited) {
         d->inited = 1;
         if (d->proc != NULL)

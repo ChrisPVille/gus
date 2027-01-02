@@ -66,6 +66,12 @@ static void put(int c, u32 pos, const char *s)
                        (const u8 *)s, (u16)strlen(s), 0), 0), GE_OK);
 }
 
+static void cut_out(int c, u32 pos, u32 n)
+{
+    CHECK_EQ(doc_apply(xf_c[c].d, op, tx_op_delete(op, sizeof op, pos, n), 0),
+             GE_OK);
+}
+
 static u32 journal(int c)
 {
     CHECK_EQ(jr_write(&xf_c[c].d->j), GE_OK);
@@ -1101,6 +1107,48 @@ static void t_sums(void)
     xf_away = 0;
 }
 
+/* ================= a character that GUS has not ================= */
+
+/* {u+0141} is typed as one insertion, and the editor deletes it as one: whatever
+ * comes at the same time, it is there whole or not at all, and everybody has the
+ * same. An operation that is not made by the editor can cut one: then what is left
+ * is text like any other, the same everywhere. */
+static void t_tag(void)
+{
+    static const char tag[] = "{u+0141}";
+
+    open_two(&plain);
+    put(0, 0, "ab");
+    settle("ab");
+    put(0, 1, tag);             /* two at one place */
+    put(1, 1, "{u+017a}");
+    xf_quiet();
+    xf_same();
+    CHECK(strcmp(text(-1), "a{u+0141}{u+017a}b") == 0 ||
+          strcmp(text(-1), "a{u+017a}{u+0141}b") == 0);
+    cut_out(0, 1, 16);
+    settle("ab");
+    put(0, 1, tag);
+    settle("a{u+0141}b");
+    cut_out(0, 1, 8);           /* one deletes it, one types on both sides */
+    put(1, 1, "x");
+    put(1, 10, "y");
+    settle("axyb");
+    cut_out(0, 1, 2);
+    put(0, 1, tag);
+    settle("a{u+0141}b");
+    cut_out(0, 1, 8);           /* both delete it */
+    cut_out(1, 1, 8);
+    settle("ab");
+    put(0, 1, tag);
+    settle("a{u+0141}b");
+    put(1, 4, "?");             /* by something else, inside */
+    cut_out(0, 1, 8);
+    settle("a?b");
+    CHECK_EQ(xf_bad, 0);
+    xf_close();
+}
+
 int main(int argc, char **argv)
 {
     xf_type_unused();
@@ -1111,6 +1159,7 @@ int main(int argc, char **argv)
         return GT_END();
     }
     GT_RUN(t_flying);
+    GT_RUN(t_tag);
     GT_RUN(t_idle);
     GT_RUN(t_not_attached);
     GT_RUN(t_unknown);

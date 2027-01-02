@@ -29,6 +29,10 @@ static int batch(const char *line)
 
 static void test_batch(void)
 {
+#ifdef GUS_FULL
+    const char *page;
+#endif
+
     tn_clear();
     CHECK_EQ(batch("--add Milk_and_more --tags home"), 0);
     CHECK(tn_has("milkandm.gw", "@h1 Milk and more"));
@@ -44,6 +48,16 @@ static void test_batch(void)
     CHECK_EQ(batch("--export md -o all.md"), 0);
     CHECK(strstr(tn_read("all.md"), "# Second") != NULL);
     CHECK(strstr(tn_read("all.md"), "# Milk and more") != NULL);
+    /* A character that GUS has not: a name for the file, and itself in HTML. */
+    CHECK_EQ(batch("--add {u+0142}{u+1f600} --title {u+0141}\363d{u+017a}"), 0);
+    CHECK(tn_has("lodz.gw", "@h1"));
+#ifdef GUS_FULL
+    CHECK_EQ(batch("--publish pub"), 0);
+    page = tn_read(os_names_83() ? "pub/lodz.htm" : "pub/lodz.html");
+    CHECK(strstr(page, "<h1>&#321;&#243;d&#378;</h1>") != NULL);
+    CHECK(strstr(page, "&#322;&#128512;") != NULL);
+    CHECK(strstr(page, "<title>&#321;&#243;d&#378;</title>") != NULL);
+#endif
     CHECK_EQ(batch("--book work --add Job"), 0);
     CHECK_EQ(batch("--book work --cat Job -o cat.txt"), 0);
     CHECK_EQ(batch("--help"), 0);

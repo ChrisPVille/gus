@@ -146,7 +146,7 @@ end
 
 dialog DLG_WR_IMAGE "Picture" 64 12
   label  -               2  1 10 "&File:"
-  edit   ID_WR_I_FILE   13  1 34 max=120
+  edit   ID_WR_I_FILE   13  1 34 max=120 file
   button ID_WR_I_BROWSE 49  1 11 "&Browse"
   label  -               2  3 10 "&Width:"
   edit   ID_WR_I_WIDTH  13  3 12 max=12

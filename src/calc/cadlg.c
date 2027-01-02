@@ -1,5 +1,6 @@
 /* cadlg.c -- the dialogs of Calc: find and replace, go to, number formats,
  * column width, sorting, names, sheets, page setup, printing. */
+#include "guschar.h"
 #include "ca_ui.h"
 #include "ca_rule.h"
 #include "gusres.h"
@@ -73,7 +74,8 @@ static int match(const char *s, u16 from)
         return -1;
     for (i = from; i + n <= len; i++)
         if ((look->flags & FL_CASE ? memcmp(s + i, look->what, n)
-             : gus_strnicmp(s + i, look->what, n)) == 0)
+             : gus_strnicmp(s + i, look->what, n)) == 0 &&
+            !ch_tag_cut((const u8 *)s, len, i, (u16)(i + n)))
             return (int)i;
     return -1;
 }

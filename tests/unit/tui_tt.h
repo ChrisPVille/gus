@@ -320,6 +320,7 @@ typedef struct Pane {
     u8 state;                   /* what cmd_state says of edit.* */
     char line[80];              /* row 0 can be typed into */
     u8 len;
+    u8 takes;                   /* what it does with TUI_EV_TAG: TUI_TAG_* */
     int x0, x1;                 /* columns to be painted the last time */
 } Pane;
 
@@ -361,6 +362,14 @@ static int pane_event(TuiWin *w, const TuiEvent *ev)
             tui_win_cursor(w, p->len, 0, 1);
         }
         break;
+    case TUI_EV_TAG:
+        tui_tag_did = p->takes;
+        if (p->takes == TUI_TAG_IN && p->len < sizeof p->line - 10) {
+            strcpy(p->line + p->len, tui_tag);
+            p->len = (u8)strlen(p->line);
+            tui_win_cursor(w, p->len, 0, 1);
+        }
+        return 1;
     case TUI_EV_MOUSE:
         p->mice++;
         p->mx = ev->x;

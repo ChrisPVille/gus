@@ -17,6 +17,7 @@
  * No character instruction takes a paragraph mark. */
 #include "tx_re.h"
 #include "guscore.h"
+#include "guschar.h"
 #include <string.h>
 
 #ifdef __GNUC__             /* see txbuild.c */
@@ -179,8 +180,18 @@ static int compile_atom(int depth)
     u8 c = *co.s++, n;
     u16 head = co.n;
     int kind;
+    u32 u;
 
     switch (c) {
+    case '{':                   /* the tag {u+0141} is one character */
+        kind = ch_tag(co.s - 1, (u16)strlen((const char *)co.s - 1), &u);
+        if (kind == 0)
+            break;
+        for (co.s--; kind > 0; kind--) {
+            emit(I_CHAR);
+            emit(*co.s++);
+        }
+        return A_GROUP;
     case '(':
         if (depth == NEST_MAX) {
             fail(GE_TOOBIG);

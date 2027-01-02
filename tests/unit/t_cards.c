@@ -84,6 +84,11 @@ static void test_find(void)
     ct_key(SK_BKSP);
     ct_key(SK_BKSP);
     CHECK_EQ(rec_view_count(cd_wins->view), 3);
+    tui_no_char(0x141);                 /* a letter that GUS has not */
+    CHECK_STR(cd_wins->find, "555 0{u+0141}");
+    CHECK_EQ(rec_view_count(cd_wins->view), 0);
+    ct_key(SK_BKSP);
+    CHECK_EQ(rec_view_count(cd_wins->view), 3);
     ct_key(SK_ENTER);                   /* only ends the typing */
     CHECK(!cd_wins->finding);
     /* Esc shows them all again, and the last line says so meanwhile. */

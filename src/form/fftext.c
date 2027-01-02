@@ -1,6 +1,42 @@
-/* fftext.c -- functions on text. Bytes are characters. */
+/* fftext.c -- functions on text. Bytes are characters, and so is the tag of one that
+ * GUS has not, {u+0141}: a sheet gives the same results when GUS learns it. */
 #include "form_int.h"
 #include "fmwhat.h"
+#include "guschar.h"
+
+/* The tag at s[i], or 1 for another character. */
+static u16 size_at(const char *s, u16 len, u16 i)
+{
+    u32 u;
+    const int n = s[i] == '{'
+        ? ch_tag((const u8 *)s + i, (u16)(len - i), &u) : 0;
+
+    return (u16)(n > 0 ? n : 1);
+}
+
+/* How many characters are in s[0..len). */
+static u16 count(const char *s, u16 len)
+{
+    u16 i, n = 0;
+
+    if (memchr(s, '{', len) == NULL)
+        return len;
+    for (i = 0; i < len; i = (u16)(i + size_at(s, len, i)))
+        n++;
+    return n;
+}
+
+/* Where character n is, or the end. */
+static u16 place(const char *s, u16 len, i32 n)
+{
+    u16 i;
+
+    if (memchr(s, '{', len) == NULL)
+        return (u16)GUS_MIN(n, (i32)len);
+    for (i = 0; i < len && n > 0; n--)
+        i = (u16)(i + size_at(s, len, i));
+    return i;
+}
 
 /* Where needle first occurs in hay at or after `from`, or -1. */
 static i16 find(const char *hay, u16 nh, const char *needle, u16 nn,
@@ -9,8 +45,9 @@ static i16 find(const char *hay, u16 nh, const char *needle, u16 nn,
     u16 i;
 
     for (i = from; i + nn <= nh; i++)
-        if (nocase ? gus_strnicmp(hay + i, needle, nn) == 0
-                   : memcmp(hay + i, needle, nn) == 0)
+        if ((nocase ? gus_strnicmp(hay + i, needle, nn) == 0
+                    : memcmp(hay + i, needle, nn) == 0) &&
+            !ch_tag_cut((const u8 *)hay, nh, i, (u16)(i + nn)))
             return (i16)i;
     return -1;
 }
@@ -29,11 +66,19 @@ static u16 trim(char *to, const char *s, u16 len)
 
 static u16 change_case(char *to, const char *s, u16 len, int what)
 {
-    u16 i;
+    u16 i, n;
     int in_word = 0;
 
     for (i = 0; i < len; i++) {
         int c = (u8)s[i];
+
+        n = size_at(s, len, i);
+        if (n > 1) {
+            memcpy(to + i, s + i, n);
+            i = (u16)(i + n - 1);
+            in_word = 1;
+            continue;
+        }
 
         if (what == T_UPPER || (what == T_PROPER && !in_word))
             c = gus_toupper(c);
@@ -49,8 +94,8 @@ static int part(FmCall *c, const char *s, u16 len, i32 from, i32 n)
 {
     if (from < 0 || n < 0)
         return FME_VALUE;
-    from = GUS_MIN(from, (i32)len);
-    n = GUS_MIN(n, (i32)len - from);
+    from = place(s, len, from);
+    n = place(s + from, (u16)(len - from), n);
     memcpy(c->text, s + from, (u16)n);
     return fm_ret_text(c, (u16)n);
 }
@@ -98,7 +143,7 @@ int ff_text(FmCall *c)
         return rc;
     switch (what) {
     case T_LEN:
-        return fm_ret_int(c, len);
+        return fm_ret_int(c, count(s, len));
     case T_LEFT:
     case T_RIGHT:
         if (c->argc > 1) {
@@ -108,7 +153,8 @@ int ff_text(FmCall *c)
         }
         if (what == T_LEFT || n < 0)
             return part(c, s, len, 0, n);
-        return part(c, s, len, n > len ? 0 : len - n, n);
+        k = count(s, len);
+        return part(c, s, len, n > k ? 0 : k - n, n);
     case T_MID:
         rc = fm_arg_int(c, 1, &k);
         if (!rc)
@@ -134,11 +180,11 @@ int ff_text(FmCall *c)
         rc = fm_arg_int(c, 2, &n);
         if (rc)
             return rc;
-        if (n < 1 || n > (i32)nt + 1)
+        if (n < 1 || n > (i32)count(t, nt) + 1)
             return FME_VALUE;
     }
-    at = find(t, nt, s, len, (u16)(n - 1), what == T_SEARCH);
-    return at < 0 ? FME_VALUE : fm_ret_int(c, (i32)at + 1);
+    at = find(t, nt, s, len, place(t, nt, n - 1), what == T_SEARCH);
+    return at < 0 ? FME_VALUE : fm_ret_int(c, (i32)count(t, (u16)at) + 1);
 }
 
 /* Adds to the result; returns 0 when it does not fit. */
@@ -262,8 +308,8 @@ int ff_edit(FmCall *c)
         return rc;
     if (from < 1 || k < 0)
         return FME_VALUE;
-    from = GUS_MIN(from - 1, (i32)len);
-    k = GUS_MIN(k, (i32)len - from);
+    from = place(s, len, from - 1);
+    k = place(s + from, (u16)(len - from), k);
     if (!append(c, &n, s, (u16)from) || !append(c, &n, t, nt) ||
         !append(c, &n, s + from + k, (u16)(len - from - k)))
         return FME_VALUE;

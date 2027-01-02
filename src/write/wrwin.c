@@ -313,6 +313,7 @@ int wr_win_event(TuiWin *win, const TuiEvent *ev)
         leave_status();
         return 1;
     case TUI_EV_CHAR:
+    case TUI_EV_TAG:
     case TUI_EV_MOUSE:
         w->d->asked = 0;
         break;

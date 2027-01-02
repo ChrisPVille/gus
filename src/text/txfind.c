@@ -170,6 +170,16 @@ static u32 first_deleted(u32 pos, u32 end)
     return GUS_MIN(pos, end);
 }
 
+/* 1 if the match has a part of a tag like {u+0141}: "1" is not in that. If whole
+ * words are wanted, a tag is a letter. */
+static int cuts_tag(u32 pos, u32 end, int word)
+{
+    return tx_tag_edge(se.t, pos, 0) != pos ||
+           tx_tag_edge(se.t, end, 0) != end ||
+           (word && ((pos > 0 && tx_tag_edge(se.t, pos - 1, 0) != pos - 1) ||
+                     tx_tag_edge(se.t, end + 1, 0) != end + 1));
+}
+
 /* Tries a match at pos, with all conditions. If only the paragraph's style
  * is wrong, *skip is set: nothing else in the paragraph needs a look. */
 static int match_at(u32 pos, int *skip)
@@ -200,6 +210,8 @@ static int match_at(u32 pos, int *skip)
             return 0;
         spend(steps / 4);
     }
+    if (cuts_tag(pos, pos + len, (f->flags & TXF_WORD) != 0))
+        return 0;
     if (f->attr_mask != 0) {
         attr = TX_WIN_AT(pos) == '\n' ? 0 : tx_attr(se.t, pos);
         if ((attr & f->attr_mask) != f->attr_value)
