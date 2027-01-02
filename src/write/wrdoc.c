@@ -122,7 +122,9 @@ static int make(WrDoc **out, const WrKind *kind, Doc *doc, const char *path)
         return rc;
     }
     keep_history(d);
-    d->edit_at = d->tick_at = os_ticks();
+    /* The clock wr_idle() compares with: os_ticks() may be ahead of it, and
+     * the time since then would wrap. */
+    d->edit_at = d->tick_at = tui_clock();
     d->next = wr_docs;
     wr_docs = d;
     *out = d;

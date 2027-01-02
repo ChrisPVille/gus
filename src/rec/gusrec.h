@@ -266,6 +266,24 @@ int rec_bulk_fits(const RecBulk *b, const RecDraft *r);
 int rec_bulk_flush(RecBulk *b);
 void rec_bulk_free(RecBulk *b);         /* what is not flushed is lost */
 
+/* ---- ids for new records while several people change the file ----
+ * A file by itself gives a new record the next id. In a document that is
+ * attached to a server two people would take the same one, so there new ids
+ * come from ranges that the server has granted this copy
+ * (docs/phase3/transform.md, 1.8), and when those are used up adding a record
+ * fails with GE_NOIDS. All records that one RecBulk adds have ids from one
+ * range, the largest. */
+/* on: new ids come from grants only, and there are none yet. 0: as for a file by
+ * itself, which is how every document begins. What was granted is forgotten. */
+void rec_grant_only(RecSet *s, int on);
+/* The n ids from first on are for this copy, from now on and after those it has;
+ * turns rec_grant_only() on. None of them may ever have been used, not for a
+ * record that is deleted now either. GE_RANGE, GE_EXISTS if it has some of them
+ * already, GE_TOOBIG if it has four ranges. */
+int rec_grant(RecSet *s, u32 first, u32 n);
+u32 rec_grant_left(const RecSet *s);    /* ids granted and not used */
+#define REC_ID_LIMIT 0xFFFF0000UL       /* ids are below */
+
 /* ================= the document type ================= */
 
 int rec_type_create(void **model, const char *schema);
@@ -277,13 +295,27 @@ int rec_type_complete(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
                       u16 *outlen);
 int rec_type_apply(void *model, const u8 *op, u16 n);
 int rec_type_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+/* Two operations made on the same state: DocType.transform (gusdoc.h), by the
+ * table of docs/phase3/transform.md, 1.7.2; and full -> bare. */
+int rec_type_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
+                       u8 bflags, DocXf *x);
+int rec_type_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+/* What the transform tells DocXf.note. The value is the one that was lost, as
+ * it is stored: with \t, \n and \\. A key of a record is its id and the number
+ * of the field, two varints. */
+#define REC_LOST_FIELD 1        /* the other side set the same field later */
+#define REC_LOST_RECORD 2       /* the other side deleted the record */
+#define REC_LOST_PROP 3         /* a header line; its key */
+/* DocType.checksum. It reads all records. 0: the file cannot be read. */
+u32 rec_type_checksum(void *model);
 void rec_type_set_rev(void *model, u32 rev);
 u32 rec_type_get_rev(void *model);
 extern const DocNames rec_type_names;
 extern const DocSteps rec_type_steps;
 #define REC_TYPE_REST rec_type_save, rec_type_destroy, rec_type_complete, \
     rec_type_apply, rec_type_invert, rec_type_set_rev, rec_type_get_rev, \
-    &rec_type_names, NULL, &rec_type_steps
+    &rec_type_names, NULL, &rec_type_steps, \
+    rec_type_transform, rec_type_bare, rec_type_checksum, 1
 
 RecSet *rec_of(Doc *d);
 /* Makes room for a change or a dialog, some 16 KB: what can be made again goes
