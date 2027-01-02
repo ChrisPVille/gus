@@ -102,7 +102,7 @@ static int open_new(void)
 
 int wr_open(const char *path)
 {
-    static DocOpenInfo info;
+    DocOpenInfo info;
     const char *name;
     OsStat st;
     WrDoc *d = NULL;

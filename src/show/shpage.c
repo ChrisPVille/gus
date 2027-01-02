@@ -164,16 +164,14 @@ static int one_line(ShPaper *p)
 
 /* ================= tables ================= */
 
-static u8 row[256];
-
-static u16 read_row(const ShPaper *p, const ShPara *a)
+static u16 read_row(ShPaper *p, const ShPara *a)
 {
-    return tx_read(p->k->tx->text, a->from, row,
-                   (u16)GUS_MIN(a->end - a->from, sizeof row));
+    return tx_read(p->k->tx->text, a->from, p->row,
+                   (u16)GUS_MIN(a->end - a->from, sizeof p->row));
 }
 
 /* Length of the cell at `at` of a row of n bytes. */
-static u16 cell_len(u16 at, u16 n)
+static u16 cell_len(const u8 *row, u16 at, u16 n)
 {
     u16 k = at;
 
@@ -211,9 +209,9 @@ static int measure_row(ShPaper *p)
         size = scaled(g->size, p->scale);
         n = read_row(p, &a);
         for (at = i = 0; at <= n && i < PR_MAX_COLS; i++) {
-            len = cell_len(at, n);
+            len = cell_len(p->row, at, n);
             p->colw[i] = GUS_MAX(p->colw[i], pr_text_width(g->font, size,
-                                                           row + at, len));
+                                                           p->row + at, len));
             at = (u16)(at + len + 1);
         }
         p->ncols = (u8)GUS_MAX(p->ncols, i);
@@ -243,16 +241,16 @@ static int put_row(ShPaper *p, PrOut *o, const ShPara *a, PrLen x, PrLen *y)
         return GE_OK;
     n = read_row(p, a);
     for (at = i = 0; at <= n && i < p->ncols && rc == GE_OK; i++) {
-        len = k = cell_len(at, n);
-        while (k > 0 && (w = pr_text_width(g->font, size, row + at, k)) >
+        len = k = cell_len(p->row, at, n);
+        while (k > 0 && (w = pr_text_width(g->font, size, p->row + at, k)) >
                         p->colw[i])
             k--;
         if (k < len)
             p->lost = 1;
         if (k > 0)
-            rc = o->drv->text(o, is_number(row + at, len) ?
+            rc = o->drv->text(o, is_number(p->row + at, len) ?
                               x + p->colw[i] - w : x, base, g->font, size,
-                              row + at, k);
+                              p->row + at, k);
         x += p->colw[i] + COL_GAP;
         at = (u16)(at + len + 1);
     }

@@ -625,13 +625,22 @@ static int set_aside(Doc *d, u32 size, const DocLockInfo *me)
 static int cut_to_file(Doc *d)
 {
     Journal *j = &d->j;
+    i32 end;
     int rc;
 
     if (!d->snap_apart) {
         if (j->size > d->snap_end)
             return jr_cut(j, d->snap_end);
         j->len = (u16)(d->snap_end - j->size);
-        return GE_OK;
+        /* A write that failed because the disk was full can have left whole
+         * entries in the file. */
+        end = os_seek(j->f, 0, OS_SEEK_END);
+        if (end < 0)
+            return (int)end;
+        if ((u32)end <= j->size)
+            return GE_OK;
+        j->unsynced = 1;
+        return os_truncate(j->f, j->size);
     }
     /* The SNAPSHOT lies among what is to go. Another takes the place of the
      * first of that; the two zeros end the journal there if the power fails

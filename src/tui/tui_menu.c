@@ -8,6 +8,7 @@
 #include "guscore.h"
 #include "tui_int.h"
 #include "gusres.h"
+#include "gusmem.h"
 #include <string.h>
 
 #define KEY_MAX 20
@@ -26,8 +27,10 @@ typedef struct Level {
 } Level;
 
 /* Keys of the open popups' items: looking one up takes 7,000 cycles, and
- * they are needed for the width and whenever an item is painted. */
-static char keys[2][KEYS][KEY_MAX];
+ * they are needed for the width and whenever an item is painted. While a menu is
+ * open; NULL: there was no memory, and each is looked up again. */
+typedef char Keys[KEYS][KEY_MAX];
+static Keys *keys;
 
 static void seek(struct Level *lv, int i, int d);
 static void go_title(int i, int open);
@@ -277,7 +280,7 @@ static void paint_item(TuiWin *w, const Level *lv, int i, int y)
     if (it.is_sub) {
         key[0] = SG_RIGHT;
         key[1] = 0;
-    } else if (i < KEYS) {
+    } else if (keys != NULL && i < KEYS) {
         k = keys[lv - mn.lv][i];
     } else {
         item_key(&it, key);
@@ -500,7 +503,7 @@ static void open_level(u16 popup, int x, int y)
         if (mn.list) {
             n = GUS_MIN((int)strlen(it.label) + 1, scr_cols() - 4);
         } else {
-            key = i < KEYS ? keys[mn.depth][i] : last;
+            key = keys != NULL && i < KEYS ? keys[mn.depth][i] : last;
             item_key(&it, key);
             k = (int)strlen(key);
             lv->marks |= (u8)((item_state(&it) & TUI_CS_CHECKED) != 0);
@@ -769,6 +772,8 @@ static int begin(int bar, u16 menu)
     mn.menu = menu;
     mn.list = (u8)(menu == 0);
     mn.title = -1;
+    if (!mn.list)
+        keys = (Keys *)mem_palloc(2 * sizeof(Keys));
     return 1;
 }
 
@@ -784,6 +789,8 @@ static u16 finish(void)
     while (mn.depth > 0)
         close_level();
     mn.open = 0;
+    mem_pfree(keys);
+    keys = NULL;
     tui_status_over(NULL);
     if (mn.bar)
         damage_bar();

@@ -32,14 +32,19 @@ int dk_is_root(const char *path)
 
 const char *dk_cut_last(char *path)
 {
-    static char last[GUS_PATH_MAX];
-    u16 root = root_len(path), at = (u16)(os_path_base(path) - path);
+    u16 root = root_len(path), at = (u16)(os_path_base(path) - path), n;
 
     if (path[at] == 0 || at < root)
         return NULL;
-    gus_strlcpy(last, path + at, sizeof last);
-    path[at > root ? at - 1 : root] = 0;
-    return last;
+    if (at > root) {
+        path[at - 1] = 0;
+        return path + at;
+    }
+    /* Keep the '/' of a root: the element moves up by one. */
+    n = (u16)GUS_MIN(strlen(path + at), (u16)(GUS_PATH_MAX - 2 - at));
+    memmove(path + at + 1, path + at, n);
+    path[at] = path[at + 1 + n] = 0;
+    return path + at + 1;
 }
 
 int dk_resolve(char *buf, u16 size, const char *dir, const char *typed)

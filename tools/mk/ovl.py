@@ -5,7 +5,6 @@
     ovl.py link LNK "SECTIONS" "RESIDENT" "OPTIONS" OBJ...
     ovl.py split LNK OBJ...
     ovl.py check EXE MAP OBJ...
-    ovl.py budget EXE MAP
     ovl.py loads EXE MAP LOG
 
 build    Compiles SOURCE. If tools/mk/ovl.hot names functions of it, the compiler
@@ -33,13 +32,13 @@ split    Prints the directives that `link` has printed again, but with the secti
 check    Looks for pointers that go past the vectors, and for near references
          to data that is not in DGROUP: files that do not agree on where an
          extern constant lies. Prints the sizes.
-budget   Prints the sizes and fails if they are over the budget.
 loads    Counts the sections loaded in a log of emu2 (EMU2_DEBUG=dos).
 """
 import concurrent.futures, functools, os, re, struct, subprocess, sys
 
-ROOT_MAX = 220 << 10            # resident code and data without the stack
-AREA_MAX = 64 << 10             # what is more counts as resident
+# Resident code and data and the area, without the stack: over this check warns. What is
+# not to be exceeded is the memory of a whole session (make room-dos).
+FIXED_MAX = (220 + 64) << 10
 OFFSET16, SEGMENT16, POINTER = 1, 2, 3   # kinds of fixup
 PARTS = ("_h", "_w")            # a module may have these besides itself
 DATA = 0x8000                   # flag of the section with the data: always loaded
@@ -800,16 +799,18 @@ class Image:
                     yield "%s takes %s for near data" % (os.path.basename(o), name)
 
     def sizes(self):
-        """Prints the sizes; returns 1 if they are within the budget."""
+        """Prints the sizes, and a warning if they have grown much."""
         code = [(s[4] * 16, n) for s, n in zip(self.sections, self.names) if not s[0] & DATA]
         area, stack = self.area * 16, self.number("Stack size")
         root = self.number("Memory size") - stack - area
-        print("gus.exe: resident %d bytes (budget %d with this area), overlay area %d, stack %d; "
+        print("gus.exe: resident %d bytes, overlay area %d, stack %d; "
               "%d sections, %d bytes, largest %s %d; %d vectors%s" % (
-                  root, ROOT_MAX - max(area - AREA_MAX, 0), area, stack, len(code), sum(n for n, _ in code),
+                  root, area, stack, len(code), sum(n for n, _ in code),
                   max(code)[1], max(code)[0], len(re.findall(r" section \d+ : ", self.text)),
                       ", %d calls through gates" % self.stubs if self.stubs else ""))
-        return root + max(area - AREA_MAX, 0) <= ROOT_MAX
+        if root + area > FIXED_MAX:
+            print("gus.exe: warning: %d bytes more than usual are always in memory "
+                  "(docs/phase3/dosmem.md)" % (root + area - FIXED_MAX))
 
     def loads(self, log):
         """The names of the sections loaded, in order."""
@@ -839,12 +840,6 @@ def check(exe, mapfile, objs):
     i.sizes()
     return 1 if bad else 0
 
-def budget(exe, mapfile):
-    if Image(exe, mapfile).sizes():
-        return 0
-    print("gus.exe: over the budget")
-    return 1
-
 def loads(exe, mapfile, log):
     names = Image(exe, mapfile).loads(log)
     print("%d loads of %d sections: %s" % (len(names), len(set(names)), " ".join(names)))
@@ -859,8 +854,6 @@ def main(a):
         return split_files(a[1], a[2:])
     if a[:1] == ["check"] and len(a) > 3:
         return check(a[1], a[2], a[3:])
-    if a[:1] == ["budget"] and len(a) == 3:
-        return budget(*a[1:])
     if a[:1] == ["loads"] and len(a) == 4:
         return loads(*a[1:])
     sys.exit(__doc__)

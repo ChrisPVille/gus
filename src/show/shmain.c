@@ -17,7 +17,7 @@ static int open_new(void)
 
 int sh_open(const char *path)
 {
-    static DocOpenInfo info;
+    DocOpenInfo info;
     WrDoc *d = NULL;
     int rc;
 

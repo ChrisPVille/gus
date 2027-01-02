@@ -236,7 +236,7 @@ def layout(p):
             ("Data: constants, tables, texts", data - empty),
             ("Data that is zero at the start: buffers, variables", empty)]
     rest = p.resident() - sum(n for _, n in rows)
-    rows += [("Gaps between objects and segments", rest), ("**Resident, as `ovl.py budget` counts it**", p.resident()),
+    rows += [("Gaps between objects and segments", rest), ("**Resident, as `make dos` prints it**", p.resident()),
              ("Overlay area", p.image.area * 16), ("Stack", p.image.number("Stack size")),
              ("**The program in memory when it starts**", p.image.number("Memory size"))]
     table(("Part", "Bytes"), rows)

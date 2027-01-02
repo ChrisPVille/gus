@@ -8,21 +8,22 @@
 
 /* ================= capture ================= */
 
-static char log_path[GUS_PATH_MAX];
-
 void tm_log_begin(void)
 {
+    char *const path = (char *)app_kept(KEPT_TERM_LOG, GUS_PATH_MAX, tui_str(STR_TM_LOG));
     TuiDlg *d;
     char dir[GUS_PATH_MAX];
     int id, all, add;
     OsFile f;
 
-    if (log_path[0] == 0 && os_dir_data(dir, sizeof dir) == GE_OK)
-        os_path_join(log_path, sizeof log_path, dir, "term.txt");
+    if (path == NULL)
+        return;
+    if (path[0] == 0 && os_dir_data(dir, sizeof dir) == GE_OK)
+        os_path_join(path, GUS_PATH_MAX, dir, "term.txt");
     d = tui_dlg_create(DLG_TM_LOG, NULL, NULL);
     if (d == NULL)
         return;
-    tui_dlg_set_text(d, ID_TM_LOGFILE, log_path);
+    tui_dlg_set_text(d, ID_TM_LOGFILE, path);
     tui_dlg_set_check(d, ID_TM_LOGADD, 1);
     id = tui_dlg_run(d);
     tui_dlg_get_text(d, ID_TM_LOGFILE, dir, sizeof dir);
@@ -31,7 +32,7 @@ void tm_log_begin(void)
     tui_dlg_free(d);
     if (id != IDOK || dir[0] == 0)
         return;
-    gus_strlcpy(log_path, dir, sizeof log_path);
+    gus_strlcpy(path, dir, GUS_PATH_MAX);
     tm->log_buf = (u8 *)mem_palloc(LOG_BUF);
     f = tm->log_buf == NULL ? GE_NOMEM
         : os_open(dir, OS_WR | OS_CREATE | (add ? OS_APPEND : OS_TRUNC));
@@ -128,15 +129,17 @@ void tm_log_put(const u8 *s, u16 n)
 
 void tm_text_begin(void)
 {
-    static char path[GUS_PATH_MAX];
+    char *const path = (char *)app_kept(KEPT_TERM_TEXT, GUS_PATH_MAX, tui_str(STR_TM_TEXT));
     static char pause[8];
     OsStat st;
     i32 ms = 0;
     OsFile f;
 
+    if (path == NULL)
+        return;
     if (path[0] == 0)
-        gus_strlcpy(path, app_start_dir(), sizeof path);
-    if (tui_file_dialog(tui_str(STR_TM_TEXT), path, sizeof path, NULL,
+        gus_strlcpy(path, app_start_dir(), GUS_PATH_MAX);
+    if (tui_file_dialog(tui_str(STR_TM_TEXT), path, GUS_PATH_MAX, NULL,
                         TUI_FD_OPEN) != IDOK)
         return;
     if (pause[0] == 0)

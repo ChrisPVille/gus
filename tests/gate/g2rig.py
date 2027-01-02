@@ -164,6 +164,12 @@ class Screen(smoke.Screen):
         the letters as they are looks at the rows itself."""
         return self.find(s) >= 0
 
+    def boxed(self, title):
+        """A box with this title is there: the word in the frame, not in a text. The
+        hint on IFERROR says "what may be an error", and is no error box."""
+        pat = re.compile(r"[-=\u2500\u2550] %s [-=\u2500\u2550]" % re.escape(title), re.I)
+        return any(pat.search(self.row(y)) for y in range(self.rows))
+
     def find(self, s):
         """The row that shows s, or -1."""
         return next((y for y in range(self.rows) if s.lower() in self.row(y).lower()), -1)
@@ -262,7 +268,7 @@ class Session:
                         ("the end of %r" if isinstance(t, Gone) else "%r") % str(t) for t in want
                         if not self.sees(t))))
             self.pump(self.line.step)
-            if not error and self.screen.shows(" Error ") and not any("Error" in str(t) for t in want):
+            if not error and self.screen.boxed("Error") and not any("Error" in str(t) for t in want):
                 self.settle()
                 raise Stuck("%san error box:\n%s" % (self.doing and self.doing + ": ", self.text()))
         if self.last_key is not None and what is not False:

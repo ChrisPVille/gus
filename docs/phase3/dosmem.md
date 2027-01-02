@@ -1,6 +1,6 @@
 # Where the memory of GUS-Lite goes on DOS
 
-Step 0 of the [Phase 3 plan](../phase3.md). Measured on 2027-01-01 with the tree of c4559da. Nothing was cut and no product source was changed.
+Step 0 of the [Phase 3 plan](../phase3.md). Measured on 2027-01-01 with the tree of c4559da, and again on the same day after candidates 1, 5 and 8 were carried out. The tables show the state after them; where the text says "before", it means c4559da.
 
 Each number has one of three marks:
 
@@ -12,13 +12,13 @@ KB is 1,024 bytes.
 
 ## The answer in short
 
-1. **The budget counts about half of what GUS takes.** It counts 206,162 bytes, or 201 KB. With an empty Write document open, GUS holds about 390 KB.
-2. **27 KB are taken by accident.** The C runtime enlarges its near heap to the limit when the program starts, to keep the arguments and the environment there. One call gives 27,216 bytes back (private copy).
-3. **Dropping cross-program features saves little.** Charts, search, packets, clipboard and macros together free 5,152 resident bytes of 206,162. Their code is in overlays already.
+1. **The old budget counted about half of what GUS takes.** It counted the 206,162 resident bytes, or 201 KB. With an empty Write document open, GUS held about 390 KB; now it is 352 KB. The [new budget](#the-budget) counts all of it.
+2. **27 KB were taken by accident.** The C runtime enlarges its near heap to the limit when the program starts, to keep the arguments and the environment there. One call gives 27,216 bytes back (done).
+3. **Dropping cross-program features saves little.** Charts, search, packets, clipboard and macros together free 4,592 resident bytes of 198,226. Their code is in overlays already.
 4. **Links between documents, mail merge and usage statistics cost nothing.** They are not in the Lite edition.
-5. **Windows are expensive.** The first document takes 36 KB before a letter is typed, and 25,132 bytes of that are four buffers. With 80 KB taken by DOS and utilities, GUS cannot open the last window of the smoke test.
+5. **Windows are expensive.** The first document takes 36 KB before a letter is typed, and 25,132 bytes of that are four buffers. Before the changes GUS could not open the last window of the smoke test with 80 KB taken by DOS and utilities; now it can with 106 KB.
 
-The cheapest savings are in buffers and in the runtime, not in features. They are in [section 6](#6-candidates).
+The cheapest savings were in buffers and in the runtime, not in features. They are in [section 6](#6-candidates).
 
 ## 1. The whole 640 K
 
@@ -26,12 +26,12 @@ The cheapest savings are in buffers and in the runtime, not in features. They ar
 
 | Part | Bytes | Source |
 |---|---:|---|
-| Resident code and data (the budget counts only this) | 206,162 | map |
-| Overlay area | 81,920 | map |
-| Stack | 10,240 | map |
-| Near heap of the C runtime: the data segment grows to 64 KB | 27,280 | log of emu2: the program grows from 48EEh to 4F97h paragraphs |
+| Resident code and data | 198,226 | map |
+| Overlay area | 82,944 | map |
+| Stack | 6,144 | map |
+| Near heap of the C runtime (27,280 before candidate 1) | about 64 | private copy |
 | Left free for DOS on purpose (`MEM_RESERVE`) | 4,096 | `src/os/os_dos.c` |
-| **Fixed, before the heap** | **329,698** | sum |
+| **Fixed, before the heap** | **291,474** | sum; 329,698 before |
 
 The rest of the 640 K, less DOS, is the heap. GUS takes all of it at the start, and uses part of it itself:
 
@@ -44,25 +44,25 @@ The rest of the 640 K, less DOS, is the heap. GUS takes all of it at the start, 
 | Buffers of the document service (`DocBufs`) | 25,132 | while any document is open | private copy |
 | Work buffers of Calc (`CaRoom`) | 12,908 | while a workbook is open | private copy |
 
-315 KB are taken for the heap when the program starts.
+352 KB are taken for the heap when the program starts (315 before).
 
 | With | Free, KB | In use, KB |
 |---|---:|---:|
-| Desk only | 279 | 36 |
-| Write, an empty document | 243 | 72 |
-| Calc, an empty workbook | 229 | 86 |
-| Write, a text of 56390 bytes | 186 | 129 |
-| Windows left open: Write | 243 | 72 |
-| Windows left open: and Calc | 205 | 110 |
-| Windows left open: and Cards | 193 | 122 |
-| Windows left open: and Notes | 169 | 146 |
-| Windows left open: and search and viewer | 130 | 185 |
+| Desk only | 316 | 36 |
+| Write, an empty document | 281 | 71 |
+| Calc, an empty workbook | 266 | 86 |
+| Write, a text of 56390 bytes | 224 | 128 |
+| Windows left open: Write | 281 | 71 |
+| Windows left open: and Calc | 242 | 110 |
+| Windows left open: and Cards | 230 | 122 |
+| Windows left open: and Notes | 206 | 146 |
+| Windows left open: and search and viewer | 167 | 185 |
 
 About GUS gives these numbers in KB; its own dialog is open then and is counted (about 2 KB). A text of 56,390 bytes takes 57 KB more than an empty document, so a byte of plain text costs about a byte.
 
 ### DOS and utilities
 
-All sizes in this table are **from memory**. No DOS and no driver is in this tree, and none could be measured here. They differ by version and by settings. Measure them with `MEM /C` on the owner's PC before the budget is fixed.
+All sizes in this table are **from memory**. No DOS and no driver is in this tree, and none could be measured here. They differ by version and by settings. They are to be measured with `MEM /C` on a real PC; if they differ, the numbers in the [budget](#the-budget) change with them.
 
 | Conventional memory, KB | 8088 or 286 without XMS | 286 or better with XMS, `DOS=HIGH` |
 |---|---:|---:|
@@ -82,22 +82,22 @@ All sizes in this table are **from memory**. No DOS and no driver is in this tre
 
 ### What is left
 
-The heap is 317 KB less what DOS and utilities take: emu2 takes 2 KB, and GUS finds 315. A copy of emu2 with less memory confirmed the line: with 60 KB less GUS finds 255 KB, with 190 KB less 125 (private copy).
+The heap is 354 KB less what DOS and utilities take: emu2 takes 2 KB, and GUS finds 352 (before: 317 and 315). A copy of emu2 with less memory confirms the line: with 104 KB less GUS finds 248 KB, and 177 are free with an empty document in Write (private copy).
 
 | KB | 8088, only mouse (81) | 8088, all (106) | 286 or better, all (78) |
 |---|---:|---:|---:|
-| Heap when GUS starts | 236 | 211 | 239 |
-| Left for documents in Write, now | 164 | 139 | 167 |
-| Left for documents in Calc, now | 150 | 125 | 153 |
-| Left in Write, with the near heap given back (candidate 1) | 190 | 165 | 193 |
+| Heap when GUS starts | 273 | 248 | 276 |
+| Left for documents in Write | 202 | 177 | 205 |
+| Left for documents in Calc | 187 | 162 | 190 |
+| Before the changes, in Write | 164 | 139 | 167 |
 
 "Left" is calculated from the table of emu2 above. The DOS part is from memory.
 
-GUS does not start with a heap of less than 96 KB (`MEM_LEAST`). So DOS and utilities may take about 221 KB.
+GUS does not start with a heap of less than 96 KB (`MEM_LEAST`). So DOS and utilities may take about 258 KB.
 
 One session opens Write, Calc, Cards, Notes, search and the viewer, and leaves all open (the smoke test). It was run with less memory (private copy of emu2):
 
-| DOS and utilities take, KB | GUS now | With the near heap given back |
+| DOS and utilities take, KB | Before the changes | With candidate 1 alone |
 |---|---|---|
 | 70, 75 | passes | 70 passes |
 | 80, 85, 90 | the viewer: "Cannot open NOTES.TXT: there is not enough memory" (seen at 90; 80 and 85 stop at the same step) | 80, 90 pass |
@@ -105,7 +105,9 @@ One session opens Write, Calc, Cards, Notes, search and the viewer, and leaves a
 | 110 | the search does not finish | stops at the viewer |
 | 130 | "Cannot search: there is not enough memory" | not run |
 
-The numbers on the left do not include the 2 KB of emu2 itself. So with the full set of an 8088 (106 KB) four small windows open today (Write, Calc, Cards, Notes), but a search after them fails.
+The numbers on the left do not include the 2 KB of emu2 itself. So with the full set of an 8088 (106 KB) four small windows opened before (Write, Calc, Cards, Notes), but a search after them failed.
+
+**After candidates 1, 5 and 8** the whole session passes with 106 KB taken, the viewer included (private copy). With 130 KB taken all but the viewer opens; it says that there is not enough memory. `make room-dos` repeats the run with 130 KB (without the viewer), as emu2 has a setting for that size (`EMU2_LOWMEM`).
 
 ## 2. Resident GUS
 
@@ -113,26 +115,26 @@ The numbers on the left do not include the 2 KB of emu2 itself. So with the full
 |---|---:|
 | Code of modules that are resident as a whole | 75,739 |
 | Functions of overlaid modules that are kept resident | 36,665 |
-| C runtime, code | 9,430 |
+| C runtime, code | 9,729 |
 | Overlay manager, code | 5,492 |
 | Overlay manager, table of sections | 4,202 |
 | Overlay manager, vectors (1294 of 10 bytes) | 12,940 |
-| Data: constants, tables, texts | 32,172 |
-| Data that is zero at the start: buffers, variables | 28,718 |
-| Gaps between objects and segments | 804 |
-| **Resident, as `ovl.py budget` counts it** | 206,162 |
-| Overlay area | 81,920 |
-| Stack | 10,240 |
-| **The program in memory when it starts** | 298,322 |
+| Data: constants, tables, texts | 32,160 |
+| Data that is zero at the start: buffers, variables | 20,618 |
+| Gaps between objects and segments | 681 |
+| **Resident, as `make dos` prints it** | 198,226 |
+| Overlay area | 82,944 |
+| Stack | 6,144 |
+| **The program in memory when it starts** | 287,314 |
 
 | Of the data | Constants | Texts among them | Zero at the start |
 |---|---:|---:|---:|
 | of modules that are resident as a whole | 1,743 | 262 | 10,695 |
-| of modules in overlays, and resources | 30,429 | 16,426 | 18,023 |
+| of modules in overlays, and resources | 30,417 | 16,414 | 9,923 |
 
-- Of 127,326 bytes of resident code, 66,930 (53 percent) are whole modules of the editor, the text store, the screen kit and the memory layer: what a key or a repaint uses.
+- Of 127,625 bytes of resident code, 66,930 (53 percent) are whole modules of the editor, the text store, the screen kit and the memory layer: what a key or a repaint uses.
 - The overlay manager, its table and its vectors take 22,634 bytes.
-- 48,452 bytes of data belong to modules that are in overlays. Ordinary constants cannot go into an overlay section (rule 3 in [dosfit.md](../phase0/dosfit.md)), so they are always there.
+- 40,340 bytes of data belong to modules that are in overlays. Ordinary constants cannot go into an overlay section (rule 3 in [dosfit.md](../phase0/dosfit.md)), so they are always there.
 
 ### By directory
 
@@ -140,31 +142,31 @@ The numbers on the left do not include the 2 KB of emu2 itself. So with the full
 
 | Directory | Resident | Code | Functions kept | Data | Vectors | of data: texts | of data: zero | In overlays |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| src/tui | 41,308 | 25,131 | 5,794 | 9,263 | 1,120 | 944 | 6,843 | 92,787 |
+| src/tui | 39,544 | 25,131 | 5,794 | 7,499 | 1,120 | 944 | 5,079 | 93,226 |
 | src/edit | 30,649 | 24,030 | 685 | 5,214 | 720 | 375 | 4,188 | 47,595 |
-| src/text | 22,228 | 13,436 | 2,925 | 5,347 | 520 | 344 | 4,594 | 84,528 |
-| src/write | 13,287 | 0 | 8,249 | 3,788 | 1,250 | 1,266 | 1,924 | 97,290 |
-| C runtime | 9,926 | 9,430 | 0 | 496 | 0 | 0 | 303 | 0 |
-| src/calc | 7,952 | 0 | 2,043 | 4,779 | 1,130 | 2,362 | 1,367 | 184,273 |
+| src/text | 20,530 | 13,436 | 2,925 | 3,649 | 520 | 344 | 2,896 | 85,311 |
+| src/write | 12,152 | 0 | 8,249 | 2,653 | 1,250 | 1,266 | 789 | 97,870 |
+| C runtime | 10,225 | 9,729 | 0 | 496 | 0 | 0 | 303 | 0 |
+| src/calc | 7,709 | 0 | 2,043 | 4,536 | 1,130 | 2,362 | 1,124 | 184,450 |
 | src/core | 6,547 | 5,586 | 0 | 931 | 30 | 234 | 0 | 7,424 |
 | overlay manager | 5,492 | 5,492 | 0 | 0 | 0 | 0 | 0 | 0 |
-| src/os | 5,482 | 866 | 2,963 | 1,213 | 440 | 129 | 819 | 16,705 |
+| src/os | 5,482 | 866 | 2,963 | 1,213 | 440 | 129 | 819 | 16,710 |
 | src/form | 5,433 | 0 | 282 | 4,961 | 190 | 1,414 | 1,095 | 102,424 |
 | src/doc | 5,411 | 0 | 4,225 | 996 | 190 | 263 | 675 | 44,697 |
-| src/desk | 4,940 | 0 | 1,412 | 2,828 | 700 | 819 | 1,472 | 52,487 |
-| src/app | 4,660 | 0 | 1,853 | 1,947 | 860 | 1,091 | 501 | 53,041 |
+| src/app | 4,703 | 0 | 1,853 | 1,990 | 860 | 1,082 | 553 | 53,204 |
 | src/mem | 4,546 | 4,333 | 0 | 183 | 30 | 94 | 84 | 3,758 |
 | src/rec | 4,142 | 0 | 2,436 | 1,296 | 410 | 358 | 675 | 90,107 |
-| src/print | 3,852 | 0 | 35 | 3,257 | 560 | 1,423 | 813 | 99,759 |
-| src/notes | 3,177 | 0 | 1,966 | 841 | 370 | 449 | 185 | 44,367 |
-| src/show | 3,131 | 0 | 378 | 2,253 | 500 | 653 | 876 | 51,872 |
+| src/print | 3,852 | 0 | 35 | 3,257 | 560 | 1,423 | 813 | 99,750 |
+| src/desk | 3,849 | 0 | 1,412 | 1,737 | 700 | 816 | 384 | 52,857 |
+| src/notes | 3,093 | 0 | 1,966 | 757 | 370 | 449 | 101 | 44,353 |
 | resources | 3,030 | 0 | 0 | 2,460 | 570 | 55 | 0 | 182,239 |
-| src/cal | 2,969 | 0 | 207 | 2,412 | 350 | 1,313 | 693 | 94,354 |
-| src/plan | 2,726 | 0 | 967 | 1,399 | 360 | 490 | 537 | 50,905 |
-| src/cards | 2,199 | 0 | 245 | 1,634 | 320 | 838 | 407 | 32,891 |
+| src/show | 2,791 | 0 | 378 | 1,913 | 500 | 653 | 536 | 51,872 |
+| src/cal | 2,369 | 0 | 207 | 1,812 | 350 | 1,313 | 93 | 94,468 |
+| src/plan | 2,326 | 0 | 967 | 999 | 360 | 490 | 137 | 50,975 |
 | src/io | 2,014 | 1,940 | 0 | 54 | 20 | 36 | 2 | 2,526 |
-| gates | 1,700 | 0 | 0 | 0 | 1,700 | 0 | 0 | 63,338 |
-| src/term | 1,562 | 0 | 0 | 1,262 | 300 | 569 | 412 | 29,314 |
+| src/cards | 1,799 | 0 | 245 | 1,234 | 320 | 838 | 7 | 32,963 |
+| gates | 1,700 | 0 | 0 | 0 | 1,700 | 0 | 0 | 63,456 |
+| src/term | 1,162 | 0 | 0 | 862 | 300 | 569 | 12 | 29,387 |
 | src/sync | 866 | 0 | 0 | 786 | 80 | 619 | 46 | 21,089 |
 | src/main | 555 | 417 | 0 | 138 | 0 | 0 | 42 | 0 |
 | src/maint | 426 | 0 | 0 | 356 | 70 | 211 | 0 | 6,273 |
@@ -172,7 +174,7 @@ The numbers on the left do not include the 2 KB of emu2 itself. So with the full
 | src/spell | 349 | 0 | 0 | 279 | 70 | 117 | 128 | 8,110 |
 | src/find | 179 | 0 | 0 | 139 | 40 | 76 | 37 | 10,895 |
 | src/admin | 15 | 0 | 0 | 5 | 10 | 5 | 0 | 341 |
-| **Together** | 201,156 | 90,661 | 36,665 | 60,890 | 12,940 | 16,688 | 28,718 | 1,595,211 |
+| **Together** | 193,343 | 90,960 | 36,665 | 52,778 | 12,940 | 16,676 | 20,618 | 1,598,152 |
 
 ### By object file
 
@@ -191,7 +193,7 @@ The 40 largest. `tools/dosmem.py EXE MAP modules --all` prints all.
 | tui_loop | src/tui | 4,284 | 4,061 | 223 | 0 | 555 |
 | edview | src/edit | 3,874 | 3,814 | 0 | 60 | 1,900 |
 | gusdoc | src/doc | 3,831 | 3,275 | 466 | 90 | 11,049 |
-| os_dos | src/os | 3,813 | 2,963 | 750 | 100 | 5,982 |
+| os_dos | src/os | 3,813 | 2,963 | 750 | 100 | 5,987 |
 | wrspell | src/write | 3,716 | 3,053 | 583 | 80 | 4,328 |
 | wrwin | src/write | 2,935 | 2,609 | 206 | 120 | 2,465 |
 | tui_stat | src/tui | 2,740 | 2,258 | 472 | 10 | 165 |
@@ -207,19 +209,19 @@ The 40 largest. `tools/dosmem.py EXE MAP modules --all` prints all.
 | tui_keys | src/tui | 2,074 | 1,722 | 302 | 50 | 3,053 |
 | gusio | src/io | 1,940 | 1,940 | 0 | 0 | 0 |
 | recbook | src/rec | 1,662 | 1,613 | 19 | 30 | 2,808 |
-| txgw | src/text | 1,509 | 0 | 1,479 | 30 | 11,640 |
-| scr_tty | src/tui | 1,481 | 0 | 1,371 | 110 | 7,706 |
 | tui_cmd | src/tui | 1,461 | 1,196 | 255 | 10 | 437 |
 | ntwin | src/notes | 1,268 | 922 | 216 | 130 | 6,431 |
 | edcmd | src/edit | 1,265 | 1,210 | 5 | 50 | 1,766 |
 | edmove | src/edit | 1,248 | 1,152 | 56 | 40 | 589 |
-| tui_menu | src/tui | 1,212 | 190 | 942 | 80 | 6,622 |
 | guscrc | src/core | 1,155 | 515 | 640 | 0 | 0 |
 | pr_metrics | src/print | 1,126 | 0 | 1,126 | 0 | 3,236 |
-| dkmain | src/desk | 1,115 | 798 | 227 | 90 | 1,722 |
 | ovldbg | overlay manager | 1,101 | 1,101 | 0 | 0 | 0 |
-| cdmain | src/cards | 1,043 | 245 | 628 | 170 | 8,879 |
+| dkmain | src/desk | 987 | 798 | 99 | 90 | 1,753 |
 | cawin | src/calc | 941 | 663 | 138 | 140 | 16,715 |
+| ovlboth | overlay manager | 917 | 917 | 0 | 0 | 0 |
+| dointr | C runtime | 885 | 885 | 0 | 0 | 0 |
+| plmain | src/plan | 878 | 583 | 125 | 170 | 8,194 |
+| tui_macro | src/tui | 854 | 752 | 32 | 70 | 1,994 |
 
 ### Largest symbols
 
@@ -237,7 +239,6 @@ The 40 largest. A span runs from one symbol to the next, so static data without 
 | gus_vfmt | guscore | code | 857 |
 | pr_fonts | pr_metrics | data | 812 |
 | gr_cmd_sorted | gusres | data | 808 |
-| keys | tui_menu | data | 800 |
 | delete_char | edtext | code | 790 |
 | inttable | dointr | code | 788 |
 | scratch | castore | data | 768 |
@@ -256,7 +257,6 @@ The 40 largest. A span runs from one symbol to the next, so static data without 
 | file_command | wrwin | code | 576 |
 | ed_command | edcmd | code | 570 |
 | mem_resize | gusmem | code | 561 |
-| form | dksearch | data | 560 |
 | rewrap | edrows | code | 554 |
 | scroll_band | scr_core | code | 551 |
 | join_next | txstore | code | 545 |
@@ -266,20 +266,22 @@ The 40 largest. A span runs from one symbol to the next, so static data without 
 | visit | tui_paint | code | 527 |
 | idle | cawin | code | 524 |
 | examine | txop | code | 523 |
-| outb | scr_tty | data | 512 |
+| tab16 | guscrc | data | 512 |
+| (constants without a name) | pr_pdf | data | 502 |
+| inval_changed | edrows | code | 493 |
 
 ### Runtime, tables, texts
 
 | | Bytes | |
 |---|---:|---|
-| C runtime, code and data | 9,926 | of it about 4,961 for the environment, the arguments, `malloc` and multibyte characters, and 1,326 for `int86` and its like |
+| C runtime, code and data | 10,225 | of it about 4,961 for the environment, the arguments, `malloc` and multibyte characters, and 1,326 for `int86` and its like |
 | Overlay manager, code, table and vectors | 22,634 | |
 | Tables of the resources (`gusres`) | 2,460 | the resources themselves are in overlays, 182,239 bytes |
 | Character tables (`scr_chars`, `tui_chars`, `pr_chars`) | 307 | data only; the large tables are in overlays |
 | Key maps and names of keys (`tui_keys`) | 302 | data only; the maps are in an overlay, and 3,572 bytes of the heap hold the one in use |
-| Texts in the data | 16,688 | printable runs of 3 characters or more with an end; names of functions and formats, not the texts of the screen |
+| Texts in the data | 16,676 | printable runs of 3 characters or more with an end; names of functions and formats, not the texts of the screen |
 
-16688 bytes of text in the resident data; the most in:
+16676 bytes of text in the resident data; the most in:
 
 | Module | Of | Text |
 |---|---:|---:|
@@ -293,7 +295,7 @@ The 40 largest. A span runs from one symbol to the next, so static data without 
 | catest | src/calc | 299 |
 | fmtext | src/form | 283 |
 | clzone | src/cal | 278 |
-| appmain | src/app | 270 |
+| appmain | src/app | 267 |
 | tmconn | src/term | 253 |
 
 ## 3. By feature
@@ -307,16 +309,16 @@ The 40 largest. A span runs from one symbol to the next, so static data without 
 | Usage statistics | 0 | 0 | 0 | 0 | 0 | 0 |
 | Charts, all of them | 1,372 | 156 | 926 | 290 | 41,588 | 12 |
 |   of these, in Write | 31 | 0 | 31 | 0 | 1,436 | 1 |
-| Search across modules | 1,125 | 124 | 851 | 150 | 19,243 | 6 |
+| Search across modules | 569 | 124 | 295 | 150 | 19,480 | 6 |
 | Change packets | 921 | 0 | 791 | 130 | 24,185 | 10 |
 | Clipboard with formats | 446 | 76 | 250 | 120 | 19,383 | 6 |
 |   of these, files and history | 59 | 0 | 39 | 20 | 5,232 | 2 |
-| Help and manual | 609 | 28 | 391 | 190 | 42,400 | 9 |
-| Print: PostScript | 352 | 0 | 262 | 90 | 7,009 | 1 |
-| Print: PDF | 792 | 0 | 692 | 100 | 9,503 | 3 |
+| Help and manual | 606 | 28 | 388 | 190 | 42,400 | 9 |
+| Print: PostScript | 352 | 0 | 262 | 90 | 7,006 | 1 |
+| Print: PDF | 792 | 0 | 692 | 100 | 9,497 | 3 |
 | Print: PCL | 376 | 0 | 306 | 70 | 3,472 | 1 |
 | Print: dot matrix and plain | 405 | 0 | 235 | 170 | 5,033 | 3 |
-| Print: all four | 1,925 | 0 | 1,495 | 430 | 25,017 | 8 |
+| Print: all four | 1,925 | 0 | 1,495 | 430 | 25,008 | 8 |
 | Print: preview | 335 | 90 | 95 | 150 | 9,645 | 2 |
 | Print: in the background, queue | 862 | 375 | 287 | 200 | 5,928 | 2 |
 | Spelling | 4,065 | 3,053 | 862 | 150 | 12,438 | 5 |
@@ -326,52 +328,52 @@ The 40 largest. A span runs from one symbol to the next, so static data without 
 | Comments and suggestions | 2,581 | 1,965 | 386 | 230 | 30,786 | 6 |
 | Macros | 854 | 752 | 32 | 70 | 1,994 | 1 |
 | Linear mode | 425 | 40 | 175 | 210 | 15,618 | 11 |
-| VT100 driver for DOS | 1,597 | 0 | 1,477 | 120 | 13,521 | 3 |
+| VT100 driver for DOS | 897 | 0 | 777 | 120 | 13,730 | 3 |
 | Swapping, EMS and XMS | 219 | 0 | 189 | 30 | 3,531 | 2 |
 | 8087 driver | 572 | 0 | 292 | 280 | 2,992 | 1 |
-| Charts, search, packets, clipboard, macros | 4,718 | 1,108 | 2,850 | 760 | 106,393 | 35 |
-| Module: Term | 2,241 | 597 | 1,324 | 320 | 36,758 | 12 |
-| Module: Show | 3,151 | 378 | 2,253 | 520 | 62,840 | 17 |
-| Module: Plan | 2,746 | 967 | 1,399 | 380 | 59,447 | 16 |
-| Module: Cal | 3,208 | 207 | 2,631 | 370 | 110,318 | 21 |
-| Module: Notes | 3,197 | 1,966 | 841 | 390 | 51,229 | 15 |
-| Module: Cards | 2,219 | 245 | 1,634 | 340 | 40,123 | 10 |
-| All six modules above | 16,762 | 4,360 | 10,082 | 2,320 | 360,715 | 91 |
+| Charts, search, packets, clipboard, macros | 4,162 | 1,108 | 2,294 | 760 | 106,630 | 35 |
+| Module: Term | 1,841 | 597 | 924 | 320 | 36,831 | 12 |
+| Module: Show | 2,811 | 378 | 1,913 | 520 | 62,840 | 17 |
+| Module: Plan | 2,346 | 967 | 999 | 380 | 59,517 | 16 |
+| Module: Cal | 2,608 | 207 | 2,031 | 370 | 110,432 | 21 |
+| Module: Notes | 3,113 | 1,966 | 757 | 390 | 51,215 | 15 |
+| Module: Cards | 1,819 | 245 | 1,234 | 340 | 40,195 | 10 |
+| All six modules above | 14,538 | 4,360 | 7,858 | 2,320 | 361,030 | 91 |
 
 | Left out | Resident bytes freed | Overlay bytes freed | Names that others still use |
 |---|---:|---:|---:|
-| Charts, all of them | 1,552 | 43,632 | 16 |
+| Charts, all of them | 1,552 | 43,616 | 16 |
 |   of these, in Write | 16 | 1,488 | 2 |
-| Search across modules | 1,152 | 19,792 | 9 |
+| Search across modules | 592 | 20,064 | 9 |
 | Change packets | 1,072 | 25,200 | 7 |
-| Clipboard with formats | 480 | 20,656 | 27 |
+| Clipboard with formats | 480 | 20,688 | 27 |
 |   of these, files and history | 48 | 5,472 | 14 |
 | Help and manual | 640 | 42,832 | 15 |
-| Print: PostScript | 368 | 7,120 | 1 |
+| Print: PostScript | 368 | 7,104 | 1 |
 | Print: PDF | 848 | 9,776 | 1 |
 | Print: PCL | 400 | 3,536 | 1 |
 | Print: dot matrix and plain | 400 | 5,136 | 3 |
-| Print: all four | 2,016 | 25,584 | 6 |
+| Print: all four | 2,016 | 25,568 | 6 |
 | Print: preview | 352 | 9,856 | 2 |
 | Print: in the background, queue | 864 | 6,352 | 7 |
-| Spelling | 4,160 | 12,816 | 10 |
-| Progress boxes | 64 | 736 | 8 |
-| Journal and recovery | 1,792 | 26,448 | 65 |
-|   of these, versions | 160 | 9,568 | 17 |
-| Comments and suggestions | 2,688 | 32,224 | 50 |
+| Spelling | 4,160 | 12,832 | 10 |
+| Progress boxes | 64 | 768 | 8 |
+| Journal and recovery | 1,792 | 26,480 | 65 |
+|   of these, versions | 160 | 9,584 | 17 |
+| Comments and suggestions | 2,688 | 32,272 | 50 |
 | Macros | 896 | 2,128 | 8 |
 | Linear mode | 528 | 16,992 | 26 |
-| VT100 driver for DOS | 1,632 | 13,872 | 10 |
-| Swapping, EMS and XMS | 304 | 3,648 | 6 |
+| VT100 driver for DOS | 928 | 14,064 | 10 |
+| Swapping, EMS and XMS | 304 | 3,664 | 6 |
 | 8087 driver | 592 | 3,008 | 1 |
-| Charts, search, packets, clipboard, macros | 5,152 | 111,296 | 66 |
-| Module: Term | 2,448 | 38,432 | 5 |
-| Module: Show | 3,504 | 66,240 | 6 |
-| Module: Plan | 3,040 | 63,408 | 4 |
-| Module: Cal | 3,680 | 115,536 | 4 |
-| Module: Notes | 3,328 | 53,632 | 3 |
-| Module: Cards | 2,448 | 43,648 | 6 |
-| All six modules above | 18,496 | 381,040 | 26 |
+| Charts, search, packets, clipboard, macros | 4,592 | 111,568 | 66 |
+| Module: Term | 2,032 | 38,512 | 5 |
+| Module: Show | 3,152 | 66,272 | 6 |
+| Module: Plan | 2,640 | 63,488 | 4 |
+| Module: Cal | 3,072 | 115,680 | 4 |
+| Module: Notes | 3,232 | 53,632 | 3 |
+| Module: Cards | 2,048 | 43,712 | 6 |
+| All six modules above | 16,224 | 381,456 | 26 |
 
 The files of each group are in `GROUPS` of `tools/dosmem.py`.
 
@@ -381,7 +383,7 @@ The files of each group are in `GROUPS` of `tools/dosmem.py`.
 | Mail merge | Not in the Lite edition. Nothing to free. |
 | Usage statistics | Not in the Lite edition. Nothing to free. |
 | Charts in Write and Show | Write has one file, 31 bytes resident. Show draws with the code that Calc uses. Only dropping all charts frees something: 1,552. |
-| Search across modules | 1,152 |
+| Search across modules | 592 |
 | Packet exchange | 1,072 |
 | Clipboard with formats | 480 for all of it, which would also take away cut and paste. Files and history alone: 48. |
 | Help | 640 |
@@ -392,29 +394,29 @@ The files of each group are in `GROUPS` of `tools/dosmem.py`.
 
 ## 4. Overlays
 
-261 sections, 1,597,776 bytes.
+261 sections, 1,600,752 bytes.
 
 | Size | Sections | Bytes |
 |---|---:|---:|
-| over 16 KB | 9 | 188,832 |
-| 8 to 16 KB | 51 | 582,624 |
-| 4 to 8 KB | 97 | 601,472 |
-| up to 4 KB | 104 | 224,848 |
+| over 16 KB | 9 | 189,312 |
+| 8 to 16 KB | 51 | 584,464 |
+| 4 to 8 KB | 97 | 602,048 |
+| up to 4 KB | 104 | 224,928 |
 
 | Section | Bytes |
 |---|---:|
 | cawin_h + caline_h + cabook_h + castore_h + caedit_h + carule_h + cahide_h + camore_h + caarr_h + castat_h | 28,272 |
 | tui_dlg + tui_ctl + tui_std + tui_ahead + gr_dialogs + gr_dialogs_m | 25,296 |
-| ntmain + ntwin + ntindex + ntscan + ntnote + ntkeep | 23,504 |
-| appmain + appset + appfile + apprec + appremind + appmod + appaccmd + dkmain + scr_core_h + scr_pc_h + tui_loop_h + tui_cmd_h + gusmem_h | 19,744 |
+| ntmain + ntwin + ntindex + ntscan + ntnote + ntkeep | 23,488 |
+| appmain + appset + appfile + apprec + appremind + appmod + appaccmd + dkmain + scr_core_h + scr_pc_h + tui_loop_h + tui_cmd_h + gusmem_h | 19,952 |
 | gr_func | 19,344 |
 | pr_hytab | 19,280 |
+| fnfind + fnwalk + fnscan + dksearch | 18,400 |
 | gusdoc + docjrnl + doclock + doclock_dos | 18,384 |
-| fnfind + fnwalk + fnscan + dksearch | 18,160 |
-| dkfiles + dkpane | 16,848 |
+| dkfiles + dkpane | 16,896 |
 | pr_para | 15,936 |
 | clwin + clpaint | 15,312 |
-| shpage + shprint + shpic | 14,976 |
+| tui_win + tui_keys + tui_menu | 15,056 |
 
 | Together in the area | Bytes | Parts |
 |---|---:|---:|
@@ -424,9 +426,9 @@ The files of each group are in `GROUPS` of `tools/dosmem.py`.
 | Plan: a key | 10,000 | plmain_h 10,000 |
 | Show: a key | 7,376 | shwin_h 3,728, shdeck_h 3,648 |
 
-**Why the area is 81,920 bytes.** Typing in Calc needs six sections at once, 67,616 bytes, and the status line and menus need some beside them. With 65,536 bytes each Enter in Calc loaded 8 to 15 sections (dosfit.md, fourth pass). The entries that also use functions, decimals and formats need 88,592, which is more than the area; they load a little when they take turns. A key in Write loads nothing at all, and Cards needs 26,208. So Calc alone decides the size.
+**Why the area is 82,944 bytes.** Typing in Calc needs six sections at once, 67,616 bytes, and the status line and menus need some beside them. With 65,536 bytes each Enter in Calc loaded 8 to 15 sections (dosfit.md, fourth pass). The entries that also use functions, decimals and formats need 88,592, which is more than the area; they load a little when they take turns. A key in Write loads nothing at all, and Cards needs 26,208. So Calc alone decides the size. The last KB was added with candidate 5: the sections had grown a little, and the session of Plan in the smoke test went over its limit of 300 loads. With 80 KB it loads 300 to 303 sections, with 81 KB 277.
 
-Largest sections after that of Calc: dialogs (25,296), Notes (23,504) and the start and end of a session (19,744).
+Largest sections after that of Calc: dialogs (25,296), Notes (23,488) and the start and end of a session (19,952).
 
 ## 5. Programs of the period
 
@@ -439,15 +441,18 @@ All **from memory**, rounded, with no source in this tree. They say what was pri
 | Works 2 | 512 KB | four programs in one; overlays |
 | Lotus 1-2-3 2.x | 256 to 320 KB | spreadsheet kept whole in memory |
 
-GUS holds about 318 KB before its heap and about 390 KB with an empty document. That is at the upper end of this group. In return its nine programs can have windows open side by side, and 80 KB of it are the overlay area. So the feeling that GUS keeps a lot is right. The reasons are buffers, the near heap and code for keys, much less the features.
+GUS holds about 281 KB before its heap and about 352 KB with an empty document (before: 318 and 390). That is at the upper end of this group. In return its nine programs can have windows open side by side, and 81 KB of it are the overlay area. So the feeling that GUS keeps a lot is right. The reasons are buffers and code for keys, much less the features.
 
 ## 6. Candidates
 
-Sorted by bytes within each group. "Frees" is conventional memory. Where it is not resident memory in the sense of the budget, the line says so. Savings of two candidates can overlap; the text says where.
+Sorted by bytes within each group. "Frees" is conventional memory. "The budget's count" in the lines below is the old one, of resident bytes. Savings of two candidates can overlap; the text says where.
 
 ### No loss to the user
 
 **1. Give the near heap back at the start.** Frees 27,216 (private copy; not in the budget's count). Effort: small, one call of `_nheapshrink()` in `main.c` and a test. The whole `make smoke-dos` passed with it.
+
+**Done:** 27,216 bytes. The call is in `os_init()`. Nothing needs the near heap later: `putenv` does nothing on DOS, files go through GUS's own calls, and GUS starts no other program there. `t_os` takes all memory after the start and then still reads arguments, the environment and a file; a session of `make smoke-dos` starts GUS with arguments and `GUSHOME`.
+
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -464,6 +469,9 @@ Sorted by bytes within each group. "Frees" is conventional memory. Where it is n
 **Owner's note:**
 
 **5. Static buffers of overlaid modules from the heap, only while used.** Frees 8,000 to 12,000 (estimate; 18,023 bytes are there). Effort: medium, many small changes. Price: none, but each needs an answer for "no memory".
+
+**Done:** 8,100 bytes of 18,023, always; a buffer takes its part of the heap only while it is used, or from its first use to the end of the session if a dialog has to remember it. Moved: what the dialogs of find, search, run, import and export were left with (`app_kept()`), the buffers that read and write Markdown and plain text and read `.gw`, those of the VT100 driver, the keys of an open menu, and those of directory lists, footnotes and printed slides. Without memory each says "there is not enough memory", and a menu works without its buffer. Left: what a key, a repaint or the idle time uses (cells, formulas, spelling marks, records), and the buffer that saves a `.gw` file, as a document must be savable when memory is full. `src/doc` was not touched.
+
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -476,6 +484,9 @@ Sorted by bytes within each group. "Frees" is conventional memory. Where it is n
 **Owner's note:**
 
 **8. Stack of 6 KB in place of 10.** Frees 4,096 (measured by size; not in the budget's count). The deepest stack seen is 3,756 bytes, and the unit tests pass with 6 KB (dosfit.md). Effort: small. Price: less reserve for interrupts of drivers.
+
+**Done:** 4,096 bytes. Measured again after all three changes, over the whole smoke test and all 160 unit tests: 3,792 bytes at most in GUS.EXE and 3,518 in a unit test (`t_tui_help`). The unit tests have the same 6 KB and keep the compiler's check.
+
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -493,7 +504,7 @@ Sorted by bytes within each group. "Frees" is conventional memory. Where it is n
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
-**12. Leave out Term, Show, Plan, Cal, Notes and Cards.** Frees 18,496 for all six, 2,448 to 3,680 for each (measured by link). `INSTALL` can leave their files off the disk already, but their resident part stays. Effort: medium.
+**12. Leave out Term, Show, Plan, Cal, Notes and Cards.** Frees 16,224 for all six, 2,032 to 3,232 for each (measured by link). `INSTALL` can leave their files off the disk already, but their resident part stays. Effort: medium.
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -501,7 +512,7 @@ Sorted by bytes within each group. "Frees" is conventional memory. Where it is n
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
-**14. No charts, search, packets, clipboard formats and macros.** Frees 5,152 together (measured by link). Lost: all five, and cut and paste with them, as the clipboard was taken out whole. Effort: medium. Not advised: much is lost for little.
+**14. No charts, search, packets, clipboard formats and macros.** Frees 4,592 together (measured by link). Lost: all five, and cut and paste with them, as the clipboard was taken out whole. Effort: medium. Not advised: much is lost for little.
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -513,24 +524,25 @@ Sorted by bytes within each group. "Frees" is conventional memory. Where it is n
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
-**17. No VT100 driver in GUS.EXE.** Frees 1,632 (measured by link). Lost: GUS on a PC whose screen the PC driver refuses. Term has its own emulation and keeps it. Effort: small.
+**17. No VT100 driver in GUS.EXE.** Frees 928 (measured by link). Lost: GUS on a PC whose screen the PC driver refuses. Term has its own emulation and keeps it. Effort: small.
 - [ ] Accept  - [ ] Reject  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
-### Proposed order and budget
+### The budget
 
-Candidate 1 first, then 3, 5 and 8. Together they free 49,000 to 59,000 bytes with a document open, if the estimates hold, and no user loses a feature. Candidate 2 comes next if the network client needs more.
-
-Proposed sentence:
+The owner accepted this sentence on 2027-01-01 ([decisions.md](../phase0/decisions.md)):
 
 > GUS-Lite fits on 640 K with MS-DOS 5 or 6 loaded low, COMMAND.COM, a mouse driver, KEYB, a small disk cache and a packet driver loaded (106 KB together), leaving 160 KB for documents in Write with one document open.
 
-Today it leaves 139 KB; with candidate 1 alone, 165. The sentence does not include the network client. If the client is linked in, its size comes off the 160, or off what candidates 2 to 5 free.
+`make room-dos`, a part of `make smoke-dos`, checks it: 160 KB, and the 106 less the 2 that emu2 takes itself, make 264 KB that must be free in emu2 with an empty document in Write.
 
-The budget should then be checked as free heap in emu2 with an empty document open, not as resident bytes. The present number misses the near heap, the stack and every buffer in the heap. For this sentence GUS must show at least 264 KB free in emu2 (it shows 243 today).
+| | Free in emu2, KB | Left for documents with 106 KB taken, KB |
+|---|---:|---:|
+| Before | 243 | 139 |
+| Now | 281 | 177 |
+| Needed | 264 | 160 |
 
-- [ ] Accept  - [ ] Reject  - [ ] Change the set of utilities  - [ ] Change the number
-**Owner's note:**
+The margin is 17 KB. Candidates 1, 5 and 8 freed 39 KB, and 1 KB of it went into the overlay area. Candidate 3 is next; candidate 2 follows if the network client needs more. The sentence does not include the network client: if it is linked in, its size comes off the margin, or off what candidates 2 and 3 free.
 
 ## 7. The network client
 
@@ -554,9 +566,9 @@ How to size it later:
 
 ## How it was measured
 
-- `tools/dosmem.py` reads the map, and the objects and libraries that the map names. It adds to 201,156 bytes; the table of sections and gaps make the rest of 206,162.
+- `tools/dosmem.py` reads the map, and the objects and libraries that the map names. It adds to 193,343 bytes; the table of sections and gaps make the rest of 198,226.
 - emu2 ran GUS.EXE as in `make smoke-dos`. emu2 is not a PC: it has no real DOS and no drivers, and its video memory and BIOS take nothing.
 - **Private copy, heap.** `gusmem.c` reported the size of each block that it gave out or took back through a DOS call that emu2 logs.
-- **Private copy, near heap.** `main()` called `_nheapshrink()` first. emu2's log shows the program shrinking from 4FA0h to 48FBh paragraphs, 27,216 bytes. About GUS showed 341 KB in place of 315, and with an empty document 270 free in place of 243.
+- **Private copy, near heap** (before candidate 1 was carried out). `main()` called `_nheapshrink()` first. emu2's log shows the program shrinking from 4FA0h to 48FBh paragraphs, 27,216 bytes. About GUS showed 341 KB in place of 315, and with an empty document 270 free in place of 243.
 - **Private copy, less memory.** emu2 was built with the top of its memory lowered by a given number of KB.
 - These copies are not in the repository.

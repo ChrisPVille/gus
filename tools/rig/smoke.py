@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """smoke.py -- runs the real gus program on a target and uses it.
 
-    smoke.py host|cmmc|dos BUILDDIR
+    smoke.py host|cmmc|dos|room BUILDDIR
 
 BUILDDIR is what B= says (build); the session works in BUILDDIR/smoke. The
 program runs on a terminal (host: a pty; cmmc: the console of NetBSD in the
@@ -10,6 +10,7 @@ emulator; dos: a pty under emu2). On the ptys the rig has the program's clock in
 sends is shown on a small terminal model. It must open the file manager, view
 a file and leave with status 0 and the terminal as it was. On DOS another
 session goes through Write, Find, Print and the file manager, for the overlays.
+room checks the memory budget of GUS.EXE, and opens all programs with little memory.
 --show prints every screen.
 """
 import argparse, codecs, concurrent.futures, os, re, shutil, sys, termios, time
@@ -694,6 +695,52 @@ def overlays(build, d, argv, env, show):
         print("smoke: too many loads of overlays")
     return bad
 
+# The memory budget of GUS-Lite (docs/phase0/decisions.md, 2027-01-01): a PC of 640 KB
+# with MS-DOS, COMMAND.COM, a mouse driver, KEYB, a small disk cache and a packet driver
+# loaded, 106 KB together, leaves 160 KB for documents in Write with one document open.
+# emu2 takes 2 KB for its DOS, so 104 KB more would be taken there; what has to be free
+# in emu2 with an empty document in Write is 160 + 104 = 264 KB.
+OTHERS_KB, EMU2_KB, DOCUMENTS_KB = 106, 2, 160
+ROOM_KB = DOCUMENTS_KB + OTHERS_KB - EMU2_KB
+
+def about(there):
+    """Asks About GUS for the free memory, from a screen that shows `there`."""
+    return [(there, PC["palette"]), ("Command Palette", b"app.about\r")]
+
+def room(build, show):
+    """The budget, and a session of all programs on a PC where more is loaded."""
+    d = os.path.join(build, "smoke", "room")
+    emu, env = dos_files(build, d)
+    free = []
+
+    class Watch(Smoke):
+        def output(self, data):
+            super().output(data)
+            m = re.search(r"(\d+) KB free of (\d+) KB", str(self.screen))
+            if m:
+                free.append(int(m.group(1)))
+
+    if on_pty([emu, "GUS.EXE"], d, env, 25, [
+            (("GUS Desk", "Recent documents"), b"\x0e"), (("New Document", "Write"), b"\r")] +
+            about("INS") + [("KB free of", b"\033"), ((Gone("KB free of"), "INS"), b"\033x")],
+            show, 60, kind=Watch) or not free:
+        print("room: no answer from About GUS")
+        return 1
+    print("gus.exe: %d KB free in emu2 with an empty document in Write, %d KB needed" % (free[-1], ROOM_KB))
+    if free[-1] < ROOM_KB:
+        print("room: over the memory budget by %d KB. With %d KB of DOS and drivers loaded, "
+              "%d KB would be left for documents in Write, not %d (docs/phase0/decisions.md; "
+              "tools/dosmem.py shows where the memory is)" % (
+                  ROOM_KB - free[-1], OTHERS_KB, free[-1] + EMU2_KB - OTHERS_KB, DOCUMENTS_KB))
+        return 1
+    # The only other size emu2 has: 128 KB less, as if 130 KB were taken.
+    # All but the viewer, the last of them: for a fifth program there is no promise.
+    if on_pty([emu, "GUS.EXE"], d, dict(env, EMU2_LOWMEM="1"), 25, modules(PC)[:-1] +
+              [(("1 found", Name("notes.txt")), b"\033x")] + LEAVE[2:], show, 60):
+        print("room: not all programs can be open when 130 KB are taken")
+        return 1
+    return 0
+
 def make_files(d):
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "letters"))
@@ -702,7 +749,7 @@ def make_files(d):
 
 CLOCKS = {}                     # the time of the machine whose disk is this directory
 
-def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=None, end=None, pace=False):
+def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=None, end=None, pace=False, kind=None):
     """Runs a program on a pty of its own, in a time of its own (vpty.py). Returns
     1 if the test failed. For tell and parts see Smoke. end: "kill" or "hangup" ends
     it two seconds after the last step, as a crash or a lost line does. pace: it
@@ -713,7 +760,7 @@ def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=Non
     clock = CLOCKS[cwd]
     line = vpty.Line(argv, cwd, dict(env, G2_TIME=str(int(max(time.time(), clock.wall() + 1)))), rows, clock, build)
     line.pace = pace
-    t = Smoke(Screen(80, rows), steps, line.put, show, tell)
+    t = (kind or Smoke)(Screen(80, rows), steps, line.put, show, tell)
     if parts is not None:
         t.parts = parts
     data, last = b"", 0.0
@@ -771,17 +818,26 @@ def recovery(gus, d, env, show):
         on_pty(gus + ["calc"], d, env, 24, FOUND_CALC, show, 30) or \
         on_pty(gus, d, env, 24, NONE_LEFT, show, 30)
 
-def dos(build, show):
-    d = os.path.join(build, "smoke", "dos")
+def dos_files(build, d):
+    """Makes drive C: in d. Returns the emulator and its environment."""
     make_files(d)
     shutil.copy(os.path.join(build, "dos", "gus.exe"), os.path.join(d, "GUS.EXE"))
     shutil.copy(os.path.join(build, "gendos", "gus.hlp"), os.path.join(d, "GUS.HLP"))
-    emu = os.path.abspath(os.environ.get("EMU2", "emu2"))
-    env = {"EMU2_DRIVE_C": d, "EMU2_DEFAULT_DRIVE": "C", "EMU2_CWD": "C:\\",
-           "TERM": "xterm", "PATH": os.environ["PATH"], "HOME": d}
+    return os.path.abspath(os.environ.get("EMU2", "emu2")), {
+        "EMU2_DRIVE_C": d, "EMU2_DEFAULT_DRIVE": "C", "EMU2_CWD": "C:\\",
+        "TERM": "xterm", "PATH": os.environ["PATH"], "HOME": d}
+
+def dos(build, show):
+    d = os.path.join(build, "smoke", "dos")
+    emu, env = dos_files(build, d)
     if on_pty([emu, "GUS.EXE"], d, env, 25, scenario(PC), show, 60):
         return 1
     if on_pty([emu, "GUS.EXE"], d, env, 25, ACCENTS, show, 60):
+        return 1
+    # Arguments and the environment are read after the near heap has been given back.
+    if on_pty([emu, "GUS.EXE", "write", "NOTES.TXT", "--", "PATH=C:\\", "GUSHOME=C:\\LETTERS"],
+              d, env, 25, about("second line of the notes") +
+              [("LETTERS", b"\033"), ((Gone("KB free of"), "INS"), b"\033x")], show, 60):
         return 1
     # Alt+X leaves from anywhere.
     if on_pty([emu, "GUS.EXE"], d, env, 25,
@@ -845,11 +901,11 @@ def cmmc_session(stage, image, steps, show, sent=""):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("target", choices=("host", "cmmc", "dos"))
+    ap.add_argument("target", choices=("host", "cmmc", "dos", "room"))
     ap.add_argument("build")
     ap.add_argument("--show", action="store_true")
     a = ap.parse_args()
-    bad = {"host": host, "cmmc": cmmc, "dos": dos}[a.target](os.path.abspath(a.build), a.show)
+    bad = {"host": host, "cmmc": cmmc, "dos": dos, "room": room}[a.target](os.path.abspath(a.build), a.show)
     print("%s smoke (%s)" % ("FAILED:" if bad else "PASS", a.target))
     return bad
 

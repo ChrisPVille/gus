@@ -224,6 +224,7 @@ void app_reset(void)
     app_recent_free();
     app_remind_reset();
     app_modules_reset();
+    app_kept_free();
     tui_file_at(NULL);
     app_no_file = 0;
 }

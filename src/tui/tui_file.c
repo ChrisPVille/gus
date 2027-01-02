@@ -73,18 +73,23 @@ static u16 root_len(const char *s)
 }
 
 /* Cuts the last element off a path that has no '/' at its end. Returns the
- * element, or NULL at the root. */
+ * element, or NULL at the root. It stays in the GUS_PATH_MAX bytes of path, behind
+ * the end of what is left. */
 static const char *cut_last(char *path)
 {
-    static char last[OS_NAME_MAX];
-    u16 root = root_len(path), at = (u16)(os_path_base(path) - path);
+    u16 root = root_len(path), at = (u16)(os_path_base(path) - path), n;
 
     if (path[at] == 0 || at < root)
         return NULL;
-    gus_strlcpy(last, path + at, sizeof last);
-    /* Keep the '/' of a root. */
-    path[at > root ? at - 1 : root] = 0;
-    return last;
+    if (at > root) {
+        path[at - 1] = 0;
+        return path + at;
+    }
+    /* Keep the '/' of a root: the element moves up by one. */
+    n = (u16)GUS_MIN(strlen(path + at), (u16)(GUS_PATH_MAX - 2 - at));
+    memmove(path + at + 1, path + at, n);
+    path[at] = path[at + 1 + n] = 0;
+    return path + at + 1;
 }
 
 /* Full path of what was typed, seen from dir: "." and ".." and double or
@@ -262,15 +267,18 @@ static void show_dir(FileDlg *f)
  * there. The old one stays if it cannot be read. */
 static int go(FileDlg *f, const char *dir, const char *select)
 {
-    static OsDir od;
-    int r = os_opendir(&od, dir);
+    OsDir *od = (OsDir *)mem_palloc(sizeof *od);
+    int r = od == NULL ? GE_NOMEM : os_opendir(od, dir);
 
-    if (r != GE_OK)
+    if (r != GE_OK) {
+        mem_pfree(od);
         return r;
+    }
     if (dir != f->dir)
         gus_strlcpy(f->dir, dir, sizeof f->dir);
-    read_dir(f, &od);
-    os_closedir(&od);
+    read_dir(f, od);
+    os_closedir(od);
+    mem_pfree(od);
     tui_dlg_list(f->d, ID_FILE_LIST, f->count, file_row, f);
     tui_dlg_set_sel(f->d, ID_FILE_LIST,
                     select != NULL ? row_of(f, select) : 0);
@@ -455,6 +463,7 @@ static void start(FileDlg *f, const char *path)
 {
     OsStat st;
     const char *name = NULL;
+    char last[OS_NAME_MAX];
 
     if (os_getcwd(f->name, sizeof f->name) != GE_OK)
         gus_strlcpy(f->name, "/", sizeof f->name);
@@ -462,6 +471,10 @@ static void start(FileDlg *f, const char *path)
         gus_strlcpy(f->path, f->name, sizeof f->path);
     if (os_stat(f->path, &st) != GE_OK || !st.is_dir)
         name = cut_last(f->path);
+    if (name != NULL) {                 /* f->path is needed for others */
+        gus_strlcpy(last, name, sizeof last);
+        name = last;
+    }
     if (go(f, f->path, name) != GE_OK) {
         /* It is gone: start from where we are. */
         os_getcwd(f->path, sizeof f->path);
