@@ -8,96 +8,17 @@
 #ifndef GUS_DOS
 #include "docserv.c"                  /* looks into it; on DOS t_xf.h has it */
 #endif
-
-static u8 op[DOC_OP_MAX];
-
-/* ================= texts ================= */
-
-static void none(Doc *d) { }
-static void no_change(Doc *d, int who) { }
-static int no_others(Doc *d, int who, int after) { return 1; }
-static u32 all_of(Doc *d) { return doc_type(d)->checksum(doc_model(d)); }
-static int fine(Doc *d)
-{
-    return tx_check(((const TxDoc *)doc_model(d))->text) == GE_OK;
-}
-static void took(int c) { }
-
-static const XfType plain = {
-    "write", &ed_doctype_write, none, none, no_change, no_others, all_of, fine,
-    took, none
-};
-
-static Doc *doc(int c)
-{
-    return c < 0 ? xf_d : xf_c[c].d;
-}
-
-static const TxDoc *model(int c)
-{
-    return (const TxDoc *)doc_model(doc(c));
-}
-
-/* The text with '|' for the ends of paragraphs, without the last one. */
-static const char *text(int c)
-{
-    static char buf[300];
-    const TxDoc *d = model(c);
-    u16 i, n = (u16)GUS_MIN(tx_len(d->text) - 1, sizeof buf - 1);
-    u8 k;
-
-    for (i = 0; i < n; i++) {
-        k = tx_char(d->text, i);
-        buf[i] = (char)(k == '\n' ? '|' : k);
-    }
-    buf[n] = '\0';
-    return buf;
-}
-
-static void start(int clients)
-{
-    xf = &plain;
-    xf_strict = 1;
-    CHECK(xf_open(clients));
-}
-
-static int put(int c, u32 pos, const char *s, int flags)
-{
-    return doc_apply(doc(c), op, tx_op_insert(op, sizeof op, pos,
-                     (const u8 *)s, (u16)strlen(s), 0), flags);
-}
-
-static int del(int c, u32 pos, u32 n, int flags)
-{
-    return doc_apply(doc(c), op, tx_op_delete(op, sizeof op, pos, n), flags);
-}
+#include "t_xftext.h"
 
 static int prop(int c, const char *key, const char *value)
 {
     return doc_apply(doc(c), op, tx_op_prop(op, sizeof op, key, value), 0);
 }
 
-static void server(void)
-{
-    while (xf_to != NULL)
-        xf_server_step();
-}
-
 static void client(int c)
 {
     while (xf_c[c].in != NULL)
         xf_client_step(c);
-}
-
-/* All is sent and has come, and everybody has `want`. */
-static void settle(const char *want)
-{
-    int c;
-
-    xf_quiet();
-    xf_same();
-    for (c = -1; c < xf_n; c++)
-        CHECK_STR(text(c), want);
 }
 
 /* ================= the events ================= */
@@ -561,6 +482,31 @@ static void t_check(void)
     xf_close();
 }
 
+/* A batch that his copy cannot take is not asked for again and again. */
+static void t_never(void)
+{
+    int i;
+
+    start(2);
+    CHECK_EQ(put(0, 0, "abc", 0), GE_OK);
+    settle("abc");
+    CHECK_EQ(tx_delete(((TxDoc *)doc_model(doc(1)))->text, 0, 3), GE_OK);
+    CHECK_EQ(put(0, 3, "d", 0), GE_OK);
+    xf_expect = 1;
+    for (i = 0; i < 20; i++) {
+        xf_send(0);
+        server();
+        client(0);
+        client(1);
+    }
+    xf_expect = 0;
+    CHECK_EQ(doc_link(doc(0))->state, DOC_S_SYNCED);
+    CHECK_EQ(doc_link(doc(1))->state, DOC_S_LOST);
+    CHECK_EQ(xf_c[1].told[DOC_L_BROKEN], 1);
+    settle("abcd");
+    xf_close();
+}
+
 #ifdef GUS_HOST
 #define HEAP 1000000UL
 #define FULL 40
@@ -761,7 +707,8 @@ static void t_served_close(void)
     doc_close(xf_d);
     CHECK_EQ(doc_open(&xf_d, xf->type, path, 0, &info), GE_OK);
     CHECK(info.recovered);
-    CHECK_EQ(doc_srv_open(&xf_s, xf_d, &xf_sv_host, NULL, 1), GE_OK);
+    CHECK_EQ(xf_resume(1), GE_OK);
+    CHECK_EQ(doc_srv_rev(xf_s), 1);
     CHECK_EQ(put(0, 2, "c", 0), GE_OK);
     /* The server knows him from its journal. */
     CHECK_EQ(doc_srv_join(xf_s, 0, xf_name[0]), 0);
@@ -1085,6 +1032,7 @@ int main(void)
     GT_RUN(t_styles);
     GT_RUN(t_looked);
     GT_RUN(t_check);
+    GT_RUN(t_never);
     GT_RUN(t_full);
     GT_RUN(t_alone);
     GT_RUN(t_notes);

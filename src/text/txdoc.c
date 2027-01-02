@@ -387,17 +387,19 @@ void tx_props_commit(TxDoc *d, TxProp *list)
 
 /* ================= documents that are shared ================= */
 
-/* A paragraph mark counts with the name of its style. */
-static u32 sum_text(const TxDoc *d)
+/* The sum of the text from *at on, of `most` characters or a few more. 0: that was the
+ * last of it. A paragraph mark counts with the name of its style. */
+static int sum_text(const TxDoc *d, u32 *at, u32 *sum, u16 most)
 {
     u8 buf[48 * 3];
     const char *name;
-    u32 pos = 0, len = tx_len(d->text), crc = 0;
+    u32 pos = *at, len = tx_len(d->text), crc = *sum;
     u16 n, k, attr, id;
 
-    while (pos < len) {
+    while (pos < len && most > 0) {
         n = tx_run(d->text, pos, buf + 96, 48, &attr);
         pos += n;
+        most = n < most ? (u16)(most - n) : 0;
         if (buf[96] == '\n') {
             id = (u16)(attr & TXP_STYLE);
             name = tx_style_name(d, id);
@@ -416,7 +418,9 @@ static u32 sum_text(const TxDoc *d)
         }
         crc = gus_crc32(crc, buf, (u16)(3 * n));
     }
-    return crc;
+    *at = pos;
+    *sum = crc;
+    return pos < len;
 }
 
 static u32 sum_str(u32 crc, const char *s)
@@ -447,7 +451,7 @@ static u32 sum_cmts(const TxDoc *d, u32 crc)
     return crc;
 }
 
-u32 tx_doc_checksum(void *model)
+int tx_doc_sum_some(void *model, u32 *at, u32 *part, u16 most)
 {
     const TxDoc *d = (const TxDoc *)model;
     const DocImpl *m = IMPL(d);
@@ -455,11 +459,23 @@ u32 tx_doc_checksum(void *model)
     u16 i;
     u8 buf[4];
 
+    if (sum_text(d, at, part, most))
+        return GE_BUSY;
     for (i = 0; i < m->nprop; i++)
         if (!m->prop[i]->gone && strcmp(m->prop[i]->key, "rev") != 0)
             sum += sum_str(sum_str(0, m->prop[i]->key), m->prop[i]->value);
     gus_put32(buf, sum);
-    return gus_crc32(sum_cmts(d, sum_text(d)), buf, sizeof buf);
+    *part = gus_crc32(sum_cmts(d, *part), buf, sizeof buf);
+    return GE_OK;
+}
+
+u32 tx_doc_checksum(void *model)
+{
+    u32 at = 0, sum = 0;
+
+    while (tx_doc_sum_some(model, &at, &sum, 0xFFFF) == GE_BUSY)
+        ;
+    return sum;
 }
 
 int tx_op_styles(u8 *op, u16 n, int (*fn)(void *ctx, int id), void *ctx)

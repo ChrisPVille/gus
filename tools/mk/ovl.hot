@@ -18,7 +18,7 @@ gusdoc: doc_lose_saved doc_say perform doc_apply doc_apply_as put_names doc_tick
 	doc_path doc_can_undo doc_can_redo doc_idle may_work keep_state tick_point \
 	doc_progress_set doc_trouble_set doc_share doc_state
 # The link of a shared document at rest, and a change of somebody else.
-docrem_h: say send rem_at doc_came came word sooner joining look serve others_join doc_rem_lost \
+docrem_h: say send rem_at doc_came came word sooner come waiting joining look serve others_join doc_rem_lost \
 	wanted open_all doc_rem_idle doc_rem_joining tell presence
 lkclient_h: over lk_cl_flush lk_cl_send lk_cl_next lk_cl_done own
 appremote_h: joining app_remote_idle

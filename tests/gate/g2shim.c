@@ -12,6 +12,13 @@
  *   G2_DIE=renamed:NAME  just after it did, or
  *   G2_DIE=write:NAME:N  after N bytes were written to a file of this name.
  *
+ *   G2_DISK=DIR:LOG      what the program does to the files below DIR is written to
+ *                        LOG, but for those called gusd.* and its socket: tests/link/disk.py makes of
+ *                        it what the disk has after a power failure
+ *   G2_CUT=N             the power fails just before the Nth of these things
+ *   G2_FULL=N:M          the disk is full from the Nth on, for M of them
+ *   G2_SLOW=MS           with G2_VT: each read, write and fsync of these files takes so long
+ *
  * On this host and in emu2, with G2_VT=NAME: time passes only as the rig lets it
  * (tools/rig/vpty.py). NAME is a file with struct vt; NAME.held and NAME.go are
  * two FIFOs. While the program computes its clock goes on as usual. When it waits
@@ -59,6 +66,7 @@
 #include <poll.h>
 #include <pty.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -787,13 +795,210 @@ static size_t doomed_write(int fd, size_t n, int *last)
     return n;
 }
 
+/* ---- a disk that is looked at ---- */
+static const char *disk;        /* the directory */
+static size_t ndisk;
+static int disk_log = -1;
+static long disk_n, disk_cut, full_at, full_n;
+static char disk_fd[256];
+
+static void disk_setup(void)
+{
+    static int done;
+    const char *s = getenv("G2_DISK"), *p;
+    int fd;
+
+    if (done)
+        return;
+    done = 1;
+    if (s == NULL || (p = strchr(s, ':')) == NULL)
+        return;
+    fd = ((int (*)(const char *, int, ...))real("open"))(p + 1, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0666);
+    disk_log = fcntl(fd, F_DUPFD_CLOEXEC, 220);
+    close(fd);
+    disk = s;
+    ndisk = (size_t)(p - s);
+    if ((s = getenv("G2_CUT")) != NULL)
+        disk_cut = atol(s);
+    if ((s = getenv("G2_FULL")) != NULL && (p = strchr(s, ':')) != NULL) {
+        full_at = atol(s);
+        full_n = atol(p + 1);
+    }
+}
+
+/* Whether a path is on it. */
+static int on_disk(const char *path)
+{
+    const char *p = strrchr(path, '/');
+
+    disk_setup();
+    return disk_log >= 0 && p != NULL && strncmp(path, disk, ndisk) == 0 && strncmp(p + 1, "gusd.", 5) != 0 &&
+           strcmp(p + 1, "sock") != 0;
+}
+
+/* Something is about to be done to it. 1: there is no room for more. */
+static int disk_next(void)
+{
+    if (++disk_n == disk_cut)
+        die();
+    return full_at != 0 && disk_n >= full_at && disk_n < full_at + full_n;
+}
+
+static void disk_note(const void *data, size_t n, const char *fmt, ...)
+{
+    static ssize_t (*w)(int, const void *, size_t);
+    char s[9000];
+    va_list ap;
+    int k;
+
+    if (w == NULL)
+        w = REAL(write);
+    va_start(ap, fmt);
+    k = vsnprintf(s, sizeof s, fmt, ap);
+    va_end(ap);
+    if (w(disk_log, s, (size_t)k) != k || (n > 0 && w(disk_log, data, n) != (ssize_t)n))
+        _exit(92);
+}
+
+static unsigned long file_no(int fd)
+{
+    static int (*f)(int, struct stat *);
+    struct stat st;
+
+    if (f == NULL)
+        f = (int (*)(int, struct stat *))real("fstat");
+    return f(fd, &st) == 0 ? (unsigned long)st.st_ino : 0;
+}
+
+int open(const char *path, int flags, ...)
+{
+    static int (*f)(const char *, int, ...);
+    mode_t mode = 0;
+    va_list ap;
+    int fd, is, made;
+
+    if (flags & O_CREAT) {
+        va_start(ap, flags);
+        mode = va_arg(ap, mode_t);
+        va_end(ap);
+    }
+    if (f == NULL)
+        f = (int (*)(const char *, int, ...))real("open");
+    is = on_disk(path);
+    made = is && (flags & O_CREAT) && access(path, F_OK) != 0;
+    if (is && (made || (flags & O_TRUNC)) && disk_next() && made) {
+        errno = ENOSPC;
+        return -1;
+    }
+    fd = f(path, flags, mode);
+    if (fd >= 0 && fd < 256)
+        disk_fd[fd] = (char)is;
+    if (is && fd >= 0)
+        disk_note(NULL, 0, "O %d %d %lu %s\n", made, (flags & O_TRUNC) != 0, file_no(fd), path);
+    return fd;
+}
+
+static int fd_on_disk(int fd)
+{
+    return fd >= 0 && fd < 256 && disk_fd[fd];
+}
+
+/* The same, and it takes its time. */
+static int disk_turns(int fd)
+{
+    static int ms = -1;
+    struct timespec t;
+
+    if (!fd_on_disk(fd))
+        return 0;
+    if (ms < 0)
+        ms = getenv("G2_SLOW") != NULL ? atoi(getenv("G2_SLOW")) : 0;
+    t.tv_sec = ms / 1000;
+    t.tv_nsec = ms % 1000 * 1000000L;
+    if (ms > 0)
+        nanosleep(&t, NULL);
+    return 1;
+}
+
+int ftruncate(int fd, off_t size)
+{
+    int rc;
+
+    if (fd_on_disk(fd))
+        (void)disk_next();
+    rc = REAL(ftruncate)(fd, size);
+    if (rc == 0 && fd_on_disk(fd))
+        disk_note(NULL, 0, "T %lu %ld\n", file_no(fd), (long)size);
+    return rc;
+}
+
+int fsync(int fd)
+{
+    if (disk_turns(fd)) {
+        (void)disk_next();
+        disk_note(NULL, 0, "S %lu\n", file_no(fd));
+        return 0;               /* this disk is a list; the real one need not turn */
+    }
+    return REAL(fsync)(fd);
+}
+
+/* G2_LOGIN=NAME: the account of this host that the program sees. */
+char *getlogin(void)
+{
+    char *name = getenv("G2_LOGIN");
+
+    return name != NULL ? name : REAL(getlogin)();
+}
+
+int unlink(const char *path)
+{
+    const int is = on_disk(path) && access(path, F_OK) == 0;
+    int rc;
+
+    if (is)
+        (void)disk_next();
+    rc = REAL(unlink)(path);
+    if (is && rc == 0)
+        disk_note(NULL, 0, "U %s\n", path);
+    return rc;
+}
+
+int close(int fd)
+{
+    if (fd_on_disk(fd))
+        disk_fd[fd] = 0;
+    return REAL(close)(fd);
+}
+
+static ssize_t disk_write(int fd, const void *buf, size_t n)
+{
+    const int no_room = disk_next();
+    const long at = (long)lseek(fd, 0, SEEK_CUR);
+    ssize_t rc;
+
+    if (no_room && (disk_n > full_at || n < 2)) {
+        errno = ENOSPC;
+        return -1;
+    }
+    /* What there is room for arrives. */
+    rc = REAL(write)(fd, buf, no_room ? n / 2 : n);
+    if (rc > 0)
+        disk_note(buf, (size_t)rc, "W %lu %ld %ld\n", file_no(fd), at, (long)rc);
+    return rc;
+}
+
 int rename(const char *from, const char *to)
 {
+    const int is = on_disk(to);
     int rc;
 
     if (is_doomed("rename", to, NULL))
         die();
+    if (is)
+        (void)disk_next();
     rc = REAL(rename)(from, to);
+    if (is && rc == 0)
+        disk_note(NULL, 0, "R %s\t%s\n", from, to);
     if (is_doomed("renamed", to, NULL))
         die();
     return rc;
@@ -868,6 +1073,7 @@ ssize_t read(int fd, void *buf, size_t n)
             if (r <= 0)
                 return r;
         }
+        (void)disk_turns(fd);
         return f(fd, buf, n);
     }
     shm->now = *cycles;
@@ -903,6 +1109,8 @@ ssize_t write(int fd, const void *buf, size_t n)
     if (f == NULL)
         f = REAL(write);
     l = line_of(fd);
+    if (disk_turns(fd))
+        return disk_write(fd, buf, n);
     if (l == NULL) {
         int last;
         size_t k = doomed_write(fd, n, &last);

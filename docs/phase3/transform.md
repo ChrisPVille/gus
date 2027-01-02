@@ -981,11 +981,12 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
 A batch that fails half way, and is taken back, leaves entries in the server's journal
 between a SERVER `1` and a `6`; only what a `7` ends is a revision.
 
-**The server's own restart.** `doc_srv_open()` reads from its journal which client sent
-which batch, so a batch that comes once more after that is known. Two things are required of
-`gusd`: the journal of a document that it serves is never made smaller, and it is forced to
-disk before an ACK goes out. If the server loses a revision that a client has, that client is
-ahead of it and nothing here repairs that.
+**The server's own restart.** `doc_srv_resume()` reads from its journal which client sent
+which batch, so a batch that comes once more after that is known. The names of the clients
+come from `gusd` (`.gm`, server.md 4.4), which also knows whose number was given to somebody
+else. The journal of a document that is served is never made smaller, and is written before
+an ACK goes out. It is forced to disk only every 5 s (server.md 4.5), so a power cut can
+lose revisions that a client has; that client is told and puts its copy aside.
 
 ### 3.5 A client that starts again with operations unacknowledged
 

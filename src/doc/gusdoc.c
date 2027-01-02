@@ -55,6 +55,14 @@ int doc_say(int what, u32 done, u32 all)
 static u32 load_all;            /* size of the file that is opened; 0: nobody
                                  * is told */
 
+const DocSrvFrom *doc_from;
+
+/* doc_srv_load(): a moment for the others. 1: it has to end. */
+static int moment(void)
+{
+    return doc_from != NULL && doc_say(DOC_P_OPEN, 0, 1);
+}
+
 static int load_tell(u32 at)
 {
     return doc_say(DOC_P_OPEN, at, load_all);
@@ -412,6 +420,7 @@ static int scan_entries(const Doc *d, OsFile f, u32 off, u32 end,
 {
     u32 crc = 0;
     int have = 0;
+    u16 n = 0;
     JrState st;
     JrReader jr;
     JrEntry e;
@@ -419,6 +428,8 @@ static int scan_entries(const Doc *d, OsFile f, u32 off, u32 end,
 
     s->good = off;
     while (rc == GE_OK && (rc = jr_brief(&jr, &e)) == GE_OK) {
+        if (doc_from != NULL && (++n & 15) == 0 && doc_say(DOC_P_OPEN, e.off, end))
+            return GE_CANCEL;
         look_open(s, &e);
         if (e.kind != JR_WORD) {
             s->names = 0;
@@ -484,6 +495,7 @@ static int scan_journal(const Doc *d, OsFile f, u32 end, const FileId *id,
     JrHead head;
     JrReader jr;
     JrEntry e;
+    Scan t;
     u32 start;
     int rc;
 
@@ -509,15 +521,25 @@ static int scan_journal(const Doc *d, OsFile f, u32 end, const FileId *id,
         scan_author(s, &e, user);
     if (s->author != 0 && tail_matches(f, end, id, s))
         return GE_OK;
-    rc = scan_entries(d, f, start, end, id, user, s);
+    /* A server knows a place behind which the file is described. */
+    rc = GE_FORMAT;
+    if (doc_from != NULL && s->author != 0 && doc_from->off > start &&
+        doc_from->off < end) {
+        t = *s;
+        rc = scan_entries(d, f, doc_from->off, end, id, user, s);
+        if (s->match == 0 && (rc == GE_OK || rc == GE_FORMAT)) {
+            *s = t;
+            rc = GE_FORMAT;
+        }
+    }
+    if (s->match == 0 && rc == GE_FORMAT)
+        rc = scan_entries(d, f, start, end, id, user, s);
     if (rc != GE_FORMAT)
         return rc;
     /* Damage, or the torn end that a crash leaves. If the file is described
      * behind it, only history is lost; else what came before is good. */
     start = s->good + 1;
     if (jr_resync(f, &start, end) == GE_OK) {
-        Scan t;
-
         t = *s;
         s->match = s->point = s->side = 0;
         s->names = 0;
@@ -526,12 +548,13 @@ static int scan_journal(const Doc *d, OsFile f, u32 end, const FileId *id,
         if (s->match < start)
             *s = t;
     }
-    return rc == GE_IO ? rc : GE_OK;
+    return rc == GE_IO || rc == GE_CANCEL ? rc : GE_OK;
 }
 
 int doc_set_word(Doc *d, const JrEntry *e)
 {
     const u8 *p = e->data, *end = p + e->n;
+    const char *had;
     char name[32];
     u32 i, len;
     int k = gus_vget(p, end, &i);
@@ -544,8 +567,13 @@ int doc_set_word(Doc *d, const JrEntry *e)
         return GE_OK;
     memcpy(name, p + k, (u16)len);
     name[len] = '\0';
-    return d->type->names->set(d->model, (int)i, name);
+    /* After each save all come once more. */
+    had = d->type->names->get(d->model, (int)i);
+    return had != NULL && strcmp(had, name) == 0
+               ? GE_OK : d->type->names->set(d->model, (int)i, name);
 }
+
+#define LONG_OP 200
 
 int doc_replay(Doc *d, OsFile f, u32 off, u32 end, u32 expect, int what,
                u32 *done, u32 *stop)
@@ -565,7 +593,11 @@ int doc_replay(Doc *d, OsFile f, u32 off, u32 end, u32 expect, int what,
             return rc;
         }
         d->rev = e.rev;
-        if (e.kind == JR_OP && (++*done & 31) == 0 && expect > SAY_OPS &&
+        /* A long operation alone takes a server too long already. */
+        if (e.kind == JR_OP &&
+            ((++*done & (doc_from != NULL ? 1 : 31)) == 0 ||
+             (doc_from != NULL && e.n > LONG_OP)) &&
+            (expect > SAY_OPS || doc_from != NULL) &&
             doc_say(what, *done, expect))
             return GE_CANCEL;
     }
@@ -574,11 +606,12 @@ int doc_replay(Doc *d, OsFile f, u32 off, u32 end, u32 expect, int what,
 
 /* A bigger buffer for reading a whole document, if there is memory to spare:
  * each system call costs the 68010 as much as copying 5 KB. On DOS they are
- * cheap and memory is not. Returns NULL for doc_iobuf. (Writing is fastest in
- * pieces of 8 KB.) */
+ * cheap and memory is not, and a server does something else between two. Returns
+ * NULL for doc_iobuf. (Writing is fastest in pieces of 8 KB.) */
+#define SRV_IO 1024         /* of doc_iobuf: 0.1 s for a text on the 68010 */
 static u8 *big_buffer(void)
 {
-    return os_names_83() ? NULL : (u8 *)mem_palloc(BIG_IO);
+    return os_names_83() || doc_from != NULL ? NULL : (u8 *)mem_palloc(BIG_IO);
 }
 
 int doc_load_model(Doc *d, const char *path, FileId *id)
@@ -594,7 +627,7 @@ int doc_load_model(Doc *d, const char *path, FileId *id)
     if (big != NULL)
         io_rd_file(&r, f, big, BIG_IO);
     else
-        io_rd_file(&r, f, doc_iobuf, sizeof doc_iobuf);
+        io_rd_file(&r, f, doc_iobuf, doc_from != NULL ? SRV_IO : sizeof doc_iobuf);
     r.whole = 1;
     if (load_all != 0)
         r.tell = load_tell;
@@ -848,17 +881,34 @@ static int keep_numbers(Doc *d)
     JrReader jr;
     JrHead h;
     JrEntry e;
+    u32 from = 0;
+    u16 n = 0;
     int rc;
 
     /* Those of fields are their places, which operations see to. */
     if (d->type->names == NULL || d->type->co == NULL || d->type->co->words == NULL)
         return GE_OK;
-    rc = jr_rd_open(&jr, d->j.f, 0, d->j.size);
-    if (rc == GE_OK)
+    if (doc_from != NULL && doc_from->names != 0 && doc_from->names <= d->j.size) {
+        /* A server knows where all of them are once more, or that there were none. */
+        rc = jr_rd_open(&jr, d->j.f, doc_from->names, d->j.size);
+        if (rc == GE_OK)
+            rc = jr_brief(&jr, &e);
+        if (rc == GE_OK || rc == GE_EOF)
+            from = doc_from->names;
+    }
+    rc = jr_rd_open(&jr, d->j.f, from, d->j.size);
+    if (rc == GE_OK && from == 0)
         rc = jr_rd_header(&jr, &h);
-    while (rc == GE_OK && (rc = jr_brief(&jr, &e)) == GE_OK)
-        if (e.kind == JR_WORD)
-            rc = doc_set_word(d, &e);
+    while (rc == GE_OK && (rc = jr_pass(&jr, &e)) == GE_OK) {
+        if (doc_from != NULL && (++n & 15) == 0 &&
+            doc_say(DOC_P_OPEN, e.off, d->j.size))
+            rc = GE_CANCEL;
+        if (e.kind != JR_WORD)
+            continue;
+        if (e.n > 0 && e.data[0] == 0)  /* number 0: all follow */
+            d->names_at = e.off;
+        rc = doc_set_word(d, &e);
+    }
     d->names_done = 0;
     return rc == GE_EOF ? GE_OK : rc;
 }
@@ -1156,7 +1206,10 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
      * the end of it. */
     if (!d->locked && !d->nofile)
         f = os_open(d->jpath, OS_RD);
-    if (!d->nofile && !(flags & DOC_NOJOURNAL) && st.size >= SAY_BYTES)
+    if (moment())
+        return GE_CANCEL;
+    if (!d->nofile && !(flags & DOC_NOJOURNAL) &&
+        (st.size >= SAY_BYTES || doc_from != NULL))
         load_all = st.size;
     rc = load_file(d, d->locked ? &d->file : f >= 0 ? &id : NULL);
     load_all = 0;
@@ -1172,6 +1225,8 @@ static int open_named(Doc *d, const char *path, int flags, DocOpenInfo *info)
         return rc;
     if (os_names_83() && !d->nofile)
         doc_tidy(path, d->jpath, &d->file);
+    if (moment())
+        return GE_CANCEL;
     rc = attach_journal(d, flags, info);
     if (rc == GE_PERM && !info->recovered) {
         /* The journal, or the directory, is someone else's: changes could
@@ -1425,6 +1480,8 @@ static int put_names(Doc *d)
         n = (u16)gus_vput(b, (u32)d->names_done);
         n = (u16)(n + gus_vput(b + n, len));
         memcpy(b + n, s, len);
+        if (d->names_done == 0)
+            d->names_at = doc_journal_end(d);
         rc = jr_append(&d->j, JR_WORD, 0, d->rev, d->clock, d->author, b,
                        (u16)(n + len));
         if (rc == GE_OK)
@@ -1458,7 +1515,7 @@ static int perform(Doc *d, const u8 *op, u16 n, int spare, int jflags,
     doc_busy = 1;
     if (d->take != NULL)
         doc_take_room(d, n, spare);
-    rc = d->type->apply(d->model, op, n);
+    rc = d->served && d->read_only ? GE_NOMEM : d->type->apply(d->model, op, n);
     if (rc == GE_OK && d->j.f >= 0) {
         rc = put_names(d);
         if (rc == GE_OK)
@@ -1944,7 +2001,8 @@ void doc_tick(Doc *d, u32 now)
     /* One thing at a time; the last two are what opening leaves on DOS. */
     if (d->paused && (!d->work || (d->point != 0 && d->job == NULL &&
                                    (d->stuck || d->save_err != GE_OK)))) {
-        if (d->ops_since - d->side_ops > doc_side_ops && doc_modified(d)) {
+        if (d->ops_since - d->side_ops > doc_side_ops && doc_modified(d) &&
+            !d->read_only) {
             if (may_work(d))
                 doc_side_begin(d);
         } else if (d->lock_new) {

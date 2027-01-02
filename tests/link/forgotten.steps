@@ -1,0 +1,9 @@
+# Away while 32 others come, each with a copy of his own.
+login 0
+open 0 one.gw
+write 0 before
+send 0
+quiet
+cut 0
+wait 600000
+unknown-back 0

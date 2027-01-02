@@ -1,0 +1,24 @@
+  File  View  Tools  Window  Help
+################################### GUS Desk ###################################
+ Saturday, N-N-N                    GUS N.N.N-dev                    chris
+
+ Recent documents                        Today
+ (none)                                  (none)
+
+
+               ################# Shared Library #################
+               #                                                ###
+               #  The server mill prepares N.gw: N%      ###
+               #  #######################################   N%  ###
+               #                                                ###
+               #                  Esc cancels                   ###
+               ####################################################
+                 ##################################################
+
+
+
+
+
+################################################################################
+ [Write] [Calc] [Notes] [Cards] [Cal] [Show] [Plan] [Term] [Files] [Settings]
+ Write: letters, reports and other texts         Enter Open  PFN Menu  PFN Help

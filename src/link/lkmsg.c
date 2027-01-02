@@ -561,9 +561,12 @@ static void doc(Io *c, int kind, LkDoc *d)
     case LK_CATCHUP:
         num(c, &d->seq);
         upto(c, &d->form, 0, 2);
+        num(c, &d->most);
         break;
     case LK_REMOTE:
-        slot(c, &d->slot);
+        /* NOBODY: who made it has lost his number to somebody else. */
+        byte(c, &d->slot);
+        must(c, d->slot < DOC_SRV_CLIENTS || d->slot == LK_NOBODY);
         num(c, &d->seq);
         list(c, &d->ops);
         list(c, &d->names);
@@ -579,6 +582,9 @@ static void doc(Io *c, int kind, LkDoc *d)
         must(c, d->slot < DOC_SRV_CLIENTS || d->slot == LK_NOBODY);
         break;
     case LK_STALE:
+        num(c, &d->seq);
+        byte(c, &d->why);
+        break;
     case LK_JOINED:
         num(c, &d->seq);
         break;
@@ -820,6 +826,7 @@ void lk_doc_put(LkMsg *m, const DocMsg *d, int channel, int at)
     k->rev = d->rev;
     k->seq = d->seq;
     k->sum = d->sum;
+    k->most = d->most;
     k->slot = (u8)at;
     k->why = d->why > 0 ? LK_WHY_REFUSE : LK_CODE(d->why);
     point(&k->ops, &d->ops);
@@ -854,6 +861,7 @@ int lk_doc_get(DocMsg *d, const LkMsg *m, const char *who)
     d->rev = k->rev;
     d->seq = k->seq;
     d->sum = k->sum;
+    d->most = k->most;
     d->why = k->why == LK_WHY_REFUSE ? DOC_XF_REFUSE : LK_RC(k->why);
     rc = keep(&d->ops, &k->ops);
     if (rc == GE_OK)

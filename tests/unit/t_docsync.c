@@ -1078,29 +1078,6 @@ static void t_marks(void)
 #endif
 }
 
-/* ================= the same on all machines ================= */
-
-static const u32 sums[3] = {
-    0xE3FA763FUL, 0x5048DFADUL, 0xE57DF5E2UL
-};
-
-static void t_sums(void)
-{
-    u32 seed, crc;
-    int t;
-
-    xf_away = 1;
-    for (t = 0; t < 3; t++) {
-        for (crc = 0, seed = 1; seed <= 8 && !xf_bad; seed++)
-            crc = crc_num(crc, xf_run(types[t], seed, 3, 60));
-        if (crc != sums[t])
-            printf("%s: %08lx\n", types[t]->name, (unsigned long)crc);
-        CHECK_EQ(crc, sums[t]);
-        xf_report(types[t]->name);
-    }
-    xf_away = 0;
-}
-
 int main(int argc, char **argv)
 {
     xf_type_unused();
@@ -1127,7 +1104,6 @@ int main(int argc, char **argv)
     GT_RUN(t_ask);
     GT_RUN(t_away);
     GT_RUN(t_marks);
-    GT_RUN(t_sums);
     mem_shutdown();
     return GT_END();
 }

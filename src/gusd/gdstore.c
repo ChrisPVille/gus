@@ -178,25 +178,20 @@ int gd_path(char *buf, const char *name)
     return os_path_join(buf, GUS_PATH_MAX, gd.dir, name);
 }
 
-/* A file of text in memory, for gd_put(). */
-typedef struct Text {
+/* The file that is being written. */
+static struct {
     IoWr w;
     OsFile f;
     char path[GUS_PATH_MAX], tmp[GUS_PATH_MAX];
     u8 buf[512];
-} Text;
+} text;
 
-static Text text;
-
-static int put_begin(const char *name)
+int gd_put_begin(const char *path, IoWr **w)
 {
-    int rc = gd_path(text.path, name);
-
-    if (rc == GE_OK && gus_fmt(text.tmp, sizeof text.tmp, "%s.new", text.path) >=
-                           sizeof text.tmp)
-        rc = GE_TOOBIG;
-    if (rc != GE_OK)
-        return rc;
+    *w = &text.w;
+    (void)gus_strlcpy(text.path, path, sizeof text.path);
+    if (gus_fmt(text.tmp, sizeof text.tmp, "%s.new", path) >= sizeof text.tmp)
+        return GE_TOOBIG;
     text.f = os_open(text.tmp, OS_WR | OS_CREATE | OS_TRUNC);
     if (text.f < 0)
         return text.f;
@@ -204,7 +199,16 @@ static int put_begin(const char *name)
     return GE_OK;
 }
 
-static int put_end(void)
+static int put_begin(const char *name)
+{
+    char path[GUS_PATH_MAX];
+    IoWr *w;
+    int rc = gd_path(path, name);
+
+    return rc == GE_OK ? gd_put_begin(path, &w) : rc;
+}
+
+int gd_put_end(void)
 {
     int rc = io_flush(&text.w), rc2 = os_close_sync(text.f);
 
@@ -212,21 +216,20 @@ static int put_end(void)
         rc = rc2;
     if (rc == GE_OK)
         rc = os_rename(text.tmp, text.path);
-    if (rc != GE_OK)
+    if (rc != GE_OK) {
         (void)os_remove(text.tmp);
-    return rc;
+        return rc;
+    }
+    /* It counts only when it has its name for good: what it says is told to clients. */
+    text.path[os_path_base(text.path) - text.path] = '\0';
+    return os_srv_dir_sync(text.path);
 }
 
 static IoRd rd;
 static u8 rdbuf[1024];
 
-static int get_begin(const char *name, OsFile *f)
+int gd_get_begin(const char *path, OsFile *f)
 {
-    char path[GUS_PATH_MAX];
-    int rc = gd_path(path, name);
-
-    if (rc != GE_OK)
-        return rc;
     *f = os_open(path, OS_RD);
     if (*f < 0)
         return *f;
@@ -234,9 +237,15 @@ static int get_begin(const char *name, OsFile *f)
     return GE_OK;
 }
 
-/* The next line that says something, its word ended; *v: what follows. Returns 1, or
- * 0 at the end, or an error. */
-static int get_line(char *line, u16 size, char **v, u16 *no)
+static int get_begin(const char *name, OsFile *f)
+{
+    char path[GUS_PATH_MAX];
+    const int rc = gd_path(path, name);
+
+    return rc == GE_OK ? gd_get_begin(path, f) : rc;
+}
+
+int gd_get_line(char *line, u16 size, char **v, u16 *no)
 {
     char *p;
     i16 n;
@@ -328,7 +337,7 @@ static int read_conf(char *why, u16 size)
 
     defaults(&s);
     if (rc == GE_OK) {
-        while ((k = get_line(line, sizeof line, &v, &no)) > 0)
+        while ((k = gd_get_line(line, sizeof line, &v, &no)) > 0)
             if (!set_word(&s, line, v)) {
                 k = GE_FORMAT;
                 break;
@@ -372,7 +381,7 @@ static int write_number(void)
     (void)gus_fmt((char *)rdbuf, sizeof rdbuf, "\nnext %lu\n",
                   (unsigned long)gd.next);
     io_puts(&text.w, (char *)rdbuf);
-    return put_end();
+    return gd_put_end();
 }
 
 static int nibble(int c)
@@ -390,7 +399,7 @@ static int read_number(void)
 
     if (rc != GE_OK)
         return rc;
-    while ((rc = get_line(line, sizeof line, &v, &no)) > 0) {
+    while ((rc = gd_get_line(line, sizeof line, &v, &no)) > 0) {
         if (strcmp(line, "%gus") == 0)
             got |= strcmp(v, "store 1") == 0 ? 1 : 0;
         else if (strcmp(line, "number") == 0 && strlen(v) == 16) {
@@ -552,7 +561,7 @@ int gd_store_make(const char *pass, u16 n)
         rc = put_begin("gusd.conf");
     if (rc == GE_OK) {
         io_puts(&text.w, conf);
-        rc = put_end();
+        rc = gd_put_end();
     }
     b = (LkB2s *)mem_palloc(sizeof *b);
     if (rc == GE_OK && b == NULL)
@@ -622,7 +631,7 @@ static int read_index(void)
     gd.nentries = 0;
     if (rc != GE_OK)
         return rc == GE_NOTFOUND ? GE_OK : rc;
-    while ((rc = get_line(line, sizeof line, &v, &no)) > 0)
+    while ((rc = gd_get_line(line, sizeof line, &v, &no)) > 0)
         if (number(line, GD_FIRST, 0x7FFFFFFFL, &x) && (u32)x < gd.next &&
             gd_entry((u32)x) == NULL &&
             lk_name_ok((const u8 *)v, (u16)strlen(v)) && entry_named(v) == NULL)
@@ -645,7 +654,7 @@ static int write_index(void)
                       (unsigned long)gd.entry[i].no, gd.entry[i].name);
         io_puts(&text.w, line);
     }
-    return put_end();
+    return gd_put_end();
 }
 
 /* Gives the new ones their numbers in the order of their names, whatever order the

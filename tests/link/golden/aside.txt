@@ -3,7 +3,7 @@
 Minutes of the meeting                                                         ^
                                                                                #
 Present:                                                                       #
-Decided: alone                                                                 #
+Decided: first and then alone                                                  #
                                                                                #
                                                                                #
                                                                                #
@@ -21,4 +21,4 @@ Decided: alone                                                                 #
                                                                                #
                                                                                #
                                                                                v
- YOUR COPY IS NOW 00000004-1.gw. 00000004.gw comes anew from the server
+ THE SERVER LOST ITS LAST SECONDS. Your copy is kept as 00000004-1.gw

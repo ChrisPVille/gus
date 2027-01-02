@@ -226,6 +226,10 @@ typedef struct DocCo {
      * called only where they have something to do: DOC_LOOK_*, or GE_FORMAT, also
      * for one that is not bare. NULL: nothing is known. */
     int (*look)(const u8 *op, u16 n);
+    /* DocType.checksum in steps of about `most` characters. *at and *sum are 0 before
+     * the first; GE_BUSY: there is more, GE_OK: *sum is it. Nothing may change the
+     * model between two. NULL: it is quick, or there is nothing like that. */
+    int (*sum_some)(void *model, u32 *at, u32 *sum, u16 most);
 } DocCo;
 #define DOC_LOOK_WORDS 1    /* words() */
 #define DOC_LOOK_MODEL 2    /* whole() and clash() */

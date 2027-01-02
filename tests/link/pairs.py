@@ -10,7 +10,7 @@ Each session has a terminal, a home and a shelf of its own; gusd and the session
 one clock that the rig holds (tools/rig/vpty.py), so what is on the last line at a moment
 is the same each time. The screens of tests/link/golden are compared letter for letter.
 """
-import difflib, glob, multiprocessing, os, re, sys, time
+import difflib, glob, multiprocessing, os, re, shutil, signal, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -234,6 +234,51 @@ def lost(leg):
     need("Present: Ann" in out and "Decided: alone" in out, out)
 
 
+def written(s):
+    """The text on the screen, its lines one after the other."""
+    return "".join(s.screen.row(y)[:79].rstrip() for y in range(2, 22))
+
+
+def away(leg):
+    """So long away that the others' changes are not taken one by one: they are merged, and
+    he hears what became of his."""
+    ann, bob = two(leg)
+    leg.line("cut")
+    bob.until("DOES NOT ANSWER")
+    bob.keys([DOWN, DOWN, DOWN, END] + list(" alone"))
+    bob.until("OFFLINE")
+    ann.keys([DOWN, DOWN, END])
+    for i in range(300):
+        ann.line.put(b"abcdefghi "[i % 10:i % 10 + 1])
+        ann.go(0.5)
+    ann.state("Shared")
+    leg.line("open")
+    bob.until("of yours", 60)
+    bob.golden("merged", [23], True)
+    for s in ann, bob:
+        s.until("Decided: alone", 60)
+        s.until(smoke.State("Shared"))
+    # Now she takes away what he works in, and much of his waits.
+    leg.line("cut")
+    bob.until("DOES NOT ANSWER")
+    bob.state("OFFLINE")
+    for i in range(8):
+        bob.keys([END] + list("more%d" % i) + ["\x1b[H"] + list("less%d" % i), 1)
+    ann.keys([DOWN, END] + ["\x7f"] * 15, 1)
+    for i in range(280):
+        ann.line.put(b"z")
+        ann.go(0.5)
+    ann.state("Shared")
+    leg.line("open")
+    for s in bob, ann:
+        s.until(lambda: all(w in written(s) for w in ("more7", "less7", "zzz")), 60)
+        s.until(smoke.State("Shared"))
+    need(written(ann) == written(bob), "%s\n%s" % (ann.screen, bob.screen))
+    ann.quit()
+    bob.quit()
+    leg.stop()
+
+
 def sending(leg):
     """What is typed does not get through for a while; then a lot comes at once."""
     ann, bob = two(leg)
@@ -300,37 +345,176 @@ def slow(leg):
     leg.stop()
 
 
-def restart(leg):
-    """gusd is stopped and started. It does not remember yet who had what (step L7), so
-    what was written without it goes into a copy, and the shared one comes anew."""
+def asides(s):
+    """The copies that were put aside."""
+    return sorted(glob.glob(os.path.join(s.home, "**", "0*-*.gw"), recursive=True))
+
+
+def restart(leg, dies=False):
+    """gusd is stopped and started. It knows who had what: nobody gets another copy, and what
+    was written without it goes there."""
     ann, bob = two(leg)
-    leg.stop()
+    bob.keys([DOWN, DOWN, DOWN, END] + list(" before"))
+    ann.until("Decided: before")
+    leg.stop(signal.SIGKILL if dies else signal.SIGTERM)
     for s in ann, bob:
         s.until("DOES NOT ANSWER")
-    bob.keys([DOWN, DOWN, DOWN, END] + list(" alone"))
+    bob.keys(" alone")
     bob.until("OFFLINE")
     leg.start()
-    bob.until("YOUR COPY IS NOW", 60)
+    bob.until("is back", 60)
+    if not dies:
+        bob.golden("back-restart", [23])
+    for s in ann, bob:
+        s.until("Decided: before alone", 60)
+        s.until(smoke.State("Shared"))
+    ann.keys([DOWN, DOWN, END] + list(" Ann"))
+    bob.until("Present: Ann")
+    for s in ann, bob:
+        with open(s.shelf("*.gw.gk")[0]) as f:
+            need("\nepoch %d\n" % (2 if dies else 1) in f.read(), "the link file of " + s.who)
+        need(b"YOUR COPY" not in s.raw and b"has come anew" not in s.raw, s.who + " got another copy")
+    # His session goes with its terminal while there is work that gusd does not have, and gusd
+    # dies, too.
+    leg.stop(signal.SIGKILL if dies else signal.SIGTERM)
+    bob.until("DOES NOT ANSWER")
+    bob.keys([END] + list(" too"), 8)           # so that his journal is on the disk
+    bob.line.close()
+    leg.sessions.remove(bob)
+    leg.start()
+    ann.until("is back", 60)
+    need("too" not in str(ann.screen), "where does that come from?")
+    bob = Session(leg, "bob", *bob.shelf("0*.gw"))
+    bob.until("GUS ended without saving")
+    bob.keys(["\r"])
+    bob.until("Decided: before alone")
+    ann.until(" too", 60)
+    bob.state("Shared")
+    text = [l for l in str(ann.screen).split("\n") if " too" in l]
+    need(len(text) == 1 and text[0].count("too") == 1, str(ann.screen))
+    ann.quit()
+    bob.quit()
+    leg.stop()
+    need(not asides(ann) and not asides(bob), "a copy was put aside")
+    out = leg.opens("write", "minutes.gw")
+    need("before alone" in out and out.count(" too") == 1, out)
+
+
+def killed(leg):
+    """The same when it dies: a new epoch, and nothing is lost of what it had taken."""
+    restart(leg, True)
+
+
+def set_back(leg):
+    """gusd dies, and its disk has what was there a while ago, as after a power failure."""
+    ann, bob = two(leg)
+    bob.keys([DOWN, DOWN, DOWN, END] + list(" first"))
+    ann.until("Decided: first")
+    bob.go(8)                                   # its journal is on the disk
+    was = leg.store + ".was"
+    shutil.copytree(leg.store, was, ignore=lambda d, names: [n for n in names if n in ("sock", "gusd.pid")])
+    bob.keys(" and then")
+    ann.until("first and then")
+    bob.state("Shared")
+    leg.stop(signal.SIGKILL)
+    for s in ann, bob:
+        s.until("DOES NOT ANSWER")
+    bob.keys(" alone")
+    bob.until("OFFLINE")
+    shutil.rmtree(leg.store)
+    os.rename(was, leg.store)
+    return ann, bob
+
+
+def behind(leg):
+    """gusd lost its last seconds: what each of them has is kept beside the document, which
+    comes anew."""
+    ann, bob = set_back(leg)
+    leg.start()
+    bob.until("LOST ITS LAST SECONDS", 60)
     bob.golden("aside")
     bob.state("COPY")
     bob.keys(["\x1bw", "n"])            # the other window
     bob.until(" 00000004.gw ")
+    bob.until("Decided: first ")
     bob.state("Shared")
-    # She had nothing of her own: the same window, with what the server has.
-    ann.until(lambda: b"has come anew" in ann.raw, 60)
+    need("and then" not in str(bob.screen), str(bob.screen))
+    # She has words of his that gusd does not have.
+    ann.until(lambda: b"LOST ITS LAST SECONDS" in ann.raw, 60)
+    ann.keys(["\x1bw", "n"])
     ann.state("Shared")
     ann.keys([DOWN, DOWN, END] + list(" Ann"))
     bob.until("Present: Ann")
     ann.quit()
     bob.quit()
     leg.stop()
-    need("alone" not in leg.opens("write", "minutes.gw"), "it came without being asked for")
-    mine = [f for f in glob.glob(os.path.join(bob.home, "**", "*-1.gw"), recursive=True)]
-    need(len(mine) == 1, str(mine))
-    need(not glob.glob(os.path.join(ann.home, "**", "*-1.gw"), recursive=True), "she has a copy, too")
-    r = leg.tool("gus", "write", "--export", "txt", "-o", os.path.join(leg.dir, "mine.txt"), mine[0])
-    with open(os.path.join(leg.dir, "mine.txt")) as f:
-        need("alone" in f.read(), "his work is not in " + mine[0])
+    out = leg.opens("write", "minutes.gw")
+    need("and then" not in out and "first" in out, out)
+    for s, want in (ann, "first and then"), (bob, "first and then alone"):
+        mine = asides(s)
+        need(len(mine) == 1, "%s has %s" % (s.who, mine))
+        r = leg.tool("gus", "write", "--export", "txt", "-o", os.path.join(leg.dir, s.who + ".txt"), mine[0])
+        with open(os.path.join(leg.dir, s.who + ".txt")) as f:
+            got = f.read()
+        need(r.returncode == 0 and "Decided: " + want + "\n" in got, got)
+
+
+def breaks(leg):
+    """The same, and the line breaks while the new copy comes: the old one stays, he works on
+    in it, and hears how far the new one is."""
+    lines = text.lines
+    text.lines = lines + "".join("%d. A line that says nothing at all about what was decided.\n" % i
+                                 for i in range(1500))
+    try:
+        ann, bob = set_back(leg)
+    finally:
+        text.lines = lines
+    ann.quit()
+    leg.line(5000)
+    leg.start()
+    bob.until(lambda: re.search(r"00000004.gw from mill: (\d+) of ", bob.last()) and
+              int(re.search(r"from mill: (\d+) of ", bob.last()).group(1)) >= 20, 90)
+    bob.golden("anew", [23], True)
+    bob.keys(" still")
+    bob.until("and then alone still")
+    need(len(bob.shelf("*.gwt")) == 1, str(bob.shelf()))
+    leg.line("cut")
+    bob.go(8)
+    bob.keys("!")
+    bob.until("alone still!")
+    need(not bob.shelf("*.gwt") and not asides(bob), str(bob.shelf()))
+    leg.line("open")
+    bob.until("LOST ITS LAST SECONDS", 90)
+    bob.until("alone still!")
+    need(len(asides(bob)) == 1 and not bob.shelf("*.gwt"), str(bob.shelf()))
+    bob.quit()
+    leg.stop()
+
+
+def loading(leg):
+    """gusd reads a long document from a slow disk: who opens it sees a box, and who has it
+    open works on and hears how far that is."""
+    lines = text.lines
+    text.lines = "".join("%d. A line that says nothing at all about what was decided.\n" % i for i in range(1500))
+    text(leg, "minutes.gw")
+    text.lines = lines
+    slow = dict(G2_DISK=leg.store + ":" + os.path.join(leg.dir, "disk"), G2_SLOW="200")
+    leg.start(**slow)
+    bob = Session(leg, "bob", leg.addr())
+    bob.until(lambda: re.search(r"mill prepares 00000004.gw: [1-9]\d?%", str(bob.screen)), 60)
+    bob.golden("prepares", count=True)
+    bob.until(smoke.State("Shared"), 120)
+    leg.stop()
+    bob.until("DOES NOT ANSWER")
+    bob.keys("x")
+    leg.start(**slow)
+    bob.until("mill prepares 00000004.gw", 60)
+    bob.keys("y", 0)
+    bob.until("xy", 1)
+    bob.until("is back", 120)
+    bob.quit()
+    leg.stop()
+    need(leg.opens("write", "minutes.gw").startswith("xy"), "his work is not there")
 
 
 def again(leg):
@@ -402,8 +586,8 @@ def people(leg):
     leg.stop()
 
 
-LEGS = [("people", people), ("pair", pair), ("lost", lost), ("sending", sending), ("slow", slow),
-        ("restart", restart), ("again", again)]
+LEGS = [("people", people), ("pair", pair), ("lost", lost), ("sending", sending), ("slow", slow), ("away", away), ("restart", restart),
+        ("killed", killed), ("behind", behind), ("breaks", breaks), ("loading", loading), ("again", again)]
 
 
 def one(job):

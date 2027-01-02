@@ -325,7 +325,7 @@ static int xf_sv_fits(void *ctx, u16 ops, u16 names, u16 notes)
     return xf_fits == NULL ? 1 : xf_fits(ops, names, notes);
 }
 
-static const DocSrvHost xf_sv_host = { xf_sv_send, xf_sv_may, xf_sv_fits };
+static const DocSrvHost xf_sv_host = { xf_sv_send, xf_sv_may, xf_sv_fits, NULL };
 
 /* ================= a session ================= */
 
@@ -820,6 +820,36 @@ static void xf_stage(int c)
     }
 }
 
+typedef struct XfPlace {
+    u32 rev, off;
+} XfPlace;
+
+static int xf_place(void *ctx, u32 rev, u32 off)
+{
+    XfPlace *p = (XfPlace *)ctx;
+
+    p->rev = rev;
+    p->off = off;
+    return GE_OK;
+}
+
+/* Serves xf_d again from its journal alone, as far back as there are numbers in it.
+ * It is told who the clients are, and not what they have sent. */
+static int xf_resume(int n)
+{
+    DocSrvSlot slot[XF_CLIENTS];
+    XfPlace p;
+    int c, rc;
+
+    memset(slot, 0, sizeof slot);
+    for (c = 0; c < n; c++)
+        slot[c].name = xf_name[c];
+    memset(&p, 0, sizeof p);
+    rc = doc_srv_places(xf_d, 65535U, xf_place, &p);
+    return rc == GE_OK ? doc_srv_resume(&xf_s, xf_d, &xf_sv_host, NULL, p.rev, p.off,
+                                        slot, n) : rc;
+}
+
 /* The server starts again, and has all that it has told. */
 static void xf_restart(void)
 {
@@ -840,8 +870,10 @@ static void xf_restart(void)
     xf_d = xf_again(xf_d, xf_d->j.size);
     if (xf_d != NULL && xf->type->checksum(doc_model(xf_d)) != sum)
         xf_fail("the server has another document after its start", -1, 0);
-    rc = xf_d == NULL ? GE_IO
-                      : doc_srv_open(&xf_s, xf_d, &xf_sv_host, NULL, rev);
+    rc = xf_d == NULL ? GE_IO : xf_resume(xf_n);
+    if (rc == GE_OK && doc_srv_rev(xf_s) != rev)
+        xf_fail("the server has another revision after its start", -1,
+                (long)doc_srv_rev(xf_s));
     if (rc != GE_OK)
         xf_fail("the server does not start", -1, rc);
 }

@@ -106,6 +106,19 @@ int os_srv_searchable(const char *dir)
     return chmod(dir, 0711) == 0 ? GE_OK : errno == ENOENT ? GE_NOTFOUND : GE_PERM;
 }
 
+int os_srv_dir_sync(const char *dir)
+{
+    const int f = open(dir, O_RDONLY | O_CLOEXEC);
+    int bad;
+
+    if (f < 0)
+        return GE_IO;
+    /* EINVAL: a file system that has no such thing. */
+    bad = fsync(f) != 0 && errno != EINVAL;
+    close(f);
+    return bad ? GE_IO : GE_OK;
+}
+
 u32 os_srv_uid(void)
 {
     return (u32)geteuid();

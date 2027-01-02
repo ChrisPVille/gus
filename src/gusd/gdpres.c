@@ -90,7 +90,9 @@ void gd_who_tell(const GdDoc *g, int slot, int here)
 
     for (i = 0; i < DOC_SRV_CLIENTS; i++) {
         s = &g->slot[i];
-        if (i != slot && s->link != NULL)
+        /* Who still waits for OPENED hears of all of them after that. */
+        if (i != slot && s->link != NULL &&
+            s->link->ch[s->channel]->state != GD_C_WAIT)
             who(g, slot, here, s->link, s->channel);
     }
 }

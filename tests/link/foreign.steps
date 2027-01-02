@@ -1,0 +1,15 @@
+# Somebody changes the text on the server's machine while they are away. He who has made
+# no change himself is known by nothing in the journal.
+login 0
+login 1
+open 0 one.gw
+open 1 one.gw
+write 0 before
+send 0
+quiet
+same
+cut 0
+cut 1
+wait 100000
+unknown-back 1
+unknown-back 0

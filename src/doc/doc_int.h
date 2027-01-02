@@ -170,6 +170,8 @@ int jr_brief(JrReader *jr, JrEntry *e);
 /* As jr_brief, but takes the CRC of an OP or SERVER entry for granted, and gives
  * only its kind and place. For counting: quick. */
 int jr_skim(JrReader *jr, JrEntry *e);
+/* The next entry; an operation is passed over as by jr_skim(). */
+int jr_pass(JrReader *jr, JrEntry *e);
 
 /* Finds the next SNAPSHOT of the present state at or after offset *off: where
  * to go on behind damage. GE_NOTFOUND. */
@@ -234,6 +236,7 @@ struct Doc {
     u8 lock_new;            /* DOS: the lock file was not forced to disk */
     FileId file;
     u32 hist_max;           /* bytes a journal may have when it is closed */
+    u32 names_at;           /* where the first of them lies, 0: there is none */
     int names_done;         /* so many are in the journal after the last
                              * SNAPSHOT or RECOVER */
     u32 snap_end;           /* offset of the state of the file on disk: that
@@ -356,6 +359,8 @@ int doc_file_id(const char *path, FileId *id);
 int doc_same_file(const FileId *x, const FileId *y);
 /* Gives a name the number it had when the operations were made. */
 int doc_set_word(Doc *d, const JrEntry *e);
+struct DocSrvFrom;
+extern const struct DocSrvFrom *doc_from;   /* doc_srv_load() is at work */
 /* Applies the OP entries of [off, end) of the journal f to the model, and
  * counts them in *done. expect: how many there will be, for the progress. On
  * an entry the model refuses *stop is its offset. */

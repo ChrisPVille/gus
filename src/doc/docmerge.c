@@ -381,16 +381,19 @@ int doc_beside(char *buf, u16 size, const char *path)
 }
 
 /* The name for a copy of the document. One without a name gets that of its type, in
- * the home directory. */
+ * the home directory; one of the shelf goes to the user's documents, where he finds it. */
 static int copy_name(Doc *d, char *buf, u16 size)
 {
     char dir[GUS_PATH_MAX], name[GUS_PATH_MAX];
     int rc;
 
-    if (*doc_path(d))
+    if (*doc_path(d) && !doc_share(d))
         return doc_beside(buf, size, doc_path(d));
-    gus_fmt(name, 40, "%.20s.%.8s", d->type->name, d->type->ext);
-    rc = os_dir_home(dir, sizeof dir);
+    if (*doc_path(d))
+        (void)gus_strlcpy(name, os_path_base(doc_path(d)), sizeof name);
+    else
+        gus_fmt(name, 40, "%.20s.%.8s", d->type->name, d->type->ext);
+    rc = doc_share(d) ? os_dir_data(dir, sizeof dir) : os_dir_home(dir, sizeof dir);
     if (rc == GE_OK)
         rc = os_path_join(buf, size, dir, name);
     gus_strlcpy(name, buf, sizeof name);

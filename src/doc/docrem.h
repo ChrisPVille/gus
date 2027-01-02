@@ -32,10 +32,15 @@ typedef struct DocRemTold {
 #define DOC_RT_SHUT 4           /* the server does not serve it (any more): rc */
 #define DOC_RT_REFUSED 5        /* it does not let him in: rc. No more tries */
 #define DOC_RT_ALONE 6          /* it cannot be attached: rc */
+#define DOC_RT_SERVED 7         /* after SHUT: the server serves it again */
+#define DOC_RT_LOADING 8        /* the server reads or writes it first, a of b, while he
+                                 * works */
+#define DOC_RT_ANEW 9           /* a copy that takes its place comes: a of b bytes */
 
 typedef struct DocRemHost {
     void (*tell)(void *ctx, Doc *d, const DocTold *t);  /* DocHost.tell */
     void (*told)(const DocRemTold *t);
+    int (*ask)(void *ctx, Doc *d, const DocAsk *a);     /* DocHost.ask; or NULL */
 } DocRemHost;
 
 void doc_rem_begin(const DocRemHost *h);
@@ -59,7 +64,8 @@ void doc_rem_wait(u16 ms);
 void doc_rem_offline(int on);
 int doc_rem_is_offline(void);
 
-/* A document that has just been opened is catching up: 1, and a of b changes. */
+/* A document that has just been opened is catching up: 1, and a of b changes. 2: the
+ * server is reading or writing it first, and has done a of b. */
 int doc_rem_joining(const char **name, u32 *a, u32 *b);
 
 /* ---- getting a document from a server ---- */
@@ -67,6 +73,8 @@ typedef struct DocRemGet {
     const char *server;         /* or "" while it is not known */
     const char *name;
     u32 done, size;             /* bytes; 0: nothing is known yet */
+    u32 part, of;               /* the server reads or writes it first; of 0: it does
+                                 * not */
     char path[GUS_PATH_MAX];    /* when it is there: to be opened */
 } DocRemGet;
 /* Document `no` with the extension ext of the server at that address. GE_BUSY: one is
@@ -79,16 +87,21 @@ int doc_rem_got(DocRemGet *g);
 void doc_rem_get_end(void);
 
 /* ---- a copy that cannot go on ----
- * NULL, or a document that is to be put aside and fetched anew: the server has nothing
- * to join it to, or the two have become different. */
+ * The server has nothing to join it to, or the two have become different. Another copy is
+ * fetched beside it, and meanwhile he works on. When that is whole, doc_rem_lost() gives
+ * the document, which is then to be put aside; until doc_rem_fetch() the old copy and its
+ * journal are as they were, whatever happens. NULL: there is none. */
 Doc *doc_rem_lost(void);
+/* LK_THEN_LOST: the server has lost the last seconds before it stopped; LK_THEN_UNKNOWN: it
+ * does not know this copy any more; else 0. Before one of the next two. */
+int doc_rem_why(Doc *d);
 /* 1: nothing in it is only here. It can be closed as any other, without a word, and is
  * there again after doc_rem_fetch(). 0: doc_rem_aside(). */
 int doc_rem_renew(Doc *d);
 int doc_rem_has(const char *path);      /* a document that is open has this path */
 /* Takes it off the server: it is an ordinary document from now on, and has to be saved
- * elsewhere. After that doc_rem_fetch() removes what lies on the shelf and begins to
- * get it as doc_rem_get() does. */
+ * elsewhere. After that doc_rem_fetch() gives the new copy its name, and doc_rem_got() the
+ * path to open. If it cannot be saved: doc_rem_get_end(). */
 void doc_rem_aside(Doc *d);
 int doc_rem_fetch(void);
 
