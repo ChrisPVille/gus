@@ -100,7 +100,9 @@ typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
   goes through `emit` and not into one buffer.
 - `DOC_XF_REFUSE` is a positive value. A refusal is an answer, not a failure.
 - The function uses no heap and no static data. Its automatic variables stay
-  under 300 bytes. Its working memory is `x->work`, `x->room` bytes for both
+  under 300 bytes. (That of the text has more: about 360 in the deepest nest of
+  calls, while it moves the range of a comment. On the 68010 its frame is 420
+  bytes and what it calls needs some 350 more, saved registers included.) Its working memory is `x->work`, `x->room` bytes for both
   sides together. If that is not enough it returns `GE_TOOBIG`.
 - On a refusal or an error `note` may already have been called. The caller
   discards those notes.
@@ -205,7 +207,16 @@ exists.
 Notes.
 
 - **The tie.** Two insertions at one position: the earlier in the server's
-  order stands to the left. There is no other tie in the walk.
+  order stands to the left, with one exception. If only the later one joins an
+  insertion suggested in front of it (`TXA_SUG_INS`, or `TXP_SUG_INS` on a
+  paragraph mark), it stands to the left. Without this the replicas differ: the
+  range of a suggestion that ends at that place grows over the joining text
+  only if nothing stands between, and that would be so on one replica and not on
+  the other. Neither operation names the suggestion, so 1.5.4 does not help.
+  The random pairs of `t_txxf.c` fail without it.
+- **Style bits** are always set all eight at once, so the rule bit by bit wins or
+  loses a style as one. The code has no special case: with a mask that has only
+  some of them, "as one" would not converge.
 - **Delete against delete** is not a conflict and nobody is told.
 - **Text typed into a range that someone deletes** survives. It stands where the
   deleted range was.
@@ -217,9 +228,11 @@ Notes.
   says.
 - **Length.** A result can be longer than its input, by a few bytes for each
   place where it is cut around the other one's insertion. If it does not fit
-  `TX_OP_MAX`, it is emitted as two or more operations. The cut is made between
-  components. Each further piece starts with a `RETAIN` to its first place in
-  the text as the pieces before it left it.
+  `TX_OP_MAX`, or half of the work that there is, it is emitted as two or more
+  operations. The cut is made between components, or inside a long insertion.
+  Each further piece starts with a `RETAIN` to its first place in the text as
+  the pieces before it left it, and has `DOC_JOIN`. The keyed components stand
+  behind all of the walk, in the last pieces.
 
 #### 1.5.3 The keyed components
 
@@ -240,7 +253,22 @@ deleted stretch goes to its start, and an empty range stays where it is. For
 the joining rule the transform must know whether the comment is a suggested
 insertion. It asks `kind_of`. The kind of a comment never changes after it is
 made. If the comment is made by the other operation itself, its flags are in
-that operation's CMT value.
+that operation's CMT value. In lists, a comment can be made by an operation
+further ahead in one of them: then neither the two operations at hand nor the
+document say what it is. So `kind_of` has to answer for the comments of the
+document and for those that either list makes (`tx_op_cmt_flags()` looks at one
+operation). The random lists of `t_txxf.c` fail if it knows the document only.
+
+What the table does not say:
+
+- A CMT without a value takes the comment out. If the later one does, the earlier
+  one's component is dropped. If the earlier one does and the later sets a value,
+  the comment is there again, with the later one's value and range. If the
+  earlier one does and the later sets only the range, the comment stays out and
+  the ANCHOR is dropped.
+- If one operation has several components about one comment or property, what
+  they come to together counts, and one component is written.
+- A reply has no range of its own. Nothing is added for it under 1.5.4.
 
 #### 1.5.4 Ranges that deletions touch: a change to the bare form
 
@@ -260,7 +288,12 @@ co-editing is:
    touches a range if `s <= from <= e` or `s <= to <= e`. With "inside only"
    the model still fails in 5 of 100 pairs. The implementer must check
    `tx_cmts_mark` and `mark_ends` in `txcmt.c` against this and widen them if
-   they are narrower.
+   they are narrower. *Checked:* both are inclusive, with one exception that
+   has to stay for a document that is not shared: when the last characters of a
+   suggested insertion are taken back, its end is not recorded, so that typing
+   and Backspace stay cheap and can be joined. `tx_doc_share(d, 1)` turns the
+   exception off. It has to be called when a document is attached, before the
+   first operation that goes to others.
 3. **After a transform the rule must hold again.** If `b` sets the range of a
    comment (CMT or ANCHOR) and `a` does not name that comment, then `a'` gets
    an ANCHOR for it when a deletion of `a'` touches the range `b` set. The
@@ -285,7 +318,8 @@ shared state:
   and writes its numbers into the operation before it completes and applies it.
   The style number is the low byte of an attribute word and is below 96, so
   it fits the first byte of the varint and the rewrite does not change a
-  length. The implementer must confirm this against `gus_vput`.
+  length. Confirmed: `gus_vput` writes the low seven bits first, and bit 7 of a
+  style number is never set. `tx_op_styles()` serves both directions.
 - The transform copies masks and values and never reads a style number, so it
   can run on operations of either numbering. The server keeps its own.
 - The checksum uses names (section 6.3).
@@ -881,7 +915,7 @@ At the end of every session, and every 16 steps at a moment made quiet for it
 
    | Type | Covers | Leaves out, because replicas may differ |
    |---|---|---|
-   | Text | Every character and attribute word as `tx_checksum` does, but a paragraph mark's style number replaced by the CRC-16 of the style's name; every comment and suggestion by id with its range, flags, author, time and text; every property | The order of properties (summed, not chained); style numbers; `rev` |
+   | Text | Every character and attribute word as `tx_checksum` does, but a paragraph mark's style number replaced by the CRC-16 of the style's name; every comment and suggestion by id with its range, flags, author, time and text; every property | The order of properties (summed, not chained); style numbers; `rev`; suggestions that are void, which a file does not keep; the range of a reply, which has none of its own |
    | Grid | Every cell by sheet, row and column with value, look as text, and formula as code; names; column settings; properties; the order and names of sheets | Calculated values; look numbers; the order of properties |
    | Record set | Every record by id with its bytes, summed; header lines; field definitions in their order | The place of a record in the file; `rev`, `next` |
 

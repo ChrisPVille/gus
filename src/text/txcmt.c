@@ -60,6 +60,10 @@ int tx_cmt_get(const TxDoc *d, int i, TxComment *out)
     out->time = c->time;
     out->from = NOW(t, at->from);
     out->to = NOW(t, at->to);
+    /* A reply whose comment is gone: nobody has moved the numbers it has as
+     * they should be, and they can be behind every text. */
+    if (TX_REPLY(at))
+        out->from = out->to = 0;
     out->author = c->body->s;
     out->text = c->body->s + strlen(c->body->s) + 1;
     return GE_OK;

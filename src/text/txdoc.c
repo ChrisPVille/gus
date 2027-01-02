@@ -384,3 +384,123 @@ void tx_props_commit(TxDoc *d, TxProp *list)
         }
     }
 }
+
+/* ================= documents that are shared ================= */
+
+/* A paragraph mark counts with the name of its style. */
+static u32 sum_text(const TxDoc *d)
+{
+    u8 buf[48 * 3];
+    const char *name;
+    u32 pos = 0, len = tx_len(d->text), crc = 0;
+    u16 n, k, attr, id;
+
+    while (pos < len) {
+        n = tx_run(d->text, pos, buf + 96, 48, &attr);
+        pos += n;
+        if (buf[96] == '\n') {
+            id = (u16)(attr & TXP_STYLE);
+            name = tx_style_name(d, id);
+            if (name != NULL)
+                id = gus_crc16(0xFFFF, (const u8 *)name, (u16)strlen(name));
+            buf[0] = '\n';
+            gus_put16(buf + 1, (u16)(attr & ~TXP_STYLE));
+            gus_put16(buf + 3, id);
+            crc = gus_crc32(crc, buf, 5);
+            continue;
+        }
+        /* From the front on: what is written stays behind what is read. */
+        for (k = 0; k < n; k++) {
+            buf[3 * k] = buf[96 + k];
+            gus_put16(buf + 3 * k + 1, attr);
+        }
+        crc = gus_crc32(crc, buf, (u16)(3 * n));
+    }
+    return crc;
+}
+
+static u32 sum_str(u32 crc, const char *s)
+{
+    return gus_crc32(crc, (const u8 *)s, (u16)(strlen(s) + 1));
+}
+
+static u32 sum_cmts(const TxDoc *d, u32 crc)
+{
+    TxComment c;
+    u8 buf[17];
+    int i;
+
+    for (i = 0; tx_cmt_get(d, i, &c) == GE_OK; i++) {
+        if ((c.flags & TXC_SUG) && c.from == c.to)
+            continue;
+        if (c.parent != 0 && !(c.flags & TXC_SUG))
+            c.from = c.to = 0;
+        gus_put16(buf, c.id);
+        gus_put16(buf + 2, c.parent);
+        buf[4] = c.flags;
+        gus_put32(buf + 5, c.from);
+        gus_put32(buf + 9, c.to);
+        gus_put32(buf + 13, c.time);
+        crc = gus_crc32(crc, buf, sizeof buf);
+        crc = sum_str(sum_str(crc, c.author), c.text);
+    }
+    return crc;
+}
+
+u32 tx_doc_checksum(void *model)
+{
+    const TxDoc *d = (const TxDoc *)model;
+    const DocImpl *m = IMPL(d);
+    u32 sum = 0;
+    u16 i;
+    u8 buf[4];
+
+    for (i = 0; i < m->nprop; i++)
+        if (!m->prop[i]->gone && strcmp(m->prop[i]->key, "rev") != 0)
+            sum += sum_str(sum_str(0, m->prop[i]->key), m->prop[i]->value);
+    gus_put32(buf, sum);
+    return gus_crc32(sum_cmts(d, sum_text(d)), buf, sizeof buf);
+}
+
+int tx_op_styles(u8 *op, u16 n, int (*fn)(void *ctx, int id), void *ctx)
+{
+    TxScan s, in;
+    TxComp c;
+    u8 *at;
+    u32 v;
+    int rc, id, i;
+
+    s.p = op;
+    s.end = op + n;
+    while (at = op + (s.p - op), (rc = tx_comp_next(&s, &c)) > 0) {
+        if (c.tag != c.kind)
+            return GE_FORMAT;
+        if (c.kind == TXO_INSERT && c.n > 0 && c.data[0] == '\n') {
+            id = c.attr & TXP_STYLE;
+            i = 0;
+        } else if (c.kind == TXO_PATTR && (c.mask & TXP_STYLE) != 0) {
+            id = c.value & c.mask & TXP_STYLE;
+            i = 2;
+            if (id != 0 && (c.mask & TXP_STYLE) != TXP_STYLE)
+                return GE_FORMAT;       /* half a number */
+        } else {
+            continue;
+        }
+        if (id < TXS_USER)
+            continue;
+        if (id >= TXS_MAX)
+            return GE_FORMAT;
+        id = fn(ctx, id);
+        if (id < 0)
+            return id;
+        /* A number has its low seven bits in the first byte, and there are
+         * fewer styles than that. */
+        in.p = at + 1;
+        in.end = s.p;
+        for (; i > 0; i--)
+            (void)tx_scan_num(&in, &v, 0xFFFFFFFFUL);
+        at += in.p - at;
+        *at = (u8)((*at & 0x80) | id);
+    }
+    return rc;
+}

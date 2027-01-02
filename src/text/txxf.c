@@ -27,13 +27,20 @@ typedef struct Walk {
     u32 n;
     u16 mask[2], value[2];
     u8 kind[2];                 /* TXO_*, or 0: nothing */
+    struct Xf *keys;            /* to be told of the keyed components */
     int rc;
 } Walk;
 
-/* One of the two operations. */
+/* The ids of one side's comments, to be quick about those the other has not. */
+#define ID_MAP 16
 typedef struct Keys {
     const u8 *op;
     u16 n;
+    u16 first;                  /* offset of the first keyed component, or n */
+    u16 last;                   /* the id met last */
+    u8 order;                   /* 1 ids go up, 2 down, 3 neither */
+    u8 props;
+    u8 map[ID_MAP];
 } Keys;
 
 /* Receives one result and cuts it where it does not fit. */
@@ -55,22 +62,42 @@ typedef struct Xf {
     int rc;                     /* the first error */
 } Xf;
 
+static void key_seen(Xf *f, int side, const u8 *at, const TxComp *c)
+{
+    Keys *k = &f->k[side];
+    u8 order;
+
+    if (k->first == k->n)
+        k->first = (u16)(at - k->op);
+    if (c->kind == TXO_PROP) {
+        k->props = 1;
+        return;
+    }
+    order = (u8)(k->last == 0 ? 0 : c->attr > k->last ? 1
+                 : c->attr < k->last ? 2 : 3);
+    k->order |= order;
+    k->last = c->attr;
+    k->map[(c->attr >> 3) % ID_MAP] |= (u8)(1 << (c->attr & 7));
+}
+
 /* The next component of a side that is part of the walk. */
 static void side_next(Walk *w, int i)
 {
     Side *s = &w->s[i];
     TxComp c;
+    const u8 *at;
     int rc;
 
     for (;;) {
+        at = s->s.p;
         rc = tx_comp_next(&s->s, &c);
         if (rc <= 0 || c.tag != c.kind)
             break;
         if (c.kind < TXO_PROP) {
             if (c.n > 0)
                 break;
-        } else {
-            w->rc = GE_UNSUPPORTED;
+        } else if (w->keys != NULL) {
+            key_seen(w->keys, i, at, &c);
         }
     }
     if (rc > 0 && c.tag == c.kind) {
@@ -88,11 +115,12 @@ static void side_next(Walk *w, int i)
     s->left = ENDLESS;
 }
 
-static void walk_begin(Walk *w, const Keys *k)
+static void walk_begin(Walk *w, const Keys *k, Xf *keys)
 {
     int i;
 
     w->rc = GE_OK;
+    w->keys = keys;
     for (i = 0; i < 2; i++) {
         w->s[i].s.p = k[i].op;
         w->s[i].s.end = k[i].op + k[i].n;
@@ -290,13 +318,306 @@ static void out_step(Xf *f, const Walk *w, int i)
     }
 }
 
+/* ================= the keyed components =================
+ * They stand behind the walk, in the last piece: their positions are those
+ * after all of it. */
+
+/* What an operation does to one comment. */
+typedef struct Cmt {
+    const u8 *val;              /* its value; NULL: the range alone */
+    const u8 *at;               /* the last component about it */
+    u16 size;
+    u16 id;
+    u8 has;                     /* something */
+    u8 gone;                    /* it takes it out */
+    u8 flags;                   /* TXC_*, if there is a value */
+    u8 reply;
+    u32 from, to;
+} Cmt;
+
+static void cmt_add(Xf *f, Cmt *m, const TxComp *c, const u8 *at)
+{
+    TxCmt v;
+    const u8 *a, *t;
+    u16 na, nt;
+
+    m->at = at;
+    m->id = c->attr;
+    m->has = 1;
+    if (c->kind == TXO_ANCHOR) {
+        m->from = c->at[0];
+        m->to = c->at[1];
+        if (m->from > m->to)
+            f->rc = GE_FORMAT;
+        return;
+    }
+    m->val = c->data;
+    m->size = c->size;
+    m->gone = (u8)(c->size == 0);
+    if (m->gone)
+        return;
+    if (!tx_cmt_decode(c->data, c->size, &v, &a, &na, &t, &nt)) {
+        f->rc = GE_FORMAT;
+        return;
+    }
+    m->from = v.from;
+    m->to = v.to;
+    m->flags = v.flags;
+    m->reply = (u8)TX_REPLY(&v);
+}
+
+/* All that an operation does to comment id. */
+static void cmt_find(Xf *f, const Keys *k, u16 id, Cmt *m)
+{
+    TxScan s;
+    TxComp c;
+    const u8 *at;
+
+    memset(m, 0, sizeof *m);
+    if (!(k->map[(id >> 3) % ID_MAP] & 1 << (id & 7)))
+        return;
+    s.p = k->op + k->first;
+    s.end = k->op + k->n;
+    while (at = s.p, tx_comp_next(&s, &c) > 0)
+        if (c.kind > TXO_PROP && c.attr == id)
+            cmt_add(f, m, &c, at);
+}
+
+/* Moves a range that the other side has set over what side i becomes.
+ * Nonzero: a deletion of it touches the range. */
+static int range_over(Xf *f, int i, u8 flags, u32 *from, u32 *to)
+{
+    const u32 a = *from, b = *to;
+    Walk w;
+    u32 pos = 0, was = 0;       /* in the text after and before it */
+    int touched = 0;
+
+    walk_begin(&w, f->k, NULL);
+    while (walk_next(&w)) {
+        switch (w.kind[i]) {
+        case 0:
+            break;
+        case TXO_INSERT:
+            tx_cmt_widen(flags, from, to, pos, w.n,
+                         w.value[i] & (w.data[0] == '\n' ? TXP_SUG_INS
+                                                         : TXA_SUG_INS));
+            pos += w.n;
+            break;
+        case TXO_DELETE:
+            if ((was <= a && a <= was + w.n) || (was <= b && b <= was + w.n))
+                touched = 1;
+            *from = tx_cmt_moved(*from, pos, w.n);
+            *to = tx_cmt_moved(*to, pos, w.n);
+            was += w.n;
+            break;
+        default:
+            pos += w.n;
+            was += w.n;
+        }
+    }
+    return touched;
+}
+
+static void put_range(Xf *f, int i, u16 id, u32 from, u32 to)
+{
+    Out *o = &f->out[i];
+
+    if (!out_room(f, o, (u16)(1 + gus_vlen(id) + gus_vlen(from) +
+                              gus_vlen(to)))) {
+        f->rc = GE_TOOBIG;
+        return;
+    }
+    o->buf[o->len++] = TXO_ANCHOR;
+    out_num(o, id);
+    out_num(o, from);
+    out_num(o, to);
+}
+
+/* Writes m with another range. */
+static void put_cmt(Xf *f, int i, const Cmt *m, u32 from, u32 to)
+{
+    Out *o = &f->out[i];
+    TxScan s;
+    u32 v;
+    u16 size = 0;
+
+    if (m->val == NULL) {
+        put_range(f, i, m->id, from, to);
+        return;
+    }
+    s.p = m->val;
+    s.end = m->val + m->size;
+    if (!m->gone) {
+        (void)tx_scan_num(&s, &v, TX_MAX_LEN);
+        (void)tx_scan_num(&s, &v, TX_MAX_LEN);
+        size = (u16)(s.end - s.p + gus_vlen(from) + gus_vlen(to));
+    }
+    if (!out_room(f, o, (u16)(1 + gus_vlen(m->id) + gus_vlen(size) + size))) {
+        f->rc = GE_TOOBIG;
+        return;
+    }
+    o->buf[o->len++] = TXO_CMT;
+    out_num(o, m->id);
+    out_num(o, size);
+    if (size > 0) {
+        out_num(o, from);
+        out_num(o, to);
+        out_bytes(o, s.p, (u16)(s.end - s.p));
+    }
+}
+
+/* What the comment is, if neither side says so itself. */
+static u8 cmt_kind(Xf *f, u16 id)
+{
+    int k = f->x->kind_of != NULL ? f->x->kind_of(f->x->ctx, id) : -1;
+
+    return (u8)(k < 0 ? 0 : k);
+}
+
+/* What side i does to a comment of which the other says nothing. */
+static void cmt_alone(Xf *f, int i, const Cmt *m)
+{
+    u32 from = m->from, to = m->to;
+    int touched = 0;
+
+    if (!m->gone)
+        touched = range_over(f, !i, m->val != NULL ? m->flags
+                             : cmt_kind(f, m->id), &from, &to);
+    put_cmt(f, i, m, from, to);
+    /* A deletion names every range that it touches. */
+    if (touched && !m->reply)
+        put_range(f, !i, m->id, from, to);
+}
+
+/* Both say something: the later wins, and both set the same range. */
+static void cmt_both(Xf *f, const Cmt *a, const Cmt *b)
+{
+    u32 from = b->from, to = b->to;
+
+    if (b->gone) {
+        put_cmt(f, DOC_XF_B, b, 0, 0);
+        return;
+    }
+    if (a->gone && b->val == NULL) {    /* no comment, no range */
+        put_cmt(f, DOC_XF_A, a, 0, 0);
+        return;
+    }
+    (void)range_over(f, DOC_XF_A, b->val != NULL ? b->flags
+                     : a->val != NULL ? a->flags : cmt_kind(f, b->id),
+                     &from, &to);
+    put_cmt(f, DOC_XF_B, b, from, to);
+    if (b->val == NULL)
+        put_cmt(f, DOC_XF_A, a, from, to);
+    else
+        put_range(f, DOC_XF_A, b->id, from, to);
+}
+
+/* The last change of a property in what s has still to come: 1 or 0. */
+static int prop_find(TxScan s, const TxComp *key, TxComp *c)
+{
+    TxComp x;
+    int found = 0;
+
+    while (tx_comp_next(&s, &x) > 0)
+        if (x.kind == TXO_PROP && x.klen == key->klen &&
+            memcmp(x.key, key->key, x.klen) == 0) {
+            *c = x;
+            found = 1;
+        }
+    return found;
+}
+
+/* Property c of side i; s: what follows it. */
+static void prop(Xf *f, int i, const TxComp *c, const TxScan *s)
+{
+    const Keys *k = &f->k[!i];
+    Out *o = &f->out[i];
+    TxScan other;
+    TxComp x;
+
+    if (prop_find(*s, c, &x))
+        return;
+    other.p = k->op + k->first;
+    other.end = k->op + k->n;
+    if (i == DOC_XF_A && k->props && prop_find(other, c, &x)) {
+        if (f->x->note != NULL && (x.size != c->size ||
+                                   memcmp(x.data, c->data, x.size) != 0))
+            f->x->note(f->x->ctx, TX_LOST_PROP, DOC_XF_A, c->key, c->klen,
+                       c->data, c->size);
+        return;
+    }
+    if (!out_room(f, o, (u16)(1 + gus_vlen(c->klen) + c->klen +
+                              gus_vlen(c->size) + c->size))) {
+        f->rc = GE_TOOBIG;
+        return;
+    }
+    o->buf[o->len++] = TXO_PROP;
+    out_num(o, c->klen);
+    out_bytes(o, c->key, c->klen);
+    out_num(o, c->size);
+    out_bytes(o, c->data, c->size);
+}
+
+static void keyed(Xf *f, int i)
+{
+    const Keys *k = &f->k[i];
+    TxScan s;
+    TxComp c;
+    Cmt m, other;
+    const u8 *at;
+
+    s.p = k->op + k->first;
+    s.end = k->op + k->n;
+    while (at = s.p, f->rc == GE_OK && tx_comp_next(&s, &c) > 0) {
+        if (c.kind == TXO_PROP) {
+            prop(f, i, &c, &s);
+            continue;
+        }
+        if (c.kind < TXO_PROP)
+            continue;
+        if (k->order == 3) {            /* there may be two about one */
+            cmt_find(f, k, c.attr, &m);
+            if (m.at != at)
+                continue;
+        } else {
+            memset(&m, 0, sizeof m);
+            cmt_add(f, &m, &c, at);
+        }
+        cmt_find(f, &f->k[!i], c.attr, &other);
+        if (f->rc != GE_OK)
+            break;
+        if (!other.has)
+            cmt_alone(f, i, &m);
+        else if (i == DOC_XF_A)
+            cmt_both(f, &m, &other);
+    }
+}
+
+int tx_op_cmt_flags(const u8 *op, u16 n, u16 id)
+{
+    TxScan s;
+    TxComp c;
+    TxCmt v;
+    const u8 *a, *t;
+    u16 na, nt;
+    int flags = -1;
+
+    s.p = op;
+    s.end = op + n;
+    while (tx_comp_next(&s, &c) > 0)
+        if (c.kind == TXO_CMT && c.attr == id && c.size > 0 &&
+            tx_cmt_decode(c.data, c.size, &v, &a, &na, &t, &nt))
+            flags = v.flags;
+    return flags;
+}
+
 /* ================= two operations ================= */
 
 static void walk(Xf *f)
 {
     Walk w;
 
-    walk_begin(&w, f->k);
+    walk_begin(&w, f->k, f);
     while (f->rc == GE_OK && walk_next(&w)) {
         out_step(f, &w, 0);
         out_step(f, &w, 1);
@@ -315,9 +636,9 @@ int tx_op_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
     memset(&f, 0, sizeof f);
     f.x = x;
     f.k[0].op = a;
-    f.k[0].n = an;
+    f.k[0].n = f.k[0].first = an;
     f.k[1].op = b;
-    f.k[1].n = bn;
+    f.k[1].n = f.k[1].first = bn;
     for (i = 0; i < 2; i++) {
         o = &f.out[i];
         o->cap = (u16)GUS_MIN(x->room / 2, TX_OP_MAX);
@@ -326,8 +647,12 @@ int tx_op_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
         o->flags = i == 0 ? aflags : bflags;
     }
     walk(&f);
-    for (i = 0; i < 2 && f.rc == GE_OK; i++)
+    for (i = 0; i < 2 && f.rc == GE_OK; i++) {
         out_rest(&f, &f.out[i]);
+        f.out[i].gap = 0;
+    }
+    for (i = 0; i < 2 && f.rc == GE_OK; i++)
+        keyed(&f, i);
     out_piece(&f, &f.out[0]);
     out_piece(&f, &f.out[1]);
     return f.rc;

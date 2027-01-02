@@ -297,12 +297,17 @@ int tx_op_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
  * end goes depends on what was there first. Only in a shared document
  * (tx_doc_share) do full operations have all of them. Not longer than op. */
 int tx_op_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
-/* DocTransform of gusdoc.h for bare operations. What does not fit an operation,
- * or half of the work that there is, goes on in further ones, with DOC_JOIN.
- * GE_UNSUPPORTED so far if one of them is about properties or comments. */
+/* DocTransform of gusdoc.h for bare operations. kind_of is asked about
+ * comments that neither of them describes. In lists this can be one that an
+ * operation earlier in a list makes: it has to know those, too
+ * (tx_op_cmt_flags). What does not fit an operation, or half of the work
+ * that there is, goes on in further ones, with DOC_JOIN. */
 struct DocXf;
 int tx_op_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
                     u8 bflags, struct DocXf *x);
+/* The flags (TXC_*) that an operation gives to comment id; -1: none. */
+int tx_op_cmt_flags(const u8 *op, u16 n, u16 id);
+#define TX_LOST_PROP 1      /* for DocXf.note: key and value of a property */
 
 /* Where a position ends up after op. If text is inserted exactly at pos,
  * the result is after it when after != 0, before it otherwise. A position
@@ -344,6 +349,19 @@ int tx_doc_copy(TxDoc **out, const TxDoc *from, int (*fn)(u16 permille));
  * range that one of its deletions touches, also those that would find their
  * end again without: text typed as a suggestion and taken back at once. */
 void tx_doc_share(TxDoc *d, int on);
+/* DocType.checksum of a TxDoc: the same number for all who share the document
+ * and have it alike: text, comments and properties. It leaves out what may differ
+ * or what a file does not keep: the numbers of styles (their names count), the
+ * order of properties, the property rev, suggestions that are void, and the range
+ * of a reply, which has none of its own. Walks the whole text. */
+u32 tx_doc_checksum(void *model);
+/* Numbers of styles mean something in one replica only. Calls fn for each of a
+ * style not built in that a bare operation gives to paragraphs, and puts the
+ * number it returns in its place; the length stays. To send an operation: fn
+ * notes the name and returns the number as it is. To receive one: it returns
+ * tx_style_id(d, name, 1) for the name that came with it. GE_FORMAT, or the first
+ * negative number of fn; the operation is not to be used then. */
+int tx_op_styles(u8 *op, u16 n, int (*fn)(void *ctx, int id), void *ctx);
 
 /* Style table. The built-in styles are always present with these names:
  * p h1 h2 h3 h4 li li2 li3 ol ol2 ol3 quote code caption title tr th. */

@@ -1,5 +1,5 @@
-/* t_txxf.c -- the transform of operations on text (src/text/txxf.c) and the bare
- * form of a shared document. */
+/* t_txxf.c -- the transform of operations on text (src/text/txxf.c), the bare
+ * form, the checksum and the style numbers of a shared document. */
 #include "tx_int.h"
 #include "gusos.h"
 #include "guscore.h"
@@ -9,8 +9,10 @@
 
 #ifdef GUS_HOST
 #define PAIRS 100000L
+#define LISTS 15000L
 #else
 #define PAIRS 300L
+#define LISTS 40L
 #endif
 
 static u8 op_a[TX_OP_MAX], op_b[TX_OP_MAX], full[TX_OP_MAX], bare[TX_OP_MAX];
@@ -195,6 +197,7 @@ static u32 work_mem[(2 * TX_OP_MAX + 8) / 4];
 static char lost[200];          /* what note was told */
 static int ins_id;              /* kind_of: this one is a suggested insertion */
 static const TxDoc *kinds;      /* or those of this document */
+static const DocOps *in_lists;  /* or what these two or else `kinds` say */
 static int emit_rc;
 
 #define IDS 8
@@ -220,11 +223,34 @@ static void note(void *ctx, int what, int loser, const u8 *key, u16 klen,
             (const char *)key, (int)vlen, (const char *)value);
 }
 
+static int kind_in_lists(u16 id)
+{
+    TxComment c;
+    const u8 *p, *op;
+    u16 off, n;
+    u8 flags;
+    int i, k = -1;
+
+    if (tx_cmt_get(kinds, tx_cmt_find(kinds, id), &c) == GE_OK)
+        return c.flags;
+    for (i = 0; i < 2 && k < 0; i++) {
+        p = (const u8 *)mem_lock(in_lists[i].h);
+        for (off = 0; k < 0 && off < in_lists[i].len; ) {
+            off = doc_ops_at(p, in_lists[i].len, off, &op, &n, &flags);
+            k = tx_op_cmt_flags(op, n, id);
+        }
+        mem_unlock(in_lists[i].h);
+    }
+    return k;
+}
+
 static int kind_of(void *ctx, u16 id)
 {
     TxComment c;
 
     (void)ctx;
+    if (in_lists != NULL)
+        return kind_in_lists(id);
     if (kinds != NULL)
         return tx_cmt_get(kinds, tx_cmt_find(kinds, id), &c) == GE_OK
             ? (int)c.flags : -1;
@@ -375,6 +401,67 @@ static void test_calls(void)
     (void)doc_ops_at(op, res[0].len, off, &op, &n, &flags);
     CHECK_EQ(flags, DOC_JOIN);
     mem_unlock(res[0].h);
+}
+
+/* ================= keyed components ================= */
+
+static void test_keyed(void)
+{
+    u16 n;
+
+    /* Properties */
+    xf("%title/x %lang/de", "%title/y", "%lang/de", "%title/y");
+    CHECK_STR(lost, "1 0 title=x;");
+    xf("%title/x", "%title/x", "", "%title/x");
+    CHECK_STR(lost, "");
+    xf("%title/x %title/z", "=3 %lang/y", "%title/z", "%lang/y");
+    xf("=2 -1 %a/1", "=1 +q %b/2", "=3 -1 %a/1", "=1 +q %b/2");
+
+    /* Ranges against the walk */
+    ins_id = 4;
+    xf("@3/2/5", "=3 +ab", "@3/2/7", "=3 +ab");
+    xf("@3/2/5", "=2 +ab", "@3/4/7", "=2 +ab");
+    xf("@3/2/5", "=5 +ab", "@3/2/5", "=5 +ab");
+    xf("@3/2/5", "=5 +ab/80", "@3/2/5", "=5 +ab/80");
+    xf("@4/2/5", "=5 +ab/80", "@4/2/7", "=5 +ab/80");
+    xf("@4/2/5", "=5 +ab", "@4/2/5", "=5 +ab");
+    xf("@4/2/2", "=2 +ab/80", "@4/2/2", "=2 +ab/80");
+    /* If the comment is made here, its own flags count. */
+    xf("&9/2/5/10", "=5 +ab/80", "&9/2/7/10", "=5 +ab/80");
+    xf("&4/2/5/1", "=5 +ab/80", "&4/2/5/1", "=5 +ab/80");
+
+    /* A deletion names what it touches, at the ends as well. */
+    xf("@3/2/5", "=3 -4", "@3/2/3", "=3 -4 @3/2/3");
+    xf("@3/2/5", "=5 -1", "@3/2/5", "=5 -1 @3/2/5");
+    xf("@3/2/5", "=1 -1", "@3/1/4", "=1 -1 @3/1/4");
+    xf("@3/2/5", "=6 -1", "@3/2/5", "=6 -1");
+    xf("@3/2/5", "=3 -1", "@3/2/4", "=3 -1");
+    xf("=3 -4", "@3/2/5", "=3 -4 @3/2/3", "@3/2/3");
+    /* A range set after an insertion, and the walk with both */
+    xf("=1 +xx @3/2/5", "=1 +abc", "=1 +xx @3/2/8", "=3 +abc");
+    xf("=1 +xx", "=1 +abc @3/2/5", "=1 +xx", "=3 +abc @3/4/7");
+
+    /* Both about one comment: one range, that of the later */
+    xf("@3/2/5", "@3/1/4", "@3/1/4", "@3/1/4");
+    xf("=3 -2 @3/2/3", "=4 -2 @3/2/4", "=3 -1 @3/2/3", "=3 -1 @3/2/3");
+    xf("&3/2/5/1", "&3/1/4/0", "@3/1/4", "&3/1/4/0");
+    xf("&3/2/5/1", "@3/1/4", "&3/1/4/1", "@3/1/4");
+    xf("@3/1/4", "&3/2/5/1", "@3/2/5", "&3/2/5/1");
+    xf("&3", "&3/2/5/1", "@3/2/5", "&3/2/5/1");
+    xf("&3/2/5/1", "&3", "", "&3");
+    xf("&3", "&3", "", "&3");
+    xf("&3", "=3 -2 @3/2/3", "&3", "=3 -2");
+    xf("=3 -2 @3/2/3", "&3", "=3 -2", "&3");
+    xf("&3/2/5/1", "&4/1/4/10", "&3/2/5/1", "&4/1/4/10");
+    /* Two about one in one operation: what they come to */
+    xf("&3/2/5/1 @3/1/4", "=2 +x", "&3/1/5/1", "=2 +x");
+    xf("=2 +x", "@5/1/1 &3/2/5/1 @3/1/4", "=2 +x", "@5/1/1 &3/1/5/1");
+    n = parse("&3/2/5/1 @3/1/4 &4/2/5/10", op_a);
+    CHECK_EQ(tx_op_cmt_flags(op_a, n, 3), 1);
+    CHECK_EQ(tx_op_cmt_flags(op_a, n, 4), TXC_INS);
+    CHECK_EQ(tx_op_cmt_flags(op_a, n, 5), -1);
+    /* Ids that share a bit of the map */
+    xf("@3/2/5", "@131/1/4", "@3/2/5", "@131/1/4");
 }
 
 /* ================= random documents and operations ================= */
@@ -629,7 +716,8 @@ static void random_pairs(long count)
         ok = ok && tx_op_apply(d[0], op_a, an) == GE_OK &&
              tx_op_apply(d[1], op_b, bn) == GE_OK &&
              apply_all(d[0], &res[1], res[1].n == 1) &&
-             apply_all(d[1], &res[0], res[0].n == 1) && same(d[0], d[1]);
+             apply_all(d[1], &res[0], res[0].n == 1) && same(d[0], d[1]) &&
+             tx_doc_checksum(d[0]) == tx_doc_checksum(d[1]);
         gt_checks++;
         if (!ok) {
             GT_FAIL_AT();
@@ -646,6 +734,62 @@ static void test_pairs_text(void)
 {
     what = 0;
     random_pairs(PAIRS);
+}
+
+static void test_pairs(void)
+{
+    what = 1;
+    random_pairs(PAIRS);
+}
+
+/* The same for lists, whose later operations meet what the transform made. */
+static void test_lists(void)
+{
+    static const DocXf with = { NULL, NULL, kind_of, NULL, NULL, 0 };
+    TxDoc *d[2], *base[2];
+    DocOps l[2];
+    long count;
+    u32 from;
+    u16 n, i, k;
+    int bad = 0, ok;
+
+    what = 1;
+    for (count = LISTS; count > 0 && bad < 5; count--) {
+        from = seed;
+        random_docs(d);
+        memset(l, 0, sizeof l);
+        /* The same again, to stay as they are */
+        seed = from;
+        random_docs(base);
+        for (i = 0; i < 2; i++)
+            for (k = (u16)(1 + rnd(4)); k > 0; k--) {
+                n = random_op(d[i], op_a);
+                if (n == 0)
+                    continue;
+                CHECK_EQ(tx_op_apply(d[i], op_a, n), GE_OK);
+                CHECK_EQ(doc_ops_add(&l[i], op_a, n, 0), GE_OK);
+            }
+        /* An operation can be about a comment that one before it has made, so
+         * the document does not know all of them. */
+        kinds = base[0];
+        in_lists = l;
+        ok = doc_xf_lists(tx_op_transform, &l[0], &l[1], &with) == GE_OK;
+        kinds = NULL;
+        in_lists = NULL;
+        ok = ok && apply_all(d[0], &l[1], 0) && apply_all(d[1], &l[0], 0) &&
+             same(d[0], d[1]);
+        gt_checks++;
+        if (!ok) {
+            GT_FAIL_AT();
+            printf("lists, seed %lu\n", (unsigned long)from);
+            bad++;
+        }
+        for (i = 0; i < 2; i++) {
+            doc_ops_free(&l[i]);
+            tx_doc_free(d[i]);
+            tx_doc_free(base[i]);
+        }
+    }
 }
 
 /* ================= results at the size limit ================= */
@@ -770,6 +914,157 @@ static void test_bare(void)
     tx_doc_free(d);
 }
 
+/* ================= styles and the checksum ================= */
+
+static const char *const names[3] = { "note", "warn", "sign" };
+static const TxDoc *from_doc;
+static TxDoc *to_doc;
+
+static int translate(void *ctx, int id)
+{
+    const char *name = tx_style_name(from_doc, id);
+
+    (*(int *)ctx)++;
+    return name != NULL ? tx_style_id(to_doc, name, 1) : GE_FORMAT;
+}
+
+/* One operation on its way to a replica with other numbers. */
+static void carry(const TxDoc *from, TxDoc *to, u8 *op, u16 n)
+{
+    int calls = 0;
+
+    from_doc = from;
+    to_doc = to;
+    CHECK_EQ(tx_op_styles(op, n, translate, &calls), GE_OK);
+    CHECK_EQ(tx_op_validate(op, n, 0), GE_OK);
+}
+
+static u16 style_op(TxDoc *d, u8 *out)
+{
+    const u16 len = (u16)tx_len(d->text);
+    u16 n = 0, at = rnd(len), k;
+
+    if (at > 0)
+        n = tx_op_add_retain(out, n, TX_OP_MAX, at);
+    k = (u16)tx_style_id(d, names[rnd(3)], 1);
+    k |= rnd(2) ? TXP_BREAK : TXP_KEEP;
+    if (rnd(2))
+        return tx_op_add_insert(out, n, TX_OP_MAX, (const u8 *)"\n", 1, k);
+    return tx_op_add_pattr(out, n, TX_OP_MAX, (u16)(1 + rnd((u16)(len - at))),
+                           TXP_STYLE | TXP_BREAK, k);
+}
+
+static void test_styles(void)
+{
+    TxDoc *d[2];
+    DocOps mine[2];
+    const u8 *op;
+    u16 n, i, off;
+    u8 flags;
+    int round, calls = 0, differ = 0;
+
+    /* The high bit of the first byte of a number stays. */
+    n = parse("=3 +|/411 #3/ff/12 #3/4ff/412 #3/700/711 #2/ff/3 *3/ff/12", op_a);
+    CHECK_EQ(tx_doc_new(&d[0]), GE_OK);
+    CHECK_EQ(tx_doc_new(&d[1]), GE_OK);
+    for (i = 0; i < 3; i++) {
+        CHECK_EQ(tx_style_id(d[0], names[i], 1), TXS_USER + (int)i);
+        CHECK_EQ(tx_style_id(d[1], names[2 - i], 1), TXS_USER + (int)i);
+    }
+    from_doc = d[0];
+    to_doc = d[1];
+    CHECK_EQ(tx_op_styles(op_a, n, translate, &calls), GE_OK);
+    CHECK_EQ(calls, 3);
+    doc_ops_free(&res[0]);
+    CHECK_EQ(doc_ops_add(&res[0], op_a, n, 0), GE_OK);
+    CHECK_STR(spelled(0),
+              "=3 +|/413 #3/ff/12 #3/4ff/412 #3/700/711 #2/ff/3 *3/ff/12");
+    n = parse("#3/ff/14", op_a);            /* a number without a name */
+    CHECK_EQ(tx_op_styles(op_a, n, translate, &calls), GE_FORMAT);
+    n = parse("#3/ff/60", op_a);            /* more than there can be */
+    CHECK_EQ(tx_op_styles(op_a, n, translate, &calls), GE_FORMAT);
+    n = parse("#3/f/3", op_a);              /* half a number */
+    CHECK_EQ(tx_op_styles(op_a, n, translate, &calls), GE_FORMAT);
+
+    /* Two replicas, each with its numbers, and changes that cross */
+    for (round = 0; round < 60; round++) {
+        memset(mine, 0, sizeof mine);
+        for (i = 0; i < 2; i++) {
+            n = style_op(d[i], i == 0 ? op_a : op_b);
+            CHECK_EQ(tx_op_apply(d[i], i == 0 ? op_a : op_b, n), GE_OK);
+            CHECK_EQ(doc_ops_add(&mine[i], i == 0 ? op_a : op_b, n, 0), GE_OK);
+        }
+        /* Each side transforms in its own numbers: here those of the first,
+         * and the result for the second goes through the names again. */
+        op = (const u8 *)mem_lock(mine[1].h);
+        (void)doc_ops_at(op, mine[1].len, 0, &op, &n, &flags);
+        memcpy(op_b, op, n);
+        mem_unlock(mine[1].h);
+        carry(d[1], d[0], op_b, n);
+        op = (const u8 *)mem_lock(mine[0].h);
+        (void)doc_ops_at(op, mine[0].len, 0, &op, &off, &flags);
+        memcpy(op_a, op, off);
+        mem_unlock(mine[0].h);
+        CHECK_EQ(transform(op_a, off, 0, op_b, n, 0, 0), GE_OK);
+        CHECK(apply_all(d[0], &res[1], 0));
+        if (res[0].n == 1) {
+            op = (const u8 *)mem_lock(res[0].h);
+            (void)doc_ops_at(op, res[0].len, 0, &op, &n, &flags);
+            memcpy(op_a, op, n);
+            mem_unlock(res[0].h);
+            carry(d[0], d[1], op_a, n);
+            CHECK_EQ(tx_op_apply(d[1], op_a, n), GE_OK);
+        }
+        CHECK(tx_doc_checksum(d[0]) == tx_doc_checksum(d[1]));
+        differ |= tx_checksum(d[0]->text) != tx_checksum(d[1]->text);
+        doc_ops_free(&mine[0]);
+        doc_ops_free(&mine[1]);
+    }
+    CHECK(differ);
+    tx_doc_free(d[0]);
+    tx_doc_free(d[1]);
+}
+
+/* Each change is seen; what may differ is not. */
+static void test_checksum(void)
+{
+    static const char *const changes[] = {
+        "+x", "=2 -1", "*3/1/1", "#9/ff/2", "#9/c00/800", "%title/b",
+        "%lang/b", "@3/1/4", "&3/2/5/1", "&3", "&8/1/2/0", "@4/2/3"
+    };
+    TxDoc *d, *e;
+    u32 sum, other;
+    u16 n, i;
+
+    CHECK_EQ(tx_doc_new(&d), GE_OK);
+    CHECK_EQ(tx_doc_new(&e), GE_OK);
+    n = parse("+abcdefgh &3/2/5/0 &4/1/3/20 &5/2/2/10", op_a);
+    CHECK_EQ(tx_op_apply(d, op_a, n), GE_OK);
+    n = parse("+abcdefgh &3/2/5/0 &4/1/3/20 &6/3/3/20", op_a);
+    CHECK_EQ(tx_op_apply(e, op_a, n), GE_OK);
+    CHECK_EQ(tx_prop_set(d, "title", "a"), GE_OK);
+    CHECK_EQ(tx_prop_set(d, "lang", "en"), GE_OK);
+    CHECK_EQ(tx_prop_set(e, "lang", "en"), GE_OK);
+    CHECK_EQ(tx_prop_set(e, "title", "a"), GE_OK);
+    CHECK_EQ(tx_prop_set(d, "rev", "12"), GE_OK);
+    sum = tx_doc_checksum(d);
+    CHECK(sum == tx_doc_checksum(e));
+    for (i = 0; i < GUS_COUNT(changes); i++) {
+        n = parse(changes[i], op_a);
+        CHECK_EQ(tx_op_complete(d, op_a, n, full, sizeof full, &n), GE_OK);
+        CHECK_EQ(tx_op_apply(d, full, n), GE_OK);
+        other = tx_doc_checksum(d);
+        if (other == sum)
+            printf("  %s\n", changes[i]);
+        CHECK(other != sum);
+        CHECK_EQ(tx_op_invert(full, n, op_b, sizeof op_b, &n), GE_OK);
+        CHECK_EQ(tx_op_apply(d, op_b, n), GE_OK);
+        CHECK(tx_doc_checksum(d) == sum);
+    }
+    tx_doc_free(d);
+    tx_doc_free(e);
+}
+
 int main(int argc, char **argv)
 {
     os_init(argc, argv);
@@ -782,6 +1077,11 @@ int main(int argc, char **argv)
     GT_RUN(test_bare);
     GT_RUN(test_limit);
     GT_RUN(test_pairs_text);
+    GT_RUN(test_keyed);
+    GT_RUN(test_pairs);
+    GT_RUN(test_lists);
+    GT_RUN(test_checksum);
+    GT_RUN(test_styles);
     doc_ops_free(&res[0]);
     doc_ops_free(&res[1]);
     mem_shutdown();
