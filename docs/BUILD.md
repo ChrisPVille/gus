@@ -186,6 +186,11 @@ On this machine and for DOS the smoke tests and gate G2 have the program's clock
 a pause costs nothing. `VT=0` in the environment runs them in real time, for when a failure may come
 from that.
 
+In `make smoke-dos` and `make room-dos` that clock stands while GUS.EXE computes, too, and each
+session begins at a fixed time of 15 June 2026. So the loads of overlays are the same in
+every run. `STEADY=0` in the environment gives the program the time of this host: then a few ms decide
+whether the work of a tick comes before a key or after it, and a session differs by some 5 loads, rarely 15.
+
 The unit tests run several at a time, each in a directory of its own. Environment variables, or
 `make HOST_JOBS=4 test`, set how many:
 

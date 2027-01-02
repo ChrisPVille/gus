@@ -17,6 +17,11 @@ Programs on one Clock run side by side, as do two sessions of a user. Line.pace 
 for a program that talks to somebody in the time of this host (a modem that a thread
 of the rig plays): it runs no faster than that.
 
+With G2_STEADY in its environment (for emu2) the program's clock stands while it
+computes, too, and begins at G2_TIME exactly: every run is then the same, event for
+event. Otherwise a few ms of computing, and where in its second this host is, decide
+whether idle work or a tick of the clock comes before a key or after it.
+
 VT=0 in the environment: everything in real time, to compare.
 """
 import ctypes, fcntl, mmap, os, pty, select, signal, struct, subprocess, termios, time
@@ -101,7 +106,7 @@ class Clock:
         for l in self.lines:
             l.go(to)
         while True:
-            left = max([to - l.time() for l in self.lines if not l.stands(to)] or [0])
+            left = max([l.left(to) for l in self.lines if not l.stands(to)] or [0])
             if left <= 0:
                 break
             fds = [l.held for l in self.lines] + [line.fd]
@@ -131,12 +136,13 @@ class Line:
         self.m = None
         env = dict(env, LD_PRELOAD=shim(build), **clock.env(not clock.lines))
         env["ASAN_OPTIONS"] = ":".join(filter(None, (env.get("ASAN_OPTIONS"), "verify_asan_link_order=0")))
+        self.steady = "G2_STEADY" in env
         self.t0 = clock.now()
         if not REAL:
             clock.n += 1
             self.name = "%s.vt%d" % (clock.work, clock.n)
             with open(self.name, "wb") as f:
-                f.write(struct.pack("<5q", self.t0, self.t0 - time.monotonic_ns(), 0, 0, 0))
+                f.write(struct.pack("<5q", self.t0, self.t0 - time.monotonic_ns(), self.t0, 0, 0))
             with open(self.name, "r+b") as f:
                 self.m = mmap.mmap(f.fileno(), 0)
             self.held, self.gofd = (self.fifo(x) for x in ("held", "go"))
@@ -159,11 +165,15 @@ class Line:
 
     def time(self):
         """What the clock of the program shows."""
-        return self.get(AT) if self.get(HELD) else time.monotonic_ns() + self.get(OFF)
+        return self.get(AT) if self.steady or self.get(HELD) else time.monotonic_ns() + self.get(OFF)
 
     def stands(self, to):
         """It has come to that time and waits."""
         return self.p.returncode is not None or self.get(HELD) and self.get(AT) >= to
+
+    def left(self, to):
+        """So long this host may wait before it looks again, ns."""
+        return NS if self.steady else to - self.time()
 
     def go(self, to):
         struct.pack_into("<q", self.m, 8 * UNTIL, to)
