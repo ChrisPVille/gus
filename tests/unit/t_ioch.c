@@ -505,6 +505,10 @@ static void test_tags_out(void)
            "\xc5\x81\xc3\xb3""d\xc5\xba \xf0\x9f\x98\x80{x} {u+41} {");
     out_as("utf8", "a\\c{u+0141}b", "a\xc5\x81""b");    /* a mark of a document */
     out_as("utf8", "{u+007b}u+0141}", "{u+0141}");      /* meant as it stands */
+    /* A brace far back in a full buffer, with text before it: what is held
+     * back with it is at most the tag and the "\\c" (found by the link test). */
+    out_as("utf8", "abcdefgh{0123456789 abcdefgh{012345678 ijklmnop{01234567890",
+           "abcdefgh{0123456789 abcdefgh{012345678 ijklmnop{01234567890");
     out_as("437", "{u+03a9}{u+0141}", "\xea{u+0141}");
     out_as("850", "{u+0131}{u+2502}{u+03a9}", "\xd5\xb3{u+03a9}");
     out_as("ascii", "{u+0141}", "{u+0141}");

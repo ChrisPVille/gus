@@ -278,7 +278,7 @@ void io_wr_export(IoWr *w)
 
 int io_wr_part(IoWr *w)
 {
-    u8 tail[IO_TAG];
+    u8 tail[IO_TAG + 2];         /* a tag that is not whole, and its "\c" */
     u16 n = 0, k;
     int rc;
 
