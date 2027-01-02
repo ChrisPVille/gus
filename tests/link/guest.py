@@ -34,6 +34,72 @@ echo "SUM {kind} `linkbot sum {kind} $S/lib/{name}`"
 rm $S/lib/{name}
 """
 
+# gusd dies while they work and is started again: nobody needs a new copy. The document
+# has the name of the one that ONE has removed: it begins with epoch 2.
+AGAIN = """
+linkbot base {kind} 8 $S/lib/{name} || exit 1
+test {kind} = records && rm -f $S/lib/.{name}.gj
+gusd run -f -d $S > {kind}.log 2>&1 & G=$!
+n=0; while ! grep -q serves {kind}.log && [ $n -lt 60 ]; do sleep 1; n=$((n+1)); done
+mkdir -p {kind}8
+( cd {kind}8; exec linkbot keep $S {name} {kind} 8 0 1 40 1 ) > {kind}.8.out 2>&1 & p=$!
+sleep 9; kill -KILL $G; sleep 1
+gusd run -f -d $S >> {kind}.log 2>&1 & G=$!
+wait $p || echo "FAILED a linkbot"
+kill -TERM $G; wait $G || echo "FAILED gusd"
+echo "AGAIN {kind}"; cat {kind}.8.out {kind}.log
+echo "SUM8 {kind} `linkbot sum {kind} $S/lib/{name}`"
+echo "ENDED {kind}"
+"""
+
+# Two stores whose gusd has died on the host, after about 100 and 1,000 batches: how
+# long it takes to load each document, and then once more after gusd has ended well.
+LOAD = """
+for s in old100 old1000; do
+  for t in 1 2; do
+    gusd run -f -d /mnt/run/$s > $s.log 2>&1 & G=$!
+    n=0; while ! grep -q serves $s.log && [ $n -lt 60 ]; do sleep 1; n=$((n+1)); done
+    for k in write:one.gw calc:book.gc records:set.grf; do
+      linkbot keep /mnt/run/$s ${k#*:} ${k%%:*} 1 4 4 0 0 > l.out 2>&1 || { echo "FAILED a linkbot"; cat l.out; }
+      echo "LOAD $s $t ${k%%:*} `grep BACK l.out`"
+    done
+    kill -TERM $G; wait $G || echo "FAILED gusd"
+    cat $s.log
+  done
+done
+"""
+
+
+def old_store(build, secs, to):
+    """Four people at each of three documents, and gusd is killed."""
+    import signal, link, vpty
+    vpty.shim(build)
+    leg = link.Leg(build, "old%d" % secs)
+    # The account that gusd has in the guest: a journal that somebody else has begun is
+    # read from its beginning at every opening.
+    leg.env.update(G2_LOGIN="root")
+    try:
+        for kind, name, _, _ in RUNS:
+            leg.base(kind, 7, name)
+            journal = os.path.join(leg.store, "lib", "." + name + ".gj")
+            if os.path.exists(journal):
+                os.remove(journal)      # gusd begins it, as for a document that is shared
+        leg.start()
+        for kind, name, _, _ in RUNS:
+            leg.bot("keep", leg.store, name, kind, 7, 0, 3, 100000, 1)
+        leg.server.pump(secs)
+        leg.stop(signal.SIGKILL)
+    finally:
+        leg.close()
+    shutil.copytree(leg.store, to, ignore=lambda d, names: [n for n in names if n in ("sock", "gusd.pid")])
+    for _, name, _, _ in RUNS:
+        # The lock says which process on which machine; as if that had ended.
+        with open(os.path.join(to, "lib", "." + name + ".gj"), "r+b") as f:
+            at = f.read(200).index(b"gus-lock")
+            f.seek(at)
+            f.write(bytes(104))
+
+
 # What a batch costs: words of two people, first a few and then many, so that logins
 # and first copies can be taken off.
 FEW, MANY = 5, 105
@@ -69,8 +135,12 @@ def main(build, args):
                 kind, i, kind, i, name, kind, who, changes, kind, i, i)
             pids += " $p%d" % i
         text += ONE.format(kind=kind, name=name, start=start, pids=pids)
+    for kind, name, _, _ in RUNS:
+        text += AGAIN.format(kind=kind, name=name)
+    old_store(build, 6, os.path.join(stage, "run", "old100"))
+    old_store(build, 76, os.path.join(stage, "run", "old1000"))
     with open(os.path.join(stage, "run.sh"), "w") as f:
-        f.write("PATH=/mnt/bin:$PATH; export PATH" + SCRIPT % (text + WORDS))
+        f.write("PATH=/mnt/bin:$PATH; export PATH" + SCRIPT % (text + LOAD + WORDS))
     image = stage + ".fs"
     if not simrun.pack(stage, image, "24m"):
         return 1
@@ -100,6 +170,26 @@ def main(build, args):
         print("PASS %s on the CMMC-68: %s s, %d batches; gusd %.2f s of the processor, %d,000 cycles a batch "
               "with logins and first copies; before the clients %.2f s; resident %s KB" %
               (kind, took.group(0), n, cpu[1] - cpu[0], (cpu[1] - cpu[0]) * MHZ * 1000 / n, cpu[0], size[1][0]))
+    for kind, name, _, _ in RUNS:
+        part = out.split("AGAIN %s\n" % kind)[-1].split("ENDED %s\n" % kind)[0]
+        end = set(re.findall(r"^END \w+ .*checksum (\w+)", part, re.M))
+        last = re.search(r"SUM8 .*checksum (\w+)", part)
+        if len(end) != 1 or not last or {last.group(1)} != end or part.count(" known epoch 3 ") < 2 or "ASIDE" in part:
+            bad = True
+            print("FAIL %s, gusd killed and started again, on the CMMC-68" % kind)
+        else:
+            print("PASS %s, gusd killed and started again, on the CMMC-68: loaded in %s ms" %
+                  (kind, ", ".join(re.findall(r"loaded in (\d+) ms", part))))
+    for store in "old100", "old1000":
+        for kind, name, _, _ in RUNS:
+            part = out.split("LOAD %s 1 write" % store)[-1].split("LOAD %s 2 records" % store)
+            was = re.findall(r"%s: loaded in (\d+) ms, revision (\d+)" % re.escape(name), part[0] + part[-1][:3000])
+            if len(was) < 2:
+                bad = True
+                print("FAIL loading %s of %s on the CMMC-68: %s" % (name, store, was))
+            else:
+                print("PASS %s after %s batches on the CMMC-68: loaded in %s ms; after a good end %s ms" %
+                      (kind, was[0][1], was[0][0], was[1][0]))
     cpu = [60 * int(m) + float(x) for m, x in re.findall(r"^CPU +(\d+):([\d.]+)", out, re.M)]
     if len(cpu) != 3 or re.findall(r"^KEPT +(\d+)", out, re.M) != [str(2 * FEW), str(2 * MANY)]:
         bad = True
@@ -109,5 +199,5 @@ def main(build, args):
         print("PASS words on the CMMC-68: a batch of one word with two people costs gusd %d,000 cycles, "
               "two logins with first copies %.2f s" % (each, cpu[1] - cpu[0] - 2 * FEW * each / MHZ / 1000))
     if bad or "-v" in args:
-        print(out[-6000:])
+        print(out[-16000:])
     return 1 if bad else 0

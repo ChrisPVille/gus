@@ -744,6 +744,14 @@ static void t_fields(void)
     CHECK(g.u.doc.ops.n == 2 && g.u.doc.names.n == 1 && g.u.doc.notes.n == 0);
     BACK(40);
     CHECK(!g.u.doc.has_first && g.u.doc.ops.n == 1 && g.u.doc.slot == 2);
+    /* Its author has lost his slot; and a slot that there cannot be. */
+    m.u.doc.slot = LK_NOBODY;
+    CHECK_EQ(lk_msg_put(&m, side, out, sizeof out, &n), GE_OK);
+    r.n = n;
+    CHECK_EQ(lk_msg_get(&g, &r, side), GE_OK);
+    CHECK_EQ(g.u.doc.slot, LK_NOBODY);
+    m.u.doc.slot = DOC_SRV_CLIENTS;
+    CHECK(lk_msg_put(&m, side, out, sizeof out, &n) != GE_OK);
     BACK(41);
     CHECK(g.u.doc.has_first && g.u.doc.first == 1000);
     BACK(50);

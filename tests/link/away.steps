@@ -1,0 +1,15 @@
+# Away for longer than a document stays in memory that nobody has open.
+login 0
+open 0 one.gw
+write 0 before
+send 0
+quiet
+cut 0
+wait 70000
+back 0
+quiet
+write 0 after
+send 0
+quiet
+same
+has 0 before

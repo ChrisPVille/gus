@@ -18,6 +18,12 @@ quiet
 same
 has 2 whole
 has 2 second
+# Who comes back is told of nothing before he asks for it, either.
+cut 1
+late 1 behind
+quiet
+same
+has 1 behind
 # A part of a message, and then nothing: none of it counts, and he sends it again.
 long 0 1500
 write 0 later

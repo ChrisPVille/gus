@@ -6,6 +6,7 @@
  *   linkbot base TYPE SEED FILE          the document that a session SEED begins with
  *   linkbot sbase SESSION FILE           and a recorded one
  *   linkbot sum TYPE FILE                the checksum of a saved document
+ *   linkbot touch FILE                   a word more in a text, by who runs this
  *   linkbot users STORE NAME:PASS...     users; no password: may log in by account only
  *   linkbot fuzz STORE NAME TYPE SEED CLIENTS STEPS
  *         a session of t_xffuzz in which gusd is the server: one step after the other
@@ -14,6 +15,10 @@
  *   linkbot free STORE NAME TYPE SEED FIRST LAST CHANGES
  *         the clients FIRST to LAST work at the same time, each when it likes; other
  *         processes can have others of the same document
+ *   linkbot keep STORE NAME TYPE SEED FIRST LAST CHANGES PAUSE
+ *         as free, while gusd ends and is started again: they come back until they have
+ *         made their changes, half of them PAUSE ms after the others, and all is quiet.
+ *         Who is told that his copy has what was lost (4.5) puts it aside, as N-NAME
  *   linkbot mark STORE NAME FIRST N MS   FIRST puts N words into a text, one each MS, and
  *         prints each that the server has acknowledged; ends well if the server stops
  *   linkbot steps STORE FILE             what the lines of FILE say: see steps()
@@ -98,6 +103,9 @@ typedef struct Bot {
     u32 check_rev, check_sum, checks;
     int pass;                       /* answers are not for the document */
     u32 remotes;
+    u32 epoch;                      /* of the last OPENED */
+    u32 told;                       /* PROGRESS that came before it */
+    u8 opening;                     /* OPEN went out */
     u8 half;                        /* only so much of a message goes out */
 } Bot;
 
@@ -194,6 +202,13 @@ static void post_kind(int b, int kind, int channel)
     post(b, &m);
 }
 
+static u32 since;
+
+static void patient(void)
+{
+    since = os_ticks();
+}
+
 static void doc_came(int b, const LkMsg *m)
 {
     Bot *t = &bots[b];
@@ -269,6 +284,7 @@ static void came(int b, const LkRaw *r)
             break;
         }
         t->slot = m.u.opened.slot;
+        t->epoch = m.u.opened.epoch;
         t->replica = m.u.opened.replica;
         t->copied = m.u.opened.offset;
         t->whole = 0;
@@ -297,6 +313,14 @@ static void came(int b, const LkRaw *r)
     case LK_CLOSE:
         t->shuts++;
         t->shut = m.u.end.code;
+        break;
+    case LK_PROGRESS:
+        /* The file is being written that he gets a copy of. */
+        if (t->opening)
+            patient();
+        else
+            fail("PROGRESS of nothing", b, 0);
+        t->told++;
         break;
     default:
         if (m.kind >= LK_OP && m.kind <= LK_CHECK)
@@ -352,13 +376,6 @@ static int pump(u32 ms)
         }
     }
     return any;
-}
-
-static u32 since;
-
-static void patient(void)
-{
-    since = os_ticks();
 }
 
 /* While a condition does not hold: 0 when patience is over or the link is. */
@@ -527,7 +544,7 @@ static int attach(int b, u32 no, int flags, u32 replica, u32 rev, u32 seq,
     m.channel = 1;
     m.u.open.doc = no;
     m.u.open.replica = replica;
-    m.u.open.epoch = replica != 0;
+    m.u.open.epoch = replica != 0 ? t->epoch : 0;
     m.u.open.rev = rev;
     m.u.open.seq = seq;
     m.u.open.flags = (u8)flags;
@@ -536,10 +553,12 @@ static int attach(int b, u32 no, int flags, u32 replica, u32 rev, u32 seq,
     if (file != NULL)
         t->copy = os_open(file, OS_WR | OS_CREATE | OS_TRUNC);
     lk_reader_open(&t->rd, 1, 1);
+    t->opening = 1;
     post(b, &m);
     patient();
     while (t->openeds == had && waits(b))
         ;
+    t->opening = 0;
     if (t->openeds == had)
         return t->bye ? t->bye : GE_IO;
     if (t->opened.status != 0)
@@ -550,7 +569,7 @@ static int attach(int b, u32 no, int flags, u32 replica, u32 rev, u32 seq,
     if (t->copy >= 0)
         os_close(t->copy);
     t->copy = -1;
-    return GE_OK;
+    return t->net >= 0 ? GE_OK : t->bye ? t->bye : GE_EOF;
 }
 
 /* CATCHUP whose answer nobody needs: a copy that is as the server is. */
@@ -810,6 +829,9 @@ typedef struct Free {
     u32 back;                       /* when he comes back; 0: he is there */
     u32 quiet;                      /* nothing has come since */
     u32 checked;
+    u32 was[64];                    /* his revision, every 100 ms */
+    int nwas, aside;
+    u32 was_at;
 } Free;
 
 static Free fr[XF_CLIENTS];
@@ -841,32 +863,133 @@ static int free_send(void *ctx, Doc *d, const DocMsg *m)
 
 static const DocHost free_host = { free_send, xf_cl_tell };
 
-/* The first copy, and his document from it. */
-static void free_fetch(int c)
+static u32 keeping;                 /* `keep`: the pause */
+
+/* His document from the first copy that attach() has got. */
+static int free_take(int c, int rc)
 {
     char path[16];
     Bot *t = &bots[c];
-    DocMsg m;
-    int rc;
 
     gus_fmt(path, sizeof path, "f%d.%s", c, xf->type->ext);
-    if (xf_c[c].d != NULL)
+    if (rc == GE_OK && xf_c[c].d != NULL)
         xf_forget(xf_c[c].d);
-    xf_c[c].d = NULL;
-    rc = attach(c, entry, LK_OPEN_NEW, t->replica, 0, 0, path);
+    if (rc == GE_OK)
+        xf_c[c].d = NULL;
     if (rc == GE_OK)
         rc = doc_open(&xf_c[c].d, xf->type, path, DOC_NORECOVER, NULL);
     if (rc == GE_OK)
         rc = doc_link_open(xf_c[c].d, &free_host, &xf_c[c], t->opened.copy_rev,
                            t->opened.seq);
+    if (rc != GE_OK)
+        return rc;
+    /* What came since the file was written. */
+    doc_link_down(xf_c[c].d);
+    doc_link_up(xf_c[c].d);
+    return GE_OK;
+}
+
+static void free_fetch(int c)
+{
+    char path[16];
+    int rc;
+
+    /* It is written over that of his document, which goes first. */
+    if (xf_c[c].d != NULL)
+        xf_forget(xf_c[c].d);
+    xf_c[c].d = NULL;
+    gus_fmt(path, sizeof path, "f%d.%s", c, xf->type->ext);
+    rc = free_take(c, attach(c, entry, LK_OPEN_NEW, bots[c].replica, 0, 0, path));
     if (rc != GE_OK) {
         fail("no first copy", c, rc);
         exit(1);
     }
-    /* What came since the file was written. */
-    memset(&m, 0, sizeof m);
-    doc_link_down(xf_c[c].d);
-    doc_link_up(xf_c[c].d);
+}
+
+/* ---- gusd can end and come back (4.5) ---- */
+
+/* What he has goes into a file of its own, with what nobody else has. */
+static int keep_aside(int c, const char *why)
+{
+    char path[24];
+    Doc *d = xf_c[c].d;
+    int rc;
+
+    gus_fmt(path, sizeof path, "%d-f%d.%s", ++fr[c].aside, c, xf->type->ext);
+    rc = xf_write(d, path);
+    printf("ASIDE %s %s revision %lu checksum %08lx file %s\n", xf_name[c], why,
+           (unsigned long)doc_link(d)->srv_rev,
+           (unsigned long)xf->type->checksum(doc_model(d)), path);
+    return rc;
+}
+
+/* 0: gusd is not there, or has ended again. */
+static int keep_back(int c)
+{
+    char path[24];
+    Bot *t = &bots[c];
+    Doc *d = xf_c[c].d;
+    const DocLink *l = d != NULL ? doc_link(d) : NULL;
+    const int stale = l != NULL && l->state == DOC_S_LOST;
+    const char *why;
+    int rc = login(c, xf_name[c], pass_of(xf_name[c]));
+
+    gus_fmt(path, sizeof path, "n%d.%s", c, xf->type->ext);
+    if (rc == GE_OK)
+        rc = attach(c, entry, l == NULL || stale ? LK_OPEN_NEW : 0, t->replica,
+                    l != NULL ? l->srv_rev : 0, l != NULL ? l->seq : 0, path);
+    if (rc != GE_OK) {
+        printf("NOT YET %s %d\n", xf_name[c], rc);
+        gone(c, 0);
+        return 0;
+    }
+    why = stale ? "stale" : t->opened.then == LK_THEN_LOST ? "lost"
+          : t->opened.then == LK_THEN_UNKNOWN ? "unknown" : "new";
+    printf("BACK %s %s epoch %lu revision %lu of %lu copy %lu told %lu\n", xf_name[c],
+           t->opened.then == LK_THEN_CATCHUP ? "known" : why,
+           (unsigned long)t->epoch, (unsigned long)(l != NULL ? l->srv_rev : 0),
+           (unsigned long)t->opened.rev, (unsigned long)t->opened.copy_rev,
+           (unsigned long)t->told);
+    if (t->opened.then == LK_THEN_CATCHUP) {
+        doc_link_up(d);
+        return 1;
+    }
+    if (d != NULL)
+        rc = keep_aside(c, why);
+    if (d != NULL)
+        xf_forget(d);
+    xf_c[c].d = NULL;
+    gus_fmt(path, sizeof path, "f%d.%s", c, xf->type->ext);
+    (void)os_remove(path);
+    if (rc == GE_OK) {
+        char from[24];
+
+        gus_fmt(from, sizeof from, "n%d.%s", c, xf->type->ext);
+        rc = os_rename(from, path);
+    }
+    rc = free_take(c, rc);
+    if (rc != GE_OK)
+        fail("no first copy", c, rc);
+    fr[c].nwas = 0;
+    return 1;
+}
+
+/* The line has broken, or gusd has given the document up. */
+static void keep_down(int c, u32 now)
+{
+    const int n = fr[c].nwas;
+    Doc *d = xf_c[c].d;
+
+    if (d != NULL) {
+        /* before: what he had 5.5 s ago. */
+        printf("DOWN %s revision %lu before %lu why %d\n", xf_name[c],
+               (unsigned long)doc_link(d)->srv_rev,
+               (unsigned long)(n > 55 ? fr[c].was[(n - 56) % 64] : 0),
+               bots[c].shuts ? bots[c].shut : bots[c].bye);
+        doc_link_down(d);
+    }
+    gone(c, 0);
+    fr[c].back = now + 200 + xf_rnd(300);
 }
 
 static void free_back(int c)
@@ -898,6 +1021,10 @@ static void free_change(int c, int alone)
     if (l->state == DOC_S_LOST) {
         gone(c, 0);
         fr[c].back = os_ticks() + 1;
+    } else if (k < 3 && !alone && fr[c].left > 0 && keeping) {
+        keep_down(c, os_ticks());
+        fr[c].back += xf_rnd(4000);
+        xf_count.drops++;
     } else if (k < 3 && !alone && fr[c].left > 0) {
         gone(c, 0);
         doc_link_down(d);
@@ -926,13 +1053,16 @@ static int free_run(u32 seed, int first, int last, long changes)
     xf_n = last + 1;
     heard = free_heard;
     for (c = first; c <= last; c++) {
-        rc = login(c, xf_name[c], pass_of(xf_name[c]));
+        (void)gus_strlcpy(users[c], "", 1);
+        rc = keeping ? GE_OK : login(c, xf_name[c], pass_of(xf_name[c]));
         if (rc != GE_OK) {
             fail("login", c, rc);
             return 1;
         }
-        (void)gus_strlcpy(users[c], "", 1);
-        free_fetch(c);
+        if (keeping)
+            fr[c].back = os_ticks() + xf_rnd(300);
+        else
+            free_fetch(c);
         fr[c].left = (u32)changes;
         fr[c].next = os_ticks() + xf_rnd(300);
     }
@@ -941,13 +1071,23 @@ static int free_run(u32 seed, int first, int last, long changes)
         now = os_ticks();
         wait = 100;
         for (c = first; c <= last; c++) {
-            l = doc_link(xf_c[c].d);
+            l = xf_c[c].d != NULL ? doc_link(xf_c[c].d) : NULL;
             if (fr[c].back != 0) {
                 busy = 1;
                 if ((i32)(now - fr[c].back) >= 0) {
                     fr[c].back = 0;
-                    free_back(c);
+                    if (!keeping)
+                        free_back(c);
+                    else if (!keep_back(c))
+                        fr[c].back = now + 500;
+                    now = os_ticks();
+                    l = xf_c[c].d != NULL ? doc_link(xf_c[c].d) : NULL;
                 }
+                if (l == NULL)
+                    continue;
+            } else if (keeping && (bots[c].net < 0 || bots[c].shuts > 0)) {
+                keep_down(c, now);
+                busy = 1;
             } else if (bots[c].net < 0) {
                 fail("the link has ended", c, bots[c].bye);
                 break;
@@ -958,6 +1098,9 @@ static int free_run(u32 seed, int first, int last, long changes)
                     /* Without a link one goes on working. */
                     free_change(c, fr[c].back != 0);
                     fr[c].next = now + 20 + xf_rnd(400);
+                    if (keeping && fr[c].left == (u32)changes / 2)
+                        fr[c].next += keeping;
+                    l = doc_link(xf_c[c].d);
                 }
                 d = fr[c].next - now;
                 wait = (i32)d > 0 ? GUS_MIN(wait, d) : 0;
@@ -966,10 +1109,15 @@ static int free_run(u32 seed, int first, int last, long changes)
                 gone(c, 0);
                 fr[c].back = now + 1;
             } else if (l->state != DOC_S_SYNCED || l->buf.n > 0 ||
-                       now - fr[c].quiet < 6000 || fr[c].checked != l->srv_rev) {
+                       now - fr[c].quiet < 6000 ||
+                       (!keeping && fr[c].checked != l->srv_rev)) {
                 /* gusd has found that his document is right, and for so long nobody
                  * has changed anything. */
                 busy = 1;
+            }
+            for (; l != NULL && keeping && now - fr[c].was_at >= 100; fr[c].nwas++) {
+                fr[c].was_at = now - fr[c].was_at < 6400 ? fr[c].was_at + 100 : now;
+                fr[c].was[fr[c].nwas % 64] = l->srv_rev;
             }
             doc_tick(xf_c[c].d, now);
         }
@@ -1166,6 +1314,8 @@ static void request(int b, LkMsg *m, int expect)
  *   alive B              PING is answered
  *   many B N             N times PING in one piece: all are answered
  *   unheard B MS         for so long nothing comes for him
+ *   late B WORD          comes back; A writes WORD, and B hears nothing of that before
+ *                        his CATCHUP, which then goes out
  *   early B NAME WORD    opens a document: A, who has it open, writes WORD, and B hears
  *                        nothing of that before his CATCHUP; an OP before it ends his link
  *   open B NAME [read]   first copy, attached
@@ -1175,6 +1325,7 @@ static void request(int b, LkMsg *m, int expect)
  *   send B               now
  *   half B               half of a batch, then the line breaks
  *   cut B / back B       the line breaks; he is back
+ *   unknown-back B       he is back, and his number is somebody else's
  *   close B              CLOSE, and the answer
  *   cross B C            C takes B's place, and B closes before he hears of it
  *   password B CODE, admin B WHAT CODE, list B CODE, unknown B
@@ -1316,6 +1467,22 @@ static int steps(const char *path)
             /* A batch as any: a word at the beginning. */
             memcpy(bytes, "\x30\x01\x10\x00\x01\x0C\x00\x09\x00\x02\x00\x06" "early ", 19);
             raw(b, bytes, 19);
+        } else if (IS("late", 2)) {
+            rc = login(b, xf_name[b], pass_of(xf_name[b]));
+            if (rc == GE_OK)
+                rc = attach(b, entry, 0, t->replica, doc_link(xf_c[b].d)->srv_rev,
+                            doc_link(xf_c[b].d)->seq, NULL);
+            if (rc != GE_OK || t->opened.then != LK_THEN_CATCHUP)
+                fail("cannot come back", b, rc);
+            had = t->remotes;
+            t->answer = 0;
+            (void)put_word(xf_c[0].d, w[2]);
+            doc_link_send(xf_c[0].d);
+            settled(0);
+            settled(b);
+            if (t->remotes != had || t->answer != 0)
+                fail("a batch before CATCHUP", b, (long)(t->remotes - had));
+            doc_link_up(xf_c[b].d);
         } else if (IS("open", 2)) {
             entry = find_entry(w[2]);
             t->replica = 0;
@@ -1364,6 +1531,13 @@ static int steps(const char *path)
                 doc_link_down(xf_c[b].d);
         } else if (IS("back", 1)) {
             free_back(b);
+        } else if (IS("unknown-back", 1)) {
+            rc = login(b, xf_name[b], pass_of(xf_name[b]));
+            if (rc == GE_OK)
+                rc = attach(b, entry, 0, t->replica, doc_link(xf_c[b].d)->srv_rev,
+                            doc_link(xf_c[b].d)->seq, NULL);
+            if (rc != GE_OK || t->opened.then != LK_THEN_UNKNOWN)
+                fail("he is known", b, rc);
         } else if (IS("close", 1)) {
             hang_up(b);
             doc_link_down(xf_c[b].d);
@@ -1554,6 +1728,20 @@ static int sum_of(const char *file)
     return 0;
 }
 
+static int touch(const char *file)
+{
+    Doc *d;
+    int rc = doc_open(&d, &ed_doctype_write, file, 0, NULL);
+
+    if (rc == GE_OK)
+        rc = put_word(d, "foreign ");
+    if (rc == GE_OK)
+        rc = doc_save(d);
+    if (rc == GE_OK)
+        doc_close(d);
+    return rc != GE_OK;
+}
+
 int main(int argc, char **argv)
 {
     const char *how = argc > 1 ? argv[1] : "";
@@ -1580,6 +1768,8 @@ int main(int argc, char **argv)
     } else if (strcmp(how, "sum") == 0 && argc == 4) {
         xf = type_of(argv[2]);
         rc = sum_of(argv[3]);
+    } else if (strcmp(how, "touch") == 0 && argc == 3) {
+        rc = touch(argv[2]);
     } else if (strcmp(how, "users") == 0 && argc > 3) {
         rc = add_users(argc - 3, argv + 3);
     } else if (strcmp(how, "fuzz") == 0 && argc == 8) {
@@ -1596,6 +1786,12 @@ int main(int argc, char **argv)
         n = read_session(argv[4]);
         rc = !ses_play(argv[4], ses_bytes, n) || gt_fails != 0;
         printf("%s: %ld checks\n", argv[4], gt_checks);
+    } else if (strcmp(how, "keep") == 0 && argc == 10) {
+        entry = find_entry(argv[3]);
+        xf = type_of(argv[4]);
+        keeping = (u32)atol(argv[9]) + 1;
+        rc = free_run((u32)atol(argv[5]), atoi(argv[6]), atoi(argv[7]),
+                      atol(argv[8]));
     } else if (strcmp(how, "free") == 0 && argc == 9) {
         entry = find_entry(argv[3]);
         xf = type_of(argv[4]);
