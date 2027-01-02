@@ -259,3 +259,7 @@ Steps 1 to 5 are in. Still to do:
      day under the cursor there (time and whole title), so the cells need only say how much.
   The architect would take 1 with 2 (span and count) and 4. Where the boundaries of morning, afternoon and evening lie (12:00
   and 18:00?) and whether they follow the working hours set in Cal is to be settled with it.
+- Write: an unfinished page count of a document that is no longer in front keeps about 12 KB until the document is changed, closed
+  or brought back (found 2027-01-01 with the fault in `edit_at`). Matters on DOS with several windows. Also: that fault has no
+  regression test of its own (the clock of `make()` ahead of `tui_clock()`).
+- t_tui_loop line 283 (`app_work == 0`) fails if "crowded" is forced on for good; not seen in a real run.
