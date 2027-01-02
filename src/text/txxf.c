@@ -489,6 +489,24 @@ static void cmt_alone(Xf *f, int i, const Cmt *m)
         put_range(f, !i, m->id, from, to);
 }
 
+/* Tells of the text of a comment that the earlier has written and the later
+ * replaces. What a suggestion has there nobody has written. */
+static void cmt_lost(Xf *f, const Cmt *a, const Cmt *b)
+{
+    TxCmt v;
+    const u8 *who, *t, *u;
+    u8 key[2];
+    u16 n, nt, nu;
+
+    if (f->x->note == NULL || (a->flags & TXC_SUG) ||
+        !tx_cmt_decode(a->val, a->size, &v, &who, &n, &t, &nt) ||
+        !tx_cmt_decode(b->val, b->size, &v, &who, &n, &u, &nu) ||
+        (nt == nu && memcmp(t, u, nt) == 0))
+        return;
+    gus_put16(key, a->id);
+    f->x->note(f->x->ctx, TX_LOST_CMT, DOC_XF_A, key, sizeof key, t, nt);
+}
+
 /* Both say something: the later wins, and both set the same range. */
 static void cmt_both(Xf *f, const Cmt *a, const Cmt *b)
 {
@@ -506,6 +524,8 @@ static void cmt_both(Xf *f, const Cmt *a, const Cmt *b)
                      : a->val != NULL ? a->flags : cmt_kind(f, b->id),
                      &from, &to);
     put_cmt(f, DOC_XF_B, b, from, to);
+    if (a->val != NULL && !a->gone && b->val != NULL)
+        cmt_lost(f, a, b);
     if (b->val == NULL)
         put_cmt(f, DOC_XF_A, a, from, to);
     else

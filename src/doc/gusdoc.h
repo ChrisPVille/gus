@@ -134,8 +134,9 @@ typedef struct DocXf {
  * GE_OK, or DOC_XF_REFUSE: the two do not go together and the later one's
  * batch has to be refused; or an error (GE_FORMAT, or GE_TOOBIG if it needs
  * more than `room` bytes of work). Then note may have been called all the same,
- * and the caller forgets what it was told. An error of emit is passed on. No heap, no static data, at most 300 bytes of automatic
- * variables. Lists of operations: docxf.h. */
+ * and the caller forgets what it was told. An error of emit is passed on. No
+ * heap, no static data, and the stack as docs/CODING.md has it. Lists of
+ * operations: docxf.h. */
 typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
                             const u8 *b, u16 bn, u8 bflags, DocXf *x);
 

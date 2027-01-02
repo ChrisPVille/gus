@@ -307,7 +307,11 @@ int tx_op_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
                     u8 bflags, struct DocXf *x);
 /* The flags (TXC_*) that an operation gives to comment id; -1: none. */
 int tx_op_cmt_flags(const u8 *op, u16 n, u16 id);
-#define TX_LOST_PROP 1      /* for DocXf.note: key and value of a property */
+/* For DocXf.note: the key and value of a property; the id of a comment
+ * (gus_get16) and the text it had from the loser. An operation that only
+ * resolves a comment holds its text, too, so that can be one he did not change. */
+#define TX_LOST_PROP 1
+#define TX_LOST_CMT 2
 
 /* Where a position ends up after op. If text is inserted exactly at pos,
  * the result is after it when after != 0, before it otherwise. A position

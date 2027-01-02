@@ -194,7 +194,7 @@ static void spell(char *out, const u8 *op, u16 n)
 
 static DocOps res[2];           /* what came out */
 static u32 work_mem[(2 * TX_OP_MAX + 8) / 4];
-static char lost[200];          /* what note was told */
+static char lost[600];          /* what note was told */
 static int ins_id;              /* kind_of: this one is a suggested insertion */
 static const TxDoc *kinds;      /* or those of this document */
 static const DocOps *in_lists;  /* or what these two or else `kinds` say */
@@ -218,7 +218,15 @@ static int emit(void *ctx, int side, const u8 *op, u16 n, u8 flags)
 static void note(void *ctx, int what, int loser, const u8 *key, u16 klen,
                  const u8 *value, u16 vlen)
 {
+    char id[8];
+
     (void)ctx;
+    if (what == TX_LOST_CMT) {
+        CHECK_EQ(klen, 2);
+        sprintf(id, "%u", (unsigned)gus_get16(key));
+        key = (const u8 *)id;
+        klen = (u16)strlen(id);
+    }
     sprintf(lost + strlen(lost), "%d %d %.*s=%.*s;", what, loser, (int)klen,
             (const char *)key, (int)vlen, (const char *)value);
 }
@@ -407,7 +415,7 @@ static void test_calls(void)
 
 static void test_keyed(void)
 {
-    u16 n;
+    u16 n, k, i;
 
     /* Properties */
     xf("%title/x %lang/de", "%title/y", "%lang/de", "%title/y");
@@ -453,6 +461,29 @@ static void test_keyed(void)
     xf("&3", "=3 -2 @3/2/3", "&3", "=3 -2");
     xf("=3 -2 @3/2/3", "&3", "=3 -2", "&3");
     xf("&3/2/5/1", "&4/1/4/10", "&3/2/5/1", "&4/1/4/10");
+    /* The text of a comment: what the earlier wrote is told of. */
+    for (i = 0; i < 6; i++) {
+        static const struct {
+            const char *a, *b;          /* NULL: removes it */
+            u8 flags;
+            const char *told;
+        } t[6] = {
+            { "mine", "yours", 0, "2 0 300=mine;" },
+            { "mine", "", 0, "2 0 300=mine;" },
+            { "same", "same", 0, "" },
+            { "-b", "+i", TXC_FMT, "" },
+            { NULL, "yours", 0, "" },
+            { "mine", NULL, 0, "" }
+        };
+
+        n = cmt(op_a, 0, TX_OP_MAX, 300, 1, 2, t[i].flags, 0, t[i].a);
+        k = cmt(op_b, 0, TX_OP_MAX, 300, 1, 2, t[i].flags, 0, t[i].b);
+        CHECK_EQ(transform(op_a, n, 0, op_b, k, 0, 0), GE_OK);
+        CHECK_STR(lost, t[i].told);
+    }
+    /* Only a range: nothing is lost. */
+    xf("&3/2/5/1", "@3/1/4", "&3/1/4/1", "@3/1/4");
+    CHECK_STR(lost, "");
     /* Two about one in one operation: what they come to */
     xf("&3/2/5/1 @3/1/4", "=2 +x", "&3/1/5/1", "=2 +x");
     xf("=2 +x", "@5/1/1 &3/2/5/1 @3/1/4", "=2 +x", "@5/1/1 &3/1/5/1");
@@ -792,6 +823,33 @@ static void test_lists(void)
     }
 }
 
+/* The example of section 1.5.2: plain and joining text at the end of a
+ * suggestion. */
+static void test_tie(void)
+{
+    TxDoc *d;
+    u32 from, to;
+    u16 an, bn, n;
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        CHECK_EQ(tx_doc_new(&d), GE_OK);
+        n = parse("+abcdefg &4/2/5/10", op_a);
+        CHECK_EQ(tx_op_apply(d, op_a, n), GE_OK);
+        an = parse("=5 +N", op_a);
+        bn = parse("=5 +J/80", op_b);
+        CHECK_EQ(transform(op_a, an, 0, op_b, bn, 0, 0), GE_OK);
+        CHECK_EQ(tx_op_apply(d, i ? op_b : op_a, i ? bn : an), GE_OK);
+        CHECK(apply_all(d, &res[!i], 0));
+        CHECK_EQ(tx_char(d->text, 5), 'J');
+        CHECK_EQ(tx_char(d->text, 6), 'N');
+        (void)tx_cmt_range(d, 0, &from, &to);
+        CHECK_EQ(from, 2);
+        CHECK_EQ(to, 6);
+        tx_doc_free(d);
+    }
+}
+
 /* ================= results at the size limit ================= */
 
 /* n bytes of operation: an insertion behind `at` characters. */
@@ -1078,6 +1136,7 @@ int main(int argc, char **argv)
     GT_RUN(test_limit);
     GT_RUN(test_pairs_text);
     GT_RUN(test_keyed);
+    GT_RUN(test_tie);
     GT_RUN(test_pairs);
     GT_RUN(test_lists);
     GT_RUN(test_checksum);
