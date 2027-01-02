@@ -1,0 +1,6 @@
+# Another document than the one that was given up
+login 3
+open 3 two.gw
+write 3 fine
+quiet
+same

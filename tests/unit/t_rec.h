@@ -11,11 +11,13 @@
 #include "rec_int.h"
 #include "gtest.h"
 
+#ifndef TR_SCHEMA              /* tests/link/linkbot.c has another */
 #define TR_SCHEMA "%schema toy\n%sort name given\n" \
     "%field name text:12 Name\n%field given text:10 Given\n" \
     "%field size int:6 Size\n%field born date Born\n" \
     "%field kind choice(low|normal|high):8 Kind\n%field cat tags:10 Tags\n" \
     "%field ok bool Good\n%field at stamp When\n%field note memo Notes"
+#endif
 
 enum { F_NAME, F_GIVEN, F_SIZE, F_BORN, F_KIND, F_CAT, F_OK, F_AT, F_NOTE };
 
