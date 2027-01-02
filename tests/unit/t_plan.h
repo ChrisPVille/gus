@@ -299,6 +299,7 @@ static void pt_main(int argc, char **argv)
 {
     dt_main(argc, argv);
     pl_clock = pt_clock;
+    rec_rest_ms = REC_REST_NEVER;
     tui_day_fixed = (i32)(pt_clock() / 86400UL);      /* for its forms */
     (void)pt_day;
     (void)pt_has;

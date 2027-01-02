@@ -332,6 +332,7 @@ static void ca_main(int argc, char **argv)
     putenv(tz);
 #endif
     dt_main(argc, argv);
+    rec_rest_ms = REC_REST_NEVER;
     (void)ca_zones;
     (void)ca_book;
     (void)ca_big;

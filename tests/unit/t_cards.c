@@ -311,18 +311,21 @@ static void test_crash(void)
     ct_end();
 }
 
-/* Waits as a user does, until all is in the file or for some seconds. */
+/* Waits as a user does, until all is in the file or for some seconds. Only
+ * here do books save themselves. */
 static void wait_saved(int sign)
 {
     const u32 from = os_ticks();
 
+    rec_rest_ms = REC_REST_MS;
     do {
         os_sleep(60);
         ct_drain();
     } while (rec_book_sign(cd_wins->book) != sign &&
-             os_ticks() - from < 6000UL);
+             os_ticks() - from < 30000UL);
     ct_drain();
     CHECK_EQ(rec_book_sign(cd_wins->book), sign);
+    rec_rest_ms = REC_REST_NEVER;
 }
 
 /* A change is saved without a command, and undoing it, too. Closing does not

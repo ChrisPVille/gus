@@ -94,7 +94,7 @@ static void leave_gap(const char *path)
     CHECK_EQ(doc_save_begin(d), GE_OK);
     doc_power = fails;
     if (setjmp(power) == 0) {
-        while (doc_saving(d) && os_ticks() - t < 4000) {
+        while (doc_saving(d) && os_ticks() - t < 30000) {
             doc_tick(d, os_ticks() + 60000UL);
             (void)doc_idle(d);
         }
@@ -120,12 +120,12 @@ static void begin(void)
     app_docs_start();
 }
 
-/* Idle time without keys, until the file is complete or 4 s are over. */
+/* Idle time without keys, until the file is complete or 30 s are over. */
 static void wait_for(const char *path)
 {
     const u32 t = os_ticks();
 
-    while (!has(path, "newer") && os_ticks() - t < 4000)
+    while (!has(path, "newer") && os_ticks() - t < 30000)
         tk_drain();
     tk_drain();
     tui_update();

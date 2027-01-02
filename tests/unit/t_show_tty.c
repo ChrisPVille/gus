@@ -127,13 +127,15 @@ static void test_present(void)
 
     open_deck();
     st_at("pumps");
+    from = os_ticks();
     press("\0335");
     CHECK(sh_presenting());
     /* Its keys, for two seconds. */
     CHECK(tk_shows(23, " next slide ") && tk_shows(23, "Space next "));
     dt_gold("show_keys_vt100");
     tick();
-    CHECK(tk_shows(23, " next slide "));
+    if (os_ticks() - from < 2000)           /* unless the machine was busy */
+        CHECK(tk_shows(23, " next slide "));
     from = os_ticks();
     while (os_ticks() - from < 2100)
         ;

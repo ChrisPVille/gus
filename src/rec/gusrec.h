@@ -453,6 +453,12 @@ struct RecBook {
  * every book that was changed is saved when the user pauses, and app.quit asks
  * about those that cannot be. */
 int rec_books_init(void);
+/* So long after the last change a book is saved. A test that looks at what is
+ * changed, or undoes it, sets REC_REST_NEVER: however slow the machine is, no
+ * save comes between its keys. */
+#define REC_REST_MS 800
+#define REC_REST_NEVER 60000U
+extern u16 rec_rest_ms;
 /* Opens a file, or shares the one that is open. With create a file that does
  * not exist is made. */
 int rec_book_open(RecBook **out, const DocType *type, const char *path,

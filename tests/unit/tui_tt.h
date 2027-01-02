@@ -37,7 +37,8 @@ static int tk_left;
 static char tk_in[64];              /* bytes on their way to the terminal */
 static u16 tk_nin;
 static u32 tk_wait_from;
-static u8 tk_wait;
+static u8 tk_wait;              /* 1: until it is read, 2: for its time, 3: until
+                                 * the terminal was asked once more */
 
 static void tk_key(u16 key)
 {
@@ -92,9 +93,17 @@ static int tk_idle(void *ctx)
 
     (void)ctx;
     if (tk_wait) {                  /* for a lone Esc to be told apart */
-        if (os_ticks() - tk_wait_from < SCR_ESC_MS + 110)     /* ticks of DOS: 55 ms */
+        if (tk_wait == 1 && tk_nin == 0) {
+            tk_wait = 2;
+            tk_wait_from = os_ticks();
+        } else if (tk_wait == 2 &&          /* ticks of DOS: 55 ms */
+                   os_ticks() - tk_wait_from >= SCR_ESC_MS + 110) {
+            tk_wait = 3;
+        } else if (tk_wait == 3) {
+            tk_wait = 0;
+        }
+        if (tk_wait)
             return 1;
-        tk_wait = 0;
     }
     if (tk_left == 0) {
         /* Idle work may be asked once before each event that waits, such as
@@ -116,10 +125,8 @@ static int tk_idle(void *ctx)
         n = (u16)strlen(s->bytes);
         memcpy(tk_in + tk_nin, s->bytes, n);
         tk_nin = (u16)(tk_nin + n);
-        if (s->bytes[n - 1] == 27) {
+        if (s->bytes[n - 1] == 27)
             tk_wait = 1;
-            tk_wait_from = os_ticks();
-        }
     }
     if (s->fn != NULL)
         s->fn();

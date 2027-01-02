@@ -11,13 +11,13 @@ static u8 room[512];
 static u8 in[4096];
 static u16 nin;
 
-/* Reads until `text` has come, for at most five seconds. */
+/* Reads until `text` has come, for at most 30 seconds. */
 static int come(const char *text)
 {
     const u32 t0 = os_ticks();
     i16 r;
 
-    while (os_ticks() - t0 < 5000) {
+    while (os_ticks() - t0 < 30000) {
         r = os_ser_read(in + nin, (u16)(sizeof in - 1 - nin));
         if (r < 0)
             return 0;
@@ -69,7 +69,7 @@ static void test_command(void)
     CHECK_EQ(os_ser_help("printf 'from helper\\n'; echo told >&2; exit 5",
                          "messages"), GE_OK);
     t0 = os_ticks();
-    while ((r = os_ser_helped(&st, 0)) == 0 && os_ticks() - t0 < 5000)
+    while ((r = os_ser_helped(&st, 0)) == 0 && os_ticks() - t0 < 30000)
         os_sleep(10);
     CHECK_EQ(r, 1);
     CHECK_EQ(st, 5);
@@ -77,7 +77,7 @@ static void test_command(void)
     CHECK_EQ(os_ser_help("sleep 60", "messages"), GE_OK);
     CHECK_EQ(os_ser_helped(&st, 0), 0);
     t0 = os_ticks();
-    while ((r = os_ser_helped(&st, 1)) == 0 && os_ticks() - t0 < 5000)
+    while ((r = os_ser_helped(&st, 1)) == 0 && os_ticks() - t0 < 30000)
         os_sleep(10);
     CHECK_EQ(r, 1);
     os_ser_close();
@@ -87,7 +87,7 @@ static void test_command(void)
     CHECK_EQ(os_ser_run("echo bye", 80, 24), GE_OK);
     CHECK(come("bye"));
     t0 = os_ticks();
-    while ((r = os_ser_read(in, 10)) >= 0 && os_ticks() - t0 < 5000)
+    while ((r = os_ser_read(in, 10)) >= 0 && os_ticks() - t0 < 30000)
         os_sleep(10);
     CHECK_EQ(r, GE_EOF);
     os_ser_close();

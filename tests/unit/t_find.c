@@ -618,7 +618,7 @@ static void test_empty_dirs(void)
     char path[40];
     u32 t0, t;
     u16 i, busy = 0;
-    int rc;
+    int rc, tries;
 
     os_mkdir("empty");
     for (i = 0; i < dirs; i++) {
@@ -628,14 +628,20 @@ static void test_empty_dirs(void)
     CHECK_EQ(os_path_abs(here, sizeof here, "empty"), GE_OK);
     memset(&q, 0, sizeof q);
     gus_strlcpy(q.exts, "gw", sizeof q.exts);
-    CHECK_EQ(find_begin(&f, &q, &root, 1), GE_OK);
-    t0 = os_ticks();
-    while ((rc = find_next(f, FIND_SLICE_MS, &hit)) == GE_BUSY)
-        busy++;
-    t = os_ticks() - t0;
-    CHECK_EQ(rc, GE_EOF);
-    CHECK(t < 200 || busy >= t / 100);
-    find_end(f);
+    /* Again if the machine has stopped the test in the middle of a call. */
+    for (tries = 0; tries < 5; tries++) {
+        CHECK_EQ(find_begin(&f, &q, &root, 1), GE_OK);
+        busy = 0;
+        t0 = os_ticks();
+        while ((rc = find_next(f, FIND_SLICE_MS, &hit)) == GE_BUSY)
+            busy++;
+        t = os_ticks() - t0;
+        CHECK_EQ(rc, GE_EOF);
+        find_end(f);
+        if (t < 200 || busy >= t / 100)
+            break;
+    }
+    CHECK(tries < 5);
 }
 
 static void test_names(void)

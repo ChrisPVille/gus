@@ -187,6 +187,7 @@ static int ct_batch(const char *line)
 static void ct_main(int argc, char **argv)
 {
     dt_main(argc, argv);
+    rec_rest_ms = REC_REST_NEVER;
     (void)ct_people;
     (void)ct_book;
     (void)ct_write;
