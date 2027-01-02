@@ -11,6 +11,12 @@ static const Step enter[] = { { SK_ENTER, 0, 0 } };
 
 /* ---- the list of slides ---- */
 
+/* For two clicks that are a double click however slow the machine is. */
+static u32 one_moment(void)
+{
+    return 1000;
+}
+
 static TxDoc *read_deck(const char *text)
 {
     static char buf[1500];
@@ -588,9 +594,11 @@ static void test_views(void)
     /* A click selects, a double click opens (OWN-03). */
     dt_click("2  Sales are up");
     CHECK_EQ(w->view, SV_LIST);
+    tui_press_clock = one_moment;
     dt_click("4  Figures");
     CHECK(w->view == SV_LIST && w->sel == 3);
     dt_click("4  Figures");
+    tui_press_clock = os_ticks;
     CHECK_EQ(w->view, SV_OUTLINE);
     CHECK_EQ(wt_cmd(CMD_NOTES_OUTLINE, NULL), GE_OK);
     /* What needs the text goes there. */

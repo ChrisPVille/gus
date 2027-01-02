@@ -80,7 +80,9 @@ typedef struct DocXf {
     /* Text only: the flags (TXC_*) of comment id, or -1 if it is not known. */
     int (*kind_of)(void *ctx, u16 id);
     void *ctx;
-    u8 *work;               /* DOC_OP_MAX bytes for each side: 2 * DOC_OP_MAX */
+    u8 *work;
+    u16 room;               /* the bytes of work: 2 * (an + bn) + 512, but at
+                             * most 2 * DOC_OP_MAX */
 } DocXf;
 
 #define DOC_XF_A 0
@@ -88,7 +90,8 @@ typedef struct DocXf {
 /* a and b are bare and were made on the same state. a is the earlier.
  * aflags, bflags: DOC_JOIN, DOC_DERIVED of each.
  * GE_OK, or DOC_XF_REFUSE: the two do not go together and the later one's
- * batch has to be refused; or an error (GE_FORMAT, GE_TOOBIG). */
+ * batch has to be refused; or an error (GE_FORMAT, or GE_TOOBIG if it needs
+ * more than `room` bytes of work). */
 typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
                             const u8 *b, u16 bn, u8 bflags, DocXf *x);
 ```
@@ -97,7 +100,10 @@ typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
   goes through `emit` and not into one buffer.
 - `DOC_XF_REFUSE` is a positive value. A refusal is an answer, not a failure.
 - The function uses no heap and no static data. Its automatic variables stay
-  under 300 bytes. Its working memory is `x->work`.
+  under 300 bytes. Its working memory is `x->work`, `x->room` bytes for both
+  sides together. If that is not enough it returns `GE_TOOBIG`.
+- On a refusal or an error `note` may already have been called. The caller
+  discards those notes.
 
 A second new member turns a full operation into its bare form:
 
@@ -120,19 +126,33 @@ lists(A, B):                      for each b of B, in order:
 
 list_one(A, b):                   bl = [b];  A' = []
                                   for each a of A, in order:
-                                      (al, bl) = one_list(a, bl)
+                                      if bl is empty:    al = [a]
+                                      if bl is one:      (al, bl) = pair(a, bl[0])
+                                      if bl is several:  (al, bl) = one_list(a, bl)
                                       append al to A'
                                   result: A', bl
 
 one_list(a, L):                   al = [a];  L' = []
                                   for each x of L, in order:
-                                      (al, xl) = list_one(al, x)
+                                      if al is empty:    xl = [x]
+                                      if al is one:      (al, xl) = pair(al[0], x)
+                                      if al is several:  (al, xl) = list_one(al, x)
                                       append xl to L'
                                   result: al, L'
+
+pair(a, b):                       the type's function: what it emits for a, for b
 ```
 
-`list_one` and `one_list` call each other only when both sides have become more
-than one operation. The depth is limited to 4. Deeper than that returns
+The two walks start with one operation, `b` or `a`, and it may stay one,
+become none or become several:
+
+- While it is one, each step is a pair: the type's function is called directly.
+  This is the base case.
+- Once it is none, the rest of the list is copied as it is.
+- Only when it has become several does the one walk call the other.
+
+The calls of `list_one` in `lists` have depth 1, and each call of one walk
+from the other adds 1. The depth is limited to 4. Deeper than that returns
 `DOC_XF_REFUSE`. In the model of section 11 the depth never passed 2.
 
 The lists live in one memory block each (section 5.2): records of a length
@@ -454,6 +474,10 @@ version 4 (`docs/formats/gj.md` is changed in step 8 of section 9):
 | Entry flag bit 5, REMOTE | The operation came from the server |
 | Kind 8, SERVER | Payload: a byte, then varints. `1 rev`: the operations that follow, up to the next SERVER entry, are the server's revision `rev`. `2 seq rev`: the server gave the batch with this sequence number this revision. `3 seq`: the own operations since the last `3` or `2` were sent as this batch. `4 rev`: a clean point: the state here is exactly the server's revision `rev`. `5`: detached from here on |
 
+The flags of `doc_apply()` are not those of the journal: in memory
+`DOC_DERIVED` is 0x04, while on disk 0x04 is REDO and DERIVED is 0x10. Step 8
+translates it, as `doc_apply()` does with the others today.
+
 The local revision (`doc_revision()`, operations applied ever) stays what it
 is. The server's revision is kept beside it.
 
@@ -562,17 +586,17 @@ a deliberate deviation with the same effect on the wire. It goes into
 | `state` | `SYNCED`, `WAITING`, `DETACHED` or `RESYNC` |
 | `srv_rev` | The server's revision that this replica has applied |
 | `seq` | Sequence number of the last batch sent |
-| `own` | One memory block: the operations in flight, then the buffer, each as length, flags, bare operation. `n_flight` says how many are in flight |
+| `own` | Two lists (`DocOps` of `src/doc/docxf.h`), a memory block each: the operations in flight, and the buffer. Each operation as length, flags, bare operation |
 | `last_full` | The full form of the last operation of the buffer, while it can still be joined to |
 | `clean_off`, `clean_rev` | The last clean point: journal offset and the server's revision |
 | `undo`, `redo` | The lists of section 2.2 |
 | `sent_at` | `os_ticks()` of the last send |
 
-Limits: `own` has at most 4 KB on DOS and 16 KB elsewhere, and at most 64
-operations. When an operation does not fit, the document goes to `DETACHED`
-although the link is up ("stalled"); it comes back through the merge of
-section 8 as soon as the acknowledgement arrives. This keeps the block
-bounded whatever the link does.
+Limits: the two lists of `own` have together at most 4 KB on DOS and 16 KB
+elsewhere, and at most 64 operations. When an operation does not fit, the
+document goes to `DETACHED` although the link is up ("stalled"); it comes back
+through the merge of section 8 as soon as the acknowledgement arrives. This
+keeps the blocks bounded whatever the link does.
 
 ### 3.3 Events
 
@@ -766,14 +790,14 @@ slice.
 
 | Block | DOS | Elsewhere | When |
 |---|---|---|---|
-| `own`: in flight and buffer | 512 bytes, grows to 4 KB | grows to 16 KB | always |
+| `own`: in flight and buffer, two blocks | together 512 bytes, grows to 4 KB | grows to 16 KB | always |
 | Undo list and redo list together | 1 KB, grows to 8 KB | grows to 32 KB | always |
 | `last_full` | the size of the last operation, at most 512 bytes; a longer one is not kept and not joined to | the same | while typing |
-| Work of one transform | the two inputs' sizes, twice, plus 64 bytes: under 1 KB for typing, 32 KB for two operations of 8 KB | the same | during a REMOTE or an undo |
+| One call of `doc_xf_lists()` | two blocks: a copy of the two operations at hand, and `room` bytes of work (section 1.3). Beside them the new lists, until they take the place of the old ones. A typed letter against another: under 1 KB in all (696 bytes measured on the host). Two operations of 8 KB: 16 KB and 16 KB, and the new lists | the same | during a REMOTE or an undo |
 | The conflict list | 32 notes of at most 80 bytes: 2.5 KB, in one block taken when the first note comes | the same | after a conflict |
 
 So a document costs a DOS machine about 2 KB while it is quiet, at most
-15 KB in steady use, and for a moment up to 32 KB more. All of it is gusmem
+15 KB in steady use, and for a moment up to 32 KB more and the new lists. All of it is gusmem
 blocks of at most 32 KB. No block grows without a bound, and each bound has a
 stated behaviour when it is reached: the document stalls (own), old undo steps
 go (undo), old notes go (conflicts).

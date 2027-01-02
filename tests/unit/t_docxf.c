@@ -25,6 +25,7 @@
  *   'E' level                  does nothing; two of these with levels above 0
  *                              become two each, one level lower
  *   'X'                        against anything: an error
+ *   'W' need(2)              needs so many bytes of work
  *   'Q'                        against anything: emits something and ignores
  *                              what emit returned */
 #define SETS 4
@@ -75,7 +76,7 @@ static int toy_list(Toy *t, const DocOps *l)
 static int put_c(DocXf *x, int side, const u8 *op, u16 n, u8 flags, int doubled,
                  u16 k0, u16 k1)
 {
-    u8 *w = x->work + (side == DOC_XF_A ? 0 : DOC_OP_MAX);
+    u8 *w = x->work + (side == DOC_XF_A ? 0 : x->room / 2);
 
     if (doubled == 0 && k0 == 0 && k1 == 0)
         return GE_OK;
@@ -140,6 +141,11 @@ static int toy_xf(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
     if (a[0] == 'Q' || b[0] == 'Q') {
         (void)x->emit(x->ctx, DOC_XF_A, a, 0, aflags);
         return x->emit(x->ctx, DOC_XF_B, b, bn, bflags);
+    }
+    if (b[0] == 'W') {
+        if (gus_get16(b + 1) > x->room)
+            return GE_TOOBIG;
+        memset(x->work, 0xAA, gus_get16(b + 1));
     }
     if (a[0] == 'Z' && b[0] == 'Z')
         return DOC_XF_REFUSE;
@@ -498,7 +504,7 @@ static void test_memory(void)
         add_c(&b, 1, 0, 0);
     }
     /* All memory is taken, but for `left` bytes more each time. */
-    for (left = 1000; rc == GE_NOMEM && left < 32000; left += 500) {
+    for (left = 100; rc == GE_NOMEM && left < 32000; left += 100) {
         MemH gap = mem_alloc(left);
 
         CHECK(gap != 0);
@@ -529,7 +535,7 @@ static void test_memory(void)
         CHECK_EQ(mem_check(), GE_OK);
     }
     CHECK_EQ(rc, GE_OK);
-    CHECK(failed > 32);             /* the work block alone takes 16 KB */
+    CHECK(failed > 32);
     doc_ops_free(&a);
     doc_ops_free(&b);
     /* A list that outgrows its block. */
@@ -538,6 +544,75 @@ static void test_memory(void)
     add_c(&b, 1, 0, 0);
     unchanged(&a, &b, GE_TOOBIG);
     done(&a, &b);
+}
+
+/* A typed letter against another needs little, and nothing like the work of
+ * two operations of the greatest length. */
+static void test_small(void)
+{
+    DocOps a = { 0, 0, 0 }, b = { 0, 0, 0 };
+    MemH fill[64], gap;
+    u32 used;
+    u16 got;
+    int n;
+
+    add_c(&a, 0, 3, 0);
+    add_c(&b, 1, 0, 0);
+    used = mem_used();
+    mem_peak_reset();
+    gap = mem_alloc(1000);
+    for (n = 0; n < 64; n++) {
+        got = mem_largest();
+        fill[n] = got == 0 ? 0 : mem_alloc(got);
+        if (fill[n] == 0)
+            break;
+    }
+    CHECK(gap != 0 && n < 64);
+    mem_free(gap);
+    CHECK(mem_largest() < 1100);
+    CHECK_EQ(converge(&a, &b), GE_OK);
+    CHECK(a.n == 2 && b.n == 1);
+    while (n-- > 0)
+        mem_free(fill[n]);
+    doc_ops_free(&a);
+    doc_ops_free(&b);
+    add_c(&a, 0, 3, 0);
+    add_c(&b, 1, 0, 0);
+    mem_peak_reset();
+    CHECK_EQ(doc_xf_lists(toy_xf, &a, &b, NULL), GE_OK);
+    printf("a small pair: %lu bytes\n", (unsigned long)(mem_peak() - used));
+    CHECK(mem_peak() - used < 1000);
+    done(&a, &b);
+}
+
+/* What the type's function may use, and that it can say that it is not enough. */
+static void test_room(void)
+{
+    static u8 big[DOC_OP_MAX];
+    DocOps a = { 0, 0, 0 }, b = { 0, 0, 0 };
+    u16 need;
+    int turn;
+
+    for (turn = 0; turn < 2; turn++) {
+        /* 3 and 3 bytes; then two of the greatest length. */
+        u16 n = (u16)(turn ? DOC_OP_MAX : 3);
+        u16 room = (u16)(turn ? 2 * DOC_OP_MAX : 2 * (3 + 3) + 512);
+
+        big[0] = 'E';
+        big[1] = 0;
+        CHECK_EQ(doc_ops_add(&a, big, n, 0), GE_OK);
+        for (need = room; need <= room + 1; need++) {
+            big[0] = 'W';
+            gus_put16(big + 1, need);
+            CHECK_EQ(doc_ops_add(&b, big, n, 0), GE_OK);
+            if (need == room)
+                CHECK_EQ(doc_xf_lists(toy_xf, &a, &b, NULL), GE_OK);
+            else
+                unchanged(&a, &b, GE_TOOBIG);
+            doc_ops_free(&b);
+        }
+        done(&a, &b);
+    }
 }
 
 /* ---- random lists ---- */
@@ -607,6 +682,8 @@ int main(int argc, char **argv)
     GT_RUN(test_depth);
     GT_RUN(test_hooks);
     GT_RUN(test_memory);
+    GT_RUN(test_small);
+    GT_RUN(test_room);
     GT_RUN(test_random);
     mem_shutdown();
     os_shutdown();

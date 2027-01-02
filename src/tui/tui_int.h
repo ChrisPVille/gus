@@ -323,6 +323,10 @@ extern u8 tui_ctrl_w;           /* Ctrl+W, once Save, has closed a window */
  * all idle work has said since that it has nothing to do. */
 int tui_settled(void);
 
+/* The clock of tui_twice: os_ticks(), but in tests of double clicks, which a
+ * slow machine may not manage within TUI_TWICE_MS. */
+extern u32 (*tui_press_clock)(void);
+
 /* ---- the progress box (tui_std.c) ---- */
 /* Its clock: os_ticks(), but in the tests of its times. */
 extern u32 (*tui_progress_clock)(void);

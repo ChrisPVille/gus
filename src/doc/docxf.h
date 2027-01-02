@@ -37,8 +37,9 @@ u16 doc_ops_at(const u8 *p, u16 len, u16 off, const u8 **op, u16 *n, u8 *flags);
  * GE_OK, or DOC_XF_REFUSE, or an error (GE_NOMEM, GE_TOOBIG, GE_FORMAT, or what
  * fn returned). Unless it is GE_OK both lists are as they were, and what note was
  * told does not count.
- * Blocks: the new lists, 2 * DOC_OP_MAX bytes of work, and a copy of the two
- * operations at hand. At most three are locked at a time and two while
+ * Blocks: the new lists, a copy of the two operations at hand, and the work that
+ * DocXf.room states for them; the last two only grow during a call. Under 1 KB for
+ * a typed letter against another, 32 KB and the lists at the worst. At most three are locked at a time and two while
  * fn, note and kind_of run, so the caller may hold one. */
 int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with);
 

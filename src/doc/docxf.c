@@ -156,6 +156,16 @@ static int xf_kind_of(void *ctx, u16 id)
     return with->kind_of(with->ctx, id);
 }
 
+/* Makes *h a block of n bytes or more. What was in it is lost. */
+static int xf_block(MemH *h, u16 n)
+{
+    if (*h != 0 && mem_size(*h) >= n)
+        return GE_OK;
+    mem_free(*h);
+    *h = mem_alloc(n);
+    return *h != 0 ? GE_OK : GE_NOMEM;
+}
+
 /* The operation of `a` at aoff against that of `b` at boff; what they become is
  * appended to aout and bout. The type's function gets copies, so that
  * the blocks of the lists can move while it emits. */
@@ -166,16 +176,18 @@ static int xf_pair(XfRun *r, const DocOps *a, u16 aoff, const DocOps *b,
     u8 *p;
     u8 af, bf;
     u16 an, bn;
+    u32 room;
     int rc;
 
     if (ops_size(a, aoff, &an) == 0 || ops_size(b, boff, &bn) == 0)
         return GE_FORMAT;
-    if (r->in == 0 || mem_size(r->in) < an + bn) {
-        mem_free(r->in);
-        r->in = mem_alloc((u16)(an + bn + 64));
-        if (r->in == 0)
-            return GE_NOMEM;
-    }
+    room = 2 * ((u32)an + bn) + 512;
+    r->x.room = (u16)GUS_MIN(room, 2UL * DOC_OP_MAX);
+    rc = xf_block(&r->in, (u16)(an + bn));
+    if (rc == GE_OK)
+        rc = xf_block(&r->work, r->x.room);
+    if (rc != GE_OK)
+        return rc;
     p = (u8 *)mem_lock(r->in);
     (void)doc_ops_at((const u8 *)mem_lock(a->h), a->len, aoff, &op, &an, &af);
     memcpy(p, op, an);
@@ -256,9 +268,6 @@ int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with)
     if (with != NULL && with->kind_of != NULL)
         r.x.kind_of = xf_kind_of;
     r.x.ctx = &r;
-    r.work = mem_alloc(2 * DOC_OP_MAX);
-    if (r.work == 0)
-        return GE_NOMEM;
     as = *a;
     while (rc == GE_OK && off < b->len) {
         end = ops_size(b, off, &n);

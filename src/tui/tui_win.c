@@ -964,6 +964,7 @@ static void click_border(TuiWin *w, const ScrEvent *ev)
 }
 
 u8 tui_twice;
+u32 (*tui_press_clock)(void) = os_ticks;
 
 /* Sets it. Who shows lists asks for it: a click selects a row, and only two
  * open it. */
@@ -971,7 +972,7 @@ static void press_time(int y)
 {
     static u32 at;
     static i16 row;
-    const u32 now = os_ticks();
+    const u32 now = tui_press_clock();
 
     tui_twice = (u8)(y == row && at != 0 && now + 1 - at <= TUI_TWICE_MS);
     at = tui_twice ? 0 : now | 1;       /* 0 is none; may be 1 ms ahead */

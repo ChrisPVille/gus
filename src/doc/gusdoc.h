@@ -120,7 +120,9 @@ typedef struct DocXf {
     /* Text only: the flags (TXC_*) of comment id, or -1 if it is not known. */
     int (*kind_of)(void *ctx, u16 id);
     void *ctx;
-    u8 *work;               /* DOC_OP_MAX bytes for each side: 2 * DOC_OP_MAX */
+    u8 *work;
+    u16 room;               /* the bytes of work: 2 * (an + bn) + 512, but at
+                             * most 2 * DOC_OP_MAX */
 } DocXf;
 
 #define DOC_XF_A 0
@@ -130,8 +132,9 @@ typedef struct DocXf {
 /* a and b are bare and were made on the same state. a is the earlier.
  * aflags, bflags: DOC_JOIN, DOC_DERIVED of each.
  * GE_OK, or DOC_XF_REFUSE: the two do not go together and the later one's
- * batch has to be refused; or an error (GE_FORMAT, GE_TOOBIG). An error of emit
- * is passed on. No heap, no static data, at most 300 bytes of automatic
+ * batch has to be refused; or an error (GE_FORMAT, or GE_TOOBIG if it needs
+ * more than `room` bytes of work). Then note may have been called all the same,
+ * and the caller forgets what it was told. An error of emit is passed on. No heap, no static data, at most 300 bytes of automatic
  * variables. Lists of operations: docxf.h. */
 typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
                             const u8 *b, u16 bn, u8 bflags, DocXf *x);
