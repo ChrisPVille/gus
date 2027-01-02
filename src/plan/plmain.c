@@ -10,6 +10,7 @@
  * line at the foot follow when the user pauses. */
 #include "pl_int.h"
 #include "gusdate.h"
+#include "apppeers.h"
 #include "gusres.h"
 #include "tui_dlg.h"
 #include <string.h>
@@ -117,7 +118,7 @@ void pl_layout(PlWin *w)
         }
     } else {
         n = right ? right - 2 : width;
-        set_columns(w, n);
+        set_columns(w, n - (doc_peers(w->book->doc) != NULL));
         rec_list_place(&w->list[0], 0, HEAD, n, h - foot(w));
     }
     tui_win_invalidate(w->win, 0, 0, 0, 0);
@@ -245,7 +246,7 @@ static void paint_board(PlWin *w, int titles)
         rec_list_paint(l);
         l->cur = cur;
         if (i > 0)
-            tw_fill(w->win, l->x - 1, HEAD, 1, l->h, SG_VLINE,
+            tw_fill(w->win, l->x - l->lead - 1, HEAD, 1, l->h, SG_VLINE,
                     tui_attr(TR_TEXT_DIM));
         if (!titles)
             continue;
@@ -325,7 +326,7 @@ static void moved(void *ctx)
 
 static void show_details(PlWin *w)
 {
-    char buf[40], what[16];
+    char buf[60], what[16], people[APP_MARKS];
     u16 n = 0;
     int i, right = details_at(w);
 
@@ -342,7 +343,8 @@ static void show_details(PlWin *w)
         n = (u16)(n + rec_view_count(w->view[i]));
     gus_fmt(what, sizeof what, tui_str(STR_PL_COUNT), (unsigned)n,
             (unsigned)rec_count(w->book->set));
-    gus_fmt(buf, sizeof buf, tui_str(STR_REC_FIELDS), what,
+    app_marks(w->book->doc, people);
+    gus_fmt(buf, sizeof buf, tui_str(STR_REC_FIELDS), what, people,
             app_state(w->book->doc, w->sign));
     tui_status_info(buf);
 }
@@ -390,6 +392,7 @@ static int set_view(PlWin *w, int i, const RecSort *o)
         w->early = 0;                   /* the index had it all */
     rec_list_init(l, w->win, w->view[i]);
     l->ctx = w;
+    l->doc = w->book->doc;
     l->cell = cell;
     l->role = role;
     l->moved = moved;
@@ -604,6 +607,22 @@ static u8 cmd_state(TuiWin *win, u16 cmd)
     return pl_state((PlWin *)tui_win_data(win), cmd);
 }
 
+static int seek(u32 id);
+
+static int peers(PlWin *w, int what)
+{
+    const int n = PL_VIEWS(w->show.mode);
+    const int mine = rec_peers(w->list, n, n > 1 ? (int)w->col : 0, what);
+
+    if (what == DOC_PRES_LIST && app_peers.d == w->book->doc) {
+        pl_layout(w);
+        w->due = 1;
+    } else if (mine && what == PEERS_GO && app_peers.p->at.n >= 2) {
+        (void)seek(app_peers.p->at.at[0]);
+    }
+    return mine;
+}
+
 static int event(TuiWin *win, const TuiEvent *ev)
 {
     PlWin *w = (PlWin *)tui_win_data(win);
@@ -646,6 +665,8 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_LINE:
         pl_ln(w, ev->key);
         return 0;
+    case TUI_EV_PEERS:
+        return peers(w, ev->key);
     }
     r = rec_list_event(pl_list(w), ev);
     if (r != 0)

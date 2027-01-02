@@ -922,8 +922,9 @@ static int ctl_key(TuiDlg *d, int i, u16 key)
             tui_ctl_drop_open(d, i);
             return 1;
         }
-        return key != SK_ENTER && (key < SK_UP || key > SK_RIGHT) &&
-            tui_ctl_list_key(d, i, key);
+        /* A letter goes to a line, which can be seen; what would take a line
+         * from a list that is closed does nothing. */
+        return key > ' ' && key < 0x100 && tui_ctl_list_key(d, i, key);
     case RC_CHECK:
         if (key == ' ')
             toggle(d, i);

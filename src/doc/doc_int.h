@@ -290,6 +290,7 @@ struct Doc {
     struct { DocListener fn; void *ctx; } listener[DOC_LISTEN_MAX];
     u8 listeners;
     i8 notifying;           /* index of the listener being called */
+    struct DocPres *pres;   /* colleagues (docpres.h), or NULL: nobody is there */
 };
 
 extern Doc *doc_list;

@@ -397,6 +397,7 @@ void pl_edit(PlWin *w, RecNo no)
     f.first = show[0];
     f.ctx = w;
     f.check = check;
+    f.doc = w->book->doc;
     if (rec_form_run(&f, r) == IDOK) {
         ok = 1;
         /* Being done is more than a status. */

@@ -4,6 +4,7 @@
  *   gdlink.c   links: frames in and out, HELLO, login, requests
  *   gddoc.c    documents: channels, batches, the first copy, saving
  *   gdkeep.c   what is kept beside a document: .gm and .gx
+ *   gdpres.c   who is in a document, and their cursors
  *   gdloop.c   the loop
  * A program of its own, for the host and the CMMC-68. */
 #ifndef GUSD_H
@@ -204,6 +205,7 @@ typedef struct GdSlot {
     u32 replica;                /* 0: never given out */
     GdLink *link;               /* NULL: nobody is there */
     u8 channel;
+    u8 mark;                    /* his letter while he is there */
     char user[LK_USER_MAX + 1], machine[GD_MACHINE + 1];
     u32 seen;                   /* os_time() when he left */
 } GdSlot;
@@ -292,6 +294,18 @@ int gd_places_keep(GdDoc *g, int cut);
 void gd_places_drop(const GdDoc *g);
 /* Forces it: before .gm says that the revisions up to its last place are saved. */
 void gd_places_sync(GdDoc *g);
+
+/* ================= colleagues (gdpres.c) ================= */
+
+/* The mark of who takes this slot: the first letter of his name, or the next that
+ * nobody in the document has. */
+int gd_mark(const GdDoc *g, int slot, const char *user);
+/* Tells the one in this slot of all the others. */
+void gd_who_all(const GdDoc *g, int slot);
+/* Tells all the others that he has come, or gone. */
+void gd_who_tell(const GdDoc *g, int slot, int here);
+/* Passes his cursor on. */
+void gd_presence(const GdDoc *g, int slot, const LkMsg *m);
 
 /* ================= the loop (gdloop.c) ================= */
 

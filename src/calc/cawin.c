@@ -766,6 +766,8 @@ static void paint(TuiWin *win)
         else
             tw_fill(win, 0, y, tui_win_width(win), 1, ' ',
                     tui_attr(TR_TEXT));
+    if (w->peers)
+        ca_peers_paint(w);
 }
 
 /* The terminal's cursor stands in the cell. */
@@ -1471,6 +1473,52 @@ static void hint(void)
     app_hint(STR_CA_HINT, KC_CALC, cmds);
 }
 
+u16 ca_fhelp_ms = CA_FHELP_MS;
+
+/* 1 if the helper may have something to show: the cursor is behind a word or
+ * between parentheses. Behind a whole formula it has not. */
+static int helper_has(const CaWin *w)
+{
+    u16 i;
+    int deep = 0;
+
+    for (i = 0; i < w->cur; i++) {
+        if (w->text[i] == '"' || w->text[i] == '\'')
+            return 1;                   /* it looks itself */
+        deep += (w->text[i] == '(') - (w->text[i] == ')');
+    }
+    return deep > 0 || gus_isalnum((u8)w->text[w->cur - 1]) ||
+           w->text[w->cur - 1] == '_' || w->text[w->cur - 1] == '.';
+}
+
+/* The text has changed: is the helper to be asked now? Its code is in an overlay:
+ * only for a formula, or to close it, and not before a pause in typing unless it
+ * is there already. */
+static int helper_now(CaWin *w)
+{
+    u32 t;
+
+    if (w->fhelp == NULL && ((w->mode != CM_ENTER && w->mode != CM_EDIT) ||
+                             w->same || w->text[0] != '=')) {
+        w->fh_due = 0;
+        return 0;
+    }
+    if (w->fhelp == NULL && !w->fh_on) {
+        if (!tui_quiet())               /* asked again then; no look at the clock */
+            return 0;
+        t = tui_still();
+        if (t < ca_fhelp_ms) {
+            tui_idle_in((u16)(ca_fhelp_ms - t));
+            return 0;
+        }
+        if (w->cur == 0 || !helper_has(w)) {
+            w->fh_due = 0;
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int idle(TuiWin *win)
 {
     CaWin *w = tui_win_data(win);
@@ -1501,11 +1549,8 @@ static int idle(TuiWin *win)
     if (w->cond_due && !ca_calc_needed(b))
         rules_due(w);
     if ((w->due | w->fh_due) && tui_win_active() == win) {
-        /* Its code is in an overlay: only for a formula, or to close it. */
-        if (w->fh_due && (w->fhelp != NULL ||
-                          (w->mode != CM_READY && w->text[0] == '=')))
+        if (w->fh_due && helper_now(w))
             ca_fhelp_idle(w);
-        w->fh_due = 0;
         if (w->due) {
             ca_stat_show(w, 0);
             w->sum_due = w->sel;
@@ -1619,6 +1664,8 @@ static int event(TuiWin *win, const TuiEvent *ev)
     u16 key = ev->key;
 
     switch (ev->type) {
+    case TUI_EV_PEERS:
+        return ca_peers(w, key);
     case TUI_EV_RESIZE:
         if (w->fhelp != NULL)
             ca_fhelp_close(w);

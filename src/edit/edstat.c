@@ -3,6 +3,7 @@
  * time after each movement of the cursor. */
 #include "ed_int.h"
 #include "gusapp.h"
+#include "docpres.h"
 #include "guscore.h"
 #include "gusres.h"
 #include <string.h>
@@ -111,6 +112,8 @@ void ed_stat_show(EdView *v, const EdStat *s)
                                s->sel), 7);
     style_text(v, &s->in, style, wide);
     ed_letters(s->in.attr, what);
+    if (doc_pres_any)
+        ed_peers_stat(v->doc, what);
     page = GUS_MAX(page, 3) + 3;
     if (!s->no_page && n + page <= PLACE) {
         at = gus_fmt(buf, sizeof buf, tui_str(STR_ED_PAGE), s->page);
@@ -118,6 +121,7 @@ void ed_stat_show(EdView *v, const EdStat *s)
     }
     gus_fmt(buf + at, (u16)(sizeof buf - at), tui_str(STR_ED_FIELDS), para,
             line, col, s->no_page ? 0 : GUS_MAX(PLACE + (at == 0) - n, 0), "", wide, style,
-            what, ed_mode_word(&s->in), ed_state_word(v));
+            what, tui_macro_recording() ? tui_str(STR_ED_REC)
+            : ed_mode_word(&s->in), ed_state_word(v));
     tui_status_info(buf);
 }

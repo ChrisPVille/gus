@@ -99,6 +99,7 @@ typedef struct Bot {
     OsFile copy;                    /* the first copy, here */
     u32 copied, crc;
     int whole;                      /* SNAP_END came and was right */
+    u32 there;                      /* bit of a slot: WHO said somebody is */
     u32 window;
     u32 rev;                        /* of the last answer */
     int answer;                     /* its kind, 0: none yet */
@@ -321,6 +322,7 @@ static void came(int b, const LkRaw *r)
         t->replica = m.u.opened.replica;
         t->copied = m.u.opened.offset;
         t->whole = 0;
+        t->there = 0;
         break;
     case LK_SNAP:
         t->crc = gus_crc32(t->crc, m.u.bytes.p, m.u.bytes.n);
@@ -354,6 +356,13 @@ static void came(int b, const LkRaw *r)
         else
             fail("PROGRESS of nothing", b, 0);
         t->told++;
+        break;
+    case LK_WHO:                    /* each comes once, and goes once if he came */
+        if (m.u.who.slot >= DOC_SRV_CLIENTS || m.u.who.slot == t->slot ||
+            ((t->there >> m.u.who.slot) & 1) == (m.u.who.here != 0))
+            fail("WHO about somebody it cannot be about", b, m.u.who.slot);
+        else
+            t->there ^= 1UL << m.u.who.slot;
         break;
     default:
         if (m.kind >= LK_OP && m.kind <= LK_CHECK)

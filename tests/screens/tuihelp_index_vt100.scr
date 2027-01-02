@@ -1,6 +1,6 @@
 gus-screen 1
 size 80 24
-cursor 1 13
+cursor 1 14
 text
 |                                                                                |
 |+-------------------------------- Help: Index ---------------------------------+|
@@ -8,6 +8,7 @@ text
 ||   Outline (Write)                                                            :|
 ||   Page Setup                                                                 :|
 ||   paste                                                                      :|
+||   People in a Shared Document                                                :|
 ||   PF keys                                                                    :|
 ||   Pictures                                                                   :|
 ||   pivot table                                                                :|
@@ -15,15 +16,14 @@ text
 ||   pop-up windows                                                             :|
 ||   Presenting                                                                 :|
 ||   Preview                                                                    :|
-||   Print Queue                                                                :|
-||   Printing (Calc)                                                            #|
+||   Print Queue                                                                #|
+||   Printing (Calc)                                                            :|
 ||   Printing (Write)                                                           :|
 ||   Printing a Calendar                                                        :|
 ||   Printing Contacts                                                          :|
 ||   Printing Slides                                                            :|
 ||   Printing Tasks                                                             :|
-||   Protecting a Sheet                                                         :|
-||   Quick Note                                                                 v|
+||   Protecting a Sheet                                                         v|
 |+------------------------------------------------------------------------------+|
 | Letters Find  Tab Link  Enter Follow  Bksp Back  Ctrl+W Close                  |
 attr
@@ -33,6 +33,7 @@ attr
 |b...ddddddddddddddd............................................................b|
 |b...dddddddddd.................................................................b|
 |b...ddddd......................................................................b|
+|b...ddddddddddddddddddddddddddd................................................b|
 |b...ddddddd....................................................................b|
 |b...dddddddd...................................................................b|
 |b...ddddddddddd................................................................b|
@@ -40,15 +41,14 @@ attr
 |b...dddddddddddddd.............................................................b|
 |b...dddddddddd.................................................................b|
 |b...ddddddd....................................................................b|
-|b...aaaaaaaaaaa................................................................b|
-|b...ddddddddddddddd.............................................................|
+|b...aaaaaaaaaaa.................................................................|
+|b...ddddddddddddddd............................................................b|
 |b...dddddddddddddddd...........................................................b|
 |b...ddddddddddddddddddd........................................................b|
 |b...ddddddddddddddddd..........................................................b|
 |b...ddddddddddddddd............................................................b|
 |b...dddddddddddddd.............................................................b|
-|b...dddddddddddddddddd.........................................................b|
-|b...dddddddddd..................................................................|
+|b...dddddddddddddddddd..........................................................|
 |bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
 |acccccccaaaaaaacccaaaaaaacccccaaaaaaaaaccccaaaaaaaccccccaaaaaaaaaaaaaaaaaaaaaaaa|
 legend

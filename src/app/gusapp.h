@@ -77,6 +77,12 @@ int app_doc_asks(const Doc *d);
 /* Another one when app_state(d, 0) says another word. Who shows it after each
  * key keeps the word: on DOS that text may have to be loaded. */
 #define APP_STATE_KEY(d) doc_state(d)
+/* The field for the colleagues in a shared document, with the line end before it and
+ * its rank: "BK" in 6 cells. "" for a document that is not shared. */
+#define APP_MARKS 12
+#define app_marks(d, buf) \
+    (doc_share(d) != 0 ? app_marks_of(d, buf) : (void)(*(buf) = '\0'))
+void app_marks_of(const Doc *d, char *buf);
 /* A box: "Cannot <what>:" and who has the document open, since when. If that is
  * this session it offers to go to the window: 1 if the user went there. */
 int app_doc_in_use(const char *what, const char *path, const DocLockInfo *who);

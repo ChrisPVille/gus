@@ -508,3 +508,27 @@ A general rule, for what exists and for all that Phase 3 adds:
 - Deferred to a later phase: changing a password from a client (the PASSWORD message of [phase3/server.md](../phase3/server.md) 2.3), and any change of users, groups or administrators asked for over TCP or a serial line.
 - Until then a password is set and changed at the server's machine, with the `gusd` commands, by an administrator (or by other means outside GUS).
 - What is built of the PASSWORD message (its coding and the functions of the login layer, with their tests) stays in the tree and is not used: `gusd` answers it with an error on every link, and the client has no dialog for it. ADMIN is accepted on the Unix socket of the server's machine only.
+
+## A merge says what it was based on (owner, 2027-01-02)
+
+- Found by transform step 10: after being away, a client's merged batch is based on the newest revision, so the server sees no conflict when it writes over a cell that a colleague had changed meanwhile and the server had acknowledged. The copies agree, but the colleague is not told ([phase3/transform.md](../phase3/transform.md) 8.4; `t_docsync marks 2 1 700137`).
+- Decided: a batch says from which revision the work in it really is, and the server sends the notes to those whose work it replaces ("B7 WAS OVERWRITTEN by bob"). A small addition to OP in the wire protocol. Nobody loses work without being told.
+- Also agreed the same day: the three measures that contain the server's load time after a crash (read the journal from the last saved point; save after 200 batches, not 1,000; replay in steps with a progress note).
+
+## The function helper opens later; the wording of dropped changes (owner, 2027-01-02)
+
+- **Calc's function helper opens later,** not at the first letter of a function: after a pause in typing, or on its key. Someone who types a formula he knows never loads its texts (19 KB on DOS, which drove out what Enter needs: 8 overlay loads for `=MAX(B2,B3)`). The texts stay whole.
+- **The message for changes the server did not keep** is "YOUR LAST 3 CHANGES WERE DROPPED: bob also edited content" (the owner's words; neither "taken back" nor "undone"). "B7 WAS OVERWRITTEN by bob (yours was: 1,250)" stands.
+- **The second UX review** ([UX-OBSERVATIONS-2.md](../UX-OBSERVATIONS-2.md)) gets the architect's recommendation on every entry for the owner to mark. UX2-159 (characters outside Windows-1252 vanish when typed) is hard within the platforms' limits and gets its options laid out.
+
+## The second UX review: a fix pass; typed characters are kept (owner, 2027-01-02)
+
+- The 31 entries of [UX-OBSERVATIONS-2.md](../UX-OBSERVATIONS-2.md) recommended "Do now" are repaired in one pass, but UX2-025 (marked letters on the Desk), which waits for the owner's word because it replaces behaviour he accepted in the first review.
+- **A typed character that GUS cannot store is kept as `{u+0141}`,** as a pasted one already is; the user is still told on the last line. This replaces "nothing is inserted until step 8" of the character plan.
+- The character plan for later must take these up: what was kept as `{u+....}` becomes the character itself when the program learns it, in every file, with nothing lost on the way. The owner: this is one of the most important and tricky parts to get right for productivity software across old platforms, given that none has Unicode of its own and they cannot even agree on what they can show.
+
+## Enter takes a formula as written (owner, 2027-01-02)
+
+- With Calc's function helper open, Enter enters the formula as it was typed. No entry of the list is chosen until the user moves into the list with an arrow; only then does Enter take the entry under the highlight.
+- Why: the helper now opens at a moment that depends on time, and a list that takes Enter when it happens to be there is a trap. A time during which Enter still means "as written" only moves the trap. The owner: no surprises.
+- Tab stays the key that completes the name from the list (the first entry, or the highlighted one): it is asked for, not met by chance.

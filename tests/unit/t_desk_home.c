@@ -232,10 +232,23 @@ static void see_open(void)
 static void test_open_new(void)
 {
     static const Step cancel[] = { { 0, 0, see_open }, { SK_ESC, 0, 0 } };
+    static const Step song[] = {
+        { 0, 0, see_open }, { 'w', 0, 0 }, { 'o', 0, 0 }, { 'r', 0, 0 },
+        { 'k', 0, 0 }, { '/', 0, 0 }, { 's', 0, 0 }, { 'o', 0, 0 },
+        { 'n', 0, 0 }, { 'g', 0, 0 }, { SK_ENTER, 0, 0 }
+    };
     int before = toy_opens;
 
     td_mem();
     ASKING(cancel, td_cmd(CMD_FILE_OPEN, NULL));
+    /* A name without an ending may be a document of any program (UX2-018). */
+    td_write("work/song.md", "# text\n");
+    td_write("work/song.txt", "text\n");
+    ASKING(song, td_cmd(CMD_FILE_OPEN, NULL));
+    CHECK(dt_sees("song.txt") && !dt_sees("song.md"));
+    tui_win_close(tui_win_active());
+    os_remove("work/song.md");
+    os_remove("work/song.txt");
     td_cmd(CMD_FILE_OPEN, "work/beta.toy");
     CHECK_EQ(toy_opens, before + 1);
     /* With one kind of document there is nothing to choose. */

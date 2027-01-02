@@ -157,6 +157,21 @@ typedef struct DocNote {
 #define DOC_LOST_SET 4      /* his setting `where` counts */
 #define DOC_LOST_COMMENT 5  /* his text of a comment counts */
 
+/* Where somebody is in a document: the numbers of a PRESENCE (docpres.h,
+ * docs/phase3/server.md 5.5). A text: the cursor, characters selected; a workbook:
+ * sheet, row and column of the first cell selected, rows, columns; a record set: id of
+ * the record, 1 + the field, or 0. tx_place(), ca_place() and rec_place() move a list of
+ * them with an operation in either form. */
+#define DOC_PLACE 5
+typedef struct DocPlace {
+    struct DocPlace *next;
+    u8 n;                   /* numbers that count; 0: it is not known */
+    u8 back;                /* a text: the cursor is at the start of what is
+                             * selected */
+    u8 his;                 /* the change is his own: he is where it ends */
+    u32 at[DOC_PLACE];
+} DocPlace;
+
 /* Gets one operation after the other; each calls it for all of `src`, in their
  * order, as often as it is called, and ends with the first error. */
 typedef int (*DocPut)(void *ctx, const u8 *op, u16 n, u8 flags);

@@ -51,6 +51,7 @@ CONTROLS = {
     "tree": (12, True, False, ()),
     "grid": (13, True, False, ()),
 }
+HINT_W = 78                 # of the help of a command, on the last line of 80 columns
 PAGES = 9                   # of a tabs control
 OPTION_BITS = {"default": 1, "num": 2, "password": 4, "edit": 8, "with": 16}
 # Key maps from before Phase 2A, kept for who knows them: their keys may hide a
@@ -494,6 +495,9 @@ class Compiler:
             rest.pop(0)
         if rest:
             raise Error("unexpected '%s'" % rest[0])
+        if len(help_line) > HINT_W:
+            self.error("the help of %s has %d characters: the last line has room for %d"
+                       % (name, len(help_line), HINT_W))
         if name == "none":
             raise Error("'none' is reserved")
         self.define("CMD_" + name.upper().replace(".", "_"))

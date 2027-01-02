@@ -860,6 +860,155 @@ static void test_power(void)
     printf("%ld points, %d taken up again, %d whole\n", n - 1, resumed, was_there);
 }
 
+/* ================= colleagues ================= */
+
+static struct {
+    DocPlace own;               /* where the user is */
+    int knows;
+    u32 still;                  /* ms since his last key */
+    int lists, shown;
+} seat;
+
+static int sits(Doc *dd, int what, const DocPeer *p, DocPlace *own)
+{
+    CHECK(dd == d || d == NULL);
+    switch (what) {
+    case DOC_PRES_MOVE:
+        tx_place(dd->pres->op, dd->pres->opn, own);
+        return 0;
+    case DOC_PRES_STILL:
+        own->at[0] = seat.still;
+        own->at[1] = 1000 * seat.still + seat.own.at[0];
+        break;
+    case DOC_PRES_LIST:
+        seat.lists++;
+        break;
+    case DOC_PRES_SHOW:
+        seat.shown++;
+        return 0;
+    case DOC_PRES_REST:
+        return 0;
+    case DOC_PRES_ASK:
+        *own = seat.own;
+        return seat.knows;
+    }
+    return 1;
+}
+
+static void srv_place_of(int slot, u32 at)
+{
+    static u8 buf[10];
+    LkMsg m;
+    u16 n = 0;
+
+    memset(&m, 0, sizeof m);
+    m.channel = srv.channel;
+    m.u.presence.slot = (u8)slot;
+    m.u.presence.count = 2;
+    CHECK_EQ(lk_num_put(at, buf, sizeof buf, &n), GE_OK);
+    CHECK_EQ(lk_num_put(0, buf, sizeof buf, &n), GE_OK);
+    m.u.presence.at.p = buf;
+    m.u.presence.at.n = n;
+    srv_send(&m, LK_PRESENCE);
+}
+
+static void test_presence(void)
+{
+    const DocPeer *p;
+    u32 waits;
+    int n;
+
+    memset(&seat, 0, sizeof seat);
+    seat.knows = 1;
+    seat.own.n = 2;
+    seat.own.at[0] = 3;
+    seat.still = 5000;
+    doc_pres_host = sits;
+    attached();
+    CHECK(doc_peers(d) == NULL);
+    later(2000);
+    CHECK_EQ(srv.places, 0);            /* nobody would see it */
+
+    srv_who(3, 1, "bob");
+    srv_place_of(3, 7);
+    later(600);
+    p = doc_peers(d);
+    CHECK(p != NULL && p->next == NULL);
+    if (p == NULL)
+        return;
+    CHECK_STR(p->user, "bob");
+    CHECK_EQ(p->mark, 'B');
+    CHECK_EQ(p->shown.at[0], 7);
+    CHECK_EQ(seat.lists, 1);
+    CHECK_EQ(seat.shown, 1);
+    CHECK_EQ(srv.places, 1);
+    CHECK_EQ(srv.place[0], 3);
+    /* It is not said twice; where he goes is, when he rests, and once. */
+    later(3000);
+    CHECK_EQ(srv.places, 1);
+    seat.own.at[0] = 5;
+    seat.still = 0;
+    later(3000);
+    CHECK_EQ(srv.places, 1);
+    seat.still = 5000;
+    later(20);
+    CHECK_EQ(srv.places, 2);
+    CHECK_EQ(srv.place[0], 5);
+    /* Not twice within half a second. */
+    seat.own.at[0] = 6;
+    later(20);
+    CHECK_EQ(srv.places, 2);
+    later(600);
+    CHECK_EQ(srv.places, 3);
+
+    /* Whose text comes: his cursor is behind it, and that needs no PRESENCE. */
+    srv.bob = 1;
+    other("abc", 1);
+    settle();
+    srv.bob = 0;
+    CHECK_EQ(p->at.at[0], 3);
+    srv_place_of(9, 1);                 /* nobody knows him */
+    settle();
+
+    /* A line that takes nothing gets no cursors behind what waits for it. */
+    later(3000);
+    n = srv.places;
+    takes = 0;
+    type("x");
+    later(2000);
+    waits = rems->s->c->queued;
+    CHECK(waits > 0);
+    seat.own.at[0] = 2;
+    later(2000);
+    CHECK_EQ(rems->s->c->queued, waits);
+    takes = LINE;
+    settle();
+    later(2000);
+    CHECK_EQ(srv.places, n + 1);
+    CHECK_EQ(srv.place[0], 2);
+
+    /* Another one, and the first goes. */
+    srv_who(4, 1, "amy");
+    srv_who(3, 0, NULL);
+    settle();
+    p = doc_peers(d);
+    CHECK(p != NULL && p->slot == 4 && p->next == NULL);
+    /* With the link they all go. */
+    cut();
+    settle();
+    CHECK(doc_peers(d) == NULL);
+    CHECK_EQ(doc_pres_any, 0);
+    later(4000);
+    CHECK_EQ(doc_share(d), DOC_R_SHARED);
+    srv_who(3, 1, "bob");
+    settle();
+    CHECK(doc_peers(d) != NULL);
+    CHECK_EQ(doc_rem_has(doc_path(d)), 1);
+    end();                              /* closed while somebody is there */
+    CHECK_EQ(doc_pres_any, 0);
+    doc_pres_host = NULL;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -879,6 +1028,7 @@ int main(void)
     GT_RUN(test_history);
     GT_RUN(test_torn);
     GT_RUN(test_turn);
+    GT_RUN(test_presence);
     GT_RUN(test_power);
     return GT_END();
 }

@@ -19,7 +19,7 @@
 
 #define MSG_TICKS 5             /* seconds a message stays */
 #define MSG_KEY 255             /* it stays until a key */
-#define MARK '\1'               /* around a key in a message */
+#define MARK TUI_NOTE_KEY       /* around a key in a message */
 #define FAR 5                   /* blanks: a wide gap */
 #define NAME 2                  /* a note: the name of the character */
 

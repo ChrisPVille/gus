@@ -219,6 +219,10 @@ string STR_ED_INS "INS"
 string STR_ED_OVR "OVR"
 string STR_ED_SUG "SUG"
 string STR_ED_SOV "S+O"
+# In their place while a macro is recorded.
+string STR_ED_REC "REC"
+# Colleagues in a shared document: a field of its own (app_marks()).
+string STR_ED_PEER_AT "paragraph %lu"
 string STR_ST_SAVED "Saved"
 string STR_ST_CHANGED "Changed"
 string STR_ST_SAVING "Saving"

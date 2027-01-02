@@ -9,7 +9,7 @@
 
 #define CELLS 500               /* as many are added up */
 #define CELL 24                 /* characters for the cells */
-#define ROOM 27                 /* characters for size and sum */
+#define ROOM CA_ROOM
 
 /* "  Sum 1,284.50", "" if there are no numbers, or too many cells. */
 static void sum_text(CaWin *w, const FmRange *r, char *buf, u16 size)
@@ -56,8 +56,11 @@ static void sum_text(CaWin *w, const FmRange *r, char *buf, u16 size)
 
 static void waits(const CaDoc *d, char *what)
 {
-    gus_strlcpy(what, tui_str(d->busy_shown ? STR_CA_CALC : STR_CA_STALE),
-                ROOM + 1);
+    static char stale[16];
+
+    if (!stale[0])
+        gus_strlcpy(stale, tui_str(STR_CA_STALE), sizeof stale);
+    gus_strlcpy(what, d->busy_shown ? tui_str(STR_CA_CALC) : stale, ROOM + 1);
 }
 
 /* What is selected, with its size and sum, or that it is being calculated. */
@@ -91,11 +94,14 @@ static void new_state(CaWin *w, char key)
  * sections they need fill the overlay area to some hundred bytes. */
 void ca_stat_show(CaWin *w, int sum)
 {
+    /* Kept: the texts of the helper push them out of the kit's store, and on DOS
+     * each Enter would read all texts of Calc again. */
+    static char fields[48], modes[CM_POINT + 1][8];
     CaDoc *d = w->d;
     const char *s = ca_sheet(d->b, w->sheet)->name;
     char buf[100], cell[CELL], what[ROOM + 1], name[10];
     const char key = APP_STATE_KEY(d->doc);
-    int mode = STR_CA_READY + w->mode;
+    int mode = 0, i;            /* of SELECT and the like, 0: that of the entry line */
 
     if (w->state_key != key)
         new_state(w, key);
@@ -113,7 +119,14 @@ void ca_stat_show(CaWin *w, int sum)
         mode = STR_CA_EXT;
     else if (doc_read_only(d->doc))
         mode = STR_CA_NOTHING;
-    gus_fmt(buf, sizeof buf, tui_str(STR_CA_FIELDS), cell, what, name,
-            tui_str((u16)mode), w->state);
+    if (w->peers)
+        ca_peers_stat(w, what);
+    if (!fields[0]) {
+        gus_strlcpy(fields, tui_str(STR_CA_FIELDS), sizeof fields);
+        for (i = 0; i <= CM_POINT; i++)
+            gus_strlcpy(modes[i], tui_str((u16)(STR_CA_READY + i)), sizeof modes[i]);
+    }
+    gus_fmt(buf, sizeof buf, fields, cell, what, name,
+            mode ? tui_str((u16)mode) : modes[w->mode], w->state);
     tui_status_info(buf);
 }

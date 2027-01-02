@@ -1,0 +1,60 @@
+gus-screen 1
+size 80 24
+cursor 12 8
+text
+|  File  Edit  View  Format  Tools  Window  Help                                 |
+|+--------------------------------- peers01.gw ---------------------------------+|
+|CMINUTES                                                                       ^|
+|AOne paragraph of some words that is long enough to be broken into two lines   #|
+||on the screen of a terminal.                                                  :|
+||Present:+--------------------- In This Document ---------------------+        :|
+||        |                                                            |        :|
+|DAnd the |   Who, and where he is:                                    |        :|
+||        |   A ann       Ann Aldous      may change  paragraph 2      |        :|
+||        |   B bertram   Bertram Miller  may suggest paragraph 2      |        :|
+||        |   C cy        Cyril Quill     may read    paragraph 1      |        :|
+||        |   D dee       Dee Dalloway-W> may change  paragraph 5      |        :|
+||        |                                                            |        :|
+||        |                                                            |        :|
+||        |                                                            |        :|
+||        |                  << Go To >>    <  Close  >                |        :|
+||        |                                                            |        :|
+||        +------------------------------------------------------------+        :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              :|
+||                                                                              v|
+|+------------------------------------------------------------------------------+|
+| Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
+attr
+|aabaaaaabaaaaabaaaaaaaaaabaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|cccccccccccccccccccccccccccccccccc............cccccccccccccccccccccccccccccccccc|
+|.deeeeee........................................................................|
+|e......ffffffd.........dfff.....................................................|
+|c..............................................................................c|
+|c........cccccccccccccccccccccc.eeeeeeeeeeeeeeeeecccccccccccccccccccccc........c|
+|c........c............................................................c........c|
+|.........c...e........................................................c........c|
+|c........c..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...c........c|
+|c........c............................................................c........c|
+|c........c............................................................c........c|
+|c........c............................................................c........c|
+|c........c............................................................c........c|
+|c........c............................................................c........c|
+|c........c............................................................c........c|
+|c........c..................eeeeeeeeeee...............................c........c|
+|c........c............................................................c........c|
+|c........cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc........c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c..............................................................................c|
+|c...............................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|abbbaaaaaaabbbbbaaaaabbbaaaaaaaaabbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
+d mono=03 color=07
+e mono=01 color=07
+f mono=02 color=07

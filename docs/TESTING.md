@@ -128,7 +128,7 @@ helps: choose SUM with the arrows and Tab, then the cells with the arrow keys. C
 export it as a picture (File, Export in the window of the chart).
 
 **Show.** Open `deck.gs`. It has a chart and, linked to `budget.gc`, a table (on DOS a frame with
-its description). Add a slide (Ctrl+M, or Alt+I) with a few bullets, look at it (F6), change the
+its description). Add a slide (Alt+I) with a few bullets, look at it (F6), change the
 order in the list (F9). Present (F5; Space goes on, Esc ends). Print handouts to a file.
 
 **Cards.** Open `contacts.grf`. Type the first letters of a name, change a contact, add one (Ctrl+N;

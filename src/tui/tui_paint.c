@@ -343,6 +343,8 @@ static void paint_frame(TuiWin *w, const ScrRect *r)
             else
                 scr_put(right, i, vl, a);
     }
+    if (w->edge != NULL)
+        tui_edge_paint(w, r);
     if (bb && r->y1 > bottom) {
         if (bl)
             scr_put(w->x, bottom,

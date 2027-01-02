@@ -15,6 +15,7 @@ ERRORS = [
     ('command A.b "X"', 5, "not a command name"),
     ('command x.y "X" "h" foo', 5, "unexpected 'foo'"),
     ('command x.y Title', 5, "must be a quoted string"),
+    ('command x.y "X" "%s"' % ("h" * 79), 5, "the last line has room for 78"),
     ('string STR_A "abc', 5, "closing quote"),
     (r'string STR_A "a\q"', 5, "unknown escape"),
     ('string FOO "a"', 5, "of the form STR_"),
@@ -270,6 +271,14 @@ def main():
                           or menu.startswith("MENU_DEMO"),
                           "%s is in %r of %s" % (cmd, have, menu.split()[0]))
 
+    # Tools has the same letter in every program (UX2-003); in some Alt+T is another menu.
+    tools = []
+    for path in res:
+        with open(path) as f:
+            tools += re.findall(r'^  popup "([^"]*)"', f.read(), re.M)
+    tools = [t for t in tools if t.replace("&", "") == "Tools"]
+    check(len(tools) >= 8 and set(tools) == {"Too&ls"}, "the menus Tools: %r" % tools)
+
     # The help calls things as the program shows them: a setting by its words in the
     # dialog, not by those of gus.ini, and the palette does not show names (UX-028;
     # see_zoom() in t_tui_std.c).
@@ -289,6 +298,15 @@ def main():
     check("prefix" not in pages["settings"], "the page Settings says prefix: the dialog has Before a key")
     check("shows the title, the name" not in pages["palette"] and
           "palette]] shows" not in pages["keys.own"], "the palette shows no names")
+    # A key that is Enter, Tab or Backspace on most terminals comes with the one that
+    # works there, and Print makes no file (UX2-080, UX2-138).
+    for page, key, other in (("show", "Ctrl+M", "Alt+I"), ("show.keys", "Ctrl+M", "Alt+I"),
+                             ("write.keys", "Ctrl+H", "Ctrl+\\"),
+                             ("write.keys", "Ctrl+I", "Ctrl+T"),
+                             ("calc.keys", "Ctrl+H", "Ctrl+\\")):
+        lines = [x for x in pages[page].split("\n") if re.search(re.escape(key) + r"\b", x)]
+        check(lines and all(other in x for x in lines), "%s on the page %s: %r" % (key, page, lines))
+    check("into a file" not in pages["commands"], "the page Commands prints into a file")
 
     os.utime("out/gusres.h", (1, 1))
     grc("-o", "out", *files)

@@ -381,6 +381,11 @@ int cl_is_own(const char *path);
 /* A window for these calendars, whose uses it takes over. */
 ClWin *cl_window(ClCal *const *cal, int n, int own);
 
+/* ---- clpeer.c: colleagues ---- */
+int cl_lead(const ClWin *w);            /* columns for their marks: 0 or 1 */
+u8 cl_row_mark(const ClWin *w, int row);
+int cl_peers(ClWin *w, int what);       /* TUI_EV_PEERS */
+
 /* ---- clwin.c ---- */
 extern const TuiWinClass cl_class;
 /* Goes to a day; gathers its events if they are not there. */

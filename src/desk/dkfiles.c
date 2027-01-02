@@ -8,6 +8,7 @@
 #include "gus.h"
 #include "guscore.h"
 #include "gusdoc.h"
+#include "tui_int.h"            /* tui_cmd_now */
 #include "app_int.h"
 #include "desk_int.h"
 #include "gusres.h"
@@ -1030,9 +1031,14 @@ static int fill_panes(Files *f, const char *dir)
 int dk_files_open(const char *dir)
 {
     TuiWin *w = find_window();
+    char trash[GUS_PATH_MAX], path[GUS_PATH_MAX];
     Files *f;
     int r;
 
+    if (tui_cmd_now == CMD_DESK_TRASH && dir == NULL &&
+        app_trash_dir(trash, sizeof trash) == GE_OK &&
+        os_path_abs(path, sizeof path, trash) == GE_OK)
+        dir = path;
     if (w != NULL) {
         tui_win_activate(w);
         if (dir != NULL)

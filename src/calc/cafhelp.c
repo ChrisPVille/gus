@@ -5,8 +5,13 @@
  * The texts are the strings STR_FN_* of src/res/func.grc, one for each function
  * in the order of the alphabet: "NAME(first, [second])", what it does, a line for
  * each argument. Nothing is done for a key but to note that the text has changed
- * (caline.c); the work is for idle time, and the window is painted only if it
- * shows something else. What it holds is in a block of its own while it is open. */
+ * (caline.c); the work is for idle time, after the first pause in a formula
+ * (CA_FHELP_MS) or the key, and the window is painted only if it
+ * shows something else. What it holds is in a block of its own while it is open.
+ *
+ * The list opens at a moment that depends on time, so it takes nothing by itself: no
+ * item is chosen until Down or a click, and until then Enter enters the formula as it
+ * was typed. Only Tab, which asks for it, takes the first one. */
 #include "ca_ui.h"
 #include "gusres.h"
 
@@ -16,6 +21,7 @@
 #define WIDE 74                 /* the longest line of func.grc is shorter */
 #define ITEMS 64
 #define DEEP 16                 /* parentheses in each other */
+#define NONE 255                /* no item is chosen */
 
 /* Items of the list: a function, or one of these and its number. */
 #define IS_NAME 0x4000
@@ -30,9 +36,10 @@ typedef struct Place {
 
 typedef struct CaFHelp {
     TuiWin *win;
+    CaWin *w;
     u8 n;                       /* items, 0: it shows arguments */
-    u8 sel, top, rows;
-    u8 moved;                   /* an arrow chose the item */
+    u8 sel;                     /* the item that is chosen, or NONE */
+    u8 top, rows;
     u8 fn, arg;
     u16 m0, m1;                 /* the argument in line 0 */
     u16 from, word;
@@ -251,7 +258,7 @@ static void paint(TuiWin *win)
     ScrAttr a;
 
     for (tw_dirty_rows(win, &y, &y1); y < GUS_MIN(y1, rows); y++) {
-        a = tui_attr(h->n && y == h->sel - h->top ? TR_LIST_SEL : TR_LIST);
+        a = tui_attr(h->n && h->sel != NONE && y == h->sel - h->top ? TR_LIST_SEL : TR_LIST);
         n = (int)strlen(h->line[y]);
         n = GUS_MIN(n, wide - 2);
         tw_fill(win, 0, y, wide, 1, ' ', a);
@@ -262,14 +269,34 @@ static void paint(TuiWin *win)
     }
 }
 
+static int event(TuiWin *win, const TuiEvent *ev);
+
+/* All windows are closed at once when the line is cut: this one goes first. */
+static void gone(TuiWin *win)
+{
+    CaFHelp *h = tui_win_data(win);
+
+    h->win = NULL;
+}
+
 static const TuiWinClass help_class = {
-    "calc.helper", KC_LIST, 0, paint, NULL, NULL, NULL, NULL, NULL, NULL
+    "calc.helper", KC_LIST, 0, paint, event, NULL, NULL, NULL, gone, NULL
 };
+
+/* The last line no longer says what the keys of the list do. What it said of the
+ * cell before comes again. */
+static void hint_off(CaWin *w)
+{
+    tui_status_note(NULL);
+    w->seen = 0;
+}
 
 void ca_fhelp_close(CaWin *w)
 {
     if (w->fhelp == NULL)
         return;
+    if (w->fhelp->n)
+        hint_off(w);
     if (w->fhelp->win != NULL)
         (void)tui_win_close(w->fhelp->win);
     mem_pfree(w->fhelp);
@@ -329,15 +356,16 @@ static void item_text(CaWin *w, u16 item, char *to, int line)
 static void list_lines(CaWin *w)
 {
     CaFHelp *h = w->fhelp;
+    const u8 first = (u8)(h->sel == NONE ? 0 : h->sel);     /* what Tab takes */
     int i;
 
-    if (h->sel < h->top)
-        h->top = h->sel;
-    else if (h->sel >= h->top + h->rows)
-        h->top = (u8)(h->sel - h->rows + 1);
+    if (first < h->top)
+        h->top = first;
+    else if (first >= h->top + h->rows)
+        h->top = (u8)(first - h->rows + 1);
     for (i = 0; i < h->rows; i++)
         item_text(w, h->item[h->top + i], h->line[i], 0);
-    item_text(w, h->item[h->sel], h->line[h->rows], 1);
+    item_text(w, h->item[first], h->line[h->rows], 1);
 }
 
 static int begins(const char *name, const char *word, u16 n)
@@ -371,9 +399,48 @@ static u8 offers(CaWin *w, const char *word, u16 n, u16 *item)
 
 static int opened(CaWin *w)
 {
-    if (w->fhelp == NULL)
+    if (w->fhelp == NULL) {
         w->fhelp = mem_pcalloc(sizeof *w->fhelp);
+        if (w->fhelp != NULL)
+            w->fhelp->w = w;
+    }
+    w->fh_on = 1;               /* from now on without a pause */
     return w->fhelp != NULL;
+}
+
+/* 1 if the word of the list is complete as it is: Tab ends the entry, too. Names are
+ * looked for in the list: ca_name_find() is in a section that nothing else needs here. */
+static int complete(CaWin *w)
+{
+    const CaFHelp *h = w->fhelp;
+    const int f = function_of(w->text + h->from, h->word);
+    const char *name;
+    int i;
+
+    if (f == STR_FN_TRUE - FIRST || f == STR_FN_FALSE - FIRST)
+        return 1;
+    for (i = 0; i < h->n; i++)
+        if (h->item[i] & IS_NAME) {
+            name = ca_name(w->d->b, (u16)(h->item[i] & 0x1FFF))->name;
+            if (name[h->word] == 0)     /* it begins with the word */
+                return 1;
+        }
+    return 0;
+}
+
+/* What the keys do now, in the last line. */
+static void list_hint(CaWin *w)
+{
+    const CaFHelp *h = w->fhelp;
+    char text[100], *s;
+
+    gus_strlcpy(text, tui_str(h->sel != NONE ? STR_CA_FH_CHOSEN :
+                              complete(w) ? STR_CA_FH_WHOLE :
+                              STR_CA_FH_TYPED), sizeof text);
+    for (s = text; *s; s++)
+        if (*s == '~')
+            *s = TUI_NOTE_KEY;
+    tui_status_note(text);
 }
 
 static void show_list(CaWin *w, const Place *p)
@@ -381,14 +448,19 @@ static void show_list(CaWin *w, const Place *p)
     CaFHelp *h = w->fhelp;
     const int fresh = h->n == 0 || h->from != p->from || h->word != p->word;
 
-    if (!fresh && h->win != NULL)
+    if (!fresh && h->win != NULL) {
+        list_hint(w);               /* a message may have been there */
         return;
-    h->sel = h->top = h->moved = 0;
+    }
+    h->sel = NONE;
+    h->top = 0;
     h->from = p->from;
     h->word = p->word;
     h->rows = (u8)GUS_MIN(h->n, ROWS);
     list_lines(w);
     window(w, p->from, h->rows + 1, WIDE - 10);
+    if (w->fhelp != NULL)
+        list_hint(w);
 }
 
 static void show_arguments(CaWin *w, const Place *p)
@@ -400,6 +472,8 @@ static void show_arguments(CaWin *w, const Place *p)
 
     if (h->win != NULL && h->n == 0 && h->fn == p->fn && h->arg == p->arg)
         return;
+    if (h->n)
+        hint_off(w);
     h->n = 0;
     h->fn = (u8)p->fn;
     h->arg = p->arg;
@@ -419,7 +493,7 @@ static void show_arguments(CaWin *w, const Place *p)
     window(w, w->cur, 2, wide);
 }
 
-void ca_fhelp_idle(CaWin *w)
+static void look(CaWin *w)
 {
     u16 item[ITEMS];
     Place p;
@@ -452,23 +526,24 @@ void ca_fhelp_idle(CaWin *w)
     show_list(w, &p);
 }
 
-/* ================= keys ================= */
-
-/* 1 if the word is complete as it is: Enter or Tab ends the entry. */
-static int complete(CaWin *w, const char *word, u16 n)
+void ca_fhelp_idle(CaWin *w)
 {
-    const int i = function_of(word, n);
+    const CaBook *b = w->d->b;
 
-    return i == STR_FN_TRUE - FIRST || i == STR_FN_FALSE - FIRST ||
-           ca_name_find(w->d->b, word, n) >= 0;
+    look(w);
+    if (w->seen == 0 && (w->fhelp == NULL || w->fhelp->n == 0) &&
+        w->mode != CM_READY && (b->rules != NULL || b->lite))
+        ca_hint(w);                 /* what the hint of the list has covered */
 }
+
+/* ================= keys ================= */
 
 static void take(CaWin *w)
 {
     CaFHelp *h = w->fhelp;
     const u16 from = h->from, n = h->word;
     char text[WIDE + 1], *end;
-    const u16 item = h->item[h->sel];
+    const u16 item = h->item[h->sel == NONE ? 0 : h->sel];
 
     item_text(w, item, text, 0);
     if (!(item & (IS_NAME | IS_SHEET))) {
@@ -477,6 +552,30 @@ static void take(CaWin *w)
     }
     ca_fhelp_close(w);
     ca_line_replace(w, from, (u16)(from + n), text);
+}
+
+static void choose(CaWin *w, u8 sel)
+{
+    w->fhelp->sel = sel;
+    list_lines(w);
+    tui_win_invalidate(w->fhelp->win, 0, 0, 0, 0);
+    list_hint(w);
+}
+
+/* A click chooses an item and a double click takes it, as in other lists. */
+static int event(TuiWin *win, const TuiEvent *ev)
+{
+    CaFHelp *h = tui_win_data(win);
+
+    if (ev->type != TUI_EV_MOUSE || ev->mouse != SM_PRESS || ev->button != 1)
+        return 0;
+    /* While fh_due it shows what was typed before. */
+    if (h->n && !h->w->fh_due && ev->y >= 0 && ev->y < h->rows) {
+        choose(h->w, (u8)(h->top + ev->y));
+        if (tui_twice)
+            take(h->w);
+    }
+    return 1;
 }
 
 int ca_fhelp_key(CaWin *w, u16 key)
@@ -491,11 +590,11 @@ int ca_fhelp_key(CaWin *w, u16 key)
     switch (key) {
     case SK_UP:
     case SK_DOWN:
-        h->moved = 1;
-        if (key == SK_UP ? h->sel > 0 : h->sel + 1 < h->n)
-            h->sel = (u8)(key == SK_UP ? h->sel - 1 : h->sel + 1);
-        list_lines(w);
-        tui_win_invalidate(h->win, 0, 0, 0, 0);
+        /* Above the first item none is chosen. */
+        if (key == SK_UP && h->sel != NONE)
+            choose(w, (u8)(h->sel ? h->sel - 1 : NONE));
+        else if (key == SK_DOWN && (h->sel == NONE || h->sel + 1 < h->n))
+            choose(w, (u8)(h->sel == NONE ? 0 : h->sel + 1));
         return 1;
     case SK_ESC:
         w->fh_shut = (u16)(h->from + 1);
@@ -504,7 +603,7 @@ int ca_fhelp_key(CaWin *w, u16 key)
     case SK_ENTER:
     case SK_KP_ENTER:
     case SK_TAB:
-        if (!h->moved && complete(w, w->text + h->from, h->word))
+        if (h->sel == NONE && (key != SK_TAB || complete(w)))
             return 0;
         take(w);
         return 1;

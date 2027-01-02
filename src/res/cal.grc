@@ -119,7 +119,7 @@ string STR_CL_MORE "+ %d more"
 string STR_CL_N_ALL_DAY "%s%d all day"
 string STR_CL_N_TIMED "%s%d timed"
 string STR_CL_COUNT "%d event%{|s}"
-string STR_CL_FIELDS "8%s\n3  %-9s\n9 %-9s"
+string STR_CL_FIELDS "8%s\n3  %-9s%s\n9 %-9s"
 string STR_CL_NO_TITLE "(no title)"
 string STR_CL_WHICH "Which event?"
 string STR_CL_ALL_DAY "all day"
@@ -296,6 +296,7 @@ menu MENU_CAL KC_CAL
     item "&Next" cal.next
     item "&Previous" cal.prev
     item "&Journal Page" cal.journal
+    item "P&eople..." view.people
   end
   popup "Too&ls"
     item "&Run Command..." desk.run

@@ -119,6 +119,7 @@ void ca_line_begin(CaWin *w, int mode, u16 ch)
     }
     w->same = ch == 0;
     w->fh_shut = 0;
+    w->fh_on = 0;
     w->line_due = 0;
     if (w->row != w->top)
         ca_show_cell(w, w->row, w->col);

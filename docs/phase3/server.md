@@ -442,7 +442,7 @@ each):
 | OP with a short formula | 32, 41 | `=SUM(B1:B8)`, `=ROUND(B7*1.19,2)` |
 | OP with one field of a record, 12 characters | 29, derived | the bare `s` is 17 |
 | A REMOTE is always one byte longer than its OP | | |
-| PRESENCE in a text, from the client and to a colleague | 8, 9 | 3, 1 slot (to a colleague), 1 state, 1 count, 2 position, 1 length of the selection |
+| PRESENCE in a text, from the client and to a colleague (9, 10 from position 16,384 on) | 8, 9 | 3, 1 slot (to a colleague), 1 state, 1 count, 2 position, 1 length of the selection |
 | PING, PONG | 4 | 3, 1 |
 | On a serial line each of these | 6.3 more, measured | one packet (1.3) |
 
@@ -883,8 +883,8 @@ Every refusal is a line in the log with who, what and on which entry (the specif
 - **If a batch is refused all the same** (the role was taken away while the batch was on
   its way): the server answers NAK with `GE_PERM`. The client does what transform.md 3.6
   builds: it takes back everything after the last clean point, catches up, and tells the
-  user through `app_told()`: "Your last 2 changes were taken back: you may only read this
-  document now". The ROLE message that follows makes the document refuse further changes.
+  user through `app_told()`: "YOUR LAST 2 CHANGES WERE DROPPED by the server:"
+  and the reason. The ROLE message that follows makes the document refuse further changes.
 - Nothing of this opens a box (transform.md, owner's answer to question 1).
 
 ### 3.4 The library on the wire
@@ -1870,6 +1870,63 @@ its label. Cal's month and week views show no cursors, only the last line.
 | Enter Edit  Ctrl+N New  Esc 8 Delete  Ctrl+F Find    5 of 5    BK    Shared    |
 ```
 
+**As built in L13** (`docpres.c`, `apppeers.c`, `apppeople.c`; `edpeer.c`, `capeer.c`,
+`recpeer.c`, `clpeer.c`; `txplace.c`, `caplace.c`, `recplace.c`; in the server `gdpres.c`),
+where it says more than the text above or something else:
+
+- The server tells of somebody when his channel goes live (CATCHUP), not at OPEN, and tells
+  him after OPENED of those who are live. It keeps no cursor: who hears that somebody has
+  come sends his own again. A PRESENCE is not passed to a link for which more than 480
+  bytes wait (the low mark of 1.10), and a client sends none while anything waits.
+- A colleague's place is there twice: `at`, the truth, and `shown`, what is painted. Both
+  go through every operation; only the idle work, after 250 ms without a key, makes
+  `shown` equal to `at`. A place that comes is moved over what the user has done and the
+  server does not have (`fly` and `buf`).
+- **A key moves no places.** It notes its operation (400 bytes of them: `DocPres.late`), and
+  the first idle pass after it moves the places; so does whatever needs them earlier: a
+  full buffer, a PRESENCE, a WHO, an operation of others, People. Until then
+  `doc_peers_now()` says that nobody is there, and what the key paints has no marks. The user
+  sees this: a mark on cells that a key paints again goes out, and is back a quarter of a
+  second after the last key. Marks on other lines stay.
+- **A mark is painted in slices**, one row of the window in each, and only cells that differ
+  between the old and the new place. Somebody who leaves is taken away in one.
+- When no key, click, operation or message came since the last pass, a flag says so and the
+  pass ends there.
+- Painting does not wait until the queue to the server is empty; only sending does.
+- PRESENCE has no revision. If changes of others came within a second of sending one, the
+  place may be off at the colleagues; it is sent once more when they have been quiet for
+  a second.
+- In a record set the number of the field counts from 1, and 0 says: in the list.
+- A Write window that fills the screen has no left border: the letter stands in the column
+  of the scroll bar at the right, over the bar.
+- In the last line of Write the marks share the field with the letters of the formatting
+  (from its fourth cell on, or behind them), in Calc they end the field of the sum.
+  A field of their own would push others out at 80 columns. "BK+1" above is for more
+  than four people; three show as "BKP".
+- On a place with several the mark is the first, in the look `TR_PRESENCE_AT` (bold).
+- People: in Calc, which has no View menu, it is in Sheet. The last line has the hint of
+  every dialog. Somebody away for five minutes has ", away" behind his place.
+- Notes and Show use the editor and have no marks: their windows do not ask it for them.
+- Plan shows the marks, but cannot be attached yet. That is a step of its own, and needs: the
+  members for co-editing in `pl_type` (`src/plan/plkeys.c`), which `cd_type` gets from
+  `REC_TYPE_REST` (`gusrec.h`): the transform, the bare form, the checksum and the `DocCo`;
+  a check whether the rules for record sets are enough for what Plan makes of records (the
+  order on a board, tasks with parts); the type in the server; and the tests that Cards has,
+  `t_xffuzz` among them.
+
+What it costs, measured with `b_edit` on the CMMC-68's simulator, medians of five runs. A
+typed key in a document where colleagues are runs 1,750 to 1,850 cycles more in the program
+than the same key without them (1.2 to 1.5 %): its operation is noted, and the painting asks
+whether marks are to be drawn. The whole key, with the system in it, differs by more than
+that between two builds, in both directions: with three colleagues elsewhere 151,500 against
+142,700 at the end of a line and 191,200 against 190,800 within one; with two of them in the
+paragraph 143,500 against 148,800 and 176,400 against 175,600. Where nobody is it is 200
+cycles. A colleague's cursor that comes takes 220,000 cycles of idle work in 4 slices, the
+largest 94,000 (12 ms), and 23 bytes to the terminal; with 40 characters selected 285,000,
+the largest 115,000; with 400 characters 363,000 in 5 slices, the largest 134,000 (17 ms).
+Each row that changes is a slice, one more finds that there is none left, and one sets the
+letters in the border. A pass in which nothing has changed runs 1,200 cycles of it.
+
 **Who is here.** View, People (`view.people`) lists them, and Enter goes to where the
 chosen one is. Follow mode (SY-18) is not part of Phase 3.
 
@@ -2528,6 +2585,7 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 | 10 | A viewer or commenter attaches like an editor and is refused locally (A5); a workbook's note is the only thing a commenter may add in Calc, and nothing in a record set | Accept for Phase 3 |
 | 11 | The TCP port 4870 | Any free number serves; it is a setting |
 | 12 | A PC on a serial line reaches `gusd` on a line that `gusd` opens itself (`listen tty:`). A PC that logs in through a terminal line and then starts a link is not built | Accept. That would be a relay program; it can come later without a change to the protocol |
+| 13 | PRESENCE does not say of which revision its place is, so a place that crosses changes of others is off until it is sent again, a second after they are quiet (5.5) | Accept in this version of the protocol. With the next change of the protocol PRESENCE gets the revision, as the head of a batch has it, and the second one goes |
 
 ### 10.2 Departures from the wording of the specification
 

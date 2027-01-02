@@ -87,6 +87,11 @@ int tui_win_send(TuiWin *w, int type, u16 key)
     return w->cls->event(w, &ev);
 }
 
+int tui_win_going(const TuiWin *w)
+{
+    return (w->flags & TWI_GOING) != 0;
+}
+
 /* ---- the z-order ---- */
 
 static void unlink_win(TuiWin *w)
@@ -541,6 +546,7 @@ void tui_win_destroy(TuiWin *w)
 {
     TuiWin *u;
 
+    w->flags |= TWI_GOING;
     if (w->cls->destroy != NULL)
         w->cls->destroy(w);
     if (tui_ahead_win == w)
@@ -559,6 +565,7 @@ void tui_win_destroy(TuiWin *w)
         set_active(u);
     }
     tui_menu_sync();
+    mem_pfree(w->edge);
     mem_pfree(w);
 }
 
@@ -995,8 +1002,15 @@ void tui_win_mouse(const ScrEvent *ev)
         return;
     }
     w = tui_win_at(ev->x, ev->y);
-    if (w == NULL || (w->flags & TWI_PASSIVE))
+    if (w == NULL)
         return;
+    if (w->flags & TWI_PASSIVE) {       /* of tui_win_hint() */
+        if (ev->mouse == SM_PRESS) {
+            press_time(ev->y);
+            (void)send_mouse(w, ev);
+        }
+        return;
+    }
     if (ev->mouse == SM_PRESS) {
         press_time(ev->y);
         if (w != active)

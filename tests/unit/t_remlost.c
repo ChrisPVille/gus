@@ -155,8 +155,13 @@ static void test_lost(void)
     CHECK_EQ(srv.open.flags, LK_OPEN_NEW);
     CHECK_EQ(srv.open.offset, 0);
     CHECK_EQ(doc_rem_why(d), LK_THEN_LOST);
+    /* Who is there says the server before the copy has come: it is known after it. */
+    srv_who(3, 1, "bob");
+    settle();
+    CHECK(doc_peers(d) == NULL);
     swapped(0);
     CHECK_EQ(srv.opens, 3);
+    CHECK(doc_peers(d) != NULL && doc_peers(d)->slot == 3);
     CHECK(strstr(file(link_at), "\nepoch 2\n") != NULL);
     doc_close(d);
     CHECK_EQ(doc_open(&d, &ed_doctype_write, "aside.gw", 0, NULL), GE_OK);

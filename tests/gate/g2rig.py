@@ -188,9 +188,8 @@ class Gone(str):
 
 
 def boxed(scr):
-    """A box with the button OK. In a dialog the button of Enter has two marks at
-    each side; in a message box, where Enter presses the one with the cursor, each
-    button has one."""
+    """A box with the button OK: the button of Enter has two marks at each side, in a
+    message box the one with the cursor; the others have one."""
     return any(re.search(r"OK  [ >]>", scr.row(y)) for y in range(scr.rows))
 
 

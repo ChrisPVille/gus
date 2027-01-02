@@ -17,6 +17,7 @@
 #include "ca_ui.h"
 #include "cd_int.h"
 #include "gusedit.h"
+#include "apppeers.h"
 #ifdef GUS_DOS
 #include <dos.h>
 #endif
@@ -221,7 +222,10 @@ static const char *entry;            /* typed in Calc, each in the next cell bel
 #define FUNCTION "=MAX(B2,B3)"
 /* The texts of the helper for functions are 19 KB. They and what an Enter needs do not
  * lie in the area together (docs/phase0/dosfit.md, "Ninth pass"), so each of the two
- * entries in a spell brings 8 sections; 2 more in an attached document. */
+ * entries in a spell brings 8 sections if the helper opens; 2 more in an attached
+ * document. It opens after a pause only: who types on, and pauses behind the whole
+ * formula, loads nothing. */
+#define TYPED 0
 #define FUNCTIONS 16
 #define LINKED 4
 
@@ -263,6 +267,8 @@ static void allowed(const char *what, u16 n, u16 limit)
 #define KEYS 1
 #define BATCHES 2               /* of the others */
 #define PAUSES 4                /* the clock ticks between any two keys */
+#define LAST 8                  /* only before the Enter of an entry */
+#define LOOK 16                 /* only behind the name of a function */
 
 /* More than a second passes, as it does for a user at any place between two keys:
  * the tick of the windows comes, and then idle work. The clock of this test moves
@@ -282,7 +288,15 @@ static void pass(void)
     tk_drain();
 }
 
-/* with: KEYS, BATCHES, PAUSES. The keys and the batches may load `most` and
+static int pauses(int with, int i)
+{
+    const int n = entry == NULL ? 0 : i % ((int)strlen(entry) + 1);
+
+    return entry != NULL && ((with & LAST && entry[n] == '\0') ||
+                             (with & LOOK && entry[n] == '('));
+}
+
+/* with: KEYS, BATCHES and when he pauses. The keys and the batches may load `most` and
  * `limit` sections, all together. Returns what the keys loaded. */
 static u16 spell(int type, const char *what, int with, u16 most, u16 limit)
 {
@@ -300,7 +314,7 @@ static u16 spell(int type, const char *what, int with, u16 most, u16 limit)
         }
         if (with & KEYS) {
             was = loads;
-            if (with & PAUSES)
+            if (with & PAUSES || pauses(with, i))
                 pass();
             key(type, i);
             tick(1);
@@ -319,6 +333,50 @@ static u16 spell(int type, const char *what, int with, u16 most, u16 limit)
     allowed(what, k.all, most);
     allowed("batches", b.all, limit);
     return k.all;
+}
+
+/* Three colleagues, whose marks are on the lines where he works. */
+static DocPres *pres;
+
+static void colleagues(int type)
+{
+    static const u32 at[3][5] = {
+        { 3, 5, 0, 0, 0 }, { 1, 3, 1, 2, 2 }, { 2, 0, 0, 0, 0 }
+    };
+    u8 buf[25];
+    DocPeer *p;
+    DocPlace *next;
+    LkMsg m;
+    u16 n;
+    int i, k;
+
+    for (i = 0; i < 3; i++) {
+        memset(&m, 0, sizeof m);
+        m.u.who.here = 1;
+        m.u.who.slot = (u8)(i + 2);
+        m.u.who.mark = (u8)('B' + i);
+        m.u.who.name.p = (const u8 *)"bob";
+        m.u.who.name.n = 3;
+        CHECK_EQ(doc_pres_who(&pres, mine, 1, &m), GE_OK);
+        memset(&m, 0, sizeof m);
+        for (k = n = 0; k < 5; k++)
+            CHECK_EQ(lk_num_put(at[type][k] + (k == 1 && type == CALC ? i : 0), buf,
+                                sizeof buf, &n), GE_OK);
+        m.u.presence.slot = (u8)(i + 2);
+        m.u.presence.count = type == CALC ? 5 : 2;
+        m.u.presence.at.p = buf;
+        m.u.presence.at.n = n;
+        doc_pres_came(pres, mine, &m);
+    }
+    k = 0;
+    for (p = doc_peers(mine); p != NULL; p = p->next, k++) {
+        next = p->shown.next;
+        p->shown = p->at;
+        p->shown.next = next;
+    }
+    CHECK_EQ(k, 3);
+    tui_win_invalidate(tui_win_active(), 0, 0, 0, 0);
+    tk_drain();
 }
 
 static void write_text(const char *path, const char *const *lines)
@@ -378,8 +436,10 @@ static void session(int type, u16 limit)
         (void)spell(type, "formulas, a document of one's own", KEYS, 0, 0);
         (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, 0, 0);
         entry = FUNCTION;
-        (void)spell(type, "functions, a document of one's own", KEYS, FUNCTIONS, 0);
-        (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, FUNCTIONS, 0);
+        (void)spell(type, "functions, a document of one's own", KEYS, TYPED, 0);
+        (void)spell(type, "the same, a pause before Enter", KEYS | LAST, TYPED, 0);
+        (void)spell(type, "the same, a pause behind the name", KEYS | LOOK, FUNCTIONS, 0);
+        (void)spell(type, "the same, a pause between any two", KEYS | PAUSES, FUNCTIONS, 0);
         entry = NULL;
     }
 
@@ -404,11 +464,25 @@ static void session(int type, u16 limit)
         (void)spell(type, "formulas, attached", KEYS, 0, 0);
         (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, 0, 0);
         entry = FUNCTION;
-        (void)spell(type, "functions, attached", KEYS, FUNCTIONS + LINKED, 0);
-        (void)spell(type, "the same, a tick between any two", KEYS | PAUSES,
+        (void)spell(type, "functions, attached", KEYS, TYPED, 0);
+        (void)spell(type, "the same, a pause before Enter", KEYS | LAST, TYPED, 0);
+        (void)spell(type, "the same, a pause behind the name", KEYS | LOOK,
+                    FUNCTIONS + LINKED, 0);
+        (void)spell(type, "the same, a pause between any two", KEYS | PAUSES,
                     FUNCTIONS + LINKED, 0);
         entry = NULL;
     }
+    doc_pres_host = app_peers_host;
+    colleagues(type);
+    (void)spell(type, "keys, with three colleagues there", KEYS, 0, 0);
+    (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, 0, 0);
+    if (type == CALC) {
+        entry = FORMULA;
+        (void)spell(type, "formulas, with three colleagues", KEYS, 0, 0);
+        entry = NULL;
+    }
+    doc_pres_end(&pres, mine);
+    doc_pres_host = NULL;
     for (i = 0; i < POSTS; i++) {
         doc_ops_free(&post[i].ops);
         doc_ops_free(&post[i].names);

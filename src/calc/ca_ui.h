@@ -142,9 +142,12 @@ typedef struct CaWin {
     char state_key;             /* of state[], see APP_STATE_KEY */
     char state[11];
     u8 fh_due;                  /* the helper does not know of a change */
+    u8 fh_on;                   /* it was there: it follows what is typed */
     u16 fh_shut;                /* 1 + the word whose list Esc has closed */
     struct CaFHelp *fhelp;      /* its window (cafhelp.c), or NULL */
     u8 told;                    /* linear mode: 1 + the sheet it was told */
+    u8 peers;                   /* there are colleagues: see capeer.c */
+    FmRange looked;             /* selected when it last looked at them */
 } CaWin;
 
 #define CP_UP 1                 /* the upper part, or the divider below it */
@@ -188,6 +191,15 @@ void ca_marks(CaWin *w);
 /* Commands that move the cursor. */
 int ca_move_command(CaWin *w, u16 cmd);
 
+/* ================= colleagues (capeer.c) ================= */
+
+/* Over what was painted. */
+void ca_peers_paint(CaWin *w);
+/* Puts their letters at the end of the last line's field for size and sum. */
+#define CA_ROOM 27              /* characters in it */
+void ca_peers_stat(const CaWin *w, char *text);
+int ca_peers(CaWin *w, int what);                   /* TUI_EV_PEERS */
+
 /* ================= the entry line (caline.c) ================= */
 
 void ca_line_fill(CaWin *w);                    /* with the cell's text */
@@ -205,7 +217,12 @@ void ca_line_insert(CaWin *w, const char *s, u16 n);
 void ca_line_replace(CaWin *w, u16 from, u16 to, const char *s);
 #define CA_TEXT_X 9             /* where the text begins */
 
-/* ================= the helper (cafhelp.c) ================= */
+/* ================= the helper (cafhelp.c) =================
+ * It opens when no key has come for so many ms, or with the key of Choose from
+ * List. Then it follows the typing until the formula is entered or left. Who types
+ * without a pause never sees it, and on DOS its texts, 19 KB, are not loaded. */
+#define CA_FHELP_MS 500
+extern u16 ca_fhelp_ms;                         /* CA_FHELP_MS; tests change it */
 
 void ca_fhelp_idle(CaWin *w);                   /* shows what the text asks for */
 void ca_fhelp_close(CaWin *w);

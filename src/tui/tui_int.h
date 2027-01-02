@@ -193,6 +193,7 @@ void tui_keymap_free(void);
 #define TW_CAPTION_MAX 128      /* of a window: a screen may be that wide */
 #define TWI_PASSIVE 0x8000  /* flag: never becomes active (menus) */
 #define TWI_FLAT 0x4000     /* flag: a popup without a shadow */
+#define TWI_GOING 0x1000    /* flag: its class is freeing what belongs to it */
 #define TWI_SAID 0x2000     /* flag: linear mode has told of it */
 #define TW_MAX 24           /* windows in all; bounds painting recursion */
 
@@ -214,6 +215,8 @@ struct TuiWin {
     u8 no;                  /* number among its windows */
     u8 name_n, no_n, ro_n;  /* characters of title: the name, the number if it
                              * is shown, "(read only)"; the rest may be cut */
+    u8 edge_n;
+    u8 *edge;               /* tui_win_edge(): edge_n of them, or NULL */
     char title[TW_CAPTION_MAX];
 };
 
@@ -264,6 +267,7 @@ void tui_damage(const ScrRect *r);
 /* Marks an area only as far as w is visible in it; w NULL stands for the
  * background: desktop, menu bar and status line. */
 void tui_damage_win(TuiWin *w, const ScrRect *r);
+void tui_edge_paint(const TuiWin *w, const ScrRect *r);    /* tui_edge.c */
 /* Asks only for the shadows in an area where the rest is up to date. */
 void tui_damage_shade(const ScrRect *r);
 /* Forgets the marks of a window that goes away. */

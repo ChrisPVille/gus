@@ -308,6 +308,7 @@ int rec_type_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
 #define REC_LOST_PROP 3         /* a header line; its key */
 /* DocType.checksum. It reads all records. 0: the file cannot be read. */
 u32 rec_type_checksum(void *model);
+void rec_place(const u8 *op, u16 n, DocPlace *first);   /* recplace.c */
 extern const DocCo rec_co;             /* what else co-editing needs */
 void rec_type_set_rev(void *model, u32 rev);
 u32 rec_type_get_rev(void *model);
@@ -533,6 +534,10 @@ struct RecList {
     char typed[16];
     u8 ntyped;
     u32 typed_at, click_at;
+    /* Set after rec_list_init() for marks of colleagues; NULL: none. */
+    Doc *doc;
+    u8 lead;                    /* the list's own: 1 if there is a column for them
+                                 * in front of x */
 };
 
 /* Fill in ctx, the hooks and the columns after it. The view's callback is
@@ -551,6 +556,16 @@ int rec_list_command(RecList *l, u16 cmd);
 int rec_list_event(RecList *l, const TuiEvent *ev);     /* 0: not used */
 int rec_list_idle(RecList *l);          /* 1: more to do */
 RecNo rec_list_at(const RecList *l);    /* highlighted, REC_NONE if empty */
+
+/* ---- colleagues in a shared document (recpeer.c) ---- */
+/* TUI_EV_PEERS for a window with n lists of one document, the user being in list cur:
+ * 1: it was for it and is answered. On DOC_PRES_LIST the window places its lists
+ * again, on PEERS_GO it shows the record app_peers.p->at.at[0]. */
+int rec_peers(RecList *l, int n, int cur, int what);
+/* The mark of who is on a record, and in this field (1 + its number; 0: in any), or 0;
+ * with TUI_EDGE_MORE if there are several. */
+u8 rec_peer_mark(const Doc *d, u32 id, u32 field);
+void rec_peer_put(TuiWin *w, int x, int y, u8 mark);
 /* The same for a command on the highlighted record: if a search has found
  * nothing yet it goes on until it has. */
 RecNo rec_list_wait(RecList *l);
@@ -585,6 +600,7 @@ typedef struct RecForm {
     /* The values are valid; may refuse them (0) after telling the user. May
      * be NULL. */
     int (*check)(void *ctx, RecDraft *r);
+    const Doc *doc;             /* for marks of colleagues; NULL: none */
 } RecForm;
 /* Edits a draft. IDOK: the draft has the new values, to be committed.
  * Shows at most 32 fields; the dialog has two columns if it needs them. With

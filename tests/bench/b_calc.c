@@ -270,6 +270,41 @@ static void saving(void)
            (unsigned long)(most * 8000UL));
 }
 
+/* A formula typed on, each key with the idle work behind it. */
+static void formula(void)
+{
+    static const char text[] = "=MAX(B2,B3)";
+    u32 key = 0, idle = 0, t;
+    int i, k, n = 0;
+
+    if (app_new("calc") != GE_OK)
+        return;
+    win = ca_wins;
+    settle();
+    for (i = 0; i < 10; i++) {
+        ca_goto(win, 0, 0, 0);
+        settle();
+        for (k = 0; text[k]; k++) {
+            t = os_ticks();
+            press((u8)text[k]);
+            key += os_ticks() - t;
+            t = os_ticks();
+            settle();
+            if (k > 0) {
+                idle += os_ticks() - t;
+                n++;
+            }
+        }
+        ca_line_cancel(win);
+        settle();
+    }
+    printf("  %-44s %9lu cycles\n", "a key of =MAX(B2,B3)",
+           (unsigned long)(key * 800UL / (u32)strlen(text)));
+    printf("  %-44s %9lu cycles\n", "    what is shown behind it",
+           (unsigned long)(idle * 8000UL / (u32)n));
+    close_all();
+}
+
 /* A number that ten formulas read, and a total of these. */
 static void entry(void)
 {
@@ -470,6 +505,7 @@ int main(int argc, char **argv)
     saving();
     close_all();
     entry();
+    formula();
     sorting();
     large();
     tui_shutdown();

@@ -153,15 +153,23 @@ static int copy(CaWin *w, int cut)
     return GE_OK;
 }
 
-/* The end of a paste: what it is over is said, as it may not be what the user
- * meant to do, or not where. */
+/* The end of a paste: how much it was and what it is over is said, as it may not
+ * be what the user meant to do, or not where. */
 static int pasted(CaWin *w, int rc, const FmRange *out, u32 lost)
 {
+    const unsigned rows = (unsigned)(out->r1 - out->r0 + 1);
+    const unsigned cols = (unsigned)(out->c1 - out->c0 + 1);
+    char size[24];
+
     if (rc == GE_OK)
         ca_select(w, out);
     (void)ca_changed_rc(w, rc);
-    if (rc == GE_OK && lost > 0)
-        app_undo_msgf(tui_str(STR_CA_PASTED_OVER), (unsigned long)lost);
+    if (rc != GE_OK)
+        return rc;
+    gus_fmt(size, sizeof size, tui_str((u16)(rows == 1 && cols == 1
+            ? STR_CA_PASTED_ONE : STR_CA_PASTED_SIZE)), rows, cols);
+    app_undo_msgf(tui_str((u16)(lost > 0 ? STR_CA_PASTED_OVER : STR_CA_PASTED)),
+                  size, (unsigned long)lost);
     return rc;
 }
 
@@ -792,6 +800,14 @@ static int while_typing(CaWin *w, u16 cmd)
         return 1;
     case CMD_CALC_ABS:
         ca_line_abs(w);
+        return 1;
+    case CMD_CALC_CHOOSE:               /* in a formula from the helper's list */
+        if (w->text[0] != '=' || tui_linear)
+            return 0;
+        w->fh_shut = 0;                 /* also what Esc has closed */
+        ca_fhelp_idle(w);
+        if (w->fhelp == NULL)
+            scr_bell();
         return 1;
     case CMD_EDIT_PASTE:
         n = ed_clip_text(0, buf, sizeof buf);

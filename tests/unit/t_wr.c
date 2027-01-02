@@ -436,6 +436,19 @@ static void test_status(void)
     new_doc("Hello");
     wt_pause();
     CHECK(tk_shows(24, "Pg   1 Par   1 Ln  1 Col 6        Body                 INS Changed"));
+    /* While a macro is recorded it says so, in the place of INS (UX2-012). */
+    CHECK_EQ(tui_cmd_line("macro.record rec"), GE_OK);
+    tui_update();
+    CHECK(tk_shows(24, "Recording: "));
+    tui_status_msg("");
+    wt_pause();
+    CHECK(tk_shows(24, "Body                 REC Changed"));
+    CHECK_EQ(tui_cmd_line("macro.stop"), GE_OK);
+    tui_update();
+    CHECK(tk_shows(24, "Recorded: rec"));
+    tui_status_msg("");
+    wt_pause();
+    CHECK(tk_shows(24, "Body                 INS Changed"));
     /* Typing leaves it alone until there is a pause. */
     tk_key('!');
     while (tui_step(0))

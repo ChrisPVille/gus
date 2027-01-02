@@ -3,6 +3,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_plan.h"
+#include "t_peer.h"
 
 static u32 cur(void)
 {
@@ -12,6 +13,54 @@ static u32 cur(void)
 static const char *get(u32 id, int f)
 {
     return pt_get(pl_wins->book->set, id, f);
+}
+
+/* Colleagues on the tasks: a list has a column for them while they are there. */
+static void test_colleagues(void)
+{
+    static const Step board[] = { { 0, "3", 0 } };
+    static const DocType shared = { "rec", "grf", NULL, NULL, REC_TYPE_REST };
+    DocType type = pl_type;
+    Doc *doc;
+
+    /* Plan cannot be attached to a server yet: its type lacks the last members. */
+    CHECK(pl_type.co == NULL);
+    type.transform = shared.transform;
+    type.bare = shared.bare;
+    type.checksum = shared.checksum;
+    type.whole_steps = shared.whole_steps;
+    type.co = shared.co;
+    pt_file("t.grf", pt_house);
+    pt_tty("t.grf");
+    doc = pl_wins->book->doc;
+    doc->type = &type;
+    peer_begin(doc);
+    who(1, 1);
+    who(2, 1);
+    at(1, 0, 2, 2, 0, 0, 0, 0);
+    at(2, 0, 2, 3, 0, 0, 0, 0);
+    rest(600);
+    dt_gold("plan_peers_list_vt100");
+    dt_start();
+    at(1, 0, 2, 4, 0, 0, 0, 0);
+    rest(600);
+    dt_bytes("a colleague goes to another task", 60);
+    RUN(board);
+    pt_drain();
+    dt_gold("plan_peers_board_vt100");
+    app_peers.d = d;
+    app_peers.p = doc_peers(d);
+    CHECK_EQ(app_peers_top(PEERS_GO), 1);
+    pt_drain();
+    still = 0;
+    rest(600);
+    CHECK_EQ(mine.u.presence.at.p[0], 4);
+    peer_end();
+    doc->type = &pl_type;
+    pt_drain();
+    CHECK_EQ(pl_wins->list[0].lead, 0);
+    CHECK(vterm_matches_screen(&tt_vt));
+    pt_end();
 }
 
 static void test_screens(void)
@@ -135,6 +184,7 @@ int main(int argc, char **argv)
 {
     pt_main(argc, argv);
     GT_RUN(test_screens);
+    GT_RUN(test_colleagues);
     GT_RUN(test_keys);
     tk_end();
     return GT_END();

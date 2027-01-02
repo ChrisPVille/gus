@@ -1,6 +1,8 @@
-# link.grc -- links to any object of GUS (src/app/applink.c).
+# link.grc -- links to any object of GUS (src/app/applink.c), and who else is in a shared
+# document (src/app/apppeople.c).
 
 command link.copy "Copy Link" "Copy a link to what is highlighted here, to paste it into a note or a document"
+command view.people "People..." "Show who else is in this document, and go to where they are"
 
 string STR_LINK_TITLE "Link"
 string STR_LINK_COPIED "Copied"
@@ -9,3 +11,18 @@ string STR_LINK_NO_FILE "!Save the document first: a link needs its name"
 string STR_LINK_GONE "The link leads to %s,\nwhich is not there any more."
 string STR_LINK_NO_PLACE "!%s is open, but %s is not in it any more"
 string STR_LINK_NO_POST "The link leads to a message. GUS has no mail yet."
+
+# ---- View, People ----
+string STR_PP_CHANGE "may change"
+string STR_PP_SUGGEST "may suggest"
+string STR_PP_READ "may read"
+string STR_PP_AWAY ", away"
+string STR_PP_NOBODY "Nobody else is in this document"
+string STR_PP_NOWHERE "!It is not known where he is"
+string STR_PP_CANNOT "Cannot show who is here"
+dialog DLG_PEOPLE "In This Document" 62 13
+  label  -             3  1 40 "&Who, and where he is:"
+  list   ID_PP_LIST    2  2 56 6
+  button IDOK         18  9 11 "Go To" default
+  button IDCANCEL     33  9 11 "Close"
+end

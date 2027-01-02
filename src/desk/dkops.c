@@ -209,6 +209,7 @@ typedef struct Copy {
     char from[GUS_PATH_MAX];
     char to[GUS_PATH_MAX];
     char name[OS_NAME_MAX];     /* of the directory */
+    char out[OS_NAME_MAX];      /* the one that cannot be put into itself */
     char saved[GUS_PATH_MAX];   /* copied instead of from, if not "" */
 } Copy;
 
@@ -622,6 +623,9 @@ static int copy_tree(Copy *c, const DkEnt *e)
     int r, there;
 
     if (inside(c->from, c->to)) {
+        gus_strlcpy(c->out, e->name, sizeof c->out);
+        if (c->n > 1)           /* said at the end, with what was done */
+            return 1;
         tui_msgboxf(tui_str(c->title), TUI_MB_OK, tui_str(STR_TREE_SELF),
                     e->name);
         return 1;
@@ -693,8 +697,17 @@ static int copy_one(Copy *c, const DkEnt *e)
 /* What was done, for the status line and the messages of the home window. */
 static void tell_done(Copy *c)
 {
-    char what[60];
+    char what[60], name[30];
 
+    if (c->out[0] && !c->stopped) {     /* instead of where the others went */
+        gus_fmt(what, sizeof what, tui_str((u16)(c->dirs == 0
+                ? c->move ? STR_MOVED_N : STR_COPIED_N
+                : c->move ? STR_TREE_MOVED : STR_TREE_COPIED)),
+                (unsigned)c->ok, (unsigned)c->dirs);
+        gus_strlcpy(name, c->out, sizeof name);
+        app_notifyf(tui_str(STR_TREE_OUT), what, name);
+        return;
+    }
     if (c->dirs == 0 && !c->stopped) {
         app_notifyf(tui_str((u16)(c->move ? STR_MOVED : STR_COPIED)), c->ok,
                     app_path_fit(c->from, sizeof c->from, c->dest,
@@ -740,7 +753,7 @@ int dk_op_copy(DkPane *from, const DkPane *to, int move)
                 break;
             c->done++;
         }
-        if (c->ok > 0 || c->dirs > 0 || c->stopped)
+        if (c->ok > 0 || c->dirs > 0 || c->stopped || (c->out[0] && c->n > 1))
             tell_done(c);
     }
     mem_pfree(c);

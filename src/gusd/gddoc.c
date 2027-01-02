@@ -521,6 +521,8 @@ static void leave(GdLink *l, int channel)
         g->waiting--;
     g->slot[k->slot].link = NULL;
     g->slot[k->slot].seen = os_time();
+    if (k->state == GD_C_LIVE)
+        gd_who_tell(g, k->slot, 0);
     doc_srv_leave(g->s, k->slot);
     g->here--;
     g->left_at = os_ticks();
@@ -714,7 +716,7 @@ static void send_opened(GdLink *l, int channel)
     m.channel = (u8)channel;
     a->role = k->role;
     a->slot = k->slot;
-    a->mark = (u8)(k->slot < 26 ? 'A' + k->slot : '0' + k->slot - 26);  /* L13 */
+    a->mark = g->slot[k->slot].mark;
     a->replica = g->slot[k->slot].replica;
     a->epoch = g->epoch;
     a->rev = doc_srv_rev(g->s);
@@ -727,6 +729,7 @@ static void send_opened(GdLink *l, int channel)
         a->offset = k->at;
     }
     gd_send(l, &m, NULL);
+    gd_who_all(g, k->slot);
 }
 
 /* Answers, or has him wait for the file: who gets a copy does not get a longer list
@@ -787,6 +790,7 @@ static void admit(GdLink *l, int channel, GdDoc *g, int rc)
     k->doc = g;
     g->slot[slot].link = l;
     g->slot[slot].channel = (u8)channel;
+    g->slot[slot].mark = (u8)gd_mark(g, slot, l->user);
     g->here++;
     opening(l, channel);
 }
@@ -966,12 +970,19 @@ int gd_doc_msg(GdLink *l, int channel, const LkMsg *m)
         if (k->state == GD_C_WAIT)
             return GE_FORMAT;
         no_copy(k);
-        k->state = GD_C_LIVE;
+        if (k->state != GD_C_LIVE) {
+            k->state = GD_C_LIVE;
+            gd_who_tell(k->doc, k->slot, 1);
+        }
         (void)doc_srv_join(k->doc->s, k->slot, l->user);
         return deal(l, channel, m);
     case LK_OP:
         /* He has to have caught up. */
         return k->state == GD_C_LIVE ? deal(l, channel, m) : GE_FORMAT;
+    case LK_PRESENCE:
+        if (k->state == GD_C_LIVE)
+            gd_presence(k->doc, k->slot, m);
+        return GE_OK;
     }
     return GE_OK;                       /* of later steps */
 }

@@ -162,7 +162,9 @@ static void run(u16 cmd)
     char arg[GUS_PATH_MAX];
 
     arg[0] = 0;
-    if (tui_cmd_takes_arg(cmd) &&
+    /* These ask for the name themselves. */
+    if (cmd != CMD_MACRO_RECORD && cmd != CMD_MACRO_PLAY &&
+        tui_cmd_takes_arg(cmd) &&
         tui_prompt(tui_cmd_title(cmd), tui_str(STR_ARGUMENT), arg,
                    sizeof arg) != IDOK)
         return;

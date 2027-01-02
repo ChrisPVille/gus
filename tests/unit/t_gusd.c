@@ -9,6 +9,7 @@
 
 #include "../../src/gusd/gusd.h"
 #include "../../src/gusd/gdrule.c"
+#include "../../src/gusd/gdpres.c"
 
 #include <signal.h>
 #include <unistd.h>
@@ -142,10 +143,101 @@ static void t_background(void)
     close(p[1]);
 }
 
+/* ================= who is in a document ================= */
+
+GdStore gd;
+static struct { GdLink *to; LkMsg m; } sent[40];
+static int nsent;
+
+void gd_send(GdLink *l, LkMsg *m, struct GdDoc *doc)
+{
+    CHECK(doc == NULL);                 /* it is not taken back with a batch */
+    sent[nsent].to = l;
+    sent[nsent++].m = *m;
+}
+
+static GdDoc doc;
+static GdLink link_of[4];
+static GdChan chan[4];
+
+static void comes(int slot, const char *user, int state)
+{
+    GdSlot *s = &doc.slot[slot];
+
+    chan[slot].state = (u8)state;
+    chan[slot].role = 3;
+    link_of[slot].ch[5] = &chan[slot];
+    link_of[slot].queued = 0;
+    s->link = &link_of[slot];
+    s->channel = 5;
+    gus_strlcpy(s->user, user, sizeof s->user);
+    s->mark = (u8)gd_mark(&doc, slot, user);
+}
+
+static void t_who(void)
+{
+    LkMsg m;
+
+    comes(0, "bob", GD_C_LIVE);
+    comes(1, "bertram", GD_C_LIVE);
+    comes(2, "", GD_C_LIVE);
+    CHECK_EQ(doc.slot[0].mark, 'B');
+    CHECK_EQ(doc.slot[1].mark, 'C');    /* B is taken */
+    CHECK_EQ(doc.slot[2].mark, 'A');
+    CHECK_EQ(gd_mark(&doc, 3, "zoe"), 'Z');
+    CHECK_EQ(gd_mark(&doc, 3, "7up"), '7');
+    doc.slot[0].mark = '9';
+    CHECK_EQ(gd_mark(&doc, 3, "9"), 'B');       /* round the end, past A */
+    doc.slot[0].mark = 'B';
+    CHECK_EQ(gd_mark(&doc, 0, "bob"), 'B');     /* his own does not count */
+
+    /* One whose document is still on its way is told, and nobody is told of him. */
+    comes(3, "dee", GD_C_OPEN);
+    nsent = 0;
+    gd_who_all(&doc, 3);
+    CHECK_EQ(nsent, 3);
+    CHECK(sent[0].to == &link_of[3] && sent[0].m.kind == LK_WHO);
+    CHECK_EQ(sent[1].m.u.who.slot, 1);
+    CHECK_EQ(sent[1].m.u.who.mark, 'C');
+    CHECK_EQ(sent[1].m.channel, 5);
+    nsent = 0;
+    gd_who_all(&doc, 0);
+    CHECK_EQ(nsent, 2);
+    chan[3].state = GD_C_LIVE;
+    nsent = 0;
+    gd_who_tell(&doc, 3, 1);
+    CHECK_EQ(nsent, 3);
+    CHECK_EQ(sent[2].m.u.who.here, 1);
+
+    /* A cursor goes to all but its own, and to nobody whose line is behind. */
+    memset(&m, 0, sizeof m);
+    m.kind = LK_PRESENCE;
+    m.u.presence.slot = 77;
+    nsent = 0;
+    gd_presence(&doc, 1, &m);
+    CHECK_EQ(nsent, 3);
+    CHECK_EQ(sent[0].m.u.presence.slot, 1);
+    CHECK_EQ(sent[0].m.channel, 5);
+    link_of[0].queued = BEHIND + 1;
+    chan[3].state = GD_C_OPEN;
+    nsent = 0;
+    gd_presence(&doc, 1, &m);
+    CHECK_EQ(nsent, 1);
+    CHECK(sent[0].to == &link_of[2]);
+
+    doc.slot[3].link = NULL;
+    nsent = 0;
+    gd_who_tell(&doc, 3, 0);
+    CHECK_EQ(nsent, 3);
+    CHECK_EQ(sent[0].m.u.who.here, 0);
+    CHECK_EQ(sent[0].m.u.who.slot, 3);
+}
+
 int main(int argc, char **argv)
 {
     CHECK_EQ(os_init(argc, argv), GE_OK);
     GT_RUN(t_may);
+    GT_RUN(t_who);
     GT_RUN(t_background);
     GT_RUN(t_signals);
     GT_RUN(t_files);

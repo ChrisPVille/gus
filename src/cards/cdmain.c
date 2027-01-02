@@ -6,6 +6,7 @@
 #include "appclip.h"
 #include "cd_int.h"
 #include "gusedit.h"
+#include "apppeers.h"
 #include "gusres.h"
 #include "tui_dlg.h"
 #include <string.h>
@@ -151,7 +152,7 @@ static void moved(void *ctx)
 
 static void show_details(CdWin *w)
 {
-    char buf[40], what[16];
+    char buf[60], what[16], people[APP_MARKS];
     int right;
 
     w->due = 0;
@@ -165,7 +166,8 @@ static void show_details(CdWin *w)
     gus_fmt(what, sizeof what, tui_str(STR_CD_COUNT),
             (unsigned)rec_view_count(w->view),
             (unsigned)rec_count(w->book->set));
-    gus_fmt(buf, sizeof buf, tui_str(STR_REC_FIELDS), what,
+    app_marks(w->book->doc, people);
+    gus_fmt(buf, sizeof buf, tui_str(STR_REC_FIELDS), what, people,
             app_state(w->book->doc, w->sign));
     tui_status_info(buf);
 }
@@ -333,6 +335,7 @@ static void edit(CdWin *w, RecNo no, int how)
         f.first = w->map.f[CF_NAME];
         f.ctx = w;
         f.check = check;
+        f.doc = w->book->doc;
         if (rec_form_run(&f, r) == IDOK)
             rc = rec_draft_commit(w->book->doc, r, 0, &id);
         rec_draft_free(r);
@@ -841,6 +844,30 @@ static u8 state(TuiWin *win, u16 cmd)
     return (u8)(on ? TUI_CS_ENABLED : 0);
 }
 
+/* Highlights a record; what hides it goes. 0: it is not there. */
+static int show_rec(CdWin *w, u32 id)
+{
+    if (w->find[0] || w->tag[0] || w->finding)
+        show_all(w);
+    if (rec_list_show(&w->list, id))
+        return 1;
+    rec_view_finish(w->view);           /* it may be being sorted still */
+    return rec_list_show(&w->list, id);
+}
+
+static int peers(CdWin *w, int what)
+{
+    const int mine = rec_peers(&w->list, 1, 0, what);
+
+    if (what == DOC_PRES_LIST && app_peers.d == w->book->doc) {
+        layout(w);
+        moved(w);
+    } else if (mine && what == PEERS_GO && app_peers.p->at.n >= 2) {
+        (void)show_rec(w, app_peers.p->at.at[0]);
+    }
+    return mine;
+}
+
 static int event(TuiWin *win, const TuiEvent *ev)
 {
     CdWin *w = (CdWin *)tui_win_data(win);
@@ -876,6 +903,8 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_LINE:
         cd_ln(w, ev->key);
         return 0;
+    case TUI_EV_PEERS:
+        return peers(w, ev->key);
     }
     r = rec_list_event(&w->list, ev);
     if (r == REC_L_OPEN)
@@ -960,6 +989,7 @@ static void new_window(RecBook *b)
     }
     rec_list_init(&w->list, w->win, w->view);
     w->list.ctx = w;
+    w->list.doc = b->doc;
     w->list.cell = cell;
     w->list.moved = moved;
     w->list.ncols = 3;
@@ -1027,13 +1057,7 @@ static int show_id(u32 id)
 
     if (w == NULL || id == 0)
         return GE_OK;
-    /* What hides it goes. */
-    if (w->find[0] || w->tag[0] || w->finding)
-        show_all(w);
-    if (rec_list_show(&w->list, id))
-        return GE_OK;
-    rec_view_finish(w->view);           /* it may be being sorted still */
-    return rec_list_show(&w->list, id) ? GE_OK : GE_NOTFOUND;
+    return show_rec(w, id) ? GE_OK : GE_NOTFOUND;
 }
 
 int cards_show(u32 id)

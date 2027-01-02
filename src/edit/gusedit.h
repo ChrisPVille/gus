@@ -126,6 +126,8 @@ int ed_event(EdView *v, const TuiEvent *ev);
 int ed_command(EdView *v, u16 cmd, const TuiArg *arg);
 u8 ed_cmd_state(EdView *v, u16 cmd);
 int ed_idle(EdView *v);
+/* TUI_EV_PEERS, see apppeers.h. *due = 1 when the last line says something else. */
+int ed_peers(EdView *v, int what, u8 *due);
 
 /* ---- where the user is ---- */
 typedef struct EdInfo {

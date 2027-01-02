@@ -186,7 +186,8 @@ static void paint_button(TuiDlg *d, const Ctl *c, int focus)
         tw_put(d->win, c->x, c->y, '<', a);
         tw_put(d->win, c->x + c->w - 1, c->y, '>', a);
         /* The button of Enter has two, for eyes and screens without colour. */
-        if ((c->flags & RCF_DEFAULT) && c->w >= len + 4) {
+        if (c->w >= len + 4 && ((c->flags & RCF_DEFAULT) ||
+                            (focus && d->no == DLG_MSGBOX))) {
             tw_put(d->win, c->x + 1, c->y, '<', a);
             tw_put(d->win, c->x + c->w - 2, c->y, '>', a);
         }

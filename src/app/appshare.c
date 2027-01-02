@@ -50,6 +50,19 @@ static void lost(char *buf, u16 size, const DocNote *n)
     }
 }
 
+/* Changes of his that the server did not keep: for whom, or why. */
+static void dropped(char *buf, u16 size, const DocTold *t)
+{
+    const char *why = t->why ? tui_reason(-(int)t->why) : somebody(t->who);
+
+    if (t->steps == 1)
+        gus_fmt(buf, size, tui_str(t->why ? STR_TOLD_WHY_ONE
+                                   : STR_TOLD_BACK_ONE), why);
+    else
+        gus_fmt(buf, size, tui_str(t->why ? STR_TOLD_WHY : STR_TOLD_BACK),
+                t->steps, why);
+}
+
 /* After he was away. 1: he is to take notice of it. */
 static int together(char *buf, u16 size, const char *name, const DocTold *t)
 {
@@ -135,12 +148,8 @@ void app_told(void *ctx, Doc *d, const DocTold *t)
             tui_status_loud();
             return;
         }
-    } else if (t->what == DOC_L_BACK && t->why == 0) {
-        gus_fmt(buf, sizeof buf, tui_str(STR_TOLD_BACK), t->steps,
-                somebody(t->who));
     } else if (t->what == DOC_L_BACK) {
-        gus_fmt(buf, sizeof buf, tui_str(STR_TOLD_WHY), t->steps,
-                tui_reason(-(int)t->why));
+        dropped(buf, sizeof buf, t);
     } else if (t->what == DOC_L_LATER || t->what == DOC_L_MERGED) {
         if (!together(buf, sizeof buf, name, t)) {
             app_notify(buf);

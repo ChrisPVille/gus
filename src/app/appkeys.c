@@ -65,6 +65,11 @@ void app_key_note(int what)
 #endif
     char close[16], save[16];
 
+    if (what == APP_NOTE_LINES) {
+        tui_key_label(CMD_DESK_SETTINGS, KC_GLOBAL, close, sizeof close);
+        tui_sayf(tui_str(STR_KY_NOTE_LINES), close);
+        return;
+    }
     if (app_setting_num(key, 0) != 0)
         return;
     if (app_setting_set(key, "1") != GE_OK)

@@ -651,7 +651,9 @@ NEEDS = {"CALC": "MATH", "SHOW": "MATH", "MATH": "CALC", "CARDS": "RECORDS",
          "CAL": "RECORDS", "PLAN": "RECORDS", "TOOLS": "RECORDS"}
 ASKS = {("camain", "SHOW"), ("cashow", "SHOW"), ("apptitdo", "CALC"), ("apptitdo", "RECORDS"), ("appmain", "MATH"),
         ("appaccal", "MATH"), ("clpeople", "CARDS"), ("wrform", "MATH"), ("wrtable", "MATH"),
-        ("pr_hyph", "MORE"), ("dkpack", "TOOLS")}
+        ("pr_hyph", "MORE"), ("dkpack", "TOOLS"),
+        # These by the type of a document that is open: then its module is there.
+        ("apppeers", "CALC"), ("apppeers", "RECORDS")}
 
 def check_split(lnk, more):
     """A call into a file that is not installed ends the program."""

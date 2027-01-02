@@ -204,3 +204,9 @@ string STR_FN_YEARFRAC "YEARFRAC(start, end, [basis])\nThe time between two date
 # Functions that GUS-Lite does not have: behind the first line, and for the second.
 string STR_CA_LITE_MARK "  #LITE!"
 string STR_CA_LITE "%s is not in GUS-Lite"
+
+# The last line while the list is open: nothing is chosen in it, the same and the word
+# is whole, an entry is chosen.
+string STR_CA_FH_TYPED "~Enter~ As typed  ~Down~ Choose from list  ~Tab~ Take first entry  ~Esc~ Close list"
+string STR_CA_FH_WHOLE "~Enter~ As typed  ~Down~ Choose from list  ~Tab~ As typed  ~Esc~ Close list"
+string STR_CA_FH_CHOSEN "~Enter~ Take this entry  ~Up~ ~Down~ Choose  ~Tab~ Take this entry  ~Esc~ Close list"

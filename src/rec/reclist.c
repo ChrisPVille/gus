@@ -3,6 +3,7 @@
 #include "gusos.h"
 #include "tui_dlg.h"
 #include "gusres.h"
+#include "docpres.h"
 #include <string.h>
 
 #define TYPE_MS 1500            /* letters typed faster form one word */
@@ -26,8 +27,8 @@ static int rows_of(const RecList *l)
 static void damage_row(RecList *l, u16 row)
 {
     if (row >= l->top && row - l->top < (u16)rows_of(l) && l->w > 0)
-        tui_win_invalidate(l->win, l->x, l->y + 1 + (int)(row - l->top), l->w,
-                           1);
+        tui_win_invalidate(l->win, l->x - l->lead, l->y + 1 + (int)(row - l->top),
+                           l->w + l->lead, 1);
 }
 
 /* Width of column i. */
@@ -63,7 +64,7 @@ void rec_list_damage(RecList *l)
 {
     l->drawn = (u8)rows_of(l);
     if (l->w > 0 && l->h > 0)
-        tui_win_invalidate(l->win, l->x, l->y, l->w, l->h);
+        tui_win_invalidate(l->win, l->x - l->lead, l->y, l->w + l->lead, l->h);
 }
 
 void rec_list_cursor(RecList *l)
@@ -132,7 +133,8 @@ static u16 row_of(const RecList *l, u32 id)
 static void damage_lines(RecList *l, int from, int to)
 {
     if (from < to && l->w > 0)
-        tui_win_invalidate(l->win, l->x, l->y + 1 + from, l->w, to - from);
+        tui_win_invalidate(l->win, l->x - l->lead, l->y + 1 + from, l->w + l->lead,
+                           to - from);
 }
 
 /* Lines that have a row. */
@@ -226,9 +228,10 @@ void rec_list_init(RecList *l, TuiWin *w, RecView *v)
 
 void rec_list_place(RecList *l, int x, int y, int w, int h)
 {
-    l->x = (i16)x;
+    l->lead = (u8)(l->doc != NULL && doc_peers(l->doc) != NULL && w > 1);
+    l->x = (i16)(x + l->lead);
     l->y = (i16)y;
-    l->w = (i16)w;
+    l->w = (i16)(w - l->lead);
     l->h = (i16)h;
     fit(l, rec_view_count(l->view));
     rec_list_damage(l);
@@ -358,11 +361,13 @@ void rec_list_paint(RecList *l)
     if (l->w <= 0 || l->h <= 0)
         return;
     tw_dirty_cols(l->win, &x0, &x1);
-    if (x0 >= l->x + l->w || x1 <= l->x)
+    if (x0 >= l->x + l->w || x1 <= l->x - l->lead)
         return;
     tw_dirty_rows(l->win, &y0, &y1);
     y0 = GUS_MAX(y0, (int)l->y);
     y1 = GUS_MIN(y1, l->y + l->h);
+    if (x0 < l->x && l->lead)
+        rec_peers_paint(l, y0, y1);
     rec_text_hold(1);
     for (y = y0; y < y1; y++) {
         if (y == l->y) {

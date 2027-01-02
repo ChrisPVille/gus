@@ -15,10 +15,10 @@
 # 44 KB in two sections took a third of the loads); small ones that are always
 # called together are joined, and modules everybody calls (gusio) are resident.
 # Typing and moving in Calc takes 66 KB: cawin_h, cacalc_h, fmdec_h, fmcomp_h, caop_h and
-# cakind_h with what is beside them. A formula brings cafhelp (6 KB), an attached document
+# cakind_h with what is beside them. A pause in a formula brings cafhelp (6 KB), an attached document
 # doclink_h and cabare_h (6 KB): 78 KB, all there at once, and t_linkovl fails if it is not.
 # Functions, decimals and cells with formats need the three sections with _w, too, and the
-# texts of the helper (gr_func, 19 KB): these load when they take turns. On a machine with
+# texts of the helper (gr_func, 19 KB, after a pause): these load when they take turns. On a machine with
 # an 8087 os_fpu_dos comes to that.
 # Files of FULLONLY (tools/mk/full.mk) may stand here, too: they are passed over.
 # The palette reads the commands of all resources each time it opens: the small ones
@@ -41,8 +41,9 @@ OVL := \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \
 	memswap+os_xmem_dos \
 	apptell \
-	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h doclink_w+docxf_w+docsync_w$(AT_END) docsync docmerge docmend+appdoc docstray+apptitdo appunsav appshare appprint apptake dochist txdoc+txdir \
-	lkmsg docrem_h+lkclient_h+appremote_h+lkframe docrem+lkclient+appremote \
+	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h docpres_h doclink_w+docxf_w+docsync_w$(AT_END) docsync docmerge docmend+appdoc docstray+apptitdo appunsav appshare appprint apptake dochist txdoc+txdir \
+	tui_edge+apppeers_h+edpeer_h capeer_h capeer_w+capeer+caplace recpeer_h+recpeer+recplace \
+	lkmsg docrem_h+lkclient_h+appremote_h+lkframe+docpres+apppeers+edpeer+txplace docrem+lkclient+appremote+apppeople \
 	lkser \
 	lkauth+os_rnd_dos lkuser \
 	gssload+gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
@@ -67,7 +68,7 @@ OVL := \
 	cdgroup cdfield cddup cdhist \
 	plmain+plshow+plkeys plcmd pltree+pldone plquick pldate pltext+plchart plsay \
 	plsched plical plprint plconv plwatch plstate \
-	clwin+clpaint clsay clgather+clindex+cltext cldates gusrep clmain clcmd cldlg clfind \
+	clwin+clpaint+clpeer clsay clgather+clindex+cltext cldates gusrep clmain clcmd cldlg clfind \
 	clical cliout clprint clbatch clwatch cllink \
 	clwith clzone clzdlg clpeople clfree \
 	shwin+shdeck shedit+shobj shchart+shtable shcell+shbig+shpres+shsay shmain shconv \
@@ -127,7 +128,7 @@ OVL_OPTIONS = cap=$(OVL_CAP) gate=$(OVL_GATE) keep=$(call listed,$(OVL_KEEP)) jo
 OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_lin_cards t_lin_show t_lin_desk t_lin_notes t_lin_term t_ed_edit t_ed_rand t_ed_sug t_ed_table t_ed_tty t_ed_ws t_recform t_notes_index t_notes t_notes_save t_notes_tty t_notes_batch t_find_desk t_wr t_wr_page t_wr_count \
 	t_recload t_wr_note t_wr_find t_spellwr t_wr_sug t_wr_batch t_wr_tty \
 	t_wr_rtf t_wr_merge t_wr_tmpl t_wr_book t_wr_thes t_wr_style t_wr_link t_wr_struc \
-	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_caxf t_calcpow t_doclink t_docsync t_docrem t_remlost t_linkpow t_linkovl t_xffuzz t_xfgo t_xfaway t_xfapart t_xfsrv t_xfconf t_told \
+	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_caxf t_calcpow t_doclink t_docsync t_docrem t_remlost t_linkpow t_linkovl t_peers t_xffuzz t_xfgo t_xfaway t_xfapart t_xfsrv t_xfconf t_told \
 	t_calc_rules t_calc_hist t_calc_rui t_calc_more t_calc_fhelp t_calc_kind t_calc_lite t_calc_123 \
 	t_cal t_cal_tty t_cal_io t_cal_zone t_cards_more t_links t_gus_links t_clip_use \
 	t_appdoc t_desk_files t_desk_home t_desk_pack t_desk_more t_desk_pane t_desk_tty t_desk_view \

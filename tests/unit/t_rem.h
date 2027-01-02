@@ -156,6 +156,7 @@ static int t_truncate(OsFile f, u32 n)
 #define os_truncate t_truncate
 #include "lkclient.c"
 #include "docrem.c"
+#include "docpres.c"
 #undef os_ticks
 #undef os_rename
 #undef os_remove
@@ -189,6 +190,7 @@ static struct {
     u32 give;                   /* bytes of a copy that it sends now */
     u8 newer;                   /* the copy is not the one that he has a part of */
     u8 ending;                  /* it has sent a CLOSE */
+    u8 bob;                     /* all batches are his who has slot 3 */
     u8 spoil;                   /* so many copies get there with a wrong byte */
     /* What it has. */
     LkReader rd;
@@ -207,6 +209,9 @@ static struct {
     u8 channel, copying;
     u32 at;
     u32 most;                   /* of the last CATCHUP */
+    int places;                 /* PRESENCEs, and the last one */
+    u8 state, count;
+    u32 place[DOC_PLACE];
     const char *link_says;      /* in his link file when that comes */
 } srv;
 
@@ -235,7 +240,7 @@ static void srv_doc(DocMsg *d)
     d->who = "";
     /* Some are by nobody: his slot was given to somebody else. */
     lk_doc_put(&m, d, srv.channel,
-               d->kind == DOC_M_REMOTE && (d->rev & 1) ? 3 : LK_NOBODY);
+               d->kind == DOC_M_REMOTE && (srv.bob || (d->rev & 1)) ? 3 : LK_NOBODY);
     srv_send(&m, m.kind);
 }
 
@@ -364,6 +369,24 @@ static void srv_copy(void)
     }
 }
 
+/* Somebody has come to the document, or gone. */
+static void srv_who(int slot, int here, const char *name)
+{
+    LkMsg m;
+
+    memset(&m, 0, sizeof m);
+    m.channel = srv.channel;
+    m.u.who.here = (u8)here;
+    m.u.who.slot = (u8)slot;
+    if (here) {
+        m.u.who.mark = (u8)gus_toupper((u8)*name);
+        m.u.who.role = 3;
+        m.u.who.name = str(name);
+        m.u.who.full = str("Somebody");
+    }
+    srv_send(&m, LK_WHO);
+}
+
 static void srv_batch(const LkMsg *m)
 {
     const int i = (int)(srv.rev - srv.first);
@@ -407,6 +430,17 @@ static void srv_batch(const LkMsg *m)
         return;
     }
     lk_doc_free(&d);
+}
+
+static void srv_place(const LkMsg *m)
+{
+    LkStr left = m->u.presence.at;
+
+    srv.places++;
+    srv.state = m->u.presence.state;
+    for (srv.count = 0; lk_num_get(&left, &srv.place[srv.count]) == 1; srv.count++)
+        ;
+    CHECK_EQ(srv.count, m->u.presence.count);
 }
 
 static void srv_msg(const LkRaw *raw)
@@ -464,6 +498,9 @@ static void srv_msg(const LkRaw *raw)
     case LK_WINDOW:
         srv.windows++;
         srv.window += m.u.number;
+        return;
+    case LK_PRESENCE:
+        srv_place(&m);
         return;
     case LK_PONG:
         CHECK_EQ(m.u.ping, 33);
