@@ -1,0 +1,24 @@
+  File  Edit  View  Format  Tools  Window  Help
+################################# 00000004.gw ##################################
+Minutes of the meeting                                                         ^
+                                                                               #
+Present:                                                                       #
+Decided:                                                                       #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               v
+ PF2 Help  Pg   1 Par   1 Ln  1 Col 1        Body                 INS Shared

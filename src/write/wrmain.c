@@ -138,8 +138,7 @@ int wr_open(const char *path)
  * idle time. The session tells the user if that fails. */
 static void show_saving(WrDoc *d)
 {
-    d->saving = (u8)doc_saving(d->doc);
-    d->save_err = (i8)doc_save_error(d->doc);
+    d->state = doc_state(d->doc);
     wr_status_due(d);
 }
 
@@ -184,8 +183,7 @@ int wr_idle(void *ctx)
     }
     for (d = wr_docs; d != NULL; d = d->next) {
         rc = doc_idle(d->doc);
-        if (d->saving != doc_saving(d->doc) ||
-            d->save_err != doc_save_error(d->doc))
+        if (d->state != doc_state(d->doc))
             show_saving(d);
         if (rc)
             return 1;

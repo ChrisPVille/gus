@@ -182,6 +182,7 @@ menu MENU_CARDS KC_CARDS
     separator
     item "&Import..." cards.import
     item "&Export..." cards.export
+    item "&Work Offline" link.offline
     item "&Print..." file.print
     separator
     item "E&xit" app.quit

@@ -20,6 +20,7 @@ GUS is an office suite for the terminal. Choose a page:
   [[dialogs|Dialogs]]
   [[files|Choosing files]]
   [[windows|Windows]]
+  [[shared|Shared Documents]]
   [[macros|Macros]]
   [[accessories|Accessories]]
   [[linear|Lines for screen readers]]
@@ -201,6 +202,22 @@ These are in the menus of most programs and do the same everywhere. Each menu sh
   About GUS         version, edition, terminal and memory
 @for help.print help.export
   Print Manual, Save Manual As    all pages of this help as a book
+
+@topic shared Shared Documents
+A document on a server (gusd) can be changed by several people at once. For now it is opened from the command line of the server's own machine, with the socket of the server and the number of the document in its library:
+
+  gus unix:/var/gus/sock#4.gw
+
+GUS keeps a copy on your machine, and you work on that. From then on it is in the list of recent documents. The last line says how it stands:
+
+  Shared     the server has all you did
+  Sending    something is on its way
+  Joining    the changes of the others are coming
+  OFFLINE    there is no link; you work on your copy
+  Reading    you may only read it
+  COPY       this copy is not tied to the server any more
+
+If the link goes, go on working: GUS tries again by itself, and sends what you did. File, Work Offline ends the link until you choose it again.
 
 @topic marks Marks in the Text
 @for view.marks

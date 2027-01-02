@@ -318,6 +318,7 @@ menu MENU_WRITE KC_EDIT
     item "&Import..." file.import
     item "&Export..." file.export
     item "New from &Template..." file.template
+    item "&Work Offline" link.offline
     separator
     item "Page Set&up..." file.pagesetup
     item "Print Pre&view" file.preview

@@ -241,6 +241,15 @@ void tui_progress_begin(const char *title, const char *text)
     prog.failed = prog.cancelled = 0;
 }
 
+void tui_progress_text(const char *text)
+{
+    if (prog.depth != 1)
+        return;
+    gus_strlcpy(prog.text, text, sizeof prog.text);
+    if (prog.d != NULL)
+        tui_dlg_text_ref(prog.d, ID_PROG_TEXT, prog.text);
+}
+
 static void show_progress(void)
 {
     TuiDlg *d = tui_dlg_create(DLG_PROGRESS, NULL, NULL);

@@ -1450,6 +1450,31 @@ nothing to the server.
 | DOS | `lk_idle()` is called through `tui_idle_in()` in each turn of the loop while a link is up. It fetches what the serial interrupt has put into its buffer (or asks the TCP helper, 6.2) |
 | Both | `doc_link_msg()` can answer `GE_BUSY` (an editor is in the middle of a step). The message stays in the frame buffer and is given again at the next call; nothing more is read from the link until it is taken |
 
+**As built in L6** (`docrem.c`, `lkclient.c`, `src/app/appremote.c`), where it differs or
+was left open:
+
+- **A8** is `DocRemote { opened(d); closing(d, drop) }`, given with `doc_remote_set()`.
+  There is no `saved()`: nothing needs it. `drop` says that the user gave his changes up.
+  `doc_share()` is what modules and the last line ask; `doc_state()` is one byte that
+  changes whenever the word can.
+- **The link file** has `server`, `id`, `replica`, `epoch`, `role`, `name` and `part`. Its
+  lines are told apart by their first letters. `name` is not written yet (it comes with LIST,
+  L11 and L12), nor `grant` (L9). Until then a window's title is the file's, `00000007.gw`.
+  The line `part` stays until the journal with the first clean point is on the disk.
+- **The first copy** lies in `000111AC.gwt` (`.grf`: `.grt`). The link file is written anew
+  after each 32 KB that were synced, and when the copy is given up.
+- **Closing** waits up to 2 s for the last changes to arrive, saves the copy, and writes the
+  clean point behind the last version in the journal. The user is not asked. A user who keeps
+  no history has the smallest journal there can be for a shared copy: without one, nobody
+  knows what revision it is.
+- **Resuming.** A copy whose journal ends in a clean point attaches. One with work after
+  it, or that stopped in the middle of a batch, is `COPY` until T10: `journal_says()` and
+  `attach()` are what `doc_link_resume()` takes the place of.
+- **The idle function** is `app_remote_idle()`, called from the one of the application. It is
+  left at once while `doc_rem_on` is 0.
+- **Opening, provisional until L12**: `gus unix:SOCKET#NUMBER.EXT`, with the number as in the
+  store's `index`. The copy is then in the list of recent documents and opens from there.
+
 ### 5.2 Servers and the login
 
 A client knows its servers from the file `servers` in the settings directory: one line
@@ -1457,6 +1482,12 @@ for each with a name, an address (`unix:/var/gus/sock`, `tcp:10.0.0.2`, `tty:COM
 the user's name there, and `P` with its salt and `n` if it is kept (2.2). Settings has a page "Servers" to add,
 change and remove them. On a CMMC-68 where the package of the server is installed, the
 first line is there from the start: the Unix socket of the machine.
+
+As built in L6 a line is `NAME<tab>ADDRESS<tab>USER<tab>NUMBER`, NUMBER the store's in 16 hex
+digits; GUS adds it at the first connection. NAME is also the directory on the shelf:
+letters, digits and `-`, everything else `_`, with a figure behind it if another store has the
+name. Another store at a known address is refused. L12 adds `P`; `server_write()` then has to
+keep it when only the address changes, which it does not do yet.
 
 A link is made when the user opens the Shared Library, opens a document from the shelf,
 or shares a document. It is never made at the start of the program: a user who touches
@@ -1777,6 +1808,12 @@ concern there):
   beside the user's documents and stays open in its window under that name, marked
   `COPY`. The shared document is fetched anew and opens in a second window. Nothing is
   thrown away. The message names both.
+
+As built in L6: a lost copy is put aside by itself, as soon as the server is there, and only if
+there is work in it that the server does not have. If there is none the window closes
+and the document comes anew, which one message says. Record files stay `COPY` where they are,
+since their Save As opens a dialog. Until L7 a `gusd` that was started again knows no
+replica, so every restart of it does this.
 
 ### 5.7 Every moment that can take long, and its progress
 
@@ -2143,7 +2180,7 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
 | `t_lkframe` | Every kind: a message is made, its bytes are those of a table in the test (the sizes of 1.7 among them), and read back. Long messages in parts with frames of other channels between. 100,000 random and damaged byte strings on the host (300 on the targets): the reader never reads outside its buffer and ends with an error or a message |
 | `t_lkser` | The serial layer against itself over a line in memory that drops, damages, adds, repeats and reorders bytes, stops and dies by a seed: everything arrives once and in order; a dead line is seen; RESET in the middle; every single byte damaged, lost or added |
 | `t_lkauth` | BLAKE2s against the vectors of RFC 7693. A login against vectors made by a model outside the tree. A wrong password, a changed HELLO, changed flags, a false server, PASSWORD with each of its bytes changed, the login by account |
-| `t_docrem` | The remote back end against a server in the same process (the `DocSrv` of the tests, behind frames in memory): attach, first copy in pieces with an interruption at each piece, `GE_BUSY`, a role that changes |
+| `t_docrem` | The remote back end against a server that the test plays message by message, over a line in memory and with a clock of its own (L6): the shelf and its files, every state of a link, a first copy in pieces that is given up, cut off, spoiled and taken up again, and a power failure before each step that writes, with and without what was not synced |
 
 ### 8.2 gusd and many clients on the host
 
@@ -2178,7 +2215,9 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
   below the build directory, two sessions of `gus` on ptys; one shares a text, the other
   opens it from the Shared Library, both type, the screens show each other's text and
   marks, the server is stopped and started, and golden screens are taken of the states
-  of section 5.
+  of section 5. (Built in L6 as `make smoke-link`, `tests/link/pairs.py`: 6 legs, with a line
+  between that can be held, cut and slowed down. Sharing and marks come with L12 and L13.
+  `make smoke-link-cmmc` has gusd and two sessions in NetBSD.)
 
 ### 8.3 On the simulated CMMC-68
 

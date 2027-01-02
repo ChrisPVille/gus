@@ -60,6 +60,7 @@ command file.open "Open..." "Open a document" arg
 command file.save "Save" "Save the document to its file"
 command file.saveas "Save As..." "Save the document under another name" arg
 command file.close "Close" "Close the document"
+command link.offline "Work Offline" "Work on your copies of shared documents only, or connect again"
 command file.title "Document Title..." "Give the document another title; the file keeps its name"
 command file.print "Print..." "Print the document"
 

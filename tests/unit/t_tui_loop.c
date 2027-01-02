@@ -1018,6 +1018,14 @@ static void test_status_narrow(void)
         CHECK_EQ(tk_shows(9, "F1 Help"), i == 0);
         CHECK(tk_consistent());
     }
+    /* A state in capitals is bold, and only that. */
+    tui_status_info("2Pg   3\n9 OFFLINE  ");
+    tui_update();
+    CHECK_STR(tk_row(9) + strlen(tk_row(9)) - 7, "OFFLINE");
+    CHECK(scr_cell(8, 9)->mono & SCR_BOLD);
+    tui_status_info("2Pg   3\n9 Offline  ");
+    tui_update();
+    CHECK(!(scr_cell(8, 9)->mono & SCR_BOLD));
     tk_close();
 }
 

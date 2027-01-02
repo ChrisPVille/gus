@@ -6,6 +6,7 @@
 #include "gusdoc.h"
 #include "tui_dlg.h"
 #include "app_int.h"
+#include "appremote.h"
 #include "gusres.h"
 #include <string.h>
 
@@ -164,6 +165,12 @@ int app_doc_held(const Doc *d, u16 verb)
     gus_fmt(what, sizeof what, tui_str(verb), os_path_base(doc_path(d)));
     (void)app_doc_in_use(what, doc_path(d), &who);
     return 1;
+}
+
+int app_doc_asks(const Doc *d)
+{
+    return doc_modified(d) && !doc_read_only(d) &&
+        (doc_share(d) == 0 || doc_share(d) == DOC_R_COPY);
 }
 
 int app_doc_leave(Doc *d, const char *name)
@@ -380,6 +387,7 @@ void app_docs_start(void)
     left_free();
     left = (Left *)mem_pcalloc(sizeof *left);
     tui_idle_add(left_idle, NULL);
+    app_remote_start();
 }
 
 void app_docs_end(void)
