@@ -217,8 +217,9 @@ typedef struct TuiWinClass {
 TuiWin *tui_win_open(const TuiWinClass *cls, const char *title,
                      int x, int y, int w, int h, u16 flags, void *data);
 /* A framed box that only shows something beside what is typed in w, and never gets
- * the keys: w goes on having them, and closes it. x and y are in the client area
- * of w, for the corner of the frame. */
+ * the keys: w goes on having them, and closes it. Its class may have an event() for
+ * presses of the mouse in it. x and y are in the client area of w, for the corner of
+ * the frame. */
 TuiWin *tui_win_hint(const TuiWin *w, const TuiWinClass *cls, int x, int y,
                      int cw, int ch, void *data);
 /* Asks can_close, then destroys. Returns 0 if the class refused. */
@@ -470,7 +471,8 @@ void tui_status_loud(void);
 /* Something about the place of the cursor, such as a comment or the name of a
  * character: shown instead of the fields, until NULL is given. Call it in idle
  * time whenever the cursor has moved. Returns 0 if a message is in the way: try
- * again. */
+ * again. TUI_NOTE_KEY before and behind a word shows it as a key. */
+#define TUI_NOTE_KEY '\1'
 int tui_status_note(const char *text);
 
 /* ================= resources (TK-11) ================= */

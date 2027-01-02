@@ -1,0 +1,57 @@
+gus-screen 1
+size 80 24
+cursor 14 2
+text
+|  File  Edit  Sheet  Format  Data  Tools  Window  Help                          |
+|+--------------------------------- Workbook 1 ---------------------------------+|
+||A1       =sum                                                                 ^|
+||        +------------------------------------------------------------------+  :|
+||    1   | SUM(number, ...)                                                 |  :|
+||    2   | SUMIF(range, criterion, [sum range])                             |  :|
+||    3   | SUMIFS(sum range, range, criterion, ...)                         |  :|
+||    4   | SUMPRODUCT(range, ...)                                           |  :|
+||    5   | SUMSQ(number, ...)                                               |  :|
+||    6   | Adds numbers                                                     |  :|
+||    7   +------------------------------------------------------------------+  :|
+||    8                                                                         :|
+||    9                                                                         :|
+||   10                                                                         :|
+||   11                                                                         :|
+||   12                                                                         :|
+||   13                                                                         :|
+||   14                                                                         :|
+||   15                                                                         :|
+||   16                                                                         :|
+||   17                                                                         :|
+||   18                                                                         v|
+|+------------------------------------------------------------------------------+|
+| Enter Take this entry  Up Down Choose  Tab Take this entry  Esc Close list     |
+attr
+|aabaaaaabaaaaabaaaaaaaaaaabaabaaaaaaaabaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ccccccccccccccccccccccccccccccccccaaaaaaaaaaaacccccccccccccccccccccccccccccccccc|
+|c...............................................................................|
+|caaaaaaaaccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccaac|
+|caaaaaaaacaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac..c|
+|caaaaaa..c..................................................................c..c|
+|caaaaaa..c..................................................................c..c|
+|caaaaaa..c..................................................................c..c|
+|caaaaaa..c..................................................................c..c|
+|caaaaaa..c..................................................................c..c|
+|caaaaaa..cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa........................................................................c|
+|caaaaaa.........................................................................|
+|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+legend
+a mono=04 color=07
+b mono=05 color=07
+c mono=00 color=07 sg
