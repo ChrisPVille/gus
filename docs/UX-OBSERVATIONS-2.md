@@ -622,7 +622,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected "There is no printer nosuchq". Got, after two seconds, "Cannot print letter2.gw: reading or writing failed". (I did not print to the real default queue of this machine.)  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Name the printer in the message: "Cannot print on nosuchq: ...". The spooler ends with an error, and GUS turns it into the general "reading or writing failed" (src/os/os_unix.c, src/app/appprint.c). GUS cannot know that there is no such printer, only that the spooler refused.  
-**Done:** test_spooler (t_appprint) · "Cannot print letter2.gw on nosuchq: the spooler refused": the document stays in it, since several can wait in the queue. Without a printer given: "Cannot print letter2.gw: the spooler refused".  
+**Done:** test_spooler (t_appprint) · "Cannot print letter2.gw on nosuchq: the spooler refused" (the document is named as well, since several can wait in the queue). Without a printer given: "Cannot print letter2.gw: the spooler refused".  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 

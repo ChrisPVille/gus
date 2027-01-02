@@ -478,7 +478,7 @@ extern u8 tui_stays;
 #define TUI_STAY_OFF 0          /* another one has taken its place */
 #define TUI_STAY_ON 1
 #define TUI_STAY_READ 2
-/* As tui_status_hold() for one that he must not miss, such as that somebody has overwritten
+/* As tui_status_hold() for one that he must not miss: that somebody has overwritten
  * what he wrote: bold, in the colours of an error. It opens no box. */
 void tui_status_loud(void);
 /* Something about the place of the cursor, such as a comment or the name of a

@@ -323,7 +323,8 @@ void ca_filter_apply(CaEdit *e, u8 sheet)
     /* Rows that were added below belong to it, unless there were some that the
      * user left out. */
     end = r.r1;
-    while (ca_prop(b, sheet, exact) == NULL && r.r1 < FM_ROWS - 1 && row_filled(&s->st, &r, (u16)(r.r1 + 1)))
+    while (ca_prop(b, sheet, exact) == NULL && r.r1 < FM_ROWS - 1 &&
+           row_filled(&s->st, &r, (u16)(r.r1 + 1)))
         r.r1++;
     if (r.r1 != end) {
         put_range(e, &r);

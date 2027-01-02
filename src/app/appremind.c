@@ -8,8 +8,9 @@
  * A line has a number, the module, the text. In <config>/remind the number is
  * a minute (since 1970, in local time): the session looks at the clock, shows
  * what is due and takes it out. It stays on the last line until the user has had
- * time to read it, whatever he does and wherever he is: see tui_status_stay(). In <config>/agenda it is a day, and the text
- * begins with the id of what it stands for: Desk's home window shows them. */
+ * time to read it, whatever he does and wherever he is: see tui_status_stay().
+ * In <config>/agenda it is a day, and the text begins with the id of what it
+ * stands for: Desk's home window shows them. */
 #include "gus.h"
 #include "guscore.h"
 #include "gusmem.h"

@@ -266,6 +266,17 @@ class Week:
         self.s.wait("GUS Desk", "Recent documents")
         self.s.settle()
 
+    def reminded(self, text, key):
+        """A reminder stays on the last line until a key that comes when it can have
+        been read, and then goes."""
+        last = lambda scr: text in scr.row(scr.rows - 1)
+        self.s.settle(4.0)          # three ticks, and the first may take its time
+        if not last(self.s.screen):
+            raise Bad("the reminder of %s did not stay:\n%s" % (text, self.s.screen))
+        self.s.key(key)
+        self.s.wait(lambda scr: not last(scr), secs=30, what="the reminder of %s goes" % text)
+        self.s.settle()
+
     def recover(self):
         """After a step that failed: back to the home window, or a new session."""
         try:
