@@ -702,6 +702,9 @@ for ever:
   measured (10.3).
 - **Time** comes from `os_ticks()` and `os_time()` only, so that the rigs hold the clock
   (section 8).
+  `os_net_wait()` may end before its time: at a signal, and on the CMMC-68 up to 0.1 s
+  early, because its kernel (`TC_TICK=5`) counts time that passed before the call. So the
+  loop looks at `os_ticks()` for what is due and waits again.
 
 ### 4.2 Memory
 
@@ -938,7 +941,7 @@ Each channel of a link is in one of three states at the server:
 | Word | Default | Meaning |
 |---|---|---|
 | `name` | the host name | What clients show |
-| `listen` | `unix:/var/gus/sock` | May come several times. Also `tcp:ADDRESS:PORT` (port 4870 unless given; the number is a choice, not a registered one) and `tty:DEVICE:SPEED` for a serial line that `gusd` opens itself |
+| `listen` | `unix:/var/gus/sock` | May come several times. Also `tcp:ADDRESS:PORT` (port 4870 unless given; the number is a choice, not a registered one) and `tty:DEVICE:SPEED` for a serial line that `gusd` opens itself. ADDRESS is four numbers, not a name: looking up a name would wait. RTS and CTS are used if CTS is on when the line is opened |
 | `memory` | 3072 | KB for documents and links (4.2) |
 | `links` | 16 | Links at a time |
 | `sync` | 5 | Seconds (4.5) |
@@ -2064,7 +2067,7 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 | Everything about mTCP | L18, after the owner has fetched it | 6.2 |
 | How the PC of the gate reaches the simulated CMMC-68: by Ethernet between the two emulators, or by a serial line that no terminal has | before L20 | 8.4. It needs the port's network driver, or a third serial card, or one terminal user fewer |
 | The driver for the second serial card of the NetBSD port | the port | Four real terminal lines; without it two of the gate's four users are typed for by helpers, which take 16 % of the processor (typing-position.md) |
-| Whether the shim of gate G2 can hold the clock of a program that waits on sockets | L5 | 8.2. If not, `gusd` gets its time from the rig through a setting of test builds |
+| Whether the shim of gate G2 can hold the clock of a program that waits on sockets. Found in L1: yes, `os_net_wait()` is `poll()`, which the shim holds. But a program that stands there sees what comes over a socket only when the rig lets it go on, and a wait for room to write (`OS_NET_WRITE`) passes in the time of the host | L5 | 8.2. If not, `gusd` gets its time from the rig through a setting of test builds |
 | The sizes of the server's program and of its private memory on the CMMC-68 | L5 | The 4 MB of the specification |
 
 ### 10.4 What was checked

@@ -217,6 +217,11 @@ int os_ser_wakes(void)
     return wakes;
 }
 
+int os_ser_fd(void)
+{
+    return line;
+}
+
 static void wake_nobody(void)
 {
     os_wake_remove(line);
