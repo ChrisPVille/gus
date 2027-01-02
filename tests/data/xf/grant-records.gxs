@@ -1,0 +1,16 @@
+%gus session 1
+# The numbers for records are used up; many at once take theirs from one range
+type records
+clients 2
+grant 1 rec 10 12
+grant 1 rec 20 21
+grant 2 rec 30 39
+o 1 0 420a6d616e790a6d616e790a6d616e790a
+left 1 rec 2
+o 1 0 411461090931
+o 1 0 411562090931
+left 1 rec 0
+o 2 0 411e63090931
+q
+> taken 1 1, taken 2 2
+= 77d22cb5

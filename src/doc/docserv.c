@@ -17,6 +17,7 @@ typedef struct Past {
 
 typedef struct Client {
     u32 seq, rev;               /* his last batch that was taken */
+    u32 who;                    /* his number in the journal; 0: not asked yet */
     u8 known, here;
     char name[32];
 } Client;
@@ -32,7 +33,6 @@ struct DocSrv {
     DocOps mem;                 /* the operations of the last in_mem of them, one
                                  * batch after the other, as they were applied */
     u32 in_mem;
-    DocWho who;
     Client client[DOC_SRV_CLIENTS];
 };
 
@@ -107,6 +107,7 @@ int doc_srv_join(DocSrv *s, int c, const char *name)
         return GE_TOOBIG;
     k = &s->client[c];
     (void)gus_strlcpy(k->name, name, sizeof k->name);
+    k->who = 0;
     k->known = k->here = 1;
     return c;
 }
@@ -371,13 +372,29 @@ static int send_rev(DocSrv *s, int c, u32 rev, const DocOps *ops,
     return GE_OK;
 }
 
+/* The number of client c as an author. To ask for it reads the whole journal: once
+ * for each who joins, however many there are. */
+static int author_of(DocSrv *s, int c, u32 *who)
+{
+    Client *k = &s->client[c];
+    DocWho none;
+    int rc = GE_OK;
+
+    if (k->who == 0) {
+        memset(&none, 0, sizeof none);
+        rc = doc_who(s->d, &none, k->name, &k->who);
+    }
+    *who = k->who;
+    return rc;
+}
+
 /* Applies x; *done gets what was done, *at where in the journal it begins. What was
  * applied before an operation that does not fit is taken back. */
 static int take_in(DocSrv *s, int c, const DocOps *x, DocOps *done, u32 *at)
 {
     Doc *d = s->d;
     u32 who = 0, off, end;
-    int rc = doc_who(d, &s->who, s->client[c].name, &who), rc2;
+    int rc = author_of(s, c, &who), rc2;
 
     *at = off = doc_journal_end(d);     /* behind the entry of a new author */
     if (rc == GE_OK)

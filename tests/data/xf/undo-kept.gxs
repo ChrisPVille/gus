@@ -1,0 +1,22 @@
+%gus session 1
+# An undo that cannot be had any more: of a sheet that he has deleted, after the other has added one
+type calc
+clients 2
+o 1 0 4301010354776f
+q
+> taken 1 1
+= d54da9ae
+o 1 0 4301ff0354776f
+q
+> taken 1 2
+= 72d8e36d
+o 2 0 4302010354776f
+q
+> taken 2 3
+= ecc0956b
+u 1
+> kept 1
+q
+= ecc0956b
+n 1 0
+x 1 0

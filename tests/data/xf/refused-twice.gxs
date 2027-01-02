@@ -1,0 +1,23 @@
+%gus session 1
+# Refused once more before the others' changes have come after the first time
+type calc
+clients 2
+o 1 0 4100c6890004000100000005
+q
+> taken 1 1
+= e26626bb
+o 1 0 0200000000000001
+o 2 0 0200000000000002
+s 1
+s 2
+d 1
+> taken 1 2
+d 2
+> refused 2 transform
+r 2
+o 2 0 0200000000010001
+q
+> joined 2 2, joined 2 2, back 2 2 transform
+= 79c36ad4
+n 2 0
+x 2 1

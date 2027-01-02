@@ -1,0 +1,54 @@
+%gus session 1
+# A comment is taken out while the other writes its text: if that is the later it is there again
+type write
+clients 2
+o 1 0 020006616263646566
+o 1 0 07050f010300000703616e6e056669727374
+q
+> taken 1 1
+= d55ddad7
+o 1 0 070500
+o 2 0 07050e010300000703616e6e04626f6273
+s 1
+s 2
+d 1
+> taken 1 2
+d 2
+> taken 2 3
+q
+= c2fec14e
+n 1 0
+x 1 0
+n 2 0
+x 2 0
+u 1
+u 2
+q
+> taken 1 4, taken 2 5
+= d55ddad7
+z
+o 1 0 020006616263646566
+o 1 0 07050f010300000703616e6e056669727374
+q
+> taken 1 1
+= d55ddad7
+o 1 0 070500
+o 2 0 07050e010300000703616e6e04626f6273
+s 2
+s 1
+d 2
+> taken 2 2
+d 1
+> taken 1 3
+q
+= 7b033ec4
+n 1 0
+x 1 0
+n 2 0
+x 2 0
+u 1
+u 2
+> gone 2
+q
+> taken 1 4
+= d55ddad7
