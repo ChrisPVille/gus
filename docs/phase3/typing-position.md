@@ -211,3 +211,119 @@ Asked for the three things of section 8; measured on kernel #51 in the simulator
   - In the port, pending the owner: the mount option `nodevmtime` for the root, so that writing to a terminal does not give the 30-second pass something to write.
 - **The round.** The slice of 100 ms is fixed in code shared by all ports, whatever the clock rate. Without changing shared code: NetBSD's other scheduler (`SCHED_M2`), whose slices are settings; its cost here is not measured. They advise measuring again with four real serial lines first, since the two helper processes of the rig caused 25 of the 41 interruptions of section 4.
 - Their profiler: a script that samples the simulator's program counter; the interval must stay at 3 ms or more.
+
+## 10. The port's other scheduler, SCHED_M2, measured (2027-01-02)
+
+**In short.** In the case that has the budget, M2 as it comes makes no difference larger than the error (-8 ms, error 4.5). With shorter slices it gains about 13 ms of 146 (three errors). It costs more elsewhere: Calc's user waits twice as long in the same kind of load, and when the processor is full for long, keys wait 4 to 5 s where they waited 1.6 s, and up to 16 s where they waited under 4. Not worth asking for as the port's kernel.
+
+### What was run
+
+GUS of 3888fed, one build. All runs of the main tables: seed 1, offsets 0 to 127, the same for every configuration, `tests/gate/g2users.py` unchanged. 640 runs, none failed.
+
+| Name | Kernel (the line at boot) | Clock | Settings |
+|---|---|---:|---|
+| 4BSD | `NetBSD 11.99.11 (CMMC68) #51: Fri Jan 1 19:26:31 UTC 2027` | 50 Hz | the standard image |
+| M2 | `NetBSD 11.99.11 (CMMC68) #1: Sat Jan 2 08:56:25 UTC 2027` (CMMC68_M2) | 100 Hz | `mints` 20, `maxts` 150, as it comes |
+| M2/100 | the same | 100 Hz | `sysctl -w kern.sched.maxts=100` |
+| M2/50 | the same, **patched** | 100 Hz | `sysctl -w kern.sched.maxts=50` |
+| M2/30 | the same, **patched** | 100 Hz | `sysctl -w kern.sched.mints=10`, then `kern.sched.maxts=30` |
+
+- **Images.** Both were built on 2027-01-02 at 04:11:19 (EST) with the same root: `cmmc68-mram.bin` (sha256 6392c379...) and `m2/cmmc68-mram.bin` (c3cb7401...). The kernel in the standard image is still #51 of 1 January; only its root was made again. Runs used copies.
+- **The settings** were made by root at the console right after the login, before any user's session, and read back.
+- **`maxts=50` cannot be set on this kernel.** `sysctl` says "Invalid argument": `sysctl_sched_maxts()` refuses less than 10 ticks, which at 100 Hz is 100 ms. So M2/100 is the shortest slice the trial kernel takes. For M2/50 and M2/30 one constant was changed in a private copy of the image (`lowts.py`; 10 ticks became 2). With the settings as they come, the one run compared (offset 1) was the same as with the unpatched image, to the digit.
+- **A second set** of 79 runs of each was made before, with the images of 03:56 (the same two kernels, another root). The same offset gives other figures there, so it is a second draw. "Both sets" below means the 207 pairs of the two together.
+- M2 differs from the standard kernel in two things at once, the scheduler and the clock rate. These runs cannot tell which of them does what.
+
+### Typing
+
+Mean of 128 runs in ms with its standard error; in brackets the difference to 4BSD and its error, taken run by run.
+
+| 95th percentile | 4BSD | M2 | M2/100 | M2/50 | M2/30 |
+|---|---:|---:|---:|---:|---:|
+| **Write, all four at 5 characters a second (budget 165)** | 145 ± 4 | 138 ± 4 (-8 ± 6) | 133 ± 5 (-12 ± 6) | 134 ± 6 (-12 ± 7) | 150 ± 7 (+5 ± 7) |
+| the same, both sets | 146 ± 3 | 137 ± 4 (-8 ± 4.5) | 132 ± 3 (**-14 ± 4**) | 133 ± 4 (-13 ± 4.6) | 147 ± 5 (+2 ± 5) |
+| Write, the others at rest | 36 | 39 (+3 ± 0.3) | 39 (+2 ± 0.3) | 39 (+2 ± 0.3) | 40 (+4 ± 0.3) |
+| Write, with Plan and Notes at full speed | 423 ± 12 | 383 ± 44 (-40 ± 46) | 423 ± 49 (0 ± 49) | 421 ± 53 (-3 ± 55) | 362 ± 49 (-62 ± 52) |
+| Write, all four at full speed | 858 ± 16 | 574 ± 64 (**-284 ± 66**) | 454 ± 35 (**-404 ± 36**) | 530 ± 57 (**-328 ± 59**) | 781 ± 101 (-77 ± 101) |
+| Calc, a cell every 4 s, in the same phase | 69 ± 1 | 157 ± 6 (**+88 ± 6**) | 161 ± 11 (**+92 ± 11**) | 168 ± 9 (**+99 ± 9**) | 145 ± 6 (**+76 ± 6**) |
+| Write, all four, Calc without a pause | 1,632 ± 36 | 4,182 ± 257 (**+2,550 ± 265**) | 4,870 ± 288 (**+3,237 ± 287**) | 4,325 ± 255 (**+2,692 ± 263**) | 4,495 ± 305 (**+2,862 ± 310**) |
+| Calc, without a pause | 1,840 ± 60 | 6,476 ± 364 (**+4,636 ± 370**) | 6,158 ± 395 (**+4,318 ± 404**) | 6,097 ± 390 (**+4,257 ± 395**) | 5,713 ± 392 (**+3,873 ± 403**) |
+| Write, three sessions idle for minutes | 32 | 36 (+4 ± 0.5) | 35 (+3 ± 0.5) | 36 (+4 ± 0.5) | 36 (+4 ± 0.4) |
+
+Bold: larger than three errors. The median of Write at 5 characters a second is 22 to 23 ms everywhere. For Write alone it is 19 ms on 4BSD and 20 on M2 (+1.2, in every run).
+
+The longest key of a run, mean (section 7: no measure for comparing builds):
+
+| | 4BSD | M2 | M2/100 | M2/50 | M2/30 |
+|---|---:|---:|---:|---:|---:|
+| all four at 5 characters a second | 297 ± 12 | 294 ± 14 | 279 ± 16 | 270 ± 14 | 308 ± 17 |
+| all four at full speed | 1,269 ± 22 | 964 ± 77 | 825 ± 48 | 861 ± 67 | 1,176 ± 109 |
+| all four, Calc without a pause | 2,089 ± 41 | 4,866 ± 258 | 5,523 ± 288 | 4,978 ± 258 | 4,969 ± 309 |
+| Write, the others at rest | 73 ± 2 | 83 ± 2 | 79 ± 2 | 73 ± 2 | 94 ± 3 |
+
+The tail, all keys of Write in the 128 runs:
+
+| Keys over | 4BSD | M2 | M2/100 | M2/50 | M2/30 |
+|---|---:|---:|---:|---:|---:|
+| **5 characters a second**, of 12,800: 100 ms | 1,125 (8.8 %) | 982 (7.7 %) | 934 (7.3 %) | 945 (7.4 %) | 1,173 (9.2 %) |
+| 150 ms | 509 (4.0 %) | 413 (3.2 %) | 402 (3.1 %) | 380 (3.0 %) | 477 (3.7 %) |
+| 200 ms | 255 (2.0 %) | 208 (1.6 %) | 189 (1.5 %) | 159 (1.2 %) | 224 (1.8 %) |
+| 500 ms | 16 | 22 | 19 | 16 | 30 |
+| the longest of all | 946 ms | 1,036 | 1,464 | 1,112 | 1,191 |
+| **full speed**, of 28,672: 100 ms | 64 % | 29 % | 27 % | 28 % | 39 % |
+| 99th percentile | 1.2 s | 2.3 s | 1.3 s | 1.9 s | 4.1 s |
+| the longest of all | 1.9 s | 5.5 s | 2.5 s | 5.2 s | 9.3 s |
+| **Calc without a pause**: 99th percentile | 2.3 s | 11.0 s | 12.6 s | 10.8 s | 13.2 s |
+| the longest of all | 3.7 s | 15.6 s | 15.9 s | 13.8 s | 16.0 s |
+
+At 5 characters a second M2 has 1.1 ± 0.4 fewer keys over 100 ms in a run (of 8.8), M2/100 1.5 ± 0.4 and M2/50 1.4 ± 0.3. So there is a gain in the middle of the tail, and none at its end.
+
+### The processor, and the rest
+
+From 16 traced runs of each (offsets 0 to 15), which gave the same times as the untraced ones, to the digit. "Kernel" is interrupts and the kernel's own threads, not the calls of the programs.
+
+| | 4BSD | M2 | M2/100 | M2/50 | M2/30 |
+|---|---:|---:|---:|---:|---:|
+| Everybody at rest: kernel | 8.4 % | 11.1 % | 11.4 % | 11.0 % | 11.1 % |
+| 5 characters a second: kernel | 15.5 % | 18.5 % | 18.5 % | 18.3 % | 18.5 % |
+| 5 characters a second: idle | 27.2 % | 24.3 % | 24.2 % | 24.5 % | 23.7 % |
+| from power on to `login:` | 31.6 s | 32.3 s | | | |
+
+M2 at 100 Hz takes 2.7 % of the processor at rest and 3 % in the budgeted case, as the port's session measured for other work (2 to 4.5 %). Free memory is the same (53.7 MB).
+
+**`make smoke-cmmc`.** `smoke.py` passed on M2 each time. The term smoke (`tools/rig/term.py`) did not: with M2 it failed in 11 of 15 runs, with 4BSD in none of 15, the two taking turns on the same host ("The modem does not answer"). It is not the rounding of sleeps to 10 ms. The smoke first logs in on the second line to put its getty to sleep, while GUS starts at the console. From `login:` to the shell's prompt that takes 7 s on 4BSD (one run looked at) and 14 to 16 s on M2 (three), so the shell of the second line is still there when GUS opens it, and both read the modem's answers. So the smoke takes an order of events for granted that 4BSD keeps. But what breaks it is the same as below: one process computes, and the other hardly gets a turn.
+
+### What explains it
+
+What happened to the keys of Write at 5 characters a second (section 4's method, 1,600 keys of each):
+
+| | 4BSD | M2 | M2/100 | M2/50 | M2/30 |
+|---|---:|---:|---:|---:|---:|
+| Nobody else ran | 50 %, mean 20 ms | 43 %, 21 | 45 %, 21 | 46 %, 21 | 43 %, 21 |
+| Waited before Write began | 25 %, 37 ms | 26 %, 31 | 27 %, 29 | 26 %, 32 | 28 %, 27 |
+| Interrupted after it began | 25 %, 93 ms | 31 %, 94 | 29 %, 85 | 28 %, 95 | 30 %, 95 |
+| of these, a helper was the first to run | 55 % | 60 % | 60 % | 57 % | 55 % |
+| others then ran for, mean | 46 ms | 41 | 37 | 41 | 41 |
+
+**M2 does not take away the interruptions in the middle of a key**, which make the long keys; there are a few more, and each costs about the same. A key that waits before Write begins waits 5 to 10 ms less. That is all of the gain that the traces show, and with 16 runs the 13 ms themselves cannot be traced to one cause.
+
+With a full processor the schedulers differ in kind. Keys during which Write was away from the processor for more than a second at a stretch, in the phase with Calc typing without a pause: **0 of 4,224 on 4BSD, 1,279 on M2**, 1,234 on M2/100, 1,071 on M2/50, 538 on M2/30. From the source (`sched_m2.c`; inferred, the priorities were not read out): a session that uses up its slice goes down one priority, one that sleeps goes up one, and a lower priority gets nothing as long as a higher one wants to run, until it has waited a second. Whoever falls behind and has work left stays behind; 4BSD lets the priority of a waiting session recover with time. That is also why a run is a matter of luck on M2 (the standard deviation of one run at full speed is 840 ms, on 4BSD 200), and why **shorter slices do not help**: the wait is not for the end of a slice but for a turn.
+
+### Recommendation
+
+**M2 is not worth asking the owner for.** The gain in the budgeted case is not proven as it comes, and is 13 ms of 146 with `maxts` at 100 or less. 4BSD meets the budget of 165 ms there already (145 ± 4). Against it stand the cells of Calc at twice the time, waits of 5 to 16 s under full load, 3 % of the processor, and a second login that takes twice as long. Of the settings `maxts=100` is the best and needs no change of the kernel; 50 is no better and 30 is worse.
+
+What is open: whether the gain is M2's or the clock's (a 4BSD kernel at 100 Hz would tell), and the same measurement with four real lines, which the port's session advised to make first.
+
+### Four real lines instead of the helpers: what it would take
+
+Not built. Less than it seems: the rig fits `-duart2` already and opens its two lines, the guest has `/dev/ttyd2` and `/dev/ttyd3` without a getty, `g2shim.c` has room for them (`LINES` is the monitor's and four), and `g2as.c` can start a session on another terminal (its `TTY` argument). So no third card is needed for four users, only for a fifth line; then `LINES` in `g2shim.c` and `g2rig.py` and the count of lines in `Sim` must grow, and `Sim` must look for `DUART3`. What remains is in `g2users.py`: (1) `at_line()` for Plan and Notes starts `g2as ... /dev/ttyd2` from the console's shell, before the fourth user takes the console, in place of `at_pty()`; (2) what Plan's and Notes' users type, now a script that `g2pty.c` plays by the guest's clock, is sent by the rig as Write's is, with `typist` and the offset's shifts, in all phases from `go` to `go + 115` s and beyond, so `phase()` has to keep four lines going and not two; (3) their times are taken from the screen with `shown_after()`, which makes them comparable with Write's for the first time, and `verdict()`, `results()` and the processor table lose what they read from the helpers' logs; (4) `g2pty.c` goes. Most of the work is in (2). All figures change with it, as the helpers' tenth of the processor goes and the interrupts of two more lines come: the budget has to be looked at again, and the tables here cannot be compared with the new ones.
+
+### How it was measured
+
+In `docs/phase3/typing-position/`: `kern.py` runs the configurations (image and settings of each) with the gate's own rig, `kcmp.py` makes the tables, `lowts.py` the patched image, `ktrace.py` the shares of the processor and the fate of the keys from the traces of `sim-trace.diff` (applied to the simulator at 61afc25). Simulator for the other runs: a copy of the build of 2027-01-02 03:58. The runs and images were under `build/w`, which is not kept.
+
+    K=docs/phase3/typing-position
+    python3 $K/lowts.py m2.bin m2p.bin
+    python3 $K/kern.py build/w std=std.bin,m2=m2.bin,m100=m2.bin:kern.sched.maxts=100,p50=m2p.bin:kern.sched.maxts=50,p30=m2p.bin:kern.sched.mints=10:kern.sched.maxts=30 --runs 128
+    python3 $K/kcmp.py build/w std,m2,m100,p50,p30
