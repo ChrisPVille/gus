@@ -15,6 +15,7 @@
 #define SAY_MS 1000             /* nor is catching up, */
 #define AGAIN_MS 500            /* and then its count so often */
 #define CLOSE_MS 2000           /* for the last changes of a document that closes */
+#define RETRY_MS 30000UL        /* when the server could not serve a document just now */
 #define PART_BYTES 32768UL      /* of a first copy between two notes of how far it is */
 
 /* ================= what there is ================= */
@@ -57,25 +58,35 @@ typedef struct Server {
 #define R_COPY 2                /* a first copy comes */
 #define R_READY 3               /* it is there: the channel waits for CATCHUP */
 #define R_LIVE 4                /* CATCHUP was sent */
-#define R_SHUT 5                /* the server does not serve it: left alone */
+#define R_SHUT 5                /* the server does not serve it: left alone until the
+                                 * next connection, or until retry_at */
 typedef struct Rem {
     struct Rem *next;
     Server *s;                  /* NULL: put aside */
-    Doc *d;                     /* NULL: it is being fetched */
+    Doc *d;                     /* NULL: it is being fetched, perhaps in the place of one
+                                 * that is open and has a Rem of its own, with lost */
     LinkFile f;
     u8 state, channel;
     u8 fresh;                   /* to be attached here first */
     u8 first;                   /* it has not caught up since it was opened */
-    u8 lost;                    /* to be put aside */
+    u8 lost;                    /* the server has nothing to join it to: another copy is
+                                 * fetched, and then this one is put aside */
+    u8 why;                     /* LK_THEN_*, if it was the server that said so */
+    u8 same;                    /* but everything that it ever took is in its version */
+    u32 copied;                 /* the merge has saved it elsewhere: its revision + 1 */
+    u32 replica;                /* for the copy, if it got another one; 0 */
+    u8 shut;                    /* he knows that it is not served */
+    u32 done, of;               /* the server reads or saves it; of 0: it does not */
     u8 busy;                    /* something is under way, since */
     u32 busy_at;
     u8 told;                    /* of its catching up */
     u32 join_at, said_at;       /* when that began, and was last told */
+    u32 at;                     /* while it is merged: the last revision that came */
     u32 from, to;               /* revisions */
     u32 sent;                   /* changes that had to wait for the link */
     u32 seq;                    /* the server's, for a new copy */
-    u32 retry_at;               /* SHUT for now only, if */
-    u8 retry;                   /* is set */
+    u32 retry_at;               /* not before, if */
+    u8 retry;                   /* is set: SHUT, lost, or not merged for now */
 } Rem;
 
 /* What is being fetched. */
@@ -90,6 +101,13 @@ typedef struct Getter {
     OsFile f;                   /* the part */
     u32 at, noted, size, crc, window;
     u8 again;                   /* the part was no good: once more */
+    u32 done, of;               /* the server reads or saves it first */
+    /* For one that is open and lost. What the link file says is true of the old copy
+     * until the new one takes its place, so nothing of this is noted there, and it
+     * begins anew when the line breaks. */
+    u8 swap;
+    u8 taken;                   /* whole, and the old one is being put aside */
+    u32 said_at;
 } Getter;
 
 u8 doc_rem_on;
@@ -105,6 +123,7 @@ static int close_at(Server *s, int channel);
 static void link_over(Server *s);
 static int opened(Rem *r, const LkOpened *o);
 static int piece(Rem *r, const LkMsg *m);
+static void not_served(Rem *r, int rc);
 
 /* ================= out ================= */
 
@@ -132,12 +151,34 @@ static int send(void *ctx, Doc *d, const DocMsg *m)
 
 static void tell(void *ctx, Doc *d, const DocTold *t)
 {
-    (void)ctx;
+    Rem *r = (Rem *)ctx;
+
+    if (t->what == DOC_L_STALE && t->name != NULL) {
+        r->copied = d->rev + 1;
+    } else if (t->what == DOC_L_MERGED) {
+        r->sent = t->steps;
+    } else if (t->what == DOC_L_LATER) {
+        /* Not brought together. Unless that was his wish it is tried again; else with
+         * the next connection. */
+        r->to = r->sent = 0;
+        r->first = 0;
+        r->retry = (u8)(t->why != LK_CODE(GE_CANCEL));
+        r->retry_at = os_ticks() + RETRY_MS;
+    }
+    /* That the server is back must not wipe off the line what became of his work. */
+    if (r->s != NULL && t->what != DOC_L_GONE && t->what != DOC_L_KEPT)
+        r->s->back = 0;
     if (host != NULL)
         host->tell(NULL, d, t);
 }
 
-static const DocHost link_host = { send, tell };
+static int ask(void *ctx, Doc *d, const DocAsk *a)
+{
+    (void)ctx;
+    return host != NULL && host->ask != NULL ? host->ask(NULL, d, a) : DOC_ASK_KEEP;
+}
+
+static const DocHost link_host = { send, tell, ask };
 
 static const char *name_of(const Rem *r)
 {
@@ -184,6 +225,8 @@ static int doc_came(Rem *r, const LkMsg *m)
     rc = lk_doc_get(&d, m, "");
     if (rc != GE_OK)
         return rc;
+    if (d.kind == DOC_M_REMOTE)
+        r->at = d.rev;
     rc = doc_link_msg(r->d, &d);
     lk_doc_free(&d);
     return rc;
@@ -210,13 +253,10 @@ static int came(Server *s, const LkRaw *raw)
             r->channel = 0;
             r->state = R_SHUT;
             rc = LK_RC(m.u.end.code);
-            if (r->d == NULL && get != NULL) {
+            if (r->d == NULL && get != NULL)
                 get->rc = rc != GE_OK ? rc : GE_EOF;
-            } else if (r->d != NULL) {
-                if (doc_link(r->d) != NULL)
-                    doc_link_down(r->d);
-                told(DOC_RT_SHUT, s, r, rc, 0, 0);
-            }
+            else if (r->d != NULL)
+                not_served(r, rc);
         }
         channel_free(s, m.channel);
         return GE_OK;
@@ -239,6 +279,17 @@ static int came(Server *s, const LkRaw *raw)
     case LK_ROLE:
         r->f.role = m.u.role;
         break;
+    case LK_PROGRESS:
+        if (r->state != R_ASKED)
+            break;
+        if (get != NULL && get->r == r) {
+            get->done = m.u.progress.done;
+            get->of = m.u.progress.of;
+        } else {
+            r->done = m.u.progress.done;
+            r->of = GUS_MAX(m.u.progress.of, 1);
+        }
+        break;
     }
     return GE_OK;
 }
@@ -254,7 +305,7 @@ static int word(Rem *r, u32 now)
         return DOC_R_COPY;
     if (l == NULL || l->state == DOC_S_DETACHED)
         return DOC_R_OFFLINE;
-    if (l->state == DOC_S_RESYNC)
+    if (l->state == DOC_S_RESYNC || l->state == DOC_S_MERGE)
         return DOC_R_JOINING;
     if (r->f.role == 1)
         return DOC_R_READING;
@@ -272,6 +323,36 @@ static void sooner(u16 *due, u32 ms)
         *due = (u16)GUS_MIN(ms, 60000UL);
 }
 
+/* So many of its revisions have come. */
+static u32 come(const Rem *r)
+{
+    const DocLink *l = doc_link(r->d);
+    const u32 at = l->state == DOC_S_MERGE ? r->at : l->srv_rev;
+
+    return at <= r->from ? 0 : GUS_MIN(at, r->to) - r->from;
+}
+
+/* The server reads it first, or writes it, or a new copy of it comes: now and then a word
+ * on the last line. One that was just opened gets a box (doc_rem_joining()). */
+static void waiting(Rem *r, u32 now, u16 *due)
+{
+    Getter *g = r->lost && get != NULL && get->swap && get->s == r->s &&
+                get->no == r->f.no && get->rc == GE_BUSY ? get : NULL;
+    u32 *at = g != NULL ? &g->said_at : &r->said_at;
+
+    if (g == NULL && (r->state != R_ASKED || r->of == 0))
+        return;
+    sooner(due, AGAIN_MS);
+    if ((i32)(now - *at) < SAY_MS || (g == NULL && r->first))
+        return;
+    *at = now;
+    if (g != NULL && g->size != 0)
+        told(DOC_RT_ANEW, r->s, r, 0, g->at, g->size);
+    else if (g == NULL || g->of != 0)
+        told(DOC_RT_LOADING, r->s, r, 0, g != NULL ? g->done : r->done,
+             g != NULL ? g->of : r->of);
+}
+
 /* The catch-up of one that is attached goes on, or is over. */
 static void joining(Rem *r, u32 now, u16 *due)
 {
@@ -279,7 +360,7 @@ static void joining(Rem *r, u32 now, u16 *due)
     Server *s = r->s;
     const Rem *o;
 
-    if (l->state == DOC_S_RESYNC) {
+    if (l->state == DOC_S_RESYNC || l->state == DOC_S_MERGE) {
         if (!r->told) {
             r->told = 1;
             r->join_at = now;
@@ -288,8 +369,7 @@ static void joining(Rem *r, u32 now, u16 *due)
         if (now - r->join_at >= SAY_MS && now - r->said_at >= AGAIN_MS &&
             !r->first && r->to > r->from) {
             r->said_at = now;
-            told(DOC_RT_JOINING, s, r, 0, GUS_MIN(l->srv_rev, r->to) - r->from,
-                 r->to - r->from);
+            told(DOC_RT_JOINING, s, r, 0, come(r), r->to - r->from);
         }
         sooner(due, AGAIN_MS);
         return;
@@ -324,12 +404,20 @@ static int look(Rem *r, u32 now, u16 *due)
         if (l->state == DOC_S_LOST) {
             r->lost = 1;
         } else if (r->state == R_LIVE) {
+            if (l->state == DOC_S_DETACHED && r->retry) {
+                if ((i32)(now - r->retry_at) >= 0) {
+                    r->retry = 0;
+                    doc_link_up(r->d);
+                }
+            }
             doc_link_tick(r->d, now);
             joining(r, now, due);
             if (l->state == DOC_S_SYNCED && l->buf.n > 0)
                 sooner(due, l->sent_at + DOC_SEND_MS - now);
         }
     }
+    if (r->s != NULL)
+        waiting(r, now, due);
     w = word(r, now);
     if (r->busy && w == DOC_R_SHARED)
         sooner(due, r->busy_at + SENDING_MS - now);
@@ -874,14 +962,14 @@ static void link_over(Server *s)
         if (r->s != s)
             continue;
         r->channel = 0;
-        r->to = r->retry = 0;
-        if (r->state != R_SHUT || r->d == NULL)
-            r->state = R_NONE;
+        r->to = r->retry = r->of = 0;
+        r->state = R_NONE;
         if (r->d == NULL) {
             if (get != NULL && get->rc == GE_BUSY)
                 get->rc = rc == GE_OK || rc == GE_EOF ? GE_IO : rc;
             continue;
         }
+        r->first = 0;                   /* he works: no box when it is back */
         if (doc_link(r->d) != NULL)
             doc_link_down(r->d);
         n++;
@@ -934,64 +1022,22 @@ static void is_up(Server *s)
 
 /* ================= attaching ================= */
 
-/* What the journal says of the server's revisions. 1: the document is revision *rev,
- * and nothing else. 0: nothing. 2: there is work after the last point where that was
- * so, and step 10 of transform.md is needed to go on from there: this function and the
- * one that calls it are what doc_link_resume() takes the place of. */
-static int journal_says(Doc *d, u32 *rev, u32 *seq)
-{
-    JrReader jr;
-    JrEntry e;
-    JrHead h;
-    u32 a;
-    int rc, own = 1, any = 0, open = 0;
-
-    *rev = *seq = 0;
-    if (d->j.f < 0 || doc_journal_write(d) != GE_OK)
-        return 0;
-    rc = jr_rd_open(&jr, d->j.f, 0, d->j.size);
-    if (rc == GE_OK)
-        rc = jr_rd_header(&jr, &h);
-    while (rc == GE_OK && (rc = jr_brief(&jr, &e)) == GE_OK) {
-        if (e.kind == JR_OP && !(e.flags & JRF_REMOTE))
-            own = 1;
-        if (e.kind != JR_SERVER || e.n < 1)
-            continue;
-        any = 1;
-        open = e.data[0] == JRS_REV;    /* its operations may not all be there */
-        if (e.n < 2 || gus_vget(e.data + 1, e.data + e.n, &a) == 0)
-            continue;
-        if (e.data[0] == JRS_CLEAN)
-            own = 0;
-        if (e.data[0] == JRS_CLEAN || e.data[0] == JRS_REV)
-            *rev = a;
-        else if ((e.data[0] == JRS_SENT || e.data[0] == JRS_ACK) && a > *seq)
-            *seq = a;
-    }
-    doc_op_shrink();
-    return !any ? 0 : rc == GE_EOF && !own && !open ? 1 : 2;
-}
-
 /* The document that was just opened gets its DocLink, whether the server is there or
- * not: from now on what the user does is kept for it. */
+ * not: from now on what the user does is kept for it. What he did before, and the server
+ * does not have, is found in the journal. */
 static void attach(Rem *r)
 {
     Doc *d = r->d;
-    u32 rev, seq;
     int rc;
 
     r->fresh = 0;
-    rc = journal_says(d, &rev, &seq);
-    if (rc == 0 && r->f.part && !doc_modified(d)) {
-        rc = 1;
-        rev = r->f.rev;
-        seq = r->seq;
-    }
-    if (rc != 1) {
+    rc = doc_link_resume(d, &link_host, r);
+    if (rc == GE_NOTFOUND && r->f.part && !doc_modified(d))
+        rc = doc_link_open(d, &link_host, r, r->f.rev, r->seq);
+    if (rc == GE_NOTFOUND) {            /* nobody knows what revision it is */
         r->lost = 1;
         return;
     }
-    rc = doc_link_open(d, &link_host, r, rev, seq);
     if (rc == GE_OK && r->f.part) {
         /* Only what is on the disk may take the place of that line. */
         rc = doc_flush(d);
@@ -1007,26 +1053,132 @@ static void attach(Rem *r)
     told(DOC_RT_ALONE, r->s, r, rc, 0, 0);
 }
 
+/* The server does not serve it, or not any more: the work goes on without it. It is asked
+ * again soon if that can pass, and else when there is another connection. */
+static void not_served(Rem *r, int rc)
+{
+    r->channel = 0;
+    r->state = R_SHUT;
+    r->of = 0;
+    r->first = 0;                       /* he works: no box any more */
+    r->retry = (u8)(rc != GE_PERM && rc != GE_NOTFOUND);
+    r->retry_at = os_ticks() + RETRY_MS;
+    if (doc_link(r->d) != NULL)
+        doc_link_down(r->d);
+    if (!r->shut)
+        told(DOC_RT_SHUT, r->s, r, rc, 0, 0);
+    r->shut = 1;
+}
+
 /* It is at the server again. */
-static void go_live(Rem *r, u32 rev, u32 seq)
+static void go_live(Rem *r, u32 rev)
 {
     DocLink *l = doc_link(r->d);
 
-    if (!l->flying && seq > l->seq)
-        l->seq = seq;
     r->sent = (u32)l->buf.n + l->fly.n;
-    r->from = l->srv_rev;
+    r->from = r->at = l->srv_rev;
     r->to = GUS_MAX(rev, l->srv_rev);
     if (r->to == 0)
         r->to = r->from = 1;            /* 0 says: nothing is coming */
     r->state = R_LIVE;
+    r->retry = r->of = 0;
+    if (r->shut)
+        told(DOC_RT_SERVED, r->s, r, 0, 0, 0);
+    r->shut = 0;
     doc_link_up(r->d);
+}
+
+/* ---- a new copy in the place of one that is lost ---- */
+
+static int part_path(char *buf, u16 size, const char *doc);
+
+/* The Getter for it. Its Rem has the channel, and the other one keeps the document. */
+static int swap_begin(Rem *old)
+{
+    char path[GUS_PATH_MAX];
+    Getter *g = (Getter *)mem_pcalloc(sizeof *g);
+    Rem *r = (Rem *)mem_pcalloc(sizeof *r);
+    int rc = g == NULL || r == NULL ? GE_NOMEM : GE_OK;
+
+    if (rc == GE_OK)
+        rc = part_path(path, sizeof path, doc_path(old->d));
+    if (rc == GE_OK) {
+        g->f = os_open(path, OS_RDWR | OS_CREATE | OS_TRUNC);
+        rc = g->f < 0 ? g->f : GE_OK;
+    }
+    if (rc != GE_OK) {
+        mem_pfree(g);
+        mem_pfree(r);
+        return rc;
+    }
+    r->s = old->s;
+    r->f = old->f;
+    r->f.part = 0;
+    if (old->replica != 0)
+        r->f.replica = old->replica;
+    r->next = rems;
+    rems = r;
+    g->r = r;
+    g->s = r->s;
+    g->no = r->f.no;
+    g->swap = 1;
+    g->rc = GE_BUSY;
+    g->said_at = os_ticks();
+    (void)gus_strlcpy(g->path, doc_path(old->d), sizeof g->path);
+    (void)gus_strlcpy(g->show, os_path_base(g->path), sizeof g->show);
+    get = g;
+    return GE_OK;
+}
+
+static Rem *swap_old(const Getter *g)
+{
+    Rem *r;
+
+    for (r = rems; r != NULL; r = r->next)
+        if (r->lost && r->d != NULL && r->s == g->s && r->f.no == g->no)
+            return r;
+    return NULL;
+}
+
+/* Not for now: the old copy stays what it is. */
+static void swap_later(Rem *r)
+{
+    r->retry = 1;
+    r->retry_at = os_ticks() + RETRY_MS;
+}
+
+/* The server has nothing to join it to, and a first copy comes on this channel: that goes
+ * to a Rem of its own. NULL: there is no place for it now. */
+static Rem *parted(Rem *r, const LkOpened *o)
+{
+    const DocLink *l = doc_link(r->d);
+
+    r->lost = 1;
+    r->retry = r->of = 0;
+    r->why = o->then;
+    /* Else there can be words in this copy that are nowhere else, his own or others',
+     * though the server had taken them. */
+    r->same = (u8)(o->then == LK_THEN_UNKNOWN && o->epoch == r->f.epoch &&
+                   o->rev >= l->srv_rev);
+    if (get != NULL || swap_begin(r) != GE_OK) {
+        if (get == NULL)
+            swap_later(r);
+        r->state = R_READY;
+        channel_close(r);
+        return NULL;
+    }
+    get->r->channel = r->channel;
+    get->r->state = R_ASKED;
+    r->channel = 0;
+    r->state = R_NONE;
+    return get->r;
 }
 
 /* The answer to OPEN. */
 static int opened(Rem *r, const LkOpened *o)
 {
     Getter *g = get != NULL && get->r == r ? get : NULL;
+    LinkFile now;
     int rc;
 
     if (r->state != R_ASKED)
@@ -1034,39 +1186,55 @@ static int opened(Rem *r, const LkOpened *o)
     if (o->status != 0) {
         rc = LK_RC(o->status);
         channel_free(r->s, r->channel);
-        r->channel = 0;
-        r->state = R_SHUT;
-        if (g != NULL) {
-            g->rc = rc;
+        if (g == NULL) {
+            not_served(r, rc);
         } else {
-            r->retry = rc == GE_BUSY || rc == GE_NOMEM;
-            r->retry_at = os_ticks() + 30000UL;
-            if (!r->retry)
-                told(DOC_RT_SHUT, r->s, r, rc, 0, 0);
+            r->channel = 0;
+            r->state = R_SHUT;
+            g->rc = rc;
         }
         return GE_OK;
     }
     if (o->then == LK_THEN_PUT || (g != NULL) != (r->d == NULL))
         return GE_FORMAT;
-    r->f.role = o->role;
-    if (r->d != NULL) {
-        if (o->then != LK_THEN_CATCHUP || o->rev < doc_link(r->d)->srv_rev) {
-            r->state = R_READY;
-            channel_close(r);           /* the copy that would come is not wanted */
+    if (r->d != NULL && o->then == LK_THEN_CATCHUP) {
+        if (o->rev < doc_link(r->d)->srv_rev) {
+            r->state = R_READY;         /* it is not what it was, and does not know */
+            channel_close(r);
             r->lost = 1;
+            r->why = LK_THEN_LOST;
             return GE_OK;
         }
         if (r->f.replica != o->replica || r->f.epoch != o->epoch) {
-            r->f.replica = o->replica;
-            r->f.epoch = o->epoch;
-            (void)link_write(doc_path(r->d), &r->f);
+            /* On the disk before he is told that we go on with it: with what comes now
+             * and the epoch of before this copy would count as lost. */
+            now = r->f;
+            now.replica = o->replica;
+            now.epoch = o->epoch;
+            now.role = o->role;
+            rc = link_write(doc_path(r->d), &now);
+            if (rc != GE_OK) {
+                r->state = R_READY;
+                channel_close(r);
+                not_served(r, rc);
+                return GE_OK;
+            }
+            r->f = now;
         }
-        go_live(r, o->rev, o->seq);
+        r->f.role = o->role;
+        go_live(r, o->rev);
         return GE_OK;
     }
     if (o->then == LK_THEN_CATCHUP)
         return GE_FORMAT;
-    /* Nothing was asked for but a copy. */
+    if (r->d != NULL) {
+        r->replica = o->replica;
+        r = parted(r, o);
+        if (r == NULL)
+            return GE_OK;
+        g = get;
+    }
+    r->f.role = o->role;
     r->f.replica = o->replica;
     r->f.epoch = o->epoch;
     r->seq = o->seq;
@@ -1091,7 +1259,7 @@ static int opened(Rem *r, const LkOpened *o)
     r->f.rev = o->copy_rev;
     r->f.crc = o->copy_crc;
     r->f.bytes = g->at;
-    rc = link_write(g->path, &r->f);
+    rc = g->swap ? GE_OK : link_write(g->path, &r->f);
     if (rc != GE_OK)
         g->rc = rc;
     return GE_OK;
@@ -1107,7 +1275,7 @@ static int note_part(Getter *g)
     if (rc != GE_OK || g->at == g->noted)
         return rc;
     g->r->f.bytes = g->noted = g->at;
-    return link_write(g->path, &g->r->f);
+    return g->swap ? GE_OK : link_write(g->path, &g->r->f);
 }
 
 /* All is there: it gets its name. */
@@ -1125,7 +1293,8 @@ static int is_whole(Getter *g, const LkMsg *m)
         (void)os_seek(g->f, 0, OS_SEEK_SET);
         r->f.part = 0;
         g->at = g->noted = g->crc = 0;
-        (void)link_write(g->path, &r->f);
+        if (!g->swap)
+            (void)link_write(g->path, &r->f);
         if (g->again++)
             return GE_FORMAT;
         return ask_open(r, LK_OPEN_NEW, g);
@@ -1133,6 +1302,11 @@ static int is_whole(Getter *g, const LkMsg *m)
     rc = note_part(g);
     (void)os_close(g->f);
     g->f = -1;
+    if (g->swap) {                      /* it waits until the old one is put aside */
+        if (rc == GE_OK)
+            r->state = R_READY;
+        return rc;
+    }
     /* What is left of a copy that went is no history of this one. */
     if (os_path_sidecar(part, sizeof part, g->path, 'j') == GE_OK)
         (void)os_remove(part);
@@ -1191,8 +1365,11 @@ static int ask_copy(Getter *g)
     u8 *buf;
     i16 n = 0;
     Rem *r = g->r;
-    int rc = part_path(part, sizeof part, g->path);
+    int rc;
 
+    if (g->swap)
+        return ask_open(r, LK_OPEN_NEW, g);
+    rc = part_path(part, sizeof part, g->path);
     if (rc != GE_OK)
         return rc;
     if (link_read(g->path, &f) == GE_OK && f.no == r->f.no &&
@@ -1303,6 +1480,8 @@ int doc_rem_get(const char *addr, u32 no, const char *ext)
     Server *s, known;
     u16 n = (u16)strlen(ext);
 
+    if (get != NULL && get->swap && !get->taken)
+        doc_rem_get_end();              /* that can begin again */
     if (get != NULL)
         return GE_BUSY;
     if (no == 0 || n < 2 || n > 3 || strlen(addr) >= sizeof s->addr)
@@ -1324,12 +1503,14 @@ int doc_rem_got(DocRemGet *g)
 {
     memset(g, 0, sizeof *g);
     g->server = g->name = "";
-    if (get == NULL)
+    if (get == NULL || get->swap)
         return GE_NOTFOUND;
     g->server = get->s->name;
     g->name = get->show;
     g->done = get->at;
     g->size = get->size;
+    g->part = get->done;
+    g->of = get->of;
     (void)gus_strlcpy(g->path, get->path, sizeof g->path);
     return get->rc;
 }
@@ -1359,12 +1540,18 @@ static void get_nothing(const Getter *g)
 
 void doc_rem_get_end(void)
 {
+    char path[GUS_PATH_MAX];
     Getter *g = get;
 
     if (g == NULL)
         return;
     get = NULL;
-    if (g->f >= 0) {
+    if (g->swap) {                      /* only the part is there of it */
+        if (g->f >= 0)
+            (void)os_close(g->f);
+        if (part_path(path, sizeof path, g->path) == GE_OK)
+            (void)os_remove(path);
+    } else if (g->f >= 0) {
         if (g->r != NULL && g->r->f.part)
             (void)note_part(g);
         (void)os_close(g->f);
@@ -1383,7 +1570,7 @@ void doc_rem_get_end(void)
 static void doc_opened(Doc *d)
 {
     LinkFile f;
-    Rem *r = get != NULL && get->r != NULL && get->r->d == NULL &&
+    Rem *r = get != NULL && !get->swap && get->r != NULL && get->r->d == NULL &&
              get->r->state == R_READY && strcmp(get->path, doc_path(d)) == 0
                  ? get->r : NULL;
 
@@ -1425,6 +1612,8 @@ static void doc_closing(Doc *d, int drop)
         ;
     if (r == NULL)
         return;
+    if (r->lost && get != NULL && get->swap && !get->taken && swap_old(get) == r)
+        doc_rem_get_end();              /* begun again when it is opened again */
     if (l != NULL && r->s != NULL) {
         while (r->state == R_LIVE && !drop && !working &&
                (l->state == DOC_S_WAITING || l->state == DOC_S_RESYNC ||
@@ -1436,7 +1625,9 @@ static void doc_closing(Doc *d, int drop)
             if (!serve(r->s, &due))
                 doc_rem_wait(50);
         }
-        clean = l->state != DOC_S_LOST && l->buf.n + l->fly.n == 0;
+        /* Else its journal has what the server does not, and keeps it. */
+        clean = !r->lost && l->state != DOC_S_LOST && l->state != DOC_S_MERGE &&
+            l->buf.n + l->fly.n == 0 && l->rest_off == 0;
         rev = l->srv_rev;
         doc_link_close(d);
         /* doc_modified() is only what he did himself, and what nobody saved is cut
@@ -1461,9 +1652,6 @@ static const DocRemote remote = { doc_opened, doc_closing };
 
 /* ================= put aside ================= */
 
-static Rem *aside;              /* its document has gone; the Rem says what to fetch */
-static char aside_ext[5];
-
 /* The server is back, and another document of it still joins: first he is told of that,
  * as the message of what is put aside must not be wiped off the line. */
 static int others_join(const Rem *r)
@@ -1481,31 +1669,35 @@ Doc *doc_rem_lost(void)
 {
     Rem *r;
 
-    for (r = rems; r != NULL; r = r->next)
-        if (r->lost && r->d != NULL && r->s != NULL && r->s->up && !r->fresh &&
-            !others_join(r))
-            return r->d;
-    return NULL;
+    if (get == NULL || !get->swap || get->taken || get->rc != GE_OK)
+        return NULL;
+    r = swap_old(get);
+    return r != NULL && !r->fresh && !others_join(r) ? r->d : NULL;
 }
 
-static Rem *aside_note(Doc *d)
+static Rem *rem_of(const Doc *d)
 {
-    Rem *r, *w;
+    Rem *r;
 
-    for (r = rems; r != NULL && r->d != d; r = r->next)
+    for (r = rems; r != NULL && (r->d != d || r->s == NULL); r = r->next)
         ;
-    if (r == NULL || r->s == NULL)
-        return NULL;
-    r->s->back = 0;
-    mem_pfree(aside);
-    aside = NULL;
-    (void)gus_strlcpy(aside_ext, doc_type(d)->ext, sizeof aside_ext);
-    w = (Rem *)mem_palloc(sizeof *w);
-    if (w != NULL) {
-        *w = *r;
-        aside = w;
-    }
     return r;
+}
+
+int doc_rem_why(Doc *d)
+{
+    const Rem *r = rem_of(d);
+
+    return r == NULL || (r->why != LK_THEN_LOST && r->why != LK_THEN_UNKNOWN) ? 0
+        : r->why;
+}
+
+/* The copy is going, one way or the other. */
+static void swap_taken(Rem *r)
+{
+    r->s->back = 0;
+    if (get != NULL && get->swap && swap_old(get) == r)
+        get->taken = 1;
 }
 
 int doc_rem_has(const char *path)
@@ -1520,17 +1712,24 @@ int doc_rem_has(const char *path)
 int doc_rem_renew(Doc *d)
 {
     const DocLink *l = doc_link(d);
+    Rem *r = rem_of(d);
 
-    return l != NULL && l->state != DOC_S_LOST && l->buf.n + l->fly.n == 0 &&
-        aside_note(d) != NULL;
+    if (r == NULL || l == NULL ||
+        !(r->copied == d->rev + 1 ||
+          (r->same && l->state != DOC_S_LOST && l->buf.n + l->fly.n == 0 &&
+           l->rest_off == 0)))
+        return 0;
+    swap_taken(r);
+    return 1;
 }
 
 void doc_rem_aside(Doc *d)
 {
-    Rem *r = aside_note(d);
+    Rem *r = rem_of(d);
 
     if (r == NULL)
         return;
+    swap_taken(r);
     doc_link_close(d);
     channel_close(r);
     r->s = NULL;
@@ -1540,28 +1739,30 @@ void doc_rem_aside(Doc *d)
 
 int doc_rem_fetch(void)
 {
-    char path[GUS_PATH_MAX], other[GUS_PATH_MAX];
-    Rem *r = aside;
+    char path[GUS_PATH_MAX];
+    Getter *g = get;
     int rc;
 
-    aside = NULL;
-    if (r == NULL)
-        return GE_NOMEM;
-    rc = get != NULL ? GE_BUSY :
-        shelf_path(path, sizeof path, r->f.server, r->f.no, aside_ext);
-    if (rc == GE_OK && doc_rem_has(path))
-        rc = GE_EXISTS;                 /* it was not saved elsewhere */
+    if (g == NULL || !g->swap || g->rc != GE_OK)
+        return GE_NOTFOUND;
+    if (doc_rem_has(g->path))
+        return GE_EXISTS;               /* it was not saved elsewhere */
+    /* The journal goes first: a copy without one is put aside again when the power fails
+     * now, and is never taken for what it is not. The link file is the last, since its
+     * line `part` says that the document is that revision. */
+    rc = os_path_sidecar(path, sizeof path, g->path, 'j');
     if (rc == GE_OK) {
-        /* The file goes first: a link file alone is nothing, and a file alone would
-         * be taken for a document of his own. */
-        (void)os_remove(path);
-        if (os_path_sidecar(other, sizeof other, path, 'j') == GE_OK)
-            (void)os_remove(other);
-        if (os_path_sidecar(other, sizeof other, path, 'k') == GE_OK)
-            (void)os_remove(other);
-        rc = get_begin(r->s, r->f.no, aside_ext);
+        rc = os_remove(path);
+        rc = rc == GE_NOTFOUND ? GE_OK : rc;
     }
-    mem_pfree(r);
+    if (rc == GE_OK)
+        rc = part_path(path, sizeof path, g->path);
+    if (rc == GE_OK)
+        rc = os_rename(path, g->path);
+    if (rc == GE_OK) {
+        g->swap = 0;
+        rc = link_write(g->path, &g->r->f);
+    }
     return rc;
 }
 
@@ -1591,8 +1792,17 @@ static void open_all(Server *s, u32 now)
             r->retry = 0;
             r->state = R_NONE;
         }
-        if (r->state == R_NONE && !r->lost && doc_link(r->d) != NULL)
+        if (r->state != R_NONE)
+            continue;
+        if (r->lost) {
+            if (get == NULL && (!r->retry || (i32)(now - r->retry_at) >= 0)) {
+                r->retry = 0;
+                if (swap_begin(r) != GE_OK)
+                    swap_later(r);
+            }
+        } else if (doc_link(r->d) != NULL) {
             (void)ask_open(r, 0, NULL);
+        }
     }
 }
 
@@ -1613,7 +1823,7 @@ int doc_rem_idle(u16 *due)
 
             attach(r);
             if (ready && doc_link(r->d) != NULL)
-                go_live(r, r->to, r->seq);
+                go_live(r, r->to);
             more = 1;
         }
     for (s = servers; s != NULL; s = s->next) {
@@ -1643,6 +1853,14 @@ int doc_rem_idle(u16 *due)
     }
     if (get != NULL && get->rc == GE_BUSY)
         get_on(get);
+    if (get != NULL && get->swap && !get->taken && get->rc != GE_OK &&
+        get->rc != GE_BUSY) {
+        r = swap_old(get);
+        if (r != NULL && r->s->up)      /* else with the next connection */
+            swap_later(r);
+        doc_rem_get_end();
+        more = 1;
+    }
     for (r = rems; r != NULL; r = r->next) {
         if (r->d != NULL)
             more |= look(r, now, due);
@@ -1675,12 +1893,19 @@ int doc_rem_joining(const char **name, u32 *a, u32 *b)
     const Rem *r;
 
     for (r = rems; r != NULL; r = r->next) {
-        if (!r->first || r->state != R_LIVE || r->d == NULL ||
-            (l = doc_link(r->d)) == NULL || l->state != DOC_S_RESYNC)
+        if (!r->first || r->d == NULL || (l = doc_link(r->d)) == NULL)
             continue;
         *name = name_of(r);
+        if (r->state == R_ASKED && r->of != 0) {
+            *a = r->done;
+            *b = r->of;
+            return 2;
+        }
+        if (r->state != R_LIVE ||
+            (l->state != DOC_S_RESYNC && l->state != DOC_S_MERGE))
+            continue;
         *b = r->to - r->from;
-        *a = GUS_MIN(l->srv_rev - r->from, *b);
+        *a = come(r);
         return 1;
     }
     return 0;
@@ -1730,8 +1955,6 @@ void doc_rem_end(void)
         lk_cl_close(s->c, 1);
         mem_pfree(s);
     }
-    mem_pfree(aside);
-    aside = NULL;
     doc_remote_set(NULL);
     host = NULL;
     doc_rem_on = offline = 0;

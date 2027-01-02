@@ -451,7 +451,8 @@ static const char *example(int i)
         K(LK_CATCHUP, 3, C);
         doc_it(41800UL, 1211);
         m.u.doc.form = (u8)(lev == LARGE ? 2 : B(1));
-        return "31 03 06 C8C602 BB09 01";
+        m.u.doc.most = N(256);
+        return "31 03 08 C8C602 BB09 01 8002";
     case 39:
         K(LK_ACK, 3, S);
         doc_it(1001, 1211);
@@ -485,7 +486,8 @@ static const char *example(int i)
     case 44:
         K(LK_STALE, 3, S);
         doc_it(1001, 0);
-        return "35 03 03 E907 00";
+        m.u.doc.why = LK_CODE(GE_NOTFOUND);
+        return "35 03 04 E907 00 03";
     case 45:
         K(LK_JOINED, 3, S);
         doc_it(1001, 1211);
@@ -1051,7 +1053,9 @@ static void t_values(void)
     CHECK_EQ(GET(LK_WHO, 3, S, "\000\040"), GE_FORMAT);
     CHECK_EQ(GET(LK_WHO, 3, S, "\002\001"), GE_FORMAT);
     CHECK_EQ(GET(LK_WHO, 3, S, "\001\001\033\001\001a\000"), GE_FORMAT);
-    CHECK_EQ(GET(LK_CATCHUP, 3, C, "\001\001\003"), GE_FORMAT);
+    CHECK_EQ(GET(LK_CATCHUP, 3, C, "\001\001\003\000"), GE_FORMAT);
+    CHECK_EQ(GET(LK_CATCHUP, 3, C, "\001\001\000"), GE_FORMAT);
+    CHECK_EQ(GET(LK_STALE, 3, S, "\001\001"), GE_FORMAT);
     CHECK_EQ(GET(LK_NAK, 3, S, "\001\001\000\377"), GE_FORMAT);
     CHECK_EQ(GET(LK_NAK, 3, S, "\001\001\001\040"), GE_FORMAT);
     CHECK_EQ(GET(LK_PRESENCE, 3, C, "\000\002\001"), GE_FORMAT);
@@ -1363,7 +1367,7 @@ static int over(const DocMsg *d, int slot, DocMsg *to, int *who, u16 *len)
     if (rc != GE_OK)
         return 0;
     CHECK(to->kind == d->kind && to->rev == d->rev && to->seq == d->seq);
-    CHECK(to->sum == d->sum && to->why == d->why);
+    CHECK(to->sum == d->sum && to->why == d->why && to->most == d->most);
     CHECK(same_list(&to->ops, &d->ops) && same_list(&to->names, &d->names) &&
           same_list(&to->notes, &d->notes));
     return 1;
@@ -1389,6 +1393,10 @@ static void t_docmsg(void)
             d.sum = 0x80000001UL;
         if (kind == DOC_M_NAK)
             d.why = DOC_XF_REFUSE;
+        if (kind == DOC_M_STALE)
+            d.why = GE_NOTFOUND;
+        if (kind == DOC_M_CATCHUP)
+            d.most = 256;
         if (kind == DOC_M_OP || kind == DOC_M_REMOTE)
             for (i = 0; i < 20; i++)
                 CHECK_EQ(doc_ops_add(&d.ops, op, (u16)(1 + 47 * i), 1), GE_OK);
@@ -1639,7 +1647,7 @@ static void t_common(void)
 {
     static const struct { u8 example, bytes; } want[] = {
         { 0, 38 }, { 1, 37 }, { 7, 4 }, { 24, 18 }, { 26, 18 }, { 27, 29 },
-        { 36, 19 }, { 38, 9 }, { 39, 7 }, { 40, 20 }, { 45, 7 }, { 46, 9 },
+        { 36, 19 }, { 38, 11 }, { 39, 7 }, { 40, 20 }, { 45, 7 }, { 46, 9 },
         { 48, 10 }, { 49, 8 }, { 50, 9 }, { 51, 22 }
     };
     u16 n;

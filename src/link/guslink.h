@@ -181,8 +181,10 @@ typedef struct LkOpened {
 typedef struct LkDoc {
     u32 rev, seq, sum;
     u8 form;                    /* CATCHUP */
+    u32 most;                   /* CATCHUP: DocMsg.most */
     u8 slot;                    /* REMOTE, NAK; LK_NOBODY: there is none */
-    u8 why;                     /* NAK: LK_CODE() or LK_WHY_REFUSE */
+    u8 why;                     /* NAK: LK_CODE() or LK_WHY_REFUSE; STALE: 0 or
+                                 * LK_CODE() */
     u8 has_first;               /* REMOTE: first is there */
     u32 first;
     LkList ops, names, notes;

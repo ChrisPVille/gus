@@ -7,6 +7,7 @@
 #include "app_int.h"
 #include "appremote.h"
 #include "appshare.h"
+#include "guslink.h"
 #include <string.h>
 
 /* ================= what the user is told =================
@@ -16,6 +17,22 @@ static void say_loud(const char *text)
 {
     app_notify(text);
     tui_status_loud();
+}
+
+static u16 part_of(u32 a, u32 b)
+{
+    if (b == 0 || a >= b)
+        return (u16)(b == 0 ? 0 : 999);
+    while (b > 4000000UL) {
+        a >>= 1;
+        b >>= 1;
+    }
+    return (u16)(a * 999 / b);
+}
+
+static u32 kb(u32 n)
+{
+    return (n + 1023) / 1024;
 }
 
 static void told(const DocRemTold *t)
@@ -39,6 +56,17 @@ static void told(const DocRemTold *t)
         tui_status_msgf(tui_str(STR_REM_JOINING), (unsigned long)t->a,
                         (unsigned long)t->b);
         return;
+    case DOC_RT_LOADING:
+        tui_status_msgf(tui_str(STR_REM_LOADING), t->server, t->name,
+                        (unsigned)(part_of(t->a, t->b) / 10));
+        return;
+    case DOC_RT_ANEW:
+        tui_status_msgf(tui_str(STR_REM_FETCHING), t->name, t->server,
+                        (unsigned long)kb(t->a), (unsigned long)kb(t->b));
+        return;
+    case DOC_RT_SERVED:
+        app_notifyf(tui_str(STR_REM_SERVED), t->name, t->server);
+        return;
     case DOC_RT_SHUT:
         gus_fmt(buf, sizeof buf, tui_str(STR_REM_SHUT), t->name, t->server, why);
         break;
@@ -52,7 +80,7 @@ static void told(const DocRemTold *t)
     say_loud(buf);
 }
 
-static const DocRemHost host = { app_told, told };
+static const DocRemHost host = { app_told, told, app_merge_ask };
 
 void app_remote_start(void)
 {
@@ -72,30 +100,15 @@ void app_remote_end(void)
 
 /* ================= fetching ================= */
 
-static u16 part_of(u32 a, u32 b)
-{
-    if (b == 0 || a >= b)
-        return (u16)(b == 0 ? 0 : 999);
-    while (b > 4000000UL) {
-        a >>= 1;
-        b >>= 1;
-    }
-    return (u16)(a * 999 / b);
-}
-
-static u32 kb(u32 n)
-{
-    return (n + 1023) / 1024;
-}
-
 /* After doc_rem_get() or doc_rem_fetch(): the box, until the copy is there and opened,
  * or Esc. */
 static int fetch(const char *what, int rc)
 {
     DocRemGet g;
     char text[60];
-    u32 shown = 0xFFFFFFFFUL;
-    u16 due;
+    u32 n, shown = 0xFFFFFFFFUL;
+    u16 due, at;
+    int first;
 
     if (rc == GE_OK && (rc = doc_rem_got(&g)) == GE_BUSY) {
         gus_fmt(text, sizeof text, tui_str(STR_REM_CALLING), what);
@@ -104,14 +117,20 @@ static int fetch(const char *what, int rc)
             if (!doc_rem_idle(&due))
                 doc_rem_wait(50);
             rc = doc_rem_got(&g);
-            if (g.size != 0 && kb(g.done) != shown) {
-                shown = kb(g.done);
-                gus_fmt(text, sizeof text, tui_str(STR_REM_FETCHING), g.name,
-                        g.server, (unsigned long)shown,
-                        (unsigned long)kb(g.size));
+            first = g.size == 0 && g.of != 0;   /* the server reads it */
+            at = first ? part_of(g.part, g.of) : part_of(g.done, g.size);
+            n = first ? 0x80000000UL + at / 10 : kb(g.done);
+            if (n != shown && (first || g.size != 0)) {
+                shown = n;
+                if (first)
+                    gus_fmt(text, sizeof text, tui_str(STR_REM_LOADING), g.server,
+                            g.name, at / 10);
+                else
+                    gus_fmt(text, sizeof text, tui_str(STR_REM_FETCHING), g.name,
+                            g.server, (unsigned long)n, (unsigned long)kb(g.size));
                 tui_progress_text(text);
             }
-            if (rc == GE_BUSY && tui_progress_update(part_of(g.done, g.size)) != GE_OK)
+            if (rc == GE_BUSY && tui_progress_update(at) != GE_OK)
                 rc = GE_CANCEL;
         }
         tui_progress_end();
@@ -200,7 +219,7 @@ static void put_aside(Doc *d)
 {
     TuiWin *was = tui_win_active();
     char path[GUS_PATH_MAX], to[GUS_PATH_MAX];
-    const int renew = doc_rem_renew(d);
+    const int why = doc_rem_why(d), renew = doc_rem_renew(d);
     int rc = GE_OK, i;
 
     gus_strlcpy(path, doc_path(d), sizeof path);
@@ -216,6 +235,8 @@ static void put_aside(Doc *d)
         }
     if (rc == GE_OK)
         rc = fetch(os_path_base(path), doc_rem_fetch());
+    else
+        doc_rem_get_end();              /* the old copy stays where it is */
     if (was != NULL && tui_win_active() != was)
         tui_win_activate(was);
     /* Last, or a window takes it off the line. */
@@ -225,13 +246,26 @@ static void put_aside(Doc *d)
         return;
     }
     if (strcmp(doc_path(d), to) == 0)
-        app_notifyf(tui_str(STR_REM_ASIDE), os_path_base(to), os_path_base(path));
+        app_notifyf(tui_str(why == LK_THEN_LOST ? STR_REM_ASIDE_LOST
+                            : why == LK_THEN_UNKNOWN ? STR_REM_ASIDE_UNKNOWN
+                                                     : STR_REM_ASIDE),
+                    os_path_base(to), os_path_base(path));
     else
         app_notifyf(tui_str(STR_REM_ALONE), os_path_base(path), tui_reason(rc));
     tui_status_loud();
 }
 
 /* ================= the event loop ================= */
+
+static void joining_text(char *buf, u16 size, int what, const char *name, u32 a, u32 b)
+{
+    if (what == 2)
+        gus_fmt(buf, size, tui_str(STR_REM_PREPARES), name,
+                (unsigned)(part_of(a, b) / 10));
+    else
+        gus_fmt(buf, size, tui_str(STR_REM_JOIN_BOX), name, (unsigned long)a,
+                (unsigned long)b);
+}
 
 /* The catch-up of a document that was just opened. */
 static void joining(void)
@@ -240,18 +274,17 @@ static void joining(void)
     char text[60];
     u32 a, b, shown = 0xFFFFFFFFUL;
     u16 due;
-    int stop = 0;
+    int stop = 0, was = 0, what = doc_rem_joining(&name, &a, &b);
 
-    if (!doc_rem_joining(&name, &a, &b))
+    if (!what)
         return;
-    gus_fmt(text, sizeof text, tui_str(STR_REM_JOIN_BOX), name, (unsigned long)a,
-            (unsigned long)b);
+    joining_text(text, sizeof text, what, name, a, b);
     tui_progress_begin(tui_str(STR_REM_TITLE), text);
-    while (!stop && doc_rem_joining(&name, &a, &b)) {
-        if (a != shown) {
+    while (!stop && (what = doc_rem_joining(&name, &a, &b)) != 0) {
+        if (a != shown || what != was) {
             shown = a;
-            gus_fmt(text, sizeof text, tui_str(STR_REM_JOIN_BOX), name,
-                    (unsigned long)a, (unsigned long)b);
+            was = what;
+            joining_text(text, sizeof text, what, name, a, b);
             tui_progress_text(text);
         }
         stop = tui_progress_update(part_of(a, b)) != GE_OK;

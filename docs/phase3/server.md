@@ -404,11 +404,11 @@ sends the slot, and the client finds the name in what WHO told it (`""` if it ha
 | Kind | Payload, in order | `DocMsg` |
 |---|---|---|
 | OP | revision (varint), batch (varint), operations (list), names (list) | `rev`, `seq`, `ops`, `names` |
-| CATCHUP | revision, batch, form (1 byte) | `rev`, `seq`. Form 0: each revision, as built. 1 and 2: for the merge of transform.md 8.3 and 8.4, section 5.4 |
+| CATCHUP | revision, batch, form (1 byte), most (varint) | `rev`, `seq`, `most` (if more revisions than that have to come: STALE instead; 0: all). Form 0: each revision, as built. 1 and 2: for the merge of transform.md 8.3 and 8.4, section 5.4 |
 | ACK | batch, revision | `seq`, `rev` |
 | REMOTE | revision, slot of the author (1 byte; 255: nobody, his slot was given to somebody else, 4.4), batch (0 if not the receiver's own), operations (list), names (list), notes (list), and only in answer to CATCHUP form 1 or 2: first revision (varint) | `rev`, `who`, `seq`, `ops`, `names`, `notes` |
 | NAK | batch, revision, why (1 byte, a positive `GE_` code or 255 for `DOC_XF_REFUSE`), slot of the colleague (255: none) | `seq`, `rev`, `why`, `who` |
-| STALE | revision, batch | `rev`, `seq` |
+| STALE | revision, batch, why (1 byte: 0, or a positive `GE_` code; `GE_NOTFOUND`: the revisions are not there any more, the document is needed anew) | `rev`, `seq`, `why` |
 | JOINED | revision, batch | `rev`, `seq` |
 | CHECK | revision, sum (4 bytes) | `rev`, `sum` |
 | GRANT-ASK | kind (str), how many (varint) | |
@@ -473,8 +473,8 @@ gets 400 bytes a second, 420 on a serial line when the server fills its packets:
 line of 9,600 bits a second (960 bytes a second).
 
 **A join**, with a local copy that is up to date and four colleagues in the document:
-OPEN 18, OPENED 18, four WHO of 22 (with names as Piet Hein), a GRANT of 10, CATCHUP 8,
-JOINED 7, four PRESENCE of 9: 185 bytes. The start of a link: the two HELLOs 38 and 37, the
+OPEN 18, OPENED 18, four WHO of 22 (with names as Piet Hein), a GRANT of 10, CATCHUP 9,
+JOINED 7, four PRESENCE of 9: 186 bytes. The start of a link: the two HELLOs 38 and 37, the
 login 79: 154 bytes. A first
 copy costs the length of the document, 4 bytes for each piece, and on a serial line 6 for
 each packet (1.8).
