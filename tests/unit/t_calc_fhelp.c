@@ -1,6 +1,6 @@
 /* t_calc_fhelp.c -- the helper of the entry line (cafhelp.c): its texts are those
  * of the functions there are, the list, the arguments, its keys; and that it comes
- * only after a pause or with its key. */
+ * only after a pause or with its key, and takes nothing that was not chosen. */
 #include "gus.h"
 #include "gtest.h"
 #include "t_cw.h"
@@ -141,6 +141,7 @@ static void t_keys(void)
     cw_type("=s");
     tk_type(SK_DOWN);
     tk_type(SK_DOWN);
+    tk_type(SK_DOWN);
     tk_type(SK_UP);
     CHECK_EQ(w->mode, CM_ENTER);
     tk_type(SK_ENTER);
@@ -253,6 +254,12 @@ static void t_names(void)
     cw_type("=sales");                  /* Enter: the name is whole */
     tk_type(SK_ENTER);
     CHECK_EQ(w->mode, CM_READY);
+    cw_type("=sale");
+    CHECK(shown("Tab Take first entry"));
+    cw_type("s");
+    CHECK(shown("Tab As typed"));
+    tk_type(SK_TAB);                    /* and so is it for Tab */
+    CHECK_EQ(w->mode, CM_READY);
     cw_cmd(CMD_CALC_SHEET_NEW, NULL);
     w = cw_win();
     cw_type("=shee");
@@ -302,6 +309,286 @@ static void t_other(void)
 
 #define LATE 60000U             /* ms: no pause of this test is so long */
 #define KEY (SK_ALT | SK_DOWN)
+
+static u32 now = 1000;          /* of the mouse */
+
+static u32 clock_of_test(void)
+{
+    return now;
+}
+
+#define AS_TYPED "Enter As typed  Down Choose from list"
+#define TAKE "Enter Take this entry  Up Down Choose"
+
+/* A row of the screen has the bar of the chosen entry on it. */
+static int bar(const char *text)
+{
+    const int y = dt_find(text);
+    const char *at = y < 0 ? NULL : strstr(tk_row(y), text);
+    const ScrCell *c;
+
+    CHECK(at != NULL);
+    if (at == NULL)
+        return 0;
+    c = scr_mem_cell((int)(at - tk_row(y)), y);
+    return c->color == SCR_ATTR_COLOR(tui_attr(TR_LIST_SEL)) &&
+           c->mono == SCR_ATTR_MONO(tui_attr(TR_LIST_SEL));
+}
+
+/* What Enter and the other keys do with the list open, however it came. */
+static void keys_of_list(int asked)
+{
+    CaWin *w = cw_win();
+    int k;
+
+#define OPEN(text) \
+    do { \
+        cw_type(text); \
+        if (asked) \
+            tk_type(KEY); \
+        CHECK(w->fhelp != NULL && shown(AS_TYPED) && !shown(TAKE)); \
+    } while (0)
+
+    cw_go("A1");
+    OPEN("=sum");                        /* nothing chosen: as it was typed */
+    CHECK(shown("SUM(number, ...)") && !bar("SUM(number, ...)"));
+    tk_type(SK_ENTER);
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK(w->fhelp == NULL && !shown("As typed"));
+    CHECK_STR(cw_text("A1"), "=sum");
+    CHECK_STR(cw_show("A1"), "#NAME?");
+    CHECK_STR(cw_sel(), "A2");
+    OPEN("=sum");                        /* Down chooses the first */
+    tk_type(SK_DOWN);
+    CHECK(bar("SUM(number, ...)") && shown(TAKE) && !shown(AS_TYPED));
+    tk_type(SK_ENTER);
+    CHECK_STR(w->text, "=SUM(");
+    CHECK_EQ(w->mode, CM_ENTER);
+    CHECK(!shown("As typed") && !shown(TAKE));
+    tk_type(SK_ESC);
+    OPEN("=sum");                        /* and Up leaves the list again */
+    for (k = 0; k < 2; k++) {
+        tk_type(SK_DOWN);
+        tk_type(SK_UP);
+        CHECK(!bar("SUM(number, ...)") && shown(AS_TYPED));
+    }
+    tk_type(SK_UP);                     /* there is nothing above */
+    CHECK_EQ(w->mode, CM_ENTER);
+    CHECK(w->fhelp != NULL && shown(AS_TYPED));
+    tk_type(SK_KP_ENTER);
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK_STR(cw_text("A2"), "=sum");
+    OPEN("=sum");                        /* Tab: the first, or the chosen one */
+    tk_type(SK_TAB);
+    CHECK_STR(w->text, "=SUM(");
+    tk_type(SK_ESC);
+    OPEN("=s");
+    tk_type(SK_DOWN);
+    tk_type(SK_DOWN);
+    tk_type(SK_TAB);
+    CHECK_STR(w->text, "=SECOND(");
+    tk_type(SK_ESC);
+    OPEN("=su");                        /* typing on: again nothing is chosen */
+    tk_type(SK_DOWN);
+    cw_type("m");
+    CHECK(shown(AS_TYPED) && !bar("SUM(number, ...)"));
+    tk_type(SK_DOWN);
+    tk_type(SK_ESC);                    /* Esc leaves the entry as it is */
+    CHECK(w->fhelp == NULL && w->mode == CM_ENTER && !shown(TAKE));
+    CHECK_STR(w->text, "=sum");
+    tk_type(SK_ESC);
+    OPEN("=true");                      /* whole: Tab ends it, unless one is chosen */
+    CHECK(shown("Tab As typed"));
+    tk_type(SK_DOWN);
+    tk_type(SK_TAB);
+    CHECK_STR(w->text, "=TRUE(");
+    tk_type(SK_ESC);
+    /* the mouse: a click chooses, a double click takes */
+    tui_press_clock = clock_of_test;
+    OPEN("=sum");
+    dt_click("SUMIF(");
+    CHECK(w->fhelp != NULL && bar("SUMIF(") && !bar("SUM(number, ...)"));
+    CHECK(shown(TAKE) && tui_win_active() == w->win);
+    CHECK_STR(w->text, "=sum");
+    now += 5000;
+    dt_click("SUM(number, ...)");
+    CHECK(bar("SUM(number, ...)") && !bar("SUMIF("));
+    CHECK_EQ(w->mode, CM_ENTER);
+    tk_type(SK_ENTER);
+    CHECK_STR(w->text, "=SUM(");
+    now += 5000;
+    dt_click("SUM(number, ...)");       /* the arguments: there is nothing to choose */
+    CHECK_EQ(w->mode, CM_ENTER);
+    CHECK_STR(w->text, "=SUM(");
+    tk_type(SK_ESC);
+    OPEN("=sum");
+    now += 5000;
+    dt_click("SUMIF(");
+    now += 100;
+    dt_click("SUMIF(");
+    CHECK_STR(w->text, "=SUMIF(");
+    CHECK_EQ(w->mode, CM_ENTER);
+    tk_type(SK_ESC);
+    now += 5000;
+    tui_press_clock = os_ticks;
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK_STR(cw_text("A3"), "");
+    CHECK(tk_consistent());
+#undef OPEN
+}
+
+static void t_enter(void)
+{
+    begin();
+    keys_of_list(0);
+    ca_fhelp_ms = LATE;
+    keys_of_list(1);
+    ca_fhelp_ms = 0;
+    end();
+}
+
+/* Enter in the moment in which the list opens, just before it and just after. */
+static void t_race(void)
+{
+    CaWin *w;
+
+    begin();
+    w = cw_win();
+    ca_fhelp_ms = LATE;
+    cw_type("=pm");
+    CHECK(w->fhelp == NULL && w->fh_due);
+    ca_fhelp_ms = 0;
+    tk_key(SK_ENTER);                   /* both are there in one turn of the loop */
+    cw_drain();
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK_STR(cw_text("A1"), "=pm");
+    ca_fhelp_ms = LATE;
+    cw_type("=pm");
+    ca_fhelp_ms = 0;
+    while (w->fhelp == NULL)
+        (void)tui_step(0);
+    tk_key(SK_ENTER);                   /* before the list was painted, or after */
+    cw_drain();
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK(w->fhelp == NULL);
+    CHECK_STR(cw_text("A2"), "=pm");
+    cw_type("=p");                      /* and when it is there for another word */
+    tk_key('m');
+    tk_key(SK_ENTER);
+    cw_drain();
+    CHECK_EQ(w->mode, CM_READY);
+    CHECK_STR(cw_text("A3"), "=pm");
+    cw_type("=p");                      /* an entry chosen for the word before */
+    tk_type(SK_DOWN);
+    tk_key('m');
+    tk_key(SK_ENTER);
+    cw_drain();
+    CHECK_STR(cw_text("A4"), "=pm");
+    CHECK_STR(cw_sel(), "A5");
+    end();
+}
+
+/* The end of the session with the list open, as when the line is cut: no window is
+ * closed twice. */
+static void t_cut(void)
+{
+    begin();
+    cw_type("=sum");
+    CHECK(cw_win()->fhelp != NULL);
+    cw_close();
+}
+
+/* The last line: what it said of the cell comes again. */
+static void t_line(void)
+{
+    CaWin *w;
+
+    begin();
+    w = cw_win();
+    {
+        static const Step note[] = { { 'x', 0, 0 }, { SK_ENTER, 0, 0 } };
+
+        ASKING(note, tui_cmd(CMD_CALC_NOTE, NULL));
+    }
+    CHECK(tk_shows(24, ": x"));
+    cw_type("=sum");
+    CHECK(tk_shows(24, AS_TYPED));
+    tk_type(SK_TAB);
+    CHECK(tk_shows(24, ": x"));
+    tk_type(SK_BKSP);                   /* the list again */
+    CHECK(tk_shows(24, AS_TYPED));
+    tk_type(SK_ESC);
+    CHECK(w->mode == CM_ENTER && tk_shows(24, ": x"));
+    tk_type(SK_ESC);
+    CHECK(tk_shows(24, ": x"));
+    tk_type(SK_DOWN);
+    CHECK(tk_shows(24, "READY"));
+    cw_type("=sum");                     /* without one the fields */
+    CHECK(tk_shows(24, AS_TYPED) && !tk_shows(24, "ENTER"));
+    tk_type(SK_ESC);
+    CHECK(tk_shows(24, "ENTER"));
+    tk_type(SK_ESC);
+    tk_resize(40, 24);                  /* narrow: what Enter and Down do */
+    cw_type("=sum");
+    CHECK(tk_shows(23, AS_TYPED));
+    tk_type(SK_ESC);
+    tk_type(SK_ESC);
+    CHECK(tk_consistent());
+    end();
+}
+
+static void send(const char *bytes)
+{
+    Step s;
+
+    s.key = 0;
+    s.bytes = bytes;
+    s.fn = NULL;
+    tk_run(&s, 1);
+    cw_drain();
+}
+
+/* As it looks, in colours and on a VT100, where the key is Esc J: no bar, and then
+ * the bar. */
+static void t_looks(void)
+{
+    static const Step no[] = { { 0, "n", 0 } };
+
+    begin();
+    cw_type("=sum");
+#ifdef GUS_FULL
+    dt_gold("calc_fh_open");
+#endif
+    tk_type(SK_DOWN);
+#ifdef GUS_FULL
+    dt_gold("calc_fh_chosen");
+#endif
+    tk_type(SK_ESC);
+    tk_type(SK_ESC);
+    end();
+    cw_open_tty();
+    CHECK_EQ(app_new("calc"), GE_OK);
+    cw_drain();
+    ca_fhelp_ms = LATE;
+    send("=sum");
+    CHECK(cw_win()->fhelp == NULL);
+    send("\033j");
+    CHECK(cw_win()->fhelp != NULL);
+#ifdef GUS_FULL
+    dt_gold("calc_fh_open_vt100");
+#endif
+    send("\033[B");
+#ifdef GUS_FULL
+    dt_gold("calc_fh_chosen_vt100");
+#endif
+    send("\033[A");
+    send("\r");
+    CHECK_STR(cw_text("A1"), "=sum");
+    CHECK_STR(cw_show("A1"), "#NAME?");
+    ca_fhelp_ms = 0;
+    ASKING(no, tui_cmd(CMD_WINDOW_CLOSE, NULL));
+    cw_close();
+}
 
 /* Who types without a pause sees nothing of it, and his Esc leaves the entry. */
 static void t_typing(void)
@@ -437,6 +724,11 @@ int main(int argc, char **argv)
     GT_RUN(t_more);
     GT_RUN(t_names);
     GT_RUN(t_other);
+    GT_RUN(t_enter);
+    GT_RUN(t_race);
+    GT_RUN(t_cut);
+    GT_RUN(t_line);
+    GT_RUN(t_looks);
     GT_RUN(t_typing);
     GT_RUN(t_key);
     GT_RUN(t_clock);

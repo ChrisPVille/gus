@@ -57,9 +57,13 @@ theme blue. The same pictures as SVG lie beside them in `docs/images/screens/`.
 
 <img src="images/screens/calc-export-mono.png" width="49%" alt="Calc: exporting a chart as a picture, mono"> <img src="images/screens/calc-export-colour.png" width="49%" alt="Calc: exporting a chart as a picture, colour">
 
-## Calc: after a pause in a formula the helper lists functions
+## Calc: after a pause in a formula the helper lists functions; Enter still enters what was typed
 
-<img src="images/screens/calc-helper-mono.png" width="49%" alt="Calc: after a pause in a formula the helper lists functions, mono"> <img src="images/screens/calc-helper-colour.png" width="49%" alt="Calc: after a pause in a formula the helper lists functions, colour">
+<img src="images/screens/calc-helper-mono.png" width="49%" alt="Calc: after a pause in a formula the helper lists functions; Enter still enters what was typed, mono"> <img src="images/screens/calc-helper-colour.png" width="49%" alt="Calc: after a pause in a formula the helper lists functions; Enter still enters what was typed, colour">
+
+## Calc: Down goes into the list, and now Enter takes the function
+
+<img src="images/screens/calc-helper-chosen-mono.png" width="49%" alt="Calc: Down goes into the list, and now Enter takes the function, mono"> <img src="images/screens/calc-helper-chosen-colour.png" width="49%" alt="Calc: Down goes into the list, and now Enter takes the function, colour">
 
 ## Calc in linear mode, line by line for a screen reader
 

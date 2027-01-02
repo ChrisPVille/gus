@@ -1002,8 +1002,15 @@ void tui_win_mouse(const ScrEvent *ev)
         return;
     }
     w = tui_win_at(ev->x, ev->y);
-    if (w == NULL || (w->flags & TWI_PASSIVE))
+    if (w == NULL)
         return;
+    if (w->flags & TWI_PASSIVE) {       /* of tui_win_hint() */
+        if (ev->mouse == SM_PRESS) {
+            press_time(ev->y);
+            (void)send_mouse(w, ev);
+        }
+        return;
+    }
     if (ev->mouse == SM_PRESS) {
         press_time(ev->y);
         if (w != active)
