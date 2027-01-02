@@ -339,8 +339,9 @@ static int text_others(Doc *doc, int who, int after)
     }
     for (i = 0; tx_cmt_get(d, i, &c) == GE_OK; i++)
         n[1] += strcmp(c.author, xf_name[who]) != 0;
+    /* What a deletion took of theirs its redo takes again. */
     if (after)
-        return n[0] >= was[0] && n[1] >= was[1];
+        return xf_redoing || (n[0] >= was[0] && n[1] >= was[1]);
     was[0] = n[0];
     was[1] = n[1];
     return 1;
@@ -968,7 +969,7 @@ static const XfType *const types[3] = { &text_type, &rec_type, &calc_type };
 /* The sum over the sessions of the unit test on the targets: the same on all
  * three. */
 static const u32 sums[3] = {
-    0x514FF204UL, 0xDD55D128UL, 0xF96ABDF4UL
+    0x573E0A58UL, 0xBEE95930UL, 0xE6B1A39AUL
 };
 
 #ifdef GUS_HOST

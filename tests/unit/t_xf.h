@@ -88,6 +88,10 @@ static int xf_n;                    /* clients */
 static XfMail *xf_to;               /* what the server has not looked at */
 static Doc *xf_d;                   /* the server's */
 static DocSrv *xf_s;
+/* If a test wants to hear of it, too. */
+static void (*xf_told)(void *ctx, Doc *d, const DocTold *t);
+static int xf_redoing;
+static u32 xf_used;             /* before the session */
 static int xf_expect;               /* this is what is to happen */
 static int xf_bad;                  /* the session has failed */
 static int xf_strict;               /* nobody is refused for his role */
@@ -206,6 +210,8 @@ static void xf_cl_tell(void *ctx, Doc *d, const DocTold *t)
     XfClient *k = (XfClient *)ctx;
 
     k->told[t->what]++;
+    if (xf_told != NULL)
+        xf_told(ctx, d, t);
     k->why = t->why;
     k->steps = t->steps;
     gus_strlcpy(k->who, t->who, sizeof k->who);
@@ -325,15 +331,29 @@ static void xf_look(int c)
 static void xf_server_step(void)
 {
     XfMail *q;
-    int rc;
+    u32 sum = 0, all = 0, was;
+    int rc, look;
 
     if (xf_to == NULL)
         return;
     q = xf_take(&xf_to);
+    /* Now and then: what the checksum leaves out nobody would ever miss. */
+    look = q->m.kind == DOC_M_OP && xf_count.batches % 4 == 0;
+    if (look) {
+        all = xf->whole(xf_d);
+        sum = xf->type->checksum(doc_model(xf_d));
+    }
     xf_count.batches += q->m.kind == DOC_M_OP;
+    was = doc_srv_rev(xf_s);
     rc = doc_srv_msg(xf_s, xf_c[q->c].no, &q->m);
+    /* One that was taken can come once more. */
+    if (rc == GE_OK && doc_srv_rev(xf_s) != was && xf_rnd(30) == 0)
+        rc = doc_srv_msg(xf_s, xf_c[q->c].no, &q->m);
     if (rc != GE_OK)
         xf_fail("the server", q->c, rc);
+    if (look && xf->type->checksum(doc_model(xf_d)) == sum &&
+        xf->whole(xf_d) != all)
+        xf_fail("the checksum is as before the change", q->c, 0);
     xf_drop(q);
     xf_look(-1);
 }
@@ -354,6 +374,10 @@ static void xf_client_step(int c)
     xf_say("take", c, &q->m);
     rc = doc_link_msg(k->d, &q->m);
     xf->took(c);
+    if (rc == GE_OK && xf_rnd(30) == 0) {
+        rc = doc_link_msg(k->d, &q->m);
+        xf->took(c);
+    }
     if (rc != GE_OK)
         xf_fail("a message", c, rc);
     if (flying != 0 && q->m.kind == DOC_M_REMOTE && !l->flying &&
@@ -493,8 +517,8 @@ static void xf_undo(int c, int redo)
 
     if (!redo && !doc_can_undo(d))
         return;
-    if (!redo)
-        (void)xf->others(d, c, 0);
+    xf_redoing = redo;
+    (void)xf->others(d, c, 0);
     if (xf_loud) {
         xf_hex(redo ? "redo" : "undo", redo ? &doc_link(d)->redo
                                             : &doc_link(d)->undo);
@@ -503,8 +527,9 @@ static void xf_undo(int c, int redo)
     xf_count.undos++;
     if (rc != GE_OK && rc != GE_NOTFOUND)
         xf_fail(redo ? "redo" : "undo", c, rc);
-    if (!redo && doc_link(d)->state != DOC_S_LOST && !xf->others(d, c, 1))
-        xf_fail("an undo took away what others did", c, 0);
+    if (doc_link(d)->state != DOC_S_LOST && !xf->others(d, c, 1))
+        xf_fail(redo ? "a redo took away what others did"
+                : "an undo took away what others did", c, 0);
 }
 
 /* Everything is delivered and nobody has anything that the others do not. */
@@ -606,7 +631,7 @@ static void xf_step(void)
             printf("change %d\n", c);
         xf->grant(xf_c[c].d);
         xf->change(xf_c[c].d, c);
-    } else if (k < 94) {
+    } else if (k < 91) {
         xf_undo(c, 0);
     } else if (k < 98) {
         xf_undo(c, 1);
@@ -636,6 +661,7 @@ static int xf_open(int clients)
     char path[16];
     int c, rc;
 
+    xf_used = mem_used();
     xf_bad = 0;
     xf_fresh = 0;
     xf_n = clients;
@@ -674,8 +700,8 @@ static void xf_close(void)
     doc_srv_close(xf_s);
     xf_forget(xf_d);
     gt_checks++;
-    if (mem_used() != 0 || mem_locks() != 0)
-        xf_fail("memory is left", -1, (long)mem_used());
+    if (mem_used() != xf_used || mem_locks() != 0)
+        xf_fail("memory is left", -1, (long)mem_used() - (long)xf_used);
 }
 
 /* Returns the checksum of what the document became; 0 if it failed. */

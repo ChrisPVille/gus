@@ -32,6 +32,7 @@ static u8 msg_left;             /* ticks until the message goes, 0 = none */
 static u8 is_note;              /* tui_stat_msg is a note of a window, or NAME */
 static u8 going;                /* a key came: it goes in the next pause */
 static u8 hold;                 /* but not for so many ticks */
+static u8 loud;                 /* the message is one that must not be missed */
 static char over[100];
 static char is_over;            /* what is around a key in over, 0: not shown */
 #ifndef GUS_DOS
@@ -63,7 +64,7 @@ static int has_msg(void)
 
 static void msg_off(void)
 {
-    msg_left = is_note = going = hold = 0;
+    msg_left = is_note = going = hold = loud = 0;
     damage();
 }
 
@@ -176,7 +177,7 @@ static void tell(void)
 static void put(const char *text)
 {
     gus_strlcpy(tui_stat_msg, text, sizeof tui_stat_msg);
-    going = hold = 0;
+    going = hold = loud = 0;
     if (tui_linear)
         tell();
     damage();
@@ -215,6 +216,12 @@ void tui_status_msgf(const char *fmt, ...)
 void tui_status_hold(void)
 {
     hold = 3;
+}
+
+void tui_status_loud(void)
+{
+    hold = 3;
+    loud = 1;
 }
 
 /* A note, or what takes the one of this kind away. */
@@ -368,7 +375,7 @@ void tui_status_reset(void)
 {
     hint[0] = info[0] = 0;
     info_len = 0;
-    msg_left = is_note = going = hold = dialogs = 0;
+    msg_left = is_note = going = hold = loud = dialogs = 0;
     is_over = 0;
     usual[0] = 0;
 }
@@ -450,7 +457,7 @@ void tui_status_paint(void)
         paint_text(over, is_over, GUS_MIN(end, cols - 1), end, a);
     } else if (has_msg()) {
         paint_text(tui_stat_msg, MARK, cols - 1, cols,
-                   tui_attr(TR_STATUS_MSG));
+                   tui_attr(loud ? TR_ERROR : TR_STATUS_MSG));
     } else if (dialogs) {
         paint_text(usual_hint(), '~', cols - 1, cols, a);
     } else {
