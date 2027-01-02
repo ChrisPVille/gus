@@ -510,6 +510,15 @@ int doc_idle(Doc *d);
 extern int (*doc_rest_hook)(void);
 /* Forces the journal out now (before starting a long job, on suspend). */
 int doc_flush(Doc *d);
+/* Who writes the journal. ASKED: doc_tick() neither writes nor forces it (saving
+ * still does, and so does a full buffer); the caller does that with
+ * doc_journal_write() and doc_flush(). For a server, which writes what it has done
+ * before it tells anybody. */
+#define DOC_JOURNAL_SELF 0
+#define DOC_JOURNAL_ASKED 1
+void doc_journal_mode(Doc *d, int mode);
+/* Hands what is buffered to the system, without forcing it to the disk. */
+int doc_journal_write(Doc *d);
 
 /* ---- history (SY-6) ----
  * The journal is the history: each save is a version, and going back from the
