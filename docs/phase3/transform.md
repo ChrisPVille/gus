@@ -1296,8 +1296,8 @@ Measured with `b_xf` (5.1), bytes:
 
 | | CMMC-68 | DOS |
 |---|---:|---:|
-| Attached, at rest: text / workbook / records | 776 / 796 / 776 | 772 / 792 / 772 |
-| The same after 100 changes of one's own (DOS: 20) | 3,224 / 3,408 / 2,260 | 1,220 / 1,652 / 1,376 |
+| Attached, at rest: text / workbook / records (DOS: before the 1 KB of work that stays) | 1,688 / 1,708 / 1,688 | 772 / 792 / 772 |
+| The same after 100 changes of one's own (DOS: 20) | 3,952 / 5,136 / 3,172 | 1,220 / 1,652 / 1,376 |
 | The server of a document, at rest | 8,324 to 8,344 | (not in the program) |
 | For a moment, a typed letter attached | 1,636 | 560 |
 | A batch of somebody else: letter / cell / field, own one under way | 1,852 / 984 / 752 | 708 / 984 / 736 |
@@ -1467,9 +1467,10 @@ At the end of every session, and every 16 steps at a moment made quiet for it
 7. **Nothing is lost without a word.** With `t_xffuzz away ...` clients lose the line for up to 500
    operations, crash at any moment (the journal cut at a random byte after what was forced to
    disk, SENT entries lost in one crash of four), start again and merge; the server starts
-   again, too. Of each merge the steps that went in and those that did not must add up to what
-   the client had, and `t_docsync.c` writes marks that can be found again: a mark that is missing
-   at the end must have been told to the one who wrote it. `make fuzz` gives half of its
+   again, too. That all replicas are equal is checked as always. Whether everybody was told what
+   he lost the sessions of `t_docsync.c` check (`t_docsync marks ...` for more of them): there
+   each writes marks that can be found again, and no more of his may be missing at the end than
+   he was told of. `make fuzz` gives half of its
    processes to these sessions.
 8. **The checksum sees every change.** For one batch in four the whole model of the
    server is looked at before and after: if it changed, so did the checksum.
@@ -1765,6 +1766,11 @@ several operations that belong together (`DOC_JOIN`): they stay one step and go 
 If they are too long for one, they go in several, and the document counts as settled only after
 the last one. An operation and the one that takes it back exactly (an undo, or a command that
 the editor gave up) are both left out.
+
+A limit: the journal has such a batch as one step from then on. If the server refuses it after the
+merge, which takes a change of his role at that moment, the user is told that something of his is
+not in, and the copy has all of it, but the number that he is told counts it as one. To be exact
+the entry SERVER `9` would have to say how many steps it was.
 
 `C` is not made short: the server sends its batches one by one. So the time grows with both
 lists, `C` by batches and `O` by what the map leaves. Letting the server join them would save
