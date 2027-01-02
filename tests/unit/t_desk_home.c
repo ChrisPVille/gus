@@ -124,11 +124,13 @@ static void test_moving(void)
     CHECK(on("[ Toy ]"));
     tk_type(SK_SHIFT | SK_TAB);
     CHECK(!on("[ Toy ]") && on("beta.toy"));
-    tk_type('s');
+    tk_type('e');
     CHECK(on("[ Settings ]"));
     tk_type('F');
     CHECK(on("[ Files ]"));
-    tk_type('q');                           /* nothing begins with it */
+    tk_type('s');                           /* nor is its first letter one */
+    CHECK(on("[ Files ]"));
+    tk_type('q');                           /* nothing is marked with it */
     CHECK(on("[ Files ]"));
     tk_type('t');
     CHECK(on("[ Toy ]"));

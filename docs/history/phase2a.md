@@ -87,7 +87,7 @@ The review was done by a language model without documentation on a build before 
 | UX-012 | General | Unsaved new documents lost at a kill (high) | A document that was never saved keeps its journal in the settings directory; after a crash, a kill or a hangup the Desk says how many there are, and a list opens or discards them (`t_docstray`; `t_appdoc`: test_unsaved). |
 | UX-015 | Desk | Paths on the Desk cut at the wrong end | Paths are cut on the left with `>` and the home directory is `~` on Unix (`t_desk_home`, `test_paths`). |
 | UX-016 | Desk | Shift+Tab on the Desk did nothing | Shift+Tab goes to the section before, round the end as Tab does (t_desk_home: test_moving). |
-| UX-017 | Desk | Letters on the Desk did nothing | A letter moves the highlight to the next entry of the launcher row that begins with it, Enter starts it, and a letter with no entry rings the bell (t_desk_home: test_moving). |
+| UX-017 | Desk | Letters on the Desk did nothing | A letter moves the highlight to the next entry of the launcher row that begins with it, Enter starts it, and a letter with no entry rings the bell (t_desk_home: test_moving). Replaced in 0.3.0 by one marked letter for each entry (UX2-025). |
 | UX-018 | Desk | "Tasks due (none)" although tasks were due | "Due soon" shows tasks with their dates for the next 7 days, or as many as Settings says; Mail is hidden until a program provides it (`t_links`, `test_home`). |
 | UX-021 | General | Home and File Manager in different menus | Home and File Manager are in the Window menu of every program; the View menu of the Desk lists all programs (`grc_test.py`). |
 | UX-022 | General | Ctrl+N meant different things | Ctrl+N and Ins make a new item in Notes, Cards, Cal and Plan alike (`t_keys`). |

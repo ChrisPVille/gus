@@ -85,8 +85,9 @@
 <text x="37.09" y="24.8" textLength="27.09" fill="#000000">ile</text>
 <text x="82.24" y="24.8" textLength="9.03" fill="#aa0000">V</text>
 <text x="91.27" y="24.8" textLength="27.09" fill="#000000">iew</text>
-<text x="136.42" y="24.8" textLength="9.03" fill="#aa0000">T</text>
-<text x="145.45" y="24.8" textLength="36.12" fill="#000000">ools</text>
+<text x="136.42" y="24.8" textLength="27.09" fill="#000000">Too</text>
+<text x="163.51" y="24.8" textLength="9.03" fill="#aa0000">l</text>
+<text x="172.54" y="24.8" textLength="9.03" fill="#000000">s</text>
 <text x="199.63" y="24.8" textLength="9.03" fill="#aa0000">W</text>
 <text x="208.66" y="24.8" textLength="45.15" fill="#000000">indow</text>
 <text x="271.87" y="24.8" textLength="9.03" fill="#aa0000">H</text>
@@ -166,7 +167,27 @@
 <path d="M104.81 400H100.3M104.81 400H642.1" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M646.61 400V390M646.61 400H642.1" stroke="#000000" stroke-width="1.4" stroke-linecap="square" fill="none"/>
 <path d="M14.52 440H10M14.52 440H732.4" stroke="#00aaaa" stroke-width="1.4" stroke-linecap="square" fill="none"/>
-<text x="19.03" y="464.8" textLength="686.28" fill="#aaaaaa">[Write] [Calc] [Notes] [Cards] [Cal] [Show] [Plan] [Term] [Files] [Settings]</text>
+<text x="19.03" y="464.8" textLength="9.03" fill="#aaaaaa">[</text>
+<text x="28.06" y="464.8" textLength="9.03" fill="#ffff55">W</text>
+<text x="37.09" y="464.8" textLength="63.21" fill="#aaaaaa">rite] [</text>
+<text x="100.3" y="464.8" textLength="9.03" fill="#ffff55">C</text>
+<text x="109.33" y="464.8" textLength="54.18" fill="#aaaaaa">alc] [</text>
+<text x="163.51" y="464.8" textLength="9.03" fill="#ffff55">N</text>
+<text x="172.54" y="464.8" textLength="90.3" fill="#aaaaaa">otes] [Car</text>
+<text x="262.84" y="464.8" textLength="9.03" fill="#ffff55">d</text>
+<text x="271.87" y="464.8" textLength="54.18" fill="#aaaaaa">s] [Ca</text>
+<text x="326.05" y="464.8" textLength="9.03" fill="#ffff55">l</text>
+<text x="335.08" y="464.8" textLength="27.09" fill="#aaaaaa">] [</text>
+<text x="362.17" y="464.8" textLength="9.03" fill="#ffff55">S</text>
+<text x="371.2" y="464.8" textLength="54.18" fill="#aaaaaa">how] [</text>
+<text x="425.38" y="464.8" textLength="9.03" fill="#ffff55">P</text>
+<text x="434.41" y="464.8" textLength="54.18" fill="#aaaaaa">lan] [</text>
+<text x="488.59" y="464.8" textLength="9.03" fill="#ffff55">T</text>
+<text x="497.62" y="464.8" textLength="54.18" fill="#aaaaaa">erm] [</text>
+<text x="551.8" y="464.8" textLength="9.03" fill="#ffff55">F</text>
+<text x="560.83" y="464.8" textLength="72.24" fill="#aaaaaa">iles] [S</text>
+<text x="633.07" y="464.8" textLength="9.03" fill="#ffff55">e</text>
+<text x="642.1" y="464.8" textLength="63.21" fill="#aaaaaa">ttings]</text>
 <text x="19.03" y="484.8" textLength="27.09" fill="#aa0000">Tab</text>
 <text x="55.15" y="484.8" textLength="36.12" fill="#000000">Next</text>
 <text x="109.33" y="484.8" textLength="45.15" fill="#aa0000">Enter</text>

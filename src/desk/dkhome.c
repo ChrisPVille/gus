@@ -27,6 +27,7 @@ typedef struct Group {
 #define ENTRIES 10              /* of a section */
 #define DAYS 7                  /* ahead that tasks are shown, and at most: */
 #define DAYS_MAX 31             /* Plan gives no more */
+#define STARTS 16               /* modules in the last row */
 typedef struct Entry {
     u32 id;
     i32 day;
@@ -47,6 +48,8 @@ typedef struct Home {
     u8 days;                    /* dk_days() then */
     char keys[60];              /* the right part of the last line */
     u8 keys_w;                  /* and its width */
+    u8 mark[STARTS + 2];        /* place of the marked letter in the name of
+                                 * each thing to start */
 } Home;
 
 u32 (*dk_now)(void) = os_time;
@@ -142,7 +145,6 @@ static int starts(const GusModule *m)
             app_module_there(m));
 }
 
-#define STARTS 16
 static u8 started[STARTS];      /* indexes in gus_modules of such modules */
 static u8 nstarted;
 
@@ -239,6 +241,41 @@ static void open_entry(int g, int i)
     }
 }
 
+/* What a text with the lines "write ...", "calc ..." says of thing i. */
+static int said_of(u16 id, int i, char *buf, u16 size)
+{
+    const GusModule *m = start_module(i);
+    const char *name = m != NULL ? m->name : i == nstarted ? "files" : "settings";
+    u16 n = (u16)strlen(name);
+    int k;
+
+    for (k = 0; ; k++) {
+        dk_line(tui_str(id), k, buf, size);
+        if (buf[0] == 0)
+            return 0;
+        if (strncmp(buf, name, n) == 0 && buf[n] == ' ')
+            break;
+    }
+    memmove(buf, buf + n + 1, strlen(buf + n));
+    return 1;
+}
+
+/* Finds the marked letters once: the row is painted often. What has none in the
+ * resources is marked at its first letter. */
+static void find_marks(Home *h)
+{
+    char name[24], mark[24];
+    const char *at;
+    int i;
+
+    for (i = 0; i < nstarted + 2; i++) {
+        text_of(G_START, i, name, sizeof name);
+        at = said_of(STR_HOME_MARKS, i, mark, sizeof mark) ?
+             strchr(name, mark[0]) : NULL;
+        h->mark[i] = (u8)(at != NULL ? at - name : 0);
+    }
+}
+
 /* ================= places ================= */
 
 #define NOWHERE (-9)            /* row of a section that is not shown */
@@ -319,28 +356,9 @@ static void put_cursor(Home *h)
 
     if (h->group == G_START) {
         x = start_x(h, h->item, &w) + start_pad / 2;
-        y--;
+        y = h->g[G_START].y;
     }
     tui_win_cursor(h->win, x, y, !scr_caps()->hide_cursor);
-}
-
-/* What "write" and the others are for, from the lines "write letters ...". */
-static int about(int i, char *buf, u16 size)
-{
-    const GusModule *m = start_module(i);
-    const char *name = m != NULL ? m->name : i == nstarted ? "files" : "settings";
-    u16 n = (u16)strlen(name);
-    int k;
-
-    for (k = 0; ; k++) {
-        dk_line(tui_str(STR_HOME_ABOUT), k, buf, size);
-        if (buf[0] == 0)
-            return 0;
-        if (strncmp(buf, name, n) == 0 && buf[n] == ' ')
-            break;
-    }
-    memmove(buf, buf + n + 1, strlen(buf + n));
-    return 1;
 }
 
 /* The last line: what the highlighted thing to start is for, and the keys if
@@ -353,7 +371,8 @@ static void hints(Home *h)
 
     if (tui_win_active() != h->win)
         return;
-    if (h->group != G_START || !about(h->item, text, sizeof text)) {
+    if (h->group != G_START ||
+        !said_of(STR_HOME_ABOUT, h->item, text, sizeof text)) {
         dk_hint(STR_HOME_HINT, KC_HOME, cmds);
         return;
     }
@@ -419,20 +438,25 @@ static void paint_date(Home *h, int width)
                 tui_attr(TR_TEXT_DIM));
 }
 
+/* The marked letter looks as a heading does: bold, or bright on the colour of
+ * the window. In the highlight it has no look of its own, as in a menu. */
 static void paint_start(Home *h, int y)
 {
     char buf[24];
     ScrAttr a;
-    int i, x, w;
+    int i, x, w, on;
 
     for (i = 0; i < h->g[G_START].n; i++) {
         text_of(G_START, i, buf, sizeof buf);
         x = start_x(h, i, &w);
-        a = tui_attr(h->group == G_START && h->item == i ? TR_TEXT_SEL
-                                                         : TR_TEXT);
+        on = h->group == G_START && h->item == i;
+        a = tui_attr(on ? TR_TEXT_SEL : TR_TEXT);
         tw_fill(h->win, x, y, w, 1, ' ', a);
         tw_put(h->win, x, y, '[', a);
         tw_puts(h->win, x + start_pad / 2, y, buf, a);
+        if (!on)
+            tw_put(h->win, x + start_pad / 2 + h->mark[i], y,
+                   (u8)buf[h->mark[i]], tui_attr(TR_HEADING));
         tw_put(h->win, x + w - 1, y, ']', a);
     }
 }
@@ -628,17 +652,15 @@ static u8 home_state(TuiWin *w, u16 cmd)
                 TUI_CS_ENABLED : TUI_CS_UNKNOWN);
 }
 
-/* A letter goes to the next thing to start that begins with it. */
+/* A letter goes to the thing to start that is marked with it; Enter starts it. */
 static void letter(Home *h, int c)
 {
-    const int n = h->g[G_START].n;
     char buf[24];
-    int i = h->group == G_START ? h->item : n - 1, k;
+    int i;
 
-    for (k = 0; k < n; k++) {
-        i = i + 1 < n ? i + 1 : 0;
+    for (i = 0; i < h->g[G_START].n; i++) {
         text_of(G_START, i, buf, sizeof buf);
-        if (gus_tolower((u8)buf[0]) == gus_tolower(c)) {
+        if (gus_tolower((u8)buf[h->mark[i]]) == gus_tolower(c)) {
             go(h, G_START, i);
             return;
         }
@@ -761,6 +783,7 @@ int dk_home_open(void)
     if (h == NULL)
         return GE_NOMEM;
     find_starts();
+    find_marks(h);
     h->group = G_RECENT;
     h->day = today();
     h->win = tui_win_open(&home_class, tui_str(STR_HOME_TITLE), 0, 0, 0, 0,

@@ -25,7 +25,7 @@ LOOKS = {"mono": "vt100", "colour": "xterm"}
 
 def desk(s, snap):
     s.wait("GUS Desk", "report.gw").settle(1)
-    snap("desk-home", "Desk: the home window")
+    snap("desk-home", "Desk: the home window; a marked letter goes to its program")
     s.run("desk.files").wait("File Manager").settle()
     snap("desk-files", "Desk: the file manager")
     s.run("desk.settings").wait("Settings", "Theme")

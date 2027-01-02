@@ -130,9 +130,9 @@ the events or, if they do not all fit, how many there are: `2 all day`, `5 timed
 
 <img src="images/screens/notes-mono.png" width="49%" alt="Notes: those with the word &quot;water&quot;, mono"> <img src="images/screens/notes-colour.png" width="49%" alt="Notes: those with the word &quot;water&quot;, colour">
 
-## Desk: the home window
+## Desk: the home window; a marked letter goes to its program
 
-<img src="images/screens/desk-home-mono.png" width="49%" alt="Desk: the home window, mono"> <img src="images/screens/desk-home-colour.png" width="49%" alt="Desk: the home window, colour">
+<img src="images/screens/desk-home-mono.png" width="49%" alt="Desk: the home window; a marked letter goes to its program, mono"> <img src="images/screens/desk-home-colour.png" width="49%" alt="Desk: the home window; a marked letter goes to its program, colour">
 
 ## Desk: the file manager
 
