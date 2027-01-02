@@ -374,6 +374,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Mark one letter of each name in the row, as the menu bar does ([W]rite, [C]alc, car[D]s, ca[L], ...), and take the cycle away.  
 **Recommendation:** Do now · small · Give each program one marked letter and end the cycle: W, C, N, D (Cards), L (Cal), S, P, T, F, E (Settings). The Desk's View menu uses the first eight already. It lands in letter() in src/desk/dkhome.c; on a VT100 the letter is bold. It changes an accepted item (UX-017, "the entry that begins with it"), so the owner should confirm it.  
+**Done:** @@ · Each entry of the row has one marked letter (W, C, N, D, L, S, P, T, F, E), bold or bright as it is in the menus; the letter moves the highlight there from anywhere, and Enter starts it (t_desk_row, golden desk_row_vt100).  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 

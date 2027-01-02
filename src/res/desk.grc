@@ -176,6 +176,9 @@ string STR_HOME_FILES "Files"
 string STR_HOME_SETTINGS "Settings"
 # What the things to start are for: the name of the module, a blank, the text.
 string STR_HOME_ABOUT "write letters, reports and other texts\ncalc tables that calculate, and charts\nnotes short texts with links and tags\ncards names, addresses, telephone\ncal appointments and reminders\nshow slides for a talk\nplan tasks and projects\nterm another computer, by serial line\nfiles copy, move, delete and find\nsettings terminal, colours, keys, printer"
+# Their marked letters, as the names have them: each letter once. Those of the
+# programs are the letters of the View menu (MENU_DESK).
+string STR_HOME_MARKS "write W\ncalc C\nnotes N\ncards d\ncal l\nshow S\nplan P\nterm T\nfiles F\nsettings e"
 string STR_HOME_KEYS "~Enter~ Open  ~%s~ Menu  ~%s~ Help"
 # The values of the settings as they are shown, in the order of src/desk/dkset.c.
 string STR_SET_TERMS "Automatic\nVT100\nVT102\nVT220\nANSI\nxterm\nLines only"

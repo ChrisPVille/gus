@@ -131,7 +131,7 @@ OVLTESTS := t_acc t_app t_fpu t_man t_lin_ed t_lin_calc t_lin_cal t_lin_plan t_l
 	t_cards t_cards_io t_cards_tty t_calc_ui t_calc_print t_calc_chart t_calc_file t_calc_ops t_caxf t_calcpow t_doclink t_docsync t_docrem t_linkpow t_linkovl t_peers t_xffuzz t_xfconf t_told \
 	t_calc_rules t_calc_hist t_calc_rui t_calc_more t_calc_fhelp t_calc_kind t_calc_lite t_calc_123 \
 	t_cal t_cal_tty t_cal_io t_cal_zone t_cards_more t_links t_gus_links t_clip_use \
-	t_appdoc t_desk_files t_desk_home t_desk_pack t_desk_more t_desk_pane t_desk_tty t_desk_view \
+	t_appdoc t_desk_files t_desk_home t_desk_row t_desk_pack t_desk_more t_desk_pane t_desk_tty t_desk_view \
 	t_plan t_plan_ui t_plan_tty t_plan_io \
 	t_term t_sync t_admin t_maint t_appprint t_title \
 	t_show t_show_tty t_show_print t_show_chart

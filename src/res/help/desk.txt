@@ -3,12 +3,12 @@ This is where GUS starts. It shows the date, the documents you used last, the ev
 
   arrows     choose an entry
   Tab        go to the next section, Shift+Tab to the one before
-  a letter   go to what begins with it in the last line
+  a letter   go to what is marked with it in the row at the bottom
   Enter      open it
 
 Due Soon goes a week ahead, or as many days as the [[settings|settings]] say.
 
-The row at the bottom starts a program with a new document, the [[fileman|file manager]] or the [[settings|settings]]. The last line of the screen says what the highlighted one is for.
+The row at the bottom starts a program with a new document, the [[fileman|file manager]] or the [[settings|settings]]. One letter of each name is marked: W Write, C Calc, N Notes, D Cards, L Cal, S Show, P Plan, T Term, F Files, E Settings. The letter goes there, and Enter starts it. The last line of the screen says what the highlighted one is for.
 
 If GUS ended before you had saved a new document, a line under the date says so. Enter on it shows the [[unsaved|unsaved documents]].
 

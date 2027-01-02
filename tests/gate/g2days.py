@@ -16,6 +16,10 @@ from g2week import (KINDS, when, Skip, differ, grf_read, gw_read, pdf_pages, pdf
 def _(w):
     s = w.s
     s.wait("Monday, 2027-01-04", "Recent documents", "(none)", "Due soon", "[Write]", "[Plan]")
+    # One letter of each name in the row is marked, and goes to it from anywhere.
+    for letter, says in (("d", "Cards: "), ("l", "Cal: "), ("d", "Cards: "), ("e", "Settings: "), ("w", "Write: ")):
+        s.key(letter)
+        s.wait(says)
 
 
 @step(1, "settings", "DK-5")

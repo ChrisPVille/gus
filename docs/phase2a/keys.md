@@ -512,6 +512,12 @@ letters filter the list.
 "Desk lists" are the lists and comparisons the Desk opens; "Found" is the
 result of Find in Files.
 
+On the Desk a letter without Alt goes to the entry of the bottom row that is
+marked with it, and `Enter` starts it: `w` Write, `c` Calc, `n` Notes, `d` Cards,
+`l` Cal, `s` Show, `p` Plan, `t` Term, `f` Files, `e` Settings. These are no
+commands of the key map (STR_HOME_MARKS in `src/res/desk.grc`); the programs have
+the letters of the View menu. Other letters ring the bell.
+
 | Command | Modern default | Second key | VT100 / VT220 | Key today (becomes `classic`) | Change | Programs |
 | --- | --- | --- | --- | --- | --- | --- |
 | Open Selection `desk.select` | `Enter` | - | `Enter` | `Enter` | same | Desk, Desk lists |
