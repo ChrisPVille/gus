@@ -84,9 +84,21 @@ static int fits(void *ctx, u16 ops, u16 names, u16 notes)
     return lk_remote_fits(ops, names, notes, most);
 }
 
-static const DocSrvHost host = { to_client, may, fits };
+static int place(void *ctx, u32 *rev, u32 *off)
+{
+    return gd_places_find((const GdDoc *)ctx, rev, off);
+}
+
+static const DocSrvHost host = { to_client, may, fits, place };
 
 /* ================= loading ================= */
+
+static void sum_end(GdDoc *g)
+{
+    if (g->crc_f >= 0)
+        os_close(g->crc_f);
+    g->crc_f = -1;
+}
 
 static void close_doc(GdDoc *g)
 {
@@ -95,6 +107,7 @@ static void close_doc(GdDoc *g)
     for (i = 0; i < GD_DOCS; i++)
         if (gd_docs[i] == g)
             gd_docs[i] = NULL;
+    sum_end(g);
     doc_srv_close(g->s);
     doc_close(g->d);
     mem_pfree(g);
@@ -106,6 +119,7 @@ static void is_saved(GdDoc *g, u32 rev, u32 off)
     g->saved_off = off;
     g->saving = 0;
     g->crc_ok = 0;
+    sum_end(g);
     g->keep = 1;
 }
 
@@ -212,29 +226,23 @@ static DocSrvSlot kept[DOC_SRV_CLIENTS];
 /* Goes on where the journal ends. GE_FORMAT: that is not possible. */
 static int go_on(GdDoc *g, const GdKept *k)
 {
-    u32 rev, off, zero, from;
-    int i, rc = GE_FORMAT;
+    u32 rev = k->saved[0], off, zero = 0, from = 0;
+    int rc = doc_srv_resume(&g->s, g->d, &host, g, rev, k->saved[1], kept,
+                            DOC_SRV_CLIENTS);
 
-    for (i = 0; i < 2; i++) {
-        /* First as .gx says; if that is wrong, it is made again. */
-        if (i > 0 && (rc = gd_places_make(g)) != GE_OK)
-            return rc;
-        zero = 0;
-        rc = gd_places_find(g, &zero, &from);
-        /* So many before the saved one that who was away for a moment finds what he
-         * needs in the table. */
-        rev = k->saved[0] >= GD_EVERY ? k->saved[0] - (GD_EVERY - 1) : 0;
+    if (rc == GE_FORMAT) {
+        /* Something is wrong there. The whole journal says where that revision is. */
+        rc = gd_places_make(g);
+        if (rc == GE_OK)
+            rc = gd_places_find(g, &zero, &from);
         if (rc == GE_OK)
             rc = gd_places_find(g, &rev, &off);
         if (rc == GE_OK)
             rc = doc_srv_resume(&g->s, g->d, &host, g, rev, off, kept,
                                 DOC_SRV_CLIENTS);
-        if (rc == GE_OK)
-            break;
-        if (rc != GE_FORMAT && rc != GE_NOTFOUND)
-            return rc;
-        rc = GE_FORMAT;
     }
+    if (rc == GE_NOTFOUND)
+        rc = GE_FORMAT;
     /* It began anew after .gm was written; or the journal is not that one. */
     if (rc == GE_OK && (from > k->saved[1] || doc_srv_rev(g->s) < k->saved[0])) {
         doc_srv_close(g->s);
@@ -249,12 +257,6 @@ static int find_saved(GdDoc *g, const GdKept *k)
 {
     u32 rev;
 
-    if (doc_saving(g->d)) {             /* the crash came while it was written */
-        const int rc = doc_finish(g->d);
-
-        if (rc != GE_OK)
-            return rc;
-    }
     if (doc_srv_filed(g->s, &rev) != GE_OK)
         return save(g);
     /* Batches of which nothing was left are in no file. */
@@ -262,6 +264,14 @@ static int find_saved(GdDoc *g, const GdKept *k)
         is_saved(g, rev, doc_srv_off(g->s, rev));
     else
         is_saved(g, k->saved[0], k->saved[1]);
+    if (doc_saving(g->d)) {             /* the crash came while it was written */
+        if (doc_srv_pointed(g->s, &g->point_rev) != GE_OK)
+            return save(g);
+        /* It is written in steps, as it would have been. */
+        g->point_off = doc_srv_off(g->s, g->point_rev);
+        g->saving = 1;
+        g->step_at = os_ticks();
+    }
     return GE_OK;
 }
 
@@ -313,19 +323,17 @@ static int begin(GdDoc *g)
     return GE_OK;
 }
 
-static int serve(GdDoc *g, const DocOpenInfo *info)
+/* rc: what came of reading .gm. */
+static int serve(GdDoc *g, const DocOpenInfo *info, const GdKept *k, int rc)
 {
-    GdKept k;
-    int rc;
+    OsStat st;
 
-    memset(kept, 0, sizeof kept);
-    rc = gd_keep_read(g, kept, &k);
     if (rc == GE_FORMAT)
         gd_log("%s: its state cannot be read", name_of(g));
     else if (rc != GE_OK && rc != GE_NOTFOUND)
         return rc;
     if (rc == GE_OK)
-        rc = resume(g, &k, info->journal_dropped);
+        rc = resume(g, k, info->journal_dropped);
     if (rc == GE_FORMAT || rc == GE_NOTFOUND) {
         rc = begin(g);
         if (rc == GE_OK && g->epoch > 1)
@@ -335,8 +343,55 @@ static int serve(GdDoc *g, const DocOpenInfo *info)
         rc = gd_places_make(g);
         g->places = doc_srv_rev(g->s) / GD_EVERY + 1;
     }
-    /* Before anybody is told a revision. */
-    return rc == GE_OK ? gd_keep_write(g, 1) : rc;
+    g->unkept = g->keep = 1;
+    /* Nobody has made a batch since. */
+    if (rc == GE_OK)
+        g->check_rev = doc_srv_rev(g->s);
+    g->slow = (u8)(os_stat(doc_path(g->d), &st) == GE_OK && st.size > GD_HELD_FILE ? 2
+                                                                              : 0);
+    return rc;
+}
+
+/* ---- the others meanwhile ---- */
+
+/* The document that is being loaded. */
+static struct Loading {
+    u32 no;                     /* 0: none is */
+    u8 inside;                  /* the others have a turn */
+    u8 back;                    /* it reads what was before, the last of its parts */
+    u16 part;                   /* of 1000 that are done */
+    u32 last, longest;          /* the last turn ended then; the longest time without */
+} loading;
+
+/* Since the last turn nobody was served. */
+static u32 held(void)
+{
+    const u32 now = os_ticks(), ms = now - loading.last;
+
+    loading.longest = GUS_MAX(loading.longest, ms);
+    loading.last = now;
+    return ms;
+}
+
+int gd_docs_breathe(int what, u16 part)
+{
+    int stop;
+
+    if (loading.no == 0 || loading.inside)
+        return 0;
+    part = loading.back ? (u16)(900 + part / 10) :
+        what == DOC_P_REPLAY ? (u16)(300 + part / 10 * 6) : (u16)(part / 10 * 3);
+    loading.part = GUS_MAX(loading.part, part);
+    /* Without memory for that it goes on, sooner done. */
+    if (os_ticks() - loading.last < GD_BREATH_MS || doc_apart(1) != GE_OK)
+        return 0;
+    (void)held();
+    loading.inside = 1;
+    stop = gd_serve_turn();
+    loading.inside = 0;
+    (void)doc_apart(0);
+    loading.last = os_ticks();
+    return stop;
 }
 
 static int load(const GdEntry *e, GdDoc **out)
@@ -344,7 +399,10 @@ static int load(const GdEntry *e, GdDoc **out)
     char path[GUS_PATH_MAX];
     const u32 from = os_ticks();
     DocOpenInfo info;
+    DocSrvFrom at;
+    GdKept k;
     GdDoc *g;
+    int was;
     int i, rc = gd_entry_path(e, path);
 
     for (i = 0; i < GD_DOCS && gd_docs[i] != NULL; i++)
@@ -356,7 +414,19 @@ static int load(const GdEntry *e, GdDoc **out)
     g = (GdDoc *)mem_pcalloc(sizeof *g);
     if (g == NULL)
         return GE_NOMEM;
-    rc = doc_open(&g->d, gd_types[e->type], path, 0, &info);
+    loading.no = g->no = e->no;
+    loading.part = loading.back = 0;
+    loading.longest = 0;
+    loading.last = from;
+    g->type = gd_types[e->type];
+    g->crc_f = -1;
+    g->file = path;
+    memset(kept, 0, sizeof kept);
+    was = gd_keep_read(g, kept, &k);
+    at.off = was == GE_OK ? k.saved[1] : 0;
+    at.names = was == GE_OK ? k.names : 0;
+    rc = doc_srv_load(&g->d, g->type, path, &at, &info);
+    loading.back = 1;
     if (rc == GE_OK && info.read_only)
         rc = info.locked_by_other ? GE_LOCKED : GE_PERM;
     else if (rc == GE_OK && info.recovered)
@@ -364,17 +434,18 @@ static int load(const GdEntry *e, GdDoc **out)
                (unsigned long)info.recovered_ops);
     if (rc == GE_OK) {
         doc_journal_mode(g->d, DOC_JOURNAL_ASKED);
-        g->no = e->no;
         g->batch_at = g->check_at = g->left_at = g->try_at = os_ticks();
-        rc = serve(g, &info);
+        rc = serve(g, &info, &k, was);
     }
+    (void)held();
+    loading.no = 0;
+    doc_apart_end();
     if (rc == GE_OK) {
         gd_docs[i] = g;
         *out = g;
-        /* So long nobody was served. */
-        gd_log("%s: loaded in %lu ms, revision %lu", e->name,
-               (unsigned long)(os_ticks() - from),
-               (unsigned long)doc_srv_rev(g->s));
+        gd_log("%s: loaded in %lu ms, others waited %lu ms at most, revision %lu",
+               e->name, (unsigned long)(os_ticks() - from),
+               (unsigned long)loading.longest, (unsigned long)doc_srv_rev(g->s));
         return GE_OK;
     }
     doc_srv_close(g->s);
@@ -388,18 +459,23 @@ static u32 reserve(void)
     return GUS_MIN(GD_RESERVE, mem_total() / GD_RESERVE_PART);
 }
 
+static GdDoc *in_memory(u32 no)
+{
+    int i;
+
+    for (i = 0; i < GD_DOCS; i++)
+        if (gd_docs[i] != NULL && gd_docs[i]->no == no)
+            return gd_docs[i];
+    return NULL;
+}
+
 static int get_doc(u32 no, GdDoc **g)
 {
     const GdEntry *e = gd_entry(no);
-    int i, rc;
+    int rc;
 
     if (e == NULL)
         return GE_NOTFOUND;
-    for (i = 0; i < GD_DOCS; i++)
-        if (gd_docs[i] != NULL && gd_docs[i]->no == no) {
-            *g = gd_docs[i];
-            return (*g)->dead ? (*g)->dead : GE_OK;
-        }
     do
         rc = load(e, g);
     while (rc == GE_NOMEM && make_room(NULL));
@@ -410,7 +486,7 @@ static int get_doc(u32 no, GdDoc **g)
                 *g = NULL;
             rc = GE_NOMEM;
         }
-    if (rc != GE_OK)
+    if (rc != GE_OK && rc != GE_CANCEL)
         gd_log("%s: cannot be opened: %s", e->name, gd_why(rc));
     return rc;
 }
@@ -489,18 +565,30 @@ static void shut(GdLink *l, int channel, int rc)
 
 /* ================= OPEN ================= */
 
-/* The length and the sum of the saved file. */
-static int measure(GdDoc *g, OsFile f)
+/* Reads some of the saved file for its length and its sum, from its beginning if that is
+ * not under way. */
+static int sum_some(GdDoc *g)
 {
+    const u32 from = os_ticks();
     i16 n;
 
-    g->crc = g->size = 0;
-    while ((n = os_read(f, piece, sizeof piece)) > 0) {
-        g->crc = gus_crc32(g->crc, piece, (u16)n);
-        g->size += (u32)n;
+    if (g->crc_f < 0) {
+        g->crc = g->size = 0;
+        g->crc_f = os_open(doc_path(g->d), OS_RD);
+        if (g->crc_f < 0)
+            return g->crc_f;
     }
+    do {
+        n = os_read(g->crc_f, piece, sizeof piece);
+        if (n > 0) {
+            g->crc = gus_crc32(g->crc, piece, (u16)n);
+            g->size += (u32)n;
+        }
+    } while (n > 0 && os_ticks() - from < GD_BREATH_MS);
+    if (n <= 0)
+        sum_end(g);
     g->crc_ok = n == 0;
-    return n;
+    return n < 0 ? n : GE_OK;
 }
 
 /* Opens the file for a first copy: the one that is open stays as it is when another
@@ -508,25 +596,20 @@ static int measure(GdDoc *g, OsFile f)
 static int begin_copy(GdDoc *g, GdChan *k)
 {
     const LkOpen *o = &k->open;
-    int rc = GE_OK;
 
     k->copy = os_open(doc_path(g->d), OS_RD);
     if (k->copy < 0)
         return k->copy;
-    if (!g->crc_ok)
-        rc = measure(g, k->copy);
-    if (rc == GE_OK) {
-        k->size = g->size;
-        k->crc = g->crc;
-        k->rev = g->saved_rev;
-        if ((o->flags & LK_OPEN_PART) && o->copy_rev == k->rev &&
-            o->copy_crc == k->crc && o->offset <= k->size)
-            k->at = o->offset;
-        rc = os_seek(k->copy, (i32)k->at, OS_SEEK_SET) < 0 ? GE_IO : GE_OK;
-    }
-    if (rc != GE_OK)
-        no_copy(k);
-    return rc;
+    k->size = g->size;
+    k->crc = g->crc;
+    k->rev = g->saved_rev;
+    if ((o->flags & LK_OPEN_PART) && o->copy_rev == k->rev &&
+        o->copy_crc == k->crc && o->offset <= k->size)
+        k->at = o->offset;
+    if (os_seek(k->copy, (i32)k->at, OS_SEEK_SET) >= 0)
+        return GE_OK;
+    no_copy(k);
+    return GE_IO;
 }
 
 /* Whether all that a replica has is here, too. */
@@ -657,6 +740,10 @@ static void opening(GdLink *l, int channel)
         if (rc == GE_OK && doc_srv_rev(g->s) - g->saved_rev > GD_COPY_OLD &&
             g->saving)
             return;
+        if (rc == GE_OK && !g->crc_ok)
+            rc = sum_some(g);
+        if (rc == GE_OK && !g->crc_ok)
+            return;                     /* work() goes on with it */
         if (rc == GE_OK)
             rc = begin_copy(g, k);
     }
@@ -669,46 +756,127 @@ static void opening(GdLink *l, int channel)
     send_opened(l, channel);
 }
 
-void gd_doc_open(GdLink *l, int channel, const LkOpen *o)
+/* The document is there; or rc says why not. */
+static void admit(GdLink *l, int channel, GdDoc *g, int rc)
 {
-    GdDoc *g = NULL;
-    GdChan *k = (GdChan *)mem_pcalloc(sizeof *k);
-    int rc = k != NULL ? GE_OK : GE_NOMEM, slot = 0;
+    GdChan *k = l->ch[channel];
+    int slot = 0;
 
-    if (rc == GE_OK && (o->flags & LK_OPEN_PUT))
-        rc = GE_UNSUPPORTED;            /* step L11 */
-    if (rc == GE_OK)
-        rc = get_doc(o->doc, &g);
+    if (rc == GE_OK && g->dead)
+        rc = g->dead;
     if (rc == GE_OK) {
-        slot = take_slot(g, l, o, &k->then);
+        slot = take_slot(g, l, &k->open, &k->then);
         rc = slot < 0 ? slot : GE_OK;
     }
+    if (rc == GE_OK && g->unkept)
+        rc = gd_keep_write(g, 1);
     if (rc != GE_OK) {
-        mem_pfree(k);
+        gd_chan_free(l, channel);
         refuse(l, channel, rc);
         return;
     }
+    k->slot = (u8)slot;
+    k->doc = g;
+    g->slot[slot].link = l;
+    g->slot[slot].channel = (u8)channel;
+    g->here++;
+    opening(l, channel);
+}
+
+void gd_doc_open(GdLink *l, int channel, const LkOpen *o)
+{
+    GdDoc *g;
+    GdChan *k = (GdChan *)mem_pcalloc(sizeof *k);
+
+    if (k == NULL || (o->flags & LK_OPEN_PUT)) {    /* PUT: step L11 */
+        mem_pfree(k);
+        refuse(l, channel, k == NULL ? GE_NOMEM : GE_UNSUPPORTED);
+        return;
+    }
+    k->state = GD_C_LOAD;
     k->copy = -1;
     k->open = *o;
     k->window = o->window;
-    k->slot = (u8)slot;
-    k->doc = g;
     /* Roles are step L11's: everybody edits, or reads if he says so. */
     k->role = (u8)((o->flags & LK_OPEN_READ) ? 1 :
                    (l->flags & LK_AUTH_ADMIN) ? 4 : 3);
     l->ch[channel] = k;
-    g->slot[slot].link = l;
-    g->slot[slot].channel = (u8)channel;
-    g->here++;
     lk_reader_open(&l->rd, channel, 1);
-    opening(l, channel);
+    g = in_memory(o->doc);
+    if (g != NULL)
+        admit(l, channel, g, GE_OK);
+}
+
+/* Somebody who waits for a document to be loaded, from link *i and channel *c on; no: for
+ * this one, or 0. */
+static GdChan *loads_next(int *i, int *c, u32 no)
+{
+    const GdLink *l;
+    GdChan *k;
+
+    for (; *i < GD_LINKS_MAX; ++*i, *c = 1) {
+        l = gd_links[*i];
+        for (; l != NULL && !l->broken && *c < LK_CHANNELS; ++*c) {
+            k = l->ch[*c];
+            if (k != NULL && k->state == GD_C_LOAD && (no == 0 || k->open.doc == no))
+                return k;
+        }
+    }
+    return NULL;
+}
+
+int gd_docs_load(void)
+{
+    static u8 next;             /* the links take turns */
+    GdDoc *g = NULL;
+    GdChan *k;
+    u32 no;
+    int i = next, c = 1, rc;
+
+    k = loads_next(&i, &c, 0);
+    if (k == NULL) {
+        i = 0;
+        c = 1;
+        k = loads_next(&i, &c, 0);
+    }
+    if (k == NULL)
+        return 0;
+    next = (u8)((i + 1) % GD_LINKS_MAX);
+    no = k->open.doc;
+    /* Links can end while this goes on, and others come. */
+    rc = get_doc(no, &g);
+    for (i = 0, c = 1; rc != GE_CANCEL && loads_next(&i, &c, no) != NULL; c++)
+        admit(gd_links[i], c, g, rc);
+    return 1;
+}
+
+/* Who waits for that gets a sign of life. */
+static void loads_tell(u32 now)
+{
+    static u32 told_at;
+    LkMsg m;
+    const GdChan *k;
+    int i = 0, c = 1;
+
+    if (!passed(now, told_at, GD_TELL_MS))
+        return;
+    told_at = now;
+    for (; (k = loads_next(&i, &c, 0)) != NULL; c++) {
+        memset(&m, 0, sizeof m);
+        m.kind = LK_PROGRESS;
+        m.channel = (u8)c;
+        m.u.progress.done = k->open.doc == loading.no ? loading.part : 0;
+        m.u.progress.of = 1000;
+        gd_send(gd_links[i], &m, NULL);
+    }
 }
 
 /* Those who wait for the file: it is there, or it cannot be written; or how far it
  * is. */
 static void wake(GdDoc *g, u32 now)
 {
-    const int tell = g->saving && passed(now, g->told_at, GD_TELL_MS);
+    const int busy = g->saving || g->crc_f >= 0;
+    const int tell = busy && passed(now, g->told_at, GD_TELL_MS);
     GdSlot *s;
     LkMsg m;
     int i;
@@ -717,7 +885,7 @@ static void wake(GdDoc *g, u32 now)
         s = &g->slot[i];
         if (s->link == NULL || s->link->ch[s->channel]->state != GD_C_WAIT)
             continue;
-        if (!g->saving) {
+        if (!busy) {
             if (doc_save_error(g->d) != GE_OK)
                 shut(s->link, s->channel, doc_save_error(g->d));
             else
@@ -727,6 +895,8 @@ static void wake(GdDoc *g, u32 now)
             m.kind = LK_PROGRESS;
             m.channel = s->channel;
             doc_srv_saving(g->s, &m.u.progress.done, &m.u.progress.of);
+            if (!g->saving)
+                m.u.progress.done = GUS_MIN(g->size, m.u.progress.of);
             gd_send(s->link, &m, NULL);
         }
     }
@@ -773,7 +943,9 @@ int gd_doc_msg(GdLink *l, int channel, const LkMsg *m)
         gd_chan_free(l, channel);
         return GE_OK;
     }
-    if (k->state == GD_C_SHUT || k->doc->dead)
+    if (k->state == GD_C_LOAD && m->kind != LK_WINDOW)
+        return GE_FORMAT;
+    if (k->state == GD_C_SHUT || (k->doc != NULL && k->doc->dead))
         return GE_OK;
     switch (m->kind) {
     case LK_OPEN:
@@ -898,7 +1070,7 @@ static void check(GdDoc *g, u32 now)
 
     doc_srv_check(g->s);
     took = os_ticks() - now;
-    g->slow = took > GD_SLOW_SUM;
+    g->slow = (u8)(took > GD_HELD_SUM ? 2 : took > GD_SLOW_SUM);
     g->check_at = now;
     g->check_rev = doc_srv_rev(g->s);
 }
@@ -923,17 +1095,24 @@ static int work(GdDoc *g, u32 now, int idle, u32 *left)
         sooner(left, now, g->dirty_at, sync);
     }
     if (g->here > 0 && rev != g->check_rev) {
-        if (passed(now, g->batch_at, GD_QUIET_MS) ||
+        if ((g->slow < 2 && passed(now, g->batch_at, GD_QUIET_MS)) ||
             passed(now, g->check_at, often)) {
             check(g, now);
             return 1;
         }
-        sooner(left, now, g->batch_at, GD_QUIET_MS);
+        if (g->slow < 2)
+            sooner(left, now, g->batch_at, GD_QUIET_MS);
         sooner(left, now, g->check_at, often);
     }
     settle(g);
+    if (g->crc_f >= 0) {
+        if (sum_some(g) != GE_OK)
+            g->crc_ok = 0;
+        wake(g, now);
+        return 1;
+    }
     if (g->saving) {
-        if (!idle && g->waiting == 0) {
+        if (!idle && g->waiting == 0 && !passed(now, g->step_at, GD_STEP_MS)) {
             *left = 0;
             return 0;
         }
@@ -969,6 +1148,18 @@ static int work(GdDoc *g, u32 now, int idle, u32 *left)
     if (g->waiting > 0 && !g->saving)
         wake(g, now);
     if (g->keep && (i32)(now - g->keep_at) >= 0) {
+        /* Each of these takes the disk a while: one in a turn. */
+        if (g->dirty) {
+            g->dirty = doc_flush(g->d) != GE_OK;
+            g->dirty_at = now;
+            if (!g->dirty)
+                return 1;
+        }
+        if (g->places_new) {
+            gd_places_sync(g);
+            g->places_new = 0;
+            return 1;
+        }
         g->keep_at = now + GD_CHECK_MS;
         rc = gd_keep_write(g, 1);
         g->keep = rc != GE_OK;
@@ -997,6 +1188,8 @@ u32 gd_docs_work(u32 now, int idle)
     u32 left = OS_NET_EVER;
     u16 i, k;
 
+    if (loading.no != 0)
+        loads_tell(now);
     /* Those that are in use have grown. */
     while (mem_avail() < reserve() / 2 && make_room(NULL))
         ;

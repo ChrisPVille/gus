@@ -246,12 +246,34 @@ typedef struct DocSrvHost {
      * 1, 0 if it does without the notes, GE_TOOBIG (lk_remote_fits()). A batch that
      * does not is refused. NULL: everything does. */
     int (*fits)(void *ctx, u16 ops, u16 names, u16 notes);
+    /* A place that doc_srv_places() would tell, of a revision up to *rev: GE_OK. NULL, or
+     * an error: the journal is read from its beginning for that. */
+    int (*place)(void *ctx, u32 *rev, u32 *off);
 } DocSrvHost;
 
 /* Serves an open document as revision rev. It is not to be changed by others
  * after that. Nothing is known of what came before: see doc_srv_resume(). */
 int doc_srv_open(DocSrv **out, Doc *d, const DocSrvHost *host, void *ctx,
                  u32 rev);
+/* What is known of the journal of a document that was served before. Both are offsets,
+ * 0: not known. */
+typedef struct DocSrvFrom {
+    u32 off;                    /* an entry begins here, and the file was written there or
+                                 * later */
+    u32 names;                  /* doc_srv_names() of then */
+} DocSrvFrom;
+/* doc_open() for that: the journal is read from there on and not from its beginning,
+ * unless that is no such place. The function of doc_progress_set() is called often
+ * enough to do something else meanwhile (doc_apart()). */
+int doc_srv_load(Doc **out, const DocType *type, const char *path,
+                 const DocSrvFrom *from, DocOpenInfo *info);
+/* From there on the journal has all names that its operations can use, with the numbers
+ * that hold everywhere in it. */
+u32 doc_srv_names(const Doc *d);
+/* From within that function: 1: other documents can be used, but none can be opened;
+ * 0: back to what is being loaded, without fail. GE_NOMEM: it cannot be. */
+int doc_apart(int on);
+void doc_apart_end(void);               /* gives its memory back */
 /* What is known of a client from before, by his number. */
 typedef struct DocSrvSlot {
     const char *name;           /* NULL: nobody has this number */
@@ -262,8 +284,9 @@ typedef struct DocSrvSlot {
 } DocSrvSlot;
 /* The same for a document that was served before: what is known comes back from its
  * journal, from offset from_off on, where revision from_rev begins, or the numbering
- * with from_rev: a place that doc_srv_places() or doc_srv_off() has told, and not later than
- * the state that slot has. A batch that is not complete at its end was cut off by doc_open().
+ * with from_rev: a place that doc_srv_places() or doc_srv_off() has told; or where
+ * doc_srv_end() was when from_rev was the last one. Not later than the state that slot has.
+ * doc_srv_oldest() is from_rev then: the journal has the others. A batch that is not complete at its end was cut off by doc_open().
  * Nothing is written. GE_FORMAT: that is no such place, or there are changes that no client has
  * made; nothing was changed. */
 int doc_srv_resume(DocSrv **out, Doc *d, const DocSrvHost *host, void *ctx,
@@ -302,6 +325,8 @@ u32 doc_srv_off(const DocSrv *s, u32 rev);
 u32 doc_srv_end(const DocSrv *s);
 /* The revision that the saved file is. GE_NOTFOUND: older than doc_srv_oldest(). */
 int doc_srv_filed(const DocSrv *s, u32 *rev);
+/* The same of the one that is being written in steps. */
+int doc_srv_pointed(const DocSrv *s, u32 *rev);
 /* How far a file is that is being written in steps, in bytes; of: about. */
 void doc_srv_saving(const DocSrv *s, u32 *done, u32 *of);
 

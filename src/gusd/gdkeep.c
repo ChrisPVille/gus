@@ -13,7 +13,8 @@
 
 static int keep_path(const GdDoc *g, char *buf, char which)
 {
-    const int rc = os_path_sidecar(buf, GUS_PATH_MAX, doc_path(g->d), 'j');
+    const int rc = os_path_sidecar(buf, GUS_PATH_MAX,
+                                   g->d != NULL ? doc_path(g->d) : g->file, 'j');
 
     if (rc == GE_OK)
         buf[strlen(buf) - 1] = which;       /* .gj: .gm, .gx */
@@ -96,7 +97,7 @@ static int read_line(GdDoc *g, const char *w, char *p, DocSrvSlot *slot, GdKept 
         return k->good;
     }
     if (strcmp(w, "type") == 0)
-        return strcmp(p, doc_type(g->d)->name) == 0;
+        return strcmp(p, g->type->name) == 0;
     if (strcmp(w, "epoch") == 0)
         return number(&p, 10, &g->epoch) && g->epoch > 0;
     if (strcmp(w, "open") == 0) {
@@ -107,6 +108,8 @@ static int read_line(GdDoc *g, const char *w, char *p, DocSrvSlot *slot, GdKept 
     }
     if (strcmp(w, "saved") == 0)
         return numbers(&p, 2, k->saved);
+    if (strcmp(w, "names") == 0)
+        return number(&p, 10, &k->names);
     if (strcmp(w, "fork") == 0) {
         if (g->nforks == GD_FORKS || !numbers(&p, 2, v))
             return 0;
@@ -161,7 +164,7 @@ int gd_keep_write(GdDoc *g, int open)
         return rc;
     (void)gus_fmt(line, sizeof line,
                   "%%gus shared 1\nid %lu\ntype %s\nepoch %lu\n",
-                  (unsigned long)g->no, doc_type(g->d)->name,
+                  (unsigned long)g->no, g->type->name,
                   (unsigned long)g->epoch);
     io_puts(w, line);
     for (i = 0; i < g->nforks; i++) {
@@ -170,8 +173,9 @@ int gd_keep_write(GdDoc *g, int open)
                       (unsigned long)g->fork[i].rev);
         io_puts(w, line);
     }
-    (void)gus_fmt(line, sizeof line, "open %d\nsaved %lu %lu\n", open,
-                  (unsigned long)g->saved_rev, (unsigned long)g->saved_off);
+    (void)gus_fmt(line, sizeof line, "open %d\nsaved %lu %lu\nnames %lu\n",
+                  open, (unsigned long)g->saved_rev, (unsigned long)g->saved_off,
+                  (unsigned long)doc_srv_names(g->d));
     io_puts(w, line);
     for (i = 0; i < DOC_SRV_CLIENTS; i++) {
         s = &g->slot[i];
@@ -184,7 +188,10 @@ int gd_keep_write(GdDoc *g, int open)
                       (unsigned long)s->seen, (unsigned long)k.since);
         io_puts(w, line);
     }
-    return gd_put_end();
+    rc = gd_put_end();
+    if (rc == GE_OK)
+        g->unkept = 0;
+    return rc;
 }
 
 /* ================= .gx ================= */
@@ -225,6 +232,7 @@ int gd_places_make(GdDoc *g)
     if (f < 0)
         return f;
     rc = doc_srv_places(g->d, GD_EVERY, tell_place, &f);
+    g->places_new = 1;
     os_close(f);
     return rc;
 }
@@ -282,8 +290,25 @@ int gd_places_keep(GdDoc *g, int cut)
         g->places = n < 0 ? 0 : GUS_MIN((u32)n / 8, last + 1);
     for (; rc == GE_OK && g->places <= last; g->places++) {
         off = doc_srv_off(g->s, g->places * GD_EVERY);
+        g->places_new = 1;
         rc = off != 0 ? put_place(f, g->places * GD_EVERY, off) : GE_NOTFOUND;
     }
     os_close(f);
     return rc;
+}
+
+/* After a power cut the places up to the saved revision are there; those after it are
+ * found again when the document is loaded. */
+void gd_places_sync(GdDoc *g)
+{
+    char path[GUS_PATH_MAX];
+    OsFile f = -1;
+
+    if (g->places_new && keep_path(g, path, 'x') == GE_OK)
+        f = os_open(path, OS_RDWR);
+    if (f < 0)
+        return;
+    if (os_sync(f) == GE_OK)
+        g->places_new = 0;
+    os_close(f);
 }

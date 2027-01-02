@@ -196,10 +196,49 @@ static void part(void)
             gd_link_free(gd_links[i]);
 }
 
+/* One turn, which waits at most so long. Returns the time until the next. */
+static u32 turn(u32 ms)
+{
+    u32 left, now;
+    int i, busy, sig, fed;
+
+    busy = wait(ms, 1);
+    gd_turn++;
+    sig = caught ? os_srv_caught() : 0;
+    if (sig & OS_SRV_STOP)
+        gd_stop = 1;
+    if (gd_stop)
+        return 0;
+    if (sig & OS_SRV_AGAIN)
+        again();
+    for (i = 0; i < GD_LINKS_MAX; i++)
+        if (gd_links[i] != NULL && (gd_links[i]->got & OS_NET_READ))
+            gd_link_read(gd_links[i]);
+    gd_docs_keep();
+    now = os_ticks();
+    left = link_times(now);
+    send_all();
+    fed = 0;
+    for (i = 0; i < GD_LINKS_MAX; i++)
+        if (gd_links[i] != NULL)
+            fed |= gd_doc_feed(gd_links[i]);
+    now = gd_docs_work(now, !busy && !fed);
+    left = fed ? 0 : GUS_MIN(left, now);
+    send_all();
+    sweep();
+    return left;
+}
+
+int gd_serve_turn(void)
+{
+    (void)turn(0);
+    return gd_stop;
+}
+
 int gd_serve(int shown)
 {
-    u32 left = 0, now;
-    int i, busy, sig, fed, rc;
+    u32 left = 0;
+    int rc;
 
     gd_log_open(shown);
     ca_func_add();                      /* fm_code_version() counts it */
@@ -215,29 +254,11 @@ int gd_serve(int shown)
     if (rc == GE_OK)
         gd_log("gusd %s \"%s\" serves %u documents", GUS_VERSION_STR, gd.set.name,
                gd.nentries);
+    doc_progress_set(gd_docs_breathe);
     while (rc == GE_OK && !gd_stop) {
-        busy = wait(left, 1);
-        gd_turn++;
-        sig = caught ? os_srv_caught() : 0;
-        if (sig & OS_SRV_STOP)
-            break;
-        if (sig & OS_SRV_AGAIN)
-            again();
-        for (i = 0; i < GD_LINKS_MAX; i++)
-            if (gd_links[i] != NULL && (gd_links[i]->got & OS_NET_READ))
-                gd_link_read(gd_links[i]);
-        gd_docs_keep();
-        now = os_ticks();
-        left = link_times(now);
-        send_all();
-        fed = 0;
-        for (i = 0; i < GD_LINKS_MAX; i++)
-            if (gd_links[i] != NULL)
-                fed |= gd_doc_feed(gd_links[i]);
-        now = gd_docs_work(now, !busy && !fed);
-        left = fed ? 0 : GUS_MIN(left, now);
-        send_all();
-        sweep();
+        left = turn(left);
+        if (!gd_stop && gd_docs_load())
+            left = 0;
     }
     if (rc == GE_OK) {
         gd_log("stopping");

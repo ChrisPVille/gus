@@ -325,7 +325,7 @@ static int xf_sv_fits(void *ctx, u16 ops, u16 names, u16 notes)
     return xf_fits == NULL ? 1 : xf_fits(ops, names, notes);
 }
 
-static const DocSrvHost xf_sv_host = { xf_sv_send, xf_sv_may, xf_sv_fits };
+static const DocSrvHost xf_sv_host = { xf_sv_send, xf_sv_may, xf_sv_fits, NULL };
 
 /* ================= a session ================= */
 

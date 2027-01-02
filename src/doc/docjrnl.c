@@ -477,6 +477,14 @@ int jr_skim(JrReader *jr, JrEntry *e)
     return next(jr, e, PLACE);
 }
 
+int jr_pass(JrReader *jr, JrEntry *e)
+{
+    const IoRd *r = &jr->r;
+
+    return r->len - r->pos > 4 && r->data[r->pos + 2] == JR_OP ? jr_skim(jr, e)
+                                                               : jr_brief(jr, e);
+}
+
 int jr_get_state(const JrEntry *e, JrState *s)
 {
     const u8 *p = e->data + JR_ID, *end = e->data + e->n;

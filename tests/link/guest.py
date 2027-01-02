@@ -183,7 +183,7 @@ def main(build, args):
     for store in "old100", "old1000":
         for kind, name, _, _ in RUNS:
             part = out.split("LOAD %s 1 write" % store)[-1].split("LOAD %s 2 records" % store)
-            was = re.findall(r"%s: loaded in (\d+) ms, revision (\d+)" % re.escape(name), part[0] + part[-1][:3000])
+            was = re.findall(r"%s: loaded in (\d+) ms, others waited (\d+) ms at most, revision (\d+)" % re.escape(name), part[0] + part[-1][:3000])
             if len(was) < 2:
                 bad = True
                 print("FAIL loading %s of %s on the CMMC-68: %s" % (name, store, was))

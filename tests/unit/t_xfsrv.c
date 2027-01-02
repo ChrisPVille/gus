@@ -137,15 +137,27 @@ static void t_no_resume(void)
     was = xf_s;
 #define TRY(rev, off) CHECK_EQ(doc_srv_resume(&xf_s, xf_d, &xf_sv_host, NULL, \
                                               rev, off, slots, 3), GE_FORMAT)
-    TRY(0, first);
+    TRY(3, first);
     TRY(2, first);
     TRY(1, first + 1);
     TRY(1, first - 1);
     TRY(0, 0);
-    TRY(0, end);
-    TRY(0, end + 100);
+    TRY(2, end + 100);
 #undef TRY
     CHECK(xf_s == was && doc_journal_end(xf_d) == end);
+    /* Where the next one begins is a place, too, also if there is none. */
+    CHECK_EQ(doc_srv_resume(&xf_s, xf_d, &xf_sv_host, NULL, 0, first, slots, 3),
+             GE_OK);
+    CHECK_EQ(doc_srv_rev(xf_s), 2);
+    CHECK_EQ(doc_srv_oldest(xf_s), 0);
+    doc_srv_close(xf_s);
+    CHECK_EQ(doc_srv_resume(&xf_s, xf_d, &xf_sv_host, NULL, 2, end, slots, 3),
+             GE_OK);
+    CHECK_EQ(doc_srv_rev(xf_s), 2);
+    CHECK_EQ(doc_srv_oldest(xf_s), 2);
+    CHECK_EQ(doc_srv_seq(xf_s, 1), slots[1].seq);
+    doc_srv_close(xf_s);
+    xf_s = NULL;
     doc_close(xf_d);
     /* Somebody has changed it without a server. */
     srv_path(path, 0);

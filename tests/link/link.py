@@ -486,8 +486,11 @@ def behind(leg):
     leg.base("write", 3, "one.gw")
     leg.start()
     bots = [leg.bot("mark", leg.store, "one.gw", i, 2300, 20) for i in range(2)]
-    for secs in 1, 3:
-        leg.server.pump(secs / 2)
+    journal = leg.doc(".one.gw.gj")
+    # One after about 60 batches, one after 160: it is saved after 128 if somebody waits
+    # for that, else after 200.
+    for secs, size in (1, 4000), (3, 10000):
+        leg.server.pump(20, lambda: os.path.exists(journal) and os.path.getsize(journal) > size)
         bots.append(leg.bot("keep", leg.store, "one.gw", "write", 1, secs + 1, secs + 1, 0, 0))
     leg.ended(bots)
     for secs in 1, 3:

@@ -21,6 +21,9 @@
  *         Who is told that his copy has what was lost (4.5) puts it aside, as N-NAME
  *   linkbot mark STORE NAME FIRST N MS   FIRST puts N words into a text, one each MS, and
  *         prints each that the server has acknowledged; ends well if the server stops
+ *   linkbot load STORE NAME [MS]  opens NAME while another link asks for an answer all the
+ *         time: how long the opening takes, and how long that link waits at the most.
+ *         MS: what it may wait
  *   linkbot steps STORE FILE             what the lines of FILE say: see steps()
  *
  * In `fuzz` and `play` the calls of docserv.c that t_xf.h makes go over the line: the
@@ -1622,6 +1625,53 @@ static int steps(const char *path)
 
 /* ================= what a store needs ================= */
 
+static int load_run(const char *name, u32 most)
+{
+    Bot *t = &bots[0], *o = &bots[1];
+    const u32 no = find_entry(name);
+    u32 begun, asked = 0, now, longest = 0, total = 0, n = 0, was = 0;
+    LkMsg m;
+
+    if (login(0, "ann", "pw-ann") != GE_OK || login(1, "bob", "pw-bob") != GE_OK) {
+        fail("cannot log in", 0, 0);
+        return 1;
+    }
+    memset(&m, 0, sizeof m);
+    m.kind = LK_OPEN;
+    m.channel = 1;
+    m.u.open.doc = no;
+    m.u.open.flags = LK_OPEN_NEW;
+    lk_reader_open(&t->rd, 1, 1);
+    t->opening = 1;
+    begun = os_ticks();
+    post(0, &m);
+    while (t->net >= 0 && o->net >= 0 && os_ticks() - begun < 10 * PATIENCE) {
+        if (asked == 0 || (o->pongs == n && os_ticks() - asked >= 250)) {
+            n = o->pongs + 1;
+            asked = os_ticks();
+            post_kind(1, LK_PING, 0);
+        }
+        now = os_ticks() - asked;
+        (void)pump(o->pongs == n && now < 250 ? 250 - now : 1000);
+        now = os_ticks();
+        if (o->pongs == n && n != was) {
+            longest = GUS_MAX(longest, now - asked);
+            was = n;
+        }
+        if (t->openeds > 0 && total == 0)
+            total = now - begun;
+        if (total != 0 && o->pongs == n)
+            break;
+    }
+    if (t->openeds == 0 || t->opened.status != 0)
+        fail("it was not opened", 0, t->openeds ? t->opened.status : t->bye);
+    printf("OPENED %s in %lu ms, another waited %lu ms, %lu PROGRESS\n", name,
+           (unsigned long)total, (unsigned long)longest, (unsigned long)t->told);
+    if (most != 0 && longest > most)
+        fail("the server was busy for too long", 1, (long)longest);
+    return link_fails != 0;
+}
+
 static int add_users(int n, char **v)
 {
     char path[GUS_PATH_MAX], *p;
@@ -1800,6 +1850,8 @@ int main(int argc, char **argv)
     } else if (strcmp(how, "mark") == 0 && argc == 7) {
         entry = find_entry(argv[3]);
         rc = mark_run(atoi(argv[4]), atoi(argv[5]), (u32)atol(argv[6]));
+    } else if (strcmp(how, "load") == 0 && (argc == 4 || argc == 5)) {
+        rc = load_run(argv[3], argc == 5 ? (u32)atol(argv[4]) : 0);
     } else if (strcmp(how, "steps") == 0 && argc == 4) {
         rc = steps(argv[3]);
     } else {

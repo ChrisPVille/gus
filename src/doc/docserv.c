@@ -37,7 +37,7 @@ struct DocSrv {
     Past *past;                 /* of revision r at r % DOC_SRV_BACK */
     u32 npast;                  /* revisions that are there, up to rev */
     u32 base, base_off;         /* the first revision known, and where its entry is; */
-    u8 begun;                   /* the numbering began with that one */
+    u8 begun;                   /* that is where the next one begins, not it */
     DocOps mem;                 /* the operations of the last in_mem of them, one
                                  * batch after the other, as they were applied;
                                  * in front of them some that are out of use */
@@ -235,17 +235,28 @@ u32 doc_srv_end(const DocSrv *s)
     return doc_journal_end(s->d);
 }
 
-int doc_srv_filed(const DocSrv *s, u32 *rev)
+/* The last revision that begins before off. */
+static int rev_before(const DocSrv *s, u32 off, u32 *rev)
 {
     u32 r;
 
     for (r = s->rev; s->rev - r < s->npast; r--)
-        if (past_of(s, r)->off < s->d->snap_end)
+        if (past_of(s, r)->off < off)
             break;
     *rev = r;
     /* Where the numbering began the file was written. */
     return s->rev - r < s->npast || (s->begun && r == s->base) ? GE_OK
                                                                : GE_NOTFOUND;
+}
+
+int doc_srv_filed(const DocSrv *s, u32 *rev)
+{
+    return rev_before(s, s->d->snap_end, rev);
+}
+
+int doc_srv_pointed(const DocSrv *s, u32 *rev)
+{
+    return s->d->point != 0 ? rev_before(s, s->d->point, rev) : GE_NOTFOUND;
 }
 
 void doc_srv_saving(const DocSrv *s, u32 *done, u32 *of)
@@ -255,6 +266,54 @@ void doc_srv_saving(const DocSrv *s, u32 *done, u32 *of)
     *of = s->d->file.size + s->d->file.size / 8 + 1;
     *done = job != NULL && job->step >= JS_STEP
                 ? GUS_MIN(io_wr_tell(&job->w), *of) : 0;
+}
+
+/* ================= loading ================= */
+
+int doc_srv_load(Doc **out, const DocType *type, const char *path,
+                 const DocSrvFrom *from, DocOpenInfo *info)
+{
+    int rc;
+
+    doc_from = from;
+    rc = doc_open(out, type, path, 0, info);
+    doc_from = NULL;
+    return rc;
+}
+
+u32 doc_srv_names(const Doc *d)
+{
+    return d->names_at != 0 ? d->names_at : doc_journal_end(d);
+}
+
+/* The buffers of who is interrupted stay as they are: there is a second set. */
+static DocBufs *others;
+
+int doc_apart(int on)
+{
+    DocBufs *b = others;
+
+    if (b == NULL && !on)
+        return GE_OK;
+    if (b == NULL) {
+        b = (DocBufs *)mem_palloc(sizeof *b);
+        if (b == NULL)
+            return GE_NOMEM;
+        b->op = b->small;
+        b->op_size = OP_SMALL;
+    }
+    others = doc_bufs;
+    doc_bufs = b;
+    jr_forget();                        /* each has journals that the other changed */
+    return GE_OK;
+}
+
+void doc_apart_end(void)
+{
+    if (others != NULL && others->op != others->small)
+        mem_pfree(others->op);
+    mem_pfree(others);
+    others = NULL;
 }
 
 /* ================= the server's entries in a journal ================= */
@@ -269,11 +328,9 @@ typedef struct Said {
  * they are passed over. *what is 0 if it is no SERVER entry. */
 static int next_said(JrReader *jr, JrEntry *e, Said *a)
 {
-    const IoRd *r = &jr->r;
-    const u8 *p = r->data + r->pos, *end;
-    int k = 1, rc;
+    const u8 *p, *end;
+    int k = 1, rc = jr_pass(jr, e);
 
-    rc = r->len - r->pos > 4 && p[2] == JR_OP ? jr_skim(jr, e) : jr_brief(jr, e);
     memset(a, 0, sizeof *a);
     if (rc != GE_OK || e->kind != JR_SERVER || e->n == 0)
         return rc;
@@ -291,7 +348,7 @@ static int read_from(Doc *d, JrReader *jr, u32 off)
 {
     int rc = jr_write(&d->j);
 
-    if (rc == GE_OK && off >= d->j.size)
+    if (rc == GE_OK && off > d->j.size)
         rc = GE_FORMAT;
     if (rc == GE_OK)
         rc = jr_rd_open(jr, d->j.f, off, d->j.size);
@@ -307,12 +364,15 @@ int doc_srv_places(Doc *d, u16 every, int (*tell)(void *ctx, u32 rev, u32 off),
     JrHead h;
     Said a;
     u32 rev = 0, half = 0;
+    u16 n = 0;
     int rc, begun = 0;
 
     rc = read_from(d, &jr, 0);
     if (rc == GE_OK)
         rc = jr_rd_header(&jr, &h);
     while (rc == GE_OK && (rc = next_said(&jr, &e, &a)) == GE_OK) {
+        if ((++n & 15) == 0 && doc_say(DOC_P_OPEN, e.off, d->j.size))
+            return GE_CANCEL;
         if (a.what == JRS_REV) {
             half = e.off;
         } else if (a.what == JRS_CLEAN && a.v[0] == 0 && (!begun || rev != 0)) {
@@ -1102,9 +1162,15 @@ static int older(const DocSrv *s, Older *o)
     JrReader jr;
     JrEntry e;
     Said a;
-    int rc = o->at != 0 ? GE_OK : doc_srv_places(s->d, 1, older_at, o);
+    u32 rev = o->rev;
+    int rc = GE_OK;
 
     memset(&o->p, 0, sizeof o->p);
+    if (o->at == 0 && (s->host->place == NULL ||
+                       s->host->place(s->ctx, &rev, &o->at) != GE_OK)) {
+        o->at = 0;
+        rc = doc_srv_places(s->d, 1, older_at, o);
+    }
     if (rc == GE_OK && o->at == 0)
         return GE_NOTFOUND;
     if (rc == GE_OK)
@@ -1114,7 +1180,9 @@ static int older(const DocSrv *s, Older *o)
             o->p.off = e.off;           /* of several only the last was taken */
         if (a.what != JRS_BATCH)
             continue;
-        if (a.v[2] != o->rev || a.v[0] >= DOC_SRV_CLIENTS)
+        if (a.v[2] < o->rev)
+            continue;                   /* the place was an earlier one */
+        if (a.v[2] > o->rev || a.v[0] >= DOC_SRV_CLIENTS)
             return GE_NOTFOUND;
         o->p.from = (i16)a.v[0];
         o->p.seq = a.v[1];
@@ -1231,24 +1299,29 @@ static int read_past(DocSrv *s, u32 rev, u32 off)
     JrEntry e;
     Said a;
     u32 half = 0;               /* where one begins that has not ended yet */
+    u16 n = 0;
     int back = 0, rc = read_from(s->d, &jr, off);
 
     if (rc == GE_OK)
         rc = next_said(&jr, &e, &a);
-    /* The place itself: the numbering or a batch begins here. */
-    if (rc == GE_OK && (a.v[0] != rev || a.n != 1 ||
-                        (a.what != JRS_CLEAN && a.what != JRS_REV)))
-        rc = GE_FORMAT;
-    if (rc != GE_OK)
-        return rc == GE_EOF ? GE_FORMAT : rc;
+    /* The place itself: the numbering or a batch begins here, or what comes after it. */
+    while (rc == GE_OK && a.what == 0 && e.kind != JR_OP)
+        rc = next_said(&jr, &e, &a);
     s->rev = s->base = rev;
     s->base_off = off;
-    s->begun = a.what == JRS_CLEAN;
-    if (!s->begun) {
+    s->begun = rc == GE_EOF || a.what == JRS_CLEAN || a.v[0] == rev + 1;
+    if (rc == GE_OK && (a.n != 1 || (a.what != JRS_REV && a.what != JRS_CLEAN) ||
+                        (a.v[0] != rev && !(s->begun && a.what == JRS_REV))))
+        rc = GE_FORMAT;
+    if (rc != GE_OK)
+        return rc == GE_EOF ? GE_OK : rc;
+    if (!s->begun)
         s->rev--;
-        half = off;
-    }
+    if (a.what == JRS_REV)
+        half = e.off;
     while (rc == GE_OK && (rc = next_said(&jr, &e, &a)) == GE_OK) {
+        if ((++n & 15) == 0 && doc_say(DOC_P_REPLAY, e.off - off, s->d->j.size - off))
+            return GE_CANCEL;
         if (e.kind == JR_OP && half == 0)
             rc = GE_FORMAT;             /* who has made this? */
         if (e.kind != JR_SERVER)
