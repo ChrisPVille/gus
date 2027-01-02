@@ -1,5 +1,5 @@
 /* edtag.c -- Show Marks: the tags of the formatting in the text
- * (docs/phase2a/lastline.md, section 13).
+ * (docs/phase2a/lastline.md, section 8).
  *
  * A tag stands where the formatting changes and names what holds from there
  * on: "b", "bi", "su", or "/" for none. Each line begins without, so that one
