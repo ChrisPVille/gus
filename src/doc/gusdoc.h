@@ -373,6 +373,17 @@ int doc_unsaved_path(char *buf, u16 size, const char *name);
 /* Removes one for good. GE_LOCKED: a session has it. */
 int doc_unsaved_drop(const char *name);
 
+/* ---- the remote back end (docrem.h) ----
+ * Is told of documents that have a link file beside them (os_path_sidecar(), 'k') and
+ * are open for writing. NULL, as in every program without the link code: nobody is, and
+ * nothing looks for one. */
+typedef struct DocRemote {
+    void (*opened)(Doc *d);     /* at the end of doc_open() */
+    /* Before it closes; only of those with doc_share(). drop: doc_discard(). */
+    void (*closing)(Doc *d, int drop);
+} DocRemote;
+void doc_remote_set(const DocRemote *r);
+
 /* Reads a document as it was saved last, without a Doc: the model is the
  * caller's. For export and the like; DocType.load would read the file alone,
  * which may not be complete yet. */
@@ -386,6 +397,18 @@ const char *doc_path(const Doc *d);     /* "" for an untitled document */
 int doc_read_only(const Doc *d);
 int doc_modified(const Doc *d);         /* differs from the saved file */
 u32 doc_revision(const Doc *d);         /* operations applied, ever */
+/* The link of a shared document in a word (docrem.h), or 0: it is an ordinary one. */
+int doc_share(const Doc *d);
+/* Another number when doc_share(), doc_saving(), doc_modified(), doc_read_only(), whether
+ * it has a path or whether there is a doc_save_error() has changed: for a module, which shows
+ * that, to look at in idle time and after each key. Never 255. */
+u8 doc_state(const Doc *d);
+#define DOC_R_SHARED 1      /* all that the user did is at the server */
+#define DOC_R_SENDING 2     /* something has been under way for 2 s */
+#define DOC_R_JOINING 3     /* what the others did is coming */
+#define DOC_R_OFFLINE 4     /* no link: he works on his copy */
+#define DOC_R_READING 5     /* he may only read */
+#define DOC_R_COPY 6        /* it is not tied to the server any more */
 
 /* ---- changing ---- */
 #define DOC_JOIN 0x01       /* same undo step as the previous operation */

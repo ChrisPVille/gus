@@ -262,6 +262,8 @@ static void save_itself(RecBook *b, u32 now)
 
 int rec_book_sign(const RecBook *b)
 {
+    if (doc_share(b->doc) != 0)
+        return 'A' + doc_share(b->doc);     /* app_state() has the word */
     return doc_modified(b->doc) ? (b->failed != GE_OK ||
                                    doc_save_error(b->doc) != GE_OK ? '!' : '*')
         : doc_saving(b->doc) ? app_doc_sign(b->doc)

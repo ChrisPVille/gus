@@ -1211,6 +1211,24 @@ static int open_untitled(Doc *d)
     return d->j.f < 0 ? GE_OK : rc;
 }
 
+static const DocRemote *remote;
+
+void doc_remote_set(const DocRemote *r)
+{
+    remote = r;
+}
+
+/* One look for a file, and only for those that have a link file more than that. */
+static void tell_remote(Doc *d)
+{
+    char path[GUS_PATH_MAX];
+    OsStat st;
+
+    if (os_path_sidecar(path, sizeof path, d->path, 'k') == GE_OK &&
+        os_stat(path, &st) == GE_OK)
+        remote->opened(d);
+}
+
 int doc_open(Doc **out, const DocType *type, const char *path, int flags,
              DocOpenInfo *info)
 {
@@ -1258,6 +1276,8 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     d->next = doc_list;
     doc_list = d;
     *out = d;
+    if (remote != NULL && d->locked)
+        tell_remote(d);
     return GE_OK;
 }
 
@@ -1279,6 +1299,8 @@ static void close_doc(Doc *d, int drop)
 {
     if (d == NULL || doc_busy)
         return;
+    if (d->share != 0 && remote != NULL)
+        remote->closing(d, drop);
     drop = drop || !doc_modified(d);
     if (d->point != 0)
         doc_settle_point(d, drop);
@@ -1323,6 +1345,26 @@ int doc_read_only(const Doc *d)
 int doc_modified(const Doc *d)
 {
     return d->save_pos != d->undo_pos;
+}
+
+u8 doc_state(const Doc *d)
+{
+    u8 s = (u8)(1 + (d->share << 5));
+
+    if (d->save_err)
+        s |= 2;
+    if (d->point)
+        s |= 4;
+    if (d->read_only)
+        s |= 8;
+    if (d->undo_pos != d->save_pos)
+        s |= 16;
+    return d->path[0] ? s : (u8)(s - 1);
+}
+
+int doc_share(const Doc *d)
+{
+    return d->share;
 }
 
 u32 doc_revision(const Doc *d)

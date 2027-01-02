@@ -867,6 +867,17 @@ static void test_watch(void)
         CHECK_EQ(tui_progress_update(1), GE_OK);
     tui_progress_end();
     CHECK(nwatched == 2 && watched_what == TUI_W_TASK && watched_n >= 300);
+    /* Its text may change while it is there. */
+    tui_progress_begin("Getting", "first");
+    tui_progress_text("second");
+    while (!dt_sees("Getting"))
+        CHECK_EQ(tui_progress_update(1), GE_OK);
+    CHECK(dt_sees("second") && !dt_sees("first"));
+    tui_progress_text("third");
+    (void)tui_progress_update(2);
+    tui_update();
+    CHECK(dt_sees("third") && !dt_sees("second"));
+    tui_progress_end();
     tui_watch = NULL;
     tk_close();
 }

@@ -16,7 +16,12 @@ gusdoc: doc_lose_saved doc_say perform doc_apply doc_apply_as put_names doc_tick
 	tick_journal undo_drop undo_entry undo_get step_range \
 	ring_alloc doc_undo_clear doc_flush doc_undo_break doc_model doc_type \
 	doc_path doc_can_undo doc_can_redo doc_idle may_work keep_state tick_point \
-	doc_progress_set doc_trouble_set
+	doc_progress_set doc_trouble_set doc_share doc_state
+# The link of a shared document at rest, and a change of somebody else.
+docrem_h: say send rem_at doc_came came word sooner joining look serve others_join doc_rem_lost \
+	wanted open_all doc_rem_idle doc_rem_joining tell
+lkclient_h: over lk_cl_flush lk_cl_send lk_cl_next lk_cl_done own
+appremote_h: joining app_remote_idle
 doclink_h: doc_link_did join_last undo_put undo_put_inverse undo_room trim last_of cut_end flags_at \
 	doc_link_msg ack settled clean_now doc_link_tick doc_link_send send_fly put_entry doc_link
 # What the same path calls in other modules: an attached document, a key, the tick.

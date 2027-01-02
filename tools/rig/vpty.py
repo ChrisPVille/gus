@@ -25,7 +25,8 @@ whether idle work or a tick of the clock comes before a key or after it.
 Service is a program without a terminal, as the workgroup server. Programs that talk
 to each other over sockets need G2_NET in their environment (a Service has it): time
 then passes on their Clock only when none of them has anything left to do, and goes on
-to the next moment that one of them waits for. An hour of five users takes as long as
+to the next moment that one of them waits for. Sessions at terminals can be among them
+(G2_NET in the environment of a Line). An hour of five users takes as long as
 the programs compute, and is the same each time but for the order in which messages
 come that are sent at the same moment.
 
@@ -149,10 +150,13 @@ class Clock:
                 l.wake()
             quiet = True
             while quiet and not all(l.get(SAID) >= number and l.get(HELD) or not l.net and l.stands(until) for l in live):
-                fds = [l.held for l in live] + ([line.fd] if line is not None else [])
+                ttys = {l.fd: l for l in live if l.fd is not None}
+                fds = [l.held for l in live] + list(ttys)
                 for fd in select.select(fds, [], [], 0.05)[0]:
                     if line is not None and fd == line.fd:
                         got += line.read()
+                    elif fd in ttys:            # for when it is looked at
+                        ttys[fd].missed += ttys[fd].read()
                     else:
                         os.read(fd, 4096)
                 if any(l.p.poll() is not None for l in live):
@@ -182,6 +186,7 @@ class Line:
     """A program on a pty of its own."""
     step, quiet = 0.02, 0.15
     net = False
+    missed = b""                # what it wrote while another one was looked at
 
     def __init__(self, argv, cwd, env, rows, clock, build):
         self.fd, self.slave = pty.openpty()
@@ -320,7 +325,7 @@ class Line:
         t = time.monotonic()
         got = self.vt.run(int(secs * NS), self)
         ended = self.p.poll() is not None
-        got = (got + self.rest()).replace(MARK, b"")
+        got, self.missed = (self.missed + got + self.rest()).replace(MARK, b""), b""
         if self.pace and not ended:
             time.sleep(max(0, secs - (time.monotonic() - t)))
         return got if got or not ended else None

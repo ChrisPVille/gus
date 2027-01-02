@@ -151,7 +151,7 @@ keymap modern
 end
 
 # ---- strings: command line ----
-string STR_USAGE "Usage: gus [FILE | DIRECTORY]...    start GUS and open these\n       gus MODULE [FILE]...         start in one module\n       gus MODULE --OPTION...       run without a screen\n       gus --linear ...             lines of text, for screen readers\n       gus --help | --version\nModules:\n"
+string STR_USAGE "Usage: gus [FILE | DIRECTORY]...    start GUS and open these\n       gus unix:SOCKET#NUMBER.EXT   open a document of a server on this machine\n       gus MODULE [FILE]...         start in one module\n       gus MODULE --OPTION...       run without a screen\n       gus --linear ...             lines of text, for screen readers\n       gus --help | --version\nModules:\n"
 string STR_BAD_OPTION "gus: unknown option %s (try gus --help)\n"
 string STR_NO_BATCH "gus: %s has no options for use without a screen\n"
 string STR_NO_MEMORY "gus: not enough memory\n"
@@ -305,6 +305,23 @@ string STR_TOLD_LATER "!%s IS NOT TOGETHER with that of the others yet: %s. Your
 string STR_TOLD_STOPPED "%s is not together with that of the others yet. Your work is safe here"
 string STR_MERGE_ASK "%u change%{|s} of yours%s cannot be put together\nwith what others have changed meanwhile.\n\nKeep your version as %s, or drop %{it|them}?"
 string STR_MERGE_ON " on sheet %s"
+string STR_TOLD_FULL "!%s: TOO MUCH WAITS for the server. Your work is safe here"
+string STR_REM_TITLE "Shared Library"
+string STR_REM_CALLING "Fetching %s ..."
+string STR_REM_FETCHING "%s from %s: %lu of %lu KB"
+string STR_REM_JOIN_BOX "Joining %s: %lu of %lu changes"
+string STR_REM_STOPPED "Nothing was fetched"
+string STR_REM_KEPT "Stopped. What has come is kept: open the document again to go on"
+string STR_REM_DOWN "!THE SERVER %s DOES NOT ANSWER. You work on your copy; it is kept."
+string STR_REM_BACK "The server %s is back"
+string STR_REM_BACK_N "The server %s is back. %lu of your changes were sent, %lu of others came."
+string STR_REM_JOINING "Joining: %lu of %lu changes"
+string STR_REM_SHUT "!%s IS NOT SERVED by %s: %s. You work on your copy"
+string STR_REM_REFUSED "!THE SERVER %s DOES NOT LET YOU IN: %s"
+string STR_REM_ALONE "!%s IS A COPY OF YOUR OWN now: %s"
+string STR_REM_ASIDE "!YOUR COPY IS NOW %s. %s comes anew from the server"
+string STR_REM_RENEWED "%s has come anew from the server"
+string STR_REM_OFFLINE "You work offline. File, Work Offline connects again"
 string STR_UNSAVED_TITLE "Unsaved Documents"
 string STR_UNSAVED_ROW "%-10s %s %s  %6lu change%{|s}"
 string STR_UNSAVED_ASK "Discard this document for good?\n\n%s"
@@ -335,6 +352,7 @@ menu MENU_DESK KC_HOME KC_FOUND
     item "&Open..." file.open
     item "Open &Selection" desk.select
     item "&Unsaved Documents..." desk.unsaved
+    item "&Work Offline" link.offline
     separator
     item "E&xit" app.quit
   end

@@ -1,0 +1,24 @@
+  File  View  Tools  Window  Help
+################################### GUS Desk ###################################
+ Saturday, 2027-01-02                    GUS 0.3.0-dev                    chris
+
+ Recent documents                        Today
+ (none)                                  (none)
+
+
+               ################# Shared Library #################
+               #                                                ###
+               #  00000004.gw from mill: 40 of 117 KB           ###
+               #  #######################################  34%  ###
+               #                                                ###
+               #                  Esc cancels                   ###
+               ####################################################
+                 ##################################################
+
+
+
+
+
+################################################################################
+ [Write] [Calc] [Notes] [Cards] [Cal] [Show] [Plan] [Term] [Files] [Settings]
+ Write: letters, reports and other texts         Enter Open  PF1 Menu  PF2 Help

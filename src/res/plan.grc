@@ -269,6 +269,7 @@ menu MENU_PLAN KC_PLAN
     item "&Import..." plan.import
     item "&Export..." plan.export
     item "Export &Time Log..." plan.timelog
+    item "&Work Offline" link.offline
     item "&Print..." file.print
     separator
     item "E&xit" app.quit

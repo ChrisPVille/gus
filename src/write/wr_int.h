@@ -144,8 +144,7 @@ typedef struct WrDoc {
     u8 refs;                /* and refers to places in it */
     struct WrForms *forms;  /* values in its tables (wrform.c), or NULL */
     u8 suggest;             /* changes are only suggested */
-    u8 saving;              /* doc_saving() when the user was last told, */
-    i8 save_err;            /* and doc_save_error() */
+    u8 state;               /* doc_state() when the user was last told */
     char source[GUS_PATH_MAX];  /* the file it was imported from, or ""; the
                                  * title of a version */
     struct WrDoc *of;       /* this is an earlier version of that one, */

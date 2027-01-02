@@ -27,6 +27,8 @@ static char usual[64];          /* usual_hint(), "" if not made yet */
 static char hint[100];
 static char info[100];          /* the fields that fit, as they are shown */
 static u8 info_len;
+static u8 info_ranks;           /* they have ranks, so the last is the state */
+#define STATE 9                 /* cells of that */
 char tui_stat_msg[100];         /* the message or the note */
 static u8 msg_left;             /* ticks until the message goes, 0 = none */
 static u8 is_note;              /* tui_stat_msg is a note of a window, or NAME */
@@ -126,7 +128,8 @@ void tui_status_info(const char *text)
     char buf[sizeof info], *s, *t;
     int len, a, b, x;
 
-    if (strchr(text, '\n') != NULL)
+    info_ranks = strchr(text, '\n') != NULL;
+    if (info_ranks)
         len = choose(text, buf, scr_cols() - 2);
     else {
         gus_strlcpy(buf, text, sizeof buf);
@@ -464,6 +467,11 @@ void tui_status_paint(void)
         if (len > 0) {
             end = GUS_MAX(cols - 1 - len, 0);
             scr_puts(end, y, info, a);
+            /* Its second letter is a capital. */
+            if (info_ranks && len >= STATE &&
+                (u8)(info[len - STATE + 1] - 'A') < 26)
+                scr_puts(cols - 1 - STATE, y, info + len - STATE,
+                         (ScrAttr)(a | SCR_BOLD));
             scr_put(cols - 1, y, ' ', a);
         }
         scr_get_clip(&clip);

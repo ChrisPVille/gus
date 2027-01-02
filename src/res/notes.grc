@@ -259,6 +259,7 @@ menu MENU_NOTES KC_NOTE KC_NOTES
     item "&Export Note..." notes.export
     item "Export N&otebook..." notes.exportall
     item "P&ublish Notebook..." notes.publish
+    item "&Work Offline" link.offline
     item "&Print..." file.print
     separator
     item "&Close" file.close

@@ -1,0 +1,24 @@
+  File  Edit  View  Format  Tools  Window  Help
+################################# 00000004.gw ##################################
+Minutes of the meeting                                                         ^
+                                                                               #
+Present: Ann, Bob, Cy, Dee                                                     #
+Decided: to go on with it today                                                #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               #
+                                                                               v
+ PF2 Help  Pg   1 Par   4 Ln  1 Col 32       Body                 INS Shared
