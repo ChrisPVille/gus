@@ -202,6 +202,7 @@ typedef struct TxImpl {
     TxProp *prop[TX_PROPS_MAX];         /* in file order, removed ones too */
     u16 nuser, nprop;
     TxCmts *cmts;                       /* NULL: there never was one */
+    u8 shared;                          /* tx_doc_share() */
 } TxImpl;
 #define TX_IMPL(d) ((TxImpl *)(d)->impl)
 
@@ -216,14 +217,20 @@ int tx_cmt_decode(const u8 *p, u16 n, TxCmt *c, const u8 **author, u16 *na,
 /* Where the range of comment x ends up after the text changes of an
  * operation. */
 void tx_cmt_map(const u8 *op, u16 n, const TxCmt *x, u32 *from, u32 *to);
+/* What that does for one component: an end of a range when n characters at pos
+ * go, and a range of something with these flags when n are put in there; joins:
+ * TX_JOINS. */
+u32 tx_cmt_moved(u32 x, u32 pos, u32 n);
+void tx_cmt_widen(u8 flags, u32 *from, u32 *to, u32 pos, u32 n, int joins);
 /* For applying a valid operation: gets the memory; then, after the text
  * changes, moves the ranges and, if changes != 0, sets comments. */
 int tx_cmts_prepare(TxDoc *d, const u8 *op, u16 n, TxBody **list);
 /* Brings all anchors up to date; needed before they are used directly. */
 void tx_cmts_settle(TxCmts *t);
 /* Sets `mark` in those of which a deletion in the operation, not yet applied,
- * takes an end that cannot be found again afterwards. 0: there are none. The
- * anchors are up to date if there are. */
+ * takes an end that cannot be found again afterwards; in a shared document all
+ * that a deletion touches. 0: there are none. The anchors are up to date if
+ * there are. */
 int tx_cmts_mark(const TxDoc *d, const u8 *op, u16 n);
 /* Whether no anchor touches the n characters at pos; 0 also if not known. */
 int tx_cmts_apart(const TxCmts *t, u32 pos, u32 n);

@@ -99,8 +99,9 @@ typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
 - One side can become no operation, one, or several. That is why the result
   goes through `emit` and not into one buffer.
 - `DOC_XF_REFUSE` is a positive value. A refusal is an answer, not a failure.
-- The function uses no heap and no static data. Its automatic variables stay
-  under 300 bytes. Its working memory is `x->work`, `x->room` bytes for both
+- The function uses no heap and no static data. Its stack follows the house rule
+  (`docs/CODING.md`): arrays of at most 300 bytes, 1,000 for a function. Section
+  5.3 has the whole chain. Its working memory is `x->work`, `x->room` bytes for both
   sides together. If that is not enough it returns `GE_TOOBIG`.
 - On a refusal or an error `note` may already have been called. The caller
   discards those notes.
@@ -158,6 +159,11 @@ from the other adds 1. The depth is limited to 4. Deeper than that returns
 The lists live in one memory block each (section 5.2): records of a length
 (2 bytes), flags (1 byte) and the operation.
 
+An operation of a list can be about something that one before it in the same
+list, or in the other one, has made. What the type's function asks its caller
+(`kind_of`, for text) has to be answered for those things too, not only for
+what the document has (1.5.3).
+
 ### 1.5 Rich text
 
 #### 1.5.1 The operations as they exist
@@ -187,6 +193,12 @@ Paragraph properties are the attribute word of the paragraph mark, tables are
 paragraphs with tabs, footnotes and fields are attributed runs (DR-12). So
 these five components cover every edit, and no pair below is special for them.
 
+Limits are not seen by the transform: 1,000 comments, 64 properties, the
+length of a text. Two additions can each be valid and together be too many. The
+rule is that for records (section 1.7.3): a batch whose apply gives
+`GE_TOOBIG` counts as refused, and a client that cannot apply a REMOTE for this
+reason resyncs (3.6). Step 8 builds it.
+
 #### 1.5.2 The walk: every pair
 
 Both walks are gone through together, over the same old text. `a` is the
@@ -205,7 +217,23 @@ exists.
 Notes.
 
 - **The tie.** Two insertions at one position: the earlier in the server's
-  order stands to the left. There is no other tie in the walk.
+  order stands to the left. There is **one exception**: if only the later one
+  joins an insertion suggested in front of it (`TXA_SUG_INS`, or `TXP_SUG_INS`
+  on a paragraph mark), the later one stands to the left.
+  The reason: the model lets the range of a suggested insertion grow over
+  joining text that is put in exactly at its end, and over no other. So it
+  matters whether something stands between. The counter-example: a suggested
+  insertion has the range 2 to 5. At position 5 `a` inserts a plain `N` and `b`
+  a joining `J`. With `a` always to the left, `a` and then `b'` puts `J` at 6,
+  away from the end: the range stays 2 to 5. But `b` and then `a'` lets the
+  range grow to 2 to 6 first, and `N`, put in at 5, is then inside it: 2 to 7.
+  With the exception both give `J` at 5, `N` at 6 and the range 2 to 6. Neither
+  operation names the suggestion, so 1.5.4 does not help. (The other cure,
+  an ANCHOR for each letter typed in suggest mode, would cost every key and keep
+  typed letters from being joined.)
+- **Style bits** are always set all eight at once, so the rule bit by bit wins or
+  loses a style as one. The code has no special case: with a mask that has only
+  some of them, "as one" would not converge.
 - **Delete against delete** is not a conflict and nobody is told.
 - **Text typed into a range that someone deletes** survives. It stands where the
   deleted range was.
@@ -217,9 +245,11 @@ Notes.
   says.
 - **Length.** A result can be longer than its input, by a few bytes for each
   place where it is cut around the other one's insertion. If it does not fit
-  `TX_OP_MAX`, it is emitted as two or more operations. The cut is made between
-  components. Each further piece starts with a `RETAIN` to its first place in
-  the text as the pieces before it left it.
+  `TX_OP_MAX`, or half of the work that there is, it is emitted as two or more
+  operations. The cut is made between components, or inside a long insertion.
+  Each further piece starts with a `RETAIN` to its first place in the text as
+  the pieces before it left it, and has `DOC_JOIN`. The keyed components stand
+  behind all of the walk, in the last pieces.
 
 #### 1.5.3 The keyed components
 
@@ -240,7 +270,29 @@ deleted stretch goes to its start, and an empty range stays where it is. For
 the joining rule the transform must know whether the comment is a suggested
 insertion. It asks `kind_of`. The kind of a comment never changes after it is
 made. If the comment is made by the other operation itself, its flags are in
-that operation's CMT value.
+that operation's CMT value. In lists, a comment can be made by an operation
+further ahead in one of them: then neither the two operations at hand nor the
+document say what it is. So `kind_of` has to answer for the comments of the
+document and for those that either list makes (`tx_op_cmt_flags()` looks at one
+operation). The random lists of `t_txxf.c` fail if it knows the document only.
+
+What the table does not say:
+
+- A CMT without a value takes the comment out. If the later one does, the earlier
+  one's component is dropped. If the earlier one does and the later sets a value,
+  the comment is there again, with the later one's value and range. If the
+  earlier one does and the later sets only the range, the comment stays out and
+  the ANCHOR is dropped.
+- If one operation has several components about one comment or property, what
+  they come to together counts, and one component is written.
+- A reply has no range of its own. Nothing is added for it under 1.5.4.
+- CMT against CMT: if the two texts differ, `note` is told `TX_LOST_CMT`, with
+  the id (2 bytes, `gus_get16`) and the earlier one's text. Not for a suggestion,
+  whose text nobody has written, and not if one of the two removes the comment.
+  A CMT that only resolves a comment holds its text as well. The transform cannot
+  tell that from a new text, so whoever shows the note should leave it out if
+  the value is the text that the comment had before (the full form in the
+  loser's journal has it).
 
 #### 1.5.4 Ranges that deletions touch: a change to the bare form
 
@@ -260,7 +312,12 @@ co-editing is:
    touches a range if `s <= from <= e` or `s <= to <= e`. With "inside only"
    the model still fails in 5 of 100 pairs. The implementer must check
    `tx_cmts_mark` and `mark_ends` in `txcmt.c` against this and widen them if
-   they are narrower.
+   they are narrower. *Checked:* both are inclusive, with one exception that
+   has to stay for a document that is not shared: when the last characters of a
+   suggested insertion are taken back, its end is not recorded, so that typing
+   and Backspace stay cheap and can be joined. `tx_doc_share(d, 1)` turns the
+   exception off. It has to be called when a document is attached, before the
+   first operation that goes to others.
 3. **After a transform the rule must hold again.** If `b` sets the range of a
    comment (CMT or ANCHOR) and `a` does not name that comment, then `a'` gets
    an ANCHOR for it when a deletion of `a'` touches the range `b` set. The
@@ -285,7 +342,8 @@ shared state:
   and writes its numbers into the operation before it completes and applies it.
   The style number is the low byte of an attribute word and is below 96, so
   it fits the first byte of the varint and the rewrite does not change a
-  length. The implementer must confirm this against `gus_vput`.
+  length. Confirmed: `gus_vput` writes the low seven bits first, and bit 7 of a
+  style number is never set. `tx_op_styles()` serves both directions.
 - The transform copies masks and values and never reads a style number, so it
   can run on operations of either numbering. The server keeps its own.
 - The checksum uses names (section 6.3).
@@ -521,6 +579,16 @@ co-editing undo is kept in memory instead, for an attached document only:
   says "Nothing more to take back" as it does today.
 - A resync (section 3.6) and a merge after detached work (section 8) empty
   both lists.
+- **Open, for step 8: void suggestions.** A suggestion whose text is all gone
+  stays in the model, void, and an undo brings it back by text and an ANCHOR.
+  A file does not keep void suggestions. So a replica that was loaded from a
+  snapshot does not know it: it gets the text, ignores the ANCHOR, and the
+  suggestion is missing there. Recommendation: an undo that would set the range
+  of a void suggestion sends it whole, as a CMT with its value, in place of the
+  ANCHOR. Then it works for every replica however it was loaded, and the
+  snapshot stays an ordinary `.gw` file. The other way, a snapshot with a list of
+  the void suggestions behind it, needs a form of its own and does not help a
+  replica that loads the file after a crash. Redo needs the same.
 - The argument that the list stays exact: carrying `U` over `R` is one TP1
   square. Its two paths are "my operation undone, then R as transformed" and
   "R, then my undo as transformed". The second is what the document did. So
@@ -599,6 +667,19 @@ through the merge of section 8 as soon as the acknowledgement arrives. This
 keeps the blocks bounded whatever the link does.
 
 ### 3.3 Events
+
+**Attach.** Before the first operation that goes to others, and before a replica
+applies the first one from others:
+
+1. Text: call `tx_doc_share(d, 1)`. From then on a full operation names every
+   range that its deletions touch, and only then is its bare form fit for the
+   wire (1.5.4). The same after each load of the model while attached, such as
+   a reload from the snapshot: the flag is not in the file. Operations that were
+   journaled before that do not go to others as they are; work done before the
+   document was shared goes as the snapshot.
+2. Give `DocXf` a `kind_of` that looks in the document first, then in both
+   lists with `tx_op_cmt_flags()` (1.4, 1.5.3): a comment can be made by an
+   operation of a list that this replica has not applied yet.
 
 **A local operation was applied** (a listener, origin LOCAL, UNDO or REDO; the
 operation comes in full form).
@@ -741,6 +822,7 @@ go), each with the lost value so that it can be put back by hand.
 | Two change one field of one record | The later wins | "Phone of Ada Lovelace: NAME's entry replaced yours (was: 555 0100)" |
 | Two change the fields of a record set at the same moment | The later is refused | "NAME changed the fields at the same moment. Your change was taken back" |
 | Two set one document property, one name, one sheet property | The later wins | "Print range: NAME's setting replaced yours" |
+| Two write the text of one comment | The later wins, with its range | "Your text of a comment was replaced by NAME's (was: see page 4)" |
 | Two set one column's width | The later wins | Nothing |
 | Two format the same text differently | The later wins, bit by bit | Nothing |
 | One deletes text another types into | The typed text stays, at the place of the deletion | Nothing |
@@ -811,9 +893,26 @@ left out of a client that co-edits.
 
 ### 5.3 Stack
 
-The pairwise functions keep their automatic variables under 300 bytes and call
-nothing that recurses. `lists()` recurses to depth 4 at most with frames under
-64 bytes. Scratch is the caller's `work`.
+The pairwise functions follow the house rule (300 bytes for an array, 1,000 for a
+function) and call nothing that recurses. `lists()` recurses to depth 4 at
+most. Scratch is the caller's `work`.
+
+The DOS stack has 6,144 bytes, and the deepest use seen is 3,792
+([dosmem.md](dosmem.md)). Worked out from the compiled code for DOS (bytes pushed
+and reserved at each call; not measured in a run):
+
+| From | Deepest chain | Bytes |
+|---|---|---|
+| `tx_op_transform()` | moving the range of a comment, down to the reading of a number | 664 |
+| `doc_xf_lists()` over it, lists not nested | | 884 |
+| The same at depth 4 | three more frames of 54 | about 1,050 |
+| `tx_op_complete()`, `tx_op_apply()` of what came out | after the transform, not inside it | 524, 500 |
+
+What the overlay manager keeps for a call from one section into another is not
+in these figures. Step 8 calls this from the event loop, when a message has
+arrived, where little is on the stack. Even on top of the deepest use seen it
+would come to about 4,850, which leaves 1,300. A buffer for the message must not
+be on the stack.
 
 ### 5.4 Code and overlays on DOS
 
@@ -881,7 +980,7 @@ At the end of every session, and every 16 steps at a moment made quiet for it
 
    | Type | Covers | Leaves out, because replicas may differ |
    |---|---|---|
-   | Text | Every character and attribute word as `tx_checksum` does, but a paragraph mark's style number replaced by the CRC-16 of the style's name; every comment and suggestion by id with its range, flags, author, time and text; every property | The order of properties (summed, not chained); style numbers; `rev` |
+   | Text | Every character and attribute word as `tx_checksum` does, but a paragraph mark's style number replaced by the CRC-16 of the style's name; every comment and suggestion by id with its range, flags, author, time and text; every property | The order of properties (summed, not chained); style numbers; `rev`; suggestions that are void, which a file does not keep; the range of a reply, which has none of its own |
    | Grid | Every cell by sheet, row and column with value, look as text, and formula as code; names; column settings; properties; the order and names of sheets | Calculated values; look numbers; the order of properties |
    | Record set | Every record by id with its bytes, summed; header lines; field definitions in their order | The place of a record in the file; `rev`, `next` |
 
