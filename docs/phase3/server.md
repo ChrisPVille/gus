@@ -1190,27 +1190,36 @@ sends OPEN with its epoch and revision.
 | Same epoch; or an older epoch and a revision not above the `fork` revision of any later epoch | "send CATCHUP" | Catches up, sends what it has unacknowledged. The batch number makes a batch that was taken before the crash safe to send again (`batch()` in `docserv.c` answers with the old ACK) |
 | An older epoch than the oldest `fork` line kept, or a revision above a later `fork` revision: it has seen revisions that the server lost | "your copy holds revisions that were lost here" | Puts its copy aside as `NAME-1` in the user's documents, an ordinary document with everything the user had, and fetches the document anew. It says so: "The server lost the last seconds before it stopped. Your copy is kept as The Mill-1" |
 
-**What the client's side has to do** (L7 built it in `linkbot`, `keep_back()` and `free_take()`;
-`docrem.c` has to do the same):
+**What the client's side does** (`docrem.c`; `linkbot` has the same in `keep_back()` and
+`free_take()`):
 
-1. Keep `replica` and `epoch` of each OPENED in the link file, forced to disk before the
+1. It keeps `replica` and `epoch` of each OPENED in the link file, forced to disk before the
    CATCHUP goes out. With a later revision and an older epoch in the file a good copy would
-   count as lost.
-2. In OPEN send both, and the revision and the batch number of the link (`srv_rev`, `seq`). A copy
-   that is `LOST` by itself (a CHECK differed, STALE): the same replica, and bit 0 "send one".
-3. While the channel waits for OPENED take PROGRESS, as often as it comes, as a sign of life.
+   count as lost. If the file cannot be written no CATCHUP goes out: the channel is closed,
+   and OPEN tried again after 30 s.
+2. In OPEN it sends both, and the revision and the batch number of the link (`srv_rev`, `seq`),
+   which `doc_link_resume()` finds in the journal. For a copy that is `LOST` by itself (a CHECK
+   differed, STALE, no journal): the same replica, and bit 0 "send one".
+3. While a channel waits for OPENED it takes PROGRESS, as often as it comes: a box for who opens
+   the document ("The server prepares The Mill: 40%"), the last line for who works on already.
 4. OPENED with 0: `doc_link_up()`. What was under way is sent again with its old batch number.
-5. OPENED with 1, 2 or 4 while there is a copy: the channel stays open and the first copy comes on
-   it. Write it under another name. When it is whole and its CRC is right: save the
-   old copy as an ordinary document beside the user's documents, with all he did, also what was
-   never acknowledged; force that to disk; only then give the new file the name of the
-   local copy, remove the old one's journal, write the link file, and attach with the copy's
-   revision and the batch number of OPENED. If the line breaks before, the old copy is
-   still the local copy and all of this begins again.
-6. Say why: 2 "The server lost the last seconds before it stopped", 4 "The server does not know this
-   copy any more"; both with the name of the copy put aside.
-7. CLOSE with a code, or OPENED with a status: the document goes on detached and OPEN is tried
-   again in the next reconnection round. `GE_NOMEM` is among these.
+5. OPENED with 1, 2 or 4 while there is a copy: the channel stays open and the first copy comes
+   on it, into the file of a part (`.gwt`). The user works on in the old copy meanwhile, and
+   the last line says how far it is. Nothing of this is in the link file, which is that of the
+   old copy. If the line breaks the part is removed and all of this begins again. When it is
+   whole and its CRC is right, in this order: the old copy is saved as an ordinary document
+   beside the user's documents, with all he did, also what was never acknowledged; its
+   journal is removed; the part gets its name; the link file is written, with the line `part`;
+   the document is opened, and attached at that revision. A power failure after the first of
+   these steps and before the last leaves a file without a journal: it is put aside once more,
+   and nothing is lost.
+6. It says why, with the name of the copy: 2 "The server lost its last seconds", 4 "The server does
+   not know this copy any more". After 4 nothing is put aside if the epoch is the same, the
+   server's revision is not below that of the copy, and no work of the user waits in it: then the
+   server has everything.
+7. CLOSE with a code, or OPENED with a status: he is told once, goes on detached, and hears it
+   when the server serves the document again. OPEN is tried after 30 s, but after `GE_PERM`
+   and `GE_NOTFOUND` only with the next connection.
 8. A REMOTE with slot 255 is by nobody that can be named (1.7).
 
 The specification says: "Clients keep acknowledged batches until a CHECK confirms them
@@ -1552,9 +1561,7 @@ for every document. The remote back end looks for the link file:
 **Attaching**, with the document already on the screen:
 
 1. Rebuild the link from the journal: `doc_link_resume()` of transform.md's step 10
-   (5.4). Until that step is built: `doc_link_open()` with the revision of the journal's
-   last clean point, and a copy with work after it cannot attach (it says so, and the
-   user can put it aside and fetch anew).
+   (5.4).
 2. Give the model its grants from the link file (A6).
 3. OPEN on a free channel. On OPENED: `doc_link_role()`, `doc_link_pace()`, then by
    "what follows" (1.6): send CATCHUP through `doc_link_ask()`; or put the copy aside and
@@ -1591,9 +1598,14 @@ was left open:
   clean point behind the last version in the journal. The user is not asked. A user who keeps
   no history has the smallest journal there can be for a shared copy: without one, nobody
   knows what revision it is.
-- **Resuming.** A copy whose journal ends in a clean point attaches. One with work after
-  it, or that stopped in the middle of a batch, is `COPY` until T10: `journal_says()` and
-  `attach()` are what `doc_link_resume()` takes the place of.
+- **Resuming.** A document that is opened is attached with `doc_link_resume()`: what its journal
+  has after the last clean point goes to the server, by the merge of transform.md 8.3, whether the
+  session or the machine stopped or he just worked without a link. One whose journal says nothing
+  of the server is its first copy if the link file has the line `part`, and lost if not (4.5).
+- **The merge asks and tells** through `DocRemHost`: `app_merge_ask()` and `app_told()`. What it
+  tells is not wiped off the line by "The server is back". A merge that was not done (no
+  memory, a full disk) is tried again after 30 s; one that the user put off with Esc, with the
+  next connection. His version then is `NAME-1` in the user's documents, not on the shelf.
 - **The idle function** is `app_remote_idle()`, called from the one of the application. It is
   left at once while `doc_rem_on` is 0.
 - **Opening, provisional until L12**: `gus unix:SOCKET#NUMBER.EXT`, with the number as in the
@@ -1933,11 +1945,12 @@ concern there):
   `COPY`. The shared document is fetched anew and opens in a second window. Nothing is
   thrown away. The message names both.
 
-As built in L6: a lost copy is put aside by itself, as soon as the server is there, and only if
-there is work in it that the server does not have. If there is none the window closes
+As built: a lost copy is put aside by itself, as soon as the new one is there as a whole (4.5), and
+not if nothing can be in it that the server does not have. Then the window closes
 and the document comes anew, which one message says. Record files stay `COPY` where they are,
-since their Save As opens a dialog. Until L7 a `gusd` that was started again knows no
-replica, so every restart of it does this.
+since their Save As opens a dialog. A `gusd` that was stopped or killed and started again knows
+its replicas, so nobody gets another copy for that; only who has seen revisions that a power
+failure took from the server does.
 
 ### 5.7 Every moment that can take long, and its progress
 
@@ -2305,6 +2318,7 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
 | `t_lkser` | The serial layer against itself over a line in memory that drops, damages, adds, repeats and reorders bytes, stops and dies by a seed: everything arrives once and in order; a dead line is seen; RESET in the middle; every single byte damaged, lost or added |
 | `t_lkauth` | BLAKE2s against the vectors of RFC 7693. A login against vectors made by a model outside the tree. A wrong password, a changed HELLO, changed flags, a false server, PASSWORD with each of its bytes changed, the login by account |
 | `t_docrem` | The remote back end against a server that the test plays message by message, over a line in memory and with a clock of its own (L6): the shelf and its files, every state of a link, a first copy in pieces that is given up, cut off, spoiled and taken up again, and a power failure before each step that writes, with and without what was not synced |
+| `t_remlost` | The same server, started again with a new epoch, set back, or without knowledge of this replica: the new copy beside the old one, its line cut, its bytes spoiled, its channel closed, the old one closed by the user; a power failure before each step until it is in its place; PROGRESS before OPENED |
 
 ### 8.2 gusd and many clients on the host
 
@@ -2352,7 +2366,7 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
   below the build directory, two sessions of `gus` on ptys; one shares a text, the other
   opens it from the Shared Library, both type, the screens show each other's text and
   marks, the server is stopped and started, and golden screens are taken of the states
-  of section 5. (Built in L6 as `make smoke-link`, `tests/link/pairs.py`: 6 legs, with a line
+  of section 5. (Built in L6 as `make smoke-link`, `tests/link/pairs.py`: 11 legs by now, with a line
   between that can be held, cut and slowed down. Sharing and marks come with L12 and L13.
   `make smoke-link-cmmc` has gusd and two sessions in NetBSD.)
 
