@@ -426,7 +426,7 @@ The files of each group are in `GROUPS` of `tools/dosmem.py`.
 | Plan: a key | 10,000 | plmain_h 10,000 |
 | Show: a key | 7,376 | shwin_h 3,728, shdeck_h 3,648 |
 
-**Why the area is 82,944 bytes.** Typing in Calc needs six sections at once, 67,616 bytes, and the status line and menus need some beside them. With 65,536 bytes each Enter in Calc loaded 8 to 15 sections (dosfit.md, fourth pass). The entries that also use functions, decimals and formats need 88,592, which is more than the area; they load a little when they take turns. A key in Write loads nothing at all, and Cards needs 26,208. So Calc alone decides the size. The last KB was added with candidate 5: the sections had grown a little, and the session of Plan in the smoke test went over its limit of 300 loads. With 80 KB it loads 300 to 303 sections, with 81 KB 277.
+**Why the area is 82,944 bytes.** Typing in Calc needs six sections at once, 67,616 bytes, and the status line and menus need some beside them. With 65,536 bytes each Enter in Calc loaded 8 to 15 sections (dosfit.md, fourth pass). The entries that also use functions, decimals and formats need 88,592, which is more than the area; they load a little when they take turns. A key in Write loads nothing at all, and Cards needs 26,208. So Calc alone decides the size. The last KB was added with candidate 5: the sections had grown a little, and the session of Plan in the smoke test went over its limit of 300 loads. With 80 KB it loads 300 to 303 sections, with 81 KB 277. Since the eighth pass of dosfit.md that no longer holds: Plan loads about 250 with 80, 81 or 82 KB.
 
 Largest sections after that of Calc: dialogs (25,296), Notes (23,488) and the start and end of a session (19,952).
 
