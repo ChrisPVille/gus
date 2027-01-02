@@ -1,0 +1,51 @@
+%gus session 1
+# Two define a name with the same text, each with a number of his own: only the server sees it and refuses
+type calc
+clients 2
+o 1 0 4100c6890000000100000001
+q
+> taken 1 1
+= 14e0bb04
+o 1 0 440001010374617800000000000000
+o 2 0 440005010374617800000100000100
+s 1
+s 2
+d 1
+> taken 1 2
+d 2
+> refused 2 exists
+q
+> joined 2 2, back 2 1 exists
+= 6c532939
+n 1 0
+x 1 0
+n 2 0
+x 2 1
+u 1
+q
+> taken 1 3
+= 14e0bb04
+z
+o 1 0 4100c6890000000100000001
+q
+> taken 1 1
+= 14e0bb04
+o 1 0 440001010374617800000000000000
+o 2 0 440005010374617800000100000100
+s 2
+s 1
+d 2
+> taken 2 2
+d 1
+> refused 1 exists
+q
+> joined 1 2, back 1 1 exists
+= 8a36d705
+n 1 0
+x 1 1
+n 2 0
+x 2 0
+u 2
+q
+> taken 2 3
+= 14e0bb04

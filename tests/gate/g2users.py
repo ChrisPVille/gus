@@ -30,7 +30,7 @@ from g2rig import Bad, Cmmc, Died, Gone, Screen, Session, SimLine, Stuck, boxed,
 from g2week import when
 
 LIMIT = 64 << 20
-BUDGET = 150                    # ms: docs/phase0/decisions.md, "Phase 3 begins"
+BUDGET = 165                    # ms: docs/phase0/decisions.md, "Answers on co-editing and the server"
 BUDGETED = "Write, all four at 5 characters a second"
 SLOW = 0.1                      # seconds: keys that waited longer are counted
 GRID = 20000                    # cycles, 2.5 ms: the step of the shift against the kernel's clock

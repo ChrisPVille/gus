@@ -1,0 +1,16 @@
+%gus session 1
+# Messages that come twice do nothing
+type write
+clients 2
+o 1 0 02000161
+s 1
+d 1
+> taken 1 1
+d 1 again
+> had 1 1
+r 2
+r 2 again
+r 1
+r 1 again
+q
+= 9a2e635d
