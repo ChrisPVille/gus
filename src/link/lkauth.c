@@ -150,19 +150,6 @@ int lk_same(const u8 *a, const u8 *b, u16 n)
     return diff == 0;
 }
 
-int lk_name_ok(const char *name, u16 n)
-{
-    u16 i;
-
-    if (n == 0 || n > LK_NAME_MAX)
-        return 0;
-    for (i = 0; i < n; i++)
-        if ((u8)name[i] <= ' ' || name[i] == 127 || name[i] == ':' ||
-            name[i] == '/' || name[i] == ',')
-            return 0;
-    return 1;
-}
-
 int lk_fresh(LkB2s *s, u8 *out, u16 n)
 {
     static u32 count;           /* two calls within one tick of a clock */
@@ -228,16 +215,19 @@ static void add_counted(LkB2s *s, const u8 *p, u16 n)
     lk_b2s_add(s, p, n);
 }
 
-/* out = B(key; T), or B(key; "S" T). The name and each HELLO have their length in
+/* out = B(key; T), or with flags (not negative) B(key; "S" flags T). The name and each HELLO have their length in
  * front. Without it, somebody in the middle could move the border between
  * the HELLOs: what he adds to the client's would be the beginning of the server's. */
-static void prove(LkLogin *l, const u8 *key, int server, const LkHellos *h, u8 *out)
+static void prove(LkLogin *l, const u8 *key, int flags, const LkHellos *h, u8 *out)
 {
-    u8 mark = 'S';
+    u8 mark[2];
 
     lk_b2s_begin(&l->b, LK_KEY, key, LK_KEY);
-    if (server)
-        lk_b2s_add(&l->b, &mark, 1);
+    if (flags >= 0) {
+        mark[0] = 'S';
+        mark[1] = (u8)flags;
+        lk_b2s_add(&l->b, mark, 2);
+    }
     add_counted(&l->b, (const u8 *)l->name, (u16)strlen(l->name));
     lk_b2s_add(&l->b, l->keep.nc, LK_NUM);
     lk_b2s_add(&l->b, l->keep.ns, LK_NUM);
@@ -294,11 +284,12 @@ static void keys(LkLogin *l)
 
 enum { ST_OVER, ST_NAMED, ST_ASKED, ST_KEYED, ST_PROVED, ST_IN, ST_NEW };
 
-/* After a login only l->p and l->keep are still of use. */
+/* After a login the stored keys are of no more use. */
 static void settle(LkLogin *l)
 {
     lk_wipe(&l->b, sizeof l->b);
-    lk_wipe(&l->form, sizeof l->form);
+    lk_wipe(l->form.sk, LK_KEY);
+    lk_wipe(l->form.vk, LK_KEY);
     l->stage = ST_IN;
 }
 
@@ -312,7 +303,7 @@ static int over(LkLogin *l, int rc)
 static int begin(LkLogin *l, const char *name, u16 n)
 {
     lk_wipe(l, sizeof *l);
-    if (!lk_name_ok(name, n))
+    if (!lk_user_ok((const u8 *)name, n))
         return GE_FORMAT;
     memcpy(l->name, name, n);
     return GE_OK;
@@ -334,7 +325,7 @@ int lk_cli_asked(LkLogin *l, const u8 *salt, u16 nsalt, u32 n, const u8 *ns, u16
 {
     if (l->stage != ST_NAMED)
         return over(l, GE_RANGE);
-    if (nsalt != LK_NUM || nns != LK_NUM || n == 0 || n > LK_STRETCH_MAX)
+    if (nsalt != LK_NUM || nns != LK_NUM || n == 0 || n > LK_ROUNDS_MAX)
         return over(l, GE_FORMAT);
     memcpy(l->form.salt, salt, LK_NUM);
     memcpy(l->keep.ns, ns, LK_NUM);
@@ -353,11 +344,13 @@ int lk_cli_password(LkLogin *l, const u8 *pass, u16 n)
     return GE_OK;
 }
 
-int lk_cli_known(LkLogin *l, const u8 *p)
+int lk_cli_known(LkLogin *l, const LkKept *k)
 {
     if (l->stage != ST_ASKED)
         return over(l, GE_RANGE);
-    memcpy(l->p, p, LK_KEY);
+    if (k->n != l->form.n || memcmp(k->salt, l->form.salt, LK_NUM) != 0)
+        return GE_NOTFOUND;
+    memcpy(l->p, k->p, LK_KEY);
     l->stage = ST_KEYED;
     return GE_OK;
 }
@@ -367,25 +360,31 @@ int lk_cli_proof(LkLogin *l, const LkHellos *h, u8 *proof)
     if (l->stage != ST_KEYED || l->left > 0)
         return over(l, GE_RANGE);
     keys(l);
-    prove(l, l->form.sk, 0, h, proof);
+    prove(l, l->form.sk, -1, h, proof);
     xor_key(proof, l->keep.ck);
-    /* What the server has to answer is worked out now, while the HELLOs are
-     * at hand. */
-    prove(l, l->form.vk, 1, h, l->form.vk);
     l->stage = ST_PROVED;
     return GE_OK;
 }
 
-int lk_cli_check(LkLogin *l, const u8 *proof, u16 n)
+int lk_cli_check(LkLogin *l, const LkHellos *h, const u8 *proof, u16 n, u8 flags)
 {
     if (l->stage != ST_PROVED)
         return over(l, GE_RANGE);
     if (n != LK_KEY)
         return over(l, GE_FORMAT);
+    prove(l, l->form.vk, flags, h, l->form.vk);
     if (!lk_same(proof, l->form.vk, LK_KEY))
         return over(l, GE_PERM);
+    l->flags = flags;
     settle(l);
     return GE_OK;
+}
+
+void lk_cli_kept(const LkLogin *l, LkKept *k)
+{
+    memcpy(k->salt, l->form.salt, LK_NUM);
+    k->n = l->form.n;
+    memcpy(k->p, l->p, LK_KEY);
 }
 
 int lk_srv_begin(LkLogin *l, const LkUser *u, const u8 *secret, u16 n,
@@ -406,7 +405,7 @@ int lk_srv_begin(LkLogin *l, const LkUser *u, const u8 *secret, u16 n,
     l->form.n = n;
     if (u != NULL) {
         l->form = u->form;
-        l->flags = (u8)(u->flags & (LK_U_MUST | LK_U_ADMIN));
+        l->flags = (u8)(u->flags & (LK_AUTH_CHANGE | LK_AUTH_ADMIN));
         l->known = (u->flags & LK_U_CLOSED) == 0;
     }
     l->stage = ST_ASKED;
@@ -422,15 +421,55 @@ int lk_srv_proof(LkLogin *l, const LkHellos *h, const u8 *proof, u16 n, u8 *answ
         return over(l, GE_RANGE);
     if (n != LK_KEY)
         return over(l, GE_FORMAT);
-    prove(l, l->form.sk, 0, h, l->keep.ck);
+    prove(l, l->form.sk, -1, h, l->keep.ck);
     xor_key(l->keep.ck, proof);
     stored_key(&l->b, l->keep.ck, sk);
     right = lk_same(sk, l->form.sk, LK_KEY) & l->known;
     lk_wipe(sk, sizeof sk);
     if (!right)
         return over(l, GE_PERM);
-    prove(l, l->form.vk, 1, h, answer);
+    prove(l, l->form.vk, l->flags, h, answer);
     settle(l);
+    return GE_OK;
+}
+
+/* ---- by account ---- */
+
+static int may_account(int local, const LkUser *u)
+{
+    return local && u != NULL && (u->flags & LK_U_CLOSED) == 0;
+}
+
+int lk_login_pick(const u8 *logins, u16 n, int local, const LkUser *u)
+{
+    int pick = 0;
+
+    for (; n > 0; n--, logins++) {
+        if (*logins == LK_LOGIN_ACCOUNT && may_account(local, u))
+            return LK_LOGIN_ACCOUNT;
+        if (*logins == LK_LOGIN_PASS)
+            pick = LK_LOGIN_PASS;
+    }
+    return pick;
+}
+
+int lk_srv_account(LkLogin *l, int picked, int local, const LkUser *u)
+{
+    if (picked != LK_LOGIN_ACCOUNT || !may_account(local, u))
+        return over(l, GE_PERM);
+    /* He has typed no password that he would have to change. */
+    return lk_cli_account(l, (const u8 *)u->name, (u16)strlen(u->name),
+                          (u8)(u->flags & LK_AUTH_ADMIN));
+}
+
+int lk_cli_account(LkLogin *l, const u8 *name, u16 n, u8 flags)
+{
+    int rc = begin(l, (const char *)name, n);
+
+    if (rc != GE_OK)
+        return rc;
+    l->flags = flags;
+    l->stage = ST_IN;
     return GE_OK;
 }
 
@@ -440,7 +479,7 @@ int lk_new_begin(LkLogin *l, const char *name, const u8 *pass, u16 npass, u16 n)
 {
     int rc = begin(l, name, (u16)strlen(name));
 
-    if (rc == GE_OK && (n == 0 || n > LK_STRETCH_MAX))
+    if (rc == GE_OK && (n == 0 || n > LK_ROUNDS_MAX))
         rc = GE_RANGE;
     if (rc == GE_OK)
         rc = lk_fresh(&l->b, l->form.salt, LK_NUM);
@@ -462,16 +501,63 @@ int lk_new_form(LkLogin *l, LkForm *f)
     return over(l, GE_OK);
 }
 
-void lk_cover(LkB2s *s, const LkKeep *k, LkForm *f)
+/* Begins B(CK; "GUS change" what salt Nc Ns). */
+static void change_begin(LkB2s *s, const LkKeep *k, const LkForm *f, u8 what)
+{
+    lk_b2s_begin(s, LK_KEY, k->ck, LK_KEY);
+    add_words(s, W_CHANGE);
+    lk_b2s_add(s, &what, 1);
+    lk_b2s_add(s, f->salt, LK_NUM);
+    lk_b2s_add(s, k->nc, LK_NUM);
+    lk_b2s_add(s, k->ns, LK_NUM);
+}
+
+/* Each key has a pad of its own: covered with the same one, the two would show how
+ * they differ. */
+static void pads(LkB2s *s, const LkKeep *k, LkForm *f)
 {
     u8 pad[LK_KEY];
 
-    lk_b2s_begin(s, LK_KEY, k->ck, LK_KEY);
-    add_words(s, W_CHANGE);
-    lk_b2s_add(s, k->nc, LK_NUM);
-    lk_b2s_add(s, k->ns, LK_NUM);
+    change_begin(s, k, f, 'S');
     lk_b2s_end(s, pad);
     xor_key(f->sk, pad);
+    change_begin(s, k, f, 'V');
+    lk_b2s_end(s, pad);
     xor_key(f->vk, pad);
     lk_wipe(pad, sizeof pad);
+}
+
+/* Of the form as it goes over the link. */
+static void change_check(LkB2s *s, const LkKeep *k, const LkForm *f, u8 *check)
+{
+    u8 n[2];
+
+    gus_put16(n, f->n);
+    change_begin(s, k, f, 'C');
+    lk_b2s_add(s, n, sizeof n);
+    lk_b2s_add(s, f->sk, LK_KEY);
+    lk_b2s_add(s, f->vk, LK_KEY);
+    lk_b2s_end(s, check);
+}
+
+void lk_cover(LkB2s *s, const LkKeep *k, LkForm *f, u8 *check)
+{
+    pads(s, k, f);
+    change_check(s, k, f, check);
+}
+
+int lk_uncover(LkB2s *s, const LkKeep *k, LkForm *f, const u8 *check)
+{
+    u8 want[LK_KEY];
+    int fits;
+
+    if (f->n == 0 || f->n > LK_ROUNDS_MAX)
+        return GE_FORMAT;
+    change_check(s, k, f, want);
+    fits = lk_same(want, check, LK_KEY);
+    lk_wipe(want, sizeof want);
+    if (!fits)
+        return GE_PERM;
+    pads(s, k, f);
+    return GE_OK;
 }

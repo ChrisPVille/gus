@@ -76,7 +76,7 @@ static int logins(void)
             return 0;
         serve += os_ticks() - t;
         t = os_ticks();
-        if (lk_cli_check(&cli, a, LK_KEY) != GE_OK)
+        if (lk_cli_check(&cli, &hello, a, LK_KEY, srv.flags) != GE_OK)
             return 0;
         check += os_ticks() - t;
     }

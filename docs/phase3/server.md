@@ -230,7 +230,7 @@ The payloads that no other section lays out. A code is 1 byte everywhere: a posi
 | SNAP-END | revision (varint), length (varint), CRC-32 (4 bytes) |
 | PUT-END | length (varint), CRC-32 (4 bytes) |
 | PROGRESS | done (varint), of (varint) |
-| PASSWORD | `q`, salt (8 bytes), `n` (varint), `SK` and `VK` (16 bytes each), covered as 2.3 says |
+| PASSWORD | `q`, salt (8 bytes), `n` (varint), `SK` and `VK` (16 bytes each), covered as 2.3 says, check (16 bytes) |
 | ADMIN | `q`, what (1 byte: 1 status, 2 pause, 3 go on, 4 stop), argument (str, empty for these) |
 | TEXT | `q`, text (str): some lines. DONE `q` follows the last TEXT |
 | NOTIFY | Not laid out yet: section 7 |
@@ -255,7 +255,7 @@ nothing but AUTH, SECURE, PING, PONG and BYE before the login is complete.
 | line speed | varint | Bits a second divided by 100, or 0 if not known (a socket) |
 | protections | 1 byte count, then 1 byte each | What it can do, best first. `0`, None, is always among them |
 | exchanges | 1 byte count, then 1 byte each | Key exchanges it can do. `0`, none, always |
-| logins | 1 byte count, then 1 byte each | `1`: the login of 2.1 |
+| logins | 1 byte count, then 1 byte each | `1`: the login of 2.1. `2`: by account (2.6), named only on a `unix:` link |
 | program | str | Its version, for the log: "0.3.0" |
 | machine | str | Its host name, for the log and for "who has this open" |
 
@@ -288,7 +288,7 @@ nothing but AUTH, SECURE, PING, PONG and BYE before the login is complete.
 | Replicas of one document | 32 | `DOC_SRV_CLIENTS` |
 | Name of a user or group | 1 to 16 bytes, no space, colon, comma, slash or control character | `DocNote.who` has 17; the comma separates names in `groups` (2.5) |
 | Password | at most 64 bytes | |
-| Rounds of stretching (`n`) | 1 to 4,096 | 2.1 |
+| Rounds of stretching (`n`) | 1 to 1,024 | 2.1 |
 | Name of a folder or document | 1 to 63 bytes, none of `/ \ :` and no control character | |
 | Folders below each other | 8 | |
 | Request numbers open at a time | 4 | |
@@ -517,7 +517,7 @@ in flight, and an upload has a window.
 
 ## 2. Login, protection of the link, users
 
-### 2.1 Login by challenge and response (always on)
+### 2.1 Login by challenge and response (TCP and serial links)
 
 No public key is used. The password never crosses the link, in no form from which it
 could be used to log in by somebody who only listens. What the server stores is not
@@ -542,8 +542,8 @@ server key  VK = B(P; "GUS server")
 | 1 | AUTH, C | `1`, name (str), client's number `Nc` (8 random bytes) | |
 | 2 | AUTH, S | `2`, salt (8 bytes), `n` (varint), server's number `Ns` (8 random bytes) | For a name it does not know the server sends a salt made from the name and a secret of the store, so that names cannot be found out |
 | 3 | AUTH, C | `3`, proof (16 bytes) | `T` is: name (str), `Nc`, `Ns`, and the payloads of both HELLOs, the client's first, each as a str. proof = `CK` exclusive-or `B(SK; T)` |
-| 4 | AUTH, S | `4`, proof of the server (16 bytes), flags (1 byte) | The server works out `CK` = proof exclusive-or `B(SK; T)` and checks that `B(CK)` is `SK`. Its own proof is `B(VK; "S" T)`. Flags bit 0: the password must be changed now. Bit 1: this user administers the server |
-| or | BYE | `GE_PERM`, "The name or the password is not right" | After a wait of 2 s. The third failure of a link closes it. Each is a line in the log |
+| 4 | AUTH, S | `4`, proof of the server (16 bytes), flags (1 byte) | The server works out `CK` = proof exclusive-or `B(SK; T)` and checks that `B(CK)` is `SK`. Its own proof is `B(VK; "S" flags T)`, so nobody can change the flags on the way. Flags bit 0: the password must be changed now. Bit 1: this user administers the server |
+| or | BYE | `GE_PERM`, "The name or the password is not right" | After a wait of 2 s, in which the server serves the others. Every failure closes the link, and is a line in the log. The client connects again for the next try |
 
 - The client checks the server's proof. A false server that has not read the user file
   cannot make it.
@@ -576,16 +576,16 @@ an **estimate** still, from real code:
 | Cost of one login | 68010 at 8 MHz | PC, instructions | 8088 at 4.77 MHz, estimate |
 |---|---:|---:|---:|
 | One run of the compression function, 64 bytes | 40,000 cycles, 5 ms | 13,200 | 268,000 cycles, 56 ms |
-| Client: the stretching, `n` 16 | 1.47 million cycles, 0.18 s | 461,000 | 9.4 million cycles, 2.0 s |
-| Client: all | 2.44 million cycles, 0.31 s | 634,000 | 12.9 million cycles, 2.7 s |
-| Server: the challenge (AUTH 2) | 550,000 cycles, 69 ms | | |
+| Client: the stretching, `n` 16 | 1.46 million cycles, 0.18 s | 464,000 | 9.5 million cycles, 2.0 s |
+| Client: all | 2.44 million cycles, 0.31 s | 643,000 | 13.1 million cycles, 2.7 s |
+| Server: the challenge (AUTH 2) | 562,000 cycles, 70 ms | | |
 | Server: the proof (AUTH 4) | 333,000 cycles, 42 ms | | |
-| Server: all | 883,000 cycles, 110 ms | | |
+| Server: all | 895,000 cycles, 112 ms | | |
 | Of these: random bytes from the system, once at each side | 395,000 cycles, 49 ms | 2,750 | |
 
 What that means:
 
-- On the CMMC-68 nobody notices the login. At the server it is two pieces of work, 69 and
+- On the CMMC-68 nobody notices the login. At the server it is two pieces of work, 70 and
   42 ms, in which the loop serves nobody: no more than one forced write (10.1, question 1).
   Most of the first is the system's generator, not the hash. If logins of many at once
   ever matter, the server can draw a key once at its start and make each `Ns` from
@@ -623,26 +623,41 @@ What the login protects against, and what not:
 ### 2.2 A password remembered
 
 The login dialog (5.2) can keep the login for a server. What is kept is `P`, not the
-password, in the settings directory, in a file only the user can read
-(`servers` beside the other settings; DOS has no such protection, and the dialog says so
-there). `P` logs in to this server under this name and nowhere else.
-
-The answer assumed for open question 3: also a user at a terminal of the machine that
-runs `gusd` logs in with a password. It is asked once, and kept if the user says so.
+password, with the salt and `n` it was made with (`LkKept`, 26 bytes), in the settings
+directory, in a file only the user can read (`servers` beside the other settings; DOS has no
+such protection, and the dialog says so there). `P` logs in to this server under this name
+and nowhere else. If the server's AUTH names another salt or `n`, the password was changed
+since: the client sends no proof but asks for the password in the same login, and
+says why.
 
 ### 2.3 Setting a password
 
 - **By the administrator**, on the server's machine: `gusd user add NAME` and
   `gusd passwd NAME` ask for the password twice on the terminal without showing it, work
-  out salt, `SK` and `VK`, and write the user file (4.4). `gusd user add` sets the flag
-  "must be changed".
-- **By the user**, over the link: the client asks for the old and the new password, makes
-  a new salt, and sends PASSWORD with: the salt (8 bytes), `n`, and `SK` and `VK` of the
-  new password, both exclusive-or `B(CK; "GUS change" Nc Ns)` with the `CK` of the login
-  that this link made. So a listener who does not know the old password cannot read the
-  new stored form. The server answers DONE and writes the file. With the flag "must be
-  changed" the client opens this dialog right after the login, and the server accepts
-  nothing else before.
+  out salt, `SK` and `VK`, and have the user file changed (2.5). `gusd user add` sets the
+  flag "must be changed".
+- **By the user**, over the link: the client asks for the old and the new password. It
+  checks the old one itself: the `CK` made from it must be that of the login (or the `P`
+  that of the session), else a slip would go unnoticed. It makes a new salt and sends
+  PASSWORD:
+
+```
+salt, n                          as they are
+SK'  = SK exclusive-or B(CK; "GUS change" "S" salt Nc Ns)
+VK'  = VK exclusive-or B(CK; "GUS change" "V" salt Nc Ns)
+check = B(CK; "GUS change" "C" salt Nc Ns n SK' VK')        n as 2 bytes, big-endian
+```
+
+  `CK`, `Nc` and `Ns` are those of the login that this link made; `SK` and `VK` those of the
+  new password. Each has a pad of its own, and each new salt has new ones: two things
+  covered with the same pad would show a listener how they differ, and with that he could
+  try new passwords. So a listener who does not know the old password cannot read the new
+  stored form. The server works out the check first. If it does not fit, it changes
+  nothing and answers ERROR `GE_PERM`; else it answers DONE and writes the file. What is not
+  prevented without a protection of the link (2.4): somebody in the middle can send an
+  earlier PASSWORD of the same link again.
+- With the flag "must be changed" the client opens this dialog right after the login, and
+  the server accepts nothing else before.
 
 ### 2.4 The place for a key exchange and for protecting each message
 
@@ -700,7 +715,21 @@ typedef struct LkSec {
 | The unused grants, the batch numbers and the epochs of his replicas | with each document (4.4) | |
 
 Nothing else. No password, no `P`, no `CK`. Both files are written as a new file that
-then takes the name, and read again when the server gets the signal HUP or a PASSWORD.
+then takes the name.
+
+**Who writes them (steps L5 and L16).** Never two at once, or one change is lost:
+
+- `gusd` holds the exclusive lock of `gusd.pid` (`os_open_locked()`) from its start to its
+  end, and it alone writes `users` and `groups` while it runs. It changes them in memory,
+  writes the file, and answers DONE only then. If the writing fails it takes the change back in
+  memory and answers ERROR.
+- A command of 4.8 that changes them tries the same lock. If it gets it, no server runs:
+  the command reads the file, changes and writes it, and lets go. If not, it sends the change
+  to the server over the Unix socket, as an ADMIN request that step L16 adds to 1.4 (the
+  words of the command, and for a password the stored form). The server takes it only from
+  an administrator. If there is a lock but nobody answers on the socket, another command is at
+  work: it tries again for 5 s, then says so.
+- The signal HUP still has both files read again, for a store that was restored by hand.
 
 ```
 %gus users 1
@@ -716,6 +745,33 @@ and the CRC-32 of all before it. `lk_users_read()` goes through the whole file b
 takes anything: a file that is cut off, damaged or changed by hand is refused with the
 number of the line, and the server goes on with the users it has. It is changed
 with the commands of 4.8, not with an editor.
+
+### 2.6 On the server's own machine: by account
+
+The owner's decision (decisions.md, "Answers on co-editing and the server"): who runs GUS
+under his own account on the machine of `gusd` is who the system says he is, and types no
+password.
+
+| Step | Kind | Payload | What happens |
+|---|---|---|---|
+| | HELLO, C | logins `2` and `1` | On a `unix:` link only. `1` alone if the line in `servers` names another user than the account |
+| | HELLO, S | login `2` or `1` | The server asks the system for the uid at the other end of the socket and for the name of that uid. It chooses `2` if the link is `unix:`, the client named it, and the name is a user of the store who is not closed (`lk_login_pick()`). Else `1` |
+| 1 | AUTH, C | `5` | "By account". No name: the server does not take the client's word |
+| 2 | AUTH, S | `6`, name (str), flags (1 byte) | He is in, under this name. Only bit 1 of the flags is used (administrator): he has typed no password that he would have to change |
+| or | BYE | `GE_PERM` | AUTH `5` on a link that is not `unix:`, where `2` was not settled, or when the user was closed in between |
+
+- **The account is not a user of the store** (or its name is none by 1.5): login `1` holds,
+  and the dialog asks for name and password as on any link. So a guest at a terminal can still
+  log in as a user he has the password of, and so can an administrator from his own account.
+- **Nobody is trusted beyond his name.** root and the account that runs `gusd` are
+  users only if the store has users of these names, and administrators only if these have the
+  flag. (Whoever is root can change the store's files all the same.)
+- **Changing the password** on such a link: there is no `CK`. `CK`, `Nc` and `Ns` count as
+  zeros, so the same functions serve, but nothing is hidden and the check is only against
+  damage. That is enough: a Unix socket does not leave the machine. No old
+  password is asked, as the user may not have one he knows.
+- An exchange that takes its key from the login (2.4, exchange 1) cannot be used here; it
+  is not needed either.
 
 ---
 
@@ -1073,9 +1129,10 @@ Each channel of a link is in one of three states at the server:
 | `trash` | 30 | Days |
 
 **Commands.** All are the program `gusd` with a first word. Those marked "asks" connect
-to the running server over its Unix socket as an administrator would and send ADMIN;
-the system account that may read the store needs no password for that (the socket's
-directory is its protection).
+to the running server over its Unix socket and send ADMIN. They log in as any client
+does: by account if the account that runs them is an administrator of the store (2.6), and
+else they ask for the name and password of one. The script of NetBSD stops the server with a
+signal and needs neither.
 
 | Command | Does |
 |---|---|
@@ -1083,7 +1140,7 @@ directory is its protection).
 | `gusd run [-d STORE] [-f]` | The server. Without `-f` it goes into the background and writes `gusd.pid` |
 | `gusd stop` | Asks it to stop, and waits until it has |
 | `gusd status` | Asks (AD-5), below |
-| `gusd user add NAME`, `user close NAME`, `user list`, `passwd NAME`, `group add GROUP NAME`, `group remove GROUP NAME` | Change `users` and `groups` and tell the server (2.5) |
+| `gusd user add NAME`, `user close NAME`, `user list`, `passwd NAME`, `group add GROUP NAME`, `group remove GROUP NAME` | Change `users` and `groups`: through the server if one runs (asks), else in the files under the lock (2.5) |
 | `gusd export ENTRY FILE`, `gusd export --all DIR` | AD-6, below |
 | `gusd restore FILE [ENTRY]`, `gusd restore --all DIR` | AD-6, below |
 | `gusd check` | With the server stopped: every journal (`doc_check`, AD-3), every `.gm`, `.gx` and the index; makes `.gx` and the index again if needed |
@@ -1284,7 +1341,7 @@ nothing to the server.
 
 A client knows its servers from the file `servers` in the settings directory: one line
 for each with a name, an address (`unix:/var/gus/sock`, `tcp:10.0.0.2`, `tty:COM1:9600`),
-the user's name there, and `P` if it is kept (2.2). Settings has a page "Servers" to add,
+the user's name there, and `P` with its salt and `n` if it is kept (2.2). Settings has a page "Servers" to add,
 change and remove them. On a CMMC-68 where the package of the server is installed, the
 first line is there from the start: the Unix socket of the machine.
 
@@ -1319,12 +1376,15 @@ nothing shared pays nothing. One link serves all windows of the session (LT-13).
 | Tab Next  Enter OK  Esc Cancel  PF2 Help                                       |
 ```
 
+- On the server's own machine there is no dialog, if the account is a user of the store
+  (2.6).
 - The dialog comes once for a server and session, and not at all if the login is kept.
   `P` stays in the memory of the session until it ends, so that a reconnection (5.6)
-  never asks.
+  never asks. If the password was changed since (2.2) it does ask.
 - Working out `P` can take some seconds on a PC (2.1). The dialog then shows its
   progress in place (5.7).
-- "The name or the password is not right" is shown in the dialog, which stays open.
+- "The name or the password is not right" is shown in the dialog, which stays open. The
+  server has closed the link; the next OK connects again.
 - With the flag "must be changed" the dialog Change Password follows at once (old, new,
   new again).
 
@@ -1592,7 +1652,7 @@ concern there):
   standalone.
 - **Reconnecting** is tried after 2, 4, 8, 16 and 30 s, and then every 30 s, each time
   with up to 3 s more by chance, so that five clients do not all come at the same tick.
-  On a Unix socket a try is one system call. The login is made with the `P` of the
+  On a Unix socket a try is one system call. The login is by account (2.6) or made with the `P` of the
   session. Then each document sends OPEN again (4.5, 4.6).
 - **When it is back**, the last line says so, with the counts once the catch-up is over.
   After a long absence the summary box of 5.7 comes in its place.
@@ -1797,7 +1857,7 @@ from files of similar content, as in transform.md 5.4.
 | Frames and messages (`lkframe`, `lkmsg`) | 4 KB | for every frame |
 | Serial layer (`lkser`) | 2.5 KB | for every packet |
 | Remote back end (`docrem`): channels, attaching, first copy | 5 KB | partly for every frame |
-| Login and BLAKE2s (`lkauth`, with `os_rnd_dos`) | 7.3 KB, built: the compression function alone has 4.0 | once for a link |
+| Login and BLAKE2s (`lkauth`, with `os_rnd_dos`) | 7.9 KB, built: the compression function alone has 4.0 | once for a link |
 | Library window, Share and login dialogs, People, Conflicts | 12 KB | when the user asks |
 | Painting marks | 1 KB in the editors' sections | idle work |
 
@@ -1963,7 +2023,7 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
 |---|---|
 | `t_lkframe` | Every kind: a message is made, its bytes are those of a table in the test (the sizes of 1.7 among them), and read back. Long messages in parts with frames of other channels between. 100,000 random and damaged byte strings on the host (300 on the targets): the reader never reads outside its buffer and ends with an error or a message |
 | `t_lkser` | The serial layer against itself over a line in memory that drops, damages and repeats bytes by a seed: everything arrives once and in order; a dead line is seen; RESET in the middle |
-| `t_lkauth` | BLAKE2s against the vectors of RFC 7693. A login against vectors made by a model outside the tree. A wrong password, a changed HELLO, a false server, PASSWORD |
+| `t_lkauth` | BLAKE2s against the vectors of RFC 7693. A login against vectors made by a model outside the tree. A wrong password, a changed HELLO, changed flags, a false server, PASSWORD with each of its bytes changed, the login by account |
 | `t_docrem` | The remote back end against a server in the same process (the `DocSrv` of the tests, behind frames in memory): attach, first copy in pieces with an interruption at each piece, `GE_BUSY`, a role that changes |
 
 ### 8.2 gusd and many clients on the host
@@ -2098,7 +2158,7 @@ targets run. "L" is for link, to keep these apart from the steps of transform.md
 | L2 | Frames and messages (1.2, 1.4 to 1.7, 3.4) as functions on buffers, no I/O: `src/link/guslink.h`, `lkframe.c`, `lkmsg.c` | `src/link` | `t_lkframe` | | all three |
 | L3 | BLAKE2s and the login as functions on buffers; the user file read and written | `src/link/lkauth.c`, `lkuser.c` | `t_lkauth` | | all three |
 | L4 | The serial layer | `src/link/lkser.c` | `t_lkser` | | all three |
-| L5 | `gusd`, first form: the loop (4.1), links, HELLO, login, one flat library made by `gusd init`, OPEN and CLOSE, a document loaded and served with `doc_srv_open()`, the messages of 1.7 passed to and from `doc_srv_msg()`, A3, A10, stop on TERM. `linkbot` and the rig's `Service` | `src/gusd`, `tests/link`, `tools/rig/vpty.py`, `tests/gate/g2shim.c` | `make test-link`, the sessions without restarts | L1, L2, L3 | host; CMMC-68 compiles and runs one session |
+| L5 | `gusd`, first form: the loop (4.1), links, HELLO, login, one flat library made by `gusd init`, OPEN and CLOSE, a document loaded and served with `doc_srv_open()`, the messages of 1.7 passed to and from `doc_srv_msg()`, A3, A10, stop on TERM. Both logins (2.1, 2.6); every failed login closes the link; the lock for the server's whole run (2.5). The client's side keeps the payloads of both HELLOs until it has checked AUTH 4 `linkbot` and the rig's `Service` | `src/gusd`, `tests/link`, `tools/rig/vpty.py`, `tests/gate/g2shim.c` | `make test-link`, the sessions without restarts | L1, L2, L3 | host; CMMC-68 compiles and runs one session |
 | L6 | The remote back end: A8, the shelf, link files, the link in the session's loop, attaching, first copy with progress and taking up again, the last line (5.6), reconnecting. Two sessions co-edit a text | `src/doc/docrem.c`, `src/app`, `src/link/lkclient.c` | `t_docrem`, `smoke-link`, golden screens | L2, L3, L5 | host; CMMC-68 smoke; DOS compiles, overlay placement |
 | L7 | What the server keeps: A1, `.gm`, `.gx`, slots, saves (4.4), the cap and unloading (4.2), epochs and the answers of 4.5; the client puts a copy aside | `src/gusd`, `docserv.c`, `docrem.c` | `test-link` with TERM, kill and power cut; `t_doclink` grows for A1 | L5 | host, CMMC-68 |
 | L8 | Feeding and flow control: A2, the queue's marks, the three states (4.7), pieces and windows by line speed, PING, notes kept for a channel that is behind | `src/gusd`, `docserv.c` | `test-link` with the throttled client; a first copy of 100 KB at 960 bytes a second while another channel types | L7 | host, CMMC-68 |
@@ -2109,7 +2169,7 @@ targets run. "L" is for link, to keep these apart from the steps of transform.md
 | L13 | Presence: WHO, PRESENCE, marks in Write, Calc and the record modules, People | `src/edit`, `src/calc`, `src/rec`, `docrem.c` | golden screens on a VT100; `b_edit` shows that a key costs what it did | L6 | all three |
 | L14 | Away and back: `doc_link_resume()` used, CATCHUP forms 1 and 2 and their answers, the summary, the Conflicts window, A7 | `docrem.c`, `src/gusd`, `src/app` | `test-link`: a client away for 500 operations against 500; a crash at each stage | T10 | host; 50 against 50 on the targets |
 | L15 | TCP and serial at the server and at the Unix client: `tcp:` and `tty:` addresses, the serial layer under a link, timeouts of 1.9; the seam of 2.4 with the test protection | `os_net_unix.c`, `src/gusd`, `lksec.c` | `test-link` over TCP on the loopback address and over a pty pair with noise; a link that dies silently | L4, L8 | host, CMMC-68 |
-| L16 | Administration: the commands of 4.8, pause, export, restore, `gusd check`, the `rc.d` script, status | `src/gusd` | a test for each command; a store copied while paused opens standalone | L11 | host, CMMC-68 |
+| L16 | Administration: the commands of 4.8, those on users and groups through the running server or under the lock (2.5), pause, export, restore, `gusd check`, the `rc.d` script, status | `src/gusd` | a test for each command; a store copied while paused opens standalone | L11 | host, CMMC-68 |
 | L17 | The second DOS emulator in the rigs, compared with emu2 on the smokes; the DOS client by serial line: sections, the overlay area, `make room-dos` with a document attached, the stack | `tools/rig`, `tools/mk/ovl.mk`, `os_net_dos.c` | the DOS part of `smoke-link` over a serial line to a `gusd` on the host | L6, L15; the emulator fetched | DOS |
 | L18 | mTCP: the five questions of 6.2, `GUSTCP.EXE`, `os_net_dos.c` for `tcp:` | `tools/`, `src/os`, a directory for the helper | the same smoke over the emulated network card | L17; mTCP and a packet driver fetched | DOS |
 | L19 | Messages, shared stores, Talk (section 7), after their own design | | | L11 | |
@@ -2143,7 +2203,7 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 |---|---|---|
 | 1 | A power cut at the server can lose its last 5 s for everybody; a client that saw them keeps its copy aside and the user compares (4.5). The specification wanted clients to send acknowledged batches again | Accept. Sending again cannot be made right with transformed batches. The other way is a forced write for every batch, 51 to 139 ms each in which no key of anybody is served. `sync` is a setting for who wants 1 s |
 | 2 | Four users typing at once into one document fill the CMMC-68's processor by the estimate of 4.9, with the server on the same machine | Measure in step L10 before deciding anything. Then choose among: `pace`, `gather` and `nice` as the measurement proposes; the gate's typists typing as people do (bursts and pauses); the server on a second machine for offices that co-edit heavily. Gate G3 asks for no divergence, not for a response time; the figures are reported as gate G2 reports full speed |
-| 3 | Does a user at a terminal of the server's own machine type a password for `gusd`, or does the server trust the system account on its Unix socket? | The owner said the login is always on: asked once, kept if the user says so (assumed). Trusting the socket's account would be a setting `trust local`, off unless the owner wants it |
+| 3 | Does a user at a terminal of the server's own machine type a password for `gusd`, or does the server trust the system account on its Unix socket? | **Answered (owner, 2027-01-02):** the system's account counts, no password. Built as 2.6 says |
 | 4 | With TCP the DOS client and the mTCP helper leave about 132 KB for documents on the PC of the budget sentence, not 160 (estimate, 6.2). By serial line it is 167 | Say the sentence for two machines: 160 KB linked by serial line or not at all, 120 KB linked by TCP. Decide after step L18 has the real size |
 | 5 | The server's journal of a shared document is never made smaller in Phase 3 and grows by 64 bytes for a one-key batch: 5.5 MB for the gate's hour, and for an office perhaps 1 MB a day for a busy document (estimate) | Accept for Phase 3 and show the sizes in `gusd status`. Thinning is SY-19, outside this phase; when it comes, the old journal is set aside as a file and the feed and the map read across both |
 | 6 | Sharing a document moves the file from its place into the shelf (5.3) | Move. A copy left behind would be edited by mistake. Save As gives a copy to who wants one |

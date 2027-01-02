@@ -135,11 +135,11 @@ static void test_helpers(void)
     }
     lk_wipe(a + 1, 14);
     CHECK(a[0] == 0 && a[15] == 255 && all_zero(a, 15));
-    CHECK(lk_name_ok("ann", 3) && lk_name_ok("a234567890123456", 16));
-    CHECK(!lk_name_ok("", 0) && !lk_name_ok("a2345678901234567", 17));
-    CHECK(!lk_name_ok("a b", 3) && !lk_name_ok("a:b", 3) && !lk_name_ok("a/b", 3) &&
-          !lk_name_ok("a,b", 3) && !lk_name_ok("a\nb", 3) && !lk_name_ok("a\177", 2) &&
-          !lk_name_ok("a\0b", 3));
+    CHECK(lk_user_ok((const u8 *)"ann", 3) && lk_user_ok((const u8 *)"a234567890123456", 16));
+    CHECK(!lk_user_ok((const u8 *)"", 0) && !lk_user_ok((const u8 *)"a2345678901234567", 17));
+    CHECK(!lk_user_ok((const u8 *)"a b", 3) && !lk_user_ok((const u8 *)"a:b", 3) && !lk_user_ok((const u8 *)"a/b", 3) &&
+          !lk_user_ok((const u8 *)"a,b", 3) && !lk_user_ok((const u8 *)"a\nb", 3) && !lk_user_ok((const u8 *)"a\177", 2) &&
+          !lk_user_ok((const u8 *)"a\0b", 3));
 #ifdef GUS_DOS
     CHECK_EQ(lk_fresh(&b2, a, 16), 0);
 #else
@@ -231,42 +231,71 @@ static void test_model(void)
     CHECK_MEM(srv.form.salt, salt0, LK_NUM);
     memcpy(srv.keep.ns, ns0, LK_NUM);
     CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_OK);
-    CHECK_STR(hex(back, LK_KEY), "ac03e734d65b8e408c749fea3e4ee9c4");
-    CHECK_EQ(lk_cli_check(&cli, back, LK_KEY), GE_OK);
+    CHECK_STR(hex(back, LK_KEY), "b4dcf334254960ea46b2451649f6a2f4");
+    CHECK_EQ(lk_cli_check(&cli, &hello, back, LK_KEY, srv.flags), GE_OK);
     CHECK_MEM(&cli.keep, &srv.keep, sizeof cli.keep);
 
     f = ann.form;
-    lk_cover(&b2, &cli.keep, &f);
-    CHECK_STR(hex(f.sk, LK_KEY), "aebae854e7329349bd081f85d600f24d");
-    CHECK_STR(hex(f.vk, LK_KEY), "7901320214240923407f2a8ba6514a0b");
-    lk_cover(&b2, &srv.keep, &f);
+    lk_cover(&b2, &cli.keep, &f, proof);
+    CHECK_STR(hex(f.sk, LK_KEY), "24c99cac4c2e9f0bcdf8bfddb40f078c");
+    CHECK_STR(hex(f.vk, LK_KEY), "6be97fd8021825a845c209dae5474446");
+    CHECK_STR(hex(proof, LK_KEY), "a21e400c9fa363306120091118b997dd");
+    CHECK_EQ(lk_uncover(&b2, &srv.keep, &f, proof), GE_OK);
     CHECK_MEM(&f, &ann.form, sizeof f);
 }
 
 static void test_login(void)
 {
-    u8 proof[LK_KEY], back[LK_KEY], p[LK_KEY], first[LK_NUM];
+    u8 proof[LK_KEY], back[LK_KEY], first[LK_NUM];
+    LkKept kept;
+    u16 i;
 
     new_user(&ann, "ann", pass0, 3);
-    ann.flags = LK_U_MUST | LK_U_ADMIN;
+    ann.flags = LK_AUTH_CHANGE | LK_AUTH_ADMIN;
     ask(&ann, "ann");
     CHECK_EQ(srv.form.n, 3);
     memcpy(first, srv.keep.ns, LK_NUM);
     answer(pass0, proof);
     CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_OK);
-    CHECK_EQ(srv.flags, LK_U_MUST | LK_U_ADMIN);
-    CHECK_EQ(lk_cli_check(&cli, back, LK_KEY), GE_OK);
+    CHECK_EQ(srv.flags, LK_AUTH_CHANGE | LK_AUTH_ADMIN);
+    CHECK_EQ(lk_cli_check(&cli, &hello, back, LK_KEY, srv.flags), GE_OK);
     /* Nothing stays in the working words, and no stored key. */
     CHECK(all_zero(&cli.b, sizeof cli.b) && all_zero(&srv.b, sizeof srv.b));
-    CHECK(all_zero(&cli.form, sizeof cli.form) && all_zero(&srv.form, sizeof srv.form));
-    /* With P that was kept, and with another number of the server. */
-    memcpy(p, cli.p, LK_KEY);
+    CHECK(all_zero(cli.form.sk, LK_KEY) && all_zero(srv.form.sk, LK_KEY));
+    CHECK(all_zero(cli.form.vk, LK_KEY) && all_zero(srv.form.vk, LK_KEY));
+    CHECK_EQ(cli.flags, LK_AUTH_CHANGE | LK_AUTH_ADMIN);
+    /* With what was kept, and with another number of the server. */
+    lk_cli_kept(&cli, &kept);
+    CHECK_EQ(kept.n, 3);
     ask(&ann, "ann");
     CHECK(memcmp(first, srv.keep.ns, LK_NUM) != 0);
-    CHECK_EQ(lk_cli_known(&cli, p), GE_OK);
+    CHECK_EQ(lk_cli_known(&cli, &kept), GE_OK);
     CHECK_EQ(lk_cli_proof(&cli, &hello, proof), GE_OK);
     CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_OK);
-    CHECK_EQ(lk_cli_check(&cli, back, LK_KEY), GE_OK);
+    CHECK_EQ(lk_cli_check(&cli, &hello, back, LK_KEY, srv.flags), GE_OK);
+
+    /* The flags changed on the way: any bit of them. */
+    for (i = 0; i < 8; i++) {
+        ask(&ann, "ann");
+        CHECK_EQ(lk_cli_known(&cli, &kept), GE_OK);
+        CHECK_EQ(lk_cli_proof(&cli, &hello, proof), GE_OK);
+        CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_OK);
+        CHECK_EQ(lk_cli_check(&cli, &hello, back, LK_KEY, (u8)(srv.flags ^ 1 << i)), GE_PERM);
+        CHECK(all_zero(&cli, sizeof cli));
+    }
+
+    /* The password is another one since, or the same with another n: what was kept is not
+     * used, and the password can be asked for in the same login. */
+    new_user(&ann, "ann", "another", 3);
+    ask(&ann, "ann");
+    CHECK_EQ(lk_cli_known(&cli, &kept), GE_NOTFOUND);
+    answer("another", proof);
+    CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_OK);
+    CHECK_EQ(lk_cli_check(&cli, &hello, back, LK_KEY, srv.flags), GE_OK);
+    lk_cli_kept(&cli, &kept);
+    kept.n++;
+    ask(&ann, "ann");
+    CHECK_EQ(lk_cli_known(&cli, &kept), GE_NOTFOUND);
 }
 
 /* The server refuses this proof, and nothing of the login stays. */
@@ -375,6 +404,7 @@ static void test_refused(void)
 static void test_fields(void)
 {
     u8 proof[LK_KEY + 1], back[LK_KEY], long_pass[LK_PASS_MAX + 1];
+    LkKept kept;
     u16 i;
 
     new_user(&ann, "ann", pass0, 1);
@@ -406,7 +436,10 @@ static void test_fields(void)
     CHECK_EQ(lk_cli_begin(&cli, "ann"), GE_OK);
     CHECK_EQ(lk_cli_asked(&cli, salt0, LK_NUM, 65536UL + 16, ns0, LK_NUM), GE_FORMAT);
     CHECK_EQ(lk_cli_begin(&cli, "ann"), GE_OK);
-    CHECK_EQ(lk_cli_asked(&cli, salt0, LK_NUM, LK_STRETCH_MAX, ns0, LK_NUM), GE_OK);
+    CHECK_EQ(lk_cli_asked(&cli, salt0, LK_NUM, 1025, ns0, LK_NUM), GE_FORMAT);
+    CHECK_EQ(lk_cli_begin(&cli, "ann"), GE_OK);
+    CHECK_EQ(lk_cli_asked(&cli, salt0, LK_NUM, 1024, ns0, LK_NUM), GE_OK);
+    CHECK_EQ(lk_new_begin(&cli, "ann", nc0, 8, 1025), GE_RANGE);
     CHECK_EQ(lk_new_begin(&cli, "ann", nc0, 8, 0), GE_RANGE);
     CHECK_EQ(lk_new_begin(&cli, "a:b", nc0, 8, 1), GE_FORMAT);
 
@@ -420,15 +453,16 @@ static void test_fields(void)
     CHECK_EQ(lk_cli_begin(&cli, "ann"), GE_OK);
     CHECK_EQ(lk_cli_password(&cli, long_pass, 3), GE_RANGE);
     CHECK_EQ(lk_cli_begin(&cli, "ann"), GE_OK);
-    CHECK_EQ(lk_cli_known(&cli, nc0), GE_RANGE);
+    memset(&kept, 0, sizeof kept);
+    CHECK_EQ(lk_cli_known(&cli, &kept), GE_RANGE);
     CHECK_EQ(lk_cli_begin(&cli, "ann"), GE_OK);
-    CHECK_EQ(lk_cli_check(&cli, proof, LK_KEY), GE_RANGE);
+    CHECK_EQ(lk_cli_check(&cli, &hello, proof, LK_KEY, 0), GE_RANGE);
     for (i = 0; i <= LK_KEY + 1; i++)
         if (i != LK_KEY) {
             ask(&ann, "ann");
             answer(pass0, proof);
             CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_OK);
-            CHECK_EQ(lk_cli_check(&cli, back, i), GE_FORMAT);
+            CHECK_EQ(lk_cli_check(&cli, &hello, back, i, srv.flags), GE_FORMAT);
         }
 }
 
@@ -489,7 +523,7 @@ static void test_hellos(void)
             memcpy(back, proof, sizeof back);
         else
             back[15] ^= 0x80;
-        CHECK_EQ(lk_cli_check(&cli, back, LK_KEY), GE_PERM);
+        CHECK_EQ(lk_cli_check(&cli, &hello, back, LK_KEY, srv.flags), GE_PERM);
         CHECK(all_zero(&cli, sizeof cli));
     }
 }
@@ -497,29 +531,115 @@ static void test_hellos(void)
 /* PASSWORD: the new stored form goes covered, and serves for the next login. */
 static void test_password(void)
 {
-    u8 proof[LK_KEY], back[LK_KEY];
+    u8 proof[LK_KEY], back[LK_KEY], check[LK_KEY], *p;
     LkKeep mine, his;
     LkUser fresh;
+    LkForm f, again;
+    u16 i;
 
     new_user(&ann, "ann", pass0, 1);
     ask(&ann, "ann");
     answer(pass0, proof);
     CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_OK);
-    CHECK_EQ(lk_cli_check(&cli, back, LK_KEY), GE_OK);
+    CHECK_EQ(lk_cli_check(&cli, &hello, back, LK_KEY, srv.flags), GE_OK);
     mine = cli.keep;
     his = srv.keep;
     new_user(&fresh, "ann", "another", 2);
-    memcpy(back, fresh.form.sk, LK_KEY);
-    lk_cover(&b2, &mine, &fresh.form);
-    CHECK(memcmp(fresh.form.sk, back, LK_KEY) != 0);
-    lk_cover(&b2, &his, &fresh.form);
-    ann.form = fresh.form;
+    f = fresh.form;
+    lk_cover(&b2, &mine, &f, check);
+    /* A listener does not learn how the two keys differ, nor how those of two
+     * passwords do: here the same keys with two salts. */
+    again = fresh.form;
+    again.salt[0] ^= 1;
+    lk_cover(&b2, &mine, &again, back);
+    for (i = 0; i < LK_KEY; i++) {
+        back[i] = (u8)(f.sk[i] ^ f.vk[i] ^ fresh.form.sk[i] ^ fresh.form.vk[i]);
+        again.sk[i] ^= f.sk[i];
+        again.vk[i] ^= f.vk[i];
+    }
+    CHECK(!all_zero(back, LK_KEY));
+    CHECK(!all_zero(again.sk, LK_KEY) && !all_zero(again.vk, LK_KEY));
+
+    /* Any byte of it changed: refused, and left as it came. */
+    for (i = 0; i < LK_NUM + 3 * LK_KEY; i++) {
+        p = i < LK_NUM ? f.salt + i : i < LK_NUM + LK_KEY ? f.sk + i - LK_NUM
+            : i < LK_NUM + 2 * LK_KEY ? f.vk + i - LK_NUM - LK_KEY
+            : check + i - LK_NUM - 2 * LK_KEY;
+        *p ^= 0x10;
+        again = f;
+        CHECK_EQ(lk_uncover(&b2, &his, &f, check), GE_PERM);
+        CHECK_MEM(&again, &f, sizeof f);
+        *p ^= 0x10;
+    }
+    f.n = 3;
+    CHECK_EQ(lk_uncover(&b2, &his, &f, check), GE_PERM);
+    f.n = 0;
+    CHECK_EQ(lk_uncover(&b2, &his, &f, check), GE_FORMAT);
+    f.n = 1025;
+    CHECK_EQ(lk_uncover(&b2, &his, &f, check), GE_FORMAT);
+    f.n = 2;
+    /* From another login: another number of either side. */
+    his.ns[7] ^= 1;
+    CHECK_EQ(lk_uncover(&b2, &his, &f, check), GE_PERM);
+    his.ns[7] ^= 1;
+    his.nc[0] ^= 1;
+    CHECK_EQ(lk_uncover(&b2, &his, &f, check), GE_PERM);
+    his.nc[0] ^= 1;
+
+    CHECK_EQ(lk_uncover(&b2, &his, &f, check), GE_OK);
+    CHECK_MEM(&f, &fresh.form, sizeof f);
+    ann.form = f;
     ask(&ann, "ann");
     answer("another", proof);
     CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_OK);
     ask(&ann, "ann");
     answer(pass0, proof);
     CHECK_EQ(lk_srv_proof(&srv, &hello, proof, LK_KEY, back), GE_PERM);
+}
+
+/* The login by account (2.6). */
+static void test_account(void)
+{
+    static const u8 both[2] = { 2, 1 }, turned[2] = { 1, 2 }, pass[1] = { 1 }, acc[1] = { 2 };
+    static const u8 new_ones[2] = { 3, 9 };
+    LkForm f;
+    u8 check[LK_KEY];
+
+    new_user(&ann, "ann", pass0, 1);
+    ann.flags = LK_AUTH_ADMIN | LK_AUTH_CHANGE;
+    CHECK_EQ(lk_login_pick(both, 2, 1, &ann), LK_LOGIN_ACCOUNT);
+    CHECK_EQ(lk_login_pick(turned, 2, 1, &ann), LK_LOGIN_ACCOUNT);
+    CHECK_EQ(lk_login_pick(pass, 1, 1, &ann), LK_LOGIN_PASS);
+    /* Not local, or no user of the store: the password. */
+    CHECK_EQ(lk_login_pick(both, 2, 0, &ann), LK_LOGIN_PASS);
+    CHECK_EQ(lk_login_pick(both, 2, 1, NULL), LK_LOGIN_PASS);
+    CHECK_EQ(lk_login_pick(acc, 1, 0, &ann), 0);
+    CHECK_EQ(lk_login_pick(new_ones, 2, 1, &ann), 0);
+    CHECK_EQ(lk_login_pick(both, 0, 1, &ann), 0);
+
+    CHECK_EQ(lk_srv_account(&srv, LK_LOGIN_ACCOUNT, 1, &ann), GE_OK);
+    CHECK_STR(srv.name, "ann");
+    CHECK_EQ(srv.flags, LK_AUTH_ADMIN);
+    CHECK_EQ(lk_cli_account(&cli, (const u8 *)srv.name, 3, srv.flags), GE_OK);
+    CHECK_STR(cli.name, "ann");
+    CHECK_EQ(cli.flags, LK_AUTH_ADMIN);
+    /* A password can be set there, too. */
+    CHECK(all_zero(&srv.keep, sizeof srv.keep) && all_zero(&cli.keep, sizeof cli.keep));
+    f = ann.form;
+    lk_cover(&b2, &cli.keep, &f, check);
+    CHECK_EQ(lk_uncover(&b2, &srv.keep, &f, check), GE_OK);
+    CHECK_MEM(&f, &ann.form, sizeof f);
+    CHECK_EQ(lk_cli_account(&cli, (const u8 *)"a b", 3, 0), GE_FORMAT);
+
+    /* A client that says "by account" where that was not settled. */
+    CHECK_EQ(lk_srv_account(&srv, LK_LOGIN_PASS, 1, &ann), GE_PERM);
+    CHECK_EQ(lk_srv_account(&srv, LK_LOGIN_ACCOUNT, 0, &ann), GE_PERM);
+    CHECK_EQ(lk_srv_account(&srv, LK_LOGIN_ACCOUNT, 1, NULL), GE_PERM);
+    CHECK(all_zero(&srv, sizeof srv));
+    ann.flags |= LK_U_CLOSED;
+    CHECK_EQ(lk_login_pick(both, 2, 1, &ann), LK_LOGIN_PASS);
+    CHECK_EQ(lk_srv_account(&srv, LK_LOGIN_ACCOUNT, 1, &ann), GE_PERM);
+    ann.flags = 0;
 }
 
 /* ---- the file ---- */
@@ -555,7 +675,7 @@ static void quick_user(LkUser *u, const char *name, const char *full, u8 flags)
     gus_strlcpy(u->name, name, sizeof u->name);
     gus_strlcpy(u->full, full, sizeof u->full);
     u->flags = flags;
-    u->form.n = (u16)(name[0] == 'z' ? LK_STRETCH_MAX : 16);
+    u->form.n = (u16)(name[0] == 'z' ? LK_ROUNDS_MAX : 16);
     memset(u->form.salt, name[0], LK_NUM);
     memset(u->form.sk, 0xF0 | name[1], LK_KEY);
     memset(u->form.vk, 7, LK_KEY);
@@ -567,15 +687,15 @@ static void some_users(void)
 
     CHECK(lk_users_begin(&us, room, ROOM) == GE_OK);
     CHECK(!all_zero(us.secret, LK_SECRET));
-    quick_user(&u, "piet", "Piet", LK_U_CLOSED | LK_U_MUST | LK_U_ADMIN);
+    quick_user(&u, "piet", "Piet", LK_U_CLOSED | LK_AUTH_CHANGE | LK_AUTH_ADMIN);
     CHECK_EQ(lk_users_put(&us, &u), GE_OK);
     quick_user(&u, "ann", "Ann M\366ller, Sales / 2nd floor", 0);
     CHECK_EQ(lk_users_put(&us, &u), GE_OK);
     quick_user(&u, "z\344234567890123456", "123456789012345678901234567890123456789012345678",
-               LK_U_ADMIN);
-    u.name[LK_NAME_MAX] = '\0';
+               LK_AUTH_ADMIN);
+    u.name[LK_USER_MAX] = '\0';
     CHECK_EQ(lk_users_put(&us, &u), GE_OK);
-    quick_user(&u, "bertram", "", LK_U_MUST);
+    quick_user(&u, "bertram", "", LK_AUTH_CHANGE);
     CHECK_EQ(lk_users_put(&us, &u), GE_OK);
 }
 
@@ -750,7 +870,7 @@ static void test_damaged(void)
     /* Made by somebody who knows how the last line is worked out. */
     CHECK_EQ(read_lines(HEAD "ann:Ann" REST "-\nbob:" REST "am\n", 2), GE_OK);
     CHECK_EQ(in.n, 2);
-    CHECK_EQ(in.u[1].flags, LK_U_ADMIN | LK_U_MUST);
+    CHECK_EQ(in.u[1].flags, LK_AUTH_ADMIN | LK_AUTH_CHANGE);
     CHECK_EQ(read_lines(HEAD "ann:Ann" REST "-\nbob:" REST "am\n", 3), GE_FORMAT);
     CHECK_EQ(in.line, 5);
     CHECK_EQ(read_lines(HEAD "ann:Ann" REST "-\nann:" REST "-\n", 2), GE_FORMAT);
@@ -763,7 +883,7 @@ static void test_damaged(void)
     CHECK_EQ(read_lines(HEAD "a n:" REST "-\n", 1), GE_FORMAT);
     CHECK_EQ(read_lines(HEAD "\n", 1), GE_FORMAT);
     CHECK_EQ(read_lines(HEAD "ann::0011223344556677:0:" K16 ":" K16 ":-\n", 1), GE_FORMAT);
-    CHECK_EQ(read_lines(HEAD "ann::0011223344556677:4097:" K16 ":" K16 ":-\n", 1), GE_FORMAT);
+    CHECK_EQ(read_lines(HEAD "ann::0011223344556677:1025:" K16 ":" K16 ":-\n", 1), GE_FORMAT);
     CHECK_EQ(read_lines(HEAD "ann::0011223344556677:1x:" K16 ":" K16 ":-\n", 1), GE_FORMAT);
     CHECK_EQ(read_lines(HEAD "ann::00112233445566:16:" K16 ":" K16 ":-\n", 1), GE_FORMAT);
     CHECK_EQ(read_lines(HEAD "ann::0011223344556677:16:" K16 "00:" K16 ":-\n", 1), GE_FORMAT);
@@ -788,6 +908,7 @@ int main(int argc, char **argv)
     GT_RUN(test_fields);
     GT_RUN(test_hellos);
     GT_RUN(test_password);
+    GT_RUN(test_account);
     GT_RUN(test_users);
     GT_RUN(test_not_written);
     GT_RUN(test_damaged);

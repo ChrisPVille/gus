@@ -187,8 +187,9 @@ static void list(Io *c, LkList *l)
 
 /* ================= what a value may be ================= */
 
-/* also: what it may not have besides / and : and control characters. */
-static int name_is(const u8 *p, u16 n, u16 most, u8 also)
+/* also: what it may not have besides / and : and control characters. In a user's name
+ * no comma, which stands between names in the file with the groups. */
+static int name_is(const u8 *p, u16 n, u16 most, const char *also)
 {
     u16 i;
 
@@ -196,19 +197,19 @@ static int name_is(const u8 *p, u16 n, u16 most, u8 also)
         return 0;
     for (i = 0; i < n; i++)
         if (p[i] < ' ' || p[i] == 0x7F || p[i] == '/' || p[i] == ':' ||
-            p[i] == also)
+            strchr(also, p[i]) != NULL)
             return 0;
     return 1;
 }
 
 int lk_user_ok(const u8 *p, u16 n)
 {
-    return name_is(p, n, LK_USER_MAX, ' ');
+    return name_is(p, n, LK_USER_MAX, " ,");
 }
 
 int lk_name_ok(const u8 *p, u16 n)
 {
-    return name_is(p, n, LK_NAME_MAX, '\\');
+    return name_is(p, n, LK_NAME_MAX, "\\");
 }
 
 static void user(Io *c, LkStr *s)
@@ -485,7 +486,7 @@ static void rounds(Io *c, u32 *n)
 
 static void auth(Io *c, LkAuth *a, int from)
 {
-    upto(c, &a->step, 1, 4);
+    upto(c, &a->step, 1, 6);
     must(c, (a->step & 1) == (from == LK_CLIENT));
     if (a->step == 1) {
         user(c, &a->name);
@@ -494,7 +495,10 @@ static void auth(Io *c, LkAuth *a, int from)
         raw(c, a->salt, 8);
         rounds(c, &a->rounds);
         raw(c, a->number, 8);
-    } else {
+    } else if (a->step == 6) {
+        user(c, &a->name);
+        byte(c, &a->flags);
+    } else if (a->step <= 4) {
         raw(c, a->proof, 16);
         if (a->step == 4)
             byte(c, &a->flags);
@@ -685,6 +689,7 @@ static void walk(Io *c, LkMsg *m, int from)
         rounds(c, &m->u.password.rounds);
         raw(c, m->u.password.stored, 16);
         raw(c, m->u.password.server, 16);
+        raw(c, m->u.password.check, 16);
         break;
     case LK_ADMIN:
         byte(c, &m->u.admin.what);

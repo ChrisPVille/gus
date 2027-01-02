@@ -8,15 +8,13 @@
 #define LKAUTH_H
 
 #include "gus.h"
+#include "guslink.h"
 
 #define LK_KEY 16               /* bytes of P, CK, SK, VK and of a proof */
 #define LK_NUM 8                /* bytes of a salt, of Nc and of Ns */
-#define LK_NAME_MAX 16          /* the name of a user */
 #define LK_FULL_MAX 48          /* his full name */
 #define LK_PASS_MAX 64          /* a password */
 #define LK_STRETCH 16           /* rounds of stretching for new passwords */
-#define LK_STRETCH_MAX 4096     /* more is not accepted from a server: it could keep
-                                 * a client at work for hours */
 
 /* ---- BLAKE2s (RFC 7693) ----
  * With a digest of 1 to 32 bytes and a key of 0 to 32. The working words are in the
@@ -39,8 +37,6 @@ void lk_b2s_end(LkB2s *s, u8 *digest);
 void lk_wipe(void *p, u16 n);
 /* 1 if both are the same. The time it takes does not depend on them. */
 int lk_same(const u8 *a, const u8 *b, u16 n);
-/* 1 to 16 bytes, no space, colon, comma, slash or control character. */
-int lk_name_ok(const char *name, u16 n);
 /* n bytes (at most 16) that have not been there before: Nc, Ns, a salt, the secret
  * of a store. Returns 1 if nobody can guess them (from the generator of the system),
  * 0 on DOS, which has none: there they are made from clocks and
@@ -52,15 +48,13 @@ int lk_fresh(LkB2s *s, u8 *out, u16 n);
 /* The stored form of a password. */
 typedef struct LkForm {
     u8 salt[LK_NUM];
-    u16 n;                      /* rounds of stretching, 1 to LK_STRETCH_MAX */
+    u16 n;                      /* rounds of stretching, 1 to LK_ROUNDS_MAX */
     u8 sk[LK_KEY], vk[LK_KEY];
 } LkForm;
 
-#define LK_U_MUST 0x01          /* the password must be changed (flags of AUTH 4) */
-#define LK_U_ADMIN 0x02         /* administers the server (the same) */
-#define LK_U_CLOSED 0x80        /* may not log in */
+#define LK_U_CLOSED 0x80        /* may not log in; the other flags: LK_AUTH_* */
 typedef struct LkUser {
-    char name[LK_NAME_MAX + 1];
+    char name[LK_USER_MAX + 1];
     char full[LK_FULL_MAX + 1]; /* no colon or control character */
     u8 flags;
     LkForm form;
@@ -79,13 +73,20 @@ typedef struct LkLogin {
     LkB2s b;
     u8 stage;                   /* private */
     u8 known;                   /* server: there is such a user and he may log in */
-    u8 flags;                   /* of AUTH 4 */
-    char name[LK_NAME_MAX + 1];
+    u8 flags;                   /* of AUTH 4 or 6 */
+    char name[LK_USER_MAX + 1];
     u16 left;                   /* rounds of stretching still to do */
     LkForm form;                /* salt, n; client: SK and VK once P is there */
     u8 p[LK_KEY];               /* client: P, once left is 0 */
     LkKeep keep;
 } LkLogin;
+
+/* What a client may keep instead of the password (2.2). P is a secret. */
+typedef struct LkKept {
+    u8 salt[LK_NUM];
+    u16 n;
+    u8 p[LK_KEY];
+} LkKept;
 
 /* The payloads of both HELLOs as they came and went, to the last byte: also what a
  * newer program put behind the fields that this one knows. */
@@ -101,18 +102,21 @@ int lk_cli_begin(LkLogin *l, const char *name);
 /* 2. With the fields of AUTH 2. */
 int lk_cli_asked(LkLogin *l, const u8 *salt, u16 nsalt, u32 n, const u8 *ns, u16 nns);
 /* 3. Either the password, and then lk_stretch() until nothing is left, or
- * the P that was kept. */
+ * what was kept: GE_NOTFOUND if the password is another one since. Then the login is
+ * not over, and lk_cli_password() can follow. */
 int lk_cli_password(LkLogin *l, const u8 *pass, u16 n);
-int lk_cli_known(LkLogin *l, const u8 *p);
+int lk_cli_known(LkLogin *l, const LkKept *k);
 /* Does at most so many rounds (two runs of the compression function each) and returns
  * how many are left of l->form.n: so a dialog shows its progress and looks for
  * Esc. */
 u16 lk_stretch(LkLogin *l, u16 rounds);
 /* 4. Makes the proof for AUTH 3, LK_KEY bytes. */
 int lk_cli_proof(LkLogin *l, const LkHellos *h, u8 *proof);
-/* 5. With the proof in AUTH 4. GE_PERM: this is not the server that has the user.
- * After GE_OK l->p may be kept, and l->keep is good. */
-int lk_cli_check(LkLogin *l, const u8 *proof, u16 n);
+/* 5. With the fields of AUTH 4. GE_PERM: this is not the server that has the user, or
+ * somebody has changed the flags. After GE_OK l->keep and l->flags are good, and
+ * lk_cli_kept() gives what may be kept. */
+int lk_cli_check(LkLogin *l, const LkHellos *h, const u8 *proof, u16 n, u8 flags);
+void lk_cli_kept(const LkLogin *l, LkKept *k);
 
 /* The server. 1. With the fields of AUTH 1. u: the user of that name, or NULL: he gets
  * a salt like any other, made from the secret of the store, and n. AUTH 2 has
@@ -125,14 +129,30 @@ int lk_srv_begin(LkLogin *l, const LkUser *u, const u8 *secret, u16 n,
  * again. */
 int lk_srv_proof(LkLogin *l, const LkHellos *h, const u8 *proof, u16 n, u8 *answer);
 
+/* ---- by account, on the server's own machine (2.6) ----
+ * u: the user of the store who has the name of the account at the other end, or NULL.
+ * The caller finds out the name; it is never what the client says. local: the
+ * link is a Unix socket. */
+/* The login that the server names in its HELLO, by those in the client's:
+ * LK_LOGIN_*, or 0 if there is none for both. */
+int lk_login_pick(const u8 *logins, u16 n, int local, const LkUser *u);
+/* AUTH 5 came on a link for which LK_LOGIN_ACCOUNT was settled (picked). AUTH 6 has
+ * l->name and l->flags. GE_PERM: no. */
+int lk_srv_account(LkLogin *l, int picked, int local, const LkUser *u);
+/* After both of them, l->keep is all zeros at both sides: there is no CK. */
+int lk_cli_account(LkLogin *l, const u8 *name, u16 n, u8 flags);
+
 /* ---- a new password ---- */
 /* Begins to work out the stored form of a password with a new salt; then
  * lk_stretch() until nothing is left, and lk_new_form(). The client does it for
  * PASSWORD, gusd for its command. */
 int lk_new_begin(LkLogin *l, const char *name, const u8 *pass, u16 npass, u16 n);
 int lk_new_form(LkLogin *l, LkForm *f);
-/* Covers SK and VK for the way, or uncovers them: the same at both sides. */
-void lk_cover(LkB2s *s, const LkKeep *k, LkForm *f);
+/* Covers SK and VK for PASSWORD and makes its check, LK_KEY bytes. */
+void lk_cover(LkB2s *s, const LkKeep *k, LkForm *f, u8 *check);
+/* The server: uncovers them. GE_PERM: the check does not fit; GE_FORMAT: n cannot be.
+ * Then f is as it came and must not be stored. */
+int lk_uncover(LkB2s *s, const LkKeep *k, LkForm *f, const u8 *check);
 
 /* ---- the file with the users (lkuser.c) ----
  *     %gus users 1

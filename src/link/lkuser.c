@@ -94,11 +94,11 @@ static u16 place(const LkUsers *us, const char *name, int *found)
 
 LkUser *lk_users_find(const LkUsers *us, const char *name, u16 n)
 {
-    char key[LK_NAME_MAX + 1];
+    char key[LK_USER_MAX + 1];
     int found;
     u16 i;
 
-    if (!lk_name_ok(name, n))
+    if (!lk_user_ok((const u8 *)name, n))
         return NULL;
     memcpy(key, name, n);
     key[n] = '\0';
@@ -131,10 +131,10 @@ static u16 length(const char *s, u16 size)
 
 static int user_ok(const LkUser *u)
 {
-    return lk_name_ok(u->name, length(u->name, sizeof u->name)) &&
+    return lk_user_ok((const u8 *)u->name, length(u->name, sizeof u->name)) &&
            full_ok(u->full, length(u->full, sizeof u->full)) &&
-           (u->flags & ~(LK_U_MUST | LK_U_ADMIN | LK_U_CLOSED)) == 0 &&
-           u->form.n > 0 && u->form.n <= LK_STRETCH_MAX;
+           (u->flags & ~(LK_AUTH_CHANGE | LK_AUTH_ADMIN | LK_U_CLOSED)) == 0 &&
+           u->form.n > 0 && u->form.n <= LK_ROUNDS_MAX;
 }
 
 int lk_users_put(LkUsers *us, const LkUser *u)
@@ -270,9 +270,9 @@ static int get_flags(const char *s, u8 *flags)
             return GE_FORMAT;
         for (; *s != '\0'; s++) {
             if (*s == 'a')
-                f |= LK_U_ADMIN;
+                f |= LK_AUTH_ADMIN;
             else if (*s == 'm')
-                f |= LK_U_MUST;
+                f |= LK_AUTH_CHANGE;
             else if (*s == 'c')
                 f |= LK_U_CLOSED;
             else
@@ -298,9 +298,9 @@ static int get_user(char *s, LkUser *u)
         if (s != NULL)
             *s++ = '\0';
     }
-    if (!lk_name_ok(f[0], (u16)strlen(f[0])) || !full_ok(f[1], (u16)strlen(f[1])) ||
+    if (!lk_user_ok((const u8 *)f[0], (u16)strlen(f[0])) || !full_ok(f[1], (u16)strlen(f[1])) ||
         get_hex(f[2], u->form.salt, LK_NUM) != GE_OK || get_number(f[3], &n) != GE_OK ||
-        n == 0 || n > LK_STRETCH_MAX || get_hex(f[4], u->form.sk, LK_KEY) != GE_OK ||
+        n == 0 || n > LK_ROUNDS_MAX || get_hex(f[4], u->form.sk, LK_KEY) != GE_OK ||
         get_hex(f[5], u->form.vk, LK_KEY) != GE_OK || get_flags(f[6], &u->flags) != GE_OK)
         return GE_FORMAT;
     (void)gus_strlcpy(u->name, f[0], sizeof u->name);
@@ -328,7 +328,7 @@ static int get_end(Rd *r, u16 count)
 static int walk(Rd *r, LkUsers *us, int take)
 {
     LkUser u;
-    char last[LK_NAME_MAX + 1];
+    char last[LK_USER_MAX + 1];
     const char *rest;
     u8 secret[LK_SECRET];
     u16 count = 0;
@@ -452,9 +452,9 @@ static void put_user(Wr *w, const LkUser *u)
     t[n++] = ':';
     n = (u16)(n + hex_text(t + n, u->form.vk, LK_KEY));
     t[n++] = ':';
-    if (u->flags & LK_U_ADMIN)
+    if (u->flags & LK_AUTH_ADMIN)
         t[n++] = 'a';
-    if (u->flags & LK_U_MUST)
+    if (u->flags & LK_AUTH_CHANGE)
         t[n++] = 'm';
     if (u->flags & LK_U_CLOSED)
         t[n++] = 'c';
