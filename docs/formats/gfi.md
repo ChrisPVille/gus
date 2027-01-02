@@ -1,4 +1,4 @@
-# The search index (`words.gfi`, version 2)
+# The search index: `words.gfi` (version 2)
 
 Which words are in which files (DK-17), in `<config>/index/words.gfi`. `gus index`
 makes it, or brings it up to date, and so does Search Index in Desk's Tools menu.

@@ -1,4 +1,4 @@
-# Versions of the formats, and titles
+# Versions of the formats, titles and character sets
 
 ## Versions (AD-2)
 

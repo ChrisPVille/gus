@@ -1,4 +1,4 @@
-# The `.gs` format: Show decks (version 1)
+# Decks of Show: `.gs` (version 1)
 
 A deck is a text in the format of [gw.md](gw.md) with another first line,
 other styles and a few more properties. Everything said there holds: one line

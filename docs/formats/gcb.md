@@ -1,4 +1,4 @@
-# Clips (`.gcb`, version 1)
+# Clips: `.gcb` (version 1)
 
 What a user cut or copied (DK-8), one file a clip, in `<config>/clip/`: on
 Unix `~/.gus/clip/00000042.gcb`, on DOS `GUSCFG/CLIP`. Only the user can read
