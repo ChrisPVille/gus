@@ -526,3 +526,9 @@ A general rule, for what exists and for all that Phase 3 adds:
 - The 31 entries of [UX-OBSERVATIONS-2.md](../UX-OBSERVATIONS-2.md) recommended "Do now" are repaired in one pass, but UX2-025 (marked letters on the Desk), which waits for the owner's word because it replaces behaviour he accepted in the first review.
 - **A typed character that GUS cannot store is kept as `{u+0141}`,** as a pasted one already is; the user is still told on the last line. This replaces "nothing is inserted until step 8" of the character plan.
 - The character plan for later must take these up: what was kept as `{u+....}` becomes the character itself when the program learns it, in every file, with nothing lost on the way. The owner: this is one of the most important and tricky parts to get right for productivity software across old platforms, given that none has Unicode of its own and they cannot even agree on what they can show.
+
+## Enter takes a formula as written (owner, 2027-01-02)
+
+- With Calc's function helper open, Enter enters the formula as it was typed. No entry of the list is chosen until the user moves into the list with an arrow; only then does Enter take the entry under the highlight.
+- Why: the helper now opens at a moment that depends on time, and a list that takes Enter when it happens to be there is a trap. A time during which Enter still means "as written" only moves the trap. The owner: no surprises.
+- Tab stays the key that completes the name from the list (the first entry, or the highlighted one): it is asked for, not met by chance.
