@@ -431,4 +431,8 @@ The plan is [phase3.md](../phase3.md). The owner approved it and decided:
 - **Journal written in place** goes in before the server (open decision 1 of 2026-12-30), proved by the power-cut leg of gate G2.
 - **Order inside Phase 3** (open decision 11): as the plan's steps.
 
-Still open: the four-user typing budget; mTCP for TCP/IP on DOS (the default of Phase 0 stands until changed); the version name for work after 0.2.0-alpha2.
+Later the same day the owner settled the rest:
+
+- **Version.** Work after 0.2.0-alpha2 is 0.3.0-dev.
+- **mTCP** is the TCP/IP of the DOS edition (row 5 of the table at the top of this file).
+- **Four users typing.** The budget is relaxed slightly, and effort is still to be spent on the response. The owner gave no figure. The architect's proposal, to stand until the owner changes it: 150 ms at the 95th percentile with all four typing 5 characters a second in Write (measured 117 to 130 ms); the figures at full speed (852 ms at the 95th percentile in 0.2.0-alpha2) stay reported in the gate without a budget, and each step of Phase 3 that touches the journal, the screen output or the background work reports them before and after.
