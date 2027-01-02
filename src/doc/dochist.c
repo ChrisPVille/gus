@@ -156,7 +156,7 @@ static int read_list(DocHist *h, u32 off, u32 end)
     h->start = off;
     jr.r.cap = sizeof doc_iobuf;
     while (rc == GE_OK) {
-        rc = jr_skim(&jr, doc_opbuf, &e);
+        rc = jr_skim(&jr, &e);
         if (rc == GE_FORMAT) {
             off = e.off + 1;
             rc = jr_resync(h->j.f, &off, end);
@@ -238,6 +238,10 @@ int doc_hist_open(DocHist **out, Doc *d)
     *out = NULL;
     if (h == NULL)
         return GE_NOMEM;
+    if (doc_busy) {
+        mem_pfree(h);
+        return GE_BUSY;
+    }
     doc_shrink_drop(d);         /* the list has offsets in the journal */
     h->d = d;
     h->j.f = -1;
@@ -296,7 +300,7 @@ int doc_hist_get(DocHist *h, u16 i, DocVersion *v)
     if (r->label != 0 &&
         jr_rd_near(&jr, &h->j, r->label, GUS_MIN(r->label + 200,
                                                  r->end)) == GE_OK &&
-        jr_next(&jr, doc_opbuf, &e) == GE_OK && e.kind == JR_NAME) {
+        jr_next(&jr, &e) == GE_OK && e.kind == JR_NAME) {
         k = gus_vget(e.data, e.data + e.n, &n);
         n = GUS_MIN(n, (u32)e.n - (u32)k);
         n = GUS_MIN(n, DOC_LABEL_MAX - 1);
@@ -350,7 +354,7 @@ static int collect(Back *b, OsFile f, u32 from, u32 to)
     jr.r.cap = sizeof doc_iobuf;
     b->count = 0;
     b->next = b->nwords = 0;
-    while (rc == GE_OK && (rc = jr_skim(&jr, doc_opbuf, &e)) == GE_OK) {
+    while (rc == GE_OK && (rc = jr_skim(&jr, &e)) == GE_OK) {
         if (e.kind == JR_OP) {
             push(b, e.off);
         } else if (e.kind == JR_WORD) {
@@ -390,7 +394,7 @@ static int back_one(Doc *v, Back *b, const Journal *j, u32 off, u32 limit)
     int rc = jr_rd_near(&jr, j, off & ~IS_WORD, limit);
 
     if (rc == GE_OK)
-        rc = jr_next(&jr, doc_opbuf, &e);
+        rc = jr_next(&jr, &e);
     if (rc == GE_OK && (off & IS_WORD)) {
         rc = back_held(v, b);
         return rc == GE_OK ? doc_set_word(v, &e) : rc;
@@ -524,6 +528,7 @@ int doc_hist_load(DocHist *h, u16 i, Doc **out)
     if (rc == GE_OK)
         rc = go_to(h, v, &h->rec[h->n - 1 - i], at);
     doc_say_end();
+    doc_op_shrink();
     if (rc != GE_OK) {
         doc_abandon(v);
         return rc;
@@ -543,19 +548,22 @@ int doc_hist_ops(DocHist *h, u16 i, DocHistFn fn, void *ctx)
     u32 end = h->d->j.f >= 0 ? h->j.size : h->file[0].at;
     int rc;
 
+    if (doc_busy)
+        return GE_BUSY;
     if (i >= h->n)
         return GE_RANGE;
     if (end < h->rec[h->n - 1 - i].end)
         return GE_BUSY;
     rc = jr_rd_open(&jr, h->j.f, h->rec[h->n - 1 - i].end, end);
     jr.r.cap = sizeof doc_iobuf;
-    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
+    while (rc == GE_OK && (rc = jr_next(&jr, &e)) == GE_OK) {
         who = e.author < AUTHORS ? h->author[e.author] : NULL;
         if (e.kind == JR_OP)
             rc = fn(ctx, e.data, e.n, who != NULL ? who : "?", e.time);
         else if (e.kind == JR_POINT || e.kind == JR_SNAPSHOT)
             rc = fn(ctx, NULL, 0, "", e.time);
     }
+    doc_op_shrink();
     return rc == GE_EOF ? GE_OK : rc;
 }
 
@@ -833,7 +841,7 @@ static int slice_join(Doc *d, DocShrink *q, u16 bytes)
 
     jr.r.cap = (u16)(bytes + bytes / 2);
     while (rc == GE_OK && q->pos < end) {
-        rc = jr_next(&jr, doc_opbuf, &e);
+        rc = jr_next(&jr, &e);
         if (rc == GE_FORMAT)
             return skip_damage(d, q, e.off);
         if (rc != GE_OK)

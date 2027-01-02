@@ -332,7 +332,7 @@ static u32 file_crc(const Doc *d)
 
     if (f < 0)
         return 0;
-    while ((n = os_read(f, doc_opbuf, sizeof doc_opbuf)) > 0)
+    while ((n = os_read(f, doc_opbuf, doc_bufs->op_size)) > 0)
         crc = gus_crc32(crc, doc_opbuf, (u16)n);
     os_close(f);
     return crc;
@@ -370,7 +370,7 @@ static int scan_entries(const Doc *d, OsFile f, u32 off, u32 end,
     int rc = jr_rd_open(&jr, f, off, end);
 
     s->good = off;
-    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
+    while (rc == GE_OK && (rc = jr_brief(&jr, &e)) == GE_OK) {
         s->good = e.end;
         s->rev = e.rev;
         if (e.kind == JR_OP) {
@@ -437,7 +437,7 @@ static int scan_journal(const Doc *d, OsFile f, u32 end, const FileId *id,
     /* The usual case, a clean end and the user who started the journal,
      * must not cost a walk through years of history. */
     start = head.len;
-    if (jr_next(&jr, doc_opbuf, &e) == GE_OK && e.kind == JR_AUTHOR)
+    if (jr_next(&jr, &e) == GE_OK && e.kind == JR_AUTHOR)
         scan_author(s, &e, user);
     if (s->author != 0 && tail_matches(f, end, id, s))
         return GE_OK;
@@ -485,7 +485,7 @@ int doc_replay(Doc *d, OsFile f, u32 off, u32 end, u32 expect, int what,
     int rc = jr_rd_open(&jr, f, off, end);
 
     *stop = end;
-    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
+    while (rc == GE_OK && (rc = jr_next(&jr, &e)) == GE_OK) {
         if (e.kind == JR_OP)
             rc = d->type->apply(d->model, e.data, e.n);
         else if (e.kind == JR_WORD)
@@ -534,7 +534,7 @@ int doc_load_model(Doc *d, const char *path, FileId *id)
         d->model = NULL;
     /* The sum is over the whole file, however far the type has read. */
     while (rc == GE_OK && id != NULL && io_peek(&r) >= 0)
-        if (io_read(&r, doc_opbuf, sizeof doc_opbuf) == GE_IO)
+        if (io_read(&r, doc_opbuf, doc_bufs->op_size) == GE_IO)
             break;
     if (rc == GE_OK)
         rc = io_rd_err(&r);
@@ -562,7 +562,7 @@ int doc_file_id(const char *path, FileId *id)
     io_rd_file(&r, f, doc_iobuf, sizeof doc_iobuf);
     io_rd_sum(&r, 1);
     while (io_peek(&r) >= 0)
-        if (io_read(&r, doc_opbuf, sizeof doc_opbuf) == GE_IO)
+        if (io_read(&r, doc_opbuf, doc_bufs->op_size) == GE_IO)
             break;
     rc = io_rd_err(&r);
     io_rd_sum(&r, 0);
@@ -869,18 +869,60 @@ static u16 buf_users;
 
 int doc_bufs_get(void)
 {
+    if (doc_busy)
+        return GE_BUSY;
     if (buf_users == 0) {
         doc_bufs = (DocBufs *)mem_palloc(sizeof *doc_bufs);
         if (doc_bufs == NULL)
             return GE_NOMEM;
         doc_bufs->win_f = -1;
+        doc_bufs->op = doc_bufs->small;
+        doc_bufs->op_size = OP_SMALL;
     }
     buf_users++;
     return GE_OK;
 }
 
+int doc_op_grow(void)
+{
+    u8 *p;
+
+    if (doc_bufs->op_size >= JR_BODY_MAX)
+        return GE_OK;
+    p = (u8 *)mem_palloc(JR_BODY_MAX);
+    if (p == NULL)
+        return GE_NOMEM;
+    doc_bufs->op = p;
+    doc_bufs->op_size = JR_BODY_MAX;
+    return GE_OK;
+}
+
+void doc_op_shrink(void)
+{
+    if (doc_bufs->op != doc_bufs->small)
+        mem_pfree(doc_bufs->op);
+    doc_bufs->op = doc_bufs->small;
+    doc_bufs->op_size = OP_SMALL;
+}
+
+int doc_invert(const Doc *d, const u8 *op, u16 n, int in, u8 **out, u16 *len)
+{
+    int rc;
+
+    *out = in == IN_FULL ? doc_opfull : doc_opbuf;
+    rc = d->type->invert(op, n, *out, in == IN_FULL ? DOC_OP_MAX
+                                                    : doc_bufs->op_size, len);
+    if (rc != GE_TOOBIG || in == IN_FULL || doc_bufs->op_size >= JR_BODY_MAX)
+        return rc;
+    rc = doc_op_grow();
+    *out = doc_opbuf;
+    return rc == GE_OK ? d->type->invert(op, n, *out, doc_bufs->op_size, len)
+                       : rc;
+}
+
 void doc_bufs_put(void)
 {
+    doc_op_shrink();
     if (--buf_users == 0) {
         mem_pfree(doc_bufs);
         doc_bufs = NULL;
@@ -1098,6 +1140,7 @@ int doc_open(Doc **out, const DocType *type, const char *path, int flags,
     d->clock = doc_clock();
     d->tick = os_ticks() - TICK_MS;
     rc = path != NULL ? open_named(d, path, flags, info) : open_untitled(d);
+    doc_op_shrink();
     doc_say_end();
     if (rc == GE_OK && (d->j.f >= 0 || d->later))
         rc = doc_undo_init(d);
@@ -1263,17 +1306,18 @@ static void keep_state(Doc *d, int rc, u32 now)
     doc_tell(d, DOC_T_JOURNAL, rc);
 }
 
-/* Applies a full operation, journals it and tells the listeners. spare
- * (DOC_OP_MAX bytes) is overwritten. */
-static int perform(Doc *d, const u8 *op, u16 n, u8 *spare, int jflags,
+/* Applies a full operation, journals it and tells the listeners. spare: IN_*,
+ * the buffer that is overwritten. */
+static int perform(Doc *d, const u8 *op, u16 n, int spare, int jflags,
                    int origin)
 {
+    u8 *back;
     u16 len;
     int rc;
 
+    doc_busy = 1;
     if (d->take != NULL)
         doc_take_room(d, n, spare);
-    doc_busy = 1;
     rc = d->type->apply(d->model, op, n);
     if (rc == GE_OK && d->j.f >= 0) {
         rc = put_names(d);
@@ -1282,8 +1326,8 @@ static int perform(Doc *d, const u8 *op, u16 n, u8 *spare, int jflags,
                            d->author, op, n);
         /* The disk is full: what cannot be journalled must not happen. */
         if (rc != GE_OK &&
-            (d->type->invert(op, n, spare, DOC_OP_MAX, &len) != GE_OK ||
-             d->type->apply(d->model, spare, len) != GE_OK))
+            (doc_invert(d, op, n, spare, &back, &len) != GE_OK ||
+             d->type->apply(d->model, back, len) != GE_OK))
             doc_undo_clear(d);
         /* No change is refused before the user knows why. */
         if (rc != GE_OK && d->keep_err == GE_OK)
@@ -1298,6 +1342,24 @@ static int perform(Doc *d, const u8 *op, u16 n, u8 *spare, int jflags,
     }
     doc_busy = 0;
     return rc;
+}
+
+#define SURE_OP 512         /* the inverse of an operation that is no longer fits
+                             * into OP_SMALL: none grows to more than six times
+                             * its length (a change of attributes, each run) */
+
+/* The long operation in doc_opfull is about to be performed: sees to it that its
+ * inverse has room in doc_opbuf. If the journal cannot be written the operation
+ * has to be taken back, and memory may be as full as the disk. GE_NOMEM:
+ * it must not be performed. */
+static int back_ready(const Doc *d, u16 n)
+{
+    u8 *back;
+    u16 len;
+
+    return d->j.f >= 0 &&
+           doc_invert(d, doc_opfull, n, IN_OP, &back, &len) == GE_NOMEM
+               ? GE_NOMEM : GE_OK;
 }
 
 int doc_apply(Doc *d, const u8 *op, u16 n, int flags)
@@ -1320,7 +1382,12 @@ int doc_apply(Doc *d, const u8 *op, u16 n, int flags)
     else if ((flags & DOC_JOIN) && !d->brk)
         jflags = JRF_JOIN;
     off = doc_journal_end(d);
-    rc = perform(d, opfull, len, doc_opbuf, jflags, DOC_FROM_LOCAL);
+    if (len > SURE_OP)
+        rc = back_ready(d, len);
+    if (rc == GE_OK)
+        rc = perform(d, opfull, len, IN_OP, jflags, DOC_FROM_LOCAL);
+    if (doc_bufs->op_size != OP_SMALL)
+        doc_op_shrink();
     if (rc != GE_OK)
         return rc;
     if (jflags == JRF_NOUNDO || d->j.f < 0) {
@@ -1355,7 +1422,7 @@ static int read_entry(Doc *d, u32 off, u32 limit, JrEntry *e)
     int rc = jr_rd_near(&jr, &d->j, off, limit);
 
     if (rc == GE_OK)
-        rc = jr_next(&jr, doc_opbuf, e);
+        rc = jr_next(&jr, e);
     return rc == GE_EOF ? GE_FORMAT : rc;
 }
 
@@ -1383,7 +1450,7 @@ static int scan_step(Doc *d, u32 from, u32 to, u32 *ring, u16 cap, u32 *count,
     *count = 0;
     *next = 0;
     *end = from;
-    while (rc == GE_OK && (rc = jr_next(&jr, doc_opbuf, &e)) == GE_OK) {
+    while (rc == GE_OK && (rc = jr_next(&jr, &e)) == GE_OK) {
         if (e.kind != JR_OP || (e.flags & JRF_NOUNDO))
             continue;
         if (*count > 0 && (e.flags & (JRF_JOIN | JRF_UNDO | JRF_REDO)) !=
@@ -1425,10 +1492,11 @@ static int undo_entry(Doc *d, u32 off, u32 limit, int join)
     if (rc != GE_OK)
         return rc;
     rc = d->type->invert(e.data, e.n, opfull, sizeof opfull, &len);
+    if (rc == GE_OK && len > SURE_OP)
+        rc = back_ready(d, len);
     if (rc != GE_OK)
         return rc;
-    return perform(d, opfull, len, doc_opbuf, JRF_UNDO | join,
-                   DOC_FROM_UNDO);
+    return perform(d, opfull, len, IN_OP, JRF_UNDO | join, DOC_FROM_UNDO);
 }
 
 /* Undoes the operations of one step within [from, to), last first. On an
@@ -1487,7 +1555,7 @@ static int run_forward(Doc *d, u32 from, u32 to, u32 *stop)
             return rc;
         if (e.kind != JR_OP || (e.flags & JRF_NOUNDO))
             continue;
-        rc = perform(d, e.data, e.n, opfull, JRF_REDO | join, DOC_FROM_REDO);
+        rc = perform(d, e.data, e.n, IN_FULL, JRF_REDO | join, DOC_FROM_REDO);
         if (rc != GE_OK)
             return rc;
         join = JRF_JOIN;
@@ -1495,7 +1563,7 @@ static int run_forward(Doc *d, u32 from, u32 to, u32 *stop)
     return GE_OK;
 }
 
-int doc_undo(Doc *d)
+static int undo(Doc *d)
 {
     static u32 ring[1];
     u32 from, to, stop, end, count;
@@ -1523,7 +1591,7 @@ int doc_undo(Doc *d)
     return rc;
 }
 
-int doc_redo(Doc *d)
+static int redo(Doc *d)
 {
     static u32 ring[1];
     u32 from, to, end, stop, count;
@@ -1548,6 +1616,26 @@ int doc_redo(Doc *d)
     }
     if (stop > from && run_back(d, from, stop, &end) != GE_OK)
         doc_undo_clear(d);
+    return rc;
+}
+
+/* A long entry is kept in memory until the step is done, also for going back if
+ * it cannot be. */
+int doc_undo(Doc *d)
+{
+    int rc = undo(d);
+
+    if (!doc_busy)
+        doc_op_shrink();
+    return rc;
+}
+
+int doc_redo(Doc *d)
+{
+    int rc = redo(d);
+
+    if (!doc_busy)
+        doc_op_shrink();
     return rc;
 }
 
@@ -1660,12 +1748,19 @@ void doc_tick(Doc *d, u32 now)
     if (d->work && d->ticked && may_work(d))
         (void)doc_slice(d);
     d->ticked = 1;
+    if (doc_bufs->op_size != OP_SMALL)
+        doc_op_shrink();
 }
 
 int doc_idle(Doc *d)
 {
+    int more;
+
     d->ticked = 0;
-    return d->work && may_work(d) ? doc_slice(d) : 0;
+    more = d->work && may_work(d) ? doc_slice(d) : 0;
+    if (!doc_busy && doc_bufs->op_size != OP_SMALL)
+        doc_op_shrink();
+    return more;
 }
 
 int doc_keep_error(const Doc *d)
