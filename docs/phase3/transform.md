@@ -1107,29 +1107,96 @@ each is among the messages of the home window.
 
 ### 5.1 Speed
 
-None of this is measured. The figures are estimates from the cost of going
-through components in `txop.c`, to be replaced by the benchmark of step 12.
+Measured on 2027-01-02 with `tests/bench/b_xf.c` at commit 0e46287, on the
+simulated CMMC-68 (68010, 8 MHz, NetBSD): clients and a server in one process,
+documents of 2,400 characters, 200 cells or 50 records, 100 changes of each kind. The
+middle one of three runs, which differ by less than 10 of 100. "Worst" is the longest
+single one, when a buffer of the journal went to the disk. The server's figures
+include a copy of each message for each client (11,700 cycles for a small one), but no
+line and no protocol.
 
-| Work | 68010 cycles, estimate | Remark |
-|---|---|---|
-| One text transform, two one-place operations | 3,000 to 5,000 | Two walks of three or four components, two results written |
-| One text transform, n and m components | about 600 for each component of either | Linear. No multiplication or division |
-| One record transform | under 1,500 | Two headers read and compared |
-| One grid transform, CELLS against CELLS | 800 for each cell of either, if the cells of an operation are in ascending order; else the product | The editor writes them in ascending order today; the transform must check and fall back |
-| CELLS with formulas against SHIFT | `fm_code_adjust` once for each formula | As the shift itself costs for each formula of the workbook |
-| A remote one-character batch at a client that is typing | 15,000 to 35,000 | Two or three transforms, then the apply (10,000 to 20,000, DR-10), then a copy into the undo list |
-| The same batch at the server, three clients typing | 20,000 to 50,000 | Transform against the two or three batches since its base, apply, journal |
-| An undo with k operations of colleagues above it | 4,000 for each | Paid when the user undoes, not when the operations arrive |
+These are the means in thousands of cycles; 8 are a millisecond. The earlier
+estimates were 5 to 20 times too low: they counted the transform, and most of the
+cost is beside it, since already a batch that needs no transform costs the server
+160,000 to 240,000. Which part takes how much has not been measured.
 
-All of these are below the 50,000 cycles that the specification allows a batch
-for the context switch alone. Nothing here is on the keystroke path except
-step 1 to 3 of "a local operation was applied", which is a copy of the
-operation and of its inverse: under 2,000 cycles for a typed character.
+| Two changes at one moment: mine against theirs | My change, alone | Attached | Sending it | Server: nothing unseen | Server: theirs unseen | Client: theirs, mine under way | My ACK |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Typed letter, typed letter | 38 | 76 | 86 | 232 | 355 | 199 | 21 |
+| Typed letter, paragraph of 600 characters | 38 | 78 | 87 | | 411 | 1,088 | 19 |
+| Paragraph, typed letter | 502 | 530 | 123 | 1,179 | 1,284 | 229 | 20 |
+| Cell, cell | 66 | 92 | 27 | 160 | 261 | 169 | 22 |
+| Formula, row put in above it | | 139 | 25 | | 318 | 1,980 | 23 |
+| Row put in, cell | 1,927 | 1,948 | 27 | 1,891 | 1,069 | 188 | 20 |
+| Field of a record, field | 145 | 113 | 27 | 208 | 290 | 161 | 23 |
 
-Work on the arrival of a REMOTE is done from the event loop, one batch a
-slice. A batch of several large operations (a paste of 8 KB against a buffer
-of 4 KB) can take 150,000 cycles, 20 ms; it is applied whole, since between two
-of its operations the document is the state of no revision.
+With nothing of one's own under way a letter of somebody else costs 101, a
+paragraph 931, a cell 100, a row 910, a field 88. Why a row put
+in costs the server 1,891 in one pair and 1,069 in the other has not been looked into; the
+formula of the first pair refers to a cell below the row.
+
+| The server, one batch, when all change something at the same moment | 2 clients | 3 | 5 | Worst |
+|---|---:|---:|---:|---:|
+| Typed letter | 297 | 398 | 634 | 2,024 |
+| Cell | 204 | 298 | 502 | 1,473 |
+| Field | 250 | 313 | 472 | 1,798 |
+
+| Others | Thousands of cycles |
+|---|---:|
+| Coming back after 100 batches of a letter: the server, from its memory | 10,679 |
+| The same, from the journal | 17,135 |
+| The client, which takes them over one change of his own | 20,105 |
+| Undo of a letter, nothing above it | 143 |
+| 10 operations of others above it | 912 |
+| 50 operations of others above it | 3,740 |
+
+What that means:
+
+- **A key.** The budget is 200,000 cycles. Being attached adds 38,000 to a typed letter
+  and 26,000 to a cell, a fifth and an eighth of it, where under 2,000 had
+  been expected. Sending is not in the key but in the tick: 86,000 for a text, 11 ms, at
+  most ten times a second.
+- **A batch of somebody else** is one slice of idle work: 12 to 25 ms for a
+  letter, a cell or a field. A pasted paragraph or a row put in takes 0.11 to 0.25 s, and a
+  key that comes in that time waits for it. A row put in costs that much without
+  co-editing, too.
+- **The server on a CMMC-68.** With three people who type, it orders at most 20 batches
+  a second if it has the whole machine of 8 million cycles a second, with five people 12 (cells:
+  26 and 15). Beside four sessions it does not have that. If those four are the
+  clients, one typed letter costs about 1.0 million in all: about 0.5 at the server
+  (between the figures for three and five), 0.18 at the sender (change, sending, ACK)
+  and 0.1 to 0.2 at each of the other three. So the machine is full at about 8 batches
+  a second, all together, and with nothing left for the screen: two people who type
+  without a pause. Above that nothing fails: a client has one batch
+  under way and what is typed meanwhile joins into the next, so the delay grows and not the
+  queue. `DOC_SEND_MS` (100) is too short for such a server: see question 13.
+- **Undo** costs 72,000 for each operation of others above it, not 4,000. 50 take 0.47 s.
+- **Coming back** after 100 batches takes 1.3 s at the server and 2.5 s at the client; after
+  256, the most there are, about 6.4 s at the client. That is more than the 3 s after which
+  GUS shows a progress box. `doc_link_msg()` takes one batch at a time, so who gives it the
+  messages can show one.
+
+**Found by the benchmark:** with five people a batch cost the server 8.5
+million cycles, more than a second, for a letter or a cell. It kept the numbers of four
+authors (`DOC_WHO`) and read the whole journal for the fifth, each time. Repaired in `docserv.c`:
+it asks once for each who joins. A client still keeps four, so the same
+happens to each client from the sixth person on (five others that take turns); repairing it means a
+larger `DOC_WHO` (36 bytes for each) in `doclink.h`.
+
+On DOS the same program counts instructions, with a private copy of emu2 that gives their
+number at a port (the header of `b_xf.c`). It has the overlays of GUS.EXE. All replicas and the
+server are in one program there, so Calc and Cards load sections that a real client would
+not; the figures of a text have none of that:
+
+| A text, thousands of instructions | |
+|---|---:|
+| Typed letter, alone / attached | 4.4 / 8.3 |
+| Sending it | 10.2 |
+| A letter of somebody else, own one under way / nothing under way | 27.0 / 14.8 |
+| A paragraph of somebody else, own letter under way | 54.3 |
+| The ACK | 2.2 |
+| 100 batches after a break | 2,330 |
+| Undo with 0 / 10 / 50 operations above it | 16 / 113 / 468 |
 
 ### 5.2 Memory for one attached document
 
@@ -1140,6 +1207,21 @@ of its operations the document is the state of no revision.
 | `last_full` | the size of the last operation, at most 512 bytes; a longer one is not kept and not joined to | the same | while typing |
 | One call of `doc_xf_lists()` | two blocks: a copy of the two operations at hand, and `room` bytes of work (section 1.3). Beside them the new lists, until they take the place of the old ones. A typed letter against another: under 1 KB in all (696 bytes measured on the host). Two operations of 8 KB: 16 KB and 16 KB, and the new lists | the same | during a REMOTE or an undo |
 | The conflict list | 32 notes of at most 80 bytes: 2.5 KB, in one block taken when the first note comes | the same | after a conflict |
+
+Measured with `b_xf` (5.1), bytes:
+
+| | CMMC-68 | DOS |
+|---|---:|---:|
+| Attached, at rest: text / workbook / records | 776 / 796 / 776 | 772 / 792 / 772 |
+| The same after 100 changes of one's own (DOS: 20) | 3,224 / 3,408 / 2,260 | 1,220 / 1,652 / 1,376 |
+| The server of a document, at rest | 5,680 to 5,700 | (not in the program) |
+| For a moment, a typed letter attached | 1,636 | 560 |
+| A batch of somebody else: letter / cell / field, own one under way | 1,852 / 984 / 752 | 708 / 984 / 736 |
+| A paragraph of 600 characters, own letter under way | 33,960 | 11,700 |
+| A paragraph, nothing under way | 27,232 | 13,260 |
+| The server: a letter / a paragraph | 8,244 / 27,932 | |
+| 100 batches after a break: server / client | 12,876 / 1,664 | |
+| Undo of a letter | 8,204 | 8,204 |
 
 So a document costs a DOS machine about 2 KB while it is quiet, at most
 15 KB in steady use, and for a moment up to 32 KB more and the new lists. All of it is gusmem
@@ -1192,7 +1274,7 @@ Sizes are guesses from files of similar content.
 |---|---|---|---|
 | `src/text/txxf.c` | Text transform, `tx_op_bare` | 4 KB | With `txop`: a REMOTE for a text arrives while the editor's sections are loaded |
 | `src/calc/caxf.c`, `cabare.c` | Grid transform, checksum, grants; the bare forms | 12.9 KB, measured | One section of their own. With `caop` they made every opened workbook push other sections out of the area: 52 to 54 loads for the Calc part of `make smoke-dos` and not 50 |
-| `src/rec/recxf.c` | Record transform | 1.5 KB | With `recop` |
+| `src/rec/recxf.c` | Record transform | 3.2 KB, measured | A section of its own: `recop` is loaded for each change in Plan and Cards, attached or not |
 | `src/doc/docxf.c` | `lists()` | 2.8 KB, measured | A section of its own |
 | `src/doc/doclink.c` | `DocLink`, the events of 3.3, the undo list | 8 KB, measured | Two sections: what runs for a typed key and in the tick (2.3 KB) is `doclink_h` in `tools/mk/ovl.hot` |
 | `src/doc/docsync.c` | Resync (3.6); to come: restart (3.5), the merge driver (8) | 3.9 KB, measured | A section of its own; never needed for a key |
@@ -1200,8 +1282,27 @@ Sizes are guesses from files of similar content.
 | `src/text/txmap.c` | The map of changes (8.2) | 5 KB (built) | With `txblame`, whose pieces it shares, and `txsugv`. No longer with `txjoin`, which is loaded while a document is edited |
 
 None of it is resident but the gates and what `gusdoc.c` has for it: step 8 took about
-1 KB (199.0 to 200.0 KB). A key loads no section: `make smoke-dos` counts that
-and must go on passing with a document attached to a test server. The server
+1 KB (199.0 to 200.0 KB).
+
+**What a key loads.** `tests/unit/t_linkovl.c` (step 12) has the objects and sections of
+GUS.EXE. It types into an attached document in its window, with ticks, sending, ACKs and
+batches of somebody else, and counts the loads on DOS. After 24 keys to warm up, in the next 24:
+
+| | Before step 12 | Now |
+|---|---:|---:|
+| Write: keys; keys and batches in turn | 0; 0 | 0; 0 |
+| Calc: keys (every fourth is Enter) | 78 | 0 |
+| Calc: keys and batches in turn | 111 | 0 |
+| Calc: formulas (attached / in a document of one's own) | | 60 / 60 |
+| Cards: moving; 24 batches of a field | 0; 216 | 0; 0 (116 until an operation on records got a section, dosfit.md, eighth pass) |
+
+An Enter in Calc needed cold functions of seven sections. Those that this path calls now
+stand in `tools/mk/ovl.hot`: `docxf_h`, `gusdoc_h`, `docjrnl_h` and `docsync_h` lie in one
+section with `doclink_h`, which has the ACK, too; `cabare_h` is a section of its own, so
+that a workbook that is not attached does not load it. The resident part went from 200,482
+to 200,466 bytes. The test fails if a key loads anything again. Formulas bring the help for
+functions, attached or not.
+ The server
 (`gusd`) is not built for DOS (SY-23 is a stretch item).
 
 ---
@@ -1296,11 +1397,11 @@ smaller example than a session does.
   so that one seed gives one session on all three targets.
 - A session is a function of four numbers: type, seed, clients, steps.
   A failure prints them as the line to run: `t_xffuzz write 8812 3 60`.
-- On a failure the test tries shorter ones (and, from step 12 on, writes the session as
-  a recorded session, section 7): the same seed
+- On a failure the test tries shorter ones: the same seed
   with half the steps, again and again, and keeps the shortest that still
   fails.
-- A recorded session of a failure that was fixed is added to
+- `make xf-record RUN="write 8812 3 60" NAME=fuzz-x FOR="what it shows"` writes that session
+  down as a recorded one (section 7). One of a failure that was fixed is added to
   `tests/data/xf/` and so becomes part of the conformance suite.
 
 ### 6.5 How long
@@ -1323,34 +1424,53 @@ shown to compute the same documents, not only each to agree with itself.
 
 ### 7.1 The file form of a recorded session
 
-`tests/data/xf/NAME.gxs`, text, one event a line, `#` starts a comment line.
+`tests/data/xf/NAME.gxs`, text, one event a line. This is what it became in step 12; the
+complete list is at the head of `tools/xfsess.py`, which checks, shows and packs the files.
+C is a client, 1 to 5.
 
 ```
 %gus session 1
-type write                  write, calc or cards
+# What the session is for
+type write                  write, calc, or records (the record file of t_rec.h)
 clients 3
+b 0 02000141                everybody's document begins with this operation
+w 1 9 Quote                 style 9 is called Quote at client 1 (0: at everybody)
 grant 1 cmt 100 131         client 1 may use comment ids 100 to 131
+number 1 cmt 100            his editor takes the next one: 100 (0: none is left)
+left 1 cmt 31               so many are not used
+limit 4 200                 the server remembers 4 batches, 200 bytes of them in memory
 o 1 0 02000141              client 1 applies this bare operation (hex); 0: flags
 + 0342                      ... the operation goes on (a line has at most 64 bytes of it)
+c 1                         client 1's editor takes back the step that it has begun
 s 1                         client 1 sends what it has
 d                           the server takes one batch from its queue
-r 2                         client 2 receives its next message
+> taken 1 1                 ... what came of the event before: client 1's is revision 1
+d 2 role                    the next of client 2, refused for his role; `again`: the last once more
+r 2                         client 2 receives its next message; `again`: the last once more
 u 1                         client 1 undoes one step
 y 1                         client 1 redoes one step
+v 2                         client 2's line breaks, with all that is on it
+m 2                         it is there again
+a 2                         client 2 gets a copy of the server's document
+f 1 as                      client 1 saves, under another name
 q                           everything is delivered until nothing is left
 = 5f0a99c1                  the checksum of every replica is this now
 n 2 3                       client 2 has had 3 notes so far
-x 1                         client 1 has given up a batch (a refusal) so far: 1
+x 1 1                       client 1 was told once so far that something was taken back
+z                           everybody begins anew, with the same first operations
 ```
 
-- Every session starts from the empty document of its type. What it needs is
-  made by its first operations.
-- Operations are the bare bytes that the client's editor made, in the client's
-  own style numbering; the names of styles above the built-in ones follow the
-  line as `w NUMBER NAME` lines when first used.
-- `=` is only valid after `q`.
-- Anything the replay does not expect is a failure: an operation that does not
-  apply, a `d` with an empty queue, a checksum that differs.
+- Every session starts from the empty document of its type and its `b` lines.
+- Operations are the bare bytes that the client's editor made, in the client's own
+  style numbering.
+- `>` says what the event before led to: taken, refused and why, stale, had before, joined
+  again, nothing to undo, and what each client was told, a note with the checksum of its
+  texts. An event without it led to nothing of that kind.
+- A cell names the version of the formula code. DOS has another one (1.6.4), so the
+  player puts in that of its program. Formulas in sessions may only use functions that
+  have the same number in both; the checksum shows if one does not.
+- Anything the replay does not expect is a failure: an operation that does not apply, a `d`
+  with an empty queue, another result, a checksum that differs.
 
 ### 7.2 How the three targets replay it
 
@@ -1363,20 +1483,40 @@ under the DOS emulator and on the CMMC-68 emulator. The checksums in the files
 are those the host computed when the session was recorded; the two targets
 must arrive at the same ones.
 
-### 7.3 What the suite holds at the start
+The tables have their numbers with the high byte first. `make` makes them anew when a file
+changes. The player is `tests/unit/t_xfses.h`. The programs of the host that record are not
+part of any build for a target: `tests/unit/xfrec.c` runs `t_xffuzz.c` or a hand-written
+session and writes down what the clients and the server were asked to do.
 
-- One session for each row of the tables in sections 1.5 to 1.7, written by
-  hand, small enough to read: two clients, the two operations, both orders of
-  arrival.
-- One session for each row of the table in section 4.
-- Undo after a remote change, for each type; an undo that comes out empty.
-- A refusal and its resync. A restart with a batch unacknowledged (3.5).
-- Every session the fuzzer has failed on.
+### 7.3 What the suite holds
 
-The checksum lines of hand-written sessions are filled in by running
-`t_xfconf` on the host with `--record`, after a person has read the resulting
-documents and found them right. A changed checksum in a later commit is a
-change of behaviour and must be explained in that commit.
+77 sessions, 53,891 bytes in the tables and 107,578 in the files. The smallest has 48 bytes
+in its table; the longest are `limit-record` (8,137, two fields that only together are too long) and
+`fuzz-mark` (6,315).
+
+- One session for each row of the tables in sections 1.5 to 1.7: two clients, the two
+  operations, both orders of arrival, and then each undoes his own.
+- Undo after the changes of others, for each type; an undo that cannot be had.
+- Refusals: by the transform, when it is applied (a name given twice, a record too long), for
+  the role, twice in a row. Stale, catching up, a line that breaks, a message that comes twice.
+- Grants that are used up, for each type; saving; a step that the editor takes back.
+- What the fuzzer and step 8 found: a suggestion revived (`sug-revived`, `fuzz-claim`), a
+  paragraph mark without a suggestion (`sug-mark`, `fuzz-mark`), offsets after saving (`saved`).
+- Seven more random sessions of up to five clients.
+
+Not there: a restart with a batch unacknowledged (3.5), which comes with step 10.
+
+Those written by hand are short scripts in `tests/unit/xfhand.h`, each with the document that
+everybody must have at the end; `make xf-hand NAMES="..."` checks that and writes the files.
+A changed file in a later commit is a change of behaviour and must be explained in that commit.
+
+These faults, put in for a trial, each made `t_xfconf` fail: the later of two insertions
+first; no exception for an insertion that joins; the earlier wins a field of a record or a
+cell; a fix-up that does not lose; the client takes his buffer for the earlier side; a server
+that takes two waiting batches the other way round, or puts a batch before the one it
+follows; a loser who is not told; a wrong number of steps taken back; a checksum without
+comments, properties, widths, names or header lines; and each of the three repairs of step 8
+named above taken out.
 
 ---
 
@@ -1621,7 +1761,7 @@ and 7 after their even neighbours.
 | 9 | The map of changes | `src/text/txmap.c` | `t_txmap.c`: random operations against one-by-one application; overflow | all three |
 | 10 | Restart (3.5), the merge of 8.3 and 8.4, spool files | `src/doc/docsync.c` | `t_docsync.c`: a client detached for 500 operations against a server with 500; a crash at each stage | host; 50 against 50 on targets |
 | 11 | Packets of kind `'O'`; keeper; grants in packets; fall-back | `src/sync/`, `docs/formats/gsp.md` | `t_sync.c` grows: two machines, both edit, packets cross, twice exported | all three |
-| 12 | Recorded sessions: `tools/xfsess.py`, `t_xfconf.c`, the first sessions of 7.3; the benchmark `tests/bench/b_xf.c` (three clients and a server in one process, cycles for each batch); overlay placement and `make smoke-dos` | `tools/`, `tests/`, `tools/mk/ovl.mk`, `ovl.hot` | the suite; the figures of 5.1 replaced by measured ones in this file | all three |
+| 12 | **Built.** Recorded sessions: `tools/xfsess.py`, `t_xfconf.c`, the first sessions of 7.3; the benchmark `tests/bench/b_xf.c` (three clients and a server in one process, cycles for each batch); overlay placement and `make smoke-dos`, `t_linkovl.c` | `tools/`, `tests/`, `tools/mk/ovl.mk`, `ovl.hot` | the suite; the figures of 5.1 replaced by measured ones in this file | all three |
 
 Steps 1 to 7 touch no running feature: a document that is not attached never
 calls a transform. Step 6 changes Calc's operations and is the one with a risk
@@ -1650,6 +1790,7 @@ came for this document" and "the server got this batch".
 | 10 | Messages of section 4: the loser is told in the status line and the lost value is kept in a list of 32 | Accept; the wording is the owner's |
 | 11 | The server refuses to transform a batch that is more than 256 batches behind and makes the client merge instead | Accept. It keeps a server on a CMMC-68 from doing one slow client's work while four others wait. The number is a starting value |
 | 12 | The Lite edition compiles formulas to another version of the code than Full (1.6.2, point 4). With the rule of question 8 a Lite client can only read the workbooks of a Full server. Leave it so, or give the functions fixed numbers and both editions one version, with unknown functions evaluated as `#NAME?` in Lite? | Fixed numbers, before the first release with shared workbooks. Lite gets the rows of all functions, about 1,100 bytes of overlay code, and nothing changes for Full. Unsaved work on a workbook that Lite 0.2.0 left in a journal after a crash is not recovered by the new version (the saved file is read as ever). Details in 1.6.4. Otherwise DOS machines cannot take part in Calc |
+| 13 | A client sends at most every 100 ms (`DOC_SEND_MS`). A server on a CMMC-68 beside four sessions orders about 8 batches a second (5.1), and one who types without a pause makes up to 5 | Let the server say how often: 100 ms on a fast one, 300 to 500 ms on a CMMC-68 with more than two people in a document. The letters in between join into one batch, which costs hardly more than one letter; others see them half a second later |
 
 ### Owner's answers (2027-01-01)
 
@@ -1657,7 +1798,7 @@ came for this document" and "the server got this batch".
 - **Question 2, identifiers from grants: agreed.**
 - **No general compose (section 3.1): agreed**, though it departs from the wording of the specification.
 - **Question 3, the shorter undo while co-editing: agreed.**
-- Questions 4 to 12 are not answered yet. The recommendations stand until they are.
+- Questions 4 to 13 are not answered yet. The recommendations stand until they are.
 
 ---
 
@@ -1689,7 +1830,6 @@ Argued on paper only:
 - The joining rule for suggested insertions in range moving, and `kind_of`.
 - Splitting a result at `TX_OP_MAX`.
 - The restart of 3.5, the merges of 8.3 and 8.4, packets.
-- Every cost figure in section 5.
 
 Commands of Calc that have no number left to give (1.8): the message is tested for
 new sheets, charts, names, cross tables and what-if tables; for notes and rules

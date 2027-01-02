@@ -1,0 +1,19 @@
+%gus session 1
+# Saving under two names moves what is in the journal; the refusal that follows takes back the right part
+type write
+clients 2
+o 1 0 020003616263
+q
+> taken 1 1
+= 88fa7e23
+o 1 0 010302000164
+f 1 as
+s 1
+f 1
+d 1 role
+> refused 1 role
+q
+> joined 1 1, back 1 1 role
+= 88fa7e23
+n 1 0
+x 1 1

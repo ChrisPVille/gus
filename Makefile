@@ -10,6 +10,7 @@
 #   make check       all of the above
 #   make fuzz        random sessions of several people on one document: FUZZ=30m
 #                    for half an hour, SEED=, TYPES=, LONG=1 for a night
+#   make xf-hand, xf-record  recorded sessions for the conformance suite t_xfconf
 #   make smoke       runs the real program on a terminal and uses it; also
 #                    smoke-cmmc and smoke-dos, which also runs
 #   make room-dos    the memory budget of GUS-Lite
@@ -150,6 +151,13 @@ $(B)/cmmc/tests/%: tests/unit/%.c $(B)/cmmc/libgus.a
 	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $< $(B)/cmmc/libgus.a
 # This test has code for DOS in it.
 $(B)/host/tests/t_lfn $(B)/cmmc/tests/t_lfn: src/os/os_lfn_dos.c
+# The recorded sessions as tables (docs/phase3/transform.md, 7), for t_xfconf.
+XFSESS := $(sort $(wildcard tests/data/xf/*.gxs))
+$(B)/gen/xfsess.h: tools/xfsess.py $(XFSESS) tests/data/xf
+	@mkdir -p $(dir $@)
+	@python3 tools/xfsess.py table -o $@ $(XFSESS)
+$(B)/host/tests/t_xfconf $(B)/cmmc/tests/t_xfconf $(B)/dos/tests/t_xfconf.exe: \
+	$(B)/gen/xfsess.h tests/unit/t_xfses.h tests/unit/t_xf.h
 # Benchmarks: make build/cmmc/bench/b_x, run with tools/rig/simrun.py.
 $(B)/cmmc/bench/%: tests/bench/%.c $(B)/cmmc/libgus.a
 	@mkdir -p $(dir $@)
@@ -253,6 +261,19 @@ fuzz:
 	@$(MAKE) --no-print-directory $(if $(LONG),B=$(B)/long HSAN=) SEED=$(SEED) FUZZ=$(FUZZ) fuzz-run
 fuzz-run: $(B)/host/tests/t_xffuzz
 	@tools/rig/fuzz.sh $(B)/host $(FUZZ) $(SEED) $(TYPES)
+
+# The recorder of sessions. xf-hand makes those of tests/unit/xfhand.h anew, or only
+# NAMES="tie stale"; xf-record writes the session RUN="write 8812 3 60" of t_xffuzz to
+# tests/data/xf/NAME.gxs, with FOR="what it is for".
+.PHONY: xf-hand xf-record
+$(B)/host/xfrec: tests/unit/xfrec.c tests/unit/xfhand.h tests/unit/t_xffuzz.c \
+	tests/unit/t_xf.h tests/unit/t_xfses.h $(B)/host/libgus.a
+	$(HCC) $(HSTD) $(HCFLAGS) -Wno-missing-prototypes $(addprefix -Wl$(comma)--wrap=, \
+		doc_link_did doc_cancel tx_cmt_new_id ca_grant_take) -o $@ $< $(B)/host/libgus.a
+xf-hand: $(B)/host/xfrec
+	@python3 tools/xfsess.py hand -x $< tests/data/xf $(NAMES)
+xf-record: $(B)/host/xfrec
+	@python3 tools/xfsess.py record -x $< $(RUN) tests/data/xf/$(NAME).gxs "$(FOR)"
 
 # ----------------------------------------------------------------- smoke
 .PHONY: smoke smoke-cmmc smoke-dos room-dos

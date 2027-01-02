@@ -1,0 +1,32 @@
+%gus session 1
+# Undo of a cell that the other has overwritten, and of rows that he has written into
+type calc
+clients 2
+o 1 0 4100c68900000001000000010001000100000002000001080009440000ff440001ff13
+q
+> taken 1 1
+= 02fb885f
+o 1 0 4100c689000000010000000a
+o 1 0 0200000000010001
+q
+> taken 1 2
+= a811b701
+o 2 0 4100c6890000000100000014
+o 2 0 4100c6890001000100000005
+q
+> taken 2 3
+= e43fbbf7
+u 1
+q
+> taken 1 4
+= 360858d2
+u 1
+> gone 1
+q
+= 360858d2
+u 2
+> gone 2
+u 2
+q
+> taken 2 5
+= 3509b893

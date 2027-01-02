@@ -486,3 +486,18 @@ A general rule, for what exists and for all that Phase 3 adds:
 - Esc stops what can be stopped, as now. What cannot be stopped safely (applying a batch halfway) says so by not offering it.
 - Each Phase 3 step that adds such an operation adds its progress with it, and a test that the box comes when the operation is made slow.
 
+
+## Answers on co-editing and the server (owner, 2027-01-02)
+
+- **A power cut at the server** may lose its last 5 seconds of changes for everybody, as [phase3/server.md](../phase3/server.md) 4.5 lays out; a client that saw them keeps its copy aside. A stop or crash of the server loses nothing acknowledged. This replaces the specification's "clients send acknowledged batches again".
+- **Formula functions in Lite.** Lite keeps every function's number and name, so that a workbook is the same in both editions. A function that Lite knows but does not have gives an error value of its own, compact, that says the name is legal and missing from this edition (built as `#LITE!`; the formula helper and the last line say which function). A crash journal of Calc written by Lite 0.2.0 is not replayed.
+- **Four users typing: the budget is 165 ms** at the 95th percentile (was 150), with the measure of 2027-01-02 (irregular typists, shifted keys, the mean with its error). Effort on the figure goes on.
+- **The send interval is set by the server,** and changed while it runs when it fails to keep up for too long. The owner wants no elaborate algorithm: for example a backlog above x for y seconds sets 500 ms, and a backlog below z for a minute sets 100 ms again. The numbers come from the measurements of step L10.
+- **The NetBSD session** is asked for the driver of the second serial card and to look into the two waits (the sync that cannot be interrupted, the round among equal sessions). It is to measure, debug and change the port's own code, and to change code shared with other ports only where nothing else will do.
+- **The DOS network client** is tested in QEMU with FreeDOS; mTCP's source and an NE2000 packet driver are fetched into `.tools` (not committed).
+- **About 1 KB more resident memory on DOS** for the co-editing client is accepted.
+- **Messages to a user whose work lost.** "B7 WAS OVERWRITTEN by bob (yours was: 1,250)" stands. "Taken back" is not used: it reads oddly. The architect's new wording, open to the owner's correction: "YOUR LAST 3 CHANGES WERE UNDONE: bob changed the same part. Please repeat".
+- **No bug-fix release of 0.2.0** for the three faults found in it: an alpha has no users to care for. They ship with 0.3.0-alpha1.
+- **No password on the server's own machine.** A user who runs GUS under his own account on the machine of `gusd` is who the system says he is: the server takes the account from the Unix socket. On NetBSD the users are regular accounts working interactively. The login by challenge and response is for links by TCP and serial line.
+- **Sharing a document moves the file** into the shelf of the server.
+- **The memory budget on DOS with TCP** is not decided: more testing first (after step L18).

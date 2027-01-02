@@ -439,6 +439,7 @@ void os_ser_info(OsSerInfo *i);
 #define os_ser_wakes() 0
 #else
 int os_ser_wakes(void);
+int os_ser_fd(void);        /* of the open line, for os_net_unix.c; or -1 */
 #endif
 /* Unix: starts a shell command that has the line as its standard input and
  * output (rz, sz) and writes its messages to a file. GE_UNSUPPORTED on DOS.
@@ -452,5 +453,65 @@ int os_ser_helped(int *status, int stop);
  * How much of the disk with this file or directory the calling user can still
  * fill, in KB and in thousandths of the disk. */
 int os_disk_free(const char *path, u32 *kb, u16 *permille);
+
+/* ---- added: connections (os_net_unix.c, os_net_dos.c) ----
+ * To the server and to its clients (docs/phase3/server.md). An address is
+ *   unix:PATH              a Unix socket; PATH has at most 103 bytes
+ *   tcp:ADDRESS[:PORT]     four numbers, no name: looking one up would wait
+ *   tty:DEVICE:SPEED       the serial line of os_ser_open(), 8 bits, no parity
+ * All carry a stream of bytes, and only os_net_wait() waits. On DOS everything
+ * gives GE_UNSUPPORTED. os_shutdown() does not close them. */
+typedef int OsNet;          /* >= 0 when open */
+#define OS_NET_PORT 4870
+/* Waits for others to connect. A Unix socket has the mode 0666, whatever the
+ * umask: the directory decides who can reach it; the name of one whose program was killed is taken over. GE_RANGE:
+ * no such address; GE_LOCKED: somebody listens there; GE_EXISTS: PATH is a file
+ * of another kind; GE_NOTFOUND: no such directory or device, or this machine
+ * does not have that address; GE_BUSY: the serial line is in use here. */
+OsNet os_net_listen(const char *addr);
+/* The next one who has connected. GE_NOTFOUND: nobody now. GE_NOMEM: no room for
+ * him; he goes on waiting, and os_net_wait() goes on telling of him, so leave it
+ * out there until something was closed. A serial line has one connection at a
+ * time: it begins when bytes come and none is open. GE_EOF: the line is gone. */
+OsNet os_net_accept(OsNet at);
+/* Connects. TCP may still be at it afterwards: until then reading and writing
+ * give 0, and os_net_wait() tells of OS_NET_WRITE when it is done or has failed.
+ * GE_NOTFOUND: nobody listens there; GE_BUSY: too many are connecting. */
+OsNet os_net_connect(const char *addr);
+/* Who is at the other end of a unix: connection that was accepted: the number of
+ * the account his program ran under when it connected, and its name. The system
+ * says so, not he. GE_NOTFOUND: *uid is right, but no account has that number;
+ * GE_TOOBIG: nor does a name that does not fit come in part. GE_UNSUPPORTED for
+ * every other net: nothing is known. */
+int os_net_peer(OsNet net, u32 *uid, char *name, u16 size);
+/* Fetch and give up to n bytes, as os_ser_read() and os_ser_write(): how many, 0
+ * for none now. Less than 0: the connection is of no more use. GE_EOF: the other
+ * side has closed it or is gone; GE_NOTFOUND: there is no way to it. After
+ * that from os_net_write() there may still be something to read. */
+i16 os_net_read(OsNet net, u8 *buf, u16 n);
+i16 os_net_write(OsNet net, const u8 *buf, u16 n);
+/* Also for what os_net_listen() gave: the name of a Unix socket goes then. What
+ * was written still arrives, but not over a serial line, and over TCP not surely
+ * if something that came was not read. Less than 0: nothing happens. */
+void os_net_close(OsNet net);
+#define OS_NET_READ 0x01    /* something to read, somebody to accept, or an end */
+#define OS_NET_WRITE 0x02   /* room to write, or an end */
+typedef struct OsNetWait {
+    OsNet net;              /* less than 0: passed over */
+    u8 want;                /* OS_NET_*; 0: passed over */
+    u8 got;
+} OsNetWait;
+#define OS_NET_WAITS 64
+#define OS_NET_EVER 0xFFFFFFFFUL
+/* Waits until one of n connections has what is wanted, and sets got of each.
+ * Returns how many have something, 0 when the time is over and at a signal;
+ * GE_TOOBIG for more than OS_NET_WAITS. The time may be short by 0.1 s on the
+ * CMMC-68, whose kernel counts what passed before the call as well: who has
+ * something to do at a time looks at os_ticks() and waits again. */
+int os_net_wait(OsNetWait *w, u16 n, u32 timeout_ms);
+/* For os_wake_add(): remove it there before os_net_close(). */
+#ifndef GUS_DOS
+int os_net_fd(OsNet net);
+#endif
 
 #endif

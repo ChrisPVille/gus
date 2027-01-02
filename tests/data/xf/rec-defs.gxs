@@ -1,0 +1,57 @@
+%gus session 1
+# Two change the fields: refused
+type records
+clients 2
+grant 1 rec 110 119
+grant 1 rec 100 109
+grant 2 rec 200 219
+o 1 0 416e6f6e65090931
+q
+> taken 1 1
+= 40404a5a
+o 1 0 6609106d6f726520746578743a35204d6f7265
+o 2 0 660113676976656e20746578743a3230204669727374
+s 1
+s 2
+d 1
+> taken 1 2
+d 2
+> refused 2 transform
+q
+> joined 2 2, back 2 1 transform
+= c4288084
+n 1 0
+x 1 0
+n 2 0
+x 2 1
+u 1
+q
+> taken 1 3
+= 40404a5a
+z
+grant 1 rec 110 119
+grant 1 rec 100 109
+grant 2 rec 200 219
+o 1 0 416e6f6e65090931
+q
+> taken 1 1
+= 40404a5a
+o 1 0 6609106d6f726520746578743a35204d6f7265
+o 2 0 660113676976656e20746578743a3230204669727374
+s 2
+s 1
+d 2
+> taken 2 2
+d 1
+> refused 1 transform
+q
+> joined 1 2, back 1 1 transform
+= 7555007c
+n 1 0
+x 1 1
+n 2 0
+x 2 0
+u 2
+q
+> taken 2 3
+= 40404a5a

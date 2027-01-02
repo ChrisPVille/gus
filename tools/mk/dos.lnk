@@ -8,8 +8,8 @@ option stack=6144
 # "option eliminate" would throw out the overlay manager.
 option dynamic
 # Moving, typing and calculating in Calc needs 66 KB at once, and must not load; the
-# rest is for what the status line and menus need beside it. With 80 KB the session of
-# Plan in smoke.py loads 300 sections, with 81 KB 277.
+# rest is for what the status line and menus need beside it. The sessions of smoke.py
+# would load about as much with 80 or 82 KB (docs/phase0/dosfit.md, eighth pass).
 # Each KB here is one less for documents (make room-dos).
 option area=81k
 # Of an overlaid module only this class is overlaid. Functions that tools/mk/ovl.hot

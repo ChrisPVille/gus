@@ -250,20 +250,13 @@ Steps 1 to 5 are in. Still to do:
   redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
   whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
 - The longest key with four sessions open and three at rest (gate G2, users) moves from about 62 to about 104 ms when 512 unused bytes are added to one function of the old code (12 start times each, 2027-01-01). Understood (2027-01-02, [phase3/typing-position.md](phase3/typing-position.md)): the code costs the same wherever it lies; the longest key is the one that meets the kernel's sync of the file system, which comes every 30 s and takes 39 to 124 ms, and a shift of a few milliseconds decides whether a key meets its beginning or its end. The gate no longer shows the figure; it counts the keys that waited more than 100 ms. Open: what that document asks of the port.
-- **Cal, month view on a small screen (owner, 2027-01-01).** Below a certain size (say 120 x 40 for now) a day of the month
-  view has its date line and two lines of 10 to 14 characters, and shows two cut-off titles and `+2`. It should say how much
-  there is in the day instead. The owner's idea: counts by part of the day ("1 all day", "3 morning", "2 afternoon", perhaps
-  evening). Open to other ideas; not designed, not built. The architect's suggestions, for the owner to choose from:
-  1. *Summarise only what does not fit.* A day with one all-day and one timed entry shows both as today. Otherwise line 1 is
-     for all-day entries (the title if there is one, else `2 all day`) and line 2 for the timed ones.
-  2. *Line 2 as a span and a count:* `9-17  x5`: from the first start to the last end, and how many. Shorter than three counts
-     and says when the day begins and ends. Or the owner's counts in short form: `3 am  2 pm`, with `1 eve` only if it fits.
-  3. *Line 2 as a strip of the day:* one character for every two hours from 8 to 20, empty, half or full (`. : #` on a VT100,
-     blocks where the terminal has them), then the count: `.##:.. 5`. Shows at a glance when the day is free.
-  4. *The chosen day in full below the month.* At 80 x 24 three rows under the last week are empty: list the entries of the
-     day under the cursor there (time and whole title), so the cells need only say how much.
-  The architect would take 1 with 2 (span and count) and 4. Where the boundaries of morning, afternoon and evening lie (12:00
-  and 18:00?) and whether they follow the working hours set in Cal is to be settled with it.
+- **Cal, month view on a small screen (owner, 2027-01-01; chosen 2027-01-02; being built).** Below a certain size (120 x 40 for
+  now) a day of the month view says how much there is in the day. The owner chose, from four suggestions:
+  - *A strip of the day on the date line.* Six characters after the day's number, one for every two hours from 8 to 20: empty,
+    half or full (`. : #` on a VT100, blocks where the terminal has them). The date line has 11 or 12 characters, so it fits.
+  - *The two lines under it summarise only what does not fit.* A day whose entries fit shows them as today. Otherwise line 1
+    is for all-day entries (the title if there is one, else `2 all day`) and line 2 for the timed ones (`5 timed`).
+  Not chosen: the span and count, counts by part of the day, the chosen day in full below the month.
 - Write: an unfinished page count of a document that is no longer in front keeps about 12 KB until the document is changed, closed
   or brought back (found 2027-01-01 with the fault in `edit_at`). Matters on DOS with several windows. Also: that fault has no
   regression test of its own (the clock of `make()` ahead of `tui_clock()`).

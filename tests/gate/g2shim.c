@@ -23,6 +23,10 @@
  *   (a shell in Term, a helper of a transfer) the waits are real.
  *   G2_HIST=FILE: what was added to this host's clock, and since when. The time of
  *   a file is found with it, as a file has the real one.
+ *   G2_STEADY=1: the clock stands while the program computes, too, and begins at
+ *   G2_TIME to the nanosecond. Then a session is the same, event for event, however
+ *   busy this host is. For emu2, whose program waits in every loop that looks at the
+ *   clock; if one does not, the clock goes on once it has computed for STUCK seconds.
  * All of this is for the leader of the session on the terminal; the processes it
  * starts live in the time of this host.
  *
@@ -107,6 +111,10 @@ static pid_t child[CHILDREN];
 static int64_t alarm_every, alarm_at;
 #define TTYS 16
 static int quiet[TTYS];         /* ms that read() waits, by descriptor */
+static int steady;              /* G2_STEADY: vt->at is the time at any moment */
+static int64_t wall;            /* wall clock of the program - its vt->at */
+static volatile unsigned long waits;
+#define STUCK 2
 
 #define REAL(name) ((__typeof__(&name))real(#name))
 
@@ -143,6 +151,8 @@ static int64_t off(void)
 
 static int64_t vnow(void)
 {
+    if (steady)
+        return vt->at;
     return real_ns(CLOCK_MONOTONIC) + off();
 }
 
@@ -167,6 +177,10 @@ static int64_t added(int64_t t)
     if (hist == NULL || hist->n == 0)
         return add;
     hi = hist->n;
+    /* Steady: a file has the time at which the clock stood. What the rig made before
+     * the first session is some time old. */
+    if (steady && t < hist->e[0].from)
+        return hist->e[0].from + hist->e[0].add - 600 * SEC - t;
     while (hi - lo > 1) {
         mid = (lo + hi) / 2;
         if (hist->e[mid].from <= t)
@@ -174,7 +188,7 @@ static int64_t added(int64_t t)
         else
             hi = mid;
     }
-    return hist->e[lo].add;
+    return hist->e[lo].add - (steady ? t - hist->e[lo].from : 0);
 }
 
 static int fifo(const char *name, const char *ext)
@@ -189,6 +203,47 @@ static int fifo(const char *name, const char *ext)
     up = fcntl(fd, F_DUPFD_CLOEXEC, 200);       /* out of the program's way */
     close(fd);
     return up;
+}
+
+static void jump(int64_t t);
+static void raise_alarm(void);
+
+/* After STUCK seconds of computing without a wait: the program may be looking at the
+ * clock in a loop. */
+static void look_stuck(int sig)
+{
+    static unsigned long was;
+    static int stuck;
+    struct itimerval v = { { STUCK, 0 }, { STUCK, 0 } };
+
+    (void)sig;
+    if (waits == was) {
+        stuck = 1;
+        jump(alarm_every != 0 ? alarm_at : vt->at + SEC / 20);
+        raise_alarm();
+    } else {
+        stuck = 0;
+    }
+    was = waits;
+    if (stuck) {
+        v.it_value.tv_sec = 0;
+        v.it_value.tv_usec = 1000;
+    }
+    ((int (*)(__itimer_which_t, const struct itimerval *, struct itimerval *))real("setitimer"))(ITIMER_VIRTUAL, &v, NULL);
+}
+
+static void setup_steady(void)
+{
+    const char *s = getenv("G2_TIME");
+    struct itimerval v = { { STUCK, 0 }, { STUCK, 0 } };
+
+    if (getenv("G2_STEADY") == NULL || s == NULL)
+        return;
+    steady = 1;
+    wall = atol(s) * SEC - vt->at;
+    add = atol(s) * SEC - real_ns(CLOCK_REALTIME);
+    signal(SIGVTALRM, look_stuck);
+    ((int (*)(__itimer_which_t, const struct itimerval *, struct itimerval *))real("setitimer"))(ITIMER_VIRTUAL, &v, NULL);
 }
 
 static void setup_vt(void)
@@ -221,6 +276,7 @@ static void setup_vt(void)
             held_fd = fifo(s, "held");
             go_fd = fifo(s, "go");
             vt = v;
+            setup_steady();
         } else {
             munmap(v, sizeof *v);
             keeps = 0;
@@ -234,9 +290,23 @@ static void jump(int64_t t)
 {
     const int64_t was = vt->off;
 
+    if (steady) {
+        vt->at = t;
+        add = wall + t - real_ns(CLOCK_REALTIME);
+        note_hist();
+        return;
+    }
     vt->off = t - real_ns(CLOCK_MONOTONIC);
     add += vt->off - was;
     note_hist();
+}
+
+static void raise_alarm(void)
+{
+    if (alarm_every == 0)
+        return;
+    alarm_at += alarm_every;
+    raise(SIGALRM);
 }
 
 static int has_child(void)
@@ -268,11 +338,17 @@ static int vpoll(struct pollfd *p, nfds_t n, int64_t ns)
 
     if (f == NULL)
         f = REAL(poll);
+    waits++;
     for (i = 0; i < n; i++)
         out |= p[i].fd >= 0 && (p[i].events & POLLOUT);
     /* Who takes the output, or is a child, has the time of this host. */
-    if (out || has_child())
-        return f(p, n, ns < 0 ? -1 : (int)((ns + 999999) / 1000000));
+    if (out || has_child()) {
+        now = real_ns(CLOCK_MONOTONIC);
+        r = f(p, n, ns < 0 ? -1 : (int)((ns + 999999) / 1000000));
+        if (steady)
+            jump(vt->at + real_ns(CLOCK_MONOTONIC) - now);
+        return r;
+    }
     for (;;) {
         r = n > 0 ? f(p, n, 0) : 0;
         if (r != 0)
@@ -288,8 +364,7 @@ static int vpoll(struct pollfd *p, nfds_t n, int64_t ns)
         if (now < vt->until) {
             jump(to < vt->until ? to : vt->until);
             if (alarm_every != 0 && to == alarm_at && vt->until >= to) {
-                alarm_at += alarm_every;
-                raise(SIGALRM);
+                raise_alarm();
                 errno = EINTR;
                 return -1;
             }
@@ -374,7 +449,7 @@ time_t time(time_t *t)
     setup();
     if (f == NULL)
         f = REAL(time);
-    now = add == 0 ? f(NULL) : (time_t)((real_ns(CLOCK_REALTIME) + add) / SEC);
+    now = steady ? (time_t)((wall + vt->at) / SEC) : add == 0 ? f(NULL) : (time_t)((real_ns(CLOCK_REALTIME) + add) / SEC);
     if (t != NULL)
         *t = now;
     return now;
@@ -390,7 +465,7 @@ int gettimeofday(struct timeval *restrict tv, void *restrict tz)
         f = (int (*)(struct timeval *, void *))real("gettimeofday");
     rc = f(tv, tz);
     if (rc == 0) {
-        const int64_t t = tv->tv_sec * SEC + tv->tv_usec * 1000LL + add;
+        const int64_t t = steady ? wall + vt->at : tv->tv_sec * SEC + tv->tv_usec * 1000LL + add;
 
         tv->tv_sec = t / SEC;
         tv->tv_usec = t % SEC / 1000;
@@ -408,7 +483,8 @@ int clock_gettime(clockid_t id, struct timespec *ts)
         f = REAL(clock_gettime);
     rc = f(id, ts);
     if (rc == 0 && (id == CLOCK_REALTIME || id == CLOCK_REALTIME_COARSE || id == CLOCK_MONOTONIC)) {
-        const int64_t t = ts->tv_sec * SEC + ts->tv_nsec + (id == CLOCK_MONOTONIC ? off() : add);
+        const int64_t t = steady ? vt->at + (id == CLOCK_MONOTONIC ? 0 : wall) :
+            ts->tv_sec * SEC + ts->tv_nsec + (id == CLOCK_MONOTONIC ? off() : add);
 
         ts->tv_sec = t / SEC;
         ts->tv_nsec = t % SEC;
@@ -498,13 +574,15 @@ int nanosleep(const struct timespec *t, struct timespec *rest)
 }
 
 /* emu2 looks at the clock, the screen and the keyboard by this timer. It is there
- * in real time, too, for when the program computes. */
+ * in real time, too, for when the program computes, unless its clock is steady. */
 int setitimer(__itimer_which_t which, const struct itimerval *restrict v, struct itimerval *restrict old)
 {
     setup();
     if (vt != NULL && which == ITIMER_REAL) {
         alarm_every = v->it_interval.tv_sec * SEC + v->it_interval.tv_usec * 1000LL;
         alarm_at = vnow() + alarm_every;
+        if (steady)
+            return 0;
     }
     return ((int (*)(__itimer_which_t, const struct itimerval *, struct itimerval *))real("setitimer"))(which, v, old);
 }
