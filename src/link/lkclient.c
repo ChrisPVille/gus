@@ -140,7 +140,7 @@ static int say_hello(LkClient *c)
     h->oldest = LK_OLDEST;
     h->frame = LK_FRAME_MAX;
     h->message = LK_MSG_MAX;
-    h->formula = fm_code_version();
+    h->formula = FM_CODE_VERSION;      /* of the program, with or without Calc */
 #ifndef GUS_DOS
     h->edition = LK_ED_FULL;
 #endif

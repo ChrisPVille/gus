@@ -165,25 +165,30 @@ void doc_link_did(Doc *d, u16 n, u32 off, int jflags, int origin)
         doc_ops_free(&l->redo);
     if (plain && flags == DOC_JOIN && join_last(d, op, n))
         return;
-    if (l->buf.n + l->fly.n > 0 &&
-        ((u32)l->buf.len + l->fly.len + n > DOC_OWN_MAX ||
-         l->buf.n + l->fly.n >= DOC_OWN_OPS)) {
-        doc_link_fail(d, DOC_L_FULL);
-        return;
+    /* What does not fit is read from the journal when its turn comes. */
+    if (l->rest_off == 0 && l->buf.n + l->fly.n > 0 &&
+        ((u32)l->buf.len + l->fly.len + n > GUS_MAX(l->most, DOC_OWN_MAX) ||
+         l->buf.n + l->fly.n >= GUS_MAX(l->most_ops, DOC_OWN_OPS))) {
+        l->rest_off = off;
+        l->last_n = 0;
+        l->step_off = 0;
     }
-    l->last_at = l->buf.len;
-    if (!(flags & DOC_JOIN)) {
-        l->step_off = off;
-        l->step_at = l->buf.len;
-        l->step_n = l->buf.n;
+    if (l->rest_off == 0) {
+        l->last_at = l->buf.len;
+        if (!(flags & DOC_JOIN)) {
+            l->step_off = off;
+            l->step_at = l->buf.len;
+            l->step_n = l->buf.n;
+        }
+        if (doc_ops_bare(&l->buf, d->type->bare, op, n, flags) != GE_OK) {
+            doc_link_fail(d, DOC_L_BROKEN);
+            return;
+        }
+        l->last_n = plain && !(flags & DOC_DERIVED) && n <= sizeof l->last ? n
+                                                                           : 0;
+        if (l->last_n != 0)
+            memcpy(l->last, op, n);
     }
-    if (doc_ops_bare(&l->buf, d->type->bare, op, n, flags) != GE_OK) {
-        doc_link_fail(d, DOC_L_BROKEN);
-        return;
-    }
-    l->last_n = plain && !(flags & DOC_DERIVED) && n <= sizeof l->last ? n : 0;
-    if (l->last_n != 0)
-        memcpy(l->last, op, n);
     l->last_undo = 0;
     if (jflags & JRF_NOUNDO) {          /* as if somebody else had done it */
         undo_put(d, &l->undo, op, n, DOC_OTHERS);
@@ -205,6 +210,7 @@ static void tell(Doc *d, int what, const DocNote *note)
     t.what = (u8)what;
     t.who = note != NULL ? note->who : "";
     t.note = note;
+    t.name = d->link->copy;
     d->link->host->tell(d->link->ctx, d, &t);
 }
 
@@ -215,7 +221,7 @@ static void drop_lists(DocLink *l)
     doc_ops_free(&l->undo);
     doc_ops_free(&l->redo);
     l->last_n = l->flying = 0;
-    l->step_off = 0;
+    l->step_off = l->rest_off = 0;
 }
 
 void doc_link_fail(Doc *d, int why)
@@ -226,9 +232,11 @@ void doc_link_fail(Doc *d, int why)
         return;
     l->state = DOC_S_LOST;
     l->lost = (u8)why;
+    doc_merge_free(d);
     drop_lists(l);
-    (void)jr_server(&d->j, d->rev, d->clock, d->author, JRS_DETACHED, 0, 0, 0,
+    (void)jr_server(&d->j, d->rev, d->clock, d->author, JRS_DETACHED, 1, 2, 0,
                     0);
+    doc_link_undone(d);
     tell(d, why, NULL);
 }
 
@@ -249,12 +257,15 @@ static void settled(Doc *d)
 {
     DocLink *l = d->link;
 
-    if (l->buf.n + l->fly.n == 0 &&
-        put_entry(d, JRS_CLEAN, 1, l->srv_rev, 0) == GE_OK)
+    if (l->buf.n + l->fly.n > 0 || l->rest_off != 0)
+        return;
+    l->most = l->most_ops = 0;
+    l->away = 0;
+    if (put_entry(d, JRS_CLEAN, 2, l->srv_rev, l->seq) == GE_OK)
         clean_now(d);
 }
 
-int doc_link_open(Doc *d, const DocHost *host, void *ctx, u32 rev, u32 seq)
+int doc_link_make(Doc *d, const DocHost *host, void *ctx, u32 rev, u32 seq)
 {
     const int modified = doc_modified(d);
     DocLink *l;
@@ -275,6 +286,7 @@ int doc_link_open(Doc *d, const DocHost *host, void *ctx, u32 rev, u32 seq)
     l = (DocLink *)mem_pcalloc(sizeof *l);
     if (l == NULL)
         return GE_NOMEM;
+    l->work = (u8 *)mem_palloc(DOC_LINK_WORK);
     l->host = host;
     l->ctx = ctx;
     l->srv_rev = rev;
@@ -283,16 +295,27 @@ int doc_link_open(Doc *d, const DocHost *host, void *ctx, u32 rev, u32 seq)
     if (!modified)
         d->save_pos = d->undo_pos;
     d->brk = 1;
-    rc = put_entry(d, JRS_CLEAN, 1, rev, 0);
-    if (rc != GE_OK) {
-        mem_pfree(l);
-        return rc;
-    }
     d->link = l;
-    clean_now(d);
     if (d->type->co->share != NULL)
         d->type->co->share(d->model, 1);
     return GE_OK;
+}
+
+int doc_link_open(Doc *d, const DocHost *host, void *ctx, u32 rev, u32 seq)
+{
+    int rc = doc_link_make(d, host, ctx, rev, seq);
+
+    if (rc != GE_OK)
+        return rc;
+    rc = put_entry(d, JRS_CLEAN, 2, rev, seq);
+    if (rc == GE_OK) {
+        clean_now(d);
+    } else {
+        doc_link_free(d);
+        if (d->type->co->share != NULL)
+            d->type->co->share(d->model, 0);
+    }
+    return rc;
 }
 
 void doc_link_free(Doc *d)
@@ -301,8 +324,11 @@ void doc_link_free(Doc *d)
 
     if (l == NULL)
         return;
+    doc_merge_free(d);
     drop_lists(l);
+    mem_pfree(l->work);
     mem_free(l->notes);
+    doc_who_free(&l->who);
     mem_pfree(l);
     d->link = NULL;
 }
@@ -311,8 +337,10 @@ void doc_link_close(Doc *d)
 {
     if (d->link == NULL)
         return;
-    if (d->link->state != DOC_S_LOST)
+    if (d->link->state != DOC_S_LOST) {
+        settled(d);                     /* a new start has nothing to do then */
         (void)put_entry(d, JRS_DETACHED, 0, 0, 0);
+    }
     doc_link_free(d);
     d->brk = 1;
     if (d->type->co->share != NULL)
@@ -325,6 +353,7 @@ void doc_link_down(Doc *d)
 
     if (l->state == DOC_S_LOST || l->state == DOC_S_DETACHED)
         return;
+    doc_merge_free(d);
     l->state = DOC_S_DETACHED;
     (void)put_entry(d, JRS_DETACHED, 0, 0, 0);
 }
@@ -332,6 +361,7 @@ void doc_link_down(Doc *d)
 int doc_link_ask(Doc *d)
 {
     DocLink *l = d->link;
+    const u16 n = (u16)(l->buf.n + l->fly.n);
     DocMsg m;
 
     memset(&m, 0, sizeof m);
@@ -339,13 +369,23 @@ int doc_link_ask(Doc *d)
     m.rev = l->srv_rev;
     m.seq = l->seq;
     m.who = "";
+    if (n > 0)
+        m.most = n < DOC_NEAR_PAIRS / DOC_NEAR ? DOC_NEAR
+                                               : DOC_NEAR_PAIRS / n + 1;
     l->state = DOC_S_RESYNC;
     return l->host->send(l->ctx, d, &m);
 }
 
 void doc_link_up(Doc *d)
 {
-    if (d->link->state == DOC_S_DETACHED)
+    DocLink *l = d->link;
+
+    if (l->state != DOC_S_DETACHED)
+        return;
+    l->away = (u8)(l->away || l->buf.n + l->fly.n > 0 || l->rest_off != 0);
+    if (l->rest_off != 0)
+        doc_merge_begin(d, 0);
+    else
         (void)doc_link_ask(d);
 }
 
@@ -379,7 +419,8 @@ void doc_link_send(Doc *d)
     if (doc_busy || l->stepping || l->state != DOC_S_SYNCED || l->buf.n == 0)
         return;
     /* If this cannot be noted the next tick tries again. */
-    if (put_entry(d, JRS_SENT, 1, l->seq + 1, 0) != GE_OK)
+    if ((l->rest_off != 0 ? doc_link_part(d, l->seq + 1)
+                          : put_entry(d, JRS_SENT, 1, l->seq + 1, 0)) != GE_OK)
         return;
     if (d->type->whole_steps)
         d->brk = 1;                     /* what comes is another step */
@@ -417,12 +458,30 @@ int doc_link_note(Doc *d, u16 i, DocNote *note)
     return GE_OK;
 }
 
+void doc_link_note_put(Doc *d, const DocNote *note)
+{
+    DocLink *l = d->link;
+    DocNote was;
+
+    if (l->notes == 0)
+        l->notes = mem_alloc(DOC_NOTES * sizeof(DocNote));
+    /* The same place twice in a batch is one conflict. */
+    if (l->notes != 0 && (doc_link_note(d, 0, &was) != GE_OK ||
+                          memcmp(&was, note, sizeof was) != 0)) {
+        ((DocNote *)mem_lock(l->notes))[l->nnotes % DOC_NOTES] = *note;
+        mem_unlock(l->notes);
+        /* Goes on counting where it has come around. */
+        if (++l->nnotes == 2 * DOC_NOTES)
+            l->nnotes = DOC_NOTES;
+    }
+    tell(d, DOC_L_NOTE, note);
+}
+
 /* Tells of the changes that lost against a batch of `who`, before that is
  * applied. */
 static void tell_notes(Doc *d, const DocOps *list, const char *who)
 {
-    DocLink *l = d->link;
-    DocNote note, was;
+    DocNote note;
     const u8 *p;
     u8 rec[2 + DOC_NOTE_KEY + DOC_NOTE_MAX], flags;
     u16 off, n, k;
@@ -441,18 +500,7 @@ static void tell_notes(Doc *d, const DocOps *list, const char *who)
             !d->type->co->lost(d->model, rec[0], rec + 2, k, rec + 2 + k,
                                (u16)(n - 2 - k), &note))
             continue;
-        if (l->notes == 0)
-            l->notes = mem_alloc(DOC_NOTES * sizeof(DocNote));
-        /* The same place twice in a batch is one conflict. */
-        if (l->notes != 0 && (doc_link_note(d, 0, &was) != GE_OK ||
-                              memcmp(&was, &note, sizeof note) != 0)) {
-            ((DocNote *)mem_lock(l->notes))[l->nnotes % DOC_NOTES] = note;
-            mem_unlock(l->notes);
-            /* Goes on counting where it has come around. */
-            if (++l->nnotes == 2 * DOC_NOTES)
-                l->nnotes = DOC_NOTES;
-        }
-        tell(d, DOC_L_NOTE, &note);
+        doc_link_note_put(d, &note);
     }
 }
 
@@ -483,16 +531,33 @@ static void ack(Doc *d, const DocMsg *m)
     l->flying = 0;
     doc_ops_free(&l->fly);
     (void)put_entry(d, JRS_ACK, 2, l->seq, m->rev);
+    if (l->rest_off != 0 && l->buf.n == 0)
+        (void)doc_link_more(d);
     settled(d);
     if (l->state == DOC_S_WAITING)
         l->state = DOC_S_SYNCED;
+}
+
+/* What the server refused, or what does not go together with a batch of `who`, is
+ * taken back; if it is much, and made while he was away, only what has to be. */
+static void give_up(Doc *d, int why, const char *who, u32 seq)
+{
+    DocLink *l = d->link;
+
+    if (l->rest_off != 0 ||
+        (l->away && (seq != 0 || why == DOC_XF_REFUSE) &&
+         (doc_ops_steps(&l->buf) + doc_ops_steps(&l->fly) > DOC_ASK_STEPS ||
+          (u32)l->buf.len + l->fly.len > DOC_ASK_BYTES)))
+        doc_merge_begin(d, why == DOC_XF_REFUSE ? 0 : seq);
+    else
+        doc_resync(d, why, who);
 }
 
 /* A colleague's batch: through what is ours and then into the model. */
 static int remote(Doc *d, const DocMsg *m)
 {
     DocLink *l = d->link;
-    DocOps x, others;
+    DocOps x;
     DocXf with;
     Xf f;
     u16 off, next;
@@ -500,8 +565,11 @@ static int remote(Doc *d, const DocMsg *m)
     u8 *p;
     int rc;
 
+    if (l->rest_off != 0) {
+        doc_merge_begin(d, 0);
+        return GE_OK;
+    }
     memset(&x, 0, sizeof x);
-    memset(&others, 0, sizeof others);
     memset(&f, 0, sizeof f);
     memset(&with, 0, sizeof with);
     f.kinds.d = d;
@@ -511,6 +579,8 @@ static int remote(Doc *d, const DocMsg *m)
     with.note = xf_note;
     with.kind_of = d->type->co->kind != NULL ? xf_kind : NULL;
     with.ctx = &f;
+    with.work = l->work;
+    with.room = DOC_LINK_WORK;
     rc = doc_ops_append(&x, &m->ops);
     if (rc == GE_OK)
         rc = doc_names_in(d, &x, &m->names);
@@ -552,27 +622,39 @@ static int remote(Doc *d, const DocMsg *m)
     doc_ops_free(&x);
     doc_ops_free(&f.notes);
     if (rc != GE_OK && l->state != DOC_S_LOST)
-        doc_resync(d, rc, m->who);
+        give_up(d, rc, m->who, 0);
     return GE_OK;
+}
+
+void doc_link_undone(Doc *d)
+{
+    DocLink *l = d->link;
+    DocTold t;
+
+    if (l->back_steps == 0)
+        return;
+    memset(&t, 0, sizeof t);
+    t.what = DOC_L_BACK;
+    t.why = l->back_why;
+    t.steps = l->back_steps;
+    t.who = l->back_who;
+    l->back_steps = 0;
+    l->host->tell(l->ctx, d, &t);
 }
 
 /* All that we missed has come. */
 static void joined(Doc *d, const DocMsg *m)
 {
     DocLink *l = d->link;
-    DocTold t;
 
     l->state = DOC_S_SYNCED;
+    /* After a power failure he can know more of ours than we do. */
+    if (l->fly.n == 0)
+        l->seq = GUS_MAX(l->seq, m->seq);
+    if (l->rest_off != 0 && l->buf.n + l->fly.n == 0)
+        (void)doc_link_more(d);
     settled(d);
-    if (l->back_steps > 0) {
-        memset(&t, 0, sizeof t);
-        t.what = DOC_L_BACK;
-        t.why = l->back_why;
-        t.steps = l->back_steps;
-        t.who = l->back_who;
-        l->back_steps = 0;
-        l->host->tell(l->ctx, d, &t);
-    }
+    doc_link_undone(d);
     /* What he never got, in the form that it has by now. */
     l->flying = 0;
     if (l->fly.n > 0)
@@ -585,7 +667,7 @@ static void check(Doc *d, const DocMsg *m)
 {
     DocLink *l = d->link;
 
-    if (m->rev == l->srv_rev && l->buf.n + l->fly.n == 0 &&
+    if (m->rev == l->srv_rev && l->buf.n + l->fly.n == 0 && l->rest_off == 0 &&
         d->type->checksum != NULL && d->type->checksum(d->model) != m->sum)
         doc_link_fail(d, DOC_L_DIVERGED);
 }
@@ -599,6 +681,8 @@ int doc_link_msg(Doc *d, const DocMsg *m)
         return GE_BUSY;
     if (l->state == DOC_S_LOST || l->state == DOC_S_DETACHED)
         return GE_OK;
+    if (l->state == DOC_S_MERGE)
+        return doc_merge_msg(d, m);
     switch (m->kind) {
     case DOC_M_ACK:
     case DOC_M_REMOTE:
@@ -614,15 +698,15 @@ int doc_link_msg(Doc *d, const DocMsg *m)
         break;
     case DOC_M_NAK:
         if (mine)
-            doc_resync(d, m->why, m->who);
+            give_up(d, m->why, m->who, m->seq);
         break;
     case DOC_M_STALE:
         /* A batch is transformed here as the others' come in, so by now it is
          * based on what the server has. */
         if (mine && l->state == DOC_S_WAITING)
             send_fly(d);
-        else if (m->seq == 0)
-            doc_link_fail(d, DOC_L_STALE);
+        else if (m->seq == 0 && l->state == DOC_S_RESYNC)
+            doc_merge_begin(d, 0);      /* asks for more, or finds no way */
         break;
     case DOC_M_JOINED:
         if (l->state == DOC_S_RESYNC && m->rev == l->srv_rev)
@@ -657,7 +741,7 @@ int doc_link_cancel(Doc *d)
         doc_ops_free(&l->redo);
         return rc;
     }
-    rc = doc_take_back(d, l->step_off, doc_journal_end(d));
+    rc = doc_take_back(d, l->step_off, doc_journal_end(d), DOC_P_RESYNC);
     if (rc != GE_OK) {
         doc_link_fail(d, DOC_L_BROKEN);
         return rc;

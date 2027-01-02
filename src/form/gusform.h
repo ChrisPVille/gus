@@ -389,6 +389,10 @@ int fm_code_uses(const u8 *code, u16 len);
 /* A number that differs between versions of the library whose codes do. It is the
  * same in both editions. */
 u16 fm_code_version(void);
+/* The same as a constant, for who must not call the library: on DOS it is in a file
+ * that may not be installed. It is also right before ca_func_add(). t_calc_ops and
+ * t_calc_lite compare the two. */
+#define FM_CODE_VERSION 50825U
 /* Whether it holds NOW, TODAY or another function that changes by itself. */
 int fm_code_volatile(const u8 *code, u16 len);
 

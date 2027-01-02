@@ -196,6 +196,7 @@ int jr_head_get(const u8 *b, u16 n, JrHead *h)
     h->type[k] = '\0';
     h->len = (u16)(k + 8);
     h->holder = 0;
+    h->shared = (u8)(b[4] == JR_SHARED);
     if (b[4] >= 3) {
         h->holder = h->len;
         h->len = (u16)(h->len + JR_HOLDER);
@@ -708,7 +709,8 @@ static void dump_entry(IoWr *w, const JrEntry *e)
                                          "NAME", "RECOVER", "WORD", "POINT",
                                          "SERVER" };
     static const char *const server[] = { "?", "rev", "ack", "sent", "clean",
-                                          "detached", "back", "batch" };
+                                          "detached", "back", "batch",
+                                          "merge", "done" };
     /* JOIN UNDO REDO NOUNDO, and if it has any of them DERIVED REMOTE */
     static const char marks[] = "JURNDO";
     const u8 *end = e->data + e->n;
@@ -736,7 +738,7 @@ static void dump_entry(IoWr *w, const JrEntry *e)
     } else if (e->kind == JR_SERVER && e->n > 0) {
         const u8 *p = e->data + 1;
 
-        io_printf(w, "%s", *e->data <= JRS_BATCH ? server[*e->data] : server[0]);
+        io_printf(w, "%s", *e->data <= JRS_DONE ? server[*e->data] : server[0]);
         for (; p < end && (i = gus_vget(p, end, &v)) > 0; p += i)
             io_printf(w, " %lu", (unsigned long)v);
     } else if ((e->kind == JR_SNAPSHOT || e->kind == JR_RECOVER) &&

@@ -532,14 +532,24 @@ static int write_whole(const char *path, const char *text)
 }
 
 /* Its lines are told apart by their first letters. */
-static const char link_text[] =
+#define LINK_TEXT 80
+static const char GUS_CODE link_text[LINK_TEXT] =
     "%%gus link 1\nserver %s %s\nid %lu\nreplica %08lx\nepoch %lu\nrole %u\n";
-#define LINK_MARK (link_text + 1)       /* the first line: so many bytes of it */
-#define LINK_MARK_N 11
+#define LINK_MARK_N 11          /* so many bytes from the second on begin the first line */
+
+/* A copy of it, which has an address (GUS_CODE). */
+static const char *link_form(char buf[LINK_TEXT])
+{
+    u16 i;
+
+    for (i = 0; i < LINK_TEXT; i++)
+        buf[i] = link_text[i];
+    return buf;
+}
 
 static int link_read(const char *doc, LinkFile *f)
 {
-    char path[GUS_PATH_MAX];
+    char path[GUS_PATH_MAX], form[LINK_TEXT];
     Lines *l;
     char *p, *q;
     int rc = os_path_sidecar(path, sizeof path, doc, 'k');
@@ -550,7 +560,7 @@ static int link_read(const char *doc, LinkFile *f)
     l = lines_open(path);
     if (l == NULL)
         return GE_NOTFOUND;
-    rc = lines_next(l) && strncmp(l->line, LINK_MARK, LINK_MARK_N - 1) == 0
+    rc = lines_next(l) && strncmp(l->line, link_form(form) + 1, LINK_MARK_N - 1) == 0
              ? GE_OK : GE_FORMAT;
     if (rc == GE_OK && strcmp(l->line + LINK_MARK_N - 1, "1") != 0)
         rc = GE_VERSION;
@@ -591,7 +601,7 @@ static int link_read(const char *doc, LinkFile *f)
 
 static int link_write(const char *doc, const LinkFile *f)
 {
-    char path[GUS_PATH_MAX], store[17], text[320];
+    char path[GUS_PATH_MAX], store[17], text[320], form[LINK_TEXT];
     u16 n;
     int rc = os_path_sidecar(path, sizeof path, doc, 'k');
 
@@ -599,7 +609,7 @@ static int link_write(const char *doc, const LinkFile *f)
         return rc;
     store_text(store, f->store);
     n = gus_fmt(text, sizeof text,
-                link_text, f->server, store, (unsigned long)f->no,
+                link_form(form), f->server, store, (unsigned long)f->no,
                 (unsigned long)f->replica, (unsigned long)f->epoch,
                 (unsigned)f->role);
     if (f->name[0])

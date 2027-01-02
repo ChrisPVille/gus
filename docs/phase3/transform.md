@@ -840,16 +840,18 @@ a deliberate deviation with the same effect on the wire. It goes into
 | `own` | Two lists (`DocOps` of `src/doc/docxf.h`), a memory block each: the operations in flight, and the buffer. Each operation as length, flags, bare operation |
 | `last_full` | The full form of the last operation of the buffer, while it can still be joined to |
 | `clean_off`, `clean_rev` | The last clean point: journal offset and the server's revision |
+| `rest_off` | Not 0: from here on the journal has own operations that are not in `own` |
+| `merge` | What a merge (8.3) needs, while there is one |
+| `work` | 1 KB for the transform, which stays |
 | `undo`, `redo` | The lists of section 2.2 |
 | `sent_at` | `os_ticks()` of the last send |
 
 Limits: the two lists of `own` have together at most 4 KB on DOS and 16 KB
-elsewhere, and at most 64 operations. When an operation does not fit, the
-document goes to `DETACHED` although the link is up ("stalled"); it comes back
-through the merge of section 8 as soon as the acknowledgement arrives. This
-keeps the blocks bounded whatever the link does. Until that merge is built (step
-10) the state is `LOST` instead: the work is in the document and its journal here,
-and the user is told that the server does not have it.
+elsewhere, and at most 64 operations. An operation that does not fit is in the journal
+only, like all that follow (`rest_off`). When what is in memory has been acknowledged the
+next part is read from there. A batch of somebody else that comes before that cannot be
+carried over what is not in memory: then the client merges (8.3). This keeps the blocks
+bounded whatever the link does.
 
 ### 3.3 Events
 
@@ -863,8 +865,9 @@ applies the first one from others:
    journaled before that do not go to others as they are; work done before the
    document was shared goes as the snapshot.
 2. Calc: the workbook must be made, or `ca_func_add()` called, before anything
-   calls `fm_code_version()` for the HELLO of ICD-10. It adds SPARK, and the
-   version is worked out once, at the first call (1.6.2, point 4; question 12).
+   calls `fm_code_version()`. It adds SPARK, and the version is worked out once, at
+   the first call (1.6.2, point 4; question 12). The client's HELLO of ICD-10 takes the
+   constant `FM_CODE_VERSION` instead, which needs neither.
 3. Text: give `DocXf` a `kind_of` that looks in the document first, then in both
    lists with `tx_op_cmt_flags()` (1.4, 1.5.3): a comment can be made by an
    operation of a list that this replica has not applied yet.
@@ -926,15 +929,19 @@ Then `srv_rev = rev`. Show the notes (section 4).
 
 **STALE arrives** (3.4, point 2). To an OP on a live line: send the batch once more.
 It has been carried over everything that came meanwhile, so it is no longer behind.
-To a CATCHUP: merge as after detached work; until that is built, `LOST`.
+To a CATCHUP with a limit: merge (8.3), which asks without one. If the server's journal does
+not go back that far either (reason `GE_NOTFOUND`): the client's version is written beside
+the document as `NAME-1`, if it holds anything of his own, and the document is to be
+fetched anew.
 
 **CHECK(rev, sum) arrives** (SY-15). The client compares if it has just this
 revision and nothing unacknowledged; else it lets it pass, and the next one will
 do. If the sums differ: `LOST`, and the snapshot is loaded into a new document.
 
 **The link is lost.** `state` is `DETACHED`. Write SERVER `5`. `own` stays as
-it is. Own operations are from now on only journaled. Section 8.3 says how the
-document comes back.
+it is and grows up to its limit; the rest is only journaled. **It is there again:** ask for
+the batches since `srv_rev`, at most 256 (`DOC_NEAR`). If they are few, for what is in `own`,
+they are taken one by one as in any second of work. Otherwise section 8.3.
 
 ### 3.4 The server
 
@@ -942,7 +949,8 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
 
 1. If `seq` is not above the last one accepted from `c`: answer with the ACK it
    got then. (A batch resent after a break.)
-2. If `n - base` is above 256 batches: answer STALE. The client merges as
+2. If `n - base` is above 256 batches: answer STALE, to an OP. A CATCHUP says itself how many
+   it wants to have at most; without a limit it gets all that the journal has. The client merges as
    after detached work (section 8.3). This bounds the server's work for one
    batch.
 3. The batch is the later side. Transform it with `lists()` against each batch
@@ -973,31 +981,39 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
 A batch that fails half way, and is taken back, leaves entries in the server's journal
 between a SERVER `1` and a `6`; only what a `7` ends is a revision.
 
+**The server's own restart.** `doc_srv_open()` reads from its journal which client sent
+which batch, so a batch that comes once more after that is known. Two things are required of
+`gusd`: the journal of a document that it serves is never made smaller, and it is forced to
+disk before an ACK goes out. If the server loses a revision that a client has, that client is
+ahead of it and nothing here repairs that.
+
 ### 3.5 A client that starts again with operations unacknowledged
 
-After a crash, or when GUS is closed while detached, `own` is gone but the
-journal has everything. The document opens as any document does: the journal is
-replayed and the model is as it was. Then, before the document is attached:
+After a crash, or when GUS is closed while detached, `own` is gone but the journal has
+everything. The document opens as any document does, and the model is as it was. An
+incomplete revision or merge at the end of the journal is cut off first (`gj.md`).
 
-1. From the last clean point on, read the journal: own operations (not
-   REMOTE), in order, and the SERVER entries.
-2. Ask the server for the batches after `clean_rev` (CATCHUP), and for the
-   last sequence number it accepted from this client.
-3. Go through the journal entries in order with an empty list `own`. An own
-   operation is appended in bare form. At a SERVER `1 rev` entry take batch
-   `rev` from the catch-up and transform it against `own` exactly as 3.3 does,
-   **without applying anything**: the model already has it. At SERVER `2`
-   drop the operations of that batch from `own`.
-4. At the end of the journal `own` holds what is unacknowledged, in the form it
-   has now, and `srv_rev` is the last `rev` seen. The catch-up may go on past
-   that revision. If it then names a batch as this client's own (the server
-   accepted it, but the acknowledgement never arrived), treat that revision as
-   the ACK of 3.3: drop the batch from `own` and apply nothing, the model has
-   it. Every other revision is handled as a REMOTE.
-5. Go on as after detached work (section 8.3) with what is left in `own`.
+`doc_link_resume()` then finds the last clean point and the last revision, and sets
+`rest_off` to the first own operation after that point. Nothing more is worked out. When the
+line is there the client always goes through the merge of 8.3, if it has anything of its own:
+that reads the operations from the journal in any case, and a second way to rebuild `own`
+would only be one more that can be wrong. Without own work it is an ordinary CATCHUP.
 
-A grant that is handed in again after a restart leaves out the ids that the
-journal shows as used, also by records deleted since (1.8).
+**What was in flight.** The JOINED of the server has the number of the last batch that it took
+from this client, and the revisions of his that the client has not seen come marked as his.
+With the SENT entry the journal says which operations these are; they are left out of `O`.
+
+**A SENT entry that is lost** (the batch went out, the power failed before the journal was on
+disk): the server has a batch of which the journal does not know how much it held. If nothing
+was done after the new start, all that is there was in it. Otherwise nobody can tell, and his
+version is kept as a copy, as if the merge were impossible (8.3, "What cannot be merged"). To
+force each batch to disk before it is sent would cost 100 ms on the 68010 each time. It is
+done only where a part of the buffer is sent.
+
+**Grants** (1.8). One that is handed in again after a restart leaves out the identifiers that
+were used: after the grant call `doc_link_granted()`, which reads the own operations in the
+journal, so records deleted since count, too. What a shortened history no longer has is not
+found. After that a new grant is due.
 
 When a record set is attached for the first time, header lines with a key that
 an earlier line has are taken out, as an ordinary change before the first
@@ -1237,20 +1253,19 @@ What that means:
   GUS shows a progress box. `doc_link_msg()` takes one batch at a time, so who gives it the
   messages can show one.
 
-**Left to do at the client** (`doclink.c`, `docsync.c`; the expected gains are those that the same
-change had at the server, not measured):
+**The client** then got the same (three runs of `b_xf` before and after, thousand cycles): names are
+looked for only in operations that can hold one (`DocCo.look`), the transform has a piece of work
+that stays (1 KB for each attached document), and the client remembers up to 32 authors, where a
+sixth person made each batch read the whole journal.
 
-- `doc_names_out()` and `doc_names_in()`: ask `DocCo.look` first, pass over bytes of the
-  map that are 0, no block of 544 bytes for each call. Sending a letter 84 to about 30; a letter of
-  somebody else 194 to about 177.
-- Give `doc_xf_lists()` a piece of work (`DocXf.work`, 1 KB is enough for typed text) that stays
-  between batches: about 15 less for each pair of operations.
-- `DOC_WHO` is 4: with six people (five others that take turns) each batch reads the
-  whole journal, 8.5 million cycles in the benchmark and more with a longer journal.
-  Remember as many as a document has clients (`DOC_SRV_CLIENTS`, 32, of 36 bytes each), in a
-  block that grows, filled by one reading when the document is attached; a name that is
-  not there then gets the next number without reading. `author_of()` in `docserv.c` does it
-  in this way.
+| Text, a letter | Before | Now |
+|---|---:|---:|
+| Sending it | 89 | 32 |
+| One of somebody else, own one under way | 195 | 168 |
+| The same, nothing under way | 94 | 77 |
+| 100 batches after an absence | 18,830 | 15,440 |
+
+Cells and fields gain 11 to 15 for a batch with an own one under way, and nothing else.
 
 On DOS the same program counts instructions, with a private copy of emu2 that gives their
 number at a port (the header of `b_xf.c`). It has the overlays of GUS.EXE. All replicas and the
@@ -1282,8 +1297,8 @@ Measured with `b_xf` (5.1), bytes:
 
 | | CMMC-68 | DOS |
 |---|---:|---:|
-| Attached, at rest: text / workbook / records | 776 / 796 / 776 | 772 / 792 / 772 |
-| The same after 100 changes of one's own (DOS: 20) | 3,224 / 3,408 / 2,260 | 1,220 / 1,652 / 1,376 |
+| Attached, at rest: text / workbook / records (DOS: before the 1 KB of work that stays) | 1,688 / 1,708 / 1,688 | 772 / 792 / 772 |
+| The same after 100 changes of one's own (DOS: 20) | 3,952 / 5,136 / 3,172 | 1,220 / 1,652 / 1,376 |
 | The server of a document, at rest | 8,324 to 8,344 | (not in the program) |
 | For a moment, a typed letter attached | 1,636 | 560 |
 | A batch of somebody else: letter / cell / field, own one under way | 1,852 / 984 / 752 | 708 / 984 / 736 |
@@ -1336,6 +1351,10 @@ message at a client 922 bytes (text), 838 (records), 1,166 (Calc); undo or redo 
 598, 858; sending 424. On top of the deepest use seen that is 4,958, which leaves
 about 1,190.
 
+Measured in step 10 in the same way (`t_docsync`, `t_told` under emu2): a merge 1,316 bytes, 1,030
+with the progress box on the screen, the question of 8.4 808 and the frames of the merge below
+it. On top of the deepest use seen 1,316 come to 5,108, which leaves about 1,036.
+
 ### 5.4 Code and overlays on DOS
 
 Sizes are guesses from files of similar content.
@@ -1347,7 +1366,8 @@ Sizes are guesses from files of similar content.
 | `src/rec/recxf.c` | Record transform | 3.2 KB, measured | A section of its own: `recop` is loaded for each change in Plan and Cards, attached or not |
 | `src/doc/docxf.c` | `lists()` | 2.8 KB, measured | A section of its own |
 | `src/doc/doclink.c` | `DocLink`, the events of 3.3, the undo list | 8 KB, measured | Two sections: what runs for a typed key and in the tick (2.3 KB) is `doclink_h` in `tools/mk/ovl.hot` |
-| `src/doc/docsync.c` | Resync (3.6); to come: restart (3.5), the merge driver (8) | 3.9 KB, measured | A section of its own; never needed for a key |
+| `src/doc/docsync.c` | Resync (3.6) | 3.9 KB, measured | A section of its own; never needed for a key |
+| `src/doc/docmerge.c` | Restart (3.5), the merge (8) | 15.3 KB, measured | A section of its own; loaded when a line comes back or a document goes on after a new start |
 | `src/doc/docserv.c` | The server's side (3.4) | | Not in the DOS program; its tests include it |
 | `src/text/txmap.c` | The map of changes (8.2) | 5 KB (built) | With `txblame`, whose pieces it shares, and `txsugv`. No longer with `txjoin`, which is loaded while a document is edited |
 
@@ -1445,7 +1465,15 @@ At the end of every session, and every 16 steps at a moment made quiet for it
    client, and no other batch was.
 6. **Undo leaves the work of others alone.** What others have written is counted
    before and after each undo.
-7. **The checksum sees every change.** For one batch in four the whole model of the
+7. **Nothing is lost without a word.** With `t_xffuzz away ...` clients lose the line for up to 500
+   operations, crash at any moment (the journal cut at a random byte after what was forced to
+   disk, SENT entries lost in one crash of four), start again and merge; the server starts
+   again, too. That all replicas are equal is checked as always. Whether everybody was told what
+   he lost the sessions of `t_docsync.c` check (`t_docsync marks ...` for more of them): there
+   each writes marks that can be found again, and no more of his may be missing at the end than
+   he was told of. `make fuzz` gives half of its
+   processes to these sessions.
+8. **The checksum sees every change.** For one batch in four the whole model of the
    server is looked at before and after: if it changed, so did the checksum.
 
 A session must not depend on the clock, or the same seed gives another one: notes of
@@ -1706,63 +1734,100 @@ to 5.
 
 ### 8.3 Coming back to a server (SY-16)
 
-The client has `own` (in memory, or rebuilt by 3.5) and, behind a SERVER `5`
-entry, the operations of the detached time in its journal.
+Built in `src/doc/docmerge.c`, the same for all types. It serves a client that was away for
+long, one that starts again (3.5), one that had more to send than goes into memory (3.2), and
+one whose detached work the server refuses. A client that was away for a moment does not need
+it (3.3).
 
-1. OPEN with `srv_rev` and the last `seq`. The server says which sequence
-   number it accepted last. If that is the batch in flight, drop it from `own`.
-2. **Text.** Feed a map with `own` and then the detached operations; write
-   `O`, into a spool file beside the journal if it is more than one operation.
-   The server sends `C` as one or a few operations made by its map (a form of
-   CATCHUP that ICD-10 must provide). Transform with `lists()`, `C` the
-   earlier. Apply what `C` has become, journaled as one REMOTE entry by the
-   author "others". Send what `O` has become as ordinary batches, one in
-   flight at a time; the ordinary rules hold for what arrives meanwhile.
-3. **Grid and record set.** Section 8.4.
-4. The undo and redo lists are emptied. The user sees the summary the
-   specification asks for: how many changes of his went in, how many of
-   others came, and the notes.
+The batches that come are put into the spool file (`gj.md`) while work goes on. When JOINED
+says that all are there, three steps are done in one go:
 
-A crash during the merge loses nothing: the journal still has the detached
-operations until the last batch of `O` is acknowledged, and 3.5 starts the
-merge again. For that the client writes SERVER `4` only when `own` is empty
-and the spool file is gone.
+1. **Look.** The own operations since the clean point are read from the journal and carried
+   over what the others did, each at the place where it was made, as 3.3 would have done. The
+   model and the journal are not changed. What is refused is found here. A box shows the
+   progress if it takes long (`DOC_P_MERGE`), and Esc stops it.
+2. **Ask**, if something does not go together: see 8.4. (Up to 4 refused steps after an ordinary
+   catch-up do not get here: they are undone as in 3.6, and told.)
+3. **Join.** SERVER `8`, forced to disk. Take back everything since the clean point, apply the
+   batches of the others as the server has them, each with its author, then `O` as it is now.
+   SERVER `9`, forced to disk. This part has a box of its own and cannot be stopped.
 
-### 8.4 Grid and record set: take back, apply, apply again
+Then `O` goes to the server in ordinary batches, and the last line says how many changes of
+his are in, how many of the others, and how many are not. The undo and redo lists are empty.
 
-For these types nearly all operations write a keyed value, and the later
-writer wins. So when `O` is the later side, an operation of `O` is changed only
-by those operations of `C` that change structure or delete: SHIFT, PERM,
-SHEET and `D`, `C`, `F`. They are few.
+**Why take back and apply, for text, too.** The first design applied for a text only what `C` had
+become. But then the journal of the client would hold the others' work as one operation by
+"others", not as the server's revisions, so its history and authors would differ from
+everybody else's, and the next clean point could not be found in it. Taking back costs as much
+as the work done since the clean point.
 
-1. Take `O` back: apply the inverses of the own operations since the clean
-   point, last first, from the journal (as in 3.6). Keep `O` in bare form in a
-   spool file, but with the "before" values of CELLS, `S` and `P` kept beside
-   them for step 4.
-2. Apply `C` as it comes from the server, untransformed. The server may send a
-   snapshot instead when `C` is long, together with the structure-changing
-   operations of `C` alone.
-3. Transform each operation of `O`, in order, against the structure-changing
-   operations of `C` with `lists()`, and apply it.
-4. **Conflicts.** Before an operation of `O` overwrites a value, compare the
-   value that is there with the "before" the operation had. If they differ, a
-   colleague changed it meanwhile: note it. These notes are the list "for
-   review" of the specification. The own value wins, being the later.
-5. Send the transformed `O` as batches.
+**How `O` is made short.** Own operations at the end of the journal, behind the last revision of
+somebody else, are written by the map (8.2) if there are more than 16. What the map writes are
+several operations that belong together (`DOC_JOIN`): they stay one step and go as one batch.
+If they are too long for one, they go in several, and the document counts as settled only after
+the last one. An operation and the one that takes it back exactly (an undo, or a command that
+the editor gave up) are both left out.
 
-A refusal in step 3 (my detached row change against a colleague's) drops the
-undo step it belongs to and every later operation of `O` on that sheet, with a
-note for each. That is harsher than anything else in this design; open
-question 5.
+A limit: the journal has such a batch as one step from then on. If the server refuses it after the
+merge, which takes a change of his role at that moment, the user is told that something of his is
+not in, and the copy has all of it, but the number that he is told counts it as one. To be exact
+the entry SERVER `9` would have to say how many steps it was.
+
+`C` is not made short: the server sends its batches one by one. So the time grows with both
+lists, `C` by batches and `O` by what the map leaves. Letting the server join them would save
+time after days of absence, and lose who did what.
+
+**What cannot be merged.** If a list is longer than can be held, the operations do not fit
+together, or a SENT entry is lost, the rule for whole files applies: his version is kept as
+`NAME-1` beside the document, which becomes the server's. He is not asked, as there is nothing to choose, but told how many changes
+are only there and where it is.
+
+**Esc, no memory, a full disk.** All is as before: the document is detached, his work is in it and
+in the journal, the spool file is gone, and the last line says that it was put off. The next
+`doc_link_up()` begins again.
+
+**A crash** in steps 1 and 2 finds the journal without an `8`; in step 3 the `8` without its `9` is cut
+off. In both cases the document is as it was before, and the merge begins again. The spool file
+needs no care: it holds nothing that the server does not have.
+
+### 8.4 What does not go together
+
+For the grid and the record set nearly all operations write a keyed value, and the later writer
+wins, so most of `O` stays as it is. The first design compared values and looked only at the
+operations of `C` that change structure. The same lists as for a text do it in one way for all
+types; the notes of section 4 say what was overwritten.
+
+A refusal in step 1 (my detached row change against a colleague's) drops the undo step it belongs
+to, and those later operations of `O` that need it. Which these are the type says
+(`DocCo.needs`):
+
+| Type | What goes with a lost operation |
+|---|---|
+| Text | Everything after it |
+| Grid | CELLS lost: later CELLS with a cell in common, and a sort of that sheet. Cells or a name lost: every later insertion or deletion of rows and columns, on any sheet, as the formula that is there again can mean them, and no repair was written down for it. A property lost: the same property. Anything that changes structure: what follows on that sheet |
+| Record set | A lost field: later fields, values set in it, and records added with text in it |
+
+The user is asked with the count: "12 changes of yours on sheet Costs cannot be put together
+with what others have changed meanwhile. Keep your version as COSTS-1.gc, or drop them?"
+Enter keeps the copy; Esc puts the merge off. In both other cases the rest of his work goes in.
+
+**Not built: a note to who was there first.** What a merge sends is based on the newest revision,
+so for the server nothing is at the same moment. If it writes over a cell that a colleague had
+changed meanwhile, and that the server had acknowledged, who merges is told how many of his meet
+the others' (`DocTold.both`), but the colleague gets no note. Seen with `t_docsync marks 2 1 700137`: columns
+that one put in while away moved 14 cells of another to where he had written himself. For
+that OP would have to say from which revision the work is, and the server to look for what has
+been written over since then.
 
 ### 8.5 Memory of a merge
 
 | What | DOS | Remark |
 |---|---|---|
+| `O`, in lists of 4 KB, at most 16 KB for one undo step | about the size of his work since the clean point, as it is sent | While the merge runs. If it is not to be had, the merge is put off |
 | The map | up to 30 KB; under 1 KB for a few changes | Freed before the transforms start. 36 KB for the moment in which its list grows from 1,024 pieces to 2,048 |
 | The operation being written from it | 8 KB | Less gives more and shorter operations |
 | Two operations and their two results | 32 KB | While `lists()` runs |
-| `O` and `C` | On disk, in a spool file each, read one operation at a time | `sync/XXXXXXXX.gso` in the settings directory |
+| `C` | On disk, one batch at a time | `sync/XXXXXXXX.gso` in the settings directory, at most 1 MB |
 
 So a merge needs up to about 40 KB at a time beside the document, and much less after
 a short time alone. If that cannot be
@@ -1829,7 +1894,7 @@ and 7 after their even neighbours.
 | 7 | Calc: `ca_prop_addressed`; the transform; checksum; grants for sheets, names, numbered keys | `src/calc/caxf.c` | `t_caxf.c`: table by hand; random pairs of editor-made steps | all three |
 | 8 | `DocLink`: the events of 3.3, the server's side of 3.4 as a function the test calls, the undo and redo lists, journal version 4, resync (built) | `doclink.c`, `docsync.c`, `docserv.c`, `docxf.c`, `docjrnl.c`, `src/app/appshare.c`, `docs/formats/gj.md` | `t_doclink.c`, `t_linkpow.c` (power failures), `t_told.c`, `t_xffuzz.c` with the checks of 6.3, text first, then records, then grid; `make fuzz` | host; reduced run on both targets |
 | 9 | The map of changes | `src/text/txmap.c` | `t_txmap.c`: random operations against one-by-one application; overflow | all three |
-| 10 | Restart (3.5), the merge of 8.3 and 8.4, spool files | `src/doc/docsync.c` | `t_docsync.c`: a client detached for 500 operations against a server with 500; a crash at each stage | host; 50 against 50 on targets |
+| 10 | **Built.** Restart (3.5), the merge of 8.3 and 8.4, spool files | `src/doc/docmerge.c` | `t_docsync.c`: a client detached for 500 operations against a server with 500; a crash at each stage | host; 50 against 50 on targets |
 | 11 | Packets of kind `'O'`; keeper; grants in packets; fall-back | `src/sync/`, `docs/formats/gsp.md` | `t_sync.c` grows: two machines, both edit, packets cross, twice exported | all three |
 | 12 | **Built.** Recorded sessions: `tools/xfsess.py`, `t_xfconf.c`, the first sessions of 7.3; the benchmark `tests/bench/b_xf.c` (three clients and a server in one process, cycles for each batch); overlay placement and `make smoke-dos`, `t_linkovl.c` | `tools/`, `tests/`, `tools/mk/ovl.mk`, `ovl.hot` | the suite; the figures of 5.1 replaced by measured ones in this file | all three |
 
@@ -1894,12 +1959,13 @@ Checked with the C code:
 | Grid, the C code: all of 1.6.3 with steps as the editor makes them (one to three on each side, steps taken back among them), several sheets, formulas across them, arrays, names, rules, charts, hidden rows | `tests/unit/t_caxf.c`: 100,000 random pairs on each run on the host, 300 on each target; once 3,000,000 more with six other seeds, half of them on a grid of 9 rows and 5 columns, and 1,000,000 after the refusal of rules that name another sheet. Checksums after both orders, the inverses of all that was applied, and recalculated values of every eighth pair | No failure is left. 17 of 100 pairs are refused, which says more about the generator than about people: every rule it makes names the sheet Two. It was 9 before rules and tools that name another sheet were refused. For those a second check: a what-if table still looks at the cells it was made for. Found and repaired: the cell written twice (1.6.4). Found by reading before: sorts against rows, names on a sheet that goes, formulas a SHEET does not adjust |
 | The map of 8.2 | `t_txmap.c`: 20,000 random sequences of 1 to 400 operations against one-by-one application, whole models and checksums compared; 20,000 merges of what it writes through `lists()` | Five points were corrected (8.2). Since then no failure |
 | Client, server, undo, resync, journal (sections 2 and 3) | `t_xffuzz.c`, `make fuzz`, 35 minutes for each type on the host after the last repair | No failure is left: text 258,026 sessions with 22 million changes, records 393,172 with 34 million, Calc 757,787 with 65 million. Once in 300,000 sessions of Calc an edit left a part of an array without its array: a fault of the editor that 0.2.0 has, too, repaired |
+| Restart and merge (3.5, 8.3, 8.4) | `t_docsync.c`; `t_xffuzz away`; 24 deliberate faults in `docmerge.c` and beside it; `make fuzz`, 32 minutes for each type, half of it with absences | 23 of the faults are found by a test; the other one (the batch number in the CLEAN entry of a merge) makes no difference that can be seen. Text 184,951 sessions with 123,176 merges, records 261,837 with 253,219, Calc 195,702 with 299,124: no failure of the program is left. Known and not built: the note of 8.4 |
 
 Argued on paper only:
 
 - The joining rule for suggested insertions in range moving, and `kind_of`.
 - Splitting a result at `TX_OP_MAX`.
-- The restart of 3.5, the merges of 8.3 and 8.4, packets.
+- Packets.
 
 Commands of Calc that have no number left to give (1.8): the message is tested for
 new sheets, charts, names, cross tables and what-if tables; for notes and rules

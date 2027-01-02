@@ -268,3 +268,4 @@ Steps 1 to 5 are in. Still to do:
   or brought back (found 2027-01-01 with the fault in `edit_at`). Matters on DOS with several windows. Also: that fault has no
   regression test of its own (the clock of `make()` ahead of `tui_clock()`).
 - t_tui_loop line 283 (`app_work == 0`) fails if "crowded" is forced on for good; not seen in a real run.
+- Host tests in memory (2027-01-02). `make fuzz` keeps its files in memory now (`tools/rig/scratch.sh`; `GUS_SCRATCH=disk` for the old place), because hours of fuzzing wrote and synced journals to the disk without end. The unit tests still use the build directory: with their files in `/dev/shm`, `t_notes_tty` fails every time (its golden screens expect the order in which the disk's file system lists a directory: the test's stand-in for file times goes by that order). Repair that test, then move `tools/rig/hostrun.sh` to `scratch.sh` too, and look at the gates' and the link tests' files in the same way.

@@ -444,6 +444,8 @@ void tx_cmt_grant_only(TxDoc *d, int on);
  * tx_cmt_grant_only() on. GE_RANGE, GE_TOOBIG: it has four ranges. */
 int tx_cmt_grant(TxDoc *d, u16 first, u16 n);
 u16 tx_cmt_grant_left(const TxDoc *d);
+/* This one is taken, and those before it in its range. */
+void tx_cmt_grant_used(TxDoc *d, u16 id);
 /* Operation that adds comment c->id or puts c in its place; with
  * c->text NULL, that removes it (its replies are not touched). */
 u16 tx_op_cmt(u8 *buf, u16 cap, const TxComment *c);

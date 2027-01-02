@@ -8,4 +8,7 @@
  * the messages of the home window. No box opens, since he may be typing. */
 void app_told(void *ctx, Doc *d, const DocTold *t);
 
+/* For DocHost.ask: a dialog, since he has to decide. */
+int app_merge_ask(void *ctx, Doc *d, const DocAsk *a);
+
 #endif

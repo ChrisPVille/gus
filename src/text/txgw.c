@@ -1403,11 +1403,13 @@ static int put_cmts(const TxDoc *d, int crlf, int i, u32 until)
         if (io_wr_tell(sv.w) >= until)
             return i;
         if (c.flags & TXC_SUG) {
-            if (c.from == c.to)
+            if (c.from == c.to && !TX_IMPL(d)->shared)
                 continue;
-            io_printf(sv.w, "@sg %u %u %lu %s\t%s", (unsigned)c.id,
-                      (unsigned)c.parent, (unsigned long)c.time, c.author,
-                      c.text);
+            io_printf(sv.w, "@sg %u %u %lu %s\t", (unsigned)c.id,
+                      (unsigned)c.parent, (unsigned long)c.time, c.author);
+            if (c.from == c.to)
+                io_putc(sv.w, TX_VOID);
+            io_puts(sv.w, c.text);
             tx_put_eol(sv.w, crlf);
             continue;
         }
@@ -1669,7 +1671,7 @@ static void save_from(const TxDoc *d, IoWr *w, u32 pos)
     sv.w = w;
     if (tx_cmt_count(d) > 0) {
         sv.cmts = TX_IMPL(d)->cmts;
-        sv.order = tx_cmts_order(sv.cmts, &sv.norder);
+        sv.order = tx_cmts_order(sv.cmts, &sv.norder, TX_IMPL(d)->shared);
     }
     for (next_anchor(); sv.next < pos; next_anchor()) {
         count_open(*sv.order++, &sv.nins, &sv.ndel);

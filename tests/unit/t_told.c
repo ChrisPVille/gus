@@ -16,7 +16,7 @@ const GusModule *const gus_modules[] = { &last };
 
 static u8 op[DOC_OP_MAX];
 static u32 now;
-static int boxes, step;
+static int boxes, compares, joins, step;
 
 static void none(Doc *d) { }
 static void no_change(Doc *d, int who) { }
@@ -120,22 +120,49 @@ static void t_words(void)
     tui_update();
     t = told(DOC_L_BACK, 0, 3, "bob");
     app_told(NULL, d, &t);
-    line("YOUR LAST 3 CHANGES WERE TAKEN BACK: bob changed the same part.", 1);
+    line("YOUR LAST 3 CHANGES WERE UNDONE: bob changed the same part.", 1);
     t = told(DOC_L_BACK, -GE_PERM, 1, "");
     app_told(NULL, d, &t);
-    line("YOUR LAST 1 CHANGE WAS TAKEN BACK by the server:", 1);
-    for (i = DOC_L_BROKEN; i <= DOC_L_FULL; i++) {
+    line("YOUR LAST 1 CHANGE WAS UNDONE by the server:", 1);
+    for (i = DOC_L_BROKEN; i <= DOC_L_STALE; i++) {
         t = told(i, 0, 0, "");
         app_told(NULL, d, &t);
-        line(i == DOC_L_FULL ? "plan.gw: TOO MUCH WAITS " :
-             "plan.gw COMES ANEW from the server:", 1);
+        line("plan.gw COMES ANEW from the server:", 1);
     }
+    t = told(DOC_L_STALE, 0, 0, "");
+    t.name = "x/plan-1.gw";
+    app_told(NULL, d, &t);
+    line("plan.gw COMES ANEW from the server. YOUR VERSION IS IN plan-1.gw", 1);
+    /* After he was away. */
+    t = told(DOC_L_MERGED, 0, 12, "");
+    t.lost = 2;
+    t.name = "x/plan-1.gw";
+    app_told(NULL, d, &t);
+    line("2 CHANGES OF YOURS ARE NOT IN plan.gw. YOUR VERSION IS IN plan-1.gw",
+         1);
+    t.lost = 1;
+    t.name = NULL;
+    app_told(NULL, d, &t);
+    line("1 CHANGE OF YOURS IS NOT IN plan.gw, as you chose", 1);
+    t = told(DOC_L_LATER, -GE_NOMEM, 0, "");
+    app_told(NULL, d, &t);
+    line("plan.gw IS NOT TOGETHER with that of the others yet: there is not "
+         "enough memory.", 1);
+    t = told(DOC_L_LATER, -GE_CANCEL, 0, "");
+    app_told(NULL, d, &t);
+    line("plan.gw is not together with that of the others yet. Your work is", 0);
+    t = told(DOC_L_MERGED, 0, 12, "");
+    t.theirs = 7;
+    t.both = 1;
+    app_told(NULL, d, &t);
+    line("plan.gw: 12 changes of yours are in, and 7 of others, 1 in the same "
+         "place", 0);
     /* His own key. */
     t = told(DOC_L_GONE, 0, 0, "");
     app_told(NULL, d, &t);
-    line("Nothing of this change is left to take back", 0);
+    line("Nothing of this change is left to undo", 0);
     /* The next message is as any. */
-    t = told(DOC_L_FULL, 0, 0, "");
+    t = told(DOC_L_STALE, 0, 0, "");
     app_told(NULL, d, &t);
     tui_status_msg("Saved");
     line("Saved", 0);
@@ -180,8 +207,10 @@ static void t_live(void)
 /* A machine on which each look at the clock takes `step` ms. */
 static u32 slow(void)
 {
-    if (dt_sees("Taking back what the server refused"))
+    if (dt_sees("Undoing what the server refused"))
         boxes++;
+    compares += dt_sees("Comparing your work with that of the others");
+    joins += dt_sees("Putting your work together");
     now += (u32)step;
     return now;
 }
@@ -209,13 +238,89 @@ static void t_slow(void)
         CHECK_EQ(tx_len(((const TxDoc *)doc_model(xf_c[0].d))->text), 1);
         CHECK(pass == 0 ? boxes == 0 : boxes > 3);
         tui_update();
-        CHECK(!dt_sees("Taking back"));
-        line("YOUR LAST 1 CHANGE WAS TAKEN BACK by the server:", 1);
+        CHECK(!dt_sees("Undoing"));
+        line("YOUR LAST 1 CHANGE WAS UNDONE by the server:", 1);
         app_notes_clear();
         xf_close();
     }
     tui_progress_clock = was;
     doc_progress_set(NULL);
+    tk_close();
+}
+
+/* Away for long: a box for each of the two parts, if they take long. */
+static void t_long(void)
+{
+    u32 (*const was)(void) = tui_progress_clock;
+    int i, pass;
+
+    CHECK(tk_open_mem(100, 25));
+    doc_progress_set(app_doc_progress);
+    tui_progress_clock = slow;
+    for (pass = 0; pass < 2; pass++) {
+        step = pass == 0 ? 0 : 60;
+        compares = joins = 0;
+        app_notes_clear();
+        xf_strict = 1;
+        CHECK(xf_open(2));
+        xf_break(0);
+        for (i = 0; i < 80; i++) {
+            CHECK_EQ(doc_apply(xf_c[0].d, op, tx_op_insert(op, sizeof op, 0,
+                     (const u8 *)"a", 1, 0), 0), GE_OK);
+            CHECK_EQ(doc_apply(xf_c[1].d, op, tx_op_insert(op, sizeof op,
+                     (u32)i, (const u8 *)"b", 1, 0), 0), GE_OK);
+            xf_send(1);
+            xf_server_step();
+            xf_client_step(1);
+        }
+        xf_quiet();
+        xf_same();
+        CHECK_EQ(tx_len(((const TxDoc *)doc_model(xf_c[0].d))->text), 161);
+        CHECK(pass == 0 ? compares + joins == 0 : compares > 3 && joins > 3);
+        tui_update();
+        CHECK(!dt_sees("your work"));
+        line(": 80 changes of yours are in, and 80 of othe", 0);
+        app_notes_clear();
+        xf_close();
+    }
+    tui_progress_clock = was;
+    doc_progress_set(NULL);
+    tk_close();
+}
+
+/* What does not go together: keep a copy, drop it, or not now. */
+static void asks(void)
+{
+    CHECK(dt_sees("5 changes of yours on sheet Costs cannot be put together"));
+    CHECK(dt_sees("Keep your version as BOOK-1.gc, or drop them?"));
+}
+
+static void asks_one(void)
+{
+    CHECK(dt_sees("1 change of yours cannot be put together"));
+    CHECK(dt_sees("or drop it?"));
+}
+
+static void t_choice(void)
+{
+    static const Step keep[] = { { 0, 0, asks }, { SK_ENTER, 0, 0 } };
+    static const Step drop[] = { { 0, 0, asks }, { SK_ALT | 'd', 0, 0 } };
+    static const Step wait[] = { { 0, 0, asks_one }, { SK_ESC, 0, 0 } };
+    DocAsk a;
+
+    CHECK(tk_open_mem(80, 25));
+    memset(&a, 0, sizeof a);
+    a.steps = 5;
+    gus_strlcpy(a.of, "Costs", sizeof a.of);
+    a.name = "BOOK-1.gc";
+    SCRIPT(keep);
+    CHECK_EQ(app_merge_ask(NULL, NULL, &a), DOC_ASK_KEEP);
+    SCRIPT(drop);
+    CHECK_EQ(app_merge_ask(NULL, NULL, &a), DOC_ASK_DROP);
+    a.steps = 1;
+    a.of[0] = '\0';
+    SCRIPT(wait);
+    CHECK_EQ(app_merge_ask(NULL, NULL, &a), DOC_ASK_LATER);
     tk_close();
 }
 
@@ -225,6 +330,8 @@ int main(int argc, char **argv)
     GT_RUN(t_words);
     GT_RUN(t_live);
     GT_RUN(t_slow);
+    GT_RUN(t_long);
+    GT_RUN(t_choice);
     app_notes_clear();
     tk_end();
     return GT_END();

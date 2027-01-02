@@ -625,7 +625,7 @@ int tx_op_cmt_flags(const u8 *op, u16 n, u16 id)
     s.p = op;
     s.end = op + n;
     while (tx_comp_next(&s, &c) > 0)
-        if (c.kind == TXO_CMT && c.attr == id && c.size > 0 &&
+        if (c.kind == TXO_CMT && (id == 0 || c.attr == id) && c.size > 0 &&
             tx_cmt_decode(c.data, c.size, &v, &a, &na, &t, &nt))
             flags = v.flags;
     return flags;
@@ -833,6 +833,76 @@ static int co_lost(void *model, int what, const u8 *key, u16 klen,
     return 1;
 }
 
+/* ---- many operations as few ---- */
+
+typedef struct Squeeze {
+    TxMap *map;
+    i32 delta;
+    DocPut put;
+    void *ctx;
+    u8 flags;
+} Squeeze;
+
+static int add_delta(void *ctx, const u8 *op, u16 n, u8 flags)
+{
+    ((Squeeze *)ctx)->delta += tx_op_delta(op, n);
+    return GE_OK;
+}
+
+static int to_map(void *ctx, const u8 *op, u16 n, u8 flags)
+{
+    return tx_map_op(((Squeeze *)ctx)->map, op, n);
+}
+
+static int from_map(void *ctx, const u8 *op, u16 n)
+{
+    Squeeze *q = (Squeeze *)ctx;
+    const u8 flags = q->flags;
+
+    q->flags = DOC_JOIN;
+    return q->put(q->ctx, op, n, flags);
+}
+
+static int co_squeeze(void *model, DocEach each, void *src, DocPut put,
+                      void *ctx)
+{
+    const TxDoc *t = (const TxDoc *)model;
+    u8 *out;
+    Squeeze q;
+    int rc;
+
+    memset(&q, 0, sizeof q);
+    q.put = put;
+    q.ctx = ctx;
+    rc = each(src, add_delta, &q);
+    if (rc == GE_OK)
+        rc = tx_map_new(&q.map, tx_len(t->text) - (u32)q.delta);
+    if (rc == GE_OK)
+        rc = each(src, to_map, &q);
+    out = rc == GE_OK ? (u8 *)mem_palloc(TX_OP_MAX) : NULL;
+    if (rc == GE_OK)
+        rc = out == NULL ? GE_NOMEM
+                         : tx_map_write(q.map, t, out, TX_OP_MAX, from_map, &q);
+    mem_pfree(out);
+    tx_map_free(q.map);
+    return rc;
+}
+
+/* The numbers of comments that an operation has made. They are handed out in
+ * ascending order. */
+static void co_used(void *model, const u8 *op, u16 n)
+{
+    TxDoc *d = (TxDoc *)model;
+    TxScan s;
+    TxComp c;
+
+    s.p = op;
+    s.end = op + n;
+    while (tx_comp_next(&s, &c) > 0)
+        if (c.kind == TXO_CMT && c.size > 0)
+            tx_cmt_grant_used(d, c.attr);
+}
+
 static int co_look(const u8 *op, u16 n)
 {
     TxScan s;
@@ -857,5 +927,6 @@ static int co_look(const u8 *op, u16 n)
 
 const DocCo tx_co = {
     co_share, tx_op_styles, co_word, co_word_id, co_kind, tx_op_cmt_flags,
-    co_whole, NULL, co_clash, co_lost, NULL, co_look, tx_place
+    co_whole, NULL, co_clash, co_lost, NULL, co_squeeze, NULL, NULL, co_used,
+    co_look, tx_place
 };

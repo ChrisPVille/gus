@@ -394,6 +394,8 @@ static void srv_msg(const LkRaw *raw)
     switch (m.kind) {
     case LK_HELLO:
         srv.hellos++;
+        /* That of the program, though nothing of Calc has run here. */
+        CHECK_EQ(m.u.hello.formula, FM_CODE_VERSION);
         if (srv.silent)
             return;
         out.u.hello_s.major = LK_MAJOR;
@@ -1372,10 +1374,16 @@ static void test_history(void)
 }
 
 /* It stopped while a batch of others was being put in: nobody knows how much of it is
- * there. */
+ * there. doc_open() cuts it, and the server sends it again (transform.md, 3.5). */
 static void test_torn(void)
 {
+    char was[40];
+    u32 rev;
+
     attached();
+    rev = doc_link(d)->srv_rev;
+    was[0] = 'o';
+    gus_strlcpy(was + 1, head(sizeof was - 2), sizeof was - 1);
     other("o", 0);                      /* revision 18, of which he was not told */
     CHECK_EQ(jr_server(&d->j, d->rev, d->clock, d->author, JRS_REV, 1, 18, 0, 0), GE_OK);
     CHECK_EQ(doc_flush(d), GE_OK);
@@ -1387,7 +1395,10 @@ static void test_torn(void)
     begin();
     CHECK_EQ(doc_open(&d, &ed_doctype_write, doc_at, 0, NULL), GE_OK);
     settle();
-    CHECK_EQ(doc_share(d), DOC_R_COPY);
+    CHECK(doc_share(d) != DOC_R_COPY);
+    CHECK(doc_rem_lost() == NULL);
+    CHECK_EQ(doc_link(d)->srv_rev, rev + 1);
+    CHECK_STR(head(sizeof was - 1), was);
     end();
 }
 

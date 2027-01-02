@@ -26,17 +26,27 @@
 
 /* What a SERVER entry begins with. */
 #define JRS_REV 1           /* rev: the operations up to the next SERVER entry are
-                             * the server's revision rev */
+                             * the server's revision rev. At the end of the journal
+                             * nobody knows whether all of it is there: as if it
+                             * were not, doc_open() cuts it */
 #define JRS_ACK 2           /* seq rev: batch seq of ours is revision rev */
 #define JRS_SENT 3          /* seq: what we did since the last 2, 3, 4 is sent as
-                             * that */
-#define JRS_CLEAN 4         /* rev: the state here is exactly revision rev */
-#define JRS_DETACHED 5
+                             * that; seq back: only what is more than `back` bytes
+                             * before this entry */
+#define JRS_CLEAN 4         /* rev, seq: the state here is exactly revision rev;
+                             * seq: the last batch of ours that the server has.
+                             * Left out: no later one than the last 3 says */
+#define JRS_DETACHED 5      /* or 1: and what follows is after a new start; or 2:
+                             * it is not to go on with the server */
 #define JRS_BACK 6          /* rev: the operations up to the next SERVER entry
                              * take back what came after the last JRS_CLEAN, last
-                             * first */
+                             * first. Without that entry it is cut, too */
 #define JRS_BATCH 7         /* client seq rev; only in the journal of a server:
                              * the batch before it is complete */
+#define JRS_MERGE 8         /* from here on ours is put together with the others',
+                             * up to */
+#define JRS_DONE 9          /* here. Without this, all from the one before on
+                             * counts as not written: doc_open() cuts it */
 #define JRS_MAX 16          /* bytes of a payload */
 
 #define JR_BUF 1024         /* write buffer of one journal */
@@ -68,6 +78,7 @@ typedef struct JrHead {
     u16 holder;             /* offset of the holder line; 0: a journal of
                              * version 1 or 2, which has none */
     u16 len;                /* of the whole header */
+    u8 shared;              /* version 4 */
 } JrHead;
 
 typedef struct JrEntry {
@@ -385,8 +396,9 @@ typedef struct DocDone {
 int doc_apply_as(Doc *d, const u8 *op, u16 n, int jflags, int origin,
                  u32 author, DocDone *done);
 /* Takes back all operations of [from, to) in the journal, last first, whoever
- * made them, by performing their inverses with JRF_NOUNDO. */
-int doc_take_back(Doc *d, u32 from, u32 to);
+ * made them, by performing their inverses with JRF_NOUNDO. what: DOC_P_* for the
+ * progress, which the caller ends if it is another than DOC_P_RESYNC. */
+int doc_take_back(Doc *d, u32 from, u32 to, int what);
 /* Writes an AUTHOR entry for somebody. */
 int doc_put_name(Doc *d, u32 index, const char *name);
 #define SAY_OPS 400         /* so many take the 68010 a second */

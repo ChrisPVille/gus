@@ -304,7 +304,7 @@ nothing but AUTH, SECURE, PING, PONG and BYE before the login is complete.
 | newest, oldest | 2 bytes, 1 byte | The newest version it speaks, as major and minor, and the oldest major. Now `1 0` and `1` |
 | frame size | varint | 1,024 on DOS, 4,096 elsewhere |
 | message size | varint | 28,672; never less than the frame size |
-| formula code | varint | `fm_code_version()` (transform.md 1.6.2, point 4). Attach, point 2 of transform.md 3.3 says when it may be called |
+| formula code | varint | `FM_CODE_VERSION`, the value of `fm_code_version()` as a constant (transform.md 1.6.2, point 4). It says which program this is, not what is installed: a DOS machine without MATH.OVL and CALC.OVL sends it, too |
 | edition | 1 byte | Bit 0 Full. Bit 1 merges operations after being away (a Lite client without `docsync` has 0, 6.4) |
 | line speed | varint | Bits a second divided by 100, or 0 if not known (a socket) |
 | protections | 1 byte count, then 1 byte each | What it can do, best first. `0`, None, is always among them |
