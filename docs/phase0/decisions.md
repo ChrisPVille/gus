@@ -436,3 +436,13 @@ Later the same day the owner settled the rest:
 - **Version.** Work after 0.2.0-alpha2 is 0.3.0-dev.
 - **mTCP** is the TCP/IP of the DOS edition (row 5 of the table at the top of this file).
 - **Four users typing.** The budget is relaxed slightly, and effort is still to be spent on the response. The owner agreed to the architect's figure: 150 ms at the 95th percentile with all four typing 5 characters a second in Write (measured 117 to 130 ms); the figures at full speed (852 ms at the 95th percentile in 0.2.0-alpha2) stay reported in the gate without a budget, and each step of Phase 3 that touches the journal, the screen output or the background work reports them before and after.
+
+## No general compose (recorded 2027-01-01)
+
+The specification says that a client with a batch in flight "composes further edits meanwhile" (SY-9). GUS builds no function that composes two operations of any kind into one. This departs from the wording of the specification; the effect on the wire is the same. It stands until the owner has given his word on it.
+
+- While a batch is in flight the further edits are kept as a list of operations. While typing goes on, the last one grows through the `join` that exists already. The transform goes through the list.
+- Detached work on a text becomes one operation that is made from a map of what changed and the document itself.
+- Detached work on a grid or a record set is taken back, the work of the others is applied, and the own operations are applied again.
+
+The reasons are in [transform.md](../phase3/transform.md), section 3.1.

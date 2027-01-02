@@ -106,6 +106,36 @@ typedef struct DocSteps {
     void (*end)(void *model, void *state, int done);
 } DocSteps;
 
+/* ---- the transform (SY-9, docs/phase3/transform.md) ----
+ * Two operations made on the same state are changed so that each can be applied
+ * after the other: S, b, a' is the same state as S, a, b'. */
+
+/* What a transform tells its caller. */
+typedef struct DocXf {
+    /* Receives the operations that a and b become, in their order. */
+    int (*emit)(void *ctx, int side, const u8 *op, u16 n, u8 flags);
+    /* Told of every change that lost against another: section 4. May be NULL. */
+    void (*note)(void *ctx, int what, int loser, const u8 *key, u16 klen,
+                 const u8 *value, u16 vlen);
+    /* Text only: the flags (TXC_*) of comment id, or -1 if it is not known. */
+    int (*kind_of)(void *ctx, u16 id);
+    void *ctx;
+    u8 *work;               /* DOC_OP_MAX bytes for each side: 2 * DOC_OP_MAX */
+} DocXf;
+
+#define DOC_XF_A 0
+#define DOC_XF_B 1
+/* An answer, not a failure, so not negative as errors are. */
+#define DOC_XF_REFUSE 1
+/* a and b are bare and were made on the same state. a is the earlier.
+ * aflags, bflags: DOC_JOIN, DOC_DERIVED of each.
+ * GE_OK, or DOC_XF_REFUSE: the two do not go together and the later one's
+ * batch has to be refused; or an error (GE_FORMAT, GE_TOOBIG). An error of emit
+ * is passed on. No heap, no static data, at most 300 bytes of automatic
+ * variables. Lists of operations: docxf.h. */
+typedef int (*DocTransform)(const u8 *a, u16 an, u8 aflags,
+                            const u8 *b, u16 bn, u8 bflags, DocXf *x);
+
 /* ---- document types ---- */
 typedef struct DocType {
     const char *name;       /* "write", "calc", ...: recorded in journals */
@@ -133,6 +163,14 @@ typedef struct DocType {
     const DocNames *names;
     DocJoin join;
     const DocSteps *steps;  /* NULL: saved in one go */
+    /* For documents that several people change at a time; NULL: not yet. */
+    DocTransform transform;
+    /* Full operation -> bare. Text: keeps the ranges of section 1.5.4. */
+    int (*bare)(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+    /* The same number for all replicas of a document that are equal. It leaves
+     * out what may differ between them (section 6.3). */
+    u32 (*checksum)(void *model);
+    u8 whole_steps;         /* 1: a batch never ends inside an undo step */
 } DocType;
 
 /* ---- locks ---- */
@@ -266,6 +304,10 @@ u32 doc_revision(const Doc *d);         /* operations applied, ever */
 /* ---- changing ---- */
 #define DOC_JOIN 0x01       /* same undo step as the previous operation */
 #define DOC_NOUNDO 0x02     /* not part of undo history (housekeeping) */
+#define DOC_DERIVED 0x04    /* a fix-up that follows from another operation: it
+                             * loses every tie against one that is not. Not in
+                             * the journal yet: there 0x04 means REDO, and bit 4
+                             * (0x10) will be DERIVED */
 
 /* Origin of an operation, for listeners. */
 #define DOC_FROM_LOCAL 0

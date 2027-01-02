@@ -1,0 +1,297 @@
+/* docxf.c -- the transform of lists of operations, over the function that a type
+ * has for two (SY-9, docs/phase3/transform.md, 1.4). */
+#include "docxf.h"
+#include "guscore.h"
+#include <string.h>
+
+/* One call of doc_xf_lists(). */
+typedef struct XfRun {
+    DocTransform fn;
+    const DocXf *with;
+    DocXf x;
+    DocOps *out[2];         /* where emit puts what the two sides become */
+    int rc;                 /* the first error of emit */
+    MemH in;                /* copy of the two operations at hand */
+    MemH work;
+} XfRun;
+
+/* ---- lists ---- */
+
+void doc_ops_free(DocOps *l)
+{
+    mem_free(l->h);
+    l->h = 0;
+    l->len = l->n = 0;
+}
+
+u16 doc_ops_at(const u8 *p, u16 len, u16 off, const u8 **op, u16 *n, u8 *flags)
+{
+    if (off > len || len - off <= DOC_OPS_HEAD)
+        return 0;
+    *n = gus_get16(p + off);
+    *flags = p[off + 2];
+    *op = p + off + DOC_OPS_HEAD;
+    if (*n == 0 || *n > DOC_OP_MAX || *n > len - off - DOC_OPS_HEAD)
+        return 0;
+    return (u16)(off + DOC_OPS_HEAD + *n);
+}
+
+/* Room for an operation of n bytes, and some more: lists grow by one
+ * operation after the other. */
+static int ops_room(DocOps *l, u16 n)
+{
+    u32 need = (u32)l->len + DOC_OPS_HEAD + n;
+    u32 want = need + need / 2 + 16;
+
+    if (need > MEM_BLOCK_MAX)
+        return GE_TOOBIG;
+    if (want > MEM_BLOCK_MAX)
+        want = MEM_BLOCK_MAX;
+    if (l->h == 0) {
+        l->h = mem_alloc((u16)want);
+        if (l->h == 0)
+            l->h = mem_alloc((u16)need);
+        return l->h != 0 ? GE_OK : GE_NOMEM;
+    }
+    if (need <= mem_size(l->h) || mem_resize(l->h, (u16)want) == GE_OK)
+        return GE_OK;
+    return mem_resize(l->h, (u16)need);
+}
+
+/* Puts an operation behind the last one; there is room. */
+static void ops_put(DocOps *l, const u8 *op, u16 n, u8 flags)
+{
+    u8 *p = (u8 *)mem_lock(l->h) + l->len;
+
+    gus_put16(p, n);
+    p[2] = flags;
+    memcpy(p + DOC_OPS_HEAD, op, n);
+    mem_unlock(l->h);
+    l->len = (u16)(l->len + DOC_OPS_HEAD + n);
+    l->n++;
+}
+
+int doc_ops_add(DocOps *l, const u8 *op, u16 n, u8 flags)
+{
+    int rc;
+
+    if (n == 0 || n > DOC_OP_MAX)
+        return GE_RANGE;
+    rc = ops_room(l, n);
+    if (rc == GE_OK)
+        ops_put(l, op, n, flags);
+    return rc;
+}
+
+/* The size of the operation at off; the offset of the next one or 0. */
+static u16 ops_size(const DocOps *l, u16 off, u16 *n)
+{
+    const u8 *op;
+    u8 flags;
+    u16 next = doc_ops_at((const u8 *)mem_lock(l->h), l->len, off, &op, n,
+                          &flags);
+
+    mem_unlock(l->h);
+    return next;
+}
+
+/* Appends the operation at off of another list. */
+static int ops_copy(DocOps *to, const DocOps *from, u16 off)
+{
+    const u8 *op;
+    u8 flags;
+    u16 n;
+    int rc;
+
+    if (ops_size(from, off, &n) == 0)
+        return GE_FORMAT;
+    rc = ops_room(to, n);
+    if (rc != GE_OK)
+        return rc;
+    (void)doc_ops_at((const u8 *)mem_lock(from->h), from->len, off, &op, &n,
+                     &flags);
+    ops_put(to, op, n, flags);
+    mem_unlock(from->h);
+    return GE_OK;
+}
+
+/* Appends a whole list. */
+static int ops_append(DocOps *to, const DocOps *from)
+{
+    u16 off, n;
+    int rc = GE_OK;
+
+    for (off = 0; rc == GE_OK && off < from->len; ) {
+        rc = ops_copy(to, from, off);
+        if (rc == GE_OK)
+            off = ops_size(from, off, &n);
+    }
+    return rc;
+}
+
+/* ---- two operations ---- */
+
+static int xf_emit(void *ctx, int side, const u8 *op, u16 n, u8 flags)
+{
+    XfRun *r = (XfRun *)ctx;
+    int rc = doc_ops_add(r->out[side != DOC_XF_A], op, n, flags);
+
+    if (r->rc == GE_OK)
+        r->rc = rc;
+    return rc;
+}
+
+static void xf_note(void *ctx, int what, int loser, const u8 *key, u16 klen,
+                    const u8 *value, u16 vlen)
+{
+    const DocXf *with = ((XfRun *)ctx)->with;
+
+    with->note(with->ctx, what, loser, key, klen, value, vlen);
+}
+
+static int xf_kind_of(void *ctx, u16 id)
+{
+    const DocXf *with = ((XfRun *)ctx)->with;
+
+    return with->kind_of(with->ctx, id);
+}
+
+/* The operation of `a` at aoff against that of `b` at boff; what they become is
+ * appended to aout and bout. The type's function gets copies, so that
+ * the blocks of the lists can move while it emits. */
+static int xf_pair(XfRun *r, const DocOps *a, u16 aoff, const DocOps *b,
+                   u16 boff, DocOps *aout, DocOps *bout)
+{
+    const u8 *op;
+    u8 *p;
+    u8 af, bf;
+    u16 an, bn;
+    int rc;
+
+    if (ops_size(a, aoff, &an) == 0 || ops_size(b, boff, &bn) == 0)
+        return GE_FORMAT;
+    if (r->in == 0 || mem_size(r->in) < an + bn) {
+        mem_free(r->in);
+        r->in = mem_alloc((u16)(an + bn + 64));
+        if (r->in == 0)
+            return GE_NOMEM;
+    }
+    p = (u8 *)mem_lock(r->in);
+    (void)doc_ops_at((const u8 *)mem_lock(a->h), a->len, aoff, &op, &an, &af);
+    memcpy(p, op, an);
+    mem_unlock(a->h);
+    (void)doc_ops_at((const u8 *)mem_lock(b->h), b->len, boff, &op, &bn, &bf);
+    memcpy(p + an, op, bn);
+    mem_unlock(b->h);
+    r->out[DOC_XF_A] = aout;
+    r->out[DOC_XF_B] = bout;
+    r->x.work = (u8 *)mem_lock(r->work);
+    rc = r->fn(p, an, af, p + an, bn, bf, &r->x);
+    mem_unlock(r->work);
+    mem_unlock(r->in);
+    return rc != GE_OK ? rc : r->rc;
+}
+
+/* ---- lists against lists ---- */
+
+/* One operation, that of `from` at foff, goes through a whole list of the other
+ * side. The list becomes *out, the operation *one; both are empty at first, and
+ * the caller frees them, also after an error.
+ * side: that of the list. With A this is list_one() of the design, with B it is
+ * one_list(). While the operation is still one it goes through the list pair by
+ * pair. Once it has become several, each operation of the list goes
+ * through those in turn: the same with the sides changed, one level deeper. */
+static int xf_through(XfRun *r, int side, const DocOps *list,
+                      const DocOps *from, u16 foff, DocOps *out, DocOps *one,
+                      int depth)
+{
+    DocOps next, part;
+    u16 off, end, n;
+    int rc;
+
+    if (depth > DOC_XF_DEPTH)
+        return DOC_XF_REFUSE;
+    rc = ops_copy(one, from, foff);
+    for (off = 0; rc == GE_OK && off < list->len; off = end) {
+        end = ops_size(list, off, &n);
+        if (end == 0)
+            return GE_FORMAT;
+        if (one->n == 0) {
+            rc = ops_copy(out, list, off);
+            continue;
+        }
+        memset(&next, 0, sizeof next);
+        if (one->n > 1) {
+            memset(&part, 0, sizeof part);
+            rc = xf_through(r, !side, one, list, off, &next, &part, depth + 1);
+            if (rc == GE_OK)
+                rc = ops_append(out, &part);
+            doc_ops_free(&part);
+        } else if (side == DOC_XF_A)
+            rc = xf_pair(r, list, off, one, 0, out, &next);
+        else
+            rc = xf_pair(r, one, 0, list, off, &next, out);
+        doc_ops_free(one);
+        *one = next;
+    }
+    return rc;
+}
+
+int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with)
+{
+    XfRun r;
+    DocOps as, next, bs, one;       /* as: what a has become so far */
+    u16 off = 0, end, n;
+    int rc = GE_OK;
+
+    if (a->n == 0 || b->n == 0)
+        return GE_OK;
+    memset(&r, 0, sizeof r);
+    memset(&bs, 0, sizeof bs);
+    r.fn = fn;
+    r.with = with;
+    r.x.emit = xf_emit;
+    if (with != NULL && with->note != NULL)
+        r.x.note = xf_note;
+    if (with != NULL && with->kind_of != NULL)
+        r.x.kind_of = xf_kind_of;
+    r.x.ctx = &r;
+    r.work = mem_alloc(2 * DOC_OP_MAX);
+    if (r.work == 0)
+        return GE_NOMEM;
+    as = *a;
+    while (rc == GE_OK && off < b->len) {
+        end = ops_size(b, off, &n);
+        if (end == 0) {
+            rc = GE_FORMAT;
+            break;
+        }
+        memset(&next, 0, sizeof next);
+        memset(&one, 0, sizeof one);
+        rc = xf_through(&r, DOC_XF_A, &as, b, off, &next, &one, 1);
+        if (as.h != a->h)
+            doc_ops_free(&as);
+        as = next;
+        if (rc == GE_OK)
+            rc = ops_append(&bs, &one);
+        doc_ops_free(&one);
+        off = end;
+    }
+    mem_free(r.in);
+    mem_free(r.work);
+    if (rc != GE_OK) {
+        if (as.h != a->h)
+            doc_ops_free(&as);
+        doc_ops_free(&bs);
+        return rc;
+    }
+    doc_ops_free(a);
+    doc_ops_free(b);
+    if (as.h != 0)
+        (void)mem_resize(as.h, as.len);     /* gives back what was spare */
+    if (bs.h != 0)
+        (void)mem_resize(bs.h, bs.len);
+    *a = as;
+    *b = bs;
+    return GE_OK;
+}

@@ -34,7 +34,7 @@ OVL := \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \
 	memswap+os_xmem_dos \
 	apptell \
-	gusdoc+docjrnl+doclock+doclock_dos docsave docmend+appdoc docstray appunsav appprint apptake dochist txdoc+txdir \
+	gusdoc+docjrnl+doclock+doclock_dos docsave docxf docmend+appdoc docstray appunsav appprint apptake dochist txdoc+txdir \
 	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
 	txcmt txjoin+txdiff+txblame txsug txsugv edsug+edrev+wrsug \
 	gusspell+spdict+splist+wrspell_h spsugg \
