@@ -965,6 +965,7 @@ and reserved at each call; not measured in a run):
 | `tx_op_transform()` | moving the range of a comment, down to the reading of a number | 664 |
 | `doc_xf_lists()` over it, lists not nested | | 884 |
 | The same at depth 4 | three more frames of 54 | about 1,050 |
+| `tx_map_op()`, `tx_map_write()` (8.2) | no recursion and no arrays; each on its own, not inside a transform | about 400, and what `emit` needs |
 | `tx_op_complete()`, `tx_op_apply()` of what came out | after the transform, not inside it | 524, 500 |
 
 What the overlay manager keeps for a call from one section into another is not
@@ -984,7 +985,7 @@ Sizes are guesses from files of similar content.
 | `src/rec/recxf.c` | Record transform | 1.5 KB | With `recop` |
 | `src/doc/docxf.c` | `lists()`, `DocLink`, the events of 3.3, the undo list | 5 KB | A section of its own. The three functions that run for a typed key (append to `own`, append `U`, send) go into `tools/mk/ovl.hot` |
 | `src/doc/docsync.c` | Restart (3.5), resync (3.6), the merge driver (8) | 4 KB | A section of its own; never needed for a key |
-| `src/text/txmap.c` | The map of changes (8.2) | 3 KB | With `txblame`, whose pieces it shares |
+| `src/text/txmap.c` | The map of changes (8.2) | 5 KB (built) | With `txblame`, whose pieces it shares, and `txsugv`. No longer with `txjoin`, which is loaded while a document is edited |
 
 None of it is resident. A key loads no section: `make smoke-dos` counts that
 and must go on passing with a document attached to a test server. The server
@@ -1170,44 +1171,100 @@ a 68010. So each type gets a way to make the two lists short first.
 
 ### 8.2 Text: one operation from a map of changes
 
-`src/text/txmap.c`. It is `txblame.c` made general, and should share its piece
-list.
+`src/text/txmap.c`, built in step 9: `tx_map_new`, `tx_map_op`, `tx_map_write`,
+`tx_map_free` in `gustext.h`. It shares the piece list of `txblame.c`
+(`TxPieces` in `tx_int.h`).
 
 - **The map** is a list of pieces of the text as it is now. A piece is either
   kept from the base (`n` characters from position `from` of the base) or new
   (`n` characters that the base did not have). A kept piece also has two masks:
   the character attribute bits and the paragraph attribute bits that some
-  operation set on it. 16 bytes a piece, at most 2,048 pieces: one block of
-  32 KB.
+  operation set on it. Pieces that are alike and follow each other are made
+  one. 12 bytes a piece, at most 2,048 pieces: 24 KB. (16 bytes, as
+  first written here, would have been 32,768, more than the largest block.)
 - **Feeding.** `tx_map_op(map, op, n)` is called with every operation of `O`,
-  in order, from the journal. An insertion makes or lengthens a new piece. A
-  deletion shortens or removes pieces. ATTR and PATTR split kept pieces at
-  their ends and set mask bits. Beside the pieces the map keeps the property
-  keys set (at most 64) and the ids of comments set, moved or removed (at most
-  1,000, two bytes each).
+  in order, from the journal; bare or full. An insertion makes or lengthens a
+  new piece. A deletion shortens or removes pieces. ATTR and PATTR split kept
+  pieces at their ends and set mask bits. Beside the pieces the map keeps the
+  property keys set (at most 64) and the ids of comments (at most 1,000), and
+  with each id whether an operation set the comment itself (CMT) or only its
+  range (ANCHOR). All of the map has at most 30 KB.
+- **The document must have been shared all the time** (`tx_doc_share`), also
+  while detached, so that every operation names the ranges that its deletions
+  touch (1.5.4).
 - **Writing.** When all of `O` is fed, one pass over the pieces and the
   document as it is now gives the operation for all of `O`, in bare form: a
   RETAIN for a kept piece with empty masks; an ATTR or PATTR for a kept piece
   with mask bits, with the value read from the document; a DELETE for the gap
-  between the `from` of one kept piece and the next; an INSERT for a new piece,
-  with text and attributes read from the document. Then a PROP for each key
-  with its value now, and a CMT for each comment with its value and range now,
-  or its removal.
-- **Cutting.** The result is emitted as operations of at most `DOC_OP_MAX`
-  bytes, cut between components, each further one starting with a RETAIN to
-  its first place as the ones before left the text. 40 KB of text typed while
-  detached are six operations.
-- **Too many pieces** (`GE_TOOBIG`): the operations are not merged. The
-  document falls back to the rule of whole files (8.6).
+  between one kept piece and the next, behind the new text that stands there;
+  an INSERT for a new piece, with text and attributes read from the document.
+  Then a PROP for each key with its value now, and for the comments in the
+  order of their ids:
+
+  | Comment | Written |
+  |---|---|
+  | An operation set it, and it is there | CMT with its value and range now |
+  | An operation set it, and it is gone | Its removal |
+  | Operations set only its range | ANCHOR with its range now |
+  | No operation named it, but one of its ends is at a place where text of the base has gone | ANCHOR with its range now |
+  | No operation named it, it is a suggested insertion, and its end is at new text | ANCHOR with its range now |
+  | A reply of which only the range was set | Nothing |
+
+- **Cutting.** The result is given out as operations of at most `TX_OP_MAX`
+  bytes, cut between components, or within a long deletion, insertion or change
+  of attributes. Each further one starts with a RETAIN to its first place as
+  the ones before left the text, and is to get `DOC_JOIN`. **The full form
+  has to fit as well**, on whatever replica completes the operation. So what
+  completing adds is counted at its worst: 4 bytes for a deleted character, up to
+  4 for one whose attributes change, the old value of a comment or property. 2 KB
+  are left free for the ranges a deletion records. 40 KB of text typed while
+  detached are six operations; 40 KB deleted are 27.
+- **Limits of the model.** An operation that takes out a property and adds
+  another counts as if nothing were taken out (`tx_props_prepare`), and so do
+  comments. If the base may have had too many for that, the removals come first,
+  in operations of their own.
+- **The operations of one map belong together.** A deletion in one of the first
+  does not name the ranges it touches: the last one sets them. Until all
+  are applied, the ranges of comments may differ between replicas.
+- **Too many pieces, keys or ids** (`GE_TOOBIG`): the operations are not
+  merged. The document falls back to the rule of whole files (8.6). The map is
+  then in the middle of an operation. It gives the same error for every
+  further call and can only be freed. The same after `GE_NOMEM`; whoever
+  has found memory begins again with a new map. An operation that is not valid
+  for the text leaves the map as it was.
 
 The server makes `C` the same way from its journal and its document: the map
 is fed the batches after the client's revision. So the two sides are a handful
 of operations each, and `lists()` over them is a few dozen transforms of
 operations of up to 8 KB: some millions of cycles.
 
-The map must give the same result as applying the operations one by one. That
-is a test of its own: feed random operations, write the result, apply it to a
-copy of the base, compare checksums (step 9 of section 9).
+The map must give the same result as applying the operations one by one.
+`t_txmap.c` checks that on random documents, and that what it writes goes
+through `lists()` against a colleague's operations.
+
+Corrected in step 9, each with the smallest example. Comment 3 has the range 2
+to 5.
+
+1. *A CMT for every comment that was "set, moved or removed".* `O` deletes one
+   character at 5, so it has an ANCHOR for comment 3. `C` is a new text for
+   comment 3. With a CMT in `O` the colleague's text is overwritten by someone
+   who never touched the comment; if `C` removes the comment, it comes back.
+   Hence the ANCHOR.
+2. *Ranges that no operation names.* Let 3 be a suggested insertion. `O` types a
+   joining `J` at 5, which makes the range 2 to 6, and then a plain `N` at 5,
+   in front of it: 2 to 7. The one operation inserts `N` and then `J` at 5. `N`
+   does not join, so `J` is no longer at the end, and the range stays 2 to 5.
+   Hence the last but one row of the table.
+3. *The same at a deletion.* `O` inserts `x` at 5 and then deletes the character
+   at 6. That deletion does not touch the range. The one operation deletes the
+   character at 5 of the base and does, so by point 1 of 1.5.4 it has to name
+   it. This is a matter of form: 48 runs of 20,000 merges without it did not
+   diverge, since a range that no deletion has touched keeps its first and last
+   character.
+4. *Operations of at most `DOC_OP_MAX` bytes.* 9,000 characters deleted are a
+   component of 3 bytes, and no replica can complete it: `GE_TOOBIG`.
+5. *One operation for all.* 64 properties; `O` removes one and then sets a
+   new one. Both in one operation are `GE_TOOBIG`.
 
 ### 8.3 Coming back to a server (SY-16)
 
@@ -1264,11 +1321,13 @@ question 5.
 
 | What | DOS | Remark |
 |---|---|---|
-| The map | up to 32 KB | Freed before the transforms start |
+| The map | up to 30 KB; under 1 KB for a few changes | Freed before the transforms start. 36 KB for the moment in which its list grows from 1,024 pieces to 2,048 |
+| The operation being written from it | 8 KB | Less gives more and shorter operations |
 | Two operations and their two results | 32 KB | While `lists()` runs |
 | `O` and `C` | On disk, in a spool file each, read one operation at a time | `sync/XXXXXXXX.gso` in the settings directory |
 
-So a merge needs up to 32 KB at a time beside the document. If that cannot be
+So a merge needs up to about 40 KB at a time beside the document, and much less after
+a short time alone. If that cannot be
 had, the document stays detached and the user is told to close something.
 
 ### 8.6 Packets (SY-8)
@@ -1392,6 +1451,7 @@ Checked with the C code:
 | Rule | How | Result |
 |---|---|---|
 | Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models and checksums compared | Three rows were changed (1.7.2), and a `C` had to record what it deletes (1.7.1). Since then no failure |
+| The map of 8.2 | `t_txmap.c`: 20,000 random sequences of 1 to 400 operations against one-by-one application, whole models and checksums compared; 20,000 merges of what it writes through `lists()` | Five points were corrected (8.2). Since then no failure |
 
 Argued on paper only:
 
@@ -1399,7 +1459,7 @@ Argued on paper only:
   several sheets, the refusals and the resync.
 - The joining rule for suggested insertions in range moving, and `kind_of`.
 - Splitting a result at `TX_OP_MAX`.
-- The restart of 3.5, the map of 8.2, the merges of 8.3 and 8.4, packets.
+- The restart of 3.5, the merges of 8.3 and 8.4, packets.
 - Every cost figure in section 5.
 
 Not settled here, and named where they come up: array formulas against shifts

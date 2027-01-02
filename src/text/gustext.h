@@ -668,6 +668,37 @@ int tx_blame_adopt(TxBlame *b, TxDoc *marked, const TxHunk *h, u16 n,
 
 /* Applies a bare operation to the document being changed. */
 typedef int (*TxEmit)(void *ctx, const u8 *op, u16 n);
+
+/* ================= a map of changes (txmap.c) =================
+ * For detached work (SY-16, docs/phase3/transform.md, 8.2): is given all
+ * operations since a base, one by one, and then writes one with the effect of
+ * them all on that base; several if it is long. It notes only what has changed;
+ * text, attributes and values come from the document as it is then. The document
+ * was shared (tx_doc_share) all the time, so that each operation names the
+ * ranges its deletions touch. Under 1 KB for few changes, 30 KB at the most, and
+ * 36 KB for the moment in which the largest block takes the place of the one
+ * before it. */
+typedef struct TxMap TxMap;
+/* len: of the text that the first operation is made on. Free *out after an
+ * error, too. */
+int tx_map_new(TxMap **out, u32 len);
+void tx_map_free(TxMap *m);
+/* Takes an operation, bare or full. GE_FORMAT, GE_RANGE: not one for this text;
+ * the map is as before. GE_TOOBIG: more than TX_PIECES pieces, 64 properties or
+ * TXC_MAX comments have changed; GE_NOMEM. After these two it has lost its place:
+ * it returns the same for all further calls and can only be freed. */
+int tx_map_op(TxMap *m, const u8 *op, u16 n);
+/* Writes what was done, d being the document as it is now: a list of bare
+ * operations, each for what the one before it has left, none if nothing was
+ * done. All but the first are to get DOC_JOIN. They belong together: what the
+ * first ones do to ranges of comments the last ones put right.
+ * Each is also short enough to be completed: what it can have to record is
+ * counted at its worst. buf: where they are made, cap bytes, best TX_OP_MAX; less
+ * gives more of them. GE_TOOBIG: a comment does not fit. GE_RANGE: d is another
+ * text, operations are missing. Or what emit returned. The map stays as it is
+ * and can take more. */
+int tx_map_write(TxMap *m, const TxDoc *d, u8 *buf, u16 cap, TxEmit emit,
+                 void *ctx);
 /* Changes `d` through emit into a document like `old`: text, attributes,
  * comments and properties, except for the properties rev and history. */
 int tx_morph(TxDoc *d, const TxDoc *old, TxEmit emit, void *ctx);
