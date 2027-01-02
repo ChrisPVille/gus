@@ -35,6 +35,7 @@ OVL := \
 	memswap+os_xmem_dos \
 	apptell \
 	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h docsync docmend+appdoc docstray appunsav appshare appprint apptake dochist txdoc+txdir \
+	lkframe+lkmsg \
 	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
 	txcmt txxf txjoin+txdiff txsug txsugv+txblame+txmap edsug+edrev+wrsug \
 	gusspell+spdict+splist+wrspell_h spsugg \
