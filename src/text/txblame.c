@@ -6,26 +6,12 @@
 #include "gusmem.h"
 #include <string.h>
 
-#define SEGS 2048               /* pieces, at most */
 #define FIRST 32                /* room for so many at first */
-#define NEW 0xFFFFFFFFUL
-
-typedef struct Piece {
-    u32 n;                      /* characters */
-    u32 from;                   /* place in the old text, or NEW */
-    u16 who;                    /* NEW, or deleted: by whom */
-} Piece;
-
-typedef struct List {
-    Piece *p;
-    u16 n, cap;
-} List;
 
 struct TxBlame {
-    List now;                   /* the text as it is, from the front */
-    List gone;                  /* deleted pieces of the old one, ascending */
-    u16 i;                      /* a piece of `now`, */
-    u32 at;                     /* and where it starts */
+    TxPieces now;               /* the text as it is; tag: who put it in */
+    TxPieces gone;              /* deleted pieces of the old one, ascending; tag:
+                                 * who took them out */
     /* while the differences are gone through: */
     const TxHunk *h, *hend;
     u32 shift;                  /* characters inserted by those before h */
@@ -35,17 +21,19 @@ struct TxBlame {
     TxWho other;
 };
 
-static int room(List *l, u16 more)
+/* ================= pieces ================= */
+
+static int room(TxPieces *l, u16 more)
 {
-    Piece *p;
+    TxPiece *p;
     u16 cap;
 
     if (l->n + more <= l->cap)
         return GE_OK;
     cap = (u16)(l->cap ? l->cap * 2 : FIRST);
-    if (cap > SEGS)
+    if (cap > TX_PIECES)
         return GE_TOOBIG;
-    p = (Piece *)mem_palloc((u16)(cap * sizeof *p));
+    p = (TxPiece *)mem_palloc((u16)(cap * sizeof *p));
     if (p == NULL)
         return GE_NOMEM;
     if (l->n)
@@ -56,32 +44,127 @@ static int room(List *l, u16 more)
     return GE_OK;
 }
 
-/* Makes room for k pieces before piece i. */
-static void open_up(List *l, u16 i, u16 k)
+/* Makes room for one piece before piece i. */
+static void open_up(TxPieces *l, u16 i)
 {
-    memmove(l->p + i + k, l->p + i, (u16)((l->n - i) * sizeof *l->p));
-    l->n = (u16)(l->n + k);
+    memmove(l->p + i + 1, l->p + i, (u16)((l->n - i) * sizeof *l->p));
+    l->n++;
 }
 
-static void take_out(List *l, u16 i, u16 k)
+int tx_pieces_begin(TxPieces *l, u32 len)
+{
+    int rc = room(l, 1);
+
+    if (rc == GE_OK && len > 0) {
+        memset(l->p, 0, sizeof *l->p);
+        l->p[0].n = len;
+        l->n = 1;
+    }
+    return rc;
+}
+
+void tx_pieces_take(TxPieces *l, u16 i, u16 k)
 {
     l->n = (u16)(l->n - k);
     memmove(l->p + i, l->p + i + k, (u16)((l->n - i) * sizeof *l->p));
 }
 
+void tx_pieces_seek(TxPieces *l, u32 pos)
+{
+    while (l->at > pos)
+        l->at -= l->p[--l->i].n;
+    while (l->i < l->n && l->at + l->p[l->i].n <= pos)
+        l->at += l->p[l->i++].n;
+}
+
+int tx_pieces_split(TxPieces *l, u32 pos)
+{
+    TxPiece *p;
+    u32 k;
+    int rc;
+
+    tx_pieces_seek(l, pos);
+    if (l->at == pos)
+        return GE_OK;
+    if (l->i == l->n)
+        return GE_RANGE;        /* behind the end: not of this text */
+    rc = room(l, 1);
+    if (rc != GE_OK)
+        return rc;
+    open_up(l, l->i);
+    p = l->p + l->i;
+    p[0] = p[1];
+    k = pos - l->at;
+    p[1].n -= k;
+    if (p[1].from != TX_NEW)
+        p[1].from += k;
+    p[0].n = k;
+    l->i++;
+    l->at = pos;
+    return GE_OK;
+}
+
+int tx_pieces_insert(TxPieces *l, u32 pos, u32 n, u16 tag)
+{
+    TxPiece *p;
+    int rc = tx_pieces_split(l, pos);
+
+    if (rc != GE_OK)
+        return rc;
+    p = l->p + l->i;
+    if (l->i > 0 && p[-1].from == TX_NEW && p[-1].tag == tag) {
+        p[-1].n += n;
+        l->at += n;
+        return GE_OK;
+    }
+    rc = room(l, 1);
+    if (rc != GE_OK)
+        return rc;
+    open_up(l, l->i);
+    p = l->p + l->i;
+    p->n = n;
+    p->from = TX_NEW;
+    p->tag = tag;
+    p->marks = 0;
+    return GE_OK;
+}
+
+int tx_pieces_range(TxPieces *l, u32 pos, u32 n, u16 *k)
+{
+    int rc = tx_pieces_split(l, pos + n);
+    u16 i;
+
+    if (rc == GE_OK)
+        rc = tx_pieces_split(l, pos);
+    if (rc != GE_OK)
+        return rc;
+    for (i = l->i; n > 0; i++) {
+        if (i >= l->n || l->p[i].n > n)
+            return GE_RANGE;
+        n -= l->p[i].n;
+    }
+    *k = (u16)(i - l->i);
+    return GE_OK;
+}
+
+u32 tx_pieces_len(const TxPieces *l)
+{
+    u32 n = 0;
+    u16 i;
+
+    for (i = 0; i < l->n; i++)
+        n += l->p[i].n;
+    return n;
+}
+
+/* ================= following the operations ================= */
+
 int tx_blame_new(TxBlame **out, u32 len)
 {
     TxBlame *b = (TxBlame *)mem_pcalloc(sizeof *b);
-    int rc = b != NULL ? room(&b->now, 1) : GE_NOMEM;
 
     *out = b;
-    if (rc == GE_OK && len > 0) {
-        b->now.p[0].n = len;
-        b->now.p[0].from = 0;
-        b->now.p[0].who = 0;
-        b->now.n = 1;
-    }
-    return rc;
+    return b != NULL ? tx_pieces_begin(&b->now, len) : GE_NOMEM;
 }
 
 void tx_blame_free(TxBlame *b)
@@ -93,66 +176,12 @@ void tx_blame_free(TxBlame *b)
     mem_pfree(b);
 }
 
-/* Makes a piece begin at pos, and b->i that piece, or the end. */
-static int split(TxBlame *b, u32 pos)
-{
-    Piece *p;
-    u32 k;
-    int rc;
-
-    while (b->at > pos)
-        b->at -= b->now.p[--b->i].n;
-    while (b->i < b->now.n && b->at + b->now.p[b->i].n <= pos)
-        b->at += b->now.p[b->i++].n;
-    if (b->at == pos)
-        return GE_OK;
-    if (b->i == b->now.n)
-        return GE_RANGE;        /* behind the end: not of this text */
-    rc = room(&b->now, 1);
-    if (rc != GE_OK)
-        return rc;
-    open_up(&b->now, b->i, 1);
-    p = b->now.p + b->i;
-    k = pos - b->at;
-    p[1].n -= k;
-    if (p[1].from != NEW)
-        p[1].from += k;
-    p[0].n = k;
-    b->i++;
-    b->at = pos;
-    return GE_OK;
-}
-
-static int inserted(TxBlame *b, u32 pos, u32 n, u16 who)
-{
-    Piece *p;
-    int rc = split(b, pos);
-
-    if (rc != GE_OK)
-        return rc;
-    p = b->now.p + b->i;
-    if (b->i > 0 && p[-1].from == NEW && p[-1].who == who) {
-        p[-1].n += n;
-        b->at += n;
-        return GE_OK;
-    }
-    rc = room(&b->now, 1);
-    if (rc != GE_OK)
-        return rc;
-    open_up(&b->now, b->i, 1);
-    p = b->now.p + b->i;
-    p->n = n;
-    p->from = NEW;
-    p->who = who;
-    return GE_OK;
-}
-
 /* Notes that a piece of the old text has gone. */
-static int note_gone(TxBlame *b, const Piece *old, u16 who)
+static int note_gone(TxBlame *b, const TxPiece *old, u16 who)
 {
-    List *l = &b->gone;
+    TxPieces *l = &b->gone;
     u16 lo = 0, hi = l->n, mid;
-    Piece *p;
+    TxPiece *p;
     int rc;
 
     while (lo < hi) {
@@ -163,11 +192,11 @@ static int note_gone(TxBlame *b, const Piece *old, u16 who)
             hi = mid;
     }
     p = l->p + lo;
-    if (lo > 0 && p[-1].who == who && p[-1].from + p[-1].n == old->from) {
+    if (lo > 0 && p[-1].tag == who && p[-1].from + p[-1].n == old->from) {
         p[-1].n += old->n;
         return GE_OK;
     }
-    if (lo < l->n && p->who == who && old->from + old->n == p->from) {
+    if (lo < l->n && p->tag == who && old->from + old->n == p->from) {
         p->from = old->from;
         p->n += old->n;
         return GE_OK;
@@ -175,31 +204,23 @@ static int note_gone(TxBlame *b, const Piece *old, u16 who)
     rc = room(l, 1);
     if (rc != GE_OK)
         return rc;
-    open_up(l, lo, 1);
+    open_up(l, lo);
     l->p[lo] = *old;
-    l->p[lo].who = who;
+    l->p[lo].tag = who;
     return GE_OK;
 }
 
 static int deleted(TxBlame *b, u32 pos, u32 n, u16 who)
 {
-    u16 first, k;
-    int rc = split(b, pos + n);
+    u16 first, k = 0, i;
+    int rc = tx_pieces_range(&b->now, pos, n, &k);
 
+    first = b->now.i;
+    for (i = first; rc == GE_OK && i < first + k; i++)
+        if (b->now.p[i].from != TX_NEW)
+            rc = note_gone(b, &b->now.p[i], who);
     if (rc == GE_OK)
-        rc = split(b, pos);
-    first = b->i;
-    for (k = 0; rc == GE_OK && n > 0; k++) {
-        const Piece *p = b->now.p + first + k;
-
-        if (first + k >= b->now.n || p->n > n)
-            return GE_RANGE;
-        n -= p->n;
-        if (p->from != NEW)
-            rc = note_gone(b, p, who);
-    }
-    if (rc == GE_OK && k > 0)
-        take_out(&b->now, first, k);
+        tx_pieces_take(&b->now, first, k);
     return rc;
 }
 
@@ -216,7 +237,7 @@ int tx_blame_op(TxBlame *b, const u8 *op, u16 n, u16 who)
         if (more < 0)
             return more;
         if (c.kind == TXO_INSERT) {
-            rc = inserted(b, pos, c.n, who);
+            rc = tx_pieces_insert(&b->now, pos, c.n, who);
             pos += c.n;
         } else if (c.kind == TXO_DELETE) {
             rc = deleted(b, pos, c.n, who);
@@ -234,11 +255,10 @@ int tx_blame_op(TxBlame *b, const u8 *op, u16 n, u16 who)
  * is none; else *left is how much of it is left. */
 static int now_at(TxBlame *b, u32 pos, u32 *left)
 {
-    while (b->i < b->now.n && b->at + b->now.p[b->i].n <= pos)
-        b->at += b->now.p[b->i++].n;
-    if (b->i == b->now.n)
+    tx_pieces_seek(&b->now, pos);
+    if (b->now.i == b->now.n)
         return 0;
-    *left = b->at + b->now.p[b->i].n - pos;
+    *left = b->now.at + b->now.p[b->now.i].n - pos;
     return 1;
 }
 
@@ -247,15 +267,15 @@ static int now_at(TxBlame *b, u32 pos, u32 *left)
 static const TxWho *who_of(const TxBlame *b)
 {
     const TxHunk *h = b->h;
-    const Piece *p;
-    u32 at = b->at;
+    const TxPiece *p;
+    u32 at = b->now.at;
     u16 i, best = b->whos;
 
-    for (i = b->i; i > 0 && at > h->b; )
+    for (i = b->now.i; i > 0 && at > h->b; )
         at -= b->now.p[--i].n;
     for (; i < b->now.n && at < h->b + h->bn; at += b->now.p[i++].n)
-        if (b->now.p[i].from == NEW && at + b->now.p[i].n > h->b) {
-            best = b->now.p[i].who;
+        if (b->now.p[i].from == TX_NEW && at + b->now.p[i].n > h->b) {
+            best = b->now.p[i].tag;
             break;
         }
     for (i = b->g; i > 0 && b->gone.p[i - 1].from + b->gone.p[i - 1].n >
@@ -266,7 +286,7 @@ static const TxWho *who_of(const TxBlame *b)
         if (p->from >= h->a + h->an)
             break;
         if (p->from + p->n > h->a)
-            best = p->who;
+            best = p->tag;
     }
     return best < b->whos ? &b->who[best] : &b->other;
 }
@@ -276,7 +296,7 @@ static const TxWho *who_of(const TxBlame *b)
 static u16 origin(void *ctx, u32 pos, u16 n, const TxWho **who)
 {
     TxBlame *b = (TxBlame *)ctx;
-    const Piece *p;
+    const TxPiece *p;
     u32 r, left;
 
     for (; b->h < b->hend &&
@@ -296,8 +316,8 @@ static u16 origin(void *ctx, u32 pos, u16 n, const TxWho **who)
         p = b->gone.p + b->g;
         if (b->g < b->gone.n && p->from <= r) {
             left = p->from + p->n - r;
-            if (p->who < b->whos)
-                *who = &b->who[p->who];
+            if (p->tag < b->whos)
+                *who = &b->who[p->tag];
         } else {
             left = b->g < b->gone.n ? p->from - r : n;
             *who = who_of(b);
@@ -307,8 +327,8 @@ static u16 origin(void *ctx, u32 pos, u16 n, const TxWho **who)
         n = (u16)GUS_MIN(n, b->h->bn - r);
         if (!now_at(b, b->h->b + r, &left))
             return n;
-        p = b->now.p + b->i;
-        *who = p->from == NEW && p->who < b->whos ? &b->who[p->who]
+        p = b->now.p + b->now.i;
+        *who = p->from == TX_NEW && p->tag < b->whos ? &b->who[p->tag]
                                                   : who_of(b);
     }
     return (u16)GUS_MIN(n, left);
@@ -323,17 +343,12 @@ int tx_blame_adopt(TxBlame *b, TxDoc *marked, const TxHunk *h, u16 n,
     b->who = who;
     b->whos = whos;
     b->other = *other;
-    b->i = b->g = 0;
-    b->at = 0;
+    b->g = b->now.i = 0;
+    b->now.at = 0;
     return tx_sug_adopt_by(marked, origin, b);
 }
 
 u32 tx_blame_len(const TxBlame *b)
 {
-    u32 n = 0;
-    u16 i;
-
-    for (i = 0; i < b->now.n; i++)
-        n += b->now.p[i].n;
-    return n;
+    return tx_pieces_len(&b->now);
 }

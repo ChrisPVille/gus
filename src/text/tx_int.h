@@ -262,6 +262,38 @@ void tx_cmts_loaded(TxDoc *d);
  * a start, a void suggestion or a reply nothing. *n: how many. */
 const u16 *tx_cmts_order(TxCmts *t, u16 *n);
 
+/* ---- pieces of a text (txblame.c) ----
+ * A text as it is now, told as pieces of an earlier one and what is new: for
+ * tx_blame_op and tx_map_op. */
+#define TX_PIECES 2048          /* at most so many: one block of 24 KB */
+#define TX_NEW 0xFFFFFFFFUL
+typedef struct TxPiece {
+    u32 n;                      /* characters */
+    u32 from;                   /* place in the earlier text, or TX_NEW */
+    u16 tag;                    /* who made it; the map: attributes set since */
+    u16 marks;                  /* the map: paragraph attributes set since */
+} TxPiece;
+
+typedef struct TxPieces {       /* zeros at first */
+    TxPiece *p;                 /* mem_pfree */
+    u16 n, cap;
+    u16 i;                      /* one of them, or n, */
+    u32 at;                     /* and where it starts */
+} TxPieces;
+
+/* Errors: GE_NOMEM; GE_TOOBIG, more than TX_PIECES; GE_RANGE, no such place. */
+int tx_pieces_begin(TxPieces *l, u32 len);  /* one piece: all is as it was */
+/* l->i is then the piece that pos is in, or the end. */
+void tx_pieces_seek(TxPieces *l, u32 pos);
+/* Makes a piece begin at pos, and l->i that piece, or the end. */
+int tx_pieces_split(TxPieces *l, u32 pos);
+/* Adds to a new piece with this tag that ends at pos, or makes one. */
+int tx_pieces_insert(TxPieces *l, u32 pos, u32 n, u16 tag);
+/* The n characters from pos on become k whole pieces, from l->i on. */
+int tx_pieces_range(TxPieces *l, u32 pos, u32 n, u16 *k);
+void tx_pieces_take(TxPieces *l, u16 i, u16 k);     /* takes out k from i on */
+u32 tx_pieces_len(const TxPieces *l);
+
 /* Builds the property changes of a valid operation, changing nothing; then
  * either puts them into the document or drops them. */
 int tx_props_prepare(const TxDoc *d, const u8 *op, u16 n, TxProp **list);
