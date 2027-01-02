@@ -345,6 +345,33 @@ static void t_lost(void)
     }
 }
 
+/* A checksum that is worked out in steps, and a batch comes between two of them. */
+static void t_sum(void)
+{
+    static char many[901];
+    int i, steps = 0;
+
+    memset(many, 'm', 900);
+    xf = &plain;
+    xf_strict = 1;
+    CHECK(xf_open(2));
+    for (i = 0; i < 4; i++)
+        one(0, many);
+    CHECK_EQ(doc_srv_check_some(xf_s), GE_BUSY);
+    one(1, "z");
+    while (doc_srv_check_some(xf_s) == GE_BUSY)
+        steps++;
+    CHECK(steps >= 2);                  /* from the beginning again */
+    while (xf_c[0].in != NULL)
+        xf_client_step(0);
+    while (xf_c[1].in != NULL)
+        xf_client_step(1);
+    CHECK(!xf_bad);
+    for (i = 0; i < 2; i++)
+        CHECK_EQ(doc_link(xf_c[i].d)->state, DOC_S_SYNCED);
+    xf_close();
+}
+
 #define HEAP 300000UL
 
 int main(void)
@@ -356,6 +383,7 @@ int main(void)
     GT_RUN(t_given_up);
     GT_RUN(t_half);
     GT_RUN(t_lost);
+    GT_RUN(t_sum);
     CHECK_EQ(mem_check(), GE_OK);
     mem_shutdown();
     return GT_END();

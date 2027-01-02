@@ -607,6 +607,9 @@ static void test_queue(void)
 
 static void test_close(void)
 {
+    const char *name;
+    u32 a, b;
+
     attached();
     other("o", 1);
     settle();
@@ -636,15 +639,28 @@ static void test_close(void)
     settle();
     type("only here");
     end();
+    /* Opened and closed without the server it is the same. */
     begin();
+    reachable = 0;
     CHECK_EQ(doc_open(&d, &ed_doctype_write, doc_at, 0, NULL), GE_OK);
     settle();
+    CHECK_EQ(doc_share(d), DOC_R_OFFLINE);
+    end();
+    reachable = 1;
+    begin();
+    CHECK_EQ(doc_open(&d, &ed_doctype_write, doc_at, 0, NULL), GE_OK);
+    no_catchup();                       /* that of a merge */
+    CHECK_EQ(doc_share(d), DOC_R_JOINING);
+    CHECK_EQ(doc_rem_joining(&name, &a, &b), 1);
+    cut();
+    settle();
+    later(3000);
     later(DOC_SEND_MS + 10);
     CHECK_STR(head(9), "only here");
     CHECK_EQ(doc_share(d), DOC_R_SHARED);
     CHECK(doc_rem_lost() == NULL);
     CHECK_EQ(srv.rev, 20);
-    CHECK_EQ(srv.opens, 3);
+    CHECK_EQ(srv.opens, 4);
     end();
     /* It was taken, and only the ACK did not come through: once is enough. */
     begin();

@@ -659,6 +659,20 @@ def burst(leg, first):
         n, at = n + 1, at + 36
 
 
+def saves(leg):
+    """People who never pause: the file is written all the same after 200 batches, so that little
+    has to be read back after a crash."""
+    leg.base("write", 3, "one.gw")
+    leg.start()
+    leg.ended([leg.bot("mark", leg.store, "one.gw", 0, 450, 20)])
+    leg.stop(signal.SIGKILL)
+    leg.start()
+    leg.run("keep", leg.store, "one.gw", "write", 1, 3, 3, 0, 0)
+    m = re.search(r"one.gw: (\d+) changes recovered", leg.server_text())
+    need(m and 0 < int(m.group(1)) <= 260, leg.server_text())
+    leg.stop()
+
+
 def unload(leg):
     """A document that nobody has open goes after a minute; who comes back is known."""
     leg.base("write", 3, "one.gw")
@@ -870,7 +884,7 @@ def tree():
                      ("room-%s%d" % (kind, i), every, (kind, i + 1, PARTS, no_room, [("one", 1), ("ten", 10)]))]
     legs += [("burst%d" % i, burst, (9 * i,)) for i in range(4)]
     legs += [("loads-" + k, loads, (k,)) for k in ("write", "calc", "records")]
-    legs += [("unload", unload, ()), ("behind", behind, ()),
+    legs += [("unload", unload, ()), ("behind", behind, ()), ("saves", saves, ()),
              ("foreign", foreign, ()), ("point", point, ()), ("cap", cap, ()), ("many", many, ())]
     legs += [("logins", logins, ()), ("links", links, ()), ("told", told, ()), ("full", full, ()),
              ("commands", commands, ())]

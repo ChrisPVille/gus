@@ -25,6 +25,7 @@ static void swapped(int renew)
     srv.then = LK_THEN_CATCHUP;
     settle();
     CHECK(doc_rem_lost() == d);
+    CHECK(strstr(file(link_at), "\npart ") == NULL);    /* still that of the old one */
     CHECK_EQ(doc_rem_renew(d), renew);
     CHECK_EQ(doc_rem_has(doc_at), 1);
     if (!renew) {
@@ -300,6 +301,28 @@ static void test_progress(void)
     CHECK_EQ(doc_rem_joining(&name, &a, &b), 0);
     CHECK_EQ(doc_share(d), DOC_R_SHARED);
     end();
+    /* But not when he works already: the server was not there when he opened it, or it did
+     * not serve it then. */
+    for (i = 0; i < 2; i++) {
+        begin();
+        reachable = i;
+        srv.status = LK_CODE(GE_BUSY);
+        CHECK_EQ(doc_open(&d, &ed_doctype_write, doc_at, 0, NULL), GE_OK);
+        settle();
+        reachable = srv.hold = 1;
+        srv.status = 0;
+        later(31000UL);
+        m.channel = srv.channel;
+        srv_send(&m, LK_PROGRESS);
+        later(1100);
+        CHECK_EQ(doc_rem_joining(&name, &a, &b), 0);
+        CHECK_EQ(count(DOC_RT_LOADING), 1);
+        srv.hold = 0;
+        srv_opened();
+        settle();
+        CHECK_EQ(doc_share(d), DOC_R_SHARED);
+        end();
+    }
 }
 
 /* What begins with "mine": the file, or the document with its journal. */
