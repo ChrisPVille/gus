@@ -223,12 +223,11 @@ other typists. The same seed gives the same figures, to the digit, however busy 
 Whether a change makes typing slower is not for the gate to say. Keep a build of before and compare:
 
     make B=build/before host cmmc           # before the change
-    make host cmmc                          # after it
-    python3 tests/gate/g2cmp.py build/before build
+    make cmp-users BEFORE=build/before      # after it
 
-That makes 128 runs of each (`--runs`), 16 at a time, in about 10 minutes, and prints for each phase the
+That is `tests/gate/g2cmp.py`. It makes 128 runs of each (`ARGS="--runs 64"` for another number), 16 at a time, in about 10 minutes, and prints for each phase the
 difference of the median and the 95th percentile with its standard error. Below two errors it says nothing; between two and
-three repeat it with `--seed 2`, for one of 20 figures is that far off by chance. `--show` prints the last table again.
+three repeat it with `ARGS="--seed 2"`, for one of 20 figures is that far off by chance. `ARGS=--show` prints the last table again.
 
 ## When it fails
 

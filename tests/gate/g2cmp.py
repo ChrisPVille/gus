@@ -3,7 +3,8 @@
 -- is typing with four users on one CMMC-68 slower after a change?
 
 BEFORE and AFTER are two build directories with the program for the CMMC-68 and for
-this host (make B=... host cmmc). Each is run N times (default 128) as gate G2 runs its
+this host (make B=... host cmmc). `make cmp-users BEFORE=build/before` sets the paths
+of the tools that this needs. Each is run N times (default 128) as gate G2 runs its
 four users (g2users.py), run by run with the same offset and seed in both, and the runs
 of the two builds take turns, so that a busy host disturbs both alike. Printed are for
 each phase the median and the 95th percentile of both, the difference, and its standard

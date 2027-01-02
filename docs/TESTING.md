@@ -339,8 +339,7 @@ With four users on one CMMC-68 one run says next to nothing. Keep a build of bef
 rig run both many times, side by side:
 
     make B=build/before host cmmc           # before the change
-    make host cmmc                          # after it
-    python3 tests/gate/g2cmp.py build/before build
+    make cmp-users BEFORE=build/before      # after it
 
 It takes about 10 minutes on 32 processors (128 runs of each, 16 at a time) and prints the differences with their
 standard errors. A difference below two errors says nothing. `docs/BUILD.md`, "Four users typing", has the rest.

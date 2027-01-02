@@ -269,10 +269,14 @@ gate-g2: $(B)/host/gus $(B)/cmmc/gus $(B)/dos/gus.exe $(DICTS)
 	@EMU2=$(EMU2) NBDEST=$(NBDEST) tests/gate/g2.sh $(B) $(ARGS)
 
 # Only the four users, with the 32 runs that the budget for typing asks for (gate-g2
-# has 16). Two builds are compared with tests/gate/g2cmp.py.
+# has 16).
 .PHONY: gate-users
 gate-users: $(B)/host/gus $(B)/cmmc/gus $(DICTS)
 	@NBDEST=$(NBDEST) tests/gate/g2.sh $(B) --target users --no-vignettes --runs 32 $(ARGS)
+# Is typing slower than in the build directory BEFORE? 10 minutes.
+.PHONY: cmp-users
+cmp-users: $(B)/host/gus $(B)/cmmc/gus $(DICTS)
+	@NBDEST=$(NBDEST) python3 tests/gate/g2cmp.py $(BEFORE) $(B) $(ARGS)
 
 # ----------------------------------------------------------------- print
 # Checks PostScript and PDF output with gs, qpdf and poppler (host only).
