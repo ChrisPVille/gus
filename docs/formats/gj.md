@@ -202,8 +202,9 @@ SERVER, and the flags DERIVED and REMOTE mean something. A journal becomes versi
 when its document is attached for the first time: the version in the header and the
 header's CRC are written anew in place, in one write of at most 24 bytes, and
 forced to disk. It stays version 4. A document that was never attached keeps
-version 3, which GUS 0.2.0 reads; GUS 0.2.0 leaves a journal of version 4 alone. A
-journal of version 1 or 2 (on DOS) cannot be attached: save the document under
+version 3, which GUS 0.2.0 reads; GUS 0.2.0 does not
+know version 4: it puts such a journal aside, whole, and opens the file as it was
+saved. A journal of version 1 or 2 (on DOS) cannot be attached: save the document under
 another name first.
 
 The payload of SERVER is a number that says what, and then other numbers, all
