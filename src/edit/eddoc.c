@@ -91,5 +91,6 @@ static const DocSteps type_steps = { steps_begin, steps_step, NULL };
 const DocType ed_doctype_write = {
     "write", "gw", type_create, type_load, type_save, type_destroy,
     type_complete, type_apply, tx_op_invert, type_set_rev, type_get_rev,
-    &style_names, tx_op_join, &type_steps
+    &style_names, tx_op_join, &type_steps, tx_op_transform, tx_op_bare,
+    NULL, 0
 };

@@ -291,6 +291,19 @@ int tx_op_apply(struct TxDoc *doc, const u8 *op, u16 n);
 /* Inverse of a FULL operation, itself full: applying op and then its
  * inverse restores text, attributes and properties exactly. */
 int tx_op_invert(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+/* ---- for several who change one text (SY-9): txxf.c ----
+ * The bare form of a full operation, for others: what is recorded goes, but the
+ * ranges of comments that its deletions touch stay, as TXO_ANCHOR, since where an
+ * end goes depends on what was there first. Only in a shared document
+ * (tx_doc_share) do full operations have all of them. Not longer than op. */
+int tx_op_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+/* DocTransform of gusdoc.h for bare operations. What does not fit an operation,
+ * or half of the work that there is, goes on in further ones, with DOC_JOIN.
+ * GE_UNSUPPORTED so far if one of them is about properties or comments. */
+struct DocXf;
+int tx_op_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
+                    u8 bflags, struct DocXf *x);
+
 /* Where a position ends up after op. If text is inserted exactly at pos,
  * the result is after it when after != 0, before it otherwise. A position
  * inside a deleted range moves to the start of the range. */
@@ -326,6 +339,11 @@ void tx_doc_free(TxDoc *d);
  * may be NULL; else it is told now and then how far this is, and what it
  * returns if not GE_OK ends it. */
 int tx_doc_copy(TxDoc **out, const TxDoc *from, int (*fn)(u16 permille));
+
+/* Whether others change the document, too. Then a full operation records every
+ * range that one of its deletions touches, also those that would find their
+ * end again without: text typed as a suggestion and taken back at once. */
+void tx_doc_share(TxDoc *d, int on);
 
 /* Style table. The built-in styles are always present with these names:
  * p h1 h2 h3 h4 li li2 li3 ol ol2 ol3 quote code caption title tr th. */

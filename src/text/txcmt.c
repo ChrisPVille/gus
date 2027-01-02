@@ -459,21 +459,21 @@ int tx_cmts_prepare(TxDoc *d, const u8 *op, u16 n, TxBody **list)
 }
 
 /* Moves one end of an anchor over a deletion of n characters at pos. */
-static u32 moved(u32 x, u32 pos, u32 n)
+u32 tx_cmt_moved(u32 x, u32 pos, u32 n)
 {
     return x <= pos ? x : x - pos >= n ? x - n : pos;
 }
 
-/* Whether the range from .. to of x can grow at its end. */
-#define CAN_GROW(x, from, to) (((x)->flags & TXC_INS) && (from) < (to))
+/* Whether the range from .. to of something with these flags can grow at its
+ * end. */
+#define CAN_GROW(flags, from, to) (((flags) & TXC_INS) && (from) < (to))
 
 /* Moves a range over an insertion of n characters at pos. What is inserted at
  * an end stays outside of the range, unless it `joins` a suggested one; an
  * empty range stays where it is. */
-static void widen(const TxCmt *x, u32 *from, u32 *to, u32 pos, u32 n,
-                  int joins)
+void tx_cmt_widen(u8 flags, u32 *from, u32 *to, u32 pos, u32 n, int joins)
 {
-    if (*to > pos || (*to == pos && joins && CAN_GROW(x, *from, *to)))
+    if (*to > pos || (*to == pos && joins && CAN_GROW(flags, *from, *to)))
         *to += n;
     if (*from >= pos)
         *from = GUS_MIN(*from + n, *to);
@@ -489,10 +489,10 @@ void tx_cmt_map(const u8 *op, u16 n, const TxCmt *x, u32 *from, u32 *to)
     s.end = op + n;
     while (tx_comp_next(&s, &c) > 0) {
         if (c.kind == TXO_INSERT && c.n > 0) {
-            widen(x, from, to, pos, c.n, TX_JOINS(&c));
+            tx_cmt_widen(x->flags, from, to, pos, c.n, TX_JOINS(&c));
         } else if (c.kind == TXO_DELETE) {
-            *from = moved(*from, pos, c.n);
-            *to = moved(*to, pos, c.n);
+            *from = tx_cmt_moved(*from, pos, c.n);
+            *to = tx_cmt_moved(*to, pos, c.n);
         }
         if (c.kind != TXO_DELETE)
             pos += c.n;
@@ -544,7 +544,7 @@ static void find_gap(TxCmts *t, u32 pos)
         if (x->to != hi || TX_REPLY(x))
             continue;
         t->starts = 0;
-        if (!CAN_GROW(x, x->from, x->to))
+        if (!CAN_GROW(x->flags, x->from, x->to))
             t->grows = 0;
     }
     t->lo = lo;
@@ -672,10 +672,10 @@ static void shift_all(TxCmts *t)
         x->to += first->before;
         for (s = first; s < stop && (at = s->pos + s->before) <= x->to; s++) {
             if (s->kind == TXO_INSERT) {
-                widen(x, &x->from, &x->to, at, s->n, s->joins);
+                tx_cmt_widen(x->flags, &x->from, &x->to, at, s->n, s->joins);
             } else {
-                x->from = moved(x->from, at, s->n);
-                x->to = moved(x->to, at, s->n);
+                x->from = tx_cmt_moved(x->from, at, s->n);
+                x->to = tx_cmt_moved(x->to, at, s->n);
             }
         }
     }
@@ -740,7 +740,8 @@ static int all_join(const TxStore *t, Site *x)
     return 1;
 }
 
-/* Marks the ranges of which an end lies in what a listed site takes out. */
+/* Marks the ranges of which an end lies in or at what a listed site takes out.
+ * text: leaves out those that find their end again; NULL: none. */
 static int mark_ends(TxCmts *t, const TxStore *text)
 {
     Site *const stop = sl.site + sl.n, *s;
@@ -759,8 +760,8 @@ static int mark_ends(TxCmts *t, const TxStore *text)
              s++) {
             if (s->kind != TXO_DELETE ||
                 (x->from < s->pos && x->to > s->end) ||
-                ((x->flags & TXC_INS) && x->from < s->pos &&
-                 x->to == s->end && all_join(text, s)))
+                (text != NULL && (x->flags & TXC_INS) &&
+                 x->from < s->pos && x->to == s->end && all_join(text, s)))
                 continue;
             any = x->mark = 1;
             break;
@@ -772,6 +773,7 @@ static int mark_ends(TxCmts *t, const TxStore *text)
 int tx_cmts_mark(const TxDoc *d, const u8 *op, u16 n)
 {
     TxCmts *t = TX_IMPL(d)->cmts;
+    const TxStore *text = TX_IMPL(d)->shared ? NULL : d->text;
     TxScan s;
     TxComp c;
     Site x;
@@ -788,8 +790,8 @@ int tx_cmts_mark(const TxDoc *d, const u8 *op, u16 n)
             x.n = c.n;
             x.joins = 2;
             /* What was typed last into an insertion comes back into it. */
-            if (!(t->grows && t->lo < pos && x.end == t->hi + t->add &&
-                  t->nsug > 0 && all_join(d->text, &x)))
+            if (!(text != NULL && t->grows && t->lo < pos && x.end == t->hi + t->add &&
+                  t->nsug > 0 && all_join(text, &x)))
                 break;
         }
         if (c.kind != TXO_INSERT)
@@ -801,7 +803,7 @@ int tx_cmts_mark(const TxDoc *d, const u8 *op, u16 n)
     sl.s.p = p;
     sl.s.end = s.end;
     for (sl.at = pos; more_sites(); )
-        any |= mark_ends(t, d->text);
+        any |= mark_ends(t, text);
     /* Those the operation itself sets have their old place in it. */
     for (s.p = p; any && tx_comp_next(&s, &c) > 0; )
         if ((c.kind == TXO_CMT || c.kind == TXO_ANCHOR) &&

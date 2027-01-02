@@ -36,7 +36,7 @@ OVL := \
 	apptell \
 	gusdoc+docjrnl+doclock+doclock_dos docsave docxf docmend+appdoc docstray appunsav appprint apptake dochist txdoc+txdir \
 	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
-	txcmt txjoin+txdiff+txblame txsug txsugv edsug+edrev+wrsug \
+	txcmt txxf txjoin+txdiff+txblame txsug txsugv edsug+edrev+wrsug \
 	gusspell+spdict+splist+wrspell_h spsugg \
 	wrwin+wrmain+wrdoc wrspell wrpage wrfind+edclip wrconv+wrbatch \
 	wrprint wrprev wrsetup+wrtool wrnote+wrhist \

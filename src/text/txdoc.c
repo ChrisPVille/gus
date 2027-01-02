@@ -75,6 +75,11 @@ int tx_doc_copy(TxDoc **out, const TxDoc *from, int (*fn)(u16 permille))
     return GE_OK;
 }
 
+void tx_doc_share(TxDoc *d, int on)
+{
+    IMPL(d)->shared = (u8)(on != 0);
+}
+
 int tx_name_ok(const u8 *s, u16 n)
 {
     if (n == 0 || n > TX_KEY_MAX)
