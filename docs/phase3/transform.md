@@ -83,6 +83,8 @@ typedef struct DocXf {
     u8 *work;
     u16 room;               /* the bytes of work: 2 * (an + bn) + 512, but at
                              * most 2 * DOC_OP_MAX */
+    u8 only_b;              /* nobody wants what a becomes: it need not be made,
+                             * and may be emitted all the same */
 } DocXf;
 
 #define DOC_XF_A 0
@@ -975,7 +977,10 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
    after detached work (section 8.3). This bounds the server's work for one
    batch.
 3. The batch is the later side. Transform it with `lists()` against each batch
-   from `base + 1` to `n`, in order. The server keeps the bare operations of
+   from `base + 1` to `n`, in order. Nobody at the server needs what the earlier side
+   becomes, so this is `doc_xf_over()` in `docxf.c`, which gives the same for the later
+   side and makes nothing of the other (`DocXf.only_b`). Long operations go through
+   `lists()` itself: what would be too big for the client is refused here, too. The server keeps the bare operations of
    the last batches in memory (16 KB for a document) and reads older ones from
    its journal through `DocType.bare`. What it keeps and sends on is the bare
    form of what it has applied, not of what it was sent: the two differ where an
@@ -1107,86 +1112,182 @@ each is among the messages of the home window.
 
 ### 5.1 Speed
 
-Measured on 2027-01-02 with `tests/bench/b_xf.c` at commit 0e46287, on the
-simulated CMMC-68 (68010, 8 MHz, NetBSD): clients and a server in one process,
-documents of 2,400 characters, 200 cells or 50 records, 100 changes of each kind. The
-middle one of three runs, which differ by less than 10 of 100. "Worst" is the longest
-single one, when a buffer of the journal went to the disk. The server's figures
-include a copy of each message for each client (11,700 cycles for a small one), but no
-line and no protocol.
+Measured on 2027-01-02 with `tests/bench/b_xf.c` after the server's side was made
+faster, on the simulated CMMC-68 (68010, 8 MHz, NetBSD): clients and a server in one
+process, documents of 2,400 characters, 200 cells or 50 records, 100 changes of each
+kind. The middle one of three runs, which differ by less than 10 of 100. The server's
+figures include a copy of each message for each client (11,500 to 13,200 cycles for a
+small one), but no line and no protocol.
 
-These are the means in thousands of cycles; 8 are a millisecond. The earlier
-estimates were 5 to 20 times too low: they counted the transform, and most of the
-cost is beside it, since already a batch that needs no transform costs the server
-160,000 to 240,000. Which part takes how much has not been measured.
+These are the means in thousands of cycles; 8 are a millisecond. In brackets what it was
+before (commit 0e46287), where it is another figure now.
 
 | Two changes at one moment: mine against theirs | My change, alone | Attached | Sending it | Server: nothing unseen | Server: theirs unseen | Client: theirs, mine under way | My ACK |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Typed letter, typed letter | 38 | 76 | 86 | 232 | 355 | 199 | 21 |
-| Typed letter, paragraph of 600 characters | 38 | 78 | 87 | | 411 | 1,088 | 19 |
-| Paragraph, typed letter | 502 | 530 | 123 | 1,179 | 1,284 | 229 | 20 |
-| Cell, cell | 66 | 92 | 27 | 160 | 261 | 169 | 22 |
-| Formula, row put in above it | | 139 | 25 | | 318 | 1,980 | 23 |
-| Row put in, cell | 1,927 | 1,948 | 27 | 1,891 | 1,069 | 188 | 20 |
-| Field of a record, field | 145 | 113 | 27 | 208 | 290 | 161 | 23 |
+| Typed letter, typed letter | 37 | 73 | 84 | 98 (232) | 148 (355) | 194 | 15 (21) |
+| Typed letter, paragraph of 600 characters | 37 | 77 | 79 | | 160 (411) | 1,006 (1,088) | 13 (19) |
+| Paragraph, typed letter | 415 (502) | 437 (530) | 121 | 608 (1,179) | 646 (1,284) | 222 | 12 (20) |
+| Cell, cell | 63 | 90 | 24 | 130 (160) | 149 (261) | 174 | 15 (22) |
+| Formula, row put in above it | | 136 | 22 | | 209 (318) | 1,972 | 16 (23) |
+| Row put in, cell | 1,923 | 1,938 | 23 | 1,869 | 960 (1,069) | 183 | 15 (20) |
+| Field of a record, field | 144 | 108 | 23 | 165 (208) | 182 (290) | 167 | 15 (23) |
 
-With nothing of one's own under way a letter of somebody else costs 101, a
-paragraph 931, a cell 100, a row 910, a field 88. Why a row put
-in costs the server 1,891 in one pair and 1,069 in the other has not been looked into; the
-formula of the first pair refers to a cell below the row.
+With nothing of one's own under way a letter of somebody else costs 92, a paragraph
+838 (931), a cell 87, a row 898, a field 79.
+
+A row put in costs the server 1,869 in one pair and 960 in the other because the
+benchmark leaves one more formula in the workbook with each turn of the first
+pair: 90 on average, and 40 in the second. It is about 20,000 cycles for each formula of the
+workbook, with or without co-editing.
 
 | The server, one batch, when all change something at the same moment | 2 clients | 3 | 5 | Worst |
 |---|---:|---:|---:|---:|
-| Typed letter | 297 | 398 | 634 | 2,024 |
-| Cell | 204 | 298 | 502 | 1,473 |
-| Field | 250 | 313 | 472 | 1,798 |
+| Typed letter | 124 (297) | 167 (398) | 261 (634) | 922 (2,024) |
+| Cell | 138 (204) | 171 (298) | 228 (502) | 863 (1,473) |
+| Field | 174 (250) | 189 (313) | 246 (472) | 939 (1,798) |
 
 | Others | Thousands of cycles |
 |---|---:|
-| Coming back after 100 batches of a letter: the server, from its memory | 10,679 |
-| The same, from the journal | 17,135 |
-| The client, which takes them over one change of his own | 20,105 |
+| Coming back after 100 batches of a letter: the server, from its memory | 4,164 (10,679) |
+| The same, from the journal | 11,012 (17,135) |
+| The client, which takes them over one change of his own | 18,974 (20,105) |
 | Undo of a letter, nothing above it | 143 |
-| 10 operations of others above it | 912 |
-| 50 operations of others above it | 3,740 |
+| 10 operations of others above it | 926 |
+| 50 operations of others above it | 3,794 |
+
+**Where it went, and where it goes now.** Thousands of cycles for one batch at the server,
+counted around each function by a private copy of the simulator, before / now. (A
+counted run differs from the ones above by a few of 100.) No batch ever waited for a
+sync, and the checksum is worked out only for a CHECK.
+
+| | Letter | Letter, one unseen | Paragraph | Cell | Field |
+|---|---:|---:|---:|---:|---:|
+| Copies of the messages (benchmark) | 26.5 / 24.6 | 24.9 / 22.5 | 30.7 / 27.5 | 22.3 / 22.2 | 27.6 / 26.5 |
+| Journal: file | 7.9 / 9.0 | 9.3 / 7.3 | 140 / 148 | 6.4 / 16.1 | 14.3 / 9.7 |
+| Journal: making entries, CRC | 23.0 / 15.0 | 22.6 / 13.7 | 129 / 83.3 | 25.6 / 15.9 | 24.8 / 14.8 |
+| Authors | 10.3 / 0 | 9.4 / 0 | 9.0 / 0 | 6.7 / 0 | 7.1 / 0 |
+| Transform |  | 99.9 / 38.1 |  |  |  |
+| Past batch fetched |  | 12.8 / 0 |  |  |  |
+| Names of styles | 83.0 / 5.4 | 79.9 / 11.9 | 156 / 8.8 | 1.0 / 0.4 | 1.0 / 0.3 |
+| Change applied to the model | 14.5 / 14.4 | 20.8 / 20.4 | 152 / 154 | 23.7 / 24.0 | 62.0 / 62.6 |
+| Full form, bare form, inverse | 35.2 / 7.5 | 33.6 / 6.8 | 155 / 43.6 | 31.3 / 28.0 | 33.3 / 29.6 |
+| Operations copied | 12.3 / 8.3 | 11.4 / 9.1 | 56.1 / 80.4 | 12.0 / 7.2 | 12.0 / 8.8 |
+| Memory | 13.5 / 3.1 | 16.0 / 3.1 | 341 / 49.1 | 13.5 / 2.8 | 14.6 / 2.6 |
+| The rest | 12.4 / 12.9 | 12.6 / 11.6 | 13.8 / 21.4 | 11.4 / 12.1 | 11.8 / 12.2 |
+| **Together** | 238 / 100 | 353 / 144 | 1183 / 616 | 154 / 129 | 208 / 167 |
+
+| | Letter, 5 clients | Cell, 5 | Field, 5 | Row put in | 100 batches after a break, from memory |
+|---|---:|---:|---:|---:|---:|
+| Copies of the messages (benchmark) | 100 / 95.8 | 75.4 / 69.0 | 81.7 / 87.2 | 23.1 / 20.8 | 2707 / 3203 |
+| Journal: file | 9.5 / 9.2 | 12.0 / 11.2 | 10.8 / 11.8 | 9.3 / 6.3 |  |
+| Journal: making entries, CRC | 23.8 / 14.5 | 26.3 / 15.6 | 25.0 / 15.5 | 26.0 / 13.4 |  |
+| Authors | 10.1 / 0 | 6.5 / 0 | 8.4 / 0 | 5.2 / 0 |  |
+| Transform | 246 / 78.7 | 172 / 55.4 | 156 / 45.1 |  |  |
+| Past batch fetched | 40.4 / 0 | 42.4 / 0 | 40.3 / 0 |  | 893 / 456 |
+| Names of styles | 86.6 / 10.2 | 1.3 / 0.3 | 1.2 / 0.3 | 1.0 / 0.3 | 6341 / 597 |
+| Change applied to the model | 19.1 / 19.6 | 24.5 / 24.7 | 37.0 / 36.1 | 1779 / 1800 |  |
+| Full form, bare form, inverse | 35.8 / 7.3 | 31.6 / 29.0 | 31.5 / 27.0 | 6.2 / 3.5 |  |
+| Operations copied | 12.9 / 9.2 | 15.2 / 7.3 | 13.6 / 7.1 | 12.1 / 7.6 |  |
+| Memory | 29.3 / 3.1 | 73.6 / 3.1 | 46.4 / 3.0 | 13.4 / 2.6 | 343 / 270 |
+| The rest | 17.1 / 12.7 | 17.1 / 11.7 | 17.2 / 12.4 | 11.4 / 11.6 | 133 / 96.5 |
+| **Together** | 630 / 260 | 498 / 227 | 468 / 246 | 1887 / 1866 | 10418 / 4623 |
+
+The same for the client's side, which was left as it is but for what the document service
+does for both:
+
+| | Letter, attached | Sending it | A letter of somebody else, own under way | The same, nothing under way | ACK |
+|---|---:|---:|---:|---:|---:|
+| Copies of the messages (benchmark) |  | 13.5 / 13.8 |  |  |  |
+| Journal: file | 0.9 / 1.0 | 2.7 / 2.9 | 0.8 / 0.9 | 1.1 / 0.6 | 1.8 / 2.1 |
+| Journal: making entries, CRC | 7.1 / 3.8 | 8.2 / 6.0 | 14.9 / 9.8 | 16.0 / 9.5 | 16.3 / 9.4 |
+| Authors |  |  | 10.9 / 9.5 | 11.4 / 10.6 |  |
+| Transform |  |  | 101 / 99.3 | 0.7 / 1.0 |  |
+| Names of styles |  | 60.2 / 59.3 | 21.3 / 22.6 | 20.4 / 22.0 |  |
+| Change applied to the model | 14.9 / 13.7 |  | 20.8 / 19.8 | 21.1 / 18.9 |  |
+| Full form, bare form, inverse | 26.8 / 28.3 |  | 7.7 / 7.6 | 6.8 / 6.9 |  |
+| Operations copied |  |  | 12.1 / 13.4 | 12.6 / 13.9 |  |
+| Memory | 2.9 / 2.9 | 1.4 / 1.5 | 4.2 / 4.1 | 4.1 / 5.9 | 1.6 / 1.7 |
+| The rest | 22.6 / 23.3 | 1.5 / 1.4 | 6.5 / 7.7 | 6.8 / 6.7 | 2.0 / 2.0 |
+| **Together** | 75.3 / 72.9 | 87.4 / 84.9 | 200 / 195 | 101 / 95.9 | 21.8 / 15.2 |
+
+What was cut, in the order of its weight:
+
+- **Names of styles.** Sending looked at 256 bits, one after the other, for a table of styles
+  in which a typed letter has none (40,000). The type now looks an operation through
+  once (`DocCo.look`) and the server calls for names, whole suggestions and ranges only
+  where there are some.
+- **What the other side becomes**, in the transform: see 3.4. The work and the lists of
+  one batch keep their blocks for the next one.
+- **The bare form** was made from the full one again, where nothing had been added to it.
+- **The memory of past batches** was moved down by one batch each time (up to 16 KB);
+  it is now cut only when a quarter more than it holds is full. Past batches are read where
+  they lie and found without a walk.
+- **The journal**: an entry is made in the buffer and not beside it, and the CRC takes 57
+  cycles a byte where it took 147, with a table of the same size. For a long
+  operation the inverse was made before it was performed, only to see whether there is
+  room for it; now there is simply room for the longest.
+- **Authors**: the journal is read once for a document and not once for each who joins. With
+  a long journal that was minutes: 20,000 cycles an entry.
+
+**What is left, and why:**
+
+- The document itself: inserting, the journal entry, the full form for it. The entries
+  SERVER `1` and `7` around a batch are the format, and say after a crash what was whole.
+- The `write()` before the ACK (server.md 4.5). The benchmark has none; gusd does one in each
+  turn of its loop, 6,000 cycles by estimate. Without it a crash of gusd would lose
+  batches that were acknowledged. It was not touched.
+- 20,000 cycles for a row in each formula: every one is read to see whether it refers below the
+  row.
+- A sorted view of the records finds the new place of a changed field: 40,000, as it does
+  alone.
+- Reading the operation twice when it is completed and applied: 5,000 for a letter, 30,000
+  for a paragraph. The second look protects the model from a bad operation.
+- From the journal a past batch costs 72,000, most of it for the system: a seek and a read
+  of a block for each. It happens only to batches beyond the 16 KB, so for pasted text.
 
 What that means:
 
-- **A key.** The budget is 200,000 cycles. Being attached adds 38,000 to a typed letter
-  and 26,000 to a cell, a fifth and an eighth of it, where under 2,000 had
-  been expected. Sending is not in the key but in the tick: 86,000 for a text, 11 ms, at
+- **A key.** The budget is 200,000 cycles. Being attached adds 36,000 to a typed letter
+  and 27,000 to a cell, a fifth and an eighth of it, where under 2,000 had
+  been expected. Sending is not in the key but in the tick: 84,000 for a text, 11 ms, at
   most ten times a second.
-- **A batch of somebody else** is one slice of idle work: 12 to 25 ms for a
-  letter, a cell or a field. A pasted paragraph or a row put in takes 0.11 to 0.25 s, and a
+- **A batch of somebody else** is one slice of idle work: 11 to 24 ms for a
+  letter, a cell or a field. A pasted paragraph or a row put in takes 0.10 to 0.25 s, and a
   key that comes in that time waits for it. A row put in costs that much without
   co-editing, too.
-- **The server on a CMMC-68.** With three people who type, it orders at most 20 batches
-  a second if it has the whole machine of 8 million cycles a second, with five people 12 (cells:
-  26 and 15). Beside four sessions it does not have that. If those four are the
-  clients, one typed letter costs about 1.0 million in all: about 0.5 at the server
-  (between the figures for three and five), 0.18 at the sender (change, sending, ACK)
-  and 0.1 to 0.2 at each of the other three. So the machine is full at about 8 batches
-  a second, all together, and with nothing left for the screen: two people who type
-  without a pause. Above that nothing fails: a client has one batch
-  under way and what is typed meanwhile joins into the next, so the delay grows and not the
-  queue. `DOC_SEND_MS` (100) is too short for such a server: see question 13.
+- **The server on a CMMC-68.** With three people who type, it orders at most 48 batches
+  a second if it has the whole machine of 8 million cycles a second, with five people 31
+  (cells: 47 and 35); before, 20 and 12. What that means beside sessions on the same
+  machine, with the processes and the line, is worked out in [server.md](server.md) 4.9: two
+  people who type without a pause fill it at `DOC_SEND_MS` = 100, and use 54 % of it at 500:
+  see question 13. Nothing fails when it is full: a client has one batch under way and what
+  is typed meanwhile joins into the next, so the delay grows and not the queue.
 - **Undo** costs 72,000 for each operation of others above it, not 4,000. 50 take 0.47 s.
-- **Coming back** after 100 batches takes 1.3 s at the server and 2.5 s at the client; after
-  256, the most there are, about 6.4 s at the client. That is more than the 3 s after which
+- **Coming back** after 100 batches takes 0.5 s at the server and 2.4 s at the client; after
+  256, the most there are, about 6 s at the client. That is more than the 3 s after which
   GUS shows a progress box. `doc_link_msg()` takes one batch at a time, so who gives it the
   messages can show one.
 
-**Found by the benchmark:** with five people a batch cost the server 8.5
-million cycles, more than a second, for a letter or a cell. It kept the numbers of four
-authors (`DOC_WHO`) and read the whole journal for the fifth, each time. Repaired in `docserv.c`:
-it asks once for each who joins. A client still keeps four, so the same
-happens to each client from the sixth person on (five others that take turns); repairing it means a
-larger `DOC_WHO` (36 bytes for each) in `doclink.h`.
+**Left to do at the client** (`doclink.c`, `docsync.c`; the expected gains are those that the same
+change had at the server, not measured):
+
+- `doc_names_out()` and `doc_names_in()`: ask `DocCo.look` first, pass over bytes of the
+  map that are 0, no block of 544 bytes for each call. Sending a letter 84 to about 30; a letter of
+  somebody else 194 to about 177.
+- Give `doc_xf_lists()` a piece of work (`DocXf.work`, 1 KB is enough for typed text) that stays
+  between batches: about 15 less for each pair of operations.
+- `DOC_WHO` is 4: with six people (five others that take turns) each batch reads the
+  whole journal, 8.5 million cycles in the benchmark and more with a longer journal.
+  Remember as many as a document has clients (`DOC_SRV_CLIENTS`, 32, of 36 bytes each), in a
+  block that grows, filled by one reading when the document is attached; a name that is
+  not there then gets the next number without reading. `author_of()` in `docserv.c` does it
+  in this way.
 
 On DOS the same program counts instructions, with a private copy of emu2 that gives their
 number at a port (the header of `b_xf.c`). It has the overlays of GUS.EXE. All replicas and the
 server are in one program there, so Calc and Cards load sections that a real client would
-not; the figures of a text have none of that:
+not; the figures of a text have none of that. Counted before the server's side was made faster, and not
+again since (the client's own code is the same):
 
 | A text, thousands of instructions | |
 |---|---:|
@@ -1214,13 +1315,13 @@ Measured with `b_xf` (5.1), bytes:
 |---|---:|---:|
 | Attached, at rest: text / workbook / records | 776 / 796 / 776 | 772 / 792 / 772 |
 | The same after 100 changes of one's own (DOS: 20) | 3,224 / 3,408 / 2,260 | 1,220 / 1,652 / 1,376 |
-| The server of a document, at rest | 5,680 to 5,700 | (not in the program) |
+| The server of a document, at rest | 8,324 to 8,344 | (not in the program) |
 | For a moment, a typed letter attached | 1,636 | 560 |
 | A batch of somebody else: letter / cell / field, own one under way | 1,852 / 984 / 752 | 708 / 984 / 736 |
 | A paragraph of 600 characters, own letter under way | 33,960 | 11,700 |
 | A paragraph, nothing under way | 27,232 | 13,260 |
-| The server: a letter / a paragraph | 8,244 / 27,932 | |
-| 100 batches after a break: server / client | 12,876 / 1,664 | |
+| The server: a letter / a paragraph | 2,144 / 21,320 | |
+| 100 batches after a break: server / client | 12,488 / 1,664 | |
 | Undo of a letter | 8,204 | 8,204 |
 
 So a document costs a DOS machine about 2 KB while it is quiet, at most
@@ -1790,7 +1891,7 @@ came for this document" and "the server got this batch".
 | 10 | Messages of section 4: the loser is told in the status line and the lost value is kept in a list of 32 | Accept; the wording is the owner's |
 | 11 | The server refuses to transform a batch that is more than 256 batches behind and makes the client merge instead | Accept. It keeps a server on a CMMC-68 from doing one slow client's work while four others wait. The number is a starting value |
 | 12 | The Lite edition compiles formulas to another version of the code than Full (1.6.2, point 4). With the rule of question 8 a Lite client can only read the workbooks of a Full server. Leave it so, or give the functions fixed numbers and both editions one version, with unknown functions evaluated as `#NAME?` in Lite? | Fixed numbers, before the first release with shared workbooks. Lite gets the rows of all functions, about 1,100 bytes of overlay code, and nothing changes for Full. Unsaved work on a workbook that Lite 0.2.0 left in a journal after a crash is not recovered by the new version (the saved file is read as ever). Details in 1.6.4. Otherwise DOS machines cannot take part in Calc |
-| 13 | A client sends at most every 100 ms (`DOC_SEND_MS`). A server on a CMMC-68 beside four sessions orders about 8 batches a second (5.1), and one who types without a pause makes up to 5 | Let the server say how often: 100 ms on a fast one, 300 to 500 ms on a CMMC-68 with more than two people in a document. The letters in between join into one batch, which costs hardly more than one letter; others see them half a second later |
+| 13 | A client sends at most every 100 ms (`DOC_SEND_MS`). A server on a CMMC-68 beside two sessions that type has room for about 9 batches a second (server.md 4.9), and one who types without a pause makes up to 5 | Let the server say how often: 100 ms on a fast one, 300 to 500 ms on a CMMC-68 with more than two people in a document. The letters in between join into one batch, which costs hardly more than one letter; others see them half a second later |
 
 ### Owner's answers (2027-01-01)
 

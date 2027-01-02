@@ -39,7 +39,8 @@ u16 doc_ops_at(const u8 *p, u16 len, u16 off, const u8 **op, u16 *n, u8 *flags);
 /* Transforms list a, the earlier, against list b: both were made on the same
  * state, and become what has to be applied after the other. fn is the type's
  * function for two operations. `with` gives note, kind_of and their ctx and may
- * be NULL; its emit and work are not used.
+ * be NULL; its emit is not used. Its work, if it is not NULL, are `room` bytes at a
+ * multiple of 4 that are taken in place of blocks while the operations are short.
  * GE_OK, or DOC_XF_REFUSE, or an error (GE_NOMEM, GE_TOOBIG, GE_FORMAT, or what
  * fn returned). Unless it is GE_OK both lists are as they were, and what note was
  * told does not count.
@@ -50,5 +51,12 @@ u16 doc_ops_at(const u8 *p, u16 len, u16 off, const u8 **op, u16 *n, u8 *flags);
  * a typed letter against another, 32 KB and the lists at the worst. At most three are locked at a time and two while
  * fn, note and kind_of run, so the caller may hold one. */
 int doc_xf_lists(DocTransform fn, DocOps *a, DocOps *b, const DocXf *with);
+
+/* The same for the server, which has no use for what a becomes: a stays as it is,
+ * and only its records from offset off up to `end` count. *spare is an empty list
+ * that may have a block, as b afterwards: they take turns, so that nothing is
+ * allocated for one operation after the other. Unless it is GE_OK b is of no use. */
+int doc_xf_over(DocTransform fn, const DocOps *a, u16 off, u16 end, DocOps *b,
+                DocOps *spare, const DocXf *with);
 
 #endif

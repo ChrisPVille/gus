@@ -56,6 +56,20 @@ static void test_varint(void)
 static void test_crc(void)
 {
     static const u8 s[] = "123456789";
+    u16 c, i, k;
+    u8 b;
+
+    /* Every entry of the tables, against the polynomial. */
+    for (i = 0; i < 256; i++) {
+        c = (u16)(i << 8);
+        for (k = 0; k < 8; k++)
+            c = (u16)(c & 0x8000U ? (c << 1) ^ 0x1021 : c << 1);
+        b = (u8)i;
+        CHECK(gus_crc16(0, &b, 1) == c);
+        CHECK(gus_crc16(0x5AA5U, &b, 1) ==
+              (u16)((u16)(0xA5U << 8) ^ gus_crc16((u16)(0x5A00U ^ (i << 8)),
+                                                 (const u8 *)"", 1)));
+    }
 
     CHECK(gus_crc16(0xFFFFU, s, 9) == 0x29B1U);
     CHECK(gus_crc32(0, s, 9) == 0xCBF43926UL);
