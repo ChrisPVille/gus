@@ -1,0 +1,15 @@
+%gus session 1
+# An editor takes back what it had begun: nobody hears of it, and redo is gone
+type calc
+clients 2
+o 1 0 4100c6890000000100000001
+o 1 0 4100c6890000000100000002
+u 1
+o 1 0 4100c68900000208000c2000020001600000fe0001fe0001020800052100010000
+o 1 0 0200000000050001
+c 1
+y 1
+> nothing 1
+q
+> taken 1 1
+= 433bdc7f

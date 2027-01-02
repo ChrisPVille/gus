@@ -1,0 +1,55 @@
+%gus session 1
+# Two set a property of the document: the later wins and the other is told
+type write
+clients 2
+o 1 0 02000161
+q
+> taken 1 1
+= 9a2e635d
+o 1 0 06057469746c6503726564
+o 2 0 06057469746c6504626c7565
+s 1
+s 2
+d 1
+> taken 1 2
+d 2
+> taken 2 3
+q
+> note 1 43e7
+= 0dcb6efa
+n 1 1
+x 1 0
+n 2 0
+x 2 0
+u 1
+> gone 1
+u 2
+q
+> taken 2 4
+= 9a2e635d
+z
+o 1 0 02000161
+q
+> taken 1 1
+= 9a2e635d
+o 1 0 06057469746c6503726564
+o 2 0 06057469746c6504626c7565
+s 2
+s 1
+d 2
+> taken 2 2
+d 1
+> taken 1 3
+q
+> note 2 2e8f
+= 57b2e1f3
+n 1 0
+x 1 0
+n 2 1
+x 2 0
+u 1
+u 2
+> gone 2
+q
+> taken 1 4
+= 9a2e635d

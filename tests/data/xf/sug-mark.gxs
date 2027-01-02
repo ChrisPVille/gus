@@ -1,0 +1,13 @@
+%gus session 1
+# The end of a paragraph that is suggested and in no suggestion is in the copy that somebody gets
+type write
+clients 2
+o 1 0 0200026162
+o 1 0 0101028020010a
+q
+> taken 1 1
+= c70d7dad
+a 2
+a 2
+q
+= c70d7dad
