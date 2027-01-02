@@ -10,6 +10,7 @@ Phase 3 follows Phase 2A (released as 0.2.0-alpha2). The owner approved this pla
 - Host first; three targets at each integration; full verification (about 7 minutes) before every push.
 - Opus agents code; a Fable agent designs the transform and investigates when Opus fails.
 - Honest misses are recorded as over, never hidden (DR-17).
+- Anything that can take more than about 3 seconds shows a progress box (joining, catching up, resync, merge, first copy, opening); the estimate may be rough and need not be monotonic. Record of 2027-01-02 in phase0/decisions.md.
 
 ## Step 0: DOS memory inventory (runs beside step 1)
 - A table of every byte of a 640 K machine with GUS-Lite running: DOS, typical drivers and utilities (mouse, packet driver, SMARTDRV-class cache, a keyboard or network TSR), GUS resident code, resident data, overlay area, stack, document heap.
