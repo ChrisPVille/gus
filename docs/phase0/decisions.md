@@ -458,3 +458,11 @@ This replaces the limit of 208,896 resident bytes:
 - **What was done** ([dosmem.md](../phase3/dosmem.md), candidates 1, 5 and 8, accepted by the owner): the near heap of the C runtime is given back at the start (27,216 bytes), static buffers of overlaid modules come from the heap while they are used (8,100), and the stack has 6 KB in place of 10 (4,096; the deepest measured is 3,792). The overlay area grew by 1 KB, so that the sessions stay within their limits of overlay loads.
 - **Result.** 281 KB are free where 243 were, 17 more than needed. On the PC of the sentence 177 KB are left for documents.
 - The network client is not in these numbers.
+
+## The journal stays as it is (owner, 2027-01-01)
+
+The journal written in place was built and passed every test and gate, and is not merged. Measured on the CMMC-68: a sync of one change 0.45 M cycles against 0.57 M; the longest sync 1.3 to 1.6 M against 1.0 M; the first sync of a new journal 1.0 M against 0.5 M; discarding 1.9 M against 1.1 to 1.2 M; four users typing unchanged within the error (95th percentile 844 against 853 ms at full speed, 126 against 122 ms at 5 characters a second); the longest key with the other three at rest 98 ms against 53. The plan had assumed 1.04 M cycles for a sync of the journal; the port's kernel work had brought that to about 0.53 M already.
+
+- The owner agreed: the form of the journal does not change now. Two fixes found on the way go in: discarded work that could come back after a full disk, and a gate script that misread the screen.
+- The work is kept on the branch `worktree-agent-afbf44b7f5d8e0afc` (commits f8d4668, ed315a4), to be taken up if the server proves to be limited by syncs of its journals.
+- The effort for four users typing goes to the background work of Write, where the measurements point.

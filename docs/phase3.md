@@ -25,6 +25,7 @@ Phase 3 follows Phase 2A (released as 0.2.0-alpha2). The owner approved this pla
 - Packets merge operations with it (closes the gap in SY-8).
 
 ## Step 2: journal written in place
+- **Not taken (owner, 2027-01-01):** built and measured; the gain was small and some worst cases were worse. See the record "The journal stays as it is" in phase0/decisions.md. What follows was the plan.
 - Before the server, because the server keeps journals too. Old journals are still read once.
 - Proved by the power-cut leg of Gate G2 on three targets.
 
