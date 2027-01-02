@@ -546,3 +546,12 @@ A general rule, for what exists and for all that Phase 3 adds:
 - Copies that exchange packets can have been apart for days, so what loses is not work of the last second. When a packet is merged and it conflicts with the user's own work, the program asks, before the document is changed: it says how many changes come in cleanly and how many conflict, and then for each conflict shows the place, the user's version and the other's, with the answers Yes (take theirs), No (keep mine), Yes to all, No to all, and "Save my document as a copy" (the user's document as it is goes to a new file, then the merge continues); Cancel leaves the document untouched and the packet unread.
 - Live co-editing does not ask: there one wins within a second or two and the other is told.
 - "Keep mine" is made as a new change of the user's on top of the merged order, so the order of the machine that keeps it is not disturbed and the other side learns of it with the answer packet.
+
+## Characters: the long-term plan (owner, 2027-01-02)
+
+The owner accepts the eight recommendations of `docs/characters.md` and states the aim: files hold the real character in UTF-8; each platform shows what its own character set can render; where it cannot, a well controlled substitute is shown, for display only; where there is no good substitute, the form in curly braces is shown.
+
+- The tag `{u+....}` stays in memory, journals, packets and on the server, so that programs of different versions and editions agree about places. Showing, exporting and (with the formats' UTF-8 step) writing files turn it into the real character.
+- Order of display for one such character: the real glyph if the local set has it; else a substitute from one fixed table, marked so that it is not taken for the plain letter (a marked L for L stroke); else the tag as it is. (The architect's reading of the owner's words: no bare "?" for Cyrillic or CJK, since a question mark says nothing about what is there; the tag does.) A substitute never reaches a file, a packet or an export.
+- Next step is showing (8a), then sorting, case and find (7), then UTF-8 in the files (6), then entering by Compose and by name (8b). The keyboard half of ISO 8859-2 and code page 852 comes first of all, because today such a terminal's L stroke is read as the pound sign: a silent change.
+- Imports do not protect a literal `{u+0141}`; `{u+007b}` writes a brace. PostScript does not print these letters by default. The message's wording stays until 8a.
