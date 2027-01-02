@@ -480,7 +480,8 @@ The journal written in place was built and passed every test and gate, and is no
 A general rule, for what exists and for all that Phase 3 adds:
 
 - Any operation that can take significant time shows its progress: joining a shared document, catching up with a long list of colleagues' changes, a resync after a refusal, a merge after being away, a packet, the first copy of a document from the server, and opening files.
-- The price is not paid always: the box comes only once the operation has run long. The owner's measure is about 3 seconds. (The box built in Phase 2A, `tui_progress_begin()`, comes after 0.3 s if the rest will take more than a second, and is painted at most four times a second. It is kept until the owner says to move it to 3 seconds; it satisfies the rule.)
+- The price is not paid always: the box comes only once the operation has run long. The owner's measure is about 3 seconds. (The box built in Phase 2A, `tui_progress_begin()`, comes after 0.3 s if the rest will take more than a second, and is painted at most four times a second. The owner is content with 0.3 s for now.)
+- The aim behind the rule, in the owner's words: no surprises and no mysteries as to what the program is doing.
 - The progress need not be linear, and it may go back: a rough estimate that keeps the user informed is enough. Where the amount of work is not known (a catch-up whose length the server has not said yet), a count of what is done or a moving mark serves.
 - Esc stops what can be stopped, as now. What cannot be stopped safely (applying a batch halfway) says so by not offering it.
 - Each Phase 3 step that adds such an operation adds its progress with it, and a test that the box comes when the operation is made slow.
