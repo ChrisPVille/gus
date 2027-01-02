@@ -501,3 +501,10 @@ A general rule, for what exists and for all that Phase 3 adds:
 - **No password on the server's own machine.** A user who runs GUS under his own account on the machine of `gusd` is who the system says he is: the server takes the account from the Unix socket. On NetBSD the users are regular accounts working interactively. The login by challenge and response is for links by TCP and serial line.
 - **Sharing a document moves the file** into the shelf of the server.
 - **The memory budget on DOS with TCP** is not decided: more testing first (after step L18).
+
+## No account changes over a link (owner, 2027-01-02)
+
+- Everything that changes an account is kept off the links for now: this is where problems tend to appear. Logging in with a password over a link is fine.
+- Deferred to a later phase: changing a password from a client (the PASSWORD message of [phase3/server.md](../phase3/server.md) 2.3), and any change of users, groups or administrators asked for over TCP or a serial line.
+- Until then a password is set and changed at the server's machine, with the `gusd` commands, by an administrator (or by other means outside GUS).
+- What is built of the PASSWORD message (its coding and the functions of the login layer, with their tests) stays in the tree and is not used: `gusd` answers it with an error on every link, and the client has no dialog for it. ADMIN is accepted on the Unix socket of the server's machine only.
