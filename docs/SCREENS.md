@@ -57,9 +57,9 @@ theme blue. The same pictures as SVG lie beside them in `docs/images/screens/`.
 
 <img src="images/screens/calc-export-mono.png" width="49%" alt="Calc: exporting a chart as a picture, mono"> <img src="images/screens/calc-export-colour.png" width="49%" alt="Calc: exporting a chart as a picture, colour">
 
-## Calc: the helper lists functions while a formula is typed
+## Calc: after a pause in a formula the helper lists functions
 
-<img src="images/screens/calc-helper-mono.png" width="49%" alt="Calc: the helper lists functions while a formula is typed, mono"> <img src="images/screens/calc-helper-colour.png" width="49%" alt="Calc: the helper lists functions while a formula is typed, colour">
+<img src="images/screens/calc-helper-mono.png" width="49%" alt="Calc: after a pause in a formula the helper lists functions, mono"> <img src="images/screens/calc-helper-colour.png" width="49%" alt="Calc: after a pause in a formula the helper lists functions, colour">
 
 ## Calc in linear mode, line by line for a screen reader
 

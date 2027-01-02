@@ -402,6 +402,10 @@ Ctrl+K stays free in the other texts, for an Insert Link of theirs (UX-077).
 One key differs by terminal, as it does today: on a VT100 `Esc Down` is Page Down
 in Calc, and not Choose from List, which has `Esc J`.
 
+While a formula is typed, Choose from List opens the helper of the entry line at once
+(functions, names and sheets, or the arguments); without the key it opens after a pause
+of half a second. The key had no other use there: it entered the formula first.
+
 ### Cards
 
 | Command | Modern default | Second key | VT100 / VT220 | Key today (becomes `classic`) | Change |
