@@ -27,6 +27,10 @@
  *   G2_TIME to the nanosecond. Then a session is the same, event for event, however
  *   busy this host is. For emu2, whose program waits in every loop that looks at the
  *   clock; if one does not, the clock goes on once it has computed for STUCK seconds.
+ *   G2_NET=1: for programs that talk to each other over sockets. One that stands still
+ *   goes on when something comes, without its clock moving, and waiting for room in a
+ *   socket takes its time, too. So the rig can let time pass when nobody has anything
+ *   left to do at this moment (vpty.py, Clock.run_net).
  * All of this is for the leader of the session on the terminal; the processes it
  * starts live in the time of this host.
  *
@@ -95,6 +99,10 @@ struct vt {                     /* ns; vpty.py has the same */
     int64_t at;                 /* where it stands, if held */
     int64_t held;
     int64_t pid;                /* the process it is for */
+    /* With G2_NET: */
+    int64_t want;               /* when its wait ends, if nothing comes */
+    int64_t turns;              /* waits that have ended */
+    int64_t ask, said;          /* the rig asks it to look once more; it has */
 };
 #define HIST (1L << 21)
 struct hist {
@@ -112,6 +120,7 @@ static int64_t alarm_every, alarm_at;
 #define TTYS 16
 static int quiet[TTYS];         /* ms that read() waits, by descriptor */
 static int steady;              /* G2_STEADY: vt->at is the time at any moment */
+static int net;                 /* G2_NET */
 static int64_t wall;            /* wall clock of the program - its vt->at */
 static volatile unsigned long waits;
 #define STUCK 2
@@ -242,6 +251,8 @@ static void setup_steady(void)
     steady = 1;
     wall = atol(s) * SEC - vt->at;
     add = atol(s) * SEC - real_ns(CLOCK_REALTIME);
+    if (net)
+        return;                 /* they compute as long as they like */
     signal(SIGVTALRM, look_stuck);
     ((int (*)(__itimer_which_t, const struct itimerval *, struct itimerval *))real("setitimer"))(ITIMER_VIRTUAL, &v, NULL);
 }
@@ -276,6 +287,7 @@ static void setup_vt(void)
             held_fd = fifo(s, "held");
             go_fd = fifo(s, "go");
             vt = v;
+            net = getenv("G2_NET") != NULL;
             setup_steady();
         } else {
             munmap(v, sizeof *v);
@@ -325,6 +337,66 @@ static int has_child(void)
     return n;
 }
 
+/* vpoll() for G2_NET. */
+static int net_poll(struct pollfd *p, nfds_t n, int64_t ns)
+{
+    static int (*f)(struct pollfd *, nfds_t, int);
+    static ssize_t (*w)(int, const void *, size_t);
+    static ssize_t (*rd)(int, void *, size_t);
+    const int64_t end = ns < 0 ? INT64_MAX : vnow() + ns;
+    struct pollfd q[80];
+    int64_t now, asked;
+    char c[64];
+    int r;
+
+    if (f == NULL) {
+        f = REAL(poll);
+        w = REAL(write);
+        rd = REAL(read);
+    }
+    waits++;
+    if (n > 79)
+        _exit(93);
+    for (;;) {
+        /* Read before the look: an answer is about everything sent before it. */
+        asked = __atomic_load_n(&vt->ask, __ATOMIC_SEQ_CST);
+        r = n > 0 ? f(p, n, 0) : 0;
+        now = vnow();
+        if (now < vt->until) {
+            jump(vt->until);            /* the time of all others */
+            continue;
+        }
+        if (r != 0 || now >= end)
+            break;
+        /* Here it stands until the rig lets time pass or something comes. */
+        vt->at = now;
+        vt->want = end;
+        __atomic_store_n(&vt->said, asked, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&vt->held, 1, __ATOMIC_SEQ_CST);
+        if (w(held_fd, "h", 1) < 0 && errno != EAGAIN)
+            _exit(94);
+        memcpy(q, p, n * sizeof *p);
+        q[n].fd = go_fd;
+        q[n].events = POLLIN;
+        r = 0;
+        if (vt->until <= now && vt->ask == asked)
+            r = f(q, n + 1, -1);
+        /* It may move from here on: the rig must not take it for one that stands. */
+        __atomic_store_n(&vt->held, 0, __ATOMIC_SEQ_CST);
+        if (!steady)
+            jump(now);
+        if (r < 0) {
+            r = -1;
+            errno = EINTR;
+            break;
+        }
+        if (r > 0 && q[n].revents != 0)
+            rd(go_fd, c, sizeof c);
+    }
+    __atomic_add_fetch(&vt->turns, 1, __ATOMIC_SEQ_CST);
+    return r;
+}
+
 /* poll() in the program's time. ns < 0: without an end. With n = 0 it is a sleep. */
 static int vpoll(struct pollfd *p, nfds_t n, int64_t ns)
 {
@@ -336,6 +408,8 @@ static int vpoll(struct pollfd *p, nfds_t n, int64_t ns)
     char c[64];
     int r, out = 0;
 
+    if (net && !has_child())
+        return net_poll(p, n, ns);
     if (f == NULL)
         f = REAL(poll);
     waits++;

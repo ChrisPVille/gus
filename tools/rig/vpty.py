@@ -22,6 +22,13 @@ computes, too, and begins at G2_TIME exactly: every run is then the same, event 
 event. Otherwise a few ms of computing, and where in its second this host is, decide
 whether idle work or a tick of the clock comes before a key or after it.
 
+Service is a program without a terminal, as the workgroup server. Programs that talk
+to each other over sockets need G2_NET in their environment (a Service has it): time
+then passes on their Clock only when none of them has anything left to do, and goes on
+to the next moment that one of them waits for. An hour of five users takes as long as
+the programs compute, and is the same each time but for the order in which messages
+come that are sent at the same moment.
+
 VT=0 in the environment: everything in real time, to compare.
 """
 import ctypes, fcntl, mmap, os, pty, select, signal, struct, subprocess, termios, time
@@ -31,7 +38,7 @@ SHIM = os.path.join(HERE, "..", "..", "tests", "gate", "g2shim.c")
 NS = 1000000000
 REAL = os.environ.get("VT") == "0"
 MARK = b"\xfe"                  # in no text, whether UTF-8 or not
-UNTIL, OFF, AT, HELD, PID = range(5)
+UNTIL, OFF, AT, HELD, PID, WANT, TURNS, ASK, SAID = range(9)
 
 
 def shim(build):
@@ -102,6 +109,8 @@ class Clock:
     def run(self, ns, line):
         """Lets all programs run for so long. Returns what one of them wrote."""
         got = b""
+        if any(l.net for l in self.lines):
+            return self.run_net(self.now() + ns, line)
         to = self.now() + ns
         for l in self.lines:
             l.go(to)
@@ -121,9 +130,58 @@ class Clock:
         return got
 
 
+    def run_net(self, to, line=None, done=lambda: False):
+        """The same for programs that talk to each other: until `to`, or until done(),
+        or until the one that is looked at has ended."""
+        got, ask, until = b"", 0, self.now()
+        end = time.monotonic() + PATIENCE
+        while True:
+            live = [l for l in self.lines if l.p.poll() is None]
+            if not live or done() or line is not None and line not in live:
+                break
+            # Each has to say that it has looked and found nothing, while none of the
+            # others did anything.
+            ask += 1
+            turns = [l.get(TURNS) for l in live]
+            number = max(l.get(ASK) for l in live) + 1
+            for l in live:
+                l.put_word(ASK, number)
+                l.wake()
+            quiet = True
+            while quiet and not all(l.get(SAID) >= number and l.get(HELD) or not l.net and l.stands(until) for l in live):
+                fds = [l.held for l in live] + ([line.fd] if line is not None else [])
+                for fd in select.select(fds, [], [], 0.05)[0]:
+                    if line is not None and fd == line.fd:
+                        got += line.read()
+                    else:
+                        os.read(fd, 4096)
+                if any(l.p.poll() is not None for l in live):
+                    quiet = False
+                if time.monotonic() > end:
+                    raise RuntimeError("a program does not come to rest: %s" % [
+                        (l.p.args[:2], [l.get(i) for i in range(9)]) for l in live])
+            if not quiet or any(l.get(TURNS) != t for l, t in zip(live, turns)):
+                continue
+            if until >= to or done():
+                break
+            until = max(until, min([to] + [l.get(WANT) if l.net else to for l in live]))
+            # First for all: what one of them sends then comes at this time.
+            for l in live:
+                l.put_word(UNTIL, until)
+            for l in live:
+                l.wake()
+            end = time.monotonic() + PATIENCE
+        self.at = max(self.at, until)
+        return got
+
+
+PATIENCE = 120                  # seconds of this host for one moment of the programs
+
+
 class Line:
     """A program on a pty of its own."""
     step, quiet = 0.02, 0.15
+    net = False
 
     def __init__(self, argv, cwd, env, rows, clock, build):
         self.fd, self.slave = pty.openpty()
@@ -135,22 +193,27 @@ class Line:
         self.out = self.key = 0.0
         self.m = None
         env = dict(env, LD_PRELOAD=shim(build), **clock.env(not clock.lines))
+        self.timed(env, clock)
+        self.p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=self.slave, stdout=self.slave,
+                                  stderr=self.slave, start_new_session=True, preexec_fn=on_tty)
+        if not REAL:
+            clock.lines.append(self)
+
+    def timed(self, env, clock):
+        """What the shim needs, in env and beside the clock."""
         env["ASAN_OPTIONS"] = ":".join(filter(None, (env.get("ASAN_OPTIONS"), "verify_asan_link_order=0")))
         self.steady = "G2_STEADY" in env
+        self.net = "G2_NET" in env
         self.t0 = clock.now()
         if not REAL:
             clock.n += 1
             self.name = "%s.vt%d" % (clock.work, clock.n)
             with open(self.name, "wb") as f:
-                f.write(struct.pack("<5q", self.t0, self.t0 - time.monotonic_ns(), self.t0, 0, 0))
+                f.write(struct.pack("<9q", self.t0, self.t0 - time.monotonic_ns(), self.t0, 0, 0, 0, 0, 0, 0))
             with open(self.name, "r+b") as f:
                 self.m = mmap.mmap(f.fileno(), 0)
             self.held, self.gofd = (self.fifo(x) for x in ("held", "go"))
             env["G2_VT"] = self.name
-        self.p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=self.slave, stdout=self.slave,
-                                  stderr=self.slave, start_new_session=True, preexec_fn=on_tty)
-        if not REAL:
-            clock.lines.append(self)
 
     def fifo(self, ext):
         path = "%s.%s" % (self.name, ext)
@@ -175,8 +238,14 @@ class Line:
         """So long this host may wait before it looks again, ns."""
         return NS if self.steady else to - self.time()
 
+    def put_word(self, n, value):
+        struct.pack_into("<q", self.m, 8 * n, value)
+
     def go(self, to):
-        struct.pack_into("<q", self.m, 8 * UNTIL, to)
+        self.put_word(UNTIL, to)
+        self.wake()
+
+    def wake(self):
         try:
             os.write(self.gofd, b"g")
         except BlockingIOError:
@@ -291,6 +360,68 @@ class Line:
                 ((self.held, self.gofd) if self.m else ()):
             os.close(fd)
         if self.m:
+            self.m.close()
+            self.m = None
+            for ext in "", ".held", ".go":
+                os.remove(self.name + ext)
+
+
+class Service(Line):
+    """A program without a terminal: a server, or one that tests it. What it writes goes
+    into the file `out`. Its clock stands while it computes and begins with that of the
+    Clock; G2_TIME in env is the wall clock of the first one, in seconds."""
+
+    def __init__(self, argv, cwd, env, clock, build, out):
+        self.vt, self.pace, self.queue, self.m, self.fd = clock, False, b"", None, None
+        env = dict(env, LD_PRELOAD=shim(build), G2_NET="1", **clock.env(not clock.lines))
+        if not REAL:
+            now = clock.now()
+            if not hasattr(clock, "base"):
+                clock.base = int(env.get("G2_TIME") or time.time()) * NS - now
+            env.update(G2_STEADY="1", G2_TIME=str((clock.base + now) // NS))
+        self.timed(env, clock)
+
+        self.out = out
+        with open(out, "ab") as f:
+            self.p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f,
+                                      stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=orphan)
+        if not REAL:
+            clock.lines.append(self)
+
+    def text(self):
+        with open(self.out, "rb") as f:
+            return f.read().decode("utf-8", "replace")
+
+    def pump(self, secs, done=lambda: False):
+        """Lets so much time pass for all on the clock, or until done(). Whether it has
+        not ended."""
+        if REAL:
+            end = time.monotonic() + secs
+            while time.monotonic() < end and self.p.poll() is None and not done():
+                time.sleep(0.005)
+        else:
+            self.vt.run_net(self.vt.now() + int(secs * NS), None,
+                            lambda: self.p.poll() is not None or done())
+        return self.p.poll() is None
+
+    def wait(self, secs):
+        """Until it ends by itself, at most so long. Its exit status, or None."""
+        t = self.vt.now()
+        while self.p.poll() is None and self.vt.now() - t < secs * NS:
+            self.pump(secs)
+        return self.p.poll()
+
+    def signal(self, sig):
+        os.kill(self.p.pid, sig)
+
+    def close(self):
+        self.kill()
+        if self in self.vt.lines:
+            self.vt.now()
+            self.vt.lines.remove(self)
+        if self.m:
+            for fd in self.held, self.gofd:
+                os.close(fd)
             self.m.close()
             self.m = None
             for ext in "", ".held", ".go":

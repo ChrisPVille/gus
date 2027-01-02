@@ -1,0 +1,8 @@
+# The setting "links 2": the third waits until one has gone.
+login 1
+login 2
+raw 3 04000178
+unheard 3 3000
+cut 1
+ended 3 6
+alive 2

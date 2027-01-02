@@ -1,0 +1,37 @@
+# The ways in, and what nobody may do over a link.
+account 0
+alive 0
+login 1
+alive 1
+# A name that the account does not have, a wrong password: the same answer, late.
+wrong 2 ann bad
+wrong 3 nobody pw-nobody
+wrong 4 admin boss2
+# Both are still there.
+alive 0
+alive 1
+many 1 40
+version 2
+# No GUS at all; a frame longer than it may be; a login before HELLO
+raw 3 474554202F0D0A
+ended 3 6
+raw 3 0100FF7F00*20
+ended 3 6
+raw 3 02000105
+ended 3 6
+# After HELLO nothing but the login
+raw 3 010018475553010001A00081E00001010001000100010201780178100003010100
+ended 3 6
+# A password and the users are not changed over a link (owner, 2027-01-02)
+password 0 11
+password 1 11
+alive 0
+# ADMIN: this account administers, as gusd runs under it; 1 to 3 are step L16's
+admin 0 1 11
+admin 1 2 11
+alive 1
+list 0 11
+unknown 0
+# Nobody waits for ever
+silent 4
+alive 0

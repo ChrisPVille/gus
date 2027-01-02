@@ -1,0 +1,90 @@
+# Three people in one text, and what can happen to their links.
+login 0
+login 1
+login 2
+noopen 2 77 3
+noopen 2 1 3
+open 0 one.gw
+# Nothing before CATCHUP, neither way
+login 4
+early 4 one.gw soon
+ended 4 6
+open 1 one.gw
+open 2 one.gw
+write 0 whole
+send 0
+write 1 second
+quiet
+same
+has 2 whole
+has 2 second
+# A part of a message, and then nothing: none of it counts, and he sends it again.
+long 0 1500
+write 0 later
+half 0
+wait 1000
+write 2 meanwhile
+quiet
+has 1 meanwhile
+hasnot 1 later
+hasnot 1 zzz
+back 0
+quiet
+same
+has 1 later
+has 0 meanwhile
+# Nonsense from one: his link ends, the others go on.
+raw 2 300102FFFF
+ended 2 6
+cut 2
+write 1 after
+quiet
+has 0 after
+back 2
+quiet
+same
+# CLOSE, and the same channel again
+close 1
+write 0 closed
+quiet
+cut 1
+back 1
+quiet
+same
+has 1 closed
+# Two CLOSEs that cross
+cross 1 3
+write 1 crossed
+write 0 over
+quiet
+same
+has 0 crossed
+# Who only reads
+login 4
+open 4 one.gw read
+write 4 never
+quiet
+takenback 4 10
+hasnot 0 never
+write 0 read
+quiet
+has 4 read
+same
+cut 4
+# A batch that one of them could not take is refused, and the text is as before.
+login 4 5000
+open 4 one.gw
+long 0 6000
+send 0
+quiet
+takenback 0 9
+same
+write 0 short
+quiet
+has 4 short
+same
+# Without him it may be longer
+cut 4
+long 0 6000
+quiet
+same

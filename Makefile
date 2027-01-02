@@ -1,7 +1,8 @@
 # GUS build: one source tree, three targets.
 #
 #   make host        libraries, tools and the gus program for the build host
-#   make test        unit tests on the host (ASan + UBSan)
+#   make test        unit tests on the host (ASan + UBSan), and test-link
+#   make test-link   the workgroup server gusd and its clients; also test-link-cmmc
 #   make cmmc        static NetBSD/cmmc68 build (m68010)
 #   make test-cmmc   unit tests inside NetBSD on the CMMC-68 emulator
 #   make test-cmmc-nofpu  those that calculate, on one without the FPU card
@@ -48,7 +49,7 @@ export PYTHONDONTWRITEBYTECODE := 1
 $(shell mkdir -p $(B)/tmp)
 export TMPDIR := $(abspath $(B))/tmp
 
-LIBDIRS := $(filter-out src/main src/include src/res,$(wildcard src/*))
+LIBDIRS := $(filter-out src/main src/gusd src/include src/res,$(wildcard src/*))
 INCS := -Isrc/include $(addprefix -I,$(LIBDIRS)) -Itests/unit -I$(B)/gen
 ALLSRC := $(wildcard $(addsuffix /*.c,$(LIBDIRS)))
 GENSRC :=
@@ -103,10 +104,17 @@ $(B)/host/bin/gus: $(MAINSRC) $(B)/host/libgus.a
 $(B)/host/gus: tools/rig/gus.sh $(B)/host/bin/gus
 	@rm -f $@; cp $< $@; chmod +x $@
 
-HOSTBINS := $(if $(MAINSRC),$(B)/host/gus)
+# The workgroup server (docs/phase3/server.md): a program of its own, not for DOS.
+GUSDSRC := $(wildcard src/gusd/*.c)
+$(B)/host/gusd: $(GUSDSRC) $(HDRS) $(B)/host/libgus.a
+	@mkdir -p $(dir $@)
+	$(HCC) $(HSTD) $(HCFLAGS) -Isrc/gusd -o $@ $(GUSDSRC) $(B)/host/libgus.a
+
+HOSTBINS := $(if $(MAINSRC),$(B)/host/gus) $(B)/host/gusd
 host: $(B)/host/libgus.a $(HOSTBINS)
-test: $(addprefix $(B)/host/tests/,$(TESTS)) $(HOSTBINS)
+test: $(addprefix $(B)/host/tests/,$(TESTS)) $(HOSTBINS) $(B)/host/linkbot
 	@tools/rig/hostrun.sh $(B)/host $(TESTS)
+	@python3 tests/link/link.py host $(B)
 
 # ------------------------------------------------------------------ cmmc
 MCC := $(NBTOOLS)/m68010--netbsdelf-gcc
@@ -165,7 +173,10 @@ $(B)/cmmc/bench/%: tests/bench/%.c $(B)/cmmc/libgus.a
 $(B)/cmmc/gus: $(MAINSRC) $(B)/cmmc/libgus.a $(MORDER)
 	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -Wl,--section-ordering-file=$(MORDER) -o $@ $(MAINSRC) $(B)/cmmc/libgus.a
 
-CMMCBINS := $(if $(MAINSRC),$(B)/cmmc/gus)
+$(B)/cmmc/gusd: $(GUSDSRC) $(HDRS) $(B)/cmmc/libgus.a
+	$(MCC) -std=c89 $(MCFLAGS) -Isrc/gusd $(MLDFLAGS) -o $@ $(GUSDSRC) $(B)/cmmc/libgus.a
+
+CMMCBINS := $(if $(MAINSRC),$(B)/cmmc/gus) $(B)/cmmc/gusd
 cmmc: $(B)/cmmc/libgus.a $(CMMCBINS)
 test-cmmc: $(addprefix $(B)/cmmc/tests/,$(TESTS)) $(CMMCBINS)
 	@tools/rig/cmmcrun.sh $(B)/cmmc $(TESTS)
@@ -274,6 +285,22 @@ xf-hand: $(B)/host/xfrec
 	@python3 tools/xfsess.py hand -x $< tests/data/xf $(NAMES)
 xf-record: $(B)/host/xfrec
 	@python3 tools/xfsess.py record -x $< $(RUN) tests/data/xf/$(NAME).gxs "$(FOR)"
+
+# ------------------------------------------------------------------ link
+# The workgroup server and clients without a screen (docs/phase3/server.md, 8.2).
+# ARGS="fuzz" for a part of it, ARGS="-v" for what gusd logs. test-link-cmmc: one
+# session of each type inside NetBSD on the CMMC-68 emulator.
+.PHONY: test-link test-link-cmmc
+BOTSRC := tests/link/linkbot.c
+BOTDEP := $(BOTSRC) $(HDRS) tests/unit/t_xffuzz.c
+$(B)/host/linkbot: $(BOTDEP) $(B)/host/libgus.a
+	$(HCC) $(HSTD) $(HCFLAGS) -Wno-missing-prototypes -o $@ $(BOTSRC) $(B)/host/libgus.a
+$(B)/cmmc/linkbot: $(BOTDEP) $(B)/cmmc/libgus.a
+	$(MCC) -std=c89 $(MCFLAGS) $(MLDFLAGS) -o $@ $(BOTSRC) $(B)/cmmc/libgus.a
+test-link: $(B)/host/gusd $(B)/host/linkbot $(B)/host/gus
+	@python3 tests/link/link.py host $(B) $(ARGS)
+test-link-cmmc: $(B)/cmmc/gusd $(B)/cmmc/linkbot $(B)/host/linkbot
+	@python3 tests/link/link.py cmmc $(B) $(ARGS)
 
 # ----------------------------------------------------------------- smoke
 .PHONY: smoke smoke-cmmc smoke-dos room-dos

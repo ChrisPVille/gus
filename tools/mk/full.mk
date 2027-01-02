@@ -19,7 +19,7 @@ FULLSRC := $(filter $(addprefix %/,$(addsuffix .c,$(FULLONLY))),$(ALLSRC))
 # Tests that are only about them do not run on DOS. In the others what needs them is
 # within #ifdef GUS_FULL.
 FULLTESTS := t_findix t_wr_merge t_wr_link t_wr_book t_wr_thes t_wr_style t_calc_imp \
-	t_gus_links t_desk_pack t_admin
+	t_gus_links t_desk_pack t_admin t_gusd
 # All modules in one program without overlays do not fit into the memory of DOS.
 FULLTESTS += t_tell
 DOSTESTS = $(filter-out $(FULLTESTS),$(TESTS))
