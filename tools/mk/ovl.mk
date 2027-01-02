@@ -66,7 +66,7 @@ OVL := \
 	caarr castat camore catool+calink caxtab+caxtabui cagoal cagoalui ca123 \
 	caimp+caimpwk+caexpwk+caimpsy+caexpsy+caimpdb+caimpsc \
 	carule+cahide catest+cafunc cahist canote cafilt cavers \
-	cafile casave cacsv caedit caop caxf cabook castore cacalc cakind cafhelp \
+	cafile casave cacsv caedit caop+cabook caxf+cabare castore cacalc cakind cafhelp \
 	fmcomp fmcode+fmtext fmx fmfunc fmfmt fmdate fmdec fmdep \
 	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
 	fmmore+ffsub fmarr ffarr+ffpair ffmany ffmore ffday \

@@ -19,6 +19,14 @@ int ca_cell_put(CaBook *b, const FmCell *at, const CaCell *c);
  * GE_OK. GE_VERSION: the formulas are of another version of GUS. */
 int ca_op_each(const u8 *op, u16 n,
                int (*fn)(void *ctx, const FmCell *at, CaCell *c), void *ctx);
+
+/* ---- cabare.c ---- */
+int ca_op_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
+/* A bare operation with what is before in this workbook. *outlen may become 0:
+ * it does nothing. */
+int ca_bare_full(CaBook *b, const u8 *op, u16 n, u8 *out, u16 cap,
+                 u16 *outlen);
+int ca_bare_apply(CaBook *b, const u8 *op, u16 n);
 /* A CO_CELLS or CO_COLS operation as it lies there: its looks are found, but
  * nothing is looked up in a workbook. */
 typedef struct CaRaw {

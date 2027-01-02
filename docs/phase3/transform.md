@@ -892,7 +892,7 @@ Sizes are guesses from files of similar content.
 | File | Holds | Size, guess | Section in `tools/mk/ovl.mk` |
 |---|---|---|---|
 | `src/text/txxf.c` | Text transform, `tx_op_bare` | 4 KB | With `txop`: a REMOTE for a text arrives while the editor's sections are loaded |
-| `src/calc/caxf.c` | Grid transform | 5 KB | With `caop`, not with `caop_h`: it is not needed for a key |
+| `src/calc/caxf.c`, `cabare.c` | Grid transform, checksum, grants; the bare forms | 12.9 KB, measured | One section of their own. With `caop` they made every opened workbook push other sections out of the area: 52 to 54 loads for the Calc part of `make smoke-dos` and not 50 |
 | `src/rec/recxf.c` | Record transform | 1.5 KB | With `recop` |
 | `src/doc/docxf.c` | `lists()`, `DocLink`, the events of 3.3, the undo list | 5 KB | A section of its own. The three functions that run for a typed key (append to `own`, append `U`, send) go into `tools/mk/ovl.hot` |
 | `src/doc/docsync.c` | Restart (3.5), resync (3.6), the merge driver (8) | 4 KB | A section of its own; never needed for a key |
@@ -1240,7 +1240,7 @@ and 7 after their even neighbours.
 | 3 | Text: keyed components, range moving with `kind_of`, the rule of 1.5.4 point 3; the text checksum by style names; style names on the way in and out | `txxf.c`, `txdoc.c` | `t_txxf.c` grows: comments, suggestions, properties, two numberings of styles | all three |
 | 4 | Records: grants in `recset.c` (`rec_grant`), the transform | `src/rec/recxf.c`, `recset.c` | `t_recxf.c`: table by hand, random pairs | all three |
 | 5 | Records: checksum; notes with lost values | `recxf.c` | as above | all three |
-| 6 | Calc: the bare form and `op_complete`; `DOC_DERIVED` on fix-ups in `caedit.c`; a test that formula code is the same bytes on the three targets | `src/calc/caop.c`, `caedit.c` | `t_calc_ops.c` grows; all Calc tests still pass | all three |
+| 6 | Calc: the bare form and `op_complete`; `DOC_DERIVED` on fix-ups in `caedit.c`; a test that formula code is the same bytes on the three targets | `src/calc/cabare.c`, `caop.c`, `caedit.c` | `t_calc_ops.c` grows; all Calc tests still pass | all three |
 | 7 | Calc: `ca_prop_addressed`; the transform; checksum; grants for sheets, names, numbered keys | `src/calc/caxf.c` | `t_caxf.c`: table by hand; random pairs of editor-made steps | all three |
 | 8 | `DocLink`: the events of 3.3, the server's side of 3.4 as a function the test calls, the undo and redo lists, journal version 4, resync | `docxf.c`, `docjrnl.c`, `docs/formats/gj.md` | `t_xffuzz.c` with the checks of 6.3, text first, then records, then grid; `make fuzz` | host; reduced run on both targets |
 | 9 | The map of changes | `src/text/txmap.c` | `t_txmap.c`: random operations against one-by-one application; overflow | all three |
