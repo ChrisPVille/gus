@@ -540,6 +540,9 @@ int os_srv_background(void);
  * can be gone through by all (a socket in it reached), but not listed. */
 void os_srv_private(void);
 int os_srv_searchable(const char *dir);
+/* Forces to the disk which names a directory has: a file that was renamed has its new
+ * name after a power failure, too. */
+int os_srv_dir_sync(const char *dir);
 u32 os_srv_uid(void);       /* the account this program runs under */
 /* A line from standard input, without showing it if that is a terminal. Its length,
  * GE_EOF, or GE_TOOBIG. */

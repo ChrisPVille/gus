@@ -203,6 +203,9 @@ int gd_serve(int shown)
 
     gd_log_open(shown);
     ca_func_add();                      /* fm_code_version() counts it */
+    /* No journal is made shorter when its document is closed: .gx and what clients
+     * can still ask for need it (step L8). */
+    doc_history_policy(0xFFFFFFFFUL, NULL);
     signals = os_srv_signals();
     rc = signals < 0 ? signals : gd_library();
     if (rc != GE_OK)
@@ -238,7 +241,6 @@ int gd_serve(int shown)
     }
     if (rc == GE_OK) {
         gd_log("stopping");
-        gd_docs_keep();
         part();
     }
     listen_end();

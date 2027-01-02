@@ -1013,6 +1013,13 @@ int doc_save(Doc *d)
             jrc = doc_put_state(d, JR_SNAPSHOT, &id, 0, 0);
         if (jrc == GE_OK)
             jrc = jr_sync(&d->j);
+        /* For a server it is the other way round: with a file that the journal does
+         * not know all copies of the clients would be unknown, and the journal has
+         * all that the old file lacks. */
+        if (jrc != GE_OK && d->served) {
+            (void)os_remove(tmp);
+            return jrc;
+        }
     }
     if (rc == GE_OK)
         rc = doc_replace(tmp, d->path, d->jpath, d->back);

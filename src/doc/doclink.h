@@ -185,6 +185,27 @@ typedef struct DocSrvHost {
  * after that. */
 int doc_srv_open(DocSrv **out, Doc *d, const DocSrvHost *host, void *ctx,
                  u32 rev);
+/* What is known of a client from before, by his number. */
+typedef struct DocSrvSlot {
+    const char *name;           /* NULL: nobody has this number */
+    u32 seq, rev;               /* his last batch that was taken, as far as it was
+                                 * noted: the journal can have later ones */
+    u32 since;                  /* the revision at which he got the number: batches up
+                                 * to there are of somebody who had it before */
+} DocSrvSlot;
+/* The same for a document that was served before: what is known comes back from its
+ * journal, from offset from_off on, where revision from_rev begins, or the numbering
+ * with from_rev: a place that doc_srv_places() or doc_srv_off() has told, and not later than
+ * the state that slot has. A batch that is not complete there is taken back; else nothing is
+ * written. GE_FORMAT: that is no such place, or there are changes that no client has
+ * made; nothing was changed. */
+int doc_srv_resume(DocSrv **out, Doc *d, const DocSrvHost *host, void *ctx,
+                   u32 from_rev, u32 from_off, const DocSrvSlot *slot, int nslots);
+/* Reads the journal once and tells where the numbering begins (rev 0) and where each
+ * revision does that is a multiple of `every`. After another rev 0 only what follows
+ * counts. */
+int doc_srv_places(Doc *d, u16 every, int (*tell)(void *ctx, u32 rev, u32 off),
+                   void *ctx);
 /* Less than DOC_SRV_BACK and DOC_SRV_MEM: how many batches a client may be behind
  * (1 to DOC_SRV_BACK), and how many bytes of them are kept in memory; the others
  * are read from the journal. Before anybody joins. */
@@ -194,6 +215,8 @@ void doc_srv_close(DocSrv *s);          /* not the document */
  * REMOTEs from now on. Returns the number, or GE_TOOBIG. */
 int doc_srv_join(DocSrv *s, int c, const char *name);
 void doc_srv_leave(DocSrv *s, int c);   /* his line is gone */
+/* His number is free for somebody else. */
+void doc_srv_forget(DocSrv *s, int c);
 /* OP or CATCHUP from him. Everything is answered with messages; an error means
  * that the document is not to be served any more. */
 int doc_srv_msg(DocSrv *s, int c, const DocMsg *m);
@@ -201,6 +224,19 @@ int doc_srv_msg(DocSrv *s, int c, const DocMsg *m);
 void doc_srv_check(DocSrv *s);
 u32 doc_srv_rev(const DocSrv *s);
 u32 doc_srv_seq(const DocSrv *s, int c);    /* his last batch that was taken */
+/* The other numbers of DocSrvSlot. */
+void doc_srv_slot(const DocSrv *s, int c, DocSrvSlot *slot);
+/* Who has an older revision than this cannot catch up. */
+u32 doc_srv_oldest(const DocSrv *s);
+/* Where revision rev begins in the journal, or the numbering if it is the one that was
+ * there then; 0: that is not known (any more). */
+u32 doc_srv_off(const DocSrv *s, u32 rev);
+/* Where the next one will begin. */
+u32 doc_srv_end(const DocSrv *s);
+/* The revision that the saved file is. GE_NOTFOUND: older than doc_srv_oldest(). */
+int doc_srv_filed(const DocSrv *s, u32 *rev);
+/* How far a file is that is being written in steps, in bytes; of: about. */
+void doc_srv_saving(const DocSrv *s, u32 *done, u32 *of);
 
 /* ================= for the files of gusdoc ================= */
 

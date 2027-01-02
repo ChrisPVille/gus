@@ -220,6 +220,19 @@ static void no_version(GdLink *l)
     gd_bye(l, GE_VERSION, s);
 }
 
+/* It gets into a line of .gm, as one word. */
+static void machine(GdLink *l, const LkStr *name)
+{
+    u16 i;
+
+    for (i = 0; i < name->n && i < GD_MACHINE; i++)
+        l->machine[i] = name->p[i] > ' ' && name->p[i] != 0x7F ? (char)name->p[i]
+                                                               : '_';
+    l->machine[i] = '\0';
+    if (i == 0)
+        (void)gus_strlcpy(l->machine, "-", sizeof l->machine);
+}
+
 /* p, n: the payload as it came. */
 static void hello(GdLink *l, const LkHelloC *h, const u8 *p, u16 n)
 {
@@ -267,6 +280,7 @@ static void hello(GdLink *l, const LkHelloC *h, const u8 *p, u16 n)
     l->nserver = ns;
     l->login = s->login;
     l->formula = h->formula;
+    machine(l, &h->machine);
     gd_send(l, &m, NULL);               /* in frames of 256 still */
     l->frame = (u16)s->frame;
     l->message = (u16)s->message;

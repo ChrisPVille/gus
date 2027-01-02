@@ -563,7 +563,9 @@ static void doc(Io *c, int kind, LkDoc *d)
         upto(c, &d->form, 0, 2);
         break;
     case LK_REMOTE:
-        slot(c, &d->slot);
+        /* NOBODY: who made it has lost his number to somebody else. */
+        byte(c, &d->slot);
+        must(c, d->slot < DOC_SRV_CLIENTS || d->slot == LK_NOBODY);
         num(c, &d->seq);
         list(c, &d->ops);
         list(c, &d->names);
