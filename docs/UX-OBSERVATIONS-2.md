@@ -479,6 +479,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Use the underline attribute for underline on terminals that have it.  
 **Recommendation:** Do now · small · Give underlined text another look than italic: text_fg[] in src/tui/tui_theme.c has P(14,1) for both in the blue theme. Use a second pair that passes t_tui_color, and on terminals of the xterm class send the real underline too (src/tui/scr_tty.c). On DOS the colour alone does it, which solves UX2-147.  
+**Done:** test_under (t_tui_color, t_scr_tty) · Underlined text is grey on black in the blue theme, italic stays yellow on blue; on an xterm, screen, tmux or rxvt underlined text has a real line under it as well. The theme dark had two colours already.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -602,6 +603,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Put "n Next  p Previous  Arrows Move  Esc Back" on the last line.  
 **Recommendation:** Do now · small · Put the keys on the last line of the preview: "n Next  p Previous  Arrows Move  Esc Back" (src/write/wrprev.c, src/res/write.grc; on a VT100 Esc is pressed twice). A page as wide as its print stays wider than 80 columns; that is what the preview is for.  
+**Done:** write_preview_vt100 · The last line says "F1 Help  n Next  p Previous  Arrows Move  Esc Back".  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -629,6 +631,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected "There is no printer nosuchq". Got, after two seconds, "Cannot print letter2.gw: reading or writing failed". (I did not print to the real default queue of this machine.)  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Name the printer in the message: "Cannot print on nosuchq: ...". The spooler ends with an error, and GUS turns it into the general "reading or writing failed" (src/os/os_unix.c, src/app/appprint.c). GUS cannot know that there is no such printer, only that the spooler refused.  
+**Done:** test_spooler (t_appprint) · "Cannot print letter2.gw on nosuchq: the spooler refused" (the document is named as well, since several can wait in the queue). Without a printer given: "Cannot print letter2.gw: the spooler refused".  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -807,6 +810,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** "Enter the letter of a column in the range." I looked at the first field, which held a valid "A", and did not understand. Unclear how I got there exactly: the focus in this dialog is hard to follow. Needs a second look by a human.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · The refused field is a "then by" that holds a blank: Space was typed into it. sort_proc() in src/calc/cadlg.c goes to that field but takes the blank for a letter. Skip fields that hold only blanks, and name the field in the message. The focus is right already.  
+**Done:** test_sort_fields (t_calc_ui) · Fields with blanks only are passed over, and the message names the field: In "then by (second)" enter the letter of a column in the range. The dialog of subtotals has the same.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -826,6 +830,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected the list to be what I selected. A total row straight under the data is common.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Confirmed: A1:B4 was selected, and row 5 was filtered and hidden as well. ca_filter_apply() in src/calc/cahide.c adds filled rows below, which is meant for rows that are typed later. Do not add those that were there when the user made the selection himself. It hides a row he had left out.  
+**Done:** test_filter_sel (t_calc_rui) · If the user selected the list and the row right below was filled, the list does not grow downwards, now or with Filter Again; the sheet keeps that as %filterend 1. Else rows typed below later belong to it as before.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -884,6 +889,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Put "Type the title, Enter for bullets, F6 shows the slide" on the last line while the deck is empty.  
 **Recommendation:** Do now · small · While the deck is empty, say "Type the title, Enter for bullets" on the last line with the keys (STR_SH_HINT, shown in src/show/shwin.c). Text on the slide itself would need to be told from the user's own.  
+**Done:** test_outline (t_show) · While the deck is empty: "Type the title, Enter for bullets  F1 Help  F6 Slide  F9 List"; slide and layout are left out to make room.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1025,6 +1031,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected "Saved Tank quotes" or "Notes are saved by themselves". Got on the last line: "Saved %s".  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Confirmed today: "Saved %s". The title is not handed to STR_NT_SAVED (src/notes/ntcmd.c, src/res/notes.grc). Say "Saved Tank quotes".  
+**Done:** test_wheel (t_notes) · "Saved Tank quotes".  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1133,6 +1140,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24 and 132x43  
 **Suggestion:** Explain the signs once, on the last line or in the View menu.  
 **Recommendation:** Do now · small · The main part is done: on small screens the month now shows how full each day is, and the events of the chosen day with hours and titles in a strip below (05ff243; t_cal_tty, test_strip). Left: say in src/res/help/cal.txt what the sign before an event means. It is the mark of its calendar: * for your own, else its first letter unless you chose another (src/cal/clindex.c). The help explains * as today only.  
+**Done:** src/res/help/cal.txt · The help explains the mark of the calendar before an event, the hour after it, and where to change the mark.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1143,6 +1151,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Terminal:** colour xterm 80x24, UTF-8  
 **Suggestion:** Keep a reminder up until it is acknowledged (this is the case where a modal box is right, compare UX2-007).  
 **Recommendation:** Do now · small · A reminder stays on the last line until a key is pressed after it could be read. tui_status_hold() keeps it 2 seconds only; the message about unknown characters (1dabc98) stays until a key already. The change is in ring() (src/app/appremind.c) and src/tui/tui_stat.c. No box: it would swallow what is being typed (UX2-007).  
+**Done:** test_stay (t_tui_loop), test_remind (t_cal_io) · A reminder stays until a key that comes after two seconds at least and after a pause of a second in the typing; that key does what it always does. Typing on, an open menu and time do not take it away. Over a dialog it takes the place of the keys on the last line; in an open menu it waits until that is closed. After another message it comes again, and several come one after the other, in any program.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1268,6 +1277,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** "Connections:  This machine" and at the bottom "2 not shown: the line is not there on this computer". It means that two connections are left out because this computer lacks their serial line. "2 connections are not shown: ..." would be clear. No real serial line was available, so dialling, transfers and scripts were not tried.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Say "2 connections are not shown: this computer does not have their lines" (STR_TM_HIDDEN, src/res/term.grc).  
+**Done:** tm_list_vt100, test_hidden (t_term) · "2 connections are not shown: this computer does not have their lines", and "1 connection is not shown ... its line"; the dialog is 7 columns wider for it.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1480,6 +1490,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected the word selected. Got the cursor in the word, last line without a range.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · A double click selects the word. The kit tells of a double click already (tui_twice, src/tui/tui_win.c), and the editor can move and select by words; ed_mouse() in src/edit/edmove.c must ask for it. The triple click can wait.  
+**Done:** test_word (t_ed_edit) · A double click selects the word, without the blanks behind it, in Write, Show, Notes and the fields of records. Dragging on from it selects by character. A triple click is left for later.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1489,6 +1500,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected the text to scroll and the cursor to stay where it was (or at least to stay in view only when it must). Got the letter typed fifteen lines further down.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Let the wheel move the view and leave the cursor. ed_scroll() in src/edit/edrows.c does this already, and the last line can tell of a cursor off the screen (t_wr, test_fields_away). Take the wheel in ed_mouse() before the kit turns it into three arrow keys (src/tui/tui_win.c). Today typing goes to another place than meant.  
+**Done:** test_wheel (t_ed_edit, t_notes), test_wheel (t_tui_win) · The wheel moves the view by three lines and the scroll bar by one or a page; the cursor stays in the text and is shown again by the next key.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1498,6 +1510,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Expected scrolling and EDIT. Got no change; the last line stayed "READY". Click, drag over a range, and clicks on the column letter or row number (which select the column or row) do work.  
 **Terminal:** colour xterm 80x24, UTF-8  
 **Recommendation:** Do now · small · Three repairs in mouse() in src/calc/cawin.c: it swallows the wheel and does nothing with it, and it does not ask tui_twice. Wheel: move the view. Double click: F2. The arrows of the scroll bar should follow from the same repair; this was not tried again.  
+**Done:** test_mouse (t_calc_ui), test_wheel (t_tui_win) · The wheel moves the view, a double click edits the cell like F2. The arrow at the lower end of the scroll bar did nothing in any window that fills the screen: it was taken for the corner that sizes the window.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 
@@ -1546,6 +1559,7 @@ Also: UX2-013, UX2-015, UX2-019, UX2-010, UX2-129, UX2-161.
 **Expected / got:** Both words in the same colour.  
 **Terminal:** DOS edition under emu2, 80x25  
 **Recommendation:** Do now · small · The same repair as UX2-036: another pair of colours for underlined text in src/tui/tui_theme.c. In colour text mode a PC has no underline, so the colour must do it.  
+**Done:** test_under (t_tui_color, runs on DOS) · The same colours on DOS: underlined is grey on black (white if bold), italic yellow on blue. In the theme mono on a colour screen both are still white on black.  
 - [ ] Accept  - [ ] Reject  - [ ] Already known  - [ ] Do now  - [ ] Later
 **Owner's note:**
 

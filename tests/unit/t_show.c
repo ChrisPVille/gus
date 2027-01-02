@@ -142,6 +142,16 @@ static void test_outline(void)
     CHECK_EQ(app_new("show"), GE_OK);
     wt_drain();
     CHECK_STR(st_styles(), "slide-title ");
+    /* Nothing in it yet: how to begin, in place of the fields (UX2-079). */
+    CHECK_STR(tk_row(24), " Type the title, Enter for bullets  F1 Help  F6 Slide"
+              "  F9 List    INS");
+    wt_type("P");
+    st_rest();
+    CHECK(strstr(tk_row(24), "F1 Help  F6 Slide") == tk_row(24) + 1);
+    CHECK(dt_sees("Slide 1/1"));
+    tk_type(SK_BKSP);
+    st_rest();
+    CHECK(dt_sees("Type the title"));
     /* Enter: from the title to the text, from an empty item to a slide. */
     wt_type("Pumps\nfor all");
     CHECK_STR(st_styles(), "slide-title p ");

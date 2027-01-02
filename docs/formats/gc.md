@@ -112,11 +112,12 @@ read last, as values. It has `%link path=FILE read=N file=M`
 (N: when it was read, M: the time of the file, both in seconds) and is protected. It goes when no formula
 needs it. The name has at most 31 characters, like that of every sheet.
 
-Three more lines are about rows:
+Four more lines are about rows:
 
 | Line | |
 |---|---|
 | `%filter RANGE` | the list that is filtered; its first row has titles |
+| `%filterend 1` | the filled rows right below that range, such as a total, are not part of the list: the user has selected it without them. Else rows that are added below belong to it when it is filtered again |
 | `%hideK ROWS` | rows that the filter hides, such as `3-17 20 25-512`. K, 0 to 15: rows 512 K + 1 to 512 K + 512 |
 | `%foldK ROWS` | rows of groups that are folded, in the same way |
 

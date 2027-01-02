@@ -356,7 +356,8 @@ static void fill(TuiDlg *d, View *v, int want)
         tui_dlg_set_sel(d, ID_TM_LIST, row);
     buf[0] = 0;
     if (hidden > 0)
-        gus_fmt(buf, sizeof buf, tui_str(STR_TM_HIDDEN), (unsigned)hidden);
+        gus_fmt(buf, sizeof buf, tui_str(hidden == 1 ? STR_TM_HIDDEN1
+                                                : STR_TM_HIDDEN), (unsigned)hidden);
     tui_dlg_set_text(d, ID_TM_NOTE, buf);
 }
 

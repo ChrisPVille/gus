@@ -245,7 +245,8 @@ void ed_tag_paint(EdLine *l, u16 attr, int flags);
 
 /* edmove.c */
 int ed_move_command(EdView *v, u16 cmd);
-void ed_mouse(EdView *v, const TuiEvent *ev);
+/* TUI_EV_MOUSE and TUI_EV_SCROLL. */
+int ed_mouse(EdView *v, const TuiEvent *ev);
 
 /* edtext.c */
 int ed_can_edit(EdView *v);             /* says so if not */

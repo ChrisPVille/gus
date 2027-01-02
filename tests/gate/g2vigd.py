@@ -105,7 +105,7 @@ def _(w):
     s = w.s
     s.wait("GUS Desk", what=False, secs=120)
     s.wait("Reminder: Order the wood", what=False, secs=60)
-    s.settle()
+    w.reminded("Order the wood", "Down")
     w.new("Write", "INS")
     s.type("Dear neighbour, we build a fence")
     s.wait(lambda scr: "Reminder: Buy" in scr.row(scr.rows - 1), what=False, secs=120)
@@ -113,6 +113,7 @@ def _(w):
     need(-20 < late < 60, "the reminder came %d s after 8:30" % late)
     s.type(" next week.")
     s.wait("fence next week.")
+    w.reminded("Buy stamps", "End")
     s.palette("desk.notices")
     s.wait("Notifications", "Order the wood", "Buy stamps")
     s.settle()

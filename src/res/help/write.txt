@@ -48,6 +48,10 @@ INS or OVR says whether typing inserts or overtypes; REC stands there while a [[
 
 Where the screen is narrow, what matters least is left out. The page is known some seconds after you stop typing. A message goes by itself after some seconds; one that says why something cannot be done stays until you press a key.
 
+THE MOUSE
+
+A click puts the cursor there, and dragging selects. A double click selects the word. The wheel and the scroll bar move what you see and leave the cursor where it is: the next key shows it again.
+
 SEVERAL WINDOWS
 
 @for view.newwindow

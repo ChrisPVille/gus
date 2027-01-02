@@ -7,17 +7,21 @@
  *
  * A line has a number, the module, the text. In <config>/remind the number is
  * a minute (since 1970, in local time): the session looks at the clock, shows
- * what is due and takes it out. In <config>/agenda it is a day, and the text
- * begins with the id of what it stands for: Desk's home window shows them. */
+ * what is due and takes it out. It stays on the last line until the user has had
+ * time to read it, whatever he does and wherever he is: see tui_status_stay().
+ * In <config>/agenda it is a day, and the text begins with the id of what it
+ * stands for: Desk's home window shows them. */
 #include "gus.h"
 #include "guscore.h"
 #include "gusmem.h"
 #include "gusos.h"
+#include "tui_int.h"
 #include "app_int.h"
 #include <string.h>
 
 #define LOOK_MS 5000            /* between looks at the clock */
 #define FILE_MAX 12000U
+#define UNREAD_MAX 4000U
 #define TOO_OLD 2880            /* minutes: not worth telling any more */
 #define NEVER 0x7FFFFFFFL
 #define ALWAYS (-NEVER)
@@ -28,6 +32,7 @@ static i32 told;                /* those up to this minute were shown */
 static u32 looked;
 static u32 ring_at;             /* the full minute it waits for, if waiting */
 static u8 waiting;
+static char *unread;            /* a line each, the first is shown; or NULL */
 static const char REMIND[] = "remind", AGENDA[] = "agenda";
 static u16 agenda_no;           /* counts its changes */
 
@@ -264,6 +269,67 @@ int app_agenda_each(const char *source, i32 to, AppAgendaFn fn, void *ctx)
 
 /* ================= the clock ================= */
 
+static void show_first(void)
+{
+    char buf[100];
+    u16 n;
+
+    for (n = 0; unread[n] != '\n' && n + 1U < sizeof buf; n++)
+        buf[n] = unread[n];
+    buf[n] = 0;
+    tui_status_msg(buf);
+    tui_status_stay();
+}
+
+/* One more that is due. If there is no room it is in the notification centre
+ * only. */
+static void add_unread(const char *text)
+{
+    const u16 was = (u16)(unread != NULL ? strlen(unread) : 0);
+    const u16 n = (u16)strlen(text);
+    char *s;
+
+    app_note_keep(text);
+    s = was + n > UNREAD_MAX ? NULL : (char *)mem_palloc((u16)(was + n + 2));
+    if (s == NULL) {
+        if (was == 0)
+            tui_status_msg(text);
+        return;
+    }
+    if (was)
+        memcpy(s, unread, was);
+    memcpy(s + was, text, n);
+    strcpy(s + was + n, "\n");
+    mem_pfree(unread);
+    unread = s;
+    if (was == 0)
+        show_first();
+}
+
+/* The next one when the first has been read, or the first again when another
+ * message had taken its place. */
+static void look_unread(void)
+{
+    char *s;
+
+    if (tui_stays == TUI_STAY_ON)
+        return;
+    if (tui_stays == TUI_STAY_READ) {
+        tui_stays = TUI_STAY_OFF;
+        s = line_end(unread);
+        memmove(unread, s, strlen(s) + 1);
+        if (*unread == 0) {
+            mem_pfree(unread);
+            unread = NULL;
+            return;
+        }
+    }
+    if (tui_quiet() && !tui_status_said())
+        show_first();
+    else
+        tui_idle_in(1000);
+}
+
 /* Shows what is due and takes it out of the file. */
 static void ring(i32 now)
 {
@@ -286,7 +352,7 @@ static void ring(i32 now)
                     e[-1] = 0;
                 else
                     *e = 0;
-                app_notify(text + 1);
+                add_unread(text + 1);
                 e[-1] = last;
                 *e = after;
                 rung = 1;
@@ -311,6 +377,8 @@ void app_remind_look(void)
     char *s;
     i32 now;
 
+    if (unread != NULL)
+        look_unread();
     if (loaded && t - looked < LOOK_MS) {
         /* Somebody else's earlier wish has taken the place of this one. */
         if (waiting && (i32)(ring_at - t) > 0) {
@@ -348,4 +416,6 @@ void app_remind_reset(void)
     next = NEVER;
     told = 0;
     waiting = 0;
+    mem_pfree(unread);
+    unread = NULL;
 }

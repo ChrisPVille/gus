@@ -570,6 +570,10 @@ static int event(TuiWin *win, const TuiEvent *ev)
     case TUI_EV_MOUSE:
         click(n, ev);
         return 1;
+    case TUI_EV_SCROLL:
+        if (n->outline)
+            return 0;
+        break;
     case TUI_EV_LINE:
         line(n, ev->key);
         return 0;

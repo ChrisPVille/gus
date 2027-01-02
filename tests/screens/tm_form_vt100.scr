@@ -5,23 +5,23 @@ text
 |  File  Line  View  Window  Help                                                |
 |----------------------------------- Terminal -----------------------------------|
 |                                                                                |
-|       +-+------------------------ Connection ------------------------+-+       |
-|       | |                                                            | |       |
-|       | |  Name:                                                     | |       |
-|       | |  Line:                                                     | |       |
-|       | |                                                            | |       |
-|       | |  Speed:        9600       v    Format:      8N1      v     | |       |
-|       | |  Flow control: XON/XOFF   v    [ ] Local echo              | |       |
-|       | |                [ ] Backspace key sends Ctrl+H              | |       |
-|       | |                                                            | |       |
-|       | | + Modem -------------------------------------------------+ | |       |
-|       | | | [ ] There is a modem on this line                      | | |       |
-|       | | | Prepare:                                               | | |       |
-|       | | | Number:                                                | | |       |
-|       | | +--------------------------------------------------------+ | |       |
-|       | |                  <<  OK  >>    < Cancel >                  | |       |
-|       | |                                                            | |       |
-|       +-+------------------------------------------------------------+-+       |
+|   +-----+------------------------ Connection ------------------------+----+    |
+|   | Conn|                                                            |    |    |
+|   |  Thi|  Name:                                                     |    |    |
+|   |  Ser|  Line:                                                     |    |    |
+|   |     |                                                            |    |    |
+|   |     |  Speed:        9600       v    Format:      8N1      v     |    |    |
+|   |     |  Flow control: XON/XOFF   v    [ ] Local echo              |    |    |
+|   |     |                [ ] Backspace key sends Ctrl+H              |    |    |
+|   |     |                                                            |    |    |
+|   |     | + Modem -------------------------------------------------+ |    |    |
+|   |     | | [ ] There is a modem on this line                      | |    |    |
+|   |     | | Prepare:                                               | |    |    |
+|   |  1 c| | Number:                                                | |    |    |
+|   |     | +--------------------------------------------------------+ |    |    |
+|   |    <|                  <<  OK  >>    < Cancel >                  |    |    |
+|   |     |                                                            |    |    |
+|   +-----+------------------------------------------------------------+----+    |
 |                                                                                |
 |                                                                                |
 |                                                                                |
@@ -30,23 +30,23 @@ attr
 |aabaaaaabaaaaabaaaaabaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
 |ccccccccccccccccccccccccccccccccccc..........ccccccccccccccccccccccccccccccccccc|
 |................................................................................|
-|.......ccccccccccccccccccccccccccc.dddddddddddccccccccccccccccccccccccccc.......|
-|.......c.c............................................................c.c.......|
-|.......c.c..d.............eeeeeeeeeeeeeeeeeeeeeeee....................c.c.......|
-|.......c.c..d.............ffffffffffffffffffffffffffffffffffffffffff..c.c.......|
-|.......c.c............................................................c.c.......|
-|.......c.c..d.............ffffffffffff....d............ffffffffff.....c.c.......|
-|.......c.c.....d..........ffffffffffff..............d.................c.c.......|
-|.......c.c....................d.......................................c.c.......|
-|.......c.c............................................................c.c.......|
-|.......c.c.c.......cccccccccccccccccccccccccccccccccccccccccccccccccc.c.c.......|
-|.......c.c.c................d.......................................c.c.c.......|
-|.......c.c.c.d............ffffffffffffffffffffffffffffffffffffffff..c.c.c.......|
-|.......c.c.c..d...........ffffffffffffffffffffffffffffffffffffffff..c.c.c.......|
-|.......c.c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c.c.......|
-|.......c.c..................dddddddddddddd............................c.c.......|
-|.......c.c............................................................c.c.......|
-|.......cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.......|
+|...ccccccccccccccccccccccccccccccc.dddddddddddcccccccccccccccccccccccccccccc....|
+|...c.....c............................................................c....c....|
+|...c..dddc..d.............eeeeeeeeeeeeeeeeeeeeeeee....................c....c....|
+|...c.....c..d.............ffffffffffffffffffffffffffffffffffffffffff..c....c....|
+|...c.....c............................................................c....c....|
+|...c.....c..d.............ffffffffffff....d............ffffffffff.....c....c....|
+|...c.....c.....d..........ffffffffffff..............d.................c....c....|
+|...c.....c....................d.......................................c....c....|
+|...c.....c............................................................c....c....|
+|...c.....c.c.......cccccccccccccccccccccccccccccccccccccccccccccccccc.c....c....|
+|...c.....c.c................d.......................................c.c....c....|
+|...c.....c.c.d............ffffffffffffffffffffffffffffffffffffffff..c.c....c....|
+|...c.....c.c..d...........ffffffffffffffffffffffffffffffffffffffff..c.c....c....|
+|...c.....c.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.c....c....|
+|...c....ac..................dddddddddddddd............................c....c....|
+|...c.....c............................................................c....c....|
+|...ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc....|
 |................................................................................|
 |................................................................................|
 |................................................................................|

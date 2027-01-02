@@ -416,6 +416,7 @@ static int toggle_suggest(Notes *n)
 
 static int own_command(Notes *n, u16 cmd, const TuiArg *arg)
 {
+    char title[NT_TITLE];
     int rc;
 
     switch (cmd) {
@@ -484,8 +485,10 @@ static int own_command(Notes *n, u16 cmd, const TuiArg *arg)
         return desk_search(n->book.dir, arg->str);
     case CMD_FILE_SAVE:
         rc = nt_save(n);
-        if (rc == GE_OK)
-            tui_status_msg(tui_str(STR_NT_SAVED));
+        if (rc == GE_OK && n->doc != NULL) {
+            nt_str(&n->book, n->id, NT_S_TITLE, title, sizeof title);
+            tui_status_msgf(tui_str(STR_NT_SAVED), title);
+        }
         return rc;
     case CMD_FILE_CLOSE:
         return tui_cmd(CMD_WINDOW_CLOSE, NULL);

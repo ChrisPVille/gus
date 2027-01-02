@@ -311,13 +311,8 @@ int ed_event(EdView *v, const TuiEvent *ev)
         (void)ed_type(v, (u8)ev->key);
         return 1;
     case TUI_EV_MOUSE:
-        if (ev->mouse == SM_RELEASE)
-            return 1;
-        if ((ev->mouse != SM_PRESS && ev->mouse != SM_MOVE) ||
-            ev->button != 1)
-            return 0;
-        ed_mouse(v, ev);
-        return 1;
+    case TUI_EV_SCROLL:
+        return ed_mouse(v, ev);
     case TUI_EV_TICK:
         if (v->burst != BU_NONE && ++v->quiet >= QUIET_TICKS)
             v->burst = BU_NONE;

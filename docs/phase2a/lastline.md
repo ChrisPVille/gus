@@ -25,7 +25,7 @@ The first draft compared three layouts, counted 227 wordings of messages and est
 Details that follow:
 
 - A message goes with the next key, but the fields are drawn again only when the typing pauses (0.3 s). They cost most of a key's budget; so they never fall on a typed key, and a message is not gone before it was seen. A cursor key draws them in the first idle time.
-- A message that nobody asked for (a reminder, a finished print job) stays at least 2 seconds, even if the user is typing.
+- A message that nobody asked for (a reminder, a finished print job) stays at least 2 seconds, even if the user is typing. A reminder stays until it can have been read: until a key that comes after those 2 seconds and after a pause in the typing.
 - A message about something that cannot be done stays until a key.
 - A message that the user must not miss, such as that a colleague has overwritten his work, is bold and in the colours of an error. It opens no box.
 - A note is shown when the cursor comes to a comment or suggestion and rests for 0.3 s, not for a suggestion that is being typed.

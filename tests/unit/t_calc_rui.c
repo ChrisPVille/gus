@@ -337,6 +337,47 @@ static void test_filter(void)
     cw_close();
 }
 
+/* A list that the user has selected is that and no more: the total below it stays
+ * out, now and later (UX2-073). */
+static void test_filter_sel(void)
+{
+    static const Step ask[] = { { 0, "\r", 0 } };
+    static const Step rome[] = { { 0, "\tRome", 0 }, { 0, "\r", 0 } };
+    CaWin *w;
+
+    cw_open_tty();
+    new_book();
+    w = cw_win();
+    list();
+    cw_go("A1:C5");
+    CHECK_EQ(cw_cmd(CMD_CALC_FILTER, NULL), GE_OK);
+    CHECK_STR(get("filter"), "A1:C5");
+    CHECK_STR(get("filterend"), "1");
+    cw_go("A4");
+    ASKING(ask, CHECK_EQ(tui_cmd(CMD_CALC_FILTER_COLUMN, NULL), GE_OK));
+    CHECK_STR(get("filter"), "A1:C5");
+    CHECK_EQ(cw_cmd(CMD_CALC_FILTER_AGAIN, NULL), GE_OK);
+    CHECK_STR(get("filter"), "A1:C5");
+    CHECK(!ca_hidden(ca_sheet(w->d->b, w->sheet), 5));
+    CHECK_EQ(cw_cmd(CMD_CALC_FILTER, NULL), GE_OK);
+    CHECK_STR(get("filterend"), "(none)");
+    /* The same when the first thing is the condition of a column. */
+    cw_go("A1:C5");
+    ASKING(rome, CHECK_EQ(tui_cmd(CMD_CALC_FILTER_COLUMN, NULL), GE_OK));
+    CHECK_STR(get("filter"), "A1:C5");
+    CHECK_EQ(cw_cmd(CMD_CALC_FILTER, NULL), GE_OK);
+    /* Nothing was below it: what is typed there later belongs to it. */
+    cw_go("A1:C6");
+    CHECK_EQ(cw_cmd(CMD_CALC_FILTER, NULL), GE_OK);
+    CHECK_STR(get("filterend"), "(none)");
+    cw_go("A7");
+    say("Bern\n");
+    CHECK_EQ(cw_cmd(CMD_CALC_FILTER_AGAIN, NULL), GE_OK);
+    CHECK_STR(get("filter"), "A1:C7");
+    drop_book();
+    cw_close();
+}
+
 static void test_subtotals(void)
 {
     static const Step ask[] = {
@@ -728,6 +769,7 @@ int main(int argc, char **argv)
     GT_RUN(test_split);
     GT_RUN(test_split_vt);
     GT_RUN(test_filter);
+    GT_RUN(test_filter_sel);
     GT_RUN(test_subtotals);
     GT_RUN(test_notes);
     GT_RUN(test_validation);

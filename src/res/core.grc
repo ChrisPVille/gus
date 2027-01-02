@@ -249,6 +249,8 @@ string STR_PRINT_DONE "Printed %s"
 string STR_PRINT_WRITTEN "Exported %s"
 string STR_PRINT_STOPPED "Cancelled"
 string STR_PRINT_FAILED "!Cannot print %s: %s"
+string STR_PRINT_NOT_ON "!Cannot print %s on %s: %s"
+string STR_PRINT_REFUSED "the spooler refused"
 string STR_PRINT_QUIT "Printing is not finished.\nFinish it before leaving?"
 
 # ---- for the kit's tests ----

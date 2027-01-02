@@ -417,7 +417,7 @@ def slides(k):
     return [
         (("GUS Desk", "Recent documents"), b"\x0e"),
         (("New Document", "Show"), b"s\r"),
-        (("1/1", "Title", "INS"), b"Pumps\rThe year"),
+        (("Type the title, Enter for bullets", "INS"), b"Pumps\rThe year"),
         ("The year", b"\033i"),
         ("2/2", b"Sales\rOne point\rmore of it"),
         ("more of it", b"\t"),
@@ -456,7 +456,7 @@ def charts(k):
         (("Chart 1 of Sheet1", "15"), b"\033g"),   # not the message, as above
         ("Recent documents", b"\x0e"),
         (("New Document", "Show"), b"s\r"),
-        (("1/1", "Title", "INS"), b"Pumps"),
+        (("Type the title, Enter for bullets", "INS"), b"Pumps"),
         ("Pumps", b"\033i"),
         ("2/2", b"Sales"),
         ("Sales", k["palette"]),

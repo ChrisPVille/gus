@@ -190,6 +190,9 @@ void ca_hide_shift(CaEdit *e, u8 sheet, int del, u16 at, u16 n);
 /* A filter: "filter range=A1:D20", the first row has titles. */
 int ca_filter_get(CaBook *b, u8 sheet, FmRange *r);     /* 0: there is none */
 void ca_filter_on(CaEdit *e, const FmRange *r);
+/* After that, if the user has selected r himself: a filled row right below it, such
+ * as the total, was left out on purpose, so the list does not grow downwards. */
+void ca_filter_exact(CaEdit *e, const FmRange *r);
 void ca_filter_off(CaEdit *e, u8 sheet);
 /* What a column has to pass; text NULL: anything. */
 void ca_filter_column(CaEdit *e, u8 sheet, u8 col, const char *text);

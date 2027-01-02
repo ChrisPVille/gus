@@ -129,7 +129,8 @@ static void see_own(void)
         return;                         /* DOS runs nothing beside GUS */
     CHECK(dt_sees("This machine"));
     CHECK(!dt_sees("Serial line") && !dt_sees("Old box"));
-    CHECK(dt_sees("3 not shown"));
+    CHECK(dt_sees("3 connections are not shown: this computer does not "
+                  "have their lines"));
 }
 
 /* Lines that this computer does not have stay in the file (UX-100). */

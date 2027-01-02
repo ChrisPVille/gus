@@ -287,10 +287,30 @@ static void test_queue(void)
 }
 #endif
 
+/* Lets time go by for the last line, with a key or without one, and looks. */
+static int tk_settles_to(const char *text, int key)
+{
+    const u16 was = tui_typing_ms;
+    int i;
+
+    tui_typing_ms = 0;
+    for (i = 0; i < 8; i++)
+        tui_status_tick();
+    if (key)
+        tk_type(SK_LEFT);
+    for (i = 0; i < 3; i++) {
+        (void)tui_step(300);
+        app_remind_look();
+    }
+    tk_drain();
+    tui_typing_ms = was;
+    return tk_shows(24, text);
+}
+
 /* Reminders reach the session's list, and its notes when they are due. */
 static void test_remind(void)
 {
-    char path[GUS_PATH_MAX], conf[GUS_PATH_MAX], line[60];
+    char path[GUS_PATH_MAX], conf[GUS_PATH_MAX], line[120];
     static const char *const next[] = {
         "@1\t2026-12-31 09:00\t2026-12-31 10:00\tFREQ=DAILY;COUNT=3\t"
         "2027-01-01\t15\t\t\t\tPills\n",
@@ -325,8 +345,8 @@ static void test_remind(void)
     }
     ca_end();
     /* The next session: one is due, one is too old, one is to come. */
-    gus_fmt(line, sizeof line, "%ld cal Now\n%ld cal Old\n%ld plan Later\n",
-            now - 5, now - 9000, now + 9000);
+    gus_fmt(line, sizeof line, "%ld cal Now\n%ld cal Old\n%ld cal Two\n"
+            "%ld plan Later\n", now - 5, now - 9000, now - 5, now + 9000);
     {
         OsFile f = os_open(conf, OS_WR | OS_CREATE | OS_TRUNC);
 
@@ -336,8 +356,16 @@ static void test_remind(void)
     CHECK(tk_open_mem(80, 25));
     app_remind_look();
     CHECK(app_note(0) != NULL);
-    CHECK_STR(app_note(0) != NULL ? app_note(0) : "", "Now");
-    CHECK(app_note(1) == NULL);
+    CHECK_STR(app_note(0) != NULL ? app_note(0) : "", "Two");
+    CHECK_STR(app_note(1) != NULL ? app_note(1) : "", "Now");
+    CHECK(app_note(2) == NULL);
+    /* One after the other, each until it is read; again after something else. */
+    tk_drain();
+    CHECK(tk_shows(24, "Now"));
+    tui_status_msg("Saved");
+    CHECK(tk_settles_to("Now", 0));
+    CHECK(tk_settles_to("Two", 1));
+    CHECK(tk_settles_to("F1 Help", 1));
     CHECK(!ca_has(conf, "Now"));
     CHECK(!ca_has(conf, "Old"));
     CHECK(ca_has(conf, "plan Later"));

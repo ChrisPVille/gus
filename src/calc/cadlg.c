@@ -501,6 +501,21 @@ typedef struct Sort {
     FmRange r;
 } Sort;
 
+void ca_bad_key(int field)
+{
+    const char *p = tui_str(STR_CA_KEYS);
+    char name[40], buf[120];
+    u16 n;
+
+    for (; field > 0; p++)
+        field -= *p == '\n';
+    for (n = 0; p[n] && p[n] != '\n' && n + 1U < sizeof name; n++)
+        name[n] = p[n];
+    name[n] = 0;
+    gus_fmt(buf, sizeof buf, tui_str(STR_CA_BAD_KEY), name);
+    tui_msgbox(tui_str(STR_CA_CALCNAME), buf, TUI_MB_OK);
+}
+
 static int sort_proc(TuiDlg *d, int msg, int id, void *ctx)
 {
     Sort *s = ctx;
@@ -512,11 +527,11 @@ static int sort_proc(TuiDlg *d, int msg, int id, void *ctx)
     s->s.keys = 0;
     for (i = 0; i < 3; i++) {
         tui_dlg_get_text(d, key_id[i], buf, sizeof buf);
-        if (buf[0] == 0)
+        if (buf[strspn(buf, " ")] == 0)
             continue;
         c = ca_column_of(buf);
         if (c < s->r.c0 || c > s->r.c1) {
-            ca_refuse(STR_CA_BAD_KEY);
+            ca_bad_key(i);
             tui_dlg_focus(d, key_id[i]);
             return 1;
         }

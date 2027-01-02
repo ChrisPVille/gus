@@ -14,8 +14,8 @@ build    Compiles SOURCE. If tools/mk/ovl.hot names functions of it, the compile
          two functions of a file are passed together, and the other function
          then gets a wild address. Such a file is compiled again, with a
          table of those functions: a pointer in data always makes a vector.
-         Functions that tools/mk/ovl.hot lists for MODULE_h or MODULE_w are
-         compiled into an object of their own, OBJ with _h or _w, which is
+         Functions that tools/mk/ovl.hot lists for MODULE_h, MODULE_w or MODULE_r are
+         compiled into an object of their own, OBJ with _h, _w or _r, which is
          another module for the sections of tools/mk/ovl.mk.
 link     Writes the wlink directives of the sections to LNK, and the layout to
          the file beside it that ends in .lay. An OBJ that is in no section and
@@ -40,7 +40,7 @@ import concurrent.futures, functools, os, re, struct, subprocess, sys
 # not to be exceeded is the memory of a whole session (make room-dos).
 FIXED_MAX = (220 + 64) << 10
 OFFSET16, SEGMENT16, POINTER = 1, 2, 3   # kinds of fixup
-PARTS = ("_h", "_w")            # a module may have these besides itself
+PARTS = ("_h", "_w", "_r")            # a module may have these besides itself
 DATA = 0x8000                   # flag of the section with the data: always loaded
 
 class Record:
@@ -594,7 +594,7 @@ def link(out, sections, resident, opts, objs):
     if bad:
         sys.exit("\n".join("ovl: " + b for b in bad))
     names = {os.path.basename(f)[:-2] for f in without}
-    kept = [[m for m in s.split("+") if re.sub("_[hw]$", "", m) not in names]
+    kept = [[m for m in s.split("+") if re.sub("_[hwr]$", "", m) not in names]
             for s in sections.split()]
     sections = " ".join("+".join(s) for s in kept if s)
     listed, new = place(sections, resident, objs)

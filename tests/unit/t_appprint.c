@@ -442,8 +442,13 @@ static void test_spooler(void)
     fill(&p, "two.gw", NULL, 3);
     CHECK_EQ(app_print_start(&p), GE_OK);
     tk_drain();
-    CHECK(app_note(0) != NULL && strstr(app_note(0), "print two.gw") != NULL);
-    CHECK_EQ(released, 2);
+    CHECK(noted(0, "Cannot print two.gw: the spooler refused"));
+    fill(&p, "two.gw", NULL, 3);
+    p.printer = "laser two";                    /* which one (UX2-052) */
+    CHECK_EQ(app_print_start(&p), GE_OK);
+    tk_drain();
+    CHECK(noted(0, "Cannot print two.gw on laser two: the spooler refused"));
+    CHECK_EQ(released, 3);
     end();
 }
 #endif

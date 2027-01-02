@@ -48,6 +48,9 @@ typedef u16 ScrAttr;
 #define SC_YELLOW 14
 #define SC_WHITE 15
 #define SC_PAIR(fg, bg) ((u8)(((bg) << 4) | (fg)))
+/* Added to a pair on a terminal with colours that can underline (SQ_UNDER). Not for
+ * a PC, where it is the bit that blinks. */
+#define SC_UNDER 0x80
 
 /* Semigraphic characters, codes 1..31. Drivers map them: DEC special
  * graphics on a VT100, code page 437 on a PC, ASCII (+ - | # etc.) on a
@@ -113,6 +116,7 @@ typedef struct ScrCaps {
 #define SQ_REPEAT 0x04      /* REP: the last character n times more */
 #define SQ_ASK 0x08         /* its name does not say which characters it has */
 #define SQ_DEC 0x10         /* made by DEC, or so it says: VT220 and later */
+#define SQ_UNDER 0x20       /* underlines in colours: SC_UNDER */
 
 /* ---- characters above 127 ----
  * Cells hold characters of GUS. The drivers alone know what the screen has: it

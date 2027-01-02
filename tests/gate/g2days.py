@@ -462,6 +462,7 @@ def _(w):
            secs=180, what=False)
     late = w.now() - (when_day(2) + 120)
     need(-3700 < late < 90, "the reminder came %d s after 8:02" % late)
+    w.reminded("Dentist", "End")
     s.key("Ctrl+F4")
     s.wait("Save the changes")
     s.key("n")
@@ -1091,7 +1092,9 @@ def _(w):
     s.settle(1.0)
     s.wait(lambda scr: scr.row(scr.rows - 1).endswith("Changed"), what=False)
     s.key("Save")
-    s.wait(lambda scr: not scr.row(scr.rows - 1).endswith("Changed"), secs=60)
+    # Not before it says so: "Saving report.gw ..." comes first, and promises nothing.
+    s.wait(lambda scr: scr.row(scr.rows - 1).endswith(("Saving", "Saved")) or
+           "Saved report.gw" in scr.row(scr.rows - 1), secs=60)
     w.cut()
     s = w.s
     w.first()

@@ -312,6 +312,7 @@ typedef struct Pane {
     u16 keys, chars, ticks, focus, blur, sizes, mice;
     u16 last;                   /* last key or character */
     i16 mx, my;
+    i16 lines;                  /* of TUI_EV_SCROLL, together */
     u16 cmd;                    /* last command run */
     TuiArg arg;
     char str[40];
@@ -363,6 +364,11 @@ static int pane_event(TuiWin *w, const TuiEvent *ev)
         break;
     case TUI_EV_MOUSE:
         p->mice++;
+        p->mx = ev->x;
+        p->my = ev->y;
+        break;
+    case TUI_EV_SCROLL:
+        p->lines = (i16)(p->lines + (i16)ev->key);
         p->mx = ev->x;
         p->my = ev->y;
         break;

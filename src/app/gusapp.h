@@ -204,8 +204,8 @@ void app_hint(u16 fmt, int context, const u16 *cmds);
 /* Reminders to come, for modules that need not be in use then: each line of
  * `lines` is "MINUTE TEXT", the minute counted since 1970 in local time. They
  * replace all that `source`, the name of the module, gave before, and are kept
- * in <config>/remind; when one is due this session or a later one gives its
- * text to app_notify() and rings the bell. The past is ignored. Together at
+ * in <config>/remind; when one is due this session or a later one rings the
+ * bell and shows its text until it can have been read. The past is ignored. Together at
  * most 12,000 bytes; what does not fit is left out. */
 int app_remind_set(const char *source, const char *lines);
 /* What Desk's home window shows of the days to come, also when the module is

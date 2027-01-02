@@ -251,6 +251,33 @@ static void test_filter(void)
     tn_close();
 }
 
+/* Save says what, and the wheel moves the view of the note (UX2-094, UX2-141). */
+static void test_wheel(void)
+{
+    u32 pos;
+    int i;
+
+    tn_clear();
+    tn_note("a.gw", "%gus write 1\n@h1 Tank quotes\n@p one\n@p two\n@p three\n"
+            "@p four\n@p five\n");
+    tn_open(0);
+    CHECK_EQ(tn_cmd(CMD_FILE_SAVE, NULL), GE_OK);
+    CHECK(dt_sees("Saved Tank quotes"));
+    CHECK(!dt_sees("%s"));
+    tn_cmd(CMD_NOTES_SELECT, NULL);
+    tn_cmd(CMD_EDIT_BOTTOM, NULL);
+    for (i = 0; i < 30; i++)
+        tn_type("x\n");
+    pos = ed_pos(nt_now->v);
+    CHECK(!dt_sees("three"));
+    for (i = 0; i < 12; i++)
+        tk_mouse(SM_WHEEL_UP, 0, 50, 8);
+    tn_settle();
+    CHECK(dt_sees("three"));
+    CHECK_EQ(ed_pos(nt_now->v), pos);
+    tn_close();
+}
+
 /* A click selects a note, a double click goes into it (OWN-03). */
 static void test_clicks(void)
 {
@@ -859,6 +886,7 @@ int main(int argc, char **argv)
     GT_RUN(test_props);
     GT_RUN(test_filter);
     GT_RUN(test_clicks);
+    GT_RUN(test_wheel);
     GT_RUN(test_texts);
     GT_RUN(test_none);
     GT_RUN(test_new_outline);

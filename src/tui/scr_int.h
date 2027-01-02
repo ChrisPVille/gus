@@ -30,7 +30,7 @@ extern u32 scr_nbytes;      /* bytes sent, counted by the driver */
 
 /* On a serial terminal: 1 if the cell looks like one just erased. */
 #define SCR_BLANK(c) ((c)->ch == ' ' && !(scr_see == SCR_SEE_MONO ? \
-    ((c)->mono & (SCR_UNDER | SCR_REVERSE)) : ((c)->color & 0x70)))
+    ((c)->mono & (SCR_UNDER | SCR_REVERSE)) : ((c)->color & 0xF0)))
 
 /* For cells of the same character in different attributes: 1 if the
  * terminal cannot tell. */

@@ -911,6 +911,121 @@ static void test_help(void)
     cw_close();
 }
 
+/* A "then by" that holds a blank is none, and what is refused has a name
+ * (UX2-071). */
+static void sees_second(void)
+{
+    CHECK(dt_sees("In \"then by (second)\" enter the letter"));
+}
+
+static void test_sort_fields(void)
+{
+    static const Step blank[] = {
+        { 0, "\t\010a", 0 }, { 0, "\t\t ", 0 }, { 0, "\r", 0 }
+    };
+    static const Step wrong[] = {
+        { 0, "\t\t\tz", 0 }, { 0, "\r", 0 }, { 0, 0, sees_second },
+        { 0, "\r", 0 }, { 0, "\010", 0 }, { 0, "\r", 0 }
+    };
+
+    cw_open_tty();
+    new_book();
+    send("3\r");
+    send("1\r");
+    send("2\r");
+    cw_go("A1:A3");
+    ASKING(blank, CHECK_EQ(tui_cmd(CMD_CALC_SORT, NULL), GE_OK));
+    CHECK_STR(cw_show("A1"), "1");
+    CHECK_EQ(cw_cmd(CMD_EDIT_UNDO, NULL), GE_OK);
+    cw_go("A1:A3");
+    ASKING(wrong, CHECK_EQ(tui_cmd(CMD_CALC_SORT, NULL), GE_OK));
+    CHECK_STR(cw_show("A3"), "3");
+    drop_book();
+    cw_close();
+}
+
+static u32 one_moment(void)
+{
+    return 100000;
+}
+
+/* The wheel and the bar move the view and not the cursor; a double click edits
+ * the cell (UX2-142). */
+static void test_mouse(void)
+{
+    CaWin *w;
+    int i, y;
+
+    cw_open_mem();
+    new_book();
+    w = cw_win();
+    cw_type("one\ntwo\n");
+    cw_go("A1");
+    for (i = 0; i < 2; i++)
+        tk_mouse(SM_WHEEL_DOWN, 0, 20, 10);
+    cw_drain();
+    CHECK_EQ(w->top, 6);
+    CHECK_STR(cw_sel(), "A1");
+    lines_right();
+    tk_mouse(SM_PRESS, 1, 79, w->win->client.y1 - 1);
+    tk_mouse(SM_RELEASE, 1, 79, w->win->client.y1 - 1);
+    cw_drain();
+    CHECK_EQ(w->top, 7);
+    tk_mouse(SM_PRESS, 1, 79, w->win->client.y1 - 3);
+    tk_mouse(SM_RELEASE, 1, 79, w->win->client.y1 - 3);
+    cw_drain();
+    CHECK(w->top > 20);
+    lines_right();
+    for (i = 0; i < 20; i++)
+        tk_mouse(SM_WHEEL_UP, 0, 20, 10);
+    cw_drain();
+    CHECK_EQ(w->top, 0);
+    /* A key finds the cursor again. */
+    for (i = 0; i < 20; i++)
+        tk_mouse(SM_WHEEL_DOWN, 0, 20, 10);
+    tk_type(SK_DOWN);
+    cw_drain();
+    CHECK_STR(cw_sel(), "A2");
+    CHECK(w->top <= 1);
+    lines_right();
+    /* And so does typing. */
+    for (i = 0; i < 20; i++)
+        tk_mouse(SM_WHEEL_DOWN, 0, 20, 10);
+    cw_drain();
+    tk_type('5');
+    cw_drain();
+    CHECK(w->top <= 1);
+    tk_type(SK_ESC);
+    cw_drain();
+    CHECK_STR(cw_text("A2"), "two");
+    /* Not beyond the last row, nor before what is frozen. */
+    cw_go("A3");
+    CHECK_EQ(cw_cmd(CMD_CALC_FREEZE, NULL), GE_OK);
+    for (i = 0; i < 4; i++)
+        tk_mouse(SM_WHEEL_UP, 0, 20, 10);
+    cw_drain();
+    CHECK_EQ(w->top, 2);
+    lines_right();
+    tui_press_clock = one_moment;
+    for (i = 0; i < 2; i++) {
+        CHECK_EQ(w->mode, CM_READY);
+        y = w->win->client.y0 + CA_HEAD + 1;    /* the cell, not the entry line */
+        tk_mouse(SM_PRESS, 1, w->win->client.x0 + w->vx[0] + 1, y);
+        tk_mouse(SM_RELEASE, 1, w->win->client.x0 + w->vx[0] + 1, y);
+        cw_drain();
+        CHECK_STR(cw_sel(), "A2");
+    }
+    tui_press_clock = os_ticks;
+    CHECK_EQ(w->mode, CM_EDIT);
+    CHECK_STR(w->text, "two");
+    tk_type('s');
+    tk_type(SK_ENTER);
+    cw_drain();
+    CHECK_STR(cw_text("A2"), "twos");
+    drop_book();
+    cw_close();
+}
+
 /* The dialogs on a VT100. */
 static void test_dialogs(void)
 {
@@ -1161,6 +1276,8 @@ int main(int argc, char **argv)
     GT_RUN(test_rows);
     GT_RUN(test_find_no_memory);
     GT_RUN(test_sort_find);
+    GT_RUN(test_sort_fields);
+    GT_RUN(test_mouse);
     GT_RUN(test_files);
     GT_RUN(test_bytes);
     GT_RUN(test_keys);

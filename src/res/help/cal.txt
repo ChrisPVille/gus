@@ -32,7 +32,9 @@ Cal keeps your appointments. Your own calendar is the file cal.grf in the direct
   Ctrl+S       Esc -       save
   Ctrl+W       Ctrl+W      close the window
 
-The month shows the beginning of each event. A * marks today. Two dots before a title mean that the event began on an earlier day.
+The month shows the beginning of each event. A * behind the number of a day marks today. Two dots before a title mean that the event began on an earlier day.
+
+If more than one calendar is shown, the first sign of an event is the mark of its calendar: * for your own, for the others the first letter of their name, such as t for Tasks. Calendars in the File menu lists them with their marks; Rename there changes a mark. After it comes the hour: *9 Dentist is at 9:00 in your own calendar.
 
 On a screen smaller than 120 columns by 40 lines the month says how full each day is. Six signs behind the number of a day stand for two hours each, from 8:00 to 20:00:
 
@@ -54,7 +56,7 @@ See also [[cal.edit|Events]], [[cal.repeat|Repeating Events]], [[cal.cals|Severa
 @for cal.new DLG_CL_EVENT
 Dates can be typed as 2026-12-29, 29 Dec, 12-29, today, tomorrow or +7 (days from today); the button behind the field shows a calendar to choose from. Times are typed as 9:30, 930 or 14. An event without an end time has no length. All day is for birthdays and holidays; such an event can last several days.
 
-A reminder is shown on the bottom line, with a beep, while GUS runs, whichever tool you are using. If GUS did not run at that time, it comes when you start it next, up to two days later. The reminders of the next month are known in advance; for that Cal has to be used once in a month.
+A reminder is shown on the bottom line, with a beep, while GUS runs, whichever tool you are using, also over a dialog. It stays until you press a key after you have had time to read it: what you go on typing does not take it away, and no key is lost to it. If more than one is due, the next one follows. If GUS did not run at that time, it comes when you start it next, up to two days later. The reminders of the next month are known in advance; for that Cal has to be used once in a month.
 
 Private marks an event that others are not to read. It goes along when you export the calendar.
 

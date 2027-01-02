@@ -34,6 +34,7 @@ static u8 msg_left;             /* ticks until the message goes, 0 = none */
 static u8 is_note;              /* tui_stat_msg is a note of a window, or NAME */
 static u8 going;                /* a key came: it goes in the next pause */
 static u8 hold;                 /* but not for so many ticks */
+u8 tui_stays;                   /* see tui_status_stay() */
 static u8 loud;                 /* the message is one that must not be missed */
 static char over[100];
 static char is_over;            /* what is around a key in over, 0: not shown */
@@ -181,6 +182,7 @@ static void put(const char *text)
 {
     gus_strlcpy(tui_stat_msg, text, sizeof tui_stat_msg);
     going = hold = loud = 0;
+    tui_stays &= TUI_STAY_READ;
     if (tui_linear)
         tell();
     damage();
@@ -225,6 +227,13 @@ void tui_status_loud(void)
 {
     hold = 3;
     loud = 1;
+}
+
+void tui_status_stay(void)
+{
+    msg_left = MSG_KEY;
+    hold = 3;
+    tui_stays = TUI_STAY_ON;
 }
 
 /* A note, or what takes the one of this kind away. */
@@ -345,6 +354,12 @@ int tui_status_dialogs(int n)
 
 void tui_status_key(void)
 {
+    if (tui_stays == TUI_STAY_ON) {
+        /* Who types on, or reads a menu, has not read it. */
+        if (hold || is_over || tui_still() < tui_typing_ms)
+            return;
+        tui_stays = TUI_STAY_READ;
+    }
     going = msg_left > 0;
 }
 
@@ -379,7 +394,7 @@ void tui_status_reset(void)
     hint[0] = info[0] = 0;
     info_len = 0;
     msg_left = is_note = going = hold = loud = dialogs = 0;
-    is_over = 0;
+    is_over = tui_stays = 0;
     usual[0] = 0;
 }
 

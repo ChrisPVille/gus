@@ -145,6 +145,22 @@ static int step(Job *j, u16 units)
                              : pr_job_step(j->job, units);
 }
 
+/* Why not, and on which printer: its name may be the mistake. Of a spooler is only
+ * known that it took no more or ended with an error. */
+static void cannot(const Job *j, int rc, char *msg, u16 size)
+{
+    const char *why = tui_reason(rc);
+
+#ifndef GUS_DOS
+    if (rc == GE_IO && j->p.path == NULL)
+        why = tui_str(STR_PRINT_REFUSED);
+#endif
+    if (j->p.path == NULL && j->printer[0])
+        gus_fmt(msg, size, tui_str(STR_PRINT_NOT_ON), j->name, j->printer, why);
+    else
+        gus_fmt(msg, size, tui_str(STR_PRINT_FAILED), j->name, why);
+}
+
 /* Takes the job out of the queue, frees it and tells the user how it went. */
 static int end(Job *j, int rc)
 {
@@ -177,8 +193,7 @@ static int end(Job *j, int rc)
     if (rc == GE_CANCEL)
         gus_fmt(msg, sizeof msg, tui_str(STR_PRINT_STOPPED), j->name);
     else if (rc != GE_OK)
-        gus_fmt(msg, sizeof msg, tui_str(STR_PRINT_FAILED), j->name,
-                tui_reason(rc));
+        cannot(j, rc, msg, sizeof msg);
     else
         gus_fmt(msg, sizeof msg,
                 tui_str(j->p.path != NULL ? STR_PRINT_WRITTEN : STR_PRINT_DONE),
