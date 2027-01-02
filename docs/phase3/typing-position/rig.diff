@@ -1,0 +1,138 @@
+--- a/tests/gate/g2users.py
++++ b/tests/gate/g2users.py
+@@ -36,7 +36,7 @@
+     tools, dest = os.environ["NBTOOLS"], os.environ["NBDEST"]
+     out = os.path.join(build, name)
+     subprocess.run([os.path.join(tools, "m68010--netbsdelf-gcc"), "--sysroot=" + dest, "-m68010", "-Os",
+-                    "-fno-pic", "-static", "-Wl,--gc-sections", "-o", out,
++                    "-fno-pic", "-static", "-Wl,--gc-sections"] + (["-DJITTER=" + os.environ["G2_JITTER"]] if os.environ.get("G2_JITTER") else []) + ["-o", out,
+                     os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".c")], check=True)
+     return out
+ 
+@@ -91,10 +91,14 @@
+             if typed > t or not there():
+                 break
+             got.append(t - typed)
++            RAW.append((typed, t - typed))
+             i += 1
+     return got, len(re.sub(r"\s", "", text)) - len(got)
+ 
+ 
++RAW = []
++
++
+ def percentile(v, p):
+     v = sorted(v)
+     return v[min(int(len(v) * p), len(v) - 1)] if v else None
+@@ -105,7 +109,7 @@
+         self.build = build
+         # Milliseconds after which Plan, Notes and Calc begin.
+         self.shift = [offset * k % 1000 for k in (137, 311, 523)]
+-        self.out = os.path.join(build, "gate2", "users%s" % (offset or ""))
++        self.out = os.path.join(build, "gate2", "users%s%s" % (offset or "", os.environ.get("G2_TAG", "")))
+         shutil.rmtree(self.out, ignore_errors=True)
+         os.makedirs(self.out)
+         self.m = Cmmc(build, os.path.join(self.out, "work"))
+@@ -206,7 +210,11 @@
+         self.memory("no user", sh("/mnt/home/sample.sh"))
+         now = int(sh("date +%s"))
+         self.epoch = now - m.con.clock()    # of cycle 0
++        if os.environ.get("G2_SHIFT"):      # investigation: the rig's grid against the guest's clock
++            m.sim.run(int(os.environ["G2_SHIFT"]))
++        self.r["epoch"] = self.epoch
+         go = now + 360                      # when all four begin to type
++        self.r["go"] = go
+         text = " ".join(D.SENTENCES).lower().replace("'", "")
+         ann = self.at_line(0)
+         sh("sleep 25", 60)
+@@ -291,10 +299,12 @@
+     entry = 1000
+ 
+     def timed(self, s, before, at, text, entries=False):
++        del RAW[:]
+         got, lost = shown_after(s, before, at, text, entries)
++        raw = list(RAW)
+         need(len(got) > len(text) // 3, "only %d of %d characters were seen on the screen:\n%s" % (
+             len(got), len(text), s.screen))
+-        return dict(self.stats(got), missed=lost)
++        return dict(self.stats(got), missed=lost, raw=raw)
+ 
+     @staticmethod
+     def stats(v):
+@@ -328,9 +338,10 @@
+     def verdict(self):
+         m = self.m
+         m.cut_power()                   # the samples were synced
++        os.environ.pop("G2_TRACE", None)
+         m.boot(when(1) + 3600)
+         a, b = m.sh("cat /mnt/home/s1"), m.sh("cat /mnt/home/s2")
+-        for f in (self.second_session, self.full_disk):
++        for f in (() if os.environ.get("G2_SHORT") else (self.second_session, self.full_disk)):
+             try:
+                 f()
+             except Bad as e:
+--- a/tests/gate/g2rig.py
++++ b/tests/gate/g2rig.py
+@@ -753,7 +753,7 @@
+         self.expect(b"# ", 60)
+         self.sh("stty -echo; PS1=; date -u %s > /dev/null 2>&1; :" % time.strftime(
+             "%Y%m%d%H%M.%S", time.gmtime(when)))
+-        out = self.sh("fsck_ffs -p /dev/rsd0c; echo; mount /dev/sd0c /mnt || echo NOT MOUNTED", 600)
++        out = self.sh("fsck_ffs -p /dev/rsd0c; echo; mount %s /dev/sd0c /mnt || echo NOT MOUNTED" % os.environ.get("G2_MOUNT", ""), 600)
+         need("NOT MOUNTED" not in out, "the disk cannot be mounted:\n" + out)
+         self.fsck = out.strip()
+         if new:
+--- a/tests/gate/g2shim.c
++++ b/tests/gate/g2shim.c
+@@ -696,6 +696,21 @@
+     rc = f(fd, buf, n);
+     if (rc == 1) {
+         l->next = shm->now + l->gap;
++        if (l->gap >= 400000) {         /* investigation: a typist who is not a clock */
++            static uint64_t seed[LINES];
++            static int jit = -1;
++            if (jit < 0) {
++                jit = getenv("G2_JITTER") != NULL ? atoi(getenv("G2_JITTER")) : 0;
++                for (rc = 0; rc < LINES; rc++)
++                    seed[rc] = 88172645463325252ULL + 1000003ULL * (uint64_t)jit + 7919ULL * (uint64_t)rc;
++                rc = 1;
++            }
++            if (jit > 0) {
++                uint64_t *x = &seed[l - shm->line];
++                *x ^= *x << 13; *x ^= *x >> 7; *x ^= *x << 17;
++                l->next = shm->now + l->gap / 2 + *x % l->gap;
++            }
++        }
+         l->intime[l->in % RING] = shm->now;
+         l->in++;
+     }
+--- a/tests/gate/g2pty.c
++++ b/tests/gate/g2pty.c
+@@ -84,6 +84,27 @@
+             c = c == 'r' ? '\r' : c == 'n' ? '\n' : c == 'e' ? '\033' :
+                 c == 'c' ? (char)(*s++ & 31) : c;
+         }
++#ifdef JITTER
++        {
++            static unsigned long x = 2463534242UL + 7919UL * JITTER;
++            long g;
++            if (nkeys == 0)
++                x += 104729UL * (unsigned long)getpid();
++            x ^= x << 13; x ^= x >> 17; x ^= x << 5;
++            g = gapus / 2 + (long)(x % (unsigned long)gapus);
++            gap.tv_sec = g / 1000000L;
++            gap.tv_nsec = g % 1000000L * 1000L;
++            if ((++nkeys & 7) == 0) {
++                drain(1, 0);
++                write(fd, &c, 1);
++                drain(g, 1);
++            } else {
++                write(fd, &c, 1);
++                nanosleep(&gap, NULL);
++            }
++            continue;
++        }
++#endif
+         if ((++nkeys & 7) == 0) {
+             drain(1, 0);                /* what is there from the last ones */
+             write(fd, &c, 1);

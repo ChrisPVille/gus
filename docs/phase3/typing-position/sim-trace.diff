@@ -1,0 +1,191 @@
+--- a/emu/cmmc-68/main.c
++++ b/emu/cmmc-68/main.c
+@@ -35,7 +35,25 @@
+ int g_realtime_mode = 0; /* Realistic speed mode (8MHz) */
+ static double g_idle_rate = 16; /* -idle: the machine's time over the host's while in STOP */
+ int g_in_execute = 0;       /* m68k_execute() is running (dev_dmac.c) */
+-uint64_t g_cycles_done = 0; /* CPU cycles of the finished batches (device timing) */
++uint64_t g_cycles_done = 0;
++extern int g_in_execute;
++/* ---- private trace (GUS investigation): 16-byte records ---- */
++#include <stdio.h>
++static FILE *g2t_f; static int g2t_init; static uint64_t g2t_from, g2t_to = ~0ULL;
++void g2_trace(unsigned kind, unsigned a, unsigned b) {
++    uint64_t now; uint32_t r[2];
++    if (!g2t_init) { const char *p = getenv("G2_TRACE"); g2t_init = 1;
++        if (p) { g2t_f = fopen(p, "wb"); setvbuf(g2t_f, NULL, _IOFBF, 1 << 20);
++            if (getenv("G2_TRACE_FROM")) g2t_from = strtoull(getenv("G2_TRACE_FROM"), NULL, 10);
++            if (getenv("G2_TRACE_TO")) g2t_to = strtoull(getenv("G2_TRACE_TO"), NULL, 10); } }
++    if (!g2t_f) return;
++    now = g_cycles_done + (g_in_execute ? m68k_cycles_run() : 0);
++    if (now < g2t_from || now > g2t_to) return;
++    r[0] = (kind << 24) | (a & 0xFFFFFF); r[1] = b;
++    fwrite(&now, 8, 1, g2t_f); fwrite(r, 4, 2, g2t_f);
++}
++void g2_trace_flush(void) { if (g2t_f) fflush(g2t_f); }
++ /* CPU cycles of the finished batches (device timing) */
+ static int g_fpu_model = 68881; /* 0: no FPU card */
+ 
+ /* PTY Mode */
+@@ -1247,6 +1265,7 @@
+         int cycles_run = m68k_execute(batch);
+         g_in_execute = 0;
+         g_cycles_done += cycles_run;
++        g2_trace(m68k_is_stopped() ? 'Q' : 'P', m68k_get_reg(NULL, M68K_REG_SR), m68k_get_reg(NULL, M68K_REG_PC));
+         /* the timers also saw the time the CPU was off the bus */
+         cycles_run += stolen;
+ 
+--- a/emu/cmmc-68/m68kcpu.h
++++ b/emu/cmmc-68/m68kcpu.h
+@@ -1468,8 +1468,10 @@
+ 	m68ki_pc_changed(REG_PC);
+ }
+ 
++extern void g2_trace(unsigned kind, unsigned a, unsigned b);
+ static inline void m68ki_jump_vector(uint vector)
+ {
++	g2_trace('E', vector | (vector == 32 ? (REG_D[0] & 0xFFF) << 8 : 0), REG_PPC);
+ 	REG_PC = (vector<<2) + REG_VBR;
+ 	REG_PC = m68ki_read_data_32(REG_PC);
+ 	m68ki_pc_changed(REG_PC);
+@@ -1604,10 +1606,12 @@
+ /* ------------------------- Exception Processing ------------------------- */
+ 
+ /* Initiate exception processing */
++extern void g2_trace(unsigned kind, unsigned a, unsigned b);
+ static inline uint m68ki_init_exception(void)
+ {
+ 	/* Save the old status register */
+ 	uint sr = m68ki_get_sr();
++	g2_trace('X', sr, REG_PPC);
+ 
+ 	/* Turn off trace flag, clear pending traces */
+ 	FLAG_T1 = FLAG_T0 = 0;
+@@ -2140,6 +2144,7 @@
+ 
+ 	/* Start exception processing */
+ 	sr = m68ki_init_exception();
++	g2_trace('I', vector | ((sr & 0x2000) ? 0x100 : 0), REG_PC);
+ 
+ 	/* Set the interrupt mask to the level of the one being serviced */
+ 	FLAG_INT_MASK = int_level<<8;
+--- a/emu/cmmc-68/m68k_in.c
++++ b/emu/cmmc-68/m68k_in.c
+@@ -9205,7 +9205,7 @@
+ 			new_sr = m68ki_pull_16();
+ 			new_pc = m68ki_pull_32();
+ 			m68ki_jump(new_pc);
+-			m68ki_set_sr(new_sr);
++			m68ki_set_sr(new_sr); g2_trace('R', new_sr, REG_PC);
+ 
+ 			CPU_INSTR_MODE = INSTRUCTION_YES;
+ 			CPU_RUN_MODE = RUN_MODE_NORMAL;
+@@ -9222,7 +9222,7 @@
+ 				new_pc = m68ki_pull_32();
+ 				m68ki_fake_pull_16();	/* format word */
+ 				m68ki_jump(new_pc);
+-				m68ki_set_sr(new_sr);
++				m68ki_set_sr(new_sr); g2_trace('R', new_sr, REG_PC);
+ 				CPU_INSTR_MODE = INSTRUCTION_YES;
+ 				CPU_RUN_MODE = RUN_MODE_NORMAL;
+ 				return;
+@@ -9248,7 +9248,7 @@
+ 				m68ki_fake_pull_32();
+ 				m68ki_fake_pull_32();
+ 				m68ki_jump(new_pc);
+-				m68ki_set_sr(new_sr);
++				m68ki_set_sr(new_sr); g2_trace('R', new_sr, REG_PC);
+ 				CPU_INSTR_MODE = INSTRUCTION_YES;
+ 				CPU_RUN_MODE = RUN_MODE_NORMAL;
+ 				return;
+@@ -9270,7 +9270,7 @@
+ 				new_pc = m68ki_pull_32();
+ 				m68ki_fake_pull_16();	/* format word */
+ 				m68ki_jump(new_pc);
+-				m68ki_set_sr(new_sr);
++				m68ki_set_sr(new_sr); g2_trace('R', new_sr, REG_PC);
+ 				CPU_INSTR_MODE = INSTRUCTION_YES;
+ 				CPU_RUN_MODE = RUN_MODE_NORMAL;
+ 				return;
+@@ -9286,7 +9286,7 @@
+ 				m68ki_fake_pull_16();	/* format word */
+ 				m68ki_fake_pull_32();	/* address */
+ 				m68ki_jump(new_pc);
+-				m68ki_set_sr(new_sr);
++				m68ki_set_sr(new_sr); g2_trace('R', new_sr, REG_PC);
+ 				CPU_INSTR_MODE = INSTRUCTION_YES;
+ 				CPU_RUN_MODE = RUN_MODE_NORMAL;
+ 				return;
+@@ -9508,7 +9508,7 @@
+ 	{
+ 		uint new_sr = OPER_I_16();
+ 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+-		CPU_STOPPED |= STOP_LEVEL_STOP;
++		CPU_STOPPED |= STOP_LEVEL_STOP; g2_trace('S', 0, REG_PC);
+ 		m68ki_set_sr(new_sr);
+ 		if(m68ki_remaining_cycles >= CYC_INSTRUCTION[REG_IR])
+ 			m68ki_remaining_cycles = CYC_INSTRUCTION[REG_IR];
+--- a/emu/cmmc-68/dev_mmu.c
++++ b/emu/cmmc-68/dev_mmu.c
+@@ -81,6 +81,7 @@
+ 
+     uint8_t old_reg = g_mmu.context_reg;
+     g_mmu.context_reg = (uint8_t)data;
++    { extern void g2_trace(unsigned, unsigned, unsigned); if (old_reg != (uint8_t)data) g2_trace('C', (uint8_t)data, old_reg); }
+     if ((old_reg ^ g_mmu.context_reg) & 0x80)
+         bus_fast_flush();
+     else if (old_reg != g_mmu.context_reg)
+@@ -153,6 +154,7 @@
+             log_print(LOG_MMU, "[MMU] FAULT: %s VA=%06X FC=%d Context=%02X entry=%02X %04X\n",
+                       why, va, fc, c, f, g_mmu.sram[c][vpn]);
+             g_mmu.last_fault_addr = va;
++            { extern void g2_trace(unsigned, unsigned, unsigned); g2_trace('F', (c << 8) | (fc << 4) | is_write, va); }
+         }
+         return MMU_FAULT;
+     }
+--- a/emu/cmmc-68/dev_duart.c
++++ b/emu/cmmc-68/dev_duart.c
+@@ -8,6 +8,7 @@
+ #include <errno.h>
+ 
+ #include "dev_duart.h"
++extern void g2_trace(unsigned kind, unsigned a, unsigned b);
+ #include "sys_defs.h"
+ #include "m68k.h"
+ 
+@@ -534,7 +535,7 @@
+                 }
+             } else if (chan_a.tx_enabled && chan_a.pty_master >= 0) {
+                 char ch = (char)value;
+-                serial_out(chan_a.pty_master, ch);
++                serial_out(chan_a.pty_master, ch); g2_trace('T', chan_a.pty_master, (unsigned char)ch);
+                 log_print(LOG_SERIAL, "[DUART-A TX] %02X\n", value);
+             }
+             /* TX completes instantly in simulation */
+@@ -589,7 +590,7 @@
+                 }
+             } else if (chan_b.tx_enabled && chan_b.pty_master >= 0) {
+                 char ch = (char)value;
+-                serial_out(chan_b.pty_master, ch);
++                serial_out(chan_b.pty_master, ch); g2_trace('T', chan_b.pty_master, (unsigned char)ch);
+                 log_print(LOG_SERIAL, "[DUART-B TX] %02X\n", value);
+             }
+             chan_b.sr |= SR_TXRDY | SR_TXEMT;
+@@ -621,7 +622,7 @@
+     ch->tx_held = 0;
+     if (ch->pty_master >= 0) {
+         char c = (char)ch->thr;
+-        serial_out(ch->pty_master, c);
++        serial_out(ch->pty_master, c); g2_trace('T', ch->pty_master, (unsigned char)c);
+     }
+     ch->sr |= SR_TXRDY | SR_TXEMT;
+     isr |= is_b ? ISR_TXRDY_B : ISR_TXRDY_A;
+@@ -640,7 +641,7 @@
+     char c;
+     int n = read(ch->pty_master, &c, 1);
+     if (n == 1) {
+-        ch->rhr = (uint8_t)c;
++        ch->rhr = (uint8_t)c; g2_trace('K', ch->pty_master, (unsigned char)c);
+         ch->sr |= SR_RXRDY;
+         if (is_b) {
+             isr |= ISR_RXRDY_B;

@@ -1,0 +1,201 @@
+# Why unused code moved the four-user typing times
+
+Two agents found that code which never runs changed the times of gate G2's four-user run (`tests/gate/g2users.py`) on the simulated CMMC-68: 512 unused bytes moved the longest key with three users at rest from about 62 to about 104 ms, and 3 KB moved the 95th percentile at 5 characters a second by 45 ms. This document says why, what the figures are worth, and what to do. Measured on 2027-01-02 with the tree of 1c8b802, about 900 runs.
+
+Marks: **measured** means from runs of the gate's rig or from the simulator's own counts (a private copy of the simulator that writes a trace; see [How it was measured](#how-it-was-measured)). **Inferred** means reasoned from those, not measured directly. **Not found** means just that.
+
+## The answer in short
+
+1. **Where the code lies does not change what it costs.** Between the first key and the last echo of the phase with the others at rest, Write ran 20,859,034 user cycles with no unused code in front, 20,859,034 with 3,072 bytes and 20,859,382 with 1,024 bytes, and made the same 501 system calls each time (measured). There is no paging while the users type: 8 MMU faults of Write in 455 s, 54 MB free of 64. The simulator charges nothing by address.
+2. **What the position changes is when things happen, by a few milliseconds.** Other pages hold the code, so the sessions fault in a different number of pages while they start (867 against 895 faults in the context Write runs in, 998 against 1,012 disk interrupts before the first key, with 3,072 and with 1,024 unused bytes). From then on the rig's keys, which are timed in processor cycles, meet the machine's own events a few milliseconds earlier or later.
+3. **The figures are made by which events fall together, and a few milliseconds decide that.** The same program, with the rig's keys shifted by 2.5 ms steps and nothing else changed, gives the same spread as the builds with unused code: 49 to 123 ms for the longest key with the others at rest, 109 to 223 ms for the 95th percentile at 5 characters a second (means of 8 runs). So the "effect of position" is the effect of any small disturbance.
+4. **The events are real, and few.** Alone, a key takes 19 ms. What makes a key long is: the kernel's sync of the file system every 30 s (39 to 124 ms in one piece); a session's sync of its journal every 5 s of typing (51 to 139 ms); and, with four users, being interrupted halfway through a key and put behind the other sessions. The kernel cannot be interrupted by a user's key, so every key that comes during one of these waits for its end. A phase has 100 to 275 keys and a handful of such events: the 95th percentile and the longest key are decided by five to fifteen keys.
+5. **One run says very little, and sixteen say less than it seemed.** The standard deviation of one run is 40 ms for the 95th percentile at 5 characters a second (mean about 125) and 190 ms at full speed (mean about 850). For the phase with the others at rest, the 16 offsets of one build are nearly the same run 16 times, so their standard error (2 to 9 ms) is not the error of the figure.
+6. **The typing agent's +96 ms at full speed is not explained by this, and it is partly real.** With 256 runs of each version it is +50 ms (standard error 17) at the 95th percentile and +25 ms (6) at the median. Why is not found; what is ruled out is below.
+7. **Nothing in GUS or in the link layout would remove the spread.** What helps is measuring with enough runs and shifting the rig's keys as well as the users. Three requests to the NetBSD port would make the figures fairer and the waits shorter.
+
+## 1. The code costs the same wherever it lies
+
+Six builds of the same objects with 0, 512, 1,024, 2,048, 3,072 and 4,096 bytes of unused code linked in front of all other code (`mkvar.sh`). Measured in the simulator's trace, for two phases:
+
+| Unused bytes in front | Offset | User cycles of Write, others at rest | System calls | User cycles, all four at 5 characters a second |
+|---:|---:|---:|---:|---:|
+| 0 | 0 | 20,859,034 | 501 | 13,173,122 |
+| 1,024 | 0 | 20,859,234 | 501 | 13,020,682 |
+| 1,024 | 2 | 20,859,382 | 501 | 13,002,786 |
+| 3,072 | 2 | 20,859,034 | 501 | 13,000,328 |
+
+With the others at rest the difference is at most 348 cycles in 20.9 million. With four users it is 1.3 %, because the keys are painted together or apart depending on when Write gets the processor.
+
+Ruled out, each by measurement:
+
+- **Paging and memory pressure.** 54.0 MB are free with four users at rest and 53.7 MB while they type. Write's context has 8 MMU faults between 25 s before and 430 s after the start of the typing. The page daemon has nothing to do.
+- **The simulator charging by address.** The cycle counts above are the simulator's own. The MMU card has a full table for each context and no table walk.
+- **A beat between the keys and the kernel's clock.** The kernel ticks every 20 ms (`HZ=50`). Where in a tick a key comes does matter with four users: in two traced runs the keys that came 8 to 12 ms after a tick were interrupted most often (6 of 12 and 7 of 20; mean 83 and 41 ms) and those that came 16 to 20 ms after it least (2 of 17 and 0 of 12; mean 37 and 22 ms). But a key of the rig comes 200.03 to 200.17 ms after the one before it, so its place moves through a whole tick in a phase of 100 keys: every run has all places, and no build is favoured.
+- **The order of functions within pages.** Follows from the equal cycle counts.
+
+## 2. The same spread without changing the program
+
+The private copy of the rig can let the machine run some cycles more just after it has read the guest's clock (`G2_SHIFT`). That moves all later keys of Write and Calc against the guest's clock, and changes nothing else. Means of 8 offsets, in ms:
+
+| | Shift 0 | 2.5 ms | 5 | 7.5 | 10 | 12.5 | 15 | 17.5 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Longest key, others at rest** | | | | | | | | |
+| no unused code | 91 | 69 | 64 | 83 | 49 | 78 | 92 | 85 |
+| 1,024 bytes | 100 | 92 | 57 | 72 | 57 | 89 | 111 | 87 |
+| 3,072 bytes | 54 | 97 | 70 | 123 | 80 | 70 | 76 | 101 |
+| **95th percentile, all four at 5 characters a second** | | | | | | | | |
+| no unused code | 109 | 122 | 131 | 148 | 115 | 133 | 122 | 138 |
+| 1,024 bytes | 137 | 115 | 124 | 145 | 133 | 137 | 176 | 140 |
+| 3,072 bytes | 134 | 118 | 156 | 223 | 130 | 148 | 122 | 142 |
+| **95th percentile, all four at full speed** | | | | | | | | |
+| no unused code | 867 | 929 | 903 | 847 | 730 | 779 | 890 | 845 |
+| 1,024 bytes | 854 | 884 | 876 | 933 | 831 | 821 | 843 | 782 |
+| 3,072 bytes | 846 | 777 | 794 | 849 | 866 | 817 | 793 | 851 |
+
+The six builds at shift 0, 16 offsets each, gave 51 to 100 ms for the first figure, 112 to 135 for the second and 849 to 923 for the third. A shift of 2.5 ms does as much as 512 bytes of code.
+
+Over all 8 shifts (64 runs of each), the three positions agree: 193, 196 and 186 ms (standard error 7) for the median at full speed, 849, 853 and 824 (22) for its 95th percentile, 65, 65 and 64 (1) for the longest key with three sessions idle for minutes. At 5 characters a second the 95th percentile is 127, 138 and 147 (4 to 7): a difference of 20 ms is still there with 64 runs, which is the size of the part that belongs to a build (next section).
+
+## 3. How much of the spread belongs to the run, the offset and the build
+
+Two-way analysis of 24 cells (3 positions by 8 shifts) of 8 offsets, in ms:
+
+| Figure | Mean | Spread between cells | Between offsets | Rest (one run) |
+|---|---:|---:|---:|---:|
+| Longest key, others at rest | 81 | 18 | 0 | 16 |
+| Median, all four at 5 characters a second | 26 | 1 | 7 | 3 |
+| 95th percentile, same | 137 | 18 | 10 | 41 |
+| 95th percentile, with Plan and Notes at full speed | 542 | 0 | 0 | 186 |
+| Median, all four at full speed | 192 | 0 | 0 | 59 |
+| 95th percentile, same | 842 | 0 | 0 | 176 |
+| 95th percentile, same, Calc without a pause | 2,037 | 0 | 0 | 554 |
+| Longest key, three sessions idle for minutes | 65 | 0 | 1 | 9 |
+
+Three different cases:
+
+- **Others at rest.** The offsets do not matter, because nothing that depends on the offset has happened yet: ten of sixteen offsets of one build gave exactly 81 ms, eight of another exactly 132. Each build or shift has its own value. The standard error over offsets is meaningless here.
+- **5 characters a second.** The median depends on the offset (offsets 0, 3, 8 and 13 give 36 to 44 ms in every build, the others about 20), because all four users type with almost the same period and stay in step for the whole phase. The 95th percentile has a part of about 18 ms that belongs to the build or shift, and 41 ms that belong to the single run.
+- **Full speed.** Every run is a new draw from a wide distribution; neither build nor offset has a share. The processor is full (0.1 s idle in 24.7 s), so the figure is how far Write falls behind, and small differences add up.
+
+## 4. What the long keys are made of
+
+### One user typing
+
+From the trace of four runs: the median key is 19 ms, of which 11.3 ms are Write's own code. The slowest keys:
+
+| Build, offset | Key | Of which the kernel, not in a call of Write | Write's own code | What the kernel did |
+|---|---:|---:|---:|---|
+| no unused code, 0 | 137 ms | 124 | 11 | sync of the file system by the kernel's syncer |
+| 1,024 bytes, 2 | 132 ms | 110 | 11 | the same: `ffs_sync` over the vnodes, inode times, disk |
+| 1,024 bytes, 2 | 82 ms | 60 | 11 | disk work by the kernel one second later, 51 ms in one piece |
+| 3,072 bytes, 2 | 52 ms | 18 | 12 | Write's own `fsync` of the journal (15 ms of it) |
+| 3,072 bytes, 2 | 51 ms | 35 | 11 | a walk over the vnodes with disk work (67 ms), met near its end |
+
+The syncer looks at the mounted file system every 30 s (with all at rest it takes 16 ms, at go+350.14 s and go+380.14 s in one run). When a journal has been written since, it takes 39 to 124 ms and does not let go of the processor. It falls into the phase with the others at rest every time (9.5 s before the four begin in two of the traced builds), and the second after it often has more disk work. Whether a key meets its beginning (and waits for all of it) or its end is what the position of the code, or a shift of 2.5 ms, decides. That is finding 1 of the journal agent.
+
+Write's own sync of the journal, every 5 s while the user types, takes 51 to 94 ms alone. Write starts it after a key, so usually only its end meets the next key.
+
+With all at rest the kernel works 1.7 ms of every 20 ms tick (8.5 % of the processor), and no session makes a system call.
+
+### Four users at 5 characters a second
+
+In two traced runs (100 keys each; 95th percentile 213 and 93 ms):
+
+| What happened to the key | Keys | Mean | Longest |
+|---|---:|---:|---:|
+| Write handled it with nobody else running | 61 and 58 | 22 and 19 ms | 53 and 23 |
+| It waited for others before Write began | 15 and 25 | 36 and 31 ms | 108 and 80 |
+| Write began, was interrupted, and others ran before the echo | 24 and 17 | 128 and 77 ms | 288 and 169 |
+
+All of the six slowest keys of both runs are of the third kind. Handling a key takes Write about 20 ms. If a process with a better priority wakes in that time, Write loses the processor and is put behind the other sessions that wait, and each of them may compute for 100 ms or more before the next is taken (in the slowest key Write was interrupted after 11 ms and got the processor back 246 ms later, after 125 ms of one session and 50 ms of another). In 25 of the 41 cases the process that interrupted was one of the gate's two helpers, which type for Plan and Notes (section 6).
+
+There are also 16 syncs of journals in the 25 s, of 51 to 139 ms each: 4 to 5 % of the time, which is where the 95th percentile sits.
+
+## 5. The typing agent's change at full speed
+
+Its change (branch `worktree-agent-a6c108e3a8d2b4344`, a0d6dd3, against ecdf3a20) was measured again with 256 runs of each version: 32 offsets by 8 shifts, the same for both. Mean in ms, and the standard error of the difference taken between runs:
+
+| Write | Median before | after | Difference | 95 % before | after | Difference |
+|---|---:|---:|---:|---:|---:|---:|
+| all four at 5 characters a second | 25 | 25 | +1 (1) | 123 | 122 | -1 (3) |
+| with Plan and Notes at full speed | 57 | 52 | -5 (1) | 546 | 509 | -37 (15) |
+| all four at full speed | 183 | 207 | **+25 (6)** | 836 | 886 | **+50 (17)** |
+| the same, Calc without a pause | 1,025 | 726 | -299 (33) | 2,162 | 1,733 | -429 (46) |
+
+Write takes 39.1 s of processor time in the run instead of 49.3 s. So:
+
+- The agent's +96 (32) was too high by about one and a half of its standard errors, and half of it is real. Its +19 (12) at the median was right.
+- Its -15 (11) at 5 characters a second is nothing: -1 (3).
+- It is not an effect of position. Position only adds the spread of section 3, and 256 runs average it.
+
+**Why all four at full speed got slower is not found.** What is known:
+
+- The processor is full in that phase (0.1 s idle of 24.7 s). Write gets 5.1 s of it before and 5.0 s after, and 3.1 s of user time in both. So Write does the same work and waits longer for its turn.
+- The loss is not spread evenly. Every 4 s Calc's user enters a cell, and Write's keys wait longest then (mean 350 to 550 ms at 1, 5, 9, 13, 17 and 21 s into the phase, 150 to 250 ms between). The change costs 40 to 110 ms in the two highest of these peaks (4.5 to 7.5 s and 12 to 14.5 s) and mostly 5 to 25 ms elsewhere.
+- Ruled out: that Write more often had the processor when a key came before the change (17 % of the keys before, 16 % after, and those keys are no faster). Ruled out: that the kernel's clock charges Write more than the others (it finds Write running 1.30 to 1.39 times as often as its processor time would give, Plan and Notes 1.32 to 1.60 times).
+- Not looked at: the priority the kernel gives each session over time. That needs the kernel's variables read out of the simulator. Inferred, not measured: before the change Write had work left between keys and stayed in the round of the sessions; now it sleeps, and a sleeper that wakes is put at the end.
+
+The advice of the agent stands: find this out before more background work is taken away for the sake of that figure. But the figure for which the budget is set (5 characters a second) did not move.
+
+## 6. Are the figures a fair measure of what a user feels?
+
+What is real: a key does wait for a sync and for the other sessions, and on this machine with this kernel the waits are as long as measured. A user at a full machine would see them.
+
+What is the rig's, not the user's:
+
+- **The helpers.** Two of the four users have no serial line, because the port has no driver for the second serial card; a program in the guest types for them (`g2pty.c`). The two helpers take 26.7 s of 171 s of processor time (16 %). They wake on the kernel's tick with the best priority and interrupted Write in the middle of a key in 25 of the 41 cases above. Four real lines would have neither.
+- **Typists like clocks.** All keys of a user come at the same distance, and all four users have nearly the same period, so who meets whom is decided once for a phase. With irregular typists (each gap between half and one and a half times the mean; 64 runs each way) the median at 5 characters a second no longer depends on the offset (standard deviation of a run 2 ms in place of 9). The other figures keep their spread: 36 against 44 ms for the 95th percentile at 5 characters a second, 193 against 176 ms at full speed. So irregular typing is fairer, but does not make one run enough.
+- **The disk.** The simulated disk answers almost at once, so a sync is processor time in the kernel from beginning to end. With a disk that takes time the kernel would sleep and let another session run. The 51 to 139 ms of a sync block everybody here; on the real machine they may block only the one who syncs. Inferred.
+- **Plan and Notes are timed differently.** Their figure is the time to the first output after every eighth key, which may be the echo of an earlier key. It cannot be compared with Write's (median 9 and 12 ms while Write has 183).
+- **Times are on a grid of 1.25 ms.** The simulator hands over and takes serial bytes every 10,000 cycles.
+
+The longest key of a phase is not a measure of anything but of whether a sync met a key at its beginning. It should not be used to compare builds.
+
+## 7. What to do
+
+Nothing here is applied; the rig and the product are as they were.
+
+### Measuring
+
+1. **Compare versions with many runs, and take the error between runs.** For a difference with standard error *e*, each version needs 2 (*s* / *e*)² runs, where *s* is the standard deviation of one run:
+
+   | Figure | *s* | Runs of each version for *e* = | |
+   |---|---:|---|---:|
+   | 95th percentile, 5 characters a second | 40 ms | 5 ms | 128 |
+   | median, all four at full speed | 57 ms | 7 ms | 128 |
+   | 95th percentile, all four at full speed | 190 ms | 17 ms | 256 |
+   | 95th percentile, Calc without a pause | 560 ms | 50 ms | 256 |
+
+   256 runs took 7.5 minutes here with 22 at a time (a run is about 40 s of one processor with the simulator of 2027-01-01, if the two checks after the typing are left out).
+2. **Shift the rig's keys as well as the users.** Builds with unused code in front are not needed: a shift of the rig's keys does the same and needs no build. Proposed: `--offset N` also lets the machine run `N * 20,000 mod 160,000` cycles more after the guest's clock is read (the `G2_SHIFT` of `rig.diff`). Then each offset is a new draw for every phase, also for the one with the others at rest.
+3. **The gate should not judge the budget by one run.** On the tree of today one run gives 65 to 160 ms for the 95th percentile at 5 characters a second over 16 offsets (budget 150), mean 112. Proposed: 32 offsets (one minute), and the mean with its standard error against the budget.
+4. **Drop the longest key from the tables**, or show it only as a note.
+5. Worth doing, smaller gain: irregular typists in `g2shim.c` and `g2pty.c` (in `rig.diff`, switched by `G2_JITTER`). It changes the means a little (95th percentile at 5 characters a second 149 against 125 ms), so the budget would have to be looked at again.
+
+### GUS
+
+No change to GUS and no link layout removes the spread, since it does not come from the code. Two things GUS already does right showed in the traces: sessions at rest make no system call at all, and Write starts the sync of its journal after a key and not before one.
+
+### Requests to the NetBSD port
+
+1. **A driver for the second serial card**, so that all four users sit at lines. It removes the helpers: 16 % of the processor, and most of the interruptions in the middle of a key.
+2. **The syncs.** The syncer's look at a file system with one small journal written takes 39 to 124 ms, and an `fsync` of that journal 51 to 139 ms, in one piece each, and no key of any user is served meanwhile. The samples of the program counter in these stretches are in the SCSI path (`esp_dma_go`, `esp_read_reg`, `ncr53c9x_intr`, `scsipi_run_queue`), in `ffs_sync` and its walk over the vnodes, and in 64-bit arithmetic (`__muldi3`, `__udivsi3`, `binuptime`). Mounting without access times made no clear difference (65 against 74 ms for the longest key with the others at rest, 32 runs each).
+3. **The round of equal sessions.** A session that is interrupted in the middle of a key waits behind the others, each of which may keep the processor for 100 to 200 ms (`sched_rrticks` is `hz / 10`, and a session is asked to yield only at its second such tick). A shorter round would cut the long keys at 5 characters a second, where the processor is not full: they are the interrupted ones (mean 77 to 128 ms against 19 to 22). What it costs at full speed is not measured.
+
+Also seen, not asked for: the kernel takes 1.7 ms of every 20 ms tick with everything at rest.
+
+### The simulator
+
+Nothing is wrong with it: its counts do not depend on where code lies. The trace used here is 190 lines (`sim-trace.diff`) and costs nothing when it is off; its session may want it.
+
+## How it was measured
+
+Everything is in `docs/phase3/typing-position/`; the runs were made under `build/w`, which is not kept.
+
+- **Builds with unused code**: `mkvar.sh NAME BYTES` links the objects of `build/w` again with a section of that many bytes first in the code. With 2,048 and 3,072 bytes the data of the program also moves by 632 and 1,656 bytes within its page; that made no difference that could be seen.
+- **The rig**: a copy of `tests/gate` with `rig.diff` applied. It keeps the time and the wait of every key in `result.json`, takes `G2_SHIFT` (cycles to run after the clock is read), `G2_JITTER` (irregular typists), `G2_MOUNT`, and `G2_SHORT` (leaves out the second session and the full disk, which come after the typing). Without these it gives the same times as the gate's rig, to the digit. `runs.py` runs many at a time; `gstat.py`, `anova.py` and `cmp.py` make the tables.
+- **The simulator**: a copy of `/home/chris/git/cmmc-68/emu/cmmc-68` (a426b16) outside that tree, with `sim-trace.diff`. With `G2_TRACE=file` it writes a record of 16 bytes for every exception, interrupt, return from exception, STOP, write to the MMU's context register, MMU fault, serial byte in and out, and the program counter every 10,000 cycles. It gives the same times as the stock simulator, to the digit. `tr2.py` makes a timeline of it (which context ran, in user code or in which system call; kernel; idle); `slow.py`, `preempt.py` and `kstretch.py` are the tables of section 4. Kernel addresses are named from `obj/sys/arch/cmmc68/compile/CMMC68/netbsd`.
+- **Repeats**: the same build and offset run 12 times gave the same figures 12 times, for two offsets.
+
+Not looked into: in about one run of twelve the guest's clock is read 0.2 to 0.7 s later than in the other runs of the same build, before anything that depends on the offset is typed. Such a run is a fair draw like any other, but the cause is not known.

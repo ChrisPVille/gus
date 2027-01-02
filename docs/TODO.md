@@ -244,7 +244,7 @@ Steps 1 to 5 are in. Still to do:
 - Try flow control on a real VT100, at 9600 and at 19200 baud: during a long recalculation in Calc, and during a long
   redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
   whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
-- The longest key with four sessions open and three at rest (gate G2, users) moves from about 62 to about 104 ms when 512 unused bytes are added to one function of the old code (12 start times each, 2027-01-01). So before-and-after figures for the longest key mean little until this is understood. Not looked into.
+- The longest key with four sessions open and three at rest (gate G2, users) moves from about 62 to about 104 ms when 512 unused bytes are added to one function of the old code (12 start times each, 2027-01-01). Understood (2027-01-02, [phase3/typing-position.md](phase3/typing-position.md)): the code costs the same wherever it lies; the longest key is the one that meets the kernel's sync of the file system, which comes every 30 s and takes 39 to 124 ms, and a shift of a few milliseconds decides whether a key meets its beginning or its end. The figure should not be used to compare builds. Open: what that document proposes for the rig and asks of the port.
 - **Cal, month view on a small screen (owner, 2027-01-01).** Below a certain size (say 120 x 40 for now) a day of the month
   view has its date line and two lines of 10 to 14 characters, and shows two cut-off titles and `+2`. It should say how much
   there is in the day instead. The owner's idea: counts by part of the day ("1 all day", "3 morning", "2 afternoon", perhaps
