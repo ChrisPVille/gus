@@ -291,6 +291,16 @@ def take(build, env, look, sessions, only, shots, missing):
             line.close()
 
 
+# What a picture needs said beside it.
+NOTES = {
+    "cal-month":
+        "On a screen smaller than 120 x 40 each day has a strip behind its number: six signs for the two\n"
+        "hours from 8:00, 10:00 and so on to 18:00, `.` free, `:` partly taken, `#` taken for an hour and a\n"
+        "half or more (a shade and a solid block where the terminal has colours, and on a PC). Under it are\n"
+        "the events or, if they do not all fit, how many there are: `2 all day`, `5 timed`, `+4 timed`.",
+}
+
+
 def index(shots, version, png):
     ext = "png" if png else "svg"
     o = ["# Screens of GUS %s" % version, "",
@@ -302,6 +312,8 @@ def index(shots, version, png):
         o += ["## " + title, ""]
         if cols > 80:
             o += ["%d columns, %d lines." % (cols, rows), ""]
+        if name in NOTES:
+            o += [NOTES[name], ""]
         o += [" ".join('<img src="images/screens/%s-%s.%s" width="%s" alt="%s">' % (
             name, look, ext, "49%" if len(looks) > 1 else "100%", title.replace('"', "&quot;") + ", " + look)
             for look in looks), ""]

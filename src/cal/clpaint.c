@@ -173,10 +173,86 @@ static void paint_head(const ClWin *w)
 
 /* ================= month ================= */
 
+#define BIG_COLS 120            /* on a smaller screen a day says how much there */
+#define BIG_ROWS 40             /* is in it, not only what has room */
+#define STRIP_X 4               /* behind "29* " */
+
+int cl_brief(int ch)
+{
+    const ScrCaps *c = scr_caps();
+
+    return ch > 1 && ((int)c->cols < BIG_COLS || (int)c->rows < BIG_ROWS);
+}
+
+/* The strip as characters. The light shade of a serial terminal is its medium
+ * one, so empty is a dot everywhere. */
+static int strip_text(const ClWin *w, int off, char *buf)
+{
+    static const char block[3] = { '.', SG_SHADE, SG_BLOCK };
+    const ScrCaps *c = scr_caps();
+    const char *s = c->colors || c->tier == 2 ? block : ".:#";
+    u8 level[CL_STRIP];
+    int k;
+
+    if (!cl_strip(&w->g, off, level))
+        return 0;
+    for (k = 0; k < CL_STRIP; k++)
+        buf[k] = s[level[k]];
+    buf[k] = 0;
+    return 1;
+}
+
+/* 1 if "all day" is what cl_span() says of it. */
+static int whole_day(const ClItem *t)
+{
+    const int both = CLI_BEFORE | CLI_AFTER;
+
+    return (t->flags & CLI_ALL) || (t->flags & both) == both;
+}
+
+/* Line `line` of the `lines` under the number of a day: its events if they all
+ * have room. If not, one line is for those that last all day and the others for
+ * those with a time (or all for the one kind there is), and the last of each
+ * says how many more there are. */
+static void brief_line(const ClWin *w, int off, int line, int lines, char *buf,
+                       u16 size)
+{
+    int n[2], all;
+    u16 i;
+
+    n[0] = n[1] = 0;
+    for (i = w->g.head[off]; i != CL_NONE; i = w->g.item[i].next)
+        n[whole_day(&w->g.item[i])]++;
+    i = CL_NONE;
+    if (n[0] + n[1] <= lines) {
+        i = cl_day_item(&w->g, off, line);
+    } else if (lines == 1 && n[0] && n[1]) {
+        gus_fmt(buf, size, tui_str(STR_CL_COUNT), n[0] + n[1]);
+    } else {
+        all = n[1] > 0 && (n[0] == 0 || line == 0);
+        if (all && n[0] > 0) {
+            lines = 1;
+        } else if (n[0] > 0 && n[1] > 0) {
+            line--;
+            lines--;
+        }
+        if (line < lines - 1 || n[all] == line + 1) {
+            for (i = w->g.head[off]; i != CL_NONE; i = w->g.item[i].next)
+                if (whole_day(&w->g.item[i]) == all && line-- == 0)
+                    break;
+        } else if (n[all] > line) {
+            gus_fmt(buf, size, tui_str(all ? STR_CL_N_ALL_DAY : STR_CL_N_TIMED),
+                    line ? "+" : "", n[all] - line);
+        }
+    }
+    if (i != CL_NONE)
+        short_text(w, &w->g.item[i], buf, size);
+}
+
 static void month_line(const ClWin *w, int y)
 {
     char buf[40], more[8];
-    int x, y0, cw, ch, line, off, k, day, yy, m, month, n, from, to;
+    int x, y0, cw, ch, line, off, k, day, yy, m, month, n, from, to, brief;
     i32 d;
     ScrAttr a;
     u16 i;
@@ -184,6 +260,7 @@ static void month_line(const ClWin *w, int y)
     cl_cell(w, 0, &x, &y0, &cw, &ch);
     off = (y - y0) / ch * 7;
     line = (y - y0) % ch;
+    brief = cl_brief(ch);
     if (off >= w->g.days) {
         tw_fill(w->win, 0, y, tui_win_width(w->win), 1, ' ',
                 tui_attr(TR_TEXT));
@@ -209,10 +286,12 @@ static void month_line(const ClWin *w, int y)
         a = tui_attr(m == month ? TR_TEXT : TR_TEXT_DIM);
         if (line > 0) {
             buf[0] = 0;
-            i = cl_day_item(&w->g, off, line - 1);
-            if (i != CL_NONE)
-                short_text(w, &w->g.item[i], buf,
-                           (u16)GUS_MIN(cw, (int)sizeof buf));
+            n = GUS_MIN(cw, (int)sizeof buf);
+            i = brief ? (u16)CL_NONE : cl_day_item(&w->g, off, line - 1);
+            if (brief)
+                brief_line(w, off, line - 1, ch - 1, buf, (u16)n);
+            else if (i != CL_NONE)
+                short_text(w, &w->g.item[i], buf, (u16)n);
             put(w, x, y, cw - 1, buf, d == w->day ? tui_attr(TR_TEXT_SEL) : a);
         } else {
             buf[0] = (char)(day < 10 ? ' ' : '0' + (u16)day / 10U);
@@ -220,9 +299,14 @@ static void month_line(const ClWin *w, int y)
             buf[2] = (char)(d == w->today ? '*' : 0);
             buf[3] = 0;
             n = d == w->today ? 3 : 2;
-            i = w->g.busy || y >= (int)w->fill ? (u16)0
+            i = brief || w->g.busy || y >= (int)w->fill ? (u16)0
                 : cl_day_count(&w->g, off);
-            if ((int)i > ch - 1) {
+            if (brief && !w->g.busy && y < (int)w->fill &&
+                cw > STRIP_X + CL_STRIP &&
+                strip_text(w, off, buf + STRIP_X)) {
+                while (n < STRIP_X)
+                    buf[n++] = ' ';
+            } else if ((int)i > ch - 1) {
                 more[0] = '+';
                 gus_utoa((u32)(i - (ch - 1)), more + 1);
                 while (n + (int)strlen(more) < cw - 1 && n < 30)

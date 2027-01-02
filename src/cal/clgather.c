@@ -409,3 +409,45 @@ u16 cl_day_item(const ClGather *g, int off, int k)
         i = g->item[i].next;
     return i;
 }
+
+/* ================= how full a day is ================= */
+
+#define HALF 1                  /* minutes of a part of the strip that are */
+#define MOST 90                 /* taken: from here half, from here full */
+
+int cl_strip(const ClGather *g, int off, u8 *level)
+{
+    static const i16 edge[CL_STRIP + 1] = {
+        0, 600, 720, 840, 960, 1080, 1440
+    };
+    i16 taken[CL_STRIP], from, to, a, b, done = 0;
+    const ClItem *t;
+    int k, any = 0;
+    u16 i;
+
+    memset(taken, 0, sizeof taken);
+    /* They come by the time they begin: what several take counts once. */
+    for (i = g->head[off]; i != CL_NONE; i = t->next) {
+        t = &g->item[i];
+        if (t->flags & CLI_ALL)
+            continue;
+        from = (i16)t->from;
+        to = (i16)t->to;
+        if (to <= from)
+            to = (i16)(from + 1);       /* without a length: it shows, too */
+        from = GUS_MAX(from, done);
+        if (to <= from)
+            continue;
+        done = to;
+        for (k = 0; k < CL_STRIP && edge[k] < to; k++) {
+            a = GUS_MAX(from, edge[k]);
+            b = GUS_MIN(to, edge[k + 1]);
+            if (a < b)
+                taken[k] = (i16)(taken[k] + (b - a));
+        }
+        any = 1;
+    }
+    for (k = 0; k < CL_STRIP; k++)
+        level[k] = (u8)((taken[k] >= HALF) + (taken[k] >= MOST));
+    return any;
+}
