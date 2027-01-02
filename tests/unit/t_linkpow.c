@@ -51,7 +51,7 @@ static void begin(Doc *d)
 static void grant(Doc *d) { }
 static void show(Doc *d) { }
 static void took(int c) { }
-static int others(Doc *d, int who, int after) { return 1; }
+static int theirs(Doc *d, int who, int after) { return 1; }
 static int sound(Doc *d) { return 1; }
 static u32 whole(Doc *d) { return 1; }
 
@@ -75,7 +75,7 @@ static void change(Doc *d, int who)
 }
 
 static const XfType type = {
-    "write", &ed_doctype_write, begin, grant, change, others, whole, sound,
+    "write", &ed_doctype_write, begin, grant, change, theirs, whole, sound,
     took, show
 };
 
