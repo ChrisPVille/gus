@@ -1274,7 +1274,7 @@ Sizes are guesses from files of similar content.
 |---|---|---|---|
 | `src/text/txxf.c` | Text transform, `tx_op_bare` | 4 KB | With `txop`: a REMOTE for a text arrives while the editor's sections are loaded |
 | `src/calc/caxf.c`, `cabare.c` | Grid transform, checksum, grants; the bare forms | 12.9 KB, measured | One section of their own. With `caop` they made every opened workbook push other sections out of the area: 52 to 54 loads for the Calc part of `make smoke-dos` and not 50 |
-| `src/rec/recxf.c` | Record transform | 1.5 KB | With `recop` |
+| `src/rec/recxf.c` | Record transform | 3.2 KB, measured | A section of its own: `recop` is loaded for each change in Plan and Cards, attached or not |
 | `src/doc/docxf.c` | `lists()` | 2.8 KB, measured | A section of its own |
 | `src/doc/doclink.c` | `DocLink`, the events of 3.3, the undo list | 8 KB, measured | Two sections: what runs for a typed key and in the tick (2.3 KB) is `doclink_h` in `tools/mk/ovl.hot` |
 | `src/doc/docsync.c` | Resync (3.6); to come: restart (3.5), the merge driver (8) | 3.9 KB, measured | A section of its own; never needed for a key |
@@ -1294,15 +1294,14 @@ batches of somebody else, and counts the loads on DOS. After 24 keys to warm up,
 | Calc: keys (every fourth is Enter) | 78 | 0 |
 | Calc: keys and batches in turn | 111 | 0 |
 | Calc: formulas (attached / in a document of one's own) | | 60 / 60 |
-| Cards: moving; 24 batches of a field | 0; 216 | 0; 116 |
+| Cards: moving; 24 batches of a field | 0; 216 | 0; 0 (116 until an operation on records got a section, dosfit.md, eighth pass) |
 
 An Enter in Calc needed cold functions of seven sections. Those that this path calls now
 stand in `tools/mk/ovl.hot`: `docxf_h`, `gusdoc_h`, `docjrnl_h` and `docsync_h` lie in one
 section with `doclink_h`, which has the ACK, too; `cabare_h` is a section of its own, so
 that a workbook that is not attached does not load it. The resident part went from 200,482
 to 200,466 bytes. The test fails if a key loads anything again. Formulas bring the help for
-functions, attached or not. A batch for Cards loads five sections, in idle time, since the
-list and its index are read again.
+functions, attached or not.
  The server
 (`gusd`) is not built for DOS (SY-23 is a stretch item).
 

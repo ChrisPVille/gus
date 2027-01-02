@@ -633,7 +633,7 @@ MOST_LOADS = 150                # OVERLAYS: 58 sections, most of them once
 MOST_AGAIN = 20
 
 # A whole session in these modules, with export where there is one.
-# The same session differs by some 7 loads from run to run.
+# The count is the same in every run, since the clock is steady (STEADY_FROM).
 MOST_IN = {"plan": 300, "show": 290, "cal": 300, "chart": 430, "sugg": 300, "exchange": 150}
 
 def logged(d, env):
@@ -747,6 +747,10 @@ def make_files(d):
     with open(os.path.join(d, "notes.txt"), "w") as f:
         f.write(NOTES)
 
+# DOS: the loads of overlays are counted, so each run has the same time (vpty.py), that of
+# this day at 10:12 h. STEADY=0 in the environment: the time of this host, in which a
+# session differs by some 5 loads from run to run, as it would for a user.
+STEADY_FROM = 1781518320        # 2026-06-15, UTC
 CLOCKS = {}                     # the time of the machine whose disk is this directory
 
 def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=None, end=None, pace=False, kind=None):
@@ -758,7 +762,11 @@ def on_pty(argv, cwd, env, rows, steps, show, timeout, tell=lambda: 0, parts=Non
     if cwd not in CLOCKS:
         CLOCKS[cwd] = vpty.Clock(cwd + ".time")
     clock = CLOCKS[cwd]
-    line = vpty.Line(argv, cwd, dict(env, G2_TIME=str(int(max(time.time(), clock.wall() + 1)))), rows, clock, build)
+    at = int(max(time.time(), clock.wall() + 1))
+    if "G2_STEADY" in env:
+        # The timer of a PC has 18.2 ticks a second: 1080 s are a whole number of them.
+        at = STEADY_FROM + max(0, -(-int(clock.wall() + 1 - STEADY_FROM) // 1080)) * 1080
+    line = vpty.Line(argv, cwd, dict(env, G2_TIME=str(at)), rows, clock, build)
     line.pace = pace
     t = (kind or Smoke)(Screen(80, rows), steps, line.put, show, tell)
     if parts is not None:
@@ -825,7 +833,8 @@ def dos_files(build, d):
     shutil.copy(os.path.join(build, "gendos", "gus.hlp"), os.path.join(d, "GUS.HLP"))
     return os.path.abspath(os.environ.get("EMU2", "emu2")), {
         "EMU2_DRIVE_C": d, "EMU2_DEFAULT_DRIVE": "C", "EMU2_CWD": "C:\\",
-        "TERM": "xterm", "PATH": os.environ["PATH"], "HOME": d}
+        "TERM": "xterm", "PATH": os.environ["PATH"], "HOME": d, "TZ": "UTC",
+        **({} if os.environ.get("STEADY") == "0" else {"G2_STEADY": "1"})}
 
 def dos(build, show):
     d = os.path.join(build, "smoke", "dos")

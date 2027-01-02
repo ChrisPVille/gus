@@ -34,7 +34,7 @@ txdir: tx_seek tx_cur_set tx_seek_mark
 wrdoc: on_op wr_doc_name
 # Asked for every paragraph, and for every change of a text.
 edtable: ed_tall ed_tab_drop ed_tab_shift
-edcell: ed_cell_moved
+edcell: ed_cell_moved value_shows
 cadoc: on_op
 wrprev: wr_preview_close
 wrnote: wr_marks add_mark wr_note_command
@@ -61,11 +61,12 @@ edstat: ed_letters ed_mode_word ed_state_word
 tui_ctl: tui_field_clip
 doclock_dos: lk_sync
 recset: rec_col
-recfile: rec_of
+# The names of the fields, for the journal of each operation; the number of the revision.
+recfile: rec_of get_name rec_type_get_rev rec_type_set_rev
 # Asked in every round of idle work, for every command and for every menu.
 appprint: print_idle command cmd_state app_printing app_print_init
 appaccmd: is_acc is_man run state
-apprec: app_recent_due app_recent_count
+apprec: app_recent app_recent_due app_recent_count
 appremind: app_remind_look app_agenda_changes
 appset: find app_setting app_setting_num
 dkhome: home_event today
@@ -132,13 +133,20 @@ recset_h: rec_next rec_get_num rec_number rec_slot rec_count rec_id rec_find rec
 	rec_decode rec_get
 rectext_h: rec_lock rec_piece_lock piece_read text_read text_file block_for block_set \
 	block_empty block_new block_ages piece_used brief rec_text_hold file_close
+# An operation on records: what recop calls in three other files for each one. They lie in its
+# section, or every change would bring all of these files.
+recset_w: rec_put rec_put_col rec_slot_put rec_enter rec_ids_one rec_ids_used rec_hole \
+	rec_encode make_room place squeeze around rec_chunk_new room_for size_at
+recidx_w: rec_ix_changed note rec_keys_changed writer_free try_free
+recview_w: rec_views_reserve make_room reserve list_room rec_views_added rec_views_changed grow_old \
+	sorts_by list_move list_place list_insert list_remove rec_views_moved rec_view_filed
 recidx_h: rec_keys_slice key_make key_at rec_keys_range rec_ix_trying slice can_write find_part ix_close rec_keys_get \
 	rec_keys_lock rec_keys_known rec_keys_ready rec_keys_size rec_keys_of \
 	key_of
 recval_h: rec_num_of rec_num_parse place_in read_date digits read_time rec_num_text rec_match match_key contains find_byte rec_escaped rec_in_line is_end
 recview_h: rec_view_order rec_view_at rec_view_count rec_view_row rec_view_slice rows \
 	list_at list_find filter_step passes tell rec_view_set step learn \
-	rec_views_grown rec_order_next rec_same_sort \
+	rec_views_grown rec_order_next rec_same_sort rec_view_finish \
 	take_rows sift_step sift_piece sift_chunk sift_mark by_itself in_place line_at text_in keys_step key_bits key_sift \
 	key_rows key_step
 reclist_h: rows_of damage_row damage_mark rec_list_cursor fit scroll_bar \
@@ -159,7 +167,9 @@ shwin_h: command paint changed sets_prop sh_current sh_go move wants_text \
 	idle_view status cmd_state redraw canvas_x slide_x list_rows show_row \
 	scroll_list light begin_slide tell_lost data
 shedit_h: sh_newline sh_tab body_style
-plkeys_h: pl_key pl_status pl_prio pl_level pl_date number
+plkeys_h: pl_key pl_status pl_prio pl_level pl_date number \
+	make_key short_day quick_day two read_level read_status read_prio word_of
+pldone_h: pl_log_total pl_log_next
 pltext_h: pl_near_date pl_find pl_after pl_mark \
 	pl_head pl_short_date pl_card pl_role add pl_foot pl_due_text put label_of put_field \
 	put_due put_repeat put_after put_time pl_details
@@ -256,6 +266,9 @@ rechead_h: rec_field_info rec_field_count
 cacmd_h: ca_command edits file_command
 cadlg_h: ca_dialog
 cachwin: idle
+# What is marked in a text with comments or suggestions, at each repaint: with the code of
+# suggestions, which is there then.
+wrnote_h: with_notes
 # Words with the speller, in idle time: it is there then.
 wrspell_h: next_word together is_piece goes_on
 
