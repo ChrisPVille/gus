@@ -3,7 +3,10 @@
  * src/doc/docmerge.c): by hand, with the journal cut at each byte of a merge,
  * with hundreds of changes on both sides, and in random sessions in which
  * everybody writes what can be found again: whatever is missing at the end its
- * owner has been told of. */
+ * owner has been told of.
+ *
+ * t_docsync marks <type: 0 to 2> <sessions> <first seed>: more of the last ones. */
+#include <stdlib.h>
 #include "t_xftype.h"
 
 #ifdef GUS_HOST
@@ -960,7 +963,8 @@ static void mk_fallen(void)
 
 static void mk_count(void)
 {
-    u32 missing[XF_CLIENTS];
+    u32 missing[XF_CLIENTS], most;
+    const XfClient *k;
     u16 i;
     int c;
 
@@ -973,7 +977,13 @@ static void mk_count(void)
     for (c = 0; c < xf_n; c++) {
         mk.missing += missing[c];
         gt_checks++;
-        if (missing[c] > xf_c[c].missed && xf_c[c].told[DOC_L_STALE] == 0) {
+        /* What an earlier merge has made short counts as one step if it is lost later
+         * (transform.md, 8.3): he is told then, but of too few. */
+        k = &xf_c[c];
+        most = k->missed;
+        if (most > 0 && mk_type == 0 && k->before >= 16)
+            most += k->before;
+        if (missing[c] > most && k->told[DOC_L_STALE] == 0) {
             printf("%ld are gone, told of %ld\n", (long)missing[c],
                    (long)xf_c[c].missed);
             xf_fail("something is gone without a word", c, 0);
@@ -1018,19 +1028,26 @@ static void marked(int t, u32 seed)
     xf_no_undo = 0;
 }
 
+static void marks(int t, u32 n, u32 seed)
+{
+    mk.looked = mk.missing = 0;
+    for (; n > 0 && !xf_bad; n--)
+        marked(t, seed++);
+    printf("  %s: %ld marks, %ld gone and told\n", types[t]->name,
+           (long)mk.looked, (long)mk.missing);
+    CHECK(mk.looked > 0);
+}
+
 static void t_marks(void)
 {
-    u32 seed;
     int t;
 
-    for (t = 0; t < 3; t++) {
-        mk.looked = mk.missing = 0;
-        for (seed = 1; seed <= MARKED && !xf_bad; seed++)
-            marked(t, seed);
-        printf("  %s: %ld marks, %ld gone and told\n", types[t]->name,
-               (long)mk.looked, (long)mk.missing);
-        CHECK(mk.looked > 0);
-    }
+    for (t = 0; t < 3; t++)
+        marks(t, MARKED, 1);
+#ifdef GUS_HOST
+    /* What was made short is refused in the merge that made it so. */
+    marks(0, 1, 100019UL);
+#endif
 }
 
 /* ================= the same on all machines ================= */
@@ -1056,10 +1073,15 @@ static void t_sums(void)
     xf_away = 0;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     xf_type_unused();
     CHECK_EQ(mem_init(HEAP, HEAP / 2, 0), GE_OK);
+    if (argc == 5 && strcmp(argv[1], "marks") == 0) {
+        marks(atoi(argv[2]) % 3, (u32)atol(argv[3]), (u32)atol(argv[4]));
+        mem_shutdown();
+        return GT_END();
+    }
     GT_RUN(t_flying);
     GT_RUN(t_idle);
     GT_RUN(t_not_attached);

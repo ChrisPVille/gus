@@ -82,6 +82,7 @@ typedef struct XfClient {
     char copy[GUS_PATH_MAX];        /* DocTold.name */
     u32 missed;                     /* steps of his that he was told are gone */
     u32 own;                        /* steps that merges put in */
+    u32 before;                     /* so many of them before he last lost some */
     u16 fell;                       /* crashes */
     u32 safe;                       /* bytes of his journal that are on the disk */
     u32 sent;                       /* and when his last batch went out */
@@ -248,6 +249,7 @@ static void xf_cl_tell(void *ctx, Doc *d, const DocTold *t)
     case DOC_L_BACK:
         xf_count.backs++;
         k->missed += t->steps;
+        k->before = k->own;
         break;
     case DOC_L_GONE:
         xf_count.gone++;
@@ -259,6 +261,8 @@ static void xf_cl_tell(void *ctx, Doc *d, const DocTold *t)
         xf_count.merges++;
         xf_count.lost += t->lost;
         k->missed += t->lost;
+        if (t->lost > 0)
+            k->before = k->own;
         k->own += t->steps;
         break;
     case DOC_L_LATER:

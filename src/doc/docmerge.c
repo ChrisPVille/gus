@@ -55,6 +55,7 @@ typedef struct DocMerge {
     u32 last;                   /* the last revision that is in it */
     u32 tail;                   /* only our own operations from here on, */
     u16 tail_ops;               /* so many */
+    u16 tail_steps;             /* and so many steps */
     u16 tail_undone;            /* steps there that an undo took back, and these
                                  * undos */
     u8 tail_done;
@@ -73,6 +74,8 @@ typedef struct DocMerge {
     u32 back[BACK];             /* the entries of the last operations of the last */
     u8 nback;                   /* list, so many */
     u16 lost, steps;            /* steps: gone, and all */
+    u16 packed;                 /* steps that are one now, the last; */
+    u8 packed_gone;
     u8 kept;                    /* the copy is written */
     u16 asked;                  /* so many of them he knows of */
     u16 theirs, both;
@@ -555,6 +558,11 @@ static void lose(Doc *d, DocMerge *m, const u8 *op, u16 n, u8 flags)
 
     if (!(flags & DOC_JOIN)) {
         m->lost++;
+        /* A type that can tell it shorter has all go that is behind the first. */
+        if (m->packed > 0 && !m->packed_gone) {
+            m->packed_gone = 1;
+            m->lost = (u16)(m->lost + m->packed - 1);
+        }
         of[0] = '\0';
         if (co->about != NULL)
             co->about(d->model, op, n, of, sizeof of);
@@ -673,6 +681,7 @@ static int survey(Doc *d, DocMerge *m, u32 seq)
                 m->tail_ops++;
             if (!(e.flags & JRF_JOIN) || m->steps == 0) {
                 m->steps++;
+                m->tail_steps++;
                 after = (u16)(after + started);
                 if (!(e.flags & JRF_UNDO)) {
                     open++;
@@ -686,7 +695,7 @@ static int survey(Doc *d, DocMerge *m, u32 seq)
             continue;
         }
         m->tail = e.end;
-        m->tail_ops = m->tail_undone = open = 0;
+        m->tail_ops = m->tail_steps = m->tail_undone = open = 0;
     }
     if (rc != GE_EOF)
         return rc;
@@ -923,6 +932,7 @@ static int all_of_ours(Doc *d, DocMerge *m)
     t.m = m;
     m->at = m->end;
     fewer(m, (int)m->tail_undone);
+    m->packed = (u16)(m->tail_steps - GUS_MIN(m->tail_steps, m->tail_undone));
     rc = d->type->co->squeeze(d->model, each_tail, &t, put_tail, &t);
     doc_op_shrink();
     return rc;
@@ -1465,7 +1475,7 @@ static void finish(Doc *d, u32 seq)
     DocTold t;
     DocNote note;
     u16 i, n, len, lost;
-    int rc, whole = 0, missed, down;
+    int rc, whole = 0, missed, down, packed_gone;
 
     m->running = 1;
     d->brk = 1;
@@ -1479,6 +1489,7 @@ static void finish(Doc *d, u32 seq)
         rc = consent(d, m, whole);
     if (rc == GE_OK) {
         lost = m->lost;
+        packed_gone = m->packed_gone;
         len = m->gone.len;
         n = m->gone.n;
         rc = join_or_not(d, m);
@@ -1486,6 +1497,7 @@ static void finish(Doc *d, u32 seq)
             doc_say_end();
             rc = consent(d, m, 0);
             m->lost = lost;             /* it is counted again */
+            m->packed_gone = (u8)packed_gone;
             m->all_gone = 0;
             m->gone.len = len;
             m->gone.n = n;
