@@ -14,8 +14,8 @@ not change it. It lays out the messages that transform.md names and leaves to IC
 lists what has to be added to the built code (section 4.3 and section 9).
 
 Every number here is derived, and the derivation is shown or named, or it is marked
-**estimate**. Nothing in this document was measured on a target: it was written without
-running the targets. Section 10.3 lists what must be measured first.
+**estimate** or measured. It was written without running the targets; figures that a
+step has measured since say so. Section 10.3 lists what must be measured first.
 
 Words used, beside those of transform.md:
 
@@ -103,38 +103,89 @@ frame   := kind(1 byte)  channel(varint)  length(varint)  payload(length bytes) 
 ### 1.3 The serial layer
 
 Used on a serial line at 300 to 115,200 bits a second, 8 data bits, no parity. Both
-directions are the same.
+directions are the same. Built by step L4 (`src/link/lkser.h`, `t_lkser`); what the step
+changed is listed at the end of this section, and the figures here were measured with
+the test's model of a line (`t_lkser measure`).
 
 ```
 packet  := 7E  body  7E                    one 7E may end a packet and begin the next
 body    := control(1)  ack(1)  data(0 to 256)  crc(2)          before escaping
 escape  := the bytes 7E, 7D, 11, 13, 91 and 93 of a body are sent as 7D and the byte
            with bit 5 turned round (exclusive-or 20 hex)
-crc     := CRC-16 as gus_crc16() (CCITT-FALSE), over control, ack and data, big-endian
+crc     := CRC-16 as gus_crc16() (CCITT-FALSE), over control, ack and data, all its bits
+           turned round (exclusive-or FFFF hex), big-endian
 ```
+
+The bytes 11, 13, 91 and 93 that come without 7D before them are the line's own XON and
+XOFF: the receiver passes over them. 7D before any byte but the six makes the packet a
+damaged one. On a line of 7 bits, or with a parity bit in the byte, no packet is right, so
+no link comes up.
 
 | `control` | Kind | Meaning |
 |---|---|---|
 | `00nnnnnn` | DATA | `data` is the next bytes of the stream. `nnnnnn` is the number of this packet, counted modulo 64 |
 | `01000000` | ACK | No data |
 | `10000000` | REJECT | No data: send again from packet `ack` on. Sent once for each gap |
-| `1100000r` | RESET | `r` 0: a new stream begins, answer me. `r` 1: the answer. Both sides then count from 0 |
+| `1100000r` | RESET | `r` 0: a new stream begins, answer me. `r` 1: the answer. Both sides then count from 0. `ack` is 0, and `data` is the number of the stream, 4 bytes big-endian: the client chooses another one for each start, the answer repeats it |
 
-`ack` is always the number of the next packet that the sender of this packet expects.
+Except in a RESET `ack` is the number of the next packet that the sender of this packet
+expects.
 
 | Rule | Value | Why |
 |---|---|---|
 | Data in one packet | at most 64 bytes up to 2,400 bits a second, 128 up to 9,600, 256 above | A lost packet costs at most about 0.15 s of line to send again (128 + 6 bytes at 960 bytes a second) |
+| On a bad line | Each time packets are sent again, the most for new packets is halved, down to 16 bytes. After 16 packets acknowledged without that it is doubled | With 1 byte in 100 damaged three of four full packets arrive damaged, and the line would be given up after 2 KB or less |
+| Handing out | The layer gives the line a new packet only when the line has less than one full packet, or 60 ms, still to send. It works that out from the speed | An acknowledgement must not wait behind a whole window; the times below count on it |
 | Window | 4 packets not yet acknowledged | 4 x 136 bytes fit the 1 KB that `os_ser_open()` has on DOS |
 | Acknowledging | With the next DATA packet. Without one: after the second packet received, or 200 ms after the first | Half of the traffic of typing is acknowledged for nothing |
-| Sending again | All packets not acknowledged, when the oldest is older than three times the time of a full packet plus 200 ms (0.62 s at 9,600), or at once on REJECT | Go back, no buffer for packets out of turn: the DOS client has no room for one |
-| A packet with a wrong CRC, or out of turn | Dropped. REJECT is sent if none was sent for this gap | |
-| The line counts as dead | The same packet sent 10 times with no acknowledgement | About 6 s at 9,600 |
-| Start | The client sends RESET 0 once a second, at most 30 times. The server answers RESET 1. A RESET 0 in the middle means the other side began anew: the link above is told "down", then "up" | |
+| Sending again | All packets not acknowledged, when the last byte of the oldest left longer ago than three times the time of a full packet plus 200 ms (0.62 s at 9,600), or at once on REJECT | Go back, no buffer for packets out of turn: the DOS client has no room for one |
+| A packet with a wrong CRC, or out of turn | Dropped. REJECT is sent if none was sent for this gap, and again when the packets behind the gap come a second time without it | |
+| A packet that was there already | Dropped and acknowledged at once | The acknowledgement was lost |
+| The line counts as dead | The same packet sent 10 times with no acknowledgement; or the line has taken no byte for 10 times the time of sending again | Measured with a message of 20 bytes: 81 s at 300 bits a second, 12 s at 2,400, 6.4 s at 9,600, 2.7 s at 115,200 |
+| Start | The client sends RESET 0 once a second, at most 30 times. The server answers each with RESET 1, and the client that one with an ACK at once. The server repeats RESET 1 once a second until it has heard something else than a RESET; before that it sends nothing and tells nobody | |
+| The number of the stream | One number is one stream and never begins a second time. A RESET 0 with the number that the server has is the same call again. With another number it means that the other side began anew: the link above is told "down", then "up". A RESET 1 with another number than the client's is ignored while it calls, and ends the link when one is up | RESETs are sent more than once, and a line that has stopped gives them out late, together with data of the stream before |
 | Flow control of the line | RTS and CTS where the cable has them (`OS_SER_RTS`). XON and XOFF are never sent as data, so a line that uses them works too | |
 
 The cost is 5 bytes a packet, 6 when it stands alone, and about one byte in 43 for
-escapes in data that is not text (6 of 256 values).
+escapes in data that is not text (6 of 256 values). Measured, for a message that goes
+alone:
+
+| Message | 7 bytes | 19 | 28 | 33 | 48 | 60 | 128 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| More on the line, 10 bytes of any value and the rest letters | 6.3 | 6.3 | 6.3 | 6.3 | 6.3 | 6.3 | 6.3 |
+| The same, all bytes of any value | 6.3 | 6.5 | 6.8 | 6.9 | 7.2 | 7.5 | 9.1 |
+
+An ACK alone has 6.1. What a line of 9,600 bits a second (960 bytes a second) carries of a
+stream with bytes of any value, the mean of ten lines:
+
+| Damaged | One way | Both ways at once, each | |
+|---|---:|---:|---|
+| Nothing | 890 bytes a second | 890 | 6.3 % more on the line than in the stream |
+| 1 byte in 10,000 | 860 | 800 | |
+| 1 in 1,000 | 680 | 540 | |
+| 1 in 100 | 290 | 240 | The line is sometimes given up: 2 of 10 within 50 KB one way, 6 of 10 both ways. With packets that stay at 128 bytes: all, after 2 KB or less |
+
+**What the check sees.** Every damage of one or two neighbouring bytes inside a packet,
+as long as it does not make or destroy a 7E, a 7D or a flow control byte; of everything
+else all but one in 65,536. In 1,500,000 random streams on very bad lines 44 of 5.4 million
+damaged packets passed. At 9,600 with one byte in 10,000 damaged, a packet is damaged about
+every 10 s of full traffic, so one passes in a week of it at the most; on a line that is in
+order, practically never. That is enough under the messages, because what matters is checked a
+second time: a first copy and an upload by their CRC-32, and the text of a document by
+CHECK, which also finds an OP that reached the server changed, since the client has the
+right one in its copy. Two more bytes for a CRC-32 in each packet would cost a typed letter
+8 %, and are not worth it.
+
+**What step L4 changed** in the first form of this section, and why:
+
+- The CRC is turned round. Without that the check does not see a zero byte added behind a
+  packet, which is what a disturbance on a serial line looks like, nor a last byte lost that
+  was zero (one packet in 256).
+- The number of the stream in RESET, and the server's silence until it has heard the client.
+  Without them the second of two RESET 0 began the server's stream anew while the client's
+  went on, and data was lost without a word.
+- Smaller packets on a bad line, REJECT for a second loss, and handing out by the speed of
+  the line, all within what the packets allow.
 
 `os_ser_*` has one line at a time, for Term. While a link uses the line, Term cannot open
 another one on DOS. That is stated in the message Term gives; more than one line is not
@@ -333,7 +384,7 @@ each):
 | OP with a short formula | 48, estimate | the compiled code and its text: about 26 bytes, estimate |
 | OP with one field of a record, 12 characters | 29 | the bare `s` is 17 |
 | A REMOTE is always one byte longer than its OP | | |
-| On a serial line each of these | 6 more | one packet |
+| On a serial line each of these | 6.3 more, measured | one packet (1.3) |
 
 The specification's "about 12 bytes" for a batch with one character becomes 19.
 
@@ -385,7 +436,8 @@ else, and SNAP-END with the revision, the length and the CRC-32 (`gus_crc32`) of
 | After SNAP-END | The client checks length and CRC, gives the file its name, opens it as any document, attaches at the copy's revision and sends CATCHUP |
 
 A first copy of 100 KB at 9,600 bits a second is 427 pieces and 109,232 bytes on the
-line: 113 s. At 38,400: 27 s.
+line: 113 s. At 38,400: 27 s. With the serial layer as built, which carries 890 bytes a
+second of a file at 9,600 and 3,430 at 38,400 (1.3): 117 s and 30 s.
 
 **The catch-up** is REMOTE messages, one for each revision, fed a few at a time (4.7). The
 client knows the server's revision from OPENED and its own, so the progress is "Joining:
@@ -404,7 +456,7 @@ revision 0. Interrupted, it starts again from the beginning: the server keeps no
 |---|---|
 | Unix socket | The system says so at once (a read gives end of file). The server's HELLO has ping 0: no PING is ever sent, and a link at rest costs nothing at all |
 | TCP | The server's HELLO has ping 30. A side that has received nothing for 30 s sends PING; after 30 s more without any frame the link is dead. So a dead link is seen after 60 s at the latest, and a link at rest costs 4 bytes each way every 30 s |
-| Serial | The same, and the serial layer itself gives up after 10 sendings of one packet (1.3), so a cable that is pulled while typing is seen within about 6 s |
+| Serial | The same, and the serial layer itself gives up after 10 sendings of one packet (1.3), so a cable that is pulled while typing is seen within about 6 s at 9,600 (the time at other speeds: 1.3; where it would be longer, PING is first) |
 
 When a link is dead the server calls `doc_srv_leave()` for each of its channels and keeps
 the slots, the batch numbers and the unused grants of its replicas (4.3). The client
@@ -1671,7 +1723,7 @@ from files of similar content, as in transform.md 5.4.
 | Part | Code, guess | Runs |
 |---|---:|---|
 | Frames and messages (`lkframe`, `lkmsg`) | 4 KB | for every frame |
-| Serial layer (`lkser`) | 2.5 KB | for every packet |
+| Serial layer (`lkser`) | 3.7 KB, measured | for every packet |
 | Remote back end (`docrem`): channels, attaching, first copy | 5 KB | partly for every frame |
 | Login and BLAKE2s (`lkauth`) | 4 KB | once for a link |
 | Library window, Share and login dialogs, People, Conflicts | 12 KB | when the user asks |
@@ -1682,7 +1734,7 @@ from files of similar content, as in transform.md 5.4.
 | Resident in GUS.EXE: the calls into the new sections, the hook of A8 | 1,000 | 1,000 |
 | Resident helper: serial layer, frames, login, its buffers, its stack and program prefix | 0 | about 15,500 |
 | Overlay area, if it is to hold the link's sections together with Calc's (below) | 0, or 7,000 | 0, or 4,000 |
-| Heap while a link is up: frame buffer 1,024, queue 2,048, serial buffer 1,024, link and channels 500 | 4,600 | 500 (the rest is in the helper) |
+| Heap while a link is up: frame buffer 1,024, queue 2,048, serial buffer 1,024, link and channels 500 (of these the serial layer has 450; the queue is also its store of what is not acknowledged) | 4,600 | 500 (the rest is in the helper) |
 | Heap for one attached document in steady use (transform.md 5.2: 2 KB quiet, up to 15 KB) | about 8,000 | about 8,000 |
 | **With a link and one document** | **13,600, or 20,600** | **25,000, or 29,000** |
 | **With no link in use** | **1,000** | **16,500 if the helper is loaded** |
@@ -1838,7 +1890,7 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
 | Test | Checks |
 |---|---|
 | `t_lkframe` | Every kind: a message is made, its bytes are those of a table in the test (the sizes of 1.7 among them), and read back. Long messages in parts with frames of other channels between. 100,000 random and damaged byte strings on the host (300 on the targets): the reader never reads outside its buffer and ends with an error or a message |
-| `t_lkser` | The serial layer against itself over a line in memory that drops, damages and repeats bytes by a seed: everything arrives once and in order; a dead line is seen; RESET in the middle |
+| `t_lkser` | The serial layer against itself over a line in memory that drops, damages, adds, repeats and reorders bytes, stops and dies by a seed: everything arrives once and in order; a dead line is seen; RESET in the middle; every single byte damaged, lost or added |
 | `t_lkauth` | BLAKE2s against the vectors of RFC 7693. A login against vectors made by a model outside the tree. A wrong password, a changed HELLO, a false server, PASSWORD |
 | `t_docrem` | The remote back end against a server in the same process (the `DocSrv` of the tests, behind frames in memory): attach, first copy in pieces with an interruption at each piece, `GE_BUSY`, a role that changes |
 
@@ -2069,7 +2121,7 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 
 ### 10.4 What was checked
 
-Nothing in this document was run on a target. Checked with a throwaway model outside the
+Nothing in this document was run on a target, except the figures of step L4 in 1.3. Checked with a throwaway model outside the
 repository: the sizes of the messages in 1.7 and 1.8 from their layouts, and the growth
 of the journal in 4.4. Read in the code and relied on: `doclink.h`, `doclink.c`
 (`doc_link_msg`, `joined`, `check`), `docserv.c` (all of it), `docxf.h`, the journal
