@@ -8,6 +8,7 @@
 
 static OsNet at[GD_LISTEN];
 static OsNet signals;
+static u8 caught;                   /* there was a signal */
 static u8 full;                     /* no room for another link: nobody is accepted */
 
 static int count(void)
@@ -48,12 +49,15 @@ static void listen_end(void)
 /* Waits at most so long. Returns whether anything came. */
 static int wait(u32 ms, int reading)
 {
+    /* Only links that are there: an entry costs the system something each turn. */
     static OsNetWait w[GD_LISTEN + 1 + GD_LINKS_MAX];
+    static GdLink *who[GD_LINKS_MAX];
     GdLink *l;
     OsNet net;
     u16 n = 0;
-    int i, k, any = 0;
+    int i, k, links = 0, any = 0;
 
+    caught = 0;
     full = count() >= gd.set.links ? 1 : full;
     w[n].net = signals;
     w[n++].want = OS_NET_READ;
@@ -63,28 +67,30 @@ static int wait(u32 ms, int reading)
     }
     for (i = 0; i < GD_LINKS_MAX; i++) {
         l = gd_links[i];
-        w[n].net = l != NULL ? l->net : -1;
+        if (l == NULL)
+            continue;
+        who[links++] = l;
+        w[n].net = l->net;
         w[n].want = 0;
-        if (l != NULL) {
-            l->got = 0;
-            if (reading && l->state != GD_L_WRONG && l->state != GD_L_BYE) {
-                w[n].want = OS_NET_READ;
-                if (l->left != NULL) {
-                    l->got = OS_NET_READ;
-                    any = 1;
-                }
+        l->got = 0;
+        if (reading && l->state != GD_L_WRONG && l->state != GD_L_BYE) {
+            w[n].want = OS_NET_READ;
+            if (l->left != NULL) {
+                l->got = OS_NET_READ;
+                any = 1;
             }
-            if (l->first != NULL)
-                w[n].want |= OS_NET_WRITE;
         }
+        if (l->first != NULL)
+            w[n].want |= OS_NET_WRITE;
         n++;
     }
     k = os_net_wait(w, n, any ? 0 : ms);
-    for (i = 0; k > 0 && i < GD_LINKS_MAX; i++)
-        if (gd_links[i] != NULL) {
-            gd_links[i]->got |= w[1 + GD_LISTEN + i].got;
-            any |= w[1 + GD_LISTEN + i].got & OS_NET_READ;
-        }
+    if (k > 0)
+        caught = w[0].got;
+    for (i = 0; k > 0 && i < links; i++) {
+        who[i]->got |= w[1 + GD_LISTEN + i].got;
+        any |= w[1 + GD_LISTEN + i].got & OS_NET_READ;
+    }
     for (i = 0; k > 0 && i < GD_LISTEN; i++)
         while (w[1 + i].got && !full) {
             net = os_net_accept(at[i]);
@@ -209,7 +215,7 @@ int gd_serve(int shown)
     while (rc == GE_OK && !gd_stop) {
         busy = wait(left, 1);
         gd_turn++;
-        sig = os_srv_caught();
+        sig = caught ? os_srv_caught() : 0;
         if (sig & OS_SRV_STOP)
             break;
         if (sig & OS_SRV_AGAIN)
