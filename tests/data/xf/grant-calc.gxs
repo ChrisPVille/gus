@@ -1,0 +1,15 @@
+%gus session 1
+# The numbers for names and sheets are used up
+type calc
+clients 1
+grant 1 name 3 4
+grant 1 sheet 7 7
+number 1 name 3
+number 1 name 4
+number 1 name 0
+o 1 0 440003010374617800000000000000
+o 1 0 44000401047261746500000100000100
+o 1 0 4307010354776f
+q
+> taken 1 1
+= 96b6b9f6

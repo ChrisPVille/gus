@@ -1,0 +1,24 @@
+%gus session 1
+# Both take back that they deleted the same record: it would be there twice, so the later is refused
+type records
+clients 3
+grant 1 rec 110 119
+grant 1 rec 100 109
+grant 2 rec 200 219
+o 1 0 416e6f6e65090931
+o 1 0 416f74776f090931
+q
+> taken 1 1
+= e9fd8b35
+o 1 0 446e
+o 2 0 446e
+s 1
+s 2
+q
+> taken 1 2, taken 2 3
+= 8566de95
+u 1
+u 2
+q
+> taken 1 4, refused 2 transform, joined 2 4, back 2 1 transform
+= e9fd8b35

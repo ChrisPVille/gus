@@ -1,0 +1,17 @@
+%gus session 1
+# The numbers for comments are used up
+type write
+clients 1
+grant 1 cmt 10 11
+o 1 0 020006616263646566
+number 1 cmt 10
+o 1 0 01010280010158070a0b01020010e80703616e6e00
+number 1 cmt 11
+o 1 0 01040280010159070b0b04050010e80703616e6e00
+number 1 cmt 0
+grant 1 cmt 20 20
+number 1 cmt 20
+o 1 0 0107028001015a07140b07080010e80703616e6e00
+q
+> taken 1 1
+= a6ebc3b8
