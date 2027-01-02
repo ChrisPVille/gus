@@ -687,6 +687,13 @@ says why.
 
 ### 2.3 Setting a password
 
+**Deferred (owner, 2027-01-02; decisions.md, "No account changes over a link"):** no
+password is changed over a link in Phase 3, the Unix socket included. `gusd` answers PASSWORD
+with ERROR `GE_UNSUPPORTED` and changes nothing, and no client has a dialog for it. The coding
+of the message and the functions of `lkauth.c` stay in the tree with their tests, unused.
+What is said below under "By the user" and about the flag is the design for the later phase;
+until then only "By the administrator" holds, and the flag "must be changed" has no effect.
+
 - **By the administrator**, on the server's machine: `gusd user add NAME` and
   `gusd passwd NAME` ask for the password twice on the terminal without showing it, work
   out salt, `SK` and `VK`, and have the user file changed (2.5). `gusd user add` sets the
@@ -782,9 +789,12 @@ then takes the name.
   the command reads the file, changes and writes it, and lets go. If not, it sends the change
   to the server over the Unix socket, as an ADMIN request that step L16 adds to 1.4 (the
   words of the command, and for a password the stored form). The server takes it only from
-  an administrator. If there is a lock but nobody answers on the socket, another command is at
+  an administrator, and only over the Unix socket of its machine: never over `tcp:` or `tty:`,
+  whatever the login (owner, 2027-01-02). If there is a lock but nobody answers on the socket, another command is at
   work: it tries again for 5 s, then says so.
 - The signal HUP still has both files read again, for a store that was restored by hand.
+- As built in step L5: `gusd passwd NAME` writes the file under the lock when no server runs;
+  when one runs it says so and ends. The ADMIN request for it is step L16's.
 
 ```
 %gus users 1
@@ -821,7 +831,7 @@ password.
 - **Nobody is trusted beyond his name.** root and the account that runs `gusd` are
   users only if the store has users of these names, and administrators only if these have the
   flag. (Whoever is root can change the store's files all the same.)
-- **Changing the password** on such a link: there is no `CK`. `CK`, `Nc` and `Ns` count as
+- **Changing the password** on such a link (deferred like 2.3, owner, 2027-01-02): there is no `CK`. `CK`, `Nc` and `Ns` count as
   zeros, so the same functions serve, but nothing is hidden and the check is only against
   damage. That is enough: a Unix socket does not leave the machine. No old
   password is asked, as the user may not have one he knows.
@@ -900,8 +910,9 @@ a folder again from an entry on only if the link broke. An entry is at most 255 
 
 `gusd` is one program of its own (`src/gusd`, a separate package), with one thread and
 no child processes. It links the document service, the three document types, the memory
-layer, the OS layer and `src/link`. It does not link the kit, the editors or the print
-core.
+layer, the OS layer and `src/link`. It was not to link the kit, the editors or the print
+core. As built (L5) the linker takes the kit and its strings along, because the files of the
+three types call them (10.3): on the CMMC-68 the program has 1,137 KB of text.
 
 ```
 for ever:
@@ -923,7 +934,13 @@ for ever:
 ```
 
 - **Acknowledged means written.** Step 3 comes before step 4, so no ACK and no REMOTE
-  leaves before the journal entries of its revision were handed to the system.
+  leaves before the journal entries of its revision were handed to the system. If that write
+  fails, the messages that this turn made for the document are taken out of the queues again,
+  its channels get CLOSE with the code, and it is not served any more.
+- **Nobody waits for ever.** A link that has not logged in after 2 minutes gets BYE
+  `GE_CANCEL`. A link for which more than 128 KB wait is ended (the marks of 1.10 are L8's).
+- **A channel begins with CATCHUP.** After OPENED it gets its first copy and nothing else, and
+  an OP before CATCHUP is a frame that cannot be right.
 - **Nothing long in one piece.** A job of step 5 takes at most about 20 ms (160,000
   cycles) and then lets the loop turn. Saving goes by the steps the types have (DR-18).
   Two things cannot be cut and are named in 10.3: loading a document when its first
@@ -999,7 +1016,7 @@ small, each belongs to a step of section 9, and none changes a rule of transform
 | A7 | `int doc_srv_name(DocSrv *s, int c, const char *label)`; `int doc_link_named(Doc *d, u32 rev, const char *label, const char *who)` | `docserv.c`, `doclink.c` | The NAME entry of a named version (transform.md 2.4), on both sides |
 | A8 | `void doc_remote_set(const DocRemote *r)` with `opened(Doc *)`, `closing(Doc *)`, `saved(Doc *)` | `gusdoc.c` | The remote back end hooks in here (5.1). NULL, as in every program without the link code: nothing is called |
 | A9 | A checksum in steps, `u32 (*checksum_step)(void *model, DocSumState *st, u16 budget)` | the three types | Only if the measurement of 10.3 shows that a checksum takes longer than 20 ms for documents of usual size |
-| A10 | In `DocSrvHost`: `int (*fits)(void *ctx, u16 ops, u16 names, u16 notes)`, lengths in bytes | `docserv.c`, by step L5 | `gusd` answers with `lk_remote_fits()` and the smallest message size of the links in the document. `batch()` asks after the transform and before `take_in()`, with the transformed batch and the names that came with it: `GE_TOOBIG` refuses the batch. `send_rev()` asks for each receiver: 0 leaves out the notes. Applying can still make operations longer (`DocCo.whole`, `DocCo.cut`), so `take_in()` asks once more with what was applied, before the ACK, and takes a batch back that does not fit, as it does after an error. NULL: everything fits |
+| A10 | In `DocSrvHost`: `int (*fits)(void *ctx, u16 ops, u16 names, u16 notes)`, lengths in bytes | `docserv.c`, by step L5 | `gusd` answers with `lk_remote_fits()` and the smallest message size of the links in the document. `batch()` asks after the transform and before `take_in()`, with the transformed batch and the names that came with it: `GE_TOOBIG` refuses the batch. `tell_all()` asks before the answers go out: 0 leaves out the notes, for all. Applying can still make operations longer (`DocCo.whole`, `DocCo.cut`), so `take_in()` asks once more with what was applied, before the ACK, and takes a batch back that does not fit, as it does after an error. NULL: everything fits |
 
 For the merge after being away the server needs more; that is 5.4.
 
@@ -1015,13 +1032,14 @@ again.
 ```
 /var/gus/
   gusd.conf          settings (4.8)
-  store              the store's number (8 bytes as hex), the next entry number
+  store              `%gus store 1`, then `number` and 8 bytes as hex, `next` and the next
+                     entry number
   users, groups      2.5
   sock               the Unix socket
   gusd.pid
   log                the log, text; at 1 MB it becomes log.1 and a new one begins
-  index              one line for each entry: number, path below lib/. Can be made
-                     again from the tree
+  index              `%gus index 1`, then one line for each entry: number, path below lib/.
+                     Can be made again from the tree
   lib/               the library: folders as directories, documents as files, under
     Team/            the names the users see
       .folder        the folder's number and its roles
@@ -1187,7 +1205,8 @@ Each channel of a link is in one of three states at the server:
 | `protect` | none | The least protection of a link (2.4) |
 | `trash` | 30 | Days |
 
-**Commands.** All are the program `gusd` with a first word. Those marked "asks" connect
+**Commands.** All are the program `gusd` with a first word. Built in step L5: `init`, `run` and
+`passwd` (without a running server); ADMIN itself only stops the server. The others are L16's. Those marked "asks" connect
 to the running server over its Unix socket and send ADMIN. The server takes the account
 behind the link from the system (`os_net_peer()`). It allows ADMIN without a password to
 root and to the account it runs under itself, and to a user who is logged in (by account,
@@ -1195,7 +1214,8 @@ root and to the account it runs under itself, and to a user who is logged in (by
 the server's account get this right to administer only: they are not thereby a user of the
 store and open no documents. There is no second socket: this one is open to every account
 of the machine (mode 0666, in a directory that all may search), because the users' sessions
-come over it, too. The other files of the store keep their own modes. The script of NetBSD
+come over it, too. ADMIN is refused on `tcp:` and `tty:` links, whoever has logged in there
+(owner, 2027-01-02). The other files of the store keep their own modes. The script of NetBSD
 stops the server with a signal and needs no link.
 
 | Command | Does |
@@ -1249,7 +1269,10 @@ specification; this is the command only).
 
 The costs of changing a document are measured (transform.md 5.1, `tests/bench/b_xf.c`, after
 the server's side was made faster); those of processes and of the line are the
-port's figures or estimates, since there is no gusd yet. Step L10 measures the whole.
+port's figures or estimates, made before there was a gusd. Step L10 measures the whole. A first
+figure with the real one (L5, `make test-link-cmmc`): a batch of one word with two people in
+the text costs the server about 400,000 cycles, with its system calls and forced writes, where
+the tables below give about 195,000.
 
 | Cost | Cycles | Source |
 |---|---:|---|
@@ -1475,8 +1498,8 @@ nothing shared pays nothing. One link serves all windows of the session (LT-13).
   progress in place (5.7).
 - "The name or the password is not right" is shown in the dialog, which stays open. The
   server has closed the link; the next OK connects again.
-- With the flag "must be changed" the dialog Change Password follows at once (old, new,
-  new again).
+- The dialog Change Password (old, new, new again), which was to follow at once with the flag
+  "must be changed", is deferred (2.3, owner, 2027-01-02). The flag changes nothing.
 
 ### 5.3 Opening, sharing, leaving
 
@@ -1926,7 +1949,7 @@ the marked letters of the menus, which it checks as for every menu.
 | `view.people` People | View | shared documents |
 | `tools.conflicts` Conflicts... | Tools | shared documents: the list of `doc_link_note()`, which transform.md left to be built |
 | `link.offline` Work Offline (a mark when it is on) | File | everywhere |
-| `link.login` Log In..., `link.password` Change Password... | Desk: Tools | Desk |
+| `link.login` Log In... (`link.password` Change Password... is deferred, 2.3) | Desk: Tools | Desk |
 
 Where a letter is taken in a module's menu the implementer takes the next free letter of
 the word, and `keycheck.py` must pass.
@@ -2128,7 +2151,9 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
   clients without a screen. Each is a real document with a real `DocLink` and the real
   remote back end, over its own link to a real `gusd` on a Unix socket. It makes changes
   with the generators of the fuzzer (`tests/unit/t_xf.h`), by a seed.
-- **The rig holds the clock.** `gusd` and `linkbot` run under `tools/rig/vpty.py` with
+- **The rig holds the clock.** (Built in L5: `G2_NET` in the shim, `Clock.run_net()` and `Service`
+  in `vpty.py`. Time passes only when every program has looked at its sockets and found nothing
+  since the others last did something.) `gusd` and `linkbot` run under `tools/rig/vpty.py` with
   the shim of gate G2: their time passes only as the rig lets it, and a wait ends when
   its time is over or something came. `vpty.py` gets a class for a program without a
   terminal (`Service`), and the shim's `poll` has to end a wait when a socket can be
@@ -2141,7 +2166,10 @@ A server of this version answers OPEN on an entry of a type it does not serve wi
   by a proxy of the rig and falls behind; `gusd` gets TERM and is started again; `gusd`
   is killed; the power fails at the server (`G2_DIE` at a write of a journal) and the
   clients that were ahead put their copies aside; a role is taken away in the middle.
-- **Recorded sessions over the wire.** `gusd` in a test build has `step`: it takes one
+- **Recorded sessions over the wire.** (Built in L5 without `step` or a test build: `linkbot play`
+  gives the server one message at a time and waits for a PONG after each, which has the same
+  effect. 53 of the 77 sessions are played; the others need record sets of the tests, a limit
+  or a role that gusd does not have.) The design was: `gusd` in a test build has `step`: it takes one
   batch from its links only when ADMIN says so. With it `linkbot` replays the sessions
   of `tests/data/xf/` (transform.md section 7) through real frames: `s` sends, `d` lets
   the server take one, `r` lets a client read one message, and the checksums after `q`
@@ -2261,7 +2289,7 @@ targets run. "L" is for link, to keep these apart from the steps of transform.md
 | L9 | Grants over the link: A6, GRANT and GRANT-ASK, the server's count, the link file | three types, `src/gusd`, `docrem.c` | `test-link` for all three types; comments, records and sheets made by several at once | L5 | all three for A6 |
 | L10 | **The first rehearsals and the measurements** (8.3, 8.5): A4, `pace`, `gather`, `nice`; the table of 4.9 replaced by measured figures in this document; a recommendation for the settings | `tests/gate/g3*.py`, this file | rehearsals 1 and 2 | L6 to L9; T12 for the cost of a batch | host, simulated CMMC-68 |
 | L11 | The library and roles at the server: folders, the messages of 3.4, upload, roles worked out and checked (3.2), A5, ROLE, the log | `src/gusd`, three types | `test-link`: every request by every role; a role taken away with a batch on its way | L7 | host, CMMC-68; A5 all three |
-| L12 | The library at the client: the Shared Library window, `Shared/` in the file dialogs, sharing a document, the Share, login and password dialogs, Settings "Servers" | `src/desk`, `src/app`, `src/tui` | unit tests of the windows, golden screens, `smoke-link` grows | L6, L11 | all three |
+| L12 | The library at the client: the Shared Library window, `Shared/` in the file dialogs, sharing a document, the Share and login dialogs (the password dialog is deferred, 2.3), Settings "Servers" | `src/desk`, `src/app`, `src/tui` | unit tests of the windows, golden screens, `smoke-link` grows | L6, L11 | all three |
 | L13 | Presence: WHO, PRESENCE, marks in Write, Calc and the record modules, People | `src/edit`, `src/calc`, `src/rec`, `docrem.c` | golden screens on a VT100; `b_edit` shows that a key costs what it did | L6 | all three |
 | L14 | Away and back: `doc_link_resume()` used, CATCHUP forms 1 and 2 and their answers, the summary, the Conflicts window, A7 | `docrem.c`, `src/gusd`, `src/app` | `test-link`: a client away for 500 operations against 500; a crash at each stage | T10 | host; 50 against 50 on the targets |
 | L15 | TCP and serial at the server and at the Unix client: `tcp:` and `tty:` addresses, the serial layer under a link, timeouts of 1.9; the seam of 2.4 with the test protection | `os_net_unix.c`, `src/gusd`, `lksec.c` | `test-link` over TCP on the loopback address and over a pty pair with noise; a link that dies silently | L4, L8 | host, CMMC-68 |
@@ -2306,6 +2334,7 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 | 7 | A catch-up after a reconnection shows its progress in the last line and not in a box, because the user may be typing (5.7) | Accept: it is progress shown, and a box would take his keys. At opening, where the user waits anyway, it is a box |
 | 8 | Which second DOS emulator | QEMU with FreeDOS for the rigs: it can be driven and read by a script. DOSBox-X beside it by hand if a machine closer to a PC is wanted |
 | 9 | The login is built on BLAKE2s now, before step 5a has measured anything | Accept. The login is always on and cannot wait for 5a; the function is of the kind 5a looks at, shares its core with ChaCha, and HELLO has a number for another login if 5a finds a reason |
+| - | A user changes his password from a client (2.3, 5.2) | **Deferred (owner, 2027-01-02)** to a later phase, with every other change of users, groups or administrators over TCP or a serial line. At the server's machine: `gusd passwd` |
 | 10 | A viewer or commenter attaches like an editor and is refused locally (A5); a workbook's note is the only thing a commenter may add in Calc, and nothing in a record set | Accept for Phase 3 |
 | 11 | The TCP port 4870 | Any free number serves; it is a setting |
 | 12 | A PC on a serial line reaches `gusd` on a line that `gusd` opens itself (`listen tty:`). A PC that logs in through a terminal line and then starts a link is not built | Accept. That would be a relay program; it can come later without a change to the protocol |
@@ -2343,8 +2372,8 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 | Everything about mTCP | L18, after the owner has fetched it | 6.2 |
 | How the PC of the gate reaches the simulated CMMC-68: by Ethernet between the two emulators, or by a serial line that no terminal has | before L20 | 8.4. It needs the port's network driver, or a third serial card, or one terminal user fewer |
 | The driver for the second serial card of the NetBSD port | the port | Four real terminal lines; without it two of the gate's four users are typed for by helpers, which take 16 % of the processor (typing-position.md) |
-| Whether the shim of gate G2 can hold the clock of a program that waits on sockets. Found in L1: yes, `os_net_wait()` is `poll()`, which the shim holds. But a program that stands there sees what comes over a socket only when the rig lets it go on, and a wait for room to write (`OS_NET_WRITE`) passes in the time of the host | L5 | 8.2. If not, `gusd` gets its time from the rig through a setting of test builds |
-| The sizes of the server's program and of its private memory on the CMMC-68 | L5 | The 4 MB of the specification |
+| Whether the shim of gate G2 can hold the clock of a program that waits on sockets. Found in L1: yes, `os_net_wait()` is `poll()`, which the shim holds. But a program that stands there sees what comes over a socket only when the rig lets it go on, and a wait for room to write (`OS_NET_WRITE`) passes in the time of the host | L5: settled, yes | 8.2. With `G2_NET` the shim ends a wait when a socket has something, at the time of all other programs |
+| The sizes of the server's program and of its private memory on the CMMC-68 | L5: 1,137 KB of text, 119 KB of data; 700 KB resident with one document and two links. To be made smaller: the kit's strings and dialogs that the types' files pull in | The 4 MB of the specification |
 
 ### 10.4 What was checked
 

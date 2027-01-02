@@ -647,6 +647,128 @@ static void t_notes(void)
     xf_close();
 }
 
+/* ---- a batch that is too long for a message (server.md, 4.3, A10) ---- */
+
+static u16 fit_ops;             /* so many bytes of operations fit */
+static int fit_asked, fit_late; /* the fit_late'th question: it has grown */
+
+static int fit_short(u16 ops, u16 names, u16 notes)
+{
+    fit_asked++;
+    return ops > fit_ops || fit_asked == fit_late ? GE_TOOBIG : notes == 0;
+}
+
+static void t_fits(void)
+{
+    char big[101];
+
+    memset(big, 'b', 100);
+    big[100] = '\0';
+    start(2);
+    xf_fits = fit_short;
+    fit_ops = 90;
+    fit_asked = fit_late = 0;
+    CHECK_EQ(put(0, 0, big, 0), GE_OK);
+    xf_send(0);
+    server();
+    CHECK_EQ(fit_asked, 1);             /* nothing was applied */
+    CHECK_EQ(doc_srv_rev(xf_s), 0);
+    settle("");
+    CHECK_EQ(xf_c[0].told[DOC_L_BACK], 1);
+    CHECK_EQ(xf_c[0].why, -GE_TOOBIG);
+    /* It fits, and does not any more when it is applied. */
+    fit_ops = 1000;
+    fit_asked = 0;
+    fit_late = 2;
+    CHECK_EQ(put(0, 0, "abc", 0), GE_OK);
+    settle("");
+    CHECK_EQ(doc_srv_rev(xf_s), 0);
+    CHECK_EQ(xf_c[0].told[DOC_L_BACK], 2);
+    CHECK_EQ(xf_c[0].why, -GE_TOOBIG);
+    /* Without the notes it does. */
+    fit_late = 0;
+    CHECK_EQ(prop(0, "title", "red"), GE_OK);
+    CHECK_EQ(prop(1, "title", "blue"), GE_OK);
+    xf_send(0);
+    xf_send(1);
+    server();
+    while (xf_c[0].in != NULL && xf_c[0].in->m.kind != DOC_M_REMOTE)
+        client(0);
+    CHECK(xf_c[0].in == NULL || xf_c[0].in->m.notes.len == 0);
+    settle("");
+    CHECK_STR(tx_prop_get(model(0), "title"), "blue");
+    xf_fits = NULL;
+    xf_close();
+}
+
+/* ---- a journal that somebody else writes (A3) ---- */
+
+static u32 journal_size(int c)
+{
+    return doc(c)->j.size;
+}
+
+static void t_journal_mode(void)
+{
+    u32 was, now, syncs;
+
+    start(1);
+    CHECK_EQ(doc_flush(doc(-1)), GE_OK);
+    doc_journal_mode(doc(-1), DOC_JOURNAL_ASKED);
+    was = journal_size(-1);
+    syncs = jr_syncs;
+    CHECK_EQ(put(0, 0, "a", 0), GE_OK);
+    xf_send(0);
+    server();
+    for (now = 1000; now < 60000UL; now += 250)
+        doc_tick(doc(-1), now);
+    CHECK_EQ(journal_size(-1), was);
+    CHECK_EQ(jr_syncs, syncs);
+    CHECK_EQ(doc_journal_write(doc(-1)), GE_OK);
+    CHECK(journal_size(-1) > was);
+    CHECK_EQ(journal_size(-1), doc_journal_end(doc(-1)));
+    for (; now < 120000UL; now += 250)
+        doc_tick(doc(-1), now);
+    CHECK_EQ(jr_syncs, syncs);
+    CHECK_EQ(doc_flush(doc(-1)), GE_OK);
+    CHECK_EQ(jr_syncs, syncs + 1);
+    CHECK_EQ(doc_flush(doc(-1)), GE_OK);
+    CHECK_EQ(jr_syncs, syncs + 1);
+    /* By itself again. */
+    doc_journal_mode(doc(-1), DOC_JOURNAL_SELF);
+    CHECK_EQ(put(0, 1, "b", 0), GE_OK);
+    settle("ab");
+    for (; now < 130000UL; now += 250)
+        doc_tick(doc(-1), now);
+    CHECK_EQ(jr_syncs, syncs + 2);
+    xf_close();
+}
+
+/* A server that ends without saving: the batches since the last save are in the
+ * journal. */
+static void t_served_close(void)
+{
+    DocOpenInfo info;
+    char path[16];
+
+    start(1);
+    gus_fmt(path, sizeof path, "server.%s", xf->type->ext);
+    /* It has been saved since; the batch comes after that. */
+    CHECK_EQ(doc_save(xf_d), GE_OK);
+    CHECK_EQ(put(0, 0, "ab", 0), GE_OK);
+    settle("ab");
+    doc_srv_close(xf_s);
+    doc_close(xf_d);
+    CHECK_EQ(doc_open(&xf_d, xf->type, path, 0, &info), GE_OK);
+    CHECK(info.recovered);
+    CHECK_EQ(doc_srv_open(&xf_s, xf_d, &xf_sv_host, NULL, 1), GE_OK);
+    CHECK_EQ(put(0, 2, "c", 0), GE_OK);
+    /* The server knows him from its journal. */
+    CHECK_EQ(doc_srv_join(xf_s, 0, xf_name[0]), 0);
+    settle("abc");
+    xf_close();
+}
+
 /* ================= undo ================= */
 
 static void t_undo(void)
@@ -966,6 +1088,9 @@ int main(void)
     GT_RUN(t_full);
     GT_RUN(t_alone);
     GT_RUN(t_notes);
+    GT_RUN(t_fits);
+    GT_RUN(t_journal_mode);
+    GT_RUN(t_served_close);
     GT_RUN(t_undo);
     GT_RUN(t_undo_bound);
     GT_RUN(t_cancel);

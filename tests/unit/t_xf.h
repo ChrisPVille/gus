@@ -105,6 +105,7 @@ static int xf_no_undo;
 static int xf_bad;                  /* the session has failed */
 static int xf_strict;               /* nobody is refused for his role */
 static int xf_refuse;               /* but the next operation is, with this */
+static int (*xf_fits)(u16 ops, u16 names, u16 notes);   /* DocSrvHost.fits */
 static struct {
     u32 sessions, ops, batches, naks, backs, gone, kept, undos, notes, anew,
         stale, drops, checks, saves, merges, lost, later, crashes;
@@ -319,7 +320,12 @@ static int xf_sv_may(void *ctx, int c, const u8 *op, u16 n)
     return !xf_strict && xf_rnd(60) == 0 ? GE_PERM : GE_OK;
 }
 
-static const DocSrvHost xf_sv_host = { xf_sv_send, xf_sv_may };
+static int xf_sv_fits(void *ctx, u16 ops, u16 names, u16 notes)
+{
+    return xf_fits == NULL ? 1 : xf_fits(ops, names, notes);
+}
+
+static const DocSrvHost xf_sv_host = { xf_sv_send, xf_sv_may, xf_sv_fits };
 
 /* ================= a session ================= */
 

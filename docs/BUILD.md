@@ -24,6 +24,7 @@ directory for each build, `make B=build/<name> ...`; without `B=` it is `build/`
 | `gen/`, `gendos/`, `kit/` | compiled resources, help and dictionaries: all targets, DOS, tests of the kit |
 | `host/`, `cmmc/`, `dos/` | objects, programs and tests of a target; `run/` or `stage/` in it is where its tests ran. The messages of Open Watcom (`.err`) lie beside the objects |
 | `release/` | the program for use on this machine (`make release-host`) |
+| `link/` | `make test-link`: the stores, and what every program wrote |
 | `smoke/` | the sessions of `make smoke`, `smoke-dos` and `smoke-cmmc` |
 | `gate/`, `gate2/` | gates G1 and G2 |
 | `print-*/`, `dict-test/`, `grc-test/`, `shots/`, `samples/` | the other checks, and work on pictures and samples |
@@ -162,7 +163,9 @@ Without it the machine is faster than the real one.
 
 | Command | What | Time |
 |---|---|---:|
-| `make test` | unit tests on this machine | 32 s with 32 processors, 7 min one after the other |
+| `make test` | unit tests on this machine, and `test-link` | 32 s with 32 processors, 7 min one after the other |
+| `make test-link` | the workgroup server `gusd` and its clients, `tests/link`: 30 legs, each with a store and a clock of its own; `ARGS="fuzz links"` only those whose names begin so, `-v` what gusd logs, `VT=0` in real time | 4 s |
+| `make test-link-cmmc` | `gusd` and two clients in NetBSD, one session of each type, and what a batch costs the server | 4 min |
 | `make test-dos` | the same under emu2 | 50 s |
 | `make test-cmmc` | the same in NetBSD in the emulator | 90 s |
 | `make test-cmmc-nofpu` | what calculates, without the FPU card | 23 s |

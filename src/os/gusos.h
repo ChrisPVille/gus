@@ -522,4 +522,28 @@ int os_net_wait(OsNetWait *w, u16 n, u32 timeout_ms);
 int os_net_fd(OsNet net);
 #endif
 
+/* ---- added: a program without a terminal (os_srv_unix.c) ----
+ * For gusd; there is nothing of it on DOS. */
+#ifndef GUS_DOS
+#define OS_SRV_STOP 0x01    /* TERM, INT */
+#define OS_SRV_AGAIN 0x02   /* HUP: read the settings again */
+/* From now on these signals end nothing. What is returned goes into the list of
+ * os_net_wait() with OS_NET_READ: so none is missed that comes just before the wait.
+ * os_srv_caught() then says which there were. A full disk and a peer that is gone end
+ * nothing either. */
+OsNet os_srv_signals(void);
+int os_srv_caught(void);
+/* Goes on in the background: 1 in the process that was called, which is to end, 0
+ * in the one that goes on, without a terminal. Before any lock is taken. */
+int os_srv_background(void);
+/* Files and directories made from now on are for this account alone; this directory
+ * can be gone through by all (a socket in it reached), but not listed. */
+void os_srv_private(void);
+int os_srv_searchable(const char *dir);
+u32 os_srv_uid(void);       /* the account this program runs under */
+/* A line from standard input, without showing it if that is a terminal. Its length,
+ * GE_EOF, or GE_TOOBIG. */
+int os_srv_secret(const char *prompt, char *buf, u16 size);
+#endif
+
 #endif

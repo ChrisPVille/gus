@@ -913,9 +913,19 @@ static int apply_all(DocSrv *s, int look, u32 who)
     return rc;
 }
 
-/* Applies s->x, batch number seq of client c; *at: where in the journal it
- * begins. What was applied before an operation that does not fit is taken back.
- * The numbers of a client have gaps: one of a refused batch is not used again. */
+/* DocSrvHost.fits. */
+static int fits(const DocSrv *s, const DocOps *ops, const DocOps *names,
+                const DocOps *notes)
+{
+    return s->host->fits == NULL ? 1
+        : s->host->fits(s->ctx, ops->len, names->len,
+                        (u16)(notes != NULL ? notes->len : 0));
+}
+
+/* Applies s->x; *at: where in the journal it begins. s->names gets the names of what
+ * was done. What was applied before an operation that does not fit is taken back,
+ * as is all if it has grown too long for a message. seq: the number of the batch;
+ * those of a client have gaps, one of a refused batch is not used again. */
 static int take_in(DocSrv *s, int c, u32 seq, int look, u32 *at)
 {
     Doc *d = s->d;
@@ -928,6 +938,10 @@ static int take_in(DocSrv *s, int c, u32 seq, int look, u32 *at)
                        0);
     if (rc == GE_OK)
         rc = apply_all(s, look, who);
+    if (rc == GE_OK && d->type->co->words != NULL && (look & DOC_LOOK_WORDS))
+        rc = names_out(s, &s->done, &s->names);
+    if (rc == GE_OK && fits(s, &s->done, &s->names, NULL) < 0)
+        rc = GE_TOOBIG;
     if (rc == GE_OK)
         return jr_server(&d->j, d->rev, d->clock, who, JRS_BATCH, 3, (u32)c,
                          seq, s->rev + 1);
@@ -959,6 +973,8 @@ static void tell_all(DocSrv *s, int c, const DocOps *notes)
             continue;
         if (notes->len > 0)
             notes_for(notes, i, &m.notes);
+        if (m.notes.len > 0 && fits(s, &m.ops, &m.names, &m.notes) <= 0)
+            doc_ops_free(&m.notes);
         s->host->send(s->ctx, i, &m);
         if (notes->len > 0)
             doc_ops_free(&m.notes);
@@ -1000,6 +1016,8 @@ static int batch(DocSrv *s, int c, const DocMsg *m)
     }
     if (rc == GE_OK)
         rc = allowed(s, c, &s->x);
+    if (rc == GE_OK && fits(s, &s->x, &m->names, NULL) < 0)
+        rc = GE_TOOBIG;
     if (rc == GE_OK) {
         rc = take_in(s, c, m->seq, look, &off);
         dead = rc == GE_IO;
@@ -1008,11 +1026,6 @@ static int batch(DocSrv *s, int c, const DocMsg *m)
         remember(s, c, m->seq, off, &s->done);
         k->seq = m->seq;
         k->rev = s->rev;
-        if (look & words)
-            rc = names_out(s, &s->done, &s->names);
-        dead = rc != GE_OK;
-    }
-    if (rc == GE_OK) {
         answer(s, c, DOC_M_ACK, k->rev, k->seq, 0);
         tell_all(s, c, &f.notes);
     } else if (!dead) {

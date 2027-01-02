@@ -1,0 +1,8 @@
+account 0
+login 1
+open 1 one.gw
+write 1 last
+quiet
+admin 0 4 0
+ended 0 12
+ended 1 12

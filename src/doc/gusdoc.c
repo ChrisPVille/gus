@@ -1492,6 +1492,10 @@ int doc_apply_as(Doc *d, const u8 *op, u16 n, int jflags, int origin,
         doc_op_shrink();
     if (rc == GE_OK)
         done->len = len;
+    /* Batches are no undo steps: without this doc_close() would take them for
+     * nothing and cut them off the journal. */
+    if (rc == GE_OK && d->served)
+        doc_lose_saved(d);
     return rc;
 }
 
@@ -1818,7 +1822,7 @@ static int tick_journal(Doc *d, u32 now)
         j->last = now;
     j->fresh = 0;
     paused = now - j->last >= PAUSE_MS;
-    if (j->len == 0 && !j->unsynced)
+    if (d->asked || (j->len == 0 && !j->unsynced))
         return paused;
     if (j->len > 0 && !j->wr_timed) {
         j->wr_since = now;
@@ -1939,4 +1943,14 @@ int doc_keep_error(const Doc *d)
 int doc_flush(Doc *d)
 {
     return d->j.f >= 0 ? jr_sync(&d->j) : GE_OK;
+}
+
+void doc_journal_mode(Doc *d, int mode)
+{
+    d->asked = (u8)mode;
+}
+
+int doc_journal_write(Doc *d)
+{
+    return d->j.f >= 0 ? jr_write(&d->j) : GE_OK;
 }

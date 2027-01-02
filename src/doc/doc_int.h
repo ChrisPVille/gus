@@ -254,6 +254,7 @@ struct Doc {
                              * for the file */
     u8 stuck;               /* the point lies too far back for idle time */
     u8 paused;              /* the last tick found that the user pauses */
+    u8 asked;               /* DOC_JOURNAL_ASKED */
     u8 overdue;             /* do not wait for that any more */
     u8 ticked;              /* no doc_idle since the last tick */
     u8 work;                /* there may be something for doc_idle */

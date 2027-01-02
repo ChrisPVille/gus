@@ -242,6 +242,10 @@ typedef struct DocSrvHost {
     /* Whether the role of client c allows an operation (SY-13): GE_OK, GE_PERM.
      * NULL: it does. */
     int (*may)(void *ctx, int c, const u8 *op, u16 n);
+    /* Whether a REMOTE with lists of so many bytes fits the messages of everybody:
+     * 1, 0 if it does without the notes, GE_TOOBIG (lk_remote_fits()). A batch that
+     * does not is refused. NULL: everything does. */
+    int (*fits)(void *ctx, u16 ops, u16 names, u16 notes);
 } DocSrvHost;
 
 /* Serves an open document as revision rev. It is not to be changed by others

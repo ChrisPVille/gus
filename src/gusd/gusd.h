@@ -1,0 +1,222 @@
+/* gusd.h -- the workgroup server (docs/phase3/server.md, 4): between its files.
+ *   gusd.c     the commands
+ *   gdstore.c  the store: settings, users, the library, the log
+ *   gdlink.c   links: frames in and out, HELLO, login, requests
+ *   gddoc.c    documents: channels, batches, the first copy, saving
+ *   gdloop.c   the loop
+ * A program of its own, for the host and the CMMC-68. */
+#ifndef GUSD_H
+#define GUSD_H
+
+#include "gus.h"
+#include "gusos.h"
+#include "gusdoc.h"
+#include "doclink.h"
+#include "guslink.h"
+#include "lkauth.h"
+
+#define GD_LINKS_MAX 48         /* with the others they fit os_net_wait() */
+#define GD_LISTEN 4             /* addresses */
+#define GD_DOCS 64              /* documents in memory */
+#define GD_ENTRIES 400          /* documents in the library */
+#define GD_USERS 250
+#define GD_FIRST 4              /* entry numbers below have a meaning (3.4) */
+#define GD_TURN 8               /* messages of one link in one turn */
+#define GD_QUEUE 131072UL       /* bytes that may wait for a link; the marks of
+                                 * 1.10 are step L8's */
+#define GD_PIECE 4096           /* of a queue */
+#define GD_WRONG_MS 2000UL      /* a wrong login waits */
+#define GD_LOGIN_MS 120000UL    /* so long a link may take to log in */
+#define GD_BYE_MS 2000UL        /* so long a BYE may take to go */
+#define GD_QUIET_MS 2000UL      /* then a CHECK, */
+#define GD_CHECK_MS 60000UL     /* at the latest after this, or */
+#define GD_SLOW_MS 300000UL     /* this, if it took more than */
+#define GD_SLOW_SUM 100
+#define GD_SAVE_MS 30000UL      /* quiet for so long: saved */
+#define GD_SAVE_REVS 1000       /* or after so many batches */
+#define GD_COPY_OLD 128         /* a first copy may be so many behind */
+
+/* ================= the store (gdstore.c) ================= */
+
+typedef struct GdEntry {
+    u32 no;
+    u8 here;                    /* the file is there */
+    u8 type;                    /* of gd_types[] */
+    char name[LK_NAME_MAX + 1];
+} GdEntry;
+
+typedef struct GdSet {          /* gusd.conf */
+    char name[32];
+    char listen[GD_LISTEN][GUS_PATH_MAX + 8];
+    u8 nlisten;
+    u16 links, pace, stretch, sync;
+    u32 memory;                 /* KB */
+} GdSet;
+
+typedef struct GdStore {
+    char dir[GUS_PATH_MAX];
+    OsFile lock;                /* of gusd.pid, or -1 */
+    u8 number[8];
+    u32 next;                   /* entry number */
+    GdSet set;
+    LkUsers users;
+    GdEntry *entry;
+    u16 nentries;
+} GdStore;
+
+extern GdStore gd;
+extern const DocType *const gd_types[];
+
+/* A path in the store; GE_TOOBIG. */
+int gd_path(char *buf, const char *name);
+/* Makes an empty store in gd.dir: GE_EXISTS if there is one. The user admin has this
+ * password. */
+int gd_store_make(const char *pass, u16 n);
+/* Takes the lock for the whole run, or for a change of the files: GE_LOCKED. */
+int gd_store_lock(void);
+void gd_store_unlock(void);
+/* Settings and the number of the store. text: what is wrong with them. */
+int gd_store_read(char *text, u16 size);
+int gd_users_read(void);        /* as lk_users_read() */
+int gd_users_write(void);
+/* The stored form of a password. */
+int gd_form(const char *name, const char *pass, u16 n, LkForm *f);
+/* Looks at lib/ and gives what is new there a number. */
+int gd_library(void);
+GdEntry *gd_entry(u32 no);
+int gd_entry_path(const GdEntry *e, char *buf);
+/* A line for the log, and for standard output in the foreground. What came over a link
+ * goes in as %s: control characters are made harmless. */
+void gd_log(const char *fmt, ...);
+void gd_log_open(int shown);
+void gd_log_close(void);
+const char *gd_why(int rc);     /* a GE_ code in words */
+
+/* ================= links (gdlink.c) ================= */
+
+typedef struct GdOut {          /* a piece of a queue */
+    struct GdOut *next;
+    u32 turn;                   /* made in this turn of the loop, */
+    struct GdDoc *doc;          /* by a batch of this document; or NULL */
+    u16 cap, n, at;             /* n bytes in it, at of them gone */
+} GdOut;                        /* and the bytes */
+
+/* A channel. */
+#define GD_C_OPEN 1             /* OPENED went out, nothing is sent to it */
+#define GD_C_LIVE 2             /* since CATCHUP */
+#define GD_C_SHUT 3             /* CLOSE went out: what comes is passed over */
+typedef struct GdChan {
+    u8 state, slot, role;
+    struct GdDoc *doc;          /* NULL: SHUT */
+    OsFile copy;                /* the file of the first copy, or -1 */
+    u32 at, size, crc, rev;     /* of it */
+    u32 window;                 /* bytes that the client still takes */
+} GdChan;
+
+/* The state of a link. */
+#define GD_L_HELLO 0
+#define GD_L_LOGIN 1
+#define GD_L_UP 2
+#define GD_L_WRONG 3            /* a wrong login, until `due` */
+#define GD_L_BYE 4              /* only its queue goes out */
+typedef struct GdLink {
+    OsNet net;
+    u8 state;
+    u8 local;                   /* a unix: link */
+    u8 got;                     /* OS_NET_* of this turn */
+    u8 broken;                  /* to be closed at the end of the turn */
+    u8 login;                   /* LK_LOGIN_* */
+    u8 flags;                   /* LK_AUTH_* */
+    u8 dial;                    /* q of an ADMIN that is waited for */
+    u32 uid;                    /* local: the account at the other end, */
+    char account[LK_USER_MAX + 1];  /* "" if it is no name for a user */
+    char user[LK_USER_MAX + 1];     /* once he is in */
+    u32 due;
+    u32 formula;
+    u16 frame, message;
+    LkReader rd;
+    u8 *buf;                    /* the reader's */
+    u8 *left;                   /* what came and was not looked at yet */
+    u16 nleft, leftat;
+    LkLogin *lg;
+    u8 *hello;                  /* both payloads, until he is in */
+    u16 nclient, nserver;
+    GdOut *first, *last;
+    u32 queued;
+    GdChan *ch[LK_CHANNELS];
+} GdLink;
+
+extern GdLink *gd_links[GD_LINKS_MAX];
+extern u32 gd_turn;             /* counts the turns of the loop */
+extern u8 gd_stop;              /* it has to end */
+
+/* Somebody has connected. */
+void gd_link_new(OsNet net);
+void gd_link_read(GdLink *l);
+/* Writes what the line takes. */
+void gd_link_write(GdLink *l);
+/* Takes its channels out of the documents and frees it. */
+void gd_link_free(GdLink *l);
+/* Puts a message into the queue; doc as in GdOut. An error ends the link. */
+void gd_send(GdLink *l, LkMsg *m, struct GdDoc *doc);
+/* BYE, and the link ends when it is out. */
+void gd_bye(GdLink *l, int rc, const char *text);
+/* Forgets what this turn made for a document. */
+void gd_unsend(GdLink *l, const struct GdDoc *doc);
+/* Whether a message of this kind is allowed (gdrule.c). ADMIN: only over the Unix socket
+ * of this machine (local), to root, to the account the server runs under (own) and to a
+ * user who has logged in (in) and administers (flags), else GE_PERM. PASSWORD: never,
+ * GE_UNSUPPORTED. */
+int gd_may(int kind, int local, u32 uid, u32 own, int in, int flags);
+
+/* ================= documents (gddoc.c) ================= */
+
+typedef struct GdSlot {
+    u32 replica;                /* 0: never given out */
+    GdLink *link;               /* NULL: nobody is there */
+    u8 channel;
+    char user[LK_USER_MAX + 1];
+} GdSlot;
+
+typedef struct GdDoc {
+    u32 no;                     /* of the entry */
+    Doc *d;
+    DocSrv *s;
+    u8 changed;                 /* in this turn: to be written */
+    i16 dead;                   /* why it is not served any more, or 0 */
+    u8 dirty;                   /* written, not forced */
+    u8 slow;                    /* its checksum takes long */
+    u8 from;                    /* the slot whose batch is being handled */
+    u8 crc_ok;
+    u16 here;                   /* clients */
+    u32 dirty_at;               /* since then */
+    u32 batch_at, check_at;
+    u32 check_rev, saved_rev, try_at;
+    u32 left_at;
+    u32 crc, size;              /* of the saved file */
+    GdSlot slot[DOC_SRV_CLIENTS];
+} GdDoc;
+
+extern GdDoc *gd_docs[GD_DOCS];
+
+void gd_doc_open(GdLink *l, int channel, const LkOpen *o);
+/* Any other message on a channel that is not free. GE_*: the link has to end. */
+int gd_doc_msg(GdLink *l, int channel, const LkMsg *m);
+/* A piece of a first copy, if the line has nothing else: 1 if one went out. */
+int gd_doc_feed(GdLink *l);
+/* The client has gone. */
+void gd_chan_free(GdLink *l, int channel);
+/* Writes the journals of this turn. */
+void gd_docs_keep(void);
+/* One piece of one job. Returns the time until the next one is due, or OS_NET_EVER;
+ * 0: there is more at once. */
+u32 gd_docs_work(u32 now, int idle);
+/* Saves and closes all. */
+void gd_docs_end(void);
+
+/* ================= the loop (gdloop.c) ================= */
+
+/* Serves until it is told to stop. */
+int gd_serve(int shown);
+
+#endif
