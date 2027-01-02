@@ -17,6 +17,7 @@ typedef struct Past {
 
 typedef struct Client {
     u32 seq, rev;               /* his last batch that was taken */
+    u32 who;                    /* his number in the journal; 0: not asked yet */
     u8 known, here;
     char name[32];
 } Client;
@@ -32,9 +33,144 @@ struct DocSrv {
     DocOps mem;                 /* the operations of the last in_mem of them, one
                                  * batch after the other, as they were applied */
     u32 in_mem;
-    DocWho who;
     Client client[DOC_SRV_CLIENTS];
 };
+
+static Past *past_of(const DocSrv *s, u32 rev)
+{
+    return &s->past[rev % DOC_SRV_BACK];
+}
+
+/* ================= what the journal knows ================= */
+
+/* Names of the authors with the last numbers. */
+#define AUTHORS 64
+typedef struct Author {
+    u32 index;
+    char name[32];
+} Author;
+
+static void learn_author(Author *all, const JrEntry *e)
+{
+    const u8 *p = e->data, *end = p + e->n;
+    u32 i, len;
+    int k = gus_vget(p, end, &i), m = k > 0 ? gus_vget(p + k, end, &len) : 0;
+
+    if (m == 0 || len != (u32)(end - p - k - m) || len >= sizeof all->name)
+        return;
+    all += i % AUTHORS;
+    all->index = i;
+    memcpy(all->name, p + k + m, (u16)len);
+    all->name[len] = '\0';
+}
+
+/* The numbers of a SERVER entry; what it is, or 0. */
+static int numbers(const JrEntry *e, u32 *v)
+{
+    const u8 *p = e->data + 1, *end = e->data + e->n;
+    int i, k;
+
+    v[0] = v[1] = v[2] = 0;
+    if (e->kind != JR_SERVER || e->n == 0)
+        return 0;
+    for (i = 0; i < 3 && p < end && (k = gus_vget(p, end, &v[i])) > 0; i++)
+        p += k;
+    return *e->data;
+}
+
+/* Who was there and what they did: as far as the journal has it, and only if it
+ * ends with the revision that is served. */
+static int from_before(DocSrv *s)
+{
+    Doc *d = s->d;
+    Author *who;
+    JrReader jr;
+    JrEntry e;
+    JrHead h;
+    Past *p;
+    Client *k;
+    u32 v[3], off = 0, last = 0;
+    int rc = jr_write(&d->j);
+
+    who = (Author *)mem_pcalloc((u16)(AUTHORS * sizeof *who));
+    if (who == NULL)
+        return GE_NOMEM;
+    if (rc == GE_OK)
+        rc = jr_rd_open(&jr, d->j.f, 0, d->j.size);
+    if (rc == GE_OK)
+        rc = jr_rd_header(&jr, &h);
+    while (rc == GE_OK && (rc = jr_brief(&jr, &e)) == GE_OK) {
+        if (e.kind == JR_AUTHOR)
+            learn_author(who, &e);
+        switch (numbers(&e, v)) {
+        case JRS_REV:
+            off = e.off;
+            break;
+        case JRS_CLEAN:                 /* where it began to be served */
+            if (v[0] != last) {
+                s->npast = 0;
+                last = v[0];
+            }
+            break;
+        case JRS_BATCH:
+            if (v[0] >= DOC_SRV_CLIENTS || v[2] != last + 1)
+                break;
+            last = v[2];
+            p = past_of(s, last);
+            p->off = off;
+            p->seq = v[1];
+            p->from = (i16)v[0];
+            s->npast = GUS_MIN(s->npast + 1, DOC_SRV_BACK);
+            k = &s->client[v[0]];
+            k->seq = v[1];
+            k->rev = last;
+            k->known = 1;
+            if (who[e.author % AUTHORS].index == e.author)
+                strcpy(k->name, who[e.author % AUTHORS].name);
+            break;
+        }
+    }
+    mem_pfree(who);
+    if (last != s->rev) {
+        s->npast = 0;
+        memset(s->client, 0, sizeof s->client);
+    }
+    return rc == GE_EOF ? GE_OK : rc;
+}
+
+/* A revision that is older than the ring; *at: where to look from, and where the
+ * next one is. GE_NOTFOUND. */
+static int older(const DocSrv *s, u32 rev, u32 *at, Past *p)
+{
+    Doc *d = s->d;
+    JrReader jr;
+    JrEntry e;
+    JrHead h;
+    u32 v[3];
+    int rc = jr_rd_open(&jr, d->j.f, *at, d->j.size);
+
+    memset(p, 0, sizeof *p);
+    if (rc == GE_OK && *at == 0)
+        rc = jr_rd_header(&jr, &h);
+    while (rc == GE_OK && (rc = jr_brief(&jr, &e)) == GE_OK)
+        switch (numbers(&e, v)) {
+        case JRS_REV:
+            p->off = e.off;
+            break;
+        case JRS_BATCH:
+            if (v[2] < rev)
+                break;
+            if (v[2] > rev || v[0] >= DOC_SRV_CLIENTS)
+                return GE_NOTFOUND;
+            p->from = (i16)v[0];
+            p->seq = v[1];
+            *at = e.end;
+            return GE_OK;
+        }
+    return rc == GE_EOF ? GE_NOTFOUND : rc;
+}
+
+/* ================= open and close ================= */
 
 int doc_srv_open(DocSrv **out, Doc *d, const DocSrvHost *host, void *ctx,
                  u32 rev)
@@ -53,9 +189,6 @@ int doc_srv_open(DocSrv **out, Doc *d, const DocSrvHost *host, void *ctx,
         rc = d->type->co->tidy(d);
     if (rc == GE_OK)
         rc = jr_share(&d->j);
-    if (rc == GE_OK)
-        rc = jr_server(&d->j, d->rev, d->clock, d->author, JRS_CLEAN, 1, rev,
-                       0, 0);
     if (rc != GE_OK)
         return rc;
     s = (DocSrv *)mem_pcalloc(sizeof *s);
@@ -69,6 +202,15 @@ int doc_srv_open(DocSrv **out, Doc *d, const DocSrvHost *host, void *ctx,
     s->host = host;
     s->ctx = ctx;
     s->rev = rev;
+    rc = rev != 0 ? from_before(s) : GE_OK;
+    if (rc == GE_OK)
+        rc = jr_server(&d->j, d->rev, d->clock, d->author, JRS_CLEAN, 1, rev,
+                       0, 0);
+    if (rc != GE_OK) {
+        mem_pfree(s->past);
+        mem_pfree(s);
+        return rc;
+    }
     d->served = 1;
     doc_srv_limit(s, DOC_SRV_BACK, DOC_SRV_MEM);
     doc_undo_clear(d);
@@ -107,6 +249,7 @@ int doc_srv_join(DocSrv *s, int c, const char *name)
         return GE_TOOBIG;
     k = &s->client[c];
     (void)gus_strlcpy(k->name, name, sizeof k->name);
+    k->who = 0;
     k->known = k->here = 1;
     return c;
 }
@@ -124,11 +267,6 @@ u32 doc_srv_rev(const DocSrv *s)
 u32 doc_srv_seq(const DocSrv *s, int c)
 {
     return s->client[c].seq;
-}
-
-static Past *past_of(const DocSrv *s, u32 rev)
-{
-    return &s->past[rev % DOC_SRV_BACK];
 }
 
 /* ================= batches that were ================= */
@@ -157,10 +295,9 @@ static int from_mem(const DocSrv *s, u32 rev, DocOps *out)
 
 /* The same from the journal: what was applied, in its bare form, as in the
  * memory. */
-static int from_journal(const DocSrv *s, u32 rev, DocOps *out)
+static int from_journal(const DocSrv *s, const Past *p, DocOps *out)
 {
     Doc *d = s->d;
-    const Past *p = past_of(s, rev);
     JrReader jr;
     JrEntry e;
     int rc = p->off < d->j.size ? GE_OK : jr_write(&d->j);
@@ -187,7 +324,7 @@ static int past_ops(const DocSrv *s, u32 rev, DocOps *out)
 {
     memset(out, 0, sizeof *out);
     return s->rev - rev < s->in_mem ? from_mem(s, rev, out)
-                                    : from_journal(s, rev, out);
+                                    : from_journal(s, past_of(s, rev), out);
 }
 
 /* Revision s->rev + 1 is applied: keeps its operations. */
@@ -250,7 +387,7 @@ static int xf_kind(void *ctx, u16 id)
     return doc_kind_of(&((Xf *)ctx)->kinds, id);
 }
 
-static void answer(DocSrv *s, int c, int kind, u32 rev, u32 seq)
+static void answer(DocSrv *s, int c, int kind, u32 rev, u32 seq, int why)
 {
     DocMsg m;
 
@@ -258,6 +395,7 @@ static void answer(DocSrv *s, int c, int kind, u32 rev, u32 seq)
     m.kind = (u8)kind;
     m.rev = rev;
     m.seq = seq;
+    m.why = why;
     m.who = "";
     s->host->send(s->ctx, c, &m);
 }
@@ -351,10 +489,9 @@ static void notes_for(const DocOps *all, int c, DocOps *out)
 }
 
 /* Revision rev to client c. */
-static int send_rev(DocSrv *s, int c, u32 rev, const DocOps *ops,
+static int send_rev(DocSrv *s, int c, u32 rev, const Past *p, const DocOps *ops,
                     const DocOps *names, const DocOps *notes)
 {
-    const Past *p = past_of(s, rev);
     DocMsg m;
 
     memset(&m, 0, sizeof m);
@@ -371,13 +508,27 @@ static int send_rev(DocSrv *s, int c, u32 rev, const DocOps *ops,
     return GE_OK;
 }
 
-/* Applies x; *done gets what was done, *at where in the journal it begins. What was
- * applied before an operation that does not fit is taken back. */
-static int take_in(DocSrv *s, int c, const DocOps *x, DocOps *done, u32 *at)
+/* The number of client c as an author. To ask for it reads the whole journal: once
+ * for each who joins, however many there are. */
+static int author_of(DocSrv *s, int c, u32 *who)
+{
+    Client *k = &s->client[c];
+    int rc = k->who == 0 ? doc_author_of(s->d, k->name, &k->who) : GE_OK;
+
+    *who = k->who;
+    return rc;
+}
+
+/* Applies x, batch number seq of client c; *done gets what was done, *at where
+ * in the journal it begins. What was applied before an operation that does not
+ * fit is taken back. The numbers of a client have gaps: one of a refused batch
+ * is not used again. */
+static int take_in(DocSrv *s, int c, u32 seq, const DocOps *x, DocOps *done,
+                   u32 *at)
 {
     Doc *d = s->d;
     u32 who = 0, off, end;
-    int rc = doc_who(d, &s->who, s->client[c].name, &who), rc2;
+    int rc = author_of(s, c, &who), rc2;
 
     *at = off = doc_journal_end(d);     /* behind the entry of a new author */
     if (rc == GE_OK)
@@ -387,11 +538,11 @@ static int take_in(DocSrv *s, int c, const DocOps *x, DocOps *done, u32 *at)
         rc = doc_apply_list(d, x, JRF_REMOTE | JRF_NOUNDO, who, done);
     if (rc == GE_OK)
         return jr_server(&d->j, d->rev, d->clock, who, JRS_BATCH, 3, (u32)c,
-                         s->client[c].seq + 1, s->rev + 1);
+                         seq, s->rev + 1);
     end = doc_journal_end(d);
     rc2 = jr_server(&d->j, d->rev, d->clock, who, JRS_BACK, 1, s->rev, 0, 0);
     if (rc2 == GE_OK)
-        rc2 = doc_take_back(d, off, end);
+        rc2 = doc_take_back(d, off, end, DOC_P_RESYNC);
     if (rc2 == GE_OK)
         rc2 = jr_server(&d->j, d->rev, d->clock, who, JRS_CLEAN, 1, s->rev, 0,
                         0);
@@ -407,7 +558,7 @@ static int batch(DocSrv *s, int c, const DocMsg *m)
     int rc, who = -1, i, dead = 0;
 
     if (m->seq <= k->seq) {             /* once more, after a break */
-        answer(s, c, DOC_M_ACK, k->rev, m->seq);
+        answer(s, c, DOC_M_ACK, k->rev, m->seq, 0);
         return GE_OK;
     }
     if (m->rev > s->rev) {
@@ -415,7 +566,7 @@ static int batch(DocSrv *s, int c, const DocMsg *m)
         return GE_OK;
     }
     if (s->rev - m->rev > s->npast) {
-        answer(s, c, DOC_M_STALE, s->rev, m->seq);
+        answer(s, c, DOC_M_STALE, s->rev, m->seq, 0);
         return GE_OK;
     }
     memset(&x, 0, sizeof x);
@@ -430,7 +581,7 @@ static int batch(DocSrv *s, int c, const DocMsg *m)
     if (rc == GE_OK)
         rc = allowed(s, c, &x);
     if (rc == GE_OK) {
-        rc = take_in(s, c, &x, &done, &off);
+        rc = take_in(s, c, m->seq, &x, &done, &off);
         dead = rc == GE_IO;
     }
     if (rc == GE_OK) {
@@ -441,10 +592,11 @@ static int batch(DocSrv *s, int c, const DocMsg *m)
         dead = rc != GE_OK;
     }
     if (rc == GE_OK) {
-        answer(s, c, DOC_M_ACK, k->rev, k->seq);
+        answer(s, c, DOC_M_ACK, k->rev, k->seq, 0);
         for (i = 0; i < DOC_SRV_CLIENTS; i++)
             if (i != c && s->client[i].here)
-                (void)send_rev(s, i, s->rev, &done, &names, &f.notes);
+                (void)send_rev(s, i, s->rev, past_of(s, s->rev), &done,
+                               &names, &f.notes);
     } else if (!dead) {
         refuse(s, c, m->seq, rc, who);
     }
@@ -455,28 +607,45 @@ static int batch(DocSrv *s, int c, const DocMsg *m)
     return dead ? rc : GE_OK;
 }
 
-static int catch_up(DocSrv *s, int c, u32 from)
+static int catch_up(DocSrv *s, int c, const DocMsg *m)
 {
     DocOps ops, names;
-    u32 r;
-    int rc = GE_OK;
+    Past old;
+    const Past *p;
+    u32 r, at = 0;
+    int rc = jr_write(&s->d->j);
 
-    if (from > s->rev || s->rev - from > s->npast) {
-        answer(s, c, DOC_M_STALE, s->rev, 0);
+    if (m->rev <= s->rev && m->most != 0 && s->rev - m->rev > m->most) {
+        answer(s, c, DOC_M_STALE, s->rev, 0, 0);
         return GE_OK;
     }
-    for (r = from + 1; rc == GE_OK && r <= s->rev; r++) {
+    if (rc == GE_OK && m->rev <= s->rev && s->rev - m->rev > s->npast)
+        rc = older(s, m->rev + 1, &at, &old);
+    if (m->rev > s->rev || rc == GE_NOTFOUND) {
+        answer(s, c, DOC_M_STALE, s->rev, 0, GE_NOTFOUND);
+        return GE_OK;
+    }
+    for (r = m->rev + 1, at = 0; rc == GE_OK && r <= s->rev; r++) {
         memset(&names, 0, sizeof names);
-        rc = past_ops(s, r, &ops);
+        memset(&ops, 0, sizeof ops);
+        p = &old;
+        if (s->rev - r < s->npast) {
+            p = past_of(s, r);
+            rc = past_ops(s, r, &ops);
+        } else {
+            rc = older(s, r, &at, &old);
+            if (rc == GE_OK)
+                rc = from_journal(s, p, &ops);
+        }
         if (rc == GE_OK)
             rc = doc_names_out(s->d, &ops, &names);
         if (rc == GE_OK)
-            rc = send_rev(s, c, r, &ops, &names, NULL);
+            rc = send_rev(s, c, r, p, &ops, &names, NULL);
         doc_ops_free(&names);
         doc_ops_free(&ops);
     }
     if (rc == GE_OK)
-        answer(s, c, DOC_M_JOINED, s->rev, s->client[c].seq);
+        answer(s, c, DOC_M_JOINED, s->rev, s->client[c].seq, 0);
     return rc;
 }
 
@@ -487,7 +656,7 @@ int doc_srv_msg(DocSrv *s, int c, const DocMsg *m)
     if (m->kind == DOC_M_OP)
         return batch(s, c, m);
     if (m->kind == DOC_M_CATCHUP)
-        return catch_up(s, c, m->rev);
+        return catch_up(s, c, m);
     return GE_OK;
 }
 

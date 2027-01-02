@@ -155,6 +155,11 @@ typedef struct DocNote {
 #define DOC_LOST_SET 4      /* his setting `where` counts */
 #define DOC_LOST_COMMENT 5  /* his text of a comment counts */
 
+/* Gets one operation after the other; each calls it for all of `src`, in their
+ * order, as often as it is called, and ends with the first error. */
+typedef int (*DocPut)(void *ctx, const u8 *op, u16 n, u8 flags);
+typedef int (*DocEach)(void *src, DocPut put, void *ctx);
+
 /* What else co-editing asks of a type. Operations here are bare. Each function
  * may be NULL if there is nothing to do for the type. */
 struct Doc;
@@ -171,7 +176,7 @@ typedef struct DocCo {
     int (*word_id)(void *model, const char *name);
     /* For DocXf.kind_of: in the model, and in an operation. */
     int (*kind)(void *model, u16 id);
-    int (*op_kind)(const u8 *op, u16 n, u16 id);
+    int (*op_kind)(const u8 *op, u16 n, u16 id);    /* id 0: any it has */
     /* An operation of an undo is about to be applied, or on the server any: puts
      * in full what other replicas may not know any more. */
     int (*whole)(void *model, const u8 *op, u16 n, u8 *out, u16 cap,
@@ -189,6 +194,17 @@ typedef struct DocCo {
     /* Server: before a document is attached for the first time, changes in it
      * what the transform cannot deal with. */
     int (*tidy)(struct Doc *d);
+    /* The operations of src, which follow each other and have led to the model as
+     * it is, as fewer ones with the same effect. They belong together.
+     * GE_TOOBIG: it cannot be told shorter. NULL: there is no need. */
+    int (*squeeze)(void *model, DocEach each, void *src, DocPut put, void *ctx);
+    /* An operation of a list goes: whether one behind it has to go, too. NULL:
+     * all do. */
+    int (*needs)(const u8 *gone, u16 gn, u8 gflags, const u8 *op, u16 n);
+    /* The part of the document that it is about, in the words of the user. */
+    void (*about)(void *model, const u8 *op, u16 n, char *buf, u16 size);
+    /* The identifiers that a full operation has made are in no grant any more. */
+    void (*used)(void *model, const u8 *op, u16 n);
 } DocCo;
 
 /* ---- document types ---- */
@@ -286,6 +302,9 @@ typedef struct Doc Doc;
 #define DOC_P_OPEN 5        /* reading the file: GE_CANCEL from doc_open */
 #define DOC_P_RESYNC 6      /* taking back what a server refused: it cannot be
                              * stopped */
+#define DOC_P_MERGE 7       /* looking what goes together after being away:
+                             * stopping leaves all as it is */
+#define DOC_P_JOIN 8        /* and doing it: it cannot be stopped */
 typedef int (*DocProgress)(int what, u16 permille);
 void doc_progress_set(DocProgress fn);      /* NULL: none, as in batch */
 

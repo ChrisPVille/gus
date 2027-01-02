@@ -120,22 +120,49 @@ static void t_words(void)
     tui_update();
     t = told(DOC_L_BACK, 0, 3, "bob");
     app_told(NULL, d, &t);
-    line("YOUR LAST 3 CHANGES WERE TAKEN BACK: bob changed the same part.", 1);
+    line("YOUR LAST 3 CHANGES WERE UNDONE: bob changed the same part.", 1);
     t = told(DOC_L_BACK, -GE_PERM, 1, "");
     app_told(NULL, d, &t);
-    line("YOUR LAST 1 CHANGE WAS TAKEN BACK by the server:", 1);
-    for (i = DOC_L_BROKEN; i <= DOC_L_FULL; i++) {
+    line("YOUR LAST 1 CHANGE WAS UNDONE by the server:", 1);
+    for (i = DOC_L_BROKEN; i <= DOC_L_STALE; i++) {
         t = told(i, 0, 0, "");
         app_told(NULL, d, &t);
-        line(i == DOC_L_FULL ? "plan.gw: TOO MUCH WAITS " :
-             "plan.gw COMES ANEW from the server:", 1);
+        line("plan.gw COMES ANEW from the server:", 1);
     }
+    t = told(DOC_L_STALE, 0, 0, "");
+    t.name = "x/plan-1.gw";
+    app_told(NULL, d, &t);
+    line("plan.gw COMES ANEW from the server. YOUR VERSION IS IN plan-1.gw", 1);
+    /* After he was away. */
+    t = told(DOC_L_MERGED, 0, 12, "");
+    t.lost = 2;
+    t.name = "x/plan-1.gw";
+    app_told(NULL, d, &t);
+    line("2 CHANGES OF YOURS ARE NOT IN plan.gw. YOUR VERSION IS IN plan-1.gw",
+         1);
+    t.lost = 1;
+    t.name = NULL;
+    app_told(NULL, d, &t);
+    line("1 CHANGE OF YOURS IS NOT IN plan.gw, as you chose", 1);
+    t = told(DOC_L_LATER, -GE_NOMEM, 0, "");
+    app_told(NULL, d, &t);
+    line("plan.gw IS NOT TOGETHER with that of the others yet: there is not "
+         "enough memory.", 1);
+    t = told(DOC_L_LATER, -GE_CANCEL, 0, "");
+    app_told(NULL, d, &t);
+    line("plan.gw is not together with that of the others yet. Your work is", 0);
+    t = told(DOC_L_MERGED, 0, 12, "");
+    t.theirs = 7;
+    t.both = 1;
+    app_told(NULL, d, &t);
+    line("plan.gw: 12 changes of yours are in, and 7 of others, 1 in the same "
+         "place", 0);
     /* His own key. */
     t = told(DOC_L_GONE, 0, 0, "");
     app_told(NULL, d, &t);
-    line("Nothing of this change is left to take back", 0);
+    line("Nothing of this change is left to undo", 0);
     /* The next message is as any. */
-    t = told(DOC_L_FULL, 0, 0, "");
+    t = told(DOC_L_STALE, 0, 0, "");
     app_told(NULL, d, &t);
     tui_status_msg("Saved");
     line("Saved", 0);
@@ -210,7 +237,7 @@ static void t_slow(void)
         CHECK(pass == 0 ? boxes == 0 : boxes > 3);
         tui_update();
         CHECK(!dt_sees("Taking back"));
-        line("YOUR LAST 1 CHANGE WAS TAKEN BACK by the server:", 1);
+        line("YOUR LAST 1 CHANGE WAS UNDONE by the server:", 1);
         app_notes_clear();
         xf_close();
     }

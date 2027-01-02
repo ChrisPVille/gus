@@ -317,13 +317,16 @@ int app_doc_progress(int what, u16 permille)
     }
     if (!open)
         tui_progress_begin(tui_str(what == DOC_P_OPEN ? STR_DOC_OPEN
-                                   : what == DOC_P_RESYNC ? STR_DOC_SHARED
+                                   : what == DOC_P_RESYNC || what >= DOC_P_MERGE
+                                         ? STR_DOC_SHARED
                                    : STR_DOC_SAVE),
                            tui_str(what == DOC_P_SAVE ? STR_DOC_SAVING
                                    : what == DOC_P_OPEN ? STR_DOC_READING
                                    : what == DOC_P_REPLAY ? STR_DOC_REPLAY
                                    : what == DOC_P_VERSION ? STR_DOC_VERSION
                                    : what == DOC_P_RESYNC ? STR_DOC_RESYNC
+                                   : what == DOC_P_MERGE ? STR_DOC_MERGE
+                                   : what == DOC_P_JOIN ? STR_DOC_JOIN
                                    : STR_DOC_SHRINK));
     open = 1;
     return tui_progress_update(permille) != GE_OK;

@@ -267,6 +267,8 @@ string STR_DOC_VERSION "Reading ..."
 string STR_DOC_SHRINK "Making the history shorter ..."
 string STR_DOC_SHARED "Shared document"
 string STR_DOC_RESYNC "Taking back what the server refused ..."
+string STR_DOC_MERGE "Comparing your work with that of the others; Esc: later"
+string STR_DOC_JOIN "Putting your work together with that of the others ..."
 string STR_DOC_NOT_KEPT "!%s: %s is not safe: make room or use Save As"
 string STR_DOC_KEPT_AGAIN "%s: changes are safe again"
 string STR_DOC_LATER "!%s: %s not written yet; your work is safe"
@@ -288,13 +290,21 @@ string STR_TOLD_FIELD "!%s WAS DELETED by %s, with your %s%s"
 string STR_TOLD_SHEET "!%s WAS DELETED by %s, with your changes"
 string STR_TOLD_SET "!%s WAS CHANGED by %s, too: your setting is gone%s"
 string STR_TOLD_COMMENT "!YOUR COMMENT WAS OVERWRITTEN by %s%s"
-string STR_TOLD_BACK "!YOUR LAST %u CHANGE%{|S} %{WAS|WERE} TAKEN BACK: %s changed the same part. Please repeat"
-string STR_TOLD_WHY "!YOUR LAST %u CHANGE%{|S} %{WAS|WERE} TAKEN BACK by the server: %s"
-string STR_TOLD_GONE "Nothing of this change is left to take back"
-string STR_TOLD_KEPT "This can no longer be taken back"
+string STR_TOLD_BACK "!YOUR LAST %u CHANGE%{|S} %{WAS|WERE} UNDONE: %s changed the same part. Please repeat"
+string STR_TOLD_WHY "!YOUR LAST %u CHANGE%{|S} %{WAS|WERE} UNDONE by the server: %s"
+string STR_TOLD_GONE "Nothing of this change is left to undo"
+string STR_TOLD_KEPT "This can no longer be undone"
 string STR_TOLD_ANEW "!%s COMES ANEW from the server: this copy was not the same any more"
 string STR_TOLD_STALE "!%s COMES ANEW from the server: you were away for too long"
-string STR_TOLD_FULL "!%s: TOO MUCH WAITS for the server. Your work is safe here"
+string STR_TOLD_STALE_COPY "!%s COMES ANEW from the server. YOUR VERSION IS IN %s"
+string STR_TOLD_MERGED "%s: %u change%{|s} of yours %{is|are} in, and %u of others"
+string STR_TOLD_BOTH ", %u in the same place"
+string STR_TOLD_APART "!%u CHANGE%{|S} OF YOURS %{IS|ARE} NOT IN %s. YOUR VERSION IS IN %s"
+string STR_TOLD_DROPPED "!%u CHANGE%{|S} OF YOURS %{IS|ARE} NOT IN %s, as you chose"
+string STR_TOLD_LATER "!%s IS NOT TOGETHER with that of the others yet: %s. Your work is safe here"
+string STR_TOLD_STOPPED "%s is not together with that of the others yet. Your work is safe here"
+string STR_MERGE_ASK "%u change%{|s} of yours%s cannot be put together\nwith what others have changed meanwhile.\n\nKeep your version as %s, or drop %{it|them}?"
+string STR_MERGE_ON " on sheet %s"
 string STR_UNSAVED_TITLE "Unsaved Documents"
 string STR_UNSAVED_ROW "%-10s %s %s  %6lu change%{|s}"
 string STR_UNSAVED_ASK "Discard this document for good?\n\n%s"
@@ -507,6 +517,13 @@ dialog DLG_UNSAVED "Unsaved Documents" 62 16
   button IDOK             8 12 12 "&Open" default
   button ID_UNSAVED_DROP 24 12 12 "&Discard"
   button IDCANCEL        40 12 12 "&Close"
+end
+
+dialog DLG_MERGE "Shared document" 62 11
+  text   ID_MERGE_TEXT    2  1 56 5
+  button IDOK             6  7 14 "&Keep" default
+  button ID_MERGE_DROP   23  7 14 "&Drop"
+  button IDCANCEL        40  7 14 "&Later"
 end
 
 dialog DLG_SETTINGS "Settings" 62 21

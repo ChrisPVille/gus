@@ -349,6 +349,55 @@ static int co_tidy(Doc *d)
     return rc;
 }
 
+/* Whether a record that is added has text in field f. */
+static int text_in(const Side *s, u32 f)
+{
+    const u8 *p = s->o.new_.p, *end = p + s->o.new_.n;
+    u32 at = 0;
+
+    for (; p < end; p++) {
+        if (*p == '\n')
+            at = 0;
+        else if (*p == '\t')
+            at++;
+        else if (at == f)
+            return 1;
+    }
+    return 0;
+}
+
+/* Bare operations. Fields have their place as number, and a record all of them. */
+static int co_needs(const u8 *gone, u16 gn, u8 gflags, const u8 *op, u16 n)
+{
+    Side g, o;
+
+    if (get_side(&g, DOC_XF_A, gone, gn, gflags) != GE_OK ||
+        get_side(&o, DOC_XF_B, op, n, 0) != GE_OK)
+        return 1;
+    if (g.o.kind == 'f')
+        return (o.o.kind == 'f' && o.o.field >= g.o.field) ||
+               (o.o.kind == 's' && o.o.field == g.o.field) ||
+               (adds(&o) && text_in(&o, g.o.field));
+    if (!adds(&g))
+        return 0;
+    return o.o.kind == 's' ? o.o.id >= g.o.id && o.o.id < g.end
+                           : (adds(&o) || deletes(&o)) && meet(&g, &o);
+}
+
+static void co_used(void *model, const u8 *op, u16 n)
+{
+    Side s;
+    u32 i;
+
+    if (n == 0 || (op[0] != 'A' && op[0] != 'B') ||
+        get_side(&s, DOC_XF_A, op, n, 0) != GE_OK)
+        return;
+    /* In each grant that has some of them. */
+    for (i = s.o.id; i < s.end; i += GUS_MIN(s.end - i, 1000))
+        rec_ids_used((RecSet *)model, i, (u16)GUS_MIN(s.end - i, 1000));
+}
+
 const DocCo rec_co = {
-    co_share, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, co_lost, co_tidy
+    co_share, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, co_lost, co_tidy,
+    NULL, co_needs, NULL, co_used
 };

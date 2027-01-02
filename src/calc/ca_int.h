@@ -330,6 +330,8 @@ int ca_grant(CaBook *b, const char *what, u16 first, u16 n);
 /* Only if b->grants != NULL. CA_NO_NUMBER: nothing is left. */
 u16 ca_grant_take(const CaBook *b, const char *what);
 u16 ca_grant_left(const CaBook *b, const char *what);
+/* This one is taken, and those before it in its grant. */
+void ca_grant_used(const CaBook *b, const char *what, u16 no);
 void ca_grant_end(CaBook *b);           /* as before */
 /* The error when there is no number for something new. ca_changed_rc knows it. */
 #define CA_RC_NO_NUMBER GE_NOIDS

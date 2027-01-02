@@ -76,9 +76,14 @@ typedef struct XfClient {
     u8 up;
     XfMail *in;                     /* what he has not looked at yet */
     u32 gave_up;                    /* a batch that he took back by himself */
-    u16 told[9];                    /* how often of each, */
+    u16 told[16];                   /* how often of each, */
     u8 why;                         /* and what the last one said */
-    u16 steps;
+    u16 steps, lost, both, theirs;
+    char copy[GUS_PATH_MAX];        /* DocTold.name */
+    u32 missed;                     /* steps of his that he was told are gone */
+    u32 own;                        /* steps that merges put in */
+    u32 safe;                       /* bytes of his journal that are on the disk */
+    u32 sent;                       /* and when his last batch went out */
     char who[32];
     DocNote note;
 } XfClient;
@@ -92,13 +97,14 @@ static DocSrv *xf_s;
 static void (*xf_told)(void *ctx, Doc *d, const DocTold *t);
 static int xf_redoing;
 static u32 xf_used;             /* before the session */
+static int xf_keep_copies;          /* the test looks at them */
 static int xf_expect;               /* this is what is to happen */
 static int xf_bad;                  /* the session has failed */
 static int xf_strict;               /* nobody is refused for his role */
 static int xf_refuse;               /* but the next operation is, with this */
 static struct {
     u32 sessions, ops, batches, naks, backs, gone, kept, undos, notes, anew,
-        stale, drops, checks, saves;
+        stale, drops, checks, saves, merges, lost, later, crashes;
 } xf_count;
 static const char *const xf_name[XF_CLIENTS] = {
     "ann", "bob", "cy", "dee", "eve"
@@ -198,6 +204,10 @@ static int xf_cl_send(void *ctx, Doc *d, const DocMsg *m)
 {
     XfClient *k = (XfClient *)ctx;
 
+    if (!d->j.unsynced)
+        k->safe = doc_journal_end(d);
+    if (m->kind == DOC_M_OP)
+        k->sent = doc_journal_end(d);
     if (!k->up)
         return GE_IO;
     xf_say("from", (int)(k - xf_c), m);
@@ -214,12 +224,19 @@ static void xf_cl_tell(void *ctx, Doc *d, const DocTold *t)
         xf_told(ctx, d, t);
     k->why = t->why;
     k->steps = t->steps;
+    k->lost = t->lost;
+    k->both = t->both;
+    k->theirs = t->theirs;
+    gus_strlcpy(k->copy, t->name != NULL ? t->name : "", sizeof k->copy);
+    if (t->name != NULL && !xf_keep_copies)
+        os_remove(t->name);
     gus_strlcpy(k->who, t->who, sizeof k->who);
     if (t->note != NULL)
         k->note = *t->note;
     if (xf_loud)
-        printf("told %d: %d why %d steps %d who %s %s.%s %s\n",
-               (int)(k - xf_c), t->what, t->why, t->steps, t->who,
+        printf("told %d: %d why %d steps %d lost %d theirs %d who %s %s.%s %s\n",
+               (int)(k - xf_c), t->what, t->why, t->steps, t->lost, t->theirs,
+               t->who,
                t->note ? t->note->where : "", t->note ? t->note->of : "",
                t->note ? t->note->was : "");
     switch (t->what) {
@@ -235,6 +252,15 @@ static void xf_cl_tell(void *ctx, Doc *d, const DocTold *t)
     case DOC_L_KEPT:
         xf_count.kept++;
         break;
+    case DOC_L_MERGED:
+        xf_count.merges++;
+        xf_count.lost += t->lost;
+        k->missed += t->lost;
+        k->own += t->steps;
+        break;
+    case DOC_L_LATER:
+        xf_count.later++;
+        break;
     case DOC_L_BROKEN:
     case DOC_L_DIVERGED:
         if (!xf_expect)
@@ -243,7 +269,18 @@ static void xf_cl_tell(void *ctx, Doc *d, const DocTold *t)
     }
 }
 
-static const DocHost xf_cl_host = { xf_cl_send, xf_cl_tell };
+/* His answer. */
+static int xf_answer = DOC_ASK_KEEP;
+static DocAsk xf_asked;
+static u16 xf_asks;
+static int xf_cl_ask(void *ctx, Doc *d, const DocAsk *a)
+{
+    xf_asked = *a;
+    xf_asks++;
+    return xf_answer;
+}
+
+static const DocHost xf_cl_host = { xf_cl_send, xf_cl_tell, xf_cl_ask };
 
 /* ---- and the server's ---- */
 
@@ -316,6 +353,7 @@ static void xf_look(int c)
     }
     l = doc_link(xf_c[c].d);
     if (l->fly.n + l->buf.n == 0 && l->state != DOC_S_LOST && !xf_bad &&
+        l->rest_off == 0 &&
         xf->type->checksum(doc_model(xf_c[c].d)) != xf_sum[l->srv_rev % 1024]) {
         xf_fail("another document at revision", c, (long)l->srv_rev);
         printf("compare s%ld.%s and bad.%s\n", (long)l->srv_rev,
@@ -478,6 +516,8 @@ static void xf_forget(Doc *d)
 {
     char path[GUS_PATH_MAX];
 
+    if (d == NULL)
+        return;
     gus_strlcpy(path, doc_path(d), sizeof path);
     doc_discard(d);
     if (path[0]) {
@@ -544,6 +584,9 @@ static void xf_quiet(void)
         for (c = 0; c < xf_n; c++) {
             if (doc_link(xf_c[c].d)->state == DOC_S_LOST)
                 xf_anew(c);
+            /* He tries again what he did not want, or what was not possible. */
+            if (xf_c[c].up && doc_link(xf_c[c].d)->state == DOC_S_DETACHED)
+                xf_break(c);
             if (!xf_c[c].up)
                 xf_mend(c);
             while (xf_c[c].in != NULL && !xf_bad)
@@ -554,11 +597,19 @@ static void xf_quiet(void)
             xf_server_step();
         for (c = 0; c < xf_n; c++) {
             l = doc_link(xf_c[c].d);
-            if (xf_c[c].in != NULL || l->state != DOC_S_SYNCED || l->buf.n > 0)
+            if (xf_c[c].in != NULL || l->state != DOC_S_SYNCED ||
+                l->buf.n > 0 || l->rest_off != 0)
                 busy = 1;
         }
         if (++rounds > 400) {
             xf_fail("does not come to rest", -1, 0);
+            for (c = 0; c < xf_n; c++) {
+                l = doc_link(xf_c[c].d);
+                printf("%d: state %d rev %ld of %ld buf %d rest %ld clean %ld"
+                       " why %d\n", c, l->state, (long)l->srv_rev,
+                       (long)doc_srv_rev(xf_s), l->buf.n, (long)l->rest_off,
+                       (long)l->clean_off, xf_c[c].why);
+            }
             break;
         }
     }
@@ -615,6 +666,225 @@ static void xf_save(int c)
     if (rc != GE_OK)
         xf_fail("cannot save", c, rc);
     (void)doc_save(xf_d);
+}
+
+/* ---- starting again ---- */
+
+static void xf_copy(const char *from, const char *to, u32 most)
+{
+    static u8 part[1024];
+    OsFile f = os_open(from, OS_RD), g;
+    i16 n;
+
+    os_remove(to);
+    if (f < 0)
+        return;
+    g = os_open(to, OS_WR | OS_CREATE | OS_TRUNC);
+    while (most > 0 &&
+           (n = os_read(f, part, (u16)GUS_MIN(most, sizeof part))) > 0) {
+        if (os_write(g, part, (u16)n) != n)
+            xf_fail("cannot copy", -1, 0);
+        most -= (u32)n;
+    }
+    os_close(f);
+    os_close(g);
+}
+
+static u32 xf_rnd32(u32 n)
+{
+    return n < 30000 ? xf_rnd((u16)n) : ((u32)xf_rnd(30000) * 30000UL + xf_rnd(30000)) % n;
+}
+
+/* The files of a document as a crash leaves them, with the first `most` bytes of
+ * the journal, and opened again. */
+static Doc *xf_again(Doc *d, u32 most)
+{
+    char path[GUS_PATH_MAX], side[GUS_PATH_MAX];
+    const char *ext = xf->type->ext;
+    char keep[16], jrnl[16];
+    DocOpenInfo info;
+    int rc;
+
+    gus_strlcpy(path, doc_path(d), sizeof path);
+    (void)os_path_sidecar(side, sizeof side, path, 'j');
+    gus_fmt(keep, sizeof keep, "keep.%s", ext);
+    gus_fmt(jrnl, sizeof jrnl, "keep.jjj");
+    if (jr_write(&d->j) != GE_OK)
+        xf_fail("cannot write the journal", -1, 0);
+    if (os_names_83())                  /* as in to_disk() of t_linkpow.c */
+        (void)os_truncate(d->j.f, d->j.size);
+    xf_copy(path, keep, 0xFFFFFFFFUL);
+    xf_copy(side, jrnl, most);
+    doc_discard(d);
+    xf_copy(keep, path, 0xFFFFFFFFUL);
+    xf_copy(jrnl, side, 0xFFFFFFFFUL);
+    if (!xf_loud) {
+        os_remove(keep);
+        os_remove(jrnl);
+    }
+    memset(&info, 0, sizeof info);
+    d = NULL;
+    rc = doc_open(&d, xf->type, path, 0, &info);
+    if (rc != GE_OK || info.journal_dropped)
+        xf_fail("cannot open after a crash", -1, rc);
+    return rc == GE_OK ? d : NULL;
+}
+
+/* His machine stops, with `most` bytes of the journal on the disk; he starts again,
+ * but the line is not there yet. */
+static void xf_crash(int c, u32 most)
+{
+    XfClient *k = &xf_c[c];
+    int rc;
+
+    xf_count.crashes++;
+    if (k->up)
+        xf_break(c);
+    if (xf_loud)
+        printf("crash %d: %ld of %ld\n", c, (long)most, (long)k->d->j.size);
+    k->d = xf_again(k->d, most);
+    /* A command that makes several operations can be there in part, as in a
+     * document of one user: the first cells of an array. What follows from that
+     * is not what is tested here, so that one goes as a whole. */
+    while (k->d != NULL && !xf->sound(k->d) && most > k->safe) {
+        most = most - k->safe > 16 ? most - 16 : k->safe;
+        k->d = xf_again(k->d, most);
+    }
+    if (k->d == NULL)
+        return;
+    k->gave_up = 0;
+    rc = doc_link_resume(k->d, &xf_cl_host, k);
+    if (rc == GE_NOTFOUND) {            /* it had ended */
+        xf_forget(k->d);
+        k->d = xf_snapshot(c);
+        xf_attach(c, doc_srv_rev(xf_s));
+        return;
+    }
+    if (rc != GE_OK)
+        xf_fail("cannot go on", c, rc);
+    xf->grant(k->d);
+    k->safe = k->d->j.size;
+    k->sent = 0;
+    xf_look(c);
+}
+
+/* How much of his journal is there after a power failure. */
+static u32 xf_torn(int c)
+{
+    Doc *d = xf_c[c].d;
+    u32 least, end;
+
+    (void)jr_write(&d->j);
+    end = d->j.size;
+    if (!d->j.unsynced || xf_rnd(3) == 0)
+        return end;
+    least = GUS_MAX(d->sess_start, d->snap_end);
+    if (xf_c[c].safe <= end)
+        least = GUS_MAX(least, xf_c[c].safe);
+    /* What was sent is known to the journal, or it may not be. */
+    if (xf_c[c].sent <= end && xf_rnd(4) != 0)
+        least = GUS_MAX(least, xf_c[c].sent);
+    return least < end ? least + xf_rnd32(end - least + 1) : end;
+}
+
+/* One message, and the machine stops while that is done, if it is a merge. */
+static void xf_stage(int c)
+{
+    XfClient *k = &xf_c[c];
+    const u16 was = k->told[DOC_L_MERGED];
+    u32 from;
+
+    (void)jr_write(&k->d->j);
+    from = k->d->j.size;
+    xf_client_step(c);
+    if (k->told[DOC_L_MERGED] != was && k->d != NULL && !xf_bad) {
+        (void)jr_write(&k->d->j);
+        xf_crash(c, from + xf_rnd32(k->d->j.size - from + 1));
+    }
+}
+
+/* The server starts again, and has all that it has told. */
+static void xf_restart(void)
+{
+    u32 rev, sum;
+    int c, rc;
+
+    for (c = 0; c < xf_n; c++)
+        if (xf_c[c].up)
+            xf_break(c);
+    rev = doc_srv_rev(xf_s);
+    while (xf_to != NULL)
+        xf_drop(xf_take(&xf_to));
+    if (xf_loud)
+        printf("the server again at %ld\n", (long)rev);
+    doc_srv_close(xf_s);
+    (void)jr_write(&xf_d->j);
+    sum = xf->type->checksum(doc_model(xf_d));
+    xf_d = xf_again(xf_d, xf_d->j.size);
+    if (xf_d != NULL && xf->type->checksum(doc_model(xf_d)) != sum)
+        xf_fail("the server has another document after its start", -1, 0);
+    rc = xf_d == NULL ? GE_IO
+                      : doc_srv_open(&xf_s, xf_d, &xf_sv_host, NULL, rev);
+    if (rc != GE_OK)
+        xf_fail("the server does not start", -1, rc);
+}
+
+/* ---- being away ---- */
+
+static int xf_away;                     /* sessions have that, too */
+
+/* He works alone for so long. */
+static void xf_alone(int c, int n)
+{
+    XfClient *k = &xf_c[c];
+
+    if (k->up)
+        xf_break(c);
+    while (n-- > 0 && !xf_bad && doc_link(k->d)->state != DOC_S_LOST) {
+        xf->grant(k->d);
+        if (xf_rnd(12) == 0) {
+            xf_undo(c, xf_rnd(3) == 0);
+        } else {
+            xf_count.ops++;
+            xf->change(k->d, c);
+        }
+        /* Now and then others do something, too. */
+        if (xf_rnd(4) == 0) {
+            const int o = xf_rnd((u16)xf_n);
+
+            if (o != c && doc_link(xf_c[o].d)->state != DOC_S_LOST) {
+                xf->grant(xf_c[o].d);
+                xf->change(xf_c[o].d, o);
+                xf_send(o);
+                xf_server_step();
+                xf_client_step(o);
+            }
+        }
+    }
+}
+
+static void xf_away_step(void)
+{
+    const int c = xf_rnd((u16)xf_n);
+    const u16 k = xf_rnd(20);
+
+    if (doc_link(xf_c[c].d)->state == DOC_S_LOST)
+        return;
+    xf_answer = xf_rnd(6) == 0 ? DOC_ASK_LATER : xf_rnd(2) ? DOC_ASK_KEEP
+                                                           : DOC_ASK_DROP;
+    if (doc_path(xf_c[c].d)[0] == '\0')
+        xf_save(c);
+    if (k < 8)
+        xf_crash(c, xf_torn(c));
+    else if (k < 12)
+        xf_alone(c, 1 + xf_rnd(40));
+    else if (k == 12)
+        xf_alone(c, 1 + xf_rnd(500));
+    else if (k < 19)
+        xf_stage(c);
+    else
+        xf_restart();
+    xf_answer = DOC_ASK_KEEP;
 }
 
 static void xf_step(void)
@@ -721,7 +991,10 @@ static u32 xf_session(u32 seed, int clients, int steps)
     if (!xf_open(clients))
         return 0;
     for (i = 1; i <= steps && !xf_bad; i++) {
-        xf_step();
+        if (xf_away && xf_rnd(25) == 0)
+            xf_away_step();
+        if (!xf_bad)
+            xf_step();
         if (i % 16 == 0 && xf_rnd(3) == 0 && !xf_bad) {
             xf_quiet();
             if (!xf_bad)
@@ -760,7 +1033,7 @@ static u32 xf_run(const XfType *type, u32 seed, int clients, int steps)
     sum = xf_session(seed, clients, steps);
     if (!xf_bad)
         return sum;
-    printf("t_xffuzz %s %ld %d %d\n", type->name, (long)seed, clients, steps);
+    printf("t_xffuzz %s%s %ld %d %d\n", xf_away ? "away " : "", type->name, (long)seed, clients, steps);
 #ifdef GUS_HOST
     for (k = steps / 2; k > 0 && tries < 12; tries++) {
         xf_session(seed, clients, k);
@@ -774,7 +1047,8 @@ static u32 xf_run(const XfType *type, u32 seed, int clients, int steps)
         }
     }
 #endif
-    printf("shortest: t_xffuzz %s %ld %d %d\n", type->name, (long)seed, clients,
+    printf("shortest: t_xffuzz %s%s %ld %d %d\n",
+           xf_away ? "away " : "", type->name, (long)seed, clients,
            least);
     xf_bad = 1;
     return 0;
@@ -785,11 +1059,14 @@ static void xf_report(const char *name)
     printf("%s: %ld sessions, %ld changes, %ld undo and redo, %ld batches, "
            "%ld refused, %ld times taken back, %ld notes, %ld breaks, "
            "%ld new copies, %ld stale, %ld comparisons, undo %ld empty %ld "
-           "impossible, %ld saves\n", name, (long)xf_count.sessions, (long)xf_count.ops,
+           "impossible, %ld saves, %ld merges, %ld lost, %ld later, "
+           "%ld crashes\n", name, (long)xf_count.sessions, (long)xf_count.ops,
            (long)xf_count.undos, (long)xf_count.batches, (long)xf_count.naks,
            (long)xf_count.backs, (long)xf_count.notes, (long)xf_count.drops,
            (long)xf_count.anew, (long)xf_count.stale, (long)xf_count.checks,
-           (long)xf_count.gone, (long)xf_count.kept, (long)xf_count.saves);
+           (long)xf_count.gone, (long)xf_count.kept, (long)xf_count.saves,
+           (long)xf_count.merges, (long)xf_count.lost, (long)xf_count.later,
+           (long)xf_count.crashes);
     memset(&xf_count, 0, sizeof xf_count);
 }
 
@@ -801,6 +1078,7 @@ void xf_unused(void)
     (void)xf_report;
     (void)xf_who;
     (void)xf_anew;
+    (void)xf_away_step;
 }
 
 #endif
