@@ -43,7 +43,8 @@ static void tell(const CaDoc *d, const DocOpenInfo *info)
                     (unsigned long)info->recovered_ops);
     if (info->journal_dropped)
         tui_msgboxf(tui_str(STR_CA_RECOVER_TITLE), TUI_MB_OK,
-                    tui_str(STR_CA_DROPPED), name);
+                    tui_str(info->journal_dropped == DOC_DROPPED_OLD
+                            ? STR_CA_DROPPED_OLD : STR_CA_DROPPED), name);
 }
 
 /* Opens the first window of a new document; rc is how making it went. */

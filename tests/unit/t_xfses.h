@@ -125,27 +125,6 @@ static void ses_word(Doc *d, const u8 *p)
         ses_fail("a style has another number", -1, p[0]);
 }
 
-/* Applies a recorded change. Cells name the version of the formula code, which the
- * Lite edition, so DOS, has another one of (transform.md, 1.6.4): here they get that
- * of this program. So formulas in sessions may only have functions of the first table
- * (fmfunc.c), whose numbers are the same everywhere; the checksums show if not. */
-static int ses_apply(Doc *d, const u8 *op, u16 n, int flags)
-{
-    u8 *copy;
-    int rc;
-
-    if (doc_type(d) != &ca_doctype || (op[0] & 7) != CO_CELLS || n < 4)
-        return doc_apply(d, op, n, flags);
-    copy = (u8 *)mem_palloc(n);
-    if (copy == NULL)
-        return GE_NOMEM;
-    memcpy(copy, op, n);
-    gus_put16(copy + 2, fm_code_version());
-    rc = doc_apply(d, copy, n, flags);
-    mem_pfree(copy);
-    return rc;
-}
-
 static void ses_begin(Doc *d)
 {
     const u8 *p = ses.base;
@@ -156,7 +135,7 @@ static void ses_begin(Doc *d)
             ses_word(d, p + 2);
             p += 4 + p[3];
         } else {
-            rc = ses_apply(d, p + 4, gus_get16(p + 2), p[1]);
+            rc = doc_apply(d, p + 4, gus_get16(p + 2), p[1]);
             if (rc != GE_OK)
                 ses_fail("a change at the beginning", -1, rc);
             p += 4 + gus_get16(p + 2);
@@ -545,7 +524,7 @@ static int ses_play(const char *name, const u8 *p, u16 len)
         case SES_OP:
             n = gus_get16(p + 3);
             op = p + 5;
-            rc = ses_apply(xf_c[c].d, op, n, p[2]);
+            rc = doc_apply(xf_c[c].d, op, n, p[2]);
             if (rc != GE_OK)
                 ses_fail("a change", c, rc);
             next = op + n;

@@ -231,6 +231,7 @@ int ca_book_new(CaBook **out)
     h->state = h_state;
     h->mark = h_mark;
     h->hidden = h_hidden;
+    h->lacked = &b->lite;
 #ifdef GUS_FULL
     ca_func_add();
 #endif

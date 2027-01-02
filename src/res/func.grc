@@ -200,3 +200,7 @@ string STR_FN_WORKDAY "WORKDAY(start, days, [holidays])\nThe date some working d
 string STR_FN_XOR "XOR(test, ...)\nTRUE if an odd number of tests is true\na condition, or cells with TRUE and FALSE"
 string STR_FN_YEAR "YEAR(date)\nThe year of a date\na date"
 string STR_FN_YEARFRAC "YEARFRAC(start, end, [basis])\nThe time between two dates in years\nthe first date\nthe later date\n0 and 4: months of 30 days; 1: as it is; 2: /360; 3: /365"
+
+# Functions that GUS-Lite does not have: behind the first line, and for the second.
+string STR_CA_LITE_MARK "  #LITE!"
+string STR_CA_LITE "%s is not in GUS-Lite"

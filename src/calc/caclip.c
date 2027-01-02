@@ -132,10 +132,10 @@ static void take_cell(CaBook *b, const AppCell *a, const FmCell *from,
         break;
     case 'e':
         c->v.type = FMV_ERR;
-        for (k = 1; k < FME_COUNT_ - 1; k++)
+        for (k = 1; k < FME_COUNT_; k++)
             if (strcmp(fm_err_text(k), a->value) == 0)
                 break;
-        c->v.err = (u8)k;
+        c->v.err = (u8)(k < FME_COUNT_ ? k : FME_VALUE);
         break;
     case 't':
         c->v.type = FMV_TEXT;

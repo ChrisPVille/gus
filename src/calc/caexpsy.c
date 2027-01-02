@@ -82,7 +82,7 @@ static void cell(SlkOut *o, CaBook *b, const FmCell *at, CaCell *c)
         io_puts(w, c->v.err ? "TRUE" : "FALSE");
         break;
     case FMV_ERR:
-        io_puts(w, fm_err_text(c->v.err));
+        io_puts(w, fm_err_text(c->v.err == FME_LITE ? FME_NAME : c->v.err));
         break;
     case FMV_EMPTY:
         io_putc(w, '0');

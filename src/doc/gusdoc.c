@@ -770,7 +770,7 @@ static int resume_journal(Doc *d, const Scan *s, u32 filesize, int norecover,
         /* An operation that does not fit the model. What came before it is
          * kept; the whole journal stays aside. */
         cut = stop;
-        info->journal_dropped = 1;
+        info->journal_dropped = (u8)(rc == GE_VERSION ? DOC_DROPPED_OLD : 1);
         if (cut < s->match_end) {
             doc_drop_model(d);
             rc = load_file(d, NULL);

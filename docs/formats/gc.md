@@ -33,12 +33,12 @@ Before the first `%sheet` they are of the workbook, behind it of that sheet.
 | Line | |
 |---|---|
 | `%rev N` | revision of the document service |
-| `%code N` | version of the byte code in this file (`fm_code_version`) |
+| `%code N` | version of the byte code in this file (`fm_code_version`), the same in both editions. GUS-Lite 0.2.0 had another (35997): see below |
 | `%look N FORMAT<TAB>STYLE` | a look, N from 1; numbers may be left out. FORMAT is a number format code, empty for none of its own (a formula then shows as what it gives: formula.md, "The format of a result"), `General` if that was chosen. STYLE is words: `left`, `right`, `center`, `bold`, `unlocked` (can be changed on a protected sheet), `hidden` (a protected sheet does not show the formula) |
 | `%name N NAME [SHEET RANGE]` | a name; without a range it is not defined, but a formula uses it |
 | `%sheet N NAME` | begins a sheet. N, 0-63, is its number in `%name`; the sheets stand in the order of their tabs |
 | `%col LETTERS WIDTH LOOK` | a column; 0: the usual width or look |
-| `%check N` | the last line, see below |
+| `%check N [#LITE!]` | the last line, see below |
 
 Of a sheet, all optional: `%freeze ROWS COLUMNS`, `%print RANGE` (the print
 area), `%titles RANGE` (rows repeated on each page), `%lines grid heads` (one
@@ -214,6 +214,12 @@ in idle time, all of them; until then the status line says so.
   SUM. It is written only if every result was right when the workbook was
   saved: nothing left to calculate, no calculation given up for lack of
   memory. If it is missing or wrong, all is calculated.
+- `%check N #LITE!` is written by GUS-Lite when a formula has called a function
+  that it does not have (formula.md): then values can be `#LITE!`, or what
+  IFERROR made of that. Full calculates all after opening such a file. GUS-Lite
+  takes the values as they are, and writes the word again. A file of Full
+  has the right values, also of functions that GUS-Lite does not have; it
+  shows them until it has to calculate these formulas.
 - If `%code` is not the version of the program, groups are not used: values
   are shown from the lines, formulas compiled and calculated in idle time.
 - `NOW()` and other volatile formulas are always calculated after opening.

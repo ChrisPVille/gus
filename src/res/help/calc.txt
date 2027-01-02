@@ -118,7 +118,9 @@ FUNCTIONS
   TODAY() NOW() DATE YEAR MONTH DAY
   SUBTOTAL(9, range)            the sum without hidden rows;
                                 1 average, 2 count, 4 max, 5 min
+@full
   SPARK(range, width)           a small chart in one cell
+@all
   LEFT RIGHT MID LEN UPPER TRIM TEXT
 
 There are [[calc.functions|many more]]; an unknown name gives #NAME?.
@@ -129,6 +131,9 @@ ERRORS
   #REF!    the cell was deleted  #NAME?   unknown name
   #NUM!    too large             #N/A     not found
   #CIRC!   the formula depends on itself
+  #LITE!   GUS-Lite, the edition for DOS, does not have the function
+
+A workbook keeps formulas with such functions in GUS-Lite. Opened in the full edition they give their values again.
 
 @topic calc.format Formats and Widths
 @for calc.format text.bold DLG_CA_FORMAT

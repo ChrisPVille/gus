@@ -834,13 +834,13 @@ static void t_wrong(void)
     u16 i;
 
 #ifdef GUS_FULL
-    ca_func_add();              /* the version is that of all functions */
+    ca_func_add();              /* with SPARK, which Lite has in fmmore.c */
 #endif
     memset(&x, 0, sizeof x);
     x.work = work;
     x.room = 2 * 16 + 512;
     memcpy(op, cells, 8);
-    /* of another edition or version */
+    /* of another version */
     CHECK_EQ(ca_transform(op, 8, 0, shift, 8, 0, &x), GE_VERSION);
     gus_put16(op + 2, fm_code_version());
     for (i = 0; i < 8; i++) {           /* nothing is emitted */

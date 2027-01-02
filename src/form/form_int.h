@@ -222,7 +222,13 @@ int ff_fund(FmCall *c);         /* ffmoney.c */
  * for; a formula that goes on asks again. */
 #define MORE_FIRST 126          /* the number of the first */
 #define MORE_KEPT 4
-#define ADDED 190               /* numbers of added functions start here */
+/* Numbers of added functions start here. Calc adds SPARK, which is 190 in Full; in
+ * Lite the table has its name. One that is added to Full needs a row there, too. */
+#ifdef GUS_FULL
+#define ADDED 190
+#else
+#define ADDED 191
+#endif
 int fm_more_find(const char *name, u16 len);    /* its number, or -1 */
 const FmFuncDef *fm_more_def(u8 id);
 int fm_more_count(void);

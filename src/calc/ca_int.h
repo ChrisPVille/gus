@@ -166,6 +166,8 @@ typedef struct CaBook {
     u8 nkinds;
     u8 rekind;                  /* found out again for what is calculated */
     u8 rough;                   /* some are not known: rounds to find them */
+    u8 lite;                    /* values may be those of GUS-Lite, which has not
+                                 * all functions: the file says so */
     /* Called when cells look different; r->sheet, all of r. layout is 0 or
      * CA_LAYOUT: rows, columns or widths have changed, or the set of sheets.
      * CA_PROPERTY: no cell, but a property of the sheet, like a chart. */

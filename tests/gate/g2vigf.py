@@ -29,7 +29,10 @@ def functions(name, dos):
             elif l.startswith("#e"):
                 full = False
             m = re.match(r'    \{ "([A-Z0-9]+)", \d+, \d+,', l)
-            if m and not (dos and full):
+            # fmmore.c has every function's row in both editions (one numbering);
+            # GUS-Lite has only those of the kind F_SUB, the others give #LITE!.
+            lacked = name == "fmmore.c" and not re.search(r", F_SUB \}", l)
+            if m and not (dos and (full or lacked)):
                 got.append(m[1])
     return got
 
