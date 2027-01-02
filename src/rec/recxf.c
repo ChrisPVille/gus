@@ -162,8 +162,6 @@ int rec_type_transform(const u8 *a, u16 an, u8 aflags, const u8 *b, u16 bn,
         set_gone(&q, &p) || (adds(&p) && adds(&q) && meet(&p, &q)))
         return DOC_XF_REFUSE;
     if (deletes(&p) && deletes(&q)) {
-        if (p.o.kind == 'D' && q.o.kind == 'C' && meet(&p, &q))
-            return DOC_XF_REFUSE;
         rc = emit_rest(x, &p, &q);
         return rc == GE_OK ? emit_rest(x, &q, &p) : rc;
     }

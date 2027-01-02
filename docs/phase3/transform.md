@@ -422,15 +422,15 @@ is the small letter; of `D` it is the id alone.
 | D, D same id | Both become nothing. Not noted |
 | D or C, S of a record it deletes | The S is dropped, in either order: delete beats update. Noted with the lost value |
 | S, S same id and field | Later wins. Noted unless both set the same |
-| C, D of a record in C's range, D the earlier | Refuse: a `C` cannot leave a record out |
-| C, D of a record in C's range, C the earlier | The D is dropped. The C leaves that record out: it becomes a C for the records before it and a C for those behind it, in one undo step, or only one of them, or nothing |
+| C, D of a record in C's range | In either order the D is dropped. The C leaves that record out: it becomes a C for the records before it and a C for those behind it, in one undo step, or only one of them, or nothing |
 | C, C with records in common | Each leaves out the records of the other, in the same way |
 | F, F | Refuse |
 | F that removes the last field, S of that field | Refuse |
 | P, P same key | Later wins. Noted unless both set the same |
 | Any other pair | Both stay |
 
-Two rows were corrected in step 4; without that `tests/unit/t_recxf.c` fails:
+Three rows were corrected in step 4; without the first two, `t_recxf.c`
+fails:
 
 - "C the earlier: the D is dropped" said nothing about the C, and does not
   converge if the C stays. Smallest example: records 1 and 2; a = `C 1` of both,
@@ -438,10 +438,10 @@ Two rows were corrected in step 4; without that `tests/unit/t_recxf.c` fails:
 - C against C was not in the table, so that both would have stayed. Smallest
   example: one record, both sides `C 1`.
 
-The row "D the earlier" is as it was designed. Its reason no longer holds: with
-the same division of the C that pair converges, too (tried with the same
-test), and the undo of an import would not be refused because a colleague has
-deleted one of its records a moment before.
+- "D the earlier" was refused, since a `C` could not leave a record out. With
+  the same division of the C that pair converges, too. So the undo of an
+  import is not refused because a colleague has deleted one of its records a
+  moment before.
 
 #### 1.7.3 What the transform cannot see
 
@@ -454,7 +454,7 @@ deleted one of its records a moment before.
   edited by hand can have them. An operation changes the first one. Example:
   `%note x` twice; a removes `note`, b sets it to `y`. After b and a' there is
   `y` and the second `x`, after a and b' only `y`. No transform can repair
-  that. A file has to have one line for each key before it is attached.
+  that. A file has to have one line for each key before it is attached (3.5).
 
 #### 1.7.4 What `note` is told
 
@@ -564,6 +564,9 @@ co-editing undo is kept in memory instead, for an attached document only:
   the oldest entries go. So under co-editing undo reaches less far back than
   standalone, and less far the busier the colleagues are. The Undo command
   says "Nothing more to take back" as it does today.
+- When the transform drops the first operation of a `U` step, the first one
+  that is left is applied without JOIN; else it would attach to the step
+  before it.
 - A resync (section 3.6) and a merge after detached work (section 8) empty
   both lists.
 - The argument that the list stays exact: carrying `U` over `R` is one TP1
@@ -682,7 +685,9 @@ each operation `x`, in order:
 3. Give `x` the local style numbers. Apply what `x` has become with
    `doc_apply()`, origin `DOC_FROM_REMOTE`, flag `DOC_NOUNDO`: it is completed
    against this model and journaled with the author and the REMOTE flag. The
-   listeners move cursors and selections as they do for any operation.
+   listeners move cursors and selections as they do for any operation. A note
+   about a deleted record has only its id, so look up its name before this
+   (1.7.4). If `x` does not fit (`GE_TOOBIG`, 1.7.3), resync (3.6).
 4. Append it to the undo list as `R`, and to the redo list if that is not
    empty.
 
@@ -711,7 +716,8 @@ For OP(base, seq, operations) from client `c` on a document at revision `n`:
    role (SY-13), or an operation fails to apply: answer NAK. Nothing was
    changed: operations are applied only after all of them were transformed and
    checked (`tx_op_validate` and the like), and if one fails to apply all the
-   same, those before it are taken back with their inverses.
+   same, those before it are taken back with their inverses. `GE_TOOBIG`
+   (1.7.3) is such a failure: the whole batch counts as refused.
 5. Apply each operation (completed against the server's model), journal the
    batch as revision `n + 1` with author and time.
 6. ACK to `c`; REMOTE to every other client of the document, with the
@@ -739,6 +745,14 @@ replayed and the model is as it was. Then, before the document is attached:
    the ACK of 3.3: drop the batch from `own` and apply nothing, the model has
    it. Every other revision is handled as a REMOTE.
 5. Go on as after detached work (section 8.3) with what is left in `own`.
+
+A grant that is handed in again after a restart leaves out the ids that the
+journal shows as used, also by records deleted since (1.8).
+
+When a record set is attached for the first time, header lines with a key that
+an earlier line has are taken out, as an ordinary change before the first
+revision; the first line of each key stays, the one that is read and changed
+(1.7.3).
 
 ### 3.6 Resync: taking back what was refused
 
@@ -1278,7 +1292,7 @@ Checked with the C code:
 
 | Rule | How | Result |
 |---|---|---|
-| Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models and checksums compared | Two rows were wrong (corrected there), and a `C` had to record what it deletes (1.7.1). Since then no failure |
+| Records: 1.7.2 | `t_recxf.c`: each cell by hand; 100,000 random pairs of operations and 20,000 pairs of lists on random sets of up to 20 records, whole models and checksums compared | Three rows were changed (1.7.2), and a `C` had to record what it deletes (1.7.1). Since then no failure |
 
 Argued on paper only:
 

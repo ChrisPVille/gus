@@ -397,7 +397,11 @@ static void test_table(void)
     cell("C 1 v;w;x;y;z;", "D 3", "C 1 v;w;/+C 4 y;z;", "");
     cell("+C 1 v;w;x;y;z;", "D 5", "+C 1 v;w;x;y;", "");
     cell("C 3 x;", "D 3", "", "");
-    cell("D 3", "C 1 v;w;x;y;z;", NULL, NULL);
+    /* In the other order, too: nobody's import comes back half. */
+    cell("D 1", "C 1 v;w;x;y;z;", "", "C 2 w;x;y;z;");
+    cell("D 3", "C 1 v;w;x;y;z;", "", "C 1 v;w;/+C 4 y;z;");
+    cell("D 5", "+C 1 v;w;x;y;z;", "", "+C 1 v;w;x;y;");
+    cell("D 3", "C 3 x;", "", "");
     both_stay("D 1", "C 2 w;x;");
     both_stay("D 4", "C 2 w;x;");
     /* Two bulks that go and have records in common. */
@@ -809,8 +813,7 @@ static int expect_refused(const What *a, const What *b)
     const int adds = (a->kind == 'A' || a->kind == 'B') &&
                      (b->kind == 'A' || b->kind == 'B');
 
-    return (adds && meet) || (a->kind == 'D' && b->kind == 'C' && meet) ||
-           (a->kind == 'f' && b->kind == 'f') ||
+    return (adds && meet) || (a->kind == 'f' && b->kind == 'f') ||
            (a->field == b->field &&
             ((a->kind == 'f' && a->empty && b->kind == 's') ||
              (b->kind == 'f' && b->empty && a->kind == 's')));
