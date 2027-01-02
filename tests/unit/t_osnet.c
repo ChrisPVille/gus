@@ -10,7 +10,9 @@
 
 #ifdef GUS_UNIX
 #include <signal.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <pwd.h>
 #include <sys/time.h>
 
 #define LONG_MS 30000UL         /* never waited for if all is well */
@@ -428,6 +430,109 @@ static void test_several(void)
     os_net_close(at);
 }
 
+/* Whose program has connected (os_net_peer()). The library of the CMMC-68 does not
+ * know the accounts of the small system image: root and nobody are there. */
+static void test_peer(void)
+{
+    static const char addr[] = "unix:door";
+    const struct passwd *pw = getpwuid(geteuid());
+    const mode_t mask = umask(077);
+    OsNet at = os_net_listen(addr), e[2];
+    struct stat sb;
+    char name[64], own[64];
+    u32 uid = 0xFFFFFFFFUL;
+
+    umask(mask);
+    CHECK_EQ(stat("door", &sb), 0);
+    CHECK_EQ(sb.st_mode & 0777, 0666);
+    strcpy(own, geteuid() == 0 ? "root" : pw != NULL ? pw->pw_name : "");
+    if (!two(at, addr, e))
+        return;
+    CHECK_EQ(os_net_peer(e[1], &uid, name, sizeof name),
+             own[0] ? GE_OK : GE_NOTFOUND);
+    CHECK_EQ(uid, geteuid());
+    CHECK_STR(name, own);
+    printf("  the account here: %s, %ld\n", name, (long)uid);
+    if (own[0]) {
+        CHECK_EQ(os_net_peer(e[1], &uid, name, (u16)strlen(own)), GE_TOOBIG);
+        CHECK_STR(name, "");
+        CHECK_EQ(os_net_peer(e[1], &uid, name, (u16)(strlen(own) + 1)), GE_OK);
+        CHECK_STR(name, own);
+    }
+    os_net_close(e[0]);                 /* known also when he has gone */
+    uid = 0xFFFFFFFFUL;
+    os_net_peer(e[1], &uid, name, sizeof name);
+    CHECK_EQ(uid, geteuid());
+    os_net_close(e[1]);
+    CHECK_EQ(os_net_peer(at, &uid, name, sizeof name), GE_UNSUPPORTED);
+    CHECK_EQ(os_net_peer(-1, &uid, name, sizeof name), GE_UNSUPPORTED);
+
+#ifndef GUS_HOST
+    /* Somebody else, as the test is root there: it is his account, not that of
+     * the server, and the socket is open to him. */
+    CHECK_EQ(geteuid(), 0);
+    if (geteuid() == 0) {
+        CHECK_EQ(seteuid(32767), 0);
+        e[0] = os_net_connect(addr);
+        CHECK_EQ(seteuid(0), 0);
+        CHECK(e[0] >= 0);
+        e[1] = os_net_accept(at);
+        CHECK_EQ(os_net_peer(e[1], &uid, name, sizeof name), GE_OK);
+        CHECK_EQ(uid, 32767);
+        CHECK_STR(name, "nobody");
+        os_net_close(e[0]);
+        os_net_close(e[1]);
+        CHECK_EQ(seteuid(54321), 0);    /* nobody's number */
+        e[0] = os_net_connect(addr);
+        CHECK_EQ(seteuid(0), 0);
+        e[1] = os_net_accept(at);
+        CHECK_EQ(os_net_peer(e[1], &uid, name, sizeof name), GE_NOTFOUND);
+        CHECK_EQ(uid, 54321UL);
+        os_net_close(e[0]);
+        os_net_close(e[1]);
+    }
+#endif
+    os_net_close(at);
+
+    at = listen_tcp();
+    if (at >= 0 && two(at, tcp, e)) {
+        CHECK_EQ(os_net_peer(e[1], &uid, name, sizeof name), GE_UNSUPPORTED);
+        os_net_close(e[0]);
+        os_net_close(e[1]);
+    }
+    os_net_close(at);
+}
+
+#ifdef GUS_HOST
+/* Linux tells of an end with POLLHUP alone if the queue is full: who waits for
+ * room must learn of it, and who only reads from a terminal, too. */
+static void test_hangup(void)
+{
+    OsNet e[2], at = os_net_listen("unix:hang");
+    int tty, cable;
+
+    if (!two(at, "unix:hang", e))
+        return;
+    memset(in, 0, sizeof in);
+    while (os_net_write(e[0], in, 1000) > 0)
+        ;
+    CHECK_EQ(wait_for(e[0], OS_NET_WRITE, 0), 0);
+    CHECK_EQ(shutdown(os_net_fd(e[1]), SHUT_RDWR), 0);
+    CHECK_EQ(wait_for(e[0], OS_NET_WRITE, LONG_MS), OS_NET_WRITE);
+    CHECK_EQ(os_net_write(e[0], in, 1), GE_EOF);
+    os_net_close(e[0]);
+    os_net_close(e[1]);
+    os_net_close(at);
+
+    cable = ut_pair(&tty);
+    CHECK(cable >= 0);
+    CHECK_EQ(wait_for(cable, OS_NET_READ, 0), 0);
+    close(tty);
+    CHECK_EQ(wait_for(cable, OS_NET_READ, LONG_MS), OS_NET_READ);
+    close(cable);
+}
+#endif
+
 static volatile sig_atomic_t rang;
 
 static void ring(int sig)
@@ -576,6 +681,12 @@ static void test_tty(void)
     CHECK_EQ(os_net_read(net, in, 10), 0);
     CHECK(says(net, "\021raw\r\n\377"));
     CHECK(cable_hears(cable, "\021raw\r\n\377"));
+    {
+        char name[8];
+        u32 uid;
+
+        CHECK_EQ(os_net_peer(net, &uid, name, sizeof name), GE_UNSUPPORTED);
+    }
     /* After its end the next one can come. */
     os_net_close(net);
     CHECK_EQ(wait_for(at, OS_NET_READ, 50), 0);
@@ -623,6 +734,8 @@ static void test_none(void)
         "unix:sock", "tcp:127.0.0.1", "tty:COM1:9600"
     };
     OsNetWait w;
+    char name[8];
+    u32 uid;
     u8 c = 0;
     int i;
 
@@ -633,6 +746,7 @@ static void test_none(void)
     w.net = 0;
     w.want = OS_NET_READ;
     CHECK_EQ(os_net_accept(0), GE_UNSUPPORTED);
+    CHECK_EQ(os_net_peer(0, &uid, name, sizeof name), GE_UNSUPPORTED);
     CHECK_EQ(os_net_read(0, &c, 1), GE_UNSUPPORTED);
     CHECK_EQ(os_net_write(0, &c, 1), GE_UNSUPPORTED);
     CHECK_EQ(os_net_wait(&w, 1, OS_NET_EVER), GE_UNSUPPORTED);
@@ -649,6 +763,10 @@ int main(int argc, char **argv)
     GT_RUN(test_unix);
     GT_RUN(test_tcp);
     GT_RUN(test_several);
+    GT_RUN(test_peer);
+#ifdef GUS_HOST
+    GT_RUN(test_hangup);
+#endif
     GT_RUN(test_signal);
     GT_RUN(test_wake);
     GT_RUN(test_tty);

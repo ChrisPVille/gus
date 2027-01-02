@@ -463,8 +463,8 @@ int os_disk_free(const char *path, u32 *kb, u16 *permille);
  * gives GE_UNSUPPORTED. os_shutdown() does not close them. */
 typedef int OsNet;          /* >= 0 when open */
 #define OS_NET_PORT 4870
-/* Waits for others to connect. A Unix socket is open to all who can reach its
- * directory; the name of one whose program was killed is taken over. GE_RANGE:
+/* Waits for others to connect. A Unix socket has the mode 0666, whatever the
+ * umask: the directory decides who can reach it; the name of one whose program was killed is taken over. GE_RANGE:
  * no such address; GE_LOCKED: somebody listens there; GE_EXISTS: PATH is a file
  * of another kind; GE_NOTFOUND: no such directory or device, or this machine
  * does not have that address; GE_BUSY: the serial line is in use here. */
@@ -478,6 +478,12 @@ OsNet os_net_accept(OsNet at);
  * give 0, and os_net_wait() tells of OS_NET_WRITE when it is done or has failed.
  * GE_NOTFOUND: nobody listens there; GE_BUSY: too many are connecting. */
 OsNet os_net_connect(const char *addr);
+/* Who is at the other end of a unix: connection that was accepted: the number of
+ * the account his program ran under when it connected, and its name. The system
+ * says so, not he. GE_NOTFOUND: *uid is right, but no account has that number;
+ * GE_TOOBIG: nor does a name that does not fit come in part. GE_UNSUPPORTED for
+ * every other net: nothing is known. */
+int os_net_peer(OsNet net, u32 *uid, char *name, u16 size);
 /* Fetch and give up to n bytes, as os_ser_read() and os_ser_write(): how many, 0
  * for none now. Less than 0: the connection is of no more use. GE_EOF: the other
  * side has closed it or is gone; GE_NOTFOUND: there is no way to it. After

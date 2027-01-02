@@ -21,6 +21,15 @@ OsNet os_net_connect(const char *addr)
     return GE_UNSUPPORTED;
 }
 
+int os_net_peer(OsNet net, u32 *uid, char *name, u16 size)
+{
+    (void)net;
+    (void)uid;
+    (void)name;
+    (void)size;
+    return GE_UNSUPPORTED;
+}
+
 i16 os_net_read(OsNet net, u8 *buf, u16 n)
 {
     (void)net;
