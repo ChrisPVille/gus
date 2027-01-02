@@ -124,15 +124,14 @@ typedef struct Loader {
     u16 first;              /* TXA_FIRST for the next character */
     u8 split;               /* the start or end of a range came since */
     u8 empty;               /* the mark opened last has no text yet */
+    u8 line[LINE_CAP];      /* of the header */
 } Loader;
 
-static Loader ld;
-static u8 line[LINE_CAP];
-
-/* Reads a whole line into `line`, with a NUL. Trailing CRs are dropped: a
+/* Reads a whole line into l->line, with a NUL. Trailing CRs are dropped: a
  * property could not keep them from one round trip to the next. */
 static int read_line(Loader *l)
 {
+    u8 *const line = l->line;
     u16 n;
     int rc = tx_line_read(l->r, line, LINE_CAP - 1, &n);
 
@@ -148,6 +147,7 @@ static int read_line(Loader *l)
 
 static int read_first(Loader *l, const char *kind)
 {
+    const u8 *const line = l->line;
     char magic[32];
     const u16 n = gus_fmt(magic, sizeof magic, "%%gus %s ", kind);
     const u8 *p;
@@ -215,6 +215,7 @@ static void begin_chars(Loader *l)
  * kind is kept as a line, since it would be written back as one. */
 static int read_prop(Loader *l)
 {
+    const u8 *const line = l->line;
     char key[TX_KEY_MAX + 1];
     const char *value;
     u16 n = 0;
@@ -702,6 +703,7 @@ static i32 read_prefix(Loader *l)
 
 #ifdef TX_WORDS
 static TxIndex found;
+static Loader *reading;         /* for look_ahead() */
 
 /* Makes the index of the buffer from p on, the next byte to be read, as far
  * as it goes, together with the checksum if there is one: that needs whole
@@ -738,11 +740,11 @@ static int more_index(Loader *l, const u8 *p)
 static const u8 *look_ahead(IoRd *r, const u8 *p)
 {
     r->data = r->buf;
-    if (more_index(&ld, p) && !found.high && found.to > p) {
-        ld.next = found.mark;
+    if (more_index(reading, p) && !found.high && found.to > p) {
+        reading->next = found.mark;
         return found.to;
     }
-    ld.indexed = 0xFFFFFFFFUL;  /* the bytes will move */
+    reading->indexed = 0xFFFFFFFFUL;  /* the bytes will move */
     return NULL;
 }
 
@@ -1066,6 +1068,7 @@ static int quick_num(const u8 **pp, int max, u32 *v)
  * before. */
 static int quick_sugs(Loader *l)
 {
+    u8 *const line = l->line;
     TxComment c;
     const u8 *p, *q, *end = l->r->data + l->r->len;
     u32 id, link, time;
@@ -1190,16 +1193,11 @@ static int read_paras(Loader *l)
     return l->b.rc;
 }
 
-int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind)
+static int load(Loader *l, TxDoc **out, const char *kind)
 {
-    Loader *const l = &ld;
-    int rc;
+    IoRd *const r = l->r;
+    int rc = read_first(l, kind);
 
-    *out = NULL;
-    memset(l, 0, sizeof *l);
-    l->r = r;
-    l->indexed = 0xFFFFFFFFUL;
-    rc = read_first(l, kind);
     if (rc != GE_OK)
         return rc;
     rc = tx_bld_begin(&l->b);
@@ -1208,7 +1206,7 @@ int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind)
     begin_chars(l);
     while (rc == GE_OK && io_peek(r) == '%') {
         rc = read_line(l);
-        if (rc == GE_OK && strcmp((const char *)line, utf8_line) != 0)
+        if (rc == GE_OK && strcmp((const char *)l->line, utf8_line) != 0)
             rc = read_prop(l);
     }
     while (rc == GE_OK && MORE(r))
@@ -1220,6 +1218,27 @@ int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind)
     if (rc == GE_OK && (r->chars & 3))
         (*out)->text->high = r->high;
 #endif
+    return rc;
+}
+
+int tx_gw_load_as(TxDoc **out, IoRd *r, const char *kind)
+{
+    Loader *const l = (Loader *)mem_pcalloc(sizeof *l);
+    int rc;
+
+    *out = NULL;
+    if (l == NULL)
+        return GE_NOMEM;
+    l->r = r;
+    l->indexed = 0xFFFFFFFFUL;
+#ifdef TX_WORDS
+    reading = l;
+#endif
+    rc = load(l, out, kind);
+#ifdef TX_WORDS
+    r->look = NULL;
+#endif
+    mem_pfree(l);
     return rc;
 }
 
@@ -1250,6 +1269,7 @@ typedef struct Saver {
     u16 nins, ndel;         /* ranges of suggestions open now */
 } Saver;
 
+/* Not from the heap: a document must be saved when memory is full, too. */
 static Saver sv;
 
 /* Closes and opens marks so that exactly those of `want` are open. */

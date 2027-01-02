@@ -903,31 +903,35 @@ void cl_ask_import(ClWin *w, const char *path)
 
 static void import(ClWin *w)
 {
-    static char path[GUS_PATH_MAX];
+    char *const path = (char *)app_kept(KEPT_CAL_IN, GUS_PATH_MAX, tui_str(STR_CL_IMPORT));
 
+    if (path == NULL)
+        return;
     if (path[0] == 0)
-        gus_strlcpy(path, app_start_dir(), sizeof path);
-    if (tui_file_dialog(tui_str(STR_CL_IMPORT), path, sizeof path, "ics;csv",
+        gus_strlcpy(path, app_start_dir(), GUS_PATH_MAX);
+    if (tui_file_dialog(tui_str(STR_CL_IMPORT), path, GUS_PATH_MAX, "ics;csv",
                         TUI_FD_OPEN) == IDOK)
         import_from(w, path);
 }
 
 static void export(ClWin *w)
 {
-    static char path[GUS_PATH_MAX];
+    char *const path = (char *)app_kept(KEPT_CAL_OUT, GUS_PATH_MAX, tui_str(STR_CL_EXPORT));
     static u8 last;
     TuiExport x;
     int cal, rc, rc2;
     OsFile f;
 
+    if (path == NULL)
+        return;
     if (path[0] == 0)
-        (void)os_path_join(path, sizeof path, app_start_dir(),
+        (void)os_path_join(path, GUS_PATH_MAX, app_start_dir(),
                            tui_str(STR_CL_EXPORT_NAME));
     memset(&x, 0, sizeof x);
     x.title = STR_CL_EXPORT;
     x.types = STR_CL_X_TYPES;
     x.type = last;
-    if (tui_export_dialog(&x, path, sizeof path) != IDOK)
+    if (tui_export_dialog(&x, path, GUS_PATH_MAX) != IDOK)
         return;
     last = (u8)x.type;
 #ifdef GUS_FULL

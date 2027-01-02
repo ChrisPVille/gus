@@ -213,25 +213,34 @@ int wr_version_keep(WrDoc *d)
     return rc;
 }
 
+static int time_of(DocHist *h, u16 i, u32 *time)
+{
+    DocVersion v;
+    int rc = doc_hist_get(h, i, &v);
+
+    *time = rc == GE_OK ? v.time : 0;
+    return rc;
+}
+
 /* Does what the button id says with version i. */
 static void act(WrDoc *d, DocHist *h, u16 i, int id)
 {
-    static DocVersion ver;
+    u32 time;
     Doc *v;
     int rc;
 
     tui_status_msg(tui_str(STR_WR_VER_READING));
     tui_update();
-    rc = doc_hist_get(h, i, &ver);
+    rc = time_of(h, i, &time);
     if (rc == GE_OK)
         rc = doc_hist_load(h, i, &v);
     if (rc == GE_OK && id == ID_WR_V_COMPARE)
-        rc = compare(d, h, i, v, ver.time);
+        rc = compare(d, h, i, v, time);
     else if (rc == GE_OK && id == ID_WR_V_RESTORE) {
-        rc = restore(d, v, ver.time);
+        rc = restore(d, v, time);
         doc_close(v);
     } else if (rc == GE_OK)
-        rc = show(d, v, STR_WR_VER_NAME, ver.time);
+        rc = show(d, v, STR_WR_VER_NAME, time);
     if (rc == GE_CANCEL)
         tui_status_msg("");
     else if (rc != GE_OK)
@@ -243,7 +252,7 @@ static void act(WrDoc *d, DocHist *h, u16 i, int id)
 
 static void row_text(void *ctx, u16 row, char *buf, u16 size)
 {
-    static DocVersion v;
+    DocVersion v;
     char when[20];
 
     buf[0] = 0;

@@ -163,8 +163,7 @@ static int has_attr(const TxStore *t, u32 pos, u16 bit)
            (tx_attr(t, pos) & bit) != 0;
 }
 
-/* What the user is asked for: the text of a footnote, or a path. */
-static char answer[GUS_MAX(256, GUS_PATH_MAX)];
+#define NOTE_MAX 256            /* bytes of a footnote that is asked for */
 
 /* Puts text with this one attribute behind the selection. Within a footnote or
  * field it goes behind that. */
@@ -183,20 +182,33 @@ int wr_put_marked(WrWin *w, const char *text, u16 bit)
                                                              : TXA_FIELD_1)));
 }
 
-int wr_footnote(WrWin *w, const char *text)
+static int put_note(WrWin *w, const char *text)
 {
-    if (!wr_can_edit(w))
-        return GE_PERM;
-    answer[0] = 0;
-    if (text == NULL) {
-        if (tui_prompt(tui_str(STR_WR_FOOTNOTE), tui_str(STR_WR_FOOTNOTE_TEXT),
-                       answer, 256) != IDOK)
-            return GE_CANCEL;
-        text = answer;
-    }
     if (text[0] == 0 || strchr(text, '\n') != NULL)
         return GE_CANCEL;
     return wr_put_marked(w, text, TXA_NOTE);
+}
+
+int wr_footnote(WrWin *w, const char *text)
+{
+    char *answer;
+    int rc = GE_CANCEL;
+
+    if (!wr_can_edit(w))
+        return GE_PERM;
+    if (text != NULL)
+        return put_note(w, text);
+    answer = (char *)mem_palloc(NOTE_MAX);
+    if (answer == NULL) {
+        tui_error(tui_str(STR_WR_FOOTNOTE), GE_NOMEM);
+        return GE_NOMEM;
+    }
+    answer[0] = 0;
+    if (tui_prompt(tui_str(STR_WR_FOOTNOTE), tui_str(STR_WR_FOOTNOTE_TEXT),
+                   answer, NOTE_MAX) == IDOK)
+        rc = put_note(w, answer);
+    mem_pfree(answer);
+    return rc;
 }
 
 int wr_field(WrWin *w, const char *code)

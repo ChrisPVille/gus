@@ -38,30 +38,42 @@ static int button_ends(TuiDlg *d, int msg, int id, void *ctx)
 
 /* ================= find ================= */
 
-static struct {
+typedef struct Look {
     char what[81], with[81];
     u8 flags;                   /* FL_* */
-} look;
+} Look;
+static Look *look;              /* NULL until something is looked for */
 
 #define FL_CASE 1
 #define FL_WHOLE 2              /* all of the cell */
 
 void ca_find_reset(void)
 {
-    memset(&look, 0, sizeof look);
+    look = NULL;                /* it went with the memory of the last session */
+}
+
+/* Makes `look` if it is not there; 0: there is no memory, and the user knows. */
+static int have_look(void)
+{
+    if (look == NULL) {
+        look = (Look *)app_kept(KEPT_CALC_FIND, sizeof *look, tui_str(STR_CA_FIND));
+        if (look != NULL)
+            memset(look, 0, sizeof *look);
+    }
+    return look != NULL;
 }
 
 /* Where the text is in s from `from` on, or -1. */
 static int match(const char *s, u16 from)
 {
-    const u16 n = (u16)strlen(look.what), len = (u16)strlen(s);
+    const u16 n = (u16)strlen(look->what), len = (u16)strlen(s);
     u16 i;
 
-    if (n == 0 || from + n > len || ((look.flags & FL_WHOLE) && len != n))
+    if (n == 0 || from + n > len || ((look->flags & FL_WHOLE) && len != n))
         return -1;
     for (i = from; i + n <= len; i++)
-        if ((look.flags & FL_CASE ? memcmp(s + i, look.what, n)
-             : gus_strnicmp(s + i, look.what, n)) == 0)
+        if ((look->flags & FL_CASE ? memcmp(s + i, look->what, n)
+             : gus_strnicmp(s + i, look->what, n)) == 0)
             return (int)i;
     return -1;
 }
@@ -159,7 +171,7 @@ int ca_find_again(CaWin *w, int back)
     FmCell at;
     int rc, pass;
 
-    if (look.what[0] == 0)
+    if (look == NULL || look->what[0] == 0)
         return ca_dialog(w, CMD_EDIT_FIND, NULL);
     if (!ca_st_used(&ca_sheet(b, w->sheet)->st, CA_FILLED, &r))
         rc = GE_NOTFOUND;
@@ -194,7 +206,7 @@ int ca_find_again(CaWin *w, int back)
         ca_goto(w, at.row, at.col, 0);
     else
         tui_status_msgf(tui_str(rc == GE_CANCEL ? STR_CA_CANCELLED
-                                : STR_CA_NOT_FOUND), look.what);
+                                : STR_CA_NOT_FOUND), look->what);
     return rc;
 }
 
@@ -203,7 +215,7 @@ static int replace_in(CaWin *w, CaEdit *e, const FmCell *at)
 {
     char *const from = ca_room->find_from, *const to = ca_room->find_to;
     CaBook *b = w->d->b;
-    const u16 n = (u16)strlen(look.what), m = (u16)strlen(look.with);
+    const u16 n = (u16)strlen(look->what), m = (u16)strlen(look->with);
     CaCell c;
     u16 k = 0, i = 0;
     int p;
@@ -217,7 +229,7 @@ static int replace_in(CaWin *w, CaEdit *e, const FmCell *at)
             return 0;
         memcpy(to + k, from + i, (u16)(p - (int)i));
         k = (u16)(k + p - (int)i);
-        memcpy(to + k, look.with, m);
+        memcpy(to + k, look->with, m);
         k = (u16)(k + m);
         i = (u16)(p + n);
     }
@@ -279,28 +291,30 @@ static int replace(CaWin *w, int all)
 
 static int find_dialog(CaWin *w, int with)
 {
-    TuiDlg *d = ca_dlg_make((u16)(with ? DLG_CA_REPLACE : DLG_CA_FIND),
-                     button_ends, NULL);
+    TuiDlg *d;
     int id;
 
+    if (!have_look())
+        return GE_NOMEM;
+    d = ca_dlg_make((u16)(with ? DLG_CA_REPLACE : DLG_CA_FIND), button_ends, NULL);
     if (d == NULL)
         return GE_NOMEM;
-    tui_dlg_set_text(d, ID_CA_WHAT, look.what);
-    tui_dlg_set_check(d, ID_CA_CASE, look.flags & FL_CASE);
-    tui_dlg_set_check(d, ID_CA_WHOLE, look.flags & FL_WHOLE);
+    tui_dlg_set_text(d, ID_CA_WHAT, look->what);
+    tui_dlg_set_check(d, ID_CA_CASE, look->flags & FL_CASE);
+    tui_dlg_set_check(d, ID_CA_WHOLE, look->flags & FL_WHOLE);
     if (with)
-        tui_dlg_set_text(d, ID_CA_WITH, look.with);
+        tui_dlg_set_text(d, ID_CA_WITH, look->with);
     id = ca_dlg_run(d, "calc.find");
     if (id == IDOK || id == ID_CA_ALL) {
-        tui_dlg_get_text(d, ID_CA_WHAT, look.what, sizeof look.what);
+        tui_dlg_get_text(d, ID_CA_WHAT, look->what, sizeof look->what);
         if (with)
-            tui_dlg_get_text(d, ID_CA_WITH, look.with, sizeof look.with);
-        look.flags = (u8)((tui_dlg_get_check(d, ID_CA_CASE) ? FL_CASE : 0) |
+            tui_dlg_get_text(d, ID_CA_WITH, look->with, sizeof look->with);
+        look->flags = (u8)((tui_dlg_get_check(d, ID_CA_CASE) ? FL_CASE : 0) |
                           (tui_dlg_get_check(d, ID_CA_WHOLE) ? FL_WHOLE
                                                              : 0));
     }
     tui_dlg_free(d);
-    if ((id != IDOK && id != ID_CA_ALL) || look.what[0] == 0)
+    if ((id != IDOK && id != ID_CA_ALL) || look->what[0] == 0)
         return GE_CANCEL;
     return with ? replace(w, id == ID_CA_ALL) : ca_find_again(w, 0);
 }
@@ -908,8 +922,10 @@ int ca_dialog(CaWin *w, u16 cmd, const TuiArg *arg)
     switch (cmd) {
     case CMD_EDIT_FIND:
         if (arg != NULL && arg->str != NULL) {
-            gus_strlcpy(look.what, arg->str, sizeof look.what);
-            look.flags = 0;
+            if (!have_look())
+                return GE_NOMEM;
+            gus_strlcpy(look->what, arg->str, sizeof look->what);
+            look->flags = 0;
             return ca_find_again(w, 0);
         }
         return find_dialog(w, 0);

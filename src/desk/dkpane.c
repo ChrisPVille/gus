@@ -498,17 +498,21 @@ static void current_name(const DkPane *p, char *buf, u16 size)
 /* As dk_pane_list; `instead` is highlighted if there is no `want`. */
 static int list(DkPane *p, const char *dir, const char *want, u16 instead)
 {
-    static OsDir od;            /* also holds dir if that is in the pane */
+    /* The one in the pane stays if this cannot be opened. */
+    OsDir *od = (OsDir *)mem_palloc(sizeof *od);
     DkEnt up;
-    int r = os_opendir(&od, dir);
+    int r = od == NULL ? GE_NOMEM : os_opendir(od, dir);
 
-    if (r != GE_OK)
+    if (r != GE_OK) {
+        mem_pfree(od);
         return r;
+    }
     if (dir != p->dir)
         gus_strlcpy(p->dir, dir, sizeof p->dir);
     clear(p);
     p->tree = 0;
-    p->od = od;
+    p->od = *od;
+    mem_pfree(od);
     p->reading = 1;
     p->level = 0;
     p->lo = p->hi = 0;

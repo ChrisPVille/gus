@@ -1,5 +1,6 @@
 /* t_txfmt.c -- plain text and Markdown files. */
 #include "t_txfmt.h"
+#include "t_hog.h"
 
 static u8 again[F_BUF];
 
@@ -13,6 +14,18 @@ static int save_md(const TxDoc *d, IoWr *w, int x, int crlf)
 {
     (void)x;
     return tx_md_save(d, w, crlf);
+}
+
+static int load_gw(TxDoc **d, IoRd *r, int x)
+{
+    (void)x;
+    return tx_gw_load(d, r);
+}
+
+static int save_gw(const TxDoc *d, IoWr *w, int x, int crlf)
+{
+    (void)x;
+    return tx_gw_save(d, w, crlf);
 }
 
 static TxDoc *must_load(FLoad load, const char *s, int x)
@@ -375,17 +388,40 @@ static void test_random(void)
     CHECK_EQ(mem_used(), used);
 }
 
+/* Less than their buffers is left. */
+static void test_no_buffers(void)
+{
+    static const char gw[] = "%gus write 1\n@p text\n";
+    TxDoc *d = must_load(load_md, "# a\n\n*b*\n", 0), *e;
+    u32 used;
+
+    hog(200);
+    used = mem_used();
+    CHECK_EQ(f_load(load_md, &e, "a", 1, 0), GE_NOMEM);
+    CHECK_EQ(f_load(tx_txt_load, &e, "a", 1, 0), GE_NOMEM);
+    CHECK_EQ(f_load(load_gw, &e, gw, sizeof gw - 1, 0), GE_NOMEM);
+    CHECK_EQ(f_save(save_md, d, 0, 0), GE_NOMEM);
+    /* These need none: a document can be saved when memory is full. */
+    CHECK_EQ(f_save(tx_txt_save, d, 60, 0), GE_OK);
+    CHECK_EQ(f_save(save_gw, d, 0, 0), GE_OK);
+    CHECK_EQ(mem_used(), used);
+    unhog();
+    CHECK_EQ(f_save(save_md, d, 0, 0), GE_OK);
+    CHECK_STR((char *)f_out, "# a\n\n*b*\n");
+    tx_doc_free(d);
+}
+
 static void test_no_memory(void)
 {
     TxDoc *d;
-    MemH hog[64];
+    MemH held[64];
     u16 n = 0, i;
     u32 used;
     int rc = GE_OK;
 
     for (i = 0; i < 9000; i++)
         again[i] = (u8)"ab *c* "[i % 7];
-    while (n < 64 && (hog[n] = mem_alloc(8000)) != 0)
+    while (n < 64 && (held[n] = mem_alloc(8000)) != 0)
         n++;
     for (i = 0; i < 60; i++) {
         used = mem_used();
@@ -398,17 +434,17 @@ static void test_no_memory(void)
             CHECK_EQ(rc, GE_NOMEM);
         CHECK_EQ(mem_used(), used);
         CHECK_EQ(mem_locks(), 0);
-        if (mem_size(hog[1]) > 400)
-            CHECK_EQ(mem_resize(hog[1], (u16)(mem_size(hog[1]) - 400)),
+        if (mem_size(held[1]) > 400)
+            CHECK_EQ(mem_resize(held[1], (u16)(mem_size(held[1]) - 400)),
                      GE_OK);
-        else if (hog[0] != 0) {
-            mem_free(hog[0]);
-            hog[0] = 0;
+        else if (held[0] != 0) {
+            mem_free(held[0]);
+            held[0] = 0;
         }
     }
     CHECK_EQ(rc, GE_OK);
     while (n-- > 0)
-        mem_free(hog[n]);
+        mem_free(held[n]);
 }
 
 /* tests/data/text/sample.md read and written as .gw and as Markdown. */
@@ -473,6 +509,7 @@ int main(int argc, char **argv)
     GT_RUN(test_md_crlf);
     GT_RUN(test_md_long);
     GT_RUN(test_random);
+    GT_RUN(test_no_buffers);
     GT_RUN(test_no_memory);
     GT_RUN(test_files);
     CHECK_EQ(mem_used(), used);

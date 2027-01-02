@@ -363,8 +363,8 @@ static int has_uid(ClCal *c, RecNo no)
 
 void cl_invite(ClWin *w, const ClItem *t)
 {
-    static char path[GUS_PATH_MAX];
     ClCal *c = w->cal[t->cal];
+    char *path;
     u8 *buf;
     IoWr out;
     OsFile f;
@@ -376,10 +376,13 @@ void cl_invite(ClWin *w, const ClItem *t)
     }
     if (!has_organizer(c, t->no) || !has_uid(c, t->no))
         return;
+    path = (char *)app_kept(KEPT_CAL_INVITE, GUS_PATH_MAX, tui_str(STR_CL_INVITE));
+    if (path == NULL)
+        return;
     if (path[0] == 0)
-        (void)os_path_join(path, sizeof path, app_start_dir(),
+        (void)os_path_join(path, GUS_PATH_MAX, app_start_dir(),
                            tui_str(STR_CL_INVITE_NAME));
-    if (tui_file_dialog(tui_str(STR_CL_INVITE), path, sizeof path, "ics",
+    if (tui_file_dialog(tui_str(STR_CL_INVITE), path, GUS_PATH_MAX, "ics",
                         TUI_FD_SAVE) != IDOK)
         return;
     f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);

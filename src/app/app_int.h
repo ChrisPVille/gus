@@ -16,6 +16,9 @@
 int app_make_name(char *path, u16 size, const char *dir, const char *typed,
                   const char *ext);
 
+/* Gives back what app_kept() gave. */
+void app_kept_free(void);
+
 /* The session was started without a file: see app_start_dir(). */
 extern u8 app_no_file;
 

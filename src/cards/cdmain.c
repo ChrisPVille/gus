@@ -517,18 +517,20 @@ static void copy_link(CdWin *w, RecNo no)
 
 static void import(CdWin *w)
 {
-    static char path[GUS_PATH_MAX];
+    char *const path = (char *)app_kept(KEPT_CARDS_IN, GUS_PATH_MAX, tui_str(STR_CD_IMPORT));
     u16 added = 0, unknown = 0;
     OsFile f;
     int rc, fmt;
 
+    if (path == NULL)
+        return;
     if (doc_read_only(w->book->doc)) {
         (void)rec_book_did(w->book, GE_PERM);
         return;
     }
     if (path[0] == 0)
-        gus_strlcpy(path, app_start_dir(), sizeof path);
-    if (tui_file_dialog(tui_str(STR_CD_IMPORT), path, sizeof path, "vcf;csv",
+        gus_strlcpy(path, app_start_dir(), GUS_PATH_MAX);
+    if (tui_file_dialog(tui_str(STR_CD_IMPORT), path, GUS_PATH_MAX, "vcf;csv",
                         TUI_FD_OPEN) != IDOK)
         return;
     fmt = cd_format(os_path_ext(path));
@@ -554,20 +556,22 @@ static void import(CdWin *w)
 /* Writes what is shown. */
 static void export(CdWin *w)
 {
-    static char path[GUS_PATH_MAX];
+    char *const path = (char *)app_kept(KEPT_CARDS_OUT, GUS_PATH_MAX, tui_str(STR_CD_EXPORT));
     static u8 last;
     TuiExport x;
     OsFile f;
     int rc, rc2;
 
+    if (path == NULL)
+        return;
     if (path[0] == 0)
-        (void)os_path_join(path, sizeof path, app_start_dir(),
+        (void)os_path_join(path, GUS_PATH_MAX, app_start_dir(),
                            tui_str(STR_CD_EXPORT_NAME));
     memset(&x, 0, sizeof x);
     x.title = STR_CD_EXPORT;
     x.types = STR_CD_X_TYPES;
     x.type = last;
-    if (tui_export_dialog(&x, path, sizeof path) != IDOK)
+    if (tui_export_dialog(&x, path, GUS_PATH_MAX) != IDOK)
         return;
     last = (u8)x.type;
     f = os_open(path, OS_WR | OS_CREATE | OS_TRUNC);

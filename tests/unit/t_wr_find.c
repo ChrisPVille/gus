@@ -2,6 +2,7 @@
 #include "gus.h"
 #include "gtest.h"
 #include "t_wr.h"
+#include "t_hog.h"
 
 static const Step enter[] = { { SK_ENTER, 0, 0 } };
 static const Step yes[] = { { 'y', 0, 0 } };
@@ -65,6 +66,24 @@ static void test_plain(void)
     wt_cmd(CMD_EDIT_TOP, NULL);
     ASKING(enter, CHECK_EQ(wt_cmd(CMD_EDIT_FIND, "dog"), GE_NOTFOUND));
     CHECK_STR(wt_sel(), "");
+    wt_close();
+}
+
+static void test_no_memory(void)
+{
+    open_text("The cat and the Cat");
+    hog(180);
+    CHECK_EQ(wt_cmd(CMD_EDIT_FIND, "cat"), GE_NOMEM);   /* what is looked for */
+    unhog();
+    CHECK_EQ(wt_cmd(CMD_EDIT_FIND, "cat"), GE_OK);
+    hog(250);
+    CHECK_EQ(wt_cmd(CMD_EDIT_FINDNEXT, NULL), GE_NOMEM);    /* the pattern */
+    CHECK_EQ(wt_cmd(CMD_INSERT_FOOTNOTE, NULL), GE_NOMEM);
+    CHECK_STR(wt_sel(), "cat");
+    CHECK_STR(wt_text(), "The cat and the Cat");
+    unhog();
+    CHECK_EQ(wt_cmd(CMD_EDIT_FINDNEXT, NULL), GE_OK);
+    CHECK_STR(wt_sel(), "Cat");
     wt_close();
 }
 
@@ -479,6 +498,7 @@ int main(int argc, char **argv)
 {
     wt_main(argc, argv);
     GT_RUN(test_plain);
+    GT_RUN(test_no_memory);
     GT_RUN(test_round);
     GT_RUN(test_deleted);
     GT_RUN(test_dialog);
