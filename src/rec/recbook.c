@@ -7,7 +7,6 @@
 #include <string.h>
 
 #define TICK_MS 240             /* between looks at a journal */
-#define REST_MS 800             /* after the last change, until it is saved */
 /* Whether the question if an index must be written was answered with no lately:
  * on DOS its code is read from the disk for that. */
 #ifdef GUS_DOS
@@ -16,6 +15,8 @@
 #define ASKED(at) ((void)(at), 0)
 #endif
 #define AGAIN_MS 30000U         /* until saving is tried again after an error */
+
+u16 rec_rest_ms = REC_REST_MS;
 
 static RecBook *books;
 
@@ -226,7 +227,7 @@ static int save_due(RecBook *b, u32 now)
     }
     if (doc_read_only(b->doc) || b->set->err != GE_OK)
         return 0;
-    wait = REST_MS - GUS_MIN(now - b->seen_at, REST_MS);
+    wait = rec_rest_ms - GUS_MIN(now - b->seen_at, rec_rest_ms);
     if (b->failed != GE_OK)
         wait = GUS_MAX(wait, AGAIN_MS - GUS_MIN(now - b->tried_at, AGAIN_MS));
     if (wait > 0)
