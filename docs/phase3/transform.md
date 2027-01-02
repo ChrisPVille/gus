@@ -1181,6 +1181,14 @@ came for this document" and "the server got this batch".
 | 10 | Messages of section 4: the loser is told in the status line and the lost value is kept in a list of 32 | Accept; the wording is the owner's |
 | 11 | The server refuses to transform a batch that is more than 256 batches behind and makes the client merge instead | Accept. It keeps a server on a CMMC-68 from doing one slow client's work while four others wait. The number is a starting value |
 
+### Owner's answers (2027-01-01)
+
+- **Question 1, refusing clashing row, column, sheet and sort commands: agreed.** The message is notable but not modal. It may take over the last line, in bold or capitals, and it speaks of what the user experienced: that their change was overwritten, or not carried out, because of a colleague's. No dialog.
+- **Question 2, identifiers from grants: agreed.**
+- **No general compose (section 3.1): agreed**, though it departs from the wording of the specification.
+- **Question 3, the shorter undo while co-editing: agreed.**
+- Questions 4 to 11 are not answered yet. The recommendations stand until they are.
+
 ---
 
 ## 11. What was checked, and what is argued on paper
