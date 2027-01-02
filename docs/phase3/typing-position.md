@@ -199,3 +199,15 @@ Everything is in `docs/phase3/typing-position/`; the runs were made under `build
 - **Repeats**: the same build and offset run 12 times gave the same figures 12 times, for two offsets.
 
 Not looked into: in about one run of twelve the guest's clock is read 0.2 to 0.7 s later than in the other runs of the same build, before anything that depends on the offset is typed. Such a run is a fair draw like any other, but the cause is not known.
+
+## 9. What the NetBSD session found (2027-01-02)
+
+Asked for the three things of section 8; measured on kernel #51 in the simulator. Nothing was changed in the port.
+
+- **Second serial card.** It works since 2027-01-01: `/dev/ttyd2` and `/dev/ttyd3`, no login on them, simulator option `-duart2`. The simulator fits two cards (four lines: the console and three more). Four terminals and a link for a PC make five lines: that needs a third card in the simulator and two more device nodes.
+- **The syncs.** One small command to the disk costs about 25 to 32 ms of processor at 8 MHz, spread over the whole block path of NetBSD with no hot spot (the port's own driver is under 10 %); about half is in interrupt handlers. It cannot be made interruptible in the port. A sync is a count of such commands: nothing written 1 to 2; 1 KB overwritten in place about 5; 1 KB appended 8 to 9. So the lever is fewer commands:
+  - `fdatasync()` in place of `fsync()`, on a journal that is allocated ahead and overwritten in place: about 2 commands instead of 8 to 9 (their estimate). The parked branch `parked/journal-in-place` measured less gain than that with `fsync()`; `fdatasync()` was not tried there. To be tried when the server's journal is measured (step L10).
+  - Fewer, larger syncs: one command carries 16 KB for 52 ms.
+  - In the port, pending the owner: the mount option `nodevmtime` for the root, so that writing to a terminal does not give the 30-second pass something to write.
+- **The round.** The slice of 100 ms is fixed in code shared by all ports, whatever the clock rate. Without changing shared code: NetBSD's other scheduler (`SCHED_M2`), whose slices are settings; its cost here is not measured. They advise measuring again with four real serial lines first, since the two helper processes of the rig caused 25 of the 41 interruptions of section 4.
+- Their profiler: a script that samples the simulator's program counter; the interval must stay at 3 ms or more.
