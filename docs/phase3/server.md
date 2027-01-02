@@ -14,8 +14,9 @@ not change it. It lays out the messages that transform.md names and leaves to IC
 lists what has to be added to the built code (section 4.3 and section 9).
 
 Every number here is derived, and the derivation is shown or named, or it is marked
-**estimate**. Nothing in this document was measured on a target: it was written without
-running the targets. Section 10.3 lists what must be measured first.
+**estimate**. Nothing in this document was measured on a target when it was written; what a
+step has measured since says so (step L3: section 2.1). Section 10.3 lists what must be
+measured first.
 
 Words used, beside those of transform.md:
 
@@ -244,7 +245,9 @@ nothing but AUTH, SECURE, PING, PONG and BYE before the login is complete.
 | Channels of one link | 15 DOS, 31 elsewhere | a table of 16 or 32 entries with channel 0 |
 | Links to one server | 16; a setting up to 64 | estimate of what 4 MB hold, 4.2 |
 | Replicas of one document | 32 | `DOC_SRV_CLIENTS` |
-| Name of a user or group | 1 to 16 bytes, no space, colon, slash or control character | `DocNote.who` has 17 |
+| Name of a user or group | 1 to 16 bytes, no space, colon, comma, slash or control character | `DocNote.who` has 17; the comma separates names in `groups` (2.5) |
+| Password | at most 64 bytes | |
+| Rounds of stretching (`n`) | 1 to 4,096 | 2.1 |
 | Name of a folder or document | 1 to 63 bytes, none of `/ \ :` and no control character | |
 | Folders below each other | 8 | |
 | Request numbers open at a time | 4 | |
@@ -481,34 +484,79 @@ server key  VK = B(P; "GUS server")
 |---|---|---|---|
 | 1 | AUTH, C | `1`, name (str), client's number `Nc` (8 random bytes) | |
 | 2 | AUTH, S | `2`, salt (8 bytes), `n` (varint), server's number `Ns` (8 random bytes) | For a name it does not know the server sends a salt made from the name and a secret of the store, so that names cannot be found out |
-| 3 | AUTH, C | `3`, proof (16 bytes) | `T` is: name, `Nc`, `Ns`, and the payloads of both HELLOs. proof = `CK` exclusive-or `B(SK; T)` |
+| 3 | AUTH, C | `3`, proof (16 bytes) | `T` is: name (str), `Nc`, `Ns`, and the payloads of both HELLOs, the client's first, each as a str. proof = `CK` exclusive-or `B(SK; T)` |
 | 4 | AUTH, S | `4`, proof of the server (16 bytes), flags (1 byte) | The server works out `CK` = proof exclusive-or `B(SK; T)` and checks that `B(CK)` is `SK`. Its own proof is `B(VK; "S" T)`. Flags bit 0: the password must be changed now. Bit 1: this user administers the server |
 | or | BYE | `GE_PERM`, "The name or the password is not right" | After a wait of 2 s. The third failure of a link closes it. Each is a line in the log |
 
 - The client checks the server's proof. A false server that has not read the user file
   cannot make it.
 - `T` holds both HELLOs. If somebody in the middle changed what the two sides offered
-  (to strike out a protection), the proofs do not fit.
+  (to strike out a protection), the proofs do not fit. Each has its length in front.
+  Without it he could move the border between them: he adds a server's HELLO of his own
+  to the end of the client's, where the server passes over it (1.2), and puts it
+  before the real one on the way back. All bytes together would be the same at both sides.
+- A challenge is good for one answer, right or wrong. `Ns` is new for each.
+- The client refuses an `n` of 0 or over 4,096: a false server could ask for none, or
+  keep the client at work for hours.
+- The server does the same work for a name it does not know as for one it knows, so the
+  time does not tell, either. A user who is closed is refused with the same text. The
+  one difference left: a user whose password was set while `stretch` had another value
+  shows that `n`, and a name that is not known always today's.
 - `n` is the number of rounds of stretching, stored with the user. Default 16, a setting
   of the server for new passwords. It is paid by the client only, once for each login:
-  34 runs of the compression function for the stretching and 11 more. The server
-  needs 7 runs.
+  34 runs of the compression function for the stretching and 11 more, 13 if the HELLOs
+  are so long that `T` needs a third block. The server needs 9 runs: 7, and 2 for the
+  salt of a name it does not know, which it works out for every name. Each side needs one
+  more for its random number.
 
-| Cost of one login | 68010 at 8 MHz | 8088 at 4.77 MHz |
+Measured in step L3 (`tests/bench/b_auth.c`; the CMMC-68 in the simulator, the PC in
+emu2, which counts instructions only). The cycles of an 8088 are worked out from a trace of
+one run in emu2 with the cycle tables of the processor and 4 cycles for each byte on the
+bus, and for the rest by the same number of cycles for each instruction (20.4). So they are
+an **estimate** still, from real code:
+
+| Cost of one login | 68010 at 8 MHz | PC, instructions | 8088 at 4.77 MHz, estimate |
+|---|---:|---:|---:|
+| One run of the compression function, 64 bytes | 40,000 cycles, 5 ms | 13,200 | 268,000 cycles, 56 ms |
+| Client: the stretching, `n` 16 | 1.47 million cycles, 0.18 s | 461,000 | 9.4 million cycles, 2.0 s |
+| Client: all | 2.44 million cycles, 0.31 s | 634,000 | 12.9 million cycles, 2.7 s |
+| Server: the challenge (AUTH 2) | 550,000 cycles, 69 ms | | |
+| Server: the proof (AUTH 4) | 333,000 cycles, 42 ms | | |
+| Server: all | 883,000 cycles, 110 ms | | |
+| Of these: random bytes from the system, once at each side | 395,000 cycles, 49 ms | 2,750 | |
+
+What that means:
+
+- On the CMMC-68 nobody notices the login. At the server it is two pieces of work, 69 and
+  42 ms, in which the loop serves nobody: no more than one forced write (10.1, question 1).
+  Most of the first is the system's generator, not the hash. If logins of many at once
+  ever matter, the server can draw a key once at its start and make each `Ns` from
+  it and a count.
+- On an 8088 the user waits 2 to 3 s, so the login dialog shows its progress
+  (5.7). `lk_stretch()` does as many rounds as it is asked to, 0.12 s each on that PC, and
+  says how many are left: the dialog calls it round by round, shows them and looks for Esc.
+- 16 rounds stay the default. Twice as many cost the 8088 2 s more and a guesser with a word
+  list a factor of 2, about as much as one more bit in the password.
+
+**Random bytes** come from `os_random()` (`gusos.h`), and go through the hash (`lk_fresh()`):
+
+| Target | Source | How good |
 |---|---|---|
-| One run of the compression function, estimate | 40,000 cycles | 250,000 cycles (32-bit words in halves) |
-| Client, `n` 16 | 1.8 million cycles, 0.2 s, estimate | 11 million cycles, 2.3 s, estimate |
-| Server | 280,000 cycles, 35 ms, estimate | |
+| Unix host | `/dev/urandom` | Cannot be guessed |
+| CMMC-68 | `/dev/urandom` of NetBSD | The same, given its seed: there is no generator in hardware, and the kernel takes no samples from disks and terminals any more (it cost 320 ms once a minute; `g2-report.md`). What it starts from are 512 bytes of the machine that built the image, and a file on the disk root that is replaced at each boot and at shutdown. So two machines that run copies of one image with a copied disk may give the same bytes until their seeds have parted. The secure element would be a source of its own |
+| DOS | None. The time of day, the clock ticks, the timer chip read again and again, the last 16 keys | New at each call, but to be guessed by who knows the time |
 
-These are estimates from counting the operations of the function. Step 5a measures them;
-if the PC takes more than 3 s the login shows its progress box (5.7), and `n` is the
-setting to turn.
+On DOS that is enough for what a client needs: `Nc` and the salt of a new password must not
+come twice, and neither is a secret. What must not be guessed (`Ns`, the secret of the
+store) is made by the server only, which DOS does not have. **A key exchange of step 5a in
+software on a PC would need secret random numbers, and this source is not good enough for
+that**: it would have to collect the times of keys first.
 
 What the login protects against, and what not:
 
 | Threat | Protected? |
 |---|---|
-| A listener wants the password or to log in | Yes, but he can try passwords from a word list against what he heard, at 45 runs a try. Stretching makes that slower, not impossible. Only a key exchange with public keys (step 5a) ends it |
+| A listener wants the password or to log in | Yes, but he can try passwords from a word list against what he heard, at 40 runs a try (34, 2 for `CK`, 1 for `SK`, 3 for the proof). Stretching makes that slower, not impossible. Only a key exchange with public keys (step 5a) ends it |
 | A listener wants to read or change the documents | No. That is the protection of 2.4, which is None by default |
 | A false server | Yes, unless it has a copy of the user file |
 | A stolen user file | Nobody can log in with it alone. Together with one login overheard he can: he then has `CK`. And passwords can be tried against it |
@@ -587,13 +635,29 @@ typedef struct LkSec {
 
 | Kept | Where | Form |
 |---|---|---|
-| Name (1 to 16 bytes), full name, salt, `n`, `SK`, `VK`, flags: administrator, must change, closed | `users` in the store | One line of text for each user, fields with colons, bytes as hex. Mode 600 |
+| Name (1 to 16 bytes), full name (up to 48, no colon), salt, `n`, `SK`, `VK`, flags: administrator, must change, closed | `users` in the store | One line of text for each user, fields with colons, bytes as hex. Mode 600. Below |
+| The secret of the store for 2.1, 16 bytes | `users` | Made with the store. Whoever can read it can find out names and nothing else |
 | Groups | `groups` | One line each: the name, a colon, the names of its users with commas. The group `all` is everybody and is not in the file |
 | What each user has open, and when he was seen last | memory; the log | |
 | The unused grants, the batch numbers and the epochs of his replicas | with each document (4.4) | |
 
 Nothing else. No password, no `P`, no `CK`. Both files are written as a new file that
 then takes the name, and read again when the server gets the signal HUP or a PASSWORD.
+
+```
+%gus users 1
+secret 5f1c09aa3e77b2d04410c2d9e8a0b713
+ann:Ann Miller:1011121314151617:16:ac767d06...:7bcda750...:a
+piet:Piet:9a0c5e1f00d2b377:16:31f0...:88ce...:mc
+%end 2 8a21f00c
+```
+
+The lines are in the order of the names (by bytes), so no name is there twice. The flags are
+`a` administrator, `m` must change, `c` closed, or `-`. The last line has the number of users
+and the CRC-32 of all before it. `lk_users_read()` goes through the whole file before it
+takes anything: a file that is cut off, damaged or changed by hand is refused with the
+number of the line, and the server goes on with the users it has. It is changed
+with the commands of 4.8, not with an editor.
 
 ---
 
@@ -1673,7 +1737,7 @@ from files of similar content, as in transform.md 5.4.
 | Frames and messages (`lkframe`, `lkmsg`) | 4 KB | for every frame |
 | Serial layer (`lkser`) | 2.5 KB | for every packet |
 | Remote back end (`docrem`): channels, attaching, first copy | 5 KB | partly for every frame |
-| Login and BLAKE2s (`lkauth`) | 4 KB | once for a link |
+| Login and BLAKE2s (`lkauth`, with `os_rnd_dos`) | 7.3 KB, built: the compression function alone has 4.0 | once for a link |
 | Library window, Share and login dialogs, People, Conflicts | 12 KB | when the user asks |
 | Painting marks | 1 KB in the editors' sections | idle work |
 
@@ -1792,8 +1856,8 @@ message at a client, which leaves about 1,190 above the deepest use seen. So:
 - The three functions above `doc_link_msg()` (`lk_idle`, the frame reader, the message
   reader with its `DocMsg` of about 50 bytes) take at most 250 bytes together. No buffer
   is on the stack: the frame buffer and long messages are blocks.
-- BLAKE2s needs 128 bytes of working words; they are in the block of the login, not on
-  the stack. The login does not run inside a message.
+- BLAKE2s needs 128 bytes of working words; they are in the block of the login (`LkLogin`,
+  344 bytes), not on the stack. The login does not run inside a message.
 - Step L17 measures the deepest stack in a session of two users under the second
   emulator and in the unit tests under emu2, as transform.md's step 8 did.
 
@@ -2058,7 +2122,6 @@ and `make fuzz` must pass after A1, A2, A4 and A5.
 | A system call that moves a few bytes on a Unix socket, and a write to a journal that is not forced | L10 | 6,000 cycles is a guess that the whole table of 4.9 leans on |
 | A checksum of a document of 100 KB on the 68010 and on a PC, at the server and in a session | L10; DOS in L17 | If it is over 20 ms the types need a checksum in steps (A9), and the session's `check()` must not run between two keys |
 | Loading a document of 100 KB and replaying 1,000 batches at the server | L10 | The longest time the loop serves nobody. If it is seconds, loading has to be cut into steps too |
-| BLAKE2s on the 68010 and the 8088 | step 5a | `n` of the login (2.1) |
 | The speed of the CMMC-68 simulator with a full processor | L10 | Whether the gate's hour runs in a night |
 | Overlay loads for a REMOTE in Calc; the deepest stack with a link | L17 | The overlay area and the budget (6.1, 6.3) |
 | Everything about mTCP | L18, after the owner has fetched it | 6.2 |

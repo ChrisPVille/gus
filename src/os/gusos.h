@@ -176,6 +176,14 @@ i32 os_tz_offset(u32 t);
 /* Gives up the CPU for up to ms milliseconds (DOS: INT 28h/idle loop). */
 void os_sleep(u16 ms);
 
+/* ---- added: random bytes (os_rnd_unix.c, os_rnd_dos.c) ----
+ * Fills n bytes (at most 256). Returns 1 if they come from the generator of the
+ * system and nobody can guess them; 0 on DOS, which has none: samples of its clocks
+ * and of the last keys, different at each call but to be guessed by who knows the
+ * time, and not evenly spread: for a number that must not come twice, after a hash.
+ * GE_IO if the generator of the system gives nothing: there is no second choice. */
+int os_random(u8 *buf, u16 n);
+
 /* ---- identity and processes ---- */
 /* Login name (DOS: %GUSUSER%, or what os_user_given() has, or "user"). */
 int os_user_name(char *buf, u16 size);
