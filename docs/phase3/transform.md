@@ -863,8 +863,9 @@ applies the first one from others:
    journaled before that do not go to others as they are; work done before the
    document was shared goes as the snapshot.
 2. Calc: the workbook must be made, or `ca_func_add()` called, before anything
-   calls `fm_code_version()` for the HELLO of ICD-10. It adds SPARK, and the
-   version is worked out once, at the first call (1.6.2, point 4; question 12).
+   calls `fm_code_version()`. It adds SPARK, and the version is worked out once, at
+   the first call (1.6.2, point 4; question 12). The client's HELLO of ICD-10 takes the
+   constant `FM_CODE_VERSION` instead, which needs neither.
 3. Text: give `DocXf` a `kind_of` that looks in the document first, then in both
    lists with `tx_op_cmt_flags()` (1.4, 1.5.3): a comment can be made by an
    operation of a list that this replica has not applied yet.

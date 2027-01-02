@@ -1025,7 +1025,7 @@ static void t_code_bytes(void)
         hex[2 * k] = 0;
         CHECK_STR(hex, f[i].code);
     }
-    CHECK_EQ(fm_code_version(), 50825U);
+    CHECK_EQ(fm_code_version(), FM_CODE_VERSION);
     mem_pfree(code);
     tc_close();
 }

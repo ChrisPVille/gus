@@ -688,7 +688,9 @@ def split_files(lnk, more):
         objs = [os.path.abspath(o) for o in m.group(1).split(", ")] if m else []
         name = file_of([os.path.basename(o)[:-4] for o in objs])
         into = "into %s.OVL " % name if name else ""
-        print("section %sfile %s" % (into, ", ".join(objs)) if m else line)
+        # A file to a line: wlink does not take a line with all of a section if the
+        # directory has a long name, as a git worktree has.
+        print("section %sfile %s" % (into, ",\n    ".join(objs)) if m else line)
     return 0
 
 class Image:
