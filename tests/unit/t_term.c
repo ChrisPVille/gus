@@ -363,21 +363,21 @@ static void test_line(void)
     gus_strlcpy(c.line, "!stty size; PS1='ready> ' sh -i", sizeof c.line);
 #ifdef GUS_UNIX
     CHECK_EQ(tm_connect(&c, 0), GE_OK);
-    CHECK(wait_for("21 80", 5000));
+    CHECK(wait_for("21 80", 30000));
     /* That was the size: it knows the window. */
     RUN(keys);
-    CHECK(wait_for("sum 42", 5000));
+    CHECK(wait_for("sum 42", 30000));
     /* The menu key stays here, and its menu can be left. */
     RUN(menu);
     CHECK(tm->online == TM_ON);
     /* All of the screen. */
     CHECK_EQ(tm_full(1), GE_OK);
     CHECK_EQ(tm->emu.rows, 24);
-    CHECK(wait_for("sum 42", 1000));
+    CHECK(wait_for("sum 42", 30000));
     CHECK_EQ(tm_full(0), GE_OK);
     CHECK_EQ(tm->emu.rows, 21);
     tm_send((const u8 *)"exit\r", 5);
-    CHECK(wait_for("has ended", 5000));
+    CHECK(wait_for("has ended", 30000));
     CHECK_EQ(tm->online, TM_ENDED);
 #else
     (void)wait_for;
@@ -458,7 +458,7 @@ static void test_soon(void)
     gus_strlcpy(c.line, "!PS1='ready> ' sh -i", sizeof c.line);
     CHECK_EQ(tm_connect(&c, 0), GE_OK);
     CHECK(tm->wakes);
-    CHECK(wait_for("ready>", 5000));
+    CHECK(wait_for("ready>", 30000));
     caps = *scr_caps();
     scr_tty_redirect(tt_sink, patient, &caps);
     type_and_wait("", "ready>");

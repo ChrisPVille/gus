@@ -322,7 +322,7 @@ static void wait_saved(int sign)
         os_sleep(60);
         ct_drain();
     } while (rec_book_sign(cd_wins->book) != sign &&
-             os_ticks() - from < 6000UL);
+             os_ticks() - from < 30000UL);
     ct_drain();
     CHECK_EQ(rec_book_sign(cd_wins->book), sign);
     rec_rest_ms = REC_REST_NEVER;

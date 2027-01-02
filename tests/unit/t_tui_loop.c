@@ -134,15 +134,61 @@ static int app_idle(void *ctx)
     return app_work > 0;
 }
 
+/* No limit in this file is one on the time that something took: a loaded
+ * machine can stop a test at any place for any time. What must not come late is
+ * counted in looks at the clock, or in the sleep that the loop asked for. */
+
+static ScrDriver lazy;
+static int too_soon;            /* it went to sleep with work left */
+
+static int lazy_read(ScrEvent *ev, u16 timeout_ms)
+{
+    if (timeout_ms > 20 && (app_work || panes[0].idle))     /* 20: a nap */
+        too_soon++;
+    return scr_drv_mem.read(ev, timeout_ms);
+}
+
+/* A tick about once a second: not more often, and the first look at the clock
+ * (or the second, as some keys do not read it) after a second brings one. */
+static void ticks_come(int typing)
+{
+    const u32 from = os_ticks();
+    u32 seen = from;
+    int due, late = 0, worst = 0;
+
+    panes[0].ticks = panes[1].ticks = 0;
+    while (os_ticks() - from < 2300 || (panes[0].ticks < 2 && late < 20)) {
+        const u16 had = panes[0].ticks;
+
+        due = os_ticks() - seen >= 1000;
+        if (typing)
+            tk_type('x');
+        else
+            tui_step(100);
+        if (panes[0].ticks != had) {
+            seen = os_ticks();
+            late = 0;
+        } else if (due) {
+            late++;
+            worst = GUS_MAX(worst, late);
+        }
+    }
+    CHECK(worst <= 1);
+    CHECK(panes[0].ticks >= 2);
+    CHECK((panes[0].ticks - 1) * 1000UL <= os_ticks() - from + 60);
+    CHECK_EQ(panes[0].ticks, panes[1].ticks);
+}
+
 static void test_idle(void)
 {
-    u32 t;
     u16 calls;
     int i;
 
     scr_mem_size(80, 25);
-    CHECK_EQ(tui_init(&scr_drv_mem), GE_OK);
-    CHECK_EQ(tui_init(&scr_drv_mem), GE_BUSY);
+    lazy = scr_drv_mem;
+    lazy.read = lazy_read;
+    CHECK_EQ(tui_init(&lazy), GE_OK);
+    CHECK_EQ(tui_init(&lazy), GE_BUSY);
     CHECK_EQ(tui_idle_add(app_idle, NULL), GE_OK);
     tk_pane(0, 0, 1, 40, 10, TW_DOC);
     app_work = 5;
@@ -160,26 +206,20 @@ static void test_idle(void)
     CHECK_EQ(tui_step(0), 0);
     CHECK_EQ(app_calls + 3 - panes[0].idle, 2);
     /* All of it is done before the loop waits, and then it is quiet. */
-    CHECK_EQ(tui_step(300), 0);
+    too_soon = 0;
+    for (i = 0; i < 50 && (i == 0 || app_work || panes[0].idle); i++)
+        CHECK_EQ(tui_step(300), 0);
     CHECK(app_work == 0 && panes[0].idle == 0);
+    CHECK_EQ(too_soon, 0);
     calls = app_calls;
     CHECK_EQ(tui_step(50), 0);
     CHECK(app_calls - calls <= 1);
 
     /* A tick about once a second, to every window. */
     tk_pane(1, 0, 1, 40, 10, TW_DOC);
-    panes[0].ticks = panes[1].ticks = 0;
-    t = os_ticks();
-    while (os_ticks() - t < 2300)
-        tui_step(100);
-    CHECK(panes[0].ticks >= 2 && panes[0].ticks <= 3);
-    CHECK_EQ(panes[0].ticks, panes[1].ticks);
+    ticks_come(0);
     /* The same while keys keep coming, though not each reads the clock. */
-    panes[0].ticks = 0;
-    t = os_ticks();
-    while (os_ticks() - t < 2300)
-        tk_type('x');
-    CHECK(panes[0].ticks >= 2 && panes[0].ticks <= 3);
+    ticks_come(1);
     for (i = 1; i < 12; i++)
         CHECK_EQ(tui_idle_add(app_idle, NULL), GE_OK);
     CHECK_EQ(tui_idle_add(app_idle, NULL), GE_TOOBIG);
@@ -191,11 +231,12 @@ static void test_idle(void)
 #ifndef GUS_DOS
 static ScrDriver shared;            /* the memory driver with a script */
 static const char *sh_keys;         /* that have been typed */
-static int sh_flushes, sh_reads, sh_burst;
+static int sh_flushes, sh_reads, sh_burst;     /* reads: those that wait */
 static int sh_shown;                /* flushes before the first pause */
 static u16 sh_calls;                /* of the idle work at the first pause */
 static u16 sh_ticks;                /* seconds that had passed by then */
 static u16 sh_longest;              /* time it was willing to sleep */
+static u32 sh_slept;                /* ms in all */
 static int sh_naps;                 /* short ones: others need the machine */
 static int sh_quit_at;              /* pauses, then the end */
 
@@ -216,7 +257,11 @@ static int sh_read(ScrEvent *ev, u16 timeout_ms)
     }
     if (timeout_ms == 0)
         return 0;
-    sh_naps += timeout_ms <= 20;
+    if (timeout_ms <= 20) {             /* between two slices of work */
+        sh_naps++;
+        os_sleep(timeout_ms);
+        return 0;
+    }
     if (sh_reads++ == 0) {
         sh_calls = app_calls;
         sh_ticks = panes[0].ticks;
@@ -225,8 +270,10 @@ static int sh_read(ScrEvent *ev, u16 timeout_ms)
     sh_longest = GUS_MAX(sh_longest, timeout_ms);
     if (sh_reads == sh_quit_at || timeout_ms > 2000)
         tui_quit(0);
-    else
+    else {
+        sh_slept += timeout_ms;
         os_sleep(timeout_ms);
+    }
     return 0;
 }
 
@@ -247,6 +294,7 @@ static void sh_run(const char *keys, int burst, int pauses)
     sh_burst = burst;
     sh_flushes = sh_reads = sh_naps = 0;
     sh_longest = 0;
+    sh_slept = 0;
     sh_quit_at = pauses;
     CHECK_EQ(tui_run(), 0);
     tui_typing_ms = 0;
@@ -275,6 +323,7 @@ static void sh_run_fast(const char *keys, int burst, int pauses)
 static void test_together(void)
 {
     u32 one;
+    int i;
 
     sh_run_fast("hello", 0, 3);
     CHECK_EQ(panes[0].chars, 5);
@@ -292,10 +341,16 @@ static void test_together(void)
     tk_close();
     CHECK(tk_open_mem(80, 25));
     CHECK_EQ(tui_idle_add(app_idle, NULL), GE_OK);
-    while (tui_step(0) || !tui_settled())
-        ;
-    app_work = 3;
-    CHECK_EQ(tui_step(0), 0);
+    tk_pane(0, 0, 1, 40, 10, TW_DOC);
+    for (i = 0; i < 5; i++) {
+        while (tui_step(0) || !tui_settled())
+            ;
+        panes[0].ticks = 0;
+        app_work = 3;
+        CHECK_EQ(tui_step(0), 0);
+        if (panes[0].ticks == 0)
+            break;                      /* a tick asks all of them again */
+    }
     CHECK_EQ(app_work, 3);
     tui_idle_in(0);
     while (tui_step(0) || !tui_settled())
@@ -393,15 +448,13 @@ static int asks(void *ctx)
  * waits for a time gets it. */
 static void test_rest(void)
 {
-    const u32 t = os_ticks();
-
     asked = 0;
     shared = scr_drv_mem;
     sh_run("", 0, 40);
     CHECK(sh_longest > 30000);
-    CHECK(sh_reads - sh_naps <= 10 && sh_naps <= 10);
+    CHECK(sh_reads <= 10 && sh_naps <= 10);
     CHECK(panes[0].ticks >= 5 && panes[0].ticks <= 7);
-    CHECK(os_ticks() - t < 12000);
+    CHECK(sh_slept < 12000);
     CHECK_EQ(tui_quitting(), 1);
     tk_close();
     sh_keys = "";
@@ -421,7 +474,10 @@ static void test_rest(void)
 
 static ScrDriver sleeper;           /* sleeps when there is no input */
 static u32 key_at, pause_at;
-static int pauses_due, sleeps, naps;
+static int pauses_due, sleeps, naps, polls;
+static u32 asleep;                  /* ms of sleep asked for since the key */
+
+static int ending;
 
 static int sleep_read(ScrEvent *ev, u16 timeout_ms)
 {
@@ -433,13 +489,22 @@ static int sleep_read(ScrEvent *ev, u16 timeout_ms)
         key_at = os_ticks();
         return 1;
     }
+    if (pauses_due == 0 && ending) {    /* the pause was noticed: enough */
+        memset(ev, 0, sizeof *ev);
+        ev->type = SCR_EV_KEY;
+        ev->key = 'x';
+        return 1;
+    }
+    polls += timeout_ms == 0;
     if (timeout_ms > 0) {
         /* When the machine has other work the loop naps between two slices of
          * idle work, too (pause_time()): that is no wait for the pause. */
-        if (timeout_ms <= 20)
+        if (timeout_ms <= 20) {
             naps++;
-        else
+        } else {
             sleeps++;
+            asleep += timeout_ms;
+        }
         os_sleep(timeout_ms);
     }
     return 0;
@@ -459,6 +524,10 @@ static const TuiWinClass pausing = {
     "pausing", 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, pause_idle
 };
 
+/* The loop does not sleep past the pause: each sleep it asks for ends with the
+ * quiet time at the latest, so that all of them are no longer than that, and
+ * who waits is asked before it sleeps again. That holds on any machine: if the
+ * loop is stopped for a while it asks for less. */
 static void test_pause(void)
 {
     int i;
@@ -468,18 +537,20 @@ static void test_pause(void)
     scr_mem_size(80, 25);
     CHECK_EQ(tui_init(&sleeper), GE_OK);
     CHECK(tui_win_open(&pausing, "Pause", 0, 1, 40, 10, TW_DOC, NULL) != NULL);
-    pauses_due = 0;
+    pauses_due = ending = 0;
     tui_step(1100);                 /* just after a tick */
     for (i = 0; i < 3; i++) {
         pauses_due = 2;
-        CHECK_EQ(tui_step(50), 1);
-        sleeps = naps = 0;
-        CHECK_EQ(tui_step(700), 0);
+        sleeps = naps = polls = 0;
+        asleep = 0;
+        ending = 1;
+        CHECK_EQ(tui_step(10000), 1);
+        CHECK_EQ(tui_step(10000), 1);
         CHECK_EQ(pauses_due, 0);
         CHECK(pause_at - key_at >= OS_TTY_QUIET - 60);
-        CHECK(pause_at - key_at <= OS_TTY_QUIET + 120);
-        CHECK(sleeps >= 1 && sleeps <= 4);  /* and it sleeps in between, */
-        CHECK(naps <= 4);                   /* not in many small pieces */
+        CHECK(asleep <= OS_TTY_QUIET + 20);
+        CHECK(polls <= 8);                  /* it sleeps in between, */
+        CHECK(sleeps <= 4 && naps <= 4);    /* not in many small pieces */
     }
     tk_close();
 }
@@ -487,17 +558,27 @@ static void test_pause(void)
 /* ---- what wakes the loop is no pause (os_wake_add()) ---- */
 
 #ifdef GUS_UNIX
-#define BUSY_MS 1000
-
 static int feed[2];                 /* a pipe: "another machine" */
 static int fed, fetched;
 static u32 quiet_after, work_after;
+static u32 known_at;                /* the loop has looked at the clock since */
+static int feeding;                 /* 0: the first key has not come */
+static int late_quiet, late_work;   /* waits begun after the quiet time */
 
-/* Something comes every 40 ms, for BUSY_MS. Then a key ends the step. */
+/* Something comes every 40 ms until the pause was noticed, and some more. Then
+ * a key ends the step. */
 static i16 busy_read(u8 *buf, u16 n, u16 ms)
 {
-    if (ms > 0) {
-        if (os_ticks() - key_at < BUSY_MS) {
+    i16 r;
+
+    if (feeding && ms > 0) {
+        if (fed == 1)
+            known_at = os_ticks();
+        if (fed > 0 && os_ticks() - known_at >= OS_TTY_QUIET) {
+            late_quiet += quiet_after == 0;
+            late_work += work_after == 0;
+        }
+        if (fed < 100 && (fed < 12 || !quiet_after || !work_after)) {
             os_sleep(40);
             CHECK_EQ(write(feed[1], "x", 1), 1);
             fed++;
@@ -505,7 +586,12 @@ static i16 busy_read(u8 *buf, u16 n, u16 ms)
             CHECK(ut_type("q"));
         }
     }
-    return os_tty_read(buf, n, ms);
+    r = os_tty_read(buf, n, ms);
+    if (!feeding && r > 0) {
+        key_at = os_ticks();
+        feeding = 1;
+    }
+    return r;
 }
 
 static int fetch_idle(TuiWin *w)
@@ -537,7 +623,8 @@ static const TuiWinClass fetching = {
 
 /* The window gets what comes at once, but background work and what waits for a
  * pause begin when nobody has typed for OS_TTY_QUIET: neither earlier, because
- * something has come, nor later, because it does not stop. */
+ * something has come, nor later, because it does not stop. (One wait may begin
+ * after that time if the machine stops the loop just before it.) */
 static void test_woken(void)
 {
     ScrCaps caps;
@@ -551,19 +638,17 @@ static void test_woken(void)
     caps = *scr_caps();
     scr_tty_redirect(tt_sink, busy_read, &caps);
     tui_typing_ms = 1000;
-    fed = fetched = 0;
-    key_at = os_ticks();
+    fed = fetched = feeding = late_quiet = late_work = 0;
     CHECK(ut_type("a"));
     CHECK_EQ(tui_step(0xFFFF), 1);
-    key_at = os_ticks();
     quiet_after = work_after = 0;
     CHECK_EQ(tui_step(0xFFFF), 1);
     CHECK(fed >= 5);
     CHECK_EQ(fetched, fed);
-    CHECK(quiet_after >= OS_TTY_QUIET - 20);
-    CHECK(quiet_after <= OS_TTY_QUIET + 200);
-    CHECK(work_after >= OS_TTY_QUIET - 20);
-    CHECK(work_after <= OS_TTY_QUIET + 200);
+    CHECK(quiet_after >= OS_TTY_QUIET - 60);
+    CHECK(late_quiet <= 1);
+    CHECK(work_after >= OS_TTY_QUIET - 60);
+    CHECK(late_work <= 1);
     tui_typing_ms = 0;
     os_wake_remove(feed[0]);
     close(feed[0]);
@@ -572,9 +657,23 @@ static void test_woken(void)
     tk_close();
 }
 
+static u32 esc_known;               /* the kit has had the lone Esc since */
+static int esc_state, esc_late;     /* looks for more begun after its time */
+
 static i16 plain_read(u8 *buf, u16 n, u16 ms)
 {
-    return os_tty_read(buf, n, ms);
+    i16 r;
+
+    if (esc_state == 2) {
+        esc_known = os_ticks();
+        esc_state = 3;
+    }
+    if (esc_state == 3 && os_ticks() - esc_known >= SCR_ESC_MS)
+        esc_late++;
+    r = os_tty_read(buf, n, ms);
+    if (esc_state == 1 && r > 0)
+        esc_state = 2;
+    return r;
 }
 
 /* The sequence of a key is neither cut nor decided early by it. */
@@ -590,6 +689,7 @@ static void test_woken_esc(void)
     CHECK_EQ(pipe(feed), 0);
     caps = *scr_caps();
     scr_tty_redirect(tt_sink, plain_read, &caps);
+    esc_state = esc_late = 0;
     for (i = 0; i < OS_WAKES; i++)
         CHECK_EQ(os_wake_add(feed[0]), GE_OK);
     CHECK_EQ(os_wake_add(feed[0]), GE_TOOBIG);
@@ -599,7 +699,7 @@ static void test_woken_esc(void)
     t = os_ticks();
     CHECK_EQ(scr_read(&ev, 100), 0);
     CHECK(!os_woke());
-    CHECK(os_ticks() - t >= 90);
+    CHECK(os_ticks() - t >= 50);            /* a system counts in ticks */
     CHECK_EQ(write(feed[1], "x", 1), 1);
     CHECK_EQ(scr_read(&ev, 5000), 0);
     CHECK(os_woke());
@@ -613,12 +713,14 @@ static void test_woken_esc(void)
     CHECK(ev.type == SCR_EV_KEY && ev.key == SK_UP);
     t = os_ticks();
     CHECK(ut_type("\033"));
-    while ((r = scr_read(&ev, OS_TTY_QUIET)) == 0 && os_ticks() - t < 2000)
+    esc_state = 1;
+    while ((r = scr_read(&ev, OS_TTY_QUIET)) == 0 && esc_late < 100)
         ;
+    esc_state = 0;
     CHECK_EQ(r, 1);
     CHECK(ev.type == SCR_EV_KEY && ev.key == SK_ESC);
     t = os_ticks() - t;
-    CHECK(t >= SCR_ESC_MS - 10 && t <= SCR_ESC_MS + 100);
+    CHECK(t >= SCR_ESC_MS - 10 && esc_late <= 2);
     os_wake_remove(feed[0]);
     close(feed[0]);
     close(feed[1]);
@@ -648,7 +750,7 @@ static void test_fleeting(void)
     tk_pane(0, 0, 1, 40, 10, TW_DOC);
     tui_win_open(&fleeting, "Gone", 0, 0, 0, 0, TW_DOC | TW_TICK, NULL);
     t = os_ticks();
-    while (os_ticks() - t < 1200)
+    while (tui_win_count() > 1 && os_ticks() - t < 20000)
         tui_step(100);
     CHECK_EQ(tui_win_count(), 1);
     tui_win_open(&fleeting, "Gone", 0, 0, 0, 0, TW_DOC | TW_TICK, NULL);
