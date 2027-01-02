@@ -524,13 +524,28 @@ pauses.
   but does not tie them to keys or show stack use; those figures came from a
   private copy with a trace added, which is not in the repository.
 
+## Seventh pass: the near heap, buffers and the stack
+
+Measured on 2027-01-01. The owner replaced the resident limit by a sentence about the whole PC
+([decisions.md](decisions.md), "The memory budget on DOS"); the inventory is
+[dosmem.md](../phase3/dosmem.md).
+
+| Step | Resident | Free in emu2 with an empty document in Write, KB |
+|---|---:|---:|
+| Before | 206,146 | 243 |
+| Near heap given back at the start, static buffers of overlaid modules from gusmem, 6 KB of stack, an area of 81 KB | 198,226 | 281 |
+
+The area grew by 1 KB because the session of Plan loaded 300 to 303 sections, and 300 are allowed. With 81 KB it loads 277,
+with 82 KB 284. A few sections grew by 100 to 600 bytes: what the area drives out depends
+on such small differences.
+
 ## If the budget breaks
 
-1.5 KB of the budget are free, see the fourth pass. In this order:
+17 KB of the budget are free (`make room-dos`). The candidates in [dosmem.md](../phase3/dosmem.md) that are not
+done come first; the list below is older. In this order:
 
 | Measure | Saves (estimates) |
 |---|---:|
-| Static buffers of txregex (2.5 KB), txfind, ntindex, shedit, gssload and wrsetup (1 KB each) from gusmem while they are used | up to 8 KB |
 | Overlay area of 64 KB again: Calc loads on every Enter | 16 KB, not advised |
 | Large static buffers of the kit and the text core (6 and 9 KB) | up to 8 KB |
 

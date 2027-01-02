@@ -436,3 +436,15 @@ Later the same day the owner settled the rest:
 - **Version.** Work after 0.2.0-alpha2 is 0.3.0-dev.
 - **mTCP** is the TCP/IP of the DOS edition (row 5 of the table at the top of this file).
 - **Four users typing.** The budget is relaxed slightly, and effort is still to be spent on the response. The owner agreed to the architect's figure: 150 ms at the 95th percentile with all four typing 5 characters a second in Write (measured 117 to 130 ms); the figures at full speed (852 ms at the 95th percentile in 0.2.0-alpha2) stay reported in the gate without a budget, and each step of Phase 3 that touches the journal, the screen output or the background work reports them before and after.
+
+## The memory budget on DOS (owner, 2027-01-01)
+
+This replaces the limit of 208,896 resident bytes:
+
+> GUS-Lite fits on 640 K with MS-DOS 5 or 6 loaded low, COMMAND.COM, a mouse driver, KEYB, a small disk cache and a packet driver loaded (106 KB together), leaving 160 KB for documents in Write with one document open.
+
+- **The check.** `make room-dos`, a part of `make smoke-dos`, opens an empty document in Write under emu2 and reads the free memory in About GUS. emu2 takes 2 KB for its DOS, so 104 KB more would be taken on the PC of the sentence: 160 + 104 = 264 KB must be free. The resident size is still printed by `make dos`, for information.
+- **The sizes of the utilities are from memory.** They are to be measured with `MEM /C` on a real PC. If the 106 KB change, the number in `tools/rig/smoke.py` changes with them.
+- **What was done** ([dosmem.md](../phase3/dosmem.md), candidates 1, 5 and 8, accepted by the owner): the near heap of the C runtime is given back at the start (27,216 bytes), static buffers of overlaid modules come from the heap while they are used (8,100), and the stack has 6 KB in place of 10 (4,096; the deepest measured is 3,792). The overlay area grew by 1 KB, so that the sessions stay within their limits of overlay loads.
+- **Result.** 281 KB are free where 243 were, 17 more than needed. On the PC of the sentence 177 KB are left for documents.
+- The network client is not in these numbers.

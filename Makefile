@@ -9,7 +9,8 @@
 #   make test-dos    unit tests under the DOS emulator
 #   make check       all of the above
 #   make smoke       runs the real program on a terminal and uses it; also
-#                    smoke-cmmc and smoke-dos
+#                    smoke-cmmc and smoke-dos, which also runs
+#   make room-dos    the memory budget of GUS-Lite
 #   make gate-g1     the checks of gate G1 on all targets
 #   make gate-g2     the checks of gate G2: a week of work on all targets
 #   make sizes       text/data sizes per library for cmmc and dos
@@ -177,7 +178,8 @@ $(WLINKFIX): $(WBIN)/wlink tools/wlinkfix.py
 # -zt64 data items over 64 bytes into far segments, -fpi emulated/8087 maths
 WCFLAGS := -q -ml -0 -os -zc -zt64 -bt=dos -wx -we -wcd=303 -fpi \
 	$(subst -I,-i=,$(INCS)) -dGUS_DOS=1
-WSTACK ?= 16384
+# As much as GUS.EXE has (tools/mk/dos.lnk); here the compiler checks it.
+WSTACK ?= 6144
 # What the compiler makes: the object, and beside it a file with its messages
 # if there are any. Without -fr that one goes into the current directory.
 WOUT = -fo=$1.obj -fr=$1.err
@@ -239,7 +241,7 @@ test-dos: $(addsuffix .exe,$(addprefix $(B)/dos/tests/,$(DOSTESTS))) $(DOSBINS) 
 	@EMU2=$(EMU2) tools/rig/dosrun.sh $(B)/dos $(DOSTESTS)
 
 # ----------------------------------------------------------------- smoke
-.PHONY: smoke smoke-cmmc smoke-dos
+.PHONY: smoke smoke-cmmc smoke-dos room-dos
 # The two do not meet: each has a home, and a machine, of its own.
 BOTH = python3 tools/rig/term.py $1 $(B) & t=$$!; python3 tools/rig/smoke.py $1 $(B); s=$$?; \
 	wait $$t && exit $$s
@@ -247,9 +249,11 @@ smoke: $(B)/host/gus
 	@$(call BOTH,host)
 smoke-cmmc: $(B)/cmmc/gus
 	@$(call BOTH,cmmc)
-smoke-dos: $(B)/dos/gus.exe $(GENDOS)/gus.hlp
-	@python3 tools/mk/ovl.py budget $(B)/dos/gus.exe $(B)/dos/gus.map
+smoke-dos: room-dos $(B)/dos/gus.exe $(GENDOS)/gus.hlp
 	@EMU2=$(EMU2) python3 tools/rig/smoke.py dos $(B)
+# The memory budget of GUS-Lite, and all programs open on a PC with little memory.
+room-dos: $(B)/dos/gus.exe $(GENDOS)/gus.hlp
+	@EMU2=$(EMU2) python3 tools/rig/smoke.py room $(B)
 
 # ------------------------------------------------------------------ gate
 # Gate G1: Write from the editor to paper on all targets (tests/gate/g1.py).
