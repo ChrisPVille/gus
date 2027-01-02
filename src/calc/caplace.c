@@ -1,5 +1,5 @@
-/* caplace.c -- where people are in a workbook that several change (DocCo.place,
- * docs/phase3/server.md 5.5): sheet, row, column, rows and columns selected. */
+/* caplace.c -- where people are in a workbook that several change (docs/phase3/server.md,
+ * 5.5): sheet, row, column, rows and columns selected. */
 #include "ca_int.h"
 #include "caop.h"
 

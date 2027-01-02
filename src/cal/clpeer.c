@@ -70,6 +70,8 @@ int cl_peers(ClWin *w, int what)
     case DOC_PRES_SHOW:
         if (p->shown.n >= 2)
             damage(w, i, p->shown.at[0]);
+        if (p->row && p->was.n >= 2)
+            damage(w, i, p->was.at[0]);
         break;
     case DOC_PRES_LIST:
         tui_win_invalidate(w->win, 0, CL_HEAD, 0, 0);

@@ -40,7 +40,7 @@ static int others(const CaWin *w, const DocPeer *me, const FmRange *r)
 }
 
 /* Line i. */
-static void line(const CaWin *w, u16 i, const FmRange *sel)
+static void line(const CaWin *w, const DocPeer *first, u16 i, const FmRange *sel)
 {
     const u16 row = w->rowno[i];
     const int y = CA_HEAD + i;
@@ -52,7 +52,7 @@ static void line(const CaWin *w, u16 i, const FmRange *sel)
 
     /* The marks go last: a range of another one may lie over them. */
     for (pass = 0; pass < 2; pass++)
-        for (p = doc_peers(w->d->doc); p != NULL; p = p->next) {
+        for (p = first; p != NULL; p = p->next) {
             if (!cells_of(&p->shown, &r) || r.sheet != w->sheet || row < r.r0 ||
                 row > r.r1)
                 continue;
@@ -84,7 +84,7 @@ static void line(const CaWin *w, u16 i, const FmRange *sel)
         }
 }
 
-void ca_peers_paint(CaWin *w)
+static void paint(CaWin *w, const DocPeer *first)
 {
     FmRange sel;
     int y, y1;
@@ -93,7 +93,16 @@ void ca_peers_paint(CaWin *w)
     tw_dirty_rows(w->win, &y, &y1);
     y1 = GUS_MIN(y1 - CA_HEAD, (int)w->rows);
     for (y = GUS_MAX(y - CA_HEAD, 0); y < y1; y++)
-        line(w, (u16)y, &sel);
+        line(w, first, (u16)y, &sel);
+}
+
+/* For a key there is nothing to do, and on DOS nothing to load. */
+void ca_peers_paint(CaWin *w)
+{
+    const DocPeer *first = doc_peers_now(w->d->doc);
+
+    if (first != NULL)
+        paint(w, first);
 }
 
 void ca_peers_stat(const CaWin *w, char *text)
@@ -141,6 +150,44 @@ static void look(CaWin *w)
     w->looked = sel;
 }
 
+/* Whether he has cells of a row in this sheet, and looks there as r says. */
+static int in_row(const CaWin *w, const DocPlace *p, u16 row, FmRange *r)
+{
+    if (!cells_of(p, r) || r->sheet != w->sheet || row < r->r0 || row > r->r1)
+        return 0;
+    r->r1 = (u16)(row == r->r0);        /* his letter is there */
+    r->r0 = row;
+    return 1;
+}
+
+/* From row y of the window on, the first where he looks different is painted. */
+static int move(CaWin *w, const DocPlace *was, const DocPlace *is, int y)
+{
+    FmRange a, b;
+    u16 row;
+    int p, q;
+
+    for (; y < (int)w->rows; y++) {
+        row = w->rowno[y];
+        p = in_row(w, was, row, &a);
+        q = in_row(w, is, row, &b);
+        if (!p && !q)
+            continue;
+        if (!p)
+            a = b;
+        if (!q)
+            b = a;
+        if (p && q && a.c0 == b.c0 && a.c1 == b.c1 && a.r1 == b.r1)
+            continue;
+        a.c0 = GUS_MIN(a.c0, b.c0);
+        a.c1 = GUS_MAX(a.c1, b.c1);
+        a.r1 = row;
+        ca_paint_cells(w, &a);
+        return y;
+    }
+    return -1;
+}
+
 static void where(const CaWin *w, const DocPlace *p)
 {
     const CaSheet *s;
@@ -158,6 +205,7 @@ int ca_peers(CaWin *w, int what)
     const DocPeer *p = app_peers.p;
     DocPlace *own = app_peers.own;
     FmRange r;
+    int y;
 
     if (what == PEERS_WHICH) {
         app_peers.d = w->d->doc;
@@ -167,10 +215,14 @@ int ca_peers(CaWin *w, int what)
         return 0;
     switch (what) {
     case DOC_PRES_HIDE:
-    case DOC_PRES_SHOW:
         if (cells_of(&p->shown, &r) && r.sheet == w->sheet)
             ca_paint_cells(w, &r);
+        if (p->row && cells_of(&p->was, &r) && r.sheet == w->sheet)
+            ca_paint_cells(w, &r);
         break;
+    case DOC_PRES_SHOW:
+        y = move(w, &p->was, &p->shown, p->row - 1);
+        return y < 0 ? 0 : y + 2;
     case DOC_PRES_LIST:
         w->due = w->due ? w->due : 1;
         /* fall through */

@@ -41,9 +41,9 @@ OVL := \
 	tui_lin+tui_lindl+scr_lin appacc+appaccal appaccch appaccli appman+appmanb appabout appkeys \
 	memswap+os_xmem_dos \
 	apptell \
-	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h doclink_w+docxf_w+docsync_w$(AT_END) docsync docmerge docmend+appdoc docstray+apptitdo appunsav appshare appprint apptake dochist txdoc+txdir \
-	docpres_h+apppeers_h+edpeer_h+capeer_h+recpeer_h \
-	lkmsg docrem_h+lkclient_h+appremote_h+lkframe+docpres+apppeers+edpeer+capeer+recpeer+txplace+caplace+recplace docrem+lkclient+appremote+apppeople \
+	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h docpres_h doclink_w+docxf_w+docsync_w$(AT_END) docsync docmerge docmend+appdoc docstray+apptitdo appunsav appshare appprint apptake dochist txdoc+txdir \
+	tui_edge+apppeers_h+edpeer_h capeer_h capeer_w+capeer+caplace recpeer_h+recpeer+recplace \
+	lkmsg docrem_h+lkclient_h+appremote_h+lkframe+docpres+apppeers+edpeer+txplace docrem+lkclient+appremote+apppeople \
 	lkser \
 	lkauth+os_rnd_dos lkuser \
 	gssload+gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \

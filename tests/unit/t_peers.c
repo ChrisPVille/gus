@@ -181,6 +181,7 @@ static const DocPeer *peer(int slot)
 {
     const DocPeer *p = doc_peers(d);
 
+    doc_pres_settle(d);
     while (p != NULL && p->slot != slot)
         p = p->next;
     return p;
@@ -279,6 +280,145 @@ static void test_paints_little(void)
     dt_bytes("he leaves", 60);
     CHECK_EQ(doc_pres_any, 0);
     CHECK(vterm_matches_screen(&tt_vt));
+    end(WRITE);
+}
+
+static int line_with(int ch, int y)     /* the column of a character, -1 */
+{
+    int x;
+
+    for (x = 1; x < 78; x++)
+        if (scr_mem_cell(x, y)->ch == ch)
+            return x;
+    return -1;
+}
+
+/* A key moves no colleague, and paints none: what it paints has no mark until he rests. */
+static void test_key(void)
+{
+    u32 was;
+    int i, x;
+
+    begin(WRITE, 1);
+    who(1, 1);
+    text_at(1, 4, 0, 0);                /* the T of MINUTES */
+    rest(600);
+    x = line_with('T', 2);
+    CHECK(scr_mem_cell(x, 2)->mono & SCR_UNDER);
+    was = pres->first->at.at[0];
+    tk_type('a');
+    CHECK_EQ(pres->first->at.at[0], was);
+    CHECK(pres->nlate > 0);
+    CHECK_EQ(line_with('T', 2), x + 1);
+    for (i = 1; i < 78; i++)
+        CHECK_EQ(scr_mem_cell(i, 2)->mono & SCR_UNDER, 0);
+    /* As soon as no key waits the place follows, but nothing is painted yet. */
+    still = 0;
+    rest(1);
+    CHECK_EQ(pres->nlate, 0);
+    CHECK_EQ(pres->first->at.at[0], was + 1);
+    CHECK_EQ(scr_mem_cell(x + 1, 2)->mono & SCR_UNDER, 0);
+    rest(600);
+    CHECK(scr_mem_cell(x + 1, 2)->mono & SCR_UNDER);
+    /* More than it has room for, without a moment in between. */
+    for (i = 0; i < 90; i++)
+        tk_type('b');
+    CHECK_EQ(pos(1), was + 91);
+    end(WRITE);
+}
+
+/* A slice paints one row of one colleague, and where nothing has changed no window is
+ * asked. */
+static void test_slices(void)
+{
+    int x;
+
+    begin(WRITE, 1);
+    who(1, 1);
+    text_at(1, 0, 0, 0);
+    rest(600);
+    slices = 0;
+    text_at(1, 128, 120, 0);            /* down to the fourth row */
+    rest(600);
+    CHECK_EQ(slices, 5);                /* four rows, and that there is no more */
+    slices = 0;
+    text_at(1, 129, 121, 0);            /* one more, in the last of them */
+    rest(600);
+    CHECK_EQ(slices, 2);
+    asked = 0;
+    rest(600);
+    rest(600);
+    CHECK_EQ(asked, 0);
+    CHECK_EQ(pres->todo, 0);            /* such a pass ends at once */
+    tk_type(SK_RIGHT);
+    rest(600);
+    CHECK(asked > 0);
+    /* The letter in the border goes along when he moves and nothing else happens. */
+    rest(600);
+    CHECK_EQ(pres->todo, 0);
+    text_at(1, 0, 0, 0);
+    rest(600);
+    CHECK_EQ(tui_win_active()->edge[0] & 0x7f, 'A');
+    text_at(1, 128, 0, 0);
+    rest(600);
+    CHECK_EQ(tui_win_active()->edge[0], 0);
+    /* What is selected no more looks as before, when only the other end moved. */
+    text_at(1, 4, 3, 1);
+    rest(600);
+    x = line_with('T', 2);
+    CHECK(scr_mem_cell(x + 2, 2)->mono & SCR_UNDER);
+    text_at(1, 4, 1, 1);
+    rest(600);
+    CHECK(scr_mem_cell(x, 2)->mono & SCR_UNDER);
+    CHECK_EQ(scr_mem_cell(x + 2, 2)->mono & SCR_UNDER, 0);
+    end(WRITE);
+}
+
+/* A window that fills the screen has no left border: the letters are where its scroll
+ * bar is. */
+/* While the line to the server is full nothing is sent, but he is painted. */
+static void test_full_line(void)
+{
+    u16 due;
+    int x;
+
+    begin(WRITE, 1);
+    who(1, 1);
+    text_at(1, 4, 0, 0);
+    x = line_with('T', 2);
+    tk_type(SK_RIGHT);
+    still += 600;
+    now += 600;
+    outs = 0;
+    do {
+        due = 0;
+        CHECK_EQ(doc_pres_idle(pres, d, now, &due, NULL, NULL), 0);
+        tk_drain();
+    } while (due == 1);
+    CHECK(scr_mem_cell(x, 2)->mono & SCR_UNDER);
+    rest(1);                            /* there is room: it is made up for */
+    CHECK_EQ(outs, 1);
+    end(WRITE);
+}
+
+static void gold_zoomed(void)
+{
+    gold("peers_zoomed", 0);
+}
+
+static void test_zoomed(int color)
+{
+    static const Step steps[] = { { 0, NULL, gold_zoomed } };
+
+    stored = 1;
+    begin(WRITE, color);
+    CHECK_EQ(tui_cmd(CMD_WINDOW_ZOOM, NULL), GE_OK);
+    tk_drain();
+    four(WRITE);
+    if (color)
+        gold("peers_zoomed", 1);
+    else
+        RUN(steps);
     end(WRITE);
 }
 
@@ -516,7 +656,7 @@ static void test_people(int type, const char *name, int color)
         SCRIPT(people_steps);
     else
         SCRIPT(people_tty);
-    CHECK_EQ(app_people(1), GE_OK);
+    CHECK_EQ(app_peers_cmd(CMD_VIEW_PEOPLE, 1), GE_OK);
     tk_drain();
     if (type == WRITE)
         CHECK_EQ(wr_wins->v->cur, 30);
@@ -530,14 +670,8 @@ static void test_people(int type, const char *name, int color)
 /* A colleague in a field of the card that one has open. */
 static void look(int field)
 {
-    u16 due = 0;
-
     at(2, 0, 2, 1, (u32)field, 0, 0, 0);
-    still += 600;
-    now += 600;
-    if (doc_pres_idle(pres, d, now, &due, &mine, out_buf))
-        outs++;
-    tui_update();
+    rest_with(600, tui_update);
 }
 
 static void gold_form(void)
@@ -578,6 +712,9 @@ int main(int argc, char **argv)
     test_cells_follow();
     test_cell_look();
     test_text_look();
+    test_key();
+    test_slices();
+    test_full_line();
     test_marks();
     test_own();
     test_paints_little();
@@ -590,6 +727,8 @@ int main(int argc, char **argv)
         screens(CALC, "peers_calc1", "peers_calc4", c);
         screens(CARDS, "peers_cards1", "peers_cards4", c);
     }
+    test_zoomed(0);
+    test_zoomed(1);
     tk_end();
     return GT_END();
 }

@@ -334,8 +334,6 @@ static void paint_frame(TuiWin *w, const ScrRect *r)
         for (i = GUS_MAX(r->y0, w->client.y0);
              i < GUS_MIN(r->y1, w->client.y1); i++)
             scr_put(w->x, i, vl, a);
-    if (w->edge != NULL)
-        tui_edge_paint(w, r);
     if (br && r->x1 > right) {
         n = w->client.y1 - w->client.y0;
         for (i = GUS_MAX(r->y0, w->client.y0);
@@ -345,6 +343,8 @@ static void paint_frame(TuiWin *w, const ScrRect *r)
             else
                 scr_put(right, i, vl, a);
     }
+    if (w->edge != NULL)
+        tui_edge_paint(w, r);
     if (bb && r->y1 > bottom) {
         if (bl)
             scr_put(w->x, bottom,

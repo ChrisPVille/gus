@@ -27,12 +27,12 @@ doclink_h: doc_link_did undo_put undo_put_inverse doc_link_msg ack settled clean
 docxf_h: doc_ops_free ops_room doc_ops_bare
 gusdoc_h: doc_invert
 docjrnl_h: jr_server
-# And where colleagues are: their places move with every key, and lines and cells are
-# painted with them.
+# Colleagues in it: a key is noted for their places. And what is painted again shows them.
+docpres_h: on_op doc_peers_of doc_peers_now doc_pres_marks
 apppeers_h: app_marks_of
-docpres_h: on_op doc_peers_of doc_pres_marks
-edpeer_h: place_of column recolor range line ed_peers_paint ed_peers_stat
-capeer_h: cells_of others line ca_peers_paint ca_peers_stat
+edpeer_h: place_of column recolor range ed_peers_paint ed_peers_stat
+capeer_h: ca_peers_paint ca_peers_stat
+capeer_w: cells_of others line paint
 recpeer_h: rec_peer_mark rec_peer_put rec_peers_paint
 docsync_h: doc_names_out
 # What of it only Write, Cards and some operations need: keys in Calc fill the area.

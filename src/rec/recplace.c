@@ -1,5 +1,5 @@
-/* recplace.c -- where people are in a record set that several change (DocCo.place,
- * docs/phase3/server.md 5.5): the id of a record, which nothing moves, and 1 + the
+/* recplace.c -- where people are in a record set that several change
+ * (docs/phase3/server.md, 5.5): the id of a record, which nothing moves, and 1 + the
  * field, or 0. */
 #include "rec_int.h"
 

@@ -92,8 +92,12 @@ int rec_peers(RecList *l, int n, int cur, int what)
     switch (what) {
     case DOC_PRES_HIDE:
     case DOC_PRES_SHOW:
-        for (i = 0; i < n && p->shown.n >= 2; i++)
-            damage(&l[i], p->shown.at[0]);
+        for (i = 0; i < n; i++) {
+            if (p->shown.n >= 2)
+                damage(&l[i], p->shown.at[0]);
+            if (p->row && p->was.n >= 2)
+                damage(&l[i], p->was.at[0]);
+        }
         /* fall through */
     case DOC_PRES_LIST:
         if (rec_form_doc == l->doc)

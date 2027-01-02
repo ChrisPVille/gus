@@ -24,12 +24,12 @@ typedef struct AppPeers {
 } AppPeers;
 extern AppPeers app_peers;
 
-void app_peers_start(void);
-void app_peers_end(void);
+/* For doc_pres_host. */
+int app_peers_host(Doc *d, int what, const DocPeer *p, DocPlace *own);
 /* Asks the window that the user is in, or the one under the dialog he is in. */
 int app_peers_top(int what);
 
-/* view.people; run = 0: only whether there is anything to show. */
-int app_people(int run);
+/* view.people and link.offline, which are about a server. run = 0: the state, TUI_CS_*. */
+int app_peers_cmd(u16 cmd, int run);
 
 #endif

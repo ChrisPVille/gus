@@ -216,7 +216,7 @@ struct TuiWin {
     u8 name_n, no_n, ro_n;  /* characters of title: the name, the number if it
                              * is shown, "(read only)"; the rest may be cut */
     u8 edge_n;
-    u8 *edge;               /* marks in the left border: edge_n, or NULL */
+    u8 *edge;               /* tui_win_edge(): edge_n of them, or NULL */
     char title[TW_CAPTION_MAX];
 };
 
@@ -267,7 +267,7 @@ void tui_damage(const ScrRect *r);
 /* Marks an area only as far as w is visible in it; w NULL stands for the
  * background: desktop, menu bar and status line. */
 void tui_damage_win(TuiWin *w, const ScrRect *r);
-void tui_edge_paint(const TuiWin *w, const ScrRect *r);    /* tui_win.c */
+void tui_edge_paint(const TuiWin *w, const ScrRect *r);    /* tui_edge.c */
 /* Asks only for the shadows in an area where the rest is up to date. */
 void tui_damage_shade(const ScrRect *r);
 /* Forgets the marks of a window that goes away. */

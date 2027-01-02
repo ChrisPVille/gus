@@ -17,22 +17,92 @@ DocPeer *doc_peers_of(const Doc *d)
 
 /* ================= places follow the text ================= */
 
-/* Something was applied to the document, by whomever. */
-static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
+static void move(DocPres *s, Doc *d, const u8 *op, u16 n, DocPlace *first)
 {
-    DocPres *s = (DocPres *)ctx;
-    const int others = origin == DOC_FROM_REMOTE && s->from != s->own_slot;
+    s->op = op;
+    s->opn = n;
+    if (doc_pres_host != NULL)
+        (void)doc_pres_host(d, DOC_PRES_MOVE, NULL, first);
+}
+
+static void follow(DocPres *s, Doc *d, int slot, const u8 *op, u16 n)
+{
     DocPeer *p;
 
-    s->own.his = (u8)!others;
-    for (p = s->first; p != NULL; p = p->next)
-        p->at.his = (u8)(others && p->slot == s->from);
+    s->own.his = (u8)(slot == s->own_slot);
+    for (p = s->first; p != NULL; p = p->next) {
+        p->at.his = (u8)(p->slot == slot);
+        if (p->row)
+            p->row = 1;                 /* rows may have moved, too */
+    }
+    move(s, d, op, n, &s->own);
+}
+
+/* The places get what was noted. */
+static void catch_up(DocPres *s, Doc *d)
+{
+    DocPeer *p;
+    u16 at, n;
+
+    for (at = 0; at < s->nlate; at = (u16)(at + 3 + n)) {
+        n = gus_get16(s->late + at + 1);
+        follow(s, d, s->late[at], s->late + at + 3, n);
+    }
+    s->nlate = 0;
+    if (s->skipped)
+        for (p = s->first; p != NULL; p = p->next)
+            p->torn = 1;
+    s->skipped = 0;
+}
+
+void doc_pres_settle(Doc *d)
+{
+    if (d->pres != NULL && d->pres->nlate > 0)
+        catch_up(d->pres, d);
+}
+
+DocPeer *doc_peers_now(const Doc *d)
+{
+    DocPres *s = d->pres;
+
+    if (s == NULL)
+        return NULL;
+    if (s->nlate > 0) {
+        s->skipped = 1;
+        return NULL;
+    }
+    return s->first;
+}
+
+static void at_once(DocPres *s, Doc *d, const u8 *op, u16 n, int others)
+{
+    if (s->nlate > 0)
+        catch_up(s, d);
+    follow(s, d, others ? s->from : s->own_slot, op, n);
     if (others) {
         s->heard_at = os_ticks();
         if (s->heard_at - s->sent_at < DOC_PRES_QUIET)
             s->crossed = 1;
     }
-    d->type->co->place(op, n, &s->own);
+}
+
+/* Something was applied to the document, by whomever. For a key it is noted and no more. */
+static void on_op(void *ctx, Doc *d, const u8 *op, u16 n, int origin)
+{
+    DocPres *s = (DocPres *)ctx;
+    const int others = origin == DOC_FROM_REMOTE && s->from != s->own_slot;
+    u8 *to;
+
+    s->todo = DOC_PT_PAINT | DOC_PT_REST | DOC_PT_OWN;
+    if (others || n >= DOC_PRES_LATE - 3U - s->nlate) {
+        at_once(s, d, op, n, others);
+        return;
+    }
+    to = s->late + s->nlate;
+    to[0] = s->own_slot;
+    gus_put16(to + 1, n);
+    memcpy(to + 3, op, n);
+    s->nlate = (u16)(s->nlate + 3 + n);
 }
 
 void doc_pres_marks(const Doc *d, char *buf)
@@ -60,7 +130,8 @@ static void chain(DocPres *s)
     for (p = s->first; p != NULL; p = p->next) {
         *at = &p->at;
         p->at.next = &p->shown;
-        at = &p->shown.next;
+        p->shown.next = &p->was;
+        at = &p->was.next;
     }
     *at = NULL;
 }
@@ -78,9 +149,10 @@ static void tie(DocPres *s, Doc *d)
 
     if (d == NULL || on == s->on)
         return;
+    s->nlate = 0;
     if (!on)
         doc_unlisten(d, on_op, s);
-    else if (d->type->co->place == NULL || doc_listen(d, on_op, s) != GE_OK)
+    else if (d->type->co == NULL || doc_listen(d, on_op, s) != GE_OK)
         return;
     s->on = (u8)on;
     d->pres = on ? s : NULL;
@@ -132,6 +204,9 @@ int doc_pres_who(DocPres **ps, Doc *d, u8 own_slot, const LkMsg *m)
         s->own_slot = s->from = own_slot;
         s->sent_at = os_ticks() - DOC_PRES_QUIET;
     }
+    if (s->nlate > 0)
+        catch_up(s, d);
+    s->todo = DOC_PT_PAINT | DOC_PT_REST | DOC_PT_OWN;
     at = find(s, m->u.who.slot);
     if (*at != NULL)
         gone(s, d, at);
@@ -204,7 +279,7 @@ static void unsent(Doc *d, const DocOps *l, DocPlace *at)
         return;
     p = (const u8 *)mem_lock(l->h);
     while (off < l->len && (off = doc_ops_at(p, l->len, off, &op, &n, &flags)) != 0)
-        d->type->co->place(op, n, at);
+        move(d->pres, d, op, n, at);
     mem_unlock(l->h);
 }
 
@@ -217,6 +292,9 @@ void doc_pres_came(DocPres *s, Doc *d, const LkMsg *m)
 
     if (p == NULL || l == NULL || !s->on)
         return;
+    if (s->nlate > 0)
+        catch_up(s, d);
+    s->todo |= DOC_PT_PAINT;
     memset(&at, 0, sizeof at);
     at.back = (u8)((m->u.presence.state & LK_PRES_BACK) != 0);
     while (at.n < DOC_PLACE && at.n < m->u.presence.count &&
@@ -253,58 +331,62 @@ static int past(u32 now, u32 since, u32 ms, u16 *due)
     return 0;
 }
 
-static void draw(DocPeer *p, Doc *d, u32 now, u16 *due)
+static void set(DocPlace *to, const DocPlace *from)
 {
-    DocPlace *next;
+    DocPlace *next = to->next;
 
-    if (same(&p->at, &p->shown) || !past(now, p->drawn_at, DOC_PRES_MS, due))
-        return;
-    inform(d, DOC_PRES_HIDE, p);
-    next = p->shown.next;
-    p->shown = p->at;
-    p->shown.next = next;
-    p->shown.his = 0;
-    p->drawn_at = now;
-    inform(d, DOC_PRES_SHOW, p);
+    *to = *from;
+    to->next = next;
+    to->his = 0;
 }
 
-int doc_pres_idle(DocPres *s, Doc *d, u32 now, u16 *due, LkMsg *m, u8 *buf)
+/* One row of him, 0: there is nothing to paint, or it is too early (due). */
+static int draw(DocPeer *p, Doc *d, u32 now, u16 *due)
+{
+    if (p->row == 0) {
+        if (p->torn) {                  /* all of him */
+            p->torn = 0;
+            p->was.n = 0;
+        } else if (same(&p->at, &p->shown) || !past(now, p->drawn_at, DOC_PRES_MS, due)) {
+            return 0;
+        } else {
+            set(&p->was, &p->shown);
+            set(&p->shown, &p->at);
+            p->drawn_at = now;
+        }
+        p->row = 1;
+    }
+    p->row = (u8)doc_pres_host(d, DOC_PRES_SHOW, p, NULL);
+    return 1;
+}
+
+/* His own place, and whether the others are to be told. */
+static int own_place(DocPres *s, Doc *d, u32 now, u32 still, u16 *due, LkMsg *m, u8 *buf)
 {
     const DocLink *l = doc_link(d);
-    u32 still;
     DocPlace own;
-    DocPeer *p;
     u16 n = 0;
-    int i, idle;
+    int i;
+    const int idle = still >= DOC_PRES_AWAY;
 
-    if (s == NULL || !s->on || doc_pres_host == NULL)
-        return 0;
-    (void)doc_pres_host(d, DOC_PRES_STILL, NULL, &own);
-    still = own.at[0];
-    if (still < DOC_PRES_MS / 2) {          /* never for a key */
-        soon(due, DOC_PRES_MS / 2 - still);
-        return 0;
-    }
-    for (p = s->first; p != NULL; p = p->next)
-        draw(p, d, now, due);
-    inform(d, DOC_PRES_REST, NULL);
-    if (l == NULL || l->state != DOC_S_SYNCED || l->buf.n > 0 ||
+    if (m == NULL || l == NULL || l->state != DOC_S_SYNCED || l->buf.n > 0 ||
         !past(now, l->sent_at, DOC_PRES_MS, due) ||
         !past(now, s->sent_at, DOC_PRES_MS, due))
         return 0;
-    if (s->crossed && past(now, s->heard_at, DOC_PRES_QUIET, due)) {
-        s->crossed = 0;
-        s->due = 1;
+    if (s->crossed) {
+        if (past(now, s->heard_at, DOC_PRES_QUIET, due)) {
+            s->crossed = 0;
+            s->due = 1;
+        }
     }
+    if (!s->crossed)
+        s->todo &= ~DOC_PT_OWN;
     memset(&own, 0, sizeof own);
     if (!doc_pres_host(d, DOC_PRES_ASK, NULL, &own)) {
         own = s->own;                       /* as it was when he was here last */
         if (own.n == 0)
             return 0;
     }
-    idle = still >= DOC_PRES_AWAY;
-    if (!idle)
-        soon(due, DOC_PRES_AWAY - still);
     if (!s->due && idle == s->idle && same(&own, &s->own))
         return 0;
     memset(m, 0, sizeof *m);
@@ -315,10 +397,61 @@ int doc_pres_idle(DocPres *s, Doc *d, u32 now, u16 *due, LkMsg *m, u8 *buf)
         (void)lk_num_put(own.at[i], buf, DOC_PRES_BUF, &n);
     m->u.presence.at.p = buf;
     m->u.presence.at.n = n;
-    own.next = s->own.next;
-    s->own = own;
+    set(&s->own, &own);
     s->idle = (u8)idle;
     s->due = 0;
     s->sent_at = now;
     return 1;
+}
+
+int doc_pres_idle(DocPres *s, Doc *d, u32 now, u16 *due, LkMsg *m, u8 *buf)
+{
+    DocPlace own;
+    DocPeer *p;
+    u32 still;
+    int some = 0;
+
+    if (s == NULL || !s->on || doc_pres_host == NULL)
+        return 0;
+    if (s->nlate > 0) {
+        catch_up(s, d);
+        soon(due, 1);
+        return 0;
+    }
+    (void)doc_pres_host(d, DOC_PRES_STILL, NULL, &own);
+    still = own.at[0];
+    if (own.at[1] != s->stamp) {
+        s->stamp = own.at[1];
+        s->todo |= DOC_PT_REST | DOC_PT_OWN;
+    }
+    if (still < DOC_PRES_AWAY)
+        soon(due, DOC_PRES_AWAY - still);
+    if ((still >= DOC_PRES_AWAY) != (int)s->idle)
+        s->todo |= DOC_PT_OWN;
+    if (s->todo == 0)
+        return 0;
+    if (still < DOC_PRES_MS / 2) {          /* never for a key */
+        soon(due, DOC_PRES_MS / 2 - still);
+        return 0;
+    }
+    if (s->todo & DOC_PT_PAINT) {
+        for (p = s->first; p != NULL; p = p->next) {
+            if (draw(p, d, now, due)) {
+                s->todo |= DOC_PT_REST;     /* what stands in the border goes along */
+                soon(due, 1);
+                return 0;
+            }
+            some |= !same(&p->at, &p->shown);
+        }
+        if (!some)
+            s->todo &= ~DOC_PT_PAINT;
+    }
+    if (s->todo & DOC_PT_REST) {
+        if (doc_pres_host(d, DOC_PRES_REST, NULL, NULL) == 0) {
+            s->todo &= ~DOC_PT_REST;
+            soon(due, 1);
+            return 0;
+        }
+    }
+    return s->todo & DOC_PT_OWN ? own_place(s, d, now, still, due, m, buf) : 0;
 }

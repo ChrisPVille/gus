@@ -160,7 +160,8 @@ typedef struct DocNote {
 /* Where somebody is in a document: the numbers of a PRESENCE (docpres.h,
  * docs/phase3/server.md 5.5). A text: the cursor, characters selected; a workbook:
  * sheet, row and column of the first cell selected, rows, columns; a record set: id of
- * the record, 1 + the field, or 0. */
+ * the record, 1 + the field, or 0. tx_place(), ca_place() and rec_place() move a list of
+ * them with an operation in either form. */
 #define DOC_PLACE 5
 typedef struct DocPlace {
     struct DocPlace *next;
@@ -225,8 +226,6 @@ typedef struct DocCo {
      * called only where they have something to do: DOC_LOOK_*, or GE_FORMAT, also
      * for one that is not bare. NULL: nothing is known. */
     int (*look)(const u8 *op, u16 n);
-    /* An operation in either form is applied: moves all places of a list with it. */
-    void (*place)(const u8 *op, u16 n, DocPlace *first);
 } DocCo;
 #define DOC_LOOK_WORDS 1    /* words() */
 #define DOC_LOOK_MODEL 2    /* whole() and clash() */

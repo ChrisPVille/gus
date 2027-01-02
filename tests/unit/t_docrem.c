@@ -1617,15 +1617,21 @@ static int sits(Doc *dd, int what, const DocPeer *p, DocPlace *own)
 {
     CHECK(dd == d || d == NULL);
     switch (what) {
+    case DOC_PRES_MOVE:
+        tx_place(dd->pres->op, dd->pres->opn, own);
+        return 0;
     case DOC_PRES_STILL:
         own->at[0] = seat.still;
+        own->at[1] = 1000 * seat.still + seat.own.at[0];
         break;
     case DOC_PRES_LIST:
         seat.lists++;
         break;
     case DOC_PRES_SHOW:
         seat.shown++;
-        break;
+        return 0;
+    case DOC_PRES_REST:
+        return 0;
     case DOC_PRES_ASK:
         *own = seat.own;
         return seat.knows;

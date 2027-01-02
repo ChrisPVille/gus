@@ -76,6 +76,7 @@ static u16 first;               /* the first key of a sequence came, */
 static TuiWin *first_win;       /* in this window; and its name */
 static char first_name[16];
 static u8 typed;                /* a key came since the clock was read, */
+u8 tui_inputs;
 static u32 typed_ms;            /* or then the last one did */
 #ifdef GUS_DOS
 static u8 rested;               /* work was done that waits for a rest */
@@ -692,6 +693,7 @@ static void handle(const ScrEvent *ev, int shared)
     const TuiWin *had = tui_win_active();
 
     clock_old = 1;
+    tui_inputs++;
     calm = 0;
     /* Background work that is under way goes on between keys: as much as
      * there is time for, or a little if others need the processor. */

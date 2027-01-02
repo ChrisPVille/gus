@@ -316,7 +316,7 @@ int tx_op_cmt_flags(const u8 *op, u16 n, u16 id);
 /* All that else belongs to co-editing (DocCo of gusdoc.h). */
 extern const struct DocCo tx_co;
 struct DocPlace;
-void tx_place(const u8 *op, u16 n, struct DocPlace *first);     /* DocCo.place */
+void tx_place(const u8 *op, u16 n, struct DocPlace *first);     /* txplace.c */
 
 /* Where a position ends up after op. If text is inserted exactly at pos,
  * the result is after it when after != 0, before it otherwise. A position

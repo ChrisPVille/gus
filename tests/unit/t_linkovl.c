@@ -454,11 +454,17 @@ static void session(int type, u16 limit)
                     FUNCTIONS + LINKED, 0);
         entry = NULL;
     }
-    app_peers_start();
+    doc_pres_host = app_peers_host;
     colleagues(type);
-    (void)spell(type, "keys, with three colleagues there", 1, 0, 0);
+    (void)spell(type, "keys, with three colleagues there", KEYS, 0, 0);
+    (void)spell(type, "the same, a tick between any two", KEYS | PAUSES, 0, 0);
+    if (type == CALC) {
+        entry = FORMULA;
+        (void)spell(type, "formulas, with three colleagues", KEYS, 0, 0);
+        entry = NULL;
+    }
     doc_pres_end(&pres, mine);
-    app_peers_end();
+    doc_pres_host = NULL;
     for (i = 0; i < POSTS; i++) {
         doc_ops_free(&post[i].ops);
         doc_ops_free(&post[i].names);

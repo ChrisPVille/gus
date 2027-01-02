@@ -1,7 +1,6 @@
-/* txplace.c -- where people are in a text that several change (DocCo.place,
- * docs/phase3/server.md 5.5). The rule is that of the ranges of comments
- * (tx_cmt_map()): what is put in at an end stays outside. It is not called for that:
- * this runs for every key while somebody else is there, for all of them at once. */
+/* txplace.c -- where people are in a text that several change (docs/phase3/server.md,
+ * 5.5). The rule is that of the ranges of comments (tx_cmt_map()): what is put in at an
+ * end stays outside. It is not called for that: here all of them go at once. */
 #include "tx_int.h"
 #include "gusdoc.h"
 #include "guscore.h"

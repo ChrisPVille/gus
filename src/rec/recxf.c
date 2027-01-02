@@ -399,5 +399,5 @@ static void co_used(void *model, const u8 *op, u16 n)
 
 const DocCo rec_co = {
     co_share, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, co_lost, co_tidy,
-    NULL, co_needs, NULL, co_used, NULL, rec_place
+    NULL, co_needs, NULL, co_used
 };

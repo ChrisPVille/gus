@@ -14,17 +14,22 @@ static u32 still, now;
 static LkMsg mine;                       /* the last PRESENCE of his own */
 static u8 out_buf[DOC_PRES_BUF];
 static int outs;
-static int shows, hides;
+static int shows, hides;             /* colleagues' places */
+static int asked;                    /* the windows, whatever */
+static int slices;                   /* each paints a row at most */
 static u32 seq;
 
 static int host(Doc *doc, int what, const DocPeer *p, DocPlace *own)
 {
     if (what == DOC_PRES_STILL) {
         own->at[0] = still;
+        own->at[1] = tui_inputs;
         return 1;
     }
-    shows += what == DOC_PRES_SHOW;
+    shows += what == DOC_PRES_SHOW && p->row == 1;
+    slices += what == DOC_PRES_SHOW;
     hides += what == DOC_PRES_HIDE;
+    asked++;
     return real(doc, what, p, own);
 }
 
@@ -84,29 +89,42 @@ static void text_at(int slot, u32 pos, u32 len, int back)
     at(slot, back ? LK_PRES_BACK : 0, 2, pos, len, 0, 0, 0);
 }
 
-/* So much time passes without a key, and the idle work is done. */
-static void rest(u32 ms)
+/* So much time passes without a key, and the idle work is done; paint is called after
+ * each slice. */
+static void rest_with(u32 ms, void (*paint)(void))
 {
-    u16 due = 0;
+    u16 due;
+    LkMsg m;
+    int was;
 
     still += ms;
     now += ms;
-    if (doc_pres_idle(pres, d, now, &due, &mine, out_buf))
-        outs++;
-    tk_drain();
+    /* One slice after the other, as long as there is more to do. */
+    do {
+        due = 0;
+        was = slices;
+        if (doc_pres_idle(pres, d, now, &due, &m, out_buf)) {
+            mine = m;
+            outs++;
+        }
+        CHECK(slices - was <= 1);
+        paint();
+    } while (due == 1);
 }
+
+static void rest(u32 ms) { rest_with(ms, tk_drain); }
 
 static void peer_begin(Doc *doc)
 {
     d = doc;
     CHECK_EQ(doc_link_open(d, &link_host, NULL, 0, 0), GE_OK);
     d->share = DOC_R_SHARED;
-    app_peers_start();
+    doc_pres_host = app_peers_host;
     real = doc_pres_host;
     doc_pres_host = host;
     still = 0;
     now = os_ticks();
-    outs = shows = hides = 0;
+    outs = shows = hides = slices = 0;
 }
 
 static void peer_end(void)
@@ -114,7 +132,7 @@ static void peer_end(void)
     doc_pres_end(&pres, d);
     CHECK_EQ(doc_pres_any, 0);
     CHECK(d->pres == NULL);
-    app_peers_end();
+    doc_pres_host = NULL;
     d->share = 0;
     doc_link_close(d);
     /* Not every test uses all of this file. */

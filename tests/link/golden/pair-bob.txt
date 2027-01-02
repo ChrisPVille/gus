@@ -2,7 +2,7 @@
 ################################# 00000004.gw ##################################
 Minutes of the meeting                                                         ^
                                                                                #
-Present: Ann, Bob, Cy, Dee                                                     #
+Present: Ann, Bob, Cy, Dee                                                     C
 Decided: to go on with it today                                                #
                                                                                #
                                                                                #

@@ -6,6 +6,10 @@
 #include "gusapp.h"
 #include "guscore.h"
 #include "gusres.h"
+#include "doc_int.h"
+#include "gustext.h"
+#include "caop.h"
+#include "gusrec.h"
 #include <string.h>
 
 AppPeers app_peers;
@@ -47,13 +51,24 @@ int app_peers_top(int what)
 }
 
 /* No window opens or closes for it. */
-static int host(Doc *d, int what, const DocPeer *p, DocPlace *own)
+int app_peers_host(Doc *d, int what, const DocPeer *p, DocPlace *own)
 {
     TuiWin *w;
+    int rc = 0, r;
 
     if (what == DOC_PRES_STILL) {
         own->at[0] = tui_still();
+        own->at[1] = tui_inputs;
         return 1;
+    }
+    if (what == DOC_PRES_MOVE) {
+        if (d->type->co == &tx_co)
+            tx_place(d->pres->op, d->pres->opn, own);
+        else if (d->type->co == &ca_co)
+            ca_place(d->pres->op, d->pres->opn, own);
+        else
+            rec_place(d->pres->op, d->pres->opn, own);
+        return 0;
     }
     app_peers.d = d;
     app_peers.p = p;
@@ -61,16 +76,7 @@ static int host(Doc *d, int what, const DocPeer *p, DocPlace *own)
     if (what == DOC_PRES_ASK)
         return app_peers_top(what);
     for (w = tui_win_first(); w != NULL; w = tui_win_next(w))
-        (void)tell_win(w, what);
-    return 0;
-}
-
-void app_peers_start(void)
-{
-    doc_pres_host = host;
-}
-
-void app_peers_end(void)
-{
-    doc_pres_host = NULL;
+        if ((r = tell_win(w, what)) != 0)
+            rc = rc == 0 ? r : GUS_MIN(rc, r);  /* SHOW: none may be left out */
+    return rc;
 }

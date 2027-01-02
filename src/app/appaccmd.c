@@ -22,13 +22,8 @@ static int run(void *ctx, u16 cmd, const TuiArg *arg)
     (void)ctx;
     if (cmd == CMD_APP_ABOUT)
         return app_about();
-    if (cmd == CMD_LINK_OFFLINE) {
-        doc_rem_offline(!doc_rem_is_offline());
-        tui_idle_in(0);
-        return GE_OK;
-    }
-    if (cmd == CMD_VIEW_PEOPLE)
-        return app_people(1);
+    if (cmd == CMD_LINK_OFFLINE || cmd == CMD_VIEW_PEOPLE)
+        return app_peers_cmd(cmd, 1);
     if (is_man(cmd))
         return app_man_command(cmd, arg);
     return is_acc(cmd) ? app_acc_run(cmd) : GE_UNSUPPORTED;
@@ -37,11 +32,8 @@ static int run(void *ctx, u16 cmd, const TuiArg *arg)
 static u8 state(void *ctx, u16 cmd)
 {
     (void)ctx;
-    if (cmd == CMD_LINK_OFFLINE)
-        return (u8)(!doc_rem_on ? 0 : doc_rem_is_offline() ?
-                    TUI_CS_ENABLED | TUI_CS_CHECKED : TUI_CS_ENABLED);
-    if (cmd == CMD_VIEW_PEOPLE)
-        return (u8)(doc_rem_on && app_people(0) ? TUI_CS_ENABLED : 0);
+    if (cmd == CMD_LINK_OFFLINE || cmd == CMD_VIEW_PEOPLE)
+        return (u8)(doc_rem_on ? app_peers_cmd(cmd, 0) : 0);
     return (u8)(is_acc(cmd) || is_man(cmd) || cmd == CMD_APP_ABOUT ?
                 TUI_CS_ENABLED : TUI_CS_UNKNOWN);
 }

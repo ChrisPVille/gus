@@ -1620,9 +1620,9 @@ static int event(TuiWin *win, const TuiEvent *ev)
     CaWin *w = tui_win_data(win);
     u16 key = ev->key;
 
-    if (ev->type == TUI_EV_PEERS)
-        return ca_peers(w, key);
     switch (ev->type) {
+    case TUI_EV_PEERS:
+        return ca_peers(w, key);
     case TUI_EV_RESIZE:
         if (w->fhelp != NULL)
             ca_fhelp_close(w);

@@ -236,7 +236,8 @@ void tui_win_caption(TuiWin *w, const void *doc, const char *name,
 const char *tui_win_title(const TuiWin *w);
 /* Characters in the left border, one beside each of the n client rows: 0: the border,
  * with TUI_EDGE_MORE: there is more than that. NULL: none any more. Rows that differ
- * from the last call are painted. A window that fills the screen has no such border. */
+ * from the last call are painted. A window that fills the screen has no such border:
+ * there they stand over its scroll bar. */
 #define TUI_EDGE_MORE 0x80
 void tui_win_edge(TuiWin *w, const u8 *marks, int n);
 /* Client size in cells. */
@@ -393,7 +394,8 @@ int tui_idle_add(int (*fn)(void *ctx), void *ctx);
 /* 1 if there was no input for OS_TTY_QUIET ms: what is to be shown when the
  * user pauses. Until then return 0; the call comes again. */
 int tui_quiet(void);
-u32 tui_still(void);            /* ms since the last input */
+u32 tui_still(void);            /* ms since the last key */
+extern u8 tui_inputs;           /* counts keys, clicks and resizes */
 #ifndef GUS_DOS
 /* For an idle function with a step that is long and cannot be divided: 1 if no
  * key came for ms. If 0, return 0, too; the call comes again at that time. */

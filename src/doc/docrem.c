@@ -325,15 +325,15 @@ static void joining(Rem *r, u32 now, u16 *due)
     s->sent = s->came = 0;
 }
 
-/* Colleagues' cursors are painted, and his own goes to them: only what nothing else
- * waits for (docpres.h). */
+/* Colleagues' cursors are painted, and his own goes to them if nothing else waits to
+ * (docpres.h). */
 static void presence(Rem *r, u32 now, u16 *due)
 {
     u8 buf[DOC_PRES_BUF];
     LkMsg m;
 
-    if (r->s->c != NULL && r->s->c->queued == 0 &&
-        doc_pres_idle(r->pres, r->d, now, due, &m, buf))
+    if (r->s->c != NULL &&
+        doc_pres_idle(r->pres, r->d, now, due, r->s->c->queued == 0 ? &m : NULL, buf))
         (void)say(r, &m, LK_PRESENCE);
 }
 

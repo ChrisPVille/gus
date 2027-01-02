@@ -308,7 +308,7 @@ int rec_type_bare(const u8 *op, u16 n, u8 *out, u16 cap, u16 *outlen);
 #define REC_LOST_PROP 3         /* a header line; its key */
 /* DocType.checksum. It reads all records. 0: the file cannot be read. */
 u32 rec_type_checksum(void *model);
-void rec_place(const u8 *op, u16 n, DocPlace *first);   /* recplace.c: DocCo.place */
+void rec_place(const u8 *op, u16 n, DocPlace *first);   /* recplace.c */
 extern const DocCo rec_co;             /* what else co-editing needs */
 void rec_type_set_rev(void *model, u32 rev);
 u32 rec_type_get_rev(void *model);

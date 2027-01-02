@@ -220,7 +220,6 @@ string STR_ED_OVR "OVR"
 string STR_ED_SUG "SUG"
 string STR_ED_SOV "S+O"
 # Colleagues in a shared document: a field of its own (app_marks()).
-string STR_ST_PEOPLE "\n5 %-6s"
 string STR_ED_PEER_AT "paragraph %lu"
 string STR_ST_SAVED "Saved"
 string STR_ST_CHANGED "Changed"

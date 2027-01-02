@@ -58,7 +58,7 @@ static const DocRemHost host = { app_told, told };
 void app_remote_start(void)
 {
     doc_rem_begin(&host);
-    app_peers_start();
+    doc_pres_host = app_peers_host;
 #ifndef GUS_DOS
     tui_woken = doc_rem_woken;
 #endif
@@ -69,7 +69,7 @@ void app_remote_end(void)
 #ifndef GUS_DOS
     tui_woken = NULL;
 #endif
-    app_peers_end();
+    doc_pres_host = NULL;
     doc_rem_end();
 }
 

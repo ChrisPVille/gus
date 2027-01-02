@@ -374,7 +374,7 @@ def people(leg):
     need(" D " not in ann.last(), "somebody is there: " + ann.last())
     bob = Session(leg, "bob", leg.addr())
     bob.until(smoke.State("Shared"))
-    # A window that fills the screen has no left border, where the marks are.
+    # In a window with a left border the marks stand there (pair has one without).
     for s in ann, bob:
         s.keys(["\x1b", "w", "z"])
     # Both have one account, so the second one gets the next letter.

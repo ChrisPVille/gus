@@ -6,6 +6,7 @@
 #include "gusmem.h"
 #include "gusapp.h"
 #include "apppeers.h"
+#include "docrem.h"
 #include <string.h>
 
 #define ROW 57                  /* of the list, with NUL */
@@ -71,9 +72,8 @@ static Doc *doc_here(void)
     return app_peers_top(PEERS_WHICH) ? app_peers.d : NULL;
 }
 
-int app_people(int run)
+static int people(Doc *d)
 {
-    Doc *d = doc_here();
     const DocPeer *p;
     const char *topic;
     People *t;
@@ -81,12 +81,11 @@ int app_people(int run)
     u8 slot = 0;
     int id = IDCANCEL;
 
-    if (!run)
-        return d != NULL && doc_share(d) != 0;
     if (d == NULL || doc_peers(d) == NULL) {
         tui_status_msg(tui_str(STR_PP_NOBODY));
         return GE_OK;
     }
+    doc_pres_settle(d);
     t = (People *)mem_pcalloc(sizeof *t);
     dlg = tui_dlg_create(DLG_PEOPLE, NULL, NULL);
     if (t != NULL && dlg != NULL) {
@@ -104,6 +103,7 @@ int app_people(int run)
     if (id != IDOK || doc_here() != d)
         return GE_OK;
     /* He may have gone meanwhile. */
+    doc_pres_settle(d);
     for (p = doc_peers(d); p != NULL && p->slot != slot; p = p->next)
         ;
     if (p == NULL || p->at.n == 0) {
@@ -113,4 +113,21 @@ int app_people(int run)
     app_peers.p = p;
     (void)app_peers_top(PEERS_GO);
     return GE_OK;
+}
+
+int app_peers_cmd(u16 cmd, int run)
+{
+    Doc *d;
+
+    if (cmd == CMD_LINK_OFFLINE) {
+        if (!run)
+            return doc_rem_is_offline() ? TUI_CS_ENABLED | TUI_CS_CHECKED : TUI_CS_ENABLED;
+        doc_rem_offline(!doc_rem_is_offline());
+        tui_idle_in(0);
+        return GE_OK;
+    }
+    d = doc_here();
+    if (run)
+        return people(d);
+    return d != NULL && doc_share(d) != 0 ? TUI_CS_ENABLED : 0;
 }
