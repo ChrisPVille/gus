@@ -540,6 +540,57 @@ static void t_undone(void)
     xf_close();
 }
 
+/* A lost cell had a formula in its place that means rows of another sheet, and he
+ * has deleted these since: nobody has put down what the formula was. So that goes,
+ * too, or it could not be taken back when the next merge comes. */
+static void t_formula(void)
+{
+    FmRange r;
+    FmCell at;
+    int i, k;
+
+    open_two(types[2]);
+    xf_quiet();
+    type_in(1, "E6", "=Two!E9");
+    xf_send(1);
+    xf_quiet();
+    xf_break(0);
+    tc_doc = xf_c[0].d;
+    tc_b = (CaBook *)doc_model(tc_doc);
+    tc_at("E6", &at);
+    r.sheet = at.sheet;
+    r.r0 = at.row;
+    r.r1 = (u16)(at.row + 2);
+    r.c0 = r.c1 = at.col;
+    ca_begin(&ed, tc_doc);
+    CHECK_EQ(ca_array_type(&ed, &at, &r, "=A1:A3*2", NULL), GE_OK);
+    CHECK_EQ(ca_end(&ed), GE_OK);
+    ca_begin(&ed, tc_doc);
+    ca_shift(&ed, 1, 0, 1, 8, 1);
+    CHECK_EQ(ca_end(&ed), GE_OK);
+    type_in(0, "G50", "77");
+    for (k = 0; k < 2; k++) {
+        xf_crash(0, journal(0));
+        for (i = 0; i < 3; i++) {
+            type_in(1, "E7", i == 1 ? "1" : "2");
+            xf_send(1);
+            server();
+            client(1);
+        }
+        xf_mend(0);
+        server();
+        client(0);
+        CHECK_EQ(xf_c[0].told[DOC_L_MERGED], k + 1);
+        CHECK_EQ(xf_c[0].lost, k == 0 ? 2 : 0);
+        CHECK_STR(shows(xf_c[0].d, "E6"), "=Two!E9");
+    }
+    xf_quiet();
+    xf_same();
+    CHECK_STR(shows(xf_d, "E6"), "=Two!E9");
+    CHECK_STR(shows(xf_d, "G50"), "77");
+    xf_close();
+}
+
 static void t_ask(void)
 {
     static const int answer[3] = { DOC_ASK_KEEP, DOC_ASK_DROP, DOC_ASK_LATER };
@@ -898,7 +949,7 @@ static void t_marks(void)
 /* ================= the same on all machines ================= */
 
 static const u32 sums[3] = {
-    0xE3FA763FUL, 0x5048DFADUL, 0x78242B99UL
+    0xE3FA763FUL, 0x5048DFADUL, 0xE57DF5E2UL
 };
 
 static void t_sums(void)
@@ -932,6 +983,7 @@ int main(void)
     GT_RUN(t_escape);
     GT_RUN(t_void);
     GT_RUN(t_undone);
+    GT_RUN(t_formula);
     GT_RUN(t_ask);
     GT_RUN(t_away);
     GT_RUN(t_marks);

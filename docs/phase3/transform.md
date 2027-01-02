@@ -1828,7 +1828,7 @@ to, and those later operations of `O` that need it. Which these are the type say
 | Type | What goes with a lost operation |
 |---|---|
 | Text | Everything after it |
-| Grid | CELLS lost: later CELLS with a cell in common, and changes that move cells. A property lost: the same property. Anything that changes structure: what follows on that sheet |
+| Grid | CELLS lost: later CELLS with a cell in common, and a sort of that sheet. Cells or a name lost: every later insertion or deletion of rows and columns, on any sheet, as the formula that is there again can mean them, and no repair was written down for it. A property lost: the same property. Anything that changes structure: what follows on that sheet |
 | Record set | A lost field: later fields, values set in it, and records added with text in it |
 
 The user is asked with the count: "12 changes of yours on sheet Costs cannot be put together

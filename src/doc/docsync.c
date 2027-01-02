@@ -241,7 +241,7 @@ int doc_names_in(Doc *d, DocOps *l, const DocOps *names)
     return rc;
 }
 
-int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
+static int names_of(Doc *d, const DocOps *l, DocOps *names)
 {
     const DocCo *co = d->type->co;
     DocOps same = *l;               /* word_seen changes nothing */
@@ -251,8 +251,6 @@ int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
     int rc, i;
     u16 n;
 
-    if (co->words == NULL || !has_words(l, co))
-        return GE_OK;
     w = (Words *)mem_pcalloc(sizeof *w);
     if (w == NULL)
         return GE_NOMEM;
@@ -274,6 +272,13 @@ int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
     }
     mem_pfree(w);
     return rc;
+}
+
+int doc_names_out(Doc *d, const DocOps *l, DocOps *names)
+{
+    const DocCo *co = d->type->co;
+
+    return co->words != NULL && has_words(l, co) ? names_of(d, l, names) : GE_OK;
 }
 
 /* ================= authors ================= */

@@ -624,6 +624,12 @@ static int co_needs(const u8 *gone, u16 gn, u8 gflags, const u8 *op, u16 n)
 
     if (gn < 3 || n < 3)
         return 1;
+    /* Rows or columns that go leave #REF! where a formula, on any sheet, or a name
+     * means them, and the editor puts next to that what was there. For one that it
+     * did not see, as this was in its place, nobody has done so, and the change
+     * could not be taken back. */
+    if (m == CO_SHIFT && (k == CO_CELLS || k == CO_NAME))
+        return 1;
     if (k == CO_NAME || m == CO_NAME)
         return k == m && gus_get16(gone + 1) == gus_get16(op + 1);
     if (gone[1] != op[1] || (gflags & DOC_DERIVED))
