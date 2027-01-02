@@ -1120,7 +1120,9 @@ static int free_run(u32 seed, int first, int last, long changes)
             }
             for (; l != NULL && keeping && now - fr[c].was_at >= 100; fr[c].nwas++) {
                 fr[c].was_at = now - fr[c].was_at < 6400 ? fr[c].was_at + 100 : now;
-                fr[c].was[fr[c].nwas % 64] = l->srv_rev;
+                /* For a time in which nobody looked it is what he had before that. */
+                fr[c].was[fr[c].nwas % 64] = now - fr[c].was_at < 100 ? l->srv_rev
+                    : fr[c].nwas > 0 ? fr[c].was[(fr[c].nwas - 1) % 64] : 0;
             }
             doc_tick(xf_c[c].d, now);
         }
