@@ -135,3 +135,11 @@ $(addprefix $(B)/dos/tests/,$(addsuffix .exe,$(OVLTESTS))): \
 	@$(WENV) $(WLINK) option quiet @tools/mk/dos.lnk option map=$(B)/dos/tests/$*.map \
 		name $@ file $(B)/dos/obj/tests/$*.obj @$(B)/dos/gus.lnk \
 		library $(B)/dos/root.lib library $(B)/dos/nomods.lib
+# A benchmark with all types of documents does not fit without overlays either.
+$(B)/dos/bench/b_xf.exe: tests/bench/b_xf.c tests/unit/t_xfses.h tests/unit/t_xf.h \
+    $(B)/dos/gus.exe $(B)/dos/nomods.lib
+	@mkdir -p $(dir $@) $(B)/dos/obj/bench
+	@$(WENV) $(WCC) $(filter-out -we,$(GFLAGS)) -wcd=201 $(call WOUT,$(B)/dos/obj/bench/b_xf) $<
+	@$(WENV) $(WLINK) option quiet @tools/mk/dos.lnk option map=$(B)/dos/bench/b_xf.map \
+		name $@ file $(B)/dos/obj/bench/b_xf.obj @$(B)/dos/gus.lnk \
+		library $(B)/dos/root.lib library $(B)/dos/nomods.lib
