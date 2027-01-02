@@ -559,3 +559,7 @@ The owner accepts the eight recommendations of `docs/characters.md` and states t
 ## Post is called Mail, Talk is called Chat (owner, 2027-01-02)
 
 The two planned modules are renamed everywhere, the specification included (by the owner's order). The requirement numbers keep their letters (PO-n, TA-n), so that the catalogue and the tests' references stay valid. The shell command is `gus chat send`; the server's entry type and directory are `chat`.
+
+## Reload after a server crash (owner, 2027-01-02)
+
+After a crash, opening a busy document again may take 5 to 15 s on the CMMC-68 (1 to 3 s after an orderly stop), since the others are served meanwhile and the one who waits sees progress. The owner: acceptable. Profiling the replay (20 to 50 ms a batch where live handling takes 9 ms) is work of step L10, not a condition of the release.

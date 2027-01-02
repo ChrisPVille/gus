@@ -1,6 +1,6 @@
 # Characters outside ASCII: a proposal
 
-For the owner to decide (UX-009, UX-105, UX-109; package D of [phase2a.md](../phase2a.md)). Nothing here is built, and no code was changed.
+For the owner to decide (UX-009, UX-105, UX-109; package D of [phase2a.md](../history/phase2a.md)). Nothing here is built, and no code was changed.
 
 Where a statement comes from:
 
