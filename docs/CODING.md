@@ -89,15 +89,19 @@ src/include/gus.h     types, error codes
 src/core/             guscore: varints, CRC, formatting, dates, strings
 src/os/               gusos: os_unix.c, os_dos.c
 src/mem/              gusmem
-src/text/ doc/ tui/ print/ form/     libraries
+src/io/ text/ doc/ tui/ edit/ print/ form/ rec/ ...     libraries (docs/architecture.md has all)
+src/link/             the wire protocol of the workgroup server
+src/gusd/             the workgroup server, a program of its own
 src/desk/ write/ ...  modules
 src/main/             gus main program, module table
 src/res/              resources, help, templates, dictionaries (docs/formats/grc.md)
 tests/unit/           unit tests (all targets)
 tests/screens/        golden screens
+tests/link/           gusd with scripted clients, and two sessions on one document
+tests/gate/           the gates
 tests/bench/          cycle-count scenarios for the CMMC-68 emulator
 tools/                host tools: rig runners, resource compiler, generators
 tools/mk/             parts of the Makefile, what is overlaid on DOS, link files
 samples/              sample documents (make samples)
-docs/                 specification (spec.md), contracts, Phase 0 book
+docs/                 README.md says what is where
 ```

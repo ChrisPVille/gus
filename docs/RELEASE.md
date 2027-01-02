@@ -26,7 +26,7 @@ Everything below is run from the top of the tree. How long the tests take is in
    different files: `make samples shots`, then look at `docs/SCREENS.md`. `git diff --stat
    samples` shows whether a file format changed.
 5. **Notes.** Fill in the tables of `docs/RELEASE-<version>.md` from the output of the
-   gates (`make gate-g1`, `docs/phase0/g2-report.md`). Bring the known problems in
+   gates (`make gate-g1`, `tests/gate/g2.sh BUILDDIR --report`). Bring the known problems in
    `docs/TESTING.md` in line with `docs/TODO.md`, and the numbers of floppies with what
    `make dist` prints.
 6. **Commit** everything: the archive of the sources is made from the commit (`git archive`), so
@@ -39,7 +39,7 @@ Everything below is run from the top of the tree. How long the tests take is in
 
    The archives and `SHA256SUMS` are in `dist/<version>/`. `dist-check` unpacks each
    one, opens the samples with it and compares the version.
-8. **Tag** the commit `v<version>`, for this one `git tag -a v0.2.0-alpha2`.
+8. **Tag** the commit `v<version>`, for instance `git tag -a v0.2.0-alpha2`.
 9. **Give out** the four archives, the images of the floppies, `SHA256SUMS`, and the
    release notes. The
    archive of the sources has to be offered wherever the others are: the licence
