@@ -173,7 +173,8 @@ Without it the machine is faster than the real one.
 | `make smoke-cmmc` | the same in NetBSD | 30 s |
 | `make test-print` | PostScript and PDF, checked by other programs | 6 s |
 | `make gate-g1` | a 20-page report on all three, and the budgets for speed | 3 s |
-| `make gate-g2` | a week of work and 15 vignettes on all three, four users on one CMMC-68, power cuts; `G2_JOBS` legs at a time | 80 s with 16 |
+| `make gate-g2` | a week of work and 15 vignettes on all three, four users on one CMMC-68 (16 runs), power cuts; `G2_JOBS` legs at a time | 120 s with 16 |
+| `make gate-users` | only the four users, 32 runs | 80 s with 16 |
 
 Measured on 32 processors, with everything built.
 
@@ -202,6 +203,32 @@ must hold is the budget that `make room-dos` checks ([decisions](phase0/decision
 
 Tests and the wrapper never touch `~/.gus` or `~/gus`. `docs/RELEASE.md` tells how
 the archives of a release are made (`make dist`, `make dist-check`), and the samples and pictures.
+
+### Four users typing
+
+`make gate-g2` and `make gate-users` run four users on one simulated CMMC-68 many times, each run on a
+machine of its own. The budget is 150 ms at the 95th percentile with all four typing 5 characters a second in
+Write. What counts is the mean of the runs and its standard error, taken between the runs:
+
+| Mean | The gate |
+|---|---|
+| over the budget by more than twice the error | fails |
+| within twice the error of the budget, over or under | passes with a note |
+| under it by more | passes |
+
+The figures at full speed have no budget; they are printed the same way. 16 runs have an error of about 9 ms
+and 32 of about 7; 32 in the whole gate would take it to 2.6 minutes. `ARGS="--runs 64"` takes another number, `ARGS="--seed 2"`
+other typists. The same seed gives the same figures, to the digit, however busy the host is.
+
+Whether a change makes typing slower is not for the gate to say. Keep a build of before and compare:
+
+    make B=build/before host cmmc           # before the change
+    make host cmmc                          # after it
+    python3 tests/gate/g2cmp.py build/before build
+
+That makes 128 runs of each (`--runs`), 16 at a time, in about 10 minutes, and prints for each phase the
+difference of the median and the 95th percentile with its standard error. Below two errors it says nothing; between two and
+three repeat it with `--seed 2`, for one of 20 figures is that far off by chance. `--show` prints the last table again.
 
 ## When it fails
 

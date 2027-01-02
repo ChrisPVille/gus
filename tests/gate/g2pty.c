@@ -6,6 +6,8 @@
  *     rest N     wait N milliseconds
  *     type TEXT  as a typist does; \r \e \n and \cX as usual
  *     gap N      from here on N milliseconds between two characters
+ *     seed N     from here on each gap has between half and one and a half times
+ *                that length; the same N gives the same gaps
  *     end        end the program and write the log
  * What the command writes is read and thrown away but for the last 16 KB. The
  * log has "key N": microseconds from a typed character to the first output
@@ -32,6 +34,7 @@
 static char keep[KEEP], line[2048];
 static long took[KEYS];
 static long nout, gapus = 90000L;
+static unsigned long seed;      /* 0: types like a clock */
 static int ntook, nkeys, fd, ended;
 
 static long since(const struct timeval *t)
@@ -71,25 +74,38 @@ static void drain(long usec, int key)
     }
 }
 
+/* Microseconds to the next key. */
+static long next_gap(void)
+{
+    if (seed == 0)
+        return gapus;
+    seed ^= seed << 13 & 0xffffffffUL;
+    seed ^= seed >> 17;
+    seed ^= seed << 5 & 0xffffffffUL;
+    return gapus / 2 + (long)(seed % (unsigned long)gapus);
+}
+
 static void type(const char *s)
 {
     struct timespec gap;
+    long us;
     char c;
 
     gap.tv_sec = 0;
-    gap.tv_nsec = gapus * 1000L;
     while (!ended && (c = *s++) != '\0' && c != '\n') {
         if (c == '\\') {
             c = *s++;
             c = c == 'r' ? '\r' : c == 'n' ? '\n' : c == 'e' ? '\033' :
                 c == 'c' ? (char)(*s++ & 31) : c;
         }
+        us = next_gap();
         if ((++nkeys & 7) == 0) {
             drain(1, 0);                /* what is there from the last ones */
             write(fd, &c, 1);
-            drain(gapus, 1);
+            drain(us, 1);
         } else {
             write(fd, &c, 1);
+            gap.tv_nsec = us * 1000L;
             nanosleep(&gap, NULL);
         }
     }
@@ -156,7 +172,11 @@ int main(int argc, char **argv)
             drain(atol(line + 5) * 1000L, 0);
         else if (strncmp(line, "gap ", 4) == 0)
             gapus = atol(line + 4) * 1000L;
-        else if (strncmp(line, "type ", 5) == 0)
+        else if (strncmp(line, "seed ", 5) == 0) {
+            seed = (unsigned long)atol(line + 5) * 2654435761UL & 0xffffffffUL;
+            for (i = 0; i < 16; i++)    /* small numbers begin alike */
+                next_gap();
+        } else if (strncmp(line, "type ", 5) == 0)
             type(line + 5);
     }
     out = fopen(argv[4], "w");

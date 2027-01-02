@@ -538,13 +538,13 @@ class Dos(Machine):
 # ---- the CMMC-68 ----
 
 RING, LINES = 65536, 5
-LINE = 8 * (5 + 2 * RING)
+LINE = 8 * (6 + 2 * RING)
 
 
 class Sim:
     """The emulator with its four serial lines, run step by step."""
 
-    def __init__(self, build, work, args):
+    def __init__(self, build, work, args, typist=0):
         sim = os.environ.get("SIM") or os.path.expanduser("~/git/cmmc-68/emu/cmmc-68/build/sim")
         boot = os.environ.get("NBIMAGE") or os.path.expanduser(
             "~/git/cmmc-68-netbsd/obj/image/cmmc68-mram.bin")
@@ -553,11 +553,13 @@ class Sim:
             f.truncate(24 + LINES * LINE)
         self.f = open(path, "r+b")
         self.m = mmap.mmap(self.f.fileno(), 0)
-        self.put(8, TICK)
+        self.put(8, 0)          # it stands at its first look at a line
         out = subprocess.run(["nm", sim], stdout=subprocess.PIPE, text=True, check=True).stdout
         at = re.search(r"^([0-9a-f]+) \w g_cycles_done$", out, re.M)
         need(at, "%s has no counter g_cycles_done" % sim)
         env = dict(os.environ, LD_PRELOAD=shim(build), G2_SHM=path, G2_CYCLES=at.group(1))
+        if typist:
+            env["G2_TYPIST"] = str(typist)
         self.p = subprocess.Popen([sim, "-log", "none"] + list(args) + [boot], env=env,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, preexec_fn=orphan)
@@ -571,12 +573,15 @@ class Sim:
         self.fds = []
         for name in re.findall(rb"DUART2? Channel [AB] PTY: (/dev/pts/\d+)", buf):
             fd = os.open(name, os.O_RDWR | os.O_NOCTTY)
-            tty.setraw(fd)
+            tty.setraw(fd, termios.TCSANOW)     # and keep what it has written already
             self.fds.append(fd)
         self.got = [b""] * n    # output that its line has not asked for yet
         self.taken = [0] * n
         self.all = [bytearray() for _ in range(n)]
         self.sent = [0] * n
+        while self.now() == 0:  # so that the first step begins at the same cycle each time
+            need(time.time() - t0 < 30 and self.p.poll() is None, "the emulator does not run")
+            time.sleep(0.0003)
         self.mark = [0] * n
 
     def get(self, at):
@@ -600,6 +605,10 @@ class Sim:
             if self.p.poll() is not None:
                 raise Died("the emulator ended, status %d" % self.p.returncode)
         self.drain(0)
+        # It stands now; what it has written may still be on its way through the pty.
+        while any(self.taken[i] < self.get(self.field(i, 4)) for i in range(len(self.fds))):
+            need(self.p.poll() is None, "the emulator ended, status %s" % self.p.returncode)
+            self.drain(0.001)
 
     def drain(self, secs):
         for fd in select.select(self.fds, [], [], secs)[0]:
@@ -636,7 +645,7 @@ class SimLine:
     def _time(self, ring, count):
         if count <= 0:
             return 0
-        return self.sim.get(self.sim.field(self.n, 5 + ring * RING + (count - 1) % RING)) / MHZ
+        return self.sim.get(self.sim.field(self.n, 6 + ring * RING + (count - 1) % RING)) / MHZ
 
     def last_out(self):
         return self._time(1, self.sim.taken[self.n])
@@ -654,6 +663,7 @@ class SimLine:
         self.sim.put(self.sim.field(self.n, 2), 0)
         os.write(self.sim.fds[self.n], data)
         self.sim.sent[self.n] += len(data)
+        self.sim.put(self.sim.field(self.n, 5), self.sim.sent[self.n])
 
     def typed(self, data):
         at = self.sim.sent[self.n]
@@ -701,6 +711,7 @@ class Cmmc(Machine):
         self.sim = None
         self.extra = ()         # more arguments for the emulator
         self.size = "48m"
+        self.typist = 0         # a seed: who types is not as regular as a clock
 
     def make(self, files):
         rmtree(self.work)
@@ -744,7 +755,7 @@ class Cmmc(Machine):
             with open(back, "r+b") as f:
                 f.truncate(24 << 20)
         self.sim = Sim(self.build, self.work, ["-sdram", "-duart2", "-scsi0", self.image,
-                                               "-scsi1", back] + list(self.extra))
+                                               "-scsi1", back] + list(self.extra), self.typist)
         self.con = SimLine(self.sim, 0)
         self.expect(b"login: ", 120)
         self.con.send(b"root\r")

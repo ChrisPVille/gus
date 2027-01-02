@@ -31,8 +31,13 @@
  *   - the serial lines are timed: the cycle of every byte in and out;
  *   - a key is handed over only "gap" cycles after the one before it, so a
  *     typist is as fast on a busy build host as on an idle one;
+ *   - with G2_TYPIST=SEED who types is no clock: where the gap is that of a
+ *     typist (TYPED cycles or more) each one has between half and one and a half
+ *     times its length. The same seed gives the same gaps;
  *   - the machine stands still from the cycle "until" on: the gate lets it run
  *     in small steps and is never too late to look at the screen.
+ *   - a byte that the gate has sent is waited for: the system of a busy host
+ *     brings it through a pty only some time after the write.
  * With that a session is the same, cycle for cycle, whenever it is repeated.
  */
 #define _GNU_SOURCE
@@ -58,12 +63,14 @@
 
 #define LINES 5                 /* the monitor's, then two cards of two */
 #define RING 65536
+#define TYPED 400000            /* 50 ms */
 
 /* All fields have 8 bytes: g2rig.py reads them as numbers. */
 struct line {
     uint64_t fd;                /* of the master side, plus 1 */
     uint64_t gap, next;         /* cycles between keys; when the next may come */
     uint64_t in, out;           /* bytes so far */
+    uint64_t sent;              /* bytes that the gate has written for `in` */
     uint64_t intime[RING], outtime[RING];
 };
 struct shm {
@@ -73,6 +80,7 @@ struct shm {
 
 static struct shm *shm;
 static volatile uint64_t *cycles;
+static uint64_t typist[LINES];  /* state of the irregular gaps; 0: regular */
 static int ready;
 
 /* ---- time that the rig lets pass ---- */
@@ -352,6 +360,9 @@ static void setup(void)
     close(fd);
     dl_iterate_phdr(first_module, &base);
     cycles = (volatile uint64_t *)(base + strtoul(getenv("G2_CYCLES"), NULL, 16));
+    if ((s = getenv("G2_TYPIST")) != NULL)
+        for (fd = 0; fd < LINES; fd++)
+            typist[fd] = strtoull(s, NULL, 10) * LINES + (uint64_t)fd + 1;
 }
 
 /* ---- the clock ---- */
@@ -653,6 +664,20 @@ int openpty(int *master, int *slave, char *name, const struct termios *t,
     return rc;
 }
 
+/* Cycles to the next key of this line (splitmix64, so that seeds side by side
+ * have nothing in common). */
+static uint64_t gap_of(const struct line *l)
+{
+    uint64_t *s = &typist[l - shm->line], x;
+
+    if (*s == 0 || l->gap < TYPED)
+        return l->gap;
+    x = *s += 0x9E3779B97F4A7C15ULL;
+    x = (x ^ x >> 30) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ x >> 27) * 0x94D049BB133111EBULL;
+    return l->gap / 2 + (x ^ x >> 31) % l->gap;
+}
+
 static struct line *line_of(int fd)
 {
     unsigned i;
@@ -693,9 +718,13 @@ ssize_t read(int fd, void *buf, size_t n)
         errno = EAGAIN;
         return -1;
     }
-    rc = f(fd, buf, n);
+    while ((rc = f(fd, buf, n)) < 0 && errno == EAGAIN && l->in < l->sent) {
+        struct timespec t = { 0, 20000 };
+        nanosleep(&t, NULL);
+        __sync_synchronize();
+    }
     if (rc == 1) {
-        l->next = shm->now + l->gap;
+        l->next = shm->now + gap_of(l);
         l->intime[l->in % RING] = shm->now;
         l->in++;
     }

@@ -2,6 +2,8 @@
 run of the gate left in BUILDDIR/gate2 (g2.py BUILDDIR --report)."""
 import glob, json, os, re
 
+import g2users
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(os.path.dirname(HERE))
 WEEK = ("host", "cmmc", "dos")
@@ -178,6 +180,7 @@ def write(build, out):
                        for r in x])
 
     u = load(os.path.join(gate, "users", "result.json"))
+    typing = load(os.path.join(gate, "typing.json"))
     if u:
         out.write("### Four users on one CMMC-68 of 64 MB\n\n")
         table(out, ("Check", "Result", "Seen"),
@@ -186,6 +189,14 @@ def write(build, out):
         table(out, ("Memory, MB", "Free", "Anonymous", "File pages", "Swap", "Resident, virtual per process"),
               [(r["label"], mb(r["free"]), mb(r["anon"]), mb(r["file"]), mb(r["swap"]),
                 "; ".join("%s, %s" % (mb(p["rss"]), mb(p["vsz"])) for p in r["procs"])) for r in u["memory"]])
+    if typing:
+        out.write("%s: %s.\n\n" % (typing["check"][:1].upper() + typing["check"][1:], typing["text"]))
+        cell = lambda v: "%.0f, %s, %.0f to %.0f" % (g2users.mean(v)[0], "-" if len(v) < 2 else "%.0f"
+                                                     % g2users.mean(v)[1], min(v), max(v))
+        table(out, ("Mean of %d runs, its standard error, range; ms" % typing["runs"], "Median", "95%",
+                    "Keys over 100 ms in a run"),
+              [(name, cell(x["median"]), cell(x["p95"]), "%.1f of %.0f" % (g2users.mean(x["slow"])[0],
+                g2users.mean(x["n"])[0])) for name, x in typing["table"].items()])
 
     out.write("### Audit of the Phase 2 requirements\n\n")
     count, body, unbuilt = {}, [], []

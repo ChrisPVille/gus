@@ -12,7 +12,12 @@ repeated alone, and a vignette always can:
     tests/gate/g2.sh build/g2 --target cmmc --day 3
     tests/gate/g2.sh build/g2 --target host --day 1 --step Calc --show
     tests/gate/g2.sh build/g2 --target dos --vignette 3
-    tests/gate/g2.sh build/g2 --target users --no-vignettes --offset 0 --offset 1
+    tests/gate/g2.sh build/g2 --target users --no-vignettes --runs 32
+    tests/gate/g2.sh build/g2 --target users --no-vignettes --offset 5
+
+The four users are run --runs times, each on a machine of its own, and their typing is
+judged by the mean (g2users.py); only the first of these runs makes the checks that are
+not about typing. To compare two builds: g2cmp.py.
 
 All of these are jobs that do not depend on one another. G2_JOBS of them run at a
 time (default: half of the processors); the results are the same with G2_JOBS=1.
@@ -21,8 +26,8 @@ BUILDDIR/gate2/<target> gets the screen of each step that failed (dayN-failNN.tx
 all that was sent to the terminal (dayN.tty), the state after each day and
 resultN.json, from which --report writes the tables of docs/phase0/g2-report.md
 (g2report.py).
-The exit status is 1 if a step failed. A missed budget is shown and does not fail
-the gate.
+The exit status is 1 if a step failed, or the typing of four users is over its budget
+by more than twice the error. Other missed budgets are shown and do not fail the gate.
 """
 import faulthandler, signal
 import argparse, json, os, subprocess, sys, time
@@ -31,6 +36,9 @@ sys.dont_write_bytecode = True          # nothing beside the sources
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import g2data, g2rig, g2week
+
+
+RUNS = 16       # of four users, in the gate
 
 
 def run_target(build, target, days, step, show):
@@ -93,23 +101,26 @@ def one_job(build, a):
     if kind == "vig":
         import g2vig
         return g2vig.run(build, target, int(n), a.step, a.show)
-    if kind == "users":
+    if kind in ("users", "typing", "cmp"):          # with the other checks; without; for g2cmp.py
         import g2users
-        return g2users.run(build, int(n))
+        return g2users.run(build, int(n), a.seed, kind != "users", "cmp" if kind == "cmp" else "users")
     if kind == "power":
         import g2power
         return g2power.run(build, (target,), n)
     return run_target(build, target, a.day or range(1, 6), a.step, a.show)
 
 
-def run_jobs(jobs, limit, extra):
-    """Runs each job in a process, limit at a time. Returns job -> (failures, seconds)."""
+def run_jobs(jobs, limit, extra, tell=None):
+    """Runs each job in a process, limit at a time. Returns job -> (failures, seconds).
+    A job is a text for --job, or a pair of a build and such a text.
+    tell(n) is called when n jobs are done."""
     waiting, running, done = list(jobs), {}, {}
     try:
         while waiting or running:
             while waiting and len(running) < limit:
                 j = waiting.pop(0)
-                running[j] = (subprocess.Popen([sys.executable, os.path.abspath(__file__), extra[0], "--job", j]
+                b, job = (extra[0], j) if isinstance(j, str) else j
+                running[j] = (subprocess.Popen([sys.executable, os.path.abspath(__file__), b, "--job", job]
                                                + extra[1:], stdin=subprocess.DEVNULL, preexec_fn=g2rig.orphan),
                               time.time())
             time.sleep(0.1)
@@ -117,6 +128,8 @@ def run_jobs(jobs, limit, extra):
                 if p.poll() is not None:
                     done[j] = (p.returncode, time.time() - t0)
                     del running[j]
+                    if tell:
+                        tell(len(done))
     finally:
         for p, _ in running.values():
             p.kill()
@@ -129,8 +142,10 @@ def main():
     ap.add_argument("--target", action="append", choices=("host", "cmmc", "dos", "users", "power"))
     ap.add_argument("--day", action="append", type=int, choices=range(1, 6))
     ap.add_argument("--vignette", action="append", type=int, help="only this vignette; 0: all of them")
-    ap.add_argument("--offset", action="append", type=int, help="users: one run with the users shifted against each "
-                    "other, for each N given; N=0 is the gate's (g2users.py)")
+    ap.add_argument("--offset", action="append", type=int, help="users: only the run with this number, for each N "
+                    "given (g2users.py)")
+    ap.add_argument("--runs", type=int, default=RUNS, help="users: so many runs, numbers 0 and up (default %d)" % RUNS)
+    ap.add_argument("--seed", type=int, default=1, help="users: other typists (default 1)")
     ap.add_argument("--no-vignettes", action="store_true")
     ap.add_argument("--step", help="only the steps with this in their name; nothing is kept")
     ap.add_argument("--show", action="store_true", help="print the screen after each step")
@@ -144,23 +159,25 @@ def main():
     if a.job:
         faulthandler.register(signal.SIGUSR1)       # where does it stand?
         return min(one_job(build, a), 100)
-    import g2vig
+    import g2users, g2vig
     targets = a.target or ["users", "dos", "power", "cmmc", "host"]
     broken = g2vig.BROKEN if not a.vignette or 0 in a.vignette else {}
     numbers = list(g2vig.VIGS) if not a.vignette or 0 in a.vignette else a.vignette
+    offsets = a.offset or range(max(a.runs, 1))
     jobs = []                                       # the long ones first
     if a.vignette is None:
         for t in targets:
             jobs += ["power:%s:%s" % (x, k) for x in ("dos", "cmmc") for k in ("write", "calc")] \
-                if t == "power" else ["users:cmmc:%d" % n for n in a.offset or (0,)] if t == "users" else ["week:%s:0" % t]
+                if t == "power" else ["%s:cmmc:%d" % ("typing" if i else "users", n) for i, n in enumerate(offsets)] if t == "users" else ["week:%s:0" % t]
     if a.day is None and not a.no_vignettes:
         jobs += ["vig:%s:%d" % (t, n) for t in ("dos", "cmmc", "host") if t in targets for n in numbers]
     g2rig.shim(build)
     limit, t0 = jobs_at_a_time(), time.time()
-    done = run_jobs(jobs, limit, [build] + ["--day=%d" % d for d in a.day or ()]
+    done = run_jobs(jobs, limit, [build, "--seed=%d" % a.seed] + ["--day=%d" % d for d in a.day or ()]
                     + (["--step", a.step] if a.step else []) + (["--show"] if a.show else []))
     print()
-    for kind in ("week", "vig", "users", "power"):
+    over = g2users.judge(build, offsets) if "users:cmmc:%d" % offsets[0] in done else 0
+    for kind in ("week", "vig", "users", "typing", "power"):
         for t in ("host", "cmmc", "dos"):
             mine = {j: r for j, r in done.items() if j.startswith("%s:%s:" % (kind, t))}
             if mine:
@@ -170,7 +187,7 @@ def main():
                     sum(s for _, s in mine.values()), max(s for _, s in mine.values())))
     for name, why in broken.items():
         print("G2 vig   %s.py was not run: %s" % (name, why))
-    bad = bool(broken) or any(n for n, _ in done.values())
+    bad = bool(broken or over) or any(n for n, _ in done.values())
     print("G2: %s, %d jobs, %d at a time, %.0f s" % (
         "FAILED" if bad else "passed", len(done), limit, time.time() - t0))
     return 1 if bad else 0

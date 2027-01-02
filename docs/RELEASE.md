@@ -17,7 +17,8 @@ Everything below is run from the top of the tree. How long the tests take is in
    make smoke smoke-cmmc smoke-dos
    make test-print
    make gate-g1
-   make gate-g2        # 11 minutes with G2_JOBS=16
+   make gate-g2        # 2 minutes with G2_JOBS=16
+   make gate-users     # 32 runs of four users typing
    ```
 
 4. **Samples and pictures**, if the programs look different or write

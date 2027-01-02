@@ -20,12 +20,17 @@ where the result is different it is given.
   On 2027-01-01 8.66 M, and 9.52 M in another run of the day.
 - Start of the program (gate G2): 3.1 s (2027-01-01: to 3.5 s) just after the boot (target 1.5 s); 1.3 s when it is in memory,
   which is inside. tools/mk/cmmc.hot keeps what start-up runs side by side.
-- Four users typing (gate G2, G2-5; budget 150 ms at the 95th percentile with all four at 5 characters a second: met).
-  WHERE THE CODE LIES in the program moves these times as much as most changes do: 3 KB of code that never runs made it 45 ms more
-  at 95% at 5 characters a second (standard error over 32 offsets: 11). One build of each version proves nothing, however many offsets
-  it has; the error has to be taken between builds. The 38 ms that alpha2 was said to be slower than alpha1 (191 and 153 ms) came from
-  one build of each, so it is open again. The budget, too: the builds of before had 107 to 177 ms, those of now 104 to 136.
-  2027-01-02, before and after the page count goes on from the changed paragraph: 6 builds of each with code of 0 to 5 sizes put in
+- Four users typing (gate G2, G2-5; budget 150 ms at the 95th percentile with all four at 5 characters a second: just met).
+  One run says little: which events fall together within a few milliseconds makes the figures
+  ([phase3/typing-position.md](phase3/typing-position.md)). Since 2027-01-02 the gate takes the mean of 16 runs, `make gate-users` of 32,
+  each with the keys shifted and with typists who are not as regular as clocks, and fails when the mean is over the budget by more than
+  twice its error. Two versions are compared with `tests/gate/g2cmp.py` (BUILD.md), 128 runs of each.
+  The comparisons made before, with one build of each and the error taken over the offsets, are not reliable. That goes for "alpha2 is
+  slower than alpha1" (191 and 153 ms) in the release notes of alpha2, too: open until both are run with `g2cmp.py`.
+  State on 2027-01-02, 128 runs, 95th percentile at 5 characters a second: 148 ms (error 3.6), so the budget is met with nothing to spare.
+  Irregular typists cost more than regular ones, with which 112 to 130 ms were measured and the budget was set. At full speed: median
+  212, 95% 868 ms.
+  With the old rig, 2027-01-02, before and after the page count goes on from the changed paragraph: 6 builds of each with code of 0 to 5 sizes put in
   front, 16 offsets each, mean of the builds in ms (standard error of the difference):
 
   | Write | median before | after | difference | 95% before | after | difference |
@@ -244,7 +249,7 @@ Steps 1 to 5 are in. Still to do:
 - Try flow control on a real VT100, at 9600 and at 19200 baud: during a long recalculation in Calc, and during a long
   redraw (Page Down held in a full window, smooth scroll on). GUS obeys an XOFF when it next looks at the input; see
   whether characters are lost (the terminal shows a checkerboard character). Accepted until then.
-- The longest key with four sessions open and three at rest (gate G2, users) moves from about 62 to about 104 ms when 512 unused bytes are added to one function of the old code (12 start times each, 2027-01-01). Understood (2027-01-02, [phase3/typing-position.md](phase3/typing-position.md)): the code costs the same wherever it lies; the longest key is the one that meets the kernel's sync of the file system, which comes every 30 s and takes 39 to 124 ms, and a shift of a few milliseconds decides whether a key meets its beginning or its end. The figure should not be used to compare builds. Open: what that document proposes for the rig and asks of the port.
+- The longest key with four sessions open and three at rest (gate G2, users) moves from about 62 to about 104 ms when 512 unused bytes are added to one function of the old code (12 start times each, 2027-01-01). Understood (2027-01-02, [phase3/typing-position.md](phase3/typing-position.md)): the code costs the same wherever it lies; the longest key is the one that meets the kernel's sync of the file system, which comes every 30 s and takes 39 to 124 ms, and a shift of a few milliseconds decides whether a key meets its beginning or its end. The gate no longer shows the figure; it counts the keys that waited more than 100 ms. Open: what that document asks of the port.
 - **Cal, month view on a small screen (owner, 2027-01-01).** Below a certain size (say 120 x 40 for now) a day of the month
   view has its date line and two lines of 10 to 14 characters, and shows two cut-off titles and `+2`. It should say how much
   there is in the day instead. The owner's idea: counts by part of the day ("1 all day", "3 morning", "2 afternoon", perhaps

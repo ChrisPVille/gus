@@ -332,3 +332,15 @@ Fill in a copy of `FEEDBACK.md` (DOS: `FEEDBACK.TXT`), one entry for each findin
 and return it:
 
 Send the filled-in file by e-mail to the person who gave you this release.
+
+## For those who build GUS: is typing slower after a change?
+
+With four users on one CMMC-68 one run says next to nothing. Keep a build of before the change and let the
+rig run both many times, side by side:
+
+    make B=build/before host cmmc           # before the change
+    make host cmmc                          # after it
+    python3 tests/gate/g2cmp.py build/before build
+
+It takes about 10 minutes on 32 processors (128 runs of each, 16 at a time) and prints the differences with their
+standard errors. A difference below two errors says nothing. `docs/BUILD.md`, "Four users typing", has the rest.

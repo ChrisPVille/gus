@@ -154,7 +154,7 @@ The longest key of a phase is not a measure of anything but of whether a sync me
 
 ## 7. What to do
 
-Nothing here is applied; the rig and the product are as they were.
+Under "Measuring" everything is applied since (2027-01-02: `tests/gate/g2users.py`, `g2cmp.py`; BUILD.md, "Four users typing"), the rest is not. While it was built a fault of the rig came to light: on a busy host bytes came through the ptys of the simulator late or, at the start, not at all, so that 10 of 32 runs differed when they were repeated. That explains the runs in which the guest's clock was read 0.2 to 0.7 s later (end of this document) only if they, too, were made on a busy host; not checked. The rig now waits for each byte, and 32 of 32 runs are the same.
 
 ### Measuring
 

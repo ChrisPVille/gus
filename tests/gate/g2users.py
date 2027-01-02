@@ -11,13 +11,18 @@ at the end of the time in which all four type. The board has 138 MB with its
 SDRAM card; what is above 64 MB is taken away first, by a file in memory that
 cannot be paged out (there is no swap).
 
-The times are the same in each run of one build, but they depend much on which keys of
-the four fall together. So one run says little when two builds are compared: run each
-with the same offsets, which shift Plan, Notes and Calc against Write by parts of a
-second, and compare the means. Eight do not tell much: over 32 (--offset 0 to 31) a
-difference of 40 ms in a median of 190 ms had a standard error of 13 ms.
+One run says very little: what makes a key long is which events of the four users and
+of the kernel fall together, and a few milliseconds decide that
+(docs/phase3/typing-position.md). So the same is run many times, and a figure is the
+mean over the runs with the standard error taken between them. Each run has a number,
+its offset, which
+  - shifts Plan, Notes and Calc against Write by parts of a second,
+  - shifts all keys of Write and Calc against the kernel's clock, by 0 to 17.5 ms, and
+  - gives the four typists, who are not as regular as clocks, other gaps between keys.
+The same offset and seed give the same run to the cycle. judge() holds the mean against
+the budget; g2cmp.py compares two builds.
 """
-import copy, json, os, re, shutil, subprocess
+import copy, json, math, os, re, shutil, subprocess
 
 import g2data as D
 from g2power import base_calc
@@ -25,6 +30,11 @@ from g2rig import Bad, Cmmc, Died, Gone, Screen, Session, SimLine, Stuck, boxed,
 from g2week import when
 
 LIMIT = 64 << 20
+BUDGET = 150                    # ms: docs/phase0/decisions.md, "Phase 3 begins"
+BUDGETED = "Write, all four at 5 characters a second"
+SLOW = 0.1                      # seconds: keys that waited longer are counted
+GRID = 20000                    # cycles, 2.5 ms: the step of the shift against the kernel's clock
+TICK = 160000                   # cycles between two ticks of the kernel
 PAGE = 4096
 #        name  uid   module  file         where
 USERS = (("ann", 1001, "write", "report.gw", "line 1"), ("cat", 1003, "plan", "plan.grf", "pty"),
@@ -59,7 +69,7 @@ def shown_after(s, before, at, text, entries=False):
     """For each character of text, typed at `at` in session s whose screen was
     `before`: seconds until it stands on the screen. Plays the output again,
     byte for byte with its times, so that a long delay is not mistaken for the
-    next letter of the same kind. entries: the text is one of cells, ended by
+    next letter of the same kind. Gives pairs: when it was typed, and the seconds. entries: the text is one of cells, ended by
     Enter; then what counts is the entry typed so far."""
     first, out = at
     line, sim, scr = s.line, s.line.sim, before
@@ -90,7 +100,7 @@ def shown_after(s, before, at, text, entries=False):
             typed = line._time(0, first + i + 1)
             if typed > t or not there():
                 break
-            got.append(t - typed)
+            got.append((typed, t - typed))
             i += 1
     return got, len(re.sub(r"\s", "", text)) - len(got)
 
@@ -100,23 +110,39 @@ def percentile(v, p):
     return v[min(int(len(v) * p), len(v) - 1)] if v else None
 
 
+def groups(keys):
+    """At how many places keys waited longer than SLOW: one that was typed while the
+    slow one before it still waited has met the same thing."""
+    n, end = 0, -1
+    for typed, took in keys:
+        if took > SLOW:
+            n += typed > end
+            end = max(end, typed + took)
+    return n
+
+
 class Users:
-    def __init__(self, build, offset=0):
-        self.build = build
+    def __init__(self, build, offset=0, seed=1, short=False, where="users"):
+        """short: only the typing, without the checks that come after it."""
+        self.build, self.offset, self.short = build, offset, short
+        self.seed = seed * 1000 + offset + 1
         # Milliseconds after which Plan, Notes and Calc begin.
         self.shift = [offset * k % 1000 for k in (137, 311, 523)]
-        self.out = os.path.join(build, "gate2", "users%s" % (offset or ""))
+        self.out = os.path.join(build, "gate2", "%s%s" % (where, offset or ""))
         shutil.rmtree(self.out, ignore_errors=True)
         os.makedirs(self.out)
         self.m = Cmmc(build, os.path.join(self.out, "work"))
         self.m.size = "64m"
+        self.m.typist = self.seed
         self.r = {"memory": [], "echo": {}, "menu": {}, "checks": []}
         self.failed = 0
 
     def check(self, name, ok, text):
         self.failed += ok is False
         self.r["checks"].append(dict(check=name, ok=ok, text=text))
-        print("users %s %s: %s" % ({True: "ok  ", False: "FAIL", None: "note"}[ok], name, text), flush=True)
+        if self.short and ok is not False:
+            return
+        print("users%s %s %s: %s" % (" %d" % self.offset if self.short else "", {True: "ok  ", False: "FAIL", None: "note"}[ok], name, text), flush=True)
 
     def files(self):
         para = "".join("@p %s\n" % D.paragraph(i) for i in range(1, 241))
@@ -170,8 +196,12 @@ class Users:
         return s
 
     def at_pty(self, i, script):
+        # The two helpers take a sixth of the processor and interrupt Write in the
+        # middle of a key, which no user at a serial line would do. They go, and these
+        # two users get lines, when the port has a driver for the second serial card.
         name, uid, _, _, _ = USERS[i]
         sh = self.m.sh
+        script = ["seed %d" % (self.seed * 2 + i)] + script
         for k, l in enumerate(script):
             sh("echo '%s' %s /tmp/%s" % (l, ">>" if k else ">", name))
         sh("( /mnt/home/g2pty %d %s /tmp/%s /mnt/home/%s.log /bin/sh -c '%s' & )" % (uid, name, name, name, self.command(i)))
@@ -206,6 +236,8 @@ class Users:
         self.memory("no user", sh("/mnt/home/sample.sh"))
         now = int(sh("date +%s"))
         self.epoch = now - m.con.clock()    # of cycle 0
+        if self.offset * GRID % TICK:       # from here on all keys come so much later
+            m.sim.run(self.offset * GRID % TICK)
         go = now + 360                      # when all four begin to type
         text = " ".join(D.SENTENCES).lower().replace("'", "")
         ann = self.at_line(0)
@@ -294,11 +326,13 @@ class Users:
         got, lost = shown_after(s, before, at, text, entries)
         need(len(got) > len(text) // 3, "only %d of %d characters were seen on the screen:\n%s" % (
             len(got), len(text), s.screen))
-        return dict(self.stats(got), missed=lost)
+        return dict(self.stats([w for _, w in got]), missed=lost, groups=groups(got),
+                    keys=[(round(t, 5), round(w, 5)) for t, w in got])
 
     @staticmethod
     def stats(v):
-        return dict(n=len(v), median=percentile(v, .5), p95=percentile(v, .95), longest=max(v) if v else None)
+        return dict(n=len(v), median=percentile(v, .5), p95=percentile(v, .95), longest=max(v) if v else None,
+                    slow=sum(w > SLOW for w in v))
 
     def menus(self, w, other):
         """One opens a menu while the other three type."""
@@ -330,7 +364,7 @@ class Users:
         m.cut_power()                   # the samples were synced
         m.boot(when(1) + 3600)
         a, b = m.sh("cat /mnt/home/s1"), m.sh("cat /mnt/home/s2")
-        for f in (self.second_session, self.full_disk):
+        for f in () if self.short else (self.second_session, self.full_disk):
             try:
                 f()
             except Bad as e:
@@ -376,21 +410,6 @@ class Users:
         private = (peak["anon"] - base["anon"]) / 4
         self.check("private memory of a user", private <= 3.5 * 1048576, "%.2f MB each on average (budget 3.5 MB)"
                    % (private / 1048576))
-        budgeted = "Write, all four at 5 characters a second"
-        e = self.r["echo"][budgeted]
-        self.check("typing in Write, all four at 5 characters a second (budget 150 ms at the 95th percentile)", None,
-                   "%s: median %.0f ms, 95%% %.0f ms, longest %.0f ms of %d keys" % (
-                       "met" if e["p95"] <= 0.15 else "OVER", e["median"] * 1e3, e["p95"] * 1e3, e["longest"] * 1e3,
-                       e["n"]))
-        for name, e in self.r["echo"].items():
-            if name != budgeted:
-                self.check("typing in " + name, None, "median %.0f ms, 95%% %.0f ms, longest %.0f ms of %d keys" % (
-                    e["median"] * 1e3, e["p95"] * 1e3, e["longest"] * 1e3, e["n"]))
-        e = self.r["menu"]
-        self.check("a menu in Write while the others type (budget 150 ms alone)", None,
-                   "median %.0f ms, longest %.0f ms of %d, %d bytes" % (e["median"] * 1e3, e["longest"] * 1e3, e["n"],
-                                                                       e["bytes"]))
-
 
     def shell(self, line, cmd):
         """A command on the second line, at the root shell there."""
@@ -514,8 +533,8 @@ class Users:
         m.leave()
 
 
-def run(build, offset=0):
-    u = Users(build, offset)
+def run(build, offset=0, seed=1, short=False, where="users"):
+    u = Users(build, offset, seed, short, where)
     try:
         u.run()
     except (Bad, OSError, KeyError, IndexError, subprocess.CalledProcessError) as e:
@@ -523,5 +542,78 @@ def run(build, offset=0):
     finally:
         u.m.shut()
     with open(os.path.join(u.out, "result.json"), "w") as f:
-        json.dump(u.r, f, indent=1)
+        json.dump(u.r, f)
+    if short and not u.failed:          # 64 MB for each run
+        shutil.rmtree(os.path.join(u.out, "work"), ignore_errors=True)
     return u.failed
+
+
+# ---------------------------------------------------------------- many runs
+
+def results(build, offsets, where="users"):
+    """offset -> what the run left, for those that came to their end."""
+    got = {}
+    for n in offsets:
+        try:
+            with open(os.path.join(build, "gate2", "%s%s" % (where, n or ""), "result.json")) as f:
+                r = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if "Notes, all four typing" in r["echo"]:       # the last to be written
+            r["echo"][MENU] = r["menu"]
+            got[n] = r
+    return got
+
+
+MENU = "a menu in Write while the others type"
+
+
+def mean(v):
+    """Mean, and its standard error from the spread between the runs."""
+    m = sum(v) / len(v)
+    return m, math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v)) if len(v) > 1 else None
+
+
+def told(v):
+    m, e = mean(v)
+    return "%5.0f %4s %11s" % (m, "-" if e is None else "%.0f" % e, "%.0f to %.0f" % (min(v), max(v)))
+
+
+def judge(build, offsets):
+    """The figures of all runs, and the budget. Returns the number of failures."""
+    got = results(build, offsets)
+    if not got:
+        print("users FAIL typing: no run came to its end", flush=True)
+        return 1
+    runs = list(got.values())
+    table = {}
+    print("\nFour users typing, %d run%s. Milliseconds: mean, its standard error between the runs, range" % (
+        len(runs), "s" * (len(runs) > 1)))
+    print("%-45s %-22s   %-22s   %s" % ("", "median", "95%", "keys over %.0f ms in a run" % (SLOW * 1e3)))
+    for name in runs[0]["echo"]:
+        e = [r["echo"][name] for r in runs]
+        row = table[name] = {k: [x[k] * 1e3 for x in e] for k in ("median", "p95")}
+        row["slow"], row["n"] = [x["slow"] for x in e], [x["n"] for x in e]
+        slow = "%5.1f of %.0f" % (mean(row["slow"])[0], mean(row["n"])[0])
+        if "groups" in e[0]:
+            row["groups"] = [x["groups"] for x in e]
+            slow += ", at %.1f places" % mean(row["groups"])[0]
+        print("%-45s %s   %s   %s" % (name, told(row["median"]), told(row["p95"]), slow))
+    v = table[BUDGETED]["p95"]
+    m, e = mean(v)
+    if e is None:
+        ok, say = None, "one run has no error and cannot be judged"
+    elif m - BUDGET > 2 * e:
+        ok, say = False, "OVER by more than twice the error"
+    elif abs(m - BUDGET) <= 2 * e:
+        ok, say = None, "%s, but within twice the error" % ("over" if m > BUDGET else "met")
+    else:
+        ok, say = True, "met"
+    text = "mean %.1f ms, standard error %s, range %.0f to %.0f ms, %d run%s; budget %d ms: %s" % (
+        m, "-" if e is None else "%.1f" % e, min(v), max(v), len(v), "s" * (len(v) > 1), BUDGET, say)
+    name = "typing in %s, 95th percentile" % BUDGETED
+    print("users %s %s: %s\n" % ({True: "ok  ", False: "FAIL", None: "note"}[ok], name, text), flush=True)
+    with open(os.path.join(build, "gate2", "typing.json"), "w") as f:
+        json.dump(dict(check=name, ok=ok, text=text, runs=len(runs), table=table), f, indent=1)
+    return int(ok is False)
+
