@@ -142,6 +142,16 @@ static void t_arrays(void)
     CHECK_EQ(ca_end(&e), GE_UNSUPPORTED);
     tc_calc();
     CHECK_STR(tc_val("C32"), "3");
+    /* A part of one to where its first cell would be outside of the sheet, over
+     * that cell: nothing else of it is left that could tell. */
+    array("A50:B50", "=A1:B1*2", GE_OK);
+    ca_begin(&e, tc_doc);
+    ca_range_set(&r, tc_b->order[0], 49, 1, 51, 1);
+    tc_at("A48", &at);
+    ca_move(&e, &r, &at);
+    CHECK_EQ(ca_end(&e), GE_UNSUPPORTED);
+    CHECK_STR(tc_src("A48"), "");
+    tc_calc();
 
     c = tc_copy(tc_b, 0);
     ca_compile_all(c);

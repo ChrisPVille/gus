@@ -127,8 +127,11 @@ void ca_array_note(CaEdit *e, const FmCell *at, const CaCell *c)
     }
     kind = fm_code_array(c->code, c->clen, &x, &y);
     if (kind == FM_ARR_PART) {
-        if (x > at->row || y > at->col)
+        if (x > at->row || y > at->col) {
+            /* Moved so near the edge that its array would begin outside. */
+            e->narr = ALL;
             return;
+        }
         first.row = (u16)(at->row - x);
         first.col = (u8)(at->col - y);
         ca_range_set(&r, at->sheet, first.row, first.col, at->row, at->col);
