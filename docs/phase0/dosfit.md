@@ -539,6 +539,48 @@ The area grew by 1 KB because the session of Plan loaded 300 to 303 sections, an
 with 82 KB 284. A few sections grew by 100 to 600 bytes: what the area drives out depends
 on such small differences.
 
+## Eighth pass: a count that is the same in every run
+
+Measured on 2027-01-02. `make smoke-dos` failed about one time in three: the session of Plan made 300 loads, which
+are allowed, or 305.
+
+**Why the count differed.** The rig held the clock of the program only while it waited. While emu2 computed, real
+time went on, a few ms more or less each time. At the first tick in a pause of typing GUS forces the lock file of a
+new document to disk (`lk_sync`), which needs the section `os_dos`. So that load came while the task list was drawn
+or, one tick later, after the box for the next task was open. There it drove out a section that the next step needed, and five more loads
+followed. GUS does the same for a user; it is no fault, but no measure either. Now the clock stands while emu2
+computes, and a session begins at a fixed time (`G2_STEADY` in `tests/gate/g2shim.c`): 15 runs give the same
+counts. `STEADY=0` brings the old behaviour back.
+
+**Which loads went.** A private copy of emu2 noted each call through a vector, with the function and its
+caller. Most loads of Plan brought a large section for a small function:
+
+| Function | Was in | Now |
+|---|---|---|
+| Sum of the time worked (75 bytes), asked for each task drawn | `pldone`, 8 KB | `pldone_h`, beside `plmain_h` |
+| The key of a task for the index | `plkeys`, 8 KB | `plkeys_h`, beside `plmain_h` |
+| What an operation on a record calls in `recset`, `recidx` and `recview` | three sections, 30 KB | `recset_w`, `recidx_w`, `recview_w`, beside `recop` |
+| Names of the fields for the journal; number of the revision | `recfile`, 5 KB | resident, 16 bytes more |
+| The value of a cell when the cursor leaves it (Write, Show) | `edcell`, 9 KB | resident, 130 bytes |
+| A file of the recent list | `appmain`, 20 KB | resident, 30 bytes |
+| Marks of comments and suggestions | `wrnote`, 9 KB | `wrnote_h`, beside `edsug` |
+| Commands of `sync`, 272 bytes, for the palette | a section | with the small ones |
+
+| Loads | Before | Now | Limit |
+|---|---:|---:|---:|
+| Plan | 300, 305 | 248 | 300 |
+| Show | 261 | 233 | 290 |
+| Charts | 341 | 335 | 430 |
+| Suggestions | 293 | 285 | 300 |
+| Cal | 258 | 248 | 300 |
+| Exchange | 97 | 102 | 150 |
+| Write: type, find, print, leave | 141 | 139 | 150 |
+| More typing in Write, Calc, Cards | 0 | 0 | 0 |
+
+The resident part went from 200,466 to 200,642 bytes. Tried and left out: `doclock` in a section of its own (2 to
+10 loads more in Plan, Show, Charts and Cal), and finding the page of the cursor resident (160 bytes, 7 more in
+Suggestions).
+
 ## If the budget breaks
 
 17 KB of the budget are free (`make room-dos`). The candidates in [dosmem.md](../phase3/dosmem.md) that are not

@@ -24,7 +24,7 @@
 empty :=
 GRMODS := $(patsubst src/res/%.grc,gr_%,$(GRCS))
 GRSMALL := gr_acc_m gr_man_m gr_xcalc_m gr_find_m gr_export_m gr_link_m gr_pack_m gr_keymaps_m \
-	gr_func_m gr_deskx_m gr_writex_m
+	gr_func_m gr_deskx_m gr_writex_m gr_sync_m
 OVL := \
 	os_dos+os_ser_dos+os_net_dos os_prn_dos os_lfn_dos \
 	appmain+appset+appfile+apprec+appremind+appmod+appaccmd+dkmain+scr_core_h+scr_pc_h+tui_loop_h+tui_cmd_h+gusmem_h \
@@ -37,7 +37,7 @@ OVL := \
 	gusdoc+docjrnl+doclock+doclock_dos docsave docxf doclink doclink_h+docxf_h+gusdoc_h+docjrnl_h+docsync_h docsync docmend+appdoc docstray appunsav appshare appprint apptake dochist txdoc+txdir \
 	lkframe+lkmsg \
 	gssload gsssrc+gsssheet txgw txmd txtxt+txbuild txfind+txregex \
-	txcmt txxf txjoin+txdiff txsug txsugv+txblame+txmap edsug+edrev+wrsug \
+	txcmt txxf txjoin+txdiff txsug txsugv+txblame+txmap edsug+edrev+wrsug+wrnote_h \
 	gusspell+spdict+splist+wrspell_h spsugg \
 	wrwin+wrmain+wrdoc wrspell wrpage wrfind+edclip wrconv+wrbatch \
 	wrprint wrprev wrsetup+wrtool wrnote+wrhist \
@@ -53,7 +53,7 @@ OVL := \
 	fnfind+fnwalk+fnscan+dksearch fnindex fnbuild \
 	ntmain+ntwin+ntindex+ntscan+ntnote+ntkeep ntcmd+ntlink+nttext ntfile ntout ntexp \
 	ntbatch nttmpl ntcheck ntpub applink \
-	recfile recload recidx rechead rectext recset recval+tui_dread recview recop+recxf recform+reccsv recprint \
+	recfile recload recidx rechead rectext recset recval+tui_dread recview recop+recset_w+recidx_w+recview_w recxf recform+reccsv recprint \
 	reclist+recbook recsay cdsay cdmain cdtext+cdpick cdconv+cdvcard \
 	cdgroup cdfield cddup cdhist \
 	plmain+plshow+plkeys plcmd pltree+pldone plquick pldate pltext+plchart plsay \
@@ -72,7 +72,7 @@ OVL := \
 	fmeval+fmnum+fmcalc+fmunit fflook ffmath ffdate fftext ffstat ffmoney \
 	fmmore+ffsub fmarr ffarr+ffpair ffmany ffmore ffday \
 	rechead_h+recload_h+recidx_h+rectext_h+recset_h recval_h recview_h+reclist_h+cdtext_h cdmain_h+cdgroup_h \
-	plmain_h+plkeys_h+pltext_h+plchart_h \
+	plmain_h+plkeys_h+pltext_h+plchart_h+pldone_h \
 	shwin_h+shprint_h shdeck_h+shedit_h+shtheme \
 	cawin_h+caline_h+cabook_h+castore_h+caedit_h+carule_h+cahide_h+camore_h+caarr_h+castat_h cacmd_h+cadlg_h+canote_h+cafilt_h \
 	fmdec_h+fmfmt_h+fmnum_h+fmx_h+fmtext_h os_fpu_dos \
